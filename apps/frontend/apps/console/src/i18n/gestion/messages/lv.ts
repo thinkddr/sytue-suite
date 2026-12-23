@@ -117,6 +117,7 @@ export const lv: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'organizācijas pēdējais administrators',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms to neapstiprināja; nekas netika mainīts, mēģiniet vēlreiz, kad Rooms atkal darbosies',
+  'gestion.lote.codigo.platform_blocked': 'Sytue bloķēja šo kontu; atbloķēt to var tikai Sytue',
   'gestion.lote.codigo.error': 'neparedzēta kļūda; mēģiniet vēlreiz',
   'gestion.lote.seleccionarVisibles': 'Atlasīt visus redzamos ({count})',
   'gestion.lote.recortado':

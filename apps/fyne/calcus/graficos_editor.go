@@ -4,7 +4,9 @@
 package calcus
 
 import (
+	"image/color"
 	"slices"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -26,6 +28,14 @@ import (
 //
 // ponytail: los campos no crecen con el zoom de la rejilla (el resto de la tarjeta sí):
 // son los widgets de formulario de la suite, que miden lo que dice su talla.
+//
+// Va dentro de `.sytue-papel`: los rótulos son la tinta apagada del gráfico (`MUTED`,
+// fija) y los nombres de las series el `text` del papel, en los dos temas. Los campos,
+// los selectores, las casillas y los botones son los de la suite, y van envueltos en los
+// roles del papel (`ui.ConRoles` con `rolesDelPapel`): en oscuro eran controles oscuros
+// sobre la tarjeta blanca, y en Chromium son blancos con la tinta marina. Lo que la clase
+// no reasigna sigue al tema, igual que allí: la casilla nativa —gris #3b3b3b en oscuro, con
+// `color-scheme: dark`—, su acento `primary`, el `danger` del rango malo y el aro de foco.
 
 // El orden del selector de tipo es el de `TYPE_KEY` (Object.keys).
 var tiposEditor = []string{"bar", "hbar", "line", "area", "combo", "pie", "donut", "scatter", "radar"}
@@ -44,6 +54,7 @@ type estadoEditor struct {
 	porFilas, apilado, etiquetas, reticula   bool
 	colores                                  []string
 	lineas, secundario                       []int
+	tendencia, periodo                       string
 }
 
 type editorGrafico struct {
@@ -54,6 +65,9 @@ type editorGrafico struct {
 	aplicar  func(map[string]any)
 	cancelar func()
 	cuerpo   *fyne.Container
+	// papel envuelve el cuerpo con los roles del papel. Al rehacer se le refresca a él (con
+	// el editor), para que los controles nuevos los lleven (ver ui.ConRoles).
+	papel *container.ThemeOverride
 	// listo dice que ya está montado: rehacerse al construirse NO debe repintar la
 	// rejilla, que es quien lo está construyendo desde su Layout.
 	listo bool
@@ -68,16 +82,33 @@ func nuevoEditorGrafico(lz *Lienzo, g Grafico, series []string, aplicar func(map
 		tipo: g.Type, titulo: g.Title, rango: g.Range, leyenda: leyenda, ejeX: g.XTitle, ejeY: g.YTitle,
 		porFilas: g.ByRow, apilado: g.Stacked, etiquetas: g.Labels, reticula: g.Grid == nil || *g.Grid,
 		colores: slices.Clone(g.Colors), lineas: slices.Clone(g.LineSeries), secundario: slices.Clone(g.SecondaryAxis),
+		tendencia: g.Trend, periodo: strconv.Itoa(max(minPeriodo, g.TrendPeriod)),
 	}}
 	ed.cuerpo = container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(2), Abj: tema.Espacio(2)})
 	ed.ExtendBaseWidget(ed)
 	ed.rehacer()
+	// Con los controles ya montados, que así toman los roles en el acto.
+	ed.papel = ui.ConRoles(ed.cuerpo, rolesDelPapel)
 	ed.listo = true
 	return ed
 }
 
 func (ed *editorGrafico) CreateRenderer() fyne.WidgetRenderer {
-	return widget.NewSimpleRenderer(ed.cuerpo)
+	return widget.NewSimpleRenderer(ed.papel)
+}
+
+// rolesDelPapel son los roles de `.sytue-papel` (`rolesPapel`) para `ui.ConRoles`, con el
+// convenio de `tema.Color`: los filetes ya compuestos sobre la superficie del papel
+// (`colorPapel`) y el resto como los escribe la hoja (`papelCrudo`), la selección con su
+// alfa. Son los mismos en los dos temas.
+func rolesDelPapel(nombre string, _ tema.Variante) (color.NRGBA, bool) {
+	if _, ok := rolesPapel[nombre]; !ok {
+		return color.NRGBA{}, false
+	}
+	if strings.HasPrefix(nombre, "border") {
+		return colorPapel(nombre), true
+	}
+	return papelCrudo(nombre), true
 }
 
 // parche es lo que manda `apply`.
@@ -90,7 +121,13 @@ func (ed *editorGrafico) parche() (map[string]any, bool) {
 		"type": e.tipo, "title": strings.TrimSpace(e.titulo), "range": strings.TrimSpace(e.rango),
 		"byRow": e.porFilas, "stacked": Apilable(e.tipo) && e.apilado, "legend": e.leyenda,
 		"labels": e.etiquetas, "grid": e.reticula, "xTitle": "", "yTitle": "", "colors": aAny(e.colores),
-		"lineSeries": []any{}, "secondaryAxis": []any{},
+		"lineSeries": []any{}, "secondaryAxis": []any{}, "trend": nil, "trendPeriod": nil,
+	}
+	if e.conTendencia() && e.tendencia != "" {
+		p["trend"] = e.tendencia
+		if n, err := strconv.ParseFloat(strings.TrimSpace(e.periodo), 64); err == nil && e.tendencia == "avg" {
+			p["trendPeriod"] = n
+		}
 	}
 	if ConEjes(e.tipo) {
 		p["xTitle"], p["yTitle"] = strings.TrimSpace(e.ejeX), strings.TrimSpace(e.ejeY)
@@ -112,14 +149,17 @@ func aAny[T any](s []T) []any {
 	return out
 }
 
+// conTendencia dice si a lo elegido se le puede poner una línea de tendencia.
+func (e *estadoEditor) conTendencia() bool {
+	return admiteTendencia(e.tipo, Apilable(e.tipo) && e.apilado)
+}
+
 // rehacer vuelve a montar los campos: el tipo decide cuáles se ven.
 func (ed *editorGrafico) rehacer() {
 	e := ed.e
 	t := func(clave string) string { return ed.lz.t(clave, nil) }
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	campo := func(clave string, o fyne.CanvasObject) fyne.CanvasObject {
-		return container.New(ui.Columna{Hueco: tema.Espacio(0.5)},
-			ui.NuevoParrafo(t(clave), tema.Texto2XS, ui.Normal, "text-subtle", v), o)
+		return container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, rotuloEditor(t(clave)), o)
 	}
 	entrada := func(valor, marca string, poner func(string)) *ui.Entrada {
 		en := ui.NuevaEntrada(marca).Con(ui.CampoSM)
@@ -187,8 +227,26 @@ func (ed *editorGrafico) rehacer() {
 		opciones = append(opciones, casilla("chart.stacked", e.apilado, func(si bool) { e.apilado = si; ed.rehacer() }))
 	}
 	filas = append(filas, container.New(ui.Columna{Hueco: tema.Espacio(1)}, opciones...))
+	if e.conTendencia() {
+		rotTend := append([]string{t("chart.trend.none")}, mapear(Tendencias, func(x string) string { return t("chart.trend." + x) })...)
+		eleTend := slices.Index(Tendencias, e.tendencia) + 1 // sin ella, la primera
+		tend := ui.NuevoSelector(rotTend, func(i int) {
+			e.tendencia = ""
+			if i > 0 {
+				e.tendencia = Tendencias[i-1]
+			}
+			ed.rehacer()
+		}).Con(ui.CampoSM)
+		tend.Elegida = eleTend
+		if e.tendencia == "avg" {
+			filas = append(filas, container.New(&ui.Rejilla{Hueco: tema.Espacio(1.5), Fijas: 2}, campo("chart.trend", tend),
+				campo("chart.trend.period", entrada(e.periodo, "", func(s string) { e.periodo = s }))))
+		} else {
+			filas = append(filas, campo("chart.trend", tend))
+		}
+	}
 	if len(ed.series) > 0 {
-		filas = append(filas, ed.listaSeries(v))
+		filas = append(filas, ed.listaSeries())
 	}
 	aplicar := botonPop(t("action.apply"), false, func() {
 		if p, ok := ed.parche(); ok {
@@ -203,24 +261,31 @@ func (ed *editorGrafico) rehacer() {
 	if !ed.listo {
 		return
 	}
-	ed.cuerpo.Refresh()
+	// Se refresca el editor y no el cuerpo: su renderer refresca el envoltorio de los roles,
+	// que se los pone a los controles nuevos antes de repintarlos.
 	ed.Refresh()
 	// El editor cambia de alto: la tarjeta se rehace (ver `colocarFlotante`).
 	ed.lz.refrescarTarjetas()
 }
 
+// rotuloEditor es el `text-2xs` de cada campo y de la cabecera de las series: la tinta
+// apagada del gráfico, `style={{ color: MUTED }}`.
+func rotuloEditor(texto string) *ui.Parrafo {
+	return ui.NuevoParrafoConTinta(texto, tema.Texto2XS, ui.Normal, colorDe(apagado))
+}
+
 // listaSeries es la tabla de series: color, nombre y las dos casillas.
-func (ed *editorGrafico) listaSeries(v tema.Variante) fyne.CanvasObject {
+func (ed *editorGrafico) listaSeries() fyne.CanvasObject {
 	e := ed.e
 	t := func(clave string) string { return ed.lz.t(clave, nil) }
 	conEje := esCartesiano(e.tipo)
-	titulo := ui.NuevoParrafo(t("chart.series"), tema.Texto2XS, ui.Normal, "text-subtle", v)
+	titulo := rotuloEditor(t("chart.series"))
 	var der []fyne.CanvasObject
 	if conEje && e.tipo == "combo" {
-		der = append(der, ui.NuevoParrafo(t("chart.series.line"), tema.Texto2XS, ui.Normal, "text-subtle", v))
+		der = append(der, rotuloEditor(t("chart.series.line")))
 	}
 	if conEje && !e.apilado {
-		der = append(der, ui.NuevoParrafo(t("chart.series.secondaryAxis"), tema.Texto2XS, ui.Normal, "text-subtle", v))
+		der = append(der, rotuloEditor(t("chart.series.secondaryAxis")))
 	}
 	lista := make([]fyne.CanvasObject, 0, 1+len(ed.series))
 	lista = append(lista, entre(titulo, container.New(ui.Fila{Hueco: tema.Espacio(2)}, der...)))
@@ -238,7 +303,7 @@ func (ed *editorGrafico) listaSeries(v tema.Variante) fyne.CanvasObject {
 		muestra := ui.NuevaMuestraColor(colorDe(col), ed.lz.t("chart.series.color", i18n.Vars{"name": nombre}), nil)
 		muestra.AlPulsar = func() { ed.elegirColor(k, muestra) }
 		izq := container.New(fila{hueco: tema.Espacio(1.5), elastico: 1}, muestra,
-			ui.NuevoParrafo(nombre, tema.TextoXS, ui.Normal, "text", v).Recortado(1))
+			ui.NuevoParrafoConTinta(nombre, tema.TextoXS, ui.Normal, colorPapel("text")).Recortado(1))
 		var marcas []fyne.CanvasObject
 		if conEje && e.tipo == "combo" {
 			c := ui.NuevaCasilla(ed.lz.t("chart.series.line.label", i18n.Vars{"name": nombre}), alternar(&e.lineas, k))

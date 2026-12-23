@@ -33,6 +33,12 @@ import (
 // TopeConmutador es `MAX`: las filas que caben.
 const TopeConmutador = 12
 
+// fondoConmutador es lo que se ve dentro de la lista: la web no le pone fondo (`<ul
+// class="border-border … rounded-md border">`) y deja ver el del Modal, el `panel-surface`
+// del diálogo `sm` en que se abre. Era `surface`, que en oscuro es #1d2224 dentro de un
+// panel #24292b.
+const fondoConmutador = "panel-surface"
+
 // Medidas de la HOJA: la lista es `rounded-md border divide-y divide-border/60
 // max-h-[50dvh]`; cada fila `flex items-center gap-3 px-3 py-2 text-sm` con la marca en
 // su `h-6 w-6`, el nombre (semi si hay sin leer) y «actual» o la pastilla de sin leer.
@@ -183,7 +189,7 @@ func (c *Conmutador) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c.vacio = ui.Texto(c.T.T("switcher.empty", nil), tema.TextoSM, ui.Normal, tema.Color("text-muted", v))
 	c.pista = ui.Texto(c.T.T("switcher.hint", nil), escalonMeta, ui.Normal, tema.Color("text-subtle", v))
-	c.borde = ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
+	c.borde = ui.NuevaCaja(tema.Color(fondoConmutador, v), tema.Color("border", v), tema.RadioMD)
 	r := &conmutadorRenderer{c: c}
 	r.Refresh()
 	return r
@@ -231,8 +237,9 @@ func (r *conmutadorRenderer) Refresh() {
 	filas := make([]fyne.CanvasObject, 0, 2*len(c.filas))
 	for i, canal := range c.filas {
 		if i > 0 {
-			// `divide-border/60`: el filete de entre filas, compuesto sobre la lista.
-			sep := canvas.NewRectangle(atenuado("border", v, 0.6))
+			// `divide-border/60` sobre el fondo de la lista. Partía del borde ya aplanado
+			// sobre `surface`, y en oscuro salía tres niveles más oscuro que la web.
+			sep := canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, tema.Color(fondoConmutador, v), v))
 			sep.SetMinSize(fyne.NewSize(0, tema.Borde))
 			filas = append(filas, sep)
 		}
@@ -333,7 +340,8 @@ func (f *FilaConmutador) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	f.fondo = canvas.NewRectangle(color.NRGBA{})
 	if f.Senalada {
-		f.fondo.FillColor = tokens.SobreSRGB(tema.Color("selected", v), tema.Color("surface", v))
+		// `bg-selected` sobre lo que deja ver la lista: el panel del diálogo.
+		f.fondo.FillColor = tokens.SobreSRGB(tema.Color("selected", v), tema.Color(fondoConmutador, v))
 	}
 	peso := ui.Normal
 	if f.Canal.SinLeer > 0 {

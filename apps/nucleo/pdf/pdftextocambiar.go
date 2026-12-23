@@ -1,0 +1,1074 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Daniel Delgado Ramos
+
+package pdf
+
+import (
+	"encoding/hex"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Cambiar el texto de una página en su sitio.
+//
+// Un renglón que solo se mueve, crece o cambia de color se queda con sus operadores, con
+// otra matriz delante. Uno que se compone de nuevo se escribe en lugar del primero de los
+// suyos —dentro de su mismo contenido marcado y con lo mismo encima y debajo— y detrás se
+// deja todo como estaba: la fuente, el color y el punto en que seguía la línea. El que se
+// sale de lo que deja ver su recorte se pinta fuera de él, como una imagen
+// (pdfimagenescambiar.go).
+
+// CambioDeTextoPuesto es lo que se le hace a un bloque de texto, o a varios a la vez.
+type CambioDeTextoPuesto struct {
+	Pagina int      `json:"pagina"`
+	IDs    []string `json:"ids"`
+	// Texto es el nuevo, de un solo bloque, con un salto de línea entre párrafos.
+	Texto *string `json:"texto,omitempty"`
+	// Mover son los puntos que se corre, en la página.
+	Mover [2]float64 `json:"mover"`
+	// Ancho es el nuevo de su columna: se vuelven a repartir los renglones.
+	Ancho float64 `json:"ancho,omitempty"`
+	// Alinear es «izquierda», «centro», «derecha» o «justificado».
+	Alinear string `json:"alinear,omitempty"`
+	// Cómo se ven las letras. Fuente es «sans» o «remate»; sin ella, la que tenga.
+	Tamano  float64 `json:"tamano,omitempty"`
+	Color   string  `json:"color,omitempty"`
+	Negrita *bool   `json:"negrita,omitempty"`
+	Cursiva *bool   `json:"cursiva,omitempty"`
+	Fuente  string  `json:"fuente,omitempty"`
+	// Desde y Hasta dicen a qué caracteres del texto les cambia la letra, si no es a todos.
+	Desde  int  `json:"desde,omitempty"`
+	Hasta  int  `json:"hasta,omitempty"`
+	Quitar bool `json:"quitar,omitempty"`
+}
+
+// TextoNuevo es un bloque de texto que se añade a una página.
+type TextoNuevo struct {
+	Pagina int `json:"pagina"`
+	// Rect es su caja: el texto empieza en la esquina de arriba a la izquierda, según se ve
+	// la hoja, y ocupa lo ancho. Sin anchura, hasta el borde de la hoja.
+	Rect    [4]float64 `json:"rect"`
+	Texto   string     `json:"texto"`
+	Tamano  float64    `json:"tamano"`
+	Color   string     `json:"color,omitempty"`
+	Negrita bool       `json:"negrita,omitempty"`
+	Cursiva bool       `json:"cursiva,omitempty"`
+	Fuente  string     `json:"fuente,omitempty"`
+	Alinear string     `json:"alinear,omitempty"`
+}
+
+const (
+	minTamanoDeTexto = 1
+	maxTamanoDeTexto = 2000
+	maxTextoNuevo    = 100000
+	// interlineadoNuevo es el de un texto que se añade, en em.
+	interlineadoNuevo = 1.2
+)
+
+var errTextoPerdido = inputError("That text is no longer in the document.")
+
+// errSoloMover: su texto no se puede reescribir.
+var errSoloMover = inputError("The letters of that text cannot be changed; it can be moved, resized, recoloured or removed.")
+
+// TextosDeLaPagina son los bloques de texto que se ven en una página, contada desde cero, en
+// el orden en que se pintan.
+func (d *PDFDoc) TextosDeLaPagina(pagina int) ([]TextoDePagina, error) {
+	p, err := d.Pagina(pagina)
+	if err != nil {
+		return nil, err
+	}
+	contenido, err := d.contenidoParaPintar(p)
+	if err != nil {
+		return nil, err
+	}
+	out := []TextoDePagina{}
+	for _, b := range enBloques(enRenglones(d.textosDe(p, contenido, nil))) {
+		out = append(out, b.descrito(p, pagina))
+	}
+	slices.SortStableFunc(out, func(x, y TextoDePagina) int { return compararCaminos(x.ID, y.ID) })
+	return out, nil
+}
+
+// TextosDeLasPaginas son los de varias. Una que no se puede leer no tiene ninguno.
+func (d *PDFDoc) TextosDeLasPaginas(paginas []int) []TextoDePagina {
+	out := []TextoDePagina{}
+	for _, i := range paginas {
+		if ts, err := d.TextosDeLaPagina(i); err == nil {
+			out = append(out, ts...)
+		}
+	}
+	return out
+}
+
+func (b *bloqueDeTexto) id() string {
+	id := b.renglones[0].ops[0].ruta()
+	for _, r := range b.renglones {
+		for _, x := range r.ops {
+			if otro := x.ruta(); compararCaminos(otro, id) < 0 {
+				id = otro
+			}
+		}
+	}
+	return id
+}
+
+func (b *bloqueDeTexto) descrito(p PDFPagina, pagina int) TextoDePagina {
+	us, _ := b.unidades()
+	primero, ultimo := b.renglones[0], b.ultimo()
+	a0, a1 := b.izquierda, b.derecha
+	b0, _ := ultimo.dominante.alto()
+	_, b1 := primero.dominante.alto()
+	b0, b1 = ultimo.b+b0, primero.b+b1
+	e := b.dominante
+	t := TextoDePagina{
+		ID: b.id(), Pagina: pagina, Texto: textoDeUnidades(us),
+		Rect:  cajaDePuntos(esquinasDelRenglon(b.cx, b.sy, a0, b0, a1, b1)),
+		Ancho: a1 - a0, Alto: b1 - b0, Giro: giroEnLaHoja(p, b.cx, b.sy),
+		Tamano: b.em, Interlineado: b.interlineado, Color: e.colorHex, Fuente: sinPrefijo(e.fuente.nombreBase),
+		Negrita: e.fuente.negrita, Cursiva: e.fuente.italica, Remate: e.fuente.conRemate, AnchoFijo: e.fuente.deAnchoFijo,
+		Alinear: b.alinear, SoloMover: b.soloMover, Tramos: b.tramosDe(us),
+	}
+	return t
+}
+
+// tramosDe es cómo va cada parte del texto. Lo que no es una letra va como lo de delante.
+func (b *bloqueDeTexto) tramosDe(us []unidad) []TramoDeTexto {
+	var out []TramoDeTexto
+	for i, u := range us {
+		if u.letra < 0 || u.r == ' ' || u.r == '\t' {
+			if n := len(out); n > 0 {
+				out[n-1].Hasta = i + 1
+			}
+			continue
+		}
+		l := b.renglones[u.renglon].letras[u.letra]
+		e := l.estilo
+		t := TramoDeTexto{
+			Tamano: e.em(), Color: e.colorHex, Fuente: sinPrefijo(e.fuente.nombreBase),
+			Negrita: e.fuente.negrita, Cursiva: e.fuente.italica, Remate: e.fuente.conRemate, AnchoFijo: e.fuente.deAnchoFijo,
+		}
+		if sube := l.base + e.ts*e.lin[3]; math.Abs(sube) > 0.05*b.em {
+			t.Subida = math.Round(sube*100) / 100
+		}
+		if n := len(out); n > 0 {
+			t.Hasta = out[n-1].Hasta
+			if math.Abs(t.Tamano-out[n-1].Tamano) < 0.01 {
+				t.Tamano = out[n-1].Tamano
+			}
+			if t == out[n-1] {
+				out[n-1].Hasta = i + 1
+				continue
+			}
+		}
+		t.Hasta = i + 1
+		out = append(out, t)
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
+
+func sinPrefijo(nombre string) string {
+	if i := strings.IndexByte(nombre, '+'); i == 6 {
+		return nombre[i+1:]
+	}
+	return nombre
+}
+
+// giroEnLaHoja es hacia dónde va ese rumbo según se ve la hoja, en grados como el reloj.
+func giroEnLaHoja(p PDFPagina, cx, sy float64) float64 {
+	v := aSuVista(p)
+	g := math.Mod(-math.Atan2(cx*v[1]+sy*v[3], cx*v[0]+sy*v[2])*180/math.Pi+360, 360)
+	g = math.Round(g*100) / 100
+	if g == 360 {
+		return 0
+	}
+	return g
+}
+
+// --- Validar ----------------------------------------------------------------------
+
+func (c CambioDeTextoPuesto) validar(doc *PDFDoc) error {
+	switch {
+	case c.Pagina < 0 || c.Pagina >= doc.NumPaginas():
+		return inputError("That page does not exist.")
+	case len(c.IDs) == 0:
+		return inputError("Say which text to change.")
+	case c.Texto != nil && len(c.IDs) > 1:
+		return inputError("The text can only be changed in one block at a time.")
+	case c.Texto != nil && utf8.RuneCountInString(*c.Texto) > maxTextoNuevo:
+		return inputError("That text is too long.")
+	case !acotados(1e6, c.Mover[0], c.Mover[1], c.Ancho) || c.Ancho < 0:
+		return inputError("The new position of the text is not valid.")
+	case c.Desde < 0 || c.Hasta < c.Desde:
+		return inputError("That part of the text is not valid.")
+	}
+	if err := letraValida(c.Tamano, c.Color, c.Fuente, c.Alinear); err != nil {
+		return err
+	}
+	if !c.Quitar && c.Texto == nil && c.Mover == [2]float64{} && c.Ancho == 0 && c.Alinear == "" && !c.conOtraLetra() {
+		return inputError("Say what to change in the text.")
+	}
+	return nil
+}
+
+func (c CambioDeTextoPuesto) conOtraLetra() bool {
+	return c.Tamano != 0 || c.Color != "" || c.Negrita != nil || c.Cursiva != nil || c.Fuente != ""
+}
+
+func acotados(tope float64, vs ...float64) bool {
+	return !slices.ContainsFunc(vs, func(v float64) bool { return !(math.Abs(v) < tope) }) // tampoco NaN
+}
+
+func letraValida(tamano float64, color, fuente, alinear string) error {
+	if tamano != 0 && !(tamano >= minTamanoDeTexto && tamano <= maxTamanoDeTexto) {
+		return inputError("The size of the text is not valid.")
+	}
+	if color != "" {
+		if _, ok := colorDeHex(color); !ok {
+			return inputError("The colour of the text is not valid.")
+		}
+	}
+	if fuente != "" && fuente != familiaSans && fuente != familiaRemate {
+		return inputError(`The font can be "sans" or "remate".`)
+	}
+	switch alinear {
+	case "", alinearIzquierda, alinearCentro, alinearDerecha, justificado:
+		return nil
+	}
+	return inputError("That alignment is not valid.")
+}
+
+// --- Cambiar ----------------------------------------------------------------------
+
+// CambiarTextoPuestoPDF devuelve el documento con ese cambio.
+func CambiarTextoPuestoPDF(doc *PDFDoc, c CambioDeTextoPuesto) ([]byte, error) {
+	out, _, err := cambiarTextoPuesto(doc, c)
+	return out, err
+}
+
+func cambiarTextoPuesto(doc *PDFDoc, c CambioDeTextoPuesto) ([]byte, informeEdicion, error) {
+	if err := c.validar(doc); err != nil {
+		return nil, informeEdicion{}, err
+	}
+	p, err := doc.Pagina(c.Pagina)
+	if err != nil {
+		return nil, informeEdicion{}, err
+	}
+	contenido, err := doc.contenidoDePagina(p)
+	if err != nil {
+		return nil, informeEdicion{}, err
+	}
+	var tapas []tapa
+	ts := doc.textosDe(p, contenido, &tapas)
+	bloques := enBloques(enRenglones(ts))
+	w := &escritorDeTexto{
+		tapas: tapas,
+		doc:   doc, p: p, letras: nuevoEditorFuentes(doc), cambios: cambiosDeNivel{}, ranuras: map[*textoMostrado]*escrituraDeTexto{}, quitados: map[*textoMostrado]bool{},
+		contextos: map[*nivelDeContenido]*contextoFuente{},
+	}
+	w.letras.vistas = letrasVistas(ts)
+	for _, id := range c.IDs {
+		k := slices.IndexFunc(bloques, func(b *bloqueDeTexto) bool { return b.id() == id })
+		if k < 0 {
+			return nil, informeEdicion{}, errTextoPerdido
+		}
+		if err := w.bloque(bloques[k], c); err != nil {
+			return nil, informeEdicion{}, err
+		}
+	}
+	ed := &editorDeContenido{doc: doc, e: NuevoEnsambladorPDF(), copias: map[string]int{}, letras: w.letras}
+	w.acabar(ed)
+	if ed.nums, err = w.letras.escribir(ed.e); err != nil {
+		return nil, informeEdicion{}, err
+	}
+	out, err := ed.documento(map[int]cambiosDeNivel{c.Pagina: w.cambios})
+	return out, w.letras.informe, err
+}
+
+// PonerTextoPDF añade un bloque de texto a una página, por encima de lo que tenga y derecho
+// según se ve la hoja.
+func PonerTextoPDF(doc *PDFDoc, t TextoNuevo) ([]byte, error) {
+	texto := limpiarTexto(t.Texto)
+	switch {
+	case t.Pagina < 0 || t.Pagina >= doc.NumPaginas():
+		return nil, inputError("That page does not exist.")
+	case strings.TrimSpace(string(texto)) == "" || len(texto) > maxTextoNuevo:
+		return nil, inputError("Write the text to add.")
+	case t.Tamano == 0 || !acotados(1e6, t.Rect[:]...):
+		return nil, inputError("The size or the position of the text is not valid.")
+	}
+	if err := letraValida(t.Tamano, t.Color, t.Fuente, t.Alinear); err != nil {
+		return nil, err
+	}
+	p, err := doc.Pagina(t.Pagina)
+	if err != nil {
+		return nil, err
+	}
+	letras := nuevoEditorFuentes(doc)
+	recursos, _ := doc.resolver(p.dict["Resources"]).(pdfDict)
+	ctx := &contextoFuente{ed: letras, recursos: recursos, pagina: t.Pagina}
+	c, db := t.compositor(p, ctx, texto)
+	if err := c.componer(); err != nil {
+		return nil, err
+	}
+	pl := &pluma{c: ctx, alSitio: identidad, th: 1}
+	for _, r := range c.out {
+		pl.renglon(r, c.b.cx, c.b.sy, 0, db)
+	}
+	e := NuevoEnsambladorPDF()
+	nums, err := letras.escribir(e)
+	if err != nil {
+		return nil, err
+	}
+	for i := range doc.NumPaginas() {
+		if err := e.AnadirPagina(doc, i, 0); err != nil {
+			return nil, err
+		}
+		if i != t.Pagina {
+			continue
+		}
+		pp := e.ultimaPendiente()
+		flujo := e.reservar()
+		e.cuerpos[flujo-1] = objetoSalida{valor: pdfDict{}, flujo: []byte("q BT\n" + pl.b.String() + "ET Q\n"), esFlujo: true}
+		e.anadirAlContenido(pp, pdfRef{Num: flujo}, false)
+		letras.colgar(e, ctx.usos, nums)
+	}
+	e.ConservarFormulario(doc)
+	return e.Bytes()
+}
+
+// compositor prepara el reparto del texto nuevo, y dice en qué línea base empieza.
+func (t TextoNuevo) compositor(p PDFPagina, ctx *contextoFuente, texto []rune) (*compositor, float64) {
+	vista := aSuVista(p)
+	vuelta, _ := vista.inversa()
+	v := rectEn(vista, t.Rect)
+	cx, sy := vuelta[0], vuelta[1]
+	x, y := puntoEn(vuelta, v[0], v[3])
+	izquierda, arriba := alRenglon(cx, sy, x, y)
+	n := 0
+	for bit, si := range []bool{t.Negrita, t.Cursiva, t.Fuente == familiaRemate} {
+		if si {
+			n |= 1 << bit
+		}
+	}
+	e := &estiloDeTexto{reserva: n, tam: t.Tamano, th: 1, lin: identidad}
+	color, _ := colorDeHex(t.Color)
+	e.ponerColor(color)
+	b := &bloqueDeTexto{cx: cx, sy: sy, izquierda: izquierda, em: t.Tamano, interlineado: interlineadoNuevo * t.Tamano, dominante: e}
+	base := arriba - emSobreLaBase*t.Tamano
+	c := &compositor{
+		b: b, c: ctx, escala: 1, todo: true, izquierda: izquierda, ancho: v[2] - v[0], alinear: t.Alinear, nuevo: texto,
+		viene: make([]int, len(texto)), estilo: make([]int, len(texto)),
+	}
+	for i := range texto {
+		c.viene[i], c.estilo[i] = -1, -1
+	}
+	if c.alinear == "" {
+		c.alinear = alinearIzquierda
+	}
+	if c.ancho < t.Tamano {
+		c.ancho = hastaElBorde(p, cx, sy, izquierda, base, t.Tamano)
+	}
+	c.cabe = c.ancho
+	return c, base
+}
+
+// hastaElBorde es lo que queda de hoja desde ese punto en ese rumbo, menos medio em.
+func hastaElBorde(p PDFPagina, cx, sy, a, b, em float64) float64 {
+	x, y := aLaPagina(cx, sy, a, b)
+	queda := math.Inf(1)
+	for _, eje := range [][4]float64{{cx, x, p.Caja[0], p.Caja[2]}, {sy, y, p.Caja[1], p.Caja[3]}} {
+		switch {
+		case eje[0] > 1e-9:
+			queda = min(queda, (eje[3]-eje[1])/eje[0])
+		case eje[0] < -1e-9:
+			queda = min(queda, (eje[2]-eje[1])/eje[0])
+		}
+	}
+	if queda -= em / 2; queda < 4*em {
+		return math.Inf(1) // ya se sale: no hay borde que respetar
+	}
+	return queda
+}
+
+// escritorDeTexto reúne lo que se escribe en lugar de los operadores de una página.
+type escritorDeTexto struct {
+	doc       *PDFDoc
+	p         PDFPagina
+	letras    *editorFuentes
+	cambios   cambiosDeNivel
+	ranuras   map[*textoMostrado]*escrituraDeTexto
+	quitados  map[*textoMostrado]bool
+	tapas     []tapa
+	contextos map[*nivelDeContenido]*contextoFuente
+}
+
+// escrituraDeTexto es lo que se pinta en lugar de un operador de texto, o detrás de él.
+type escrituraDeTexto struct {
+	x     *textoMostrado
+	quita bool // el suyo ya no se pinta
+	pluma *pluma
+	// caja es lo que ocupa lo nuevo en su renglón: a0, b0, a1, b1.
+	caja [4]float64
+	// frente: donde va ahora se pinta algo encima, que no lo tapaba.
+	frente bool
+}
+
+func (s *escrituraDeTexto) enLaPagina() [][2]float64 {
+	return esquinasDelRenglon(s.x.cx, s.x.sy, s.caja[0], s.caja[1], s.caja[2], s.caja[3])
+}
+
+func (w *escritorDeTexto) contexto(n *nivelDeContenido) *contextoFuente {
+	if w.contextos[n] == nil {
+		w.contextos[n] = &contextoFuente{ed: w.letras, recursos: n.recursos, pagina: 0}
+	}
+	return w.contextos[n]
+}
+
+func (w *escritorDeTexto) ranura(x *textoMostrado) *escrituraDeTexto {
+	x = x.entero
+	if s := w.ranuras[x]; s != nil {
+		return s
+	}
+	alSitio, _ := x.st.ctm.inversa()
+	s := &escrituraDeTexto{x: x, caja: [4]float64{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}}
+	s.pluma = &pluma{
+		c: w.contexto(x.nivel), alSitio: alSitio, fuente: x.nombre, tam: x.st.tamano, tc: x.st.espCar, tw: x.st.espPal,
+		th: x.st.escalaH, ts: x.st.subida, color: x.color, trazo: x.trazo,
+	}
+	w.ranuras[x] = s
+	w.en(x.camino).texto = s
+	return s
+}
+
+// en es el cambio del operador con ese camino.
+func (w *escritorDeTexto) en(camino []int) *cambioDeOperador {
+	cs := w.cambios
+	for i, k := range camino {
+		if cs[k] == nil {
+			cs[k] = &cambioDeOperador{mover: identidad}
+		}
+		if i == len(camino)-1 {
+			return cs[k]
+		}
+		if cs[k].dentro == nil {
+			cs[k].dentro = cambiosDeNivel{}
+		}
+		cs = cs[k].dentro
+	}
+	return nil
+}
+
+// bloque apunta el cambio de uno.
+func (w *escritorDeTexto) bloque(b *bloqueDeTexto, c CambioDeTextoPuesto) error {
+	if c.Quitar {
+		for _, r := range b.renglones {
+			w.quitar(r)
+		}
+		return nil
+	}
+	da, db := alRenglon(b.cx, b.sy, c.Mover[0], c.Mover[1])
+	estilo := cambioDeEstilo{negrita: c.Negrita, cursiva: c.Cursiva, familia: c.Fuente}
+	if color, ok := colorDeHex(c.Color); ok {
+		estilo.color = &color
+	}
+	parte := c.Hasta > c.Desde
+	if parte {
+		estilo.tamano = c.Tamano
+	} else if c.Tamano != 0 {
+		estilo.escala = c.Tamano / b.em
+	}
+	deNuevo := c.Texto != nil || c.Ancho != 0 || c.Alinear != "" || c.Negrita != nil || c.Cursiva != nil || c.Fuente != "" ||
+		parte && c.conOtraLetra()
+	if !deNuevo && (estilo.escala == 0 || !b.reparte || b.soloMover != "") {
+		w.igual(b, estilo, da, db)
+		return nil
+	}
+	if b.soloMover != "" {
+		return errSoloMover
+	}
+	return w.componer(b, c, estilo, parte, da, db)
+}
+
+// igual mueve, agranda o pinta de otro color los renglones con sus propios operadores.
+func (w *escritorDeTexto) igual(b *bloqueDeTexto, estilo cambioDeEstilo, da, db float64) {
+	f := estilo.escala
+	if f == 0 {
+		f = 1
+	}
+	fijo := b.izquierda // lo que no se mueve al crecer
+	switch b.alinear {
+	case alinearDerecha:
+		fijo = b.derecha
+	case alinearCentro:
+		fijo = (b.izquierda + b.derecha) / 2
+	}
+	x0, y0 := aLaPagina(b.cx, b.sy, fijo, b.renglones[0].b)
+	x1, y1 := aLaPagina(b.cx, b.sy, fijo+da, b.renglones[0].b+db)
+	for _, r := range b.renglones {
+		w.tal(r, matriz{f, 0, 0, f, x1 - f*x0, y1 - f*y0}, estilo)
+	}
+}
+
+// tal vuelve a pintar los operadores de un renglón llevados a otro sitio de la página.
+func (w *escritorDeTexto) tal(r *renglonDeTexto, mover matriz, estilo cambioDeEstilo) {
+	for _, x := range slices.Concat(r.ops, r.repintados) {
+		s := w.quitarDe(x)
+		s.pluma.empezar(x)
+		if x.entero != x { // solo una celda
+			s.pluma.celda(x, mover, &estilo)
+		} else {
+			if c := estilo.color; c != nil {
+				s.pluma.ponerColor(operadorDeColor(*c, "rg"), operadorDeColor(*c, "RG"), x.st.modoRender)
+			}
+			s.pluma.b.WriteString(matrizTm(x.antes.por(x.st.ctm).por(mover).por(s.pluma.alSitio)) + x.crudo() + "\n")
+		}
+		abajo, arriba := x.letras[0].estilo.alto()
+		for _, p := range esquinasDelRenglon(x.cx, x.sy, x.a, x.b+abajo, x.hasta, x.b+arriba) {
+			px, py := puntoEn(mover, p[0], p[1])
+			s.abarcar(alRenglon(x.cx, x.sy, px, py))
+		}
+	}
+}
+
+// pluma escribe texto y lleva la cuenta de lo que deja puesto.
+type pluma struct {
+	b       strings.Builder
+	c       *contextoFuente
+	alSitio matriz // de la página al espacio en que escribe
+	fuente  pdfName
+	tam     float64
+	// Tc, Tw, Tz en tanto por uno y Ts.
+	tc, tw, th, ts float64
+	color, trazo   string
+	empezada       bool
+}
+
+// celda escribe una de las de un operador, llevada a otro sitio.
+func (p *pluma) celda(x *textoMostrado, mover matriz, estilo *cambioDeEstilo) {
+	px, py := aLaPagina(x.cx, x.sy, x.a, x.b)
+	a, b := alRenglon(x.cx, x.sy, mover[0]*px+mover[2]*py+mover[4], mover[1]*px+mover[3]*py+mover[5])
+	r := renglonNuevo{a: a, b: b}
+	for _, l := range x.letras {
+		r.letras = append(r.letras, estilo.letra(l))
+	}
+	p.renglon(r, x.cx, x.sy, 0, 0)
+}
+
+func (s *escrituraDeTexto) abarcar(a, b float64) {
+	s.caja = [4]float64{min(s.caja[0], a), min(s.caja[1], b), max(s.caja[2], a), max(s.caja[3], b)}
+}
+
+// crudo es el operador que muestra lo mismo desde donde esté la matriz de texto.
+func (x *textoMostrado) crudo() string {
+	o := x.nivel.ops[x.k]
+	if o.op == "Tj" || o.op == "TJ" {
+		return string(x.nivel.contenido[o.ini:o.fin])
+	}
+	return string(serializarObjetoPDF(ultimaCadena(x.nivel.operandosDe(o)))) + " Tj"
+}
+
+func (w *escritorDeTexto) quitar(r *renglonDeTexto) {
+	for _, x := range slices.Concat(r.ops, r.repintados) {
+		w.quitarDe(x)
+		w.sinActualText(x)
+	}
+}
+
+// quitarDe apunta que lo que muestra el operador ya no se pinta como estaba.
+func (w *escritorDeTexto) quitarDe(x *textoMostrado) *escrituraDeTexto {
+	s := w.ranura(x)
+	s.quita = true
+	w.quitados[x] = true
+	return s
+}
+
+// sinActualText quita el de las marcas que envuelven un texto que cambia: diría lo de antes.
+func (w *escritorDeTexto) sinActualText(x *textoMostrado) {
+	for _, m := range x.marcas {
+		o := x.nivel.ops[m]
+		if o.op != "BDC" {
+			continue
+		}
+		_, props := w.doc.propiedadesDeMarca(x.nivel.recursos, o.operandos)
+		if props["ActualText"] == nil {
+			continue
+		}
+		camino := slices.Clone(x.camino)
+		camino[len(camino)-1] = m
+		w.en(camino).marca = marcaEnLinea(o.nombre(0), propiedadesEnLinea(props, "ActualText"))
+	}
+}
+
+func (w *escritorDeTexto) componer(b *bloqueDeTexto, c CambioDeTextoPuesto, estilo cambioDeEstilo, parte bool, da, db float64) error {
+	ctx := w.contexto(b.primero().nivel)
+	co := &compositor{b: b, c: ctx, cambio: estilo, escala: 1, izquierda: b.izquierda, ancho: b.derecha - b.izquierda, alinear: b.alinear}
+	co.antes, co.tramos = b.unidades()
+	co.nuevo = []rune(textoDeUnidades(co.antes))
+	if c.Texto != nil {
+		co.nuevo = limpiarTexto(*c.Texto)
+	}
+	co.viene, co.estilo = casarTexto(co.antes, co.nuevo)
+	co.desde, co.hasta = 0, len(co.nuevo)
+	if parte {
+		co.desde, co.hasta = min(c.Desde, len(co.nuevo)), min(c.Hasta, len(co.nuevo))
+	} else if estilo.escala != 0 {
+		co.escala = estilo.escala
+	}
+	if c.Alinear != "" {
+		co.alinear, co.todo = c.Alinear, true
+	}
+	co.todo = co.todo || c.Ancho != 0 || !parte && estilo.hay()
+	co.otroAncho = c.Ancho != 0 || c.Negrita != nil || c.Cursiva != nil || c.Fuente != "" || c.Tamano != 0
+	co.cabe = co.ancho
+	switch {
+	case c.Ancho != 0:
+		co.ancho, co.cabe = max(c.Ancho, b.em*co.escala), max(c.Ancho, b.em*co.escala)
+	case !b.reparte && co.alinear != justificado:
+		co.suelto = true
+		co.cabe = max(co.ancho, hastaElBorde(w.p, b.cx, b.sy, b.izquierda, b.renglones[0].b, b.em))
+	}
+	ctx.delBloque = w.estilosDe(b)
+	for _, e := range ctx.delBloque {
+		e.conHueco = b.huecoNatural
+	}
+	co.cambio.parecida = func(e *estiloDeTexto, negrita, cursiva bool) (pdfName, *fuentePDF) {
+		return w.hermana(b.primero().nivel, e.fuente, negrita, cursiva, co.nuevo)
+	}
+	if strings.TrimSpace(string(co.nuevo)) == "" {
+		for _, r := range b.renglones {
+			w.quitar(r)
+		}
+		return nil
+	}
+	if err := co.componer(); err != nil {
+		return err
+	}
+	w.repartir(b, co.out, da, db)
+	return nil
+}
+
+func (w *escritorDeTexto) estilosDe(b *bloqueDeTexto) []*estiloDeTexto {
+	var out []*estiloDeTexto
+	for _, r := range b.renglones {
+		for _, l := range r.letras {
+			if !slices.Contains(out, l.estilo) {
+				out = append(out, l.estilo)
+			}
+		}
+	}
+	return out
+}
+
+// repartir escribe los renglones nuevos en el sitio de los de antes: los que siguen, en el
+// suyo, y los compuestos, en el del que les dio la primera letra o en el que haya.
+func (w *escritorDeTexto) repartir(b *bloqueDeTexto, nuevos []renglonNuevo, da, db float64) {
+	siguen := make([]bool, len(b.renglones))
+	for _, r := range nuevos {
+		if r.deAntes >= 0 {
+			siguen[r.deAntes] = true
+		}
+	}
+	for i, r := range b.renglones {
+		if !siguen[i] {
+			w.quitar(r)
+		}
+	}
+	donde := 0
+	for _, r := range nuevos {
+		if r.deAntes >= 0 {
+			antes := b.renglones[r.deAntes]
+			donde = r.deAntes
+			if x, y := aLaPagina(b.cx, b.sy, da, r.b-antes.b+db); math.Abs(x) > 1e-6 || math.Abs(y) > 1e-6 {
+				w.tal(antes, matriz{1, 0, 0, 1, x, y}, cambioDeEstilo{})
+			}
+			continue
+		}
+		if r.viene >= donde && !siguen[r.viene] {
+			donde = r.viene
+		} else if donde+1 < len(siguen) && siguen[donde] && !siguen[donde+1] {
+			donde++
+		}
+		if len(r.letras) == 0 {
+			continue
+		}
+		// En el último operador del renglón: uno que sigue se queda delante de lo nuevo.
+		ops := b.renglones[donde].ops
+		x := ops[0]
+		if siguen[donde] {
+			x = ops[len(ops)-1]
+		}
+		s := w.ranura(x)
+		s.pluma.empezar(x)
+		s.pluma.renglon(r, b.cx, b.sy, da, db)
+		for _, l := range r.letras {
+			abajo, arriba := l.estilo.alto()
+			s.abarcar(r.a+da, r.b+db+l.base+abajo)
+			s.abarcar(r.hasta+da, r.b+db+l.base+arriba)
+		}
+	}
+}
+
+// hermana busca entre las fuentes de la página la de la misma familia en ese estilo que
+// tenga todas las letras del texto.
+func (w *escritorDeTexto) hermana(n *nivelDeContenido, f *fuentePDF, negrita, cursiva bool, texto []rune) (pdfName, *fuentePDF) {
+	cat, _ := w.doc.resolver(n.recursos["Font"]).(pdfDict)
+	familia := familiaDelNombre(f.nombreBase)
+	if familia == "" {
+		return "", nil
+	}
+	ctx := w.contexto(n)
+	for _, nombre := range clavesOrdenadas(cat) {
+		dict, _ := w.doc.resolver(cat[nombre]).(pdfDict)
+		base, _ := w.doc.resolver(dict["BaseFont"]).(pdfName)
+		if familiaDelNombre(string(base)) != familia {
+			continue
+		}
+		g := n.l.fuente(nombre, n.recursos)
+		if g == nil || g == f || g.negrita != negrita || g.italica != cursiva || g.vertical || g.type3 != nil {
+			continue
+		}
+		inversa := ctx.inversaDe(g)
+		if !slices.ContainsFunc(texto, func(r rune) bool {
+			if r == '\n' || r == ' ' || r == '\t' || string(r) == letraIlegible {
+				return false
+			}
+			if _, ok := w.letras.vistas[letraDeFuente{g, r}]; ok {
+				return false
+			}
+			_, ok := g.codigoDeRuna(r, inversa)
+			return !ok
+		}) {
+			return nombre, g
+		}
+	}
+	return "", nil
+}
+
+// familiaDelNombre es el nombre de una fuente sin su prefijo ni lo que dice de su estilo.
+func familiaDelNombre(nombre string) string {
+	s := strings.ToLower(sinPrefijo(nombre))
+	for _, estilo := range []string{"bold", "italic", "oblique", "regular", "roman", "medium", "semibold", "demi", "black", "mt", "psmt", "ps"} {
+		s = strings.ReplaceAll(s, estilo, "")
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+// tapado dice si algo que se pinta después tapa lo nuevo y no tapaba lo que había: el fondo
+// de la celda de al lado, o el del renglón siguiente.
+func (w *escritorDeTexto) tapado(s *escrituraDeTexto) bool {
+	x := s.x
+	e := x.letras[0].estilo
+	_, arriba := e.alto()
+	antes := cajaDePuntos(esquinasDelRenglon(x.cx, x.sy, x.a, x.b, x.hasta, x.b+arriba/2))
+	ahora := cajaDePuntos(s.enLaPagina())
+	i, _ := slices.BinarySearchFunc(w.tapas, x.orden+1, func(t tapa, n int) int { return t.tras - n })
+	return slices.ContainsFunc(w.tapas[i:], func(t tapa) bool {
+		c := cajaComun(t.caja, ahora)
+		return !cajaVacia(c) && min(c[2]-c[0], c[3]-c[1]) > 0.05*e.em() && cajaVacia(cajaComun(t.caja, antes))
+	})
+}
+
+// acabar vuelve a escribir las celdas que no cambian de los operadores que sí, y cuelga en
+// cada nivel las fuentes nuevas que nombra.
+func (w *escritorDeTexto) acabar(ed *editorDeContenido) {
+	for _, s := range w.ranuras {
+		for _, x := range s.x.partes {
+			if s.quita && !w.quitados[x] {
+				s.pluma.empezar(s.x)
+				s.pluma.celda(x, identidad, &cambioDeEstilo{})
+				s.abarcar(x.a, x.b)
+				s.abarcar(x.hasta, x.b)
+			}
+		}
+		s.frente = s.pluma.empezada && w.tapado(s)
+		usos := s.pluma.c.usos
+		if camino := s.x.camino; len(camino) == 1 {
+			ed.fuentes = usos
+		} else {
+			w.en(camino[:len(camino)-1]).fuentes = usos
+		}
+	}
+}
+
+// --- Escribir ---------------------------------------------------------------------
+
+// empezar deja lo que habría dejado `"`, que pone el espaciado antes de pintar.
+func (p *pluma) empezar(x *textoMostrado) {
+	if !p.empezada && x.nivel.ops[x.k].op == `"` {
+		p.b.WriteString(numPDFDecimales(p.tw, 5) + " Tw " + numPDFDecimales(p.tc, 5) + " Tc ")
+	}
+	p.empezada = true
+}
+
+func (p *pluma) ponerColor(color, trazo string, modo int) {
+	if color != p.color {
+		p.b.WriteString(color + " ")
+		p.color = color
+	}
+	if modo != 0 && trazo != p.trazo {
+		p.b.WriteString(trazo + " ")
+		p.trazo = trazo
+	}
+}
+
+func (p *pluma) ponerFuente(nombre pdfName, tam float64) {
+	if nombre != p.fuente || tam != p.tam {
+		p.b.WriteString("/" + escaparNombrePDF(string(nombre)) + " " + numPDFDecimales(tam, 5) + " Tf ")
+		p.fuente, p.tam = nombre, tam
+	}
+}
+
+func (p *pluma) ponerEspaciado(tc, tw, th, ts float64) {
+	for _, v := range []struct {
+		ya    *float64
+		nuevo float64
+		por   float64
+		op    string
+	}{{&p.tc, tc, 1, "Tc"}, {&p.tw, tw, 1, "Tw"}, {&p.th, th, 100, "Tz"}, {&p.ts, ts, 1, "Ts"}} {
+		if *v.ya != v.nuevo {
+			p.b.WriteString(numPDFDecimales(v.nuevo*v.por, 5) + " " + v.op + " ")
+			*v.ya = v.nuevo
+		}
+	}
+}
+
+func matrizTm(m matriz) string { return strings.TrimSuffix(matrizCM(m), "cm") + "Tm " }
+
+// renglon escribe uno compuesto, corrido en da y db.
+func (p *pluma) renglon(r renglonNuevo, cx, sy, da, db float64) {
+	x := r.a + da
+	ancho := func(l letraPuesta) float64 {
+		if l.esEspacio() {
+			return l.ancho + l.tras + r.extra
+		}
+		return l.ancho + l.tras
+	}
+	for i := 0; i < len(r.letras); {
+		l := r.letras[i]
+		if l.clase == letraHueco {
+			x += ancho(l)
+			i++
+			continue
+		}
+		j, fin := i, i
+		for ; j < len(r.letras) && r.letras[j].conLaDe(l) && (j == i || r.letras[j].marcada == l.marcada && (!l.marcada || r.letras[j].pegada)); j++ {
+			if r.letras[j].clase != letraHueco {
+				fin = j + 1
+			}
+		}
+		grupo := r.letras[i:fin]
+		px, py := aLaPagina(cx, sy, x, r.b+db+l.base)
+		m := l.estilo.lin.por(matriz{cx, sy, -sy, cx, px, py}).por(p.alSitio)
+		p.grupo(grupo, m, ancho)
+		for _, g := range grupo {
+			x += ancho(g)
+		}
+		i = fin
+	}
+}
+
+// conLaDe dice si dos letras se escriben con la misma fuente puesta.
+func (l letraPuesta) conLaDe(otra letraPuesta) bool {
+	return l.estilo == otra.estilo && l.base == otra.base && (l.clase == letraHueco || (l.clase == letraSustituida) == (otra.clase == letraSustituida))
+}
+
+// grupo escribe unas letras seguidas con la misma fuente, en un solo TJ.
+func (p *pluma) grupo(ls []letraPuesta, m matriz, ancho func(letraPuesta) float64) {
+	e := ls[0].estilo
+	nombre, tam := p.c.fuenteDe(ls)
+	p.ponerFuente(nombre, tam)
+	p.ponerEspaciado(e.tc, 0, e.th, e.ts)
+	p.ponerColor(e.color, e.trazo, e.modo)
+	if ls[0].marcada {
+		p.b.WriteString("/Span " + string(serializarObjetoPDF(pdfDict{"ActualText": cadenaUTF16(ls[0].texto)})) + " BDC ")
+	}
+	p.b.WriteString(matrizTm(m) + "[")
+	falta, abierta := 0.0, false
+	for _, l := range ls {
+		if l.clase == letraHueco {
+			falta += ancho(l)
+			continue
+		}
+		if n := -falta * 1000 / (tam * e.th * e.lin[0]); math.Abs(n) >= 0.05 {
+			if abierta {
+				p.b.WriteString(">")
+				abierta = false
+			}
+			p.b.WriteString(numPDFDecimales(n, 3))
+			falta = 0
+		}
+		if !abierta {
+			p.b.WriteString("<")
+			abierta = true
+		}
+		p.b.WriteString(p.c.hexDe(l))
+		falta += ancho(l) - (l.mil/1000*tam+e.tc)*e.th*e.lin[0]
+	}
+	if abierta {
+		p.b.WriteString(">")
+	}
+	p.b.WriteString("] TJ\n")
+	if ls[0].marcada {
+		p.b.WriteString("EMC\n")
+	}
+}
+
+// fuenteDe es el nombre y el cuerpo con que se escriben unas letras del mismo estilo.
+func (c *contextoFuente) fuenteDe(ls []letraPuesta) (pdfName, float64) {
+	e := ls[0].estilo
+	if ls[0].clase == letraSustituida {
+		n := e.deReserva()
+		nombre := c.nombreLibre("SytueEditR" + strconv.Itoa(n))
+		c.usar(nombre, destinoFuente{reserva: n})
+		return nombre, e.tam
+	}
+	for _, l := range ls {
+		if l.clase != letraAmpliada {
+			continue
+		}
+		// La copia lo tiene todo: también escribe lo que ya tenía la original.
+		var amp *fuenteAmpliada
+		c.nombre = e.nombre
+		for _, k := range ls {
+			if k.clase == letraAmpliada {
+				r, _ := utf8.DecodeRuneInString(k.texto)
+				amp = c.registrarAmpliada(e.fuente, []rune{r}, []int{letraAmpliada}, []uint32{k.codigo}, map[uint32]float64{k.codigo: k.mil})
+			}
+		}
+		return c.nombreDe(letraAmpliada, e.fuente, amp), e.tam
+	}
+	return e.nombre, e.tam
+}
+
+// hexDe es lo que se escribe para que se pinte la letra con la fuente de fuenteDe.
+func (c *contextoFuente) hexDe(l letraPuesta) string {
+	if l.clase == letraSustituida {
+		if !l.esEspacio() {
+			c.ed.informe.sustituidas++
+		}
+		return strings.Trim(c.ed.reserva(l.estilo.deReserva()).glifos(l.texto), "<>")
+	}
+	return strings.ToUpper(hex.EncodeToString(l.estilo.fuente.anexarCodigo(nil, l.codigo)))
+}
+
+// textoCambiado pone en su sitio lo que se escribe en lugar del operador k, y detrás de un
+// ET, los textos que salen de los suyos.
+func (n *nivelCambiado) textoCambiado(k int, r *lecturaDeNivel, c *cambioDeOperador) error {
+	if n.ops[k].op == "ET" && len(n.pendientes[k]) > 0 {
+		n.piezas[k] = append([]dibujoNuevo{{dibujo: "ET", mover: identidad}}, n.pendientes[k]...)
+		n.cortes[k] = r.corte()
+		return nil
+	}
+	if c == nil {
+		return nil
+	}
+	if c.marca != "" {
+		n.marcas[k] = c.marca
+		n.piezas[k] = []dibujoNuevo{{dibujo: c.marca, mover: identidad}}
+		return nil
+	}
+	s := c.texto
+	if s == nil {
+		return nil
+	}
+	x := s.x
+	esquinas := s.enLaPagina()
+	recorte := r.estado().recorte
+	fuera := s.pluma.empezada && !recorte.deja([4][2]float64(esquinas))
+	cuerpo := s.pluma.b.String()
+	if (fuera || s.frente) && x.fin > k && r.repetible() {
+		caja := cajaDePuntos(esquinas)
+		d := dibujoNuevo{dibujo: "BT\n" + cuerpo + "ET", aparte: true, mover: identidad, libre: &caja, estado: r.corteLibre()}
+		if s.frente {
+			d.orden = ordenFrente
+		}
+		n.pendientes[x.fin] = append(n.pendientes[x.fin], d)
+		cuerpo = ""
+	} else if fuera && cajaVacia(cajaComun(cajaDePuntos(esquinas), recorte.caja)) {
+		return inputError("That text cannot leave its place: it is cut out with a shape, or its page is damaged.")
+	}
+	antes := ""
+	if !s.quita {
+		antes = string(n.contenido[n.ops[k].ini:n.ops[k].fin]) + "\n"
+	}
+	n.piezas[k] = []dibujoNuevo{{dibujo: "\n" + antes + s.conLoDeDetras(cuerpo), mover: identidad}}
+	return nil
+}
+
+// conLoDeDetras deja todo como lo dejaba el operador que había.
+func (s *escrituraDeTexto) conLoDeDetras(cuerpo string) string {
+	x := s.x
+	var p pluma
+	op := x.nivel.ops[x.k].op
+	if cuerpo != "" {
+		p = pluma{fuente: s.pluma.fuente, tam: s.pluma.tam, tc: s.pluma.tc, tw: s.pluma.tw, th: s.pluma.th, ts: s.pluma.ts, color: s.pluma.color, trazo: s.pluma.trazo}
+		p.b.WriteString(cuerpo)
+		p.ponerFuente(x.nombre, x.st.tamano)
+		p.ponerEspaciado(x.st.espCar, x.st.espPal, x.st.escalaH, x.st.subida)
+		p.ponerColor(x.color, x.trazo, x.st.modoRender)
+	} else if s.quita && op == `"` {
+		p.b.WriteString(numPDFDecimales(x.st.espPal, 5) + " Tw " + numPDFDecimales(x.st.espCar, 5) + " Tc ")
+	}
+	linea, punto := x.loQueSigue()
+	desde := x.linea
+	switch {
+	case cuerpo != "" && (linea || punto):
+		p.b.WriteString(matrizTm(x.linea))
+	case cuerpo == "" && s.quita && (op == "'" || op == `"`):
+		p.b.WriteString("T* ")
+		desde = x.antes
+	case cuerpo == "" && s.quita:
+		desde = x.antes
+	default:
+		punto = false
+	}
+	if punto {
+		p.b.WriteString(x.avance(desde))
+	}
+	return p.b.String()
+}
+
+// loQueSigue dice qué necesita lo que viene detrás: la matriz de la línea, y también el
+// punto en que acababa el texto.
+func (x *textoMostrado) loQueSigue() (linea, punto bool) {
+	for _, o := range x.nivel.ops[x.k+1:] {
+		switch o.op {
+		case "BT", "ET", "Tm":
+			return false, false
+		case "Td", "TD", "T*", "'", `"`:
+			return true, false
+		case "Tj", "TJ":
+			return true, true
+		}
+	}
+	return false, false
+}
+
+// avance lleva la matriz de texto de `desde` a donde acababa el operador, sin pintar.
+func (x *textoMostrado) avance(desde matriz) string {
+	vuelta, ok := desde.inversa()
+	if !ok {
+		return ""
+	}
+	dx, dy := puntoEn(vuelta, x.despues[4], x.despues[5])
+	n := -dx * 1000 / (x.st.tamano * x.st.escalaH)
+	if x.st.fuente.vertical {
+		n = -dy * 1000 / x.st.tamano
+	}
+	if math.Abs(n) < 1e-3 {
+		return ""
+	}
+	return "[" + numPDFDecimales(n, 3) + "] TJ "
+}

@@ -1,0 +1,64 @@
+{
+  "_": "Los operadores del buscador de Contacts: leerConsulta()/casa() en apps/frontend/apps/contacts/src/client/consulta.ts y LeerConsulta()/Casa() en apps/fyne/contactos/consulta.go. Como en Mail, los nombres de los operadores van en inglés y no se traducen. Lo que no es un operador conocido es texto, y el texto suelto se busca entero, como siempre.",
+  "fichas": [
+    {
+      "id": "ana",
+      "nombre": "Ana García",
+      "apodo": "Anita",
+      "organizacion": "Acme S.L.",
+      "cargo": "Directora comercial",
+      "nota": "La abogada del portal",
+      "correos": ["ana@acme.example"],
+      "telefonos": ["+34 600 11 22 33"],
+      "ciudades": ["Zaragoza"],
+      "etiquetas": ["Clientes"],
+      "foto": true,
+      "cumple": true
+    },
+    {
+      "id": "luis",
+      "nombre": "Luis Pérez",
+      "organizacion": "Acme Logística",
+      "correos": [],
+      "telefonos": ["976 44 55 66"],
+      "ciudades": ["Málaga"],
+      "etiquetas": []
+    },
+    {
+      "id": "marta",
+      "nombre": "Marta Ruiz",
+      "correos": ["marta@example.eu", "mr@club.example"],
+      "telefonos": [],
+      "ciudades": [],
+      "etiquetas": ["Club de lectura"]
+    }
+  ],
+  "casos": [
+    { "consulta": "", "salen": ["ana", "luis", "marta"] },
+    { "consulta": "garcia", "salen": ["ana"] },
+    { "consulta": "ana garcia", "salen": ["ana"] },
+    { "consulta": "600112233", "salen": ["ana"] },
+    { "consulta": "org:acme", "salen": ["ana", "luis"] },
+    { "consulta": "ORG:Acme", "salen": ["ana", "luis"] },
+    { "consulta": "org:\"acme logistica\"", "salen": ["luis"] },
+    { "consulta": "org:acme -city:malaga", "salen": ["ana"] },
+    { "consulta": "org:acme luis", "salen": ["luis"] },
+    { "consulta": "label:club", "salen": ["marta"] },
+    { "consulta": "email:example.eu", "salen": ["marta"] },
+    { "consulta": "phone:976", "salen": ["luis"] },
+    { "consulta": "phone:97-64", "salen": ["luis"] },
+    { "consulta": "title:directora", "salen": ["ana"] },
+    { "consulta": "note:abogada", "salen": ["ana"] },
+    { "consulta": "name:anita", "salen": ["ana"] },
+    { "consulta": "-has:email", "salen": ["luis"] },
+    { "consulta": "-has:phone", "salen": ["marta"] },
+    { "consulta": "-has:label", "salen": ["luis"] },
+    { "consulta": "has:photo", "salen": ["ana"] },
+    { "consulta": "has:birthday", "salen": ["ana"] },
+    { "consulta": "has:address -has:email", "salen": ["luis"] },
+    { "consulta": "has:nada", "salen": [] },
+    { "consulta": "org:", "salen": ["ana", "luis", "marta"] },
+    { "consulta": "portal: x", "salen": [] },
+    { "consulta": "org:\"acme", "salen": ["ana", "luis"] }
+  ]
+}

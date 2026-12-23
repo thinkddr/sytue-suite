@@ -221,6 +221,7 @@ func (p *Pantalla) recolocarCompartida() {
 func (p *Pantalla) engancharCompartidas() {
 	l := NuevoLienzo(p.tr)
 	l.AlEnlace = p.seguirEnlace
+	l.AlImagen, l.AlCopiarCodigo = p.ampliarImagen, p.copiarCodigo
 	l.AlEditar = p.abrirEditorCompartida
 	l.AlRenombrar = p.renombrarCompartida
 	l.AlMarcar = func(n Nota, m bool) {
@@ -277,6 +278,7 @@ func (p *Pantalla) abrirEditorCompartida(n Nota) {
 	ed.AlTerminar = p.cerrarEditor
 	ed.AlCrecer = p.Repintar
 	ed.AlEnlazar = func(d fyne.CanvasObject) { p.herramientaEnlace(ed, d) }
+	ed.AlCopiar = p.copiarNota
 	ed.portal = p.portal
 	p.edicion = s
 	p.comp.lienzo.Editando, p.comp.lienzo.Editor = n.ID, ed

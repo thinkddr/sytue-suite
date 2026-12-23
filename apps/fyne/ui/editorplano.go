@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 
@@ -59,6 +60,8 @@ type EditorPlano struct {
 	// se le ha puesto.
 	alDesplazar func()
 	enganchado  uintptr
+	// marca es la marca de agua ENTERA de PonerMarca; el PlaceHolder es lo que cabe.
+	marca string
 }
 
 var (
@@ -148,7 +151,7 @@ func (p *EditorPlano) KeyDown(k *fyne.KeyEvent) {
 	if k.Name == desktop.KeyShiftLeft || k.Name == desktop.KeyShiftRight {
 		p.mayus = true
 	}
-	p.Entry.KeyDown(k)
+	p.editor.KeyDown(k)
 }
 
 // KeyUp es la otra mitad de KeyDown.
@@ -172,6 +175,34 @@ func (p *EditorPlano) Colocar(pos fyne.Position, tam fyne.Size) {
 	p.env.Move(pos)
 	p.env.Resize(tam)
 	p.enganchar() // el desplazador nace con el renderer, que ya existe tras el Resize
+	if m := p.marcaQueCabe(tam.Width); m != p.PlaceHolder {
+		p.PlaceHolder = m
+		p.Refresh()
+	}
+}
+
+// PonerMarca pone la marca de agua y la recorta con «…» al ancho que le dé Colocar,
+// como `text-overflow: ellipsis` en el `<input>` de la web (la clase base de `Input`).
+// Con PlaceHolder a secas, la que no cabe se corta a tijera: «nombre@dominio.eu,
+// otro@» en el «Para» de un teléfono parecía una dirección a medias. En un editor de
+// varias líneas la marca parte de línea y no se recorta.
+func (p *EditorPlano) PonerMarca(s string) {
+	p.marca = s
+	p.PlaceHolder = p.marcaQueCabe(p.env.Size().Width)
+	p.Refresh()
+}
+
+// marcaQueCabe es lo que cabe de la marca en `ancho`: el editor plano no tiene relleno
+// interior, así que su texto ocupa la caja entera. Sin PonerMarca, el PlaceHolder que
+// haya puesto quien lo usa, intacto.
+func (p *EditorPlano) marcaQueCabe(ancho float32) string {
+	if p.marca == "" || p.MultiLine || ancho <= 0 {
+		if p.marca != "" {
+			return p.marca
+		}
+		return p.PlaceHolder
+	}
+	return recorta(p.marca, p.th.escalon, Normal, ancho)
 }
 
 // AlDesplazar avisa cuando el editor desplazable corre su texto sin que cambie lo
@@ -229,18 +260,54 @@ func (p *EditorPlano) PonerTexto(s string) {
 // Lo que sí da es dónde EMPIEZA cada fila (`CursorTextOffset` con la columna a cero), y
 // una fila que no existe empieza en cero; así que se avanza fila a fila mientras empiece
 // antes del destino. En el de una línea la primera vuelta ya sale.
-func (p *EditorPlano) PonerCursor(runas int) {
-	runas = min(max(runas, 0), len([]rune(p.Text)))
-	fila, inicio := 0, 0
+func (e *editor) PonerCursor(runas int) {
+	runas = min(max(runas, 0), len([]rune(e.Text)))
+	fila, inicio := e.filaDe(runas)
+	e.CursorRow, e.CursorColumn = fila, runas-inicio
+}
+
+// filaDe es la última fila que empieza antes de esa runa, o en ella, y en cuál empieza.
+// Mueve el cursor.
+func (e *editor) filaDe(runa int) (fila, inicio int) {
 	for f := 1; ; f++ {
-		p.CursorRow, p.CursorColumn = f, 0
-		b := p.CursorTextOffset()
-		if b <= inicio || b > runas {
-			break
+		e.CursorRow, e.CursorColumn = f, 0
+		b := e.CursorTextOffset()
+		if b <= inicio || b > runa {
+			return fila, inicio
 		}
 		fila, inicio = f, b
 	}
-	p.CursorRow, p.CursorColumn = fila, runas-inicio
+}
+
+// AltoTexto es lo que ocupa el texto, repartido en el ancho que tiene.
+func (p *EditorPlano) AltoTexto() float32 {
+	fila, columna := p.CursorRow, p.CursorColumn
+	ultima, _ := p.filaDe(len([]rune(p.Text)))
+	p.CursorRow, p.CursorColumn = fila, columna
+	e := p.th.escalon
+	return float32(ultima)*e.Linea + max(e.Linea, altoCara(e, p.th.cara()))
+}
+
+// Seleccion es lo seleccionado, en runas del texto; sin nada, las dos son el cursor.
+//
+// `widget.Entry` solo publica las letras (`SelectedText`), que no dicen cuál de las que hay
+// iguales es: el otro extremo se lee con `reflect`, como en Desplazamiento. Si Fyne lo
+// renombra, `TestLaSeleccionEnRunas` se pone rojo.
+func (p *EditorPlano) Seleccion() (desde, hasta int) {
+	desde = p.CursorTextOffset()
+	sel := reflect.ValueOf(&p.Entry).Elem().FieldByName("sel")
+	if !sel.IsValid() || sel.Kind() != reflect.Pointer || sel.IsNil() {
+		return desde, desde
+	}
+	si, f, c := sel.Elem().FieldByName("selecting"), sel.Elem().FieldByName("selectRow"), sel.Elem().FieldByName("selectColumn")
+	if !si.IsValid() || !f.IsValid() || !c.IsValid() || !si.Bool() {
+		return desde, desde
+	}
+	fila, columna := p.CursorRow, p.CursorColumn
+	p.CursorRow, p.CursorColumn = int(f.Int()), int(c.Int())
+	hasta = p.CursorTextOffset()
+	p.CursorRow, p.CursorColumn = fila, columna
+	return min(desde, hasta), max(desde, hasta)
 }
 
 // AlCambiar se llama con el texto nuevo en cada pulsación.
@@ -269,6 +336,55 @@ func (p *EditorPlano) Tinta(texto, cursor color.Color) {
 	p.env.Refresh()
 }
 
+// FocusGained tiñe además el cursor.
+func (p *EditorPlano) FocusGained() {
+	p.editor.FocusGained()
+	p.tenirCursor()
+}
+
+// tenirCursor le da su tinta. Mientras parpadea, Fyne usa el primario del tema de la
+// APLICACIÓN, y no el del campo: sobre un papel oscuro, con la interfaz clara, no se veía.
+func (p *EditorPlano) tenirCursor() {
+	cursor, parpadeo := p.cursorQueParpadea()
+	if parpadeo == nil {
+		return
+	}
+	var suyo color.Color
+	tenir := func() {
+		suyo = cursor.FillColor
+		if p.th.tintaCursor == nil {
+			return
+		}
+		if tinta, ok := color.NRGBAModel.Convert(p.th.tintaCursor).(color.NRGBA); ok {
+			_, _, _, alfa := suyo.RGBA()
+			tinta.A = uint8(alfa >> 8) //nolint:gosec // G115: un canal de 16 bits
+			cursor.FillColor = tinta
+		}
+	}
+	tenir()
+	cursor.Refresh()
+	tic := parpadeo.Tick
+	parpadeo.Tick = func(f float32) {
+		cursor.FillColor = suyo // lo compara para no repintar de más
+		tic(f)
+		tenir()
+	}
+}
+
+// cursorQueParpadea es el rectángulo del cursor y su animación, que solo la hay con el foco. Fyne
+// no los publica: si los renombra, `TestElCursorVaDeSuTinta` se pone rojo.
+func (p *EditorPlano) cursorQueParpadea() (*canvas.Rectangle, *fyne.Animation) {
+	a := reflect.ValueOf(&p.Entry).Elem().FieldByName("cursorAnim")
+	if !a.IsValid() || a.Kind() != reflect.Pointer || a.IsNil() {
+		return nil, nil
+	}
+	c, m := a.Elem().FieldByName("cursor"), a.Elem().FieldByName("anim")
+	if !c.IsValid() || c.Type() != reflect.TypeFor[*canvas.Rectangle]() || !m.IsValid() || m.Type() != reflect.TypeFor[*fyne.Animation]() {
+		return nil, nil
+	}
+	return (*canvas.Rectangle)(c.UnsafePointer()), (*fyne.Animation)(m.UnsafePointer())
+}
+
 // Escalon cambia el escalón sin reconstruir el editor.
 func (p *EditorPlano) Escalon(e tema.Escalon) {
 	p.th.escalon = e
@@ -283,16 +399,19 @@ func (p *EditorPlano) Escalon(e tema.Escalon) {
 // `widget.Entry` no lo publica: se lee con `reflect` de su campo `scroll` (solo se lee,
 // y un valor, no un puntero). Si Fyne lo renombra, esto da 0 y
 // `TestElDesplazamientoSeLee` se pone rojo.
-func (p *EditorPlano) Desplazamiento() float32 {
-	sc := reflect.ValueOf(&p.Entry).Elem().FieldByName("scroll")
+func (p *EditorPlano) Desplazamiento() float32 { return p.corrido().X }
+
+// corrido es cuánto ha desplazado el editor su texto, a la izquierda y hacia arriba.
+func (e *editor) corrido() fyne.Position {
+	sc := reflect.ValueOf(&e.Entry).Elem().FieldByName("scroll")
 	if !sc.IsValid() || sc.Kind() != reflect.Pointer || sc.IsNil() {
-		return 0
+		return fyne.Position{}
 	}
-	x := sc.Elem().FieldByName("Offset").FieldByName("X")
-	if !x.IsValid() || !x.CanFloat() {
-		return 0
+	o := sc.Elem().FieldByName("Offset")
+	if !o.IsValid() || o.Type() != reflect.TypeFor[fyne.Position]() {
+		return fyne.Position{}
 	}
-	return float32(x.Float())
+	return fyne.NewPos(float32(o.Field(0).Float()), float32(o.Field(1).Float()))
 }
 
 // Cara pone la letra con la que se escribe: la cara `r` —una familia que la suite no
@@ -307,6 +426,12 @@ func (p *EditorPlano) Cara(r fyne.Resource, s fyne.TextStyle) {
 	if p.TextStyle == s {
 		return
 	}
-	p.TextStyle = s
+	p.TextStyle, p.th.propia = s, r
 	p.Refresh()
+}
+
+// LineaBase es dónde cae la de su primera fila, desde arriba.
+func (p *EditorPlano) LineaBase() float32 {
+	_, base := fyne.CurrentApp().Driver().RenderedTextSize("Hg", p.th.escalon.Tam, fyne.TextStyle{}, p.th.cara())
+	return base
 }

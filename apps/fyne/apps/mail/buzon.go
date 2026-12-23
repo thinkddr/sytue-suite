@@ -59,11 +59,12 @@ type Servicio interface {
 	Changes(ctx context.Context, desde string) (api.MailCambios, error)
 	// Llegadas es el aviso de correo nuevo por SSE: no vuelve hasta que se corta.
 	Llegadas(ctx context.Context, alLlegar func()) error
-	// El triaje: mover y etiquetar en lote, y el borrado definitivo, uno a uno porque
-	// el servicio no tiene lote para eso.
+	// El triaje: mover y etiquetar en lote, y el borrado definitivo. DeleteMany dice
+	// cuántos ya no están, también cuando falla a medias.
 	MoveMany(ctx context.Context, ids []string, carpeta string) error
 	ApplyLabel(ctx context.Context, etiqueta string, ids []string, poner bool) error
 	Delete(ctx context.Context, id string) error
+	DeleteMany(ctx context.Context, ids []string) (int, error)
 	// La baja de una lista de correo (List-Unsubscribe): el servidor la ejecuta.
 	Unsubscribe(ctx context.Context, id string) (api.MailBaja, error)
 	DoUnsubscribe(ctx context.Context, id string) (string, error)
@@ -204,6 +205,9 @@ type Buzon struct {
 	// última lista del diálogo que llegó mientras tanto (useExternalAccounts en la web).
 	cargandoExternas   bool
 	externasPendientes *api.ExternalMailAccounts
+	// esperandoCarpeta dice que la carpeta recordada es de una cuenta externa, o un
+	// buzón unificado, y se abre al llegar el resumen (carpeta_recordada.go).
+	esperandoCarpeta bool
 
 	ctx         context.Context
 	cancelar    context.CancelFunc
@@ -293,6 +297,11 @@ type Buzon struct {
 	Preferencias       AlmacenAjustes
 	deshacerSinAlmacen int
 	lecturaSinAlmacen  lecturaGuardada
+	sinAlmacen         map[string]string // lo demás del dispositivo, por clave (en_el_dispositivo.go)
+	// sinResponder son los envíos vencidos que nadie ha contestado (recordatorios.go).
+	sinResponder []AvisoDeRespuesta
+	// bajasHechas son los mensajes de cuya lista ya se pidió la baja aquí.
+	bajasHechas map[string]bool
 	// AjustesDelDispositivo dice que esas dos filas se guardan en este dispositivo y no
 	// en la cuenta, y la página lo dice («En este dispositivo»). Solo con el correo en
 	// la bóveda, que es cuando en la web dejan de ser de la cuenta.
@@ -337,6 +346,9 @@ type Cuerpo struct {
 	// Adjuntos son las partes que no son el cuerpo, con sus bytes: salen del mismo
 	// .eml, así que descargarlos o guardarlos en Drive no pide nada más al servidor.
 	Adjuntos []eml.Adjunto
+	// Baja es lo que anuncia su List-Unsubscribe (bajaPropia).
+	Baja eml.Unsubscribe
+	Hallazgos
 }
 
 // NuevoBuzon cablea la Pantalla con el servicio. No pide nada: eso es Arrancar.
@@ -417,6 +429,12 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 		b.avisar(ui.AvisoExito, "reader.addressCopied", nil)
 	}
 	p.Lector.AlOriginal = b.descargarOriginal
+	p.Bandeja.AlAbrirAviso, p.Bandeja.AlQuitarAviso = b.AbrirHilo, b.quitarAviso
+	p.Bandeja.Busquedas = b.busquedas
+	p.Bandeja.AlCambiarBusquedas = func(x Busquedas) { b.guardarAqui(ClaveBusquedas, x) }
+	p.Lector.AlVerAdjunto, p.Lector.AlDescargarTodo = b.verAdjunto, b.descargarTodo
+	p.Lector.AlCopiarCodigo = b.copiarCodigo
+	p.Lector.AlReenviarAdjunto, p.Lector.AlUsarComoNuevo, p.Lector.AlVerOriginal = b.reenviarComoAdjunto, b.usarComoNuevo, b.verOriginal
 	p.Lector.AlAbrirEnlace = b.abrirEnlace
 	return b
 }
@@ -588,15 +606,9 @@ func (b *Buzon) cargarCarpetas() {
 			return
 		}
 		b.ponerCarpetas(cs)
-		if b.carpetaID == "" && b.etiquetaID == "" {
-			if i := slices.IndexFunc(b.carpetas, func(m api.Mailbox) bool { return m.Role == "inbox" }); i >= 0 {
-				b.ElegirCarpeta(carpetaDe(b.carpetas[i]))
-				return
-			}
-			if len(b.carpetas) > 0 {
-				b.ElegirCarpeta(carpetaDe(b.carpetas[0]))
-				return
-			}
+		// La última carpeta elegida en este dispositivo; sin ella, Recibidos.
+		if b.sinVista() && b.abrirLaRecordada() {
+			return
 		}
 		b.P.Refrescar()
 	})
@@ -668,6 +680,13 @@ func (b *Buzon) cargarCuota() {
 // ElegirCarpeta abre una carpeta. Borra la búsqueda y la etiqueta, como el `onClick`
 // de un SidebarItem de carpeta.
 func (b *Buzon) ElegirCarpeta(c Carpeta) {
+	b.recordarCarpeta(carpetaRecordada{Tipo: recordadaBuzon, ID: c.ID, Rol: c.Rol})
+	b.verCarpeta(c)
+}
+
+// verCarpeta abre la carpeta sin recordarla: lo que se abre solo (al arrancar, o al
+// desconectarse la cuenta a la vista) no pisa la que eligió la persona.
+func (b *Buzon) verCarpeta(c Carpeta) {
 	b.P.Bandeja.Filtro = FiltroTodas // otra vista empieza sin filtro
 	b.P.Bandeja.Categoria = CategoriaPrincipal
 	b.P.CerrarCajon()
@@ -749,6 +768,7 @@ func (b *Buzon) cargarLista() {
 		}
 		b.mensajes, b.cursor = p.mensajes, p.siguiente
 		b.pintarLista()
+		b.leerRecordatorios()
 		if h := b.hiloPedido; h != "" {
 			b.hiloPedido = ""
 			b.AbrirHilo(h)
@@ -916,6 +936,7 @@ func (b *Buzon) Buscar(q string) {
 		}
 		b.vista++
 		b.pintarLista()
+		b.leerRecordatorios()
 		return
 	}
 	b.pararBusca = b.Esperar(EsperaBusqueda, func() { b.buscarYa(q) })
@@ -949,6 +970,7 @@ func (b *Buzon) buscarYa(q string) {
 		b.resultados = ms
 		b.buscaMas = len(ms) == PorPagina
 		b.pintarLista()
+		b.recordarBusqueda(q, len(ms) > 0)
 	})
 }
 
@@ -1011,6 +1033,7 @@ func (b *Buzon) pintarLista() {
 		filtradas = FiltrarPorCategoria(todas, b.P.Bandeja.categoriaActiva(), b.hiloID)
 	}
 	b.P.Bandeja.Conversaciones = FiltrarConversaciones(filtradas, b.P.Bandeja.Filtro, b.hiloID)
+	b.ponerRecordatorios()
 	b.P.Bandeja.HayMas = b.cursor != ""
 	b.P.Bandeja.Vuelven = b.vuelven
 	if v := b.externa; v != nil && v.Mezclada() {
@@ -1176,6 +1199,7 @@ func (b *Buzon) pintarHilo() {
 		return // el hilo ya no está a la vista (movido, borrado): se queda el anterior
 	}
 	b.P.Lector.Conversacion = c
+	b.ponerSeguimientoDelHilo()
 }
 
 // FundirHilo es `mergeThread` + `conversacionAbierta`: los mensajes del hilo entero,
@@ -1242,21 +1266,33 @@ func (b *Buzon) pedirCuerpo(id string) {
 		}
 		return
 	}
+	var vistos Hallazgos
 	pedir(b, func(ctx context.Context) (eml.Mensaje, error) {
-		r, err := b.S.Raw(ctx, id)
-		if err != nil {
-			return eml.Mensaje{}, err
-		}
-		defer r.Close()
-		return leerMIME(ctx, b.S, r)
+		m, err := b.leerMensaje(ctx, id)
+		vistos = hallazgosDe(m.Asunto, CuerpoDe(m, err).Texto, m.HTML)
+		return m, err
 	}, func(m eml.Mensaje, err error) {
 		c := CuerpoDe(m, err)
+		c.Baja, c.Hallazgos = m.Baja, vistos
 		if b.fmto != nil {
 			c = b.conFormatoCuerpo(id, c, m.HTML)
 		}
 		b.cuerpos[id] = c
+		if u := b.P.Lector.Conversacion; len(u.Mensajes) > 0 && u.Mensajes[0].ID == id {
+			b.consultarBaja(id) // con la bóveda, lo dice este mismo mensaje
+		}
 		b.P.Lector.Refresh()
 	})
+}
+
+// leerMensaje baja y lee el .eml de un mensaje.
+func (b *Buzon) leerMensaje(ctx context.Context, id string) (eml.Mensaje, error) {
+	r, err := b.S.Raw(ctx, id)
+	if err != nil {
+		return eml.Mensaje{}, err
+	}
+	defer r.Close()
+	return leerMIME(ctx, b.S, r)
 }
 
 // CuerpoDe elige qué se enseña de un .eml leído. El TEXTO primero y el HTML pasado a

@@ -189,6 +189,10 @@ func (h *historialNota) restaurarElegida() {
 		return
 	}
 	p, c, id := h.p, h.claro, h.n.ID
+	if n, ok := p.nota(id); ok && n.Protegida() {
+		p.avisarProtegida() // se ha protegido en otro sitio con el historial abierto
+		return
+	}
 	h.restaurando = true
 	h.pintar()
 	p.descartarEdicion(id)
@@ -289,7 +293,7 @@ func (h *historialNota) vistaElegida(v tema.Variante) fyne.CanvasObject {
 			ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text", v))
 	}
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-	return container.New(&enCaja{caja: caja, margen: tema.Espacio(3) + tema.Borde}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3)+tema.Borde, tema.Espacio(3)+tema.Borde), dentro)
 }
 
 // ruedaVersiones es `flex justify-center py-6` con la rueda de la suite.

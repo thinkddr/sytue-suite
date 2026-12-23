@@ -70,6 +70,9 @@ type Miniatura struct {
 	// álbum, las de «repetidas» y las de la cabecera de «parecidas», que en la web son
 	// un `<img>` suelto y no la tesela de la galería.
 	SinMarcas bool
+	// Fija es una foto que ya está donde se está eligiendo: con su tic y al 40 %, y no se
+	// puede soltar.
+	Fija bool
 	// Atenuada es el `opacity-70` de las fotos de la papelera.
 	Atenuada bool
 	// Filete es el `outline` de 1 px de `.filas > li img`: el borde sutil del tema
@@ -405,7 +408,7 @@ func (r *miniaturaRenderer) Layout(t fyne.Size) {
 	verCaja(r.marca, m.Seleccionando)
 	sangria := (ladoMarca - iconoTesela) / 2
 	r.tic.Colocar(margenMarca+sangria, margenMarca+sangria, iconoTesela)
-	r.tic.Ver(m.Seleccionando && m.Seleccionada)
+	r.tic.Ver(m.Seleccionando && (m.Seleccionada || m.Fija))
 
 	// El corazón, abajo a la izquierda: siempre si es favorita, al pasar por encima si
 	// no lo es, y nunca mientras se selecciona.
@@ -491,7 +494,7 @@ func (r *miniaturaRenderer) Refresh() {
 	// El círculo marcado va en `primary`; sin marcar, negro al 50 %. El corazón, el
 	// mismo negro al 60 % marcada o no (`SOBRE_FOTO`).
 	switch {
-	case r.m.Seleccionada:
+	case r.m.Seleccionada, r.m.Fija:
 		r.marca.Pintar(tema.Color("primary", v), blanco)
 	case r.m.encima && r.m.Seleccionando:
 		r.marca.Pintar(negro60, tema.Color("primary", v))
@@ -515,7 +518,10 @@ func (r *miniaturaRenderer) Refresh() {
 	// `opacity-70`: la foto marcada deja ver el `bg-bg-subtle` de debajo, igual que
 	// las de la papelera. Es la mitad de cómo se ve de un vistazo qué va en el lote.
 	r.foto.Translucency = 0
-	if r.m.Seleccionada || r.m.Atenuada {
+	switch {
+	case r.m.Fija:
+		r.foto.Translucency = 0.6
+	case r.m.Seleccionada, r.m.Atenuada:
 		r.foto.Translucency = 0.3
 	}
 	r.Layout(r.m.Size())

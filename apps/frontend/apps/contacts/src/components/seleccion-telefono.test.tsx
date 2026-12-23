@@ -151,13 +151,17 @@ test('en el teléfono no hay casilla en cada fila hasta entrar en el modo de sel
   expect(io?.closest('.max-md\\:hidden')).not.toBeNull();
 });
 
-test('el «…» trae «Seleccionar», los duplicados y lo de importar y exportar', async () => {
+test('el «…» trae «Seleccionar», los duplicados, los filtros y lo de importar y exportar', async () => {
   const host = await montar();
   const menu = await menuDelTelefono(host);
   expect([...menu.keys()]).toEqual([
     'Seleccionar',
     'Revisar duplicados (1)',
     'Ordenar por apellido',
+    'Agrupar por organización',
+    'Sin correo',
+    'Sin teléfono',
+    'Sin etiquetas',
     'Importar vCard (.vcf)',
     'Importar CSV (Google/Outlook)',
     'Exportar vCard (.vcf)',

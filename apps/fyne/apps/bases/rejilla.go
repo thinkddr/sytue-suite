@@ -6,7 +6,6 @@ package bases
 import (
 	"maps"
 	"slices"
-	"strings"
 	"unicode"
 
 	"fyne.io/fyne/v2"
@@ -80,6 +79,16 @@ type rejilla struct {
 	Etiquetas map[string]map[string]string
 	// Desde es cuántos registros hay ANTES de los que se enseñan (carga por ventanas).
 	Desde int
+	// Numeros es el puesto de cada fila entre las cargadas (desde 0) cuando no van en ese
+	// orden, porque se agrupan. Nil: el suyo. Grupos son las cabeceras que las separan.
+	Numeros []int
+	Grupos  []grupoDeFilas
+	// Marcadas son las filas marcadas, por id.
+	Marcadas map[string]bool
+	// Anchos son los de las columnas que alguien ha ajustado; Color, el campo de selección
+	// que da color a las filas (nil, ninguno).
+	Anchos map[string]int
+	Color  *api.BasesField
 	// Presentes son las OTRAS personas en cada celda (clave `registro:campo`, de
 	// presentesPorCelda): la celda va recuadrada (`ring-2 ring-primary ring-inset`) y con
 	// sus nombres, como en la web. Se cambia con PonerPresentes.
@@ -107,12 +116,34 @@ type rejilla struct {
 	// AlMover avisa de que el foco ha cambiado de celda, con su caja dentro de la
 	// rejilla, para que quien desplaza la deje a la vista.
 	AlMover func(pos fyne.Position, tam fyne.Size)
+	// AlEscribir escribe de una vez los cambios de un rango (rellenar, vaciar).
+	AlEscribir func([]cambioDeFila)
+	// AlHistoria deshace o rehace el último cambio de celda.
+	AlHistoria func(rehacer bool)
+	// AlRango avisa de que el rango marcado abarca otras celdas.
+	AlRango func()
+	// AlMarcar marca o desmarca una fila (con Mayús, el tramo desde la última) y
+	// AlMarcarTodas, las que se ven. Sin ellas no hay casillas.
+	AlMarcar      func(fila int, mayus bool)
+	AlMarcarTodas func(si bool)
+	// AlPlegar pliega o despliega un grupo.
+	AlPlegar func(valor string)
+	// AlAbrirEnlazado abre el registro enlazado cuyo nombre se pulsa en una celda.
+	AlAbrirEnlazado func(campo api.BasesField, id string)
+	// Ajustes es lo que cada cual ajusta de una columna en su dispositivo, también quien
+	// solo lee. Con él, todas las cabeceras llevan su menú ▾.
+	Ajustes *ajustesDeColumna
 	// AlAyuda abre la hoja de atajos: «?» sobre una celda que no se escribe tecleando
 	// (en una de texto, «?» empieza a escribirla, como en la web).
 	AlAyuda func()
 
 	foco     celda
 	enfocada bool
+	// ancla es la otra esquina del rango marcado con Mayús (rejilla_rango.go); nil, no hay
+	// más que la celda con el foco.
+	ancla *celda
+	// mayus dice si Mayús está pulsada: las flechas no lo traen. Las pruebas ponen la suya.
+	mayus func() bool
 	// filaEncima es la fila bajo el puntero (`hover:` de la fila), si hayEncima.
 	filaEncima int
 	hayEncima  bool
@@ -121,8 +152,11 @@ type rejilla struct {
 	// tocada dice si el foco ha llegado alguna vez a la rejilla: hasta entonces la celda
 	// (0, 0) no es de nadie y el latido no la cuenta, como `celdaConFoco` en la web.
 	tocada bool
-	// Edición de texto, número o fecha: el campo va encima de la celda.
+	// Edición de texto, número o fecha: el campo va encima de la celda. abierto es el
+	// registro como estaba al abrirla: lo de otra persona puede llegar mientras se escribe,
+	// y lo escrito es sobre lo que se veía.
 	editando bool
+	abierto  api.BasesRecord
 	editor   *ui.Entrada
 	resuelto bool
 	// focoEditor dice si el campo de edición (o su editor de dentro) tiene el foco.
@@ -154,7 +188,7 @@ var (
 )
 
 func nuevaRejilla(t func(string, ...i18n.Vars) string) *rejilla {
-	g := &rejilla{t: t}
+	g := &rejilla{t: t, mayus: ui.Mayus}
 	g.ExtendBaseWidget(g)
 	return g
 }
@@ -183,6 +217,10 @@ func (g *rejilla) Poner(campos []api.BasesField, registros []api.BasesRecord) {
 			}
 		}
 	}
+	// Con otras filas u otras columnas, el rango ya no es el que se marcó.
+	if len(campos) != len(g.Campos) || len(registros) != len(g.Registros) {
+		g.ancla = nil
+	}
 	g.Campos, g.Registros = campos, registros
 	g.foco.fila = min(g.foco.fila, max(len(registros)-1, 0))
 	g.foco.col = min(g.foco.col, max(len(campos)-1, 0))
@@ -209,7 +247,7 @@ func (g *rejilla) AccessibilityLabel() string {
 // de cada campo, el botón con el mismo relleno (la fila de la web crece igual hasta el
 // IconButton).
 func (g *rejilla) altoCab() float32 {
-	if g.AlCampo == nil {
+	if !g.conMenu() {
 		return altoCabeza
 	}
 	return 2*margenCabeza + max(tema.TextoSM.Linea, ladoMenuCampo)
@@ -218,10 +256,47 @@ func (g *rejilla) altoCab() float32 {
 // menuCampo abre el menú ▾ de la cabecera de la columna `col`, colgado de su botón: el
 // Dropdown de Rejilla.tsx, con «Eliminar campo» en rojo y separado de lo demás.
 func (g *rejilla) menuCampo(col int) {
-	if g.AlCampo == nil || g.r == nil || col < 0 || col >= len(g.Campos) || col >= len(g.r.menus) {
+	if !g.conMenu() || g.r == nil || col < 0 || col >= len(g.Campos) || col >= len(g.r.menus) {
 		return
 	}
-	c, al := g.Campos[col], g.AlCampo
+	c := g.Campos[col]
+	grupos := [][]fyne.CanvasObject{g.menuDelEsquema(col, c)}
+	if g.Ajustes != nil {
+		grupos = append(grupos, g.Ajustes.menu(g, col, c))
+	}
+	if g.AlCampo != nil {
+		borrar := ui.NuevoElementoMenu(g.t("field.delete"), iconos.Papelera, func() { g.AlCampo(accionBorrar, c) })
+		borrar.Peligro = true
+		grupos = append(grupos, []fyne.CanvasObject{borrar})
+	}
+	var elementos []fyne.CanvasObject
+	for _, x := range grupos {
+		if len(elementos) > 0 && len(x) > 0 {
+			elementos = append(elementos, ui.NuevoSeparadorMenu())
+		}
+		elementos = append(elementos, x...)
+	}
+	g.mostrarMenu(col, g.t("field.actions", i18n.Vars{"name": c.Name}), elementos)
+}
+
+// mostrarMenu cuelga un menú del botón ▾ de una columna. Bajo un número se alinea por la
+// derecha, como su cabecera (`align`).
+func (g *rejilla) mostrarMenu(col int, rotulo string, elementos []fyne.CanvasObject) {
+	m := ui.NuevoMenu(elementos...)
+	m.Rotulo, m.AlInicio = rotulo, !alineaALaDerecha(g.Campos[col])
+	m.Mostrar(g.r.menus[col])
+}
+
+// conMenu dice si las cabeceras llevan su menú ▾: el del esquema, los ajustes de cada cual
+// o los dos.
+func (g *rejilla) conMenu() bool { return g.AlCampo != nil || g.Ajustes != nil }
+
+// menuDelEsquema es lo del menú ▾ que cambia el campo para todos.
+func (g *rejilla) menuDelEsquema(col int, c api.BasesField) []fyne.CanvasObject {
+	al := g.AlCampo
+	if al == nil {
+		return nil
+	}
 	elementos := []fyne.CanvasObject{ui.NuevoElementoMenu(g.t("field.rename"), iconos.Lapiz, func() { al(accionRenombrar, c) })}
 	if c.Kind == api.BasesKindFormula {
 		elementos = append(elementos, ui.NuevoElementoMenu(g.t("field.editFormula"), iconos.Codigo, func() { al(accionFormula, c) }))
@@ -238,13 +313,7 @@ func (g *rejilla) menuCampo(col int) {
 		izq.Inerte, der.Inerte = col == 0, col == len(g.Campos)-1
 		elementos = append(elementos, ui.NuevoSeparadorMenu(), izq, der)
 	}
-	borrar := ui.NuevoElementoMenu(g.t("field.delete"), iconos.Papelera, func() { al(accionBorrar, c) })
-	borrar.Peligro = true
-	elementos = append(elementos, ui.NuevoSeparadorMenu(), borrar)
-	m := ui.NuevoMenu(elementos...)
-	// `align`: bajo un número, el menú se alinea por la derecha, como su cabecera.
-	m.Rotulo, m.AlInicio = g.t("field.actions", i18n.Vars{"name": c.Name}), !alineaALaDerecha(c)
-	m.Mostrar(g.r.menus[col])
+	return elementos
 }
 
 // moverCampo lleva la columna `col` un puesto hacia `paso` (-1 izquierda, +1 derecha).
@@ -265,7 +334,7 @@ func (g *rejilla) moverCampo(col, paso int) {
 
 // cabezaEn es la columna de la cabecera que hay en ese punto, si hay menú de campos.
 func (g *rejilla) cabezaEn(p fyne.Position) (int, bool) {
-	if g.AlCampo == nil || g.r == nil || p.Y < 0 || p.Y >= g.altoCab() {
+	if !g.conMenu() || g.r == nil || p.Y < 0 || p.Y >= g.altoCab() {
 		return 0, false
 	}
 	return g.r.columnaEn(p.X)
@@ -281,25 +350,7 @@ func (g *rejilla) actual() (api.BasesRecord, api.BasesField, bool) {
 
 // textoCelda es lo que se lee en una celda que no es una casilla.
 func (g *rejilla) textoCelda(r api.BasesRecord, campo api.BasesField) string {
-	switch campo.Kind {
-	case api.BasesKindAttachment:
-		nombres := make([]string, len(r.Attachments[campo.ID]))
-		for i, a := range r.Attachments[campo.ID] {
-			nombres[i] = a.Name
-		}
-		return strings.Join(nombres, ", ")
-	case api.BasesKindLink:
-		etiquetas := make([]string, len(r.Links[campo.ID]))
-		for i, id := range r.Links[campo.ID] {
-			if e, ok := g.Etiquetas[campo.LinkTableID][id]; ok {
-				etiquetas[i] = e
-			} else {
-				etiquetas[i] = id[:min(len(id), 8)]
-			}
-		}
-		return strings.Join(etiquetas, ", ")
-	}
-	return textoVisible(campo, r.Data[campo.ID], g.idioma)
+	return textoDeCelda(r, campo, g.Etiquetas, g.idioma)
 }
 
 // pieza es un chip de una celda: lo que dice y su color.
@@ -332,16 +383,12 @@ func (g *rejilla) piezas(r api.BasesRecord, campo api.BasesField) []pieza {
 			out = append(out, g.piezaDeOpcion(campo, v))
 		}
 	case api.BasesKindLink:
-		for _, id := range r.Links[campo.ID] {
-			e, ok := g.Etiquetas[campo.LinkTableID][id]
-			if !ok {
-				e = id[:min(len(id), 8)]
-			}
+		for _, e := range nombresDeEnlace(r, campo, g.Etiquetas) {
 			out = append(out, pieza{e, ui.InsigniaPrimaria})
 		}
 	case api.BasesKindAttachment:
-		for _, a := range r.Attachments[campo.ID] {
-			out = append(out, pieza{a.Name, ui.InsigniaNeutra})
+		for _, e := range nombresDeAdjuntos(r, campo) {
+			out = append(out, pieza{e, ui.InsigniaNeutra})
 		}
 	}
 	return out
@@ -461,7 +508,7 @@ func (g *rejilla) abrirEditor(r api.BasesRecord, campo api.BasesField, inicial s
 		}
 		if g.confirmar(true) {
 			if sig, ok := moverFoco(g.foco, "Down", false, len(g.Registros), len(g.Campos)); ok {
-				g.enfocar(sig)
+				g.mover(sig, false)
 			}
 		}
 		return true
@@ -481,7 +528,7 @@ func (g *rejilla) abrirEditor(r api.BasesRecord, campo api.BasesField, inicial s
 			}
 		})
 	}
-	g.editor, g.editando, g.resuelto, g.Aviso = e, true, false, ""
+	g.editor, g.editando, g.abierto, g.resuelto, g.Aviso = e, true, r, false, ""
 	g.Refresh()
 	if c := fyne.CurrentApp().Driver().CanvasForObject(g); c != nil {
 		c.Focus(e)
@@ -498,7 +545,8 @@ func (g *rejilla) cerrarEditor() {
 // marcado. Devuelve si se ha cerrado. `devolver` deja el foco en la rejilla: no cuando
 // se confirma porque el foco se ha ido a otro sitio.
 func (g *rejilla) confirmar(devolver bool) bool {
-	r, campo, ok := g.actual()
+	_, campo, ok := g.actual()
+	r := g.abierto
 	if !ok || g.editor == nil {
 		g.cerrarEditor()
 		return true
@@ -534,12 +582,22 @@ func (g *rejilla) Tapped(ev *fyne.PointEvent) {
 		g.menuCampo(col)
 		return
 	}
-	otraVez := ok && g.enfocada && c == g.foco && !editaba
+	// Y toda la cabecera de un grupo lo pliega.
+	if _, grupo := g.enY(ev.Position.Y); grupo >= 0 {
+		g.AlPlegar(g.Grupos[grupo].valor)
+		return
+	}
+	extender := g.mayus()
+	otraVez := ok && g.enfocada && c == g.foco && !editaba && !extender
 	g.pedirFoco()
 	if !ok {
 		return
 	}
-	g.enfocar(c)
+	g.mover(c, extender)
+	if campo, id, hay := g.enlaceEn(ev.Position, c); hay && !extender {
+		g.AlAbrirEnlazado(campo, id)
+		return
+	}
 	if otraVez {
 		g.empezarEdicion("")
 	}
@@ -557,7 +615,7 @@ func (g *rejilla) TappedSecondary(ev *fyne.PointEvent) {
 func (g *rejilla) DoubleTapped(ev *fyne.PointEvent) {
 	if c, ok := g.celdaEn(ev.Position); ok && !g.editando {
 		g.pedirFoco()
-		g.enfocar(c)
+		g.mover(c, false)
 		g.empezarEdicion("")
 	}
 }
@@ -581,13 +639,8 @@ func (g *rejilla) MouseOut()                         { g.ponerEncima(-1) }
 
 // filaEn es la fila de registros que hay a esa altura, o -1 (la cabecera, el vacío).
 func (g *rejilla) filaEn(p fyne.Position) int {
-	if g.r == nil || g.r.alto <= 0 || p.Y < g.altoCab() {
-		return -1
-	}
-	if fila := int((p.Y - g.altoCab()) / g.r.alto); fila < len(g.Registros) {
-		return fila
-	}
-	return -1
+	fila, _ := g.enY(p.Y)
+	return fila
 }
 
 func (g *rejilla) ponerEncima(fila int) {
@@ -615,8 +668,13 @@ func (g *rejilla) TypedShortcut(s fyne.Shortcut) {
 	}
 	switch x := s.(type) {
 	case *fyne.ShortcutCopy:
-		if r, campo, ok := g.actual(); ok && x.Clipboard != nil {
-			x.Clipboard.SetContent(g.textoCelda(r, campo))
+		if _, _, ok := g.actual(); ok && x.Clipboard != nil {
+			x.Clipboard.SetContent(g.textoMarcado())
+		}
+		return
+	case *fyne.ShortcutUndo, *fyne.ShortcutRedo:
+		if _, rehacer := s.(*fyne.ShortcutRedo); g.AlHistoria != nil {
+			g.AlHistoria(rehacer)
 		}
 		return
 	case *fyne.ShortcutPaste:
@@ -637,11 +695,21 @@ func (g *rejilla) TypedShortcut(s fyne.Shortcut) {
 	if !ok || a.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) == 0 {
 		return
 	}
-	if a.KeyName != fyne.KeyHome && a.KeyName != fyne.KeyEnd {
-		return
-	}
-	if destino, mueve := moverFoco(g.foco, string(a.KeyName), true, len(g.Registros), len(g.Campos)); mueve {
-		g.enfocar(destino)
+	g.atajoConCtrl(a.KeyName, a.Modifier&fyne.KeyModifierShift != 0)
+}
+
+func (g *rejilla) atajoConCtrl(tecla fyne.KeyName, conMayus bool) {
+	switch {
+	case tecla == fyne.KeyZ && conMayus: // sin Mayús llega como ShortcutUndo
+		if g.AlHistoria != nil {
+			g.AlHistoria(true)
+		}
+	case tecla == fyne.KeyD && !conMayus:
+		g.escribirRango(planDeRelleno)
+	case tecla == fyne.KeyHome || tecla == fyne.KeyEnd:
+		if destino, mueve := moverFoco(g.foco, string(tecla), true, len(g.Registros), len(g.Campos)); mueve {
+			g.mover(destino, conMayus)
+		}
 	}
 }
 
@@ -678,13 +746,23 @@ func (g *rejilla) TypedKey(k *fyne.KeyEvent) {
 		return
 	}
 	if destino, mueve := moverFoco(g.foco, string(k.Name), false, len(g.Registros), len(g.Campos)); mueve {
-		g.enfocar(destino)
+		g.mover(destino, g.mayus())
 		return
 	}
 	switch k.Name {
+	case fyne.KeyEscape:
+		if g.ancla != nil {
+			g.mover(g.foco, false)
+			return
+		}
+		ui.SubirEscape(g, k)
 	case fyne.KeyReturn, fyne.KeyEnter, fyne.KeyF2:
 		g.empezarEdicion("")
 	case fyne.KeyDelete, fyne.KeyBackspace:
+		if g.rango().celdas() > 1 {
+			g.escribirRango(planDeVaciado)
+			return
+		}
 		r, campo, ok := g.actual()
 		if ok && g.PuedeEditar && campo.Kind != api.BasesKindLink && campo.Kind != api.BasesKindFormula && campo.Kind != api.BasesKindAttachment {
 			g.guardar(r, campo, nil)

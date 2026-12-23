@@ -27,12 +27,15 @@ import {
   withBase,
 } from '@sytue/ui';
 import type { TableColumn } from '@sytue/ui';
+import { descargarTexto } from '@sytue/ui/browser/descargar';
 import type { Locale } from '@sytue/i18n';
 import type { EnvScope as ApiEnvScope } from '@sytue/api-clients';
+import type { ProjectRef } from '../lib/cloud.js';
 import type { EnvVar, EnvScope } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import CompararVariables from './CompararVariables.js';
 import DemoBanner from './DemoBanner.js';
 import EnvImport, { type ParsedVar } from './EnvImport.js';
 import { filtrarVariables, plantillaEnvExample, type FiltroAmbito } from '../lib/variables.js';
@@ -117,6 +120,8 @@ async function postEnv(body: Record<string, unknown>): Promise<{ ok: boolean; li
 interface Props {
   vars: EnvVar[];
   project: string;
+  /** Los otros proyectos de la organización, con los que se puede comparar. */
+  projects: ProjectRef[];
   live: boolean;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
@@ -132,7 +137,7 @@ export default function EnvPanel(props: Props) {
   );
 }
 
-function EnvInner({ vars, project, live, locale, error }: Props) {
+function EnvInner({ vars, project, projects, live, locale, error }: Props) {
   const t = useT(locale);
   const toast = useToast();
   const [items, setItems] = useState<EnvVar[]>(vars);
@@ -149,6 +154,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
   const [deleting, setDeleting] = useState(false);
   const [q, setQ] = useState('');
   const [ambito, setAmbito] = useState<FiltroAmbito>('');
+  const [comparando, setComparando] = useState(false);
   const visibles = useMemo(() => filtrarVariables(items, q, ambito), [items, q, ambito]);
   const filtrando = q.trim() !== '' || ambito !== '';
 
@@ -165,14 +171,7 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
       soloPreview: t('env.example.onlyPreview'),
       gestionadas: t('env.example.managed'),
     });
-    const url = URL.createObjectURL(new Blob([texto], { type: 'text/plain;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = '.env.example';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    descargarTexto('.env.example', texto);
   }
 
   /**
@@ -412,6 +411,9 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
           <Button variant="ghost" disabled={items.length === 0} onClick={descargarPlantilla}>
             {t('env.example.download')}
           </Button>
+          <Button variant="ghost" onClick={() => setComparando(true)}>
+            {t('env.compare.title')}
+          </Button>
         </div>
         <Card class="mb-6">
           <CardBody>
@@ -553,6 +555,21 @@ function EnvInner({ vars, project, live, locale, error }: Props) {
           emptyContent={filtrando ? t('env.filter.empty') : t('env.empty')}
         />
       </div>
+
+      {comparando ? (
+        <CompararVariables
+          vars={items}
+          projects={projects}
+          t={t}
+          onAnadir={(clave) => {
+            resetForm();
+            setKey(clave);
+            setComparando(false);
+            requestAnimationFrame(() => document.getElementById('env-value')?.focus());
+          }}
+          onClose={() => setComparando(false)}
+        />
+      ) : null}
 
       {/* Confirmación de borrado (acción destructiva: nunca directa). */}
       <Modal

@@ -5,6 +5,7 @@ package bases
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -24,14 +25,62 @@ import (
 //
 // La web lo pinta como la última fila de la tabla; aquí va en una línea bajo la rejilla,
 // columna a columna con su nombre delante, porque la rejilla nativa es un solo widget que
-// mide y pinta sus filas y un pie dentro de él tendría que repartir sus anchos.
+// mide y pinta sus filas y un pie dentro de él tendría que repartir sus anchos. Qué se
+// calcula de cada columna se elige en el menú ▾ de su cabecera (rejilla.go).
+
+// calculos es lo que se puede calcular al pie de una columna, con los nombres de las cifras
+// que manda el servicio. Sin elegir, lo de siempre: la suma (o la media, en una valoración)
+// y las demás cifras de detalle.
+var calculos = []string{"sum", "avg", "min", "max", "filled", "none"}
+
+// calculosDe son los que admite una columna, el primero el de por defecto.
+func calculosDe(c api.BasesField) []string {
+	switch {
+	case c.Kind == api.BasesKindRating:
+		return calculos[1:]
+	case efectivo(c).Kind == api.BasesKindNumber:
+		return calculos
+	}
+	return calculos[4:]
+}
+
+// claveDeCifra es cómo se dice cada cifra del resumen.
+var claveDeCifra = map[string]string{
+	"sum": "summary.sum", "avg": "summary.average", "min": "summary.min", "max": "summary.max",
+}
+
+func cifraDe(r *api.BasesFieldSummary, calculo string) *float64 {
+	switch calculo {
+	case "sum":
+		return r.Sum
+	case "avg":
+		return r.Avg
+	case "min":
+		return r.Min
+	case "max":
+		return r.Max
+	}
+	return nil
+}
 
 // pieDeColumna es `pieDeColumna` de la web: lo que se dice de una columna, y su detalle
-// (media, mínimo y máximo). `ok` falso si no hay nada que decir: una columna sin ningún
-// valor no dice «0 con valor».
-func pieDeColumna(c api.BasesField, r *api.BasesFieldSummary, t func(string, ...i18n.Vars) string, idioma i18n.Locale) (texto, detalle string, ok bool) {
-	if r == nil || r.Filled == 0 {
+// (media, mínimo y máximo). `calculo` es el elegido, o vacío. `ok` falso si no hay nada que
+// decir: una columna sin ningún valor no dice «0 con valor».
+func pieDeColumna(c api.BasesField, r *api.BasesFieldSummary, t func(string, ...i18n.Vars) string, idioma i18n.Locale, calculo string) (texto, detalle string, ok bool) {
+	if r == nil || r.Filled == 0 || calculo == "none" {
 		return "", "", false
+	}
+	if slices.Contains(calculosDe(c), calculo) {
+		if calculo != "filled" {
+			n := cifraDe(r, calculo)
+			if n == nil {
+				return "", "", false
+			}
+			return t(claveDeCifra[calculo], i18n.Vars{"value": cifra(c, *n, idioma)}), "", true
+		}
+		if efectivo(c).Kind != api.BasesKindCheckbox {
+			return t("summary.filled", i18n.Vars{"n": r.Filled}), "", true
+		}
 	}
 	if c.Kind == api.BasesKindRating && r.Avg != nil {
 		// Sumar estrellas no dice nada: de una valoración se quiere la media.
@@ -71,9 +120,14 @@ func (b *Base) enRejilla() bool {
 
 // alternarPie enciende o apaga los totales; al encenderlos se piden.
 func (p *Pantalla) alternarPie() {
-	p.conPie = !p.conPie
+	g := p.recuerdosGenerales()
+	g.Pie = !g.Pie
+	p.guardarGenerales()
 	if b := p.abierta; b != nil {
 		b.resumen = nil
+		if b.rejilla != nil {
+			p.ponerRejilla() // el cálculo de cada columna se elige en su ▾ solo con el pie a la vista
+		}
 	}
 	p.pedirResumen()
 	p.Repintar()
@@ -84,7 +138,7 @@ func (p *Pantalla) alternarPie() {
 // enseñan cifras viejas.
 func (p *Pantalla) pedirResumen() {
 	b := p.abierta
-	if b == nil || !p.conPie || b.Activa == "" || p.svc == nil || !b.enRejilla() {
+	if b == nil || !p.recuerdosGenerales().Pie || b.Activa == "" || p.svc == nil || !b.enRejilla() {
 		return
 	}
 	tabla, vista, l := b.Activa, b.VistaID, b.lectura
@@ -109,16 +163,16 @@ func (p *Pantalla) pedirResumen() {
 // totales que enseñar.
 func (p *Pantalla) lineaResumen(v tema.Variante) fyne.CanvasObject {
 	b := p.abierta
-	if !p.conPie || b == nil || b.resumen == nil || !b.enRejilla() {
+	if !p.recuerdosGenerales().Pie || b == nil || b.resumen == nil || !b.enRejilla() {
 		return nil
 	}
 	partes := []string{p.t("summary.count", i18n.Vars{"n": b.resumen.Count})}
-	for _, c := range b.Campos {
+	for _, c := range b.rejilla.Campos {
 		r, hay := b.resumen.Fields[c.ID]
 		if !hay {
 			continue
 		}
-		texto, detalle, ok := pieDeColumna(c, &r, p.t, p.tr.Locale())
+		texto, detalle, ok := pieDeColumna(c, &r, p.t, p.tr.Locale(), b.tablaRec.Pie[c.ID])
 		if !ok {
 			continue
 		}

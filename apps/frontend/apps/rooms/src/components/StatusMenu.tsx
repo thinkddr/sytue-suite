@@ -9,9 +9,9 @@
  */
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import { EXPIRY_OPTIONS, expiryAt, type StatusExpiry } from '@sytue/shell';
 import { Dropdown, MenuItem, MenuSeparator, Button, Icon, cx } from '@sytue/ui';
 import { SELECTABLE_STATES, STATE_KEY, type PresenceState } from '../client/presenceApi.js';
-import { EXPIRY_OPTIONS, expiryAt, type StatusExpiry } from '../lib/status.js';
 import { DURACIONES_PAUSA, type DuracionPausa } from '../lib/pausa.js';
 import type { T } from '../i18n/index.js';
 
@@ -128,7 +128,14 @@ export function StatusMenu({
           onClick={() => onChange(s, status)}
           aria-current={s === state ? 'true' : undefined}
           class={s === state ? 'bg-bg-subtle' : undefined}
-          icon={<span aria-hidden="true" class={cx('h-2.5 w-2.5 rounded-full', DOT[s])} />}
+          icon={
+            // En una caja de 16 px, la de los iconos de los demás ítems: el texto de
+            // los tres estados arranca donde el de «Marcar todo como leído». Y el punto
+            // es un bloque: en línea, su alto y su ancho no contaban y medía 0×0.
+            <span aria-hidden="true" class="flex h-4 w-4 items-center justify-center">
+              <span class={cx('block h-2.5 w-2.5 rounded-full', DOT[s])} />
+            </span>
+          }
         >
           {t(STATE_KEY[s])}
         </MenuItem>
@@ -136,7 +143,7 @@ export function StatusMenu({
 
       <MenuSeparator />
 
-      <div class="px-2 py-1.5">
+      <div class="px-3 py-1.5">
         <label class="sytue-label mb-1 block font-medium" for="sytue-status-input">
           {t('status.custom')}
         </label>

@@ -158,16 +158,20 @@ func TestGuardarEnDriveBajaDeRenglonSiNoCabe(t *testing.T) {
 			t.Fatalf("a %v no hay tarjeta desplegada", c.ancho)
 		}
 		tr := test.WidgetRenderer(tarjeta).(*tarjetaRenderer)
-		if len(tr.filasAdj) != 1 || tr.filasAdj[0].drive == nil {
-			t.Fatalf("a %v la tarjeta no tiene su adjunto con «Guardar en Drive»", c.ancho)
+		if len(tr.filasAdj) != 1 || len(tr.filasAdj[0].acciones) != 2 {
+			t.Fatalf("a %v la tarjeta no tiene su adjunto con «Ver» y «Guardar en Drive»", c.ancho)
 		}
 		f := tr.filasAdj[0]
+		drive := f.acciones[1]
 		if natural := f.enlace.anchoNatural(); f.enlace.Size().Width < natural-0.01 {
 			t.Errorf("a %v el enlace mide %v y con el nombre entero son %v: se trunca", c.ancho, f.enlace.Size().Width, natural)
 		}
-		debajo := f.drive.Position().Y >= f.enlace.Position().Y+f.enlace.Size().Height
+		debajo := drive.Position().Y >= f.enlace.Position().Y+f.enlace.Size().Height
 		if debajo != c.baja {
 			t.Errorf("a %v «Guardar en Drive» va debajo=%v y tocaba %v", c.ancho, debajo, c.baja)
+		}
+		if fin, tope := drive.Position().X+drive.Size().Width, tarjeta.Size().Width; fin > tope {
+			t.Errorf("a %v «Guardar en Drive» acaba en x = %v y la tarjeta mide %v", c.ancho, fin, tope)
 		}
 		// Nada de dentro se sale de la tarjeta: el pie acaba antes de su relleno de abajo.
 		if fin, tope := tr.pie.Position().Y+tr.pie.Size().Height, tarjeta.Size().Height-RellenoCuerpoAbajo+0.01; fin > tope {

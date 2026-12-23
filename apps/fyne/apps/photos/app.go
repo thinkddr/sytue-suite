@@ -17,7 +17,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -184,6 +183,10 @@ type App struct {
 	// original enlazado ya no está, FO-09); "" o nil, nada.
 	AvisoDeFoto func(api.Photo) string
 
+	// Almacen guarda en este dispositivo cómo mira cada persona su galería (vista.go).
+	// nil: vale lo elegido mientras la app siga abierta.
+	Almacen Almacen
+
 	// NoEncontrado enseña la página «no encontrada» de la suite y dice si había quién.
 	// Es lo que contesta la web a un enlace `/p/` que no existe (un 404). nil, o si
 	// devuelve false, la pantalla dice «error» como cualquier otra.
@@ -212,6 +215,15 @@ type App struct {
 	temporizado *time.Timer
 	albumes     []api.Album // la lista para los selectores; nil, sin pedir
 	huellas     sync.Map    // id → huella de la receta tras girar
+
+	// sinAlmacen es lo elegido en «Vista» cuando no hay [App.Almacen].
+	sinAlmacen ComoSeVe
+	// ajustes son los de «Copiar ajustes», para pegarlos en otras; nil, ninguno.
+	ajustes *api.Receta
+	// recetas recuerda lo que no se sabe si llegó, para poder repetir girar y pegar.
+	recetas recetasEnLote
+	// eligiendo es el diálogo de añadir fotos al álbum; nil, cerrado.
+	eligiendo *anyadirAlAlbum
 
 	// arrastrando es que hay ficheros arrastrándose por encima de la ventana.
 	arrastrando bool
@@ -269,21 +281,15 @@ type estadoGaleria struct {
 	fin     bool
 	texto   string
 	tambien []string
-	// anyo es el año al que se saltó (la primera página empieza en él); 0, desde lo
-	// más reciente. Vive en la galería para que buscar —que la rehace— lo olvide.
-	anyo      int
-	seleccion map[string]bool
-	// ancla es el id de la última marcada SIN Mayús, desde la que Mayús + clic marca el
-	// tramo; "", ninguna. Va por id y no por posición porque `fotos` cambia en pleno modo
-	// selección (quitar una favorita en su vista, deshacer una tirada).
-	ancla     string
+	marcas
+	// desde es la fecha a la que se saltó, `AAAA`, `AAAA-MM` o `AAAA-MM-DD` (la primera
+	// página empieza en ella); "", desde lo más reciente. Vive en la galería para que
+	// buscar —que la rehace— la olvide.
+	desde     string
 	subida    *[2]int
 	lote      *[2]int // describiendo: hechas, total
 	parar     bool
 	ampliando bool
-	// marcandoFavoritas es el corazón de la barra en vuelo: mientras vuelven los PUT
-	// otra pulsación no lanza el mismo plan otra vez (`marcandoFavoritas` en la web).
-	marcandoFavoritas bool
 	// pendiente es la búsqueda que espera al temporizador: aún no se ha pedido, así que
 	// cuenta como cargando y no dice «Ninguna foto coincide con…» mientras se teclea.
 	pendiente bool
@@ -304,6 +310,7 @@ type estadoAlbumes struct {
 
 type estadoAlbum struct {
 	estadoCarga
+	marcas
 	id    string
 	album api.Album
 	fotos []api.Photo
@@ -446,8 +453,10 @@ func (a *App) Ir(r Ruta) {
 	a.cerrarVisor()
 	a.cerrarEditor()
 	a.cerrarPublica()
+	a.cerrarEleccion()
 	a.ruta = r
 	a.gen++
+	a.recetas.olvidar()
 	a.scroll.Offset = fyne.NewPos(0, 0)
 	switch r {
 	case RutaFotos, RutaFavoritas:
@@ -464,6 +473,7 @@ func (a *App) Ir(r Ruta) {
 		a.pedirAnyos()
 		a.entrarEnCifradas()
 	case RutaAlbumes:
+		a.cif.marcas = marcas{}
 		a.alb = estadoAlbumes{cargando: true}
 		a.pintar()
 		a.pedirAlbumes()
@@ -550,6 +560,7 @@ func ctx(vida context.Context) (context.Context, context.CancelFunc) {
 // pintar rehace la pantalla de la ruta actual con su estado.
 func (a *App) pintar() {
 	a.v.Variante = varianteActual()
+	a.v.Escala = a.comoSeVe().Escala()
 	if a.v.Teca != nil {
 		a.v.Teca.Olvidar()
 	}
@@ -560,6 +571,7 @@ func (a *App) pintar() {
 		a.pub.teca.Olvidar()
 		a.pub.grande.Olvidar()
 	}
+	a.peg.pila = nil
 	var o fyne.CanvasObject
 	switch a.ruta {
 	case RutaFotos, RutaFavoritas:
@@ -567,7 +579,7 @@ func (a *App) pintar() {
 	case RutaAlbumes:
 		o = PantallaAlbumes(a.vistaDe(a.alb.estadoCarga, a.alb.lista == nil, len(a.alb.lista) == 0), a.datosAlbumes())
 	case RutaAlbum:
-		o = PantallaAlbum(a.vistaDe(a.uno.estadoCarga, a.uno.fotos == nil, false), a.datosAlbum())
+		o = a.pantallaAlbum()
 	case RutaPapelera:
 		o = PantallaPapelera(a.vistaDe(a.pap.estadoCarga, a.pap.fotos == nil, len(a.pap.fotos) == 0), a.datosPapelera())
 	case RutaRepetidas:
@@ -595,6 +607,9 @@ func (a *App) pintar() {
 	}
 	if a.ed != nil {
 		a.pintarEditor()
+	}
+	if a.eligiendo != nil {
+		a.eligiendo.pintar()
 	}
 }
 
@@ -694,14 +709,7 @@ func (a *App) soloFavoritas() bool { return a.ruta == RutaFavoritas }
 func (a *App) pantallaGaleria() fyne.CanvasObject {
 	v, d := a.datosGaleria()
 	a.recoger(&d)
-	pantalla := PantallaGaleria(v, d)
-	// El marco pone la pila de bloques como su segundo hijo: sus posiciones son las de
-	// los meses dentro del desplazamiento.
-	a.peg.pila = nil
-	if len(pantalla.Objects) > 1 {
-		a.peg.pila = pantalla.Objects[1]
-	}
-	return pantalla
+	return a.conPegado(PantallaGaleria(v, d))
 }
 
 // datosGaleria es lo que la galería enseña, sin montarla todavía.
@@ -722,12 +730,17 @@ func (a *App) datosGaleria() (Vista, Galeria) {
 	}
 	consulta, ampliar := sinResultados(g.texto, esperando, len(linea), g.fallo != nil, len(g.tambien))
 	d := Galeria{
-		Grupos:        PorMes(linea, a.v.T),
-		Buscador:      a.buscador,
-		Busqueda:      g.texto,
-		Anyos:         a.anyos,
-		Anyo:          g.anyo,
-		AlAnyo:        a.saltarAAnyo,
+		Grupos:   Agrupar(linea, a.comoSeVe().Agrupar, a.v.T),
+		Buscador: a.buscador,
+		Busqueda: g.texto,
+		Anyos:    a.anyos,
+		Desde:    g.desde,
+		AlSaltar: a.saltarA,
+		Ver:      a.comoSeVe(),
+		AlVer: func(cambio func(*ComoSeVe)) {
+			a.guardarComoSeVe(cambio)
+			a.pintar()
+		},
 		SoloFavoritas: a.soloFavoritas(),
 		EnSeleccion:   g.seleccion != nil,
 		Seleccion:     g.seleccion,
@@ -755,37 +768,13 @@ func (a *App) datosGaleria() (Vista, Galeria) {
 		AlSalir:          a.salirDeSeleccion,
 		AlAlternarMes:    a.alternarMes,
 		Afuera:           func() fyne.Scrollable { return a.scroll },
-		Lote: Lote{
-			Albumes:      a.albumes,
-			AlNuevoAlbum: a.albumDeLaSeleccion,
-			AlAnyadirA:   a.anyadirSeleccionA,
-			AlDescribir:  a.describirSeleccion,
-			AlParar:      func() { a.g.parar = true },
-			AlParecidas:  a.parecidasALaSeleccion,
-			AlDescargar:  a.descargarSeleccion,
-			AlSistema:    a.guardarSeleccionEnSistema,
-			AlTirar:      a.tirarSeleccion,
-			AlFavoritas:  a.favoritasDeLaSeleccion,
-		},
 	}
-	if len(g.seleccion) > 0 {
-		valor, _ := planFavoritas(g.fotos, g.seleccion)
-		d.Lote.QuitarFavoritas = !valor
-	}
-	d.Lote.MarcandoFavoritas = g.marcandoFavoritas
+	d.Lote = a.loteDeGaleria(linea)
 	if a.HayCopia() {
 		d.AlCopia = a.abrirCopia
 	}
 	d.Exportar = a.ExportarFototeca
 	d.Importar = a.ImportarFototeca
-	if a.ofreceGaleria() {
-		d.Lote.ClaveSistema, _ = a.DestinoGaleria.claves()
-	} else {
-		d.Lote.AlSistema = nil
-	}
-	if g.lote != nil {
-		d.Lote.Describiendo = a.v.T.T("gallery.describing", i18n.Vars{"done": g.lote[0], "total": g.lote[1]})
-	}
 	// Solo en la de todas y sin búsqueda: un recuerdo entre los resultados de «playa»
 	// no es un recuerdo, es ruido.
 	d.Cifradas = a.seccionCifradas()
@@ -803,7 +792,7 @@ func (a *App) cargarMas() {
 	}
 	a.g.cargando = true
 	a.pintar()
-	gen, cursor, texto, solo, tambien, anyo := a.gen, a.g.cursor, a.g.texto, a.soloFavoritas(), a.g.tambien, a.g.anyo
+	gen, cursor, texto, solo, tambien, desde := a.gen, a.g.cursor, a.g.texto, a.soloFavoritas(), a.g.tambien, a.g.desde
 	a.enSesion(func(vida context.Context) {
 		c, fin := ctx(vida)
 		defer fin()
@@ -812,9 +801,9 @@ func (a *App) cargarMas() {
 			siguiente string
 			err       error
 		)
-		// Sin cursor y con un año elegido, la primera página empieza en ese año.
-		if cursor == "" && anyo != 0 && texto == "" {
-			fotos, siguiente, err = a.cli.TimelineDesde(c, strconv.Itoa(anyo), PaginaLinea, solo)
+		// Sin cursor y con una fecha elegida, la primera página empieza en ella.
+		if cursor == "" && desde != "" && texto == "" {
+			fotos, siguiente, err = a.cli.TimelineDesde(c, desde, PaginaLinea, solo)
 		} else {
 			fotos, siguiente, err = a.cli.Timeline(c, cursor, PaginaLinea, solo, texto, tambien...)
 		}
@@ -882,17 +871,18 @@ func (a *App) borrarBusqueda() {
 	}
 }
 
-// saltarAAnyo es pulsar un año de la barra (0 es «Recientes»): la línea empieza de nuevo,
-// vacía y sin cursor, arriba del todo, y su primera página la sitúa `desde=`.
-func (a *App) saltarAAnyo(anyo int) {
-	if anyo == a.g.anyo && len(a.g.fotos) > 0 {
+// saltarA es pulsar un año o un mes de la barra, o elegir un día ("" es «Recientes»): la
+// línea empieza de nuevo, vacía y sin cursor, arriba del todo, y su primera página la
+// sitúa `desde=`. En un mes sin fotos, empieza en la anterior más cercana.
+func (a *App) saltarA(desde string) {
+	if desde == a.g.desde && len(a.g.fotos) > 0 {
 		return
 	}
 	a.cancelarFotos()
 	a.gen++
 	// La subida en marcha sigue: es de la galería entera, no de la línea que se ve, y
 	// perder su marca dejaría empezar otra mientras la primera no ha acabado.
-	a.g = estadoGaleria{anyo: anyo, subida: a.g.subida}
+	a.g = estadoGaleria{desde: desde, subida: a.g.subida}
 	a.scroll.Offset = fyne.NewPos(0, 0)
 	a.pintar()
 	a.cargarMas()
@@ -1033,7 +1023,7 @@ func (a *App) teclaSuelta(e *fyne.KeyEvent) {
 		}
 		return
 	}
-	if accionDe(atajosGaleria, string(e.Name)) == atajoSalirDeSeleccion && a.g.seleccion != nil && a.enLineaDeTiempo() {
+	if accionDe(atajosGaleria, string(e.Name)) == atajoSalirDeSeleccion && a.marcas().seleccion != nil && !hayCapa(a.w) {
 		a.salirDeSeleccion()
 	}
 }

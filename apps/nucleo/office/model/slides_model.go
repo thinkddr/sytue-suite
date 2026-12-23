@@ -18,7 +18,7 @@ import (
 // la exportación (export_slides.go) y la importación (import_pptx.go, import_odf.go).
 // Era DOS modelos —uno para leer, otro para escribir— con los mismos campos copiados, y
 // cada característica nueva había que añadirla en los dos. Aquí solo está lo que pptx y
-// odp pueden llevar; lo demás que guarda el editor (gráficos, SmartArt, enlaces…) se
+// odp pueden llevar; lo demás que guarda el editor (SmartArt, enlaces entre cajas…) se
 // ignora al leer y no se emite al escribir.
 
 type slidesModel struct {
@@ -61,6 +61,13 @@ type slideT struct {
 	HideMaster bool   `json:"hideMaster,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// Layout es el id del diseño de la diapositiva (de master.layouts); vacío = en blanco.
 	Layout string `json:"layout,omitempty"`
+	// BgImage es la imagen de fondo (un data: de mapa de bits, slides_estilo.go); llena la
+	// diapositiva, por encima de su color y por debajo del patrón.
+	BgImage string `json:"bgImage,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	// TransitionMS es lo que dura la transición, en ms; 0 = lo de serie.
+	TransitionMS float64 `json:"transitionMs,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	// Advance son los segundos ensayados, con los que avanza sola.
+	Advance float64 `json:"advance,omitempty"`
 }
 
 type slideBox struct {
@@ -93,6 +100,19 @@ type slideBox struct {
 	Anim  *slideAnim  `json:"anim,omitempty"`
 	// Rot es el giro en grados, en sentido horario y alrededor del centro (slides_giro.go).
 	Rot float64 `json:"rot,omitempty"`
+	// Lo de abajo es el estilo del objeto (slides_estilo.go) y su gráfico (slides_grafico.go);
+	// ausente, lo de serie.
+	Link        string      `json:"link,omitempty"`
+	FlipH       bool        `json:"flipH,omitempty"`       //nolint:tagliatelle // el nombre lo fija la web
+	FlipV       bool        `json:"flipV,omitempty"`       //nolint:tagliatelle // el nombre lo fija la web
+	StrokeWidth float64     `json:"strokeWidth,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Dash        string      `json:"dash,omitempty"`
+	VAlign      string      `json:"valign,omitempty"`
+	Pad         *float64    `json:"pad,omitempty"`
+	Opacity     *float64    `json:"opacity,omitempty"`
+	Shadow      bool        `json:"shadow,omitempty"`
+	Crop        *slideCrop  `json:"crop,omitempty"`
+	Chart       *slideChart `json:"chart,omitempty"`
 }
 
 // maxAltDiapo es `MAX_ALT_CHARS` de slides/textoAlt.ts: el techo del texto alternativo.
@@ -113,6 +133,9 @@ type slideAnim struct {
 	Order   int           `json:"order"`
 	Trigger string        `json:"trigger,omitempty"`
 	Points  []motionPoint `json:"points,omitempty"`
+	// Dur y Delay son la duración y el retardo propios, en ms; 0 = los del efecto.
+	Dur   float64 `json:"dur,omitempty"`
+	Delay float64 `json:"delay,omitempty"`
 }
 
 type motionPoint struct {
@@ -128,6 +151,9 @@ type slideConnector struct {
 	StartArrow bool         `json:"startArrow,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	EndArrow   bool         `json:"endArrow,omitempty"`   //nolint:tagliatelle // el nombre lo fija la web
 	Stroke     string       `json:"stroke,omitempty"`
+	// StrokeWidth y Dash son su grosor y su tipo de trazo (slides_estilo.go).
+	StrokeWidth float64 `json:"strokeWidth,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Dash        string  `json:"dash,omitempty"`
 }
 
 // connectorEnd es un extremo anclado a una caja (BoxID, con su lado; vacío = 'auto')
@@ -217,6 +243,66 @@ func themeIDFor(bg, ink, font string) string {
 
 // esOscuro dice si el fondo es más oscuro que la tinta (luminancia relativa).
 func esOscuro(bg, ink string) bool { return luminancia(bg) < luminancia(ink) }
+
+// TintaLegible es LOW_CONTRAST de temas.ts: la razón de contraste (WCAG, texto grande) por
+// debajo de la cual la tinta del tema no se lee sobre el fondo propio de una diapositiva.
+const TintaLegible = 3.0
+
+// TintaSobreFondoPropio es `inkOver` de temas.ts: la tinta del texto de una diapositiva que
+// lleva fondo propio. La del tema si se lee (TintaLegible); si no, y el fondo del tema se lee
+// mejor, el fondo del tema: el par se invierte, como el overrideClrMapping de PowerPoint.
+// Quien elige un fondo claro en Carbón ve el texto en negro y no blanco sobre azul claro.
+// Los tres son «#RRGGBB» o «RRGGBB»; devuelve la elegida tal como llegó. Un fondo que no es
+// un color (vacío, «transparent») deja la del tema.
+func TintaSobreFondoPropio(fondo, temaFondo, tinta string) string {
+	if invierteTinta(fondo, temaFondo, tinta) {
+		return temaFondo
+	}
+	return tinta
+}
+
+// tintaInvertida dice si el texto de la diapositiva toma el fondo del tema
+// (TintaSobreFondoPropio). Con imagen de fondo no: tapa el color y no hay con qué medir.
+func (m slidesModel) tintaInvertida(sl slideT) bool {
+	if fondoImagen(sl) != "" {
+		return false
+	}
+	th := m.theme()
+	return invierteTinta(sl.Bg, th.Bg, th.Ink)
+}
+
+// invierteTinta dice si, sobre ese fondo propio, el texto toma el fondo del tema.
+func invierteTinta(fondo, temaFondo, tinta string) bool {
+	conTinta, ok1 := contrasteWCAG(fondo, tinta)
+	conFondo, ok2 := contrasteWCAG(fondo, temaFondo)
+	return ok1 && ok2 && conTinta < TintaLegible && conFondo > conTinta
+}
+
+// contrasteWCAG es la razón de contraste de WCAG 2 (de 1 a 21) entre dos «#RRGGBB» o
+// «RRGGBB»; ok=false si alguno no es un color.
+func contrasteWCAG(a, b string) (float64, bool) {
+	luz := func(v string) (float64, bool) {
+		hex := normalizeColor(v)
+		if hex == "" {
+			hex = normalizeColor("#" + v) // los del tema van sin «#»
+		}
+		if hex == "" {
+			return 0, false
+		}
+		n, _ := strconv.ParseUint(hex, 16, 32)
+		canal := func(c uint64) float64 {
+			x := float64(c) / 255
+			if x <= 0.04045 {
+				return x / 12.92
+			}
+			return math.Pow((x+0.055)/1.055, 2.4)
+		}
+		return 0.2126*canal(n>>16&0xff) + 0.7152*canal(n>>8&0xff) + 0.0722*canal(n&0xff), true
+	}
+	la, okA := luz(a)
+	lb, okB := luz(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05), okA && okB
+}
 
 func luminancia(hex string) float64 {
 	if len(hex) != 6 {
@@ -449,14 +535,21 @@ func mediaExtFor(mime string) string {
 	return ""
 }
 
-// bloquesDeCaja son los bloques del HTML de una caja de diapositiva para escribirlos como
-// párrafos (.pptx y .odp): una tabla —las que trae una presentación importada— se escribe
-// celda a celda, cada párrafo de cada celda en su sitio. Sin esto se perdía su texto al guardar.
+// bloquesHTML son los bloques del HTML de una caja de diapositiva, con lo que solo se lee en
+// ellas: los índices, la sangría de los párrafos y el estilo de las tablas.
+func bloquesHTML(htmlStr string) []xblock {
+	return parseHTMLDocDe(htmlStr, &rtBuilder{caja: true}).blocks
+}
+
+// bloquesDeCaja son los bloques de una caja para escribirlos como párrafos (.pptx y .odp): una
+// tabla se escribe celda a celda, cada párrafo de cada celda en su sitio. Sin esto se perdía su
+// texto al guardar.
 //
-// ponytail: la tabla sale como texto; escribirla como a:tbl o table:table es la mejora.
+// ponytail: en .odp, y en .pptx cuando la caja lleva además otro texto, la tabla sale como
+// texto. Una caja que es solo una tabla sale en .pptx como tabla (slides_tabla.go).
 func bloquesDeCaja(htmlStr string) []xblock {
 	var out []xblock
-	for _, b := range parseHTMLBlocks(htmlStr) {
+	for _, b := range bloquesHTML(htmlStr) {
 		if b.table == nil {
 			out = append(out, b)
 			continue

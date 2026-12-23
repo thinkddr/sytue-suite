@@ -22,7 +22,7 @@
  * locale (docs/CONVENTIONS.md §13.1).
  */
 import { createContext, type RefObject } from 'preact';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import {
   Button,
   ChoiceCard,
@@ -83,9 +83,16 @@ type ShareLink = ShareLinkSdk & { email?: string; name?: string };
 export type ServidorItem = Omit<ServerItem, 'shares'> & { shares: ShareLink[] };
 import { FranjaPeticion, openInApp, inNativeShell } from '@sytue/shell';
 import { avisoDeFallo } from '@sytue/shell/vault';
+import { motivoDeRetencion } from '@sytue/offline/vault';
 import { appUrl, orgActual } from '@sytue/config';
 import { useConnectivity } from '@sytue/offline/preact';
-import { formatDate as formatDateI18n, intlTag, translate, type Locale } from '@sytue/i18n';
+import {
+  contiene,
+  formatDate as formatDateI18n,
+  intlTag,
+  translate,
+  type Locale,
+} from '@sytue/i18n';
 import { useI18n } from '@sytue/i18n/preact';
 import { useT, type T } from '../i18n';
 import { Glyph } from './glyphs';
@@ -2714,6 +2721,12 @@ export function FileBrowser() {
   );
 }
 
+/** Las carpetas fijadas en el menú lateral y cómo se pone o se quita una. */
+export interface FijarCarpeta {
+  ids: ReadonlySet<string>;
+  alternar: (item: DriveResource) => void;
+}
+
 interface RowActions {
   items: DriveResource[];
   // Mover arrastrando. Ausentes = sin gesto (offline, papelera, resultados de
@@ -2733,6 +2746,8 @@ interface RowActions {
   onVersions?: ((item: DriveResource) => void) | undefined;
   /** «Detalles» del elemento; sin él, el menú no lo ofrece. */
   onDetails?: ((item: DriveResource) => void) | undefined;
+  /** «Fijar en el menú» de una carpeta; sin él, el menú no lo ofrece. */
+  fijar?: FijarCarpeta | undefined;
   onOrganizePdf?: ((item: DriveResource) => void) | undefined;
   onLabel?: ((item: DriveResource) => void) | undefined;
   /** Abrir el resumen del fichero; sin él, el menú no lo ofrece. */
@@ -2847,6 +2862,7 @@ function ActionsMenu({
   onDelete,
   onVersions,
   onDetails,
+  fijar,
   onOrganizePdf,
   onLabel,
   onResumen,
@@ -2868,6 +2884,8 @@ function ActionsMenu({
   onVersions?: ((item: DriveResource) => void) | undefined;
   /** «Detalles» del elemento; sin él, el menú no lo ofrece. */
   onDetails?: ((item: DriveResource) => void) | undefined;
+  /** «Fijar en el menú» de una carpeta; sin él, el menú no lo ofrece. */
+  fijar?: FijarCarpeta | undefined;
   onOrganizePdf?: ((item: DriveResource) => void) | undefined;
   onLabel?: ((item: DriveResource) => void) | undefined;
   /** Abrir el resumen del fichero; sin él, el menú no lo ofrece. */
@@ -3117,9 +3135,9 @@ function ActionsMenu({
             {t('action.versions')}
           </MenuItem>
         ) : null}
-        {/* El panel lo reúne el BFF a partir del id: sin id no hay a quién preguntar, y
-            la unidad cifrada no comparte su metadato con el servidor. */}
-        {!privateScope && !offline && item.id && onDetails ? (
+        {/* Sin id no hay de quién reunirlos. En la bóveda los pone su repositorio
+            (`cargar` de DetailsDialog): el BFF no conoce sus ficheros. */}
+        {!offline && item.id && onDetails ? (
           <MenuItem icon={<Icon name="info" size={16} />} onClick={() => onDetails(item)}>
             {t('details.action')}
           </MenuItem>
@@ -3213,6 +3231,11 @@ function ActionsMenu({
             {t(favoriteIds?.has(item.id) ? 'action.removeFavorite' : 'action.addFavorite')}
           </MenuItem>
         ) : null}
+        {!offline && item.isDirectory && item.id && fijar ? (
+          <MenuItem icon={<Icon name="tag" size={16} />} onClick={() => fijar.alternar(item)}>
+            {t(fijar.ids.has(item.id) ? 'files.unpin' : 'files.pin')}
+          </MenuItem>
+        ) : null}
         {!offline && onDelete ? (
           <MenuItem
             danger
@@ -3238,6 +3261,8 @@ export function MoveDialog({
   items,
   onClose,
   onMoved,
+  mover,
+  deshacer,
 }: {
   item: DriveResource;
   /** Varios a la vez (la selección del Drive de la bóveda, que no tiene el lote del
@@ -3245,6 +3270,10 @@ export function MoveDialog({
   items?: readonly DriveResource[] | undefined;
   onClose: () => void;
   onMoved: () => void;
+  /** Cómo se mueve uno a la carpeta `destino`, si quien lo abre apunta de dónde salió para
+   *  poder devolverlo con `deshacer`. */
+  mover?: ((item: DriveResource, destino: string) => Promise<unknown>) | undefined;
+  deshacer?: (() => void) | undefined;
 }) {
   const varios = items && items.length > 1 ? items : null;
   const privateData = useOptionalPrivateDrive();
@@ -3255,6 +3284,17 @@ export function MoveDialog({
   const [folders, setFolders] = useState<DriveResource[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [moving, setMoving] = useState(false);
+  // «Nueva carpeta» aquí mismo: descubrir que falta el destino obligaba a cerrar, crearla
+  // y volver a elegir lo que se movía.
+  const [nueva, setNueva] = useState<string | null>(null);
+  const [creando, setCreando] = useState(false);
+  const pararRef = useRef(false),
+    idNueva = useId(),
+    pideNombre = nueva !== null;
+  // El botón que lo abre desaparece: el foco pasa al campo, que es lo que se ha pedido.
+  useEffect(() => {
+    if (pideNombre) document.getElementById(idNueva)?.focus();
+  }, [pideNombre, idNueva]);
 
   // Lo que se mueve no puede ser su propio destino.
   const movidos = useMemo(() => new Set((varios ?? [item]).map((it) => it.path)), [varios, item]);
@@ -3290,6 +3330,30 @@ export function MoveDialog({
   const destinoDe = (it: DriveResource) =>
     privateData ? (dest === '/' ? '/' + it.name : dest + '/' + it.name) : dest;
   const noop = (varios ?? [item]).every((it) => padreDe(it.path) === dest);
+  const moverUno = (it: DriveResource): Promise<unknown> =>
+    mover ? mover(it, dest) : service.move(it.path, destinoDe(it));
+  const conDeshacer = deshacer
+    ? {
+        duration: DURACION_DESHACER,
+        action: { label: t('files.delete.undo'), onClick: deshacer },
+      }
+    : {};
+  const crearAqui = async () => {
+    const nombre = nueva?.trim();
+    if (!nombre || creando) return;
+    setCreando(true);
+    try {
+      const ruta = dest === '/' ? '/' + nombre : dest + '/' + nombre;
+      const { resource: carpeta } = await service.createFolder(ruta);
+      setNueva(null);
+      // Se entra en ella: es donde se quería mover.
+      setDest(carpeta?.path ?? ruta);
+    } catch (e) {
+      toast.notify(avisoDeFallo(e, locale, { tone: 'danger', title: t('files.newFolder.failed') }));
+    } finally {
+      setCreando(false);
+    }
+  };
 
   const onConfirm = async () => {
     if (noop || moving) return;
@@ -3297,17 +3361,33 @@ export function MoveDialog({
     if (varios) {
       // De uno en uno: en la bóveda cada movimiento reescribe el mismo árbol cifrado.
       const pendientes = varios.filter((it) => padreDe(it.path) !== dest);
+      pararRef.current = false;
       const { hechos, fallidos, errores } = await enTandas(
         pendientes,
-        (it) => service.move(it.path, destinoDe(it)),
+        (it) => (pararRef.current ? Promise.reject(new Error('parado')) : moverUno(it)),
         1,
       );
+      if (pararRef.current && fallidos.length > 0) {
+        // Parado a mitad: lo que falta no es un fallo, es lo que se pidió.
+        toast.notify({
+          tone: 'info',
+          title: t('files.batch.moveDone', { count: hechos.length }),
+          description: t('files.batch.stopped', { count: fallidos.length }),
+          ...(hechos.length > 0 ? conDeshacer : {}),
+        });
+        onMoved();
+        return;
+      }
       // Con la bóveda, una fusión en curso no deja mover: se dice como la puerta, sin
       // rojo (`avisoDeFallo`); lo que no se movió sigue donde estaba. Si empezó a mitad
       // del lote, debajo va cuántos sí se movieron: sin eso parecía que no se movió nada.
       toast.notify(
         fallidos.length === 0
-          ? { tone: 'success', title: t('files.batch.moveDone', { count: pendientes.length }) }
+          ? {
+              tone: 'success',
+              title: t('files.batch.moveDone', { count: pendientes.length }),
+              ...conDeshacer,
+            }
           : avisoDeFallo(
               errores[0],
               locale,
@@ -3319,8 +3399,12 @@ export function MoveDialog({
       return;
     }
     try {
-      await service.move(item.path, destinoDe(item));
-      toast.notify({ tone: 'success', title: t('move.done', { name: item.name }) });
+      await moverUno(item);
+      toast.notify({
+        tone: 'success',
+        title: t('move.done', { name: item.name }),
+        ...conDeshacer,
+      });
       onMoved();
     } catch (e) {
       toast.notify(
@@ -3349,7 +3433,14 @@ export function MoveDialog({
       }
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={moving}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (moving) pararRef.current = true;
+              else onClose();
+            }}
+            disabled={moving && !varios}
+          >
             {t('files.cancel')}
           </Button>
           <Button
@@ -3448,6 +3539,53 @@ export function MoveDialog({
           </ul>
         )}
       </div>
+      {nueva === null ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          class="mt-2"
+          leadingIcon={<Icon name="plus" size={16} />}
+          disabled={moving || folders === null}
+          onClick={() => setNueva('')}
+        >
+          {t('files.newFolder.title')}
+        </Button>
+      ) : (
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <Input
+            id={idNueva}
+            class="min-w-40 flex-1"
+            value={nueva}
+            maxLength={255}
+            aria-label={t('files.newFolder.label')}
+            placeholder={t('files.newFolder.label')}
+            disabled={creando}
+            onInput={(e) => setNueva(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void crearAqui();
+              } else if (e.key === 'Escape') {
+                // Solo cierra el campo: el diálogo sigue con la carpeta elegida.
+                e.preventDefault();
+                e.stopPropagation();
+                setNueva(null);
+              }
+            }}
+          />
+          <Button variant="ghost" size="sm" disabled={creando} onClick={() => setNueva(null)}>
+            {t('files.cancel')}
+          </Button>
+          <Button
+            size="sm"
+            loading={creando}
+            disabled={!nueva.trim()}
+            onClick={() => void crearAqui()}
+          >
+            {t('files.create')}
+          </Button>
+        </div>
+      )}
       <p class="text-text-subtle mt-2 text-sm">
         {noop
           ? t(varios ? 'files.batch.here' : 'move.noop')
@@ -4847,6 +4985,7 @@ export function FileList({
   onDelete,
   onVersions,
   onDetails,
+  fijar,
   onOrganizePdf,
   onLabel,
   onResumen,
@@ -4952,6 +5091,7 @@ export function FileList({
       onDelete={onDelete}
       onVersions={onVersions}
       onDetails={onDetails}
+      fijar={fijar}
       onOrganizePdf={onOrganizePdf}
       onLabel={onLabel}
       onResumen={onResumen}
@@ -5052,6 +5192,7 @@ function FileRow({
   onDelete,
   onVersions,
   onDetails,
+  fijar,
   onOrganizePdf,
   onLabel,
   onResumen,
@@ -5144,7 +5285,7 @@ function FileRow({
             {item.name}
           </span>
           {item.id && favoriteIds?.has(item.id) ? (
-            <Glyph name="star" size={13} class="text-warning-text shrink-0" />
+            <Glyph name="star" size={13} filled class="text-warning-text shrink-0" />
           ) : null}
           {item.label ? (
             <span class="border-border bg-bg-subtle text-text-muted text-2xs hidden max-w-28 shrink-0 truncate rounded-sm border px-1.5 py-0.5 font-medium sm:inline-block">
@@ -5189,6 +5330,7 @@ function FileRow({
           onDelete={onDelete}
           onVersions={onVersions}
           onDetails={onDetails}
+          fijar={fijar}
           onOrganizePdf={onOrganizePdf}
           onLabel={onLabel}
           onResumen={onResumen}
@@ -5268,6 +5410,7 @@ export function FileGrid({
   onDelete,
   onVersions,
   onDetails,
+  fijar,
   onOrganizePdf,
   onLabel,
   onResumen,
@@ -5405,6 +5548,7 @@ export function FileGrid({
                   onDelete={onDelete}
                   onVersions={onVersions}
                   onDetails={onDetails}
+                  fijar={fijar}
                   onOrganizePdf={onOrganizePdf}
                   onLabel={onLabel}
                   onResumen={onResumen}
@@ -5450,6 +5594,11 @@ export function FileGrid({
   );
 }
 
+/** Por qué el servicio se niega a eliminar del todo (hoy, la retención legal), si lo dice. */
+function motivoDeNegarse(e: unknown): string {
+  return e instanceof BffError ? e.reason : motivoDeRetencion(e);
+}
+
 /** DriveResource mínimo para reutilizar FileIcon con un elemento de papelera. */
 function trashAsResource(it: TrashItem): DriveResource {
   return {
@@ -5465,8 +5614,10 @@ function trashAsResource(it: TrashItem): DriveResource {
  * (recuperables) y permite «Restaurar» (vuelven a su carpeta) o «Eliminar
  * definitivamente» (purga: borra el blob, irreversible). Habla SOLO con el BFF
  * (/api/trash) por cookie de sesión httpOnly fuera del contexto privado. El
- * explorador privado reutiliza esta vista con su repositorio y sin purga. La renderiza Shell cuando la
- * sección activa es «Papelera».
+ * explorador privado reutiliza esta vista con su repositorio; ahí no hay cuenta atrás:
+ * lo cifrado no caduca solo, porque el servidor no sabe qué está en la papelera, y cada
+ * elemento dice que se queda hasta que se elimine. La renderiza Shell cuando la sección
+ * activa es «Papelera».
  */
 export function TrashView() {
   const privateData = useOptionalPrivateDrive();
@@ -5481,6 +5632,17 @@ export function TrashView() {
   const [pendingPurge, setPendingPurge] = useState<TrashItem | null>(null);
   // Confirmación de «Vaciar papelera»: lo mismo, para todo lo que hay.
   const [emptyAllOpen, setEmptyAllOpen] = useState(false);
+  // Buscar y restaurar varios: con cien borrados, encontrar los tres buenos era mirar la
+  // lista entera y restaurarlos de uno en uno.
+  const [busca, setBusca] = useState('');
+  const [marcados, setMarcados] = useState<ReadonlySet<string>>(() => new Set());
+  const [restaurando, setRestaurando] = useState(false);
+  const pararRef = useRef(false);
+  const vistos = useMemo(
+    () => (items ?? []).filter((it) => !busca.trim() || contiene(it.name, busca)),
+    [items, busca],
+  );
+  const elegidos = vistos.filter((it) => marcados.has(it.id));
 
   useEffect(() => {
     if (offline) {
@@ -5538,6 +5700,47 @@ export function TrashView() {
     }
   };
 
+  const onRestoreMany = async () => {
+    if (offline || busy || elegidos.length === 0) return;
+    setBusy(true);
+    setRestaurando(true);
+    pararRef.current = false;
+    // De uno en uno: en la bóveda cada vuelta reescribe el mismo árbol cifrado.
+    const { hechos, fallidos, errores } = await enTandas(
+      elegidos,
+      (it) =>
+        pararRef.current
+          ? Promise.reject(new Error('parado'))
+          : service.restore(it.id, it.isDirectory ? 'folder' : 'file'),
+      1,
+    );
+    const hecho = t('files.batch.restored', { count: hechos.length });
+    toast.notify(
+      fallidos.length === 0
+        ? { tone: 'success', title: hecho }
+        : pararRef.current
+          ? {
+              tone: 'info',
+              title: hecho,
+              description: t('files.batch.stopped', { count: fallidos.length }),
+            }
+          : avisoDeFallo(
+              errores[0],
+              locale,
+              {
+                tone: 'danger',
+                title: t('files.batch.restorePartial', { count: fallidos.length }),
+                ...(hechos.length > 0 ? { description: hecho } : {}),
+              },
+              hechos.length > 0 ? hecho : undefined,
+            ),
+    );
+    setMarcados(new Set());
+    setRestaurando(false);
+    setBusy(false);
+    await load();
+  };
+
   const onPurge = async (it: TrashItem) => {
     if (offline) return;
     setBusy(true);
@@ -5548,12 +5751,14 @@ export function TrashView() {
     } catch (e) {
       // El servicio puede negarse con un motivo (hoy: retención legal). Decirlo es
       // la diferencia entre «reintenta en vano» y «esto no depende de ti».
-      const reason = e instanceof BffError ? e.reason : '';
-      toast.notify({
-        tone: 'danger',
-        title: reason ? t('trash.purgeDenied', { name: it.name }) : t('trash.purgeFailed'),
-        ...(reason ? { description: reason } : {}),
-      });
+      const reason = motivoDeNegarse(e);
+      toast.notify(
+        avisoDeFallo(e, locale, {
+          tone: 'danger',
+          title: reason ? t('trash.purgeDenied', { name: it.name }) : t('trash.purgeFailed'),
+          ...(reason ? { description: reason } : {}),
+        }),
+      );
     } finally {
       setBusy(false);
     }
@@ -5562,20 +5767,35 @@ export function TrashView() {
   /**
    * «Vaciar papelera»: purga todo lo que hay, con UNA confirmación. El servicio purga
    * por id, así que va en tandas, y cada purga pasa por su autorización: lo que se
-   * niega (hoy, la retención legal) se queda y se dice cuántos.
+   * niega (hoy, la retención legal) se queda y se dice cuántos. La bóveda, en cambio, lo
+   * hace en una sola operación.
    */
   const onEmptyAll = async () => {
     if (offline || !items || items.length === 0) return;
     setBusy(true);
     try {
-      const { fallidos } = await enTandas(conId(items), (x) => drive.purge(x.id, x.kind));
+      const todos = conId(items);
+      const quedan = privateData
+        ? await privateData.purge(todos)
+        : (await enTandas(todos, (x) => drive.purge(x.id, x.kind))).fallidos.length;
       toast.notify(
-        fallidos.length === 0
+        quedan === 0
           ? { tone: 'success', title: t('trash.emptiedAll') }
-          : { tone: 'danger', title: t('trash.emptyAllPartial', { count: fallidos.length }) },
+          : { tone: 'danger', title: t('trash.emptyAllPartial', { count: quedan }) },
       );
       setEmptyAllOpen(false);
       await load();
+    } catch (e) {
+      // Solo la bóveda lanza, y es que no eliminó nada: todo sigue en la papelera.
+      const reason = motivoDeNegarse(e);
+      toast.notify(
+        avisoDeFallo(e, locale, {
+          tone: 'danger',
+          title: t('trash.emptyAllPartial', { count: items.length }),
+          ...(reason ? { description: reason } : {}),
+        }),
+      );
+      setEmptyAllOpen(false);
     } finally {
       setBusy(false);
     }
@@ -5609,6 +5829,42 @@ export function TrashView() {
         }
       />
 
+      {items && items.length > 0 ? (
+        <div class="px-4 pt-3 pb-1 sm:px-6">
+          <Input
+            type="search"
+            value={busca}
+            aria-label={t('trash.search')}
+            placeholder={t('trash.search')}
+            leadingIcon={<Icon name="search" size={16} />}
+            onInput={(e) => setBusca(e.currentTarget.value)}
+          />
+        </div>
+      ) : null}
+      <BulkActionBar
+        count={elegidos.length}
+        countLabel={t('files.selection.count', { count: elegidos.length })}
+        label={t('files.selection.region')}
+        onClear={() => setMarcados(new Set())}
+        class="px-4"
+      >
+        <div class="ml-auto flex items-center gap-2">
+          {restaurando ? (
+            <Button variant="ghost" size="sm" onClick={() => (pararRef.current = true)}>
+              {t('files.cancel')}
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            loading={restaurando}
+            disabled={busy || offline}
+            onClick={() => void onRestoreMany()}
+          >
+            {t('trash.restore')}
+          </Button>
+        </div>
+      </BulkActionBar>
+
       <div class="min-h-0 flex-1 overflow-y-auto">
         {items === null && !error ? (
           <FileListSkeleton />
@@ -5641,23 +5897,46 @@ export function TrashView() {
               spot="emptyDrive"
             />
           </div>
+        ) : vistos.length === 0 ? (
+          <div class="grid h-full place-items-center p-6">
+            <EmptyState
+              title={t('files.search.emptyTitle', { query: busca.trim() })}
+              spot="emptySearch"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => setBusca('')}>
+                  {t('files.search.clear')}
+                </Button>
+              }
+            />
+          </div>
         ) : (
           <ul class="px-3 pb-6">
+            <li class="px-3 pt-2 pb-1">
+              <Checkbox
+                label={t('files.selectAll')}
+                checked={elegidos.length === vistos.length}
+                indeterminate={elegidos.length > 0 && elegidos.length < vistos.length}
+                disabled={busy || offline}
+                onChange={(e) =>
+                  setMarcados(
+                    e.currentTarget.checked ? new Set(vistos.map((x) => x.id)) : new Set(),
+                  )
+                }
+              />
+            </li>
             {/* Lo único que Drive puede AFIRMAR hoy sobre la permanencia: mientras
                 estén aquí siguen ocupando almacenamiento (el servicio conserva los
                 blobs y la cuota hasta la purga). */}
-            {!privateData ? (
-              <li class="px-3 pt-3 pb-1">
-                {/* Dos frases independientes del catálogo (la segunda solo si hay
+            <li class="px-3 pt-3 pb-1">
+              {/* Dos frases independientes del catálogo (la segunda solo si hay
                   cuenta atrás): cada una se traduce entera, sin componerlas. */}
-                <InlineHelp tone="neutral">
-                  {t('trash.help')}
-                  {items!.some((i) => i.purgesAt) ? ` ${t('trash.helpCountdown')}` : ''}
-                </InlineHelp>
-              </li>
-            ) : null}
-            {items!.map((item) => {
-              const purge = privateData ? null : purgePhrase(t, locale, item);
+              <InlineHelp tone="neutral">
+                {t('trash.help')}
+                {items!.some((i) => i.purgesAt) ? ` ${t('trash.helpCountdown')}` : ''}
+              </InlineHelp>
+            </li>
+            {vistos.map((item) => {
+              const purge = purgePhrase(t, locale, item);
               return (
                 // `flex-wrap` con el nombre en `basis-40`: si los botones no caben junto
                 // a 160 px de nombre, bajan a un segundo renglón (a la derecha) y el
@@ -5668,6 +5947,19 @@ export function TrashView() {
                   key={item.id}
                   class="border-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2"
                 >
+                  <Checkbox
+                    aria-label={t('files.select', { name: item.name })}
+                    checked={marcados.has(item.id)}
+                    disabled={busy || offline}
+                    class="border-border-strong accent-primary h-4 w-4 shrink-0 cursor-pointer rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
+                    onChange={() =>
+                      setMarcados((antes) => {
+                        const next = new Set(antes);
+                        if (!next.delete(item.id)) next.add(item.id);
+                        return next;
+                      })
+                    }
+                  />
                   <FileIcon resource={trashAsResource(item)} size={36} />
                   <span class="min-w-0 flex-1 basis-40">
                     <span class="text-text block truncate font-medium" title={item.name}>
@@ -5695,16 +5987,14 @@ export function TrashView() {
                     >
                       {t('trash.restore')}
                     </Button>
-                    {!privateData ? (
-                      <Button
-                        variant="danger-ghost"
-                        size="sm"
-                        disabled={busy || offline}
-                        onClick={() => setPendingPurge(item)}
-                      >
-                        {t('trash.purge')}
-                      </Button>
-                    ) : null}
+                    <Button
+                      variant="danger-ghost"
+                      size="sm"
+                      disabled={busy || offline}
+                      onClick={() => setPendingPurge(item)}
+                    >
+                      {t('trash.purge')}
+                    </Button>
                   </span>
                 </li>
               );
@@ -5715,7 +6005,7 @@ export function TrashView() {
 
       {/* Confirmación de purga (irreversible: borra el contenido de verdad). */}
       <Modal
-        open={!privateData && pendingPurge !== null}
+        open={pendingPurge !== null}
         onClose={() => setPendingPurge(null)}
         title={t('trash.purgeTitle')}
         size="sm"
@@ -6002,7 +6292,14 @@ export function ResourceListView({
           {/* Favorito = estado seleccionado → latón (el acento de acción
               de la casa), no `warning`: el amarillo semántico significa
               aviso, y aquí no hay nada que avisar. */}
-          <Glyph name="star" size={16} class={starred ? 'text-primary-text' : 'text-text-subtle'} />
+          {/* Y RELLENA: con el mismo dibujo en los dos estados, la marcada y las
+              apagadas solo se distinguían por el tono del filete. */}
+          <Glyph
+            name="star"
+            size={16}
+            filled={starred}
+            class={starred ? 'text-primary-text' : 'text-text-subtle'}
+          />
         </button>
         <span class="shrink-0">
           <ActionsMenu

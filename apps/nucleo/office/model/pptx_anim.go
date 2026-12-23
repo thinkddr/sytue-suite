@@ -4,6 +4,7 @@
 package model
 
 import (
+	"cmp"
 	"encoding/xml"
 	"math"
 	"strconv"
@@ -138,7 +139,7 @@ func buildList(steps [][][]animRef, boxes []slideBox, spids []int) string {
 	for _, st := range steps {
 		for _, g := range st {
 			for _, r := range g {
-				if k := boxes[r.box].Kind; (k == "" || k == "text" || k == "shape") && !seen[spids[r.box]] {
+				if k := boxes[r.box].Kind; (k == "" || k == "text" || k == "shape") && tablaDeCaja(boxes[r.box]) == nil && !seen[spids[r.box]] {
 					seen[spids[r.box]] = true
 					bld.WriteString(`<p:bldP spid="` + strconv.Itoa(spids[r.box]) + `" grpId="0" animBg="1"/>`)
 				}
@@ -176,7 +177,8 @@ func clickStep(ids *tnIDs, st [][]animRef, boxes []slideBox, spids []int) string
 					node = "clickEffect"
 				}
 			}
-			x, dur := effectXML(ids, r.anim, spids[r.box], node, boxes[r.box].Kind == "media")
+			k := boxes[r.box].Kind
+			x, dur := effectXML(ids, r.anim, spids[r.box], node, k == "media" || k == "chart" || tablaDeCaja(boxes[r.box]) != nil)
 			b.WriteString(x)
 			longest = max(longest, dur)
 		}
@@ -208,13 +210,17 @@ func autoplayStep(ids *tnIDs, auto, spids []int) string {
 }
 
 // effectXML es el `p:par` de un efecto con sus comportamientos; devuelve también lo
-// que dura.
-func effectXML(ids *tnIDs, a slideAnim, spid int, node string, media bool) (string, int) {
+// que dura. `sinGrupo` es la forma que no lleva texto (un medio, un gráfico, una tabla).
+func effectXML(ids *tnIDs, a slideAnim, spid int, node string, sinGrupo bool) (string, int) {
 	tgt := spTgt(spid)
 	fx, ok := animFxOf[a.Type]
 	if !ok { // trayectoria
 		fx = animFx{class: "path", dur: motionDurMS}
 	}
+	if fx.dur > 0 { // aparecer y desaparecer no duran nada
+		fx.dur = cmp.Or(duracionAnim(a), fx.dur)
+	}
+	retardo := retardoAnim(a)
 	set := func(val string, delay int) string {
 		return `<p:set><p:cBhvr><p:cTn id="` + ids.next() + `" dur="1" fill="hold">` + cond(delay) + `</p:cTn>` + tgt +
 			`<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="` + val + `"/></p:to></p:set>`
@@ -265,12 +271,12 @@ func effectXML(ids *tnIDs, a slideAnim, spid int, node string, media bool) (stri
 			`<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>`
 	}
 	grp := ` grpId="0"`
-	if media {
+	if sinGrupo {
 		grp = ""
 	}
 	return `<p:par><p:cTn id="` + ids.next() + `" presetID="` + strconv.Itoa(fx.preset) + `" presetClass="` + fx.class +
-		`" presetSubtype="` + strconv.Itoa(fx.subtype) + `" fill="hold"` + grp + ` nodeType="` + node + `">` + cond(0) +
-		`<p:childTnLst>` + beh + `</p:childTnLst></p:cTn></p:par>`, fx.dur
+		`" presetSubtype="` + strconv.Itoa(fx.subtype) + `" fill="hold"` + grp + ` nodeType="` + node + `">` + cond(retardo) +
+		`<p:childTnLst>` + beh + `</p:childTnLst></p:cTn></p:par>`, retardo + fx.dur
 }
 
 // motionPath es la trayectoria en la notación del formato: fracciones del ancho y del
@@ -436,6 +442,7 @@ func readTimingEffect(e *xnode, gi, ei int, auto bool, spidBox map[string]int, b
 	if !ok {
 		return
 	}
+	a.Dur, a.Delay = tiemposDeEfecto(e, a.Type)
 	*order++
 	a.Order = *order
 	switch node := e.attr("nodeType"); {
@@ -445,6 +452,44 @@ func readTimingEffect(e *xnode, gi, ei int, auto bool, spidBox map[string]int, b
 		a.Trigger = "after"
 	}
 	boxes[bi].Anims = append(boxes[bi].Anims, a)
+}
+
+// tiemposDeEfecto son la duración y el retardo propios de un efecto leído, en ms; 0 si son los
+// del efecto en el editor. La duración es la de su comportamiento más largo.
+func tiemposDeEfecto(e *xnode, tipo string) (dur, delay float64) {
+	for _, c := range e.kids("stCondLst") {
+		if v, err := strconv.ParseFloat(c.attr("delay"), 64); err == nil && v > 0 {
+			delay = math.Min(v, durMax)
+		}
+	}
+	serie := motionDurMS
+	if fx, ok := animFxOf[tipo]; ok {
+		serie = fx.dur
+	}
+	if serie == 0 {
+		return 0, delay
+	}
+	if hijos := e.kid("childTnLst"); hijos != nil {
+		hijos.each("cTn", func(t *xnode) {
+			v, err := strconv.ParseFloat(t.attr("dur"), 64)
+			if err != nil {
+				return
+			}
+			if t.attr("autoRev") == "1" {
+				v *= 2
+			}
+			for _, c := range t.kids("stCondLst") {
+				if d, err := strconv.ParseFloat(c.attr("delay"), 64); err == nil {
+					v += d
+				}
+			}
+			dur = math.Max(dur, v)
+		})
+	}
+	if dur < durMin || math.Abs(dur-float64(serie)) <= 1 {
+		return 0, delay
+	}
+	return math.Min(dur, durMax), delay
 }
 
 // animFrom es la animación del editor de un efecto: por su clase y su preset; uno que

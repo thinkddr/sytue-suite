@@ -60,6 +60,7 @@ type notifStore interface {
 	ListNotificationPrefs(ctx context.Context, subject string) ([]domain.NotificationPref, error)
 	SetNotificationPref(ctx context.Context, subject string, p domain.NotificationPref) error
 	OlvidarBuzon(ctx context.Context, subject string) (int64, error)
+	RetirarAvisosDeCorreo(ctx context.Context, subject string, hasta time.Time) (int64, error)
 }
 
 // presenceSvc gestiona la presencia de usuarios.

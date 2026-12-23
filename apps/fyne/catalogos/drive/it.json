@@ -44,11 +44,21 @@
   "cloud.googleNote": "Con Google Drive, Sytue vede solo ciò che carichi o crei da qui.",
   "cloud.tooLarge": "I file oltre 100 MB non si possono ancora trasferire da qui.",
   "details.action": "Dettagli",
+  "details.checksum": "Impronta SHA-256",
   "details.close": "Chiudi",
+  "details.contents": "Contenuto",
   "details.created": "Creato",
   "details.file": "File",
   "details.fileOfType": "File {ext}",
+  "details.files": {
+    "one": "1 file",
+    "other": "{count} file"
+  },
   "details.folder": "Cartella",
+  "details.folders": {
+    "one": "1 cartella",
+    "other": "{count} cartelle"
+  },
   "details.groups": "Gruppi con accesso",
   "details.label": "Classificazione",
   "details.labelBlocks": "{name} (nessun link pubblico)",
@@ -115,6 +125,11 @@
     "one": "Sposta 1 elemento",
     "other": "Sposta {count} elementi"
   },
+  "files.batch.notDone": {
+    "one": "Non è stato possibile modificare 1 elemento.",
+    "other": "Non è stato possibile modificare {count} elementi."
+  },
+  "files.batch.progress": "{done} di {total}",
   "files.batch.restorePartial": {
     "one": "Non è stato possibile ripristinare 1 elemento: è ancora nel cestino.",
     "other": "Non è stato possibile ripristinare {count} elementi: sono ancora nel cestino."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "1 elemento ripristinato.",
     "other": "{count} elementi ripristinati."
+  },
+  "files.batch.stopped": {
+    "one": "Interrotto a metà: 1 elemento resta com’era.",
+    "other": "Interrotto a metà: {count} elementi restano com’erano."
   },
   "files.batch.trashBody": {
     "one": "1 elemento finirà nel cestino. Da lì potrai ripristinarlo.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Modificato",
   "files.col.name": "Nome",
   "files.col.size": "Dimensione",
+  "files.copy.canceled": "Copia annullata.",
   "files.copy.done": "È stata creata una copia di «{name}».",
   "files.copy.failed": "Non è stato possibile creare la copia.",
+  "files.copy.name": "Copia di {name}",
   "files.copy.noSpace": "Non c’è spazio sufficiente per la copia.",
+  "files.copy.progress": "Copia di {current}/{total}: {name}",
+  "files.copy.tooLarge": "È troppo grande per essere copiato nel browser.",
   "files.create": "Crea",
   "files.delete.done": "«{name}» è stato spostato nel cestino.",
   "files.delete.failed": "Non è stato possibile spostare nel cestino.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Lo trovi in «Documenti», nella barra laterale.",
   "files.doc.failed": "Non è stato possibile creare il documento.",
   "files.dropHere": "Rilascia qui per caricare",
+  "files.duplicates.body": "File con lo stesso contenuto. Quelli in più sono selezionati e ne resta sempre uno per tipo. Nulla si sposta finché non lo mandi nel cestino.",
+  "files.duplicates.empty": "Nessun file duplicato",
+  "files.duplicates.group": {
+    "one": "1 copia da {size}",
+    "other": "{count} copie da {size}"
+  },
+  "files.duplicates.savings": "Si libererebbero {size}.",
+  "files.duplicates.trash": {
+    "one": "Sposta 1 nel cestino",
+    "other": "Sposta {count} nel cestino"
+  },
   "files.empty.body": "Carica i tuoi file o crea una cartella per iniziare a organizzare l’unità.",
   "files.empty.cta": "Carica file",
   "files.empty.title": "Questa cartella è vuota",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Accedi di nuovo per continuare a lavorare con i tuoi file.",
   "files.error.sessionCta": "Accedi di nuovo",
   "files.error.sessionTitle": "La tua sessione è scaduta",
+  "files.exportCsv.failed": "Non è stato possibile esportare l’elenco.",
+  "files.favorite.added": {
+    "one": "1 elemento aggiunto ai preferiti.",
+    "other": "{count} elementi aggiunti ai preferiti."
+  },
   "files.favorite.failed": "Non è stato possibile aggiornare i preferiti.",
+  "files.favorite.removed": {
+    "one": "1 elemento rimosso dai preferiti.",
+    "other": "{count} elementi rimossi dai preferiti."
+  },
   "files.folder": "Cartella",
   "files.list.aria": "File e cartelle",
   "files.loadMore": "Carica altri",
   "files.loadMoreFailed": "Non è stato possibile caricare altri file.",
   "files.loading": "Caricamento dei file…",
   "files.loadingMore": "Caricamento…",
+  "files.menu.duplicates": "Cerca duplicati",
+  "files.menu.exportCsv": "Esporta questo elenco (CSV)",
+  "files.menu.space": "Cosa occupa più spazio",
   "files.move.done": {
     "one": "Spostato 1 elemento.",
     "other": "Spostati {count} elementi."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Nuova cartella",
   "files.open": "Apri {name}",
   "files.openFolder": "Apri la cartella {name}",
+  "files.paste.capture": "Schermata {date}",
+  "files.paste.empty": "Non c’è testo copiato da incollare.",
+  "files.paste.text": "Incolla il testo come file",
+  "files.pin": "Fissa nel menu",
   "files.refresh": "Aggiorna",
   "files.rename.conflict": "In questa cartella esiste già un elemento chiamato «{name}».",
   "files.rename.cta": "Rinomina",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Rinomina file",
   "files.rename.folderTitle": "Rinomina cartella",
   "files.rename.label": "Nuovo nome",
+  "files.renameMany.blocked": "Correggi i nomi segnalati per poter rinominare.",
+  "files.renameMany.done": {
+    "one": "1 elemento rinominato.",
+    "other": "{count} elementi rinominati."
+  },
+  "files.renameMany.find": "Cerca",
+  "files.renameMany.from": "Inizia da",
+  "files.renameMany.invalid": "Nome non valido",
+  "files.renameMany.mode": "Cosa fare con i nomi",
+  "files.renameMany.number": "Numera",
+  "files.renameMany.prefix": "Aggiungi davanti",
+  "files.renameMany.preview": "Nuovi nomi",
+  "files.renameMany.replace": "Sostituisci",
+  "files.renameMany.same": "Nessuna modifica",
+  "files.renameMany.taken": "Un altro elemento ha già questo nome",
+  "files.renameMany.text": "Testo",
+  "files.renameMany.title": {
+    "one": "Rinomina 1 elemento",
+    "other": "Rinomina {count} elementi"
+  },
+  "files.renameMany.with": "Sostituisci con",
+  "files.repeated.all": {
+    "one": "Fai lo stesso con l’altro",
+    "other": "Fai lo stesso con gli altri {count}"
+  },
+  "files.repeated.body": "Nella cartella c’è già un file con questo nome. Come nuova versione, quello precedente resta nella cronologia.",
+  "files.repeated.both": "Tieni entrambi",
+  "files.repeated.existing": "Quello presente: {info}",
+  "files.repeated.incoming": "Quello che carichi: {info}",
+  "files.repeated.skip": "Non caricarlo",
+  "files.repeated.title": "«{name}» esiste già",
+  "files.repeated.version": "Carica come nuova versione",
   "files.retry": "Riprova",
   "files.search": "Cerca in Drive",
   "files.search.clear": "Cancella la ricerca",
+  "files.search.clearFilters": "Rimuovi i filtri",
+  "files.search.date": "Data",
+  "files.search.date.any": "Qualsiasi data",
+  "files.search.date.month": "Ultimi 30 giorni",
+  "files.search.date.week": "Ultimi 7 giorni",
+  "files.search.date.year": "Quest’anno",
   "files.search.emptyBody": "La ricerca guarda il nome in tutta la tua unità, non solo in questa cartella.",
   "files.search.emptyTitle": "Nessun file corrisponde a «{query}»",
   "files.search.errorTitle": "Non è stato possibile completare la ricerca",
+  "files.search.filteredEmpty": "Nulla corrisponde a questi filtri",
+  "files.search.here": "Solo in questa cartella",
+  "files.search.size.any": "Qualsiasi dimensione",
+  "files.search.size.large": "Più di 100 MB",
+  "files.search.size.medium": "Da 1 a 100 MB",
+  "files.search.size.small": "Meno di 1 MB",
   "files.searchAria": "Cerca file in Sytue Drive per nome",
   "files.select": "Seleziona {name}",
   "files.selectAll": "Seleziona tutto",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Scarica",
   "files.selection.move": "Sposta",
+  "files.selection.newFolder": "Nuova cartella con la selezione",
+  "files.selection.newFolderDone": {
+    "one": "1 elemento spostato in «{name}».",
+    "other": "{count} elementi spostati in «{name}»."
+  },
   "files.selection.region": "Azioni per la selezione",
   "files.selection.trash": "Cestino",
   "files.sort.asc": "Crescente",
   "files.sort.by": "Ordina per {column}",
   "files.sort.desc": "Decrescente",
   "files.sort.label": "Ordina",
+  "files.space.byType": "Per tipo",
+  "files.space.empty": "Ancora nessun file",
+  "files.space.failed": "Non è stato possibile controllare i tuoi file.",
+  "files.space.largest": "I file più grandi",
+  "files.space.loading": "Controllo dei tuoi file…",
+  "files.space.total": "{size} in totale",
   "files.star.add": "Aggiungi «{name}» ai preferiti",
   "files.star.remove": "Togli «{name}» dai preferiti",
   "files.thumbnailAlt": "Miniatura di {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Immagini",
   "files.type.label": "Filtra per tipo",
   "files.type.media": "Video e audio",
+  "files.type.other": "Altro",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "La modifica è stata annullata.",
+    "other": "Sono state annullate {count} modifiche."
+  },
+  "files.undo.partial": {
+    "one": "1 elemento resta com’è: è cambiato dopo o il suo posto è occupato.",
+    "other": "{count} elementi restano come sono: sono cambiati dopo o il loro posto è occupato."
+  },
+  "files.unpin": "Togli dal menu",
   "files.upload": "Carica",
+  "files.upload.canceled": {
+    "one": "Caricamento annullato. È stato caricato 1 file.",
+    "other": "Caricamento annullato. Sono stati caricati {count} file."
+  },
   "files.upload.done": {
     "one": "Caricato 1 file.",
     "other": "Caricati {count} file."
@@ -269,6 +388,7 @@
   "nav.favorites": "Preferiti",
   "nav.locations": "Posizioni",
   "nav.myDrive": "La mia unità",
+  "nav.pinned": "Fissate",
   "nav.recent": "Recenti",
   "nav.sharedWithMe": "Condivisi con me",
   "nav.teamDrives": "Unità del team",
@@ -356,15 +476,25 @@
   "pdf.working": "Organizzazione…",
   "preview.close": "Chiudi",
   "preview.failed": "Non è stato possibile caricare l’anteprima.",
+  "preview.fit": "Adatta alla finestra",
+  "preview.formatted": "Formattato",
   "preview.loading": "Caricamento dell’anteprima…",
   "preview.next": "Successivo",
   "preview.pdf.encrypted": "Questo PDF richiede una password per aprirsi.",
   "preview.pdf.more": "Vengono mostrate le prime pagine.",
   "preview.pdf.open": "Apri in Sytue PDF",
   "preview.pdf.page": "Pagina {n} di {name}",
+  "preview.plain": "Testo",
   "preview.position": "{current} di {total}",
   "preview.prev": "Precedente",
+  "preview.rotate": "Ruota",
+  "preview.slideshow": "Presentazione",
+  "preview.slideshowStop": "Ferma la presentazione",
+  "preview.tableCut": "È mostrato solo l’inizio della tabella.",
+  "preview.tooLarge": "È troppo grande per vederlo qui. Scaricalo per aprirlo.",
   "preview.unsupported": "Nessuna anteprima per questo tipo di file.",
+  "preview.zoomIn": "Ingrandisci",
+  "preview.zoomOut": "Riduci",
   "purge.days": {
     "one": "Eliminato definitivamente tra 1 giorno ({date})",
     "other": "Eliminato definitivamente tra {count} giorni ({date})"
@@ -649,6 +779,21 @@
     "other": "Caricati {count} file."
   },
   "team.upload.partial": "Caricati {uploaded} di {count}.",
+  "text.conflict": "Questo file è cambiato mentre lo modificavi. Non è stato sovrascritto nulla: salva il tuo testo come copia o chiudilo per vedere quello nuovo.",
+  "text.content": "Contenuto",
+  "text.defaultName": "Senza titolo.txt",
+  "text.discard": "Scarta",
+  "text.discardBody": "Quello che hai scritto non è salvato e andrà perso.",
+  "text.discardTitle": "Scartare le modifiche?",
+  "text.edit": "Modifica",
+  "text.failed": "Non è stato possibile salvare. Quello che hai scritto è ancora qui.",
+  "text.keep": "Continua a modificare",
+  "text.name": "Nome del file",
+  "text.new": "Nuovo file di testo",
+  "text.openFailed": "Non è stato possibile aprire questo file per modificarlo.",
+  "text.save": "Salva",
+  "text.saveCopy": "Salva come copia",
+  "text.saved": "«{name}» è stato salvato.",
   "trash.emptiedAll": "Il cestino è stato svuotato.",
   "trash.emptyAll": "Svuota cestino",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "Nella sua cartella esiste già un elemento chiamato «{name}».",
   "trash.restoreFailed": "Non è stato possibile ripristinare.",
   "trash.restored": "«{name}» è stato ripristinato.",
+  "trash.search": "Cerca nel cestino",
   "trash.subtitle": "Quello che elimini resta qui, così puoi recuperarlo.",
   "trash.title": "Cestino",
   "versions.cancel": "Annulla",
   "versions.close": "Chiudi",
+  "versions.compare": "Confronta",
+  "versions.compareAria": "Confronta la versione {version} con quella attuale",
+  "versions.compareBack": "Torna alle versioni",
+  "versions.compareFailed": "Non è stato possibile confrontare le versioni.",
+  "versions.compareSame": "Il testo è lo stesso in entrambe.",
+  "versions.compareTitle": "Dalla versione {version} a quella attuale",
   "versions.confirm": "«{name}» avrà il contenuto della versione {version}.",
   "versions.confirmCta": "Ripristina questa versione",
   "versions.confirmDated": "«{name}» avrà il contenuto della versione {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "C’è una sola versione",
   "versions.helpBody": "Ogni volta che qualcuno carica nuovi contenuti sopra questo file, la copia precedente resta qui. Vengono conservate tutte e non scadono: spariscono solo se elimini il file definitivamente dal cestino.",
   "versions.helpTitle": "Che cosa conserva questa cronologia",
+  "versions.lineAdded": "Aggiunta",
+  "versions.lineRemoved": "Rimossa",
   "versions.loadError": "Non è stato possibile caricare la cronologia.",
   "versions.loadMore": "Carica altre",
   "versions.loadMoreError": "Non è stato possibile caricare altre versioni.",
@@ -702,5 +856,18 @@
   "versions.restored": "«{name}» ha di nuovo il contenuto della versione {version}.",
   "versions.retry": "Riprova",
   "versions.title": "Cronologia delle versioni — {name}",
-  "versions.version": "Versione {version}"
+  "versions.version": "Versione {version}",
+  "zip.count": {
+    "one": "1 file all’interno",
+    "other": "{count} file all’interno"
+  },
+  "zip.empty": "Questo ZIP è vuoto",
+  "zip.encrypted": "Protetto da password",
+  "zip.extractAll": "Estrai tutto",
+  "zip.failed": "Non è possibile leggere questo ZIP.",
+  "zip.skipped": {
+    "one": "Non è stato possibile estrarre 1 file.",
+    "other": "Non è stato possibile estrarre {count} file."
+  },
+  "zip.tooLarge": "Il contenuto è troppo grande per estrarlo qui."
 }

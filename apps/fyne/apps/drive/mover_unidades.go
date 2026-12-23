@@ -147,7 +147,7 @@ func (p *Pantalla) dialogoNoMovidos(lineas []string) *ui.Dialogo {
 	var cuerpo fyne.CanvasObject = container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...)
 	if len(filas) > 6 {
 		// Muchas: en una caja que se desplaza, del alto de la del selector de mover.
-		cuerpo = container.New(&altoFijo{alto: AltoCajaMover}, container.NewVScroll(cuerpo))
+		cuerpo = container.New(ui.AltoFijo(AltoCajaMover), container.NewVScroll(cuerpo))
 	}
 	var d *ui.Dialogo
 	cerrar := ui.NuevoBoton(p.tr.T("ui.close", nil), func() { d.Cerrar() }).Con(ui.Primario, ui.TallaMD)

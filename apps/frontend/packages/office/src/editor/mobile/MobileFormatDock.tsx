@@ -12,7 +12,7 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { cx, Toolbar } from '@sytue/ui';
+import { cx, mascaraScrollX, Toolbar, useScrollRestante } from '@sytue/ui';
 import { EditorIcon } from '../icons';
 import type { EditorIconName } from '../icons';
 import type { EditorContext } from '../types';
@@ -70,6 +70,10 @@ function DockButton(props: {
 
 export function MobileFormatDock({ ctx }: { ctx: EditorContext }): JSX.Element | null {
   const t = ctx.t;
+  // Lo que no cabe en la tira lo dice el difuminado de la casa (lib/scrollX): sin barra
+  // de desplazamiento en iOS, el botón del canto se cortaba a tijera y nada decía que
+  // seguían otros.
+  const tira = useScrollRestante<HTMLDivElement>(ctx.kind);
   const ro = ctx.soloLectura;
   const [sheetState, setSheetState] = useState<SheetRibbonState | null>(() =>
     ctx.kind === 'spreadsheet' ? readSheetState() : null,
@@ -126,13 +130,17 @@ export function MobileFormatDock({ ctx }: { ctx: EditorContext }): JSX.Element |
       {/* Tira desplazable de formato rápido contextual. `tabIndex={0}` + `data-toolbar-skip`
           cumplen WCAG 2.1.1 (`scrollable-region-focusable`) sin entrar en el roving del Toolbar. */}
       <div
+        ref={tira.ref}
         data-scroll-x
         data-toolbar-skip
         role="group"
         aria-label={t('mobile.formatBar')}
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
-        class="sytue-focus-ring flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto"
+        class={cx(
+          'sytue-focus-ring flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-0.5 overflow-x-auto',
+          mascaraScrollX(tira.antes, tira.queda),
+        )}
       >
         {ctx.kind === 'spreadsheet' ? (
           <>
@@ -253,6 +261,13 @@ export function MobileFormatDock({ ctx }: { ctx: EditorContext }): JSX.Element |
               label={t('slides.textBox')}
               disabled={ro}
               onAction={() => dispatchSlidesMobileAction('cajaTexto')}
+            />
+            <DockButton
+              icon="objectStyle"
+              label={t('slides.object.format')}
+              active={slidesMeta.objectOpen}
+              disabled={ro}
+              onAction={() => dispatchSlidesCommand('objeto')}
             />
             <DockButton
               icon="slideAdd"

@@ -22,6 +22,7 @@ import {
   ExternalMailClient,
   HttpClient,
   HttpError,
+  LINKED_SERVICE_LABEL,
   LinkedServicesClient,
   MAIL_PROVIDERS,
   accountsFor,
@@ -506,6 +507,9 @@ export function LinkedServices({ service, basePath, labels }: LinkedServicesProp
             <Button
               size="sm"
               variant="ghost"
+              // El `px-3` del fantasma dejaba el texto 12 px más adentro que el resto de
+              // la hoja; `-ml-3` lo pone a ras, y el fondo del hover sangra hacia fuera.
+              class="-ml-3"
               disabled={busy}
               onClick={() => {
                 generation.current++;
@@ -719,7 +723,7 @@ export function LinkedServices({ service, basePath, labels }: LinkedServicesProp
                 </div>
                 <div class="my-4 space-y-2">
                   {consentServices.map((value) => (
-                    <Checkbox key={value} label={t(`app.${value}.description`)} checked disabled />
+                    <Checkbox key={value} label={t(LINKED_SERVICE_LABEL[value])} checked disabled />
                   ))}
                 </div>
                 {!capability?.available ? (
@@ -742,7 +746,7 @@ export function LinkedServices({ service, basePath, labels }: LinkedServicesProp
               <>
                 <p class="text-text-muted mb-3 text-sm">{t('linkedServices.providerData')}</p>
                 {collections.length ? (
-                  <FieldGroup htmlFor="linked-collection" label={t(`app.${service}.description`)}>
+                  <FieldGroup htmlFor="linked-collection" label={t(LINKED_SERVICE_LABEL[service])}>
                     <Select
                       id="linked-collection"
                       value={collection}

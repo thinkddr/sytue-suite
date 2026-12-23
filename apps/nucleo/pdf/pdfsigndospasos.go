@@ -71,16 +71,21 @@ type FirmaPreparada struct {
 	Nombre string
 	// Anexado: PDF es el documento tal como llegó más una revisión anexada (§7.5.6),
 	// así que EMPIEZA por sus bytes, sin tocar ninguno. false si hubo que reescribirlo
-	// (cifrado, o con la tabla de referencias reconstruida).
+	// (con la tabla de referencias reconstruida, o cifrado con código de integridad).
 	Anexado bool
+	// ExigeSello: el campo en que se firma pide sello de tiempo (/SV /TimeStamp).
+	// Preparar no sabe de autoridades: quien prepara se niega antes de pedir el PIN
+	// si no tiene ninguna, y guarda esto con el hueco para que [CompletarFirmaPDF]
+	// no firme sin sello aunque se lo pidan.
+	ExigeSello bool
 }
 
 // PrepararFirmaPDF es el primer paso: el documento con el hueco y lo que hay que
 // firmar, para el certificado `cadena[0]`.
 //
 // Se anexa (§7.5.6) para conservar las firmas anteriores; solo si el documento no
-// lo admite —cifrado, o con la tabla de referencias reconstruida— se reescribe,
-// igual que la firma con un .p12.
+// lo admite —con la tabla de referencias reconstruida, o cifrado con código de
+// integridad— se reescribe, igual que la firma con un .p12.
 func PrepararFirmaPDF(doc *PDFDoc, opts OpcionesFirma, cadena []*x509.Certificate) (*FirmaPreparada, error) {
 	if len(cadena) == 0 || cadena[0] == nil {
 		return nil, fmt.Errorf("%w: falta el certificado", ErrCertificadoNoUsable)
@@ -98,8 +103,19 @@ func PrepararFirmaPDF(doc *PDFDoc, opts OpcionesFirma, cadena []*x509.Certificat
 	if err := cadenaQueCabe(cadena); err != nil {
 		return nil, err
 	}
+	opts, err := doc.firmaEnCampo(opts, cadena)
+	if err != nil {
+		return nil, err
+	}
 
-	h, err := huecoIncremental(doc, opts)
+	// Un documento con código de integridad (pdfmac.go) lo lleva dentro de la
+	// firma, y calcularlo pide la clave del fichero, que no viaja en lo preparado:
+	// se firma reescribiéndolo, como antes de que se pudiera anexar a uno cifrado.
+	var h conHueco
+	err = ErrNoIncremental
+	if doc.cripto.kekMAC() == nil {
+		h, err = huecoIncremental(doc, opts)
+	}
 	if errors.Is(err, ErrNoIncremental) {
 		h, err = huecoReescrito(doc, opts)
 	}
@@ -118,7 +134,8 @@ func PrepararFirmaPDF(doc *PDFDoc, opts OpcionesFirma, cadena []*x509.Certificat
 		Fecha:      opts.Fecha, Nombre: opts.Nombre,
 		// Se mira el resultado y no el camino que se tomó: así dice la verdad aunque cambie
 		// cuándo se puede anexar y cuándo hay que reescribir.
-		Anexado: bytes.HasPrefix(h.datos, doc.buf),
+		Anexado:    bytes.HasPrefix(h.datos, doc.buf),
+		ExigeSello: opts.campo != nil && opts.campo.semilla.sello,
 	}, nil
 }
 
@@ -163,11 +180,15 @@ var prefijoDigestInfoSHA256 = []byte{
 // Todo lo que llega de fuera se comprueba contra lo que se preparó, porque la app
 // puede mentir: el hueco tiene que seguir vacío, los atributos tienen que resumir
 // ESTE documento, y la firma tiene que ser de ESE resumen con la clave de ESE
-// certificado. `sello` nil es firmar sin sello porque quien firma lo ha pedido;
-// con sello, un fallo de la autoridad devuelve [ErrSelloNoDisponible] y NO firma.
+// certificado. `sello` nil es firmar sin sello porque quien firma lo ha pedido
+// —salvo que el campo lo exija ([FirmaPreparada.ExigeSello])—; con sello, un fallo
+// de la autoridad devuelve [ErrSelloNoDisponible] y NO firma.
 func CompletarFirmaPDF(p FirmaPreparada, cadena []*x509.Certificate, firma []byte, sello pedirSelloFn) (firmado []byte, sellado bool, err error) {
 	if len(cadena) == 0 || cadena[0] == nil {
 		return nil, false, fmt.Errorf("%w: falta el certificado", ErrCertificadoNoUsable)
+	}
+	if p.ExigeSello && sello == nil {
+		return nil, false, incumple(SemillaSello, "pide sello de tiempo y se ha pedido firmar sin él")
 	}
 	if p.Inicio <= 0 || p.Fin > len(p.PDF) || p.Fin-p.Inicio < 4 ||
 		p.PDF[p.Inicio] != '<' || p.PDF[p.Fin-1] != '>' {

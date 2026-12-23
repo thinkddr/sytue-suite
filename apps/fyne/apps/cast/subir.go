@@ -87,6 +87,8 @@ type Subir struct {
 	AlCancelar    func(clave int)
 	AlQuitar      func(clave int)
 	AlEditar      func(videoID string)
+	// AlGrabar abre la grabadora; nil, aquí no se puede grabar.
+	AlGrabar func()
 }
 
 // TopeVideo es el tope por vídeo (decisión 6 del dueño).
@@ -121,13 +123,17 @@ func PantallaSubir(v Vista, d Subir) *fyne.Container {
 	case d.Cuota != nil:
 		cuota = medidorCuota(v, *d.Cuota)
 	case d.ErrorCuota:
-		cuota = Parrafo(v, v.Traduce("upload.quotaError"), tema.TextoSM, ui.Normal, "danger-text")
+		cuota = Parrafo(v, v.Traduce("upload.quotaError"), tema.TextoSM, ui.Normal, "text-muted")
 	default:
-		cuota = ui.NuevoEsqueleto(0, tema.Espacio(8))
+		cuota = ui.NuevaBarraProgreso(v.Traduce("upload.quota"), -1)
 	}
+	// El `<aside class="flex flex-col gap-6">` de UploadApp.tsx: la cuota en un
+	// `<Card class="p-4">` SIN título —el rótulo es el del medidor, que salía dos veces—
+	// y debajo el VisibilityPicker suelto, sobre la página, con su leyenda. Fueron dos
+	// recuadros con título. Medido en Chromium: TestLaColumnaDeSubirEsLaDeLaWeb.
 	der := ui.PilaBloques(
-		ui.Bloque{Obj: Recuadro(v, v.Traduce("upload.quota"), cuota), Margen: tema.Espacio(6)},
-		ui.Bloque{Obj: Recuadro(v, v.Traduce("upload.defaultVisibility"), SelectorVisibilidad(v, d.Visibilidad, d.AlVisibilidad))},
+		ui.Bloque{Obj: RecuadroCon(v, tema.Espacio(4), 0, "", cuota), Margen: tema.Espacio(6)},
+		ui.Bloque{Obj: SelectorVisibilidad(v, v.Traduce("upload.defaultVisibility"), d.Visibilidad, d.AlVisibilidad)},
 	)
 	if v.Ventana < ui.CorteLG {
 		bloques = append(bloques, ui.Bloque{Obj: ui.PilaBloques(izq...), Margen: tema.Espacio(6)}, ui.Bloque{Obj: der})
@@ -140,7 +146,7 @@ func PantallaSubir(v Vista, d Subir) *fyne.Container {
 // avisoTono es el `<p class="bg-*-bg text-*-text rounded-md px-4 py-3">` de un aviso.
 func avisoTono(v Vista, texto, fondo, tinta string) fyne.CanvasObject {
 	caja := ui.NuevaCaja(tema.Color(fondo, v.Variante), transparente(), tema.RadioMD)
-	return container.New(&recuadroFino{caja: caja}, append(caja.Objetos(), Parrafo(v, texto, tema.TextoSM, ui.Normal, tinta))...)
+	return recuadroFino(caja, Parrafo(v, texto, tema.TextoSM, ui.Normal, tinta))
 }
 
 // medidorCuota es el Meter del espacio del plan, compartido con Drive.
@@ -180,7 +186,11 @@ func zonaSoltar(v Vista, d Subir) fyne.CanvasObject {
 	// línea: se reparte centrada dentro del `px-6`, como el `<p>` de la web.
 	ayuda := Parrafo(v, v.Traduce("upload.hint"), tema.TextoXS, ui.Normal, "text-muted")
 	ayuda.Alineacion = fyne.TextAlignCenter
-	return container.New(&zonaLayout{}, borde, glifo, titulo, elegir, ayuda)
+	botones := []fyne.CanvasObject{elegir}
+	if d.AlGrabar != nil {
+		botones = append(botones, ui.NuevoBoton(v.Traduce("record.title"), d.AlGrabar).Con(ui.Secundario, ui.TallaMD).ConIcono(iconos.Camara, iconos.TallaSM))
+	}
+	return container.New(&zonaLayout{}, borde, glifo, titulo, container.New(filaDeZona{}, botones...), ayuda)
 }
 
 // zonaLayout centra en columna el glifo, el título (si es visible), el botón y la ayuda
@@ -192,7 +202,15 @@ func (zonaLayout) alto(objs []fyne.CanvasObject, ancho float32) float32 {
 	if objs[2].Visible() {
 		h += tema.TextoMD.Linea + tema.Espacio(3)
 	}
-	return h + objs[3].MinSize().Height + tema.Espacio(3) + zonaAyuda(objs, ancho)
+	return h + zonaBotones(objs, ancho) + tema.Espacio(3) + zonaAyuda(objs, ancho)
+}
+
+// zonaBotones es el alto de los botones dentro del `px-6` de ese ancho.
+func zonaBotones(objs []fyne.CanvasObject, ancho float32) float32 {
+	if ancho <= 0 {
+		return objs[3].MinSize().Height
+	}
+	return ui.AltoA(objs[3], max(ancho-2*tema.Espacio(6), 1))
 }
 
 // zonaAyuda es el alto de la ayuda dentro del `px-6` de ese ancho; sin ancho, una línea.
@@ -226,13 +244,64 @@ func (zonaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		}
 		y += tema.TextoMD.Linea + tema.Espacio(3)
 	}
-	b := objs[3].MinSize()
-	objs[3].Move(fyne.NewPos((t.Width-b.Width)/2, y))
-	objs[3].Resize(b)
-	y += b.Height + tema.Espacio(3)
+	b := zonaBotones(objs, t.Width)
+	objs[3].Move(fyne.NewPos(tema.Espacio(6), y))
+	objs[3].Resize(fyne.NewSize(max(t.Width-2*tema.Espacio(6), 1), b))
+	y += b + tema.Espacio(3)
 	h := zonaAyuda(objs, t.Width)
 	objs[4].Move(fyne.NewPos(tema.Espacio(6), y))
 	objs[4].Resize(fyne.NewSize(max(t.Width-2*tema.Espacio(6), 1), h))
+}
+
+// filaDeZona son los botones de la zona, en fila y centrados; si no caben, uno debajo de
+// otro (`flex-wrap justify-center gap-2`).
+type filaDeZona struct{}
+
+func (filaDeZona) cabe(objs []fyne.CanvasObject, ancho float32) bool {
+	total := -tema.Espacio(2)
+	for _, o := range objs {
+		total += o.MinSize().Width + tema.Espacio(2)
+	}
+	return total <= ancho
+}
+
+func (f filaDeZona) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	alto := -tema.Espacio(2)
+	for _, o := range objs {
+		if f.cabe(objs, ancho) {
+			return o.MinSize().Height
+		}
+		alto += o.MinSize().Height + tema.Espacio(2)
+	}
+	return alto
+}
+
+func (filaDeZona) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, objs[0].MinSize().Height)
+}
+
+func (f filaDeZona) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	if !f.cabe(objs, t.Width) {
+		y := float32(0)
+		for _, o := range objs {
+			m := o.MinSize()
+			o.Move(fyne.NewPos((t.Width-m.Width)/2, y))
+			o.Resize(m)
+			y += m.Height + tema.Espacio(2)
+		}
+		return
+	}
+	total := -tema.Espacio(2)
+	for _, o := range objs {
+		total += o.MinSize().Width + tema.Espacio(2)
+	}
+	x := (t.Width - total) / 2
+	for _, o := range objs {
+		m := o.MinSize()
+		o.Move(fyne.NewPos(x, 0))
+		o.Resize(m)
+		x += m.Width + tema.Espacio(2)
+	}
 }
 
 // filaEnvio es un fichero de la cola (UploadQueue.tsx): el icono de su estado, el
@@ -295,7 +364,7 @@ func filaEnvio(v Vista, e Envio, d Subir) fyne.CanvasObject {
 	}
 	fila := container.New(&filaCola{apilada: v.Ventana > 0 && v.Ventana < ui.CorteSM}, append([]fyne.CanvasObject{icono, centro}, mandos...)...)
 	caja := ui.NuevaCaja(tema.Color("surface", v.Variante), tema.Color("border", v.Variante), tema.RadioMD)
-	return container.New(&recuadroFino{caja: caja}, append(caja.Objetos(), fila)...)
+	return recuadroFino(caja, fila)
 }
 
 // filaCola: por debajo de sm (`apilada`) apila [icono+centro] sobre los mandos alineados
@@ -384,43 +453,14 @@ func (f filaCola) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 }
 
 // recuadroFino es el recuadro con `px-4 py-3`, el de las filas.
-//
-// `x` e `y` cambian el relleno; a 0 es el `px-4 py-3` de siempre.
-type recuadroFino struct {
-	caja *ui.Caja
-	x, y float32
+func recuadroFino(caja *ui.Caja, dentro fyne.CanvasObject) *fyne.Container {
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(4), tema.Espacio(3)), dentro)
 }
 
-func (r *recuadroFino) m() (x, y float32) {
-	if r.x > 0 || r.y > 0 {
-		return r.x, r.y
-	}
-	return tema.Espacio(4), tema.Espacio(3)
-}
-
-func (r *recuadroFino) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	x, y := r.m()
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*x, m.Height+2*y)
-}
-
-// AltoCon es el del cuerpo con su relleno.
-func (r *recuadroFino) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	x, y := r.m()
-	return ui.AltoA(objs[len(objs)-1], ancho-2*x) + 2*y
-}
-
-func (r *recuadroFino) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	x, y := r.m()
-	r.caja.Redimensionar(t)
-	c := objs[len(objs)-1]
-	c.Move(fyne.NewPos(x, y))
-	c.Resize(fyne.NewSize(t.Width-2*x, t.Height-2*y))
-}
-
-// SelectorVisibilidad es el VisibilityPicker: los cuatro niveles como tarjetas de
-// elección (ChoiceCard), cada una con lo que significa, en dos columnas.
-func SelectorVisibilidad(v Vista, elegida string, alElegir func(string)) fyne.CanvasObject {
+// SelectorVisibilidad es el VisibilityPicker: la leyenda y los cuatro niveles como
+// tarjetas de elección (ChoiceCard), cada una con lo que significa, en dos columnas.
+// `leyenda` es su prop `leyenda`; vacía, «Quién puede verlo» (`visibility.label`).
+func SelectorVisibilidad(v Vista, leyenda, elegida string, alElegir func(string)) fyne.CanvasObject {
 	iconosVis := map[string]iconos.Icono{
 		api.CastPublic: iconos.Globo, api.CastUnlisted: iconos.Enlace,
 		api.CastOrg: iconos.Edificio, api.CastPeople: iconos.Usuarios,
@@ -436,7 +476,12 @@ func SelectorVisibilidad(v Vista, elegida string, alElegir func(string)) fyne.Ca
 		c.Icono, c.Densa, c.Elegida = iconosVis[vis], true, vis == elegida
 		tarjetas[i] = c
 	}
-	rotulo := ui.Texto(v.Traduce("visibility.label"), tema.TextoSM, ui.SemiNegrita, tema.Color("text", v.Variante))
+	if leyenda == "" {
+		leyenda = v.Traduce("visibility.label")
+	}
+	// La `<legend class="mb-1.5 text-sm font-semibold">`: el `gap-2` del fieldset no la
+	// separa (una leyenda no es hija del flex), así que la primera tarjeta va a 18 + 6.
+	rotulo := ui.Texto(leyenda, tema.TextoSM, ui.SemiNegrita, tema.Color("text", v.Variante))
 	return ui.PilaBloques(
 		ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1, AlturaFila: tema.TextoSM.Linea}, rotulo), Margen: ui.HuecoGrupoCampo},
 		ui.Bloque{Obj: container.New(&eleccionEnDos{}, tarjetas...)},
@@ -523,7 +568,8 @@ func antesDeSubir(v Vista, d Subir) fyne.CanvasObject {
 		ui.Bloque{Obj: SelectorCalidades(v, d.Calidades), Margen: tema.Espacio(4)},
 		ui.Bloque{Obj: Fila(empezar, descartar)},
 	)
-	return Recuadro(v, v.Traduce("upload.prepare.title"), ui.PilaBloques(bloques...))
+	// `<Card class="flex flex-col gap-4 p-4 sm:p-5">`: el título, a 16.
+	return RecuadroCon(v, rellenoDesdeSM(v, tema.Espacio(4), rellenoRecuadro), tema.Espacio(4), v.Traduce("upload.prepare.title"), ui.PilaBloques(bloques...))
 }
 
 func filaPreparadoSubir(v Vista, d Subir, desde int, prep Preparado, filas []fyne.CanvasObject) fyne.CanvasObject {

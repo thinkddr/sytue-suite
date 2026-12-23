@@ -137,11 +137,15 @@ func (d *dialogoFirmar) botonesSistema() fyne.CanvasObject {
 	a, s := d.a, &d.sistema
 	var botones []fyne.CanvasObject
 	if s.selloCaido {
-		sin := botonPanel(a.t("pdf.dialog.firmar.sistema.sinSelloBoton"), tema.TextoXS, tema.Espacio(1.5), func() { d.completarSistema(true) })
-		sin.PX, sin.Inerte = tema.Espacio(3), s.trabajando
+		// Sin sello no se ofrece donde el campo lo exige: el motor no lo firmaría.
+		if sem := d.semilla(); sem == nil || !sem.ExigeSello {
+			sin := botonPanel(a.t("pdf.dialog.firmar.sistema.sinSelloBoton"), tema.TextoXS, tema.Espacio(1.5), func() { d.completarSistema(true) })
+			sin.PX, sin.Inerte = tema.Espacio(3), s.trabajando
+			botones = append(botones, sin)
+		}
 		otra := botonPrimario(a.t("pdf.dialog.firmar.sistema.reintentar"), tema.TextoXS, tema.Espacio(3), tema.Espacio(1.5), func() { d.completarSistema(false) })
 		otra.Inerte = s.trabajando
-		botones = append(botones, sin, otra)
+		botones = append(botones, otra)
 	} else {
 		f := botonPrimario(a.t("pdf.dialog.firmar.sistema.firmar"), tema.TextoXS, tema.Espacio(3), tema.Espacio(1.5), d.firmarSistema)
 		f.Inerte = s.trabajando
@@ -182,12 +186,22 @@ func (d *dialogoFirmar) buscarCertificados() {
 
 // opcionesDeFirma son las del recuadro y el motivo, como las de la firma con .p12.
 func (d *dialogoFirmar) opcionesDeFirma() api.PDFFirmaOpciones {
-	return api.PDFFirmaOpciones{
-		Motivo: d.motivo.Texto(), Lugar: d.lugar.Texto(), Pagina: d.numeroDePagina() - 1, Rect: d.rectEnviado(), Bloquear: d.bloquear,
+	o := api.PDFFirmaOpciones{
+		Motivo: d.motivo.Texto(), Lugar: d.lugar.Texto(), Pagina: d.numeroDePagina() - 1, Rect: d.rectEnviado(), Bloquear: d.certificar(),
 	}
+	if d.campo != nil {
+		o.Campo = d.campo.Nombre
+	}
+	return o
 }
 
-func (d *dialogoFirmar) prepararSistema() {
+func (d *dialogoFirmar) prepararSistema() { d.prepararSistemaCon(false) }
+
+// prepararSistemaCon prepara la firma. Si firmar rompe la certificación del
+// documento (409), se pregunta como en «Aplicar», y solo con un sí se repite con
+// el permiso: firmar sobre una certificación /P 1, o con un recuadro nuevo sobre
+// una /P 2 o /P 3.
+func (d *dialogoFirmar) prepararSistemaCon(invalidar bool) {
 	a, s := d.a, &d.sistema
 	doc := a.p.doc
 	if doc == nil || s.trabajando || s.elegido >= len(s.certs) {
@@ -196,12 +210,20 @@ func (d *dialogoFirmar) prepararSistema() {
 	s.trabajando, s.error = true, ""
 	a.rehacer()
 	cadena, opts := s.certs[s.elegido].DER(), d.opcionesDeFirma()
+	opts.InvalidarFirmas = invalidar
 	go func() {
 		ctx, parar := context.WithTimeout(a.p.ctx, plazo)
 		defer parar()
 		prep, err := doc.PrepararFirma(ctx, opts, cadena)
 		fyne.Do(func() {
 			s.trabajando = false
+			var e *api.Error
+			if err != nil && !invalidar && errors.As(err, &e) && e.Code() == "pdf_invalidates_signatures" {
+				a.p.confirmarO(a.t("pdf.signatures.invalidate.confirm"), a.t("pdf.signatures.invalidate.apply"),
+					func() { d.prepararSistemaCon(true) }, a.rehacer)
+				a.rehacer()
+				return
+			}
 			if err != nil {
 				s.error = a.p.mensajeDeError(err, "pdf.error.apply")
 			} else {

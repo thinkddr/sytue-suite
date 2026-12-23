@@ -60,6 +60,8 @@ type storeAPI interface {
 	GetOrganizationPlanByTenant(ctx context.Context, tenant string) (domain.Plan, error)
 	ClaimComputeUsage(ctx context.Context, now time.Time, minWindow, maxWindow time.Duration, limit int) ([]store.ComputeUsage, error)
 	RecordUsage(ctx context.Context, in store.UsageInput) error
+	ListBucketsToMeter(ctx context.Context, cutoff time.Time) ([]store.StorageBucket, error)
+	RecordStorageUsage(ctx context.Context, b store.StorageBucket, now time.Time, tramos []store.StorageWindow) (bool, error)
 	RecordResourceSamples(ctx context.Context, in []store.ResourceSampleInput) error
 	PurgeResourceSamples(ctx context.Context, before time.Time) (int64, error)
 	CollectCohortUsage(ctx context.Context, since time.Time) ([]domain.ProjectUsage, error)

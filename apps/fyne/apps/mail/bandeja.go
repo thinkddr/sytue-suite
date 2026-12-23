@@ -141,6 +141,21 @@ type Bandeja struct {
 	// (el centinela de la web). CargandoMas es esa página en camino.
 	HayMas, CargandoMas bool
 
+	// Compacta es la densidad compacta y Fijadas los hilos que van delante, con su
+	// chincheta y su grupo; nil fuera de Recibidos (recordatorios.go).
+	Compacta bool
+	// ConMinimizado dice que hay un redactor minimizado al pie.
+	ConMinimizado bool
+	Fijadas       map[string]bool
+	// SinRespuesta son los envíos que nadie ha contestado en su plazo: la franja de encima
+	// de la lista, con lo que abre y lo que quita uno.
+	SinRespuesta                []AvisoDeRespuesta
+	AlAbrirAviso, AlQuitarAviso func(hilo string)
+	// Busquedas son las recientes y las guardadas del panel de opciones, y
+	// AlCambiarBusquedas las guarda. Nil, el panel no las lleva.
+	Busquedas          func() Busquedas
+	AlCambiarBusquedas func(Busquedas)
+
 	AlElegir func(Conversacion)
 	// AlMarcar es la casilla de una fila: su índice en el orden visible, que es con lo
 	// que se arma el rango de Mayúsculas + clic.
@@ -626,14 +641,16 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	r.reserva = ui.ReservarEnLista(&lista.List)
 	r.cuerpo = container.NewThemeOverride(lista, temaSinRellenoLista{})
 
-	r.esqueleto = nuevoEsqueleto(b.T.T("list.loading", nil))
+	r.esqueleto = nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta)
+	r.compacta = b.Compacta
+	r.avisos = nuevosAvisosRespuesta(b)
 	r.vacio = ui.NuevoVacio("", "")
 	b.r = r
 	r.objetos = []fyne.CanvasObject{
 		r.fondo, r.cabecera, r.cerrarBusqueda, r.busqueda, r.opciones, r.limpiar,
 		r.lineaFiltros, r.tiraFiltros, r.tiraCategorias,
 	}
-	r.objetos = append(r.objetos, r.seleccion, r.cuerpo, r.grupoFijo, r.esqueleto, r.vacio, r.filete)
+	r.objetos = append(r.objetos, r.seleccion, r.avisos, r.cuerpo, r.grupoFijo, r.esqueleto, r.vacio, r.filete)
 	r.Refresh()
 	return r
 }
@@ -681,7 +698,8 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	if asunto == "" {
 		asunto = b.T.T("common.noSubject", nil)
 	}
-	f.Movil = b.ModoMovil
+	f.Movil, f.Compacta = b.ModoMovil, b.Compacta
+	f.Fijada, f.FijadaTexto = b.Fijadas[c.HiloID], b.T.T("list.pinned", nil)
 	f.ConCasilla = !b.SoloLectura
 	f.Abierta = c.HiloID == b.AbiertaID
 	f.Marcada = b.Marcadas[c.HiloID]
@@ -757,7 +775,9 @@ type bandejaRenderer struct {
 	reserva                     *ui.ReservaEnLista
 	cuerpo                      fyne.CanvasObject
 	grupoFijo                   *cabeceraGrupoFecha
+	avisos                      *avisosRespuesta
 	esqueleto                   *ui.FilasEsqueleto
+	compacta                    bool // con qué densidad se hizo `esqueleto`
 	vacio                       *ui.Vacio
 	marcaVacio                  marcaVacio // con qué se pintó `vacio`
 	objetos                     []fyne.CanvasObject
@@ -803,6 +823,9 @@ func (r *bandejaRenderer) reconstruirElementos() {
 	for i, c := range b.Conversaciones {
 		if agrupar {
 			g := GrupoDeFechaDe(c.Ultimo.FechaDeOrden(), ahora)
+			if b.Fijadas[c.HiloID] {
+				g = GrupoFijadas
+			}
 			if i == 0 || g != ultimo {
 				r.elementos = append(r.elementos, elementoLista{esGrupo: true, grupo: g})
 				ultimo = g
@@ -870,6 +893,8 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 		y += altoSel
 	}
 
+	y = r.ponerAvisos(y, dentro)
+
 	alto := max(t.Height-y, 0)
 	r.yLista, r.anchoLista = y, dentro
 	r.reserva.Ajustar(0) // antes de los altos: les devuelve el suyo
@@ -880,6 +905,17 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 	}
 	r.actualizarGrupoFijo()
 	centrarVacio(r.vacio, fyne.NewPos(0, y), fyne.NewSize(dentro, alto))
+}
+
+// ponerAvisos coloca la franja «Sin respuesta» y devuelve dónde sigue la lista.
+func (r *bandejaRenderer) ponerAvisos(y, ancho float32) float32 {
+	if !r.avisos.Visible() {
+		return y
+	}
+	alto := r.avisos.alto()
+	r.avisos.Move(fyne.NewPos(0, y))
+	r.avisos.Resize(fyne.NewSize(ancho, alto))
+	return y + alto
 }
 
 // actualizarGrupoFijo mantiene pegado arriba el separador cronológico del tramo en curso
@@ -949,11 +985,21 @@ func (r *bandejaRenderer) layoutMovil(t fyne.Size) {
 		r.seleccion.Resize(fyne.NewSize(dentro, altoSel))
 		y += altoSel
 	}
+	y = r.ponerAvisos(y, dentro)
 	alto := max(t.Height-y, 0)
 	r.yLista, r.anchoLista = y, dentro
 	r.grupoFijo.Hide()
 	r.reserva.Ajustar(0)
 	r.ajustarAltos(dentro)
+	if r.reserva.Activa() {
+		// La pestaña del redactor minimizado flota encima de la barra de abajo: sin este
+		// hueco de más, la última conversación se quedaría debajo.
+		pie := ui.ReservaFlotante
+		if b.ConMinimizado {
+			pie += altoMinimizado + tema.Espacio(2)
+		}
+		r.lista.SetItemHeight(r.reserva.Largo(), pie)
+	}
 	for _, o := range []fyne.CanvasObject{r.cuerpo, r.esqueleto} {
 		o.Move(fyne.NewPos(0, y))
 		o.Resize(fyne.NewSize(dentro, alto))
@@ -1035,6 +1081,12 @@ func (r *bandejaRenderer) Refresh() {
 	r.seleccion.Cuantas, r.seleccion.Todas = marcadas, marcadas > 0 && marcadas == len(b.Conversaciones)
 	verlo(r.seleccion, !b.SoloLectura && marcadas > 0 && b.Estado == Listo)
 
+	r.avisos.poner(b.SinRespuesta)
+	if r.compacta != b.Compacta {
+		nuevo := nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta)
+		cambiar(r.objetos, r.esqueleto, nuevo)
+		r.esqueleto, r.compacta = nuevo, b.Compacta
+	}
 	verlo(r.esqueleto, b.Estado == Cargando)
 	verlo(r.cuerpo, b.Estado == Listo)
 	fin := b.Estado != Cargando && b.Estado != Listo
@@ -1089,6 +1141,9 @@ func (r *bandejaRenderer) ajustarAltos(ancho float32) {
 				alto = AltoFilaMovilCon(chips, ancho)
 			} else if len(chips) > 0 {
 				alto = AltoFilaCon(chips, AnchoTextoFila(ancho))
+			}
+			if b.Compacta {
+				alto -= ahorroCompacta(b.ModoMovil)
 			}
 		}
 		if alto != base {
@@ -1219,13 +1274,17 @@ const (
 //
 // Es `ui.FilasEsqueleto` con la receta de la bandeja: un solo latido para las ocho y un
 // solo «Cargando conversaciones…», que es el `sr-only role="status"` de la web.
-func nuevoEsqueleto(rotulo string) *ui.FilasEsqueleto {
+func nuevoEsqueleto(rotulo string, compacta bool) *ui.FilasEsqueleto {
 	const (
 		altoL1 float32 = 14
 		altoL2 float32 = 12
 	)
-	f := ui.NuevasFilasEsqueleto(FilasEsqueleto, ui.DelanteroAvatar, 3).ConReceta(ui.RecetaEsqueleto{
-		Alto:           AltoEsqueleto,
+	alto, rayas := AltoEsqueleto, 3
+	if compacta {
+		alto, rayas = AltoFilaCompacta, 2
+	}
+	f := ui.NuevasFilasEsqueleto(FilasEsqueleto, ui.DelanteroAvatar, rayas).ConReceta(ui.RecetaEsqueleto{
+		Alto:           alto,
 		Izq:            ui.InicioFila() + PuntoSinLeer + HuecoDelantero,
 		Der:            MargenFila,
 		Delantero:      ui.MedidaAvatar(ui.AvatarMD),
@@ -1236,7 +1295,7 @@ func nuevoEsqueleto(rotulo string) *ui.FilasEsqueleto {
 			{Alto: altoL1, Partes: []float32{parteL1Esqueleto}, Cola: fyne.NewSize(anchoMetaEsqueleto, altoL2)},
 			{Alto: altoL2, Partes: []float32{parteL2Esqueleto}},
 			{Alto: altoL2, Partes: []float32{parteL3Esqueleto}},
-		},
+		}[:rayas],
 		HuecoRayas: 2 * 0.25 * tema.Rem, // el `mt-2` entre barras
 	}).ConRotulo(rotulo)
 	f.Filete = true // el `divide-y` de la lista

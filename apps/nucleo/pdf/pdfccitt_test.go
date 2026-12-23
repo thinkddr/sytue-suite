@@ -175,3 +175,36 @@ func TestRenderImagenCCITTSeVe(t *testing.T) {
 		t.Errorf("no se emitió la imagen decodificada: %s", primerasLineas(svg))
 	}
 }
+
+// TestCCITTConPaletaRespetaSusColores: el fax da bits, y la paleta dice de qué
+// color es cada uno. Con [/Indexed /DeviceRGB 1 <ffffff000000>] el 0 es BLANCO,
+// al revés que en gris; leerlo como gris devolvía el escaneo en negativo, como
+// pasaba con `ccitt4-cib-test.pdf` de PDFBox.
+func TestCCITTConPaletaRespetaSusColores(t *testing.T) {
+	fax := string(bitsAByte(t, "001"+"1011"+"011")) // 11110000: cuatro unos y cuatro ceros
+	d, err := LeerPDF(pdfConContenido(t,
+		"q 80 0 0 10 10 45 cm /Im0 Do Q",
+		`/Resources << /XObject << /Im0 5 0 R >> >>`,
+		"<< /Type /XObject /Subtype /Image /Width 8 /Height 1 /Filter /CCITTFaxDecode "+
+			"/DecodeParms << /K -1 /Columns 8 /Rows 1 >> /ColorSpace [/Indexed /DeviceRGB 1 <ff0000 0000ff>] "+
+			"/BitsPerComponent 1 /Length "+strconv.Itoa(len(fax))+" >>\nstream\n"+fax+"\nendstream"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Cada píxel de la imagen son 10 puntos: el centro del primero en x=15 y el
+	// del último en x=85; la franja va de y=45 a 55 (en la imagen, filas 45-55).
+	for _, c := range []struct {
+		x    int
+		r, b uint8
+		que  string
+	}{{15, 0, 255, "un 1 es la entrada 1 (azul)"}, {85, 255, 0, "un 0 es la entrada 0 (rojo)"}} {
+		p := img.RGBAAt(c.x, 50)
+		if p.R != c.r || p.B != c.b || p.G != 0 {
+			t.Errorf("x=%d: %v; %s", c.x, p, c.que)
+		}
+	}
+}

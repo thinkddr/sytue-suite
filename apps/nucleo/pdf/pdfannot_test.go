@@ -10,6 +10,10 @@ package pdf
 import (
 	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"strings"
 	"testing"
 )
@@ -107,6 +111,30 @@ func TestAnotacionesConservanLasQueYaHabia(t *testing.T) {
 	}
 }
 
+// Al comentar una página cuyo /Annots es una referencia a la matriz, se
+// perdían sus anotaciones y sus campos: solo se ampliaba la matriz si venía
+// directa. Pasaba en 73 documentos del corpus; en los formularios de pdf.js
+// desaparecían todos los campos de la página.
+func TestAnotarConservaUnAnnotsIndirecto(t *testing.T) {
+	t.Parallel()
+	anotado, err := AnadirAnotacionesPDF(reabrir(t, conAnnotsIndirecto(t)), []Anotacion{{
+		Tipo: AnotNota, Pagina: 0, Rect: [4]float64{150, 80, 170, 100}, Texto: "nueva",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := paginaPintada(t, anotado, 0).RGBAAt(30, 70); c.R != 0 || c.G != 0 || c.B != 255 {
+		t.Errorf("la anotación de la página sale %v tras comentar; quería su azul", c)
+	}
+	d := reabrir(t, anotado)
+	if leidas := d.AnotacionesDelDocumento(); len(leidas) != 2 {
+		t.Errorf("anotaciones tras comentar = %+v; quería el cuadrado y la nota", leidas)
+	}
+	if campos := d.CamposDelFormulario(); len(campos) != 1 || campos[0].Valor != "Ana" {
+		t.Errorf("campos tras comentar = %+v; quería «nombre» con «Ana»", campos)
+	}
+}
+
 func TestAnotacionConservaAutorYTextoConTildes(t *testing.T) {
 	d := anotarYLeer(t, docDePrueba(t, "hoja"), []Anotacion{{
 		Tipo:  AnotNota,
@@ -169,7 +197,7 @@ func TestFlechaYMedidaSeDibujan(t *testing.T) {
 	if !strings.Contains(svg, "#ff0000") || !strings.Contains(svg, "#0080ff") {
 		t.Errorf("faltan la flecha o la cota: %s", primerasLineas(svg))
 	}
-	if !strings.Contains(svg, "2,80 m") {
+	if !strings.Contains(seCopia(t, svg), "2,80 m") {
 		t.Errorf("la etiqueta de la medición no se pintó: %s", primerasLineas(svg))
 	}
 }
@@ -259,6 +287,25 @@ func TestLeerCamposDelFormulario(t *testing.T) {
 	}
 }
 
+// DoNotSpellCheck vale en los de texto y los desplegables; en otros, ese bit no dice nada.
+func TestElCampoQueNoQuiereCorrector(t *testing.T) {
+	campo := func(nombre, resto string) string {
+		return "<< /Type /Annot /Subtype /Widget /Rect [10 10 90 30] /T (" + nombre + ") " + resto + " >>"
+	}
+	d := reabrir(t, pdfMinimo(t, "<< /Size 9 /Root 1 0 R >>", []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R 6 0 R 7 0 R] >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R 5 0 R 6 0 R 7 0 R] >>",
+		campo("sin", "/FT /Tx /Ff 4194304"), campo("con", "/FT /Tx"),
+		campo("lista", "/FT /Ch /Ff 4587520 /Opt [(a)]"), campo("casilla", "/FT /Btn /Ff 4194304"),
+	}))
+	for nombre, quiero := range map[string]bool{"sin": true, "con": false, "lista": true, "casilla": false} {
+		if c := campoDe(t, d, nombre); c.SinCorrector != quiero {
+			t.Errorf("%s: %v", nombre, c.SinCorrector)
+		}
+	}
+}
+
 func TestRellenarCampoDeTexto(t *testing.T) {
 	d, err := LeerPDF(pdfConFormulario(t))
 	if err != nil {
@@ -285,7 +332,7 @@ func TestRellenarCampoDeTexto(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(svg, "Ana P") {
+	if !strings.Contains(seCopia(t, svg), "Ana P") {
 		t.Errorf("el valor no se dibujó: %s", primerasLineas(svg))
 	}
 }
@@ -403,8 +450,150 @@ func TestFirmarDibujado(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(svg, "Ana P") {
+	if !strings.Contains(seCopia(t, svg), "Ana P") {
 		t.Errorf("el pie de firma no se ve: %s", primerasLineas(svg))
+	}
+}
+
+// La firma escaneada se aceptaba y no se dibujaba: el documento salía
+// «firmado» sin firma. VISTO EN ROJO (2026-12-21): el píxel de la rúbrica
+// quedaba blanco, igual que el resto de la página.
+func TestFirmaEscaneadaSeEstampa(t *testing.T) {
+	// 40×20 píxeles: la mitad izquierda transparente y la derecha roja.
+	img := image.NewNRGBA(image.Rect(0, 0, 40, 20))
+	for y := range 20 {
+		for x := 20; x < 40; x++ {
+			img.SetNRGBA(x, y, color.NRGBA{R: 200, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("png.Encode: %v", err)
+	}
+	doc := docDePrueba(t, "contrato")
+	salida, err := FirmarDibujadoPDF(doc, Firma{
+		// 300×100: la imagen, de proporción 2:1, cabe en 200×100 y va centrada,
+		// de x=150 a x=350; su mitad roja, de 250 a 350.
+		Rect:      [4]float64{100, 100, 400, 200},
+		ImagenPNG: buf.Bytes(),
+	})
+	if err != nil {
+		t.Fatalf("FirmarDibujadoPDF: %v", err)
+	}
+	d, err := LeerPDF(salida)
+	if err != nil {
+		t.Fatalf("el PDF firmado no abre: %v", err)
+	}
+	if n := len(d.AnotacionesDelDocumento()); n != 0 {
+		t.Errorf("la firma quedó como anotación movible (%d)", n)
+	}
+	pag, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	alto := pag.Bounds().Dy()
+	en := func(x, y int) color.RGBA { return pag.RGBAAt(x, alto-y) }
+	if got := en(300, 150); got.R < 180 || got.G > 30 || got.B > 30 {
+		t.Errorf("la rúbrica no se ve: %v en su mitad roja", got)
+	}
+	// La transparencia del PNG se respeta: sin ella, su mitad izquierda sería
+	// un rectángulo negro tapando el documento.
+	if got := en(200, 150); got.R < 250 || got.G < 250 || got.B < 250 {
+		t.Errorf("la parte transparente tapa la página: %v", got)
+	}
+	// Y no se deforma: estirada a la caja, el rojo llegaría hasta x=400.
+	if got := en(375, 150); got.G < 250 {
+		t.Errorf("la imagen se estiró a la caja: %v en x=375", got)
+	}
+}
+
+// La rúbrica fotografiada con el móvil se pone derecha según su EXIF, como la
+// página de «JPG a PDF».
+func TestFirmaEscaneadaSeEnderezaSegunSuEXIF(t *testing.T) {
+	// Guardada de 40×20, con la mitad izquierda roja; la orientación 6 la gira
+	// un cuarto a la derecha: se ve de 20×40, con el rojo arriba.
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	for y := range 20 {
+		for x := range 40 {
+			c := color.RGBA{255, 255, 255, 255}
+			if x < 20 {
+				c = color.RGBA{200, 0, 0, 255}
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	salida, err := FirmarDibujadoPDF(docDePrueba(t, "contrato"), Firma{
+		// En 300×100 cabe de 50×100, de x=225 a x=275, con el rojo de y=150 a 200.
+		Rect:      [4]float64{100, 100, 400, 200},
+		ImagenPNG: conOrientacionEXIF(buf.Bytes(), 6),
+	})
+	if err != nil {
+		t.Fatalf("FirmarDibujadoPDF: %v", err)
+	}
+	d, err := LeerPDF(salida)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pag, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alto := pag.Bounds().Dy()
+	en := func(x, y int) color.RGBA { return pag.RGBAAt(x, alto-y) }
+	rojo := func(c color.RGBA) bool { return c.R > 150 && c.G < 80 && c.B < 80 }
+	if got := en(240, 175); !rojo(got) {
+		t.Errorf("la mitad roja no está arriba: %v", got)
+	}
+	// Sin girar, la imagen iría de x=150 a 350 con el rojo a la izquierda.
+	if got := en(240, 125); rojo(got) {
+		t.Errorf("abajo sale rojo: la firma no se enderezó (%v)", got)
+	}
+	if got := en(200, 175); rojo(got) {
+		t.Errorf("la firma ocupa el ancho de la caja: no se enderezó (%v)", got)
+	}
+}
+
+// En todas las hojas, la imagen viaja una sola vez: cincuenta copias de una
+// firma escaneada son cincuenta veces su peso.
+func TestFirmaEscaneadaEnTodasLasPaginasUnaVez(t *testing.T) {
+	// Ruido, para que no se comprima en nada y su peso se note.
+	img := image.NewNRGBA(image.Rect(0, 0, 120, 120))
+	semilla := uint32(7)
+	for i := range img.Pix {
+		semilla = semilla*1664525 + 1013904223
+		img.Pix[i] = byte(semilla >> 24)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("png.Encode: %v", err)
+	}
+	firma := Firma{Rect: [4]float64{100, 100, 220, 220}, ImagenPNG: buf.Bytes()}
+	una, err := FirmarDibujadoPDF(docDePrueba(t, "1", "2", "3", "4"), firma)
+	if err != nil {
+		t.Fatalf("FirmarDibujadoPDF: %v", err)
+	}
+	firma.TodasLasPaginas = true
+	todas, err := FirmarDibujadoPDF(docDePrueba(t, "1", "2", "3", "4"), firma)
+	if err != nil {
+		t.Fatalf("FirmarDibujadoPDF en todas: %v", err)
+	}
+	if len(todas) > len(una)+len(buf.Bytes())/2 {
+		t.Errorf("la imagen se repite por página: %d bytes en una, %d en cuatro (la imagen, %d)",
+			len(una), len(todas), len(buf.Bytes()))
+	}
+}
+
+func TestFirmaEscaneadaIlegibleOSinCajaFalla(t *testing.T) {
+	doc := docDePrueba(t, "x")
+	if _, err := FirmarDibujadoPDF(doc, Firma{Rect: [4]float64{0, 0, 100, 50}, ImagenPNG: []byte("no es una imagen")}); err == nil {
+		t.Error("una imagen que no se lee dejaba un documento «firmado» sin firma")
+	}
+	if _, err := FirmarDibujadoPDF(doc, Firma{ImagenPNG: pngDePrueba(t, 4, 4, false)}); err == nil {
+		t.Error("una firma escaneada sin caja no tiene dónde ir")
 	}
 }
 
@@ -415,12 +604,12 @@ func TestFirmaSinTrazoNiImagenFalla(t *testing.T) {
 }
 
 func TestInterpretarDA(t *testing.T) {
-	tam, color := interpretarDA("/Helv 12 Tf 0.2 0.4 0.6 rg")
+	tam, col := interpretarDA("/Helv 12 Tf 0.2 0.4 0.6 rg")
 	if tam != 12 {
 		t.Errorf("tamaño = %v, quería 12", tam)
 	}
-	if color[0] < 0.19 || color[2] > 0.61 {
-		t.Errorf("color = %v", color)
+	if col[0] < 0.19 || col[2] > 0.61 {
+		t.Errorf("color = %v", col)
 	}
 	if tam, c := interpretarDA("/Helv 0 Tf 0 g"); tam != 0 || c != [3]float64{0, 0, 0} {
 		t.Errorf("tamaño 0 (auto) y gris: %v %v", tam, c)
@@ -464,7 +653,7 @@ func TestFirmaEnTodasLasPaginas(t *testing.T) {
 		if err != nil {
 			t.Fatalf("render de la página %d: %v", i+1, err)
 		}
-		if !strings.Contains(svg, "Ana P") {
+		if !strings.Contains(seCopia(t, svg), "Ana P") {
 			t.Errorf("la página %d se quedó sin rúbrica: %s", i+1, primerasLineas(svg))
 		}
 	}
@@ -688,5 +877,42 @@ func TestTextoLibreSinAparienciaSeDibuja(t *testing.T) {
 		`<< /Type /Annot /Subtype /FreeText /Rect [50 50 250 80] /Contents (A\361adido despu\351s) /DA (0 0 1 rg /Helv 10 Tf) >>`)
 	if len(frags) != 1 || frags[0].Texto != "Añadido después" {
 		t.Fatalf("fragmentos = %+v, quería «Añadido después»", frags)
+	}
+}
+
+// Lo que la Helvetica de WinAnsi no tiene (las letras polacas de
+// bug1865341.pdf de pdf.js, «Załącznik») se dibujaba con «?», y el euro y la
+// «Š», que WinAnsi sí tiene en 0x80 y 0x8A, también. Pasa en lo que el lector
+// dibuja por su cuenta: un /FreeText sin /AP y un campo con /NeedAppearances.
+func TestAparienciasSinteticasFueraDeLatin1(t *testing.T) {
+	const texto = "Załącznik 5 € Šťastný Ğğ"
+	utf16 := func(s string) string {
+		var b strings.Builder
+		b.WriteString("<FEFF")
+		for _, r := range s {
+			fmt.Fprintf(&b, "%04X", r)
+		}
+		b.WriteString(">")
+		return b.String()
+	}
+	frags := fragmentosDe(t, ``, `/Annots [5 0 R]`,
+		`<< /Type /Annot /Subtype /FreeText /Rect [10 10 290 40] /Contents `+utf16(texto)+` /DA (0 g /Helv 10 Tf) >>`)
+	if len(frags) != 1 || frags[0].Texto != texto {
+		t.Errorf("texto libre: fragmentos = %+v, quería %q", frags, texto)
+	}
+
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] /DA (/Helv 0 Tf 0 g) /NeedAppearances true >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Annots [5 0 R] >>`,
+		"<< /Length 0 >>\nstream\n\nendstream",
+		`<< /Type /Annot /Subtype /Widget /FT /Tx /T (t) /V ` + utf16(texto) + ` /Rect [10 200 290 220] >>`,
+	}
+	d, err := LeerPDF(pdfMinimo(t, `<< /Size 6 /Root 1 0 R >>`, objs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := d.TextoPlano(0); err != nil || got != texto {
+		t.Errorf("campo: texto = %q (%v), quería %q", got, err, texto)
 	}
 }

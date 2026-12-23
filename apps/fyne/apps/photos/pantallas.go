@@ -6,7 +6,6 @@ package photos
 import (
 	"image/color"
 	"slices"
-	"strconv"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -35,24 +34,32 @@ func nuevoBuscador(v Vista, texto string) *ui.Entrada {
 
 // ---- Datos de las pantallas ----
 
-// GrupoMes es un mes de la línea de tiempo (`porMes()` de lib/agrupar.ts): su rótulo,
-// sus fotos y cuántas van por fecha de SUBIDA y no por EXIF.
+// GrupoMes es un grupo de la línea de tiempo (`agrupar()` de lib/agrupar.ts) —un mes o,
+// si se elige en «Vista», un día o un año—: su rótulo, sus fotos y cuántas van por fecha
+// de SUBIDA y no por EXIF.
 type GrupoMes struct {
 	Titulo      string
 	Fotos       []api.Photo
 	Aproximadas int
 }
 
-// PorMes agrupa las fotos por mes, de la más reciente a la más antigua, como
-// `porMes()`. El rótulo lo formatea el idioma.
-func PorMes(fotos []api.Photo, t *i18n.Translator) []GrupoMes {
+// Agrupar junta las fotos por día, mes o año, en el orden en que llegan. Se parte por la
+// fecha y no por el rótulo, que lo formatea el idioma.
+func Agrupar(fotos []api.Photo, por string, t *i18n.Translator) []GrupoMes {
+	corte, rotulo := "2006-01", i18n.FormatMonthYear
+	switch por {
+	case AgruparDia:
+		corte, rotulo = "2006-01-02", i18n.FormatDateLong
+	case AgruparAnyo:
+		corte, rotulo = "2006", func(_ i18n.Locale, f time.Time) string { return f.Format("2006") }
+	}
 	var grupos []GrupoMes
 	clave := ""
 	for _, f := range fotos {
-		k := f.TakenAt.Format("2006-01")
+		k := f.TakenAt.Format(corte)
 		if k != clave {
 			clave = k
-			grupos = append(grupos, GrupoMes{Titulo: i18n.FormatMonthYear(t.Locale(), f.TakenAt)})
+			grupos = append(grupos, GrupoMes{Titulo: rotulo(t.Locale(), f.TakenAt)})
 		}
 		g := &grupos[len(grupos)-1]
 		g.Fotos = append(g.Fotos, f)
@@ -61,31 +68,6 @@ func PorMes(fotos []api.Photo, t *i18n.Translator) []GrupoMes {
 		}
 	}
 	return grupos
-}
-
-// Lote son los mandos del modo selección (el `Toolbar` pegajoso de la galería).
-type Lote struct {
-	// Albumes son los del selector «Añadir a un álbum…»; nil, todavía sin pedir.
-	Albumes []api.Album
-	// Describiendo es el «Describiendo 3 de 12…» mientras corre el lote de Sytue AI;
-	// vacío, no corre.
-	Describiendo string
-
-	// QuitarFavoritas es que TODO lo marcado es ya favorita: el corazón de la barra va
-	// lleno y dice «Quitar de favoritas» (`planFavoritas`).
-	QuitarFavoritas bool
-	// MarcandoFavoritas es que el lote del corazón está en vuelo: el botón va
-	// `loading` (rueda y fuera de la interacción) hasta que vuelvan las llamadas.
-	MarcandoFavoritas bool
-
-	AlNuevoAlbum, AlDescribir, AlParar, AlParecidas, AlDescargar, AlTirar func()
-	// AlSistema guarda lo marcado en la galería del sistema (`ClaveSistema` es su rótulo:
-	// «Añadir a Fotos», «Guardar en Imágenes»); nil, este equipo no lo ofrece.
-	AlSistema    func()
-	ClaveSistema string
-	// AlFavoritas es el corazón: marca lo que falte o, si todas lo son, las quita.
-	AlFavoritas func()
-	AlAnyadirA  func(api.Album)
 }
 
 // Galeria son los datos de la línea de tiempo y de «Favoritas», que en la web son LA
@@ -103,11 +85,15 @@ type Galeria struct {
 	Busqueda string
 	// SoloFavoritas es el filtro: cambia la pestaña activa y los textos del vacío.
 	SoloFavoritas bool
-	// Anyos son los años con fotos, Anyo al que se saltó (0, «Recientes») y AlAnyo
-	// lo que hace pulsar uno: la barra para saltar a una fecha.
-	Anyos  []api.TimelineYear
-	Anyo   int
-	AlAnyo func(int)
+	// Anyos son los años con fotos, Desde la fecha a la que se saltó («AAAA», «AAAA-MM» o
+	// «AAAA-MM-DD»; "", «Recientes») y AlSaltar lo que hace elegir otra.
+	Anyos    []api.TimelineYear
+	Desde    string
+	AlSaltar func(desde string)
+	// Ver es el tamaño y la agrupación elegidos en el menú «Vista», y AlVer cambia uno;
+	// nil, no se ofrece.
+	Ver   ComoSeVe
+	AlVer func(cambio func(*ComoSeVe))
 	// EnSeleccion es el modo selección; Seleccion, lo marcado.
 	EnSeleccion bool
 	Seleccion   map[string]bool
@@ -187,7 +173,7 @@ func PantallaGaleria(v Vista, d Galeria) *fyne.Container {
 	// Solo mirando la línea entera: con una búsqueda o una selección en marcha, saltar
 	// de año descolocaría lo que se está haciendo.
 	if d.Busqueda == "" && !d.EnSeleccion {
-		if b := BarraDeAnyos(v, d.Anyos, d.Anyo, d.AlAnyo); b != nil {
+		if b := BarraDeAnyos(v, d.Anyos, d.Desde, d.AlSaltar); b != nil {
 			bloques = append(bloques, ui.Bloque{Obj: b, Margen: SeparacionBloque})
 		}
 	}
@@ -291,43 +277,6 @@ func bloquesDeMeses(v Vista, d Galeria) []ui.Bloque {
 	return bloques
 }
 
-// BarraDeAnyos es `BarraDeAnyos.tsx`: «Recientes» y un botón por año, el elegido en
-// secundario y los demás de fantasma. Por debajo de `md`, UNA fila que se desliza de lado
-// como la nav (`max-md:flex-nowrap max-md:overflow-x-auto`); por encima, `flex-wrap`:
-// una Fila sin partir sumaba el ancho de todos los años al mínimo de la ventana, y con
-// quince años de galería no se podía estrechar. nil con menos de dos años: no hay adónde
-// saltar.
-func BarraDeAnyos(v Vista, anyos []api.TimelineYear, activo int, alElegir func(int)) fyne.CanvasObject {
-	if len(anyos) < 2 {
-		return nil
-	}
-	boton := func(texto string, anyo int) *ui.Boton {
-		variante := ui.Fantasma
-		if anyo == activo {
-			variante = ui.Secundario
-		}
-		return ui.NuevoBoton(texto, func() {
-			if alElegir != nil {
-				alElegir(anyo)
-			}
-		}).Con(variante, ui.TallaSM)
-	}
-	hijos := []fyne.CanvasObject{boton(v.Traduce("gallery.latest"), 0)}
-	for _, a := range anyos {
-		hijos = append(hijos, boton(strconv.Itoa(a.Year), a.Year))
-	}
-	if v.Ventana >= ui.CorteMD {
-		// El ancho de la caja de la galería, para que el mínimo sea el del flujo YA
-		// partido: la pila de bloques suma mínimos y, sin él, contaría una sola línea.
-		_, ancho := CajaGaleria(v.Ventana)
-		return container.New(ui.Flujo{Hueco: tema.Espacio(1), Ancho: ancho}, hijos...)
-	}
-	tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaSM, 0).Height, tema.Espacio(1), hijos...)
-	tira.AnchoPropio = true
-	tira.Difuminar = "bg"
-	return tira
-}
-
 // accionesBarra son los mandos de la derecha de la fila de arriba, tras el buscador, de
 // fantasma con su icono. «Añadir fotos», la acción rellena que cerraba la fila, es desde
 // el 2026-11-25 el «+» flotante de la app, en todos los anchos.
@@ -343,6 +292,9 @@ func accionesBarra(v Vista, d Galeria, campo fyne.CanvasObject, hayFotos bool) [
 	if hayFotos && !d.EnSeleccion {
 		derecha = append(derecha,
 			ui.NuevoBoton(v.Traduce("gallery.select"), d.AlSeleccionar).Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Tic, 0))
+	}
+	if hayFotos && d.AlVer != nil {
+		derecha = append(derecha, botonVista(v, d))
 	}
 	if d.AlCopia != nil {
 		derecha = append(derecha, botonCopia(v, d))
@@ -488,17 +440,8 @@ func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 	}
 	var fila fyne.CanvasObject
 	if d.EnSeleccion {
-		todas := true
-		for _, f := range sinCifradas(g.Fotos) {
-			if !d.Seleccion[f.ID] {
-				todas = false
-				break
-			}
-		}
-		clave := "gallery.selectMonth"
-		if todas {
-			clave = "gallery.unselectMonth"
-		}
+		todas := todasMarcadas(g.Fotos, d.Seleccion)
+		clave := claveSeleccionarGrupo(d.Ver.Agrupar, todas)
 		fotos := g.Fotos
 		b := NuevoBotonMes(v.Traduce(clave), todas, func() {
 			if d.AlAlternarMes != nil {
@@ -519,6 +462,20 @@ func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 	}
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v.Variante))
 	return container.New(conFondo{}, canvas.NewRectangle(tema.Color(fondoCabeceraMes(), v.Variante)), fila, filete)
+}
+
+// claveSeleccionarGrupo dice «el mes» solo cuando se agrupa por mes.
+func claveSeleccionarGrupo(por string, todas bool) string {
+	mes := por == "" || por == AgruparMes
+	switch {
+	case mes && todas:
+		return "gallery.unselectMonth"
+	case mes:
+		return "gallery.selectMonth"
+	case todas:
+		return "gallery.unselectGroup"
+	}
+	return "gallery.selectGroup"
 }
 
 // fondoCabeceraMes es el `bg-[var(--sytue-sheet-bg)]` del `<h2>`: el color de la
@@ -549,102 +506,6 @@ func (conFondo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Move(fyne.NewPos(0, 0))
 		o.Resize(t)
 	}
-}
-
-// barraSeleccion es el `Toolbar` del modo selección: `bg-surface-raised border rounded-md
-// px-2 py-1.5 shadow-sm gap-1`. Una barra de CONTEXTO y no una fila de botones: cómo se
-// sale y cuántas van, a la izquierda; lo que se puede hacer con ellas, de fantasma y con
-// su icono; y, tras un filete y en el extremo, lo que destruye.
-//
-// `surface-raised` y no `surface`: va pegada encima de las fotos, y `surface` es
-// translúcida en el tema traslúcido.
-//
-// También es pegajosa (`sticky top-0 z-20`): ver pegar en app_pegar.go.
-func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
-	n := len(d.Seleccion)
-	l := d.Lote
-	sinNada := n == 0
-	// `max-xl:sr-only`: por debajo de `xl` los cuatro rótulos no caben en una fila en los
-	// idiomas largos y queda el icono, con el rótulo de nombre accesible.
-	conRotulo := v.Ventana >= ui.CorteXL
-	boton := func(clave string, ic iconos.Icono, al func()) *ui.Boton {
-		b := ui.NuevoBoton(v.Traduce(clave), al).Con(ui.Fantasma, ui.TallaSM).ConIcono(ic, 0)
-		if !conRotulo {
-			b.Rotulo, b.Texto = b.Texto, ""
-		}
-		b.Inerte = sinNada
-		return b
-	}
-	salir := ui.NuevoBotonIcono(iconos.Cerrar, v.Traduce("gallery.cancelSelection"), d.AlSalir)
-	salir.Lado, salir.TamIcono = ui.LadoIconoLG, IconoMando
-
-	// «Álbum nuevo» y «Añadir a un álbum…» eran dos mandos —el segundo, un selector—
-	// para la misma pregunta: ahora es UN menú con el nuevo arriba.
-	var album *ui.Boton
-	album = boton("albums.addTo", iconos.Album, func() {
-		elems := []fyne.CanvasObject{ui.NuevoElementoMenu(v.Traduce("gallery.newAlbum"), iconos.Mas, l.AlNuevoAlbum)}
-		if len(l.Albumes) > 0 {
-			elems = append(elems, ui.NuevoSeparadorMenu())
-		}
-		for _, a := range l.Albumes {
-			elems = append(elems, ui.NuevoElementoMenu(a.Rotulo(), iconos.Ninguno, func() {
-				if l.AlAnyadirA != nil {
-					l.AlAnyadirA(a)
-				}
-			}))
-		}
-		mostrarMenu(v.Traduce("albums.addTo"), album, elems)
-	})
-
-	// El corazón dice lo que hará, como el de una foto: si todas lo son ya, quitarlas (y
-	// va lleno); si falta alguna, marcarlas.
-	claveFav := "gallery.favorite"
-	if l.QuitarFavoritas {
-		claveFav = "gallery.unfavorite"
-	}
-	favoritas := boton(claveFav, iconos.Corazon, l.AlFavoritas)
-	if l.QuitarFavoritas {
-		favoritas.Glifo = iconos.TrazoLleno(iconos.Corazon, ui.TamGlifoBoton, "text", v.Variante)
-	}
-	favoritas.Cargando = l.MarcandoFavoritas
-
-	describir := boton("gallery.describeSelected", iconos.Texto, l.AlDescribir)
-	hijos := []fyne.CanvasObject{
-		salir,
-		ParrafoEn(v.T.T("gallery.selectedCount", i18n.Vars{"count": n}), tema.TextoSM, ui.Medio, "text", v.Variante),
-		album,
-		favoritas,
-		describir,
-	}
-	if l.Describiendo != "" {
-		// El progreso se lee siempre, también donde los rótulos se esconden.
-		describir.Texto, describir.Rotulo, describir.Inerte = l.Describiendo, "", true
-		// Parar tiene que estar a mano MIENTRAS corre: cada foto es una llamada que se
-		// cobra, y quien se arrepiente a la décima no debería tener que cerrar la app.
-		hijos = append(hijos, ui.NuevoBoton(v.Traduce("gallery.describeStop"), l.AlParar).Con(ui.Fantasma, ui.TallaSM))
-	}
-	tirar := ui.NuevoBotonIcono(iconos.Papelera, v.Traduce("viewer.delete"), l.AlTirar)
-	tirar.Lado, tirar.TamIcono, tirar.Inerte = ui.LadoIconoLG, IconoMando, sinNada
-	tirar.FondoEncima, tirar.TrazoEncima = "bg-subtle", "danger-text" // `tone="danger"`
-	hijos = append(hijos,
-		// El mismo icono que «Fotos parecidas» en el visor: es la misma pregunta.
-		boton("gallery.moreLikeThese", iconos.Imagen, l.AlParecidas),
-		boton("gallery.downloadSelected", iconos.Descargar, l.AlDescargar),
-	)
-	if l.AlSistema != nil {
-		hijos = append(hijos, boton(l.ClaveSistema, iconos.Dispositivo, l.AlSistema))
-	}
-	hijos = append(hijos, filete(v), tirar)
-	// El recuento lleva `mr-auto`: lo que le sigue va empujado a la derecha. Por debajo
-	// de `md` es una fila que se desplaza de lado (`FILA_UNICA_EN_MOVIL`): partida en
-	// dos, la cabecera del mes pegada (TopeBajoBarra) quedaba debajo de la segunda.
-	movil := v.Ventana < ui.CorteMD
-	var cuerpo fyne.CanvasObject = container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 2, Partir: !movil, SaltoFila: tema.Espacio(1)}, hijos...)
-	if movil {
-		cuerpo = filaDeLado(cuerpo, "surface-raised", v.Variante, d.Afuera)
-	}
-	return conSombra(tema.SombraSM, tema.RadioMD, recuadro(v, "surface-raised", "border", tema.RadioMD,
-		ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5)}, cuerpo))
 }
 
 // filete es el `<Filete />` de la web: `bg-border mx-1 h-5 w-px`, lo que separa dos
@@ -715,31 +576,6 @@ func teselaDe(v Vista, f api.Photo, d Galeria) *Miniatura {
 	m := NuevaMiniatura(f, v.Teca)
 	m.Filete = true
 	m.Cifrada = EsCifrada(f.ID)
-	if m.Cifrada {
-		// Una cifrada (ADR 0086) se abre descifrada en el dispositivo y se marca como
-		// favorita; no va en lote: en el modo selección pulsarla lo dice.
-		m.Rotulo = v.T.T("gallery.encrypted.open", i18n.Vars{"name": f.Name})
-		if d.EnSeleccion {
-			m.Rotulo = v.Traduce("gallery.encrypted.notSelectable")
-		}
-		m.AlPulsar = func() {
-			switch {
-			case d.EnSeleccion && d.AlAlternar != nil:
-				d.AlAlternar(f)
-			case !d.EnSeleccion && d.AlAbrir != nil:
-				d.AlAbrir(f)
-			}
-		}
-		if d.AlFavorita != nil && !d.EnSeleccion {
-			clave := "gallery.favorite"
-			if f.Favorite {
-				clave = "gallery.unfavorite"
-			}
-			m.RotuloFavorita = v.Traduce(clave)
-			m.AlFavorita = func() { d.AlFavorita(f) }
-		}
-		return m
-	}
 	if d.EnSeleccion {
 		m.Seleccionando, m.Seleccionada = true, d.Seleccion[f.ID]
 		m.Rotulo = v.T.T("gallery.selectTile", i18n.Vars{"name": f.Name})
@@ -750,7 +586,11 @@ func teselaDe(v Vista, f api.Photo, d Galeria) *Miniatura {
 		}
 		return m
 	}
-	m.Rotulo = v.T.T("gallery.open", i18n.Vars{"name": f.Name})
+	clave := "gallery.open"
+	if m.Cifrada {
+		clave = "gallery.encrypted.open"
+	}
+	m.Rotulo = v.T.T(clave, i18n.Vars{"name": f.Name})
 	m.AlPulsar = func() {
 		if d.AlAbrir != nil {
 			d.AlAbrir(f)
@@ -1012,14 +852,19 @@ type AlbumAbierto struct {
 	Aviso, Error string
 
 	AlVolver, AlCompartir, AlDejarDeCompartir, AlBorrar func()
+	// AlAnyadir abre la galería para elegir las que entran; nil: no se ofrece.
+	AlAnyadir func()
+	// AlPase abre el visor pasando las fotos; nil: no se ofrece.
+	AlPase func()
 	// AlRenombrar abre el diálogo de «Renombrar»; nil: no se ofrece.
 	AlRenombrar func()
 	// AlCompartirConPersonas abre «Compartir con personas»; nil: no se ofrece.
 	AlCompartirConPersonas func()
 	// AlDescargar baja el álbum entero; nil (o sin fotos): no se ofrece.
 	AlDescargar func()
-	AlAbrir     func(api.Photo)
-	AlIr        func(Seccion)
+	// Teselas es qué hace cada foto y, seleccionando, la barra de lo marcado.
+	Teselas Galeria
+	AlIr    func(Seccion)
 }
 
 // PantallaAlbum es un álbum: cabecera con la vuelta, el título, el recuento y los mandos
@@ -1031,9 +876,63 @@ func PantallaAlbum(v Vista, d AlbumAbierto) *fyne.Container {
 	if d.Fotos != nil {
 		izquierda = append(izquierda, ParrafoEn(Recuento(v, "albums.count", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 	}
+	// El grupo de la derecha es `ml-auto flex flex-wrap gap-1`: se parte en su hueco.
+	mandos := mandosAlbum(v, d)
+	derecha := container.New(ui.FilaAuto{Hueco: huecoMandosAlbum, Derecha: len(mandos), Partir: true, SaltoFila: huecoMandosAlbum}, mandos...)
+	cabecera := container.New(&cabeceraAlbum{titulo: titulo, completo: d.Album.Title, derecha: derecha}, append(izquierda, derecha)...)
+	bloques := []ui.Bloque{
+		{Obj: Nav(v, SecAlbumes, d.AlIr), Margen: SeparacionBloque},
+		{Obj: cabecera, Margen: SeparacionBloque},
+	}
+	if d.Error != "" {
+		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
+	}
+	if d.Teselas.EnSeleccion && len(d.Fotos) > 0 {
+		barra := barraSeleccion(v, d.Teselas)
+		if d.Teselas.AlBarra != nil {
+			d.Teselas.AlBarra(barra)
+		}
+		bloques = append(bloques, ui.Bloque{Obj: barra, Margen: SeparacionBloque})
+	}
+	var accion fyne.CanvasObject
+	if d.AlAnyadir != nil {
+		accion = botonAnyadirFotos(v, d).Con(ui.Primario, ui.TallaMD)
+	}
+	vacio := ui.NuevoVacio(v.Traduce("album.empty"), "")
+	vacio.Ilustracion = iconos.Pintar(iconos.VacioFotos, v.Variante).A(AnchoIlustracion).Objeto()
+	vacio.Accion = accion
+	if cuerpo := CuerpoConEsqueleto(v, vacio, esqueletoDeFilas(v)); cuerpo != nil {
+		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
+		return Envolver(v, false, ui.PilaBloques(bloques...))
+	}
+	bloques = append(bloques, ui.Bloque{Obj: rejillaDeFotos(v, d.Fotos, d.Teselas)})
+	return Envolver(v, false, ui.PilaBloques(bloques...))
+}
+
+func botonAnyadirFotos(v Vista, d AlbumAbierto) *ui.Boton {
+	return ui.NuevoBoton(v.Traduce("album.addPhotos"), d.AlAnyadir).ConIcono(iconos.Mas, 0)
+}
+
+// mandosAlbum es el grupo de la derecha de la cabecera: solo lo que se puede hacer ahora.
+func mandosAlbum(v Vista, d AlbumAbierto) []fyne.CanvasObject {
 	var mandos []fyne.CanvasObject
 	if d.Aviso != "" {
 		mandos = append(mandos, ParrafoEn(d.Aviso, tema.TextoXS, ui.Normal, "text-muted", v.Variante))
+	}
+	if d.AlAnyadir != nil {
+		mandos = append(mandos, botonAnyadirFotos(v, d).Con(ui.Fantasma, ui.TallaSM))
+	}
+	if len(d.Fotos) > 0 && d.Teselas.AlSeleccionar != nil {
+		alternar := d.Teselas.AlSeleccionar
+		if d.Teselas.EnSeleccion {
+			alternar = d.Teselas.AlSalir
+		}
+		mandos = append(mandos, mandoAlbum(v, "gallery.select", iconos.Tic, alternar))
+	}
+	if len(d.Fotos) > 0 && d.AlPase != nil {
+		pase := mandoAlbum(v, "viewer.slideshow", iconos.Reproducir, d.AlPase)
+		pase.Inerte = len(d.Fotos) < 2
+		mandos = append(mandos, pase)
 	}
 	// UNA acción principal —compartir con personas—, las demás de fantasma y borrar
 	// aparte, tras un filete y sin gritar (`IconButton tone="danger"`): eran cuatro
@@ -1050,45 +949,31 @@ func PantallaAlbum(v Vista, d AlbumAbierto) *fyne.Container {
 		mandos = append(mandos, ui.NuevoBoton(v.Traduce("album.unshare"), d.AlDejarDeCompartir).Con(ui.Fantasma, ui.TallaSM))
 	}
 	if d.AlRenombrar != nil {
-		mandos = append(mandos, ui.NuevoBoton(v.Traduce("album.rename"), d.AlRenombrar).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Lapiz, 0))
+		mandos = append(mandos, mandoAlbum(v, "album.rename", iconos.Lapiz, d.AlRenombrar))
 	}
 	if d.AlDescargar != nil && len(d.Fotos) > 0 {
-		mandos = append(mandos, ui.NuevoBoton(v.Traduce("album.download"), d.AlDescargar).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Descargar, 0))
+		mandos = append(mandos, mandoAlbum(v, "album.download", iconos.Descargar, d.AlDescargar))
 	}
 	borrar := ui.NuevoBotonIcono(iconos.Papelera, v.Traduce("albums.delete"), d.AlBorrar)
 	borrar.Lado, borrar.TamIcono = ui.LadoIconoLG, IconoMando
 	borrar.FondoEncima, borrar.TrazoEncima = "bg-subtle", "danger-text"
 	mandos = append(mandos, filete(v), borrar)
-	// El grupo de la derecha es `ml-auto flex flex-wrap gap-1`: se parte en su hueco.
-	derecha := container.New(ui.FilaAuto{Hueco: huecoMandosAlbum, Derecha: len(mandos), Partir: true, SaltoFila: huecoMandosAlbum}, mandos...)
-	cabecera := container.New(&cabeceraAlbum{titulo: titulo, completo: d.Album.Title, derecha: derecha}, append(izquierda, derecha)...)
-	bloques := []ui.Bloque{
-		{Obj: Nav(v, SecAlbumes, d.AlIr), Margen: SeparacionBloque},
-		{Obj: cabecera, Margen: SeparacionBloque},
-	}
-	if d.Error != "" {
-		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
-	}
-	if cuerpo := CuerpoConEsqueleto(v, EstadoVacio(v, "albums.empty.title", "albums.empty.description", nil), esqueletoDeFilas(v)); cuerpo != nil {
-		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
-		return Envolver(v, false, ui.PilaBloques(bloques...))
-	}
-	bloques = append(bloques, ui.Bloque{Obj: rejillaDeFotos(v, d.Fotos, Galeria{AlAbrir: d.AlAbrir})})
-	return Envolver(v, false, ui.PilaBloques(bloques...))
+	return mandos
 }
 
-// cabeceraAlbum es el `<header class="flex items-center gap-2">` del álbum: la vuelta,
-// el título en `truncate`, el recuento y el grupo de mandos empujado a la derecha. Si no
-// cabe todo, encoge primero el título (su mínimo es cero) y después el grupo de la
-// derecha, que se parte en filas hasta el ancho de su mando más ancho.
+// cabeceraAlbum es el `<header class="flex flex-wrap items-center gap-2">` del álbum: la
+// vuelta, el título en `truncate`, el recuento y el grupo de mandos empujado a la derecha.
+// Si no cabe todo, el grupo baja a su propia fila y ahí se parte: encogerlo al lado del
+// título lo dejaba, en un teléfono, en una columna que pisaba el recuento.
 type cabeceraAlbum struct {
 	titulo   *canvas.Text
 	completo string // el título sin truncar: Truncar escribe en titulo.Text
 	derecha  *fyne.Container
 }
 
-// reparto dice cuánto se lleva el título y cuánto el grupo de la derecha a ese ancho.
-func (c *cabeceraAlbum) reparto(objs []fyne.CanvasObject, ancho float32) (titulo, derecha float32) {
+// reparto dice cuánto se lleva el título, cuánto el grupo de la derecha a ese ancho y si
+// el grupo va en su propia fila.
+func (c *cabeceraAlbum) reparto(objs []fyne.CanvasObject, ancho float32) (titulo, derecha float32, partida bool) {
 	hueco := tema.Espacio(2)
 	fijos := hueco * float32(len(objs)-1)
 	for _, o := range objs[:len(objs)-1] {
@@ -1098,52 +983,79 @@ func (c *cabeceraAlbum) reparto(objs []fyne.CanvasObject, ancho float32) (titulo
 	}
 	natural := ui.Medir(c.completo, tema.TextoLG, ui.SemiNegrita).Width
 	grupo := float32(0)
-	minimo := float32(0)
 	huecoGrupo := float32(hueco)
 	if f, ok := c.derecha.Layout.(ui.FilaAuto); ok {
 		huecoGrupo = f.Hueco // el del grupo, que no siempre es el de la cabecera
 	}
 	for i, o := range c.derecha.Objects {
 		w := o.MinSize().Width
-		minimo = max(minimo, w)
 		if i > 0 {
 			grupo += huecoGrupo
 		}
 		grupo += w
 	}
-	libre := ancho - fijos
-	derecha = min(grupo, max(libre-natural, minimo))
-	return max(min(natural, libre-derecha), 0), derecha
+	if fijos+natural+grupo <= ancho {
+		return natural, grupo, false
+	}
+	return max(min(natural, ancho-fijos+hueco), 0), min(grupo, ancho), true
 }
 
 func (c *cabeceraAlbum) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, max(tema.TextoLG.Linea, c.derecha.MinSize().Height))
 }
 
-// AltoCon: el de la fila, o el del grupo de la derecha si se parte.
+// altoIzquierda es el de la vuelta, el título y el recuento.
+func (c *cabeceraAlbum) altoIzquierda(objs []fyne.CanvasObject) float32 {
+	alto := tema.TextoLG.Linea
+	for _, o := range objs[:len(objs)-1] {
+		alto = max(alto, o.MinSize().Height)
+	}
+	return alto
+}
+
+// AltoCon: el de la fila, o el de las dos si el grupo de la derecha baja.
 func (c *cabeceraAlbum) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	_, derecha := c.reparto(objs, ancho)
-	return max(tema.TextoLG.Linea, ui.AltoA(c.derecha, derecha))
+	_, derecha, partida := c.reparto(objs, ancho)
+	izquierda, grupo := c.altoIzquierda(objs), ui.AltoA(c.derecha, derecha)
+	if partida && grupo > 0 {
+		return izquierda + tema.Espacio(2) + grupo
+	}
+	return max(izquierda, grupo)
 }
 
 func (c *cabeceraAlbum) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	anchoTitulo, anchoDerecha := c.reparto(objs, t.Width)
+	anchoTitulo, anchoDerecha, partida := c.reparto(objs, t.Width)
+	h, fila := ui.AltoA(c.derecha, anchoDerecha), t.Height
+	arriba := (t.Height - h) / 2
+	if partida {
+		fila = c.altoIzquierda(objs)
+		arriba = fila + tema.Espacio(2)
+	}
 	ui.Truncar(c.titulo, c.completo, tema.TextoLG, ui.SemiNegrita, anchoTitulo)
 	x := float32(0)
 	for _, o := range objs[:len(objs)-1] {
 		m := o.MinSize()
 		if o == c.titulo {
-			ui.ColocarTexto(c.titulo, tema.TextoLG, x, (t.Height-tema.TextoLG.Linea)/2)
+			ui.ColocarTexto(c.titulo, tema.TextoLG, x, (fila-tema.TextoLG.Linea)/2)
 			x += anchoTitulo + tema.Espacio(2)
 			continue
 		}
 		o.Resize(m)
-		o.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
+		o.Move(fyne.NewPos(x, (fila-m.Height)/2))
 		x += m.Width + tema.Espacio(2)
 	}
-	h := ui.AltoA(c.derecha, anchoDerecha)
-	c.derecha.Move(fyne.NewPos(t.Width-anchoDerecha, (t.Height-h)/2))
+	c.derecha.Move(fyne.NewPos(t.Width-anchoDerecha, arriba))
 	c.derecha.Resize(fyne.NewSize(anchoDerecha, h))
+}
+
+// mandoAlbum es un mando secundario de la cabecera de un álbum: de fantasma y, por debajo
+// de `md`, solo su icono (`max-md:sr-only`); con el rótulo ocupaban media pantalla.
+func mandoAlbum(v Vista, clave string, ic iconos.Icono, al func()) *ui.Boton {
+	b := ui.NuevoBoton(v.Traduce(clave), al).Con(ui.Fantasma, ui.TallaSM).ConIcono(ic, 0)
+	if v.Ventana < ui.CorteMD {
+		b.Rotulo, b.Texto = b.Texto, ""
+	}
+	return b
 }
 
 // huecoMandosAlbum es el `gap-1` del grupo de mandos de la cabecera de un álbum.
@@ -1173,11 +1085,7 @@ func botonPortada(v Vista, portada bool, al func()) *ui.BotonIcono {
 // delante —la foto se queda en la biblioteca; la papelera es otra cosa— y el rótulo
 // solo desde `md:` (`max-md:sr-only`).
 func botonQuitarDelAlbum(v Vista, al func()) *ui.Boton {
-	b := ui.NuevoBoton(v.Traduce("albums.remove"), al).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Menos, 0)
-	if v.Ventana < ui.CorteMD {
-		b.Rotulo, b.Texto = b.Texto, ""
-	}
-	return b
+	return mandoAlbum(v, "albums.remove", iconos.Menos, al)
 }
 
 func compartirO(a api.Album) string {
@@ -1442,6 +1350,8 @@ type Repetidas struct {
 
 	AlIr       func(Seccion)
 	AlQuedarse func(grupo int, f api.Photo)
+	// AlComparar pone las del grupo lado a lado; nil, no se ofrece.
+	AlComparar func(grupo int)
 }
 
 // PantallaRepetidas monta «Fotos que se repiten»: se PROPONE y no se ejecuta, así que
@@ -1524,7 +1434,12 @@ func grupoRepetido(v Vista, i int, g []api.Photo, d Repetidas) fyne.CanvasObject
 		hijos = append(hijos, container.New(columnaRepetida{}, m, quedarse))
 	}
 	fila := container.New(ui.Fila{Hueco: tema.Espacio(3)}, hijos...)
-	pie := ParrafoEn(Recuento(v, "dup.trashRest", len(g)-1), tema.TextoXS, ui.Normal, "text-subtle", v.Variante)
+	var pie fyne.CanvasObject = ParrafoEn(Recuento(v, "dup.trashRest", len(g)-1), tema.TextoXS, ui.Normal, "text-subtle", v.Variante)
+	if d.AlComparar != nil {
+		comparar := ui.NuevoBoton(v.Traduce("gallery.compare"), func() { d.AlComparar(i) }).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.DosPaginas, 0)
+		comparar.Inerte = d.Trabajando
+		pie = container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1}, pie, comparar)
+	}
 	return recuadro(v, "", "border", tema.RadioMD,
 		ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(3), Abj: tema.Espacio(3)},
 		ui.PilaBloques(ui.Bloque{Obj: fila, Margen: tema.Espacio(2)}, ui.Bloque{Obj: pie}))

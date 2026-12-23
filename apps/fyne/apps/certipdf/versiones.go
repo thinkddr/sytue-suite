@@ -317,5 +317,6 @@ func (p *Pantalla) versionRestaurada(doc *Documento, n int) {
 	p.Copia, p.Error = "", ""
 	p.Aviso = p.tv("pdf.versions.restored", i18n.Vars{"version": n})
 	p.textos = nil
+	p.imagenes, p.viejas = nil, nil // sus páginas no se mezclan con las de la versión que se deja
 	p.cargar(p.claveUsada)
 }

@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
@@ -82,6 +84,48 @@ type dialogoFirmar struct {
 	// recordar es la casilla «Recordar mi firma»; guardada, que la cuenta ya tenía una al
 	// abrir el diálogo (desmarcar la casilla y firmar la olvida).
 	recordar, guardada bool
+	// campo es el campo de firma vacío en que se firma, si se abrió desde él: la firma
+	// va DENTRO, en su sitio y con su tamaño, y con lo que pida. Solo con certificado:
+	// dibujar una rúbrica no firma el campo.
+	campo *Campo
+}
+
+// enCampo es firmar dentro de `c`; nil, donde se elija.
+func (d *dialogoFirmar) enCampo(c *Campo) *dialogoFirmar {
+	if c == nil {
+		return d
+	}
+	d.campo, d.modo = c, "certificado"
+	// Con motivo fijo, el primero de los del formulario: es el que pondría el motor.
+	if s := c.Firma; s != nil && s.MotivoFijo && len(s.Motivos) > 0 {
+		d.motivo.PonerTexto(s.Motivos[0])
+	}
+	return d
+}
+
+// semilla es lo que pide el campo en que se firma, o nil.
+func (d *dialogoFirmar) semilla() *FirmaDelCampo {
+	if d.campo == nil {
+		return nil
+	}
+	return d.campo.Firma
+}
+
+// certificaElCampo dice si el campo decide certificar (su /MDP) y qué: la casilla lo
+// enseña y no se toca.
+func (d *dialogoFirmar) certificaElCampo() (certifica, decide bool) {
+	if s := d.semilla(); s != nil && s.Certifica != 0 {
+		return s.Certifica > 0, true
+	}
+	return false, false
+}
+
+// certificar es lo que va como «Bloquear»: lo que pide el campo o lo elegido.
+func (d *dialogoFirmar) certificar() bool {
+	if certifica, decide := d.certificaElCampo(); decide {
+		return certifica
+	}
+	return d.bloquear
 }
 
 // RubricaGuardada es la rúbrica de la cuenta de Sytue ID (`*api.Account`), la misma que
@@ -184,9 +228,15 @@ func (d *dialogoFirmar) listo() bool {
 	return false
 }
 
+// extensionesPNGyJPEG es el `accept="image/png,image/jpeg"` de la web.
+var extensionesPNGyJPEG = []string{"png", "jpg", "jpeg"}
+
 func (d *dialogoFirmar) vista(ancho float32) fyne.CanvasObject {
 	a := d.a
-	partes := []fyne.CanvasObject{d.pestanas(ancho)}
+	partes := []fyne.CanvasObject{d.pestanas()}
+	if d.campo != nil {
+		partes = append(partes, d.notasDelCampo(ancho))
+	}
 	switch d.modo {
 	case "mano":
 		partes = append(partes, d.aMano(ancho))
@@ -198,10 +248,13 @@ func (d *dialogoFirmar) vista(ancho float32) fyne.CanvasObject {
 	case "oficial":
 		partes = append(partes, d.oficial(ancho))
 	}
-	partes = append(partes, d.opciones(ancho))
 	d.miniatura, d.dibujo = nil, nil
-	if d.visible && d.modo != "oficial" {
-		partes = append(partes, d.posicionDeFirma(ancho))
+	// En un campo, el sitio es el suyo: ni recuadro ni página que elegir.
+	if d.campo == nil {
+		partes = append(partes, d.opciones(ancho))
+		if d.visible && d.modo != "oficial" {
+			partes = append(partes, d.posicionDeFirma(ancho))
+		}
 	}
 	if d.modo == "certificado" {
 		partes = append(partes, d.bloquearDespues(ancho))
@@ -219,9 +272,42 @@ func (d *dialogoFirmar) vista(ancho float32) fyne.CanvasObject {
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)
 }
 
-// pestanas es la tira de los cuatro modos.
-func (d *dialogoFirmar) pestanas(ancho float32) fyne.CanvasObject {
-	return d.a.pestanasDeModo(modosDeFirma, d.modo, func(id string) { d.modo = id }, ancho)
+// pestanas es la tira de los cuatro modos; en un campo, solo el certificado.
+func (d *dialogoFirmar) pestanas() fyne.CanvasObject {
+	modos := modosDeFirma
+	if d.campo != nil {
+		modos = modosDeFirma[2:3]
+	}
+	return d.a.pestanasDeModo(modos, d.modo, func(id string) { d.modo = id })
+}
+
+// notasDelCampo es el `data-firma-en-campo` de la web: en qué campo se firma y lo que
+// pide quien hizo el formulario.
+func (d *dialogoFirmar) notasDelCampo(ancho float32) fyne.CanvasObject {
+	a, c := d.a, d.campo
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	nombre := c.Etiqueta
+	if nombre == "" {
+		nombre = c.Nombre
+	}
+	lineas := []fyne.CanvasObject{
+		ui.NuevoParrafo(a.p.tv("pdf.dialog.firmar.enCampo", i18n.Vars{"campo": nombre}), tema.TextoXS, ui.Normal, "text", v).A(ancho),
+	}
+	nota := func(clave string) {
+		lineas = append(lineas, ui.NuevoParrafo(a.t(clave), tema.Texto2XS, ui.Normal, "text-muted", v).A(ancho))
+	}
+	if s := c.Firma; s != nil {
+		if s.Certifica > 0 {
+			nota("pdf.dialog.firmar.campoCertifica")
+		}
+		if s.Bloquea {
+			nota("pdf.dialog.firmar.campoBloquea")
+		}
+		if s.ExigeSello {
+			nota("pdf.dialog.firmar.campoSello")
+		}
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(1)}, lineas...)
 }
 
 func (d *dialogoFirmar) aMano(ancho float32) fyne.CanvasObject {
@@ -321,7 +407,16 @@ func (d *dialogoFirmar) conCertificado(ancho float32) fyne.CanvasObject {
 		mitad = ancho // `max-sm:flex-col`: uno debajo de otro, como la web
 	}
 	d.motivo.Ancho, d.lugar.Ancho = mitad, mitad
-	motivo := container.New(anchoFijo{ancho: mitad}, conRotulo(a.t("pdf.dialog.firmar.reason"), d.motivo))
+	var eleccion fyne.CanvasObject = d.motivo
+	if s := d.semilla(); s != nil && s.MotivoFijo {
+		// Solo vale uno de los del formulario; sin ninguno, la firma no puede decir
+		// motivo y no hay nada que elegir.
+		elegida := max(slices.Index(s.Motivos, d.motivo.Texto()), 0)
+		sel := selectorDialogo(s.Motivos, elegida, mitad, func(k int) { d.motivo.PonerTexto(s.Motivos[k]) })
+		sel.Inerte(len(s.Motivos) == 0)
+		eleccion = sel
+	}
+	motivo := container.New(anchoFijo{ancho: mitad}, conRotulo(a.t("pdf.dialog.firmar.reason"), eleccion))
 	lugar := container.New(anchoFijo{ancho: mitad}, conRotulo(a.t("pdf.dialog.firmar.place"), d.lugar))
 	var fila fyne.CanvasObject = container.New(ui.Fila{Hueco: tema.Espacio(2)}, motivo, lugar)
 	if a.estrecha() {
@@ -401,8 +496,11 @@ func (d *dialogoFirmar) opciones(ancho float32) fyne.CanvasObject {
 func (d *dialogoFirmar) bloquearDespues(ancho float32) fyne.CanvasObject {
 	a := d.a
 	sangria := tema.Espacio(5)
+	casilla := casillaDeFirma(a.t("pdf.dialog.firmar.lock"), d.certificar(), func(v bool) { d.bloquear = v })
+	// El campo decide si certifica (su /MDP): la casilla lo enseña y no se toca.
+	_, casilla.Inerte = d.certificaElCampo()
 	return container.New(ui.Columna{Hueco: tema.Espacio(0.5)},
-		container.New(alPrincipio{}, casillaDeFirma(a.t("pdf.dialog.firmar.lock"), d.bloquear, func(v bool) { d.bloquear = v })),
+		container.New(alPrincipio{}, casilla),
 		container.New(ui.Margen{Izq: sangria}, notaDialogo(a.t("pdf.dialog.firmar.lockHelp"), ancho-sangria)))
 }
 
@@ -444,9 +542,7 @@ func (d *dialogoFirmar) certificadoDelSistema(ancho float32) fyne.CanvasObject {
 				enlaceExterno(a.t("pdf.dialog.firmar.sistema.lista"), ListaDeConfianzaUE, tema.Texto2XS, ui.Normal, "text-subtle"))))
 	}
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-	cuerpo := container.New(ui.Margen{Izq: tema.Borde + px, Arr: tema.Borde + py, Der: tema.Borde + px, Abj: tema.Borde + py},
-		container.New(ui.Columna{}, lineas...))
-	return container.New(anchoFijo{ancho: ancho}, container.New(conCaja{caja}, append(caja.Objetos(), cuerpo)...))
+	return container.New(anchoFijo{ancho: ancho}, ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde+px, tema.Borde+py), container.New(ui.Columna{}, lineas...)))
 }
 
 // enlaceExterno es un `<a target="_blank" class="underline">`: se abre en el navegador.
@@ -497,9 +593,8 @@ func (d *dialogoFirmar) oficial(ancho float32) fyne.CanvasObject {
 		ayuda = "pdf.dialog.firmar.oficial.lanzada"
 	}
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-	nativo := container.New(conCaja{caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: tema.Borde + p, Arr: tema.Borde + p, Der: tema.Borde + p, Abj: tema.Borde + p},
-			container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, conMiApp, notaDialogo(a.t(ayuda), dentro))))...)
+	nativo := ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde+p, tema.Borde+p),
+		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, conMiApp, notaDialogo(a.t(ayuda), dentro)))
 
 	descargar := NuevaAccion(a.t("pdf.dialog.firmar.oficial.paso1"), d.descargar)
 	descargar.Peso, descargar.PX, descargar.PY, descargar.Subrayado, descargar.Tinta, descargar.FondoEncima, descargar.Radio =
@@ -689,6 +784,9 @@ func vigilarFirmado(carpeta, original string, abrir func(string)) {
 
 // numeroDePagina es la página escrita en «Página» (1-based); cero si no es un número.
 func (d *dialogoFirmar) numeroDePagina() int {
+	if d.campo != nil {
+		return d.campo.Pagina + 1
+	}
 	n, _ := strconv.Atoi(strings.TrimSpace(d.pagina.Texto()))
 	return n
 }
@@ -698,7 +796,11 @@ func (d *dialogoFirmar) numeroDePagina() int {
 // mano, imagen y certificado, también el del sistema—: elegir el sitio y que luego cada
 // una lo pusiera donde quisiera sería peor que no dejar elegir.
 func (d *dialogoFirmar) rectVisible() Rect {
-	return rectElegido(d.posicion, cajaParaFirmar(d.paginas(), d.numeroDePagina(), d.todas), d.recuadro)
+	if d.campo != nil {
+		return d.campo.Rect // el motor pone el suyo: este es solo el que se enseña
+	}
+	paginas, n := d.paginas(), d.numeroDePagina()
+	return rectElegido(d.posicion, cajaParaFirmar(paginas, n, d.todas), d.recuadro, giroParaFirmar(paginas, n))
 }
 
 // paginas son las del documento abierto; ninguna si aún no se sabe.
@@ -738,9 +840,13 @@ func (d *dialogoFirmar) cambio() api.PDFCambio {
 	pagina := d.numeroDePagina()
 	sufijo := d.a.t("pdf.suffix.signed")
 	if d.modo == "certificado" {
-		c := api.PDFCambio{Op: "firmar-certificado", Sufijo: sufijo, Datos: map[string]any{
-			"Motivo": d.motivo.Texto(), "Lugar": d.lugar.Texto(), "Pagina": pagina - 1, "Rect": rect, "Bloquear": d.bloquear,
-		}}
+		datos := map[string]any{
+			"Motivo": d.motivo.Texto(), "Lugar": d.lugar.Texto(), "Pagina": pagina - 1, "Rect": rect, "Bloquear": d.certificar(),
+		}
+		if d.campo != nil {
+			datos["Campo"] = d.campo.Nombre // la página y el recuadro los pone el motor: los suyos
+		}
+		c := api.PDFCambio{Op: "firmar-certificado", Sufijo: sufijo, Datos: datos}
 		if d.pkcs12.datos != nil {
 			c.Partes = []api.PDFParte{{Campo: "pkcs12", Nombre: "certificado.p12", Datos: d.pkcs12.datos}}
 			c.Campos = map[string]string{"clave_p12": d.claveP12.Texto()}

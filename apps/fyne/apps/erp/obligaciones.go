@@ -654,7 +654,7 @@ func listaEnCaja(v tema.Variante, filas []bloque, radio float32) (fyne.CanvasObj
 		}
 	}
 	lista := container.New(col, hijos...)
-	return container.New(&enCaja{caja: caja, hijo: lista}, append(caja.Objetos(), lista)...), col.alto() + 2*tema.Borde
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista), col.alto() + 2*tema.Borde
 }
 
 // vencidas es el `details` del final: «N ya vencidas» y, desplegado, sus meses.

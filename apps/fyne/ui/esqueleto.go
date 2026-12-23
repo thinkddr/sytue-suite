@@ -65,6 +65,10 @@ type Esqueleto struct {
 	// sobre el cromo oscuro del menú la web pide `sidebar-hover-bg`, porque ahí un gris
 	// claro sería un destello.
 	Tinte string
+	// SobrePapel resuelve la tinta con el tema CLARO aunque la app vaya en oscuro: el
+	// bloque va sobre algo que es blanco en los dos temas, el papel del editor
+	// (`--editor-page-bg`). Con la tinta del oscuro, que es clara, no se veía.
+	SobrePapel bool
 
 	mu     sync.Mutex
 	fase   float32
@@ -155,6 +159,9 @@ func (e *Esqueleto) tinta() color.NRGBA {
 	e.mu.Lock()
 	fase := e.fase
 	e.mu.Unlock()
+	if e.SobrePapel {
+		return tintaEsqueletoEn(e.Tinte, fase, tema.Claro)
+	}
 	return tintaEsqueleto(e.Tinte, fase)
 }
 
@@ -168,10 +175,15 @@ const TokenEsqueleto = "skeleton"
 // tintaEsqueleto es el relleno del token `tinte` (vacío es TokenEsqueleto) en el instante
 // `fase` del pulso. La comparten el bloque suelto y las filas de carga.
 func tintaEsqueleto(tinte string, fase float32) color.NRGBA {
+	return tintaEsqueletoEn(tinte, fase, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+}
+
+// tintaEsqueletoEn es tintaEsqueleto en la variante `v` y no en la de la app.
+func tintaEsqueletoEn(tinte string, fase float32, v tema.Variante) color.NRGBA {
 	if tinte == "" {
 		tinte = TokenEsqueleto
 	}
-	c := tema.Color(tinte, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	c := tema.Color(tinte, v)
 	o := opacidadPulso(fase)
 	if o >= 1 {
 		return c

@@ -251,6 +251,9 @@ type Membership struct {
 	UserID    string
 	Role      Role
 	CreatedAt time.Time
+	// Suspended: suspendida solo en esta organización (mig 0137). Las lecturas que
+	// deciden accesos no la devuelven; solo la trae store.MembresiaAunSuspendida.
+	Suspended bool
 }
 
 // Group es un grupo arbitrario dentro de una organización (más allá del rol

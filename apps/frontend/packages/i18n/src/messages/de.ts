@@ -8,35 +8,35 @@ export const de: Catalog = {
   'matrix.reset': 'Ich habe kein anderes Gerät',
   'matrix.resetAction': 'Verschlüsselung zurücksetzen',
   'matrix.resetBody':
-    'Die Verschlüsselung deines Kontos wird zurückgesetzt. Ältere verschlüsselte Nachrichten bleiben nur auf Geräten lesbar, die sie bereits haben, und du musst deine anderen Geräte und deine Kontakte erneut verifizieren.',
+    'Die Verschlüsselung Ihres Kontos wird zurückgesetzt. Ältere verschlüsselte Nachrichten bleiben nur auf Geräten lesbar, die sie bereits haben, und Sie müssen Ihre anderen Geräte und Ihre Kontakte erneut verifizieren.',
   'matrix.resetUnderstood':
     'Mir ist klar, dass ich den Zugriff auf ältere verschlüsselte Nachrichten verlieren kann',
   'matrix.unknownKey':
-    'Dieses Konto wurde verschlüsselt, bevor Sytue seinen Schlüssel mit deiner Anmeldung geschützt hat. Verifiziere dieses Gerät mit einem anderen, auf dem du bereits angemeldet bist.',
-  'matrix.unlocking': 'Deine verschlüsselten Daten werden entsperrt …',
+    'Dieses Konto wurde verschlüsselt, bevor Sytue seinen Schlüssel mit Ihrer Anmeldung geschützt hat. Verifizieren Sie dieses Gerät mit einem anderen, auf dem Sie bereits angemeldet sind.',
+  'matrix.unlocking': 'Ihre verschlüsselten Daten werden entsperrt …',
   'vault.working': 'Arbeitet noch: {read} Elemente gelesen, {written} gespeichert.',
   'matrix.signIn': 'Bei Sytue ID anmelden',
   'matrix.signInBody':
-    'Deine Anmeldung bei Sytue ID entsperrt deine verschlüsselten Daten auf diesem Gerät. Melde dich erneut mit deinem Passwort oder Passkey an, um sie hier zu öffnen.',
+    'Ihre Anmeldung bei Sytue ID entsperrt Ihre verschlüsselten Daten auf diesem Gerät. Melden Sie sich erneut mit Ihrem Passwort oder Passkey an, um sie hier zu öffnen.',
   // Device verification and recovery shared by the suite.
   'matrix.allowStorageTitle': 'Verschlüsselte Verarbeitung erlauben',
   'matrix.allowStorageBody':
-    'Erlaube diesem verifizierten Gerät, neue verschlüsselte Daten dieser App zu verarbeiten.',
+    'Erlauben Sie diesem verifizierten Gerät, neue verschlüsselte Daten dieser App zu verarbeiten.',
   'matrix.allowStorageAction': 'Dieses Gerät erlauben',
-  'matrix.choosePerson': 'Wähle jemanden aus diesem Kanal',
+  'matrix.choosePerson': 'Wählen Sie jemanden aus diesem Kanal',
   'matrix.notices': 'Lizenzen Dritter',
   'action.cancel': 'Abbrechen',
   'action.done': 'Fertig',
-  'matrix.auth': 'Bestätige deine Identität',
+  'matrix.auth': 'Bestätigen Sie Ihre Identität',
   'matrix.authContinue': 'Ich habe mich angemeldet',
-  'matrix.compare': 'Vergleiche diese Emojis auf beiden Geräten.',
+  'matrix.compare': 'Vergleichen Sie diese Emojis auf beiden Geräten.',
   'matrix.connect': 'Dieses Gerät einrichten',
-  'matrix.devices': 'Deine Geräte',
-  'matrix.failed': 'Die Verschlüsselung konnte nicht eingerichtet werden. Versuche es erneut.',
+  'matrix.devices': 'Ihre Geräte',
+  'matrix.failed': 'Die Verschlüsselung konnte nicht eingerichtet werden. Versuchen Sie es erneut.',
   'vault.wrongKey':
-    'Die verschlüsselten Daten dieser App wurden mit einem anderen Sytue-ID-Entsperrschlüssel gesperrt als dem in diesem Browser. Melde dich erneut bei Sytue ID an, um den aktuellen Schlüssel hierher zu holen. Ist der frühere Schlüssel verloren, kannst du die verschlüsselten Daten dieser App leeren und neu beginnen.',
+    'Die verschlüsselten Daten dieser App wurden mit einem anderen Sytue-ID-Entsperrschlüssel gesperrt als dem in diesem Browser. Melden Sie sich erneut bei Sytue ID an, um den aktuellen Schlüssel hierher zu holen. Ist der frühere Schlüssel verloren, können Sie die verschlüsselten Daten dieser App leeren und neu beginnen.',
   'vault.wrongKeyDevice':
-    'Die verschlüsselten Daten dieser App wurden mit einem anderen Sytue-ID-Entsperrschlüssel gesperrt als dem auf diesem Gerät. Melde dich erneut bei Sytue ID an, um den aktuellen Schlüssel hierher zu holen. Ist der frühere Schlüssel verloren, kannst du die verschlüsselten Daten dieser App leeren und neu beginnen.',
+    'Die verschlüsselten Daten dieser App wurden mit einem anderen Sytue-ID-Entsperrschlüssel gesperrt als dem auf diesem Gerät. Melden Sie sich erneut bei Sytue ID an, um den aktuellen Schlüssel hierher zu holen. Ist der frühere Schlüssel verloren, können Sie die verschlüsselten Daten dieser App leeren und neu beginnen.',
   'vault.release': 'Leeren und zu den Serverdaten zurückkehren',
   'vault.releaseTitle': 'Zu den Serverdaten zurückkehren',
   'vault.releaseBody':
@@ -56,22 +56,22 @@ export const de: Catalog = {
     'Die Verschlüsselung der Daten dieser App wurde auf einem anderen Gerät begonnen und ist noch nicht abgeschlossen. Versuchen Sie es später erneut.',
   'vault.moveTitle': 'Drive in den verschlüsselten Tresor verschieben',
   'vault.moveOffer':
-    'Dein Drive liegt noch in der bisherigen Verschlüsselung. Verschiebe ihn in den Tresor, den das Web und deine anderen Geräte verwenden.',
+    'Ihr Drive liegt noch in der bisherigen Verschlüsselung. Verschieben Sie ihn in den Tresor, den das Web und Ihre anderen Geräte verwenden.',
   'vault.moveAction': 'In den Tresor verschieben',
   'vault.moveBody':
-    'Alle deine Dateien und Ordner werden mit ihren Versionen in den verschlüsselten Tresor kopiert und einzeln geprüft. Aus der bisherigen Verschlüsselung wird nichts gelöscht. Lass die App bis zum Ende geöffnet; wird sie unterbrochen, macht sie dort weiter, wo sie aufgehört hat.',
+    'Alle Ihre Dateien und Ordner werden mit ihren Versionen in den verschlüsselten Tresor kopiert und einzeln geprüft. Aus der bisherigen Verschlüsselung wird nichts gelöscht. Lassen Sie die App bis zum Ende geöffnet; wird sie unterbrochen, macht sie dort weiter, wo sie aufgehört hat.',
   'vault.moveUnderstood': 'Mir ist bewusst, dass dieser Drive danach aus dem Tresor verwendet wird',
-  'vault.moveCopying': 'Deine Dateien werden kopiert und geprüft…',
-  'vault.moveDone': 'Fertig. Dein Drive ist jetzt im verschlüsselten Tresor.',
+  'vault.moveCopying': 'Ihre Dateien werden kopiert und geprüft…',
+  'vault.moveDone': 'Fertig. Ihr Drive ist jetzt im verschlüsselten Tresor.',
   'vault.moveFailed':
-    'Die Kopie konnte nicht abgeschlossen werden. Deine Dateien sind weiterhin in der bisherigen Verschlüsselung. Versuche es erneut.',
+    'Die Kopie konnte nicht abgeschlossen werden. Ihre Dateien sind weiterhin in der bisherigen Verschlüsselung. Versuchen Sie es erneut.',
   'vault.movePending':
-    'Dieses Gerät hat noch Änderungen zu senden. Warte, bis sie fertig sind, und versuche es erneut.',
+    'Dieses Gerät hat noch Änderungen zu senden. Warten Sie, bis sie fertig sind, und versuchen Sie es erneut.',
   'vault.copyInProgress':
-    'Ein anderes Gerät verschiebt dein Drive in den verschlüsselten Tresor. Warte, bis es fertig ist, und versuche es erneut.',
+    'Ein anderes Gerät verschiebt Ihr Drive in den verschlüsselten Tresor. Warten Sie, bis es fertig ist, und versuchen Sie es erneut.',
   'vault.copyCancel': 'Kopieren abbrechen',
   'vault.copyCancelHint':
-    'Wenn das Kopieren hängen geblieben ist, kannst du es abbrechen: Es wird nichts gelöscht.',
+    'Wenn das Kopieren hängen geblieben ist, können Sie es abbrechen: Es wird nichts gelöscht.',
   'vault.releaseNotice':
     'Die Daten dieser App wurden von einer Desktop- oder Mobil-App aus verschlüsselt, und die Apps verwenden diese Verschlüsselung nicht mehr. Hier sehen Sie die Kopie, die der Server zu diesem Zeitpunkt behalten hat. Um sie wieder ändern zu können, kehren Sie zu den Serverdaten zurück.',
   'notifications.kind.security.storage.released':
@@ -81,38 +81,43 @@ export const de: Catalog = {
   'vault.signInAgain': 'Erneut bei Sytue ID anmelden',
   'vault.addPasskey': 'Passkey hinzufügen',
   'vault.addPasskeyBody':
-    'Dein Konto hat kein Sytue-Passwort: Deine verschlüsselten Daten öffnet ein Passkey, der das unterstützt. Füge ihn im Browser hinzu; der Passkey dieses Geräts (Fingerabdruck, Gesicht oder Bildschirmsperre) funktioniert meistens. Danach kommst du hierher zurück und deine Daten öffnen sich.',
+    'Ihr Konto hat kein Sytue-Passwort: Ihre verschlüsselten Daten öffnet ein Passkey, der das unterstützt. Fügen Sie ihn im Browser hinzu; der Passkey dieses Geräts (Fingerabdruck, Gesicht oder Bildschirmsperre) funktioniert meistens. Danach kommen Sie hierher zurück und Ihre Daten öffnen sich.',
   'vault.empty': 'Verschlüsselte Daten leeren',
   'vault.emptyTitle': 'Verschlüsselte Daten dieser App leeren',
   'vault.emptyBody':
-    'Die Daten, die diese App mit dem verlorenen Schlüssel verschlüsselt hat, werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Der Rest deines Kontos bleibt unberührt. Dies kann nicht rückgängig gemacht werden.',
+    'Die Daten, die diese App mit dem verlorenen Schlüssel verschlüsselt hat, werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Der Rest Ihres Kontos bleibt unberührt. Dies kann nicht rückgängig gemacht werden.',
   'vault.emptyUnderstood':
     'Ich verstehe, dass die mit dem verlorenen Schlüssel verschlüsselten Daten gelöscht werden',
   'vault.emptyMailBody':
-    'Die verschlüsselten E-Mails dieser App werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Mail beginnt wieder mit der Kopie, die der Server aufbewahrt hat, als deine E-Mails auf Verschlüsselung umgestellt wurden; waren sie von Anfang an verschlüsselt, beginnt Mail leer. Verloren geht, was nur im Tresor liegt: die E-Mails, die du seitdem erhalten hast, die Kopie dessen, was du gesendet hast, und was du geändert hast (Ordner, Entwürfe, Signaturen und Filter). Geplante Sendungen, die noch nicht verschickt wurden, werden nicht verschickt. Die Einstellungen dieses Geräts und der Rest deines Kontos bleiben unberührt. Dies kann nicht rückgängig gemacht werden.',
+    'Die verschlüsselten E-Mails dieser App werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Mail beginnt wieder mit der Kopie, die der Server aufbewahrt hat, als Ihre E-Mails auf Verschlüsselung umgestellt wurden; waren sie von Anfang an verschlüsselt, beginnt Mail leer. Verloren geht, was nur im Tresor liegt: die E-Mails, die Sie seitdem erhalten haben, die Kopie dessen, was Sie gesendet haben, und was Sie geändert haben (Ordner, Entwürfe, Signaturen und Filter). Geplante Sendungen, die noch nicht verschickt wurden, werden nicht verschickt. Die Einstellungen dieses Geräts und der Rest Ihres Kontos bleiben unberührt. Dies kann nicht rückgängig gemacht werden.',
   'vault.emptyMailUnderstood':
     'Ich verstehe, dass die empfangenen E-Mails und alles, was ich in Mail getan habe, seit sie im Tresor sind, gelöscht werden',
+  'vault.emptyMailLostBody':
+    'Die verschlüsselten E-Mails dieser App werden aus Sytue gelöscht, und ein neuer Schlüssel wird erstellt. Der Server bewahrt keine Kopie Ihrer Nachrichten mehr auf: Die Nachrichten im Tresor gehen für immer verloren, ebenso Entwürfe, Signaturen und was Sie an Ordnern und Filtern geändert haben. Geplante Sendungen, die noch nicht verschickt wurden, werden nicht verschickt. Die Einstellungen dieses Geräts und der Rest Ihres Kontos bleiben unberührt. Dies kann nicht rückgängig gemacht werden.',
+  'vault.emptyMailLostUnderstood': 'Ich verstehe, dass alle meine E-Mails für immer verloren gehen',
+  'vault.mailClientsUnavailable':
+    'E-Mail-Programme (IMAP und SMTP) sind nicht verfügbar: Ihre E-Mails liegen im Tresor und lassen sich nur in Sytue Mail öffnen.',
   'vault.failed':
-    'Die verschlüsselten Daten konnten nicht geöffnet werden. Versuche es erneut oder melde dich erneut bei Sytue ID an. Ist der Schlüssel verloren, kannst du die verschlüsselten Daten dieser App leeren.',
+    'Die verschlüsselten Daten konnten nicht geöffnet werden. Versuchen Sie es erneut oder melden Sie sich erneut bei Sytue ID an. Ist der Schlüssel verloren, können Sie die verschlüsselten Daten dieser App leeren.',
   'vault.failedMail':
-    'Deine verschlüsselten E-Mails konnten nicht geöffnet werden. Versuche es erneut oder melde dich erneut bei Sytue ID an. Wenn sie sich weiterhin nicht öffnen lassen, kannst du sie leeren; vorher siehst du, was verloren geht.',
+    'Ihre verschlüsselten E-Mails konnten nicht geöffnet werden. Versuchen Sie es erneut oder melden Sie sich erneut bei Sytue ID an. Wenn sie sich weiterhin nicht öffnen lassen, können Sie sie leeren; vorher sehen Sie, was verloren geht.',
   'vault.accessDenied':
-    'Dein Konto hat in dieser Organisation gerade keinen Zugriff auf seine verschlüsselten Daten. Wenn du glaubst, dass das ein Fehler ist, wende dich an die Verwaltung deiner Organisation.',
+    'Ihr Konto hat in dieser Organisation gerade keinen Zugriff auf seine verschlüsselten Daten. Wenn Sie glauben, dass das ein Fehler ist, wenden Sie sich an die Verwaltung Ihrer Organisation.',
   'vault.moreInfo': 'Weitere Informationen',
-  'vault.attention': 'Deine verschlüsselten Daten brauchen deine Aufmerksamkeit',
+  'vault.attention': 'Ihre verschlüsselten Daten brauchen Ihre Aufmerksamkeit',
   'matrix.incoming': 'Dieses Gerät verifizieren',
   'matrix.match': 'Sie stimmen überein',
   'matrix.mismatch': 'Sie stimmen nicht überein',
   'matrix.revoke': 'Gerät abmelden',
   'matrix.subtitle':
-    'Nachrichten und Dateien werden auf deinen Geräten verschlüsselt. Nur verifizierte Geräte können sie lesen.',
+    'Nachrichten und Dateien werden auf Ihren Geräten verschlüsselt. Nur verifizierte Geräte können sie lesen.',
   'matrix.tab':
-    'Rooms ist in einem anderen Tab geöffnet. Schließe ihn, um dieses Gerät hier zu verwenden.',
+    'Rooms ist in einem anderen Tab geöffnet. Schließen Sie ihn, um dieses Gerät hier zu verwenden.',
   'matrix.title': 'Ende-zu-Ende-Verschlüsselung',
   'matrix.trusted': 'Gerät verifiziert',
   'matrix.verify': 'Mit einem anderen Gerät verifizieren',
   'matrix.verifyPeopleFirst':
-    'Verifiziere die Personen in dieser Unterhaltung, bevor du deine erste Nachricht sendest.',
+    'Verifizieren Sie die Personen in dieser Unterhaltung, bevor Sie Ihre erste Nachricht senden.',
   'matrix.verifyPerson': 'Eine Person verifizieren',
   'matrix.waiting': 'Warten auf das andere Gerät…',
   'state.loading': 'Wird geladen…',
@@ -187,33 +192,33 @@ export const de: Catalog = {
     'Versuchen Sie es später erneut oder laden Sie sie im Portal herunter.',
   'shell.keyring.missing': 'Auf diesem Computer gibt es keinen Schlüsselbund',
   'shell.keyring.missingBody':
-    'Deine Sytue-Sitzung wird verschlüsselt in einer Datei gespeichert, auf die nur du Zugriff hast. Aktiviere KWallet oder GNOME Keyring, um sie besser zu schützen.',
+    'Ihre Sytue-Sitzung wird verschlüsselt in einer Datei gespeichert, auf die nur Sie Zugriff haben. Aktivieren Sie KWallet oder GNOME Keyring, um sie besser zu schützen.',
   'shell.lock.toggle': '{metodo} beim Öffnen verlangen',
   'shell.lock.devicePassword': 'das Gerätepasswort',
   'shell.lock.reason': 'Ihre Sytue-Sitzung entsperren',
-  'shell.lock.signInTitle': 'Mit deinem Sytue-Konto anmelden',
+  'shell.lock.signInTitle': 'Mit Ihrem Sytue-Konto anmelden',
   'shell.lock.signInBody':
-    'Dieses Gerät kann nicht per Fingerabdruck, Gesicht oder Gerätepasswort bestätigen, dass du es bist. Um die App mit aktivierter Sperre zu öffnen, melde dich mit deinem Sytue-Konto an.',
+    'Dieses Gerät kann nicht per Fingerabdruck, Gesicht oder Gerätepasswort bestätigen, dass Sie es sind. Um die App mit aktivierter Sperre zu öffnen, melden Sie sich mit Ihrem Sytue-Konto an.',
   'shell.lock.rememberNotebook': 'Auf diesem Gerät mit {metodo} merken',
-  'shell.documentsProvider.openApp': 'Öffne Sytue Drive, um deine Dateien hier zu sehen.',
+  'shell.documentsProvider.openApp': 'Öffnen Sie Sytue Drive, um Ihre Dateien hier zu sehen.',
   'shell.crash.notice': 'Beim letzten Mal wurde {app} wegen eines Fehlers beendet.',
   'shell.crash.copy': 'Bericht kopieren',
   'shell.graphics.unsupported':
-    'Diese App benötigt OpenGL 2.1, und der Grafiktreiber dieses Computers bietet es nicht an ({detalle}). Installiere oder aktualisiere den Treiber der Grafikkarte. Ohne Grafikkarte (Remotedesktop oder virtuelle Maschine) lässt sie sich nicht öffnen.',
-  'shell.lock.reasonNotebook': 'dein verschlüsseltes Notizbuch öffnen',
+    'Diese App benötigt OpenGL 2.1, und der Grafiktreiber dieses Computers bietet es nicht an ({detalle}). Installieren oder aktualisieren Sie den Treiber der Grafikkarte. Ohne Grafikkarte (Remotedesktop oder virtuelle Maschine) lässt sie sich nicht öffnen.',
+  'shell.lock.reasonNotebook': 'Ihr verschlüsseltes Notizbuch öffnen',
   'shell.lock.faceIdUsage':
-    'Sytue verwendet Face ID, um deine Sitzung beim Öffnen der App zu entsperren.',
+    'Sytue verwendet Face ID, um Ihre Sitzung beim Öffnen der App zu entsperren.',
   'shell.photos.libraryUsage':
-    'Sytue liest die Fotos und Videos auf diesem Gerät, um sie in deinem Sytue Drive zu sichern.',
+    'Sytue liest die Fotos und Videos auf diesem Gerät, um sie in Ihrem Sytue Drive zu sichern.',
   'shell.photos.libraryAddUsage':
-    'Sytue speichert die Fotos, die du herunterlädst, in deiner Fotomediathek.',
+    'Sytue speichert die Fotos, die Sie herunterladen, in Ihrer Fotomediathek.',
   'shell.widgets.wake': 'Widgets bei geschlossener App aktualisieren',
   'shell.widgets.wakeHelp':
-    'Wenn sich bei dir etwas ändert, weckt Sytue die App mit einer leeren Mitteilung über Apple, damit sie ihr Widget aktualisiert. Apple sieht, welche App und wann, aber nie, was sich geändert hat.',
+    'Wenn sich bei Ihnen etwas ändert, weckt Sytue die App mit einer leeren Mitteilung über Apple, damit sie ihr Widget aktualisiert. Apple sieht, welche App und wann, aber nie, was sich geändert hat.',
   'shell.call.microphoneUsage':
-    'Sytue Rooms verwendet das Mikrofon nur während eines Anrufs und nur, wenn du es einschaltest.',
+    'Sytue Rooms verwendet das Mikrofon nur während eines Anrufs und nur, wenn Sie es einschalten.',
   'shell.call.cameraUsage':
-    'Sytue Rooms verwendet die Kamera nur während eines Anrufs und nur, wenn du sie einschaltest.',
+    'Sytue Rooms verwendet die Kamera nur während eines Anrufs und nur, wenn Sie sie einschalten.',
   'offline.status': 'Offline',
   'offline.description':
     'Es werden auf diesem Gerät gespeicherte Inhalte angezeigt. Online-Aktionen sind nach der Wiederverbindung verfügbar.',
@@ -234,6 +239,16 @@ export const de: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Erneut anmelden',
+  'session.signInNewTab': 'In neuem Tab anmelden',
+  'session.ended': 'Die Sitzung ist abgelaufen. Zum Fortfahren erneut anmelden.',
+  'session.endedKeepWork':
+    'Die Sitzung ist abgelaufen. In einem neuen Tab anmelden, dann hierher zurückkehren und es erneut versuchen. Das Geschriebene bleibt erhalten.',
+  'session.endedNative':
+    'Die Sitzung ist abgelaufen. Bei der erneuten Anmeldung wird diese Seite neu geladen, und nicht Gespeichertes geht verloren: bei Bedarf vorher kopieren.',
+  'session.otherAccount':
+    'Die erneute Anmeldung erfolgte mit einem anderen Konto oder einer anderen Organisation. Diese Seite gehört zur vorherigen, daher wurde nichts gesendet: Benötigtes kopieren und die Seite neu laden oder mit der vorherigen erneut anmelden.',
+  'session.reload': 'Seite neu laden',
 
   'notFound.overline': 'Fehler 404',
   'notFound.title': 'Diese Seite haben wir nicht gefunden',
@@ -264,10 +279,11 @@ export const de: Catalog = {
   'search.kind.contact': 'Kontakte',
   'search.kind.note': 'Notizen',
   'search.kind.channel': 'Kanäle',
-  'suitePalette.dialog': 'Gehe zu oder suche',
+  'suitePalette.dialog': 'Gehe zu oder Suche',
   'suitePalette.input': 'Suchen oder springen',
   'suitePalette.placeholder': 'In Sytue One suchen oder springen…',
   'suitePalette.typeToSearch': 'Tippen, um in ganz Sytue One zu suchen',
+  'suitePalette.calculator': 'Rechner',
   'suitePalette.hint.move': 'bewegen',
   'suitePalette.hint.open': 'öffnen',
   'suitePalette.hint.close': 'schließen',
@@ -359,6 +375,16 @@ export const de: Catalog = {
   'account.presence': 'Status',
   'account.presenceActive': ' (aktiv)',
   'account.presenceFailed': 'Der Status konnte nicht geändert werden',
+  'account.status': 'Eigener Status',
+  'account.status.placeholder': 'Woran arbeiten Sie?',
+  'account.status.clearAfter': 'Löschen nach',
+  'account.status.clear': 'Löschen',
+  'account.status.expiry.never': 'Nicht löschen',
+  'account.status.expiry.30m': '30 Minuten',
+  'account.status.expiry.1h': '1 Stunde',
+  'account.status.expiry.today': 'Heute',
+  'account.status.expiry.week': 'Diese Woche',
+  'account.status.until': 'Bis {when}',
   'account.appearance': 'Erscheinungsbild',
   'account.appearance.system': 'System',
   'account.appearance.light': 'Hell',
@@ -394,7 +420,7 @@ export const de: Catalog = {
     'Melden Sie sich mit Ihrem Sytue One-Konto an, um Ihre Daten hier zu sehen.',
   'account.signOut': 'Abmelden',
   'account.signOutFailed':
-    'Die Abmeldung auf diesem Gerät ist fehlgeschlagen. Drive ist möglicherweise noch verbunden. Versuche es erneut.',
+    'Die Abmeldung auf diesem Gerät ist fehlgeschlagen. Drive ist möglicherweise noch verbunden. Versuchen Sie es erneut.',
   'account.signOutPending.title': 'Nicht hochgeladene Notizen',
   'account.signOutPending.titleMixed': 'Nicht gesendete Änderungen',
   'account.signOutPending.body':
@@ -409,10 +435,10 @@ export const de: Catalog = {
   'presence.offline': 'Offline',
 
   'app.one.description': 'Portal und Launcher der Suite',
-  'app.mail.description': 'E-Mail',
+  'app.mail.description': 'E-Mail, Labels und Filter',
   'app.drive.description': 'Dateien und Zusammenarbeit',
-  'app.calendar.description': 'Kalender',
-  'app.contacts.description': 'Kontakte',
+  'app.calendar.description': 'Termine, Erinnerungen und Einladungen',
+  'app.contacts.description': 'Personen, Gruppen und Adressbücher',
   'app.docs.description': 'Textdokumente',
   'app.notes.description': 'Notizen, Notizbücher und Ideen',
   'app.photos.description': 'Fotos, Alben und Bearbeitung',
@@ -433,23 +459,23 @@ export const de: Catalog = {
   'app.disabled': 'Deaktiviert',
 
   // Asistente de importacion: traerse uno sus propios datos (@sytue/shell ImportData).
-  'import.title': 'Deine Daten mitnehmen',
+  'import.title': 'Ihre Daten mitnehmen',
   'import.collapse': 'Einklappen',
   'import.expand': 'Ausklappen',
   'import.help':
-    'Kopiere nach Sytue, was du bei deinem bisherigen Anbieter hast. Du kannst währenddessen weiterarbeiten.',
+    'Kopieren Sie nach Sytue, was Sie bei Ihrem bisherigen Anbieter haben. Sie können währenddessen weiterarbeiten.',
   'import.fromGoogle': 'Von Google holen',
   'import.fromMicrosoft': 'Von Microsoft 365 holen',
-  'import.running': 'Deine Daten werden kopiert… bisher {count} Elemente.',
+  'import.running': 'Ihre Daten werden kopiert… bisher {count} Elemente.',
   'import.done':
     '{what}: {count} Elemente übernommen, {skipped} ausgelassen. Abgeschlossen am {date}.',
   'import.someFailed':
-    'Ein Teil deiner Daten konnte nicht kopiert werden. Deine Administration sieht den Grund.',
-  'import.failed': 'Der Import konnte nicht gestartet werden. Versuche es gleich noch einmal.',
+    'Ein Teil Ihrer Daten konnte nicht kopiert werden. Ihre Administration sieht den Grund.',
+  'import.failed': 'Der Import konnte nicht gestartet werden. Versuchen Sie es gleich noch einmal.',
   'import.unavailable':
-    'Die Verbindung mit {source} kann gerade nicht gelesen werden: Sie ist abgelaufen, wurde widerrufen oder nie autorisiert. Bitte deine Administration, sie neu zu verbinden.',
+    'Die Verbindung mit {source} kann gerade nicht gelesen werden: Sie ist abgelaufen, wurde widerrufen oder nie autorisiert. Bitten Sie Ihre Administration, sie neu zu verbinden.',
   'import.needsAdmin':
-    'Die Verbindung mit {source} kann die Daten der einzelnen Personen noch nicht kopieren. Bitte deine Administration, die Einrichtung abzuschließen.',
+    'Die Verbindung mit {source} kann die Daten der einzelnen Personen noch nicht kopieren. Bitten Sie Ihre Administration, die Einrichtung abzuschließen.',
   'dataflow.label': 'Was mit den Daten passiert',
   'dataflow.in.title': 'Kommt nur in Sytue One an',
   'dataflow.in.body':
@@ -476,6 +502,7 @@ export const de: Catalog = {
   'dataflow.item.files': 'Dateien',
   'dataflow.item.events': 'Kalender',
   'dataflow.item.contacts': 'Kontakte',
+  'dataflow.item.notes': 'Notizen',
   'dataflow.item.messages': 'Nachrichten',
   'dataflow.item.records': 'App-Daten',
   'dataflow.item.documents': 'Dokumente',
@@ -527,7 +554,7 @@ export const de: Catalog = {
   'sharePeople.write': 'Darf bearbeiten',
   'sharePeople.remove': 'Widerrufen',
   'sharedWithMe.title': 'Für mich freigegeben',
-  'sharedWithMe.empty': 'Noch hat niemand etwas für dich freigegeben',
+  'sharedWithMe.empty': 'Noch hat niemand etwas für Sie freigegeben',
   'sharedWithMe.by': 'Freigegeben von {name}',
   'sharedWithMe.readOnly': 'Nur Lesen',
   'sharePeople.open': 'Mit Personen teilen',
@@ -559,6 +586,7 @@ export const de: Catalog = {
   'widgets.episodes': 'Folgen',
   'widgets.apps': 'Apps',
   'widgets.compose': 'Verfassen',
+  'widgets.complete': 'Erledigt',
   'widgets.storage': 'Speicher',
   'widgets.create': 'Termin erstellen',
   'widgets.newNote': 'Neue Notiz',
@@ -585,27 +613,33 @@ export const de: Catalog = {
 
   'linkedServices.services': 'Dienste',
   'linkedServices.changed':
-    'Dieses Element wurde bei deinem Anbieter geändert. Aktualisiere es, bevor du es erneut bearbeitest.',
+    'Dieses Element wurde bei Ihrem Anbieter geändert. Aktualisieren Sie es, bevor Sie es erneut bearbeiten.',
   'linkedServices.choose':
-    'Wähle aus, was du verbinden möchtest. Dein Anbieter fragt nach den Berechtigungen für die ausgewählten Dienste.',
+    'Wählen Sie aus, was Sie verbinden möchten. Ihr Anbieter fragt nach den Berechtigungen für die ausgewählten Dienste.',
   'linkedServices.notSupported': 'Dieser Anbieter bietet diesen Dienst nicht an.',
   'linkedServices.keepAdmin':
     'Google Keep erfordert eine genehmigte Einrichtung durch die Google Workspace-Verwaltung. Private Gmail-Konten können es nicht verbinden.',
   'linkedServices.notGranted':
-    'Der Zugriff auf diesen Dienst wurde nicht gewährt. Verbinde das Konto erneut, um seine Berechtigungen auszuwählen.',
+    'Der Zugriff auf diesen Dienst wurde nicht gewährt. Verbinden Sie das Konto erneut, um seine Berechtigungen auszuwählen.',
   'linkedServices.connected': 'Verbundene Dienste',
   'linkedServices.exists': 'Dieses Konto war bereits verbunden und ist jetzt geöffnet.',
-  'linkedServices.providerData': 'Änderungen werden bei deinem Anbieter gespeichert.',
+  'linkedServices.providerData': 'Änderungen werden bei Ihrem Anbieter gespeichert.',
   'linkedServices.writeUnknown':
-    'Der Anbieter hat das Speichern nicht bestätigt. Aktualisiere die Ansicht und prüfe den Stand, bevor du es erneut versuchst.',
+    'Der Anbieter hat das Speichern nicht bestätigt. Aktualisieren Sie die Ansicht und prüfen Sie den Stand, bevor Sie es erneut versuchen.',
   'linkedServices.unavailable':
-    'Die Verbindung mit diesem Anbieter ist für dein Konto nicht verfügbar.',
+    'Die Verbindung mit diesem Anbieter ist für Ihr Konto nicht verfügbar.',
   'localFile.confirmUpload.title': 'Datei von diesem Gerät öffnen',
   'localFile.confirmUpload.body':
-    'Um „{name}“ zu öffnen, wird die Datei in dein Sytue-One-Konto hochgeladen.',
+    'Um „{name}“ zu öffnen, wird die Datei in Ihr Sytue-One-Konto hochgeladen.',
   'localFile.confirmUpload.remember': 'Meine Auswahl auf diesem Gerät merken',
   'localFile.confirmUpload.confirm': 'Hochladen und öffnen',
   'action.back': 'Zurück',
   'action.close': 'Schließen',
   'action.copy': 'Kopieren',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Ausblenden',
+  'vault.driveUploadsPending': 'Noch nicht in Drive hochgeladen: {names}',
+  'vault.driveUploadFailed': 'Hochladen in Drive fehlgeschlagen.',
+  'vault.driveEarlierUploadFailed':
+    'Ein früheres Hochladen in Drive von diesem Gerät wurde nicht abgeschlossen: Es kann in Drive erneut versucht werden.',
 };

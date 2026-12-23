@@ -349,4 +349,142 @@ export const fi: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Palautusvaihtoehtoja muutettu',
   'activity.kind.username_changed': 'Käyttäjänimi vaihdettu',
   'activity.kind.other': 'Tilin muutos',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Kunnossa: {ok}/{total}',
+  'checkup.unknown': 'Ei voitu tarkistaa: {what}',
+  'checkup.ok.recuperacion': 'Pääset takaisin, jos unohdat salasanasi',
+  'checkup.ok.sesiones': 'Ei istuntoja muilla laitteilla',
+  'checkup.ok.contrasenas_app': 'Ei sovellussalasanoja, jotka ovat olleet käyttämättä 90 päivää',
+  'checkup.ok.dispositivos': 'Ei luotettuja laitteita, joita ei ole nähty 90 päivään',
+
+  // --- Buscador del índice ---
+  'search.label': 'Etsi asetus',
+  'search.empty': 'Mikään asetus ei vastaa hakua.',
+  'search.results': 'Löytyneet asetukset: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Näytä: {field}',
+  'password.caps': 'Caps Lock on päällä.',
+  'password.unset':
+    'Tällä tilillä ei ole salasanaa: kirjaudut pääsyavaimella tai organisaatiosi kautta.',
+  'password.unknown':
+    'Emme tiedä, vaihtuiko salasana. Kokeile kirjautua uudella ennen kuin yrität uudelleen.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Tallentamattomia muutoksia',
+  'profile.discard': 'Hylkää muutokset',
+  'profile.email.hint_plain': 'Sen vaihtaminen on erillinen prosessi.',
+  'verify.pending':
+    'Tätä osoitetta ei ole vielä vahvistettu: avaa linkki viestistä, jonka lähetämme sinulle.',
+  'verify.send': 'Lähetä linkki uudelleen',
+  'verify.sent':
+    'Linkki lähetetty. Avaa se kyseisestä postilaatikosta ja lataa tämä sivu uudelleen.',
+  'verify.failed': 'Linkkiä ei voitu lähettää. Yritä myöhemmin.',
+  'verify.unknown': 'Emme tiedä, lähtikö linkki. Katso postisi ennen kuin pyydät uuden.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Yhteystietokorttisi',
+  'card.hint':
+    'Tiedosto, jossa on nimesi, tehtävänimikkeesi ja sähköpostiosoitteesi ja jonka voit antaa kenelle haluat.',
+  'card.phone': 'Lisää matkapuhelinnumeroni: {phone}',
+  'card.download': 'Lataa .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Rajaa kuva',
+  'crop.hint': 'Vedä kuvaa tai käytä liukusäätimiä, jotka liikkuvat myös nuolinäppäimillä.',
+  'crop.zoom': 'Suurennus',
+  'crop.x': 'Vaakasijainti',
+  'crop.y': 'Pystysijainti',
+  'crop.use': 'Käytä kuvaa',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Organisaatiosi',
+  'orgs.hint': 'Liittymisen ja lähtemisen hoitaa organisaation ylläpito.',
+  'orgs.in_use': 'Käytössä',
+  'orgs.not_active': 'Ei aktiivinen',
+  'orgs.personal': 'Henkilökohtainen tili',
+  'orgs.switch': 'Vaihda',
+  'orgs.switch_named': 'Vaihda: {org}',
+  'orgs.switch_failed': 'Organisaation vaihto ei onnistunut. Yritä uudelleen.',
+  'orgs.failed': 'Organisaatioitasi ei voitu ladata.',
+  'orgs.empty': 'Tämä tili ei kuulu mihinkään organisaatioon.',
+  'orgs.role.owner': 'Omistaja',
+  'orgs.role.admin': 'Ylläpitäjä',
+  'orgs.role.member': 'Jäsen',
+  'orgs.role.billing': 'Laskutus',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Tallennustila',
+  'storage.org_hint':
+    'Tila on koko organisaation yhteinen, ja sitä hallinnoi organisaation ylläpito.',
+  'storage.failed': 'Käytettyä tilaa ei voitu ladata.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Tiedot',
+  'sessions.close_rest': 'Sulje muut istunnot',
+  'sessions.close_rest_confirm':
+    'Avoimet istunnot: {total}. Kaikki suljetaan paitsi se, jota käytät nyt.',
+  'sessions.close_rest_done': 'Valmis: muut istunnot on suljettu.',
+  'sessions.close_rest_failed': 'Niitä ei suljettu. Muita yhä avoimia istuntoja: {count}',
+  'sessions.maybe_this': 'Näyttää olevan tämä selain',
+  'sessions.how': 'Kirjautumistapa',
+  'sessions.amr.org': 'Organisaatiosi',
+  'sessions.expires': 'Vanhenee',
+  'sessions.browser': 'Selain',
+  'devices.first_seen': 'Nähty ensimmäisen kerran',
+  'devices.last_seen': 'Nähty viimeksi',
+  'devices.forget_old': 'Unohda 90 päivää näkemättä olleet',
+  'devices.forget_old_confirm':
+    'Unohdettavat laitteet: {count}. Ne eivät ole enää luotettuja ja pyytävät taas kaksivaiheisen vahvistuksen.',
+  'devices.forget_old_kept': 'Säilyvät, koska ne muistuttavat tätä selainta: {device}',
+  'cleanup.working': 'Käynnissä: {done}/{total}',
+  'cleanup.done': 'Poistettu: {done}',
+  'cleanup.partial': 'Poistettu: {done}. Jäljellä: {left}.',
+  'cleanup.wait': 'Liian monta pyyntöä peräkkäin: voit jatkaa {seconds} s kuluttua.',
+  'cleanup.unknown': 'Vastausta ei tullut, joten emme tiedä, onnistuiko se.',
+  'cleanup.check': 'Tarkista uudelleen',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Peru 90 päivää käyttämättä olleet',
+  'app_passwords.revoke_old_confirm':
+    'Peruttavat salasanat: {count}. Niitä käyttävät sovellukset eivät enää saa yhteyttä.',
+  'connect.title': 'Yhteysasetukset',
+  'connect.hint':
+    'Mitä sovellus kysyy tämän salasanan lisäksi. Molemmat postipalvelimet käyttävät SSL/TLS-salausta.',
+  'connect.failed': 'Yhteysasetuksia ei voitu ladata.',
+  'connect.user': 'Osoitteesi (käyttäjänimi)',
+  'connect.imap_host': 'Saapuvan postin palvelin (IMAP)',
+  'connect.imap_port': 'Saapuvan postin portti',
+  'connect.smtp_host': 'Lähtevän postin palvelin (SMTP)',
+  'connect.smtp_port': 'Lähtevän postin portti',
+  'connect.caldav': 'Kalenteri (CalDAV)',
+  'connect.carddav': 'Yhteystiedot (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Palautuskoodeja jäljellä: {count}',
+  'security.codes.low': 'Pyydä uudet ennen kuin ne loppuvat.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Suodata tyypin mukaan',
+  'activity.filter.all': 'Kaikki',
+  'activity.new_ip': 'IP-osoite, jota ei ole aiemmin nähty tässä luettelossa',
+  'activity.export_hint': 'Rivejä: {count}, joissa päivämäärä, tapahtuma ja IP-osoite.',
+  'activity.csv.date': 'Päivämäärä',
+  'activity.csv.event': 'Tapahtuma',
+  'activity.export': 'Lataa .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'En ollut minä',
+  'notme.sessions': 'Aloita tästä: sisään päässyt kirjataan ulos ja vain oma istuntosi jää auki.',
+  'notme.devices':
+    'Merkitse ne, joita et tunnista: luotettu laite ohittaa kaksivaiheisen vahvistuksen.',
+  'notme.apps':
+    'Merkitse ne, joita et tunnista: ne avaavat postisi ilman kaksivaiheista vahvistusta, eikä salasanan vaihto peru niitä.',
+  'notme.second':
+    'Tarkista, että kaksivaiheinen vahvistus on käytössä ja että kaikki tässä näkyvä on sinun.',
+  'notme.elsewhere':
+    'Poistaminen ja muuttaminen tehdään kyseisessä osiossa. Kun palaat, jatkat tästä vaiheesta.',
+  'notme.password': 'Jätä tämä viimeiseksi: vaihto sulkee kaikki istunnot, myös tämän.',
+  'notme.remove': 'Poista merkityt',
 };

@@ -95,6 +95,9 @@ type SelectorEmoji struct {
 	T *i18n.Translator
 	// AlElegir recibe el emoji elegido: el glifo, o `:nombre:` si es de la organización.
 	AlElegir func(string)
+	// Recientes son los usados hace poco: van arriba, solo sin buscar (buscando, lo que se
+	// quiere es el resultado).
+	Recientes []string
 	// EnHoja: va en la hoja del teléfono; la rejilla no lleva tope de alto.
 	EnHoja bool
 	// AlElegirImagen abre el selector del sistema y da la ruta elegida; AlSubir sube un
@@ -167,7 +170,9 @@ func (s *SelectorEmoji) Buscar(q string) {
 
 // montar pone la caja, la rejilla (o «Sin resultados») y el nombre del activo.
 func (s *SelectorEmoji) montar() {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	cosas := []fyne.CanvasObject{s.caja, hueco(tema.Espacio(2))} // `mb-2`
+	cosas = append(cosas, s.seccionRecientes(v)...)
 	// La rejilla, a su alto hasta el `max-h-56`: `container.Scroll` pide muy poco.
 	// En la hoja, sin tope (`max-md:max-h-none`): la desplaza el diálogo entero, no un
 	// segundo desplazador dentro.
@@ -181,7 +186,6 @@ func (s *SelectorEmoji) montar() {
 	} else {
 		cosas = append(cosas, s.desplaza, hueco(tema.Espacio(1)), s.nombre) // `mt-1`
 	}
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	cosas = append(cosas, s.seccionPropios(v)...)
 	if s.AlSubir != nil {
 		cosas = append(cosas, s.seccionSubir(v)...)
@@ -191,6 +195,29 @@ func (s *SelectorEmoji) montar() {
 	s.columna.Refresh()
 	s.Refresh()
 }
+
+// seccionRecientes es una fila con los usados hace poco y su filete debajo.
+func (s *SelectorEmoji) seccionRecientes(v tema.Variante) []fyne.CanvasObject {
+	if s.caja.Texto() != "" || len(s.Recientes) == 0 {
+		return nil
+	}
+	fila := container.New(&rejillaEmoji{})
+	for _, e := range s.Recientes[:min(len(s.Recientes), ColumnasEmoji)] {
+		c := &celdaEmoji{s: s, i: fueraDeLaRejilla, glifo: e}
+		c.ExtendBaseWidget(c)
+		fila.Add(c)
+	}
+	filete := canvas.NewRectangle(tema.Color("border", v))
+	filete.SetMinSize(fyne.NewSize(0, tema.Borde))
+	return []fyne.CanvasObject{
+		container.NewBorder(nil, nil, sangria(tema.Espacio(1)), nil,
+			ui.NuevoRotulo(s.T.T("emoji.recent", nil), escalonMeta, ui.Medio, "text-subtle")),
+		hueco(tema.Espacio(1)), fila, hueco(tema.Espacio(2)), filete, hueco(tema.Espacio(2)),
+	}
+}
+
+// fueraDeLaRejilla es el índice de una celda que no recorren las flechas.
+const fueraDeLaRejilla = -1
 
 // pintarActivo es el `bg-selected` del activo y su «:nombre:» debajo.
 func (s *SelectorEmoji) pintarActivo() {
@@ -369,14 +396,27 @@ var (
 )
 
 func (c *celdaEmoji) AccessibilityLabel() string {
+	if c.i == fueraDeLaRejilla {
+		return c.glifo
+	}
 	return c.s.resultados[c.i].Nombres[0]
 }
 func (c *celdaEmoji) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
-func (c *celdaEmoji) Tapped(*fyne.PointEvent) { c.s.Elegir(c.i) }
+func (c *celdaEmoji) Tapped(*fyne.PointEvent) {
+	if c.i != fueraDeLaRejilla {
+		c.s.Elegir(c.i)
+	} else if c.s.AlElegir != nil {
+		c.s.AlElegir(c.glifo)
+	}
+}
 
 func (c *celdaEmoji) MouseIn(*desktop.MouseEvent) {
 	c.encima = true
+	if c.i == fueraDeLaRejilla {
+		c.Refresh()
+		return
+	}
 	c.s.activo = c.i // `onMouseEnter={() => setActive(i)}`
 	c.s.pintarActivo()
 }
@@ -445,8 +485,10 @@ func (sa *Sala) AbrirEmojis(disparador fyne.CanvasObject, al func(string)) {
 		} else {
 			m.Cerrar()
 		}
+		sa.anotarEmoji(e)
 		al(e)
 	})
+	s.Recientes = sa.extras.Recientes
 	if _, ok := sa.S.(EmojiPropio); ok && sa.ElegirFicheros != nil {
 		s.AlSubir = sa.subirEmojiOrg
 		s.AlElegirImagen = func(al func(string)) {

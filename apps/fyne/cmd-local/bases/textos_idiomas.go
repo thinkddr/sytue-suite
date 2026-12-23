@@ -29,8 +29,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"de": {
 		"migrar":       "Datenbanken werden aktualisiert",
-		"migrar.texto": "Sytue Bases verschiebt deine Datenbanken in den neuen, schnelleren Speicher. Das passiert nur einmal, und der alte Speicher bleibt erhalten.",
-		"migrar.fallo": "Deine Datenbanken konnten nicht in den neuen Speicher verschoben werden. Sie sind unverändert; beim nächsten Öffnen von Sytue Bases wird es erneut versucht.",
+		"migrar.texto": "Sytue Bases verschiebt Ihre Datenbanken in den neuen, schnelleren Speicher. Das passiert nur einmal, und der alte Speicher bleibt erhalten.",
+		"migrar.fallo": "Ihre Datenbanken konnten nicht in den neuen Speicher verschoben werden. Sie sind unverändert; beim nächsten Öffnen von Sytue Bases wird es erneut versucht.",
 	},
 	"el": {
 		"migrar":       "Ενημέρωση των βάσεων",
@@ -39,8 +39,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"et": {
 		"migrar":       "Andmebaaside uuendamine",
-		"migrar.texto": "Sytue Bases tõstab sinu andmebaasid uude, kiiremasse hoidlasse. See juhtub ainult üks kord ja vana hoidla jääb alles.",
-		"migrar.fallo": "Sinu andmebaase ei õnnestunud uude hoidlasse tõsta. Need on endised; Sytue Basesi järgmisel avamisel proovitakse uuesti.",
+		"migrar.texto": "Sytue Bases tõstab teie andmebaasid uude, kiiremasse hoidlasse. See juhtub ainult üks kord ja vana hoidla jääb alles.",
+		"migrar.fallo": "Teie andmebaase ei õnnestunud uude hoidlasse tõsta. Need on endised; Sytue Basesi järgmisel avamisel proovitakse uuesti.",
 	},
 	"fi": {
 		"migrar":       "Tietokantoja päivitetään",
@@ -64,8 +64,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"hu": {
 		"migrar":       "Az adatbázisok frissítése",
-		"migrar.texto": "A Sytue Bases áthelyezi az adatbázisaidat az új, gyorsabb tárhelyére. Ez csak egyszer történik meg, és a régi tárhely megmarad.",
-		"migrar.fallo": "Az adatbázisaidat nem sikerült áthelyezni az új tárhelyre. Úgy maradtak, ahogy voltak; a Sytue Bases következő megnyitásakor újra megpróbálja.",
+		"migrar.texto": "A Sytue Bases áthelyezi az adatbázisait az új, gyorsabb tárhelyére. Ez csak egyszer történik meg, és a régi tárhely megmarad.",
+		"migrar.fallo": "Az adatbázisait nem sikerült áthelyezni az új tárhelyre. Úgy maradtak, ahogy voltak; a Sytue Bases következő megnyitásakor újra megpróbálja.",
 	},
 	"is": {
 		"migrar":       "Uppfærir gagnagrunnana",
@@ -114,8 +114,8 @@ var traducciones = map[i18n.Locale]map[string]string{
 	},
 	"ro": {
 		"migrar":       "Se actualizează bazele",
-		"migrar.texto": "Sytue Bases îți mută bazele în noul său spațiu de stocare, mai rapid. Se întâmplă o singură dată, iar spațiul vechi se păstrează.",
-		"migrar.fallo": "Bazele tale nu au putut fi mutate în noul spațiu de stocare. Au rămas cum erau; se va încerca din nou când deschizi Sytue Bases.",
+		"migrar.texto": "Sytue Bases vă mută bazele în noul său spațiu de stocare, mai rapid. Se întâmplă o singură dată, iar spațiul vechi se păstrează.",
+		"migrar.fallo": "Bazele dumneavoastră nu au putut fi mutate în noul spațiu de stocare. Au rămas cum erau; se va încerca din nou când deschideți Sytue Bases.",
 	},
 	"sk": {
 		"migrar":       "Aktualizácia databáz",

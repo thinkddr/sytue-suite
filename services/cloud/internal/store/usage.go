@@ -141,7 +141,7 @@ func (s *Store) SummarizeUsage(ctx context.Context, from, to time.Time) ([]Usage
 		rows, err := tx.Query(ctx, `
 			SELECT metric, sum(quantity) AS total, coalesce(max(unit), '') AS unit
 			FROM usage_records
-			WHERE tenant=$1 AND period_from >= $2 AND period_from < $3
+			WHERE tenant=$1 AND period_from >= $2 AND period_from < $3 AND `+sinVisitasSQL+`
 			GROUP BY metric ORDER BY metric`, t.Slug, from, to)
 		if err != nil {
 			return fmtErr("agregar uso", err)
@@ -170,7 +170,7 @@ func (s *Store) ListUsage(ctx context.Context, from, to time.Time, limit int) ([
 		rows, err := tx.Query(ctx, `
 			SELECT id, tenant, project_id, metric, quantity, unit, period_from, period_to, created_at
 			FROM usage_records
-			WHERE tenant=$1 AND period_from >= $2 AND period_from < $3
+			WHERE tenant=$1 AND period_from >= $2 AND period_from < $3 AND `+sinVisitasSQL+`
 			ORDER BY period_from DESC LIMIT $4`, t.Slug, from, to, limit)
 		if err != nil {
 			return fmtErr("listar uso", err)

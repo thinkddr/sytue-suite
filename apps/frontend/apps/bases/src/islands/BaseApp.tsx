@@ -9,29 +9,41 @@
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  anotar,
   Avatar,
+  BulkActionBar,
   Button,
   CardIcon,
   cx,
+  deshacer,
   Dropdown,
+  enCampoDeTexto,
   esAtajoDeApp,
+  haySuperposicionAbierta,
   Icon,
   IconButton,
   marcarAppLista,
   MenuItem,
   MenuSeparator,
+  nuevoHistorial,
+  rehacer,
+  sePuedeDeshacer,
+  sePuedeRehacer,
   ShortcutsModal,
   Skeleton,
   Tabs,
   useConfirm,
   usePrompt,
   useUltimo,
+  type Historial,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { HttpError } from '@sytue/api-clients';
 import type {
+  BasesAttachment,
   BasesBase,
+  BasesCellResult,
   BasesField,
   BasesNewField,
   BasesPresence,
@@ -53,11 +65,17 @@ import {
   DialogoRenombrarCampo,
   DialogoVarios,
 } from '../components/Dialogos.js';
+import { useChoques, type Choque } from '../components/Choques.js';
 import { DialogoCompartir } from '../components/DialogoCompartir.js';
 import { DialogoAdjuntos } from '../components/DialogoAdjuntos.js';
 import { DialogoConexiones } from '../components/DialogoConexiones.js';
+import { DialogoAnadirCsv } from '../components/DialogoAnadirCsv.js';
+import { DialogoDuplicarTabla } from '../components/DialogoDuplicarTabla.js';
+import { DialogoGrafico } from '../components/DialogoGrafico.js';
 import { DialogoVista } from '../components/DialogoVista.js';
 import { FichaRegistro } from '../components/FichaRegistro.js';
+import type { CrearEnlazado } from '../components/ListaDeVarios.js';
+import { AvanceDeLote, DialogoValorEnLote } from '../components/Lotes.js';
 import { BarraLectura } from '../components/BarraLectura.js';
 import { Marco } from '../components/Marco.js';
 import { PanelActividad, DialogoDescripcion } from '../components/PanelActividad.js';
@@ -69,11 +87,14 @@ import { VacioGuiado } from '../components/VacioGuiado.js';
 import { esRecorte, vacioDe } from '../lib/vacios.js';
 import { Tablero } from '../components/Tablero.js';
 import { Galeria } from '../components/Galeria.js';
-import { datosDeColumna } from '../lib/vistas.js';
+import { camposVisibles, datosDeColumna } from '../lib/vistas.js';
 import { useT } from '../i18n/index.js';
 import { cliente, mensajeDeError } from '../lib/api.js';
 import { tonoDeBase } from '../lib/aspecto.js';
-import { registroDelEnlace } from '../lib/comentarios.js';
+import { alReves, mismoValor, valorDeCelda, type CambioDeCelda } from '../lib/celdas.js';
+import { consultaDeRegistro, registroDelEnlace } from '../lib/comentarios.js';
+import { CopiaAMedias, copiaDeRegistro, copiarEsquema, type MapaDeIds } from '../lib/copiar.js';
+import { admiteDefecto } from '../lib/defectos.js';
 import { moverCampo as moverCampoEn } from '../lib/esquema.js';
 import { hayCambios } from '../lib/ficha.js';
 import {
@@ -85,7 +106,23 @@ import {
   opcionesDeLectura,
   type Lectura,
 } from '../lib/lectura.js';
-import { CLAVE_PIE } from '../lib/resumen.js';
+import { camposRepartibles, todosLosRegistros } from '../lib/grafico.js';
+import { esDeLaFila, reintentar } from '../lib/lote.js';
+import type { CambioDeFila } from '../lib/rango.js';
+import {
+  alternarEn,
+  conEntrada,
+  generalesDe,
+  guardarBase,
+  guardarGenerales,
+  guardarTabla,
+  leerBase,
+  leerGenerales,
+  leerTabla,
+  tablaDe,
+  type RecuerdosTabla,
+} from '../lib/recuerdos.js';
+import { useLote } from '../lib/useLote.js';
 import { gruposDeAtajos } from '../lib/atajos.js';
 import { MAX_OPCIONES_ENLACE, PAGINA } from '../lib/limites.js';
 import { errorDeAdjunto, MAX_BYTES_ADJUNTO } from '../lib/adjuntos.js';
@@ -109,6 +146,7 @@ import {
   type Ventanas,
 } from '../lib/ventanas.js';
 import {
+  datosDeNombre,
   etiquetaDeRegistro,
   enlacesDe,
   puedeComentar,
@@ -134,8 +172,24 @@ type Dialogo =
   | { tipo: 'scripts' }
   | { tipo: 'actividad' }
   | { tipo: 'descripcion' }
+  | { tipo: 'duplicarTabla' }
+  | { tipo: 'anadirCsv' }
+  | { tipo: 'grafico' }
+  | { tipo: 'valorEnLote' }
   | { tipo: 'varios'; registro: BasesRecord; campo: BasesField }
   | { tipo: 'adjuntos'; registro: string; campo: BasesField };
+
+/**
+ * La ficha abierta: el registro TAL COMO SE ABRIÓ (lo que se guarda se compara con él, no
+ * con el de ahora) y si se acaba de añadir. Con `tabla`, es de otra tabla: un registro
+ * enlazado, que al cerrarse devuelve a la ficha desde la que se abrió (`volver`).
+ */
+interface Ficha {
+  registro: BasesRecord;
+  nuevo: boolean;
+  tabla?: BasesTable;
+  volver?: Ficha;
+}
 
 export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Element {
   const t = useT(locale);
@@ -170,11 +224,12 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   const [recalculando, setRecalculando] = useState(false);
   const [vistas, setVistas] = useState<BasesView[]>([]);
   /**
-   * El pie con los totales de la vista: si está encendido (por persona y navegador, en
-   * `localStorage`) y lo último que contó el servicio. Apagado por defecto, porque cada
-   * cuenta es una pasada por la tabla entera.
+   * El pie con los totales de la vista: si está encendido (por persona y navegador) y lo
+   * último que contó el servicio. Apagado por defecto, porque cada cuenta es una pasada
+   * por la tabla entera.
    */
-  const [conPie, setConPie] = useState(false);
+  const [generales, setGenerales] = useState(() => generalesDe(null));
+  const conPie = generales.pie;
   const [resumen, setResumen] = useState<BasesSummary | null>(null);
   /** La hoja de atajos de teclado («?»). */
   const [verAtajos, setVerAtajos] = useState(false);
@@ -187,12 +242,25 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   const turnos = useMemo(crearTurnos, []);
   const selectorVistaId = useId();
   /** El registro cuyos comentarios están abiertos en el panel lateral. */
-  const [comentando, setComentando] = useState<{ id: string; nombre: string } | null>(null);
-  /**
-   * La ficha abierta: el registro TAL COMO SE ABRIÓ (lo que se guarda se compara con él,
-   * no con el de ahora) y si se acaba de añadir.
-   */
-  const [ficha, setFicha] = useState<{ registro: BasesRecord; nuevo: boolean } | null>(null);
+  const [comentando, setComentando] = useState<{
+    id: string;
+    nombre: string;
+    rol?: BasesTable['role'];
+  } | null>(null);
+  const [ficha, setFicha] = useState<Ficha | null>(null);
+  /** Por qué no se pudo hacer algo desde la ficha: la página de detrás no se ve. */
+  const [errorFicha, setErrorFicha] = useState('');
+  /** Lo que este dispositivo recuerda de la tabla: anchos, color, cálculos y lo plegado. */
+  const [ajustes, setAjustes] = useState<RecuerdosTabla>(() => tablaDe(null));
+  /** Las filas marcadas para hacer algo con todas a la vez. */
+  const [marcadas, setMarcadas] = useState<ReadonlySet<string>>(new Set());
+  /** Los cambios de celda que se pueden deshacer: cada paso, las celdas que tocó. */
+  const [historial, setHistorial] = useState<Historial<CambioDeCelda[]>>(nuevoHistorial);
+  const { lote, conLote, parar, balance } = useLote(t);
+  /** Cómo acabó un trabajo de muchas filas. Va aparte de `error`, que una recarga limpia. */
+  const [aviso, setAviso] = useState('');
+  /** El enlace a un registro con el que se entró se atiende una vez, no en cada recarga. */
+  const enlaceAtendidoRef = useRef(false);
   /** Tiempo real: quién más está, si el flujo está caído y si se ha perdido el acceso. */
   const [presentes, setPresentes] = useState<BasesPresence[]>([]);
   const [sinConexion, setSinConexion] = useState(false);
@@ -202,6 +270,8 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   /** Esta pestaña, y las operaciones de celda que ha lanzado (su eco no se vuelve a pedir). */
   const [conn] = useState(idAleatorio);
   const propiasRef = useRef(new Set<string>());
+  /** Lo último que ha escrito esta pestaña en cada celda (`registro:campo`). */
+  const escritoRef = useRef(new Map<string, BasesValue>());
   const celdaConFocoRef = useRef<{ registro: string; campo: string } | null>(null);
 
   const tabla = tablas.find((x) => x.id === activa);
@@ -212,16 +282,44 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   // invitada de fuera (`host_org`) o con acceso solo a alguna tabla no los usa.
   const puedeScripts = Boolean(rolBase) && !base?.host_org;
 
+  /** Las opciones y los nombres de los campos de enlace: los registros de cada destino. */
+  const cargarOpciones = useCallback(async (deCampos: BasesField[]): Promise<void> => {
+    const destinos = deCampos.flatMap((c) => (c.kind === 'link' ? (c.link_table_id ?? []) : []));
+    for (const dest of new Set(destinos)) {
+      const otra = await cliente().listRecords(dest, { limit: MAX_OPCIONES_ENLACE });
+      const lista = otra.records.map((r) => ({
+        id: r.id,
+        etiqueta: etiquetaDeRegistro(otra.fields, r),
+      }));
+      setOpciones((o) => ({ ...o, [dest]: lista }));
+      setEtiquetas((m) => ({ ...m, [dest]: new Map(lista.map((x) => [x.id, x.etiqueta])) }));
+    }
+  }, []);
+
   const cargarEstructura = useCallback(async () => {
+    // La tabla abierta, si sigue ahí; al entrar, la última que se miró en esta base.
+    const alElegir =
+      (ts: BasesTable[]) =>
+      (a: string): string =>
+        [a, leerBase(user.id, baseId).tabla].find((id) => ts.some((x) => x.id === id)) ??
+        ts[0]?.id ??
+        '';
     try {
       const [b, ts] = await Promise.all([cliente().getBase(baseId), cliente().listTables(baseId)]);
       setBase(b);
       setTablas(ts);
-      // Un aviso de comentario trae la tabla y el registro: se abre ahí, con su hilo.
-      const enlace = registroDelEnlace(window.location.search);
+      // Un enlace a un registro manda sobre lo recordado: el de un aviso de comentario
+      // abre su hilo; el que se copia de una ficha, la ficha.
+      const enlace = enlaceAtendidoRef.current ? null : registroDelEnlace(window.location.search);
+      enlaceAtendidoRef.current = true;
       const pedida = enlace && ts.some((x) => x.id === enlace.tabla) ? enlace : null;
-      setActiva((a) => pedida?.tabla ?? (ts.some((x) => x.id === a) ? a : (ts[0]?.id ?? '')));
-      if (pedida) setComentando((c) => c ?? { id: pedida.registro, nombre: '' });
+      setActiva(pedida ? pedida.tabla : alElegir(ts));
+      if (pedida?.ficha) {
+        cliente()
+          .getRecord(pedida.registro)
+          .then((registro) => setFicha({ registro, nuevo: false }))
+          .catch(() => setAviso(t('record.linkGone')));
+      } else if (pedida) setComentando((c) => c ?? { id: pedida.registro, nombre: '' });
       setError('');
     } catch (e) {
       // Quien solo accede a alguna tabla no puede leer la base (404): se queda con las tablas.
@@ -229,7 +327,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
         try {
           const ts = await cliente().listTables(baseId);
           setTablas(ts);
-          setActiva((a) => (ts.some((x) => x.id === a) ? a : (ts[0]?.id ?? '')));
+          setActiva(alElegir(ts));
           setBase({
             id: baseId,
             name: '',
@@ -246,7 +344,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
       }
       setError(mensajeDeError(e, t));
     }
-  }, [baseId, t]);
+  }, [baseId, user.id, t]);
 
   useEffect(() => {
     void cargarEstructura().finally(() => setCargando(false));
@@ -291,17 +389,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
           );
           return;
         }
-        // Etiquetas y opciones de los campos de enlace: los registros de la tabla destino.
-        for (const c of pag.fields.filter((f) => f.kind === 'link' && f.link_table_id)) {
-          const dest = c.link_table_id!;
-          const otra = await cliente().listRecords(dest, { limit: MAX_OPCIONES_ENLACE });
-          const lista = otra.records.map((r) => ({
-            id: r.id,
-            etiqueta: etiquetaDeRegistro(otra.fields, r),
-          }));
-          setOpciones((o) => ({ ...o, [dest]: lista }));
-          setEtiquetas((m) => ({ ...m, [dest]: new Map(lista.map((x) => [x.id, x.etiqueta])) }));
-        }
+        await cargarOpciones(pag.fields);
       } catch (e) {
         if (!turnos.vigente(turno)) return; // el fallo de una lectura ya dejada atrás
         // El cursor es del orden de la vista: si la vista cambió, se vuelve a empezar.
@@ -310,18 +398,12 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
         setError(mensajeDeError(e, t));
       }
     },
-    [t, turnos, lecturaRef],
+    [t, turnos, lecturaRef, cargarOpciones],
   );
 
-  // Si el pie de totales estaba encendido: se lee al montar, no al pintar en el servidor,
-  // para que la primera pintura del servidor y la del navegador coincidan.
-  useEffect(() => {
-    try {
-      setConPie(localStorage.getItem(CLAVE_PIE) === '1');
-    } catch {
-      /* sin almacenamiento: apagado */
-    }
-  }, []);
+  // Lo recordado se lee al montar, no al pintar en el servidor, para que la primera
+  // pintura del servidor y la del navegador coincidan.
+  useEffect(() => setGenerales(leerGenerales(user.id)), [user.id]);
 
   // El pie se pide al servicio con lo mismo que la rejilla (vista, búsqueda, día), y otra
   // vez cuando cambian los registros cargados: una celda editada mueve la suma. Con un
@@ -365,18 +447,60 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
     return () => window.removeEventListener('keydown', alPulsar);
   }, []);
 
-  // Al cambiar de tabla: sus vistas guardadas, y se vuelve a «todos los registros».
+  // Al cambiar de tabla: sus vistas guardadas, y se vuelve a la última que se miró en
+  // ella. Si esa vista ya no está, a «todos los registros».
   useEffect(() => {
-    setFicha(null);
-    setVistaId('');
+    // La que abre un enlace es de la tabla a la que se va: esa se queda.
+    setFicha((f) => (f?.registro.table_id === activa ? f : null));
+    setVistaId(activa ? (leerBase(user.id, baseId).vistas[activa] ?? '') : '');
     setLectura(SIN_LECTURA);
     setVistas([]);
+    setHistorial(nuevoHistorial());
+    setAjustes(leerTabla(user.id, activa));
     if (!activa) return;
+    let vigente = true;
+    const poner = (vs: BasesView[]): void => {
+      if (!vigente) return;
+      setVistas(vs);
+      setVistaId((v) => (vs.some((x) => x.id === v) ? v : ''));
+    };
     cliente()
       .listViews(activa)
-      .then(setVistas)
-      .catch(() => setVistas([]));
-  }, [activa]);
+      .then(poner)
+      .catch(() => poner([]));
+    return () => {
+      vigente = false;
+    };
+  }, [activa, baseId, user.id]);
+
+  // Lo marcado es de lo que se está viendo: con otra vista o búsqueda se empieza de cero.
+  useEffect(() => setMarcadas(new Set()), [activa, vistaId, lectura]);
+
+  /** Cambia de tabla o de vista por decisión de la persona, y lo recuerda para la próxima. */
+  function verTabla(id: string): void {
+    setActiva(id);
+    guardarBase(user.id, baseId, { ...leerBase(user.id, baseId), tabla: id });
+  }
+  function verVista(id: string): void {
+    setVistaId(id);
+    const b = leerBase(user.id, baseId);
+    guardarBase(user.id, baseId, {
+      tabla: activa,
+      vistas: conEntrada(b.vistas, activa, id || undefined),
+    });
+  }
+  function ajustar(parcial: Partial<RecuerdosTabla>): void {
+    const nuevos = { ...ajustes, ...parcial };
+    setAjustes(nuevos);
+    guardarTabla(user.id, activa, nuevos);
+  }
+  const plegadas = ajustes.plegadas[vistaId] ?? [];
+  const plegar = (valor: string): void => {
+    const lista = alternarEn(plegadas, valor);
+    ajustar({
+      plegadas: conEntrada(ajustes.plegadas, vistaId, lista.length > 0 ? lista : undefined),
+    });
+  };
 
   useEffect(() => {
     if (!activa) {
@@ -388,44 +512,256 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
     void cargarRegistros(activa, vistaId);
   }, [activa, vistaId, lectura, cargarRegistros]);
 
+  /** Lo que se mira ahora, para lo que contesta más tarde: un lote largo, el tiempo real. */
+  const enVivoRef = useRef({
+    activa,
+    vistaId,
+    hayMas,
+    comentando,
+    cargarEstructura,
+    cargarRegistros,
+  });
+  useEffect(() => {
+    enVivoRef.current = { activa, vistaId, hayMas, comentando, cargarEstructura, cargarRegistros };
+  });
+
   /**
-   * Escribe UNA celda (o los enlaces de un campo) como operación con identificador: no
-   * pide la versión del registro, así que dos personas en celdas distintas no se
-   * estorban; en la misma gana quien escribe después y se le avisa de que ha pisado algo.
+   * Los campos de la tabla de un registro, no los de la rejilla: el enlace a uno abre su
+   * ficha antes de que la rejilla haya cargado los suyos, y una ficha que nace sin campos
+   * guardaría vacío lo que no llegó a enseñar.
    */
+  const camposDe = (r: BasesRecord): BasesField[] =>
+    tablas.find((x) => x.id === r.table_id)?.fields ?? campos;
+  const { elegir, dialogo: dialogoChoque } = useChoques(t, camposDe, etiquetas);
+
+  /**
+   * Escribe celdas de un registro, una a una, como operaciones con identificador: no
+   * piden la versión del registro, así que dos personas en celdas distintas no se
+   * estorban. En la misma, el servicio no pisa lo que `r` no tenía: esa vuelve en `chocan`.
+   * Devuelve además cómo queda el registro, lo que se puede deshacer y el fallo que lo
+   * paró, si lo hubo. `pisado` es de un servicio anterior, que escribe igual: no se puede
+   * deshacer, porque no traería lo de la otra persona.
+   */
+  async function escribir(
+    r: BasesRecord,
+    data: Record<string, BasesValue>,
+    links: Record<string, string[]> = {},
+  ): Promise<{
+    registro: BasesRecord;
+    paso: CambioDeCelda[];
+    chocan: Choque[];
+    pisado: boolean;
+    error: unknown;
+  }> {
+    const out = {
+      registro: r,
+      paso: [] as CambioDeCelda[],
+      chocan: [] as Choque[],
+      pisado: false,
+      error: null as unknown,
+    };
+    const celdas = [
+      ...Object.entries(data).map(([campo, despues]) => ({ campo, enlace: false, despues })),
+      ...Object.entries(links).map(([campo, despues]) => ({ campo, enlace: true, despues })),
+    ];
+    try {
+      for (const { campo, enlace, despues } of celdas) {
+        const clave = `${r.id}:${campo}`;
+        const enviar = (expected: BasesValue): Promise<BasesCellResult> => {
+          const op = idAleatorio();
+          propiasRef.current.add(op);
+          const celda = enlace ? { links: despues as string[] } : { value: despues };
+          return reintentar(() => cliente().writeCell(r.id, campo, { ...celda, expected }, op));
+        };
+        let antes = valorDeCelda(r, campo, enlace);
+        let res = await enviar(antes);
+        let hay = valorDeCelda(res.record, campo, enlace);
+        // Si lo que hay lo ha escrito esta pestaña, no choca con nadie: `r` es de antes de
+        // que volviera la respuesta (la misma celda dos veces seguidas, con una red lenta).
+        const mio = escritoRef.current.get(clave);
+        if (res.rejected && mio !== undefined && mismoValor(mio, hay, enlace)) {
+          antes = hay;
+          res = await enviar(antes);
+          hay = valorDeCelda(res.record, campo, enlace);
+        }
+        out.registro = res.record;
+        setRegistros((rs) => rs.map((x) => (x.id === r.id ? res.record : x)));
+        if (res.rejected) {
+          out.chocan.push({ registro: res.record, campo, enlace, mio: despues });
+          continue;
+        }
+        escritoRef.current.set(clave, hay);
+        if (res.conflict) out.pisado = true;
+        else out.paso.push({ registro: r.id, campo, enlace, antes, despues: hay });
+      }
+    } catch (e) {
+      out.error = e ?? new Error();
+    }
+    return out;
+  }
+
+  /** Apunta un paso que se puede deshacer. */
+  const apuntar = (paso: CambioDeCelda[]): void => {
+    if (paso.length > 0) setHistorial((h) => anotar(h, paso));
+  };
+
+  /**
+   * Pregunta con cuál quedarse en las celdas que otra persona ha cambiado. Lo mío se escribe
+   * sobre lo que se acaba de enseñar: si ha vuelto a cambiar, se vuelve a preguntar. Las dos
+   * respuestas se apuntan, así que deshacer trae la otra. Devuelve el fallo, si lo hubo.
+   */
+  async function resolver(chocan: Choque[]): Promise<unknown> {
+    while (chocan.length > 0) {
+      if (!(await elegir(chocan))) {
+        apuntar(
+          chocan.map(({ registro: r, campo, enlace, mio }) => ({
+            registro: r.id,
+            campo,
+            enlace,
+            antes: mio,
+            despues: valorDeCelda(r, campo, enlace),
+          })),
+        );
+        return null;
+      }
+      const otraVez: Choque[] = [];
+      const paso: CambioDeCelda[] = [];
+      let error: unknown = null;
+      for (const { registro: r, campo, enlace, mio } of chocan) {
+        const x = enlace
+          ? await escribir(r, {}, { [campo]: mio as string[] })
+          : await escribir(r, { [campo]: mio });
+        paso.push(...x.paso);
+        otraVez.push(...x.chocan);
+        error ??= x.error;
+        if (x.error && !esDeLaFila(x.error)) break; // sin red o sin sesión fallarían todas
+      }
+      apuntar(paso);
+      if (error) return error;
+      chocan = otraVez;
+    }
+    return null;
+  }
+
+  /** Escribe celdas de un registro, preguntando en las que chocan con otra persona. */
+  async function guardar(
+    r: BasesRecord,
+    data: Record<string, BasesValue>,
+    links?: Record<string, string[]>,
+  ): Promise<unknown> {
+    const x = await escribir(r, data, links);
+    apuntar(x.paso);
+    if (x.pisado) setEstado(t('rt.overwrote'));
+    return (await resolver(x.chocan)) ?? x.error;
+  }
+
   async function cambiar(
     r: BasesRecord,
     data: Record<string, BasesValue>,
     links?: Record<string, string[]>,
   ): Promise<string | null> {
-    try {
-      let pisado = false;
-      const escribir = async (
-        campo: string,
-        celda: { value?: BasesValue; links?: string[]; expected?: BasesValue },
-      ): Promise<void> => {
-        const op = idAleatorio();
-        propiasRef.current.add(op);
-        const res = await cliente().writeCell(r.id, campo, celda, op);
-        pisado = pisado || res.conflict;
-        setRegistros((rs) => rs.map((x) => (x.id === r.id ? res.record : x)));
-      };
-      for (const [campo, valor] of Object.entries(data))
-        await escribir(campo, { value: valor, expected: r.data[campo] ?? null });
-      for (const [campo, ids] of Object.entries(links ?? {}))
-        await escribir(campo, { links: ids, expected: r.links[campo] ?? [] });
-      if (pisado) setEstado(t('rt.overwrote'));
-      return null;
-    } catch (e) {
-      return mensajeDeError(e, t);
-    }
+    const error = await guardar(r, data, links);
+    return error ? mensajeDeError(error, t) : null;
   }
+
+  /** Cambia celdas de muchas filas (pegar, rellenar, un valor para todas): un solo paso. */
+  async function cambiarVarios(cambios: CambioDeFila[]): Promise<string | null> {
+    const enTabla = activa;
+    const paso: CambioDeCelda[] = [];
+    const chocan: Choque[] = [];
+    let pisado = false;
+    const r = await conLote(t('batch.saving'), cambios, async ({ registro, datos }) => {
+      const x = await escribir(registro, datos);
+      paso.push(...x.paso);
+      chocan.push(...x.chocan);
+      pisado = pisado || x.pisado;
+      if (x.error) throw x.error as Error;
+    });
+    // La historia es de la tabla que se mira: si se ha cambiado a otra, ya empezó de cero.
+    if (enVivoRef.current.activa === enTabla) apuntar(paso);
+    if (pisado) setEstado(t('rt.overwrote'));
+    const error = await resolver(chocan);
+    return balance(r) ?? (error ? mensajeDeError(error, t) : null);
+  }
+
+  /**
+   * Deshace o rehace el último paso, celda a celda. Una celda que alguien ha cambiado
+   * después se deja como está, y se dice: lo mío ya no es lo que hay en ella.
+   */
+  async function moverHistoria(sentido: 'deshacer' | 'rehacer'): Promise<void> {
+    const atras = sentido === 'deshacer';
+    const paso = (atras ? historial.pasado : historial.futuro).at(-1);
+    if (!paso || lote || !puedeEditar || sinAcceso) return;
+    setAviso('');
+    let saltadas = 0;
+    let deOtra = false;
+    let pisado = false;
+    // Cada registro se pide al servicio: lo de la pantalla puede ir por detrás de lo que
+    // otra persona acaba de escribir.
+    const ahora = new Map<string, BasesRecord>();
+    const r = await conLote(
+      t(atras ? 'history.undo' : 'history.redo'),
+      atras ? alReves(paso) : paso,
+      async (c) => {
+        const actual =
+          ahora.get(c.registro) ?? (await reintentar(() => cliente().getRecord(c.registro)));
+        ahora.set(c.registro, actual);
+        deOtra ||= actual.table_id !== activa;
+        if (!mismoValor(valorDeCelda(actual, c.campo, c.enlace), c.antes, c.enlace)) {
+          saltadas++;
+          setRegistros((rs) => rs.map((y) => (y.id === actual.id ? actual : y)));
+          return;
+        }
+        const x = c.enlace
+          ? await escribir(actual, {}, { [c.campo]: c.despues as string[] })
+          : await escribir(actual, { [c.campo]: c.despues });
+        ahora.set(c.registro, x.registro);
+        // Cambiada entre leerla y escribirla: se deja como está, igual que las de arriba.
+        saltadas += x.chocan.length;
+        pisado ||= x.pisado;
+        if (x.error) throw x.error as Error;
+      },
+    );
+    const mal = balance(r);
+    // Lo escrito en la ficha de un registro enlazado: su nombre se lee en esta tabla.
+    if (deOtra) await cargarRegistros(activa, vistaId);
+    // Sin red o sin sesión no se ha movido nada: el paso se queda para volver a intentarlo.
+    if (r.hechas > 0 || esDeLaFila(r.error))
+      setHistorial((h) => (atras ? deshacer(h, paso) : rehacer(h, paso))?.historial ?? h);
+    if (mal || saltadas > 0)
+      setAviso(
+        [mal, saltadas > 0 ? t('history.skipped', { n: saltadas }) : ''].filter(Boolean).join(' '),
+      );
+    else setEstado(t(pisado ? 'rt.overwrote' : 'grid.saved'));
+  }
+  const moverHistoriaRef = useUltimo(moverHistoria);
+
+  // Ctrl/⌘+Z y sus dos «rehacer». Escribiendo en un campo son del campo, y con un diálogo
+  // delante, de nadie.
+  useEffect(() => {
+    const alPulsar = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
+      if (enCampoDeTexto(e.target) || haySuperposicionAbierta()) return;
+      const tecla = e.key.toLowerCase();
+      const atras = tecla === 'z' && !e.shiftKey;
+      if (!atras && !(tecla === 'z' && e.shiftKey) && !(tecla === 'y' && !e.shiftKey)) return;
+      e.preventDefault();
+      void moverHistoriaRef.current(atras ? 'deshacer' : 'rehacer');
+    };
+    window.addEventListener('keydown', alPulsar);
+    return () => window.removeEventListener('keydown', alPulsar);
+  }, [moverHistoriaRef]);
+
+  /** Pone un registro nuevo en la rejilla, si sigue abierta su tabla. */
+  const alAlta = (r: BasesRecord): void => {
+    if (enVivoRef.current.activa === r.table_id) setVentanas((v) => anadir(v, r));
+  };
 
   /** Añade un registro con `datos` de partida (los de la columna del tablero, si viene de ahí). */
   async function nuevoRegistro(datos: Record<string, BasesValue> = {}): Promise<void> {
     try {
       const r = await cliente().createRecord(activa, datos, undefined, hoyLocal());
-      setVentanas((v) => anadir(v, r));
+      alAlta(r);
       setEstado(t('grid.added'));
       // Añadir es rellenar: la ficha del registro nuevo se abre sola.
       setFicha({ registro: r, nuevo: true });
@@ -439,16 +775,57 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
    * abre la ficha: quien pega un bloque ya ha rellenado los valores.
    */
   async function crearVarios(filas: Record<string, BasesValue>[]): Promise<string | null> {
-    try {
-      for (const datos of filas) {
-        const r = await cliente().createRecord(activa, datos, undefined, hoyLocal());
-        setVentanas((v) => anadir(v, r));
-      }
-      setEstado(t('grid.added'));
-      return null;
-    } catch (e) {
-      return mensajeDeError(e, t);
-    }
+    const enTabla = activa;
+    const r = await conLote(t('batch.adding'), filas, async (datos) => {
+      alAlta(await reintentar(() => cliente().createRecord(enTabla, datos, undefined, hoyLocal())));
+    });
+    if (r.hechas > 0) setEstado(t('grid.added'));
+    return balance(r);
+  }
+
+  /** Añade a la tabla las filas de un CSV ya emparejado y dice cuántas han entrado. */
+  async function anadirCsv(filas: Record<string, BasesValue>[]): Promise<void> {
+    setDialogo(null);
+    setAviso('');
+    setAviso((await crearVarios(filas)) ?? t('append.done', { n: filas.length }));
+  }
+
+  /** Las filas marcadas que siguen cargadas: es sobre lo que se actúa y lo que se cuenta. */
+  const elegidas = registros.filter((r) => marcadas.has(r.id));
+
+  async function borrarMarcadas(): Promise<void> {
+    if (
+      !(await confirmar({
+        mensaje: t('batch.deleteConfirm', { n: elegidas.length }),
+        confirmLabel: t('common.delete'),
+        tone: 'danger',
+      }))
+    )
+      return;
+    setAviso('');
+    // Uno que otro registro enlaza no se borra (el servicio lo niega): cuenta como que no
+    // salió y se queda marcado, para mirarlo de uno en uno.
+    const r = await conLote(t('batch.deleting'), elegidas, async (x) => {
+      await reintentar(() => cliente().deleteRecord(x.id));
+      setRegistros((rs) => rs.filter((y) => y.id !== x.id));
+    });
+    setAviso(balance(r) ?? '');
+  }
+
+  async function duplicarMarcadas(): Promise<void> {
+    setAviso('');
+    const r = await conLote(t('batch.copying'), elegidas, async (x) => {
+      alAlta(await reintentar(() => cliente().duplicateRecord(x.id)));
+    });
+    setAviso(balance(r) ?? '');
+    if (r.hechas === r.total) setMarcadas(new Set());
+  }
+
+  async function ponerEnMarcadas(campo: BasesField, valor: BasesValue): Promise<void> {
+    setDialogo(null);
+    setAviso('');
+    const cambios = elegidas.map((registro) => ({ registro, datos: { [campo.id]: valor } }));
+    setAviso((await cambiarVarios(cambios)) ?? '');
   }
 
   /**
@@ -463,7 +840,9 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
       setDialogo({ tipo: 'importar', fichero: csv });
       return;
     }
-    const campo = r && puedeEditar ? campoDeAdjuntos(campos, col) : null;
+    // La columna es de las que se ven; si en ella no hay ficheros, vale cualquiera.
+    const campo =
+      r && puedeEditar ? (campoDeAdjuntos(visibles, col) ?? campoDeAdjuntos(campos, -1)) : null;
     if (r && campo) void subirAdjuntos(r, campo, ficheros);
   }
 
@@ -549,16 +928,96 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
     otro: boolean,
   ): Promise<void> {
     if (!ficha) return;
-    const { registro } = ficha;
-    setFicha(null);
+    const { registro, tabla: deOtra, volver } = ficha;
+    // Con otra ficha detrás se cierra al acabar: su fallo, dicho en la página, no se vería.
+    if (!volver) cerrarFicha();
     if (hayCambios({ datos, enlaces, invalidos: [] })) {
       const err = await cambiar(registro, datos, enlaces);
+      // El nombre de uno enlazado, y las fórmulas que lo leen, se ven en esta tabla.
+      if (deOtra) await cargarRegistros(activa, vistaId);
       if (err) {
-        setError(err);
+        (volver ? setErrorFicha : setError)(err);
         return;
       }
     }
+    if (volver) setFicha((f) => (f?.registro.id === registro.id ? volver : f));
     if (otro) await nuevoRegistro();
+  }
+
+  /** Cierra la ficha; la de un registro enlazado devuelve a la que lo abrió. */
+  function cerrarFicha(): void {
+    setErrorFicha('');
+    setFicha(ficha?.volver ?? null);
+  }
+
+  /**
+   * Abre un registro enlazado desde su celda o desde la ficha de otro, guardando antes lo
+   * cambiado en ella. Su tabla puede no ser la abierta (ni verse entera): se pide él solo.
+   */
+  async function abrirEnlazado(
+    campo: BasesField,
+    id: string,
+    datos: Record<string, BasesValue> = {},
+    enlaces: Record<string, string[]> = {},
+  ): Promise<void> {
+    setErrorFicha('');
+    const fallo = (e: unknown): void => (ficha ? setErrorFicha : setError)(mensajeDeError(e, t));
+    let volver = ficha && fichaActual ? { ...ficha, registro: fichaActual } : undefined;
+    const destino = tablas.find((x) => x.id === campo.link_table_id);
+    try {
+      if (ficha && volver && hayCambios({ datos, enlaces, invalidos: [] })) {
+        // Contra el registro tal como se abrió, que es lo que se veía al cambiarlo.
+        const error = await guardar(ficha.registro, datos, enlaces);
+        if (error) throw error as Error;
+        volver = { ...ficha, registro: await cliente().getRecord(ficha.registro.id) };
+      }
+      const registro = await cliente().getRecord(id);
+      setFicha({
+        registro,
+        nuevo: false,
+        ...(destino && destino.id !== activa ? { tabla: destino } : {}),
+        ...(volver ? { volver } : {}),
+      });
+      if (destino && destino.id !== activa) void cargarOpciones(destino.fields).catch(() => null);
+    } catch (e) {
+      fallo(e);
+    }
+  }
+
+  /** Con qué se crea un registro en la tabla que enlaza `campo`; nada si no se puede. */
+  function crearEnlazado(campo: BasesField): CrearEnlazado | undefined {
+    const destino = tablas.find((x) => x.id === campo.link_table_id);
+    if (campo.kind !== 'link' || !destino || sinAcceso) return undefined;
+    if (!puedeEscribir(destino.role ?? rolBase)) return undefined;
+    return async (nombre) => {
+      const datos = datosDeNombre(destino.fields, nombre);
+      if (!datos) return t('pick.cannotCreate');
+      try {
+        const r = await cliente().createRecord(destino.id, datos, undefined, hoyLocal());
+        const nueva = { id: r.id, etiqueta: etiquetaDeRegistro(destino.fields, r) };
+        setOpciones((o) => ({ ...o, [destino.id]: [...(o[destino.id] ?? []), nueva] }));
+        setEtiquetas((m) => ({
+          ...m,
+          [destino.id]: new Map(m[destino.id]).set(nueva.id, nueva.etiqueta),
+        }));
+        alAlta(r);
+        return nueva;
+      } catch (e) {
+        return mensajeDeError(e, t);
+      }
+    };
+  }
+
+  /** Copia el enlace que abre la ficha de un registro. */
+  async function copiarEnlace(r: BasesRecord): Promise<boolean> {
+    const url = new URL(ruta(`/base/${baseId}`), window.location.origin);
+    url.search = consultaDeRegistro(r.table_id, r.id);
+    try {
+      await navigator.clipboard.writeText(url.href);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -588,7 +1047,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   async function duplicarRegistro(r: BasesRecord): Promise<void> {
     try {
       const copia = await cliente().duplicateRecord(r.id);
-      setVentanas((v) => anadir(v, copia));
+      alAlta(copia);
       setEstado(t('record.duplicated'));
       setFicha({ registro: copia, nuevo: false });
     } catch (e) {
@@ -680,7 +1139,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
       const v = await cliente().createView(activa, { name: nombre, kind: tipo, config: cfg });
       setDialogo(null);
       setVistas(await cliente().listViews(activa));
-      setVistaId(v.id);
+      verVista(v.id);
     } catch (e) {
       setErrorDialogo(mensajeDeError(e, t));
     }
@@ -715,7 +1174,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
         config: v.config,
       });
       setVistas(await cliente().listViews(activa));
-      setVistaId(nueva.id);
+      verVista(nueva.id);
     } catch (e) {
       setError(mensajeDeError(e, t));
     }
@@ -732,7 +1191,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
       return;
     try {
       await cliente().deleteView(v.id);
-      setVistaId('');
+      verVista('');
       setVistas((vs) => vs.filter((x) => x.id !== v.id));
     } catch (e) {
       setError(mensajeDeError(e, t));
@@ -747,10 +1206,76 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
     try {
       const x = await cliente().createTable(baseId, nombre);
       await cargarEstructura();
-      setActiva(x.id);
+      verTabla(x.id);
     } catch (e) {
       setError(mensajeDeError(e, t));
     }
+  }
+
+  /**
+   * Copia la tabla abierta en otra nueva (campos, fórmulas, vistas y, si se pide, sus
+   * registros) y la abre. Son muchas operaciones: si una falla con la tabla ya creada, se
+   * dice que está a medias en vez de darla por buena o borrarla sin preguntar.
+   */
+  async function duplicarTabla(nombre: string, conRegistros: boolean): Promise<void> {
+    const origen = tabla;
+    if (!origen) return;
+    setOcupado(true);
+    setAviso('');
+    const ids: MapaDeIds = new Map();
+    let nueva: BasesTable | undefined;
+    let mal = '';
+    try {
+      nueva = await copiarEsquema(cliente(), baseId, nombre, origen, vistas, ids);
+      setDialogo(null);
+      if (conRegistros) mal = await copiarRegistros(origen, nueva, ids);
+    } catch (e) {
+      if (e instanceof CopiaAMedias) nueva = e.tabla;
+      const causa = mensajeDeError(e instanceof CopiaAMedias ? e.causa : e, t);
+      mal = nueva ? `${t('table.copyPartial', { name: nombre })} ${causa}` : causa;
+    }
+    setOcupado(false);
+    setDialogo(null);
+    if (nueva) {
+      await cargarEstructura();
+      verTabla(nueva.id);
+    }
+    setAviso(mal);
+  }
+
+  /** Copia los registros de `origen` en `destino`; devuelve lo que no ha podido copiar. */
+  async function copiarRegistros(
+    origen: BasesTable,
+    destino: BasesTable,
+    ids: MapaDeIds,
+  ): Promise<string> {
+    const { registros: todos } = await todosLosRegistros(cliente(), origen.id, {});
+    const propios: { registro: string; campo: string; enlaces: string[] }[] = [];
+    let retirados = 0;
+    const r = await conLote(t('batch.copying'), todos, async (x) => {
+      const copia = copiaDeRegistro(origen.fields, x, ids);
+      const nuevo = await reintentar(() =>
+        cliente().createRecord(destino.id, copia.datos, copia.enlaces),
+      );
+      ids.set(x.id, nuevo.id);
+      retirados += copia.retirados;
+      for (const [campo, enlaces] of Object.entries(copia.propios))
+        propios.push({ registro: nuevo.id, campo, enlaces });
+    });
+    // Los enlaces entre registros de la propia tabla, cuando ya están todos.
+    const p = await conLote(t('batch.saving'), propios, async (x) => {
+      const links = x.enlaces.flatMap((id) => ids.get(id) ?? []);
+      if (links.length > 0)
+        await reintentar(() => cliente().writeCell(x.registro, x.campo, { links }, idAleatorio()));
+    });
+    const mal = [balance(r), balance(p)].filter(Boolean);
+    return [
+      mal.length > 0 ? t('table.copyPartial', { name: destino.name }) : '',
+      ...mal,
+      retirados > 0 ? t('table.copyRetired', { n: retirados }) : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   async function renombrarTabla(): Promise<void> {
@@ -836,7 +1361,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
       const x = await cliente().importCsv(baseId, nombre, csv);
       setDialogo(null);
       await cargarEstructura();
-      setActiva(x.id);
+      verTabla(x.id);
     } catch (e) {
       setErrorDialogo(mensajeDeError(e, t));
     } finally {
@@ -857,20 +1382,18 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
     vista?.kind === 'kanban'
       ? campos.find((c) => c.id === vista.config.group_by && c.kind === 'select')
       : undefined;
+  /** El campo por el que una vista de rejilla agrupa sus filas. */
+  const campoGrupos =
+    vista?.kind === 'grid'
+      ? campos.find((c) => c.id === vista.config.group_by && c.kind === 'select')
+      : undefined;
+  /** Los campos que enseña la vista, en su orden; sin elegir, todos. */
+  const elegidos = vista?.config.fields ?? [];
+  const visibles = camposVisibles(campos, elegidos);
+  /** Se sabe qué vista se quiere (la recordada) pero aún no cómo es. */
+  const esperandoVista = vistaId !== '' && !vista;
 
   // --- Tiempo real: el flujo de cambios y la presencia de esta base ---
-  const enVivoRef = useRef({
-    activa,
-    vistaId,
-    hayMas,
-    comentando,
-    cargarEstructura,
-    cargarRegistros,
-  });
-  useEffect(() => {
-    enVivoRef.current = { activa, vistaId, hayMas, comentando, cargarEstructura, cargarRegistros };
-  });
-
   useEffect(() => {
     let recarga: ReturnType<typeof setTimeout> | null = null;
     // Varias cosas seguidas (una importación, un borrado en cascada) recargan UNA vez.
@@ -972,13 +1495,18 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   );
   const personas = useMemo(() => personasPresentes(presentes, conn), [presentes, conn]);
 
-  const comentar = (r: BasesRecord) =>
-    setComentando({ id: r.id, nombre: etiquetaDeRegistro(campos, r) });
+  const comentar = (r: BasesRecord, de?: BasesTable) =>
+    setComentando({
+      id: r.id,
+      nombre: etiquetaDeRegistro(de?.fields ?? campos, r),
+      ...(de?.role ? { rol: de.role } : {}),
+    });
   const abrirFicha = (r: BasesRecord) => setFicha({ registro: r, nuevo: false });
   /** El registro de la ficha como está ahora (adjuntos recién subidos, cambios de otros). */
   const fichaActual = ficha
     ? (registros.find((r) => r.id === ficha.registro.id) ?? ficha.registro)
     : null;
+  const camposFicha = ficha ? camposDe(ficha.registro) : campos;
   const filaFicha = ficha
     ? ventanas.primera * PAGINA +
       (registros.findIndex((r) => r.id === ficha.registro.id) + 1 || registros.length + 1)
@@ -988,14 +1516,30 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   /** El pie de totales es de la rejilla: el tablero, la galería y el formulario no lo llevan. */
   const enRejilla = !campoTablero && vista?.kind !== 'gallery' && vista?.kind !== 'form';
   const alternarPie = (): void => {
-    const otro = !conPie;
-    setConPie(otro);
-    try {
-      localStorage.setItem(CLAVE_PIE, otro ? '1' : '0');
-    } catch {
-      /* sin almacenamiento (ventana privada): vale para esta visita */
-    }
+    // Se relee: las favoritas y el orden de la lista pueden haber cambiado en otra pestaña.
+    const nuevos = { ...leerGenerales(user.id), pie: !conPie };
+    setGenerales(nuevos);
+    guardarGenerales(user.id, nuevos);
   };
+  /** Los ficheros de un registro, en la rejilla y en la ficha, que puede ser de otra tabla. */
+  const ponerAdjuntos = (id: string, campo: string, lista: BasesAttachment[]): void => {
+    const con = (x: BasesRecord): BasesRecord =>
+      x.id === id ? { ...x, attachments: { ...x.attachments, [campo]: lista } } : x;
+    setRegistros((rs) => rs.map(con));
+    setFicha((f) => f && { ...f, registro: con(f.registro) });
+  };
+  const conAdjuntos =
+    dialogo?.tipo === 'adjuntos'
+      ? (registros.find((r) => r.id === dialogo.registro) ??
+        (fichaActual?.id === dialogo.registro ? fichaActual : undefined))
+      : undefined;
+  const tituloFicha = !fichaActual
+    ? undefined
+    : ficha?.tabla
+      ? `${ficha.tabla.name} · ${etiquetaDeRegistro(ficha.tabla.fields, fichaActual)}`
+      : posFicha < 0 && !ficha?.nuevo
+        ? etiquetaDeRegistro(campos, fichaActual)
+        : undefined;
 
   // Se exporta lo que se ve: la vista, la búsqueda y el orden del momento.
   const exportar = (formato: 'csv' | 'json') =>
@@ -1010,11 +1554,11 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   // filtra, a «todos». El orden elegido se queda: no esconde nada.
   const verTodos = (): void => {
     setLectura((l) => ({ ...l, q: '' }));
-    if ((vista?.config.filters ?? []).length > 0) setVistaId('');
+    if ((vista?.config.filters ?? []).length > 0) verVista('');
   };
   const elegirVista = (id: string, cerrar: () => void): void => {
     cerrar();
-    setVistaId(id);
+    verVista(id);
     document.getElementById(selectorVistaId)?.focus({ preventScroll: true });
   };
 
@@ -1155,6 +1699,16 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
             {error}
           </p>
         ) : null}
+        {aviso ? (
+          <div class="border-border bg-bg-subtle flex items-start gap-2 rounded-md border px-3 py-2">
+            <p role="alert" class="text-text min-w-0 flex-1 text-sm break-words">
+              {aviso}
+            </p>
+            <IconButton size="sm" label={t('common.close')} onClick={() => setAviso('')}>
+              <Icon name="close" size={14} />
+            </IconButton>
+          </div>
+        ) : null}
         {sinAcceso ? (
           <p role="alert" class="text-danger-text text-sm">
             {t('rt.lostAccess')}
@@ -1191,7 +1745,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
             class="min-w-0"
             label={t('base.tables')}
             value={activa}
-            onChange={setActiva}
+            onChange={verTabla}
             items={tablas.map((x) => ({
               id: x.id,
               label: x.name,
@@ -1310,6 +1864,29 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           <span class="min-w-0 truncate">{t('grid.addRecord')}</span>
                         </Button>
                       ) : null}
+                      {puedeEditar && vista?.kind !== 'form' ? (
+                        // En el teléfono van en el menú «⋯»: aquí no caben.
+                        <div class="hidden shrink-0 sm:flex">
+                          <IconButton
+                            size="sm"
+                            label={t('history.undo')}
+                            showTitle
+                            disabled={!sePuedeDeshacer(historial) || lote !== null}
+                            onClick={() => void moverHistoria('deshacer')}
+                          >
+                            <Icon name="undo" size={16} />
+                          </IconButton>
+                          <IconButton
+                            size="sm"
+                            label={t('history.redo')}
+                            showTitle
+                            disabled={!sePuedeRehacer(historial) || lote !== null}
+                            onClick={() => void moverHistoria('rehacer')}
+                          >
+                            <Icon name="redo" size={16} />
+                          </IconButton>
+                        </div>
+                      ) : null}
                       <Dropdown
                         class={cx(
                           'shrink-0',
@@ -1344,6 +1921,15 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                                   {t('table.rename')}
                                 </MenuItem>
                                 <MenuItem
+                                  icon={<Icon name="copies" size={16} />}
+                                  onClick={() => {
+                                    cerrar();
+                                    setDialogo({ tipo: 'duplicarTabla' });
+                                  }}
+                                >
+                                  {t('table.duplicate')}
+                                </MenuItem>
+                                <MenuItem
                                   danger
                                   onClick={() => {
                                     cerrar();
@@ -1354,6 +1940,53 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                                 </MenuItem>
                                 <MenuSeparator />
                               </>
+                            ) : null}
+                            {puedeEditar && vista?.kind !== 'form' ? (
+                              <>
+                                <MenuItem
+                                  class="sm:hidden"
+                                  icon={<Icon name="undo" size={16} />}
+                                  disabled={!sePuedeDeshacer(historial) || lote !== null}
+                                  onClick={() => {
+                                    cerrar();
+                                    void moverHistoria('deshacer');
+                                  }}
+                                >
+                                  {t('history.undo')}
+                                </MenuItem>
+                                <MenuItem
+                                  class="sm:hidden"
+                                  icon={<Icon name="redo" size={16} />}
+                                  disabled={!sePuedeRehacer(historial) || lote !== null}
+                                  onClick={() => {
+                                    cerrar();
+                                    void moverHistoria('rehacer');
+                                  }}
+                                >
+                                  {t('history.redo')}
+                                </MenuItem>
+                                <MenuItem
+                                  icon={<Icon name="upload" size={16} />}
+                                  disabled={campos.length === 0 || lote !== null}
+                                  onClick={() => {
+                                    cerrar();
+                                    setDialogo({ tipo: 'anadirCsv' });
+                                  }}
+                                >
+                                  {t('append.open')}
+                                </MenuItem>
+                              </>
+                            ) : null}
+                            {camposRepartibles(campos).length > 0 ? (
+                              <MenuItem
+                                icon={<Icon name="chart" size={16} />}
+                                onClick={() => {
+                                  cerrar();
+                                  setDialogo({ tipo: 'grafico' });
+                                }}
+                              >
+                                {t('chart.title')}
+                              </MenuItem>
                             ) : null}
                             <MenuItem
                               href={exportar('csv')}
@@ -1373,7 +2006,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             </MenuItem>
                             {enRejilla ? (
                               <MenuItem
-                                icon={<Icon name="chart" size={16} />}
+                                icon={<Icon name="receipt" size={16} />}
                                 onClick={() => {
                                   cerrar();
                                   alternarPie();
@@ -1416,7 +2049,9 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         )}
                       </Dropdown>
                     </div>
-                    {vista?.kind === 'form' ? (
+                    {esperandoVista ? (
+                      <Skeleton height="12rem" />
+                    ) : vista?.kind === 'form' ? (
                       <div class="flex flex-col gap-3">
                         <p class="text-text-muted text-sm">{t('form.preview')}</p>
                         <ul class="text-text list-disc pl-5 text-sm">
@@ -1460,8 +2095,19 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             onAnadir={(valor) =>
                               void nuevoRegistro(datosDeColumna(campoTablero, valor))
                             }
-                            onComentar={comentar}
+                            onComentar={(r) => comentar(r)}
                             presentes={enCeldas}
+                            elegidos={elegidos.length > 0 ? visibles : undefined}
+                            etiquetas={etiquetas}
+                            suma={{
+                              campo: ajustes.suma[vistaId] ?? '',
+                              onElegir: (campo) =>
+                                ajustar({
+                                  suma: conEntrada(ajustes.suma, vistaId, campo || undefined),
+                                }),
+                            }}
+                            plegado={{ valores: plegadas, onPlegar: plegar }}
+                            parcial={hayMas || hayAntes}
                           />
                         ) : (
                           <Galeria
@@ -1470,8 +2116,10 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             registros={registros}
                             puedeEditar={puedeEditar}
                             onAbrir={abrirFicha}
-                            onComentar={comentar}
+                            onComentar={(r) => comentar(r)}
                             presentes={enCeldas}
+                            elegidos={elegidos.length > 0 ? visibles : undefined}
+                            etiquetas={etiquetas}
                           />
                         )}
                         <div class="flex flex-wrap gap-2">
@@ -1503,10 +2151,49 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           lectura={lectura}
                           onCambiar={setLectura}
                         />
+                        <BulkActionBar
+                          class="sticky top-0 z-30 rounded-md border"
+                          count={elegidas.length}
+                          countLabel={t('batch.selected', { n: elegidas.length })}
+                          onClear={() => setMarcadas(new Set())}
+                        >
+                          {campos.some(admiteDefecto) ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={lote !== null}
+                              leadingIcon={<Icon name="pen" size={14} />}
+                              onClick={() => setDialogo({ tipo: 'valorEnLote' })}
+                            >
+                              {t('batch.setValue')}
+                            </Button>
+                          ) : null}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={lote !== null}
+                            leadingIcon={<Icon name="copies" size={14} />}
+                            onClick={() => void duplicarMarcadas()}
+                          >
+                            {t('record.duplicate')}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={lote !== null}
+                            leadingIcon={<Icon name="trash" size={14} />}
+                            onClick={() => void borrarMarcadas()}
+                          >
+                            {t('common.delete')}
+                          </Button>
+                        </BulkActionBar>
+                        {campoGrupos && (hayMas || hayAntes) ? (
+                          <p class="text-text-muted text-xs">{t('grid.partialLoaded')}</p>
+                        ) : null}
                         <Rejilla
                           t={t}
                           nombreTabla={x.name}
-                          campos={campos}
+                          campos={visibles}
                           registros={registros}
                           puedeEditar={puedeEditar}
                           {...(lectura.q.trim()
@@ -1517,6 +2204,23 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           onVerTodos={verTodos}
                           etiquetas={etiquetas}
                           onCambiar={cambiar}
+                          onCambiarVarios={cambiarVarios}
+                          onAbrirEnlazado={(campo, id) => void abrirEnlazado(campo, id)}
+                          {...(campoGrupos
+                            ? { grupos: { campo: campoGrupos, plegadas, onPlegar: plegar } }
+                            : {})}
+                          {...(puedeEditar && !sinAcceso
+                            ? { seleccion: { marcadas, onMarcar: setMarcadas } }
+                            : {})}
+                          ajustes={{
+                            anchos: ajustes.anchos,
+                            onAncho: (c, px) =>
+                              ajustar({ anchos: conEntrada(ajustes.anchos, c.id, px) }),
+                            calculos: ajustes.pie,
+                            onCalculo: (c, x) => ajustar({ pie: conEntrada(ajustes.pie, c.id, x) }),
+                            color: ajustes.color,
+                            onColor: (color) => ajustar({ color }),
+                          }}
                           onElegirVarios={(registro, campo) =>
                             setDialogo({ tipo: 'varios', registro, campo })
                           }
@@ -1524,7 +2228,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             setDialogo({ tipo: 'adjuntos', registro: registro.id, campo })
                           }
                           onAbrir={abrirFicha}
-                          onComentar={comentar}
+                          onComentar={(r) => comentar(r)}
                           presentes={enCeldas}
                           onFoco={alEnfocarCelda}
                           onNuevo={() => void nuevoRegistro()}
@@ -1533,7 +2237,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           {...(esPropietario
                             ? {
                                 onCampo: abrirAccionCampo,
-                                ...((vista?.config.fields ?? []).length === 0
+                                ...(elegidos.length === 0
                                   ? {
                                       onMoverCampo: (c: BasesField, d: BasesField) =>
                                         void moverCampo(c, d),
@@ -1724,51 +2428,107 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
           onCerrar={() => setDialogo(null)}
         />
       ) : null}
+      {dialogo?.tipo === 'duplicarTabla' && tabla ? (
+        <DialogoDuplicarTabla
+          t={t}
+          tabla={tabla.name}
+          ocupado={ocupado}
+          onDuplicar={(n, con) => void duplicarTabla(n, con)}
+          onCerrar={() => setDialogo(null)}
+        />
+      ) : null}
+      {dialogo?.tipo === 'anadirCsv' && tabla ? (
+        <DialogoAnadirCsv
+          t={t}
+          tabla={tabla.name}
+          campos={campos}
+          onAnadir={(filas) => void anadirCsv(filas)}
+          onCerrar={() => setDialogo(null)}
+        />
+      ) : null}
+      {dialogo?.tipo === 'grafico' ? (
+        <DialogoGrafico
+          t={t}
+          tabla={activa}
+          campos={campos}
+          lectura={{ ...(vistaId ? { view: vistaId } : {}), ...opcionesDeLectura(lectura) }}
+          reparto={vista?.config.group_by}
+          onCerrar={() => setDialogo(null)}
+        />
+      ) : null}
+      {dialogo?.tipo === 'valorEnLote' ? (
+        <DialogoValorEnLote
+          t={t}
+          campos={campos}
+          n={elegidas.length}
+          onPoner={(campo, valor) => void ponerEnMarcadas(campo, valor)}
+          onCerrar={() => setDialogo(null)}
+        />
+      ) : null}
+      {lote ? (
+        <AvanceDeLote t={t} rotulo={lote.rotulo} avance={lote.avance} onParar={parar} />
+      ) : null}
       {ficha && fichaActual ? (
         <FichaRegistro
           key={ficha.registro.id}
           t={t}
-          campos={campos}
+          campos={camposFicha}
+          titulo={tituloFicha}
+          error={errorFicha}
           registro={ficha.registro}
           actual={fichaActual}
           n={filaFicha}
           nuevo={ficha.nuevo}
-          puedeEditar={puedeEditar && !sinAcceso}
+          puedeEditar={
+            !sinAcceso && (ficha.tabla ? puedeEscribir(ficha.tabla.role ?? rolBase) : puedeEditar)
+          }
           opciones={opciones}
           etiquetas={etiquetas}
           onGuardar={(datos, enlaces, otro) => void guardarFicha(datos, enlaces, otro)}
           onBorrar={() => {
-            const r = ficha.registro;
-            setFicha(null);
-            void borrarRegistro(r);
+            const { registro: r, tabla: deOtra } = ficha;
+            cerrarFicha();
+            void borrarRegistro(r).then(() => {
+              if (deOtra) void cargarRegistros(activa, vistaId);
+            });
           }}
-          onDuplicar={() => void duplicarRegistro(fichaActual)}
-          onIr={(paso, datos, enlaces) => void irEnFicha(paso, datos, enlaces)}
-          hayAnterior={posFicha > 0}
-          haySiguiente={posFicha >= 0 && posFicha < registros.length - 1}
+          onCopiarEnlace={() => copiarEnlace(fichaActual)}
+          onAbrirEnlazado={(campo, id, datos, enlaces) =>
+            void abrirEnlazado(campo, id, datos, enlaces)
+          }
+          crearEnlazado={crearEnlazado}
+          // Duplicar y pasar de fila son de la rejilla abierta: uno enlazado no está en ella.
+          {...(ficha.tabla
+            ? {}
+            : {
+                onDuplicar: () => void duplicarRegistro(fichaActual),
+                ...(posFicha >= 0
+                  ? {
+                      onIr: (
+                        paso: -1 | 1,
+                        datos: Record<string, BasesValue>,
+                        enlaces: Record<string, string[]>,
+                      ) => void irEnFicha(paso, datos, enlaces),
+                      hayAnterior: posFicha > 0,
+                      haySiguiente: posFicha < registros.length - 1,
+                    }
+                  : {}),
+              })}
           onAdjuntos={(campo) =>
             setDialogo({ tipo: 'adjuntos', registro: ficha.registro.id, campo })
           }
-          onComentar={() => comentar(fichaActual)}
-          onCerrar={() => setFicha(null)}
+          onComentar={() => comentar(fichaActual, ficha.tabla)}
+          onCerrar={cerrarFicha}
         />
       ) : null}
-      {dialogo?.tipo === 'adjuntos' && registros.some((r) => r.id === dialogo.registro) ? (
+      {dialogo?.tipo === 'adjuntos' && conAdjuntos ? (
         <DialogoAdjuntos
           t={t}
           locale={locale}
-          registro={registros.find((r) => r.id === dialogo.registro)!}
+          registro={conAdjuntos}
           campo={dialogo.campo}
-          puedeEditar={puedeEditar}
-          onCambio={(adjuntos) =>
-            setRegistros((rs) =>
-              rs.map((x) =>
-                x.id === dialogo.registro
-                  ? { ...x, attachments: { ...x.attachments, [dialogo.campo.id]: adjuntos } }
-                  : x,
-              ),
-            )
-          }
+          puedeEditar={ficha?.tabla ? puedeEscribir(ficha.tabla.role ?? rolBase) : puedeEditar}
+          onCambio={(adjuntos) => ponerAdjuntos(dialogo.registro, dialogo.campo.id, adjuntos)}
           onCerrar={() => setDialogo(null)}
         />
       ) : null}
@@ -1782,6 +2542,12 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
               ? enlacesDe(dialogo.registro, dialogo.campo)
               : ((dialogo.registro.data[dialogo.campo.id] as string[] | undefined) ?? [])
           }
+          etiquetaDe={(id) =>
+            dialogo.campo.kind === 'link'
+              ? (etiquetas[dialogo.campo.link_table_id ?? '']?.get(id) ?? id.slice(0, 8))
+              : id
+          }
+          onCrear={crearEnlazado(dialogo.campo)}
           onGuardar={(ids) => void guardarVarios(ids)}
           onCerrar={() => setDialogo(null)}
         />
@@ -1801,7 +2567,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                 )
               : t('nav.title'))
           }
-          puedeComentar={puedeComentar(rolTabla ?? rolBase)}
+          puedeComentar={puedeComentar(comentando.rol ?? rolTabla ?? rolBase)}
           onCerrar={() => setComentando(null)}
         />
       ) : null}
@@ -1812,6 +2578,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
         onClose={() => setVerAtajos(false)}
       />
       {dialogoConfirmar}
+      {dialogoChoque}
       {dialogoPreguntar}
     </Marco>
   );

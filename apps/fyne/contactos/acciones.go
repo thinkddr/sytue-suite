@@ -5,6 +5,7 @@ package contactos
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"fyne.io/fyne/v2"
@@ -73,9 +74,14 @@ func (a *App) peticion(scope cargaContacts, hacer func(context.Context) error, e
 	})
 }
 
+// errSinPoner: la etiqueta se ha creado y no se ha podido poner.
+var errSinPoner = errors.New("contactos: la etiqueta está creada y sin poner")
+
 // dialogoEtiqueta es LabelModal: alta (nil) o cambio de nombre. Al renombrar se
-// reenvían SUS miembros: el PUT sustituye la pertenencia y mandar [] la vaciaría.
-func (a *App) dialogoEtiqueta(g *api.ContactGroup) *ui.Dialogo {
+// reenvían SUS miembros: el PUT sustituye la pertenencia y mandar [] la vaciaría. `para`
+// son los contactos a los que se les pone la recién creada («Crear etiqueta…» desde una
+// ficha o la selección).
+func (a *App) dialogoEtiqueta(g *api.ContactGroup, para ...api.Contact) *ui.Dialogo {
 	lienzo, p := a.lienzo(), a.Pantalla
 	if lienzo == nil || a.svc == nil || p.Activa == nil {
 		return nil
@@ -88,6 +94,10 @@ func (a *App) dialogoEtiqueta(g *api.ContactGroup) *ui.Dialogo {
 	}
 	d := p.dialogoNombre(lienzo, titulo, "label.namePlaceholder", "label.nameRequired", inicial,
 		func(nombre string, listo func(error)) {
+			if g == nil && len(para) > 0 {
+				a.crearEtiquetaPara(scope, libreta, nombre, para, listo)
+				return
+			}
 			exito, fallo := "label.created", "label.createFailed"
 			hacer := func(ctx context.Context) error {
 				_, err := a.svc.CreateGroup(ctx, libreta, nombre)
@@ -109,6 +119,48 @@ func (a *App) dialogoEtiqueta(g *api.ContactGroup) *ui.Dialogo {
 		})
 	a.mostrarEscritura("etiqueta", d, lienzo)
 	return d
+}
+
+// crearEtiquetaPara crea la etiqueta y se la pone a esos contactos. Si lo segundo falla la
+// etiqueta YA existe: se dice que no se pudo poner, no que no se pudo crear, o quien
+// reintenta acaba con dos.
+func (a *App) crearEtiquetaPara(scope cargaContacts, libreta, nombre string, para []api.Contact, listo func(error)) {
+	uids := make([]string, len(para))
+	for i, c := range para {
+		uids[i] = api.CleanUID(c.UID)
+	}
+	a.programarEn(scope, func(scope cargaContacts) {
+		ctx, fin := context.WithTimeout(scope.ctx, a.Plazo)
+		nueva, err := a.svc.CreateGroup(ctx, libreta, nombre)
+		if err == nil {
+			if e := a.svc.BatchGroupMembers(ctx, nueva.ID, uids, true); e != nil {
+				err = errors.Join(errSinPoner, e)
+			}
+		}
+		fin()
+		fyne.Do(func() {
+			if !a.vigente(scope) {
+				return
+			}
+			creada := err == nil || errors.Is(err, errSinPoner)
+			switch {
+			case err == nil:
+				a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, a.Pantalla.t("batch.addedTo", i18n.Vars{"label": nombre}), ""))
+			case creada:
+				slog.Warn("contactos: etiqueta sin poner", "error", err)
+				a.avisar(ui.AvisoPeligro, "detail.labelFailed", "common.tryAgainSoon")
+			default:
+				slog.Warn("contactos: no se pudo crear la etiqueta", "error", err)
+				a.avisar(ui.AvisoPeligro, "label.createFailed", "common.tryAgainSoon")
+			}
+			if !creada {
+				listo(err)
+				return
+			}
+			listo(nil) // cierra el diálogo: volver a «Crear» haría otra igual
+			a.programarEn(scope, a.cargarEtiquetasEn)
+		})
+	})
 }
 
 // borrarEtiqueta pregunta antes: no hay papelera de etiquetas.

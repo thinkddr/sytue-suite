@@ -16,8 +16,8 @@ import (
 
 var _ editor.ProveedorMovil = (*Editor)(nil)
 
-// BotonesDockMovil aporta formato rápido, alineación, caja de texto, nueva diapositiva y
-// notas para el dock móvil de Diapos (paridad con `MobileFormatDock.tsx`; «Presentar» vive
+// BotonesDockMovil aporta formato rápido, alineación, caja de texto, formato del objeto,
+// nueva diapositiva y notas para el dock móvil de Diapos (paridad con `MobileFormatDock.tsx`; «Presentar» vive
 // en la cabecera superior de 52 px).
 func (e *Editor) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 	f := e.Formato()
@@ -26,6 +26,8 @@ func (e *Editor) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 	caja.Inerte = ro
 	nueva := editor.NuevoBotonCinta(iconos.EdDiapoNueva, c.Traducir("slides.new"), e.NuevaDiapositiva)
 	nueva.Inerte = ro
+	objeto := editor.NuevoBotonCinta(iconos.EdObjeto, c.Traducir("slides.object.format"), func() { e.alternarAbajo(abajoObjeto) })
+	objeto.Activo, objeto.Inerte = e.abajo == abajoObjeto, ro
 	notas := editor.NuevoBotonCinta(iconos.EdComentario, c.Traducir("slides.notes"), e.AlternarNotas)
 	notas.Activo = e.abajo == abajoNotas
 	return []fyne.CanvasObject{
@@ -38,12 +40,14 @@ func (e *Editor) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 		c.Boton(iconos.EdAlinearDer, "align.right", f.Alineacion == editor.Derecha, editor.AlinearDer),
 		editor.Divisor(),
 		caja,
+		objeto,
 		nueva,
 		notas,
 	}
 }
 
-// PanelContextoMovil es la pestaña «Diapositiva» de la hoja Formato en Diapos móvil:
+// PanelContextoMovil es la pestaña «Diapositiva» de la hoja Formato en Diapos móvil: el
+// formato del objeto, copiarlo, la imagen de fondo, las herramientas de la tabla del cursor,
 // disposición, fondo (muestras envolventes), tema, transición, notas y ocultar diapositiva.
 func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.CanvasObject {
 	ro := c.SoloLectura
@@ -106,7 +110,12 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 	oculta.Inerte = ro
 
 	ladoMuestra := max(ui.SueloTactil(tema.Espacio(9)), editor.LadoBotonMovil)
-	return container.New(ui.Columna{Hueco: tema.Espacio(3)},
+	bloques := []fyne.CanvasObject{editor.RejillaMovil(2, e.fichasDeObjeto(c, cerrar)...)}
+	if f := e.Folio(); f != nil && f.Formato().EnTabla {
+		bloques = append(bloques, editor.SeccionHojaMovil(c.Traducir("insert.table")),
+			editor.RejillaMovil(2, f.FichasDeTabla(c, true, cerrar)...))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, append(bloques,
 		editor.SeccionHojaMovil(c.Traducir("slides.layout")),
 		editor.RejillaMovil(3, dispBtns...),
 		editor.SeccionHojaMovil(c.Traducir("slides.background")),
@@ -122,7 +131,29 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 			}),
 			oculta,
 		),
-	)
+	)...)
+}
+
+// fichasDeObjeto son el formato del objeto elegido, copiarlo y la imagen de fondo.
+func (e *Editor) fichasDeObjeto(c *editor.Contexto, cerrar func()) []fyne.CanvasObject {
+	ficha := func(ic iconos.Ed, clave string, activa, inerte bool, f func()) fyne.CanvasObject {
+		b := editor.NuevoBotonFichaMovil(ic, c.Traducir(clave), activa, func() { cerrar(); f() })
+		b.Inerte = c.SoloLectura || inerte
+		return b
+	}
+	pincel := "format.painter"
+	if e.pincel != nil {
+		pincel = "slides.painter.on"
+	}
+	fichas := []fyne.CanvasObject{
+		ficha(iconos.EdObjeto, "slides.object.format", e.abajo == abajoObjeto, false, func() { e.alternarAbajo(abajoObjeto) }),
+		ficha(iconos.EdBrocha, pincel, e.pincel != nil, false, func() { c.Mandar(editor.CopiarFormato, "") }),
+		ficha(iconos.EdCambiarImagen, "slides.bgImage", false, e.ElegirImagen == nil, func() { e.elegirImagen(e.ponerImagenFondo) }),
+	}
+	if e.m.Diapos[e.activa].ImagenFondo != "" {
+		fichas = append(fichas, ficha(iconos.EdCerrar, "slides.bgImage.remove", false, false, func() { e.ponerImagenFondo("") }))
+	}
+	return fichas
 }
 
 // PanelInsertarMovil es la cuadrícula táctil de inserción en Diapos móvil (paridad con

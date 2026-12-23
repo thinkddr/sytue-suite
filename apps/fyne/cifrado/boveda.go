@@ -101,6 +101,10 @@ type PuertaBovedaConfig struct {
 	// AlRetener, si está, sabe en el hilo de la interfaz que la puerta se paró en la
 	// fuente retenida (quien espera a que abra deja de esperar).
 	AlRetener func()
+	// SinCopia, si está, pregunta al pulsar «Vaciar» si el servidor ya no guarda la copia
+	// de la que la app volvía a empezar (correoSinCopia: Mail). La confirmación espera la
+	// respuesta y dice lo que se pierde con ella.
+	SinCopia func(context.Context) bool
 	// SinVaciar: la puerta no vacía, ni con la clave que no abre ni ante un fallo: sin
 	// el botón «Vaciar», y Vaciar no hace nada. Para el Drive de paso (DriveOficina):
 	// vaciar su bóveda borra el Drive entero y se hace desde la app Drive (ADR 0091).
@@ -139,7 +143,9 @@ type PuertaBoveda struct {
 	estado      EstadoBoveda
 	ocupada     bool
 	confirmando bool
-	cerrada     bool
+	// preguntando: «Vaciar» espera a SinCopia; sinCopia es lo último que contestó.
+	preguntando, sinCopia bool
+	cerrada               bool
 	// vaciarAlEntrar: un «vaciar» confirmado pidió iniciar sesión antes de tocar la
 	// bóveda (sin la clave de desbloqueo no se puede sellar la nueva). Al volver a
 	// entrar se termina de vaciar en vez de abrir la bóveda de antes, que volvería a
@@ -219,11 +225,16 @@ func NuevaPuertaBovedaDeSesion(suite *sesion.Suite, product string, translate fu
 	// Solo Mail firma acciones de entrada contra Sytue ID (ADR 0087, ADR 0095): para
 	// Drive y los demás productos no se consulta ni registra clave de firma en Sytue ID.
 	var registro pqvault.Registry
+	var sinCopia func(context.Context) bool
+	scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: product}
 	if product == "mail" {
 		registro = cuenta
+		correo := api.NewMail(suite.URL("mail"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil)
+		sinCopia = func(ctx context.Context) bool { return correoSinCopia(ctx, correo, scope) }
 	}
 	return NuevaPuertaBoveda(PuertaBovedaConfig{
-		Scope:    storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: product},
+		Scope:    scope,
+		SinCopia: sinCopia,
 		Server:   api.NewDrive(suite.URL("drive"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil),
 		Registry: registro,
 		Clave: func() []byte {
@@ -510,13 +521,30 @@ func (e errDelVaciado) Unwrap() error { return e.err }
 // hasta la próxima operación de la puerta, que la cierra (correr).
 func (p *PuertaBoveda) PedirVaciado() {
 	p.mu.Lock()
-	if !p.ofreceVaciar() {
+	if !p.ofreceVaciar() || p.preguntando {
 		p.mu.Unlock()
 		return
 	}
-	p.confirmando = true
+	life, preguntar := p.life, p.cfg.SinCopia
+	p.preguntando, p.confirmando = preguntar != nil, preguntar == nil
 	p.mu.Unlock()
 	p.vista.pintar()
+	if preguntar == nil {
+		return
+	}
+	go func() {
+		sinCopia := preguntar(life)
+		p.cfg.Dispatch(func() {
+			p.mu.Lock()
+			// Si entretanto se volvió a abrir, la pregunta ya no viene a cuento (correr).
+			if p.preguntando && p.ofreceVaciar() {
+				p.confirmando, p.sinCopia = true, sinCopia
+			}
+			p.preguntando = false
+			p.mu.Unlock()
+			p.vista.pintar()
+		})
+	}()
 }
 
 // CancelarVaciado la esconde.
@@ -704,7 +732,7 @@ func (p *PuertaBoveda) correr(vaciando, navegador bool, op func(life, espera con
 	// no lo vio nadie al marcarla, y un clic más no debe vaciarlo: «Vaciar» la pide
 	// otra vez, como en la web (PqVaultGate.tsx cierra la suya y desmarca las casillas
 	// al pulsar). Un vaciado pendiente de entrar no depende de ella (vaciarAlEntrar).
-	p.confirmando = false
+	p.confirmando, p.preguntando = false, false
 	life, espera := p.life, p.life
 	if navegador {
 		espera, p.dejarDeEsperar = context.WithCancel(life) //nolint:gosec // G118: lo llama op al volver, o CancelarEspera.
@@ -852,6 +880,7 @@ type vistaBoveda struct {
 	dejarDeEsperar *widget.Button
 	vaciar         *widget.Button
 	confirmar      *fyne.Container
+	cuerpo         *widget.Label
 	entiendo       *widget.Check
 	// suelta es la casilla de lo que se pierde al soltar la fuente, solo en las
 	// puertas cuyo vaciado la suelta (clavesVaciar: Drive); nil en las demás.
@@ -880,9 +909,9 @@ func nuevaVistaBoveda(p *PuertaBoveda) *vistaBoveda {
 	v.otraVez.Importance = widget.HighImportance
 	v.reintenta = widget.NewButton(t("action.retry"), p.Reintentar)
 	v.vaciar = widget.NewButton(t("vault.empty"), p.PedirVaciado)
-	claves := clavesVaciar(p.cfg.Scope.Product)
-	cuerpo := widget.NewLabel(t(claves.cuerpo))
-	cuerpo.Wrapping = fyne.TextWrapWord
+	claves := clavesVaciar(p.cfg.Scope.Product, false) // pintar pone lo que dicen ahora
+	v.cuerpo = widget.NewLabel("")
+	v.cuerpo.Wrapping = fyne.TextWrapWord
 	v.vaciarYa = widget.NewButton(t("vault.empty"), func() { p.Vaciar(v.confirmado()) })
 	v.vaciarYa.Importance = widget.DangerImportance
 	v.vaciarYa.Disable()
@@ -893,10 +922,10 @@ func nuevaVistaBoveda(p *PuertaBoveda) *vistaBoveda {
 			v.vaciarYa.Disable()
 		}
 	}
-	v.entiendo = widget.NewCheck(t(claves.casilla), cambiar)
+	v.entiendo = widget.NewCheck("", cambiar)
 	confirmar := []fyne.CanvasObject{
 		widget.NewLabelWithStyle(t("vault.emptyTitle"), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
-		cuerpo, v.entiendo,
+		v.cuerpo, v.entiendo,
 	}
 	// La puerta del Drive suelta la fuente al vaciar (AlVaciar): también la casilla
 	// de lo que se pierde al soltarla, como la web.
@@ -957,7 +986,7 @@ func (p *PuertaBoveda) mensajeDe(estado EstadoBoveda, salidas api.SalidasDelCand
 		case !vaciar:
 			return "matrix.failed"
 		}
-		return clavesVaciar(p.cfg.Scope.Product).fallo
+		return clavesVaciar(p.cfg.Scope.Product, false).fallo
 	default:
 		return ""
 	}
@@ -968,6 +997,7 @@ func (v *vistaBoveda) pintar() {
 	p.mu.Lock()
 	estado, confirmando, fallo, vaciar, fusion := p.estado, p.confirmando, p.fallo, p.ofreceVaciar(), p.fusion
 	salidas := p.salidas
+	claves, preguntando := clavesVaciar(p.cfg.Scope.Product, p.sinCopia), p.preguntando
 	esperando := p.dejarDeEsperar != nil
 	p.mu.Unlock()
 	mostrar := func(o fyne.CanvasObject, si bool) {
@@ -997,6 +1027,13 @@ func (v *vistaBoveda) pintar() {
 	mostrar(v.vaciar, vaciar && !confirmando)
 	mostrar(v.reintenta, salida || estado == BovedaEntrar)
 	mostrar(v.confirmar, vaciar && confirmando)
+	v.cuerpo.SetText(t(claves.cuerpo))
+	v.entiendo.SetText(t(claves.casilla))
+	if preguntando {
+		v.vaciar.Disable()
+	} else {
+		v.vaciar.Enable()
+	}
 	if !confirmando {
 		v.entiendo.SetChecked(false)
 		if v.suelta != nil {

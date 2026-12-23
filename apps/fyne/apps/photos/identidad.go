@@ -48,6 +48,7 @@ func (a *App) CambiarSesion(identidad string) {
 	a.vaciarFototecas()
 	a.albumes = nil
 	a.huellas.Clear()
+	a.ajustes = nil
 	a.g, a.alb, a.uno = estadoGaleria{}, estadoAlbumes{}, estadoAlbum{}
 	a.pap, a.rep, a.enc = estadoPapelera{}, estadoRepetidas{}, estadoEncontradas{}
 	a.rec, a.pub, a.cmp = estadoRecuerdos{}, estadoPublico{}, estadoCompartidos{}

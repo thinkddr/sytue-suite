@@ -5,12 +5,23 @@ import type { StorageRepository } from '../matrix/storage-repository.js';
 import {
   decodeStorageRecord,
   decodeStorageCommit,
+  decodeStorageContentPointer,
   storageReference,
   storageIdentifier,
   storagePublicationTarget,
   type StorageRole,
 } from '../matrix/storage.js';
 import { storageFileRequest, storageSourceBlockBytes } from '../matrix/storage-file-upload.js';
+import {
+  erasureChanged,
+  erasureUnavailable,
+  maxErasureCommits,
+  missingRecord,
+  settled,
+  type StorageErasable,
+  type StorageErasureTombstone,
+  type StorageErasureVersion,
+} from '../matrix/storage-erasure.js';
 import type { StorageFileRequest } from '../matrix/storage-file-codec.js';
 import type { MatrixReference } from '../matrix/types.js';
 import type { HostCallContext, HostHandler, HostMethod } from './host-port.js';
@@ -27,6 +38,83 @@ function id(value: unknown): string {
 function text(value: unknown, maximum = 16384): string {
   if (typeof value !== 'string' || value.length > maximum || /[\0\r\n]/u.test(value)) return fail();
   return value;
+}
+
+function list(value: unknown): unknown[] {
+  // Una lista vacía de Go llega como `null`.
+  if (value === null) return [];
+  return Array.isArray(value) ? value : fail();
+}
+
+/**
+ * Un rechazo de este puerto llega al núcleo sin decir por qué, así que lo que él tiene que
+ * distinguir para decidir va como respuesta: que la bóveda cambió (vuelve a cargar y a
+ * decidir) y que no se puede borrar de verdad (se queda en la marca). Lo demás —la
+ * retención legal, una copia en curso, la red— se rechaza, y la persona lee el motivo de
+ * `hostFailure`.
+ */
+async function erasing(
+  storage: StorageRepository,
+  action: () => Promise<StorageErasureVersion>,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (!storage.erases) return json({ version: 0, error: 'erase_unavailable' });
+  try {
+    return json({ version: (await action()).version });
+  } catch (error) {
+    if (erasureChanged(error)) return json({ version: 0, error: 'changed' });
+    if (erasureUnavailable(error)) return json({ version: 0, error: 'erase_unavailable' });
+    throw error;
+  }
+}
+
+/**
+ * Los objetos que el núcleo decidió eliminar, con los punteros de todas sus revisiones. Que
+ * nada de lo que se queda use ese contenido lo decide él, que tiene el catálogo entero; aquí
+ * cada puntero se lee y tiene que ser contenido de ESE objeto, o no se borra nada.
+ */
+async function eraseObjects(
+  storage: StorageRepository,
+  value: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<StorageErasureVersion> {
+  const { version } = value,
+    rows = list(value.objects),
+    seen = new Set<string>(),
+    objects: StorageErasureTombstone[] = [];
+  if (
+    typeof version !== 'number' ||
+    !Number.isSafeInteger(version) ||
+    version < 0 ||
+    rows.length > maxErasureCommits
+  )
+    return fail();
+  const pointers = rows.flatMap((row) => {
+    const input =
+        row !== null && typeof row === 'object' ? (row as Record<string, unknown>) : fail(),
+      object = id(input.object),
+      parents = list(input.parents).map(storageReference),
+      { metadata } = input;
+    if (seen.has(object) || typeof metadata !== 'string') return fail();
+    seen.add(object);
+    // Sin nada que publicar (ya constaba como eliminado, o son versiones viejas de algo
+    // que se queda) solo se va el contenido que se pide.
+    if ((metadata === '') !== (parents.length === 0)) return fail();
+    if (metadata !== '') objects.push({ object, parents, metadata });
+    return list(input.contents).map((pointer) => ({
+      object,
+      pointer: decodeStorageContentPointer(pointer),
+    }));
+  });
+  const contents: StorageErasable[] = [];
+  for await (const result of settled(pointers, ({ object, pointer }) =>
+    storage.erasable(object, pointer, signal),
+  )) {
+    signal.throwIfAborted();
+    if (result.status === 'fulfilled') contents.push(result.value);
+    // Lo que ya no está en el servidor no tiene nada que borrar.
+    else if (!missingRecord(result.reason)) throw result.reason;
+  }
+  return storage.erase({ version }, { objects, contents }, signal);
 }
 
 interface Download {
@@ -145,6 +233,16 @@ export class PqcStoragePort {
           ctx.signal,
         );
         return json({ entries: page.entries, next: page.next ?? '' });
+      }),
+      // Se lee ANTES que el historial con el que se decide: `storage.history` pregunta
+      // siempre al servidor qué hay de nuevo, así que trae al menos hasta esta versión.
+      'storage.erase.version': handle((raw, ctx) => {
+        decodeHostObject(raw, fail);
+        return erasing(storage, () => storage.erasureVersion(ctx.signal));
+      }),
+      'storage.erase.objects': handle((raw, ctx) => {
+        const value = decodeHostObject(raw, fail);
+        return erasing(storage, () => eraseObjects(storage, value, ctx.signal));
       }),
       'storage.record.read': handle(async (raw, ctx) => {
         const value = decodeHostObject(raw, fail);

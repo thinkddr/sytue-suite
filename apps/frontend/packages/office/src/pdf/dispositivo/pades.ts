@@ -16,8 +16,9 @@
  *   B-B (content-type, message-digest y signing-certificate-v2), sin signing-time
  *   —PAdES lo prohíbe: la hora declarada va en /M—, con SHA-256 y RSA PKCS#1 v1.5 o
  *   ECDSA;
- * - el mismo hueco de 24 KiB, el mismo nombre de campo libre («Sytue.FirmaN») y la
- *   misma apariencia vacía de la firma invisible (PDF/A exige una);
+ * - el mismo hueco de 24 KiB, el mismo nombre de campo libre («Sytue_FirmaN»: sin
+ *   punto, que un nombre parcial no puede llevar, §12.7.3.2) y la misma apariencia
+ *   vacía de la firma invisible (PDF/A exige una);
  * - con SELLO DE TIEMPO si el despliegue tiene autoridad (B-T, `sello.ts`): se manda
  *   a sellar SOLO el SHA-256 del valor de la firma y el token va como atributo no
  *   firmado. Si la autoridad no responde se firma igual sin sello (B-B), como en el
@@ -104,6 +105,8 @@ export interface OpcionesFirmaLocal {
   fecha?: Date;
   /** El recuadro visible; sin él, la firma es invisible (la opción por defecto). */
   visible?: FirmaVisible | undefined;
+  /** Quien dibuja el recuadro visible con la letra incrustada: el motor, si está. */
+  dibujar?: DibujarRecuadro | undefined;
   /** Cómo pedir el sello de tiempo; sin él, la firma sale sin sello (B-B). */
   sello?: PedirSello | undefined;
   /**
@@ -119,9 +122,30 @@ export interface FirmaVisible {
   /** La página, desde 1. */
   pagina: number;
   rect: [number, number, number, number];
-  /** La rúbrica dibujada, en coordenadas de la PÁGINA (como `Trazos` en Go). */
+  /**
+   * La rúbrica dibujada, en coordenadas de la PÁGINA y como si no estuviera girada
+   * (como `Trazos` en Go).
+   */
   trazos?: [number, number][][] | undefined;
 }
+
+/** Lo que se le cuenta al motor de PDF para que dibuje el recuadro. */
+export interface RecuadroDeFirma {
+  nombre: string;
+  fecha: Date;
+  rect: [number, number, number, number];
+  trazos: [number, number][][];
+  /** El /Rotate de la página. */
+  giro: number;
+  /** El número del primer objeto (la apariencia); los demás le siguen. */
+  primero: number;
+}
+
+/**
+ * Devuelve los objetos PDF de la apariencia, numerados de corrido desde `primero`
+ * (`DeviceSignature.Objects` en Go).
+ */
+export type DibujarRecuadro = (r: RecuadroDeFirma) => Promise<Uint8Array[]>;
 
 /** Lo que dice el anexo de la firma: quién, por qué, dónde, cuándo y cómo se ve. */
 interface DatosAnexo {
@@ -130,6 +154,7 @@ interface DatosAnexo {
   lugar: string;
   fecha: Date;
   visible: FirmaVisible | undefined;
+  dibujar: DibujarRecuadro | undefined;
   certificar: boolean;
 }
 
@@ -285,26 +310,40 @@ function fechaVisible(f: Date): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
 
+/** La /Matrix que pone derecho lo dibujado en un recuadro girado (`matrizDeGiro` en Go). */
+function matrizDeGiro(giro: number, ancho: number, alto: number): number[] | null {
+  if (giro === 90) return [0, 1, -1, 0, ancho, 0];
+  if (giro === 180) return [-1, 0, 0, -1, ancho, alto];
+  if (giro === 270) return [0, -1, 1, 0, 0, alto];
+  return null;
+}
+
 /**
  * El XObject de la firma VISIBLE, el mismo dibujo que `objetoAparienciaFirma` en Go:
  * fondo claro, borde dorado, la rúbrica (si la hay) en tinta oscura y debajo
- * «Firmado por …» y la fecha. Devuelve el objeto entero (diccionario y flujo).
+ * «Firmado por …» y la fecha. En una página girada (`giro`) se dibuja en la caja como
+ * se ve y la /Matrix la gira: si no, se leía de lado. Devuelve el objeto entero (diccionario y flujo).
  */
 export function aparienciaVisible(datos: {
   nombre: string;
   fecha: Date;
   visible: FirmaVisible;
+  giro?: number;
 }): string {
   const [x0, y0, x1, y1] = datos.visible.rect;
-  const ancho = x1 - x0;
-  const alto = y1 - y0;
+  const matriz = matrizDeGiro(datos.giro ?? 0, x1 - x0, y1 - y0);
+  const tumbado = datos.giro === 90 || datos.giro === 270;
+  const ancho = tumbado ? y1 - y0 : x1 - x0;
+  const alto = tumbado ? x1 - x0 : y1 - y0;
+  const sx = ancho / (x1 - x0);
+  const sy = alto / (y1 - y0);
   let b = `q 0.98 0.98 0.97 rg 0 0 ${numPDF(ancho)} ${numPDF(alto)} re f\n`;
   b += `0.72 0.56 0.24 RG 1 w 0.5 0.5 ${numPDF(ancho - 1)} ${numPDF(alto - 1)} re S\n`;
   b += '0.06 0.09 0.16 RG 1.6 w 1 J 1 j\n';
   for (const tr of datos.visible.trazos ?? []) {
     if (tr.length === 0) continue;
     // Los trazos llegan en coordenadas de la página; la apariencia dibuja en su caja.
-    const pts = tr.map(([x, y]) => `${numPDF(x - x0)} ${numPDF(y - y0)}`);
+    const pts = tr.map(([x, y]) => `${numPDF((x - x0) * sx)} ${numPDF((y - y0) * sy)}`);
     b += `${pts[0]} m${pts
       .slice(1)
       .map((p) => ` ${p} l`)
@@ -318,9 +357,13 @@ export function aparienciaVisible(datos: {
   const fuente = '<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>';
   return (
     `<</Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 ${numPDF(ancho)} ${numPDF(alto)}]` +
+    (matriz ? ` /Matrix [${matriz.map(numPDF).join(' ')}]` : '') +
     ` /Resources <</Font <</SytueFirmaF ${fuente}>>>> /Length ${b.length}>>\nstream\n${b}\nendstream`
   );
 }
+
+/** ¿Lo que dibuja `aparienciaVisible` puede escribir este nombre entero? */
+export const cabeEnWinAnsi = (nombre: string): boolean => /^[ -ÿ]*$/u.test(nombre);
 
 /** ¿El recuadro es de verdad un recuadro dentro de la página? */
 function recuadroValido(r: readonly number[], caja: readonly number[]): boolean {
@@ -394,6 +437,37 @@ interface ConHueco {
   fin: number;
 }
 
+/**
+ * El dibujo del recuadro: el del motor, con el nombre en su alfabeto y la letra
+ * incrustada (un PDF/A no admite otra cosa), o el de aquí si el motor no está. Un
+ * motor que falla no impide firmar.
+ */
+async function objetosDelRecuadro(
+  opts: DatosAnexo,
+  visible: FirmaVisible,
+  giro: number,
+  primero: number,
+): Promise<string[]> {
+  const { nombre: firmante, fecha } = opts;
+  if (opts.dibujar) {
+    try {
+      const { rect, trazos = [] } = visible;
+      const objetos = await opts.dibujar({ nombre: firmante, fecha, rect, trazos, giro, primero });
+      if (objetos.length > 0) return objetos.map(aLatin1);
+    } catch {
+      // Sigue con el dibujo de siempre.
+    }
+  }
+  return [aparienciaVisible({ nombre: firmante, fecha, visible, giro })];
+}
+
+/** Bytes → una cadena con un carácter por byte, como el resto del anexo (`ascii`). */
+function aLatin1(b: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < b.length; i += 8192) out += String.fromCharCode(...b.subarray(i, i + 8192));
+  return out;
+}
+
 async function anexarHueco(pdf: Uint8Array, opts: DatosAnexo): Promise<ConHueco> {
   const doc = await DocumentoPdf.abrir(pdf);
   const raizRef = doc.trailer.get('Root');
@@ -402,12 +476,14 @@ async function anexarHueco(pdf: Uint8Array, opts: DatosAnexo): Promise<ConHueco>
   if (!esDict(catalogo)) throw new ErrorPdf('ilegible', 'catálogo');
   if (await bloqueado(doc, catalogo)) throw new ErrorPdf('bloqueado');
   let pagina: number;
+  let giro = 0;
   if (opts.visible) {
     const paginas = await doc.paginas();
     const p = paginas[opts.visible.pagina - 1];
     if (!p || !recuadroValido(opts.visible.rect, p.caja))
       throw new ErrorPdf('pagina', 'el recuadro de la firma no cae en la página');
     pagina = p.n;
+    giro = p.rotacion;
   } else pagina = await doc.primeraPagina();
   // El anexo reescribe la página y el catálogo con la generación 0: si alguno es de
   // otra, sus referencias «N 1 R» quedarían colgando (lo mismo que en Go).
@@ -422,12 +498,17 @@ async function anexarHueco(pdf: Uint8Array, opts: DatosAnexo): Promise<ConHueco>
     throw new ErrorPdf('certificarFirmado');
   const usados = await nombresDeCampos(doc, esDict(acroAntes) ? acroAntes : null);
   let k = 1;
-  while (usados.has(`Sytue.Firma${k}`)) k++;
+  while (usados.has(`Sytue_Firma${k}`)) k++;
 
   let siguiente = doc.maxObjeto() + 1;
   const numSig = siguiente++;
   const numCampo = siguiente++;
   const numAp = siguiente++;
+  const apariencia = opts.visible
+    ? await objetosDelRecuadro(opts, opts.visible, giro, numAp)
+    : // La apariencia de la firma invisible: no dibuja nada, pero PDF/A la exige.
+      [`<</Type /XObject /Subtype /Form /BBox [0 0 0 0] /Length 0>>\nstream\n\nendstream`];
+  siguiente += apariencia.length - 1;
 
   const objetos = new Map<number, string>();
   // La firma: el /ByteRange y el /Contents se rellenan después, sin cambiar su largo.
@@ -453,21 +534,16 @@ async function anexarHueco(pdf: Uint8Array, opts: DatosAnexo): Promise<ConHueco>
     ['Type', nombre('Annot')],
     ['Subtype', nombre('Widget')],
     ['FT', nombre('Sig')],
-    ['T', textoPDF(`Sytue.Firma${k}`)],
+    ['T', textoPDF(`Sytue_Firma${k}`)],
     ['V', ref(numSig)],
     ['F', num(4)],
     ['P', ref(pagina)],
     ['Rect', (opts.visible?.rect ?? [0, 0, 0, 0]).map((v): Obj => ({ t: 'num', v: numPDF(v) }))],
     ['AP', new Map<string, Obj>([['N', ref(numAp)]])],
   ]);
+  if (giro) campo.set('MK', new Map<string, Obj>([['R', num(giro)]]));
   objetos.set(numCampo, serializar(campo));
-  objetos.set(
-    numAp,
-    opts.visible
-      ? aparienciaVisible({ nombre: opts.nombre, fecha: opts.fecha, visible: opts.visible })
-      : // La apariencia de la firma invisible: no dibuja nada, pero PDF/A la exige.
-        `<</Type /XObject /Subtype /Form /BBox [0 0 0 0] /Length 0>>\nstream\n\nendstream`,
-  );
+  apariencia.forEach((o, i) => objetos.set(numAp + i, o));
 
   const nuevaPagina = copia(nodoPagina);
   const annots = await doc.resolver(nodoPagina.get('Annots'));
@@ -590,6 +666,7 @@ export async function firmarPdfConDetalle(
     lugar: opciones.lugar?.trim() ?? '',
     fecha: opciones.fecha ?? new Date(),
     visible: opciones.visible,
+    dibujar: opciones.dibujar,
     certificar: opciones.certificar === true,
   };
   const h = await anexarHueco(pdf, opts);

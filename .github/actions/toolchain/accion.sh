@@ -895,6 +895,31 @@ instalar_ventana() {
   }
 }
 
+# Solo las cabeceras de Fyne, sin NSIS, mingw ni la ventana real: para lo que
+# typecheckea apps/fyne sin compilarlo para nadie (el job `flujo` de ci-go). Sin
+# ellas, llamada/camara no pasaba el typecheck por pipewire/pipewire.h y gosec no
+# miraba ni ese paquete ni los que lo importan; no se veía porque el filtro de lo
+# nuevo esconde el error mientras nadie toque esos ficheros. Salió el 2026-12-21.
+instalar_cabeceras_fyne() {
+  [ "$(uname -s)" = Linux ] || { echo "✗ las cabeceras de Fyne se instalan en el contenedor Linux del CI." >&2; return 1; }
+  # shellcheck disable=SC2086  # FYNE_PKGCONFIG es una lista: se quiere partida en palabras.
+  if command -v pkg-config >/dev/null 2>&1 && command -v gcc >/dev/null 2>&1 &&
+     pkg-config --exists gl wayland-client $FYNE_PKGCONFIG 2>/dev/null; then
+    echo "las cabeceras de Fyne ya están en el runner: no se instalan"
+    return 0
+  fi
+  echo "instalando las cabeceras de Fyne (la imagen del runner no las trae)"
+  apt_actualizar
+  # shellcheck disable=SC2086  # FYNE_APT_DEV es una lista: se quiere partida en palabras.
+  apt_instalar -y -qq --no-install-recommends $FYNE_APT_DEV
+  # shellcheck disable=SC2086
+  pkg-config --exists gl wayland-client $FYNE_PKGCONFIG || {
+    echo "✗ faltan cabeceras de Fyne tras instalarlas: de «gl wayland-client $FYNE_PKGCONFIG» no están todas." >&2
+    echo "  ¿cambió el nombre de algún paquete en la distribución del runner?" >&2
+    return 1
+  }
+}
+
 # golangci-lint. El job `lint` de ci-go lo invoca dando por hecho que está en la
 # imagen del runner —lo estaba en la propia— y en la de git.gay no. Moría en
 # segundos con «command not found», y eso tenía un efecto que no se veía: con
@@ -1025,16 +1050,59 @@ instalar_python_venv() {
   apt_instalar -y -qq --no-install-recommends python3-venv
 }
 
-# El ejecutor de pasos de Codemagic (.github/actions/apple/codemagic-pasos.py) lee el
-# YAML con Psych de Ruby, que el Mac trae de serie. Su guardián corre en Linux, en un
-# contenedor sin Ruby: sin esto, ci-desktop salía en rojo con «No such file: ruby».
-instalar_ruby() {
-  if command -v ruby >/dev/null 2>&1; then
+# CodeQL: el bundle oficial (CLI y packs de consultas) que baja el
+# `github/codeql-action` del CodeQL de sytue-suite, en la MISMA versión. Esa acción
+# no se puede usar aquí (pin-gate: solo checkout, upload-artifact y cache), así que
+# el bundle se instala como cualquier otra herramienta: versión y sha256 de
+# versions.env. Son ~550 MB en zstd; la caché de descargas del runner hace que solo
+# la primera vez cueste bajarlos.
+instalar_codeql() {
+  local quiere="${CODEQL_VERSION:?falta CODEQL_VERSION en versions.env}"
+  local destino="/opt/codeql-$quiere"
+  if [ -x "$destino/codeql/codeql" ] && grep -q "release $quiere\\." <<<"$("$destino/codeql/codeql" version 2>/dev/null)"; then
+    echo "CodeQL $quiere ya está en el runner: no se descarga"
+    anunciar "$destino/codeql"
+    return 0
+  fi
+  local os arch sha plataforma
+  read -r os arch <<<"$(os_arch)"
+  [ "$os" = linux ] || { echo "✗ CodeQL solo se instala desde esta acción en Linux." >&2; return 1; }
+  sha="$(sha_de CODEQL "$os" "$arch")" || return 1
+  # Los nombres de GitHub: «linux64» es x86-64 y el de ARM64 lleva guion.
+  case "$arch" in
+    amd64) plataforma=linux64 ;;
+    arm64) plataforma=linux-arm64 ;;
+  esac
+  if ! command -v zstd >/dev/null 2>&1; then
+    apt_actualizar
+    apt_instalar -y -qq --no-install-recommends zstd
+  fi
+  echo "instalando CodeQL $quiere (codeql-bundle-$plataforma; la imagen del runner no lo trae)"
+  bajar_verificado \
+    "https://github.com/github/codeql-action/releases/download/codeql-bundle-v${quiere}/codeql-bundle-${plataforma}.tar.zst" \
+    "$sha" /tmp/codeql.tar.zst
+  rm -rf "$destino"
+  mkdir -p "$destino"
+  tar --zstd -xf /tmp/codeql.tar.zst -C "$destino"
+  rm -f /tmp/codeql.tar.zst
+  anunciar "$destino/codeql"
+  "$destino/codeql/codeql" version | head -n 1
+}
+
+# Node.js de Debian 12 (18.x) para el extractor de TypeScript de CodeQL, que arranca
+# `node` para leer los .ts y .tsx y sin él no crea la base de datos («Could not start
+# Node.js. It is required for TypeScript extraction»). La imagen del CI no trae Node
+# (.github/RUNNERS.md) y el producto se prueba con Bun. No es `NODE_VERSION`, que es la
+# del producto: aquí basta un intérprete que el extractor acepte, del repositorio
+# firmado de Debian.
+instalar_nodejs_debian() {
+  if command -v node >/dev/null 2>&1; then
+    echo "node $(node --version) ya está en el runner"
     return 0
   fi
   apt_actualizar
-  apt_instalar -y -qq --no-install-recommends ruby
-  ruby --version
+  apt_instalar -y -qq --no-install-recommends nodejs
+  node --version
 }
 
 instalar_zip() {
@@ -1143,7 +1211,7 @@ instalar_crane() {
   crane version
 }
 
-[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [gitleaks] [docker] [syft] [govulncheck] [go-licenses] [osv-scanner] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cosign] [jdk] [bundletool] [android-jar] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [ruby] [zip] [imagemagick]" >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "uso: accion.sh [go] [bun] [helm] [crane] [buildctl] [envsubst] [jq] [trivy] [gitleaks] [docker] [syft] [govulncheck] [go-licenses] [osv-scanner] [codeql] [nodejs-debian] [golangci-lint] [escritorio] [escritorio-amd64] [ventana] [cosign] [jdk] [bundletool] [android-jar] [android-sdk] [android-emulador] [jsign] [osslsigncode] [psql] [python-venv] [zip] [imagemagick]" >&2; exit 2; }
 
 # `/usr/local/bin` SE ANUNCIA SIEMPRE, aunque no se instale nada ahí en esta
 # llamada. Varias herramientas van a ese directorio con `GOBIN=/usr/local/bin go
@@ -1171,6 +1239,8 @@ for h in "$@"; do
     golangci-lint) instalar_golangci_lint ;;
     syft)   instalar_syft ;;
     osv-scanner) instalar_osv_scanner ;;
+    codeql) instalar_codeql ;;
+    nodejs-debian) instalar_nodejs_debian ;;
     gitleaks) instalar_gitleaks ;;
     envsubst) instalar_envsubst ;;
     jq)     instalar_jq ;;
@@ -1178,12 +1248,12 @@ for h in "$@"; do
     imagemagick) instalar_imagemagick ;;
     psql)   instalar_psql ;;
     python-venv) instalar_python_venv ;;
-    ruby)   instalar_ruby ;;
     trivy)  instalar_trivy ;;
     docker) instalar_docker ;;
     escritorio) instalar_escritorio ;;
     escritorio-amd64) instalar_escritorio_amd64 ;;
     ventana) instalar_ventana ;;
+    cabeceras-fyne) instalar_cabeceras_fyne ;;
     cosign) instalar_cosign ;;
     jdk)    instalar_jdk ;;
     bundletool) instalar_bundletool ;;

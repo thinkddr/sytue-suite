@@ -8,6 +8,7 @@ package llamada
 import (
 	"errors"
 	"image"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -43,10 +44,15 @@ type videoPropio struct {
 	fuenteLK livekit.TrackSource
 	talla    talla
 
-	mu     sync.Mutex
-	pista  *lksdk.LocalTrack
-	pub    *lksdk.LocalTrackPublication
-	parar  chan struct{}
+	// encendiendo hace de uno en uno los encender: dos a la vez abrían dos fuentes.
+	encendiendo sync.Mutex
+
+	mu    sync.Mutex
+	pista *lksdk.LocalTrack
+	pub   *lksdk.LocalTrackPublication
+	parar chan struct{}
+	// hecho se cierra cuando `mandar` ha soltado su fuente.
+	hecho  chan struct{}
 	ultimo image.Image
 	clave  bool // pedido un fotograma clave (PLI del SFU o reanudación)
 }
@@ -55,6 +61,19 @@ type videoPropio struct {
 func (l *Llamada) encender(v *videoPropio, abrir func() (camara.Fuente, error)) error {
 	if abrir == nil {
 		return ErrSinFuente
+	}
+	v.encendiendo.Lock()
+	defer v.encendiendo.Unlock()
+	v.mu.Lock()
+	encendida, hecho := v.parar != nil, v.hecho
+	v.mu.Unlock()
+	if encendida {
+		return nil
+	}
+	// La fuente de antes la suelta `mandar` al salir, en su rutina: abrir sin esperar la
+	// encontraba ocupada (V4L2) o la cerraba después (apagar y encender seguidos).
+	if hecho != nil {
+		<-hecho
 	}
 	f, err := abrir()
 	if err != nil {
@@ -100,8 +119,8 @@ func (l *Llamada) encender(v *videoPropio, abrir func() (camara.Fuente, error)) 
 	}
 	v.pub.SetMuted(false)
 	v.clave = true
-	v.parar = make(chan struct{})
-	go l.mandar(v, f, v.pista, v.parar)
+	v.parar, v.hecho = make(chan struct{}), make(chan struct{})
+	go l.mandar(v, f, v.pista, v.parar, v.hecho)
 	return nil
 }
 
@@ -119,6 +138,20 @@ func (v *videoPropio) apagar() {
 	v.ultimo = nil
 }
 
+// caer deja apagada la pista cuyo envío terminó solo: la que se abrió con parar, y no la
+// que se haya vuelto a encender mientras tanto.
+func (v *videoPropio) caer(parar <-chan struct{}) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.parar != parar {
+		return
+	}
+	v.parar, v.ultimo = nil, nil
+	if v.pub != nil {
+		v.pub.SetMuted(true)
+	}
+}
+
 func (v *videoPropio) fotograma() image.Image {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -127,7 +160,16 @@ func (v *videoPropio) fotograma() image.Image {
 
 // mandar lee la fuente a su ritmo, escala, codifica y manda. Un fotograma clave cada dos
 // segundos además de los que pida el SFU: quien entra tarde ve imagen enseguida.
-func (l *Llamada) mandar(v *videoPropio, f camara.Fuente, pista *lksdk.LocalTrack, parar <-chan struct{}) {
+func (l *Llamada) mandar(v *videoPropio, f camara.Fuente, pista *lksdk.LocalTrack, parar <-chan struct{}, hecho chan<- struct{}) {
+	defer close(hecho)
+	// Un pánico (la fuente o el codificador) apaga esta pista y no la app: se silencia y
+	// queda apagada, lista para volver a encenderse.
+	defer func() {
+		if e := recover(); e != nil {
+			slog.Warn("llamada: se apaga el vídeo propio por un pánico", "panico", e)
+			v.caer(parar)
+		}
+	}()
 	defer f.Cerrar()
 	tic := time.NewTicker(time.Second / time.Duration(v.talla.fps))
 	defer tic.Stop()

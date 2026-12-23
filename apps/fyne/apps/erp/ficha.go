@@ -163,6 +163,15 @@ type Ficha struct {
 	// AlRecordar abre el recordatorio de pago de una factura vencida (cartera.go); nil,
 	// sin botón.
 	AlRecordar func()
+	// AlRectificar crea la rectificativa de una factura emitida (rectificar.go).
+	AlRectificar func()
+	// Vecina es abrir el registro de al lado en la lista (-1, el anterior); nil, no hay.
+	Vecina func(paso int) func()
+	// Relacionados es lo que apunta a este registro (relacionados.go) y Duplicados, el aviso
+	// de que un contacto nuevo ya existe (duplicados.go). Nil, no se ofrece.
+	Relacionados *Relacionados
+	Duplicados   *Duplicados
+	alFijar      func(campo string)
 	// EstadoCuenta es el de un contacto (cartera.go); nil, sin pedir o sin permiso.
 	EstadoCuenta *api.ERPEstadoCuenta
 	// Hoy es la fecha con la que se cuentan los días vencida; cero, la de ahora.
@@ -222,11 +231,19 @@ func NuevaFicha(tr *i18n.Translator, m Modelo, r, semilla *Registro, etiquetas m
 
 func (f *Ficha) t(clave string) string { return f.tr.T(clave, nil) }
 
+// pasarA es el rótulo del botón que lleva el registro a esa etapa: «Pasar a Confirmado».
+func (f *Ficha) pasarA(etapa string) string {
+	return f.tr.T("form.moveTo", i18n.Vars{"state": etapa})
+}
+
 // fijar apunta el valor de un campo y quita su error: quien lo corrige no tiene por
 // qué seguir viéndolo en rojo.
 func (f *Ficha) fijar(clave, valor string) {
 	f.Valores[clave] = valor
 	delete(f.Errores, clave)
+	if f.alFijar != nil {
+		f.alFijar(clave)
+	}
 }
 
 // Cambiada dice si hay algo escrito sin guardar: el `hayCambios` de la web
@@ -335,9 +352,14 @@ func (f *Ficha) Objeto(v tema.Variante, ancho float32) fyne.CanvasObject {
 		add(o, alto, siguiente, false)
 		siguiente = AvisoFichaMB
 	}
+	hayAviso := false
+	if o := f.Duplicados.objeto(f.tr, v, f.anchoCampos()); o != nil {
+		add(o, ui.AltoA(o, f.anchoCampos()), siguiente, false)
+		hayAviso = true
+	}
 	for i, k := range f.controles {
 		o, alto := f.bloqueCampo(v, k)
-		if i > 0 {
+		if i > 0 || hayAviso {
 			siguiente = SeparaCampos
 		}
 		add(o, alto, siguiente, false)
@@ -361,6 +383,10 @@ func (f *Ficha) Objeto(v tema.Variante, ancho float32) fyne.CanvasObject {
 		add(o, alto, SeccionMT, false)
 		if f.EstadoCuenta != nil {
 			o, alto = f.seccionEstadoCuenta(v)
+			add(o, alto, SeccionMT, false)
+		}
+		if f.Relacionados != nil {
+			o, alto = f.seccionRelacionados(v)
 			add(o, alto, SeccionMT, false)
 		}
 		o, alto = f.trazabilidad(v)
@@ -531,21 +557,10 @@ func (f *Ficha) botonesCabecera() []fyne.CanvasObject {
 	if r != nil && f.Modelo.Cobro && f.Facturae {
 		botones = append(botones, boton("Facturae", f.t("form.downloadFacturae"), iconos.Descargar, descargar("facturae")))
 	}
-	if destino := f.Convertible(); destino != "" {
-		texto := f.t("sales.createInvoice")
-		if destino == ModeloPedidoVenta {
-			texto = f.t("sales.createOrder")
+	for _, b := range []*ui.Boton{f.botonConvertir(), f.botonRectificar(), f.botonRecordatorio()} {
+		if b != nil {
+			botones = append(botones, b)
 		}
-		c := ui.NuevoBoton(texto, func() {
-			if f.AlConvertir != nil {
-				f.AlConvertir()
-			}
-		}).Con(ui.Secundario, ui.TallaSM)
-		c.Inerte = f.Guardando || f.AlConvertir == nil
-		botones = append(botones, c)
-	}
-	if rec := f.botonRecordatorio(); rec != nil {
-		botones = append(botones, rec)
 	}
 	if !f.EnPapelera {
 		// «Rellenar con Sytue AI» abre `RellenarIA`.
@@ -553,8 +568,41 @@ func (f *Ficha) botonesCabecera() []fyne.CanvasObject {
 		ia.Inerte = f.AlIA == nil
 		botones = append(botones, ia)
 	}
+	if r != nil && f.Vecina != nil {
+		botones = append(botones, f.flechas(boton))
+	}
 	botones = append(botones, boton(f.t("action.close"), "", iconos.Ninguno, f.AlCerrar))
 	return botones
+}
+
+// botonConvertir pasa el presupuesto a pedido o el pedido a factura; nil si no toca.
+func (f *Ficha) botonConvertir() *ui.Boton {
+	destino := f.Convertible()
+	if destino == "" {
+		return nil
+	}
+	texto := f.t("sales.createInvoice")
+	if destino == ModeloPedidoVenta {
+		texto = f.t("sales.createOrder")
+	}
+	b := ui.NuevoBoton(texto, func() {
+		if f.AlConvertir != nil {
+			f.AlConvertir()
+		}
+	}).Con(ui.Secundario, ui.TallaSM)
+	b.Inerte = f.Guardando || f.AlConvertir == nil
+	return b
+}
+
+// flechas son «Anterior» y «Siguiente». Van juntas: envolviendo, una sola no se entiende.
+func (f *Ficha) flechas(boton func(string, string, iconos.Icono, func()) *ui.Boton) fyne.CanvasObject {
+	una := func(paso int, clave string, icono iconos.Icono) fyne.CanvasObject {
+		ir := f.Vecina(paso)
+		b := boton("", f.t(clave), icono, ir)
+		b.Inerte = ir == nil || f.Guardando
+		return b
+	}
+	return container.New(ui.Fila{}, una(-1, "form.previous", iconos.ChevronArriba), una(1, "form.next", iconos.ChevronAbajo))
 }
 
 // Los modelos de la venta que se convierten uno en otro en el servidor
@@ -672,14 +720,16 @@ func (f *Ficha) barraEstado(v tema.Variante) (fyne.CanvasObject, float32) {
 		}
 	}
 	if idx >= 0 && idx+1 < len(est) && est[idx+1].Valor != "cancelado" {
-		s := ui.NuevoBoton(est[idx+1].Etiqueta, cambiar(est[idx+1].Valor)).Con(ui.Primario, ui.TallaXS)
+		// Un verbo (`form.moveTo`): «Confirmado» a secas, en primario junto a «Etapa:
+		// Borrador», se leía como el estado actual.
+		s := ui.NuevoBoton(f.pasarA(est[idx+1].Etiqueta), cambiar(est[idx+1].Valor)).Con(ui.Primario, ui.TallaXS)
 		s.Cargando = f.Guardando
 		b.acciones = append(b.acciones, piezaDe(s, s.MinSize()))
 	}
 	cancelado := f.EstadoActual == "cancelado" || f.EstadoActual == "rechazado"
 	for _, o := range est {
 		if o.Valor == "cancelado" && !cancelado {
-			c := ui.NuevoBoton(o.Etiqueta, cambiar("cancelado")).Con(ui.Fantasma, ui.TallaXS)
+			c := ui.NuevoBoton(f.pasarA(o.Etiqueta), cambiar("cancelado")).Con(ui.Fantasma, ui.TallaXS)
 			c.Cargando = f.Guardando
 			b.acciones = append(b.acciones, piezaDe(c, c.MinSize()))
 		}
@@ -857,8 +907,7 @@ func avisoFicha(v tema.Variante, texto, fondo, tinta string, ancho float32) (fyn
 	p := ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, tinta, v)
 	alto := ui.AltoParrafo(p, ancho-2*AvisoFichaPX) + 2*AvisoFichaPY
 	caja := ui.NuevaCaja(tema.Color(fondo, v), sinColor, tema.RadioMD)
-	l := &cajaConTexto{caja: caja, p: p, px: AvisoFichaPX, py: AvisoFichaPY}
-	return container.New(l, append(caja.Objetos(), p)...), alto
+	return ui.DentroDeCaja(caja, ui.MargenXY(AvisoFichaPX, AvisoFichaPY), p), alto
 }
 
 // HuecoAvisoAprobacion es el `gap-2` entre la frase y «Pedir aprobación».
@@ -917,20 +966,6 @@ func (c *avisoConBoton) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	c.p.Move(fyne.NewPos(AvisoFichaPX, AvisoFichaPY))
 	c.p.Resize(fyne.NewSize(c.anchoP, c.altoP))
 	c.b.Move(fyne.NewPos(AvisoFichaPX, AvisoFichaPY+c.altoP+HuecoAvisoAprobacion))
-}
-
-type cajaConTexto struct {
-	caja   *ui.Caja
-	p      *ui.Parrafo
-	px, py float32
-}
-
-func (c *cajaConTexto) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
-
-func (c *cajaConTexto) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	c.caja.Redimensionar(t)
-	c.p.Move(fyne.NewPos(c.px, c.py))
-	c.p.Resize(fyne.NewSize(t.Width-2*c.px, t.Height-2*c.py))
 }
 
 // pie es Guardar y, con registro, Llevar al libro, Duplicar como borrador y Eliminar (o

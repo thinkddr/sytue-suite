@@ -187,6 +187,20 @@ type TPV struct {
 	AlCambio        func()
 	AlPresupuesto   func(p api.ERPPresupuestoTPV)
 	AlSubirImagen   func(producto string)
+	// AlLeer busca el producto de un código exacto; AlCerrarCaja abre el arqueo de la caja
+	// elegida; AlAparcar deja la cesta a un lado y AlVerAparcadas enseña las que hay
+	// (tpv_caja.go).
+	AlLeer                                  func(codigo string)
+	AlCerrarCaja, AlAparcar, AlVerAparcadas func()
+
+	// Aparcadas es donde se guardan las ventas a un lado; nil, no se ofrece. Es OTRO almacén
+	// que el del cobro pendiente. aparcadas son las de la caja elegida y avisosAparcada, lo
+	// que cambió en la última recuperada.
+	Aparcadas      *AparcadasTPV
+	aparcadas      []VentaAparcada
+	avisosAparcada []AvisoAparcada
+	// pedida es la búsqueda del catálogo que se pidió la última vez.
+	pedida string
 
 	// operacion es el UUID del cobro que se está armando; se rehace al cambiar la cesta.
 	operacion string
@@ -209,7 +223,14 @@ type TPV struct {
 // NuevoTPV crea la pantalla.
 func NuevoTPV(tr *i18n.Translator) *TPV {
 	t := &TPV{tr: tr, loc: tr.Locale(), Medio: api.ERPMedioTarjeta}
-	t.buscador = ui.NuevaEntrada(t.t("list.searchPlaceholder"))
+	t.buscador = ui.NuevaEntrada(t.t("pos.searchOrScan"))
+	// Un lector de códigos teclea deprisa y acaba en Intro: el código exacto entra en la cesta
+	// (tpv_caja.go). Solo con el foco en este campo: leer uno no se lo quita a los demás.
+	t.buscador.AlTeclear = alIntro(func() {
+		if t.AlLeer != nil {
+			t.AlLeer(strings.TrimSpace(t.buscador.Texto()))
+		}
+	})
 	t.buscador.Icono, t.buscador.Busqueda = iconos.Buscar, true
 	t.buscador.AlCambiar(func(q string) {
 		t.Busqueda = q
@@ -309,7 +330,8 @@ func (t *TPV) Editable() bool { return !t.Ocupado && !t.Incierto }
 // Modificar suma (o resta) unidades de un producto. Cambiar la cesta es otra venta: la
 // operación se rehace.
 func (t *TPV) Modificar(p Registro, delta int64) {
-	if !t.Editable() {
+	// Con la venta ya cobrada a la vista, la cesta es la de esa venta y no se ve.
+	if !t.Editable() || t.Venta != nil {
 		return
 	}
 	t.operacion, t.ofertaOperacion = "", ""
@@ -402,6 +424,7 @@ func (t *TPV) PonerSesion(id string) {
 		return
 	}
 	t.Sesion, t.operacion = id, ""
+	t.leerAparcadas()
 }
 
 // PrepararCobro es el cuerpo que se envía y, si no se puede cobrar, la clave del motivo.
@@ -496,12 +519,18 @@ func (t *TPV) NuevaVenta() {
 		return
 	}
 	t.Venta, t.pendiente, t.Incierto, t.Fallo = nil, nil, false, ""
+	t.vaciarCesta()
+	t.cambio()
+}
+
+// vaciarCesta deja el ticket en blanco, sin tocar la caja.
+func (t *TPV) vaciarCesta() {
 	t.Lineas, t.operacion, t.ofertaOperacion, t.Recibido = nil, "", "", ""
+	t.avisosAparcada = nil
 	t.recibido.PonerTexto("")
 	t.Cliente, t.NombreCliente = "", ""
 	t.cliente.Valor, t.cliente.Etiqueta = "", ""
 	t.cliente.Refresh()
-	t.cambio()
 }
 
 // Categorias son las de los productos cargados, ordenadas.
@@ -795,7 +824,7 @@ func (t *TPV) rejilla(productos []Registro, ancho float32) (fyne.CanvasObject, f
 			if listo {
 				te.Precio = t.dinero(precio)
 			}
-			te.Inerte = !listo || !t.Editable()
+			te.Inerte = !listo || !t.Editable() || t.Venta != nil
 			teselas[j] = te
 			alto = max(alto, te.AltoPara(w))
 		}
@@ -854,6 +883,11 @@ func (t *TPV) enCurso(v tema.Variante, ancho float32) (fyne.CanvasObject, float3
 	o, h := t.cajaTPV(v, ancho)
 	l.poner(o, 0, y, ancho, h)
 	y += h + 1*tema.Rem
+	if o := t.accionesCaja(v, ancho); o != nil {
+		h := ui.AltoA(o, ancho)
+		l.poner(o, 0, y, ancho, h)
+		y += h + 1*tema.Rem
+	}
 	o, h = t.lineas(v, ancho)
 	l.poner(o, 0, y, ancho, h)
 	y += h + 1*tema.Rem
@@ -942,9 +976,11 @@ func (t *TPV) lineas(v tema.Variante, ancho float32) (fyne.CanvasObject, float32
 		// El mando: − cifra +, sobre el primario.
 		l.poner(cajaSuelta(ui.NuevaCaja(tema.Color("primary", v), tema.Color("primary", v), tema.RadioMD)),
 			0, y, 2*TactilTPV+2.75*tema.Rem, TactilTPV)
-		menos := ui.NuevoBoton("−", func() { t.Modificar(producto, -1); t.cambio() }).Con(ui.Primario, ui.TallaLG)
+		// Con su glifo y no con el signo escrito: el margen de la talla no deja sitio al texto en
+		// 44 px, y salían unos puntos suspensivos.
+		menos := ui.NuevoBoton("", func() { t.Modificar(producto, -1); t.cambio() }).Con(ui.Primario, ui.TallaLG).ConIcono(iconos.Menos, 16)
 		menos.Rotulo, menos.Inerte = t.t("pos.removeUnit", i18n.Vars{"name": nombre}), !t.Editable()
-		mas := ui.NuevoBoton("+", func() { t.Modificar(producto, 1); t.cambio() }).Con(ui.Primario, ui.TallaLG)
+		mas := ui.NuevoBoton("", func() { t.Modificar(producto, 1); t.cambio() }).Con(ui.Primario, ui.TallaLG).ConIcono(iconos.Mas, 16)
 		mas.Rotulo, mas.Inerte = t.t("pos.addUnit", i18n.Vars{"name": nombre}), !t.Editable()
 		l.poner(menos, 0, y, TactilTPV, TactilTPV)
 		cifra := strconv.FormatInt(ln.Cantidad, 10)
@@ -1053,7 +1089,12 @@ func (t *TPV) pago(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) 
 		t.recibido.Inerte(!editable)
 		l.poner(t.recibido, 0, y, ancho, CampoTPV)
 		y += CampoTPV + HuecoDos
-		cambio := t.t("pos.change") + ": " + t.dinero(max(0, t.efectivo()-total))
+		if o, h := t.billetes(total, ancho); o != nil {
+			l.poner(o, 0, y, ancho, h)
+			y += h + HuecoDos
+		}
+		vuelta, _ := CambioDe(t.efectivo(), total)
+		cambio := t.t("pos.change") + ": " + t.dinero(vuelta)
 		l.texto(ui.Texto(cambio, tema.TextoBase, ui.Medio, tema.Color("text", v)), 0, y)
 		y += tema.TextoBase.Linea + 1*tema.Rem
 	} else {
@@ -1126,7 +1167,7 @@ func (t *TPV) hecha(v tema.Variante, ancho float32) (fyne.CanvasObject, float32)
 }
 
 // cajaSuelta es una `ui.Caja` para colocarla en un lienzo con el resto.
-func cajaSuelta(c *ui.Caja) fyne.CanvasObject { return container.New(&soloCaja{c}, c.Objetos()...) }
+func cajaSuelta(c *ui.Caja) fyne.CanvasObject { return ui.DentroDeCaja(c, ui.Margen{}, nil) }
 
 // --- La tesela de un producto (`.erp-tpv-product`) ---------------------------------
 
@@ -1250,6 +1291,12 @@ func (te *TeselaTPV) MinSize() fyne.Size {
 	return fyne.NewSize(TeselaTPVMin, te.minimo())
 }
 
+// apagar es el `opacity: 0.55` de `.erp-tpv-product:disabled` en un color de la tesela,
+// compuesto sobre la caja `bg-subtle` en la que van las teselas.
+func apagar(c color.NRGBA, v tema.Variante) color.NRGBA {
+	return ui.AtenuarSobre(c, 0.55, "bg-subtle", v)
+}
+
 // colores son el fondo, el borde y la tinta del estado de ahora.
 func (te *TeselaTPV) colores(v tema.Variante) (fondo, borde, tinta, apagada color.NRGBA) {
 	tono := string(te.Tono)
@@ -1267,8 +1314,11 @@ func (te *TeselaTPV) colores(v tema.Variante) (fondo, borde, tinta, apagada colo
 		borde = tema.Color("primary", v)
 	}
 	if te.Inerte {
-		// `opacity: 0.55`.
-		fondo, borde, tinta, apagada = ui.Atenuar(fondo, 0.55), ui.Atenuar(borde, 0.55), ui.Atenuar(tinta, 0.55), ui.Atenuar(apagada, 0.55)
+		// `opacity: 0.55`, sobre lo que tiene detrás: la caja `bg-subtle` de
+		// `.erp-tpv-layout` (disposicion). Sobre `surface`, en claro, el relleno salía
+		// (242,246,255) donde Chromium pinta (233,238,247); ver
+		// TestLaTeselaApagadaSeComponeSobreLaCaja.
+		fondo, borde, tinta, apagada = apagar(fondo, v), apagar(borde, v), apagar(tinta, v), apagar(apagada, v)
 	}
 	return fondo, borde, tinta, apagada
 }
@@ -1401,7 +1451,7 @@ func (r *teselaTPVRenderer) Refresh() {
 		r.fondoEtiqueta.Refresh()
 		tinta, apagada = tema.Color("text", v), tema.Color("text-muted", v)
 		if r.te.Inerte {
-			tinta, apagada = ui.Atenuar(tinta, 0.55), ui.Atenuar(apagada, 0.55)
+			tinta, apagada = apagar(tinta, v), apagar(apagada, v)
 		}
 		r.foto.Translucency = 0
 		if r.te.Inerte {
@@ -1566,6 +1616,8 @@ func (p *Pantalla) engancharTPV() {
 		}
 	}
 	p.engancharTPVExtras()
+	t.AlLeer, t.AlCerrarCaja = p.leerCodigoTPV, p.cerrarCajaTPV
+	t.AlAparcar, t.AlVerAparcadas = p.aparcarTPV, p.verAparcadasTPV
 	t.AlNuevoProducto = func() {
 		if m, ok := p.modeloPorClave("producto"); ok {
 			p.AltaRapida(m, nil, nil, func(Registro) { p.cargarTPV() })
@@ -1588,20 +1640,32 @@ func (p *Pantalla) buscarTPV(string) {
 
 // cargarTPV pide la primera página del catálogo (los productos activos) y las cajas
 // abiertas. Si la elegida ya no está abierta, se elige la primera.
+//
+// Como la web, pedir de nuevo se lleva el aviso de antes: un fallo de carga no se queda
+// pegado encima del catálogo cuando la red ya volvió.
 func (p *Pantalla) cargarTPV() {
+	if p.svc == nil {
+		return
+	}
+	p.tpv.Fallo = ""
+	p.pedirTPV()
+}
+
+// pedirTPV es cargarTPV sin tocar el aviso que haya.
+func (p *Pantalla) pedirTPV() {
 	if p.svc == nil {
 		return
 	}
 	t := p.tpv
 	q := t.Busqueda
+	t.pedida = q
+	t.Aparcadas = p.AparcadasTPV
 	// El cobro que quedó sin confirmar al cerrar la app vuelve en cuanto se entra.
 	t.Pendientes = p.CobrosTPV
 	if !t.restaurado {
 		t.Restaurar()
 	}
-	// Como la web, pedir de nuevo se lleva el aviso de antes: un fallo de carga no se
-	// queda pegado encima del catálogo cuando la red ya volvió.
-	t.Cargando, t.Fallo = true, ""
+	t.Cargando = true
 	p.Repintar()
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
@@ -1628,6 +1692,7 @@ func (p *Pantalla) cargarTPV() {
 					t.Sesion = t.Sesiones[0].ID
 				}
 			}
+			t.leerAparcadas()
 			p.Repintar()
 			p.cargarImagenesTPV()
 		})
@@ -1688,6 +1753,7 @@ func (p *Pantalla) abrirCajaTPV(caja string) {
 				t.Sesiones = append(t.Sesiones, s)
 				t.Sesion = s.ID
 				t.caja.PonerTexto("")
+				t.leerAparcadas()
 			}
 			p.Repintar()
 		})

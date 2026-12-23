@@ -23,6 +23,7 @@ import (
 // Hasta el primer fotograma clave no hay nada que pintar, y el SFU no siempre manda uno
 // al suscribirse: se pide con PLI, como mucho una vez por segundo mientras falte.
 func leerVideo(t *webrtc.TrackRemote, decrypt e2eetypes.FrameDecryptor, pedirClave func(), entregar func(image.Image)) {
+	defer recuperar("vídeo")
 	if !strings.EqualFold(t.Codec().MimeType, webrtc.MimeTypeVP8) {
 		return
 	}

@@ -434,9 +434,7 @@ func (p *HojaReuniones) tarjeta(m api.RoomsMeeting, v tema.Variante) fyne.Canvas
 		partes = append(partes, p.detalle(m, v))
 	}
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-subtle", v), tema.RadioLG)
-	dentro := container.New(ui.Margen{Izq: RellenoTarjetaReunion, Arr: RellenoTarjetaReunion, Der: RellenoTarjetaReunion, Abj: RellenoTarjetaReunion},
-		container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...))
-	return container.New(enCaja{caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(RellenoTarjetaReunion, RellenoTarjetaReunion), container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...))
 }
 
 // detalle es el plegable: quién está y qué se grabó.
@@ -579,35 +577,6 @@ func (c *columnaReuniones) MinSize([]fyne.CanvasObject) fyne.Size {
 func (c *columnaReuniones) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	c.ancho = t.Width
 	c.colocar(t.Width, true)
-}
-
-// enCaja pone la caja debajo del último hijo, a su tamaño; sin hijo, es la caja sola.
-//
-// container.NewStack no vale para esto: lleva cada rectángulo de la caja a (0,0) y al
-// tamaño entero, así que con relleno opaco el de dentro tapa el borde, y con relleno
-// transparente el de fuera queda macizo. Caja.Redimensionar sabe dónde va cada uno.
-type enCaja struct{ caja *ui.Caja }
-
-// dentro es el hijo que va encima de la caja, o nil si no hay.
-func (e enCaja) dentro(objs []fyne.CanvasObject) fyne.CanvasObject {
-	if len(objs) <= len(e.caja.Objetos()) {
-		return nil
-	}
-	return objs[len(objs)-1]
-}
-
-func (e enCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	if d := e.dentro(objs); d != nil {
-		return d.MinSize()
-	}
-	return fyne.Size{}
-}
-
-func (e enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	if d := e.dentro(objs); d != nil {
-		d.Resize(t)
-	}
 }
 
 // filaFlexible es `flex items-center gap-2` con el primer hijo en `flex-1`: los demás a

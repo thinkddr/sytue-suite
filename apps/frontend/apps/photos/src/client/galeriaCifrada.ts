@@ -17,6 +17,13 @@
  * que tocan fotos distintas no se pisen; cada cambio relee la entrada y aplica solo
  * lo suyo, así que repetirlo no cambia nada. Si falta o no vale, la foto sale con lo
  * que dice Drive y se reconstruye desde el original.
+ *
+ * Nada se borra para siempre desde aquí: una foto o un álbum van a la papelera de Drive.
+ * La entrada y la miniatura de una foto tirada se quedan donde están a propósito: `leer`
+ * parte de los ficheros vivos de «Fotos», así que nadie las enseña, y al restaurar la foto
+ * desde Drive (que conserva su id) vuelve con su fecha, su favorita y sus álbumes. Se van
+ * con ella cuando Drive la elimina del todo (`photoGallery`, en `private-drive-erase.ts`):
+ * si aquí cambia una carpeta o un nombre, allí también.
  */
 import { BYTES_DE_CABECERA, leerExif } from '../lib/exif.js';
 import {
@@ -543,10 +550,61 @@ export class GaleriaCifrada {
       creado: ahora,
       actualizado: ahora,
     };
+    return this.escribirAlbum(album);
+  }
+
+  /**
+   * Escribe el registro de un álbum. Es también el «Deshacer» de `borrarAlbum`: con el
+   * mismo id, sus fotos siguen dentro.
+   */
+  async escribirAlbum(album: AlbumCifrado): Promise<AlbumCifrado> {
     if (!decodificarAlbum(JSON.stringify(album))) throw new Error('galeria_album');
     const cuerpo = new Blob([JSON.stringify(album)], { type: 'application/json' });
     await this.subir(CARPETA_ALBUMES, `${album.id}.json`, 'application/json', cuerpo);
     return album;
+  }
+
+  /** Los ficheros `<id>.json` del álbum: uno o, si dos dispositivos lo crearon a la vez, más. */
+  private async registros(id: string): Promise<Record<string, unknown>[]> {
+    const carpeta = await this.carpeta(CARPETA_ALBUMES, false);
+    if (!carpeta) return [];
+    const { ficheros } = await hijos(this.repo, carpeta, this.signal);
+    return ficheros.filter((f) => texto(f, 'name') === `${id}.json`);
+  }
+
+  /**
+   * Relee el registro y le cambia solo el título. No lleva la lista de fotos, así que no
+   * hay fotos que perder si otro dispositivo escribe a la vez.
+   */
+  async renombrarAlbum(id: string, titulo: string): Promise<AlbumCifrado> {
+    const fila = porNombre(await this.registros(id), '.json').get(id);
+    const actual = fila && decodificarAlbum(await this.leerTexto(texto(fila, 'id')));
+    if (!actual) throw new Error('galeria_album');
+    if (titulo.trim() === actual.titulo) return actual;
+    return this.escribirAlbum({
+      ...actual,
+      titulo: titulo.trim(),
+      actualizado: this.ahora().toISOString(),
+    });
+  }
+
+  /**
+   * Manda a la papelera el registro del álbum, nunca sus fotos. El id que se queda en las
+   * entradas no lo mira nadie sin el registro, tampoco un dispositivo sin actualizar.
+   */
+  async borrarAlbum(id: string): Promise<void> {
+    for (const f of await this.registros(id))
+      await this.repo.delete('file', texto(f, 'id'), this.signal);
+  }
+
+  /** Manda la foto a la papelera de Drive. */
+  tirar(foto: Pick<FotoDeGaleria, 'id'>): Promise<void> {
+    return this.repo.delete('file', foto.id, this.signal);
+  }
+
+  /** La saca de la papelera, con la favorita y los álbumes que tenía. */
+  devolver(foto: Pick<FotoDeGaleria, 'id'>): Promise<void> {
+    return this.repo.restore('file', foto.id, this.signal);
   }
 
   /** La miniatura descifrada, en memoria. */

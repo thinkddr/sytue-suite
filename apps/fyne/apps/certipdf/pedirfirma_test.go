@@ -67,10 +67,12 @@ func (s *servicioDeFirmas) vio(peticion string) bool {
 	return slices.Contains(s.vistas, peticion)
 }
 
-// hasta espera, con el hilo de Fyne, a que `cond` se cumpla.
+// hasta espera, con el hilo de Fyne, a que `cond` se cumpla. El plazo es holgado a
+// propósito: con el detector de carreras del CI, abrir un PDF y pintarlo pasa de los dos
+// segundos que había, y la prueba caía por lenta sin que fallara nada.
 func hasta(t *testing.T, cond func() bool) {
 	t.Helper()
-	for range 200 {
+	for plazo := time.Now().Add(30 * time.Second); time.Now().Before(plazo); {
 		ok := false
 		fyne.DoAndWait(func() { ok = cond() })
 		if ok {

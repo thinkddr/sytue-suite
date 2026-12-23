@@ -9,6 +9,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
+// Los espacios del almacén cifrado con lo grabado y sin subir: una ficha por grabación y sus
+// trozos. Cerrar sesión cuenta las fichas y lo borra todo, como lo de Notepads
+// (`sesion.pendientesLegados`).
+const (
+	EspacioGrabaciones     = "cast-grabaciones"
+	EspacioTrozosGrabacion = "cast-grabaciones-trozos"
+)
+
 type CastData interface {
 	PrivateStorageScope() storage.Scope
 	Videos(context.Context, string, string, string, string, int) (CastPage, error)

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -39,18 +39,37 @@ func decodeMessage(payload []byte, id string) (api.MailMessage, MessageDocument,
 	return message, document, nil
 }
 
+// messages son todos los mensajes, el más reciente primero. A los que llegaron con el
+// sobre pelado (sobre.go) se les pone lo ya leído de su MIME; el que falte sale pelado.
 func (r *Repository) messages(ctx context.Context, s storage.AtomicCatalogSnapshot) ([]api.MailMessage, error) {
+	out, _, err := r.mensajes(ctx, s)
+	return out, err
+}
+
+// mensajes es messages y, por id, el MIME de los que siguen con el sobre pelado.
+func (r *Repository) mensajes(ctx context.Context, s storage.AtomicCatalogSnapshot) ([]api.MailMessage, map[string]storage.Reference, error) {
 	values, err := r.list(ctx, s, "message")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer clearDocuments(values)
 	out := make([]api.MailMessage, 0, len(values))
+	pelados := map[string]storage.Reference{}
 	for id, payload := range values {
 		value, doc, err := decodeMessage(payload, id)
 		clear(doc.Envelope)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if sobrePelado(value) {
+			if leido, ok := r.sobreLeido(doc.MIME); ok {
+				value = conSobre(value, leido)
+			} else {
+				pelados[id] = doc.MIME
+			}
+			if value.ThreadID == "" {
+				value.ThreadID = id
+			}
 		}
 		out = append(out, value)
 	}
@@ -70,7 +89,7 @@ func (r *Repository) messages(ctx context.Context, s storage.AtomicCatalogSnapsh
 	for i := range out {
 		out[i].ThreadCount = counts[out[i].ThreadID]
 	}
-	return out, nil
+	return out, pelados, nil
 }
 
 func (r *Repository) Mailboxes(parent context.Context) ([]api.Mailbox, error) {
@@ -147,7 +166,7 @@ func (r *Repository) page(parent context.Context, kind, id, cursor string, limit
 		return nil, "", err
 	}
 	err = r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.messages(ctx, s)
+		values, pelados, err := r.mensajes(ctx, s)
 		if err != nil {
 			return err
 		}
@@ -168,7 +187,8 @@ func (r *Repository) page(parent context.Context, kind, id, cursor string, limit
 			}
 			out = append(out, message)
 		}
-		return nil
+		r.completar(ctx, s, out, pelados)
+		return ctx.Err()
 	})
 	return out, next, err
 }
@@ -184,7 +204,7 @@ func (r *Repository) LabelMessages(ctx context.Context, label, cursor string, li
 func (r *Repository) Thread(parent context.Context, id string) ([]api.MailMessage, error) {
 	var out []api.MailMessage
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.messages(ctx, s)
+		values, pelados, err := r.mensajes(ctx, s)
 		if err != nil {
 			return err
 		}
@@ -193,28 +213,29 @@ func (r *Repository) Thread(parent context.Context, id string) ([]api.MailMessag
 				out = append(out, message)
 			}
 		}
-		return nil
+		r.completar(ctx, s, out, pelados)
+		return ctx.Err()
 	})
 	return out, err
 }
 
+// Search entiende los operadores del servicio (`from:`, `has:attachment`, `after:`…).
+// La consulta y el buzón se quedan en el dispositivo: no se pide nada al servidor.
 func (r *Repository) Search(parent context.Context, query string, offset, limit int) ([]api.MailMessage, error) {
-	if offset < 0 || limit < 1 || limit > 50 || strings.Contains(query, ":") {
+	if offset < 0 || limit < 1 || limit > 50 {
 		return nil, api.ErrPrivateMailOperation
 	}
+	consulta := model.ParseSearchQuery(query)
+	terminos := consulta.Terminos()
 	var out []api.MailMessage
-	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.messages(ctx, s)
-		if err != nil {
-			return err
-		}
+	err := r.conSobres(parent, func(_ context.Context, _ storage.AtomicCatalogSnapshot, values []api.MailMessage) error {
+		saltar := offset
 		for _, message := range values {
-			text := strings.Join([]string{message.Subject, message.From, message.FromName, message.Preview, strings.Join(message.To, " "), strings.Join(message.Cc, " ")}, " ")
-			if !buscar.Contiene(text, query) {
+			if !casaConsulta(consulta, terminos, message) {
 				continue
 			}
-			if offset > 0 {
-				offset--
+			if saltar > 0 {
+				saltar--
 				continue
 			}
 			out = append(out, message)

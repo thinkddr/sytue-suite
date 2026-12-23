@@ -18,7 +18,7 @@ import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import type { APIRoute } from 'astro';
 import type { APIContext } from 'astro';
 import type { SytueSession } from '../types.js';
-import type { Bff } from './bff.js';
+import { respuestaSinSesion, type Bff } from './bff.js';
 import type { BffDeApp } from './app-bff.js';
 import { toBffContext } from './app-bff.js';
 
@@ -150,7 +150,9 @@ export function crearProxyDeServicio(opts: OpcionesProxyDeServicio): APIRoute {
     }
     const sesion = esPublica ? null : await bffInstancia.getSession(toBffContext(ctx));
     if (!sesion && !esPublica) {
-      return new Response(null, { status: 401 });
+      // El 401 de la suite, con su sobre: sin cuerpo, el navegador no distingue la
+      // sesión caída de cualquier otro 401 (D25).
+      return respuestaSinSesion();
     }
 
     const adicionales = sesion ? await opts.prepararAutenticada?.(ctx, sesion, ruta) : undefined;

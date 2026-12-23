@@ -17,7 +17,12 @@ const (
 )
 
 // InputError describes an invalid PDF operation selected by its caller.
-type InputError struct{ Message string }
+type InputError struct {
+	Message string
+	// Code and Params, when the screen can say more than «bad request».
+	Code   string
+	Params map[string]string
+}
 
 func (e *InputError) Error() string   { return e.Message }
 func inputError(message string) error { return &InputError{Message: message} }
@@ -41,9 +46,10 @@ func ParsePageSelection(spec string, total int) ([]int, error) {
 			return nil, err
 		}
 		if desde < 1 || desde > total || hasta < 1 || hasta > total {
-			return nil, inputError(fmt.Sprintf(
-				"Page %s does not exist: the document has %d.", trozo, total,
-			))
+			return nil, &InputError{
+				Code: "pdf_page_missing", Params: map[string]string{"total": strconv.Itoa(total)},
+				Message: fmt.Sprintf("Page %s does not exist: the document has %d.", trozo, total),
+			}
 		}
 		paso := 1
 		if hasta < desde {

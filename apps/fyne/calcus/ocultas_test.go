@@ -161,8 +161,11 @@ func TestElMenuOcultarMandaSusOrdenes(t *testing.T) {
 	for _, it := range items {
 		rotulos = append(rotulos, it.Texto)
 	}
-	if quiero := []string{"data.hideRows", "data.showRows", "data.hideCols", "data.showCols"}; !reflect.DeepEqual(rotulos, quiero) {
+	if quiero := []string{"data.hideRows", "data.showRows", "data.hideCols", "data.showCols", "sheet.hide", "sheet.show"}; !reflect.DeepEqual(rotulos, quiero) {
 		t.Fatalf("el menú tiene %v", rotulos)
+	}
+	if !items[4].Inerte || !items[5].Inerte {
+		t.Error("con una sola hoja no hay ninguna que ocultar ni que mostrar")
 	}
 	guarda(t, w.Canvas().Capture())
 	items[0].Tapped(nil)

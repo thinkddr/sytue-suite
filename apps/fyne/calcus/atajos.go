@@ -117,9 +117,6 @@ var formatosDeAtajo = map[fyne.KeyName]string{
 	fyne.Key1: "thousands", fyne.Key3: "date", fyne.Key4: "currency", fyne.Key5: "percent",
 }
 
-// hojaVecina es `hojaVecina`: la de al lado, sin dar la vuelta.
-func hojaVecina(activa, total, dir int) int { return max(0, min(total-1, activa+dir)) }
-
 // mandar pasa un comando de la cinta al lienzo, que es quien lo ejecuta.
 func (r *Rejilla) mandar(cmd editor.Comando, valor string) {
 	if r.AlMandar != nil {

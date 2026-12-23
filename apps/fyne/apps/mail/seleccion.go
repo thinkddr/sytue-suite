@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -590,35 +589,33 @@ func (b *Buzon) carpetaActual() (Carpeta, bool) {
 	return Carpeta{}, false
 }
 
-// vaciar es `vaciarCarpeta`: página a página, sin cursor —cada pasada pide la primera
-// página, que ya no es la misma—, hasta que no quede nada o no se avance.
+// vaciar es `vaciarCarpeta`: junta todas las páginas de la carpeta y las elimina de una
+// vez, que en la bóveda es una operación del servidor por tanda.
 func (b *Buzon) vaciar(c Carpeta, d *ui.Dialogo, boton *ui.Boton) {
 	if boton != nil {
 		boton.Cargando = true
 		boton.Refresh()
 	}
 	pedir(b, func(ctx context.Context) (int, error) {
-		borrados := 0
-		for range 200 {
-			pagina, _, err := b.S.Messages(ctx, c.ID, "", 100)
+		var ids []string
+		cursor := ""
+		for {
+			pagina, siguiente, err := b.S.Messages(ctx, c.ID, cursor, 100)
 			if err != nil {
-				return borrados, err
+				return 0, err
 			}
-			if len(pagina) == 0 {
-				return borrados, nil
-			}
-			antes := borrados
 			for _, m := range pagina {
-				if err := b.S.Delete(ctx, m.ID); err != nil && !noEsta(err) {
-					return borrados, err
-				}
-				borrados++
+				ids = append(ids, m.ID)
 			}
-			if borrados == antes {
-				return borrados, errSinAvance
+			if siguiente == "" || siguiente == cursor || len(pagina) == 0 {
+				break
 			}
+			cursor = siguiente
 		}
-		return borrados, nil
+		if len(ids) == 0 {
+			return 0, nil
+		}
+		return b.S.DeleteMany(ctx, ids)
 	}, func(borrados int, err error) {
 		if d != nil {
 			d.Cerrar()
@@ -627,19 +624,25 @@ func (b *Buzon) vaciar(c Carpeta, d *ui.Dialogo, boton *ui.Boton) {
 		b.refrescarContadores()
 		b.cargarCuota()
 		if err != nil {
-			b.avisar(ui.AvisoPeligro, "purge.emptyFailed", nil)
+			b.avisarNoEliminado("purge.emptyFailed", borrados, err)
 			return
 		}
 		b.avisar(ui.AvisoExito, "purge.emptied", i18n.Vars{"count": borrados})
 	})
 }
 
-var errSinAvance = errors.New("vaciar: sin avance")
-
-// noEsta es un 404: el mensaje ya no existe, que es lo que se pedía.
-func noEsta(err error) bool {
+// avisarNoEliminado es el aviso de un borrado que no se hizo entero: cuántos sí cayeron o,
+// si no cayó ninguno, el porqué del servicio cuando es una retención legal (`avisoDeNegarse`).
+func (b *Buzon) avisarNoEliminado(clave string, hechos int, err error) {
+	desc := ""
 	var e *api.Error
-	return errors.As(err, &e) && e.Status == http.StatusNotFound
+	switch {
+	case hechos > 0:
+		desc = b.P.T.T("purge.done", i18n.Vars{"count": hechos})
+	case api.IsPQVaultCode(err, api.CodePQVaultLegalHold) && errors.As(err, &e):
+		desc = e.Message()
+	}
+	b.P.Avisar(ui.AvisoPeligro, b.P.T.T(clave, nil), desc)
 }
 
 // botonVaciarVisible dice si la cabecera ofrece «Vaciar carpeta»: en Papelera y Spam,

@@ -4,7 +4,7 @@
 package pruebasfyne
 
 import (
-	"crypto/md5" //nolint:gosec // G501: los identificadores de generar.py, no seguridad.
+	"crypto/md5" //nolint:gosec // G501: los identificadores de tools/generar-xcode, no seguridad.
 	"encoding/hex"
 	"io/fs"
 	"os"
@@ -18,7 +18,7 @@ import (
 )
 
 // TestEmpaquetarManifiestoDePrivacidadDeCadaApp: cada una de las quince apps lleva su
-// PrivacyInfo.xcprivacy (generar.py), en la fase de recursos de su target de Xcode —si lo
+// PrivacyInfo.xcprivacy (tools/generar-xcode), en la fase de recursos de su target de Xcode —si lo
 // tiene: las que van dentro de Sytue One o de Mail en las tiendas de Apple no lo tienen— y
 // en el .app que arma la CLI (empaquetar.sh), antes de firmar. Declara las cuatro API de
 // motivo requerido que usa el Go, el fork de Fyne, GLFW y SQLite —fechas de ficheros,
@@ -94,7 +94,7 @@ func TestEmpaquetarManifiestoDePrivacidadDeCadaApp(t *testing.T) {
 			t.Errorf("%s: %d datos en el manifiesto y %d en su etiqueta de la tienda: %v", app, len(datos), filas, datos)
 		}
 		// En la fase de recursos de su target: Xcode lo pone donde Apple lo busca. Los
-		// identificadores son los de generar.py (`ident`). Sin target, ni fase.
+		// identificadores son los de tools/generar-xcode (`ident`). Sin target, ni fase.
 		recursos := empaquetarObjetoXcode(proyecto, empaquetarIdent("recursos", app))
 		if dentro[app] {
 			if recursos != "" {
@@ -149,14 +149,15 @@ func empaquetarConjuntoApple(toml string) []string {
 	return r
 }
 
-// empaquetarIdent es `ident` de generar.py: los identificadores estables del proyecto.
+// empaquetarIdent es `ident` de tools/generar-xcode, escrito aparte: los
+// identificadores estables del proyecto.
 func empaquetarIdent(partes ...string) string {
 	suma := md5.Sum([]byte(strings.Join(partes, "/")))
 	return strings.ToUpper(hex.EncodeToString(suma[:])[:24])
 }
 
 // empaquetarObjetoXcode es el objeto `id` del project.pbxproj, tal como lo escribe
-// generar.py (`\t\t<id> = {` … `\t\t};`), o vacío.
+// tools/generar-xcode (`\t\t<id> = {` … `\t\t};`), o vacío.
 func empaquetarObjetoXcode(proyecto, id string) string {
 	_, resto, ok := strings.Cut(proyecto, "\n\t\t"+id+" = {\n")
 	if !ok {
@@ -170,7 +171,7 @@ func empaquetarObjetoXcode(proyecto, id string) string {
 // de fuera (Go, Fyne, GLFW, SQLite); el Swift y el Objective-C propios de las apps no usan
 // ninguna API de motivo requerido de las que no declara. Una nueva —p. ej. el espacio
 // libre con NSFileManager, la hora de arranque con systemUptime o el teclado activo—
-// obliga a revisar API_PRIVACIDAD de generar.py.
+// obliga a revisar apiPrivacidad de tools/generar-xcode.
 func TestEmpaquetarNingunaAPIDeMotivoSinDeclarar(t *testing.T) {
 	d := empaquetarDirs(t)
 	prohibidas := regexp.MustCompile(`systemUptime|activeInputModes|volumeAvailableCapacity|NSFileSystemFreeSize|attributesOfFileSystemForPath|attributesOfItemAtPath|NSURLCreationDateKey|NSURLContentModificationDateKey|getattrlist`)
@@ -191,7 +192,7 @@ func TestEmpaquetarNingunaAPIDeMotivoSinDeclarar(t *testing.T) {
 				return err
 			}
 			if m := prohibidas.Find(crudo); m != nil {
-				t.Errorf("%s usa %s: revisa el manifiesto de privacidad (generar.py, API_PRIVACIDAD)", ruta, m)
+				t.Errorf("%s usa %s: revisa el manifiesto de privacidad (tools/generar-xcode, apiPrivacidad)", ruta, m)
 			}
 			return nil
 		})

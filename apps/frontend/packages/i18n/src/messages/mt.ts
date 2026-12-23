@@ -86,6 +86,11 @@ export const mt: Catalog = {
     'Il-posta kriptata ta’ din l-app titħassar minn Sytue u tinħoloq ċavetta ġdida. Mail jerġa’ jibda mill-kopja li żamm is-server meta l-posta tiegħek għaddiet għall-kriptaġġ; jekk kienet kriptata mill-bidu, jibda vojt. Jintilef dak li jinsab biss fil-kaxxaforti: il-posta li rċevejt minn meta qiegħda hemm, il-kopja ta’ dak li bgħatt u dak li biddilt (folders, abbozzi, firem u filtri). L-invji skedati li għadhom ma ħarġux mhux se joħorġu. Is-settings ta’ dan l-apparat u l-bqija tal-kont tiegħek ma jintmessux. Dan ma jistax jitreġġa’ lura.',
   'vault.emptyMailUnderstood':
     'Nifhem li l-posta riċevuta u dak li sar f’Mail minn meta qiegħda fil-kaxxaforti se jitħassru',
+  'vault.emptyMailLostBody':
+    'Il-posta kriptata ta’ din l-app titħassar minn Sytue u tinħoloq ċavetta ġdida. Is-server ma għadux iżomm kopja tal-messaġġi tiegħek: dawk li hemm fil-kaxxaforti jintilfu għal dejjem, flimkien mal-abbozzi, il-firem u dak li biddilt fil-folders u fil-filtri. L-invji skedati li għadhom ma ħarġux mhux se joħorġu. Is-settings ta’ dan l-apparat u l-bqija tal-kont tiegħek ma jintmessux. Dan ma jistax jitreġġa’ lura.',
+  'vault.emptyMailLostUnderstood': 'Nifhem li l-posta kollha tiegħi tintilef għal dejjem',
+  'vault.mailClientsUnavailable':
+    'Il-programmi tal-email (IMAP u SMTP) mhumiex disponibbli: il-posta tiegħek qiegħda fil-kaxxaforti u tinfetaħ biss f’Sytue Mail.',
   'vault.failed':
     'Id-data kriptata ma setgħetx tinfetaħ. Erġa’ pprova jew erġa’ idħol f’Sytue ID. Jekk iċ-ċavetta intilfet, tista’ tbattal id-data kriptata ta’ din l-app.',
   'vault.failedMail':
@@ -214,6 +219,16 @@ export const mt: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Erġa’ idħol',
+  'session.signInNewTab': 'Idħol f’tab ġdida',
+  'session.ended': 'Is-sessjoni tiegħek spiċċat. Erġa’ idħol biex tkompli.',
+  'session.endedKeepWork':
+    'Is-sessjoni tiegħek spiċċat. Idħol f’tab ġdida, imbagħad erġa’ lura hawn u erġa’ pprova. Dak li ktibt għadu hawn.',
+  'session.endedNative':
+    'Is-sessjoni tiegħek spiċċat. Meta terġa’ tidħol, din il-paġna terġa’ titgħabba u dak li mhux salvat jintilef: ikkopjah l-ewwel jekk għandek bżonnu.',
+  'session.otherAccount':
+    'Erġajt dħalt b’kont ieħor jew f’organizzazzjoni oħra. Din il-paġna hija tad-dħul ta’ qabel, għalhekk ma ntbagħat xejn: ikkopja dak li għandek bżonn u erġa’ tella’ l-paġna, jew erġa’ idħol bħal qabel.',
+  'session.reload': 'Erġa’ tella’ l-paġna',
 
   'notFound.overline': 'Żball 404',
   'notFound.title': 'Din il-paġna ma nstabitx',
@@ -252,6 +267,7 @@ export const mt: Catalog = {
   'suitePalette.input': 'Fittex jew mur għal',
   'suitePalette.placeholder': 'Fittex f’Sytue One jew mur għal…',
   'suitePalette.typeToSearch': 'Ikteb biex tfittex f’Sytue One kollu',
+  'suitePalette.calculator': 'Kalkulatur',
   'suitePalette.hint.move': 'mexxi',
   'suitePalette.hint.open': 'iftaħ',
   'suitePalette.hint.close': 'agħlaq',
@@ -337,6 +353,16 @@ export const mt: Catalog = {
   'account.presence': 'Preżenza',
   'account.presenceActive': ' (attiv)',
   'account.presenceFailed': 'Il-preżenza tiegħek ma setgħetx tinbidel',
+  'account.status': 'Status personalizzat',
+  'account.status.placeholder': "X'qed tagħmel?",
+  'account.status.clearAfter': 'Neħħih wara',
+  'account.status.clear': 'Naddaf',
+  'account.status.expiry.never': 'Tneħħihx',
+  'account.status.expiry.30m': '30 minuta',
+  'account.status.expiry.1h': 'Siegħa',
+  'account.status.expiry.today': 'Illum',
+  'account.status.expiry.week': 'Din il-ġimgħa',
+  'account.status.until': 'Sa {when}',
   'account.appearance': 'Dehra',
   'account.appearance.system': 'Sistema',
   'account.appearance.light': 'Ċara',
@@ -385,10 +411,10 @@ export const mt: Catalog = {
   'presence.dnd': 'Tiddisturbax',
   'presence.offline': 'Offline',
   'app.one.description': 'Il-portal u l-launcher tas-suite',
-  'app.mail.description': 'Email',
+  'app.mail.description': 'Email, tikketti u filtri',
   'app.drive.description': 'Fajls u kollaborazzjoni',
-  'app.calendar.description': 'Kalendarju',
-  'app.contacts.description': 'Kuntatti',
+  'app.calendar.description': 'Avvenimenti, tfakkiriet u stediniet',
+  'app.contacts.description': 'Persuni, gruppi u ktieb tal-indirizzi',
   'app.docs.description': 'Dokumenti tat-test',
   'app.notes.description': 'Noti, notebooks u ideat',
   'app.photos.description': 'Ritratti, albums u editjar',
@@ -450,6 +476,7 @@ export const mt: Catalog = {
   'dataflow.item.files': 'Fajls',
   'dataflow.item.events': 'Kalendarju',
   'dataflow.item.contacts': 'Kuntatti',
+  'dataflow.item.notes': 'Noti',
   'dataflow.item.messages': 'Messaġġi',
   'dataflow.item.records': 'Data tal-app',
   'dataflow.item.documents': 'Dokumenti',
@@ -529,6 +556,7 @@ export const mt: Catalog = {
   'widgets.episodes': 'Episodji',
   'widgets.apps': 'Apps',
   'widgets.compose': 'Ikteb',
+  'widgets.complete': 'Lest',
   'widgets.storage': 'Ħażna',
   'widgets.create': 'Oħloq avveniment',
   'widgets.newNote': 'Nota ġdida',
@@ -578,4 +606,10 @@ export const mt: Catalog = {
   'action.back': 'Lura',
   'action.close': 'Agħlaq',
   'action.copy': 'Ikkopja',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Aħbi',
+  'vault.driveUploadsPending': 'Għadu ma ttellax fuq Drive: {names}',
+  'vault.driveUploadFailed': 'Ma setax jittella’ fuq Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Tlugħ preċedenti fuq Drive minn dan l-apparat ma spiċċax: jista’ jerġa’ jiġi pprovat minn Drive.',
 };

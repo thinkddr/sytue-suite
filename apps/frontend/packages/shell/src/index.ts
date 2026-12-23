@@ -22,6 +22,7 @@ export {
   cuerpoAviso,
   destinoAviso,
   EVENTO_AVISO,
+  EVENTO_LEIDOS,
   nombreDeOrganizacion,
   ORIGENES_DE_AVISOS,
   procedenciaAviso,
@@ -57,6 +58,33 @@ export type {
   TipoDeAviso,
 } from './avisos.js';
 export { AccountMenu } from './AccountMenu.js';
+// El mensaje de estado con caducidad: uno solo para el menú de cuenta y la cabecera de Rooms.
+export { pideCrear } from './accion.js';
+export {
+  anunciarEstado,
+  decidirEstado,
+  EVENTO_ESTADO,
+  EXPIRY_OPTIONS,
+  expiryAt,
+  guardarEstado,
+  leerEstado,
+  recortarEstado,
+} from './estado.js';
+export type {
+  CambioDeEstado,
+  EstadoAnunciado,
+  EstadoPropio,
+  PresenciaViva,
+  StatusExpiry,
+} from './estado.js';
+// «Vuelve a entrar»: la sesión caída o una identificación vieja, con su botón.
+export {
+  AvisoDeSesion,
+  AvisoDeSesionAqui,
+  useSesionCaida,
+  VolverAEntrar,
+} from './VolverAEntrar.js';
+export type { SesionCaida, VolverAEntrarProps } from './VolverAEntrar.js';
 // La hoja de «?» de la suite: cada app declara sus atajos y la shell la abre.
 export { useAtajosDeApp, abrirHojaDeAtajos, componerHoja } from './HojaDeAtajos.js';
 export { ShellContext, useShell } from './context.js';
@@ -83,7 +111,13 @@ export type {
   PaginaDeFicheros,
 } from './SelectorDeFicheros.js';
 // La revisión de seguridad de una cuenta, pura: Mi cuenta, el portal y el Hub.
-export { ANCLAS, DIAS_SIN_USO, revisionDeCuenta } from './revisionCuenta.js';
+export {
+  ANCLAS,
+  DIAS_SIN_USO,
+  contrasenaOlvidada,
+  dispositivoDormido,
+  revisionDeCuenta,
+} from './revisionCuenta.js';
 export type { ClaveRevision, DatosRevision, PuntoRevision } from './revisionCuenta.js';
 // …y los primeros pasos de la portada, que reutilizan sus dos primeros puntos.
 export { primerosPasos } from './revisionCuenta.js';

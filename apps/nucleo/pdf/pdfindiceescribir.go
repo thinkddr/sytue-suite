@@ -18,10 +18,8 @@ package pdf
 import (
 	"fmt"
 	"maps"
+	"math"
 )
-
-// maxMarcadoresEscritos acota lo que se acepta escribir.
-const maxMarcadoresEscritos = 1000
 
 // EscribirIndicePDF sustituye el índice del documento por el que se le pase.
 //
@@ -33,14 +31,15 @@ func EscribirIndicePDF(doc *PDFDoc, marcadores []Marcador) ([]byte, error) {
 	if doc == nil || len(doc.buf) == 0 {
 		return nil, fmt.Errorf("%w: no hay fichero de partida", ErrNoIncremental)
 	}
-	if doc.cripto != nil {
-		return nil, fmt.Errorf("%w: está cifrado", ErrNoIncremental)
+	if !doc.anexoCifrable() {
+		return nil, fmt.Errorf("%w: está cifrado y no se tiene su clave", ErrNoIncremental)
 	}
-	if doc.reparado {
-		return nil, fmt.Errorf("%w: la tabla de referencias estaba rota", ErrNoIncremental)
+	doc, err := doc.paraAnexar()
+	if err != nil {
+		return nil, err
 	}
-	if len(marcadores) > maxMarcadoresEscritos {
-		return nil, fmt.Errorf("pdf: demasiados marcadores (máximo %d)", maxMarcadoresEscritos)
+	if len(marcadores) > maxMarcadores {
+		return nil, fmt.Errorf("pdf: demasiados marcadores (máximo %d)", maxMarcadores)
 	}
 	raizRef, ok := doc.trailer["Root"].(pdfRef)
 	if !ok {
@@ -108,7 +107,7 @@ func marcadoresValidos(d *PDFDoc, ms []Marcador) ([]Marcador, error) {
 			// que sí existe en vez de rechazar la lista entera.
 			nivel = anterior + 1
 		}
-		out = append(out, Marcador{Titulo: titulo, Pagina: m.Pagina, Nivel: nivel, Abierto: m.Abierto})
+		out = append(out, Marcador{Titulo: titulo, Pagina: m.Pagina, Nivel: nivel, Abierto: m.Abierto, Altura: m.Altura, Nombrado: m.Nombrado})
 	}
 	return out, nil
 }
@@ -144,15 +143,10 @@ func construirArbol(d *PDFDoc, ms []Marcador, numRaiz int, reservar func() int) 
 		}
 	}
 
+	conNombre := d.destinosDeMarcadores()
 	out := make(map[int]objetoSalida, len(ms))
 	for i, m := range ms {
-		dict := pdfDict{
-			"Title": cadenaUTF16(m.Titulo),
-			// /XYZ con nulos = «esta página, sin tocar el zoom ni el desplazamiento».
-			// /Fit encajaría la página entera y cambiaría el zoom del lector, que es
-			// un efecto que nadie pidió al pulsar un marcador.
-			"Dest": pdfArray{pdfRef{Num: d.paginas[m.Pagina].num}, pdfName("XYZ"), nil, nil, nil},
-		}
+		dict := pdfDict{"Title": cadenaUTF16(m.Titulo), "Dest": conNombre(m)}
 		if padre[i] >= 0 {
 			dict["Parent"] = pdfRef{Num: nums[padre[i]]}
 		} else {
@@ -179,6 +173,40 @@ func construirArbol(d *PDFDoc, ms []Marcador, numRaiz int, reservar func() int) 
 	// Los números se DEVUELVEN y no se guardan en ningún sitio compartido: esto
 	// corre dentro de una petición HTTP y dos a la vez se pisarían.
 	return out, nums
+}
+
+// destinosDeMarcadores escribe adónde lleva cada uno: por su nombre si tenía uno que sigue
+// llevando ahí, y si no, a su página.
+func (d *PDFDoc) destinosDeMarcadores() func(Marcador) pdfObj {
+	t, porObjeto := d.tablasDeDestinos(), d.paginaPorObjeto()
+	return func(m Marcador) pdfObj {
+		if m.Nombrado != "" {
+			dest := t.escrito(string(m.Nombrado))
+			if pagina, altura := d.sitioDeDestino(dest, porObjeto); pagina == m.Pagina && mismaAltura(altura, m.Altura) {
+				return dest
+			}
+		}
+		return destinoA(d.paginas[m.Pagina], m.Altura)
+	}
+}
+
+func mismaAltura(a, b *float64) bool {
+	return a == nil && b == nil || a != nil && b != nil && math.Abs(*a-*b) < 0.5
+}
+
+// destinoA lleva a la página, y a esa altura si se dice. /XYZ sin zoom deja el que haya: /Fit
+// encajaría la página entera, un efecto que nadie pidió al pulsar un marcador.
+func destinoA(p PDFPagina, altura *float64) pdfArray {
+	var x, y pdfObj
+	if altura != nil {
+		vuelta, _ := matrizBase(p).inversa()
+		izquierda, arriba := puntoEn(vuelta, 0, min(max(*altura, 0), p.Alto))
+		y = arriba
+		if p.Rotacion%180 != 0 { // de lado, la altura es la X
+			x = izquierda
+		}
+	}
+	return pdfArray{pdfRef{Num: p.num}, pdfName("XYZ"), x, y, nil}
 }
 
 // raizDelIndice compone el nodo /Outlines.

@@ -131,6 +131,9 @@ type Lateral struct {
 	// y administrado por quien mira). nil: no se ofrece nunca.
 	PuedeMover func(Cuaderno) bool
 	AlMover    func(Cuaderno)
+	// PuedeDuplicar y AlDuplicar son «Duplicar cuaderno» (duplicar.go).
+	PuedeDuplicar func(Cuaderno) bool
+	AlDuplicar    func(Cuaderno)
 	// AlMenu abre el menú de un cuaderno colgando de su disparador. nil: el «…» y el
 	// clic derecho no hacen nada, que es lo que necesitan los guardianes de píxel.
 	AlMenu                func(disparador fyne.CanvasObject, m *ui.Menu)
@@ -167,6 +170,7 @@ func (l *Lateral) Objeto(v tema.Variante) fyne.CanvasObject {
 	// que se visita de tarde en tarde al final y sin rótulo, como en la web.
 	arriba := ui.NuevaSeccionLateral("", hoy,
 		destinoIcono(l, v, iconos.Tic, VistaTareas, "tasks.title"),
+		destinoIcono(l, v, iconos.Campana, VistaRecordatorios, "reminders.title"),
 		destino(VistaFijadas, FijarD, "focus.pinned"),
 		destinoIcono(l, v, iconos.Buscar, VistaBusqueda, "sidebar.search"),
 	)
@@ -387,6 +391,9 @@ func (l *Lateral) menuCuaderno(c Cuaderno) *ui.Menu {
 	}
 	if l.PuedeMover != nil && l.AlMover != nil && l.PuedeMover(c) {
 		es = append(es, ui.NuevoElementoMenu(t("notebook.moveTo", nil), iconos.Ninguno, func() { llamar1(l.AlMover, c) }))
+	}
+	if l.PuedeDuplicar != nil && l.PuedeDuplicar(c) {
+		es = append(es, ui.NuevoElementoMenu(t("notebook.duplicate", nil), iconos.Ninguno, func() { llamar1(l.AlDuplicar, c) }))
 	}
 	es = append(es, ui.NuevoElementoMenu(t("notebook.settings", nil), iconos.Ninguno, func() { llamar1(l.AlAjustes, c) }))
 	m := ui.NuevoMenu(es...)

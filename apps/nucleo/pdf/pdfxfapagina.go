@@ -16,6 +16,7 @@
 package pdf
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,7 +175,7 @@ func (f *flujoXFA) fluir(n *nodoFormaXFA, x, ancho float64, marcos []*marcoXFA, 
 		ancho = d.w
 	}
 	var propio *marcoXFA
-	if b, ok := bordeDe(m.prop(t, "border")); ok {
+	if b, ok := m.bordeDe(m.prop(t, "border")); ok {
 		propio = &marcoXFA{x: x, w: ancho, borde: b, prof: prof}
 		marcos = append(slices.Clip(marcos), propio)
 	}
@@ -510,13 +511,22 @@ type maquetaXFA struct {
 	m       *maquetadorXFA
 }
 
+// recursosXFA es lo que la maquetación toma del documento y no de la
+// plantilla: las imágenes guardadas aparte y los anchos de sus fuentes.
+type recursosXFA struct {
+	porHref func(string) []byte
+	fuentes *fuentesDocXFA
+}
+
 // maquetarXFA genera las páginas de la plantilla con sus datos. Devuelve nil si
 // no hay nada que maquetar.
-func maquetarXFA(plantilla, datasets *nodoXML) *maquetaXFA {
+func maquetarXFA(plantilla, datasets *nodoXML, rec recursosXFA) *maquetaXFA {
 	if plantilla == nil {
 		return nil
 	}
 	m := nuevoMaquetadorXFA()
+	m.porHref = rec.porHref
+	m.fuentesDoc = rec.fuentes
 	indexarIDs(plantilla, m.ids, 0)
 	raiz := m.res(plantilla.primero("subform"))
 	if raiz == nil {
@@ -605,11 +615,157 @@ func (d *PDFDoc) vistaXFA() *PDFDoc {
 	if !ok {
 		return nil
 	}
-	mq := maquetarXFA(p.plantilla, p.datos)
+	mq := maquetarXFA(p.plantilla, p.datos, recursosXFA{porHref: d.imagenXFA, fuentes: d.fuentesXFA()})
 	if mq == nil || len(mq.paginas) == 0 {
 		return nil
 	}
 	return mq.documento(d)
+}
+
+// imagenXFA devuelve el fichero de la imagen que un <image> pide por `href` y
+// no trae dentro: Designer guarda esas en el árbol de nombres /XFAImages del
+// catálogo, con la ruta del fichero original como clave (`E:\fotos\a.jpg`), y
+// de ahí las sacan PDFium y Acrobat. Nil si no está.
+func (d *PDFDoc) imagenXFA(href string) []byte {
+	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
+	nombres, _ := d.resolver(raiz["Names"]).(pdfDict)
+	arbol, _ := d.resolver(nombres["XFAImages"]).(pdfDict)
+	if arbol == nil || href == "" {
+		return nil
+	}
+	hojas, _ := d.hojasDelArbolDeNombres(arbol, 0)
+	for _, h := range hojas {
+		if h.clave != href {
+			continue
+		}
+		st, ok := d.resolver(h.valor).(*pdfStream)
+		if !ok {
+			return nil
+		}
+		datos, err := d.datosDeFlujo(st)
+		if err != nil {
+			return nil
+		}
+		return datos
+	}
+	return nil
+}
+
+// maxFuentesDocXFA acota las fuentes del /DR que se miran: Designer declara
+// una por variante de cada familia que usa, y nunca llegan a decenas.
+const maxFuentesDocXFA = 64
+
+// fuentesXFA lee los anchos de las fuentes que el /DR del /AcroForm declara,
+// que son las que Designer usó para maquetar. Solo las que se pueden leer sin
+// adivinar: Type1 o TrueType completas (un subconjunto no trae los anchos de
+// lo que no usa), con WinAnsi tal cual, y con un nombre de familia y variante
+// reconocible. Nil si no hay ninguna.
+func (d *PDFDoc) fuentesXFA() *fuentesDocXFA {
+	forma := d.formulario()
+	dr, _ := d.resolver(forma["DR"]).(pdfDict)
+	fuentes, _ := d.resolver(dr["Font"]).(pdfDict)
+	var out *fuentesDocXFA
+	for i, k := range clavesOrdenadas(fuentes) {
+		if i >= maxFuentesDocXFA {
+			break
+		}
+		f, _ := d.resolver(fuentes[k]).(pdfDict)
+		clave, anchos := d.anchosFuenteXFA(f)
+		if anchos == nil {
+			continue
+		}
+		if out == nil {
+			out = &fuentesDocXFA{anchos: map[string]*[256]float64{}}
+		}
+		if _, ya := out.anchos[clave]; !ya {
+			out.anchos[clave] = anchos
+		}
+	}
+	return out
+}
+
+// anchosFuenteXFA son la clave (familia|variante) y los anchos de una fuente
+// del /DR, o nil si no es de las que fuentesXFA acepta.
+func (d *PDFDoc) anchosFuenteXFA(f pdfDict) (string, *[256]float64) {
+	switch f["Subtype"] {
+	case pdfName("Type1"), pdfName("TrueType"), pdfName("MMType1"):
+	default:
+		return "", nil
+	}
+	if !d.winAnsiTalCual(f["Encoding"]) {
+		return "", nil
+	}
+	nombre, _ := d.resolver(f["BaseFont"]).(pdfName)
+	familia, variante, ok := familiaDeBaseFont(string(nombre))
+	if !ok {
+		return "", nil
+	}
+	primero, ok := numeroPDF(d.resolver(f["FirstChar"]))
+	anchos, _ := d.resolver(f["Widths"]).(pdfArray)
+	if !ok || primero < 0 || primero != math.Trunc(primero) || len(anchos) == 0 {
+		return "", nil
+	}
+	var t [256]float64
+	hay := false
+	for i, a := range anchos {
+		c := int(primero) + i
+		if c > 255 {
+			break
+		}
+		if w, ok := numeroPDF(d.resolver(a)); ok && w > 0 && w <= 3000 {
+			t[c] = w
+			hay = true
+		}
+	}
+	if !hay {
+		return "", nil
+	}
+	return familia + "|" + strconv.Itoa(variante), &t
+}
+
+// winAnsiTalCual dice si una /Encoding es WinAnsi sin cambios: el nombre, o un
+// diccionario con ella de base y sin /Differences.
+func (d *PDFDoc) winAnsiTalCual(o pdfObj) bool {
+	switch e := d.resolver(o).(type) {
+	case pdfName:
+		return e == "WinAnsiEncoding"
+	case pdfDict:
+		_, difiere := e["Differences"]
+		return e["BaseEncoding"] == pdfName("WinAnsiEncoding") && !difiere
+	}
+	return false
+}
+
+// familiaDeBaseFont parte una /BaseFont («MyriadPro-BoldIt», «Arial,Bold»,
+// «TimesNewRomanPS-BoldMT») en la clave de su familia y su variante (1 negrita,
+// 2 cursiva). Solo acepta los estilos que no dejan duda: una «Semibold» o una
+// «Cond» no son la familia que pide la plantilla y se dejan fuera.
+func familiaDeBaseFont(nombre string) (string, int, bool) {
+	if nombre == "" || strings.Contains(nombre, "+") {
+		return "", 0, false
+	}
+	familia, estilo := nombre, ""
+	if i := strings.IndexAny(nombre, "-,"); i >= 0 {
+		familia, estilo = nombre[:i], nombre[i+1:]
+	}
+	familia = claveFamiliaXFA(familia)
+	familia = strings.TrimSuffix(familia, "mt")
+	familia = strings.TrimSuffix(familia, "ps")
+	estilo = strings.TrimSuffix(claveFamiliaXFA(estilo), "mt")
+	if familia == "" {
+		return "", 0, false
+	}
+	switch estilo {
+	case "", "regular", "roman", "book", "normal":
+		return familia, 0, true
+	case "bold":
+		return familia, 1, true
+	case "it", "italic", "oblique":
+		return familia, 2, true
+	case "boldit", "bolditalic", "boldoblique":
+		return familia, 3, true
+	}
+	return "", 0, false
 }
 
 // escritorVistaXFA deja que pdffuente escriba la Liberation en la vista.
@@ -666,7 +822,11 @@ func (mq *maquetaXFA) documento(origen *PDFDoc) *PDFDoc {
 		}
 		imagenes[pdfName("XI"+strconv.Itoa(i))] = v.nuevo(img)
 	}
-	recursos := pdfDict{"Font": fuentes, "XObject": imagenes}
+	sombras := pdfDict{}
+	for i, sh := range mq.m.sombras {
+		sombras[pdfName("XS"+strconv.Itoa(i))] = v.nuevo(sh)
+	}
+	recursos := pdfDict{"Font": fuentes, "XObject": imagenes, "Shading": sombras}
 
 	vista := &PDFDoc{
 		buf: origen.buf, objs: v.objs, xref: map[int]xrefEntrada{},
@@ -675,7 +835,7 @@ func (mq *maquetaXFA) documento(origen *PDFDoc) *PDFDoc {
 	for _, pg := range mq.paginas {
 		caja := [4]float64{0, 0, pg.ancho, pg.alto}
 		vista.paginas = append(vista.paginas, PDFPagina{
-			Ancho: pg.ancho, Alto: pg.alto, Caja: caja,
+			Ancho: pg.ancho, Alto: pg.alto, Caja: caja, media: caja,
 			dict: pdfDict{
 				"Type": pdfName("Page"), "MediaBox": pdfArray{0.0, 0.0, pg.ancho, pg.alto}, "Resources": recursos,
 				"Contents": &pdfStream{Dict: pdfDict{}, Raw: pg.contenido, sinCifrar: true},

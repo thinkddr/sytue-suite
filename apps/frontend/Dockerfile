@@ -20,13 +20,13 @@
 # el runner ARM64 y hacer `crane rebase` solo sobre `oven/bun` dejaba
 # `/bin/busybox` (/bin/sh) y OpenSSL de ARM64 encima de la base amd64 y todos
 # los pods de frontend morían con `exec format error` (v4.0.16–v4.0.29).
-FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS base
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS base
 # El Alpine de la imagen de Bun trae busybox 1.37.0-r31 (CVE-2026-140044, también
 # en busybox-binsh y ssl_client) y libcrypto3/libssl3 3.5.9 (CVE-2026-107494,
-# CVE-2026-124709), ya arreglados en Alpine. Ni la 1.4.5-alpine los trae
-# (comprobado con trivy el 2026-12-03). Se suben SOLO esos cinco paquetes; el
-# resto de la base queda como la publica Bun. Cuando una imagen de Bun los traiga,
-# esta línea sobra.
+# CVE-2026-124709), ya arreglados en Alpine. Ni la 1.5.0-alpine los trae (leído
+# en el `apk/db/installed` de la imagen el 2026-12-23: sigue en r31 y 3.5.9). Se
+# suben SOLO esos cinco paquetes; el resto de la base queda como la publica Bun.
+# Cuando una imagen de Bun los traiga, esta línea sobra.
 RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3 \
  && /bin/sh -c true
 WORKDIR /app
@@ -39,7 +39,7 @@ ENV DO_NOT_TRACK=1
 # `--cpu "$CPU_DESTINO" --os linux` y `build` genera JS independiente de la CPU.
 # Así solo la pequeña capa `apk upgrade` de `base` corre bajo emulación al
 # publicar amd64 desde `sytue-arm64`, y BuildKit la cachea para las 13+ apps.
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS base-build
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS base-build
 WORKDIR /app
 ENV ASTRO_TELEMETRY_DISABLED=1
 ENV DO_NOT_TRACK=1

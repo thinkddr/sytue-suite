@@ -1,0 +1,16 @@
+[
+  { "nombre": "foto.jpg", "tipo": "image/jpeg", "vista": "imagen" },
+  { "nombre": "foto.JPG", "tipo": "application/octet-stream", "vista": "imagen" },
+  { "nombre": "captura.png", "tipo": "image/png; name=\"captura.png\"", "vista": "imagen" },
+  { "nombre": "Informe.pdf", "tipo": "application/pdf", "vista": "pdf" },
+  { "nombre": "Informe.pdf", "tipo": "", "vista": "pdf" },
+  { "nombre": "notas.txt", "tipo": "text/plain", "vista": "texto" },
+  { "nombre": "pagina.html", "tipo": "text/html", "vista": "texto" },
+  { "nombre": "logo.svg", "tipo": "image/svg+xml", "vista": "texto" },
+  { "nombre": "datos.csv", "tipo": "application/octet-stream", "vista": "texto" },
+  { "nombre": "datos.json", "tipo": "application/json", "vista": "texto" },
+  { "nombre": "foto.heic", "tipo": "image/heic", "vista": "" },
+  { "nombre": "programa.exe", "tipo": "application/octet-stream", "vista": "" },
+  { "nombre": "programa", "tipo": "", "vista": "" },
+  { "nombre": "carta.docx", "tipo": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "vista": "" }
+]

@@ -1,0 +1,9 @@
+error: ningún AAR del árbol registra componentes de ML Kit: ¿ha cambiado el arranque?
+jars/
+jars/genai-prompt-1.0.0-beta5.jar 55ea6f06733db22dd20ae5fc48637e629bcd515ea106a7135f0339c1ef9db132
+jars/play-services-basement-18.1.0.jar d5bc47836558835443642408f623374f20f9d940d876a27d31a81a0fbdc056eb
+res/
+res/01-play-services-basement/
+res/01-play-services-basement/values/
+res/01-play-services-basement/values/values.xml eb182e6c14903d43d527668bf967143be813c7e94526339ef5d56a7c3d3358c2
+rtxt/

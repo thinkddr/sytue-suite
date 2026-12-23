@@ -98,7 +98,9 @@ func (f *falsa) montar(c *Contexto) (*Montada, error) {
 		return nil, errors.New("sin almacenamiento")
 	}
 	f.entrada = widget.NewEntry()
-	f.objeto = container.NewVBox(widget.NewLabel(c.Marca.Nombre()), f.entrada)
+	// Con su relleno, como una sección de verdad: en las capturas de 390 la etiqueta y
+	// la caja pegadas al borde parecían defectos del armazón.
+	f.objeto = container.NewPadded(container.NewVBox(widget.NewLabel(c.Marca.Nombre()), f.entrada))
 	c.Suite.AlAbrirURL(func(u *url.URL) { f.enlaces = append(f.enlaces, u.String()) })
 	l := c.Ventana.Canvas()
 	l.SetOnTypedKey(func(*fyne.KeyEvent) { f.teclas++ })

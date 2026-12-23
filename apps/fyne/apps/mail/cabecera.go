@@ -6,6 +6,7 @@ package mail
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -150,6 +151,7 @@ func (x *Lector) claveBarra(estrecha bool) string {
 		x.CreandoEvento, c.Destacada, c.SinLeer, c.HiloID,
 		x.AlNavegar != nil, x.HayAnterior, x.HaySiguiente, x.CargandoSiguiente)
 	fmt.Fprintf(&b, "|%v|%d", x.Silenciada, x.PospuestaHasta.Unix())
+	fmt.Fprintf(&b, "|%v%v%v|%d", x.AlFijar != nil, x.Fijada, x.AlSeguir != nil, x.AvisaEl.Unix())
 	if a != nil {
 		fmt.Fprintf(&b, "|%v%v%v", a.Posponer != nil, a.QuitarPosposicion != nil, a.Silenciar != nil)
 		fmt.Fprintf(&b, "|%v%v%v%v%v%v%v|%d|%d", a.Archivar != nil, a.Papelera != nil, a.Spam != nil,
@@ -166,14 +168,14 @@ func (x *Lector) claveBarra(estrecha bool) string {
 }
 
 // barraMovilInferior monta el muelle de pulgar del lector en móvil (`sytue-mail-mobile-dock`,
-// `< 768 px` / `md:hidden`): archivar, posponer, papelera, destacar y responder al alcance
-// del pulgar. Nil desde 768 px o en solo lectura.
+// `< 768 px` / `md:hidden`): archivar, posponer, papelera, destacar, «Más acciones» y
+// responder al alcance del pulgar. Nil desde 768 px o en solo lectura.
 func (x *Lector) barraMovilInferior(angosta bool) *fyne.Container {
 	if !angosta || x.SoloLectura {
 		return nil
 	}
 	t, a, c := x.T, x.Acciones, x.Conversacion
-	objs := make([]fyne.CanvasObject, 0, 5)
+	objs := make([]fyne.CanvasObject, 0, 6)
 	if a != nil && a.Archivar != nil {
 		objs = append(objs, botonIconoDock(t.T("action.archive", nil), ArchivarD, "", false, func() { a.Archivar(c) }))
 	}
@@ -189,6 +191,19 @@ func (x *Lector) barraMovilInferior(angosta bool) *fyne.Container {
 			rot, tono = t.T("action.unstar", nil), "warning-text"
 		}
 		objs = append(objs, botonIconoDock(rot, EstrellaD, tono, c.Destacada, func() { a.Destacar(c) }))
+	}
+	if a != nil {
+		// La barra de arriba no se ve en el teléfono: sin este «⋯», ahí no había forma de
+		// reenviar, darse de baja, fijar ni crear una regla.
+		mas := ui.NuevoBoton(t.T("reader.moreActions", nil), nil).Con(ui.Fantasma, ui.TallaSM)
+		mas.Rotulo, mas.SoloIcono, mas.Icono, mas.TamIcono = mas.Texto, true, iconos.Puntos, TallaGlifoDock
+		mas.Ancho = tema.Espacio(11)
+		mas.AlPulsar = func() {
+			m := x.menuMas(x.elementosDelPulgar()...)
+			m.Arriba = true
+			m.Mostrar(mas)
+		}
+		objs = append(objs, mas)
 	}
 	responder := botonCabecera(t.T("reader.reply", nil), ResponderD, ui.Primario, "", false, false, iconos.Ninguno,
 		func() { x.responder(Responder) })
@@ -377,33 +392,27 @@ func (x *Lector) elementoBloquear() (*ui.ElementoMenu, bool) {
 		func() { a.Bloquear(x.Conversacion) }), true
 }
 
-// menuMas es «Más acciones»: marcar como no leído, crear una regla, spam y el borrado
-// definitivo, en ese orden.
-func (x *Lector) menuMas() *ui.Menu {
-	t, a := x.T, x.Acciones
+// elementosDelPulgar es lo que en el teléfono solo cabe en «Más acciones»: reenviar y
+// darse de baja, que en escritorio tienen botón en la barra.
+func (x *Lector) elementosDelPulgar() []fyne.CanvasObject {
+	t := x.T
 	els := []fyne.CanvasObject{
-		// Es el mismo conmutador que el de la fila (`onMarkUnread={handleToggleSeen}`):
-		// un hilo abierto ya está leído, así que lo deja sin leer y lo cierra.
-		elementoGlifo(t.T("action.markUnread", nil), SinLeerD, false, func() {
-			if a.Leido != nil {
-				a.Leido(x.Conversacion)
-			}
-		}),
+		elementoGlifo(t.T("reader.forward", nil), ReenviarD, false, func() { x.responder(Reenviar) }),
 	}
-	if x.AlCompartirEnRooms != nil {
-		els = append(els, elementoGlifo(t.T("reader.shareToRooms", nil), ReenviarD, false, func() {
+	if x.Baja && !x.DandoDeBaja && x.AlDarseDeBaja != nil {
+		els = append(els, elementoGlifo(t.T("reader.unsubscribe", nil), BajaD, false, func() {
 			if len(x.Conversacion.Mensajes) > 0 {
-				x.AlCompartirEnRooms(x.Conversacion.Mensajes[0])
+				x.AlDarseDeBaja(x.Conversacion.Mensajes[0])
 			}
 		}))
 	}
-	if a.CrearRegla != nil && !esExterno(x.Conversacion.Ultimo.ID) {
-		els = append(els, elementoGlifo(t.T("reader.createRule", nil), CarpetaD, false,
-			func() { a.CrearRegla(x.Conversacion) }))
-	}
-	if e, hay := x.elementoCopiarDireccion(); hay {
-		els = append(els, e)
-	}
+	return els
+}
+
+// elementosDelRemitente son «Buscar correos de esta persona» y su ficha de Contactos.
+func (x *Lector) elementosDelRemitente() []fyne.CanvasObject {
+	t, a := x.T, x.Acciones
+	var els []fyne.CanvasObject
 	// La búsqueda es la del servicio de Sytue: lo de una cuenta externa no está en ella,
 	// y ofrecerlo daría «sin resultados» por respuesta.
 	if remitente := remitenteDe(x.Conversacion); a.BuscarRemitente != nil && remitente != "" &&
@@ -428,6 +437,47 @@ func (x *Lector) menuMas() *ui.Menu {
 			els = append(els, e)
 		}
 	}
+	return els
+}
+
+// menuMas es «Más acciones»: marcar como no leído, fijar, avisar si no responden, crear una
+// regla, spam y el borrado definitivo, en ese orden. `antes` va por delante.
+func (x *Lector) menuMas(antes ...fyne.CanvasObject) *ui.Menu {
+	t, a := x.T, x.Acciones
+	els := append(slices.Clone(antes),
+		// Es el mismo conmutador que el de la fila (`onMarkUnread={handleToggleSeen}`):
+		// un hilo abierto ya está leído, así que lo deja sin leer y lo cierra.
+		elementoGlifo(t.T("action.markUnread", nil), SinLeerD, false, func() {
+			if a.Leido != nil {
+				a.Leido(x.Conversacion)
+			}
+		}),
+	)
+	if x.AlFijar != nil {
+		clave := "action.pin"
+		if x.Fijada {
+			clave = "action.unpin"
+		}
+		els = append(els, elementoGlifo(t.T(clave, nil), ChinchetaD, false, x.AlFijar))
+	}
+	if x.AlSeguir != nil {
+		els = append(els, elementoGlifo(t.T("followUp.action", nil), RelojD, false, x.AlSeguir))
+	}
+	if x.AlCompartirEnRooms != nil {
+		els = append(els, elementoGlifo(t.T("reader.shareToRooms", nil), ReenviarD, false, func() {
+			if len(x.Conversacion.Mensajes) > 0 {
+				x.AlCompartirEnRooms(x.Conversacion.Mensajes[0])
+			}
+		}))
+	}
+	if a.CrearRegla != nil && !esExterno(x.Conversacion.Ultimo.ID) {
+		els = append(els, elementoGlifo(t.T("reader.createRule", nil), CarpetaD, false,
+			func() { a.CrearRegla(x.Conversacion) }))
+	}
+	if e, hay := x.elementoCopiarDireccion(); hay {
+		els = append(els, e)
+	}
+	els = append(els, x.elementosDelRemitente()...)
 	// «Bloquear a …» va junto a «Marcar como spam», que es su pariente: esto además
 	// manda a Spam lo que esa dirección escriba después.
 	if e, hay := x.elementoBloquear(); hay {

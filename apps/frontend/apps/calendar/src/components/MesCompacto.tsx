@@ -64,6 +64,7 @@ import {
   fullDateLabel,
   monthYearLabel,
   startOfDay,
+  enOrdenDeSemana,
   startOfWeek,
   timeLabel,
   weekdayDayMonthLabel,
@@ -397,7 +398,7 @@ export function MesCompacto({
               class={cx(COLUMNAS, 'bg-surface relative z-[1] h-6 items-center')}
             >
               <span />
-              {weekdayLabels(locale).map((w) => (
+              {enOrdenDeSemana(weekdayLabels(locale)).map((w) => (
                 <span key={w} class="text-text-subtle truncate text-center text-sm">
                   {w}
                 </span>

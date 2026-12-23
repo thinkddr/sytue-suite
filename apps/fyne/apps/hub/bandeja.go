@@ -29,6 +29,7 @@ func (v *Vista) ConBuzon(b Buzon) *Vista {
 	v.avisos.AlAbrir = v.abrirAviso
 	v.avisos.AlMarcarLeido = v.marcarLeido
 	v.avisos.AlMarcarTodas = v.marcarTodas
+	v.avisos.AlMarcarVarios = v.marcarVarios
 	v.avisos.AlDesmarcar = v.desmarcar
 	v.avisos.AlSilenciarComoEste = v.silenciarComoEste
 	v.avisos.AlSilenciar = v.silenciar
@@ -60,6 +61,7 @@ func (v *Vista) abrirBandeja() {
 	}
 	ctx, parar := context.WithCancel(context.Background())
 	v.pararFlujo, v.ctxBandeja = parar, ctx
+	v.avisos.olvidarEleccion()
 	v.mu.Unlock()
 	go v.cargarAvisos(ctx)
 	go v.cargarReglas(ctx)

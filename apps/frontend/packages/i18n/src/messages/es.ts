@@ -87,6 +87,11 @@ export const es: Catalog = {
     'Se borra el correo cifrado de esta app en Sytue y se crea una clave nueva. Mail vuelve a empezar con la copia que guardó el servidor cuando tu correo pasó al cifrado; si nació cifrado, empieza vacío. Se pierde lo que solo está en la bóveda: el correo que te ha llegado desde que está en ella, la copia de lo que has enviado y lo que hayas cambiado (carpetas, borradores, firmas y filtros). Los envíos programados que no han salido no saldrán. Los ajustes de este dispositivo y el resto de tu cuenta no se tocan. No se puede deshacer.',
   'vault.emptyMailUnderstood':
     'Entiendo que se borra el correo recibido y lo hecho en Mail desde que está en la bóveda',
+  'vault.emptyMailLostBody':
+    'Se borra el correo cifrado de esta app en Sytue y se crea una clave nueva. El servidor ya no guarda ninguna copia de tus mensajes: los que hay en la bóveda se pierden para siempre, con los borradores, las firmas y lo que hayas cambiado en carpetas y filtros. Los envíos programados que no han salido no saldrán. Los ajustes de este dispositivo y el resto de tu cuenta no se tocan. No se puede deshacer.',
+  'vault.emptyMailLostUnderstood': 'Entiendo que todo mi correo se pierde para siempre',
+  'vault.mailClientsUnavailable':
+    'Los clientes de correo (IMAP y SMTP) no están disponibles: tu correo está en la bóveda y solo se abre en Sytue Mail.',
   'vault.failed':
     'No se pudieron abrir los datos cifrados. Vuelve a intentarlo o vuelve a entrar en Sytue ID. Si la clave se perdió, puedes vaciar los datos cifrados de esta app.',
   'vault.failedMail':
@@ -224,6 +229,20 @@ export const es: Catalog = {
   'forbidden.org_only.body':
     'Esta aplicación es para organizaciones y has entrado con una cuenta personal. Crea una organización para usarla.',
   'forbidden.org_only.action': 'Crear una organización',
+  // Sesión caída o identificación vieja (`VolverAEntrar`, @sytue/shell): el motivo y el
+  // botón. `endedKeepWork` va con el de la pestaña nueva, para no perder lo escrito;
+  // `endedNative`, en la app móvil, donde no hay pestaña nueva; `otherAccount`, cuando se
+  // ha vuelto con otra cuenta u organización y lo escrito no se manda (sesionDeLaPagina).
+  'session.signInAgain': 'Volver a entrar',
+  'session.signInNewTab': 'Entrar en una pestaña nueva',
+  'session.ended': 'Tu sesión ha terminado. Vuelve a entrar para seguir.',
+  'session.endedKeepWork':
+    'Tu sesión ha terminado. Entra en una pestaña nueva y vuelve aquí para intentarlo otra vez: lo que has escrito sigue aquí.',
+  'session.endedNative':
+    'Tu sesión ha terminado. Al volver a entrar se recarga esta página y se pierde lo que no esté guardado: cópialo antes si lo necesitas.',
+  'session.otherAccount':
+    'Has vuelto a entrar con otra cuenta u otra organización. Esta página es de la anterior y no se ha enviado nada: copia lo que necesites y recarga la página, o vuelve a entrar con la de antes.',
+  'session.reload': 'Recargar la página',
 
   // Ruta inexistente (404): la página que inyecta `sytueNoEncontrada()` en las
   // superficies SSR. Mismos textos que el 404 de www, sin la invitación a la suite.
@@ -260,6 +279,7 @@ export const es: Catalog = {
   'suitePalette.input': 'Buscar o ir a',
   'suitePalette.placeholder': 'Buscar en Sytue One o ir a…',
   'suitePalette.typeToSearch': 'Escribe para buscar en toda Sytue One',
+  'suitePalette.calculator': 'Calculadora',
   'suitePalette.hint.move': 'mover',
   'suitePalette.hint.open': 'abrir',
   'suitePalette.hint.close': 'cerrar',
@@ -346,6 +366,16 @@ export const es: Catalog = {
   'account.presence': 'Presencia',
   'account.presenceActive': ' (activa)',
   'account.presenceFailed': 'No se pudo cambiar la presencia',
+  'account.status': 'Estado personalizado',
+  'account.status.placeholder': '¿En qué andas?',
+  'account.status.clearAfter': 'Quitar dentro de',
+  'account.status.clear': 'Quitar',
+  'account.status.expiry.never': 'No quitar',
+  'account.status.expiry.30m': '30 minutos',
+  'account.status.expiry.1h': '1 hora',
+  'account.status.expiry.today': 'Hoy',
+  'account.status.expiry.week': 'Esta semana',
+  'account.status.until': 'Hasta {when}',
   'account.appearance': 'Apariencia',
   'account.appearance.system': 'Sistema',
   'account.appearance.light': 'Claro',
@@ -396,10 +426,10 @@ export const es: Catalog = {
   'presence.offline': 'Desconectado',
 
   'app.one.description': 'Portal y lanzador de la suite',
-  'app.mail.description': 'Correo electrónico',
+  'app.mail.description': 'Correo, etiquetas y filtros',
   'app.drive.description': 'Archivos y colaboración',
-  'app.calendar.description': 'Calendario',
-  'app.contacts.description': 'Contactos',
+  'app.calendar.description': 'Eventos, recordatorios e invitaciones',
+  'app.contacts.description': 'Personas, grupos y libretas de direcciones',
   'app.docs.description': 'Documentos de texto',
   'app.notes.description': 'Notas, cuadernos e ideas',
   'app.photos.description': 'Fotos, álbumes y edición',
@@ -462,6 +492,7 @@ export const es: Catalog = {
   'dataflow.item.files': 'Archivos',
   'dataflow.item.events': 'Calendario',
   'dataflow.item.contacts': 'Contactos',
+  'dataflow.item.notes': 'Notas',
   'dataflow.item.messages': 'Mensajes',
   'dataflow.item.records': 'Datos de la aplicación',
   'dataflow.item.documents': 'Documentos',
@@ -539,6 +570,7 @@ export const es: Catalog = {
   'widgets.episodes': 'Episodios',
   'widgets.apps': 'Apps',
   'widgets.compose': 'Redactar',
+  'widgets.complete': 'Completar',
   'widgets.storage': 'Almacenamiento',
   'widgets.create': 'Crear evento',
   'widgets.newNote': 'Nueva nota',
@@ -586,4 +618,10 @@ export const es: Catalog = {
   'action.back': 'Atrás',
   'action.close': 'Cerrar',
   'action.copy': 'Copiar',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Ocultar',
+  'vault.driveUploadsPending': 'Por subir a Drive: {names}',
+  'vault.driveUploadFailed': 'No se pudo subir a Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Una subida anterior a Drive desde este dispositivo no ha terminado: se puede reintentar desde Drive.',
 };

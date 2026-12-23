@@ -143,6 +143,7 @@ func montar(a fyne.App, l *local.App, w fyne.Window, tr *i18n.Translator, repo *
 		Variante: tema.De(a.Settings().ThemeVariant()), SinServidor: true, Textos: textosDeVista(l),
 	}
 	p := photos.Nueva(cli, vista, w)
+	p.Almacen = l.Personal()
 	// Sin Drive: «Añadir fotos» importa directamente a la fototeca (CanImportPrivatePhotos).
 	// Sin directorio ni web: no se comparte con personas ni se abre nada fuera.
 	p.Elegir = func() ([]string, error) {

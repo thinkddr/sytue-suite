@@ -895,7 +895,7 @@ func clavesDe(rr RefRange) []clave {
 		// rectángulos en SetCellAt.
 		return []clave{grandeK(rr.Sheet)}
 	}
-	out := make([]clave, 0, filas*cols)
+	out := make([]clave, 0, min(filas*cols, topeDeps))
 	for ri := range filas {
 		r := rr.R1 + ri
 		for ci := range cols {

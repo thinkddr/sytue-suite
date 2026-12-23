@@ -181,7 +181,9 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time, keepBuilds int)
 		// misma sentencia (un solo snapshot). Las filas ya mensuales (alineadas
 		// al mes natural UTC) no se re-agregan jamás: idempotente. SummarizeUsage
 		// suma cantidades, así que un mes con varios rollups (detalle tardío)
-		// sigue dando totales correctos.
+		// sigue dando totales correctos. La unidad agrupa: mezclar las visitas antiguas
+		// del almacenamiento con lo que mide el controlador las volvería a cobrar
+		// (sinVisitasSQL).
 		err = tx.QueryRow(ctx, `
 			WITH del AS (
 			    DELETE FROM usage_records
@@ -190,11 +192,11 @@ func (s *Store) PurgeExpired(ctx context.Context, now time.Time, keepBuilds int)
 			), ins AS (
 			    INSERT INTO usage_records (tenant, project_id, metric, quantity, unit, period_from, period_to)
 			    SELECT tenant, project_id, metric, sum(quantity),
-			           coalesce(max(nullif(unit, '')), ''),
+			           unit,
 			           date_trunc('month', period_from AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',
 			           (date_trunc('month', period_from AT TIME ZONE 'UTC') + interval '1 month') AT TIME ZONE 'UTC'
 			    FROM del
-			    GROUP BY tenant, project_id, metric, date_trunc('month', period_from AT TIME ZONE 'UTC')
+			    GROUP BY tenant, project_id, metric, unit, date_trunc('month', period_from AT TIME ZONE 'UTC')
 			    RETURNING 1
 			)
 			SELECT (SELECT count(*) FROM del), (SELECT count(*) FROM ins)`,

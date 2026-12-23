@@ -193,6 +193,13 @@ export function filtrarDispositivos(
   });
 }
 
+/** Los que llevan `dias` sin usarse. Sin fecha no se afirma que lleven tiempo parados. */
+export function sinUsoDesde(lista: Device[], dias: number, ahora: number): Device[] {
+  return dias === 0
+    ? lista
+    : lista.filter((d) => Date.parse(d.lastSeen) <= ahora - dias * 86_400_000);
+}
+
 // ---- Auditoría ----
 
 /**
@@ -434,3 +441,18 @@ export function rechazoDeSoltar(status: number, code: string | undefined): Recha
   }
   return 'fallo';
 }
+
+// ---- Direcciones de correo de la organización (GET /admin/mailboxes) ----
+
+export interface DireccionDeCorreo {
+  address: string;
+  /** false = es un alias. */
+  primary: boolean;
+  userId: string;
+  name: string;
+  /** Correo con el que entra la persona. */
+  email: string;
+}
+
+/** Tope del motivo de una baja, el mismo que aplica Sytue ID. */
+export const MAX_MOTIVO_BAJA = 500;

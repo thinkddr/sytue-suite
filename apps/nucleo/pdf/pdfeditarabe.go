@@ -435,35 +435,9 @@ func codificarArabe(logico string, f *fuentePDF, aprendidas *aprendizArabe, visu
 }
 
 func codificarArabeCon(logico string, f *fuentePDF, inversa map[rune]uint32, aprendidas *aprendizArabe, visual bool, bordes [2]bool) (pdfString, error) {
-	rs := []rune(norm.NFC.String(logico))
-	var piezas []pieza
-	for i := 0; i < len(rs); i++ {
-		r := rs[i]
-		if r == '\u200b' {
-			return nil, ErrLetrasDesconocidas // la letra que no se sabe cuál era (codificar)
-		}
-		if esMarca(r) && len(piezas) > 0 {
-			piezas[len(piezas)-1].marcas = append(piezas[len(piezas)-1].marcas, r)
-			continue
-		}
-		if _, ok := unionDe(r); !ok {
-			return nil, &errorLetra{letra: r, motivo: motivoDerechaUnida}
-		}
-		if r == letraLam && i+1 < len(rs) {
-			if _, ok := lamAlef[rs[i+1]]; ok {
-				piezas = append(piezas, pieza{texto: string(rs[i : i+2])})
-				i++
-				continue
-			}
-		}
-		piezas = append(piezas, pieza{texto: string(r)})
-	}
-	textos := make([]string, len(piezas))
-	for i, p := range piezas {
-		textos[i] = p.texto
-	}
-	for i, forma := range formasConBordes(textos, bordes) {
-		piezas[i].forma = forma
+	piezas, err := piezasArabes(norm.NFC.String(logico), bordes)
+	if err != nil {
+		return nil, err
 	}
 	piezas = fundirLigaduras(piezas, f, aprendidas)
 
@@ -499,6 +473,42 @@ func codificarArabeCon(logico string, f *fuentePDF, inversa map[rune]uint32, apr
 		}
 	}
 	return out, nil
+}
+
+// piezasArabes parte un texto en orden de lectura por letras, cada una con sus marcas y la
+// forma que le toca.
+func piezasArabes(logico string, bordes [2]bool) ([]pieza, error) {
+	rs := []rune(logico)
+	var piezas []pieza
+	for i := 0; i < len(rs); i++ {
+		r := rs[i]
+		if r == '\u200b' {
+			return nil, ErrLetrasDesconocidas // la letra que no se sabe cuál era (codificar)
+		}
+		if esMarca(r) && len(piezas) > 0 {
+			piezas[len(piezas)-1].marcas = append(piezas[len(piezas)-1].marcas, r)
+			continue
+		}
+		if _, ok := unionDe(r); !ok {
+			return nil, &errorLetra{letra: r, motivo: motivoDerechaUnida}
+		}
+		if r == letraLam && i+1 < len(rs) {
+			if _, ok := lamAlef[rs[i+1]]; ok {
+				piezas = append(piezas, pieza{texto: string(rs[i : i+2])})
+				i++
+				continue
+			}
+		}
+		piezas = append(piezas, pieza{texto: string(r)})
+	}
+	textos := make([]string, len(piezas))
+	for i, p := range piezas {
+		textos[i] = p.texto
+	}
+	for i, forma := range formasConBordes(textos, bordes) {
+		piezas[i].forma = forma
+	}
+	return piezas, nil
 }
 
 // codigosDePieza: el glifo de la pieza y los de sus marcas.
@@ -546,7 +556,7 @@ func codigosDePieza(p pieza, espejada bool, f *fuentePDF, inversa map[rune]uint3
 // que luego se reescribe tiene que ser la misma.
 func (l *lienzo) aprenderFormas(contenido []byte, recursos pdfDict) *aprendizArabe {
 	pre := &lienzo{
-		d: l.d, fuentes: l.fuentes, caraCSS: map[string]bool{},
+		d: l.d, fuentes: l.fuentes,
 		soloRaster: true, recolectando: true, texto: &recolectorTexto{}, formas: &aprendizArabe{},
 	}
 	pre.ejecutar(contenido, recursos, estadoInicial(identidad))
@@ -557,7 +567,7 @@ func (l *lienzo) aprenderFormas(contenido []byte, recursos pdfDict) *aprendizAra
 // el espaciado entre letras (`Tc`) que usa el resto rompe la unión, que en esas
 // escrituras es parte de la letra. Si sobra sitio y el texto va de derecha a
 // izquierda, se arrima a la derecha, donde empieza a leerse (el hueco va delante,
-// en el `TJ`); si falta, se estrecha con la escala horizontal (`Tz`), que estrecha
+// en el `TJ`), y si no, el hueco va detrás; si falta, se estrecha con la escala horizontal (`Tz`), que estrecha
 // las letras y sus uniones a la vez. Lo que siga en la línea queda donde estaba:
 // la matriz de texto acaba en el mismo sitio que con el original.
 func escribirUnida(b *strings.Builder, f FragmentoEditable, operando string, enTJ bool, glifos []glifo, anchoNuevo float64, st estadoG, aLaDerecha bool) {
@@ -565,25 +575,21 @@ func escribirUnida(b *strings.Builder, f FragmentoEditable, operando string, enT
 	if enTJ {
 		operador = f.operadorTJ
 	}
-	objetivo, medible := f.anchoEnTexto(st)
+	holgura, medible := holguraDe(f, glifos, anchoNuevo, st)
 	if !medible || anchoNuevo <= 0 {
 		b.WriteString(operador(operando, 0) + "\n")
 		return
 	}
-	total := anchoNuevo
-	for _, g := range glifos {
-		total += st.espCar
-		if g.esEspacioSimple {
-			total += st.espPal
-		}
-	}
-	const tolerancia = 1e-6
-	switch {
-	case total > objetivo*(1+tolerancia) && total > 0:
+	objetivo, _ := f.anchoEnTexto(st)
+	switch total := objetivo - holgura; {
+	case holgura < 0 && total > 0:
 		b.WriteString(numPDFDecimales(st.escalaH*100*objetivo/total, 5) + " Tz " + operador(operando, 0) + " " +
 			numPDFDecimales(st.escalaH*100, 5) + " Tz\n")
-	case total < objetivo*(1-tolerancia) && aLaDerecha && st.tamano != 0:
-		b.WriteString(operador(operando, -(objetivo-total)*1000/st.tamano) + "\n")
+	case holgura > 0 && aLaDerecha && st.tamano != 0:
+		b.WriteString(operador(operando, -holgura*1000/st.tamano) + "\n")
+	case holgura > 0 && st.tamano != 0:
+		// De izquierda a derecha, el hueco va detrás.
+		b.WriteString(f.operadorConCola(operando, enTJ, -holgura*1000/st.tamano) + "\n")
 	default:
 		b.WriteString(operador(operando, 0) + "\n")
 	}

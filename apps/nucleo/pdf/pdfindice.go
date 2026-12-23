@@ -29,6 +29,11 @@ type Marcador struct {
 	Nivel int `json:"nivel"`
 	// Abierto es lo que el documento pide: si sus hijos se ven al abrir.
 	Abierto bool `json:"abierto,omitempty"`
+	// Altura es a cuántos puntos del borde de arriba de la página lleva, con la página como
+	// se ve; nil si no lo dice.
+	Altura *float64 `json:"altura,omitempty"`
+	// Nombrado es el ID del destino con nombre por el que lleva, si lo hace por uno.
+	Nombrado IDDeDestino `json:"nombrado,omitempty"`
 }
 
 // maxMarcadores corta un índice absurdo (o un árbol con un ciclo que el control
@@ -93,7 +98,10 @@ func (d *PDFDoc) recorrerMarcadores(ref pdfObj, nivel int,
 		}
 
 		if titulo := textoDelTitulo(d.resolver(actual["Title"])); titulo != "" {
-			m := Marcador{Titulo: titulo, Nivel: nivel, Pagina: d.paginaDelDestino(actual, porObjeto)}
+			m := Marcador{Titulo: titulo, Nivel: nivel}
+			dest := d.destinoDelNodo(actual)
+			m.Pagina, m.Altura = d.sitioDeDestino(dest, porObjeto)
+			m.Nombrado = d.nombreDelDestino(dest)
 			// /Count positivo = el documento quiere sus hijos a la vista.
 			if n, ok := comoEntero(d.resolver(actual["Count"])); ok && n > 0 {
 				m.Abierto = true
@@ -118,9 +126,9 @@ func textoDelTitulo(o pdfObj) string {
 	return decodificarTextoPDF(s)
 }
 
-// paginaDelDestino resuelve a qué página va un marcador. Las cuatro formas que
-// permite la especificación, y las tres últimas pasan por tablas de otra parte
-// del documento:
+// destinoDelNodo es adónde lleva un marcador o un enlace dentro del documento; nil si a
+// ninguna parte. Las cuatro formas que permite la especificación, y las tres últimas pasan
+// por tablas de otra parte del documento:
 //
 //	/Dest [3 0 R /Fit]     el array directo — la fácil
 //	/Dest (nombre)         cadena, se busca en /Dests del catálogo (PDF 1.1)
@@ -129,56 +137,97 @@ func textoDelTitulo(o pdfObj) string {
 //
 // Un lector que solo entienda la primera deja sin navegar la mitad de los
 // índices que genera Word, que usa nombres.
-func (d *PDFDoc) paginaDelDestino(nodo pdfDict, porObjeto map[int]int) int {
-	dest := nodo["Dest"]
-	if dest == nil {
-		if accion, ok := d.resolver(nodo["A"]).(pdfDict); ok {
-			if s, _ := d.resolver(accion["S"]).(pdfName); s == "GoTo" {
-				dest = accion["D"]
-			}
-		}
+func (d *PDFDoc) destinoDelNodo(nodo pdfDict) pdfObj {
+	if dest := nodo["Dest"]; dest != nil {
+		return dest
 	}
-	if dest == nil {
-		return -1
+	accion, _ := d.resolver(nodo["A"]).(pdfDict)
+	if s, _ := d.resolver(accion["S"]).(pdfName); s == "GoTo" {
+		return accion["D"]
 	}
-	return d.paginaDeDestino(dest, porObjeto, 0)
+	return nil
 }
 
 // maxSaltosDestino corta una cadena de nombres que se apuntan entre sí.
 const maxSaltosDestino = 4
 
-func (d *PDFDoc) paginaDeDestino(dest pdfObj, porObjeto map[int]int, salto int) int {
+func (d *PDFDoc) paginaDeDestino(dest pdfObj, porObjeto map[int]int) int {
+	pagina, _ := d.sitioDeDestino(dest, porObjeto)
+	return pagina
+}
+
+func (d *PDFDoc) sitioDeDestino(dest pdfObj, porObjeto map[int]int) (pagina int, altura *float64) {
+	v := d.destinoResuelto(dest, 0)
+	if len(v) == 0 {
+		return -1, nil
+	}
+	// El primer elemento es la página: una referencia normalmente, o un
+	// ÍNDICE de página en los destinos remotos (que aquí no aplican, pero un
+	// generador despistado los escribe igual).
+	pagina = -1
+	switch p := v[0].(type) {
+	case pdfRef:
+		if n, ok := porObjeto[p.Num]; ok {
+			pagina = n
+		}
+	default:
+		if n, ok := comoInt(v[0]); ok && n >= 0 && n < d.NumPaginas() {
+			pagina = n
+		}
+	}
+	if pagina < 0 {
+		return -1, nil
+	}
+	return pagina, d.alturaDeDestino(d.paginas[pagina], v)
+}
+
+// destinoResuelto es el array de un destino, esté escrito como esté; nil si no lleva a
+// ninguna parte.
+func (d *PDFDoc) destinoResuelto(dest pdfObj, salto int) pdfArray {
 	if salto > maxSaltosDestino {
-		return -1
+		return nil
 	}
 	switch v := dest.(type) {
 	case pdfRef:
-		return d.paginaDeDestino(d.resolver(v), porObjeto, salto+1)
+		return d.destinoResuelto(d.resolver(v), salto+1)
 	case pdfArray:
-		if len(v) == 0 {
-			return -1
-		}
-		// El primer elemento es la página: una referencia normalmente, o un
-		// ÍNDICE de página en los destinos remotos (que aquí no aplican, pero un
-		// generador despistado los escribe igual).
-		switch p := v[0].(type) {
-		case pdfRef:
-			if n, ok := porObjeto[p.Num]; ok {
-				return n
-			}
-		default:
-			if n, ok := comoInt(v[0]); ok && n >= 0 && n < d.NumPaginas() {
-				return n
-			}
-		}
-		return -1
+		return v
 	case pdfName:
-		return d.paginaDeDestino(d.destinoConNombre(string(v)), porObjeto, salto+1)
+		return d.destinoResuelto(d.destinoConNombre(string(v)), salto+1)
 	case pdfString:
-		return d.paginaDeDestino(d.destinoConNombre(string(v)), porObjeto, salto+1)
-	default:
-		return -1
+		return d.destinoResuelto(d.destinoConNombre(string(v)), salto+1)
 	}
+	return nil
+}
+
+// alturaDeDestino es a cuánto del borde de arriba de la página, como se ve, lleva.
+func (d *PDFDoc) alturaDeDestino(p PDFPagina, dest pdfArray) *float64 {
+	if len(dest) < 2 {
+		return nil
+	}
+	deLado := p.Rotacion%180 != 0
+	cual := 0
+	switch modo, _ := d.resolver(dest[1]).(pdfName); {
+	case modo == "XYZ" && deLado: // la que se ve de arriba abajo es la X
+		cual = 2
+	case modo == "XYZ":
+		cual = 3
+	case (modo == "FitH" || modo == "FitBH") && !deLado:
+		cual = 2
+	case modo == "FitR" && !deLado:
+		cual = 5
+	}
+	if cual == 0 || cual >= len(dest) {
+		return nil
+	}
+	v := d.resolver(dest[cual])
+	if _, sinDecir := v.(pdfNull); v == nil || sinDecir {
+		return nil
+	}
+	// Cada coordenada de la vista sale de una sola de la página: la otra da igual.
+	_, y := puntoEn(matrizBase(p), comoReal(v), comoReal(v))
+	y = min(max(y, 0), p.Alto)
+	return &y
 }
 
 // destinoConNombre busca en las DOS tablas donde puede estar: el `/Dests` del

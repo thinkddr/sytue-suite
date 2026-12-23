@@ -259,6 +259,32 @@ func TestElMotorDePDF(t *testing.T) {
 	}
 }
 
+// Las contraseñas llegan al motor en el orden de los ficheros, y una sola si vale para todos.
+func TestCadaPDFVaConSuClave(t *testing.T) {
+	uno, otro := PDFFichero{Nombre: "a.pdf"}, PDFFichero{Nombre: "b.pdf", Clave: "suya"}
+	for _, x := range []struct {
+		docs   []PDFFichero
+		quiero string
+	}{
+		{[]PDFFichero{uno, otro}, "la de todos|suya"},
+		{[]PDFFichero{otro, uno}, "suya|la de todos"},
+		{[]PDFFichero{uno, uno}, "la de todos"},
+	} {
+		f, err := formularioPDFCon("/pdf/compare", map[string]string{"clave": "la de todos"}, nil, x.docs...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(f.Body))
+		r.Header = f.Header
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(r.MultipartForm.Value["clave"], "|"); got != x.quiero {
+			t.Errorf("llega %q; quiero %q", got, x.quiero)
+		}
+	}
+}
+
 func TestNombreLibre(t *testing.T) {
 	ahora := time.Date(2026, 9, 21, 8, 5, 0, 0, time.UTC)
 	hay := func(nombres ...string) func(string) bool {
@@ -305,7 +331,7 @@ func TestCertiDocsHablaComoSusServicios(t *testing.T) {
 			`pr.Post("/api/v1/pdf/render", h.pdfRender)`,
 		},
 		"services/docs/internal/http/pdfpages.go": {
-			`r.MultipartForm.File["file"]`, `r.FormValue("clave")`, `r.FormValue("op")`, `r.FormValue("paginas"), r.FormValue("grados")`,
+			`r.MultipartForm.File["file"]`, `r.MultipartForm.Value["clave"]`, `r.FormValue("op")`, `r.FormValue("paginas"), r.FormValue("grados")`,
 			`case "combinar", "extraer", "borrar", "rotar":`, `domain.ApplyPageOperation(op, paginas, grados, docs...)`, `domain.DescribeReadError(err, nombre)`,
 		},
 		"services/docs/internal/http/pdfstudio.go": {
@@ -369,6 +395,15 @@ func TestElBFFDelPDFEnElCliente(t *testing.T) {
 	}
 	if len(png) != 1 || !bytes.HasPrefix(png[1], []byte("\x89PNG")) {
 		t.Fatalf("RenderPNG = %v", png)
+	}
+
+	if d.motor.campos["firma"] != "" {
+		t.Errorf("RenderPNG pide la versión firmada: %+v", d.motor.campos)
+	}
+	// El mismo, como estaba al firmarlo.
+	png, err = p.RenderPNGFirmado(ctx, doc, "2", 1, "k", 3)
+	if err != nil || len(png) != 1 || d.motor.campos["firma"] != "3" || d.motor.campos["paginas"] != "2" || d.motor.campos["clave"] != "k" {
+		t.Fatalf("RenderPNGFirmado: %v; llegó %+v", err, d.motor.campos)
 	}
 
 	// Anotar SOBRESCRIBE: mismo nombre, misma carpeta; el JSON va en el campo de la tabla.
@@ -482,6 +517,33 @@ func TestEscanearEsUnSoloPDF(t *testing.T) {
 	}
 	if _, err := p.Escanear(ctx, nil, "x"); err == nil {
 		t.Error("un escaneo sin fotos no se manda")
+	}
+}
+
+// TestUnaCarteraLlevaLasRutasTalCual: en una cartera la imagen NO se convierte (va el
+// fichero, no una página), y cada ruta lleva su carpeta; lo que se salta —el propio
+// documento— se lleva la suya, y el actual va en la raíz.
+func TestUnaCarteraLlevaLasRutasTalCual(t *testing.T) {
+	d := &driveDePrueba{t: t, conCarpeta: true}
+	srv := httptest.NewServer(d)
+	defer srv.Close()
+	p, ctx := NewPDF(srv.URL, srv.URL, nil, nil), context.Background()
+	original := File{ID: "f2", FolderID: "cpdf", Name: "Contrato.PDF"}
+	doc := PDFFichero{Nombre: "Contrato.PDF", Datos: []byte("%PDF-actual")}
+	_, err := p.Aplicar(ctx, original, doc, "", PDFCambio{
+		Op: "cartera", Campos: map[string]string{"titulo": "Expediente"}, Sufijo: "cartera",
+		Rutas:    []string{"/Fotos/recibo.JPG", "  ", "/PDF/Contrato.PDF", "/PDF/viejo.pdf"},
+		Carpetas: []string{"Fotos", "nada", "Otra", "Anexos/2025"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiero := []string{"Contrato.PDF=%PDF-actual", "recibo.JPG=JPEG", "viejo.pdf=%PDF-1.7 hola"}
+	if d.motor.ruta != "/api/v1/pdf/tools" || d.motor.campos["op"] != "cartera" || !slices.Equal(d.motor.ficheros, quiero) {
+		t.Errorf("al motor le llega %s %v %v; quiero %v", d.motor.ruta, d.motor.campos, d.motor.ficheros, quiero)
+	}
+	if c := d.motor.campos["carpetas"]; c != `["","Fotos","Anexos/2025"]` || d.motor.campos["titulo"] != "Expediente" {
+		t.Errorf("carpetas %s, campos %v", c, d.motor.campos)
 	}
 }
 

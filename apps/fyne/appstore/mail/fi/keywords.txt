@@ -1,1 +1,1 @@
-email,JMAP,PGP,S/MIME,Sähköposti
+email,JMAP,PGP,S/MIME,Sähköposti,tunnisteet,suodattimet

@@ -14,6 +14,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"os"
@@ -29,6 +30,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	localerp "git.sytue.eu/sytue/one/apps/nucleo/local/erp"
 )
 
@@ -76,6 +78,13 @@ func main() {
 	// (webcorreo.go).
 	p.ComprobarWebCorreo = comprobarWebCorreo(l)
 	p.Yo = func() string { return localerp.Persona }
+	p.Recuerdos = l.Personal() // vistas guardadas, columnas elegidas…
+	// Las ventas aparcadas van al diario sellado de esta edición, como los borradores de Notepads.
+	if diario, err := almacen.AbrirDiario(context.Background(), l.Espacio.Rutas.Producto("erp")); err == nil {
+		p.AparcadasTPV = erp.NuevasAparcadasTPV(diario, func() string { return localerp.Persona })
+	} else {
+		slog.Warn("erp: sin almacén para las ventas aparcadas", "error", err)
+	}
 	p.Atajos(w.Canvas(), nil)
 	if n := l.Espacio.Perfil.Nombre; n != "" {
 		p.PonerNombre(n)

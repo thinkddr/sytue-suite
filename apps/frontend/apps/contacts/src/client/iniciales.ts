@@ -12,7 +12,7 @@
  * en alemán la Ä va con la A. Una tabla a mano se habría quedado corta con 26 idiomas:
  * se pregunta al cotejador si la letra y su base son la MISMA a nivel primario.
  */
-import { intlTag, type Locale } from '@sytue/i18n';
+import { intlTag, plegar, type Locale } from '@sytue/i18n';
 
 /** Cabecera de lo que no empieza por letra (cifras, signos, vacío). Siempre al final. */
 export const SIN_LETRA = '#';
@@ -88,6 +88,34 @@ export function gruposPorInicial<T>(
   return grupos;
 }
 
+/**
+ * Agrupa por organización («Agrupar por organización»): los que comparten empresa,
+ * juntos bajo su nombre tal como lo escribió el primero, y los que no tienen, al final
+ * bajo `sin`. Llegan ya ordenados por organización, así que basta con ir cortando.
+ */
+export function gruposPorOrganizacion<T>(
+  items: readonly T[],
+  organizacion: (item: T) => string,
+  sin: string,
+): GrupoInicial<T>[] {
+  const grupos = new Map<string, GrupoInicial<T>>();
+  const sueltos: T[] = [];
+  for (const item of items) {
+    const nombre = organizacion(item).trim();
+    if (!nombre) {
+      sueltos.push(item);
+      continue;
+    }
+    const clave = plegar(nombre);
+    const g = grupos.get(clave);
+    if (g) g.items.push(item);
+    else grupos.set(clave, { inicial: nombre, items: [item] });
+  }
+  const salida = [...grupos.values()];
+  if (sueltos.length > 0) salida.push({ inicial: sin, items: sueltos });
+  return salida;
+}
+
 /** Una fila de la lista virtual: la cabecera de una inicial, o un contacto. */
 export type FilaLista =
   { tipo: 'cabecera'; inicial: string } | { tipo: 'contacto'; indice: number };
@@ -120,10 +148,15 @@ export function listaConCabeceras<T>(
       filaDe: items.map((_, i) => i),
     };
   }
+  return filasDeGrupos(gruposPorInicial(items, nombre, locale));
+}
+
+/** Las filas de unos grupos ya hechos: cada cabecera y, debajo, los suyos. */
+export function filasDeGrupos<T>(grupos: readonly GrupoInicial<T>[]): ListaConCabeceras<T> {
   const fuera: T[] = [];
   const filas: FilaLista[] = [];
   const filaDe: number[] = [];
-  for (const g of gruposPorInicial(items, nombre, locale)) {
+  for (const g of grupos) {
     filas.push({ tipo: 'cabecera', inicial: g.inicial });
     for (const item of g.items) {
       filaDe.push(filas.length);

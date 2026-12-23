@@ -238,6 +238,7 @@ func NewServer(cfg Config, logger *slog.Logger, st *store.Store, km *oidc.KeyMan
 		s.zoneDNS = scw
 	}
 	s.scim = scim.New(st, cfg.Issuer, cfg.SCIMOrgSlug)
+	s.scim.AlQuitarMiembro = s.olvidarBuzonesEnElHub
 	s.fed = federation.New()
 	// El tope global de SMS por hora (ADR 0041): la hora entera de ráfaga y se repone
 	// a ese ritmo, compartido entre réplicas como los otros dos.

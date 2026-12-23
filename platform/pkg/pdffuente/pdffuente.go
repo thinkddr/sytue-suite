@@ -19,7 +19,10 @@ type (
 	Fuente   = shared.Fuente
 )
 
-var Pila = shared.Pila
+var (
+	Pila  = shared.Pila
+	Serif = shared.Serif
+)
 
 type Subconjunto = shared.Subconjunto
 

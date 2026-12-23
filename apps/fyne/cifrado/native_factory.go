@@ -78,6 +78,9 @@ func configureNativePanel(suite *sesion.Suite, product, consumer string, mobile 
 	if panel == nil || storage.NativeReturnApp(product, consumer) == "" || (panel.Base.NativeConsumer != "" && panel.Base.NativeConsumer != consumer) {
 		return ErrPrivateResources
 	}
+	if suite != nil {
+		suspenderEnFondo(suite)
+	}
 	panel.nativeRecovery = product == "drive"
 	// Todos los productos de almacenamiento guardan su clave envuelta en Rooms, por
 	// la cuenta de Matrix de cada panel, con la clave de desbloqueo de la sesión (ADR
@@ -115,6 +118,9 @@ func configureNativePanel(suite *sesion.Suite, product, consumer string, mobile 
 // apps nativas del dispositivo comparten (un inicio de sesión desbloquea todas), y
 // volver a entrar en Sytue ID cuando falta.
 func (c *Panel) ConSesion(suite *sesion.Suite) {
+	if suite != nil {
+		suspenderEnFondo(suite)
+	}
 	if c == nil || suite.SinSesion() {
 		return
 	}

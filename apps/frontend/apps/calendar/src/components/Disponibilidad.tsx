@@ -20,7 +20,7 @@ import {
 } from '../lib/disponibilidad.js';
 import type { AjustesCalendario } from '../lib/preferencias.js';
 import type { T } from '../i18n/index.js';
-import { browserZone } from './tz.js';
+import { browserZone } from '@sytue/api-clients/zonas';
 
 interface Props {
   t: T;

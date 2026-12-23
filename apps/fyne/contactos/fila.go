@@ -348,7 +348,9 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 	r.base.Resize(t)
 	ui.ColocarVeloFila(r.velo, r.galon, t.Width, t.Height)
 	if f.Cabecera != "" {
-		// Banda A–Z centrada en vertical con filete inferior sutil (28 px).
+		// Banda A–Z centrada en vertical con filete inferior sutil (28 px). Con «Agrupar por
+		// organización» es un nombre de empresa, que se trunca.
+		ui.Truncar(r.cabecera, f.Cabecera, tema.TextoXS, ui.SemiNegrita, max(t.Width-xCasilla()-ui.MargenFila, 0))
 		ui.ColocarTexto(r.cabecera, tema.TextoXS, xCasilla(), (t.Height-tema.TextoXS.Linea)/2)
 		r.fileteCab.Move(fyne.NewPos(0, max(t.Height-tema.Borde, 0)))
 		r.fileteCab.Resize(fyne.NewSize(t.Width, tema.Borde))

@@ -50,6 +50,8 @@ import {
   useFitInViewport,
   useMobileBack,
   atajoDelSistema,
+  copiarAlPortapapeles,
+  useToast,
   type IconName,
 } from '@sytue/ui';
 import { candidatos, consultaMencion, moverActiva, type Persona } from '@sytue/shell';
@@ -71,7 +73,13 @@ import type { NotesMessageKey, T } from '../i18n/index.js';
 import { escapar } from '../client/captura.js';
 import { atajoMarkdown, queSePega } from '../client/markdown.js';
 import { normalizarSalida } from '../client/salida.js';
-import { htmlDeAdjunto, MAX_ADJUNTO, pintarAdjuntos, TIPOS_DE_IMAGEN } from './adjuntos-texto.js';
+import {
+  htmlDeAdjunto,
+  MAX_ADJUNTO,
+  pieDe,
+  pintarAdjuntos,
+  TIPOS_DE_IMAGEN,
+} from './adjuntos-texto.js';
 import { useBarraEnTeclado } from './barra-teclado.js';
 import type { NoteAttachment } from './NoteCard.js';
 import { atajoEnLinea } from '../client/autoformato.js';
@@ -84,7 +92,10 @@ import {
   type Comando,
   type IdComando,
 } from '../client/comandos.js';
-import { coincidenciasEn, liPlegable } from '../client/en-nota.js';
+import { coincidenciasEn, liPlegable, trozosDe } from '../client/en-nota.js';
+import { acabaEnPalabra, cambiarCaja, type Caja } from '../client/caja.js';
+import { listaDe as listaDelBloque, ordenarLista, type AccionDeLista } from '../client/listas.js';
+import { csvDe, decimalDe, type OperacionDeTabla } from '../client/tabla-datos.js';
 import { Glyph, type GlyphName } from './glyphs.js';
 import { COLORES_DE_TEXTO, nombreDeColor } from './colores.js';
 import { construirPeticion, leerRespuesta, type AccionIA } from '../lib/ai.js';
@@ -127,13 +138,16 @@ import {
   entrarEnCelda,
   esCombinada,
   fondoDeCelda,
+  ordenarPorColumna,
+  ponerTotales,
   posicionDe,
   separarCelda,
+  textosDeTabla,
   vecinaAbajo,
   vecinaDerecha,
 } from './tabla-notas.js';
-import { BarraDeBloque, type AccionesDeBloque } from './BarraDeBloque.js';
-import { copiarRango, leerPortapapeles } from './portapapeles-editor.js';
+import { BarraDeBloque, OpcionesDeDatos, type AccionesDeBloque } from './BarraDeBloque.js';
+import { contenidoDe, copiarRango, leerPortapapeles } from './portapapeles-editor.js';
 import {
   bloqueDe,
   duplicarBloque,
@@ -146,7 +160,7 @@ import {
 } from './mover-bloques.js';
 import { documentLocale } from '@sytue/i18n';
 
-interface Props {
+export interface RichTextProps {
   t: T;
   /** HTML inicial. Se fija UNA vez al montar; el padre remonta con `key`. */
   initialHtml: string;
@@ -186,7 +200,32 @@ interface Props {
    */
   adjuntos?: readonly NoteAttachment[];
   onAdjuntar?: (ficheros: File[]) => Promise<NoteAttachment[]>;
+  /**
+   * «Llevar a una nota nueva» con lo seleccionado: la crea y devuelve su enlace, que ocupa
+   * el sitio de la selección. `null` si no se ha podido: el texto se queda donde estaba.
+   */
+  onNotaNueva?: (sel: {
+    html: string;
+    texto: string;
+  }) => Promise<{ url: string; label: string } | null>;
 }
+
+/** Las tres cajas de «Más formato», en su orden. */
+const CAJAS: readonly (readonly [Caja, NotesMessageKey])[] = [
+  ['mayusculas', 'editor.caseUpper'],
+  ['minusculas', 'editor.caseLower'],
+  ['titulo', 'editor.caseTitle'],
+];
+
+/** Lo que el rótulo de la fila de totales dice de cada operación. */
+const ROTULO_DE_TOTAL: Record<OperacionDeTabla, NotesMessageKey> = {
+  suma: 'editor.totalSum',
+  media: 'editor.totalAverage',
+  recuento: 'editor.totalCount',
+};
+
+/** La comparación con la que se ordena por letras: la del idioma, y «caja 9» antes de «10». */
+const comparador = () => new Intl.Collator(documentLocale(), { numeric: true }).compare;
 
 interface Accion {
   cmd: string;
@@ -279,6 +318,49 @@ const ACCIONES_IA: readonly (readonly [AccionIA, NotesMessageKey])[] = [
 function ordenar(cmd: string, valor?: string): boolean {
   executeEditingCommand('styleWithCSS', ETIQUETADAS.has(cmd) ? 'false' : 'true');
   return executeEditingCommand(cmd, valor);
+}
+
+/** Lo que se puede ordenar en el bloque del menú: nada si no es una lista de dos o más. */
+function accionesDeLista(
+  bloque: HTMLElement | null,
+): readonly (readonly [AccionDeLista, NotesMessageKey, GlyphName])[] {
+  const lista = listaDelBloque(bloque);
+  if (!lista || lista.elementos.length < 2) return [];
+  const az = ['az', 'editor.listSort', 'sort'] as const;
+  return lista.tareas
+    ? [az, ['hechas', 'editor.listDoneLast', 'todo'], ['desmarcar', 'editor.listUncheck', 'undo']]
+    : [az];
+}
+
+/** Las letras [desde, hasta) del texto de `raiz`, como rango; null si no están. */
+function rangoDeLetras(raiz: Node, desde: number, hasta: number): Range | null {
+  const r = document.createRange();
+  const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  let van = 0;
+  let abierto = false;
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const largo = (n as Text).length;
+    if (!abierto && desde < van + largo) {
+      r.setStart(n, desde - van);
+      abierto = true;
+    }
+    if (abierto && hasta <= van + largo) {
+      r.setEnd(n, hasta - van);
+      return r;
+    }
+    van += largo;
+  }
+  return null;
+}
+
+/** La imagen, si es lo único seleccionado: con Mayús+flecha se llega a ella sin ratón. */
+function imagenSeleccionada(raiz: HTMLElement): Contexto | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
+  const rango = sel.getRangeAt(0);
+  if (rango.toString().trim()) return null;
+  const dentro = [...raiz.querySelectorAll('img')].filter((i) => rango.intersectsNode(i));
+  return dentro.length === 1 ? { tipo: 'imagen', el: dentro[0]! } : null;
 }
 
 /** Los menús que se abren al teclear: un bloque, una nota que enlazar, alguien, un emoji. */
@@ -399,8 +481,10 @@ export function RichText({
   onAncho,
   adjuntos,
   onAdjuntar,
-}: Props): JSX.Element {
+  onNotaNueva,
+}: RichTextProps): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
+  const toast = useToast();
   // El editor entero (barra, campo, avisos): seguir escribiendo es tener el foco dentro.
   const raizRef = useRef<HTMLDivElement>(null);
   // La barra pegada al teclado del teléfono (barra-teclado.ts): a qué altura, o arriba.
@@ -715,7 +799,10 @@ export function RichText({
     const b = editingCommandValue('formatBlock').toLowerCase().replace(/[<>]/g, '');
     setBloque(BLOQUES.some((x) => x.valor === b) ? b : 'p');
     setContextoCursor(
-      ref.current ? contextoDe(window.getSelection()?.anchorNode ?? null, ref.current) : null,
+      ref.current
+        ? (imagenSeleccionada(ref.current) ??
+            contextoDe(window.getSelection()?.anchorNode ?? null, ref.current))
+        : null,
     );
     medirNumeros();
     if (ref.current && document.activeElement === ref.current)
@@ -1071,6 +1158,83 @@ export function RichText({
     emitir();
   };
 
+  /** Copia la tabla de la celda como CSV y dice si ha podido. */
+  const copiarCsv = async (tabla: HTMLTableElement) => {
+    const ok = await copiarAlPortapapeles(csvDe(textosDeTabla(tabla)));
+    toast.notify(
+      ok
+        ? { tone: 'success', title: t('editor.csvCopied') }
+        : { tone: 'danger', title: t('note.copyFailed') },
+    );
+  };
+
+  /**
+   * Lo seleccionado en MAYÚSCULAS, minúsculas o Tipo Título. Trozo a trozo y de atrás
+   * adelante, con `insertText`: cada uno conserva su formato, Ctrl+Z lo deshace y ningún
+   * rango se mueve antes de tocarlo. La selección se queda, para probar otra.
+   */
+  const cambiarCajaAqui = (caja: Caja) => {
+    enfocarTexto();
+    const sel = window.getSelection();
+    const raiz = ref.current;
+    if (!raiz || !sel || sel.rangeCount === 0 || sel.isCollapsed) return;
+    const rango = sel.getRangeAt(0);
+    const antes = document.createRange();
+    antes.setStart(raiz, 0);
+    antes.setEnd(rango.startContainer, rango.startOffset);
+    const inicio = antes.toString().length;
+    let seguido = acabaEnPalabra(antes.toString().slice(-40));
+    let bloqueAnterior = bloqueDe(rango.startContainer, raiz);
+    let largo = 0;
+    const cambios = trozosDe(rango).map((r) => {
+      const bloque = bloqueDe(r.startContainer, raiz);
+      if (bloque !== bloqueAnterior) seguido = false;
+      bloqueAnterior = bloque;
+      const texto = r.toString();
+      const nuevo = cambiarCaja(texto, caja, documentLocale(), seguido);
+      seguido = acabaEnPalabra(texto, seguido);
+      largo += nuevo.length;
+      return { r, texto, nuevo };
+    });
+    for (const { r, texto, nuevo } of cambios.reverse()) {
+      if (texto === nuevo) continue;
+      sel.removeAllRanges();
+      sel.addRange(r);
+      executeEditingCommand('insertText', nuevo);
+    }
+    const otra = rangoDeLetras(raiz, inicio, inicio + largo);
+    if (otra) {
+      sel.removeAllRanges();
+      sel.addRange(otra);
+    }
+    refrescar();
+    emitir();
+  };
+
+  /** Lleva lo seleccionado a una nota nueva y deja su enlace en el sitio. */
+  const llevarANota = async () => {
+    if (document.activeElement === ref.current) guardarSeleccion();
+    const rango = seleccion.current;
+    if (!onNotaNueva || !rango || rango.collapsed) return;
+    const enlace = await onNotaNueva(contenidoDe(rango));
+    // Si no se ha creado, o si mientras tanto se ha seguido escribiendo ahí, el texto se
+    // queda: perderlo sería peor que tenerlo en las dos notas.
+    if (!enlace || rango.collapsed || !ref.current?.contains(rango.commonAncestorContainer)) return;
+    ref.current.focus();
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(rango);
+    // En mitad de una frase ya hay algo detrás: otro espacio saldría doble.
+    const { endContainer: fin, endOffset } = rango;
+    escribirEnlace(
+      enlace.url,
+      enlace.label,
+      fin.nodeType === Node.TEXT_NODE && endOffset < (fin as Text).data.length ? '' : '&nbsp;',
+    );
+    refrescar();
+    emitir();
+  };
+
   /**
    * Busca el bloque hijo directo de `raiz` correspondiente a `clientY`: sirve tanto cuando
    * el puntero pasa por el carril izquierdo del asa o por un margen entre bloques como al
@@ -1173,6 +1337,18 @@ export function RichText({
         separar: () => enCelda(separarCelda),
         fondo: (color) => enCelda((x) => fondoDeCelda(x, color)),
         alinear: (lado) => enCelda((x) => alinearColumna(x, lado)),
+        ordenar: (desc) =>
+          enCelda((x) => ordenarPorColumna(x, desc, decimalDe(documentLocale()), comparador())),
+        totales: (op) =>
+          enCelda((x) =>
+            ponerTotales(
+              x.closest('table')!,
+              op,
+              t(ROTULO_DE_TOTAL[op]),
+              decimalDe(documentLocale()),
+            ),
+          ),
+        copiarCsv: () => void copiarCsv(el as HTMLTableElement),
       },
       codigo: {
         lenguaje: (l) =>
@@ -1192,7 +1368,30 @@ export function RichText({
         quitar,
       },
       expandir: { quitar },
+      imagen: {
+        // Solo el ancho: el alto lo pone la proporción, y en una pantalla estrecha encoge.
+        ancho: (px) =>
+          enImagen(() => {
+            el.removeAttribute('height');
+            if (px) el.setAttribute('width', String(px));
+            else el.removeAttribute('width');
+          }),
+        pie: pieDe(el.getAttribute('alt') ?? '', adjuntos ?? []),
+        // Sin pie vuelve a llevar el nombre de su fichero, que es lo que lee quien no la ve.
+        ponerPie: (v) => {
+          const suyo = adjuntos?.find((a) => a.id === el.dataset.adjunto);
+          enImagen(() => el.setAttribute('alt', v || (suyo?.name ?? '')));
+        },
+        quitar,
+      },
     };
+  };
+
+  /** Como `enBloque`, sin soltar la imagen: se le cambia el tamaño y luego el pie. */
+  const enImagen = (accion: () => void) => {
+    accion();
+    emitir();
+    refrescar();
   };
 
   /**
@@ -1272,9 +1471,9 @@ export function RichText({
       return;
     }
     enfocarTexto();
-    const ancla = window.getSelection()?.anchorNode;
+    const ancla = window.getSelection()?.anchorNode ?? null;
     const enCodigo = !!(ancla instanceof Element ? ancla : ancla?.parentElement)?.closest('pre');
-    const pegado = queSePega(datos, false, !enCodigo, elegido);
+    const pegado = queSePega(datos, false, !enCodigo, elegido, !celdaDe(ancla));
     if ('html' in pegado) executeEditingCommand('insertHTML', pegado.html);
     else if (pegado.texto) executeEditingCommand('insertText', pegado.texto);
     refrescar();
@@ -1282,8 +1481,8 @@ export function RichText({
   };
 
   /** El enlace con su nombre en lugar de la selección, y un espacio para seguir fuera de él. */
-  const escribirEnlace = (url: string, label: string) =>
-    executeEditingCommand('insertHTML', `<a href="${escapar(url)}">${escapar(label)}</a>&nbsp;`);
+  const escribirEnlace = (url: string, label: string, detras = '&nbsp;') =>
+    executeEditingCommand('insertHTML', `<a href="${escapar(url)}">${escapar(label)}</a>${detras}`);
 
   const insertarEnlace = (url: string, label: string) => {
     setEnlaceAbierto(false);
@@ -1685,7 +1884,9 @@ export function RichText({
   const contexto: Contexto | null =
     elegido?.isConnected && elegido.tagName === 'TIME' && ref.current?.contains(elegido)
       ? { tipo: 'fecha', el: elegido as HTMLTimeElement }
-      : contextoCursor;
+      : elegido instanceof HTMLImageElement && ref.current?.contains(elegido)
+        ? { tipo: 'imagen', el: elegido }
+        : contextoCursor;
 
   const etiquetaBloque = t(
     `editor.${BLOQUES.find((b) => b.valor === bloque)?.clave ?? 'paragraph'}` as never,
@@ -1949,6 +2150,10 @@ export function RichText({
       a: { cmd: 'removeFormat', glyph: 'eraser', label: t('editor.clearFormat'), atajo: 'Ctrl+\\' },
       hacer: () => aplicar('removeFormat'),
     },
+    ...CAJAS.map(([caja, clave]) => ({
+      a: { cmd: `caja-${caja}`, glyph: 'mayusculas' as const, label: t(clave) },
+      hacer: () => cambiarCajaAqui(caja),
+    })),
   ];
   const parrafo: { a: Accion; hacer: () => void; marcada?: boolean }[] = [
     ...alineacion.map((a) => ({ a, hacer: () => aplicar(a.cmd), marcada: alineada.cmd === a.cmd })),
@@ -2567,6 +2772,15 @@ export function RichText({
           }}
           onClick={(e) => {
             const target = e.target as HTMLElement | null;
+            // Pulsar una imagen la elige: sale su barra, con el tamaño y el pie.
+            if (target instanceof HTMLImageElement) {
+              setElegido(target);
+              const r = document.createRange();
+              r.selectNode(target);
+              const sel = window.getSelection();
+              sel?.removeAllRanges();
+              sel?.addRange(r);
+            }
             // El título de una sección que se pliega se escribe: pulsarlo pone el cursor.
             // Solo el triángulo de su izquierda (los primeros 24 px) la abre o la cierra,
             // como en Confluence; si no, cada clic para escribir la plegaría.
@@ -2599,7 +2813,7 @@ export function RichText({
               return;
             }
             // En un bloque de código el Markdown se queda en letras, como al teclear.
-            const ancla = window.getSelection()?.anchorNode;
+            const ancla = window.getSelection()?.anchorNode ?? null;
             const enCodigo = !!(ancla instanceof Element ? ancla : ancla?.parentElement)?.closest(
               'pre',
             );
@@ -2608,6 +2822,7 @@ export function RichText({
               pegarSinFormato.current,
               !enCodigo,
               window.getSelection()?.toString() ?? '',
+              !celdaDe(ancla),
             );
             pegarSinFormato.current = false;
             if ('html' in pegado) executeEditingCommand('insertHTML', pegado.html);
@@ -3025,31 +3240,7 @@ export function RichText({
                       la burbuja cabe en 390 px, como la de Fyne. Su botón mide lo mismo que
                       los demás y no lleva flecha: con ella era más ancho y con menos aire a
                       los lados, y los huecos entre herramientas salían desiguales. */}
-                  {burbuja.estrecha ? (
-                    <Dropdown
-                      label={t('editor.moreFormatting')}
-                      trigger={disparador(
-                        t('editor.moreFormatting'),
-                        <Glyph name="formato" size={16} />,
-                      )}
-                    >
-                      {[
-                        { a: formato[3]!, hacer: () => aplicar('strikeThrough') },
-                        { a: resaltado, hacer: () => aplicar('hiliteColor', RESALTADO) },
-                        { a: codigoEnLinea, hacer: () => envolver('code') },
-                      ].map(({ a, hacer }) => (
-                        <MenuItem
-                          key={a.cmd}
-                          size="sm"
-                          icon={dibujoDe(a)}
-                          onMouseDown={(e: MouseEvent) => e.preventDefault()}
-                          onClick={hacer}
-                        >
-                          {a.label}
-                        </MenuItem>
-                      ))}
-                    </Dropdown>
-                  ) : (
+                  {burbuja.estrecha ? null : (
                     <>
                       <BotonDeBarra
                         t={t}
@@ -3071,6 +3262,47 @@ export function RichText({
                       />
                     </>
                   )}
+                  <Dropdown
+                    label={t('editor.moreFormatting')}
+                    trigger={disparador(
+                      t('editor.moreFormatting'),
+                      <Glyph name="formato" size={16} />,
+                    )}
+                  >
+                    {[
+                      ...(burbuja.estrecha
+                        ? [
+                            { a: formato[3]!, hacer: () => aplicar('strikeThrough') },
+                            { a: resaltado, hacer: () => aplicar('hiliteColor', RESALTADO) },
+                            { a: codigoEnLinea, hacer: () => envolver('code') },
+                          ]
+                        : []),
+                      ...masFormato.slice(-CAJAS.length),
+                    ].map(({ a, hacer }) => (
+                      <MenuItem
+                        key={a.cmd}
+                        size="sm"
+                        icon={dibujoDe(a)}
+                        onMouseDown={(e: MouseEvent) => e.preventDefault()}
+                        onClick={hacer}
+                      >
+                        {a.label}
+                      </MenuItem>
+                    ))}
+                    {onNotaNueva ? (
+                      <>
+                        <MenuSeparator />
+                        <MenuItem
+                          size="sm"
+                          icon={<Glyph name="note" size={16} />}
+                          onMouseDown={(e: MouseEvent) => e.preventDefault()}
+                          onClick={() => void llevarANota()}
+                        >
+                          {t('editor.toNewNote')}
+                        </MenuItem>
+                      </>
+                    ) : null}
+                  </Dropdown>
                   <BotonDeBarra
                     t={t}
                     activos={activos}
@@ -3262,6 +3494,17 @@ export function RichText({
                           }),
                       )
                     : null}
+                  {accionesDeLista(bloqueDelMenu.current).length > 0 ? <MenuSeparator /> : null}
+                  {accionesDeLista(bloqueDelMenu.current).map(([accion, clave, dibujo]) => (
+                    <Fragment key={accion}>
+                      {opcion(t(clave), <Glyph name={dibujo} size={16} />, () =>
+                        conBloque((b) => {
+                          const lista = listaDelBloque(b);
+                          if (lista) ordenarLista(lista, accion, comparador());
+                        }),
+                      )}
+                    </Fragment>
+                  ))}
                   <MenuSeparator />
                   <p class="sytue-meta px-2.5 pt-1 pb-0.5" aria-hidden="true">
                     {t('editor.convertTo')}
@@ -3375,6 +3618,8 @@ export function RichText({
                   {esCombinada(contexto.celda)
                     ? opcion(t('editor.splitCell'), 'separar', a.separar)
                     : null}
+                  <MenuSeparator />
+                  <OpcionesDeDatos t={t} tabla={contexto.el} acciones={a} alElegir={cerrar} />
                   <MenuSeparator />
                   {opcion(t('editor.rowDelete'), 'filaQuitar', a.quitarFila)}
                   {opcion(t('editor.colDelete'), 'columnaQuitar', a.quitarColumna)}

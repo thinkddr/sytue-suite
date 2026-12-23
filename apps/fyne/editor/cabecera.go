@@ -86,6 +86,9 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 	})
 	c.titulo.Radio = tema.RadioSM
 	c.titulo.Ancho = AnchoTitulo
+	// `text-ellipsis`: sin el foco, un título que no cabe acaba en «…» (en el teléfono
+	// se cortaba a tijera y parecía entero).
+	c.titulo.Elipsis = true
 	c.titulo.AlCambiar(func(s string) {
 		if s == ctx.Titulo {
 			return
@@ -203,7 +206,9 @@ func (c *Cabecera) Sincronizar() {
 	if c.titulo.Texto() != c.ctx.Titulo {
 		c.titulo.PonerTexto(c.ctx.Titulo)
 	}
-	c.titulo.Inerte(c.ctx.AlRenombrar == nil)
+	// Sin permiso para renombrar se lee entero y no se escribe (`readOnly`): apagado
+	// (`Inerte`) quedaba a 2,2:1 y parecía un documento sin título.
+	c.titulo.SoloLectura(c.ctx.AlRenombrar == nil)
 	// `loading={exporting !== null}` y `disabled={connection === 'offline'}`.
 	c.descargar.Cargando = c.ctx.Exportando != ""
 	// Se apagan sin red, como en la web. «Compartir» también sin gancho —un fichero

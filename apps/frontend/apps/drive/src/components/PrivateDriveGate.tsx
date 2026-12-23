@@ -45,7 +45,9 @@ export function PrivateDriveGate({
       product="drive"
       basePath={import.meta.env.BASE_URL}
       prepare={gate.host.prepare}
-      activate={gate.host.activate}
+      // La reanudación del diario que lanza `activate` no se espera aquí: lo que deje
+      // sin subir lo dice la franja del explorador cuando acabe (`session.events`).
+      activate={(vault) => void gate.host.activate(vault)}
       close={gate.host.close}
       skeleton={skeleton}
     >

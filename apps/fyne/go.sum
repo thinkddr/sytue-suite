@@ -64,8 +64,8 @@ github.com/docker/go-connections v0.7.0 h1:6SsRfJddP22WMrCkj19x9WKjEDTB+ahsdiGYf
 github.com/docker/go-connections v0.7.0/go.mod h1:no1qkHdjq7kLMGUXYAduOhYPSJxxvgWBh7ogVvptn3Q=
 github.com/docker/go-units v0.5.0 h1:69rxXcBk27SvSaaxTtLh/8llcHD8vYHT7WSdRZ/jvr4=
 github.com/docker/go-units v0.5.0/go.mod h1:fgPhTUdO+D/Jk86RDLlptpiXQzgHJF7gydDDbaIK4Dk=
-github.com/ebitengine/purego v0.10.1 h1:dewVBCBT2GaMu1SrNTYxQhgQBethzfhiwvZiLGP/qyY=
-github.com/ebitengine/purego v0.10.1/go.mod h1:iIjxzd6CiRiOG0UyXP+V1+jWqUXVjPKLAI0mRfJZTmQ=
+github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
+github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608 h1:5XWaET4YAcppq3l1/Yh2ay5VmQjUdq6qhJuucdGbmOY=
 github.com/emersion/go-ical v0.0.0-20250609112844-439c63cef608/go.mod h1:BEksegNspIkjCQfmzWgsgbu6KdeJ/4LwUZs7DMBzjzw=
 github.com/emersion/go-imap/v2 v2.0.0-beta.8 h1:5IXZK1E33DyeP526320J3RS7eFlCYGFgtbrfapqDPug=
@@ -265,8 +265,8 @@ github.com/tetratelabs/wazero v1.12.0 h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZ
 github.com/tetratelabs/wazero v1.12.0/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
 github.com/thesyncim/govpx v0.0.0-20260716224042-691cd0512c48 h1:FksWpQxtBteDfzvInJoEo8ZkiNgZnKU1VCVt124GIbI=
 github.com/thesyncim/govpx v0.0.0-20260716224042-691cd0512c48/go.mod h1:NtVLM5omlmx4IstMc/Rx+YsHQ4sAVq3VQ25wnMl43L4=
-github.com/thinkddr/fyne/v2 v2.8.5-sytue.3 h1:xITT+h23u/ttm0T0w0wM7bsvB41WS0DWjcaoRJTqDWU=
-github.com/thinkddr/fyne/v2 v2.8.5-sytue.3/go.mod h1:3xZfI96Y23/x7h7BkBq0H5uj/EWslapFEPdV+jBds/c=
+github.com/thinkddr/fyne/v2 v2.8.5-sytue.4 h1:y0/YlZhrF7b6I+tSeHxxP0mtzCMU7gdbW8SgP5TkRjM=
+github.com/thinkddr/fyne/v2 v2.8.5-sytue.4/go.mod h1:3xZfI96Y23/x7h7BkBq0H5uj/EWslapFEPdV+jBds/c=
 github.com/thinkddr/glfw/v3.4/glfw v0.1.0-sytue.4 h1:rnI0FqcdfXNP6BalG4Uki79mdUWTIzJ+St7LeSfjsn8=
 github.com/thinkddr/glfw/v3.4/glfw v0.1.0-sytue.4/go.mod h1:T5Dn0JwIJOX1euPZ/iT4tq6nFYtmukjcYa7937HuYK8=
 github.com/thinkddr/typesetting v0.3.5-sytue.1 h1:dtqy6maR+LRqhYCRqjySd1RpTI6MJ10axa1opsq6bp8=

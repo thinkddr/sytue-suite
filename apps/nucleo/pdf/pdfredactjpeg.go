@@ -220,7 +220,7 @@ func (c *censor) jpegPorPlanos(l *lienzo, st *pdfStream, ctm matrizPDF, nombre p
 	if err := c.reservarMuestras(nombre, cab.ancho, cab.alto, ocupa); err != nil {
 		return nil, err
 	}
-	img, err := jpeg.Decode(bytes.NewReader(datos))
+	img, err := decodificarJPEG(datos)
 	if err != nil || img.Bounds() != image.Rect(0, 0, cab.ancho, cab.alto) {
 		return nil, c.imagenIlegible(nombre, "no se puede decodificar")
 	}

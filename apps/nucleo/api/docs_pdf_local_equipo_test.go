@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ func TestPalabrasDeTSV(t *testing.T) {
 		"5\t1\t1\t1\t1\t2\t170\t92\t60\t30\t91\tde\n" +
 		"5\t1\t1\t1\t1\t3\t240\t92\t0\t30\t-1\t \n"
 	got := palabrasDeTSV([]byte(tsv))
-	if len(got) != 2 || got[0] != (PDFPalabra{Texto: "Contrato", X: 36, Y: 92, Ancho: 120, Alto: 30}) || got[1].Texto != "de" {
+	if len(got) != 2 || got[0] != (PDFPalabra{Texto: "Contrato", X: 36, Y: 92, Ancho: 120, Alto: 30, Confianza: 96.5}) || got[1].Texto != "de" {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -184,7 +185,9 @@ func TestLaBovedaReconoceElEscaneoEnElEquipo(t *testing.T) {
 	pdf.ConLocal(conf)
 
 	var foto bytes.Buffer
-	if err := png.Encode(&foto, image.NewRGBA(image.Rect(0, 0, 400, 300))); err != nil {
+	hoja := image.NewRGBA(image.Rect(0, 0, 400, 300))
+	draw.Draw(hoja, image.Rect(20, 20, 220, 60), image.Black, image.Point{}, draw.Src) // en blanco no hay nada que reconocer
+	if err := png.Encode(&foto, hoja); err != nil {
 		t.Fatal(err)
 	}
 	escaneo, err := pdf.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "imagenes-a-pdf"}, nil, PDFFichero{Nombre: "hoja.png", Datos: foto.Bytes()})

@@ -20,7 +20,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/notas"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -259,7 +258,7 @@ func (s *Suite) vaciarAlmacenCon(ctx context.Context) error {
 	}
 	namespaces := storage.AllPrivateJournalNamespaces()
 	if moved {
-		namespaces = append(namespaces, notas.EspacioCapturas, notas.EspacioBorradores)
+		namespaces = append(namespaces, espaciosConTrozos...)
 	}
 	for _, product := range storage.Products() {
 		namespaces = append(namespaces, storage.PrivateStagingNamespaces(product)...)

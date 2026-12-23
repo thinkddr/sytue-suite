@@ -12,6 +12,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { docsT } from '../../i18n';
 import type { EditorContext } from '../types';
 import { Ribbon } from './Ribbon';
@@ -52,7 +53,12 @@ async function montar(): Promise<HTMLElement> {
   const host = document.createElement('div');
   montado = host;
   document.body.appendChild(host);
-  render(<Ribbon ctx={contexto()} cuerpos={EDITORES.document.cuerpos} />, host);
+  // Dentro de `act`, que corre los efectos antes de volver: si no, el `scroll` que lanza
+  // una prueba podía llegar antes de que `useScrollRestante` lo escuchara (una de cada
+  // cuatro veces, la flecha no salía).
+  act(() => {
+    render(<Ribbon ctx={contexto()} cuerpos={EDITORES.document.cuerpos} />, host);
+  });
   await tick();
   return host;
 }
@@ -125,4 +131,54 @@ test('la cinta no lleva su propia copia del roving tabindex: usa `useTablist`', 
   // Las flechas horizontales solo las atiende el hook; el menú Archivo usa ↑/↓.
   expect(fuente).not.toContain("'ArrowRight'");
   expect(fuente).not.toContain("'ArrowLeft'");
+});
+
+// LA TIRA DE PESTAÑAS AVISA POR LOS DOS LADOS, Y CON PUNTERO SE CORRE A CLICS. Solo
+// llevaba el difuminado de la derecha: corrida, las pestañas del principio se iban sin
+// aviso, y con ratón —sin gesto de lado— «Revisar» y «Vista» cortadas en un portátil
+// estrecho no decían cómo llegar a ellas. Es lo de `Tabs` (`mascaraScrollX` +
+// `FlechasTira`), y en Fyne `ui.ConFundidos` sobre la tira de la cinta.
+test('la tira de pestañas que no cabe avisa por cada lado y lleva flechas que la corren', async () => {
+  const host = await montar();
+  const tira = host.querySelector<HTMLElement>('[role="tablist"]')!;
+  Object.defineProperty(tira, 'clientWidth', { configurable: true, get: () => 240 });
+  Object.defineProperty(tira, 'scrollWidth', { configurable: true, get: () => 495 });
+  const pasos: number[] = [];
+  tira.scrollBy = ((o: ScrollToOptions) => {
+    pasos.push(o.left ?? 0);
+    tira.scrollLeft += o.left ?? 0;
+    tira.dispatchEvent(new Event('scroll'));
+  }) as typeof tira.scrollBy;
+  // Dentro de `act`: el repintado que enciende las flechas no depende de cuándo vacíe
+  // Preact su cola, que otros ficheros de la suite pueden dejar a medias.
+  const correr = (x: number): void => {
+    void act(() => {
+      tira.scrollLeft = x;
+      tira.dispatchEvent(new Event('scroll'));
+    });
+  };
+  const flecha = (lado: 'inicio' | 'fin') =>
+    host.querySelector<HTMLButtonElement>(`[data-flecha-tira="${lado}"]`);
+
+  correr(0);
+  expect(flecha('inicio')).toBeNull();
+  expect(flecha('fin')).not.toBeNull();
+  expect(flecha('fin')!.tabIndex).toBe(-1);
+  expect(flecha('fin')!.getAttribute('aria-hidden')).toBe('true');
+  // Fuera de la tira: se desplazaría con ella y la máscara la borraría.
+  expect(tira.contains(flecha('fin'))).toBe(false);
+  // La placa es del fondo de la tira de pestañas, no de la banda.
+  expect(flecha('fin')!.className).toContain('bg-bg-subtle');
+  // La pestaña que gana el foco no se queda debajo del difuminado.
+  expect(tira.className).toContain('scroll-px-6');
+
+  act(() => flecha('fin')!.click());
+  expect(pasos).toEqual([240 - 48]);
+  // Corrida, el principio también se esconde: difuminado por los dos lados.
+  expect(tira.className).toContain('transparent,#000_24px,#000_calc');
+  expect(flecha('inicio')).not.toBeNull();
+
+  correr(495 - 240);
+  expect(flecha('fin')).toBeNull();
+  expect(tira.className).toContain('to_right,transparent,#000_24px)');
 });

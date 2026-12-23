@@ -479,7 +479,7 @@ func (h *anfitrionDrive) pedirVaciado() {
 	if h.cerrado || h.ocupado || h.life == nil {
 		return
 	}
-	h.enseñar(confirmacionVaciar(h.translate, "drive", h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+	h.enseñar(confirmacionVaciar(h.translate, clavesVaciar("drive", false), h.vaciar, func() { h.fallarAbierta(h.fallo) }))
 }
 
 // vaciar abre la puerta vaciando: suelta la fuente del servidor en el mismo paso (AlVaciar) y

@@ -54,6 +54,7 @@ import { hacerCopia } from '../../lib/copia';
 import { esAnclaDeBoveda } from './anclaDrive';
 import { driveEnBoveda } from './driveEnBoveda';
 import type * as ModuloDriveCifradoNs from './driveCifrado';
+import type { LineasDelDiario } from '@sytue/shell/vault';
 
 import {
   cacheLocalContent,
@@ -192,6 +193,14 @@ export function useDocument(
   const roleRef = useRef<DocumentRole>('none');
   const [edicionPedida, setEdicionPedida] = useState(false);
   const [savingToDrive, setSavingToDrive] = useState(false);
+  /** Lo último que se dijo del diario de Drive al guardar en él (`guardarCifrado`). */
+  const diarioDichoRef = useRef<LineasDelDiario | null>(null);
+  /**
+   * Dónde quedó en el diario un guardado sin ancla que chocó con una fusión: el
+   * siguiente va ahí (`pendiente`). Solo en memoria: guardarlo en el dispositivo dejaría
+   * el nombre del fichero en claro fuera de la bóveda.
+   */
+  const pendienteRef = useRef<ModuloDriveCifradoNs.DestinoEnElDiario | null>(null);
   // ¿El Drive de quien edita está en la bóveda? Se mira sin claves (el estado de la
   // fuente del Drive del servidor); ante la duda, no.
   const [driveCifrado, setDriveCifrado] = useState(false);
@@ -1153,6 +1162,14 @@ export function useDocument(
     // El Drive de la bóveda (`@sytue/offline/matrix`) baja aquí, al guardar en él, y no
     // con el editor: casi ningún documento lo usa.
     let cifrado: ModuloDriveCifrado | undefined;
+    // Abrir el Drive de la bóveda reanuda su diario en este dispositivo: lo que dejó sin
+    // subir (de aquí, de Drive o de Photos) se dice con los avisos de la franja de Drive,
+    // después del del guardado, salga como salga. Antes se reanudaba en silencio. Llega
+    // cuando acaba esa reanudación, que el resultado del guardado no espera.
+    let contarDiario: (diario: ModuloDriveCifradoNs.LoQueDejoElDiario) => void = () => {};
+    const diario = new Promise<ModuloDriveCifradoNs.LoQueDejoElDiario>((resolver) => {
+      contarDiario = resolver;
+    });
     try {
       cifrado = await import('./driveCifrado');
       const { abrirDriveCifrado, anclarEnServicio, exportarDocumento } = cifrado;
@@ -1164,7 +1181,10 @@ export function useDocument(
         abrir: () => abrirDriveCifrado({ actor: userId, tenant }),
         exportar: (formato) => exportarDocumento(documentId, formato),
         anclar: (nueva, antes) => anclarEnServicio(documentId, nueva, antes),
+        alDiario: (d) => contarDiario(d),
+        pendiente: pendienteRef.current ?? undefined,
       });
+      pendienteRef.current = null;
       if (r.anclaDelDocumento !== sourceRef) setSourceRef(r.anclaDelDocumento);
       toast.notify({
         tone: 'success',
@@ -1203,6 +1223,19 @@ export function useDocument(
         case 'fusion':
           toast.notify({ tone: 'info', title: t('vault.releaseMerging') });
           return;
+        // Lo mismo, pero el documento ya quedó cifrado en el diario de Drive: lo sube la
+        // próxima reanudación y no hay que volver a guardar. Si iba a un fichero nuevo,
+        // el siguiente guardado va a ese mismo y no a «Acta (2).odt».
+        case 'diario': {
+          const { destino, nuevo } = error as ModuloDriveCifradoNs.GuardadoEnElDiario;
+          if (nuevo) pendienteRef.current = destino;
+          toast.notify({
+            tone: 'info',
+            title: t('doc.msg.saveToDriveVaultRetained'),
+            description: t('doc.msg.saveToDriveVaultRetained.detail', { name: destino.nombre }),
+          });
+          return;
+        }
         default:
           toast.notify({
             tone: 'warning',
@@ -1210,6 +1243,23 @@ export function useDocument(
             description: t('doc.msg.saveToDriveVault.detail'),
           });
       }
+    } finally {
+      // La `t` del editor ya traduce las claves comunes de la franja. Si su módulo no
+      // baja, el guardado ya se ha dicho: no se convierte en un fallo de guardar. Si el
+      // Drive no llegó a abrirse, no hay diario y esto no pasa nunca.
+      // Lo que ya se dijo en este editor y sigue igual no se repite en cada guardado.
+      void diario.then(async (d) => {
+        const franja = await import('@sytue/shell/vault').catch(() => null);
+        if (!franja) return;
+        const lineas = franja.lineasDelDiario(d);
+        for (const aviso of franja.avisosDelDiario(
+          lineas,
+          franja.textosDelDiario(t),
+          diarioDichoRef.current,
+        ))
+          toast.notify(aviso);
+        diarioDichoRef.current = lineas;
+      });
     }
   }, [documentId, sourceRef, title, userId, tenant, toast, t]);
 

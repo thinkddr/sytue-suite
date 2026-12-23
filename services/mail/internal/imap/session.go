@@ -15,6 +15,7 @@ import (
 	"github.com/emersion/go-imap/v2/imapserver"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
 	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/objectstore"
@@ -35,6 +36,32 @@ type backend struct {
 	hub *hubnotify.Client
 	// traza anota lo que se entrega por FETCH. nil = sin traza.
 	traza *auditlog.Registro
+	// buzones dice si el correo de alguien ya está en su bóveda (*store.Store).
+	buzones estadoDeBuzon
+}
+
+// estadoDeBuzon lee en qué está el almacenamiento privado del correo de una persona.
+type estadoDeBuzon interface {
+	PrivateStorageState(ctx context.Context, owner string) (storage.LegacyMigrationState, error)
+}
+
+// servible se niega si el correo de la persona ya está en su bóveda, o a medio pasar:
+// este buzón es entonces una copia antigua, a la que no llega nada nuevo y que se va a
+// borrar, y cifrado de extremo a extremo IMAP no puede servirlo. Es lo que ya hace la API
+// web (jmap.guardLegacyPrivateMail). Si no se puede saber, tampoco.
+func (b *backend) servible(ctx context.Context, subject string) error {
+	estado, err := b.buzones.PrivateStorageState(ctx, subject)
+	if err != nil {
+		b.logger.Warn("imap: no se pudo leer el estado del buzón", "error", err)
+		return &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeUnavailable, Text: "Mailbox temporarily unavailable, try again later"}
+	}
+	if estado.Mode != "legacy" {
+		return &imap.Error{
+			Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNoPerm,
+			Text: "This mailbox is end-to-end encrypted and is no longer available over IMAP. Open it in Sytue Mail.",
+		}
+	}
+	return nil
 }
 
 func (b *backend) newSession(conn *imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
@@ -108,6 +135,10 @@ func (s *session) Login(username, password string) error {
 		}
 		return imapserver.ErrAuthFailed
 	}
+	// No cuenta como fallo de autenticación: la contraseña vale.
+	if err := s.be.servible(s.tenantCtx(tenant), subject); err != nil {
+		return err
+	}
 	acc, err := s.be.store.AccountBySubject(s.tenantCtx(tenant), subject)
 	if err != nil {
 		return imapserver.ErrAuthFailed
@@ -124,10 +155,27 @@ func (s *session) tenantCtx(tenant string) context.Context {
 	return ctx
 }
 
+// carpetas y mensajes son por donde pasa toda orden que lee o cambia algo. Miran otra vez
+// si el buzón se puede servir: una sesión abierta antes de pasar a la bóveda deja de
+// servir aquí.
+func (s *session) carpetas() ([]domain.Mailbox, error) {
+	if err := s.be.servible(s.ctx(), s.subject); err != nil {
+		return nil, err
+	}
+	return s.be.store.ListMailboxes(s.ctx(), s.account)
+}
+
+func (s *session) mensajes() ([]domain.Message, error) {
+	if err := s.be.servible(s.ctx(), s.subject); err != nil {
+		return nil, err
+	}
+	return s.be.store.ListMessagesByUID(s.ctx(), s.selected.ID)
+}
+
 // --- Buzones (LIST / SELECT / CREATE) ---
 
 func (s *session) List(w *imapserver.ListWriter, ref string, patterns []string, options *imap.ListOptions) error {
-	boxes, err := s.be.store.ListMailboxes(s.ctx(), s.account)
+	boxes, err := s.carpetas()
 	if err != nil {
 		return err
 	}
@@ -160,13 +208,16 @@ func (s *session) Select(mailbox string, options *imap.SelectOptions) (*imap.Sel
 }
 
 func (s *session) Create(mailbox string, options *imap.CreateOptions) error {
+	if err := s.be.servible(s.ctx(), s.subject); err != nil {
+		return err
+	}
 	name := lastSegment(mailbox)
 	_, err := s.be.store.CreateMailbox(s.ctx(), s.account, nil, name)
 	return err
 }
 
 func (s *session) findMailbox(name string) (domain.Mailbox, error) {
-	boxes, err := s.be.store.ListMailboxes(s.ctx(), s.account)
+	boxes, err := s.carpetas()
 	if err != nil {
 		return domain.Mailbox{}, err
 	}
@@ -185,7 +236,7 @@ func (s *session) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, options *
 		return &imap.Error{Type: imap.StatusResponseTypeBad, Text: "No mailbox selected"}
 	}
 	// Lista ordenada por UID: el número de secuencia es la posición 1-based.
-	msgs, err := s.be.store.ListMessagesByUID(s.ctx(), s.selected.ID)
+	msgs, err := s.mensajes()
 	if err != nil {
 		return err
 	}
@@ -268,7 +319,7 @@ func (s *session) Store(w *imapserver.FetchWriter, numSet imap.NumSet, flags *im
 	if s.selected == nil {
 		return &imap.Error{Type: imap.StatusResponseTypeBad, Text: "No mailbox selected"}
 	}
-	msgs, err := s.be.store.ListMessagesByUID(s.ctx(), s.selected.ID)
+	msgs, err := s.mensajes()
 	if err != nil {
 		return err
 	}
@@ -334,7 +385,7 @@ func (s *session) Expunge(w *imapserver.ExpungeWriter, uids *imap.UIDSet) error 
 	if s.selected == nil {
 		return &imap.Error{Type: imap.StatusResponseTypeBad, Text: "No mailbox selected"}
 	}
-	msgs, err := s.be.store.ListMessagesByUID(s.ctx(), s.selected.ID)
+	msgs, err := s.mensajes()
 	if err != nil {
 		return err
 	}
@@ -370,7 +421,7 @@ func (s *session) Copy(numSet imap.NumSet, dest string) (*imap.CopyData, error) 
 	if err != nil {
 		return nil, err
 	}
-	msgs, err := s.be.store.ListMessagesByUID(s.ctx(), s.selected.ID)
+	msgs, err := s.mensajes()
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +452,7 @@ func (s *session) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest string
 	if err != nil {
 		return err
 	}
-	msgs, err := s.be.store.ListMessagesByUID(s.ctx(), s.selected.ID)
+	msgs, err := s.mensajes()
 	if err != nil {
 		return err
 	}
@@ -484,7 +535,7 @@ func (s *session) Search(kind imapserver.NumKind, criteria *imap.SearchCriteria,
 	if s.selected == nil {
 		return nil, &imap.Error{Type: imap.StatusResponseTypeBad, Text: "No mailbox selected"}
 	}
-	msgs, err := s.be.store.ListMessagesByUID(s.ctx(), s.selected.ID)
+	msgs, err := s.mensajes()
 	if err != nil {
 		return nil, err
 	}

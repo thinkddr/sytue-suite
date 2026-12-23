@@ -92,6 +92,8 @@ let inventario: Registro[] = [];
 let imagenesGuardadas: Record<string, string> = {};
 let respuestasCobro: (Response | Error)[] = [];
 let ofertas: Registro[] = [];
+/** Lo que una prueba contesta por su cuenta; null, lo de siempre. */
+let propio: (metodo: string, url: URL, cuerpo: unknown) => Response | null = () => null;
 let host: HTMLDivElement | null = null;
 const json = (status: number, cuerpo: unknown) =>
   new Response(JSON.stringify(cuerpo), {
@@ -110,12 +112,15 @@ beforeEach(() => {
   ofertas = [];
   inventario = [producto()];
   imagenesGuardadas = {};
+  propio = () => null;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://erp.example.test');
     const metodo = init?.method ?? 'GET';
     const cuerpo: unknown =
       typeof init?.body === 'string' ? JSON.parse(init.body) : (init?.body ?? null);
     llamadas.push({ ruta: url.pathname, metodo, cuerpo, consulta: url.search });
+    const suya = propio(metodo, url, cuerpo);
+    if (suya) return suya;
     if (metodo === 'GET') {
       if (url.pathname === '/api/productos/imagenes')
         return json(200, { imagenes: imagenesGuardadas });
@@ -170,7 +175,7 @@ async function esperar(condicion: () => boolean): Promise<void> {
   for (let i = 0; i < 40; i++) {
     if (condicion()) return;
     await act(async () => {
-      await new Promise((resolver) => setTimeout(resolver, 0));
+      await new Promise((resolver) => setTimeout(resolver, 1));
     });
   }
   expect(condicion()).toBe(true);
@@ -180,6 +185,7 @@ async function montar({
   soloLectura = false,
   permitePresupuesto = false,
   puedeEditarProductos = false,
+  verExistencias = false,
 } = {}): Promise<void> {
   await desmontar();
   host = document.createElement('div');
@@ -200,6 +206,7 @@ async function montar({
           cuenta={cuenta}
           soloLectura={soloLectura}
           puedeEditarProductos={puedeEditarProductos}
+          verExistencias={verExistencias}
           revision={0}
           onFactura={() => undefined}
           onProductos={() => undefined}
@@ -459,4 +466,171 @@ test('el editor de productos sube la imagen al registro sin modificar la venta',
   expect(destino.get('nombre')).toBe('servicio.png');
   expect(host?.querySelector('.erp-tpv-quantity')).toBeNull();
   expect(cobros()).toHaveLength(0);
+});
+
+/** Lo que hace un lector de códigos: escribe en el buscador y pulsa Intro. */
+async function leer(codigo: string): Promise<void> {
+  const buscador = obtener<HTMLInputElement>('input[type="search"]');
+  await act(async () => {
+    buscador.value = codigo;
+    buscador.dispatchEvent(new Event('input', { bubbles: true }));
+    buscador.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+  });
+  await esperar(() =>
+    llamadas.some((l) => new URLSearchParams(l.consulta).get('valor') === codigo),
+  );
+  await act(async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  });
+}
+const cantidades = (): string[] =>
+  [...document.querySelectorAll('.erp-tpv-quantity')].map((e) => e.textContent?.trim() ?? '');
+
+test('el lector mete el producto de ese código; uno que no existe o repetido no mete nada', async () => {
+  propio = (metodo, url) => {
+    if (metodo !== 'GET' || url.pathname !== '/api/producto') return null;
+    if (url.searchParams.get('campo') !== 'codigo') return null;
+    const codigo = url.searchParams.get('valor');
+    const gemelo = registro('producto', 'otro', 'Otro café', producto().data);
+    return json(200, {
+      registros:
+        codigo === 'CAF-001' ? [producto()] : codigo === 'DOBLE' ? [producto(), gemelo] : [],
+    });
+  };
+  await montar();
+  await leer('8410');
+  expect(document.body.textContent).toContain(t('pos.codeUnknown', { code: '8410' }));
+  await leer('DOBLE');
+  expect(document.body.textContent).toContain(t('pos.codeRepeated', { code: 'DOBLE' }));
+  expect(cantidades()).toEqual([]);
+  await leer('CAF-001');
+  await leer('CAF-001');
+  expect(cantidades()).toHaveLength(1);
+  expect(document.body.textContent).not.toContain(t('pos.codeRepeated', { code: 'DOBLE' }));
+  await enviar();
+  await esperar(() => cobros().length === 1);
+  expect(cobros()[0]?.lineas).toEqual([
+    { producto: idProducto, cantidad: 2, precio: 1210, tipo_iva: '21' },
+  ]);
+});
+
+test('«Exacto» y los billetes ponen lo recibido en céntimos y el cambio sale de ahí', async () => {
+  await montar();
+  await anadirProducto();
+  await efectivo();
+  await pulsar(boton(t('pos.exact')));
+  const recibido = (): string => obtener<HTMLInputElement>('input[name="recibido"]').value;
+  expect(recibido()).toBe('12.10');
+  // 12,10 € no se pagan con un billete de 10.
+  const billetes = [...document.querySelectorAll('[data-billetes] button')].map((b) =>
+    b.textContent?.replace(/\s/g, ' ').trim(),
+  );
+  expect(billetes.join('|')).not.toContain('10,00');
+  await pulsar(
+    [...document.querySelectorAll<HTMLButtonElement>('[data-billetes] button')].find((b) =>
+      b.textContent?.includes('50'),
+    )!,
+  );
+  await enviar();
+  await esperar(() => cobros().length === 1);
+  expect(cobros()[0]?.recibido).toBe(5000);
+});
+
+test('aparcar no pide nada al servicio, y al recuperar se dice lo que cambió', async () => {
+  await montar({ verExistencias: true });
+  await anadirProducto();
+  await anadirProducto();
+  const antes = llamadas.length;
+  await pulsar(boton(t('park.action')));
+  await esperar(() => cantidades().length === 0);
+  expect(llamadas.slice(antes).filter((l) => l.metodo !== 'GET')).toEqual([]);
+  // Vive en su propio almacén: el del cobro pendiente sigue vacío.
+  expect([...almacen.keys()].map((k) => (JSON.parse(k) as string[])[1])).toEqual([
+    'erp-tpv-aparcadas',
+  ]);
+
+  // Mientras tanto subió el precio y queda una unidad.
+  propio = (metodo, url) => {
+    if (metodo === 'GET' && url.pathname === `/api/producto/${idProducto}`)
+      return json(200, producto(1300));
+    if (metodo === 'GET' && url.pathname === '/api/existencia')
+      return json(200, {
+        registros: [registro('existencia', 'e1', '', { producto: idProducto, existencias: '1' })],
+      });
+    return null;
+  };
+  await pulsar(
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes(t('park.title')),
+    )!,
+  );
+  await pulsar(boton(t('action.open')));
+  await esperar(() => cantidades().length === 1);
+  const texto = (document.body.textContent ?? '').replace(/\u00a0/g, ' ');
+  expect(texto).toContain('de 12,10 € a 13,00 €');
+  expect(texto).toContain(t('park.lowStock', { name: 'Café de finca', stock: '1', n: 2 }));
+  expect(almacen.size).toBe(0);
+  await enviar();
+  await esperar(() => cobros().length === 1);
+  expect(cobros()[0]?.lineas[0]).toMatchObject({ cantidad: 2, precio: 1300 });
+});
+
+test('cerrar la caja enseña el descuadre, pregunta y, si entraron ventas, vuelve a mirar', async () => {
+  let cobrado = 10_000;
+  const cierres: unknown[] = [];
+  propio = (metodo, url, cuerpo) => {
+    if (metodo === 'GET' && url.pathname === `/api/sesion_tpv/${idSesion}`)
+      return json(200, { ...sesion, data: { caja: 'Principal', efectivo: cobrado } });
+    if (metodo === 'POST' && url.pathname === '/api/tpv/cerrar') {
+      cierres.push(cuerpo);
+      if ((cuerpo as { efectivo: number }).efectivo !== 12_000) {
+        cobrado = 12_000;
+        return json(409, { error: { code: 'caja_cambiada', message: 'x' } });
+      }
+      return json(200, sesion);
+    }
+    return null;
+  };
+  await montar();
+  await pulsar(boton(t('pos.closeRegister')));
+  await esperar(() => Boolean(document.querySelector('[data-descuadre]')));
+  const [fondo, contado] = [
+    ...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]'),
+  ];
+  const poner = (el: HTMLInputElement, v: string): Promise<void> =>
+    act(async () => {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await poner(fondo!, '50');
+  await poner(contado!, '149,50');
+  const descuadre = (): string | null | undefined =>
+    document.querySelector('[data-descuadre]')?.getAttribute('data-descuadre');
+  expect(descuadre()).toBe('-50');
+  const cerrar = async (): Promise<void> => {
+    await act(async () => {
+      document
+        .querySelector('[role="dialog"] form')!
+        .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    // La pregunta va encima: hasta contestarla no se ha pedido nada.
+    const n = cierres.length;
+    const pregunta = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].at(
+      -1,
+    )!;
+    expect(pregunta.textContent).toContain('no se pueden añadir más ventas');
+    expect(cierres).toHaveLength(n);
+    await pulsar([...pregunta.querySelectorAll('button')].at(-1)!);
+  };
+  await cerrar();
+  await esperar(() => descuadre() === '-2050');
+  // Lo contado sigue escrito, y se dice por qué no se ha cerrado.
+  expect(contado!.value).toBe('149,50');
+  expect(document.body.textContent).toContain(t('error.code.registerChanged'));
+  await cerrar();
+  await esperar(() => document.querySelector('[data-descuadre]') === null);
+  expect(cierres).toHaveLength(2);
+  expect(cierres[1]).toMatchObject({ sesion: idSesion, efectivo: 12_000, contado: 14_950 });
 });

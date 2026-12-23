@@ -32,6 +32,10 @@ export const GRUPOS_BASES: { titulo: BasesMessageKey; filas: FilaDeAtajo[] }[] =
         teclas: (t) => [t('shortcuts.key.pageUp'), t('shortcuts.key.pageDown')],
         descripcion: 'shortcuts.page',
       },
+      {
+        teclas: (t) => ['↑', '↓', '←', '→'].map((f) => `${t('shortcuts.key.shift')}+${f}`),
+        descripcion: 'shortcuts.range',
+      },
     ],
   },
   {
@@ -43,6 +47,9 @@ export const GRUPOS_BASES: { titulo: BasesMessageKey; filas: FilaDeAtajo[] }[] =
       { teclas: (t) => [t('shortcuts.key.delete')], descripcion: 'shortcuts.clear' },
       { teclas: () => [atajoDelSistema('Ctrl+C')], descripcion: 'shortcuts.copy' },
       { teclas: () => [atajoDelSistema('Ctrl+V')], descripcion: 'shortcuts.paste' },
+      { teclas: () => [atajoDelSistema('Ctrl+D')], descripcion: 'grid.fillDown' },
+      { teclas: () => [atajoDelSistema('Ctrl+Z')], descripcion: 'history.undo' },
+      { teclas: () => [atajoDelSistema('Ctrl+Y')], descripcion: 'history.redo' },
       { teclas: () => ['Alt+←', 'Alt+→'], descripcion: 'shortcuts.moveField' },
       { teclas: () => ['?'], descripcion: 'shortcuts.help' },
     ],

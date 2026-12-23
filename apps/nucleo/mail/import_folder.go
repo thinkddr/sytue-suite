@@ -2,7 +2,6 @@
 package mail
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,15 +41,16 @@ func withMailbox(envelope []byte, mailboxID string) ([]byte, error) {
 }
 
 // adoptEnvelope es el sobre que corresponde a metadata si ya se colocó en
-// stored: el de la cola tal cual si no es una importación; si lo es, el mismo con
-// la carpeta de stored. Siempre devuelve una copia que quien llama puede borrar.
+// stored: si es una importación, el de la cola con la carpeta de stored; si no, stored
+// mientras solo difiera en lo que decide quien recibe (adoptReceived). Siempre devuelve
+// una copia que quien llama puede borrar.
 func adoptEnvelope(metadata, stored []byte) ([]byte, error) {
 	var probe importProbe
 	if json.Unmarshal(metadata, &probe) != nil {
 		return nil, ErrRecord
 	}
 	if probe.Import == nil {
-		return bytes.Clone(metadata), nil
+		return adoptReceived(metadata, stored)
 	}
 	var placed importProbe
 	if json.Unmarshal(stored, &placed) != nil || placed.MailboxID == "" {
@@ -98,7 +98,7 @@ func (r *Repository) placeImport(ctx context.Context, snapshot storage.AtomicCat
 		if err := r.createMailbox(ctx, snapshot, box); err != nil {
 			return nil, snapshot, err
 		}
-		if snapshot, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope); err != nil {
+		if snapshot, err = r.cargar(ctx); err != nil {
 			return nil, snapshot, err
 		}
 		target = box.ID

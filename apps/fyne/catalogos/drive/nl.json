@@ -44,11 +44,21 @@
   "cloud.googleNote": "Bij Google Drive ziet Sytue alleen wat je hier uploadt of maakt.",
   "cloud.tooLarge": "Bestanden van meer dan 100 MB kunnen hier nog niet worden overgezet.",
   "details.action": "Details",
+  "details.checksum": "SHA-256-vingerafdruk",
   "details.close": "Sluiten",
+  "details.contents": "Inhoud",
   "details.created": "Gemaakt",
   "details.file": "Bestand",
   "details.fileOfType": "{ext}-bestand",
+  "details.files": {
+    "one": "1 bestand",
+    "other": "{count} bestanden"
+  },
   "details.folder": "Map",
+  "details.folders": {
+    "one": "1 map",
+    "other": "{count} mappen"
+  },
   "details.groups": "Groepen met toegang",
   "details.label": "Classificatie",
   "details.labelBlocks": "{name} (geen openbare links)",
@@ -115,6 +125,11 @@
     "one": "1 item verplaatsen",
     "other": "{count} items verplaatsen"
   },
+  "files.batch.notDone": {
+    "one": "1 item kon niet worden gewijzigd.",
+    "other": "{count} items konden niet worden gewijzigd."
+  },
+  "files.batch.progress": "{done} van {total}",
   "files.batch.restorePartial": {
     "one": "1 item kon niet worden teruggezet en staat nog in de prullenbak.",
     "other": "{count} items konden niet worden teruggezet en staan nog in de prullenbak."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "1 item teruggezet.",
     "other": "{count} items teruggezet."
+  },
+  "files.batch.stopped": {
+    "one": "Halverwege gestopt: 1 item blijft zoals het was.",
+    "other": "Halverwege gestopt: {count} items blijven zoals ze waren."
   },
   "files.batch.trashBody": {
     "one": "1 item gaat naar de prullenbak. Je kunt het daar terugzetten.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Gewijzigd",
   "files.col.name": "Naam",
   "files.col.size": "Grootte",
+  "files.copy.canceled": "Kopiëren geannuleerd.",
   "files.copy.done": "Er is een kopie van “{name}” gemaakt.",
   "files.copy.failed": "De kopie kon niet worden gemaakt.",
+  "files.copy.name": "Kopie van {name}",
   "files.copy.noSpace": "Er is niet genoeg ruimte voor de kopie.",
+  "files.copy.progress": "{current}/{total} kopiëren: {name}",
+  "files.copy.tooLarge": "Dit is te groot om in de browser te kopiëren.",
   "files.create": "Maken",
   "files.delete.done": "“{name}” is naar de prullenbak verplaatst.",
   "files.delete.failed": "Kon niet naar de prullenbak worden verplaatst.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Je vindt het onder “Documenten”, in de zijbalk.",
   "files.doc.failed": "Het document kon niet worden gemaakt.",
   "files.dropHere": "Laat los om hier te uploaden",
+  "files.duplicates.body": "Bestanden met dezelfde inhoud. De overtollige zijn geselecteerd en van elk blijft er altijd een over. Er wordt niets verplaatst tot je het naar de prullenbak stuurt.",
+  "files.duplicates.empty": "Geen dubbele bestanden",
+  "files.duplicates.group": {
+    "one": "1 kopie van {size}",
+    "other": "{count} kopieën van {size}"
+  },
+  "files.duplicates.savings": "Dit zou {size} vrijmaken.",
+  "files.duplicates.trash": {
+    "one": "1 naar de prullenbak sturen",
+    "other": "{count} naar de prullenbak sturen"
+  },
   "files.empty.body": "Upload je bestanden of maak een map om je drive te gaan ordenen.",
   "files.empty.cta": "Bestanden uploaden",
   "files.empty.title": "Deze map is leeg",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Log opnieuw in om met je bestanden verder te werken.",
   "files.error.sessionCta": "Opnieuw inloggen",
   "files.error.sessionTitle": "Je sessie is verlopen",
+  "files.exportCsv.failed": "De lijst kon niet worden geëxporteerd.",
+  "files.favorite.added": {
+    "one": "1 item is aan favorieten toegevoegd.",
+    "other": "{count} items zijn aan favorieten toegevoegd."
+  },
   "files.favorite.failed": "Favorieten konden niet worden bijgewerkt.",
+  "files.favorite.removed": {
+    "one": "1 item is uit favorieten verwijderd.",
+    "other": "{count} items zijn uit favorieten verwijderd."
+  },
   "files.folder": "Map",
   "files.list.aria": "Bestanden en mappen",
   "files.loadMore": "Meer laden",
   "files.loadMoreFailed": "Er konden geen bestanden meer worden geladen.",
   "files.loading": "Bestanden laden…",
   "files.loadingMore": "Meer laden…",
+  "files.menu.duplicates": "Dubbele bestanden zoeken",
+  "files.menu.exportCsv": "Deze lijst exporteren (CSV)",
+  "files.menu.space": "Wat de meeste ruimte inneemt",
   "files.move.done": {
     "one": "1 item verplaatst.",
     "other": "{count} items verplaatst."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Nieuwe map",
   "files.open": "{name} openen",
   "files.openFolder": "De map {name} openen",
+  "files.paste.capture": "Schermafbeelding {date}",
+  "files.paste.empty": "Er is geen gekopieerde tekst om te plakken.",
+  "files.paste.text": "Tekst plakken als bestand",
+  "files.pin": "Vastzetten in het menu",
   "files.refresh": "Vernieuwen",
   "files.rename.conflict": "Er staat al een item met de naam “{name}” in deze map.",
   "files.rename.cta": "Hernoemen",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Bestand hernoemen",
   "files.rename.folderTitle": "Map hernoemen",
   "files.rename.label": "Nieuwe naam",
+  "files.renameMany.blocked": "Pas de gemarkeerde namen aan om te hernoemen.",
+  "files.renameMany.done": {
+    "one": "1 item is hernoemd.",
+    "other": "{count} items zijn hernoemd."
+  },
+  "files.renameMany.find": "Zoeken",
+  "files.renameMany.from": "Beginnen bij",
+  "files.renameMany.invalid": "Ongeldige naam",
+  "files.renameMany.mode": "Wat er met de namen moet gebeuren",
+  "files.renameMany.number": "Nummeren",
+  "files.renameMany.prefix": "Ervoor zetten",
+  "files.renameMany.preview": "Nieuwe namen",
+  "files.renameMany.replace": "Vervangen",
+  "files.renameMany.same": "Geen wijziging",
+  "files.renameMany.taken": "Een ander item heeft die naam al",
+  "files.renameMany.text": "Tekst",
+  "files.renameMany.title": {
+    "one": "1 item hernoemen",
+    "other": "{count} items hernoemen"
+  },
+  "files.renameMany.with": "Vervangen door",
+  "files.repeated.all": {
+    "one": "Hetzelfde doen met het andere",
+    "other": "Hetzelfde doen met de andere {count}"
+  },
+  "files.repeated.body": "In de map staat al een bestand met die naam. Als nieuwe versie blijft het vorige bewaard in de geschiedenis.",
+  "files.repeated.both": "Beide bewaren",
+  "files.repeated.existing": "Staat er al: {info}",
+  "files.repeated.incoming": "Je uploadt: {info}",
+  "files.repeated.skip": "Niet uploaden",
+  "files.repeated.title": "“{name}” bestaat al",
+  "files.repeated.version": "Uploaden als nieuwe versie",
   "files.retry": "Opnieuw proberen",
   "files.search": "Zoeken in Drive",
   "files.search.clear": "Zoekopdracht wissen",
+  "files.search.clearFilters": "Filters wissen",
+  "files.search.date": "Datum",
+  "files.search.date.any": "Elke datum",
+  "files.search.date.month": "Afgelopen 30 dagen",
+  "files.search.date.week": "Afgelopen 7 dagen",
+  "files.search.date.year": "Dit jaar",
   "files.search.emptyBody": "De zoekopdracht kijkt naar de naam in je hele drive, niet alleen in deze map.",
   "files.search.emptyTitle": "Geen bestand komt overeen met “{query}”",
   "files.search.errorTitle": "De zoekopdracht kon niet worden voltooid",
+  "files.search.filteredEmpty": "Niets voldoet aan deze filters",
+  "files.search.here": "Alleen in deze map",
+  "files.search.size.any": "Elke grootte",
+  "files.search.size.large": "Groter dan 100 MB",
+  "files.search.size.medium": "1 tot 100 MB",
+  "files.search.size.small": "Kleiner dan 1 MB",
   "files.searchAria": "Bestanden in Sytue Drive op naam zoeken",
   "files.select": "{name} selecteren",
   "files.selectAll": "Alles selecteren",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Downloaden",
   "files.selection.move": "Verplaatsen",
+  "files.selection.newFolder": "Nieuwe map met selectie",
+  "files.selection.newFolderDone": {
+    "one": "1 item is verplaatst naar “{name}”.",
+    "other": "{count} items zijn verplaatst naar “{name}”."
+  },
   "files.selection.region": "Acties voor de selectie",
   "files.selection.trash": "Prullenbak",
   "files.sort.asc": "Oplopend",
   "files.sort.by": "Sorteren op {column}",
   "files.sort.desc": "Aflopend",
   "files.sort.label": "Sorteren",
+  "files.space.byType": "Per type",
+  "files.space.empty": "Nog geen bestanden",
+  "files.space.failed": "Je bestanden konden niet worden gecontroleerd.",
+  "files.space.largest": "Grootste bestanden",
+  "files.space.loading": "Je bestanden worden gecontroleerd…",
+  "files.space.total": "{size} in totaal",
   "files.star.add": "“{name}” aan favorieten toevoegen",
   "files.star.remove": "“{name}” uit favorieten verwijderen",
   "files.thumbnailAlt": "Miniatuur van {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Afbeeldingen",
   "files.type.label": "Filteren op type",
   "files.type.media": "Video en audio",
+  "files.type.other": "Overig",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "De wijziging is ongedaan gemaakt.",
+    "other": "{count} wijzigingen zijn ongedaan gemaakt."
+  },
+  "files.undo.partial": {
+    "one": "1 item blijft zoals het is: het is later gewijzigd of zijn plek is bezet.",
+    "other": "{count} items blijven zoals ze zijn: ze zijn later gewijzigd of hun plek is bezet."
+  },
+  "files.unpin": "Losmaken van het menu",
   "files.upload": "Uploaden",
+  "files.upload.canceled": {
+    "one": "Uploaden geannuleerd. 1 bestand is geüpload.",
+    "other": "Uploaden geannuleerd. {count} bestanden zijn geüpload."
+  },
   "files.upload.done": {
     "one": "1 bestand geüpload.",
     "other": "{count} bestanden geüpload."
@@ -269,6 +388,7 @@
   "nav.favorites": "Met ster",
   "nav.locations": "Locaties",
   "nav.myDrive": "Mijn drive",
+  "nav.pinned": "Vastgezet",
   "nav.recent": "Recent",
   "nav.sharedWithMe": "Gedeeld met mij",
   "nav.teamDrives": "Teamdrives",
@@ -356,15 +476,25 @@
   "pdf.working": "Ordenen…",
   "preview.close": "Sluiten",
   "preview.failed": "Het voorbeeld kon niet worden geladen.",
+  "preview.fit": "Aanpassen aan venster",
+  "preview.formatted": "Opgemaakt",
   "preview.loading": "Voorbeeld laden…",
   "preview.next": "Volgende",
   "preview.pdf.encrypted": "Deze pdf heeft een wachtwoord nodig om te openen.",
   "preview.pdf.more": "De eerste pagina's worden getoond.",
   "preview.pdf.open": "Openen in Sytue PDF",
   "preview.pdf.page": "Pagina {n} van {name}",
+  "preview.plain": "Tekst",
   "preview.position": "{current} van {total}",
   "preview.prev": "Vorige",
+  "preview.rotate": "Draaien",
+  "preview.slideshow": "Diavoorstelling",
+  "preview.slideshowStop": "Diavoorstelling stoppen",
+  "preview.tableCut": "Alleen het begin van de tabel wordt getoond.",
+  "preview.tooLarge": "Dit is te groot om hier te bekijken. Download het om het te openen.",
   "preview.unsupported": "Er is geen voorbeeld voor dit bestandstype.",
+  "preview.zoomIn": "Inzoomen",
+  "preview.zoomOut": "Uitzoomen",
   "purge.days": {
     "one": "Wordt over 1 dag definitief verwijderd ({date})",
     "other": "Wordt over {count} dagen definitief verwijderd ({date})"
@@ -649,6 +779,21 @@
     "other": "{count} bestanden geüpload."
   },
   "team.upload.partial": "{uploaded} van {count} geüpload.",
+  "text.conflict": "Dit bestand is gewijzigd terwijl je het bewerkte. Er is niets overschreven: sla je eigen tekst op als kopie of sluit hem om de nieuwe te zien.",
+  "text.content": "Inhoud",
+  "text.defaultName": "Naamloos.txt",
+  "text.discard": "Weggooien",
+  "text.discardBody": "Wat je hebt geschreven is niet opgeslagen en gaat verloren.",
+  "text.discardTitle": "Wijzigingen weggooien?",
+  "text.edit": "Bewerken",
+  "text.failed": "Opslaan is niet gelukt. Wat je hebt geschreven staat er nog.",
+  "text.keep": "Verder bewerken",
+  "text.name": "Bestandsnaam",
+  "text.new": "Nieuw tekstbestand",
+  "text.openFailed": "Dit bestand kon niet worden geopend om te bewerken.",
+  "text.save": "Opslaan",
+  "text.saveCopy": "Opslaan als kopie",
+  "text.saved": "“{name}” is opgeslagen.",
   "trash.emptiedAll": "De prullenbak is geleegd.",
   "trash.emptyAll": "Prullenbak legen",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "Er staat al een item met de naam “{name}” in de map.",
   "trash.restoreFailed": "Kon niet worden teruggezet.",
   "trash.restored": "“{name}” is teruggezet.",
+  "trash.search": "Zoeken in de prullenbak",
   "trash.subtitle": "Wat je verwijdert, blijft hier zodat je het kunt terughalen.",
   "trash.title": "Prullenbak",
   "versions.cancel": "Annuleren",
   "versions.close": "Sluiten",
+  "versions.compare": "Vergelijken",
+  "versions.compareAria": "Versie {version} vergelijken met de huidige",
+  "versions.compareBack": "Terug naar de versies",
+  "versions.compareFailed": "De versies konden niet worden vergeleken.",
+  "versions.compareSame": "De tekst is in beide hetzelfde.",
+  "versions.compareTitle": "Van versie {version} naar de huidige",
   "versions.confirm": "“{name}” krijgt de inhoud van versie {version}.",
   "versions.confirmCta": "Deze versie terugzetten",
   "versions.confirmDated": "“{name}” krijgt de inhoud van versie {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "Er is maar één versie",
   "versions.helpBody": "Telkens als iemand nieuwe inhoud over dit bestand uploadt, blijft de vorige kopie hier staan. Ze worden allemaal bewaard en geen enkele verloopt: ze verdwijnen alleen als je het bestand definitief uit de prullenbak verwijdert.",
   "versions.helpTitle": "Wat deze geschiedenis bewaart",
+  "versions.lineAdded": "Toegevoegd",
+  "versions.lineRemoved": "Verwijderd",
   "versions.loadError": "De geschiedenis kon niet worden geladen.",
   "versions.loadMore": "Meer laden",
   "versions.loadMoreError": "Er konden geen versies meer worden geladen.",
@@ -702,5 +856,18 @@
   "versions.restored": "“{name}” heeft weer de inhoud van versie {version}.",
   "versions.retry": "Opnieuw proberen",
   "versions.title": "Versiegeschiedenis — {name}",
-  "versions.version": "Versie {version}"
+  "versions.version": "Versie {version}",
+  "zip.count": {
+    "one": "1 bestand erin",
+    "other": "{count} bestanden erin"
+  },
+  "zip.empty": "Dit ZIP-bestand is leeg",
+  "zip.encrypted": "Beveiligd met wachtwoord",
+  "zip.extractAll": "Alles uitpakken",
+  "zip.failed": "Dit ZIP-bestand kan niet worden gelezen.",
+  "zip.skipped": {
+    "one": "1 bestand kon niet worden uitgepakt.",
+    "other": "{count} bestanden konden niet worden uitgepakt."
+  },
+  "zip.tooLarge": "De inhoud is te groot om hier uit te pakken."
 }

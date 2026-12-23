@@ -124,16 +124,16 @@ func TestLaCintaMideLoQueLaWeb(t *testing.T) {
 		t.Fatalf("la pestaña de Inicio tiene %d grupos; la web, Herramientas y Trazo", len(grupos))
 	}
 	// `RibbonGroup`: 6 + min-h-11 (44) + gap-0.5 (2) + leyenda leading-none (11)
-	// + pb-1 (4) = 67. Cinco `w-8` con gap-0.5 y px-1.5 suman 180 de ancho.
+	// + pb-1 (4) = 67. Ocho `w-8` con gap-0.5 y px-1.5 suman 282 de ancho.
 	g0, g1 := absoluta(grupos[0]), absoluta(grupos[1])
 	if !cerca32(g0.X, 4) || !cerca32(g0.Y, 42) || !cerca32(grupos[0].Size().Height, 67) {
 		t.Errorf("Herramientas está en %v y mide %v; la web: 4,42 y 67 de alto", g0, grupos[0].Size())
 	}
-	if !cerca32(grupos[0].Size().Width, 180) {
-		t.Errorf("Herramientas mide %g de ancho; la web, 180", grupos[0].Size().Width)
+	if !cerca32(grupos[0].Size().Width, 282) {
+		t.Errorf("Herramientas mide %g de ancho; la web, 282", grupos[0].Size().Width)
 	}
-	if !cerca32(g1.X, 188) {
-		t.Errorf("Trazo empieza en x=%g; la web, 188", g1.X)
+	if !cerca32(g1.X, 290) {
+		t.Errorf("Trazo empieza en x=%g; la web, 290", g1.X)
 	}
 }
 
@@ -410,7 +410,7 @@ func TestLaCintaConservaLosGruposEnElMovil(t *testing.T) {
 	if len(grupos) != 2 {
 		t.Fatalf("hay %d grupos", len(grupos))
 	}
-	for i, quiero := range []float32{180, 304.391} {
+	for i, quiero := range []float32{282, 304.391} {
 		if got := grupos[i].Size().Width; math.Abs(float64(got-quiero)) > 0.05 {
 			t.Errorf("el grupo %d mide %g de ancho; la web, %g", i, got, quiero)
 		}
@@ -678,7 +678,7 @@ func TestElGrosorLlevaElPrimarioDeLaSuite(t *testing.T) {
 		t.Fatal("el grosor tiene que ser el deslizador de la suite, no el rango de Chromium")
 	}
 	a := absoluta(d)
-	cerca(t, "el grosor x", a.X, 422.391)
+	cerca(t, "el grosor x", a.X, 524.391)
 	cerca(t, "el centro del grosor", a.Y+d.Size().Height/2, 62+8)
 	cerca(t, "el grosor ancho", d.Size().Width, 64)
 }

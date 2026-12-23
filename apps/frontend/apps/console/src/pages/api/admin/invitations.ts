@@ -1,7 +1,7 @@
 /*
  * BFF de Sytue Admin — invitar usuario a la organización activa.
  *
- *   GET  /api/admin/invitations   → { items: [{ email, role, expires_at }] }
+ *   GET  /api/admin/invitations   → { items: [{ email, role, mailbox_local, expires_at }] }
  *       Las invitaciones pendientes de la organización activa. Rol admin/owner.
  *
  *   DELETE /api/admin/invitations  body { email: string }
@@ -10,7 +10,8 @@
  *
  *   POST /api/admin/invitations   body { email: string, role: SytueRole }
  *       Emite una invitación: Sytue ID genera un token de un solo uso y envía el
- *       enlace de aceptación por email. Rol admin/owner.
+ *       enlace de aceptación por email. Rol admin/owner. Para una dirección que ya
+ *       tenía una pendiente es reenviarla: la nueva la sustituye.
  *
  *   POST /api/admin/invitations   body { emails: string[], role: SytueRole }
  *       Invita a VARIAS personas a la vez (hasta 25) y contesta 200 con

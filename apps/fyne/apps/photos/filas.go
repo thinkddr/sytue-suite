@@ -67,6 +67,8 @@ type Filas struct {
 	Razones []float32
 	// Ventana es el ancho de la ventana: los topes son media queries.
 	Ventana float32
+	// Escala es la `--fila-escala` del tamaño elegido en «Vista»; 0 es 1.
+	Escala float32
 }
 
 var _ fyne.Layout = Filas{}
@@ -80,6 +82,9 @@ func (f Filas) repartir(ancho float32) (cajas []fyne.Position, medidas []fyne.Si
 		return cajas, medidas, 0
 	}
 	base := AltoFila(f.Ventana, ancho)
+	if f.Escala > 0 {
+		base *= f.Escala
+	}
 	// Un sesentaicuatroavo de holgura: el navegador cuenta en esa rejilla, y sin ella
 	// una fila que cabe justa saltaría por el redondeo de la coma flotante.
 	const holgura = ui.LayoutUnit
@@ -149,5 +154,5 @@ func filasDe(v Vista, fotos []api.Photo) Filas {
 	for i, f := range fotos {
 		r[i] = Proporcion(f)
 	}
-	return Filas{Razones: r, Ventana: v.Ventana}
+	return Filas{Razones: r, Ventana: v.Ventana, Escala: v.Escala}
 }

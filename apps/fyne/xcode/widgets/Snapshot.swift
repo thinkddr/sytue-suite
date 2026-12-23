@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
+import CryptoKit
 import Foundation
 
 // Only declared, local actions are allowed. Neither a snapshot nor its counters
@@ -13,7 +14,7 @@ enum SytueWidgetActions {
 
     // Las acciones rápidas de cada producto, además de «open» (ADR 0078): cada una abre un
     // formulario, una pregunta o el selector del sistema que la persona confirma. La misma
-    // tabla en generar.py, android-widgets.py y WidgetSnapshot.accionPermitida (Java).
+    // tabla en tools/internal/catalogo, tools/android-widgets y WidgetSnapshot.accionPermitida (Java).
     static let allowed: [String: Set<String>] = [
         "mail": ["compose"], "calendar": ["create"], "contacts": ["create"], "notes": ["create"],
         "photos": ["upload"], "docs": ["create"], "sheets": ["create"], "slides": ["create"],
@@ -100,6 +101,9 @@ struct SytueWidgetItem: Decodable, Equatable {
     let done: Bool?
     // La ruta de la fila dentro de la propia app (widgets.Item.Route en Go).
     var route: String? = nil
+    // El id opaco y la acción que ofrece la fila (ADR 0096): la casilla de una tarea.
+    var ref: String? = nil
+    var action: String? = nil
 
     var subtitleText: String { subtitle ?? "" }
     var routeText: String { route ?? "" }
@@ -110,6 +114,15 @@ struct SytueWidgetItem: Decodable, Equatable {
     var isAllDay: Bool { all_day ?? false }
     var isUnread: Bool { unread ?? false }
     var isDone: Bool { done ?? false }
+    var refText: String { ref ?? "" }
+    var actionText: String { action ?? "" }
+    var isCompletable: Bool { actionText == "complete" && !isDone }
+
+    // La misma fila ya pedida desde el widget: sale hecha hasta que la app publique.
+    func markedDone() -> SytueWidgetItem {
+        SytueWidgetItem(title: title, subtitle: subtitle, badge: badge, color: color, start_at: start_at,
+                        end_at: end_at, all_day: all_day, unread: false, done: true, route: route, ref: ref, action: action)
+    }
 }
 
 struct SytueWidgetCalendar: Decodable, Equatable {
@@ -249,7 +262,9 @@ struct SytueWidgetSnapshot: Decodable {
                   item.startAt >= 0, item.startAt <= Self.maxTimestamp,
                   item.endAt >= 0, item.endAt <= Self.maxTimestamp,
                   (item.endAt == 0 || item.startAt == 0 || item.endAt >= item.startAt),
-                  Self.isValidRoute(item.routeText) else { return false }
+                  Self.isValidRoute(item.routeText),
+                  item.refText.isEmpty && item.actionText.isEmpty
+                    || SytueWidgetQueue.isValid(ref: item.refText, action: item.actionText) else { return false }
         }
         if let cal = calendar {
             guard (1970...2200).contains(cal.year), (1...12).contains(cal.month) else { return false }
@@ -303,6 +318,27 @@ enum SytueWidgetTimeline {
         let day = utc.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(last)))
         guard let start = calendar.date(from: DateComponents(year: day.year, month: day.month, day: day.day)) else { return nil }
         return calendar.date(byAdding: .day, value: 1, to: start)
+    }
+
+    // Lo que pesa una entrada en la pila inteligente y en StandBy: un evento en curso, un
+    // directo o una firma pendiente, un evento a menos de una hora y, por debajo, lo no
+    // leído. Solo un número, sin ningún dato; sin snapshot no se dice nada.
+    static func relevance(_ snapshot: SytueWidgetSnapshot, at date: Date, calendar: Calendar) -> Float {
+        let now = Int64(date.timeIntervalSince1970)
+        var score: Float = 0
+        for item in currentItems(snapshot, at: date, calendar: calendar) {
+            if item.badgeText == "LIVE" || item.badgeText == "FIRMAR" { score = max(score, 80) }
+            guard ["calendar", "one"].contains(snapshot.product), !item.isAllDay, item.startAt > 0 else { continue }
+            if item.startAt <= now && item.endAt > now {
+                score = max(score, 90)
+            } else if item.startAt > now && item.startAt - now <= 3600 {
+                score = max(score, 70)
+            }
+        }
+        if let unread = snapshot.counters.first(where: { $0.kind == "unread" })?.value, unread > 0 {
+            score = max(score, min(60, 20 + Float(unread)))
+        }
+        return score
     }
 
     static func currentItems(_ snapshot: SytueWidgetSnapshot?, at date: Date, calendar: Calendar) -> [SytueWidgetItem] {
@@ -436,6 +472,7 @@ enum SytueWidgetSnapshots {
     private static let allowedFields: Set<String> = requiredFields.union(["items", "calendar", "app_only"])
     private static let itemAllowedFields: Set<String> = [
         "title", "subtitle", "badge", "color", "start_at", "end_at", "all_day", "unread", "done", "route",
+        "ref", "action",
     ]
     private static let calendarRequiredFields: Set<String> = ["year", "month"]
     private static let calendarAllowedFields: Set<String> = ["year", "month", "busy_days", "day_colors"]
@@ -553,10 +590,223 @@ enum SytueWidgetSnapshots {
 
     private enum ReadError: Error { case oversized }
 
-    private static func read(_ url: URL, limit: Int) throws -> Data {
+    static func read(_ url: URL, limit: Int) throws -> Data {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         guard let data = try handle.read(upToCount: limit + 1), data.count <= limit else { throw ReadError.oversized }
         return data
+    }
+}
+
+// MARK: - Lo que se pide desde el widget (ADR 0096)
+
+// La cola `widgets/acciones/<snapshot>.json`: el widget APUNTA la acción (completar una
+// tarea) y la app la hace con su sesión (widgets.tomarAcciones en Go). La extensión sigue
+// sin red, sin Keychain y sin sesión. Los mismos bytes que Java (testdata/cola.json).
+enum SytueWidgetQueue {
+    static let version = 1
+    static let maxActions = 16
+    static let actions: Set<String> = ["complete"]
+    private static let maxBytes = 4 << 10
+
+    struct Action: Codable, Equatable {
+        let ref: String
+        let action: String
+        let at: Int64
+    }
+
+    private struct Queue: Codable {
+        let version: Int
+        let generation: String
+        let actions: [Action]
+    }
+
+    // refPattern de Go: un identificador opaco, nunca una URL ni una ruta.
+    static func isValid(ref: String, action: String) -> Bool {
+        actions.contains(action)
+            && ref.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}\z"#, options: .regularExpression) != nil
+    }
+
+    static func url(directory: URL, bundle: String, section: String = "") -> URL? {
+        guard let name = SytueWidgetSnapshots.fileName(bundle: bundle, section: section) else { return nil }
+        return directory.appendingPathComponent("widgets/acciones").appendingPathComponent(name)
+    }
+
+    // Lo ya pedido en esta época; vacío si no hay cola, es de otra o no se entiende.
+    static func queued(directory: URL, bundle: String, section: String = "", generation: String) -> [Action] {
+        guard let url = url(directory: directory, bundle: bundle, section: section),
+              let data = try? SytueWidgetSnapshots.read(url, limit: maxBytes),
+              let queue = try? JSONDecoder().decode(Queue.self, from: data),
+              queue.version == version, queue.generation == generation else { return [] }
+        return queue.actions.prefix(maxActions).filter { isValid(ref: $0.ref, action: $0.action) }
+    }
+
+    // La cola con `new` al final, sin repetir ref y como mucho maxActions.
+    static func adding(_ previous: [Action], _ new: Action) -> [Action] {
+        guard previous.count < maxActions, !previous.contains(where: { $0.ref == new.ref }) else { return previous }
+        return previous + [new]
+    }
+
+    // A mano y no con JSONEncoder, que no promete el orden de las claves. Nada que escapar:
+    // el ref y la acción ya han pasado por isValid y la época son 32 cifras hexadecimales.
+    static func encode(generation: String, actions: [Action]) -> Data {
+        let rows = actions.map { #"{"ref":"\#($0.ref)","action":"\#($0.action)","at":\#($0.at)}"# }
+        return Data(#"{"version":\#(version),"generation":"\#(generation)","actions":[\#(rows.joined(separator: ","))]}"#.utf8)
+    }
+
+    // Pulsar la casilla: solo si el snapshot que se ve la ofrece. Devuelve si quedó apuntada.
+    @discardableResult
+    static func enqueue(directory: URL, bundle: String, product: String, section: String = "",
+                        ref: String, action: String, now: Int64) -> Bool {
+        guard let snapshot = SytueWidgetSnapshots.load(directory: directory, bundle: bundle, product: product,
+                                                       section: section, now: now),
+              snapshot.visualItems.contains(where: { $0.refText == ref && $0.actionText == action && !$0.isDone }),
+              isValid(ref: ref, action: action),
+              let url = url(directory: directory, bundle: bundle, section: section) else { return false }
+        let previous = queued(directory: directory, bundle: bundle, section: section, generation: snapshot.generation)
+        let actions = adding(previous, Action(ref: ref, action: action, at: now))
+        return (try? SytueWidgetFiles.write(encode(generation: snapshot.generation, actions: actions), to: url)) != nil
+    }
+}
+
+enum SytueWidgetFiles {
+    // Entero o nada, y con la protección de los snapshots: con el teléfono bloqueado no se
+    // escribe ni se lee.
+    static func write(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        #if os(iOS)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
+    }
+}
+
+// MARK: - El lienzo diseñado con Fyne (ADR 0096)
+
+// La app pinta su widget con Fyne (apps/fyne/lienzo) para cada superficie que se le pide y
+// deja en `widgets/lienzos/<snapshot>/` las imágenes y un manifiesto con sus zonas. Vale
+// solo si es de ESTE snapshot, antes de `valid_until`, con la huella de cada imagen y con
+// zonas que piden algo que el widget ya ofrece. Si no, el widget se pinta en nativo.
+struct SytueWidgetCanvasZone: Decodable, Equatable {
+    let x: Double
+    let y: Double
+    let w: Double
+    let h: Double
+    let kind: String
+    var route: String? = nil
+    var ref: String? = nil
+    var action: String? = nil
+    var label: String? = nil
+
+    var labelText: String { label ?? "" }
+}
+
+struct SytueWidgetCanvasRender: Decodable {
+    let family: String
+    let width: Double
+    let height: Double
+    let scale: Double
+    let variant: String
+    let sha256: String
+    let zones: [SytueWidgetCanvasZone]?
+}
+
+struct SytueWidgetCanvas {
+    struct Picture {
+        let render: SytueWidgetCanvasRender
+        let png: Data
+    }
+
+    let light: Picture
+    let dark: Picture
+    let validUntil: Date
+}
+
+enum SytueWidgetCanvases {
+    static let version = 1
+    static let maxZones = 24
+    static let maxImageBytes = 2 << 20
+    static let maxSurfaces = 8
+
+    private struct Manifest: Decodable {
+        let version: Int
+        let product: String
+        let generation: String
+        let updated_at: Int64
+        let valid_until: Int64
+        let renders: [SytueWidgetCanvasRender]
+    }
+
+    struct Surface: Codable, Equatable {
+        let family: String
+        let width: Double
+        let height: Double
+        let scale: Double
+    }
+
+    private struct Surfaces: Codable {
+        let version: Int
+        let surfaces: [Surface]
+    }
+
+    static func folder(directory: URL, bundle: String, section: String = "") -> URL? {
+        guard let name = SytueWidgetSnapshots.fileName(bundle: bundle, section: section) else { return nil }
+        return directory.appendingPathComponent("widgets/lienzos").appendingPathComponent(String(name.dropLast(5)))
+    }
+
+    // zonaValida de Go: dentro de la imagen y pidiendo solo lo que el widget ofrece —la ruta
+    // de una de sus filas, la acción de uno de sus elementos o una acción rápida declarada—.
+    static func isValid(_ zone: SytueWidgetCanvasZone, width: Double, height: Double,
+                        items: [SytueWidgetItem], declared: Set<String>) -> Bool {
+        guard zone.x >= 0, zone.y >= 0, zone.w > 0, zone.h > 0,
+              zone.x + zone.w <= width + 0.5, zone.y + zone.h <= height + 0.5,
+              zone.labelText.utf8.count <= 120, !zone.labelText.lowercased().contains("enc:v1:") else { return false }
+        switch (zone.kind, zone.route, zone.ref, zone.action) {
+        case ("open", nil, nil, nil): return true
+        case ("route", let route?, nil, nil): return route != "open" && declared.contains(route)
+        case ("item", let route?, nil, nil): return !route.isEmpty && items.contains { $0.routeText == route }
+        case ("action", nil, let ref?, let action?):
+            return !ref.isEmpty && items.contains { $0.refText == ref && $0.actionText == action }
+        default: return false
+        }
+    }
+
+    // El lienzo de `family` para este snapshot, claro y oscuro, o nada.
+    static func load(directory: URL, bundle: String, section: String = "", snapshot: SytueWidgetSnapshot,
+                     family: String, declared: Set<String>, now: Int64) -> SytueWidgetCanvas? {
+        guard let folder = folder(directory: directory, bundle: bundle, section: section),
+              let data = try? SytueWidgetSnapshots.read(folder.appendingPathComponent("manifiesto.json"), limit: 32 << 10),
+              let manifest = try? JSONDecoder().decode(Manifest.self, from: data),
+              manifest.version == version, manifest.product == snapshot.product,
+              manifest.generation == snapshot.generation, manifest.updated_at == snapshot.updated_at,
+              now < manifest.valid_until else { return nil }
+        func picture(_ variant: String) -> SytueWidgetCanvas.Picture? {
+            guard let render = manifest.renders.first(where: { $0.family == family && $0.variant == variant }),
+                  render.width >= 20, render.height >= 20, (render.zones ?? []).count <= maxZones,
+                  (render.zones ?? []).allSatisfy({ isValid($0, width: render.width, height: render.height,
+                                                            items: snapshot.visualItems, declared: declared) }),
+                  let png = try? SytueWidgetSnapshots.read(folder.appendingPathComponent(family + "." + variant + ".png"),
+                                                           limit: maxImageBytes),
+                  SHA256.hash(data: png).map({ String(format: "%02x", $0) }).joined() == render.sha256 else { return nil }
+            return SytueWidgetCanvas.Picture(render: render, png: png)
+        }
+        guard let light = picture("light"), let dark = picture("dark") else { return nil }
+        return SytueWidgetCanvas(light: light, dark: dark,
+                                 validUntil: Date(timeIntervalSince1970: TimeInterval(manifest.valid_until)))
+    }
+
+    // Dice a la app cuánto mide de verdad esta familia, para que la pinte a su tamaño. Solo
+    // escribe si ha cambiado: se llama en cada línea de tiempo.
+    static func request(_ surface: Surface, directory: URL, bundle: String, section: String = "") {
+        guard surface.width >= 20, surface.height >= 20,
+              let url = folder(directory: directory, bundle: bundle, section: section)?
+                .appendingPathComponent("superficies.json") else { return }
+        let previous = (try? SytueWidgetSnapshots.read(url, limit: 4 << 10))
+            .flatMap { try? JSONDecoder().decode(Surfaces.self, from: $0) }?.surfaces ?? []
+        guard !previous.contains(surface) else { return }
+        let surfaces = Array((previous.filter { $0.family != surface.family } + [surface]).suffix(maxSurfaces))
+        guard let data = try? JSONEncoder().encode(Surfaces(version: version, surfaces: surfaces)) else { return }
+        try? SytueWidgetFiles.write(data, to: url)
     }
 }

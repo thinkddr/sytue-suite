@@ -298,6 +298,57 @@ test('durante una fusión la subida se para y lo que queda espera, sin fallos', 
   });
 });
 
+// Una foto que choca con la fusión al publicarse deja su subida en el diario de Drive
+// del dispositivo, y la termina la próxima reanudación. Antes se nombraba además entre
+// las que había que volver a soltar, y soltarla después de que el diario la publicara
+// la duplicaba como «b (2).jpg». Cada foto en un solo sitio: la del diario sale de la
+// espera y la nombra la franja del diario.
+// VISTO EN ROJO (2026-12-14), sobre la subida anterior: «- "enDiario": "b.jpg"» y
+// «+ "b.jpg"» dentro de `enEspera`, delante de «c.jpg».
+test('la foto que chocó con la fusión y quedó en el diario no espera también para volver a subirla', async () => {
+  driveEnBovedaPorElBff();
+  const f = await privateDriveWriteFixture(),
+    repositorio = f.open();
+  try {
+    await repositorio.initialize(f.state);
+    let fusion = false;
+    f.hooks.recordAck = () =>
+      fusion ? Promise.reject(new PqVaultError('merging')) : Promise.resolve();
+    const destino = destinoCifrado({ repositorio, signal: new AbortController().signal });
+    const resultado = await subirFotos(
+      [jpeg('a.jpg', 'a'), jpeg('b.jpg', 'b'), jpeg('c.jpg', 'c')],
+      () => {
+        // Tras la primera, empieza la fusión.
+        fusion = true;
+      },
+      { cifrado: () => Promise.resolve(destino) },
+    );
+    expect(resultado).toEqual({
+      fotos: [],
+      fallos: [],
+      cifradas: ['a.jpg'],
+      motivoCifrado: 'fusion',
+      enDiario: 'b.jpg',
+      enEspera: ['c.jpg'],
+    });
+    const carpeta = (await carpetaFotos(repositorio, false))!;
+    expect(await repositorio.uploadRetained(carpeta, 'b.jpg', 'image/jpeg', 1)).toBe(true);
+
+    // Acaba la fusión: la reanudación la publica, una vez, y el diario la suelta.
+    fusion = false;
+    const { completed, failed } = await repositorio.resumeUploads();
+    expect({ publicadas: completed.length, failed }).toEqual({ publicadas: 1, failed: [] });
+    expect((await fotosCifradas(repositorio)).map((x) => x.nombre).sort()).toEqual([
+      'a.jpg',
+      'b.jpg',
+    ]);
+    expect(await repositorio.uploadRetained(carpeta, 'b.jpg', 'image/jpeg', 1)).toBe(false);
+  } finally {
+    await repositorio.close();
+    await f.close();
+  }
+});
+
 function driveFalso() {
   let cerrado = 0;
   const drive = {
@@ -363,10 +414,16 @@ test('un fallo al abrir deja su motivo y se puede volver a intentar', async () =
   expect(estados.at(-1)).toEqual({ fase: 'abierto', drive });
 });
 
-test('las miniaturas descifradas se sueltan al cerrarse su Drive, y después no se guardan más', () => {
+test('las miniaturas descifradas se sueltan al cerrarse su Drive, y después no se guardan más', async () => {
   const vida = new AbortController();
   const miniaturas = new MiniaturasCifradas(vida.signal);
   miniaturas.poner('a', new Blob(['x'], { type: 'image/jpeg' }));
+  // La de una foto que ya no está se suelta antes, y las demás se quedan.
+  miniaturas.poner('eliminada', new Blob(['z'], { type: 'image/jpeg' }));
+  const url = miniaturas.todas().eliminada!;
+  miniaturas.conservar(new Set(['a']));
+  expect(miniaturas.tiene('eliminada')).toBe(false);
+  await expect(fetch(url)).rejects.toThrow();
   expect(miniaturas.tiene('a')).toBe(true);
   expect(Object.keys(miniaturas.todas())).toEqual(['a']);
   vida.abort();

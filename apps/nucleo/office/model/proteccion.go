@@ -495,6 +495,12 @@ func contenidoProtegido(ambito string, prev, nuevo *libro, pp, np map[string]jso
 		if !reflect.DeepEqual(prev.nombres, nuevo.nombres) {
 			return ErrProtegido
 		}
+		// Ni ocultar una hoja ni enseñar una oculta, que es justo lo que la estructura guarda.
+		for i := range prev.hojas {
+			if distinto(prev.hojas[i], nuevo.hojas[i], "hidden") {
+				return ErrProtegido
+			}
+		}
 		return nil
 	}
 	nombre := strings.TrimPrefix(ambito, "hoja:")
@@ -621,8 +627,10 @@ func contenidoHoja(nombre string, p, n, pp, np map[string]json.RawMessage, quien
 	// eso se decide al final con todas (proteccion_ajenas.go). Igual las tablas
 	// dinámicas que siguen a la hoja de la que leen, y, con un permiso estructural, las
 	// fórmulas de esta misma hoja que siguen a sus celdas al insertar o borrar aquí
-	// (proteccion_propia.go).
-	necesita := !celdasPermitidas(pc, nc, bloqueada, relajado)
+	// (proteccion_propia.go). Las filas que cambian de sitio al ordenar se explican solas
+	// (proteccion_orden.go).
+	necesita := !celdasPermitidas(pc, nc, bloqueada, relajado) &&
+		(!dice(pp, "sort", true) || !filasOrdenadas(nombre, pc, nc, bloqueada))
 	if necesita && ajenas == nil {
 		return ErrProtegido
 	}

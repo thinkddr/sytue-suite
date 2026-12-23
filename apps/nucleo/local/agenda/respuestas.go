@@ -103,7 +103,7 @@ func leerRespuestas(ics []byte) ([]respuestaITIP, error) {
 			r.sello, _ = p.DateTime(time.UTC)
 		}
 		if p := ev.Props.Get(ical.PropRecurrenceID); p != nil {
-			t, err := p.DateTime(time.UTC)
+			t, err := calical.FechaDe(p)
 			if err != nil {
 				continue
 			}
@@ -166,7 +166,7 @@ func aplicarRespuesta(datos string, r respuestaITIP, propia func(string) bool) (
 		case r.recurrencia == nil:
 			destinos = append(destinos, ev) // la serie entera: el maestro y sus excepciones
 		case rid != nil:
-			if t, err := rid.DateTime(time.UTC); err == nil && t.Equal(*r.recurrencia) {
+			if t, err := calical.FechaDe(rid); err == nil && t.Equal(*r.recurrencia) {
 				destinos = append(destinos, ev)
 			}
 		}
@@ -443,7 +443,7 @@ func excepcionDe(maestro *ical.Component, rid time.Time) *ical.Component {
 		return nil
 	}
 	ini := maestro.Props.Get(ical.PropDateTimeStart)
-	inicio, err := ini.DateTime(time.UTC)
+	inicio, err := calical.FechaDe(ini)
 	if err != nil {
 		return nil
 	}
@@ -470,7 +470,7 @@ func excepcionDe(maestro *ical.Component, rid time.Time) *ical.Component {
 	ex.Props.Set(enSuHora(ini, ical.PropRecurrenceID, rid))
 	ex.Props.Set(enSuHora(ini, ical.PropDateTimeStart, rid))
 	if fin := maestro.Props.Get(ical.PropDateTimeEnd); fin != nil {
-		if f, err := fin.DateTime(time.UTC); err == nil {
+		if f, err := calical.FechaDe(fin); err == nil {
 			ex.Props.Set(enSuHora(fin, ical.PropDateTimeEnd, rid.Add(f.Sub(inicio))))
 		}
 	}
@@ -516,7 +516,7 @@ func formatoComo(p *ical.Prop, t time.Time) string {
 	case p.ValueType() == ical.ValueDate:
 		return t.UTC().Format("20060102")
 	case p.Params.Get(ical.ParamTimezoneID) != "":
-		if loc, err := time.LoadLocation(p.Params.Get(ical.ParamTimezoneID)); err == nil {
+		if loc, err := event.CargarZona(p.Params.Get(ical.ParamTimezoneID)); err == nil {
 			return t.In(loc).Format("20060102T150405")
 		}
 		return t.UTC().Format("20060102T150405")

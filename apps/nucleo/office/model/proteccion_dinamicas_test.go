@@ -8,7 +8,6 @@ import (
 	"errors"
 	"maps"
 	"testing"
-	"time"
 )
 
 // Las tablas dinámicas de una hoja protegida siguen a sus celdas al insertar o borrar
@@ -388,17 +387,8 @@ func TestDinamicasHechasAManoSeRechazanPronto(t *testing.T) {
 	if err := s.escribir(datosDinT(celdas, perms, previas), false, Proteccion{Nuevas: map[string]string{AmbitoHoja("Datos"): "k"}}); err != nil {
 		t.Fatalf("proteger: %v", err)
 	}
-	ini := time.Now()
-	if err := s.escribir(datosDinT(celdas, perms, nuevas), false, Proteccion{Quien: luis}); !errors.Is(err, ErrProtegido) {
+	if err := s.medirEscribir(datosDinT(celdas, perms, nuevas), Proteccion{Quien: luis}); !errors.Is(err, ErrProtegido) {
 		t.Fatalf("quiero ErrProtegido y es %v", err)
-	}
-	// Sin -race, como la escritura rechazada de proteccion_ajenas_test.go: el detector
-	// multiplica el tiempo por diez (0,35 s sin él; 4 s con él en un portátil y 11,9 en
-	// el runner ARM de ci-desktop, que la daba por roja), y el tope medía al detector.
-	// 5 s (en vez de 2 s) sigue parando una explosión combinatoria y evita falsos rojos
-	// en el runner ARM cuando varios workflows comparten CPU (llegó a 2,20 s en ci-mobile).
-	if d := time.Since(ini); !conRace && d > 5*time.Second {
-		t.Errorf("rechazarlo ha costado %v", d)
 	}
 }
 

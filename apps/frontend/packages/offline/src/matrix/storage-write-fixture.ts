@@ -4,9 +4,11 @@ import type { EncryptedOfflineValues } from '../encrypted-storage.js';
 import { encryptedStorageMemory } from '../encrypted-storage-fixture.js';
 import { StorageJobs } from './storage-jobs.js';
 import { StorageRepository } from './storage-repository.js';
+import type { StorageErasureRequest } from './storage-erasure.js';
 import {
   sameStorageRecord,
   storageJSONBytes,
+  StorageRecordError,
   type StorageRecord,
   type StorageRecordEntry,
   type StoragePublicationTarget,
@@ -14,6 +16,8 @@ import {
 import { digest } from './storage-file-codec.js';
 import type { MatrixReference, MatrixStorageScope } from './types.js';
 import type { StorageBlobPort } from './storage-files.js';
+/** Los ids no se repiten nunca: ni tras borrar registros, ni entre dos equipos de una prueba. */
+let sequence = 0;
 export function storageWriteFixture(
   scope: MatrixStorageScope = { tenant: 'acme', subject: 'person', product: 'drive' },
   target: StoragePublicationTarget = { room_id: '!private:matrix.test', device_id: 'DEVICE' },
@@ -34,7 +38,21 @@ export function storageWriteFixture(
     blobAck?: () => Promise<void>;
     recordAck?: (record: StorageRecord) => Promise<void>;
     read?: (id: string) => Promise<void>;
+    /** Justo antes de que el servidor mire un borrado: otro equipo que escribe. */
+    erase?: () => Promise<void>;
+    /** Con el borrado ya hecho: la respuesta que se pierde. */
+    eraseAck?: () => Promise<void>;
   } = {};
+  /** Los borrados definitivos que se aplicaron, en orden. */
+  const erases: StorageErasureRequest[] = [],
+    forgotten: string[] = [];
+  // Como la bóveda: la versión sube con cada escritura.
+  let version = 0;
+  const publish = (reference: MatrixReference, record: StorageRecord) => {
+    version++;
+    records.set(reference.event_id, structuredClone(record));
+    references.set(reference.event_id, reference);
+  };
   let open = true;
   const repository = (
     publication = target,
@@ -69,15 +87,48 @@ export function storageWriteFixture(
             if (!sameStorageRecord(records.get(reference.event_id)!, record))
               throw new Error('transaction reused with changed content');
           } else {
-            reference = { room_id: selected.room_id, event_id: '$' + (records.size + 1) };
-            records.set(reference.event_id, structuredClone(record));
+            reference = { room_id: selected.room_id, event_id: '$w' + ++sequence };
+            publish(reference, record);
             transactions.set(key, reference);
-            references.set(reference.event_id, reference);
           }
           await hooks.recordAck?.(record);
           return structuredClone(reference);
         },
-        read: (ref) => Promise.resolve(structuredClone(records.get(ref.event_id)!)),
+        read: (ref) => {
+          const record = records.get(ref.event_id);
+          if (record) return Promise.resolve(structuredClone(record));
+          const missing = new StorageRecordError();
+          missing.check = 'get_404_pq_vault_not_found';
+          return Promise.reject(missing);
+        },
+        // Las reglas de `POST …/erase` que importan al cliente. Un commit de índice en la
+        // lista no lo ve el servidor de verdad; aquí rompe la prueba.
+        erasure: {
+          version: () => Promise.resolve(version),
+          parts: (reference) => Promise.resolve([reference]),
+          send: async (request) => {
+            await hooks.erase?.();
+            if (request.version !== version)
+              throw Object.assign(new Error('pq_vault_changed'), { reason: 'changed' });
+            for (const id of request.records)
+              if (records.get(id)?.role === 'index') throw new Error('an index commit was erased');
+            for (const { record } of request.commits)
+              publish({ room_id: target.room_id, event_id: '$w' + ++sequence }, record);
+            for (const id of request.records) {
+              records.delete(id);
+              references.delete(id);
+            }
+            for (const id of request.blobs) blobs.delete(id);
+            erases.push(structuredClone(request));
+            version = request.version + 1;
+            await hooks.eraseAck?.();
+            return version;
+          },
+          forget: (events) => {
+            forgotten.push(...events);
+            return Promise.resolve();
+          },
+        },
         history: (room, cursor, limit) => {
           hooks.history?.();
           const all = [...references.values()].filter((ref) => ref.room_id === room).reverse(),
@@ -131,9 +182,10 @@ export function storageWriteFixture(
       })),
     seed: (entry: StorageRecordEntry) => {
       if (records.has(entry.reference.event_id)) throw new Error('duplicate fixture event');
-      records.set(entry.reference.event_id, structuredClone(entry.record));
-      references.set(entry.reference.event_id, structuredClone(entry.reference));
+      publish(structuredClone(entry.reference), entry.record);
     },
+    erases,
+    forgotten,
     memory,
     cache,
     blobs,

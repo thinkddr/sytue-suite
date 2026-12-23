@@ -48,9 +48,12 @@ func enlaceBoton(texto, tinta string, alPulsar func()) *Accion {
 
 // botonPanel es `border-border text-text rounded-md border px-2 py-1.5 text-xs` (o
 // `text-2xs py-1`), el botón secundario de los paneles, sin fondo al pasar por encima.
+// Tampoco lo lleva quieto: lo que se ve dentro y detrás del borde es el `menu-surface`
+// del panel, no `surface`, que en oscuro pintaba una caja más oscura (29,34,36) dentro de
+// un panel (36,41,43). En un diálogo, sobreElDialogo lo cambia por el del Modal.
 func botonPanel(texto string, esc tema.Escalon, py float32, alPulsar func()) *Accion {
 	a := NuevaAccion(texto, alPulsar).ConBorde()
-	a.Escalon, a.Peso, a.PY, a.FondoEncima = esc, ui.Normal, py, ""
+	a.Escalon, a.Peso, a.PY, a.FondoEncima, a.Sobre = esc, ui.Normal, py, "", fondoPanel
 	return a
 }
 

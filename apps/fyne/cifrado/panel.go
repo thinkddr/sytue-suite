@@ -78,6 +78,7 @@ type Panel struct {
 	mu                   sync.RWMutex
 	client               *mx.Client
 	closing              <-chan struct{}
+	parent               context.Context
 	ctx                  context.Context
 	cancel               context.CancelFunc
 	generation           uint64
@@ -114,6 +115,7 @@ func (c *Panel) Cliente(ctx context.Context) (*mx.Client, error) {
 
 func (c *Panel) Iniciar(ctx context.Context, subject, tenant string) {
 	c.Cerrar() //nolint:contextcheck // Old-device shutdown is detached before the new lifecycle begins.
+	c.parent = ctx
 	ctx, c.cancel = context.WithCancel(ctx)
 	c.ctx = ctx
 	c.mu.Lock()
@@ -173,15 +175,33 @@ func (c *Panel) instalar(client *mx.Client) {
 	c.busy = true
 	c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 	c.runWork(ctx, generation, true, func(job context.Context, worker *PanelWorkers) {
-		_ = client.Sync(job, func(value mx.DecryptedEvent, err error) {
+		err := client.Sync(job, func(value mx.DecryptedEvent, err error) {
 			fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 				if generation == c.generation && c.workCurrent(ctx, worker) && c.AlEvento != nil {
 					c.AlEvento(value, err)
 				}
 			})
 		})
+		if errors.Is(err, mx.ErrDeviceLost) {
+			fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
+				if generation == c.generation && c.workCurrent(ctx, worker) {
+					c.reabrir()
+				}
+			})
+		}
 	})
 	c.revisar(ctx, generation, client, true)
+}
+
+// reabrir vuelve a abrir el dispositivo desde lo guardado. Es lo que queda cuando, con
+// la app suspendida en iOS, otro proceso abrió el mismo dispositivo (mx.SetBackground):
+// el cliente ya está cerrado y su estado de Olm en memoria no vale.
+func (c *Panel) reabrir() {
+	if c.parent == nil || c.parent.Err() != nil {
+		return
+	}
+	slog.Warn("cifrado: otro proceso abrió este dispositivo con la app suspendida; se vuelve a abrir")
+	c.Iniciar(c.parent, c.Base.Subject, c.Base.Tenant)
 }
 
 // custodia es la cuenta de Matrix de este panel y dónde van sus envoltorios: la

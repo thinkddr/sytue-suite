@@ -148,6 +148,13 @@ type Bienvenida struct {
 	// llegan a su stock mínimo (cartera.go); nil, sin cargar o sin nada que enseñar.
 	Antiguedad *api.ERPAntiguedad
 	BajoMinimo []api.ERPProductoBajoMinimo
+	// AlTramo enseña las facturas de un tramo de la antigüedad; nil, solo las cifras.
+	AlTramo func(tramo string)
+	// Prevision son las facturas abiertas de las que sale la previsión de cobros y pagos
+	// (cartera_prevision.go); nil, sin cargar. Afuera es el desplazador de la página, que se
+	// lleva lo vertical cuando la tabla se desplaza de lado.
+	Prevision *datosPrevision
+	Afuera    func() Desplazador
 	// Tareas son las propias de hoy o vencidas; SinJustificar, los movimientos del
 	// banco que esperan su factura.
 	Tareas, SinJustificar int
@@ -268,28 +275,11 @@ func (b *Bienvenida) Objeto(v tema.Variante) fyne.CanvasObject {
 		p.add(o, alto, arriba)
 	}
 	add(b.cabecera(v, ancho))
-	aviso := tema.Color("warning", v)
-	if b.Tareas > 0 {
-		add(b.aviso(v, ancho, b.t("dashboard.tasksTitle"), b.t("dashboard.tasksDue", i18n.Vars{"count": b.Tareas}),
-			b.t("dashboard.tasksAction"), aviso, b.vista(VistaTareas)))
+	for _, c := range b.avisos(v, ancho) {
+		add(c.o, c.alto)
 	}
-	if b.SinJustificar > 0 && b.AlBanco != nil {
-		add(b.aviso(v, ancho, b.t("dashboard.weekTitle"), b.t("dashboard.bankPending", i18n.Vars{"count": b.SinJustificar}),
-			b.t("dashboard.bankAction"), aviso, b.AlBanco))
-	}
-	// «Trae tus datos de otro programa»: una tarjeta normal con su botón secundario.
-	if b.AlImportar != nil && b.PuedeImportar != nil && b.PuedeImportar() {
-		add(b.avisoCon(v, ancho, b.t("migrate.cta"), b.t("migrate.ctaBody"), b.t("migrate.title"),
-			tema.Color("border", v), ui.Secundario, b.AlImportar))
-	}
-	switch {
-	case b.SabePerfil && !b.ConPerfil && b.AlConfigurar != nil:
-		// `border-primary/40`.
-		borde := tema.Color("primary", v)
-		borde.A = 102 // el /40: 0,4 × 255
-		add(b.aviso(v, ancho, b.t("dashboard.setupTitle"), b.t("dashboard.setupBody"), b.t("dashboard.setupAction"),
-			sobre(borde, tema.Color("surface-raised", v)), b.AlConfigurar))
-	case b.ConPerfil && b.VerObligaciones:
+	// O el asistente del perfil, que va en avisos, o las próximas obligaciones.
+	if b.ConPerfil && b.VerObligaciones {
 		add(b.proximas(v, ancho))
 	}
 	add(b.resumen(v, ancho))
@@ -299,6 +289,41 @@ func (b *Bienvenida) Objeto(v tema.Variante) fyne.CanvasObject {
 	add(b.areas(v, ancho))
 	o, alto := p.objeto()
 	return enPagina(o, alto, AnchoContenidoLista)
+}
+
+// avisos son las tarjetas de «esta semana» —las tareas y el banco—, la de traer los
+// datos de otro programa y la del asistente del perfil, en ese orden. Las cuatro son
+// `Card` (fondoTarjeta) y lo único que cambia entre ellas es el borde: el de los avisos
+// es una utilidad de quien llama, y en la web gana al `border-subtle` de `.sytue-card`.
+func (b *Bienvenida) avisos(v tema.Variante, ancho float32) []celdaRejilla {
+	var out []celdaRejilla
+	add := func(o fyne.CanvasObject, alto float32) { out = append(out, celdaRejilla{o, alto}) }
+	// `border-warning`, que es opaco: no hay nada que componer.
+	aviso := tema.Color("warning", v)
+	if b.Tareas > 0 {
+		add(b.aviso(v, ancho, b.t("dashboard.tasksTitle"), b.t("dashboard.tasksDue", i18n.Vars{"count": b.Tareas}),
+			b.t("dashboard.tasksAction"), aviso, b.vista(VistaTareas)))
+	}
+	if b.SinJustificar > 0 && b.AlBanco != nil {
+		add(b.aviso(v, ancho, b.t("dashboard.weekTitle"), b.t("dashboard.bankPending", i18n.Vars{"count": b.SinJustificar}),
+			b.t("dashboard.bankAction"), aviso, b.AlBanco))
+	}
+	// «Trae tus datos de otro programa»: una tarjeta normal con su botón secundario. Sin
+	// color propio, el borde es el de `.sytue-card`.
+	if b.AlImportar != nil && b.PuedeImportar != nil && b.PuedeImportar() {
+		add(b.avisoCon(v, ancho, b.t("migrate.cta"), b.t("migrate.ctaBody"), b.t("migrate.title"),
+			bordeTarjeta(v), ui.Secundario, b.AlImportar))
+	}
+	if b.SabePerfil && !b.ConPerfil && b.AlConfigurar != nil {
+		// `border-primary/40`, compuesto sobre el `surface` de la tarjeta. Tailwind lo
+		// escribe como `color-mix(in oklab, …, transparent)`, que es el primario con alfa
+		// 0,4: medido en Chromium, (159,200,204) en claro, el mismo que source-over en sRGB.
+		borde := tema.Color("primary", v)
+		borde.A = 102 // el /40: 0,4 × 255
+		add(b.aviso(v, ancho, b.t("dashboard.setupTitle"), b.t("dashboard.setupBody"), b.t("dashboard.setupAction"),
+			sobre(borde, tema.Color("surface", v)), b.AlConfigurar))
+	}
+	return out
 }
 
 // cabecera es el saludo con la cuenta de áreas y la frase, y los tres accesos.
@@ -378,37 +403,52 @@ func (b *Bienvenida) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject
 // AltoBotonSM es el `size="sm"` de la suite.
 const AltoBotonSM float32 = 8 * 0.25 * tema.Rem
 
-// fondoTarjeta es la caja de `Card`: `bg-surface-raised`, borde, `rounded-lg` y su
-// sombra.
-func fondoTarjeta(v tema.Variante, borde color.NRGBA, nivel tema.NivelSombra) fyne.CanvasObject {
-	return fondoTarjetaCon(v, tema.Color("surface-raised", v), borde, nivel)
+// fondoTarjeta es la caja de `Card`: el `surface` de `.sytue-card`, un borde de un píxel,
+// la esquina de `rounded-card` (los 8 de RadioLG, lo que vale `radius-card` en las dos
+// formas) y la `shadow-xs` del Card. El borde lo pone quien llama porque en la web
+// también: `.sytue-card` lleva sus colores en `@layer components` y cualquier utilidad de
+// color le gana (`border-warning`, `border-primary/40`). Sin ninguna, es bordeTarjeta.
+// Devuelve también la caja, para quien tiene que cambiarle el borde al pasar por encima
+// (`hover:border-border-strong`, PulsableCon).
+//
+// Fue `surface-raised` con `border` y la `shadow-sm` hasta el 2026-12-13: en claro solo
+// se notaba en el borde y en la sombra, pero en oscuro cada tarjeta de la portada salía
+// un gris por encima de las áreas (#24292b frente a #1d2224) y con una sombra negra al
+// 40 % donde la web casi no pinta nada. Medido en Chromium: ver
+// TestLosAvisosDeLaPortadaSonElCard y TestLasTarjetasDelResumenSonElCard.
+func fondoTarjeta(v tema.Variante, borde color.NRGBA) (fyne.CanvasObject, *ui.Caja) {
+	return fondoConSombra(v, tema.Color("surface", v), borde, ui.NuevaSombra(tema.SombraXS, tema.RadioLG))
 }
 
-// fondoTarjetaCon es fondoTarjeta con otro relleno: el de un área apagada.
-func fondoTarjetaCon(v tema.Variante, relleno, borde color.NRGBA, nivel tema.NivelSombra) fyne.CanvasObject {
-	o, _ := fondoConCaja(v, relleno, borde, nivel)
-	return o
-}
+// bordeTarjeta es el `border-subtle` de `.sytue-card` compuesto sobre su `surface`.
+func bordeTarjeta(v tema.Variante) color.NRGBA { return ui.BordeSobre("border-subtle", "surface", v) }
 
-// fondoConCaja es el fondo con su caja a mano, para quien tiene que cambiarle el borde
-// al pasar por encima (`hover:border-border-strong`).
-func fondoConCaja(v tema.Variante, relleno, borde color.NRGBA, nivel tema.NivelSombra) (fyne.CanvasObject, *ui.Caja) {
+// fondoConSombra es la caja de una tarjeta con la sombra ya hecha: la `xs` del Card
+// (fondoTarjeta) o la de un área, que va con la opacidad de su grupo (ver sombraDelGrupo).
+func fondoConSombra(v tema.Variante, relleno, borde color.NRGBA, s *ui.Sombra) (fyne.CanvasObject, *ui.Caja) {
 	caja := ui.NuevaCaja(relleno, borde, tema.RadioLG)
-	s := ui.NuevaSombra(nivel, tema.RadioLG)
-	return container.New(&conSombra{caja: caja, sombra: s, v: v}, append([]fyne.CanvasObject{s.Objeto()}, caja.Objetos()...)...), caja
+	return (&ui.EnCaja{Caja: caja, Sombra: s, V: v}).Contenedor(nil), caja
 }
 
-type conSombra struct {
-	caja   *ui.Caja
-	sombra *ui.Sombra
-	v      tema.Variante
-}
-
-func (c *conSombra) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
-
-func (c *conSombra) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	c.sombra.Ajustar(fyne.NewPos(0, 0), t, c.v)
-	c.caja.Redimensionar(t)
+// sombraDelGrupo son las capas del nivel `n` con la opacidad del grupo encima. En la web
+// `opacity-80` atenúa TAMBIÉN el `box-shadow`: el navegador pinta la tarjeta entera,
+// sombra incluida, en una capa aparte y la compone al 80 % sobre la página, que en lo que
+// asoma de la sombra es lo mismo que multiplicar el alfa de cada capa por 0,8. `ui.Grupo`
+// solo compone COLORES, y la sombra es una imagen aparte que no pasa por él: sin esto, la
+// de un área apagada saldría a fuerza entera. El grupo cero (el área encendida) deja las
+// capas como están, igual que `ui.Grupo.Aplicar`.
+func sombraDelGrupo(g ui.Grupo, n tema.NivelSombra) func(tema.Variante) []tema.CapaSombra {
+	return func(v tema.Variante) []tema.CapaSombra {
+		capas := tema.Sombra(n, v)
+		if g.Opacidad <= 0 || g.Opacidad >= 1 {
+			return capas
+		}
+		capas = slices.Clone(capas)
+		for i := range capas {
+			capas[i].Color = tokens.ConAlfa(capas[i].Color, float64(g.Opacidad))
+		}
+		return capas
+	}
 }
 
 // aviso es una tarjeta de «esta semana»: título, frase y el botón que lleva a hacerlo.
@@ -447,7 +487,8 @@ func (b *Bienvenida) avisoCon(v tema.Variante, ancho float32, titulo, cuerpo, ac
 		alto = altoIzq + CabeceraObligGap + mb.Height
 	}
 	alto += 2 * x0
-	l.puestos = append([]puesto{{o: fondoTarjeta(v, borde, tema.SombraSM), w: ancho, h: alto}}, l.puestos...)
+	fondo, _ := fondoTarjeta(v, borde)
+	l.puestos = append([]puesto{{o: fondo, w: ancho, h: alto}}, l.puestos...)
 	return l.objeto(alto)
 }
 
@@ -589,10 +630,14 @@ func (b *Bienvenida) resumen(v tema.Variante, ancho float32) (fyne.CanvasObject,
 	p.add(o, a, 0)
 	r := b.Resumen
 	dinero := func(c int64) string { return i18n.FormatCurrency(b.loc, c) }
-	factura, hayFactura := b.ModeloFactura()
-	abrirFactura := func() {
-		if hayFactura && b.AlAbrirModelo != nil {
-			b.AlAbrirModelo(factura)
+	// Sin un modelo de factura, las cifras de ventas y de cobro no se pulsan
+	// (`modeloFactura && TARJETA_PULSABLE`): tampoco cambian de borde al pasar.
+	var abrirFactura func()
+	if factura, hay := b.ModeloFactura(); hay {
+		abrirFactura = func() {
+			if b.AlAbrirModelo != nil {
+				b.AlAbrirModelo(factura)
+			}
 		}
 	}
 	type kpi struct {
@@ -651,6 +696,9 @@ func (b *Bienvenida) resumen(v tema.Variante, ancho float32) (fyne.CanvasObject,
 	if o, alto := b.bloqueCartera(v, ancho, cols); o != nil {
 		p.add(o, alto, HuecoTarjetas)
 	}
+	if o, alto := b.tarjetaPrevision(v, ancho); o != nil {
+		p.add(o, alto, HuecoTarjetas)
+	}
 	return p.objeto()
 }
 
@@ -664,7 +712,7 @@ func tarjetaKPI(v tema.Variante, rotulo, valor, pista, insignia string, tono ui.
 	dentro := ancho - 2*tema.Borde - 2*TarjetaPX
 	x0 := tema.Borde + TarjetaPX
 	l := &lienzo{}
-	fondo, caja := fondoConCaja(v, tema.Color("surface-raised", v), tema.Color("border", v), tema.SombraSM)
+	fondo, caja := fondoTarjeta(v, bordeTarjeta(v))
 	l.poner(fondo, 0, 0, ancho, AltoKPI)
 	wi := float32(0)
 	if insignia != "" {
@@ -689,7 +737,7 @@ func tarjetaKPI(v tema.Variante, rotulo, valor, pista, insignia string, tono ui.
 	ui.Truncar(pi, pista, tema.TextoXS, ui.Normal, dentro)
 	l.texto(pi, x0, y)
 	o, alto := l.objeto(AltoKPI)
-	return NuevoPulsableCon(o, fyne.NewSize(ancho, alto), rotulo, al).ConBorde(caja, "surface-raised"), alto
+	return NuevoPulsableCon(o, fyne.NewSize(ancho, alto), rotulo, al).ConBorde(caja, "surface"), alto
 }
 
 // recientes son los últimos modelos abiertos, en tarjetas con «Abrir».
@@ -702,40 +750,45 @@ func (b *Bienvenida) recientes(v tema.Variante, ancho float32) (fyne.CanvasObjec
 	w := rej.AnchoColumna(ancho)
 	celdas := make([]celdaRejilla, 0, len(b.Recientes))
 	for _, m := range b.Recientes {
-		modelo := m
-		abrir := func() {
-			if b.AlAbrirModelo != nil {
-				b.AlAbrirModelo(modelo)
-			}
-		}
-		mod := m.Modulo
-		for _, x := range b.Modulos {
-			if x.Clave == m.Modulo {
-				mod = x.Etiqueta
-			}
-		}
-		boton := ui.NuevoBoton(b.t("dashboard.openModel"), abrir).Con(ui.Secundario, ui.TallaXS)
-		mb := boton.MinSize()
-		x0 := tema.Borde + RecientePX
-		dentro := w - 2*x0
-		cabe := max(dentro-mb.Width-HuecoTarjetas, 0)
-		alto := 2*x0 + tema.TextoSM.Linea + tema.TextoXS.Linea
-		l := &lienzo{}
-		fondo, caja := fondoConCaja(v, tema.Color("surface-raised", v), tema.Color("border", v), tema.SombraSM)
-		l.poner(fondo, 0, 0, w, alto)
-		n := ui.Texto(m.Etiqueta, tema.TextoSM, ui.SemiNegrita, tema.Color("text", v))
-		ui.Truncar(n, m.Etiqueta, tema.TextoSM, ui.SemiNegrita, cabe)
-		s := ui.Texto(mod, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
-		ui.Truncar(s, mod, tema.TextoXS, ui.Normal, cabe)
-		l.texto(n, x0, x0)
-		l.texto(s, x0, x0+tema.TextoSM.Linea)
-		l.poner(boton, x0+dentro-mb.Width, (alto-mb.Height)/2, mb.Width, mb.Height)
-		o, _ := l.objeto(alto)
-		celdas = append(celdas, celdaRejilla{NuevoPulsableCon(o, fyne.NewSize(w, alto), m.Etiqueta, abrir).ConBorde(caja, "surface-raised"), alto})
+		celdas = append(celdas, b.reciente(v, m, w))
 	}
 	o, alto := enRejilla(rej, cols, ancho, celdas)
 	p.add(o, alto, SeparaSeccion)
 	return p.objeto()
+}
+
+// reciente es la tarjeta de un modelo abierto hace poco: se pulsa entera y lleva
+// «Abrir». Es `Card` con `hover:border-border-strong`, como las cifras del resumen.
+func (b *Bienvenida) reciente(v tema.Variante, m Modelo, w float32) celdaRejilla {
+	abrir := func() {
+		if b.AlAbrirModelo != nil {
+			b.AlAbrirModelo(m)
+		}
+	}
+	mod := m.Modulo
+	for _, x := range b.Modulos {
+		if x.Clave == m.Modulo {
+			mod = x.Etiqueta
+		}
+	}
+	boton := ui.NuevoBoton(b.t("dashboard.openModel"), abrir).Con(ui.Secundario, ui.TallaXS)
+	mb := boton.MinSize()
+	x0 := tema.Borde + RecientePX
+	dentro := w - 2*x0
+	cabe := max(dentro-mb.Width-HuecoTarjetas, 0)
+	alto := 2*x0 + tema.TextoSM.Linea + tema.TextoXS.Linea
+	l := &lienzo{}
+	fondo, caja := fondoTarjeta(v, bordeTarjeta(v))
+	l.poner(fondo, 0, 0, w, alto)
+	n := ui.Texto(m.Etiqueta, tema.TextoSM, ui.SemiNegrita, tema.Color("text", v))
+	ui.Truncar(n, m.Etiqueta, tema.TextoSM, ui.SemiNegrita, cabe)
+	s := ui.Texto(mod, tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
+	ui.Truncar(s, mod, tema.TextoXS, ui.Normal, cabe)
+	l.texto(n, x0, x0)
+	l.texto(s, x0, x0+tema.TextoSM.Linea)
+	l.poner(boton, x0+dentro-mb.Width, (alto-mb.Height)/2, mb.Width, mb.Height)
+	o, _ := l.objeto(alto)
+	return celdaRejilla{NuevoPulsableCon(o, fyne.NewSize(w, alto), m.Etiqueta, abrir).ConBorde(caja, "surface"), alto}
 }
 
 // areas son «Todas las áreas de negocio»: la cuenta de encendidas, Obligaciones
@@ -804,7 +857,14 @@ func (b *Bienvenida) siempreActiva(v tema.Variante, ancho float32) (fyne.CanvasO
 	l.pieza(ins, x0+titulo.ancho+HuecoDos, x0+y)
 	l.poner(f, x0, x0+y+ins.alto+HuecoUno, anchoIzq, altoF)
 	alto += 2 * x0
-	l.puestos = append([]puesto{{o: fondoTarjeta(v, tema.Color("border", v), tema.SombraXS), w: ancho, h: alto}}, l.puestos...)
+	// La caja es la de la casa, la misma que la de un área encendida: el `surface` y el
+	// `border-subtle` de `.sytue-card` y la `shadow-xs`. El `border-border bg-surface` que
+	// le pasaba ErpApp.tsx no llegó a pintarse nunca (la hoja emitía `.border-border-subtle`
+	// después) y ya no está; aquí iba `surface-raised` con `border`, que en oscuro la
+	// aclaraba frente a las áreas de debajo. Medido en Chromium: ver
+	// TestObligacionesEsLaTarjetaDeLaCasa.
+	fondo, _ := fondoTarjeta(v, bordeTarjeta(v))
+	l.puestos = append([]puesto{{o: fondo, w: ancho, h: alto}}, l.puestos...)
 	return l.objeto(alto)
 }
 
@@ -820,14 +880,16 @@ func (b *Bienvenida) tarjeta(v tema.Variante, m Modulo, ancho float32) celdaReji
 	ins := piezaDe(ui.NuevaInsignia(rot, tonoEncendida(encendida)), ui.MedidaInsignia(rot))
 	// Apagada, la tarjeta ENTERA va al 80 % (`opacity-80`): fondo, borde y textos, y
 	// también la insignia, los modelos y el botón, cada color compuesto sobre el fondo
-	// de la página (`ui.Grupo`).
+	// de la página (`ui.Grupo`), y la sombra, que no es un color (sombraDelGrupo).
 	var grupo ui.Grupo
-	rolFondo := "surface"
 	if !encendida {
 		grupo = GrupoApagada
-		// Card blue gana al bg-bg-subtle/50 de la apagada; encendida lleva bg-surface.
-		rolFondo = "card-blue"
 	}
+	// El relleno es `surface` en los dos estados: el de `.sytue-card`. El `bg-bg-subtle/50`
+	// que llevó la apagada ya no está en ErpApp.tsx, y antes tampoco se pintaba: perdía
+	// ante el `bg-surface` que el Card ponía entonces como utilidad y la hoja emitía
+	// después (medido en Chromium; ver TestUnAreaApagadaVaEnteraAlOchentaPorCiento).
+	const rolFondo = "surface"
 	tinta := func(token string) color.NRGBA { return grupo.Aplicar(tema.Color(token, v), v) }
 	if in, ok := ins.obj.(*ui.Insignia); ok {
 		in.Grupo = grupo
@@ -900,13 +962,16 @@ func (b *Bienvenida) tarjeta(v tema.Variante, m Modulo, ancho float32) celdaReji
 		texto:  ui.Texto(b.t("welcome.models", i18n.Vars{"count": len(m.Modelos)}), tema.TextoSM, ui.Normal, tinta("text-subtle")),
 		boton:  boton, mb: mb, alto: pieAlto,
 	}
-	// El borde y el filete se componen sobre el relleno resuelto por la CSS del Card.
-	borde, sombra := ui.BordeSobre("border", rolFondo, v), tema.SombraXS
-	if !encendida {
-		borde, sombra = grupo.Aplicar(ui.BordeSobre("border-subtle", rolFondo, v), v), tema.SombraSM
-	}
+	// La tarjeta es la de la casa en los dos estados: el `border-subtle` de `.sytue-card`,
+	// compuesto sobre su propio relleno, y la `shadow-xs` del Card. ErpApp.tsx ya no le
+	// pasa colores (el `border-border` de la encendida nunca llegó a pintarse: la hoja
+	// emitía `.border-border-subtle` después), y lo apagado se dice con la opacidad y la
+	// insignia. Medido en Chromium, el borde de la encendida: ver
+	// TestLasAreasLlevanElBordeYLaSombraDelCard.
+	borde := grupo.Aplicar(ui.BordeSobre("border-subtle", rolFondo, v), v)
+	fondo, _ := fondoConSombra(v, tinta(rolFondo), borde, ui.NuevaSombraCon(sombraDelGrupo(grupo, tema.SombraXS), tema.RadioLG))
 	o := &tarjetaAreaLay{
-		fondo: fondoTarjetaCon(v, tinta(rolFondo), borde, sombra), cuerpo: l, pie: container.New(pie, pie.filete, pie.texto, boton),
+		fondo: fondo, cuerpo: l, pie: container.New(pie, pie.filete, pie.texto, boton),
 		x0: x0, dentro: dentro, altoPie: pieAlto,
 	}
 	cuerpo, _ := l.objeto(y)
@@ -1098,12 +1163,43 @@ func (p *PulsableCon) ConBorde(c *ui.Caja, relleno string) *PulsableCon {
 	return p
 }
 
-// tokenBorde es el del borde en reposo o con el puntero encima.
+// tokenBorde es el del borde en reposo o con el puntero encima. En reposo es el
+// `border-subtle` de `.sytue-card` (fue `border` hasta el 2026-12-13, un 14 % de tinta
+// donde la web pinta un 9 %). Sin nada que hacer al pulsar, la tarjeta no es un botón en
+// la web y no cambia: ver resumen.
 func (p *PulsableCon) tokenBorde() string {
-	if p.Encima() {
+	if p.Encima() && !p.Disabled() {
 		return "border-strong"
 	}
-	return "border"
+	return "border-subtle"
+}
+
+var (
+	_ fyne.Disableable = (*PulsableCon)(nil)
+	_ fyne.Accessible  = (*PulsableCon)(nil)
+)
+
+// Disabled dice que la tarjeta no tiene nada que hacer al pulsarla: sin acción (la cifra de
+// ventas o de cobros sin modelo de factura) o inerte. Así sale del orden del Tab, como en la
+// web, donde `tarjetaPulsable(null)` no le da `tabIndex`: el gestor de foco de Fyne se salta
+// un `fyne.Disableable` apagado al tabular y no lo enfoca al pedírselo. Hasta el
+// 2026-12-14 la cáscara la dejaba enfocable, y el Tab se paraba en una tarjeta que ni
+// encendía el aro ni hacía nada con Intro.
+func (p *PulsableCon) Disabled() bool { return p.Inerte || p.AlPulsar == nil }
+
+// Disable y Enable son los de `fyne.Disableable`: apagan y encienden la cáscara.
+func (p *PulsableCon) Disable() { p.Inerte = true; p.Refresh() }
+
+// Enable la vuelve a encender; sin acción sigue apagada.
+func (p *PulsableCon) Enable() { p.Inerte = false; p.Refresh() }
+
+// AccessibilityRole es «button» solo si hay algo que abrir. Si no, «text»: la web no le pone
+// `role` y el lector la lee como el texto que es, no como un botón que no hace nada.
+func (p *PulsableCon) AccessibilityRole() fyne.AccessibleRole {
+	if p.Disabled() {
+		return fyne.AccessibleRoleText
+	}
+	return fyne.AccessibleRoleButton
 }
 
 // NuevoPulsableCon envuelve el bloque.
@@ -1130,7 +1226,8 @@ func (r *pulsableConRenderer) Destroy()                     {}
 func (r *pulsableConRenderer) Refresh() {
 	if c := r.p.caja; c != nil {
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		c.Pintar(tema.Color(r.p.relleno, v), tema.Color(r.p.tokenBorde(), v))
+		// El borde es tinta con alfa: va compuesto sobre el relleno de la tarjeta.
+		c.Pintar(tema.Color(r.p.relleno, v), ui.BordeSobre(r.p.tokenBorde(), r.p.relleno, v))
 	}
 }
 func (r *pulsableConRenderer) Layout(t fyne.Size) { r.p.o.Resize(t) }
@@ -1176,10 +1273,13 @@ func MedidaChip(c *Chip) fyne.Size {
 // CreateRenderer construye caja y rótulo.
 func (c *Chip) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	// La caja va CON borde: el modelo lleva `border` en los dos estados, y una `Caja`
+	// decide al construirse si lo tiene; construida sin él, `Pintar` no lo dibuja nunca.
+	// Este color no llega a verse: el de verdad lo pone Refresh.
 	r := &chipRenderer{
 		c:      c, // `rounded-control`: el radio del botón es de la forma
 		aro:    ui.NuevoAro(tema.Forma("radius-control"), ui.SinHueco, v).Abierto(),
-		caja:   ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.Forma("radius-control")),
+		caja:   ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.Forma("radius-control")),
 		rotulo: ui.Texto(c.Rotulo, tema.TextoSM, c.peso(), tema.Color("text", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
@@ -1213,10 +1313,11 @@ func (r *chipRenderer) Refresh() {
 	switch {
 	case !r.c.Encendida:
 		// `border-border-subtle bg-bg/50 text-text-muted hover:text-text`, dentro de la
-		// tarjeta apagada al 80 %: al pasar solo cambia la tinta.
+		// tarjeta apagada al 80 %: al pasar solo cambia la tinta. Debajo está el relleno
+		// de la tarjeta, que es `surface` (ver `tarjeta`).
 		m := tema.Color("bg", v)
 		m.A = 128
-		fondo = sobre(m, tema.Color("card-blue", v))
+		fondo = sobre(m, tema.Color("surface", v))
 		borde = sobre(tokens.Crudo("border-subtle", v), fondo)
 		if !r.c.Encima() {
 			tinta = tema.Color("text-muted", v)

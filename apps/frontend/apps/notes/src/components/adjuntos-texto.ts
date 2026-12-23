@@ -76,6 +76,14 @@ export function esImagenEnLinea(a: Pick<NoteAttachment, 'type'>): boolean {
   return TIPOS_DE_IMAGEN.includes(a.type);
 }
 
+/**
+ * El pie de una imagen del texto: su `alt`, salvo el que se le pone al insertarla, que es el
+ * nombre de su fichero. Eso no lo ha escrito nadie como pie.
+ */
+export function pieDe(alt: string, adjuntos: readonly Pick<NoteAttachment, 'name'>[]): string {
+  return adjuntos.some((a) => a.name === alt) ? '' : alt;
+}
+
 /** Lee ficheros como adjuntos (`readAsDataURL`), con el id de siempre: hora y azar. */
 export function leerAdjuntos(ficheros: readonly File[]): Promise<NoteAttachment[]> {
   return Promise.all(

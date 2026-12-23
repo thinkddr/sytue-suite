@@ -35,7 +35,13 @@ func (a *App) AbrirVideo(id string) {
 	a.ruta = RutaVer
 	a.nuevaPantalla()
 	a.scroll.Offset = fyne.NewPos(0, 0)
-	a.ver = estadoVer{id: id, cargando: true}
+	a.ver = estadoVer{id: id, cargando: true, solo: a.seguido == id}
+	a.seguido = ""
+	if a.apagado.final {
+		a.quitarApagado() // era el final del otro vídeo
+	}
+	a.nota.PonerTexto("")
+	a.busca.PonerTexto("")
 	a.visor = NuevoVisor(a.v)
 	a.visor.AlAmpliar = a.pantallaCompleta
 	a.visor.AlSilencio = a.alternarSilencio
@@ -188,7 +194,10 @@ func (a *App) prepararVisor(errPlay error) {
 	// Velocidad/repetir siempre bajo demanda; el engranaje de calidad solo si hay más de
 	// una (Player.tsx); e imagen dentro de imagen bajo demanda.
 	x.AlVelocidad = a.menuVelocidad
-	x.Velocidad = 1
+	a.prepararMas()
+	g := a.gustos()
+	x.Velocidad = g.Velocidad
+	a.ver.calidad = CalidadPara(g.Calidad, a.ver.play.Calidades())
 	x.ConCalidad = len(a.ver.play.Calidades()) > 1
 	if x.ConCalidad {
 		x.AlCalidad = a.menuCalidad
@@ -204,7 +213,9 @@ func (a *App) prepararVisor(errPlay error) {
 	}
 	a.ver.enUso = porDefecto(a.ver.play.Calidades())
 	ruta := a.ver.play.WebMURL
-	if q := a.objetivoAuto(); q > 0 && q != a.ver.enUso {
+	if q := a.ver.calidad; q > 0 {
+		ruta, a.ver.enUso = a.ver.play.WebMURLDe(q), q
+	} else if q := a.objetivoAuto(); q > 0 && q != a.ver.enUso {
 		// El visor ya está medido: se abre directamente la que toca por tamaño.
 		ruta, a.ver.enUso = a.ver.play.WebMURLDe(q), q
 		a.ver.ultimoAuto = time.Now()
@@ -278,13 +289,20 @@ func (a *App) abrirReproductor(ruta string) {
 				return
 			}
 			a.fuente, a.reproductor, a.ver.medida = f, r, f
+			a.aplicarGustos(r)
 			a.enchufar(r)
 			if desde > 0 {
 				a.ofrecerInicio(r)
 			}
 			r.Arrancar()
+			if a.ver.solo {
+				r.Reproducir()
+			}
 			a.pararReloj = make(chan struct{})
 			go a.reloj(gen, a.pararReloj)
+			if a.ruta == RutaGestionar {
+				a.pintar() // con reproductor ya se puede añadir un capítulo «en este momento»
+			}
 		})
 	})
 }
@@ -332,6 +350,7 @@ func (a *App) reloj(gen int, parar <-chan struct{}) {
 				}
 				a.anotarPosicion(false)
 				if r := a.deVer(); r != nil && !r.Pausado() {
+					a.alAvanzar(r)
 					a.reevaluarAuto()
 				}
 			})
@@ -439,6 +458,7 @@ func (a *App) salirDeVer() {
 		a.pararReloj = nil
 	}
 	a.cerrarDescargas()
+	a.cancelarSiguiente()
 	// Antes de cerrar el reproductor, que es quien sabe dónde iba.
 	a.anotarPosicion(true)
 	a.reanudo = ""
@@ -583,7 +603,15 @@ func (a *App) pantallaVer() fyne.CanvasObject {
 				a.AbrirDenuncia(api.CastNewReport{Kind: api.CastReportComment, VideoID: vid.ID, Target: k.ID}, "")
 			},
 			AlBloquear: func(k api.CastComment) { a.confirmarBloqueo(k.Author.Sub, k.Author.Name) },
+			Orden:      e.ordenCom, Busca: a.busca, Trayendo: e.cursorCom != "" && a.comentariosAMedias(),
+			AlOrdenar: func(o string) { a.ver.ordenCom = o; a.filtrarComentarios() },
 		},
+	}
+	if vid.Status == api.CastStatusReady && a.deVer() != nil {
+		d.Comentarios.AlMinuto, d.Comentarios.AlIr = a.ponerMinuto, a.irAlMinuto
+	}
+	if a.conListas() {
+		d.Notas, d.EnDespues, d.AlDespues = a.datosNotas(), a.enDespues(vid.ID), func() { a.alternarDespues(vid) }
 	}
 	if a.puedeCompartir() {
 		d.AlCompartir = a.abrirCompartir
@@ -604,6 +632,7 @@ func (a *App) pantallaVer() fyne.CanvasObject {
 	if a.visor != nil {
 		// El visor se conserva al girar el teléfono; sus esquinas siguen la vista actual.
 		a.visor.v.Ventana, a.visor.v.Movil = v.Ventana, v.Movil
+		d.Cine = a.ajustarCine()
 		d.Visor = a.visor.Objeto()
 		if a.movil.ampliado != nil {
 			// El visor está en la capa de pantalla completa: un objeto no puede estar en
@@ -656,14 +685,6 @@ func (a *App) enlace() string {
 	return ruta
 }
 
-// CodigoInsercion es el `<iframe>` de /cast/embed/<id>, el mismo que da oEmbed.
-func CodigoInsercion(web, id, titulo string) string {
-	src := strings.Replace(web, "/watch/"+id, "/embed/"+id, 1)
-	titulo = strings.NewReplacer(`&`, "&amp;", `"`, "&quot;", `<`, "&lt;", `>`, "&gt;").Replace(titulo)
-	return `<iframe src="` + src + `" width="640" height="360" frameborder="0" ` +
-		`allow="autoplay; fullscreen; picture-in-picture" allowfullscreen title="` + titulo + `"></iframe>`
-}
-
 // datosCompartir son los del diálogo, con lo último copiado.
 func (a *App) datosCompartir() Compartir {
 	vid := a.ver.video
@@ -676,18 +697,38 @@ func (a *App) datosCompartir() Compartir {
 		Momento: a.ver.momento, EnMomento: a.ver.enMomento,
 	}
 	if vid.Visibility == api.CastPublic || vid.Visibility == api.CastUnlisted {
-		d.Insercion = CodigoInsercion(d.Enlace, vid.ID, vid.Title)
+		d.Insercion = a.codigoInsercion()
+		d.Inserta = a.ver.inserta
+		d.AlInsertar = func(o OpcionesInsercion) {
+			a.ver.inserta, a.ver.copiado = o, ""
+			a.rehacerCompartir()
+		}
 	}
 	if d.Momento >= time.Second {
 		d.Enlace = a.enlaceCompartido()
 		d.AlEnMomento = func(si bool) {
-			a.ver.enMomento = si
-			if dlg := a.ver.compartir; dlg != nil {
-				dlg.CambiarCuerpo(ui.AlAncho(anchoDialogo(a), CuerpoCompartir(a.v, a.datosCompartir())))
-			}
+			a.ver.enMomento, a.ver.copiado = si, ""
+			a.rehacerCompartir()
 		}
 	}
 	return d
+}
+
+// rehacerCompartir repinta el diálogo abierto con lo elegido.
+func (a *App) rehacerCompartir() {
+	if d := a.ver.compartir; d != nil {
+		d.CambiarCuerpo(ui.AlAncho(anchoDialogo(a), CuerpoCompartir(a.v, a.datosCompartir())))
+	}
+}
+
+// codigoInsercion es el `<iframe>` con las opciones elegidas; «Empezar en…» vale para el
+// enlace y para él.
+func (a *App) codigoInsercion() string {
+	o, vid := a.ver.inserta, a.ver.video
+	if a.ver.enMomento {
+		o.Inicio = int(a.ver.momento / time.Second)
+	}
+	return CodigoInsercion(a.enlace(), vid.ID, vid.Title, vid.Width, vid.Height, o)
 }
 
 // enlaceCompartido es el enlace del diálogo: con «?t=» si se marcó «Empezar en…».
@@ -705,7 +746,7 @@ func (a *App) abrirCompartir() {
 		return
 	}
 	a.ver.copiado = ""
-	a.ver.momento, a.ver.enMomento = 0, false
+	a.ver.momento, a.ver.enMomento, a.ver.inserta = 0, false, OpcionesInsercion{}
 	if r := a.deVer(); r != nil && a.ver.video.Status != api.CastStatusLive {
 		a.ver.momento = r.Posicion().Truncate(time.Second)
 	}
@@ -734,9 +775,7 @@ func (a *App) copiar(texto string) {
 	} else {
 		a.ver.copiado = a.v.Traduce("errors.description")
 	}
-	if d := a.ver.compartir; d != nil {
-		d.CambiarCuerpo(ui.AlAncho(anchoDialogo(a), CuerpoCompartir(a.v, a.datosCompartir())))
-	}
+	a.rehacerCompartir()
 }
 
 func (a *App) copiarEnlace() {
@@ -751,7 +790,7 @@ func (a *App) copiarInsercion() {
 	if !a.puedeCompartir() {
 		return
 	}
-	a.ultimaInsercion = CodigoInsercion(a.enlace(), a.ver.video.ID, a.ver.video.Title)
+	a.ultimaInsercion = a.codigoInsercion()
 	a.copiar(a.ultimaInsercion)
 }
 
@@ -778,6 +817,11 @@ func (a *App) confirmarTerminar(x api.CastVideo) {
 
 // confirmar es el ConfirmDialog de peligro: un párrafo, cancelar y el verbo.
 func (a *App) confirmar(titulo, mensaje, verbo string, alAceptar func()) {
+	a.preguntar(titulo, mensaje, verbo, true, alAceptar)
+}
+
+// preguntar es confirmar, de peligro o no.
+func (a *App) preguntar(titulo, mensaje, verbo string, peligro bool, alAceptar func()) {
 	if a.w == nil {
 		alAceptar() // sin ventana (los guardianes) no hay a quién preguntar
 		return
@@ -785,7 +829,7 @@ func (a *App) confirmar(titulo, mensaje, verbo string, alAceptar func()) {
 	ancho := ui.AnchoCuerpoTalla(ui.DialogoSM, a.w.Canvas().Size())
 	texto := ui.NuevoParrafo(mensaje, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text", a.v.Variante)
 	var d *ui.Dialogo
-	d = ui.Confirmacion(titulo, a.v.Traduce("ui.cancel"), verbo, true, ui.AlAncho(ancho, texto),
+	d = ui.Confirmacion(titulo, a.v.Traduce("ui.cancel"), verbo, peligro, ui.AlAncho(ancho, texto),
 		func() { d.Cerrar() }, func() { d.Cerrar(); alAceptar() })
 	d.RotuloCerrar = a.v.Traduce("ui.close")
 	d.Mostrar(a.w.Canvas())
@@ -860,6 +904,9 @@ func (a *App) pedirComentarios(mas bool) {
 				a.ver.cursorCom = sig
 			default:
 				a.ver.comentarios, a.ver.cursorCom, a.ver.errorCargaCom, a.ver.errorCom = cs, sig, false, ""
+			}
+			if err == nil {
+				a.traerMasComentarios()
 			}
 			a.pintar()
 		})

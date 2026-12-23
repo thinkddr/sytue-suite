@@ -15,6 +15,7 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import type { MeProfile } from '../lib/admin.js';
@@ -27,6 +28,9 @@ function Inner({ name: initialName, email, t }: { name: string; email: string; t
   const [name, setName] = useState(initialName);
   const [saved, setSaved] = useState(initialName);
   const [saving, setSaving] = useState(false);
+  // Con la sesión caída, guardar no es «No se pudo guardar»: es volver a entrar, en otra
+  // pestaña para no perder lo escrito (useSesionCaida).
+  const sesion = useSesionCaida();
 
   const trimmed = name.trim();
   const invalid = trimmed.length === 0 || trimmed.length > MAX;
@@ -36,11 +40,12 @@ function Inner({ name: initialName, email, t }: { name: string; email: string; t
     if (invalid || !dirty || saving) return;
     setSaving(true);
     try {
-      const res = await fetch('/api/me/profile', {
+      const res = await sesion.mandar('/api/me/profile', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: trimmed }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const profile = (await res.json()) as MeProfile;
       setName(profile.name);
@@ -86,6 +91,7 @@ function Inner({ name: initialName, email, t }: { name: string; email: string; t
           <Input id="profile-email" value={email} disabled />
           <p class="text-text-muted text-xs">{t('profile.emailHint')}</p>
         </div>
+        {sesion.aviso}
         <div class="flex">
           <Button
             variant="primary"

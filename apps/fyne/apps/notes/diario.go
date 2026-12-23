@@ -498,7 +498,9 @@ func (p *Pantalla) cabeceraDiaria(v tema.Variante, interior float32, acciones []
 	dias = append(dias, enVozBajaTodos(acciones)...)
 	var navegacion fyne.CanvasObject
 	if p.anchoVentana() < ui.CorteSM {
-		navegacion = ui.AlAnchoFluido(interior, container.New(ui.FilaAuto{Hueco: tema.Espacio(0.5), Partir: true, SaltoFila: tema.Espacio(1)}, dias...))
+		// Al principio de su línea: `.notes-day-nav` no lleva `ml-auto`, y sola en la
+		// línea que parte `justify-between` la deja al principio.
+		navegacion = ui.AlAnchoFluido(interior, container.New(ui.FilaAuto{Hueco: tema.Espacio(0.5), Derecha: len(dias), Partir: true, SaltoFila: tema.Espacio(1)}, dias...))
 	} else {
 		navegacion = container.New(filaCentro{hueco: tema.Espacio(0.5)}, dias...)
 	}
@@ -882,5 +884,5 @@ func (p *Pantalla) menuPlantillas() *ui.Menu {
 			})
 		}))
 	}
-	return ui.NuevoMenu(items...)
+	return ui.NuevoMenu(append(items, p.entradasPlantillas()...)...)
 }

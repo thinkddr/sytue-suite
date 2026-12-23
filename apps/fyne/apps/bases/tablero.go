@@ -5,6 +5,7 @@ package bases
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -64,13 +65,10 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 			nombres[i] = p.t("board.noValue")
 		}
 	}
-	// Lo que una tarjeta enseña bajo su nombre: otros dos campos con valor.
-	otros := make([]api.BasesField, 0, len(b.Campos))
-	for _, c := range b.Campos {
-		if c.ID != agrupar.ID && c.Kind != api.BasesKindLink && c.Kind != api.BasesKindCheckbox {
-			otros = append(otros, c)
-		}
-	}
+	que := b.camposDeTarjeta(agrupar.ID)
+	rec := &b.tablaRec
+	sumables := camposSumables(b.Campos)
+	suma := indiceDe(sumables, rec.Suma[b.VistaID])
 	columnas := make([]fyne.CanvasObject, len(cols))
 	arrastre := &arrastreTablero{p: p, campo: agrupar, columnas: columnas}
 	arrastre.valores = make([]string, len(cols))
@@ -88,16 +86,31 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 	fondoColumna.A /= 2
 	for i, col := range cols {
 		arrastre.valores[i] = col.valor
+		plegada := slices.Contains(rec.Plegadas[b.VistaID], col.valor)
 		hijos := make([]fyne.CanvasObject, 0, 1+len(col.registros))
-		hijos = append(hijos, container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2, Partir: true, SaltoFila: tema.Espacio(1)},
+		hijos = append(hijos, container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 1},
 			ui.NuevaInsignia(nombres[i], tonoDeOpcion(agrupar, col.valor)),
-			contadorColumnaTablero(len(col.registros), v)))
+			contadorColumnaTablero(len(col.registros), v), p.botonPlegarColumna(col.valor, nombres[i], plegada)))
+		if plegada {
+			// Sigue siendo una columna: se puede soltar una tarjeta en ella. La web la deja en
+			// una tira con el nombre en vertical; Fyne no gira el texto, así que se queda en
+			// su cabecera.
+			arrastre.aros[i] = aroDeColumna(v)
+			columnas[i] = container.New(anchoFijo{Ancho: anchoPlegada},
+				container.NewStack(caja(fondoColumna, tema.RadioLG, margenTablero, v, hijos[0]), arrastre.aros[i]))
+			continue
+		}
+		if suma >= 0 {
+			c := sumables[suma]
+			hijos = append(hijos, ui.NuevoRotulo(p.t("summary.sum", i18n.Vars{"value": cifra(c, sumaDe(c.ID, col.registros), p.tr.Locale())}),
+				tema.TextoXS, ui.Normal, "text-muted"))
+		}
 		for _, r := range col.registros {
 			var asa *ui.AsaArrastre
 			if puedeEditar {
 				asa = arrastre.asa(r, i)
 			}
-			hijos = append(hijos, p.tarjetaDeTablero(v, r, agrupar, otros, nombres, i, puedeEditar, asa, tarjetaAncho))
+			hijos = append(hijos, p.tarjetaDeTablero(v, r, agrupar, que, nombres, i, puedeEditar, asa, tarjetaAncho))
 		}
 		if puedeEditar {
 			if len(col.registros) == 0 {
@@ -109,9 +122,7 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 			anadir.Rotulo = p.t("board.addIn", i18n.Vars{"name": nombres[i]})
 			hijos = append(hijos, container.New(ui.Fila{}, anadir))
 		}
-		aro := canvas.NewRectangle(color.NRGBA{})
-		aro.StrokeColor, aro.StrokeWidth, aro.CornerRadius = tema.Color("indicator", v), tema.AnilloFoco, tema.RadioLG
-		aro.Hide()
+		aro := aroDeColumna(v)
 		arrastre.aros[i] = aro
 		columnas[i] = container.New(anchoFijo{Ancho: colAncho},
 			container.NewStack(caja(fondoColumna, tema.RadioLG, margenTablero, v, container.New(ui.Columna{Hueco: tema.Espacio(3)}, hijos...)), aro))
@@ -129,6 +140,9 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 	if !puedeEditar {
 		hijos = append(hijos, ui.NuevoRotulo(p.t("grid.readOnly"), tema.TextoXS, ui.Normal, "text-muted"))
 	}
+	if len(sumables) > 0 {
+		hijos = append(hijos, p.sumaDeTablero(sumables, suma))
+	}
 	hijos = append(hijos, lado)
 	// Las ventanas de registros son las de la rejilla: el tablero pinta lo que hay en memoria.
 	pie := []fyne.CanvasObject{}
@@ -144,6 +158,88 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...)
 }
 
+// anchoPlegada es una columna plegada: su opción, cuántas tarjetas tiene y desplegarla.
+const anchoPlegada = 10 * tema.Rem
+
+// aroDeColumna es el recuadro de la columna sobre la que se arrastra una tarjeta.
+func aroDeColumna(v tema.Variante) *canvas.Rectangle {
+	aro := canvas.NewRectangle(color.NRGBA{})
+	aro.StrokeColor, aro.StrokeWidth, aro.CornerRadius = tema.Color("indicator", v), tema.AnilloFoco, tema.RadioLG
+	aro.Hide()
+	return aro
+}
+
+func (p *Pantalla) botonPlegarColumna(valor, nombre string, plegada bool) *ui.BotonIcono {
+	icono, clave := iconos.ChevronIzquierda, "board.fold"
+	if plegada {
+		icono, clave = iconos.ChevronDerecha, "board.unfold"
+	}
+	x := ui.NuevoBotonIcono(icono, p.t(clave, i18n.Vars{"name": nombre}), func() { p.plegar(valor) })
+	x.Lado = ui.SueloTactil(ui.LadoIconoSM)
+	return x
+}
+
+// sumaDeTablero elige el campo que suma cada columna. Es de quien mira y suma las tarjetas
+// CARGADAS: si quedan más, se dice.
+func (p *Pantalla) sumaDeTablero(sumables []api.BasesField, elegida int) fyne.CanvasObject {
+	b := p.abierta
+	rotulos := append(make([]string, 0, 1+len(sumables)), p.t("board.noSum"))
+	for _, c := range sumables {
+		rotulos = append(rotulos, p.t("chart.sumOf", i18n.Vars{"name": c.Name}))
+	}
+	s := ui.NuevoSelector(rotulos, func(i int) {
+		id := ""
+		if i > 0 {
+			id = sumables[i-1].ID
+		}
+		b.tablaRec.Suma = conEntrada(b.tablaRec.Suma, b.VistaID, id, id != "")
+		p.guardarTabla()
+	})
+	s.Rotulo, s.Elegida = p.t("board.sum"), elegida+1
+	for _, r := range rotulos {
+		s.Ancho = min(max(s.Ancho, ui.Medir(r, tema.TextoBase, ui.Normal).Width+3.5*tema.Rem), p.anchoContenido())
+	}
+	hijos := []fyne.CanvasObject{s}
+	if elegida >= 0 && (b.vent.siguiente != "" || b.vent.primera > 0) {
+		hijos = append(hijos, ui.NuevoRotulo(p.t("grid.partialLoaded"), tema.TextoXS, ui.Normal, "text-muted"))
+	}
+	return container.New(ui.Flujo{Hueco: tema.Espacio(2), Ancho: p.anchoContenido()}, hijos...)
+}
+
+// loDeTarjeta es lo que una tarjeta (tablero o galería) enseña bajo el nombre: los campos
+// que ha elegido la vista, en su orden, o los dos primeros con valor si no ha elegido
+// ninguno.
+type loDeTarjeta struct {
+	campos   []api.BasesField
+	elegidos bool
+}
+
+// camposDeTarjeta es lo de las tarjetas de la vista que se mira; `sin` es el campo por el
+// que agrupa el tablero, que ya lo dice la columna.
+func (b *Base) camposDeTarjeta(sin string) loDeTarjeta {
+	if v := b.vista(); v != nil && len(v.Config.Fields) > 0 {
+		return loDeTarjeta{camposVisibles(b.Campos, v.Config.Fields), true}
+	}
+	return loDeTarjeta{campos: slices.DeleteFunc(slices.Clone(b.Campos), func(c api.BasesField) bool {
+		return c.ID == sin || c.Kind == api.BasesKindLink || c.Kind == api.BasesKindCheckbox || c.Kind == api.BasesKindAttachment
+	})}
+}
+
+// lineasDeTarjeta son esos campos en un registro. Uno sin valor no ocupa sitio.
+func (p *Pantalla) lineasDeTarjeta(r api.BasesRecord, que loDeTarjeta, ancho float32, v tema.Variante) []fyne.CanvasObject {
+	var out []fyne.CanvasObject
+	for _, c := range que.campos {
+		if texto := textoDeCelda(r, c, p.abierta.etiquetas, p.tr.Locale()); texto != "" {
+			out = append(out, ui.NuevoParrafo(c.Name+": "+texto, tema.TextoXS, ui.Normal, "text-muted", v).A(ancho).Recortado(1))
+		}
+	}
+	if !que.elegidos {
+		// Como la web (`.slice(1, 3)`): el primero con valor suele ser el propio nombre.
+		out = out[min(len(out), 1):min(len(out), 3)]
+	}
+	return out
+}
+
 // contadorColumnaTablero es la etiqueta numérica compacta junto al título de la columna.
 func contadorColumnaTablero(n int, v tema.Variante) fyne.CanvasObject {
 	r := canvas.NewRectangle(tema.Color("surface", v))
@@ -155,7 +251,7 @@ func contadorColumnaTablero(n int, v tema.Variante) fyne.CanvasObject {
 // tarjetaDeTablero es la tarjeta de un registro: su nombre, que se pulsa para abrir la
 // ficha, dos campos más y el menú «⋯» con «Abrir» y, si se puede editar, «Mover a» cada
 // una de las otras columnas.
-func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar api.BasesField, otros []api.BasesField, columnas []string, actual int, puedeEditar bool, asa *ui.AsaArrastre, interior float32) fyne.CanvasObject {
+func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar api.BasesField, que loDeTarjeta, columnas []string, actual int, puedeEditar bool, asa *ui.AsaArrastre, interior float32) fyne.CanvasObject {
 	b := p.abierta
 	nombre := etiquetaDeRegistro(b.Campos, r)
 	abrir := func() { p.abrirRegistro(r, false) }
@@ -185,22 +281,7 @@ func (p *Pantalla) tarjetaDeTablero(v tema.Variante, r api.BasesRecord, agrupar 
 	if quienes := p.enTarjeta(b, r.ID); len(quienes) > 0 {
 		hijos = append(hijos, etiquetaPresentes(p.t("rt.inCell", i18n.Vars{"names": strings.Join(quienes, ", ")}), v))
 	}
-	// Como la web (`.slice(1, 3)`): el primero con valor suele ser el propio nombre.
-	conValor := 0
-	for _, c := range otros {
-		texto := textoVisible(c, r.Data[c.ID], p.tr.Locale())
-		if texto == "" {
-			continue
-		}
-		conValor++
-		if conValor == 1 {
-			continue
-		}
-		if conValor > 3 {
-			break
-		}
-		hijos = append(hijos, ui.NuevoParrafo(c.Name+": "+texto, tema.TextoXS, ui.Normal, "text-muted", v).A(interior).Recortado(1))
-	}
+	hijos = append(hijos, p.lineasDeTarjeta(r, que, interior, v)...)
 	return caja(tema.Color("surface", v), tema.RadioMD, margenTablero, v, container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...))
 }
 

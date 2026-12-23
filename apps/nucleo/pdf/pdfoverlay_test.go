@@ -12,6 +12,8 @@
 package pdf
 
 import (
+	"fmt"
+	"image"
 	"strings"
 	"testing"
 )
@@ -165,77 +167,146 @@ func TestCapaSinTextoFalla(t *testing.T) {
 }
 
 func TestCapaConservaLaFuenteOriginal(t *testing.T) {
-	// El recurso de la capa se llama /SytueCapaF a propósito: si reutilizara /F1
-	// —que es lo que usa cualquier documento— cambiaría la fuente del texto
-	// original, y eso reescribe el documento sin decirlo.
+	// La letra de la capa va en su propio formulario: en los recursos de la página podría
+	// llamarse como la del texto original, o como la de otra capa.
 	doc := docDePrueba(t, "texto con su fuente")
 	datos, err := EncabezadoPiePDF(doc, "pie", CapaInferiorCen)
 	if err != nil {
 		t.Fatalf("EncabezadoPiePDF: %v", err)
 	}
-	s := string(datos)
-	if !strings.Contains(s, "/SytueCapaF") {
-		t.Error("la capa no declara su propia fuente")
-	}
-	d2, err := LeerPDF(datos)
-	if err != nil {
-		t.Fatalf("releer: %v", err)
-	}
+	d2 := reabrir(t, datos)
 	p, _ := d2.Pagina(0)
-	rec, ok := d2.resolver(p.dict["Resources"]).(pdfDict)
+	rec, _ := d2.resolver(p.dict["Resources"]).(pdfDict)
+	fuentes, _ := d2.resolver(rec["Font"]).(pdfDict)
+	if fuentes["F1"] == nil || fuentes[letraDeCapa] != nil {
+		t.Errorf("las fuentes de la página: %v; tenía F1 y no la de la capa", fuentes)
+	}
+	xobjetos, _ := d2.resolver(rec["XObject"]).(pdfDict)
+	forma, ok := d2.resolver(xobjetos["SytueCapa"]).(*pdfStream)
 	if !ok {
-		t.Fatal("la página no tiene /Resources")
+		t.Fatalf("la página no llama a la capa: %v", rec)
 	}
-	fuentes, ok := d2.resolver(rec["Font"]).(pdfDict)
-	if !ok {
-		t.Fatal("la página no tiene fuentes")
-	}
-	if _, hay := fuentes["SytueCapaF"]; !hay {
-		t.Error("la fuente de la capa no llegó a /Resources: el texto no se pintaría")
-	}
-	if _, hay := fuentes["F1"]; !hay {
-		t.Error("se perdió la fuente original F1 al inyectar la de la capa")
+	propios, _ := d2.resolver(forma.Dict["Resources"]).(pdfDict)
+	if letras, _ := d2.resolver(propios["Font"]).(pdfDict); letras[letraDeCapa] == nil {
+		t.Error("la capa no trae su fuente: el texto no se pintaría")
 	}
 }
 
-func TestCapaSobrePaginaRotadaUsaLasMedidasSinRotar(t *testing.T) {
-	// El visor aplica /Rotate DESPUÉS de dibujar, así que colocar el pie con las
-	// medidas ya rotadas lo sacaría del papel en una página apaisada.
-	doc := docDePrueba(t, "apaisada")
-	rotado, err := RotarPaginasPDF(doc, map[int]int{0: 90})
-	if err != nil {
-		t.Fatalf("RotarPaginasPDF: %v", err)
+// paginaEnBlanco es un PDF de una página vacía con esa caja y ese giro.
+func paginaEnBlanco(t *testing.T, caja string, giro int) *PDFDoc {
+	t.Helper()
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		fmt.Sprintf(`<< /Type /Page /Parent 2 0 R /MediaBox [%s] /Rotate %d /Contents 4 0 R >>`, caja, giro),
+		"<< /Length 0 >>\nstream\n\nendstream",
 	}
-	d2, err := LeerPDF(rotado)
-	if err != nil {
-		t.Fatalf("releer: %v", err)
-	}
-	datos, err := EncabezadoPiePDF(d2, "pie", CapaInferiorCen)
-	if err != nil {
-		t.Fatalf("EncabezadoPiePDF: %v", err)
-	}
-	d3, err := LeerPDF(datos)
-	if err != nil {
-		t.Fatalf("releer con capa: %v", err)
-	}
-	p, _ := d3.Pagina(0)
-	if p.Rotacion != 90 {
-		t.Errorf("se perdió la rotación: %d", p.Rotacion)
-	}
-	frags, err := d3.TextoDePagina(0)
-	if err != nil {
-		t.Fatalf("TextoDePagina: %v", err)
-	}
-	// El pie tiene que caer DENTRO del papel sin rotar (ancho×alto invertidos
-	// respecto a lo que devuelve la página ya rotada).
-	anchoSinRotar, altoSinRotar := p.Alto, p.Ancho
-	for _, f := range frags {
-		if !strings.Contains(f.Texto, "pie") {
-			continue
+	return reabrir(t, pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(objs)+1), objs))
+}
+
+// En una página girada la capa va sobre la hoja como se ve: lo mismo que en una
+// de esas medidas sin girar. Antes se ponía sobre la hoja sin girar, y en un
+// escaneo apaisado el número Bates salía de lado y por otro borde: las 65
+// páginas giradas del corpus.
+func TestCapaEnPaginaGiradaComoSeVe(t *testing.T) {
+	pintar := func(d *PDFDoc, capa CapaTexto) *image.RGBA {
+		datos, err := SuperponerTextoPDF(d, capa)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if f.X < 0 || f.X > anchoSinRotar || f.Y < 0 || f.Y > altoSinRotar {
-			t.Errorf("el pie cae fuera del papel: (%.0f, %.0f) en %0.f×%0.f",
-				f.X, f.Y, anchoSinRotar, altoSinRotar)
+		img, err := reabrir(t, datos).RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	for _, pos := range []PosicionCapa{CapaInferiorDer, CapaSuperiorCen, CapaDiagonal} {
+		capa := CapaTexto{Texto: "ACME-{pagina}", Posicion: pos}
+		quiero := pintar(paginaEnBlanco(t, "0 0 400 300", 0), capa)
+		for giro, caja := range map[int]string{90: "0 0 300 400", 180: "50 70 450 370", 270: "-20 30 280 430"} {
+			got := pintar(paginaEnBlanco(t, caja, giro), capa)
+			if got.Rect != quiero.Rect {
+				t.Fatalf("girada %d: mide %v, no %v", giro, got.Rect, quiero.Rect)
+			}
+			distintos := 0
+			for i := range got.Pix {
+				if d := int(got.Pix[i]) - int(quiero.Pix[i]); d > 40 || d < -40 {
+					distintos++
+				}
+			}
+			if distintos > 0 {
+				t.Errorf("%s, girada %d: %d muestras distintas de la página sin girar", pos, giro, distintos)
+			}
+		}
+	}
+}
+
+// Las lenguas de la UE y el hebreo se escriben y se leen; lo que la letra no
+// trae da un error que lo nombra. Antes, «?» y nadie lo decía.
+func TestCapaEnCualquierLenguaDeLaUE(t *testing.T) {
+	for _, texto := range []string{"ΕΜΠΙΣΤΕΥΤΙΚΟ", "ПОВЕРИТЕЛНО", "POUFNE — łódź", "Trúnaðarmál ő ű ħ", "סודי ביותר"} {
+		datos, err := EncabezadoPiePDF(docDePrueba(t, "cuerpo"), texto, CapaSuperiorCen)
+		if err != nil {
+			t.Fatalf("%s: %v", texto, err)
+		}
+		if got := textoDeTodasLasPaginas(t, datos)[0]; !strings.Contains(got, texto) {
+			t.Errorf("%q no se lee en la página: %q", texto, got)
+		}
+	}
+	if _, err := MarcaDeAguaPDF(docDePrueba(t, "x"), "سري 机密"); err == nil || !strings.Contains(err.Error(), "机") {
+		t.Errorf("lo que no se puede escribir debe decirse: %v", err)
+	}
+}
+
+// La marca de agua va a la medida de la hoja y centrada, y un encabezado largo se
+// achica para caber. La marca era siempre de 48 puntos: en un A4 no llegaba a la
+// quinta parte de la diagonal, y en un plano ni se veía.
+func TestTamanoDeLaCapa(t *testing.T) {
+	tinta := func(d *PDFDoc, capa CapaTexto) (image.Rectangle, image.Rectangle) {
+		datos, err := SuperponerTextoPDF(d, capa)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := reabrir(t, datos).RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		caja := image.Rectangle{Min: img.Rect.Max, Max: img.Rect.Min}
+		for y := range img.Rect.Dy() {
+			for x := range img.Rect.Dx() {
+				if img.RGBAAt(x, y).R < 200 {
+					caja = image.Rect(min(caja.Min.X, x), min(caja.Min.Y, y), max(caja.Max.X, x+1), max(caja.Max.Y, y+1))
+				}
+			}
+		}
+		return caja, img.Rect
+	}
+	for _, hoja := range []string{"0 0 595 842", "0 0 1684 1191", "0 0 150 150"} {
+		caja, papel := tinta(paginaEnBlanco(t, hoja, 0), CapaTexto{Texto: "BORRADOR", Posicion: CapaDiagonal})
+		if f := float64(caja.Dx()) / float64(papel.Dx()); f < 0.55 || f > 0.85 {
+			t.Errorf("hoja %s: la marca ocupa %.2f del ancho", hoja, f)
+		}
+		c, m := caja.Min.Add(caja.Max), papel.Max
+		if dx, dy := max(c.X-m.X, m.X-c.X), max(c.Y-m.Y, m.Y-c.Y); dx > 4+m.X/50 || dy > 4+m.Y/50 {
+			t.Errorf("hoja %s: la marca no está centrada: %v en %v", hoja, caja, papel)
+		}
+	}
+	largo := strings.Repeat("Documento de trabajo ", 9)
+	caja, papel := tinta(paginaEnBlanco(t, "0 0 595 842", 0), CapaTexto{Texto: largo, Posicion: CapaSuperiorCen})
+	if caja.Min.X < 34 || caja.Max.X > papel.Max.X-34 || caja.Dx() < 500 {
+		t.Errorf("el encabezado largo debe achicarse hasta caber entre los márgenes: %v", caja)
+	}
+}
+
+// Un lector de pantalla no debe leer la capa como contenido.
+func TestLaCapaEsUnArtefacto(t *testing.T) {
+	for pos, clase := range map[PosicionCapa]string{CapaDiagonal: "Watermark", CapaSuperiorIzq: "Header", CapaInferiorDer: "Footer"} {
+		datos, err := SuperponerTextoPDF(docDePrueba(t, "x"), CapaTexto{Texto: "capa", Posicion: pos})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(datos), "/Artifact <</Type /Pagination /Subtype /"+clase+">> BDC") {
+			t.Errorf("%s: no va marcada como artefacto", pos)
 		}
 	}
 }
@@ -243,5 +314,30 @@ func TestCapaSobrePaginaRotadaUsaLasMedidasSinRotar(t *testing.T) {
 func TestSuperponerSobreDocumentoSinPaginasFalla(t *testing.T) {
 	if _, err := SuperponerTextoPDF(&PDFDoc{}, CapaTexto{Texto: "x"}); err == nil {
 		t.Error("superponer sobre un documento sin páginas debería fallar")
+	}
+}
+
+// La capa se coloca desde la esquina de la caja. En una página con /MediaBox
+// [100 100 712 892] el número Bates iba a (540, 36), por debajo del papel: el
+// documento salía «numerado» sin que se viera ningún número.
+func TestBatesEnPaginaQueNoEmpiezaEnCero(t *testing.T) {
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [100 100 712 892] /Contents 4 0 R >>`,
+		"<< /Length 0 >>\nstream\n\nendstream",
+	}
+	d := reabrir(t, pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(objs)+1), objs))
+	datos, err := NumeracionBatesPDF(d, "EXP-", 1, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := reabrir(t, datos).RenderizarPaginaPNG(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Abajo a la derecha, dentro del margen de media pulgada.
+	if n := oscuros(t, raw, image.Rect(450, 740, 580, 760)); n < 50 {
+		t.Errorf("el número Bates no se ve abajo a la derecha (%d píxeles oscuros)", n)
 	}
 }

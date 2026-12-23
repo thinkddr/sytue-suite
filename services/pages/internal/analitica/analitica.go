@@ -9,18 +9,42 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
 
+// Punto es un día de la serie; At, la medianoche UTC de ese día.
+type Punto struct {
+	At        time.Time `json:"at"`
+	Pageviews int64     `json:"pageviews"`
+	Visitors  int64     `json:"visitors"`
+}
+
+// Fila es una línea de un desglose: una página o un sitio de procedencia.
+type Fila struct {
+	Value     string `json:"value"`
+	Pageviews int64  `json:"pageviews"`
+	Visitors  int64  `json:"visitors"`
+}
+
+// Resumen son los agregados de un periodo. From y To los pone Analytics: vacíos
+// significan que contesta una versión anterior, que solo daba los totales de los
+// últimos 30 días, y quien lo pinta no puede decir que son de otro periodo.
 type Resumen struct {
 	Totals struct {
 		Pageviews int64 `json:"pageviews"`
 		Visitors  int64 `json:"visitors"`
 	} `json:"totals"`
-	VisitorsAreDailySum bool `json:"visitors_are_daily_sum"`
+	VisitorsAreDailySum bool    `json:"visitors_are_daily_sum"`
+	From                string  `json:"from,omitempty"`
+	To                  string  `json:"to,omitempty"`
+	Points              []Punto `json:"points,omitempty"`
+	Pages               []Fila  `json:"pages,omitempty"`
+	Sources             []Fila  `json:"sources,omitempty"`
 }
 
 var allowlistPorDefecto = []string{"add_to_cart", "checkout", "order_paid", "form_sent"}
@@ -72,12 +96,20 @@ func (c *Cliente) Asegurar(ctx context.Context, tenant, host string) (string, er
 	return out.SiteID, nil
 }
 
-func (c *Cliente) Resumen(ctx context.Context, tenant, siteID string) (Resumen, error) {
+// Resumen pide los agregados de un sitio entre dos días, ambos incluidos.
+func (c *Cliente) Resumen(ctx context.Context, tenant, siteID string, desde, hasta time.Time) (Resumen, error) {
 	var out Resumen
-	if !c.Disponible() || siteID == "" {
+	if !c.Disponible() {
+		return out, errors.New("resumen de analítica: servicio sin configurar")
+	}
+	rango := url.Values{"from": {desde.Format(time.DateOnly)}, "to": {hasta.Format(time.DateOnly)}}
+	if siteID == "" {
+		// Un sitio que aún no se ha publicado no está dado de alta: cero visitas, y es verdad.
+		out.From, out.To = rango.Get("from"), rango.Get("to")
 		return out, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/internal/v1/sites/"+siteID+"/summary", http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		c.baseURL+"/internal/v1/sites/"+url.PathEscape(siteID)+"/summary?"+rango.Encode(), http.NoBody)
 	if err != nil {
 		return out, fmt.Errorf("crear resumen de analítica: %w", err)
 	}

@@ -96,10 +96,13 @@ export function real(o: Obj | undefined): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-/** Una página: su objeto y su /MediaBox (heredada si no la tiene), en puntos. */
+/** Una página: su objeto y lo que se ve de ella, en puntos y sin girar. */
 export interface PaginaPdf {
   n: number;
+  /** La /CropBox recortada a la /MediaBox, o la /MediaBox si no hay; heredadas. */
   caja: [number, number, number, number];
+  /** El /Rotate, normalizado a 0, 90, 180 o 270. */
+  rotacion: number;
 }
 
 /** A4 vertical, lo que dice la norma cuando no hay /MediaBox en ningún nivel. */
@@ -662,8 +665,8 @@ export class DocumentoPdf {
   }
 
   /**
-   * Las páginas en orden, con su /MediaBox (la heredada de /Pages si no tienen),
-   * para colocar una firma VISIBLE. Hasta `maximo`: un árbol mayor o con ciclos se
+   * Las páginas en orden, con su caja y su giro (los heredados de /Pages si no los
+   * traen), para colocar una firma VISIBLE como en el motor (`PDFDoc.Pagina`). Hasta `maximo`: un árbol mayor o con ciclos se
    * rechaza en vez de recorrerlo sin fin.
    */
   async paginas(maximo = 10000): Promise<PaginaPdf[]> {
@@ -671,31 +674,53 @@ export class DocumentoPdf {
     if (!esDict(raiz)) throw new ErrorPdf('ilegible', 'catálogo');
     const out: PaginaPdf[] = [];
     const vistos = new Set<number>();
-    const caja = async (d: Dict, heredada: PaginaPdf['caja']): Promise<PaginaPdf['caja']> => {
-      const mb = await this.resolver(d.get('MediaBox'));
+    type Caja = PaginaPdf['caja'];
+    interface Heredado {
+      media: Caja;
+      recorte: Caja | undefined;
+      giro: number;
+    }
+    const caja = async <T>(d: Dict, clave: string, heredada: T): Promise<Caja | T> => {
+      const mb = await this.resolver(d.get(clave));
       if (!Array.isArray(mb) || mb.length !== 4) return heredada;
       const v = await Promise.all(mb.map(async (x) => real(await this.resolver(x))));
       if (v.some((x) => x === undefined)) return heredada;
       const [a, b, c, e] = v as number[];
       return [Math.min(a!, c!), Math.min(b!, e!), Math.max(a!, c!), Math.max(b!, e!)];
     };
-    const recorrer = async (nodo: Obj | undefined, heredada: PaginaPdf['caja'], nivel: number) => {
+    const visible = ({ media: m, recorte: r }: Heredado): Caja => {
+      if (!r) return m;
+      const c: Caja = [
+        Math.max(m[0], r[0]),
+        Math.max(m[1], r[1]),
+        Math.min(m[2], r[2]),
+        Math.min(m[3], r[3]),
+      ];
+      // Un recorte que no toca la hoja no recorta nada.
+      return c[2] > c[0] && c[3] > c[1] ? c : m;
+    };
+    const recorrer = async (nodo: Obj | undefined, heredado: Heredado, nivel: number) => {
       if (!esRef(nodo) || nivel > 64 || vistos.has(nodo.n))
         throw new ErrorPdf('ilegible', 'árbol de páginas');
       vistos.add(nodo.n);
       const d = await this.resolver(nodo);
       if (!esDict(d)) throw new ErrorPdf('ilegible', 'árbol de páginas');
-      const propia = await caja(d, heredada);
+      const giro = real(await this.resolver(d.get('Rotate')));
+      const propio: Heredado = {
+        media: await caja(d, 'MediaBox', heredado.media),
+        recorte: await caja(d, 'CropBox', heredado.recorte),
+        giro: giro === undefined ? heredado.giro : (((Math.trunc(giro / 90) % 4) + 4) % 4) * 90,
+      };
       if (esNombre(d.get('Type'), 'Page') || !d.has('Kids')) {
         if (out.length >= maximo) throw new ErrorPdf('ilegible', 'demasiadas páginas');
-        out.push({ n: nodo.n, caja: propia });
+        out.push({ n: nodo.n, caja: visible(propio), rotacion: propio.giro });
         return;
       }
       const kids = await this.resolver(d.get('Kids'));
       if (!Array.isArray(kids)) throw new ErrorPdf('ilegible', 'árbol de páginas');
-      for (const k of kids) await recorrer(k, propia, nivel + 1);
+      for (const k of kids) await recorrer(k, propio, nivel + 1);
     };
-    await recorrer(raiz.get('Pages'), CAJA_POR_DEFECTO, 0);
+    await recorrer(raiz.get('Pages'), { media: CAJA_POR_DEFECTO, recorte: undefined, giro: 0 }, 0);
     if (out.length === 0) throw new ErrorPdf('ilegible', 'sin páginas');
     return out;
   }

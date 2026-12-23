@@ -109,6 +109,12 @@ type PanelLista struct {
 	AlIrABorrador func(Borrador)
 	AlDescartar   func(Borrador)
 
+	// DeRecordatorios lo hace el panel «Recordatorios»: pinta Recordatorios (recordar.go).
+	DeRecordatorios      bool
+	Recordatorios        []Recordatorio
+	AlIrARecordatorio    func(Recordatorio)
+	AlQuitarRecordatorio func(Recordatorio)
+
 	caja     *ui.Entrada
 	consulta string
 	fondo    *canvas.Rectangle
@@ -229,16 +235,10 @@ func (p *PanelLista) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 		cosas = append(cosas, p.cuerpoHilos(v)...)
 	case p.DeProgramados:
 		cosas = append(cosas, p.cuerpoProgramados(v)...)
-	case p.DeBorradores && len(p.Borradores) == 0:
-		vac := ui.NuevoVacio(t.T("drafts.empty", nil), "")
-		vac.Ilustracion = iconos.Pintar(iconos.VacioChat, v).A(LadoIlustracionBusqueda).Objeto()
-		cosas = append(cosas, vac)
+	case p.DeRecordatorios:
+		cosas = append(cosas, p.cuerpoRecordatorios(v)...)
 	case p.DeBorradores:
-		for i, b := range p.Borradores {
-			f := NuevaFilaBorrador(t, b, p.Canales[b.Canal], p.AlIrABorrador, p.AlDescartar)
-			f.Ultima = i == len(p.Borradores)-1
-			cosas = append(cosas, f)
-		}
+		cosas = append(cosas, p.cuerpoBorradores(v)...)
 	case p.Busqueda && !p.activa():
 		cosas = append(cosas, NuevoTextoCentrado(t.T("search.hint", nil)))
 	case p.Estado == SinPermiso && p.Busqueda:
@@ -268,6 +268,22 @@ func (p *PanelLista) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 	return container.NewVScroll(container.New(&columnaFluida{ancho: AnchoPanelDerecho}, cosas...))
 }
 
+// cuerpoBorradores son los borradores, o su vacío.
+func (p *PanelLista) cuerpoBorradores(v tema.Variante) []fyne.CanvasObject {
+	if len(p.Borradores) == 0 {
+		vac := ui.NuevoVacio(p.T.T("drafts.empty", nil), "")
+		vac.Ilustracion = iconos.Pintar(iconos.VacioChat, v).A(LadoIlustracionBusqueda).Objeto()
+		return []fyne.CanvasObject{vac}
+	}
+	out := make([]fyne.CanvasObject, 0, len(p.Borradores))
+	for i, b := range p.Borradores {
+		f := NuevaFilaBorrador(p.T, b, p.Canales[b.Canal], p.AlIrABorrador, p.AlDescartar)
+		f.Ultima = i == len(p.Borradores)-1
+		out = append(out, f)
+	}
+	return out
+}
+
 // medibleA es una fila cuyo alto depende del ancho: la que parte su texto en líneas.
 type medibleA interface{ altoA(ancho float32) float32 }
 
@@ -281,6 +297,9 @@ type columnaFluida struct{ ancho float32 }
 func (c *columnaFluida) alto(o fyne.CanvasObject, ancho float32) float32 {
 	if m, ok := o.(medibleA); ok && ancho > 0 {
 		return m.altoA(ancho)
+	}
+	if _, es := o.(*fyne.Container); es && ancho > 0 {
+		return ui.AltoA(o, ancho) // un párrafo con sus márgenes
 	}
 	return o.MinSize().Height
 }

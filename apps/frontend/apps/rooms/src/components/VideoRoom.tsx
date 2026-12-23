@@ -44,9 +44,18 @@ import {
 } from '../client/callMedia.js';
 import { ReanudacionLlamada } from '../client/reanudacion.js';
 import type { PreJoinChoice } from './PreJoin.js';
-import { ordenarPorProtagonista, protagonista, type ModoEscenario } from '../lib/escenario.js';
+import {
+  ordenarPorProtagonista,
+  protagonista,
+  sePuedeFijar,
+  type ModoEscenario,
+} from '../lib/escenario.js';
 import { pegaEsteVideo } from '../lib/pistas.js';
 import { ESPERA_MS, puedeEsconderse } from '../lib/controles.js';
+import { useLocal } from '../lib/local.js';
+import { CLAVE_AVISO_SILENCIADO, CLAVE_PULSAR_HABLAR, relojDeLlamada } from '../lib/enLlamada.js';
+import { useSilenciado } from '../client/useSilenciado.js';
+import { useTeclasDeLlamada } from '../client/useTeclasDeLlamada.js';
 import {
   REACCIONES,
   REACCION_MS,
@@ -148,6 +157,29 @@ async function aplicarDispositivos(room: Room, choice: PreJoinChoice): Promise<v
 
 /** Clave de `moderando` para la acción sobre TODOS (ninguna identidad la usa). */
 const TODOS = '\u0000todos';
+
+/** Una casilla del menú «Más» con la línea que dice qué hace. */
+function AjusteDeLlamada({
+  rotulo,
+  ayuda,
+  puesto,
+  onCambiar,
+}: {
+  rotulo: string;
+  ayuda: string;
+  puesto: boolean;
+  onCambiar: () => void;
+}): JSX.Element {
+  return (
+    <MenuItem role="menuitemcheckbox" aria-checked={puesto} onClick={onCambiar}>
+      <span class="w-56 min-w-0 flex-1">
+        <span class="block">{rotulo}</span>
+        <span class="sytue-meta block whitespace-normal">{ayuda}</span>
+      </span>
+      {puesto ? <Icon name="check" size={16} class="shrink-0" /> : null}
+    </MenuItem>
+  );
+}
 
 interface EncryptedCallResources {
   room: Room;
@@ -268,6 +300,19 @@ function EncryptedVideoRoom({
   const [micId, setMicId] = useState(choice.micId ?? '');
   const [camId, setCamId] = useState(choice.camId ?? '');
   const [pantallaCompleta, setPantallaCompleta] = useState(false);
+
+  // Lo que lleva la llamada, desde que se entró; una reconexión no lo pone a cero.
+  const [segundos, setSegundos] = useState(0);
+  const enLlamada = state === 'connected' || state === 'reconnecting';
+  const entradaRef = useRef(0);
+  useEffect(() => {
+    if (!enLlamada) return;
+    entradaRef.current ||= Date.now();
+    const contar = (): void => setSegundos(Math.floor((Date.now() - entradaRef.current) / 1000));
+    contar();
+    const reloj = window.setInterval(contar, 1000);
+    return () => window.clearInterval(reloj);
+  }, [enLlamada]);
 
   // --- Barra de controles al estilo Teams ---------------------------------
   //
@@ -848,8 +893,12 @@ function EncryptedVideoRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function toggleMic(): Promise<void> {
-    const next = !micOn;
+  // Lo ÚLTIMO que se pidió del micrófono. Abrirlo tarda —el permiso, el dispositivo—, y si
+  // entre medias se suelta la tecla de hablar no puede acabar abierto: se mira al terminar.
+  const micPedidoRef = useRef(choice.micOn);
+  async function ponerMicro(next: boolean): Promise<void> {
+    micPedidoRef.current = next;
+    if (!next) mediaChoiceRef.current.mic = false;
     const guard = encryptionRef.current?.publicationGuard();
     if (next && !guard?.()) return;
     // Activar el micro puede fallar sin permisos/dispositivo: no rompas la sala.
@@ -857,12 +906,16 @@ function EncryptedVideoRoom({
       if (next) {
         if (
           !(await enableAuthorizedMedia(
-            () => !!guard?.() && !!room.localParticipant.permissions?.canPublish,
+            () =>
+              micPedidoRef.current &&
+              !!guard?.() &&
+              !!room.localParticipant.permissions?.canPublish,
             (enabled) => room.localParticipant.setMicrophoneEnabled(enabled),
           ))
         )
           return;
       } else await room.localParticipant.setMicrophoneEnabled(false);
+      if (micPedidoRef.current !== next) return;
       setMicOn(next);
       mediaChoiceRef.current.mic = next;
     } catch {
@@ -870,6 +923,7 @@ function EncryptedVideoRoom({
       mediaChoiceRef.current.mic = false;
     }
   }
+  const toggleMic = (): Promise<void> => ponerMicro(!micOn);
 
   async function toggleCam(): Promise<void> {
     const next = !camOn;
@@ -1030,6 +1084,27 @@ function EncryptedVideoRoom({
     }
   }
 
+  // --- Teclado: M, V, H y, si se ha pedido, hablar mientras se mantiene Espacio ---
+  const [avisoSilenciado, setAvisoSilenciado] = useLocal(CLAVE_AVISO_SILENCIADO, true);
+  const [pulsarHablar, setPulsarHablar] = useLocal(CLAVE_PULSAR_HABLAR, false);
+  const [hablandoConTecla, setHablandoConTecla] = useState(false);
+  useTeclasDeLlamada(state === 'connected', {
+    micro: () => void toggleMic(),
+    camara: () => void toggleCam(),
+    mano: () => void alternarMano(),
+    hablar: (si) => {
+      setHablandoConTecla(si);
+      void ponerMicro(si);
+    },
+    puedeHablar: () => pulsarHablar && !micPedidoRef.current,
+  });
+
+  const estasSilenciado = useSilenciado(
+    avisoSilenciado && state === 'connected' && !micOn && !hablandoConTecla,
+    () =>
+      room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack,
+  );
+
   async function reaccionar(emoji: Reaccion): Promise<void> {
     if (!encryptionRef.current?.ready || !room.localParticipant.permissions?.canPublishData) return;
     setMenuReaccion(false);
@@ -1173,9 +1248,14 @@ function EncryptedVideoRoom({
           {roomTitle}
         </span>
         {/* El aforo solo tiene sentido con la conexión establecida. */}
-        {state === 'connected' || state === 'reconnecting' ? (
+        {enLlamada ? (
           <span class="shrink-0 text-sm text-neutral-400 tabular-nums">
             · {t('meet.inRoom', { count: tiles.length })}
+            <span class="sr-only">. {t('meet.elapsed')}:</span>
+            <span aria-hidden="true"> ·</span>{' '}
+            <time dateTime={`PT${segundos}S`} title={t('meet.elapsed')}>
+              {relojDeLlamada(segundos)}
+            </time>
           </span>
         ) : null}
         <span
@@ -1304,19 +1384,22 @@ function EncryptedVideoRoom({
                     {/* Fijar: botón de verdad y no un clic sobre el tile, que no
                         se alcanza con el teclado ni lo anuncia un lector. Solo
                         aparece al pasar por encima o al enfocarlo, salvo cuando ya
-                        está fijado —entonces tiene que verse para poder soltarlo—. */}
-                    <button
-                      type="button"
-                      onClick={() => alternarFijado(tile.id)}
-                      aria-pressed={fijado === tile.id}
-                      title={fijado === tile.id ? t('meet.unpin') : t('meet.pin')}
-                      aria-label={`${fijado === tile.id ? t('meet.unpin') : t('meet.pin')}: ${tile.name}`}
-                      class={`sytue-focus-ring bg-neutral-1000/70 text-neutral-0 rounded-control absolute top-2 right-2 z-20 px-2 py-1 text-xs font-medium ${
-                        fijado === tile.id ? 'flex' : 'hidden group-hover:flex focus-visible:flex'
-                      }`}
-                    >
-                      {fijado === tile.id ? t('meet.unpin') : t('meet.pin')}
-                    </button>
+                        está fijado —entonces tiene que verse para poder soltarlo—.
+                        Sin nadie más en la sala no sale: no hay a quién fijar. */}
+                    {sePuedeFijar(tiles.length) ? (
+                      <button
+                        type="button"
+                        onClick={() => alternarFijado(tile.id)}
+                        aria-pressed={fijado === tile.id}
+                        title={fijado === tile.id ? t('meet.unpin') : t('meet.pin')}
+                        aria-label={`${fijado === tile.id ? t('meet.unpin') : t('meet.pin')}: ${tile.name}`}
+                        class={`sytue-focus-ring bg-neutral-1000/70 text-neutral-0 rounded-control absolute top-2 right-2 z-20 px-2 py-1 text-xs font-medium ${
+                          fijado === tile.id ? 'flex' : 'hidden group-hover:flex focus-visible:flex'
+                        }`}
+                      >
+                        {fijado === tile.id ? t('meet.unpin') : t('meet.pin')}
+                      </button>
+                    ) : null}
                     <span
                       class="bg-neutral-1000/70 text-neutral-0 absolute bottom-2 left-2 z-10 max-w-[calc(100%-1rem)] truncate rounded-sm px-2 py-0.5 text-xs font-medium"
                       title={tile.name}
@@ -1371,6 +1454,27 @@ function EncryptedVideoRoom({
         </div>
       )}
 
+      {/* «Estás silenciado» y «mantén Espacio»: encima de la barra, que es donde se
+          arregla. El primero ofrece abrir el micrófono; no lo abre solo. */}
+      <div
+        class="pointer-events-none absolute inset-x-0 bottom-20 z-20 flex justify-center px-4"
+        role="status"
+      >
+        {estasSilenciado ? (
+          <div class="border-neutral-0/10 text-neutral-0 pointer-events-auto flex max-w-full items-center gap-3 rounded-lg border bg-neutral-900 px-3 py-2 text-sm shadow-[var(--shadow-lg)]">
+            <Icon name="microfonoOff" size={16} class="shrink-0" />
+            <span class="min-w-0">{t('meet.mutedSpeaking')}</span>
+            <Button size="sm" onClick={() => void ponerMicro(true)}>
+              {t('meet.unmuteMic')}
+            </Button>
+          </div>
+        ) : hablandoConTecla && micOn ? (
+          <span class="bg-primary text-on-primary rounded-lg px-3 py-2 text-sm font-semibold">
+            {t('meet.speaking')}
+          </span>
+        ) : null}
+      </div>
+
       {/* Controles flotantes centrados sobre el escenario. Superficie OPACA y radio
           `lg`: el vidrio esmerilado no existe en el resto de la suite, y con la fila
           envuelta en dos líneas un radio de 999px hincha la barra. */}
@@ -1410,7 +1514,8 @@ function EncryptedVideoRoom({
           disabled={state !== 'connected'}
           onClick={() => void toggleMic()}
           aria-label={micOn ? t('meet.muteMic') : t('meet.unmuteMic')}
-          title={micOn ? t('meet.muteMic') : t('meet.unmuteMic')}
+          aria-keyshortcuts="M"
+          title={`${micOn ? t('meet.muteMic') : t('meet.unmuteMic')} (M)`}
         >
           {/* El icono CAMBIA al silenciar, no solo el color: sobre vídeo oscuro
               el color no siempre contrasta, y el estado tiene que leerse igual
@@ -1424,7 +1529,8 @@ function EncryptedVideoRoom({
           disabled={state !== 'connected'}
           onClick={() => void toggleCam()}
           aria-label={camOn ? t('meet.cameraOff') : t('meet.cameraOn')}
-          title={camOn ? t('meet.cameraOff') : t('meet.cameraOn')}
+          aria-keyshortcuts="V"
+          title={`${camOn ? t('meet.cameraOff') : t('meet.cameraOn')} (V)`}
         >
           <Icon name="camera" size={18} />
         </Button>
@@ -1557,7 +1663,12 @@ function EncryptedVideoRoom({
             disabled={state !== 'connected' || !room.localParticipant.permissions?.canPublishData}
             onClick={() => void alternarMano()}
           >
-            {manoAlzada ? t('meet.lowerHand') : t('meet.raiseHand')}
+            <span class="min-w-0 flex-1">
+              {manoAlzada ? t('meet.lowerHand') : t('meet.raiseHand')}
+            </span>
+            <span class="sytue-meta" aria-hidden="true">
+              H
+            </span>
           </MenuItem>
           {chat ? (
             <MenuItem
@@ -1589,6 +1700,20 @@ function EncryptedVideoRoom({
           <MenuItem onClick={() => void alternarPantallaCompleta()}>
             {pantallaCompleta ? t('meet.exitFullscreen') : t('meet.fullscreen')}
           </MenuItem>
+          <MenuSeparator />
+          {/* Los dos ajustes del micrófono, de este dispositivo. Cada uno dice qué hace. */}
+          <AjusteDeLlamada
+            rotulo={t('meet.pushToTalk')}
+            ayuda={t('meet.pushToTalkHelp')}
+            puesto={pulsarHablar}
+            onCambiar={() => setPulsarHablar(!pulsarHablar)}
+          />
+          <AjusteDeLlamada
+            rotulo={t('meet.mutedNotice')}
+            ayuda={t('meet.mutedNoticeHelp')}
+            puesto={avisoSilenciado}
+            onCambiar={() => setAvisoSilenciado(!avisoSilenciado)}
+          />
           {/* Lo de moderar cierra el menú: son las acciones con consecuencias
               para los demás, y separarlas evita el resbalón desde «grabar». */}
           {canModerate ? <MenuSeparator /> : null}

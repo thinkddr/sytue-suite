@@ -209,7 +209,7 @@ func TestDriveVaciarSigueConElTextoComun(t *testing.T) {
 	if cuerpo, casilla := textosDeConfirmacion(t, enseñado); cuerpo != "vault.emptyBody" || casilla != "vault.emptyUnderstood" {
 		t.Fatalf("la app Drive no vacía con el texto común: cuerpo %q, casilla %q", cuerpo, casilla)
 	}
-	aviso, cuerpo, casilla := textosVaciarPuerta(t, "drive")
+	aviso, cuerpo, casilla := textosVaciarPuerta(t, "drive", nil)
 	if aviso != "vault.failed" || cuerpo != "vault.emptyBody" || casilla != "vault.emptyUnderstood" {
 		t.Fatalf("la puerta del Drive no vacía con el texto común: aviso %q, cuerpo %q, casilla %q", aviso, cuerpo, casilla)
 	}
@@ -263,7 +263,7 @@ func TestDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
 	vaciados := 0
-	casillas, peligro := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "drive", func() { vaciados++ }, func() {}))
+	casillas, peligro := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, clavesVaciar("drive", false), func() { vaciados++ }, func() {}))
 	etiquetas := make([]string, 0, len(casillas))
 	for _, c := range casillas {
 		etiquetas = append(etiquetas, c.Etiqueta)
@@ -291,7 +291,7 @@ func TestDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
 	if vaciados != 1 {
 		t.Fatalf("con las dos casillas no vació: %d", vaciados)
 	}
-	correo, _ := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, "mail", func() {}, func() {}))
+	correo, _ := casillasDeConfirmacion(t, confirmacionVaciar(func(k string) string { return k }, clavesVaciar("mail", false), func() {}, func() {}))
 	if len(correo) != 1 {
 		t.Fatalf("Mail no suelta ninguna fuente y pide %d casillas", len(correo))
 	}

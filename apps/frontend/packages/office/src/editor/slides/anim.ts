@@ -28,6 +28,7 @@ import type {
   SlideAnimType,
   SlideBox,
 } from '../types';
+import { duracionDe, retardoDe } from './estilo';
 
 /* ---------- Catálogo de efectos (fuente única de validez + categoría) ---------- */
 
@@ -87,6 +88,10 @@ const coerceAnim = (raw: SlideAnim): SlideAnim => {
   // Los puntos solo tienen sentido en la trayectoria personalizada; los tipos
   // predefinidos derivan su geometría (motionPoints), así que se descartan.
   if (raw.type === 'motion-custom') anim.points = sanitizeMotionPoints(raw.points);
+  const dur = duracionDe(raw);
+  const delay = retardoDe(raw);
+  if (dur !== undefined) anim.dur = dur;
+  if (delay > 0) anim.delay = delay;
   return anim;
 };
 
@@ -166,7 +171,8 @@ export const migrateSlide = (slide: Slide): Slide => ({
 
 /* ---------- Plan de reproducción (pasos por disparador) ---------- */
 
-/** Milisegundos de escalón entre anims 'after' dentro de un mismo paso. */
+/** Milisegundos de escalón entre anims 'after' dentro de un mismo paso, si la anterior no
+ *  fija cuánto dura. */
 const STAGGER_MS = 260;
 
 /** Una anim colocada en el tiempo de reproducción. */
@@ -178,7 +184,7 @@ export interface PlannedAnim {
   category: SlideAnimCategory;
   /** Clic (paso) 1..N en que se dispara. */
   step: number;
-  /** Retardo dentro del paso (las 'after' se escalonan). */
+  /** Retardo dentro del paso: el de las 'after', que se escalonan, y el suyo propio. */
   delayMs: number;
 }
 
@@ -187,23 +193,30 @@ export interface PlannedAnim {
 export const slidePlan = (slide: Slide): PlannedAnim[] => {
   const seq = entriesOf(slide.boxes).sort((a, b) => a.anim.order - b.anim.order);
   let step = 0;
-  let afterInStep = 0;
+  // Cuándo empieza el grupo en curso y cuánto dura, en ms desde el clic. Sin duración ni
+  // retardo propios un grupo dura el escalón, y quien no los usa ve lo de siempre.
+  let inicio = 0;
+  let dura = 0;
   return seq.map((e, i) => {
     const trigger = e.anim.trigger ?? 'click';
     if (i === 0 || trigger === 'click') {
       step += 1;
-      afterInStep = 0;
+      inicio = 0;
+      dura = 0;
     } else if (trigger === 'after') {
-      afterInStep += 1;
+      inicio += dura;
+      dura = 0;
     }
-    // 'with' hereda el paso y el retardo de la anim anterior (se reproducen juntas).
+    const retardo = retardoDe(e.anim);
+    dura = Math.max(dura, retardo + (duracionDe(e.anim) ?? STAGGER_MS));
+    // 'with' hereda el paso y el inicio de la anim anterior (se reproducen juntas).
     return {
       boxId: e.boxId,
       index: e.index,
       anim: e.anim,
       category: animCategory(e.anim.type),
       step,
-      delayMs: afterInStep * STAGGER_MS,
+      delayMs: inicio + retardo,
     };
   });
 };

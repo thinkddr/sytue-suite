@@ -106,6 +106,18 @@ export function Shell({ user, hubBaseUrl, locale }: ShellProps) {
             locale={locale}
             cloud={cloud?.instance_id ?? null}
             onCloud={setCloud}
+            onFijada={(id) => {
+              const url = new URL(window.location.href);
+              for (const key of ['request', 'path', 'preview', 'file', 'mark'])
+                url.searchParams.delete(key);
+              url.searchParams.set('section', 'my');
+              // Por id, nunca por ruta: la ruta de la bóveda no sale en la dirección.
+              url.searchParams.set('folder', id);
+              window.history.replaceState(null, '', url);
+              setCloud(null);
+              setSection('my');
+              setNavigation((value) => value + 1);
+            }}
           />
         }
         // Sin `title`: cada vista trae su propio cabecero con el nombre de la sección

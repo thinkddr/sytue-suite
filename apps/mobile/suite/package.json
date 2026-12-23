@@ -1,13 +1,13 @@
 {
   "name": "@sytue/mobile",
   "version": "0.1.0",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "private": true,
   "description": "Apps moviles de Sytue (Capacitor 8, MIT). UN proyecto, DIEZ apps: cada producto se publica por separado (appId, nombre, icono y esquema propios) y se elige con SYTUE_APP (tabla en products.ts). A proposito FUERA del workspace Bun del frontend: solo necesita la CLI de Capacitor.",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=26.15.1 <27",
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -35,6 +35,7 @@
   "overrides": {
     "cross-spawn": "7.1.2",
     "css-what": "8.1.0",
+    "domutils": "4.1.2",
     "@capacitor/assets": {
       "@capacitor/cli": "8.7.1",
       "@trapezedev/project": "7.1.10",
@@ -44,7 +45,11 @@
     "brace-expansion": "5.0.12",
     "glob@13": "14.0.6",
     "minimatch": "11.0.10",
+    "plist": "5.2.2",
     "semver@7": "7.8.6",
     "uuid": "14.0.2"
+  },
+  "patchedDependencies": {
+    "plist@5.2.2": "patches/plist@5.2.2.patch"
   }
 }

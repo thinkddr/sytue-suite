@@ -31,7 +31,7 @@ import {
 } from './der';
 import { leerPkcs12 } from './pkcs12';
 import { DocumentoPdf, ErrorPdf, Lector, buscar, esCadena } from './pdfObjetos';
-import { firmarPdfConDetalle, verificarFirmas } from './pades';
+import { cabeEnWinAnsi, firmarPdfConDetalle, verificarFirmas, type RecuadroDeFirma } from './pades';
 import {
   ErrorSello,
   OID_SELLO,
@@ -41,7 +41,7 @@ import {
   selloDisponible,
 } from './sello';
 import { rectFirma } from '../firmaPosicion';
-import { motivoFirmaLocal } from './firmarEnBoveda';
+import { colocarFirma, motivoFirmaLocal } from './firmarEnBoveda';
 
 const CORPUS = new URL('../../../../../../nucleo/pdf/testdata/pdf/', import.meta.url);
 const P12 = new URL('../../../../../../../apps/nucleo/pkcs12/testdata/', import.meta.url);
@@ -259,6 +259,99 @@ test('firma visible: la página y el recuadro elegidos, con la apariencia del se
     expect(e).toBeInstanceOf(ErrorPdf);
     expect(motivoFirmaLocal(e)).toBe('pagina');
   }
+});
+
+test('en una página girada la firma cae donde se ve y sale derecha', async () => {
+  const id = await leerPkcs12(await leer(P12, 'moderno.p12'), 'secreta');
+  // Un A4 vertical con un /Rotate que hereda del árbol y un recorte propio.
+  const objetos = [
+    '<</Type /Catalog /Pages 2 0 R>>',
+    '<</Type /Pages /Kids [3 0 R] /Count 1 /Rotate -270 /MediaBox [0 0 595 842]>>',
+    '<</Type /Page /Parent 2 0 R /CropBox [20 30 900 800]>>',
+  ];
+  let pdf = '%PDF-1.7\n';
+  const sitios = objetos.map((o, i) => {
+    const en = pdf.length;
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return `${String(en).padStart(10, '0')} 00000 n \n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 4\n0000000000 65535 f \n${sitios.join('')}trailer\n<</Size 4 /Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`;
+  const original = ascii(pdf);
+  const [pagina] = await (await DocumentoPdf.abrir(original)).paginas();
+  expect(pagina).toEqual({ n: 3, caja: [20, 30, 595, 800], rotacion: 90 });
+
+  const visible = await colocarFirma(original, {
+    pagina: 1,
+    posicion: 'abajoIzquierda',
+    trazos: [
+      [
+        [0, 0],
+        [480, 148],
+      ],
+    ],
+  });
+  expect(visible.rect).toEqual([465, 86, 539, 326]);
+  const r = await firmarPdfConDetalle(original, id, { fecha, visible });
+  const anexo = latin1(r.datos.subarray(original.length));
+  // La caja es la de la hoja como se ve, y la /Matrix la gira a su sitio.
+  expect(anexo).toContain('/BBox [0 0 240 74] /Matrix [0 1 -1 0 74 0]');
+  expect(anexo).toContain('0 74 m 240 0 l\nS');
+  expect(anexo).toContain('/MK <</R 90>>');
+  expect((await verificarFirmas(r.datos))[0]).toMatchObject({ integra: true, cubreTodo: true });
+});
+
+test('con el motor, el recuadro es el suyo; si falla, el de siempre', async () => {
+  const id = await leerPkcs12(await leer(P12, 'clasico.p12'), 'secreta');
+  const original = await leer(CORPUS, 'sin-firmas-flujos.pdf');
+  const [pagina] = await (await DocumentoPdf.abrir(original)).paginas();
+  const visible = { pagina: 1, rect: rectFirma('abajoIzquierda', pagina!.caja) };
+  const pedido: RecuadroDeFirma[] = [];
+  const r = await firmarPdfConDetalle(original, id, {
+    fecha,
+    nombre: 'Νίκος',
+    visible,
+    dibujar: async (q) => {
+      pedido.push(q);
+      return [
+        ascii(
+          `<</Type /XObject /Subtype /Form /BBox [0 0 1 1] /F ${q.primero + 1} 0 R /Length 3>>\nstream\nq Q\nendstream`,
+        ),
+        new Uint8Array([...ascii('<</Length 3>>\nstream\n'), 0, 200, 255, ...ascii('\nendstream')]),
+      ];
+    },
+  });
+  expect(pedido).toEqual([
+    {
+      nombre: 'Νίκος',
+      fecha,
+      rect: visible.rect,
+      trazos: [],
+      giro: 0,
+      primero: pedido[0]!.primero,
+    },
+  ]);
+  // Los dos objetos entran con su número y la tabla los encuentra, byte a byte.
+  const { primero } = pedido[0]!;
+  const doc = await DocumentoPdf.abrir(r.datos);
+  expect(doc.maxObjeto()).toBeGreaterThan(primero);
+  const anexo = latin1(r.datos.subarray(original.length));
+  expect(anexo).toContain(`/AP <</N ${primero} 0 R>>`);
+  expect(anexo).toContain(
+    `\n${primero + 1} 0 obj\n<</Length 3>>\nstream\n\u0000\u00c8\u00ff\nendstream`,
+  );
+  expect(anexo).not.toContain('Firmado por');
+  expect((await verificarFirmas(r.datos))[0]).toMatchObject({ integra: true, cubreTodo: true });
+
+  // Un motor que no llega a cargar no impide firmar.
+  const sin = await firmarPdfConDetalle(original, id, {
+    fecha,
+    visible,
+    dibujar: () => Promise.reject(new Error('sin red')),
+  });
+  expect(latin1(sin.datos)).toContain('(Firmado por EMPRESA DE PRUEBAS SL) Tj');
+  expect(cabeEnWinAnsi('Ana Pérez')).toBe(true);
+  expect(cabeEnWinAnsi('Łukasz')).toBe(false);
 });
 
 test('la firma invisible sigue siendo la de siempre (por defecto)', async () => {

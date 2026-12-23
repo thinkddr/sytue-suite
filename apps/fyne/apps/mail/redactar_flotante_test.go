@@ -52,3 +52,35 @@ func TestRedactarEsElMasFlotanteEnTodosLosAnchos(t *testing.T) {
 		t.Errorf("el «+» abrió el redactor %d veces", redactado)
 	}
 }
+
+// TestEnAjustesNoFlotaRedactar: en la página de Ajustes el «+» de «Redactar» no es la
+// acción de la pantalla y tapaba el último «Gestionar» de la columna (auditoría del
+// 2026-12-20, mail-escritorio-ajustes). En el teléfono la barra flotante ya se iba con
+// Ajustes; en escritorio, el «+» también (`!enAjustes` en MailApp.tsx).
+// VISTO EN ROJO (2026-12-20) con el «+» en todas las páginas.
+func TestEnAjustesNoFlotaRedactar(t *testing.T) {
+	tr := traductor(t)
+	p := NuevaPantalla(tr, "es")
+	w := test.NewTempWindow(t, p.Objeto())
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1280, 800))
+	var fab *ui.BotonFlotante
+	recorrer(w.Content(), func(o fyne.CanvasObject) {
+		if f, es := o.(*ui.BotonFlotante); es {
+			fab = f
+		}
+	})
+	if fab == nil || !fab.Visible() {
+		t.Fatal("a 1280, en la bandeja, no está el «+»")
+	}
+	p.Ajustes = &PaginaAjustes{}
+	p.capaFlotante.Refresh()
+	if fab.Visible() {
+		t.Error("en Ajustes el «+» de «Redactar» sigue flotando encima de la página")
+	}
+	p.Ajustes = nil
+	p.capaFlotante.Refresh()
+	if !fab.Visible() {
+		t.Error("de vuelta a la bandeja el «+» no vuelve")
+	}
+}

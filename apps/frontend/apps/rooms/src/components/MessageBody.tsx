@@ -20,6 +20,8 @@
  */
 import { Fragment } from 'preact';
 import type { JSX } from 'preact';
+import { useContext } from 'preact/hooks';
+import { CanalesCitados, partirCanales } from '../lib/canalesCitados.js';
 import { parseEmote } from '../lib/commands.js';
 import { customEmojiMap, customEmojiSrc } from '../lib/customEmoji.js';
 
@@ -463,14 +465,41 @@ function escapeRe(s: string): string {
 /** Menciones especiales de canal (@channel/@here/@all) como token de palabra. */
 const CHANNEL_MENTION_RE = /(?<![\w@])@(?:channel|here|all)\b/g;
 
+/** Los `#canal` de quien lee, como enlaces; los demás se quedan en el texto que son
+ *  (`lib/canalesCitados.ts`). */
+function ConCanales({ texto }: { texto: string }): JSX.Element {
+  const canales = useContext(CanalesCitados);
+  return (
+    <>
+      {partirCanales(texto, canales?.patron ?? null).map((p, i) =>
+        p.canal ? (
+          <button
+            key={i}
+            type="button"
+            onClick={() => canales?.ir(p.canal!)}
+            class="text-primary-text hover:bg-selected sytue-focus-ring rounded font-medium underline-offset-2 hover:underline"
+          >
+            {p.texto}
+          </button>
+        ) : (
+          p.texto
+        ),
+      )}
+    </>
+  );
+}
+
+const plano = (s: string, i: number): string | JSX.Element =>
+  s.includes('#') ? <ConCanales key={`h${i}`} texto={s} /> : s;
+
 /** Trocea texto plano resaltando las menciones @Nombre (chip AA sobre tinte). */
 function withMentions(text: string, re: RegExp | null): (string | JSX.Element)[] {
-  if (!re) return [text];
+  if (!re) return [plano(text, 0)];
   const parts: (string | JSX.Element)[] = [];
   let last = 0;
   for (const match of text.matchAll(re)) {
     const idx = match.index ?? 0;
-    if (idx > last) parts.push(text.slice(last, idx));
+    if (idx > last) parts.push(plano(text.slice(last, idx), last));
     parts.push(
       <span
         key={`u${idx}`}
@@ -482,7 +511,7 @@ function withMentions(text: string, re: RegExp | null): (string | JSX.Element)[]
     );
     last = idx + match[0].length;
   }
-  if (last < text.length) parts.push(text.slice(last));
+  if (last < text.length) parts.push(plano(text.slice(last), last));
   return parts;
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/emersion/go-ical"
 	"github.com/emersion/go-vcard"
 
+	calical "git.sytue.eu/sytue/one/apps/nucleo/calendar/ical"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -761,7 +762,7 @@ func fechasDe(ev ical.Event) []time.Time {
 				}
 				continue
 			}
-			if t, err := q.DateTime(time.UTC); err == nil {
+			if t, err := calical.FechaDe(&q); err == nil {
 				out = append(out, t.UTC())
 			}
 		}

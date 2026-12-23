@@ -71,6 +71,23 @@ export function extension(
   };
 }
 
+/**
+ * Un rango que llega al borde de la hoja («B:B» en «Ir a»), sin la cola de celdas vacías: se
+ * queda en la holgura que hay siempre bajo lo usado, que es lo que coge pulsar la cabecera.
+ * Lo que escribe celda a celda no puede recorrer un millón para no escribir nada.
+ */
+export function sinCola<R extends { c1: number; r1: number; c2: number; r2: number }>(
+  rc: R,
+  ultCol: number,
+  ultFila: number,
+): R {
+  return {
+    ...rc,
+    c2: rc.c2 < MAX_COLS - 1 ? rc.c2 : Math.max(rc.c1, ultCol + MIN_COLS),
+    r2: rc.r2 < MAX_ROWS - 1 ? rc.r2 : Math.max(rc.r1, ultFila + MIN_ROWS),
+  };
+}
+
 /** Redondea hacia abajo a un múltiplo de `paso` (px). */
 export function cuantiza(px: number, paso: number): number {
   return Math.max(0, Math.floor(px / paso) * paso);

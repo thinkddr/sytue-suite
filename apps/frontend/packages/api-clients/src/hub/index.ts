@@ -289,7 +289,7 @@ export class HubClient {
   async search(
     query: string,
     sources?: ProductKey[],
-    page?: { limit?: number; offset?: number; ia?: boolean },
+    page?: { limit?: number; offset?: number; ia?: boolean; from?: Date; to?: Date },
   ): Promise<SearchResponse> {
     // `consulta` y no `json`: va por QUERY si el Hub lo entiende, y lo que
     // escribe la persona viaja en el cuerpo en vez de quedar en el log de
@@ -305,6 +305,8 @@ export class HubClient {
         ...(sources ? { sources: sources.join(',') } : {}),
         ...(page?.limit !== undefined ? { limit: page.limit } : {}),
         ...(page?.offset !== undefined ? { offset: page.offset } : {}),
+        ...(page?.from ? { from: page.from.toISOString() } : {}),
+        ...(page?.to ? { to: page.to.toISOString() } : {}),
         // `ia=1` pide al Hub que entienda la frase antes de buscarla. Si el
         // servicio no está o falla, el Hub busca literal y no manda
         // `interpreted`: aquí no hay nada que atrapar.
@@ -479,13 +481,33 @@ export class HubClient {
     return r.presence ?? [];
   }
 
-  /** Publica la presencia propia (Hub: PUT /presence, cuerpo {state, status}). */
+  /**
+   * La presencia PROPIA que el Hub tiene viva ahora; `offline` si no hay ninguna. Quien
+   * publica la suya la mira antes, para no borrar el mensaje que se puso en otra app.
+   */
+  async miPresencia(): Promise<{ state: PresenceState; message: string }> {
+    const r = await this.http.json<{ presence?: { state?: string; status?: string }[] }>({
+      path: '/presence',
+    });
+    const p = r.presence?.[0];
+    const state = p?.state === 'busy' ? 'dnd' : p?.state;
+    return {
+      state: state === 'online' || state === 'away' || state === 'dnd' ? state : 'offline',
+      message: p?.status ?? '',
+    };
+  }
+
+  /**
+   * Publica la presencia propia (Hub: PUT /presence, cuerpo {state, status}). «No
+   * molestar» es `busy` en el Hub, que rechaza cualquier otra palabra. Sin `message`, el
+   * mensaje de estado queda VACÍO: el Hub no conserva el anterior.
+   */
   async setPresence(state: PresenceState, message?: string): Promise<void> {
     await this.http.request({
       method: 'PUT',
       path: '/presence',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ state, status: message }),
+      body: JSON.stringify({ state: state === 'dnd' ? 'busy' : state, status: message ?? '' }),
     });
   }
 

@@ -81,7 +81,10 @@ func (x *Informe) tabla(v tema.Variante, t api.ERPTablaInforme, ancho float32) (
 	}
 	contenido, altoDentro := in.objeto(alto - 2*tema.Borde)
 	l := &lienzo{}
-	l.caja(ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG), ancho, alto)
+	// La caja es la de `Table`, plana (Table.tsx): `border-border-subtle bg-surface
+	// rounded-lg border`, sin sombra. El filete de la cabecera, más marcado, es el
+	// `border-border` de su `tr`. Medido en Chromium: ver TestLaTablaDelInformeEsLaDeLaSuite.
+	l.caja(ui.NuevaCaja(tema.Color("surface", v), ui.BordeSobre("border-subtle", "surface", v), tema.RadioLG), ancho, alto)
 	if total > dentro {
 		// `overflow-x-auto`: lo que no cabe se desplaza de lado dentro de la caja, que
 		// se queda quieta con su borde. Lo vertical —la rueda, el dedo— sigue siendo de

@@ -116,7 +116,7 @@ export async function colocarFirma(pdf: Uint8Array, e: EleccionVisible): Promise
   const paginas = await (await DocumentoPdf.abrir(pdf)).paginas();
   const p = paginas[e.pagina - 1];
   if (!p || !Number.isInteger(e.pagina)) throw new ErrorPdf('pagina', `página ${e.pagina}`);
-  const rect = rectFirma(e.posicion, p.caja);
+  const rect = rectFirma(e.posicion, p.caja, p.rotacion);
   const trazos = (e.trazos ?? []).filter((t) => t.length > 1);
   return {
     pagina: e.pagina,
@@ -233,6 +233,34 @@ export function trozosDeRuta(ruta: string): string[] | null {
   return trozos;
 }
 
+/** El identificador de una carpeta de la bóveda, bajando desde la raíz; `null` si no está. */
+async function carpetaDeBoveda(
+  repositorio: Pick<PrivateDriveRepository, 'children' | 'root'>,
+  trozos: readonly string[],
+  signal?: AbortSignal,
+): Promise<string | null> {
+  let carpeta = texto(await repositorio.root(signal), 'id');
+  for (const nombre of trozos) {
+    const { folders } = await privateDriveFolderEntries(repositorio, carpeta, signal);
+    const siguiente = folders.find((f) => texto(f, 'name') === nombre);
+    if (!siguiente) return null;
+    carpeta = texto(siguiente, 'id');
+  }
+  return carpeta;
+}
+
+/** Los PDF de una carpeta de la bóveda, sin bajarlos; `null` si no está. */
+export async function pdfsDeCarpeta(
+  repositorio: Pick<PrivateDriveRepository, 'children' | 'root'>,
+  ruta: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>[] | null> {
+  const trozos = ruta === '/' ? [] : trozosDeRuta(ruta);
+  const carpeta = trozos && (await carpetaDeBoveda(repositorio, trozos, signal));
+  if (carpeta === null) return null;
+  return (await privateDriveFolderEntries(repositorio, carpeta, signal)).files.filter(esPdf);
+}
+
 /**
  * Busca por su RUTA (la de `/pdf?path=`) un PDF del Drive de la bóveda, bajando
  * carpeta a carpeta desde la raíz, y lo descifra en memoria. `null` si no está (o no
@@ -246,13 +274,8 @@ export async function abrirPdfDeBoveda(
 ): Promise<PdfAbierto | null> {
   const trozos = trozosDeRuta(ruta);
   if (!trozos) return null;
-  let carpeta = texto(await repositorio.root(signal), 'id');
-  for (const nombre of trozos.slice(0, -1)) {
-    const { folders } = await privateDriveFolderEntries(repositorio, carpeta, signal);
-    const siguiente = folders.find((f) => texto(f, 'name') === nombre);
-    if (!siguiente) return null;
-    carpeta = texto(siguiente, 'id');
-  }
+  const carpeta = await carpetaDeBoveda(repositorio, trozos.slice(0, -1), signal);
+  if (carpeta === null) return null;
   const { files } = await privateDriveFolderEntries(repositorio, carpeta, signal);
   const fila = files.find((f) => texto(f, 'name') === trozos[trozos.length - 1]);
   if (!fila || !esPdf(fila)) return null;

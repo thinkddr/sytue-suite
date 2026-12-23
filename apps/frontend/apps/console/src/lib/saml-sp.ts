@@ -11,7 +11,7 @@
  * estrictas, nunca más laxas: si aquí pasara algo que allí no, el admin vería un 400
  * genérico después de rellenar cinco campos.
  */
-import type { SamlSpInput } from './types.js';
+import type { SamlSp, SamlSpInput } from './types.js';
 
 /** Formatos de NameID que Sytue ID sabe emitir (`saml/idp.go`, `resolveNameID`). */
 export const NAMEID_FORMATS = [
@@ -157,4 +157,71 @@ export function altaDesdeCuerpo(
   const fallos = Object.values(fallosSamlSp(borrador));
   if (fallos.length > 0) return { ok: false, fallo: fallos[0] as SamlSpFallo };
   return { ok: true, input: altaSamlSp(borrador) };
+}
+
+// ---- Editar un SP ya dado de alta ----
+
+const CAMPOS_EDITABLES = [
+  'name',
+  'entity_id',
+  'acs_url',
+  'cert_pem',
+  'name_id_format',
+  'attribute_mapping',
+  'idp_initiated',
+  'relay_state_default',
+] as const satisfies readonly (keyof SamlSpInput)[];
+
+/** El borrador con el que se abre la edición: lo que el SP tiene hoy. */
+export function borradorDeSp(sp: SamlSp): BorradorSamlSp {
+  return {
+    name: sp.name,
+    entityId: sp.entityId,
+    acsUrl: sp.acsUrl,
+    certPem: sp.certPem,
+    nameIdFormat: sp.nameIdFormat,
+    attrs: sp.attrs,
+    idpInitiated: sp.idpInitiated,
+    relayState: sp.relayState,
+  };
+}
+
+/**
+ * Solo los campos que han cambiado. Un SP del catálogo puede tener algo que hoy no se
+ * admitiría (un certificado viejo, un formato raro): cambiarle el nombre no puede
+ * obligar a arreglarlo, y Sytue ID solo mira el certificado si le llega.
+ */
+export function cambiosSamlSp(sp: SamlSp, b: BorradorSamlSp): Partial<SamlSpInput> {
+  const antes = altaSamlSp(borradorDeSp(sp));
+  const ahora = altaSamlSp(b);
+  return Object.fromEntries(
+    CAMPOS_EDITABLES.filter((k) => JSON.stringify(antes[k]) !== JSON.stringify(ahora[k])).map(
+      (k) => [k, ahora[k]],
+    ),
+  );
+}
+
+/**
+ * Lo que la BFF acepta al editar: los campos que vengan, con las reglas del alta. Los
+ * ausentes se rellenan con algo válido para poder pasar por la misma comprobación, y no
+ * se mandan.
+ */
+export function cambiosDesdeCuerpo(
+  body: unknown,
+): { ok: true; input: Partial<SamlSpInput> } | { ok: false; fallo: SamlSpFallo } {
+  const o = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const alta = altaDesdeCuerpo({
+    name: '-',
+    entity_id: '-',
+    acs_url: 'https://localhost',
+    idp_initiated: true,
+    ...o,
+  });
+  if (!alta.ok) return alta;
+  return {
+    ok: true,
+    input: Object.fromEntries(
+      CAMPOS_EDITABLES.filter((k) => k in o).map((k) => [k, alta.input[k]]),
+    ),
+  };
 }

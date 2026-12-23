@@ -193,7 +193,14 @@ func TituloSugerido(fotos []api.Photo) string {
 	if len(elegidas) == 0 {
 		return ""
 	}
-	nombre := strings.Join(elegidas[:min(len(elegidas), 3)], " · ")
-	r, n := utf8.DecodeRuneInString(nombre)
-	return string(unicode.ToUpper(r)) + nombre[n:]
+	return conInicial(strings.Join(elegidas[:min(len(elegidas), 3)], " · "))
+}
+
+// conInicial pone en mayúscula solo la primera letra: «jul» → «Jul».
+func conInicial(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
 }

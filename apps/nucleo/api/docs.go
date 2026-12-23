@@ -671,8 +671,8 @@ func (d *Docs) SaveChecked(ctx context.Context, id, clave, valor string, base Do
 	// aplica sobre lo último que tiene, así que lo que otra persona haya escrito en OTRAS
 	// celdas se conserva y no hay conflicto. Si no se deja decir así, abajo va el registro entero.
 	// ponytail: la base que se devuelve es lo que se mandó, no el registro fusionado: lo ajeno
-	// no aparece hasta reabrir; el parche siguiente sigue sin pisarlo.
-	if clave == "doc:sheet" || clave == "doc:slides" {
+	// no aparece hasta reabrir; ni el parche siguiente ni el registro entero (conLoAjeno) lo pisan.
+	if esModelo(clave) {
 		if opID, err := nuevoOpID(); err == nil {
 			p, err := mandarParche(ctx, d.c, id, clave, base.Value, valor, opID, base.Seq)
 			switch {
@@ -692,8 +692,12 @@ func (d *Docs) SaveChecked(ctx context.Context, id, clave, valor string, base Do
 	if ahora.Dot != base.Dot || ahora.Lamport != base.Lamport {
 		return base, ErrDocConflicto
 	}
+	entero, err := registroEntero(clave, base.Value, valor, ahora.Value)
+	if err != nil {
+		return base, ErrDocConflicto
+	}
 	lamport := max(ahora.MaxLamport, base.MaxLamport) + 1
-	seq, err := d.saveContentBase(ctx, id, clave, valor, dot, lamport, autoritativo, base.Seq)
+	seq, err := d.saveContentBase(ctx, id, clave, entero, dot, lamport, autoritativo, base.Seq)
 	var http409 *Error
 	if errors.As(err, &http409) && http409.Status == http.StatusConflict {
 		return base, ErrDocConflicto

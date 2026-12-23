@@ -6,6 +6,7 @@ package hub
 import (
 	"image/color"
 	"net/url"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -57,6 +58,14 @@ func sangriaHora() float32 { return (tema.TextoSM.Linea - tema.TextoXS.Linea) / 
 // táctil sube al suelo de 44 dp (WCAG 2.5.5) sin alterar el escritorio.
 func MedidaEvento() float32 { return ui.SueloTactil(2*AltoEvento + tema.TextoSM.Linea) }
 
+// medidaEventoCon es MedidaEvento con la línea de a dónde lleva «Unirse», si la hay.
+func medidaEventoCon(donde string) float32 {
+	if donde == "" {
+		return MedidaEvento()
+	}
+	return ui.SueloTactil(2*AltoEvento + tema.TextoSM.Linea + tema.TextoXS.Linea)
+}
+
 // AnchoColumnaHora es lo que mide la columna de la hora de una lista con esos rótulos:
 // el más ancho (`max-content`), sin bajar de `AnchoHora`.
 func AnchoColumnaHora(horas []string) float32 {
@@ -92,6 +101,8 @@ type FilaEvento struct {
 	Resumen string
 	// Lugar es el `location`, apagado en `text-xs` tras el resumen (`max-w-[40%]`).
 	Lugar string
+	// Donde es a dónde lleva su «Unirse», debajo del resumen; vacío, no lo tiene.
+	Donde string
 	// Pasado es `opacity-60`.
 	Pasado bool
 	// Marca es la insignia del final de la fila: «Ahora» (tono primario) o «Siguiente»
@@ -124,7 +135,11 @@ func nuevaFilaEvento(v tema.Variante, t *i18n.Translator, e EventoDeHoy, ahora t
 	if resumen == "" {
 		resumen = t.T("today.untitled", nil)
 	}
-	f := &FilaEvento{Hora: hora, Resumen: resumen, Lugar: e.Lugar, Pasado: e.HaTerminado(ahora), Marca: marca}
+	lugar := e.Lugar
+	if b := strings.ToLower(lugar); strings.HasPrefix(b, "http:") || strings.HasPrefix(b, "https:") {
+		lugar = "" // un enlace como lugar no se lee: va en «Unirse» si es de fiar
+	}
+	f := &FilaEvento{Hora: hora, Resumen: resumen, Lugar: lugar, Pasado: e.HaTerminado(ahora), Marca: marca}
 	f.Nombre = hora + " " + resumen
 	if f.Lugar != "" {
 		f.Nombre += ", " + f.Lugar
@@ -134,6 +149,15 @@ func nuevaFilaEvento(v tema.Variante, t *i18n.Translator, e EventoDeHoy, ahora t
 		f.insignia = ui.NuevaInsignia(t.T("today.now", nil), ui.InsigniaPrimaria)
 	case api.EventoSiguiente:
 		f.insignia = ui.NuevaInsignia(t.T("today.next", nil), ui.InsigniaNeutra)
+		if n, unidad, ok := e.CuentaAtras(ahora); ok {
+			// Se ve la cuenta («en 12 min») y se oye de qué es.
+			f.Nombre += ", " + f.insignia.Texto
+			clave := "today.inMinutes"
+			if unidad == i18n.Hora {
+				clave = "today.inHours"
+			}
+			f.insignia.Texto = t.T(clave, i18n.Vars{"count": n})
+		}
 	case api.EventoSinEstado, api.EventoPasado:
 		// Sin insignia.
 	}
@@ -163,6 +187,10 @@ func (f *FilaEvento) CreateRenderer() fyne.WidgetRenderer {
 	if f.Lugar != "" {
 		r.lugar = ui.Texto(f.Lugar, tema.TextoXS, ui.Normal, f.tinta(v, "text-muted"))
 		r.objetos = append(r.objetos, r.lugar)
+	}
+	if f.Donde != "" {
+		r.donde = ui.Texto(f.Donde, tema.TextoXS, ui.Normal, f.tinta(v, "text-muted"))
+		r.objetos = append(r.objetos, r.donde)
 	}
 	if f.insignia != nil {
 		r.objetos = append(r.objetos, f.insignia)
@@ -197,11 +225,12 @@ type eventoRenderer struct {
 	hora    *canvas.Text // en una línea (`whitespace-nowrap`)
 	resumen *canvas.Text
 	lugar   *canvas.Text // nil sin lugar
+	donde   *canvas.Text // nil sin «Unirse»
 	objetos []fyne.CanvasObject
 }
 
 func (r *eventoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, MedidaEvento())
+	return fyne.NewSize(0, medidaEventoCon(r.f.Donde))
 }
 func (r *eventoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *eventoRenderer) Destroy()                     {}
@@ -216,6 +245,9 @@ func (r *eventoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.fondo.Resize(t)
 	y := (t.Height - tema.TextoSM.Linea) / 2
+	if r.donde != nil {
+		y -= tema.TextoXS.Linea / 2
+	}
 	ui.ColocarTexto(r.hora, tema.TextoXS, MargenEvento, y+sangriaHora())
 	x := MargenEvento + r.f.anchoHora() + HuecoEvento
 	fin := t.Width - MargenEvento
@@ -237,6 +269,10 @@ func (r *eventoRenderer) Layout(t fyne.Size) {
 	}
 	ancho := ui.Truncar(r.resumen, r.f.Resumen, tema.TextoSM, ui.Normal, cabe)
 	ui.ColocarTexto(r.resumen, tema.TextoSM, x, y)
+	if r.donde != nil {
+		ancho = max(ancho, ui.Truncar(r.donde, r.f.Donde, tema.TextoXS, ui.Normal, cabe))
+		ui.ColocarTexto(r.donde, tema.TextoXS, x, y+tema.TextoSM.Linea)
+	}
 	if r.lugar != nil {
 		xl := x + ancho + HuecoEvento
 		ui.Truncar(r.lugar, r.f.Lugar, tema.TextoXS, ui.Normal, min(anchoLugar, max(fin-xl, 0)))
@@ -258,6 +294,10 @@ func (r *eventoRenderer) Refresh() {
 	if r.lugar != nil {
 		r.lugar.Color = r.f.tinta(v, "text-muted")
 		r.lugar.Refresh()
+	}
+	if r.donde != nil {
+		r.donde.Color = r.f.tinta(v, "text-muted")
+		r.donde.Refresh()
 	}
 	if r.f.insignia != nil {
 		r.f.insignia.Refresh()

@@ -340,8 +340,7 @@ func (c *CuerpoIntegraciones) fila(v tema.Variante, izq []fyne.CanvasObject, acc
 		linea = container.New(ui.Columna{Hueco: tema.Espacio(2)}, texto,
 			container.New(filaFlexible{hueco: tema.Espacio(3)}, layout.NewSpacer(), botones))
 	}
-	dentro := container.New(ui.Margen{Izq: tema.Espacio(3), Arr: tema.Espacio(2), Der: tema.Espacio(3), Abj: tema.Espacio(2)}, linea)
-	return container.New(enCaja{caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(2)), linea)
 }
 
 // listaIntegraciones es `flex flex-col gap-1.5`, o el texto de vacío.
@@ -445,9 +444,7 @@ func (c *CuerpoIntegraciones) bloqueSecreto(v tema.Variante) fyne.CanvasObject {
 		}
 	}
 	caja := ui.NuevaCaja(tema.Color("warning-bg", v), tema.Color("warning", v), tema.RadioMD)
-	dentro := container.New(ui.Margen{Izq: tema.Espacio(3), Arr: tema.Espacio(3), Der: tema.Espacio(3), Abj: tema.Espacio(3)},
-		container.New(ui.Columna{Hueco: tema.Espacio(1)}, hijos...))
-	return container.New(enCaja{caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3), tema.Espacio(3)), container.New(ui.Columna{Hueco: tema.Espacio(1)}, hijos...))
 }
 
 // ---- Pestañas ----

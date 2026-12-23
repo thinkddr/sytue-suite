@@ -9,7 +9,7 @@
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../../lib/auth.js';
-import { runSql } from '../../../lib/cloud.js';
+import { httpErrorInfo, runSql } from '../../../lib/cloud.js';
 
 export const prerender = false;
 
@@ -31,8 +31,13 @@ export const POST: APIRoute = async (ctx) => {
   if (!project) return json({ error: 'missing_project' }, 400);
   if (!sql.trim()) return json({ error: 'empty_sql' }, 400);
 
-  const result = await runSql(session, project, sql, ctx.locals.locale);
-  return json(result);
+  try {
+    return json(await runSql(session, project, sql, ctx.locals.locale));
+  } catch (err) {
+    const info = httpErrorInfo(err);
+    if (info) return json({ error: info.code }, info.status);
+    throw err;
+  }
 };
 
 function json(body: unknown, status = 200): Response {

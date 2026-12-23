@@ -53,7 +53,7 @@ func (c *Lienzo) DuplicarHoja() {
 
 // BorrarHoja quita la activa sin preguntar; PedirBorrarHoja es la que pregunta.
 func (c *Lienzo) BorrarHoja() {
-	if c.Rejilla.SoloLectura || len(c.Libro.Hojas()) <= 1 || !c.estructura() {
+	if c.Rejilla.SoloLectura || !c.Libro.quedaOtraVisible(c.Libro.Activa()) || !c.estructura() {
 		return
 	}
 	c.Libro.Borrar()
@@ -72,7 +72,7 @@ func (c *Lienzo) RenombrarHoja(i int, nombre string) {
 
 // MoverHoja lleva la hoja `de` a la posición `a`.
 func (c *Lienzo) MoverHoja(de, a int) {
-	if c.Rejilla.SoloLectura || de == a || !c.estructura() {
+	if c.Rejilla.SoloLectura || de == a || a < 0 || a >= len(c.Libro.Hojas()) || !c.estructura() {
 		return
 	}
 	c.Libro.Mover(de, a)
@@ -99,7 +99,7 @@ func (c *Lienzo) PonerColorPestana(i int, color string) {
 // hoja, porque su contenido se pierde.
 func (c *Lienzo) PedirBorrarHoja() {
 	lienzo := fyne.CurrentApp().Driver().CanvasForObject(c)
-	if lienzo == nil || c.Rejilla.SoloLectura || len(c.Libro.Hojas()) <= 1 {
+	if lienzo == nil || c.Rejilla.SoloLectura || !c.Libro.quedaOtraVisible(c.Libro.Activa()) {
 		return
 	}
 	// useConfirm.tsx: `<p class="text-text text-sm leading-relaxed">`, repartido al
@@ -152,6 +152,12 @@ func (c *Lienzo) trasCambiarHoja() {
 	c.Rejilla.Cancelar()
 	c.Rejilla.desX, c.Rejilla.desY = 0, 0
 	c.Rejilla.Seleccionar(0, 0, false)
+	if c.especial != nil {
+		c.recorrer(nil) // el recorrido de «Ir a especial» es de la hoja que se deja
+	}
+	if b := c.busqueda; b != nil && b.pintada {
+		b.resaltar()
+	}
 	c.avisar()
 }
 

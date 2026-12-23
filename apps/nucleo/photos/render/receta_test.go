@@ -2,8 +2,13 @@
 package render
 
 import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
+	"os"
 	"testing"
 
 	domain "git.sytue.eu/sytue/one/apps/nucleo/photos/model"
@@ -120,3 +125,92 @@ func TestReceta_vaciaDevuelveLaMismaImagen(t *testing.T) {
 		t.Fatal("la receta vacía debe devolver la imagen sin copiar")
 	}
 }
+
+// Las medidas de una foto enderezada son las del navegador (`editor/motor.test.ts`):
+// los mismos casos, que viven con la app nativa.
+func TestCajaEnderezada(t *testing.T) {
+	datos, err := os.ReadFile("../../../fyne/apps/photos/testdata/enderezar.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var casos []struct {
+		Ancho, Alto int
+		Grados      float64
+		Queda       [2]int
+	}
+	if err := json.Unmarshal(datos, &casos); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range casos {
+		w, h := CajaEnderezada(c.Ancho, c.Alto, c.Grados)
+		if [2]int{w, h} != c.Queda {
+			t.Errorf("%dx%d a %g°: %dx%d, quería %v", c.Ancho, c.Alto, c.Grados, w, h, c.Queda)
+		}
+	}
+}
+
+// Enderezar no deja esquinas vacías, gira en el sentido del reloj y a 0 no toca nada.
+func TestEnderezar(t *testing.T) {
+	blanca := image.NewNRGBA(image.Rect(0, 0, 97, 61))
+	draw.Draw(blanca, blanca.Rect, image.White, image.Point{}, draw.Src)
+	paso := func(g float64) domain.Receta {
+		return receta(domain.Paso{Tipo: domain.PasoEnderezar, Params: map[string]float64{"grados": g}})
+	}
+	if AplicarReceta(blanca, paso(0)) != image.Image(blanca) {
+		t.Fatal("a 0 grados no es la misma imagen")
+	}
+	for _, g := range []float64{-15, -7.5, 0.5, 3, 15} {
+		out := AplicarReceta(blanca, paso(g))
+		b := out.Bounds()
+		for y := range b.Dy() {
+			for x := range b.Dx() {
+				if r, _, _, a := out.At(x, y).RGBA(); a != 0xffff || r != 0xffff {
+					t.Fatalf("%g°: hueco en %d,%d de %v", g, x, y, b)
+				}
+			}
+		}
+	}
+	// Mitad de arriba roja: al girar en el sentido del reloj, el borde baja por la derecha.
+	mitad := image.NewNRGBA(image.Rect(0, 0, 100, 100))
+	draw.Draw(mitad, mitad.Rect, image.White, image.Point{}, draw.Src)
+	draw.Draw(mitad, image.Rect(0, 0, 100, 50), image.NewUniform(color.NRGBA{255, 0, 0, 255}), image.Point{}, draw.Src)
+	out := AplicarReceta(mitad, paso(10))
+	b := out.Bounds()
+	_, izq, _ := pixel(t, out, 2, b.Dy()/2)
+	_, der, _ := pixel(t, out, b.Dx()-3, b.Dy()/2)
+	if izq != 255 || der != 0 {
+		t.Fatalf("gira al revés: verde a la izquierda %d y a la derecha %d", izq, der)
+	}
+	if paso(15).Valida() != nil || paso(-15).Valida() != nil || paso(15.1).Valida() == nil {
+		t.Fatal("el rango no es -15..15")
+	}
+}
+
+// Una receta sin enderezar da los mismos bytes y la misma huella que antes de que el
+// paso existiera: los de este test se calcularon con el código anterior.
+func TestSinEnderezarNadaCambia(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 40, 24))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i * 7)
+		if i%4 == 3 {
+			img.Pix[i] = 255
+		}
+	}
+	r := receta(
+		domain.Paso{Tipo: domain.PasoGiro, Params: map[string]float64{"grados": 90}},
+		domain.Paso{Tipo: domain.PasoRecorte, Params: map[string]float64{"x": 0.1, "y": 0.2, "ancho": 0.5, "alto": 0.5}},
+		domain.Paso{Tipo: domain.PasoEspejo, Eje: "h"},
+		domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": 0.3}},
+		domain.Paso{Tipo: domain.PasoTemperatura, Params: map[string]float64{"valor": -0.4}},
+	)
+	out := AplicarReceta(img, r).(*image.NRGBA)
+	h, err := r.Huella()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%s %v %x", h, out.Rect.Size(), sha256.Sum256(out.Pix)); got != sinEnderezar {
+		t.Fatalf("cambia: %s", got)
+	}
+}
+
+const sinEnderezar = "98c89ac2d0c3 (12,20) c7cc9db0d41a28a83d5540ba43815163e49f5d68c98141ca1e164b819be88ef6"

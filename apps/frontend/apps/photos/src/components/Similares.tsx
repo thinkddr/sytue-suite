@@ -35,7 +35,8 @@ import { useT } from '../i18n/index.js';
 import { posicionVisor } from '../lib/posicionVisor.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { Marco, PAGINA } from './Marco.js';
-import { alTeclearEnGaleria, Miniatura, Visor } from './PhotosApp.js';
+import { alTeclearEnGaleria, Miniatura } from './PhotosApp.js';
+import { Visor } from './Visor.js';
 import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
@@ -187,6 +188,7 @@ function Parecidas({
         {abierta !== null && fotos?.[abierta] ? (
           <Visor
             foto={fotos[abierta]}
+            persona={user.id}
             t={t}
             locale={locale}
             onClose={() => setAbierta(null)}

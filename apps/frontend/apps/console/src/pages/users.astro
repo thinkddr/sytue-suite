@@ -40,6 +40,8 @@ const [{ data: usersPage, live }, { data: tenants }] = await Promise.all([
 // El idioma lo negoció el middleware; la isla lo recibe por props (nunca lo detecta).
 // Mismo criterio que Sytue ID al invitar: solo un propietario concede «Propietario».
 const canGrantOwner = session.user.roles.includes('owner');
+// Bajarse las direcciones de todos es de administración, no de un rol delegado.
+const esAdministracion = session.user.roles.some((r) => r === 'owner' || r === 'admin');
 const locale = Astro.locals.locale;
 const t = useT(locale);
 ---
@@ -54,5 +56,6 @@ const t = useT(locale);
     filter={filtro}
     live={live}
     canGrantOwner={canGrantOwner}
+    esAdministracion={esAdministracion}
   />
 </ConsoleLayout>

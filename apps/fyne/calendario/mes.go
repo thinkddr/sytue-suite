@@ -132,6 +132,8 @@ type Mes struct {
 	Rechazado string
 	// AlCrear abre el modal de creación en ese día.
 	AlCrear func(dia time.Time)
+	// AlAnclar dice qué celda se ha pulsado, justo antes de AlCrear.
+	AlAnclar func(celda fyne.CanvasObject)
 	// AlAbrirDia abre ese día en la vista de día al pulsar su NÚMERO (`NumeroDia` de la
 	// web), con RotuloAbrirDia como nombre accesible. nil: el número no se pulsa.
 	AlAbrirDia     func(dia time.Time)
@@ -166,6 +168,7 @@ type claveDisposicion struct {
 	zona   *time.Location
 	primer *Ocurrencia
 	n      int
+	fechas [2]int32
 }
 
 // claveMes es todo lo que decide las piezas de la rejilla: si un repintado da la misma
@@ -180,7 +183,7 @@ type claveMes struct {
 }
 
 func (m *Mes) claveDisposicion() claveDisposicion {
-	k := claveDisposicion{cursor: m.Cursor, zona: m.zona(), n: len(m.Eventos)}
+	k := claveDisposicion{cursor: m.Cursor, zona: m.zona(), n: len(m.Eventos), fechas: marcaFechas()}
 	if len(m.Eventos) > 0 {
 		k.primer = &m.Eventos[0]
 	}
@@ -223,19 +226,10 @@ func (m *Mes) zona() *time.Location {
 // pública para que el guardián mida contra ELLA y no contra una cuenta repetida.
 var Cuadricula = ui.Rejilla{Fijas: 7}
 
-// PrimerDia es el lunes de la semana en la que cae el día 1 del mes del cursor, que es
+// PrimerDia es el inicio de la semana en la que cae el día 1 del mes del cursor, que es
 // donde arranca la rejilla (`monthGrid` de dates.ts).
 func PrimerDia(cursor time.Time, loc *time.Location) time.Time {
-	return LunesDe(time.Date(cursor.Year(), cursor.Month(), 1, 0, 0, 0, 0, loc))
-}
-
-// LunesDe es el lunes de la semana de `t`, a la misma hora (`startOfWeek` de dates.ts):
-// la semana empieza en lunes, como decide la app. Es LA regla de «primer día de la
-// semana» del paquete; la usan la rejilla del mes, el rango de la semana, la semana
-// plegada del teléfono y sus teclas Inicio/Fin.
-func LunesDe(t time.Time) time.Time {
-	// Lunes = 0. `time.Weekday` pone el domingo en 0, así que se rota.
-	return t.AddDate(0, 0, -((int(t.Weekday()) + 6) % 7))
+	return InicioSemana(time.Date(cursor.Year(), cursor.Month(), 1, 0, 0, 0, 0, loc))
 }
 
 // Dias son los 42 días de la rejilla.
@@ -444,9 +438,9 @@ type mesRenderer struct {
 	// hecho es la clave del último rehacer: con la misma, Refresh no rehace nada.
 	hecho    claveMes
 	fondo    *canvas.Rectangle
-	findeCab *canvas.Rectangle
-	dias     []*ui.Versal      // los siete nombres de día
-	filete   *canvas.Rectangle // el `border-b` de la fila de nombres
+	findeCab [2]*canvas.Rectangle // el sombreado del sábado y del domingo
+	dias     []*ui.Versal         // los siete nombres de día
+	filete   *canvas.Rectangle    // el `border-b` de la fila de nombres
 	celdas   []*celdaMes
 	barras   [][]*barraEvento  // por semana, las barras visibles
 	semanas  []*pastillaSemana // el número de cada semana, si se pide
@@ -503,10 +497,13 @@ func (m *Mes) repartir() disposicionMes {
 func (r *mesRenderer) rehacer(v tema.Variante) {
 	m := r.m
 	r.hecho = m.clave(v)
-	r.findeCab = canvas.NewRectangle(colorFinDeSemana(v))
-	r.objetos = []fyne.CanvasObject{r.fondo, r.findeCab}
+	r.objetos = []fyne.CanvasObject{r.fondo}
+	for i := range r.findeCab {
+		r.findeCab[i] = canvas.NewRectangle(colorFinDeSemana(v))
+		r.objetos = append(r.objetos, r.findeCab[i])
+	}
 	r.dias = r.dias[:0]
-	for _, nombre := range i18n.WeekdaysShort(m.Locale) {
+	for _, nombre := range enOrdenDeSemana(i18n.WeekdaysShort(m.Locale)) {
 		// `sytue-overline`: versalitas de `text-xs` semi-negrita con su tracking de
 		// 0,06 em. Es `text-xs` y no `2xs` (styles.css): los dos escalones tienen la
 		// misma caja de línea, 14, así que el alto medido de la fila (28) no los
@@ -545,7 +542,7 @@ func (r *mesRenderer) rehacer(v tema.Variante) {
 	r.semanas = r.semanas[:0]
 	if m.NumeroSemana != nil {
 		for w := range len(d.semanas) {
-			_, n := d.dias[w*7].ISOWeek()
+			n := numeroSemana(d.dias[w*7])
 			ps := nuevaPastillaSemana(n, m.NumeroSemana(n))
 			r.semanas = append(r.semanas, ps)
 			r.objetos = append(r.objetos, ps)
@@ -587,10 +584,15 @@ func (r *mesRenderer) Layout(t fyne.Size) {
 	}
 	r.fondo.Resize(t)
 	ancho := Cuadricula.AnchoColumna(t.Width)
-	if r.findeCab != nil {
-		xFinde := Cuadricula.X(t.Width, 5)
-		r.findeCab.Move(fyne.NewPos(xFinde, 0))
-		r.findeCab.Resize(fyne.NewSize(max(t.Width-xFinde, 0), AltoDiasSemana))
+	// Dónde caen depende del día en que empieza la semana: con el domingo primero, en las
+	// dos puntas.
+	n := 0
+	for i, c := range r.celdas[:min(7, len(r.celdas))] {
+		if n < len(r.findeCab) && esFinDeSemana(c.dia) {
+			r.findeCab[n].Move(fyne.NewPos(Cuadricula.X(t.Width, i), 0))
+			r.findeCab[n].Resize(fyne.NewSize(ancho, AltoDiasSemana))
+			n++
+		}
 	}
 	for c, d := range r.dias {
 		// `px-2.5 py-2`, y el rótulo se recorta si no cabe (`truncate`).

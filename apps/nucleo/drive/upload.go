@@ -121,7 +121,7 @@ func (r *Repository) upload(parent context.Context, folder, name, contentType st
 			return err
 		}
 		result, err = r.finishUpload(ctx, key, &work, request)
-		return err
+		return r.settle(ctx, objectID("file", work.SourceID), err)
 	})
 	return result, err
 }
@@ -161,6 +161,16 @@ func (r *Repository) ResumeUploads(parent context.Context) ([]api.File, error) {
 	defer done()
 	completed := []api.File{}
 	err = r.writeReady(ctx, func(ctx context.Context) error {
+		var failures []error
+		// Las que iban a una carpeta o a un fichero eliminados del todo no se van a poder
+		// terminar nunca: se dice una vez y se olvidan.
+		dropped, err := r.dropPurged(ctx)
+		if err != nil {
+			return err
+		}
+		if dropped > 0 {
+			failures = append(failures, ErrPurged)
+		}
 		rows, err := r.cfg.Journal.List(r.owner(), migrationNamespace)
 		if err != nil {
 			return err
@@ -170,7 +180,6 @@ func (r *Repository) ResumeUploads(parent context.Context) ([]api.File, error) {
 				clear(row.Value)
 			}
 		}()
-		var failures []error
 		for _, row := range rows {
 			if err := ctx.Err(); err != nil {
 				return errors.Join(append(failures, err)...)
@@ -191,6 +200,59 @@ func (r *Repository) ResumeUploads(parent context.Context) ([]api.File, error) {
 	})
 	return completed, err
 }
+
+// DiscardUpload olvida una subida que la persona canceló: su copia cifrada y su entrada
+// del diario, para que ResumeUploads no la termine por su cuenta. Lo último que se publica
+// de un fichero es su entrada, así que antes de eso nadie lo ve; si llegó a publicarse
+// justo antes de parar, ya está subido: se termina y se dice con `subida`. `original` es
+// el de ReplaceFile, o nil si fue Upload.
+func (r *Repository) DiscardUpload(parent context.Context, folder, name, contentType string, size int64, original *api.File) (subida bool, err error) {
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	request := uploadRequest{Folder: folder, Name: strings.TrimSpace(name), ContentType: contentType, SizeBytes: size}
+	if original != nil {
+		request.Expected = &uploadExpectation{ID: original.ID, Version: original.Version, Checksum: strings.ToLower(original.Checksum)}
+	}
+	ctx, done, err := r.start(parent)
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	err = r.writeReady(ctx, func(ctx context.Context) error {
+		input := request.identity()
+		key := "upload_" + input
+		var work rowWork
+		defer func() {
+			if work.Creation != nil {
+				clear(work.Creation.Raw)
+			}
+		}()
+		found, err := r.cfg.Journal.Read(r.owner(), migrationNamespace, key, &work)
+		if err != nil || !found {
+			return err
+		}
+		if work.Creation == nil || work.Creation.Staged == nil || work.Creation.InputSHA256 != input {
+			return ErrSource
+		}
+		view, err := r.currentObservation(ctx)
+		if err != nil {
+			return err
+		}
+		object := objectID("file", work.SourceID)
+		for _, head := range view.snapshot.Heads {
+			if head.ObjectID == object && head.RevisionID == work.Revision+"_index" {
+				subida = true
+				_, err := r.finishUpload(ctx, key, &work, request)
+				return err
+			}
+		}
+		return r.abandon(key, work)
+	})
+	return subida, err
+}
+
+var _ api.DriveUploadDiscarder = (*Repository)(nil)
 
 func (r *Repository) resumeUpload(ctx context.Context, row offline.Record) (api.File, error) {
 	var work rowWork

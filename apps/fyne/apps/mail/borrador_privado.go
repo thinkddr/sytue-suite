@@ -4,11 +4,13 @@ package mail
 import (
 	"bytes"
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	privateMail "git.sytue.eu/sytue/one/apps/nucleo/mail"
 )
 
 type privateDraftProvider interface {
@@ -22,8 +24,10 @@ type privateDraftEditor struct {
 	saved                                 bool
 	pending                               *privateDraftRevision
 	closeAfter, discardEdits, notifySaved bool
-	next                                  *Borrador
-	outgoing                              *privateOutgoingEditor
+	// remade: lo escrito ya se ha vuelto a preparar una vez (resultadoBorradorPrivado).
+	remade   bool
+	next     *Borrador
+	outgoing *privateOutgoingEditor
 }
 
 type privateDraftRevision struct {
@@ -80,7 +84,7 @@ func (b *Buzon) guardarBorradorPrivado(rd *redaccion, silencioso, yCerrar bool) 
 		return
 	}
 	if state.port == nil {
-		b.avisar(ui.AvisoPeligro, "compose.draftFailed", nil)
+		b.borradorNoGuardado(rd)
 		return
 	}
 	if state.pending == nil {
@@ -91,7 +95,7 @@ func (b *Buzon) guardarBorradorPrivado(rd *redaccion, silencioso, yCerrar bool) 
 		de, _, raw, err := b.componer(rd.r.B, true)
 		if err != nil {
 			if !silencioso || state.closeAfter {
-				b.avisar(ui.AvisoPeligro, "compose.draftFailed", nil)
+				b.borradorNoGuardado(rd)
 			}
 			return
 		}
@@ -134,11 +138,26 @@ func (b *Buzon) resultadoBorradorPrivado(rd *redaccion, pending *privateDraftRev
 	}
 	b.pintarBotonesRedactor(rd)
 	if err != nil {
+		// Otro dispositivo eliminó el borrador mientras se guardaba: esa revisión ya no se
+		// puede guardar nunca. Lo escrito sigue aquí y se vuelve a preparar entero.
+		if pending.prepared && errors.Is(err, privateMail.ErrNotFound) {
+			state.pending = nil
+			if state.discardEdits { // se descartaba: no queda nada que guardar
+				b.terminarBorradorPrivado(rd)
+				return
+			}
+			if !state.remade {
+				state.remade = true
+				b.guardarBorradorPrivado(rd, silencioso, false)
+				return
+			}
+		}
 		if !silencioso || state.closeAfter {
-			b.avisar(ui.AvisoPeligro, "compose.draftFailed", nil)
+			b.borradorNoGuardado(rd)
 		}
 		return
 	}
+	state.remade = false
 	rd.r.B.ID = result.message.ID
 	state.saved, state.savedGeneration = true, pending.generation
 	state.pending = nil

@@ -336,7 +336,7 @@ export const mt: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Id-dħul ġie mblukkat wara tentattivi falluti',
   'activity.kind.password_changed': 'Il-password inbidlet',
   'activity.kind.mfa_enabled': "Il-verifika f'żewġ passi ġiet attivata",
-  'activity.kind.mfa_disabled': "Il-verifika f'żewġ passi ġiet itfiet",
+  'activity.kind.mfa_disabled': "Il-verifika f'żewġ passi ġiet diżattivata",
   'activity.kind.recovery_codes': "Kodiċi ta' rkupru ġodda",
   'activity.kind.passkey_added': 'Passkey miżjuda',
   'activity.kind.passkey_removed': 'Passkey imneħħija',
@@ -349,4 +349,141 @@ export const mt: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'L-għażliet tal-irkupru nbidlu',
   'activity.kind.username_changed': 'L-isem tal-utent inbidel',
   'activity.kind.other': 'Bidla fil-kont',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Tajbin: {ok} minn {total}',
+  'checkup.unknown': 'Ma setax jiġi ċċekkjat: {what}',
+  'checkup.ok.recuperacion': 'Tista’ terġa’ tidħol jekk tinsa l-password',
+  'checkup.ok.sesiones': 'L-ebda sessjoni fuq apparati oħra',
+  'checkup.ok.contrasenas_app': 'L-ebda password tal-apps mhux użata għal 90 jum',
+  'checkup.ok.dispositivos': 'L-ebda apparat fdat mhux osservat għal 90 jum',
+
+  // --- Buscador del índice ---
+  'search.label': 'Sib setting',
+  'search.empty': 'L-ebda setting ma jaqbel.',
+  'search.results': 'Settings misjuba: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Uri: {field}',
+  'password.caps': 'Caps Lock mixgħul.',
+  'password.unset':
+    'Dan il-kont m’għandux password: tidħol b’passkey jew permezz tal-organizzazzjoni tiegħek.',
+  'password.unknown':
+    'Ma nafux jekk il-password inbidlitx. Ipprova idħol bil-ġdida qabel ma terġa’ tipprova.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Bidliet mhux salvati',
+  'profile.discard': 'Armi l-bidliet',
+  'profile.email.hint_plain': 'Il-bidla tiegħu hija proċess separat.',
+  'verify.pending': 'Dan l-indirizz għadu mhux ivverifikat: iftaħ il-link fl-email li nibagħtulek.',
+  'verify.send': 'Erġa’ ibgħat il-link',
+  'verify.sent': 'Il-link intbagħat. Iftħu minn dik il-kaxxa postali u erġa’ għabbi din il-paġna.',
+  'verify.failed': 'Il-link ma setax jintbagħat. Erġa’ pprova aktar tard.',
+  'verify.unknown': 'Ma nafux jekk il-link intbagħatx. Ara l-inbox tiegħek qabel ma titlob ieħor.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Il-karta tal-kuntatt tiegħek',
+  'card.hint': 'Fajl b’ismek, il-kariga u l-email tiegħek, biex tagħtih lil min trid.',
+  'card.phone': 'Inkludi n-numru tal-mowbajl tiegħi: {phone}',
+  'card.download': 'Niżżel .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Irranġa r-ritratt',
+  'crop.hint': 'Kaxkar ir-ritratt jew uża l-islajders, li jiċċaqalqu wkoll bit-tasti tal-vleġeġ.',
+  'crop.zoom': 'Tkabbir',
+  'crop.x': 'Pożizzjoni orizzontali',
+  'crop.y': 'Pożizzjoni vertikali',
+  'crop.use': 'Uża r-ritratt',
+
+  // --- Organizaciones ---
+  'orgs.title': 'L-organizzazzjonijiet tiegħek',
+  'orgs.hint':
+    'Id-dħul f’organizzazzjoni u t-tluq minnha jieħu ħsiebhom l-amministrazzjoni tagħha.',
+  'orgs.in_use': 'Qed tintuża',
+  'orgs.not_active': 'Mhux attiva',
+  'orgs.personal': 'Kont personali',
+  'orgs.switch': 'Aqleb',
+  'orgs.switch_named': 'Aqleb għal {org}',
+  'orgs.switch_failed': 'Ma stajniex nibdlu l-organizzazzjoni. Erġa’ pprova.',
+  'orgs.failed': 'L-organizzazzjonijiet tiegħek ma setgħux jitgħabbew.',
+  'orgs.empty': 'Dan il-kont ma jappartjeni għall-ebda organizzazzjoni.',
+  'orgs.role.owner': 'Sid',
+  'orgs.role.admin': 'Amministratur',
+  'orgs.role.member': 'Membru',
+  'orgs.role.billing': 'Kontijiet',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Ħażna',
+  'storage.org_hint':
+    'Dan l-ispazju huwa tal-organizzazzjoni kollha u tmexxih l-amministrazzjoni tagħha.',
+  'storage.failed': 'L-ispazju użat ma setax jitgħabba.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Dettalji',
+  'sessions.close_rest': 'Agħlaq is-sessjonijiet l-oħra',
+  'sessions.close_rest_confirm':
+    'Sessjonijiet miftuħa: {total}. Jingħalqu kollha ħlief dik li qed tuża bħalissa.',
+  'sessions.close_rest_done': 'Lest: is-sessjonijiet l-oħra ngħalqu.',
+  'sessions.close_rest_failed': 'Ma ngħalqux. Sessjonijiet oħra li għadhom miftuħa: {count}',
+  'sessions.maybe_this': 'Jidher li hu dan il-browser',
+  'sessions.how': 'Dħul permezz ta’',
+  'sessions.amr.org': 'L-organizzazzjoni tiegħek',
+  'sessions.expires': 'Jiskadi',
+  'sessions.browser': 'Browser',
+  'devices.first_seen': 'Osservat l-ewwel darba',
+  'devices.last_seen': 'Osservat l-aħħar',
+  'devices.forget_old': 'Insa dawk mhux osservati għal 90 jum',
+  'devices.forget_old_confirm':
+    'Apparati li se jintnesew: {count}. Ma jibqgħux fdati u jerġgħu jitolbu l-verifika f’żewġ passi.',
+  'devices.forget_old_kept': 'Jibqgħu għax jixbhu lil dan il-browser: {device}',
+  'cleanup.working': 'Għaddej: {done} minn {total}',
+  'cleanup.done': 'Imneħħija: {done}',
+  'cleanup.partial': 'Imneħħija: {done}. Għad fadal: {left}.',
+  'cleanup.wait': 'Wisq talbiet wara xulxin: tista’ tkompli fi {seconds} s.',
+  'cleanup.unknown': 'Ma waslitx risposta u ma nafux jekk sarx.',
+  'cleanup.check': 'Erġa’ ċċekkja',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Irrevoka dawk mhux użati għal 90 jum',
+  'app_passwords.revoke_old_confirm':
+    'Passwords li se jiġu rrevokati: {count}. L-apps li jużawhom jieqfu jikkonnettjaw.',
+  'connect.title': 'Dettalji tal-konnessjoni',
+  'connect.hint':
+    'Dak li titlob l-app flimkien ma’ dik il-password. Iż-żewġ servers tal-posta jużaw SSL/TLS.',
+  'connect.failed': 'Id-dettalji tal-konnessjoni ma setgħux jitgħabbew.',
+  'connect.user': 'L-indirizz tiegħek (isem tal-utent)',
+  'connect.imap_host': 'Server tad-dħul (IMAP)',
+  'connect.imap_port': 'Port tad-dħul',
+  'connect.smtp_host': 'Server tal-ħruġ (SMTP)',
+  'connect.smtp_port': 'Port tal-ħruġ',
+  'connect.caldav': 'Kalendarju (CalDAV)',
+  'connect.carddav': 'Kuntatti (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Kodiċijiet ta’ rkupru li fadal: {count}',
+  'security.codes.low': 'Itlob oħrajn ġodda qabel ma jispiċċaw.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Iffiltra skont it-tip',
+  'activity.filter.all': 'Kollox',
+  'activity.new_ip': 'Indirizz IP mhux osservat qabel f’din il-lista',
+  'activity.export_hint': 'Ringieli: {count}, bid-data, l-avveniment u l-indirizz IP.',
+  'activity.csv.date': 'Data',
+  'activity.csv.event': 'Avveniment',
+  'activity.export': 'Niżżel .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Ma kontx jien',
+  'notme.sessions':
+    'Ibda minn hawn: joħroġ lil min ikun daħal u tibqa’ miftuħa biss is-sessjoni tiegħek.',
+  'notme.devices': 'Immarka dawk li ma tagħrafx: apparat fdat jaqbeż il-verifika f’żewġ passi.',
+  'notme.apps':
+    'Immarka dawk li ma tagħrafx: jiftħu l-posta tiegħek mingħajr il-verifika f’żewġ passi, u l-bidla tal-password ma tirrevokahomx.',
+  'notme.second':
+    'Iċċekkja li l-verifika f’żewġ passi hija mixgħula u li dak kollu li jidher hawn huwa tiegħek.',
+  'notme.elsewhere':
+    'It-tneħħija jew il-bidla ssir fit-taqsima tagħha. Meta terġa’ lura, tkompli minn dan il-pass.',
+  'notme.password':
+    'Ħalliha għall-aħħar: il-bidla tagħha tagħlaq is-sessjonijiet kollha, inkluża din.',
+  'notme.remove': 'Neħħi dawk immarkati',
 };

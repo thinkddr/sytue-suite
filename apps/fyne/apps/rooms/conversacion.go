@@ -21,8 +21,13 @@ import (
 // ConversacionEnTexto es el texto del fichero: la cabecera con el canal y cada mensaje
 // en su línea.
 func ConversacionEnTexto(canal string, mensajes []api.RoomsMessage) string {
+	return "# " + canal + "\n\n" + MensajesEnTexto(mensajes)
+}
+
+// MensajesEnTexto es cada mensaje en su línea: lo del fichero y lo que se copia al
+// seleccionar varios.
+func MensajesEnTexto(mensajes []api.RoomsMessage) string {
 	var b strings.Builder
-	b.WriteString("# " + canal + "\n\n")
 	for _, m := range mensajes {
 		if !m.CreatedAt.IsZero() {
 			b.WriteString("[" + m.CreatedAt.Local().Format("2006-01-02 15:04") + "] ")

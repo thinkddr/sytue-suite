@@ -6,7 +6,6 @@ package mail
 import (
 	"image/color"
 	"strings"
-	"unicode"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -48,72 +47,6 @@ type zonaEnlace struct {
 
 func (z zonaEnlace) contiene(p fyne.Position) bool {
 	return p.X >= z.pos.X && p.X < z.pos.X+z.tam.X && p.Y >= z.pos.Y && p.Y < z.pos.Y+z.tam.Y
-}
-
-// tramosDeLineas reparte los enlaces de `texto` en las líneas que salieron de
-// `repartirPre(texto, …)`. El reparto junta blancos y parte palabras largas, pero no
-// cambia ni el orden ni las letras que no son blanco, y un enlace nunca lleva blancos:
-// basta con contar esas letras para saber a qué enlace pertenece cada una. Así una
-// dirección partida en dos líneas abre ENTERA desde cualquiera de sus dos trozos.
-func tramosDeLineas(texto string, lineas []string, enlazar bool) [][]htmltext.Tramo {
-	out := make([][]htmltext.Tramo, len(lineas))
-	var destinos []string
-	if enlazar {
-		destinos = destinosPorLetra(texto)
-	}
-	k := 0
-	for i, l := range lineas {
-		var tramos []htmltext.Tramo
-		var b strings.Builder
-		actual := ""
-		cerrar := func() {
-			if b.Len() > 0 {
-				tramos = append(tramos, htmltext.Tramo{Texto: b.String(), Destino: actual})
-				b.Reset()
-			}
-		}
-		for _, c := range l {
-			d := ""
-			if !unicode.IsSpace(c) {
-				if k < len(destinos) {
-					d = destinos[k]
-				}
-				k++
-			}
-			if d != actual {
-				cerrar()
-				actual = d
-			}
-			b.WriteRune(c)
-		}
-		cerrar()
-		if len(tramos) == 0 {
-			tramos = []htmltext.Tramo{{}}
-		}
-		out[i] = tramos
-	}
-	return out
-}
-
-// destinosPorLetra es el destino de cada letra que no es blanco de `texto`, en orden;
-// vacío, la letra es texto.
-func destinosPorLetra(texto string) []string {
-	var destinos []string
-	tramos := htmltext.Enlaces(texto)
-	// Un cuerpo demasiado largo llega cortado con «…» (`recortar`), y el «…» no
-	// termina una dirección: la última, pegada al corte, sería una a medias que
-	// abriría otro sitio, como en el extracto. Esa se queda en texto.
-	if n := len(tramos); n > 0 && tramos[n-1].Destino != "" && strings.HasSuffix(tramos[n-1].Texto, "…") {
-		tramos[n-1].Destino = ""
-	}
-	for _, tr := range tramos {
-		for _, c := range tr.Texto {
-			if !unicode.IsSpace(c) {
-				destinos = append(destinos, tr.Destino)
-			}
-		}
-	}
-	return destinos
 }
 
 // pintarTramos ajusta los textos a los tramos de las líneas, con la tinta del cuerpo
@@ -212,7 +145,7 @@ func (t *TarjetaMensaje) leido() bool {
 // `mailto:` abre el redactor de Sytue con esa dirección en «Para», como «Redactar».
 func (b *Buzon) abrirEnlace(destino string) {
 	if len(destino) > 7 && strings.EqualFold(destino[:7], "mailto:") {
-		b.abrirRedactor(Borrador{De: b.deCompartido(), Para: destino[7:], Cuerpo: ConFirma("", b.firma, false)})
+		b.abrirRedactor(Borrador{De: b.deCompartido(), Para: destino[7:], Cuerpo: ConFirma("", b.firmaDe(b.deCompartido()), false)})
 		return
 	}
 	if b.Abridor != nil {

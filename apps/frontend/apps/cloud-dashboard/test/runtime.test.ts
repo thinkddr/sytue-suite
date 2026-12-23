@@ -8,6 +8,7 @@ import {
   HOURS_PER_MONTH,
   humanResources,
   monthlyComputeEur,
+  techoEfectivo,
   typicalPortFor,
 } from '../src/lib/runtime.js';
 
@@ -48,4 +49,10 @@ test('solo se sugiere puerto donde la convención es real', () => {
   // Los que respetan $PORT no necesitan sugerencia: sugerir sería ruido.
   expect(typicalPortFor('node')).toBeUndefined();
   expect(typicalPortFor('static')).toBeUndefined();
+});
+
+test('el techo del autoescalado: cinco veces las instancias, o el elegido sin bajar de ellas', () => {
+  expect(techoEfectivo(3, 0)).toBe(15);
+  expect(techoEfectivo(3, 8)).toBe(8);
+  expect(techoEfectivo(3, 2)).toBe(3);
 });

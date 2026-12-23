@@ -153,6 +153,8 @@ type VistaLlamada struct {
 	Modo, Fijado, ultimoHablante string
 	protagonista                 string
 	extrasLlamada
+	vozLlamada
+	mudoObj                    fyne.CanvasObject
 	panelObj, grabObj, flotObj fyne.CanvasObject
 	avisoObj                   fyne.CanvasObject
 	fondo                      *canvas.Rectangle
@@ -209,9 +211,10 @@ func (v *VistaLlamada) AlternarMicro() {
 func (v *VistaLlamada) componerExtras(vr tema.Variante) {
 	v.panelObj, v.grabObj, v.flotObj = v.panel(vr), v.grabacion(vr), v.flotantes()
 	v.avisoObj = v.avisoSala(vr)
+	v.mudoObj = v.componerMudo(vr)
 	v.tiraReacObj = v.tiraReacciones(vr)
 	objs := v.objetos[:v.objetosBase]
-	for _, o := range []fyne.CanvasObject{v.avisoObj, v.flotObj, v.tiraReacObj, v.panelObj, v.grabObj} {
+	for _, o := range []fyne.CanvasObject{v.avisoObj, v.flotObj, v.mudoObj, v.tiraReacObj, v.panelObj, v.grabObj} {
 		if o != nil {
 			objs = append(objs, o)
 		}
@@ -281,11 +284,12 @@ func (v *VistaLlamada) CreateRenderer() fyne.WidgetRenderer {
 	v.filete = canvas.NewRectangle(conAlfa(tema.Color("neutral-0", vr), 0x1a))
 	v.titulo = ui.Texto(v.Titulo, tema.TextoBase, ui.SemiNegrita, tema.Color("neutral-0", vr))
 	v.aforo = ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("neutral-400", vr))
+	v.reloj = nuevoRelojLlamada(v.T.T("meet.elapsed", nil), vr)
 	v.rejilla = container.NewWithoutLayout()
 	v.barraSombra = ui.NuevaSombra(tema.SombraLG, tema.RadioXL)
 	v.barraCaja = ui.NuevaCaja(tema.Color("neutral-900", vr), conAlfa(tema.Color("neutral-0", vr), 0x1a), tema.RadioXL)
 	v.barra = container.New(ui.Fila{Hueco: tema.Espacio(1)})
-	v.objetos = append([]fyne.CanvasObject{v.fondo, v.filete, v.titulo, v.aforo, v.rejilla, v.barraSombra.Objeto()}, v.barraCaja.Objetos()...)
+	v.objetos = append([]fyne.CanvasObject{v.fondo, v.filete, v.titulo, v.aforo, v.reloj, v.rejilla, v.barraSombra.Objeto()}, v.barraCaja.Objetos()...)
 	v.objetos = append(v.objetos, v.barra)
 	v.objetosBase = len(v.objetos)
 	v.componerExtras(vr)
@@ -347,10 +351,18 @@ func (r *vistaLlamadaRenderer) Layout(t fyne.Size) {
 	v.fondo.Resize(t)
 	v.filete.Move(fyne.NewPos(0, AltoCabeceraLlamada-tema.Borde))
 	v.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
-	x := tema.Espacio(4)
-	ancho := ui.Medir(v.titulo.Text, tema.TextoBase, ui.SemiNegrita).Width
+	// El nombre se recorta para que quepan el aforo, el tiempo y «Grabando».
+	x, hueco := tema.Espacio(4), tema.Espacio(2)
+	aforo, reloj := ui.Medir(v.aforo.Text, tema.TextoSM, ui.Normal).Width, v.reloj.MinSize()
+	cabe := t.Width - 2*x - aforo - reloj.Width - 2*hueco
+	if v.grabObj != nil {
+		cabe -= v.grabObj.MinSize().Width + hueco
+	}
+	ancho := ui.Truncar(v.titulo, v.Titulo, tema.TextoBase, ui.SemiNegrita, max(cabe, 0))
 	ui.ColocarTexto(v.titulo, tema.TextoBase, x, (AltoCabeceraLlamada-tema.TextoBase.Linea)/2)
-	ui.ColocarTexto(v.aforo, tema.TextoSM, x+ancho+tema.Espacio(2), (AltoCabeceraLlamada-tema.TextoSM.Linea)/2)
+	ui.ColocarTexto(v.aforo, tema.TextoSM, x+ancho+hueco, (AltoCabeceraLlamada-tema.TextoSM.Linea)/2)
+	v.reloj.Move(fyne.NewPos(x+ancho+aforo+2*hueco, (AltoCabeceraLlamada-reloj.Height)/2))
+	v.reloj.Resize(reloj)
 
 	// El escenario: la rejilla de `cols` columnas con filas iguales, o la compartida
 	// arriba a lo ancho con dos alturas y el resto debajo, como `enGrande`.
@@ -407,6 +419,16 @@ func (r *vistaLlamadaRenderer) Layout(t fyne.Size) {
 		trW := min(tr.Width, maxAncho)
 		v.tiraReacObj.Move(fyne.NewPos((t.Width-trW)/2, pillPos.Y-tema.Espacio(2)-tr.Height))
 		v.tiraReacObj.Resize(fyne.NewSize(trW, tr.Height))
+	}
+	// «Tienes el micrófono silenciado», justo sobre la barra (o sobre las reacciones).
+	if v.avisoMudo != nil {
+		a := v.avisoMudo.Medida(maxAncho)
+		y := pillPos.Y
+		if v.tiraReacObj != nil {
+			y = v.tiraReacObj.Position().Y
+		}
+		v.avisoMudo.Move(fyne.NewPos((t.Width-a.Width)/2, y-tema.Espacio(2)-a.Height))
+		v.avisoMudo.Resize(a)
 	}
 	// «Grabando» a la derecha de la cabecera (`ml-auto`), las reacciones sobre la barra
 	// (`bottom-24`) y el panel pegado a la derecha bajo la cabecera (`w-72`).
@@ -471,7 +493,9 @@ func (r *vistaLlamadaRenderer) Refresh() {
 		presentes[i] = ts.ID()
 		id := ts.ID()
 		ts.Fijada = v.Fijado == id
-		ts.AlFijar = func() { v.AlternarFijado(id) }
+		if SePuedeFijar(len(teselas)) {
+			ts.AlFijar = func() { v.AlternarFijado(id) }
+		}
 	}
 	v.protagonista = Protagonista(Escena{
 		Modo: v.Modo, Fijado: v.Fijado, UltimoHablante: v.ultimoHablante,
@@ -827,6 +851,7 @@ func (sa *Sala) abrirLlamada(titulo, canal string, obtener func(context.Context)
 	t := sa.P.T
 	w := fyne.CurrentApp().NewWindow(titulo)
 	sa.ventanaLlamada = w
+	sa.guardarVoz() // la tarjeta de sonido es para la llamada
 	sa.pintarFranjaLlamada()
 	callCtx, cancelarLlamada := context.WithCancel(sa.ctx)
 	a := NuevaAntesala(t, titulo)
@@ -856,6 +881,9 @@ func (sa *Sala) abrirLlamada(titulo, canal string, obtener func(context.Context)
 		// «Copiado» no tiene que volver a «Copiar enlace» en una ventana ya cerrada.
 		if vista != nil && vista.pararCopiado != nil {
 			vista.pararCopiado()
+		}
+		if vista != nil {
+			vista.Terminar()
 		}
 		if enCurso != nil {
 			enCurso.Colgar()
@@ -949,13 +977,13 @@ func (sa *Sala) abrirLlamada(titulo, canal string, obtener func(context.Context)
 				vista.ConCamara, vista.ConPantalla = sa.Camara != nil, sa.Pantalla != nil
 				vista.Lanzar = sa.Lanzar
 				vista.Ventana, vista.Esperar = w, sa.Esperar
-				w.Canvas().SetOnTypedKey(vista.Tecla)
 				sa.prepararBarra(vista, c, canal, l)
 				if conCamara {
 					vista.AlternarCamara() // se entra como se eligió en la antesala
 				}
 				sa.llamada = vista
 				w.SetContent(vista)
+				vista.Empezar(w.Canvas())
 				if ll, ok := sa.S.(Llamador); ok && canal != "" {
 					// La tarjeta del historial, como `postCallMessage`: si no sale, la
 					// llamada sigue.
@@ -1003,6 +1031,14 @@ func (sa *Sala) EntrarPorEnlace(id, clave string) {
 // prepararBarra da a la vista el chat del canal, la moderación, el enlace y los
 // dispositivos.
 func (sa *Sala) prepararBarra(v *VistaLlamada, c api.RoomsCall, canal string, l EnCurso) {
+	v.Medidor = &sa.medidor
+	v.AvisoSilenciado = true
+	sa.leerJSON(ClaveAvisoSilenciado, &v.AvisoSilenciado)
+	sa.leerJSON(ClavePulsarHablar, &v.PulsarHablar)
+	v.AlAjustar = func() {
+		sa.ponerJSON(ClaveAvisoSilenciado, v.AvisoSilenciado)
+		sa.ponerJSON(ClavePulsarHablar, v.PulsarHablar)
+	}
 	v.Modera = c.Role == "host" || c.Room.CreatedBy == sa.Yo || sa.adminEquipo
 	v.Bloqueada = c.Room.Locked
 	v.SalaDeEspera = c.Room.WaitingRoom
@@ -1116,7 +1152,7 @@ func (sa *Sala) aplicarDispositivos(v *VistaLlamada, l EnCurso, micro, altavoz, 
 	sa.MicroElegido, sa.AltavozElegido, sa.CamaraElegida = micro, altavoz, cam
 	sa.Lanzar(func() {
 		if cambiaAudio && sa.AudioDe != nil {
-			_ = l.CambiarAudio(sa.AudioDe(micro, altavoz))
+			_ = l.CambiarAudio(sa.ConMedidor(sa.AudioDe(micro, altavoz)))
 		}
 		if cambiaCam {
 			_ = l.Camara(false)

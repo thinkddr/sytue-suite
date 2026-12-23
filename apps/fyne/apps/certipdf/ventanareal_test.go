@@ -46,6 +46,8 @@ func TestMain(m *testing.M) {
 		fmt.Println("VENTANA REAL: bien")
 		os.Exit(0)
 	}
+	// Ninguna prueba habla ni pregunta al sistema qué voces tiene.
+	vocesDelSistema = func(string) []string { return nil }
 	os.Exit(m.Run())
 }
 

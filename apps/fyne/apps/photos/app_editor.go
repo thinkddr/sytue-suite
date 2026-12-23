@@ -10,6 +10,7 @@ import (
 	"context"
 	"image"
 	"io"
+	"math"
 	"net/url"
 	"strings"
 
@@ -29,17 +30,19 @@ import (
 const maxPrevia = 32 << 20
 
 type estadoEditor struct {
-	foto             api.Photo
-	volver           string // la carpeta de Drive de la que se vino; vacía, la galería
-	receta, guardada api.Receta
-	base             string
-	pendiente        *api.EdicionPhotos
-	original         image.Image
-	claveGeo         string
-	fuente           *image.NRGBA
+	foto      api.Photo
+	volver    string // la carpeta de Drive de la que se vino; vacía, la galería
+	historial        // la receta de ahora y lo que se puede rehacer (ajustes.go)
+	guardada  api.Receta
+	base      string
+	pendiente *api.EdicionPhotos
+	original  image.Image
+	claveGeo  string
+	fuente    *image.NRGBA
 
 	cargando, guardando bool
 	comparar            bool
+	enderezando         bool // se mueve el deslizador: el lienzo enseña su cuadrícula
 	aviso               string
 	pestanaIA           bool
 	recortando          bool
@@ -49,13 +52,12 @@ type estadoEditor struct {
 	iaError     string
 	iaResultado *api.EdicionIA
 
-	lienzo     *LienzoEditor
-	mandos     map[string]*ui.Deslizador
-	hayMarco   bool
-	peticion   *AreaFicha
-	capa       *capaVisor
-	deshacerAt *desktop.CustomShortcut
-	guardarAt  *desktop.CustomShortcut
+	lienzo   *LienzoEditor
+	mandos   map[string]*ui.Deslizador
+	hayMarco bool
+	peticion *AreaFicha
+	capa     *capaVisor
+	atajos   []fyne.Shortcut
 
 	// cifrada es la foto de la galería cifrada que se edita (editor_cifrado.go); nil,
 	// una del servidor.
@@ -70,7 +72,7 @@ func (a *App) abrirEditorCon(f api.Photo, volver string, cifrada *galeriacifrada
 	a.cerrarVisor()
 	a.cerrarEditor()
 	e := &estadoEditor{
-		foto: f, volver: volver, receta: api.RecetaVacia(), guardada: api.RecetaVacia(),
+		foto: f, volver: volver, historial: historial{receta: api.RecetaVacia()}, guardada: api.RecetaVacia(),
 		cargando: true, lienzo: NuevoLienzoEditor(), cifrada: cifrada,
 	}
 	e.peticion = NuevaAreaPeticion(a.v)
@@ -84,24 +86,20 @@ func (a *App) abrirEditorCon(f api.Photo, volver string, cifrada *galeriacifrada
 		}
 	}
 	e.mandos = map[string]*ui.Deslizador{}
-	for _, tipo := range Deslizadores {
+	for _, tipo := range append(Deslizadores[:], api.PasoEnderezar) {
 		lo, hi := rangoAjuste(tipo)
-		m := ui.NuevoDeslizador(lo, hi, 0, func(x float64) {
-			if !e.editable() {
-				a.pintarEditor()
-				return
-			}
-			e.receta = conValor(e.receta, tipo, x)
-			a.pintarEditor()
-		}).Con(a.v.Traduce(claveAjuste(tipo)))
+		m := ui.NuevoDeslizador(lo, hi, 0, func(x float64) { a.moverAjuste(tipo, x) }).Con(a.v.Traduce(claveAjuste(tipo)))
 		// `onDblClick`: el doble clic devuelve el ajuste a 0 (y quita su paso).
 		m.AlDobleClic = func() {
 			if !e.editable() {
 				return
 			}
 			m.Valor = 0
-			e.receta = conValor(e.receta, tipo, 0)
-			a.pintarEditor()
+			a.moverAjuste(tipo, 0)
+		}
+		if tipo == api.PasoEnderezar {
+			m.Paso = pasoGrados
+			m.AlSoltar = func() { a.enderezar(false) }
 		}
 		e.mandos[tipo] = m
 	}
@@ -119,11 +117,17 @@ func (a *App) abrirEditorCon(f api.Photo, volver string, cifrada *galeriacifrada
 		c := a.w.Canvas()
 		e.capa.mostrar(c)
 		c.Unfocus()
-		// Los atajos con modificador: deshacer y guardar (Ctrl o Cmd, según el sistema).
-		e.deshacerAt = &desktop.CustomShortcut{KeyName: fyne.KeyZ, Modifier: fyne.KeyModifierShortcutDefault}
-		e.guardarAt = &desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierShortcutDefault}
-		c.AddShortcut(e.deshacerAt, func(fyne.Shortcut) { a.deshacerEditor() })
-		c.AddShortcut(e.guardarAt, func(fyne.Shortcut) {
+		// Los atajos con modificador (Ctrl o Cmd, según el sistema). Ctrl+Z y Ctrl+Y no le
+		// llegan a la ventana como tecla: Fyne los traduce a deshacer y rehacer. Con Mayús
+		// sí, y ese es el otro rehacer.
+		atajo := func(s fyne.Shortcut, hacer func()) {
+			e.atajos = append(e.atajos, s)
+			c.AddShortcut(s, func(fyne.Shortcut) { hacer() })
+		}
+		atajo(&fyne.ShortcutUndo{}, a.deshacerEditor)
+		atajo(&fyne.ShortcutRedo{}, a.rehacerEditor)
+		atajo(&desktop.CustomShortcut{KeyName: fyne.KeyZ, Modifier: fyne.KeyModifierShortcutDefault | fyne.KeyModifierShift}, a.rehacerEditor)
+		atajo(&desktop.CustomShortcut{KeyName: fyne.KeyS, Modifier: fyne.KeyModifierShortcutDefault}, func() {
 			if a.ed != nil && a.ed.sucia() && !a.ed.guardando && !a.ed.cargando {
 				a.guardarEdicion()
 			}
@@ -173,6 +177,9 @@ func (a *App) cargarEditor(e *estadoEditor) {
 			if err == nil {
 				original, _, err = image.Decode(bytes.NewReader(datos))
 			}
+			if err == nil {
+				original = nrgba(original) // aquí, y no a cada cambio de geometría
+			}
 		}
 		if e2 := <-errReceta; err == nil {
 			err = e2
@@ -209,8 +216,9 @@ func (a *App) cerrarEditor() {
 	if a.w != nil {
 		c := a.w.Canvas()
 		c.Overlays().Remove(e.capa)
-		c.RemoveShortcut(e.deshacerAt)
-		c.RemoveShortcut(e.guardarAt)
+		for _, s := range e.atajos {
+			c.RemoveShortcut(s)
+		}
 	}
 }
 
@@ -252,28 +260,23 @@ func (a *App) pintarEditor() {
 		}
 		e.lienzo.Poner(e.fuente, recetaVista, a.fondoLienzo())
 	}
-	e.lienzo.Recortando, e.lienzo.Proporcion = e.recortando, e.proporcion
+	e.lienzo.Recortando, e.lienzo.Proporcion, e.lienzo.Cuadricula = e.recortando, e.proporcion, e.enderezando
 	e.hayMarco = e.lienzo.Marco != nil && e.lienzo.Marco.W > 0.01
 	d := Editor{
 		Foto: e.foto, Receta: e.receta, Sucia: e.sucia(), Lienzo: e.lienzo,
 		Cargando: e.cargando, Guardando: e.guardando, Pendiente: e.pendiente != nil, Aviso: e.aviso,
 		VolverDrive: e.volver != "", PestanaIA: e.pestanaIA && e.cifrada == nil, Cifrada: e.cifrada != nil,
-		Comparar:   e.comparar,
+		Comparar: e.comparar, Rehacible: len(e.deshechos) > 0,
 		Recortando: e.recortando, HayMarco: e.hayMarco,
 		Proporcion: e.proporcion, Fondo: a.fondoLienzo(),
 		Peticion: e.peticion, Mandos: e.mandos, IACargando: e.iaCargando, IAError: e.iaError, IAResultado: e.iaResultado,
 
 		AlVolver:   a.salirDelEditor,
-		AlDeshacer: a.deshacerEditor,
+		AlDeshacer: a.deshacerEditor, AlRehacer: a.rehacerEditor,
 		AlGuardar:  a.guardarEdicion,
 		AlComparar: a.alternarComparar,
-		AlAjuste: func(tipo string, v float64) {
-			if !e.editable() {
-				return
-			}
-			e.receta = conValor(e.receta, tipo, v)
-			a.pintarEditor()
-		},
+		AlAjuste:   a.moverAjuste,
+		AlFiltro:   func(f Filtro) { a.cambiarReceta(conFiltro(e.receta, f)) },
 		AlPestana:  func(ia bool) { e.pestanaIA = ia; a.pintarEditor() },
 		AlRecortar: a.alternarRecorte,
 		AlGirar:    func() { a.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}}) },
@@ -281,8 +284,7 @@ func (a *App) pintarEditor() {
 		AlEspejoV:  func() { a.anyadirPaso(api.PasoReceta{Tipo: api.PasoEspejo, Eje: "v"}) },
 		AlRestablecer: func() {
 			if e.editable() {
-				e.receta = api.RecetaVacia()
-				a.pintarEditor()
+				a.ponerHistorial(e.restablecer())
 			}
 		},
 		AlProporcion: func(p float64) {
@@ -301,27 +303,68 @@ func (a *App) pintarEditor() {
 	e.capa.poner(PantallaEditor(a.v, d))
 }
 
+// ponerHistorial es por donde pasa todo cambio de la receta.
+func (a *App) ponerHistorial(h historial) {
+	e := a.ed
+	e.historial = h
+	e.comparar = e.comparar && conAjusteDeColor(h.receta)
+	a.pintarEditor()
+}
+
+// cambiarReceta es un cambio de quien edita: lo deshecho antes ya no se puede rehacer.
+func (a *App) cambiarReceta(r api.Receta) {
+	if e := a.ed; e != nil && e.editable() {
+		a.ponerHistorial(e.editar(r))
+	}
+}
+
 // anyadirPaso añade un paso de geometría (girar, espejar).
 func (a *App) anyadirPaso(p api.PasoReceta) {
-	if e := a.ed; e != nil && e.editable() {
-		e.receta = conPaso(e.receta, p)
+	if a.ed != nil {
+		a.cambiarReceta(conPaso(a.ed.receta, p))
+	}
+}
+
+// pasoGrados es de cuánto en cuánto se endereza.
+const pasoGrados = 0.5
+
+// moverAjuste es mover un deslizador. El de enderezar cambia la geometría y enseña su
+// cuadrícula mientras se mueve.
+func (a *App) moverAjuste(tipo string, x float64) {
+	e := a.ed
+	if e == nil {
+		return
+	}
+	if !e.editable() {
+		a.pintarEditor() // el pulgar vuelve a su sitio
+		return
+	}
+	if tipo != api.PasoEnderezar {
+		a.cambiarReceta(conValor(e.receta, tipo, x))
+		return
+	}
+	e.enderezando = true
+	a.cambiarReceta(conGrados(e.receta, math.Round(x/pasoGrados)*pasoGrados))
+}
+
+func (a *App) enderezar(moviendo bool) {
+	if e := a.ed; e != nil && e.enderezando != moviendo {
+		e.enderezando = moviendo
 		a.pintarEditor()
 	}
 }
 
-// deshacerEditor quita el último paso.
+// deshacerEditor quita el último paso; rehacerEditor lo vuelve a poner.
 func (a *App) deshacerEditor() {
-	e := a.ed
-	if e == nil || !e.editable() || len(e.receta.Pasos) == 0 {
-		return
+	if e := a.ed; e != nil && e.editable() && len(e.receta.Pasos) > 0 {
+		a.ponerHistorial(e.deshacer())
 	}
-	c := e.receta.Clonar()
-	c.Pasos = c.Pasos[:len(c.Pasos)-1]
-	e.receta = c
-	if !conAjusteDeColor(e.receta) {
-		e.comparar = false
+}
+
+func (a *App) rehacerEditor() {
+	if e := a.ed; e != nil && e.editable() && len(e.deshechos) > 0 {
+		a.ponerHistorial(e.rehacer())
 	}
-	a.pintarEditor()
 }
 
 // alternarComparar enseña la foto sin ajustes de color («Comparar con el original»).
@@ -353,12 +396,14 @@ func (a *App) aplicarRecorte() {
 	if e == nil || !e.editable() {
 		return
 	}
-	if m := e.lienzo.Marco; m != nil && m.W > 0.01 && m.H > 0.01 {
-		e.receta = conPaso(e.receta, api.PasoReceta{Tipo: api.PasoRecorte, Params: map[string]float64{
+	m := e.lienzo.Marco
+	e.lienzo.Marco, e.recortando = nil, false
+	if m != nil && m.W > 0.01 && m.H > 0.01 {
+		a.anyadirPaso(api.PasoReceta{Tipo: api.PasoRecorte, Params: map[string]float64{
 			"x": m.X, "y": m.Y, "ancho": m.W, "alto": m.H,
 		}})
+		return
 	}
-	e.lienzo.Marco, e.recortando = nil, false
 	a.pintarEditor()
 }
 
@@ -404,6 +449,9 @@ func (a *App) guardarEdicion() {
 			if err != nil {
 				e.pendiente = pendiente
 				e.aviso = a.v.Traduce("editor.saveFailed")
+				if noEndereza(err, receta) {
+					e.aviso = a.v.Traduce("editor.straightenUnsupported")
+				}
 			} else {
 				e.base, e.pendiente = huella, nil
 				e.guardada, e.aviso = receta, a.v.Traduce("editor.saved")
@@ -460,19 +508,20 @@ func (a *App) editarConIA(accion string) {
 				return
 			}
 			e.iaResultado = &r
+			nueva := e.receta
 			if rc := r.Recorte; rc != nil {
-				e.receta = conPaso(e.receta, api.PasoReceta{Tipo: api.PasoRecorte, Params: map[string]float64{
+				nueva = conPaso(nueva, api.PasoReceta{Tipo: api.PasoRecorte, Params: map[string]float64{
 					"x": rc.X, "y": rc.Y, "ancho": rc.Ancho, "alto": rc.Alto,
 				}})
 			}
 			// En el orden de DESLIZADORES: el orden de los pasos de color cambia la foto.
 			for i, v := range [...]*float64{r.Ajustes.Exposicion, r.Ajustes.Contraste, r.Ajustes.Saturacion, r.Ajustes.Temperatura} {
 				if v != nil {
-					e.receta = conValor(e.receta, Deslizadores[i], *v)
+					nueva = conValor(nueva, Deslizadores[i], *v)
 				}
 			}
 			e.aviso = a.v.Traduce("editor.aiResultTitle")
-			a.pintarEditor()
+			a.cambiarReceta(nueva)
 		})
 	})
 }

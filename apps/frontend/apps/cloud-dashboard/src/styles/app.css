@@ -24,6 +24,27 @@
   padding-top: 0;
 }
 
+/* Con el desglose de una factura en pantalla, lo que se imprime es la factura y nada más.
+   `visibility` y no `display`: el bloque vive dentro de la tarjeta y de la página, y
+   esconder a sus antepasados con `display` lo escondería a él. Fijo, para salir de la zona
+   que se desplaza, que en papel lo cortaría; en negro, porque el tema oscuro no llega al
+   papel y dejaría letra blanca sobre blanco. */
+@media print {
+  body:has(#factura-imprimible) * {
+    visibility: hidden;
+  }
+  #factura-imprimible,
+  #factura-imprimible * {
+    visibility: visible !important;
+    background: transparent !important;
+    color: black !important;
+  }
+  #factura-imprimible {
+    position: fixed;
+    inset: 0;
+  }
+}
+
 @media (pointer: coarse) {
   main
     :where(button, select, a[href], input:not([type='checkbox'], [type='radio'])):not(

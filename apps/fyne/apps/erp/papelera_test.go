@@ -119,7 +119,7 @@ func TestLaPapeleraVaciaTieneSuPropioEstado(t *testing.T) {
 	if !contiene(textosDe(l.Objeto(tema.Claro)), "La papelera está vacía") {
 		t.Error("la lista no pinta el estado de la papelera")
 	}
-	if d := vacioDeLista(false, "", ""); d.titulo != "list.empty" || d.limpiar || d.papelera {
+	if d := vacioDeLista(false, "", "", ""); d.titulo != "list.empty" || d.limpiar || d.papelera {
 		t.Errorf("fuera de la papelera, lo de siempre: %+v", d)
 	}
 }

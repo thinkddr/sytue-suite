@@ -38,10 +38,6 @@ type Propuesta struct {
 // o, si no tiene ni un campo, `DetectarCampos`.
 type panelCampos struct {
 	l *PanelLateral
-	// de es el contenido del que salen los valores: si cambia, se vuelven a leer (el
-	// `useEffect` de la web sobre `contenido`). Lo escrito sobrevive a cambiar de pestaña.
-	de      *Contenido
-	valores map[string]string
 
 	// DetectarCampos: nil es que no se ha buscado todavía.
 	propuestas []Propuesta
@@ -56,32 +52,16 @@ func (l *PanelLateral) campos() fyne.CanvasObject {
 	if l.camposP == nil {
 		l.camposP = &panelCampos{l: l, vista: container.New(ui.Columna{})}
 	}
-	c := l.camposP
-	if c.de != l.c {
-		c.de, c.valores = l.c, map[string]string{}
-		for _, x := range c.rellenables() {
-			c.valores[x.Nombre] = x.Valor
-		}
-	}
-	c.rehacer()
-	return c.vista
+	l.camposP.rehacer()
+	return l.camposP.vista
 }
 
 func (c *panelCampos) t(clave string) string { return c.l.t(clave, nil) }
 
-// rellenables son los campos menos los botones, que no llevan valor.
-func (c *panelCampos) rellenables() []Campo {
-	var r []Campo
-	for _, x := range c.l.c.Campos {
-		if x.Tipo != "boton" {
-			r = append(r, x)
-		}
-	}
-	return r
-}
-
 func (c *panelCampos) rehacer() {
-	campos := c.rellenables()
+	r := c.l.respuestas()
+	r.enPanel = map[string][]func(){}
+	campos := r.campos
 	if len(campos) == 0 {
 		// Un impreso SIN campos es justo donde la detección vale: la solicitud en papel
 		// escaneada, con rayas y cuadraditos y ni un campo.
@@ -102,11 +82,19 @@ func (c *panelCampos) formulario(campos []Campo) fyne.CanvasObject {
 	if l.c.XFA == "dinamico" {
 		filas = append(filas, avisoAmbar(c.t("pdf.fields.xfaDynamic"), ancho))
 	}
+	if p := l.pant; p != nil {
+		resaltar := nuevaCasillaNativa(c.t("pdf.fields.highlight"), !p.sinResaltar, func(si bool) {
+			p.sinResaltar = !si
+			p.repintarCampos()
+		})
+		resaltar.esc, resaltar.hueco, resaltar.tinta = tema.TextoXS, tema.Espacio(2), "text"
+		filas = append(filas, container.New(alPrincipio{}, resaltar))
+	}
 	for _, x := range campos {
 		filas = append(filas, c.campoEditable(x, ancho))
 	}
 	guardar := botonPrimario(c.t("pdf.fields.save"), tema.TextoXS, tema.Espacio(2), tema.Espacio(1.5), func() {
-		c.guardar(campos)
+		c.guardar()
 	})
 	exportar := botonPanel(c.t("pdf.fields.export"), tema.TextoXS, tema.Espacio(1.5), c.exportar)
 	importar := botonPanel(c.t("pdf.fields.import"), tema.TextoXS, tema.Espacio(1.5), c.importar)
@@ -117,12 +105,12 @@ func (c *panelCampos) formulario(campos []Campo) fyne.CanvasObject {
 	}
 	filas = append(filas,
 		container.New(ui.Margen{Arr: tema.Espacio(1)}, repartirFila(botones, 0, ancho, tema.Espacio(2))),
-		c.filaRestablecer(campos, ancho))
+		c.filaRestablecer(ancho), c.filaDeHojas(ancho))
 	forma := container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...)
 	// El `<form onSubmit>`: Intro en un campo guarda, como «Guardar».
 	conIntro(forma, func() {
 		if !l.trabajando() {
-			c.guardar(campos)
+			c.guardar()
 		}
 	})
 	return forma
@@ -131,26 +119,20 @@ func (c *panelCampos) formulario(campos []Campo) fyne.CanvasObject {
 // campoEditable es `CampoEditable`: la etiqueta con su «Página N» a la derecha, y el
 // control que pida el tipo.
 func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
-	nombre := x.Nombre
-	poner := func(v string) { c.valores[nombre] = v }
-	valor := c.valores[nombre]
+	r := c.l.respuestas()
+	poner := func(v string) { r.poner(x, v) }
+	valor := r.valor(x)
+	// alDia pone en el control lo que se haya escrito en la página.
+	alDia := func(string) {}
 	var control fyne.CanvasObject
 	switch {
+	case x.Tipo == "firma":
+		control = c.campoDeFirma(x, ancho)
 	case x.Tipo == "lista" && x.Multiple:
-		// Varias a la vez: una casilla por opción. El valor las lleva una por línea,
-		// en el orden de la lista, que es como las lee y las escribe el motor.
-		filas := make([]fyne.CanvasObject, 0, len(x.Opciones))
-		for _, o := range x.Opciones {
-			casilla := nuevaCasillaNativa(o, slices.Contains(strings.Split(valor, "\n"), o), func(si bool) {
-				poner(conOpcionDeLista(x.Opciones, c.valores[nombre], o, si))
-			})
-			casilla.esc, casilla.hueco, casilla.tinta = tema.TextoXS, tema.Espacio(2), "text"
-			casilla.Inerte = x.SoloLectura
-			filas = append(filas, container.New(alPrincipio{}, casilla))
-		}
-		control = container.New(ui.Margen{Arr: tema.Espacio(0.5)}, container.NewVBox(filas...))
+		control, alDia = c.listaMultiple(x)
 	case x.Tipo == "casilla" || (x.Tipo == "opcion" && len(x.Opciones) == 0):
-		casilla := nuevaCasillaNativa(c.t("pdf.fields.checked"), valor != "" && valor != "Off", func(si bool) {
+		marcada := func(v string) bool { return v != "" && v != "Off" }
+		casilla := nuevaCasillaNativa(c.t("pdf.fields.checked"), marcada(valor), func(si bool) {
 			if si {
 				poner("si")
 			} else {
@@ -159,8 +141,9 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		})
 		casilla.esc, casilla.hueco, casilla.tinta = tema.TextoXS, tema.Espacio(2), "text"
 		casilla.Inerte = x.SoloLectura
+		alDia = func(v string) { casilla.marcada = marcada(v); casilla.Refresh() }
 		control = container.New(ui.Margen{Arr: tema.Espacio(0.5)}, container.New(alPrincipio{}, casilla))
-	case x.Tipo == "lista" || x.Tipo == "desplegable" || x.Tipo == "opcion":
+	case x.Tipo == "lista" || (x.Tipo == "desplegable" && !x.Editable) || x.Tipo == "opcion":
 		// Un grupo de radio con opciones es elegir una entre varias, igual que una
 		// lista: como casilla solo se podía marcar la primera.
 		opciones := append([]string{c.t("pdf.fields.choose")}, x.Opciones...)
@@ -171,11 +154,8 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 				poner(x.Opciones[k-1])
 			}
 		})
-		for k, o := range x.Opciones {
-			if o == valor {
-				s.Elegida = k + 1
-			}
-		}
+		alDia = func(v string) { s.Elegida = slices.Index(x.Opciones, v) + 1; s.Refresh() }
+		s.Elegida = slices.Index(x.Opciones, valor) + 1
 		s.Propio = &ui.SelectorPropio{Campo: campoPanel(tema.Espacio(1)), Alto: ui.AltoSelectNativoXS}
 		s.Ancho = ancho
 		s.Inerte(x.SoloLectura)
@@ -186,8 +166,10 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		a.ConPropia(campoPanel(tema.Espacio(1)))
 		a.Radio, a.Ancho = tema.RadioMD, ancho
 		a.PonerTexto(valor)
-		ayuda, alEscribir := c.ayuda(x, ancho, func(mal bool) { a.Invalida = mal; a.Refresh() })
-		a.AlCambiar(func(v string) { poner(v); alEscribir(v) })
+		ayuda, avisar := c.ayuda(x, ancho, func(mal bool) { a.Invalida = mal; a.Refresh() })
+		alEscribirEn(&a.Entrada, x, r)
+		c.l.pant.revisarCampo(&a.Entrada, x)
+		alDia = func(v string) { ponerTexto(&a.Entrada, v); avisar() }
 		a.Inerte(x.SoloLectura)
 		// Un `<textarea>` es `inline-block` y va en una línea: el navegador le deja
 		// debajo el trozo de caja de línea que queda bajo la base. Medido a rem16: 6.
@@ -196,20 +178,67 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		e := nuevoCampoPanel("", tema.Espacio(1), tema.RadioMD, ancho)
 		e.Contrasena(x.Contrasena)
 		e.PonerTexto(valor)
-		ayuda, alEscribir := c.ayuda(x, ancho, func(mal bool) { e.Invalida = mal; e.Refresh() })
-		e.AlCambiar(func(v string) { poner(v); alEscribir(v) })
+		ayuda, avisar := c.ayuda(x, ancho, func(mal bool) { e.Invalida = mal; e.Refresh() })
+		alEscribirEn(e, x, r)
+		c.l.pant.revisarCampo(e, x)
+		alDia = func(v string) { ponerTexto(e, v); avisar() }
 		// Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
-		e.Inerte(x.SoloLectura || x.Tipo == "firma" || x.Calculado)
-		control = container.New(ui.Columna{}, e, ayuda)
+		e.Inerte(x.SoloLectura || x.Calculado)
+		var campo fyne.CanvasObject = e
+		if x.Editable && !x.SoloLectura {
+			campo = conOpciones(e, x.Opciones)
+		}
+		control = container.New(ui.Columna{}, campo, ayuda)
 	}
+	r.enPanel[x.Nombre] = append(r.enPanel[x.Nombre], func() { alDia(r.valor(x)) })
 	return container.New(ui.Columna{}, c.etiqueta(x, ancho), control)
 }
 
-// ayuda es el `<p class="text-2xs mt-0.5">` de debajo del campo: lo que el motor no
-// admitió al guardar, lo que no encaja con lo que pide el campo según se escribe o, si
-// no hay nada que decir, un ejemplo. Sin nada de eso no ocupa sitio. Devuelve también
+// listaMultiple son varias opciones a la vez: una casilla por cada una. El valor las lleva
+// una por línea, en el orden de la lista, que es como las lee y las escribe el motor.
+func (c *panelCampos) listaMultiple(x Campo) (fyne.CanvasObject, func(string)) {
+	r := c.l.respuestas()
+	elegida := func(v, o string) bool { return slices.Contains(strings.Split(v, "\n"), o) }
+	casillas := make([]*casillaNativa, 0, len(x.Opciones))
+	filas := make([]fyne.CanvasObject, 0, len(x.Opciones))
+	for _, o := range x.Opciones {
+		casilla := nuevaCasillaNativa(o, elegida(r.valor(x), o), func(si bool) {
+			r.poner(x, conOpcionDeLista(x.Opciones, r.valor(x), o, si))
+		})
+		casilla.esc, casilla.hueco, casilla.tinta = tema.TextoXS, tema.Espacio(2), "text"
+		casilla.Inerte = x.SoloLectura
+		casillas = append(casillas, casilla)
+		filas = append(filas, container.New(alPrincipio{}, casilla))
+	}
+	return container.New(ui.Margen{Arr: tema.Espacio(0.5)}, container.NewVBox(filas...)), func(v string) {
+		for i, casilla := range casillas {
+			casilla.marcada = elegida(v, x.Opciones[i])
+			casilla.Refresh()
+		}
+	}
+}
+
+// campoDeFirma: un campo de firma no se escribe, se firma, como en Foxit al pulsarlo. Ya
+// firmado, se dice; vacío, se ofrece firmar en él.
+func (c *panelCampos) campoDeFirma(x Campo, ancho float32) fyne.CanvasObject {
+	if x.Firma != nil && x.Firma.Firmado {
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		return ui.NuevoParrafo(c.t("pdf.fields.signed"), tema.TextoXS, ui.Normal, "success-text", v).A(ancho)
+	}
+	b := botonPanel(c.t("pdf.fields.signHere"), tema.TextoXS, tema.Espacio(1), func() {
+		if p := c.l.pant; p != nil && !c.l.trabajando() {
+			p.firmarEnCampo(x)
+		}
+	})
+	b.PX, b.Inerte = tema.Espacio(2), x.SoloLectura || c.l.trabajando() || c.l.pant == nil
+	// En el sitio de la entrada de texto que era: mismo ancho, mismo alto.
+	return container.New(anchoFijo{ancho: ancho}, b)
+}
+
+// ayuda es el `<p class="text-2xs mt-0.5">` de debajo del campo: por qué no vale lo escrito
+// o, si no hay nada que decir, un ejemplo. Sin nada de eso no ocupa sitio. Devuelve también
 // con qué ponerlo al día al teclear: rehacer el panel quitaría el foco del campo.
-func (c *panelCampos) ayuda(x Campo, ancho float32, marcar func(bool)) (fyne.CanvasObject, func(string)) {
+func (c *panelCampos) ayuda(x Campo, ancho float32, marcar func(bool)) (fyne.CanvasObject, func()) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	p := ui.NuevoParrafo("", tema.Texto2XS, ui.Normal, "text-muted", v).A(ancho)
 	caja := container.New(ui.Margen{Arr: tema.Espacio(0.5)}, p)
@@ -217,20 +246,8 @@ func (c *panelCampos) ayuda(x Campo, ancho float32, marcar func(bool)) (fyne.Can
 	if x.Formato != nil && x.Formato.Ejemplo != "" {
 		pista = c.l.t("pdf.fields.hint", i18n.Vars{"example": x.Formato.Ejemplo})
 	}
-	rechazo := ""
-	if r := c.l.rechazo(); r != nil && r.Campo == x.Nombre {
-		rechazo = r.Aviso
-		if rechazo == "" {
-			rechazo = c.t("pdf.fields.invalid")
-		}
-	}
-	poner := func(valor string, primera bool) {
-		problema := rechazo
-		// Solo de lo que se ha cambiado: un valor que ya traía el documento no se
-		// comprueba al guardar, y avisar de él sería pedir arreglar lo que nadie tocó.
-		if problema == "" && valor != x.Valor {
-			problema = c.textoDeReparo(reparoDeValor(x.Formato, valor), x.Formato)
-		}
+	poner := func(primera bool) {
+		problema := c.l.problemaDeCampo(x)
 		texto, tinta := pista, "text-muted"
 		if problema != "" {
 			texto, tinta = problema, "danger-text"
@@ -246,24 +263,17 @@ func (c *panelCampos) ayuda(x Campo, ancho float32, marcar func(bool)) (fyne.Can
 			c.vista.Refresh()
 		}
 	}
-	poner(c.valores[x.Nombre], true)
-	return caja, func(valor string) {
-		if rechazo != "" {
-			// Lo que dijo el motor es del valor que se mandó: al cambiarlo, deja de valer.
-			rechazo = ""
-			c.l.pant.rechazo = nil
-		}
-		poner(valor, false)
-	}
+	poner(true)
+	return caja, func() { poner(false) }
 }
 
 // textoDeReparo es el aviso al vuelo, con el rango en los números del idioma.
-func (c *panelCampos) textoDeReparo(reparo string, f *FormatoCampo) string {
+func (l *PanelLateral) textoDeReparo(reparo string, f *FormatoCampo) string {
 	numero := func(n *float64) string {
 		if n == nil {
 			return ""
 		}
-		return i18n.FormatNumber(c.l.idioma(), *n)
+		return i18n.FormatNumber(l.idioma(), *n)
 	}
 	clave := map[string]string{
 		"formato": "pdf.fields.invalid.format",
@@ -274,7 +284,7 @@ func (c *panelCampos) textoDeReparo(reparo string, f *FormatoCampo) string {
 	if clave == "" {
 		return ""
 	}
-	return c.l.t(clave, i18n.Vars{"min": numero(f.Minimo), "max": numero(f.Maximo)})
+	return l.t(clave, i18n.Vars{"min": numero(f.Minimo), "max": numero(f.Maximo)})
 }
 
 // CampoRechazado es el campo que el motor no admitió al guardar (`pdf_field_invalid`),
@@ -289,14 +299,6 @@ func campoRechazado(err error) *CampoRechazado {
 		return nil
 	}
 	return &CampoRechazado{Campo: e.Param("field"), Aviso: e.Param("alert")}
-}
-
-// rechazo es el de la pantalla, si el panel cuelga de una.
-func (l *PanelLateral) rechazo() *CampoRechazado {
-	if l.pant == nil {
-		return nil
-	}
-	return l.pant.rechazo
 }
 
 // reparoDeValor es `reparoDeValor` de campos.ts: «formato», «rango», «minimo»,
@@ -342,7 +344,10 @@ func numeroDeCampo(valor string) (float64, bool) {
 // enlace a la página pegado a la derecha.
 func (c *panelCampos) etiqueta(x Campo, ancho float32) fyne.CanvasObject {
 	n := x.Pagina + 1
-	ir := enlaceBoton(c.l.t("pdf.page.n", i18n.Vars{"n": n}), "primary-text", func() {
+	ir := enlaceBoton(c.l.t("pdf.page.n", i18n.Vars{"n": c.l.c.NombreDePagina(n)}), "primary-text", func() {
+		if p := c.l.pant; p != nil && len(x.Sitios) > 0 {
+			p.enfocarCampo(x.Sitios[0])
+		}
 		if c.l.AlIrA != nil {
 			c.l.AlIrA(n)
 		}
@@ -366,13 +371,10 @@ func (c *panelCampos) etiqueta(x Campo, ancho float32) fyne.CanvasObject {
 	return container.New(aLosLados{}, izq, ir)
 }
 
-// guardar manda SOLO lo que cambió (`op: rellenar`): nada, y no se manda nada.
-func (c *panelCampos) guardar(campos []Campo) {
-	cambiados := cambiosDe(campos, c.valores)
-	if len(cambiados) == 0 || c.l.pant == nil {
-		return
+func (c *panelCampos) guardar() {
+	if p := c.l.pant; p != nil {
+		p.guardarRespuestas()
 	}
-	c.l.pant.Aplicar(api.PDFCambio{Op: "rellenar", Datos: cambiados}, c.t("pdf.saved.filled"), nil)
 }
 
 // ficheroXFDF es el nombre con el que se descargan las respuestas, el de la web
@@ -397,34 +399,30 @@ func conOpcionDeLista(opciones []string, valor, opcion string, marcada bool) str
 
 // filaRestablecer va debajo de las acciones, como en la web: «Restablecer» y, detrás,
 // los botones «Borrar» del propio impreso, cuyo ResetForm hace lo que en Acrobat.
-func (c *panelCampos) filaRestablecer(campos []Campo, ancho float32) fyne.CanvasObject {
+func (c *panelCampos) filaRestablecer(ancho float32) fyne.CanvasObject {
 	bs := []*Accion{botonPanel(c.t("pdf.fields.reset"), tema.TextoXS, tema.Espacio(1.5), func() {
-		c.restablecer(campos, Restablecimiento{})
+		c.l.respuestas().restablecer(Restablecimiento{})
 	})}
 	for _, x := range c.l.c.Campos {
 		if x.Tipo != "boton" || x.Restablece == nil {
 			continue
 		}
 		rotulo := x.Etiqueta
+		if rotulo == "" && len(x.Sitios) > 0 && x.Sitios[0].Rotulo != nil {
+			rotulo = *x.Sitios[0].Rotulo
+		}
 		if rotulo == "" {
 			rotulo = x.Nombre[strings.LastIndex(x.Nombre, ".")+1:]
 		}
 		accion := *x.Restablece
 		bs = append(bs, botonPanel(rotulo, tema.TextoXS, tema.Espacio(1.5), func() {
-			c.restablecer(campos, accion)
+			c.l.respuestas().restablecer(accion)
 		}))
 	}
 	for _, b := range bs {
 		b.Inerte = c.l.trabajando()
 	}
 	return repartirFila(bs, -1, ancho, tema.Espacio(2))
-}
-
-// restablecer es «Restablecer formulario» sobre lo que hay en pantalla, como la web
-// (`restablecerCampos`): se guarda después con el relleno de siempre.
-func (c *panelCampos) restablecer(campos []Campo, r Restablecimiento) {
-	c.valores = restablecerCampos(campos, c.valores, r)
-	c.rehacer()
 }
 
 // restablecerCampos vuelve a su valor por defecto cada campo que alcanza la acción. Los
@@ -450,12 +448,14 @@ func restablecerCampos(campos []Campo, valores map[string]string, r Restablecimi
 	return out
 }
 
-// cambiosDe son los valores que difieren de los del documento.
-func cambiosDe(campos []Campo, valores map[string]string) map[string]string {
+// cambiosDe es lo que hay que guardar: solo lo que es distinto de lo que trae el documento.
+func cambiosDe(campos []Campo, escrito map[string]string) map[string]string {
 	r := map[string]string{}
 	for _, x := range campos {
-		if valores[x.Nombre] != x.Valor {
-			r[x.Nombre] = valores[x.Nombre]
+		sin := x
+		sin.Valor = escrito[x.Nombre]
+		if _, ok := escrito[x.Nombre]; ok && !x.Calculado && valorDelDocumento(sin) != valorDelDocumento(x) {
+			r[x.Nombre] = escrito[x.Nombre]
 		}
 	}
 	return r
@@ -468,18 +468,20 @@ func (c *panelCampos) exportar() {
 	if p == nil || p.doc == nil {
 		return
 	}
-	doc := p.doc
-	go func() {
-		ctx, parar := context.WithTimeout(p.ctx, plazo)
-		defer parar()
-		datos, err := doc.Binario(ctx, "/pdf/form", map[string]string{"op": "exportar-datos"})
-		if err != nil {
-			return
-		}
-		if carpeta, err := ficheros.Carpeta(); err == nil {
-			_, _ = ficheros.Guardar(carpeta, ficheroXFDF, bytes.NewReader(datos))
-		}
-	}()
+	p.conLasRespuestas(func() {
+		doc := p.doc
+		go func() {
+			ctx, parar := context.WithTimeout(p.ctx, plazo)
+			defer parar()
+			datos, err := doc.Binario(ctx, "/pdf/form", map[string]string{"op": "exportar-datos"})
+			if err != nil {
+				return
+			}
+			if carpeta, err := ficheros.Carpeta(); err == nil {
+				_, _ = ficheros.Guardar(carpeta, ficheroXFDF, bytes.NewReader(datos))
+			}
+		}()
+	})
 }
 
 // importar pide un XFDF con el selector del sistema —filtrado como el `accept=".xfdf,
@@ -489,23 +491,22 @@ func (c *panelCampos) importar() {
 	if p == nil || p.doc == nil {
 		return
 	}
-	titulo := c.t("pdf.fields.import")
+	p.traerFichero(c.t("pdf.fields.import"), api.PDFCambio{Op: "importar-datos", Sufijo: c.t("pdf.suffix.form")}, c.t("pdf.fields.imported"))
+}
+
+// traerFichero pide un XFDF o un FDF con el selector del sistema y aplica con él el cambio.
+func (p *Pantalla) traerFichero(titulo string, cambio api.PDFCambio, mensaje string) {
 	go func() {
 		rutas, err := ficheros.ElegirConTipos(titulo, "xfdf", "xml", "fdf")
 		if err != nil || len(rutas) == 0 {
 			return
 		}
-		xfdf, err := os.ReadFile(rutas[0])
+		datos, err := os.ReadFile(rutas[0])
 		if err != nil {
 			return
 		}
-		fyne.Do(func() {
-			p.Aplicar(api.PDFCambio{
-				Op:     "importar-datos",
-				Partes: []api.PDFParte{{Campo: "datos", Nombre: ficheroXFDF, Datos: xfdf}},
-				Sufijo: c.t("pdf.suffix.form"),
-			}, c.t("pdf.fields.imported"), nil)
-		})
+		cambio.Partes = []api.PDFParte{{Campo: "datos", Nombre: ficheroXFDF, Datos: datos}}
+		fyne.Do(func() { p.Aplicar(cambio, mensaje, nil) })
 	}()
 }
 

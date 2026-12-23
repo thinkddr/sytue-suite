@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/fyne/lienzo"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -84,6 +85,10 @@ type widgetProducto struct {
 	// de su FuenteWidget.
 	privada fuentes.Privada
 	comunes fuentes.Comunes
+	// hacer y pintor son lo interactivo y lo diseñado con Fyne (ADR 0096), si este producto
+	// los tiene: quién hace lo que se pide desde el widget y quién dibuja su lienzo.
+	hacer  widgets.Ejecutor
+	pintor widgets.Pintor
 }
 
 // widgetLocked es el widget del producto de esta suite, creado si aún no lo hay. Con
@@ -172,8 +177,8 @@ func (s *Suite) PublicadorWidget(f widgets.Fuente, otrosProductos ...string) *wi
 	if s.widgets.prueba != nil {
 		o = *s.widgets.prueba
 	}
-	o.Vista, o.Fuente = s.capturarWidget, f
 	w := s.widgetLocked()
+	o.Vista, o.Fuente, o.Ejecutor, o.Pintor = s.capturarWidget, f, w.hacer, w.pintor
 	w.pub = widgets.NuevoPublicador(o)
 	w.avisos = append([]string{s.productoWidget()}, otrosProductos...)
 	return w.pub
@@ -197,11 +202,17 @@ func (s *Suite) FuenteWidget(t *i18n.Translator) widgets.Fuente {
 		// Drive y CertiPDF falla con fuentes.ErrSinDatosPrivados (se conserva lo publicado);
 		// en una app de registros lee el servidor solo si la fuente de la cuenta sigue
 		// `legacy`.
+		producto := s.productoWidget()
+		hacer := fuentes.EjecutorDe(producto, comunes, s.URL, s.Sesion)
 		s.widgets.mu.Lock()
 		w := s.widgetLocked()
 		w.comunes = comunes
+		w.pintor = lienzo.PintorDe(producto, lienzo.Contexto{Nombre: fuentes.NombreApp(producto), T: comunes.T})
+		if hacer != nil {
+			w.hacer = w.privada.Ejecutor()
+		}
 		s.widgets.mu.Unlock()
-		w.privada.Respaldar(fabrica(comunes, s.URL, s.Sesion))
+		w.privada.Respaldar(fabrica(comunes, s.URL, s.Sesion), hacer)
 		return w.privada.Fuente()
 	}
 	return fabrica(comunes, s.URL, s.Sesion)
@@ -213,14 +224,14 @@ func (s *Suite) FuenteWidget(t *i18n.Translator) widgets.Fuente {
 // fuente del servidor de esa cuenta está congelada y lo nuevo no salía nunca (ADR 0078,
 // enmienda del 2026-11-24).
 func (s *Suite) WidgetDesdeDrivePrivado(vida context.Context, datos, cuenta *api.Drive) {
-	s.montarWidgetPrivado(vida, func(c fuentes.Comunes) widgets.Fuente { return fuentes.Drive(c, datos, cuenta) })
+	s.montarWidgetPrivado(vida, func(c fuentes.Comunes) widgets.Fuente { return fuentes.Drive(c, datos, cuenta) }, nil)
 }
 
 // WidgetDesdePDFPrivado es WidgetDesdeDrivePrivado de CertiPDF: los PDF de su carpeta en
 // el Drive privado (`archivos`, api.PDF.WithPrivateDrive) y las peticiones de firma del
 // servicio (`firmas`).
 func (s *Suite) WidgetDesdePDFPrivado(vida context.Context, archivos, firmas *api.PDF) {
-	s.montarWidgetPrivado(vida, func(c fuentes.Comunes) widgets.Fuente { return fuentes.CertiPDF(c, archivos, firmas) })
+	s.montarWidgetPrivado(vida, func(c fuentes.Comunes) widgets.Fuente { return fuentes.CertiPDF(c, archivos, firmas) }, nil)
 }
 
 // WidgetDesdeRegistrosPrivados es WidgetDesdeDrivePrivado de una app de registros
@@ -243,10 +254,10 @@ func (s *Suite) WidgetDesdeRegistrosPrivados(vida context.Context, cuenta api.Se
 	s.montarWidgetPrivado(vida, func(c fuentes.Comunes) widgets.Fuente {
 		f, _ := fuentes.Privados(producto, c, datos, s.URL, cuenta)
 		return f
-	})
+	}, fuentes.EjecutorPrivado(producto, datos))
 }
 
-func (s *Suite) montarWidgetPrivado(vida context.Context, f func(fuentes.Comunes) widgets.Fuente) {
+func (s *Suite) montarWidgetPrivado(vida context.Context, f func(fuentes.Comunes) widgets.Fuente, hacer widgets.Ejecutor) {
 	if vida == nil || vida.Err() != nil || s.app == nil || !esWidgetPrivado(s.productoWidget()) {
 		return
 	}
@@ -258,7 +269,7 @@ func (s *Suite) montarWidgetPrivado(vida context.Context, f func(fuentes.Comunes
 	if fuente == nil {
 		return
 	}
-	context.AfterFunc(vida, w.privada.Montar(fuente))
+	context.AfterFunc(vida, w.privada.Montar(fuente, hacer))
 	s.AvisarWidget()
 }
 

@@ -77,15 +77,17 @@ import (
 // nunca reintentar por su cuenta ni ignorarlo.
 var ErrRedaccionNoGarantizada = errors.New("pdf: no se puede censurar la zona con garantías")
 
-// maxAreasRedaccion acota las zonas de una petición: cada una se cruza con cada
-// imagen y cada trazado de su página.
-const maxAreasRedaccion = 1000
+// maxAreasRedaccion acota las zonas de una petición, y maxAreasPorPagina las de una
+// página: cada una se cruza con cada imagen y cada trazado de la suya. Un nombre
+// buscado en un expediente entero son miles.
+const maxAreasRedaccion, maxAreasPorPagina = 20000, 1000
 
 // AreaRedaccion es un rectángulo que censurar.
 //
-// Las coordenadas van en PUNTOS y en el espacio de usuario de la página: origen
-// en la esquina INFERIOR IZQUIERDA de su MediaBox y eje Y hacia arriba, que es
-// como piensa el PDF y al revés que un lienzo de navegador. Sin rotar: si la
+// Las coordenadas van en PUNTOS y en el espacio de usuario de la página, las
+// mismas de su /MediaBox y de las anotaciones: si la caja empieza en (100, 100),
+// su esquina inferior izquierda es (100, 100) y no (0, 0). Eje Y hacia arriba,
+// que es como piensa el PDF y al revés que un lienzo de navegador. Sin rotar: si la
 // página lleva /Rotate, el visor gira lo dibujado DESPUÉS, así que quien recoge
 // el rectángulo en pantalla tiene que deshacer ese giro antes de mandarlo.
 type AreaRedaccion struct {
@@ -208,11 +210,20 @@ func RedactarPDFConOpciones(doc *PDFDoc, areas []AreaRedaccion, opts OpcionesRed
 // sesionCensura es lo que comparten todas las páginas y formularios de una
 // censura.
 type sesionCensura struct {
+	// enCurso son los formularios en los que se está: uno que se incluye a sí mismo
+	// no se pinta (formulario, pdfrender.go), y al censurar se quita.
+	enCurso map[*pdfStream]bool
 	// Un solo presupuesto para TODO el documento: un PDF hostil puede apuntar mil
 	// veces a una imagen enorme, y cada página censurada la decodificaría de nuevo.
 	pres    *presupuestoCensura
 	opts    OpcionesRedaccion
 	informe *InformeRedaccion
+	// fuentes guarda las fuentes ya cargadas para medir, de todo el documento;
+	// cajasTipo3, la caja de cada una de tipo 3 (cajaDeTipo3), y tinta, las de
+	// los glifos ya leídos (medirLetra).
+	fuentes    *lienzo
+	cajasTipo3 map[*fuentePDF][4]float64
+	tinta      *rasterizador
 }
 
 func redactar(doc *PDFDoc, areas []AreaRedaccion, sesion *sesionCensura) ([]byte, error) {
@@ -222,29 +233,25 @@ func redactar(doc *PDFDoc, areas []AreaRedaccion, sesion *sesionCensura) ([]byte
 	}
 
 	e := NuevoEnsambladorPDF()
+	// El «0 g» de los recuadros lo cubre en un PDF/A sin intención de salida un
+	// /DefaultGray calibrado (§6.2.4.3). Solo ahí: /DefaultGray reinterpreta TODO
+	// el gris de dispositivo de la página, y en un documento cualquiera aclaraba
+	// cada gris intermedio (el 25 % pasaba de 64 a 137) al censurar una palabra.
+	// Un PDF/A conforme sin intención de salida no tiene gris de dispositivo que
+	// cambiar.
+	_, esPDFA := doc.declaraPDFA()
+	grisCalibrado := esPDFA && componentesIntencion(doc) == 0
 	// Censurar no conserva del catálogo nada que pueda llevar texto: el árbol de
 	// estructura lleva /ActualText y /Alt, el índice títulos y /Names adjuntos, y
 	// cualquiera de ellos puede repetir lo que se acaba de tapar.
 	e.soloCatalogo = catalogoSinTexto
-	// Las zonas llegan relativas a la esquina de la página; el espacio de
-	// usuario puede tener el origen en otra parte (un MediaBox que no empieza
-	// en 0,0 existe y es legal). Sin este desplazamiento se censuraría
-	// desplazado justo en los documentos recortados.
-	absolutasPorPagina := make(map[int][]AreaRedaccion, len(porPagina))
-	for i, zonas := range porPagina {
-		p, err := doc.Pagina(i)
-		if err != nil {
-			return nil, err
-		}
-		x0, y0 := doc.origenDeCaja(p)
-		for _, z := range zonas {
-			absolutasPorPagina[i] = append(absolutasPorPagina[i], AreaRedaccion{
-				Pagina: i,
-				X1:     z.X1 + x0, Y1: z.Y1 + y0,
-				X2: z.X2 + x0, Y2: z.Y2 + y0,
-			})
-		}
-	}
+	e.sinMarcasDeCapa = true
+	// Las zonas van en el espacio de usuario de la página, como las anotaciones
+	// y la firma visible: es lo que mandan la web y el escritorio (aPDF ya suma
+	// la esquina de la caja). Antes se les volvía a sumar la esquina del
+	// MediaBox, y en una página que no empieza en (0, 0) la censura caía
+	// desplazada y dejaba el texto que se quería tapar.
+	absolutasPorPagina := porPagina
 	// Los campos del formulario: viajan los de fuera; el que toca una zona, o
 	// depende de uno que la toca, no viaja ni por los /Kids de su padre.
 	formulario := doc.formularioAlCensurar(absolutasPorPagina)
@@ -280,14 +287,20 @@ func redactar(doc *PDFDoc, areas []AreaRedaccion, sesion *sesionCensura) ([]byte
 		if !cambian {
 			recursos = nil // la página copia los suyos
 		}
-		if err := e.anadirPagina(doc, i, 0, opcionesPagina{
-			contenido: limpio,
-			annots:    doc.annotsFueraDeZonas(p, absolutas),
-			recursos:  recursos,
-		}); err != nil {
+		pagina := opcionesPagina{annots: doc.annotsFueraDeZonas(p, absolutas), recursos: recursos}
+		if abiertos, ok := doc.contenidoSeCierra(limpio); ok {
+			// El original va envuelto en q/Q para que lo que cambie no mueva los
+			// recuadros, y con un Q más por cada q que deje sin cerrar —pasa—,
+			// que el del envoltorio cerraría el suyo y no el nuestro.
+			cierre := "\n" + strings.Repeat("Q\n", abiertos+1)
+			pagina.contenido = append(append(append([]byte("q\n"), limpio...), cierre...), recuadrosNegros(absolutas)...)
+		} else {
+			pagina.contenido, pagina.recursos = e.envolverContenido(doc, p, limpio, nivel, recursos, absolutas)
+		}
+		if err := e.anadirPagina(doc, i, 0, pagina); err != nil {
 			return nil, err
 		}
-		if componentesIntencion(doc) == 0 {
+		if grisCalibrado {
 			e.asegurarDefaultGray(e.ultimaPendiente())
 		}
 	}
@@ -323,7 +336,9 @@ func zonasRedaccionPorPagina(doc *PDFDoc, areas []AreaRedaccion) (map[int][]Area
 			// negro igual: exactamente la falsa sensación que hay que evitar.
 			return nil, fmt.Errorf("pdf: la zona marcada en la página %d no tiene superficie", a.Pagina+1)
 		}
-		porPagina[a.Pagina] = append(porPagina[a.Pagina], n)
+		if porPagina[a.Pagina] = append(porPagina[a.Pagina], n); len(porPagina[a.Pagina]) > maxAreasPorPagina {
+			return nil, fmt.Errorf("pdf: demasiadas zonas marcadas en la página %d (máximo %d)", a.Pagina+1, maxAreasPorPagina)
+		}
 	}
 
 	return porPagina, nil
@@ -346,29 +361,26 @@ func zonasRedaccionPorPagina(doc *PDFDoc, areas []AreaRedaccion) (map[int][]Area
 //
 // Lo que NO toca: el texto y las imágenes del documento. Sanear no es censurar;
 // para eso está RedactarPDF.
+//
+// Del catálogo solo viaja lo que hace falta para VER las páginas como eran: las
+// capas, porque sin ellas las ocultas se enseñan, y el formulario, porque sin él
+// los campos con /NeedAppearances no se redibujan y el documento deja de poder
+// rellenarse. Del formulario no viaja el /XFA: lleva en su cabecera la fecha y
+// un identificador de la plantilla, y a veces su propio XMP.
 func SanearMetadatosPDF(doc *PDFDoc) ([]byte, error) {
 	e := NuevoEnsambladorPDF()
-	// Sanear es justo quitar lo que no está en las páginas: el catálogo no viaja.
 	e.sinCatalogo = true
+	e.sinMarcasDeCapa = true
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, err
 		}
 	}
+	if capas := doc.capas(); capas != nil {
+		e.extrasCatalogo = pdfDict{"OCProperties": e.copiarValor(doc, capas)}
+	}
+	e.conservarFormulario(doc, "XFA")
 	return e.Bytes()
-}
-
-// origenDeCaja devuelve la esquina inferior izquierda del MediaBox de la página.
-func (d *PDFDoc) origenDeCaja(p PDFPagina) (float64, float64) {
-	caja, ok := d.resolver(p.dict["MediaBox"]).(pdfArray)
-	if !ok || len(caja) < 4 {
-		return 0, 0
-	}
-	var v [4]float64
-	for i := range 4 {
-		v[i] = comoReal(d.resolver(caja[i]))
-	}
-	return math.Min(v[0], v[2]), math.Min(v[1], v[3])
 }
 
 // annotsFueraDeZonas devuelve las anotaciones de la página que NO tocan ninguna
@@ -383,29 +395,41 @@ func (d *PDFDoc) annotsFueraDeZonas(p PDFPagina, zonas []AreaRedaccion) pdfArray
 	if !ok {
 		return nil
 	}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	fuera := make(pdfArray, 0, len(lista))
 	for _, a := range lista {
 		an, ok := d.resolver(a).(pdfDict)
 		if !ok {
 			continue // una anotación ilegible no se copia: no se puede comprobar
 		}
-		r, ok := d.resolver(an["Rect"]).(pdfArray)
-		if !ok || len(r) < 4 {
-			continue // sin /Rect no se sabe dónde está; se descarta por seguridad
-		}
-		var v [4]float64
-		for i := range 4 {
-			v[i] = comoReal(d.resolver(r[i]))
-		}
-		c := cajaPDF{
-			x1: math.Min(v[0], v[2]), y1: math.Min(v[1], v[3]),
-			x2: math.Max(v[0], v[2]), y2: math.Max(v[1], v[3]),
-		}
-		if !c.tocaAlguna(zonas) {
+		if !l.anotacionEnZona(an, p.Rotacion, zonas) {
 			fuera = append(fuera, a)
 		}
 	}
 	return fuera
+}
+
+// anotacionEnZona dice si una anotación toca alguna zona: por su /Rect o por
+// donde se dibuja, que no siempre es lo mismo. La de marcado sin /AP se dibuja
+// con su geometría (/InkList, /L, /Vertices, /QuadPoints), y muchos ficheros
+// traen un /Rect que no la cubre; la que lleva la marca NoRotate en una página
+// con /Rotate gira alrededor de su esquina. Lo que se mira es lo que dibuja el
+// pintado (aparienciaVisible y giroSinRotar), así que lo que se ve encima del
+// recuadro es lo que se quita. Sin /Rect no se sabe dónde está: toca.
+func (l *lienzo) anotacionEnZona(ad pdfDict, rotacion int, zonas []AreaRedaccion) bool {
+	rect, ok := l.rectangulo(ad["Rect"])
+	if !ok {
+		return true
+	}
+	if (cajaPDF{x1: rect[0], y1: rect[1], x2: rect[2], y2: rect[3]}).tocaAlguna(zonas) {
+		return true
+	}
+	_, donde, ok := l.aparienciaVisible(ad, false, false)
+	if !ok {
+		return false
+	}
+	giro := matrizPDF(l.giroSinRotar(ad, donde, rotacion))
+	return cajaDeRectangulo(giro, donde[0], donde[1], donde[2], donde[3]).tocaAlguna(zonas)
 }
 
 // --- Geometría ---------------------------------------------------------------
@@ -475,57 +499,6 @@ func (c cajaPDF) interseccion(o cajaPDF) cajaPDF {
 // vacia dice si la caja no tiene superficie.
 func (c cajaPDF) vacia() bool { return !(c.x1 < c.x2 && c.y1 < c.y2) }
 
-// --- Anchos de fuente --------------------------------------------------------
-
-// anchosFuente mide cuánto avanza el lápiz al pintar una cadena, que es lo que
-// convierte «el texto empieza aquí» en «el texto ocupa de aquí a aquí».
-//
-// Cuando no se puede medir con garantías (fuente compuesta, Type3, o una de las
-// 14 estándar que no declara /Widths) se dice, y quien pregunta trata el
-// fragmento como si llegara hasta el borde del papel: censura de más en esa
-// línea, nunca de menos.
-type anchosFuente struct {
-	medible bool
-	primero int
-	anchos  []float64 // milésimas de em, indexadas desde `primero`
-	falta   float64   // /MissingWidth para los códigos fuera del array
-}
-
-// anchosDeFuente resuelve /Resources/Font/<nombre> y saca su tabla de anchos.
-func (d *PDFDoc) anchosDeFuente(recursos pdfDict, nombre pdfName) anchosFuente {
-	fuentes, ok := d.resolver(recursos["Font"]).(pdfDict)
-	if !ok {
-		return anchosFuente{}
-	}
-	f, ok := d.resolver(fuentes[nombre]).(pdfDict)
-	if !ok {
-		return anchosFuente{}
-	}
-	switch sub, _ := d.resolver(f["Subtype"]).(pdfName); sub {
-	case "Type0":
-		// Fuente compuesta: los códigos no son bytes sueltos y los anchos viven
-		// en /W del descendiente con su propio formato. Medirla mal sería peor
-		// que no medirla, así que no se mide.
-		return anchosFuente{}
-	case "Type3":
-		// Sus anchos van en espacio de glifo y los escala /FontMatrix, no /1000.
-		return anchosFuente{}
-	}
-	arr, ok := d.resolver(f["Widths"]).(pdfArray)
-	if !ok || len(arr) == 0 {
-		return anchosFuente{} // las 14 estándar pueden no traerlos
-	}
-	primero, _ := comoEntero(d.resolver(f["FirstChar"]))
-	out := anchosFuente{medible: true, primero: int(primero), anchos: make([]float64, len(arr))}
-	for i, v := range arr {
-		out.anchos[i] = comoReal(d.resolver(v))
-	}
-	if desc, ok := d.resolver(f["FontDescriptor"]).(pdfDict); ok {
-		out.falta = comoReal(d.resolver(desc["MissingWidth"]))
-	}
-	return out
-}
-
 // --- Censura del flujo de contenido ------------------------------------------
 
 // Extensión vertical de la tinta respecto de la línea base, en fracción del
@@ -559,13 +532,84 @@ type censor struct {
 	pila    []estadoGrafico
 	cam     *caminoCensura // trazado en construcción
 
-	tm, tlm                 matrizPDF
-	tfs, tc, tw, th, tl, ts float64
-	fuente                  anchosFuente
+	tm, tlm matrizPDF
+	estadoTexto
+	// recorteTexto cuenta, en el objeto de texto en curso, las letras en modo
+	// recorte (Tr 4 a 7) que se quedan y las que se quitan (ver «ET»).
+	recorteTexto struct{ quedan, quitadas int }
 }
 
-// censurarPagina reescribe el contenido de una página quitando el texto de las
-// zonas y deja los recuadros negros encima.
+// estadoTexto son los parámetros de texto (§9.3): forman parte del estado
+// gráfico, y un «Q» devuelve la fuente que había antes del «q».
+type estadoTexto struct {
+	tfs, tc, tw, th, tl, ts float64
+	tr                      int
+	fuente                  *fuentePDF // nil: no declarada
+	medible                 bool       // ver fuenteMedible
+}
+
+// --- Fuentes ----------------------------------------------------------------
+
+// fuenteMedible carga la fuente con la que se pinta, la misma de
+// RenderizarPagina: lo que dice dónde cae cada letra es lo que la pone ahí al
+// pintarla. Antes se medía con una tabla propia que solo entendía las fuentes
+// simples con /Widths, y con las demás —una compuesta, que es lo que sale de
+// casi cualquier procesador de textos, una de las 14 estándar sin anchos, una de
+// tipo 3 o una vertical— se daba la cadena por larga hasta el borde del papel, y
+// con ella todo lo que la seguía en la línea.
+//
+// `medible` es falso si no se puede medir con garantías, y entonces se hace eso
+// mismo (pintarEntero): una fuente que los recursos no declaran (cada lector
+// pinta con la suya, y vuelve nil), una compuesta cuya CMap da los CID con
+// `bfchar` (PDFium la mide de otra forma) o una de tipo 3 sin /FontBBox, que no
+// dice hasta dónde pintan sus glifos.
+func (c *censor) fuenteMedible(ref pdfObj) (f *fuentePDF, medible bool) {
+	fd, ok := c.doc.resolver(ref).(pdfDict)
+	if !ok {
+		return nil, false
+	}
+	if c.fuentes == nil {
+		c.fuentes = &lienzo{d: c.doc, fuentes: map[string]*fuentePDF{}}
+		c.cajasTipo3 = map[*fuentePDF][4]float64{}
+	}
+	f = c.fuentes.fuenteDeDict(fd, refClave(ref))
+	if f.cmap != nil && f.cmap.conBF {
+		return f, false
+	}
+	if f.type3 != nil {
+		caja, ok := cajaDeTipo3(c.doc, fd, f.type3.matriz)
+		if !ok {
+			return f, false
+		}
+		c.cajasTipo3[f] = caja
+	}
+	return f, true
+}
+
+// cajaDeTipo3 es la /FontBBox de una fuente de tipo 3 llevada por su /FontMatrix
+// al espacio de texto de un cuerpo 1: hasta dónde pinta cualquiera de sus
+// glifos. Una caja de ceros dice que no se sabe (§9.6.5).
+func cajaDeTipo3(d *PDFDoc, fd pdfDict, m matriz) ([4]float64, bool) {
+	arr, ok := d.resolver(fd["FontBBox"]).(pdfArray)
+	if !ok || len(arr) != 4 {
+		return [4]float64{}, false
+	}
+	var v [4]float64
+	for i := range v {
+		v[i] = comoReal(d.resolver(arr[i]))
+	}
+	if v[0] == v[2] || v[1] == v[3] || !finitos(v[:]...) {
+		return [4]float64{}, false
+	}
+	c := cajaDeRectangulo(matrizPDF(m), v[0], v[1], v[2], v[3])
+	if !finitos(c.x1, c.y1, c.x2, c.y2) {
+		return [4]float64{}, false
+	}
+	return [4]float64{c.x1, c.y1, c.x2, c.y2}, true
+}
+
+// censurarPagina reescribe el contenido de una página quitando lo que pinta en
+// las zonas. Los recuadros negros los pone quien la escribe (redactar).
 func (d *PDFDoc) censurarPagina(p PDFPagina, i int, contenido []byte, zonas []AreaRedaccion,
 	sesion *sesionCensura,
 ) ([]byte, *nivelCensura, error) {
@@ -573,29 +617,28 @@ func (d *PDFDoc) censurarPagina(p PDFPagina, i int, contenido []byte, zonas []Ar
 	nivel := nuevoNivelCensura(recursos)
 	c := nuevoCensor(d, nivel, sesion, zonas, math.Hypot(p.Ancho, p.Alto))
 	c.pagina = i
-	// Lo que se pinta fuera del MediaBox no se ve: es el recorte de partida.
-	c.papel = cajaPDF{p.Caja[0], p.Caja[1], p.Caja[2], p.Caja[3]}
+	// Lo que se pinta fuera del MediaBox no se ve: es el recorte de partida. El
+	// papel entero, no lo que enseña la /CropBox: lo que esta esconde sigue en
+	// el fichero, y basta cambiar la caja para verlo.
+	c.papel = cajaPDF{p.media[0], p.media[1], p.media[2], p.media[3]}
 	c.recorte = c.papel
 	limpio, err := c.reescribir(contenido)
 	if err != nil {
 		return nil, nil, err
 	}
+	return limpio, nivel, nil
+}
 
-	// El original va envuelto en q/Q: si el flujo se quedó con un «q» sin cerrar
-	// —pasa— los recuadros heredarían su transformación y se pintarían en
-	// cualquier parte. Envolver cuesta dos bytes y quita el problema entero.
+// recuadrosNegros pinta las zonas. En gris de dispositivo (0 g) y no en RGB: es
+// el mismo negro, y un PDF/A con intención de salida CMYK admite el gris pero no
+// el RGB (6.2.4.3), así que censurar ya no le quita la marca.
+func recuadrosNegros(zonas []AreaRedaccion) []byte {
 	var out bytes.Buffer
-	out.WriteString("q\n")
-	out.Write(limpio)
-	out.WriteString("\nQ\n")
-	// En gris de dispositivo (0 g) y no en RGB: es el mismo negro, y un PDF/A
-	// con intención de salida CMYK admite el gris pero no el RGB (6.2.4.3), así
-	// que censurar ya no le quita la marca.
 	for _, z := range zonas {
 		fmt.Fprintf(&out, "q 0 g %s %s %s %s re f Q\n",
 			ftoa(z.X1), ftoa(z.Y1), ftoa(z.X2-z.X1), ftoa(z.Y2-z.Y1))
 	}
-	return out.Bytes(), nivel, nil
+	return out.Bytes()
 }
 
 func nuevoCensor(d *PDFDoc, nivel *nivelCensura, sesion *sesionCensura,
@@ -605,7 +648,7 @@ func nuevoCensor(d *PDFDoc, nivel *nivelCensura, sesion *sesionCensura,
 		sesionCensura: sesion,
 		doc:           d, recursos: nivel.recursos, nivel: nivel, zonas: zonas, diagonal: diagonal,
 		ctm: matrizIdentidad, tm: matrizIdentidad, tlm: matrizIdentidad,
-		tfs: 12, th: 1, lw: 1,
+		estadoTexto: estadoTexto{tfs: 12, th: 1}, lw: 1,
 	}
 }
 
@@ -658,7 +701,7 @@ func (c *censor) reescribir(contenido []byte) ([]byte, error) {
 		pila = pila[:0]
 	}
 	s.out.Write(contenido[s.corte:])
-	return s.out.Bytes(), nil
+	return c.conMarcasLimpias(&s), nil
 }
 
 // salidaCensura es lo que se va escribiendo y hasta dónde del original está ya
@@ -666,6 +709,9 @@ func (c *censor) reescribir(contenido []byte) ([]byte, error) {
 type salidaCensura struct {
 	out   bytes.Buffer
 	corte int
+	// marcas son las de contenido abiertas; limpiar, las que se cierran con algo
+	// censurado dentro y texto que hay que quitarles (pdfredactmarcas.go).
+	marcas, limpiar []marcaCensura
 }
 
 // tratarEspecial atiende lo que sustituye o quita más que un operador: las
@@ -713,7 +759,13 @@ func (c *censor) tratarEspecial(s *salidaCensura, contenido []byte, lx *pdfLexer
 		// El rango truncado traía el blanco que separaba al operador anterior: sin
 		// uno nuevo, `g` y el número siguiente se pegan.
 		s.out.WriteByte('\n')
-		s.out.Write(c.cam.intermedios)
+		// Y lo mismo detrás de lo intermedio, que acaba en su operador: «255 0 0
+		// rg» pegado al trazado recortado era «rg0», un operador que no existe,
+		// y la página roja salía negra (pdf.js, filled-background.pdf).
+		if len(c.cam.intermedios) > 0 {
+			s.out.Write(c.cam.intermedios)
+			s.out.WriteByte('\n')
+		}
 		s.out.WriteString(accion.texto)
 	case trazadoSoloPintado:
 		// El recorte se conserva y el pintado se anula: `n` cierra el trazado sin
@@ -760,6 +812,12 @@ func (c *censor) copiarOperador(s *salidaCensura, contenido []byte, lx *pdfLexer
 	} else {
 		s.out.Write(contenido[s.corte:lx.pos])
 	}
+	switch op {
+	case "BMC", "BDC":
+		c.abrirMarca(s, op, pila, antes)
+	case "EMC":
+		c.cerrarMarca(s)
+	}
 	// Lo que se escribe en mitad de un trazado sin ser del trazado (un color, un
 	// grosor) se guarda aparte: si el trazado se quita, eso tiene que seguir.
 	if c.cam != nil && !esOperadorDeTrazado(op) && !esPintadoDeTrazado(op) && op != "W" && op != "W*" {
@@ -797,39 +855,10 @@ func (c *censor) aplicar(op string, pila []pdfObj) (string, bool, error) {
 	}
 
 	switch op {
-	case "Tj":
-		if n >= 1 {
-			s, _ := pila[n-1].(pdfString)
-			return c.pintarTexto(s, 0, "")
-		}
-	case "'":
-		// Salta de línea y pinta. Al quitarlo hay que dejar el salto: sin él, todo
-		// lo que venga detrás se sube una línea.
-		c.nuevaLinea(0, -c.tl)
-		if n >= 1 {
-			s, _ := pila[n-1].(pdfString)
-			return c.pintarTexto(s, 0, "T* ")
-		}
-	case "\"":
-		// aw ac (cadena) " — fija espaciado de palabra y de carácter, salta de
-		// línea y pinta; los tres efectos hay que conservarlos.
-		if n >= 3 {
-			c.tw, c.tc = num(3), num(2)
-		}
-		c.nuevaLinea(0, -c.tl)
-		if n >= 1 {
-			s, _ := pila[n-1].(pdfString)
-			return c.pintarTexto(s, 0, fmt.Sprintf("%s Tw %s Tc T* ", ftoa(c.tw), ftoa(c.tc)))
-		}
-	case "TJ":
-		if n >= 1 {
-			arr, ok := pila[n-1].(pdfArray)
-			if !ok {
-				break
-			}
-			texto, ajuste := c.textoDeArray(arr)
-			return c.pintarTexto(texto, ajuste, "")
-		}
+	case "Tj", "'", "\"", "TJ":
+		return c.textoQuePinta(op, pila, num)
+	case "ET":
+		return c.finDeTexto()
 
 	case "Do":
 		if n >= 1 {
@@ -843,6 +872,55 @@ func (c *censor) aplicar(op string, pila []pdfObj) (string, bool, error) {
 				return c.tratarDegradado(nombre)
 			}
 		}
+	}
+	return "", false, nil
+}
+
+// textoQuePinta atiende los cuatro operadores que pintan texto.
+func (c *censor) textoQuePinta(op string, pila []pdfObj, num func(int) float64) (string, bool, error) {
+	n := len(pila)
+	switch op {
+	case "'":
+		// Salta de línea y pinta. Al quitarlo hay que dejar el salto: sin él, todo
+		// lo que venga detrás se sube una línea.
+		c.nuevaLinea(0, -c.tl)
+	case "\"":
+		// aw ac (cadena) " — fija espaciado de palabra y de carácter, salta de
+		// línea y pinta; los tres efectos hay que conservarlos.
+		if n >= 3 {
+			c.tw, c.tc = num(3), num(2)
+		}
+		c.nuevaLinea(0, -c.tl)
+	}
+	if n == 0 {
+		return "", false, nil
+	}
+	switch op {
+	case "'":
+		s, _ := pila[n-1].(pdfString)
+		return c.pintarTexto(pdfArray{s}, "T* ")
+	case "\"":
+		s, _ := pila[n-1].(pdfString)
+		return c.pintarTexto(pdfArray{s}, fmt.Sprintf("%s Tw %s Tc T* ", ftoa(c.tw), ftoa(c.tc)))
+	case "TJ":
+		if arr, ok := pila[n-1].(pdfArray); ok {
+			return c.pintarTexto(arr, "")
+		}
+		return "", false, nil
+	}
+	s, _ := pila[n-1].(pdfString)
+	return c.pintarTexto(pdfArray{s}, "")
+}
+
+// finDeTexto cierra un objeto de texto. Uno en modo recorte que se queda sin
+// letras deja de recortar: sin glifos no hay trazado que cortar, y PDFium y
+// Poppler pintan entonces TODO lo que el recorte tapaba (pdf.js,
+// recursiveCompositGlyf.pdf: una página en blanco salía roja). Lo que
+// recortaban eran las letras que se han quitado, así que el recorte que toca es
+// el vacío.
+func (c *censor) finDeTexto() (string, bool, error) {
+	if r := c.recorteTexto; r.quitadas > 0 && r.quedan == 0 {
+		return "ET 0 0 0 0 re W n", true, nil
 	}
 	return "", false, nil
 }
@@ -882,23 +960,6 @@ func (c *censor) mueveEstado(op string, n int, num func(int) float64, pila []pdf
 		c.posicionDeTexto(op, n, num)
 }
 
-// textoDeArray junta las cadenas de un operando de TJ y suma los ajustes de
-// posición que van entre ellas, que son los que separan las letras.
-func (c *censor) textoDeArray(arr pdfArray) ([]byte, float64) {
-	var texto []byte
-	ajuste := 0.0
-	for _, e := range arr {
-		switch v := e.(type) {
-		case pdfString:
-			texto = append(texto, v...)
-		case int64, float64:
-			// Un ajuste positivo tira del lápiz hacia atrás (§9.4.3).
-			ajuste -= comoReal(v) / 1000 * c.tfs * c.th
-		}
-	}
-	return texto, ajuste
-}
-
 // estadoGrafico aplica los operadores de estado gráfico (§8.4) y dice si el
 // operador era suyo. La matriz actual importa aquí porque es la que convierte
 // las coordenadas del texto a las de la página, que son las de las zonas.
@@ -907,11 +968,12 @@ func (c *censor) estadoGrafico(op string, n int, num func(int) float64, pila []p
 	case "q":
 		// Tope: un flujo con millones de `q` sin cerrar no puede crecer sin fin.
 		if len(c.pila) < maxPilaGrafica {
-			c.pila = append(c.pila, estadoGrafico{c.ctm, c.lw, c.recorte})
+			c.pila = append(c.pila, estadoGrafico{c.ctm, c.lw, c.recorte, c.estadoTexto})
 		}
 	case "Q":
 		if k := len(c.pila); k > 0 {
-			c.ctm, c.lw, c.recorte = c.pila[k-1].ctm, c.pila[k-1].lw, c.pila[k-1].recorte
+			e := c.pila[k-1]
+			c.ctm, c.lw, c.recorte, c.estadoTexto = e.ctm, e.lw, e.recorte, e.texto
 			c.pila = c.pila[:k-1]
 		} else {
 			// Un `Q` de más puede devolver, según el lector, el recorte de quien
@@ -940,12 +1002,20 @@ func (c *censor) estadoDeTexto(op string, n int, num func(int) float64, pila []p
 	switch op {
 	case "BT":
 		c.tm, c.tlm = matrizIdentidad, matrizIdentidad
+		c.recorteTexto.quedan, c.recorteTexto.quitadas = 0, 0
 	case "Tf":
+		// Como al pintar: el cuerpo es el último operando y la fuente, el
+		// penúltimo. «11 Tf» se pinta con la de reserva a cuerpo 11, y aquí
+		// se quedaba el cuerpo de antes, quizá 0, y la cadena no tocaba nada.
+		c.tfs = num(1)
+		var nombre pdfName
 		if n >= 2 {
-			c.tfs = num(1)
-			nombre, _ := pila[n-2].(pdfName)
-			c.fuente = c.doc.anchosDeFuente(c.recursos, nombre)
+			nombre, _ = pila[n-2].(pdfName)
 		}
+		fuentes, _ := c.doc.resolver(c.recursos["Font"]).(pdfDict)
+		c.fuente, c.medible = c.fuenteMedible(fuentes[nombre])
+	case "Tr":
+		c.tr = int(num(1))
 	case "Tc":
 		c.tc = num(1)
 	case "Tw":
@@ -991,49 +1061,332 @@ func (c *censor) nuevaLinea(tx, ty float64) {
 	c.tm = c.tlm
 }
 
-// pintarTexto decide si una cadena cae en zona censurada y, de paso, adelanta la
-// matriz de texto lo que ocupa.
+// pintarTexto quita de lo que pinta un operador de texto las letras que caen en
+// una zona, y de paso adelanta la matriz de texto lo que ocupa. Devuelve con qué
+// sustituirlo y si hay que hacerlo.
 //
-// `prefijo` es lo que el operador hacía ADEMÁS de pintar (saltar de línea, fijar
-// espaciados) y que hay que conservar aunque el texto se vaya.
-func (c *censor) pintarTexto(s []byte, ajuste float64, prefijo string) (string, bool, error) {
-	avance, exacto := c.avanceDe(s)
-	avance += ajuste
-
-	m := c.tm.por(c.ctm)
-	if !exacto {
-		// Sin anchos no se sabe dónde acaba la cadena. Se le da de margen la
-		// diagonal de la página —ninguna línea visible avanza más— y NO se
-		// adelanta la matriz: así todo lo que venga detrás en la misma línea
-		// sigue midiéndose desde este punto y tampoco se escapa.
-		if escala := math.Hypot(m[0], m[1]); escala > 1e-9 {
-			avance = c.diagonal / escala
-		} else {
-			avance = 0
+// `elems` son las cadenas y los ajustes del operador en orden (un Tj es una
+// sola cadena). `prefijo` es lo que el operador hacía ADEMÁS de pintar (saltar
+// de línea, fijar espaciados) y que hay que conservar aunque el texto se vaya.
+//
+// Se quitan las letras y no la cadena entera, como Acrobat y Foxit: censurar un
+// nombre en «Nombre: Juan Pérez, DNI 123» se llevaba la línea entera cuando iba
+// en un solo Tj, que es como la escriben la mayoría de generadores. Cada letra
+// quitada deja en el TJ un ajuste de su mismo avance, y lo que sigue se queda
+// donde estaba.
+func (c *censor) pintarTexto(elems pdfArray, prefijo string) (string, bool, error) {
+	f := c.fuente
+	if !c.medible || c.tfs == 0 || (!f.vertical && c.th == 0) {
+		return c.pintarEntero(elems, prefijo)
+	}
+	// En vertical el ajuste de un TJ baja la línea y no lleva la escala
+	// horizontal (§9.4.4); en horizontal la lleva.
+	t := tjCensurado{porMil: c.tfs * c.th}
+	if f.vertical {
+		t.porMil = c.tfs
+	}
+	for _, el := range elems {
+		switch v := el.(type) {
+		case int64, float64:
+			t.ajuste(comoReal(v))
+			// Un ajuste positivo tira del lápiz hacia atrás (§9.4.3).
+			c.moverLapiz(-comoReal(v) / 1000 * t.porMil)
+		case pdfString:
+			c.censurarCadena(&t, v)
 		}
 	}
+	if t.quitadas == 0 {
+		return "", false, nil
+	}
+	return t.texto(prefijo), true, nil
+}
 
+// censurarCadena mide cada letra de `v` y la deja o la quita según toque una
+// zona, moviendo el lápiz como lo movería al pintarla.
+func (c *censor) censurarCadena(t *tjCensurado, v pdfString) {
+	enRecorte := c.tr >= 4 && c.tr <= 7
+	desde := 0
+	for _, g := range c.fuente.decodificar(v) {
+		hasta := min(desde+g.largo, len(v))
+		avance, caja := c.medirLetra(g)
+		toca := cajaDeRectangulo(c.tm.por(c.ctm), caja[0], caja[1], caja[2], caja[3]).tocaAlguna(c.zonas)
+		if toca {
+			t.quitar(avance)
+		} else {
+			t.quedar(v[desde:hasta])
+		}
+		if enRecorte {
+			c.contarEnRecorte(!toca)
+		}
+		c.moverLapiz(avance)
+		desde = hasta
+	}
+}
+
+// moverLapiz avanza la matriz de texto `d` en el sentido de la escritura.
+func (c *censor) moverLapiz(d float64) {
+	if c.fuente.vertical {
+		c.tm = matrizPDF{1, 0, 0, 1, 0, d}.por(c.tm)
+	} else {
+		c.tm = matrizPDF{1, 0, 0, 1, d, 0}.por(c.tm)
+	}
+}
+
+// tjCensurado escribe el TJ que sustituye a una cadena de la que se quitan
+// letras: las que se quedan, juntas, y el avance de las quitadas como un
+// ajuste, para que lo que va detrás no se mueva.
+type tjCensurado struct {
+	b        strings.Builder
+	trozo    pdfString // letras que se quedan, sin escribir aún
+	hueco    float64   // avance de las letras quitadas, sin escribir aún
+	porMil   float64   // lo que mueve un ajuste de 1000
+	quitadas int
+}
+
+func (t *tjCensurado) volcar() {
+	if len(t.trozo) > 0 {
+		var buf bytes.Buffer
+		escribirCadenaPDF(&buf, t.trozo)
+		t.b.Write(buf.Bytes())
+		t.b.WriteByte(' ')
+		t.trozo = t.trozo[:0]
+	}
+	if t.hueco != 0 {
+		t.b.WriteString(ajusteTJ(-t.hueco*1000/t.porMil) + " ")
+		t.hueco = 0
+	}
+}
+
+func (t *tjCensurado) quedar(letra pdfString) {
+	if t.hueco != 0 {
+		t.volcar()
+	}
+	t.trozo = append(t.trozo, letra...)
+}
+
+func (t *tjCensurado) quitar(avance float64) {
+	if len(t.trozo) > 0 {
+		t.volcar()
+	}
+	t.hueco += avance
+	t.quitadas++
+}
+
+// ajuste copia un número del TJ original.
+func (t *tjCensurado) ajuste(v float64) {
+	t.volcar()
+	t.b.WriteString(ftoa(v) + " ")
+}
+
+func (t *tjCensurado) texto(prefijo string) string {
+	t.volcar()
+	return prefijo + "[" + strings.TrimSuffix(t.b.String(), " ") + "] TJ"
+}
+
+// medirLetra dice cuánto adelanta una letra el lápiz y dónde puede pintar, en
+// el espacio de texto con la escala horizontal y la subida ya aplicadas: lo que
+// la matriz de texto lleva a la página.
+//
+// La caja junta lo que ocupa su avance —con la altura de un texto normal, de
+// las tildes de las mayúsculas al rabo de la «p»— y la tinta del glifo, que
+// puede salirse de él: la «W» de una fuente sin incrustar que declara 0,4 em
+// de avance y que la sustituta pinta de casi uno, o un tipo 3 con su propia
+// /FontMatrix, cuyos glifos no miden un em (pdf.js, issue5896.pdf). Sin la
+// tinta, una letra cuyo avance quedaba fuera de la zona y cuyo dibujo caía
+// dentro se quedaba en el fichero debajo del recuadro.
+func (c *censor) medirLetra(g glifo) (avance float64, caja [4]float64) {
+	f := c.fuente
 	tam := math.Abs(c.tfs)
-	x1, x2 := math.Min(0, avance), math.Max(0, avance)
-	caja := cajaDeRectangulo(m, x1, c.ts-bajaElTexto*tam, x2, c.ts+subeElTexto*tam)
-	toca := caja.tocaAlguna(c.zonas)
+	abajo, arriba := c.ts-bajaElTexto*tam, c.ts+subeElTexto*tam
+	// (ox, oy) es dónde se dibuja el glifo desde el origen: en vertical, centrado
+	// y por debajo (§9.7.4.3).
+	ox, oy := 0.0, 0.0
+	if f.vertical {
+		avance = g.alto/1000*c.tfs + c.tc
+		if g.esEspacioSimple {
+			avance += c.tw
+		}
+		ox, oy = -g.vx/1000*c.tfs*c.th, -g.vy/1000*c.tfs
+		w := g.ancho / 1000 * c.tfs * c.th
+		caja = [4]float64{ox + math.Min(0, w), math.Min(oy+abajo, avance), ox + math.Max(0, w), math.Max(oy+arriba, 0)}
+	} else {
+		avance = g.ancho/1000*c.tfs + c.tc
+		if g.esEspacioSimple {
+			avance += c.tw // el espaciado de palabra solo va al código 32 de un byte
+		}
+		avance *= c.th
+		caja = [4]float64{math.Min(0, avance), abajo, math.Max(0, avance), arriba}
+		if avance == 0 {
+			// Un acento de avance cero se monta sobre la letra anterior.
+			caja[0], caja[2] = -tam/2, tam/2
+		}
+	}
+	if t3, ok := c.cajasTipo3[f]; ok && f.type3 != nil {
+		if d1, ok := c.cajaD1(f.type3, g); ok {
+			t3 = unirCajas(t3, d1)
+		}
+		return avance, unirCajas(caja, c.cajaEnTexto(t3, c.tfs, ox, oy))
+	}
+	// La tinta solo se lee cerca de una zona: leer el contorno de cada glifo de
+	// la página sería pintarla. Dos em de margen cubren lo que una letra se sale
+	// de su avance.
+	cerca := [4]float64{caja[0] - 2*tam, caja[1] - 2*tam, caja[2] + 2*tam, caja[3] + 2*tam}
+	if !cajaDeRectangulo(c.tm.por(c.ctm), cerca[0], cerca[1], cerca[2], cerca[3]).tocaAlguna(c.zonas) {
+		return avance, caja
+	}
+	if t, ok := c.tintaDeGlifo(g); ok {
+		caja = unirCajas(caja, c.cajaEnTexto(t, c.tfs, ox, oy))
+	}
+	return avance, caja
+}
 
-	if exacto {
-		c.tm = matrizPDF{1, 0, 0, 1, avance, 0}.por(c.tm)
+// tintaDeGlifo es la caja del contorno del glifo en el espacio de texto de un
+// cuerpo 1, sin escala horizontal: la misma cara y el mismo glifo que pinta
+// RenderizarPagina, sin el estrechado que se le aplica a una sustituta.
+func (c *censor) tintaDeGlifo(g glifo) ([4]float64, bool) {
+	cara, upem := c.fuente.caraSfnt()
+	if cara == nil || upem <= 0 {
+		return [4]float64{}, false
+	}
+	if c.tinta == nil {
+		c.tinta = &rasterizador{}
+	}
+	gid, ok := c.fuente.indiceDeGlifoRecordado(cara, &c.tinta.buf, g)
+	if !ok {
+		return [4]float64{}, false
+	}
+	t := c.tinta.cajaDeGlifo(cara, gid, upem)
+	if t.ilegible || t.vacio {
+		return [4]float64{}, false
+	}
+	// Las coordenadas de sfnt van en 26.6 y con la y hacia abajo.
+	k := 1 / upem / 64
+	d := c.fuente.desplazamientoGlifo(gid) / upem
+	return [4]float64{t.x0*k + d, -t.y1 * k, t.x1*k + d, -t.y0 * k}, true
+}
+
+// cajaD1 es la caja que declara con «d1» el glifo de tipo 3 que pinta `g`
+// (§9.6.5), llevada por la /FontMatrix al espacio de texto de un cuerpo 1. Es la
+// que mide PDFium, y la /FontBBox puede no servir: en issue14999_reduced.pdf
+// (pdf.js) es [0 0 1 -1] para glifos de cien unidades, y la «p» cuyo rabo
+// entraba en la zona se quedaba. Se junta con ella, no la sustituye.
+func (c *censor) cajaD1(t *type3, g glifo) ([4]float64, bool) {
+	if g.bruto > 0xff {
+		return [4]float64{}, false
+	}
+	nombre, hay := t.codificacion[byte(g.bruto)] //nolint:gosec // G115: la condición deja el código por debajo de 0x100
+	if !hay {
+		return [4]float64{}, false
+	}
+	flujo, ok := c.doc.resolver(t.procs[nombre]).(*pdfStream)
+	if !ok {
+		return [4]float64{}, false
+	}
+	datos, err := t.contenido(c.doc, nombre, flujo)
+	if err != nil {
+		return [4]float64{}, false
+	}
+	// «wx wy llx lly urx ury d1» es lo primero del glifo, o el glifo no tiene caja.
+	var v []float64
+	lx := &pdfLexer{buf: datos}
+	for len(v) <= 6 {
+		lx.saltarEspacios()
+		if lx.pos >= len(lx.buf) || !empiezaObjeto(lx.buf[lx.pos]) {
+			break
+		}
+		o, err := c.doc.parsearObjeto(lx)
+		if err != nil {
+			return [4]float64{}, false
+		}
+		v = append(v, comoReal(o))
+	}
+	if len(v) != 6 || lx.operador() != "d1" || !finitos(v...) {
+		return [4]float64{}, false
+	}
+	b := cajaDeRectangulo(matrizPDF(t.matriz), v[2], v[3], v[4], v[5])
+	if !finitos(b.x1, b.y1, b.x2, b.y2) {
+		return [4]float64{}, false
+	}
+	return [4]float64{b.x1, b.y1, b.x2, b.y2}, true
+}
+
+// cajaEnTexto lleva una caja de un cuerpo 1 al cuerpo `tfs`, con la escala
+// horizontal y la subida, desde el punto donde se dibuja el glifo.
+func (c *censor) cajaEnTexto(t [4]float64, tfs, ox, oy float64) [4]float64 {
+	x1, x2 := t[0]*tfs*c.th, t[2]*tfs*c.th
+	y1, y2 := t[1]*tfs, t[3]*tfs
+	return [4]float64{
+		ox + math.Min(x1, x2), c.ts + oy + math.Min(y1, y2),
+		ox + math.Max(x1, x2), c.ts + oy + math.Max(y1, y2),
+	}
+}
+
+func unirCajas(a, b [4]float64) [4]float64 {
+	return [4]float64{math.Min(a[0], b[0]), math.Min(a[1], b[1]), math.Max(a[2], b[2]), math.Max(a[3], b[3])}
+}
+
+// contarEnRecorte apunta una letra pintada en modo recorte (ver «ET»).
+func (c *censor) contarEnRecorte(queda bool) {
+	if queda {
+		c.recorteTexto.quedan++
+	} else {
+		c.recorteTexto.quitadas++
+	}
+}
+
+// pintarEntero es la censura de un operador entero, para cuando sus letras no
+// se pueden medir una a una: se quita si lo que ocupa toca una zona.
+//
+// Sin fuente medible no se sabe dónde acaba la cadena. Se le da de margen la
+// diagonal de la página —ninguna línea visible avanza más—, hacia abajo si la
+// fuente es vertical y hacia arriba y abajo si es de tipo 3 sin caja, y NO se
+// adelanta la matriz: así todo lo que venga detrás en la misma línea sigue
+// midiéndose desde este punto y tampoco se escapa. Con fuente medible solo se
+// llega aquí con cuerpo o escala horizontal cero, que no se pueden compensar
+// con un ajuste de TJ.
+func (c *censor) pintarEntero(elems pdfArray, prefijo string) (string, bool, error) {
+	f, exacto := c.fuente, c.medible
+	tam := math.Abs(c.tfs)
+	m := c.tm.por(c.ctm)
+	lejos := 0.0
+	if escala := math.Hypot(m[0], m[1]); escala > 1e-9 {
+		lejos = c.diagonal / escala
+	}
+	x1, y1, x2, y2 := 0.0, c.ts-bajaElTexto*tam, lejos, c.ts+subeElTexto*tam
+	switch {
+	case exacto:
+		avance := 0.0
+		for _, el := range elems {
+			switch v := el.(type) {
+			case int64, float64:
+				avance -= comoReal(v) / 1000 * c.tfs * c.th
+			case pdfString:
+				for _, g := range f.decodificar(v) {
+					a, _ := c.medirLetra(g)
+					avance += a
+				}
+			}
+		}
+		x1, x2 = math.Min(0, avance), math.Max(0, avance)
+		if f.vertical {
+			c.tm = matrizPDF{1, 0, 0, 1, 0, avance}.por(c.tm)
+			x1, y1, x2, y2 = -tam, math.Min(0, avance)-tam, tam, math.Max(0, avance)+tam
+		} else {
+			c.tm = matrizPDF{1, 0, 0, 1, avance, 0}.por(c.tm)
+		}
+	case f != nil && f.vertical:
+		x1, y1, x2, y2 = -tam, -lejos, tam, tam
+	case f != nil && f.type3 != nil:
+		y1, y2 = -lejos, lejos
+	}
+	toca := cajaDeRectangulo(m, x1, y1, x2, y2).tocaAlguna(c.zonas)
+	if c.tr >= 4 && c.tr <= 7 {
+		c.contarEnRecorte(!toca)
 	}
 	if !toca {
 		return "", false, nil
 	}
-
-	var b strings.Builder
-	b.WriteString(prefijo)
-	// Si se sabe cuánto ocupaba, se deja un ajuste de TJ del mismo tamaño: mueve
-	// el lápiz sin pintar nada y lo que siga en la línea se queda donde estaba.
-	// Un TJ solo con número no dibuja: es exactamente un hueco.
-	if exacto && tam > 0 && c.th != 0 {
-		fmt.Fprintf(&b, "[%s] TJ", ajusteTJ(-avance*1000/(c.tfs*c.th)))
-	}
-	return b.String(), true, nil
+	return prefijo, true, nil
 }
 
 // ajusteTJ escribe un desplazamiento de TJ en números de valor absoluto menor
@@ -1052,26 +1405,6 @@ func ajusteTJ(v float64) string {
 	}
 	b.WriteString(ftoa(v))
 	return b.String()
-}
-
-// avanceDe suma lo que ocupa la cadena en el espacio de la matriz de texto.
-func (c *censor) avanceDe(s []byte) (float64, bool) {
-	if !c.fuente.medible {
-		return 0, false
-	}
-	total := 0.0
-	for _, b := range s {
-		ancho := c.fuente.falta
-		if i := int(b) - c.fuente.primero; i >= 0 && i < len(c.fuente.anchos) {
-			ancho = c.fuente.anchos[i]
-		}
-		paso := ancho/1000*c.tfs + c.tc
-		if b == ' ' {
-			paso += c.tw // el espaciado de palabra solo aplica al código 32
-		}
-		total += paso * c.th
-	}
-	return total, true
 }
 
 // finDeImagenIncrustada localiza el final de un «BI … ID <bytes> EI» y devuelve

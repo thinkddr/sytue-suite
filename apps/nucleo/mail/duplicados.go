@@ -74,7 +74,7 @@ func (r *Repository) unirDuplicados(ctx context.Context, s storage.AtomicCatalog
 	if unidas == 0 {
 		return s, nil
 	}
-	return storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, s)
+	return r.cargar(ctx)
 }
 
 func (r *Repository) puedePublicar(target storage.PublicationTarget) bool {

@@ -161,7 +161,7 @@ func (s *seccionAtajos) CreateRenderer() fyne.WidgetRenderer {
 	r.objetos = append(r.objetos, r.rotulo.Objetos()...)
 	for i, a := range s.g.Atajos {
 		if i > 0 {
-			f := canvas.NewRectangle(veloAtajos(tema.Color("border", v)))
+			f := canvas.NewRectangle(fileteAtajos(v))
 			r.filetes = append(r.filetes, f)
 			r.objetos = append(r.objetos, f)
 		}
@@ -238,7 +238,7 @@ func (r *seccionAtajosRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.rotulo.Pintar(tema.Color("text-subtle", v))
 	for _, f := range r.filetes {
-		f.FillColor = veloAtajos(tema.Color("border", v))
+		f.FillColor = fileteAtajos(v)
 	}
 	for _, x := range r.textos {
 		x.Tinta = tema.Color("text", v)
@@ -248,10 +248,9 @@ func (r *seccionAtajosRenderer) Refresh() {
 	}
 }
 
-// veloAtajos es el `border/60` de los filetes: el color con su opacidad al 60 %.
-func veloAtajos(c color.NRGBA) color.NRGBA {
-	c.A = uint8(float32(c.A) * 0.6)
-	return c
+// fileteAtajos es el `divide-border/60` de las filas, sobre el panel del diálogo.
+func fileteAtajos(v tema.Variante) color.NRGBA {
+	return BordeConOpacidad("border", 0.6, tema.Color("panel-surface", v), v)
 }
 
 // # La hoja de la SUITE (`HojaDeAtajos.tsx` de @sytue/shell)

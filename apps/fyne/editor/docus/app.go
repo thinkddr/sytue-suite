@@ -255,7 +255,7 @@ func (a *App) Abrir(d api.Document) { a.AbrirID(d.ID, d.Title) }
 func (a *App) AbrirID(id, titulo string) {
 	a.titulo(titulo)
 	ctx := &editor.Contexto{
-		Tipo: editor.Documento, Titulo: titulo, Estado: editor.Cargando,
+		Tipo: editor.Documento, Documento: id, Titulo: titulo, Estado: editor.Cargando,
 		Zoom: 100, Regla: true, ModoMovil: true, T: a.T, Loc: a.loc, Avisar: a.Avisar, IA: a.Asistir != nil,
 	}
 	folio := NuevoFolio(ctx)

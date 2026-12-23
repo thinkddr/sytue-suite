@@ -54,15 +54,26 @@ type dialogoProteger struct {
 	noEsCertificado string
 	// metadatos son los cuatro campos de «Corregir las propiedades», por su nombre.
 	metadatos map[string]*ui.Entrada
+	apertura  *formularioDeApertura
+	fuentes   *fuentesDelDocumento
 }
 
 func nuevoDialogoProteger(a *dialogoAbierto) *dialogoProteger {
-	return &dialogoProteger{a: a, permitidos: append([]string{}, permisosPDF...)}
+	d := &dialogoProteger{a: a, permitidos: append([]string{}, permisosPDF...), apertura: nuevoFormularioDeApertura(a), fuentes: &fuentesDelDocumento{a: a}}
+	if a.paso != nil {
+		if p, hay := a.paso.Campos["permisos"]; hay {
+			d.permitidos = opcionesEscritas(p, ",")
+		}
+	}
+	return d
 }
 
 // camposDeMetadatos son los del formulario de propiedades: nombre, clave y valor.
 func (d *dialogoProteger) camposDeMetadatos() [][3]string {
 	h := d.a.p.Contenido.Huella
+	if x := d.a.paso; x != nil {
+		h = Huella{Titulo: x.Datos["titulo"], Autor: x.Datos["autor"], Asunto: x.Datos["asunto"], Palabras: x.Datos["palabras"]}
+	}
 	return [][3]string{
 		{"titulo", "pdf.meta.field.title", h.Titulo},
 		{"autor", "pdf.meta.field.author", h.Autor},
@@ -73,9 +84,11 @@ func (d *dialogoProteger) camposDeMetadatos() [][3]string {
 
 func (d *dialogoProteger) vista(ancho float32) fyne.CanvasObject {
 	a := d.a
-	c := a.p.Contenido
+	if a.paso != nil && a.paso.Op == "metadatos" {
+		return d.propiedades(ancho)
+	}
 	partes := make([]fyne.CanvasObject, 0, 3)
-	if c.Cifrado {
+	if a.paso == nil && a.p.Contenido.Cifrado {
 		partes = append(partes, d.yaProtegido(ancho))
 	}
 	if d.usuario == nil {
@@ -93,15 +106,21 @@ func (d *dialogoProteger) vista(ancho float32) fyne.CanvasObject {
 	}
 	var cuerpo fyne.CanvasObject
 	activo, verdad := "contrasena", "pdf.dialog.proteger.truth"
-	if d.modo == "certificado" {
+	switch {
+	case a.paso != nil && a.paso.guardar:
+		cuerpo = textoDeDialogo(a.t("pdf.actions.password.later"), ancho)
+	case d.modo == "certificado":
 		activo, cuerpo, verdad = d.modo, d.vistaDestinatarios(ancho), "pdf.dialog.proteger.certTruth"
-	} else {
+	default:
 		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(3)},
 			conRotulo(a.t("pdf.dialog.proteger.userPassword"), d.usuario, notaDialogo(a.t("pdf.dialog.proteger.userHelp"), ancho)),
 			conRotulo(a.t("pdf.dialog.proteger.ownerPassword"), d.dueno))
 	}
+	if a.paso == nil {
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(3)},
+			a.pestanasDeModo(modosDeProteger, activo, func(id string) { d.modo = id }), cuerpo)
+	}
 	formulario := container.New(ui.Columna{Hueco: tema.Espacio(3)},
-		a.pestanasDeModo(modosDeProteger, activo, func(id string) { d.modo = id }, ancho),
 		cuerpo,
 		// `<legend class="mb-1">` y las casillas en `flex-wrap gap-2`.
 		container.New(ui.Columna{Hueco: tema.Espacio(1)},
@@ -115,7 +134,10 @@ func (d *dialogoProteger) vista(ancho float32) fyne.CanvasObject {
 	if a.botonAplicar != nil && !d.listo() {
 		a.botonAplicar.Inerte = true
 	}
-	partes = append(partes, formulario, d.loQueLlevaEncima(ancho))
+	partes = append(partes, formulario)
+	if a.paso == nil {
+		partes = append(partes, d.loQueLlevaEncima(ancho), d.fuentes.vista(ancho), d.apertura.vista(ancho))
+	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(4)}, partes...)
 }
 
@@ -142,7 +164,7 @@ func (d *dialogoProteger) loQueLlevaEncima(ancho float32) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	a := d.a
 	h := a.p.Contenido.Huella
-	lineas := make([]fyne.CanvasObject, 0, 4)
+	lineas := make([]fyne.CanvasObject, 0, 5)
 	if h.Autor != "" {
 		lineas = append(lineas, ui.NuevoRotulo(a.p.tv("pdf.meta.author", i18n.Vars{"v": h.Autor}), tema.Texto2XS, ui.Normal, "text-subtle"))
 	}
@@ -155,11 +177,26 @@ func (d *dialogoProteger) loQueLlevaEncima(ancho float32) fyne.CanvasObject {
 	if h.ConAdjuntos {
 		lineas = append(lineas, ui.NuevoRotulo(a.t("pdf.meta.attachments"), tema.Texto2XS, ui.Normal, "text-subtle"))
 	}
+	if h.ParaLaWeb {
+		lineas = append(lineas, ui.NuevoRotulo(a.t("pdf.meta.web"), tema.Texto2XS, ui.Normal, "text-subtle"))
+	}
 	limpiar := botonPanel(a.t("pdf.dialog.proteger.clean"), tema.TextoXS, tema.Espacio(1.5), func() {
 		a.aplicar(api.PDFCambio{Op: "sanear", Sufijo: a.t("pdf.suffix.cleaned")})
 	})
 	limpiar.Inerte = a.p.Trabajando
+	dentro := container.New(ui.Columna{},
+		container.New(ui.Margen{Abj: tema.Espacio(2)}, ui.NuevoRotulo(a.t("pdf.dialog.proteger.metadata"), tema.TextoXS, ui.Normal, "text-muted")),
+		container.New(ui.Margen{Abj: tema.Espacio(2)}, container.New(ui.Columna{}, lineas...)),
+		container.New(alPrincipio{}, limpiar),
+		container.New(ui.Margen{Arr: tema.Espacio(3)}, d.propiedades(ancho)),
+	)
+	return container.New(conLineaArriba{sep: tema.Espacio(3)}, canvas.NewRectangle(tema.Color("border", v)), dentro)
+}
 
+// propiedades es el formulario del título, el autor, el asunto y las palabras. En una acción,
+// lo vacío no se toca: es para documentos que no se están viendo.
+func (d *dialogoProteger) propiedades(ancho float32) fyne.CanvasObject {
+	a := d.a
 	if d.metadatos == nil {
 		d.metadatos = map[string]*ui.Entrada{}
 		for _, m := range d.camposDeMetadatos() {
@@ -184,15 +221,12 @@ func (d *dialogoProteger) loQueLlevaEncima(ancho float32) fyne.CanvasObject {
 	}
 	guardar := botonPanel(a.t("pdf.meta.save"), tema.TextoXS, tema.Espacio(1.5), d.guardarMetadatos)
 	guardar.Inerte = a.p.Trabajando
-	campos = append(campos, notaDialogo(a.t("pdf.meta.emptyClears"), ancho), container.New(alPrincipio{}, guardar))
-
-	dentro := container.New(ui.Columna{},
-		container.New(ui.Margen{Abj: tema.Espacio(2)}, ui.NuevoRotulo(a.t("pdf.dialog.proteger.metadata"), tema.TextoXS, ui.Normal, "text-muted")),
-		container.New(ui.Margen{Abj: tema.Espacio(2)}, container.New(ui.Columna{}, lineas...)),
-		container.New(alPrincipio{}, limpiar),
-		container.New(ui.Margen{Arr: tema.Espacio(3)}, container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, campos...)),
-	)
-	return container.New(conLineaArriba{sep: tema.Espacio(3)}, canvas.NewRectangle(tema.Color("border", v)), dentro)
+	vacio := "pdf.meta.emptyClears"
+	if a.paso != nil {
+		vacio = "pdf.actions.emptyKeeps"
+	}
+	campos = append(campos, notaDialogo(a.t(vacio), ancho), container.New(alPrincipio{}, guardar))
+	return container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, campos...)
 }
 
 func (d *dialogoProteger) permite(p string) bool {
@@ -334,16 +368,23 @@ func (d *dialogoProteger) cambioProteger() api.PDFCambio {
 }
 
 func (d *dialogoProteger) proteger() {
+	// Un paso sin ninguna de las dos no protegería nada.
+	if x := d.a.paso; x != nil && !x.guardar && d.dueno.Texto() == "" && !d.usuario.Requerida() {
+		return
+	}
 	if d.listo() {
 		d.a.aplicar(d.cambioProteger())
 	}
 }
 
-// cambioMetadatos son las cuatro propiedades tal como están escritas: una vacía se borra.
+// cambioMetadatos son las cuatro propiedades tal como están escritas: una vacía se borra o,
+// en una acción, se queda como esté.
 func (d *dialogoProteger) cambioMetadatos() api.PDFCambio {
 	datos := map[string]string{}
 	for nombre, e := range d.metadatos {
-		datos[nombre] = e.Texto()
+		if d.a.paso == nil || e.Texto() != "" {
+			datos[nombre] = e.Texto()
+		}
 	}
 	return api.PDFCambio{Op: "metadatos", Datos: datos}
 }
@@ -351,6 +392,10 @@ func (d *dialogoProteger) cambioMetadatos() api.PDFCambio {
 // guardarMetadatos sobrescribe (no deja copia) y lo dice con su frase.
 func (d *dialogoProteger) guardarMetadatos() {
 	a := d.a
+	if a.paso != nil {
+		a.aplicar(d.cambioMetadatos())
+		return
+	}
 	a.p.Aplicar(d.cambioMetadatos(), a.t("pdf.meta.saved"), func(bool) { a.cerrar() })
 	a.rehacer()
 }

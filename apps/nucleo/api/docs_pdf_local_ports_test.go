@@ -119,6 +119,24 @@ func TestLocalMotorComparesVerifiesAndExtractsOnDevice(t *testing.T) {
 	if _, err = pdf.Motor(t.Context(), "/pdf/compare", nil, nil, a); err == nil {
 		t.Fatal("comparar pide dos documentos")
 	}
+	var fallo *Error
+	if _, err = pdf.Motor(t.Context(), "/pdf/compare", map[string]string{"modo": "lado", "firma": "1"}, nil, a); !errors.As(err, &fallo) || !strings.Contains(fallo.Body, "pdf_signed_version") {
+		t.Fatal("lo que se firmó de uno sin firmar", err)
+	}
+	// Dos con su contraseña: la que se dice vale para el que no lleva la suya.
+	proteger := func(f PDFFichero, clave string) PDFFichero {
+		r, err := pdf.Motor(t.Context(), "/pdf/protect", map[string]string{"op": "proteger", "usuario": clave}, nil, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return PDFFichero{Nombre: f.Nombre, Datos: r.Datos}
+	}
+	conUna, conOtra := proteger(a, "una clave"), proteger(b, "otra clave")
+	conOtra.Clave = "otra clave"
+	r, err = pdf.Motor(t.Context(), "/pdf/compare", map[string]string{"clave": "una clave"}, nil, conUna, conOtra)
+	if err != nil || !strings.Contains(string(r.Datos), `"iguales":false`) {
+		t.Fatal("comparar dos, cada uno con su contraseña", string(r.Datos), err)
+	}
 
 	r, err = pdf.Motor(t.Context(), "/pdf/verify", nil, nil, a)
 	if err != nil || !strings.Contains(string(r.Datos), `"anclas":false`) {
@@ -132,5 +150,25 @@ func TestLocalMotorComparesVerifiesAndExtractsOnDevice(t *testing.T) {
 	}
 	if _, err = pdf.Motor(t.Context(), "/pdf/attachment", nil, nil, a); !errors.As(err, &e) || e.Status != http.StatusBadRequest {
 		t.Fatal("sin nombre de adjunto es 400", err)
+	}
+}
+
+// El multimedia de una página, sin red: se lista con el documento y se saca por su id.
+func TestLocalMotorListsAndExtractsPageMedia(t *testing.T) {
+	pdf, err := NewPDF("https://docs.invalid", "https://drive.invalid", nil, sinRed(t)).WithPrivateDrive(&privatePDFDataFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := PDFFichero{Nombre: "a.pdf", Datos: []byte("%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n" +
+		"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 100 100] >>\nendobj\n" +
+		"3 0 obj\n<< /Type /Page /Parent 2 0 R /Annots [<< /Type /Annot /Subtype /Sound /Rect [0 0 9 9] /Sound 4 0 R >>] >>\nendobj\n" +
+		"4 0 obj\n<< /Type /Sound /R 8000 /Length 4 >>\nstream\nabcd\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>")}
+	r, err := pdf.Motor(t.Context(), "/pdf/content", nil, nil, doc)
+	if err != nil || !strings.Contains(string(r.Datos), `"multimedia":[{"id":"0.0"`) {
+		t.Fatal("contenido", string(r.Datos), err)
+	}
+	r, err = pdf.Motor(t.Context(), "/pdf/attachment", map[string]string{"multimedia": "0.0"}, nil, doc)
+	if err != nil || !strings.HasPrefix(string(r.Datos), "RIFF") {
+		t.Fatal("extraer", string(r.Datos), err)
 	}
 }

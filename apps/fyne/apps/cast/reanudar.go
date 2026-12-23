@@ -68,6 +68,19 @@ func (p Puntos) Anotar(id string, pos, total time.Duration, ahora time.Time) Pun
 	return nuevos.Podar(ahora)
 }
 
+// Empezados son los vídeos que se dejaron a medias, lo último visto primero: la fila
+// «Seguir viendo». Se guarda solo el id y el segundo, así que la ficha se pide aparte.
+func (p Puntos) Empezados(ahora time.Time) []string {
+	var ids []string
+	for id := range p {
+		if p.Desde(id, ahora) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(a, b string) int { return cmp.Compare(p[b].En, p[a].En) })
+	return ids
+}
+
 // Podar quita los caducados y los que no caben (se quedan los más recientes).
 func (p Puntos) Podar(ahora time.Time) Puntos {
 	ids := make([]string, 0, len(p))

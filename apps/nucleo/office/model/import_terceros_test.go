@@ -261,8 +261,8 @@ func TestPptxColoresDeFormasYFondos(t *testing.T) {
 	if bg := m.Slides[4].Bg; bg != "#F6BE98" {
 		t.Errorf("fondo del tema (degradado accent2 → blanco, su media) = %q", bg)
 	}
-	if b := m.Slides[5].Boxes[0]; b.Kind != "image" || b.X != 0 || b.Y != 0 || b.W != 100 || b.H != 100 || !strings.HasPrefix(b.Src, "data:image/png") {
-		t.Errorf("fondo de imagen: %+v", b)
+	if sl := m.Slides[5]; !strings.HasPrefix(sl.BgImage, "data:image/png") || len(sl.Boxes) != 1 {
+		t.Errorf("fondo de imagen: %.40q con %d cajas", sl.BgImage, len(sl.Boxes))
 	}
 	if s := m.Slides[6]; s.Bg != "#1A1A1A" || !strings.Contains(caja(6).HTML, "color:#FFFFFF") || !strings.Contains(caja(6).HTML, "<strong>") {
 		t.Errorf("diseño oscuro (bg1 → dk1, tx1 → lt1) y negrita «true»: fondo %q, caja %+v", s.Bg, caja(6))

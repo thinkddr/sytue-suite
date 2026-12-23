@@ -19,9 +19,19 @@
  * sobre una celda. Y Ctrl+C copia la celda con el foco como texto, el mismo que se pega:
  * Fyne ya lo hacía y la web no, así que copiar de una tabla a otra iba en un solo sentido. Los ficheros soltados sobre una fila van a sus adjuntos: mientras se
  * arrastran, la rejilla se recuadra y la fila de debajo se marca.
+ *
+ * Mayús con las flechas (o con el clic) marca un RANGO de celdas: se copia entero, se
+ * vacía y se rellena hacia abajo con Ctrl+D (`lib/rango.ts`). Con las casillas de la
+ * cabecera de cada fila se marcan registros enteros; lo que se hace con ellos lo pinta
+ * quien la usa. Y las filas se pueden agrupar por un campo de selección: los grupos se
+ * pliegan, y las filas plegadas no están (ni el foco ni un pegado pasan por ellas), pero
+ * cada una conserva su número.
+ *
+ * El ancho de las columnas, el color de las filas y el cálculo del pie son de quien mira y
+ * de su dispositivo (`lib/recuerdos.ts`): por eso su menú lo tiene también quien solo lee.
  */
 import type { JSX } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   Button,
   Checkbox,
@@ -33,16 +43,30 @@ import {
   MenuItem,
   MenuSeparator,
   Select,
+  Badge,
+  marcarConTramo,
+  usePointerDrag,
 } from '@sytue/ui';
 import type { BasesField, BasesRecord, BasesSummary, BasesValue } from '@sytue/api-clients/bases';
 import type { T } from '../i18n/index.js';
 import { moverFoco, type Celda } from '../lib/rejilla.js';
 import { vecino } from '../lib/esquema.js';
 import { opcionesDeSelect } from '../lib/ficha.js';
-import { esNumerico, ICONO_DE_TIPO } from '../lib/aspecto.js';
+import { esNumerico, FONDO_DE_FILA, ICONO_DE_TIPO, tonoDeOpcion } from '../lib/aspecto.js';
 import { vacioDe } from '../lib/vacios.js';
 import { llevaFicheros, planDePegado } from '../lib/pegar.js';
-import { pieDeColumna, recuento } from '../lib/resumen.js';
+import {
+  celdasDe,
+  enRango,
+  planDeRelleno,
+  planDeVaciado,
+  rangoEntre,
+  textoDeRango,
+  type CambioDeFila,
+} from '../lib/rango.js';
+import { acotarAncho } from '../lib/recuerdos.js';
+import { calculosDe, pieDeColumna, recuento, type Calculo } from '../lib/resumen.js';
+import { columnasDeTablero, SIN_VALOR } from '../lib/vistas.js';
 import { admiteDefecto } from '../lib/defectos.js';
 import { InsigniaOpcion } from './InsigniaOpcion.js';
 import { VacioGuiado } from './VacioGuiado.js';
@@ -50,11 +74,18 @@ import {
   enlaceDeValor,
   enlacesDe,
   MODO_DE_ENTRADA,
+  nombresDeEnlace,
   TIPO_DE_INPUT,
   textoDeValor,
   textoVisible,
   valorDeTexto,
 } from '../lib/valores.js';
+
+/** La celda que se edita: dónde estaba al abrirla, y el registro y el campo de entonces. */
+interface Edicion extends Celda {
+  registro: BasesRecord;
+  campo: BasesField;
+}
 
 export interface OpcionEnlace {
   id: string;
@@ -85,6 +116,11 @@ export interface RejillaProps {
     data: Record<string, BasesValue>,
     links?: Record<string, string[]>,
   ) => Promise<string | null>;
+  /**
+   * Cambia muchas celdas de una vez (pegar, rellenar, vaciar un rango): un solo paso de
+   * deshacer. Sin ella se hace fila a fila con `onCambiar`.
+   */
+  onCambiarVarios?: (cambios: CambioDeFila[]) => Promise<string | null>;
   /** Abre el selector de varios (selección múltiple o enlace) para una celda. */
   onElegirVarios: (r: BasesRecord, campo: BasesField) => void;
   /** Abre los ficheros de una celda de adjuntos (también quien solo lee: para descargar). */
@@ -125,6 +161,26 @@ export interface RejillaProps {
    * pide quien lo enciende, porque cuesta una pasada por toda la tabla.
    */
   resumen?: BasesSummary | null;
+  /** Agrupa las filas por un campo de selección; `plegadas` son los valores cerrados. */
+  grupos?: { campo: BasesField; plegadas: readonly string[]; onPlegar: (valor: string) => void };
+  /** Las filas marcadas, por id de registro. Sin ella no hay casillas. */
+  seleccion?: {
+    marcadas: ReadonlySet<string>;
+    onMarcar: (marcadas: Set<string>) => void;
+  };
+  /** Abre un registro enlazado desde su nombre en la celda. */
+  onAbrirEnlazado?: (campo: BasesField, id: string) => void;
+  /** Lo que este dispositivo recuerda de las columnas. Sin ello no se puede ajustar. */
+  ajustes?: {
+    anchos: Readonly<Record<string, number>>;
+    /** `undefined` vuelve al ancho automático. */
+    onAncho: (campo: BasesField, px: number | undefined) => void;
+    calculos: Readonly<Record<string, Calculo>>;
+    onCalculo: (campo: BasesField, calculo: Calculo) => void;
+    /** El campo de selección que da color a las filas; '' es ninguno. */
+    color: string;
+    onColor: (campo: string) => void;
+  };
   /** Cuántos registros hay ANTES de los que se enseñan (carga por ventanas). */
   desde: number;
   hayAntes: boolean;
@@ -134,6 +190,14 @@ export interface RejillaProps {
 }
 
 const IMPRIMIBLE = /^[^\s]$/u;
+
+/** Lo que ensancha o estrecha cada toque del menú, y el ancho de partida sin ajustar. */
+const PASO_DE_ANCHO = 40;
+const ANCHO_DE_PARTIDA = 160;
+/** Desde qué ancho cabe el icono del tipo junto al nombre de una columna ajustada. */
+const ANCHO_CON_ICONO = 128;
+/** `px-3` a los dos lados: lo que le queda al contenido de una columna ajustada. */
+const RELLENO_DE_CELDA = 24;
 
 /** Los tipos cuya celda empieza a editarse al teclear (los demás, con Intro). */
 const TECLEABLES = new Set<BasesField['kind']>([
@@ -148,10 +212,31 @@ const TECLEABLES = new Set<BasesField['kind']>([
 ]);
 
 export function Rejilla(p: RejillaProps): JSX.Element {
-  const { t, campos, registros, puedeEditar } = p;
+  const { t, campos, puedeEditar, grupos: agrupar, ajustes, seleccion } = p;
+  const secciones = useMemo(
+    () =>
+      agrupar
+        ? columnasDeTablero(agrupar.campo, p.registros).filter((g) => g.registros.length > 0)
+        : null,
+    [agrupar, p.registros],
+  );
+  // Las filas que se ven, en su orden: es sobre lo que se mueve el foco y se pega.
+  const registros = useMemo(
+    () =>
+      secciones
+        ? secciones.flatMap((g) => (agrupar?.plegadas.includes(g.valor) ? [] : g.registros))
+        : p.registros,
+    [secciones, agrupar, p.registros],
+  );
+  /** El número de cada fila: su sitio en lo cargado, esté agrupada o no (el de su ficha). */
+  const numeros = useMemo(
+    () => new Map(p.registros.map((r, i) => [r.id, p.desde + i + 1])),
+    [p.registros, p.desde],
+  );
+  const colorear = campos.find((c) => c.id === ajustes?.color && c.kind === 'select');
   // Sin filas, el estado vacío dice si la tabla está vacía o si nada pasa el recorte.
   const vacio =
-    registros.length === 0
+    p.registros.length === 0
       ? p.recorte
         ? vacioDe(
             'sinResultados',
@@ -161,11 +246,20 @@ export function Rejilla(p: RejillaProps): JSX.Element {
         : vacioDe('sinRegistros', { esquema: false, escribir: puedeEditar })
       : null;
   const [foco, setFoco] = useState<Celda>({ fila: 0, col: 0 });
-  const [editando, setEditando] = useState<Celda | null>(null);
+  // La otra esquina del rango marcado; null, solo la celda con el foco.
+  const [ancla, setAncla] = useState<Celda | null>(null);
+  const rango = rangoEntre(ancla ?? foco, foco);
+  const abarca = celdasDe(rango);
+  // La última fila marcada sin Mayús: de ella sale el tramo de Mayús+clic.
+  const [anclaFila, setAnclaFila] = useState(-1);
+  // Lo que se edita es una celda de un registro TAL COMO SE ABRIÓ: mientras se escribe
+  // puede llegar lo de otra persona, o moverse la fila, y lo escrito es sobre lo que se veía.
+  const [editando, setEditando] = useState<Edicion | null>(null);
   const [borrador, setBorrador] = useState('');
   const [aviso, setAviso] = useState('');
-  // Lo que no entró de un bloque pegado se dice a la vista, no solo al lector de pantalla:
-  // quien pega cien filas tiene que saber que faltan valores.
+  // Lo que no se ha escrito (una celda rechazada, lo que no entró de un bloque pegado) se
+  // dice a la vista, no solo al lector de pantalla: quien pega cien filas tiene que saber
+  // que faltan valores.
   const [avisoPegado, setAvisoPegado] = useState('');
   // La fila sobre la que hay ficheros arrastrándose (recuadro de «suelta aquí»).
   const [sueltaEn, setSueltaEn] = useState<number | null>(null);
@@ -199,7 +293,42 @@ export function Rejilla(p: RejillaProps): JSX.Element {
       fila: Math.min(f.fila, Math.max(registros.length - 1, 0)),
       col: Math.min(f.col, Math.max(campos.length - 1, 0)),
     }));
+    setAncla(null);
   }, [registros.length, campos.length]);
+
+  // El ancho mientras se arrastra el borde: se guarda al soltar, no en cada píxel.
+  const [tirando, setTirando] = useState<{ campo: string; px: number } | null>(null);
+  const anchoDe = (c: BasesField): number | undefined =>
+    tirando?.campo === c.id ? tirando.px : ajustes?.anchos[c.id];
+  const tirar = usePointerDrag<{ campo: BasesField; px: number; signo: 1 | -1 }>({
+    onMove: ({ data, dxRaw }) =>
+      setTirando({ campo: data.campo.id, px: acotarAncho(data.px + dxRaw * data.signo) }),
+    onCancel: () => setTirando(null),
+    onEnd: ({ campo }) => {
+      if (tirando) ajustes?.onAncho(campo, tirando.px);
+      setTirando(null);
+    },
+  });
+  const hayAnchos = campos.some((c) => anchoDe(c) !== undefined);
+  /** La medida de una columna ajustada, y en `--ancho` lo que le queda al contenido. */
+  const medida = (c: BasesField): Record<string, string> | undefined => {
+    const px = anchoDe(c);
+    if (px === undefined) return undefined;
+    return {
+      width: `${px}px`,
+      minWidth: `${px}px`,
+      maxWidth: `${px}px`,
+      '--ancho': `${px - RELLENO_DE_CELDA}px`,
+    };
+  };
+
+  /** Marca o desmarca una fila; con Mayús, el tramo desde la última. */
+  function marcarFila(fila: number, mayus: boolean): void {
+    if (!seleccion) return;
+    const nueva = marcarConTramo(seleccion.marcadas, registros, fila, anclaFila, mayus);
+    setAnclaFila(nueva.ancla);
+    seleccion.onMarcar(nueva.marcadas);
+  }
 
   // El editor recibe foco y cursor al montarse, antes de que llegue otra tecla.
   // Un efecto pasivo puede mover el cursor después de Ctrl+A o de empezar a escribir.
@@ -212,6 +341,11 @@ export function Rejilla(p: RejillaProps): JSX.Element {
       el.setSelectionRange(el.value.length, el.value.length);
     }
   }, [editando]);
+
+  // Si el registro que se edita deja de estar (lo han borrado), la edición se cierra.
+  useEffect(() => {
+    setEditando((e) => (e && registros.some((r) => r.id === e.registro.id) ? e : null));
+  }, [registros]);
 
   function enfocar(c: Celda): void {
     setFoco(c);
@@ -242,21 +376,20 @@ export function Rejilla(p: RejillaProps): JSX.Element {
       return;
     }
     setBorrador(inicial ?? textoDeValor(campo, r.data[campo.id]));
-    setEditando(c);
+    setEditando({ ...c, registro: r, campo });
   }
 
   async function guardar(r: BasesRecord, campo: BasesField, valor: BasesValue): Promise<boolean> {
     const error = await p.onCambiar(r, { [campo.id]: valor });
     setAviso(error ?? t('grid.saved'));
-    // El aviso de un pegado anterior ya no habla de lo que se ve.
-    setAvisoPegado('');
+    // Sin error se quita también el aviso anterior: ya no habla de lo que se ve.
+    setAvisoPegado(error ?? '');
     return error === null;
   }
 
-  async function confirmar(c: Celda): Promise<boolean> {
-    const campo = campos[c.col];
-    const r = registros[c.fila];
-    if (!campo || !r) return true;
+  async function confirmar(): Promise<boolean> {
+    if (!editando) return true;
+    const { registro: r, campo } = editando;
     // Sin cambios no se valida: una opción retirada que el registro conserva se puede
     // abrir y cerrar sin que salte «no encaja».
     if (textoDeValor(campo, r.data[campo.id]) === borrador) {
@@ -273,20 +406,37 @@ export function Rejilla(p: RejillaProps): JSX.Element {
     return guardar(r, campo, valor);
   }
 
+  async function escribirVarias(cambios: CambioDeFila[]): Promise<string | null> {
+    if (cambios.length === 0) return null;
+    if (p.onCambiarVarios) return p.onCambiarVarios(cambios);
+    let error: string | null = null;
+    for (const { registro, datos } of cambios) {
+      error = (await p.onCambiar(registro, datos)) ?? error;
+    }
+    return error;
+  }
+
+  /** Rellena hacia abajo o vacía el rango, y dice cómo ha ido. */
+  async function aplicarAlRango(plan: typeof planDeRelleno): Promise<void> {
+    if (!puedeEditar) return;
+    const cambios = plan(campos, registros, rango);
+    if (cambios.length === 0) return;
+    const error = await escribirVarias(cambios);
+    setAviso(error ?? t('grid.saved'));
+    setAvisoPegado(error ?? '');
+  }
+
   /** Pega un bloque copiado de una hoja a partir de la celda `desde`. */
   async function pegar(desde: Celda, texto: string): Promise<void> {
     if (!puedeEditar) return;
     const plan = planDePegado(campos, registros, desde, texto);
     if (plan.celdas.length === 0 && plan.nuevos.length === 0 && plan.saltados === 0) return;
-    let error: string | null = null;
-    for (const { registro, datos } of plan.celdas) {
-      error = (await p.onCambiar(registro, datos)) ?? error;
-    }
+    let error = await escribirVarias(plan.celdas);
     if (plan.nuevos.length > 0 && p.onCrearVarios) {
       error = (await p.onCrearVarios(plan.nuevos)) ?? error;
     }
     const saltados = plan.saltados > 0 ? t('grid.pasteSkipped', { n: plan.saltados }) : '';
-    setAvisoPegado(saltados);
+    setAvisoPegado([error, saltados].filter(Boolean).join(' '));
     setAviso(error ?? (saltados || (plan.nuevos.length > 0 ? t('grid.added') : t('grid.saved'))));
   }
 
@@ -311,11 +461,25 @@ export function Rejilla(p: RejillaProps): JSX.Element {
     return textoDeValor(campo, r.data[campo.id]);
   }
 
+  /** El texto de esa celda o, si está en el rango marcado, el del rango entero. */
+  const textoMarcado = (c: Celda): string =>
+    abarca > 1 && enRango(rango, c) ? textoDeRango(rango, textoDeCelda) : textoDeCelda(c);
+
   function alCopiar(e: ClipboardEvent, c: Celda): void {
     // En edición, lo seleccionado del editor se copia como en cualquier campo.
     if (editando || !e.clipboardData) return;
     e.preventDefault();
-    e.clipboardData.setData('text/plain', textoDeCelda(c));
+    e.clipboardData.setData('text/plain', textoMarcado(c));
+  }
+
+  /** «Copiar» del rango, para quien no usa el teclado. */
+  async function copiarRango(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(textoMarcado(foco));
+      setAviso(t('formlink.copied'));
+    } catch {
+      setAviso(t('err.generic'));
+    }
   }
 
   function alPegar(e: ClipboardEvent, c: Celda): void {
@@ -359,10 +523,21 @@ export function Rejilla(p: RejillaProps): JSX.Element {
     const destino = moverFoco(c, e.key, e.ctrlKey || e.metaKey, registros.length, campos.length);
     if (destino) {
       e.preventDefault();
+      setAncla(e.shiftKey ? (ancla ?? c) : null);
       enfocar(destino);
       return;
     }
-    if (e.key === 'Enter' || e.key === 'F2') {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd') {
+      // En el navegador es «añadir a marcadores»: en una celda, rellenar hacia abajo.
+      e.preventDefault();
+      void aplicarAlRango(planDeRelleno);
+    } else if (e.key === 'Escape' && ancla) {
+      e.preventDefault();
+      setAncla(null);
+    } else if (abarca > 1 && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      void aplicarAlRango(planDeVaciado);
+    } else if (e.key === 'Enter' || e.key === 'F2') {
       e.preventDefault();
       empezarEdicion(c);
     } else if (e.key === ' ' && campos[c.col]?.kind === 'checkbox') {
@@ -410,7 +585,7 @@ export function Rejilla(p: RejillaProps): JSX.Element {
     } else if (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) {
       e.preventDefault();
       editor.dataset.resuelto = '1';
-      if (await confirmar(c)) {
+      if (await confirmar()) {
         const sig =
           e.key === 'Enter'
             ? moverFoco(c, 'ArrowDown', false, registros.length, campos.length)
@@ -423,13 +598,13 @@ export function Rejilla(p: RejillaProps): JSX.Element {
   }
 
   function contenido(c: Celda, campo: BasesField, r: BasesRecord): JSX.Element | string {
-    if (editando && editando.fila === c.fila && editando.col === c.col) {
+    if (editando?.registro.id === r.id && editando.campo.id === campo.id) {
       const comun = {
         id: `ed-${c.fila}-${c.col}`,
         'aria-label': campo.name,
         onKeyDown: (e: KeyboardEvent) => void alPulsarEditor(e, c),
         onBlur: (e: FocusEvent) => {
-          if (!(e.currentTarget as HTMLElement).dataset.resuelto) void confirmar(c);
+          if (!(e.currentTarget as HTMLElement).dataset.resuelto) void confirmar();
         },
       };
       if (campo.kind === 'select') {
@@ -477,14 +652,43 @@ export function Rejilla(p: RejillaProps): JSX.Element {
     }
     if (campo.kind === 'attachment') {
       const nombres = (r.attachments?.[campo.id] ?? []).map((a) => a.name).join(', ');
-      return <span class="block max-w-72 break-words whitespace-normal">{nombres}</span>;
+      return (
+        <span class="block max-w-[var(--ancho,18rem)] break-words whitespace-normal">
+          {nombres}
+        </span>
+      );
     }
     if (campo.kind === 'link') {
-      const mapa = p.etiquetas[campo.link_table_id ?? ''];
-      const nombres = enlacesDe(r, campo)
-        .map((id) => mapa?.get(id) ?? id.slice(0, 8))
-        .join(', ');
-      return <span class="block max-w-72 break-words whitespace-normal">{nombres}</span>;
+      const nombres = nombresDeEnlace(r, campo, p.etiquetas);
+      const abrir = p.onAbrirEnlazado;
+      if (!abrir)
+        return (
+          <span class="block max-w-[var(--ancho,18rem)] break-words whitespace-normal">
+            {nombres.join(', ')}
+          </span>
+        );
+      // tabIndex -1, como el enlace de una URL: la parada de la rejilla es la celda. Con el
+      // teclado se abre desde la ficha.
+      return (
+        <span class="flex max-w-[var(--ancho,18rem)] flex-wrap gap-x-2 gap-y-1">
+          {enlacesDe(r, campo).map((id, i) => (
+            <button
+              key={id}
+              type="button"
+              tabIndex={-1}
+              class="text-primary-text cursor-pointer text-start break-words whitespace-normal underline-offset-2 hover:underline"
+              title={t('record.openLinked', { name: nombres[i]! })}
+              onClick={(e) => {
+                e.stopPropagation();
+                abrir(campo, id);
+              }}
+              onDblClick={(e) => e.stopPropagation()}
+            >
+              {nombres[i]}
+            </button>
+          ))}
+        </span>
+      );
     }
     if (campo.kind === 'select' || campo.kind === 'multiselect') {
       const valor = r.data[campo.id];
@@ -494,7 +698,7 @@ export function Rejilla(p: RejillaProps): JSX.Element {
           ? [valor]
           : [];
       return (
-        <span class="flex max-w-72 flex-wrap gap-1">
+        <span class="flex max-w-[var(--ancho,18rem)] flex-wrap gap-1">
           {opciones.map((opcion) => (
             <InsigniaOpcion key={opcion} t={t} campo={campo} opcion={opcion} />
           ))}
@@ -511,7 +715,7 @@ export function Rejilla(p: RejillaProps): JSX.Element {
           href={href}
           tabIndex={-1}
           {...(campo.kind === 'url' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-          class="text-primary block max-w-72 break-all whitespace-normal underline-offset-2 hover:underline"
+          class="text-primary block max-w-[var(--ancho,18rem)] break-all whitespace-normal underline-offset-2 hover:underline"
           onClick={(e) => e.stopPropagation()}
         >
           {texto}
@@ -532,7 +736,9 @@ export function Rejilla(p: RejillaProps): JSX.Element {
         </span>
       );
     }
-    return <span class="block max-w-72 break-words whitespace-normal">{texto}</span>;
+    return (
+      <span class="block max-w-[var(--ancho,18rem)] break-words whitespace-normal">{texto}</span>
+    );
   }
 
   if (campos.length === 0) {
@@ -549,7 +755,10 @@ export function Rejilla(p: RejillaProps): JSX.Element {
 
   const menuCampo = (c: BasesField): JSX.Element | null => {
     const onCampo = p.onCampo;
-    if (!onCampo) return null;
+    if (!onCampo && !ajustes) return null;
+    const ancho = anchoDe(c);
+    const cambiarAncho = (paso: number): void =>
+      ajustes?.onAncho(c, acotarAncho((ancho ?? ANCHO_DE_PARTIDA) + paso));
     const etiqueta = t('field.actions', { name: c.name });
     return (
       <Dropdown
@@ -582,94 +791,260 @@ export function Rejilla(p: RejillaProps): JSX.Element {
       >
         {(cerrar) => (
           <>
-            <MenuItem
-              size="sm"
-              icon={<Icon name="pen" size={14} />}
-              onClick={() => {
-                cerrar();
-                onCampo('renombrar', c);
-              }}
-            >
-              {t('field.rename')}
-            </MenuItem>
-            {c.kind === 'formula' ? (
-              <MenuItem
-                size="sm"
-                icon={<Icon name="code" size={14} />}
-                onClick={() => {
-                  cerrar();
-                  onCampo('formula', c);
-                }}
-              >
-                {t('field.editFormula')}
-              </MenuItem>
+            {onCampo ? (
+              <>
+                <MenuItem
+                  size="sm"
+                  icon={<Icon name="pen" size={14} />}
+                  onClick={() => {
+                    cerrar();
+                    onCampo('renombrar', c);
+                  }}
+                >
+                  {t('field.rename')}
+                </MenuItem>
+                {c.kind === 'formula' ? (
+                  <MenuItem
+                    size="sm"
+                    icon={<Icon name="code" size={14} />}
+                    onClick={() => {
+                      cerrar();
+                      onCampo('formula', c);
+                    }}
+                  >
+                    {t('field.editFormula')}
+                  </MenuItem>
+                ) : null}
+                {c.kind === 'select' || c.kind === 'multiselect' ? (
+                  <MenuItem
+                    size="sm"
+                    icon={<Icon name="list" size={14} />}
+                    onClick={() => {
+                      cerrar();
+                      onCampo('opciones', c);
+                    }}
+                  >
+                    {t('field.editChoices')}
+                  </MenuItem>
+                ) : null}
+                {admiteDefecto(c) ? (
+                  <MenuItem
+                    size="sm"
+                    icon={<Icon name="tag" size={14} />}
+                    onClick={() => {
+                      cerrar();
+                      onCampo('defecto', c);
+                    }}
+                  >
+                    {t('field.default')}
+                  </MenuItem>
+                ) : null}
+                {p.onMoverCampo ? (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem
+                      size="sm"
+                      icon={<Icon name="chevronLeft" size={14} />}
+                      disabled={campos[0]?.id === c.id}
+                      onClick={() => {
+                        cerrar();
+                        mover(c, -1);
+                      }}
+                    >
+                      {t('field.moveLeft')}
+                    </MenuItem>
+                    <MenuItem
+                      size="sm"
+                      icon={<Icon name="chevronRight" size={14} />}
+                      disabled={campos[campos.length - 1]?.id === c.id}
+                      onClick={() => {
+                        cerrar();
+                        mover(c, 1);
+                      }}
+                    >
+                      {t('field.moveRight')}
+                    </MenuItem>
+                  </>
+                ) : null}
+              </>
             ) : null}
-            {c.kind === 'select' || c.kind === 'multiselect' ? (
-              <MenuItem
-                size="sm"
-                icon={<Icon name="list" size={14} />}
-                onClick={() => {
-                  cerrar();
-                  onCampo('opciones', c);
-                }}
-              >
-                {t('field.editChoices')}
-              </MenuItem>
+            {ajustes ? (
+              <>
+                {onCampo ? <MenuSeparator /> : null}
+                {c.kind === 'select' ? (
+                  <MenuItem
+                    size="sm"
+                    icon={<Icon name="highlighter" size={14} />}
+                    onClick={() => {
+                      cerrar();
+                      ajustes.onColor(colorear?.id === c.id ? '' : c.id);
+                    }}
+                  >
+                    {colorear?.id === c.id ? t('grid.colorOff') : t('grid.colorBy')}
+                  </MenuItem>
+                ) : null}
+                <MenuItem
+                  size="sm"
+                  icon={<Icon name="plus" size={14} />}
+                  onClick={() => cambiarAncho(PASO_DE_ANCHO)}
+                >
+                  {t('grid.wider')}
+                </MenuItem>
+                <MenuItem
+                  size="sm"
+                  icon={<Icon name="minus" size={14} />}
+                  onClick={() => cambiarAncho(-PASO_DE_ANCHO)}
+                >
+                  {t('grid.narrower')}
+                </MenuItem>
+                {ancho !== undefined ? (
+                  <MenuItem
+                    size="sm"
+                    icon={<Icon name="fitWidth" size={14} />}
+                    onClick={() => {
+                      cerrar();
+                      ajustes.onAncho(c, undefined);
+                    }}
+                  >
+                    {t('grid.autoWidth')}
+                  </MenuItem>
+                ) : null}
+              </>
             ) : null}
-            {admiteDefecto(c) ? (
-              <MenuItem
-                size="sm"
-                icon={<Icon name="tag" size={14} />}
-                onClick={() => {
-                  cerrar();
-                  onCampo('defecto', c);
-                }}
-              >
-                {t('field.default')}
-              </MenuItem>
-            ) : null}
-            {p.onMoverCampo ? (
+            {onCampo ? (
               <>
                 <MenuSeparator />
                 <MenuItem
                   size="sm"
-                  icon={<Icon name="chevronLeft" size={14} />}
-                  disabled={campos[0]?.id === c.id}
+                  danger
+                  icon={<Icon name="trash" size={14} />}
                   onClick={() => {
                     cerrar();
-                    mover(c, -1);
+                    onCampo('borrar', c);
                   }}
                 >
-                  {t('field.moveLeft')}
-                </MenuItem>
-                <MenuItem
-                  size="sm"
-                  icon={<Icon name="chevronRight" size={14} />}
-                  disabled={campos[campos.length - 1]?.id === c.id}
-                  onClick={() => {
-                    cerrar();
-                    mover(c, 1);
-                  }}
-                >
-                  {t('field.moveRight')}
+                  {t('field.delete')}
                 </MenuItem>
               </>
             ) : null}
-            <MenuSeparator />
-            <MenuItem
-              size="sm"
-              danger
-              icon={<Icon name="trash" size={14} />}
-              onClick={() => {
-                cerrar();
-                onCampo('borrar', c);
-              }}
-            >
-              {t('field.delete')}
-            </MenuItem>
           </>
         )}
       </Dropdown>
+    );
+  };
+
+  // Dónde está cada fila entre las que se ven: con grupos no es su número.
+  const sitio = new Map(registros.map((r, i) => [r.id, i]));
+  const filaDe = (r: BasesRecord): JSX.Element => {
+    const fila = sitio.get(r.id) ?? 0;
+    const n = numeros.get(r.id) ?? fila + 1;
+    const marcada = seleccion?.marcadas.has(r.id) ?? false;
+    // La casilla y su número son una sola diana: con el dedo, 44 × 44 (app.css).
+    const Diana = seleccion ? 'label' : 'span';
+    return (
+      <tr
+        key={r.id}
+        data-suelta={sueltaEn === fila ? '' : undefined}
+        aria-selected={seleccion ? marcada : undefined}
+        class={cx(
+          colorear && FONDO_DE_FILA[tonoDeOpcion(colorear, String(r.data[colorear.id] ?? ''))],
+        )}
+      >
+        <th
+          scope="row"
+          class="border-border text-text-muted w-12 border-b px-2 py-2 text-start font-normal"
+        >
+          <span class="inline-flex items-center gap-1">
+            <Diana class="inline-flex items-center gap-1 select-none">
+              {seleccion ? (
+                <Checkbox
+                  aria-label={t('grid.selectRow', { n })}
+                  checked={marcada}
+                  // `onClick` y no `onChange`: es el que trae la tecla Mayús, y Espacio
+                  // también lo dispara.
+                  onClick={(e: MouseEvent) => marcarFila(fila, e.shiftKey)}
+                />
+              ) : null}
+              <span aria-hidden="true" class="min-w-4 text-end text-xs tabular-nums">
+                {n}
+              </span>
+            </Diana>
+            <span class="sr-only">{t('grid.row', { n: n })}</span>
+            <Button
+              variant="ghost"
+              size="sm"
+              iconOnly
+              aria-label={t('grid.openRecord', { n: n })}
+              title={t('grid.openRecord', { n: n })}
+              leadingIcon={<Icon name="maximizar" size={14} />}
+              onClick={() => p.onAbrir(r)}
+            />
+            {p.onComentar ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                aria-label={t('comments.open', {
+                  name: t('grid.row', { n: n }),
+                })}
+                leadingIcon={<Icon name="comment" size={14} />}
+                onClick={() => p.onComentar?.(r)}
+              />
+            ) : null}
+          </span>
+        </th>
+        {campos.map((campo, col) => {
+          const c = { fila, col };
+          const activa = foco.fila === fila && foco.col === col;
+          const marcado = abarca > 1 && enRango(rango, c);
+          const otros = p.presentes?.get(`${r.id}:${campo.id}`);
+          return (
+            <td
+              key={campo.id}
+              tabIndex={activa ? 0 : -1}
+              data-fila={fila}
+              data-col={col}
+              aria-selected={marcado || undefined}
+              style={medida(campo)}
+              class={`sytue-focus-ring-inset border-border text-text min-w-36 border-b px-3 py-2 align-middle ${esNumerico(campo) ? 'text-end tabular-nums' : ''} ${otros ? 'ring-primary relative ring-2 ring-inset' : ''} ${sueltaEn === fila || marcado ? 'bg-selected' : ''}`}
+              onFocus={() => {
+                setFoco(c);
+                p.onFoco?.(r, campo);
+              }}
+              onMouseDown={(e: MouseEvent) => {
+                if (editando || e.button !== 0) return;
+                if (e.shiftKey) {
+                  // Sin esto se seleccionaría el texto de en medio.
+                  e.preventDefault();
+                  setAncla(ancla ?? foco);
+                  enfocar(c);
+                } else if (ancla) setAncla(null);
+              }}
+              onKeyDown={(e) => alPulsarCelda(e, c)}
+              onPaste={(e) => alPegar(e, c)}
+              onCopy={(e) => alCopiar(e, c)}
+              onDragOver={(e: DragEvent) => {
+                const que = aceptaSoltar(e);
+                if (!que) return;
+                e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                setSueltaEn(que === 'ficheros' ? fila : null);
+              }}
+              onDrop={(e: DragEvent) => alSoltar(e, c)}
+              onDblClick={() => empezarEdicion(c)}
+            >
+              {contenido(c, campo, r)}
+              {otros ? (
+                <span class="bg-selected text-primary-text ml-2 inline-block max-w-32 truncate rounded px-1 align-middle text-xs">
+                  <span aria-hidden="true">{otros.join(', ')}</span>
+                  <span class="sr-only">{t('rt.inCell', { names: otros.join(', ') })}</span>
+                </span>
+              ) : null}
+            </td>
+          );
+        })}
+        {p.onNuevoCampo ? <td class="border-border border-b" aria-hidden="true" /> : null}
+      </tr>
     );
   };
 
@@ -678,12 +1053,33 @@ export function Rejilla(p: RejillaProps): JSX.Element {
       {/* La ayuda de teclado no dice nada en una pantalla táctil —ahí se toca la celda o
           se abre la ficha de la fila— y se queda solo para el lector (`aria-describedby`),
           como en la app nativa. Que no se pueda cambiar, en cambio, se dice siempre. */}
-      <p
-        class={cx('text-text-muted text-xs', puedeEditar && 'pointer-coarse:sr-only')}
-        id="ayuda-rejilla"
-      >
-        {puedeEditar ? t('grid.help') : t('grid.readOnly')}
-      </p>
+      <div class="flex flex-wrap items-center gap-2 pointer-fine:min-h-8">
+        <p
+          class={cx(
+            'text-text-muted text-xs',
+            abarca > 1 ? 'sr-only' : puedeEditar && 'pointer-coarse:sr-only',
+          )}
+          id="ayuda-rejilla"
+        >
+          {puedeEditar ? t('grid.help') : t('grid.readOnly')}
+        </p>
+        {/* Lo que se hace con un rango, a la vista: en su sitio para no mover la tabla. */}
+        {abarca > 1 ? (
+          <>
+            <span class="text-text text-xs font-medium tabular-nums" role="status">
+              {t('grid.rangeCount', { n: abarca })}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => void copiarRango()}>
+              {t('formlink.copy')}
+            </Button>
+            {puedeEditar && rango.hasta.fila > rango.desde.fila ? (
+              <Button variant="ghost" size="sm" onClick={() => void aplicarAlRango(planDeRelleno)}>
+                {t('grid.fillDown')}
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+      </div>
       {p.hayAntes ? (
         <div>
           <Button variant="ghost" size="sm" onClick={p.onAntes}>
@@ -711,21 +1107,50 @@ export function Rejilla(p: RejillaProps): JSX.Element {
           role="grid"
           aria-label={t('grid.label', { table: p.nombreTabla })}
           aria-describedby="ayuda-rejilla"
-          aria-rowcount={p.hayMas || p.hayAntes ? -1 : registros.length + 1 + (p.resumen ? 1 : 0)}
+          aria-multiselectable="true"
+          aria-rowcount={
+            p.hayMas || p.hayAntes
+              ? -1
+              : registros.length + (secciones?.length ?? 0) + 1 + (p.resumen ? 1 : 0)
+          }
           aria-colcount={campos.length + (p.onNuevoCampo ? 2 : 1)}
           aria-readonly={!puedeEditar}
-          class="bases-grid w-full min-w-max border-separate border-spacing-0 text-sm"
+          // Con una columna ajustada la tabla no se estira: repartiría lo que sobra entre
+          // todas y ninguna mediría lo que se le ha dado.
+          class={cx(
+            'bases-grid min-w-max border-separate border-spacing-0 text-sm',
+            hayAnchos ? '' : 'w-full',
+          )}
         >
           <thead class="bg-bg-subtle">
             <tr>
               <th scope="col" class="border-border w-12 border-b px-2 py-3 text-start">
+                {seleccion ? (
+                  // La diana del dedo ocupa el relleno de la cabecera, sin hacerla más alta.
+                  <label class="inline-flex items-center pointer-coarse:-my-3">
+                    <Checkbox
+                      aria-label={t('grid.selectAll')}
+                      checked={
+                        registros.length > 0 && registros.every((r) => seleccion.marcadas.has(r.id))
+                      }
+                      disabled={registros.length === 0}
+                      onChange={(e) => {
+                        setAnclaFila(-1);
+                        seleccion.onMarcar(
+                          new Set(e.currentTarget.checked ? registros.map((r) => r.id) : []),
+                        );
+                      }}
+                    />
+                  </label>
+                ) : null}
                 <span class="sr-only">{t('grid.rowCol')}</span>
               </th>
               {campos.map((c) => (
                 <th
                   key={c.id}
                   scope="col"
-                  class={`border-border text-text border-b px-3 py-3 font-semibold whitespace-nowrap ${esNumerico(c) ? 'text-end' : 'text-start'} ${p.onMoverCampo ? 'cursor-grab' : ''} ${arrastrado === c.id ? 'opacity-50' : ''} ${sobre === c.id && arrastrado !== c.id ? 'bg-selected' : ''}`}
+                  style={medida(c)}
+                  class={`border-border text-text relative border-b px-3 py-3 font-semibold whitespace-nowrap ${esNumerico(c) ? 'text-end' : 'text-start'} ${p.onMoverCampo ? 'cursor-grab' : ''} ${arrastrado === c.id ? 'opacity-50' : ''} ${sobre === c.id && arrastrado !== c.id ? 'bg-selected' : ''}`}
                   {...(p.onMoverCampo
                     ? {
                         draggable: true,
@@ -759,13 +1184,46 @@ export function Rejilla(p: RejillaProps): JSX.Element {
                     : {})}
                 >
                   <span class={`flex items-center gap-2 ${esNumerico(c) ? 'justify-end' : ''}`}>
-                    <Icon name={ICONO_DE_TIPO[c.kind]} size={15} class="text-text-muted shrink-0" />
-                    <span class="max-w-72 truncate" title={c.name}>
+                    {/* En una columna estrecha manda el nombre: el icono solo repite el tipo. */}
+                    {(anchoDe(c) ?? Infinity) >= ANCHO_CON_ICONO ? (
+                      <Icon
+                        name={ICONO_DE_TIPO[c.kind]}
+                        size={15}
+                        class="text-text-muted shrink-0"
+                      />
+                    ) : null}
+                    <span class="max-w-72 min-w-0 truncate" title={c.name}>
                       {c.name}
                     </span>
                     <span class="sr-only"> · {t(`field.kind.${c.kind}`)}</span>
                     {menuCampo(c)}
                   </span>
+                  {ajustes ? (
+                    // El borde que se arrastra es del ratón: con el dedo o el teclado, lo
+                    // mismo está en el menú de la columna.
+                    <span
+                      aria-hidden="true"
+                      data-ajustar-ancho={c.id}
+                      class="hover:bg-primary absolute inset-y-0 end-0 w-1.5 cursor-col-resize touch-none pointer-coarse:hidden"
+                      // Sin esto, arrastrar el borde movería la columna entera.
+                      draggable
+                      onDragStart={(e: DragEvent) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onPointerDown={(e: PointerEvent) => {
+                        const th = (e.currentTarget as HTMLElement).closest('th')!;
+                        const px = acotarAncho(th.getBoundingClientRect().width);
+                        const signo = getComputedStyle(th).direction === 'rtl' ? -1 : 1;
+                        tirar.iniciarArrastre(e, { campo: c, px, signo });
+                      }}
+                      onPointerMove={tirar.onPointerMove}
+                      onPointerUp={tirar.onPointerUp}
+                      onPointerCancel={tirar.onPointerCancel}
+                      onLostPointerCapture={tirar.onLostPointerCapture}
+                      onDblClick={() => ajustes.onAncho(c, undefined)}
+                    />
+                  ) : null}
                 </th>
               ))}
               {p.onNuevoCampo ? (
@@ -778,81 +1236,35 @@ export function Rejilla(p: RejillaProps): JSX.Element {
             </tr>
           </thead>
           <tbody>
-            {registros.map((r, fila) => (
-              <tr key={r.id} data-suelta={sueltaEn === fila ? '' : undefined}>
-                <th
-                  scope="row"
-                  class="border-border text-text-muted w-12 border-b px-2 py-2 text-start font-normal"
-                >
-                  <span class="inline-flex items-center gap-1">
-                    <span aria-hidden="true" class="min-w-4 text-end text-xs tabular-nums">
-                      {p.desde + fila + 1}
-                    </span>
-                    <span class="sr-only">{t('grid.row', { n: p.desde + fila + 1 })}</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      aria-label={t('grid.openRecord', { n: p.desde + fila + 1 })}
-                      title={t('grid.openRecord', { n: p.desde + fila + 1 })}
-                      leadingIcon={<Icon name="maximizar" size={14} />}
-                      onClick={() => p.onAbrir(r)}
-                    />
-                    {p.onComentar ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        iconOnly
-                        aria-label={t('comments.open', {
-                          name: t('grid.row', { n: p.desde + fila + 1 }),
-                        })}
-                        leadingIcon={<Icon name="comment" size={14} />}
-                        onClick={() => p.onComentar?.(r)}
-                      />
-                    ) : null}
-                  </span>
-                </th>
-                {campos.map((campo, col) => {
-                  const c = { fila, col };
-                  const activa = foco.fila === fila && foco.col === col;
-                  const otros = p.presentes?.get(`${r.id}:${campo.id}`);
-                  return (
-                    <td
-                      key={campo.id}
-                      tabIndex={activa ? 0 : -1}
-                      data-fila={fila}
-                      data-col={col}
-                      class={`sytue-focus-ring-inset border-border text-text min-w-36 border-b px-3 py-2 align-middle ${esNumerico(campo) ? 'text-end tabular-nums' : ''} ${otros ? 'ring-primary relative ring-2 ring-inset' : ''} ${sueltaEn === fila ? 'bg-selected' : ''}`}
-                      onFocus={() => {
-                        setFoco(c);
-                        p.onFoco?.(r, campo);
-                      }}
-                      onKeyDown={(e) => alPulsarCelda(e, c)}
-                      onPaste={(e) => alPegar(e, c)}
-                      onCopy={(e) => alCopiar(e, c)}
-                      onDragOver={(e: DragEvent) => {
-                        const que = aceptaSoltar(e);
-                        if (!que) return;
-                        e.preventDefault();
-                        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
-                        setSueltaEn(que === 'ficheros' ? fila : null);
-                      }}
-                      onDrop={(e: DragEvent) => alSoltar(e, c)}
-                      onDblClick={() => empezarEdicion(c)}
-                    >
-                      {contenido(c, campo, r)}
-                      {otros ? (
-                        <span class="bg-selected text-primary-text ml-2 inline-block max-w-32 truncate rounded px-1 align-middle text-xs">
-                          <span aria-hidden="true">{otros.join(', ')}</span>
-                          <span class="sr-only">{t('rt.inCell', { names: otros.join(', ') })}</span>
-                        </span>
-                      ) : null}
-                    </td>
-                  );
-                })}
-                {p.onNuevoCampo ? <td class="border-border border-b" aria-hidden="true" /> : null}
-              </tr>
-            ))}
+            {secciones && agrupar
+              ? secciones.map((g) => {
+                  const plegado = agrupar.plegadas.includes(g.valor);
+                  const nombre = g.valor === SIN_VALOR ? t('board.noValue') : g.valor;
+                  return [
+                    <tr key={`grupo:${g.valor}`} data-grupo={g.valor} class="bases-grupo">
+                      <th
+                        scope="rowgroup"
+                        colSpan={campos.length + (p.onNuevoCampo ? 2 : 1)}
+                        class="border-border border-b px-2 py-1 text-start"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={!plegado}
+                          class="sytue-focus-ring sticky start-2 inline-flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1"
+                          onClick={() => agrupar.onPlegar(g.valor)}
+                        >
+                          <Icon name={plegado ? 'chevronRight' : 'chevronDown'} size={14} />
+                          <Badge tone={tonoDeOpcion(agrupar.campo, g.valor)}>{nombre}</Badge>
+                          <span class="text-text-muted text-xs font-medium tabular-nums">
+                            {g.registros.length}
+                          </span>
+                        </button>
+                      </th>
+                    </tr>,
+                    ...(plegado ? [] : g.registros.map(filaDe)),
+                  ];
+                })
+              : registros.map(filaDe)}
           </tbody>
           {p.resumen ? (
             <tfoot class="bg-bg-subtle" data-pie-resumen>
@@ -864,19 +1276,66 @@ export function Rejilla(p: RejillaProps): JSX.Element {
                   {recuento(p.resumen, t)}
                 </th>
                 {campos.map((campo) => {
-                  const pie = pieDeColumna(campo, p.resumen?.fields[campo.id], t);
+                  const calculo = ajustes?.calculos[campo.id];
+                  const pie = pieDeColumna(
+                    campo,
+                    p.resumen?.fields[campo.id],
+                    t,
+                    undefined,
+                    calculo,
+                  );
+                  const rotulo = t('summary.calcOf', { name: campo.name });
                   return (
                     <td
                       key={campo.id}
                       class={`text-text-muted px-3 py-2 text-xs whitespace-nowrap tabular-nums ${esNumerico(campo) ? 'text-end' : ''}`}
                       {...(pie?.detalle ? { title: pie.detalle } : {})}
                     >
-                      {pie ? (
-                        <>
-                          {pie.texto}
-                          {pie.detalle ? <span class="sr-only"> · {pie.detalle}</span> : null}
-                        </>
+                      {ajustes ? (
+                        <Dropdown
+                          align={esNumerico(campo) ? 'end' : 'start'}
+                          label={rotulo}
+                          trigger={(props) => (
+                            <button
+                              {...props}
+                              type="button"
+                              aria-label={`${rotulo}${pie ? ` · ${pie.texto}` : ''}`}
+                              class="hover:bg-border sytue-focus-ring inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 py-0.5"
+                            >
+                              {pie?.texto ?? '—'}
+                              <Icon name="chevronDown" size={12} />
+                            </button>
+                          )}
+                        >
+                          {(cerrar) =>
+                            calculosDe(campo).map((x) => {
+                              const actual = calculo ?? calculosDe(campo)[0];
+                              return (
+                                <MenuItem
+                                  key={x}
+                                  size="sm"
+                                  role="menuitemradio"
+                                  aria-checked={actual === x}
+                                  icon={
+                                    <span class="inline-flex w-3.5">
+                                      {actual === x ? <Icon name="check" size={14} /> : null}
+                                    </span>
+                                  }
+                                  onClick={() => {
+                                    cerrar();
+                                    ajustes.onCalculo(campo, x);
+                                  }}
+                                >
+                                  {t(`summary.calc.${x}`)}
+                                </MenuItem>
+                              );
+                            })
+                          }
+                        </Dropdown>
+                      ) : pie ? (
+                        pie.texto
                       ) : null}
+                      {pie?.detalle ? <span class="sr-only"> · {pie.detalle}</span> : null}
                     </td>
                   );
                 })}

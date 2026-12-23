@@ -393,7 +393,7 @@ func (f *FilaArchivado) destinoDe(o fyne.Focusable) string {
 	switch {
 	case o == nil:
 		return ""
-	case o == fyne.Focusable(f.campo):
+	case f.campo != nil && ui.CampoDe(o) == f.campo:
 		return focoCampo
 	case o == fyne.Focusable(f.renombrar):
 		return focoRenombrar

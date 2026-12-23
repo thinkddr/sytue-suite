@@ -42,9 +42,12 @@ import {
 } from '@sytue/ui';
 import { formatDate, type Locale } from '@sytue/i18n';
 import type { ConsumerPrivateDrive } from '@sytue/offline/vault/drive';
+import { FranjaDelDiarioDeDrive, textosDelDiario } from '@sytue/shell/vault';
 import type { DocsKey, docsT } from '../i18n';
 import { abrirRepositorioCifrado, urlDeDesbloqueo } from '../editor/state/driveCifrado';
 import { r } from '../lib/rutas';
+import { motorDelNavegador } from './dispositivo/motorPdf';
+import { cabeEnWinAnsi, type DibujarRecuadro } from './dispositivo/pades';
 import { leerPkcs12 } from './dispositivo/pkcs12';
 import {
   firmarEnBoveda,
@@ -152,6 +155,22 @@ export interface PdfProtegido {
   firmado: boolean;
 }
 
+/**
+ * Sin el estudio abierto el motor no está cargado, y son unos cuantos megas: solo se
+ * pide si el nombre no se puede escribir sin él («Νίκος», «Łukasz»).
+ */
+function dibujanteAlVuelo(signal: AbortSignal): DibujarRecuadro {
+  return async (recuadro) => {
+    if (cabeEnWinAnsi(recuadro.nombre)) return [];
+    const motor = await motorDelNavegador(signal);
+    try {
+      return await motor.firma(recuadro);
+    } finally {
+      motor.apagar();
+    }
+  };
+}
+
 /** El diálogo de firmar un PDF de la bóveda con un `.p12`. */
 export function DialogoFirmar({
   t,
@@ -159,6 +178,7 @@ export function DialogoFirmar({
   drive,
   paginas,
   protegido,
+  dibujar,
   onCerrar,
   onFirmado,
 }: {
@@ -169,6 +189,8 @@ export function DialogoFirmar({
   paginas?: number | undefined;
   /** Con contraseña y abierto en el estudio: se firma reescrito sin ella. */
   protegido?: PdfProtegido | undefined;
+  /** El motor del estudio, que dibuja el recuadro; la portada no lo tiene cargado. */
+  dibujar?: DibujarRecuadro | undefined;
   onCerrar: () => void;
   onFirmado: (firmado: FirmadoEnBoveda) => void;
 }) {
@@ -248,6 +270,7 @@ export function DialogoFirmar({
           lugar,
           certificar,
           sello: sello?.disponible ? pedirSelloAlServidor() : undefined,
+          dibujar: dibujar ?? dibujanteAlVuelo(drive.signal),
         },
         visible:
           apariencia === 'visible'
@@ -395,7 +418,6 @@ export function DialogoFirmar({
                 <Checkbox
                   checked={recordar}
                   onChange={(e) => setRecordar((e.target as HTMLInputElement).checked)}
-                  class="accent-primary"
                   data-recordar-firma
                 />
                 {t('pdf.dialog.firmar.recordar')}
@@ -415,7 +437,6 @@ export function DialogoFirmar({
             <Checkbox
               checked={certificar}
               onChange={(e) => setCertificar((e.target as HTMLInputElement).checked)}
-              class="accent-primary"
               data-certificar
             />
             {t('pdf.dialog.firmar.lock')}
@@ -510,6 +531,15 @@ export function FirmarEnDispositivo({
         </FieldHint>
       )}
       <FalloDeFirma aviso={error} />
+      {/* Abrir el Drive de la bóveda reanuda su diario en este dispositivo: lo que dejó
+          sin subir se dice como en Drive, y lo que «Reintentar» publique sale en la lista. */}
+      <FranjaDelDiarioDeDrive
+        diario={drive?.diario}
+        textos={textosDelDiario(locale)}
+        alReanudar={() => {
+          if (drive) void cargar(drive).catch(() => {});
+        }}
+      />
       {!drive ? (
         <div>
           <Button variant="secondary" onClick={() => void abrir()} loading={abriendo}>

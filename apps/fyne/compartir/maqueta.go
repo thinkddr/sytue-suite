@@ -4,8 +4,6 @@
 package compartir
 
 import (
-	"image/color"
-
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -14,8 +12,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
-
-var transparente = color.NRGBA{}
 
 // pila apila los bloques a todo el ancho, cada uno con su separación por encima.
 type pila struct{ separas []float32 }
@@ -97,8 +93,11 @@ func (f *filaForm) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 type filaPersona struct {
 	glifo        *iconos.Dibujo
 	nombre, meta *canvas.Text
-	quitar       *ui.Boton
-	linea        *canvas.Rectangle
+	// completoNombre y completoMeta son los textos enteros: Layout recorta desde ellos y
+	// no desde lo que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	completoNombre, completoMeta string
+	quitar                       *ui.Boton
+	linea                        *canvas.Rectangle
 }
 
 func (f *filaPersona) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -117,28 +116,31 @@ func (f *filaPersona) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.quitar.Resize(m)
 	cabe := max(derecha-tema.Espacio(3)-x, 0)
 	y := (t.Height - tema.TextoBase.Linea - tema.TextoXS.Linea) / 2
-	ui.Truncar(f.nombre, f.nombre.Text, tema.TextoBase, ui.Medio, cabe)
+	ui.Truncar(f.nombre, f.completoNombre, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(f.nombre, tema.TextoBase, x, y)
-	ui.Truncar(f.meta, f.meta.Text, tema.TextoXS, ui.Normal, cabe)
+	ui.Truncar(f.meta, f.completoMeta, tema.TextoXS, ui.Normal, cabe)
 	ui.ColocarTexto(f.meta, tema.TextoXS, x, y+tema.TextoBase.Linea)
 }
 
 // enLinea envuelve un texto en su caja de LÍNEA, que es lo que ocupa en la web.
 func enLinea(t *canvas.Text, e tema.Escalon) fyne.CanvasObject {
-	return container.New(&linea{t: t, e: e}, t)
+	return container.New(&linea{t: t, e: e, completo: t.Text}, t)
 }
 
 type linea struct {
 	t *canvas.Text
 	e tema.Escalon
+	// completo es el texto entero: la medida y el recorte salen de él, no de lo que
+	// pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	completo string
 }
 
 func (l *linea) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(ui.Medir(l.t.Text, l.e, ui.Normal).Width, l.e.Linea)
+	return fyne.NewSize(ui.Medir(l.completo, l.e, ui.Normal).Width, l.e.Linea)
 }
 
 func (l *linea) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	ui.Truncar(l.t, l.t.Text, l.e, ui.Normal, t.Width)
+	ui.Truncar(l.t, l.completo, l.e, ui.Normal, t.Width)
 	ui.ColocarTexto(l.t, l.e, 0, 0)
 }
 
@@ -152,36 +154,3 @@ func (e *versal) MinSize([]fyne.CanvasObject) fyne.Size {
 }
 
 func (e *versal) Layout([]fyne.CanvasObject, fyne.Size) { e.v.Colocar(0, 0) }
-
-// margen pone los primeros objetos (la caja) a tamaño completo y el último dentro, con
-// ese relleno.
-type margen struct{ x, y float32 }
-
-func (c *margen) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*c.x, m.Height+2*c.y)
-}
-
-func (c *margen) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	for i, o := range objs {
-		if i == len(objs)-1 {
-			o.Move(fyne.NewPos(c.x, c.y))
-			o.Resize(fyne.NewSize(max(t.Width-2*c.x, 0), max(t.Height-2*c.y, 0)))
-			continue
-		}
-		o.Move(fyne.NewPos(0, 0))
-		o.Resize(t)
-	}
-}
-
-// altoFijo es un contenedor de un alto dado (`h-16`) con todo a tamaño completo.
-type altoFijo struct{ alto float32 }
-
-func (a *altoFijo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, a.alto) }
-
-func (a *altoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	for _, o := range objs {
-		o.Move(fyne.NewPos(0, 0))
-		o.Resize(t)
-	}
-}

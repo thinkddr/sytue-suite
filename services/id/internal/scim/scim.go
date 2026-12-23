@@ -40,6 +40,10 @@ type Handler struct {
 	// mismo despliegue, promover a una tabla de tokens SCIM (hash→org, como
 	// dcr_initial_tokens) — nunca a un token único sin acotar.
 	orgSlug string
+	// AlQuitarMiembro se llama cuando una baja solo ha quitado a la persona de la
+	// organización: el servidor corta con ella lo que vive fuera de Sytue ID, igual que
+	// al quitarla desde Sytue Admin. nil = nada que cortar.
+	AlQuitarMiembro func(ctx context.Context, orgID, userID string)
 }
 
 // New construye el Handler SCIM ligado a la org de orgSlug (obligatoria: sin
@@ -105,7 +109,7 @@ func (h *Handler) userInScope(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, mErr := h.store.GetMembership(ctx, org.ID, id)
+	_, mErr := h.store.MembresiaAunSuspendida(ctx, org.ID, id)
 	return mErr == nil, nil
 }
 
@@ -143,6 +147,16 @@ type scimMeta struct {
 	Created      time.Time `json:"created"`
 	LastModified time.Time `json:"lastModified"`
 	Location     string    `json:"location"`
+}
+
+// estadoAqui es la persona con el estado que tiene para la organización del directorio:
+// suspendida solo en ella cuenta como inactiva, o el directorio repetiría la orden en cada
+// sincronización creyendo que no se aplicó.
+func estadoAqui(u domain.User, suspendida bool) domain.User {
+	if suspendida && u.Active() {
+		u.Status = domain.StatusSuspended
+	}
+	return u
 }
 
 func (h *Handler) toSCIM(u domain.User) scimUser {
@@ -220,7 +234,8 @@ const reintentarTrasRooms = "60"
 // Una cuenta ya cerrada tampoco se actualiza: la verja anti-resurrección de
 // store.UpdateUser responde domain.ErrNotFound, y para el directorio eso es «no
 // existe» (404, RFC 7644 §3.12), que no reintenta. Con el 500 lo reintentaba sin
-// fin. Lo demás, el 500 de siempre.
+// fin. Lo mismo con un `userName` que ya es de otra cuenta: 409, como al crear. Lo demás,
+// el 500 de siempre.
 func scimErrEscritura(w http.ResponseWriter, err error, generico string) {
 	switch {
 	case errors.Is(err, store.ErrRoomsNoContesta):
@@ -228,6 +243,8 @@ func scimErrEscritura(w http.ResponseWriter, err error, generico string) {
 		scimErr(w, http.StatusServiceUnavailable, detalleRoomsSinConfirmar)
 	case errors.Is(err, domain.ErrNotFound):
 		scimErr(w, http.StatusNotFound, "usuario no encontrado")
+	case isConflict(err):
+		scimErr(w, http.StatusConflict, "el usuario ya existe")
 	default:
 		scimErr(w, http.StatusInternalServerError, generico)
 	}
@@ -257,9 +274,18 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		scimErr(w, http.StatusInternalServerError, "error al listar usuarios")
 		return
 	}
+	ids := make([]string, len(users))
+	for i, u := range users {
+		ids[i] = u.ID
+	}
+	suspendidas, err := h.store.SuspendidasEnOrg(r.Context(), org.ID, ids)
+	if err != nil {
+		scimErr(w, http.StatusInternalServerError, "error al listar usuarios")
+		return
+	}
 	resources := make([]scimUser, 0, len(users))
 	for _, u := range users {
-		resources = append(resources, h.toSCIM(u))
+		resources = append(resources, h.toSCIM(estadoAqui(u, suspendidas[u.ID])))
 	}
 	writeSCIM(w, http.StatusOK, map[string]any{
 		"schemas":      []string{schemaListResponse},
@@ -285,7 +311,22 @@ func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
 		scimErr(w, http.StatusNotFound, "usuario no encontrado")
 		return
 	}
-	writeSCIM(w, http.StatusOK, h.toSCIM(u))
+	h.escribirPersona(w, r, u)
+}
+
+// escribirPersona contesta con la persona y el estado que tiene en esta organización.
+func (h *Handler) escribirPersona(w http.ResponseWriter, r *http.Request, u domain.User) {
+	org, err := h.resolveOrg(r.Context())
+	if err != nil {
+		scimErr(w, http.StatusInternalServerError, "SCIM: organización no resoluble")
+		return
+	}
+	suspendidas, err := h.store.SuspendidasEnOrg(r.Context(), org.ID, []string{u.ID})
+	if err != nil {
+		scimErr(w, http.StatusInternalServerError, "error al leer usuario")
+		return
+	}
+	writeSCIM(w, http.StatusOK, h.toSCIM(estadoAqui(u, suspendidas[u.ID])))
 }
 
 // CreateUser implementa POST /Users (provisioning idempotente por externalId/email).
@@ -370,37 +411,79 @@ func (h *Handler) ReplaceUser(w http.ResponseWriter, r *http.Request) {
 		scimErr(w, http.StatusBadRequest, "cuerpo inválido")
 		return
 	}
-	existing.Email = orDefault(in.UserName, existing.Email)
+	existing.Email = strings.TrimSpace(in.UserName)
 	existing.Status = activeToStatus(boolOrTrue(in.Active))
 	applySCIMAttrs(&existing, in)
-	updated, err := h.saveUser(r.Context(), existing)
+	updated, err := h.saveUser(r, existing)
 	if err != nil {
 		scimErrEscritura(w, err, "error al actualizar usuario")
 		return
 	}
-	writeSCIM(w, http.StatusOK, h.toSCIM(updated))
+	h.escribirPersona(w, r, updated)
 }
 
-// saveUser persiste los cambios de un usuario y —si el token SCIM está ligado a una org—
-// REEVALÚA sus grupos dinámicos en la MISMA tx. Es el disparador que faltaba: un cambio de
-// department/title/location que llega del directorio corporativo mueve la membresía SIN
-// intervención de nadie, igual que ya hacía el PATCH de perfil de la Console. Sin org
-// ligada (modo global, compat) no hay tenant contra el que evaluar y solo se persiste.
-func (h *Handler) saveUser(ctx context.Context, u domain.User) (domain.User, error) {
-	org, orgErr := h.resolveOrg(ctx)
-	if orgErr != nil {
-		// El handler ya pasó por userInScope: aquí orgErr solo puede ser «sin org ligada».
-		return h.store.UpdateUser(ctx, nil, u)
+// saveUser persiste los cambios de un usuario y REEVALÚA sus grupos dinámicos en la MISMA
+// tx. Es el disparador que faltaba: un cambio de department/title/location que llega del
+// directorio corporativo mueve la membresía SIN intervención de nadie, igual que ya hacía
+// el PATCH de perfil de la Console.
+//
+// `u.Status` y `u.Email` son lo que el directorio PIDE, y vacíos es que no ha dicho nada: no
+// se rellenan con lo que se leyó, que puede haber cambiado (store.UpdateUser los deja como
+// estén). Llegan a la cuenta entera solo si la persona no está en ningún otro sitio: si
+// pertenece a otra organización o tiene cuenta personal, se la suspende y se la reactiva solo
+// en esta (dueño, 2026-12-22), que es donde manda su directorio. Es como dan de baja Okta y
+// Entra: el DELETE llega semanas después, o nunca.
+//
+// Y su correo de acceso no se cambia: «Olvidé mi contraseña» escribe a esa dirección, así que
+// quien la cambiara se quedaba con la cuenta de las demás. Sin error, porque el PUT que trae
+// el correo trae también la baja: se aplica el resto, se contesta con el `userName` real y
+// queda en la auditoría.
+func (h *Handler) saveUser(r *http.Request, u domain.User) (domain.User, error) {
+	ctx := r.Context()
+	org, err := h.resolveOrg(ctx)
+	if err != nil {
+		return domain.User{}, err
 	}
+	pedido, correo := u.Status, u.Email
 	var updated domain.User
-	err := h.store.InTx(ctx, func(q pg.Querier) error {
-		var e error
+	var acciones []string
+	err = h.store.InTx(ctx, func(q pg.Querier) error {
+		var cambia bool
+		enOtra, e := h.store.TieneOtraOrganizacion(ctx, q, u.ID, org.ID)
+		if e != nil {
+			return e
+		}
+		if enOtra {
+			u.Status, u.Email = "", ""
+		}
 		if updated, e = h.store.UpdateUser(ctx, q, u); e != nil {
+			return e
+		}
+		if enOtra && correo != "" && !strings.EqualFold(strings.TrimSpace(correo), updated.Email) {
+			acciones = append(acciones, "scim.member.email_ignored")
+		}
+		switch {
+		case pedido == domain.StatusActive:
+			if cambia, e = h.store.ReactivarMembresia(ctx, q, org.ID, u.ID); cambia {
+				acciones = append(acciones, "scim.member.reactivated")
+			}
+		case enOtra && pedido == domain.StatusSuspended:
+			if cambia, e = h.store.SuspenderMembresia(ctx, q, org.ID, u.ID); cambia {
+				acciones = append(acciones, "scim.member.suspended")
+			}
+		}
+		if e != nil {
 			return e
 		}
 		return h.store.ReevaluateUserDynamicGroups(ctx, q, org.ID, u.ID)
 	})
-	return updated, err
+	if err != nil {
+		return updated, err
+	}
+	for _, accion := range acciones {
+		_ = h.store.Audit(ctx, nil, store.AuditEntry{OrgID: org.ID, Action: accion, Target: u.ID, IP: clientIP(r)})
+	}
+	return updated, nil
 }
 
 // patchBody es el cuerpo de PATCH (RFC 7644 §3.5.2), soporte de replace de active.
@@ -435,6 +518,10 @@ func (h *Handler) PatchUser(w http.ResponseWriter, r *http.Request) {
 		scimErr(w, http.StatusBadRequest, "cuerpo inválido")
 		return
 	}
+	// Vacíos hasta que una operación diga algo de ellos: un PATCH de puesto o de
+	// departamento no puede contar como «activa» y devolver el acceso a quien se suspendió,
+	// ni deshacer un cambio de correo que se cruce.
+	existing.Status, existing.Email = "", ""
 	for _, op := range body.Operations {
 		switch {
 		case strings.EqualFold(op.Op, "replace"), strings.EqualFold(op.Op, "add"):
@@ -445,29 +532,57 @@ func (h *Handler) PatchUser(w http.ResponseWriter, r *http.Request) {
 			applySCIMPatchOp(&existing, op.Path, nil)
 		}
 	}
-	updated, err := h.saveUser(r.Context(), existing)
+	updated, err := h.saveUser(r, existing)
 	if err != nil {
 		scimErrEscritura(w, err, "error al actualizar usuario")
 		return
 	}
-	writeSCIM(w, http.StatusOK, h.toSCIM(updated))
+	h.escribirPersona(w, r, updated)
 }
 
 // DeleteUser implementa DELETE /Users/{id} (desaprovisionamiento => borrado lógico).
+//
+// El directorio de una organización manda en ella y no en las demás (dueño, 2026-12-22):
+// a quien pertenece también a otra, o tiene cuenta personal, solo se le quita de esta. Se
+// contesta 204 en los dos casos, porque para el directorio la persona ya no existe aquí.
 func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	id := chi.URLParam(r, "id")
-	if ok, err := h.userInScope(r.Context(), id); err != nil {
+	org, err := h.resolveOrg(ctx)
+	if err != nil {
 		scimErr(w, http.StatusInternalServerError, "SCIM: organización no resoluble")
 		return
-	} else if !ok {
+	}
+	if _, err := h.store.MembresiaAunSuspendida(ctx, org.ID, id); err != nil {
 		scimErr(w, http.StatusNotFound, "usuario no encontrado")
 		return
 	}
-	if err := h.store.DeleteUser(r.Context(), nil, id); err != nil {
+	accion := "scim.user.deleted"
+	err = h.store.InTx(ctx, func(q pg.Querier) error {
+		otra, e := h.store.TieneOtraOrganizacion(ctx, q, id, org.ID)
+		if e != nil {
+			return e
+		}
+		if !otra {
+			return h.store.DeleteUser(ctx, q, id)
+		}
+		accion = "scim.member.removed"
+		if e := h.store.RemoveMembership(ctx, q, org.ID, id); e != nil {
+			return e
+		}
+		// Todas las sesiones: cortar de más es el fallo seguro, y en la otra organización
+		// vuelve a entrar.
+		_, e = h.store.RevokeAllUserSessions(ctx, q, id)
+		return e
+	})
+	if err != nil {
 		scimErrEscritura(w, err, "error al eliminar usuario")
 		return
 	}
-	_ = h.store.Audit(r.Context(), nil, store.AuditEntry{Action: "scim.user.deleted", Target: id, IP: clientIP(r)})
+	_ = h.store.Audit(ctx, nil, store.AuditEntry{OrgID: org.ID, Action: accion, Target: id, IP: clientIP(r)})
+	if accion == "scim.member.removed" && h.AlQuitarMiembro != nil {
+		h.AlQuitarMiembro(ctx, org.ID, id)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -496,13 +611,6 @@ func activeToStatus(active bool) domain.Status {
 		return domain.StatusActive
 	}
 	return domain.StatusSuspended
-}
-
-func orDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return v
 }
 
 func isConflict(err error) bool {

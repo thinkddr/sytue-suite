@@ -242,6 +242,7 @@ func TestElMarcoCubreLasAreasSegurasSinEstirarElDegradado(t *testing.T) {
 func TestCarrilProlongaLaBarraSobreElAreaSegura(t *testing.T) {
 	tema.ElegirForma("carril")
 	tema.ElegirColor("app")
+	tema.ElegirApp(iconos.Mail.Clave()) // el de su barra: el carril se pinta antes de montarla
 	antes := tactilDePrueba
 	tactil := true
 	tactilDePrueba = &tactil

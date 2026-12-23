@@ -420,4 +420,35 @@ export const nucleo = {
   'seo.site_noindex': 'Todo o site está oculto dos motores de pesquisa (noindex).',
   'seo.share_image_missing':
     'O site não tem imagem de partilha: as ligações em mensagens e redes sociais aparecerão sem imagem.',
+  'releases.title': 'Publicações',
+  'releases.intro': 'Tudo o que foi publicado. Voltar a uma altera o site, não o rascunho.',
+  'releases.load_error': 'Não foi possível carregar as publicações',
+  'releases.empty': 'Ainda não foi publicado nada.',
+  'releases.number': 'Publicação {numero}',
+  'releases.live': 'Em linha',
+  'releases.restore': 'Voltar a esta',
+  'releases.restore_named': 'Voltar à publicação {numero}',
+  'releases.confirm_title': 'Voltar à publicação {numero}?',
+  'releases.confirm': 'Em {direccion} será mostrado o site tal como foi publicado em {fecha}.',
+  'releases.confirm_extra':
+    'Inclui os textos legais e os produtos que tinha então. O rascunho do editor não muda.',
+  'releases.done': 'A publicação {numero} está em linha.',
+  'releases.error': 'Não foi possível voltar a essa publicação. Tente novamente.',
+  'settings.unpublish': 'Retirar o site',
+  'settings.unpublish_desc': 'O site deixa de estar visível. Nada é eliminado.',
+  'settings.unpublish_confirm':
+    '{direccion} deixará de mostrar o site: quem entrar verá que não existe. As pré-visualizações também deixam de funcionar. O rascunho, as encomendas e as respostas são conservados, e pode voltar a publicá-lo quando quiser.',
+  'settings.unpublished': 'O site já não está visível. Pode voltar a publicá-lo quando quiser.',
+  'settings.unpublish_error': 'Não foi possível retirar o site. Tente novamente.',
+  'settings.unpublish_pending':
+    'O site pode ainda estar visível. Tente novamente para concluir a retirada.',
+  'analytics.period': 'Período',
+  'analytics.days': { one: '{count} dia', many: '{count} dias', other: '{count} dias' },
+  'analytics.top_pages': 'Páginas mais vistas',
+  'analytics.sources': 'De onde vêm as visitas',
+  'analytics.sources_help':
+    'Sites com uma ligação que alguém seguiu. As visitas diretas não aparecem.',
+  'analytics.no_data': 'Nada neste período.',
+  'analytics.other': 'Outras',
+  'analytics.old_service': 'Por agora, só estão disponíveis os totais dos últimos 30 dias.',
 };

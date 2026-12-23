@@ -305,6 +305,10 @@ func NewRouter(d Deps) http.Handler {
 				Get("/projects/{id}/db/api", h.GetDbAPIInfo)
 			api.With(h.requireRole("owner", "admin")).
 				Post("/projects/{id}/db/query", h.RunDbQuery)
+			// El plan enseña el esquema y las estadísticas, y llega por la misma consola:
+			// mismo rol, aunque no ejecute nada.
+			api.With(h.requireRole("owner", "admin")).
+				Post("/projects/{id}/db/explain", h.ExplainDbQuery)
 			// La cadena de conexión CON contraseña: son datos del cliente y puede
 			// verlos, pero es la llave de su base entera. Mismo listón que la
 			// consola SQL —admin/owner y solo humanos: un token de CI no se lleva

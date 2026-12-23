@@ -8,15 +8,15 @@ export const lv: Catalog = {
   'matrix.reset': 'Man nav citas ierīces',
   'matrix.resetAction': 'Atiestatīt šifrēšanu',
   'matrix.resetBody':
-    'Tava konta šifrēšana tiks atiestatīta. Iepriekšējās šifrētās ziņas varēs lasīt tikai ierīcēs, kurās tās jau ir, un tev būs atkārtoti jāverificē citas ierīces un kontaktpersonas.',
+    'Jūsu konta šifrēšana tiks atiestatīta. Iepriekšējās šifrētās ziņas varēs lasīt tikai ierīcēs, kurās tās jau ir, un jums būs atkārtoti jāverificē citas ierīces un kontaktpersonas.',
   'matrix.resetUnderstood': 'Saprotu, ka varu zaudēt piekļuvi iepriekšējām šifrētajām ziņām',
   'matrix.unknownKey':
-    'Šis konts tika šifrēts, pirms Sytue aizsargāja tā atslēgu ar tavu pieteikšanos. Verificē šo ierīci no citas, kurā jau esi pieteicies.',
-  'matrix.unlocking': 'Tavu šifrēto datu atbloķēšana…',
+    'Šis konts tika šifrēts, pirms Sytue aizsargāja tā atslēgu ar jūsu pieteikšanos. Verificējiet šo ierīci no citas, kurā jūsu pieteikšanās jau ir aktīva.',
+  'matrix.unlocking': 'Jūsu šifrēto datu atbloķēšana…',
   'vault.working': 'Joprojām strādā: nolasīti vienumi: {read}, saglabāti: {written}.',
   'matrix.signIn': 'Pieteikties Sytue ID',
   'matrix.signInBody':
-    'Pieteikšanās Sytue ID atbloķē tavus šifrētos datus šajā ierīcē. Piesakies vēlreiz ar paroli vai piekļuves atslēgu, lai tos atvērtu šeit.',
+    'Pieteikšanās Sytue ID atbloķē jūsu šifrētos datus šajā ierīcē. Piesakieties vēlreiz ar paroli vai piekļuves atslēgu, lai tos atvērtu šeit.',
   // Device verification and recovery shared by the suite.
   'matrix.allowStorageTitle': 'Atļaut šifrētu datu apstrādi',
   'matrix.allowStorageBody':
@@ -26,12 +26,12 @@ export const lv: Catalog = {
   'matrix.notices': 'Trešo pušu licences',
   'action.cancel': 'Atcelt',
   'action.done': 'Gatavs',
-  'matrix.auth': 'Apstiprini savu identitāti',
+  'matrix.auth': 'Apstipriniet savu identitāti',
   'matrix.authContinue': 'Esmu pierakstījies',
-  'matrix.compare': 'Salīdzini šīs emocijzīmes abās ierīcēs.',
+  'matrix.compare': 'Salīdziniet šīs emocijzīmes abās ierīcēs.',
   'matrix.connect': 'Iestatīt šo ierīci',
-  'matrix.devices': 'Tavas ierīces',
-  'matrix.failed': 'Neizdevās iestatīt šifrēšanu. Mēģini vēlreiz.',
+  'matrix.devices': 'Jūsu ierīces',
+  'matrix.failed': 'Neizdevās iestatīt šifrēšanu. Mēģiniet vēlreiz.',
   'vault.wrongKey':
     'Šīs lietotnes šifrētie dati tika bloķēti ar citu Sytue ID atbloķēšanas atslēgu, nevis to, kas ir šajā pārlūkā. Pierakstieties Sytue ID vēlreiz, lai atnestu šeit pašreizējo atslēgu. Ja iepriekšējā atslēga ir zaudēta, varat iztukšot šīs lietotnes šifrētos datus un sākt no jauna.',
   'vault.wrongKeyDevice':
@@ -88,6 +88,11 @@ export const lv: Catalog = {
     'Šīs lietotnes šifrētais pasts tiks dzēsts no Sytue, un tiks izveidota jauna atslēga. Mail sāk no jauna ar kopiju, ko serveris saglabāja, kad jūsu pasts pārgāja uz šifrēšanu; ja tas bija šifrēts no paša sākuma, tas sāk tukšs. Tiek zaudēts tas, kas ir tikai glabātuvē: pasts, kas saņemts, kopš tas ir tur, nosūtītā kopija un veiktās izmaiņas (mapes, melnraksti, paraksti un filtri). Ieplānotie sūtījumi, kas vēl nav nosūtīti, netiks nosūtīti. Šīs ierīces iestatījumi un pārējais jūsu konts netiek skarts. To nevar atsaukt.',
   'vault.emptyMailUnderstood':
     'Saprotu, ka tiks dzēsts saņemtais pasts un Mail veiktais, kopš tas ir glabātuvē',
+  'vault.emptyMailLostBody':
+    'Šīs lietotnes šifrētais pasts tiks dzēsts no Sytue, un tiks izveidota jauna atslēga. Serveris vairs neglabā nevienu jūsu ziņojumu kopiju: tie, kas ir glabātuvē, tiek zaudēti uz visiem laikiem kopā ar melnrakstiem, parakstiem un visu, ko mainījāt mapēs un filtros. Ieplānotie sūtījumi, kas vēl nav nosūtīti, netiks nosūtīti. Šīs ierīces iestatījumi un pārējais jūsu konts netiek skarts. To nevar atsaukt.',
+  'vault.emptyMailLostUnderstood': 'Saprotu, ka viss mans pasts tiks zaudēts uz visiem laikiem',
+  'vault.mailClientsUnavailable':
+    'E-pasta klienti (IMAP un SMTP) nav pieejami: jūsu pasts ir glabātuvē un atverams tikai Sytue Mail.',
   'vault.failed':
     'Šifrētos datus neizdevās atvērt. Mēģiniet vēlreiz vai pierakstieties Sytue ID vēlreiz. Ja atslēga ir zaudēta, varat iztukšot šīs lietotnes šifrētos datus.',
   'vault.failedMail':
@@ -95,14 +100,14 @@ export const lv: Catalog = {
   'vault.accessDenied':
     'Jūsu kontam pašlaik nav piekļuves saviem šifrētajiem datiem šajā organizācijā. Ja domājat, ka tā ir kļūda, sazinieties ar savas organizācijas administrāciju.',
   'vault.moreInfo': 'Vairāk informācijas',
-  'vault.attention': 'Taviem šifrētajiem datiem nepieciešama uzmanība',
+  'vault.attention': 'Jūsu šifrētajiem datiem nepieciešama uzmanība',
   'matrix.incoming': 'Verificēt šo ierīci',
   'matrix.match': 'Sakrīt',
   'matrix.mismatch': 'Nesakrīt',
   'matrix.revoke': 'Izrakstīt ierīci',
   'matrix.subtitle':
     'Ziņojumi un faili tiek šifrēti tavās ierīcēs. Tos var lasīt tikai verificētas ierīces.',
-  'matrix.tab': 'Rooms ir atvērts citā cilnē. Aizver to, lai šeit izmantotu šo ierīci.',
+  'matrix.tab': 'Rooms ir atvērts citā cilnē. Aizveriet to, lai šeit izmantotu šo ierīci.',
   'matrix.title': 'Pilnīga šifrēšana',
   'matrix.trusted': 'Ierīce verificēta',
   'matrix.verify': 'Verificēt ar citu ierīci',
@@ -179,9 +184,9 @@ export const lv: Catalog = {
   'shell.lock.toggle': 'Atverot pieprasīt {metodo}',
   'shell.lock.devicePassword': 'datora paroli',
   'shell.lock.reason': 'atbloķēt jūsu Sytue sesiju',
-  'shell.lock.signInTitle': 'Pieslēdzies ar savu Sytue kontu',
+  'shell.lock.signInTitle': 'Piesakieties ar savu Sytue kontu',
   'shell.lock.signInBody':
-    'Šī ierīce nevar ar pirkstu nospiedumu, seju vai paroli apstiprināt, ka tas esi tu. Lai atvērtu lietotni ar ieslēgtu bloķēšanu, pieslēdzies ar savu Sytue kontu.',
+    'Šī ierīce nevar ar pirkstu nospiedumu, seju vai paroli apstiprināt, ka tas esat jūs. Lai atvērtu lietotni ar ieslēgtu bloķēšanu, piesakieties ar savu Sytue kontu.',
   'shell.lock.rememberNotebook': 'Atcerēties ar {metodo} šajā ierīcē',
   'shell.documentsProvider.openApp': 'Atveriet Sytue Drive, lai šeit redzētu savus failus.',
   'shell.crash.notice': 'Iepriekšējo reizi lietotne {app} aizvērās kļūdas dēļ.',
@@ -218,6 +223,16 @@ export const lv: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Pierakstīties vēlreiz',
+  'session.signInNewTab': 'Pierakstīties jaunā cilnē',
+  'session.ended': 'Jūsu sesija ir beigusies. Lai turpinātu, pierakstieties vēlreiz.',
+  'session.endedKeepWork':
+    'Jūsu sesija ir beigusies. Pierakstieties jaunā cilnē, tad atgriezieties šeit un mēģiniet vēlreiz. Uzrakstītais teksts paliek šeit.',
+  'session.endedNative':
+    'Jūsu sesija ir beigusies. Pierakstoties vēlreiz, šī lapa tiks ielādēta no jauna un nesaglabātais pazudīs: ja vajag, vispirms to nokopējiet.',
+  'session.otherAccount':
+    'Jūs vēlreiz pierakstījāties ar citu kontu vai citā organizācijā. Šī lapa pieder iepriekšējai pierakstīšanās reizei, tāpēc nekas netika nosūtīts: nokopējiet vajadzīgo un ielādējiet lapu no jauna vai pierakstieties vēlreiz kā iepriekš.',
+  'session.reload': 'Ielādēt lapu no jauna',
 
   'notFound.overline': 'Kļūda 404',
   'notFound.title': 'Šī lapa netika atrasta',
@@ -255,6 +270,7 @@ export const lv: Catalog = {
   'suitePalette.input': 'Meklēt vai pāriet',
   'suitePalette.placeholder': 'Meklēt Sytue One vai pāriet…',
   'suitePalette.typeToSearch': 'Rakstiet, lai meklētu visā Sytue One',
+  'suitePalette.calculator': 'Kalkulators',
   'suitePalette.hint.move': 'pārvietot',
   'suitePalette.hint.open': 'atvērt',
   'suitePalette.hint.close': 'aizvērt',
@@ -318,8 +334,8 @@ export const lv: Catalog = {
   'notifications.kind.erp.task.assigned': '{actor} jums piešķīra „{title}“',
   'notifications.kind.security.signin.new': 'Jauna pieteikšanās jūsu kontā no {device}',
   'notifications.kind.security.password.changed': 'Jūsu konta parole tika mainīta',
-  'notifications.kind.security.mfa.enabled': 'Divpakāpju verifikācija tika ieslēgta',
-  'notifications.kind.security.mfa.disabled': 'Divpakāpju verifikācija tika izslēgta',
+  'notifications.kind.security.mfa.enabled': 'Divpakāpju pārbaude tika ieslēgta',
+  'notifications.kind.security.mfa.disabled': 'Divpakāpju pārbaude tika izslēgta',
   'notifications.kind.security.passkey.added': 'Jūsu kontam tika pievienota piekļuves atslēga',
   'notifications.kind.security.passkey.removed': 'No jūsu konta tika noņemta piekļuves atslēga',
   'notifications.kind.drive.quota.warning': 'Jūsu krātuve ir aizpildīta par {percent}%',
@@ -350,6 +366,16 @@ export const lv: Catalog = {
   'account.presence': 'Klātbūtne',
   'account.presenceActive': ' (aktīvs)',
   'account.presenceFailed': 'Jūsu klātbūtni neizdevās mainīt',
+  'account.status': 'Pielāgots statuss',
+  'account.status.placeholder': 'Ar ko šobrīd nodarbojaties?',
+  'account.status.clearAfter': 'Notīrīt pēc',
+  'account.status.clear': 'Notīrīt',
+  'account.status.expiry.never': 'Nenotīrīt',
+  'account.status.expiry.30m': '30 minūtēm',
+  'account.status.expiry.1h': '1 stundas',
+  'account.status.expiry.today': 'Šodien',
+  'account.status.expiry.week': 'Šonedēļ',
+  'account.status.until': 'Līdz {when}',
   'account.appearance': 'Izskats',
   'account.appearance.system': 'Sistēmas',
   'account.appearance.light': 'Gaišs',
@@ -399,10 +425,10 @@ export const lv: Catalog = {
   'presence.dnd': 'Netraucēt',
   'presence.offline': 'Bezsaistē',
   'app.one.description': 'Komplekta portāls un palaidējs',
-  'app.mail.description': 'E-pasts',
+  'app.mail.description': 'E-pasts, birkas un filtri',
   'app.drive.description': 'Faili un sadarbība',
-  'app.calendar.description': 'Kalendārs',
-  'app.contacts.description': 'Kontakti',
+  'app.calendar.description': 'Notikumi, atgādinājumi un ielūgumi',
+  'app.contacts.description': 'Personas, grupas un adrešu grāmatas',
   'app.docs.description': 'Teksta dokumenti',
   'app.notes.description': 'Piezīmes, piezīmju grāmatas un idejas',
   'app.photos.description': 'Fotoattēli, albumi un rediģēšana',
@@ -462,6 +488,7 @@ export const lv: Catalog = {
   'dataflow.item.files': 'Faili',
   'dataflow.item.events': 'Kalendārs',
   'dataflow.item.contacts': 'Kontakti',
+  'dataflow.item.notes': 'Piezīmes',
   'dataflow.item.messages': 'Ziņojumi',
   'dataflow.item.records': 'Lietotnes dati',
   'dataflow.item.documents': 'Dokumenti',
@@ -543,6 +570,7 @@ export const lv: Catalog = {
   'widgets.episodes': 'Epizodes',
   'widgets.apps': 'Lietotnes',
   'widgets.compose': 'Rakstīt',
+  'widgets.complete': 'Pabeigt',
   'widgets.storage': 'Krātuve',
   'widgets.create': 'Izveidot notikumu',
   'widgets.newNote': 'Jauna piezīme',
@@ -591,4 +619,10 @@ export const lv: Catalog = {
   'action.back': 'Atpakaļ',
   'action.close': 'Aizvērt',
   'action.copy': 'Kopēt',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Paslēpt',
+  'vault.driveUploadsPending': 'Vēl nav augšupielādēts Drive: {names}',
+  'vault.driveUploadFailed': 'Neizdevās augšupielādēt Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Iepriekšēja augšupielāde Drive no šīs ierīces netika pabeigta: to var mēģināt vēlreiz no Drive.',
 };

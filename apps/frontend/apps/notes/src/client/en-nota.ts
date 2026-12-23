@@ -75,3 +75,37 @@ export function alternarPlegado(html: string, n: number): string {
   if (li.classList.length === 0) li.removeAttribute('class');
   return caja.innerHTML;
 }
+
+/**
+ * El HTML de una nota con su `n`-ésima casilla marcada o desmarcada: marcar una tarea del
+ * cuerpo mientras se lee, sin abrir el editor (Fyne: `Documento.MarcarTarea`).
+ */
+export function alternarCasilla(html: string, n: number): string {
+  const caja = document.createElement('template');
+  caja.innerHTML = html;
+  const casilla = caja.content.querySelectorAll('input[type=checkbox]')[n];
+  if (!casilla || casilla.hasAttribute('disabled')) return html;
+  casilla.toggleAttribute('checked');
+  return caja.innerHTML;
+}
+
+/**
+ * Los trozos de texto que hay dentro de `rango`, uno por nodo: lo que se sustituye trozo a
+ * trozo conserva el formato que lleve cada uno.
+ */
+export function trozosDe(rango: Range): Range[] {
+  const raiz = rango.commonAncestorContainer;
+  const nodos: Text[] = [];
+  if (raiz.nodeType === Node.TEXT_NODE) nodos.push(raiz as Text);
+  else {
+    const w = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode())
+      if (rango.intersectsNode(n)) nodos.push(n as Text);
+  }
+  return nodos.flatMap((n) => {
+    const r = document.createRange();
+    r.setStart(n, n === rango.startContainer ? rango.startOffset : 0);
+    r.setEnd(n, n === rango.endContainer ? rango.endOffset : n.length);
+    return r.collapsed ? [] : [r];
+  });
+}

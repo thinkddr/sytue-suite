@@ -5,6 +5,7 @@ package drive
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,15 +16,16 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // # La papelera
 //
 // `TrashView` de FileBrowser.tsx. No es la lista del explorador aunque se parezca: NO
-// tiene cabecera de columnas, NO tiene casillas y cada fila lleva sus dos botones
-// —«Restaurar» y «Eliminar definitivamente»— pegados a la derecha. La fila es
+// tiene cabecera de columnas y cada fila lleva sus dos botones —«Restaurar» y «Eliminar
+// definitivamente», este solo donde se puede (SinPurga)— pegados a la derecha. Se busca
+// por nombre y, marcando varias, se restauran de una vez. La fila es
 // `border-b px-3 py-2` con la misma tesela de 36, así que mide lo mismo que la del
 // explorador cuando los botones (28) no la estiran; con ellos manda la tesela igual,
 // porque 36 > 28.
@@ -44,7 +46,11 @@ type VistaPapelera struct {
 	Ocupado bool
 	// Desconectado: el monitor de red dice que no hay. Se ve lo cargado y no se muta.
 	Desconectado bool
-	Ventana      float32
+	// SinPurga: estos datos no se pueden borrar del todo (`api.Drive.PuedePurgar`).
+	// Sin «Vaciar papelera», sin «Eliminar definitivamente» y sin la ayuda que manda
+	// hacerlo para liberar espacio, como la web con `privateData`.
+	SinPurga bool
+	Ventana  float32
 	// Ahora es desde cuándo se cuenta la cuenta atrás. Se inyecta para que el
 	// guardián pueda fijar el día y comparar un número, en vez de depender del reloj.
 	Ahora time.Time
@@ -59,13 +65,94 @@ type VistaPapelera struct {
 	CuerpoPurga func(Elemento) string
 	// Propio, si no es nil, da el texto que sustituye al de una clave del catálogo (Sytue
 	// Office: la papelera del equipo no es la de un servidor); false, el del catálogo.
-	Propio      func(clave string) (string, bool)
+	Propio func(clave string) (string, bool)
+
+	// Consulta es lo escrito en el buscador y Marcados, lo que se restaura de una vez.
+	Consulta          string
+	Marcados          map[string]bool
+	AlRestaurarVarios func([]Elemento)
+	// AlRepintar rehace la pantalla: lo piden el buscador y quitar la selección.
+	AlRepintar func()
+	// Franja pinta el progreso del trabajo en curso; nil, no hay ninguno.
+	Franja func(tema.Variante) fyne.CanvasObject
+
 	desplazable *container.Scroll
+	// buscador es el MISMO de un pintado a otro, o perdería el foco en cada letra. barra
+	// es el hueco de las acciones de la selección, que cambia sin rehacer la lista.
+	buscador     *ui.Entrada
+	barra, marco *fyne.Container
 }
 
 // NuevaVistaPapelera crea la pantalla en su estado inicial: cargando.
 func NuevaVistaPapelera(tr *i18n.Translator) *VistaPapelera {
-	return &VistaPapelera{tr: tr, loc: tr.Locale()}
+	return &VistaPapelera{tr: tr, loc: tr.Locale(), Marcados: map[string]bool{}}
+}
+
+// Visibles es lo que responde a la búsqueda.
+func (p *VistaPapelera) Visibles() []Elemento {
+	q := strings.TrimSpace(p.Consulta)
+	if q == "" {
+		return p.Elementos
+	}
+	out := make([]Elemento, 0, len(p.Elementos))
+	for _, e := range p.Elementos {
+		if buscar.Contiene(e.Nombre, q) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// elegidos es lo marcado que se ve: lo que tapa la búsqueda no se restaura sin verlo.
+func (p *VistaPapelera) elegidos() []Elemento {
+	var out []Elemento
+	for _, e := range p.Visibles() {
+		if p.Marcados[e.ID] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (p *VistaPapelera) repintar() {
+	if p.AlRepintar != nil {
+		p.AlRepintar()
+	}
+}
+
+// campoBusqueda es el buscador, debajo de la cabecera como en la web.
+func (p *VistaPapelera) campoBusqueda() fyne.CanvasObject {
+	if p.buscador == nil {
+		b := ui.NuevaEntrada(p.t("trash.search"))
+		b.Rotulo, b.Icono = p.t("trash.search"), iconos.Buscar
+		b.PonerTexto(p.Consulta)
+		b.AlCambiar(func(s string) {
+			if p.Consulta != s {
+				p.Consulta = s
+				p.repintar()
+			}
+		})
+		p.buscador = b
+	}
+	c := CanalonCabecera(p.Ventana)
+	return container.New(ui.Margen{Izq: c, Der: c, Arr: tema.Espacio(3), Abj: tema.Espacio(1)}, p.buscador)
+}
+
+// pintarBarra pone o quita la barra de la selección según lo marcado.
+func (p *VistaPapelera) pintarBarra() {
+	p.barra.Objects = nil
+	if els := p.elegidos(); len(els) > 0 {
+		si := ui.NuevoBoton(p.t("trash.restore"), func() {
+			if p.AlRestaurarVarios != nil {
+				p.AlRestaurarVarios(els)
+			}
+		}).Con(ui.Secundario, ui.TallaSM)
+		si.Inerte = p.Ocupado || p.SinRed()
+		p.barra.Objects = []fyne.CanvasObject{ui.NuevaBarraDeLote(
+			p.t("files.selection.count", i18n.Vars{"count": len(els)}), p.t("ui.bulk.region"), p.t("files.selection.clear"),
+			[]*ui.Boton{si}, func() { clear(p.Marcados); p.repintar() }).Con(CanalonCabecera(p.Ventana)).ConNumero(len(els))}
+	}
+	p.barra.Refresh()
 }
 
 func (p *VistaPapelera) t(clave string, vars ...i18n.Vars) string {
@@ -108,13 +195,24 @@ func (p *VistaPapelera) Objeto(v tema.Variante) fyne.CanvasObject {
 	if b := p.BotonVaciar(v); b != nil {
 		cab.Acciones = []fyne.CanvasObject{b}
 	}
-	return container.New(Pila{Elastico: 1}, cab, p.cuerpo(v))
+	partes := []fyne.CanvasObject{cab}
+	if p.Franja != nil {
+		partes = append(partes, p.Franja(v))
+	}
+	if p.Fase == Exito && len(p.Elementos) > 0 {
+		p.barra = container.New(ui.Columna{})
+		p.pintarBarra()
+		partes = append(partes, p.campoBusqueda(), p.barra)
+	}
+	p.marco = container.New(Pila{Elastico: len(partes)}, append(partes, p.cuerpo(v))...)
+	return p.marco
 }
 
 // BotonVaciar es «Vaciar papelera» de la cabecera: fantasma, con la papelera en
-// `danger-text`, y solo si hay algo que vaciar. Pregunta antes (lo hace `AlVaciar`).
+// `danger-text`, y solo si hay algo que vaciar y se puede. Pregunta antes (lo hace
+// `AlVaciar`).
 func (p *VistaPapelera) BotonVaciar(v tema.Variante) *ui.Boton {
-	if p.Fase != Exito || len(p.Elementos) == 0 {
+	if p.SinPurga || p.Fase != Exito || len(p.Elementos) == 0 {
 		return nil
 	}
 	b := ui.NuevoBoton(p.t("trash.emptyAll"), func() {
@@ -146,6 +244,11 @@ func (p *VistaPapelera) cuerpo(v tema.Variante) fyne.CanvasObject {
 	case Fallo, SinSesion, Prohibida, SinConexion:
 		return centrar(p.problema(v), v)
 	case Exito:
+		if len(p.Visibles()) == 0 {
+			x := ui.NuevoVacio(p.t("files.search.emptyTitle", i18n.Vars{"query": strings.TrimSpace(p.Consulta)}), "")
+			x.Ilustracion = ilustracion(iconos.VacioBusqueda, v)
+			return centrar(x, v)
+		}
 	}
 	return p.listado(v)
 }
@@ -170,8 +273,8 @@ func (p *VistaPapelera) problema(v tema.Variante) *ui.Vacio {
 	return x
 }
 
-// listado es la ayuda en línea y las filas, dentro del `px-3 pb-6`.
-func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
+// ayuda es la frase de encima de las filas y lo que mide de alto.
+func (p *VistaPapelera) ayuda() (fyne.CanvasObject, float32) {
 	var texto strings.Builder
 	texto.WriteString(p.t("trash.help"))
 	// Dos frases INDEPENDIENTES del catálogo, y la segunda solo si hay cuenta atrás:
@@ -186,13 +289,21 @@ func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
 	// ventana menos los canalones, que es lo que la pantalla va a tener.
 	ancho := max(ui.AnchoHoja(p.Ventana, ui.AnchoMenu(false), 0)-4*CanalonLista, 1)
 	ayuda := ui.NuevaAyudaEnLinea(texto.String())
+	return ayuda, ui.AltoAyudaEnLinea(ayuda, ancho)
+}
 
-	hijos := make([]fyne.CanvasObject, 0, 2+len(p.Elementos))
-	hijos = append(hijos, canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), ayuda)
-	l := &listaPapelera{ayuda: ayuda, ayudaAlto: ui.AltoAyudaEnLinea(ayuda, ancho)}
+// listado es la ayuda en línea y las filas, dentro del `px-3 pb-6`.
+func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
+	visibles := p.Visibles()
+	hijos := make([]fyne.CanvasObject, 0, 2+len(visibles))
+	hijos = append(hijos, canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)))
 	// El ancho de las filas, que es de lo que depende su alto (ver filaPapelera).
-	l.ancho = max(ui.AnchoHoja(p.Ventana, ui.AnchoMenu(false), 0)-2*CanalonLista, 0)
-	for _, e := range p.Elementos {
+	l := &listaPapelera{ancho: max(ui.AnchoHoja(p.Ventana, ui.AnchoMenu(false), 0)-2*CanalonLista, 0)}
+	if !p.SinPurga {
+		l.ayuda, l.ayudaAlto = p.ayuda()
+		hijos = append(hijos, l.ayuda)
+	}
+	for _, e := range visibles {
 		f := p.fila(v, e)
 		l.filas = append(l.filas, f)
 		hijos = append(hijos, f)
@@ -200,7 +311,11 @@ func (p *VistaPapelera) listado(v tema.Variante) fyne.CanvasObject {
 	// `min-h-0 flex-1 overflow-y-auto`: la lista se desplaza dentro de su hueco. Sin
 	// esto, con más filas de las que caben las últimas quedaban fuera de la ventana y
 	// no había forma de restaurarlas.
+	antes := p.desplazable
 	p.desplazable = container.NewVScroll(container.New(l, hijos...))
+	if antes != nil {
+		p.desplazable.Offset = antes.Offset
+	}
 	return p.desplazable
 }
 
@@ -217,18 +332,18 @@ const (
 	BajoNombrePapelera float32 = 1 * 0.25 * tema.Rem
 )
 
-// fila es una fila de la papelera: tesela, nombre, meta con la cuenta atrás y los dos
+// fila es una fila de la papelera: tesela, nombre, meta con la cuenta atrás y los
 // botones a la derecha —o debajo, si no caben junto al nombre (ver filaPapelera)—.
 //
-// Es un CONTENEDOR y no un widget: la fila no se pulsa, no se enfoca y no se selecciona
-// —lo interactivo son sus dos botones, que ya son widgets—. La regla del catálogo es
-// elegir por comportamiento, y esta no tiene ninguno propio.
+// Es un CONTENEDOR y no un widget: la fila no se pulsa ni se enfoca —lo interactivo son su
+// casilla y sus botones, que ya son widgets—. La regla del catálogo es elegir por
+// comportamiento, y esta no tiene ninguno propio.
 func (p *VistaPapelera) fila(v tema.Variante, e Elemento) fyne.CanvasObject {
 	el := e
 	f := &filaPapelera{
 		tesela: ui.NuevaTeselaTipo(Extension(e.Nombre), e.Carpeta, ui.TeselaDrive),
 		nombre: ui.Texto(e.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
-		linea:  canvas.NewRectangle(conAlfaBorde(v)),
+		linea:  canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 	}
 	tintaMeta := "text-subtle"
 	if Urgente(p.Ahora, e.Purga) {
@@ -236,22 +351,40 @@ func (p *VistaPapelera) fila(v tema.Variante, e Elemento) fyne.CanvasObject {
 		tintaMeta = "danger-text"
 	}
 	f.meta = ui.Texto(p.meta(e), tema.TextoXS, ui.Normal, tema.Color(tintaMeta, v))
-	f.restaurar = ui.NuevoBoton(p.t("trash.restore"), func() {
+	f.botones = []*ui.Boton{ui.NuevoBoton(p.t("trash.restore"), func() {
 		if p.AlRestaurar != nil {
 			p.AlRestaurar(el)
 		}
-	}).Con(ui.Secundario, ui.TallaSM)
-	f.eliminar = ui.NuevoBoton(p.t("trash.purge"), func() {
-		if p.AlEliminar != nil {
-			p.AlEliminar(el)
-		}
-	}).Con(ui.Fantasma, ui.TallaSM)
+	}).Con(ui.Secundario, ui.TallaSM)}
+	if !p.SinPurga {
+		f.botones = append(f.botones, ui.NuevoBoton(p.t("trash.purge"), func() {
+			if p.AlEliminar != nil {
+				p.AlEliminar(el)
+			}
+		}).Con(ui.Fantasma, ui.TallaSM))
+	}
 	inerte := p.Ocupado || p.SinRed()
-	f.restaurar.Inerte, f.eliminar.Inerte = inerte, inerte
+	f.casilla = ui.NuevaCasilla(p.t("files.select", i18n.Vars{"name": e.Nombre}), func(si bool) {
+		p.Marcados[el.ID] = si
+		if p.barra != nil {
+			// Sin rehacer la lista, que quitaría el foco de esta casilla.
+			p.pintarBarra()
+			p.marco.Refresh()
+		}
+	})
+	f.casilla.SinEtiqueta, f.casilla.Marcada = true, p.Marcados[e.ID]
+	if inerte {
+		f.casilla.Disable()
+	}
 
 	f.completo, f.metaCompleta = e.Nombre, f.meta.Text
-	hijos := append(f.tesela.Objetos(), f.nombre, f.meta, f.restaurar, f.eliminar, f.linea)
-	return container.New(f, hijos...)
+	hijos := append([]fyne.CanvasObject{f.casilla}, f.tesela.Objetos()...)
+	hijos = append(hijos, f.nombre, f.meta)
+	for _, b := range f.botones {
+		b.Inerte = inerte
+		hijos = append(hijos, b)
+	}
+	return container.New(f, append(hijos, f.linea)...)
 }
 
 // filaPapelera coloca la fila: `flex flex-wrap items-center gap-x-3 gap-y-1`, con el
@@ -262,10 +395,13 @@ func (p *VistaPapelera) fila(v tema.Variante, e Elemento) fyne.CanvasObject {
 // «Restaurar» y «Eliminar definitivamente» se comían la fila y el nombre se quedaba en
 // cero: no se sabía qué se estaba restaurando.
 type filaPapelera struct {
-	tesela              *ui.TeselaTipo
-	nombre, meta        *canvas.Text
-	restaurar, eliminar *ui.Boton
-	linea               *canvas.Rectangle
+	casilla      *ui.Eleccion
+	tesela       *ui.TeselaTipo
+	nombre, meta *canvas.Text
+	// botones, de izquierda a derecha: «Restaurar» y, donde se puede, «Eliminar
+	// definitivamente».
+	botones []*ui.Boton
+	linea   *canvas.Rectangle
 	// completo y metaCompleta son los textos sin truncar: `Truncar` parte siempre de
 	// ellos, o al ensanchar la ventana se quedaría con lo ya recortado.
 	completo, metaCompleta string
@@ -273,9 +409,22 @@ type filaPapelera struct {
 
 var _ fyne.Layout = (*filaPapelera)(nil)
 
-// anchoBotones es lo que ocupan los dos botones con el hueco entre ellos.
-func (f *filaPapelera) anchoBotones() float32 {
-	return f.restaurar.MinSize().Width + ui.HuecoFila + f.eliminar.MinSize().Width
+// medidaBotones es lo que ocupan los botones en fila, con el hueco entre ellos.
+func (f *filaPapelera) medidaBotones() fyne.Size {
+	var t fyne.Size
+	for i, b := range f.botones {
+		m := b.MinSize()
+		if i > 0 {
+			t.Width += ui.HuecoFila
+		}
+		t.Width, t.Height = t.Width+m.Width, max(t.Height, m.Height)
+	}
+	return t
+}
+
+// inicio es dónde empieza la tesela: detrás de la casilla.
+func (f *filaPapelera) inicio() float32 {
+	return ui.MargenFila + f.casilla.MinSize().Width + ui.HuecoFila
 }
 
 // envuelve dice si a ese ancho los botones bajan de renglón.
@@ -283,14 +432,14 @@ func (f *filaPapelera) envuelve(ancho float32) bool {
 	if ancho <= 0 {
 		return false
 	}
-	return 2*ui.MargenFila+ui.TeselaDrive+ui.HuecoFila+BaseNombrePapelera+ui.HuecoFila+f.anchoBotones() > ancho
+	return f.inicio()+ui.TeselaDrive+ui.HuecoFila+BaseNombrePapelera+ui.HuecoFila+f.medidaBotones().Width+ui.MargenFila > ancho
 }
 
 // alto es lo que mide la fila a ese ancho: la única cuenta, la del mínimo, la de la
 // lista y la del guardián.
 func (f *filaPapelera) alto(ancho float32) float32 {
 	if f.envuelve(ancho) {
-		return MedidaFilaPapelera() + BajoNombrePapelera + max(f.restaurar.MinSize().Height, f.eliminar.MinSize().Height)
+		return MedidaFilaPapelera() + BajoNombrePapelera + f.medidaBotones().Height
 	}
 	return MedidaFilaPapelera()
 }
@@ -308,14 +457,17 @@ func (f *filaPapelera) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	renglon := ui.TeselaDrive
 	arriba := ui.AltoFila
 	centro := func(alto float32) float32 { return arriba + (renglon-alto)/2 }
-	x := ui.MargenFila
+	m := f.casilla.MinSize()
+	f.casilla.Move(fyne.NewPos(ui.MargenFila, centro(m.Height)))
+	f.casilla.Resize(m)
+	x := f.inicio()
 	f.tesela.Colocar(x, centro(ui.TeselaDrive))
 	x += ui.TeselaDrive + ui.HuecoFila
 
 	derecha := t.Width - ui.MargenFila
 	debajo := f.envuelve(t.Width)
 	finNombre := derecha
-	for _, b := range []*ui.Boton{f.eliminar, f.restaurar} {
+	for _, b := range slices.Backward(f.botones) {
 		m := b.MinSize()
 		y := centro(m.Height)
 		if debajo {
@@ -338,9 +490,6 @@ func (f *filaPapelera) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	ui.Truncar(f.meta, f.metaCompleta, tema.TextoXS, ui.Normal, cabe)
 	ui.ColocarTexto(f.meta, tema.TextoXS, x, y+tema.TextoBase.Linea+SeparaMeta)
 }
-
-// conAlfaBorde es el `border-border/60` de las filas: el token de borde al 60 %.
-func conAlfaBorde(v tema.Variante) color.NRGBA { return tokens.ConAlfa(tema.Color("border", v), 0.6) }
 
 // parrafo reparte un texto en líneas de `text-base` y las devuelve como un objeto que
 // mide lo que ocupan. Es lo que va dentro de un diálogo de confirmación `sm`, cuyo
@@ -433,6 +582,7 @@ func (p *VistaPapelera) ConfirmacionPurga(v tema.Variante, e Elemento, alCancela
 
 // listaPapelera coloca la ayuda y las filas con el `px-3` del contenedor.
 type listaPapelera struct {
+	// ayuda es nil donde no se puede borrar del todo: las filas empiezan arriba.
 	ayuda     fyne.CanvasObject
 	ayudaAlto float32
 	filas     []fyne.CanvasObject
@@ -460,8 +610,16 @@ const (
 	DebajoAyuda float32 = 1 * 0.25 * tema.Rem
 )
 
+// principio es dónde empieza la primera fila: debajo de la ayuda, si la hay.
+func (l *listaPapelera) principio() float32 {
+	if l.ayuda == nil {
+		return 0
+	}
+	return ArribaAyuda + l.ayudaAlto + DebajoAyuda
+}
+
 func (l *listaPapelera) MinSize([]fyne.CanvasObject) fyne.Size {
-	alto := ArribaAyuda + l.ayudaAlto + DebajoAyuda
+	alto := l.principio()
 	for _, f := range l.filas {
 		alto += l.altoFila(f)
 	}
@@ -473,11 +631,12 @@ func (l *listaPapelera) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		objs[0].Move(fyne.NewPos(0, 0))
 		objs[0].Resize(t)
 	}
-	izq := CanalonLista + MargenAyuda
-	ancho := max(t.Width-2*izq, 0)
-	l.ayuda.Move(fyne.NewPos(izq, ArribaAyuda))
-	l.ayuda.Resize(fyne.NewSize(ancho, l.ayudaAlto))
-	y := ArribaAyuda + l.ayudaAlto + DebajoAyuda
+	if l.ayuda != nil {
+		izq := CanalonLista + MargenAyuda
+		l.ayuda.Move(fyne.NewPos(izq, ArribaAyuda))
+		l.ayuda.Resize(fyne.NewSize(max(t.Width-2*izq, 0), l.ayudaAlto))
+	}
+	y := l.principio()
 	l.ancho = max(t.Width-2*CanalonLista, 0)
 	for _, f := range l.filas {
 		h := l.altoFila(f)

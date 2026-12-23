@@ -116,6 +116,7 @@ export const fi: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'organisaation viimeinen ylläpitäjä',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms ei vahvistanut sitä; mitään ei muutettu, yritä uudelleen, kun Rooms palaa',
+  'gestion.lote.codigo.platform_blocked': 'Sytue on estänyt tilin; vain Sytue voi poistaa eston',
   'gestion.lote.codigo.error': 'odottamaton virhe; yritä uudelleen',
   'gestion.lote.seleccionarVisibles': 'Valitse kaikki näkyvät ({count})',
   'gestion.lote.recortado':

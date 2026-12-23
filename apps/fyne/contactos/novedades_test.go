@@ -22,7 +22,7 @@ func TestLaBusquedaMiraApodoCargoCiudadYNota(t *testing.T) {
 	ana.Addresses = []api.ContactAddress{{Locality: "Zaragoza"}}
 	otros := []api.Contact{persona("luis", "Luis"), ana}
 	for _, q := range []string{"pili", "ABOGADA", "zaragoza", "congreso"} {
-		if got := filtrar(otros, q, nil, false, false, nil); len(got) != 1 || got[0].ID != "ana" {
+		if got := filtrar(otros, q, nil, false, false, nil, nil); len(got) != 1 || got[0].ID != "ana" {
 			t.Errorf("«%s» encuentra %v", q, got)
 		}
 	}

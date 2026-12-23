@@ -123,6 +123,18 @@ func identidad(ses api.Session) (auth.IdentitySnapshot, bool) {
 // del servidor de la cuenta de `ses` sigue `legacy` (arriba). Sin saber de quién es la
 // sesión no se lee nada: ErrSinDatosPrivados, que conserva lo publicado.
 func conModo(producto string, c Comunes, url func(string) string, ses api.Session, servidor widgets.Fuente) widgets.Fuente {
+	comprobar := soloLegacy(producto, c, url, ses)
+	return func(ctx context.Context) (widgets.Detail, error) {
+		if err := comprobar(ctx); err != nil {
+			return widgets.Detail{}, err
+		}
+		return servidor(ctx)
+	}
+}
+
+// soloLegacy es la comprobación de conModo, la misma para leer (la Fuente) y para escribir
+// (EjecutorDe): nil si la fuente del servidor de la cuenta de `ses` sigue `legacy`.
+func soloLegacy(producto string, c Comunes, url func(string) string, ses api.Session) func(context.Context) error {
 	modo := modos[producto]
 	var (
 		mu     sync.Mutex
@@ -130,10 +142,10 @@ func conModo(producto string, c Comunes, url func(string) string, ses api.Sessio
 		legacy bool
 		hasta  time.Time
 	)
-	return func(ctx context.Context) (widgets.Detail, error) {
+	return func(ctx context.Context) error {
 		yo, ok := identidad(ses)
 		if !ok {
-			return widgets.Detail{}, ErrSinDatosPrivados
+			return ErrSinDatosPrivados
 		}
 		ahora := c.ahora()
 		mu.Lock()
@@ -142,7 +154,7 @@ func conModo(producto string, c Comunes, url func(string) string, ses api.Sessio
 		if !sabido {
 			m, err := modo(ctx, url, ses, storage.Scope{Tenant: yo.Organization, Subject: yo.Subject, Product: producto})
 			if err != nil {
-				return widgets.Detail{}, err
+				return err
 			}
 			esLegacy = m == fuenteLegacy
 			mu.Lock()
@@ -150,9 +162,9 @@ func conModo(producto string, c Comunes, url func(string) string, ses api.Sessio
 			mu.Unlock()
 		}
 		if !esLegacy {
-			return widgets.Detail{}, ErrSinDatosPrivados
+			return ErrSinDatosPrivados
 		}
-		return servidor(ctx)
+		return nil
 	}
 }
 

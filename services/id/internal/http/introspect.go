@@ -88,7 +88,7 @@ func (s *Server) introspectAccess(r *http.Request, client domain.Client, token s
 	}
 	// De una cuenta que ya no está activa (suspendida, dada de baja, borrada por su
 	// titular) el token deja de valer al instante, no cuando caduca.
-	if fuera, uerr := s.cuentaNoActiva(r.Context(), tok.Subject()); uerr != nil || fuera {
+	if fuera, uerr := s.cuentaNoActiva(r.Context(), tok); uerr != nil || fuera {
 		return nil, false
 	}
 	out := map[string]any{

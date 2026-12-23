@@ -134,3 +134,46 @@ it('entrar para desbloquear lleva los envoltorios viejos solo al desbloquear', a
     '/auth/login?unlock=1&returnTo=%2Frooms%2F',
   );
 });
+
+describe('cambiar de organización', () => {
+  const fetchOriginal = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = fetchOriginal;
+  });
+
+  async function cambiar(contesta: () => Response): Promise<{ ok: boolean; destino: string }> {
+    let destino = '';
+    (globalThis as { window?: unknown }).window = {
+      __sytueBase: '/account',
+      location: { pathname: '/account/', assign: (u: string) => (destino = u) },
+    };
+    globalThis.fetch = (async (ruta: string, init: RequestInit) => {
+      expect([ruta, init.method, init.body]).toEqual([
+        '/auth/organizations',
+        'PUT',
+        '{"org_id":"o1"}',
+      ]);
+      return contesta();
+    }) as unknown as typeof fetch;
+    const { cambiarDeOrganizacion } = await import('./index.js');
+    return { ok: await cambiarDeOrganizacion('o1'), destino };
+  }
+
+  it('rehace el login de la app y vuelve a la misma página', async () => {
+    const { ok, destino } = await cambiar(() => new Response(null, { status: 204 }));
+    expect(ok).toBe(true);
+    expect(destino).toStartWith('/account/auth/login');
+    expect(destino).toContain(encodeURIComponent('/account/'));
+  });
+
+  it('si el servicio no lo deja, o no contesta, no navega', async () => {
+    expect(await cambiar(() => new Response(null, { status: 403 }))).toEqual({
+      ok: false,
+      destino: '',
+    });
+    const caido = await cambiar(() => {
+      throw new TypeError('sin red');
+    });
+    expect(caido).toEqual({ ok: false, destino: '' });
+  });
+});

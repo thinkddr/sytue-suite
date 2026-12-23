@@ -1,0 +1,12 @@
+These TIFF files are test images for the image-to-PDF tool (pdftools_test.go):
+flat colours and a half-black fax page. They are not photographs or scans.
+
+The encoder is Pillow 13 (MIT-CMU) over libtiff, driven from generar.py, because
+the Go standard library and golang.org/x/image write neither CCITT G4 nor TIFF
+files with more than one page. fax-g4-blanco-es-cero.tiff is the G4 file with
+only its PhotometricInterpretation tag changed, so the same coded data must read
+the other way round; that is what libtiff and ImageMagick do.
+
+To regenerate (the files change only if the encoder does):
+
+    python3 generar.py OUTPUT_DIR

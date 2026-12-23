@@ -6,6 +6,9 @@
  * de subida y descarga desde la Ola E+F. Ahora se sube, se descarga y se borra
  * desde aquí.
  *
+ * Y se recorre por carpetas. El control-plane lista un nivel cada vez, así que lo que hay
+ * dentro de una carpeta no salía en ninguna parte: la fila era `img/`, sin más.
+ *
  * Solo @sytue/ui. §14.
  */
 import { useState } from 'preact/hooks';
@@ -23,24 +26,51 @@ import {
   SectionHeader,
   EmptyState,
   ToastProvider,
+  useAvisoAlSalir,
   useToast,
+  useConfirm,
   formatBytes,
+  enTandas,
+  Migas,
+  Spinner,
   CopyField,
 } from '@sytue/ui';
 import type { TableColumn } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
+import { contiene, type Locale } from '@sytue/i18n';
 import type { StorageView } from '../lib/cloud.js';
 import { useT } from '../i18n/index.js';
-import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import {
+  BffError,
+  codigoDelBff,
+  motivoDelFallo,
+  postBff,
+  notifyDemoIfNeeded,
+  demoDesc,
+} from '../lib/bff-client.js';
+import {
+  carpetaDe,
+  conSubido,
+  esCarpeta,
+  nombreDe,
+  ordenar,
+  rutaDe,
+  sinBorrado,
+  type Niveles,
+  type Objeto,
+} from '../lib/explorador.js';
 import DemoBanner from './DemoBanner.js';
 
 /** Mismo tope que el BFF (lib/cloud.ts MAX_UPLOAD_BYTES), para decirlo antes. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
-interface Row {
-  key: string;
-  size: string;
-  modified: string;
+/** De dos en dos: cada fichero pasa entero por la memoria del BFF, y son hasta 25 MB. */
+const SUBIDAS_A_LA_VEZ = 2;
+
+/** Un fichero que no se subió. `repetible` si tiene sentido intentarlo otra vez tal cual. */
+interface NoSubido {
+  file: File;
+  motivo: string;
+  repetible: boolean;
 }
 
 interface Props {
@@ -70,51 +100,150 @@ function statusOf(e: unknown): number {
 function Inner({ project, storage, live, locale, error }: Props) {
   const t = useT(locale);
   const toast = useToast();
-  const [objects, setObjects] = useState<Row[]>(storage.objects);
+  const { confirmar, dialogo } = useConfirm();
+  const [niveles, setNiveles] = useState<Niveles>(error ? {} : { '': storage.objects });
+  /** La carpeta abierta, acabada en `/`; '' es la raíz. */
+  const [carpeta, setCarpeta] = useState('');
+  /** La que se está pidiendo. */
+  const [abriendo, setAbriendo] = useState<string | null>(null);
+  const [busca, setBusca] = useState('');
   const [prefix, setPrefix] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<Row | null>(null);
+  /** Cuántos van de cuántos, mientras se sube. */
+  const [subida, setSubida] = useState<{ van: number; total: number } | null>(null);
+  // Dejar la página a medias corta lo que está subiendo.
+  useAvisoAlSalir(subida !== null);
+  const [noSubidos, setNoSubidos] = useState<NoSubido[]>([]);
+  const [encima, setEncima] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Objeto | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  async function upload(file: File) {
-    if (file.size > MAX_UPLOAD_BYTES) {
-      toast.notify({ tone: 'danger', title: t('storage.upload.tooLarge') });
-      return;
-    }
-    setUploading(true);
-    try {
-      const form = new FormData();
-      form.set('project', project);
-      form.set('file', file);
-      if (prefix.trim()) form.set('prefix', prefix.trim());
-      // FormData va con fetch directo: postBff serializa JSON, y aquí lo que
-      // viaja es el fichero.
-      const res = await fetch('/api/storage', { method: 'POST', body: form });
-      if (!res.ok) throw new Error(`bff_${res.status}`);
-      const data = (await res.json()) as { live: boolean; key: string };
-      // La fila se pinta con lo que sabemos ahora; el tamaño y la fecha exactos
-      // los trae la recarga, y fingirlos aquí sería inventar el estado del bucket.
-      setObjects((prev) => [
-        { key: data.key, size: formatBytes(locale, file.size), modified: t('storage.justNow') },
-        ...prev.filter((o) => o.key !== data.key),
-      ]);
-      notifyDemoIfNeeded(t, toast, data.live);
-      toast.notify({
-        tone: 'success',
-        title: t('storage.upload.done', { key: data.key }),
-        ...demoDesc(t, data.live),
-      });
-    } catch (err) {
-      toast.notify({
-        tone: 'danger',
-        title: statusOf(err) === 413 ? t('storage.upload.tooLarge') : t('storage.upload.fail'),
-      });
-    } finally {
-      setUploading(false);
-    }
+  const objects = ordenar(niveles[carpeta] ?? [], carpeta);
+  const visibles = busca.trim() ? objects.filter((o) => contiene(nombreDe(o.key), busca)) : objects;
+
+  /** Lo que hay en una carpeta: lo ya visto, o lo que conteste el servidor. */
+  async function nivelDe(destino: string): Promise<Objeto[]> {
+    const visto = niveles[destino];
+    if (visto) return visto;
+    const res = await fetch(
+      `/api/storage?project=${encodeURIComponent(project)}&prefix=${encodeURIComponent(destino)}`,
+    );
+    if (!res.ok) throw new BffError(res.status, codigoDelBff(await res.json().catch(() => null)));
+    const { objects: lista } = (await res.json()) as { objects: Objeto[] };
+    setNiveles((prev) => ({ ...prev, [destino]: lista }));
+    return lista;
   }
 
-  async function download(row: Row) {
+  async function abrir(destino: string) {
+    if (abriendo !== null) return;
+    if (!niveles[destino]) {
+      setAbriendo(destino);
+      try {
+        await nivelDe(destino);
+      } catch (err) {
+        // Se queda en la carpeta en la que estaba.
+        toast.notify({
+          tone: 'danger',
+          title: t('demo.loadError', { error: motivoDelFallo(t, err) }),
+        });
+        return;
+      } finally {
+        setAbriendo(null);
+      }
+    }
+    setCarpeta(destino);
+    setBusca('');
+  }
+
+  /** Dónde va a caer un fichero: la carpeta abierta, más la que se haya escrito. */
+  function destinoDe(nombre: string): string {
+    const dentro = prefix.trim().replace(/^\/+|\/+$/g, '');
+    return `${carpeta}${dentro ? `${dentro}/` : ''}${nombre}`;
+  }
+
+  async function subirUno(file: File): Promise<boolean> {
+    const form = new FormData();
+    form.set('project', project);
+    form.set('file', file);
+    const donde = carpetaDe(destinoDe(file.name));
+    if (donde) form.set('prefix', donde);
+    // FormData va con fetch directo: postBff serializa JSON, y aquí lo que
+    // viaja es el fichero.
+    const res = await fetch('/api/storage', { method: 'POST', body: form });
+    if (!res.ok) throw new BffError(res.status, codigoDelBff(await res.json().catch(() => null)));
+    const data = (await res.json()) as { live: boolean; key: string };
+    // La fila se pinta con lo que sabemos ahora; el tamaño y la fecha exactos
+    // los trae la recarga, y fingirlos aquí sería inventar el estado del bucket.
+    setNiveles((prev) =>
+      conSubido(prev, {
+        key: data.key,
+        size: formatBytes(locale, file.size),
+        modified: t('storage.justNow'),
+      }),
+    );
+    return data.live;
+  }
+
+  async function upload(files: File[]) {
+    if (files.length === 0 || subida) return;
+    // La carpeta escrita a mano puede no haberse abierto: se mira, porque sustituir sin
+    // avisar es perder un fichero. Si no se puede mirar, la subida dirá qué falla.
+    const nivel = live ? await nivelDe(carpetaDe(destinoDe('x'))).catch(() => []) : [];
+    const yaEstan = new Set(nivel.map((o) => o.key));
+    const pisa = files.filter((f) => yaEstan.has(destinoDe(f.name)));
+    // El bucket no guarda versiones: el que había se pierde.
+    if (
+      pisa.length > 0 &&
+      !(await confirmar({
+        mensaje: t('storage.replace.body', { names: pisa.map((f) => f.name).join(', ') }),
+        confirmLabel: t('storage.replace.action'),
+      }))
+    ) {
+      return;
+    }
+    const grandes = files.filter((f) => f.size > MAX_UPLOAD_BYTES);
+    const caben = files.filter((f) => f.size <= MAX_UPLOAD_BYTES);
+    setNoSubidos([]);
+    setSubida({ van: 0, total: caben.length });
+    let vivo = true;
+    const { hechos, fallidos, errores } = await enTandas(
+      caben,
+      async (f) => {
+        try {
+          vivo = (await subirUno(f)) && vivo;
+        } finally {
+          setSubida((s) => (s ? { ...s, van: s.van + 1 } : s));
+        }
+      },
+      SUBIDAS_A_LA_VEZ,
+    );
+    setSubida(null);
+    setNoSubidos([
+      ...grandes.map((file) => ({ file, motivo: t('storage.upload.limit'), repetible: false })),
+      ...fallidos.map((file, i) => ({
+        file,
+        motivo:
+          // Vacío, o una carpeta arrastrada entera, que el navegador da como fichero.
+          file.size === 0
+            ? t('storage.upload.empty')
+            : statusOf(errores[i]) === 413
+              ? t('storage.upload.limit')
+              : motivoDelFallo(t, errores[i]),
+        repetible: file.size > 0 && statusOf(errores[i]) !== 413,
+      })),
+    ]);
+    if (hechos.length === 0) return;
+    notifyDemoIfNeeded(t, toast, vivo);
+    toast.notify({
+      tone: 'success',
+      title:
+        hechos.length === 1
+          ? t('storage.upload.done', { key: hechos[0]!.name })
+          : t('storage.upload.doneMany', { count: hechos.length }),
+      ...demoDesc(t, vivo),
+    });
+  }
+
+  async function download(row: Objeto) {
     try {
       const res = await postBff<{ ok: boolean; live: boolean; url?: string }>('/api/storage', {
         project,
@@ -143,7 +272,7 @@ function Inner({ project, storage, live, locale, error }: Props) {
         key: target.key,
         delete: true,
       });
-      setObjects((prev) => prev.filter((o) => o.key !== target.key));
+      setNiveles((prev) => sinBorrado(prev, target.key));
       setPendingDelete(null);
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({
@@ -161,11 +290,28 @@ function Inner({ project, storage, live, locale, error }: Props) {
     }
   }
 
-  const columns: TableColumn<Row>[] = [
+  const columns: TableColumn<Objeto>[] = [
     {
       key: 'key',
       header: t('storage.col.object'),
-      cell: (o) => <span class="font-mono text-sm">{o.key}</span>,
+      cell: (o) =>
+        esCarpeta(o.key) ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            class="font-mono"
+            leadingIcon={<Icon name="bucket" size={16} />}
+            loading={abriendo === o.key}
+            aria-label={t('storage.open', { name: nombreDe(o.key) })}
+            onClick={() => void abrir(o.key)}
+          >
+            {nombreDe(o.key)}
+          </Button>
+        ) : (
+          <span class="font-mono text-sm break-all" title={o.key}>
+            {nombreDe(o.key)}
+          </span>
+        ),
     },
     { key: 'size', header: t('storage.col.size'), align: 'end', cell: (o) => o.size },
     { key: 'modified', header: t('storage.col.modified'), cell: (o) => o.modified },
@@ -173,27 +319,28 @@ function Inner({ project, storage, live, locale, error }: Props) {
       key: 'actions',
       header: t('storage.col.actions'),
       align: 'end',
-      cell: (o) => (
-        <span class="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            class="text-sm"
-            onClick={() => void download(o)}
-            aria-label={t('storage.download.aria', { key: o.key })}
-          >
-            {t('storage.download')}
-          </Button>
-          <Button
-            variant="danger-ghost"
-            class="text-sm"
-            disabled={deleting}
-            onClick={() => setPendingDelete(o)}
-            aria-label={t('storage.delete.aria', { key: o.key })}
-          >
-            {t('common.delete')}
-          </Button>
-        </span>
-      ),
+      cell: (o) =>
+        esCarpeta(o.key) ? null : (
+          <span class="flex justify-end gap-1">
+            <Button
+              variant="ghost"
+              class="text-sm"
+              onClick={() => void download(o)}
+              aria-label={t('storage.download.aria', { key: o.key })}
+            >
+              {t('storage.download')}
+            </Button>
+            <Button
+              variant="danger-ghost"
+              class="text-sm"
+              disabled={deleting}
+              onClick={() => setPendingDelete(o)}
+              aria-label={t('storage.delete.aria', { key: o.key })}
+            >
+              {t('common.delete')}
+            </Button>
+          </span>
+        ),
     },
   ];
 
@@ -226,9 +373,24 @@ function Inner({ project, storage, live, locale, error }: Props) {
           </CardBody>
         </Card>
 
-        <Card class="mb-4">
+        {/* Soltar es un atajo del campo de abajo, que hace lo mismo con el teclado. */}
+        <Card
+          class={`mb-4 ${encima ? 'border-primary ring-primary/20 ring-2' : ''}`}
+          onDragOver={(e: DragEvent) => {
+            if (!e.dataTransfer?.types.includes('Files')) return;
+            e.preventDefault();
+            setEncima(true);
+          }}
+          onDragLeave={() => setEncima(false)}
+          onDrop={(e: DragEvent) => {
+            if (!e.dataTransfer?.types.includes('Files')) return;
+            e.preventDefault();
+            setEncima(false);
+            void upload([...e.dataTransfer.files]);
+          }}
+        >
           <CardHeader>
-            <CardTitle as="h2">{t('storage.upload.title')}</CardTitle>
+            <CardTitle as="h2">{t('storage.upload.many')}</CardTitle>
           </CardHeader>
           <CardBody class="flex flex-wrap items-end gap-3">
             <div class="w-56">
@@ -253,40 +415,99 @@ function Inner({ project, storage, live, locale, error }: Props) {
               <input
                 id="storage-file"
                 type="file"
-                disabled={uploading}
+                multiple
+                disabled={subida !== null}
                 class="text-text file:border-border file:bg-bg-subtle file:text-text hover:file:bg-bg-subtle block w-full text-sm file:mr-3 file:rounded-md file:border file:px-3 file:py-1.5 file:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sytue-focus-ring)]"
                 onChange={(e) => {
-                  const f = e.currentTarget.files?.[0];
+                  const files = [...(e.currentTarget.files ?? [])];
                   // Se limpia el input para poder volver a elegir EL MISMO
                   // fichero: sin esto, corregir y reintentar no dispara el evento.
                   e.currentTarget.value = '';
-                  if (f) void upload(f);
+                  void upload(files);
                 }}
               />
             </div>
             <p class="text-text-subtle w-full text-sm">{t('storage.upload.limit')}</p>
+            <div class="w-full" aria-live="polite">
+              {subida ? (
+                <p class="text-text flex items-center gap-2 text-sm">
+                  <Spinner size={16} />
+                  {t('storage.upload.progress', { done: subida.van, total: subida.total })}
+                </p>
+              ) : null}
+              {noSubidos.length > 0 ? (
+                <div class="flex flex-col items-start gap-2">
+                  <p class="text-danger-text text-sm font-semibold">{t('storage.upload.failed')}</p>
+                  <ul class="text-sm">
+                    {noSubidos.map((n, i) => (
+                      <li key={`${n.file.name}-${i}`} class="text-text-muted">
+                        <span class="text-text font-mono break-all">{n.file.name}</span> ·{' '}
+                        {n.motivo}
+                      </li>
+                    ))}
+                  </ul>
+                  {noSubidos.some((n) => n.repetible) ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() =>
+                        void upload(noSubidos.filter((n) => n.repetible).map((n) => n.file))
+                      }
+                    >
+                      {t('common.tryAgain')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </CardBody>
         </Card>
 
-        {objects.length === 0 ? (
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <Migas
+            label={t('storage.path')}
+            class="min-w-0 flex-1"
+            migas={rutaDe(carpeta).map((c) => ({
+              clave: c || '/',
+              nombre: c ? nombreDe(c) : storage.bucket,
+              onIr: () => void abrir(c),
+            }))}
+          />
+          {objects.length > 0 ? (
+            <Input
+              type="search"
+              value={busca}
+              class="w-full min-w-0 sm:w-64"
+              leadingIcon={<Icon name="search" size={16} />}
+              placeholder={t('storage.search')}
+              aria-label={t('storage.search')}
+              onInput={(e) => setBusca(e.currentTarget.value)}
+            />
+          ) : null}
+        </div>
+        {/* Sin el nivel —el servicio contestó un error, y arriba se dice— no hay «vacío» que
+            enseñar: el bucket puede estar lleno. */}
+        {!niveles[carpeta] ? null : objects.length === 0 ? (
           <Card>
             <CardBody class="p-0">
               <EmptyState
                 icon="bucket"
-                title={t('storage.empty.title')}
-                description={t('storage.empty.desc')}
+                title={t(carpeta ? 'storage.folder.empty' : 'storage.empty.title')}
+                {...(carpeta ? {} : { description: t('storage.empty.desc') })}
               />
             </CardBody>
           </Card>
         ) : (
           <Table
             columns={columns}
-            rows={objects}
+            rows={visibles}
             rowKey={(o) => o.key}
             caption={t('storage.caption')}
+            emptyContent={t('storage.search.empty')}
           />
         )}
       </div>
+      {dialogo}
 
       <Modal
         open={pendingDelete !== null}

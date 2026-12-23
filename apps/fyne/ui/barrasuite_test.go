@@ -34,8 +34,19 @@ import (
 // canalón ancho (`lg:px-6`).
 const anchoPrueba float32 = 1440
 
+// reponerApariencia deja al acabar lo que una barra y una sesión ponen en el proceso
+// entero: su producto, su color y su idioma. Va ANTES de montarlas. Sin esto, con
+// `-shuffle` cae otra prueba, cada vez una distinta
+// (TestElBotonApagadoSeComponeSobreLoQueDiceSobre, semilla 1797977106159563946).
+func reponerApariencia(t *testing.T) {
+	t.Helper()
+	idioma, producto, colorSuite := comun.Load(), tema.AppElegida(), tokens.ColorElegido()
+	t.Cleanup(func() { comun.Store(idioma); tema.ElegirApp(producto); tema.ElegirColor(colorSuite) })
+}
+
 func traductorPrueba(t *testing.T) *i18n.Translator {
 	t.Helper()
+	reponerApariencia(t)
 	tr, err := i18n.New(i18n.Default, i18n.Common())
 	if err != nil {
 		t.Fatal(err)
@@ -477,6 +488,7 @@ func TestLaMarcaDeLaAppVaALaIzquierda(t *testing.T) {
 // catálogo común aunque la app redefina la clave. VISTO EN ROJO pasándole a las piezas
 // el traductor de la app: el buscador de la suite decía lo que dice el de Rooms.
 func TestLaBarraHablaConElCatalogoComun(t *testing.T) {
+	reponerApariencia(t)
 	app := fstest.MapFS{"en.json": {Data: []byte(`{"search.placeholder": "Search messages"}`)}}
 	tr, err := i18n.New(i18n.Default, i18n.Common(), app)
 	if err != nil {
@@ -495,8 +507,7 @@ func TestLaBarraHablaConElCatalogoComun(t *testing.T) {
 // app, que deja la barra. VISTO EN ROJO con el «Descartar» escrito a mano: en alemán
 // seguía diciendo «Descartar».
 func TestLasPiezasDeUIHablanElIdiomaDeLaApp(t *testing.T) {
-	antes := comun.Load()
-	t.Cleanup(func() { comun.Store(antes) })
+	reponerApariencia(t)
 	de, err := i18n.New("de", i18n.Common())
 	if err != nil {
 		t.Fatal(err)

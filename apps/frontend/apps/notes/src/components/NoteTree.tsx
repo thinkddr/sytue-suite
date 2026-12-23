@@ -223,19 +223,24 @@ function Rama({ nodo, nivel, ...p }: Props & { nodo: Nodo; nivel: number }): JSX
             onDblClick={puedeRenombrar ? () => setRenombrando(true) : undefined}
             class="sytue-focus-ring rounded-control flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-base pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
-            {!p.bloqueado &&
-            (p.claro[n.id]?.data ?? n.data)?.icon &&
-            typeof (p.claro[n.id]?.data ?? n.data)?.icon === 'string' ? (
-              <Glyph
-                name={(p.claro[n.id]?.data ?? n.data)?.icon as GlyphName}
-                size={14}
-                class="text-primary-text shrink-0"
-              />
-            ) : n.kind === 'todo' ? (
-              <Glyph name="todo" size={14} class="text-text-subtle shrink-0" />
-            ) : n.kind !== 'text' ? (
-              <Glyph name="link" size={14} class="text-text-subtle shrink-0" />
-            ) : null}
+            {/* El hueco del glifo está en TODAS las filas, lleve glifo o no: con el
+                glifo solo en las tareas, un título de primer nivel caía más adentro
+                que el de una hija y el árbol mentía sobre quién cuelga de quién. */}
+            <span data-hueco-glifo="" class="flex w-3.5 shrink-0 justify-center">
+              {!p.bloqueado &&
+              (p.claro[n.id]?.data ?? n.data)?.icon &&
+              typeof (p.claro[n.id]?.data ?? n.data)?.icon === 'string' ? (
+                <Glyph
+                  name={(p.claro[n.id]?.data ?? n.data)?.icon as GlyphName}
+                  size={14}
+                  class="text-primary-text shrink-0"
+                />
+              ) : n.kind === 'todo' ? (
+                <Glyph name="todo" size={14} class="text-text-subtle shrink-0" />
+              ) : n.kind !== 'text' ? (
+                <Glyph name="link" size={14} class="text-text-subtle shrink-0" />
+              ) : null}
+            </span>
             <span class="flex min-w-0 flex-1 flex-col">
               <span
                 class={cx('text-text truncate', terminada(n) && 'text-text-muted line-through')}

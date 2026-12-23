@@ -274,7 +274,7 @@ func (f *formulario) gruposHuecos(inicios []time.Time, minutos int, interior flo
 			cerrar()
 			clave = k
 		}
-		horas = append(horas, nuevoBotonHueco(i18n.FormatTimeDigits(l, t), func() { f.elegirHueco(t, minutos) }))
+		horas = append(horas, nuevoBotonHueco(textoHora(l, t), func() { f.elegirHueco(t, minutos) }))
 	}
 	cerrar()
 	return container.New(ui.Columna{Hueco: espacio2}, dias...)

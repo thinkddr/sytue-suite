@@ -455,7 +455,7 @@ func TestLaReglaEsLaDeIcalTs(t *testing.T) {
 		t.Errorf("BYDAY solo acompaña a una semanal y sale %q", got)
 	}
 	for _, s := range []string{
-		"FREQ=MONTHLY;BYDAY=2MO", "FREQ=WEEKLY;BYDAY=1MO", "FREQ=WEEKLY;BYDAY=MO;BYMONTH=3",
+		"FREQ=MONTHLY;BYDAY=2MO,4MO", "FREQ=WEEKLY;BYDAY=1MO", "FREQ=WEEKLY;BYDAY=MO;BYMONTH=3",
 		"FREQ=DAILY;BYDAY=MO,TU", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=8",
 		"FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;WKST=SU", "FREQ=HOURLY", "",
 	} {
@@ -998,13 +998,13 @@ func confirmarAlcance(t *testing.T, w fyne.Window, rotulo string) []string {
 // byte, y elegir «No se repite» la quita. Antes el formulario la dejaba en «No se
 // repite» sin preguntar y la serie se quedaba en un evento suelto.
 func TestLaReglaPersonalizadaSeConservaAlEditar(t *testing.T) {
-	const regla = "FREQ=MONTHLY;BYDAY=2MO"
+	const regla = "FREQ=MONTHLY;BYDAY=2MO,4MO"
 	for _, quitar := range []bool{false, true} {
 		s := &escrituras{}
 		a, w := appConVentana(t, conReglaCruda{s, regla})
 		o := ocurrenciaDe(t, a, "b1")
 		if !esSerie(o) {
-			t.Fatal("una serie «el segundo lunes» no se trata como serie")
+			t.Fatal("una serie «el segundo y el cuarto lunes» no se trata como serie")
 		}
 		e := a.P.EdicionDe(o)
 		if e.Regla != nil || e.ReglaCruda != regla {
@@ -1068,7 +1068,7 @@ func TestLaReglaPersonalizadaVuelveSiSeReelige(t *testing.T) {
 // COUNT ese alcance no se ofrece al editar (no se sabe cuántas quedan), pero sí al
 // borrar; y arrastrar el bloque conserva la regla en «todos».
 func TestUnaReglaPersonalizadaSeParteSinPerderla(t *testing.T) {
-	const regla = "FREQ=MONTHLY;BYDAY=2MO;UNTIL=20261231T235959Z"
+	const regla = "FREQ=MONTHLY;BYDAY=2MO,4MO;UNTIL=20261231T235959Z"
 	s := &escrituras{}
 	a, _ := appConVentana(t, conReglaCruda{s, regla})
 	o := ocurrenciaDe(t, a, "b1")
@@ -1083,7 +1083,7 @@ func TestUnaReglaPersonalizadaSeParteSinPerderla(t *testing.T) {
 	if len(cuerpos) != 3 || cuerpos[0]["rrule"] != regla || cuerpos[1]["mode"] != "until" || cuerpos[2]["rrule"] != regla {
 		t.Errorf("la regla no se arrastra: %v", cuerpos)
 	}
-	o.Event.RRule = "FREQ=MONTHLY;BYDAY=2MO;COUNT=6"
+	o.Event.RRule = "FREQ=MONTHLY;BYDAY=2MO,4MO;COUNT=6"
 	if got := alcancesDe(o, false); !slices.Equal(got, []string{AlcanceEste, AlcanceTodos}) {
 		t.Errorf("editar una personalizada con COUNT ofrece %v", got)
 	}

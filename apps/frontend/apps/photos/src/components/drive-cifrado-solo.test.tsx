@@ -114,3 +114,62 @@ test('si una fusión no deja abrirlo, lo dice como la puerta y sin alerta', asyn
   expect(h.querySelector('[role="alert"]')).toBeNull();
   expect(botones(h)).toContain('Reintentar');
 });
+
+/** Hasta que se cumpla, dejando correr a Preact y a las promesas entre medias. */
+async function hasta(condicion: () => boolean, que: string): Promise<void> {
+  for (let i = 0; i < 50 && !condicion(); i++) await act(async () => {});
+  if (!condicion()) throw new Error('no llegó: ' + que);
+}
+
+// Abrir el Drive de la bóveda reanuda el diario de Drive del dispositivo (lo que dejó a
+// medias la galería, Drive o la ofimática), y lo que no terminaba no se decía en
+// ninguna parte fuera de Drive. Ahora la tarjeta lo dice con la franja de Drive: lo que
+// espera a la fusión, sin alerta, y lo que falló, en rojo; «Reintentar» reanuda otra vez.
+// VISTO EN ROJO (2026-12-14), sobre la tarjeta anterior: «no llegó: la franja del
+// diario».
+test('lo que el diario de Drive deja sin subir sale en la tarjeta, y «Reintentar» lo reanuda', async () => {
+  const { translate } = await import('@sytue/i18n');
+  const events = new EventTarget();
+  let reanudaciones = 0;
+  const diario = {
+    pendientes: [
+      { nombre: 'IMG_0007.jpg', tamano: 7, fusion: true },
+      { nombre: 'acta.pdf', tamano: 3, fusion: false },
+    ],
+    uploadFailed: true,
+    events,
+    resume: async () => {
+      reanudaciones++;
+      diario.pendientes = [];
+      diario.uploadFailed = false;
+      events.dispatchEvent(new Event('change'));
+    },
+  };
+  const h = await montar({
+    enBoveda: async () => true,
+    abrir: async () =>
+      ({
+        repositorio: {},
+        signal: new AbortController().signal,
+        diario,
+        cerrar: async () => {},
+      }) as unknown as Drive,
+  });
+  const espera = () => h.querySelector('[data-drive-en-espera]');
+  const rojo = () => h.querySelector('[data-drive-subida-fallida]');
+  await hasta(() => !!espera() && !!rojo(), 'la franja del diario');
+  expect(espera()!.getAttribute('role')).toBe('status');
+  expect(espera()!.textContent).toContain(translate('es', 'vault.releaseMerging'));
+  expect(h.querySelector('[data-drive-en-espera-nombres]')?.textContent).toBe(
+    translate('es', 'vault.driveUploadsPending', { names: 'IMG_0007.jpg' }),
+  );
+  expect(rojo()!.textContent).toContain(translate('es', 'vault.driveUploadFailed'));
+  expect(h.querySelector('[data-drive-subida-fallida-nombres]')?.textContent).toBe('acta.pdf');
+
+  const reintentar = [...rojo()!.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === 'Reintentar',
+  )!;
+  await act(async () => reintentar.click());
+  await hasta(() => !espera() && !rojo(), 'que la reanudación vacíe la franja');
+  expect(reanudaciones).toBe(1);
+});

@@ -220,7 +220,7 @@ describe('cableado del editor', () => {
     montar(<EditorApp siteId="sitio-1" locale="es" administra />);
     await esperar(() => !!host.querySelector('iframe'));
     expect(host.querySelector('iframe')?.getAttribute('srcdoc')).toContain(
-      '/web/acme/api/sites/sitio-1/assets/producto.png',
+      '/web/acme/api/sites/sitio-1/files/producto.png',
     );
     const boton = (texto: string) =>
       [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === texto)!;
@@ -260,6 +260,39 @@ describe('cableado del editor', () => {
     expect(host.querySelector('a[href="https://preview.example.test/vista-antigua"]')).toBeNull();
     expect(preview().disabled).toBe(true);
   }, 12000);
+
+  test('la papelera de una capa borra esa capa y no la que estaba seleccionada', async () => {
+    const dos = structuredClone(sitioEditor);
+    dos.pages[0]!.sections[0]!.children.push({
+      id: 'texto00001',
+      type: 'text',
+      tag: 'p',
+      name: 'Párrafo',
+      content: { es: [{ text: 'Se queda' }] },
+    });
+    let guardado: Sitio | undefined;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        guardado = (JSON.parse(String(init.body)) as { ir: Sitio }).ir;
+        return Response.json({ rev: 2, warnings: [] });
+      }
+      return url.endsWith('/draft')
+        ? Response.json({ id: 'sitio-1', slug: 'aurora', name: 'Aurora', ir: dos, rev: 1 })
+        : Response.json(renderEditor);
+    }) as unknown as typeof fetch;
+    montar(<EditorApp siteId="sitio-1" locale="es" administra />);
+    await esperar(() => host.querySelectorAll('[role="treeitem"]').length === 3);
+    const capas = () => [...host.querySelectorAll<HTMLElement>('[role="treeitem"]')];
+    capas()[2]!.click();
+    await esperar(() => capas()[2]!.getAttribute('aria-selected') === 'true');
+    capas()[1]!.querySelector<HTMLButtonElement>('[aria-label="Eliminar capa"]')!.click();
+    await esperar(() => capas().length === 2);
+    expect(capas()[1]!.textContent).toContain('Párrafo');
+    // Lo seleccionado sigue ahí: se ha borrado otra cosa.
+    expect(capas()[1]!.getAttribute('aria-selected')).toBe('true');
+    await esperar(() => guardado !== undefined);
+    expect(guardado!.pages[0]!.sections[0]!.children.map((n) => n.id)).toEqual(['texto00001']);
+  }, 8000);
 
   test('la IA espera al último borrador confirmado y aplicar conserva las ediciones durante el trabajo', async () => {
     const guardados: {

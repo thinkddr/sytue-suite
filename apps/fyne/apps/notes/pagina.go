@@ -226,11 +226,14 @@ func (p *Pantalla) cabeceraPagina(titulo string, derecha fyne.CanvasObject, inte
 		return ui.AlAnchoFluido(interior, p.tituloPagina(titulo, v))
 	}
 	// En el teléfono lo de la derecha baja a su línea (`flex-wrap`): el título no cabe a
-	// su lado y, partido en lo que le dejaba, se pisaba con las flechas.
+	// su lado y, partido en lo que le dejaba, se pisaba con las flechas. La línea es
+	// entera: lo de la derecha ya se coloca desde la izquierda, y una fila que parte
+	// (`AlAnchoFluido`) declara ancho 0. Envuelta en un `FilaAuto` que le daba su mínimo,
+	// cada botón caía en su propia fila: una columna de 20 px pegada al borde.
 	if p.anchoVentana() < ui.CorteSM {
 		return ui.PilaBloques(
 			ui.Bloque{Obj: ui.AlAnchoFluido(interior, p.tituloPagina(titulo, v)), Margen: tema.Espacio(1)},
-			ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, derecha)},
+			ui.Bloque{Obj: derecha},
 		)
 	}
 	// `min-w-0` del título: parte en líneas en lo que deja lo de la derecha.
@@ -305,6 +308,11 @@ func (c columnaPagina) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // paginaDe arma una página de Notepads: el título grande, lo que lleve a su derecha (el
 // segmentado de Tareas, «Vaciar la papelera») y el cuerpo, en la columna de lectura.
 func paginaDe(titulo string, derecha, cuerpo fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
+	return container.NewVScroll(cuerpoDePagina(titulo, derecha, cuerpo, v))
+}
+
+// cuerpoDePagina es la página sin su desplazador, para la que lo conserva entre repintados.
+func cuerpoDePagina(titulo string, derecha, cuerpo fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
 	e := tema.Texto3XL
 	if anchoApp() < ui.CorteSM {
 		e = tema.Texto2XL
@@ -313,8 +321,8 @@ func paginaDe(titulo string, derecha, cuerpo fyne.CanvasObject, v tema.Variante)
 	if derecha != nil {
 		cab = append(cab, derecha)
 	}
-	return container.NewVScroll(container.New(columnaPagina{}, container.New(ui.Columna{Hueco: tema.Espacio(5)},
-		container.New(&filaElastica{hueco: tema.Espacio(3)}, cab...), cuerpo)))
+	return container.New(columnaPagina{}, container.New(ui.Columna{Hueco: tema.Espacio(5)},
+		container.New(&filaElastica{hueco: tema.Espacio(3)}, cab...), cuerpo))
 }
 
 // fraseVacia es una página sin nada: una frase en voz baja, sin ilustración.

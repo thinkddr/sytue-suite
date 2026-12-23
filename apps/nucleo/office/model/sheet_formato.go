@@ -95,12 +95,43 @@ type cellStyle struct {
 	// oculta su fórmula con la hoja protegida.
 	Locked *bool `json:"locked,omitempty"`
 	Hidden bool  `json:"hidden,omitempty"`
+	// Rot es el giro del texto en grados (de -90 a 90, positivo hacia arriba), Indent los
+	// niveles de sangría (1 a 15) y Shrink reduce la letra hasta que el texto quepa.
+	Rot    int  `json:"rot,omitempty"`
+	Indent int  `json:"indent,omitempty"`
+	Shrink bool `json:"shrink,omitempty"`
+}
+
+const (
+	maxGiro    = 90
+	maxSangria = 15
+)
+
+// giroXlsx es el `textRotation` de OOXML de un giro del editor (ECMA-376 §18.8.1: de 0 a 90
+// hacia arriba, y de 91 a 180 los de hacia abajo), y giroDeXlsx, su vuelta. 255 (letras
+// apiladas) no es un giro: el texto queda en horizontal.
+func giroXlsx(g int) int {
+	if g < 0 {
+		return maxGiro - max(g, -maxGiro)
+	}
+	return min(g, maxGiro)
+}
+
+func giroDeXlsx(v string) int {
+	n, err := strconv.Atoi(v)
+	switch {
+	case err != nil || n < 0 || n > 2*maxGiro:
+		return 0
+	case n > maxGiro:
+		return maxGiro - n
+	}
+	return n
 }
 
 func (s cellStyle) vacio() bool {
 	return s.Font == "" && s.Size == 0 && s.Color == "" && s.Fill == "" && !s.U && !s.S &&
 		s.Valign == "" && !s.Wrap && (s.Border == nil || *s.Border == cellBorder{}) &&
-		s.Locked == nil && !s.Hidden
+		s.Locked == nil && !s.Hidden && s.Rot == 0 && s.Indent == 0 && !s.Shrink
 }
 
 // desbloqueada: la celda se puede editar con la hoja protegida.
@@ -134,8 +165,11 @@ type dataValidation struct {
 	Formula string   `json:"formula,omitempty"`
 	Error   string   `json:"error,omitempty"`
 	Strict  bool     `json:"strict,omitempty"`
+	// PromptTitle y Prompt son el mensaje que sale al elegir la celda.
+	PromptTitle string `json:"promptTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
+	Prompt      string `json:"prompt,omitempty"`
 	// listaDe es el origen de una lista que viene de un rango o de un nombre («$A$1:$A$9»);
-	// el importador lo resuelve con las celdas del libro y no llega al modelo.
+	// el importador lo resuelve con las celdas del libro (resolverListas) y pasa a Formula.
 	listaDe string
 }
 

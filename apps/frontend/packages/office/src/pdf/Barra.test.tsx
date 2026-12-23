@@ -14,6 +14,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { expect, test } from 'bun:test';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { docsT } from '../i18n';
 import type { Permisos } from './api';
 import { BarraHerramientas } from './Barra';
@@ -46,6 +47,8 @@ function montar(onDialogo: (d: Dialogo) => void = () => undefined): HTMLElement 
       t={t}
       herramienta="mano"
       onHerramienta={nada}
+      escala="1"
+      onEscala={nada}
       color="#f9b923"
       onColor={nada}
       grosor={2}
@@ -64,6 +67,7 @@ function montar(onDialogo: (d: Dialogo) => void = () => undefined): HTMLElement 
       pagina={1}
       total={3}
       onIrA={nada}
+      onIrAEscrita={nada}
       onDialogo={onDialogo}
       permisos={TODO}
       trabajando={false}
@@ -143,4 +147,25 @@ test('«Versiones» vive en Documento de Organizar y abre su diálogo', async ()
   expect(boton).toBeDefined();
   boton!.click();
   expect(abiertos).toEqual(['versiones']);
+});
+
+// LA FILA DE PESTAÑAS AVISA DE QUE SIGUE. En el teléfono acababa en «Organizar», justo en
+// el hueco antes de «Firmar», sin difuminado: nada decía que seguían dos pestañas más. Con
+// ratón, además, una flecha la corre. happy-dom no maqueta: las medidas se ponen a mano.
+test('la fila de pestañas que no cabe se difumina y, con puntero, lleva su flecha', () => {
+  // `act`: el efecto que observa la tira se engancha al pintar, no después.
+  let host!: HTMLElement;
+  act(() => {
+    host = montar();
+  });
+  const tira = host.querySelector<HTMLElement>('[role="tablist"]')!;
+  Object.defineProperty(tira, 'clientWidth', { configurable: true, get: () => 300 });
+  Object.defineProperty(tira, 'scrollWidth', { configurable: true, get: () => 420 });
+  act(() => {
+    tira.dispatchEvent(new Event('scroll'));
+  });
+  expect(tira.className).toContain('mask-image');
+  const flecha = host.querySelector('[data-flecha-tira="fin"]');
+  expect(flecha).not.toBeNull();
+  expect(tira.contains(flecha)).toBe(false);
 });

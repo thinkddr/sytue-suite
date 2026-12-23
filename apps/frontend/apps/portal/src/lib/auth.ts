@@ -6,15 +6,17 @@
  * refresh) que emite una cookie de sesión host-only `__Host-`, httpOnly.
  * Importar únicamente desde endpoints/páginas SSR; jamás desde islas cliente.
  */
+import { sinAdminPorPlan, type SytueUser } from '@sytue/auth';
 import {
+  cookiesSeguras,
   createBff,
+  permsFromAccessToken,
   resolveOidcConfig,
   resolveSessionSecret,
   serverEnv,
   sesionApi,
-  type BffContext,
 } from '@sytue/auth/server';
-import type { APIContext, AstroGlobal } from 'astro';
+import { puedeAdministrar } from '@sytue/ui';
 
 const env = serverEnv(import.meta.env);
 
@@ -25,13 +27,33 @@ export const bff = createBff({
   // El prefijo bajo el que Astro sirve esta app. Sin él, el guard redirige
   // al login de la RAÍZ del host, que en producción es el 404 de Traefik.
   basePath: import.meta.env.BASE_URL,
-  // En dev local (http://*.sytue.localhost) las cookies no son Secure.
-  secureCookies: env.SYTUE_SECURE_COOKIES !== 'false',
+  // En dev local (http://*.sytue.localhost) las cookies no son Secure. El portal lo dice
+  // con `SYTUE_SECURE_COOKIES`, y no puede cambiar de variable: cambiaría el nombre de la
+  // cookie en algún despliegue (lo fija `cookie-segura.test.ts`).
+  secureCookies: cookiesSeguras(env, 'SYTUE_SECURE_COOKIES'),
 });
 
-/** Adapta Astro (APIContext o Astro global) al BffContext mínimo. */
-export function toBffContext(ctx: APIContext | AstroGlobal): BffContext {
-  return { request: ctx.request, cookies: ctx.cookies, url: new URL(ctx.request.url) };
+/**
+ * Adapta Astro (APIContext o Astro global) al BffContext mínimo, con la URL tal como
+ * llegó, como lo hacía la copia que había aquí (D25).
+ */
+export { toBffContextConLaUrlRecibida as toBffContext } from '@sytue/auth/server';
+
+/**
+ * A quién se le ofrece Sytue Admin, en su tesela y en ⌘K. SE DECIDE EN EL SERVIDOR y no en
+ * el navegador: aquí están el rol y el access token sin tener que exponer nada al cliente.
+ * No es la comprobación de seguridad —`apps/console` rechaza a quien no deba entrar—, es no
+ * ofrecer una puerta que va a dar un 403. Tampoco a quien se le cierra por plan: una cuenta
+ * personal gratuita es `owner` de su organización personal y por rol la vería.
+ */
+export function ofrecerAdmin(session: {
+  user: SytueUser;
+  tokens: { accessToken: string };
+}): boolean {
+  return (
+    puedeAdministrar(session.user.roles, permsFromAccessToken(session.tokens.accessToken)) &&
+    !sinAdminPorPlan(session.user)
+  );
 }
 
 /** URL base del Hub para la shell (cliente). */

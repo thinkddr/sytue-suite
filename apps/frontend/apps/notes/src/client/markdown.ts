@@ -13,6 +13,7 @@
  */
 import { htmlATexto, pegadoConFormato, textoPegado } from './html.js';
 import { escapar, esURLWeb } from './captura.js';
+import { tablaDeTexto } from './tabla-datos.js';
 
 export interface AtajoMarkdown {
   /** Orden de edición, la misma que aplica la barra. */
@@ -121,6 +122,7 @@ function cierre(s: string, i: number, d: string): number {
   for (let j = s.indexOf(d, i + d.length + 1); j !== -1; j = s.indexOf(d, j + 1)) {
     if (ES_BLANCO.test(s[j - 1]!)) continue;
     if (d.length === 1 && (s[j - 1] === d || s[j + 1] === d)) continue;
+    if (s[j - 1] === '\\') continue;
     if (bajo && s[j + d.length] !== undefined && ES_PALABRA.test(s[j + d.length]!)) continue;
     return j;
   }
@@ -134,6 +136,7 @@ const MARCAS_EN_LINEA: [string, string][] = [
   ['*', 'i'],
   ['_', 'i'],
 ];
+const MD_ESCAPABLE = '\\`*_[]<>#+-.)~';
 const MD_ENLACE = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/;
 
 function enLinea(s: string): string {
@@ -141,6 +144,12 @@ function enLinea(s: string): string {
   let i = 0;
   sigue: while (i < s.length) {
     const c = s[i]!;
+    // Una marca con la barra delante es esa letra («\*»): así la escribe `htmlAMarkdown`.
+    if (c === '\\' && MD_ESCAPABLE.includes(s[i + 1] ?? ' ')) {
+      out += escaparMd(s[i + 1]!);
+      i += 2;
+      continue;
+    }
     if (c === '`') {
       const j = s.indexOf('`', i + 1);
       if (j > i + 1) {
@@ -242,6 +251,13 @@ export function markdownAHtml(texto: string): string {
   return out.join('');
 }
 
+/** Una tabla con esas celdas, y detrás una línea en la que seguir escribiendo. */
+function htmlDeTabla(filas: readonly (readonly string[])[]): string {
+  const celda = (c: string) => `<td>${escaparMd(c).replace(/\n/g, '<br>') || '<br>'}</td>`;
+  const cuerpo = filas.map((f) => `<tr>${f.map(celda).join('')}</tr>`).join('');
+  return `<table><tbody>${cuerpo}</tbody></table><p><br></p>`;
+}
+
 /** Lo que entra en el editor al pegar: HTML ya saneado, o texto plano. */
 export type Pegado = { html: string } | { texto: string };
 
@@ -269,12 +285,16 @@ function enlacePegado(texto: string, seleccion: string): string | null {
  *
  * Con `conMarkdown` a falso (el cursor está en un bloque de código) el Markdown no se
  * interpreta: un trozo de `.md` pegado en un `<pre>` es código, como al teclear.
+ *
+ * Unas filas de CSV o de una hoja de cálculo pasan a tabla (`tablaDeTexto`), salvo con
+ * `conTablas` a falso: dentro de una celda, una tabla en otra no se puede editar.
  */
 export function queSePega(
   datos: Pick<DataTransfer, 'getData'> | null | undefined,
   sinFormato = false,
   conMarkdown = true,
   seleccion = '',
+  conTablas = true,
 ): Pegado {
   const texto = textoPegado(datos);
   if (sinFormato) return { texto };
@@ -288,6 +308,10 @@ export function queSePega(
   if (esMarkdown && (!html || pareceMarkdown(htmlATexto(html)))) {
     const md = pegadoConFormato(markdownAHtml(texto), DE_NOTAS);
     if (md) return { html: md };
+  }
+  if (conMarkdown && conTablas && !/<table/i.test(html)) {
+    const filas = tablaDeTexto(texto);
+    if (filas) return { html: htmlDeTabla(filas) };
   }
   // El `.md` coloreado de un editor de código, dentro de un bloque de código, es texto.
   if (!conMarkdown && html && pareceMarkdown(texto) && pareceMarkdown(htmlATexto(html)))

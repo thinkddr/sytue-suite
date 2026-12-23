@@ -107,8 +107,8 @@ func AltoCabecera(titulo string) float32 {
 //
 // La SOMBRA no está aquí, y es deliberado: `box-shadow` no participa en el layout de
 // CSS, así que una tarjeta mide lo mismo con sombra y sin ella. La sombra se sale de la
-// caja —5,5 px por lado con `shadow-sm`— y quien tiene que ceder es un padre que
-// recorte (`IsClip`), no la medida.
+// caja —4 px por lado con la `shadow-xs` de `0 1px 2px`— y quien tiene que ceder es un
+// padre que recorte (`IsClip`), no la medida.
 func MedidaTarjeta(titulo string, cuerpo fyne.CanvasObject) fyne.Size {
 	return medidaTarjeta(titulo, cuerpo, margenTarjeta)
 }
@@ -153,7 +153,7 @@ func (t *Tarjeta) rolFondo() string {
 	// Una tarjeta que dice su tono (`Card` con `tone`) es NEUTRA, como las demás, en las
 	// dos formas: el color del recurso va solo en su icono (`CardIcon`, TonoSolido). Fue
 	// de color pleno en Marco hasta el ADR 0092 (`.sytue-card-tone` de appearance.css).
-	return "surface"
+	return fondoPanel
 }
 
 // rolBorde es la línea de la tarjeta: sobre el blanco con sombra, la suave —la sombra
@@ -162,8 +162,29 @@ func (t *Tarjeta) rolBorde() string {
 	if t.Solida {
 		return "border"
 	}
-	return "border-subtle"
+	return bordePanel
 }
+
+// fondoPanel y bordePanel son `.sytue-card` (styles.css): la superficie de una tarjeta
+// sin `fill="solid"` y su filete suave. Los lee también SeccionAjustes, que en la web es
+// un `Card` más: llevaba `border` y se veía un canto más oscuro que el de las tarjetas.
+const (
+	fondoPanel = "surface"
+	bordePanel = "border-subtle"
+)
+
+// bordeDePanel es ese filete compuesto sobre esa superficie.
+func bordeDePanel(v tema.Variante) color.NRGBA { return BordeSobre(bordePanel, fondoPanel, v) }
+
+// nuevaCajaPanel es la caja de `.sytue-card`. ConTrazo, porque en el tema traslúcido la
+// superficie deja ver lo de detrás y el filete no puede ir sobre un rectángulo opaco.
+func nuevaCajaPanel(v tema.Variante) *Caja {
+	return NuevaCaja(tema.Color(fondoPanel, v), bordeDePanel(v), radioTarjeta()).ConTrazo()
+}
+
+// nuevaSombraPanel es la `shadow-[var(--shadow-xs)]` del `Card raised`, con el radio de
+// `rounded-card` y recortada por dentro: una superficie traslúcida no la deja ver.
+func nuevaSombraPanel() *Sombra { return NuevaSombra(tema.SombraXS, radioTarjeta()).SinInterior() }
 
 // borde es la línea ya compuesta sobre el relleno de la tarjeta.
 func (t *Tarjeta) borde(v tema.Variante) color.NRGBA {
@@ -209,7 +230,7 @@ func (t *Tarjeta) CreateRenderer() fyne.WidgetRenderer {
 		// tarjeta y la sombra solo la asienta (ADR 0092). Va de HERMANA y la
 		// primera de la lista, como el diálogo y el menú: dentro de la caja la
 		// recortaría el propio panel.
-		r.sombra = NuevaSombra(tema.SombraXS, radioTarjeta()).SinInterior()
+		r.sombra = nuevaSombraPanel()
 		r.objetos = append(r.objetos, r.sombra.Objeto())
 	}
 	r.objetos = append(r.objetos, r.caja.Objetos()...)
@@ -249,6 +270,7 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	alto := AltoCabecera(r.t.Titulo)
 	if r.titulo != nil {
+		r.cortarTitulo(t.Width)
 		ColocarTexto(r.titulo, escalonCabecera(), tema.Borde+margenTarjeta, tema.Borde+margenCabecera)
 		r.linea.Move(fyne.NewPos(tema.Borde, alto))
 		r.linea.Resize(fyne.NewSize(t.Width-2*tema.Borde, tema.Borde))
@@ -263,6 +285,17 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	}
 }
 
+// cortarTitulo: un título con un nombre dentro («También en Consorcio…») no cabe siempre, y
+// se corta antes que salirse de la tarjeta. La cabecera tiene un alto fijo, no envuelve. Sin
+// colocar todavía no hay ancho contra el que cortar, y se queda entero.
+func (r *tarjetaRenderer) cortarTitulo(ancho float32) {
+	if ancho <= 0 {
+		r.titulo.Text = r.t.Titulo
+		return
+	}
+	Truncar(r.titulo, r.t.Titulo, escalonCabecera(), PesoTitulo(4), max(ancho-2*(tema.Borde+margenTarjeta), 0))
+}
+
 // Refresh repinta con los colores del tema actual.
 func (r *tarjetaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -275,7 +308,7 @@ func (r *tarjetaRenderer) Refresh() {
 	}
 	r.caja.Pintar(tema.Color(fondo, v), r.t.borde(v))
 	if r.titulo != nil {
-		r.titulo.Text = r.t.Titulo
+		r.cortarTitulo(r.t.Size().Width)
 		r.titulo.Color = r.t.ColorTexto(v)
 		r.titulo.Refresh()
 		r.linea.FillColor = r.t.colorFilete(v)

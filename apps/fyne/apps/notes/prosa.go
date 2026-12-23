@@ -149,6 +149,11 @@ type imagenLinea struct {
 	img    image.Image
 	alt    string
 	an, al float32
+	// pie es el texto de debajo, ya maquetado, y foto lo que mide la imagen sin él (la caja
+	// los lleva a los dos). aparte: la pinta el botón que la amplía (lectura.go).
+	pie    *Maquetado
+	foto   fyne.Size
+	aparte bool
 }
 
 // LineaProsa es una línea maquetada: su caja (Y, Alto), su línea base y sus trozos.
@@ -220,6 +225,9 @@ const (
 type Maquetado struct {
 	// imagenes es el `Documento.Imagenes` de lo que se maqueta, también para sus celdas.
 	imagenes func(src string) image.Image
+	// pie y franjaCodigo son también los del documento.
+	pie          func(alt string) string
+	franjaCodigo bool
 	// ventana es el ancho del lienzo que aloja el documento (0 si se maqueta fuera de
 	// ventana): decide `@media (max-width: 639px)` sin mirar ventanas ajenas del driver.
 	ventana float32
@@ -335,6 +343,7 @@ func maquetarEn(d *Documento, ancho, ventana float32, v tema.Variante, letra ...
 		return m
 	}
 	m.imagenes, m.desplegado, m.rotulo, m.letra, m.alternadas, m.doc = d.Imagenes, d.desplegado, d.rotuloExpandir, l, d.alternadas, d
+	m.pie, m.franjaCodigo = d.Pie, d.franjaCodigo
 	var y, margenPrevio float32
 	var numeros [8]int
 	numero := 0
@@ -477,6 +486,9 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 		if b.Lenguaje != "" {
 			m.Adornos = append(m.Adornos, Adorno{Tipo: adornoEtiqueta, Bloque: i, X: e.x, Y: y + e.pyFondo, Texto: nombreLenguaje(b.Lenguaje), escalon: tema.TextoXS})
 			arriba += tema.TextoXS.Linea + margenEtiquetaCodigo
+		}
+		if m.franjaCodigo {
+			m.Adornos[inicio].Texto, arriba = b.Texto(), altoFranjaCodigo()
 		}
 		borde, primera := e.x-pxCodigo, len(m.Lineas)
 		if b.Lineas {
@@ -752,7 +764,7 @@ func (m *Maquetado) pedazosDe(b Bloque, e estiloBloque, v tema.Variante, cabe fl
 			continue
 		}
 		if t.Imagen != nil {
-			out = append(out, pedazo{desde: pos, img: m.medirImagen(t.Imagen, cabe), estilo: estiloTramo(t, e, v)})
+			out = append(out, pedazo{desde: pos, img: m.medirImagen(t.Imagen, cabe, v), estilo: estiloTramo(t, e, v)})
 			pos++
 			continue
 		}
@@ -966,7 +978,7 @@ const ladoImagenRota = 16
 
 // medirImagen da la caja de un `<img>`: sus `width`/`height` si los trae, o los de la
 // imagen; y si es más ancha que la línea, a lo ancho y en proporción.
-func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLinea {
+func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32, v tema.Variante) *imagenLinea {
 	st := attr(attrs, "style")
 	an := px(attr(attrs, "width"))
 	if an == 0 {
@@ -997,6 +1009,10 @@ func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32) *imagenLin
 	}
 	if im.an > cabe {
 		im.an, im.al = cabe, im.al*cabe/im.an
+	}
+	im.foto = fyne.NewSize(im.an, im.al)
+	if m.pie != nil {
+		im.ponerPie(m.pie(im.alt), cabe, v)
 	}
 	return im
 }
@@ -1104,6 +1120,11 @@ type Prosa struct {
 
 	AlPulsar func()
 	AlEnlace func(href string)
+	// AlImagen amplía una imagen del cuerpo y AlCopiarCodigo copia un bloque de código: son
+	// botones de verdad encima de la prosa (lectura.go). Sin ellos no salen.
+	AlImagen       func(img image.Image, alt string)
+	AlCopiarCodigo func(codigo string)
+	botones        botonesLectura
 	// AlPlegar pliega o despliega el elemento de lista i: pulsar su viñeta (plegar.go).
 	// Sin él, la viñeta es texto.
 	AlPlegar func(i int)
@@ -1359,11 +1380,13 @@ func (r *prosaRenderer) Layout(t fyne.Size) {
 	m := r.p.maquetar(t.Width, v)
 	xs := r.p.lados.colocar(m, fyne.Position{})
 	r.p.maq = m.corrido(xs)
+	botones := r.p.botonesDeLectura()
 	objs, de := pintarProsa(r.p.maq, v, deLado{})
 	r.objetos = r.p.lados.repartir(objs, de, xs)
 	if r.p.Doc.Vacio() && r.p.Marca != "" {
 		r.objetos = append(r.objetos, r.p.marca(t, v)...)
 	}
+	r.objetos = append(r.objetos, botones...)
 }
 
 // Medidas del aviso de nota vacía: el lápiz de 16, `gap-2` hasta el texto y `-mx-2 px-2`
@@ -1512,6 +1535,17 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 	l.Base += s.bajar // `<sub>` y `<sup>`: su propia línea base
 	if t.img != nil {
 		y := l.Base - t.img.al
+		if t.img.pie != nil {
+			pie := t.img.pintarPie(t.X, y, v)
+			foto := *t.img
+			foto.pie, foto.an, foto.al = nil, foto.foto.Width, foto.foto.Height
+			l.Base += foto.al - t.img.al
+			t.img = &foto
+			return append(pintarTrozo(l, t, v), pie...)
+		}
+		if t.img.aparte {
+			return nil
+		}
 		if t.img.img == nil {
 			// La que no se tiene: un hueco con su borde y, si cabe, el texto `alt` para que
 			// los boletines con banners sigan siendo legibles antes de cargar imágenes.

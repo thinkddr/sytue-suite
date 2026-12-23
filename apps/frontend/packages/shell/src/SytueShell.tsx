@@ -43,6 +43,7 @@ import { NotificationCenter } from './NotificationCenter.js';
 import { AccountMenu } from './AccountMenu.js';
 import { ProveedorDePaleta } from './PaletaDeLaSuite.js';
 import { HojaDeAtajosDeLaSuite } from './HojaDeAtajos.js';
+import { publicarIdentidad } from './sesionDeLaPagina.js';
 import {
   VaultStatusButton,
   VaultStatusContext,
@@ -328,6 +329,11 @@ export function SytueShell({
   // la URL pedida llega aparte, por el bridge de Capacitor. Aquí, en la shell, porque la
   // monta cada app: la que esté cargada atiende el enlace. No-op en navegador y escritorio.
   useEffect(() => listenForDeepLinks(), []);
+
+  // Con quién se pintó la página: después de una caída de la sesión, lo que se escribió
+  // aquí no se manda si se ha vuelto con otra cuenta u organización (sesionDeLaPagina.ts).
+  // En el render y no en un efecto: tiene que estar antes de que ninguna isla mande nada.
+  if (typeof window !== 'undefined') publicarIdentidad(user);
 
   // Teclado virtual de iOS: altura visual en `--sytue-vvh` y vuelta al origen al
   // retirarse (ver viewportVisual.ts). Aquí por lo mismo que los deep links: una vez.

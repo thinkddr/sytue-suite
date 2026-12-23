@@ -6,6 +6,7 @@ package calendario
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -99,6 +100,17 @@ func (a *App) abrirVistaRapida(o Ocurrencia, ancla fyne.CanvasObject) {
 			a.responder(o, estado)
 		},
 		Copiar: func() { a.copiarDetalles(o) },
+		Crecer: func() {
+			if e != nil {
+				e.Recolocar()
+			}
+		},
+	}
+	if !a.P.SinConexion {
+		acciones.DuplicarEn = func(dia time.Time) { e.Cerrar(); a.duplicarEn(o, dia) }
+		if !o.SoloLectura {
+			acciones.Color = func(hex string) { e.Cerrar(); a.cambiarColor(o, hex) }
+		}
 	}
 	if escribir := a.escribirInvitados(o); escribir != nil {
 		acciones.Escribir = func() { e.Cerrar(); escribir() }
@@ -123,11 +135,6 @@ func (a *App) abrirVistaRapida(o Ocurrencia, ancla fyne.CanvasObject) {
 			e.Cerrar()
 			if a.AbrirNotas != nil {
 				a.AbrirNotas(ruta)
-			}
-		}
-		acciones.Crecer = func() {
-			if e != nil {
-				e.Recolocar()
 			}
 		}
 	}
@@ -198,7 +205,7 @@ func (a *App) crearEn(dia time.Time) {
 	if p.Vista == VistaMes || p.Vista == VistaAgenda || p.compacta() {
 		inicio = time.Date(inicio.Year(), inicio.Month(), inicio.Day(), p.ajustes().InicioLaboral, 0, 0, 0, p.zona())
 	}
-	a.abrirFormulario(Edicion{Inicio: inicio, Fin: inicio.Add(time.Duration(p.ajustes().Duracion) * time.Minute)})
+	a.abrirHueco(inicio, inicio.Add(time.Duration(p.ajustes().Duracion)*time.Minute))
 }
 
 // crearRango es `openCreateRange`: con el rango pintado en la rejilla horaria.
@@ -206,7 +213,7 @@ func (a *App) crearRango(inicio, fin time.Time) {
 	if a.P.SinConexion {
 		return
 	}
-	a.abrirFormulario(Edicion{Inicio: inicio, Fin: fin})
+	a.abrirHueco(inicio, fin)
 }
 
 // editar es `openEdit`.
@@ -248,6 +255,36 @@ func (a *App) accionesFormulario(e Edicion) AccionesFormulario {
 		Choques: func(inicio, fin time.Time, uid string) []Solape {
 			return Solapes(a.P.Eventos, inicio, fin, uid, a.Correo, a.P.zona())
 		},
+	}
+	if a.Almacen != nil {
+		acc.Plantillas = func() []Plantilla { return LeerPlantillas(a.Almacen.Leer(ClavePlantillas)) }
+		acc.GuardarPlantillas = func(l []Plantilla) { a.Almacen.Poner(ClavePlantillas, textoLista(l)) }
+		acc.Notificar = func(texto string) { a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, texto, "")) }
+	}
+	if a.Contactos != nil && !a.P.SinPersonas && !a.P.SinConexion {
+		// Solo rellena el campo: ni invita ni toca la libreta. Se pregunta al dejar de
+		// escribir, no en cada tecla.
+		var turno atomic.Int64
+		acc.Sugerir = func(q string, listo func([]SugerenciaInvitado)) {
+			mio := turno.Add(1)
+			a.lanzar(func(vida context.Context) {
+				select {
+				case <-vida.Done():
+					return
+				case <-time.After(esperaLibreta):
+				}
+				if turno.Load() != mio {
+					return
+				}
+				ctx, parar := context.WithTimeout(vida, plazo)
+				defer parar()
+				l, err := a.Contactos.Search(ctx, q, MaxSugerenciasInvitado+len(e.Invitados))
+				if err != nil {
+					l = nil // sin libreta se sigue escribiendo a mano
+				}
+				a.enUI(func() { listo(sugerenciasDe(l)) })
+			})
+		}
 	}
 	if a.Salas != nil {
 		acc.Videollamada = func(uid, titulo string, listo func(string, bool)) {
@@ -535,7 +572,14 @@ func (a *App) recrear(o Ocurrencia, ev api.Event) {
 // avisarConDeshacer es el aviso de éxito con «Deshacer», que dura DuracionDeshacer
 // como el de la web (`DURACION_DESHACER`).
 func (a *App) avisarConDeshacer(clave string, deshacer func()) {
-	av := ui.NuevoAviso(ui.AvisoExito, a.P.t(clave, nil), "")
+	a.avisarTextoConDeshacer(a.P.t(clave, nil), deshacer)
+}
+
+func (a *App) avisarTextoConDeshacer(texto string, deshacer func()) {
+	if a.vida.Err() != nil {
+		return
+	}
+	av := ui.NuevoAviso(ui.AvisoExito, texto, "")
 	av.Duracion = ui.DuracionDeshacer
 	av.RotuloAccion = a.P.t("common.undo", nil)
 	av.AlPulsarAccion = deshacer
@@ -556,13 +600,23 @@ func (a *App) mover(o Ocurrencia, inicio, fin time.Time) {
 	}
 	in := o.Event.Input()
 	in.Start, in.End = inicio, fin
-	fallo := func(err error) {
+	a.guardarCambio(o, in, func(err error) {
 		p.pendiente = nil
 		if err != nil {
 			a.avisar(ui.AvisoPeligro, "cal.error.updateEvent")
 		}
 		a.Recargar()
-	}
+		// Como `horarioAnterior` de la web: solo un evento con hora y suelto vuelve a
+		// su sitio con fidelidad.
+		if err == nil && !esSerie(o) && !o.Event.AllDay && !o.Event.Recurring() {
+			a.avisarConDeshacer("toast.eventMoved", func() { a.devolver(o) })
+		}
+	})
+}
+
+// guardarCambio guarda una ocurrencia cambiada desde fuera del formulario. Una serie
+// pregunta el alcance; cancelarlo es `hecho` sin error.
+func (a *App) guardarCambio(o Ocurrencia, in api.EventInput, hecho func(error)) {
 	if esSerie(o) {
 		// Una regla personalizada viaja tal cual en `in` (nil: EditarSerie no la toca).
 		var regla *Recurrencia
@@ -572,21 +626,14 @@ func (a *App) mover(o Ocurrencia, inicio, fin time.Time) {
 		a.preguntarAlcance(o, false, func(alcance string) {
 			a.escribir(func(ctx context.Context) error {
 				return EditarSerie(ctx, a.Cal, o, alcance, in, regla)
-			}, fallo)
-		}, func() { fallo(nil) })
+			}, hecho)
+		}, func() { hecho(nil) })
 		return
 	}
 	a.escribir(func(ctx context.Context) error {
 		_, err := a.Cal.UpdateEvent(ctx, o.Event.ID, in)
 		return err
-	}, func(err error) {
-		fallo(err)
-		// Como `horarioAnterior` de la web: solo un evento con hora y suelto vuelve a
-		// su sitio con fidelidad.
-		if err == nil && !o.Event.AllDay && !o.Event.Recurring() {
-			a.avisarConDeshacer("toast.eventMoved", func() { a.devolver(o) })
-		}
-	})
+	}, hecho)
 }
 
 // devolver es el «Deshacer» de un movimiento: el mismo PUT con el inicio y el fin de

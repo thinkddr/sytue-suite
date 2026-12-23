@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
 func fotoDe(id string, cuando time.Time, exif bool, lugar *api.PhotoPlace, huella string) fotoLocal {
@@ -96,12 +97,12 @@ func TestLimiteDeFecha(t *testing.T) {
 		"2019-12":    time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		"2019-07-14": time.Date(2019, 7, 15, 0, 0, 0, 0, time.UTC),
 	} {
-		if got, err := limiteDeFecha(desde); err != nil || !got.Equal(want) {
+		if got, err := model.LimiteDeFecha(desde); err != nil || !got.Equal(want) {
 			t.Errorf("%s: %v %v", desde, got, err)
 		}
 	}
 	for _, mal := range []string{"", "19", "2019-13", "ayer"} {
-		if _, err := limiteDeFecha(mal); err == nil {
+		if _, err := model.LimiteDeFecha(mal); err == nil {
 			t.Errorf("%q se acepta", mal)
 		}
 	}

@@ -42,6 +42,7 @@ import {
   openConsumerPrivateDrive,
   privateDriveFolderEntries,
   privateDriveRootFolder,
+  type DiarioDeDrive,
   type PrivateDriveSource,
 } from '@sytue/offline/vault/drive';
 import { withBase } from '@sytue/ui';
@@ -63,6 +64,7 @@ export const MAXIMO_A_LA_VISTA = 64 * 1024 * 1024;
 export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'fusion' | 'fallo';
 
 export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
+  if (error instanceof FotoEnElDiario) return 'fusion';
   const motivo = consumerPrivateDriveFailure(error);
   return motivo === 'signin'
     ? 'entrar'
@@ -76,14 +78,45 @@ export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
 /** Lo que la galería usa del repositorio de Drive de la bóveda. */
 export type RepositorioFotos = Pick<
   PrivateDriveRepository,
-  'root' | 'children' | 'createFolder' | 'upload' | 'file' | 'download'
+  | 'root'
+  | 'children'
+  | 'createFolder'
+  | 'upload'
+  | 'uploadRetained'
+  | 'file'
+  | 'download'
+  | 'delete'
+  | 'restore'
 >;
 
-/** El Drive de la bóveda abierto para la galería. `cerrar` lo suelta todo. */
+/**
+ * El Drive de la bóveda abierto para la galería. `cerrar` lo suelta todo. `diario` es
+ * lo que la reanudación de abrir (y las siguientes) dejó sin subir: abrirlo reanuda el
+ * diario de Drive del dispositivo, y antes la galería lo hacía en silencio.
+ */
 export interface DriveCifrado {
   readonly repositorio: RepositorioFotos;
   readonly signal: AbortSignal;
+  readonly diario: DiarioDeDrive;
   cerrar: () => Promise<void>;
+}
+
+/**
+ * La foto chocó con la fusión de la organización y su subida quedó en el diario de
+ * Drive del dispositivo: la termina la próxima reanudación (Drive, la galería o la
+ * ofimática al abrirlo, o «Reintentar» de la franja), así que no espera también para
+ * volver a subirla. Antes se nombraba entre las que había que volver a soltar, y
+ * soltarla después de que el diario la publicara la duplicaba como «x (2).jpg».
+ * Una subida está en un solo sitio.
+ */
+export class FotoEnElDiario extends Error {
+  constructor(
+    readonly nombre: string,
+    options?: { cause?: unknown },
+  ) {
+    super('photos: la foto quedó en el diario de Drive', options);
+    this.name = 'FotoEnElDiario';
+  }
 }
 
 const baseDelBff = (): string => withBase(import.meta.env.BASE_URL, RUTA_DRIVE_CIFRADO);
@@ -134,7 +167,12 @@ export async function abrirDriveCifrado(options: {
     signal: options.signal,
     open: options.abrir,
   });
-  return { repositorio: drive.repository, signal: drive.signal, cerrar: drive.close };
+  return {
+    repositorio: drive.repository,
+    signal: drive.signal,
+    diario: drive.diario,
+    cerrar: drive.close,
+  };
 }
 
 /** `nombre`, o «nombre (2).ext» y siguientes si ya está cogido (como `nombreLibre` en Go). */
@@ -192,13 +230,25 @@ export function destinoCifrado(
         throw error;
       }
       const nombre = nombreLibre(fichero.name.trim(), destino.nombres);
-      const fila = await drive.repositorio.upload(
-        destino.carpeta,
-        nombre,
-        fichero.type || 'application/octet-stream',
-        fichero,
-        drive.signal,
-      );
+      const tipo = fichero.type || 'application/octet-stream';
+      let fila: Record<string, unknown>;
+      try {
+        fila = await drive.repositorio.upload(destino.carpeta, nombre, tipo, fichero, drive.signal);
+      } catch (error) {
+        // Si chocó con la fusión y su intención quedó en el diario, es del diario
+        // (`FotoEnElDiario`). Ante la duda (no se pudo mirar), espera para volver a
+        // subirla, como antes: que se nombre dos veces es mejor que perderla de vista.
+        if (
+          motivoDriveCifrado(error) === 'fusion' &&
+          (await drive.repositorio
+            .uploadRetained(destino.carpeta, nombre, tipo, fichero.size)
+            .catch(() => false))
+        ) {
+          destino.nombres.add(nombre);
+          throw new FotoEnElDiario(nombre, { cause: error });
+        }
+        throw error;
+      }
       const final = texto(fila, 'name') || nombre;
       destino.nombres.add(final);
       if (alSubir) await alSubir(fila, fichero).catch(() => {});
@@ -330,6 +380,14 @@ export class MiniaturasCifradas {
   }
   todas(): Record<string, string> {
     return Object.fromEntries(this.urls);
+  }
+  /** Suelta las demás: las de fotos que ya no están no se quedan descifradas en memoria. */
+  conservar(ids: ReadonlySet<string>): void {
+    for (const [id, url] of this.urls) {
+      if (ids.has(id)) continue;
+      URL.revokeObjectURL(url);
+      this.urls.delete(id);
+    }
   }
   soltar(): void {
     this.soltadas = true;

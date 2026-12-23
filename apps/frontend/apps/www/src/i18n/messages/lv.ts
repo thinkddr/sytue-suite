@@ -714,7 +714,7 @@ export const lv: AppCatalog<typeof en> = {
   'privacy.data.technical.body':
     'piekļuves žurnāli un savienojuma dati, kas nepieciešami drošībai, ļaunprātīgas izmantošanas novēršanai un pakalpojuma darbībai.',
   'privacy.data.note':
-    'Mēs nepārdodam datus un neizmantojam tos reklāmai. Sytue pārvaldītā infrastruktūra un datu glabāšana atrodas Eiropas Savienībā (Scaleway, reģionos fr-par un nl-ams, kā arī lokālā infrastruktūrā Madridē), ar šifrēšanu pārsūtīšanas laikā (TLS 1.3) un glabāšanas laikā. Savienojumi ar ārējiem pakalpojumiem nosūta tavus atļautos datus to sniedzējam saskaņā ar tā atrašanās vietu un noteikumiem.',
+    'Mēs nepārdodam datus un neizmantojam tos reklāmai. Sytue pārvaldītā infrastruktūra un datu glabāšana atrodas Eiropas Savienībā (Scaleway, reģionos fr-par un nl-ams, kā arī lokālā infrastruktūrā Madridē), ar šifrēšanu pārsūtīšanas laikā (TLS 1.3) un glabāšanas laikā. Savienojumi ar ārējiem pakalpojumiem nosūta jūsu atļautos datus to sniedzējam saskaņā ar tā atrašanās vietu un noteikumiem.',
   'privacy.basis.title': 'Tiesiskais pamats',
   'privacy.basis.body':
     'Apstrāde balstās uz VDAR 6. panta tiesiskajiem pamatiem: pakalpojuma līguma izpildi ar jūsu organizāciju, mūsu leģitīmajām interesēm drošības un ļaunprātīgas izmantošanas novēršanas jomā, juridisko pienākumu izpildi un, ja tas ir skaidri pieprasīts, jūsu piekrišanu. Sīkāka informācija par katru pamatu un apstrādes darbību būs iekļauta galīgajā tekstā.',

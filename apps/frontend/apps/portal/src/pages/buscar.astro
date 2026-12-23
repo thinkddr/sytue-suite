@@ -4,28 +4,37 @@
  * Hub (búsqueda federada) en el servidor con el access token de la sesión, que
  * JAMÁS llega al navegador, y renderiza los resultados agrupados por producto.
  *
- * Formulario GET nativo, sin JS de cliente: la shell ya ofrece el popover rápido
- * en la topbar; esta es la vista «ver todos los resultados». Degrada a un estado
- * claro si el Hub no responde. docs/CONVENTIONS.md §11.
+ * Formulario GET nativo: buscar, filtrar por app y fecha y cargar más funcionan sin JS de
+ * cliente. Con él hay dos cosas más: las búsquedas recientes, que viven en el navegador, y
+ * «Copiar enlace». La shell ya ofrece el popover rápido en la topbar; esta es la vista «ver
+ * todos los resultados». Degrada a un estado claro si el Hub no responde.
+ * docs/CONVENTIONS.md §11.
  */
 import AppLayout from '../layouts/AppLayout.astro';
 import { useT } from '../i18n/index.js';
 import { bff, toBffContext } from '../lib/auth';
-import { canonicaConOrg, returnToCanonico } from '@sytue/config';
+import { canonicaConOrg, esSoloDeOrganizaciones, returnToCanonico } from '@sytue/config';
+import { esCuentaPersonal } from '@sytue/auth';
 import { hubClient } from '../lib/hub';
 import {
+  APPS_BUSCABLES,
   buscarPaginas,
   cargaSinNovedad,
   enlaceCargarMas,
+  filtrosPedidos,
   groupBySource,
   hayMas,
   idResultado,
   paginasPedidas,
+  PERIODOS,
   totalAMostrar,
+  type Periodo,
 } from '../lib/search';
 import { r } from '../lib/rutas.js';
-import { appForKey, Button, EmptyState, Icon, ProductIcon } from '@sytue/ui';
+import { appForKey, Button, EmptyState, Icon, IconButton, ProductIcon, Select } from '@sytue/ui';
 import AvisoOrigenesCaidos from '../components/AvisoOrigenesCaidos.astro';
+import { BusquedasRecientes } from '../components/BusquedasRecientes';
+import { CopiarEnlaces } from '../components/CopiarEnlaces';
 import type { SearchResult } from '@sytue/api-clients';
 
 export const prerender = false;
@@ -48,6 +57,11 @@ if (canonica) return Astro.redirect(canonica);
 
 // Consulta acotada (defensa en el borde: el Hub también valida/limita).
 const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 200);
+const filtros = filtrosPedidos(Astro.url.searchParams);
+const conFiltros = Boolean(filtros.app || filtros.periodo);
+const apps = APPS_BUSCABLES.filter(
+  (a) => !(esCuentaPersonal(session.user) && esSoloDeOrganizaciones(a)),
+);
 
 let results: SearchResult[] = [];
 let failed = false;
@@ -68,7 +82,12 @@ let sinNovedad = false;
 if (q) {
   try {
     // Todas las páginas que se enseñan en UNA búsqueda federada (ver `buscarPaginas`).
-    const busqueda = await buscarPaginas(hubClient(session.tokens.accessToken), q, paginas);
+    const busqueda = await buscarPaginas(
+      hubClient(session.tokens.accessToken),
+      q,
+      paginas,
+      filtros,
+    );
     const { res } = busqueda;
     paginas = busqueda.paginas;
     results = res.results;
@@ -102,9 +121,9 @@ const t = useT(Astro.locals.locale);
       method="get"
       action={r('/buscar', Astro.locals.org)}
       role="search"
-      class="mb-8 flex gap-2"
+      class="mb-8 flex flex-wrap items-center gap-2"
     >
-      <div class="relative min-w-0 flex-1">
+      <div class="relative min-w-0 flex-1 basis-56">
         <span class="text-text-subtle pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
           <Icon name="search" size={18} />
         </span>
@@ -124,10 +143,50 @@ const t = useT(Astro.locals.locale);
       >
         {t('search.submit')}
       </button>
+      {/* A mano, sin tener que saberse nada: en qué app y de cuándo. Van en la URL, así que
+          una búsqueda acotada se comparte y «Cargar más» la conserva. */}
+      <div class="flex w-full flex-wrap items-center gap-2">
+        <Select name="app" aria-label={t('search.filterApp')} class="w-auto max-w-full">
+          <option value="" selected={!filtros.app}>
+            {t('search.filterAllApps')}
+          </option>
+          {apps.map((a) => (
+            <option value={a} selected={filtros.app === a}>
+              {appForKey(a)?.name ?? a}
+            </option>
+          ))}
+        </Select>
+        <Select name="periodo" aria-label={t('search.filterWhen')} class="w-auto max-w-full">
+          <option value="" selected={!filtros.periodo}>
+            {t('search.when.any')}
+          </option>
+          {(Object.keys(PERIODOS) as Periodo[]).map((p) => (
+            <option value={p} selected={filtros.periodo === p}>
+              {t(`search.when.${p}`)}
+            </option>
+          ))}
+        </Select>
+        {q && conFiltros ? (
+          <a
+            href={r(`/buscar?${new URLSearchParams({ q })}`, Astro.locals.org)}
+            class="text-primary-text sytue-focus-ring rounded-sm px-1 text-sm font-medium hover:underline"
+          >
+            {t('search.clearFilters')}
+          </a>
+        ) : null}
+      </div>
     </form>
 
     {!q ? (
-      <p class="text-text-muted max-w-xl text-base">{t('search.hint')}</p>
+      <>
+        <p class="text-text-muted max-w-xl text-base">{t('search.hint')}</p>
+        <BusquedasRecientes
+          client:load
+          locale={Astro.locals.locale}
+          sujeto={session.user.id}
+          org={session.user.tenant}
+        />
+      </>
     ) : failed ? (
       <div
         role="alert"
@@ -181,11 +240,11 @@ const t = useT(Astro.locals.locale);
                   <li
                     id={idResultado(posicion.get(item) ?? -1)}
                     tabindex="-1"
-                    class="focus:outline-none"
+                    class="flex items-center focus:outline-none"
                   >
                     <a
                       href={item.url}
-                      class="hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-surface-sunken flex flex-col gap-0.5 px-4 py-3 transition-colors focus-visible:outline-none"
+                      class="hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-surface-sunken flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-3 transition-colors focus-visible:outline-none"
                     >
                       <span class="text-text truncate font-medium" title={item.title}>
                         {item.title}
@@ -196,6 +255,15 @@ const t = useT(Astro.locals.locale);
                         </span>
                       ) : null}
                     </a>
+                    <span class="shrink-0 pr-2">
+                      <IconButton
+                        hidden
+                        data-copiar={item.url}
+                        label={t('recent.copyLinkOf', { title: item.title })}
+                      >
+                        <Icon name="link" />
+                      </IconButton>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -223,7 +291,13 @@ const t = useT(Astro.locals.locale);
             <Button
               variant="secondary"
               size="sm"
-              href={enlaceCargarMas((p) => r(p, Astro.locals.org), q, paginas, results.length)}
+              href={enlaceCargarMas(
+                (p) => r(p, Astro.locals.org),
+                q,
+                paginas,
+                results.length,
+                filtros,
+              )}
             >
               {t('search.loadMore')}
             </Button>
@@ -231,5 +305,17 @@ const t = useT(Astro.locals.locale);
         ) : null}
       </div>
     )}
+    {q && !failed ? (
+      <>
+        <CopiarEnlaces client:load locale={Astro.locals.locale} />
+        <BusquedasRecientes
+          client:load
+          locale={Astro.locals.locale}
+          sujeto={session.user.id}
+          org={session.user.tenant}
+          hecha={q}
+        />
+      </>
+    ) : null}
   </div>
 </AppLayout>

@@ -59,17 +59,12 @@ var (
 	margenAbajo = tema.Espacio(4)   // mb-4 al final de cada sección
 )
 
-// enTinta es el `disabled:opacity-50` de lo que va SOBRE EL CARRIL: el 50 % compuesto
-// sobre la tinta del menú, que es lo que hay detrás. `atenuar` lo compone sobre
-// `surface`, que es el fondo de los controles corrientes, y aquí aclaraba en vez de
-// apagar: un rótulo casi blanco al 50 % sobre blanco sigue casi blanco, cuando en la web
-// se hunde hacia la tinta.
+// enTinta es el `disabled:opacity-50` de lo que va SOBRE EL CARRIL: `atenuar` contra lo
+// que hay detrás, que es la tinta del menú (FondoCarril) y no `surface`. Contra `surface`
+// aclaraba en vez de apagar: un rótulo casi blanco al 50 % sobre blanco sigue casi
+// blanco, cuando en la web se hunde hacia la tinta.
 func enTinta(c color.NRGBA, inerte bool) color.NRGBA {
-	if !inerte || c.A == 0 {
-		return c
-	}
-	c.A = uint8(float32(c.A) * 0.5)
-	return tokens.SobreSRGB(c, FondoCarril(tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+	return atenuar(c, inerte, FondoCarril(tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
 }
 
 // TokenCarril es el token del color que hay DETRÁS de lo que va en el menú lateral:
@@ -115,6 +110,25 @@ func BordeSobre(nombre, fondo string, v tema.Variante) color.NRGBA {
 		return tokens.SobreConAlfa(tokens.Crudo(nombre, v), relleno)
 	}
 	return tokens.SobreSRGB(tokens.Crudo(nombre, v), relleno)
+}
+
+// BordeConOpacidad es el `border-<nombre>/N` de Tailwind (`divide-border/60`): la tinta
+// CRUDA del token con su alfa por `opacidad`, compuesta sobre `fondo`, que es lo que hay
+// detrás de la línea. Chromium guarda el .14 de `border` como 36/255 y el modificador lo
+// multiplica sin redondear (,0847), así que se aplana de una vez con `Aplanar`: con
+// `ConAlfa` y luego `SobreSRGB` se cuantiza dos veces a byte y se va a un 8,6 %, que ya es
+// un nivel. Sobre un fondo translúcido (o transparente: «lo que haya detrás») conserva el
+// alfa combinado y la compone el pintor.
+//
+// Estaba escrito en Drive, Docus, Rooms, Notes, Mail, Contacts, «Compartir» y aquí, y la
+// mitad partía del borde YA aplanado sobre `surface` y lo pintaba al 60 %, que solo
+// acierta encima de `surface`.
+func BordeConOpacidad(nombre string, opacidad float64, fondo color.NRGBA, v tema.Variante) color.NRGBA {
+	crudo := tokens.Crudo(nombre, v)
+	if fondo.A != 0xff {
+		return tokens.SobreConAlfa(tokens.ConAlfa(crudo, opacidad), fondo)
+	}
+	return tokens.Aplanar(crudo, float64(crudo.A)/255*opacidad, fondo)
 }
 
 // Medidas de las piezas de dentro de una fila.

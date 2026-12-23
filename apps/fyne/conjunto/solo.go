@@ -84,6 +84,9 @@ func SoloCon(a fyne.App, sec Seccion) {
 	if err != nil || m == nil {
 		m = nil
 	}
+	if m != nil && m.AntesDeCerrar != nil {
+		c.cerrar = func() { intentarCerrar(w, m.AntesDeCerrar) }
+	}
 	_, contenido := contenidoSolo(t, s, sec, m)
 	w.SetContent(contenido)
 	if m != nil {
@@ -154,11 +157,14 @@ type cerrable interface {
 // gesto de cerrar vuelve a preguntar, y solo cuando dice que sí se quita la
 // intercepción y se cierra.
 func interceptarCierre(w cerrable, preparar func() bool) {
-	w.SetCloseIntercept(func() {
-		if !preparar() {
-			return
-		}
-		w.SetCloseIntercept(nil)
-		w.Close()
-	})
+	w.SetCloseIntercept(func() { intentarCerrar(w, preparar) })
+}
+
+// intentarCerrar es ese gesto de cerrar.
+func intentarCerrar(w cerrable, preparar func() bool) {
+	if !preparar() {
+		return
+	}
+	w.SetCloseIntercept(nil)
+	w.Close()
 }

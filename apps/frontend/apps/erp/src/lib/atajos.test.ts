@@ -35,6 +35,8 @@ describe('atajos del ERP', () => {
     expect(accionDeTecla({ key: 'k' })).toBeNull();
     expect(accionDeTecla({ key: 'N' })).toBeNull();
     expect(accionDeTecla({ key: 'Enter' })).toBeNull();
+    // La flecha sola es del campo, de la tabla o del desplegable: solo con Alt es de la ficha.
+    expect(accionDeTecla({ key: 'ArrowDown' })).toBeNull();
   });
 
   test('la hoja enseña cada tecla que el oyente atiende, traducida', () => {
@@ -44,6 +46,8 @@ describe('atajos del ERP', () => {
     expect(grupos.flatMap((g) => g.atajos.map((a) => a.descripcion))).toEqual([
       'Ir a cualquier área o lista',
       'Buscar en esta lista',
+      'Registro anterior de la lista',
+      'Registro siguiente de la lista',
       'Nuevo registro en esta lista',
       'Guardar la ficha abierta',
       'Cerrar «Ir a»',
@@ -54,7 +58,7 @@ describe('atajos del ERP', () => {
       for (const a of g.atajos) {
         expect(a.combinaciones.length).toBeGreaterThan(0);
         for (const c of a.combinaciones) {
-          expect(accionDeTecla({ key: c.key, ctrlKey: c.ctrl })).toBe(a.accion);
+          expect(accionDeTecla({ key: c.key, ctrlKey: c.ctrl, altKey: c.alt })).toBe(a.accion);
         }
       }
     }

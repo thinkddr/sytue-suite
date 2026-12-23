@@ -19,13 +19,15 @@ import {
   Input,
   MenuItem,
   Modal,
+  Select,
   SkeletonRows,
   cx,
 } from '@sytue/ui';
 import { contiene, intlTag, type Locale } from '@sytue/i18n';
+import type { Notebook } from '@sytue/api-clients';
 import type { Task, TaskState } from '../client/notesApi.js';
 import type { T } from '../i18n/index.js';
-import { diaLocal, terminada, vecesTrasladada } from '../client/diario.js';
+import { MAX_TITULO_TAREA, diaLocal, terminada, vecesTrasladada } from '../client/diario.js';
 import { FalloDePagina, VacioDePagina } from './EstadosPagina.js';
 
 const ESTADOS = [
@@ -47,6 +49,7 @@ export function PanelTareas({
   onPosponer,
   onManana,
   onHoy,
+  onNueva,
   colorDe,
 }: {
   t: T;
@@ -65,6 +68,8 @@ export function PanelTareas({
   onManana: (t: Task) => void;
   /** «Hoy» de una tarea atrasada: la trae al diario de hoy. */
   onHoy: (t: Task) => void;
+  /** «Nueva tarea», en el día o el cuaderno que se elija; sin red no se ofrece. */
+  onNueva?: (() => void) | undefined;
   /** El color del cuaderno (ya resuelto) para el punto de cada sitio, si se conoce. */
   colorDe?: (notebookId: string) => string | undefined;
 }): JSX.Element {
@@ -103,6 +108,17 @@ export function PanelTareas({
     <div class="notes-col notes-page">
       <div class="notes-page-head">
         <h2 class="notes-page-title">{t('tasks.title')}</h2>
+        {onNueva ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            class="ms-auto"
+            leadingIcon={<Icon name="plus" size={14} />}
+            onClick={onNueva}
+          >
+            {t('tasks.add')}
+          </Button>
+        ) : null}
         <div class="notes-seg -mr-2" role="group" aria-label={t('tasks.title')}>
           {ESTADOS.map(([e, rotulo]) => (
             <button
@@ -293,6 +309,101 @@ export function PosponerModal({
           />
         </FieldGroup>
       </div>
+    </Modal>
+  );
+}
+
+/** Dónde nace una tarea añadida desde «Tareas»: un día del diario o un cuaderno. */
+export type DestinoDeTarea = { dia: string } | { cuaderno: string };
+
+/**
+ * «Nueva tarea» desde «Tareas»: qué hay que hacer y dónde. Empieza en el día de hoy, que es
+ * lo corriente; si no se puede crear, el diálogo sigue abierto con lo escrito.
+ */
+export function NuevaTareaModal({
+  t,
+  cuadernos,
+  onClose,
+  onCrear,
+}: {
+  t: T;
+  /** Donde se puede escribir sin clave: ni cifrados, ni de solo lectura, ni diarios. */
+  cuadernos: readonly Notebook[];
+  onClose: () => void;
+  /** `true` si ha entrado. */
+  onCrear: (titulo: string, destino: DestinoDeTarea) => Promise<boolean>;
+}): JSX.Element {
+  const [titulo, setTitulo] = useState('');
+  const [donde, setDonde] = useState('');
+  const [dia, setDia] = useState(diaLocal());
+  const [guardando, setGuardando] = useState(false);
+  const vale = titulo.trim() !== '' && (donde !== '' || /^\d{4}-\d{2}-\d{2}$/.test(dia));
+  const crear = async () => {
+    if (!vale || guardando) return;
+    setGuardando(true);
+    const hecha = await onCrear(titulo.trim(), donde ? { cuaderno: donde } : { dia });
+    if (hecha) onClose();
+    else setGuardando(false);
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('tasks.add')}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" form="notes-nueva-tarea" disabled={!vale || guardando}>
+            {t('capture.add')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="notes-nueva-tarea"
+        class="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void crear();
+        }}
+      >
+        <FieldGroup label={t('note.newTodo')} htmlFor="notes-nueva-tarea-titulo">
+          <Input
+            id="notes-nueva-tarea-titulo"
+            value={titulo}
+            maxLength={MAX_TITULO_TAREA}
+            autocomplete="off"
+            onInput={(e) => setTitulo(e.currentTarget.value)}
+          />
+        </FieldGroup>
+        <FieldGroup label={t('tasks.where')} htmlFor="notes-nueva-tarea-donde">
+          <Select
+            id="notes-nueva-tarea-donde"
+            value={donde}
+            onChange={(e) => setDonde(e.currentTarget.value)}
+          >
+            <option value="">{t('tasks.inDay')}</option>
+            {cuadernos.map((nb) => (
+              <option key={nb.id} value={nb.id}>
+                {nb.title || t('notebook.untitled')}
+              </option>
+            ))}
+          </Select>
+        </FieldGroup>
+        {donde === '' ? (
+          <FieldGroup label={t('task.postponeDate')} htmlFor="notes-nueva-tarea-dia">
+            <Input
+              id="notes-nueva-tarea-dia"
+              type="date"
+              value={dia}
+              onInput={(e) => setDia(e.currentTarget.value)}
+            />
+          </FieldGroup>
+        ) : null}
+      </form>
     </Modal>
   );
 }

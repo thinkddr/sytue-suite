@@ -113,6 +113,8 @@ export const lt: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'paskutinis organizacijos administratorius',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms to nepatvirtino; niekas nepakeista, bandykite dar kartą, kai Rooms vėl veiks',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue užblokavo šią paskyrą; atblokuoti ją gali tik Sytue',
   'gestion.lote.codigo.error': 'netikėta klaida; bandykite dar kartą',
   'gestion.lote.seleccionarVisibles': 'Pasirinkti visus matomus ({count})',
   'gestion.lote.recortado':

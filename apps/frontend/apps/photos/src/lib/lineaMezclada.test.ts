@@ -60,7 +60,7 @@ test('junta por fecha y espera a que el servidor llegue hasta las más antiguas'
 });
 
 test('con un año elegido o una búsqueda', () => {
-  expect(mezclarLinea(servidor, cifradas, { fin: true, anyo: 2025 }).map((e) => e.id)).toEqual([
+  expect(mezclarLinea(servidor, cifradas, { fin: true, desde: '2025' }).map((e) => e.id)).toEqual([
     's1',
     'c2',
     's2',
@@ -69,4 +69,13 @@ test('con un año elegido o una búsqueda', () => {
   expect(
     mezclarLinea(servidor, [cifradas[2]!], { fin: false, busqueda: true }).map((e) => e.id),
   ).toEqual(['c3', 's1', 's2']);
+});
+
+test('con un mes o un día elegidos, nada posterior', () => {
+  const ids = (desde: string) =>
+    mezclarLinea(servidor, cifradas, { fin: true, desde }).map((e) => e.id);
+  expect(ids('2026-08')).toEqual(['c1', 's1', 'c2', 's2', 'c3']);
+  expect(ids('2026-07')).toEqual(['s1', 'c2', 's2', 'c3']);
+  expect(ids('2025-12-01')).toEqual(['s1', 'c2', 's2', 'c3']);
+  expect(ids('2025-11-30')).toEqual(['s1', 's2', 'c3']);
 });

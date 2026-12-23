@@ -23,6 +23,8 @@ export function atajosDeNotepads(t: T, tags: readonly Tag[], mac?: boolean): Gru
       atajos: [
         { teclas: ['n'], descripcion: t('note.new') },
         { teclas: k('Ctrl+P', 'Ctrl+O'), descripcion: t('quickOpen.title') },
+        { teclas: ['Alt+Shift+←'], descripcion: t('nav.back') },
+        { teclas: ['Alt+Shift+→'], descripcion: t('nav.forward') },
         { teclas: ['Alt+↑', 'Alt+↓', 'Alt+←', 'Alt+→'], descripcion: t('shortcuts.moveNote') },
         { teclas: ['Esc'], descripcion: t('shortcuts.deselect') },
         { teclas: k('Ctrl+Z'), descripcion: t('history.undo') },

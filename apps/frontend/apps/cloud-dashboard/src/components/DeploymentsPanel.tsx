@@ -29,6 +29,8 @@ import {
   EmptyState,
   SectionHeader,
   cx,
+  useSondeo,
+  useUltimo,
 } from '@sytue/ui';
 import type { BadgeTone } from '@sytue/ui';
 import { formatNumber, type Locale } from '@sytue/i18n';
@@ -41,12 +43,19 @@ import {
   accionDisponible,
   commitValido,
   filtrarDespliegues,
+  hayEnCurso,
   metricasDeEntrega,
+  peticionDeReintento,
+  recienTerminados,
   refValida,
 } from '../lib/despliegues.js';
 import { postBff, notifyDemoIfNeeded, BffError } from '../lib/bff-client.js';
 import { r } from '../lib/rutas.js';
+import CambiosProduccion from './CambiosProduccion.js';
 import DemoBanner from './DemoBanner.js';
+
+/** Cada cuánto se consulta mientras algo compila. Una compilación dura minutos. */
+const SONDEO_MS = 5000;
 
 // Tinte del icono de estado por tono semántico (mismo vocabulario que Badge):
 // comunica running/listo/error también por color de superficie, no solo el badge.
@@ -78,6 +87,7 @@ function DeploymentRow({
   onPromote,
   onCancel,
   onRollback,
+  onRetry,
   busyId,
   t,
   locale,
@@ -88,6 +98,7 @@ function DeploymentRow({
   onPromote: (d: Deployment) => void;
   onCancel: (d: Deployment) => void;
   onRollback: (d: Deployment) => void;
+  onRetry: (d: Deployment) => void;
   busyId: string | null;
   t: T;
   locale: Locale;
@@ -97,6 +108,7 @@ function DeploymentRow({
   // Con producción congelada, publicar una preview es un despliegue nuevo y se
   // para; el rollback sigue: es la salida de emergencia.
   const verbo = accion === 'promote' && frozen ? null : accion;
+  const reintentable = peticionDeReintento(d) !== null && !(frozen && d.target === 'production');
   // Sin push no hay mensaje de commit (redeploy, rollback, plantilla, BYO).
   const titulo = d.commitMessage || t('deployments.noMessage');
   const tone = deployStatusTone[d.status];
@@ -163,6 +175,19 @@ function DeploymentRow({
         {d.status === 'building' ? (
           <Button variant="ghost" size="sm" loading={busy} onClick={() => onCancel(d)}>
             {t('deployments.cancel')}
+          </Button>
+        ) : null}
+        {/* El mismo commit otra vez, desde su fila: un fallo de red al compilar
+            obligaba a copiar el SHA y abrir «Desplegar una rama». */}
+        {reintentable ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={busy}
+            aria-label={t('deployments.retry.aria', { sha: d.commitSha })}
+            onClick={() => onRetry(d)}
+          >
+            {t('common.tryAgain')}
           </Button>
         ) : null}
         {/* El menú solo existe cuando hay algo accionable (accionDisponible): una
@@ -256,6 +281,8 @@ function DeliveryStats({ items, t, locale }: { items: Deployment[]; t: T; locale
 
 interface Props {
   project: string;
+  /** Dirección del repositorio, para enlazar los commits. */
+  repoUrl?: string | undefined;
   deployments: Deployment[];
   live: boolean;
   /** Si la producción está congelada (y por qué). */
@@ -292,6 +319,7 @@ function statusOf(err: unknown): number {
 
 function DeploymentsInner({
   project,
+  repoUrl,
   deployments,
   live: initialLive,
   freeze: initialFreeze,
@@ -319,6 +347,59 @@ function DeploymentsInner({
   const previews = useMemo(() => visibles.filter((d) => d.target === 'preview'), [visibles]);
   const filtrando = q.trim() !== '' || estado !== '';
 
+  // --- Seguimiento en vivo ------------------------------------------------
+  /** Lo que pinta la lista ahora, para saber qué ha terminado al llegar la siguiente. */
+  const enPantalla = useUltimo(items);
+  const [sinNoticias, setSinNoticias] = useState(false);
+  /** Si se pidió un aviso del navegador. En memoria: vale para esta espera, no para siempre. */
+  const [avisar, setAvisar] = useState(false);
+
+  /** Trae el historial del servidor. Un fallo no borra lo que hay: lo dice y se repite. */
+  async function refrescar(): Promise<void> {
+    try {
+      const res = await fetch(`/api/deployments?list=1&project=${encodeURIComponent(project)}`);
+      if (!res.ok) throw new Error(`bff_${res.status}`);
+      const body = (await res.json()) as { live: boolean; deployments: Deployment[] };
+      if (!body.live) return;
+      const acabados = recienTerminados(enPantalla.current, body.deployments);
+      setItems(body.deployments);
+      setSinNoticias(false);
+      // Lo cancelado no se anuncia: quien lo canceló ya lo sabe, y no es un fallo.
+      for (const d of acabados) if (d.status !== 'canceled') anunciar(d);
+      if (acabados.length > 0 && !hayEnCurso(body.deployments)) setAvisar(false);
+    } catch {
+      setSinNoticias(true);
+    }
+  }
+
+  function anunciar(d: Deployment) {
+    const bien = d.status === 'ready' || d.status === 'retired';
+    const title = t(bien ? 'deployments.finished.ok' : 'deployments.finished.error', {
+      sha: d.commitSha || d.branch,
+    });
+    toast.notify({ tone: bien ? 'success' : 'danger', title });
+    if (!avisar) return;
+    try {
+      new Notification(`${project}: ${title}`, { body: d.commitMessage, tag: d.id });
+    } catch {
+      // Algunos navegadores de móvil no dejan crear avisos desde la página: queda el toast.
+    }
+  }
+
+  /** El permiso se pide AQUÍ, al pulsar, y no al abrir la pantalla. */
+  async function pedirAviso() {
+    const permiso =
+      typeof Notification === 'undefined'
+        ? 'denied'
+        : await Notification.requestPermission().catch(() => 'denied' as const);
+    if (permiso === 'granted') setAvisar(true);
+    else toast.notify({ tone: 'danger', title: t('deployments.notify.denied') });
+  }
+
+  const compilando = initialLive && hayEnCurso(items);
+  // `useSondeo` se para solo con la pestaña oculta y consulta al volver.
+  useSondeo(() => void refrescar(), SONDEO_MS, compilando);
+
   /** Toast de un fallo de producción: dice «congelada» si es eso lo que pasó. */
   function failToast(err: unknown, title: string) {
     if (codeOf(err) === 'deploy_frozen') {
@@ -337,9 +418,8 @@ function DeploymentsInner({
   // POST /deployments/{id}/rollback; si no hay backend vivo responde live=false y
   // el cambio queda en demostración (misma degradación que el resto del dashboard).
   /**
-   * Para un despliegue en curso. El estado pasa a 'error' en la lista porque es lo que
-   * devolverá el control-plane: un despliegue cancelado no llegó a producción, y
-   * pintarlo de otro modo diría que sí.
+   * Para un despliegue en curso. En la lista queda «cancelado», que es lo que devuelve el
+   * control-plane: pintarlo como fallido decía que algo se había roto.
    */
   async function cancelInFlight(target: Deployment) {
     setBusyId(target.id);
@@ -349,7 +429,7 @@ function DeploymentsInner({
         cancel: true,
       });
       setItems((prev) =>
-        prev.map((d) => (d.id === target.id ? { ...d, status: 'error' as const } : d)),
+        prev.map((d) => (d.id === target.id ? { ...d, status: 'canceled' as const } : d)),
       );
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({ tone: 'success', title: t('deployments.canceled') });
@@ -412,9 +492,10 @@ function DeploymentsInner({
 
   /**
    * Encola un despliegue de producción: el de siempre (rama de producción) o, con
-   * `ref`, el de una rama/etiqueta o commit concretos.
+   * `ref`, el de una rama/etiqueta o commit concretos. Con `pr` se repite la preview de
+   * esa solicitud, que es lo único de aquí que no va a producción.
    */
-  async function redeploy(ref?: { ref?: string; commit?: string }): Promise<boolean> {
+  async function redeploy(ref?: { ref?: string; commit?: string; pr?: number }): Promise<boolean> {
     setRedeployBusy(true);
     // Inserción optimista: la acción primaria produce un cambio visible en el
     // acto (una fila 'building' arriba). Con backend vivo el control-plane la
@@ -424,7 +505,8 @@ function DeploymentsInner({
       id: crypto.randomUUID(),
       project,
       status: 'building',
-      target: 'production',
+      target: ref?.pr ? 'preview' : 'production',
+      ...(ref?.pr ? { pr: ref.pr } : {}),
       branch: ref?.ref || src?.branch || 'main',
       commitSha: ref?.commit ? ref.commit.slice(0, 7) : ref?.ref ? '' : (src?.commitSha ?? ''),
       // `||`, no `??`: un deployment que no viene de un push trae la cadena
@@ -442,7 +524,10 @@ function DeploymentsInner({
         project,
         ...(ref?.ref ? { ref: ref.ref } : {}),
         ...(ref?.commit ? { commit: ref.commit } : {}),
+        ...(ref?.pr ? { pr: ref.pr } : {}),
       });
+      // La fila de mentira se cambia por la de verdad, que ya tiene id y registro.
+      if (res.live) await refrescar();
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({
         tone: 'success',
@@ -458,6 +543,14 @@ function DeploymentsInner({
     } finally {
       setRedeployBusy(false);
     }
+  }
+
+  async function reintentar(d: Deployment) {
+    const pedido = peticionDeReintento(d);
+    if (!pedido) return;
+    setBusyId(d.id);
+    await redeploy(pedido);
+    setBusyId(null);
   }
 
   async function submitRef(e: Event) {
@@ -564,6 +657,7 @@ function DeploymentsInner({
                 onPromote={(x) => void applyToProduction(x, 'promote')}
                 onRollback={(x) => void applyToProduction(x, 'rollback')}
                 onCancel={(x) => void cancelInFlight(x)}
+                onRetry={(x) => void reintentar(x)}
                 busyId={busyId}
                 t={t}
                 locale={locale}
@@ -637,7 +731,28 @@ function DeploymentsInner({
           </InlineHelp>
         ) : null}
 
+        {compilando ? (
+          <div class="mb-4 flex flex-wrap items-center gap-3">
+            <p class="text-text-muted text-sm" role="status">
+              {sinNoticias ? t('deployments.live.fail') : t('deployments.live')}
+            </p>
+            {avisar ? (
+              <p class="text-text-muted text-sm">{t('deployments.notify.waiting')}</p>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon={<Icon name="bell" size={16} />}
+                onClick={() => void pedirAviso()}
+              >
+                {t('deployments.notify.on')}
+              </Button>
+            )}
+          </div>
+        ) : null}
+
         <DeliveryStats items={items} t={t} locale={locale} />
+        <CambiosProduccion items={items} repoUrl={repoUrl ?? ''} t={t} locale={locale} />
 
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <Input

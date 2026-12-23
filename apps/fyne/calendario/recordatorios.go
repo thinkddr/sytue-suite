@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -70,6 +71,7 @@ func (a *App) sondearRecordatorios(vida context.Context) {
 	for {
 		ctx, parar := context.WithTimeout(vida, plazo)
 		lista, err := a.Cal.Reminders(ctx)
+		a.buscarReuniones(ctx, lista)
 		parar()
 		a.enUI(func() { a.llegaronRecordatorios(lista, err) })
 		if err != nil {
@@ -85,6 +87,36 @@ func (a *App) sondearRecordatorios(vida context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// buscarReuniones pregunta por el enlace de la reunión de cada recordatorio: el aviso dice
+// de qué evento es, no si tiene videollamada. Una vez por evento, y se recuerda. Si no se
+// sabe, el recordatorio sale como siempre, sin «Unirse».
+func (a *App) buscarReuniones(ctx context.Context, lista []api.Reminder) {
+	var faltan []string
+	for _, r := range lista {
+		if _, ya := a.recReuniones.Load(r.EventID); !ya && r.EventID != "" && !slices.Contains(faltan, r.EventID) {
+			faltan = append(faltan, r.EventID)
+		}
+	}
+	ui.EnTandas(faltan, func(id string) error {
+		ev, err := a.Cal.GetEvent(ctx, id)
+		if err == nil {
+			a.recReuniones.Store(id, strings.TrimSpace(ev.ConferenceURL))
+		}
+		return err
+	}, ui.EnParalelo)
+}
+
+// unirseDesde es entrar en la reunión de un recordatorio; nil si no tiene, o no hay con qué
+// abrirla.
+func (a *App) unirseDesde(r api.Reminder) func() {
+	v, _ := a.recReuniones.Load(r.EventID)
+	enlace, _ := v.(string)
+	if enlace == "" || a.AbrirEnlace == nil {
+		return nil
+	}
+	return func() { a.AbrirEnlace(enlace) }
 }
 
 // llegaronRecordatorios aplica una ronda del sondeo: quita los descartados, anuncia los
@@ -135,10 +167,14 @@ func (a *App) anunciar(lista []api.Reminder) {
 		}
 		cuerpo := a.P.t("reminders.body", nil)
 		if !r.DTStart.IsZero() {
-			cuerpo = a.P.t("reminders.bodyAt", i18n.Vars{"time": i18n.FormatTimeDigits(a.P.locale(), r.DTStart.In(a.P.zona()))})
+			cuerpo = a.P.t("reminders.bodyAt", i18n.Vars{"time": textoHora(a.P.locale(), r.DTStart.In(a.P.zona()))})
 		}
 		aviso := ui.NuevoAviso(ui.AvisoInfo, titulo, cuerpo)
 		aviso.RotuloAccion, aviso.AlPulsarAccion = a.P.t("reminders.view", nil), func() { a.saltarA(r) }
+		if unirse := a.unirseDesde(r); unirse != nil {
+			// Con videollamada, a su hora lo que se quiere es entrar, no ver el día.
+			aviso.RotuloAccion, aviso.AlPulsarAccion = a.P.t("popover.join", nil), unirse
+		}
 		a.avisos.Notificar(aviso)
 	}
 	if len(anunciados) > topeAnunciados {
@@ -226,11 +262,12 @@ func (a *App) posponer(r api.Reminder, minutos int) {
 				ctx, parar := context.WithTimeout(vida, plazo)
 				defer parar()
 				lista, err := a.Cal.Reminders(ctx)
+				a.buscarReuniones(ctx, lista)
 				a.enUI(func() { a.llegaronRecordatorios(lista, err) })
 			})
 			return
 		}
-		titulo := a.P.t("reminders.snoozed", i18n.Vars{"time": i18n.FormatTimeDigits(a.P.locale(), vuelve.In(a.P.zona()))})
+		titulo := a.P.t("reminders.snoozed", i18n.Vars{"time": textoHora(a.P.locale(), vuelve.In(a.P.zona()))})
 		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, titulo, ""))
 	})
 }
@@ -322,6 +359,9 @@ func (p *Pantalla) listaRecordatorios(cargando, fallo bool, saltar, descartar fu
 			if p.alternarRec != nil && p.posponerRec != nil {
 				f.ponerPosponer(p, r, p.recPosponiendo == r.ID)
 			}
+			if p.unirseRec != nil {
+				f.ponerUnirse(p, r, p.unirseRec(r))
+			}
 			filas = append(filas, f)
 		}
 		col := container.New(ui.Columna{}, filas...)
@@ -369,6 +409,12 @@ func (m *altoMaximo) MinSize([]fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(s.Width, min(s.Height, m.Alto))
 }
 
+// AltoCon es el alto a ese ancho, hasta el tope: una fecha que baja de línea alarga su
+// fila, y el mínimo no lo sabe hasta que la fila se ha colocado una vez.
+func (m *altoMaximo) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
+	return min(ui.AltoA(m.Hijo, ancho), m.Alto)
+}
+
 func (m *altoMaximo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(t)
@@ -384,16 +430,23 @@ func (p *Pantalla) cuandoRecordatorio(t time.Time) string {
 	if esHoy(t) {
 		dia = p.t("reminders.today", nil)
 	}
-	return p.t("reminders.when", i18n.Vars{"day": dia, "time": i18n.FormatTimeDigits(p.locale(), t)})
+	return p.t("reminders.when", i18n.Vars{"day": dia, "time": textoHora(p.locale(), t)})
 }
 
 // filaRecordatorio es un `<li>` de la lista.
 type filaRecordatorio struct {
 	widget.BaseWidget
-	titulo, cuando *canvas.Text
-	aspa           *ui.Boton
+	titulo *canvas.Text
+	// cuando es la fecha: un `block` que parte en dos líneas si no cabe junto al reloj y
+	// el aspa (`min-w-0 flex-1`), en vez de pasar por debajo de ellos.
+	cuando *ui.Parrafo
+	// ancho es el último con el que se colocó: el mínimo no lo recibe.
+	ancho float32
+	aspa  *ui.Boton
 	// reloj abre «Posponer»; opciones son sus botones, debajo del título (nil cerradas).
-	reloj       *ui.Boton
+	reloj *ui.Boton
+	// unirse entra en la reunión del evento; nil si no tiene.
+	unirse      *ui.Boton
 	opciones    fyne.CanvasObject
 	filete      *canvas.Rectangle
 	fondo       *canvas.Rectangle
@@ -419,7 +472,7 @@ func (p *Pantalla) nuevaFilaRecordatorio(r api.Reminder, filete bool, saltar, de
 	}
 	f := &filaRecordatorio{
 		titulo:      ui.Texto(titulo, tema.TextoSM, ui.Medio, tema.Color("text", v)),
-		cuando:      ui.Texto(p.cuandoRecordatorio(r.DTStart), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		cuando:      ui.NuevoParrafo(p.cuandoRecordatorio(r.DTStart), tema.TextoXS, ui.Normal, "text-subtle", v),
 		aspa:        botonAspa(p.t("reminders.dismiss", i18n.Vars{"title": nombre}), descartar),
 		filete:      canvas.NewRectangle(tema.Color("border", v)),
 		fondo:       canvas.NewRectangle(color.NRGBA{}),
@@ -452,6 +505,20 @@ func (f *filaRecordatorio) ponerPosponer(p *Pantalla, r api.Reminder, abiertas b
 	f.opciones = container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, hijos...)
 }
 
+// ponerUnirse añade el botón de la cámara, que entra en la reunión.
+func (f *filaRecordatorio) ponerUnirse(p *Pantalla, r api.Reminder, entrar func()) {
+	if entrar == nil {
+		return
+	}
+	nombre := r.Summary
+	if nombre == "" {
+		nombre = p.t("event.untitled", nil)
+	}
+	f.unirse = ui.NuevoBoton("", entrar).Con(ui.Primario, ui.TallaSM)
+	f.unirse.SoloIcono, f.unirse.Icono, f.unirse.TamIcono = true, iconos.Video, 16
+	f.unirse.Rotulo = p.t("popover.join", nil) + ": " + nombre
+}
+
 func (f *filaRecordatorio) Tapped(*fyne.PointEvent) {
 	if f.alPulsar != nil {
 		f.alPulsar()
@@ -462,12 +529,36 @@ func (f *filaRecordatorio) MouseMoved(*desktop.MouseEvent) {}
 func (f *filaRecordatorio) MouseOut()                      { f.encima = false; f.Refresh() }
 func (f *filaRecordatorio) AccessibilityLabel() string     { return f.tituloTexto }
 
-func (f *filaRecordatorio) MinSize() fyne.Size {
-	alto := 2*espacio2p5 + max(tema.TextoSM.Linea+tema.TextoXS.Linea, espacio0p5+f.aspa.MinSize().Height)
+func (f *filaRecordatorio) MinSize() fyne.Size { return fyne.NewSize(0, f.AltoPara(f.ancho)) }
+
+// AltoPara es el alto a ese ancho: la fecha puede ocupar dos líneas. Lo pregunta `AltoA`.
+func (f *filaRecordatorio) AltoPara(ancho float32) float32 {
+	alto := 2*espacio2p5 + f.altoTexto(ancho)
 	if f.opciones != nil {
 		alto += espacio2 + f.opciones.MinSize().Height
 	}
-	return fyne.NewSize(0, alto)
+	return alto
+}
+
+// cabe es el ancho del texto: lo que dejan el aspa y, si están, el reloj y «Unirse», cada
+// uno con su `gap-2`. Es el mismo que reparte Layout, y el alto lo usa para la fecha.
+func (f *filaRecordatorio) cabe(ancho float32) float32 {
+	cabe := ancho - 2*espacio3 - f.aspa.MinSize().Width - espacio2
+	for _, b := range []*ui.Boton{f.reloj, f.unirse} {
+		if b != nil {
+			cabe -= b.MinSize().Width + espacio2
+		}
+	}
+	return max(cabe, 0)
+}
+
+// altoTexto es el del título y la fecha, o el de los botones si es mayor.
+func (f *filaRecordatorio) altoTexto(ancho float32) float32 {
+	fecha := tema.TextoXS.Linea
+	if ancho > 0 {
+		fecha = max(ui.AltoParrafo(f.cuando, f.cabe(ancho)), fecha)
+	}
+	return max(tema.TextoSM.Linea+fecha, espacio0p5+f.aspa.MinSize().Height)
 }
 
 func (f *filaRecordatorio) CreateRenderer() fyne.WidgetRenderer {
@@ -484,6 +575,9 @@ func (r *filaRecRenderer) Objects() []fyne.CanvasObject {
 	if r.f.reloj != nil {
 		objs = append(objs, r.f.reloj)
 	}
+	if r.f.unirse != nil {
+		objs = append(objs, r.f.unirse)
+	}
 	if r.f.opciones != nil {
 		objs = append(objs, r.f.opciones)
 	}
@@ -493,27 +587,34 @@ func (r *filaRecRenderer) Destroy() {}
 
 func (r *filaRecRenderer) Layout(t fyne.Size) {
 	f := r.f
+	f.ancho = t.Width
 	f.fondo.Resize(t)
 	f.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	a := f.aspa.MinSize()
 	f.aspa.Move(fyne.NewPos(t.Width-espacio3-a.Width, espacio2p5+espacio0p5))
 	f.aspa.Resize(a)
-	cabe := max(t.Width-2*espacio3-a.Width-espacio2, 0)
-	if f.reloj != nil {
-		// El reloj a la izquierda del aspa, con el mismo `gap-2`.
-		rl := f.reloj.MinSize()
-		f.reloj.Move(fyne.NewPos(t.Width-espacio3-a.Width-espacio2-rl.Width, espacio2p5+espacio0p5))
-		f.reloj.Resize(rl)
-		cabe = max(cabe-rl.Width-espacio2, 0)
+	// El reloj a la izquierda del aspa y «Unirse» a la del reloj, con el mismo `gap-2`.
+	x := t.Width - espacio3 - a.Width - espacio2
+	for _, b := range []*ui.Boton{f.reloj, f.unirse} {
+		if b == nil {
+			continue
+		}
+		m := b.MinSize()
+		x -= m.Width
+		b.Move(fyne.NewPos(x, espacio2p5+espacio0p5))
+		b.Resize(m)
+		x -= espacio2
 	}
+	cabe := f.cabe(t.Width)
 	if f.opciones != nil {
-		y := espacio2p5 + max(tema.TextoSM.Linea+tema.TextoXS.Linea, espacio0p5+a.Height) + espacio2
+		y := espacio2p5 + f.altoTexto(t.Width) + espacio2
 		f.opciones.Move(fyne.NewPos(espacio3, y))
 		f.opciones.Resize(fyne.NewSize(max(t.Width-2*espacio3, 0), f.opciones.MinSize().Height))
 	}
 	ui.Truncar(f.titulo, f.tituloTexto, tema.TextoSM, ui.Medio, cabe)
 	ui.ColocarTexto(f.titulo, tema.TextoSM, espacio3, espacio2p5)
-	ui.ColocarTexto(f.cuando, tema.TextoXS, espacio3, espacio2p5+tema.TextoSM.Linea)
+	f.cuando.Move(fyne.NewPos(espacio3, espacio2p5+tema.TextoSM.Linea))
+	f.cuando.Resize(fyne.NewSize(cabe, ui.AltoParrafo(f.cuando, cabe)))
 }
 
 func (r *filaRecRenderer) Refresh() {

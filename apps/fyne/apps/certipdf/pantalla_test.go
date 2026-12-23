@@ -133,7 +133,7 @@ func TestLasClavesDeLaPantallaExistenEnElCatalogo(t *testing.T) {
 		pedidas[c.Clave] = true
 	}
 	for _, c := range []string{
-		"pdf.menu.organize", "pdf.menu.tools", "pdf.menu.stamp",
+		"pdf.menu.organize", "pdf.menu.portfolio", "pdf.menu.tools", "pdf.menu.stamp",
 		"pdf.menu.compare", "pdf.menu.versions", "pdf.menu.protect", "pdf.menu.sign",
 		"pdf.menu.download", "pdf.menu.print", "pdf.blocked.print",
 		"pdf.download.done", "pdf.download.failed",
@@ -145,6 +145,9 @@ func TestLasClavesDeLaPantallaExistenEnElCatalogo(t *testing.T) {
 	}
 	// Y las de los errores que se traducen, entre ellos los del certificado.
 	for _, c := range erroresPDF {
+		pedidas[c] = true
+	}
+	for _, c := range requisitosDelCampo {
 		pedidas[c] = true
 	}
 
@@ -172,10 +175,10 @@ func TestLaCintaEsLaDeLaWeb(t *testing.T) {
 
 	// `EN_PESTANA` de `Barra.tsx`, tal cual.
 	quiero := map[PestanaCinta][]Herramienta{
-		PestInicio:     {Mano, Resaltar, Subrayar, Tachar, Nota},
-		PestAnotar:     {Lapiz, Rectangulo, Elipse, Linea, Flecha, Medida, TextoLibre, Sello},
+		PestInicio:     {Mano, Resaltar, Subrayar, Ondular, Tachar, Reemplazar, Insertar, Nota},
+		PestAnotar:     {Lapiz, Goma, Rectangulo, Elipse, Linea, Flecha, Polilinea, Poligono, Nube, TextoLibre, Llamada, Sello, AdjuntoEnPagina, Enlazar, PonerMultimedia},
 		PestFormulario: {CampoNuevo, Recorte},
-		PestOrganizar:  nil,
+		PestOrganizar:  {EditarTexto, EditarImagenes, EditarObjetos},
 		PestFirmar:     {Censura},
 		PestVer:        nil,
 	}
@@ -188,7 +191,7 @@ func TestLaCintaEsLaDeLaWeb(t *testing.T) {
 	// Toda herramienta de la tabla tiene que estar EN alguna pestaña: una que no esté
 	// no se puede elegir, y su fila en `herramientas` engaña al siguiente que la lea.
 	for _, h := range herramientas {
-		en := false
+		en := slices.Contains(medir, h.id) || esMarca(h.id) // con su grupo: en «Anotar» y en «Formulario»
 		for _, hs := range enPestana {
 			if slices.Contains(hs, h.id) {
 				en = true

@@ -390,11 +390,17 @@ func (l *Libro) tablasResolubles() []tablaResoluble {
 // ResolverParaResaltar es el `resolveStructuredRect` del lienzo: resuelve una
 // estructurada desde la celda ancla para enseñarla en la rejilla.
 func (l *Libro) ResolverParaResaltar(ancla Celda) formula.ResolutorEstructurada {
+	return l.tablasDesde(l.f.activa, ancla)
+}
+
+// tablasDesde resuelve las estructuradas de una fórmula que está en `aqui` de la hoja i.
+func (l *Libro) tablasDesde(i int, aqui Celda) formula.ResolutorEstructurada {
 	if len(l.tablasResolubles()) == 0 {
 		return nil
 	}
+	hoja := l.f.hojas[i].nombre
 	return func(q formula.TableQuery) (string, formula.Rect, bool) {
-		rr, err := resolverEstructurada(l.tablasResolubles(), q, formula.Here{Sheet: l.Hoja(), Col: ancla.C, Row: ancla.F})
+		rr, err := resolverEstructurada(l.tablasResolubles(), q, formula.Here{Sheet: hoja, Col: aqui.C, Row: aqui.F})
 		if err != "" || rr == nil {
 			return "", formula.Rect{}, false
 		}

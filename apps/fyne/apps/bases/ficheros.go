@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -239,7 +240,7 @@ func (p *Pantalla) descargarAdjunto(r api.BasesRecord, a api.BasesAttachment, av
 // campoDeAdjuntos es el primer campo de adjuntos de la tabla, al que va lo soltado
 // sobre la ficha.
 func (f *fichaRegistro) campoDeAdjuntos() (api.BasesField, bool) {
-	for _, c := range f.b.Campos {
+	for _, c := range f.campos {
 		if c.Kind == api.BasesKindAttachment {
 			return c, true
 		}
@@ -333,7 +334,7 @@ func (f *fichaRegistro) grupoAdjuntos(c api.BasesField, v tema.Variante, ancho f
 	if f.avisoAdjuntos != "" {
 		filas = append(filas, ui.NuevoParrafo(f.avisoAdjuntos, tema.TextoSM, ui.Normal, "text-muted", v).A(ancho))
 	}
-	return ui.GrupoCampo(c.Name, false, container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...), ayuda, "")
+	return campoConAyuda(c.Name, false, container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...), ayuda, ancho)
 }
 
 // ---- Importar un CSV ----
@@ -402,5 +403,103 @@ func (p *Pantalla) dialogoImportar(ruta string) {
 	nombre.AlCambiar(func(string) { ajustar() })
 	d.Foco = nombre
 	ajustar()
+	d.Mostrar(p.ventana.Canvas())
+}
+
+// ---- Añadir un CSV a la tabla abierta ----
+
+// dialogoAnadirCSV pide el fichero al sistema y abre el diálogo con él.
+func (p *Pantalla) dialogoAnadirCSV() {
+	p.Elegir(func(rutas []string) {
+		if len(rutas) > 0 && p.abierta != nil && p.abierta.rejilla != nil {
+			p.anadirDesdeCSV(rutas[0])
+		}
+	})
+}
+
+// anadirDesdeCSV es DialogoAnadirCsv: qué columna del fichero va a cada campo (la que se
+// llama igual, de entrada), cuántos registros salen y «Añadir».
+func (p *Pantalla) anadirDesdeCSV(ruta string) {
+	b := p.abierta
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	ancho := p.anchoDialogo(560)
+	var hoja hojaCsv
+	fallo := ""
+	texto, err := leerConTope(ruta, api.MaxBytesCSVBases)
+	if err == nil {
+		var ok bool
+		if hoja, ok = leerCsv(string(texto)); !ok || len(hoja.filas) == 0 {
+			fallo = p.t("append.unreadable")
+		} else if len(hoja.filas) > maxFilasAnadidas {
+			fallo = p.t("append.tooMany", i18n.Vars{"max": maxFilasAnadidas})
+		}
+	} else if fallo = p.t("append.unreadable"); errors.Is(err, errDemasiadoGrande) {
+		fallo = p.t("import.tooBig")
+	}
+	campos := camposDeCsv(b.Campos)
+	parejas := emparejar(b.Campos, hoja.cabecera)
+	columnas := append(make([]string, 0, 1+len(hoja.cabecera)), p.t("view.none"))
+	for i, x := range hoja.cabecera {
+		if x == "" {
+			x = "#" + strconv.Itoa(i+1)
+		}
+		columnas = append(columnas, x)
+	}
+	var nuevos []map[string]any
+	var d *ui.Dialogo
+	var anadir *ui.Boton
+	recuento := ui.NuevoParrafo("", tema.TextoSM, ui.Normal, "text-muted", v).A(ancho)
+	contar := func() {
+		var saltados int
+		nuevos, saltados = registrosDeCsv(b.Campos, parejas, hoja.filas)
+		recuento.Texto = p.t("append.count", i18n.Vars{"n": len(nuevos)})
+		if saltados > 0 {
+			recuento.Texto = juntar(recuento.Texto, p.t("append.skipped", i18n.Vars{"n": saltados}))
+		}
+		recuento.Refresh()
+		if anadir != nil {
+			anadir.Inerte = fallo != "" || len(nuevos) == 0
+			anadir.Refresh()
+			d.Recolocar() // la cuenta puede pasar a dos líneas
+		}
+	}
+	hijos := []fyne.CanvasObject{
+		ui.NuevoParrafo(p.t("append.help"), tema.TextoSM, ui.Normal, "text-muted", v).A(ancho),
+		ui.GrupoCampo(p.t("import.file"), false, ui.NuevoRotulo(filepath.Base(ruta), tema.TextoSM, ui.Normal, "text"), "", ""),
+	}
+	if fallo != "" {
+		hijos = append(hijos, alerta(fallo, v))
+	} else {
+		contar()
+		hijos = append(hijos, ui.NuevoRotulo(p.t("append.match"), tema.TextoSM, ui.SemiNegrita, "text"))
+		for _, c := range campos {
+			s := ui.NuevoSelector(columnas, func(i int) {
+				parejas = conEntrada(parejas, c.ID, i-1, i > 0)
+				contar()
+			})
+			s.Rotulo = c.Name
+			if i, hay := parejas[c.ID]; hay {
+				s.Elegida = i + 1
+			}
+			hijos = append(hijos, ui.GrupoCampo(c.Name, false, s, "", ""))
+		}
+		hijos = append(hijos, recuento)
+	}
+	titulo := p.t("append.open")
+	if t := b.tabla(); t != nil {
+		titulo += " · " + t.Name
+	}
+	d, anadir = p.dialogo(titulo, container.New(ui.Columna{Hueco: tema.Espacio(4)}, hijos...), p.t("append.open"), func() {
+		if fallo != "" || len(nuevos) == 0 {
+			return
+		}
+		d.Cerrar()
+		p.crearVarios(nuevos, func(r resultadoLote) {
+			if b.Aviso == "" {
+				b.Aviso = p.t("append.done", i18n.Vars{"n": r.hechas})
+			}
+		})
+	})
+	contar()
 	d.Mostrar(p.ventana.Canvas())
 }

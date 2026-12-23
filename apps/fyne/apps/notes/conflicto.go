@@ -277,8 +277,7 @@ func versionEnCaja(rotulo, titulo, html, vacia string, v tema.Variante) fyne.Can
 	dentro := container.New(ui.Columna{Hueco: tema.Espacio(1)},
 		ui.NuevoParrafo(rotulo, tema.TextoXS, ui.SemiNegrita, "text-subtle", v),
 		ui.NuevoParrafo(extractoConflicto(titulo, html, vacia), tema.TextoSM, ui.Normal, "text", v))
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: g, Der: g, Arr: g, Abj: g}, dentro))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(g, g), dentro)
 }
 
 // cerrarConflicto retira el diálogo. En el hilo de la interfaz.

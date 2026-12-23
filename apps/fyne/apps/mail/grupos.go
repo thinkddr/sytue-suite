@@ -33,6 +33,8 @@ const (
 	GrupoEstaSemana
 	GrupoEsteMes
 	GrupoAnteriores
+	// GrupoFijadas no es una fecha: son las fijadas, que van delante de todos.
+	GrupoFijadas
 )
 
 // rotuloGrupoFecha es `ROTULO_GRUPO_FECHA` de MessageList.tsx.
@@ -42,6 +44,7 @@ var rotuloGrupoFecha = map[GrupoDeFecha]string{
 	GrupoEstaSemana: "list.group.thisWeek",
 	GrupoEsteMes:    "list.group.thisMonth",
 	GrupoAnteriores: "list.group.older",
+	GrupoFijadas:    "list.group.pinned",
 }
 
 // GrupoDeFechaDe es `grupoDeFecha` de utils.ts: clasifica una fecha en su tramo relativo

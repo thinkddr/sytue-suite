@@ -13,6 +13,8 @@ package pdf
 
 import (
 	"bytes"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -117,5 +119,37 @@ func TestUnMarcadorNoPuedeApuntarFueraDelDocumento(t *testing.T) {
 	got := releido.IndiceDelDocumento()
 	if len(got) != 2 || got[0].Nivel != 0 || got[1].Nivel != 1 {
 		t.Errorf("niveles sin arreglar: %+v", got)
+	}
+}
+
+// El marcador que llegaba por un nombre lo conserva al guardar el índice, mientras siga yendo
+// adonde lleva ese nombre.
+func TestElIndiceConservaLosNombres(t *testing.T) {
+	d := conDestinos(t, "/Dests << /llano [4 0 R /XYZ null 150 null] >> /Names << /Dests << /Names [(raro\xff) [5 0 R /Fit]] >> >> /Outlines 6 0 R", "",
+		"<< /First 7 0 R /Last 11 0 R >>",
+		"<< /Title (A) /Dest /llano /Next 8 0 R >>",
+		"<< /Title (B) /A << /S /GoTo /D (raro\xff) >> /Next 9 0 R >>",
+		"<< /Title (C) /Dest /llano /Next 10 0 R >>",
+		"<< /Title (D) /Dest /llano /Next 11 0 R >>",
+		"<< /Title (E) /Dest [3 0 R /Fit] >>")
+	ms := d.IndiceDelDocumento()
+	ms[0], ms[1] = ms[1], ms[0] // de sitio en el índice, no de destino
+	ms[2].Pagina, ms[2].Altura = 0, nil
+	ms[3].Altura = nil
+	ms = append(ms, Marcador{Titulo: "F", Pagina: 2, Nombrado: "no está"}, Marcador{Titulo: "G", Pagina: 0, Nombrado: "raro\xff"})
+	out, err := EscribirIndicePDF(d, ms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = reabrir(t, out)
+	var quedan []string
+	d.nodosDelIndice(func(_ pdfRef, nodo pdfDict) {
+		quedan = append(quedan, fmt.Sprintf("%s:%T", decodificarTextoPDF(nodo["Title"].(pdfString)), nodo["Dest"]))
+	})
+	if hay := strings.Join(quedan, " "); hay != "B:pdf.pdfString A:pdf.pdfName C:pdf.pdfArray D:pdf.pdfArray E:pdf.pdfArray F:pdf.pdfArray G:pdf.pdfArray" {
+		t.Errorf("quedan %s", hay)
+	}
+	if hay := listados(d); !strings.Contains(hay, "llano:1:50: 0e 1m") {
+		t.Errorf("los usos: %s", hay)
 	}
 }

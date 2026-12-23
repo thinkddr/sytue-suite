@@ -1,0 +1,25 @@
+diff --git a/dist/index.js b/dist/index.js
+index bdcfcacb71b0eacc9c902f37f3c0010af448ca35..6fd36d75fb3d034d90ba0a89a5ba66bb3b0f1478 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,6 +1,14 @@
+-export { parse } from './parse.js';
+-export { parseOpenStep } from './parse-openstep.js';
+-export { parseBinary } from './parse-binary.js';
+-export { build } from './build.js';
+-export { buildBinary } from './build-binary.js';
++import { parse } from './parse.js';
++import { parseOpenStep } from './parse-openstep.js';
++import { parseBinary } from './parse-binary.js';
++import { build } from './build.js';
++import { buildBinary } from './build-binary.js';
++export { parse, parseOpenStep, parseBinary, build, buildBinary };
++// sytue: export por defecto para quien lo carga desde CommonJS con
++// `__importDefault(require('plist')).default` (@capacitor/cli, @trapezedev/project,
++// simple-plist): piden plist ^3, que era CommonJS, y se les fuerza la 5, que es solo
++// ESM y no trae `default`. Bun marca el espacio de nombres como `__esModule`, así que
++// `.default` salía `undefined` y `cap` se caía. Se retira cuando esos paquetes
++// pidan plist >= 5.0.1 (GHSA-rwwr-mcmf-whxp).
++export default { parse, parseOpenStep, parseBinary, build, buildBinary };
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file

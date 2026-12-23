@@ -144,8 +144,8 @@ func grupoAtajos(v Vista, titulo string, filas []filaAtajo) ui.GrupoDeAtajos {
 func gruposDeAtajos(v Vista, enVisor, saltos, papelera bool) []ui.GrupoDeAtajos {
 	visor := make([]filaAtajo, 0, len(atajosVisor))
 	for _, f := range atajosVisor {
-		// La F va con la papelera: las dos piden una foto del servicio (una cifrada no
-		// tiene corazón ni se tira desde aquí), como `favorita` en la web.
+		// La F va con la papelera: el corazón y tirarla son de quien tiene la foto, no de
+		// quien la ve en un álbum compartido, como `favorita` en la web.
 		if (!saltos && (f.accion == atajoPrimera || f.accion == atajoUltima)) ||
 			(!papelera && (f.accion == atajoPapelera || f.accion == atajoFavorita)) {
 			continue
@@ -168,8 +168,8 @@ func (a *App) verAtajos() {
 	enVisor, saltos, papelera := false, true, true
 	if e := a.vis; e != nil {
 		_, conPosicion := posicionVisor(e.i, len(e.lista()), e.origen == desdeGaleria && !a.g.fin)
-		_, delServidor := e.fotoDelServidor()
-		enVisor, saltos, papelera = true, conPosicion, e.origen == desdeGaleria && delServidor
+		f, hay := e.foto()
+		enVisor, saltos, papelera = true, conPosicion, hay && a.datosVisor(e, f).ConBorrar
 	}
 	ui.MostrarHojaAtajos(a.w.Canvas(), a.v.Traduce("shortcuts.title"), a.v.Traduce("ui.close"),
 		gruposDeAtajos(a.v, enVisor, saltos, papelera))

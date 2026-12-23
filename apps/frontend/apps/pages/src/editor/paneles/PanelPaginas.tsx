@@ -15,26 +15,28 @@
 
 import { useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import type { Id, Pagina, Sitio } from '@sytue/pages-render';
-import { Badge, Checkbox, ConfirmDialog, Icon } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
-import { t as traducir, type ClaveMensaje } from '../../i18n/index.js';
+import { LIMITES, type Id } from '@sytue/pages-render';
+import { Badge, Button, Checkbox, ConfirmDialog, Icon } from '@sytue/ui';
+import type { ClaveMensaje } from '../../i18n/index.js';
+import { traductorDe, type ContextoEditor } from '../contexto';
+import type { AjustesPagina } from '../modelo/operaciones';
+import { menuPrincipal } from '../propiedades/EditorMenu';
+import { CampoImagen, VistaCompartir } from './VistaCompartir';
 
 /** Límites a partir de los que un buscador recorta (los mismos que la revisión SEO). */
 export const MAX_TITULO = 60;
 export const MAX_DESCRIPCION = 160;
 
 interface PanelPaginasProps {
-  ir: Sitio;
-  paginaActivaId: Id;
-  /** Idioma de la interfaz (no el del contenido del sitio). */
-  locale: Locale;
+  ctx: ContextoEditor;
   onCambiarPagina: (id: Id) => void;
   onCrearPagina: (titulo: string) => void;
   onDuplicarPagina: (id: Id) => void;
   onEliminarPagina: (id: Id) => void;
   onReordenarPaginas: (ids: Id[]) => void;
-  onActualizarAjustesPagina: (id: Id, ajustes: Partial<Pagina>) => void;
+  onActualizarAjustesPagina: (id: Id, ajustes: AjustesPagina, tecleo?: boolean) => void;
+  /** Añade la página al menú principal del sitio. */
+  onAnadirAlMenu: (id: Id) => void;
 }
 
 /** Contador «32/60» que se pone en aviso al pasarse del límite. */
@@ -58,17 +60,18 @@ function Contador({
 }
 
 export function PanelPaginas({
-  ir,
-  paginaActivaId,
-  locale,
+  ctx,
   onCambiarPagina,
   onCrearPagina,
   onDuplicarPagina,
   onEliminarPagina,
   onReordenarPaginas,
   onActualizarAjustesPagina,
+  onAnadirAlMenu,
 }: PanelPaginasProps): JSX.Element {
-  const t = (k: ClaveMensaje, p?: Record<string, string | number>) => traducir(locale, k, p);
+  const { ir, paginaId: paginaActivaId } = ctx;
+  const t = traductorDe(ctx.locale);
+  const menu = menuPrincipal(ir);
   const [nuevaPaginaTitulo, setNuevaPaginaTitulo] = useState<string>('');
   const [mostrarCrear, setMostrarCrear] = useState<boolean>(false);
   const [aEliminar, setAEliminar] = useState<{ id: Id; titulo: string } | null>(null);
@@ -254,9 +257,11 @@ export function PanelPaginas({
               value={tituloActual}
               onInput={(e) => {
                 const val = (e.target as HTMLInputElement).value;
-                onActualizarAjustesPagina(paginaSeleccionada.id, {
-                  title: { ...paginaSeleccionada.title, [defLang]: val },
-                });
+                onActualizarAjustesPagina(
+                  paginaSeleccionada.id,
+                  { title: { ...paginaSeleccionada.title, [defLang]: val } },
+                  true,
+                );
               }}
               class="border-border bg-bg text-text h-7 w-full rounded border px-2 text-xs"
             />
@@ -274,9 +279,11 @@ export function PanelPaginas({
                   const val = (e.target as HTMLInputElement).value
                     .toLowerCase()
                     .replace(/[^a-z0-9-]+/g, '');
-                  onActualizarAjustesPagina(paginaSeleccionada.id, {
-                    slug: { ...paginaSeleccionada.slug, [defLang]: val },
-                  });
+                  onActualizarAjustesPagina(
+                    paginaSeleccionada.id,
+                    { slug: { ...paginaSeleccionada.slug, [defLang]: val } },
+                    true,
+                  );
                 }}
                 class="border-border bg-bg text-text h-7 w-full rounded border px-2 font-mono text-xs"
               />
@@ -291,9 +298,11 @@ export function PanelPaginas({
               value={descripcion}
               onInput={(e) => {
                 const val = (e.target as HTMLTextAreaElement).value;
-                onActualizarAjustesPagina(paginaSeleccionada.id, {
-                  description: { ...paginaSeleccionada.description, [defLang]: val },
-                });
+                onActualizarAjustesPagina(
+                  paginaSeleccionada.id,
+                  { description: { ...paginaSeleccionada.description, [defLang]: val } },
+                  true,
+                );
               }}
               placeholder={t('editor.pages.description_placeholder')}
               class="border-border bg-bg text-text w-full rounded border p-1.5 text-xs"
@@ -324,17 +333,42 @@ export function PanelPaginas({
             <Checkbox
               label={t('editor.pages.noindex')}
               checked={paginaSeleccionada.noindex === true}
-              onChange={(e) => {
-                const chk = (e.target as HTMLInputElement).checked;
-                if (chk) {
-                  onActualizarAjustesPagina(paginaSeleccionada.id, { noindex: true });
-                } else {
-                  const copia = { ...paginaSeleccionada };
-                  delete copia.noindex;
-                  onActualizarAjustesPagina(paginaSeleccionada.id, copia);
-                }
-              }}
+              onChange={(e) =>
+                onActualizarAjustesPagina(paginaSeleccionada.id, {
+                  noindex: (e.target as HTMLInputElement).checked || undefined,
+                })
+              }
             />
+          </div>
+
+          <div class="border-border mt-3 flex flex-col gap-3 border-t pt-3">
+            {!menu ? (
+              <p class="text-text-muted text-xs">{t('editor.menu.missing')}</p>
+            ) : menu.items.some(
+                (it) => 'page' in it.link && it.link.page === paginaSeleccionada.id,
+              ) ? (
+              <p class="text-text-muted text-xs">{t('editor.menu.has_page')}</p>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={menu.items.length >= LIMITES.elementosMenu}
+                onClick={() => onAnadirAlMenu(paginaSeleccionada.id)}
+              >
+                {t('editor.menu.add_this')}
+              </Button>
+            )}
+            <CampoImagen
+              ctx={ctx}
+              opcional
+              etiqueta={t('editor.share.image')}
+              ayuda={t('editor.share.page_help')}
+              valor={paginaSeleccionada.og_image}
+              onCambiar={(og_image) =>
+                onActualizarAjustesPagina(paginaSeleccionada.id, { og_image })
+              }
+            />
+            <VistaCompartir ctx={ctx} pagina={paginaSeleccionada} />
           </div>
         </div>
       )}

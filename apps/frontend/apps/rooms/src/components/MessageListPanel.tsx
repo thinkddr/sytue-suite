@@ -13,7 +13,8 @@
  * paginación keyset); si crecieran a miles, portar a <VirtualList> como el feed.
  */
 import type { JSX } from 'preact';
-import { Avatar, Button, Icon, Skeleton, useToast, IconButton } from '@sytue/ui';
+import { Avatar, Button, Icon, Skeleton, IconButton } from '@sytue/ui';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { Locale } from '@sytue/i18n';
 import { whenLabel } from '../lib/fechas.js';
 import { messageLink, type ChatMessage } from '../client/chatApi.js';
@@ -69,7 +70,7 @@ export function MessageListPanel({
   locale,
   t,
 }: Props): JSX.Element {
-  const toast = useToast();
+  const toast = useToastConSesion();
 
   /** Copia el permalink del mensaje (misma acción que «Copiar enlace» del menú «…»). */
   async function copyLink(m: ChatMessage): Promise<void> {

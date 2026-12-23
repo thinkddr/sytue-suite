@@ -1,0 +1,10 @@
+bien
+aapt2 compile --dir <tmp>/res -o <tmp>/app.zip
+aapt2 link -o <tmp>/resources.apk --manifest <tmp>/AndroidManifest.xml -I /opt/sdk/platforms/android.jar --min-sdk-version 24 --target-sdk-version 36 --auto-add-overlay --output-text-symbols <tmp>/R.txt -R <tmp>/app.zip
+AndroidManifest.xml 1405fe96fb123f2aa94a1ca13f7e5ab756a69c58c77823b118bf1bf15f9dacf9
+apk/AndroidManifest.xml f33cf63c19e5a3e84e82808141beba2abb41d53610f3c07584cf1005cf261b75
+apk/assets/existing.txt 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/classes.dex 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/lib/arm64-v8a/libSytue_Prueba.so 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/res/mipmap-xxxhdpi/icon.png 3639c0b52be218c9199785fffffb8ce5f81d1039bbd0375e9f7e84e7ff2eecfd
+apk/resources.arsc 4a106a9d5ab0bb93b5b43a631db37df385a14c174875bea35bf244e5f35eedc8

@@ -1449,6 +1449,17 @@ func nuevoEnlaceSiguiente(i iconos.Icono, titulo, texto string, alPulsar func())
 }
 
 // Medidas del `NextLink`: `p-3 gap-3 rounded-md border`, icono de 18 con `mt-0.5`.
+//
+// El enlace NO lleva relleno: deja ver el `bg-surface-raised` del panel «Por dónde
+// seguir» en el que va (`cajaB`), y su borde, `border-subtle` y `border-strong` al pasar,
+// es un `rgba` de tinta que el navegador compone sobre ese fondo. Aquí la caja se pinta
+// con el mismo `surface-raised` —opaco, así que se ve igual— y el borde se compone sobre
+// él. Hasta el 2026-12-13 se pintaba con `bg`, que es el gris de la página y no el del
+// panel: medido en Chromium, la web pinta el interior #ffffff en claro y #24292b en
+// oscuro, y aquí salía #f5f7f8 y #161b1d.
+//
+// El aro es `sytue-focus-ring-inset`: un pelo de `surface` y 2 px del color del TEXTO
+// (`ui.ConHueco`, ver `ui.Aro`). Era el de 2 px pegados, en el azul de foco.
 const (
 	rellenoSiguiente float32 = 3 * 0.25 * tema.Rem
 	iconoSiguiente   float32 = 18
@@ -1474,8 +1485,8 @@ func (e *enlaceSiguiente) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &enlaceSiguienteRenderer{
 		e:      e,
-		aro:    ui.NuevoAro(tema.RadioMD, ui.SinHueco, v),
-		caja:   ui.NuevaCaja(tema.Color("bg", v), tema.Color("border-subtle", v), tema.RadioMD),
+		aro:    ui.NuevoAro(tema.RadioMD, ui.ConHueco, v),
+		caja:   ui.NuevaCaja(tema.Color(fondoSiguiente, v), ui.BordeSobre("border-subtle", fondoSiguiente, v), tema.RadioMD),
 		icono:  iconos.Trazo(e.icono, iconoSiguiente, "text-muted", v),
 		titulo: ui.Texto(e.titulo, tema.TextoSM, ui.Medio, tema.Color("text", v)),
 		texto:  ui.NuevoParrafo(e.texto, smAjustada, ui.Normal, "text-muted", v),
@@ -1518,6 +1529,9 @@ const DesplazaIconoAlta float32 = 0.5 * 0.25 * tema.Rem
 // MargenDescEleccion es el `mt-0.5` de la frase del `NextLink`.
 const MargenDescEleccion float32 = 0.5 * 0.25 * tema.Rem
 
+// fondoSiguiente es el del panel en el que va el enlace, que no pinta el suyo.
+const fondoSiguiente = "surface-raised"
+
 // Refresh pinta el `hover:border-border-strong` y el anillo del foco.
 func (r *enlaceSiguienteRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -1525,7 +1539,7 @@ func (r *enlaceSiguienteRenderer) Refresh() {
 	if r.e.Encima() {
 		borde = "border-strong"
 	}
-	r.caja.Pintar(tema.Color("bg", v), tema.Color(borde, v))
+	r.caja.Pintar(tema.Color(fondoSiguiente, v), ui.BordeSobre(borde, fondoSiguiente, v))
 	r.aro.Pintar(v)
 	r.aro.Ver(r.e.Enfocado())
 	r.Layout(r.e.Size())

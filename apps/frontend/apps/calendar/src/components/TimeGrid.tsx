@@ -14,7 +14,17 @@ import type { Locale } from '@sytue/i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon, cx, usePointerDrag, useToast } from '@sytue/ui';
 import type { GridEvent } from './CalendarGrid.js';
-import { dayMonthLabel, eventInstant, parseTzid, isToday, isoWeek, timeLabel } from './dates.js';
+import {
+  dayMonthLabel,
+  eventInstant,
+  hourLabel,
+  isSameDay,
+  isToday,
+  parseTzid,
+  semanaDe,
+  timeLabel,
+  zoneHourLabel,
+} from './dates.js';
 import { DiaDeSemana } from './DiaDeSemana.js';
 import { parseTransp, tieneRepeticion } from '../lib/ical.js';
 import {
@@ -39,8 +49,16 @@ import { pinturaBarra } from '../lib/apagados.js';
 /** Alto de una hora en px: fija la escala minuto→píxel de toda la rejilla. */
 const HOUR_PX = 48;
 const PX_PER_MIN = HOUR_PX / 60;
+/** Lo que el encuadre de al abrir sube sobre la raya de la primera hora, para que su
+ *  etiqueta —centrada en la raya y, si va en dos líneas, de 22 de alto— no salga cortada
+ *  por la mitad bajo la cabecera. Fyne, igual (`AireEncuadre`). */
+const AIRE_ENCUADRE = 12;
 /** Alto a partir del cual un bloque enseña su lugar: una hora, donde caben las tres líneas. */
 const ALTO_CON_LUGAR = HOUR_PX;
+/** Lo que pide el título arriba sin que el borde de abajo le pise la letra: borde, `py-0.5`,
+ *  una línea de `text-xs leading-tight` (15) y otra vez `py-0.5` y borde. Uno de 20 minutos
+ *  ocupa 16 px: por debajo, el título va centrado. Fyne, igual (`yTituloBloque`). */
+const ALTO_TITULO_HOLGADO = 21;
 const TOTAL_PX = DAY_MINUTES * PX_PER_MIN;
 
 // Geometría de las barras de la franja «todo el día».
@@ -54,15 +72,15 @@ type PE = TargetedPointerEvent<HTMLDivElement>;
 interface Props {
   /** Idioma ya negociado en el servidor: fechas y horas salen en su convención. */
   locale: Locale;
-  /** Días de la vista: 7 (semana) o 1 (día). */
+  /** Días de la vista: 7 o 5 (semana), de 2 a 6 (varios días) o 1 (día). */
   days: Date[];
   events: GridEvent[];
   /** Color de reserva si un evento no trae el de su calendario. */
   accentColor: string;
   /** Abre la vista rápida del evento anclada a su rectángulo (viewport). */
   onSelectEvent: (event: GridEvent, anchor: DOMRect) => void;
-  /** Crear con el rango pintado (o 1 h por clic simple). */
-  onCreateRange: (start: Date, end: Date) => void;
+  /** Crear con el rango pintado (o 1 h por clic simple). `anchor`: dónde quedó pintado. */
+  onCreateRange: (start: Date, end: Date, anchor: DOMRect) => void;
   /** Persistir un mover/redimensionar; el llamador recarga al terminar. */
   onMoveResize: (event: GridEvent, start: Date, end: Date) => Promise<void>;
   /**
@@ -79,6 +97,10 @@ interface Props {
    * columna es un botón, como el número del día en el mes (`NumeroDia`).
    */
   onOpenDay?: ((day: Date) => void) | undefined;
+  /** Zona IANA de un segundo eje de horas, a la izquierda del propio. Vacía: ninguno. */
+  zonaExtra?: string | undefined;
+  /** El hueco con la creación rápida abierta: sigue pintado mientras se escribe. */
+  borrador?: { start: Date; end: Date } | null | undefined;
 }
 
 interface TimedBlock {
@@ -154,6 +176,8 @@ export function TimeGrid({
   duracion = 60,
   numeroSemana = false,
   onOpenDay,
+  zonaExtra = '',
+  borrador = null,
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
@@ -243,7 +267,7 @@ export function TimeGrid({
     const el = scrollRef.current;
     if (!el) return;
     const focusMin = days.some(isToday) ? currentMinutes() : (jornada[0] - 1) * 60;
-    el.scrollTop = Math.max(0, (focusMin - 60) * PX_PER_MIN);
+    el.scrollTop = Math.max(0, (focusMin - 60) * PX_PER_MIN - AIRE_ENCUADRE);
     // Solo al montar; navegar de semana conserva el desplazamiento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -354,7 +378,18 @@ export function TimeGrid({
       const day = days[d.dayIdx]!;
       // Clic sin arrastre → evento de la duración de los ajustes; arrastre → el rango pintado.
       const endMin = hi - lo < snap ? Math.min(DAY_MINUTES, lo + duracion) : hi;
-      onCreateRange(dateAtMinute(day, lo), dateAtMinute(day, endMin));
+      const r = regionRef.current!.getBoundingClientRect();
+      const ancho = r.width / days.length;
+      onCreateRange(
+        dateAtMinute(day, lo),
+        dateAtMinute(day, endMin),
+        new DOMRect(
+          r.left + d.dayIdx * ancho,
+          r.top + lo * PX_PER_MIN,
+          ancho,
+          (endMin - lo) * PX_PER_MIN,
+        ),
+      );
       return;
     }
     if (d.kind === 'move') {
@@ -378,6 +413,11 @@ export function TimeGrid({
     onCancel: () => setDrag(null),
   });
 
+  // La hora de la otra zona se calcula con el día que se mira (hoy, si está): dos países no
+  // cambian de hora el mismo domingo, y la diferencia de esa semana no es la de siempre.
+  const diaDeZona = days.find(isToday) ?? days[0]!;
+  const ciudad = zonaExtra.split('/').at(-1)!.replace(/_/g, ' ');
+
   return (
     <div class="bg-surface flex h-full flex-col">
       {/* `sytue-reserva-flotante`: las últimas horas se bajan por encima del «+» flotante. */}
@@ -387,6 +427,15 @@ export function TimeGrid({
             que pasan por debajo («07:00») se leían a través, encima de «15 min». */}
         <div class="sytue-glass-surface bg-surface sticky top-0 z-30">
           <div class="border-border flex border-b">
+            {zonaExtra ? (
+              <div
+                data-zona-extra=""
+                title={zonaExtra}
+                class="sytue-meta-dense flex w-14 shrink-0 items-end justify-end px-1.5 py-1 text-right leading-tight break-words"
+              >
+                <span class="line-clamp-2 max-w-full">{ciudad}</span>
+              </div>
+            ) : null}
             <div class="flex w-14 shrink-0 flex-col items-center justify-center">
               <button
                 type="button"
@@ -402,8 +451,8 @@ export function TimeGrid({
               </button>
               {numeroSemana && days[0] ? (
                 <span data-numero-semana="" class="sytue-meta-dense tabular-nums">
-                  <span aria-hidden="true">{isoWeek(days[0])}</span>
-                  <span class="sr-only">{t('grid.weekNumber', { week: isoWeek(days[0]) })}</span>
+                  <span aria-hidden="true">{semanaDe(days)}</span>
+                  <span class="sr-only">{t('grid.weekNumber', { week: semanaDe(days) })}</span>
                 </span>
               ) : null}
             </div>
@@ -480,6 +529,7 @@ export function TimeGrid({
           </div>
           {hasAllDay ? (
             <div class="border-border flex border-b">
+              {zonaExtra ? <div class="w-14 shrink-0" /> : null}
               <div class="sytue-meta-dense flex w-14 shrink-0 items-start justify-end px-1.5 py-1.5 text-right leading-tight">
                 {t('event.allDay')}
               </div>
@@ -506,15 +556,30 @@ export function TimeGrid({
 
         {/* Cuerpo horario: eje de horas + región de columnas de día. */}
         <div class="flex" style={{ height: `${TOTAL_PX}px` }}>
+          {zonaExtra ? (
+            <div data-eje-extra="" class="relative w-14 shrink-0">
+              {Array.from({ length: 24 }, (_, h) =>
+                h === 0 ? null : (
+                  <span
+                    key={h}
+                    class="sytue-meta-dense absolute right-1.5 max-w-11 -translate-y-1/2 text-right leading-none tabular-nums"
+                    style={{ top: `${h * HOUR_PX}px` }}
+                  >
+                    {zoneHourLabel(locale, dateAtMinute(diaDeZona, h * 60), zonaExtra)}
+                  </span>
+                ),
+              )}
+            </div>
+          ) : null}
           <div class="relative w-14 shrink-0">
             {Array.from({ length: 24 }, (_, h) =>
               h === 0 ? null : (
                 <span
                   key={h}
-                  class="sytue-meta-dense absolute right-1.5 -translate-y-1/2 tabular-nums"
+                  class="sytue-meta-dense absolute right-1.5 max-w-11 -translate-y-1/2 text-right leading-none tabular-nums"
                   style={{ top: `${h * HOUR_PX}px` }}
                 >
-                  {String(h).padStart(2, '0')}:00
+                  {hourLabel(locale, h)}
                 </span>
               ),
             )}
@@ -525,7 +590,12 @@ export function TimeGrid({
                 class="bg-danger absolute right-1 z-20 max-w-[calc(100%-4px)] -translate-y-1/2 truncate rounded-sm px-1.5 py-px text-[10px] leading-tight font-semibold text-white tabular-nums shadow-[var(--shadow-xs)]"
                 style={{ top: `${nowMin * PX_PER_MIN}px` }}
               >
-                {timeLabel(locale, dateAtMinute(days.find(isToday)!, nowMin))}
+                {/* Con 12 h, «03:07 p. m.» no cabe: van las cifras, y la mitad del día la dice el eje. */}
+                {
+                  timeLabel(locale, dateAtMinute(days.find(isToday)!, nowMin)).match(
+                    /\d+\D\d+/,
+                  )?.[0]
+                }
               </span>
             ) : null}
           </div>
@@ -644,6 +714,15 @@ export function TimeGrid({
                     />
                   ) : null}
 
+                  {!drag && borrador && isSameDay(borrador.start, day) ? (
+                    <CreateDraft
+                      locale={locale}
+                      anchorMin={borrador.start.getHours() * 60 + borrador.start.getMinutes()}
+                      curMin={minutoFinal(borrador)}
+                      day={day}
+                    />
+                  ) : null}
+
                   {/* Línea de hora actual. */}
                   {mounted && isToday(day) ? (
                     <div
@@ -663,6 +742,12 @@ export function TimeGrid({
       </div>
     </div>
   );
+}
+
+/** El minuto en que acaba el hueco, contado desde el día en que empieza (medianoche: 1440). */
+function minutoFinal({ start, end }: { start: Date; end: Date }): number {
+  const min = end.getHours() * 60 + end.getMinutes();
+  return isSameDay(start, end) ? min : DAY_MINUTES;
 }
 
 /** Estilo de posición/tamaño de un bloque a partir de sus minutos y su columna. */
@@ -743,7 +828,12 @@ function EventBlock({
         style={{ backgroundColor: evColor }}
         aria-hidden="true"
       />
-      <div class="min-w-0 py-0.5 pr-1.5 pl-2.5">
+      <div
+        class={cx(
+          'min-w-0 pr-1.5 pl-2.5',
+          height < ALTO_TITULO_HOLGADO ? 'flex h-full flex-col justify-center' : 'py-0.5',
+        )}
+      >
         <div class="flex min-w-0 items-center gap-1">
           <div
             class={cx(

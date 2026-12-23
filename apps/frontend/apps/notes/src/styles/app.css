@@ -108,6 +108,13 @@
     @apply text-primary-text rounded-sm px-1 py-px font-medium;
     background: color-mix(in srgb, var(--sytue-primary) 9%, transparent);
   }
+  /* Una imagen del texto, dentro del botón que la amplía, con su pie debajo. */
+  .sytue-prose .notes-ampliar {
+    @apply inline-block max-w-full cursor-zoom-in rounded-md text-left align-bottom;
+  }
+  .sytue-prose .notes-pie {
+    @apply text-text-muted mt-1 block text-sm;
+  }
   .sytue-prose hr {
     @apply border-border my-[1.25em] border-t;
   }
@@ -475,6 +482,17 @@
 }
 .sytue-prose .task-row > input[type='checkbox']:focus-visible {
   box-shadow: none;
+}
+/* Con el dedo, la casilla crece y su fila da los 44 px: se marca sin abrir el editor
+   (`casillaPulsada` en NoteCard.tsx) y tiene que poder tocarse. */
+@media (pointer: coarse) {
+  .sytue-prose .task-row {
+    --lado-casilla-tarea: 20px;
+    min-height: 44px;
+    margin-block: 0;
+    align-items: center;
+    gap: 0.75rem;
+  }
 }
 .sytue-prose .task-row:has(> input[type='checkbox']:focus-visible)::before {
   content: '';

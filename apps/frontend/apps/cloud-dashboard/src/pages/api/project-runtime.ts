@@ -1,7 +1,9 @@
 /*
  * POST /api/project-runtime
  *   { project, instance_size?, instance_count?, app_port?, health_path?,
- *     repo_url?, production_ref?, release_command? }
+ *     repo_url?, production_ref?, release_command?, name?, framework?, root_dir?,
+ *     output_dir?, install_command?, build_command?, autoscale_max_count?,
+ *     autoscale_cpu_target?, paused?, http_rules? }
  *
  * Cambia la ESCALA y el contrato de ejecución de una app. Va por POST y no por
  * PATCH porque el checkOrigin CSRF de Astro rechaza PATCH con 403 (mismo patrón
@@ -25,8 +27,21 @@ export const prerender = false;
 /** Tope duro de instancias del dominio (domain.MaxInstanceCount). */
 const MAX_INSTANCES = 50;
 const MAX_HEALTH_PATH = 255;
+/** El nombre es prosa para personas; el control-plane solo exige que no venga vacío. */
+const MAX_NAME = 120;
 /** Nombre de rama/etiqueta git: sin espacios, sin `..`, sin caracteres de control. */
 const REF_RE = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\-/]{0,254}$/;
+
+/** Tipos que entiende el compilador (domain.Framework). */
+const FRAMEWORKS = ['auto', 'astro', 'static', 'node', 'go', 'docker'];
+
+/** Carpeta dentro del repositorio: relativa y sin salir de él. Vacía = la raíz. */
+function rutaRelativa(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const ruta = v.trim();
+  if (ruta.length > 256 || ruta.startsWith('/') || /[\\\p{Cc}]/u.test(ruta)) return null;
+  return ruta.split('/').includes('..') ? null : ruta;
+}
 
 function isInt(v: unknown, min: number, max: number): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
@@ -49,6 +64,14 @@ export const POST: APIRoute = async (ctx) => {
     release_command?: unknown;
     paused?: unknown;
     http_rules?: unknown;
+    name?: unknown;
+    framework?: unknown;
+    root_dir?: unknown;
+    output_dir?: unknown;
+    install_command?: unknown;
+    build_command?: unknown;
+    autoscale_max_count?: unknown;
+    autoscale_cpu_target?: unknown;
   };
   try {
     body = (await ctx.request.json()) as typeof body;
@@ -59,20 +82,7 @@ export const POST: APIRoute = async (ctx) => {
   const project = typeof body.project === 'string' ? body.project.trim() : '';
   if (!project) return json({ error: 'missing_project' }, 400);
 
-  const patch: {
-    instance_size?: string;
-    instance_count?: number;
-    app_port?: number;
-    health_path?: string;
-    repo_url?: string;
-    production_ref?: string;
-    release_command?: string;
-    paused?: boolean;
-    http_rules?: {
-      redirects?: Array<{ from: string; to: string; status?: number }>;
-      headers?: Record<string, string>;
-    };
-  } = {};
+  const patch: Parameters<typeof updateProjectRuntime>[2] = {};
 
   if (body.instance_size !== undefined) {
     // El nombre se valida contra el catálogo en el control-plane; aquí solo se
@@ -122,6 +132,45 @@ export const POST: APIRoute = async (ctx) => {
     // de la migración; aquí solo evita mandar algo que va a rebotar.
     if (cmd.length > 2000) return json({ error: 'invalid_release_command' }, 400);
     patch.release_command = cmd;
+  }
+
+  if (body.name !== undefined) {
+    // Solo el nombre visible: el slug, y con él la dirección pública, no cambia.
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name || name.length > MAX_NAME) return json({ error: 'invalid_name' }, 400);
+    patch.name = name;
+  }
+  if (body.framework !== undefined) {
+    const framework = FRAMEWORKS.find((f) => f === body.framework);
+    if (!framework) return json({ error: 'invalid_framework' }, 400);
+    patch.framework = framework;
+  }
+  for (const campo of ['root_dir', 'output_dir'] as const) {
+    if (body[campo] === undefined) continue;
+    const ruta = rutaRelativa(body[campo]);
+    if (ruta === null) return json({ error: `invalid_${campo}` }, 400);
+    patch[campo] = ruta;
+  }
+  for (const campo of ['install_command', 'build_command'] as const) {
+    if (body[campo] === undefined) continue;
+    // Vacío es «quítalo y dedúcelo tú», como en `release_command`.
+    const cmd = typeof body[campo] === 'string' ? body[campo].trim() : null;
+    if (cmd === null || cmd.length > 2000) return json({ error: `invalid_${campo}` }, 400);
+    patch[campo] = cmd;
+  }
+  if (body.autoscale_max_count !== undefined) {
+    // 0 = que lo decida la plataforma.
+    if (!isInt(body.autoscale_max_count, 0, MAX_INSTANCES)) {
+      return json({ error: 'invalid_autoscale_max_count' }, 400);
+    }
+    patch.autoscale_max_count = body.autoscale_max_count;
+  }
+  if (body.autoscale_cpu_target !== undefined) {
+    const cpu = body.autoscale_cpu_target;
+    if (cpu !== 0 && !isInt(cpu, 10, 100)) {
+      return json({ error: 'invalid_autoscale_cpu_target' }, 400);
+    }
+    patch.autoscale_cpu_target = cpu;
   }
 
   if (body.paused !== undefined) {

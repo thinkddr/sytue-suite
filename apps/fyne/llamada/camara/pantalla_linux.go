@@ -18,14 +18,26 @@ package camara
 
 static Display *sytueX11;
 
-// sytuePantallaX11 copia la pantalla de X11 (XGetImage de la raíz) a dst en RGBA.
-// 0 bien, -1 sin X11 (Wayland sin XWayland), -3 no cabe.
+// Un error de X11 va al manejador por omisión de Xlib, que hace exit(1): un XGetImage
+// con el tamaño de antes de cambiar la resolución (BadMatch) cerraba la app. Este lo
+// ignora y XGetImage da NULL. El manejador es de todo el proceso: se pone una vez y solo
+// traga errores (GLFW 3.4 guarda el que haya y lo devuelve tras los suyos).
+static int sytueIgnorarX11(Display *d, XErrorEvent *e) {
+	(void)d; (void)e;
+	return 0;
+}
+
+// sytuePantallaX11 copia la pantalla de X11 (XGetImage de la raíz) a dst en RGBA. El
+// tamaño se lee en cada captura. 0 bien, -1 sin X11 (Wayland sin XWayland) o sin
+// imagen, -3 no cabe.
 static int sytuePantallaX11(uint8_t *dst, int cap, int *ancho, int *alto) {
+	static int manejador;
+	if (!manejador) { manejador = 1; XSetErrorHandler(sytueIgnorarX11); }
 	if (sytueX11 == NULL) sytueX11 = XOpenDisplay(NULL);
 	if (sytueX11 == NULL) return -1;
 	Window raiz = DefaultRootWindow(sytueX11);
 	XWindowAttributes a;
-	XGetWindowAttributes(sytueX11, raiz, &a);
+	if (!XGetWindowAttributes(sytueX11, raiz, &a) || a.width <= 0 || a.height <= 0) return -1;
 	*ancho = a.width; *alto = a.height;
 	if (a.width * a.height * 4 > cap) return -3;
 	XImage *img = XGetImage(sytueX11, raiz, 0, 0, a.width, a.height, AllPlanes, ZPixmap);

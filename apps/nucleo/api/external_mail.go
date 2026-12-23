@@ -16,6 +16,24 @@ var (
 	mailConsentHosts  = map[string]string{"gmail": "accounts.google.com", "microsoft": "login.microsoftonline.com", "yahoo": "api.login.yahoo.com"}
 )
 
+// ClaveServicioVinculado es la clave del catálogo común con el NOMBRE del servicio
+// («Correo», «Calendario»…) para las casillas y las listas de lo que se conecta. No es
+// `app.<servicio>.description`: esa es la descripción del producto en el Hub («Eventos,
+// recordatorios e invitaciones»). Es `LINKED_SERVICE_LABEL` de `@sytue/api-clients`.
+func ClaveServicioVinculado(servicio string) string {
+	switch servicio {
+	case "mail":
+		return "dataflow.item.mail"
+	case "calendar":
+		return "dataflow.item.events"
+	case "contacts":
+		return "dataflow.item.contacts"
+	case "notes":
+		return "dataflow.item.notes"
+	}
+	return servicio
+}
+
 type ExternalMailServer struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`

@@ -160,6 +160,7 @@ func (m *Marco) Recomponer() {
 	}
 	m.cabecera.Sincronizar()
 	m.cabecera.Refresh()
+	m.carril.Refresh() // el botón del panel abierto queda pulsado
 	m.estado.Refresh()
 	m.dock.Reconstruir()
 	m.dock.Refresh()
@@ -531,7 +532,7 @@ func cuerpoPanel(c *Contexto, p Panel) fyne.CanvasObject {
 		o = ui.NuevoVacio(c.Traducir("rail.outline.title"), c.Traducir("outline.empty"))
 	case PanelComentarios:
 		o = ui.NuevoVacio(c.Traducir("rail.comments.title"), c.Traducir("comments.empty"))
-	case PanelRevision, PanelIA, SinPanel:
+	case PanelRevision, PanelIA, PanelAccesibilidad, SinPanel:
 		o = ui.NuevoVacio(c.Traducir("panel.soon.titulo"), c.Traducir("panel.soon.texto"))
 	}
 	// `p-3`: el panel ya no rellena por su cuenta, lo hace cada cuerpo.

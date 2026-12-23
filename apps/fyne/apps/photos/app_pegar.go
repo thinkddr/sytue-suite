@@ -53,6 +53,15 @@ func (a *App) recoger(d *Galeria) {
 	p.d = *d
 }
 
+// conPegado apunta de quién son las posiciones de lo recogido: el marco pone la pila de
+// bloques como su segundo hijo.
+func (a *App) conPegado(pantalla *fyne.Container) *fyne.Container {
+	if len(pantalla.Objects) > 1 {
+		a.peg.pila = pantalla.Objects[1]
+	}
+	return pantalla
+}
+
 // pegar pone en la capa la copia de lo que ha salido por arriba. Se llama al desplazarse
 // y al repintar.
 func (a *App) pegar() {
@@ -60,8 +69,7 @@ func (a *App) pegar() {
 	if p.capa == nil {
 		return
 	}
-	enGaleria := a.ruta == RutaFotos || a.ruta == RutaFavoritas
-	if !enGaleria || p.pila == nil {
+	if p.pila == nil {
 		a.despegar()
 		return
 	}

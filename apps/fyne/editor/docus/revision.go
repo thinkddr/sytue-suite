@@ -139,7 +139,7 @@ func (f *Folio) ResaltarCambio(i int) {
 	if cs := f.doc.Cambios(); i >= 0 && i < len(cs) {
 		for b, bl := range f.bloques {
 			if desde, hasta, ok := bl.Donde(cs[i]); ok {
-				f.revisado = append(f.revisado, coincidencia{b, desde, hasta})
+				f.revisado = append(f.revisado, coincidencia{b: b, desde: desde, hasta: hasta})
 			}
 		}
 		if len(f.revisado) > 0 {
@@ -359,7 +359,7 @@ func (r *revisor) tarjeta(i int, c rico.Cambio, v tema.Variante) fyne.CanvasObje
 		fondo, borde = tokens.SobreSRGB(tema.Color("selected", v), fondo), tema.Color("primary", v)
 	}
 	caja := ui.NuevaCaja(fondo, borde, tema.RadioMD)
-	return container.New(&tarjetaComentario{Caja: caja}, append(caja.Objetos(), contenido)...)
+	return tarjetaComentario(caja, contenido)
 }
 
 // cabeceraCambio es `flex items-baseline gap-1.5`: el glifo, el tipo en `text-xs

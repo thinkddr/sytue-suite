@@ -13,6 +13,7 @@ import (
 	"unicode/utf16"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // # La validación de datos
@@ -35,10 +36,14 @@ type Validacion struct {
 	A       string   `json:"a,omitempty"`
 	B       string   `json:"b,omitempty"`
 	Entero  bool     `json:"integer,omitempty"`
+	// TituloAviso y Aviso son el mensaje de entrada: lo que se enseña al elegir la celda,
+	// antes de escribir.
+	TituloAviso string `json:"promptTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Aviso       string `json:"prompt,omitempty"`
 }
 
 var (
-	tiposValidacion = []string{"list", "number", "date", "textLength", "formula"}
+	tiposValidacion = []string{"list", "number", "date", "textLength", "formula", "checkbox"}
 	opsValidacion   = []string{"between", "notBetween", "eq", "ne", "gt", "lt", "ge", "le"}
 	reSepValores    = regexp.MustCompile(`[\n,]`)
 	reNoNumEstricto = regexp.MustCompile(`[^\d\s.,+-]`)
@@ -58,6 +63,8 @@ type validacionCruda struct {
 	A       any `json:"a"`
 	B       any `json:"b"`
 	Entero  any `json:"integer"`
+	Titulo  any `json:"promptTitle"` //nolint:tagliatelle // el nombre lo fija la web
+	Aviso   any `json:"prompt"`
 }
 
 // valoresValidacion es `parseValidationValues`: una entrada por línea o por coma, sin
@@ -94,7 +101,16 @@ func (c validacionCruda) sanear() (Validacion, bool) {
 		v.Error = cortarUTF16(strings.TrimSpace(e), 200)
 	}
 	v.Estrict = c.Estrict == true
+	// Los topes son los de Excel: con más, el .xlsx no se podría escribir entero.
+	if s, ok := c.Titulo.(string); ok {
+		v.TituloAviso = cortarUTF16(strings.TrimSpace(s), 32)
+	}
+	if s, ok := c.Aviso.(string); ok {
+		v.Aviso = cortarUTF16(strings.TrimSpace(s), 255)
+	}
 	switch tipo {
+	case "checkbox":
+		return v, true
 	case "list":
 		lista, _ := c.Valores.([]any)
 		var textos []string
@@ -103,10 +119,12 @@ func (c validacionCruda) sanear() (Validacion, bool) {
 				textos = append(textos, s)
 			}
 		}
-		if v.Valores = valoresValidacion(strings.Join(textos, "\n")); len(v.Valores) == 0 {
-			return Validacion{}, false
+		v.Valores = valoresValidacion(strings.Join(textos, "\n"))
+		// El rango o el nombre de donde salen, si salen de uno.
+		if f, ok := c.Formula.(string); ok && strings.TrimSpace(f) != "" {
+			v.Formula = "=" + strings.TrimPrefix(strings.TrimSpace(f), "=")
 		}
-		return v, true
+		return v, len(v.Valores) > 0 || v.Formula != ""
 	case "formula":
 		f, ok := c.Formula.(string)
 		if !ok || strings.TrimSpace(f) == "" {
@@ -249,15 +267,21 @@ func (v Validacion) cumple(texto string, evalFormula func() bool) bool {
 		return ok && v.comparar(n)
 	case "textLength":
 		return v.comparar(float64(len(utf16.Encode([]rune(t)))))
+	case "checkbox":
+		return t == "TRUE" || t == "FALSE"
 	}
-	return slices.Contains(v.Valores, t)
+	// Una lista cuyo rango no se ha podido leer no rechaza nada.
+	return v.Valores == nil && v.Formula != "" || slices.Contains(v.Valores, t)
 }
 
-// mensaje es `validationMessage`: el error que puso quien la creó o el de por defecto.
-// Van en español también en la web, sin catálogo.
-func (v Validacion) mensaje(ref string) string {
+// mensaje es `validationMessage`: el error que puso quien la creó o el de por defecto. Los
+// de siempre van en español también en la web, sin catálogo; el de la casilla, no.
+func (v Validacion) mensaje(ref string, t func(string, i18n.Vars) string) string {
 	if strings.TrimSpace(v.Error) != "" {
 		return v.Error
+	}
+	if v.Tipo == "checkbox" {
+		return t("sheet.checkbox.only", i18n.Vars{"ref": ref})
 	}
 	if v.Tipo == "" || v.Tipo == "list" {
 		return "La celda " + ref + " solo admite: " + strings.Join(v.Valores, ", ") + "."
@@ -270,15 +294,72 @@ func (v Validacion) mensaje(ref string) string {
 // Validaciones son las de la hoja activa.
 func (l *Libro) Validaciones() []Validacion { return l.h().validaciones }
 
-// validacionEn es `validationAt`: la ÚLTIMA validación que cubre la celda, o nil.
-func (l *Libro) validacionEn(c, f int) *Validacion {
-	var hallada *Validacion
-	for i, v := range l.h().validaciones {
-		if r, ok := formula.ParseRangeRef(v.Rango); ok && c >= r.C1 && c <= r.C2 && f >= r.R1 && f <= r.R2 {
-			hallada = &l.h().validaciones[i]
+// validacionViva es una validación con su rango ya leído y, si es una lista que sale de un
+// rango o de un nombre, con lo que hay AHORA en él.
+type validacionViva struct {
+	rect formula.Rect
+	v    Validacion
+}
+
+// validacionesVivas son las de la hoja `hoja` (`compileValidations` sobre `conListaViva`).
+// Se rehacen solo cuando el libro cambia: la rejilla las mira por cada celda que pinta.
+func (l *Libro) validacionesVivas(hoja int) []validacionViva {
+	if l.vivas.por == nil || l.vivas.version != l.version {
+		l.vivas.version, l.vivas.por = l.version, map[int][]validacionViva{}
+	}
+	vs, ya := l.vivas.por[hoja]
+	if !ya {
+		for _, v := range l.f.hojas[hoja].validaciones {
+			if r, ok := formula.ParseRangeRef(v.Rango); ok {
+				vs = append(vs, validacionViva{r, l.conListaViva(v, hoja)})
+			}
+		}
+		l.vivas.por[hoja] = vs
+	}
+	return vs
+}
+
+// maxLista son los valores que se leen como mucho del rango de una lista.
+const maxLista = 5000
+
+// conListaViva es la validación con su lista al día: lo que hay en su rango, sin vacíos ni
+// repetidos. Si ya no se puede leer (se borró la hoja o el nombre), se queda con lo que
+// había al crearla.
+func (l *Libro) conListaViva(v Validacion, hoja int) Validacion {
+	if v.Tipo != "" && v.Tipo != "list" || v.Formula == "" {
+		return v
+	}
+	d, codigo := irA(v.Formula, l.Hojas(), hoja, l.f.nombres)
+	if codigo != "" {
+		return v
+	}
+	uc, uf := usadoDe(&l.f.hojas[d.Hoja]) // una columna entera son un millón de filas vacías
+	vistos := map[string]bool{}
+	v.Valores = []string{}
+	for f := d.R1; f <= min(d.R2, uf) && len(v.Valores) < maxLista; f++ {
+		for c := d.C1; c <= min(d.C2, uc); c++ {
+			t := strings.TrimSpace(formula.Display(l.motor.ValueAt(l.f.hojas[d.Hoja].nombre, c, f)))
+			if t != "" && !vistos[t] {
+				vistos[t] = true
+				v.Valores = append(v.Valores, t)
+			}
 		}
 	}
-	return hallada
+	return v
+}
+
+// validacionEn es `validationAt`: la ÚLTIMA validación que cubre la celda de la hoja
+// activa, o nil.
+func (l *Libro) validacionEn(c, f int) *Validacion { return l.validacionDe(l.f.activa, c, f) }
+
+func (l *Libro) validacionDe(hoja, c, f int) *Validacion {
+	vs := l.validacionesVivas(hoja)
+	for i := len(vs) - 1; i >= 0; i-- {
+		if r := vs[i].rect; c >= r.C1 && c <= r.C2 && f >= r.R1 && f <= r.R2 {
+			return &vs[i].v
+		}
+	}
+	return nil
 }
 
 // AnadirValidacion es `validadd`. false si no vale.
@@ -303,11 +384,15 @@ func (l *Libro) QuitarValidacion(i int) {
 	l.h().validaciones = slices.Delete(slices.Clone(l.h().validaciones), i, i+1)
 }
 
-// rechaza dice si escribir `texto` en (c, f) lo rechaza una validación ESTRICTA, y con
-// qué mensaje. La de fórmula se evalúa con el candidato puesto en un motor aparte
-// (`dvFormulaOk`), que no toca la hoja.
+// rechaza dice si escribir `texto` en (c, f) de la hoja activa lo rechaza una validación
+// ESTRICTA, y con qué mensaje. La de fórmula se evalúa con el candidato puesto en un motor
+// aparte (`dvFormulaOk`), que no toca la hoja.
 func (l *Libro) rechaza(c, f int, texto string) (string, bool) {
-	v := l.validacionEn(c, f)
+	return l.rechazaEn(l.f.activa, c, f, texto)
+}
+
+func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
+	v := l.validacionDe(hoja, c, f)
 	if v == nil || !v.Estrict {
 		return "", false
 	}
@@ -326,9 +411,10 @@ func (l *Libro) rechaza(c, f int, texto string) (string, bool) {
 		}
 		aparte := &Libro{}
 		aparte.restaurar(l.copia())
-		aparte.motor.SetCellAt(l.Hoja(), c, f, texto)
-		_ = aparte.motor.SetCell(l.Hoja(), celdaApoyo, movida)
-		res, _ := aparte.motor.GetValue(l.Hoja(), celdaApoyo)
+		nombre := l.f.hojas[hoja].nombre
+		aparte.motor.SetCellAt(nombre, c, f, texto)
+		_ = aparte.motor.SetCell(nombre, celdaApoyo, movida)
+		res, _ := aparte.motor.GetValue(nombre, celdaApoyo)
 		switch x := res.(type) {
 		case bool:
 			return x
@@ -340,7 +426,7 @@ func (l *Libro) rechaza(c, f int, texto string) (string, bool) {
 	if v.cumple(texto, evaluar) {
 		return "", false
 	}
-	return v.mensaje(Ref(c, f)), true
+	return v.mensaje(Ref(c, f), l.traducir), true
 }
 
 // marcaInvalida dice si una celda con un literal que NO cumple una validación no

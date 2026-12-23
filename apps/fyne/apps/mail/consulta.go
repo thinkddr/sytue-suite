@@ -4,21 +4,24 @@
 package mail
 
 import (
+	"slices"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // OpcionesBusqueda son los campos del panel «Opciones de búsqueda». Es
 // `OpcionesBusqueda` de utils.ts, campo a campo.
 //
 // POR QUÉ EXISTE: el servicio entiende `from:`, `to:`, `subject:`, `has:attachment`,
-// `is:unread`, `after:` y `before:` (services/mail/internal/domain/searchquery.go),
+// `is:unread`, `after:` y `before:` (apps/nucleo/mail/model/consulta.go),
 // pero eso solo lo sabía quien lo hubiera leído en un `title` en inglés técnico. El
 // panel pregunta en lenguaje llano y escribe la consulta; los nombres de los
 // operadores no se traducen porque son los que entiende el servicio.
@@ -220,6 +223,68 @@ type panelBusqueda struct {
 	adjuntos, sinLeer                        *ui.Eleccion
 	buscar, vaciar                           *ui.Boton
 	emergente                                *ui.Emergente
+	// pintarAntes rehace lo reciente y lo guardado, tras guardar o quitar una.
+	pintarAntes func()
+	// repetir son los botones que repiten una búsqueda, por su texto.
+	repetir map[string]*ui.Boton
+}
+
+// filasBusquedasVisibles es el `max-h-40` de cada lista: el resto se desplaza.
+const filasBusquedasVisibles = 5
+
+// busquedasDeAntes es `BusquedasDeAntes`: guardar la de ahora, y las guardadas y las
+// recientes para repetirlas de una pulsación. Nil si no hay nada que ofrecer.
+func (b *Bandeja) busquedasDeAntes(p *panelBusqueda, buscar func(string)) *fyne.Container {
+	if b.Busquedas == nil || b.AlCambiarBusquedas == nil {
+		return nil
+	}
+	t, antes := b.T, b.Busquedas()
+	cambiar := func(x Busquedas) {
+		b.AlCambiarBusquedas(x)
+		p.pintarAntes()
+	}
+	p.repetir = map[string]*ui.Boton{}
+	bloque := container.New(ui.Columna{Hueco: HuecoOpcionesBusqueda})
+	if actual := strings.TrimSpace(b.Consulta); actual != "" && !slices.Contains(antes.Guardadas, actual) {
+		guardar := ui.NuevoBoton(t.T("list.saveSearch", i18n.Vars{"query": actual}), func() { cambiar(antes.alternarGuardada(actual)) }).
+			Con(ui.Secundario, ui.TallaSM)
+		guardar.Icono, guardar.TamIcono = iconos.Mas, 14
+		// Una consulta larga se recorta en el botón, que si no ensancharía el panel.
+		guardar.Ancho = min(guardar.MinSize().Width, AnchoOpcionesBusqueda)
+		bloque.Add(container.New(ui.Fila{}, guardar))
+	}
+	for _, g := range []struct {
+		clave  string
+		lista  []string
+		quitar func(string) Busquedas
+	}{
+		{"list.savedSearches", antes.Guardadas, antes.alternarGuardada},
+		{"list.recentSearches", antes.Recientes, func(q string) Busquedas {
+			return Busquedas{Recientes: sin(antes.Recientes, q), Guardadas: antes.Guardadas}
+		}},
+	} {
+		if len(g.lista) == 0 {
+			continue
+		}
+		filas := container.New(ui.Columna{})
+		for _, q := range g.lista {
+			repetir := ui.NuevoBoton(q, func() { buscar(q) }).Con(ui.Fantasma, ui.TallaSM)
+			repetir.AlInicio = true
+			p.repetir[q] = repetir
+			filas.Add(container.New(filaConCola{}, repetir,
+				botonQuitar(t.T("list.removeSearch", i18n.Vars{"query": q}), func() { cambiar(g.quitar(q)) })))
+		}
+		lista := fyne.CanvasObject(filas)
+		if len(g.lista) > filasBusquedasVisibles {
+			lista = container.New(altoFijo(filasBusquedasVisibles*altoFilaAviso()), container.NewVScroll(filas))
+		}
+		bloque.Add(container.New(ui.Columna{Hueco: tema.Espacio(1)},
+			ui.NuevoRotulo(t.T(g.clave, nil), tema.TextoXS, ui.SemiNegrita, "text-subtle"), lista))
+	}
+	if len(bloque.Objects) == 0 {
+		return nil
+	}
+	return bloque
 }
 
 // abrirOpcionesBusqueda despliega el panel desde el embudo. Cada apertura desmonta la
@@ -282,8 +347,25 @@ func (b *Bandeja) abrirOpcionesBusqueda(disparador fyne.CanvasObject) *panelBusq
 		container.New(ui.Columna{Hueco: hueco}, p.adjuntos, p.sinLeer),
 		container.New(ui.PieAcciones{Hueco: hueco}, p.vaciar, p.buscar),
 	)
+	contenido := container.New(ui.Columna{Hueco: tema.Espacio(4)}, formulario)
+	p.pintarAntes = func() {
+		contenido.Objects = []fyne.CanvasObject{formulario}
+		if antes := b.busquedasDeAntes(p, func(q string) {
+			b.PonerConsulta(q)
+			if p.emergente != nil {
+				p.emergente.Cerrar()
+			}
+		}); antes != nil {
+			contenido.Objects = []fyne.CanvasObject{antes, formulario}
+		}
+		contenido.Refresh()
+		if p.emergente != nil {
+			p.emergente.Recolocar()
+		}
+	}
+	p.pintarAntes()
 	if disparador != nil {
-		p.emergente = ui.MostrarPopover(disparador, formulario)
+		p.emergente = ui.MostrarPopover(disparador, contenido)
 		p.emergente.Rotulo = t.T("list.searchOptions", nil)
 	}
 	return p

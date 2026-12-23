@@ -119,6 +119,10 @@ export interface Project {
   production_ref?: string;
   /** Subdirectorio del repo que contiene la app (monorepo). Vacío = raíz. */
   root_dir?: string;
+  /** Ajustes de compilación. Vacíos = los deduce el control-plane. */
+  install_command?: string;
+  build_command?: string;
+  output_dir?: string;
   /**
    * Secreto del webhook git del proyecto. El control-plane lo entrega UNA SOLA VEZ
    * al crear (POST /projects) y luego solo a un humano admin/owner que pida el
@@ -132,6 +136,10 @@ export interface Project {
   instance_size?: string;
   /** Instancias deseadas; es el mínimo del autoescalado. */
   instance_count?: number;
+  /** Techo del autoescalado; ausente o 0 = automático (5 × las instancias). */
+  autoscale_max_count?: number;
+  /** % de CPU al que empieza a escalar; ausente = 75. */
+  autoscale_cpu_target?: number;
   /** Puerto en el que escucha la app (defecto 8080). */
   app_port?: number;
   /** Ruta de las sondas de salud (defecto «/»). */
@@ -726,8 +734,14 @@ export class CloudClient {
       repo_url?: string;
       production_ref?: string;
       framework?: string;
+      root_dir?: string;
+      install_command?: string;
+      build_command?: string;
+      output_dir?: string;
       instance_size?: string;
       instance_count?: number;
+      autoscale_max_count?: number;
+      autoscale_cpu_target?: number;
       app_port?: number;
       health_path?: string;
       release_command?: string;
@@ -1170,6 +1184,19 @@ export class CloudClient {
     enabled?: boolean;
   }): Promise<AlertPolicy> {
     return this.http.postJson<AlertPolicy>('/alerts', input);
+  }
+
+  /** Cambia una política de alerta: solo lo presente (pausarla, otro evento, otro canal). */
+  updateAlertPolicy(
+    id: string,
+    patch: { event?: AlertEvent; channel_url?: string; enabled?: boolean },
+  ): Promise<AlertPolicy> {
+    return this.http.json<AlertPolicy>({
+      method: 'PATCH',
+      path: `/alerts/${encodeURIComponent(id)}`,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
   }
 
   /** Elimina una política de alerta por ID. */

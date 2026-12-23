@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -101,6 +102,11 @@ type Lienzo struct {
 	chipHref string
 	// menuCtx es el menú contextual de la rejilla (`menu_celda.go`), abierto o el último.
 	menuCtx *ui.Menu
+	// especial es «Ir a especial» en marcha (nil: no), y pieEspecial, su barra
+	// (`recorrido.go`). mensaje es el mensaje de entrada de la celda activa (`pintor_hoja.go`).
+	especial    *recorridoEspecial
+	pieEspecial *fyne.Container
+	mensaje     *avisoCelda
 }
 
 var _ fyne.Widget = (*Lienzo)(nil)
@@ -111,12 +117,16 @@ func NuevoLienzo(l *Libro) *Lienzo {
 	c := &Lienzo{
 		Libro: l, anclaFiltro: canvas.NewRectangle(color.Transparent), lanzar: func(f func()) { go f() },
 		tarjetas: map[string]*TarjetaGrafico{}, segmentos: map[string]*TarjetaSegmentacion{},
+		pieEspecial: container.NewStack(),
 	}
 	c.ExtendBaseWidget(c)
-	l.rotulo = func(clave string) string { return c.t(clave, nil) }
+	l.rotulo = c.t
 	c.Rejilla = NuevaRejilla(l)
 	c.Rejilla.T = c.t
 	c.Rejilla.Flotantes = c.flotantes
+	c.Rejilla.personal = leerVistaPersonal()
+	c.Rejilla.AlBrocha = c.aplicarBrocha
+	c.Rejilla.AlCasillas = c.alternarCasillas
 	c.Barra = NuevaBarra(c.Rejilla)
 	c.Barra.T = func(clave string) string { return c.t(clave, nil) }
 	c.Barra.AlCambiarAlto = c.Refresh
@@ -140,7 +150,9 @@ func NuevoLienzo(l *Libro) *Lienzo {
 		c.Mandar(cmd, valor)
 	}
 	c.Rejilla.AlHojaVecina = func(dir int) {
-		c.CambiarHoja(hojaVecina(c.Libro.Activa(), len(c.Libro.Hojas()), dir))
+		if i := c.Libro.VecinaVisible(c.Libro.Activa(), dir); i >= 0 {
+			c.CambiarHoja(i)
+		}
 	}
 	c.Rejilla.AlIrA = c.Barra.EnfocarCuadro
 	c.Barra.AlIrA = c.IrA
@@ -252,8 +264,17 @@ func (c *Lienzo) CreateRenderer() fyne.WidgetRenderer {
 	sombra := ui.NuevaSombra(tema.SombraMD, tema.RadioLG)
 	return &lienzoRenderer{
 		c: c, sombra: sombra,
-		objetos: []fyne.CanvasObject{c.Barra, c.Rejilla, c.Pestanas, sombra.Objeto(), c.sug, c.anclaFiltro},
+		objetos: []fyne.CanvasObject{c.Barra, c.Rejilla, c.pieEspecial, c.Pestanas, sombra.Objeto(), c.sug, c.anclaFiltro},
 	}
+}
+
+// recolocar rehace el reparto del lienzo: ha aparecido o se ha ido la barra del pie.
+func (c *Lienzo) recolocar() {
+	if t := c.Size(); !t.IsZero() {
+		c.Resize(t.AddWidthHeight(0, 1)) // Fyne no recoloca un widget al que se le pide su mismo tamaño
+		c.Resize(t)
+	}
+	c.Refresh()
 }
 
 type lienzoRenderer struct {
@@ -274,9 +295,13 @@ func (r *lienzoRenderer) Layout(t fyne.Size) {
 	if ui.EsTactil() && t.Width > 0 && t.Width < ui.CorteMD && t.Height >= 400 {
 		altoPest = max(AltoPestanas, ui.SueloTactil(editor.LadoBotonCinta)+tema.Borde)
 	}
-	altoRejilla := max(t.Height-alto-altoPest, 0)
+	altoPie := r.c.pieEspecial.MinSize().Height // la barra de «Ir a especial», si está
+	altoRejilla := max(t.Height-alto-altoPie-altoPest, 0)
 	r.c.Rejilla.Move(fyne.NewPos(0, alto))
 	r.c.Rejilla.Resize(fyne.NewSize(t.Width, altoRejilla))
+	r.c.pieEspecial.Move(fyne.NewPos(0, alto+altoRejilla))
+	r.c.pieEspecial.Resize(fyne.NewSize(t.Width, altoPie))
+	altoRejilla += altoPie
 	r.c.Pestanas.Move(fyne.NewPos(0, alto+altoRejilla))
 	r.c.Pestanas.Resize(fyne.NewSize(t.Width, altoPest))
 	r.colocarSugerencias()

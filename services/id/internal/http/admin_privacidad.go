@@ -178,7 +178,7 @@ func (s *Server) solicitudDesdeCuerpo(r *http.Request, orgID string, in cuerpoSo
 		if !uuidRe.MatchString(id) {
 			return sol, httpx.ErrBadRequest.WithMessage("Invalid user id.")
 		}
-		if _, err := s.store.GetMembership(r.Context(), orgID, id); err != nil {
+		if _, err := s.store.MembresiaAunSuspendida(r.Context(), orgID, id); err != nil {
 			return sol, mapDomainErr(err)
 		}
 		u, err := s.store.GetUserByID(r.Context(), id)
@@ -197,7 +197,7 @@ func (s *Server) solicitudDesdeCuerpo(r *http.Request, orgID string, in cuerpoSo
 	}
 	sol.SubjectEmail = domain.NormalizeEmail(addr.Address)
 	if u, err := s.store.GetUserByEmail(r.Context(), sol.SubjectEmail); err == nil {
-		if _, err := s.store.GetMembership(r.Context(), orgID, u.ID); err == nil {
+		if _, err := s.store.MembresiaAunSuspendida(r.Context(), orgID, u.ID); err == nil {
 			sol.SubjectUserID = u.ID
 		}
 	}
@@ -240,7 +240,7 @@ func (s *Server) estadoSupresion(r *http.Request, orgID string, sol store.Solici
 	case sol.SubjectUserID == "":
 		out["reason"] = "no_account"
 	default:
-		if _, err := s.store.GetMembership(r.Context(), orgID, sol.SubjectUserID); err != nil {
+		if _, err := s.store.MembresiaAunSuspendida(r.Context(), orgID, sol.SubjectUserID); err != nil {
 			out["reason"] = "not_member"
 			return out
 		}
@@ -358,7 +358,7 @@ func (s *Server) handleAdminErasePrivacyRequest(w http.ResponseWriter, r *http.R
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Type the email address of the person to confirm the erasure."))
 		return
 	}
-	mem, err := s.store.GetMembership(r.Context(), org.ID, actual.SubjectUserID)
+	mem, err := s.store.MembresiaAunSuspendida(r.Context(), org.ID, actual.SubjectUserID)
 	if err != nil {
 		httpx.Fail(w, r, mapDomainErr(err))
 		return

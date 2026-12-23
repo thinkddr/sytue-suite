@@ -162,15 +162,29 @@ func (p *Pantalla) barraLote() *ui.BarraDeLote {
 		copiar := ui.NuevoBoton(p.t("batch.copyEmails", nil), func() { p.AlCopiarCorreos(sel) }).Con(ui.Secundario, ui.TallaSM)
 		acciones = append(acciones, copiar)
 	}
+	if p.AlCopiarTelefonos != nil {
+		acciones = append(acciones,
+			ui.NuevoBoton(p.t("batch.copyPhones", nil), func() { p.AlCopiarTelefonos(sel) }).Con(ui.Secundario, ui.TallaSM))
+	}
+	if p.AlReunionATodos != nil {
+		acciones = append(acciones,
+			ui.NuevoBoton(p.t("batch.meeting", nil), func() { p.AlReunionATodos(sel) }).Con(ui.Secundario, ui.TallaSM))
+	}
 	destacar, quitar := boton("batch.star", ui.Secundario), boton("batch.unstar", ui.Secundario)
 	destacar.AlPulsar = func() { p.AlLote(LoteDestacar, sel, nil) }
 	quitar.AlPulsar = func() { p.AlLote(LoteQuitarDestacado, sel, nil) }
 	acciones = append(acciones, destacar, quitar)
-	if len(p.Etiquetas) > 0 && !p.soloLectura() {
+	if !p.soloLectura() {
 		for _, x := range []struct {
 			clave string
 			que   AccionLote
 		}{{"batch.addToLabel", LoteAnadirEtiqueta}, {"batch.removeFromLabel", LoteQuitarEtiqueta}} {
+			// «Crear etiqueta…» va dentro de «Añadir a etiqueta», como en la ficha: también es
+			// la primera de quien no tiene ninguna, y otro botón era una fila más de barra.
+			crear := x.que == LoteAnadirEtiqueta && p.AlCrearEtiquetaPara != nil
+			if len(p.Etiquetas) == 0 && !crear {
+				continue
+			}
 			b := boton(x.clave, ui.Secundario)
 			b.IconoDetras, b.TamIcono = iconos.ChevronAbajo, 14
 			que, rotulo := x.que, p.t(x.clave, nil)
@@ -180,6 +194,10 @@ func (p *Pantalla) barraLote() *ui.BarraDeLote {
 					grupo := g
 					elementos = append(elementos, ui.NuevoElementoMenu(g.Name, iconos.Ninguno,
 						func() { p.AlLote(que, sel, &grupo) }))
+				}
+				if crear {
+					elementos = append(elementos, ui.NuevoElementoMenu(p.t("label.createAndAdd", nil), iconos.Ninguno,
+						func() { p.AlCrearEtiquetaPara(sel) }))
 				}
 				menuDe(b, rotulo, elementos...)
 			}
@@ -456,7 +474,8 @@ type filaLista struct {
 
 // ConCabeceras dice si la lista se agrupa por inicial: solo sin búsqueda, etiqueta ni
 // destacados. Con un filtro, la lista es un resultado, no la libreta, y una «A» con un
-// solo contacto debajo no sitúa a nadie.
+// solo contacto debajo no sitúa a nadie. Por organización se agrupa siempre
+// (PorOrganizacion).
 func (p *Pantalla) ConCabeceras() bool {
 	return strings.TrimSpace(p.Busqueda) == "" && p.EtiquetaActiva == "" && !p.SoloDestacados
 }
@@ -465,14 +484,20 @@ func (p *Pantalla) ConCabeceras() bool {
 func (p *Pantalla) montarFilas() {
 	p.filasLista = p.filasLista[:0]
 	p.filaDe = make([]int, len(p.Contactos))
-	if !p.ConCabeceras() {
+	var grupos []GrupoInicial
+	switch {
+	case p.PorOrganizacion:
+		grupos = GruposPorOrganizacion(organizacionesDe(p.Contactos), p.t("list.noOrganization", nil))
+	case p.ConCabeceras():
+		grupos = GruposPorInicial(clavesDeOrden(p.Contactos, p.PorApellido), p.locale())
+	default:
 		for i := range p.Contactos {
 			p.filaDe[i] = len(p.filasLista)
 			p.filasLista = append(p.filasLista, filaLista{contacto: i})
 		}
 		return
 	}
-	for _, g := range GruposPorInicial(clavesDeOrden(p.Contactos, p.PorApellido), p.locale()) {
+	for _, g := range grupos {
 		p.filasLista = append(p.filasLista, filaLista{cabecera: g.Inicial})
 		for _, i := range g.Indices {
 			p.filaDe[i] = len(p.filasLista)

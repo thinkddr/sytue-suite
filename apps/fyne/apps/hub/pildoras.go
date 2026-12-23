@@ -26,7 +26,9 @@ import (
 // principal. AccionesEnMas es lo que queda bajo «Más» (`ACCIONES_EN_MAS`).
 var (
 	AccionesDelDia = []string{"quick.compose", "quick.newDoc", "quick.upload", "quick.newEvent"}
-	AccionesEnMas  = []string{"quick.download", "quick.devices", "quick.data"}
+	AccionesEnMas  = []string{
+		"quick.newContact", "quick.newNote", "quick.newChannel", "quick.download", "quick.devices", "quick.data",
+	}
 )
 
 // Medidas de la píldora secundaria, de la constante `PILDORA` de la web:

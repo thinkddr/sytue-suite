@@ -23,6 +23,11 @@ func (v *Vista) Desplazable() fyne.CanvasObject {
 			ui.MostrarFoco(scroll, c, 0)
 		}
 	}
+	scroll.OnScrolled = func(p fyne.Position) {
+		if v.avisos.desplazado = p.Y; v.avisos.alDesplazar != nil {
+			v.avisos.alDesplazar()
+		}
+	}
 	return ui.RefrescarAlTirar(scroll, &ui.RefrescoLista{
 		Arriba: func() bool { return scroll.Offset.Y <= 0.5 },
 		Puede: func() bool {

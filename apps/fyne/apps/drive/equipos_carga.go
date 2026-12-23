@@ -580,7 +580,7 @@ func (dm *dialogoMiembros) pintar() {
 	pista := ui.NuevaPistaCampo(dm.t(clavePodra[rol]))
 	dentro := container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(2)}}, fila, pista)
 	caja := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioLG)
-	anadir := dentroDeCaja(caja, tema.Espacio(3)+tema.Borde, dentro)
+	anadir := ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3)+tema.Borde, tema.Espacio(3)+tema.Borde), dentro)
 
 	bloques := []fyne.CanvasObject{anadir, dm.lista(v)}
 	separas := []float32{0, tema.Espacio(4)}
@@ -618,7 +618,7 @@ func (dm *dialogoMiembros) lista(v tema.Variante) fyne.CanvasObject {
 	for i, m := range dm.miembros {
 		filas = append(filas, dm.fila(m, i > 0, v))
 	}
-	return dentroDeCaja(marcoLista(v, tema.RadioLG), tema.Borde, container.New(ui.Columna{}, filas...))
+	return ui.DentroDeCaja(marcoLista(v, tema.RadioLG), ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.Columna{}, filas...))
 }
 
 // fila es un miembro: `px-3 py-2 gap-3`, el sujeto en `text-sm font-medium`, el selector
@@ -658,14 +658,17 @@ func (dm *dialogoMiembros) fila(m api.MiembroEquipo, filete bool, v tema.Variant
 	nombre := ui.Texto(m.Subject, tema.TextoSM, ui.Medio, tema.Color("text", v))
 	linea := canvas.NewRectangle(tema.Color("border", v))
 	linea.Hidden = !filete
-	return container.New(&filaMiembro{nombre: nombre, sel: sel, quitar: quitar, linea: linea}, linea, nombre, sel, quitar)
+	return container.New(&filaMiembro{nombre: nombre, completo: m.Subject, sel: sel, quitar: quitar, linea: linea}, linea, nombre, sel, quitar)
 }
 
 type filaMiembro struct {
 	nombre *canvas.Text
-	sel    *ui.Selector
-	quitar *botonTexto
-	linea  *canvas.Rectangle
+	// completo es el nombre entero: Layout recorta desde él y no desde lo que pintó la
+	// vez anterior, que a un ancho estrecho ya iba recortado.
+	completo string
+	sel      *ui.Selector
+	quitar   *botonTexto
+	linea    *canvas.Rectangle
 }
 
 func (f *filaMiembro) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -685,6 +688,6 @@ func (f *filaMiembro) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.sel.Resize(ms)
 	derecha -= ms.Width + tema.Espacio(3)
 	x := tema.Espacio(3)
-	ui.Truncar(f.nombre, f.nombre.Text, tema.TextoSM, ui.Medio, max(derecha-x, 0))
+	ui.Truncar(f.nombre, f.completo, tema.TextoSM, ui.Medio, max(derecha-x, 0))
 	ui.ColocarTexto(f.nombre, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 }

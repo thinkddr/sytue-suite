@@ -92,15 +92,14 @@ type servicioAtajos struct {
 func (s *servicioAtajos) servidor(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method + " " + r.URL.Path {
-		case "GET /api/v1/folders/root":
+		switch ruta := r.Method + " " + r.URL.Path; {
+		case ruta == "GET /api/v1/folders/root":
 			_, _ = io.WriteString(w, `{"id":"raiz","is_root":true}`)
-		case "POST /api/v1/batch/trash":
-			cuerpo, _ := io.ReadAll(r.Body)
+		case r.Method == http.MethodDelete:
 			s.mu.Lock()
-			s.papeleras = append(s.papeleras, strings.TrimSpace(string(cuerpo)))
+			s.papeleras = append(s.papeleras, r.URL.Path)
 			s.mu.Unlock()
-			_, _ = io.WriteString(w, `{"trashed_files":1,"trashed_folders":0}`)
+			w.WriteHeader(http.StatusNoContent)
 		default:
 			_, _ = io.WriteString(w, `{"folders":[],"files":[]}`)
 		}
@@ -255,7 +254,7 @@ func TestLosAtajosDeExploradorHacenLoQueDiceLaHoja(t *testing.T) {
 	s.mu.Lock()
 	papeleras := slices.Clone(s.papeleras)
 	s.mu.Unlock()
-	if len(papeleras) != 1 || !strings.Contains(papeleras[0], `"f2"`) || strings.Contains(papeleras[0], `"f1"`) {
+	if !slices.Equal(papeleras, []string{"/api/v1/files/f2"}) {
 		t.Errorf("Supr manda a la papelera %q; tocaba solo f2", papeleras)
 	}
 

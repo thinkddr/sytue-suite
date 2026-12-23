@@ -450,12 +450,17 @@ func (a *almacenDriveCompartido) ejecutarVuelo(
 	}
 	a.entradas[clave] = entrada
 	vuelo.entrada = entrada
-	close(vuelo.done)
 	a.mu.Unlock()
 
+	// Las claves de la cuenta expulsada se borran ANTES de soltar a quien espera: si no,
+	// el préstamo de la cuenta nueva podía llegar con la bóveda de la anterior aún
+	// abierta (TestAlmacenDriveCompartidoInvalidaAlSalirOCambiarCuenta fallaba una vez de
+	// cada pocos cientos, también en el CI de la release v4.0.44). Fuera del cerrojo, como
+	// en el resto del almacén; quien espera vuelve a mirar la entrada con él.
 	for _, vieja := range aCerrar {
 		vieja.cerrarAsync()
 	}
+	close(vuelo.done)
 }
 
 func (a *almacenDriveCompartido) esperarVuelo(

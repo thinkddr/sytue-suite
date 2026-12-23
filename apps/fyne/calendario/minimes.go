@@ -41,6 +41,11 @@ const (
 	LadoChevronMini = 6 * 0.25 * tema.Rem
 	// MargenCabeceraMini es el `mb-1.5` entre la cabecera y la rejilla.
 	MargenCabeceraMini = 1.5 * 0.25 * tema.Rem
+	// maxPuntosMini son los puntos de un día (`MAX_PUNTOS`); cada uno, de ladoPuntoMini, con
+	// huecoPuntoMini entre ellos y a otro tanto del borde de abajo.
+	maxPuntosMini          = 3
+	ladoPuntoMini  float32 = 3
+	huecoPuntoMini float32 = 2
 	// MargenMiniMes es el `mb-4` de debajo del bloque entero.
 	MargenMiniMes = 4 * 0.25 * tema.Rem
 )
@@ -73,6 +78,9 @@ type MiniMes struct {
 	// SinFinesDeSemana la banda va de lunes a viernes, como las columnas de la rejilla.
 	// Sobre la Superficie no se pinta: ahí el mini-mes elige un día, no una semana.
 	Semana, SinFinesDeSemana bool
+	// Puntos son los colores de lo que hay cada día, por `claveDia`. Sobre la Superficie
+	// no se pintan: ahí solo se elige una fecha.
+	Puntos map[int][]color.NRGBA
 }
 
 // enFranja dice si el día va en la banda de la semana visible.
@@ -81,7 +89,7 @@ func (m *MiniMes) enFranja(d time.Time) bool {
 		return false
 	}
 	loc := m.zona()
-	if !mismoDia(LunesDe(d.In(loc)), LunesDe(m.Cursor.In(loc))) {
+	if !mismoDia(InicioSemana(d.In(loc)), InicioSemana(m.Cursor.In(loc))) {
 		return false
 	}
 	return !m.SinFinesDeSemana || (int(d.In(loc).Weekday())+6)%7 < 5
@@ -169,7 +177,7 @@ func (m *MiniMes) CreateRenderer() fyne.WidgetRenderer {
 
 	// `text-2xs font-semibold uppercase` y SIN tracking: no es `sytue-overline`. Con
 	// `ui.Versal` cada inicial ganaba 0,06 em a su derecha y salía descentrada.
-	for _, ini := range i18n.WeekdaysNarrow(m.Locale) {
+	for _, ini := range enOrdenDeSemana(i18n.WeekdaysNarrow(m.Locale)) {
 		s := ui.Texto(ui.Versalitas(ini), tema.Texto2XS, ui.SemiNegrita, tema.Color(m.tinta("sidebar-fg-muted"), v))
 		r.iniciales = append(r.iniciales, s)
 		r.objetos = append(r.objetos, s)
@@ -319,6 +327,16 @@ func (b *diaMini) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.fondo.CornerRadius = tema.RadioMD
 	r.objetos = []fyne.CanvasObject{r.fondo, r.texto}
+	if !b.m.Superficie {
+		for _, c := range b.m.Puntos[claveDia(b.dia)] {
+			if esHoy(b.dia) {
+				// Sobre el relleno de hoy, el color del calendario no se distingue.
+				c = tema.Color("sidebar-on-primary", v)
+			}
+			r.puntos = append(r.puntos, canvas.NewCircle(c))
+			r.objetos = append(r.objetos, r.puntos[len(r.puntos)-1])
+		}
+	}
 	r.objetos = append(r.objetos, r.aro.Objetos()...)
 	r.aro.Ver(false)
 	r.Refresh() // regla 7 de `ui`: hoy y el elegido nacen ya pintados
@@ -329,6 +347,7 @@ type diaMiniRenderer struct {
 	b       *diaMini
 	fondo   *canvas.Rectangle
 	texto   *canvas.Text
+	puntos  []*canvas.Circle
 	aro     *ui.Aro
 	objetos []fyne.CanvasObject
 }
@@ -341,6 +360,13 @@ func (r *diaMiniRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	ancho := ui.Medir(r.texto.Text, tema.TextoXS, r.b.peso()).Width
 	ui.ColocarTexto(r.texto, tema.TextoXS, (t.Width-ancho)/2, (t.Height-tema.TextoXS.Linea)/2)
+	paso := ladoPuntoMini + huecoPuntoMini
+	x := (t.Width - float32(len(r.puntos))*paso + huecoPuntoMini) / 2
+	for _, p := range r.puntos {
+		p.Move(fyne.NewPos(x, t.Height-huecoPuntoMini-ladoPuntoMini))
+		p.Resize(fyne.NewSquareSize(ladoPuntoMini))
+		x += paso
+	}
 	r.aro.Colocar(t)
 }
 

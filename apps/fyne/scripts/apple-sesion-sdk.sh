@@ -61,21 +61,23 @@ func main() {
 }
 GO
 
-# Se prueban las funciones de enlace del empaquetador, no una copia de flags.
+# Se prueban las funciones de enlace del empaquetador, no una copia de flags. Con
+# herramienta_go, que verificar_minimo_ios usa para leer el Mach-O (tools/apple-guion).
 # shellcheck disable=SC1090
-source <(sed -n '/^enlace_widgets_apple() {/,/^}/p; /^permiso_enlace_widgets_apple() {/,/^}/p; /^verificar_minimo_ios() {/,/^}/p' "$AQUI/empaquetar.sh")
+source <(sed -n '/^enlace_widgets_apple() {/,/^}/p; /^permiso_enlace_widgets_apple() {/,/^}/p; /^verificar_minimo_ios() {/,/^}/p; /^herramienta_go() {/,/^}/p' "$AQUI/empaquetar.sh")
 
 verificar_puente() { # <ejecutable> <rpath esperado>
-  local cargas rutas
+  local cargas rutas linea patron='^[[:space:]]*path (.*) \(offset [0-9]+\)$'
   cargas="$(xcrun otool -L "$1")"
   grep -qE '^[[:space:]]*@rpath/SytueWidgetBridge\.framework/(Versions/A/)?SytueWidgetBridge \(' <<<"$cargas" || {
     echo '::error::el host Go no carga el puente público WidgetKit.' >&2; return 1; }
   rutas="$(xcrun otool -l "$1")"
-  python3 - "$2" "$rutas" <<'PY'
-import re, sys
-if not re.search(r'^\s*path ' + re.escape(sys.argv[1]) + r' \(offset \d+\)$', sys.argv[2], re.M):
-    sys.exit('::error::el host Go no puede resolver el puente WidgetKit')
-PY
+  # Un LC_RPATH que sea exactamente esa ruta: `path <ruta> (offset N)`, comparada como texto.
+  while IFS= read -r linea; do
+    if [[ "$linea" =~ $patron ]] && [ "${BASH_REMATCH[1]}" = "$2" ]; then return 0; fi
+  done <<<"$rutas"
+  echo '::error::el host Go no puede resolver el puente WidgetKit' >&2
+  return 1
 }
 
 minimo() {

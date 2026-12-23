@@ -23,114 +23,7 @@ import (
 // Lo que la galería hace además de enseñar fotos: la selección múltiple y sus acciones
 // en lote, la subida, los recuerdos y los atajos a «parecidas».
 
-// ---- La selección ----
-
-// entrarEnSeleccion es «Seleccionar». La lista de álbumes del selector se pide aquí y
-// no al pulsar el selector: `ui.Selector` no avisa de que se va a abrir.
-func (a *App) entrarEnSeleccion() {
-	a.g.seleccion, a.g.ancla = map[string]bool{}, ""
-	a.pintar()
-	a.conAlbumes(func([]api.Album) { a.pintar() })
-}
-
-// empezarSeleccion es mantener pulsada una tesela (en el escritorio, el clic derecho):
-// entra en el modo selección con esa foto ya marcada y de ancla, sin abrir el visor.
-// Es el gesto de Google Photos en el móvil, donde «Seleccionar» queda lejos del dedo.
-func (a *App) empezarSeleccion(f api.Photo) {
-	if EsCifrada(f.ID) {
-		return // las cifradas no van en lote (ADR 0086)
-	}
-	if a.g.seleccion != nil {
-		a.alternar(f)
-		return
-	}
-	a.g.seleccion, a.g.ancla = map[string]bool{f.ID: true}, f.ID
-	a.pintar()
-	a.conAlbumes(func([]api.Album) { a.pintar() })
-}
-
-func (a *App) salirDeSeleccion() {
-	a.g.seleccion, a.g.ancla = nil, ""
-	a.pintar()
-}
-
-// mayusPulsada es `ui.Mayus`, en variable para que las pruebas pulsen Mayús sin un
-// driver de escritorio.
-var mayusPulsada = ui.Mayus
-
-// alternar marca o desmarca una foto; con Mayús, añade el tramo desde el ancla. El tramo
-// se cuenta sobre `fotos`, el orden en que se ven (los meses la parten, no la reordenan).
-func (a *App) alternar(f api.Photo) {
-	if a.g.seleccion == nil {
-		return
-	}
-	if EsCifrada(f.ID) {
-		// Lo que se hace en lote pasa por el servidor, que no ve las cifradas: se dice
-		// en vez de no hacer nada.
-		a.avisar(ui.AvisoInfo, a.v.Traduce("gallery.encrypted.notSelectable"), "")
-		return
-	}
-	desde := -1
-	if a.g.ancla != "" {
-		desde = a.posicionDe(a.g.ancla)
-	}
-	if i := ui.MarcarConTramo(a.g.seleccion, a.g.fotos, idDeFoto, a.posicionDe(f.ID), desde, mayusPulsada()); i >= 0 {
-		a.g.ancla = a.g.fotos[i].ID
-	}
-	a.pintar()
-}
-
-func idDeFoto(f api.Photo) string { return f.ID }
-
-// posicionDe es el índice de la foto en la línea de tiempo cargada; -1 si no está.
-func (a *App) posicionDe(id string) int {
-	for i, f := range a.g.fotos {
-		if f.ID == id {
-			return i
-		}
-	}
-	return -1
-}
-
-// alternarMes marca las fotos de un mes o, si ya estaban todas, las desmarca.
-func (a *App) alternarMes(fotos []api.Photo) {
-	fotos = sinCifradas(fotos)
-	todas := true
-	for _, f := range fotos {
-		todas = todas && a.g.seleccion[f.ID]
-	}
-	for _, f := range fotos {
-		if todas {
-			delete(a.g.seleccion, f.ID)
-		} else {
-			a.g.seleccion[f.ID] = true
-		}
-	}
-	a.pintar()
-}
-
-// sinCifradas son las fotos del servidor de una lista de la línea: las cifradas no se
-// seleccionan.
-func sinCifradas(fotos []api.Photo) []api.Photo {
-	out := make([]api.Photo, 0, len(fotos))
-	for _, f := range fotos {
-		if !EsCifrada(f.ID) {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// seleccionadas son las fotos marcadas, en el orden de la línea de tiempo.
-func (a *App) seleccionadas() []api.Photo {
-	var out []api.Photo
-	for _, f := range a.g.fotos {
-		if a.g.seleccion[f.ID] {
-			out = append(out, f)
-		}
-	}
-	return out
-}
+// ---- Lo que se hace con la selección (ver seleccion.go y app_lote.go) ----
 
 // albumDeLaSeleccion crea un álbum con lo marcado.
 func (a *App) albumDeLaSeleccion() {
@@ -138,6 +31,9 @@ func (a *App) albumDeLaSeleccion() {
 	if len(fotos) == 0 {
 		return
 	}
+	// Una foto cifrada no cabe en un álbum del servidor: se queda marcada, para llevarla
+	// a uno cifrado.
+	cifradas := idsDe(soloCifradas(a.marcadas()))
 	a.preguntar(a.v.Traduce("gallery.newAlbumTitle"), a.v.T.T("gallery.newAlbumPrompt", i18n.Vars{"count": len(fotos)}),
 		a.v.Traduce("gallery.newAlbumCreate"), TituloSugerido(fotos), func(titulo string) {
 			a.crearCon(titulo, idsDe(fotos), func(al api.Album, err error) {
@@ -146,14 +42,14 @@ func (a *App) albumDeLaSeleccion() {
 					return
 				}
 				a.avisar(ui.AvisoExito, a.v.T.T("gallery.addedToAlbum", i18n.Vars{"count": len(fotos), "title": al.Title}), "")
-				a.g.seleccion = nil
+				a.dejarMarcadas(cifradas)
 			})
 		})
 }
 
 // anyadirSeleccionA mete lo marcado en un álbum que ya existe.
 func (a *App) anyadirSeleccionA(al api.Album) {
-	ids := idsDe(a.seleccionadas())
+	ids, cifradas := idsDe(a.seleccionadas()), idsDe(soloCifradas(a.marcadas()))
 	if len(ids) == 0 {
 		return
 	}
@@ -163,74 +59,67 @@ func (a *App) anyadirSeleccionA(al api.Album) {
 			return
 		}
 		a.avisar(ui.AvisoExito, a.v.T.T("gallery.addedToAlbum", i18n.Vars{"count": len(ids), "title": al.Title}), "")
-		a.g.seleccion = nil
+		a.dejarMarcadas(cifradas)
 	})
 }
 
 // parecidasALaSeleccion es «Más como estas».
-func (a *App) parecidasALaSeleccion() { a.AbrirParecidas(idsDe(a.seleccionadas())) }
+func (a *App) parecidasALaSeleccion() {
+	a.avisarCifradasFuera()
+	a.AbrirParecidas(idsDe(a.seleccionadas()))
+}
 
 // parecidasALosResultados es «Y las que se parecen»: los aciertos de una búsqueda como
 // punto de partida para llegar a las que nadie describió.
 func (a *App) parecidasALosResultados() { a.AbrirParecidas(idsDe(a.g.fotos)) }
 
 // guardarSeleccionEnSistema deja lo marcado en la galería del sistema (guardarEnSistema).
-func (a *App) guardarSeleccionEnSistema() { a.guardarEnSistema(a.seleccionadas()) }
+func (a *App) guardarSeleccionEnSistema() {
+	a.avisarCifradasFuera()
+	a.guardarEnSistema(a.seleccionadas())
+}
 
-// descargarSeleccion exporta en JPEG lo marcado, una a una.
-func (a *App) descargarSeleccion() { a.descargarFotos(a.seleccionadas()) }
+// descargarSeleccion exporta en JPEG lo marcado, una a una: las cifradas se descifran
+// enteras en memoria. Las que no salen se quedan marcadas, para repetirlo.
+func (a *App) descargarSeleccion() { a.descargarFotos(a.marcadas(), true) }
 
 // descargarAlbum baja el álbum abierto entero, como «Descargar el álbum» de la web: ahí
 // va en un ZIP; aquí cada foto a la carpeta de descargas, como la selección.
-func (a *App) descargarAlbum() { a.descargarFotos(a.uno.fotos) }
+func (a *App) descargarAlbum() { a.descargarFotos(a.uno.fotos, false) }
 
 // descargarFotos exporta en JPEG esas fotos, una a una, a la carpeta de descargas.
-func (a *App) descargarFotos(fotos []api.Photo) {
+func (a *App) descargarFotos(fotos []api.Photo, deLaSeleccion bool) {
 	if len(fotos) == 0 || a.cli == nil || a.Guardar == nil {
 		return
 	}
-	a.g.aviso = a.v.T.T("gallery.downloadingNative", i18n.Vars{"count": len(fotos)})
-	a.pintar()
-	gen := a.gen
-	a.enSesion(func(vida context.Context) {
-		fallidas := 0
-		for _, f := range fotos {
-			if vida.Err() != nil {
-				return
-			}
-			if a.bajar(vida, f, "jpeg") != nil {
-				fallidas++
-			}
+	aviso := &a.g.aviso
+	if a.ruta == RutaAlbum {
+		aviso = &a.uno.aviso
+	}
+	*aviso = a.v.T.T("gallery.downloadingNative", i18n.Vars{"count": len(fotos)})
+	fuentes := make(map[string]fuenteVisor, len(fotos))
+	for _, f := range fotos {
+		fuentes[f.ID] = a.fuenteDe(f)
+	}
+	// De una en una: cada original entra entero en memoria.
+	a.enLote("descargar", fotos, 1, func(c context.Context, f api.Photo) error {
+		return a.bajarDe(c, fuentes[f.ID], f, "jpeg")
+	}, func(hechas, fallidas []api.Photo, fallo error, misma bool) {
+		if deLaSeleccion && misma {
+			a.dejarMarcadas(idsDe(fallidas))
 		}
-		if fallidas > 0 {
-			//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
-			a.hilo(gen, func() {
-				a.g.error = a.v.Traduce("error.connection")
-				a.pintar()
-			})
+		if len(fallidas) == 0 {
+			return
 		}
-	})
-}
-
-// tirarSeleccion manda lo marcado a la papelera SIN preguntar: es reversible y lo
-// deshace el aviso (ver deshacer.go). Lo que el servicio no acepta se dice aparte.
-func (a *App) tirarSeleccion() {
-	lista, gen, ruta := a.g.fotos, a.gen, a.ruta
-	a.tirarSinRepetir(idsDe(a.seleccionadas()), func(nuevas, hechas []string, _ error, misma bool) {
-		t := a.nuevaTirada(lista, hechas, gen, ruta)
-		// Lo tirado sale de la lista que se vea; la selección y el error son de la
-		// galería de cuando se tiró.
-		for _, id := range hechas {
-			a.g.fotos = quitarFoto(a.g.fotos, id)
+		detalle := ""
+		if deLaSeleccion && misma {
+			detalle = a.v.Traduce("gallery.batchRetry")
 		}
-		if misma {
-			a.g.seleccion = nil
-			if len(hechas) < len(nuevas) {
-				a.g.error = a.v.T.T("gallery.trashFailed", i18n.Vars{"count": len(nuevas) - len(hechas)})
-			}
+		titulo := a.textoDeFallo(fallo)
+		if n := len(soloCifradas(fallidas)); n > 0 {
+			titulo = a.v.T.T("gallery.encrypted.downloadFailed", i18n.Vars{"count": n})
 		}
-		a.avisarTirada(t)
-		a.pintar()
+		a.avisar(ui.AvisoPeligro, titulo, detalle)
 	})
 }
 
@@ -288,41 +177,6 @@ func conFavoritas(fotos []api.Photo, hechas []string, valor, soloFavoritas bool)
 		out = append(out, f)
 	}
 	return out
-}
-
-// favoritasDeLaSeleccion es el corazón de la barra de selección: una llamada por foto
-// que cambia (el servicio no tiene lote), y la lista cambia con las que volvieron bien.
-// Mientras corre, otra pulsación no hace nada: con un doble clic el plan se calculaba
-// dos veces y cada foto se pedía dos veces.
-func (a *App) favoritasDeLaSeleccion() {
-	if len(a.g.seleccion) == 0 || a.g.marcandoFavoritas || a.cli == nil {
-		return
-	}
-	valor, ids := planFavoritas(a.g.fotos, a.g.seleccion)
-	solo := a.soloFavoritas()
-	a.g.marcandoFavoritas = true
-	a.pintar()
-	pedir(a, func(x context.Context, c *api.Photos) ([]string, error) {
-		var hechas []string
-		for _, id := range ids {
-			if c.SetFavorite(x, id, valor) == nil {
-				hechas = append(hechas, id)
-			}
-		}
-		return hechas, nil
-	}, func(hechas []string, _ error) {
-		a.g.marcandoFavoritas = false
-		a.g.fotos = conFavoritas(a.g.fotos, hechas, valor, solo)
-		a.g.seleccion = nil
-		clave := "gallery.unfavorited"
-		if valor {
-			clave = "gallery.favorited"
-		}
-		a.avisar(ui.AvisoExito, a.v.T.T(clave, i18n.Vars{"count": len(hechas)}), "")
-		if len(hechas) < len(ids) {
-			a.g.error = a.v.T.T("gallery.favoriteFailed", i18n.Vars{"count": len(ids) - len(hechas)})
-		}
-	})
 }
 
 // ---- La subida ----
@@ -467,10 +321,10 @@ func (a *App) subir(rutas []string) {
 				// caen donde les toque por fecha, no arriba por haber llegado las
 				// últimas.
 				a.gen++
-				// En el año al que se había saltado: subir no tiene por qué mover la
+				// En la fecha a la que se había saltado: subir no tiene por qué mover la
 				// vista. Y la barra se vuelve a pedir, que las subidas pueden ser de un
 				// año que aún no tenía (como la web).
-				a.g = estadoGaleria{texto: a.g.texto, anyo: a.g.anyo}
+				a.g = estadoGaleria{texto: a.g.texto, desde: a.g.desde}
 				a.cerrarVisor()
 				a.cargarMas()
 				a.pedirAnyos()

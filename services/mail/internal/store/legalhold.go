@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"git.sytue.eu/sytue/one/platform/pkg/auditlog"
+	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/mail/internal/domain"
 )
 
@@ -149,6 +150,23 @@ func isAccountHeldTx(ctx context.Context, tx pgx.Tx, accountID uuid.UUID) (bool,
 			SELECT 1 FROM legal_holds h
 			JOIN accounts a ON a.tenant = h.tenant AND (h.subject IS NULL OR h.subject = a.subject)
 			WHERE a.id = $1 AND h.released_at IS NULL)`, accountID).Scan(&held)
+	return held, err
+}
+
+// SujetoRetenido dice si una retención ACTIVA alcanza a `subject`, tenga o no cuenta. Con
+// una fusión en curso, o si el nombre ya se retiró en una, dice que sí: las retenciones
+// están o acabarán en otro sitio, y quien pregunta es para borrar.
+func (s *Store) SujetoRetenido(ctx context.Context, subject string) (bool, error) {
+	var held bool
+	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		nombres, enFusion, err := pg.SucesoresDelAmbito(ctx, tx, tenantOf(ctx))
+		if err != nil {
+			return err
+		}
+		holds, err := pg.ActiveLegalHolds(ctx, tx, tenantOf(ctx))
+		held = enFusion || len(nombres) != 1 || holds.Covers(subject)
+		return err
+	})
 	return held, err
 }
 

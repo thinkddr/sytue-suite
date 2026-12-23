@@ -380,7 +380,8 @@ func (s *Server) perfilConClave(r *http.Request, userID, tenant, etiqueta string
 		return nil, err
 	}
 	loc := idiomaDelPerfil(r, user)
-	perfil, err := buildAppleProfile(loc, s.cfg, user, s.anclaSMIMEDeLaOrg(r, org.ID), claro)
+	perfil, err := buildAppleProfile(loc, s.cfg, user, s.anclaSMIMEDeLaOrg(r, org.ID), claro,
+		s.correoEnLaBoveda(r.Context(), user, org.ID))
 	if err != nil {
 		return nil, err
 	}

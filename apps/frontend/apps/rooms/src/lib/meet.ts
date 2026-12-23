@@ -16,6 +16,7 @@
  * docs/CONVENTIONS.md §1, §8.
  */
 import type { MatrixCallScope } from '../client/matrix/types.js';
+import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { serverEnv } from '@sytue/auth/server';
 import type { Meeting, MeetingParticipant, MeetingRecording } from './meetingTypes.js';
 
@@ -197,8 +198,9 @@ export function meetClient({ accessToken }: MeetClientDeps) {
     if (!res.ok) {
       let code = '';
       try {
-        const cuerpo = (await res.json()) as { error?: { code?: string } | string };
-        code = typeof cuerpo.error === 'string' ? cuerpo.error : (cuerpo.error?.code ?? '');
+        // `codigoDeError`, la lectura de toda la web (D25, ADR 0084): la copia que había
+        // aquí no miraba el `code` de la raíz.
+        code = codigoDeError(await res.json()) ?? '';
       } catch {
         // Cuerpo vacío o no-JSON: nos quedamos con el estado, que ya dice algo.
       }

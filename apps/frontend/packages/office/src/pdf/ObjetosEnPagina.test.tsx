@@ -1,0 +1,422 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
+ *
+ * Los objetos de la página: cuál se elige con un clic, con un marco y con el teclado, y lo que
+ * deja hacer la barra según lo que sean.
+ */
+import { expect, test } from 'bun:test';
+import { act } from 'preact/test-utils';
+import { capaDePrueba } from '../../test/capa-de-objetos';
+import type { Pagina } from './api';
+import type { ObjetoDePagina } from './objetosDePagina';
+import { ObjetosEnPagina } from './ObjetosEnPagina';
+
+const objeto = (id: string, rect: number[], mas: Partial<ObjetoDePagina>): ObjetoDePagina =>
+  ({ id, pagina: 1, rect, tipo: 'forma', ...mas }) as ObjetoDePagina;
+// De abajo arriba. En la pantalla, la `y` es 300 menos la del PDF.
+const c = capaDePrueba(
+  ObjetosEnPagina,
+  { numero: 2, ancho: 200, alto: 300, rotacion: 0, caja: [0, 0, 200, 300] } as Pagina,
+  [
+    objeto('fondo', [0, 0, 200, 300], { relleno: '#ffffff' }),
+    objeto('cuadro', [20, 160, 120, 280], { trazo: '#000000', grosor: 1 }), // x 20–120, y 20–140
+    objeto('celda', [30, 200, 60, 230], { relleno: '#ff0000' }), // x 30–60, y 70–100
+    objeto('raya', [20, 119.8, 180, 120.2], { trazo: '#0000ff', grosor: 0.4 }), // y 180
+    objeto('degradado', [20, 20, 60, 60], { tipo: 'degradado' }), // x 20–60, y 240–280
+    objeto('fija', [80, 20, 120, 60], { relleno: '#00ff00', fija: true }), // x 80–120, y 240–280
+    { id: 'foto', pagina: 1, rect: [140, 20, 180, 60], ancho: 4, alto: 4 }, // x 140–180, y 240–280
+    { id: 'foto2', pagina: 1, rect: [140, 220, 180, 260], ancho: 4, alto: 4 }, // y 40–80
+  ],
+);
+const { el, hay, con, tecla, boton, campo, tiradores } = c;
+const hoja = () => el('[data-objetos-en-pagina]');
+const DEDO = { pointerType: 'touch' };
+const pulsar = (x: number, y: number, mas: PointerEventInit = {}): string[] => {
+  c.puntero(hoja(), 'down', x, y, mas);
+  c.puntero(hoja(), 'up', x, y, mas);
+  c.pintar();
+  return [...(c.elegidos?.ids ?? [])];
+};
+const llevar = (
+  [x, y]: [number, number],
+  [xx, yy]: [number, number],
+  mas: PointerEventInit = {},
+  en: () => Element = hoja,
+): void => {
+  c.puntero(en(), 'down', x, y, mas);
+  c.pintar();
+  c.puntero(hoja(), 'move', xx, yy, mas);
+  c.puntero(hoja(), 'up', xx, yy, mas);
+};
+const nodos = () =>
+  [...c.host.querySelectorAll('[data-objeto]')].map((e) => e.getAttribute('aria-label'));
+const nodo = (nombre: string) => el(`[data-objeto][aria-label="${nombre}"]`);
+
+test('un clic elige el más pequeño de los que hay debajo, y una raya desde al lado', () => {
+  c.pintar();
+  expect(pulsar(45, 85)).toEqual(['celda']);
+  expect(pulsar(100, 50)).toEqual(['cuadro']);
+  expect(pulsar(100, 183)).toEqual(['raya']);
+  expect(pulsar(100, 186)).toEqual(['fondo']);
+  // Con el dedo, desde más lejos.
+  expect(pulsar(100, 190, DEDO)).toEqual(['raya']);
+  expect(c.cambios).toHaveLength(0);
+});
+
+test('un clic en lo vacío suelta lo elegido; con Mayús se suma o se quita', () => {
+  c.suyos = c.suyos.slice(1); // sin fondo
+  c.pintar();
+  expect(pulsar(45, 85)).toEqual(['celda']);
+  expect(pulsar(45, 260, { shiftKey: true })).toEqual(['celda', 'degradado']);
+  expect(pulsar(150, 85, { shiftKey: true })).toEqual(['celda', 'degradado']);
+  expect(pulsar(45, 85, { shiftKey: true })).toEqual(['degradado']);
+  expect(pulsar(150, 85)).toEqual([]);
+});
+
+test('arrastrar en lo vacío elige lo que queda entero dentro, y con Mayús lo suma', () => {
+  c.pintar();
+  llevar([130, 230], [10, 290]); // sobre el fondo, que no se mueve
+  expect([c.elegidos?.ids, c.cambios.length]).toEqual([['degradado', 'fija'], 0]);
+  c.pintar();
+  // También hacia arriba, y empezando encima de un objeto.
+  llevar([65, 105], [25, 65], { shiftKey: true });
+  expect(c.elegidos?.ids).toEqual(['degradado', 'fija', 'celda']);
+  c.pintar();
+  llevar([130, 230], [10, 290], { shiftKey: true }); // los que ya lo estaban
+  expect(c.elegidos?.ids).toEqual(['degradado', 'fija', 'celda']);
+  c.pintar();
+  llevar([130, 230], [10, 270]); // ninguno entero
+  expect(c.elegidos).toBeNull();
+  // El marco se ve mientras se arrastra.
+  c.puntero(hoja(), 'down', 130, 230);
+  c.puntero(hoja(), 'move', 100, 250);
+  expect(['x', 'y', 'width', 'height'].map((k) => el('[data-marco]').getAttribute(k))).toEqual([
+    '100',
+    '230',
+    '30',
+    '20',
+  ]);
+  c.puntero(hoja(), 'cancel', 100, 250);
+  expect([hay('[data-marco]'), c.elegidos]).toEqual([false, null]);
+});
+
+test('arrastrar desde un objeto lo mueve, y desde uno de los elegidos, todos', async () => {
+  c.pintar();
+  llevar([45, 85], [55, 80]);
+  expect(c.cambios).toEqual([{ ids: ['celda'], cambio: { rect: [40, 205, 70, 235] } }]);
+  await act(async () => void (await c.sale));
+  con('celda', 'degradado');
+  llevar([45, 260], [50, 260]);
+  expect(c.cambios[1]).toEqual({
+    ids: ['celda', 'degradado'],
+    cambio: { rect: [25, 20, 65, 230] },
+  });
+  await act(async () => void (await c.sale));
+  // De lo elegido aunque haya algo más pequeño encima; si no se arrastra, se elige eso.
+  con('cuadro');
+  llevar([45, 85], [55, 85]);
+  expect(c.cambios[2]!.ids).toEqual(['cuadro']);
+  await act(async () => void (await c.sale));
+  con('cuadro');
+  expect(pulsar(45, 85)).toEqual(['celda']);
+  expect(c.cambios).toHaveLength(3);
+});
+
+test('lo que se arrastra cae en las guías: entero, por un borde, y de un tirador, por él', async () => {
+  con('celda'); // x 30–60
+  c.guias = [72];
+  llevar([45, 85], [55, 85]); // el borde derecho, a dos de la guía
+  expect(c.cambios[0]!.cambio).toEqual({ rect: [42, 200, 72, 230] });
+  await act(async () => void (await c.sale));
+  con('cuadro'); // x 20–120
+  // El de la derecha solo mira el suyo: el otro lado se queda a dos de la guía.
+  c.guias = [22, 132];
+  llevar([120, 85], [130, 85], {}, () => el('[data-tirador="5"]'));
+  expect(c.cambios[1]!.cambio).toEqual({ rect: [20, 160, 132, 280] });
+});
+
+test('desde lo elegido con Mayús se empieza un marco', () => {
+  con('celda');
+  llevar([45, 85], [55, 95], { shiftKey: true });
+  expect([c.elegidos?.ids, c.cambios.length]).toEqual([['celda'], 0]);
+});
+
+test('lo movido con las flechas se guarda antes de elegir otro', () => {
+  con('celda');
+  tecla(nodo('Forma 3'), 'ArrowRight', { shiftKey: true });
+  expect(pulsar(45, 260)).toEqual(['celda']);
+  expect(c.cambios).toEqual([{ ids: ['celda'], cambio: { rect: [40, 200, 70, 230] } }]);
+});
+
+test('el fondo se elige y se estira, pero desde él se empieza un marco', () => {
+  con('fondo');
+  llevar([150, 85], [160, 95]);
+  expect(c.cambios).toHaveLength(0);
+  con('fondo');
+  expect(hay('[data-se-arrastra]')).toBe(false);
+  tecla(nodo('Forma 1'), 'ArrowRight'); // no hay adónde
+  c.quitar();
+  expect(c.cambios).toHaveLength(0);
+  con('fondo');
+  tecla(nodo('Forma 1'), 'ArrowLeft', { ctrlKey: true, shiftKey: true });
+  c.quitar();
+  expect(c.cambios[0]!.cambio.rect![2]).toBeCloseTo(190);
+});
+
+test('con el dedo, tocar elige y solo se arrastra lo ya elegido', () => {
+  c.pintar();
+  llevar([45, 85], [55, 80], DEDO); // aún puede ser desplazar el documento
+  c.puntero(hoja(), 'cancel', 55, 80, DEDO);
+  expect(c.cambios).toHaveLength(0);
+  con();
+  c.puntero(hoja(), 'down', 45, 85, DEDO);
+  c.puntero(hoja(), 'cancel', 45, 80, DEDO);
+  c.puntero(hoja(), 'up', 45, 80, DEDO);
+  expect(c.elegidos).toBeNull();
+  expect(pulsar(45, 85, DEDO)).toEqual(['celda']);
+  const tocado = () => {
+    const e = new Event('touchmove', { bubbles: true, cancelable: true });
+    hoja().dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  expect(tocado()).toBe(false);
+  c.puntero(el('[data-se-arrastra]'), 'down', 45, 85, DEDO);
+  expect(tocado()).toBe(true); // o el navegador desplazaría el documento
+  c.puntero(hoja(), 'move', 55, 80, DEDO);
+  c.puntero(hoja(), 'up', 55, 80, DEDO);
+  expect(tocado()).toBe(false);
+  expect(c.cambios).toEqual([{ ids: ['celda'], cambio: { rect: [40, 205, 70, 235] } }]);
+});
+
+test('con el ratón se ve cuál se elegiría, y nada más', () => {
+  c.pintar();
+  const seElegiria = () => el('[data-se-elegiria]')?.getAttribute('width') ?? null;
+  expect(hoja().querySelectorAll('rect')).toHaveLength(0);
+  c.puntero(hoja(), 'move', 45, 85);
+  expect(seElegiria()).toBe('30');
+  c.puntero(hoja(), 'move', 45, 85, DEDO);
+  c.puntero(hoja(), 'move', 100, 50);
+  expect(seElegiria()).toBe('100');
+  c.puntero(hoja(), 'move', 45, 85, DEDO);
+  expect(seElegiria()).toBe('100');
+  con('cuadro');
+  expect([seElegiria(), hoja().style.cursor]).toEqual([null, 'move']);
+  act(() => void hoja().dispatchEvent(new PointerEvent('pointerleave')));
+  con('celda');
+  expect(seElegiria()).toBeNull();
+});
+
+test('el teclado los recorre sin un nodo por cada uno', () => {
+  c.pintar();
+  expect(nodos()).toEqual(['Forma 1', 'Imagen 2']);
+  const enfocar = (nombre: string) => act(() => nodo(nombre).focus());
+  enfocar('Forma 1');
+  expect(nodos()).toEqual(['Forma 1', 'Forma 2']);
+  enfocar('Forma 2');
+  expect(nodos()).toEqual(['Forma 1', 'Forma 2', 'Forma 3']);
+  enfocar('Forma 3');
+  tecla(nodo('Forma 3'), 'Enter');
+  c.pintar();
+  expect(c.elegidos?.ids).toEqual(['celda']);
+  expect(nodo('Forma 3').getAttribute('aria-pressed')).toBe('true');
+  expect(document.activeElement === nodo('Forma 3')).toBe(true);
+  // La barra va detrás del que tiene el foco, y antes del siguiente.
+  const orden = [...c.host.querySelectorAll('[data-objeto],[role="toolbar"]')];
+  expect(orden.map((e) => e.getAttribute('aria-label'))).toEqual([
+    'Forma 2',
+    'Forma 3',
+    'Editar objetos',
+    'Forma 4',
+  ]);
+  enfocar('Forma 4');
+  tecla(nodo('Forma 4'), 'Enter', { shiftKey: true });
+  expect(c.elegidos?.ids).toEqual(['celda', 'raya']);
+  c.pintar();
+  enfocar('Forma 4');
+  enfocar('Degradado 1');
+  expect(nodos()).toEqual(['Forma 4', 'Degradado 1', 'Forma 5']);
+  tecla(nodo('Degradado 1'), 'Escape');
+  expect(c.elegidos).toBeNull();
+});
+
+test('Supr quita, y el foco pasa al que viene detrás', () => {
+  con('celda');
+  tecla(nodo('Forma 3'), 'Delete');
+  expect(c.cambios).toEqual([{ ids: ['celda'], cambio: { quitar: true } }]);
+  c.suyos = c.suyos.filter((o) => o.id !== 'celda');
+  con();
+  expect(document.activeElement === nodo('Forma 3')).toBe(true); // la raya
+});
+
+test('una raya se alarga por las puntas, y no tiene de dónde ensancharla', async () => {
+  con('raya');
+  expect(tiradores()).toBe(2);
+  c.arrastrar(el('[data-tirador="5"]'), -20, 7);
+  expect(c.cambios[0]!.cambio.rect!.map((v) => Math.round(v * 10) / 10)).toEqual([
+    20, 119.8, 160, 120.2,
+  ]);
+  await act(async () => void (await c.sale));
+  // Con el teclado, igual: no se ensancha.
+  tecla(nodo('Forma 4'), 'ArrowRight', { ctrlKey: true, shiftKey: true });
+  c.quitar();
+  const [, abajo, derecha, arriba] = c.cambios[1]!.cambio.rect!;
+  expect(derecha).toBe(190);
+  expect(arriba - abajo).toBeCloseTo(0.4);
+});
+
+test('la barra de una forma: sus colores y su grosor', () => {
+  con('cuadro');
+  expect(campo('Color de relleno').getAttribute('aria-label')).toBe(
+    'Color de relleno: Sin relleno',
+  );
+  expect(campo('Color de línea').value).toBe('#000000');
+  // Sin relleno, quitarle la línea la dejaría sin nada que ver.
+  expect(() => boton('Sin relleno')).toThrow();
+  expect(() => boton('Sin línea')).toThrow();
+  expect(() => boton('Sustituir…')).toThrow();
+  c.poner(campo('Color de relleno'), '#aabbcc');
+  c.poner(campo('Color de línea'), '#112233');
+  c.poner(campo('Grosor de línea'), '2.5');
+  c.poner(campo('Grosor de línea'), '0');
+  expect(c.cambios.map((x) => x.cambio)).toEqual([
+    { relleno: '#aabbcc' },
+    { trazo: '#112233' },
+    { grosor: 2.5 },
+  ]);
+  // Lo que no tiene línea no tiene grosor.
+  con('celda');
+  expect(campo('Grosor de línea') === null).toBe(true);
+});
+
+test('con relleno y línea se puede quitar uno de los dos', () => {
+  c.suyos = [
+    objeto('dos', [30, 200, 60, 230], { relleno: '#ff0000', trazo: '#000000', grosor: 1 }),
+  ];
+  con('dos');
+  act(() => boton('Sin relleno').click());
+  act(() => boton('Sin línea').click());
+  expect(c.cambios.map((x) => x.cambio)).toEqual([{ relleno: 'no' }, { trazo: 'no' }]);
+});
+
+test('alinear lleva cada uno a su sitio, en el orden en que se eligieron', () => {
+  con('foto2', 'celda');
+  const orden = (nombre: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role=menuitem]')].find(
+      (b) => b.textContent === nombre,
+    );
+  act(() => boton('Alinear').click());
+  expect(orden('Distribuir horizontalmente')!.hasAttribute('disabled')).toBe(true);
+  expect(orden('Mismo ancho')).toBeUndefined(); // deformaría una imagen
+  act(() => orden('Alinear arriba')!.click());
+  const cajas: [number, number, number, number][] = [
+    [140, 220, 180, 260],
+    [30, 230, 60, 260],
+  ];
+  expect(c.cambios).toEqual([{ ids: ['foto2', 'celda'], cambio: { cajas } }]);
+  con('fija');
+  expect(() => boton('Alinear')).toThrow();
+});
+
+test('varias de distinto color no enseñan ninguno', () => {
+  con('celda', 'fondo');
+  expect(campo('Color de relleno').getAttribute('aria-label')).toBe(
+    'Color de relleno: Varios colores',
+  );
+  expect(el('[data-sin-color]').getAttribute('data-sin-color')).toBe('varios');
+});
+
+test('un degradado no tiene color, y una imagen sola se sustituye', () => {
+  con('degradado');
+  expect(campo('Color de relleno') === null).toBe(true);
+  expect(el('[role="toolbar"]').textContent).toContain('Degradado');
+  con('foto');
+  expect(campo('Color de relleno') === null).toBe(true);
+  expect(boton('Sustituir…').disabled).toBe(false);
+  expect(el('[role="toolbar"]').textContent).not.toContain('Degradado');
+  con('foto', 'celda');
+  expect(() => boton('Sustituir…')).toThrow();
+  con('foto', 'foto2');
+  expect(() => boton('Sustituir…')).toThrow();
+});
+
+test('una fija se quita y se colorea, pero no se mueve ni se ordena', () => {
+  c.pintar();
+  llevar([100, 260], [110, 260]);
+  con('fija');
+  tecla(nodo('Forma 5'), 'ArrowRight');
+  c.quitar();
+  expect(c.cambios).toHaveLength(0);
+  con('fija');
+  expect(tiradores()).toBe(0);
+  expect(el('[role="toolbar"]').textContent).toContain('Solo se puede quitar o cambiar de color');
+  expect(() => boton('Traer al frente')).toThrow();
+  c.poner(campo('Color de relleno'), '#aabbcc');
+  act(() => boton('Quitar').click());
+  expect(c.cambios.map((x) => x.cambio)).toEqual([{ relleno: '#aabbcc' }, { quitar: true }]);
+});
+
+test('si entre lo elegido hay una fija, arrastrar no mueve nada', () => {
+  con('celda', 'fija');
+  llevar([45, 85], [55, 85]);
+  expect(c.cambios).toHaveLength(0);
+  con('celda', 'fija');
+  expect(pulsar(45, 85)).toEqual(['celda']);
+});
+
+test('una forma se puede cambiar en todas las páginas si hay más', () => {
+  const casilla = () => hay('[role="toolbar"] [type="checkbox"]');
+  con('celda');
+  expect(casilla()).toBe(true);
+  con('foto'); // de una imagen se sabe si está en otras
+  expect(casilla()).toBe(false);
+  c.hayOtras = false;
+  con('celda');
+  expect(casilla()).toBe(false);
+});
+
+test('mientras se guarda o se vuelve a leer no se toca nada', () => {
+  for (const [trabaja, lee] of [
+    [true, false],
+    [false, true],
+  ] as const) {
+    [c.trabajando, c.viejos] = [trabaja, lee];
+    con('celda');
+    expect(tiradores()).toBe(0);
+    llevar([45, 85], [60, 85]);
+    pulsar(100, 50);
+    pulsar(100, 50, DEDO);
+    act(() => nodo('Forma 2').click());
+    tecla(nodo('Forma 2'), 'Enter');
+    tecla(nodo('Forma 3'), 'Delete');
+    c.puntero(hoja(), 'move', 100, 50);
+    expect(hay('[data-se-elegiria]')).toBe(false);
+    expect(c.elegidos?.ids).toEqual(['celda']);
+  }
+  expect(c.cambios).toHaveLength(0);
+});
+
+test('el ratón no se lleva el foco al documento, y el clic no llega a la hoja', () => {
+  c.pintar();
+  const llegan: string[] = [];
+  c.host.addEventListener('pointerdown', () => llegan.push('pulsado'));
+  expect(c.puntero(hoja(), 'down', 100, 260)).toBe(false); // la fija
+  expect(c.puntero(hoja(), 'down', 45, 85, { button: 2 })).toBe(true);
+  expect(llegan).toHaveLength(0);
+});
+
+test('con «Elegir varios», cada toque suma o quita y lo vacío no suelta', () => {
+  c.suyos = c.suyos.slice(1); // sin fondo
+  c.varios = true;
+  con('celda');
+  expect(pulsar(45, 260, DEDO)).toEqual(['celda', 'degradado']);
+  expect(pulsar(150, 85, DEDO)).toEqual(['celda', 'degradado']);
+  expect(pulsar(45, 85, DEDO)).toEqual(['degradado']);
+  // Y con un lector de pantalla, que pulsa en su nodo.
+  act(() => nodo('Forma 3').click());
+  expect(c.elegidos?.ids).toEqual(['degradado', 'raya']);
+  c.pintar();
+  // Con ratón, un marco también suma.
+  llevar([10, 60], [70, 110]);
+  expect(c.elegidos?.ids).toEqual(['degradado', 'raya', 'celda']);
+});

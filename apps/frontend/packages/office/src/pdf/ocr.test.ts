@@ -3,7 +3,22 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  */
 import { expect, test } from 'bun:test';
-import { esLegible, juntar, MAX_PAGINAS, paginasALeer } from './ocr.js';
+import { LOCALE_NAMES, LOCALES } from '@sytue/i18n';
+import {
+  esLegible,
+  idiomasDeDocumento,
+  juntar,
+  MAX_PAGINAS,
+  nombreDeIdioma,
+  opcionesDeIdioma,
+  paginasALeer,
+  paginasAReconocer,
+} from './ocr.js';
+
+const TODOS =
+  'bul ces dan deu ell eng est fin fra gle hrv hun isl ita lav lit mlt nld nor pol por ron slk slv spa swe'.split(
+    ' ',
+  );
 
 // Se empieza por donde está mirando quien pregunta, no por la portada.
 test('lee desde la página actual hacia delante', () => {
@@ -47,4 +62,42 @@ test('las páginas sin texto no salen', () => {
 test('cuatro caracteres sueltos no son un documento legible', () => {
   expect(esLegible('a b c')).toBe(false);
   expect(esLegible('x'.repeat(40))).toBe(true);
+});
+
+// Se proponía «español + inglés» a todo el mundo, estuviera instalado o no: en griego
+// salía un texto plausible y mal, y sin el español, un error.
+test('los idiomas del reconocedor: primero el de quien lo usa, con su nombre', () => {
+  const instalados = ['spa', 'ell', 'eng', 'osd'];
+  expect(opcionesDeIdioma(instalados, 'es')).toEqual(['spa+eng', 'ell+eng', 'spa', 'ell', 'eng']);
+  expect(opcionesDeIdioma(instalados, 'el')).toEqual(['ell+eng', 'spa+eng', 'ell', 'spa', 'eng']);
+  expect(opcionesDeIdioma(instalados, 'en')).toEqual(['eng', 'spa', 'ell', 'spa+eng', 'ell+eng']);
+  // El suyo no está instalado: se propone algo que sí.
+  expect(opcionesDeIdioma(instalados, 'pl')[0]).toBe('spa+eng');
+  expect(opcionesDeIdioma([], 'es')).toEqual([]);
+  for (const l of LOCALES) {
+    const [suyo] = opcionesDeIdioma(['xxx', ...TODOS], l);
+    expect(nombreDeIdioma(suyo!)).toBe(l === 'en' ? 'English' : `${LOCALE_NAMES[l]} + English`);
+  }
+  expect(nombreDeIdioma('xxx')).toBe('xxx');
+});
+
+test('rehacer lo reconocido: las escritas mandan, y sin ellas las que tienen capa', () => {
+  expect(paginasAReconocer(' 2-3 ', [0, 4])).toBe('2-3');
+  expect(paginasAReconocer('  ', [0, 4])).toBe('1,5');
+  // Nada que decir: el motor elige las que no tienen texto.
+  expect(paginasAReconocer('', [])).toBe('');
+});
+
+test('un documento puede decir cualquiera de los de la suite, los cooficiales y el que ya dice', () => {
+  const hay = idiomasDeDocumento('es');
+  expect(hay.map((x) => x.codigo).sort()).toEqual([...LOCALES, 'ca', 'eu', 'gl'].sort());
+  expect(hay.find((x) => x.codigo === 'ca')!.nombre).toBe('Català');
+  const nombres = hay.map((x) => x.nombre);
+  expect(nombres).toEqual([...nombres].sort((a, b) => a.localeCompare(b)));
+  expect(idiomasDeDocumento('')).toEqual(hay);
+  const [suyo, ...otros] = idiomasDeDocumento('es-MX');
+  expect(otros).toEqual(hay);
+  expect(suyo!.codigo).toBe('es-MX');
+  expect(suyo!.nombre).toMatch(/^español de méxico$/i);
+  expect(idiomasDeDocumento('no es un idioma')[0]!.nombre).toBe('no es un idioma');
 });

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"image"
 	_ "image/gif" // imágenes GIF embebidas en Office
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -14,6 +15,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Modelo intermedio rico para exportar un KindDocument con FIDELIDAD. El editor
@@ -36,9 +39,10 @@ type xrun struct {
 	u      bool    // subrayado
 	strike bool    // tachado
 	color  string  // "RRGGBB" (sin #); "" = color por defecto
-	link   string  // href del enlace; "" = sin enlace
+	link   string  // href del enlace; "" = sin enlace; «#ancla» es un punto del documento (xpara.id)
 	brk    bool    // salto de línea duro (<br>); text se ignora
 	field  string  // campo de página: "PAGE" o "NUMPAGES"; text lleva su valor en caché
+	pagina string  // formato y comienzo del campo PAGE («lower-roman 3»); "" = el corriente
 	track  *xtrack // revisión (control de cambios) a la que pertenece el tramo
 	mark   string  // id del comentario (<mark data-comment-id>) cuyo texto anclado incluye el tramo
 	raw    string  // HTML literal construido por el importador (imagen); text se ignora
@@ -116,19 +120,26 @@ func (img *ximage) embedded() *embeddedImage {
 
 // hasFmt indica si el run lleva algún formato de carácter (para omitir rPr/span).
 func (r xrun) hasFmt() bool {
-	return r.b || r.i || r.u || r.strike || r.color != ""
+	return r.b || r.i || r.u || r.strike || r.color != "" || r.vert != ""
 }
 
 // xpara es un párrafo con estilo de bloque, alineación y (si aplica) lista.
 type xpara struct {
-	style string // "" | "Heading1".."Heading6" | "Quote"
+	style string // "" | "Heading1".."Heading6" | "Quote" | "Title" | "Subtitle"
+	id    string // ancla del bloque: a la que apunta un enlace «#id»
 	align string // "" | "center" | "right" | "justify"
-	list  string // "" | "bullet" | "number"
-	level int    // nivel de anidamiento de lista (0-based)
-	runs  []xrun
-	css   string // style del bloque calculado por el importador (espaciado, sangrías, fondo…)
+	// sangria es el margen izquierdo del párrafo, en px; solo en una caja de Diapos (rtBuilder.caja).
+	sangria float64
+	list    string // "" | "bullet" | "number"
+	level   int    // nivel de anidamiento de lista (0-based)
+	runs    []xrun
+	css     string // style del bloque calculado por el importador (espaciado, sangrías, fondo…)
 	// vineta es la viñeta propia de un elemento de lista importado («-»); "" es la del editor.
 	vineta string
+	// numeracion es el estilo de una lista numerada (apps/nucleo/office/numeracion); "" son cifras.
+	// numero es el que enseña el elemento, contado como CSS; 0 es que no se sabe.
+	numeracion string
+	numero     int
 	// casilla es el estado de un elemento de una lista de casillas del editor
 	// (ul[data-checklist] > li[data-checked]): "0" sin hacer, "1" hecha, "" no es casilla.
 	casilla string
@@ -226,12 +237,17 @@ func parseHTMLDoc(fragment string, office bool) xdoc { return parseHTMLDocCon(fr
 // parseHTMLDocCon es parseHTMLDoc con imagenes: el PDF accesible quiere las imágenes (y la de
 // respaldo de un bloque Dibujo) con su texto alternativo, no un marcador de texto.
 func parseHTMLDocCon(fragment string, office, imagenes bool) xdoc {
+	return parseHTMLDocDe(fragment, &rtBuilder{office: office, imagenes: imagenes})
+}
+
+// parseHTMLDocDe es parseHTMLDoc con un constructor ya preparado.
+func parseHTMLDocDe(fragment string, b *rtBuilder) xdoc {
 	ctx := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 	nodes, err := html.ParseFragment(strings.NewReader(fragment), ctx)
 	if err != nil {
 		return xdoc{}
 	}
-	b := &rtBuilder{office: office, imagenes: imagenes}
+	office := b.office
 	if office {
 		b.marks = map[string]bool{}
 		b.notes, b.noteBodies = collectHTMLNotes(nodes)
@@ -251,6 +267,8 @@ type rtBuilder struct {
 	// vinetas es, en paralelo a lists, la viñeta propia de cada lista (list-style-type con una
 	// cadena, la de un .docx importado); "" es la del editor. Se hereda, como en CSS.
 	vinetas []string
+	// listas es, también en paralelo, la numeración y la cuenta de cada lista ordenada.
+	listas []listaNumerada
 	// marco es el CSS del div[data-marco] en el que se está: sus párrafos van en ese marco.
 	marco      string
 	depth      int // profundidad de recursión (tope anti-desbordamiento de pila)
@@ -258,11 +276,22 @@ type rtBuilder struct {
 	noteBodies map[*html.Node]bool
 	office     bool // exportación a OOXML/ODF (ver parseHTMLDoc)
 	imagenes   bool // exportación a PDF accesible: las imágenes viajan como imágenes
-	header     *xpara
-	footer     *xpara
-	firstDiff  bool
-	pagina     *xpagina
-	marks      map[string]bool
+	// caja es el texto de una caja de diapositiva (bloquesDeCaja): sus índices, el estilo de sus
+	// tablas y la sangría de sus párrafos viajan también. sangria es la de los bloques en los que
+	// se está: el navegador sangra metiendo el párrafo en un <blockquote> con margen.
+	caja      bool
+	sangria   float64
+	header    *xpara
+	footer    *xpara
+	firstDiff bool
+	pagina    *xpagina
+	marks     map[string]bool
+}
+
+// listaNumerada es una lista ordenada abierta: su estilo y el número de su último elemento.
+type listaNumerada struct {
+	estilo string
+	n      int
 }
 
 // xpagina es la página de un documento, en px: la capa div[data-sytue-page] que guardan el
@@ -318,7 +347,7 @@ func (b *rtBuilder) flush() {
 // para garantiza un párrafo abierto (uno plano si no hay ninguno).
 func (b *rtBuilder) para() *xpara {
 	if b.cur == nil {
-		b.cur = &xpara{marco: b.marco}
+		b.cur = &xpara{marco: b.marco, sangria: b.sangria}
 	}
 	return b.cur
 }
@@ -329,6 +358,7 @@ func (b *rtBuilder) open(p xpara) {
 	if p.marco == "" {
 		p.marco = b.marco
 	}
+	p.sangria += b.sangria
 	b.cur = &p
 }
 
@@ -431,16 +461,25 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 		if b.office && n.DataAtom == atom.Div && b.region(n, f) {
 			break
 		}
-		b.open(xpara{align: styleAlign(n), css: b.cssBloque(n)})
-		b.children(n, b.heredado(n, f))
-		b.flush()
+		if n.FirstChild == nil && hasAttr(n, "data-bibliography") {
+			break // solo guarda las fuentes de las citas: no es un párrafo
+		}
+		b.parrafo(n, f)
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		lvl := int(n.Data[1] - '0')
-		b.open(xpara{style: "Heading" + strconv.Itoa(lvl), align: styleAlign(n), css: b.cssBloque(n)})
+		b.open(xpara{style: "Heading" + strconv.Itoa(lvl), id: attr(n, "id"), align: styleAlign(n), css: b.cssBloque(n), sangria: b.sangriaPropia(n)})
 		b.children(n, b.heredado(n, f))
 		b.flush()
 	case atom.Blockquote:
-		b.open(xpara{style: "Quote", align: styleAlign(n), css: b.cssBloque(n)})
+		if m := b.sangriaPropia(n); m > 0 {
+			b.flush()
+			b.sangria += m
+			b.children(n, f)
+			b.flush()
+			b.sangria -= m
+			break
+		}
+		b.open(xpara{style: "Quote", id: attr(n, "id"), align: styleAlign(n), css: b.cssBloque(n)})
 		b.children(n, b.heredado(n, f))
 		b.flush()
 	case atom.Ul, atom.Ol:
@@ -471,6 +510,60 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 	}
 }
 
+// parrafo recorre un <p>. Uno con la letra de Título o de Subtítulo es ese estilo, y esa letra ya
+// no va aparte en él ni en sus tramos.
+func (b *rtBuilder) parrafo(n *html.Node, f xrun) {
+	estilo, css := "", attr(n, "style")
+	if n.DataAtom == atom.P {
+		estilo, css = estiloDeFirma(css)
+	}
+	p := xpara{style: estilo, id: attr(n, "id"), align: styleAlign(n)}
+	if b.office {
+		p.css, f = css, f.conCSS(css, true)
+	}
+	p.sangria = b.sangriaPropia(n)
+	b.open(p)
+	b.children(n, f)
+	b.flush()
+}
+
+// firmas son Título y Subtítulo: en el editor, párrafos con esta letra (`canvas/ordenes.ts` y
+// `rico/estilo.go`), que cualquier versión conserva y pinta. En Word son sus estilos.
+var firmas = []struct{ estilo, css string }{
+	{"Title", "font-size:28pt;font-weight:700"},
+	{"Subtitle", "font-size:14pt;color:#475569"},
+}
+
+// estiloDeFirma es el estilo de un párrafo con una de esas letras y lo que queda de su CSS sin
+// ella; "" y el mismo CSS si no la lleva entera.
+func estiloDeFirma(css string) (estilo, resto string) {
+	ds := declaracionesCSS(css)
+	igual := func(d [2]string, prop, val string) bool {
+		if d[0] != prop {
+			return false
+		}
+		if prop == "color" {
+			return strings.EqualFold("#"+normalizeColor(d[1]), val)
+		}
+		return strings.EqualFold(d[1], val) || prop == "font-weight" && strings.EqualFold(d[1], "bold")
+	}
+	for _, firma := range firmas {
+		quedan := slices.Clone(ds)
+		for _, q := range declaracionesCSS(firma.css) {
+			quedan = slices.DeleteFunc(quedan, func(d [2]string) bool { return igual(d, q[0], q[1]) })
+		}
+		if len(ds)-len(quedan) != 2 {
+			continue
+		}
+		var out docxCSS
+		for _, d := range quedan {
+			out.add(d[0], d[1])
+		}
+		return firma.estilo, out.String()
+	}
+	return "", css
+}
+
 // enlace recorre un <a>. En una exportación a OOXML no hereda el color del párrafo: el editor lo
 // pinta con el suyo, y en Word va con el azul de los enlaces salvo que su texto traiga otro.
 func (b *rtBuilder) enlace(n *html.Node, f xrun) {
@@ -487,6 +580,11 @@ func (b *rtBuilder) enlace(n *html.Node, f xrun) {
 // formato. El campo de página es el suyo.
 func (b *rtBuilder) tramo(n *html.Node, f xrun) {
 	if b.office && hasAttr(n, "data-page-field") {
+		if v := numeracion.LeerPagina(attr(n, "data-page-field")).Valor(); v != "" {
+			f.field, f.pagina, f.text = "PAGE", v, nodeText(n) // con su formato es solo el número: «iii»
+			b.para().runs = append(b.para().runs, f)
+			return
+		}
 		b.para().runs = append(b.para().runs, pageFieldRuns(nodeText(n), f)...)
 		return
 	}
@@ -508,7 +606,7 @@ func (b *rtBuilder) indice(n *html.Node, f xrun) {
 			return
 		}
 	}
-	if b.office {
+	if b.office || b.caja {
 		f.vert = map[atom.Atom]string{atom.Sup: "sup", atom.Sub: "sub"}[n.DataAtom]
 	}
 	b.children(n, f)
@@ -523,20 +621,38 @@ func (b *rtBuilder) lista(n *html.Node, f xrun) {
 	if v, ok := vinetaDeCSS(attr(n, "style")); ok && b.office {
 		vineta = v
 	}
+	num := listaNumerada{n: atoiDefault(attr(n, "start"), 1) - 1}
+	for _, d := range declaracionesCSS(attr(n, "style")) {
+		if d[0] == "list-style-type" {
+			num.estilo = numeracion.DeCSS(d[1])
+			if num.estilo == "decimal" { // la de siempre
+				num.estilo = ""
+			}
+		}
+	}
 	b.lists = append(b.lists, n.DataAtom == atom.Ol)
 	b.vinetas = append(b.vinetas, vineta)
+	b.listas = append(b.listas, num)
 	b.children(n, f)
 	b.lists = b.lists[:len(b.lists)-1]
 	b.vinetas = b.vinetas[:len(b.vinetas)-1]
+	b.listas = b.listas[:len(b.listas)-1]
 	b.flush()
 }
 
 // elementoLista abre el párrafo de un <li> con el tipo, el nivel y la viñeta de su lista.
 func (b *rtBuilder) elementoLista(n *html.Node, f xrun) {
 	kind, level, vineta := "bullet", 0, ""
+	var num listaNumerada
 	if d := len(b.lists); d > 0 {
 		if b.lists[d-1] {
 			kind = "number"
+			l := &b.listas[d-1]
+			l.n = atoiDefault(attr(n, "value"), l.n+1)
+			num = *l
+			if num.n > math.MaxInt16 { // lo que admite Word
+				num.n = 0
+			}
 		} else {
 			vineta = b.vinetas[d-1]
 		}
@@ -547,7 +663,10 @@ func (b *rtBuilder) elementoLista(n *html.Node, f xrun) {
 		casilla = map[bool]string{false: "0", true: "1"}[attr(n, "data-checked") == "1"]
 		vineta = marcaCasilla(casilla == "1") // en Word, la casilla es la viñeta
 	}
-	b.open(xpara{list: kind, level: level, align: styleAlign(n), css: b.cssBloque(n), vineta: vineta, casilla: casilla})
+	b.open(xpara{
+		id: attr(n, "id"), list: kind, level: level, align: styleAlign(n), css: b.cssBloque(n), vineta: vineta, casilla: casilla,
+		numeracion: num.estilo, numero: max(num.n, 0),
+	})
 	b.children(n, b.heredado(n, f))
 	b.flush()
 }
@@ -577,6 +696,42 @@ func (b *rtBuilder) cssBloque(n *html.Node) string {
 		return ""
 	}
 	return attr(n, "style")
+}
+
+// cssTabla es el `style` de una tabla o de una celda: lo leen la exportación a OOXML y la de una
+// tabla de Diapos (slides_tabla.go).
+func (b *rtBuilder) cssTabla(n *html.Node) string {
+	if !b.office && !b.caja {
+		return ""
+	}
+	return attr(n, "style")
+}
+
+// sangriaPropia es el margen izquierdo de un bloque de una caja de Diapos, en px: el de
+// `margin-left` o el del `margin` entero, que es como sangra Chromium («margin: 0 0 0 40px»).
+func (b *rtBuilder) sangriaPropia(n *html.Node) float64 {
+	if !b.caja {
+		return 0
+	}
+	out := 0.0
+	for _, d := range declaracionesCSS(attr(n, "style")) {
+		v := d[1]
+		switch d[0] {
+		case "margin-left":
+		case "margin":
+			f := strings.Fields(v)
+			v = f[min(len(f)-1, 1)]
+			if len(f) == 4 {
+				v = f[3]
+			}
+		default:
+			continue
+		}
+		num, _ := strings.CutSuffix(strings.TrimSpace(v), "px")
+		px, _ := strconv.ParseFloat(num, 64)
+		out = min(max(px, 0), 2000)
+	}
+	return out
 }
 
 // heredado es el formato que un bloque da a su texto: lo heredable de su `style` (tipografía,
@@ -693,7 +848,7 @@ func parseTable(n *html.Node, depth int, p *rtBuilder) *xtable {
 	if len(t.rows) == 0 {
 		return nil
 	}
-	t.css = p.cssBloque(n)
+	t.css = p.cssTabla(n)
 	t.normalize()
 	return t
 }
@@ -708,7 +863,7 @@ func parseTableRow(tr *html.Node, depth int, p *rtBuilder) []xcell {
 		if cell.DataAtom == atom.Td || cell.DataAtom == atom.Th {
 			xc := parseTableCell(cell, depth, p)
 			xc.header = cell.DataAtom == atom.Th
-			xc.css = p.cssBloque(cell)
+			xc.css = p.cssTabla(cell)
 			xc.colspan = atoiDefault(attr(cell, "colspan"), 1)
 			xc.rowspan = atoiDefault(attr(cell, "rowspan"), 1)
 			row = append(row, xc)
@@ -721,7 +876,7 @@ func parseTableRow(tr *html.Node, depth int, p *rtBuilder) []xcell {
 // La celda hereda del cuerpo lo que cambia el mapeo (notas, exportación a OOXML/ODF, anclas de
 // comentario): una revisión o un comentario dentro de una tabla es igual de real.
 func parseTableCell(cell *html.Node, depth int, p *rtBuilder) xcell {
-	cb := &rtBuilder{depth: depth + 1, notes: p.notes, office: p.office, marks: p.marks, imagenes: p.imagenes, marco: p.marco}
+	cb := &rtBuilder{depth: depth + 1, notes: p.notes, office: p.office, marks: p.marks, imagenes: p.imagenes, marco: p.marco, caja: p.caja}
 	cb.children(cell, cb.heredado(cell, xrun{}))
 	cb.flush()
 	xc := xcell{}

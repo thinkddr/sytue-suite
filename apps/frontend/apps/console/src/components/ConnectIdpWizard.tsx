@@ -33,6 +33,7 @@ import {
   Wizard,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida, type SesionCaida } from '@sytue/shell';
 import type { IconName, ReviewItem, WizardStep } from '@sytue/ui';
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
 import type { SsoProvider, SsoProviderInput } from '../lib/types.js';
@@ -289,6 +290,9 @@ export default function ConnectIdpWizard({
   const [manualSaml, setManualSaml] = useState(Boolean(editing?.idpEntityId));
   const [test, setTest] = useState<TestState>({ kind: 'idle' });
   const [busy, setBusy] = useState(false);
+  // Con la sesión caída, probar o guardar no es «No se pudo»: es volver a entrar, en otra
+  // pestaña para no perder los metadatos y certificados pegados (useSesionCaida).
+  const sesion = useSesionCaida();
   /** Proveedor ya persistido (el que se edita, o el borrador que creamos al probar). */
   const [saved, setSaved] = useState<SsoProvider | null>(editing ?? null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
@@ -388,8 +392,13 @@ export default function ConnectIdpWizard({
     const payload = buildPayload(enabled);
     const p = (
       saved
-        ? await send(`/api/admin/sso/providers/${encodeURIComponent(saved.id)}`, 'PATCH', payload)
-        : await send('/api/admin/sso/providers', 'POST', payload)
+        ? await send(
+            sesion.mandar,
+            `/api/admin/sso/providers/${encodeURIComponent(saved.id)}`,
+            'PATCH',
+            payload,
+          )
+        : await send(sesion.mandar, '/api/admin/sso/providers', 'POST', payload)
     ) as SsoProvider;
     if (!saved) setCreatedId(p.id);
     setSaved(p);
@@ -408,6 +417,7 @@ export default function ConnectIdpWizard({
       const p =
         saved && savedKey === dataKey ? saved : await persist(saved ? saved.enabled : false);
       const out = (await send(
+        sesion.mandar,
         `/api/admin/sso/providers/${encodeURIComponent(p.id)}/test`,
         'POST',
         {},
@@ -418,7 +428,9 @@ export default function ConnectIdpWizard({
       }
       setTest({ kind: 'ok', pkce: Boolean(out.pkce) });
     } catch (e) {
-      setTest({ kind: 'fail', fix: testFix(errStatus(e), form.type, t) });
+      // Sin sesión no es que el proveedor esté mal: lo dice el aviso, y la prueba no se hizo.
+      if (e instanceof SinSesion) setTest({ kind: 'idle' });
+      else setTest({ kind: 'fail', fix: testFix(errStatus(e), form.type, t) });
     } finally {
       setBusy(false);
     }
@@ -431,6 +443,7 @@ export default function ConnectIdpWizard({
       await persist(form.enabled);
       go('done');
     } catch (e) {
+      if (e instanceof SinSesion) return;
       toast.notify({
         tone: 'danger',
         title: t('common.saveFailed'),
@@ -926,6 +939,7 @@ export default function ConnectIdpWizard({
           </Button>
           {test.kind === 'idle' ? <p class="sytue-meta">{t('wizard.idp.test.skipHint')}</p> : null}
         </div>
+        {sesion.aviso}
         {saved && !editing ? <p class="sytue-meta">{t('wizard.idp.test.draftNote')}</p> : null}
       </div>
     ),
@@ -1049,6 +1063,7 @@ export default function ConnectIdpWizard({
             {t(form.enabled ? 'wizard.idp.review.enableOn' : 'wizard.idp.review.enableOff')}
           </p>
         </div>
+        {sesion.aviso}
         <InlineHelp tone="warning" title={t('wizard.idp.review.pendingTitle')}>
           {t(isOidc ? 'wizard.idp.review.pendingOidc' : 'wizard.idp.review.pendingSaml')}
         </InlineHelp>
@@ -1170,12 +1185,21 @@ class HttpStatus extends Error {
   }
 }
 
-async function send(url: string, method: string, body: unknown): Promise<unknown> {
-  const res = await fetch(url, {
+/** La sesión caída (o vuelta con otra cuenta): lo dice el aviso de `useSesionCaida`. */
+class SinSesion extends Error {}
+
+async function send(
+  mandar: SesionCaida['mandar'],
+  url: string,
+  method: string,
+  body: unknown,
+): Promise<unknown> {
+  const res = await mandar(url, {
     method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+  if (!res) throw new SinSesion();
   if (!res.ok) throw new HttpStatus(res.status);
   return res.json().catch(() => ({}));
 }

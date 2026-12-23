@@ -11,6 +11,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -36,8 +38,16 @@ type rejillaRenderer struct {
 	titulos, numeros []*canvas.Text
 	abrir            []*ui.Boton
 	// menus[col] es el botón ▾ de la cabecera de cada campo, con el menú de lo que se
-	// hace con él; vacío para quien no puede cambiar el esquema.
+	// hace con él.
 	menus []*ui.BotonIcono
+	// tiradores[col] es el borde de cada cabecera que se arrastra para cambiar su ancho.
+	tiradores []*tiradorAncho
+	// marcar[fila] es la casilla de la fila, y marcarTodas la de la cabecera.
+	marcar      []*ui.Eleccion
+	marcarTodas *ui.Eleccion
+	// grupos[i] es la cabecera de cada grupo; rango, el fondo de las celdas marcadas.
+	grupos []*cabezaDeGrupo
+	rango  *canvas.Rectangle
 	// textos[fila][col] es el texto de la celda; nil donde va una casilla o chips.
 	textos   [][]*canvas.Text
 	casillas map[celda]fyne.CanvasObject
@@ -54,21 +64,30 @@ type rejillaRenderer struct {
 	estirado     float32
 	conEditor    *ui.Entrada
 	variante     tema.Variante
+	// tactil es la densidad con la que se midió: con el dedo, la fila crece hasta los
+	// 44 del botón de abrir.
+	tactil bool
 }
 
 func (r *rejillaRenderer) Destroy()                     {}
 func (r *rejillaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 
 func (r *rejillaRenderer) poner() {
-	if r.version != r.g.version || r.variante != tema.De(fyne.CurrentApp().Settings().ThemeVariant()) {
+	if r.caducada() {
 		r.armar()
 	}
+}
+
+// caducada dice si lo armado ya no vale: otros datos, otra variante u otra densidad.
+func (r *rejillaRenderer) caducada() bool {
+	return r.version != r.g.version || r.tactil != ui.EsTactil() ||
+		r.variante != tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 }
 
 // armar crea los objetos de la cabecera y de cada fila, y mide las columnas.
 func (r *rejillaRenderer) armar() {
 	g := r.g
-	r.version = g.version
+	r.version, r.tactil = g.version, ui.EsTactil()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.variante = v
 	tinta, apagada := tema.Color("text", v), tema.Color("text-muted", v)
@@ -98,7 +117,7 @@ func (r *rejillaRenderer) armar() {
 		r.glifos, r.titulos = append(r.glifos, glifo), append(r.titulos, titulo)
 		r.objetos = append(r.objetos, glifo, titulo)
 		r.anchos[i] = ladoIconoCabeza + huecoCabeza + ui.Medir(c.Name, tema.TextoSM, ui.SemiNegrita).Width
-		if g.AlCampo != nil {
+		if g.conMenu() {
 			// Un botón de verdad y no una zona pintada: Tab llega a él y el lector lo
 			// anuncia como «Opciones del campo …», que es lo que no dice un glifo.
 			menu := ui.NuevoBotonIcono(iconos.ChevronAbajo, g.t("field.actions", i18n.Vars{"name": c.Name}), func() { g.menuCampo(i) })
@@ -106,6 +125,14 @@ func (r *rejillaRenderer) armar() {
 			r.menus = append(r.menus, menu)
 			r.objetos = append(r.objetos, menu)
 			r.anchos[i] += huecoCabeza + ladoMenuCampo
+		}
+	}
+	r.tiradores = r.tiradores[:0]
+	if g.Ajustes != nil && !ui.EsTactil() { // con el dedo, lo mismo está en el menú
+		for i := range g.Campos {
+			x := nuevoTirador(func(dx float32) { r.tirar(i, dx) }, func() { g.Ajustes.alAncho(g.Campos[i].ID, g.Anchos[g.Campos[i].ID]) })
+			r.tiradores = append(r.tiradores, x)
+			r.objetos = append(r.objetos, x)
 		}
 	}
 
@@ -117,10 +144,16 @@ func (r *rejillaRenderer) armar() {
 	anchoNumero := r.armarFilas(tinta, apagada)
 	for i := range r.anchos {
 		r.anchos[i] = min(max(r.anchos[i]+2*margenCelda, minCelda), maxCelda)
+		if px, hay := g.Anchos[g.Campos[i].ID]; hay {
+			r.anchos[i] = float32(px)
+		}
 	}
 	r.ancho0 = 2*margenFila0 + anchoNumero
 	if g.AlAbrir != nil {
 		r.ancho0 += tema.Espacio(1) + r.ladoBoton
+	}
+	if g.AlMarcar != nil {
+		r.ancho0 += ladoMarcar() + tema.Espacio(1)
 	}
 	r.ancho0 = max(r.ancho0, tema.Espacio(12))
 	r.objetos = append(r.objetos, r.ancla, r.anillo, r.resalte)
@@ -134,24 +167,55 @@ func (r *rejillaRenderer) armar() {
 	}
 }
 
-func (r *rejillaRenderer) armarFilas(tinta, apagada color.NRGBA) float32 {
+// armarFondos crea lo que va debajo de las filas: sus fondos, el del rango marcado, las
+// cabeceras de los grupos y la casilla de marcarlas todas.
+func (r *rejillaRenderer) armarFondos() {
 	g, v := r.g, r.variante
-	var anchoNumero float32
-	for fila, reg := range g.Registros {
+	// Los fondos van debajo de todo, también del rango marcado, que pasa de una fila a otra.
+	for fila := range g.Registros {
 		fondo := canvas.NewRectangle(color.Transparent)
-		if fila == len(g.Registros)-1 {
+		if fila == len(g.Registros)-1 && (len(g.Grupos) == 0 || !g.Grupos[len(g.Grupos)-1].plegado) {
 			// La última fila no sale por las esquinas de abajo del marco.
 			fondo.BottomLeftCornerRadius, fondo.BottomRightCornerRadius = esquinaDentro, esquinaDentro
 		}
+		r.fondos = append(r.fondos, fondo)
+		r.objetos = append(r.objetos, fondo)
+	}
+	r.rango = canvas.NewRectangle(tema.Color("selected", v))
+	r.objetos = append(r.objetos, r.rango)
+	r.grupos = r.grupos[:0]
+	for _, x := range g.Grupos {
+		cab := nuevaCabezaDeGrupo(g, x, v)
+		r.grupos = append(r.grupos, cab)
+		r.objetos = append(r.objetos, cab.fondo, cab.linea, cab.boton, cab.insignia, cab.cuenta)
+	}
+	r.marcar, r.marcarTodas = r.marcar[:0], nil
+	if g.AlMarcar != nil && len(g.Registros) > 0 {
+		r.marcarTodas = ui.NuevaCasilla(g.t("grid.selectAll"), func(si bool) { g.AlMarcarTodas(si) })
+		r.marcarTodas.SinEtiqueta = true
+		r.objetos = append(r.objetos, r.marcarTodas)
+	}
+}
+
+func (r *rejillaRenderer) armarFilas(tinta, apagada color.NRGBA) float32 {
+	g, v := r.g, r.variante
+	var anchoNumero float32
+	r.armarFondos()
+	for fila, reg := range g.Registros {
 		linea := canvas.NewRectangle(tema.Color("border", v))
-		n := strconv.Itoa(g.Desde + fila + 1)
+		n := strconv.Itoa(g.numeroDe(fila))
 		numero := ui.Texto(n, tema.TextoXS, ui.Normal, apagada)
 		anchoNumero = max(anchoNumero, ui.Medir(n, tema.TextoXS, ui.Normal).Width)
-		r.fondos, r.lineas, r.numeros = append(r.fondos, fondo), append(r.lineas, linea), append(r.numeros, numero)
-		// Los fondos van debajo de todo lo de la fila.
-		r.objetos = append(r.objetos, fondo, linea, numero)
+		r.lineas, r.numeros = append(r.lineas, linea), append(r.numeros, numero)
+		r.objetos = append(r.objetos, linea, numero)
+		if g.AlMarcar != nil {
+			x := ui.NuevaCasilla(g.t("grid.selectRow", i18n.Vars{"n": n}), func(bool) { g.AlMarcar(fila, g.mayus()) })
+			x.SinEtiqueta = true
+			r.marcar = append(r.marcar, x)
+			r.objetos = append(r.objetos, x)
+		}
 		if g.AlAbrir != nil {
-			b := ui.NuevoBoton(g.t("grid.row", i18n.Vars{"n": g.Desde + fila + 1}), func() { g.AlAbrir(reg) }).
+			b := ui.NuevoBoton(g.t("grid.row", i18n.Vars{"n": n}), func() { g.AlAbrir(reg) }).
 				Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Maximizar, 14)
 			b.SoloIcono = true
 			r.abrir = append(r.abrir, b)
@@ -213,9 +277,15 @@ func (r *rejillaRenderer) pintarFila(fila int) {
 		c.A = 22
 	case g.hayEncima && g.filaEncima == fila:
 		c = tema.Color("bg-subtle", v)
-	case fila%2 == 1:
-		c = tema.Color("bg-subtle", v)
-		c.A /= 2
+	default:
+		if g.Color != nil {
+			opcion, _ := g.Registros[fila].Data[g.Color.ID].(string)
+			c = fondoDeFila(tonoDeOpcion(*g.Color, opcion), v)
+		}
+		if c.A == 0 && fila%2 == 1 {
+			c = tema.Color("bg-subtle", v)
+			c.A /= 2
+		}
 	}
 	r.fondos[fila].FillColor = c
 	r.fondos[fila].Refresh()
@@ -243,7 +313,7 @@ func (r *rejillaRenderer) MinSize() fyne.Size {
 	for _, a := range r.anchos {
 		ancho += a
 	}
-	return fyne.NewSize(ancho, r.g.altoCab()+float32(len(r.g.Registros))*r.alto)
+	return fyne.NewSize(ancho, r.g.altoCab()+float32(len(r.g.Registros))*r.alto+float32(len(r.g.Grupos))*altoGrupo())
 }
 
 // columna es dónde empieza la columna `col` y cuánto mide, ya estirada.
@@ -261,16 +331,12 @@ func (r *rejillaRenderer) cajaDe(c celda) (fyne.Position, fyne.Size) {
 		return fyne.Position{}, fyne.Size{}
 	}
 	x, ancho := r.columna(c.col)
-	return fyne.NewPos(x, r.g.altoCab()+float32(c.fila)*r.alto), fyne.NewSize(ancho, r.alto)
+	return fyne.NewPos(x, r.g.yDe(c.fila)), fyne.NewSize(ancho, r.alto)
 }
 
 func (r *rejillaRenderer) celdaEn(p fyne.Position) (celda, bool) {
-	cab := r.g.altoCab()
-	if p.Y < cab || p.X < r.ancho0 || r.alto <= 0 {
-		return celda{}, false
-	}
-	fila := int((p.Y - cab) / r.alto)
-	if fila >= len(r.g.Registros) {
+	fila, _ := r.g.enY(p.Y)
+	if fila < 0 || p.X < r.ancho0 {
 		return celda{}, false
 	}
 	col, ok := r.columnaEn(p.X)
@@ -290,11 +356,25 @@ func (r *rejillaRenderer) columnaEn(px float32) (int, bool) {
 	return 0, false
 }
 
+// colocarFondos coloca lo que no es de una fila: los grupos, el rango y marcarlas todas.
+func (r *rejillaRenderer) colocarFondos(interior, cab float32) {
+	for i, x := range r.grupos {
+		x.colocar(r.g.yDeGrupo(i), interior)
+	}
+	r.colocarRango()
+	if r.marcarTodas != nil {
+		r.marcarTodas.Move(fyne.NewPos(margenFila0, 0))
+		r.marcarTodas.Resize(fyne.NewSize(ladoMarcar(), cab))
+	}
+}
+
 func (r *rejillaRenderer) Layout(t fyne.Size) {
 	r.poner()
 	g := r.g
 	r.estirado = 0
-	if sobra := t.Width - r.MinSize().Width; sobra > 0 && len(r.anchos) > 0 {
+	// Con alguna columna ajustada, las demás tampoco se estiran: la que se acaba de estrechar
+	// volvería a crecer.
+	if sobra := t.Width - r.MinSize().Width; sobra > 0 && len(r.anchos) > 0 && !r.ajustada() {
 		r.estirado = sobra / float32(len(r.anchos))
 	}
 	interior := max(t.Width-2*tema.Borde, 0)
@@ -306,13 +386,20 @@ func (r *rejillaRenderer) Layout(t fyne.Size) {
 	r.cabeza.Resize(fyne.NewSize(interior, cab-tema.Borde))
 	r.colocarCabeza(cab)
 	yTexto := (r.alto - tema.TextoSM.Linea) / 2
+	r.colocarFondos(interior, cab)
 	for fila := range g.Registros {
-		y := cab + float32(fila)*r.alto
+		y := g.yDe(fila)
 		r.fondos[fila].Move(fyne.NewPos(tema.Borde, y))
 		r.fondos[fila].Resize(fyne.NewSize(interior, r.alto))
 		r.lineas[fila].Move(fyne.NewPos(tema.Borde, y))
 		r.lineas[fila].Resize(fyne.NewSize(interior, tema.Borde))
-		ui.ColocarTexto(r.numeros[fila], tema.TextoXS, margenFila0, y+(r.alto-tema.TextoXS.Linea)/2)
+		xNumero := margenFila0
+		if fila < len(r.marcar) {
+			r.marcar[fila].Move(fyne.NewPos(xNumero, y))
+			r.marcar[fila].Resize(fyne.NewSize(ladoMarcar(), r.alto))
+			xNumero += ladoMarcar() + tema.Espacio(1)
+		}
+		ui.ColocarTexto(r.numeros[fila], tema.TextoXS, xNumero, y+(r.alto-tema.TextoXS.Linea)/2)
 		if fila < len(r.abrir) {
 			b := r.abrir[fila]
 			b.Move(fyne.NewPos(r.ancho0-margenFila0-r.ladoBoton, y+(r.alto-r.ladoBoton)/2))
@@ -378,18 +465,32 @@ func (r *rejillaRenderer) colocarCabeza(cab float32) {
 	for i := range g.Campos {
 		x, ancho := r.columna(i)
 		xg := x + margenCelda
-		medido := ui.Truncar(r.titulos[i], g.Campos[i].Name, tema.TextoSM, ui.SemiNegrita, max(ancho-2*margenCelda-ladoIconoCabeza-huecoCabeza-conMenu, 0))
+		// En una columna estrecha manda el nombre: el glifo solo repite el tipo.
+		conGlifo := ladoIconoCabeza + huecoCabeza
+		if _, ajustado := g.Anchos[g.Campos[i].ID]; ajustado && ancho < anchoConIcono {
+			conGlifo = 0
+		}
+		if conGlifo > 0 {
+			r.glifos[i].Show()
+		} else {
+			r.glifos[i].Hide()
+		}
+		medido := ui.Truncar(r.titulos[i], g.Campos[i].Name, tema.TextoSM, ui.SemiNegrita, max(ancho-2*margenCelda-conGlifo-conMenu, 0))
 		if alineaALaDerecha(g.Campos[i]) {
 			// `justify-end`: la cabecera de un número va sobre sus cifras.
-			xg = x + ancho - margenCelda - conMenu - medido - huecoCabeza - ladoIconoCabeza
+			xg = x + ancho - margenCelda - conMenu - medido - conGlifo
 		}
 		r.glifos[i].Move(fyne.NewPos(xg, yGlifo))
 		r.glifos[i].Resize(fyne.NewSquareSize(ladoIconoCabeza))
-		xt := xg + ladoIconoCabeza + huecoCabeza
+		xt := xg + conGlifo
 		ui.ColocarTexto(r.titulos[i], tema.TextoSM, xt, (cab-tema.TextoSM.Linea)/2)
 		if conMenu > 0 {
 			r.menus[i].Move(fyne.NewPos(xt+medido+huecoCabeza, (cab-ladoMenuCampo)/2))
 			r.menus[i].Resize(fyne.NewSquareSize(ladoMenuCampo))
+		}
+		if i < len(r.tiradores) {
+			r.tiradores[i].Move(fyne.NewPos(x+ancho-anchoTirador, 0))
+			r.tiradores[i].Resize(fyne.NewSize(anchoTirador, cab))
 		}
 	}
 }
@@ -443,7 +544,7 @@ func (r *rejillaRenderer) Refresh() {
 	if r.g.editando {
 		editor = r.g.editor
 	}
-	if r.version != r.g.version || r.conEditor != editor || r.variante != tema.De(fyne.CurrentApp().Settings().ThemeVariant()) {
+	if r.conEditor != editor || r.caducada() {
 		r.armar()
 	} else {
 		for fila := range r.g.Registros {
@@ -506,3 +607,147 @@ func (m *marcaPresente) colocar(x, y, ancho, alto float32) float32 {
 	ui.ColocarTexto(m.texto, tema.TextoXS, x0+margenPresente, y+(alto-h)/2)
 	return w + huecoPresente
 }
+
+// ladoMarcar es lo que ocupa la casilla de una fila: 44 donde se pulsa con el dedo.
+func ladoMarcar() float32 { return ui.SueloTactil(ui.LadoEleccion) }
+
+// ajustada dice si alguna columna de las que se ven tiene el ancho puesto a mano.
+func (r *rejillaRenderer) ajustada() bool {
+	for _, c := range r.g.Campos {
+		if _, hay := r.g.Anchos[c.ID]; hay {
+			return true
+		}
+	}
+	return false
+}
+
+// colocarRango pone el fondo de las celdas marcadas y las casillas de las filas marcadas:
+// los dos cambian sin que cambien los datos, así que no hace falta volver a armar.
+func (r *rejillaRenderer) colocarRango() {
+	g := r.g
+	marcado := g.rango()
+	if len(g.Registros) == 0 || len(g.Campos) == 0 || marcado.celdas() < 2 {
+		r.rango.Hide()
+	} else {
+		a, _ := r.cajaDe(marcado.desde)
+		b, tam := r.cajaDe(marcado.hasta)
+		r.rango.Move(a)
+		r.rango.Resize(fyne.NewSize(b.X+tam.Width-a.X, b.Y+tam.Height-a.Y))
+		r.rango.Show()
+	}
+	if r.marcarTodas == nil {
+		return
+	}
+	n := 0
+	for fila, reg := range g.Registros {
+		if x := r.marcar[fila]; x.Marcada != g.Marcadas[reg.ID] {
+			x.Marcada = g.Marcadas[reg.ID]
+			x.Refresh()
+		}
+		if g.Marcadas[reg.ID] {
+			n++
+		}
+	}
+	r.marcarTodas.Marcada, r.marcarTodas.Parcial = n == len(g.Registros), n > 0 && n < len(g.Registros)
+	r.marcarTodas.Refresh()
+}
+
+// tirar cambia el ancho de una columna mientras se arrastra su borde: se recoloca con lo que
+// ya hay armado, y se guarda al soltar.
+func (r *rejillaRenderer) tirar(col int, dx float32) {
+	g := r.g
+	id := g.Campos[col].ID
+	_, ancho := r.columna(col)
+	px := acotarAncho(float64(ancho + dx))
+	g.Anchos = conEntrada(g.Anchos, id, px, true)
+	r.anchos[col] = float32(px)
+	r.Layout(g.Size())
+	canvas.Refresh(g)
+}
+
+// cabezaDeGrupo es la fila que abre un grupo: su botón de plegar, la opción con su color y
+// cuántas filas tiene.
+type cabezaDeGrupo struct {
+	fondo, linea *canvas.Rectangle
+	boton        *ui.BotonIcono
+	insignia     *ui.Insignia
+	cuenta       *canvas.Text
+}
+
+func nuevaCabezaDeGrupo(g *rejilla, x grupoDeFilas, v tema.Variante) *cabezaDeGrupo {
+	icono, clave := iconos.ChevronAbajo, "board.fold"
+	if x.plegado {
+		icono, clave = iconos.ChevronDerecha, "board.unfold"
+	}
+	c := &cabezaDeGrupo{
+		fondo: canvas.NewRectangle(tema.Color("surface", v)), linea: canvas.NewRectangle(tema.Color("border", v)),
+		boton:    ui.NuevoBotonIcono(icono, g.t(clave, i18n.Vars{"name": x.rotulo}), func() { g.AlPlegar(x.valor) }),
+		insignia: ui.NuevaInsignia(x.rotulo, x.tono),
+		cuenta:   ui.Texto(strconv.Itoa(x.n), tema.TextoXS, ui.Medio, tema.Color("text-muted", v)),
+	}
+	c.boton.Lado, c.boton.TamIcono = ui.SueloTactil(ui.LadoIconoSM), 14
+	return c
+}
+
+func (c *cabezaDeGrupo) colocar(y, ancho float32) {
+	alto := altoGrupo()
+	c.fondo.Move(fyne.NewPos(tema.Borde, y))
+	c.fondo.Resize(fyne.NewSize(ancho, alto))
+	c.linea.Move(fyne.NewPos(tema.Borde, y))
+	c.linea.Resize(fyne.NewSize(ancho, tema.Borde))
+	x := margenFila0
+	c.boton.Move(fyne.NewPos(x, y+(alto-c.boton.Lado)/2))
+	c.boton.Resize(fyne.NewSquareSize(c.boton.Lado))
+	x += c.boton.Lado + huecoCabeza
+	tam := c.insignia.MinSize()
+	c.insignia.Move(fyne.NewPos(x, y+(alto-tam.Height)/2))
+	c.insignia.Resize(tam)
+	ui.ColocarTexto(c.cuenta, tema.TextoXS, x+tam.Width+huecoCabeza, y+(alto-tema.TextoXS.Linea)/2)
+}
+
+const (
+	// anchoTirador es el `w-1.5` del borde que se arrastra.
+	anchoTirador float32 = 6
+	// anchoConIcono: por debajo, una columna ajustada no lleva el glifo de su tipo.
+	anchoConIcono float32 = 128
+)
+
+// tiradorAncho es el borde de una cabecera: con el ratón se arrastra para ensanchar o
+// estrechar la columna. Es un widget aparte para que la rejilla no sea arrastrable entera.
+type tiradorAncho struct {
+	widget.BaseWidget
+	alMover  func(dx float32)
+	alSoltar func()
+	fondo    *canvas.Rectangle
+}
+
+var (
+	_ fyne.Draggable     = (*tiradorAncho)(nil)
+	_ desktop.Cursorable = (*tiradorAncho)(nil)
+	_ desktop.Hoverable  = (*tiradorAncho)(nil)
+)
+
+func nuevoTirador(alMover func(float32), alSoltar func()) *tiradorAncho {
+	t := &tiradorAncho{alMover: alMover, alSoltar: alSoltar, fondo: canvas.NewRectangle(color.Transparent)}
+	t.ExtendBaseWidget(t)
+	return t
+}
+
+func (t *tiradorAncho) Dragged(e *fyne.DragEvent) { t.alMover(e.Dragged.DX) }
+func (t *tiradorAncho) DragEnd()                  { t.alSoltar() }
+
+// Cursor dice que ese borde se arrastra de lado.
+func (t *tiradorAncho) Cursor() desktop.Cursor { return desktop.HResizeCursor }
+
+// MouseIn y MouseOut son el `hover:bg-primary` del borde.
+func (t *tiradorAncho) MouseIn(*desktop.MouseEvent) {
+	t.fondo.FillColor = tema.Color("primary", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	t.fondo.Refresh()
+}
+func (t *tiradorAncho) MouseMoved(*desktop.MouseEvent) {}
+func (t *tiradorAncho) MouseOut() {
+	t.fondo.FillColor = color.Transparent
+	t.fondo.Refresh()
+}
+
+func (t *tiradorAncho) CreateRenderer() fyne.WidgetRenderer { return widget.NewSimpleRenderer(t.fondo) }

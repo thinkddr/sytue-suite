@@ -518,7 +518,7 @@ func (f *FilaPersona) CreateRenderer() fyne.WidgetRenderer {
 	// Sin marcar es `border` sobre transparente: con ConTrazo, y no un cuadrado macizo
 	// del color del borde.
 	f.casilla = ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioSM).ConTrazo()
-	f.cuadro = container.New(enCaja{f.casilla}, f.casilla.Objetos()...)
+	f.cuadro = ui.DentroDeCaja(f.casilla, ui.Margen{}, nil)
 	f.tic = iconos.Trazo(iconos.Tic, iconos.TallaXXS, "on-primary", v)
 	f.avatar = ui.NuevoAvatar(f.Persona.NombreDePersona()).Con(ui.AvatarSM)
 	f.nombre = ui.Texto(f.Persona.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v))

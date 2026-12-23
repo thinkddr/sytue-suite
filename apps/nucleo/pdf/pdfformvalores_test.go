@@ -29,7 +29,7 @@ func formularioVariado(t *testing.T, extraCatalogo, extraForma string) []byte {
 			`/DA (/Helv 0 Tf 0 g) ` + extraForma + ` >> >>`,
 		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
 		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 4 0 R ` +
-			`/Annots [5 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R] >>`,
+			`/Annots [5 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 17 0 R 20 0 R 21 0 R] >>`,
 		"<< /Length 0 >>\nstream\n\nendstream",
 		// 5: lista desplegable con pares [exportado visible] y un /I viejo
 		`<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /T (pais) /Rect [20 500 200 520] ` +
@@ -253,7 +253,8 @@ func TestAlineacionALaDerecha(t *testing.T) {
 	_, derecha := dibujoDe(t, d, objetoDeCampo(t, d, "importe"))
 	_, izquierda := dibujoDe(t, d, objetoDeCampo(t, d, "notas"))
 	xd, xi := equisDe(t, derecha), equisDe(t, izquierda)
-	if len(xd) != 1 || len(xi) != 1 || xi[0] != margenCampo {
+	// A la izquierda, a un punto del borde: el grosor del borde sin /BS, como PDFium.
+	if len(xd) != 1 || len(xi) != 1 || xi[0] != 1 {
 		t.Fatalf("x derecha=%v izquierda=%v", xd, xi)
 	}
 	// El campo mide 200: «12,50» a 10 puntos son unos 25, así que empieza pasado el 170.
@@ -357,5 +358,146 @@ func TestPredictorNoReservaLoQueDeclaraElFichero(t *testing.T) {
 	out := aplicarPredictor(datos, 12, 1431655765, 3, 8)
 	if len(out) != 4 {
 		t.Fatalf("salida de %d bytes", len(out))
+	}
+}
+
+// formularioDeEstados lleva casillas y radios cuyos estados marcados se leerían
+// como un no: un grupo «Si»/«No», otro de «0», «1» y «2», una casilla cuyo estado
+// marcado es «No», otra normal, de «Yes», y un grupo con /Opt («A» y «B») cuyos
+// widgets se llaman «0» y «1», como los escribe Acrobat.
+func formularioDeEstados(t *testing.T) *PDFDoc {
+	t.Helper()
+	ap := "<< /Type /XObject /Subtype /Form /BBox [0 0 14 14] /Length 18 >>\nstream\n0 g 0 0 14 14 re f\nendstream"
+	widget := func(padre, x int, estado string) string {
+		return fmt.Sprintf(`<< /Type /Annot /Subtype /Widget /Parent %d 0 R /Rect [%d 500 %d 514] /AS /Off /AP << /N << /%s 15 0 R /Off 15 0 R >> >> >>`,
+			padre, x, x+14, estado)
+	}
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 8 0 R 12 0 R 13 0 R 16 0 R] /DA (/Helv 0 Tf 0 g) >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Contents 4 0 R ` +
+			`/Annots [6 0 R 7 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 17 0 R 18 0 R] >>`,
+		"<< /Length 0 >>\nstream\n\nendstream",
+		`<< /FT /Btn /Ff 49152 /T (respuesta) /V /Si /Kids [6 0 R 7 0 R] >>`,
+		widget(5, 20, "Si"),
+		widget(5, 60, "No"),
+		`<< /FT /Btn /Ff 49152 /T (nivel) /Kids [9 0 R 10 0 R 11 0 R] >>`,
+		widget(8, 100, "0"),
+		widget(8, 140, "1"),
+		widget(8, 180, "2"),
+		`<< /Type /Annot /Subtype /Widget /FT /Btn /T (acepto) /Rect [20 400 34 414] /AS /Off /AP << /N << /No 15 0 R /Off 15 0 R >> >> >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Btn /T (normal) /Rect [60 400 74 414] /AS /Off /AP << /N << /Yes 15 0 R /Off 15 0 R >> >> >>`,
+		"<< /Length 0 >>\nstream\n\nendstream",
+		ap,
+		`<< /FT /Btn /Ff 49152 /T (conopt) /Opt [(A) (B)] /Kids [17 0 R 18 0 R] >>`,
+		widget(16, 220, "0"),
+		widget(16, 260, "1"),
+	}
+	return reabrir(t, pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(objs)+1), objs))
+}
+
+// TestEstadosQueSeLeenComoNo: el valor que es el nombre de un estado marcado del
+// campo lo marca, aunque se lea como un no. Elegir «No» en un grupo «Si»/«No» lo
+// apagaba entero, la opción «0» de un grupo de «0», «1» y «2» también, y la
+// casilla cuyo estado marcado es «No» (issue15096.pdf de pdf.js) no se podía
+// marcar con su propio nombre, que es lo que da un XFDF. Lo demás sigue igual:
+// «No» en una casilla de «Yes», «Off» o vacío la apagan, y «si» enciende la que
+// sea.
+// VISTO EN ROJO: con esAfirmativo en vez de marca al elegir el estado, al
+// aplicarlo y al dibujarlo.
+func TestEstadosQueSeLeenComoNo(t *testing.T) {
+	estados := func(d *PDFDoc, nombre string) (string, []string) {
+		obj := objetoDeCampo(t, d, nombre)
+		v, _ := obj["V"].(pdfName)
+		hijos, _ := d.resolver(obj["Kids"]).(pdfArray)
+		if len(hijos) == 0 {
+			as, _ := obj["AS"].(pdfName)
+			return string(v), []string{string(as)}
+		}
+		var out []string
+		for _, h := range hijos {
+			hd, _ := d.resolver(h).(pdfDict)
+			as, _ := hd["AS"].(pdfName)
+			out = append(out, string(as))
+		}
+		return string(v), out
+	}
+	casos := []struct {
+		campo, valor, v string
+		as              []string
+		leido           string
+	}{
+		{"respuesta", "No", "No", []string{"Off", "No"}, "No"},
+		{"respuesta", "Si", "Si", []string{"Si", "Off"}, "Si"},
+		{"respuesta", "", "Off", []string{"Off", "Off"}, ""},
+		{"respuesta", "Off", "Off", []string{"Off", "Off"}, ""},
+		{"nivel", "0", "0", []string{"0", "Off", "Off"}, "0"},
+		{"nivel", "2", "2", []string{"Off", "Off", "2"}, "2"},
+		{"acepto", "No", "No", []string{"No"}, "No"},
+		{"acepto", "si", "No", []string{"No"}, "No"},
+		{"acepto", "", "Off", []string{"Off"}, ""},
+		{"normal", "No", "Off", []string{"Off"}, ""},
+		{"normal", "0", "Off", []string{"Off"}, ""},
+		{"normal", "Off", "Off", []string{"Off"}, ""},
+		{"normal", "si", "Yes", []string{"Yes"}, "Yes"},
+		{"conopt", "B", "1", []string{"Off", "1"}, "B"},
+		{"conopt", "0", "0", []string{"0", "Off"}, "A"},
+		{"conopt", "", "Off", []string{"Off", "Off"}, ""},
+	}
+	for _, c := range casos {
+		salida, err := RellenarFormularioPDF(formularioDeEstados(t), map[string]string{c.campo: c.valor})
+		if err != nil {
+			t.Fatalf("%s=%q: %v", c.campo, c.valor, err)
+		}
+		d := reabrir(t, salida)
+		v, as := estados(d, c.campo)
+		if v != c.v || !slices.Equal(as, c.as) {
+			t.Errorf("%s=%q: /V %q y /AS %v; quería %q y %v", c.campo, c.valor, v, as, c.v, c.as)
+		}
+		if leido := campoDe(t, d, c.campo).Valor; leido != c.leido && (c.leido != "" || leido != "Off") {
+			t.Errorf("%s=%q: releído %q, quería %q", c.campo, c.valor, leido, c.leido)
+		}
+	}
+}
+
+// iText, al añadir un hijo a un campo que ya tenía su widget, deja en /Kids los
+// dos (cmp_addChildToFormFieldTest.pdf, de sus pruebas): el widget es del campo
+// «raiz», y el hijo con /T es otro campo, «raiz.hijo», con su valor y su
+// apariencia. Rellenar los dos perdía el del hijo, y rellenar el padre pintaba
+// su valor también en el widget del hijo.
+func TestCampoConWidgetYCampoHijo(t *testing.T) {
+	objs := []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] /DA (/Helv 0 Tf 0 g) >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Contents 4 0 R /Annots [6 0 R 7 0 R] >>`,
+		"<< /Length 0 >>\nstream\n\nendstream",
+		`<< /FT /Tx /T (raiz) /V (r) /Kids [6 0 R 7 0 R] /DA (/Helv 10 Tf 0 g) >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [10 350 200 370] >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Tx /T (hijo) /V (h) /Parent 5 0 R /Rect [10 300 200 320] >>`,
+	}
+	original := pdfMinimo(t, fmt.Sprintf(`<< /Size %d /Root 1 0 R >>`, len(objs)+1), objs)
+	for _, c := range []struct {
+		valores     map[string]string
+		padre, hijo string
+	}{
+		{map[string]string{"raiz": "Padre1"}, "Padre1", "h"},
+		{map[string]string{"raiz.hijo": "Hijo2"}, "r", "Hijo2"},
+		{map[string]string{"raiz": "Padre1", "raiz.hijo": "Hijo2"}, "Padre1", "Hijo2"},
+	} {
+		res, err := RellenarFormularioPDF(reabrir(t, original), c.valores)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := valoresDe(t, reabrir(t, res), "raiz", "raiz.hijo")
+		if got["raiz"] != c.padre || got["raiz.hijo"] != c.hijo {
+			t.Errorf("%v: leído %v", c.valores, got)
+		}
+		// Cada valor nuevo se pinta una vez: en el widget de su campo.
+		texto := textos(t, res)[0]
+		for _, v := range c.valores {
+			if n := strings.Count(texto, v); n != 1 {
+				t.Errorf("%v: %q se pinta %d veces en %q", c.valores, v, n, texto)
+			}
+		}
 	}
 }

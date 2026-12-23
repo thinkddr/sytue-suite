@@ -15,13 +15,17 @@ import {
 } from './private-drive-metadata.js';
 import {
   uploadDriveFile,
+  discardDriveUpload,
   resumeDriveUploads,
   driveUploadRequest,
+  driveUploadRetained,
   type DriveUploadHost,
 } from './private-drive-upload.js';
 import { migrateDriveSource, type DriveMigrationSource } from './private-drive-migration.js';
 import { createDriveFolder } from './private-drive-create.js';
 import { restoreDriveVersion } from './private-drive-restore.js';
+import { eraseDriveItems, type DriveEraseTarget } from './private-drive-erase.js';
+import { missingRecord } from './storage-erasure.js';
 import {
   driveFavoriteRow,
   prepareDriveFavorite,
@@ -202,6 +206,25 @@ export class PrivateDriveRepository {
   refresh(signal?: AbortSignal): Promise<void> {
     return this.work((signal) => this.serialized(() => this.load(this.state!, signal)), signal);
   }
+  /**
+   * Una lectura contra lo ya cargado. Si falta un registro es que otro equipo o la misma
+   * persona en otra app eliminó algo definitivamente después de cargar: se carga otra vez,
+   * una, y se repite. Sin esto, un solo fichero eliminado dejaba sin abrir la carpeta entera.
+   */
+  private reading<T>(
+    action: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    return this.work(async (signal) => {
+      try {
+        return await action(signal);
+      } catch (error) {
+        if (!missingRecord(error)) throw error;
+        await this.serialized(() => this.load(this.state!, signal));
+        return action(signal);
+      }
+    }, signal);
+  }
   private async load(
     state: LegacyMigrationState,
     signal: AbortSignal,
@@ -271,6 +294,12 @@ export class PrivateDriveRepository {
       next.nodes.set(version.object_id, list);
       if (item.source_kind === 'folder' && item.is_root && version.commit.state === 'live')
         roots.add(version.object_id);
+    }
+    // «Eliminado» manda: si otro equipo cambió algo que a la vez se eliminaba, queda una
+    // cabeza `deleted` junto a otra viva. No es un conflicto: su contenido ya no está.
+    for (const [object, nodes] of next.nodes) {
+      const gone = nodes.find((node) => node.version.commit.state === 'deleted');
+      if (gone && nodes.length > 1) next.nodes.set(object, [gone]);
     }
     if (roots.size > 1) throw new PrivateDriveError('conflict', 'roots');
     if (roots.size !== 1) invalid();
@@ -493,6 +522,39 @@ export class PrivateDriveRepository {
   restore(kind: 'file' | 'folder', id: string, signal?: AbortSignal): Promise<void> {
     return this.mutate({ operation: 'restore', kind, id, value: '' }, signal);
   }
+  /**
+   * Elimina definitivamente elementos de la papelera, en una sola operación: su contenido
+   * se borra del servidor y no hay vuelta atrás (`private-drive-erase.ts`). Para vaciarla se
+   * pasan los elementos que la persona vio al confirmar. Devuelve cuántos se eliminaron y
+   * cuántos no; si no se eliminó ninguno, lanza el motivo.
+   */
+  purge(
+    targets: readonly DriveEraseTarget[],
+    signal?: AbortSignal,
+  ): Promise<{ erased: number; failed: number }> {
+    return this.work(
+      (signal) =>
+        this.repository.exclusive(
+          (signal) =>
+            this.serialized(() =>
+              eraseDriveItems(
+                {
+                  repository: this.repository,
+                  load: async (signal) => {
+                    await this.load(this.state!, signal);
+                    return this.projection.nodes;
+                  },
+                  refuse: (reason) => new PrivateDriveError(reason),
+                },
+                targets,
+                signal,
+              ),
+            ),
+          signal,
+        ),
+      signal,
+    );
+  }
   private mutate(request: DriveMetadataRequest, signal?: AbortSignal): Promise<void> {
     if (!['file', 'folder'].includes(request.kind)) invalid();
     legacySourceCursor({ kind: request.kind, id: request.id });
@@ -510,6 +572,7 @@ export class PrivateDriveRepository {
           signal,
         ),
       signal,
+      () => ({ kind: request.kind, id: request.id }),
     );
   }
   createFolder(
@@ -543,6 +606,7 @@ export class PrivateDriveRepository {
           signal,
         ),
       signal,
+      (row) => ({ kind: 'folder', id: text(row, 'id') }),
     );
   }
   upload(
@@ -551,6 +615,11 @@ export class PrivateDriveRepository {
     contentType: string,
     input: Blob,
     signal?: AbortSignal,
+    /**
+     * La versión que se estaba editando: si el fichero ya no es esa, `conflict` y no se
+     * escribe nada. Sin ella, el mismo nombre en la misma carpeta es una versión nueva.
+     */
+    expected?: { id: string; version: number; checksum: string },
   ): Promise<Record<string, unknown>> {
     const source = Blob.prototype.slice.call(input, 0, input.size),
       request = driveUploadRequest({
@@ -560,18 +629,76 @@ export class PrivateDriveRepository {
         size_bytes: source.size,
       });
     return this.write(
-      (signal) => uploadDriveFile(this.uploadHost(), request, source, signal),
+      (signal) => uploadDriveFile(this.uploadHost(expected), request, source, signal),
+      signal,
+      (row) => ({ kind: 'file', id: text(row, 'id') }),
+    );
+  }
+  /** Olvida una subida cancelada, o devuelve su fila si ya estaba publicada. */
+  discardUpload(
+    parent: string,
+    name: string,
+    contentType: string,
+    size: number,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown> | undefined> {
+    const request = driveUploadRequest({
+      folder: parent,
+      name,
+      content_type: contentType,
+      size_bytes: size,
+    });
+    return this.write(
+      (signal) =>
+        discardDriveUpload(
+          this.uploadHost(),
+          request,
+          async (item, revision) =>
+            (this.projection.heads.get(await driveObject('file', item.source_id)) ?? []).some(
+              (head) => head.revision_id === revision + '_index',
+            ),
+          signal,
+        ),
       signal,
     );
   }
   resumeUploads(signal?: AbortSignal) {
     return this.write((signal) => resumeDriveUploads(this.uploadHost(), signal), signal);
   }
-  private uploadHost(): DriveUploadHost {
+  /**
+   * Si el diario de este dispositivo sigue guardando la subida de `name` a `parent` con
+   * ese tipo y tamaño (`driveUploadRetained`). Fuera de la cola de escrituras: solo lee
+   * una clave del almacén local.
+   *
+   * `async` para que la comprobación del estado (`check`, con el repositorio cerrado o
+   * sin abrir) rechace la promesa en vez de lanzar antes de devolverla: quien la llama
+   * recoge el fallo con `.catch` y, en la duda, deja la subida esperando.
+   */
+  async uploadRetained(
+    parent: string,
+    name: string,
+    contentType: string,
+    size: number,
+  ): Promise<boolean> {
+    this.check();
+    const request = driveUploadRequest({
+      folder: parent,
+      name,
+      content_type: contentType,
+      size_bytes: size,
+    });
+    return await driveUploadRetained(this.uploadHost(), request);
+  }
+  private uploadHost(expected?: {
+    id: string;
+    version: number;
+    checksum: string;
+  }): DriveUploadHost {
     return {
       repository: this.repository,
       read: async (version, signal) => this.read({ item: await summary(version), version }, signal),
       refresh: (signal) => this.load(this.state!, signal),
+      settled: (id) => this.settled({ kind: 'file', id }),
       destination: async (request, signal) => {
         await this.live(
           this.projection,
@@ -589,8 +716,17 @@ export class PrivateDriveRepository {
             )
               continue;
             if (nodes.length !== 1 || result) conflict();
+            if (
+              expected &&
+              (node.item.source_id !== expected.id ||
+                node.item.version !== expected.version ||
+                node.item.checksum !== expected.checksum)
+            )
+              conflict();
             result = node.version;
           }
+        // Lo que se editaba ya no está aquí con ese nombre: guardarlo sería crear otro.
+        if (expected && !result) conflict();
         return result;
       },
       validate: async (item, base, revision, signal) => {
@@ -612,7 +748,28 @@ export class PrivateDriveRepository {
       },
     };
   }
-  private write<T>(action: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  /**
+   * «Eliminado» gana, también a lo que se estaba escribiendo: si mientras tanto otro equipo
+   * eliminó el elemento o la carpeta donde iba, lo escrito no se ve en ningún sitio. Se
+   * dice, en vez de dar por guardado algo que la persona no va a volver a encontrar.
+   */
+  private async settled({ kind, id }: DriveEraseTarget): Promise<void> {
+    const seen = new Set<string>();
+    for (let at: [DriveSourceKind, string] = [kind, id]; ;) {
+      const object = await driveObject(...at),
+        nodes = this.projection.nodes.get(object) ?? [];
+      if (nodes.some((node) => node.version.commit.state === 'deleted')) notFound();
+      const parent = nodes[0]?.item.parent_id;
+      if (!parent || seen.has(object)) return;
+      seen.add(object);
+      at = ['folder', parent];
+    }
+  }
+  private write<T>(
+    action: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+    written?: (value: T) => DriveEraseTarget,
+  ): Promise<T> {
     return this.work(
       (signal) =>
         this.repository.exclusive(
@@ -621,6 +778,7 @@ export class PrivateDriveRepository {
               await this.load(this.state!, signal);
               const value = await action(signal);
               await this.load(this.state!, signal);
+              if (written) await this.settled(written(value));
               return value;
             }),
           signal,
@@ -752,7 +910,7 @@ export class PrivateDriveRepository {
     id: string,
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal) => {
       const projection = this.projection,
         node = await this.node(projection, kind, id);
       await this.live(projection, node, signal);
@@ -779,7 +937,7 @@ export class PrivateDriveRepository {
     files: Record<string, unknown>[];
     next_cursor: string;
   }> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal) => {
       const projection = this.projection,
         parent = await this.node(projection, 'folder', id);
       await this.live(projection, parent, signal);
@@ -867,7 +1025,7 @@ export class PrivateDriveRepository {
     cursor = '',
     signal?: AbortSignal,
   ): Promise<{ items: { row: Record<string, unknown>; path: string }[]; next_cursor: string }> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal) => {
       const projection = this.projection,
         scope = this.repository.scope;
       const account = await digest(
@@ -961,7 +1119,7 @@ export class PrivateDriveRepository {
   favorites(
     signal?: AbortSignal,
   ): Promise<{ kind: 'file' | 'folder'; row: Record<string, unknown>; path: string }[]> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal) => {
       const projection = this.projection,
         marks = await this.favoriteMarks(projection, signal),
         selected: { node: Node; path: string; created: string }[] = [];
@@ -1071,11 +1229,11 @@ export class PrivateDriveRepository {
     if (node.item.is_root) throw new PrivateDriveError('immutable_root');
     await this.live(this.projection, node, signal);
   }
-  /** Only top-level recoverable deletions; private retention is not activated here. */
+  /** Only top-level recoverable deletions; nothing here expires on its own (see `purge`). */
   trash(
     signal?: AbortSignal,
   ): Promise<{ kind: 'file' | 'folder'; row: Record<string, unknown>; path: string }[]> {
-    return this.work(async (signal) => {
+    return this.reading(async (signal) => {
       const projection = this.projection,
         nodes: { node: Node; path: string }[] = [];
       for (const heads of projection.nodes.values())
@@ -1140,6 +1298,7 @@ export class PrivateDriveRepository {
       for (const node of heads) {
         if (node.item.source_kind !== 'version' || node.item.parent_id !== id) continue;
         if (heads.length !== 1) conflict();
+        if (node.version.commit.state === 'deleted') continue;
         if (node.version.commit.state !== 'live') invalid();
         indexes.push(node);
       }
@@ -1197,7 +1356,7 @@ export class PrivateDriveRepository {
       before = Number(cursor);
       if (!Number.isSafeInteger(before) || before < 1) invalid();
     }
-    return this.work(async (signal) => {
+    return this.reading(async (signal) => {
       const all = (await this.fileVersions(this.projection, id, signal)).filter(
           (v) => !before || v.view.version < before,
         ),
@@ -1288,6 +1447,7 @@ export class PrivateDriveRepository {
           signal,
         ),
       signal,
+      () => ({ kind: 'file', id }),
     );
   }
   private async downloadSelected(

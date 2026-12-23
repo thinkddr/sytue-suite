@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  */
 import { expect, test } from 'bun:test';
-import { crc32, nombreDelZip, RutasZip, zipAlmacenado } from './zipAlmacenado.js';
+import { crc32, nombreDelZip, RutasZip, zipAlmacenado } from '@sytue/ui/browser/zip';
 import { leerZip } from './zip-lector-fixture.js';
 
 /**

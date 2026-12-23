@@ -147,7 +147,9 @@ type opcionMenu struct {
 	icono   iconos.Icono
 	rotulo  string
 	marcada bool
-	hacer   func()
+	// inerte se ve y no se pulsa.
+	inerte bool
+	hacer  func()
 }
 
 // mostrarMenu abre un menú de la barra colgando de `disparador`. Las opciones vuelven a
@@ -167,7 +169,7 @@ func (e *EditorNota) mostrarMenu(disparador fyne.CanvasObject, rotulo string, op
 		if o.glifo != "" {
 			el.Glifo = iconos.TrazoDeRuta(o.glifo, GlifoEd, tema.Color("text-muted", v))
 		}
-		el.TamIcono, el.Marcada = GlifoEd, o.marcada
+		el.TamIcono, el.Marcada, el.Inerte = GlifoEd, o.marcada, o.inerte
 		elementos = append(elementos, el)
 	}
 	m := ui.NuevoMenu(elementos...)
@@ -181,7 +183,11 @@ func (e *EditorNota) menuFormato(disparador fyne.CanvasObject) {
 	marca := func(glifo string, icono iconos.Icono, clave, orden string) *opcionMenu {
 		return &opcionMenu{glifo: glifo, icono: icono, rotulo: t(clave), marcada: e.estadoMarca(orden), hacer: func() { e.Orden(orden, "") }}
 	}
-	e.mostrarMenu(disparador, t("editor.moreFormatting"), []*opcionMenu{
+	// Cambiar la caja es para lo seleccionado, no para lo que se escriba después.
+	caja := func(clave, valor string) *opcionMenu {
+		return &opcionMenu{glifo: MayusD, rotulo: t(clave), inerte: !e.haySeleccion(), hacer: func() { e.Orden("caja", valor) }}
+	}
+	opciones := []*opcionMenu{
 		marca(SubrayadoD, iconos.Ninguno, "editor.underline", "u"),
 		marca(TachadoD, iconos.Ninguno, "editor.strike", "s"),
 		marca("", iconos.Codigo, "editor.inlineCode", "code"),
@@ -189,8 +195,17 @@ func (e *EditorNota) menuFormato(disparador fyne.CanvasObject) {
 		marca(SuperindiceD, iconos.Ninguno, "editor.superscript", "sup"),
 		{icono: iconos.Rotulador, rotulo: t("editor.highlight"), hacer: func() { e.Orden("mark", "") }},
 		nil,
+		caja("editor.caseUpper", cajaMayusculas),
+		caja("editor.caseLower", cajaMinusculas),
+		caja("editor.caseTitle", cajaTitulo),
+		nil,
 		{glifo: GomaD, rotulo: t("editor.clearFormat"), hacer: func() { e.Orden("limpiar", "") }},
-	})
+	}
+	// Con algo seleccionado y donde se pueda crear una nota (escritura.go).
+	if e.AlNotaNueva != nil && e.haySeleccion() {
+		opciones = append(opciones, nil, &opcionMenu{glifo: NotaD, rotulo: t("editor.toNewNote"), hacer: e.llevarANota})
+	}
+	e.mostrarMenu(disparador, t("editor.moreFormatting"), opciones)
 }
 
 // menuAlinear es la alineación y la sangría en un menú.

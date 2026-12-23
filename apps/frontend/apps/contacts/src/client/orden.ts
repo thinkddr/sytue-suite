@@ -12,13 +12,15 @@
  */
 import { intlTag, type Locale } from '@sytue/i18n';
 
-export type OrdenLista = 'nombre' | 'apellido';
+/** `organizacion` agrupa además la lista por empresa (cabeceras de `iniciales.ts`). */
+export type OrdenLista = 'nombre' | 'apellido' | 'organizacion';
 
 const clave = (userId: string): string => `sytue.contacts.${userId}.orden`;
 
 export function leerOrden(userId: string): OrdenLista {
   try {
-    return localStorage.getItem(clave(userId)) === 'apellido' ? 'apellido' : 'nombre';
+    const v = localStorage.getItem(clave(userId));
+    return v === 'apellido' || v === 'organizacion' ? v : 'nombre';
   } catch {
     return 'nombre';
   }
@@ -26,7 +28,7 @@ export function leerOrden(userId: string): OrdenLista {
 
 export function guardarOrden(userId: string, orden: OrdenLista): void {
   try {
-    if (orden === 'apellido') localStorage.setItem(clave(userId), orden);
+    if (orden !== 'nombre') localStorage.setItem(clave(userId), orden);
     else localStorage.removeItem(clave(userId));
   } catch {
     // Sin almacenamiento vale para esta sesión.

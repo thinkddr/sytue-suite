@@ -28,11 +28,15 @@ export const GET: APIRoute = async (ctx) => {
   if (!project) return json({ error: 'missing_params' }, 400);
   const q = url.searchParams.get('q')?.trim() || undefined;
 
+  const since = url.searchParams.get('since');
+  const until = url.searchParams.get('until');
+  const rango = { ...(since ? { since } : {}), ...(until ? { until } : {}) };
+
   // Descarga: el cuerpo del control-plane se reenvía TAL CUAL (es un fichero de
   // texto que puede pesar), sin materializarlo aquí. Sin backend vivo no se
   // inventa un fichero: 503, y la pantalla lo dice.
   if (url.searchParams.get('download') === '1') {
-    const upstream = await streamLogExport(session, project, q);
+    const upstream = await streamLogExport(session, project, { q, ...rango });
     if (!upstream) return json({ error: 'unavailable' }, 503);
     return upstream;
   }
@@ -47,12 +51,13 @@ export const GET: APIRoute = async (ctx) => {
   const opts = {
     ...(url.searchParams.get('source') === 'build' ? { source: 'build' as const } : {}),
     ...(/^[0-9a-f-]{36}$/i.test(build) ? { buildId: build } : {}),
-    ...(url.searchParams.get('since') ? { since: url.searchParams.get('since')! } : {}),
-    ...(url.searchParams.get('until') ? { until: url.searchParams.get('until')! } : {}),
+    ...rango,
     ...(url.searchParams.get('cursor') ? { cursor: url.searchParams.get('cursor')! } : {}),
   };
 
-  const { live, data, nextCursor } = await loadLogs(session, project, q, opts);
+  const { live, data, nextCursor, error } = await loadLogs(session, project, q, opts);
+  // Sin esto un 403 o un rango mal escrito llegaban como «no hay registros».
+  if (error) return json({ error: error.code }, error.status);
   return json({ live, logs: data, ...(nextCursor ? { nextCursor } : {}) });
 };
 

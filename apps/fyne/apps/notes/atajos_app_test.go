@@ -40,6 +40,8 @@ func TestLaHojaDeAtajosCuentaLosDeNotepads(t *testing.T) {
 	quiero := []string{
 		notas + " | n = " + tr("note.new"),
 		notas + " | " + k("Ctrl+P") + " " + k("Ctrl+O") + " = " + tr("quickOpen.title"),
+		notas + " | Alt+Shift+← = " + tr("nav.back"),
+		notas + " | Alt+Shift+→ = " + tr("nav.forward"),
 		notas + " | Alt+↑ Alt+↓ Alt+← Alt+→ = " + tr("shortcuts.moveNote"),
 		notas + " | Esc = " + tr("shortcuts.deselect"),
 		notas + " | " + k("Ctrl+Z") + " = " + tr("history.undo"),

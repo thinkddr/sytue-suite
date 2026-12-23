@@ -34,12 +34,19 @@ import {
   type Contact,
   type ContactGroup,
 } from '../client/contactsApi.js';
-import { cumpleanosDe, formatearCumpleanos } from '../client/cumpleanos.js';
+import {
+  cumpleanosDe,
+  formatearCumpleanos,
+  proximosCumpleanos,
+  type Cumpleanos,
+} from '../client/cumpleanos.js';
+import { companeros, contactoPorNombre } from '../client/entorno.js';
 import { parseVcardDetails, roleLine, type PostalAddress, type TypedValue } from '../lib/vcard.js';
 import { textoDeFicha } from '../client/seleccion.js';
 import { downloadVcf, exportFilename, hasEmbeddedPhoto } from '../client/vcard.js';
 import { correoPrincipal } from '../client/seleccion.js';
 import { InteraccionesRecientes } from './InteraccionesRecientes.js';
+import { MismaOrganizacion, NotaRapida } from './ExtrasDeFicha.js';
 
 /** Código de fallo de imagen -> clave de catálogo. */
 const PHOTO_ERROR_KEY: Record<ImageErrorCode, ContactsMessageKey> = {
@@ -125,6 +132,20 @@ interface Props {
   onCreate?: (() => void) | undefined;
   /** «Compartir por correo»: el redactor de Mail con la ficha escrita. Sin él, no sale. */
   onCompartir?: ((contact: Contact, texto: string) => void) | undefined;
+  /** La libreta cargada: de ahí salen los compañeros y las relaciones con ficha propia. */
+  libreta?: readonly Contact[];
+  /** Abre otra ficha (un compañero, una persona relacionada). */
+  onAbrir?: ((contact: Contact) => void) | undefined;
+  /** Enseña en la lista a todos los de una organización. */
+  onVerOrganizacion?: ((organizacion: string) => void) | undefined;
+  /** Abre el formulario de un contacto nuevo con los datos de este. */
+  onDuplicar?: ((contact: Contact) => void) | undefined;
+  /** Guarda la nota del contacto sin pasar por el editor; rechaza si el servidor falla. */
+  onNota?: ((contact: Contact, nota: string) => Promise<void>) | undefined;
+  /** Crea una etiqueta y se la pone a este contacto. */
+  onCrearEtiqueta?: ((contact: Contact) => void) | undefined;
+  /** La dirección que abre esta ficha (`?book=&uid=`), para copiarla. */
+  enlace?: ((contact: Contact) => string) | undefined;
   /** Si el contacto está destacado (para pintar la estrella). */
   isFavorite?: boolean;
   /** Destaca/quita el destacado del contacto; rechaza si el servidor falla. */
@@ -159,6 +180,13 @@ export function ContactDetail({
   onMerge,
   onCompartir,
   onCreate,
+  libreta = [],
+  onAbrir,
+  onVerOrganizacion,
+  onDuplicar,
+  onNota,
+  onCrearEtiqueta,
+  enlace,
   isFavorite = false,
   onToggleFavorite,
   onChanged,
@@ -177,6 +205,17 @@ export function ContactDetail({
     () => (contact ? parseVcardDetails(contact.vcard) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [contact?.vcard],
+  );
+
+  // Lo que falta para el próximo: el mismo cálculo que «Próximos cumpleaños».
+  const proximo = useMemo(
+    () =>
+      contact ? proximosCumpleanos([contact], new Date()).find((c) => !c.aniversario) : undefined,
+    [contact],
+  );
+  const deLaMismaOrg = useMemo(
+    () => (contact ? companeros(contact, libreta) : []),
+    [contact, libreta],
   );
 
   if (!contact || !details) {
@@ -223,6 +262,8 @@ export function ContactDetail({
   // El de «Enviar correo a todos»: una sola regla del principal para los dos botones.
   const primaryEmail = correoPrincipal(contact);
   const primaryPhone = phones[0]?.value;
+  // Un SMS solo llega a un móvil: con un fijo o un fax no se ofrece.
+  const movil = phones.find((p) => ['cell', 'mobile'].includes(p.type.toLowerCase()))?.value;
   // `appUrl` y no `appDomains` a pelo: bajo el host de la organización cada app
   // vive tras su prefijo, y la raíz DESNUDA redirige a él PERDIENDO la query.
   // Medido en producción el 2026-09-09: `mail.sytue.eu/?to=…` acababa en
@@ -323,6 +364,37 @@ export function ContactDetail({
                 <MenuItem
                   onClick={() => {
                     close();
+                    void copiar(
+                      textoDeFicha(contact.fullName, details, contact.organization),
+                      'detail.cardCopied',
+                    );
+                  }}
+                >
+                  {t('detail.copyCard')}
+                </MenuItem>
+                {enlace ? (
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      void copiar(enlace(contact), 'detail.linkCopied');
+                    }}
+                  >
+                    {t('detail.copyLink')}
+                  </MenuItem>
+                ) : null}
+                {onDuplicar ? (
+                  <MenuItem
+                    onClick={() => {
+                      close();
+                      onDuplicar(contact);
+                    }}
+                  >
+                    {t('detail.duplicate')}
+                  </MenuItem>
+                ) : null}
+                <MenuItem
+                  onClick={() => {
+                    close();
                     downloadVcf(exportFilename(contact.fullName), [contact.vcard]);
                   }}
                 >
@@ -378,6 +450,16 @@ export function ContactDetail({
               leadingIcon={<PhoneGlyph size={16} />}
             >
               {t('detail.call')}
+            </Button>
+          ) : null}
+          {movil ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              href={`sms:${movil}`}
+              leadingIcon={<Icon name="comment" size={16} />}
+            >
+              {t('detail.text')}
             </Button>
           ) : null}
           {primaryEmail || primaryPhone ? (
@@ -513,7 +595,12 @@ export function ContactDetail({
           ) : null}
           {cumpleanos ? (
             <Field label={t('field.birthday')}>
-              <span class="text-text">{formatearCumpleanos(cumpleanos, intlTag(locale))}</span>
+              <span class="text-text">
+                {formatearCumpleanos(cumpleanos, intlTag(locale))}
+                {proximo ? (
+                  <span class="sytue-meta block">{textoDelProximo(t, proximo)}</span>
+                ) : null}
+              </span>
             </Field>
           ) : null}
           {details.anniversary ? (
@@ -526,26 +613,92 @@ export function ContactDetail({
               <ul class="flex flex-col gap-1">
                 {details.related.map((r, i) => (
                   <li key={`${r.value}-${i}`} class="flex flex-wrap items-baseline gap-x-2">
-                    <span class="text-text break-words">{r.value}</span>
+                    <Relacion
+                      nombre={r.value}
+                      ficha={onAbrir ? contactoPorNombre(r.value, libreta) : null}
+                      onAbrir={onAbrir}
+                    />
                     {r.type ? <span class="sytue-meta">{relationLabel(t, r.type)}</span> : null}
                   </li>
                 ))}
               </ul>
             </Field>
           ) : null}
-          {details.note.trim() ? (
+          {details.note.trim() || onNota ? (
             <Field label={t('field.note')}>
-              {/* La nota se escribe en varias líneas: se respetan (pre-line). */}
-              <p class="text-text break-words whitespace-pre-line">{details.note}</p>
+              <div class="flex flex-col gap-2">
+                {/* La nota se escribe en varias líneas: se respetan (pre-line). */}
+                {details.note.trim() ? (
+                  <p class="text-text break-words whitespace-pre-line">{details.note}</p>
+                ) : null}
+                {onNota ? (
+                  // `key`: al cambiar de ficha, lo escrito para una no se guarda en otra.
+                  <NotaRapida
+                    key={contact.href}
+                    t={t}
+                    locale={locale}
+                    nota={details.note}
+                    onGuardar={(nota) => onNota(contact, nota)}
+                  />
+                ) : null}
+              </div>
             </Field>
           ) : null}
           <Field label={t('field.labels')}>
-            <GroupChips t={t} contact={contact} groups={groups} onToggle={onToggleGroup} />
+            <GroupChips
+              t={t}
+              contact={contact}
+              groups={groups}
+              onToggle={onToggleGroup}
+              onCrear={onCrearEtiqueta}
+            />
           </Field>
         </dl>
       </Card>
+      {onAbrir && contact.organization ? (
+        <MismaOrganizacion
+          t={t}
+          organizacion={contact.organization}
+          personas={deLaMismaOrg}
+          onAbrir={onAbrir}
+          onVerTodos={() => onVerOrganizacion?.(contact.organization!)}
+        />
+      ) : null}
       <InteraccionesRecientes t={t} locale={locale} emails={emails.map((e) => e.value)} />
     </div>
+  );
+}
+
+/** «Cumple 36 · En 12 días»; sin año de nacimiento, solo cuánto falta. */
+function textoDelProximo(t: T, c: Cumpleanos): string {
+  const cuando =
+    c.dias === 0
+      ? t('birthdays.today')
+      : c.dias === 1
+        ? t('birthdays.tomorrow')
+        : t('birthdays.inDays', { count: c.dias });
+  return c.edad === undefined ? cuando : `${t('birthdays.turns', { age: c.edad })} · ${cuando}`;
+}
+
+/** Una persona relacionada: si tiene ficha en la libreta, su nombre la abre. */
+function Relacion({
+  nombre,
+  ficha,
+  onAbrir,
+}: {
+  nombre: string;
+  ficha: Contact | null;
+  onAbrir?: ((contact: Contact) => void) | undefined;
+}): JSX.Element {
+  if (!ficha || !onAbrir) return <span class="text-text break-words">{nombre}</span>;
+  return (
+    <button
+      type="button"
+      class={`${linkClass} text-primary-text text-left`}
+      onClick={() => onAbrir(ficha)}
+    >
+      {nombre}
+    </button>
   );
 }
 
@@ -560,11 +713,13 @@ function GroupChips({
   contact,
   groups,
   onToggle,
+  onCrear,
 }: {
   t: T;
   contact: Contact;
   groups: ContactGroup[];
   onToggle?: ((group: ContactGroup, contact: Contact) => Promise<void>) | undefined;
+  onCrear?: ((contact: Contact) => void) | undefined;
 }): JSX.Element {
   const toast = useToast();
   // ID del grupo con mutación en vuelo: deshabilita sus controles.
@@ -633,6 +788,9 @@ function GroupChips({
               </MenuItem>
             ))
           )}
+          {onCrear ? (
+            <MenuItem onClick={() => onCrear(contact)}>{t('label.createAndAdd')}</MenuItem>
+          ) : null}
         </Dropdown>
       ) : null}
     </div>
@@ -871,7 +1029,12 @@ function TypedRow({
 
 /** El aviso de cada cosa que la ficha copia. */
 type CopiedKey =
-  'detail.emailCopied' | 'detail.phoneCopied' | 'detail.addressCopied' | 'detail.websiteCopied';
+  | 'detail.emailCopied'
+  | 'detail.phoneCopied'
+  | 'detail.addressCopied'
+  | 'detail.websiteCopied'
+  | 'detail.cardCopied'
+  | 'detail.linkCopied';
 
 /**
  * CopyValue — copiar un correo, un teléfono o una dirección con un clic, sin

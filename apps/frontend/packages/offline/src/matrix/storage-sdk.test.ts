@@ -9,7 +9,7 @@ import {
   type AccountDataClient,
 } from 'matrix-js-sdk/lib/secret-storage';
 import { SuiteMatrix } from './client.js';
-import { privateDeviceFetch } from './private-policy.js';
+import { matrixScheduler, privateDeviceFetch } from './private-policy.js';
 import { createStorageRecord, storageJSONBytes, type StorageRecord } from './storage.js';
 import type { MatrixBootstrap } from './types.js';
 import { MatrixSecurityError } from './types.js';
@@ -152,6 +152,8 @@ test('the actual SDK HTTP path refuses plaintext application events for private 
     baseUrl: 'https://matrix.test',
     userId: own,
     accessToken: 'artificial-only',
+    // El mismo planificador que SuiteMatrix: el rechazo es definitivo, no un corte de red.
+    scheduler: matrixScheduler(),
     fetchFn: privateDeviceFetch(
       'https://matrix.test',
       own,

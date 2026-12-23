@@ -406,8 +406,7 @@ func (p *Pantalla) filaEnlacePublico(enlace string, v tema.Variante) fyne.Canvas
 // borde va por dentro y ocupa sitio, como con `box-sizing: border-box`).
 func enCajaDe(fondo color.NRGBA, relleno float32, dentro fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
 	caja := ui.NuevaCaja(fondo, tema.Color("border", v), tema.RadioMD)
-	return container.New(&enCaja{caja: caja, margen: relleno + tema.Borde},
-		append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(relleno+tema.Borde, relleno+tema.Borde), dentro)
 }
 
 // cajaIndice es la caja del índice y del cifrado, con la consecuencia de cada uno

@@ -11,6 +11,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/nombrehoja"
 )
@@ -91,7 +92,7 @@ type Libro struct {
 	}
 	// rotulo traduce lo poco que el libro PINTA con palabras (el «Total» de la fila de
 	// totales). Lo pone el lienzo; sin él sale la clave.
-	rotulo func(clave string) string
+	rotulo func(clave string, vars i18n.Vars) string
 	// yo es quien edita (su `sub`, FijarYo): las celdas de sus rangos editables de una
 	// hoja protegida se le enseñan desbloqueadas (proteccion.go).
 	yo string
@@ -115,6 +116,11 @@ type Libro struct {
 	resolubles struct {
 		version uint64
 		lista   []tablaResoluble
+	}
+	// vivas son las validaciones de cada hoja con sus listas al día (validacion.go).
+	vivas struct {
+		version uint64
+		por     map[int][]validacionViva
 	}
 }
 
@@ -174,6 +180,9 @@ type hojaLibro struct {
 	fusiones []string
 	// pestana es el color de la pestaña (`tabColor`, #RRGGBB); "" = sin color.
 	pestana string
+	// oculta, sinCuadricula y sinEncabezados son `hidden`, `hideGrid` y `hideHeadings`
+	// (visibilidad.go).
+	oculta, sinCuadricula, sinEncabezados bool
 	// id es la identidad de la hoja (`id`, sheets/idhoja.ts), "" en un libro anterior a
 	// ellas; filasA y colsA, la de sus filas y columnas (`rowIds`, `colIds`). Anclan los
 	// comentarios de una celda (anclas.go).
@@ -293,7 +302,7 @@ func (l *Libro) Pintura(c, f int) (texto, color string) {
 		pf = &fmtNum
 	}
 	if info, ok := infoTablaEn(l.tablasActivas(), c, f); ok && info.papel == papelTotal {
-		return l.totalDeTabla(info, l.FilasOcultas(), l.traducir("sheet.total")), ""
+		return l.totalDeTabla(info, l.FilasOcultas(), l.traducir("sheet.total", nil)), ""
 	}
 	if esFormula(html) {
 		return textoConFormato(l.Valor(c, f), pf)
@@ -309,11 +318,11 @@ func (l *Libro) Pintura(c, f int) (texto, color string) {
 }
 
 // traducir es el rótulo de esa clave, o la clave.
-func (l *Libro) traducir(clave string) string {
+func (l *Libro) traducir(clave string, vars i18n.Vars) string {
 	if l.rotulo == nil {
 		return clave
 	}
-	return l.rotulo(clave)
+	return l.rotulo(clave, vars)
 }
 
 // Valor es el valor calculado de una celda de la hoja activa.
@@ -412,6 +421,10 @@ type celdaCopia struct {
 	html string
 	num  *FormatoNum
 	est  *Estilo
+	// visto y valor son lo que se veía y su resultado, si era un número: el pegado especial
+	// pega el uno y opera con el otro. Los llena quien copia (Rejilla.Copiar).
+	visto string
+	valor *float64
 }
 
 // Pegar escribe un bloque a partir de (c0, f0) en UN paso de deshacer. Cada celda
@@ -706,9 +719,9 @@ func (l *Libro) Duplicar() {
 	l.restaurar(f)
 }
 
-// Borrar quita la hoja activa. Siempre queda al menos una.
+// Borrar quita la hoja activa. Siempre queda al menos una a la vista.
 func (l *Libro) Borrar() {
-	if len(l.f.hojas) <= 1 {
+	if !l.quedaOtraVisible(l.f.activa) {
 		return
 	}
 	l.anotar()
@@ -716,6 +729,7 @@ func (l *Libro) Borrar() {
 	f.nombres = quitarHojaDeNombres(f.nombres, f.hojas[f.activa].nombre)
 	f.hojas = slices.Delete(f.hojas, f.activa, f.activa+1)
 	f.activa = min(f.activa, len(f.hojas)-1)
+	f.activaVisible()
 	l.restaurar(f)
 }
 
@@ -856,9 +870,11 @@ func (l *Libro) rehacerMotor() {
 // ---- resumen ----
 
 // Resumen es lo que enseña la barra de hojas de un rango: sus valores pasados por
-// resumenDe (`resumen.go`).
+// resumenDe (`resumen.go`). De una columna entera solo se mira hasta donde hay algo.
 func (l *Libro) Resumen(c1, f1, c2, f2 int) (Estadisticas, bool) {
-	vals := make([]formula.Value, 0, (c2-c1+1)*(f2-f1+1))
+	uc, uf := l.motor.UsedRange(l.Hoja())
+	c2, f2 = min(c2, uc), min(f2, uf)
+	var vals []formula.Value
 	for f := f1; f <= f2; f++ {
 		for c := c1; c <= c2; c++ {
 			vals = append(vals, l.Valor(c, f))
@@ -1028,7 +1044,7 @@ func (l *Libro) decorar() map[Celda]*decoracion {
 	}
 	uc, uf := l.Usado()
 	topeC, topeF := extension(uc, uf, 0, 0, Vista{}, AnchoCelda, AltoCelda)
-	mapa := decorar(reglas, l.Valor, evaluar, topeC, topeF)
+	mapa := decorar(reglas, l.Valor, evaluar, topeC, topeF, serialDeHoy())
 	if usada {
 		_ = l.motor.SetCell(hoja, celdaApoyo, "")
 	}

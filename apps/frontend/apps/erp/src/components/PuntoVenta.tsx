@@ -11,13 +11,27 @@ import {
   Popover,
   Radio,
   Spinner,
+  useToast,
   withBase,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { mutateOfflineValue, readOfflineValue } from '@sytue/offline';
 import type { T } from '../i18n/index.js';
 import { api, baseDeLaApp, consulta, ErrorApi, mensajeDeError } from '../lib/api.js';
-import { aCentimos, desglosar, formatearDinero, nombreDe } from './formato.js';
+import {
+  aparcar,
+  leerAparcadas,
+  listoParaVender,
+  revisarAparcada,
+  sacarAparcada,
+  sumarCantidades,
+  type AvisoAparcada,
+  type VentaAparcada,
+} from '../lib/aparcadas.js';
+import { billetesPara, cambioDe } from '../lib/cuentas.js';
+import { traerTodas } from '../lib/paginas.js';
+import { CerrarCaja, VentasAparcadas } from './CajaTPV.js';
+import { aCentimos, deCentimos, desglosar, formatearDinero, nombreDe } from './formato.js';
 import type { Pagina, Registro } from './tipos.js';
 import { SelectorRelacion } from './SelectorRelacion.js';
 import { AltasContext } from './AltasContext.js';
@@ -53,6 +67,7 @@ export function PuntoVenta({
   cuenta,
   soloLectura,
   puedeEditarProductos = false,
+  verExistencias = false,
   revision,
   onFactura,
   onPresupuesto,
@@ -65,11 +80,14 @@ export function PuntoVenta({
   cuenta: string;
   soloLectura: boolean;
   puedeEditarProductos?: boolean;
+  /** Se puede leer el inventario: al recuperar una venta se miran las existencias. */
+  verExistencias?: boolean;
   onPresupuesto: (r: Registro) => void;
   onFactura: (id: string) => void;
   onProductos: () => void;
 }): JSX.Element {
   const altas = useContext(AltasContext);
+  const aviso = useToast();
   const [productos, setProductos] = useState<Registro[]>([]);
   const [siguiente, setSiguiente] = useState('');
   const [imagenes, setImagenes] = useState<Record<string, string>>({});
@@ -101,6 +119,29 @@ export function PuntoVenta({
   // la misma operación sin emitir otra factura ni duplicar el asiento.
   const [incierto, setIncierto] = useState(false);
   const dinero = (n: number) => formatearDinero(n, locale);
+  /** Lo que acaba de pasar, para quien no mira la pantalla: el lector no hace ruido. */
+  const [dicho, setDicho] = useState('');
+  const [cerrandoCaja, setCerrandoCaja] = useState(false);
+  const [aparcadas, setAparcadas] = useState<VentaAparcada[]>([]);
+  const [verAparcadas, setVerAparcadas] = useState(false);
+  const [recuperando, setRecuperando] = useState('');
+  const [errorAparcada, setErrorAparcada] = useState('');
+  const [avisos, setAvisos] = useState<AvisoAparcada[]>([]);
+  const cajaActual = sesiones.find((s) => s.id === sesion);
+  const nombreCaja = String(cajaActual?.data.caja ?? '');
+  useEffect(() => {
+    if (!nombreCaja) {
+      setAparcadas([]);
+      return;
+    }
+    let vivo = true;
+    leerAparcadas(cuenta, nombreCaja)
+      .then((v) => vivo && setAparcadas(v))
+      .catch((e: unknown) => vivo && setError(mensajeDeError(e, t)));
+    return () => {
+      vivo = false;
+    };
+  }, [cuenta, nombreCaja, t]);
 
   // El almacén compartido conserva la petición antes de enviarla, acotada por
   // organización y persona. Recargar tras perder la respuesta recupera el mismo
@@ -261,6 +302,151 @@ export function PuntoVenta({
       setBusy(false);
     }
   }
+  /**
+   * Un código de barras: el lector lo escribe en el buscador y acaba en Intro. Se busca por
+   * igualdad, no por «contiene»: 841 no es 8410. El texto queda SELECCIONADO, así que la
+   * lectura siguiente lo pisa sin que haya que borrar nada.
+   */
+  async function leerCodigo(campo: HTMLInputElement): Promise<void> {
+    const codigo = campo.value.trim();
+    if (codigo === '') return;
+    campo.select();
+    if (venta) {
+      setError(t('pos.startNewFirst'));
+      return;
+    }
+    if (soloLectura || !editable) return;
+    try {
+      const { registros } = await api<Pagina>(
+        `producto${consulta({ campo: 'codigo', valor: codigo, estado: 'activa', limite: 2 })}`,
+      );
+      // Mientras llegaba, se pudo empezar a cobrar: la cesta de un cobro no se toca.
+      if (enviando.current || pendiente.current) return;
+      const [producto, otro] = registros ?? [];
+      if (!producto || otro || !listoParaVender(producto)) {
+        setDicho('');
+        setError(
+          !producto
+            ? t('pos.codeUnknown', { code: codigo })
+            : otro
+              ? t('pos.codeRepeated', { code: codigo })
+              : `${nombreDe(producto)}: ${t('pos.configure')}`,
+        );
+        return;
+      }
+      setError('');
+      modificar(producto, 1);
+      setDicho(t('pos.codeAdded', { name: nombreDe(producto) }));
+      // Si entretanto ya hay otra lectura escrita, es la siguiente: no se borra.
+      if (campo.value.trim() === codigo) setQ('');
+    } catch (e) {
+      setError(mensajeDeError(e, t));
+    }
+  }
+  /** Deja la venta a un lado, en este dispositivo: ni se cobra ni se descuenta nada. */
+  async function aparcarVenta(): Promise<void> {
+    if (enviando.current || !editable || !lineas.length || !nombreCaja) return;
+    enviando.current = true;
+    setBusy(true);
+    setError('');
+    const v: VentaAparcada = {
+      id: crypto.randomUUID(),
+      cuando: new Date().toISOString(),
+      cliente,
+      nombreCliente,
+      lineas: lineas.map((l) => ({
+        producto: l.producto.id,
+        nombre: nombreDe(l.producto),
+        cantidad: l.cantidad,
+        precio: Number(l.producto.data.precio_con_iva),
+      })),
+    };
+    try {
+      const quedan = await aparcar(cuenta, nombreCaja, v);
+      setAparcadas(quedan);
+      if (!quedan.some((o) => o.id === v.id)) {
+        setError(t('park.full'));
+        return;
+      }
+      vaciarCesta();
+      setDicho(t('park.parked'));
+    } catch (e) {
+      setError(mensajeDeError(e, t));
+    } finally {
+      enviando.current = false;
+      setBusy(false);
+    }
+  }
+  /**
+   * Trae una venta aparcada a la cesta con el precio y las existencias de AHORA, y dice lo
+   * que cambió. Primero se mira todo y solo entonces se saca de la lista: si el servicio no
+   * contesta, sigue aparcada.
+   */
+  async function recuperarVenta(v: VentaAparcada): Promise<void> {
+    if (enviando.current || lineas.length || venta || !editable) return;
+    enviando.current = true;
+    setRecuperando(v.id);
+    setErrorAparcada('');
+    try {
+      const productosDe = new Map<string, Registro>();
+      const existencias = new Map<string, string>();
+      await Promise.all(
+        v.lineas.map(async (l) => {
+          const p = await api<Registro>(`producto/${l.producto}`).catch((e: unknown) => {
+            if (e instanceof ErrorApi && e.estado === 404) return null; // ya no existe
+            throw e;
+          });
+          if (p) productosDe.set(l.producto, p);
+          if (!p || !verExistencias) return;
+          const hay = await traerTodas('existencia', { campo: 'producto', valor: l.producto });
+          if (hay.registros.length > 0)
+            existencias.set(
+              l.producto,
+              sumarCantidades(hay.registros.map((r) => String(r.data.existencias ?? '0'))),
+            );
+        }),
+      );
+      const { lineas: nuevas, avisos: cambios } = revisarAparcada(v, productosDe, existencias);
+      const { estaba, queda } = await sacarAparcada(cuenta, nombreCaja, v.id);
+      setAparcadas(queda);
+      if (!estaba) {
+        setErrorAparcada(t('park.gone'));
+        return;
+      }
+      operacion.current = null;
+      ofertaOperacion.current = null;
+      setLineas(nuevas);
+      setCliente(v.cliente);
+      setNombreCliente(v.nombreCliente);
+      setAvisos(cambios);
+      setVerAparcadas(false);
+      setDicho(t('park.recovered'));
+    } catch (e) {
+      setErrorAparcada(mensajeDeError(e, t));
+    } finally {
+      enviando.current = false;
+      setRecuperando('');
+    }
+  }
+  function textoDeAviso(a: AvisoAparcada): string {
+    if (a.que === 'quitado') return t('park.removed', { name: a.nombre });
+    if (a.que === 'precio')
+      return t('park.priceChanged', {
+        name: a.nombre,
+        before: dinero(a.antes),
+        after: dinero(a.ahora),
+      });
+    return t('park.lowStock', { name: a.nombre, stock: a.hay, n: a.pide });
+  }
+  function vaciarCesta(): void {
+    setLineas([]);
+    setCliente('');
+    setNombreCliente('');
+    setRecibido('');
+    setAvisos([]);
+    operacion.current = null;
+    ofertaOperacion.current = null;
+  }
   function modificar(producto: Registro, delta: number): void {
     if (incierto || busy) return;
     operacion.current = null;
@@ -417,12 +603,7 @@ export function PuntoVenta({
       if (pendiente.current) await borrarPendiente(pendiente.current.cuerpo.operacion);
       pendiente.current = null;
       setVenta(null);
-      setLineas([]);
-      setCliente('');
-      setNombreCliente('');
-      setRecibido('');
-      operacion.current = null;
-      ofertaOperacion.current = null;
+      vaciarCesta();
       setError('');
     } catch (e) {
       setError(mensajeDeError(e, t));
@@ -506,13 +687,18 @@ export function PuntoVenta({
         <section class="sytue-glass-surface erp-tpv-catalogue" aria-label={t('pos.catalogue')}>
           <label class="erp-tpv-search">
             <Icon name="search" size={20} />
-            <span class="sr-only">{t('list.searchPlaceholder')}</span>
+            <span class="sr-only">{t('pos.searchOrScan')}</span>
             <input
               type="search"
               name="q"
               value={q}
               onInput={(e) => setQ(e.currentTarget.value)}
-              placeholder={t('list.searchPlaceholder')}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.isComposing) return;
+                e.preventDefault();
+                void leerCodigo(e.currentTarget);
+              }}
+              placeholder={t('pos.searchOrScan')}
             />
           </label>
           {categorias.length ? (
@@ -548,10 +734,7 @@ export function PuntoVenta({
               .map((p) => {
                 const precio = p.data.precio_con_iva;
                 const imagen = imagenes[p.id];
-                const listo =
-                  typeof precio === 'number' &&
-                  precio >= 0 &&
-                  ['21', '10', '5', '4'].includes(String(p.data.tipo_iva));
+                const listo = listoParaVender(p);
                 const cantidad = lineas.find((l) => l.producto.id === p.id)?.cantidad ?? 0;
                 return (
                   <div key={p.id} class="erp-tpv-product-wrap">
@@ -565,7 +748,7 @@ export function PuntoVenta({
                         ]
                       }
                       class={`erp-tpv-product sytue-focus-ring ${imagen ? 'erp-tpv-product-with-image' : ''}`}
-                      disabled={!editable || !listo}
+                      disabled={!editable || !listo || venta !== null}
                       onClick={() => modificar(p, 1)}
                     >
                       {imagen ? (
@@ -594,7 +777,7 @@ export function PuntoVenta({
                         <span class="erp-tpv-product-info">
                           <span class="erp-tpv-product-name">{nombreDe(p)}</span>
                           <span class="erp-tpv-product-bottom">
-                            <strong>{listo ? dinero(precio) : t('pos.configure')}</strong>
+                            <strong>{listo ? dinero(Number(precio)) : t('pos.configure')}</strong>
                             <span aria-hidden="true" class="erp-tpv-product-count">
                               {cantidad || '+'}
                             </span>
@@ -706,6 +889,51 @@ export function PuntoVenta({
                   </select>
                 </label>
               )}
+              {cajaActual && !soloLectura ? (
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={!editable || !lineas.length}
+                    onClick={() => void aparcarVenta()}
+                  >
+                    {t('park.action')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={!editable}
+                    onClick={() => {
+                      setErrorAparcada('');
+                      setVerAparcadas(true);
+                    }}
+                  >
+                    {t('park.title')} ({aparcadas.length})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={!editable}
+                    onClick={() => setCerrandoCaja(true)}
+                  >
+                    {t('pos.closeRegister')}
+                  </Button>
+                </div>
+              ) : null}
+              {avisos.length ? (
+                <div class="mt-3">
+                  <InlineHelp tone="warning">
+                    <ul class="space-y-1">
+                      {avisos.map((a) => (
+                        <li key={`${a.que}:${a.nombre}`}>{textoDeAviso(a)}</li>
+                      ))}
+                    </ul>
+                  </InlineHelp>
+                </div>
+              ) : null}
               <div class="erp-tpv-lines">
                 {!lineas.length ? (
                   <p class="erp-tpv-empty">{t('pos.addProducts')}</p>
@@ -821,23 +1049,50 @@ export function PuntoVenta({
                   ))}
                 </fieldset>
                 {medio === 'efectivo' ? (
-                  <label class="erp-tpv-field">
-                    {t('pos.received')}
-                    <input
-                      name="recibido"
-                      inputMode="decimal"
-                      required
-                      value={recibido}
-                      disabled={!editable}
-                      onInput={(e) => {
-                        setRecibido(e.currentTarget.value);
-                        operacion.current = null;
-                      }}
-                    />
-                    <span>
-                      {t('pos.change')}: {dinero(Math.max(0, efectivo - total))}
-                    </span>
-                  </label>
+                  <>
+                    <label class="erp-tpv-field">
+                      {t('pos.received')}
+                      <input
+                        name="recibido"
+                        inputMode="decimal"
+                        required
+                        value={recibido}
+                        disabled={!editable}
+                        onInput={(e) => {
+                          setRecibido(e.currentTarget.value);
+                          operacion.current = null;
+                        }}
+                      />
+                      <span>
+                        {t('pos.change')}: {dinero(cambioDe(efectivo, total) ?? 0)}
+                      </span>
+                    </label>
+                    {total > 0 ? (
+                      <div
+                        class="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label={t('pos.received')}
+                        data-billetes
+                      >
+                        {[total, ...billetesPara(total)].map((b, i) => (
+                          <Button
+                            key={i === 0 ? 'exacto' : b}
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={!editable}
+                            aria-pressed={efectivo === b}
+                            onClick={() => {
+                              setRecibido(deCentimos(b));
+                              operacion.current = null;
+                            }}
+                          >
+                            {i === 0 ? t('pos.exact') : dinero(b)}
+                          </Button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </>
                 ) : (
                   <p class="text-text-muted text-xs">{t('pos.terminalHint')}</p>
                 )}
@@ -879,6 +1134,42 @@ export function PuntoVenta({
           <Icon name="chevronDown" size={18} />
         </a>
       ) : null}
+      {cerrandoCaja && cajaActual ? (
+        <CerrarCaja
+          sesion={cajaActual}
+          locale={locale}
+          t={t}
+          onCerrar={() => setCerrandoCaja(false)}
+          onCerrada={(mensaje) => {
+            const quedan = sesiones.filter((s) => s.id !== cajaActual.id);
+            setSesiones(quedan);
+            setSesion(quedan[0]?.id ?? '');
+            operacion.current = null;
+            setCerrandoCaja(false);
+            aviso.notify({ tone: 'success', title: mensaje });
+          }}
+        />
+      ) : null}
+      {verAparcadas ? (
+        <VentasAparcadas
+          ventas={aparcadas}
+          ocupada={recuperando}
+          bloqueada={lineas.length > 0 || venta !== null}
+          error={errorAparcada}
+          locale={locale}
+          t={t}
+          onCerrar={() => setVerAparcadas(false)}
+          onRecuperar={(v) => void recuperarVenta(v)}
+          onDescartar={(v) => {
+            sacarAparcada(cuenta, nombreCaja, v.id)
+              .then(({ queda }) => setAparcadas(queda))
+              .catch((e: unknown) => setErrorAparcada(mensajeDeError(e, t)));
+          }}
+        />
+      ) : null}
+      <p class="sr-only" role="status" aria-live="polite">
+        {dicho}
+      </p>
     </div>
   );
 }

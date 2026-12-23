@@ -44,6 +44,11 @@ type sheetData struct {
 	Formats map[string]numFmtSpec `json:"formats"`
 	// TabColor es el color de la pestaña de la hoja (#RRGGBB); vacío = sin color.
 	TabColor string `json:"tabColor,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	// Hidden es una hoja oculta; HideGrid y HideHeadings esconden su cuadrícula y sus
+	// encabezados de fila y columna.
+	Hidden       bool `json:"hidden,omitempty"`
+	HideGrid     bool `json:"hideGrid,omitempty"`     //nolint:tagliatelle // el nombre lo fija la web
+	HideHeadings bool `json:"hideHeadings,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// anclasHoja es la identidad de la hoja, de sus filas y de sus columnas (sheet_notas.go).
 	anclasHoja
 	objetosHoja
@@ -51,6 +56,8 @@ type sheetData struct {
 	proteccionHoja
 	// Pivots son las tablas dinámicas (export_pivot.go).
 	Pivots []pivotSpec `json:"pivots,omitempty"`
+	// Forma es la marca para las apps nativas sin actualizar (forma.go).
+	Forma int `json:"forma,omitempty"`
 	// AutoFilter es el autofiltro con sus condiciones (sheet_filtro.go).
 	AutoFilter *sheetAutoFilter `json:"autofilter,omitempty"`
 	// filtro es el autofiltro ya evaluado, solo al exportar a .xlsx.
@@ -65,6 +72,23 @@ type sheetData struct {
 	// segXlsx son sus segmentadores tal como salen a Excel, solo al exportar a .xlsx
 	// (export_sheet_segmentadores.go).
 	segXlsx []segmentadorXlsx
+}
+
+// primeraVisible es la hoja que se abre: la activa, o la primera sin ocultar.
+func (m *sheetModel) primeraVisible() int {
+	if m.Active >= 0 && m.Active < len(m.Sheets) && !m.Sheets[m.Active].Hidden {
+		return m.Active
+	}
+	return max(slices.IndexFunc(m.Sheets, func(s sheetData) bool { return !s.Hidden }), 0)
+}
+
+// mostrarAlguna deja a la vista la primera hoja de un libro que las trae todas ocultas, y
+// activa una visible.
+func (m *sheetModel) mostrarAlguna() {
+	if !slices.ContainsFunc(m.Sheets, func(s sheetData) bool { return !s.Hidden }) && len(m.Sheets) > 0 {
+		m.Sheets[0].Hidden = false
+	}
+	m.Active = m.primeraVisible()
 }
 
 type numFmtSpec struct {
@@ -143,6 +167,7 @@ type cellVal struct {
 	fmt     *numFmtSpec // formato de número (o nil)
 	isNum   bool
 	isForm  bool
+	isBool  bool   // VERDADERO o FALSO, que es lo que ve el motor en «TRUE» y «FALSE»
 	numText string // representación numérica canónica (si isNum)
 	formula string // expresión sin '=' (si isForm)
 	// soloMarco es una celda vacía que solo existe para colgar el marco de un gráfico.
@@ -176,6 +201,8 @@ func classifyCell(ref, cellHTML string, fmtSpec *numFmtSpec) cellVal {
 	case strings.HasPrefix(c.raw, "="):
 		c.isForm = true
 		c.formula = strings.TrimPrefix(c.raw, "=")
+	case strings.EqualFold(c.raw, "TRUE") || strings.EqualFold(c.raw, "FALSE"):
+		c.isBool = true
 	case c.raw != "":
 		if f, err := strconv.ParseFloat(c.raw, 64); err == nil {
 			c.isNum = true
@@ -241,6 +268,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 	var cuenta contadorObjetos
 	hojas := make([]string, len(model.Sheets))
 	eng, nombresHoja := motorParaFiltros(model)
+	visible := model.primeraVisible()
 	// Las dinámicas que salen, con su caché, y los segmentadores que las citan a ellas o a
 	// una tabla (export_sheet_segmentadores.go).
 	pivotes := planDePivotes(model)
@@ -285,8 +313,12 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 			files["xl/worksheets/_rels/sheet"+strconv.Itoa(n)+".xml.rels"] = xmlHeader +
 				`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + strings.Join(obj.rels, "") + `</Relationships>`
 		}
-		sheetsXML.WriteString(`<sheet name="` + xmlEscape(name) + `" sheetId="` + strconv.Itoa(n) +
-			`" r:id="rId` + strconv.Itoa(n) + `"/>`)
+		oculta := ""
+		if sd.Hidden && i != visible {
+			oculta = ` state="hidden"`
+		}
+		sheetsXML.WriteString(`<sheet name="` + xmlEscape(name) + `" sheetId="` + strconv.Itoa(n) + `"` + oculta +
+			` r:id="rId` + strconv.Itoa(n) + `"/>`)
 		wbRels.WriteString(`<Relationship Id="rId` + strconv.Itoa(n) +
 			`" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet` +
 			strconv.Itoa(n) + `.xml"/>`)
@@ -305,6 +337,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 		`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
 		workbookProtectionXlsx(model.Protect) +
+		vistaLibroXlsx(visible) +
 		`<sheets>` + sheetsXML.String() + `</sheets>` + nombresXlsx(model.Names, hojas, basesDeFiltro.String()) +
 		`<calcPr calcId="0" fullCalcOnLoad="1"/></workbook>`
 
@@ -338,6 +371,29 @@ func tabColorXlsx(c string) string {
 	return `<sheetPr><tabColor rgb="` + argb(c) + `"/></sheetPr>`
 }
 
+// vistaLibroXlsx dice qué hoja se abre: sin ella Excel abre la primera, que puede estar oculta.
+func vistaLibroXlsx(activa int) string {
+	if activa <= 0 {
+		return ""
+	}
+	return `<bookViews><workbookView activeTab="` + strconv.Itoa(activa) + `"/></bookViews>`
+}
+
+// vistaHojaXlsx son los `sheetViews` de una hoja sin cuadrícula o sin encabezados.
+func vistaHojaXlsx(sd sheetData) string {
+	if !sd.HideGrid && !sd.HideHeadings {
+		return ""
+	}
+	x := `<sheetViews><sheetView`
+	if sd.HideGrid {
+		x += ` showGridLines="0"`
+	}
+	if sd.HideHeadings {
+		x += ` showRowColHeaders="0"`
+	}
+	return x + ` workbookViewId="0"/></sheetViews>`
+}
+
 func xlsxSheet(sd sheetData, styles *xlsxStyles) string {
 	var rows strings.Builder
 	cells := celdasConFormato(sd)
@@ -365,7 +421,7 @@ func xlsxSheet(sd sheetData, styles *xlsxStyles) string {
 	return xmlHeader +
 		`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-		tabColorXlsx(sd.TabColor) + `<sheetFormatPr defaultColWidth="` + strconv.FormatFloat(anchoExcel(anchoSeriePx), 'f', -1, 64) +
+		tabColorXlsx(sd.TabColor) + vistaHojaXlsx(sd) + `<sheetFormatPr defaultColWidth="` + strconv.FormatFloat(anchoExcel(anchoSeriePx), 'f', -1, 64) +
 		`" defaultRowHeight="` + strconv.FormatFloat(altoSeriePx*0.75, 'f', -1, 64) + `" customHeight="1"` + niveles(sd) + `/>` +
 		colsXlsx(sd) + `<sheetData>` + rows.String() + `</sheetData></worksheet>`
 }
@@ -384,6 +440,8 @@ func xlsxCell(c cellVal, styles *xlsxStyles) string {
 		return `<c` + ref + sAttr + `><f>` + xmlEscape(separadorArgumentos(c.formula, ',')) + `</f></c>`
 	case c.isNum:
 		return `<c` + ref + sAttr + `><v>` + c.numText + `</v></c>`
+	case c.isBool:
+		return `<c` + ref + sAttr + ` t="b"><v>` + unoOCero(strings.EqualFold(c.raw, "TRUE")) + `</v></c>`
 	default:
 		return `<c` + ref + sAttr + ` t="inlineStr"><is><t xml:space="preserve">` + xmlEscape(c.raw) + `</t></is></c>`
 	}
@@ -446,6 +504,7 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 	validaciones := &validacionesODS{}
 	media := map[string][]byte{}
 	eng, nombresHoja := motorParaFiltros(model)
+	visible := model.primeraVisible()
 	nombresUsados := map[string]bool{} // los de todas las hojas, para que un escenario no repita ninguno
 	for i, sd := range model.Sheets {
 		n := sd.Name
@@ -481,7 +540,7 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 		}
 		marcos := marcosODS(sd, name, &objetos, media)
 		sd.Cells = celdasConTablas(sd, true)
-		body.WriteString(`<table:table table:name="` + xmlEscape(name) + `"` + styles.atributoPestana(sd.TabColor) + atributosTablaODS(sd.Protect) + `>`)
+		body.WriteString(`<table:table table:name="` + xmlEscape(name) + `"` + styles.atributoPestana(sd.TabColor, sd.Hidden && i != visible) + atributosTablaODS(sd.Protect) + `>`)
 		odsTable(&body, sd, styles, marcos, validaciones.registrar(sd, name))
 		body.WriteString(colaTablaODS(sd, name, styles) + nombresODS(model.Names, name, name) + `</table:table>`)
 		hojasEscenarioODS(sd, nombresUsados, styles, &body)
@@ -635,6 +694,11 @@ func odsCell(c cellVal, styles *odsStyles) string {
 	case c.isNum:
 		return `<table:table-cell` + attrs + ` office:value-type="float" office:value="` + c.numText +
 			`"><text:p>` + xmlEscape(c.raw) + `</text:p></table:table-cell>`
+	case c.isBool:
+		// Del valor y no del texto: EqualFold da por buenas letras que ODF no admite («FALſE»).
+		valor := strconv.FormatBool(strings.EqualFold(c.raw, "TRUE"))
+		return `<table:table-cell` + attrs + ` office:value-type="boolean" office:boolean-value="` + valor + `"><text:p>` +
+			strings.ToUpper(valor) + `</text:p></table:table-cell>`
 	default:
 		return `<table:table-cell` + attrs + ` office:value-type="string"><text:p>` +
 			xmlEscape(c.raw) + `</text:p></table:table-cell>`
@@ -855,29 +919,71 @@ func motorDelLibro(m *sheetModel) (*formula.Engine, []string) {
 // aunque se pinte una: una fórmula puede leer de otra.
 // Las referencias estructuradas (`Tabla[Columna]`) se resuelven con las tablas del libro,
 // como en el lienzo.
-func sheetGrids(m *sheetModel) []sheetGrid {
+// Falla con ErrDemasiadoGrande si una hoja no cabe (ejesDeRejilla).
+func sheetGrids(m *sheetModel) ([]sheetGrid, error) {
 	eng, names := motorDelLibro(m)
-	out := make([]sheetGrid, len(m.Sheets))
+	out := make([]sheetGrid, 0, len(m.Sheets))
+	visible := m.primeraVisible()
 	for i, sd := range m.Sheets {
-		out[i] = sheetGrid{name: names[i]}
-		cells := sortedCells(sd)
-		if len(cells) == 0 {
-			continue
+		if sd.Hidden && i != visible {
+			continue // lo que no se ve en el libro no sale en una descarga de lectura
 		}
-		r1, r2, c1, c2 := cells[0].row, cells[len(cells)-1].row, cells[0].col, cells[0].col
-		for _, c := range cells {
-			c1, c2 = min(c1, c.col), max(c2, c.col)
+		g := sheetGrid{name: names[i]}
+		filas, cols, err := ejesDeRejilla(sortedCells(sd))
+		if err != nil {
+			return nil, err
 		}
-		for r := r1; r <= r2; r++ {
-			row := make([]string, c2-c1+1)
-			estilos := make([]formula.PartesCelda, c2-c1+1)
-			for c := c1; c <= c2; c++ {
-				row[c-c1] = cellShown(eng, names[i], sd, A1Ref(r, c))
-				estilos[c-c1] = formula.LeerCelda(sd.Cells[A1Ref(r, c)])
+		for _, r := range filas {
+			row := make([]string, len(cols))
+			estilos := make([]formula.PartesCelda, len(cols))
+			for j, c := range cols {
+				row[j] = cellShown(eng, names[i], sd, A1Ref(r, c))
+				estilos[j] = formula.LeerCelda(sd.Cells[A1Ref(r, c)])
 			}
-			out[i].rows = append(out[i].rows, row)
-			out[i].estilos = append(out[i].estilos, estilos)
+			g.rows = append(g.rows, row)
+			g.estilos = append(g.estilos, estilos)
 		}
+		out = append(out, g)
+	}
+	return out, nil
+}
+
+// maxCeldasRejilla acota las celdas de una hoja pintada entera, vacías incluidas. La
+// ruta de una celda la escribe quien edita y ParseA1 no la acota: con «1» en A1 y en
+// ZZZZZZZZZZ1 exportar a PDF tiraba el proceso, y con A3000000 pedía más de 1 GB.
+const maxCeldasRejilla = 1_000_000
+
+// ejesDeRejilla son las filas y columnas que se pintan de una hoja: el rectángulo usado
+// o, si con sus huecos no cabe, solo las que tienen algo. Una hoja con más datos que el
+// tope cabe mientras no sea casi todo hueco; lo demás es ErrDemasiadoGrande. Lo que cae
+// fuera de la hoja no se pinta.
+func ejesDeRejilla(cells []cellVal) (filas, cols []int, err error) {
+	for _, c := range cells {
+		if c.row >= 1 && c.row <= maxFilasHoja && c.col >= 1 && c.col <= maxColumnasHoja {
+			filas, cols = append(filas, c.row), append(cols, c.col)
+		}
+	}
+	if len(filas) == 0 {
+		return nil, nil, nil
+	}
+	tope := max(maxCeldasRejilla, 2*len(filas))
+	slices.Sort(filas)
+	slices.Sort(cols)
+	filas, cols = slices.Compact(filas), slices.Compact(cols)
+	f1, f2, c1, c2 := filas[0], filas[len(filas)-1], cols[0], cols[len(cols)-1]
+	// Los lados ya están dentro de la hoja: el producto cabe de sobra en 64 bits.
+	switch {
+	case int64(f2-f1+1)*int64(c2-c1+1) <= int64(tope):
+		return consecutivos(f1, f2), consecutivos(c1, c2), nil
+	case int64(len(filas))*int64(len(cols)) <= int64(tope):
+		return filas, cols, nil
+	}
+	return nil, nil, ErrDemasiadoGrande
+}
+
+func consecutivos(desde, hasta int) (out []int) {
+	for i := desde; i <= hasta; i++ {
+		out = append(out, i)
 	}
 	return out
 }
@@ -933,8 +1039,12 @@ var markdownCell = strings.NewReplacer("|", `\|`, "\n", " ", "\r", "")
 
 // sheetMarkdown es una tabla por hoja, con su nombre de título. La primera fila del
 // rectángulo usado hace de cabecera, que es lo que Markdown exige.
-func sheetMarkdown(b *strings.Builder, s *State) {
-	for _, g := range sheetGrids(sheetModelOrEmpty(s)) {
+func sheetMarkdown(b *strings.Builder, s *State) error {
+	rejillas, err := sheetGrids(sheetModelOrEmpty(s))
+	if err != nil {
+		return err
+	}
+	for _, g := range rejillas {
 		b.WriteString("## " + g.name + "\n\n")
 		if len(g.rows) == 0 {
 			continue
@@ -955,6 +1065,7 @@ func sheetMarkdown(b *strings.Builder, s *State) {
 		}
 		b.WriteString("\n")
 	}
+	return nil
 }
 
 // markdownEnfasis envuelve el texto en `**` y `*` según la negrita y la cursiva de la
@@ -1004,8 +1115,12 @@ func markdownSeparador(g sheetGrid, j int) string {
 
 // sheetHTML es una `<table>` por hoja, con su nombre de título y la primera fila del
 // rectángulo usado en `<thead>`.
-func sheetHTML(b *strings.Builder, s *State) {
-	for _, g := range sheetGrids(sheetModelOrEmpty(s)) {
+func sheetHTML(b *strings.Builder, s *State) error {
+	rejillas, err := sheetGrids(sheetModelOrEmpty(s))
+	if err != nil {
+		return err
+	}
+	for _, g := range rejillas {
 		b.WriteString("<h2>" + html.EscapeString(g.name) + "</h2>\n")
 		if len(g.rows) == 0 {
 			continue
@@ -1029,6 +1144,7 @@ func sheetHTML(b *strings.Builder, s *State) {
 		}
 		b.WriteString("</tbody></table>\n")
 	}
+	return nil
 }
 
 // htmlCelda es la celda con su alineación en `style` y su negrita y cursiva en `<b>` e

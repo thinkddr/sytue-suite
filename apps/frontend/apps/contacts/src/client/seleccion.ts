@@ -72,6 +72,28 @@ export function correosParaCopiar(contactos: Contact[]): string[] {
 }
 
 /**
+ * El teléfono principal de cada uno, sin repetir: lo que copia «Copiar los teléfonos».
+ * «600 11 22 33» y «600112233» son el mismo; se queda la primera grafía.
+ */
+export function telefonosParaCopiar(contactos: Contact[]): string[] {
+  const vistos = new Map<string, string>();
+  for (const c of contactos) {
+    const phones = parseVcardDetails(c.vcard).phones;
+    const telefono = ((phones.find((p) => p.primary) ?? phones[0])?.value ?? c.phones[0])?.trim();
+    const clave = telefono?.replace(/[^\d+]/g, '');
+    if (telefono && clave && !vistos.has(clave)) vistos.set(clave, telefono);
+  }
+  return [...vistos.values()];
+}
+
+/** «Crear una reunión» con varios: el intent de Calendar, con el mismo tope que el correo. */
+export function enlaceReunion(calendarBase: string, correos: string[], titulo?: string): string {
+  const q = new URLSearchParams({ action: 'create', attendees: correos.join(',') });
+  if (titulo) q.set('title', titulo);
+  return `${calendarBase}/?${q.toString()}`;
+}
+
+/**
  * La ficha como texto para mandarla por correo («Compartir por correo»): el nombre, el
  * cargo y la organización, y cada correo, teléfono y dirección en su línea. Sin
  * etiquetas («Trabajo», «Casa») ni rótulos: se lee igual en cualquier idioma y quien la

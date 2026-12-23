@@ -11,10 +11,13 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"unicode/utf16"
+	"sync"
+	"unicode"
 
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/text/encoding/charmap"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
 
 // tablasCrudasSfnt conserva los índices de glifo originales de una TrueType u
@@ -37,6 +40,9 @@ type tablasCrudasSfnt struct {
 	propiaAGid   map[byte]uint16
 	nombreAGid   map[string]uint16
 	cidAGidCFF   []byte
+
+	unaVezRunas sync.Once
+	runaAGid    map[rune]uint16 // de los nombres (glifoDeRunaEnNombres)
 }
 
 type entradaTablaSfnt struct {
@@ -134,42 +140,18 @@ func extraerCaraDeTTC(ttc []byte, offDir int) ([]byte, bool) {
 }
 
 func coincideNombreSfnt(cara []byte, buscado string) bool {
-	tb := datosTablaSfnt(cara, "name")
-	if len(tb) < 6 {
-		return false
-	}
-	be := binary.BigEndian
-	cnt := int(be.Uint16(tb[2:4]))
-	offStr := int(be.Uint16(tb[4:6]))
-	for i := 0; i < cnt && 6+12*(i+1) <= len(tb); i++ {
-		r := tb[6+12*i : 6+12*(i+1)]
-		pid := be.Uint16(r[0:2])
-		nid := be.Uint16(r[6:8])
+	bSinEsp := strings.ReplaceAll(buscado, " ", "")
+	coincide := false
+	recorrerNombresSfnt(datosTablaSfnt(cara, "name"), func(nid uint16, s string) {
 		if nid != 1 && nid != 4 && nid != 6 {
-			continue
-		}
-		lon, off := int(be.Uint16(r[8:10])), int(be.Uint16(r[10:12]))
-		if offStr+off+lon > len(tb) || lon <= 0 {
-			continue
-		}
-		raw := tb[offStr+off : offStr+off+lon]
-		var s string
-		if pid == 3 || pid == 0 {
-			u := make([]uint16, lon/2)
-			for j := range u {
-				u[j] = be.Uint16(raw[2*j:])
-			}
-			s = string(utf16.Decode(u))
-		} else {
-			s = string(raw)
+			return
 		}
 		s = strings.ToLower(strings.ReplaceAll(s, " ", ""))
-		bSinEsp := strings.ReplaceAll(buscado, " ", "")
 		if s != "" && (s == bSinEsp || strings.Contains(s, bSinEsp) || strings.Contains(bSinEsp, s)) {
-			return true
+			coincide = true
 		}
-	}
-	return false
+	})
+	return coincide
 }
 
 func versionSfntNormalizada(sig []byte) (uint32, bool) {
@@ -290,6 +272,30 @@ func rebanadaTablaSfnt(datos []byte, tag string, csum uint32, off, lon uint64, d
 	return datos[offI : offI+lonI], true
 }
 
+// sinGlifosVacios quita de gidARuna los glifos sin contorno de una TrueType
+// (dos entradas de `loca` iguales), salvo los de un espacio: un subconjunto
+// vacía los glifos que no usa y deja su entrada en la `cmap`, así que ese
+// carácter no está pintado. En veraPDF 6-2-11-4-1-t02-fail-e un `(#) Tj` de un
+// byte cae en el glifo 35 de AboriginalSerif, la «C» vaciada, y salía en el
+// texto sin que en la página haya nada (PDFium no da nada).
+func sinGlifosVacios(datos []byte, gidARuna map[uint16]rune) {
+	head := datosTablaSfnt(datos, "head")
+	maxp := datosTablaSfnt(datos, "maxp")
+	if len(head) < 54 || len(maxp) < 6 {
+		return
+	}
+	ng := int(binary.BigEndian.Uint16(maxp[4:6]))
+	offs, _, ok := leerOffsetsLoca(head, datosTablaSfnt(datos, "loca"), ng)
+	if !ok {
+		return
+	}
+	for gid, r := range gidARuna {
+		if g := int(gid); g < ng && offs[g+1] <= offs[g] && !unicode.IsSpace(r) {
+			delete(gidARuna, gid)
+		}
+	}
+}
+
 func leerOffsetsLoca(head, loca []byte, ng int) ([]int, bool, bool) {
 	be := binary.BigEndian
 	corta := int16(be.Uint16(head[50:52])) == 0 //nolint:gosec // int16 indexToLocFormat
@@ -310,6 +316,99 @@ func leerOffsetsLoca(head, loca []byte, ng int) ([]int, bool, bool) {
 		offs[i] = int(be.Uint32(loca[4*i:]))
 	}
 	return offs, false, true
+}
+
+// desplazamientosLSB lee, de una TrueType de contornos en `glyf`, cuánto se
+// mueve en horizontal cada glifo al pintarlo: el margen izquierdo que le da
+// `hmtx` menos el xMin de la cabecera del glifo, en unidades de la tipografía.
+// En una fuente bien hecha son iguales y no se mueve nada; en las que no, PDFium
+// y Poppler ponen el borde izquierdo del glifo donde dice `hmtx`, y `sfnt` lo
+// dibuja donde están sus puntos. Un compuesto se mueve por su margen, no cada
+// pieza por el suyo, salvo si una pieza lleva USE_MY_METRICS: entonces se mueve
+// lo que esa pieza —la última que la lleve—, como si se pintara sola. Una CFF
+// no se mueve (TestGlifoTrueTypeSeColocaPorHmtx). Devuelve nil si no se mueve
+// ninguno.
+func desplazamientosLSB(datos []byte) map[uint16]int32 {
+	propio, deLaPieza := margenesSobrantes(datos)
+	var despl map[uint16]int32
+	for g := range propio {
+		// La pieza puede ser otro compuesto con su propia pieza; un ciclo o una
+		// cadena de más de ocho es un fichero roto y se queda en la última.
+		h := g
+		for range 8 {
+			p, ok := deLaPieza[h]
+			if !ok {
+				break
+			}
+			h = p
+		}
+		if d := propio[h]; d != 0 {
+			if despl == nil {
+				despl = map[uint16]int32{}
+			}
+			despl[uint16(g)] = d //nolint:gosec // G115: g < numGlyphs <= 0xFFFF
+		}
+	}
+	return despl
+}
+
+// margenesSobrantes lee, de cada glifo de una TrueType de `glyf`, su margen
+// izquierdo de `hmtx` menos el xMin de su cabecera y, de cada compuesto, la
+// última pieza con USE_MY_METRICS. Los glifos a partir de numberOfHMetrics
+// tienen solo margen, en la lista que sigue a las parejas.
+func margenesSobrantes(datos []byte) ([]int32, map[int]int) {
+	if len(datosTablaSfnt(datos, "CFF ")) > 0 || len(datosTablaSfnt(datos, "CFF2")) > 0 {
+		return nil, nil
+	}
+	head, maxp := datosTablaSfnt(datos, "head"), datosTablaSfnt(datos, "maxp")
+	hhea, hmtx := datosTablaSfnt(datos, "hhea"), datosTablaSfnt(datos, "hmtx")
+	glyf := datosTablaSfnt(datos, "glyf")
+	if len(head) < 54 || len(maxp) < 6 || len(hhea) < 36 || len(glyf) < 10 {
+		return nil, nil
+	}
+	be := binary.BigEndian
+	ng := int(be.Uint16(maxp[4:6]))
+	offs, _, ok := leerOffsetsLoca(head, datosTablaSfnt(datos, "loca"), ng)
+	if !ok {
+		return nil, nil
+	}
+	numHM := int(be.Uint16(hhea[34:36]))
+	propio := make([]int32, ng)
+	var deLaPieza map[int]int
+	for g := range ng {
+		lsb := 4*g + 2
+		if g >= numHM {
+			lsb = 4*numHM + 2*(g-numHM)
+		}
+		ini, fin := offs[g], offs[g+1]
+		if lsb+2 > len(hmtx) || fin == ini || ini < 0 || ini+10 > len(glyf) {
+			continue
+		}
+		//nolint:gosec // G115: int16 de las tablas, como las lee la norma
+		propio[g] = int32(int16(be.Uint16(hmtx[lsb:]))) - int32(int16(be.Uint16(glyf[ini+2:])))
+		if fin < ini || fin > len(glyf) {
+			fin = len(glyf)
+		}
+		if p, ok := piezaConMisMetricas(glyf[ini:fin], ng); ok {
+			if deLaPieza == nil {
+				deLaPieza = map[int]int{}
+			}
+			deLaPieza[g] = p
+		}
+	}
+	return propio, deLaPieza
+}
+
+// piezaConMisMetricas es la última pieza con USE_MY_METRICS de un compuesto.
+func piezaConMisMetricas(glifo []byte, ng int) (int, bool) {
+	piezas, _ := pdffuente.PiezasCompuesto(glifo)
+	pieza, hay := 0, false
+	for _, p := range piezas {
+		if p.Banderas&pdffuente.BanderaMisMetricas != 0 && p.Glifo < ng {
+			pieza, hay = p.Glifo, true
+		}
+	}
+	return pieza, hay
 }
 
 func repararGlyfConBytePerdido(datos []byte) []byte {
@@ -459,10 +558,14 @@ func repararCabecerasBaseSfnt(datos []byte) []byte {
 		}
 	}
 
-	if !esCFF {
-		if maxp := datosTablaSfnt(datos, "maxp"); len(maxp) >= 6 && maxp[0] == 1 && maxp[1] == 0 && maxp[2] == 0 {
-			nueva := make([]byte, 32)
-			copy(nueva[1:], maxp[:min(31, len(maxp))])
+	if esCFF {
+		if nueva, ok := maxpDeCFF(datosTablaSfnt(datos, "maxp"), datosTablaSfnt(datos, "CFF ")); ok {
+			if s, ok := reemplazarTablaSfnt(datos, "maxp", nueva); ok {
+				datos = s
+			}
+		}
+	} else {
+		if nueva, ok := maxpDeTrueType(datosTablaSfnt(datos, "maxp")); ok {
 			if s, ok := reemplazarTablaSfnt(datos, "maxp", nueva); ok {
 				datos = s
 			}
@@ -470,6 +573,51 @@ func repararCabecerasBaseSfnt(datos []byte) []byte {
 		datos = repararTablaLocaSfnt(datos)
 	}
 	return datos
+}
+
+// maxpDeCFF devuelve la `maxp` que `x/image/font/sfnt` acepta en un OpenType
+// con CFF, la versión 0.5 de seis bytes con tantos glifos como CharStrings
+// trae el CFF, cuando la que trae no lo es. La «GE Inspira Sans» de
+// issue8480.pdf lleva una de 32 bytes que dice 121 glifos para un CFF de 405:
+// `sfnt` la rechazaba y la fuente se cambiaba por la de reserva, estirada a
+// sus anchos. FreeType, y con él PDFium, la lee igual.
+func maxpDeCFF(maxp, cff []byte) ([]byte, bool) {
+	info, err := leerCFF(cff)
+	if err != nil || info.numGlifos <= 0 || info.numGlifos > 0xFFFF {
+		return nil, false
+	}
+	n := uint16(info.numGlifos) //nolint:gosec // G115: comprobado arriba
+	if len(maxp) == 6 && binary.BigEndian.Uint32(maxp) == 0x00005000 && binary.BigEndian.Uint16(maxp[4:6]) == n {
+		return nil, false
+	}
+	nueva := binary.BigEndian.AppendUint32(make([]byte, 0, 6), 0x00005000)
+	return binary.BigEndian.AppendUint16(nueva, n), true
+}
+
+// maxpDeTrueType devuelve la `maxp` que `x/image/font/sfnt` acepta en una
+// TrueType, que es la versión 1.0 de 32 bytes, cuando la que trae no lo es:
+//
+//   - desplazada un byte, que es otra forma del mismo descuadre que corrige
+//     repararTablaHeadSfnt;
+//   - de la versión 0.5, la de seis bytes de las CFF, que solo dice cuántos
+//     glifos hay. FreeType la acepta en una TrueType y toma los topes por
+//     ceros, que es lo que va aquí; `sfnt` la rechaza y la fuente entera se
+//     cambiaba por la de reserva (recursiveCompositGlyf.pdf).
+func maxpDeTrueType(maxp []byte) ([]byte, bool) {
+	if len(maxp) < 6 {
+		return nil, false
+	}
+	nueva := make([]byte, 32)
+	switch {
+	case maxp[0] == 1 && maxp[1] == 0 && maxp[2] == 0:
+		copy(nueva[1:], maxp[:min(31, len(maxp))])
+	case binary.BigEndian.Uint32(maxp) == 0x00005000 && len(maxp) < 32:
+		binary.BigEndian.PutUint32(nueva, 0x00010000)
+		copy(nueva[4:6], maxp[4:6])
+	default:
+		return nil, false
+	}
+	return nueva, true
 }
 
 func repararTablaHeadSfnt(datos []byte, esCFF bool) []byte {
@@ -539,6 +687,11 @@ func repararTablaLocaSfnt(datos []byte) []byte {
 func repararLocaCortaSfnt(datos, loca, glyf []byte, ng int) []byte {
 	be := binary.BigEndian
 	esp := 2 * (ng + 1)
+	if len(loca) == esp {
+		if s, ok := reordenarGlyfSfnt(datos, glyf, offsetsLocaCorta(loca, ng)); ok {
+			return s
+		}
+	}
 	switch {
 	case len(loca) > esp:
 		if s, ok := reemplazarTablaSfnt(datos, "loca", loca[:esp]); ok {
@@ -586,6 +739,8 @@ func repararLocaLargaSfnt(datos, loca, glyf []byte, ng int) []byte {
 		copy(cand[1:], loca[:esp-1])
 		if esLocaLargaValida(cand, ng, len(glyf)) {
 			loca = cand
+		} else if s, ok := reordenarGlyfSfnt(datos, glyf, offsetsLocaLarga(loca, ng)); ok {
+			return s
 		} else {
 			loca = acotarLocaLarga(loca, ng, len(glyf))
 		}
@@ -596,6 +751,96 @@ func repararLocaLargaSfnt(datos, loca, glyf []byte, ng int) []byte {
 		}
 	}
 	return datos
+}
+
+func offsetsLocaCorta(loca []byte, ng int) []int {
+	offs := make([]int, ng+1)
+	for i := range offs {
+		offs[i] = 2 * int(binary.BigEndian.Uint16(loca[2*i:]))
+	}
+	return offs
+}
+
+func offsetsLocaLarga(loca []byte, ng int) []int {
+	offs := make([]int, ng+1)
+	for i := range offs {
+		offs[i] = int(binary.BigEndian.Uint32(loca[4*i:]))
+	}
+	return offs
+}
+
+// reordenarGlyfSfnt rehace `glyf` y `loca` cuando los desplazamientos no van en
+// orden. La norma pide que crezcan, porque el glifo i va de loca[i] a
+// loca[i+1], pero hay subconjuntos que guardan los glifos en cualquier orden
+// (issue11131 de pdf.js, una ArialUnicodeMS recortada): FreeType los pinta y
+// `sfnt` no. Aplanar los desplazamientos dejaba esos glifos vacíos y la
+// página en blanco.
+//
+// Cada glifo va de su inicio al inicio siguiente que haya en la tabla, que es
+// lo que ocupa aunque `loca` no lo diga, y uno cuyo inicio coincide con el del
+// siguiente glifo está vacío, como en una tabla en orden. La tabla nueva va en
+// orden y en formato largo. Si no hay desorden, o la copia crecería de más
+// (muchos glifos que apuntan al mismo sitio), no se toca nada.
+func reordenarGlyfSfnt(datos, glyf []byte, offs []int) ([]byte, bool) {
+	desorden := false
+	for i := 1; i < len(offs); i++ {
+		if offs[i] < offs[i-1] && offs[i-1] <= len(glyf) {
+			desorden = true
+			break
+		}
+	}
+	if !desorden {
+		return nil, false
+	}
+	inicios := make([]int, 0, len(offs)+1)
+	for _, o := range offs {
+		if o < len(glyf) {
+			inicios = append(inicios, o)
+		}
+	}
+	inicios = append(inicios, len(glyf))
+	slices.Sort(inicios)
+	inicios = slices.Compact(inicios)
+
+	be := binary.BigEndian
+	tope := 4*len(glyf) + 1<<16
+	ng := len(offs) - 1
+	nuevaLoca := make([]byte, 4*(ng+1))
+	nuevo := make([]byte, 0, len(glyf))
+	for i := 0; i < ng; i++ {
+		be.PutUint32(nuevaLoca[4*i:], uint32(len(nuevo))) //nolint:gosec // acotado por tope
+		a := offs[i]
+		if a >= len(glyf) || offs[i+1] == a {
+			continue
+		}
+		b := inicios[sort.SearchInts(inicios, a+1)]
+		if len(nuevo)+(b-a) > tope {
+			return nil, false
+		}
+		nuevo = append(nuevo, glyf[a:b]...)
+		// Alineados a 4 bytes, como recomienda la norma de `loca`.
+		for len(nuevo)%4 != 0 {
+			nuevo = append(nuevo, 0)
+		}
+	}
+	be.PutUint32(nuevaLoca[4*ng:], uint32(len(nuevo))) //nolint:gosec // acotado por tope
+
+	head := slices.Clone(datosTablaSfnt(datos, "head"))
+	if len(head) < 54 {
+		return nil, false
+	}
+	be.PutUint16(head[50:52], 1) // loca larga
+	for _, t := range []struct {
+		tag   string
+		tabla []byte
+	}{{"glyf", nuevo}, {"loca", nuevaLoca}, {"head", head}} {
+		s, ok := reemplazarTablaSfnt(datos, t.tag, t.tabla)
+		if !ok {
+			return nil, false
+		}
+		datos = s
+	}
+	return datos, true
 }
 
 func esLocaLargaValida(loca []byte, ng, lenGlyf int) bool {
@@ -635,7 +880,11 @@ func (f *fuentePDF) repararTablasMetricasSfnt(datos []byte) []byte {
 	be := binary.BigEndian
 	datos = repararCabecerasBaseSfnt(datos)
 	if cff := datosTablaSfnt(datos, "CFF "); len(cff) > 0 {
-		if sano := aplanarCFFEnSfnt(cff); !bytes.Equal(sano, cff) {
+		unidades := float64(unidadesCFFDeType1)
+		if head := datosTablaSfnt(datos, "head"); len(head) >= 20 {
+			unidades = float64(be.Uint16(head[18:20]))
+		}
+		if sano := aplanarCFFEnSfnt(cff, unidades); !bytes.Equal(sano, cff) {
 			if s, ok := reemplazarTablaSfnt(datos, "CFF ", sano); ok {
 				datos = s
 			}
@@ -662,6 +911,7 @@ func (f *fuentePDF) repararTablasMetricasSfnt(datos []byte) []byte {
 	if !esTablaOS2Valida(datosTablaSfnt(datos, "OS/2")) {
 		datos = f.reponerOS2(datos)
 	}
+	datos = os2DeVersionDos(datos)
 	if !esTablaNameValida(datosTablaSfnt(datos, "name")) {
 		if s, ok := reemplazarTablaSfnt(datos, "name", tablaNombre("SytuePDF")); ok {
 			datos = s
@@ -835,6 +1085,28 @@ func extenderHmtxClonada(hhea, hmtx []byte, ng int) ([]byte, []byte) {
 	hheaN := append([]byte(nil), hhea...)
 	be.PutUint16(hheaN[34:36], uint16(nuevoNG)) //nolint:gosec // nuevoNG <= 0xFFFF
 	return hheaN, hmtxN
+}
+
+// os2DeVersionDos lleva a la versión 2 una OS/2 anterior, que no trae las
+// alturas de la x ni de la mayúscula. Sin ellas, `sfnt` las mide al abrir la
+// fuente cargando los glifos «x» y «H», y si uno de los dos no se puede leer
+// —un compuesto anclado por puntos, o que se incluye a sí mismo— rechaza la
+// fuente entera, no ese glifo, y todo el texto salía con la de reserva
+// (recursiveCompositGlyf.pdf). Van a cero porque nada las usa: ni el
+// rasterizador ni el SVG miden con ellas.
+func os2DeVersionDos(datos []byte) []byte {
+	os2 := datosTablaSfnt(datos, "OS/2")
+	if len(os2) < 78 || binary.BigEndian.Uint16(os2[0:2]) >= 2 {
+		return datos
+	}
+	nueva := make([]byte, 96)
+	copy(nueva, os2[:min(len(os2), 86)])
+	binary.BigEndian.PutUint16(nueva[0:2], 2)
+	binary.BigEndian.PutUint16(nueva[92:94], ' ') // usBreakChar
+	if s, ok := reemplazarTablaSfnt(datos, "OS/2", nueva); ok {
+		return s
+	}
+	return datos
 }
 
 func (f *fuentePDF) reponerOS2(datos []byte) []byte {
@@ -1413,7 +1685,7 @@ func (f *fuentePDF) resolverGlifoNoSimbolico(crudo *tablasCrudasSfnt, c byte, un
 		return gid, true
 	}
 	if len(crudo.nombreAGid) > 0 {
-		if gid := buscarGlifoPorRunaEnNombres(crudo.nombreAGid, uni, c); gid != 0 {
+		if gid := crudo.buscarPorRunaEnNombres(uni, c); gid != 0 {
 			return gid, true
 		}
 	}
@@ -1443,28 +1715,46 @@ func (t *tablasCrudasSfnt) buscarPorUnicodeOMac(uni rune) uint16 {
 	return 0
 }
 
-func buscarGlifoPorRunaEnNombres(nombreAGid map[string]uint16, uni rune, codigo byte) uint16 {
+func (t *tablasCrudasSfnt) buscarPorRunaEnNombres(uni rune, codigo byte) uint16 {
 	if uni > 0 && uni < 0x80 {
-		for n, r := range nombresDeGlifo {
-			if r == uni {
-				if gid := nombreAGid[n]; gid != 0 {
-					return gid
-				}
-			}
+		if gid := t.nombreAGid[nombreDeASCII()[uni]]; gid != 0 {
+			return gid
 		}
 	}
 	if sid, ok := codificacionEstandarCFF[codigo]; ok && sid < len(cadenasEstandarCFF) {
-		if gid := nombreAGid[cadenasEstandarCFF[sid]]; gid != 0 {
+		if gid := t.nombreAGid[cadenasEstandarCFF[sid]]; gid != 0 {
 			return gid
 		}
 	}
-	for n, gid := range nombreAGid {
-		if r, ok := runaDeNombreGlifo(n); ok && r == uni && uni != 0 {
-			return gid
-		}
+	if uni == 0 {
+		return 0
 	}
-	return 0
+	// Leer un nombre cuesta, y se pregunta por cada código que no sale por otro lado: los de la
+	// fuente se leen una vez. Si varios dicen el mismo carácter («increment» y «uni2206»), el
+	// primer glifo: el mapa se recorre cada vez en otro orden.
+	t.unaVezRunas.Do(func() {
+		t.runaAGid = make(map[rune]uint16, len(t.nombreAGid))
+		for n, gid := range t.nombreAGid {
+			if r, ok := runaDeNombreGlifo(n); ok && gid != 0 {
+				if otro := t.runaAGid[r]; otro == 0 || gid < otro {
+					t.runaAGid[r] = gid
+				}
+			}
+		}
+	})
+	return t.runaAGid[uni]
 }
+
+// nombreDeASCII es el nombre corriente de cada carácter ASCII: ninguno tiene dos.
+var nombreDeASCII = sync.OnceValue(func() map[rune]string {
+	m := map[rune]string{}
+	for n, r := range nombresDeGlifo {
+		if r < 0x80 {
+			m[r] = n
+		}
+	}
+	return m
+})
 
 // --- Construcción de cmap Unicode completa (BMP + plano suplementario) ------
 
@@ -1508,7 +1798,7 @@ func (f *fuentePDF) gidDeCID(cid uint32) (uint16, bool) {
 // código -> CID -> GID, soportando caracteres fuera del BMP (formato 12) e
 // incluyendo el tramo visual de uso privado para que ni `sfnt.Parse` ni OTS
 // rechacen jamás una fuente compuesta sin `/ToUnicode`.
-func (f *fuentePDF) reescribirCmapCompuesta(sfntDatos []byte, numGlifos int) ([]byte, map[rune]uint16, bool) {
+func (f *fuentePDF) reescribirCmapCompuesta(sfntDatos []byte, numGlifos int) ([]byte, bool) {
 	if numGlifos <= 0 {
 		if maxp := datosTablaSfnt(sfntDatos, "maxp"); len(maxp) >= 6 {
 			numGlifos = int(binary.BigEndian.Uint16(maxp[4:6]))
@@ -1526,8 +1816,7 @@ func (f *fuentePDF) reescribirCmapCompuesta(sfntDatos []byte, numGlifos int) ([]
 		// Incluso una fuente de 1 solo glifo (.notdef) recibe una cmap válida.
 		inverso[0xE000] = 0
 	}
-	out, ok := construirCmapCompleta(sfntDatos, inverso)
-	return out, inverso, ok
+	return construirCmapCompleta(sfntDatos, inverso)
 }
 
 func (f *fuentePDF) inversoUnicodeCompuesta(numGlifos int) map[rune]uint16 {

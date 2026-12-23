@@ -582,26 +582,14 @@ function AlertsSection({ initial, t }: { initial: AlertPolicy[]; t: T }) {
   const [urlError, setUrlError] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  /** La que se está pausando o reanudando. */
+  const [toggling, setToggling] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AlertPolicy | null>(null);
 
   async function add(e: Event) {
     e.preventDefault();
     const clean = channel.trim();
-    let err: string | undefined;
-    try {
-      const u = new URL(clean);
-      if (u.protocol === 'mailto:') {
-        // Un `mailto:` es un canal legítimo: la alerta llega por correo en vez
-        // de por webhook. La dirección la revalida el control-plane.
-        const addr = u.pathname.split('?')[0]?.trim() ?? '';
-        if (!/^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/.test(addr)) {
-          err = t('monitoring.alerts.error.mail');
-        }
-      } else if (u.protocol !== 'https:' && u.protocol !== 'http:') {
-        err = t('monitoring.alerts.error.urlProtocol');
-      }
-    } catch {
-      err = t('monitoring.alerts.error.urlInvalid');
-    }
+    const err = channelError(t, clean);
     setUrlError(err);
     if (err) return;
 
@@ -633,6 +621,49 @@ function AlertsSection({ initial, t }: { initial: AlertPolicy[]; t: T }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Cambia una alerta. Devuelve false si no se pudo, y entonces ya se ha dicho por qué. */
+  async function update(
+    p: AlertPolicy,
+    patch: { event?: AlertEvent; channel_url?: string; enabled?: boolean },
+    title: string,
+  ): Promise<boolean> {
+    try {
+      const res = await postBff<{ ok: boolean; live: boolean; policy: AlertPolicy | null }>(
+        '/api/alerts',
+        { policy_id: p.id, ...patch },
+      );
+      const next: AlertPolicy = res.policy ?? {
+        ...p,
+        ...(patch.event ? { event: patch.event } : {}),
+        ...(patch.channel_url ? { channelUrl: patch.channel_url } : {}),
+        ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+      };
+      setItems((prev) => prev.map((x) => (x.id === p.id ? next : x)));
+      notifyDemoIfNeeded(t, toast, res.live);
+      // Una dirección de correo nueva vuelve a estar sin confirmar hasta que la acepten.
+      const porConfirmar = patch.channel_url !== undefined && next.confirmed === false;
+      toast.notify({
+        tone: 'success',
+        title,
+        ...demoDesc(
+          t,
+          res.live,
+          porConfirmar ? t('monitoring.alerts.created.mailtoDesc') : undefined,
+        ),
+      });
+      return true;
+    } catch (err) {
+      toast.notify({ tone: 'danger', ...alertErrorToast(t, err) });
+      return false;
+    }
+  }
+
+  async function toggle(p: AlertPolicy) {
+    setToggling(p.id);
+    await update(p, { enabled: !p.enabled }, t('runtime.saved'));
+    setToggling(null);
   }
 
   async function remove(id: string) {
@@ -767,24 +798,166 @@ function AlertsSection({ initial, t }: { initial: AlertPolicy[]; t: T }) {
                       {p.channelUrl}
                     </p>
                   </div>
-                  <Button
-                    variant="danger-ghost"
-                    size="sm"
-                    class="ml-auto shrink-0"
-                    loading={removing === p.id}
-                    disabled={removing !== null}
-                    onClick={() => void remove(p.id)}
-                    aria-label={t('monitoring.alerts.delete', { event: eventLabel(t, p.event) })}
-                  >
-                    {t('common.delete')}
-                  </Button>
+                  <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      loading={toggling === p.id}
+                      disabled={toggling !== null}
+                      onClick={() => void toggle(p)}
+                      aria-label={t(
+                        p.enabled ? 'monitoring.pauseCheck' : 'monitoring.resumeCheck',
+                        { name: eventLabel(t, p.event) },
+                      )}
+                    >
+                      {t(p.enabled ? 'monitoring.pause' : 'monitoring.resume')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditing(p)}
+                      aria-label={t('env.editVar', { key: eventLabel(t, p.event) })}
+                    >
+                      {t('common.edit')}
+                    </Button>
+                    <Button
+                      variant="danger-ghost"
+                      size="sm"
+                      loading={removing === p.id}
+                      disabled={removing !== null}
+                      onClick={() => void remove(p.id)}
+                      aria-label={t('monitoring.alerts.delete', { event: eventLabel(t, p.event) })}
+                    >
+                      {t('common.delete')}
+                    </Button>
+                  </div>
                 </li>
               ))}
             </ul>
           </CardBody>
         </Card>
       )}
+      {editing ? (
+        <EditAlertModal
+          key={editing.id}
+          policy={editing}
+          t={t}
+          onClose={() => setEditing(null)}
+          onSave={(patch) => update(editing, patch, t('runtime.saved'))}
+        />
+      ) : null}
     </section>
+  );
+}
+
+/** El fallo de un canal de alerta, o undefined si vale. */
+function channelError(t: T, raw: string): string | undefined {
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'mailto:') {
+      // Un `mailto:` es un canal legítimo: la alerta llega por correo en vez
+      // de por webhook. La dirección la revalida el control-plane.
+      const addr = u.pathname.split('?')[0]?.trim() ?? '';
+      return /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/.test(addr)
+        ? undefined
+        : t('monitoring.alerts.error.mail');
+    }
+    return u.protocol === 'https:' || u.protocol === 'http:'
+      ? undefined
+      : t('monitoring.alerts.error.urlProtocol');
+  } catch {
+    return t('monitoring.alerts.error.urlInvalid');
+  }
+}
+
+/** Cambiar el suceso o el destino de una alerta. Si falla, lo escrito se queda. */
+function EditAlertModal({
+  policy,
+  t,
+  onClose,
+  onSave,
+}: {
+  policy: AlertPolicy;
+  t: T;
+  onClose: () => void;
+  onSave: (patch: { event?: AlertEvent; channel_url?: string }) => Promise<boolean>;
+}) {
+  const [event, setEvent] = useState<AlertEvent>(policy.event);
+  const [channel, setChannel] = useState(policy.channelUrl);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const clean = channel.trim();
+  const dirty = event !== policy.event || clean !== policy.channelUrl;
+
+  async function save(e: Event) {
+    e.preventDefault();
+    if (!dirty || busy) return;
+    const err = clean !== policy.channelUrl ? channelError(t, clean) : undefined;
+    setError(err);
+    if (err) return;
+    setBusy(true);
+    const ok = await onSave({
+      ...(event !== policy.event ? { event } : {}),
+      ...(clean !== policy.channelUrl ? { channel_url: clean } : {}),
+    });
+    setBusy(false);
+    if (ok) onClose();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('env.editVar', { key: eventLabel(t, policy.event) })}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form="alert-edit-form"
+            loading={busy}
+            disabled={!dirty}
+          >
+            {t('common.saveChanges')}
+          </Button>
+        </>
+      }
+    >
+      <form id="alert-edit-form" class="flex flex-col gap-4" onSubmit={(e) => void save(e)}>
+        <FieldGroup label={t('monitoring.alerts.field.event')} htmlFor="alert-edit-event">
+          <Select
+            id="alert-edit-event"
+            value={event}
+            onChange={(e) => setEvent(e.currentTarget.value as AlertEvent)}
+          >
+            {EVENTS.map((ev) => (
+              <option key={ev} value={ev}>
+                {eventLabel(t, ev)}
+              </option>
+            ))}
+          </Select>
+        </FieldGroup>
+        <FieldGroup
+          label={t('monitoring.alerts.field.channel')}
+          htmlFor="alert-edit-channel"
+          {...(error ? { error } : {})}
+        >
+          <Input
+            id="alert-edit-channel"
+            type="url"
+            value={channel}
+            class="font-mono"
+            invalid={Boolean(error)}
+            aria-describedby={describedBy('alert-edit-channel', undefined, error)}
+            onInput={(e) => setChannel(e.currentTarget.value)}
+          />
+        </FieldGroup>
+        <p class="text-text-muted text-sm">{t('monitoring.alerts.edit.note')}</p>
+      </form>
+    </Modal>
   );
 }
 

@@ -15,14 +15,6 @@ import type { APIContext } from 'astro';
 import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { SIN_SESION, esSesionCaida } from '@sytue/auth';
 
-// lib/auth.ts monta su BFF al importarse y exige la configuración OIDC.
-process.env.SYTUE_OIDC_ISSUER = 'https://id.ejemplo';
-process.env.SYTUE_OIDC_CLIENT_ID = 'sytue-console';
-process.env.SYTUE_OIDC_CLIENT_SECRET = 'secreto-de-prueba';
-process.env.SYTUE_OIDC_REDIRECT_URI = 'https://admin.ejemplo/auth/callback';
-process.env.SYTUE_OIDC_POST_LOGOUT_URI = 'https://www.ejemplo/';
-process.env.SYTUE_SESSION_SECRET = 'x'.repeat(32);
-
 /** `null`: sin sesión. Si no, los roles de quien pide. */
 let roles: string[] | null = ['admin'];
 mock.module('../server/bff.js', () => ({
@@ -154,4 +146,31 @@ test('conexiones con terceros: con Sytue ID caído, no se dice que falte permiso
   );
   expect(res.status).toBe(502);
   expect(codigoDeError(await res.json())).not.toBe('forbidden');
+});
+
+// VISTO EN ROJO (2026-12-14): la ruta reenviaba tal cual el 401 `unauthorized` de la
+// superficie de operador, y el navegador lo leía como sesión caída.
+test('conexiones con terceros: el token de operador rechazado es una avería, no la sesión', async () => {
+  const habia = process.env.SYTUE_INTEGRATIONS_OPERATOR_TOKEN;
+  process.env.SYTUE_INTEGRATIONS_OPERATOR_TOKEN = 'token-mal-desplegado';
+  // Sytue ID sí lo da por admin de plataforma; lo que rechaza es Integrations.
+  globalThis.fetch = (async (url: string | URL | Request) =>
+    String(url).includes('/operator/')
+      ? new Response(JSON.stringify({ error: { code: 'unauthorized', message: 'm' } }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' },
+        })
+      : new Response('{}', { status: 200 })) as unknown as typeof fetch;
+  try {
+    const res = await conexiones.GET(
+      contexto('/api/platform-connections/oauth-clients', 'GET', undefined, OAUTH),
+    );
+    expect(res.status).toBe(503);
+    const cuerpo: unknown = await res.json();
+    expect(codigoDeError(cuerpo)).toBe('operator_token_invalid');
+    expect(esSesionCaida(res.status, codigoDeError(cuerpo))).toBe(false);
+  } finally {
+    if (habia === undefined) delete process.env.SYTUE_INTEGRATIONS_OPERATOR_TOKEN;
+    else process.env.SYTUE_INTEGRATIONS_OPERATOR_TOKEN = habia;
+  }
 });

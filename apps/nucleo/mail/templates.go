@@ -167,7 +167,7 @@ func (r *Repository) SaveTemplate(parent context.Context, id, name, body string)
 
 // DeleteTemplate borra una plantilla. Una que ya no está es ErrNotFound.
 func (r *Repository) DeleteTemplate(parent context.Context, id string) error {
-	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
 		values, err := r.templates(ctx, s)
 		if err != nil {
 			return err
@@ -178,4 +178,8 @@ func (r *Repository) DeleteTemplate(parent context.Context, id string) error {
 		}
 		return r.writeTemplates(ctx, s, slices.Delete(values, index, index+1))
 	})
+	if err == nil {
+		r.borrarVersionesDePlantillas(parent)
+	}
+	return err
 }

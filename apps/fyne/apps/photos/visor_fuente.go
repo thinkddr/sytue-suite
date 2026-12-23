@@ -47,6 +47,8 @@ type fuenteVisor interface {
 	original(ctx context.Context, f api.Photo) (image.Image, error)
 	// exportar es la foto lista para guardar en `formato` ("jpeg" o "png").
 	exportar(ctx context.Context, f api.Photo, formato string) ([]byte, error)
+	// reducida es la foto con su receta (`huella`) a un tamaño menor.
+	reducida(ctx context.Context, f api.Photo, huella string, r reducida) ([]byte, error)
 }
 
 // fuenteDe es la fuente de una foto del visor.
@@ -100,6 +102,18 @@ func (s fuenteServidor) exportar(ctx context.Context, f api.Photo, formato strin
 	return io.ReadAll(r)
 }
 
+func (s fuenteServidor) reducida(ctx context.Context, f api.Photo, huella string, r reducida) ([]byte, error) {
+	if s.cli == nil {
+		return nil, errSinFuente
+	}
+	cuerpo, err := s.cli.VariantDe(ctx, f.ID, r.variante, huella)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = cuerpo.Close() }()
+	return io.ReadAll(cuerpo)
+}
+
 // fuenteCifrada es una foto de la galería cifrada, en «Fotos» del Drive de la bóveda.
 type fuenteCifrada struct {
 	g    *galeriacifrada.Galeria
@@ -127,6 +141,13 @@ func (c fuenteCifrada) exportar(ctx context.Context, _ api.Photo, formato string
 	return out.Bytes(), nil
 }
 
+func (c fuenteCifrada) reducida(ctx context.Context, _ api.Photo, _ string, r reducida) ([]byte, error) {
+	if !c.disponible() {
+		return nil, errSinFuente
+	}
+	return c.g.Vista(ctx, c.foto.Fichero, r.lado)
+}
+
 // ---- Los álbumes de una foto cifrada en el visor ----
 
 // albumesCifradosDe son los álbumes cifrados como los enseña el menú del visor, y en
@@ -146,23 +167,26 @@ func (a *App) albumesCifradosDe(c galeriacifrada.Foto) ([]api.Album, map[string]
 }
 
 // visorCifrada ajusta el visor a una foto cifrada: su favorita y sus álbumes se
-// escriben solo en el índice de la bóveda, «Editar» abre el editor cifrado y lo que
-// pasa por el servidor (Sytue AI, parecidas, cerca, girar, la papelera, el mapa, la
-// galería del sistema) no se ofrece; la ficha dice por qué (`gallery.encrypted.note`).
+// escriben solo en el índice de la bóveda, «Editar» abre el editor cifrado, la papelera
+// es la de su Drive y lo que pasa por el servidor (Sytue AI, etiquetas, parecidas, cerca,
+// girar, el mapa, la galería del sistema) no se ofrece; la ficha dice por qué
+// (`gallery.encrypted.note`).
 func (a *App) visorCifrada(d *Visor, f api.Photo) {
 	d.Cifrada = true
 	d.Descripcion, d.Etiquetas, d.Accion = "", nil, nil
-	d.ConBorrar, d.ConDescribir = false, false
+	d.ConDescribir = false
 	d.AlDescribir, d.AlGirar, d.AlBorrar, d.AlVerIA = nil, nil, nil, nil
+	d.AlEtiqueta, d.AlQuitarEtiqueta, d.AlBuscarEtiqueta = nil, nil, nil
 	d.AlParecidas, d.AlCerca, d.AlMapa = nil, nil, nil
 	d.AlPreguntar, d.AlEditarDesc, d.AlGuardarDesc = nil, nil, nil
 	d.AlSistema, d.ClaveSistema = nil, ""
 	d.AlEditar, d.AlMenuAlbumes, d.AlAnyadirA, d.AlFavorita = nil, nil, nil, nil
 	c, ok := a.cifradaDeLinea(f.ID)
-	d.ConFavorita = ok
+	d.ConFavorita, d.ConBorrar = ok, ok
 	if !ok || a.cif.galeria == nil {
 		return
 	}
+	d.AlBorrar = func() { a.tirarCifradaDelVisor(f) }
 	d.AlFavorita = func() { a.favoritaCifrada(c, !c.Entrada.Favorita) }
 	d.AlEditar = func() { a.abrirEditorCifrado(c) }
 	lista, dentro := a.albumesCifradosDe(c)
@@ -170,5 +194,16 @@ func (a *App) visorCifrada(d *Visor, f api.Photo) {
 	d.AlMenuAlbumes = func(mostrar func([]api.Album)) { mostrar(lista) }
 	// Marcar es meterla; desmarcar, sacarla.
 	d.AlAnyadirA = func(al api.Album) { a.albumCifrado(c, al.ID, !dentro[al.ID]) }
-	d.AlNuevoAlbum = func() { a.nuevoAlbumCifrado(&c) }
+	d.AlNuevoAlbum = func() { a.nuevoAlbumCifrado(&c, nil) }
+}
+
+// tirarCifradaDelVisor manda la foto a la papelera de Drive, con su pregunta, y cierra el
+// visor: como la papelera de una del servidor, se deshace desde el aviso.
+func (a *App) tirarCifradaDelVisor(f api.Photo) {
+	e := a.vis
+	a.tirarCifradas([]api.Photo{f}, func(fallidas []string, _ bool) {
+		if len(fallidas) == 0 && a.vis == e {
+			a.cerrarVisor()
+		}
+	})
 }

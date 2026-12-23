@@ -202,6 +202,12 @@ func TestLaBarraMideLoDeLaWeb(t *testing.T) {
 	if rm.barra.tira == nil {
 		t.Fatal("en el móvil la barra se parte en vez de desplazarse")
 	}
+	// Lo que no cabe lo dice el difuminado sobre la hoja (`panel-surface`), como el
+	// `mascaraScrollX` de RichTextEditor.tsx: «Estilo» salía cortado a tijera en el canto.
+	// Visto en ROJO a mano el 2026-12-22 sin Difuminar en nuevaFilaDeBarra.
+	if rm.barra.tira.Difuminar != "panel-surface" {
+		t.Errorf("la barra de formato se difumina en %q y la hoja es panel-surface", rm.barra.tira.Difuminar)
+	}
 	casi("alto de la barra en el móvil", rm.barra.alto(rm.ancho)+1, 37)
 }
 

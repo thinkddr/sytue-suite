@@ -168,7 +168,7 @@ func (r *Repository) Recent(parent context.Context, value string) (api.Compartid
 
 // Trash returns top-level deleted resources. Descendants hidden by a trashed
 // ancestor are represented by that ancestor, without rewriting every child.
-// Retention stays zero until the authorized private cleanup executor is active.
+// Retention stays zero: nothing here expires by itself, only Purge removes it.
 func (r *Repository) Trash(parent context.Context) (api.DriveTrash, error) {
 	ctx, done, err := r.start(parent)
 	if err != nil {

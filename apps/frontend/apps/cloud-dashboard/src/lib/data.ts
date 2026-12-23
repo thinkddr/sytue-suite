@@ -269,7 +269,7 @@ export interface UsageSample {
 export const usage: UsageSample[] = [
   { metric: 'build_minutes', quantity: 128, unit: 'min', delta: '-6 %', trend: 'down' },
   { metric: 'compute_gb_hours', quantity: 342, unit: 'GB·h', delta: '+4 %', trend: 'up' },
-  { metric: 'storage_gb', quantity: 18, unit: 'GB', delta: '+2 %', trend: 'up' },
+  { metric: 'storage_gb', quantity: 18, unit: 'GB·mes', delta: '+2 %', trend: 'up' },
 ];
 
 export const buildLogs: LogLine[] = [

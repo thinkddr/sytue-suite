@@ -178,8 +178,11 @@ test('una operación de celda lleva su clave de idempotencia y la versión del c
   await c.writeCell('r1', 'f1', { value: 'x', expected: null }, 'op-1').catch(() => undefined);
   await c.getRecord('r1').catch(() => undefined);
   await c.heartbeat('b1', { conn: 'pestana-1', table_id: 't1' });
+  await c.writeCell('r1', 'f1', { value: 'x' }, 'op-2').catch(() => undefined);
   expect(llamadas[0]!.url).toContain('/records/r1/cells/f1');
-  expect(llamadas[0]!.url).toContain('v=1');
+  // Diciendo qué se veía, no se pisa lo que otra persona ha escrito; sin decirlo, como antes.
+  expect(new URL(llamadas[0]!.url).search).toBe('?v=1&on_conflict=reject');
+  expect(new URL(llamadas[3]!.url).search).toBe('?v=1');
   expect(llamadas[0]!.init?.method).toBe('PUT');
   expect(new Headers(llamadas[0]!.init?.headers).get('idempotency-key')).toBe('op-1');
   expect(JSON.parse(String(llamadas[0]!.init?.body))).toEqual({ value: 'x', expected: null });

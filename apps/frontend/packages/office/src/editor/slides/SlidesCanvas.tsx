@@ -53,6 +53,9 @@ import {
   calcularArrastre,
   calcularRedimension,
   calcularLimitesArrastre,
+  mascaraScrollX,
+  useScrollRestante,
+  Checkbox,
 } from '@sytue/ui';
 import type { GrupoDeAtajos } from '@sytue/ui';
 import { saneaHtmlDeDocumento } from '@sytue/ui';
@@ -67,6 +70,34 @@ import {
   girarCajas,
   redimensionarGirada,
 } from './girar.js';
+import { rotuloDeEnlace } from '../enlace-seguro';
+import {
+  AVANCE_MAX,
+  DUR_MAX,
+  TRANSICION_MAX,
+  con,
+  copiarFormato,
+  duracionDe,
+  encuadre,
+  enlaceWeb,
+  estiloContenido,
+  estiloTexto,
+  fondoImagen,
+  grosorDe,
+  grosorDeSerie,
+  margenDeTrazo,
+  rayasDe,
+  recorteDe,
+  igualarTamano,
+  pegarFormato,
+  recortarCaja,
+  retardoDe,
+  seVoltea,
+  transicionMsDe,
+  voltearCajas,
+  type FormatoCopiado,
+} from './estilo';
+import type { ImageCrop } from '../images';
 import { escapeHtml } from '../alphaindex.js';
 import { confirmarEnEditor } from '@sytue/ui';
 import { orgActual } from '@sytue/config';
@@ -82,7 +113,6 @@ import type {
   SlideAnimTrigger,
   SlideBox,
   SlideChart,
-  SlideChartType,
   SlideConnector,
   SlideCustomTheme,
   SlideLayout,
@@ -99,7 +129,32 @@ import type {
   SmartArtItem,
   SmartArtLayout,
 } from '../types';
-import { setEditorRoot } from '../canvas/exec';
+import { alternarBrocha } from '../brocha';
+import { setDeshacerPropio, setEditorRoot } from '../canvas/exec';
+import type { MatchOptions } from '../canvas/exec';
+import { moverHistoria } from '../canvas/historia';
+import { setEditorHighlight } from '../resaltado';
+import { setSearchTarget } from '../sheets/search';
+import {
+  buscarEnDiapos,
+  mismoHallazgo,
+  ordenDeLugares,
+  rangoEn,
+  reemplazarEnDiapos,
+  siguienteHallazgo,
+  type Hallazgo,
+} from './buscar';
+import {
+  anotarPaso,
+  diapositivaDelCambio,
+  historialVacio,
+  moverPaso,
+  puedeMover,
+  type HistorialDiapos,
+} from './deshacer';
+import { conEstiloDeTexto, estiloDelTexto } from './formato';
+import { encodeSlideImage } from './imagen';
+import { ObjetoPanel, type CambioDeAspecto } from './ObjetoPanel';
 import { cursorPosKey, peerName, slidePeerBoxes } from '../state/cursors';
 import { EditorIcon } from '../icons';
 import type { EditorIconName } from '../icons';
@@ -127,6 +182,7 @@ import type { RecorteDiapos } from './portapapeles';
 import {
   MAX_CUSTOM_THEMES,
   addCustomTheme,
+  inkOver,
   patchCustomTheme,
   removeCustomTheme,
   sanitizeCustomThemes,
@@ -171,12 +227,19 @@ import {
   withAnims,
 } from './anim';
 import {
+  GROSOR_LAPIZ,
   alternarPausa,
-  avanceAutomatico,
+  aplicarEnsayo,
+  caminoDeTrazo,
+  hayEnsayo,
   leerAvance,
+  pasarEnsayo,
+  pasoAutomatico,
   pasoDeRueda,
   transcurrido,
   type Cronometro,
+  type Ensayo,
+  type TrazoLapiz,
 } from './presentar';
 import {
   alignBoxes,
@@ -216,8 +279,18 @@ import {
 // hoja (clean-room, ya validadas): un gráfico de diapositiva NO reimplementa
 // esa lógica, solo dibuja marcas que LLENAN su caja (a diferencia de la tarjeta
 // fija de 320 px de sheets/Chart.tsx, inservible dentro de una caja redimensionable).
-import { extractChartData, niceTicks } from '../sheets/Chart';
-import type { ChartData } from '../sheets/Chart';
+import { MarcasSvg } from '../sheets/Chart';
+import {
+  CHART_MUTED,
+  CHART_SERIES,
+  claseDeGrafico,
+  colorDeSerie,
+  escenaDeGrafico,
+  slideChartData,
+  tipoDeClase,
+  tituloDeGrafico,
+} from './grafico';
+import type { ClaseGrafico } from './grafico';
 import { editorT } from '../../i18n';
 import { atenderAtajoDeTexto } from '../canvas/atajos';
 import '../canvas/superficies.css';
@@ -380,14 +453,17 @@ const effectOptionsOf = (cat: SlideAnimCategory, t: DocsT): { value: string; lab
     label: t(ANIM_EFFECT_LABEL[k]),
   }));
 
-/** Tipos de gráfico (los tres de sheets/Chart.tsx), con los MISMOS rótulos que
- *  el gráfico de la hoja: un gráfico de barras se llama igual en toda la suite. */
-const CHART_TYPE_LABEL: Record<SlideChartType, DocsKey> = {
+/** Los gráficos que se eligen (un tipo o su variante), con los MISMOS rótulos que el
+ *  gráfico de la hoja: un gráfico de barras se llama igual en toda la suite. */
+const CHART_TYPE_LABEL: Record<ClaseGrafico, DocsKey> = {
   bar: 'chart.kind.bar',
+  barh: 'chart.kind.hbar',
   line: 'chart.kind.line',
+  area: 'chart.kind.area',
   pie: 'chart.kind.pie',
+  doughnut: 'chart.kind.doughnut',
 };
-const CHART_TYPES = new Set<SlideChartType>(['bar', 'line', 'pie']);
+const CHART_TYPES = new Set<ClaseGrafico>(['bar', 'barh', 'line', 'area', 'pie', 'doughnut']);
 const chartTypeOptions = (t: DocsT): { value: string; label: string }[] =>
   [...CHART_TYPES].map((k) => ({ value: k, label: t(CHART_TYPE_LABEL[k]) }));
 
@@ -399,22 +475,6 @@ const DEFAULT_CHART_GRID: string[][] = [
   ['Mar', '7'],
   ['Abr', '12'],
 ];
-
-/* Colores del gráfico: mismo subconjunto AA de CONTENT_PALETTE que sheets/Chart.tsx
- * (≥3:1 sobre blanco, orden fijo), replicado aquí porque sheets no lo exporta. */
-const CHART_SERIES: readonly string[] = [
-  CONTENT_PALETTE[8], // azul
-  CONTENT_PALETTE[5], // rojo
-  CONTENT_PALETTE[7], // verde
-  CONTENT_PALETTE[9], // violeta
-  CONTENT_PALETTE[6], // ámbar
-  CONTENT_PALETTE[10], // rosa
-  CONTENT_PALETTE[11], // verde azulado
-];
-const CHART_MUTED = CONTENT_PALETTE[1];
-const CHART_AXIS = CONTENT_PALETTE[2];
-const CHART_GRID = HIGHLIGHT_PALETTE[6]; // #E2E8F0 hairlines
-const CHART_NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 
 /* ---------- Constantes y utilidades ---------- */
 
@@ -521,6 +581,8 @@ const LASER_HALO = `${LASER}99`;
 
 /** Fondo por defecto (sin tema): el papel blanco del editor (token, cae a white). */
 const DEFAULT_BG = 'var(--editor-page-bg, white)';
+/** El blanco de DEFAULT_BG como color, para medir contra él (inkOver). */
+const PAPEL = '#FFFFFF';
 
 export interface SlideVisuals {
   /** Color de fondo resuelto (CSS). */
@@ -529,6 +591,8 @@ export interface SlideVisuals {
   ink: string;
   /** Familia tipográfica del tema; undefined = la de la app (--font-sans). */
   font?: string;
+  /** Imagen de fondo (dataURL ya comprobado): cubre la diapositiva sobre el color. */
+  img?: string;
 }
 
 export const SLIDE_THEMES: {
@@ -562,16 +626,21 @@ export const SLIDE_THEMES: {
 ];
 
 /** Fondo/tinta/fuente efectivos de una diapositiva: el fondo propio manda sobre
- *  el del tema; tinta y fuente vienen del tema (o de la app). Pura y exportada
- *  para el self-test (bun test). */
+ *  el del tema; tinta y fuente vienen del tema (o de la app). Sobre un fondo propio en
+ *  el que la tinta del tema no se lee, la tinta se invierte (inkOver); con imagen de
+ *  fondo no, porque tapa el color. Pura y exportada para el self-test (bun test). */
 export function slideVisuals(model: SlidesModel, slide: Slide): SlideVisuals {
   const theme: { bg: string; ink: string; font?: string } | undefined =
     SLIDE_THEMES.find((t) => t.id === model.theme) ??
     sanitizeCustomThemes(model.themes).find((t) => t.id === model.theme);
-  const bg = slide.bg && slide.bg !== 'transparent' ? slide.bg : (theme?.bg ?? DEFAULT_BG);
-  const ink = theme?.ink ?? INK;
-  // font solo si el tema la fija (no emitir `undefined` explícito).
-  return theme?.font ? { bg, ink, font: theme.font } : { bg, ink };
+  const propio = slide.bg && slide.bg !== 'transparent' ? slide.bg : undefined;
+  const bg = propio ?? theme?.bg ?? DEFAULT_BG;
+  const img = fondoImagen(slide);
+  // Papel: el folio es blanco en los dos temas de la app (DEFAULT_BG).
+  const ink =
+    propio && !img ? inkOver(propio, theme?.bg ?? PAPEL, theme?.ink ?? INK) : (theme?.ink ?? INK);
+  // font e img solo si las hay (no emitir `undefined` explícito).
+  return { bg, ink, ...(theme?.font ? { font: theme.font } : {}), ...(img ? { img } : {}) };
 }
 
 /** Style con el fondo/tinta del tema y la fuente (override local de --font-sans que
@@ -579,7 +648,7 @@ export function slideVisuals(model: SlidesModel, slide: Slide): SlideVisuals {
  *  los documentos (`--font-document`), que no es la de la interfaz. */
 function visualsStyle(v: SlideVisuals): CSSProperties {
   return {
-    background: v.bg,
+    background: v.img ? `${v.bg} url("${v.img}") center / cover no-repeat` : v.bg,
     color: v.ink,
     ['--font-sans' as string]: v.font ?? 'var(--font-document)',
   };
@@ -620,6 +689,11 @@ const BOX_CSS = `
 .sytue-slidebox h3 { font-size: 24px; font-weight: 600; margin: 0; }
 .sytue-slidebox p { font-size: 20px; margin: 0 0 0.3em; }
 .sytue-slidebox ul, .sytue-slidebox ol { font-size: 20px; margin: 0 0 0.3em; padding-left: 1.2em; }
+/* Una tabla del editor no trae estilo: sin esto no se le ven las celdas. La importada de un
+ * fichero dice el suyo (con su border-collapse), y ahí solo se pinta el borde que trae. */
+.sytue-slidebox table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0 0 0.3em; }
+.sytue-slidebox :is(td, th) { font-size: 20px; padding: 4px 8px; vertical-align: top; }
+.sytue-slidebox table:not([style*='border-collapse']) :is(td, th) { border: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
 
 /* Tiradores de mover/redimensionar. Sin touch-action:none el navegador se queda
  * el gesto del dedo como scroll del lienzo y el pointermove no llega nunca: con
@@ -658,6 +732,12 @@ const BOX_CSS = `
    * motion no hay regla y la caja salta directa a offset-distance:100 % (el final). */
   .sytue-motion { animation: sytue-motion 640ms cubic-bezier(0.4, 0, 0.2, 1) both; }
 }
+/* Aparecer y desaparecer con retardo: no es movimiento, así que no depende de la
+ * preferencia. Solo cambia la visibilidad cuando se cumple el retardo. */
+.sytue-anim-appear { animation: sytue-anim-appear 1ms step-end both; }
+.sytue-anim-disappear { animation: sytue-anim-disappear 1ms step-end both; }
+@keyframes sytue-anim-appear { from { visibility: hidden; } }
+@keyframes sytue-anim-disappear { to { visibility: hidden; } }
 @keyframes sytue-present-fade { from { opacity: 0; } }
 @keyframes sytue-present-slide-fwd { from { opacity: 0; transform: translateX(4%); } }
 @keyframes sytue-present-slide-back { from { opacity: 0; transform: translateX(-4%); } }
@@ -851,6 +931,9 @@ export type PresentCommand =
   | { kind: 'blank'; color: 'black' | 'white' }
   | { kind: 'help' }
   | { kind: 'laser' }
+  | { kind: 'grid' }
+  | { kind: 'pen' }
+  | { kind: 'erase' }
   | { kind: 'resume' };
 
 /** Teclas que solo modifican a otra: «?» llega con Mayúsculas, y pulsar Mayúsculas no
@@ -906,6 +989,15 @@ export function presentCommand(
     case 'l':
     case 'L':
       return { cmd: { kind: 'laser' }, digits: '' };
+    case 'g':
+    case 'G':
+      return { cmd: { kind: 'grid' }, digits: '' };
+    case 'd':
+    case 'D':
+      return { cmd: { kind: 'pen' }, digits: '' };
+    case 'e':
+    case 'E':
+      return { cmd: { kind: 'erase' }, digits: '' };
   }
   const target = presentKeyTarget(key, s.idx, s.last, s.hidden);
   if (target === null) return { cmd: null, digits: '' };
@@ -1060,30 +1152,6 @@ export function resolveSlideBoxes(model: SlidesModel, index: number): SlideBox[]
  * emparejado morph) vive en slides/anim.ts y se testea con bun. Aquí solo se
  * consume para el render y los comandos de edición. */
 
-/* ---------- Gráfico de diapositiva (fase Slides-Gráfico) ----------
- * Reutiliza extractChartData/niceTicks de sheets/Chart.tsx (interpretación de la
- * rejilla + escala «bonita» del eje) y dibuja marcas que LLENAN la caja. */
-
-/** Texto crudo de una celda → número (es-ES: coma decimal) o texto. Puro. */
-export function parseChartCell(raw: string): number | string {
-  const t = raw.trim();
-  if (t === '' || /[a-zA-Z]/.test(t)) return t; // vacío o con letras: texto tal cual
-  // Con coma es formato es-ES (coma decimal, punto de millar); si no, punto decimal.
-  const s = (t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t).replace(/%/g, '');
-  const n = Number(s);
-  return Number.isFinite(n) ? n : t;
-}
-
-/** Interpreta la rejilla del gráfico igual que un rango de sheets. Pura + test. */
-export function slideChartData(chart: SlideChart): ChartData {
-  const rows = chart.grid.length;
-  const cols = chart.grid.reduce((m, r) => Math.max(m, r.length), 0);
-  if (rows === 0 || cols === 0) return { labels: [], series: [] };
-  return extractChartData({ c1: 0, r1: 0, c2: cols - 1, r2: rows - 1 }, (c, r) =>
-    parseChartCell(chart.grid[r]?.[c] ?? ''),
-  );
-}
-
 /** Rótulo legible de una caja (panel de animaciones y `aria-label` del marco).
  *  Exportado para test/slides-alt.test.ts. */
 export function boxLabel(t: DocsT, b: SlideBox): string {
@@ -1111,226 +1179,51 @@ export function boxLabel(t: DocsT, b: SlideBox): string {
   return text === '' ? t('slides.textBox') : text.length > 30 ? `${text.slice(0, 29)}…` : text;
 }
 
-/** Redondeo a centésima de px: paths compactos (igual criterio que sheets/Chart). */
-const cpx = (n: number): number => Math.round(n * 100) / 100;
+/* ---------- Gráfico de diapositiva ----------
+ * La escena (marcas ya colocadas) es de `./grafico`; aquí solo se pinta, LLENANDO la caja:
+ * viewBox = px intrínsecos de la caja, sin distorsión. */
+export { parseChartCell, slideChartData } from './grafico';
 
-/** Gráfico dibujado para LLENAR la caja: viewBox = px intrínsecos de la caja
- * (mismo aspecto que su tamaño CSS → sin distorsión), marcas barras/líneas/
- * circular sobre los datos de la rejilla. */
 function SlideChartView({
   chart,
   vw,
   vh,
+  style,
 }: {
   chart: SlideChart;
   vw: number;
   vh: number;
+  style: CSSProperties;
 }): JSX.Element {
   const t = useT();
-  const data = slideChartData(chart);
-  const pieVals = chart.type === 'pie' ? (data.series[0]?.values ?? []) : [];
-  const empty =
-    data.labels.length === 0 ||
-    data.series.length === 0 ||
-    (chart.type === 'pie' && !pieVals.some((v) => v > 0));
-
-  const pad = {
-    l: chart.type === 'pie' ? 6 : Math.min(38, vw * 0.16),
-    r: 6,
-    t: 8,
-    b: chart.type === 'pie' ? 6 : Math.min(20, vh * 0.14),
-  };
-  const plotL = pad.l;
-  const plotT = pad.t;
-  const plotW = Math.max(1, vw - pad.l - pad.r);
-  const plotH = Math.max(1, vh - pad.t - pad.b);
-  const font = Math.max(7, Math.min(11, vh * 0.06));
-
-  const label = t('slides.chart.aria', { kind: t(CHART_TYPE_LABEL[chart.type]) });
-
-  if (empty) {
+  const { marcas, vacio, letra } = escenaDeGrafico(chart, vw, vh);
+  if (vacio) {
     return (
       <div
         class="pointer-events-none grid h-full w-full place-items-center px-2 text-center"
-        style={{ color: CHART_MUTED }}
+        style={{ color: CHART_MUTED, ...style }}
       >
-        <span style={{ fontSize: `${font + 1}px` }}>{t('slides.chart.noData')}</span>
+        <span style={{ fontSize: `${letra + 1}px` }}>{t('slides.chart.noData')}</span>
       </div>
     );
   }
-
-  const series = data.series.slice(0, CHART_SERIES.length);
-
-  /* --- Barras y líneas comparten eje Y «bonito» (niceTicks reutilizado). --- */
-  const bodyBarLine = (): JSX.Element => {
-    const all = series.flatMap((s) => s.values);
-    const sc =
-      chart.type === 'bar'
-        ? niceTicks(Math.min(0, ...all), Math.max(0, ...all))
-        : niceTicks(all.length ? Math.min(...all) : 0, all.length ? Math.max(...all) : 1);
-    const yOf = (v: number): number => plotT + ((sc.max - v) / (sc.max - sc.min || 1)) * plotH;
-    const n = Math.max(1, data.labels.length);
-    const slot = plotW / n;
-    const xLabelStep = Math.ceil(n / Math.max(1, Math.floor(plotW / (font * 4))));
-    return (
-      <>
-        {/* Retícula + rótulos del eje Y. */}
-        {sc.ticks.map((t) => (
-          <g key={t}>
-            <line
-              x1={plotL}
-              x2={vw - pad.r}
-              y1={cpx(yOf(t))}
-              y2={cpx(yOf(t))}
-              stroke={CHART_GRID}
-              stroke-width={1}
-              shape-rendering="crispEdges"
-            />
-            <text
-              x={plotL - 3}
-              y={cpx(yOf(t))}
-              dy="0.32em"
-              text-anchor="end"
-              font-size={font}
-              fill={CHART_MUTED}
-            >
-              {CHART_NUM.format(t)}
-            </text>
-          </g>
-        ))}
-        {chart.type === 'bar'
-          ? (() => {
-              const group = slot * 0.72;
-              const bw = group / Math.max(1, series.length);
-              const y0 = yOf(0);
-              return series.flatMap((s, k) =>
-                s.values.map((v, i) => {
-                  const yv = yOf(v);
-                  return (
-                    <rect
-                      key={`${k}-${i}`}
-                      x={cpx(plotL + i * slot + (slot - group) / 2 + k * bw + 1)}
-                      y={cpx(Math.min(yv, y0))}
-                      width={cpx(Math.max(1, bw - 2))}
-                      height={cpx(Math.abs(yv - y0))}
-                      fill={CHART_SERIES[k] ?? CHART_AXIS}
-                      shape-rendering="crispEdges"
-                    >
-                      <title>{`${data.labels[i] ?? ''} — ${s.name}: ${CHART_NUM.format(v)}`}</title>
-                    </rect>
-                  );
-                }),
-              );
-            })()
-          : series.map((s, k) => {
-              const color = CHART_SERIES[k] ?? CHART_AXIS;
-              const xAt = (i: number): number => plotL + slot * (i + 0.5);
-              const d = s.values
-                .map((v, i) => `${i === 0 ? 'M' : 'L'}${cpx(xAt(i))} ${cpx(yOf(v))}`)
-                .join('');
-              return (
-                <path
-                  key={k}
-                  d={d}
-                  fill="none"
-                  stroke={color}
-                  stroke-width={2}
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              );
-            })}
-        {/* Línea base del eje X + rótulos de categoría. */}
-        <line
-          x1={plotL}
-          x2={vw - pad.r}
-          y1={cpx(chart.type === 'bar' ? yOf(0) : plotT + plotH)}
-          y2={cpx(chart.type === 'bar' ? yOf(0) : plotT + plotH)}
-          stroke={CHART_AXIS}
-          stroke-width={1}
-          shape-rendering="crispEdges"
-        />
-        {data.labels.map((t, i) =>
-          i % xLabelStep === 0 && t !== '' ? (
-            <text
-              key={i}
-              x={cpx(plotL + slot * (i + 0.5))}
-              y={vh - pad.b / 2 + font * 0.3}
-              text-anchor="middle"
-              font-size={font}
-              fill={CHART_MUTED}
-            >
-              {t.length > 8 ? `${t.slice(0, 7)}…` : t}
-            </text>
-          ) : null,
-        )}
-      </>
-    );
-  };
-
-  /* --- Circular: sectores de la 1.ª serie (valores > 0). --- */
-  const bodyPie = (): JSX.Element => {
-    const parts = data.labels
-      .map((name, i) => ({
-        name,
-        value: Math.max(0, pieVals[i] ?? 0),
-        color: CHART_SERIES[i % CHART_SERIES.length]!,
-      }))
-      .filter((p) => p.value > 0);
-    const total = parts.reduce((sum, p) => sum + p.value, 0) || 1;
-    const cx = plotL + plotW / 2;
-    const cy = plotT + plotH / 2;
-    const r = Math.max(1, Math.min(plotW, plotH) / 2 - 2);
-    let a = -Math.PI / 2;
-    return (
-      <>
-        {parts.map((p, i) => {
-          const frac = p.value / total;
-          const a1 = a + frac * 2 * Math.PI;
-          const tip = `${p.name}: ${CHART_NUM.format(p.value)} (${CHART_NUM.format(frac * 100)} %)`;
-          const el =
-            frac > 0.9995 ? (
-              <circle
-                key={i}
-                cx={cpx(cx)}
-                cy={cpx(cy)}
-                r={cpx(r)}
-                fill={p.color}
-                stroke="white"
-                stroke-width={1.5}
-              >
-                <title>{tip}</title>
-              </circle>
-            ) : (
-              <path
-                key={i}
-                d={`M${cpx(cx)} ${cpx(cy)}L${cpx(cx + r * Math.cos(a))} ${cpx(cy + r * Math.sin(a))}A${cpx(r)} ${cpx(r)} 0 ${frac > 0.5 ? 1 : 0} 1 ${cpx(cx + r * Math.cos(a1))} ${cpx(cy + r * Math.sin(a1))}Z`}
-                fill={p.color}
-                stroke="white"
-                stroke-width={1.5}
-                stroke-linejoin="round"
-              >
-                <title>{tip}</title>
-              </path>
-            );
-          a = a1;
-          return el;
-        })}
-      </>
-    );
-  };
-
+  const kind = t(CHART_TYPE_LABEL[claseDeGrafico(chart)]);
+  const titulo = tituloDeGrafico(chart);
   return (
     <svg
       class="pointer-events-none h-full w-full select-none"
-      viewBox={`0 0 ${cpx(vw)} ${cpx(vh)}`}
+      viewBox={`0 0 ${Math.round(vw * 100) / 100} ${Math.round(vh * 100) / 100}`}
       role="img"
-      aria-label={label}
+      aria-label={`${t('slides.chart.aria', { kind })}${titulo === '' ? '' : `: ${titulo}`}`}
+      style={style}
     >
-      {chart.type === 'pie' ? bodyPie() : bodyBarLine()}
+      <MarcasSvg marks={marcas} />
     </svg>
   );
 }
+
+/** Redondeo a centésima de px: caminos compactos. */
+const cpx = (n: number): number => Math.round(n * 100) / 100;
 
 /* ---------- SmartArt de diapositiva (fase Slides-SmartArt) ----------
  * Dibuja el diagrama LLENANDO la caja (viewBox = px del escenario, sin
@@ -1351,10 +1244,12 @@ function SmartArtView({
   smart,
   vw,
   vh,
+  style,
 }: {
   smart: SlideSmartArt;
   vw: number;
   vh: number;
+  style: CSSProperties;
 }): JSX.Element {
   const t = useT();
   // Saneado tolerante: un modelo viejo/corrupto sin items válidos no revienta.
@@ -1367,7 +1262,7 @@ function SmartArtView({
     return (
       <div
         class="pointer-events-none grid h-full w-full place-items-center px-2 text-center"
-        style={{ color: 'currentColor', opacity: 0.6 }}
+        style={{ color: 'currentColor', ...style, opacity: 0.6 }}
       >
         <span style={{ fontSize: `${Math.max(8, Math.min(13, vh * 0.06))}px` }}>
           {t('smartart.empty')}
@@ -1384,6 +1279,7 @@ function SmartArtView({
       viewBox={`0 0 ${cpx(vw)} ${cpx(vh)}`}
       role="img"
       aria-label={t('smartart.aria', { kind: t(SMARTART_ARIA[layout]) })}
+      style={style}
     >
       {/* Conectores primero (por debajo de los nodos). */}
       {geo.connectors.map((c, i) => {
@@ -1502,6 +1398,72 @@ function SmartArtView({
 
 const TEXT_BOX_CLASS = 'sytue-slidebox h-full w-full overflow-hidden px-1 outline-none';
 
+/** Lo que mide cada imagen ya cargada: para recortarla hay que saberlo, y una imagen
+ *  incrustada se pinta en varios sitios (escenario, miniatura, presentación). */
+const medidasDeImagen = new Map<string, { w: number; h: number }>();
+const MEDIDAS_MAX = 60;
+
+function recordarMedidas(src: string, w: number, h: number): void {
+  if (medidasDeImagen.size >= MEDIDAS_MAX) medidasDeImagen.clear();
+  medidasDeImagen.set(src, { w, h });
+}
+
+/** Una imagen con recorte: una ventana del tamaño de lo que se ve y, dentro, la imagen
+ *  entera desplazada. El original no se toca. */
+function ImagenRecortada({
+  box,
+  crop,
+  sh,
+  style,
+}: {
+  box: SlideBox;
+  crop: ImageCrop;
+  sh: number;
+  style: CSSProperties;
+}): JSX.Element {
+  const src = box.src ?? '';
+  const [nat, setNat] = useState(() => medidasDeImagen.get(src) ?? null);
+  const e = encuadre(
+    nat ?? { w: 1, h: 1 },
+    { w: (box.w / 100) * STAGE_W, h: (box.h / 100) * sh },
+    crop,
+  );
+  return (
+    <div class="pointer-events-none relative h-full w-full" style={style}>
+      <div
+        class="absolute overflow-hidden"
+        style={{
+          left: `${e.ventana.x}px`,
+          top: `${e.ventana.y}px`,
+          width: `${e.ventana.w}px`,
+          height: `${e.ventana.h}px`,
+          // Hasta saber cuánto mide no se pinta: saldría un instante deformada.
+          ...(nat ? {} : { visibility: 'hidden' }),
+        }}
+      >
+        <img
+          src={src}
+          alt={altDe(box)}
+          draggable={false}
+          class="absolute max-w-none select-none"
+          style={{
+            left: `${e.imagen.x}px`,
+            top: `${e.imagen.y}px`,
+            width: `${e.imagen.w}px`,
+            height: `${e.imagen.h}px`,
+          }}
+          onLoad={(ev) => {
+            const { naturalWidth: w, naturalHeight: h } = ev.currentTarget;
+            if (w <= 0 || h <= 0) return;
+            recordarMedidas(src, w, h);
+            setNat({ w, h });
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 interface TextEdit {
   boxId: string;
   onMouseDown: (e: MouseEvent) => void;
@@ -1512,7 +1474,15 @@ interface TextEdit {
  *  el póster del vídeo si lo hay y, encima, el glifo del tipo; sin póster, el icono
  *  sobre un tinte tenue de la tinta. pointer-events-none: la caja se arrastra por su
  *  marco (igual que imagen/gráfico). */
-function MediaPlaceholder({ box, sh }: { box: SlideBox; sh: number }): JSX.Element {
+function MediaPlaceholder({
+  box,
+  sh,
+  style,
+}: {
+  box: SlideBox;
+  sh: number;
+  style: CSSProperties;
+}): JSX.Element {
   const t = useT();
   const isAudio = box.mediaType === 'audio';
   const subs = trackLangs(box.tracks);
@@ -1524,7 +1494,9 @@ function MediaPlaceholder({ box, sh }: { box: SlideBox; sh: number }): JSX.Eleme
     <div
       class="pointer-events-none relative flex h-full w-full items-center justify-center overflow-hidden"
       style={
-        hasPoster ? undefined : { background: 'color-mix(in srgb, currentColor 8%, transparent)' }
+        hasPoster
+          ? style
+          : { background: 'color-mix(in srgb, currentColor 8%, transparent)', ...style }
       }
     >
       {hasPoster && (
@@ -1641,6 +1613,103 @@ function AudioConSubtitulos(props: {
   );
 }
 
+/** Una forma como SVG en px del escenario (el viewBox iguala el tamaño real de la caja a
+ *  escala 1): trazos uniformes sin distorsión, sin degradados ni defs. Un borde más grueso
+ *  que el de serie mete el dibujo hacia dentro para no salirse de la caja. */
+function FormaSvg({
+  b,
+  w,
+  h,
+  style,
+}: {
+  b: SlideBox;
+  w: number;
+  h: number;
+  style: CSSProperties;
+}): JSX.Element {
+  const grosor = grosorDe(b.strokeWidth, grosorDeSerie(b.shape));
+  const e = margenDeTrazo(grosor);
+  const trazo = {
+    stroke: b.stroke ?? SHAPE_STROKE,
+    'stroke-width': grosor,
+    'stroke-dasharray': rayasDe(b.dash, grosor),
+  };
+  const fill = b.fill ?? SHAPE_FILL;
+  const dibujo = (): JSX.Element => {
+    if (b.shape === 'line' || b.shape === 'arrow') {
+      const x0 = Math.max(2, grosor / 2);
+      // Un extremo redondeado se comería los huecos de un trazo discontinuo.
+      const cabo = b.dash ? 'butt' : 'round';
+      const k = Math.max(1, grosor / 3);
+      return (
+        <>
+          <line x1={x0} y1={h / 2} x2={w - x0} y2={h / 2} {...trazo} stroke-linecap={cabo} />
+          {b.shape === 'arrow' && (
+            <path
+              d={`M${w - x0 - 12 * k} ${h / 2 - 7 * k} L${w - x0} ${h / 2} L${w - x0 - 12 * k} ${h / 2 + 7 * k}`}
+              fill="none"
+              stroke={trazo.stroke}
+              stroke-width={grosor}
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          )}
+        </>
+      );
+    }
+    const iw = Math.max(1, w - 2 * e);
+    const ih = Math.max(1, h - 2 * e);
+    if (b.shape === 'ellipse')
+      return (
+        <ellipse
+          cx={w / 2}
+          cy={h / 2}
+          rx={Math.max(1, iw / 2 - 1)}
+          ry={Math.max(1, ih / 2 - 1)}
+          fill={fill}
+          {...trazo}
+        />
+      );
+    if (b.shape === 'cylinder') {
+      const cyl = cylinderDims(iw, ih);
+      return (
+        <g transform={e > 0 ? `translate(${e} ${e})` : undefined}>
+          <path d={cylinderBodyPath(cyl)} fill={fill} {...trazo} stroke-linejoin="round" />
+          <path d={cylinderSeamPath(cyl)} fill="none" {...trazo} stroke-linecap="round" />
+        </g>
+      );
+    }
+    // Triángulo, rombo, pentágono, hexágono, estrella y bocadillo: sus vértices.
+    const poly = polygonPoints(b.shape ?? 'rect', iw, ih).map(([x, y]): [number, number] => [
+      x + e,
+      y + e,
+    ]);
+    if (poly.length > 0)
+      return <polygon points={polygonAttr(poly)} fill={fill} {...trazo} stroke-linejoin="round" />;
+    return (
+      <rect
+        x={1 + e}
+        y={1 + e}
+        width={Math.max(1, iw - 2)}
+        height={Math.max(1, ih - 2)}
+        fill={fill}
+        {...trazo}
+      />
+    );
+  };
+  return (
+    <svg
+      class="pointer-events-none h-full w-full"
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      style={style}
+    >
+      {dibujo()}
+    </svg>
+  );
+}
+
 /** `sh` = alto efectivo del escenario (stageHeight): fija el aspecto del viewBox
  *  de gráfico/diagrama/forma para que no se deformen al cambiar de proporción.
  *  `present`: en el modo presentación los medios se pintan como reproductor real
@@ -1653,19 +1722,25 @@ export function renderBox(
   edit?: TextEdit,
   present = false,
 ): JSX.Element {
+  // Opacidad, sombra y volteo: del contenido, no del marco (slides/estilo.ts).
+  const estilo: CSSProperties = estiloContenido(b);
   if (b.kind === 'image') {
+    const crop = recorteDe(b);
+    // La clave por origen rehace la imagen al reemplazarla: sus medidas son otras.
+    if (crop) return <ImagenRecortada key={b.src} box={b} crop={crop} sh={sh} style={estilo} />;
     return (
       <img
         src={b.src ?? ''}
         alt={altDe(b)}
         draggable={false}
         class="pointer-events-none h-full w-full object-contain select-none"
+        style={estilo}
       />
     );
   }
   if (b.kind === 'media') {
     const isAudio = b.mediaType === 'audio';
-    if (!present) return <MediaPlaceholder box={b} sh={sh} />;
+    if (!present) return <MediaPlaceholder box={b} sh={sh} style={estilo} />;
     const controls = b.controls !== false; // ausente = con controles
     const autoplay = b.autoplay === true;
     const loop = b.loop === true;
@@ -1677,6 +1752,7 @@ export function renderBox(
       // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- técnico: aislar el reproductor del overlay
       <div
         class="h-full w-full"
+        style={estilo}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
@@ -1724,109 +1800,35 @@ export function renderBox(
   }
   if (b.kind === 'chart') {
     if (!b.chart) return <div class="h-full w-full" />;
-    return <SlideChartView chart={b.chart} vw={(b.w / 100) * STAGE_W} vh={(b.h / 100) * sh} />;
+    return (
+      <SlideChartView
+        chart={b.chart}
+        vw={(b.w / 100) * STAGE_W}
+        vh={(b.h / 100) * sh}
+        style={estilo}
+      />
+    );
   }
   if (b.kind === 'smartart') {
     if (!b.smartart) return <div class="h-full w-full" />;
-    return <SmartArtView smart={b.smartart} vw={(b.w / 100) * STAGE_W} vh={(b.h / 100) * sh} />;
-  }
-  if (b.kind === 'shape') {
-    /* SVG en px del escenario (el viewBox iguala el tamaño real de la caja a
-     * escala 1): trazos uniformes sin distorsión, sin degradados ni defs. */
-    const w = (b.w / 100) * STAGE_W;
-    const h = (b.h / 100) * sh;
-    const fill = b.fill ?? SHAPE_FILL;
-    const stroke = b.stroke ?? SHAPE_STROKE;
-    // Formas poligonales ampliadas (triángulo, rombo, pentágono, hexágono,
-    // estrella, bocadillo): un único <polygon> con los vértices calculados.
-    const poly = polygonPoints(b.shape ?? 'rect', w, h);
     return (
-      <svg
-        class="pointer-events-none h-full w-full"
-        viewBox={`0 0 ${w} ${h}`}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        {poly.length > 0 ? (
-          <polygon
-            points={polygonAttr(poly)}
-            fill={fill}
-            stroke={stroke}
-            stroke-width={2}
-            stroke-linejoin="round"
-          />
-        ) : b.shape === 'cylinder' ? (
-          (() => {
-            const cyl = cylinderDims(w, h);
-            return (
-              <>
-                <path
-                  d={cylinderBodyPath(cyl)}
-                  fill={fill}
-                  stroke={stroke}
-                  stroke-width={2}
-                  stroke-linejoin="round"
-                />
-                <path
-                  d={cylinderSeamPath(cyl)}
-                  fill="none"
-                  stroke={stroke}
-                  stroke-width={2}
-                  stroke-linecap="round"
-                />
-              </>
-            );
-          })()
-        ) : b.shape === 'ellipse' ? (
-          <ellipse
-            cx={w / 2}
-            cy={h / 2}
-            rx={Math.max(1, w / 2 - 1)}
-            ry={Math.max(1, h / 2 - 1)}
-            fill={fill}
-            stroke={stroke}
-            stroke-width={2}
-          />
-        ) : b.shape === 'line' || b.shape === 'arrow' ? (
-          <>
-            <line
-              x1={2}
-              y1={h / 2}
-              x2={w - 2}
-              y2={h / 2}
-              stroke={stroke}
-              stroke-width={3}
-              stroke-linecap="round"
-            />
-            {b.shape === 'arrow' && (
-              <path
-                d={`M${w - 14} ${h / 2 - 7} L${w - 2} ${h / 2} L${w - 14} ${h / 2 + 7}`}
-                fill="none"
-                stroke={stroke}
-                stroke-width={3}
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            )}
-          </>
-        ) : (
-          <rect
-            x={1}
-            y={1}
-            width={Math.max(1, w - 2)}
-            height={Math.max(1, h - 2)}
-            fill={fill}
-            stroke={stroke}
-            stroke-width={2}
-          />
-        )}
-      </svg>
+      <SmartArtView
+        smart={b.smartart}
+        vw={(b.w / 100) * STAGE_W}
+        vh={(b.h / 100) * sh}
+        style={estilo}
+      />
     );
   }
+  if (b.kind === 'shape') {
+    return <FormaSvg b={b} w={(b.w / 100) * STAGE_W} h={(b.h / 100) * sh} style={estilo} />;
+  }
+  const delTexto: CSSProperties = { ...estilo, ...estiloTexto(b) };
   if (!edit) {
     return (
       <div
         class={TEXT_BOX_CLASS}
+        style={delTexto}
         dangerouslySetInnerHTML={{ __html: saneaHtmlDeDocumento(b.html) }}
       />
     );
@@ -1841,6 +1843,7 @@ export function renderBox(
       aria-label={t('slides.textBox')}
       lang="es"
       class={TEXT_BOX_CLASS}
+      style={delTexto}
       dangerouslySetInnerHTML={{ __html: saneaHtmlDeDocumento(b.html) }}
       onMouseDown={edit.onMouseDown}
       onDblClick={edit.onDblClick}
@@ -1887,6 +1890,8 @@ function morphVars(from: SlideBox, to: SlideBox, sh: number): CSSProperties {
  * svg tiene pointer-events:none (deja pasar el clic a las cajas de debajo); solo
  * en modo edición los trazos «hit» invisibles y los tiradores de punto libre
  * capturan el puntero. Rects por id en un mapa: O(conectores + cajas), sin O(n²). */
+const PUNTA_CONECTOR = 9;
+
 function ConnectorLayer({
   connectors,
   boxes,
@@ -1939,6 +1944,8 @@ function ConnectorLayer({
         if (!from || !to) return null; // ancla perdida (caja borrada): no se pinta
         const route = connectorRoute(from, to, c.kind);
         const stroke = c.stroke ?? 'currentColor';
+        const grosor = grosorDe(c.strokeWidth, 2);
+        const punta = PUNTA_CONECTOR * Math.max(1, grosor / 2);
         const sel = interactive && selId === c.id;
         return (
           <g key={c.id}>
@@ -1947,7 +1954,7 @@ function ConnectorLayer({
                 d={route.d}
                 stroke={ACCENT}
                 stroke-opacity={0.3}
-                stroke-width={7}
+                stroke-width={grosor + 5}
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
@@ -1955,24 +1962,25 @@ function ConnectorLayer({
             <path
               d={route.d}
               stroke={stroke}
-              stroke-width={2}
-              stroke-linecap="round"
+              stroke-width={grosor}
+              stroke-dasharray={rayasDe(c.dash, grosor)}
+              stroke-linecap={c.dash ? 'butt' : 'round'}
               stroke-linejoin="round"
             />
             {c.startArrow && (
               <path
-                d={arrowHead(route.start.x, route.start.y, route.start.angle)}
+                d={arrowHead(route.start.x, route.start.y, route.start.angle, punta)}
                 stroke={stroke}
-                stroke-width={2}
+                stroke-width={grosor}
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
             )}
             {c.endArrow && (
               <path
-                d={arrowHead(route.end.x, route.end.y, route.end.angle)}
+                d={arrowHead(route.end.x, route.end.y, route.end.angle, punta)}
                 stroke={stroke}
-                stroke-width={2}
+                stroke-width={grosor}
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
@@ -1982,7 +1990,7 @@ function ConnectorLayer({
               <path
                 d={route.d}
                 stroke="transparent"
-                stroke-width={14}
+                stroke-width={Math.max(14, grosor)}
                 style={{ pointerEvents: 'stroke', cursor: 'pointer' }}
                 onPointerDown={(e) => onSelect?.(e, c.id)}
               />
@@ -2169,6 +2177,8 @@ export function PresenterView(props: {
   onNext: () => void;
   onReset: () => void;
   onEnd: () => void;
+  /** La cuadrícula de diapositivas, si está abierta: sale aquí y no en la pantalla. */
+  grid?: JSX.Element | null;
 }): JSX.Element {
   const t = useT();
   const last = props.model.slides.length - 1;
@@ -2292,7 +2302,7 @@ export function PresenterView(props: {
               slide={next}
               step={0}
               w={previewW}
-              index={props.cur + 1}
+              index={nextIdx ?? props.cur}
             />
           ) : (
             <div
@@ -2412,6 +2422,7 @@ export function PresenterView(props: {
           {t('slides.presenter.end')}
         </button>
       </footer>
+      {props.grid}
     </div>
   );
 }
@@ -2425,6 +2436,103 @@ export function PresenterView(props: {
  * navegador sale vía fullscreenchange. Los controles a la vista (anterior /
  * siguiente / notas / salir) no son un adorno: en una pantalla táctil no hay Esc
  * ni flechas, y sin ellos de aquí no se salía. */
+
+/** Todas las diapositivas que se enseñan (las ocultas no), para saltar a una mientras se
+ *  presenta. Las flechas van de miniatura en miniatura, Intro la abre y Escape la cierra.
+ *  `raiz` es donde vive: el visor, o la ventana del moderador. */
+function CuadriculaPresentando({
+  model,
+  cur,
+  raiz,
+  onPick,
+  onClose,
+}: {
+  model: SlidesModel;
+  cur: number;
+  raiz: HTMLElement;
+  onPick: (i: number) => void;
+  onClose: () => void;
+}): JSX.Element {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  const ocultas = hiddenMask(model.slides);
+  const vistas = model.slides.flatMap((s, i) => (ocultas[i] ? [] : [{ s, i }]));
+  // Caben de dos (en un teléfono) a cinco por fila.
+  const hueco = 16;
+  const ancho = raiz.clientWidth || 960;
+  const cols = clamp(Math.floor(ancho / 240), 2, 5);
+  const w = Math.floor((Math.min(ancho, 1400) - 2 * hueco - (cols - 1) * hueco) / cols);
+  useEffect(() => {
+    const el = ref.current;
+    const activa = el?.querySelector<HTMLElement>('[aria-current="true"]');
+    (activa ?? el?.querySelector<HTMLElement>('button'))?.focus();
+    // Al cerrarse, el teclado vuelve al visor: si no, las flechas dejarían de pasar.
+    return () => raiz.querySelector<HTMLElement>('[role="dialog"][tabindex="-1"]')?.focus();
+  }, [raiz]);
+  const mover = (e: KeyboardEvent): void => {
+    const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
+    const botones = Array.from(ref.current?.querySelectorAll<HTMLElement>('button') ?? []);
+    const de = botones.indexOf(e.target as HTMLElement);
+    const a = d !== undefined ? de + d : e.key === 'Home' ? 0 : e.key === 'End' ? -1 : null;
+    if (a === null || de < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    (e.key === 'End' ? botones[botones.length - 1] : botones[a])?.focus();
+  };
+  return (
+    // El clic en el hueco cierra; el teclado lo hace con Escape (en el visor).
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
+    <div
+      ref={ref}
+      role="group"
+      aria-label={t('slides.present.grid')}
+      class="fixed inset-0 overflow-auto"
+      style={{
+        background: INK,
+        padding: `max(${hueco}px, var(--sytue-safe-top, 0px)) ${hueco}px max(4.5rem, var(--sytue-safe-bottom, 0px))`,
+      }}
+      onKeyDown={mover}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div
+        class="mx-auto grid justify-center"
+        style={{ gridTemplateColumns: `repeat(${cols}, ${w}px)`, gap: `${hueco}px` }}
+      >
+        {vistas.map(({ s, i }) => (
+          <button
+            key={s.id}
+            type="button"
+            aria-label={t('slides.link.goTo', { n: i + 1 })}
+            aria-current={i === cur}
+            class={`flex flex-col items-center gap-1 rounded-sm p-0 ${FOCUS_RING}`}
+            style={{
+              color: 'white',
+              outline: i === cur ? `3px solid ${ACCENT}` : undefined,
+              outlineOffset: '2px',
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPick(i);
+            }}
+          >
+            {/* Con todas sus animaciones hechas: es la diapositiva entera. */}
+            <PresenterSlide
+              model={model}
+              slide={s}
+              step={Number.MAX_SAFE_INTEGER}
+              w={w}
+              index={i}
+            />
+            <span class="text-xs tabular-nums">{i + 1}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 /** Botón del cromo del visor: 44 px de zona de toque (la medida mínima de un
  *  dedo) y hairline claro sobre el fondo oscuro del overlay. Frena la
@@ -2476,6 +2584,9 @@ function Presentation(props: {
   onExit: () => void;
   /** Avisa de la diapositiva en la que va (0-based) al entrar y en cada cambio. */
   onSlide?: (index: number) => void;
+  /** Es un ensayo: se cronometra cada diapositiva y, al salir, se entregan los ms de cada
+   *  una (por id). Mientras se ensaya nada avanza solo. */
+  onRehearsed?: (ms: Readonly<Record<string, number>>) => void;
 }): JSX.Element {
   const t = useT();
   const { notify } = useToast();
@@ -2522,6 +2633,16 @@ function Presentation(props: {
    *  dónde está, en px del visor; null mientras no se ha movido. */
   const [laser, setLaser] = useState(false);
   const [laserEn, setLaserEn] = useState<{ x: number; y: number } | null>(null);
+  /** Todas las diapositivas a la vista (G), para saltar a una. */
+  const [grid, setGrid] = useState(false);
+  /** Lápiz (D): se dibuja sobre la diapositiva y el clic deja de avanzar. */
+  const [pen, setPen] = useState(false);
+  /** Lo dibujado en cada diapositiva, por su id. Es de la sesión: no se guarda. */
+  const [ink, setInk] = useState<Readonly<Record<string, readonly TrazoLapiz[]>>>({});
+  const drawingRef = useRef(false);
+  /** Cuándo se abrió un enlace web: abrir otra pestaña saca al navegador de la pantalla
+   *  completa, y eso no puede dar por terminada la presentación. */
+  const linkAtRef = useRef(-Infinity);
   /** La rueda: lo girado desde el último paso y cuándo se pasó (presentar.ts). */
   const ruedaRef = useRef({ resto: 0, ultimo: -Infinity });
   /** Avance automático en bucle, en segundos (0, a mano): lo de este dispositivo. */
@@ -2531,10 +2652,7 @@ function Presentation(props: {
   const [dir, setDir] = useState<1 | -1>(1);
   /** Diapositiva de la que venimos (para el morph: interpola desde sus cajas). */
   const [prevIdx, setPrevIdx] = useState(props.start);
-  const onExitRef = useUltimo(props.onExit);
   const onSlideRef = useUltimo(props.onSlide);
-
-  useMobileBack(true, props.onExit);
 
   const last = props.model.slides.length - 1;
   const cur = clamp(idx, 0, last); // el modelo puede menguar en caliente (colab)
@@ -2544,6 +2662,28 @@ function Presentation(props: {
   const slide: Slide = props.model.slides[cur] ?? { id: '', boxes: [] };
   const steps = animStepCount(slide);
   const curStep = clamp(step, 0, steps);
+  /* Ensayo: al cambiar de diapositiva se anota lo que se ha estado en la anterior. El
+   * tictac de abajo solo repinta el contador. */
+  const rehearsing = props.onRehearsed !== undefined;
+  const [ensayo, setEnsayo] = useState<Ensayo>(() => ({ id: slide.id, desde: montadoEn, ms: {} }));
+  useEffect(() => {
+    if (rehearsing)
+      setEnsayo((e) => (e.id === slide.id ? e : pasarEnsayo(e, slide.id, Date.now())));
+  }, [rehearsing, slide.id]);
+  const [tic, setTic] = useState(montadoEn);
+  useEffect(() => {
+    if (!rehearsing) return;
+    const iv = window.setInterval(() => setTic(Date.now()), 500);
+    return () => window.clearInterval(iv);
+  }, [rehearsing]);
+  /** Salir, por donde sea: un ensayo entrega antes sus tiempos. */
+  const salir = (): void => {
+    props.onRehearsed?.(pasarEnsayo(ensayo, ensayo.id, Date.now()).ms);
+    props.onExit();
+  };
+  const onExitRef = useUltimo(salir);
+  // El gesto de volver cierra lo último que se abrió: la cuadrícula o la presentación.
+  useMobileBack(true, () => (grid ? setGrid(false) : salir()));
   /** Alto efectivo del escenario (proporción del modelo); `size` es el viewport. */
   const sh = stageHeight(props.model.size);
   const scale = Math.max(0.05, Math.min(size.w / STAGE_W, size.h / sh));
@@ -2552,6 +2692,7 @@ function Presentation(props: {
   const go = (nextSlide: number, nextStep: number, dir: 1 | -1): void => {
     const t = clamp(nextSlide, 0, last);
     if (t !== cur) setPrevIdx(cur); // de dónde venimos (morph)
+    drawingRef.current = false; // un trazo a medias no sigue en la diapositiva siguiente
     setDir(dir);
     setIdx(t);
     setStep(clamp(nextStep, 0, animStepCount(props.model.slides[t] ?? { id: '', boxes: [] })));
@@ -2570,6 +2711,23 @@ function Presentation(props: {
     return n.slide !== cur || n.step !== curStep;
   };
 
+  const togglePen = (): void => {
+    setPen((v) => !v);
+    setLaser(false); // un puntero cada vez
+  };
+  /** Borra lo dibujado en la diapositiva que se ve. */
+  const eraseInk = (): void => {
+    setInk((m) => {
+      const { [slide.id]: _borrado, ...resto } = m;
+      return resto;
+    });
+  };
+  /** El puntero en px del escenario, para el trazo. */
+  const penPoint = (e: PointerEvent): { x: number; y: number } => {
+    const r = (e.currentTarget as Element).getBoundingClientRect();
+    return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     // Con el foco dentro de un reproductor, las teclas son SUYAS (espacio = pausa,
     // flechas = avanzar el medio); si no, usar el vídeo con teclado pasaba de
@@ -2578,7 +2736,13 @@ function Presentation(props: {
     if ((tag === 'VIDEO' || tag === 'AUDIO') && e.key !== 'Escape') return;
     // Intro y Espacio sobre un botón del visor (o del moderador) lo pulsan a él: desde
     // que Intro avanza, si no, pulsar «Salir» con el teclado pasaba de diapositiva.
-    if (tag === 'BUTTON' && blank === null && (e.key === 'Enter' || e.key === ' ')) return;
+    // Un enlace del contenido, igual: Intro lo abre y no avanza.
+    // Con un número a medias y la cuadrícula abierta, Intro es del número: el foco está en una
+    // miniatura, no en un botón que se haya elegido.
+    const alNumero = grid && digitsRef.current !== '' && e.key === 'Enter';
+    if (tag === 'BUTTON' && blank === null && !alNumero && (e.key === 'Enter' || e.key === ' '))
+      return;
+    if (tag === 'A' && blank === null && e.key === 'Enter') return;
     // Con la lista de teclas abierta, el teclado es del diálogo (Escape, Tab y su
     // botón). Desde la ventana del moderador no se llega a él: allí cualquier tecla
     // lo cierra, o quien presenta con dos pantallas no podría quitarlo de la otra.
@@ -2623,6 +2787,17 @@ function Presentation(props: {
       blanked: blank !== null,
       hidden: hiddenMask(props.model.slides),
     });
+    // Con la cuadrícula abierta las flechas van de miniatura en miniatura (las lleva ella) y
+    // no pasan de diapositiva; Escape la cierra y no termina la presentación. Un número con
+    // Intro, y las demás teclas, siguen valiendo.
+    if (grid && blank === null) {
+      if (cmd?.kind === 'exit') {
+        e.preventDefault();
+        setGrid(false);
+        return;
+      }
+      if (cmd?.kind === 'advance' || (cmd?.kind === 'go' && digits === digitsRef.current)) return;
+    }
     digitsRef.current = digits;
     if (cmd === null) {
       // Una cifra se apunta para «número + Intro»; que no la reciba nadie más.
@@ -2636,9 +2811,12 @@ function Presentation(props: {
         break;
       case 'go': // un salto aterriza al inicio de la diapositiva
         go(cmd.to, 0, cmd.to >= cur ? 1 : -1);
+        setGrid(false);
         break;
       case 'exit':
-        props.onExit();
+        // Con el lápiz en la mano, Escape lo suelta; la siguiente termina.
+        if (pen) setPen(false);
+        else salir();
         break;
       case 'notes': // alterna las notas del ponente sin navegar
         setShowNotes((v) => !v);
@@ -2654,6 +2832,16 @@ function Presentation(props: {
         break;
       case 'laser':
         setLaser((v) => !v);
+        setPen(false);
+        break;
+      case 'grid':
+        setGrid((v) => !v);
+        break;
+      case 'pen':
+        togglePen();
+        break;
+      case 'erase':
+        eraseInk();
         break;
       case 'resume':
         setBlank(null);
@@ -2661,22 +2849,26 @@ function Presentation(props: {
     }
   };
 
-  /* Avance automático en bucle: cada `avance` segundos, la posición siguiente y, al
-   * acabar, la primera (presentar.ts). Se para con la pantalla apagada o la lista de
-   * teclas abierta, y vuelve a contar desde cero tras cada cambio de posición. */
+  /* Avance automático (presentar.ts): cada tantos segundos y en bucle, o con el tiempo
+   * ensayado de cada diapositiva. Se para ensayando, con la pantalla apagada, con el lápiz
+   * o con la lista de teclas o la cuadrícula abiertas, y vuelve a contar desde cero tras
+   * cada cambio de posición. No abre nunca un enlace: eso es de quien pulsa. */
+  const parado = rehearsing || blank !== null || help || grid || pen;
+  const goRef = useUltimo(go);
+  const { slides } = props.model;
+  // Con sus dependencias: si se rearmara en cada pintado, el reloj del moderador —que
+  // repinta cada segundo— o el láser no lo dejarían llegar nunca.
   useEffect(() => {
-    if (avance <= 0 || blank !== null || help) return;
-    const id = window.setTimeout(() => {
-      const n = avanceAutomatico(props.model.slides, cur, curStep);
-      go(n.slide, n.step, 1);
-    }, avance * 1000);
+    const n = parado ? null : pasoAutomatico(slides, cur, curStep, avance);
+    if (n === null) return;
+    const id = window.setTimeout(() => goRef.current(n.slide, n.step, 1), n.ms);
     return () => window.clearTimeout(id);
-  });
+  }, [parado, slides, cur, curStep, avance, goRef]);
 
   /** La rueda pasa de diapositiva como en PowerPoint: abajo, la siguiente. Una muesca
    *  basta y el panel táctil acumula; tras un paso, 350 ms de calma para no saltar diez. */
   const onWheel = (e: WheelEvent): void => {
-    if (help) return;
+    if (help || grid) return; // la rueda es de su lista
     e.preventDefault();
     // La hora del propio evento (monótona, en ms): la calma se mide entre giros.
     const ahora = e.timeStamp;
@@ -2705,7 +2897,8 @@ function Presentation(props: {
     void el.requestFullscreen?.().catch(() => undefined);
     // Salir del fullscreen (Esc nativo, F11…) cierra también la presentación.
     const onFsChange = (): void => {
-      if (!document.fullscreenElement) onExitRef.current();
+      if (!document.fullscreenElement && performance.now() - linkAtRef.current > 2000)
+        onExitRef.current();
     };
     // Se mide el contenido del overlay: excluye el padding de las zonas seguras
     // y sigue el viewport visible, también al entrar/salir de pantalla completa.
@@ -2776,6 +2969,20 @@ function Presentation(props: {
     };
   }, [notify, presenterOn, t, keyRef]);
 
+  /** La cuadrícula: con el moderador abierto sale en SU ventana y el público no la ve. */
+  const cuadricula = useMemo(
+    () => ({
+      model: props.model,
+      cur,
+      onPick: (i: number): void => {
+        setGrid(false);
+        goRef.current(i, 0, i >= cur ? 1 : -1);
+      },
+      onClose: (): void => setGrid(false),
+    }),
+    [props.model, cur, goRef],
+  );
+
   /* Contenido de la 2.ª ventana: se repinta al cambiar diapositiva/paso o al
    * tictear el reloj (mismo estado que la principal → siempre sincronizadas). */
   useEffect(() => {
@@ -2811,6 +3018,7 @@ function Presentation(props: {
             setNow(ahora);
           }}
           onEnd={() => onExitRef.current()}
+          grid={grid ? <CuadriculaPresentando {...cuadricula} raiz={w.document.body} /> : null}
         />
       </EditorI18nCtx.Provider>,
       w.document.body,
@@ -2827,6 +3035,8 @@ function Presentation(props: {
     notesSize,
     changeNotesSize,
     crono,
+    grid,
+    cuadricula,
   ]);
 
   const anim =
@@ -2837,6 +3047,12 @@ function Presentation(props: {
           ? 'sytue-present-slide-back'
           : 'sytue-present-slide-fwd'
         : '';
+
+  /* Duración propia de la transición: vale para el fundido, el deslizamiento y el morph. */
+  const transicion = transicionMsDe(slide);
+  const durTransicion: CSSProperties =
+    transicion === undefined ? {} : { animationDuration: `${transicion}ms` };
+  const trazos = ink[slide.id] ?? [];
 
   const vis = slideVisuals(props.model, slide);
   const hasNotes = slide.notes !== undefined && slide.notes.trim() !== '';
@@ -2870,7 +3086,7 @@ function Presentation(props: {
       style={{
         background: INK,
         zIndex: 'var(--z-modal)',
-        ...(laser ? { cursor: 'none' } : {}),
+        ...(laser ? { cursor: 'none' } : pen ? { cursor: 'crosshair' } : {}),
       }}
       onKeyDown={onKeyDown}
       onWheel={onWheel}
@@ -2885,9 +3101,9 @@ function Presentation(props: {
       onClick={() => {
         // Con la lista abierta el clic es del diálogo (que vive dentro, por la pantalla
         // completa); con la pantalla apagada, el clic la devuelve sin pasar de página.
-        if (help) return;
+        if (help || grid) return;
         if (blank !== null) setBlank(null);
-        else advance(1);
+        else if (!pen) advance(1);
       }}
     >
       {/* key = remonta el envoltorio al cambiar de diapositiva → re-dispara la
@@ -2895,7 +3111,11 @@ function Presentation(props: {
       <div
         key={slide.id}
         class={anim}
-        style={{ width: `${STAGE_W * scale}px`, height: `${sh * scale}px` }}
+        style={{
+          width: `${STAGE_W * scale}px`,
+          height: `${sh * scale}px`,
+          ...(anim === '' ? {} : durTransicion),
+        }}
       >
         <div
           class="relative origin-top-left"
@@ -2921,20 +3141,28 @@ function Presentation(props: {
             // Una salida ANIMADA se dibuja el paso en que se dispara (termina
             // oculta, fill both); una salida instantánea (disappear) ya no se dibuja.
             const exitAnim =
-              firing !== null && firing.category === 'exit' && !ANIM_INSTANT.has(firing.anim.type);
+              firing !== null &&
+              firing.category === 'exit' &&
+              (!ANIM_INSTANT.has(firing.anim.type) || retardoDe(firing.anim) > 0);
             if (!present && !exitAnim) return null;
             // Trayectoria disparada este paso: la caja recorre un offset-path (no un
             // keyframe sytue-anim-*). El resto de efectos son «reveal» clásico.
             const firingMotion = firing !== null && firing.category === 'motion';
             // reveal = reproducir un keyframe (entrada/énfasis/salida animada). El
             // key cambia al dispararse → remonta y re-lanza la animación CSS.
-            const reveal = firing !== null && !firingMotion && !ANIM_INSTANT.has(firing.anim.type);
+            // Aparecer y desaparecer son instantáneos, salvo que lleven su propio retardo.
+            const reveal =
+              firing !== null &&
+              !firingMotion &&
+              (!ANIM_INSTANT.has(firing.anim.type) || retardoDe(firing.anim) > 0);
+            const durAnim = firing === null ? undefined : duracionDe(firing.anim);
             // Morph solo al ENTRAR (paso 0); las cajas con entrada aún no están presentes.
             const morphSrc = curStep === 0 ? morphFrom.get(b.id) : undefined;
             const morphIn = curStep === 0 && morphEnter?.has(b.id) === true;
             // Enlace de acción: clic navega y NO avanza el fondo. ponytail: solo
             // ratón; el mazo sigue recorrible con flechas (a11y del teclado).
-            const hasAction = b.action !== undefined;
+            const href = enlaceWeb(b.link);
+            const hasAction = href === undefined && b.action !== undefined;
             const cls =
               'absolute' +
               (firingMotion
@@ -2982,8 +3210,14 @@ function Presentation(props: {
             const style: CSSProperties = {
               ...pos,
               ...(reveal && firing.delayMs > 0 ? { animationDelay: `${firing.delayMs}ms` } : {}),
+              ...((reveal && !ANIM_INSTANT.has(firing.anim.type)) || firingMotion
+                ? durAnim === undefined
+                  ? {}
+                  : { animationDuration: `${durAnim}ms` }
+                : {}),
               ...motionStyle,
               ...(morphSrc ? morphVars(morphSrc, b, sh) : {}),
+              ...(morphSrc || morphIn ? (firing === null ? durTransicion : {}) : {}),
               ...(hasAction ? { cursor: 'pointer' } : {}),
             };
             return (
@@ -3021,11 +3255,70 @@ function Presentation(props: {
                 ) : (
                   renderBox(t, b, sh, undefined, true)
                 )}
+                {href !== undefined && (
+                  // Enlace web, encima de la caja entera: se abre en otra pestaña, solo
+                  // cuando alguien lo pulsa, y sin darle a esa página nada de la nuestra.
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class={`absolute inset-0 ${FOCUS_RING}`}
+                    style={estiloGiro(b)}
+                    aria-label={t('sheet.link.open', { url: rotuloDeEnlace(href) })}
+                    title={href}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      linkAtRef.current = performance.now();
+                    }}
+                  />
+                )}
               </div>
             );
           })}
           {/* Conectores de la diapositiva (estáticos: sin interacción). */}
           <ConnectorLayer connectors={slide.connectors ?? []} boxes={slide.boxes} sh={sh} />
+          {/* El lápiz: encima de todo lo de la diapositiva. Sin él puesto, lo dibujado se
+              ve y el clic pasa a lo de debajo. */}
+          {(pen || trazos.length > 0) && (
+            <svg
+              class="absolute inset-0"
+              width={STAGE_W}
+              height={sh}
+              viewBox={`0 0 ${STAGE_W} ${sh}`}
+              aria-hidden="true"
+              style={{ pointerEvents: pen ? 'all' : 'none', touchAction: 'none' }}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                drawingRef.current = true;
+                const p = penPoint(e);
+                setInk((m) => ({ ...m, [slide.id]: [...(m[slide.id] ?? []), [p]] }));
+              }}
+              onPointerMove={(e) => {
+                if (!drawingRef.current) return;
+                const p = penPoint(e);
+                setInk((m) => {
+                  const suyos = m[slide.id] ?? [];
+                  const ultimo = suyos[suyos.length - 1] ?? [];
+                  return { ...m, [slide.id]: [...suyos.slice(0, -1), [...ultimo, p]] };
+                });
+              }}
+              onPointerUp={() => (drawingRef.current = false)}
+              onPointerCancel={() => (drawingRef.current = false)}
+            >
+              {trazos.map((pts, i) => (
+                <path
+                  key={i}
+                  d={caminoDeTrazo(pts)}
+                  fill="none"
+                  stroke={LASER}
+                  stroke-width={GROSOR_LAPIZ}
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              ))}
+            </svg>
+          )}
         </div>
       </div>
       {/* Notas del ponente (tecla N o el botón): fondo papel para leerlas sobre el
@@ -3048,7 +3341,7 @@ function Presentation(props: {
       )}
       <p
         aria-hidden="true"
-        class="fixed bottom-[max(1rem,var(--sytue-safe-bottom,0px))] left-[max(0.75rem,var(--sytue-safe-left,0px))] text-xs"
+        class="fixed bottom-[max(1rem,var(--sytue-safe-bottom,0px))] left-[max(0.75rem,var(--sytue-safe-left,0px))] hidden text-xs sm:block"
         style={{ color: 'color-mix(in srgb, white 45%, transparent)' }}
       >
         {presenterOn ? t('slides.present.presenterOpen') : t('slides.present.keys')}
@@ -3058,6 +3351,21 @@ function Presentation(props: {
        * atenúan para no competir con la diapositiva y vuelven enteros al
        * apuntarlos o al llegarles el foco (que es también lo que atrapa Tab). */}
       <div class="fixed right-[max(0.75rem,var(--sytue-safe-right,0px))] bottom-[max(0.75rem,var(--sytue-safe-bottom,0px))] flex items-center gap-1.5 opacity-35 transition-opacity focus-within:opacity-100 hover:opacity-100">
+        <PresentButton
+          icon="slidesGrid"
+          label={t('slides.present.grid')}
+          pressed={grid}
+          onPress={() => setGrid((v) => !v)}
+        />
+        <PresentButton
+          icon="draw"
+          label={t('slides.present.pen')}
+          pressed={pen}
+          onPress={togglePen}
+        />
+        {trazos.length > 0 && (
+          <PresentButton icon="eraser" label={t('slides.present.penErase')} onPress={eraseInk} />
+        )}
         {hasNotes && (
           <PresentButton
             icon="comment"
@@ -3078,8 +3386,20 @@ function Presentation(props: {
           disabled={!canMove(1)}
           onPress={() => advance(1)}
         />
-        <PresentButton icon="close" label={t('slides.present.exit')} onPress={props.onExit} />
+        <PresentButton icon="close" label={t('slides.present.exit')} onPress={salir} />
       </div>
+      {rehearsing && (
+        <p
+          class="fixed top-[max(0.75rem,var(--sytue-safe-top,0px))] left-[max(0.75rem,var(--sytue-safe-left,0px))] m-0 rounded-sm px-2 py-1 text-sm tabular-nums"
+          style={{ background: 'color-mix(in srgb, black 60%, transparent)', color: 'white' }}
+        >
+          {t('slides.rehearse.now', {
+            slide: fmtElapsed(pasarEnsayo(ensayo, ensayo.id, tic).ms[ensayo.id] ?? 0),
+            total: fmtElapsed(tic - montadoEn),
+          })}
+        </p>
+      )}
+      {grid && !presenterOn && rootEl && <CuadriculaPresentando {...cuadricula} raiz={rootEl} />}
       {/* Pantalla negra o blanca: ENCIMA de todo lo del visor (notas y mandos
        * incluidos), que lo que se quiere es que no se vea nada. Sin animar: se apaga
        * para que el público deje de mirar, y un fundido llamaría la atención. */}
@@ -3165,6 +3485,9 @@ export function presentShortcuts(t: DocsT): GrupoDeAtajos[] {
         { teclas: ['N'], descripcion: t('slides.present.help.notes') },
         { teclas: ['P'], descripcion: t('slides.present.help.presenter') },
         { teclas: ['L'], descripcion: t('slides.present.help.laser') },
+        { teclas: ['G'], descripcion: t('slides.present.grid') },
+        { teclas: ['D'], descripcion: t('slides.present.pen') },
+        { teclas: ['E'], descripcion: t('slides.present.penErase') },
         { teclas: ['?', 'H'], descripcion: t('slides.present.help.keys') },
         { teclas: [k('slides.present.key.esc')], descripcion: t('slides.present.exit') },
       ],
@@ -3172,7 +3495,182 @@ export function presentShortcuts(t: DocsT): GrupoDeAtajos[] {
   ];
 }
 
+/** Un tiempo en segundos (se guarda en ms). Vacío es lo de serie. */
+function CampoSegundos(props: {
+  label: string;
+  aria?: string;
+  valor: number | undefined;
+  max: number;
+  disabled?: boolean;
+  onChange: (ms: number | undefined) => void;
+}): JSX.Element {
+  return (
+    <label class="text-text-muted flex shrink-0 items-center gap-1 text-xs">
+      {props.label}
+      <input
+        type="number"
+        min="0"
+        max={props.max / 1000}
+        step="0.1"
+        inputMode="decimal"
+        class={`border-border bg-surface text-text h-6 min-h-[24px] w-14 rounded-sm border px-1 text-xs disabled:opacity-40 ${FOCUS_RING}`}
+        aria-label={props.aria ?? props.label}
+        disabled={props.disabled}
+        value={props.valor === undefined ? '' : Math.round(props.valor / 10) / 100}
+        onChange={(e) => {
+          const n = Number(e.currentTarget.value);
+          const ms = Math.min(props.max, Math.round(n * 1000));
+          props.onChange(Number.isFinite(n) && ms > 0 ? ms : undefined);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Poner (de un fichero) o quitar la imagen de fondo de la diapositiva. */
+function ImagenDeFondo(props: {
+  puesta: boolean;
+  onElegir: () => void;
+  onQuitar: () => void;
+}): JSX.Element {
+  const t = useT();
+  return (
+    <>
+      <RibbonButton
+        icon="replaceImage"
+        label={t('slides.bgImage')}
+        active={props.puesta}
+        onAction={props.onElegir}
+      />
+      {props.puesta && (
+        <RibbonButton icon="close" label={t('slides.bgImage.remove')} onAction={props.onQuitar} />
+      )}
+    </>
+  );
+}
+
+/** Título, leyenda, etiquetas y colores de un gráfico. */
+function AspectoDelGrafico({
+  chart,
+  onChange,
+}: {
+  chart: SlideChart;
+  onChange: (p: { [K in keyof SlideChart]?: SlideChart[K] | undefined }) => void;
+}): JSX.Element {
+  const t = useT();
+  const datos = slideChartData(chart);
+  // En un circular cada color es de una porción; en los demás, de una serie.
+  const nombres = chart.type === 'pie' ? datos.labels : datos.series.map((s) => s.name);
+  const color = (k: number, hex: string): void => {
+    const lista = Array.from({ length: Math.max(chart.colors?.length ?? 0, k + 1) }, (_, i) =>
+      i === k
+        ? hex === CHART_SERIES[k % CHART_SERIES.length]
+          ? ''
+          : hex
+        : (chart.colors?.[i] ?? ''),
+    );
+    while (lista.length > 0 && lista[lista.length - 1] === '') lista.pop();
+    onChange({ colors: lista.length > 0 ? lista : undefined });
+  };
+  const campo = `border-border bg-surface text-text h-6 min-h-[24px] rounded-sm border px-1 text-xs ${FOCUS_RING}`;
+  return (
+    <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 pt-1">
+      <label class="text-text-muted flex items-center gap-1 text-xs">
+        {t('chart.field.title')}
+        <input
+          class={`${campo} w-40`}
+          value={chart.title ?? ''}
+          maxLength={120}
+          onInput={(e) => onChange({ title: e.currentTarget.value || undefined })}
+        />
+      </label>
+      <label class="text-text-muted flex items-center gap-1 text-xs">
+        {t('chart.legend')}
+        <select
+          class={campo}
+          value={chart.legend ?? ''}
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            onChange({ legend: v === 'bottom' || v === 'right' ? v : undefined });
+          }}
+        >
+          <option value="">{t('chart.legend.none')}</option>
+          <option value="bottom">{t('chart.legend.bottom')}</option>
+          <option value="right">{t('chart.legend.right')}</option>
+        </select>
+      </label>
+      <label class="text-text-muted flex items-center gap-1 text-xs">
+        <Checkbox
+          checked={chart.labels === true}
+          onChange={(e) => onChange({ labels: e.currentTarget.checked ? true : undefined })}
+        />
+        {t('chart.labels')}
+      </label>
+      <span class="flex flex-wrap items-center gap-1">
+        {nombres.slice(0, 12).map((n, k) => (
+          <input
+            key={k}
+            type="color"
+            class={`h-6 w-7 cursor-pointer rounded-sm border-0 bg-transparent p-0 ${FOCUS_RING}`}
+            aria-label={t('chart.series.color', { name: n || String(k + 1) })}
+            title={t('chart.series.color', { name: n || String(k + 1) })}
+            value={colorDeSerie(chart, k).toLowerCase()}
+            // `change`: un guardado al cerrar el selector, no uno por paso del arrastre.
+            onChange={(e) => color(k, e.currentTarget.value.toUpperCase())}
+          />
+        ))}
+        {chart.colors && (
+          <button
+            type="button"
+            class={`text-text-muted hover:bg-bg-subtle inline-flex h-6 min-h-[24px] items-center rounded-sm px-2 text-xs ${FOCUS_RING}`}
+            onClick={() => onChange({ colors: undefined })}
+          >
+            {t('chart.series.auto')}
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
+
 /* ---------- Componente ---------- */
+
+/** ¿Se ha escrito en la caja algo que el modelo no tiene? Se compara pasando lo guardado
+ *  por el navegador, que reescribe comillas y entidades: entrar y salir de una caja no es
+ *  un cambio. */
+function textoPendiente(b: SlideBox, el: HTMLElement): boolean {
+  if (b.html === el.innerHTML) return false;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = b.html;
+  return tpl.innerHTML !== el.innerHTML;
+}
+
+/** Ctrl/⌘+Z deshace (false); Ctrl/⌘+Y y Ctrl/⌘+Mayús+Z rehacen (true). Otra cosa, null. */
+export function teclaDeshacer(
+  e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>,
+): boolean | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+  const k = e.key.toLowerCase();
+  if (k === 'z') return e.shiftKey;
+  return k === 'y' && !e.shiftKey ? true : null;
+}
+
+/** La cabecera mira si se puede deshacer cuando cambia la selección: se le avisa igual. */
+const avisarDeshacer = (): void => void document.dispatchEvent(new Event('selectionchange'));
+
+/** Igualar el tamaño de lo seleccionado al de la caja principal. */
+const TAMANO_OPS: Readonly<Record<string, 'w' | 'h' | 'wh'>> = {
+  'size-w': 'w',
+  'size-h': 'h',
+  'size-wh': 'wh',
+};
+
+/** ¿Tiene sentido ese aspecto en esa clase de caja? */
+function aspectoVale(b: SlideBox, k: keyof CambioDeAspecto): boolean {
+  if (k === 'strokeWidth' || k === 'dash') return b.kind === 'shape';
+  if (k === 'valign' || k === 'pad') return !b.kind || b.kind === 'text';
+  return true;
+}
 
 /** Un solo aviso de «bloqueado» cada 1,5 s (un arrastre intenta guardar en cada paso). */
 let ultimoAvisoProtegido = 0;
@@ -3204,13 +3702,18 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const [presenting, setPresenting] = useState<number | null>(null);
   /** ¿Arrancar la presentación con la vista del moderador abierta? */
   const [presentMod, setPresentMod] = useState(false);
+  /** ¿Es un ensayo? Se cronometra y al salir se ofrece guardar los tiempos. */
+  const [ensayando, setEnsayando] = useState(false);
+  /** «Copiar formato» armado: lo copiado y la caja de la que sale. */
+  const [pincel, setPincel] = useState<{ formato: FormatoCopiado; de: string } | null>(null);
+  const pincelRef = useUltimo(pincel);
   /** «Presentar con Cast»: el diálogo y, mientras se presenta, quién avisa de la diapositiva. */
   const [castOpen, setCastOpen] = useState(false);
   const [castAvisar, setCastAvisar] = useState<((i: number) => void) | null>(null);
   /** Panel inferior bajo el escenario: notas del ponente, orden de animaciones o
    *  datos del gráfico seleccionado (null = ninguno). Notas visible por defecto. */
   const [bottom, setBottom] = useState<
-    'notes' | 'anim' | 'chart' | 'smartart' | 'subs' | 'theme' | 'protect' | null
+    'notes' | 'anim' | 'chart' | 'smartart' | 'subs' | 'theme' | 'protect' | 'object' | null
   >('notes');
   /** «Editar patrón»: el lienzo edita el patrón (slide master) en vez de la
    *  diapositiva activa; al cerrar, sus elementos aparecen en todas. */
@@ -3324,7 +3827,44 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setExtraSel([]);
     setSelConn(null);
     stateRef.current = { ...stateRef.current, selBox: id, extraSel: [] };
+    if (id !== null) pintarFormato(id);
   };
+  /** «Copiar formato» en un objeto entero (dentro de un texto, la brocha es la de Docus).
+   *  Desarmado, se lleva el de la caja principal; armado, lo pinta en la selección si es
+   *  otra —el camino del teclado— o lo suelta. */
+  const alternarPincel = (): void => {
+    const cur = stateRef.current;
+    if (cur.ctx.soloLectura) return;
+    if (cur.editBox !== null) return alternarBrocha();
+    if (pincelRef.current) {
+      if (cur.selBox === null || !pintarFormato(cur.selBox)) setPincel(null);
+      return;
+    }
+    const b = cur.selBox === null ? undefined : findEditBox(cur.selBox);
+    if (!b) return;
+    const texto = b.html ? estiloDelTexto(b.html) : undefined;
+    setPincel({ formato: { ...copiarFormato(b), ...(texto ? { texto } : {}) }, de: b.id });
+  };
+
+  /** Pinta la caja `id` con el formato copiado y suelta la brocha; false si no hay nada que
+   *  pintar o es la propia caja de la que salió. */
+  const pintarFormato = (id: string): boolean => {
+    const p = pincelRef.current;
+    if (!p || p.de === id) return false;
+    pincelRef.current = null;
+    setPincel(null);
+    applyBoxes((boxes) =>
+      boxes.map((b) => {
+        if (b.id !== id) return b;
+        const pintada = pegarFormato(b, p.formato);
+        return p.formato.texto && b.html
+          ? { ...pintada, html: conEstiloDeTexto(b.html, p.formato.texto) }
+          : pintada;
+      }),
+    );
+    return true;
+  };
+
   /** Alterna una caja en la multiselección (Mayús+clic). El primario no se quita
    *  con Mayús (mantiene un ancla estable); si no había primario, pasa a serlo. */
   const toggleSel = (id: string): void => {
@@ -3344,6 +3884,61 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /* ----- persistencia (contrato §7: mismo camino que el folio) ----- */
 
+  /* ----- deshacer y rehacer (deshacer.ts) -----
+   * Un paso por gesto: un arrastre se anota al soltar, y teclear unas notas o mover con las
+   * flechas, mientras no se pare. El texto de una caja en edición lo deshace el navegador,
+   * y al salir de ella cuenta como un paso. */
+  const fondoRef = useRef<HTMLInputElement>(null);
+  const historialRef = useRef<HistorialDiapos>(historialVacio());
+  /** Cómo estaba todo al empezar el arrastre en curso (aún sin guardar). */
+  const inicioGestoRef = useRef<SlidesModel | null>(null);
+
+  /** Guarda lo que hay y lo anota como un paso desde `antes`. */
+  const consolidar = (antes: SlidesModel, grupo?: string, anota = true): void => {
+    const cur = stateRef.current;
+    const de = inicioGestoRef.current ?? antes;
+    inicioGestoRef.current = null;
+    if (de === cur.model) return;
+    if (anota)
+      historialRef.current = anotarPaso(historialRef.current, {
+        antes: de,
+        despues: cur.model,
+        hora: Date.now(),
+        ...(grupo === undefined ? {} : { grupo }),
+      });
+    if (claveRef.current !== '') presentarClave(claveRef.current);
+    // Quien no está autorizado guarda lo bloqueado tal cual lo trajo el servidor.
+    const autorizado = esPropietario() || claveRef.current !== '';
+    const aGuardar = autorizado ? cur.model : conBloqueadoOriginal(cur.model, originalRef.current);
+    cur.ctx.onContentInput(JSON.stringify(aGuardar));
+    avisarDeshacer();
+  };
+
+  /** Un paso atrás o adelante. Lo bloqueado se respeta: si no deja, el paso no se gasta. */
+  const moverHistorial = (adelante: boolean): void => {
+    const cur = stateRef.current;
+    if (cur.ctx.soloLectura || inicioGestoRef.current) return;
+    stageRef.current?.focus(); // si se escribía en una caja, sale de ella (sin nada que guardar)
+    const antes = cur.model;
+    const r = moverPaso(historialRef.current, antes, adelante);
+    if (!r) return;
+    const { slides, theme, themes, master, size, protect } = r.modelo;
+    apply({ slides, theme, themes, master, size, protect }, true, false);
+    if (stateRef.current.model === antes && r.modelo !== antes) return;
+    historialRef.current = r.historial;
+    const activa = diapositivaDelCambio(antes, stateRef.current.model, cur.active);
+    setActive(activa);
+    setEditBox(null);
+    setSelConn(null);
+    const quedan = new Set(
+      (cur.editingMaster ? editTargetBoxes() : (r.modelo.slides[activa]?.boxes ?? [])).map(
+        (b) => b.id,
+      ),
+    );
+    if (cur.selBox && !quedan.has(cur.selBox)) selectOnly(null);
+    avisarDeshacer();
+  };
+
   const apply = (
     patch: {
       slides?: Slide[];
@@ -3354,7 +3949,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       protect?: SlidesProtection | undefined;
     },
     persist = true,
+    anota: boolean | string = true,
   ): void => {
+    const previo = stateRef.current.model;
     // Fusiona sobre el modelo actual: conserva los campos de nivel superior
     // (p. ej. `theme`, `master`) aunque el llamante solo cambie `slides`. Para
     // BORRAR el tema, el llamante pasa `theme: undefined` y aquí se elimina.
@@ -3385,12 +3982,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
     stateRef.current.model = model; // coherencia dentro del mismo tick (arrastre)
     setModel(model);
-    if (persist) {
-      if (claveRef.current !== '') presentarClave(claveRef.current);
-      // Quien no está autorizado guarda lo bloqueado tal cual lo trajo el servidor.
-      const aGuardar = autorizado ? model : conBloqueadoOriginal(model, originalRef.current);
-      stateRef.current.ctx.onContentInput(JSON.stringify(aGuardar));
-    }
+    if (persist) consolidar(previo, typeof anota === 'string' ? anota : undefined, anota !== false);
+    else inicioGestoRef.current ??= previo;
   };
 
   /** Cambia la protección (los campos con undefined se quitan). */
@@ -3419,7 +4012,11 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /** Transforma las cajas del objetivo de edición (patrón o diapositiva activa).
    *  Arrastre, texto, insertar y borrar pasan por aquí: el mismo lienzo sirve a
    *  ambos modos sin duplicarse. */
-  const applyBoxes = (fn: (boxes: SlideBox[]) => SlideBox[], persist = true): void => {
+  const applyBoxes = (
+    fn: (boxes: SlideBox[]) => SlideBox[],
+    persist = true,
+    grupo?: string,
+  ): void => {
     const cur = stateRef.current;
     if (cur.editingMaster) {
       const m = cur.model.master;
@@ -3427,9 +4024,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         const layouts = (m?.layouts ?? []).map((l) =>
           l.id === cur.editingLayout ? applyLayoutBoxes(l, fn(layoutEditBoxes(l))) : l,
         );
-        apply({ master: { boxes: m?.boxes ?? [], layouts } }, persist);
+        apply({ master: { boxes: m?.boxes ?? [], layouts } }, persist, grupo);
       } else {
-        apply({ master: { ...m, boxes: fn(m?.boxes ?? []) } }, persist);
+        apply({ master: { ...m, boxes: fn(m?.boxes ?? []) } }, persist, grupo);
       }
     } else {
       apply(
@@ -3439,12 +4036,22 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           ),
         },
         persist,
+        grupo,
       );
     }
   };
 
-  const patchBox = (boxId: string, patch: Partial<SlideBox>, persist: boolean): void => {
-    applyBoxes((boxes) => boxes.map((b) => (b.id === boxId ? { ...b, ...patch } : b)), persist);
+  const patchBox = (
+    boxId: string,
+    patch: Partial<SlideBox>,
+    persist: boolean,
+    grupo?: string,
+  ): void => {
+    applyBoxes(
+      (boxes) => boxes.map((b) => (b.id === boxId ? { ...b, ...patch } : b)),
+      persist,
+      grupo,
+    );
   };
 
   /** Cambia los subtítulos de un medio (lista vacía = sin ellos). Un `.vtt` puede reventar
@@ -3520,14 +4127,19 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /** Cambia el estilo de un conector (tipo/puntas/color); poda los defectos para
    *  un JSON limpio. */
-  const patchConnector = (id: string, patch: Partial<SlideConnector>): void => {
+  const patchConnector = (
+    id: string,
+    patch: { [K in keyof SlideConnector]?: SlideConnector[K] | undefined },
+  ): void => {
     applyConnectors((cs) =>
       cs.map((c) => {
         if (c.id !== id) return c;
-        const next: SlideConnector = { ...c, ...patch };
+        const next = { ...c, ...patch } as SlideConnector;
         if (next.startArrow !== true) delete next.startArrow;
         if (next.endArrow !== true) delete next.endArrow;
         if (next.stroke === undefined) delete next.stroke;
+        if (next.strokeWidth === undefined) delete next.strokeWidth;
+        if (next.dash === undefined) delete next.dash;
         return next;
       }),
     );
@@ -3573,7 +4185,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const onConnHandleUp = (): void => {
     if (!connDragRef.current) return;
     connDragRef.current = null;
-    stateRef.current.ctx.onContentInput(JSON.stringify(stateRef.current.model));
+    consolidar(stateRef.current.model);
   };
 
   /* ----- operaciones de diapositiva ----- */
@@ -3768,19 +4380,105 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     });
   };
 
+  /** Pone o quita la imagen de fondo de la diapositiva activa. */
+  const setSlideBgImage = (src: string | undefined): void => {
+    const cur = stateRef.current;
+    const slides = cur.model.slides.map((s, i) => (i === cur.active ? con(s, 'bgImage', src) : s));
+    if (src !== undefined && !cabe({ ...cur.model, slides })) return;
+    apply({ slides });
+  };
+
+  /** ¿Cabe este modelo en un guardado? Si no, lo dice. */
+  const cabe = (m: SlidesModel): boolean => {
+    if (JSON.stringify(m).length <= MODEL_MAX_CHARS) return true;
+    notify({
+      tone: 'warning',
+      title: t('slides.msg.imageTooBig'),
+      description: t('slides.msg.imageTooBig.detail'),
+    });
+    return false;
+  };
+
+  /** Un fichero elegido por la persona, reducido como al insertarlo; lo que no se puede leer
+   *  o no cabe, se dice y no se toca nada. */
+  const leerImagen = (file: File, usar: (src: string) => void): void => {
+    encodeSlideImage(file).then(
+      (src) => {
+        if (src) usar(src);
+        else
+          notify({
+            tone: 'warning',
+            title: t('slides.msg.imageTooBig'),
+            description: t('insert.msg.imageTooBig.detail'),
+          });
+      },
+      () => notify({ tone: 'danger', title: t('insert.msg.imageReadFailed') }),
+    );
+  };
+
+  /** Cambia la imagen de una caja sin tocar su sitio, su tamaño, su enlace ni sus
+   *  animaciones. El recorte era de la otra imagen, y el texto alternativo también. */
+  const reemplazarImagen = (boxId: string, src: string): void => {
+    const boxes = editTargetBoxes().map((b) =>
+      b.id === boxId ? con(con({ ...b, src }, 'crop', undefined), 'alt', undefined) : b,
+    );
+    if (cabe(modelWithBoxes(boxes))) applyBoxes(() => boxes);
+  };
+
+  /** Recorta la imagen de una caja: solo cambia lo que se enseña, el original se queda. */
+  const recortarImagen = (boxId: string, crop: ImageCrop): void => {
+    const b = findEditBox(boxId);
+    if (!b?.src) return;
+    const img = new Image();
+    img.onload = () => {
+      const nat = { w: img.naturalWidth, h: img.naturalHeight };
+      const alto = stateRef.current.sh;
+      applyBoxes((boxes) =>
+        boxes.map((x) => (x.id === boxId ? recortarCaja(x, nat, crop, STAGE_W, alto) : x)),
+      );
+    };
+    img.src = b.src;
+  };
+
+  /** Cambia el aspecto de lo seleccionado: a cada caja, solo lo que es de su clase. */
+  const cambiarAspecto = (c: CambioDeAspecto): void => {
+    const cur = stateRef.current;
+    if (selConn !== null) {
+      patchConnector(selConn, {
+        ...('strokeWidth' in c ? { strokeWidth: c.strokeWidth } : {}),
+        ...('dash' in c ? { dash: c.dash } : {}),
+      });
+      return;
+    }
+    const ids = new Set(effSelIds());
+    const claves = Object.keys(c) as (keyof CambioDeAspecto)[];
+    applyBoxes(
+      (boxes) =>
+        boxes.map((b) =>
+          ids.has(b.id) ? claves.reduce((o, k) => (aspectoVale(b, k) ? con(o, k, c[k]) : o), b) : b,
+        ),
+      true,
+      `aspecto:${claves.join()}:${cur.selBox}`,
+    );
+  };
+
   /** Actualiza las notas del ponente de la diapositiva activa (persiste; el
    *  autosave ya viene con debounce). Vacío = se borra el campo (JSON limpio). */
   const setNotes = (text: string): void => {
     const cur = stateRef.current;
-    apply({
-      slides: cur.model.slides.map((s, i) => {
-        if (i !== cur.active) return s;
-        const ns = { ...s };
-        if (text === '') delete ns.notes;
-        else ns.notes = text;
-        return ns;
-      }),
-    });
+    apply(
+      {
+        slides: cur.model.slides.map((s, i) => {
+          if (i !== cur.active) return s;
+          const ns = { ...s };
+          if (text === '') delete ns.notes;
+          else ns.notes = text;
+          return ns;
+        }),
+      },
+      true,
+      `notas:${cur.active}`,
+    );
   };
 
   /* ----- patrón de diapositiva (slide master) ----- */
@@ -3881,6 +4579,32 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
   };
 
+  /** Pone la duración o el retardo (ms) de la anim `index` de una caja; sin valor, lo de serie. */
+  const setAnimTime = (
+    boxId: string,
+    index: number,
+    k: 'dur' | 'delay',
+    ms: number | undefined,
+  ): void => {
+    mapActiveBoxes((boxes) =>
+      boxes.map((b) =>
+        b.id === boxId
+          ? withAnims(
+              b,
+              boxAnims(b).map((a, i) => (i === index ? con(a, k, ms) : a)),
+            )
+          : b,
+      ),
+    );
+  };
+
+  /** Cambia un tiempo de la diapositiva activa: lo que dura su transición (ms) o lo que está
+   *  en pantalla con el avance automático (s). */
+  const setSlideTime = (k: 'transitionMs' | 'advance', v: number | undefined): void => {
+    const cur = stateRef.current;
+    apply({ slides: cur.model.slides.map((s, i) => (i === cur.active ? con(s, k, v) : s)) });
+  };
+
   /** Quita la anim `index` de una caja; renormaliza el orden global. */
   const removeAnimAt = (boxId: string, index: number): void => {
     mapActiveBoxes((boxes) =>
@@ -3976,7 +4700,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const onMotionEndUp = (): void => {
     if (!motionDragRef.current) return;
     motionDragRef.current = null;
-    stateRef.current.ctx.onContentInput(JSON.stringify(stateRef.current.model));
+    consolidar(stateRef.current.model);
   };
 
   /** Fija/quita el enlace de acción (clic en presentación → navegar) de una caja.
@@ -4005,10 +4729,18 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /* ----- gráfico de la caja seleccionada (fase Slides-Gráfico) ----- */
 
   /** Fusiona un parche en el `chart` de una caja (tipo o rejilla). */
-  const patchChart = (boxId: string, patch: Partial<SlideChart>): void => {
+  const patchChart = (
+    boxId: string,
+    patch: { [K in keyof SlideChart]?: SlideChart[K] | undefined },
+  ): void => {
     const box = findEditBox(boxId);
     if (!box?.chart) return;
-    patchBox(boxId, { chart: { ...box.chart, ...patch } }, true);
+    // Lo que se quita no deja la clave: un gráfico sin extras se guarda como siempre.
+    const chart = (Object.keys(patch) as (keyof SlideChart)[]).reduce<SlideChart>(
+      (c, k) => con(c, k, patch[k]),
+      box.chart,
+    );
+    patchBox(boxId, { chart }, true, `grafico:${Object.keys(patch).join()}:${boxId}`);
   };
 
   /** Escribe una celda de la rejilla del gráfico (rellenando huecos). */
@@ -4052,7 +4784,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const patchSmart = (boxId: string, patch: Partial<SlideSmartArt>): void => {
     const box = findEditBox(boxId);
     if (!box?.smartart) return;
-    patchBox(boxId, { smartart: { ...box.smartart, ...patch } }, true);
+    patchBox(boxId, { smartart: { ...box.smartart, ...patch } }, true, `diagrama:${boxId}`);
   };
 
   const setSmartText = (smart: SlideSmartArt, boxId: string, i: number, text: string): void => {
@@ -4111,15 +4843,41 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /* ----- modo presentación ----- */
 
-  const startPresentation = (presenter = false, cast = false): void => {
-    if (cast) {
+  /** `modo`: nada = desde la activa; `inicio` = desde la primera que se enseña; `ensayo` =
+   *  desde la primera y cronometrando; `moderador` y `cast`, con sus vistas. */
+  const startPresentation = (modo = ''): void => {
+    if (modo === 'cast') {
       setCastOpen(true);
       return;
     }
+    const cur = stateRef.current;
+    const desdeInicio = modo === 'inicio' || modo === 'ensayo';
     setSelBox(null);
     setEditBox(null);
-    setPresentMod(presenter);
-    setPresenting(stateRef.current.active); // arranca en la diapositiva activa
+    setPresentMod(modo === 'moderador');
+    setEnsayando(modo === 'ensayo');
+    setPresenting(
+      desdeInicio ? Math.max(0, hiddenMask(cur.model.slides).indexOf(false)) : cur.active,
+    );
+  };
+
+  /** Al acabar un ensayo: se guardan sus tiempos si se quiere, en un paso de deshacer. */
+  const guardarEnsayo = async (ms: Readonly<Record<string, number>>): Promise<void> => {
+    const total = Object.values(ms).reduce((a, b) => a + b, 0);
+    if (
+      stateRef.current.ctx.soloLectura ||
+      total < 1000 ||
+      !(await confirmarEnEditor({
+        mensaje: editorT()('slides.rehearse.save', { total: fmtElapsed(total) }),
+        confirmLabel: editorT()('action.save'),
+      }))
+    )
+      return;
+    // Lo bloqueado para quien presenta se queda con sus tiempos; lo demás se guarda igual.
+    const m = stateRef.current.model;
+    const autorizado = esPropietario() || claveRef.current !== '';
+    const suyas = Object.entries(ms).filter(([id]) => autorizado || !diapoBloqueada(m, id));
+    apply({ slides: aplicarEnsayo(m.slides, Object.fromEntries(suyas)) });
   };
 
   /** El directo de Cast ya está programado: se abre su página para emitir y se presenta
@@ -4141,7 +4899,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
     if (ventana) ventana.opener = null;
     else notify({ tone: 'warning', title: t('slides.cast.popup') });
-    startPresentation(true);
+    startPresentation('moderador');
   };
 
   const exitPresentation = (): void => {
@@ -4292,9 +5050,11 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   };
 
   const patchTheme = (id: string, patch: Partial<Omit<SlideCustomTheme, 'id'>>): void => {
-    apply({
-      themes: patchCustomTheme(sanitizeCustomThemes(stateRef.current.model.themes), id, patch),
-    });
+    apply(
+      { themes: patchCustomTheme(sanitizeCustomThemes(stateRef.current.model.themes), id, patch) },
+      true,
+      `tema:${id}`,
+    );
   };
 
   const deleteTheme = (id: string): void => {
@@ -4627,6 +5387,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       (boxes) =>
         boxes.map((b) => (at.has(b.id) ? { ...b, x: at.get(b.id)!.x, y: at.get(b.id)!.y } : b)),
       true,
+      `mover:${ids.join()}`,
     );
   };
 
@@ -4652,6 +5413,11 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       applyBoxes((boxes) => distributeBoxes(boxes, ids, 'v'));
     } else if (GIRO_OPS[op] !== undefined) {
       applyBoxes((boxes) => girarCajas(boxes, ids, GIRO_OPS[op]!));
+    } else if (op === 'flip-h' || op === 'flip-v') {
+      applyBoxes((boxes) => voltearCajas(boxes, ids, op === 'flip-h' ? 'h' : 'v'));
+    } else if (TAMANO_OPS[op] && stateRef.current.selBox !== null) {
+      const ref = stateRef.current.selBox;
+      applyBoxes((boxes) => igualarTamano(boxes, ids, ref, TAMANO_OPS[op]!));
     }
   };
 
@@ -4661,11 +5427,12 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     publicarSeleccion({
       count: idSet.size,
       hasGroup: editBoxes.some((b) => idSet.has(b.id) && b.groupId !== undefined),
+      canFlip: editBoxes.some((b) => idSet.has(b.id) && seVoltea(b)),
     });
   }, [selBox, extraSel, model, editingMaster, active, editBoxes]);
   useEffect(
     () => () => {
-      publicarSeleccion({ count: 0, hasGroup: false });
+      publicarSeleccion({ count: 0, hasGroup: false, canFlip: false });
       publicarTamano(undefined);
     },
     [],
@@ -4699,15 +5466,21 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       notesOpen: bottom === 'notes',
       slideCount: model.slides.length,
       activeIndex: active,
+      painter: pincel !== null,
+      objectOpen: bottom === 'object',
+      rehearsed: hayEnsayo(model.slides),
+      backgroundImage: activeSlideMeta?.bgImage !== undefined,
     });
   }, [
     model.theme,
-    model.slides.length,
     active,
     activeSlideMeta?.bg,
     activeSlideMeta?.transition,
     activeSlideMeta?.hidden,
+    activeSlideMeta?.bgImage,
     bottom,
+    pincel,
+    model.slides,
   ]);
 
   /* ----- registro de comandos de la pestaña InicioSlides ----- */
@@ -4738,6 +5511,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setTransition,
     startPresentation,
     toggleHidden,
+    alternarPincel,
+    setSlideBgImage,
   });
 
   useEffect(() => {
@@ -4756,8 +5531,10 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         bloqueadoPorDiseno,
         enterMaster,
         organize,
+        setBottom,
         setSlideSize,
         startPresentation,
+        alternarPincel,
       } = commandActionsRef.current;
       if (bloqueadoPorDiseno(cmd)) return;
       if (cmd === 'nueva') addSlide();
@@ -4765,7 +5542,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       else if (cmd === 'bloque' && value) insertarBloque(value);
       else if (cmd === 'patron') enterMaster();
       else if (cmd === 'tamano') setSlideSize(value);
-      else if (cmd === 'presentar') startPresentation(value === 'moderador', value === 'cast');
+      else if (cmd === 'presentar') startPresentation(value);
+      else if (cmd === 'formatPainter') alternarPincel();
+      else if (cmd === 'objeto') setBottom((b) => (b === 'object' ? null : 'object'));
       else if (cmd === 'grafico') addChartBox();
       else if (cmd === 'imagen' && value) addImageBox(value);
       else if (cmd === 'media' && value) addMediaBox(value);
@@ -4786,7 +5565,10 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       else if (action === 'notas') a.setBottom((b) => (b === 'notes' ? null : 'notes'));
       else if (action === 'tema' && value !== undefined) a.setTheme(value);
       else if (action === 'fondo' && value !== undefined) a.setSlideBg(value);
-      else if (action === 'transicion' && value) a.setTransition(value as SlideTransition);
+      else if (action === 'imagenFondo') {
+        if (value === 'elegir') fondoRef.current?.click();
+        else a.setSlideBgImage(undefined);
+      } else if (action === 'transicion' && value) a.setTransition(value as SlideTransition);
     };
     registrarComandosDeDiapos(run);
     registrarAccionesMovilDeDiapos(runMobile);
@@ -4795,6 +5577,119 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       if (esManejadorMovilDeDiapos(runMobile)) registrarAccionesMovilDeDiapos(null);
     };
   }, [commandActionsRef]);
+
+  /* ----- buscar y reemplazar (buscar.ts) -----
+   * El panel pide y el lienzo enseña: va a la diapositiva, elige la caja —o abre las notas—
+   * y resalta las letras. Lo reemplazado es un paso de deshacer, sean una o quinientas. */
+  const buscarRef = useRef<{ q: string; opts: MatchOptions; hallazgos: Hallazgo[] }>({
+    q: '',
+    opts: {},
+    hallazgos: [],
+  });
+  /** El hallazgo a la vista; null sin búsqueda. */
+  const [hallado, setHallado] = useState<{ de: Hallazgo[]; i: number } | null>(null);
+  const buscarAhora = (): Hallazgo[] =>
+    buscarEnDiapos(stateRef.current.model.slides, buscarRef.current.q, buscarRef.current.opts);
+  const irAHallazgo = (i: number): void => {
+    const h = buscarRef.current.hallazgos[i];
+    if (!h) return;
+    if (stateRef.current.editingMaster) exitMaster();
+    setActive(h.slide);
+    setEditBox(null);
+    setSelBox(h.box ?? null);
+    setSelConn(null);
+    if (h.box === undefined) setBottom('notes');
+    setHallado({ de: buscarRef.current.hallazgos, i });
+  };
+  /** Los que se pueden cambiar: lo bloqueado se queda como está para quien no puede. */
+  const cambiables = (hallazgos: readonly Hallazgo[]): Hallazgo[] => {
+    const m = stateRef.current.model;
+    if (!m.protect || esPropietario() || claveRef.current !== '') return [...hallazgos];
+    return hallazgos.filter(
+      (h) =>
+        !diapoBloqueada(m, m.slides[h.slide]?.id ?? '') &&
+        !(h.box !== undefined && cajaBloqueada(m, h.box)),
+    );
+  };
+  const avisarBloqueados = (): void =>
+    void notify({ tone: 'warning', title: t('slides.find.locked') });
+  const buscarAccionesRef = useUltimo({
+    find: (q: string, opts: MatchOptions): number => {
+      buscarRef.current = { q, opts, hallazgos: [] };
+      const hallazgos = buscarAhora();
+      buscarRef.current.hallazgos = hallazgos;
+      setHallado(hallazgos.length > 0 ? { de: hallazgos, i: 0 } : null);
+      return hallazgos.length;
+    },
+    goTo: irAHallazgo,
+    where: (i: number): string => {
+      const h = buscarRef.current.hallazgos[i];
+      if (!h) return '';
+      const n = t('slides.number', { n: h.slide + 1 });
+      return h.box === undefined ? `${n} · ${t('slides.notes')}` : n;
+    },
+    replace: (i: number, por: string): number => {
+      const st = buscarRef.current;
+      const frescos = buscarAhora();
+      const h = frescos[i];
+      const vieja = !mismoHallazgo(h, st.hallazgos[i]);
+      st.hallazgos = frescos;
+      // No se escribe con una búsqueda vieja: primero se enseña la nueva.
+      if (stateRef.current.ctx.soloLectura || vieja || !h) return 0;
+      if (cambiables([h]).length === 0) {
+        avisarBloqueados();
+        return (i + 1) % frescos.length;
+      }
+      const { slides } = stateRef.current.model;
+      const orden = ordenDeLugares(slides);
+      apply({ slides: reemplazarEnDiapos(slides, [h], por) });
+      st.hallazgos = buscarAhora();
+      return siguienteHallazgo(st.hallazgos, h, por.length, orden);
+    },
+    replaceAll: (por: string): void => {
+      const st = buscarRef.current;
+      const todos = buscarAhora();
+      const suyos = cambiables(todos);
+      if (stateRef.current.ctx.soloLectura) return;
+      if (suyos.length > 0)
+        apply({ slides: reemplazarEnDiapos(stateRef.current.model.slides, suyos, por) });
+      if (suyos.length < todos.length) avisarBloqueados();
+      st.hallazgos = buscarAhora();
+    },
+  });
+  useEffect(() => {
+    setSearchTarget({
+      find: (q, opts) => buscarAccionesRef.current.find(q, opts),
+      count: () => buscarRef.current.hallazgos.length,
+      goTo: (i) => buscarAccionesRef.current.goTo(i),
+      where: (i) => buscarAccionesRef.current.where(i),
+      replace: (i, por) => buscarAccionesRef.current.replace(i, por),
+      replaceAll: (por) => buscarAccionesRef.current.replaceAll(por),
+      editable: () => !stateRef.current.ctx.soloLectura,
+    });
+    return () => setSearchTarget(null);
+  }, [buscarAccionesRef, stateRef]);
+  /* El resaltado va por la API del navegador y no en el HTML, que es el modelo. */
+  useEffect(() => {
+    const rango = (h: Hallazgo): Range[] => {
+      const el =
+        h.slide === active && h.box !== undefined && h.item === undefined
+          ? stageRef.current?.querySelector<HTMLElement>(`[data-slidebox="${h.box}"]`)
+          : null;
+      const r = el && rangoEn(el, h.desde, h.hasta);
+      return r ? [r] : [];
+    };
+    const actual = hallado?.de[hallado.i];
+    setEditorHighlight('sytue-search', hallado?.de.flatMap(rango) ?? []);
+    setEditorHighlight('sytue-search-active', actual ? rango(actual) : []);
+  }, [hallado, active, model]);
+  useEffect(
+    () => () => {
+      setEditorHighlight('sytue-search', []);
+      setEditorHighlight('sytue-search-active', []);
+    },
+    [],
+  );
 
   /* ----- medición del hueco del escenario ----- */
 
@@ -4876,8 +5771,12 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         });
       }
     }
+    inicioGestoRef.current = null; // el gesto a medias era sobre lo de antes
+    // Con un cambio de otra persona se sigue en la diapositiva en que se estaba.
+    const { model: antes, active: estaba } = stateRef.current;
+    const sigue = next.slides.findIndex((s) => s.id === antes.slides[estaba]?.id);
     setModel(next);
-    setActive(0);
+    setActive(Math.max(0, sigue));
     setSelBox(null);
     setSelConn(null);
     setEditBox(null);
@@ -4885,7 +5784,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setEditingLayout(null);
     // `t` entra por el modelo vacío, que ahora nombra la primera diapositiva en
     // el idioma de la sesión.
-  }, [ctx.contentEpoch, t, loadRef]);
+  }, [ctx.contentEpoch, t, loadRef, stateRef]);
 
   /* ----- estadísticas (§7.2) y limpieza del root de exec ----- */
 
@@ -4897,6 +5796,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   useEffect(() => () => setEditorRoot(null), []);
 
   const slideOrderPanel = useRef<HTMLDivElement>(null);
+  // La mini-barra de insertar se desliza en una ventana estrecha: lo que no cabe lo dice
+  // el difuminado de la casa (lib/scrollX), y no un botón cortado a tijera en el canto.
+  const miniBarra = useScrollRestante<HTMLDivElement>();
   const slideOrder = useListReorder({
     ids: model.slides.map((s) => s.id),
     container: () => slideOrderPanel.current,
@@ -5089,8 +5991,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     if (!dragRef.current) return;
     dragRef.current = null;
     setGuias([]);
-    // Un único commit al soltar (el autosave ya viene con debounce).
-    stateRef.current.ctx.onContentInput(JSON.stringify(stateRef.current.model));
+    // Un único commit al soltar (el autosave ya viene con debounce), y un único paso.
+    consolidar(stateRef.current.model);
   };
 
   /* ----- edición de texto en cajas ----- */
@@ -5117,9 +6019,51 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    * el commit y las miniaturas se refrescan entonces. */
   const commitBoxHtml = (boxId: string, el: HTMLElement): void => {
     const b = findEditBox(boxId);
-    if (!b || b.html === el.innerHTML) return;
+    if (!b || !textoPendiente(b, el)) return;
     patchBox(boxId, { html: el.innerHTML }, true);
   };
+
+  /* El deshacer de la cabecera y de los atajos: el de la presentación, salvo mientras se
+   * escribe en una caja algo que aún no se ha guardado (ese es del navegador). */
+  const escribiendo = (): boolean => {
+    const el = document.activeElement as HTMLElement | null;
+    const id = el?.dataset['slidebox'];
+    const b = id === undefined || !stageRef.current?.contains(el) ? undefined : findEditBox(id);
+    return !!el && !!b && textoPendiente(b, el);
+  };
+  const deshacerRef = useUltimo({ moverHistorial, escribiendo, presenting });
+  useEffect(() => {
+    setDeshacerPropio({
+      suyo: () => !deshacerRef.current.escribiendo(),
+      puede: (adelante) => puedeMover(historialRef.current, adelante),
+      mover: (adelante) => deshacerRef.current.moverHistorial(adelante),
+    });
+    /* En la ventana y no en el escenario: tras usar la cinta, el carril o un panel el foco
+     * se queda allí, y Ctrl+Z tiene que seguir valiendo. Un campo de texto tiene el suyo. */
+    const alPulsar = (e: KeyboardEvent): void => {
+      const adelante = teclaDeshacer(e);
+      const en = e.target as HTMLElement | null;
+      if (adelante === null || e.defaultPrevented || deshacerRef.current.presenting !== null)
+        return;
+      const campo = en?.closest?.('input, textarea, select, [contenteditable="true"]');
+      const caja = campo as HTMLElement | null | undefined;
+      if (caja && !caja.dataset['slidebox']) return;
+      if (en?.closest?.('[role="dialog"]')) return;
+      if (deshacerRef.current.escribiendo()) {
+        // Las herramientas de tabla tocan el DOM a mano: el navegador no las sabe deshacer.
+        if (caja && moverHistoria(caja, adelante)) e.preventDefault();
+        return;
+      }
+      if (!puedeMover(historialRef.current, adelante)) return;
+      e.preventDefault();
+      deshacerRef.current.moverHistorial(adelante);
+    };
+    window.addEventListener('keydown', alPulsar);
+    return () => {
+      window.removeEventListener('keydown', alPulsar);
+      setDeshacerPropio(null);
+    };
+  }, [deshacerRef]);
 
   const onStageFocusIn = (e: FocusEvent): void => {
     const el = e.target as HTMLElement;
@@ -5188,7 +6132,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       startEditBox(selBox); // solo texto: imagen/forma no tienen modo edición
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      selectOnly(null);
+      if (pincel) setPincel(null);
+      else selectOnly(null);
     } else if (b && e.key.startsWith('Arrow')) {
       e.preventDefault();
       const dx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -5196,7 +6141,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       if (e.shiftKey) {
         // Redimensiona solo el primario (sin escalado de grupo, como el arrastre).
         const dim = calcularRedimension(b, dx, dy, 4, 100);
-        patchBox(selBox, { w: dim.w, h: dim.h }, true);
+        patchBox(selBox, { w: dim.w, h: dim.h }, true, `medida:${selBox}`);
       } else {
         nudgeSet(effSelIds(), dx, dy); // mueve la selección efectiva como bloque
       }
@@ -5273,6 +6218,21 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   return (
     <div class="flex h-full min-h-0 flex-1 max-md:flex-col-reverse">
       <style>{BOX_CSS}</style>
+      {/* El selector de la imagen de fondo: lo abren la barra de la diapositiva, el panel de
+          ajustes y la hoja del teléfono. */}
+      <input
+        ref={fondoRef}
+        type="file"
+        accept="image/*"
+        class="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (f) leerImagen(f, setSlideBgImage);
+        }}
+      />
 
       {/* Carril de miniaturas (§7.2): 16:9 escaladas 128/960, activa con anillo de acento.
           En escritorio va a la izquierda; en móvil (<768px) baja a tira horizontal inferior
@@ -5431,8 +6391,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             herramientas viven en las hojas inferiores de Formato/Insertar, dejando el
             escenario de la diapositiva limpio y centrado sobre el lienzo. */}
         <div
+          ref={miniBarra.ref}
           data-scroll-x
-          class="border-border bg-surface flex h-9 shrink-0 items-center justify-center-safe gap-1 overflow-x-auto border-b px-1 *:shrink-0 max-md:hidden pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]"
+          class={`border-border bg-surface flex h-9 shrink-0 items-center justify-center-safe gap-1 overflow-x-auto border-b px-1 *:shrink-0 max-md:hidden pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)] ${mascaraScrollX(miniBarra.antes, miniBarra.queda) || ''}`}
         >
           <RibbonButton icon="textBox" label={t('slides.textBox')} onAction={addTextBox} />
           {!editingLayout && (
@@ -5446,6 +6407,12 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             />
           )}
           <div aria-hidden="true" class="bg-border mx-1 h-5 w-px" />
+          <RibbonButton
+            icon="objectStyle"
+            label={t('slides.object.format')}
+            active={bottom === 'object'}
+            onAction={() => setBottom((b) => (b === 'object' ? null : 'object'))}
+          />
           {!editingMaster && (
             <>
               <RibbonButton
@@ -5490,6 +6457,11 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 color={slide.bg ?? 'transparent'}
                 palette={SLIDE_BG_PALETTE}
                 onPick={setSlideBg}
+              />
+              <ImagenDeFondo
+                puesta={slide.bgImage !== undefined}
+                onElegir={() => fondoRef.current?.click()}
+                onQuitar={() => setSlideBgImage(undefined)}
               />
               <RibbonSelect
                 label={t('slides.transition')}
@@ -5565,12 +6537,15 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               <div aria-hidden="true" class="bg-border mx-1 h-5 w-px" />
               <RibbonSelect
                 label={t('chart.type')}
-                width={92}
-                value={selChart.chart!.type}
+                width={148}
+                value={claseDeGrafico(selChart.chart!)}
                 options={chartTypeOptions(t)}
                 onSelect={(v) => {
-                  if (CHART_TYPES.has(v as SlideChartType))
-                    patchChart(selChart.id, { type: v as SlideChartType });
+                  if (CHART_TYPES.has(v as ClaseGrafico))
+                    patchChart(selChart.id, {
+                      variant: undefined,
+                      ...tipoDeClase(v as ClaseGrafico),
+                    });
                 }}
               />
               <RibbonButton
@@ -5739,6 +6714,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 height: `${sh}px`,
                 transform: `scale(${scale})`,
                 boxShadow: 'var(--editor-page-shadow, none)',
+                ...(pincel ? { cursor: 'copy' } : {}),
               }}
               onKeyDown={onStageKeyDown}
               onFocusIn={onStageFocusIn}
@@ -6078,6 +7054,21 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               <span class="text-text text-xs font-semibold">{t('slides.animations')}</span>
               <span class="sytue-meta-dense">{t('slides.anim.legend')}</span>
             </div>
+            <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 pt-1">
+              <CampoSegundos
+                label={t('slides.transition.duration')}
+                valor={transicionMsDe(slide)}
+                max={TRANSICION_MAX}
+                disabled={!slide.transition || slide.transition === 'none'}
+                onChange={(ms) => setSlideTime('transitionMs', ms)}
+              />
+              <CampoSegundos
+                label={t('slides.advance')}
+                valor={slide.advance === undefined ? undefined : slide.advance * 1000}
+                max={AVANCE_MAX * 1000}
+                onChange={(ms) => setSlideTime('advance', ms === undefined ? undefined : ms / 1000)}
+              />
+            </div>
 
             {/* Añadir un efecto a la caja seleccionada: categoría → efecto. */}
             {selBox && boxById.has(selBox) ? (
@@ -6195,6 +7186,21 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                           </option>
                         ))}
                       </select>
+                      <CampoSegundos
+                        label={t('slides.anim.duration')}
+                        aria={t('slides.anim.durationOf', { label })}
+                        valor={duracionDe(p.anim)}
+                        max={DUR_MAX}
+                        disabled={p.anim.type === 'appear' || p.anim.type === 'disappear'}
+                        onChange={(ms) => setAnimTime(p.boxId, p.index, 'dur', ms)}
+                      />
+                      <CampoSegundos
+                        label={t('slides.anim.delay')}
+                        aria={t('slides.anim.delayOf', { label })}
+                        valor={retardoDe(p.anim) || undefined}
+                        max={DUR_MAX}
+                        onChange={(ms) => setAnimTime(p.boxId, p.index, 'delay', ms)}
+                      />
                       <button
                         type="button"
                         class={`text-text-muted hover:bg-selected inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm disabled:opacity-30 ${FOCUS_RING}`}
@@ -6234,11 +7240,15 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
         {bottom === 'chart' &&
           (selChart ? (
-            <div class="border-border bg-surface flex max-h-44 shrink-0 flex-col border-t">
+            <div class="border-border bg-surface flex max-h-60 shrink-0 flex-col border-t">
               <div class="flex items-center justify-between px-3 pt-1.5">
                 <span class="text-text text-xs font-semibold">{t('slides.chartData')}</span>
                 <span class="sytue-meta-dense">{t('slides.chart.hint')}</span>
               </div>
+              <AspectoDelGrafico
+                chart={selChart.chart!}
+                onChange={(patch) => patchChart(selChart.id, patch)}
+              />
               <div class="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-2">
                 <table class="border-collapse">
                   <tbody>
@@ -6325,6 +7335,22 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               <p class="sytue-meta">{t('slides.chart.pick')}</p>
             </div>
           ))}
+
+        {bottom === 'object' && (
+          <ObjetoPanel
+            box={selConnObj ? null : selBoxObj}
+            conn={selConnObj}
+            conEnlace={!editingMaster}
+            onChange={cambiarAspecto}
+            onFlip={(eje) => organize(`flip-${eje}`)}
+            onCrop={(crop) => {
+              if (selBoxObj) recortarImagen(selBoxObj.id, crop);
+            }}
+            onReplace={(f) => {
+              if (selBoxObj) leerImagen(f, (src) => reemplazarImagen(selBoxObj.id, src));
+            }}
+          />
+        )}
 
         {bottom === 'subs' &&
           (selBoxObj?.kind === 'media' ? (
@@ -6500,6 +7526,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           presenter={presentMod}
           onExit={exitPresentation}
           {...(castAvisar ? { onSlide: castAvisar } : {})}
+          {...(ensayando ? { onRehearsed: (ms) => void guardarEnsayo(ms) } : {})}
         />
       )}
       {castOpen && (

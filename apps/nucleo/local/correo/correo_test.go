@@ -338,8 +338,19 @@ func TestDeExtremoAExtremo(t *testing.T) {
 	if n, _ := si.cuantos(t, "Trash"); n != 1 {
 		t.Fatalf("Papelera del servidor: %d", n)
 	}
-	if tr, _, _ := b.Messages(ctx, "rol:trash", "", 50); len(tr) != 1 {
+	tr, _, _ := b.Messages(ctx, "rol:trash", "", 50)
+	if len(tr) != 1 {
 		t.Fatalf("Papelera local: %d", len(tr))
+	}
+	// Vaciarla: también en el servidor, y uno que ya no estaba no es un fallo.
+	if n, err := b.DeleteMany(ctx, []string{tr[0].ID, tr[0].ID}); n != 2 || err != nil {
+		t.Fatalf("vaciar: %d %v", n, err)
+	}
+	if err := b.Sincronizar(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := si.cuantos(t, "Trash"); n != 0 {
+		t.Fatalf("Papelera del servidor tras vaciar: %d", n)
 	}
 
 	// Enviar: sale por SMTP, queda en Enviados y se sube con APPEND una sola vez.

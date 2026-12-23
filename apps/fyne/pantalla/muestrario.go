@@ -346,8 +346,10 @@ func seccionAsistente(tema.Variante) (fyne.CanvasObject, func(fyne.Canvas)) {
 
 func seccionAvisos(tema.Variante) (fyne.CanvasObject, func(fyne.Canvas)) {
 	const w = 360
+	// Cada tarjeta llena su celda y mide su alto a 360: con el ancho fijo, la segunda
+	// columna acababa 12 px antes que la franja de solo lectura de debajo.
 	aviso := func(t ui.TonoAviso, titulo, descripcion string) fyne.CanvasObject {
-		return ancho(w, ui.NuevoAviso(t, titulo, descripcion))
+		return ui.AlAnchoFluido(w, ui.NuevoAviso(t, titulo, descripcion))
 	}
 	pila := ui.NuevaPilaAvisos()
 	return columna(tema.Espacio(3),

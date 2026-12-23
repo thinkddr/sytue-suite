@@ -140,6 +140,18 @@ function luminance(hex: string): number {
   return 0.2126 * lin((v >> 16) & 255) + 0.7152 * lin((v >> 8) & 255) + 0.0722 * lin(v & 255);
 }
 
+/** La tinta del texto de una diapositiva con fondo PROPIO: la del tema si se lee
+ *  (LOW_CONTRAST); si no, y el fondo del tema se lee mejor, el fondo del tema: el par se
+ *  invierte, como el overrideClrMapping de PowerPoint. Quien elige un fondo claro en Carbón
+ *  ve el texto en negro y no blanco sobre azul claro. Lo que no es un color `#RRGGBB` no se
+ *  mide y deja la del tema. Es `TintaSobreFondoPropio` del modelo (exportación, miniatura y
+ *  la app nativa). */
+export function inkOver(slideBg: string, themeBg: string, ink: string): string {
+  if (!normalizeHex(slideBg) || !normalizeHex(themeBg) || !normalizeHex(ink)) return ink;
+  const conTinta = contrastRatio(ink, slideBg);
+  return conTinta < LOW_CONTRAST && contrastRatio(themeBg, slideBg) > conTinta ? themeBg : ink;
+}
+
 /** Razón de contraste WCAG entre dos colores `#RRGGBB` (1 a 21); 1 si alguno no lo es. */
 export function contrastRatio(a: string, b: string): number {
   const x = normalizeHex(a);

@@ -270,11 +270,12 @@ func CatalogHeads(scope Scope, entries []RecordEntry) ([]ObjectVersion, error) {
 	if err != nil {
 		return nil, err
 	}
-	return headsOf(history), nil
+	return HeadsOf(history), nil
 }
 
-// headsOf son las puntas de una historia de CatalogHistory, con sus mismas versiones.
-func headsOf(history []ObjectVersion) []ObjectVersion {
+// HeadsOf son las puntas de una historia de CatalogHistory, con sus mismas versiones.
+// Comparten memoria con ella.
+func HeadsOf(history []ObjectVersion) []ObjectVersion {
 	parents := map[Reference]bool{}
 	for _, version := range history {
 		for _, parent := range version.Commit.Parents {
@@ -294,4 +295,27 @@ func headsOf(history []ObjectVersion) []ObjectVersion {
 		return strings.Compare(a.Reference.EventID, b.Reference.EventID)
 	})
 	return heads
+}
+
+// DeletedWins deja, de cada objeto que tenga una cabeza `deleted`, solo esa: lo que se
+// eliminó del todo no vuelve porque otro dispositivo lo cambiara a la vez, ni es un
+// conflicto que resolver, que su contenido ya no está. Las demás cabezas quedan igual y
+// en su orden.
+func DeletedWins(heads []ObjectVersion) []ObjectVersion {
+	deleted := map[string]Reference{}
+	for _, head := range heads {
+		if _, seen := deleted[head.ObjectID]; !seen && head.Commit.State == "deleted" {
+			deleted[head.ObjectID] = head.Reference
+		}
+	}
+	if len(deleted) == 0 {
+		return heads
+	}
+	out := make([]ObjectVersion, 0, len(heads))
+	for _, head := range heads {
+		if ref, gone := deleted[head.ObjectID]; !gone || ref == head.Reference {
+			out = append(out, head)
+		}
+	}
+	return out
 }

@@ -88,7 +88,7 @@ func previaCifrada(ctx context.Context, g *galeriacifrada.Galeria, f api.File) (
 	if err != nil {
 		return nil, err
 	}
-	return miniatura.Reducir(img, LadoPreviaCifrada), nil
+	return nrgba(miniatura.Reducir(img, LadoPreviaCifrada)), nil
 }
 
 // guardarEdicionCifrada guarda la receta como versión nueva cifrada. Al volver, el

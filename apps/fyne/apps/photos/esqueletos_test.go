@@ -89,7 +89,7 @@ func TestLaRuedaQuedaParaLasPaginasSiguientes(t *testing.T) {
 	var ocupados []*ui.BloquesEsqueleto
 	var ruedas int
 	fyne.DoAndWait(func() {
-		ocupados, ruedas = buscarCarga(PantallaGaleria(v, Galeria{Grupos: PorMes(fotos, v.T), Cargando: true}))
+		ocupados, ruedas = buscarCarga(PantallaGaleria(v, Galeria{Grupos: Agrupar(fotos, AgruparMes, v.T), Cargando: true}))
 	})
 	if len(ocupados) != 0 || ruedas != 1 {
 		t.Errorf("con fotos y otra página en camino: %d esqueletos y %d ruedas; tiene que ser 0 y 1", len(ocupados), ruedas)

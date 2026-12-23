@@ -22,6 +22,13 @@ type xfKey struct {
 	ajustarTexto bool
 	// protección de celda: desbloqueada (locked="0") y con la fórmula oculta
 	desbloqueada, oculta bool
+	giro, sangria        int
+	reducir              bool
+}
+
+// alinea dice si el estilo lleva `<alignment>`.
+func (k xfKey) alinea() bool {
+	return k.horiz != "" || k.vert != "" || k.ajustarTexto || k.giro != 0 || k.sangria > 0 || k.reducir
 }
 
 // xlsxStyles es el registro de `xl/styles.xml`: cada fuente, relleno, borde, formato de
@@ -163,6 +170,10 @@ func (x *xlsxStyles) xfFor(c cellVal) int {
 	k.vert = map[string]string{"top": "top", "middle": "center", "bottom": "bottom"}[c.estilo.Valign]
 	k.ajustarTexto = c.estilo.Wrap
 	k.desbloqueada, k.oculta = c.estilo.desbloqueada(), c.estilo.Hidden
+	k.giro, k.reducir = giroXlsx(c.estilo.Rot), c.estilo.Shrink
+	if k.sangria = min(max(c.estilo.Indent, 0), maxSangria); k.sangria > 0 && k.horiz == "" {
+		k.horiz = "left" // Excel solo sangra una alineación explícita
+	}
 	if i, ok := x.xfIdx[k]; ok {
 		return i
 	}
@@ -222,7 +233,7 @@ func (x *xlsxStyles) xml() string {
 		if k.border != 0 {
 			b.WriteString(` applyBorder="1"`)
 		}
-		alinea := k.horiz != "" || k.vert != "" || k.ajustarTexto
+		alinea := k.alinea()
 		protege := k.desbloqueada || k.oculta
 		if !alinea && !protege {
 			b.WriteString(`/>`)
@@ -245,6 +256,15 @@ func (x *xlsxStyles) xml() string {
 			}
 			if k.ajustarTexto {
 				b.WriteString(` wrapText="1"`)
+			}
+			if k.giro != 0 {
+				b.WriteString(` textRotation="` + strconv.Itoa(k.giro) + `"`)
+			}
+			if k.sangria > 0 {
+				b.WriteString(` indent="` + strconv.Itoa(k.sangria) + `"`)
+			}
+			if k.reducir {
+				b.WriteString(` shrinkToFit="1"`)
 			}
 			b.WriteString(`/>`)
 		}
@@ -370,6 +390,23 @@ func reglaXlsx(r condRule, rg rango, prio int, st *xlsxStyles) string {
 			return ""
 		}
 		return `<cfRule type="` + map[string]string{"dup": "duplicateValues", "unique": "uniqueValues"}[r.Kind] + `"` + d + p + `/>`
+	case "above", "below":
+		d, ok := conRelleno()
+		if !ok {
+			return ""
+		}
+		bajo := ""
+		if r.Kind == "below" {
+			bajo = ` aboveAverage="0"`
+		}
+		return `<cfRule type="aboveAverage"` + d + p + bajo + `/>`
+	case "date":
+		d, ok := conRelleno()
+		f := formulaPeriodo(r.Value, celda)
+		if !ok || f == "" {
+			return ""
+		}
+		return `<cfRule type="timePeriod"` + d + p + ` timePeriod="` + r.Value + `"><formula>` + xmlEscape(f) + `</formula></cfRule>`
 	case "dataBar":
 		col := colorHex(r.Color)
 		if col == "" {
@@ -415,11 +452,24 @@ func validacionXlsx(v dataValidation, rg rango) string {
 	if e := strings.TrimSpace(v.Error); e != "" {
 		attrs += ` error="` + xmlEscape(truncarRunas(e, 255)) + `"`
 	}
+	if e := strings.TrimSpace(v.PromptTitle); e != "" {
+		attrs += ` promptTitle="` + xmlEscape(truncarRunas(e, maxTituloMensaje)) + `"`
+	}
+	if e := strings.TrimSpace(v.Prompt); e != "" {
+		attrs += ` prompt="` + xmlEscape(truncarRunas(e, 255)) + `"`
+	}
 	sqref := ` sqref="` + rg.a1() + `"`
 	var f1, f2, tipo, op string
 	switch v.Type {
+	case "checkbox":
+		// Excel no tiene un tipo «casilla» en las validaciones: sale como la lista de los dos
+		// valores, que es lo que se reconoce al volver.
+		tipo, f1 = "list", `"TRUE,FALSE"`
 	case "", "list":
 		tipo = "list"
+		if f1 = strings.TrimPrefix(strings.TrimSpace(v.Formula), "="); f1 != "" {
+			break // la lista sale de un rango o de un nombre
+		}
 		lit := ""
 		for _, val := range v.Values {
 			val = strings.ReplaceAll(val, `"`, `""`)
@@ -471,6 +521,29 @@ func validacionXlsx(v dataValidation, rg rango) string {
 		x += `<formula2>` + xmlEscape(f2) + `</formula2>`
 	}
 	return x + `</dataValidation>`
+}
+
+// maxTituloMensaje es lo que admite Excel en el título de un mensaje de entrada.
+const maxTituloMensaje = 32
+
+// periodos son los de una regla por fechas: los nombres de OOXML (ST_TimePeriod), que son los
+// que guarda el editor, con su fórmula («@» es la celda) y su nombre en el calcext de ODF. La
+// semana empieza en lunes, como en el editor.
+var periodos = map[string]struct{ formula, ods string }{
+	"today":     {"FLOOR(@,1)=TODAY()", "today"},
+	"yesterday": {"FLOOR(@,1)=TODAY()-1", "yesterday"},
+	"tomorrow":  {"FLOOR(@,1)=TODAY()+1", "tomorrow"},
+	"last7Days": {"AND(TODAY()-FLOOR(@,1)<=6,FLOOR(@,1)<=TODAY())", "last-7-days"},
+	"lastWeek":  {"AND(TODAY()-FLOOR(@,1)>=WEEKDAY(TODAY(),2),TODAY()-FLOOR(@,1)<WEEKDAY(TODAY(),2)+7)", "last-week"},
+	"thisWeek":  {"AND(TODAY()-FLOOR(@,1)<=WEEKDAY(TODAY(),2)-1,FLOOR(@,1)-TODAY()<=7-WEEKDAY(TODAY(),2))", "this-week"},
+	"nextWeek":  {"AND(FLOOR(@,1)-TODAY()>7-WEEKDAY(TODAY(),2),FLOOR(@,1)-TODAY()<=14-WEEKDAY(TODAY(),2))", "next-week"},
+	"lastMonth": {"AND(MONTH(@)=MONTH(EDATE(TODAY(),-1)),YEAR(@)=YEAR(EDATE(TODAY(),-1)))", "last-month"},
+	"thisMonth": {"AND(MONTH(@)=MONTH(TODAY()),YEAR(@)=YEAR(TODAY()))", "this-month"},
+	"nextMonth": {"AND(MONTH(@)=MONTH(EDATE(TODAY(),1)),YEAR(@)=YEAR(EDATE(TODAY(),1)))", "next-month"},
+}
+
+func formulaPeriodo(periodo, celda string) string {
+	return strings.ReplaceAll(periodos[periodo].formula, "@", celda)
 }
 
 // operandoValidacion es un operando del editor como número de la fórmula: un día es su

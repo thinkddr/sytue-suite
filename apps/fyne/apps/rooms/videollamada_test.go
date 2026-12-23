@@ -749,3 +749,27 @@ func absf(x float32) float32 {
 	}
 	return x
 }
+
+// TestSolaEnLaLlamadaNoHayNadaQueFijar: fijar es elegir a quién ver en grande, y sin
+// nadie más no hay a quién. En el teléfono «Fijar» sale siempre (no hay «pasar por
+// encima»), y con la sala vacía quedaba debajo del aviso «Todavía no hay nadie más
+// aquí», asomando por su esquina. VideoRoom.tsx tampoco lo pinta (`sePuedeFijar`).
+//
+// Visto en ROJO el 2026-12-22: sola y en el teléfono, VeFijar era cierto.
+func TestSolaEnLaLlamadaNoHayNadaQueFijar(t *testing.T) {
+	defer ui.TactilDePrueba(true)()
+	en := &enCursoFalsa{ps: []llamada.Participante{{Identidad: "yo", Nombre: "Yo", Yo: true}}}
+	v := NuevaVistaLlamada(traductor(t), "Guardia", en, true)
+	w := test.NewTempWindow(t, v)
+	w.Resize(fyne.NewSize(390, 844))
+	if v.teselas[0].VeFijar() {
+		t.Error("sola en la llamada sale «Fijar», y no hay a quién")
+	}
+	en.ps = append(en.ps, llamada.Participante{Identidad: "ana", Nombre: "Ana"})
+	v.Refresh()
+	for _, ts := range v.teselas {
+		if !ts.VeFijar() {
+			t.Errorf("con Ana dentro, la tesela de %q no deja fijar en el teléfono", ts.Nombre)
+		}
+	}
+}

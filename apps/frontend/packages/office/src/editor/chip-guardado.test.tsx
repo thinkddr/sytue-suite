@@ -143,3 +143,42 @@ test('el título de la cabecera se corta con puntos suspensivos', () => {
   expect(titulo).not.toBeNull();
   expect(titulo!.className).toContain('text-ellipsis');
 });
+
+/* Entre 768 y 1023 px la cabecera no cabe con los rótulos largos: en alemán, «Aus dem
+   Dokument anrufen» (~200 px) y «Herunterladen» la sacaban de la pantalla 21 px en un
+   iPad mini y 10 px en un Galaxy S24 apaisado (barrido móvil de producción del
+   21-12-2026). Por debajo de `lg` quedan el icono y el título; el rótulo sigue para el
+   lector de pantalla. happy-dom no maqueta: se comprueban las clases que lo hacen. */
+test('entre md y lg, Llamar y Descargar se quedan en icono sin perder el nombre', async () => {
+  globalThis.fetch = (() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ available: true, active: true, participants: [{ sub: 'a' }] })),
+    )) as unknown as typeof fetch;
+  const llamadas = { versiones: 0, guardar: 0 };
+  const ctx = { ...ctxDe('saved', 'online', llamadas), t: docsT('de'), locale: 'de' };
+  document.body.innerHTML = '';
+  render(<EditorHeader ctx={ctx as unknown as EditorContext} />, document.body);
+  /* El sondeo sale de un useEffect, que Preact deja para después del siguiente
+     fotograma (requestAnimationFrame en happy-dom): dos vueltas de setTimeout(0) no
+     bastaban siempre y el CI lo vio en rojo una vez (21-12-2026). Se espera a la
+     respuesta, con tope. */
+  const botonLlamar = (): Element | undefined =>
+    [...document.querySelectorAll('header button')].find((b) =>
+      b.getAttribute('title')?.startsWith(docsT('de')('call.join')),
+    );
+  for (let i = 0; i < 200 && !botonLlamar(); i++) await new Promise((r) => setTimeout(r, 5));
+  const botones = [...document.querySelectorAll('header button')];
+  const llamar = botonLlamar();
+  expect(llamar).toBeDefined();
+  expect(llamar!.querySelector('svg')).not.toBeNull();
+  const rotulo = [...llamar!.querySelectorAll('span')].find((s) =>
+    s.textContent?.startsWith(docsT('de')('call.join')),
+  );
+  expect(rotulo?.className.split(/\s+/)).toContain('max-lg:sr-only');
+  const descargar = botones.find((b) => b.getAttribute('title') === docsT('de')('header.download'));
+  expect(descargar).toBeDefined();
+  const rotuloDescarga = [...descargar!.querySelectorAll('span')].find(
+    (s) => s.textContent === docsT('de')('header.download'),
+  );
+  expect(rotuloDescarga?.className.split(/\s+/)).toContain('max-lg:sr-only');
+});

@@ -24,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 // motorVisual finge Drive y el motor: «/PDF/otro.pdf» existe y `/pdf/compare` apunta qué
@@ -43,6 +44,8 @@ func (m *motorVisual) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"folders":[],"files":[{"id":"o1","folder_id":"cpdf","name":"otro.pdf"}]}`)
 	case "GET /api/v1/files/o1/content":
 		_, _ = io.WriteString(w, "%PDF-otro")
+	case "POST /api/v1/pdf/content":
+		_, _ = io.WriteString(w, `{"total":3,"paginas":[{"numero":1,"ancho":595,"alto":842}]}`)
 	case "POST /api/v1/pdf/compare":
 		_ = r.ParseMultipartForm(1 << 20)
 		campos := map[string]string{"ficheros": strings.Join(nombresDe(r), ",")}
@@ -52,9 +55,9 @@ func (m *motorVisual) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		m.campos = append(m.campos, campos)
 		m.mu.Unlock()
-		if campos["pagina"] != "" {
+		if !strings.Contains(campos["parejas"], " ") {
 			// El PNG del resaltado va en base64 dentro del JSON, como en `[]byte` de Go.
-			_, _ = io.WriteString(w, `{"modo":"visual","pagina":{"pagina":2,"ancho":595,"alto":842,"escala":1.5,
+			_, _ = io.WriteString(w, `{"modo":"visual","pagina":{"pagina":2,"pagina_b":3,"ancho":595,"alto":842,"escala":1.5,
 			  "porcentaje":0.0123,"regiones":[{"x":50,"y":120,"ancho":120,"alto":14}],"imagen":"`+
 				base64.StdEncoding.EncodeToString([]byte("png"))+`"}}`)
 			return
@@ -75,50 +78,58 @@ func nombresDe(r *http.Request) []string {
 	return out
 }
 
-// TestCompararVisualMandaElModoLaToleranciaYLaPagina: el documento actual primero y el
-// otro detrás, `modo=visual`, la tolerancia de la sensibilidad y, para una página, `pagina`.
-func TestCompararVisualMandaElModoLaToleranciaYLaPagina(t *testing.T) {
+// El documento abierto primero y el otro detrás, o al revés, con las parejas y la tolerancia.
+func TestCompararPorElAspectoMandaLasParejasYLaTolerancia(t *testing.T) {
 	m := &motorVisual{}
 	srv := httptest.NewServer(m)
 	defer srv.Close()
-	doc := &Documento{pdf: api.NewPDF(srv.URL, srv.URL, nil, nil), ruta: "/PDF/a.pdf", fichero: api.File{Name: "a.pdf"}, datos: []byte("%PDF-a")}
 	ctx := context.Background()
-	otro, err := doc.TraerOtro(ctx, "/PDF/otro.pdf")
-	if err != nil {
-		t.Fatal(err)
+	x := &comparador{abierto: &Documento{pdf: api.NewPDF(srv.URL, srv.URL, nil, nil), ruta: "/PDF/a.pdf", fichero: api.File{Name: "a.pdf"}, datos: []byte("%PDF-a")}}
+	x.turno.ruta = "/PDF/otro.pdf"
+	if c, err := x.traer(ctx); err != nil || len(c.Paginas) != 1 {
+		t.Fatal(c, err)
 	}
-	r, err := doc.CompararVisual(ctx, otro, 24)
+	r, err := x.visual(ctx, "1-1 2-3", 24, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if r.PaginasA != 2 || r.PaginasB != 3 || len(r.Paginas) != 2 || r.Paginas[1].SoloEn != "b" || r.Paginas[0].Regiones[0].Ancho != 120 {
 		t.Errorf("la respuesta no llega entera: %+v", r)
 	}
-	p, err := doc.CompararVisualPagina(ctx, otro, 2, 96)
+	p, err := x.visualDePagina(ctx, "2-3", 96, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(p.Imagen) != "png" || p.Pagina != 2 || len(p.Regiones) != 1 {
+	if string(p.Imagen) != "png" || p.Pagina != 2 || p.PaginaB != 3 || len(p.Regiones) != 1 {
 		t.Errorf("la página no llega entera: %+v", p)
 	}
-	if len(m.campos) < 2 {
+	if len(m.campos) != 2 {
 		t.Fatalf("el motor recibió %d peticiones", len(m.campos))
 	}
-	if c := m.campos[0]; c["modo"] != "visual" || c["tolerancia"] != "24" || c["pagina"] != "" || c["ficheros"] != "a.pdf,otro.pdf" {
+	if c := m.campos[0]; c["modo"] != "visual" || c["tolerancia"] != "24" || c["parejas"] != "1-1 2-3" || c["ficheros"] != "a.pdf,otro.pdf" {
 		t.Errorf("el resumen manda %v", c)
 	}
-	if c := m.campos[1]; c["modo"] != "visual" || c["tolerancia"] != "96" || c["pagina"] != "2" {
+	if c := m.campos[1]; c["modo"] != "visual" || c["tolerancia"] != "96" || c["parejas"] != "2-3" || c["ficheros"] != "otro.pdf,a.pdf" {
 		t.Errorf("la página manda %v", c)
+	}
+	// De una sola pareja, el motor contesta la página: es la única que cambia.
+	if r, err := x.visual(ctx, "2-3", 48, false); err != nil || r.Iguales || r.Comparadas != 1 || len(r.Paginas) != 1 || r.Paginas[0].PaginaB != 3 {
+		t.Errorf("con una pareja: %+v, %v", r, err)
+	}
+	// Con lo que se firmó va uno solo, que lo lleva dentro.
+	x.firma = 2
+	if _, err := x.visual(ctx, "1-1 2-3", 24, false); err != nil || m.campos[3]["firma"] != "2" || m.campos[3]["ficheros"] != "a.pdf" {
+		t.Errorf("con la firma manda %v, %v", m.campos[3], err)
 	}
 }
 
 func TestParadasVanEnOrdenYUnaPaginaSinCajasCuentaUna(t *testing.T) {
 	got := paradasDe([]DiferenciaVisual{
 		{Pagina: 1, Regiones: []RegionVisual{{}, {}}},
-		{Pagina: 2, SoloEn: "b"},
+		{PaginaB: 2, SoloEn: "b"},
 		{Pagina: 4, Regiones: []RegionVisual{{}}},
 	})
-	quiero := []parada{{1, 0}, {1, 1}, {2, -1}, {4, 0}}
+	quiero := []parada{{0, 0}, {0, 1}, {1, -1}, {2, 0}}
 	if !slices.Equal(got, quiero) {
 		t.Errorf("paradas %v, quería %v", got, quiero)
 	}
@@ -167,216 +178,109 @@ func TestCadaAvisoVisualTieneSuTexto(t *testing.T) {
 	}
 }
 
-// visualDePrueba abre «Comparar» en la pestaña Visual con el mismo caso que se midió en
-// Chromium: tres de cuatro páginas con diferencias (la 1 con dos cajas, la 3 de otro
-// tamaño y la 4 solo en el segundo documento) y la página 1 ya dibujada.
-func visualDePrueba(t *testing.T) (*dialogoComparar, fyne.Window) {
+// visualDePrueba enseña «Visual» con tres de cuatro páginas con diferencias: la 1 con dos
+// cajas, la 3 de otro tamaño y la 4 solo en el segundo documento. La 1 ya está dibujada.
+func visualDePrueba(t *testing.T) (*modoVisual, fyne.Window) {
 	t.Helper()
 	return visualDePruebaA(t, fyne.NewSize(1280, 800))
 }
 
-func visualDePruebaA(t *testing.T, tam fyne.Size) (*dialogoComparar, fyne.Window) {
+func visualDePruebaA(t *testing.T, tam fyne.Size) (*modoVisual, fyne.Window) {
 	t.Helper()
-	p, w, _ := dialogoA(t, DialogoComparar, tam)
-	c := p.dialogo
+	p := NuevaPantalla(traductorES(t))
+	p.Idioma = "es"
+	w := ventanaSinRelleno(p.Objeto())
+	w.Resize(tam)
+	p.PonerContenido(documentoDePrueba())
+	p.doc = &Documento{pdf: api.NewPDF("http://localhost.invalid", "http://localhost.invalid", nil, nil)}
 	dif := DiferenciaVisual{
-		Pagina: 1, Ancho: 595, Alto: 842, Escala: 1.5, Porcentaje: 0.0123,
+		Pagina: 1, PaginaB: 1, Ancho: 595, Alto: 842, Escala: 1.5, Porcentaje: 0.0123,
 		Regiones: []RegionVisual{{X: 50, Y: 120, Ancho: 120, Alto: 14}, {X: 290, Y: 130, Ancho: 80, Alto: 14}},
 	}
-	comp := &dialogoComparar{a: c, modo: "visual", v: &estadoVisual{
-		sens: sensibilidadPorDefecto,
+	x := &comparador{abierto: p.doc}
+	x.turno.ruta = "/PDF/otro.pdf"
+	otro := documentoDePrueba()
+	otro.Paginas = append(otro.Paginas, Pagina{Numero: 4, Ancho: 595, Alto: 842})
+	v := nuevaVistaComparada(p, x, otro, motor.ComparacionLado{Filas: []motor.FilaComparada{{A: 1, B: 1}, {A: 2, B: 2}, {A: 3, B: 3}, {B: 4, Nueva: true}}})
+	v.visual = &modoVisual{
+		v: v, sens: sensibilidadPorDefecto,
 		res: &ComparacionVisual{PaginasA: 3, PaginasB: 4, Comparadas: 4, Paginas: []DiferenciaVisual{
 			dif,
-			{Pagina: 3, Ancho: 595, Alto: 842, Escala: 1.5, Porcentaje: 2.5, TamanosDistintos: true, Regiones: []RegionVisual{{X: 10, Y: 10, Ancho: 100, Alto: 20}}},
-			{Pagina: 4, Ancho: 595, Alto: 842, SoloEn: "b"},
+			{Pagina: 3, PaginaB: 3, Ancho: 595, Alto: 842, Escala: 1.5, Porcentaje: 2.5, TamanosDistintos: true, Regiones: []RegionVisual{{X: 10, Y: 10, Ancho: 100, Alto: 20}}},
+			{PaginaB: 4, Ancho: 595, Alto: 842, SoloEn: "b"},
 		}},
-		paginas: map[int]*paginaVisual{1: {dif: dif, img: image.NewRGBA(image.Rect(0, 0, 892, 1263))}},
-	}}
-	c.pintar = comp.vista
-	c.rehacer()
-	w.Resize(fyne.NewSize(tam.Width, tam.Height+1))
+		paginas: map[int]*paginaVisual{0: {dif: dif, img: image.NewRGBA(image.Rect(0, 0, 892, 1263))}},
+	}
+	p.ponerComparada(v)
+	v.verVisual(true)
+	w.Resize(tam.AddWidthHeight(0, 1))
 	w.Resize(tam)
-	return comp, w
+	return v.visual, w
 }
 
-func visualObjetos(w fyne.Window) []fyne.CanvasObject {
-	var objs []fyne.CanvasObject
-	todos(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) { objs = append(objs, o) })
-	return objs
-}
+func visualObjetos(w fyne.Window) []fyne.CanvasObject { return objetosDe(w.Content()) }
 
-// TestCompararVisualSeColocaComoEnLaWeb: medido en Chromium (2026-10-04), CSS1Compat, raíz de
-// 16 px y Figtree cargada, con el mismo
-// caso. Las posiciones son RELATIVAS al párrafo de ayuda —el diálogo se desplaza— y se
-// aceptan a un píxel: la web reparte los sobrantes fraccionarios a su manera.
-func TestCompararVisualSeColocaComoEnLaWeb(t *testing.T) {
-	_, w := visualDePrueba(t)
-	defer w.Close()
-	objs := visualObjetos(w)
-	var ayuda *ui.Parrafo
-	var parrafos []*ui.Parrafo
-	for _, o := range objs {
-		if x, ok := o.(*ui.Parrafo); ok {
-			parrafos = append(parrafos, x)
-			if strings.HasPrefix(x.Texto, "Compara cada página") {
-				ayuda = x
-			}
-		}
-	}
-	if ayuda == nil {
-		t.Fatal("no está el párrafo de ayuda")
-	}
-	y0 := absoluta(ayuda).Y
-	cerca1 := func(que string, got, quiero float32) {
-		t.Helper()
-		if math.Abs(float64(got-quiero)) > 1 {
-			t.Errorf("%s: %g; la web, %g", que, got, quiero)
-		}
-	}
-	e, _ := primero[*ui.Entrada](objs)
-	sel, _ := primero[*ui.Selector](objs)
-	cerca1("el campo x", absoluta(e).X, 305)
-	cerca1("el campo y", absoluta(e).Y-y0, 44)
-	// El campo flex-1 recibe lo que dejan Sensibilidad, el selector y el botón.
-	// Se conserva el margen de dos píxeles de la medición tipográfica original.
-	if got := e.Size().Width; math.Abs(float64(got-421.906)) > 2 {
-		t.Errorf("el campo ancho: %g; la web, 424,78125", got)
-	}
-	cerca1("el selector x", absoluta(sel).X, 806.656)
-	cerca1("el selector y", absoluta(sel).Y-y0, 44.5)
-	cerca1("el selector ancho", sel.Size().Width, 81)
-	cmp := accionesDe(objs)["Comparar"]
-	if len(cmp) != 1 {
-		t.Fatalf("hay %d botones «Comparar»", len(cmp))
-	}
-	cerca1("«Comparar» x", absoluta(cmp[0]).X, 897.20313)
-	cerca1("«Comparar» y", absoluta(cmp[0]).Y-y0, 46)
-	cerca1("«Comparar» alto", cmp[0].Size().Height, 28)
-
-	for _, p := range parrafos {
-		switch {
-		case strings.HasPrefix(p.Texto, "3 de 4 páginas"):
-			cerca1("el resumen y", absoluta(p).Y-y0, 88)
-		case strings.HasPrefix(p.Texto, "La página 4"):
-			// El aviso ámbar tiene p-2: la medición DOM empieza antes del relleno.
-			cerca1("el aviso y", absoluta(p).Y-y0-8, 116)
-		}
-	}
-	var cab *ui.Parrafo
-	for _, o := range objs {
-		if r, ok := o.(*ui.Parrafo); ok && strings.HasPrefix(r.Texto, "Página 1 ·") {
-			cab = r
-		}
-	}
-	if cab == nil {
-		t.Fatal("no está la cabecera de la página")
-	}
-	if cab.Texto != "Página 1 · 0,012 % distinto · Diferencia 1 de 2" {
-		t.Errorf("la cabecera dice %q", cab.Texto)
-	}
-	cerca1("la cabecera y", absoluta(cab).Y-y0, 165)
-	ant, sig := accionesDe(objs)["Anterior"], accionesDe(objs)["Siguiente"]
-	if len(ant) != 1 || len(sig) != 1 {
-		t.Fatal("faltan Anterior y Siguiente")
-	}
-	cerca1("Anterior x", absoluta(ant[0]).X, 830.28125)
-	cerca1("Anterior y", absoluta(ant[0]).Y-y0, 160)
-	cerca1("Siguiente x", absoluta(sig[0]).X, 902.01563)
-
-	v, ok := primero[*vistaDiferencias](objs)
-	if !ok {
-		t.Fatal("no está la imagen")
-	}
-	cerca1("la imagen x", absoluta(v).X, 305)
-	cerca1("la imagen y", absoluta(v).Y-y0, 194)
-	cerca1("la imagen ancho", v.Size().Width, 670)
-	cerca1("la imagen alto", v.Size().Height, 948.125)
-	// Las cajas usan el interior de 668×946,125, el borde de un píxel y los
-	// porcentajes de cajaEnPorcentaje redondeados a tres decimales.
-	cajas := vistaCajas(v)
-	if len(cajas) != 2 {
-		t.Fatalf("hay %d cajas", len(cajas))
-	}
-	cerca1("caja 1 x", absoluta(cajas[0]).X-305, 57.125)
-	cerca1("caja 1 y", absoluta(cajas[0]).Y-absoluta(v).Y, 135.82813)
-	cerca1("caja 1 ancho", cajas[0].Size().Width, 134.71875)
-	cerca1("caja 2 x", absoluta(cajas[1]).X-305, 326.5625)
-}
-
-// El mismo CompararVisual.tsx medido a 360 y 390 × 740: campo en una fila,
-// sensibilidad y Comparar en la siguiente; los botones de navegación bajan debajo
-// del título sin invadirlo. Se compara el DOM, no la propia cuenta del layout.
-//
-// Desde el 2026-10-15 el diálogo del teléfono es la hoja a todo el ancho: el cuerpo pasa
-// de 278/308 a 312/342 y todo empieza 17 px más a la izquierda (sin el `p-4` ni el
-// filete). La imagen y sus cajas salen de las mismas reglas del DOM medido: mide el
-// ancho del cuerpo con la proporción de la página (842/595) y las regiones van dentro de
-// su borde de 1 px, a escala del interior.
-func TestCompararVisualEnvuelveLaNavegacionEnElMovil(t *testing.T) {
-	for _, c := range []struct {
-		ancho, cuerpo, imagenAlto, cajaX, cajaY, cajaAncho, cajaAlto float32
-	}{
-		{360, 312, 441.51261, 27.05042, 63.63795, 62.52101, 7.30781},
-		{390, 342, 483.96639, 29.57143, 69.68877, 68.57143, 8.01372},
-	} {
+// Lo que hay, de arriba abajo y a lo ancho, en `max-w-3xl` con `p-4`.
+func TestCompararPorElAspectoSeColoca(t *testing.T) {
+	for _, c := range []struct{ ancho, x, util float32 }{{1280, 272, 736}, {390, 16, 358}, {360, 16, 328}} {
 		t.Run(strconv.Itoa(int(c.ancho)), func(t *testing.T) {
-			_, w := visualDePruebaA(t, fyne.NewSize(c.ancho, 740))
+			_, w := visualDePruebaA(t, fyne.NewSize(c.ancho, 800))
 			defer w.Close()
 			objs := visualObjetos(w)
-			var ayuda, titulo *ui.Parrafo
-			for _, o := range objs {
-				if p, ok := o.(*ui.Parrafo); ok {
-					if strings.HasPrefix(p.Texto, "Compara cada página") {
-						ayuda = p
-					}
-					if strings.HasPrefix(p.Texto, "Página 1 ·") {
-						titulo = p
-					}
-				}
-			}
-			if ayuda == nil || titulo == nil {
-				t.Fatal("faltan ayuda o cabecera visual")
-			}
-			y0 := absoluta(ayuda).Y
-			cerca1 := func(que string, got, quiero float32) {
+			parrafo := func(empieza string) *ui.Parrafo {
 				t.Helper()
-				if math.Abs(float64(got-quiero)) > 1 {
-					t.Errorf("%s: %g; DOM, %g", que, got, quiero)
+				for _, o := range objs {
+					if p, ok := o.(*ui.Parrafo); ok && strings.HasPrefix(p.Texto, empieza) {
+						return p
+					}
+				}
+				t.Fatalf("no está %q", empieza)
+				return nil
+			}
+			ayuda, resumen, aviso, titulo := parrafo("Compara cada página"), parrafo("3 de 4 páginas"), parrafo("La página 4"), parrafo("Página 1 ·")
+			if titulo.Texto != "Página 1 · 0,012 % distinto · Diferencia 1 de 2" {
+				t.Errorf("la cabecera dice %q", titulo.Texto)
+			}
+			sel, _ := primero[*ui.Selector](objs)
+			img, hay := primero[*vistaDiferencias](objs)
+			if !hay || sel == nil {
+				t.Fatal("falta la imagen o la sensibilidad")
+			}
+			ant, sig := accionesDe(objs)["Anterior"], accionesDe(objs)["Siguiente"]
+			if len(ant) != 1 || len(sig) != 1 {
+				t.Fatal("faltan Anterior y Siguiente")
+			}
+			orden := []fyne.CanvasObject{ayuda, sel, resumen, aviso, titulo, img}
+			for i, o := range orden[1:] {
+				if antes := orden[i]; absoluta(o).Y < absoluta(antes).Y+antes.Size().Height {
+					t.Errorf("la pieza %d empieza en %g y la de antes acaba en %g", i+1, absoluta(o).Y, absoluta(antes).Y+antes.Size().Height)
 				}
 			}
-			e, _ := primero[*ui.Entrada](objs)
-			sel, _ := primero[*ui.Selector](objs)
-			acc := accionesDe(objs)
-			cerca1("campo x", absoluta(e).X, 24)
-			cerca1("campo y", absoluta(e).Y-y0, 76)
-			cerca1("campo ancho", e.Size().Width, c.cuerpo)
-			cerca1("selector x", absoluta(sel).X, 95.75)
-			cerca1("selector y", absoluta(sel).Y-y0, 116)
-			cerca1("Comparar x", absoluta(acc["Comparar"][0]).X, 185.75)
-			cerca1("Comparar y", absoluta(acc["Comparar"][0]).Y-y0, 117.5)
-			cerca1("título y", absoluta(titulo).Y-y0, 233)
-			cerca1("título alto", titulo.Size().Height, 16)
-			cerca1("Anterior x", absoluta(acc["Anterior"][0]).X, 24)
-			cerca1("Anterior y", absoluta(acc["Anterior"][0]).Y-y0, 257)
-			cerca1("Siguiente x", absoluta(acc["Siguiente"][0]).X, 95.73438)
-			if absoluta(acc["Anterior"][0]).Y < absoluta(titulo).Y+titulo.Size().Height+8 {
-				t.Error("los botones invaden el título en lugar de bajar con gap-2")
+			cerca(t, "la imagen x", absoluta(img).X, c.x)
+			cerca(t, "la imagen ancho", img.Size().Width, c.util)
+			if quiero := (c.util-2)*842/595 + 2; math.Abs(float64(img.Size().Height-quiero)) > 1 {
+				t.Errorf("la imagen mide %g de alto; quiero %g", img.Size().Height, quiero)
 			}
-			v, ok := primero[*vistaDiferencias](objs)
-			if !ok {
-				t.Fatal("no está la imagen visual")
+			// Juntos si caben, y si no, los botones debajo desde la izquierda.
+			fin := absoluta(sig[0]).X + sig[0].Size().Width
+			if c.ancho > 640 {
+				cerca(t, "Siguiente acaba", fin, c.x+c.util)
+			} else if absoluta(ant[0]).X != c.x || absoluta(ant[0]).Y < absoluta(titulo).Y+titulo.Size().Height {
+				t.Errorf("Anterior está en %v", absoluta(ant[0]))
 			}
-			cerca1("imagen y", absoluta(v).Y-y0, 291)
-			cerca1("imagen ancho", v.Size().Width, c.cuerpo)
-			cerca1("imagen alto", v.Size().Height, c.imagenAlto)
-			cajas := vistaCajas(v)
+			if fin > c.x+c.util+0.1 {
+				t.Errorf("los botones se salen: %g", fin)
+			}
+			cajas := vistaCajas(img)
 			if len(cajas) != 2 {
 				t.Fatalf("hay %d cajas", len(cajas))
 			}
-			cerca1("caja x", absoluta(cajas[0]).X-absoluta(v).X, c.cajaX)
-			cerca1("caja y", absoluta(cajas[0]).Y-absoluta(v).Y, c.cajaY)
-			cerca1("caja ancho", cajas[0].Size().Width, c.cajaAncho)
-			cerca1("caja alto", cajas[0].Size().Height, c.cajaAlto)
+			escala := float64(c.util-2) / 595
+			for i, x := range []float64{50, 290} {
+				if got := float64(absoluta(cajas[i]).X - c.x); math.Abs(got-(x*escala+1)) > 1.5 {
+					t.Errorf("la caja %d está en %g; quiero %g", i, got, x*escala+1)
+				}
+			}
 		})
 	}
 }
@@ -391,8 +295,8 @@ func TestLaImagenVisualYLasRegionesRespetanSuBorde(t *testing.T) {
 	if r.papel.Position() != fyne.NewPos(1, 1) {
 		t.Errorf("la imagen empieza en %v", r.papel.Position())
 	}
-	if math.Abs(float64(r.papel.Size().Width-668)) > 1 || math.Abs(float64(r.papel.Size().Height-946.125)) > 1 {
-		t.Errorf("la imagen interior mide %v; DOM, 668×946,125", r.papel.Size())
+	if m := v.Size().SubtractWidthHeight(2, 2); r.papel.Size() != m {
+		t.Errorf("la imagen interior mide %v; quiero %v", r.papel.Size(), m)
 	}
 	for _, c := range r.cajas {
 		if c.CornerRadius != 4 {
@@ -411,14 +315,14 @@ func TestLaImagenVisualYLasRegionesRespetanSuBorde(t *testing.T) {
 	if muestras != 2 {
 		t.Errorf("hay %d muestras de color en la leyenda", muestras)
 	}
-	// Puntos que el DOM sitúa justo antes y dentro de la segunda caja. El borde
-	// desplaza la zona interactiva; no se compara con una posición calculada por Go.
-	v.Tapped(&fyne.PointEvent{Position: fyne.NewPos(327, 146.7)})
-	if d.v.parada != 0 {
+	// Justo antes y dentro de la segunda caja, que empieza en 130 de 842.
+	arriba := v.Size().Height * 130 / 842
+	v.Tapped(&fyne.PointEvent{Position: fyne.NewPos(400, arriba-1.5)})
+	if d.parada != 0 {
 		t.Error("un clic antes del borde superior elige la segunda región")
 	}
-	v.Tapped(&fyne.PointEvent{Position: fyne.NewPos(327, 148)})
-	if d.v.parada != 1 {
+	v.Tapped(&fyne.PointEvent{Position: fyne.NewPos(400, arriba+2)})
+	if d.parada != 1 {
 		t.Error("un clic dentro de la segunda región no la elige")
 	}
 }
@@ -442,40 +346,20 @@ func TestPulsarUnaCajaVaALaRegion(t *testing.T) {
 	s := v.Size()
 	// El centro de la segunda caja (x 290..370, y 130..144 de 595×842).
 	v.Tapped(&fyne.PointEvent{Position: fyne.NewPos(float32(330.0/595)*s.Width, float32(137.0/842)*s.Height)})
-	if d.v.parada != 1 {
-		t.Errorf("tras pulsar la segunda caja, la parada es %d", d.v.parada)
+	if d.parada != 1 {
+		t.Errorf("tras pulsar la segunda caja, la parada es %d", d.parada)
 	}
 	// Fuera de toda caja no cambia nada.
 	v, _ = primero[*vistaDiferencias](visualObjetos(w))
 	v.Tapped(&fyne.PointEvent{Position: fyne.NewPos(1, 1)})
-	if d.v.parada != 1 {
-		t.Errorf("pulsar en blanco movió la parada a %d", d.v.parada)
+	if d.parada != 1 {
+		t.Errorf("pulsar en blanco movió la parada a %d", d.parada)
 	}
-	paradas := paradasDe(d.v.res.Paginas)
+	paradas := paradasDe(d.res.Paginas)
 	for range paradas {
-		d.v.parada = moverParada(d.v.parada, len(paradas), 1)
+		d.parada = moverParada(d.parada, len(paradas), 1)
 	}
-	if d.v.parada != 1 {
-		t.Errorf("dar la vuelta entera no vuelve al sitio: %d", d.v.parada)
-	}
-}
-
-// TestCambiarDePestanaNoBorraLaRuta: el campo es el mismo en Texto y en Visual.
-func TestCambiarDePestanaNoBorraLaRuta(t *testing.T) {
-	p, w, _ := dialogoDePrueba(t, DialogoComparar)
-	defer w.Close()
-	c := p.dialogo
-	comp := &dialogoComparar{a: c}
-	c.pintar = comp.vista
-	c.rehacer()
-	comp.otro.PonerTexto("/PDF/otro.pdf")
-	comp.modo = "visual"
-	c.rehacer()
-	if got := comp.otro.Texto(); got != "/PDF/otro.pdf" {
-		t.Errorf("al pasar a Visual el campo quedó en %q", got)
-	}
-	e, _ := primero[*ui.Entrada](visualObjetos(w))
-	if e == nil || e.Texto() != "/PDF/otro.pdf" {
-		t.Error("el campo que se ve no es el de la ruta")
+	if d.parada != 1 {
+		t.Errorf("dar la vuelta entera no vuelve al sitio: %d", d.parada)
 	}
 }

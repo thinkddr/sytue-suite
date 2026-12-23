@@ -6,7 +6,6 @@ package erp
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -46,7 +45,7 @@ const AltoEsqueletoLista float32 = 2*tema.Borde + FilasEsqueletoLista*AltoFilaEs
 // columnasEsqueleto son las barras de cada fila: una por columna de `modelo.lista`, y
 // en el teléfono solo las dos primeras (`max-md:hidden` en las demás).
 func (l *Lista) columnasEsqueleto() int {
-	n := max(len(l.Modelo.Lista), 1)
+	n := max(len(l.columnas()), 1)
 	if l.esMovil() {
 		n = min(n, ColumnasEsqueletoMovil)
 	}
@@ -64,8 +63,7 @@ func esqueletoDeLista(v tema.Variante, ancho float32, cols int) (fyne.CanvasObje
 	lz := &lienzo{}
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), radioTarjeta())
 	sombra := ui.NuevaSombra(tema.SombraXS, radioTarjeta())
-	lz.poner(container.New(&conSombra{caja: caja, sombra: sombra, v: v},
-		append([]fyne.CanvasObject{sombra.Objeto()}, caja.Objetos()...)...), 0, 0, ancho, AltoEsqueletoLista)
+	lz.poner((&ui.EnCaja{Caja: caja, Sombra: sombra, V: v}).Contenedor(nil), 0, 0, ancho, AltoEsqueletoLista)
 	dentro := max(ancho-2*tema.Borde, 0)
 	celda := max((dentro-2*EsqueletoPX-float32(cols-1)*EsqueletoHueco)/float32(cols), 0)
 	y := tema.Borde
@@ -108,7 +106,7 @@ func tarjetaKPIEsqueleto(v tema.Variante, b *ui.BloquesEsqueleto, ancho float32)
 	dentro := max(ancho-2*tema.Borde-2*TarjetaPX, 0)
 	x0 := tema.Borde + TarjetaPX
 	l := &lienzo{}
-	fondo, _ := fondoConCaja(v, tema.Color("surface-raised", v), tema.Color("border", v), tema.SombraSM)
+	fondo, _ := fondoTarjeta(v, bordeTarjeta(v))
 	l.poner(fondo, 0, 0, ancho, AltoKPI)
 	fila := ui.MedidaInsignia("").Height
 	l.poner(b.BloqueFraccion(0.4, AltoBarraRotulo), x0, x0+(fila-AltoBarraRotulo)/2, dentro, AltoBarraRotulo)

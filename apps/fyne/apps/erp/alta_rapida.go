@@ -56,7 +56,10 @@ func (p *Pantalla) repintarFicha(f *Ficha) {
 // que tampoco presenta AltaRapida en la web. No incluye el seguimiento de un registro.
 func (f *Ficha) cuerpoAlta(v tema.Variante, ancho float32) fyne.CanvasObject {
 	f.ancho = ancho + tema.Borde + 2*FichaPX
-	campos := make([]fyne.CanvasObject, 0, len(f.controles))
+	campos := make([]fyne.CanvasObject, 0, len(f.controles)+1)
+	if o := f.Duplicados.objeto(f.tr, v, ancho); o != nil {
+		campos = append(campos, o)
+	}
 	for _, k := range f.controles {
 		if slices.Contains([]string{"externo_id", "tpv_huella", "tpv_operacion"}, k.Campo.Clave) {
 			continue
@@ -139,6 +142,7 @@ func (p *Pantalla) AltaRapida(m Modelo, semilla *Registro, etiquetas map[string]
 		d.CambiarPie(container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cerrarBoton, save))
 		d.Recolocar()
 	}
+	p.vigilarDuplicados(f, "dup.use", f.alCreado)
 	p.altas = append(p.altas, &altaRapida{ficha: f, dialogo: d, repintar: f.alRepintar})
 	f.alRepintar()
 	d.Mostrar(p.lienzo)

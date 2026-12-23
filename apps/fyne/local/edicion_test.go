@@ -32,6 +32,17 @@ func casaDePrueba(t *testing.T) (casa, config, cache string) {
 	} {
 		t.Setenv(clave, valor)
 	}
+	// macOS no mira XDG: son ~/Library/Application Support y ~/Library/Caches de esta casa.
+	for destino, carpeta := range map[*string]func() (string, error){&config: os.UserConfigDir, &cache: os.UserCacheDir} {
+		c, err := carpeta()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(c, casa+string(filepath.Separator)) {
+			t.Fatalf("la prueba escribiría fuera de su casa: %s", c)
+		}
+		*destino = c
+	}
 	return casa, config, cache
 }
 

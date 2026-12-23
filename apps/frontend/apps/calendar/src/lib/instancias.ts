@@ -13,7 +13,7 @@
  */
 import type { CalendarEvent } from '@sytue/api-clients';
 import { parseTzid, toIcalUtc } from '../components/dates.js';
-import { wallClockIcal } from '../components/tz.js';
+import { wallClockIcal } from '@sytue/api-clients/zonas';
 
 /** Lo que devuelve el servicio por instancia (domain.Instance), solo lo que se lee. */
 export interface InstanciaServicio {

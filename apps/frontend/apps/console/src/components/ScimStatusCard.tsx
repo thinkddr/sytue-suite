@@ -28,6 +28,7 @@ import {
   ToastProvider,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import { formatDateTime, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
 import type { ScimStatus, ScimToken } from '../lib/admin.js';
@@ -99,6 +100,9 @@ function Inner({
   const [nuevo, setNuevo] = useState('');
   const [label, setLabel] = useState('');
   const [creando, setCreando] = useState(false);
+  // Con la sesión caída, crear o revocar un token no es «No se pudo»: es volver a entrar,
+  // en otra pestaña para no perder la etiqueta escrita (useSesionCaida).
+  const sesion = useSesionCaida({ locale });
 
   // Sin respuesta del servicio no se inventa un estado: se dice que no se sabe.
   // Pintar «no configurado» cuando lo que pasa es que el IdP no contesta es
@@ -110,11 +114,12 @@ function Inner({
     if (creando) return;
     setCreando(true);
     try {
-      const res = await fetch('/api/admin/scim-tokens', {
+      const res = await sesion.mandar('/api/admin/scim-tokens', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ label }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error('http');
       const data = (await res.json()) as { id: string; token: string };
       setNuevo(data.token);
@@ -132,9 +137,10 @@ function Inner({
 
   async function revocar(id: string) {
     try {
-      const res = await fetch(`/api/admin/scim-tokens?id=${encodeURIComponent(id)}`, {
+      const res = await sesion.mandar(`/api/admin/scim-tokens?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error('http');
       setTokens((t0) => t0.filter((x) => x.id !== id));
       notify({ tone: 'success', title: t('scim.tokenRevoked') });
@@ -161,6 +167,7 @@ function Inner({
         ) : (
           <div class="flex flex-col gap-5">
             <p class="text-text-muted text-sm">{activo ? t('scim.onHint') : t('scim.offHint')}</p>
+            {sesion.aviso}
 
             <ol class="flex flex-col gap-4">
               <Paso n={1} title={t('scim.step1')}>

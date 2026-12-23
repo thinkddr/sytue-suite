@@ -4,10 +4,15 @@
 package http
 
 import (
+	"bytes"
 	"errors"
+	"image"
+	"image/png"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -139,6 +144,210 @@ func TestAplicarOperacionValidaLaOperacion(t *testing.T) {
 	}
 	if _, e := aplicarOperacionDePagina("destruir", nil, pet(map[string]string{"paginas": "1"})); e == nil {
 		t.Error("una operación desconocida debería fallar")
+	}
+}
+
+// Los campos de insertar y reemplazar llegan al motor, y lo que no casa se dice con su
+// código, que es lo que la interfaz explica.
+func TestInsertarYReemplazarLeenSusCampos(t *testing.T) {
+	// Una página con texto y las demás en blanco.
+	documento := func(paginas int) *domain.PDFDoc {
+		t.Helper()
+		d, err := domain.LeerPDF(pdfCon("hola"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		datos, err := domain.ApplyPageInsertion(domain.PageInsertion, map[string]string{"blancas": strconv.Itoa(paginas - 1)}, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d, err = domain.LeerPDF(datos); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for _, c := range []struct {
+		op      string
+		campos  map[string]string
+		paginas int
+	}{
+		{"insertar", map[string]string{"tras": "1", "blancas": "2", "de": "1"}, 6},
+		{"reemplazar", map[string]string{"paginas": "2-3"}, 3},
+		{"reemplazar", map[string]string{"paginas": "2-3", "de": "2"}, 2},
+		{"reemplazar", map[string]string{"paginas": "2", "de": "1", "conservar": "1"}, 3},
+	} {
+		out, err := aplicarOperacionDePagina(c.op, []*domain.PDFDoc{documento(3), documento(2)}, pet(c.campos))
+		if err != nil {
+			t.Errorf("%s con %v: %v", c.op, c.campos, err)
+			continue
+		}
+		if d, err := domain.LeerPDF(out); err != nil || d.NumPaginas() != c.paginas {
+			t.Errorf("%s con %v deja %d páginas (%v)", c.op, c.campos, d.NumPaginas(), err)
+		}
+	}
+	_, err := aplicarOperacionDePagina("reemplazar", []*domain.PDFDoc{documento(3), documento(2)},
+		pet(map[string]string{"paginas": "2-3", "de": "1", "conservar": "1"}))
+	var e *httpx.Error
+	if !errors.As(err, &e) || e.Code != "pdf_pages_mismatch" || e.Status != http.StatusUnprocessableEntity {
+		t.Errorf("dos páginas por una, conservando lo puesto: %v", err)
+	}
+}
+
+// leerPrueba es un documento con una página por texto.
+func leerPrueba(t *testing.T, textos ...string) *domain.PDFDoc {
+	t.Helper()
+	docs := make([]*domain.PDFDoc, len(textos))
+	for i, texto := range textos {
+		d, err := domain.LeerPDF(pdfCon(texto))
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs[i] = d
+	}
+	datos, err := domain.CombinarPDF(docs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := domain.LeerPDF(datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// Una capa ya puesta se cambia por otra y se quita con los campos de siempre.
+func TestLasCapasPuestasSeCambianYSeQuitan(t *testing.T) {
+	aplicar := func(op string, d *domain.PDFDoc, campos map[string]string) *domain.PDFDoc {
+		t.Helper()
+		out, err := aplicarOperacionDePagina(op, []*domain.PDFDoc{d}, pet(campos))
+		if err != nil {
+			t.Fatalf("%s: %v", op, err)
+		}
+		if d, err = domain.LeerPDF(out); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	dice := func(d *domain.PDFDoc) string {
+		txt, err := d.TextoPlano(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(txt), "")
+	}
+	d := aplicar("encabezado", leerPrueba(t, "uno", "dos"), map[string]string{"texto": "Acta"})
+	d = aplicar("bates", d, map[string]string{"texto": "EXP", "sustituye": d.CapasPuestas()[0].ID})
+	if got := dice(d); got != "dosEXP000002" {
+		t.Errorf("cambiada: %q", got)
+	}
+	d = aplicar("quitar-capas", d, map[string]string{"capas": d.CapasPuestas()[0].ID})
+	if got := dice(d); got != "dos" {
+		t.Errorf("quitada: %q", got)
+	}
+}
+
+// Una marca de agua con una imagen: el fichero va en su parte, y al cambiarla no hace falta.
+func TestPDFFileLayersOverHTTP(t *testing.T) {
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewGray(image.Rect(0, 0, 20, 10))); err != nil {
+		t.Fatal(err)
+	}
+	run := func(raw []byte, fields map[string]string, files map[string][]byte) *httptest.ResponseRecorder {
+		t.Helper()
+		response := httptest.NewRecorder()
+		(&Handler{}).pdfPages(response, editRequest(t, raw, fields, files))
+		return response
+	}
+	fields := map[string]string{"op": "marca-agua", "nombre": "logo.png", "escala": "30", "giro": "45", "opacidad": "70", "posicion": "superior-izquierda"}
+	response := run(pdfCon("uno"), fields, map[string][]byte{domain.LayerFile: picture.Bytes()})
+	for _, opacity := range []string{"70", "20"} {
+		if response.Code != http.StatusOK {
+			t.Fatal(response.Code, response.Body)
+		}
+		doc, err := domain.LeerPDF(response.Body.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		layers := doc.CapasPuestas()
+		if len(layers) != 1 || layers[0].Texto != "logo.png" || layers[0].Campos["giro"] != "45" || layers[0].Campos["escala"] != "30" || layers[0].Campos["opacidad"] != opacity {
+			t.Fatalf("%+v", layers)
+		}
+		fields["sustituye"], fields["opacidad"] = layers[0].ID, "20"
+		response = run(response.Body.Bytes(), fields, map[string][]byte{})
+	}
+	bad := run(pdfCon("uno"), map[string]string{"op": "fondo"}, map[string][]byte{domain.LayerFile: []byte("hola")})
+	if bad.Code != http.StatusUnprocessableEntity || !strings.Contains(bad.Body.String(), "pdf_layer_file_unreadable") {
+		t.Fatal(bad.Code, bad.Body)
+	}
+}
+
+// Numerar un fichero dice por dónde sigue el siguiente, que es como se numera un expediente.
+func TestBatesDicePorDondeSigue(t *testing.T) {
+	numerar := func(op string) string {
+		res := httptest.NewRecorder()
+		(&Handler{}).pdfPages(res, editRequest(t, pdfCon("uno"), map[string]string{"op": op, "desde": "41"}, map[string][]byte{}))
+		if res.Code != http.StatusOK {
+			t.Fatal(op, res.Code, res.Body)
+		}
+		return res.Header().Get("X-Sytue-Siguiente")
+	}
+	if got := numerar("bates"); got != "42" {
+		t.Errorf("sigue en %q", got)
+	}
+	if got := numerar("numerar"); got != "" {
+		t.Errorf("la numeración corriente no sigue: %q", got)
+	}
+}
+
+// Los campos de las operaciones que recomponen y de las capas llegan al motor: uno que
+// faltara en la lista se perdería sin error, y saldría otro documento del pedido.
+func TestRecomponerYLasCapasLeenSusCampos(t *testing.T) {
+	uno, dos := leerPrueba(t, "uno", "dos"), leerPrueba(t, "tres", "cuatro")
+	for _, c := range []struct {
+		op     string
+		docs   []*domain.PDFDoc
+		campos map[string]string
+		dice   string
+	}{
+		{"intercalar", []*domain.PDFDoc{uno, dos}, map[string]string{"invertir": "1"}, "uno|cuatro|dos|tres"},
+		{"varias", []*domain.PDFDoc{uno}, map[string]string{"porhoja": "4", "paginas": "2"}, "dos"},
+		{"varias", []*domain.PDFDoc{uno}, map[string]string{"folleto": "1"}, "uno|dos"},
+		{"poster", []*domain.PDFDoc{uno}, map[string]string{"paginas": "2", "escala": "60"}, "dos"},
+		{"imprimir", []*domain.PDFDoc{uno}, map[string]string{"paginas": "2", "anotaciones": "sin-comentarios"}, "dos"},
+		{"partir", []*domain.PDFDoc{uno}, map[string]string{"paginas": "2", "corte": "30", "derecha": "1"}, "uno|dos|dos"},
+		{"extraer", []*domain.PDFDoc{uno}, map[string]string{"paginas": "2,1", "grados": "90,0"}, "dos|uno"},
+		{"numerar", []*domain.PDFDoc{uno}, map[string]string{"texto": "N{pagina}", "paginas": "2", "desde": "7", "digitos": "3", "tamano": "14", "opacidad": "50", "posicion": "superior-izquierda"}, "uno|dosN007"},
+	} {
+		out, err := aplicarOperacionDePagina(c.op, c.docs, pet(c.campos))
+		if err != nil {
+			t.Fatalf("%s: %v", c.op, err)
+		}
+		d, err := domain.LeerPDF(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dichas := make([]string, d.NumPaginas())
+		for i := range dichas {
+			txt, err := d.TextoPlano(i)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dichas[i] = strings.Join(strings.Fields(txt), "")
+		}
+		if got := strings.Join(dichas, "|"); got != c.dice {
+			t.Errorf("%s %v: %q; quería %q", c.op, c.campos, got, c.dice)
+		}
+		if p, err := d.Pagina(0); c.op == "extraer" && (err != nil || p.Rotacion != 90) {
+			t.Errorf("extraer no ha girado la primera: %v %v", p.Rotacion, err)
+		}
+		if c.op != "partir" {
+			continue
+		}
+		// Delante la derecha, que con el corte al 30 % es la grande.
+		entera, _ := d.Pagina(0)
+		if p, err := d.Pagina(1); err != nil || math.Abs(p.Ancho/entera.Ancho-0.7) > 0.001 {
+			t.Errorf("la primera mitad mide %v de %v: %v", p.Ancho, entera.Ancho, err)
+		}
 	}
 }
 

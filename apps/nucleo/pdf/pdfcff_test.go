@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image/color"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,16 +48,19 @@ func cffDePrueba() []byte {
 	return cffConGlifos(glifos)
 }
 
-// cffConGlifos arma un CFF con esos charstrings y el charset ISOAdobe.
-func cffConGlifos(glifos [][]byte) []byte {
+// cffConGlifos arma un CFF con esos charstrings y el charset ISOAdobe. Lo que
+// se pase en topExtra va al principio del Top DICT, ya codificado.
+func cffConGlifos(glifos [][]byte, topExtra ...byte) []byte {
 	cabecera := []byte{1, 0, 4, 2}
 	nombres := indiceDePrueba([]byte("Prueba"))
 	sinCadenas, sinSubrs := indiceDePrueba(), indiceDePrueba()
-	// El Top DICT solo lleva CharStrings (17) con su desplazamiento en 4 bytes
-	// (operador 29), así que su tamaño no depende de dónde caiga.
-	tamTop := len(indiceDePrueba(make([]byte, 6)))
+	// Además de topExtra, el Top DICT solo lleva CharStrings (17) con su
+	// desplazamiento en 4 bytes (operador 29), así que su tamaño no depende de
+	// dónde caiga.
+	tamTop := len(indiceDePrueba(make([]byte, 6+len(topExtra))))
 	offCS := len(cabecera) + len(nombres) + tamTop + len(sinCadenas) + len(sinSubrs)
-	top := append([]byte{29}, binary.BigEndian.AppendUint32(nil, uint32(offCS))...) //nolint:gosec // G115: idem
+	top := append(slices.Clone(topExtra), 29)
+	top = append(top, binary.BigEndian.AppendUint32(nil, uint32(offCS))...) //nolint:gosec // G115: idem
 	top = append(top, 17)
 	var b bytes.Buffer
 	for _, parte := range [][]byte{cabecera, nombres, indiceDePrueba(top), sinCadenas, sinSubrs, indiceDePrueba(glifos...)} {
@@ -108,5 +112,39 @@ func TestFuenteCFFSePintaConSuContorno(t *testing.T) {
 	}
 	if !strings.Contains(svg, "font/otf") {
 		t.Error("el SVG no incrusta la fuente: sigue sustituyéndola")
+	}
+}
+
+// La codificación predefinida 1 de un CFF es la experta: en las fuentes de
+// versalitas, «a» es la A versalita (Asmall, SID 274). Se tomaba por una que no
+// aparece en un PDF real y el código no llevaba a ningún glifo: la página de
+// issue8586.pdf de pdf.js, con TimesNRExpertMT, salía en blanco.
+func TestCFFConCodificacionExperta(t *testing.T) {
+	glifos := make([][]byte, 275)
+	for i := range glifos {
+		glifos[i] = []byte{14}
+	}
+	// El cuadrado de cffDePrueba, de (100, 100) a (600, 600).
+	glifos[274] = []byte{239, 239, 21, 248, 136, 6, 248, 136, 7, 252, 136, 6, 14}
+	cff := cffConGlifos(glifos, 140, 16) // Encoding 1: la experta
+	info, err := leerCFF(cff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := info.propia['a']; g != 274 {
+		t.Fatalf("la codificación experta lleva la «a» al glifo %d, quería 274 (Asmall)", g)
+	}
+	fuente := `<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+PruebaExpert /FirstChar 97 /LastChar 97 /Widths [700] ` +
+		`/Encoding << /Type /Encoding /Differences [] >> /FontDescriptor 6 0 R >>`
+	desc := `<< /Type /FontDescriptor /FontName /ABCDEF+PruebaExpert /Flags 4 /FontBBox [0 0 700 700] /ItalicAngle 0 ` +
+		`/Ascent 700 /Descent 0 /CapHeight 700 /StemV 80 /FontFile3 7 0 R >>`
+	flujo := fmt.Sprintf("<< /Subtype /Type1C /Length %d >>\nstream\n%s\nendstream", len(cff), cff)
+	pdf := pdfConContenido(t, `BT /F1 100 Tf 10 20 Td (a) Tj ET`, `/Resources << /Font << /F1 5 0 R >> >>`, fuente, desc, flujo)
+	img, err := png.Decode(bytes.NewReader(rasterizar(t, pdf, OpcionesRender{Escala: 1})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := color.GrayModel.Convert(img.At(40, 100-50)).(color.Gray); c.Y > 80 {
+		t.Errorf("la «a» no pinta la A versalita del CFF (gris %d en el centro del cuadrado)", c.Y)
 	}
 }

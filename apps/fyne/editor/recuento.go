@@ -4,12 +4,14 @@
 package editor
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
+	"golang.org/x/text/language"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -122,7 +124,14 @@ func (b *BarraEstado) abrirRecuento() {
 		documento, seleccion = l.Recuento()
 	}
 	tr := b.ctx.Traducir
-	d := ui.NuevoDialogo(tr("wordcount.title"), CuerpoRecuento(b.ctx, paginas, documento, seleccion)).Con(ui.DialogoMD, nil)
+	bloques := []fyne.CanvasObject{
+		CuerpoRecuento(b.ctx, paginas, documento, seleccion),
+		cuerpoObjetivo(b.ctx, documento.Palabras, b.Refresh),
+	}
+	if l, ok := b.ctx.Lienzo.(LienzoDeDocumento); ok {
+		bloques = append(bloques, cuerpoLegibilidad(b.ctx, l))
+	}
+	d := ui.NuevoDialogo(tr("wordcount.title"), container.New(ui.Columna{Hueco: tema.Espacio(4)}, bloques...)).Con(ui.DialogoMD, nil)
 	d.RotuloCerrar = tr("ui.close")
 	d.Mostrar(lienzo)
 }
@@ -179,21 +188,81 @@ func CuerpoRecuento(ctx *Contexto, paginas int, documento Recuento, seleccion *R
 	// La tabla de la suite virtualiza el cuerpo y pide de mínimo una fila: aquí son
 	// cinco fijas y se ven enteras, sin desplazamiento dentro del diálogo.
 	alto := ui.AltoCabeceraTabla + float32(len(filas))*ui.AltoFilaTabla() + 2*tema.Borde
-	return container.New(altoFijo(alto), tabla)
+	return container.New(ui.AltoFijo(alto), tabla)
+}
+
+// cuerpoObjetivo es el objetivo de palabras: se guarda según se escribe, y lo que no es un
+// número lo quita, como en la web.
+func cuerpoObjetivo(ctx *Contexto, palabras int, alCambiar func()) fyne.CanvasObject {
+	tr := ctx.Traducir
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	barra := ui.NuevaBarraProgreso(tr("goal.title"), 0)
+	falta := ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-muted")
+	progreso := container.New(ui.Columna{Hueco: tema.Espacio(2)}, barra, falta)
+	col := container.New(ui.Columna{Hueco: tema.Espacio(2)})
+	pintar := func(objetivo int) {
+		if objetivo == 0 {
+			progreso.Hide()
+			col.Refresh()
+			return
+		}
+		barra.Fraccion = float64(palabras) / float64(objetivo)
+		falta.Texto = tr("goal.reached")
+		if palabras < objetivo {
+			falta.Texto = tr("goal.left", i18n.Vars{"n": i18n.FormatNumber(ctx.Loc, float64(objetivo-palabras))})
+		}
+		progreso.Show()
+		progreso.Refresh()
+		col.Refresh()
+	}
+	objetivo := ObjetivoDe(ctx.Documento)
+	campo := ui.NuevaEntrada("")
+	campo.Rotulo = tr("goal.title")
+	if objetivo > 0 {
+		campo.PonerTexto(strconv.Itoa(objetivo))
+	}
+	campo.AlCambiar(func(texto string) {
+		n, err := strconv.Atoi(strings.TrimSpace(texto))
+		if err != nil || n < 0 || n > ObjetivoMaximo {
+			n = 0
+		}
+		FijarObjetivo(ctx.Documento, n)
+		pintar(n)
+		alCambiar()
+	})
+	col.Objects = []fyne.CanvasObject{
+		container.New(ui.Columna{Hueco: tema.Espacio(1)},
+			ui.NuevoRotulo(tr("goal.title"), tema.TextoSM, ui.Medio, "text"), campo,
+			ui.NuevoParrafo(tr("goal.hint"), tema.TextoXS, ui.Normal, "text-muted", v)),
+		progreso,
+	}
+	pintar(objetivo)
+	return col
+}
+
+var clavesDeBanda = map[string]string{
+	"muyFacil": "readability.veryEasy", "facil": "readability.easy", "normal": "readability.normal",
+	"dificil": "readability.hard", "muyDificil": "readability.veryHard",
+}
+
+// cuerpoLegibilidad es lo fácil que se lee el texto, con las palabras por frase.
+func cuerpoLegibilidad(ctx *Contexto, l LienzoDeDocumento) fyne.CanvasObject {
+	texto, idioma := l.CuerpoDeTexto()
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	col := container.New(ui.Columna{Hueco: tema.Espacio(1)},
+		ui.NuevoRotulo(ctx.Traducir("readability.title"), tema.TextoSM, ui.SemiNegrita, "text"))
+	r, ok := LegibilidadDe(texto, language.Make(string(idioma)))
+	if !ok {
+		col.Add(ui.NuevoParrafo(ctx.Traducir("readability.none"), tema.TextoSM, ui.Normal, "text-muted", v))
+		return col
+	}
+	num := func(n float64) string { return i18n.FormatNumber(ctx.Loc, n) }
+	col.Add(ui.NuevoParrafo(ctx.Traducir(clavesDeBanda[r.Banda]), tema.TextoSM, ui.Normal, "text", v))
+	col.Add(ui.NuevoParrafo(num(float64(r.Indice))+"/100 · "+
+		ctx.Traducir("readability.sentence", i18n.Vars{"n": num(r.PalabrasPorFrase)}), tema.TextoSM, ui.Normal, "text-muted", v))
+	return col
 }
 
 // AnchoCifraRecuento es el mínimo de una columna de cifras: un número de siete cifras
 // con sus separadores y el `px-3` de cada lado.
 const AnchoCifraRecuento float32 = 96
-
-// altoFijo pide ese alto y le da todo el sitio a lo que lleva dentro.
-type altoFijo float32
-
-func (a altoFijo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, float32(a)) }
-
-func (a altoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	for _, o := range objs {
-		o.Move(fyne.NewPos(0, 0))
-		o.Resize(t)
-	}
-}

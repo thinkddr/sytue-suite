@@ -5,9 +5,8 @@ package certipdf
 
 import (
 	"context"
-	"html"
+	"encoding/xml"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -16,28 +15,26 @@ import (
 )
 
 /*
-SELECCIONAR TEXTO sobre una página que aquí es un dibujo, para resaltar, subrayar y
-tachar (`resaltarSeleccion` de `PdfApp.tsx`).
+SELECCIONAR TEXTO sobre una página que aquí es un dibujo, para resaltarlo, subrayarlo,
+tacharlo o corregirlo (`marcarSeleccion` de `PdfApp.tsx`).
 
-En la web el texto de la página es TEXTO del DOM: el navegador selecciona y da los
-rectángulos (`getClientRects`). Aquí la página llega rasterizada y no hay nada que
-seleccionar, así que se hace lo que hace el navegador con la MISMA fuente de verdad: se
-pide el SVG de esa página —el mismo que pinta la web— y se leen sus `<text>`. Cada uno
-trae su matriz, su tamaño de letra y su `textLength`, que el motor fija al avance que el
-PDF declara: exactamente con lo que el navegador coloca y selecciona ese texto.
+En la web el texto de la página es TEXTO del DOM y lo selecciona el navegador. Aquí la página
+llega rasterizada y no hay nada que seleccionar, así que se hace lo que hace el navegador con
+la MISMA fuente de verdad: se pide el SVG de esa página —el mismo que pinta la web— y se lee
+su capa de texto (pdfsvgseleccion.go del motor), con un `<text>` por renglón y un `<tspan>`
+por palabra. Cada uno trae su sitio, su cuerpo y su `textLength`: lo que ocupa en la página.
 
-El orden de la selección es el de los `<text>` en el SVG, que es el orden del flujo de
-contenido: el mismo que sigue la selección del navegador sobre el DOM.
+El orden de la selección es el de la capa, que es el del texto extraído: el mismo que sigue la
+selección del navegador sobre el DOM.
 
 Lo que NO es igual, y por qué:
 
-  - ponytail: dentro de un `<text>` el avance se reparte a partes iguales por carácter.
-    El SVG da el largo del tramo y no el de cada glifo; una selección que empieza a media
-    palabra puede caer medio carácter antes o después. Se releva si el motor manda el
-    avance por glifo.
+  - ponytail: dentro de una palabra el avance se reparte a partes iguales por carácter: una
+    selección que empieza a media palabra puede caer medio carácter antes o después. Se
+    releva si el motor manda el avance por glifo.
   - ponytail: el alto de la caja es el de Arial (sube 0,905 y baja 0,212 em), no el de la
-    fuente incrustada, que el navegador sí lee. Lo que cambia es el alto del resaltado,
-    no qué texto queda marcado.
+    letra que use el navegador. Lo que cambia es el alto del resaltado, no qué texto queda
+    marcado.
   - ponytail: sin selección con el teclado (Mayúsculas + flechas). La web la tiene porque
     el navegador la da; aquí haría falta un cursor sobre el dibujo. Se releva con él.
 */
@@ -48,66 +45,112 @@ const (
 	bajaLetra = 0.212
 )
 
-// TramoTexto es un `<text>` del SVG de una página.
+// TramoTexto es una palabra de la página, un `<tspan>` de su capa de texto.
 type TramoTexto struct {
-	// M es la matriz del tramo (`transform`) YA compuesta con su `scale(1,-1)`: lleva
-	// del espacio del texto (x a lo largo de la línea base, y hacia abajo) al SVG.
+	// M es su matriz: del espacio del texto (x a lo largo de la línea base, y hacia abajo)
+	// al SVG.
 	M [6]float64
-	// Tam es el `font-size` y Largo el `textLength` (lo que mide el tramo, en el espacio
-	// del texto).
+	// Tam es el cuerpo de la letra y Largo lo que mide el tramo, en el espacio del texto.
 	Tam, Largo float64
 	Runas      []rune
+	// Renglon es el suyo, contando los de la página.
+	Renglon int
+	// Reves: se lee de derecha a izquierda, así que la primera letra es la de la derecha.
+	Reves bool
 }
 
-var (
-	reTexto  = regexp.MustCompile(`(?s)<text\s([^>]*)>(.*?)</text>`)
-	reMatriz = regexp.MustCompile(`matrix\(([^)]*)\)`)
-	reAttr   = func(nombre string) *regexp.Regexp { return regexp.MustCompile(`\s` + nombre + `="([^"]*)"`) }
-	reTam    = reAttr("font-size")
-	reLargo  = reAttr("textLength")
-	reTransf = reAttr("transform")
-)
-
-// TramosDelSVG saca los `<text>` de la página. Los de `<defs>` no cuentan: no se pintan
-// donde están.
+// TramosDelSVG saca las palabras de la capa de texto de una página: el último grupo con clase,
+// que va encima de todo lo que se ve.
 func TramosDelSVG(svg string) []TramoTexto {
-	if i := strings.LastIndex(svg, "</defs>"); i >= 0 {
-		svg = svg[i:]
+	i := strings.LastIndex(svg, `<g class="`)
+	if i < 0 {
+		return nil
 	}
 	var out []TramoTexto
-	for _, m := range reTexto.FindAllStringSubmatch(svg, -1) {
-		attrs, contenido := " "+m[1], html.UnescapeString(m[2])
-		runas := []rune(contenido)
-		if strings.TrimSpace(contenido) == "" {
-			continue
+	var pagina, renglon [6]float64
+	var t TramoTexto
+	cuerpo, y, renglones, palabra := 0.0, 0.0, 0, false
+	x := xml.NewDecoder(strings.NewReader(svg[i:]))
+	for {
+		tok, err := x.Token()
+		if err != nil {
+			return out // el </svg>, que se abrió antes
 		}
-		t := TramoTexto{M: [6]float64{1, 0, 0, 1, 0, 0}, Runas: runas}
-		if a := reTransf.FindStringSubmatch(attrs); a != nil {
-			if mm := reMatriz.FindStringSubmatch(a[1]); mm != nil {
-				campos := strings.Fields(strings.ReplaceAll(mm[1], ",", " "))
-				for i := 0; i < 6 && i < len(campos); i++ {
-					t.M[i], _ = strconv.ParseFloat(campos[i], 64)
+		switch e := tok.(type) {
+		case xml.StartElement:
+			a := map[string]string{}
+			for _, v := range e.Attr {
+				a[v.Name.Local] = v.Value
+			}
+			switch e.Name.Local {
+			case "g":
+				pagina = matrizDe(a["transform"])
+			case "text":
+				renglones++
+				renglon, y, cuerpo = porMatriz(matrizDe(a["transform"]), pagina), 0, numero(a["font-size"])
+			case "tspan":
+				if v, hay := a["y"]; hay { // y sigue así en las que vienen detrás
+					y = numero(v)
 				}
+				t = TramoTexto{M: porMatriz([6]float64{1, 0, 0, 1, numero(a["x"]), y}, renglon), Tam: cuerpo, Largo: numero(a["textLength"]), Renglon: renglones}
+				if v, hay := a["font-size"]; hay {
+					t.Tam = numero(v)
+				}
+				palabra = true
 			}
-			if strings.Contains(a[1], "scale(1,-1)") {
-				// M · diag(1, -1): se niega la columna de la y.
-				t.M[2], t.M[3] = -t.M[2], -t.M[3]
+		case xml.CharData:
+			if !palabra {
+				continue
 			}
+			palabra = false
+			t.Runas = []rune(string(e))
+			t.Reves = strings.ContainsFunc(string(e), deDerechaAIzquierda)
+			if t.Largo <= 0 {
+				// ponytail: una que no avanza no lleva `textLength`; medio em por carácter es
+				// el ancho medio de una letra latina.
+				t.Largo = 0.5 * t.Tam * float64(len(t.Runas))
+			}
+			out = append(out, t)
 		}
-		if a := reTam.FindStringSubmatch(attrs); a != nil {
-			t.Tam, _ = strconv.ParseFloat(a[1], 64)
-		}
-		if a := reLargo.FindStringSubmatch(attrs); a != nil {
-			t.Largo, _ = strconv.ParseFloat(a[1], 64)
-		}
-		if t.Largo <= 0 {
-			// ponytail: un tramo de un solo glifo no lleva `textLength`; medio em por
-			// carácter es el ancho medio de una letra latina.
-			t.Largo = 0.5 * t.Tam * float64(len(runas))
-		}
-		out = append(out, t)
 	}
-	return out
+}
+
+// deDerechaAIzquierda: es una letra de las escrituras que se leen así.
+func deDerechaAIzquierda(r rune) bool {
+	return unicode.IsLetter(r) && unicode.In(r, unicode.Arabic, unicode.Hebrew, unicode.Syriac, unicode.Thaana, unicode.Nko)
+}
+
+func numero(s string) float64 {
+	v, _ := strconv.ParseFloat(s, 64)
+	return v
+}
+
+// matrizDe lee un `matrix(a b c d e f)`.
+func matrizDe(s string) (m [6]float64) {
+	for i, v := range strings.Fields(strings.TrimSuffix(strings.TrimPrefix(s, "matrix("), ")")) {
+		if i < len(m) {
+			m[i] = numero(v)
+		}
+	}
+	return m
+}
+
+// porMatriz aplica a y después b.
+func porMatriz(a, b [6]float64) [6]float64 {
+	return [6]float64{
+		a[0]*b[0] + a[1]*b[2], a[0]*b[1] + a[1]*b[3],
+		a[2]*b[0] + a[3]*b[2], a[2]*b[1] + a[3]*b[3],
+		a[4]*b[0] + a[5]*b[2] + b[4], a[4]*b[1] + a[5]*b[3] + b[5],
+	}
+}
+
+// hueco es dónde cae, a lo largo del tramo, el hueco `car` entre sus caracteres.
+func (t TramoTexto) hueco(car float64) float64 {
+	u := t.Largo * car / float64(len(t.Runas))
+	if t.Reves {
+		return t.Largo - u
+	}
+	return u
 }
 
 // aSVG lleva un punto del espacio del texto al SVG.
@@ -128,8 +171,7 @@ func (t TramoTexto) aTexto(x, y float64) (float64, float64) {
 
 // caja es lo que ocupan en el SVG los caracteres [desde, hasta) del tramo.
 func (t TramoTexto) caja(desde, hasta int) CajaSVG {
-	n := float64(len(t.Runas))
-	u0, u1 := t.Largo*float64(desde)/n, t.Largo*float64(hasta)/n
+	u0, u1 := t.hueco(float64(desde)), t.hueco(float64(hasta))
 	v0, v1 := -subeLetra*t.Tam, bajaLetra*t.Tam
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, q := range [4][2]float64{{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}} {
@@ -166,6 +208,9 @@ func enTramo(tramos []TramoTexto, x, y float64) (int, float64, bool) {
 		cv := math.Max(-subeLetra*t.Tam, math.Min(v, bajaLetra*t.Tam))
 		px, py := t.aSVG(cu, cv)
 		if d := math.Hypot(px-x, py-y); d < dist {
+			if t.Reves {
+				cu = t.Largo - cu
+			}
 			mejor, pos, dist = i, cu/t.Largo*float64(len(t.Runas)), d
 		}
 	}
@@ -173,34 +218,42 @@ func enTramo(tramos []TramoTexto, x, y float64) (int, float64, bool) {
 }
 
 // PalabraEn es lo que selecciona un doble clic en ese punto: la palabra (o el hueco, o
-// el signo) bajo el puntero; con `linea`, el triple clic: la línea entera, los tramos
-// seguidos sin salto (ver [separacion]). Lo devuelve como los dos puntos de un arrastre
+// el signo) bajo el puntero, aunque esté en varios tramos porque cambie de cuerpo; con
+// `linea`, el triple clic: el renglón entero. Lo devuelve como los dos puntos de un arrastre
 // que la selecciona.
 func PalabraEn(tramos []TramoTexto, x, y float64, linea bool) (desde, hasta [2]float64, ok bool) {
 	i, pos, ok := enTramo(tramos, x, y)
 	if !ok || len(tramos[i].Runas) == 0 {
 		return desde, hasta, false
 	}
-	r := tramos[i].Runas
-	if linea {
-		ini, fin := i, i
-		for ini > 0 && separacion(tramos[ini-1], tramos[ini]) != "\n" {
-			ini--
+	k := min(max(int(pos), 0), len(tramos[i].Runas)-1)
+	clase := claseDeLetra(tramos[i].Runas[k])
+	sigue := func(c cursor) bool {
+		return c.tramo >= 0 && c.tramo < len(tramos) && tramos[c.tramo].Renglon == tramos[i].Renglon &&
+			(linea || claseDeLetra(tramos[c.tramo].Runas[c.car]) == clase)
+	}
+	ini, fin := cursor{i, k}, cursor{i, k}
+	for {
+		c := cursor{ini.tramo, ini.car - 1}
+		if c.car < 0 && c.tramo > 0 {
+			c = cursor{c.tramo - 1, len(tramos[c.tramo-1].Runas) - 1}
 		}
-		for fin < len(tramos)-1 && separacion(tramos[fin], tramos[fin+1]) != "\n" {
-			fin++
+		if c.car < 0 || !sigue(c) {
+			break
 		}
-		return tramos[ini].puntoDelHueco(0), tramos[fin].puntoDelHueco(len(tramos[fin].Runas)), true
+		ini = c
 	}
-	k := min(max(int(pos), 0), len(r)-1)
-	ini, fin := k, k+1
-	for ini > 0 && claseDeLetra(r[ini-1]) == claseDeLetra(r[k]) {
-		ini--
+	for {
+		c := cursor{fin.tramo, fin.car + 1}
+		if c.car >= len(tramos[c.tramo].Runas) {
+			c = cursor{c.tramo + 1, 0}
+		}
+		if !sigue(c) {
+			break
+		}
+		fin = c
 	}
-	for fin < len(r) && claseDeLetra(r[fin]) == claseDeLetra(r[k]) {
-		fin++
-	}
-	return tramos[i].puntoDelHueco(ini), tramos[i].puntoDelHueco(fin), true
+	return tramos[ini.tramo].puntoDelHueco(ini.car), tramos[fin.tramo].puntoDelHueco(fin.car + 1), true
 }
 
 // claseDeLetra junta lo que un doble clic toma de una vez: letras y cifras, espacios, y
@@ -218,7 +271,7 @@ func claseDeLetra(r rune) int {
 // puntoDelHueco es el punto del SVG del hueco `car` del tramo, a media altura de la
 // letra: [cursorEn] lo vuelve a dar como ese mismo hueco.
 func (t TramoTexto) puntoDelHueco(car int) [2]float64 {
-	x, y := t.aSVG(t.Largo*float64(car)/float64(len(t.Runas)), -0.3*t.Tam)
+	x, y := t.aSVG(t.hueco(float64(car)), -0.3*t.Tam)
 	return [2]float64{x, y}
 }
 
@@ -247,44 +300,52 @@ func trozosSeleccion(tramos []TramoTexto, desde, hasta [2]float64, f func(i, ini
 	}
 }
 
-// Seleccion son los trozos de texto entre dos puntos del SVG, en cajas del SVG: uno por
-// tramo tocado, como los `getClientRects` de una selección del navegador.
+// Seleccion son los trozos de texto entre dos puntos del SVG, en cajas del SVG: una por
+// renglón, si va derecho y seguido, y si no, una por palabra (`cuadrosDeSeleccion` en la web).
 func Seleccion(tramos []TramoTexto, desde, hasta [2]float64) []CajaSVG {
 	var out []CajaSVG
-	trozosSeleccion(tramos, desde, hasta, func(i, ini, fin int) { out = append(out, tramos[i].caja(ini, fin)) })
+	ant := -1
+	trozosSeleccion(tramos, desde, hasta, func(i, ini, fin int) {
+		c := tramos[i].caja(ini, fin)
+		if ant >= 0 && tramos[ant].Renglon == tramos[i].Renglon && tramos[i].derecho() && out[len(out)-1].cerca(c, tramos[i].Tam) {
+			out[len(out)-1] = out[len(out)-1].con(c)
+		} else {
+			out = append(out, c)
+		}
+		ant = i
+	})
 	return out
 }
 
+// derecho: su línea base va a lo largo de un lado de la página.
+func (t TramoTexto) derecho() bool {
+	return math.Abs(t.M[0]) < 1e-3 || math.Abs(t.M[1]) < 1e-3
+}
+
+// cerca dice si entre las dos cajas no caben `hueco` puntos.
+func (a CajaSVG) cerca(b CajaSVG, hueco float64) bool {
+	return b.X-(a.X+a.Ancho) < hueco && a.X-(b.X+b.Ancho) < hueco && b.Y-(a.Y+a.Alto) < hueco && a.Y-(b.Y+b.Alto) < hueco
+}
+
+// con es la caja que las cubre a las dos.
+func (a CajaSVG) con(b CajaSVG) CajaSVG {
+	x, y := math.Min(a.X, b.X), math.Min(a.Y, b.Y)
+	return CajaSVG{X: x, Y: y, Ancho: math.Max(a.X+a.Ancho, b.X+b.Ancho) - x, Alto: math.Max(a.Y+a.Alto, b.Y+b.Alto) - y}
+}
+
 // TextoSeleccionado es lo que copia Ctrl+C de esa misma selección: los caracteres de cada
-// tramo, con un salto de línea cuando el siguiente no sigue en la misma línea base y un
-// espacio cuando sigue pero separado.
-//
-// ponytail: el navegador junta los `<text>` del SVG con sus propias reglas; estas son las
-// de un visor de PDF, que es lo que se espera al pegar.
+// tramo, que ya traen sus espacios, y un salto entre renglones.
 func TextoSeleccionado(tramos []TramoTexto, desde, hasta [2]float64) string {
 	var b strings.Builder
 	ant := -1
 	trozosSeleccion(tramos, desde, hasta, func(i, ini, fin int) {
-		if ant >= 0 {
-			b.WriteString(separacion(tramos[ant], tramos[i]))
+		if ant >= 0 && tramos[ant].Renglon != tramos[i].Renglon {
+			b.WriteByte('\n')
 		}
 		b.WriteString(string(tramos[i].Runas[ini:fin]))
 		ant = i
 	})
 	return b.String()
-}
-
-// separacion es lo que va entre dos tramos seguidos: nada si el segundo empieza donde
-// acaba el primero, un espacio si hay hueco en la misma línea, y un salto si cambia.
-func separacion(a, b TramoTexto) string {
-	u, v := a.aTexto(b.M[4], b.M[5])
-	switch {
-	case math.Abs(v) > 0.5*a.Tam:
-		return "\n"
-	case u-a.Largo > 0.15*a.Tam:
-		return " "
-	}
-	return ""
 }
 
 // pedirTramos trae, una vez por página y documento, el SVG de la página `n` y se queda
@@ -319,8 +380,8 @@ func (p *Pantalla) pedirTramos(n int) {
 	}()
 }
 
-// seleccionar es la selección mientras se arrastra con resaltar, subrayar o tachar, y
-// su anotación al soltar (`resaltarSeleccion`). Con la mano se queda puesta para
+// seleccionar es la selección mientras se arrastra con una de las de marcar texto,
+// y su anotación al soltar (`marcarSeleccion`). Con la mano se queda puesta para
 // copiarla ([Pantalla.copiarSeleccion]); el SVG de la página se pide al primer arrastre,
 // no al pasar por ella, porque casi nadie selecciona.
 func (p *Pantalla) seleccionar(h *Hoja, g Gesto, fin bool) {
@@ -357,6 +418,12 @@ func (p *Pantalla) seleccionar(h *Hoja, g Gesto, fin bool) {
 		p.pedirTramos(n)
 		return
 	}
+	if h.Herramienta() == Insertar {
+		if fin {
+			p.insertarTexto(h, tramos, g.Hasta)
+		}
+		return
+	}
 	cajas := Seleccion(tramos, g.Desde, g.Hasta)
 	if mano {
 		h.PonerSeleccion(cajas)
@@ -380,18 +447,61 @@ func (p *Pantalla) seleccionar(h *Hoja, g Gesto, fin bool) {
 		bx, by := APDF(pag, c.X+c.Ancho, c.Y+c.Alto)
 		cuadros[i] = Rect{math.Min(ax, bx), math.Min(ay, by), math.Max(ax, bx), math.Max(ay, by)}
 	}
-	hm := h.Herramienta()
-	tipo, opacidad := "resaltado", 0.4
-	switch hm {
-	case Tachar:
-		tipo, opacidad = "tachado", 1
-	case Subrayar:
-		tipo, opacidad = "subrayado", 1
-	default:
+	a := p.marcaDe(h)
+	a.Cuadros = cuadros
+	if h.Herramienta() == Reemplazar {
+		p.preguntar(p.t("pdf.prompt.replaceText"), "", true, func(texto string) {
+			a.Texto = texto
+			p.anotar([]AnotacionNueva{a})
+		})
+		return
 	}
+	p.anotar([]AnotacionNueva{a})
+}
+
+// marcaDeTexto es `MARCA_DE_TEXTO`: las herramientas que marcan texto y la anotación que
+// ponen.
+var marcaDeTexto = map[Herramienta]string{
+	Resaltar: "resaltado", Subrayar: "subrayado", Ondular: "ondulado", Tachar: "tachado",
+	Reemplazar: "sustitucion", Insertar: "insercion",
+}
+
+// marcaDe es la marca de texto de la herramienta en la mano, a la tinta de la cinta.
+func (p *Pantalla) marcaDe(h *Hoja) AnotacionNueva {
 	hex, _ := p.tintaElegida()
-	p.anotar([]AnotacionNueva{{
-		Pagina: pag.Numero - 1, Tipo: tipo, Cuadros: cuadros,
-		Color: ColorARGB(hex), Opacidad: opacidad, Grosor: float64(p.barra.Grosor),
-	}})
+	a := AnotacionNueva{
+		Pagina: h.pagina.Numero - 1, Tipo: marcaDeTexto[h.Herramienta()],
+		Color: ColorARGB(hex), Opacidad: 1, Grosor: float64(p.barra.Grosor),
+	}
+	if a.Tipo == "resaltado" {
+		a.Opacidad = 0.4
+	}
+	return a
+}
+
+// huecoDeTexto es a dónde apunta una inserción: el pie del hueco entre letras más cercano,
+// o el propio punto si no hay texto a menos de un renglón.
+func huecoDeTexto(tramos []TramoTexto, en [2]float64) [2]float64 {
+	c, ok := cursorEn(tramos, en[0], en[1])
+	if !ok {
+		return en
+	}
+	t := tramos[c.tramo]
+	if u, v := t.aTexto(en[0], en[1]); v < -(1+subeLetra)*t.Tam || v > (1+bajaLetra)*t.Tam || u < -t.Tam || u > t.Largo+t.Tam {
+		return en
+	}
+	x, y := t.aSVG(t.Largo*float64(c.car)/float64(len(t.Runas)), bajaLetra*t.Tam)
+	return [2]float64{x, y}
+}
+
+// insertarTexto pregunta qué falta ahí y lo deja puesto.
+func (p *Pantalla) insertarTexto(h *Hoja, tramos []TramoTexto, en [2]float64) {
+	q := huecoDeTexto(tramos, en)
+	a := p.marcaDe(h)
+	a.Puntos = make([][2]float64, 1)
+	a.Puntos[0][0], a.Puntos[0][1] = APDF(h.pagina, q[0], q[1])
+	p.preguntar(p.t("pdf.prompt.insertText"), "", true, func(texto string) {
+		a.Texto = texto
+		p.anotar([]AnotacionNueva{a})
+	})
 }

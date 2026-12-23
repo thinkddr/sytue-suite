@@ -6,7 +6,7 @@
  */
 import { Fragment, type JSX } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { SytueShell, ImportData, LinkedServices } from '@sytue/shell';
+import { SytueShell, ImportData, LinkedServices, pideCrear } from '@sytue/shell';
 import { MatrixStorageGate } from '@sytue/shell/vault';
 import { useConnectivity } from '@sytue/offline/preact';
 import {
@@ -55,7 +55,16 @@ import { contiene, intlTag, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import { BirthdaysModal } from './BirthdaysModal.js';
 import { proximosCumpleanos } from '../client/cumpleanos.js';
-import { apellidoDe, textoBuscable } from '../client/busqueda.js';
+import { apellidoDe, fichaBuscable } from '../client/busqueda.js';
+import { casa, leerConsulta } from '../client/consulta.js';
+import { conToda } from '../client/papeleraEntera.js';
+import {
+  anotarDistintos,
+  anotarVisto,
+  claveDeGrupo,
+  leerDistintos,
+  leerVistos,
+} from '../client/recuerdos.js';
 import {
   claveDeOrden,
   guardarOrden,
@@ -63,7 +72,12 @@ import {
   ordenar,
   type OrdenLista,
 } from '../client/orden.js';
-import { listaConCabeceras, type FilaLista } from '../client/iniciales.js';
+import {
+  filasDeGrupos,
+  gruposPorOrganizacion,
+  listaConCabeceras,
+  type FilaLista,
+} from '../client/iniciales.js';
 import {
   batchFavorite,
   batchGroupMembers,
@@ -94,6 +108,7 @@ import {
   type TrashItem,
 } from '../client/contactsApi.js';
 import { buildMergeInput, unionValues } from '../client/merge.js';
+import { parseVcardDetails } from '../lib/vcard.js';
 import { findDuplicateGroups } from '../client/duplicates.js';
 import { downloadVcf, exportFilename, hasEmbeddedPhoto, importVcf } from '../client/vcard.js';
 import { getAccessToken } from '@sytue/auth/client';
@@ -104,6 +119,8 @@ import {
   correosParaCopiar,
   enlaceCorreoATodos,
   enlaceRedactar,
+  enlaceReunion,
+  telefonosParaCopiar,
 } from '../client/seleccion.js';
 import { avisarPapelera } from './avisoPapelera.js';
 import { accionDeAtajo, accionDeFlecha, filaDestino, gruposDeAtajos } from './hojaDeAtajos.js';
@@ -177,7 +194,12 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
   const [loadingGroups, setLoadingGroups] = useState(false);
   const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
   // Alta o cambio de nombre de una etiqueta: `editing` null = alta.
-  const [labelModal, setLabelModal] = useState<{ open: boolean; editing: ContactGroup | null }>({
+  const [labelModal, setLabelModal] = useState<{
+    open: boolean;
+    editing: ContactGroup | null;
+    /** «Crear etiqueta…» desde una ficha o la selección: a quién se le pone al crearla. */
+    para?: string[];
+  }>({
     open: false,
     editing: null,
   });
@@ -194,6 +216,9 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
   const [mergeScope, setMergeScope] = useState<Contact[] | null>(null);
   // Modal de revisión de duplicados abierto.
   const [reviewingDups, setReviewingDups] = useState(false);
+  // Grupos que alguien ya miró y no eran la misma persona, y las últimas fichas abiertas.
+  const [distintos, setDistintos] = useState<string[]>(() => leerDistintos(user.id));
+  const [vistos, setVistos] = useState<string[]>(() => leerVistos(user.id));
   // UID de los contactos destacados del usuario (cross-libreta) + filtro activo.
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [favFilter, setFavFilter] = useState(false);
@@ -274,6 +299,12 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
       active = false;
     };
   }, [booksAttempt]);
+
+  // «Nuevo contacto» desde el lanzador o la paleta de Sytue One: abre el formulario en
+  // blanco cuando ya hay libreta donde guardarlo. La orden se consume al leerla.
+  useEffect(() => {
+    if (activeBook && !offline && pideCrear()) setModal({ open: true, editing: null });
+  }, [activeBook, offline]);
 
   /** Vacía la selección y sale del modo de selección del teléfono. */
   function clearSelection(): void {
@@ -523,6 +554,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
   }, [activeGroup, contacts]);
   // La raíz de Mail con la org de la sesión (ADR 0056), como el «Enviar correo» de la ficha.
   const mailBase = appUrl('mail', '', user.tenant);
+  const calendarBase = appUrl('calendar', '', user.tenant);
   // Las acciones de la etiqueta y de la libreta activas (solo con red): en el escritorio,
   // cada una en su botón de la cabecera; en el teléfono, dentro del «…» de la lista.
   const accionesEtiqueta = useAccionesEtiqueta({
@@ -530,6 +562,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
     group: !offline ? activeGroup : null,
     members: activeMembers,
     mailBase,
+    calendarBase,
     onRename: () => setLabelModal({ open: true, editing: activeGroup }),
     onDeleted: () => {
       setActiveGroupId(null);
@@ -543,12 +576,13 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
     onDeleted: () => setBooksAttempt((n) => n + 1),
   });
 
-  // Lo que la búsqueda mira además del nombre, los correos y la organización: apodo,
-  // cargo, ciudad y nota, sacados del vCard UNA vez por carga y no en cada tecla.
-  const extraDeBusqueda = useMemo(
-    () => new Map(contacts.map((c) => [c.href, textoBuscable(c.vcard)])),
-    [contacts],
-  );
+  // Lo que mira la búsqueda, sacado del vCard UNA vez por carga y no en cada tecla.
+  const fichas = useMemo(() => {
+    const etiquetas = new Map<string, string[]>();
+    for (const g of groups)
+      for (const uid of g.members) etiquetas.set(uid, [...(etiquetas.get(uid) ?? []), g.name]);
+    return new Map(contacts.map((c) => [c.href, fichaBuscable(c, etiquetas.get(c.uid) ?? [])]));
+  }, [contacts, groups]);
   // El apellido de cada uno, para ordenar: del vCard, solo si hace falta.
   const apellidos = useMemo(
     () =>
@@ -558,27 +592,17 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
     [contacts, orden],
   );
 
+  const consulta = useMemo(() => leerConsulta(query), [query]);
   const filtrados = useMemo(() => {
     const memberSet = activeGroup ? new Set(activeGroup.members) : null;
-    const q = query.trim().toLowerCase();
-    // El teléfono se busca por DÍGITOS: nadie teclea «+34 600 00 00 00» tal y
-    // como está guardado, y en una libreta importada conviven los dos formatos.
-    // Desde 3 dígitos: con menos, «1» devolvería media libreta.
-    const qDigits = q.replace(/\D/g, '');
-    const byPhone = qDigits.length >= 3;
-    if (!q && !memberSet && !favFilter) return contacts;
+    if (!query.trim() && !memberSet && !favFilter) return contacts;
     return contacts.filter(
       (c) =>
         (!favFilter || favorites.has(cleanUid(c.uid))) &&
         (!memberSet || memberSet.has(c.uid)) &&
-        (!q ||
-          contiene(c.fullName, q) ||
-          c.emails.some((e) => contiene(e, q)) ||
-          contiene(c.organization ?? '', q) ||
-          contiene(extraDeBusqueda.get(c.href) ?? '', q) ||
-          (byPhone && c.phones.some((p) => p.replace(/\D/g, '').includes(qDigits)))),
+        casa(fichas.get(c.href)!, consulta),
     );
-  }, [contacts, query, activeGroup, favFilter, favorites, extraDeBusqueda]);
+  }, [contacts, query, consulta, activeGroup, favFilter, favorites, fichas]);
 
   // Cabeceras A–Z (client/iniciales.ts), solo con la libreta entera a la vista: con
   // búsqueda, etiqueta o destacados la lista es un resultado y no hace falta situarse.
@@ -587,12 +611,19 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
   // cabeceras solo existen para la lista virtual, que traduce con `filaDe`.
   const conCabeceras = !query.trim() && !activeGroup && !favFilter;
   const lista = useMemo(() => {
+    // Por organización, agrupada también con un filtro puesto: ahí la cabecera no sitúa,
+    // dice de qué empresa es cada uno, que es lo que se ha pedido ver.
+    if (orden === 'organizacion') {
+      const org = (c: Contact): string => c.organization ?? '';
+      const porOrg = ordenar(filtrados, org, (c) => c.fullName, locale);
+      return filasDeGrupos(gruposPorOrganizacion(porOrg, org, t('list.noOrganization')));
+    }
     const clave = (c: Contact): string =>
       claveDeOrden(c.fullName, apellidos.get(c.href) ?? '', orden);
     const enOrden =
       orden === 'apellido' ? ordenar(filtrados, clave, (c) => c.fullName, locale) : filtrados;
     return listaConCabeceras(enOrden, clave, locale, conCabeceras);
-  }, [filtrados, locale, conCabeceras, orden, apellidos]);
+  }, [filtrados, locale, conCabeceras, orden, apellidos, t]);
   const filtered = lista.items;
 
   // Clave estable por fila para el virtualizador (es su clave de caché de
@@ -806,7 +837,20 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
   }
 
   // Grupos de posibles duplicados en la libreta cargada (nombre/correo/teléfono).
-  const duplicateGroups = useMemo(() => findDuplicateGroups(contacts), [contacts]);
+  const duplicateGroups = useMemo(
+    () => findDuplicateGroups(contacts).filter((g) => !distintos.includes(claveDeGrupo(g))),
+    [contacts, distintos],
+  );
+
+  // «Vistos recientemente»: se anota al abrir una ficha, y solo salen los que siguen aquí.
+  const abiertoUid = selected?.uid;
+  useEffect(() => {
+    if (abiertoUid) setVistos((v) => anotarVisto(user.id, v, abiertoUid));
+  }, [abiertoUid, user.id]);
+  const vistosAqui = useMemo(
+    () => vistos.flatMap((uid) => contacts.find((c) => c.uid === uid) ?? []),
+    [vistos, contacts],
+  );
 
   // Contactos seleccionados (por href) y sus UID (para las acciones en lote).
   const selectedContacts = useMemo(
@@ -883,6 +927,53 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
 
   function openCreate(): void {
     setModal({ open: true, editing: { href: null, fullName: '', emails: [], phones: [] } });
+  }
+
+  /**
+   * «Duplicar»: el formulario de uno NUEVO con los datos de este. Sin `href` ni `uid` se
+   * guarda aparte; la vCard de base lleva lo que el formulario no enseña (la foto).
+   */
+  function openDuplicate(c: Contact): void {
+    setModal({
+      open: true,
+      editing: {
+        href: null,
+        fullName: c.fullName,
+        emails: c.emails,
+        phones: c.phones,
+        organization: c.organization,
+        vcard: c.vcard,
+      },
+    });
+  }
+
+  /** Guarda solo la nota: el resto de la ficha va tal cual, en la vCard de base. */
+  async function guardarNota(c: Contact, note: string): Promise<void> {
+    if (!activeBook) throw new Error('sin libreta activa');
+    const d = parseVcardDetails(c.vcard);
+    await saveContact({
+      addressBookUrl: activeBook.url,
+      contactInput: {
+        uid: c.uid,
+        fullName: c.fullName,
+        emails: c.emails,
+        phones: c.phones,
+        emailsDetailed: d.emails,
+        phonesDetailed: d.phones,
+        note,
+        baseVcard: c.vcard,
+      },
+      href: c.href,
+      ...(c.etag ? { etag: c.etag } : {}),
+    });
+    reload();
+  }
+
+  /** La dirección que abre esta ficha: la misma `?book=&uid=` que ya leía la app. */
+  function enlaceDeFicha(c: Contact): string {
+    const book = activeBook?.url.replace(/\/+$/, '').split('/').pop() ?? '';
+    const q = new URLSearchParams({ ...(book ? { book } : {}), uid: c.uid });
+    return `${appUrl('contacts', '', user.tenant)}/?${q.toString()}`;
   }
 
   function openEdit(c: Contact): void {
@@ -965,6 +1056,19 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
           />
         ) : null}
       </SidebarSection>
+      {vistosAqui.length > 0 ? (
+        <SidebarSection title={t('nav.recent')}>
+          {vistosAqui.slice(0, 5).map((c) => (
+            <SidebarItem
+              key={c.href}
+              label={c.fullName}
+              active={selected?.href === c.href}
+              icon={<Avatar name={c.fullName} size="xs" />}
+              onClick={() => setSelected(c)}
+            />
+          ))}
+        </SidebarSection>
+      ) : null}
       <SidebarSection title={t('nav.addressBooks')}>
         {loadingBooks ? (
           <div class="flex justify-center py-4">
@@ -1106,11 +1210,11 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
               t={t}
               contacts={contacts}
               orden={orden}
-              onCambiarOrden={() => {
-                const otro = orden === 'apellido' ? 'nombre' : 'apellido';
+              onCambiarOrden={(otro) => {
                 setOrden(otro);
                 guardarOrden(user.id, otro);
               }}
+              onFiltrar={setQuery}
               addressBookUrl={activeBook?.url ?? null}
               addressBookId={activeBook?.id ?? null}
               onImported={reload}
@@ -1182,7 +1286,9 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
           uids={selectedUids}
           contacts={selectedContacts}
           mailBase={mailBase}
+          calendarBase={calendarBase}
           groups={groups}
+          onCrearEtiqueta={() => setLabelModal({ open: true, editing: null, para: selectedUids })}
           onRun={runBatch}
           onRefresh={refreshAll}
           onClear={clearSelection}
@@ -1278,7 +1384,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 // sutil de 28 px para separar visualmente cada sección alfabética.
                 return (
                   <div class="sytue-overline sytue-contacts-letter flex h-7 items-center border-l-2 border-l-transparent px-3">
-                    {fila.inicial}
+                    <span class="truncate">{fila.inicial}</span>
                   </div>
                 );
               }
@@ -1350,11 +1456,11 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     />
                     <span class="flex min-w-0 flex-1 flex-col">
                       <span class="text-text truncate font-medium" title={c.fullName}>
-                        <Resaltado texto={c.fullName} consulta={query} />
+                        <Resaltado texto={c.fullName} consulta={consulta.texto} />
                       </span>
                       {subtitle ? (
                         <span class="text-text-muted truncate text-sm" title={subtitle}>
-                          <Resaltado texto={subtitle} consulta={query} />
+                          <Resaltado texto={subtitle} consulta={consulta.texto} />
                         </span>
                       ) : null}
                     </span>
@@ -1425,6 +1531,21 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
             )
           }
           onCreate={!offline && activeBook ? openCreate : undefined}
+          libreta={contacts}
+          onAbrir={setSelected}
+          onVerOrganizacion={(org) => {
+            setQuery(`org:"${org.replaceAll('"', '')}"`);
+            // En el teléfono la ficha tapa la lista: sin soltarla, no se vería nada.
+            if (enHoja) setSelected(null);
+          }}
+          onDuplicar={!offline && activeBook ? openDuplicate : undefined}
+          onNota={!offline && activeBook ? guardarNota : undefined}
+          onCrearEtiqueta={
+            offline
+              ? undefined
+              : (c) => setLabelModal({ open: true, editing: null, para: [cleanUid(c.uid)] })
+          }
+          enlace={enlaceDeFicha}
           isFavorite={selected ? favorites.has(cleanUid(selected.uid)) : false}
           onToggleFavorite={offline ? undefined : toggleFav}
           onChanged={offline ? undefined : reload}
@@ -1445,6 +1566,11 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
         open={modal.open}
         addressBookUrl={activeBook?.url ?? null}
         editing={modal.editing}
+        libreta={contacts}
+        onAbrir={(c) => {
+          setModal({ open: false, editing: null });
+          setSelected(c);
+        }}
         onClose={() => setModal({ open: false, editing: null })}
         onSaved={reload}
       />
@@ -1454,6 +1580,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
         editing={labelModal.editing}
         addressBookUrl={activeBook?.url ?? null}
         onClose={() => setLabelModal({ open: false, editing: null })}
+        para={labelModal.para}
         onSaved={reloadGroups}
       />
       <AddressBookModal
@@ -1481,6 +1608,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
         groups={duplicateGroups}
         onClose={() => setReviewingDups(false)}
         onPick={pickDuplicateGroup}
+        onDistintos={(g) => setDistintos((d) => anotarDistintos(user.id, d, g))}
       />
       <ShortcutsModal
         open={atajosOpen}
@@ -1525,6 +1653,12 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
  * era el escritorio metido en la cabecera: es un «…» con lo de la lista que no cabe en
  * ella —«Seleccionar», «Revisar duplicados»— y debajo lo de importar y exportar.
  */
+const FILTROS_INCOMPLETOS = [
+  ['-has:email', 'list.withoutEmail'],
+  ['-has:phone', 'list.withoutPhone'],
+  ['-has:label', 'list.withoutLabel'],
+] as const;
+
 function VcardToolbar({
   t,
   contacts,
@@ -1537,12 +1671,15 @@ function VcardToolbar({
   grupos = [],
   orden,
   onCambiarOrden,
+  onFiltrar,
 }: {
   t: T;
   contacts: Contact[];
   /** El orden de la libreta y cómo cambiarlo («Ordenar por apellido»). */
   orden: OrdenLista;
-  onCambiarOrden: () => void;
+  onCambiarOrden: (orden: OrdenLista) => void;
+  /** Escribe un operador en el buscador («Sin correo» es `-has:email`). */
+  onFiltrar: (consulta: string) => void;
   addressBookUrl: string | null;
   /** Id REST de la libreta: el alta de una tarjeta entera va por la API, no por CardDAV. */
   addressBookId: string | null;
@@ -1655,11 +1792,36 @@ function VcardToolbar({
       <MenuItem
         onClick={() => {
           cerrar();
-          onCambiarOrden();
+          onCambiarOrden(orden === 'nombre' ? 'apellido' : 'nombre');
         }}
       >
-        {t(orden === 'apellido' ? 'list.sortByFirstName' : 'list.sortByLastName')}
+        {t(orden === 'nombre' ? 'list.sortByLastName' : 'list.sortByFirstName')}
       </MenuItem>
+      {orden === 'organizacion' ? null : (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onCambiarOrden('organizacion');
+          }}
+        >
+          {t('list.groupByOrganization')}
+        </MenuItem>
+      )}
+      <MenuSeparator />
+      {/* Las fichas a medias. Escriben su operador en el buscador en vez de ser un filtro
+          aparte: se ve qué se ha pedido, se combina y se quita borrándolo. */}
+      {FILTROS_INCOMPLETOS.map(([operador, clave]) => (
+        <MenuItem
+          key={operador}
+          disabled={contacts.length === 0}
+          onClick={() => {
+            cerrar();
+            onFiltrar(operador);
+          }}
+        >
+          {t(clave)}
+        </MenuItem>
+      ))}
       <MenuSeparator />
       <MenuItem
         disabled={offline || !addressBookUrl}
@@ -1870,6 +2032,42 @@ function enviarCorreoATodos(
   window.open(enlaceCorreoATodos(mailBase, correos), '_blank', 'noopener');
 }
 
+/** «Crear una reunión con todos»: Calendar con la gente ya invitada, como el correo. */
+function reunirATodos(
+  toast: ReturnType<typeof useToast>,
+  t: T,
+  contactos: Contact[],
+  calendarBase: string,
+  titulo?: string,
+): void {
+  const { correos, recortado } = correosDe(contactos);
+  if (correos.length === 0) {
+    toast.notify({ tone: 'info', title: t('batch.noEmail') });
+    return;
+  }
+  if (recortado)
+    toast.notify({ tone: 'warning', title: t('batch.emailCapped', { count: correos.length }) });
+  window.open(enlaceReunion(calendarBase, correos, titulo), '_blank', 'noopener');
+}
+
+async function copiarTelefonos(
+  toast: ReturnType<typeof useToast>,
+  t: T,
+  contactos: Contact[],
+): Promise<void> {
+  const telefonos = telefonosParaCopiar(contactos);
+  if (telefonos.length === 0) {
+    toast.notify({ tone: 'info', title: t('batch.noPhone') });
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(telefonos.join(', '));
+    toast.notify({ tone: 'success', title: t('batch.phonesCopied') });
+  } catch {
+    toast.notify({ tone: 'danger', title: t('detail.copyFailed') });
+  }
+}
+
 /**
  * Las acciones de la etiqueta o de la libreta activas, para pintarlas en su botón (en el
  * escritorio, `LabelActions` y `BookActions`) o como un grupo del «…» de la lista (en el
@@ -1897,6 +2095,7 @@ export function useAccionesEtiqueta({
   group,
   members,
   mailBase,
+  calendarBase,
   onRename,
   onDeleted,
 }: {
@@ -1905,6 +2104,7 @@ export function useAccionesEtiqueta({
   /** Los contactos de la libreta que llevan la etiqueta. */
   members: Contact[];
   mailBase: string;
+  calendarBase: string;
   onRename: () => void;
   onDeleted: () => void;
 }): AccionesDeMenu | null {
@@ -1953,6 +2153,15 @@ export function useAccionesEtiqueta({
           }}
         >
           {t('batch.emailAll')}
+        </MenuItem>
+        <MenuItem
+          disabled={members.length === 0}
+          onClick={() => {
+            close();
+            reunirATodos(toast, t, members, calendarBase, etiqueta.name);
+          }}
+        >
+          {t('batch.meeting')}
         </MenuItem>
         <MenuItem
           disabled={members.length === 0}
@@ -2176,6 +2385,7 @@ function LabelModal({
   t,
   open,
   editing,
+  para,
   addressBookUrl,
   onClose,
   onSaved,
@@ -2183,6 +2393,8 @@ function LabelModal({
   t: T;
   open: boolean;
   editing: ContactGroup | null;
+  /** Los UID a los que se les pone la etiqueta recién creada. */
+  para?: string[] | undefined;
   addressBookUrl: string | null;
   onClose: () => void;
   onSaved: () => void;
@@ -2212,8 +2424,27 @@ function LabelModal({
         await updateGroup({ id: editing.id, name: trimmed, members: editing.members });
         toast.notify({ tone: 'success', title: t('label.renamed') });
       } else if (addressBookUrl) {
-        await createGroup(addressBookUrl, trimmed);
-        toast.notify({ tone: 'success', title: t('label.created') });
+        const nueva = await createGroup(addressBookUrl, trimmed);
+        // Si esto falla la etiqueta ya existe: se dice que no se pudo PONER, no que no se
+        // pudo crear, o quien reintenta acaba con dos.
+        const puesta = para?.length
+          ? await batchGroupMembers(nueva.id, para, true).then(
+              () => true,
+              () => false,
+            )
+          : true;
+        toast.notify(
+          puesta
+            ? {
+                tone: 'success',
+                title: para?.length ? t('batch.addedTo', { label: trimmed }) : t('label.created'),
+              }
+            : {
+                tone: 'danger',
+                title: t('detail.labelFailed'),
+                description: t('common.tryAgainSoon'),
+              },
+        );
       }
       onSaved();
       onClose();
@@ -2393,12 +2624,15 @@ function DuplicatesModal({
   groups,
   onClose,
   onPick,
+  onDistintos,
 }: {
   t: T;
   open: boolean;
   groups: Contact[][];
   onClose: () => void;
   onPick: (group: Contact[]) => void;
+  /** «No son la misma persona»: el grupo deja de proponerse en este navegador. */
+  onDistintos: (group: Contact[]) => void;
 }): JSX.Element {
   return (
     <Modal
@@ -2423,8 +2657,10 @@ function DuplicatesModal({
             {groups.map((group) => (
               <li
                 key={group.map((c) => c.href).join('|')}
-                class="border-border flex items-center justify-between gap-3 rounded-md border p-3"
+                class="border-border flex flex-col gap-2 rounded-md border p-3"
               >
+                {/* Los nombres, a lo ancho y encima de las acciones: son lo que hay que leer
+                    para decidir, y en la misma línea se quedaban en dos sílabas. */}
                 <div class="flex min-w-0 items-center gap-2.5">
                   <div class="flex -space-x-2">
                     {group.slice(0, 3).map((c) => (
@@ -2446,9 +2682,14 @@ function DuplicatesModal({
                     </p>
                   </div>
                 </div>
-                <Button variant="secondary" size="sm" onClick={() => onPick(group)}>
-                  {t('duplicates.merge')}
-                </Button>
+                <div class="flex items-center justify-end gap-1.5">
+                  <Button variant="ghost" size="sm" onClick={() => onDistintos(group)}>
+                    {t('duplicates.notSame')}
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => onPick(group)}>
+                    {t('duplicates.merge')}
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
@@ -2706,12 +2947,17 @@ function TrashModal({
   const [error, setError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [busca, setBusca] = useState('');
+  // Lo que se está haciendo con la papelera ENTERA; mientras tanto no se toca ninguna fila.
+  const [entera, setEntera] = useState<'restaurar' | 'vaciar' | null>(null);
+  const { confirmar, dialogo } = useConfirm();
   // Sube con «Reintentar»: vuelve a pedir la papelera sin cerrar el diálogo.
   const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     if (!open) return;
     setConfirmId(null);
+    setBusca('');
     setLoading(true);
     setError(false);
     listTrash()
@@ -2719,6 +2965,57 @@ function TrashModal({
       .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [open, intento]);
+
+  /** «Restaurar todo» y «Vaciar la papelera». Vaciar no tiene vuelta atrás: pregunta. */
+  async function conLaEntera(que: 'restaurar' | 'vaciar'): Promise<void> {
+    if (
+      que === 'vaciar' &&
+      !(await confirmar({
+        titulo: t('trash.emptyAll'),
+        mensaje: t('trash.emptyAllConfirm'),
+        confirmLabel: t('trash.emptyAll'),
+        tone: 'danger',
+      }))
+    )
+      return;
+    setEntera(que);
+    try {
+      const { hechos, fallidos } = await conToda(
+        listTrash,
+        que === 'vaciar' ? purgeContact : restoreContact,
+      );
+      toast.notify(
+        fallidos > 0
+          ? {
+              tone: 'warning',
+              title: t('trash.allPartial', { count: fallidos }),
+              description: t('common.tryAgainSoon'),
+            }
+          : {
+              tone: 'success',
+              title:
+                que === 'vaciar' ? t('trash.emptied') : t('trash.allRestored', { count: hechos }),
+            },
+      );
+    } catch {
+      toast.notify({
+        tone: 'danger',
+        title: t('common.actionFailed'),
+        description: t('common.tryAgainSoon'),
+      });
+    } finally {
+      setEntera(null);
+      setIntento((n) => n + 1);
+      onChanged();
+    }
+  }
+
+  const q = busca.trim();
+  const visibles = q
+    ? items.filter((it) =>
+        [it.formatted_name, it.primary_email, it.organization].some((v) => contiene(v ?? '', q)),
+      )
+    : items;
 
   async function restore(it: TrashItem): Promise<void> {
     setBusyId(it.id);
@@ -2763,8 +3060,30 @@ function TrashModal({
       onClose={onClose}
       title={t('trash.title')}
       size="md"
+      dismissable={entera === null}
       footer={
         <>
+          {items.length > 0 && !loading ? (
+            <>
+              <Button
+                variant="danger"
+                class="md:mr-auto"
+                loading={entera === 'vaciar'}
+                disabled={entera !== null || busyId !== null}
+                onClick={() => void conLaEntera('vaciar')}
+              >
+                {t('trash.emptyAll')}
+              </Button>
+              <Button
+                variant="secondary"
+                loading={entera === 'restaurar'}
+                disabled={entera !== null || busyId !== null}
+                onClick={() => void conLaEntera('restaurar')}
+              >
+                {t('trash.restoreAll')}
+              </Button>
+            </>
+          ) : null}
           <Button variant="secondary" onClick={onClose}>
             {t('common.close')}
           </Button>
@@ -2791,8 +3110,19 @@ function TrashModal({
       ) : (
         <div class="flex flex-col gap-2">
           <p class="text-text-muted text-sm">{t('trash.description')}</p>
+          <Input
+            type="search"
+            value={busca}
+            aria-label={t('trash.search')}
+            placeholder={t('trash.search')}
+            leadingIcon={<Icon name="search" size={16} />}
+            onInput={(e) => setBusca(e.currentTarget.value)}
+          />
+          {visibles.length === 0 ? (
+            <EmptyState compact icon="search" title={t('merge.noMatches')} />
+          ) : null}
           <ul class="flex flex-col gap-2">
-            {items.map((it) => (
+            {visibles.map((it) => (
               <li
                 key={it.id}
                 // En el teléfono, la persona entera arriba y las acciones debajo: en una
@@ -2819,7 +3149,7 @@ function TrashModal({
                       size="sm"
                       id="trash-purge-confirm"
                       loading={busyId === it.id}
-                      disabled={busyId !== null}
+                      disabled={busyId !== null || entera !== null}
                       onClick={() => void purge(it)}
                     >
                       {t('trash.confirmYes')}
@@ -2827,7 +3157,7 @@ function TrashModal({
                     <Button
                       variant="secondary"
                       size="sm"
-                      disabled={busyId !== null}
+                      disabled={busyId !== null || entera !== null}
                       onClick={() => {
                         setConfirmId(null);
                         requestAnimationFrame(() =>
@@ -2844,7 +3174,7 @@ function TrashModal({
                       variant="secondary"
                       size="sm"
                       loading={busyId === it.id}
-                      disabled={busyId !== null}
+                      disabled={busyId !== null || entera !== null}
                       onClick={() => void restore(it)}
                     >
                       {t('trash.restore')}
@@ -2853,7 +3183,7 @@ function TrashModal({
                       variant="ghost"
                       size="sm"
                       id={`trash-del-${it.id}`}
-                      disabled={busyId !== null}
+                      disabled={busyId !== null || entera !== null}
                       onClick={() => {
                         setConfirmId(it.id);
                         requestAnimationFrame(() =>
@@ -2870,6 +3200,7 @@ function TrashModal({
           </ul>
         </div>
       )}
+      {dialogo}
     </Modal>
   );
 }
@@ -2887,7 +3218,9 @@ export function BatchBar({
   uids,
   contacts,
   mailBase,
+  calendarBase,
   groups,
+  onCrearEtiqueta,
   onRun,
   onRefresh,
   onClear,
@@ -2898,7 +3231,10 @@ export function BatchBar({
   /** Los marcados, enteros: el correo y la vCard de cada uno. */
   contacts: Contact[];
   mailBase: string;
+  calendarBase: string;
   groups: ContactGroup[];
+  /** «Crear etiqueta…» con los marcados dentro. */
+  onCrearEtiqueta: () => void;
   onRun: (fn: () => Promise<unknown>) => Promise<void>;
   /** Vuelve a traer lista, destacados y etiquetas (tras deshacer, con la barra ya cerrada). */
   onRefresh: () => void;
@@ -2989,6 +3325,20 @@ export function BatchBar({
       <Button
         variant="secondary"
         size="sm"
+        onClick={() => void copiarTelefonos(toast, t, contacts)}
+      >
+        {t('batch.copyPhones')}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => reunirATodos(toast, t, contacts, calendarBase)}
+      >
+        {t('batch.meeting')}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
         disabled={busy}
         onClick={() => void act(() => batchFavorite(uids, true), t('batch.starred', { count }))}
       >
@@ -3002,67 +3352,68 @@ export function BatchBar({
       >
         {t('batch.unstar')}
       </Button>
+      <Dropdown
+        label={t('batch.addToLabel')}
+        align="end"
+        trigger={(props) => (
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={busy}
+            trailingIcon={<Icon name="chevronDown" size={14} />}
+            {...props}
+          >
+            {t('batch.addToLabel')}
+          </Button>
+        )}
+      >
+        {groups.map((g) => (
+          <MenuItem
+            key={g.id}
+            onClick={() =>
+              void act(
+                () => batchGroupMembers(g.id, uids, true),
+                t('batch.addedTo', { label: g.name }),
+              )
+            }
+          >
+            <span class="truncate">{g.name}</span>
+          </MenuItem>
+        ))}
+        {/* Dentro del menú, como en la ficha: también es la primera etiqueta de quien no
+            tiene ninguna, y otro botón suelto era una fila más de barra. */}
+        <MenuItem onClick={onCrearEtiqueta}>{t('label.createAndAdd')}</MenuItem>
+      </Dropdown>
       {groups.length > 0 ? (
-        <>
-          <Dropdown
-            label={t('batch.addToLabel')}
-            align="end"
-            trigger={(props) => (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                trailingIcon={<Icon name="chevronDown" size={14} />}
-                {...props}
-              >
-                {t('batch.addToLabel')}
-              </Button>
-            )}
-          >
-            {groups.map((g) => (
-              <MenuItem
-                key={g.id}
-                onClick={() =>
-                  void act(
-                    () => batchGroupMembers(g.id, uids, true),
-                    t('batch.addedTo', { label: g.name }),
-                  )
-                }
-              >
-                <span class="truncate">{g.name}</span>
-              </MenuItem>
-            ))}
-          </Dropdown>
-          <Dropdown
-            label={t('batch.removeFromLabel')}
-            align="end"
-            trigger={(props) => (
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                trailingIcon={<Icon name="chevronDown" size={14} />}
-                {...props}
-              >
-                {t('batch.removeFromLabel')}
-              </Button>
-            )}
-          >
-            {groups.map((g) => (
-              <MenuItem
-                key={g.id}
-                onClick={() =>
-                  void act(
-                    () => batchGroupMembers(g.id, uids, false),
-                    t('batch.removedFrom', { label: g.name }),
-                  )
-                }
-              >
-                <span class="truncate">{g.name}</span>
-              </MenuItem>
-            ))}
-          </Dropdown>
-        </>
+        <Dropdown
+          label={t('batch.removeFromLabel')}
+          align="end"
+          trigger={(props) => (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={busy}
+              trailingIcon={<Icon name="chevronDown" size={14} />}
+              {...props}
+            >
+              {t('batch.removeFromLabel')}
+            </Button>
+          )}
+        >
+          {groups.map((g) => (
+            <MenuItem
+              key={g.id}
+              onClick={() =>
+                void act(
+                  () => batchGroupMembers(g.id, uids, false),
+                  t('batch.removedFrom', { label: g.name }),
+                )
+              }
+            >
+              <span class="truncate">{g.name}</span>
+            </MenuItem>
+          ))}
+        </Dropdown>
       ) : null}
       <Button variant="danger" size="sm" disabled={busy} onClick={() => void trash()}>
         {t('batch.toTrash')}

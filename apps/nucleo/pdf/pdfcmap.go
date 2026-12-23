@@ -11,10 +11,9 @@
 // dos en dos junta letras que no van juntas, y una en UTF-8 (Uni-Utf8-H) no
 // sacaba nada. Medido en el corpus: tres ficheros con 0 y 0,06 de recall.
 //
-// Las CMaps predefinidas por Unicode (Uni*-UCS2, -UTF16, -UTF8, -UTF32) se
-// resuelven sin tablas: el código ya es el carácter. Las de codificaciones
-// nacionales (90ms-RKSJ-H, GBK-EUC-H…) necesitan las tablas de Adobe y se
-// siguen leyendo de dos en dos, que es lo que se hacía.
+// Las CMaps predefinidas por nombre (90ms-RKSJ-H, GBK-EUC-H, UniJIS-UCS2-H…)
+// se leen con las tablas de Adobe de pdfcmapadobe.go. En las Uni* el texto sale
+// del propio código, que ya es el carácter, y la tabla da el CID.
 package pdf
 
 import (
@@ -31,6 +30,12 @@ type cmapCodigos struct {
 	// unicode, si no está vacío, dice que el código es el carácter en esa
 	// forma de codificación: "ucs2", "utf16", "utf8" o "utf32".
 	unicode string
+	// adobe es la tabla de una CMap predefinida de Adobe: el CID sale de ahí.
+	adobe *tablaCMapAdobe
+	// conBF dice que el programa da los CID con `bfchar` o `bfrange`, que son
+	// de /ToUnicode: se leen igual, como pdf.js, pero PDFium no los usa y mide
+	// la misma cadena con otras anchuras (pdf.js, bug920426.pdf).
+	conBF bool
 }
 
 // espacioCodigos es un rango de `begincodespacerange`: n bytes, cada uno entre
@@ -45,12 +50,16 @@ type rangoCID struct {
 	desde, hasta, base uint32
 }
 
-// cmapPredefinida resuelve las CMaps por nombre que no necesitan tablas.
-// Devuelve nil para Identity (y para las nacionales, que no se interpretan).
+// cmapPredefinida resuelve una CMap por nombre (pdfcmapadobe.go). Devuelve nil
+// para Identity y para las que no se conocen, que se leen de dos en dos bytes.
 func cmapPredefinida(nombre string) *cmapCodigos {
-	if !strings.HasPrefix(nombre, "Uni") {
-		return nil
-	}
+	return cmapAdobe(nombre)
+}
+
+// cmapUnicodeSinTabla es una CMap cuyo código es el carácter en la forma
+// dada ("ucs2", "utf16", "utf8" o "utf32"): parte la cadena y da el texto, y
+// el CID lo pone la tabla de Adobe si se le asigna.
+func cmapUnicodeSinTabla(forma string) *cmapCodigos {
 	espacio := func(n int, lo, hi byte) espacioCodigos {
 		e := espacioCodigos{n: n}
 		for i := range n {
@@ -58,18 +67,18 @@ func cmapPredefinida(nombre string) *cmapCodigos {
 		}
 		return e
 	}
-	switch {
-	case strings.Contains(nombre, "-UCS2-"):
+	switch forma {
+	case "ucs2":
 		return &cmapCodigos{unicode: "ucs2", espacios: []espacioCodigos{espacio(2, 0, 0xFF)}}
-	case strings.Contains(nombre, "-UTF16-"):
+	case "utf16":
 		return &cmapCodigos{unicode: "utf16", espacios: []espacioCodigos{
 			{n: 2, lo: [4]byte{0, 0}, hi: [4]byte{0xD7, 0xFF}},
 			{n: 4, lo: [4]byte{0xD8, 0, 0xDC, 0}, hi: [4]byte{0xDB, 0xFF, 0xDF, 0xFF}},
 			{n: 2, lo: [4]byte{0xE0, 0}, hi: [4]byte{0xFF, 0xFF}},
 		}}
-	case strings.Contains(nombre, "-UTF8-"):
+	case "utf8":
 		return &cmapCodigos{unicode: "utf8", espacios: espaciosUTF8()}
-	case strings.Contains(nombre, "-UTF32-"):
+	case "utf32":
 		return &cmapCodigos{unicode: "utf32", espacios: []espacioCodigos{espacio(4, 0, 0xFF)}}
 	}
 	return nil
@@ -85,27 +94,43 @@ func espaciosUTF8() []espacioCodigos {
 }
 
 // leerCMapCodigos interpreta una CMap incrustada (/Encoding como flujo).
-// Sin espacio de códigos no sirve para partir nada y se devuelve nil.
-func (d *PDFDoc) leerCMapCodigos(st *pdfStream) *cmapCodigos {
+// Sin espacio de códigos no sirve para partir nada y la CMap sale nil.
+//
+// vertical es el /WMode que fija el PROGRAMA de la CMap («/WMode 1 def»), no
+// el del diccionario del flujo. La norma pide que coincidan (tabla 120) y
+// PDF/A-1 lo exige (§6.3.3.3); cuando no, PDFium y Poppler escriben según el
+// programa y no miran el diccionario: medido con las siete combinaciones de
+// diccionario 0, 1 o sin él, programa 0, 1 o sin él, y `usecmap` de
+// Identity-V, que no hereda el modo. Es lo que pinta en horizontal
+// `isartor-6-3-3-3-t02-fail-a.pdf` de veraPDF, con /WMode 1 en el
+// diccionario y 0 en la UniJIS-UCS2-H que trae dentro.
+func (d *PDFDoc) leerCMapCodigos(st *pdfStream) (c *cmapCodigos, vertical bool) {
 	datos, err := d.datosDeFlujo(st)
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	c := &cmapCodigos{cids: map[uint32]uint32{}}
+	c = &cmapCodigos{cids: map[uint32]uint32{}}
 	d.recorrerCMap(datos, func(op string, pila []pdfObj) {
 		switch op {
+		case "def":
+			if n := len(pila); n >= 2 && pila[n-2] == pdfName("WMode") {
+				wm, _ := comoEntero(pila[n-1])
+				vertical = wm == 1
+			}
 		case "endcodespacerange":
 			c.anadirEspacios(pila)
 		case "endcidchar", "endbfchar":
 			c.anadirCIDs(pila)
+			c.conBF = c.conBF || op == "endbfchar"
 		case "endcidrange", "endbfrange":
 			c.anadirRangos(pila)
+			c.conBF = c.conBF || op == "endbfrange"
 		}
 	})
 	if len(c.espacios) == 0 {
-		return nil
+		return nil, vertical
 	}
-	return c
+	return c, vertical
 }
 
 func cidDeObjetivoCMap(v pdfObj) (uint32, bool) {
@@ -194,6 +219,9 @@ func (c *cmapCodigos) siguiente(s pdfString) (codigo uint32, n int) {
 // cid es el CID de un código de n bytes. Sin entrada en la CMap, la tabla del
 // generador no lo cubre y se usa el propio código, como Identity.
 func (c *cmapCodigos) cid(codigo uint32, n int) uint32 {
+	if c.adobe != nil {
+		return c.cidAdobe(codigo, n)
+	}
 	if c.unicode != "" {
 		return codigo
 	}

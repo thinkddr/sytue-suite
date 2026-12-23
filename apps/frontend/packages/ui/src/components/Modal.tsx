@@ -41,6 +41,8 @@ export interface ModalProps {
   placement?: 'center' | 'right';
   /** Pie con acciones (p.ej. botones). */
   footer?: ComponentChildren;
+  /** Botones de icono junto a la «×» (minimizar). El pie es para las salidas del diálogo. */
+  headerActions?: ComponentChildren;
   children: ComponentChildren;
   /**
    * Cerrar al hacer click en el overlay (por defecto true). En el teléfono también
@@ -228,6 +230,7 @@ export function Modal({
   size = 'md',
   placement = 'center',
   footer,
+  headerActions,
   children,
   dismissable = true,
   onCloseButtonClick,
@@ -530,7 +533,8 @@ export function Modal({
           )}
           {...zonaArrastre}
         >
-          <h2 class="sytue-h4 text-text min-w-0">{title}</h2>
+          <h2 class={cx('sytue-h4 text-text min-w-0', headerActions && 'flex-1')}>{title}</h2>
+          {headerActions}
           <Button
             variant="ghost"
             size="sm"

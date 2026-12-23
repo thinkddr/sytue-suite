@@ -428,4 +428,41 @@ export const nucleo = {
   'seo.site_noindex': 'Visa svetainė paslėpta nuo paieškos sistemų (noindex).',
   'seo.share_image_missing':
     'Svetainė neturi bendrinimo paveikslėlio: nuorodos žinutėse ir socialiniuose tinkluose bus rodomos be paveikslėlio.',
+  'releases.title': 'Publikacijos',
+  'releases.intro':
+    'Viskas, kas iki šiol paskelbta. Grįžus prie vienos iš jų keičiasi svetainė, o ne juodraštis.',
+  'releases.load_error': 'Publikacijų įkelti nepavyko',
+  'releases.empty': 'Dar nieko nepaskelbta.',
+  'releases.number': '{numero} publikacija',
+  'releases.live': 'Internete',
+  'releases.restore': 'Grįžti prie šios',
+  'releases.restore_named': 'Grįžti prie {numero} publikacijos',
+  'releases.confirm_title': 'Grįžti prie {numero} publikacijos?',
+  'releases.confirm': 'Adresu {direccion} bus rodoma svetainė, kokia ji buvo paskelbta {fecha}.',
+  'releases.confirm_extra':
+    'Tai apima ir tuometinius teisinius tekstus bei prekes. Juodraštis redaktoriuje nesikeičia.',
+  'releases.done': '{numero} publikacija yra internete.',
+  'releases.error': 'Grįžti prie tos publikacijos nepavyko. Bandykite dar kartą.',
+  'settings.unpublish': 'Išjungti svetainę',
+  'settings.unpublish_desc': 'Svetainė nebebus matoma. Niekas neištrinama.',
+  'settings.unpublish_confirm':
+    '{direccion} nebebus rodoma svetainė: bus rodoma, kad jos nėra. Peržiūros taip pat nebeveiks. Juodraštis, užsakymai ir atsakymai išsaugomi, o svetainę bet kada galite paskelbti iš naujo.',
+  'settings.unpublished': 'Svetainė nebematoma. Bet kada galite ją paskelbti iš naujo.',
+  'settings.unpublish_error': 'Svetainės išjungti nepavyko. Bandykite dar kartą.',
+  'settings.unpublish_pending':
+    'Svetainė gali būti vis dar matoma. Bandykite dar kartą, kad išjungimas būtų užbaigtas.',
+  'analytics.period': 'Laikotarpis',
+  'analytics.days': {
+    one: '{count} diena',
+    few: '{count} dienos',
+    many: '{count} dienos',
+    other: '{count} dienų',
+  },
+  'analytics.top_pages': 'Daugiausia peržiūrėti puslapiai',
+  'analytics.sources': 'Iš kur ateina apsilankymai',
+  'analytics.sources_help':
+    'Svetainės su nuoroda, kurią kažkas paspaudė. Tiesioginiai apsilankymai nerodomi.',
+  'analytics.no_data': 'Šiuo laikotarpiu nieko nėra.',
+  'analytics.other': 'Kiti',
+  'analytics.old_service': 'Kol kas pateikiamos tik paskutinių 30 dienų sumos.',
 };

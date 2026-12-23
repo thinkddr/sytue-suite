@@ -38,8 +38,8 @@ func TestLaPapeleraEnLoteSeDeshace(t *testing.T) {
 		case strings.HasPrefix(ruta, "GET "):
 			_, _ = io.WriteString(w, `{"folders":[],"files":[]}`)
 			return
-		case ruta == "POST /api/v1/batch/trash":
-			_, _ = io.WriteString(w, `{"trashed_files":2,"trashed_folders":1}`)
+		case r.Method == http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		mu.Lock()

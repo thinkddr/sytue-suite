@@ -49,19 +49,19 @@ func TestLaTiraDelPanelEsLaDeLaWeb(t *testing.T) {
 		{PanelCampos, "pdf.panel.fields", 0},
 		{PanelFirmas, "pdf.panel.signatures", 1},
 		{PanelEditar, "pdf.panel.edit", 0},
+		{PanelAccesibilidad, "accessibility.title", 0},
 		{PanelBuscar, "pdf.panel.search", 0},
 		{PanelAsistente, "pdf.ai.tab", 0},
 	}
 	if got := tiraDelPanel(c); !slices.Equal(got, quiero) {
 		t.Errorf("la tira es\n  %v\ny la web pone\n  %v", got, quiero)
 	}
-	// Sin adjuntos, su pestaña NO está: la web la esconde porque casi ningún PDF los
-	// lleva.
+	// Sin adjuntos, su pestaña SIGUE: es donde se adjunta, como el índice es donde se
+	// crea. Solo pierde la cuenta.
 	c.Adjuntos = nil
-	for _, x := range tiraDelPanel(c) {
-		if x.id == PanelAdjuntos {
-			t.Error("sin adjuntos la tira sigue enseñando «Adjuntos»")
-		}
+	if i := slices.IndexFunc(tiraDelPanel(c), func(x pestanaDelPanel) bool { return x.id == PanelAdjuntos }); i < 0 ||
+		tiraDelPanel(c)[i].n != 0 {
+		t.Errorf("sin adjuntos la tira es %v; quería «Adjuntos» sin cuenta", tiraDelPanel(c))
 	}
 
 	var pendientes []PanelActivo
@@ -91,7 +91,7 @@ func TestElPanelSoloEnsenaLoQueSabePintar(t *testing.T) {
 	conLinea := p.raiz.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container)
 	desliza, ok := conLinea.Objects[1].(*ui.DesplazaLado)
 	if !ok {
-		t.Fatal("la tira no se desliza: los nueve rótulos no caben en los 288 del panel")
+		t.Fatal("la tira no se desliza: los diez rótulos no caben en los 288 del panel")
 	}
 	fila, ok := desliza.Contenido.(*fyne.Container)
 	if !ok {
@@ -101,7 +101,7 @@ func TestElPanelSoloEnsenaLoQueSabePintar(t *testing.T) {
 	for _, o := range fila.Objects {
 		rotulos = append(rotulos, o.(*pestanaPanel).rotulo)
 	}
-	if quiero := []string{"Páginas", "Índice", "Adjuntos", "Comentarios", "Campos", "Firmas", "Editar", "Buscar", "Asistente"}; !slices.Equal(rotulos, quiero) {
+	if quiero := []string{"Páginas", "Índice", "Adjuntos", "Comentarios", "Campos", "Firmas", "Editar", "Accesibilidad", "Buscar", "Asistente"}; !slices.Equal(rotulos, quiero) {
 		t.Errorf("la tira pinta %q; con lo portado tienen que ser %q", rotulos, quiero)
 	}
 	if got := p.Abierto(); got != PanelPaginas {
@@ -114,6 +114,30 @@ func TestElPanelSoloEnsenaLoQueSabePintar(t *testing.T) {
 	p.Abrir(PanelFirmas)
 	if got := p.Abierto(); got != PanelFirmas {
 		t.Errorf("Abrir las firmas lo deja en %d", got)
+	}
+}
+
+// La pestaña del panel abierto se ve, también al volver a pintarlo.
+func TestLaPestanaAbiertaSeVe(t *testing.T) {
+	p := NuevoPanelLateral(traductorES(t), &Contenido{})
+	w := ventanaSinRelleno(p.Objeto())
+	defer w.Close()
+	w.Resize(fyne.NewSize(AnchoPanel, 400))
+	for _, x := range []PanelActivo{PanelAsistente, PanelEditar, PanelPaginas} {
+		p.Abrir(x)
+		for _, tras := range []string{"abrirlo", "volver a pintarlo"} {
+			activa := p.activa
+			if !activa.activa {
+				t.Fatal("no es la abierta")
+			}
+			// En los extremos no hay flecha que la tape.
+			izq, ancho := activa.Position().X-p.tiraDe.X(), p.tiraDe.Size().Width
+			der := izq + activa.Size().Width
+			if izq < 0 || p.tiraDe.X() > 0 && izq < ui.AnchoDifuminado-0.5 || der > ancho+0.5 || p.tiraDe.X()+ancho < p.tiraDe.AnchoContenido() && der > ancho-ui.AnchoDifuminado+0.5 {
+				t.Errorf("tras %s, «%s» va de %v a %v, de %v", tras, activa.rotulo, izq, der, ancho)
+			}
+			p.Recomponer()
+		}
 	}
 }
 

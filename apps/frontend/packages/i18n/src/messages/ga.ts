@@ -91,6 +91,11 @@ export const ga: Catalog = {
     'Scriosfar ó Sytue ríomhphost criptithe na haipe seo agus cruthófar eochair nua. Tosóidh Mail arís ón gcóip a choinnigh an freastalaí nuair a aistríodh do ríomhphost chuig criptiú; má bhí sé criptithe ón tús, tosóidh sé folamh. Caillfear a bhfuil sa chruinneachán amháin: an ríomhphost a fuair tú ó cuireadh ann é, an chóip den mhéid a sheol tú agus an méid a d’athraigh tú (fillteáin, dréachtaí, sínithe agus scagairí). Ní sheolfar an ríomhphost sceidealaithe nár imigh fós. Ní chuirtear isteach ar shocruithe an ghléis seo ná ar an gcuid eile de do chuntas. Ní féidir é seo a chealú.',
   'vault.emptyMailUnderstood':
     'Tuigim go scriosfar an ríomhphost a fuarthas agus a ndearnadh in Mail ó cuireadh sa chruinneachán é',
+  'vault.emptyMailLostBody':
+    'Scriosfar ó Sytue ríomhphost criptithe na haipe seo agus cruthófar eochair nua. Níl aon chóip de do theachtaireachtaí á coinneáil ag an bhfreastalaí a thuilleadh: caillfear go deo iad siúd atá sa chruinneachán, mar aon leis na dréachtaí, na sínithe agus an méid a d’athraigh tú sna fillteáin agus sna scagairí. Ní sheolfar an ríomhphost sceidealaithe nár imigh fós. Ní chuirtear isteach ar shocruithe an ghléis seo ná ar an gcuid eile de do chuntas. Ní féidir é seo a chealú.',
+  'vault.emptyMailLostUnderstood': 'Tuigim go gcaillfear mo ríomhphost ar fad go deo',
+  'vault.mailClientsUnavailable':
+    'Níl cliaint ríomhphoist (IMAP agus SMTP) ar fáil: tá do ríomhphost sa chruinneachán agus ní osclaítear é ach in Sytue Mail.',
   'vault.failed':
     'Níorbh fhéidir na sonraí criptithe a oscailt. Bain triail eile as nó sínigh isteach i Sytue ID arís. Má cailleadh an eochair, is féidir leat sonraí criptithe na haipe seo a fholmhú.',
   'vault.failedMail':
@@ -221,6 +226,16 @@ export const ga: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Logáil isteach arís',
+  'session.signInNewTab': 'Logáil isteach i gcluaisín nua',
+  'session.ended': 'Tá do sheisiún thart. Logáil isteach arís chun leanúint ar aghaidh.',
+  'session.endedKeepWork':
+    'Tá do sheisiún thart. Logáil isteach i gcluaisín nua, ansin fill anseo agus bain triail eile as. Fanann an méid a scríobh tú anseo.',
+  'session.endedNative':
+    'Tá do sheisiún thart. Nuair a logálann tú isteach arís, athlódálfar an leathanach seo agus caillfear aon rud nach bhfuil sábháilte: cóipeáil é ar dtús más gá duit.',
+  'session.otherAccount':
+    'Logáil tú isteach arís le cuntas eile nó in eagraíocht eile. Baineann an leathanach seo leis an logáil isteach roimhe, mar sin níor seoladh aon rud: cóipeáil a bhfuil uait agus athlódáil an leathanach, nó logáil isteach arís mar a rinne tú roimhe.',
+  'session.reload': 'Athlódáil an leathanach',
 
   'notFound.overline': 'Earráid 404',
   'notFound.title': 'Níor aimsíodh an leathanach seo',
@@ -260,6 +275,7 @@ export const ga: Catalog = {
   'suitePalette.input': 'Cuardaigh nó téigh go dtí',
   'suitePalette.placeholder': 'Cuardaigh Sytue One nó téigh go dtí…',
   'suitePalette.typeToSearch': 'Clóscríobh chun Sytue One ar fad a chuardach',
+  'suitePalette.calculator': 'Áireamhán',
   'suitePalette.hint.move': 'bog',
   'suitePalette.hint.open': 'oscail',
   'suitePalette.hint.close': 'dún',
@@ -348,6 +364,16 @@ export const ga: Catalog = {
   'account.presence': 'Láithreacht',
   'account.presenceActive': ' (gníomhach)',
   'account.presenceFailed': 'Níorbh fhéidir do láithreacht a athrú',
+  'account.status': 'Stádas saincheaptha',
+  'account.status.placeholder': 'Cad atá ar siúl agat?',
+  'account.status.clearAfter': 'Glan tar éis',
+  'account.status.clear': 'Glan',
+  'account.status.expiry.never': 'Ná glan',
+  'account.status.expiry.30m': '30 nóiméad',
+  'account.status.expiry.1h': '1 uair an chloig',
+  'account.status.expiry.today': 'Inniu',
+  'account.status.expiry.week': 'An tseachtain seo',
+  'account.status.until': 'Go dtí {when}',
   'account.appearance': 'Cuma',
   'account.appearance.system': 'Córas',
   'account.appearance.light': 'Geal',
@@ -397,10 +423,10 @@ export const ga: Catalog = {
   'presence.dnd': 'Ná cuir isteach orm',
   'presence.offline': 'As líne',
   'app.one.description': 'Tairseach agus lainseálaí na sraithe',
-  'app.mail.description': 'Ríomhphost',
+  'app.mail.description': 'Ríomhphost, lipéid agus scagairí',
   'app.drive.description': 'Comhaid agus comhoibriú',
-  'app.calendar.description': 'Féilire',
-  'app.contacts.description': 'Teagmhálaithe',
+  'app.calendar.description': 'Imeachtaí, meabhrúcháin agus cuirí',
+  'app.contacts.description': 'Daoine, grúpaí agus leabhair seoltaí',
   'app.docs.description': 'Cáipéisí téacs',
   'app.notes.description': 'Nótaí, leabhair nótaí agus smaointe',
   'app.photos.description': 'Grianghraif, albaim agus eagarthóireacht',
@@ -463,6 +489,7 @@ export const ga: Catalog = {
   'dataflow.item.files': 'Comhaid',
   'dataflow.item.events': 'Féilire',
   'dataflow.item.contacts': 'Teagmhálaithe',
+  'dataflow.item.notes': 'Nótaí',
   'dataflow.item.messages': 'Teachtaireachtaí',
   'dataflow.item.records': 'Sonraí na feidhmchláir',
   'dataflow.item.documents': 'Doiciméid',
@@ -547,6 +574,7 @@ export const ga: Catalog = {
   'widgets.episodes': 'Eipeasóid',
   'widgets.apps': 'Aipeanna',
   'widgets.compose': 'Cum',
+  'widgets.complete': 'Críochnaigh',
   'widgets.storage': 'Stóras',
   'widgets.create': 'Cruthaigh imeacht',
   'widgets.newNote': 'Nóta nua',
@@ -595,4 +623,10 @@ export const ga: Catalog = {
   'action.back': 'Siar',
   'action.close': 'Dún',
   'action.copy': 'Cóipeáil',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Folaigh',
+  'vault.driveUploadsPending': 'Gan uaslódáil go Drive fós: {names}',
+  'vault.driveUploadFailed': 'Níorbh fhéidir uaslódáil go Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Níor críochnaíodh uaslódáil roimhe seo go Drive ón ngléas seo: is féidir triail eile a bhaint as ó Drive.',
 };

@@ -165,3 +165,31 @@ func (a *arrastreApuntado) DragEnd()                  { a.fin = true }
 func (a *arrastreApuntado) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
 }
+
+// TestDesplazaLadoAvisaSiCambiaLoQueEsconde: AlDesplazar avisa también cuando el
+// contenido o la ventana cambian de ancho sin que cambie el desplazamiento. La cinta del
+// editor rehace sus pestañas al elegir otra —la elegida, en negrita, es más ancha— en una
+// tira del mismo tamaño, y el difuminado de ui.ConFundidos se quedaba con lo que
+// escondía la fila de antes: encendido sobre una tira que ya cabía, o apagado sobre una
+// que ya no.
+func TestDesplazaLadoAvisaSiCambiaLoQueEsconde(t *testing.T) {
+	relleno := canvas.NewRectangle(color.Black)
+	relleno.SetMinSize(fyne.NewSize(100, 20))
+	d := NuevoDesplazaLado(relleno, 0, nil)
+	avisos := 0
+	d.AlDesplazar = func() { avisos++ }
+	w := test.NewTempWindow(t, container.NewWithoutLayout(d))
+	d.Resize(fyne.NewSize(200, 20))
+	antes := avisos
+	relleno.SetMinSize(fyne.NewSize(300, 20))
+	d.Refresh()
+	if d.X() != 0 || avisos == antes {
+		t.Fatalf("el contenido pasó de caber a no caber sin aviso (x=%g, avisos %d→%d)", d.X(), antes, avisos)
+	}
+	antes = avisos
+	d.Resize(fyne.NewSize(400, 20))
+	if avisos == antes {
+		t.Fatal("la tira se ensanchó hasta caber sin aviso")
+	}
+	_ = w
+}

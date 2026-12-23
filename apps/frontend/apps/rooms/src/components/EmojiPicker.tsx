@@ -34,6 +34,8 @@ import { uploadAttachment, createCustomEmoji } from '../client/chatApi.js';
 import { hayPunteroFino, useCierreDePopover } from '../lib/popover.js';
 import type { T } from '../i18n/index.js';
 import { contiene } from '@sytue/i18n';
+import { anotarEmoji, CLAVE_RECIENTES, SIN_RECIENTES } from '../lib/emojiRecientes.js';
+import { useLocal } from '../lib/local.js';
 
 const COLS = 8;
 const POP_W = 300;
@@ -107,6 +109,7 @@ export function EmojiPickerButton({
   const buttonLabel = label ?? t('emoji.label');
 
   const results = searchEmoji(query);
+  const [recientes] = useLocal(CLAVE_RECIENTES, SIN_RECIENTES);
   // Emoji personalizados del tenant (Ola 14) que casan con la query (subcadena).
   const q = query.trim().toLowerCase();
   const customMatches = customEmojiList().filter((e) => (q ? contiene(e.name, q) : true));
@@ -220,7 +223,12 @@ export function EmojiPickerButton({
   function pick(i: number): void {
     const e = results[i];
     if (!e) return;
-    onPick(e.glyph);
+    elegir(e.glyph);
+  }
+  /** Lo entrega, lo apunta entre los usados y cierra. */
+  function elegir(glyph: string): void {
+    anotarEmoji(glyph);
+    onPick(glyph);
     close();
   }
 
@@ -285,6 +293,25 @@ export function EmojiPickerButton({
         onKeyDown={onKeyDown}
         class="border-border bg-bg text-text placeholder:text-text-subtle sytue-focus-ring mb-2 w-full rounded-md border px-2.5 py-1.5 text-sm outline-none"
       />
+      {/* Los usados hace poco, solo sin buscar: buscando, lo que se quiere es el resultado. */}
+      {query === '' && recientes.length > 0 ? (
+        <div class="border-border mb-2 border-b pb-2">
+          <p class="sytue-meta mb-1 px-1 font-medium">{t('emoji.recent')}</p>
+          <div role="group" aria-label={t('emoji.recent')} class="grid grid-cols-8 gap-0.5">
+            {recientes.slice(0, COLS).map((glyph) => (
+              <button
+                key={glyph}
+                type="button"
+                aria-label={glyph}
+                onClick={() => elegir(glyph)}
+                class="hover:bg-bg-subtle sytue-focus-ring flex h-8 w-full min-w-0 items-center justify-center rounded text-lg transition-colors duration-150 pointer-coarse:h-11"
+              >
+                {glyph}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       {results.length === 0 ? (
         <EmptyState compact icon="search" title={t('search.noResults')} />
       ) : (

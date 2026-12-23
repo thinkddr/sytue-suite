@@ -13,7 +13,8 @@ int sytueCamLeer(uint8_t *dst, int cap, int *ancho, int *alto, long *secuencia);
 void sytueCamCerrar(void);
 // sytueCamLista escribe «id\tnombre\n» por cámara en dst.
 int sytueCamLista(char *dst, int cap);
-// La pantalla (solo macOS): 1 con permiso; captura RGBA en dst. 0 bien, -1 sin pantalla,
-// -2 sin permiso, -3 no cabe (ancho y alto dicen cuánto hace falta).
+// La pantalla (solo macOS): 1 con permiso, 0 sin él, -1 sin ScreenCaptureKit (macOS 13);
+// captura RGBA en dst. 0 bien, -1 sin pantalla, -2 sin permiso, -3 no cabe (ancho y
+// alto dicen cuánto hace falta).
 int sytuePantallaPermiso(void);
 int sytuePantallaCapturar(uint8_t *dst, int cap, int *ancho, int *alto);

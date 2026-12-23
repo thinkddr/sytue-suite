@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // ladoBotonDockMovil garantiza la diana mínima de 44 dp en el dock móvil por debajo de `md`,
@@ -277,6 +278,9 @@ type BotonFichaMovil struct {
 
 	Icono  iconos.Ed
 	Activo bool
+	// SoloIcono deja el glifo centrado y el rótulo, solo para el lector de pantalla: en una
+	// fila de cuatro no cabe, y «Alin…» dos veces no dice cuál es cuál. Es lo que hace la web.
+	SoloIcono bool
 }
 
 var _ fyne.Widget = (*BotonFichaMovil)(nil)
@@ -293,6 +297,9 @@ func NuevoBotonFichaMovil(icono iconos.Ed, rotulo string, activo bool, alPulsar 
 func (b *BotonFichaMovil) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
 	alto := ui.SueloTactil(tema.Espacio(11))
+	if b.SoloIcono {
+		return fyne.NewSize(alto, alto)
+	}
 	ancho := ui.Medir(b.Rotulo, tema.TextoXS, ui.Medio).Width + tema.Espacio(6)
 	if b.Icono != iconos.EdNinguno {
 		ancho += IconoBotonCinta + tema.Espacio(2)
@@ -334,6 +341,11 @@ func (r *fichaMovilRenderer) Destroy()                     {}
 func (r *fichaMovilRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
+	if r.b.SoloIcono && r.glifo != nil {
+		r.texto.Hide()
+		r.glifo.Colocar((t.Width-IconoBotonCinta)/2, (t.Height-IconoBotonCinta)/2, IconoBotonCinta)
+		return
+	}
 	pad := tema.Espacio(3)
 	x := pad
 	if r.glifo != nil {
@@ -348,7 +360,8 @@ func (r *fichaMovilRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo, borde, tinta := tema.Color("bg-subtle", v), tema.Color("border", v), tema.Color("text", v)
 	if r.b.Activo {
-		fondo, borde = tema.Color("selected", v), tema.Color("primary", v)
+		// Opaco: `selected` lleva transparencia, y debajo está la caja entera del borde.
+		fondo, borde = tokens.SobreSRGB(tema.Color("selected", v), tema.Color("surface", v)), tema.Color("primary", v)
 	}
 	if r.b.Inerte {
 		fondo, borde, tinta = atenuar40(fondo), atenuar40(borde), atenuar40(tinta)

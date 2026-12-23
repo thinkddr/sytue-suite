@@ -31,7 +31,15 @@ import { useT } from '../i18n/index.js';
 import type { Framework, ProjectRuntime } from '../lib/types.js';
 import type { HealthProbeReport } from '../lib/cloud.js';
 import { formatEur } from '../lib/format.js';
-import { humanResources, monthlyComputeEur, typicalPortFor } from '../lib/runtime.js';
+import {
+  CPU_MAX,
+  CPU_MIN,
+  CPU_POR_DEFECTO,
+  humanResources,
+  monthlyComputeEur,
+  techoEfectivo,
+  typicalPortFor,
+} from '../lib/runtime.js';
 import { round2 } from '../lib/pricing.js';
 
 export interface RuntimePanelProps {
@@ -76,7 +84,13 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
   const [busy, setBusy] = useState(false);
   const [probing, setProbing] = useState(false);
   const [probe, setProbe] = useState<HealthProbeReport | null>(null);
-  const [errors, setErrors] = useState<{ count?: string; port?: string; path?: string }>({});
+  const [errors, setErrors] = useState<{
+    count?: string;
+    port?: string;
+    path?: string;
+    max?: string;
+    cpu?: string;
+  }>({});
 
   const patch = useMemo(() => {
     const p: Record<string, string | number> = {};
@@ -84,6 +98,10 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
     if (draft.instanceCount !== saved.instanceCount) p.instance_count = draft.instanceCount;
     if (draft.appPort !== saved.appPort) p.app_port = draft.appPort;
     if (draft.healthPath !== saved.healthPath) p.health_path = draft.healthPath;
+    const [techo, techoAntes] = [draft.autoscaleMaxCount ?? 0, saved.autoscaleMaxCount ?? 0];
+    if (techo !== techoAntes) p.autoscale_max_count = techo;
+    const cpuDe = (r: ProjectRuntime) => r.autoscaleCpuTarget || CPU_POR_DEFECTO;
+    if (cpuDe(draft) !== cpuDe(saved)) p.autoscale_cpu_target = cpuDe(draft);
     return p;
   }, [draft, saved]);
   const dirty = Object.keys(patch).length > 0;
@@ -96,6 +114,10 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
   const costNext = monthlyComputeEur(memoryOf(draft.instanceSize), draft.instanceCount);
   const costKnown = costNext > 0 || costNow > 0;
   const delta = round2(costNext - costNow);
+  // Y lo que valdría con todas las que se permiten en marcha: un techo se elige mirando
+  // esa cifra, no el número de instancias.
+  const techo = techoEfectivo(draft.instanceCount, draft.autoscaleMaxCount ?? 0);
+  const costeDelTecho = monthlyComputeEur(memoryOf(draft.instanceSize), techo);
 
   // Puerto típico del framework detectado: se ofrece de un clic en vez de dejar
   // que se adivine, que es como una app acaba reiniciándose en bucle.
@@ -154,6 +176,18 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
     }
     if (!draft.healthPath.startsWith('/')) {
       next.path = t('runtime.error.path');
+    }
+    // 0 es «automático». Un techo por debajo de las instancias el servidor lo sube sin
+    // decirlo, así que se avisa aquí en vez de guardar un número que no va a regir.
+    const max = draft.autoscaleMaxCount ?? 0;
+    if (!Number.isInteger(max) || max < 0 || max > maxCount) {
+      next.max = t('runtime.error.max', { max: maxCount });
+    } else if (max > 0 && max < draft.instanceCount) {
+      next.max = t('runtime.autoscale.error.max', { count: draft.instanceCount });
+    }
+    const cpu = draft.autoscaleCpuTarget || CPU_POR_DEFECTO;
+    if (!Number.isInteger(cpu) || cpu < CPU_MIN || cpu > CPU_MAX) {
+      next.cpu = t('runtime.autoscale.error.cpu', { min: CPU_MIN, max: CPU_MAX });
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -286,6 +320,70 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
                     delta: `${delta > 0 ? '+' : '−'}${formatEur(locale, Math.abs(delta))}`,
                   })
                 : t('runtime.cost', { cost: formatEur(locale, costNext) })}
+            </p>
+          ) : null}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle as="h2">{t('runtime.autoscale')}</CardTitle>
+          <Badge tone="neutral">
+            {draft.instanceCount}–{techo}
+          </Badge>
+        </CardHeader>
+        <CardBody class="grid gap-4 sm:grid-cols-2">
+          <FieldGroup
+            label={t('runtime.autoscale.max')}
+            htmlFor="autoscale-max"
+            help={t('runtime.autoscale.max.help')}
+            {...(errors.max ? { error: errors.max } : {})}
+          >
+            <Input
+              id="autoscale-max"
+              type="number"
+              min="1"
+              max={String(maxCount)}
+              step="1"
+              inputMode="numeric"
+              // Vacío = automático, y el hueco dice cuántas son hoy.
+              value={draft.autoscaleMaxCount ? String(draft.autoscaleMaxCount) : ''}
+              placeholder={String(techoEfectivo(draft.instanceCount, 0))}
+              invalid={errors.max != null}
+              aria-describedby={describedBy('autoscale-max', 'help', errors.max)}
+              onInput={(e) =>
+                setDraft({ ...draft, autoscaleMaxCount: Number(e.currentTarget.value) })
+              }
+            />
+          </FieldGroup>
+          <FieldGroup
+            label={t('runtime.autoscale.cpu')}
+            htmlFor="autoscale-cpu"
+            help={t('runtime.autoscale.cpu.help', { cpu: CPU_POR_DEFECTO })}
+            {...(errors.cpu ? { error: errors.cpu } : {})}
+          >
+            <Input
+              id="autoscale-cpu"
+              type="number"
+              min={String(CPU_MIN)}
+              max={String(CPU_MAX)}
+              step="5"
+              inputMode="numeric"
+              value={draft.autoscaleCpuTarget ? String(draft.autoscaleCpuTarget) : ''}
+              placeholder={String(CPU_POR_DEFECTO)}
+              invalid={errors.cpu != null}
+              aria-describedby={describedBy('autoscale-cpu', 'help', errors.cpu)}
+              onInput={(e) =>
+                setDraft({ ...draft, autoscaleCpuTarget: Number(e.currentTarget.value) })
+              }
+            />
+          </FieldGroup>
+          {costeDelTecho > 0 ? (
+            <p class="text-text-muted border-border min-w-0 border-t pt-3 text-sm tabular-nums sm:col-span-2">
+              {t('runtime.autoscale.cost', {
+                count: techo,
+                cost: formatEur(locale, costeDelTecho),
+              })}
             </p>
           ) : null}
         </CardBody>

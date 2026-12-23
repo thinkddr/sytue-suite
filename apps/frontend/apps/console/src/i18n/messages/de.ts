@@ -56,7 +56,7 @@ export const de: AppCatalog<typeof en> = {
     'Sytue Docs antwortet nicht. Versuchen Sie es gleich noch einmal.',
   'roomsExternal.title': 'Unterhaltungen mit anderen Organisationen',
   'roomsExternal.description':
-    'Lege fest, mit wem aus anderen Organisationen man in Rooms sprechen kann: Direktnachrichten, Gruppen, Kanäle und ihre Anrufe sowie Termin-Besprechungen.',
+    'Legen Sie fest, mit wem aus anderen Organisationen man in Rooms sprechen kann: Direktnachrichten, Gruppen, Kanäle und ihre Anrufe sowie Termin-Besprechungen.',
   'roomsExternal.mode.abierta.help': 'Mit jeder Organisation. Das ist die Voreinstellung.',
   'roomsExternal.mode.cerrada.help':
     'Niemand von hier beginnt Unterhaltungen mit Externen, niemand von außen tritt denen von hier bei, und die anderer Organisationen lassen sich von hier aus nicht öffnen.',
@@ -64,14 +64,15 @@ export const de: AppCatalog<typeof en> = {
     'Nur mit den Organisationen auf der Liste, und nur, wenn auch sie diese zulassen.',
   'roomsExternal.trustedHelp':
     'Eine pro Zeile: der Name in ihrer Adresse, etwa „acme“ in …/rooms/acme/.',
-  'roomsExternal.loadFailedHelp': 'Sytue Rooms antwortet nicht. Versuch es gleich noch einmal.',
+  'roomsExternal.loadFailedHelp':
+    'Sytue Rooms antwortet nicht. Versuchen Sie es gleich noch einmal.',
   'editor.title': 'Dokumenteditor',
   'editor.description':
-    'Wähle, mit welchem Editor die Office-Dokumente deiner Organisation geöffnet werden.',
+    'Wählen Sie, mit welchem Editor die Office-Dokumente Ihrer Organisation geöffnet werden.',
   'editor.current': 'Aktueller Editor',
   'editor.none': 'Kein externer Editor verbunden',
   'editor.noneHelp':
-    'Sytue-Dokumente werden bereits in Sytue bearbeitet. Verbinde nur dann einen, wenn deine Organisation schon einen Editor betreibt — Collabora, ONLYOFFICE — und ihn für Word-, Excel- und PowerPoint-Dateien weiter nutzen will.',
+    'Sytue-Dokumente werden bereits in Sytue bearbeitet. Verbinden Sie nur dann einen, wenn Ihre Organisation schon einen Editor betreibt — Collabora, ONLYOFFICE — und ihn für Word-, Excel- und PowerPoint-Dateien weiter nutzen will.',
   'editor.connect': 'Editor verbinden',
   'editor.change': 'Ändern',
   'editor.disconnect': 'Trennen',
@@ -89,18 +90,19 @@ export const de: AppCatalog<typeof en> = {
   'editor.opensNothing': 'Er hat keinen Dateityp angegeben.',
   'editor.wizard.description': 'Drei Schritte. Bis zum letzten ändert sich nichts.',
   'editor.step1': 'Welcher',
-  'editor.step1.heading': 'Welchen Editor betreibst du?',
-  'editor.step1.description': 'Wähle deinen — den Rest der Adresse setzen wir zusammen.',
+  'editor.step1.heading': 'Welchen Editor betreiben Sie?',
+  'editor.step1.description': 'Wählen Sie Ihren — den Rest der Adresse setzen wir zusammen.',
   'editor.kind.collabora': 'Collabora Online',
   'editor.kind.collabora.desc': 'Der verbreitetste im Eigenbetrieb. Basiert auf LibreOffice.',
   'editor.kind.onlyoffice': 'ONLYOFFICE',
   'editor.kind.onlyoffice.desc': 'Optisch am nächsten an Microsoft Office.',
   'editor.kind.manual': 'Ein anderer',
-  'editor.kind.manual.desc': 'Jeder Editor, der WOPI spricht. Die Adresse gibst du vollständig an.',
+  'editor.kind.manual.desc':
+    'Jeder Editor, der WOPI spricht. Die Adresse geben Sie vollständig an.',
   'editor.step2': 'Wo',
   'editor.step2.heading': 'Wo liegt er?',
-  'editor.step2.description': 'Die Adresse, über die du ihn erreichst — sonst nichts.',
-  'editor.hostLabel': 'Adresse deines Editors',
+  'editor.step2.description': 'Die Adresse, über die Sie ihn erreichen — sonst nichts.',
+  'editor.hostLabel': 'Adresse Ihres Editors',
   'editor.urlLabel': 'Adresse seines Katalogs (Discovery)',
   'editor.hostHint':
     'Nur die Adresse, etwa https://office.deinefirma.com — den Rest hängen wir an.',
@@ -114,7 +116,7 @@ export const de: AppCatalog<typeof en> = {
   'editor.step3.description': 'Es wurde noch nichts gespeichert.',
   'editor.step3.headingFailed': 'Er hat nicht geantwortet',
   'editor.step3.descriptionFailed':
-    'Geh zurück und prüfe die Adresse. Es wurde nichts gespeichert.',
+    'Gehen Sie zurück und prüfen Sie die Adresse. Es wurde nichts gespeichert.',
   'editor.summary.kind': 'Editor',
   'editor.summary.url': 'Adresse',
   'editor.summary.opens': 'Öffnet',
@@ -149,16 +151,16 @@ export const de: AppCatalog<typeof en> = {
   'rooms.stat.teams': 'Teams',
   'rooms.empty': 'Kein Kanal passt',
   'rooms.emptyBody':
-    'Ändere den Filter oder schalte «Archivierte anzeigen» ein, wenn du einen weggelegten suchst.',
+    'Ändern Sie den Filter oder schalten Sie «Archivierte anzeigen» ein, wenn Sie einen weggelegten suchen.',
   'rooms.toast.archived': 'Kanal archiviert',
   'rooms.toast.restored': 'Kanal wiederhergestellt',
   'rooms.toast.failed': 'Die Änderung ließ sich nicht anwenden',
-  'rooms.error.forbidden': 'Du kannst Rooms nicht verwalten',
+  'rooms.error.forbidden': 'Sie können Rooms nicht verwalten',
   'rooms.error.forbiddenBody':
     'Dieser Bereich ist für Konten mit Eigentums- oder Administrationsrechten in der Organisation.',
   'rooms.error.unavailable': 'Rooms antwortet nicht',
   'rooms.error.unavailableBody':
-    'Die Kanäle konnten nicht gelesen werden. Vielleicht startet der Dienst gerade neu; versuche es gleich noch einmal.',
+    'Die Kanäle konnten nicht gelesen werden. Vielleicht startet der Dienst gerade neu; versuchen Sie es gleich noch einmal.',
   'nav.erp': 'ERP-Berechtigungen',
   'erp.people.title': 'Personen',
   'erp.people.subtitle':
@@ -166,8 +168,8 @@ export const de: AppCatalog<typeof en> = {
   'erp.filter': 'Nach Name oder E-Mail filtern',
   'erp.admin': 'Verwaltet alles',
   'erp.adminBody':
-    'Konten mit Eigentums- oder Administrationsrechten in der Organisation verwalten alle ERP-Module. Um sie einzuschränken, ändere ihre Rolle unter Personen.',
-  'erp.pick': 'Wähle eine Person',
+    'Konten mit Eigentums- oder Administrationsrechten in der Organisation verwalten alle ERP-Module. Um sie einzuschränken, ändern Sie ihre Rolle unter Personen.',
+  'erp.pick': 'Wählen Sie eine Person',
   'erp.levels.help':
     'Kein Zugriff: sieht das Modul nicht · Lesen: sieht es, ändert nichts · Nutzung: legt an und bearbeitet · Administration: alles, auch Buchungen stornieren.',
   'erp.modules.title': 'Zugriff pro Modul',
@@ -184,12 +186,12 @@ export const de: AppCatalog<typeof en> = {
     'Alle mit Zugriff auf Pflichten erhalten 10 Tage vor jedem Termin eine E-Mail.',
   'erp.toast.saved': 'Berechtigungen gespeichert',
   'erp.toast.failed': 'Die Berechtigungen konnten nicht gespeichert werden',
-  'erp.error.forbidden': 'Du kannst die ERP-Berechtigungen nicht verwalten',
+  'erp.error.forbidden': 'Sie können die ERP-Berechtigungen nicht verwalten',
   'erp.error.forbiddenBody':
     'Diese Seite ist für Konten mit Eigentums- oder Administrationsrechten in der Organisation.',
   'erp.error.unavailable': 'Sytue ERP antwortet nicht',
   'erp.error.unavailableBody':
-    'Die Berechtigungen konnten nicht gelesen werden. Vielleicht startet der Dienst gerade neu; versuche es gleich noch einmal.',
+    'Die Berechtigungen konnten nicht gelesen werden. Vielleicht startet der Dienst gerade neu; versuchen Sie es gleich noch einmal.',
   'nav.governance': 'Governance',
   'nav.compliance': 'Compliance',
   'nav.privacy': 'Datenschutzanfragen',
@@ -643,18 +645,18 @@ export const de: AppCatalog<typeof en> = {
   'users.inviteWizard.step.role': 'Was darf die Person?',
   'users.inviteWizard.step.review': 'Prüfen',
   'users.inviteWizard.step.done': 'Fertig',
-  'users.inviteWizard.who.heading': 'Wen möchtest du einladen?',
+  'users.inviteWizard.who.heading': 'Wen möchten Sie einladen?',
   'users.inviteWizard.who.emailHint':
     'Die Adresse, an die der Link geht. Sie kann außerhalb der Organisation liegen.',
   'users.inviteWizard.who.invalid':
-    'Prüfe die E-Mail oder die Postfachadresse: Eine davon ist ungültig.',
+    'Prüfen Sie die E-Mail oder die Postfachadresse: Eine davon ist ungültig.',
   'users.inviteWizard.who.invalidWithPassword':
-    'Prüfe die E-Mail, die Postfachadresse oder das Startpasswort: Eines davon ist ungültig. Das Passwort muss die Passwortrichtlinie der Organisation erfüllen.',
+    'Prüfen Sie die E-Mail, die Postfachadresse oder das Startpasswort: Eines davon ist ungültig. Das Passwort muss die Passwortrichtlinie der Organisation erfüllen.',
   'users.inviteWizard.who.accountExists':
-    'Für diese E-Mail gibt es bereits ein Konto, daher kann es nicht mit Passwort angelegt werden. Lass das Passwort leer und lade die Person stattdessen ein.',
+    'Für diese E-Mail gibt es bereits ein Konto, daher kann es nicht mit Passwort angelegt werden. Lassen Sie das Passwort leer und laden Sie die Person stattdessen ein.',
   'users.inviteWizard.role.heading': 'Was darf die Person tun?',
   'users.inviteWizard.role.description':
-    'Die Rolle bestimmt, worauf sie ab dem ersten Tag Zugriff hat. Du kannst sie später in ihrem Profil ändern.',
+    'Die Rolle bestimmt, worauf sie ab dem ersten Tag Zugriff hat. Sie können sie später in ihrem Profil ändern.',
   'users.inviteWizard.role.ownerBody':
     'Volle Kontrolle, einschließlich Abrechnung und dem Ernennen oder Entfernen anderer Inhaber.',
   'users.inviteWizard.role.adminBody':
@@ -665,7 +667,7 @@ export const de: AppCatalog<typeof en> = {
     'Sieht und verwaltet Abonnement und Rechnungen. Verwaltet weder Personen noch Daten.',
   'users.inviteWizard.review.heading': 'Vor dem Einladen prüfen',
   'users.inviteWizard.review.description':
-    'Es wird nichts gesendet, bevor du die Schaltfläche drückst.',
+    'Es wird nichts gesendet, bevor Sie die Schaltfläche drücken.',
   'users.inviteWizard.review.mailboxAuto': 'vorname.nachname (automatisch)',
   'users.inviteWizard.review.access': 'Zugang',
   'users.inviteWizard.review.accessPassword': 'Startpasswort, ohne E-Mail',
@@ -673,7 +675,7 @@ export const de: AppCatalog<typeof en> = {
   'users.inviteWizard.review.create': 'Konto erstellen',
   'users.inviteWizard.done.heading': 'Erledigt',
   'users.inviteWizard.done.expires':
-    '{email} erhält einen Link zum Beitreten. Er läuft am {date} ab; wird er nicht rechtzeitig genutzt, kannst du unter „Ausstehende Einladungen“ erneut einladen.',
+    '{email} erhält einen Link zum Beitreten. Er läuft am {date} ab; wird er nicht rechtzeitig genutzt, können Sie unter „Ausstehende Einladungen“ erneut einladen.',
   'users.inviteWizard.done.another': 'Weitere Person einladen',
   'users.inviteWizard.mode.label': 'Wie viele Personen?',
   'users.inviteWizard.mode.one': 'Eine Person',
@@ -681,11 +683,11 @@ export const de: AppCatalog<typeof en> = {
     'Mit eigener Postfachadresse oder bei Bedarf einem Anfangspasswort.',
   'users.inviteWizard.mode.many': 'Mehrere Personen',
   'users.inviteWizard.mode.manyBody':
-    'Bis zu 25 auf einmal mit derselben Rolle. Füge eine Liste oder eine CSV ein.',
+    'Bis zu 25 auf einmal mit derselben Rolle. Fügen Sie eine Liste oder eine CSV ein.',
   'users.inviteWizard.many.label': 'E-Mail-Adressen',
   'users.inviteWizard.many.placeholder': 'ana@firma.de, luis@firma.de…',
   'users.inviteWizard.many.hint':
-    'Getrennt durch Kommas, Leerzeichen oder eine pro Zeile; du kannst auch eine CSV einfügen. Jede Person erhält ihren eigenen Link und eine Adresse vorname.nachname.',
+    'Getrennt durch Kommas, Leerzeichen oder eine pro Zeile; Sie können auch eine CSV einfügen. Jede Person erhält ihren eigenen Link und eine Adresse vorname.nachname.',
   'users.inviteWizard.many.count': {
     one: '{count} Adresse',
     other: '{count} Adressen',
@@ -695,11 +697,11 @@ export const de: AppCatalog<typeof en> = {
     other: '{count} Fragmente ohne @ ignoriert (Kopfzeilen oder Namen)',
   },
   'users.inviteWizard.many.tooMany':
-    'Das sind {count} Adressen, pro Durchgang sind höchstens 25 möglich. Lade die übrigen danach ein.',
+    'Das sind {count} Adressen, pro Durchgang sind höchstens 25 möglich. Laden Sie die übrigen danach ein.',
   'users.inviteWizard.many.invalid':
-    'Sytue ID hat die Liste abgelehnt. Prüfe, dass es nicht mehr als 25 Adressen sind.',
+    'Sytue ID hat die Liste abgelehnt. Prüfen Sie, dass es nicht mehr als 25 Adressen sind.',
   'users.inviteWizard.many.rateLimited':
-    'Du hast mehrere Durchgänge hintereinander gesendet. Warte eine Minute und versuche es erneut.',
+    'Sie haben mehrere Durchgänge hintereinander gesendet. Warten Sie eine Minute und versuchen Sie es erneut.',
   'users.inviteWizard.many.people': 'Personen',
   'users.inviteWizard.many.submit': {
     one: '{count} Einladung senden',
@@ -707,9 +709,9 @@ export const de: AppCatalog<typeof en> = {
   },
   'users.inviteWizard.many.doneTitle': 'Gesendet: {sent} von {total}',
   'users.inviteWizard.many.doneAll':
-    'Jede Person erhält einen Link zum Beitreten. Du siehst sie unter „Ausstehende Einladungen“, bis sie annehmen.',
+    'Jede Person erhält einen Link zum Beitreten. Sie sehen sie unter „Ausstehende Einladungen“, bis sie annehmen.',
   'users.inviteWizard.many.doneSome':
-    'Unten siehst du, was mit jeder Adresse passiert ist und was mit den nicht gesendeten zu tun ist.',
+    'Unten sehen Sie, was mit jeder Adresse passiert ist und was mit den nicht gesendeten zu tun ist.',
   'users.inviteWizard.many.status.sent': 'gesendet',
   'users.inviteWizard.many.status.already_member': 'bereits Mitglied',
   'users.inviteWizard.many.status.invalid': 'keine E-Mail-Adresse',
@@ -718,11 +720,12 @@ export const de: AppCatalog<typeof en> = {
   'users.inviteWizard.many.body.sent': 'Die Einladung läuft am {date} ab.',
   'users.inviteWizard.many.body.already_member':
     'Gehört bereits zur Organisation: keine Einladung nötig.',
-  'users.inviteWizard.many.body.invalid': 'Korrigiere die Adresse und lade die Person erneut ein.',
+  'users.inviteWizard.many.body.invalid':
+    'Korrigieren Sie die Adresse und laden Sie die Person erneut ein.',
   'users.inviteWizard.many.body.not_sent':
-    'Die Einladung ist angelegt, aber die E-Mail wurde nicht versendet. Sende sie unter „Ausstehende Einladungen“ erneut.',
+    'Die Einladung ist angelegt, aber die E-Mail wurde nicht versendet. Senden Sie sie unter „Ausstehende Einladungen“ erneut.',
   'users.inviteWizard.many.body.failed':
-    'Die Einladung konnte nicht erstellt werden. Versuche es erneut.',
+    'Die Einladung konnte nicht erstellt werden. Versuchen Sie es erneut.',
   'users.pending.title': 'Ausstehende Einladungen',
   'users.pending.hint':
     'Verschickt und noch nicht angenommen. Sie laufen von selbst ab; ein Widerruf macht den Link sofort ungültig.',
@@ -747,7 +750,7 @@ export const de: AppCatalog<typeof en> = {
   'users.mailbox.aliasAdded': 'Alias hinzugefügt',
   'users.mailbox.aliasRemoved': 'Alias entfernt',
   'users.mailbox.failed': 'Adresse konnte nicht aktualisiert werden',
-  'users.mailbox.taken': 'Diese Adresse ist bereits vergeben. Wähle eine andere.',
+  'users.mailbox.taken': 'Diese Adresse ist bereits vergeben. Wählen Sie eine andere.',
   'users.mailbox.invalid': 'Diese Adresse ist für diese Organisation nicht gültig.',
   'users.inviteSubmit': 'Einladung senden',
   'users.sessionsRevoked': {
@@ -1086,7 +1089,7 @@ export const de: AppCatalog<typeof en> = {
   'migrations.domain.calendar': 'Kalender',
   'migrations.domain.cloud': 'Anwendungen (Cloud und Firebase)',
   'wizard.auto.source.microsoftDesc':
-    'Dein OneDrive und deine Kontakte sowie dein Microsoft Teams: Teams, Kanäle und Mitglieder kommen nach Sytue Rooms, die Dateien und der Gesprächsverlauf jedes Kanals nach Sytue Drive.',
+    'Ihr OneDrive und Ihre Kontakte sowie Ihr Microsoft Teams: Teams, Kanäle und Mitglieder kommen nach Sytue Rooms, die Dateien und der Gesprächsverlauf jedes Kanals nach Sytue Drive.',
   'wizard.auto.item.teams': 'Teams und Kanäle',
   'wizard.auto.item.teamFiles': 'Dateien und Verlauf der Kanäle',
   'wizard.auto.nots.teamsHistory':
@@ -1094,21 +1097,21 @@ export const de: AppCatalog<typeof en> = {
   'wizard.auto.nots.teamsGuests':
     'Eingeladene aus anderen Organisationen und die mit ihnen geteilten Kanäle: Sie haben hier kein Konto, also lassen wir sie aus, statt eines zu erfinden.',
   'wizard.auto.scope.orgHintMicrosoft':
-    'Eine Anmeldung öffnet nur deine eigenen Inhalte. Für das ganze Unternehmen genehmigt die Administration einen einzigen Bildschirm – keine Dienstkonten, nichts zum Einfügen. Wir bringen dich direkt dorthin.',
+    'Eine Anmeldung öffnet nur Ihre eigenen Inhalte. Für das ganze Unternehmen genehmigt die Administration einen einzigen Bildschirm – keine Dienstkonten, nichts zum Einfügen. Wir bringen Sie direkt dorthin.',
   'wizard.auto.delegation.microsoftBody':
-    'Öffne den unten verlinkten Microsoft-Bildschirm mit einem Konto mit Administrationsrechten und bestätige ihn. Das ist der ganze Schritt: Dieselbe Anwendung liest danach die Organisation, mit denselben Nur-Lese-Berechtigungen.',
+    'Öffnen Sie den unten verlinkten Microsoft-Bildschirm mit einem Konto mit Administrationsrechten und bestätigen Sie ihn. Das ist der ganze Schritt: Dieselbe Anwendung liest danach die Organisation, mit denselben Nur-Lese-Berechtigungen.',
   'wizard.auto.delegation.whyMicrosoft':
-    'Die Bestätigung gibt Sytue nichts Neues: Es sind dieselben Leseberechtigungen, jetzt für die Organisation statt nur für dein Konto. Die Administration kann sie in Entra jederzeit widerrufen.',
+    'Die Bestätigung gibt Sytue nichts Neues: Es sind dieselben Leseberechtigungen, jetzt für die Organisation statt nur für Ihr Konto. Die Administration kann sie in Entra jederzeit widerrufen.',
   'migrations.autoStart': 'Alles holen',
   'migrations.manualStart': 'Manuell auswählen',
-  'migrations.auto.title': 'Hol dir alles mit einer einzigen Anmeldung',
+  'migrations.auto.title': 'Holen Sie sich alles mit einer einzigen Anmeldung',
   'migrations.auto.description':
-    'Melde dich bei dem Dienst an, den du verlässt, und wir holen alles, was dieses Konto erreicht. Den Plan siehst du, bevor irgendetwas kopiert wird.',
+    'Melden Sie sich bei dem Dienst an, den Sie verlassen, und wir holen alles, was dieses Konto erreicht. Den Plan sehen Sie, bevor irgendetwas kopiert wird.',
   'wizard.auto.connected': 'Verbunden',
   'wizard.auto.source.googleDesc':
     'Ihre Dateien und Kontakte, Ihr Gmail, Ihr Kalender und Ihre Google-Cloud- und Firebase-Anwendungen. Sie melden sich einmal an und wir lesen sie; bei Google ändert sich nichts.',
   'wizard.auto.source.githubDesc':
-    'Deine Repositorys kommen mit Verlauf, Branches, Tags, Issues, Pull Requests, Wiki und Releases nach Sytue Git. Deine Gists kommen nach Sytue Drive.',
+    'Ihre Repositorys kommen mit Verlauf, Branches, Tags, Issues, Pull Requests, Wiki und Releases nach Sytue Git. Ihre Gists kommen nach Sytue Drive.',
   'wizard.auto.item.drive': 'Dateien',
   'wizard.auto.item.contacts': 'Kontakte',
   'wizard.auto.item.repos': 'Repositorys',
@@ -1123,39 +1126,39 @@ export const de: AppCatalog<typeof en> = {
   'wizard.auto.nots.actions':
     'Die Läufe von GitHub Actions und ihre Protokolle. Die Workflow-Dateien reisen mit dem Code mit; die Lauf-Historie bleibt dort.',
   'wizard.auto.nots.forgeAccount':
-    'Personen, die sich noch nie bei Sytue Git angemeldet haben. Ihre Repositorys warten, bis sie sich einmal anmelden; danach setzt du den Auftrag fort.',
+    'Personen, die sich noch nie bei Sytue Git angemeldet haben. Ihre Repositorys warten, bis sie sich einmal anmelden; danach setzen Sie den Auftrag fort.',
   'wizard.auto.nots.settings':
     'Einstellungen, die es nur bei GitHub gibt: Branch-Schutz, Secrets, Apps und Webhooks.',
   'wizard.auto.step.origin': 'Woher',
   'wizard.auto.step.connect': 'Anmelden',
   'wizard.auto.step.review': 'Was wir holen',
-  'wizard.auto.origin.heading': 'Welchen Dienst verlässt du?',
+  'wizard.auto.origin.heading': 'Welchen Dienst verlassen Sie?',
   'wizard.auto.origin.description':
-    'Wähle ihn aus. Das Einzige, worum wir dich bitten, ist die Anmeldung dort.',
+    'Wählen Sie ihn aus. Das Einzige, worum wir Sie bitten, ist die Anmeldung dort.',
   'wizard.auto.connect.heading': 'Bei {source} anmelden',
   'wizard.auto.connect.description':
-    'Die Berechtigungen bestätigst du auf deren Bildschirm. Wir lesen nur: in den Dienst, den du verlässt, schreiben wir nie.',
+    'Die Berechtigungen bestätigen Sie auf deren Bildschirm. Wir lesen nur: in den Dienst, den Sie verlassen, schreiben wir nie.',
   'wizard.auto.connect.action': 'Bei {source} anmelden',
   'wizard.auto.connect.readOnly':
-    'Nur-Lese-Zugriff. Du kannst ihn jederzeit widerrufen – hier oder beim Anbieter selbst.',
+    'Nur-Lese-Zugriff. Sie können ihn jederzeit widerrufen – hier oder beim Anbieter selbst.',
   'wizard.auto.connect.readOnlyGithub':
-    'GitHub bietet für private Repositorys keine Nur-Lese-Berechtigung: die vorhandene (repo) erlaubt auch das Schreiben. Sytue liest ausschließlich, und du kannst die Berechtigung jederzeit bei GitHub widerrufen.',
+    'GitHub bietet für private Repositorys keine Nur-Lese-Berechtigung: die vorhandene (repo) erlaubt auch das Schreiben. Sytue liest ausschließlich, und Sie können die Berechtigung jederzeit bei GitHub widerrufen.',
   'wizard.auto.connect.checking': 'Wir prüfen, was da ist…',
   'wizard.auto.connect.doneTitle': 'Angemeldet',
   'wizard.auto.connect.doneBody': 'Wir sind als {account} mit {source} verbunden.',
   'wizard.auto.scope.mine': 'Nur mein Konto',
   'wizard.auto.scope.mineHint':
-    'Alles, was das Konto besitzt, mit dem du dich anmeldest. Eine Anmeldung und sonst nichts – das ist der Normalfall, und jede Person kann dasselbe für sich tun.',
+    'Alles, was das Konto besitzt, mit dem Sie sich anmelden. Eine Anmeldung und sonst nichts – das ist der Normalfall, und jede Person kann dasselbe für sich tun.',
   'wizard.auto.scope.oneClick': 'Eine Anmeldung',
   'wizard.auto.scope.org': 'Die ganze Organisation',
   'wizard.auto.scope.orgHint':
-    'Google lässt eine Anmeldung nicht die Inhalte anderer lesen; für das ganze Unternehmen verlangt es eine zusätzliche Berechtigung. Wir bringen dich direkt zu dem Bildschirm, auf dem sie erteilt wird.',
+    'Google lässt eine Anmeldung nicht die Inhalte anderer lesen; für das ganze Unternehmen verlangt es eine zusätzliche Berechtigung. Wir bringen Sie direkt zu dem Bildschirm, auf dem sie erteilt wird.',
   'wizard.auto.delegation.title': 'Eine Berechtigung mehr für die ganze Organisation',
   'wizard.auto.delegation.step1':
-    'Erstelle in der Google-Cloud-Konsole ein Dienstkonto und lade dessen JSON-Schlüssel herunter.',
-  'wizard.auto.delegation.step2': 'Füge dieses JSON hier ein und speichere es.',
+    'Erstellen Sie in der Google-Cloud-Konsole ein Dienstkonto und laden Sie dessen JSON-Schlüssel herunter.',
+  'wizard.auto.delegation.step2': 'Fügen Sie dieses JSON hier ein und speichern Sie es.',
   'wizard.auto.delegation.step3':
-    'Öffne den unten verlinkten Google-Bildschirm: Client und Berechtigungen sind schon ausgefüllt, du musst nur noch bestätigen.',
+    'Öffnen Sie den unten verlinkten Google-Bildschirm: Client und Berechtigungen sind schon ausgefüllt, Sie müssen nur noch bestätigen.',
   'wizard.auto.delegation.keyLabel': 'JSON-Schlüssel des Dienstkontos',
   'wizard.auto.delegation.save': 'Schlüssel speichern',
   'wizard.auto.delegation.open': 'Google-Bildschirm öffnen',
@@ -1169,7 +1172,7 @@ export const de: AppCatalog<typeof en> = {
   },
   'wizard.auto.review.heading': 'Das holen wir',
   'wizard.auto.review.description':
-    'Es wurde noch nichts kopiert. Nach dem Start läuft die Kopie im Hintergrund und du kannst diese Seite schließen.',
+    'Es wurde noch nichts kopiert. Nach dem Start läuft die Kopie im Hintergrund und Sie können diese Seite schließen.',
   'wizard.auto.review.account': 'Angemeldet als',
   'wizard.auto.review.who': 'Für wen',
   'wizard.auto.review.people': {
@@ -1185,27 +1188,27 @@ export const de: AppCatalog<typeof en> = {
   'wizard.auto.review.launch': 'Alles holen',
   'wizard.auto.unmatched.title': 'Konten, die wir nicht zuordnen können',
   'wizard.auto.unmatched.body': {
-    one: '{count} Konto des alten Dienstes hat keine Entsprechung in Sytue. Wir lassen es aus, statt es ins falsche Postfach zu kopieren. Lege diese Person im Verzeichnis an und starte erneut.',
+    one: '{count} Konto des alten Dienstes hat keine Entsprechung in Sytue. Wir lassen es aus, statt es ins falsche Postfach zu kopieren. Legen Sie diese Person im Verzeichnis an und starten Sie erneut.',
     other:
-      '{count} Konten des alten Dienstes haben keine Entsprechung in Sytue. Wir lassen sie aus, statt sie ins falsche Postfach zu kopieren. Lege diese Personen im Verzeichnis an und starte erneut.',
+      '{count} Konten des alten Dienstes haben keine Entsprechung in Sytue. Wir lassen sie aus, statt sie ins falsche Postfach zu kopieren. Legen Sie diese Personen im Verzeichnis an und starten Sie erneut.',
   },
   'wizard.auto.limits.title': 'Was nicht mitkommt',
   'wizard.auto.safe.title': 'An der Quelle geht nichts verloren',
   'wizard.auto.safe.body':
-    'Wir lesen nur. Der Dienst, den du verlässt, bleibt genau so, wie er ist, und du kannst erneut starten: bereits Kopiertes wird nicht doppelt angelegt.',
+    'Wir lesen nur. Der Dienst, den Sie verlassen, bleibt genau so, wie er ist, und Sie können erneut starten: bereits Kopiertes wird nicht doppelt angelegt.',
   'wizard.auto.error.title': 'Das hat nicht geklappt',
   'wizard.auto.error.plan':
-    'Wir konnten nicht prüfen, was da ist. Vielleicht ist die Anmeldung abgelaufen: melde dich erneut an.',
+    'Wir konnten nicht prüfen, was da ist. Vielleicht ist die Anmeldung abgelaufen: Melden Sie sich erneut an.',
   'wizard.auto.error.connect':
-    'Wir konnten die Anmeldung nicht starten. Versuch es in ein paar Sekunden noch einmal.',
+    'Wir konnten die Anmeldung nicht starten. Versuchen Sie es in ein paar Sekunden noch einmal.',
   'wizard.auto.error.noProviderApp':
-    'Sytue ist bei {source} noch nicht als App registriert, es gibt also keine Anmeldeseite, zu der wir dich schicken könnten. Ein Betreiber trägt sie unter Plattformverwaltung → Verbindungen zu Drittanbietern ein; bis dahin ändert erneutes Versuchen nichts.',
+    'Sytue ist bei {source} noch nicht als App registriert, es gibt also keine Anmeldeseite, zu der wir Sie schicken könnten. Ein Betreiber trägt sie unter Plattformverwaltung → Verbindungen zu Drittanbietern ein; bis dahin ändert erneutes Versuchen nichts.',
   'wizard.auto.error.noKek':
     'Für dieses Deployment ist kein Verschlüsselungsschlüssel eingerichtet, deshalb lässt sich nicht speichern, was {source} zurückgibt. Das richtet ein Betreiber ein.',
   'wizard.auto.error.serviceKey':
-    'Wir konnten diesen Schlüssel nicht speichern. Prüfe, ob es das vollständige JSON des Dienstkontos ist.',
+    'Wir konnten diesen Schlüssel nicht speichern. Prüfen Sie, ob es das vollständige JSON des Dienstkontos ist.',
   'wizard.auto.error.launch':
-    'Wir konnten die Migration nicht starten. Versuch es in ein paar Sekunden noch einmal.',
+    'Wir konnten die Migration nicht starten. Versuchen Sie es in ein paar Sekunden noch einmal.',
   'migrations.status.done': 'Fertig',
   'migrations.status.running': 'Wird kopiert',
   'migrations.status.queued': 'In Warteschlange',
@@ -1288,8 +1291,8 @@ export const de: AppCatalog<typeof en> = {
   'apps.cap.none': 'Zugriff über das App-Portal Ihres Teams.',
   'apps.builtin.title': 'Integrierte Verbindungen',
   'apps.builtin.description':
-    'Jede Person verbindet ihre Clouds (Google Drive, OneDrive, Dropbox, Box), Chats (Slack, Teams, Google Chat) und Videoanrufe direkt in der App, nur mit ihrer Zustimmung. Hier kannst du sie nur für die ganze Organisation ausschalten.',
-  'apps.builtin.failed': 'Die Änderung konnte nicht gespeichert werden. Versuche es erneut.',
+    'Jede Person verbindet ihre Clouds (Google Drive, OneDrive, Dropbox, Box), Chats (Slack, Teams, Google Chat) und Videoanrufe direkt in der App, nur mit ihrer Zustimmung. Hier können Sie sie nur für die ganze Organisation ausschalten.',
+  'apps.builtin.failed': 'Die Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.',
   'apps.map.title': 'Welche App welches Produkt bedient',
   'apps.map.description':
     'Ziehen Sie eine verbundene Anwendung auf ein Produkt oder klicken Sie auf das Produkt, um zu wählen. Die Änderung gilt für die gesamte Organisation.',
@@ -3280,15 +3283,16 @@ export const de: AppCatalog<typeof en> = {
     'Für alle Anbieter dieselbe. Eine Abweichung ist die häufigste Ursache für eine fehlgeschlagene Zustimmung, und der Anbieter meldet nur «redirect_uri_mismatch».',
   // Cómo conseguir el par de credenciales de cada proveedor: cuatro pasos dentro
   // del propio diálogo, que es donde hacen falta.
-  'conn.guide.step1': 'Öffne die Entwicklerkonsole von {provider} und lege eine OAuth-App an.',
+  'conn.guide.step1':
+    'Öffnen Sie die Entwicklerkonsole von {provider} und legen Sie eine OAuth-App an.',
   'conn.guide.open': 'Konsole öffnen',
   'conn.guide.type': 'Anwendungstyp',
-  'conn.guide.step2': 'Trage dort diese Rücksprung-URL ein, genau so:',
+  'conn.guide.step2': 'Tragen Sie dort diese Rücksprung-URL ein, genau so:',
   'conn.guide.copy': 'Kopieren',
   'conn.guide.copied': 'Kopiert',
-  'conn.guide.step3': 'Kopiere die Client-ID und das Secret, die du bekommst.',
+  'conn.guide.step3': 'Kopieren Sie die Client-ID und das Secret, die Sie bekommen.',
   'conn.guide.step4':
-    'Füge beides unten ein und speichere. Das Secret wird verschlüsselt gespeichert und nie wieder angezeigt.',
+    'Fügen Sie beides unten ein und speichern Sie. Das Secret wird verschlüsselt gespeichert und nie wieder angezeigt.',
   'conn.guide.troubleshoot':
     '«invalid_client» heißt, die Client-ID stimmt nicht mit der dortigen überein; «redirect_uri_mismatch», die URL oben.',
   'nav.connections': 'Verbindungen',
@@ -3329,7 +3333,7 @@ export const de: AppCatalog<typeof en> = {
   'platform.versions.unavailable': 'Die Versionen konnten nicht gelesen werden',
   'platform.versions.empty': 'Keine Komponenten zu prüfen',
   'platform.versions.emptyHint':
-    'Das Chart hat keinen Komponentenkatalog übergeben, also gibt es niemanden zu fragen. Prüfe global.components im Umbrella-Chart.',
+    'Das Chart hat keinen Komponentenkatalog übergeben, also gibt es niemanden zu fragen. Prüfen Sie global.components im Umbrella-Chart.',
   'platform.versions.refresh': 'Aktualisieren',
   'platform.versions.upToDate': 'Im Gleichschritt',
   'platform.versions.behind': 'Abweichend',

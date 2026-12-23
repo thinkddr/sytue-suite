@@ -90,6 +90,9 @@ type Elemento struct {
 	// listado de una carpeta y la búsqueda; «Recientes» y «Destacados», no). Es lo que
 	// «Mostrar en su carpeta» abre sin tener que preguntar.
 	Padre string
+	// Suma es la huella SHA-256 del contenido, si el listado la trae: con ella se sabe qué
+	// está repetido sin bajar nada. Vacía en una carpeta y en Sytue Office.
+	Suma string
 }
 
 // DeCarpeta convierte una carpeta del cliente en un Elemento.
@@ -103,7 +106,7 @@ func DeCarpeta(f api.Folder) Elemento {
 
 // DeFichero convierte un fichero del cliente en un Elemento.
 func DeFichero(f api.File) Elemento {
-	return Elemento{ID: f.ID, Nombre: f.Name, Tamano: f.SizeBytes, Modificado: f.UpdatedAt, Ruta: f.Path, Etiqueta: f.Label, Tipo: f.ContentType, Padre: f.FolderID}
+	return Elemento{ID: f.ID, Nombre: f.Name, Tamano: f.SizeBytes, Modificado: f.UpdatedAt, Ruta: f.Path, Etiqueta: f.Label, Tipo: f.ContentType, Padre: f.FolderID, Suma: f.Checksum}
 }
 
 // DeHijos aplana una página de contenido en la lista que pinta la pantalla: primero las

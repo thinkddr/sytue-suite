@@ -84,7 +84,7 @@ func TestAperturaDriveRevalidaLaIntencionTrasEsperasAntesDeAbrir(t *testing.T) {
 				if (!errors.Is(err, context.Canceled) && !errors.Is(err, auth.ErrAuthorizationChanged)) || aperturas.Load() != 0 {
 					t.Fatal("la apertura atravesó un cambio de intención durante una espera")
 				}
-			case <-time.After(time.Second):
+			case <-time.After(plazoCuelgue):
 				t.Fatal("no terminó la apertura descartada")
 			}
 		})

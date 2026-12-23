@@ -61,19 +61,43 @@ func cifrarType1(b []byte, r uint16, n int) []byte {
 	return out
 }
 
+const codificacionDeLaA = "256 array 0 1 255 {1 index exch /.notdef put} for\ndup 65 /A put\nreadonly"
+
 // type1DePrueba es una Type 1 en la que la «A» es el mismo CUADRADO macizo de
 // 100 a 600 milésimas que en cffDePrueba, con su último lado en una subrutina.
 func type1DePrueba(t *testing.T) (programa []byte, len1 int) {
 	t.Helper()
+	return type1DePruebaCon(t, codificacionDeLaA, "A")
+}
+
+// type1DePruebaCon es type1DePrueba con otra /Encoding en el programa y otro
+// nombre para el glifo del cuadrado.
+func type1DePruebaCon(t *testing.T, codificacion, nombre string) (programa []byte, len1 int) {
+	t.Helper()
+	return type1DePruebaConMatriz(t, codificacion, nombre, "[0.001 0 0 0.001 0 0]")
+}
+
+// type1DePruebaConMatriz es type1DePruebaCon con otra /FontMatrix.
+func type1DePruebaConMatriz(t *testing.T, codificacion, nombre, matriz string) (programa []byte, len1 int) {
+	t.Helper()
+	return type1DePruebaDe(t, codificacion, nombre, matriz, 4)
+}
+
+// type1DePruebaDe es type1DePruebaConMatriz con otro /lenIV: con -1, las letras van sin cifrar.
+func type1DePruebaDe(t *testing.T, codificacion, nombre, matriz string, lenIV int) (programa []byte, len1 int) {
+	t.Helper()
 	claro := "%!PS-AdobeFont-1.0: Prueba 001\n11 dict begin\n/FontName /Prueba def\n" +
-		"/FontMatrix [0.001 0 0 0.001 0 0] readonly def\n" +
-		"/Encoding 256 array 0 1 255 {1 index exch /.notdef put} for\ndup 65 /A put\nreadonly def\n" +
+		"/FontMatrix " + matriz + " readonly def\n" +
+		"/Encoding " + codificacion + " def\n" +
 		"currentdict end\ncurrentfile eexec\n"
 	var priv bytes.Buffer
 	priv.WriteString("dup /Private 8 dict dup begin\n/RD{string currentfile exch readstring pop}executeonly def\n" +
-		"/ND{noaccess def}executeonly def\n/NP{noaccess put}executeonly def\n/lenIV 4 def\n/Subrs 1 array\n")
+		"/ND{noaccess def}executeonly def\n/NP{noaccess put}executeonly def\n/lenIV " + strconv.Itoa(lenIV) + " def\n/Subrs 1 array\n")
 	binario := func(cs []byte) {
-		c := cifrarType1(cs, 4330, 4)
+		c := cs
+		if lenIV >= 0 {
+			c = cifrarType1(cs, 4330, lenIV)
+		}
 		fmt.Fprintf(&priv, "%d RD ", len(c))
 		priv.Write(c)
 	}
@@ -81,7 +105,7 @@ func type1DePrueba(t *testing.T) (programa []byte, len1 int) {
 	binario(csType1(t, "-500 hlineto closepath return"))
 	priv.WriteString(" NP\nND\n2 index /CharStrings 2 dict dup begin\n/.notdef ")
 	binario(csType1(t, "0 0 hsbw endchar"))
-	priv.WriteString(" ND\n/A ")
+	priv.WriteString(" ND\n/" + nombre + " ")
 	binario(csType1(t, "0 700 hsbw 100 100 rmoveto 500 hlineto 500 vlineto 0 callsubr endchar"))
 	priv.WriteString(" ND\nend\nend\nreadonly put\nnoaccess put\ndup /FontName get exch definefont pop\nmark currentfile closefile\n")
 	programa = append([]byte(claro), cifrarType1(priv.Bytes(), 55665, 4)...)
@@ -182,5 +206,97 @@ func TestFuenteType1SePintaConSuContorno(t *testing.T) {
 	}
 	if !strings.Contains(svg, "font/otf") {
 		t.Error("el SVG no incrusta la fuente: sigue sustituyéndola")
+	}
+}
+
+// La /FontMatrix del programa se aplica entera, como en la norma y en PDFium, y
+// no solo cuando escala: bug1539074.1 trae una «Extend_850» con sesgo y
+// simetría que se pintaba como si fuera la normal. El cuadrado de 100 a 600
+// milésimas, a cuerpo 50 desde (10, 20), ocupa de 15 a 40 en x y de 25 a 50 en
+// y; con cada matriz se mira un punto que solo él pinta y otro que solo pinta
+// el cuadrado sin transformar.
+func TestType1ConSuMatriz(t *testing.T) {
+	casos := []struct {
+		nombre, matriz string
+		dentro, fuera  [2]int // en puntos de la página
+	}{
+		// x' = x + y: un paralelogramo de (15, 25)-(45, 25)-(70, 50)-(45, 50).
+		{"sesgo", "[0.001 0 0.001 0.001 0 0]", [2]int{60, 45}, [2]int{20, 45}},
+		// y' = −y: el cuadrado bajo la línea de base, de y = −10 a 15.
+		{"simetría", "[0.001 0 0 -0.001 0 0]", [2]int{25, 10}, [2]int{25, 40}},
+		// Desplazado 300 milésimas a la derecha: de x = 30 a 55.
+		{"desplazada", "[0.001 0 0 0.001 0.3 0]", [2]int{50, 40}, [2]int{20, 40}},
+		// Sin inversa no vale: se queda la normal.
+		{"sin inversa", "[0.001 0 0.001 0 0 0]", [2]int{20, 40}, [2]int{60, 45}},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			prog, len1 := type1DePruebaConMatriz(t,
+				"256 array 0 1 255 {1 index exch /.notdef put} for\ndup 65 /A put\nreadonly", "A", c.matriz)
+			fuente := `<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Prueba /FirstChar 65 /LastChar 65 /Widths [700] ` +
+				`/Encoding /WinAnsiEncoding /FontDescriptor 6 0 R >>`
+			desc := `<< /Type /FontDescriptor /FontName /ABCDEF+Prueba /Flags 32 /FontBBox [0 0 700 700] /ItalicAngle 0 ` +
+				`/Ascent 700 /Descent 0 /CapHeight 700 /StemV 80 /FontFile 7 0 R >>`
+			flujo := fmt.Sprintf("<< /Length %d /Length1 %d /Length2 %d /Length3 0 >>\nstream\n%s\nendstream",
+				len(prog), len1, len(prog)-len1, prog)
+			pdf := pdfConContenido(t, `BT /F1 50 Tf 10 20 Td (A) Tj ET`,
+				`/Resources << /Font << /F1 5 0 R >> >>`, fuente, desc, flujo)
+			img, err := png.Decode(bytes.NewReader(rasterizar(t, pdf, OpcionesRender{Escala: 1})))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gris := func(p [2]int) uint8 {
+				return color.GrayModel.Convert(img.At(p[0], 100-p[1])).(color.Gray).Y
+			}
+			if g := gris(c.dentro); g > 80 {
+				t.Errorf("%v sin pintar (gris %d)", c.dentro, g)
+			}
+			if g := gris(c.fuera); g < 175 {
+				t.Errorf("%v pintado (gris %d)", c.fuera, g)
+			}
+		})
+	}
+}
+
+// Un código que la codificación de una Type 1 simbólica no define no pinta
+// nada, aunque /ToUnicode diga qué letra es: issue6721_reduced.pdf lleva 0xE0
+// en una NimbusRomNo9L con la StandardEncoding, que no lo define, y sacábamos
+// su «agrave» por la WinAnsi de respaldo. PDFium y Poppler dejan el hueco.
+// Con /WinAnsiEncoding el código sí es «agrave», y en una no simbólica PDFium
+// también lo pinta.
+func TestSimbolicaSinLetraEnSuCodificacion(t *testing.T) {
+	prog, len1 := type1DePruebaCon(t, "StandardEncoding", "agrave")
+	cmap := "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /P def " +
+		"1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <E0> <00E0> endbfchar " +
+		"endcmap CMapName currentdict /CMap defineresource pop end end"
+	for _, c := range []struct {
+		nombre, encoding string
+		flags            int
+		pinta            bool
+	}{
+		{"simbólica sin /Encoding", "", 4, false},
+		{"simbólica con /StandardEncoding", "/Encoding /StandardEncoding", 4, false},
+		{"simbólica con /WinAnsiEncoding", "/Encoding /WinAnsiEncoding", 4, true},
+		{"no simbólica sin /Encoding", "", 32, true},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			fuente := `<< /Type /Font /Subtype /Type1 /BaseFont /ABCDEF+Prueba /FirstChar 224 /LastChar 224 ` +
+				`/Widths [700] ` + c.encoding + ` /ToUnicode 8 0 R /FontDescriptor 6 0 R >>`
+			desc := fmt.Sprintf(`<< /Type /FontDescriptor /FontName /ABCDEF+Prueba /Flags %d /FontBBox [0 0 700 700] `+
+				`/ItalicAngle 0 /Ascent 700 /Descent 0 /CapHeight 700 /StemV 80 /FontFile 7 0 R >>`, c.flags)
+			flujo := fmt.Sprintf("<< /Length %d /Length1 %d /Length2 %d /Length3 0 >>\nstream\n%s\nendstream",
+				len(prog), len1, len(prog)-len1, prog)
+			cm := fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(cmap), cmap)
+			pdf := pdfConContenido(t, `BT /F1 100 Tf 10 20 Td <E0> Tj ET`,
+				`/Resources << /Font << /F1 5 0 R >> >>`, fuente, desc, flujo, cm)
+			img, err := png.Decode(bytes.NewReader(rasterizar(t, pdf, OpcionesRender{Escala: 1})))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gris := color.GrayModel.Convert(img.At(40, 100-50)).(color.Gray).Y
+			if pinta := gris < 80; pinta != c.pinta {
+				t.Errorf("el centro del cuadrado tiene gris %d: pinta=%v, quería %v", gris, pinta, c.pinta)
+			}
+		})
 	}
 }

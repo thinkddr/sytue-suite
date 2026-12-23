@@ -39,6 +39,7 @@ import {
   parseGuests,
   parseOrganizer,
   parseReminders,
+  posicionesMensuales,
   REMINDER_PRESETS,
   WEEKDAYS,
   WORKWEEK,
@@ -57,9 +58,22 @@ import type { EventoPropuesto } from '../lib/ai.js';
 import { ColorSwatches } from './CalendarModal.js';
 import type { GridEvent } from './CalendarGrid.js';
 import { solapes } from '../lib/solapes.js';
+import { correosDe } from '../lib/invitados.js';
+import {
+  conNombre,
+  DURACIONES_RAPIDAS,
+  guardarPlantillas,
+  leerPlantillas,
+  MAX_PLANTILLAS,
+  type Plantilla,
+} from '../lib/preferencias.js';
+import { etiquetaDuracion, etiquetaIntervalo, etiquetaPosicion } from './repeticion.js';
+import { CampoInvitado } from './CampoInvitado.js';
+import { ElegirPlantilla, GuardarPlantilla } from './Plantillas.js';
 import { FindTimePanel } from './FindTimePanel.js';
 import { ResourcePicker, type BookingStatus } from './ResourcePicker.js';
 import {
+  addDays,
   finExclusivo,
   shiftEnd,
   timeLabel,
@@ -68,7 +82,12 @@ import {
   weekdayNarrowLabels,
   withLocalDate,
 } from './dates.js';
-import { browserZone, listTimeZones, zoneLabel, instantFromZonedWallClock } from './tz.js';
+import {
+  browserZone,
+  listTimeZones,
+  zoneLabel,
+  instantFromZonedWallClock,
+} from '@sytue/api-clients/zonas';
 import type { T } from '../i18n/index.js';
 
 /**
@@ -93,7 +112,7 @@ export interface EditingEvent {
   description?: string | undefined;
   recurrence?: Recurrence | undefined;
   /**
-   * RRULE tal cual (sin «RRULE:») si el formulario no la sabe editar (BYMONTH, 2MO…):
+   * RRULE tal cual (sin «RRULE:») si el formulario no la sabe editar (BYMONTH, BYSETPOS…):
    * «Repetir» dice «Personalizada» y solo deja conservarla o quitarla.
    */
   rruleRaw?: string | undefined;
@@ -135,6 +154,10 @@ interface Props {
   ocupados?: readonly GridEvent[] | undefined;
   /** Correo de quien usa la app: lo que ha rechazado no cuenta como choque. */
   miCorreo?: string | undefined;
+  /** URL del calendario elegido en Ajustes para los eventos nuevos; sin él, el del servicio. */
+  calendarioPorDefecto?: string | undefined;
+  /** De quién son las plantillas guardadas en este dispositivo; sin él, no se ofrecen. */
+  userId?: string | undefined;
   onClose: () => void;
   onSaved: () => void;
 }
@@ -148,12 +171,20 @@ export function EventModal({
   recordatorioPorDefecto = null,
   ocupados,
   miCorreo,
+  calendarioPorDefecto,
+  userId = '',
   onClose,
   onSaved,
 }: Props): JSX.Element | null {
   const toast = useToast();
-  // Destino por defecto: el calendario del evento (edicion) o el por defecto.
-  const defaultUrl = calendars.find((c) => c.isDefault)?.url ?? calendars[0]?.url ?? '';
+  // Destino por defecto: el calendario del evento (edicion), el elegido en Ajustes o el
+  // del servicio. El elegido puede haberse borrado o ser ya de solo lectura.
+  const defaultUrl =
+    (
+      calendars.find((c) => c.url === calendarioPorDefecto) ??
+      calendars.find((c) => c.isDefault) ??
+      calendars[0]
+    )?.url ?? '';
   const [calUrl, setCalUrl] = useState(editing?.calendarUrl ?? defaultUrl);
   const [summary, setSummary] = useState(editing?.summary ?? '');
   const [start, setStart] = useState(() => toDatetimeLocal(editing?.start ?? new Date()));
@@ -183,6 +214,10 @@ export function EventModal({
   const [repeatUntil, setRepeatUntil] = useState(editing?.recurrence?.until ?? '');
   // Días de una semanal. null = sin tocar: el del inicio, como la regla sin BYDAY.
   const [repeatDays, setRepeatDays] = useState<Weekday[] | null>(repeatDaysOf(editing));
+  // «Cada 2 semanas», y la mensual por posición («2TU», «-1»; '', el mismo día del mes).
+  const [repeatInterval, setRepeatInterval] = useState(String(editing?.recurrence?.interval ?? 1));
+  const [repeatPos, setRepeatPos] = useState(editing?.recurrence?.posicion ?? '');
+  const [plantillas, setPlantillas] = useState<Plantilla[]>(() => leerPlantillas(userId));
   const [invitees, setInvitees] = useState<string[]>(editing?.invitees ?? []);
   const [inviteeDraft, setInviteeDraft] = useState('');
   const [inviteeError, setInviteeError] = useState<string | null>(null);
@@ -282,6 +317,9 @@ export function EventModal({
     setRepeatCount(String(editing?.recurrence?.count ?? 4));
     setRepeatUntil(editing?.recurrence?.until ?? '');
     setRepeatDays(repeatDaysOf(editing));
+    setRepeatInterval(String(editing?.recurrence?.interval ?? 1));
+    setRepeatPos(editing?.recurrence?.posicion ?? '');
+    setPlantillas(leerPlantillas(userId));
     setInvitees(editing?.invitees ?? []);
     setInviteeDraft('');
     setInviteeError(null);
@@ -325,22 +363,15 @@ export function EventModal({
   // nativo deshabilita TODOS los controles del formulario de una vez.
   const readOnly = Boolean(editing?.readOnly);
 
-  /** Añade un email a la lista de invitados (Enter/coma/blur). Devuelve el resto no consumido. */
+  /**
+   * Añade a la lista los correos de `raw`: uno, o una lista pegada entera. Lo que no es
+   * un correo se queda en el campo, con el error, para corregirlo en vez de perderlo.
+   */
   function addInvitee(raw: string): void {
-    const email = raw
-      .trim()
-      .replace(/[,;]+$/, '')
-      .trim();
-    if (!email) return;
-    if (!isEmail(email)) {
-      setInviteeError(t('event.guestInvalid'));
-      return;
-    }
-    if (!invitees.some((e) => e.toLowerCase() === email.toLowerCase())) {
-      setInvitees((list) => [...list, email]);
-    }
-    setInviteeDraft('');
-    setInviteeError(null);
+    const { correos, resto } = correosDe(raw);
+    if (correos.length) setInvitees((list) => sinRepetir(list, correos));
+    setInviteeDraft(resto);
+    setInviteeError(resto ? t('event.guestInvalid') : null);
   }
 
   function removeInvitee(email: string): void {
@@ -358,6 +389,72 @@ export function EventModal({
     setEnd(shiftEnd(start, next, end));
     setStart(next);
     if (endError) setEndError(null);
+    // «El segundo martes» sigue al evento: movido al jueves 19, es el tercer jueves.
+    if (repeatPos) setRepeatPos(mismaPosicion(repeatPos, new Date(next)));
+  }
+
+  /** Los botones de duración: el fin, a `minutos` del inicio. */
+  function changeDuration(minutos: number): void {
+    const d = new Date(start);
+    if (Number.isNaN(d.getTime())) return;
+    setEnd(toDatetimeLocal(new Date(d.getTime() + minutos * 60_000)));
+    setEndError(null);
+  }
+
+  /**
+   * Rellena el formulario con una plantilla. Como el asistente, lo que la plantilla no
+   * dice no se toca, y no guarda nada: la fecha la pone quien la usa.
+   */
+  function aplicarPlantilla(p: Plantilla): void {
+    if (p.titulo) {
+      setSummary(p.titulo);
+      setSummaryError(null);
+    }
+    setAllDay(p.todoElDia);
+    const inicio = new Date(start);
+    if (p.todoElDia) {
+      // En día completo el campo «Fin» dice el último día.
+      setEnd(toDatetimeLocal(addDays(inicio, Math.max(1, Math.round(p.duracion / 1440)) - 1)));
+      setEndError(null);
+    } else changeDuration(p.duracion);
+    if (p.lugar) setLocation(p.lugar);
+    if (p.descripcion) setDescription(p.descripcion);
+    if (p.invitados.length) setInvitees((list) => sinRepetir(list, p.invitados));
+    if (p.recordatorios.length) setReminders([...p.recordatorios]);
+  }
+
+  function guardarLista(lista: Plantilla[]): void {
+    setPlantillas(lista);
+    guardarPlantillas(userId, lista);
+  }
+
+  /** «Guardar como plantilla»: lo que hay escrito ahora mismo, sin fecha ni repetición. */
+  function guardarPlantilla(nombre: string): boolean {
+    const minutos = (new Date(end).getTime() - new Date(start).getTime()) / 60_000;
+    const lista = conNombre(
+      plantillas,
+      {
+        nombre,
+        titulo: summary.trim(),
+        duracion: allDay
+          ? (Math.max(0, Math.round(minutos / 1440)) + 1) * 1440
+          : Math.max(0, Math.round(minutos) || 0),
+        todoElDia: allDay,
+        lugar: location,
+        descripcion: description,
+        invitados: sinRepetir(invitees, correosDe(inviteeDraft).correos),
+        recordatorios: [...reminders],
+      },
+      MAX_PLANTILLAS,
+    );
+    const cabe = lista.some((p) => p.nombre === nombre);
+    if (cabe) guardarLista(lista);
+    toast.notify(
+      cabe
+        ? { tone: 'success', title: t('templates.saved', { name: nombre }) }
+        : { tone: 'warning', title: t('sets.full') },
+    );
+    return cabe;
   }
 
   function addReminder(): void {
@@ -429,17 +526,14 @@ export function EventModal({
       document.getElementById('ev-end')?.focus();
       return;
     }
-    // Consume un email tecleado pero no confirmado; aborta si es inválido.
-    const draft = inviteeDraft.trim();
-    if (draft && !isEmail(draft)) {
+    // Consume lo tecleado y no confirmado; aborta si algo no es un correo.
+    const draft = correosDe(inviteeDraft);
+    if (draft.resto) {
       setInviteeError(t('event.guestInvalid'));
       document.getElementById('ev-invitee')?.focus();
       return;
     }
-    const finalInvitees =
-      draft && !invitees.some((e) => e.toLowerCase() === draft.toLowerCase())
-        ? [...invitees, draft]
-        : invitees;
+    const finalInvitees = sinRepetir(invitees, draft.correos);
     const custom = repeatFreq === 'CUSTOM';
     const recurrence = buildRecurrence(
       repeatFreq,
@@ -448,19 +542,9 @@ export function EventModal({
       repeatUntil,
       repeatDays,
       weekdayOf(start),
+      repeatInterval,
+      repeatPos,
     );
-    // El formulario no edita el INTERVAL: con la misma frecuencia se queda el que había
-    // («cada 2 semanas» no pasa a «cada semana» por cambiar el fin). «Cada día
-    // laborable» es siempre cada semana.
-    const intervalo = editing?.recurrence?.interval;
-    if (
-      recurrence &&
-      intervalo &&
-      repeatFreq !== 'WEEKDAYS' &&
-      recurrence.freq === editing?.recurrence?.freq
-    ) {
-      recurrence.interval = intervalo;
-    }
     const rruleRaw = custom ? editing?.rruleRaw : undefined;
     // Sin tocar «Repetir», el BFF conserva la RRULE guardada byte a byte (rehacerla
     // desde el formulario normaliza el UNTIL y quita lo que no entiende, como WKST).
@@ -716,6 +800,20 @@ export function EventModal({
               campos y se revisa hacia abajo. En consulta no hay nada que
               rellenar y no se pinta. */}
           {readOnly ? null : <AsistenteEvento t={t} onPropuesta={aplicarPropuesta} />}
+          {!isEdit && plantillas.length > 0 ? (
+            <ElegirPlantilla
+              t={t}
+              plantillas={plantillas}
+              onAplicar={aplicarPlantilla}
+              onQuitar={(p) => {
+                guardarLista(plantillas.filter((x) => x.nombre !== p.nombre));
+                toast.notify({
+                  tone: 'success',
+                  title: t('templates.removed', { name: p.nombre }),
+                });
+              }}
+            />
+          ) : null}
           <FieldGroup
             label={t('event.title')}
             htmlFor="ev-summary"
@@ -789,6 +887,33 @@ export function EventModal({
               />
             </FieldGroup>
           </div>
+          {/* La duración de un toque: lo normal es saber cuánto dura, no a qué hora acaba. */}
+          {!allDay ? (
+            <div
+              role="group"
+              aria-label={t('event.duration')}
+              class="-mt-2 flex flex-wrap items-center gap-1"
+            >
+              <span aria-hidden="true" class="sytue-meta mr-1">
+                {t('event.duration')}
+              </span>
+              {DURACIONES_RAPIDAS.map((m) => {
+                const puesta = Date.parse(end) - Date.parse(start) === m * 60_000;
+                return (
+                  <Button
+                    key={m}
+                    size="xs"
+                    variant={puesta ? 'primary' : 'secondary'}
+                    aria-pressed={puesta}
+                    class="tabular-nums"
+                    onClick={() => changeDuration(m)}
+                  >
+                    {etiquetaDuracion(t, m)}
+                  </Button>
+                );
+              })}
+            </div>
+          ) : null}
           {/* «Coincide con…»: un aviso, no un veto. Debajo de las horas, que es lo que
               se toca para arreglarlo; `status` para que el lector lo diga al cambiar. */}
           {choques.length > 0 ? (
@@ -905,6 +1030,42 @@ export function EventModal({
               </FieldGroup>
             ) : null}
           </div>
+          {repeatFreq && repeatFreq !== 'CUSTOM' && repeatFreq !== 'WEEKDAYS' ? (
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {/* La frase entera, debajo y en vivo: «Cada 2 semanas» no se confunde con
+                  «2 veces por semana». */}
+              <FieldGroup
+                label={t('event.repeatInterval')}
+                htmlFor="ev-repeat-interval"
+                help={etiquetaIntervalo(t, repeatFreq, intervaloDe(repeatInterval))}
+              >
+                <Input
+                  id="ev-repeat-interval"
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={repeatInterval}
+                  aria-describedby={describedBy('ev-repeat-interval', 'help', undefined)}
+                  onInput={(e) => setRepeatInterval(e.currentTarget.value)}
+                />
+              </FieldGroup>
+              {repeatFreq === 'MONTHLY' ? (
+                <FieldGroup label={t('event.repeatOn')} htmlFor="ev-repeat-pos">
+                  <Select
+                    id="ev-repeat-pos"
+                    value={repeatPos}
+                    onChange={(e) => setRepeatPos(e.currentTarget.value)}
+                  >
+                    {opcionesMensuales(start, repeatPos).map((pos) => (
+                      <option key={pos} value={pos}>
+                        {etiquetaPosicion(t, locale, pos, new Date(start).getDate() || 1)}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldGroup>
+              ) : null}
+            </div>
+          ) : null}
           {repeatFreq === 'WEEKLY' ? (
             <WeekdayPicker
               t={t}
@@ -1045,24 +1206,18 @@ export function EventModal({
                 })}
               </ul>
             ) : null}
-            <Input
+            <CampoInvitado
+              t={t}
               id="ev-invitee"
-              type="email"
               value={inviteeDraft}
-              placeholder={t('event.guestPlaceholder')}
+              yaEstan={invitees}
               invalid={Boolean(inviteeError)}
-              aria-describedby={describedBy('ev-invitee', undefined, inviteeError ?? undefined)}
-              onInput={(e) => {
-                setInviteeDraft(e.currentTarget.value);
+              describedby={describedBy('ev-invitee', undefined, inviteeError ?? undefined)}
+              onValue={(v) => {
+                setInviteeDraft(v);
                 if (inviteeError) setInviteeError(null);
               }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ',') {
-                  e.preventDefault();
-                  addInvitee(inviteeDraft);
-                }
-              }}
-              onBlur={() => addInvitee(inviteeDraft)}
+              onAnadir={addInvitee}
             />
           </FieldGroup>
           <FieldGroup label={t('event.description')} htmlFor="ev-description">
@@ -1103,6 +1258,9 @@ export function EventModal({
               {t('event.reminderAdd')}
             </Button>
           </FieldGroup>
+          {userId && !readOnly ? (
+            <GuardarPlantilla t={t} sugerido={summary.trim()} onGuardar={guardarPlantilla} />
+          ) : null}
         </fieldset>
       </Modal>
       <ScopeDialog
@@ -1241,9 +1399,36 @@ function ReminderRow({
   );
 }
 
-/** Validacion mínima de email (no RFC completa; el backend valida de verdad). */
-function isEmail(v: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+/** `lista` con los `nuevos` al final, sin repetir (sin mirar mayúsculas). */
+function sinRepetir(lista: readonly string[], nuevos: readonly string[]): string[] {
+  const estan = new Set(lista.map((e) => e.toLowerCase()));
+  return [...lista, ...nuevos.filter((e) => !estan.has(e.toLowerCase()))];
+}
+
+/** El «cada N» del campo: de 1 a 99, y 1 mientras no haya un número. */
+function intervaloDe(v: string): number {
+  return Math.min(99, Math.max(1, parseInt(v, 10) || 1));
+}
+
+/**
+ * Lo que ofrece una mensual que empieza en `start`: el mismo día, y las posiciones en que
+ * cae. La que trae la regla se ofrece siempre: una serie importada puede no empezar en su
+ * propia posición, y no ofrecerla sería cambiarla sin decirlo.
+ */
+function opcionesMensuales(start: string, actual: string): string[] {
+  const d = new Date(start);
+  const opciones = ['', ...(Number.isNaN(d.getTime()) ? [] : posicionesMensuales(d))];
+  return opciones.includes(actual) ? opciones : [...opciones, actual];
+}
+
+/** La posición `pos` llevada a otra fecha; '' si esa fecha no tiene una así. */
+function mismaPosicion(pos: string, d: Date): string {
+  if (Number.isNaN(d.getTime())) return pos;
+  const hay = posicionesMensuales(d);
+  if (pos === '-1') return hay.includes('-1') ? '-1' : '';
+  const ordinal = hay.find((p) => !p.startsWith('-'));
+  const ultima = hay.find((p) => p.startsWith('-') && p !== '-1');
+  return (pos.startsWith('-') ? (ultima ?? ordinal) : (ordinal ?? ultima)) ?? '';
 }
 
 /**
@@ -1322,6 +1507,7 @@ export function sameRecurrence(
     a.freq === b.freq &&
     (a.interval ?? 1) === (b.interval ?? 1) &&
     dias(a) === dias(b) &&
+    (a.posicion ?? '') === (b.posicion ?? '') &&
     (a.count ?? 0) === (b.count ?? 0) &&
     (a.until ?? '') === (b.until ?? '')
   );
@@ -1345,9 +1531,14 @@ export function buildRecurrence(
   until: string,
   days: readonly Weekday[] | null = null,
   startDay: Weekday = 'MO',
+  interval = '1',
+  posicion = '',
 ): Recurrence | undefined {
   if (!freq || freq === 'CUSTOM') return undefined;
   const rec: Recurrence = freq === 'WEEKDAYS' ? { freq: 'WEEKLY', byday: [...WORKWEEK] } : { freq };
+  // «Cada día laborable» es siempre cada semana.
+  if (freq !== 'WEEKDAYS' && intervaloDe(interval) > 1) rec.interval = intervaloDe(interval);
+  if (freq === 'MONTHLY' && posicion) rec.posicion = posicion;
   if (freq === 'WEEKLY' && days?.length) {
     const byday = normalizeWeekdays(days);
     // Solo el día del inicio es la semanal de siempre: sin BYDAY, la regla sigue al

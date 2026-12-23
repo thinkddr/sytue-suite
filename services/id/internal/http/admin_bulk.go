@@ -272,7 +272,7 @@ func (s *Server) bulkUno(r *http.Request, org domain.Organization, actorID strin
 	}
 	// El objetivo tiene que ser miembro de la organización activa: un id de otra
 	// organización no es un error del lote, es alguien que no está aquí.
-	mem, errMiembro := s.store.GetMembership(ctx, org.ID, id)
+	mem, errMiembro := s.store.MembresiaAunSuspendida(ctx, org.ID, id)
 	if errMiembro != nil {
 		return bulkResult{ID: id, Code: "not_found"}
 	}
@@ -292,6 +292,9 @@ func (s *Server) bulkUno(r *http.Request, org domain.Organization, actorID strin
 
 	case "reactivate":
 		ok, e := s.store.SetUserStatus(ctx, nil, id, domain.StatusActive)
+		if errors.Is(e, store.ErrBloqueadaPorLaPlataforma) {
+			return bulkResult{ID: id, Code: errBloqueadaPorLaPlataforma.Code}
+		}
 		if e != nil {
 			return bulkResult{ID: id, Code: "error"}
 		}
@@ -304,6 +307,10 @@ func (s *Server) bulkUno(r *http.Request, org domain.Organization, actorID strin
 				return bulkResult{ID: id, Code: "error"}
 			}
 			_ = s.store.Audit(ctx, nil, auditEntry(actorID, org.ID, "org.user.restored", id, r))
+		}
+		// También la suspensión de solo esta organización (ver handleAdminReactivateUser).
+		if _, e := s.store.ReactivarMembresia(ctx, nil, org.ID, id); e != nil {
+			return bulkResult{ID: id, Code: "error"}
 		}
 		return bulkResult{ID: id, OK: true}
 

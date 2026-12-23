@@ -31,19 +31,48 @@ import {
   ErrorPDF,
   type AnalisisEdicion,
   type Coincidencia,
-  type ComparacionVisual,
   type Contenido,
-  type DiferenciaPagina,
-  type DiferenciaVisual,
+  type EspacioDelDocumento,
+  type FuenteDelDocumento,
+  type FormularioCalculado,
   type Fragmento,
   type InformeArchivo,
+  type Articulo,
+  type DestinosDelDocumento,
+  type AccionesDelDocumento,
+  type MarcadoresPropuestos,
+  type Recuento,
+  type TextoMarcado,
   type PropuestaCampo,
 } from '../api';
-import type { FuentePdf, ResultadoAplicar } from '../fuente';
+import type { ZonasEncontradas } from '../censurarBusqueda';
+import type { CapaPuesta } from '../visor';
+import {
+  conSusHojas,
+  type Comparador,
+  type FuentePdf,
+  type OtroPdf,
+  type ResultadoAplicar,
+} from '../fuente';
+import type { ComparacionLado } from '../comparado';
+import type { InformeDeAccesibilidad } from '../accesibilidad';
+import type { InformeDeImprenta } from '../imprenta';
+import type { TintasDeLaPagina } from '../tintas';
+import type { PaginaRefluida } from '../columna';
+import type { ObjetoDePagina } from '../objetosDePagina';
+import type { TextoDePagina } from '../textosDePagina';
 import type { InformeVerificacion } from '../verificacion';
-import { aplicarEnDispositivo } from './aplicarLocal';
+import { esCarpeta, informeDeDatos, porNombre, type DocumentoOmitido } from '../hojas';
+import { encadenar } from '../encadenar';
+import { aplicarEnDispositivo, camposDe, limpiarSufijo } from './aplicarLocal';
 import { guardarPdfEnBoveda, descifrarPdfDeBoveda } from './editarEnBoveda';
-import { MAX_PDF_LOCAL, abrirPdfDeBoveda, type PdfDeBoveda } from './firmarEnBoveda';
+import {
+  MAX_PDF_LOCAL,
+  abrirPdfDeBoveda,
+  bajarPdf,
+  pdfsDeCarpeta,
+  type PdfDeBoveda,
+} from './firmarEnBoveda';
 import type { MotorPdf } from './motorPdf';
 import { base64ABytes } from '../../lib/base64';
 
@@ -99,7 +128,7 @@ export function fuenteLocal(options: {
   let clave = '';
   let contenido: Contenido | null = null;
   /** El otro documento de una comparación, abierto mientras se recorre. */
-  let otro: { ruta: string; doc: string } | null = null;
+  let otro: { cual: OtroPdf; abierto: ReturnType<MotorPdf['abrir']> } | null = null;
 
   const abierto = (): string => {
     if (!doc) throw new ErrorPDF('pdf_not_open', 'pdf_not_open');
@@ -127,23 +156,63 @@ export function fuenteLocal(options: {
     if (viejo !== bytes) viejo.fill(0);
   };
 
-  /** Un PDF de la bóveda por su ruta, abierto en el motor (el de una comparación). */
-  const abrirOtro = async (ruta: string): Promise<string> => {
-    const encontrado = await abrirPdfDeBoveda(repositorio, ruta.trim(), signal);
-    if (!encontrado) throw new ErrorPDF('download_failed', 'download_failed', 404);
-    try {
-      return (await motor.abrir(encontrado.datos)).doc;
-    } finally {
-      encontrado.datos.fill(0);
+  const datosDe = async (de: string | File): Promise<Uint8Array<ArrayBuffer>> => {
+    if (typeof de !== 'string') {
+      if (de.size > MAX_PDF_LOCAL) throw new ErrorPDF('too_large', 'too_large', 413);
+      return new Uint8Array(await de.arrayBuffer());
     }
+    const encontrado = await abrirPdfDeBoveda(repositorio, de.trim(), signal);
+    if (!encontrado) throw new ErrorPDF('download_failed', 'download_failed', 404);
+    return encontrado.datos;
   };
 
-  const otroAbierto = async (ruta: string): Promise<string> => {
-    if (otro?.ruta === ruta) return otro.doc;
-    if (otro) await motor.cerrar(otro.doc);
+  /** Otro PDF, de la bóveda por su ruta o del equipo, abierto en el motor. */
+  const abrirOtroPdf = async ({ de, clave: suya }: OtroPdf) => {
+    const bytes = await datosDe(de);
+    try {
+      return await motor.abrir(bytes, suya || undefined);
+    } finally {
+      bytes.fill(0);
+    }
+  };
+  const abrirOtro = async (ruta: string, fichero?: File) =>
+    (await abrirOtroPdf({ de: fichero ?? ruta })).doc;
+
+  const zonasDe = (doc: string, busqueda: Record<string, unknown>) =>
+    leerJSON<ZonasEncontradas>(
+      motor.editar(doc, { op: 'buscar-zonas', busqueda: JSON.stringify(busqueda) }),
+    );
+
+  const soltarOtro = async () => {
+    const anterior = otro?.abierto;
     otro = null;
-    otro = { ruta, doc: await abrirOtro(ruta) };
-    return otro.doc;
+    // Si no se llegó a abrir, no hay nada que cerrar.
+    const quedo = await anterior?.catch(() => null);
+    if (quedo) await motor.cerrar(quedo.doc);
+  };
+
+  const otroAbierto = (cual: OtroPdf): ReturnType<MotorPdf['abrir']> => {
+    if (otro?.cual === cual) return otro.abierto;
+    const abierto = soltarOtro().then(() => abrirOtroPdf(cual));
+    otro = { cual, abierto };
+    return abierto;
+  };
+
+  /** Los PDF de esas rutas de la bóveda, sin repetir ninguno; una carpeta son los suyos. */
+  const filasDeRutas = async (rutas: readonly string[]) => {
+    const carpetas = new Map<string, ReturnType<typeof pdfsDeCarpeta>>();
+    const out = new Map<unknown, [nombre: string, fila?: Record<string, unknown>]>();
+    for (const ruta of rutas) {
+      const corte = ruta.lastIndexOf('/') + 1;
+      const carpeta = ruta.slice(0, corte);
+      const suyos = carpetas.get(carpeta) ?? pdfsDeCarpeta(repositorio, carpeta, signal);
+      carpetas.set(carpeta, suyos);
+      const filas = (await suyos)?.filter((f) => esCarpeta(ruta) || f.name === ruta.slice(corte));
+      if (filas?.length || (filas && esCarpeta(ruta))) {
+        for (const fila of filas) out.set(fila.id, [String(fila.name), fila]);
+      } else out.set(ruta, [ruta]);
+    }
+    return out.values();
   };
 
   const leerJSON = async <T>(r: Promise<{ datos: Uint8Array<ArrayBuffer> }>): Promise<T> => {
@@ -174,8 +243,8 @@ export function fuenteLocal(options: {
         p12.fill(0);
       }
     },
-    async render(paginas, escala) {
-      const lote = await motor.render(abierto(), paginas, escala);
+    async render(paginas, escala, _clave, ver) {
+      const lote = await motor.render(abierto(), paginas, escala, ver);
       const out: Record<string, string> = {};
       for (const [n, svg] of Object.entries(lote)) out[n] = svg;
       return { paginas: out };
@@ -212,19 +281,121 @@ export function fuenteLocal(options: {
         copia: guardado.nuevo,
         ...(cambio.pdfa ? { pdfa: cambio.pdfa } : {}),
         ...(cambio.importados !== undefined ? { camposImportados: cambio.importados } : {}),
+        ...(cambio.comentarios ? { comentarios: cambio.comentarios } : {}),
         ...(cambio.reemplazos !== undefined ? { reemplazos: cambio.reemplazos } : {}),
         ...(cambio.letrasSustituidas ? { letrasSustituidas: cambio.letrasSustituidas } : {}),
         ...(cambio.imagenesQuitadas ? { imagenesQuitadas: cambio.imagenesQuitadas } : {}),
+        ...(cambio.conColor ? { conColor: cambio.conColor } : {}),
+        ...(cambio.escaneos ? { escaneos: cambio.escaneos } : {}),
         ...(cambio.xmp ? { metadatosXmp: true } : {}),
         ...(cambio.ahorro !== undefined
           ? { ahorro: cambio.ahorro, bytes: cambio.despues ?? 0 }
           : {}),
       };
     },
+    async encadenar({ ruta, fichero, clave: suya = '', sufijo, ...encargo }) {
+      const corte = ruta.lastIndexOf('/') + 1;
+      let id = pdf.id;
+      let original: Uint8Array<ArrayBuffer>;
+      if (fichero) original = new Uint8Array(await fichero.arrayBuffer());
+      else if (ruta === pdf.ruta) original = datos.slice();
+      else {
+        const otro = await abrirPdfDeBoveda(repositorio, ruta, signal);
+        if (!otro) throw new ErrorPDF('download_failed', 'download_failed', 404);
+        ({ id, datos: original } = otro);
+      }
+      const { numeros, avisos, ...hecho } = await encadenar({
+        datos: original,
+        clave: suya,
+        ...encargo,
+        async aplicar(bytes, paso, conClave) {
+          const { doc } = await motor.abrir(bytes, conClave || undefined);
+          try {
+            const { siguiente, pdfa, conColor, xmp, ...sale } = await aplicarEnDispositivo({
+              motor,
+              doc,
+              nombre: ruta.slice(corte),
+              cuerpo: { ...paso },
+              autor: options.autor,
+              abrirOtro,
+            });
+            bytes.fill(0);
+            return {
+              datos: sale.datos,
+              siguiente,
+              avisos: {
+                ...(pdfa ? { pdfa } : {}),
+                ...(conColor ? { conColor } : {}),
+                ...(xmp ? { metadatosXmp: true } : {}),
+              },
+            };
+          } finally {
+            await motor.cerrar(doc);
+          }
+        },
+      });
+      try {
+        if (hecho.hechos === 0) return { path: ruta, copia: false, numeros, ...avisos };
+        const guardado = await guardarPdfEnBoveda({
+          repositorio,
+          id,
+          nombre: fichero && ruta.slice(corte),
+          datos: hecho.datos,
+          sufijo: limpiarSufijo(sufijo) || 'copia',
+          signal,
+        });
+        return { path: ruta.slice(0, corte) + guardado.nombre, copia: true, numeros, ...avisos };
+      } finally {
+        hecho.datos.fill(0);
+      }
+    },
+    async pdfsDe(rutas) {
+      const todas = new Set<string>();
+      const omitidos: DocumentoOmitido[] = [];
+      for (const ruta of rutas) {
+        const suyos = esCarpeta(ruta) ? await pdfsDeCarpeta(repositorio, ruta, signal) : [];
+        if (!suyos) omitidos.push({ nombre: ruta, motivo: 'download_failed' });
+        else if (!esCarpeta(ruta)) todas.add(ruta);
+        else for (const f of suyos.map((x) => String(x.name)).sort(porNombre)) todas.add(ruta + f);
+      }
+      return { rutas: [...todas], omitidos };
+    },
     verificar: async () => (await motor.verificar(abierto())) as InformeVerificacion,
     analizarEdicion: (pagina) =>
       leerJSON<AnalisisEdicion>(
         motor.editar(abierto(), { op: 'analizar', pagina: String(pagina) }),
+      ),
+    imagenes: (paginas) =>
+      leerJSON<{ imagenes: ObjetoDePagina[] | null }>(
+        motor.editar(abierto(), { op: 'imagenes', paginas }),
+      ),
+    objetos: (paginas) =>
+      leerJSON<{ objetos: ObjetoDePagina[] | null }>(
+        motor.editar(abierto(), { op: 'objetos', paginas }),
+      ),
+    textos: (paginas) =>
+      leerJSON<{ textos: TextoDePagina[] | null }>(
+        motor.editar(abierto(), { op: 'textos', paginas }),
+      ),
+    refluido: (paginas) =>
+      leerJSON<{ paginas: PaginaRefluida[] | null }>(
+        motor.editar(abierto(), { op: 'refluido', paginas }),
+      ),
+    contar: (paginas, texto) =>
+      leerJSON<{ paginas: Recuento; seleccion?: Recuento }>(
+        motor.editar(abierto(), { op: 'contar', paginas, texto }),
+      ),
+    textoMarcado: (campos) =>
+      leerJSON<TextoMarcado>(motor.herramienta(abierto(), { op: 'texto-marcado', ...campos })),
+    accesibilidad: () =>
+      leerJSON<InformeDeAccesibilidad>(motor.editar(abierto(), { op: 'accesibilidad' })),
+    comprobarImprenta: (campos) =>
+      leerJSON<InformeDeImprenta>(
+        motor.herramienta(abierto(), { ...camposDe({ campos }), op: 'comprobar-imprenta' }),
+      ),
+    tintas: (campos) =>
+      leerJSON<TintasDeLaPagina>(
+        motor.herramienta(abierto(), { ...camposDe({ campos }), op: 'tintas' }),
       ),
     comprobarArchivo: () =>
       leerJSON<InformeArchivo>(motor.herramienta(abierto(), { op: 'comprobar-archivo' })),
@@ -232,36 +403,125 @@ export function fuenteLocal(options: {
       leerJSON<{ coincidencias: Coincidencia[] | null }>(
         motor.editar(abierto(), { op: 'buscar-reemplazar', busqueda: JSON.stringify(busqueda) }),
       ),
+    buscarZonas: (busqueda) => zonasDe(abierto(), busqueda),
+    async buscarEnOtro({ ruta, fichero }, busqueda) {
+      const otro = await abrirOtro(ruta, fichero);
+      try {
+        return await zonasDe(otro, busqueda);
+      } finally {
+        await motor.cerrar(otro);
+      }
+    },
+    capasPuestas: () =>
+      leerJSON<{ capas: CapaPuesta[] | null }>(motor.editar(abierto(), { op: 'capas-puestas' })),
+    proponerIndice: () =>
+      leerJSON<MarcadoresPropuestos>(motor.editar(abierto(), { op: 'proponer-indice' })),
+    acciones: () => leerJSON<AccionesDelDocumento>(motor.editar(abierto(), { op: 'acciones' })),
+    destinos: () => leerJSON<DestinosDelDocumento>(motor.editar(abierto(), { op: 'destinos' })),
+    articulos: () =>
+      leerJSON<{ articulos: Articulo[] }>(motor.editar(abierto(), { op: 'articulos' })),
+    espacio: () => leerJSON<EspacioDelDocumento>(motor.editar(abierto(), { op: 'espacio' })),
+    fuentes: () =>
+      leerJSON<{ fuentes: FuenteDelDocumento[] }>(motor.editar(abierto(), { op: 'fuentes' })),
     async exportarDatos() {
       const r = await motor.formulario(abierto(), { op: 'exportar-datos' }, pdf.nombre);
       return new Blob([r.datos], { type: r.tipo || 'application/vnd.adobe.xfdf' });
+    },
+    async exportarComentarios() {
+      const campos = { op: 'exportar-comentarios', formato: 'fdf' };
+      const r = await motor.formulario(abierto(), campos, pdf.nombre);
+      return new Blob([r.datos], { type: r.tipo || 'application/vnd.fdf' });
+    },
+    async hojaDeDatos({ campos, rutas = [], ficheros = [], hoja }) {
+      const omitidos: DocumentoOmitido[] = [];
+      const sueltos: { nombre: string; datos: Uint8Array<ArrayBuffer> }[] = [];
+      for (const [nombre, fila] of await filasDeRutas(rutas)) {
+        try {
+          if (!fila) throw new Error('no está');
+          sueltos.push({ nombre, datos: await bajarPdf(repositorio, fila, signal) });
+        } catch {
+          omitidos.push({ nombre, motivo: 'download_failed' });
+        }
+      }
+      for (const f of ficheros) {
+        sueltos.push({ nombre: f.name, datos: new Uint8Array(await f.arrayBuffer()) });
+      }
+      if (campos.op === 'reunir' && sueltos.length === 0) {
+        throw new ErrorPDF('download_failed', 'download_failed', 404);
+      }
+      try {
+        const lleva = hoja === undefined ? { ficheros: sueltos } : { datos: base64ABytes(hoja) };
+        const r = await motor.hoja(abierto(), { ...campos, clave }, pdf.nombre, lleva);
+        const { informe = informeDeDatos(null) } = r;
+        informe.omitidos.push(...omitidos);
+        return { datos: new Blob([r.datos], { type: r.tipo }), informe };
+      } finally {
+        for (const s of sueltos) s.datos.fill(0);
+      }
     },
     detectarCampos: (pagina) =>
       leerJSON<{ propuestas: PropuestaCampo[] | null }>(
         motor.formulario(abierto(), { op: 'detectar', pagina: String(pagina) }, pdf.nombre),
       ),
-    async adjunto(nombre, _clave, cual) {
-      // Bytes opacos: el tipo que declara el documento no decide cómo se sirve.
-      return new Blob([await motor.adjunto(abierto(), nombre, cual)], {
+    calcular: (valores) =>
+      leerJSON<FormularioCalculado>(
+        motor.formulario(
+          abierto(),
+          { op: 'calcular', valores: JSON.stringify(valores) },
+          pdf.nombre,
+        ),
+      ),
+    // Bytes opacos: el tipo que declara el documento no decide cómo se sirve.
+    adjunto: async (nombre, _clave, cual) =>
+      new Blob([await motor.adjunto(abierto(), nombre, cual)], {
         type: 'application/octet-stream',
-      });
+      }),
+    multimedia: async (id) =>
+      new Blob([await motor.multimedia(abierto(), id)], { type: 'application/octet-stream' }),
+    compararCon(que, clave) {
+      // Lo que se firmó está dentro de este: el motor lo saca de él.
+      const firma = 'firma' in que ? que.firma : undefined;
+      const elOtro = async () => ('firma' in que ? abierto() : (await otroAbierto(que)).doc);
+      const comparar = async (campos: Record<string, string>, alReves = false) => {
+        const [a, b] = [abierto(), await elOtro()];
+        return motor.comparar(alReves ? b : a, alReves ? a : b, {
+          ...campos,
+          ...(firma && { firma: String(firma) }),
+        });
+      };
+      const visual = (parejas: string, tolerancia: number, alReves: boolean) =>
+        comparar({ modo: 'visual', parejas, tolerancia: String(tolerancia) }, alReves);
+      return {
+        comparar: async () => {
+          const resultado = (await comparar({ modo: 'lado' })) as ComparacionLado;
+          if ('firma' in que) return conSusHojas(resultado);
+          return { otro: (await otroAbierto(que)).contenido, resultado };
+        },
+        render: async (paginas, escala) => ({
+          paginas: { ...(await motor.render(await elOtro(), paginas, escala, undefined, firma)) },
+        }),
+        visual: visual as Comparador['visual'],
+        visualDePagina: visual as Comparador['visualDePagina'],
+        comentado: async ({ alReves, rotulos, ...copia }) => {
+          const campos = { modo: 'lado', salida: 'comentarios', rotulos };
+          const { anotaciones } = (await comparar(campos, alReves)) as { anotaciones: unknown[] };
+          const pasos = [{ op: 'anotar', datos: anotaciones }];
+          if ('firma' in que || alReves) {
+            return fuente.encadenar({ ...copia, ruta: pdf.ruta, clave, pasos });
+          }
+          const { de, clave: suya } = que;
+          // Uno del equipo queda junto al abierto.
+          const donde =
+            typeof de === 'string'
+              ? { ruta: de.trim() }
+              : { ruta: `${carpeta}/${de.name}`, fichero: de };
+          return fuente.encadenar({ ...copia, ...donde, clave: suya, pasos });
+        },
+        soltar: () => {
+          if (otro && otro.cual === que) void soltarOtro();
+        },
+      };
     },
-    comparar: async (ruta) =>
-      (await motor.comparar(abierto(), await otroAbierto(ruta), {})) as {
-        diferencias: DiferenciaPagina[] | null;
-        iguales: boolean;
-      },
-    compararVisual: async (ruta, tolerancia) =>
-      (await motor.comparar(abierto(), await otroAbierto(ruta), {
-        modo: 'visual',
-        tolerancia: String(tolerancia),
-      })) as ComparacionVisual,
-    compararVisualPagina: async (ruta, pagina, tolerancia) =>
-      (await motor.comparar(abierto(), await otroAbierto(ruta), {
-        modo: 'visual',
-        pagina: String(pagina),
-        tolerancia: String(tolerancia),
-      })) as { pagina: DiferenciaVisual },
     versiones: {
       async listar(cursor) {
         const p = await repositorio.versions(pdf.id, cursor ?? '', signal);
@@ -298,9 +558,8 @@ export function fuenteLocal(options: {
     clave: () => clave,
     sinProteccion: async () => (await motor.proteger(abierto(), { op: 'desproteger' })).datos,
     async cerrar() {
-      if (otro) await motor.cerrar(otro.doc);
+      await soltarOtro();
       if (doc) await motor.cerrar(doc);
-      otro = null;
       doc = null;
       contenido = null;
       URL.revokeObjectURL(url);

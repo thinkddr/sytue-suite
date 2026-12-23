@@ -6,4 +6,4 @@
     android:targetCellWidth="4" android:targetCellHeight="2"
     android:initialLayout="@layout/sytue_widget" android:previewLayout="@layout/sytue_widget"
     android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" android:description="@string/sytue_widget_name" />
+    android:widgetCategory="home_screen" android:description="@string/sytue_widget_description" />

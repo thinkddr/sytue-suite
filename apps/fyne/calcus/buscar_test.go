@@ -54,7 +54,7 @@ func TestReemplazarEscribeComoTeclear(t *testing.T) {
 	if got := lz.Libro.HTML(0, 0); got != "<b>perro y gato</b>" {
 		t.Errorf("reemplazar la primera deja %q", got)
 	}
-	if b.Coincidencias() != 3 || b.hallazgos[b.Activa()] != (hallazgo{0, 0, 8, 12}) {
+	if b.Coincidencias() != 3 || b.hallazgos[b.Activa()] != (hallazgo{c: 0, f: 0, desde: 8, hasta: 12}) {
 		t.Errorf("tras reemplazar, la activa es la siguiente de la misma celda: %+v", b.hallazgos)
 	}
 	antes := lz.Libro.Crudo(0, 0)

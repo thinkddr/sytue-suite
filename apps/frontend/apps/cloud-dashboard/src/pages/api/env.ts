@@ -16,7 +16,7 @@ import type { APIRoute } from 'astro';
 import type { EnvScope } from '@sytue/api-clients';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
-import { saveEnv, deleteEnv, httpErrorInfo } from '../../lib/cloud.js';
+import { saveEnv, deleteEnv, httpErrorInfo, loadEnv } from '../../lib/cloud.js';
 
 export const prerender = false;
 
@@ -25,7 +25,21 @@ const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 /** Ambitos que acepta el control-plane (domain.EnvScope). */
 const SCOPES: EnvScope[] = ['all', 'production', 'preview'];
 
-export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
+/**
+ * GET /api/env?project=<slug> -> { keys }: SOLO los nombres de las variables de otro
+ * proyecto, para comparar. Ni los valores enmascarados salen de aquí: no hacen falta.
+ */
+export const GET: APIRoute = async (ctx) => {
+  const session = await bff.getSession(toBffContext(ctx));
+  if (!session) return respuestaSinSesion();
+  const project = ctx.url.searchParams.get('project')?.trim() ?? '';
+  if (!project) return json({ error: 'missing_project' }, 400);
+  const { live, data, error } = await loadEnv(session, project);
+  if (error) return json({ error: error.code }, error.status);
+  // Sin control-plane lo que hay son las variables de ejemplo: compararse con ellas miente.
+  if (!live) return json({ error: 'control_plane_unavailable' }, 503);
+  return json({ keys: data.map((v) => v.key) });
+};
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));

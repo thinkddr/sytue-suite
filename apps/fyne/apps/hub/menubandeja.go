@@ -4,6 +4,7 @@
 package hub
 
 import (
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -32,15 +33,19 @@ const MaxRecientesBandeja = 5
 const LargoRotuloBandeja = 48
 
 // saltoAcceso es a qué producto, y a qué ruta dentro de él, lleva un acceso rápido que
-// sale del Hub. Es la tabla de `QUICK_ACTIONS` de la web para esos cuatro, y la usan la
-// portada y la bandeja: una sola lista.
+// sale del Hub: la tabla `ALTAS` de la web, con la ruta que atiende la app nativa. La usan
+// la portada, la paleta y la bandeja: una sola lista. Una ruta de alta solo ABRE el
+// formulario; quien crea o envía es la persona, dentro de la app.
 type saltoAcceso struct{ producto, ruta string }
 
 var saltosAcceso = map[string]saltoAcceso{
-	"quick.compose":  {"mail", "/compose"},
-	"quick.newDoc":   {"docs", ""},
-	"quick.upload":   {"drive", "/?upload=1"},
-	"quick.newEvent": {"calendar", "/new"},
+	"quick.compose":    {"mail", "/?action=compose"},
+	"quick.newDoc":     {"docs", ""},
+	"quick.upload":     {"drive", ""},
+	"quick.newEvent":   {"calendar", "/?action=create"},
+	"quick.newContact": {"contacts", "/?action=create"},
+	"quick.newNote":    {"notes", "/?action=create"},
+	"quick.newChannel": {"rooms", "/?action=create"},
 }
 
 // AccesoBandeja es una acción del día tal y como la abre la bandeja: el producto de
@@ -160,22 +165,27 @@ func rotuloReciente(h api.HubHit) string {
 	return titulo
 }
 
-// AccesosBandeja son los accesos con los sustitutos que la vista conoce ahora.
+// AccesosBandeja son los accesos que se pueden ofrecer, con los sustitutos que la vista
+// conoce ahora.
 func (v *Vista) AccesosBandeja() []AccesoBandeja {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return AccesosBandeja(v.lanzador.Sustitutos)
+	return slices.DeleteFunc(AccesosBandeja(v.lanzador.Sustitutos), func(a AccesoBandeja) bool {
+		return !v.lanzador.ofrece(a.Clave)
+	})
 }
 
-// RecientesBandeja son los recientes ya cargados (nada mientras carga o si falló: la
-// bandeja no enseña estados, solo lo que hay).
+// RecientesBandeja son los recientes ya cargados, los fijados delante y sin los quitados,
+// como en la portada (nada mientras carga o si falló: la bandeja no enseña estados, solo lo
+// que hay).
 func (v *Vista) RecientesBandeja() []api.HubHit {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.lanzador.Reciente.Estado != Listo {
 		return nil
 	}
-	return append([]api.HubHit(nil), v.lanzador.Reciente.Items...)
+	fijados, resto, _ := v.lanzador.Mios.Componer(v.lanzador.Reciente.Items)
+	return append(slices.Clone(fijados), resto...)
 }
 
 // AlCambiarHoy apunta a quien hay que avisar cuando cambia «Reciente» o los sustitutos:

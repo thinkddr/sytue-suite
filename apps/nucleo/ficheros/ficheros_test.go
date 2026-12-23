@@ -5,6 +5,7 @@ package ficheros
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -185,5 +186,23 @@ func TestLeerLocalSeguro(t *testing.T) {
 	}
 	if !bytes.Equal(leidoURI, contenido) {
 		t.Fatalf("contenido URI inesperado: %q", string(leidoURI))
+	}
+}
+
+func TestLeerLocalSeguroHastaNoCargaLoQuePasaDelTope(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "video.mov")
+	contenido := bytes.Repeat([]byte{7}, 64)
+	if err := os.WriteFile(f, contenido, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LeerLocalSeguroHasta(f, 63); !errors.Is(err, ErrDemasiadoGrande) {
+		t.Fatalf("pasa del tope y se leyó: %v", err)
+	}
+	leido, err := LeerLocalSeguroHasta("file://"+f, 64)
+	if err != nil || !bytes.Equal(leido, contenido) {
+		t.Fatalf("justo en el tope: %v", err)
+	}
+	if leido, err = LeerLocalSeguroHasta(f, 0); err != nil || len(leido) != 64 {
+		t.Fatalf("sin tope: %v", err)
 	}
 }

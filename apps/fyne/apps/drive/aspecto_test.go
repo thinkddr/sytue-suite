@@ -83,7 +83,7 @@ func TestLaPapeleraNoEscondeElNombreEnElTelefono(t *testing.T) {
 			t.Errorf("a %v el nombre se pinta como %q (%v px) y entero mide %v", c.ventana, f.nombre.Text, got, natural)
 		}
 		finNombre := f.nombre.Position().Y + tema.TextoBase.Linea
-		for _, b := range []*ui.Boton{f.restaurar, f.eliminar} {
+		for _, b := range f.botones {
 			if fin := b.Position().X + b.Size().Width; fin > ancho-ui.MargenFila+0.01 {
 				t.Errorf("a %v «%s» acaba en x = %v, fuera de la fila (%v)", c.ventana, b.Texto, fin, ancho-ui.MargenFila)
 			}

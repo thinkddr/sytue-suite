@@ -1,0 +1,9 @@
+[
+  { "ancho": 400, "alto": 300, "grados": 0, "queda": [400, 300] },
+  { "ancho": 400, "alto": 300, "grados": 5, "queda": [359, 269] },
+  { "ancho": 400, "alto": 300, "grados": -5, "queda": [359, 269] },
+  { "ancho": 300, "alto": 400, "grados": 15, "queda": [228, 305] },
+  { "ancho": 1000, "alto": 1000, "grados": 10, "queda": [863, 863] },
+  { "ancho": 2048, "alto": 1152, "grados": 0.5, "queda": [2016, 1134] },
+  { "ancho": 1, "alto": 1, "grados": 15, "queda": [1, 1] }
+]

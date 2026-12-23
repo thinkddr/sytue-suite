@@ -172,6 +172,28 @@ type ProveedorMovil interface {
 	PanelInsertarMovil(c *Contexto, cerrar func()) fyne.CanvasObject
 }
 
+// LienzoDeDocumento es lo que el cromo ofrece y solo el folio sabe hacer. Calcus y Diapos no
+// lo implementan, y sus pestañas no lo pintan.
+type LienzoDeDocumento interface {
+	// CuerpoAutocorreccion es el formulario de la autocorrección al escribir.
+	CuerpoAutocorreccion(cerrar func()) fyne.CanvasObject
+	// AlternarConcentracion enciende o apaga el modo concentración, que es de la vista.
+	AlternarConcentracion()
+	// CuerpoDeTexto es el texto entero y su idioma, para el índice de legibilidad.
+	CuerpoDeTexto() (string, i18n.Locale)
+	// FichasMovil son las suyas en una pestaña de las hojas del teléfono: «texto»,
+	// «parrafo» o «mas».
+	FichasMovil(pestana string, cerrar func()) []fyne.CanvasObject
+}
+
+// LienzoDeHoja es lo que el cromo ofrece y solo Calcus sabe hacer.
+type LienzoDeHoja interface {
+	// BotonesDeVista son los suyos en el grupo «Mostrar» de la pestaña Vista.
+	BotonesDeVista(c *Contexto) []fyne.CanvasObject
+	// BloquesMovil son los suyos en las hojas del teléfono: «alineacion» o «mas».
+	BloquesMovil(c *Contexto, pestana string, cerrar, refrescar func()) []fyne.CanvasObject
+}
+
 // Comando es un comando de edición de la cinta. Son los mismos identificadores que
 // `EditorCommand` en `editor/types.ts`, porque el mismo documento se edita en las dos y
 // dos vocabularios distintos son dos comportamientos distintos.
@@ -202,7 +224,7 @@ const (
 	MenosSangria Comando = "outdent"
 	Deshacer     Comando = "undo"
 	Rehacer      Comando = "redo"
-	Titulo       Comando = "heading" // valor: "p", "h1", "h2", "h3", "blockquote"
+	Titulo       Comando = "heading" // valor: "p", "h1"…"h6" (en Diapos, hasta h3), "blockquote"
 	Superindice  Comando = "superscript"
 	Subindice    Comando = "subscript"
 	Fuente       Comando = "font" // valor: la familia, «Arial»
@@ -215,6 +237,20 @@ const (
 	ColorTexto      Comando = "color"      // valor: `#rrggbb` de CONTENT_PALETTE
 	Resaltado       Comando = "highlight"  // valor: `#rrggbb` o «transparent»
 	Interlineado    Comando = "lineHeight" // valor: «1», «1.15», «1.5», «2»
+
+	// Los de Docus sobre el texto y el párrafo.
+	Versalitas        Comando = "smallCaps" // sin selección, en la palabra del cursor
+	TodoMayusculas    Comando = "allCaps"
+	EspaciadoLetras   Comando = "letterSpacing"    // valor: px, de -2 a 10; «0» lo quita
+	BordeParrafo      Comando = "paragraphBorder"  // valor: «top», «right», «bottom», «left», «box» o «none»
+	SombreadoParrafo  Comando = "paragraphShading" // valor: `#rrggbb`, o «transparent»
+	EstiloParrafo     Comando = "paragraphStyle"   // valor: «title» o «subtitle», además de los de [Titulo]
+	EstiloLista       Comando = "listStyle"        // valor: un `list-style-type` («lower-alpha»)
+	ComienzoLista     Comando = "listStart"        // valor: el número, o «continue»
+	MoverSeccion      Comando = "moveSection"      // valor: «N:up» o «N:down», N el puesto del título
+	Autocorrector     Comando = "autocorrect"
+	RevisarAcceso     Comando = "accessibilityCheck"
+	ModoConcentracion Comando = "focusMode"
 
 	// Los de la pestaña «Insertar».
 	InsertarTabla   Comando = "insertTable" // valor: «FxC», con «h» detrás si lleva fila de encabezado
@@ -234,6 +270,14 @@ const (
 	TablaDividir    Comando = "tableSplitCell"
 	TablaFondo      Comando = "tableCellBg"     // valor: `#rrggbb` o «transparent»
 	TablaVertical   Comando = "tableCellValign" // valor: «top», «middle» o «bottom»
+	TablaOrdenar    Comando = "tableSort"       // valor: «asc:auto:1» — sentido, tipo y si hay cabecera
+	TablaCabecera   Comando = "tableHeader"
+	TablaATexto     Comando = "tableToText" // valor: el separador, o «parrafo»
+	TextoATabla     Comando = "textToTable" // valor: el separador, o «auto»
+	EditarEnlace    Comando = "editLink"    // valor: la URL nueva
+	QuitarEnlace    Comando = "removeLink"
+	PonerMarcador   Comando = "insertBookmark" // valor: el nombre
+	QuitarMarcador  Comando = "removeBookmark" // valor: el nombre
 
 	// Los de la pestaña «Referencias».
 	InsertarIndice     Comando = "insertToc" // valor: el título del índice, ya traducido
@@ -245,7 +289,9 @@ const (
 	GenerarIndice      Comando = "indexBuild"
 	InsertarLeyenda    Comando = "caption" // valor: «tabla» o «figura», un salto de línea y el texto
 	ActualizarLeyendas Comando = "captionsUpdate"
-	ReferenciaCruzada  Comando = "crossReference" // valor: el id de la leyenda
+	ReferenciaCruzada  Comando = "crossReference"     // valor: el id de la leyenda
+	IndiceDeLeyendas   Comando = "insertCaptionIndex" // valor: «figura» o «tabla»
+	EstiloCita         Comando = "citationStyle"      // valor: «apa», «mla», «chicago», «iso690» o «ieee»
 
 	// Los de «Encabezado y pie» de Insertar. En la web no pasan por `exec` sino por
 	// funciones de la pestaña (`ensureRegion`, `insertPageField`…); los nombres son los
@@ -254,6 +300,8 @@ const (
 	InsertarPie           Comando = "footer"
 	InsertarNumeroPagina  Comando = "pageNumber" // valor: el texto al insertarlo, `status.pageOf` ya traducido
 	PrimeraPaginaDistinta Comando = "differentFirstPage"
+	FormatoNumeroPagina   Comando = "pageNumberFormat" // valor: «decimal 1», «lower-roman 5»…
+	PapelAMedida          Comando = "pageCustom"
 )
 
 // Alineacion es la de un párrafo.
@@ -273,7 +321,8 @@ type Formato struct {
 	Negrita, Cursiva, Subrayado, Tachado bool
 	Alineacion                           Alineacion
 	Puntos, Numeros                      bool
-	// Titulo es "p", "h1", "h2", "h3" o "blockquote". Vacío cuenta como "p".
+	// Titulo es "p", "h1"…"h6", "blockquote" y, en Docus, "title" y "subtitle". Vacío
+	// cuenta como "p".
 	Titulo                      string
 	PuedeDeshacer, PuedeRehacer bool
 	// Fuente es la familia bajo el cursor tal cual está escrita («Georgia»); vacía es la
@@ -285,8 +334,11 @@ type Formato struct {
 	// de Calcus para la hoja de formato móvil.
 	AlineacionVertical string
 	AjustarTexto       bool
-	// EnTabla enciende la sección de tabla del panel de ajustes.
-	EnTabla bool
+	// EnTabla enciende la sección de tabla del panel de ajustes; Cabecera, que su primera
+	// fila es de cabecera.
+	EnTabla, Cabecera bool
+	// Enlace es que el cursor está en uno: el botón dice «Editar enlace».
+	Enlace bool
 	// Imagen es `imageSelected`: hay una imagen seleccionada, y la cinta enseña sus
 	// herramientas.
 	Imagen bool
@@ -470,6 +522,11 @@ type Contexto struct {
 	Zoom int
 	// Regla enseña la regla horizontal (solo en Docus).
 	Regla bool
+	// Concentracion atenúa lo que no es el párrafo del cursor y lo lleva al centro (Docus).
+	Concentracion bool
+	// Documento es el id del documento abierto, para lo que se recuerda de él en este
+	// equipo (el objetivo de palabras). Vacío, no se recuerda nada.
+	Documento string
 	// Panel es el panel del carril abierto, o [SinPanel].
 	Panel Panel
 	// Ajustes es el panel derecho.
@@ -483,9 +540,12 @@ type Contexto struct {
 	// AbrirFormatoMovil abre la hoja inferior de formato móvil (la usa el botón de formato
 	// numérico del dock de Calcus y la cabecera móvil). Lo pone el [Marco].
 	AbrirFormatoMovil func()
-	// Presentar y EliminarDiapo las pone Diapos para la cabecera y la hoja «Más» móviles.
-	Presentar     func()
-	EliminarDiapo func()
+	// Presentar, PresentarInicio, Ensayar y EliminarDiapo las pone Diapos para la cabecera y
+	// la hoja «Más» móviles.
+	Presentar       func()
+	PresentarInicio func()
+	Ensayar         func()
+	EliminarDiapo   func()
 	// IA dice si hay Sytue AI detrás (`ctx.aiEnabled`): sin ella, «Asistente» no se ofrece
 	// en la cinta.
 	IA bool
@@ -680,6 +740,7 @@ const (
 	PanelComentarios
 	PanelRevision
 	PanelIA
+	PanelAccesibilidad // solo en Docus; va detrás del Esquema
 )
 
 // carril es la fila del carril: su icono y su clave de rótulo.

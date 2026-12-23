@@ -95,11 +95,11 @@ func TestLaHojaDelArbolSeEstrechaAlAnchoDeLectura(t *testing.T) {
 	if estrechar == nil || entradaDelMenu(m, tr("note.fullWidth", nil)) != nil {
 		t.Fatal("el «…» de la hoja no ofrece «Ancho de lectura»")
 	}
-	// Justo detrás del icono, en la sección de organizar.
+	// Al final de la sección de organizar, tras «Guardar como plantilla».
 	for i, e := range m.Elementos {
 		if e == estrechar {
-			if previa, ok := m.Elementos[i-1].(*ui.ElementoMenu); !ok || previa.Texto != tr("note.setIcon", nil) {
-				t.Error("«Ancho de lectura» no va detrás de «Configurar icono…»")
+			if previa, ok := m.Elementos[i-1].(*ui.ElementoMenu); !ok || previa.Texto != tr("template.save", nil) {
+				t.Error("«Ancho de lectura» no va detrás de «Guardar como plantilla»")
 			}
 		}
 	}

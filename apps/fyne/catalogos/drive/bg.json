@@ -44,11 +44,21 @@
   "cloud.googleNote": "При Google Drive Sytue вижда само това, което качвате или създавате оттук.",
   "cloud.tooLarge": "Файлове над 100 MB все още не могат да се прехвърлят оттук.",
   "details.action": "Подробности",
+  "details.checksum": "Отпечатък SHA-256",
   "details.close": "Затвори",
+  "details.contents": "Съдържание",
   "details.created": "Създаден",
   "details.file": "Файл",
   "details.fileOfType": "Файл {ext}",
+  "details.files": {
+    "one": "1 файл",
+    "other": "{count} файла"
+  },
   "details.folder": "Папка",
+  "details.folders": {
+    "one": "1 папка",
+    "other": "{count} папки"
+  },
   "details.groups": "Групи с достъп",
   "details.label": "Класификация",
   "details.labelBlocks": "{name} (без публични връзки)",
@@ -115,6 +125,11 @@
     "one": "Преместване на 1 елемент",
     "other": "Преместване на {count} елемента"
   },
+  "files.batch.notDone": {
+    "one": "1 елемент не можа да бъде променен.",
+    "other": "{count} елемента не можаха да бъдат променени."
+  },
+  "files.batch.progress": "{done} от {total}",
   "files.batch.restorePartial": {
     "one": "1 елемент не можа да бъде възстановен и остава в кошчето.",
     "other": "{count} елемента не можаха да бъдат възстановени и остават в кошчето."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "1 елемент е възстановен.",
     "other": "{count} елемента са възстановени."
+  },
+  "files.batch.stopped": {
+    "one": "Спряно по средата: 1 елемент остава, както беше.",
+    "other": "Спряно по средата: {count} елемента остават, както бяха."
   },
   "files.batch.trashBody": {
     "one": "1 елемент ще бъде преместен в кошчето. Можете да го възстановите оттам.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Променен",
   "files.col.name": "Име",
   "files.col.size": "Размер",
+  "files.copy.canceled": "Копирането е отменено.",
   "files.copy.done": "Създадено е копие на „{name}“.",
   "files.copy.failed": "Копието не можа да бъде създадено.",
+  "files.copy.name": "Копие на {name}",
   "files.copy.noSpace": "Няма достатъчно място за копието.",
+  "files.copy.progress": "Копиране {current}/{total}: {name}",
+  "files.copy.tooLarge": "Твърде голямо е за копиране в браузъра.",
   "files.create": "Създаване",
   "files.delete.done": "„{name}“ е преместен в кошчето.",
   "files.delete.failed": "Преместването в кошчето не беше успешно.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Ще го намерите в „Документи“ в страничната лента.",
   "files.doc.failed": "Документът не можа да бъде създаден.",
   "files.dropHere": "Пуснете тук за качване",
+  "files.duplicates.body": "Файлове с еднакво съдържание. Излишните са избрани и от всеки винаги остава по един. Нищо не се мести, докато не го преместите в кошчето.",
+  "files.duplicates.empty": "Няма повтарящи се файлове",
+  "files.duplicates.group": {
+    "one": "1 копие от {size}",
+    "other": "{count} копия по {size}"
+  },
+  "files.duplicates.savings": "Това би освободило {size}.",
+  "files.duplicates.trash": {
+    "one": "Преместване на 1 в кошчето",
+    "other": "Преместване на {count} в кошчето"
+  },
   "files.empty.body": "Качете файловете си или създайте папка, за да започнете да подреждате диска си.",
   "files.empty.cta": "Качване на файлове",
   "files.empty.title": "Тази папка е празна",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Влезте отново, за да продължите работа с файловете си.",
   "files.error.sessionCta": "Повторно влизане",
   "files.error.sessionTitle": "Сесията изтече",
+  "files.exportCsv.failed": "Списъкът не можа да бъде експортиран.",
+  "files.favorite.added": {
+    "one": "1 елемент е добавен към любимите.",
+    "other": "{count} елемента са добавени към любимите."
+  },
   "files.favorite.failed": "Любимите не можаха да бъдат обновени.",
+  "files.favorite.removed": {
+    "one": "1 елемент е премахнат от любимите.",
+    "other": "{count} елемента са премахнати от любимите."
+  },
   "files.folder": "Папка",
   "files.list.aria": "Файлове и папки",
   "files.loadMore": "Зареждане на още",
   "files.loadMoreFailed": "Не можаха да бъдат заредени още файлове.",
   "files.loading": "Зареждане на файловете…",
   "files.loadingMore": "Зареждане на още…",
+  "files.menu.duplicates": "Търсене на дубликати",
+  "files.menu.exportCsv": "Експортиране на списъка (CSV)",
+  "files.menu.space": "Какво заема най-много място",
   "files.move.done": {
     "one": "Преместен е 1 елемент.",
     "other": "Преместени са {count} елемента."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Нова папка",
   "files.open": "Отваряне на {name}",
   "files.openFolder": "Отваряне на папката {name}",
+  "files.paste.capture": "Екранна снимка {date}",
+  "files.paste.empty": "Няма копиран текст за поставяне.",
+  "files.paste.text": "Поставяне на текст като файл",
+  "files.pin": "Закачане в менюто",
   "files.refresh": "Опресняване",
   "files.rename.conflict": "В тази папка вече има елемент с име „{name}“.",
   "files.rename.cta": "Преименуване",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Преименуване на файла",
   "files.rename.folderTitle": "Преименуване на папката",
   "files.rename.label": "Ново име",
+  "files.renameMany.blocked": "Поправете отбелязаните имена, за да преименувате.",
+  "files.renameMany.done": {
+    "one": "1 елемент е преименуван.",
+    "other": "{count} елемента са преименувани."
+  },
+  "files.renameMany.find": "Търсене",
+  "files.renameMany.from": "Начало от",
+  "files.renameMany.invalid": "Невалидно име",
+  "files.renameMany.mode": "Какво да се направи с имената",
+  "files.renameMany.number": "Номериране",
+  "files.renameMany.prefix": "Добавяне отпред",
+  "files.renameMany.preview": "Нови имена",
+  "files.renameMany.replace": "Замяна",
+  "files.renameMany.same": "Без промяна",
+  "files.renameMany.taken": "Друг елемент вече има това име",
+  "files.renameMany.text": "Текст",
+  "files.renameMany.title": {
+    "one": "Преименуване на 1 елемент",
+    "other": "Преименуване на {count} елемента"
+  },
+  "files.renameMany.with": "Замяна с",
+  "files.repeated.all": {
+    "one": "Същото и за другия",
+    "other": "Същото и за другите {count}"
+  },
+  "files.repeated.body": "В папката вече има файл с това име. Като нова версия предишният се запазва в историята.",
+  "files.repeated.both": "Запазване и на двата",
+  "files.repeated.existing": "Вече е там: {info}",
+  "files.repeated.incoming": "Качвате: {info}",
+  "files.repeated.skip": "Без качване",
+  "files.repeated.title": "„{name}“ вече съществува",
+  "files.repeated.version": "Качване като нова версия",
   "files.retry": "Опитайте отново",
   "files.search": "Търсене в Drive",
   "files.search.clear": "Изчистване на търсенето",
+  "files.search.clearFilters": "Изчистване на филтрите",
+  "files.search.date": "Дата",
+  "files.search.date.any": "Всяка дата",
+  "files.search.date.month": "Последните 30 дни",
+  "files.search.date.week": "Последните 7 дни",
+  "files.search.date.year": "Тази година",
   "files.search.emptyBody": "Търсенето проверява имената в целия ви диск, не само в тази папка.",
   "files.search.emptyTitle": "Няма файл, който да отговаря на „{query}“",
   "files.search.errorTitle": "Търсенето не можа да бъде завършено",
+  "files.search.filteredEmpty": "Нищо не отговаря на тези филтри",
+  "files.search.here": "Само в тази папка",
+  "files.search.size.any": "Всякакъв размер",
+  "files.search.size.large": "Над 100 MB",
+  "files.search.size.medium": "От 1 до 100 MB",
+  "files.search.size.small": "Под 1 MB",
   "files.searchAria": "Търсене на файлове в Sytue Drive по име",
   "files.select": "Избиране на {name}",
   "files.selectAll": "Избиране на всички",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Изтегляне",
   "files.selection.move": "Преместване",
+  "files.selection.newFolder": "Нова папка с избраното",
+  "files.selection.newFolderDone": {
+    "one": "1 елемент е преместен в „{name}“.",
+    "other": "{count} елемента са преместени в „{name}“."
+  },
   "files.selection.region": "Действия за избраното",
   "files.selection.trash": "Кошче",
   "files.sort.asc": "Възходящо",
   "files.sort.by": "Сортиране по {column}",
   "files.sort.desc": "Низходящо",
   "files.sort.label": "Сортиране",
+  "files.space.byType": "По тип",
+  "files.space.empty": "Все още няма файлове",
+  "files.space.failed": "Файловете ви не можаха да бъдат проверени.",
+  "files.space.largest": "Най-големите файлове",
+  "files.space.loading": "Проверка на файловете ви…",
+  "files.space.total": "Общо {size}",
   "files.star.add": "Добавяне на „{name}“ към любимите",
   "files.star.remove": "Премахване на „{name}“ от любимите",
   "files.thumbnailAlt": "Миниатюра: {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Изображения",
   "files.type.label": "Филтриране по тип",
   "files.type.media": "Видео и аудио",
+  "files.type.other": "Други",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "Промяната е отменена.",
+    "other": "Отменени са {count} промени."
+  },
+  "files.undo.partial": {
+    "one": "1 елемент остава, както е: променен е по-късно или мястото му е заето.",
+    "other": "{count} елемента остават, както са: променени са по-късно или мястото им е заето."
+  },
+  "files.unpin": "Откачане от менюто",
   "files.upload": "Качване",
+  "files.upload.canceled": {
+    "one": "Качването е отменено. Качен е 1 файл.",
+    "other": "Качването е отменено. Качени са {count} файла."
+  },
   "files.upload.done": {
     "one": "Качен е 1 файл.",
     "other": "Качени са {count} файла."
@@ -269,6 +388,7 @@
   "nav.favorites": "Със звезда",
   "nav.locations": "Местоположения",
   "nav.myDrive": "Моят диск",
+  "nav.pinned": "Закачени",
   "nav.recent": "Скорошни",
   "nav.sharedWithMe": "Споделено с мен",
   "nav.teamDrives": "Екипни дискове",
@@ -356,15 +476,25 @@
   "pdf.working": "Подреждане…",
   "preview.close": "Затваряне",
   "preview.failed": "Прегледът не можа да бъде зареден.",
+  "preview.fit": "Побиране в прозореца",
+  "preview.formatted": "С форматиране",
   "preview.loading": "Зареждане на прегледа…",
   "preview.next": "Следващ",
   "preview.pdf.encrypted": "Този PDF изисква парола за отваряне.",
   "preview.pdf.more": "Показани са първите страници.",
   "preview.pdf.open": "Отваряне в Sytue PDF",
   "preview.pdf.page": "Страница {n} от {name}",
+  "preview.plain": "Текст",
   "preview.position": "{current} от {total}",
   "preview.prev": "Предишен",
+  "preview.rotate": "Завъртане",
+  "preview.slideshow": "Слайдшоу",
+  "preview.slideshowStop": "Спиране на слайдшоуто",
+  "preview.tableCut": "Показано е само началото на таблицата.",
+  "preview.tooLarge": "Твърде голямо е за преглед тук. Изтеглете го, за да го отворите.",
   "preview.unsupported": "Няма преглед за този тип файл.",
+  "preview.zoomIn": "Увеличаване",
+  "preview.zoomOut": "Намаляване",
   "purge.days": {
     "one": "Окончателно изтриване след 1 ден ({date})",
     "other": "Окончателно изтриване след {count} дни ({date})"
@@ -649,6 +779,21 @@
     "other": "Качени са {count} файла."
   },
   "team.upload.partial": "Качени: {uploaded} от {count}.",
+  "text.conflict": "Този файл се промени, докато го редактирахте. Нищо не е презаписано: запазете своя текст като копие или го затворете, за да видите новия.",
+  "text.content": "Съдържание",
+  "text.defaultName": "Без заглавие.txt",
+  "text.discard": "Отхвърляне",
+  "text.discardBody": "Написаното от вас не е запазено и ще бъде изгубено.",
+  "text.discardTitle": "Отхвърляне на промените?",
+  "text.edit": "Редактиране",
+  "text.failed": "Запазването не беше успешно. Написаното от вас все още е тук.",
+  "text.keep": "Продължаване на редактирането",
+  "text.name": "Име на файла",
+  "text.new": "Нов текстов файл",
+  "text.openFailed": "Този файл не можа да бъде отворен за редактиране.",
+  "text.save": "Запазване",
+  "text.saveCopy": "Запазване като копие",
+  "text.saved": "„{name}“ е запазен.",
   "trash.emptiedAll": "Кошчето е изпразнено.",
   "trash.emptyAll": "Изпразване на кошчето",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "В папката му вече има елемент с име „{name}“.",
   "trash.restoreFailed": "Възстановяването не беше успешно.",
   "trash.restored": "„{name}“ е възстановен.",
+  "trash.search": "Търсене в кошчето",
   "trash.subtitle": "Това, което изтриете, остава тук и може да бъде върнато.",
   "trash.title": "Кошче",
   "versions.cancel": "Отказ",
   "versions.close": "Затваряне",
+  "versions.compare": "Сравняване",
+  "versions.compareAria": "Сравняване на версия {version} с текущата",
+  "versions.compareBack": "Назад към версиите",
+  "versions.compareFailed": "Версиите не можаха да бъдат сравнени.",
+  "versions.compareSame": "Текстът е еднакъв и в двете.",
+  "versions.compareTitle": "От версия {version} до текущата",
   "versions.confirm": "„{name}“ ще получи съдържанието на версия {version}.",
   "versions.confirmCta": "Възстановяване на тази версия",
   "versions.confirmDated": "„{name}“ ще получи съдържанието на версия {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "Има само една версия",
   "versions.helpBody": "Всеки път, когато някой качи ново съдържание върху този файл, предишното копие остава тук. Пазят се всички и нито едно не изтича: изчезват само ако изтриете файла окончателно от кошчето.",
   "versions.helpTitle": "Какво пази тази история",
+  "versions.lineAdded": "Добавен",
+  "versions.lineRemoved": "Премахнат",
   "versions.loadError": "Историята не можа да бъде заредена.",
   "versions.loadMore": "Зареждане на още",
   "versions.loadMoreError": "Не можаха да бъдат заредени още версии.",
@@ -702,5 +856,18 @@
   "versions.restored": "„{name}“ отново има съдържанието на версия {version}.",
   "versions.retry": "Опитайте отново",
   "versions.title": "История на версиите — {name}",
-  "versions.version": "Версия {version}"
+  "versions.version": "Версия {version}",
+  "zip.count": {
+    "one": "1 файл вътре",
+    "other": "{count} файла вътре"
+  },
+  "zip.empty": "Този ZIP е празен",
+  "zip.encrypted": "Защитен с парола",
+  "zip.extractAll": "Извличане на всичко",
+  "zip.failed": "Този ZIP не може да бъде прочетен.",
+  "zip.skipped": {
+    "one": "1 файл не можа да бъде извлечен.",
+    "other": "{count} файла не можаха да бъдат извлечени."
+  },
+  "zip.tooLarge": "Съдържанието е твърде голямо за извличане тук."
 }

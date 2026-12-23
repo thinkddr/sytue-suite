@@ -36,6 +36,7 @@ import { Button, EmptyState, FieldHint, InlineHelp, Spinner, marcarAppLista } fr
 import { appUrl } from '@sytue/config';
 import type { Locale } from '@sytue/i18n';
 import type { ConsumerPrivateDrive } from '@sytue/offline/vault/drive';
+import { FranjaDelDiarioDeDrive, textosDelDiario } from '@sytue/shell/vault';
 import { docsT, type DocsKey } from '../i18n';
 import { r } from '../lib/rutas';
 import { abrirRepositorioCifrado, driveEnBoveda } from '../editor/state/driveCifrado';
@@ -58,7 +59,7 @@ import type { NoDisponible } from './Barra';
 import { PdfApp, type PdfAppProps } from './PdfApp';
 
 /** Lo que nunca se hace aquí: se enseña apagado siempre, con su motivo. */
-const SOLO_SERVIDOR = ['pdf.menu.requestSignature', 'pdf.tools.ocr'] as const;
+const SOLO_SERVIDOR = ['pdf.menu.requestSignature', 'pdf.menu.portfolio', 'pdf.tools.ocr'] as const;
 /** Lo que hace el motor del dispositivo: apagado si no llega a cargar. */
 const CON_EL_MOTOR = [
   'pdf.menu.organize',
@@ -72,7 +73,8 @@ const CON_EL_MOTOR = [
 
 /** Lo que la cinta del estudio enseña apagado con el motor en el dispositivo. */
 const NO_DISPONIBLE: Omit<NoDisponible, 'motivo'> = {
-  dialogos: ['pedirFirma'],
+  // Una cartera la arma el servidor con ficheros de Drive, y aquí no ve ninguno.
+  dialogos: ['pedirFirma', 'cartera'],
   herramientas: [],
   leer: false,
   imprimir: false,
@@ -314,6 +316,16 @@ export function EstudioBoveda({
         </div>
       )}
 
+      {/* Abrir el Drive de la bóveda reanuda su diario en este dispositivo: lo que dejó
+          sin subir se dice como en Drive. Va FUERA de la cabecera, que se quita en cuanto
+          el motor abre el PDF (lo normal): dentro, asomaba un instante y se iba. Y siempre
+          en el mismo sitio del árbol, para que lo ocultado siga oculto al pasar al estudio. */}
+      <FranjaDelDiarioDeDrive
+        diario={drive?.diario}
+        textos={textosDelDiario(locale)}
+        class="mx-auto w-full max-w-[var(--container-content,1280px)] shrink-0 px-4 py-1 sm:px-6"
+      />
+
       {(hecho || error || sinMotor) && (
         <div class="mx-auto flex w-full max-w-[var(--container-content,1280px)] shrink-0 flex-col gap-2 px-4 py-2 sm:px-6">
           {hecho && (
@@ -359,6 +371,7 @@ export function EstudioBoveda({
             locale={locale}
             autor={autor || actor}
             volverA={volverA}
+            persona={actor}
             fuente={fuente}
             noDisponible={{ ...NO_DISPONIBLE, motivo: t('pdf.vault.unavailable') }}
             onFirmar={() => void firmar()}
@@ -407,6 +420,7 @@ export function EstudioBoveda({
           drive={drive}
           paginas={firmando.paginas}
           protegido={firmando.protegido}
+          dibujar={motor?.firma}
           onCerrar={() => setFirmando(null)}
           onFirmado={(f) => {
             setFirmando(null);
@@ -452,6 +466,6 @@ export function EstudioPdf(props: PdfAppProps & { actor: string; tenant: string 
       volverA={app.volverA}
     />
   ) : (
-    <PdfApp {...app} />
+    <PdfApp {...app} persona={actor} />
   );
 }

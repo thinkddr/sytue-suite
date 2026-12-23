@@ -22,7 +22,7 @@ globalThis.localStorage = {
   },
 } as Storage;
 
-const { FICHA_ALTO, FICHA_ANCHO, leerMedida } = await import('./PhotosApp.js');
+const { FICHA_ALTO, FICHA_ANCHO, leerMedida } = await import('./Visor.js');
 
 afterEach(() => localStorage.clear());
 

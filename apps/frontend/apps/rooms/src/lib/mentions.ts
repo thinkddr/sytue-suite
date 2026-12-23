@@ -44,6 +44,9 @@ export function mentionNotificationBody(body: string, max = 140): string {
   return r.length > max ? r.slice(0, max).join('').trimEnd() + '…' : t;
 }
 
+/** Ajuste de este navegador: el aviso del sistema no enseña lo que dice el mensaje. */
+export const CLAVE_OCULTAR_AVISOS = 'ocultar-avisos';
+
 /**
  * matchesKeyword indica si `body` contiene alguna de las `keywords` del usuario como
  * PALABRA completa (sin distinguir mayúsculas). Junto a @menciones es la base del aviso

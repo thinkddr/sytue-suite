@@ -11,14 +11,6 @@
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { APIContext } from 'astro';
 
-// lib/auth.ts monta su BFF al importarse y exige la configuración OIDC.
-process.env.SYTUE_OIDC_ISSUER = 'https://id.ejemplo';
-process.env.SYTUE_OIDC_CLIENT_ID = 'sytue-console';
-process.env.SYTUE_OIDC_CLIENT_SECRET = 'secreto-de-prueba';
-process.env.SYTUE_OIDC_REDIRECT_URI = 'https://admin.ejemplo/auth/callback';
-process.env.SYTUE_OIDC_POST_LOGOUT_URI = 'https://www.ejemplo/';
-process.env.SYTUE_SESSION_SECRET = 'x'.repeat(32);
-
 mock.module('../server/bff.js', () => ({
   getBff: () => ({
     basePath: '/admin',

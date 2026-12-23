@@ -9,27 +9,34 @@
 
 import { useMemo, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import type { DatosRender, Idioma, Sitio, Tema } from '@sytue/pages-render';
+import type { Idioma, Sitio, Tema } from '@sytue/pages-render';
 import { IDIOMAS_VISITANTE, contraste } from '@sytue/pages-render';
 import { Checkbox } from '@sytue/ui';
+import { traductorDe, type ContextoEditor } from '../contexto';
+import { SelectorTema } from './SelectorTema';
+import { CampoImagen, VistaCompartir } from './VistaCompartir';
 
 interface PanelSitioProps {
-  ir: Sitio;
-  datosRender: DatosRender;
-  onActualizarTema: (tema: Partial<Tema>) => void;
+  ctx: ContextoEditor;
+  /** `tecleo`: viene de escribir o de arrastrar; lo seguido se deshace de una vez. */
+  onActualizarTema: (tema: Partial<Tema>, tecleo?: boolean) => void;
   onActualizarIdiomas: (languages: Sitio['languages']) => void;
-  onActualizarSeo: (seo: Partial<Sitio['seo']>) => void;
+  onActualizarSeo: (
+    seo: { [K in keyof Sitio['seo']]?: Sitio['seo'][K] | undefined },
+    tecleo?: boolean,
+  ) => void;
 }
 
 type SubPestana = 'tema' | 'idiomas' | 'seo';
 
 export function PanelSitio({
-  ir,
-  datosRender,
+  ctx,
   onActualizarTema,
   onActualizarIdiomas,
   onActualizarSeo,
 }: PanelSitioProps): JSX.Element {
+  const { ir, datosRender } = ctx;
+  const t = traductorDe(ctx.locale);
   const [subPestana, setSubPestana] = useState<SubPestana>('tema');
 
   const colors = ir.theme.colors;
@@ -54,9 +61,7 @@ export function PanelSitio({
   }, [colors]);
 
   const cambiarColor = (clave: string, valor: string) => {
-    onActualizarTema({
-      colors: { ...colors, [clave]: valor },
-    });
+    onActualizarTema({ colors: { ...colors, [clave]: valor } }, true);
   };
 
   const handleCopiarDatosLegales = () => {
@@ -126,6 +131,8 @@ export function PanelSitio({
       {/* Pestaña TEMA */}
       {subPestana === 'tema' && (
         <div class="flex flex-col gap-4">
+          <SelectorTema ctx={ctx} onActualizarTema={onActualizarTema} />
+
           {/* Colores principales */}
           <div>
             <h4 class="text-text-muted mb-2 text-xs font-semibold">Paleta de colores</h4>
@@ -222,9 +229,7 @@ export function PanelSitio({
               step={20}
               value={ir.theme.container}
               onInput={(e) =>
-                onActualizarTema({
-                  container: Number((e.target as HTMLInputElement).value),
-                })
+                onActualizarTema({ container: Number((e.target as HTMLInputElement).value) }, true)
               }
               class="w-full"
             />
@@ -243,12 +248,15 @@ export function PanelSitio({
                     max={64}
                     value={ir.theme.radius[r]}
                     onInput={(e) =>
-                      onActualizarTema({
-                        radius: {
-                          ...ir.theme.radius,
-                          [r]: Number((e.target as HTMLInputElement).value),
+                      onActualizarTema(
+                        {
+                          radius: {
+                            ...ir.theme.radius,
+                            [r]: Number((e.target as HTMLInputElement).value),
+                          },
                         },
-                      })
+                        true,
+                      )
                     }
                     class="border-border bg-bg text-text h-7 w-full rounded border px-2 text-xs"
                   />
@@ -347,13 +355,29 @@ export function PanelSitio({
               value={ir.seo.site_name?.[defLang] || ''}
               onInput={(e) => {
                 const val = (e.target as HTMLInputElement).value;
-                onActualizarSeo({
-                  site_name: { ...ir.seo.site_name, [defLang]: val },
-                });
+                onActualizarSeo({ site_name: { ...ir.seo.site_name, [defLang]: val } }, true);
               }}
               class="border-border bg-bg text-text h-7 w-full rounded border px-2 text-xs"
             />
           </label>
+
+          <CampoImagen
+            ctx={ctx}
+            opcional
+            etiqueta={t('editor.share.image')}
+            ayuda={t('editor.share.image_help')}
+            valor={ir.seo.og_image}
+            onCambiar={(og_image) => onActualizarSeo({ og_image })}
+          />
+          <CampoImagen
+            ctx={ctx}
+            opcional
+            etiqueta={t('editor.share.icon')}
+            ayuda={t('editor.share.icon_help')}
+            valor={ir.seo.favicon}
+            onCambiar={(favicon) => onActualizarSeo({ favicon })}
+          />
+          {ir.pages[0] ? <VistaCompartir ctx={ctx} pagina={ir.pages[0]} /> : null}
 
           <label class="text-text-muted flex flex-col gap-1 text-[11px]">
             <span>Tipo de organización (Schema.org)</span>
@@ -397,7 +421,7 @@ export function PanelSitio({
                   if (ir.seo.business?.email) biz.email = ir.seo.business.email;
                   if (ir.seo.business?.address) biz.address = ir.seo.business.address;
                   if (val.trim()) biz.phone = val.trim();
-                  onActualizarSeo({ business: biz });
+                  onActualizarSeo({ business: biz }, true);
                 }}
                 class="border-border bg-bg text-text h-7 w-full rounded border px-2 text-xs"
               />
@@ -415,7 +439,7 @@ export function PanelSitio({
                   if (ir.seo.business?.phone) biz.phone = ir.seo.business.phone;
                   if (ir.seo.business?.address) biz.address = ir.seo.business.address;
                   if (val.trim()) biz.email = val.trim();
-                  onActualizarSeo({ business: biz });
+                  onActualizarSeo({ business: biz }, true);
                 }}
                 class="border-border bg-bg text-text h-7 w-full rounded border px-2 text-xs"
               />
@@ -441,7 +465,7 @@ export function PanelSitio({
                 };
                 if (ir.seo.business?.email) biz.email = ir.seo.business.email;
                 if (ir.seo.business?.phone) biz.phone = ir.seo.business.phone;
-                onActualizarSeo({ business: biz });
+                onActualizarSeo({ business: biz }, true);
               }}
               class="border-border bg-bg text-text h-7 w-full rounded border px-2 text-xs"
             />
@@ -467,7 +491,7 @@ export function PanelSitio({
                   };
                   if (ir.seo.business?.email) biz.email = ir.seo.business.email;
                   if (ir.seo.business?.phone) biz.phone = ir.seo.business.phone;
-                  onActualizarSeo({ business: biz });
+                  onActualizarSeo({ business: biz }, true);
                 }}
                 class="border-border bg-bg text-text h-7 w-full rounded border px-2 text-xs"
               />
@@ -491,7 +515,7 @@ export function PanelSitio({
                   };
                   if (ir.seo.business?.email) biz.email = ir.seo.business.email;
                   if (ir.seo.business?.phone) biz.phone = ir.seo.business.phone;
-                  onActualizarSeo({ business: biz });
+                  onActualizarSeo({ business: biz }, true);
                 }}
                 class="border-border bg-bg text-text h-7 w-full rounded border px-2 font-mono text-xs"
               />

@@ -21,7 +21,7 @@
  *     en qué submenú vive «albaranes», basta con escribirlo.
  */
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
-import type { HTMLAttributes, InputHTMLAttributes, JSX, TargetedSubmitEvent } from 'preact';
+import type { HTMLAttributes, JSX, TargetedSubmitEvent } from 'preact';
 import {
   abrirPaleta,
   FranjaPeticion,
@@ -45,6 +45,7 @@ import {
   FILA_UNICA_EN_MOVIL,
   haySuperposicionAbierta,
   Icon,
+  IconButton,
   InlineHelp,
   Kbd,
   MASCARA_SCROLL_X,
@@ -61,6 +62,7 @@ import {
   useNavDrawer,
   usePrompt,
   useScrollRestante,
+  useAvisoAlSalir,
   useToast,
   withBase,
   marcarAppLista,
@@ -90,7 +92,6 @@ import type {
   Tablero,
 } from './tipos.js';
 import {
-  aCentimos,
   alineadoDerecha,
   enUnaLinea,
   celda,
@@ -98,10 +99,11 @@ import {
   formatearDinero,
   formatearFecha,
   nombreDe,
+  tonoDeEstado,
 } from './formato.js';
 import { api, baseDeLaApp, consulta, ErrorApi, mensajeDeError, esSinPermiso } from '../lib/api.js';
 import { claveDeFicha } from '../lib/ficha';
-import { hayCambios, useAvisoAlSalir, useGuardaDeFicha } from '../lib/cambios.js';
+import { hayCambios, useGuardaDeFicha } from '../lib/cambios.js';
 import {
   importarLeidos,
   leerFicheros,
@@ -118,10 +120,34 @@ import {
   marcadasVisibles,
   type AccionDeLote,
 } from '../lib/papelera.js';
-import { invalidarModelo, type ListaAbierta } from '../lib/invalidar.js';
+import {
+  claveDeLista,
+  invalidarModelo,
+  parametrosDeLista,
+  type ListaAbierta,
+} from '../lib/invalidar.js';
+import { conCalendario } from '../lib/calendario.js';
+import {
+  claveRecuerdo,
+  columnasGuardadas,
+  columnasVisibles,
+  guardarRecuerdo,
+  leerRecuerdo,
+  SIN_FILTRO,
+  vistaAplicable,
+  vistasDe,
+  type FiltroCampo,
+} from '../lib/vistas.js';
 import { accionDeTecla, gruposDeAtajos } from '../lib/atajos.js';
 import { vacioDeLista } from './vacio.js';
-import { SelectorRelacion } from './SelectorRelacion.js';
+import { AvisoDuplicado } from './AvisoDuplicado.js';
+import { aFechaHoraLocal, CampoDeFormulario, valorDeCampo } from './CampoDeFormulario.js';
+import { CalendarioRegistros } from './CalendarioRegistros.js';
+import { DialogoColumnas, DialogoFiltro, DialogoVistas, FiltroPuesto } from './FiltrosLista.js';
+import { reclamables, RecordatoriosLote } from './RecordatoriosLote.js';
+import { Relacionados } from './Relacionados.js';
+import { Resultados } from './Resultados.js';
+import { conTablero, TableroEtapas } from './TableroEtapas.js';
 import { AsientoCompacto, Balance, LibroDiario } from './Libro.js';
 import { Onboarding } from './Onboarding.js';
 import { Obligaciones, diasHasta, faltas, rotuloDePeriodo } from './Obligaciones.js';
@@ -144,7 +170,7 @@ import { EstadoVerifactuFactura, TarjetaVerifactu } from './Verifactu.js';
 import { AsistenteImportarDesde } from './ImportarDesde.js';
 import { EnviarFactura } from './EnviarFactura.js';
 import { FacturacionMes } from './FacturacionMes.js';
-import { AntiguedadCartera, BajoMinimo, EstadoCuentaContacto } from './Cartera.js';
+import { AntiguedadCartera, BajoMinimo, EstadoCuentaContacto, PrevisionCobros } from './Cartera.js';
 import { diasVencida } from './vencimiento.js';
 
 export interface ErpAppProps {
@@ -236,6 +262,8 @@ function ErpAppInterna({
   // inaceptable como vista por defecto — por eso arranca vacío.
   const [orden, setOrden] = useState<{ campo: string; asc: boolean } | null>(null);
   const [papelera, setPapelera] = useState(false);
+  // Un campo y su valor: «las facturas de Ana», «los productos de este almacén».
+  const [filtro, setFiltro] = useState<FiltroCampo>(SIN_FILTRO);
   // Cuenta las escrituras (alta, edición, borrado, importación): la lista
   // vuelve a pedir sus estadísticas cuando cambia, y no en cada búsqueda.
   const [revision, setRevision] = useState(0);
@@ -430,66 +458,47 @@ function ErpAppInterna({
   }, [catalogo, organizacion]);
 
   // --- Lista del modelo abierto -------------------------------------------
+  // La lista abierta AHORA, para los «Deshacer» que se pulsan segundos después de
+  // crear su aviso (lib/invalidar.ts): leerla del render del borrado recargaba otro
+  // modelo con los filtros de entonces.
+  const abierta: ListaAbierta<Modelo> = { modelo, busqueda, estado, orden, papelera, filtro };
+  const abiertaRef = useRef(abierta);
+  abiertaRef.current = abierta;
   const cargarLista = useCallback(
-    async (
-      m: Modelo,
-      q: string,
-      est: string,
-      ord: { campo: string; asc: boolean } | null,
-      pap: boolean,
-    ) => {
-      // El estado y el orden entran en la clave: sin ellos, filtrar u ordenar
-      // servía la lista cacheada sin filtrar ni ordenar, y parecería que el
-      // control no hace nada.
-      const clave = `${m.clave}|${q}|${est}|${ord ? `${ord.campo}:${ord.asc}` : ''}|${pap ? 'p' : ''}`;
+    async (l: ListaAbierta<Modelo> & { modelo: Modelo }) => {
+      const clave = claveDeLista(l);
+      // Una respuesta que llega tarde es de OTRA lista: se guarda, pero no se pinta.
+      const vigente = (): boolean => claveDeLista(abiertaRef.current) === clave;
       const guardada = cache.current.get(clave);
       // Si ya se vio, se pinta sin esperar y sin rueda: la petición sigue, pero
       // por detrás. Quien vuelve a una lista no debería ver un hueco.
       if (guardada) setPagina(guardada);
       else setCargandoLista(true);
       try {
-        const fresca = await api<Pagina>(
-          `${m.clave}${consulta({
-            q,
-            estado: est,
-            orden: ord?.campo,
-            dir: ord?.asc === true ? 'asc' : undefined,
-            papelera: pap ? '1' : undefined,
-          })}`,
-        );
+        const fresca = await api<Pagina>(`${l.modelo.clave}${consulta(parametrosDeLista(l))}`);
         cache.current.set(clave, fresca);
+        if (!vigente()) return;
         setPagina(fresca);
         setError('');
         setSinPermiso(false);
       } catch (err) {
+        if (!vigente()) return;
         // Con algo ya pintado, un fallo de red no borra la pantalla: se avisa y
         // se deja lo que había, que sigue siendo cierto hasta hace un momento.
         if (!guardada) setPagina(null);
         setSinPermiso(esSinPermiso(err));
         setError(esSinPermiso(err) ? '' : mensajeDeError(err, t));
       } finally {
-        setCargandoLista(false);
+        if (vigente()) setCargandoLista(false);
       }
     },
     [t],
   );
-
-  // La lista abierta AHORA, para los «Deshacer» que se pulsan segundos después de
-  // crear su aviso (lib/invalidar.ts): leerla del render del borrado recargaba otro
-  // modelo con los filtros de entonces.
-  const abiertaRef = useRef<ListaAbierta<Modelo>>({
-    modelo,
-    busqueda,
-    estado,
-    orden,
-    papelera,
-  });
-  abiertaRef.current = { modelo, busqueda, estado, orden, papelera };
   const invalidar = useCallback(
     (clave: string) => {
       setRevision((r) => r + 1);
       invalidarModelo(clave, cache.current, abiertaRef.current, (l) => {
-        void cargarLista(l.modelo, l.busqueda, l.estado, l.orden, l.papelera);
+        void cargarLista(l);
       });
     },
     [cargarLista],
@@ -503,19 +512,14 @@ function ErpAppInterna({
    * lista se acababa en cincuenta filas y no había forma de llegar a la 51 — en
    * un ERP eso son las facturas del mes pasado.
    */
-  const cargarMas = useCallback(async () => {
-    if (!modelo || !pagina?.siguiente || masCargando) return;
+  const cargarMas = useCallback(async (): Promise<Pagina | null> => {
+    const l = abiertaRef.current;
+    if (!l.modelo || !pagina?.siguiente || masCargando) return null;
+    const clave = claveDeLista(l);
     setMasCargando(true);
     try {
       const siguiente = await api<Pagina>(
-        `${modelo.clave}${consulta({
-          q: busqueda,
-          estado,
-          orden: orden?.campo,
-          dir: orden?.asc === true ? 'asc' : undefined,
-          papelera: papelera ? '1' : undefined,
-          cursor: pagina.siguiente,
-        })}`,
+        `${l.modelo.clave}${consulta({ ...parametrosDeLista(l), cursor: pagina.siguiente })}`,
       );
       const unida: Pagina = {
         registros: [...(pagina.registros ?? []), ...(siguiente.registros ?? [])],
@@ -524,28 +528,28 @@ function ErpAppInterna({
         etiquetas: { ...pagina.etiquetas, ...siguiente.etiquetas },
         ...(siguiente.siguiente === undefined ? {} : { siguiente: siguiente.siguiente }),
       };
-      cache.current.set(
-        `${modelo.clave}|${busqueda}|${estado}|${orden ? `${orden.campo}:${orden.asc}` : ''}|${papelera ? 'p' : ''}`,
-        unida,
-      );
+      cache.current.set(clave, unida);
+      if (claveDeLista(abiertaRef.current) !== clave) return null;
       setPagina(unida);
+      return unida;
     } catch (err) {
       setError(mensajeDeError(err, t));
+      return null;
     } finally {
       setMasCargando(false);
     }
-  }, [modelo, pagina, busqueda, estado, orden, papelera, masCargando, t]);
+  }, [pagina, masCargando, t]);
 
   useEffect(() => {
     if (!modelo) return;
     // Espera a que se deje de teclear: una lista por pulsación es una consulta
     // por pulsación contra la base de datos de la organización.
     const id = setTimeout(
-      () => void cargarLista(modelo, busqueda, estado, orden, papelera),
+      () => void cargarLista({ modelo, busqueda, estado, orden, papelera, filtro }),
       busqueda ? 220 : 0,
     );
     return () => clearTimeout(id);
-  }, [modelo, busqueda, estado, orden, papelera, cargarLista]);
+  }, [modelo, busqueda, estado, orden, papelera, filtro, cargarLista]);
 
   // Deep-link `?r=`: abre la ficha en cuanto la lista la trae. Hasta entonces se
   // esboza su panel; si la primera página no lo trae, se deja de esperar.
@@ -622,7 +626,7 @@ function ErpAppInterna({
 
   // Sin preguntar: para cuando ya se ha pasado por `dejarFicha`.
   const abrirModeloDirecto = useCallback(
-    (m: Modelo) => {
+    (m: Modelo, acotada: FiltroCampo = SIN_FILTRO) => {
       recordarModelo(m);
       setCajon(false);
       setVista('modelo');
@@ -634,11 +638,13 @@ function ErpAppInterna({
       setEstado('');
       setOrden(null);
       setPapelera(false);
+      setFiltro(acotada);
       setFicha(null);
       // Lo de ESTE modelo, o nada. Sin esta línea se quedaban en pantalla las filas
       // del modelo anterior mientras llegaba la nueva lista, pintadas con las
       // columnas del nuevo: una tabla de guiones que parecía un error de datos.
-      setPagina(cache.current.get(`${m.clave}||||`) ?? null);
+      const limpia = { busqueda: '', estado: '', orden: null, papelera: false };
+      setPagina(cache.current.get(claveDeLista({ modelo: m, ...limpia, filtro: acotada })) ?? null);
     },
     [recordarModelo],
   );
@@ -680,6 +686,24 @@ function ErpAppInterna({
     [modelos, dejarFicha, abrirModeloDirecto, aviso, t],
   );
 
+  // La fila de al lado en la lista de detrás, y con la misma pregunta que cerrar la ficha.
+  // Al final de lo cargado se trae la página siguiente: la lista sigue aunque no se vea.
+  const posicion =
+    ficha && ficha !== 'nueva' ? (pagina?.registros ?? []).findIndex((r) => r.id === ficha.id) : -1;
+  const vecina = (paso: 1 | -1): (() => void) | null => {
+    if (posicion < 0) return null;
+    const otra = pagina?.registros?.[posicion + paso];
+    if (otra) return () => dejarFicha(() => setFicha(otra));
+    if (paso < 0 || !pagina?.siguiente || masCargando) return null;
+    return () =>
+      dejarFicha(() => {
+        void cargarMas().then((p) => {
+          const r = p?.registros?.[posicion + 1];
+          if (r) setFicha(r);
+        });
+      });
+  };
+
   const activos = catalogo?.activos ?? null;
   const puedeCrear = useCallback(
     (clave: string) => {
@@ -691,6 +715,10 @@ function ErpAppInterna({
   const modulosVisibles = useMemo(
     () => (catalogo?.modulos ?? []).filter((m) => activos?.includes(m.clave) && puedeLeer(m.clave)),
     [catalogo, activos, puedeLeer],
+  );
+  const modelosVisibles = useMemo(
+    () => modulosVisibles.flatMap((m) => m.modelos),
+    [modulosVisibles],
   );
   // Las pantallas a las que lleva ⌘K: las mismas que enseña la barra lateral y con
   // las mismas condiciones, para que la paleta no ofrezca lo que el menú esconde.
@@ -715,6 +743,7 @@ function ErpAppInterna({
       vistas.push(
         { vista: 'libro', rotulo: t('nav.ledger') },
         { vista: 'balance', rotulo: t('nav.balance') },
+        { vista: 'resultados', rotulo: t('nav.results') },
       );
     }
     return vistas;
@@ -1094,6 +1123,7 @@ function ErpAppInterna({
                   cuenta={`${user.tenant}:${user.id}`}
                   revision={revision}
                   puedeEditarProductos={puedeAccion('productos', 'escribir')}
+                  verExistencias={puedeLeer('inventario') && (activos ?? []).includes('inventario')}
                   locale={locale}
                   t={t}
                   vendedor={user.name || user.email}
@@ -1127,6 +1157,8 @@ function ErpAppInterna({
                 <LibroDiario locale={locale} t={t} puedeCerrar={puedeCerrarPeriodo} />
               ) : vista === 'balance' ? (
                 <Balance locale={locale} t={t} />
+              ) : vista === 'resultados' ? (
+                <Resultados locale={locale} t={t} />
               ) : vista === 'tablero' && tablero ? (
                 <VistaTablero
                   tablero={tablero}
@@ -1192,6 +1224,9 @@ function ErpAppInterna({
                     onEstado={setEstado}
                     onOrden={setOrden}
                     onPapelera={setPapelera}
+                    filtro={filtro}
+                    onFiltro={setFiltro}
+                    persona={user}
                     onAbrir={(r) => dejarFicha(() => setFicha(r))}
                     onDuplicar={(r) =>
                       dejarFicha(() => {
@@ -1248,6 +1283,7 @@ function ErpAppInterna({
                   // Solo con los permisos ya leídos: mientras no se saben, `puedeLeer`
                   // dice que sí y la tarjeta pediría lo que el servicio va a negar.
                   verCartera={permisos !== null && puedeLeer('facturacion')}
+                  onAbrirRegistro={abrirRegistro}
                   t={t}
                 />
               )}
@@ -1270,6 +1306,11 @@ function ErpAppInterna({
                 facturae={organizacion?.pais === 'ES'}
                 requisitos={requisitos}
                 soloLectura={!puedeEscribir(modelo.modulo)}
+                pais={organizacion?.pais ?? ''}
+                modelos={modelosVisibles}
+                onAnterior={vecina(-1)}
+                onSiguiente={vecina(1)}
+                onVerTodos={(m, f) => dejarFicha(() => abrirModeloDirecto(m, f))}
                 onTareas={contarTareas}
                 onCambios={marcarFicha}
                 onCerrar={() => dejarFicha(() => setFicha(null))}
@@ -1319,7 +1360,7 @@ function ErpAppInterna({
                   setPanelIA(false);
                   setVista('tareas');
                 } else if (modelo) {
-                  void cargarLista(modelo, busqueda, estado, orden, papelera);
+                  void cargarLista({ ...abiertaRef.current, modelo });
                 }
               }}
               onGuardado={(tb) => {
@@ -1378,6 +1419,7 @@ function ErpAppInterna({
             }) => (
               <AltaRapida
                 abierto={altasRapidas.length === 0}
+                pais={organizacion?.pais ?? ''}
                 modelo={m}
                 semilla={datos}
                 etiquetas={rotulos}
@@ -1397,6 +1439,7 @@ function ErpAppInterna({
           <AltaRapida
             key={`${i}-${alta.modelo.clave}`}
             abierto={i === altasRapidas.length - 1}
+            pais={organizacion?.pais ?? ''}
             modelo={alta.modelo}
             semilla={alta.semilla}
             t={t}
@@ -1423,6 +1466,7 @@ export type Vista =
   | 'modelo'
   | 'libro'
   | 'balance'
+  | 'resultados'
   | 'obligaciones'
   | 'onboarding'
   | 'tablero'
@@ -1635,6 +1679,11 @@ function BarraLateral({
                 {t('nav.balance')}
               </Entrada>
             </li>
+            <li>
+              <Entrada activa={vista === 'resultados'} onClick={() => onVista('resultados')}>
+                {t('nav.results')}
+              </Entrada>
+            </li>
           </>
         ) : null}
       </ul>
@@ -1716,6 +1765,25 @@ function FiltroEstado({
   );
 }
 
+type ModoLista = 'tabla' | 'tarjetas' | 'tablero' | 'calendario';
+
+const MODOS_LISTA = {
+  tabla: { rotulo: 'list.viewTable', icono: 'table' },
+  tarjetas: { rotulo: 'list.viewCards', icono: 'grid' },
+  tablero: { rotulo: 'board.title', icono: 'chart' },
+  calendario: { rotulo: 'calendar.title', icono: 'calendar' },
+} as const;
+
+/** Las formas de ver la lista de ese modelo. La papelera, solo como lista. */
+function modosDe(modelo: Modelo, papelera: boolean): ModoLista[] {
+  return [
+    'tabla',
+    'tarjetas',
+    ...(conTablero(modelo) && !papelera ? (['tablero'] as const) : []),
+    ...(conCalendario(modelo) && !papelera ? (['calendario'] as const) : []),
+  ];
+}
+
 export function Lista({
   modelo,
   pagina,
@@ -1725,6 +1793,9 @@ export function Lista({
   estado,
   orden,
   papelera,
+  filtro = SIN_FILTRO,
+  onFiltro,
+  persona,
   sinPermiso = false,
   locale,
   onBuscar,
@@ -1749,6 +1820,11 @@ export function Lista({
   estado: string;
   orden: Orden | null;
   papelera: boolean;
+  /** El campo por el que se acota, y cómo cambiarlo. */
+  filtro?: FiltroCampo;
+  onFiltro?: (f: FiltroCampo) => void;
+  /** De quién son las vistas y las columnas guardadas; sin ella no se guardan. */
+  persona?: { id: string; tenant?: string | undefined };
   /** La lista contestó 403 `sin_permiso`: ni está vacía ni se puede crear nada. */
   sinPermiso?: boolean;
   locale: string;
@@ -1776,8 +1852,37 @@ export function Lista({
   const porClave = useMemo(() => new Map(modelo.campos.map((c) => [c.clave, c])), [modelo]);
   const registros = useMemo(() => pagina?.registros ?? [], [pagina]);
   const { confirmar: confirmarLote, dialogo: dialogoLote } = useConfirm();
-  const [vistaModo, setVistaModo] = useState<'tabla' | 'tarjetas'>('tabla');
+  const [vistaElegida, setVistaModo] = useState<ModoLista>('tabla');
+  // La forma elegida se arrastra de una lista a otra, pero el tablero y el calendario solo
+  // los tienen algunos modelos, y en la papelera no hay etapas que mover.
+  const modos = modosDe(modelo, papelera);
+  const vistaModo = modos.includes(vistaElegida) ? vistaElegida : 'tabla';
+  const enTabla = vistaModo === 'tabla' || vistaModo === 'tarjetas';
   const [stats, setStats] = useState<EstadisticasModelo | null>(null);
+  // Lo guardado de esta lista, en este dispositivo (lib/vistas.ts). `recuerdo` cuenta las
+  // veces que se ha guardado: es lo que hace releerlo.
+  const [recuerdo, setRecuerdo] = useState(0);
+  const guardadas = useMemo(() => {
+    const leer = (que: 'vistas' | 'columnas'): string | null =>
+      persona && recuerdo >= 0 ? leerRecuerdo(claveRecuerdo(que, persona, modelo.clave)) : null;
+    return { vistas: vistasDe(leer('vistas')), columnas: columnasGuardadas(leer('columnas')) };
+  }, [persona, modelo.clave, recuerdo]);
+  const columnas = useMemo(() => columnasVisibles(modelo, guardadas.columnas), [modelo, guardadas]);
+  const recordar = (que: 'vistas' | 'columnas', valor: readonly unknown[]): boolean => {
+    if (!persona) return false;
+    const ok = guardarRecuerdo(claveRecuerdo(que, persona, modelo.clave), valor);
+    if (ok) setRecuerdo((n) => n + 1);
+    return ok;
+  };
+  const [dialogoLista, setDialogoLista] = useState<'filtro' | 'vistas' | 'columnas' | null>(null);
+  const [recordando, setRecordando] = useState(false);
+  const acotada = estado !== '' || busqueda !== '' || papelera || filtro.campo !== '';
+  function restablecer(): void {
+    onEstado('');
+    onBuscar('');
+    onPapelera(false);
+    onFiltro?.(SIN_FILTRO);
+  }
 
   // Con la búsqueda y el estado de la lista: el recuento y la suma de la barra cuentan
   // lo que se ve. Antes sumaban el modelo entero, así que «Importe acumulado» bajo una
@@ -1785,7 +1890,12 @@ export function Lista({
   useEffect(() => {
     let montado = true;
     api<EstadisticasModelo>(
-      `${modelo.clave}/estadisticas${consulta({ q: busqueda || undefined, estado: estado || undefined })}`,
+      `${modelo.clave}/estadisticas${consulta({
+        q: busqueda || undefined,
+        estado: estado || undefined,
+        campo: filtro.campo || undefined,
+        valor: filtro.campo ? filtro.valor : undefined,
+      })}`,
     )
       .then((data) => {
         if (montado) setStats(data);
@@ -1796,7 +1906,7 @@ export function Lista({
     return () => {
       montado = false;
     };
-  }, [modelo.clave, revision, busqueda, estado]);
+  }, [modelo.clave, revision, busqueda, estado, filtro]);
 
   const colDinero = useMemo(
     () => modelo.campos.find((c) => c.tipo === 'dinero' && modelo.lista.includes(c.clave)),
@@ -1817,6 +1927,7 @@ export function Lista({
     () => marcadasVisibles(seleccionados, registros),
     [seleccionados, registros],
   );
+  const filasMarcadas = registros.filter((r) => marcadas.includes(r.id));
   const loteOfrece = accionesDeLote(papelera, (modelo.estados?.length ?? 0) > 0);
   // La barra de lote solo existe con selección marcada: su hook depende de ello.
   const { ref: barraLoteRef, queda: barraLoteQueda } = useScrollRestante<HTMLDivElement>(
@@ -1925,7 +2036,7 @@ export function Lista({
 
   const todosSeleccionados = registros.length > 0 && marcadas.length === registros.length;
   // La papelera vacía tiene su propio estado (vacio.ts).
-  const vacio = vacioDeLista({ papelera, estado, busqueda });
+  const vacio = vacioDeLista({ papelera, estado, busqueda, campo: filtro.campo });
 
   function toggleTodos(): void {
     if (marcadas.length === registros.length) {
@@ -1990,11 +2101,12 @@ export function Lista({
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="text-text sytue-h4">{modelo.etiqueta}</h1>
             <Badge tone="neutral">
-              {stats
+              {/* El servicio cuenta lo que no está en la papelera: ahí se dice lo que se ve. */}
+              {stats && !papelera
                 ? t('list.recordsLoaded', { count: stats.filtrados ?? stats.total })
                 : t('list.recordsLoaded', { count: registros.length })}
             </Badge>
-            {stats?.suma_dinero !== undefined && stats.suma_dinero > 0 ? (
+            {!papelera && stats?.suma_dinero !== undefined && stats.suma_dinero > 0 ? (
               <Badge tone="info">
                 {t('list.summaryTotal', {
                   amount: formatearDinero(stats.suma_dinero, locale),
@@ -2026,45 +2138,48 @@ export function Lista({
               onInput={(e) => onBuscar((e.target as HTMLInputElement).value)}
               placeholder={t('list.searchPlaceholder')}
               aria-label={t('list.searchPlaceholder')}
-              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle marco:border-border-subtle marco:bg-surface-raised w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full"
+              // `pointer-coarse:min-h-…`: con el dedo, 44 como «Descargar» y «Nuevo» a su
+              // lado (el suelo de los campos de Form.tsx); se quedaba en 32.
+              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle marco:border-border-subtle marco:bg-surface-raised w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full pointer-coarse:min-h-[max(44px,2.75rem)]"
             />
           </span>
 
           <div
             role="group"
             aria-label={t('list.viewOptions')}
-            class="border-border bg-surface-raised hidden rounded-md border p-0.5 sm:inline-flex"
+            // En el teléfono la tabla y las tarjetas son lo mismo: solo se elige si hay más.
+            class={cx(
+              'border-border bg-surface-raised rounded-md border p-0.5 sm:inline-flex',
+              modos.length > 2 ? 'inline-flex' : 'hidden',
+            )}
           >
-            <button
-              type="button"
-              onClick={() => setVistaModo('tabla')}
-              aria-pressed={vistaModo === 'tabla'}
-              title={t('list.viewTable')}
-              class={cx(
-                'sytue-focus-ring inline-flex min-h-[24px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
-                vistaModo === 'tabla'
-                  ? 'bg-selected text-text font-semibold shadow-xs'
-                  : 'text-text-muted hover:text-text',
-              )}
-            >
-              <Icon name="table" size={13} />
-              <span>{t('list.viewTable')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setVistaModo('tarjetas')}
-              aria-pressed={vistaModo === 'tarjetas'}
-              title={t('list.viewCards')}
-              class={cx(
-                'sytue-focus-ring inline-flex min-h-[24px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors',
-                vistaModo === 'tarjetas'
-                  ? 'bg-selected text-text font-semibold shadow-xs'
-                  : 'text-text-muted hover:text-text',
-              )}
-            >
-              <Icon name="grid" size={13} />
-              <span>{t('list.viewCards')}</span>
-            </button>
+            {modos.map((modo) => (
+              <button
+                key={modo}
+                type="button"
+                onClick={() => {
+                  setVistaModo(modo);
+                  // El lote es de las filas marcadas, y en estas dos formas no se marcan. El
+                  // tablero, además, ya enseña todas las etapas: acotarlo a una no dice nada.
+                  if (modo === 'tablero' || modo === 'calendario') setSeleccionados(new Set());
+                  if (modo === 'tablero') onEstado('');
+                }}
+                aria-pressed={vistaModo === modo}
+                title={t(MODOS_LISTA[modo].rotulo)}
+                class={cx(
+                  'sytue-focus-ring min-h-[24px] items-center gap-1 rounded px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[44px]',
+                  modo === 'tarjetas' ? 'hidden sm:inline-flex' : 'inline-flex justify-center',
+                  vistaModo === modo
+                    ? 'bg-selected text-text font-semibold shadow-xs'
+                    : 'text-text-muted hover:text-text',
+                )}
+              >
+                <Icon name={MODOS_LISTA[modo].icono} size={13} />
+                <span class={modos.length > 2 ? 'max-lg:sr-only' : ''}>
+                  {t(MODOS_LISTA[modo].rotulo)}
+                </span>
+              </button>
+            ))}
           </div>
 
           {/* En móvil solo el icono: «Exportar CSV» partía en dos líneas y
@@ -2078,10 +2193,7 @@ export function Lista({
               // En el orden de la lista: quien ordena por importe y exporta espera el
               // fichero en ese orden, no en el de alta.
               `/api/${modelo.clave}/export${consulta({
-                q: busqueda,
-                estado,
-                orden: orden?.campo,
-                dir: orden?.asc === true ? 'asc' : undefined,
+                ...parametrosDeLista({ busqueda, estado, orden, papelera: false, filtro }),
               })}`,
             )}
           >
@@ -2183,6 +2295,21 @@ export function Lista({
               {t('list.exportCsv')}
             </Button>
 
+            {modelo.clave === 'factura_venta' &&
+            !papelera &&
+            !soloLectura &&
+            reclamables(filasMarcadas).length > 0 ? (
+              <Button
+                variant="secondary"
+                size="xs"
+                aria-haspopup="dialog"
+                onClick={() => setRecordando(true)}
+              >
+                <Icon name="bell" size={12} class="mr-1" />
+                {t('remind.batch')}
+              </Button>
+            ) : null}
+
             {loteOfrece.accion === 'restaurar' ? (
               // Dentro de la papelera, la acción es DEVOLVER (lib/papelera.ts): tirar lo ya
               // tirado no hacía nada y su «Deshacer» sacaba de aquí lo que ya estaba.
@@ -2226,7 +2353,7 @@ export function Lista({
           aria-label={t('list.filterByStatus')}
           class="flex flex-wrap items-center gap-1 text-xs"
         >
-          {modelo.estados && modelo.estados.length > 0 ? (
+          {modelo.estados && modelo.estados.length > 0 && vistaModo !== 'tablero' ? (
             <>
               <span class="text-text-subtle mr-1">{t('list.filterByStatus')}:</span>
               <FiltroEstado activo={estado === ''} onClick={() => onEstado('')}>
@@ -2254,24 +2381,109 @@ export function Lista({
           </span>
         </div>
 
-        {estado !== '' || busqueda !== '' || papelera ? (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => {
-              onEstado('');
-              onBuscar('');
-              onPapelera(false);
-            }}
-            class="text-xs"
-          >
-            {t('action.resetView')}
-          </Button>
-        ) : null}
+        <div class="flex flex-wrap items-center gap-1">
+          <FiltroPuesto modelo={modelo} filtro={filtro} t={t} onFiltro={(f) => onFiltro?.(f)} />
+          {onFiltro ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-haspopup="dialog"
+              onClick={() => setDialogoLista('filtro')}
+            >
+              {t('list.filterByField')}
+            </Button>
+          ) : null}
+          {persona ? (
+            <>
+              <Button
+                size="xs"
+                variant="ghost"
+                aria-haspopup="dialog"
+                onClick={() => setDialogoLista('vistas')}
+              >
+                {t('views.title')}
+              </Button>
+              {vistaModo === 'calendario' ? null : (
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  aria-haspopup="dialog"
+                  onClick={() => setDialogoLista('columnas')}
+                >
+                  {t('columns.title')}
+                </Button>
+              )}
+            </>
+          ) : null}
+          {acotada ? (
+            <Button size="xs" variant="ghost" onClick={restablecer}>
+              {t('action.resetView')}
+            </Button>
+          ) : null}
+        </div>
       </div>
+      {dialogoLista === 'filtro' && onFiltro ? (
+        <DialogoFiltro
+          modelo={modelo}
+          filtro={filtro}
+          locale={locale}
+          t={t}
+          onCerrar={() => setDialogoLista(null)}
+          onFiltro={(f) => {
+            onFiltro(f);
+            setDialogoLista(null);
+          }}
+        />
+      ) : null}
+      {dialogoLista === 'vistas' ? (
+        <DialogoVistas
+          vistas={guardadas.vistas}
+          actual={{
+            q: busqueda,
+            estado,
+            orden: orden?.campo ?? '',
+            asc: orden?.asc ?? false,
+            filtro,
+          }}
+          t={t}
+          onCerrar={() => setDialogoLista(null)}
+          onAplicar={(guardada) => {
+            const v = vistaAplicable(guardada, modelo);
+            onPapelera(false);
+            onBuscar(v.q);
+            onEstado(v.estado);
+            onOrden(v.orden ? { campo: v.orden, asc: v.asc } : null);
+            onFiltro?.(v.filtro);
+            if (v.estado && vistaModo === 'tablero') setVistaModo('tabla');
+            setDialogoLista(null);
+          }}
+          onVistas={(vs) => recordar('vistas', vs)}
+        />
+      ) : null}
+      {dialogoLista === 'columnas' ? (
+        <DialogoColumnas
+          modelo={modelo}
+          visibles={columnas}
+          t={t}
+          onCerrar={() => setDialogoLista(null)}
+          onColumnas={(cs) => recordar('columnas', cs)}
+        />
+      ) : null}
+      {recordando ? (
+        <RecordatoriosLote
+          marcadas={filasMarcadas}
+          etiquetas={pagina?.etiquetas ?? {}}
+          locale={locale}
+          t={t}
+          onCerrar={(todas) => {
+            setRecordando(false);
+            if (todas) setSeleccionados(new Set());
+          }}
+        />
+      ) : null}
 
       {cargando && registros.length === 0 ? (
-        <EsqueletoLista columnas={modelo.lista.length} />
+        <EsqueletoLista columnas={columnas.length} />
       ) : sinPermiso ? (
         <EmptyState
           title={t('error.sinPermiso.titulo')}
@@ -2285,15 +2497,7 @@ export function Lista({
           icon={vacio.icono}
           action={
             vacio.accion === 'limpiar' ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  onEstado('');
-                  onBuscar('');
-                  onPapelera(false);
-                }}
-              >
+              <Button variant="secondary" size="sm" onClick={restablecer}>
                 {t('action.resetView')}
               </Button>
             ) : soloLectura ? undefined : (
@@ -2302,6 +2506,30 @@ export function Lista({
               </Button>
             )
           }
+        />
+      ) : vistaModo === 'tablero' ? (
+        <TableroEtapas
+          modelo={modelo}
+          acotado={{
+            ...parametrosDeLista({ busqueda, estado: '', orden, papelera: false, filtro }),
+          }}
+          porEstado={stats?.por_estado}
+          columnas={columnas}
+          soloLectura={soloLectura}
+          revision={revision}
+          locale={locale}
+          t={t}
+          onAbrir={onAbrir}
+          onMovido={() => onInvalidar(modelo.clave)}
+        />
+      ) : vistaModo === 'calendario' ? (
+        <CalendarioRegistros
+          modelo={modelo}
+          acotado={parametrosDeLista({ busqueda, estado, orden: null, papelera: false, filtro })}
+          revision={revision}
+          locale={locale}
+          t={t}
+          onAbrir={onAbrir}
         />
       ) : vistaModo === 'tarjetas' ? (
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -2340,7 +2568,7 @@ export function Lista({
                 </div>
                 <h3 class="text-text mb-2 text-sm font-semibold">{nombreDe(r)}</h3>
                 <div class="text-text-muted mb-4 space-y-1 text-xs">
-                  {modelo.lista
+                  {columnas
                     .filter((col) => col !== 'ref' && col !== 'estado')
                     .slice(0, 3)
                     .map((col) => {
@@ -2417,10 +2645,14 @@ export function Lista({
                       class="border-border text-primary cursor-pointer rounded"
                     />
                   </th>
-                  {modelo.lista.map((col) => {
+                  {columnas.map((col) => {
                     const campo = porClave.get(col);
                     const rotulo =
-                      col === 'ref' ? '#' : col === 'estado' ? '' : (campo?.etiqueta ?? col);
+                      col === 'ref'
+                        ? '#'
+                        : col === 'estado'
+                          ? t('list.status')
+                          : (campo?.etiqueta ?? col);
                     const activa = orden?.campo === col;
                     return (
                       <th
@@ -2491,7 +2723,7 @@ export function Lista({
                           class="border-border text-primary cursor-pointer rounded"
                         />
                       </td>
-                      {modelo.lista.map((col) => {
+                      {columnas.map((col) => {
                         if (col === 'ref') {
                           return (
                             <td
@@ -2600,7 +2832,7 @@ export function Lista({
                       <InsigniaVencida r={r} t={t} />
                     </span>
                     <span class="text-text-muted mt-1 flex flex-wrap gap-x-3 text-xs">
-                      {modelo.lista
+                      {columnas
                         .filter((col) => col !== 'estado' && col !== 'ref')
                         .map((col) => porClave.get(col))
                         .filter((campo): campo is Campo => campo !== undefined)
@@ -2627,7 +2859,7 @@ export function Lista({
         </>
       )}
 
-      {registros.length > 0 ? (
+      {registros.length > 0 && enTabla ? (
         <footer class="mt-4 flex items-center gap-3">
           <span class="text-text-subtle text-xs">
             {t('list.showing', { n: String(registros.length) })}
@@ -2657,31 +2889,6 @@ export function InsigniaVencida({ r, t }: { r: Registro; t: Traducir }): JSX.Ele
   ) : null;
 }
 
-function tonoDeEstado(estado?: string): 'success' | 'info' | 'danger' | 'neutral' {
-  switch (estado) {
-    case 'pagado':
-    case 'hecho':
-    case 'ganada':
-    case 'aceptado':
-    case 'entregado':
-    case 'aprobado':
-    case 'contratado':
-      return 'success';
-    case 'confirmado':
-    case 'en_curso':
-    case 'activa':
-    case 'publicado':
-      return 'info';
-    case 'cancelado':
-    case 'rechazado':
-    case 'perdida':
-    case 'anulado':
-      return 'danger';
-    default:
-      return 'neutral';
-  }
-}
-
 // ---------------------------------------------------------------------------
 
 /**
@@ -2709,6 +2916,11 @@ export function Ficha({
   facturae,
   requisitos,
   soloLectura,
+  pais = '',
+  modelos = [],
+  onAnterior,
+  onSiguiente,
+  onVerTodos,
   onTareas,
   t,
 }: {
@@ -2730,6 +2942,15 @@ export function Ficha({
   /** Lo que tiene que llevar una factura válida, para los documentos con factura. */
   requisitos: RequisitosFactura | null;
   soloLectura: boolean;
+  /** El país de la organización: con qué prefijo puede estar guardado un NIF. */
+  pais?: string;
+  /** Los modelos que esta persona puede abrir, para lo que apunta a este registro. */
+  modelos?: readonly Modelo[];
+  /** La fila de al lado en la lista de detrás. Nulo: no hay. Sin dar: no viene de una lista. */
+  onAnterior?: (() => void) | null;
+  onSiguiente?: (() => void) | null;
+  /** La lista de otro modelo acotada a lo de este registro. */
+  onVerTodos?: (modelo: Modelo, filtro: FiltroCampo) => void;
   /** Algo cambió en las tareas (el contador de la barra lateral). */
   onTareas: () => void;
   onGuardado: () => void;
@@ -2807,6 +3028,44 @@ export function Ficha({
     }
   }
 
+  /**
+   * La rectificativa de una factura emitida: el servicio deja un BORRADOR con las cifras en
+   * negativo, y se enseña para revisarlo. Ni se confirma, ni se asienta, ni se registra.
+   */
+  async function rectificar(): Promise<void> {
+    if (!registro || guardando) return;
+    setGuardando(true);
+    setFallo('');
+    try {
+      const ref = registro.ref || nombreDe(registro);
+      const ya = await api<Pagina>(
+        `factura_venta${consulta({ campo: 'rectifica', valor: registro.id, limite: 5 })}`,
+      );
+      const otras = (ya.registros ?? []).map((r) => r.ref || nombreDe(r));
+      const si = await confirmar({
+        titulo: t('rectify.action'),
+        mensaje: [
+          ...(otras.length > 0 ? [t('rectify.already', { list: otras.join(', ') })] : []),
+          t('rectify.confirm', { ref }),
+        ].join(' '),
+        confirmLabel: t('rectify.create'),
+        ...(otras.length > 0 ? { tone: 'danger' as const } : {}),
+      });
+      if (!si) return;
+      const r = await api<Registro>(`factura_venta/${registro.id}/rectificar`, {
+        method: 'POST',
+        body: JSON.stringify({ fecha: hoyISO() }),
+      });
+      aviso2.notify({ tone: 'success', title: t('rectify.created') });
+      onInvalidar(modelo.clave);
+      onConvertido(r);
+    } catch (err) {
+      setFallo(mensajeDeError(err, t));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
   async function cambiarEstadoFicha(nuevoEstado: string): Promise<void> {
     if (!registro) return;
     setGuardando(true);
@@ -2855,13 +3114,21 @@ export function Ficha({
   // guardar. Con otra capa delante (un diálogo) la tecla es suya.
   useEffect(() => {
     const alPulsar = (ev: KeyboardEvent): void => {
-      if (accionDeTecla(ev) !== 'guardar' || haySuperposicionAbierta()) return;
-      ev.preventDefault();
-      if (!soloLectura && !enPapelera) panel.current?.requestSubmit();
+      const accion = accionDeTecla(ev);
+      if (haySuperposicionAbierta()) return;
+      if (accion === 'guardar') {
+        ev.preventDefault();
+        if (!soloLectura && !enPapelera) panel.current?.requestSubmit();
+      } else if (accion === 'anterior' || accion === 'siguiente') {
+        // Alt+↓ es, en un desplegable, abrirlo: ahí la tecla sigue siendo suya.
+        if (ev.target instanceof HTMLSelectElement) return;
+        ev.preventDefault();
+        (accion === 'anterior' ? onAnterior : onSiguiente)?.();
+      }
     };
     window.addEventListener('keydown', alPulsar);
     return () => window.removeEventListener('keydown', alPulsar);
-  }, [soloLectura, enPapelera]);
+  }, [soloLectura, enPapelera, onAnterior, onSiguiente]);
 
   // El foco entra en el panel al abrirlo: sin esto, el teclado se queda en la
   // lista de detrás y Tab recorre lo que no se está mirando. Se busca el primer
@@ -3168,6 +3435,22 @@ export function Ficha({
               {t(modelo.clave === 'presupuesto' ? 'sales.createOrder' : 'sales.createInvoice')}
             </Button>
           ) : null}
+          {registro &&
+          modelo.clave === 'factura_venta' &&
+          !soloLectura &&
+          !enPapelera &&
+          altas?.puedeCrear('factura_venta') &&
+          ['confirmado', 'pagado'].includes(estadoActual) ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              disabled={guardando}
+              onClick={() => void rectificar()}
+            >
+              {t('rectify.action')}
+            </Button>
+          ) : null}
           {registro && modelo.cobro && facturae ? (
             <p class="text-text-muted order-last basis-full text-xs">
               {t('sales.facturaeHint')}{' '}
@@ -3193,6 +3476,30 @@ export function Ficha({
               <Icon name="ai" size={14} />
             </Button>
           )}
+          {onAnterior !== undefined && onSiguiente !== undefined && registro ? (
+            <span class="flex">
+              <IconButton
+                size="sm"
+                label={t('form.previous')}
+                showTitle
+                aria-keyshortcuts="Alt+ArrowUp"
+                disabled={!onAnterior}
+                onClick={() => onAnterior?.()}
+              >
+                <Icon name="chevronUp" size={16} />
+              </IconButton>
+              <IconButton
+                size="sm"
+                label={t('form.next')}
+                showTitle
+                aria-keyshortcuts="Alt+ArrowDown"
+                disabled={!onSiguiente}
+                onClick={() => onSiguiente?.()}
+              >
+                <Icon name="chevronDown" size={16} />
+              </IconButton>
+            </span>
+          ) : null}
           <Button variant="ghost" size="sm" onClick={onCerrar} type="button">
             {t('action.close')}
           </Button>
@@ -3232,7 +3539,9 @@ export function Ficha({
                         loading={guardando}
                         onClick={() => void cambiarEstadoFicha(siguiente.valor)}
                       >
-                        {siguiente.etiqueta}
+                        {/* Un verbo: «Confirmado» a secas, en primario junto a «Etapa:
+                            Borrador», se leía como el estado actual. */}
+                        {t('form.moveTo', { state: siguiente.etiqueta })}
                       </Button>
                     ) : null}
 
@@ -3245,7 +3554,7 @@ export function Ficha({
                         onClick={() => void cambiarEstadoFicha('cancelado')}
                         class="text-text-muted hover:text-danger"
                       >
-                        {canceladoOp.etiqueta}
+                        {t('form.moveTo', { state: canceladoOp.etiqueta })}
                       </Button>
                     ) : null}
                   </>
@@ -3313,6 +3622,16 @@ export function Ficha({
         ) : null}
 
         <div class="flex-1 space-y-3">
+          {!registro && modelo.clave === 'contacto' && onAbrirRegistro ? (
+            <AvisoDuplicado
+              nif={valores['nif'] ?? ''}
+              correo={valores['correo'] ?? ''}
+              pais={pais}
+              t={t}
+              accion="action.open"
+              onElegir={(r) => onAbrirRegistro(r.modelo, r.id)}
+            />
+          ) : null}
           {modelo.campos
             .filter((c) => !['tpv_huella', 'tpv_operacion'].includes(c.clave))
             .map((campo) => (
@@ -3410,6 +3729,16 @@ export function Ficha({
             t={t}
             etiquetaEstado={etiquetaEstado ?? ((_m, e) => e)}
             {...(onAbrirRegistro ? { onAbrir: onAbrirRegistro } : {})}
+          />
+        ) : null}
+
+        {registro && !enPapelera && onAbrirRegistro && onVerTodos ? (
+          <Relacionados
+            registro={registro}
+            modelos={modelos}
+            t={t}
+            onAbrir={onAbrirRegistro}
+            onVerTodos={onVerTodos}
           />
         ) : null}
 
@@ -3516,159 +3845,6 @@ export function Ficha({
   );
 }
 
-/**
- * Un campo. El control sale del TIPO declarado, no de código por módulo, y en
- * cuanto se puede es el nativo del navegador: `<input type="date">` trae el
- * calendario, el teclado correcto en el móvil y la accesibilidad hecha. Ninguna
- * biblioteca de selectores hace eso mejor en cinco idiomas.
- */
-function CampoDeFormulario({
-  prefijo = 'campo',
-  campo,
-  valor,
-  etiquetas,
-  error,
-  onCambio,
-  t,
-}: {
-  prefijo?: string;
-  campo: Campo;
-  valor: string;
-  etiquetas: Record<string, string>;
-  /** Lo que el servicio (o la comprobación previa) dice de ESTE campo. */
-  error?: string | undefined;
-  /** `rotulo` solo llega desde el selector de relaciones. */
-  onCambio: (v: string, rotulo?: string) => void;
-  t: Traducir;
-}): JSX.Element {
-  const id = `${prefijo}-${campo.clave}`;
-  const comun =
-    'sytue-focus-ring border-border bg-bg text-text w-full rounded-md border px-3 py-2 text-sm';
-
-  const control = (): JSX.Element => {
-    switch (campo.tipo) {
-      case 'texto_largo':
-        return (
-          <textarea
-            id={id}
-            rows={3}
-            value={valor}
-            required={campo.requerido}
-            onInput={(e) => onCambio((e.target as HTMLTextAreaElement).value)}
-            class={comun}
-          />
-        );
-      case 'seleccion':
-        return (
-          <select
-            id={id}
-            value={valor}
-            required={campo.requerido}
-            onChange={(e) => onCambio((e.target as HTMLSelectElement).value)}
-            class={comun}
-          >
-            <option value="" />
-            {campo.opciones?.map((o) => (
-              <option key={o.valor} value={o.valor}>
-                {o.etiqueta}
-              </option>
-            ))}
-          </select>
-        );
-      case 'booleano':
-        return (
-          <Checkbox
-            id={id}
-            checked={valor === 'true'}
-            onChange={(e) => onCambio(String((e.target as HTMLInputElement).checked))}
-            class="size-4 rounded"
-          />
-        );
-      case 'relacion':
-        // Una relación se ELIGE, no se teclea: el valor es un identificador y
-        // nadie lo acierta escribiendo. El selector busca contra el modelo
-        // apuntado, así que no hay que traerse el catálogo de clientes entero
-        // para poder elegir uno.
-        return (
-          <SelectorRelacion
-            id={id}
-            modelo={campo.modelo ?? ''}
-            valor={valor}
-            etiqueta={etiquetas[valor] ?? ''}
-            requerido={campo.requerido ?? false}
-            onCambio={onCambio}
-            t={t}
-          />
-        );
-      default:
-        return (
-          <input
-            id={id}
-            {...({ type: tipoDeInput(campo.tipo) } as InputHTMLAttributes<HTMLInputElement>)}
-            inputMode={campo.tipo === 'dinero' ? 'decimal' : undefined}
-            step={campo.tipo === 'dinero' ? '0.01' : undefined}
-            value={valor}
-            required={campo.requerido}
-            onInput={(e) => onCambio((e.target as HTMLInputElement).value)}
-            class={comun}
-          />
-        );
-    }
-  };
-
-  return (
-    <div>
-      <label for={id} class="text-text-muted mb-1 block text-xs font-medium">
-        {campo.etiqueta}
-        {campo.requerido ? (
-          // `title` y `aria-label` sobre el asterisco: sin ellos un lector de
-          // pantalla anuncia «Cliente» a secas —o «Cliente asterisco»— y quien
-          // no ve el color no sabe que el campo es obligatorio hasta que el
-          // formulario se niega a enviarse.
-          <span
-            class="text-danger-text ml-0.5"
-            title={t('form.required')}
-            aria-label={t('form.required')}
-          >
-            *
-          </span>
-        ) : null}
-      </label>
-      {control()}
-      {error ? (
-        // `role="alert"` para que un lector de pantalla lo anuncie al aparecer:
-        // el color rojo no lo oye nadie.
-        <p id={`${id}-error`} role="alert" class="text-danger-text mt-1 text-xs">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-function tipoDeInput(
-  tipo: Campo['tipo'],
-): 'date' | 'datetime-local' | 'email' | 'tel' | 'url' | 'number' | 'text' {
-  switch (tipo) {
-    case 'fecha':
-      return 'date';
-    case 'fechahora':
-      return 'datetime-local';
-    case 'correo':
-      return 'email';
-    case 'telefono':
-      return 'tel';
-    case 'url':
-      return 'url';
-    case 'entero':
-    case 'decimal':
-    case 'dinero':
-      return 'number';
-    default:
-      return 'text';
-  }
-}
-
 /** Del registro a los textos que edita el formulario. */
 function valoresIniciales(modelo: Modelo, registro: Registro | null): Record<string, string> {
   const out: Record<string, string> = {};
@@ -3681,8 +3857,7 @@ function valoresIniciales(modelo: Modelo, registro: Registro | null): Record<str
     if (campo.tipo === 'dinero' && typeof v === 'number') {
       out[campo.clave] = deCentimos(v);
     } else if (campo.tipo === 'fechahora' && typeof v === 'string') {
-      // `datetime-local` no admite la zona: se recorta a minutos locales.
-      out[campo.clave] = v.slice(0, 16);
+      out[campo.clave] = aFechaHoraLocal(v);
     } else {
       out[campo.clave] = String(v);
     }
@@ -3690,41 +3865,13 @@ function valoresIniciales(modelo: Modelo, registro: Registro | null): Record<str
   return out;
 }
 
-/**
- * De los textos del formulario al cuerpo que espera el servicio.
- *
- * Los importes salen en CÉNTIMOS enteros y los decimales como cadena: es el
- * mismo contrato que aplica el servicio, y respetarlo aquí evita que el
- * navegador sea el sitio donde se pierde el céntimo.
- */
+/** De los textos del formulario al cuerpo que espera el servicio (`valorDeCampo`). */
 function aCuerpo(modelo: Modelo, valores: Record<string, string>): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   for (const campo of modelo.campos) {
     if (['tpv_operacion', 'tpv_huella'].includes(campo.clave)) continue;
-    const bruto = (valores[campo.clave] ?? '').trim();
-    if (bruto === '') continue;
-    switch (campo.tipo) {
-      case 'dinero': {
-        const c = aCentimos(bruto);
-        if (c !== null) data[campo.clave] = c;
-        break;
-      }
-      case 'entero':
-        data[campo.clave] = Number.parseInt(bruto, 10);
-        break;
-      case 'decimal':
-        data[campo.clave] = bruto.replace(',', '.');
-        break;
-      case 'booleano':
-        data[campo.clave] = bruto === 'true';
-        break;
-      case 'fechahora':
-        // El servicio quiere RFC3339; `datetime-local` da hora local sin zona.
-        data[campo.clave] = new Date(bruto).toISOString();
-        break;
-      default:
-        data[campo.clave] = bruto;
-    }
+    const valor = valorDeCampo(campo, valores[campo.clave] ?? '');
+    if (valor !== null) data[campo.clave] = valor;
   }
   return data;
 }
@@ -3997,6 +4144,7 @@ export function Bienvenida({
   tareas,
   verObligaciones,
   verCartera,
+  onAbrirRegistro,
   t,
 }: {
   modulos: Modulo[];
@@ -4023,6 +4171,8 @@ export function Bienvenida({
    * tarjeta solo servía para un 403 en la portada (el barrido móvil lo marcaba en prod).
    */
   verCartera: boolean;
+  /** Abre una factura desde su tramo de antigüedad. */
+  onAbrirRegistro?: (modelo: string, id: string) => void;
   t: Traducir;
 }): JSX.Element {
   const atajoPaleta = useAtajo('Ctrl K');
@@ -4142,6 +4292,8 @@ export function Bienvenida({
   const conInventario = modeloActivo('producto') && modeloActivo('existencia');
   const conCartera = conFacturasVenta && verCartera;
   const modeloProducto = todosLosModelos.find((m) => m.clave === 'producto');
+  const ventas = todosLosModelos.find((m) => m.clave === 'factura_venta');
+  const compras = todosLosModelos.find((m) => m.clave === 'factura_compra');
   const modelosRecientes = useMemo(
     () =>
       recientes
@@ -4446,6 +4598,7 @@ export function Bienvenida({
               t={t}
               conPagos={modeloActivo('factura_compra')}
               class={cx('min-w-0', conInventario ? 'sm:col-span-2' : 'sm:col-span-3')}
+              {...(onAbrirRegistro ? { modelos: todosLosModelos, onAbrir: onAbrirRegistro } : {})}
             />
           ) : null}
           {conInventario ? (
@@ -4453,6 +4606,15 @@ export function Bienvenida({
               t={t}
               class={cx('min-w-0', conCartera ? '' : 'sm:col-span-3')}
               {...(modeloProducto ? { onVerProductos: () => onAbrirModelo(modeloProducto) } : {})}
+            />
+          ) : null}
+          {conCartera && ventas ? (
+            <PrevisionCobros
+              locale={locale}
+              t={t}
+              ventas={ventas}
+              compras={modeloActivo('factura_compra') ? compras : undefined}
+              class="min-w-0 sm:col-span-3"
             />
           ) : null}
         </div>
@@ -4503,7 +4665,7 @@ export function Bienvenida({
         {/* Obligaciones no se enciende ni se apaga: tras el asistente está siempre,
             porque son plazos con Hacienda y la Seguridad Social, no una preferencia. */}
         {organizacion && verObligaciones ? (
-          <Card class="border-border bg-surface flex flex-col gap-3 p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <Card class="flex flex-col gap-3 p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <h3 class="text-text text-sm font-semibold">{t('nav.obligations')}</h3>
@@ -4535,9 +4697,10 @@ export function Bienvenida({
                     key={m.clave}
                     class={cx(
                       'flex flex-col justify-between p-4 transition-colors',
-                      encendido
-                        ? 'border-border bg-surface shadow-xs'
-                        : 'border-border-subtle bg-bg-subtle/50 opacity-80',
+                      // Encendida o apagada, la tarjeta es la de la casa (papel y filete
+                      // suave): lo apagado se dice con la opacidad y la insignia. Fyne,
+                      // `tarjeta()` de bienvenida.go.
+                      encendido ? 'shadow-xs' : 'opacity-80',
                     )}
                   >
                     <div>
@@ -4608,11 +4771,14 @@ function AltaRapida({
   modelo,
   semilla,
   etiquetas,
+  pais,
   t,
   onCerrar,
   onCreado,
 }: {
   abierto: boolean;
+  /** El de la organización, para reconocer un NIF con o sin prefijo. */
+  pais: string;
   modelo: Modelo;
   semilla?: Registro['data'] | undefined;
   etiquetas?: Record<string, string> | undefined;
@@ -4703,6 +4869,16 @@ function AltaRapida({
           </p>
         ) : null}
         <fieldset disabled={busy} class="space-y-3">
+          {modelo.clave === 'contacto' ? (
+            <AvisoDuplicado
+              nif={valores['nif'] ?? ''}
+              correo={valores['correo'] ?? ''}
+              pais={pais}
+              t={t}
+              accion="dup.use"
+              onElegir={onCreado}
+            />
+          ) : null}
           {modelo.campos
             .filter((c) => !['externo_id', 'tpv_huella', 'tpv_operacion'].includes(c.clave))
             .map((campo) => (

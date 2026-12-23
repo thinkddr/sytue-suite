@@ -35,6 +35,7 @@ import {
   type Vacation,
 } from '../client/mailApi.js';
 import { useCorreoEnBoveda, usePrivateMailApi } from '../client/privateMailApi.js';
+import type { Densidad } from '../client/enElDispositivo.js';
 import type { MailMessageKey, T } from '../i18n/index.js';
 import { estadoVacaciones, type Status } from './VacationModal.js';
 
@@ -54,7 +55,7 @@ export type AjusteMail =
  * Filas que se ajustan en la propia página (un selector, una lista), sin diálogo
  * que abrir: no pasan por `onOpen`.
  */
-type AjusteEnLinea = 'auto-advance' | 'swipe-right' | 'swipe-left' | 'trusted-senders';
+type AjusteEnLinea = 'density' | 'auto-advance' | 'swipe-right' | 'swipe-left' | 'trusted-senders';
 
 /** El rótulo de cada opción de auto-avance y de gesto. */
 const ROTULO_AVANCE = {
@@ -89,6 +90,9 @@ interface Props {
   /** Remitentes cuyas imágenes se enseñan sin preguntar; null mientras no se ha leído. */
   confiados?: readonly string[] | null;
   onDejarDeConfiar?: (direccion: string) => void;
+  /** Lo apretada que va la lista, en este dispositivo. */
+  densidad?: Densidad;
+  onDensidadChange?: (densidad: Densidad) => void;
   onOpen: (ajuste: AjusteMail) => void;
 }
 
@@ -116,6 +120,8 @@ export function MailSettings({
   onLecturaChange,
   confiados = null,
   onDejarDeConfiar,
+  densidad = 'comoda',
+  onDensidadChange,
   onOpen,
 }: Props): JSX.Element {
   // Se guarda la configuración y no la frase: la frase depende del idioma y del día,
@@ -161,9 +167,11 @@ export function MailSettings({
     rotulo: Record<ReadingPrefs[K], MailMessageKey>,
   ): JSX.Element {
     return (
+      // `w-auto min-w-56`: mide su opción más larga y no baja de 14rem. Con `w-56` fijo,
+      // «Abrir la siguiente (más antigua)» se cortaba en «…» con la fila medio vacía.
       <Select
         size="md"
-        class="w-56 max-w-full"
+        class="w-auto max-w-full min-w-56"
         aria-label={t(titulo)}
         value={lectura ? lectura[clave] : ''}
         disabled={!lectura || !onLecturaChange}
@@ -269,6 +277,28 @@ export function MailSettings({
     {
       titulo: 'settings.readingTitle',
       filas: [
+        {
+          ajuste: 'density',
+          titulo: 'settings.densityTitle',
+          descripcion: 'settings.densityDescription',
+          // De este dispositivo siempre, también sin la bóveda: depende de su pantalla.
+          estado: { tone: 'neutral', label: t('settings.onThisDevice'), detail: '' },
+          control: (
+            <Select
+              size="md"
+              class="w-auto max-w-full min-w-56"
+              aria-label={t('settings.densityTitle')}
+              value={densidad}
+              disabled={!onDensidadChange}
+              onChange={(e: Event) =>
+                onDensidadChange?.((e.currentTarget as HTMLSelectElement).value as Densidad)
+              }
+            >
+              <option value="comoda">{t('settings.densityComfortable')}</option>
+              <option value="compacta">{t('settings.densityCompact')}</option>
+            </Select>
+          ),
+        },
         {
           ajuste: 'auto-advance',
           titulo: 'settings.autoAdvanceTitle',

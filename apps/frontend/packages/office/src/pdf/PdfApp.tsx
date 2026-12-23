@@ -26,19 +26,48 @@
  * asistente) sale apagado con su motivo, y firmar es el diálogo del dispositivo.
  */
 import { createPortal } from 'preact';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import { appUrl, driveFolderUrl } from '@sytue/config';
 import { docsT, type DocsKey } from '../i18n';
 // Alias: en este fichero `r` ya nombra la respuesta de varias llamadas al API.
 import { r as ruta } from '../lib/rutas';
 import { descargarBlob, nombreDePagina, paginaComoImagen } from './imagenes';
-import type { Locale } from '@sytue/i18n';
+import { documentLocale, type Locale } from '@sytue/i18n';
+import { SE_ENSENAN, destinosEnOrden } from './destinos';
+import { comoSeEscribe, destinoEscrito } from './enlaces';
+import { cuadrosDeSeleccion, huecoDeTexto, type Cuadro } from './seleccionTexto';
+import { bastan, escalaDe, mide, pulsar, vaPorPuntos, type Punto } from './porPuntos';
+import { DibujoPorPuntos } from './DibujoPorPuntos';
 import {
+  densidadDe,
+  ESCALA_EN_PAPEL,
+  escalaDeLoDibujado,
+  escalaQueFalta,
+  letrasDe,
+  PIXEL_EN_PAPEL,
+  pixelEnPuntos,
+  TOPE_PINTADAS_EN_PAPEL,
+} from './mapa';
+import { guardarCasilla } from './cajaMovil';
+import { ComentariosEnPagina, type ComentarioDePagina } from './ComentariosEnPagina';
+import { conIdsDe } from './CopiaDePagina';
+import { VistaComparada, type Comparado } from './VistaComparada';
+import { rectEnPDF, type CambioDeComentario } from './comentarios';
+import { anadirMarcas, type MarcaCensura } from './censurarBusqueda';
+import {
+  api,
   firmas,
   pendienteDe,
   quienFirma,
   aPDF,
-  textoParaLeer,
   lineasDeTexto,
   resumenDeComentarios,
   textoDelPdf,
@@ -48,10 +77,17 @@ import {
   invalidaFirmas,
   imagenIlegibleAlCensurar,
   rectEnSVG,
+  puedeAnotar,
+  puedeModificar,
   puedeImprimir,
   rangosQueFaltan,
   type AnotacionNueva,
+  type DestinoConNombre,
+  type SitioDeDestino,
+  type ZonaDeArticulo,
+  type Campo,
   type Enlace,
+  type Multimedia,
   type Contenido,
   type Fragmento,
   type Pagina,
@@ -68,16 +104,119 @@ import {
   preguntarEnEditor,
   ShortcutsModal,
 } from '@sytue/ui';
+import { FranjaDeArticulos, useArticulos, ZonasDeArticulo, type EnArticulos } from './Articulos';
+import { enMedio } from './anclaZoom';
 import { accionDeTecla, gruposDeAtajos } from './atajos';
-import { mensajeDeError } from './errores';
+import { avisosDelCambio, mensajeDeError } from './errores';
 import { leerBase64 } from '../lib/base64';
 import { textosDeLTV } from './verificacion';
 import { BarraHerramientas, type Herramienta, type NoDisponible } from './Barra';
-import { PanelLateral, Dialogos, type Dialogo, type PanelActivo } from './Paneles';
+import {
+  PanelLateral,
+  Dialogos,
+  MAX_ADJUNTO_BYTES,
+  problemaDeCampo,
+  type Dialogo,
+  type PanelActivo,
+} from './Paneles';
 import { FuenteContext, fuenteDelServidor, type FuentePdf } from './fuente';
+import {
+  codigoNuevo,
+  formatoNuevo,
+  losQueNoEstaban,
+  opcionesEscritas,
+  type CambioDeCampo,
+  type CampoDuplicado,
+  type CampoElegido,
+} from './campos';
+import { textoDelAhorro } from './EspacioDelDocumento';
+import { CamposAEditar, type EdicionDeCampos } from './CamposAEditar';
+import { ImagenesEnPagina } from './ImagenesEnPagina';
+import { useAccesibilidad, useDe, type Accesibilidad } from './accesibilidad';
+import { EtiquetasEnPagina, IrALaEtiqueta } from './EtiquetasEnPagina';
+import {
+  FranjaDeMultimedia,
+  MultimediaAEditar,
+  useEdicionDeMultimedia,
+  type EdicionDeMultimedia,
+} from './MultimediaAEditar';
+import { MultimediaEnPagina, type SacarMultimedia } from './MultimediaEnPagina';
+import { TextosEnPagina } from './TextosEnPagina';
+import { FranjaDeTintas, TintasDeLaHoja } from './TintasEnPagina';
+import { SIN_TINTAS } from './vistaEnTintas';
+import { useTextos, type Textos } from './textosDePagina';
+import { TIPOS_DE_IMAGEN, TOPE_DE_FORMAS, useObjetos, type Objetos } from './objetosDePagina';
+import { ObjetosEnPagina } from './ObjetosEnPagina';
+import { CamposEnPagina, camposPorPagina, type CampoEnSitio } from './CamposEnPagina';
+import type { Zona } from './censurarBusqueda';
+import type { RepasoEnPantalla } from './PanelDeRepaso';
+import { pasada, RastroDeGoma } from './goma';
+import {
+  anotacionDeMarca,
+  COLOR_DE_MARCA,
+  esMarca,
+  PreviaDeMarca,
+  sitioDeMarca,
+} from './marcasDeRellenar';
+import { Refluido, useColumna, verEnLaHoja } from './Refluido';
+import type { Correccion } from './repaso';
+import { OrdenDeCampos } from './OrdenDeCampos';
+import { RepetirCampos } from './RepetirCampos';
+import { PIXELES_POR_PUNTO } from './columna';
+import { useDelRelleno, useRelleno, type Relleno } from './relleno';
+import {
+  paginaEscrita,
+  rotuloConNumero,
+  RotulosContext,
+  rotulosQueDicen,
+  useNombreDePagina,
+} from './rotulos';
+import { MandosDeVista } from './MandosDeVista';
+import { Cuadricula, GuiasDePagina } from './ReglasDelVisor';
+import { anclaEn, anclaEnLaPagina, hojasDe, lasPuestas, ZOOM_MINIMO } from './ventanas';
+import { VentanaDeHojas, VistaDividida } from './VistaDividida';
+import {
+  pedirSello,
+  Resaltes,
+  Senalado,
+  useVista,
+  useVistaPdf,
+  VistaContext,
+  type VistaPdf,
+} from './vista';
+import { useLectura } from './lectura';
+import { margenesDe, type QueSeImprime } from './visor';
+import { comoSeAbre } from './comoSeAbre';
 
 /** Cuántas páginas se dibujan de golpe. Alineado con el tope del servicio. */
 const LOTE = 4;
+/** Lo que cambia el documento sin que se vea: lo dibujado sigue valiendo. */
+const SIN_REPINTAR = ['etiquetar', 'etiquetas', 'apertura', 'cambiar-articulo', 'cambiar-destino'];
+
+/** Las páginas que se ven, aunque sea en parte. */
+const lasQueSeVen = (cont: HTMLElement): number[] =>
+  hojasDe(cont)
+    .filter(
+      (h) =>
+        h.offsetTop < cont.scrollTop + cont.clientHeight &&
+        h.offsetTop + h.offsetHeight > cont.scrollTop,
+    )
+    .map((h) => Number(h.dataset.pagina));
+
+/** Lo que hay que volver a dibujar tras guardar, y lo que se ve, ya de camino. */
+interface Cambio {
+  dibujos: Promise<Record<string, string> | null>;
+  /** Solo estas; sin decirlo, todas. */
+  tocadas?: ReadonlySet<number>;
+}
+
+const lasMismasHojas = (a: Contenido | null, b: Contenido): boolean =>
+  a?.paginas.length === b.paginas.length &&
+  a.paginas.every((p, i) => p.ancho === b.paginas[i]!.ancho && p.alto === b.paginas[i]!.alto);
+
+/** Siempre la misma: con otra lista el formulario se da por releído. */
+const SIN_CAMPOS: Campo[] = [];
+const NINGUNO: number[] = [];
 
 /** Cuántas páginas por delante se piden antes de llegar a ellas. */
 const ANTICIPO = 2;
@@ -113,7 +252,17 @@ export interface PdfAppProps {
   noDisponible?: NoDisponible | undefined;
   /** Firmar con otro diálogo (el del dispositivo, con el PDF de la bóveda). */
   onFirmar?: (() => void) | undefined;
+  /** De quién es lo que este dispositivo recuerda del visor (`editor/recuerdos.ts`). */
+  persona?: string | undefined;
+  /** Se abre para repasar lo dudoso del OCR. */
+  repasar?: boolean | undefined;
 }
+
+/** Si ese cambio pone algo que, con los comentarios ocultos, no se ve. */
+const poneComentario = ({ op, campos }: Record<string, unknown>): boolean =>
+  op === 'anotar' ||
+  op === 'importar-comentarios' ||
+  (op === 'adjuntar' && (campos as { pagina?: unknown } | undefined)?.pagina !== undefined);
 
 export function PdfApp({
   path,
@@ -123,12 +272,21 @@ export function PdfApp({
   fuente: fuentePedida,
   noDisponible,
   onFirmar,
+  persona,
+  repasar = false,
 }: PdfAppProps) {
   const t = useMemo(() => docsT(locale), [locale]);
   const fuenteServidor = useMemo(() => fuenteDelServidor(path), [path]);
   const fuente = fuentePedida ?? fuenteServidor;
+  // De un PDF de la bóveda no se apunta el sitio: su nombre quedaría en claro en el navegador.
+  const vistaPdf = useVistaPdf(persona ?? '', fuente.local ? '' : path);
+  const { anotarCambio, conEstilo } = vistaPdf;
+  const recordado = vistaPdf.sitio !== undefined;
 
   const [contenido, setContenido] = useState<Contenido | null>(null);
+  const ultimoLeido = useRef<Contenido | null>(null);
+  /** Cómo se llama cada página, si no es por su número. */
+  const rotulos = useMemo(() => rotulosQueDicen(contenido?.rotulos), [contenido]);
   const [svgs, setSvgs] = useState<Record<number, string>>({});
   const [textos, setTextos] = useState<(Fragmento[] | null)[] | null>(null);
   const [clave, setClave] = useState('');
@@ -140,23 +298,30 @@ export function PdfApp({
   const [cargando, setCargando] = useState(true);
   const [trabajando, setTrabajando] = useState(false);
 
-  const [zoom, setZoom] = useState(1);
-  // Dos hojas por fila. No se guarda en la URL: es una preferencia de lectura de
-  // este rato, no del documento.
-  const [dosPaginas, setDosPaginas] = useState(false);
-  const [ajuste, setAjuste] = useState<'ancho' | 'pagina' | 'libre'>('ancho');
-  const [paginaActual, setPaginaActual] = useState(1);
+  const { ventanas } = vistaPdf;
+  // Lo que se mira es la ventana activa; sin dividir la vista, la única.
+  const { zoom, ajuste, dosPaginas, pagina: paginaActual } = ventanas.activa;
+  const { scrollRef, cambiar: cambiarVentana, ponerPagina: setPaginaActual, dividir } = ventanas;
   const [herramienta, setHerramienta] = useState<Herramienta>('mano');
   const [color, setColor] = useState('#f9b923');
+  const [colorDeMarca, setColorDeMarca] = useState(COLOR_DE_MARCA);
+  const conMarca = esMarca(herramienta);
+  const [escala, setEscala] = useState('1');
   const [grosor, setGrosor] = useState(2);
   const [dialogo, setDialogo] = useState<Dialogo>(null);
-  const [panel, setPanel] = useState<PanelActivo>('miniaturas');
-  // Que ya se puso el panel en los ficheros de una cartera PDF (ver `cargar`).
-  const carteraVista = useRef(false);
+  const [comparado, setComparado] = useState<Comparado | null>(null);
+  // El campo de firma vacío desde el que se abrió «Firmar»: la firma va dentro.
+  const [campoAFirmar, setCampoAFirmar] = useState<Campo | null>(null);
+  const [panel, setPanel] = useState<PanelActivo>(repasar ? 'repaso' : 'miniaturas');
+  /** Con su panel entre los demás desde que se pide repasar. */
+  const [conRepaso, setConRepaso] = useState(repasar);
+  const [conImprenta, setConImprenta] = useState(false);
+  // Que ya se puso como el documento pide abrirse (ver `cargar`).
+  const yaAbierto = useRef(false);
   // Debajo de `lg` el panel no cabe al lado del documento y se abre encima. Sin
   // esto, buscar, los comentarios y los campos del formulario no existían en un
   // móvil: la barra lateral se ocultaba y no había forma de sacarla.
-  const [panelAbierto, setPanelAbierto] = useState(false);
+  const [panelAbierto, setPanelAbierto] = useState(repasar);
   // La hoja de atajos de teclado («?»): los de un visor de escritorio, que nadie descubría solo.
   const [atajosAbiertos, setAtajosAbiertos] = useState(false);
   /** Zonas marcadas para censurar, aún sin aplicar. En coordenadas del PDF. */
@@ -167,6 +332,8 @@ export function PdfApp({
   const [tipoCampo, setTipoCampo] = useState<TipoCampoNuevo>('texto');
   /** Ruta de la copia que dejó la última operación, para poder abrirla. */
   const [copia, setCopia] = useState('');
+  /** Cuántas palabras hay que repasar en la copia que se acaba de reconocer. */
+  const [dudosas, setDudosas] = useState({ en: '', cuantas: '' });
   /** La petición de firma pendiente que alguien me ha hecho sobre ESTE PDF. */
   const [peticion, setPeticion] = useState<PeticionFirma | undefined>(undefined);
   // «Bloquear» pide confirmación en la propia franja (ADR 0059).
@@ -178,29 +345,81 @@ export function PdfApp({
   /** Las hojas montadas para el papel. Solo existen entre pedir imprimir y `afterprint`. */
   const [paraImprimir, setParaImprimir] = useState<HojaImpresa[] | null>(null);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const anchoDisponible = useRef(0);
   const pidiendo = useRef(new Set<number>());
   // La impresión lee las hojas YA dibujadas desde aquí y no desde el estado: es una
   // tarea larga (varias peticiones seguidas) y el `svgs` de su cierre se quedaría viejo.
   const svgsRef = useRef(svgs);
   svgsRef.current = svgs;
   const imprimiendo = useRef(false);
+  const columna = useColumna({
+    t,
+    vista: vistaPdf,
+    contenido,
+    fuente,
+    clave,
+    scrollRef,
+    paginaActual,
+    onPagina: setPaginaActual,
+    onEntrar: () => {
+      setHerramienta('mano');
+      setComentariosElegidos([]);
+      dividir('');
+    },
+    onAviso: setAviso,
+  });
+  // Lo de la imprenta tapa el dibujo: al ponerse a cambiar algo, o sin hojas que ver, se deja.
+  const { tintas } = vistaPdf;
+  useEffect(() => {
+    if (herramienta !== 'mano' || columna.puesta) tintas.poner(SIN_TINTAS);
+  }, [herramienta, columna.puesta, tintas]);
 
   /* --- Carga inicial ----------------------------------------------------- */
 
+  /** Las que tienen el dibujo de antes de un cambio: se ve hasta que llegue el suyo. */
+  const vencidas = useRef(new Set<number>());
+  const repintadas = useRef(new Set<string>());
+  /** Lo dibujado ya no vale, ni lo que se esté dibujando. */
+  const olvidarDibujos = useCallback(() => {
+    pidiendo.current = new Set();
+    vencidas.current = new Set();
+    repintadas.current.clear();
+    setSvgs({});
+  }, []);
+  /** Lo mismo, y mientras se vuelven a dibujar se ve el de antes: todas, o las que se digan. */
+  const vencerDibujos = useCallback(
+    (nuevos: Record<string, string> = {}, tocadas?: ReadonlySet<number>) => {
+      pidiendo.current = new Set();
+      repintadas.current.clear();
+      for (const n of tocadas ?? Object.keys(svgsRef.current)) vencidas.current.add(Number(n));
+      for (const n of Object.keys(nuevos)) vencidas.current.delete(Number(n));
+      setSvgs((hay) => ({ ...hay, ...nuevos }));
+    },
+    [],
+  );
+
   const cargar = useCallback(
-    async (conClave: string) => {
+    async (conClave: string, cambio?: Cambio) => {
       setCargando(true);
       setError('');
       try {
-        const c = await fuente.contenido(conClave || undefined);
-        // Una cartera PDF se abre por sus ficheros: su página es solo la portada.
-        // Al abrirla, no cada vez que se vuelve a leer tras un cambio.
-        if (c.portfolio && c.adjuntos?.length && !carteraVista.current) {
-          carteraVista.current = true;
-          setPanel('adjuntos');
+        const [c, nuevos] = await Promise.all([
+          fuente.contenido(conClave || undefined),
+          cambio?.dibujos,
+        ]);
+        // El documento y sus dibujos, de golpe: enseñar uno con lo del otro parpadea.
+        if (cambio && nuevos && lasMismasHojas(ultimoLeido.current, c)) {
+          vencerDibujos(nuevos, cambio.tocadas);
+        } else if (cambio) olvidarDibujos();
+        // Al abrirlo, no cada vez que se vuelve a leer tras un cambio.
+        if (!yaAbierto.current) {
+          yaAbierto.current = true;
+          const { panel: suPanel, ...como } = comoSeAbre(c.apertura, recordado);
+          cambiarVentana(como);
+          if (suPanel && !repasar) setPanel(suPanel);
+          // Una cartera PDF se abre por sus ficheros: su página es solo la portada.
+          if (c.portfolio && c.adjuntos?.length) setPanel('adjuntos');
         }
+        ultimoLeido.current = c;
         setContenido(c);
         setPideClave(false);
         setPideCert(false);
@@ -212,12 +431,15 @@ export function PdfApp({
           setPideCert(true);
         } else {
           setError(mensajeDeError(e, t, 'pdf.error.open'));
+          // Tras guardar, lo que se sabe del documento es de antes aunque no llegue lo nuevo.
+          if (cambio) olvidarDibujos();
+          setContenido((c) => c && { ...c });
         }
       } finally {
         setCargando(false);
       }
     },
-    [fuente, t],
+    [fuente, t, recordado, repasar, olvidarDibujos, vencerDibujos, cambiarVentana],
   );
 
   useEffect(() => {
@@ -273,40 +495,89 @@ export function PdfApp({
     [t],
   );
 
+  const { sinComentarios, setSinComentarios } = vistaPdf;
+  const seDibuja = sinComentarios ? 'comentarios-ocultos' : '';
+  useEffect(() => vencerDibujos(), [vencerDibujos, sinComentarios]);
+
   /* --- Dibujo por lotes -------------------------------------------------- */
 
   const pedirLote = useCallback(
-    async (desde: number) => {
+    async (desde: number, ultima = desde + LOTE - 1) => {
       if (!contenido) return;
-      const hasta = Math.min(desde + LOTE - 1, contenido.total);
+      const hasta = Math.min(ultima, contenido.total);
+      const enCurso = pidiendo.current;
       const faltan: number[] = [];
       for (let n = desde; n <= hasta; n++) {
-        if (svgs[n] === undefined && !pidiendo.current.has(n)) faltan.push(n);
+        const falta = svgs[n] === undefined || vencidas.current.has(n);
+        if (falta && !enCurso.has(n)) faltan.push(n);
       }
       if (faltan.length === 0) return;
-      faltan.forEach((n) => pidiendo.current.add(n));
+      faltan.forEach((n) => enCurso.add(n));
       try {
-        const r = await fuente.render(`${faltan[0]}-${faltan[faltan.length - 1]}`, 1, clave);
+        const lote = `${faltan[0]}-${faltan[faltan.length - 1]}`;
+        const r = await fuente.render(lote, 1, clave, seDibuja);
+        if (enCurso !== pidiendo.current) return;
+        faltan.forEach((n) => vencidas.current.delete(n));
         setSvgs((prev) => {
           const out = { ...prev };
           for (const [n, svg] of Object.entries(r.paginas)) out[Number(n)] = svg;
           // Una página que el motor no supo dibujar no se reintenta sin fin: se
           // marca con cadena vacía y la interfaz enseña el hueco.
-          for (const n of faltan) if (out[n] === undefined) out[n] = '';
+          for (const n of faltan) if (r.paginas[String(n)] === undefined) out[n] = '';
           return out;
         });
       } catch (e) {
         setError(mensajeDeError(e, t, 'pdf.error.render'));
       } finally {
-        faltan.forEach((n) => pidiendo.current.delete(n));
+        faltan.forEach((n) => enCurso.delete(n));
       }
     },
-    [contenido, fuente, clave, svgs, t],
+    [contenido, fuente, clave, svgs, t, seDibuja],
   );
 
+  // En un texto: así cambia con las páginas y no con el zoom.
+  const seMiran = ventanas.lista.map((v) => v.pagina).join();
   useEffect(() => {
-    if (contenido) void pedirLote(1);
-  }, [contenido, pedirLote]);
+    if (!contenido || columna.puesta) return;
+    // Tras un cambio no queda ninguna dibujada, y la que se mira no tiene por qué ser la primera.
+    for (const n of seMiran.split(',')) void pedirLote(Math.max(1, Number(n) - 1));
+    void pedirLote(1);
+  }, [contenido, pedirLote, columna.puesta, seMiran]);
+
+  /** Para lo que las enseña por su cuenta. */
+  const dibujarSueltas = useCallback(
+    (paginas: string, aEscala: number) => fuente.render(paginas, aEscala, clave || undefined),
+    [fuente, clave],
+  );
+
+  // Una página que viene pintada se vuelve a pedir con más detalle al ampliarla, también con la
+  // lupa, cuando el zoom se queda quieto. Mientras llega se ve la que había.
+  const deLetra = columna.puesta ? vistaPdf.letra * PIXELES_POR_PUNTO : 0;
+  const deLupa = vistaPdf.lupa ? vistaPdf.aumento : 1;
+  useEffect(() => {
+    const reloj = setTimeout(() => {
+      const cerca = ventanas.lista.flatMap((v) =>
+        [v.pagina, v.pagina + 1, v.pagina - 1].map((n) => [n, deLetra || v.zoom * deLupa] as const),
+      );
+      for (const [n, ampliada] of cerca) {
+        const antes = svgsRef.current[n] ?? '';
+        const escala = escalaQueFalta(antes, ampliada, window.devicePixelRatio || 1);
+        const cual = `${n}:${escala}:${antes.length}`;
+        if (escala === 0 || repintadas.current.has(cual)) continue;
+        repintadas.current.add(cual);
+        // Si falla, la página ya se ve: solo con menos detalle.
+        void fuente.render(String(n), escala, clave, seDibuja).then(
+          (r) =>
+            setSvgs((hay) => {
+              const nueva = r.paginas[String(n)];
+              return nueva && hay[n] === antes ? { ...hay, [n]: nueva } : hay;
+            }),
+          () => undefined,
+        );
+      }
+    }, 250);
+    return () => clearTimeout(reloj);
+  }, [svgs, ventanas.lista, deLetra, deLupa, fuente, clave, seDibuja]);
 
   // `sytue:app-ready`: el documento (o su fallo, o la petición de contraseña) ya está en
   // pantalla. Sin la marca, la bóveda esperaba los 5 s de `cuandoAppLista` para abrirse.
@@ -314,48 +585,33 @@ export function PdfApp({
     if (!cargando) marcarAppLista();
   }, [cargando]);
 
-  /** Al desplazarse: qué página se está mirando y qué hay que ir pidiendo. */
-  const alDesplazar = useCallback(() => {
-    const cont = scrollRef.current;
-    if (!cont || !contenido) return;
-    const centro = cont.scrollTop + cont.clientHeight / 2;
-    const hojas = cont.querySelectorAll<HTMLElement>('[data-pagina]');
-    for (const hoja of hojas) {
-      if (hoja.offsetTop <= centro && hoja.offsetTop + hoja.offsetHeight >= centro) {
-        const n = Number(hoja.dataset.pagina);
-        setPaginaActual(n);
-        void pedirLote(Math.max(1, n - 1));
-        void pedirLote(Math.min(contenido.total, n + ANTICIPO));
-        return;
-      }
-    }
-  }, [contenido, pedirLote]);
-
-  /* --- Zoom -------------------------------------------------------------- */
-
+  // Solo hay una columna: dividirla es volver a la página.
   useEffect(() => {
-    const cont = scrollRef.current;
-    if (!cont || !contenido || contenido.paginas.length === 0) return;
-    const medir = () => {
-      anchoDisponible.current = cont.clientWidth - 48;
-      if (ajuste === 'libre') return;
-      const p = contenido.paginas[0]!;
-      // Con dos hojas por fila cada una dispone de la mitad menos el hueco: sin
-      // esto, «ajustar al ancho» dejaría la segunda columna fuera de la pantalla.
-      const util = dosPaginas ? (anchoDisponible.current - 24) / 2 : anchoDisponible.current;
-      const porAncho = util / p.ancho;
-      const porAlto = (cont.clientHeight - 48) / p.alto;
-      setZoom(ajuste === 'ancho' ? porAncho : Math.min(porAncho, porAlto));
-    };
-    medir();
-    const obs = new ResizeObserver(medir);
-    obs.observe(cont);
-    return () => obs.disconnect();
-  }, [contenido, ajuste, dosPaginas]);
+    if (ventanas.division) columna.aLaPagina();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al pedirlo
+  }, [ventanas.division]);
 
-  const cambiarZoom = (delta: number) => {
-    setAjuste('libre');
-    setZoom((z) => Math.max(0.15, Math.min(8, z + delta)));
+  const pedirAlrededor = (n: number) => {
+    void pedirLote(Math.max(1, n - 1));
+    void pedirLote(Math.min(contenido?.total ?? 1, n + ANTICIPO));
+  };
+
+  /** En la columna no hay hojas que dibujar: solo la miniatura de la que se lee, si se ve. */
+  const alLeer = (n: number) => {
+    setPaginaActual(n);
+    const seVe = panelAbierto || window.matchMedia('(min-width: 64rem)').matches;
+    if (panel === 'miniaturas' && seVe) void pedirLote(n);
+  };
+
+  const cambiarZoom = (delta: number, punto?: { clientX: number; clientY: number }) => {
+    if (columna.puesta) return vistaPdf.cambiarLetra(delta);
+    // Lo que hay bajo el cursor, o arriba y en medio, no se mueve.
+    const ancla = scrollRef.current && anclaEn(scrollRef.current, punto);
+    cambiarVentana((v) => ({
+      ajuste: 'libre',
+      zoom: Math.max(ZOOM_MINIMO, Math.min(8, v.zoom + delta)),
+      ancla,
+    }));
   };
 
   /**
@@ -367,11 +623,19 @@ export function PdfApp({
    * escribir cualquier cosa —vaciarlo da `NaN`, y «999» de un documento de
    * doce— y entonces no había hoja que buscar: el visor no se movía y tampoco
    * decía nada, que se lee como que la navegación está rota.
+   *
+   * `callado`: sin animarlo ni apuntarlo para volver (seguir la lectura, reponer el sitio).
+   * `altura`: a cuántos puntos del borde de arriba de la hoja.
    */
-  const irAPagina = (n: number) => {
+  const irAPagina = (n: number, callado = false, altura = 0) => {
     const cont = scrollRef.current;
     if (!cont || !contenido) return;
     const destino = Math.min(Math.max(Math.trunc(n) || 1, 1), contenido.total);
+    if (columna.puesta) {
+      columna.irA(destino);
+      if (!callado) vistaPdf.salto(paginaActual, destino);
+      return alLeer(destino);
+    }
     const hoja = cont.querySelector<HTMLElement>(`[data-pagina="${destino}"]`);
     // `offsetTop` es relativo al ancestro POSICIONADO, y el contenedor lo es
     // (`relative`, más abajo): sin eso medía desde el <body> y se colaban la
@@ -383,19 +647,113 @@ export function PdfApp({
     // de la llamada gana al de la hoja. Así que quien tiene activado el ajuste
     // —por vértigo o migraña— recibía igual el desplazamiento animado cada vez que
     // salta de página, que en un documento largo es un barrido entero.
-    const sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sinMovimiento = callado || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (hoja) {
-      cont.scrollTo({ top: hoja.offsetTop - 12, behavior: sinMovimiento ? 'auto' : 'smooth' });
+      const baja = vistaPdf.giro === 0 ? altura * zoom : 0;
+      const top = hoja.offsetTop - 12 + baja;
+      cont.scrollTo({
+        top,
+        behavior: sinMovimiento ? 'auto' : 'smooth',
+        ...(ajuste === 'libre' ? {} : { left: enMedio(cont) }),
+      });
     }
+    if (!callado) vistaPdf.salto(paginaActual, destino);
     setPaginaActual(destino);
     void pedirLote(destino);
   };
 
+  /** Lo que se está viendo: la página y a qué altura empieza. `irAPagina` lleva justo ahí. */
+  const sitioQueSeVe = (): SitioDeDestino => {
+    const cont = scrollRef.current;
+    const hoja = cont?.querySelector<HTMLElement>(`[data-pagina="${paginaActual}"]`);
+    const baja = cont && hoja ? (cont.scrollTop + 12 - hoja.offsetTop) / zoom : 0;
+    const alto = contenido?.paginas[paginaActual - 1]?.alto ?? 0;
+    const altura = columna.puesta || vistaPdf.giro !== 0 ? 0 : Math.min(Math.max(baja, 0), alto);
+    return { pagina: paginaActual - 1, altura: Math.round(altura * 10) / 10 };
+  };
+
+  /* --- Artículos ---------------------------------------------------------- */
+
+  /** Cómo se veía antes de empezar a leer uno. */
+  const antesDeLeer = useRef({ ajuste, zoom });
+  const [aLaZona, setALaZona] = useState<ZonaDeArticulo | null>(null);
+  // Con el zoom ya puesto, que es cuando se sabe dónde queda.
+  useLayoutEffect(() => {
+    const cont = scrollRef.current;
+    const p = aLaZona && contenido?.paginas[aLaZona.pagina];
+    if (cont && p) verEnLaHoja(cont, p, { pagina: p.numero, caja: aLaZona.rect, parte: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al ir a una
+  }, [aLaZona]);
+  const articulos = useArticulos({
+    contenido,
+    onVer: (zona, primera) => {
+      const p = contenido?.paginas[zona.pagina];
+      if (primera) {
+        antesDeLeer.current = { ajuste, zoom };
+        vistaPdf.salto(paginaActual, zona.pagina + 1);
+      }
+      setPanelAbierto(false);
+      setHerramienta('mano');
+      if (!p) return irAPagina(zona.pagina + 1, true);
+      columna.aLaPagina({ pagina: p.numero, caja: zona.rect, parte: 0 });
+      vistaPdf.setGiro(0);
+      // Al ancho de la ventana, sin agrandar de más una columna estrecha.
+      const ancho = (scrollRef.current?.clientWidth ?? 0) - 48;
+      cambiarVentana({
+        ajuste: 'libre',
+        zoom: Math.max(ZOOM_MINIMO, Math.min(2, ancho / rectEnSVG(p, zona.rect).ancho)),
+        ancla: null,
+      });
+      setALaZona({ ...zona });
+      setPaginaActual(p.numero);
+      void pedirLote(p.numero);
+    },
+    onDejar: () => {
+      const cont = scrollRef.current;
+      cambiarVentana({ ...antesDeLeer.current, ancla: cont && anclaEn(cont) });
+    },
+    onMarcar: (si) => {
+      setPanelAbierto(false);
+      setHerramienta(si ? 'articulo' : 'mano');
+    },
+  });
+
+  /** Lo que alguien ha tecleado como página: el nombre que lleva impreso o su número. */
+  const noEstaba = useRef('');
+  const irAEscrita = (escrito: string) => {
+    const n = paginaEscrita(escrito, rotulos);
+    if (n !== null) {
+      // Encontrada, ya no viene a cuento decir que la de antes no estaba.
+      setAviso((a) => (a === noEstaba.current ? '' : a));
+      irAPagina(n);
+    } else if (escrito.trim() !== '') {
+      noEstaba.current = t('pdf.page.unknown', { name: escrito.trim() });
+      setAviso(noEstaba.current);
+    }
+  };
+
   /* --- Aplicar cambios --------------------------------------------------- */
 
-  /** Devuelve si el cambio llegó a aplicarse: quien pierda algo al hacerlo
-   *  —las marcas de censura— necesita saberlo para no tirarlo tras un fallo. */
-  const aplicar = useCallback(
+  const mirada = useRef(paginaActual);
+  mirada.current = paginaActual;
+  /** Vuelve a dibujar lo que se ve, con el detalle que tenga; nulo si no se puede. */
+  const redibujar = useCallback(
+    async (tocadas?: ReadonlySet<number>): Cambio['dibujos'] => {
+      const seVen = scrollRef.current ? lasQueSeVen(scrollRef.current) : [];
+      if (seVen.length === 0) seVen.push(mirada.current);
+      const suyas = seVen.filter((n) => tocadas?.has(n) ?? true).slice(0, LOTE);
+      if (suyas.length === 0) return {};
+      const detalle = Math.max(...suyas.map((n) => escalaDeLoDibujado(svgsRef.current[n])));
+      try {
+        const lote = `${suyas[0]}-${suyas.at(-1)}`;
+        return (await fuente.render(lote, detalle, clave, seDibuja)).paginas;
+      } catch {
+        return null;
+      }
+    },
+    [fuente, clave, seDibuja, scrollRef],
+  );
+  const ejecutarYa = useCallback(
     async (
       cuerpoPedido: Record<string, unknown>,
       mensaje: string,
@@ -416,6 +774,14 @@ export function PdfApp({
           if (typeof r.ocrPaginas === 'number') {
             partes.push(t('pdf.saved.ocr', { count: r.ocrPaginas }));
             if (r.ocrSinImagen) partes.push(t('pdf.saved.ocr.skipped', { count: r.ocrSinImagen }));
+            void api.repasar(r.path, '', clave || undefined).then(
+              ({ paginas, siguiente }) => {
+                const n = paginas.reduce((suma, p) => suma + p.palabras.length, 0);
+                const cuantas = n > 0 ? `${n}${siguiente >= 0 ? '+' : ''}` : '';
+                setDudosas({ en: r.path, cuantas });
+              },
+              () => undefined,
+            );
           }
           // Lo que salió distinto de lo pedido se dice: letras con otra fuente,
           // imágenes de la zona que se quitaron enteras.
@@ -425,14 +791,25 @@ export function PdfApp({
           if (r.imagenesQuitadas) {
             partes.push(t('pdf.saved.imagesRemoved', { count: r.imagenesQuitadas }));
           }
-          // Un PDF/A que deja de serlo, o que baja de nivel, se dice: quien lo
-          // archiva cree que sigue a salvo.
-          if (r.pdfa === 'perdido') partes.push(t('pdf.saved.pdfa.lost'));
-          if (r.pdfa === 'rebajado') partes.push(t('pdf.saved.pdfa.downgraded'));
+          if (typeof r.ahorro === 'number') partes.push(textoDelAhorro(t, locale, r));
+          const { enderezadas, limpias } = r.escaneos ?? {};
+          if (enderezadas) partes.push(t('pdf.saved.straightened', { pages: enderezadas }));
+          if (limpias) partes.push(t('pdf.saved.whitened', { pages: limpias }));
+          if (cuerpo.op === 'editar-imagen' && (r.reemplazos ?? 0) > 1)
+            partes.push(t('pdf.saved.imagePages', { count: r.reemplazos ?? 0 }));
+          partes.push(...avisosDelCambio(r, t));
           // La validación a largo plazo dice lo que reunió y, sobre todo, lo que no.
           if (r.ltv) for (const x of textosDeLTV(r.ltv, locale)) partes.push(t(x.clave, x.vars));
+          // Traer comentarios sin decir cuántos no deja ver que no ha entrado ninguno.
+          if (r.comentarios) {
+            const { nuevos, actualizados, iguales, omitidos } = r.comentarios;
+            partes.push(t('pdf.comments.imported', { nuevos, actualizados, iguales }));
+            if (omitidos > 0) partes.push(t('pdf.comments.omitted', { n: omitidos }));
+          }
           partes.push(deCopia);
-          setAviso(partes.join(' · '));
+          if (sinComentarios && poneComentario(cuerpo)) partes.push(t('pdf.comments.hidden'));
+          const dicho = partes.filter(Boolean).join(' · ');
+          setAviso(dicho);
           // La copia se guarda con otro nombre y en Drive: sin la ruta aquí, el
           // aviso decía que existía y no había forma de llegar a ella salvo salir
           // a buscarla a mano, que es justo lo que nadie quiere hacer.
@@ -441,13 +818,19 @@ export function PdfApp({
           // se había pedido, y un segundo paso a mano es el que se olvida.
           const firmando = cuerpo.op === 'firmar' || cuerpo.op === 'firmar-certificado';
           if (firmando && r.copia && peticion) await entregar(peticion, r.path);
-          // El fichero cambió: se vuelve a leer todo. Reusar lo dibujado enseñaría
-          // el documento ANTERIOR con la barra lateral del nuevo, que es peor que
-          // esperar un segundo.
+          // El fichero cambió: se vuelve a leer todo, y a la vez se dibuja lo que se ve.
           if (!r.copia) {
-            setSvgs({});
-            setTextos(null);
-            await cargar(clave);
+            let cambio: Cambio | undefined;
+            if (cuerpo.op === 'corregir-texto') {
+              // Se ve lo mismo, pero lo que se selecciona y se busca es otro texto.
+              const tocadas = new Set((cuerpo.datos as Correccion[]).map((c) => c.pagina + 1));
+              cambio = { tocadas, dibujos: redibujar(tocadas) };
+            } else if (!SIN_REPINTAR.includes(String(cuerpo.op))) {
+              cambio = { dibujos: redibujar() };
+            }
+            await cargar(clave, cambio);
+            if (cambio) setTextos(null);
+            void anotarCambio(fuente, dicho);
           }
           return true;
         } catch (e) {
@@ -493,8 +876,169 @@ export function PdfApp({
         }
       }
     },
-    [fuente, clave, cargar, t, locale, peticion, entregar],
+    [fuente, clave, cargar, t, locale, peticion, entregar, anotarCambio, redibujar, sinComentarios],
   );
+  const turno = useRef<Promise<unknown>>(Promise.resolve());
+  /** De uno en uno: cada cambio parte de lo que guardó el anterior, y dos a la vez se pisarían. */
+  const ejecutar = useCallback(
+    (...cambio: Parameters<typeof ejecutarYa>): Promise<boolean> => {
+      const este = turno.current.then(() => ejecutarYa(...cambio));
+      turno.current = este.catch(() => undefined);
+      return este;
+    },
+    [ejecutarYa],
+  );
+
+  /* --- Rellenar el formulario ---------------------------------------------- */
+
+  const camposDelDocumento = contenido?.campos ?? SIN_CAMPOS;
+  const relleno = useRelleno(camposDelDocumento, fuente, clave);
+  const [resaltar, setResaltar] = useState(true);
+  const enPaginas = useMemo(() => camposPorPagina(camposDelDocumento), [camposDelDocumento]);
+  const sinGuardar = useDelRelleno(relleno, relleno.hayCambios);
+  // El campo que tiene que coger el foco cuando se dibuje su página.
+  const [enfocar, setEnfocar] = useState<number | null>(null);
+
+  /** Guarda lo escrito en el formulario. Sin nada escrito, no hace nada y va bien. */
+  const guardarRelleno = useCallback(async (): Promise<boolean> => {
+    if (!relleno.hayCambios()) return true;
+    const orden = document.activeElement?.getAttribute('data-orden');
+    const hecho = await ejecutar(
+      { op: 'rellenar', datos: relleno.cambios() },
+      t('pdf.saved.filled'),
+      relleno.rechazar,
+    );
+    // Guardar vuelve a leer el documento: se sigue escribiendo donde se estaba.
+    if (orden != null) setEnfocar(Number(orden));
+    return hecho;
+  }, [ejecutar, relleno, t]);
+
+  const conElRelleno = useCallback(
+    async (cuerpo: Record<string, unknown>, mensaje: string): Promise<boolean> =>
+      (await guardarRelleno()) && ejecutar(cuerpo, mensaje),
+    [guardarRelleno, ejecutar],
+  );
+  const textosDePagina = useTextos({
+    activa: herramienta === 'bloque',
+    fuente,
+    clave,
+    contenido,
+    paginaActual,
+    trabajando,
+    aplicar: conElRelleno,
+    onError: setError,
+    onVolver: useCallback(() => setHerramienta('bloque'), []),
+    t,
+  });
+  const { cerrar: guardarTexto, hayCambios: hayTexto } = textosDePagina;
+
+  /** Lo mismo desde un panel, que necesita el documento como queda. */
+  const desdeUnPanel = useCallback(
+    async (
+      cuerpo: Record<string, unknown>,
+      mensaje: string,
+      alFallar: (e: unknown) => void,
+    ): Promise<Contenido | null> => {
+      if (await guardarRelleno())
+        return (await ejecutar(cuerpo, mensaje, alFallar)) ? ultimoLeido.current : null;
+      alFallar(undefined);
+      return null;
+    },
+    [guardarRelleno, ejecutar],
+  );
+  const etiquetas = useAccesibilidad({
+    activa: panel === 'accesibilidad',
+    fuente,
+    clave,
+    contenido,
+    aplicar: desdeUnPanel,
+    t,
+  });
+  const guardarRepaso = useRef<(() => Promise<boolean>) | null>(null);
+  const [hayRepaso, setHayRepaso] = useState(false);
+  const { guardar: guardarEtiquetas, hayCambios: hayEtiquetas } = etiquetas;
+  const etiquetaEscrita = useDe(etiquetas, (e) => e.hayEscrito);
+  // La que se elige en su panel se enseña sobre la página.
+  const etiquetaVista = useDe(etiquetas, (e) => (e.visita > 0 ? e.elegido : null));
+  const visitas = useDe(etiquetas, (e) => e.visita);
+  useEffect(() => {
+    const e = etiquetaVista;
+    if (e && e.pagina >= 0) columna.aLaPagina({ pagina: e.pagina + 1, caja: e.caja, parte: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cada vez que se pide verla
+  }, [visitas]);
+
+  /** Guarda lo escrito, en la página, en un panel o en el formulario. Sin nada escrito, va bien. */
+  const guardarLoEscrito = useCallback(
+    async (): Promise<boolean> =>
+      (await guardarTexto()) &&
+      (await guardarEtiquetas()) &&
+      (await (guardarRepaso.current?.() ?? true)) &&
+      guardarRelleno(),
+    [guardarTexto, guardarEtiquetas, guardarRelleno],
+  );
+
+  /**
+   * Aplica un cambio, y antes guarda lo escrito en la página o en el formulario: lo que se
+   * hace es sobre lo que se está viendo, no sobre el documento de antes de escribir. Devuelve
+   * si llegó a aplicarse: quien pierda algo al hacerlo —las marcas de censura— necesita
+   * saberlo para no tirarlo tras un fallo.
+   */
+  const aplicar = useCallback(
+    async (
+      cuerpo: Record<string, unknown>,
+      mensaje: string,
+      alFallar?: (e: unknown) => void,
+    ): Promise<boolean> => (await guardarLoEscrito()) && ejecutar(cuerpo, mensaje, alFallar),
+    [guardarLoEscrito, ejecutar],
+  );
+
+  /** Lo que se hace con el documento tal como se ve: antes, lo escrito se guarda. */
+  const conLoEscrito = (hacer: () => void) => {
+    if (!relleno.hayCambios() && !hayTexto() && !hayEtiquetas() && !hayRepaso) return hacer();
+    void guardarLoEscrito().then((ok) => ok && hacer());
+  };
+
+  // Cerrar la pestaña con algo escrito y sin guardar se pregunta.
+  useEffect(() => {
+    const escribiendo = textosDePagina.borrador !== null || etiquetaEscrita || hayRepaso;
+    if (!sinGuardar && !escribiendo) return;
+    const avisar = (e: BeforeUnloadEvent) => {
+      if (sinGuardar || hayTexto() || hayEtiquetas() || hayRepaso) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [sinGuardar, textosDePagina.borrador, hayTexto, etiquetaEscrita, hayEtiquetas, hayRepaso]);
+
+  const soltarEnfocar = useCallback(() => setEnfocar(null), []);
+  const seRellena =
+    contenido !== null &&
+    contenido.xfa !== 'dinamico' &&
+    (contenido.permisos.RellenarCampos || !contenido.permisos.SoloConClaveDeDueno);
+  const reconocer = fuente.local ? undefined : () => conLoEscrito(() => setDialogo('herramientas'));
+  /** Enseña eso de una página, y aparta el panel si la tapaba. */
+  const verEnSuPagina = (pagina: number, caja?: Zona) => {
+    const cont = scrollRef.current;
+    const sitio = { pagina, caja, parte: 0 };
+    if (columna.puesta) columna.aLaPagina(sitio);
+    else if (cont) verEnLaHoja(cont, contenido?.paginas[pagina - 1], sitio);
+    setPanelAbierto(false);
+  };
+  const seRepasa =
+    contenido !== null && !fuente.local && puedeModificar(contenido.permisos) && conRepaso;
+  const repaso: RepasoEnPantalla | undefined = seRepasa
+    ? {
+        aplicar: desdeUnPanel,
+        guardar: guardarRepaso,
+        onPendiente: setHayRepaso,
+        onDibujar: (n) => void pedirLote(n, n),
+        onVer: verEnSuPagina,
+      }
+    : undefined;
+  const firmarCampo = (c: Campo) =>
+    conLoEscrito(() => {
+      setCampoAFirmar(c);
+      setDialogo('firmar');
+    });
 
   /**
    * Tras volver a una versión anterior: el fichero de Drive es otro, así que se lee
@@ -507,21 +1051,111 @@ export function PdfApp({
       setCopia('');
       setZonas([]);
       setCamposNuevos([]);
-      setSvgs({});
+      olvidarDibujos();
       setTextos(null);
       await cargar(clave);
       setAviso(t('pdf.versions.restored', { version }));
     },
-    [cargar, clave, t],
+    [cargar, clave, t, olvidarDibujos],
   );
 
   const anotar = useCallback(
     (anots: AnotacionNueva[]) => {
       if (anots.length === 0) return;
       void aplicar(
-        { op: 'anotar', datos: anots.map((a) => ({ ...a, autor })) },
+        { op: 'anotar', datos: anots.map((a) => ({ ...conEstilo(a, !conMarca), autor })) },
         t('pdf.saved.annotated'),
       );
+    },
+    [aplicar, autor, conEstilo, conMarca, t],
+  );
+
+  const borrarTrazos = useCallback(
+    (p: ReturnType<typeof pasada>) =>
+      void aplicar({ op: 'borrar-trazos', datos: [p] }, t('pdf.saved.annotated')),
+    [aplicar, t],
+  );
+
+  /* --- Cambiar un comentario ----------------------------------------------- */
+
+  // Los elegidos en una página, por su número en `contenido.anotaciones`: cambiar uno no
+  // cambia el orden, así que siguen siendo ellos tras guardar.
+  const [comentariosElegidos, setComentariosElegidos] = useState<readonly number[]>([]);
+  const soltarComentarios = useCallback(
+    () => setComentariosElegidos((antes) => (antes.length > 0 ? [] : antes)),
+    [],
+  );
+  const elegirComentario = useCallback(
+    (cual: number | null, conOtros = false) => {
+      const de = (n: number) => contenido?.anotaciones?.[n]?.pagina;
+      setComentariosElegidos((antes) => {
+        if (cual === null) return antes.length > 0 ? [] : antes;
+        if (!conOtros || de(antes[0] ?? cual) !== de(cual)) return [cual];
+        return antes.includes(cual) ? antes.filter((n) => n !== cual) : [...antes, cual];
+      });
+    },
+    [contenido],
+  );
+  useLayoutEffect(() => {
+    if (herramienta !== 'mano') soltarComentarios();
+  }, [herramienta, soltarComentarios]);
+  // No se cambia lo que no se ve: ir a uno o coger la goma los vuelve a enseñar.
+  useEffect(() => {
+    if (herramienta === 'goma' || comentariosElegidos.length > 0) setSinComentarios(false);
+  }, [herramienta, comentariosElegidos, setSinComentarios]);
+  useEffect(() => {
+    if (sinComentarios) soltarComentarios();
+  }, [sinComentarios, soltarComentarios]);
+  const cambiarComentarios = useCallback(
+    (cambios: ({ indice: number } & CambioDeComentario)[]) =>
+      aplicar({ op: 'cambiar-comentario', datos: cambios }, t('pdf.saved.annotated')),
+    [aplicar, t],
+  );
+  const borrarComentarios = useCallback(
+    async (indices: readonly number[]) => {
+      const hecho = await aplicar(
+        { op: 'borrar-anotacion', campos: { indices: indices.join(',') } },
+        t('pdf.saved.annotated'),
+      );
+      if (!hecho) return;
+      soltarComentarios();
+      // Se ha ido lo que tenía el foco: el teclado sigue en el documento.
+      scrollRef.current?.focus({ preventScroll: true });
+    },
+    [aplicar, soltarComentarios, scrollRef, t],
+  );
+
+  /* --- Adjuntar un fichero a una página ------------------------------------ */
+
+  // Dónde va el fichero que se está eligiendo: el selector se abre al pulsar en
+  // la página y el fichero llega después, en su `onChange`.
+  const adjuntoDonde = useRef<{ pagina: number; x: number; y: number } | null>(null);
+  const entradaAdjunto = useRef<HTMLInputElement>(null);
+  const adjuntarEnPagina = useCallback((pagina: number, x: number, y: number) => {
+    adjuntoDonde.current = { pagina, x, y };
+    entradaAdjunto.current?.click();
+  }, []);
+  const adjuntarElegido = useCallback(
+    (f: File) => {
+      const donde = adjuntoDonde.current;
+      adjuntoDonde.current = null;
+      if (!donde) return;
+      if (f.size > MAX_ADJUNTO_BYTES) {
+        setError(t('pdf.attachments.tooLarge', { name: f.name }));
+        return;
+      }
+      void leerBase64(f)
+        .then((adjunto) =>
+          aplicar(
+            {
+              op: 'adjuntar',
+              campos: { nombre: f.name, pagina: donde.pagina, x: donde.x, y: donde.y, autor },
+              adjunto,
+            },
+            t('pdf.saved.attached'),
+          ),
+        )
+        .catch(() => setError(t('pdf.error.apply')));
     },
     [aplicar, autor, t],
   );
@@ -572,17 +1206,84 @@ export function PdfApp({
    */
   const marcarCampo = useCallback(
     async (pagina: number, rect: [number, number, number, number]) => {
+      // Los botones que se llaman igual son las opciones de una pregunta: el siguiente suele
+      // ser otra de la misma.
+      const grupo = tipoCampo === 'opcion' && camposNuevos.findLast((c) => c.tipo === 'opcion');
       const nombre = await preguntarEnEditor({
         mensaje: t('pdf.field.name.ask'),
         permitirVacio: true,
+        valor: grupo ? grupo.nombre : '',
       });
       if (nombre === null) return; // cancelar no marca nada
+      const conOpciones = tipoCampo === 'desplegable' || tipoCampo === 'lista';
+      const pregunta = PREGUNTAS[tipoCampo];
+      const escrito = pregunta
+        ? await preguntarEnEditor({ mensaje: t(pregunta), permitirVacio: true })
+        : '';
+      if (escrito === null) return;
       setCamposNuevos((prev) => [
         ...prev,
-        { pagina, rect, tipo: tipoCampo, nombre: nombre.trim() },
+        {
+          pagina,
+          rect,
+          tipo: tipoCampo,
+          nombre: nombre.trim(),
+          ...(conOpciones ? { opciones: opcionesEscritas(escrito, ';') } : {}),
+          ...(tipoCampo === 'opcion' ? { opcion: escrito.trim() } : {}),
+          ...(tipoCampo === 'boton' || tipoCampo === 'codigo' ? { valor: escrito.trim() } : {}),
+        },
       ]);
     },
-    [tipoCampo, t],
+    [tipoCampo, camposNuevos, t],
+  );
+
+  /** Los destinos con nombre a los que puede ir un enlace. Sin poder leerlos, se enlaza igual. */
+  const leidos = useRef<{ de: Contenido; hay: DestinoConNombre[] } | null>(null);
+  const destinosConNombre = useCallback(async () => {
+    if (!contenido?.destinos) return [];
+    if (leidos.current?.de !== contenido) {
+      const r = await fuente.destinos(clave || undefined).catch(() => null);
+      if (!r) return [];
+      leidos.current = { de: contenido, hay: r.destinos };
+    }
+    return leidos.current.hay;
+  }, [contenido, fuente, clave]);
+
+  /**
+   * Pone un enlace en la zona marcada, o cambia el que hay: `cual` es su número en
+   * `contenido.enlaces`. Al cambiar, dejarlo vacío lo quita.
+   */
+  const enlazar = useCallback(
+    async (
+      donde: { pagina: number; rect: [number, number, number, number] } | { cual: number },
+    ) => {
+      const cambiado = 'cual' in donde ? contenido?.enlaces?.[donde.cual] : undefined;
+      const conNombre = await destinosConNombre();
+      const escrito = await preguntarEnEditor({
+        mensaje: t(cambiado ? 'pdf.link.ask.edit' : 'pdf.link.ask'),
+        valor: cambiado ? comoSeEscribe(cambiado, rotulos, conNombre) : '',
+        permitirVacio: cambiado !== undefined,
+        ...(conNombre.length > 0 && {
+          elegir: {
+            rotulo: `${t('pdf.dest.title')}${conNombre.length > SE_ENSENAN ? ` (${SE_ENSENAN} / ${contenido?.destinos})` : ''}`,
+            opciones: destinosEnOrden(conNombre, '', 'nombre', locale)
+              .slice(0, SE_ENSENAN)
+              .map((d) => `#${d.nombre}`),
+          },
+        }),
+      });
+      if (escrito === null) return;
+      const quitar = escrito.trim() === '';
+      const datos =
+        'cual' in donde
+          ? quitar
+            ? { quitar: [donde.cual] }
+            : { cambiar: [{ indice: donde.cual, ...destinoEscrito(escrito, rotulos, conNombre) }] }
+          : { poner: [{ ...donde, ...destinoEscrito(escrito, rotulos, conNombre) }] };
+      if ('poner' in datos && quitar) return;
+      await aplicar({ op: 'enlaces', datos }, t('pdf.links.saved'));
+    },
+    [contenido, rotulos, destinosConNombre, aplicar, locale, t],
   );
 
   /**
@@ -601,6 +1302,13 @@ export function PdfApp({
       const pagina = contenido?.paginas.find((p) => p.numero === numero);
       const svg = svgs[numero];
       if (!pagina || total === undefined || svg === undefined) return;
+      if (vistaPdf.cortando) {
+        // Es la zona que se queda al recortar: se vuelve al diálogo con sus márgenes.
+        vistaPdf.setMargenes(margenesDe(pagina.caja, rect));
+        setHerramienta('mano');
+        setDialogo('herramientas');
+        return;
+      }
       const { x, y, ancho, alto } = rectEnSVG(pagina, rect);
       try {
         const blob = await paginaComoImagen(svg, pagina.ancho, pagina.alto, {
@@ -620,7 +1328,8 @@ export function PdfApp({
         setAviso(t('pdf.snapshot.failed'));
       }
     },
-    [contenido, svgs, t],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- de la vista, solo si se recorta
+    [contenido, svgs, vistaPdf.cortando, t],
   );
 
   /** Escribe los campos marcados. Deja copia: el original de un impreso que
@@ -631,19 +1340,123 @@ export function PdfApp({
       {
         op: 'crear-campos',
         datos: camposNuevos.map((c, i) => ({
-          tipo: c.tipo,
+          // Un número y una fecha son un texto con su formato.
+          ...(c.tipo === 'numero' || c.tipo === 'fecha'
+            ? { tipo: 'texto', formato: formatoNuevo(c.tipo, locale) }
+            : c.tipo === 'codigo'
+              ? { tipo: 'texto', codigo: codigoNuevo(c.valor ?? '', contenido?.campos ?? []) }
+              : { tipo: c.tipo }),
           // Sin nombre, uno por orden: el motor los desambigua igualmente, pero
-          // un `texto3` en la exportación no le dice nada a nadie.
-          nombre: c.nombre || `${c.tipo}${i + 1}`,
+          // un `texto3` en la exportación no le dice nada a nadie. Las opciones sin
+          // nombre son de la misma pregunta.
+          nombre: c.nombre || (c.tipo === 'opcion' ? c.tipo : `${c.tipo}${i + 1}`),
           pagina: c.pagina,
           rect: c.rect,
+          opciones: c.opciones,
+          opcion: c.opcion,
+          valor: c.valor,
         })),
         sufijo: t('pdf.suffix.form'),
       },
       t('pdf.saved.fieldsCreated'),
     );
     if (hecho) setCamposNuevos([]);
-  }, [camposNuevos, aplicar, t]);
+  }, [camposNuevos, contenido, aplicar, t, locale]);
+
+  /* --- Cambiar los campos que ya están ------------------------------------- */
+
+  const [ordenando, setOrdenando] = useState(false);
+  const [repitiendo, setRepitiendo] = useState<CampoDuplicado[] | null>(null);
+  const [camposElegidos, setCamposElegidos] = useState<CampoElegido[]>([]);
+  // La misma lista vacía no repinta.
+  const soltarCampos = useCallback(() => setCamposElegidos((v) => (v.length > 0 ? [] : v)), []);
+  useEffect(() => {
+    if (herramienta !== 'campo') soltarCampos();
+  }, [herramienta, soltarCampos]);
+  const cambiarCampo = useCallback(
+    async (cambios: CambioDeCampo[]) => {
+      const hecho = await aplicar(
+        { op: 'cambiar-campos', datos: cambios },
+        t('pdf.saved.fieldsChanged'),
+      );
+      if (!hecho) return false;
+      const nombre = cambios[0]?.nuevo_nombre;
+      if (cambios.some((c) => c.borrar)) {
+        soltarCampos();
+        scrollRef.current?.focus({ preventScroll: true });
+      } else if (nombre) setCamposElegidos((v) => v.map((c) => ({ ...c, nombre: nombre.trim() })));
+      return true;
+    },
+    [aplicar, soltarCampos, scrollRef, t],
+  );
+  // Tras duplicar quedan elegidos los nuevos.
+  const antesDeDuplicar = useRef<Campo[] | null>(null);
+  useEffect(() => {
+    if (!antesDeDuplicar.current) return;
+    const nuevos = losQueNoEstaban(antesDeDuplicar.current, camposDelDocumento);
+    if (nuevos.length === 0) return; // antes se guarda lo escrito
+    antesDeDuplicar.current = null;
+    setCamposElegidos(nuevos);
+  }, [camposDelDocumento]);
+  const duplicarCampos = (datos: CampoDuplicado[]) => {
+    antesDeDuplicar.current = camposDelDocumento;
+    void aplicar({ op: 'duplicar-campos', datos }, t('pdf.saved.fieldsCreated')).then((hecho) => {
+      if (!hecho) antesDeDuplicar.current = null;
+    });
+  };
+
+  /* --- Las imágenes y las formas de las páginas ------------------------------ */
+
+  // Escaneada, o de solo dibujos: no hay en qué pulsar. Si no se ha podido leer, ya se dice.
+  const sinTexto = !error && textosDePagina.de(paginaActual - 1)?.length === 0;
+
+  const deLasPaginas = { fuente, clave, contenido, paginaActual, aplicar, onError: setError, t };
+  const imagenes = useObjetos({
+    ...deLasPaginas,
+    activa: herramienta === 'imagen',
+    conFormas: false,
+  });
+  const objetos = useObjetos({
+    ...deLasPaginas,
+    activa: herramienta === 'objetos',
+    conFormas: true,
+  });
+  // Sin nada elegido, o al ponerse a escribir en uno, «Elegir varios» se apaga.
+  const hayElegidos =
+    !textosDePagina.borrador &&
+    (comentariosElegidos.length > 0 ||
+      camposElegidos.length > 0 ||
+      (imagenes.elegidos ?? objetos.elegidos ?? textosDePagina.elegidos) !== null);
+  const { setVarios } = vistaPdf;
+  useLayoutEffect(() => {
+    if (!hayElegidos) setVarios(false);
+  }, [hayElegidos, setVarios]);
+  const cuantasFormas =
+    objetos.de(paginaActual - 1)?.reduce((n, o) => n + (o.tipo === undefined ? 0 : 1), 0) ?? 0;
+  const medios = useEdicionDeMultimedia({ contenido, paginaActual, aplicar, onError: setError, t });
+  // Dónde va la que se está eligiendo: el fichero llega después, en su `onChange`.
+  const imagenDonde = useRef<{
+    pagina: number;
+    rect: [number, number, number, number];
+  } | null>(null);
+  const entradaImagen = useRef<HTMLInputElement>(null);
+  const anadirImagen = (pagina: number, rect: [number, number, number, number]) => {
+    imagenDonde.current = { pagina, rect };
+    entradaImagen.current?.click();
+  };
+  /** Sin decir dónde: en el centro de la página que se mira, a la mitad de su tamaño. */
+  const anadirImagenEnElCentro = () => {
+    const p = contenido?.paginas[paginaActual - 1];
+    if (!p) return;
+    const caja = { x: p.ancho / 4, y: p.alto / 4, ancho: p.ancho / 2, alto: p.alto / 2 };
+    anadirImagen(p.numero - 1, rectEnPDF(p, caja));
+  };
+
+  /** Un texto nuevo sin decir dónde, para quien no puede pulsar en la página. */
+  const anadirTextoEnElCentro = () => {
+    const p = contenido?.paginas[paginaActual - 1];
+    if (p) textosDePagina.nuevo(p, { x: p.ancho / 4, y: p.alto / 2, ancho: p.ancho / 2, alto: 0 });
+  };
 
   /* --- Imprimir ---------------------------------------------------------- */
 
@@ -657,50 +1470,86 @@ export function PdfApp({
    *
    * No se le pasa el fichero al visor PDF del navegador: Sytue PDF dibuja él, y lo que
    * sale en papel tiene que ser lo mismo que se ve.
+   *
+   * Con `elegidas`, solo esas páginas, en el orden del documento; con `ver`, sin los
+   * comentarios: las de la pantalla los llevan, así que se piden todas otra vez.
    */
-  const imprimir = useCallback(async () => {
-    if (!contenido || imprimiendo.current) return;
-    // El atajo tampoco salta lo que el documento prohíbe: el botón apagado con su
-    // motivo no sirve de nada si Ctrl+P lo imprime igual.
-    if (!puedeImprimir(contenido.permisos)) {
-      setError(t('pdf.blocked.print'));
-      return;
-    }
-    let total = contenido.total;
-    if (total > TOPE_IMPRESION) {
-      const seguir = await confirmarEnEditor({
-        mensaje: t('pdf.print.tooLong', { total, max: TOPE_IMPRESION }),
-        confirmLabel: t('pdf.menu.print'),
-      });
-      if (!seguir) return;
-      total = TOPE_IMPRESION;
-    }
-    imprimiendo.current = true;
-    const dibujadas: Record<number, string> = { ...svgsRef.current };
-    const rangos = rangosQueFaltan(dibujadas, total, LOTE);
-    let hechas = total - rangos.reduce((n, [a, b]) => n + b - a + 1, 0);
-    setPreparando({ hechas, total });
-    try {
-      for (const [desde, hasta] of rangos) {
-        const r = await fuente.render(`${desde}-${hasta}`, 1, clave);
-        // Como en pantalla: la que el motor no supo dibujar sale en blanco, no detiene
-        // la impresión de las demás.
-        for (let n = desde; n <= hasta; n++) dibujadas[n] = r.paginas[String(n)] ?? '';
-        hechas += hasta - desde + 1;
-        setPreparando({ hechas, total });
+  const imprimir = useCallback(
+    async (elegidas?: number[], ver: QueSeImprime = '') => {
+      if (!contenido || imprimiendo.current) return;
+      // En papel sale lo escrito, así que primero se guarda; el efecto de abajo sigue.
+      if (relleno.hayCambios() || hayTexto()) {
+        if (await guardarLoEscrito()) setImprimirAlVolver({ elegidas, ver });
+        return;
       }
-      setParaImprimir(
-        contenido.paginas
-          .filter((p) => p.numero <= total)
-          .map((p) => ({ pagina: p, svg: dibujadas[p.numero] ?? '' })),
-      );
-    } catch (e) {
-      setError(mensajeDeError(e, t, 'pdf.error.render'));
-    } finally {
-      imprimiendo.current = false;
-      setPreparando(null);
-    }
-  }, [contenido, fuente, clave, t]);
+      // El atajo tampoco salta lo que el documento prohíbe: el botón apagado con su
+      // motivo no sirve de nada si Ctrl+P lo imprime igual.
+      if (!puedeImprimir(contenido.permisos)) {
+        setError(t('pdf.blocked.print'));
+        return;
+      }
+      let solo = new Set(elegidas ?? contenido.paginas.map((p) => p.numero));
+      if (solo.size > TOPE_IMPRESION) {
+        const seguir = await confirmarEnEditor({
+          mensaje: t('pdf.print.tooLong', { total: contenido.total, max: TOPE_IMPRESION }),
+          confirmLabel: t('pdf.menu.print'),
+        });
+        if (!seguir) return;
+        solo = new Set([...solo].sort((a, b) => a - b).slice(0, TOPE_IMPRESION));
+      }
+      const total = solo.size;
+      imprimiendo.current = true;
+      const dibujadas: Record<number, string> =
+        ver || sinComentarios
+          ? {}
+          : Object.fromEntries(
+              Object.entries(svgsRef.current).filter(([n]) => !vencidas.current.has(Number(n))),
+            );
+      const rangos = rangosQueFaltan(dibujadas, contenido.total, LOTE, solo);
+      let hechas = total - rangos.reduce((n, [a, b]) => n + b - a + 1, 0);
+      setPreparando({ hechas, total });
+      try {
+        for (const [desde, hasta] of rangos) {
+          const r = await fuente.render(`${desde}-${hasta}`, 1, clave, ver);
+          // Como en pantalla: la que el motor no supo dibujar sale en blanco, no detiene
+          // la impresión de las demás.
+          for (let n = desde; n <= hasta; n++) dibujadas[n] = r.paginas[String(n)] ?? '';
+          hechas += hasta - desde + 1;
+          setPreparando({ hechas, total });
+        }
+        // En papel hay más puntos que en pantalla: las que vienen pintadas, con más detalle.
+        const pintadas = Object.keys(dibujadas)
+          .map(Number)
+          .filter((n) => solo.has(n) && densidadDe(dibujadas[n]!) > 0)
+          .slice(0, TOPE_PINTADAS_EN_PAPEL);
+        for (const n of pintadas) {
+          const r = await fuente.render(String(n), ESCALA_EN_PAPEL, clave, ver);
+          dibujadas[n] = r.paginas[String(n)] ?? dibujadas[n]!;
+        }
+        setParaImprimir(
+          contenido.paginas
+            .filter((p) => solo.has(p.numero))
+            .map((p) => ({ pagina: p, svg: dibujadas[p.numero] ?? '' })),
+        );
+      } catch (e) {
+        setError(mensajeDeError(e, t, 'pdf.error.render'));
+      } finally {
+        imprimiendo.current = false;
+        setPreparando(null);
+      }
+    },
+    [contenido, fuente, clave, t, relleno, hayTexto, guardarLoEscrito, sinComentarios],
+  );
+
+  const [imprimirAlVolver, setImprimirAlVolver] = useState<{
+    elegidas: number[] | undefined;
+    ver: QueSeImprime;
+  } | null>(null);
+  useEffect(() => {
+    if (!imprimirAlVolver) return;
+    setImprimirAlVolver(null);
+    void imprimir(imprimirAlVolver.elegidas, imprimirAlVolver.ver);
+  }, [imprimirAlVolver, imprimir]);
 
   // Con las hojas ya en el DOM (los efectos corren tras pintar), al papel. Se desmontan
   // al acabar: son una copia de todo el documento y en pantalla no pintan nada.
@@ -708,9 +1557,30 @@ export function PdfApp({
     if (!paraImprimir) return;
     const fin = () => setParaImprimir(null);
     window.addEventListener('afterprint', fin);
-    window.print();
-    return () => window.removeEventListener('afterprint', fin);
+    // Las letras de las hojas, antes que el papel: una que no ha cargado sale en blanco.
+    let sigue = true;
+    const letras = paraImprimir.flatMap((h) => letrasDe(h.svg));
+    void Promise.all(
+      'fonts' in document
+        ? letras.map((l) => document.fonts.load(`12px "${l}"`, '\ue000').catch(() => []))
+        : [],
+    ).then(() => {
+      if (sigue) window.print();
+    });
+    return () => {
+      sigue = false;
+      window.removeEventListener('afterprint', fin);
+    };
   }, [paraImprimir]);
+
+  const lectura = useLectura({
+    t,
+    locale,
+    pagina: paginaActual,
+    onTexto: () => cargarTexto(),
+    onIrA: (n) => irAPagina(n, true),
+    onAviso: setAviso,
+  });
 
   /* --- Teclado ------------------------------------------------------------ */
 
@@ -718,7 +1588,8 @@ export function PdfApp({
   // es el que más importa: el buscador del NAVEGADOR solo encuentra lo que hay
   // dibujado, y aquí solo están dibujadas las páginas por las que se ha pasado,
   // así que sin esto decía «no encontrado» sobre un documento que sí lo tenía.
-  useEffect(() => {
+  // Al pintar y no un fotograma después: hasta entonces, Escape soltaría lo de antes.
+  useLayoutEffect(() => {
     const alPulsar = (e: KeyboardEvent) => {
       // La tabla de `atajos.ts` es también la de la hoja de «?».
       const accion = accionDeTecla(e, enCampoDeTexto(e.target));
@@ -727,21 +1598,24 @@ export function PdfApp({
       // ratón, la única forma de llegar a la página 40 era escribir el número en la
       // barra. El desplazamiento por defecto se cancela a propósito —salta media
       // pantalla, no una hoja— que es justo lo que se espera aquí.
-      const sinDocumento =
-        !contenido &&
-        (accion === 'siguiente' ||
-          accion === 'anterior' ||
-          accion === 'primera' ||
-          accion === 'ultima');
-      // «?» con un diálogo o un menú delante es de esa capa (puede ser un campo de
-      // búsqueda que aún no tiene el foco), y la hoja ya abierta no se reabre.
-      if (sinDocumento || (accion === 'ayuda' && haySuperposicionAbierta())) return;
-      // Escape no se cancela: el diálogo o el menú que lo tengan lo siguen recibiendo.
+      const deHojas =
+        accion === 'siguiente' ||
+        accion === 'anterior' ||
+        accion === 'primera' ||
+        accion === 'ultima';
+      if (deHojas && !contenido) return;
+      // «?», Escape o Inicio y Fin con un diálogo o un menú delante son de esa capa (puede ser
+      // un campo de búsqueda que aún no tiene el foco), y la hoja ya abierta no se reabre.
+      if ((deHojas || accion === 'ayuda' || accion === 'soltar') && haySuperposicionAbierta())
+        return;
       if (accion !== 'soltar') e.preventDefault();
       switch (accion) {
         // Ctrl+P es el documento, no la página del navegador con cuatro hojas y la cinta.
         case 'imprimir':
           void imprimir();
+          break;
+        case 'guardar':
+          void guardarLoEscrito();
           break;
         case 'buscar':
           setPanel('buscar');
@@ -752,12 +1626,21 @@ export function PdfApp({
           cambiarZoom(accion === 'alejar' ? -0.15 : 0.15);
           break;
         case 'ancho':
-          setAjuste('ancho');
+          if (!columna.puesta) cambiarVentana({ ajuste: 'ancho' });
           break;
         // Escape suelta la herramienta ANTES que cerrar el panel: quien acaba de
         // marcar algo sin querer quiere volver a la mano, no perder la vista.
         case 'soltar':
-          if (herramienta !== 'mano') setHerramienta('mano');
+          if (vistaPdf.bajada !== null) vistaPdf.setBajada(null);
+          else if (lectura.leyendo) lectura.parar();
+          else if (articulos.siguiendo) articulos.dejar();
+          else if (camposElegidos.length > 0) soltarCampos();
+          else if (textosDePagina.borrador) textosDePagina.cancelar();
+          else if (textosDePagina.elegidos) textosDePagina.elegir(null);
+          else if (imagenes.elegidos) imagenes.elegir(null);
+          else if (objetos.elegidos) objetos.elegir(null);
+          else if (comentariosElegidos.length > 0) soltarComentarios();
+          else if (herramienta !== 'mano') setHerramienta('mano');
           else setPanelAbierto(false);
           break;
         case 'siguiente':
@@ -777,11 +1660,21 @@ export function PdfApp({
           if (contenido) {
             void preguntarEnEditor({
               mensaje: t('pdf.shortcuts.goTo'),
-              valor: String(paginaActual),
+              valor: rotulos?.[paginaActual - 1]?.trim() || String(paginaActual),
+              validar: (v) =>
+                paginaEscrita(v, rotulos) === null ? t('pdf.page.unknown', { name: v }) : null,
             }).then((v) => {
-              if (v !== null && v.trim() !== '') irAPagina(Number(v));
+              if (v !== null) irAEscrita(v);
             });
           }
+          break;
+        case 'atras':
+        case 'adelante':
+        case 'deshacer':
+        case 'hallazgoSiguiente':
+        case 'hallazgoAnterior':
+        case 'buscarEnVarios':
+          vistaPdf.hacer(accion);
           break;
         default:
           accion satisfies never;
@@ -791,12 +1684,29 @@ export function PdfApp({
     return () => document.removeEventListener('keydown', alPulsar);
     // `paginaActual` y `contenido` entran en las dependencias porque el manejador
     // los LEE: sin ellas se quedaba con los del primer render y «página
-    // siguiente» siempre llevaba a la dos.
+    // siguiente» siempre llevaba a la dos. Lo elegido, por lo mismo: Escape soltaba
+    // la herramienta antes que el campo o la imagen.
     // `irAPagina` no es un `useCallback`: se recrea en cada render, así que
     // meterla aquí volvería a registrar el listener del teclado en TODOS. Lo que
     // esa función lee —`contenido` y la ref del scroll— ya está cubierto.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [herramienta, paginaActual, contenido, imprimir]);
+  }, [
+    herramienta,
+    paginaActual,
+    contenido,
+    imprimir,
+    guardarLoEscrito,
+    vistaPdf.bajada,
+    lectura.leyendo,
+    camposElegidos,
+    comentariosElegidos,
+    soltarComentarios,
+    imagenes.elegidos,
+    objetos.elegidos,
+    textosDePagina.elegidos,
+    textosDePagina.borrador,
+    columna.puesta,
+  ]);
 
   /* --- Buscar ------------------------------------------------------------ */
 
@@ -845,7 +1755,7 @@ export function PdfApp({
 
   const descargarResumen = () => {
     const resumen = resumenDeComentarios(contenido?.anotaciones ?? [], {
-      pagina: (n) => t('pdf.page.n', { n }),
+      pagina: (n) => t('pdf.page.n', { n: rotuloConNumero(rotulos, n) }),
       tipo: (k) => t(`pdf.kind.${k}` as DocsKey),
       anonimo: t('pdf.comments.anonymous'),
     });
@@ -858,56 +1768,6 @@ export function PdfApp({
       nombreTxt(` - ${t('pdf.panel.comments')}`),
     );
   };
-
-  /* --- Leer en voz alta -------------------------------------------------- */
-
-  const [leyendo, setLeyendo] = useState(false);
-
-  // Al cerrar la pestaña o cambiar de documento, la voz TIENE que callarse: el
-  // motor del navegador es global, así que seguiría leyendo sobre otra página.
-  useEffect(
-    () => () => {
-      if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
-    },
-    [],
-  );
-
-  const leerEnVozAlta = useCallback(() => {
-    // No está en todos los navegadores; si no está, el botón no hace nada raro.
-    if (typeof speechSynthesis === 'undefined' || typeof SpeechSynthesisUtterance === 'undefined') {
-      setAviso(t('pdf.speak.unsupported'));
-      return;
-    }
-    if (leyendo) {
-      speechSynthesis.cancel();
-      setLeyendo(false);
-      return;
-    }
-    setLeyendo(true);
-    void cargarTexto().then((paginas) => {
-      // Desde la página que se está mirando hasta el final: empezar por la 1
-      // obligaría a escuchar todo lo ya leído para llegar a donde vas.
-      const desde = (paginas ?? []).slice(paginaActual - 1);
-      const texto = desde
-        .map((frags) => textoParaLeer(frags ?? []))
-        .filter((x) => x !== '')
-        .join('. ');
-      if (texto === '') {
-        setLeyendo(false);
-        // Un escaneo sin OCR no tiene texto que leer, y callarse sin decir nada
-        // se interpreta como que la función está rota.
-        setAviso(t('pdf.speak.noText'));
-        return;
-      }
-      const frase = new SpeechSynthesisUtterance(texto);
-      // El idioma de la interfaz: sin esto, una voz inglesa lee el español como
-      // si fuera inglés y no se entiende nada.
-      frase.lang = locale;
-      frase.onend = () => setLeyendo(false);
-      frase.onerror = () => setLeyendo(false);
-      speechSynthesis.speak(frase);
-    });
-  }, [leyendo, cargarTexto, paginaActual, locale, t]);
 
   /* --- Render ------------------------------------------------------------ */
 
@@ -977,31 +1837,45 @@ export function PdfApp({
           ? t('pdf.print.preparing', { n: preparando.hechas, total: preparando.total })
           : trabajando
             ? t('pdf.working')
-            : t('pdf.page.n', { n: paginaActual })}
+            : t('pdf.page.n', { n: rotuloConNumero(rotulos, paginaActual) })}
       </div>
       <BarraHerramientas
         t={t}
         volverA={volverA}
         herramienta={herramienta}
         onHerramienta={setHerramienta}
-        color={color}
-        onColor={setColor}
+        escala={escala}
+        onEscala={setEscala}
+        color={conMarca ? colorDeMarca : color}
+        onColor={conMarca ? setColorDeMarca : setColor}
         grosor={grosor}
         onGrosor={setGrosor}
         dosPaginas={dosPaginas}
-        onDosPaginas={setDosPaginas}
-        leyendo={leyendo}
-        onLeer={leerEnVozAlta}
-        zoom={zoom}
+        onDosPaginas={(dos) =>
+          cambiarVentana((v) => ({
+            dosPaginas: dos,
+            ancla: scrollRef.current && anclaEnLaPagina(scrollRef.current, v.pagina),
+          }))
+        }
+        leyendo={lectura.leyendo}
+        onLeer={lectura.alternar}
+        zoom={columna.puesta ? vistaPdf.letra : zoom}
         ajuste={ajuste}
         onZoom={cambiarZoom}
-        onAjuste={(a) => setAjuste(a)}
+        onAjuste={(a) => cambiarVentana((v) => ({ ajuste: a, encuadre: v.encuadre + 1 }))}
         pagina={paginaActual}
         total={contenido.total}
         onIrA={irAPagina}
+        onIrAEscrita={irAEscrita}
         // Con el PDF de la bóveda, firmar es el diálogo del dispositivo (el `.p12` de la
         // persona en el navegador), no el que manda el certificado al servicio.
-        onDialogo={(d) => (d === 'firmar' && onFirmar ? onFirmar() : setDialogo(d))}
+        onDialogo={(d) => {
+          conLoEscrito(() => {
+            if (d === 'firmar' && onFirmar) return onFirmar();
+            setCampoAFirmar(null);
+            setDialogo(d);
+          });
+        }}
         permisos={contenido.permisos}
         trabajando={trabajando || preparando !== null}
         progreso={
@@ -1011,6 +1885,11 @@ export function PdfApp({
         }
         urlDescarga={descarga.url}
         nombreDescarga={descarga.nombre}
+        onDescargar={
+          sinGuardar || textosDePagina.borrador || etiquetaEscrita || hayRepaso
+            ? guardarLoEscrito
+            : undefined
+        }
         onImprimir={() => void imprimir()}
         onDescargarTexto={() => void descargarTexto()}
         onResumenComentarios={descargarResumen}
@@ -1032,12 +1911,40 @@ export function PdfApp({
         >
           <span>{error || aviso}</span>
           <span class="flex items-center gap-3">
+            {/* Junto al aviso del cambio que se desharía, no de cualquier otro. */}
+            {!error && vistaPdf.cambio?.aviso === aviso && (
+              <button
+                type="button"
+                disabled={trabajando}
+                class="sytue-focus-ring rounded px-2 py-0.5 text-xs font-medium underline disabled:opacity-40"
+                onClick={() => vistaPdf.hacer('deshacer')}
+              >
+                {t('action.undo')}
+              </button>
+            )}
+            {!error && sinComentarios && aviso.endsWith(t('pdf.comments.hidden')) && (
+              <button
+                type="button"
+                class="sytue-focus-ring rounded px-2 py-0.5 text-xs font-medium underline"
+                onClick={() => setSinComentarios(false)}
+              >
+                {t('comments.show')}
+              </button>
+            )}
             {copia && (
               <a
                 class="sytue-focus-ring rounded px-2 py-0.5 text-xs font-medium underline"
                 href={ruta(`/pdf?path=${encodeURIComponent(copia)}`)}
               >
                 {t('pdf.saved.open')}
+              </a>
+            )}
+            {copia === dudosas.en && dudosas.cuantas && (
+              <a
+                class="sytue-focus-ring rounded px-2 py-0.5 text-xs font-medium underline"
+                href={ruta(`/pdf?path=${encodeURIComponent(copia)}&repasar=1`)}
+              >
+                {`${t('pdf.ocr.review')} (${dudosas.cuantas})`}
               </a>
             )}
             <button
@@ -1144,7 +2051,13 @@ export function PdfApp({
             <button
               type="button"
               class="bg-primary sytue-focus-ring rounded-control px-3 py-1 text-xs font-medium text-[var(--sytue-on-primary)]"
-              onClick={() => (onFirmar ? onFirmar() : setDialogo('firmar'))}
+              onClick={() =>
+                conLoEscrito(() => {
+                  if (onFirmar) return onFirmar();
+                  setCampoAFirmar(null);
+                  setDialogo('firmar');
+                })
+              }
             >
               {t('pdf.signatureRequest.sign')}
             </button>
@@ -1152,13 +2065,53 @@ export function PdfApp({
         </div>
       )}
 
-      {camposNuevos.length > 0 && (
+      {sinGuardar && (
+        <div
+          role="status"
+          class="sytue-no-print bg-info-bg text-info-text flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm"
+        >
+          <span>{t('pdf.fill.pending')}</span>
+          <span class="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={trabajando}
+              class="sytue-focus-ring rounded px-2 py-1 text-xs underline disabled:opacity-40"
+              onClick={relleno.descartar}
+            >
+              {t('pdf.fill.discard')}
+            </button>
+            <button
+              type="button"
+              disabled={trabajando}
+              class="bg-primary sytue-focus-ring rounded-control px-3 py-1 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+              onClick={() => void guardarRelleno()}
+            >
+              {t('pdf.fields.save')}
+            </button>
+          </span>
+        </div>
+      )}
+
+      {(herramienta === 'campo' || camposNuevos.length > 0) && (
         <div
           role="status"
           class="sytue-no-print bg-bg-subtle text-text flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm"
         >
-          <span>{t('pdf.field.pending', { count: camposNuevos.length })}</span>
-          <span class="flex items-center gap-2">
+          <span>
+            {camposNuevos.length > 0
+              ? t('pdf.field.pending', { count: camposNuevos.length })
+              : t(enPaginas.size > 0 ? 'pdf.field.hint' : 'pdf.field.pending', { count: 0 })}
+          </span>
+          <span class="flex flex-wrap items-center gap-2">
+            {enPaginas.size > 0 && (
+              <button
+                type="button"
+                class="sytue-focus-ring rounded px-2 py-1 text-xs underline"
+                onClick={() => setOrdenando(true)}
+              >
+                {t('pdf.field.order')}
+              </button>
+            )}
             <label class="flex items-center gap-1.5 text-xs">
               {t('pdf.field.type')}
               <select
@@ -1175,20 +2128,76 @@ export function PdfApp({
             </label>
             <button
               type="button"
-              class="sytue-focus-ring rounded px-2 py-1 text-xs underline"
+              disabled={camposNuevos.length === 0}
+              class="sytue-focus-ring rounded px-2 py-1 text-xs underline disabled:opacity-40"
               onClick={() => setCamposNuevos([])}
             >
               {t('pdf.field.clear')}
             </button>
             <button
               type="button"
-              disabled={trabajando}
+              disabled={trabajando || camposNuevos.length === 0}
               class="bg-primary sytue-focus-ring rounded-control px-3 py-1 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
               onClick={() => void crearCampos()}
             >
               {t('pdf.field.apply')}
             </button>
           </span>
+        </div>
+      )}
+
+      {herramienta === 'imagen' && (
+        <div
+          role="status"
+          class="sytue-no-print bg-bg-subtle text-text flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm"
+        >
+          <span>{t('pdf.image.hint')}</span>
+          <button
+            type="button"
+            disabled={trabajando}
+            class="bg-primary sytue-focus-ring rounded-control px-3 py-1 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+            onClick={anadirImagenEnElCentro}
+          >
+            {t('insert.image')}…
+          </button>
+        </div>
+      )}
+
+      {herramienta === 'multimedia' && (
+        <FranjaDeMultimedia edicion={medios} trabajando={trabajando} t={t} />
+      )}
+
+      {herramienta === 'objetos' && (
+        <p
+          role="status"
+          class="sytue-no-print bg-bg-subtle text-text flex flex-wrap gap-x-3 px-4 py-2 text-sm"
+        >
+          <span>{t('pdf.objects.hint')}</span>
+          {cuantasFormas >= TOPE_DE_FORMAS && (
+            <span class="text-warning-text">
+              {t('pdf.objects.many', { count: TOPE_DE_FORMAS })}
+            </span>
+          )}
+        </p>
+      )}
+
+      {herramienta === 'bloque' && (
+        <div
+          role="status"
+          class="sytue-no-print bg-bg-subtle text-text flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm"
+        >
+          <span class="flex flex-wrap gap-x-3">
+            <span>{t('pdf.block.hint')}</span>
+            {sinTexto && <span class="text-warning-text">{t('pdf.edit.noText')}</span>}
+          </span>
+          <button
+            type="button"
+            disabled={trabajando}
+            class="bg-primary sytue-focus-ring rounded-control px-3 py-1 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+            onClick={anadirTextoEnElCentro}
+          >
+            {t('pdf.block.new')}
+          </button>
         </div>
       )}
 
@@ -1218,98 +2227,371 @@ export function PdfApp({
         </div>
       )}
 
-      <div class="sytue-no-print flex min-h-0 flex-1">
+      <FranjaDeTintas tintas={vistaPdf.tintas} locale={locale} t={t} />
+
+      <FranjaDeArticulos
+        t={t}
+        articulos={articulos}
+        pagina={contenido.paginas[paginaActual - 1]}
+        conHerramienta={herramienta === 'articulo'}
+        onAplicar={aplicar}
+        trabajando={trabajando}
+      />
+
+      <MandosDeVista
+        t={t}
+        locale={locale}
+        vista={vistaPdf}
+        path={path}
+        nombre={(descarga.nombre ?? path).replace(/^.*\//, '').replace(/\.pdf$/i, '')}
+        clave={clave}
+        contenido={contenido}
+        svgs={svgs}
+        paginaActual={paginaActual}
+        zoom={zoom}
+        ajuste={ajuste}
+        onIrA={irAPagina}
+        columna={columna}
+        scrollRef={scrollRef}
+        herramienta={herramienta}
+        onHerramienta={setHerramienta}
+        lectura={lectura}
+        autor={autor}
+        // Por lotes enteros: la cuadrícula pide las suyas de golpe, una a una.
+        onPedir={(n) => void pedirLote(n - ((n - 1) % LOTE))}
+        onAplicar={aplicar}
+        trabajando={trabajando}
+        onAviso={setAviso}
+        onError={setError}
+        onRestaurada={restaurada}
+        sinGuardar={sinGuardar}
+        onImprimir={(ns, ver) => void imprimir(ns, ver)}
+        onBuscador={() => setPanel('buscar')}
+      />
+
+      {/* Con clave: sin ella, la franja de un aviso que sale encima se quedaba con este nodo, y
+          el documento volvía a empezar desde arriba. */}
+      <div key="documento" class="sytue-no-print flex min-h-0 flex-1">
         <PanelLateral
           t={t}
-          panel={panel}
+          panel={panel === 'repaso' && !repaso ? 'miniaturas' : panel}
           onPanel={setPanel}
           contenido={contenido}
           svgs={svgs}
           paginaActual={paginaActual}
-          onIrA={(n) => {
-            irAPagina(n);
+          sitio={sitioQueSeVe}
+          articulos={articulos}
+          onIrA={(n, callado, altura) => {
+            irAPagina(n, callado, altura);
             // En un móvil el panel tapa el documento: llevar a una página y
             // dejarlo abierto encima es enseñar la página que no se ve.
             setPanelAbierto(false);
           }}
           onCargarTexto={cargarTexto}
+          onElegirComentario={(cual) => {
+            const a = contenido.anotaciones?.[cual];
+            if (a) columna.aLaPagina({ pagina: a.pagina + 1, caja: a.rect, parte: 0 });
+            setHerramienta('mano');
+            elegirComentario(cual);
+          }}
+          onEditarEnPagina={(con) => {
+            setHerramienta(con);
+            setPanelAbierto(false);
+          }}
+          accesibilidad={{
+            acc: etiquetas,
+            soloLectura: !puedeModificar(contenido.permisos),
+            onReconocer: reconocer,
+          }}
+          repaso={repaso}
+          onVerSitio={
+            conImprenta
+              ? (s) => {
+                  vistaPdf.setSenalado(s);
+                  if (s) verEnSuPagina(s.pagina + 1, s.rect);
+                }
+              : undefined
+          }
+          onVerEnTintas={() => {
+            setHerramienta('mano');
+            columna.aLaPagina();
+          }}
+          onMarcar={(marcas) => {
+            const [m] = marcas;
+            if (m) columna.aLaPagina({ pagina: m.pagina + 1, caja: m.rect, parte: 0 });
+            setZonas((prev) => anadirMarcas(prev, marcas));
+          }}
           onAplicar={aplicar}
+          onComparado={setComparado}
           trabajando={trabajando}
           path={path}
           clave={clave}
           abierto={panelAbierto}
           onCerrar={() => setPanelAbierto(false)}
+          formulario={{
+            relleno,
+            onGuardar: () => void guardarRelleno(),
+            onIrA: (c) => {
+              irAPagina(c.pagina + 1);
+              columna.aLaPagina({ pagina: c.pagina + 1, caja: c.sitios?.[0]?.rect, parte: 0 });
+              setPanelAbierto(false);
+              setHerramienta('mano');
+              setEnfocar(c.sitios?.[0]?.orden ?? null);
+            },
+            // En la bóveda firma otro diálogo, que aún no firma dentro de un campo.
+            onFirmar: onFirmar ? undefined : firmarCampo,
+            resaltar,
+            onResaltar: setResaltar,
+          }}
         />
 
-        <div
-          ref={scrollRef}
-          onScroll={alDesplazar}
-          // Ctrl+rueda (y el pellizco del panel táctil, que llega igual) acerca y aleja la
-          // página como en cualquier visor; sin esto ampliaba la interfaz entera.
-          onWheel={(e) => {
-            if (!(e.ctrlKey || e.metaKey) || e.deltaY === 0) return;
-            e.preventDefault();
-            cambiarZoom(e.deltaY < 0 ? 0.15 : -0.15);
-          }}
-          // `relative` no es decoración: hace que este contenedor sea el
-          // `offsetParent` de las hojas, que es lo que `irAPagina` y
-          // `alDesplazar` dan por hecho al comparar `offsetTop` con
-          // `scrollTop`. Sin él, el ancestro posicionado era el <body> y las
-          // dos cuentas iban desplazadas por la altura del cromo (medido: 148
-          // px en vez de 24 para la primera página).
-          class="sytue-focus-ring-inner relative flex-1 overflow-auto px-6 py-6"
-          data-herramienta={herramienta}
-          // Una región con scroll se enfoca por sí misma (WCAG 2.1.1): el teclado desplaza el
-          // documento con las flechas, y `scrollable-region-focusable` lo exige a la vista.
-          role="region"
-          aria-label={t('pdf.panel.pages')}
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-          tabIndex={0}
-        >
-          <div
-            // Las hojas del documento: lo que dibujan sobre ellas es contenido, no cromo.
-            data-sin-tactil
-            class={`mx-auto grid w-fit justify-center gap-6 ${
-              dosPaginas ? 'grid-cols-2 items-start' : 'grid-cols-1 items-center'
-            }`}
-          >
-            {contenido.paginas.map((p) => (
-              <Hoja
-                key={p.numero}
-                pagina={p}
-                svg={svgs[p.numero]}
-                zoom={zoom}
-                herramienta={herramienta}
-                color={color}
-                grosor={grosor}
-                anotaciones={(contenido.anotaciones ?? []).filter((a) => a.pagina === p.numero - 1)}
-                zonas={zonas.filter((z) => z.pagina === p.numero - 1).map((z) => z.rect)}
-                campos={camposNuevos.filter((c) => c.pagina === p.numero - 1).map((c) => c.rect)}
-                enlaces={(contenido.enlaces ?? []).filter((e) => e.pagina === p.numero - 1)}
-                onIrA={irAPagina}
-                onAnotar={anotar}
-                onCensurar={(rect) => setZonas((prev) => [...prev, { pagina: p.numero - 1, rect }])}
-                onCampo={(rect) => void marcarCampo(p.numero - 1, rect)}
-                onRecorte={(n, r) => void recortar(n, r)}
+        <VistaDividida ventanas={ventanas} enColumna={columna.puesta} t={t}>
+          {(v) => {
+            // En la que no es la activa se ve lo mismo, sin lo que se está haciendo.
+            const activa = v === ventanas.activa;
+            const puesta = lasPuestas(v, contenido.paginas);
+            return (
+              <VentanaDeHojas
+                ventana={v}
+                vista={vistaPdf}
+                contenido={contenido}
+                svgs={svgs}
+                enColumna={columna.puesta}
+                herramienta={activa ? herramienta : 'mano'}
+                onVer={pedirAlrededor}
+                onZoom={cambiarZoom}
+                onPulsar={guardarCasilla}
+                // Pulsar fuera de los comentarios elegidos los suelta.
+                onSoltar={(e) => {
+                  const en = e.target as Element;
+                  if (en.closest('[data-se-elige],[data-opciones-en-pagina]')) return;
+                  // Con el dedo hay que desplazar el documento para llegar al siguiente.
+                  if (vistaPdf.varios) return;
+                  soltarComentarios();
+                  soltarCampos();
+                  imagenes.elegir(null);
+                  medios.elegir(null);
+                  objetos.elegir(null);
+                  textosDePagina.soltar();
+                }}
                 t={t}
-              />
-            ))}
-          </div>
-        </div>
+              >
+                {columna.puesta ? (
+                  <Refluido
+                    t={t}
+                    vista={vistaPdf}
+                    columna={columna}
+                    contenido={contenido}
+                    svgs={svgs}
+                    onDibujar={(n) => void pedirLote(n, n)}
+                    onPagina={alLeer}
+                    onIrA={irAPagina}
+                    onReconocer={reconocer}
+                  />
+                ) : (
+                  <div
+                    // Las hojas del documento: lo que dibujan sobre ellas es contenido, no cromo.
+                    data-sin-tactil
+                    class={`grid w-max min-w-full justify-center gap-6 ${
+                      v.dosPaginas
+                        ? // Cada una junto a la otra, midan lo que midan.
+                          'grid-cols-2 items-start [&>*:nth-child(even)]:justify-self-start [&>*:nth-child(odd)]:justify-self-end'
+                        : 'grid-cols-1 items-center'
+                    }`}
+                  >
+                    {contenido.paginas.map((p) => (
+                      <Hoja
+                        key={p.numero}
+                        pagina={p}
+                        svg={puesta(p.numero) ? svgs[p.numero] : undefined}
+                        ventana={v.id}
+                        zoom={v.zoom}
+                        herramienta={activa ? herramienta : 'mano'}
+                        color={conMarca ? colorDeMarca : color}
+                        grosor={grosor}
+                        escala={escalaDe(escala)}
+                        anotaciones={(contenido.anotaciones ?? [])
+                          .map((a, cual) => ({ ...a, cual }))
+                          .filter(
+                            (a) =>
+                              a.pagina === p.numero - 1 && (!sinComentarios || a.tipo === 'Redact'),
+                          )}
+                        comentarios={activa ? comentariosElegidos : NINGUNO}
+                        onElegirComentario={
+                          puedeAnotar(contenido.permisos) ? elegirComentario : undefined
+                        }
+                        onCambiarComentarios={cambiarComentarios}
+                        onBorrarComentarios={(cuales) => void borrarComentarios(cuales)}
+                        trabajando={trabajando}
+                        zonas={zonas.filter((z) => z.pagina === p.numero - 1).map((z) => z.rect)}
+                        campos={camposNuevos
+                          .filter((c) => c.pagina === p.numero - 1)
+                          .map((c) => c.rect)}
+                        rellenables={enPaginas.get(p.numero - 1)}
+                        formulario={{
+                          relleno,
+                          resaltar,
+                          apagado: trabajando || !seRellena,
+                          enfocar: activa ? enfocar : null,
+                          onEnfocado: soltarEnfocar,
+                          onFirmar: onFirmar || trabajando ? undefined : firmarCampo,
+                        }}
+                        // Los de un XFA dinámico salen de su plantilla: no están en el PDF.
+                        edicionDeCampos={
+                          contenido.xfa === 'dinamico'
+                            ? undefined
+                            : {
+                                todos: contenido.campos ?? [],
+                                total: contenido.total,
+                                elegidos: camposElegidos,
+                                onElegir: setCamposElegidos,
+                                onCambiar: cambiarCampo,
+                                onDuplicar: duplicarCampos,
+                                onRepetir: setRepitiendo,
+                                locale,
+                              }
+                        }
+                        imagenes={imagenes}
+                        objetos={objetos}
+                        onImagen={(rect) => anadirImagen(p.numero - 1, rect)}
+                        textos={textosDePagina}
+                        enlaces={(contenido.enlaces ?? [])
+                          .map((e, cual) => ({ ...e, cual }))
+                          .filter((e) => e.pagina === p.numero - 1)}
+                        direcciones={(contenido.direcciones ?? []).filter(
+                          (e) => e.pagina === p.numero - 1,
+                        )}
+                        multimedia={(contenido.multimedia ?? []).filter(
+                          (m) => m.pagina === p.numero - 1,
+                        )}
+                        sacarMultimedia={(id) => fuente.multimedia(id, clave || undefined)}
+                        medios={medios}
+                        etiquetas={activa && panel === 'accesibilidad' ? etiquetas : undefined}
+                        onElegirEtiqueta={(id) => {
+                          etiquetas.elegir(id, false);
+                          // En un móvil lo que se le cambia está en el panel.
+                          setPanelAbierto(true);
+                        }}
+                        onEnlace={(rect) => void enlazar({ pagina: p.numero - 1, rect })}
+                        onCambiarEnlace={(cual) => void enlazar({ cual })}
+                        onIrA={irAPagina}
+                        onAnotar={anotar}
+                        onGoma={borrarTrazos}
+                        onCensurar={(rect) =>
+                          setZonas((prev) => [...prev, { pagina: p.numero - 1, rect }])
+                        }
+                        articulos={articulos}
+                        onCampo={(rect) => void marcarCampo(p.numero - 1, rect)}
+                        onRecorte={(n, r) => void recortar(n, r)}
+                        onAdjunto={adjuntarEnPagina}
+                        t={t}
+                      />
+                    ))}
+                  </div>
+                )}
+              </VentanaDeHojas>
+            );
+          }}
+        </VistaDividida>
       </div>
 
+      <IrALaEtiqueta etiquetas={etiquetas} ventana={scrollRef} />
+      <input
+        ref={entradaAdjunto}
+        type="file"
+        hidden
+        tabIndex={-1}
+        data-adjuntar-en-pagina
+        onChange={(e) => {
+          const f = (e.target as HTMLInputElement).files?.[0];
+          (e.target as HTMLInputElement).value = ''; // volver a elegir el MISMO fichero
+          if (f) adjuntarElegido(f);
+        }}
+      />
+      <input
+        ref={entradaImagen}
+        type="file"
+        accept={TIPOS_DE_IMAGEN}
+        hidden
+        tabIndex={-1}
+        data-anadir-imagen
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = ''; // volver a elegir el MISMO fichero
+          const donde = imagenDonde.current;
+          if (f && donde) void imagenes.poner(donde.pagina, donde.rect, f);
+        }}
+      />
+      {ordenando && (
+        <OrdenDeCampos
+          t={t}
+          enPaginas={enPaginas}
+          total={contenido.total}
+          paginaActual={paginaActual}
+          onAplicar={aplicar}
+          onCerrar={() => setOrdenando(false)}
+          trabajando={trabajando}
+        />
+      )}
+      {repitiendo && (
+        <RepetirCampos
+          t={t}
+          campos={repitiendo}
+          total={contenido.total}
+          onAplicar={aplicar}
+          onCerrar={() => setRepitiendo(null)}
+          trabajando={trabajando}
+        />
+      )}
       <Dialogos
         dialogo={dialogo}
-        onCerrar={() => setDialogo(null)}
+        onCerrar={() => {
+          setDialogo(null);
+          setCampoAFirmar(null);
+        }}
+        campoAFirmar={dialogo === 'firmar' ? campoAFirmar : null}
+        onRepasar={
+          puedeModificar(contenido.permisos)
+            ? () => {
+                setDialogo(null);
+                setConRepaso(true);
+                setPanel('repaso');
+                setPanelAbierto(true);
+              }
+            : undefined
+        }
+        onImprenta={() => {
+          setDialogo(null);
+          setConImprenta(true);
+          setPanel('imprenta');
+          setPanelAbierto(true);
+        }}
         t={t}
         contenido={contenido}
         path={path}
+        clave={clave}
         onAplicar={aplicar}
         trabajando={trabajando}
         svgs={svgs}
         locale={locale}
         onRestaurada={(v) => void restaurada(v)}
+        paginaActual={paginaActual}
+        onComparado={(c) => {
+          setDialogo(null);
+          setComparado(c);
+        }}
       />
+      {comparado && (
+        <VistaComparada
+          comparado={comparado}
+          ruta={path}
+          contenido={contenido}
+          dibujar={dibujarSueltas}
+          onSalir={() => setComparado(null)}
+          locale={locale}
+          t={t}
+        />
+      )}
 
       {paraImprimir && <HojasParaImprimir hojas={paraImprimir} />}
 
@@ -1326,7 +2608,13 @@ export function PdfApp({
     </div>
   );
   // Los paneles y los diálogos piden a la misma fuente que el estudio (`fuente.ts`).
-  return <FuenteContext.Provider value={fuente}>{vista}</FuenteContext.Provider>;
+  return (
+    <FuenteContext.Provider value={fuente}>
+      <VistaContext.Provider value={vistaPdf}>
+        <RotulosContext.Provider value={rotulos}>{vista}</RotulosContext.Provider>
+      </VistaContext.Provider>
+    </FuenteContext.Provider>
+  );
 }
 
 /* ------------------------------------------------------------------------ */
@@ -1366,11 +2654,12 @@ function HojasParaImprimir({ hojas }: { hojas: HojaImpresa[] }) {
           data-hoja-impresa={pagina.numero}
           class="mx-auto break-inside-avoid break-after-page overflow-hidden bg-white [&>svg]:h-full [&>svg]:w-full"
           style={{
+            ...PIXEL_EN_PAPEL,
             width: `min(100%, calc(100dvh * ${pagina.ancho / pagina.alto}))`,
             aspectRatio: `${pagina.ancho} / ${pagina.alto}`,
           }}
           // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: svg.replaceAll(PREFIJO_IDS_MOTOR, PREFIJO_IDS_PAPEL) }}
+          dangerouslySetInnerHTML={{ __html: conIdsDe('papel', svg) }}
         />
       ))}
     </div>,
@@ -1378,27 +2667,45 @@ function HojasParaImprimir({ hojas }: { hojas: HojaImpresa[] }) {
   );
 }
 
-/** El prefijo de los identificadores que el motor pone a los recursos de cada página. */
-const PREFIJO_IDS_MOTOR = 'sypdf-';
-const PREFIJO_IDS_PAPEL = 'sypdf-papel-';
-
 /** Zona marcada para censurar, en coordenadas del PDF. */
-interface ZonaCensura {
-  pagina: number;
-  rect: [number, number, number, number];
-}
+type ZonaCensura = MarcaCensura;
 
 /** Los tipos de campo que se pueden dibujar. Firma incluida: un impreso que se
  *  va a firmar necesita el recuadro puesto por quien lo prepara, no por quien
  *  lo firma. */
-type TipoCampoNuevo = 'texto' | 'casilla' | 'desplegable' | 'firma';
+type TipoCampoNuevo =
+  | 'texto'
+  | 'numero'
+  | 'fecha'
+  | 'casilla'
+  | 'opcion'
+  | 'desplegable'
+  | 'lista'
+  | 'boton'
+  | 'firma'
+  | 'codigo';
 
 const TIPOS_CAMPO: { valor: TipoCampoNuevo; clave: DocsKey }[] = [
   { valor: 'texto', clave: 'pdf.field.kind.text' },
+  { valor: 'numero', clave: 'valid.kind.number' },
+  { valor: 'fecha', clave: 'valid.kind.date' },
   { valor: 'casilla', clave: 'pdf.field.kind.check' },
+  { valor: 'opcion', clave: 'pdf.field.kind.radio' },
   { valor: 'desplegable', clave: 'pdf.field.kind.select' },
+  { valor: 'lista', clave: 'valid.kind.list' },
+  { valor: 'boton', clave: 'pdf.field.kind.button' },
   { valor: 'firma', clave: 'pdf.field.kind.signature' },
+  { valor: 'codigo', clave: 'pdf.field.kind.code' },
 ];
+
+/** Lo que se pregunta al marcar un campo, además de su nombre. */
+const PREGUNTAS: Partial<Record<TipoCampoNuevo, DocsKey>> = {
+  desplegable: 'pdf.field.choices.ask',
+  lista: 'pdf.field.choices.ask',
+  opcion: 'pdf.field.value',
+  boton: 'pdf.field.caption',
+  codigo: 'pdf.code.ask',
+};
 
 interface CampoMarcado {
   pagina: number;
@@ -1406,45 +2713,128 @@ interface CampoMarcado {
   tipo: TipoCampoNuevo;
   /** Lo que escribió quien lo marcó; vacío = se numera al crearlo. */
   nombre: string;
+  /** Las de una lista o un desplegable. */
+  opciones?: string[];
+  /** Lo que vale un botón de opción; vacío, su número en el grupo. */
+  opcion?: string;
+  /** El texto de un botón o de un código. */
+  valor?: string;
 }
 
 /** Una página: el documento dibujado y, encima, la capa donde se anota. */
 export function Hoja({
   pagina,
   svg,
+  ventana,
   zoom,
   herramienta,
   color,
   grosor,
   anotaciones,
+  escala,
   zonas,
   campos,
+  rellenables,
+  formulario,
+  edicionDeCampos,
+  imagenes,
+  objetos,
+  onImagen,
+  textos,
   enlaces,
+  direcciones,
+  multimedia,
+  medios,
+  sacarMultimedia,
+  etiquetas,
+  onElegirEtiqueta,
+  onEnlace,
+  onCambiarEnlace,
+  comentarios,
+  onElegirComentario,
+  onCambiarComentarios,
+  onBorrarComentarios,
+  trabajando,
   onIrA,
   onAnotar,
+  onGoma,
+  articulos,
   onCensurar,
   onCampo,
   onRecorte,
+  onAdjunto,
   t,
 }: {
   pagina: Pagina;
   svg: string | undefined;
+  /** Con la vista dividida, la misma página puede estar en varias. */
+  ventana: number;
   zoom: number;
   herramienta: Herramienta;
   color: string;
   grosor: number;
-  anotaciones: { rect: [number, number, number, number]; tipo: string; texto?: string }[];
+  /** La del plano que se mide, 1:escala. */
+  escala: number;
+  anotaciones: ComentarioDePagina[];
+  /** Los elegidos, que pueden ser de otra página. */
+  comentarios: readonly number[];
+  /** Sin él, el documento no se deja comentar y no se eligen. */
+  onElegirComentario: ((cual: number | null, conOtros?: boolean) => void) | undefined;
+  onCambiarComentarios: (cambios: ({ indice: number } & CambioDeComentario)[]) => Promise<boolean>;
+  onBorrarComentarios: (cuales: readonly number[]) => void;
+  trabajando: boolean;
   zonas: [number, number, number, number][];
+  articulos: EnArticulos;
   campos: [number, number, number, number][];
-  enlaces: Enlace[];
+  /** Los campos del formulario que hay en esta página, y cómo va lo escrito en ellos. */
+  rellenables?: readonly CampoEnSitio[] | undefined;
+  formulario?:
+    | {
+        relleno: Relleno;
+        resaltar: boolean;
+        apagado: boolean;
+        enfocar: number | null;
+        onEnfocado: () => void;
+        onFirmar?: ((c: Campo) => void) | undefined;
+      }
+    | undefined;
+  /** Sin ella, los campos que hay no se pueden cambiar. */
+  edicionDeCampos?: EdicionDeCampos | undefined;
+  /** Las del documento, con su herramienta puesta. */
+  imagenes: Objetos;
+  objetos: Objetos;
+  /** Añadir una en esa caja, en puntos del PDF. */
+  onImagen: (rect: [number, number, number, number]) => void;
+  textos: Textos;
+  /** Con su número en `contenido.enlaces`, que es como se le pide al motor cambiarlo. */
+  enlaces: (Enlace & { cual: number })[];
+  direcciones: Enlace[];
+  multimedia: Multimedia[];
+  /** Ponerlos, moverlos y quitarlos, con su herramienta. */
+  medios: EdicionDeMultimedia;
+  sacarMultimedia: SacarMultimedia;
+  /** Con su panel puesto, las de accesibilidad. */
+  etiquetas?: Accesibilidad | undefined;
+  onElegirEtiqueta?: ((id: string) => void) | undefined;
+  onEnlace: (rect: [number, number, number, number]) => void;
+  onCambiarEnlace: (cual: number) => void;
   onIrA: (n: number) => void;
   onAnotar: (a: AnotacionNueva[]) => void;
+  onGoma: (p: ReturnType<typeof pasada>) => void;
   onCensurar: (rect: [number, number, number, number]) => void;
   onCampo: (rect: [number, number, number, number]) => void;
   onRecorte: (pagina: number, rect: [number, number, number, number]) => void;
+  /** Adjuntar un fichero donde se pulsó: la página (desde 1) y la esquina, en puntos. */
+  onAdjunto?: ((pagina: number, x: number, y: number) => void) | undefined;
   t: ReturnType<typeof docsT>;
 }) {
+  const nombre = useNombreDePagina();
+  const rotulos = useContext(RotulosContext);
   const hojaRef = useRef<HTMLDivElement>(null);
+  const conSusIds = useMemo(
+    () => (svg && ventana ? conIdsDe(`ventana${ventana}`, svg) : (svg ?? '')),
+    [svg, ventana],
+  );
   const [trazo, setTrazo] = useState<[number, number][]>([]);
   const [arrastre, setArrastre] = useState<{
     x0: number;
@@ -1453,21 +2843,56 @@ export function Hoja({
     y1: number;
   } | null>(null);
   const dibujandoRef = useRef(false);
+  /** Había un comentario elegido al pulsar. */
+  const soltabaRef = useRef(false);
+  const vista = useVista();
 
   const ancho = pagina.ancho * zoom;
   const alto = pagina.alto * zoom;
 
-  /** Coordenadas del ratón → coordenadas del SVG de la página. */
+  const esTrazo = herramienta === 'lapiz' || herramienta === 'goma';
+
+  /** Coordenadas del ratón → coordenadas del SVG de la página. Lo que no es a mano alzada cae
+   * en las guías y en la cuadrícula. */
   const enSVG = (ev: PointerEvent): [number, number] => {
     const caja = hojaRef.current?.getBoundingClientRect();
     if (!caja) return [0, 0];
-    return [(ev.clientX - caja.left) / zoom, (ev.clientY - caja.top) / zoom];
+    const [x, y] = [(ev.clientX - caja.left) / zoom, (ev.clientY - caja.top) / zoom];
+    const [dx, dy] = (!esTrazo && vista?.iman(pagina.numero, zoom, [[x, y]])) || [0, 0];
+    return [x + dx, y + dy];
   };
 
-  const esTrazo = herramienta === 'lapiz' || herramienta === 'borrador';
-  const esLinea = herramienta === 'linea' || herramienta === 'flecha' || herramienta === 'medida';
-  const marcaTexto =
-    herramienta === 'resaltar' || herramienta === 'subrayar' || herramienta === 'tachar';
+  const esLinea =
+    herramienta === 'linea' ||
+    herramienta === 'flecha' ||
+    herramienta === 'medida' ||
+    herramienta === 'llamada';
+  const marcaTexto = MARCA_DE_TEXTO[herramienta] !== undefined;
+  const porPuntos = vaPorPuntos(herramienta);
+  // Las esquinas pulsadas de lo que se dibuja por puntos, en el SVG de la página, y con qué
+  // herramienta: al cambiarla se empieza de nuevo. No con un efecto, que llega después de
+  // pintar y se llevaba la primera esquina de quien pulsa deprisa.
+  const [dibujo, setDibujo] = useState<{ de: Herramienta; puntos: Punto[] }>({
+    de: herramienta,
+    puntos: [],
+  });
+  const puntos = dibujo.de === herramienta ? dibujo.puntos : [];
+  const setPuntos = (p: Punto[]) => setDibujo({ de: herramienta, puntos: p });
+  const terminar = (hechos: Punto[]) => {
+    setPuntos([]);
+    if (!bastan(herramienta, hechos)) return;
+    onAnotar([
+      {
+        pagina: pagina.numero - 1,
+        tipo: herramienta,
+        puntos: hechos.map(([x, y]) => aPDF(pagina, x, y)),
+        color: colorARGB(color),
+        opacidad: 1,
+        grosor,
+        ...(mide(herramienta) ? { escala } : {}),
+      },
+    ]);
+  };
   // Las herramientas de texto NO dibujan: marcan lo SELECCIONADO, y para
   // seleccionar hay que llegar al texto, que está debajo de esta capa. Con la
   // capa interceptando el puntero el arrastre no seleccionaba nada y resaltar,
@@ -1509,8 +2934,16 @@ export function Hoja({
 
   const onDown = (ev: PointerEvent) => {
     if (!capaInteractiva || !puedeDibujar(ev)) return;
+    if (porPuntos) {
+      const q = pulsar(herramienta, puntos, enSVG(ev), 4 / zoom);
+      if (q.fin) terminar(q.puntos);
+      else setPuntos(q.puntos);
+      return;
+    }
     if (!gesto.iniciarArrastre(ev, null)) return;
     dibujandoRef.current = true;
+    soltabaRef.current = comentarios.length > 0;
+    if (soltabaRef.current) onElegirComentario?.(null); // el gesto no sube hasta quien lo suelta
     const [x, y] = enSVG(ev);
     presionesRef.current = [];
     if (esTrazo) {
@@ -1570,7 +3003,9 @@ export function Hoja({
     dibujandoRef.current = false;
     const rgb = colorARGB(color);
 
-    if (esTrazo && trazo.length > 1) {
+    if (herramienta === 'goma') {
+      if (trazo.length > 0) onGoma(pasada(pagina, trazo, grosor));
+    } else if (esTrazo && trazo.length > 1) {
       const puntos = trazo.map(([x, y]) => aPDF(pagina, x, y));
       onAnotar([
         {
@@ -1582,6 +3017,13 @@ export function Hoja({
           grosor: grosorDelTrazo(),
         },
       ]);
+    } else if (arrastre && esMarca(herramienta)) {
+      // Con un comentario elegido, un clic fuera solo lo suelta.
+      const { x0, y0, x1, y1 } = arrastre;
+      if (!soltabaRef.current || Math.hypot(x1 - x0, y1 - y0) > 4 / zoom) {
+        const sitio = sitioDeMarca(herramienta, arrastre, vista?.medidasDeMarca.current ?? {});
+        onAnotar([anotacionDeMarca(pagina, herramienta, sitio, rgb, grosor)]);
+      }
     } else if (arrastre) {
       const [ax, ay] = aPDF(pagina, arrastre.x0, arrastre.y0);
       const [bx, by] = aPDF(pagina, arrastre.x1, arrastre.y1);
@@ -1600,7 +3042,27 @@ export function Hoja({
         // Un clic sin arrastrar no es una línea: sin este mínimo, rozar la
         // página dejaba una anotación de longitud cero imposible de ver y de
         // quitar salvo desde el panel de comentarios.
-        if (largo >= 2) {
+        if (largo >= 2 && herramienta === 'llamada') {
+          // De lo que señala a donde va su texto.
+          void preguntarEnEditor({ mensaje: t('pdf.prompt.text') }).then((texto) => {
+            if (!texto?.trim()) return;
+            onAnotar([
+              {
+                pagina: pagina.numero - 1,
+                tipo: 'llamada',
+                puntos: [
+                  [ax, ay],
+                  [bx, by],
+                ],
+                color: rgb,
+                opacidad: 1,
+                grosor: 1,
+                texto,
+                tamano: 11,
+              },
+            ]);
+          });
+        } else if (largo >= 2) {
           onAnotar([
             {
               pagina: pagina.numero - 1,
@@ -1612,22 +3074,43 @@ export function Hoja({
               color: rgb,
               opacidad: 1,
               grosor,
-              // Una medición sin la medida escrita no mide nada. El PDF cuenta
-              // en puntos (1/72") y nadie piensa en puntos: se rotula en mm.
-              ...(herramienta === 'medida'
-                ? { etiqueta: t('pdf.measure.mm', { v: (largo * (25.4 / 72)).toFixed(1) }) }
-                : {}),
+              // La medida la escribe el motor, a la escala del plano.
+              ...(herramienta === 'medida' ? { escala } : {}),
             },
           ]);
         }
+      } else if (herramienta === 'adjunto') {
+        // Un clic basta: el clip va con su esquina de arriba a la izquierda donde
+        // se pulsó, como en Foxit.
+        onAdjunto?.(pagina.numero, ax, ay);
+      } else if (herramienta === 'enlace') {
+        if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2) onEnlace(rect);
+      } else if (herramienta === 'multimedia') {
+        if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2) medios.poner(pagina.numero - 1, rect);
+      } else if (herramienta === 'articulo') {
+        if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2)
+          articulos.poner({ pagina: pagina.numero - 1, rect });
       } else if (herramienta === 'censura') {
         if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2) onCensurar(rect);
       } else if (herramienta === 'campo') {
         if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2) onCampo(rect);
+      } else if (herramienta === 'imagen') {
+        if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2) onImagen(rect);
+      } else if (herramienta === 'bloque') {
+        // Un clic no dice cuánto ocupa: el texto llega hasta donde haga falta. Se suelta lo
+        // elegido aquí y no al pulsar, que con el dedo puede ser desplazar el documento.
+        const [x, y] = [Math.min(arrastre.x0, arrastre.x1), Math.min(arrastre.y0, arrastre.y1)];
+        const ancho = Math.abs(arrastre.x1 - arrastre.x0);
+        textos.nuevo(
+          pagina,
+          ancho * zoom < 12 ? { x, y, ancho: 0, alto: 0 } : { x, y, ancho, alto: 0 },
+        );
       } else if (herramienta === 'recorte') {
         if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2) onRecorte(pagina.numero, rect);
       } else if (rect[2] - rect[0] > 2 && rect[3] - rect[1] > 2) {
-        void anotacionDeCaja(herramienta, pagina.numero - 1, rect, rgb, grosor, t).then(onAnotar);
+        void anotacionDeCaja(herramienta, pagina.numero - 1, rect, rgb, grosor, t, vista).then(
+          onAnotar,
+        );
       }
     }
     setTrazo([]);
@@ -1645,37 +3128,44 @@ export function Hoja({
     },
   });
 
-  /** Resaltar lo SELECCIONADO: los rectángulos los da el propio navegador. */
-  const resaltarSeleccion = () => {
+  /** Marcar lo SELECCIONADO. */
+  const marcarSeleccion = (ev: Event) => {
     const sel = window.getSelection();
     const caja = hojaRef.current?.getBoundingClientRect();
-    if (!sel || sel.isCollapsed || !caja) return;
-    const cuadros: [number, number, number, number][] = [];
-    for (let i = 0; i < sel.rangeCount; i++) {
-      for (const r of Array.from(sel.getRangeAt(i).getClientRects())) {
-        if (r.width < 1 || r.height < 1) continue;
-        if (r.bottom < caja.top || r.top > caja.bottom) continue;
-        const [ax, ay] = aPDF(pagina, (r.left - caja.left) / zoom, (r.top - caja.top) / zoom);
-        const [bx, by] = aPDF(pagina, (r.right - caja.left) / zoom, (r.bottom - caja.top) / zoom);
-        cuadros.push([Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)]);
-      }
+    const tipo = MARCA_DE_TEXTO[herramienta];
+    if (!sel || !caja || !tipo) return;
+    const base = {
+      pagina: pagina.numero - 1,
+      tipo,
+      color: colorARGB(color),
+      opacidad: herramienta === 'resaltar' ? 0.4 : 1,
+      grosor,
+    };
+    if (herramienta === 'insertar') {
+      if (!(ev instanceof MouseEvent)) return;
+      const [x, y] = huecoDeTexto(ev.clientX, ev.clientY);
+      const donde = aPDF(pagina, (x - caja.left) / zoom, (y - caja.top) / zoom);
+      sel.removeAllRanges();
+      void preguntarEnEditor({ mensaje: t('pdf.prompt.insertText') }).then((texto) => {
+        if (texto?.trim()) onAnotar([{ ...base, puntos: [donde], texto }]);
+      });
+      return;
     }
+    if (sel.isCollapsed) return;
+    const cuadros = cuadrosDeSeleccion(sel, hojaRef.current!).map(([x0, y0, x1, y1]): Cuadro => {
+      const [ax, ay] = aPDF(pagina, (x0 - caja.left) / zoom, (y0 - caja.top) / zoom);
+      const [bx, by] = aPDF(pagina, (x1 - caja.left) / zoom, (y1 - caja.top) / zoom);
+      return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+    });
     if (cuadros.length === 0) return;
-    onAnotar([
-      {
-        pagina: pagina.numero - 1,
-        tipo:
-          herramienta === 'tachar'
-            ? 'tachado'
-            : herramienta === 'subrayar'
-              ? 'subrayado'
-              : 'resaltado',
-        cuadros,
-        color: colorARGB(color),
-        opacidad: herramienta === 'resaltar' ? 0.4 : 1,
-        grosor,
-      },
-    ]);
+    if (herramienta === 'reemplazar') {
+      void preguntarEnEditor({ mensaje: t('pdf.prompt.replaceText') }).then((texto) => {
+        sel.removeAllRanges();
+        if (texto?.trim()) onAnotar([{ ...base, cuadros, texto }]);
+      });
+      return;
+    }
+    onAnotar([{ ...base, cuadros }]);
     sel.removeAllRanges();
   };
 
@@ -1687,7 +3177,7 @@ export function Hoja({
   useEffect(() => {
     const hoja = hojaRef.current;
     if (!hoja || !marcaTexto) return;
-    const alSoltar = () => resaltarSeleccion();
+    const alSoltar = (ev: Event) => marcarSeleccion(ev);
     hoja.addEventListener('mouseup', alSoltar);
     hoja.addEventListener('keyup', alSoltar);
     return () => {
@@ -1701,7 +3191,12 @@ export function Hoja({
       <div
         ref={hojaRef}
         class="border-border relative border bg-white shadow-sm"
-        style={{ width: `${ancho}px`, height: `${alto}px` }}
+        style={{
+          width: `${ancho}px`,
+          height: `${alto}px`,
+          ...vista?.enSuSitio(ancho, alto),
+          ...vista?.papel.hoja,
+        }}
       >
         {svg === undefined ? (
           <div class="text-text-subtle absolute inset-0 flex items-center justify-center text-xs">
@@ -1714,13 +3209,33 @@ export function Hoja({
         ) : (
           // El SVG entra en el DOM y no en un <img> a propósito: dentro del
           // documento su texto se puede seleccionar y copiar, y las fuentes
-          // incrustadas cargan. En un <img> nada de eso ocurre.
+          // incrustadas cargan. En un <img> nada de eso ocurre. El que no se ve no se maqueta: con
+          // páginas densas, ponerlos al desplazarse daba tirones de un cuarto de segundo. Tampoco
+          // sirve al navegador para sujetar el desplazamiento: sigue con las medidas del zoom de
+          // antes, y al cambiarlo daba un salto.
           <div
-            class="absolute inset-0 [&>svg]:h-full [&>svg]:w-full"
+            class="absolute inset-0 [content-visibility:auto] [overflow-anchor:none] [&>svg]:h-full [&>svg]:w-full"
+            data-dibujo
+            style={{ ...pixelEnPuntos(zoom, window.devicePixelRatio || 1), ...vista?.papel.dibujo }}
             // eslint-disable-next-line react/no-danger
-            dangerouslySetInnerHTML={{ __html: svg }}
+            dangerouslySetInnerHTML={{ __html: conSusIds }}
           />
         )}
+
+        {svg && vista && (
+          <TintasDeLaHoja
+            tintas={vista.tintas}
+            pagina={pagina}
+            zoom={zoom}
+            giro={vista.giro}
+            locale={documentLocale()}
+            t={t}
+          />
+        )}
+        {svg && <Cuadricula pagina={pagina} />}
+        <Resaltes pagina={pagina} />
+        <Senalado pagina={pagina} />
+        <GuiasDePagina pagina={pagina} zoom={zoom} seCogen={herramienta === 'mano'} t={t} />
 
         {/* Los enlaces del documento, encima del dibujo y DEBAJO de la capa de
             anotaciones: son elementos HTML de verdad —un <a> y un <button>— para
@@ -1729,7 +3244,7 @@ export function Hoja({
             mano activa: con una herramienta de dibujo en curso, un enlace bajo el
             trazo se lo comería. */}
         {!capaInteractiva &&
-          enlaces.map((e, i) => {
+          [...enlaces, ...direcciones].map((e, i) => {
             const c = rectEnSVG(pagina, e.rect);
             const caja = {
               left: `${(c.x / pagina.ancho) * 100}%`,
@@ -1761,23 +3276,171 @@ export function Hoja({
                 onClick={() => onIrA(e.destino + 1)}
                 style={caja}
                 class={clase}
-                title={t('pdf.link.internal', { n: String(e.destino + 1) })}
+                title={t('pdf.link.internal', { n: nombre(e.destino + 1) })}
               >
-                <span class="sr-only">{t('pdf.link.internal', { n: String(e.destino + 1) })}</span>
+                <span class="sr-only">{t('pdf.link.internal', { n: nombre(e.destino + 1) })}</span>
               </button>
             );
           })}
 
+        {/* Los campos del formulario se rellenan aquí mismo, con la mano y la página ya
+            dibujada: sin ella no se sabe en qué se escribe. */}
+        {herramienta === 'mano' && svg && rellenables && formulario && (
+          <CamposEnPagina
+            {...formulario}
+            pagina={pagina}
+            zoom={zoom}
+            campos={rellenables}
+            onIrA={onIrA}
+            problema={(c) => problemaDeCampo(c, formulario.relleno, t)}
+            t={t}
+          />
+        )}
+
+        {porPuntos && (
+          <DibujoPorPuntos
+            pagina={pagina}
+            herramienta={herramienta}
+            puntos={puntos}
+            color={color}
+            grosor={grosor}
+            zoom={zoom}
+            donde={enSVG}
+            onPuntos={setPuntos}
+            onTerminar={() => terminar(puntos)}
+            t={t}
+          />
+        )}
+
+        {/* Con la mano, los comentarios se eligen, se mueven y se cambian; y con las marcas, que
+            se corrigen según se ponen. */}
+        {(herramienta === 'mano' || esMarca(herramienta)) && onElegirComentario && !vista?.giro && (
+          <ComentariosEnPagina
+            pagina={pagina}
+            zoom={zoom}
+            comentarios={anotaciones}
+            elegidos={comentarios}
+            onElegir={onElegirComentario}
+            onCambiar={onCambiarComentarios}
+            onBorrar={onBorrarComentarios}
+            trabajando={trabajando}
+            t={t}
+          />
+        )}
+
+        {herramienta === 'multimedia' && (
+          <MultimediaAEditar
+            pagina={pagina}
+            zoom={zoom}
+            medios={multimedia}
+            edicion={medios}
+            trabajando={trabajando}
+            t={t}
+          />
+        )}
+
+        {/* Encima de los comentarios: su recuadro también es una anotación. */}
+        {herramienta === 'mano' && (
+          <MultimediaEnPagina pagina={pagina} medios={multimedia} sacar={sacarMultimedia} t={t} />
+        )}
+
+        {etiquetas && (
+          <EtiquetasEnPagina
+            pagina={pagina}
+            etiquetas={etiquetas}
+            dibujada={Boolean(svg)}
+            onElegir={herramienta === 'mano' ? onElegirEtiqueta : undefined}
+            t={t}
+          />
+        )}
+
+        {/* Con la de campos, los que ya están se mueven, se estiran y se cambian. */}
+        {herramienta === 'campo' && rellenables && edicionDeCampos && (
+          <CamposAEditar
+            pagina={pagina}
+            zoom={zoom}
+            campos={rellenables}
+            {...edicionDeCampos}
+            trabajando={trabajando}
+            t={t}
+          />
+        )}
+
+        {/* Con la de imágenes, las que hay se mueven, se estiran y se cambian. */}
+        {herramienta === 'imagen' && svg && (
+          <ImagenesEnPagina
+            pagina={pagina}
+            zoom={zoom}
+            objetos={imagenes}
+            trabajando={trabajando}
+            t={t}
+          />
+        )}
+        {/* Aunque la página se esté volviendo a pintar: lo elegido y el foco no se pierden. */}
+        {herramienta === 'objetos' && svg !== '' && (
+          <ObjetosEnPagina
+            pagina={pagina}
+            zoom={zoom}
+            objetos={objetos}
+            trabajando={trabajando}
+            t={t}
+          />
+        )}
+
+        {/* Con la de texto, igual. Lo que se está escribiendo no se quita mientras la página se
+            vuelve a pintar. */}
+        {herramienta === 'bloque' &&
+          (svg || textos.borrador?.bloque.pagina === pagina.numero - 1) && (
+            <TextosEnPagina
+              pagina={pagina}
+              zoom={zoom}
+              svg={svg}
+              textos={textos}
+              trabajando={trabajando}
+              t={t}
+            />
+          )}
+
+        {/* Con la herramienta de enlaces, los que hay se ven y se pulsan para cambiarlos. */}
+        {herramienta === 'enlace' &&
+          enlaces.map((e) => {
+            const c = rectEnSVG(pagina, e.rect);
+            const rotulo = t('pdf.link.edit', { dest: comoSeEscribe(e, rotulos) });
+            return (
+              <button
+                key={`k${e.cual}`}
+                type="button"
+                onClick={() => onCambiarEnlace(e.cual)}
+                style={{
+                  left: `${(c.x / pagina.ancho) * 100}%`,
+                  top: `${(c.y / pagina.alto) * 100}%`,
+                  width: `${(c.ancho / pagina.ancho) * 100}%`,
+                  height: `${(c.alto / pagina.alto) * 100}%`,
+                }}
+                class="border-accent bg-accent/10 hover:bg-accent/20 sytue-focus-ring absolute z-10 rounded-[2px] border"
+                title={rotulo}
+                aria-label={rotulo}
+              />
+            );
+          })}
+
+        <ZonasDeArticulo t={t} articulos={articulos} pagina={pagina} />
+
         {/* Capa de anotaciones: mismo sistema de coordenadas que la página. */}
         <svg
           class={`absolute inset-0 h-full w-full ${
-            capaInteractiva ? 'cursor-crosshair' : 'pointer-events-none'
+            !capaInteractiva
+              ? 'pointer-events-none'
+              : herramienta === 'bloque'
+                ? 'cursor-text'
+                : 'cursor-crosshair'
           }`}
           // `touch-action: none` mientras se dibuja, y solo entonces: sin esto,
           // el primer milímetro de un trazo con el dedo o con lápiz lo entiende
           // el navegador como desplazar la página, cancela el puntero y el trazo
-          // se pierde. Dibujar en una tableta era imposible.
-          style={capaInteractiva ? { touchAction: 'none' } : undefined}
+          // se pierde. Dibujar en una tableta era imposible. Con la de texto no se dibuja: se
+          // toca donde se va a escribir, y arrastrar sigue siendo desplazar el documento.
+          style={capaInteractiva && herramienta !== 'bloque' ? { touchAction: 'none' } : undefined}
           viewBox={`0 0 ${pagina.ancho} ${pagina.alto}`}
           onPointerDown={onDown}
           onPointerMove={gesto.onPointerMove}
@@ -1840,7 +3503,10 @@ export function Hoja({
               </rect>
             );
           })}
-          {trazo.length > 1 && (
+          {herramienta === 'goma' && trazo.length > 0 && (
+            <RastroDeGoma trazo={trazo} grosor={grosor} />
+          )}
+          {herramienta === 'lapiz' && trazo.length > 1 && (
             <polyline
               points={trazo.map(([x, y]) => `${x},${y}`).join(' ')}
               fill="none"
@@ -1850,7 +3516,10 @@ export function Hoja({
               stroke-linejoin="round"
             />
           )}
-          {arrastre && (
+          {arrastre && esMarca(herramienta) && (
+            <PreviaDeMarca marca={herramienta} gesto={arrastre} color={color} grosor={grosor} />
+          )}
+          {arrastre && herramienta !== 'adjunto' && !esMarca(herramienta) && (
             <PrevisualizacionCaja
               arrastre={arrastre}
               herramienta={herramienta}
@@ -1860,10 +3529,20 @@ export function Hoja({
           )}
         </svg>
       </div>
-      <span class="text-text-subtle text-xs tabular-nums">{pagina.numero}</span>
+      <span class="text-text-subtle text-xs tabular-nums">{nombre(pagina.numero)}</span>
     </div>
   );
 }
+
+/** Las herramientas que marcan texto y la anotación que ponen. */
+const MARCA_DE_TEXTO: Partial<Record<Herramienta, string>> = {
+  resaltar: 'resaltado',
+  subrayar: 'subrayado',
+  ondular: 'ondulado',
+  tachar: 'tachado',
+  reemplazar: 'sustitucion',
+  insertar: 'insercion',
+};
 
 function PrevisualizacionCaja({
   arrastre,
@@ -1880,7 +3559,12 @@ function PrevisualizacionCaja({
   const y = Math.min(arrastre.y0, arrastre.y1);
   const w = Math.abs(arrastre.x1 - arrastre.x0);
   const h = Math.abs(arrastre.y1 - arrastre.y0);
-  if (herramienta === 'linea' || herramienta === 'flecha' || herramienta === 'medida') {
+  if (
+    herramienta === 'linea' ||
+    herramienta === 'flecha' ||
+    herramienta === 'medida' ||
+    herramienta === 'llamada'
+  ) {
     return (
       <line
         x1={arrastre.x0}
@@ -1935,6 +3619,7 @@ async function anotacionDeCaja(
   color: [number, number, number],
   grosor: number,
   t: ReturnType<typeof docsT>,
+  vista: VistaPdf | null,
 ): Promise<AnotacionNueva[]> {
   const base = { pagina, rect, color, opacidad: 1, grosor };
   switch (herramienta) {
@@ -1949,11 +3634,7 @@ async function anotacionDeCaja(
       return [{ ...base, tipo: 'texto', texto, tamano: 11 }];
     }
     case 'sello': {
-      const etiqueta =
-        (await preguntarEnEditor({
-          mensaje: t('pdf.prompt.stamp'),
-          valor: t('pdf.stamp.default'),
-        })) ?? '';
+      const etiqueta = (await pedirSello(vista, t)) ?? '';
       if (!etiqueta.trim()) return [];
       return [{ ...base, tipo: 'sello', etiqueta }];
     }

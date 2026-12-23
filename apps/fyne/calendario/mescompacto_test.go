@@ -338,14 +338,14 @@ func TestV14PlegadaCruzaMes(t *testing.T) {
 	}
 }
 
-// TestLunesDe: la regla única del primer día de la semana. El domingo es del lunes
+// TestInicioSemana: la regla única del primer día de la semana. El domingo es del lunes
 // ANTERIOR (no del siguiente) y la hora se conserva. VISTO EN ROJO con `int(Weekday())`
 // sin rotar (el domingo 8-nov daba el propio 8 y el lunes 9 daba el 8).
-func TestLunesDe(t *testing.T) {
+func TestInicioSemana(t *testing.T) {
 	for dia, quiero := range map[int]int{2: 2, 6: 2, 8: 2, 9: 9} {
-		got := LunesDe(time.Date(2026, 11, dia, 19, 36, 0, 0, time.UTC))
+		got := InicioSemana(time.Date(2026, 11, dia, 19, 36, 0, 0, time.UTC))
 		if got.Day() != quiero || got.Hour() != 19 || got.Weekday() != time.Monday {
-			t.Errorf("LunesDe(%d-nov) = %v y es el %d a las 19:36", dia, got, quiero)
+			t.Errorf("InicioSemana(%d-nov) = %v y es el %d a las 19:36", dia, got, quiero)
 		}
 	}
 }

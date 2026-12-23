@@ -123,6 +123,7 @@ function montar(
     t: docsT('es'),
     locale: 'es',
     kind,
+    doc: { id: 'd1' },
     content: '<p>Uno dos tres</p><p>cuatro cinco</p>',
     stats: { page: 1, pages: 3, words: 5 },
     ui: { zoom: 100 },

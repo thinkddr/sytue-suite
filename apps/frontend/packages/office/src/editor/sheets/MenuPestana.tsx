@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * El menú de la pestaña de hoja: el ▾ a la derecha de la pestaña activa. Renombrar,
- * duplicar, el color de la pestaña, moverla un puesto y eliminarla, que antes solo se
+ * duplicar, el color de la pestaña, moverla un puesto, ocultarla y eliminarla, que antes solo se
  * alcanzaban con doble clic, arrastre y los botones del pie. Lo que hace cada opción lo
  * pone SheetCanvas (las mismas `renameSheet`, `duplicateSheet`, `moveSheetTo` y
  * `deleteSheet` de siempre); lo que se puede hacer, `opcionesDePestana`.
@@ -25,6 +25,8 @@ export interface MenuPestanaProps {
   onDuplicate: () => void;
   onMove: (delta: -1 | 1) => void;
   onColor: (color: string | null) => void;
+  onHide: () => void;
+  onShow: () => void;
   onDelete: () => void;
 }
 
@@ -92,6 +94,23 @@ export function MenuPestana(p: MenuPestanaProps): JSX.Element {
               onClick={hacer(() => p.onMove(1))}
             >
               {t('sheet.moveRight')}
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem
+              size="sm"
+              icon={<EditorIcon name="eyeOff" size="sm" />}
+              disabled={!p.options.ocultar}
+              onClick={hacer(p.onHide)}
+            >
+              {t('sheet.hide')}
+            </MenuItem>
+            <MenuItem
+              size="sm"
+              icon={<EditorIcon name="eye" size="sm" />}
+              disabled={!p.options.mostrar}
+              onClick={hacer(p.onShow)}
+            >
+              {t('sheet.show')}
             </MenuItem>
             <MenuSeparator />
             <div role="group" aria-label={t('sheet.tabColor')} class="px-2.5 py-1.5">

@@ -78,6 +78,7 @@ func TestSoloUnaDefinicionDiceQueRetieneUnaCaptura(t *testing.T) {
 		"listarCapturasSoltadas":   "busca las capturas soltadas que aún retienen algo",
 		"apuntarRetirada":          "encola las claves de la captura que se retira",
 		"mirarRetirada":            "nombra la tabla para que sytue_merge_row_dead busque su regla",
+		"borrarFicherosDeLaFuente": "lee las claves de lo que se elimina en la bóveda; si se sueltan lo dice huerfanasTrasPurgar",
 	}
 	// Los que preguntan si un objeto sigue en uso, o qué retiene una captura: usan
 	// la definición.
@@ -91,6 +92,8 @@ func TestSoloUnaDefinicionDiceQueRetieneUnaCaptura(t *testing.T) {
 		"purgeFileTx":         "huerfanasTrasPurgar",
 		"markOrphanedBlobs":   "huerfanasTrasPurgar",
 		"huerfanasTrasPurgar": "encolarRetenidasPorCaptura",
+		// Lo que se elimina en la bóveda se suelta como en una purga.
+		"soltarClavesDeLaFuente": "huerfanasTrasPurgar",
 	}
 
 	ficheros, err := filepath.Glob("*.go")

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Una zona pulsable del lienzo: Widgets.java le pone el sitio y el tamaño. El texto es la
+     marca de una tarea ya pedida. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sytue_widget_zone" android:layout_width="1dp" android:layout_height="1dp"
+    android:layout_gravity="top|left" android:gravity="center" android:textSize="13sp"
+    android:fontFamily="sans-serif-medium" />

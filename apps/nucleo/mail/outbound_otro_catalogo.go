@@ -233,7 +233,7 @@ func (r *Repository) resolverEnviosDeOtroCatalogo(ctx context.Context, s storage
 			continue
 		}
 		if err := r.cfg.Journal.Exclusive(ctx, r.outboundOwner(), outboundNamespace, row.ID, func() error {
-			return r.resolverAjenoBloqueado(ctx, s, row.ID)
+			return r.resolverAjenoBloqueado(ctx, row.ID)
 		}); err != nil {
 			fallos = append(fallos, err)
 		}
@@ -244,8 +244,8 @@ func (r *Repository) resolverEnviosDeOtroCatalogo(ctx context.Context, s storage
 // resolverAjenoBloqueado, con el cerrojo de la fila cogido: el mismo de quien la
 // escribe. Se vuelve a leer la fila y a cargar el catálogo dentro, y solo se sigue
 // si con los dos recién leídos sigue siendo de otro catálogo.
-func (r *Repository) resolverAjenoBloqueado(ctx context.Context, s storage.AtomicCatalogSnapshot, id string) error {
-	actual, err := storage.LoadAtomicCatalogFrom(ctx, r.cfg.Crypto, r.cfg.Scope, s)
+func (r *Repository) resolverAjenoBloqueado(ctx context.Context, id string) error {
+	actual, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}

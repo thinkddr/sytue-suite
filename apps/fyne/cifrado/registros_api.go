@@ -511,6 +511,22 @@ type CuentaAPI struct {
 	current func() bool
 }
 
+// CuentaDeAhora es la cuenta con la sesión abierta, para quien usa de paso el Drive de la
+// bóveda (DriveOficina.Abierto) sin montar su vista sobre una cuenta: Rooms. Acaba con
+// `vida` o en cuanto la suite cambia de cuenta.
+func CuentaDeAhora(vida context.Context, suite *sesion.Suite) (*CuentaAPI, error) {
+	if suite.SinSesion() || !suite.Estado().Dentro() {
+		return nil, ErrPrivateResources
+	}
+	owner := suite.Sesion.SnapshotIdentity()
+	return &CuentaAPI{
+		life:    vida,
+		scope:   storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "drive"},
+		session: nuevaSesionDeCuenta(suite.Sesion, owner),
+		current: func() bool { return suite.Estado().Dentro() && suite.Sesion.SnapshotIdentity() == owner },
+	}, nil
+}
+
 func (c *CuentaAPI) Context() context.Context           { return c.life }
 func (c *CuentaAPI) PrivateStorageScope() storage.Scope { return c.scope }
 func (c *CuentaAPI) HTTP() api.Session                  { return c.session }

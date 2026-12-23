@@ -80,7 +80,7 @@ func (s *Server) handleAdminCreateEligibility(w http.ResponseWriter, r *http.Req
 		return
 	}
 	// El usuario debe ser miembro de ESTA org (aislamiento + integridad).
-	if _, err := s.store.GetMembership(r.Context(), org.ID, req.UserID); err != nil {
+	if _, err := s.store.MembresiaAunSuspendida(r.Context(), org.ID, req.UserID); err != nil {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("That user does not belong to the organisation."))
 		return
 	}

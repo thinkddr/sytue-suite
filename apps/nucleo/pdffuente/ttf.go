@@ -115,6 +115,9 @@ func Abrir(datos []byte) (*Fuente, error) {
 	return f, nil
 }
 
+// Datos es el fichero de la fuente, para quien pinta con ella. No se modifica.
+func (f *Fuente) Datos() []byte { return f.datos }
+
 func (f *Fuente) leerCabeceras() error {
 	head, hhea, maxp := f.tablas["head"], f.tablas["hhea"], f.tablas["maxp"]
 	if len(head) < 54 || len(hhea) < 36 || len(maxp) < 6 {
@@ -214,16 +217,41 @@ func (f *Fuente) glifo(g int) ([]byte, error) {
 
 // componentes lista los glifos que un glifo compuesto referencia (vacío si es simple).
 func componentes(d []byte) ([]int, error) {
+	piezas, err := PiezasCompuesto(d)
+	if err != nil {
+		return nil, err
+	}
+	var out []int
+	for _, p := range piezas {
+		out = append(out, p.Glifo)
+	}
+	return out, nil
+}
+
+// BanderaMisMetricas es USE_MY_METRICS: el compuesto toma las métricas de la
+// pieza que la lleva, su margen izquierdo incluido.
+const BanderaMisMetricas = 0x0200
+
+// PiezaCompuesto es una pieza de un glifo compuesto de `glyf`: el glifo al que
+// remite y sus banderas.
+type PiezaCompuesto struct {
+	Glifo    int
+	Banderas int
+}
+
+// PiezasCompuesto lista, en orden, las piezas de un glifo compuesto, con los
+// bytes del glifo como van en `glyf` (vacío si es simple).
+func PiezasCompuesto(d []byte) ([]PiezaCompuesto, error) {
 	if len(d) < 10 || i16(d, 0) >= 0 {
 		return nil, nil
 	}
-	var out []int
+	var out []PiezaCompuesto
 	for p := 10; ; {
 		if p+4 > len(d) {
 			return nil, fmt.Errorf("%w: glifo compuesto truncado", ErrFormato)
 		}
 		flags := u16(d, p)
-		out = append(out, u16(d, p+2))
+		out = append(out, PiezaCompuesto{Glifo: u16(d, p+2), Banderas: flags})
 		p += 4
 		if flags&0x0001 != 0 {
 			p += 4

@@ -40,15 +40,25 @@
   "ai.summaryTitle": "Resumo",
   "ai.working": "A ler o ficheiro…",
   "cloud.disconnect": "Desligar",
-  "cloud.failed": "Não foi possível abrir a tua nuvem. Tenta de novo ou volta a ligá-la.",
+  "cloud.failed": "Não foi possível abrir a sua nuvem. Tente de novo ou volte a ligá-la.",
   "cloud.googleNote": "Com o Google Drive, o Sytue só vê o que carregas ou crias a partir daqui.",
   "cloud.tooLarge": "Os ficheiros com mais de 100 MB ainda não se podem transferir daqui.",
   "details.action": "Detalhes",
+  "details.checksum": "Impressão digital SHA-256",
   "details.close": "Fechar",
+  "details.contents": "Conteúdo",
   "details.created": "Criado",
   "details.file": "Ficheiro",
   "details.fileOfType": "Ficheiro {ext}",
+  "details.files": {
+    "one": "{count} ficheiro",
+    "other": "{count} ficheiros"
+  },
   "details.folder": "Pasta",
+  "details.folders": {
+    "one": "{count} pasta",
+    "other": "{count} pastas"
+  },
   "details.groups": "Grupos com acesso",
   "details.label": "Classificação",
   "details.labelBlocks": "{name} (sem ligações públicas)",
@@ -115,6 +125,11 @@
     "one": "Mover {count} elemento",
     "other": "Mover {count} elementos"
   },
+  "files.batch.notDone": {
+    "one": "Não foi possível alterar {count} elemento.",
+    "other": "Não foi possível alterar {count} elementos."
+  },
+  "files.batch.progress": "{done} de {total}",
   "files.batch.restorePartial": {
     "one": "Não foi possível restaurar {count} elemento; continua no lixo.",
     "other": "Não foi possível restaurar {count} elementos; continuam no lixo."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "{count} elemento restaurado.",
     "other": "{count} elementos restaurados."
+  },
+  "files.batch.stopped": {
+    "one": "Parou a meio: {count} elemento fica como estava.",
+    "other": "Parou a meio: {count} elementos ficam como estavam."
   },
   "files.batch.trashBody": {
     "one": "{count} elemento será enviado para o lixo. Poderá restaurá-lo a partir de lá.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Modificado",
   "files.col.name": "Nome",
   "files.col.size": "Tamanho",
+  "files.copy.canceled": "Cópia cancelada.",
   "files.copy.done": "Foi criada uma cópia de «{name}».",
   "files.copy.failed": "Não foi possível criar a cópia.",
+  "files.copy.name": "Cópia de {name}",
   "files.copy.noSpace": "Não há espaço suficiente para a cópia.",
+  "files.copy.progress": "A copiar {current}/{total}: {name}",
+  "files.copy.tooLarge": "É demasiado grande para copiar no navegador.",
   "files.create": "Criar",
   "files.delete.done": "«{name}» foi movido para o lixo.",
   "files.delete.failed": "Não foi possível mover para o lixo.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Tem-no em «Documentos», na barra lateral.",
   "files.doc.failed": "Não foi possível criar o documento.",
   "files.dropHere": "Largue para enviar aqui",
+  "files.duplicates.body": "Ficheiros com o mesmo conteúdo. Os que estão a mais ficam selecionados e fica sempre um de cada. Nada é movido até o enviar para o lixo.",
+  "files.duplicates.empty": "Não há ficheiros repetidos",
+  "files.duplicates.group": {
+    "one": "{count} cópia de {size}",
+    "other": "{count} cópias de {size}"
+  },
+  "files.duplicates.savings": "Isto libertaria {size}.",
+  "files.duplicates.trash": {
+    "one": "Enviar {count} para o lixo",
+    "other": "Enviar {count} para o lixo"
+  },
   "files.empty.body": "Envie os seus ficheiros ou crie uma pasta para começar a organizar o seu drive.",
   "files.empty.cta": "Enviar ficheiros",
   "files.empty.title": "Esta pasta está vazia",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Inicie sessão de novo para continuar a trabalhar com os seus ficheiros.",
   "files.error.sessionCta": "Iniciar sessão de novo",
   "files.error.sessionTitle": "A sua sessão expirou",
+  "files.exportCsv.failed": "Não foi possível exportar a lista.",
+  "files.favorite.added": {
+    "one": "{count} elemento adicionado às favoritas.",
+    "other": "{count} elementos adicionados às favoritas."
+  },
   "files.favorite.failed": "Não foi possível atualizar as favoritas.",
+  "files.favorite.removed": {
+    "one": "{count} elemento removido das favoritas.",
+    "other": "{count} elementos removidos das favoritas."
+  },
   "files.folder": "Pasta",
   "files.list.aria": "Ficheiros e pastas",
   "files.loadMore": "Carregar mais",
   "files.loadMoreFailed": "Não foi possível carregar mais ficheiros.",
   "files.loading": "A carregar ficheiros…",
   "files.loadingMore": "A carregar mais…",
+  "files.menu.duplicates": "Procurar duplicados",
+  "files.menu.exportCsv": "Exportar esta lista (CSV)",
+  "files.menu.space": "O que ocupa mais espaço",
   "files.move.done": {
     "one": "{count} elemento movido.",
     "other": "{count} elementos movidos."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Nova pasta",
   "files.open": "Abrir {name}",
   "files.openFolder": "Abrir a pasta {name}",
+  "files.paste.capture": "Captura {date}",
+  "files.paste.empty": "Não há texto copiado para colar.",
+  "files.paste.text": "Colar texto como ficheiro",
+  "files.pin": "Fixar no menu",
   "files.refresh": "Atualizar",
   "files.rename.conflict": "Já existe um elemento chamado «{name}» nesta pasta.",
   "files.rename.cta": "Mudar o nome",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Mudar o nome do ficheiro",
   "files.rename.folderTitle": "Mudar o nome da pasta",
   "files.rename.label": "Novo nome",
+  "files.renameMany.blocked": "Corrija os nomes assinalados para poder mudar o nome.",
+  "files.renameMany.done": {
+    "one": "O nome de {count} elemento foi mudado.",
+    "other": "O nome de {count} elementos foi mudado."
+  },
+  "files.renameMany.find": "Procurar",
+  "files.renameMany.from": "Começar em",
+  "files.renameMany.invalid": "Nome não válido",
+  "files.renameMany.mode": "O que fazer com os nomes",
+  "files.renameMany.number": "Numerar",
+  "files.renameMany.prefix": "Acrescentar antes",
+  "files.renameMany.preview": "Como vão ficar",
+  "files.renameMany.replace": "Substituir",
+  "files.renameMany.same": "Sem alterações",
+  "files.renameMany.taken": "Já há outro com esse nome",
+  "files.renameMany.text": "Texto",
+  "files.renameMany.title": {
+    "one": "Mudar o nome de {count} elemento",
+    "other": "Mudar o nome de {count} elementos"
+  },
+  "files.renameMany.with": "Substituir por",
+  "files.repeated.all": {
+    "one": "Fazer o mesmo com o outro",
+    "other": "Fazer o mesmo com os outros {count}"
+  },
+  "files.repeated.body": "Na pasta já há um ficheiro com esse nome. Como versão nova, o anterior fica guardado no histórico.",
+  "files.repeated.both": "Guardar os dois",
+  "files.repeated.existing": "O que já lá está: {info}",
+  "files.repeated.incoming": "O que está a enviar: {info}",
+  "files.repeated.skip": "Não enviar",
+  "files.repeated.title": "«{name}» já existe",
+  "files.repeated.version": "Enviar como versão nova",
   "files.retry": "Tentar de novo",
   "files.search": "Pesquisar no Drive",
   "files.search.clear": "Limpar a pesquisa",
+  "files.search.clearFilters": "Limpar os filtros",
+  "files.search.date": "Data",
+  "files.search.date.any": "Qualquer data",
+  "files.search.date.month": "Últimos 30 dias",
+  "files.search.date.week": "Últimos 7 dias",
+  "files.search.date.year": "Este ano",
   "files.search.emptyBody": "A pesquisa procura pelo nome em todo o seu drive, não só nesta pasta.",
   "files.search.emptyTitle": "Nenhum ficheiro corresponde a «{query}»",
   "files.search.errorTitle": "Não foi possível concluir a pesquisa",
+  "files.search.filteredEmpty": "Nada corresponde a estes filtros",
+  "files.search.here": "Só nesta pasta",
+  "files.search.size.any": "Qualquer tamanho",
+  "files.search.size.large": "Mais de 100 MB",
+  "files.search.size.medium": "De 1 a 100 MB",
+  "files.search.size.small": "Menos de 1 MB",
   "files.searchAria": "Pesquisar ficheiros no Sytue Drive pelo nome",
   "files.select": "Selecionar {name}",
   "files.selectAll": "Selecionar tudo",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Transferir",
   "files.selection.move": "Mover",
+  "files.selection.newFolder": "Nova pasta com a seleção",
+  "files.selection.newFolderDone": {
+    "one": "{count} elemento movido para «{name}».",
+    "other": "{count} elementos movidos para «{name}»."
+  },
   "files.selection.region": "Ações para a seleção",
   "files.selection.trash": "Lixo",
   "files.sort.asc": "Ascendente",
   "files.sort.by": "Ordenar por {column}",
   "files.sort.desc": "Descendente",
   "files.sort.label": "Ordenar",
+  "files.space.byType": "Por tipo",
+  "files.space.empty": "Ainda não há ficheiros",
+  "files.space.failed": "Não foi possível verificar os seus ficheiros.",
+  "files.space.largest": "Os ficheiros maiores",
+  "files.space.loading": "A verificar os seus ficheiros…",
+  "files.space.total": "{size} no total",
   "files.star.add": "Adicionar «{name}» às favoritas",
   "files.star.remove": "Remover «{name}» das favoritas",
   "files.thumbnailAlt": "Miniatura de {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Imagens",
   "files.type.label": "Filtrar por tipo",
   "files.type.media": "Vídeo e áudio",
+  "files.type.other": "Outros",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "A alteração foi anulada.",
+    "other": "Foram anuladas {count} alterações."
+  },
+  "files.undo.partial": {
+    "one": "{count} elemento fica como está: mudou depois ou o lugar dele está ocupado.",
+    "other": "{count} elementos ficam como estão: mudaram depois ou o lugar deles está ocupado."
+  },
+  "files.unpin": "Retirar do menu",
   "files.upload": "Enviar",
+  "files.upload.canceled": {
+    "one": "Envio cancelado. Foi enviado {count} ficheiro.",
+    "other": "Envio cancelado. Foram enviados {count} ficheiros."
+  },
   "files.upload.done": {
     "one": "{count} ficheiro enviado.",
     "other": "{count} ficheiros enviados."
@@ -263,12 +382,13 @@
   "move.noSubfolders": "Não há subpastas aqui.",
   "move.noop": "O elemento já está nesta pasta.",
   "move.title": "Mover «{name}»",
-  "nav.clouds": "As tuas nuvens",
+  "nav.clouds": "As suas nuvens",
   "nav.connectDevices": "Ver estes ficheiros no seu computador",
   "nav.documents": "Documentos",
   "nav.favorites": "Com estrela",
   "nav.locations": "Localizações",
   "nav.myDrive": "O meu drive",
+  "nav.pinned": "Fixadas",
   "nav.recent": "Recentes",
   "nav.sharedWithMe": "Partilhados comigo",
   "nav.teamDrives": "Drives de equipa",
@@ -356,15 +476,25 @@
   "pdf.working": "A organizar…",
   "preview.close": "Fechar",
   "preview.failed": "Não foi possível carregar a pré-visualização.",
+  "preview.fit": "Ajustar à janela",
+  "preview.formatted": "Formatado",
   "preview.loading": "A carregar a pré-visualização…",
   "preview.next": "Seguinte",
   "preview.pdf.encrypted": "Este PDF precisa de uma palavra-passe para abrir.",
   "preview.pdf.more": "A mostrar as primeiras páginas.",
   "preview.pdf.open": "Abrir no Sytue PDF",
   "preview.pdf.page": "Página {n} de {name}",
+  "preview.plain": "Texto",
   "preview.position": "{current} de {total}",
   "preview.prev": "Anterior",
+  "preview.rotate": "Rodar",
+  "preview.slideshow": "Apresentação de imagens",
+  "preview.slideshowStop": "Parar a apresentação",
+  "preview.tableCut": "Só é mostrado o início da tabela.",
+  "preview.tooLarge": "É demasiado grande para ver aqui. Descarregue-o para o abrir.",
   "preview.unsupported": "Não há pré-visualização para este tipo de ficheiro.",
+  "preview.zoomIn": "Aproximar",
+  "preview.zoomOut": "Afastar",
   "purge.days": {
     "one": "Eliminado definitivamente daqui a {count} dia ({date})",
     "other": "Eliminado definitivamente daqui a {count} dias ({date})"
@@ -649,6 +779,21 @@
     "other": "{count} ficheiros enviados."
   },
   "team.upload.partial": "{uploaded} de {count} enviados.",
+  "text.conflict": "Este ficheiro mudou enquanto o editava. Nada foi substituído: guarde o seu texto como cópia ou feche-o para ver o novo.",
+  "text.content": "Conteúdo",
+  "text.defaultName": "Sem título.txt",
+  "text.discard": "Descartar",
+  "text.discardBody": "O que escreveu não está guardado e vai perder-se.",
+  "text.discardTitle": "Descartar as alterações?",
+  "text.edit": "Editar",
+  "text.failed": "Não foi possível guardar. O que escreveu continua aqui.",
+  "text.keep": "Continuar a editar",
+  "text.name": "Nome do ficheiro",
+  "text.new": "Novo ficheiro de texto",
+  "text.openFailed": "Não foi possível abrir este ficheiro para o editar.",
+  "text.save": "Guardar",
+  "text.saveCopy": "Guardar como cópia",
+  "text.saved": "«{name}» foi guardado.",
   "trash.emptiedAll": "O lixo foi esvaziado.",
   "trash.emptyAll": "Esvaziar lixo",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "Já existe um elemento chamado «{name}» na respetiva pasta.",
   "trash.restoreFailed": "Não foi possível restaurar.",
   "trash.restored": "«{name}» foi restaurado.",
+  "trash.search": "Procurar no lixo",
   "trash.subtitle": "O que elimina fica aqui para o poder recuperar.",
   "trash.title": "Lixo",
   "versions.cancel": "Cancelar",
   "versions.close": "Fechar",
+  "versions.compare": "Comparar",
+  "versions.compareAria": "Comparar a versão {version} com a atual",
+  "versions.compareBack": "Voltar às versões",
+  "versions.compareFailed": "Não foi possível comparar as versões.",
+  "versions.compareSame": "O texto é o mesmo nas duas.",
+  "versions.compareTitle": "Da versão {version} à atual",
   "versions.confirm": "«{name}» ficará com o conteúdo da versão {version}.",
   "versions.confirmCta": "Restaurar esta versão",
   "versions.confirmDated": "«{name}» ficará com o conteúdo da versão {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "Só existe uma versão",
   "versions.helpBody": "Sempre que alguém envia conteúdo novo por cima deste ficheiro, a cópia anterior fica aqui. Todas são guardadas e nenhuma expira: só desaparecem se eliminar o ficheiro definitivamente do lixo.",
   "versions.helpTitle": "O que este histórico guarda",
+  "versions.lineAdded": "Adicionada",
+  "versions.lineRemoved": "Removida",
   "versions.loadError": "Não foi possível carregar o histórico.",
   "versions.loadMore": "Carregar mais",
   "versions.loadMoreError": "Não foi possível carregar mais versões.",
@@ -702,5 +856,18 @@
   "versions.restored": "«{name}» voltou a ter o conteúdo da versão {version}.",
   "versions.retry": "Tentar de novo",
   "versions.title": "Histórico de versões — {name}",
-  "versions.version": "Versão {version}"
+  "versions.version": "Versão {version}",
+  "zip.count": {
+    "one": "{count} ficheiro dentro",
+    "other": "{count} ficheiros dentro"
+  },
+  "zip.empty": "Este ZIP está vazio",
+  "zip.encrypted": "Protegido por palavra-passe",
+  "zip.extractAll": "Extrair tudo",
+  "zip.failed": "Não é possível ler este ZIP.",
+  "zip.skipped": {
+    "one": "Não foi possível extrair {count} ficheiro.",
+    "other": "Não foi possível extrair {count} ficheiros."
+  },
+  "zip.tooLarge": "O que tem dentro é demasiado grande para extrair aqui."
 }

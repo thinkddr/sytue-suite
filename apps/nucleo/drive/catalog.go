@@ -21,6 +21,7 @@ func (r *Repository) load(ctx context.Context) (storage.AtomicCatalogSnapshot, m
 		}
 		return storage.AtomicCatalogSnapshot{}, nil, err
 	}
+	snapshot.Heads = storage.DeletedWins(snapshot.Heads)
 	objects := map[string][]storage.ObjectVersion{}
 	for _, version := range snapshot.Heads {
 		objects[version.ObjectID] = append(objects[version.ObjectID], version)

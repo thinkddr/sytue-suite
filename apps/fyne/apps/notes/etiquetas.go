@@ -205,9 +205,7 @@ func pastillaEstado(s api.TagState, v tema.Variante) fyne.CanvasObject {
 	}
 	fondo := tonoO(s.Color, tema.Color("primary", v))
 	caja := ui.NuevaCaja(fondo, fondo, tema.RadioSM)
-	dentro := container.New(ui.Margen{Izq: PXPastilla, Der: PXPastilla, Arr: PYPastilla, Abj: PYPastilla},
-		lineaTok(rotulo, tema.TextoSM, ui.Normal, "on-primary", v))
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(PXPastilla, PYPastilla), lineaTok(rotulo, tema.TextoSM, ui.Normal, "on-primary", v))
 }
 
 // conBorde mete un hijo en una caja `rounded-md border` con relleno distinto en cada
@@ -215,8 +213,7 @@ func pastillaEstado(s api.TagState, v tema.Variante) fyne.CanvasObject {
 func conBorde(dentro fyne.CanvasObject, px, py float32, fondo string, v tema.Variante) fyne.CanvasObject {
 	caja := ui.NuevaCaja(tema.Color(fondo, v), tema.Color("border", v), tema.RadioMD)
 	g := tema.Borde
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: px + g, Der: px + g, Arr: py + g, Abj: py + g}, dentro))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(px+g, py+g), dentro)
 }
 
 // formEtiqueta es la vista de edición: el nombre, un renglón por estado —icono, nombre,

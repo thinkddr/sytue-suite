@@ -602,36 +602,3 @@ func caducidadPapelera(seBorra *time.Time, ahora time.Time) (clave string, dias 
 	const dia = 24 * time.Hour
 	return "trash.purgeIn", int((quedan + dia - 1) / dia)
 }
-
-// enCaja mete un hijo dentro de una `ui.Caja` con su relleno: es el `rounded-md border
-// px-3 py-2` de una fila suelta.
-type enCaja struct {
-	caja   *ui.Caja
-	margen float32
-}
-
-var _ fyne.Layout = (*enCaja)(nil)
-
-func (e *enCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	var m fyne.Size
-	if n := len(objs); n > 0 {
-		m = objs[n-1].MinSize()
-	}
-	return fyne.NewSize(m.Width+2*e.margen, m.Height+2*e.margen)
-}
-
-func (e *enCaja) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	if len(objs) == 0 {
-		return 2 * e.margen
-	}
-	return ui.AltoA(objs[len(objs)-1], max(ancho-2*e.margen, 0)) + 2*e.margen
-}
-
-func (e *enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	if n := len(objs); n > 0 {
-		o := objs[n-1]
-		o.Move(fyne.NewPos(e.margen, e.margen))
-		o.Resize(fyne.NewSize(max(t.Width-2*e.margen, 0), max(t.Height-2*e.margen, 0)))
-	}
-}

@@ -16,7 +16,7 @@
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import { Spinner, useMobileBack } from '@sytue/ui';
+import { Icon, Spinner, useMobileBack } from '@sytue/ui';
 import { api, consulta } from '../lib/api.js';
 import type { Pagina, Registro } from './tipos.js';
 import { nombreDe } from './formato.js';
@@ -139,9 +139,12 @@ export function SelectorRelacion({
                 onCambio('', '');
               }
             }}
-            class="sytue-focus-ring text-text-subtle hover:text-text shrink-0 rounded px-1"
+            // El icono de cerrar de 16, el de quitar y descartar en la suite: el «×» de
+            // letra eran 6 px de aspa, que el suavizado dejaba en 2,5:1 sobre el campo
+            // oscuro. Fyne, igual (`LadoQuitar`).
+            class="sytue-focus-ring text-text-subtle hover:text-text inline-flex shrink-0 items-center rounded px-1"
           >
-            ×
+            <Icon name="close" size={16} />
           </span>
         ) : null}
       </button>

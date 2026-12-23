@@ -13,9 +13,12 @@ func (a *App) puedeRefrescarLista() bool {
 	if a.refrescando || a.cli == nil || a.vida == nil || a.vida.Err() != nil || a.vis != nil || a.ed != nil {
 		return false
 	}
+	if a.marcas().seleccion != nil {
+		return false // rehacer la lista se llevaría lo marcado
+	}
 	switch a.ruta {
 	case RutaFotos, RutaFavoritas:
-		return !a.g.cargando && a.g.seleccion == nil && a.g.subida == nil && a.g.lote == nil
+		return !a.g.cargando && a.g.subida == nil && a.g.lote == nil
 	case RutaAlbumes:
 		return !a.alb.cargando && !a.alb.buscando && !a.alb.creando
 	case RutaPapelera:

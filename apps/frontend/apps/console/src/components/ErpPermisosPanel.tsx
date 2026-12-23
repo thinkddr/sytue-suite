@@ -16,17 +16,22 @@ import {
   Button,
   Card,
   CardBody,
+  ConfirmDialog,
   EmptyState,
+  FieldGroup,
   Icon,
   Input,
   SectionHeader,
   Select,
   ToastProvider,
   cx,
+  useAvisoAlSalir,
   useToast,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
+import { useTHerramientas } from '../i18n/herramientas/index.js';
 import type { ModuloErp, NivelErp, PersonaErp } from '../lib/erp.js';
 import { contiene } from '@sytue/i18n';
 
@@ -48,19 +53,49 @@ const ROTULO_NIVEL = {
   administrador: 'erp.level.administrador',
 } as const;
 
-function Inner({ niveles, modulos, personas, problema, t }: Props & { t: T }) {
+function Inner({ locale, niveles, modulos, personas, problema, t }: Props & { t: T }) {
+  const th = useTHerramientas(locale);
   const toast = useToast();
   const [lista, setLista] = useState(personas);
   const [filtro, setFiltro] = useState('');
   const [elegida, setElegida] = useState(personas.find((p) => !esAdmin(p))?.sub ?? '');
   const [borrador, setBorrador] = useState<Record<string, NivelErp>>({});
   const [guardando, setGuardando] = useState(false);
+  // Con la sesión caída, guardar no es «No se pudo»: es volver a entrar, en otra pestaña
+  // para no perder los niveles cambiados (useSesionCaida).
+  const sesion = useSesionCaida();
 
   const persona = lista.find((p) => p.sub === elegida);
   const nivelesDe = (p: PersonaErp): Record<string, NivelErp> =>
     Object.fromEntries(modulos.map((m) => [m.clave, p.modulos?.[m.clave] ?? m.por_defecto]));
   const actual = persona ? { ...nivelesDe(persona), ...borrador } : {};
   const cambiado = Object.keys(borrador).length > 0;
+  useAvisoAlSalir(cambiado);
+  /** Cuántos módulos cambió la última copia; `null` = no se ha copiado de nadie. */
+  const [copiados, setCopiados] = useState<number | null>(null);
+  /** A quién se quería ir con cambios sin guardar. */
+  const [pasarA, setPasarA] = useState('');
+
+  function elegir(sub: string) {
+    setElegida(sub);
+    setBorrador({});
+    setCopiados(null);
+    setPasarA('');
+  }
+
+  /**
+   * Los niveles de otra persona, al borrador y no al ERP: se revisan en la tabla y se
+   * guardan con el botón de siempre. Va la diferencia, que es lo que hay que mirar.
+   */
+  function copiarDe(p: PersonaErp, a: PersonaErp) {
+    const suyos = nivelesDe(p);
+    const ahora = nivelesDe(a);
+    const distintos = Object.fromEntries(
+      Object.entries(suyos).filter(([clave, nivel]) => ahora[clave] !== nivel),
+    );
+    setBorrador(distintos);
+    setCopiados(Object.keys(distintos).length);
+  }
 
   const visibles = useMemo(() => {
     const q = filtro.trim().toLowerCase();
@@ -85,18 +120,26 @@ function Inner({ niveles, modulos, personas, problema, t }: Props & { t: T }) {
   async function guardar() {
     if (!persona) return;
     setGuardando(true);
-    const res = await fetch('/api/admin/erp-permisos', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        sub: persona.sub,
-        email: persona.email,
-        nombre: persona.nombre,
-        modulos: actual,
-      }),
-    });
+    // Sin red `mandar` rechaza: sin recogerlo, el botón se quedaba girando para siempre.
+    // Con la sesión caída devuelve `null` y lo que pasa lo dice su aviso.
+    let res: Response | null | undefined;
+    try {
+      res = await sesion.mandar('/api/admin/erp-permisos', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sub: persona.sub,
+          email: persona.email,
+          nombre: persona.nombre,
+          modulos: actual,
+        }),
+      });
+    } catch {
+      res = undefined;
+    }
     setGuardando(false);
-    if (!res.ok) {
+    if (res === null) return;
+    if (!res?.ok) {
       toast.notify({ title: t('erp.toast.failed'), tone: 'danger' });
       return;
     }
@@ -107,6 +150,7 @@ function Inner({ niveles, modulos, personas, problema, t }: Props & { t: T }) {
     );
     setLista((prev) => prev.map((p) => (p.sub === persona.sub ? { ...p, modulos: distintos } : p)));
     setBorrador({});
+    setCopiados(null);
     toast.notify({ title: t('erp.toast.saved'), tone: 'success' });
   }
 
@@ -133,8 +177,9 @@ function Inner({ niveles, modulos, personas, problema, t }: Props & { t: T }) {
                   type="button"
                   aria-current={p.sub === elegida ? 'true' : undefined}
                   onClick={() => {
-                    setElegida(p.sub);
-                    setBorrador({});
+                    if (p.sub === elegida) return;
+                    if (cambiado) setPasarA(p.sub);
+                    else elegir(p.sub);
                   }}
                   class={cx(
                     'sytue-focus-ring flex w-full flex-col rounded-md px-3 py-2 text-left',
@@ -167,7 +212,45 @@ function Inner({ niveles, modulos, personas, problema, t }: Props & { t: T }) {
                 subtitle={t('erp.modules.subtitle')}
               />
               <p class="text-text-muted mt-3 text-sm">{t('erp.levels.help')}</p>
-              {esAdmin(persona) ? <p class="text-text mt-3 text-sm">{t('erp.adminBody')}</p> : null}
+              {esAdmin(persona) ? (
+                <p class="text-text mt-3 text-sm">{t('erp.adminBody')}</p>
+              ) : (
+                <div class="mt-4 flex max-w-md flex-col gap-1.5">
+                  <FieldGroup
+                    label={th('herr.erp.copiar')}
+                    htmlFor="erp-copiar"
+                    help={th('herr.erp.copiarAyuda')}
+                  >
+                    <Select
+                      id="erp-copiar"
+                      value=""
+                      disabled={guardando}
+                      onChange={(e) => {
+                        const de = lista.find((p) => p.sub === e.currentTarget.value);
+                        e.currentTarget.value = '';
+                        if (de) copiarDe(de, persona);
+                      }}
+                    >
+                      <option value="">{th('herr.elige')}</option>
+                      {/* Quien administra lo tiene todo por su rol, no por estos niveles. */}
+                      {lista
+                        .filter((p) => p.sub !== persona.sub && !esAdmin(p))
+                        .map((p) => (
+                          <option key={p.sub} value={p.sub}>
+                            {p.nombre ? `${p.nombre} · ${p.email}` : p.email}
+                          </option>
+                        ))}
+                    </Select>
+                  </FieldGroup>
+                  <p class="text-text text-sm" role="status">
+                    {copiados === null
+                      ? null
+                      : copiados === 0
+                        ? th('herr.erp.iguales')
+                        : th('herr.erp.copiados', { count: copiados })}
+                  </p>
+                </div>
+              )}
               <table class="mt-4 w-full text-sm">
                 <caption class="sr-only">{t('erp.modules.title')}</caption>
                 <thead>
@@ -211,12 +294,16 @@ function Inner({ niveles, modulos, personas, problema, t }: Props & { t: T }) {
                 </tbody>
               </table>
               <p class="text-text-subtle mt-3 text-xs">{t('erp.obligationsNote')}</p>
+              {sesion.aviso}
               {esAdmin(persona) ? null : (
                 <div class="mt-4 flex justify-end gap-2">
                   <Button
                     variant="ghost"
                     disabled={!cambiado || guardando}
-                    onClick={() => setBorrador({})}
+                    onClick={() => {
+                      setBorrador({});
+                      setCopiados(null);
+                    }}
                   >
                     {t('common.cancel')}
                   </Button>
@@ -234,6 +321,18 @@ function Inner({ niveles, modulos, personas, problema, t }: Props & { t: T }) {
           )}
         </CardBody>
       </Card>
+      <ConfirmDialog
+        open={pasarA !== ''}
+        onClose={() => setPasarA('')}
+        onConfirm={() => elegir(pasarA)}
+        title={th('herr.erp.sinGuardar')}
+        confirmLabel={t('roles.discard')}
+        tone="danger"
+      >
+        <p class="text-text-muted text-sm">
+          {th('herr.erp.sinGuardarCuerpo', { name: persona?.nombre || persona?.email || '' })}
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

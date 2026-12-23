@@ -86,6 +86,8 @@ func (p *PDF) localSign(ctx context.Context, fields map[string]string, parts []P
 		Rect                            [4]float64
 		Trazos                          [][][2]float64
 		Bloquear                        bool
+		// Campo: firmar dentro de un campo de firma vacío del documento.
+		Campo string
 	}
 	if err := localpdf.DecodeOperationJSON(fields["firma"], "firma", &options); err != nil {
 		failure := localpdf.DescribeOperationError(err)
@@ -94,6 +96,7 @@ func (p *PDF) localSign(ctx context.Context, fields map[string]string, parts []P
 	opts := localpdf.OpcionesFirma{
 		Nombre: options.Nombre, Motivo: options.Motivo, Lugar: options.Lugar, Contacto: options.Contacto,
 		Fecha: options.Fecha, Pagina: options.Pagina, Rect: options.Rect, Trazos: options.Trazos, Bloquear: options.Bloquear,
+		Campo:          options.Campo,
 		CertificadoPEM: files["certificado"], ClavePEM: files["clave_priv"], PKCS12: files["pkcs12"], ClaveDelPKCS12: fields["clave_p12"],
 	}
 	// El sello, de la autoridad que eligió la persona (P-05) o de la del despliegue

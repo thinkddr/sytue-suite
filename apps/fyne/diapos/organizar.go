@@ -19,7 +19,7 @@ type rect struct{ x, y, w, h float64 }
 func rectDe(c Caja) rect { return rect{c.X, c.Y, c.W, c.H} }
 
 // r3 redondea a milésimas, como la web.
-func r3(n float64) float64 { return math.Round(n*1000) / 1000 }
+func r3(n float64) float64 { return redondoJS(n*1000) / 1000 }
 
 // acotarPos es `clampPos`: la caja no se sale por ningún borde.
 func acotarPos(v, tam float64) float64 { return min(100-tam, max(0, v)) }

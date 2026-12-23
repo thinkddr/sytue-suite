@@ -48,6 +48,10 @@ type rasgosFila struct {
 	huella          tokens.Huella
 	ultimaRespuesta string
 	fueraDePlazo    bool
+	// canales, rapidas y eligiendo son de ExtrasFila; borrandose, de este mensaje. Que un
+	// texto largo esté desplegado o el mensaje elegido NO va aquí: se cambia en la fila.
+	canales, rapidas      string
+	eligiendo, borrandose bool
 }
 
 // claveFila es todo lo que decide cómo se ve la fila de un mensaje.
@@ -68,7 +72,9 @@ type filaGuardada struct {
 
 // rasgosComunes son los rasgos que no dependen del mensaje, una vez por pintado.
 func (h *Historial) rasgosComunes() rasgosFila {
+	canales, rapidas, eligiendo := h.Extras.rasgos()
 	return rasgosFila{
+		canales: canales, rapidas: rapidas, eligiendo: eligiendo,
 		cifrado: h.Cifrado != nil && h.Cifrado(),
 		acciones: [8]bool{
 			h.AlReaccionar != nil, h.AlAbrirHilo != nil, h.Menu != nil, h.AlEmojis != nil,
@@ -83,7 +89,12 @@ func (h *Historial) rasgosComunes() rasgosFila {
 // filaDe da la fila del mensaje m: la del pintado anterior (antes) si nada de lo que la
 // decide ha cambiado, o una nueva. La guarda para el siguiente salvo que se esté editando.
 func (h *Historial) filaDe(m Mensaje, agrupada bool, comun rasgosFila, ahora time.Time, antes map[string]filaGuardada) *FilaMensaje {
+	seBorra := h.Extras.borrandose(m.ID)
+	if seBorra {
+		m = enEspera(h.T, m)
+	}
 	clave := claveFila{rasgos: comun, mensaje: m}
+	clave.rasgos.borrandose = seBorra
 	clave.rasgos.agrupada = agrupada
 	clave.rasgos.resaltada = m.ID != "" && m.ID == h.Resaltado
 	clave.rasgos.ultimaRespuesta = rotuloUltimaRespuestaDe(h.T, h.Locale, m)
@@ -95,11 +106,14 @@ func (h *Historial) filaDe(m Mensaje, agrupada bool, comun rasgosFila, ahora tim
 	guardar := m.ID != "" && !editando && !repetido
 	if g, ok := antes[m.ID]; ok && guardar && g.clave.igual(clave) {
 		h.cablear(g.fila)
+		g.fila.ponerElegida()
+		g.fila.ponerDespliegue()
 		h.guardadas[m.ID] = g
 		return g.fila
 	}
 	f := NuevaFilaMensaje(h.T, h.Locale, m, agrupada, h.AlReaccionar)
 	h.cablear(f)
+	f.borrandose = seBorra
 	f.Cifrado = comun.cifrado
 	f.Resaltada = clave.rasgos.resaltada
 	f.tocado = m.ID != "" && m.ID == h.tocadoID
@@ -120,6 +134,7 @@ func (h *Historial) cablear(f *FilaMensaje) {
 	f.AlAbrirHilo, f.Menu, f.AlEmojis, f.AlAcusar = h.AlAbrirHilo, h.Menu, h.AlEmojis, h.AlAcusar
 	f.AlVotar, f.AdjuntosDe, f.EnlacesDe = h.AlVotar, h.AdjuntosDe, h.EnlacesDe
 	f.AlTocar = func() { h.alternarTocado(f.Mensaje.ID) }
+	f.Extras, f.AlDesplegar = h.Extras, func() { h.trasDesplegar(f) }
 }
 
 // RehacerFilas hace que el siguiente pintado rehaga las filas de los mensajes que

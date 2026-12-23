@@ -14,7 +14,8 @@
  *   (`ANCLAS` de `@sytue/shell`, que también usan el portal y el Hub) y las viejas
  *   `#app-passwords` (Sytue Mail) y `#claves` (Sytue ID)— llevan a una sección;
  * - que `?mfa=required` abre en Seguridad con el foco en su título;
- * - que el plan solo sale, en la página y en el índice, en cuentas personales.
+ * - que el plan solo sale, en la página y en el índice, en cuentas personales, y el
+ *   almacenamiento de la organización solo en las demás.
  *
  * Vistos en ROJO con la página de antes (sin índice ni `h1`) y quitando
  * `seccionInicial` (falla «?mfa=required abre en Seguridad»).
@@ -121,6 +122,8 @@ describe('Mi cuenta con índice', () => {
       '#actividad',
       '#contrasenas-app',
       '#firma',
+      '#organizaciones',
+      '#almacenamiento',
       '#borrar',
     ]);
     for (const href of hrefs) {
@@ -166,5 +169,7 @@ describe('Mi cuenta con índice', () => {
     await montar({ ...USUARIO, orgKind: 'personal' });
     expect(entradas()).toContain('#plan');
     expect(document.getElementById('plan')).not.toBeNull();
+    expect(entradas()).not.toContain('#almacenamiento');
+    expect(document.getElementById('almacenamiento')).toBeNull();
   });
 });

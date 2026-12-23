@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	_ "golang.org/x/image/bmp"  // imágenes BMP incrustadas o remotas
 	_ "golang.org/x/image/webp" // imágenes WebP de boletines modernos
@@ -390,28 +389,37 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 	}
 	f := &formatoTarjeta{clave: clave}
 	if conHTML {
-		m := t.Mensaje
-		d := notes.Leer(c.HTML)
-		d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
-		f.prosa = notes.NuevaProsa(d)
-		// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
-		f.prosa.Pagina = l.pagina
-		f.prosa.AlEnlace = func(h string) {
-			if l.AlAbrirEnlace != nil {
-				l.AlAbrirEnlace(h)
-			}
-		}
-		f.remotas = !visibles && len(RemotasDe(c.HTML)) > 0
-		if f.remotas && l.AlVerImagenes != nil {
-			f.ver = ui.NuevoBoton(l.T.T("reader.remoteContentShow", nil), func() { l.AlVerImagenes(m, false) }).Con(ui.Secundario, ui.TallaSM)
-			f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
-		}
+		t.montarProsa(f, c, visibles)
 	}
 	if inv != nil {
 		f.invitacion = t.tarjetaInvitacion(inv, elegida, sinAviso, enCamino)
 	}
 	t.fmtc = f
 	return f
+}
+
+// montarProsa pone en f el cuerpo HTML, y el aviso de las imágenes si están bloqueadas.
+func (t *TarjetaMensaje) montarProsa(f *formatoTarjeta, c Cuerpo, visibles bool) {
+	l := t.L
+	m := t.Mensaje
+	d := notes.Leer(c.HTML)
+	d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
+	f.prosa = notes.NuevaProsa(d)
+	// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
+	f.prosa.Pagina = l.pagina
+	f.prosa.AlEnlace = func(h string) {
+		if l.AlAbrirEnlace != nil {
+			l.AlAbrirEnlace(h)
+		}
+	}
+	// El saneado ya ha quitado los píxeles de seguimiento: si no hay más que eso, se
+	// avisa igual, pero sin un «Mostrar imágenes» que no enseñaría ninguna.
+	hay := len(RemotasDe(c.HTML)) > 0
+	f.remotas = !visibles && (hay || c.Rastreadores > 0)
+	if f.remotas && hay && l.AlVerImagenes != nil {
+		f.ver = ui.NuevoBoton(l.T.T("reader.remoteContentShow", nil), func() { l.AlVerImagenes(m, false) }).Con(ui.Secundario, ui.TallaSM)
+		f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
+	}
 }
 
 // altoProsa es el alto del cuerpo con formato a ese ancho (se recuerda el último).
@@ -444,7 +452,12 @@ func (f *formatoTarjeta) altoInvitacion() float32 {
 // bloqueadas con sus botones, la invitación y la prosa.
 func (t *TarjetaMensaje) medidaFormato(f *formatoTarjeta, util float32) (aviso []string, alto float32) {
 	if f.remotas {
-		aviso = ui.Repartir(t.L.T.T("reader.remoteContentBlocked", nil), tema.TextoSM, ui.Normal,
+		texto := t.L.T.T("reader.remoteContentBlocked", nil)
+		// Cuántas de las que no se han cargado solo sirven para saber cuándo se abrió.
+		if c, _ := t.L.cuerpoDe(t.Mensaje.ID); c.Rastreadores > 0 {
+			texto += " " + t.L.T.T("reader.trackers", i18n.Vars{"count": c.Rastreadores})
+		}
+		aviso = ui.Repartir(texto, tema.TextoSM, ui.Normal,
 			util-2*tema.Borde-2*margenAvisoX-TallaGlifoLector-huecoAviso)
 		alto += altoAviso(len(aviso)) + bajoAviso + f.altoBotonesImagenes()
 	}
@@ -548,9 +561,13 @@ func (t *TarjetaMensaje) tarjetaInvitacion(inv *ResumenInvitacion, elegida strin
 			filas = append(filas, ui.Texto(estado, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)))
 		}
 	}
-	fondo := canvas.NewRectangle(tema.Color("surface-raised", v))
-	fondo.StrokeColor, fondo.StrokeWidth, fondo.CornerRadius = tema.Color("border", v), tema.Borde, tema.RadioLG
-	return container.NewStack(fondo, container.NewPadded(container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...)))
+	// `border-border bg-surface-raised rounded-lg border p-4`: la caja de la suite, que
+	// compone el borde sobre su propio relleno. Con un `canvas.Rectangle` y su trazo, el
+	// borde salía aplanado sobre `surface` (oscuro, (57,62,64) donde Chromium pinta
+	// (62,68,69)) y centrado en el canto, a media fuerza en dos columnas.
+	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioLG)
+	p := tema.Borde + tema.Espacio(4)
+	return ui.DentroDeCaja(caja, ui.MargenXY(p, p), container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...))
 }
 
 // cuandoInvitacion es `cuando` de la web: la fecha larga y, si es de día entero, «Todo

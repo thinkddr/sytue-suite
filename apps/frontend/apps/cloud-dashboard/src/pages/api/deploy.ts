@@ -38,6 +38,7 @@ export const POST: APIRoute = async (ctx) => {
     preview?: unknown;
     ref?: unknown;
     commit?: unknown;
+    pr?: unknown;
   };
   try {
     body = (await ctx.request.json()) as typeof body;
@@ -73,11 +74,22 @@ export const POST: APIRoute = async (ctx) => {
       const commit = typeof body.commit === 'string' ? body.commit.trim() : '';
       if (ref && !refValida(ref)) return json({ error: 'invalid_ref' }, 400);
       if (commit && !commitValido(commit)) return json({ error: 'invalid_commit' }, 400);
+      // Con `pr` se repite una PREVIEW. Un número ilegible es un 400 y no un «pues a
+      // producción», que es a donde va todo lo que no dice su solicitud.
+      const pr = body.pr;
+      if (pr !== undefined && !(typeof pr === 'number' && Number.isInteger(pr) && pr > 0)) {
+        return json({ error: 'invalid_pr' }, 400);
+      }
+      if (pr !== undefined && !ref && !commit) return json({ error: 'invalid_ref' }, 400);
       const live = await triggerDeploy(
         session,
         project,
         ref || commit
-          ? { ...(ref ? { gitRef: ref } : {}), ...(commit ? { commitSha: commit } : {}) }
+          ? {
+              ...(ref ? { gitRef: ref } : {}),
+              ...(commit ? { commitSha: commit } : {}),
+              ...(pr !== undefined ? { prNumber: pr } : {}),
+            }
           : undefined,
       );
       return json({ ok: true, live });

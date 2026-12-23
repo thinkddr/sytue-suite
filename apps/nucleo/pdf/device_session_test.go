@@ -55,14 +55,14 @@ func TestDeviceSessionRendersAndEditsWithTheSharedEngine(t *testing.T) {
 	}
 
 	// Reordenar es extraer en otro orden.
-	orden, err := s.Pages([]string{id}, map[string]string{"op": "extraer", "paginas": "3,1,2"})
+	orden, err := s.Pages([]string{id}, map[string]string{"op": "extraer", "paginas": "3,1,2"}, nil)
 	if err != nil {
 		t.Fatalf("reordenar: %v", err)
 	}
 	if got := textos(t, orden.Data); strings.Join(got, "|") != "tres|uno|dos" {
 		t.Fatalf("orden = %v", got)
 	}
-	girada, err := s.Pages([]string{id}, map[string]string{"op": "rotar", "paginas": "2", "grados": "90"})
+	girada, err := s.Pages([]string{id}, map[string]string{"op": "rotar", "paginas": "2", "grados": "90"}, nil)
 	if err != nil {
 		t.Fatalf("rotar: %v", err)
 	}
@@ -71,12 +71,12 @@ func TestDeviceSessionRendersAndEditsWithTheSharedEngine(t *testing.T) {
 	} else if p, _ := d.Pagina(1); p.Rotacion != 90 {
 		t.Fatalf("rotación = %d", p.Rotacion)
 	}
-	if _, err := s.Pages([]string{id}, map[string]string{"op": "borrar", "paginas": "1-3"}); err == nil {
+	if _, err := s.Pages([]string{id}, map[string]string{"op": "borrar", "paginas": "1-3"}, nil); err == nil {
 		t.Fatal("borró todas las páginas")
 	}
 
 	otro, _ := abrirEnSesion(t, s, bytesDePrueba("cuatro"))
-	junto, err := s.Pages([]string{id, otro}, map[string]string{"op": "combinar"})
+	junto, err := s.Pages([]string{id, otro}, map[string]string{"op": "combinar"}, nil)
 	if err != nil {
 		t.Fatalf("combinar: %v", err)
 	}
@@ -152,14 +152,14 @@ func TestDeviceSessionRejectsWithStableCodes(t *testing.T) {
 	if _, _, err := s.Open(bytesDePrueba("y"), ""); err != nil {
 		t.Fatalf("tras cerrar: %v", err)
 	}
-	if _, err := s.Pages([]string{ultimo}, map[string]string{"op": "rotar", "paginas": "1", "grados": "90"}); DescribeDeviceError(err).Code != "pdf_not_open" {
+	if _, err := s.Pages([]string{ultimo}, map[string]string{"op": "rotar", "paginas": "1", "grados": "90"}, nil); DescribeDeviceError(err).Code != "pdf_not_open" {
 		t.Fatalf("cerrado: %v", err)
 	}
-	if _, err := s.Pages(nil, map[string]string{"op": "combinar"}); err == nil {
+	if _, err := s.Pages(nil, map[string]string{"op": "combinar"}, nil); err == nil {
 		t.Fatal("sin documentos")
 	}
 	// Una capa sin su texto no se dibuja (las capas, en device_session_boveda_test.go).
-	if _, err := s.Pages([]string{"d1"}, map[string]string{"op": "marca-agua"}); DescribeDeviceError(err).Code != "bad_request" {
+	if _, err := s.Pages([]string{"d1"}, map[string]string{"op": "marca-agua"}, nil); DescribeDeviceError(err).Code != "bad_request" {
 		t.Fatalf("marca de agua sin texto: %v", err)
 	}
 }
@@ -174,15 +174,15 @@ func TestDeviceSessionAsksBeforeInvalidatingSignatures(t *testing.T) {
 	s := NewDeviceSession()
 	id, _ := abrirEnSesion(t, s, raw)
 	girar := map[string]string{"op": "rotar", "paginas": "1", "grados": "90"}
-	if _, err := s.Pages([]string{id}, girar); DescribeDeviceError(err).Code != "pdf_invalidates_signatures" {
+	if _, err := s.Pages([]string{id}, girar, nil); DescribeDeviceError(err).Code != "pdf_invalidates_signatures" {
 		t.Fatalf("sin confirmar: %v", err)
 	}
 	girar["invalidar_firmas"] = "1"
-	if _, err := s.Pages([]string{id}, girar); err != nil {
+	if _, err := s.Pages([]string{id}, girar, nil); err != nil {
 		t.Fatalf("confirmado: %v", err)
 	}
 	delete(girar, "invalidar_firmas")
-	if _, err := s.Pages([]string{id}, girar); DescribeDeviceError(err).Code != "pdf_invalidates_signatures" {
+	if _, err := s.Pages([]string{id}, girar, nil); DescribeDeviceError(err).Code != "pdf_invalidates_signatures" {
 		t.Fatalf("la confirmación se quedó pegada: %v", err)
 	}
 }

@@ -33,9 +33,9 @@ const (
 	calmaRueda          = 350 * time.Millisecond
 )
 
-// alternarLaser enciende o apaga el puntero láser (L).
+// alternarLaser enciende o apaga el puntero láser (L). Un puntero cada vez: suelta el lápiz.
 func (p *Presentacion) alternarLaser() {
-	p.Laser = !p.Laser
+	p.Laser, p.Lapiz = !p.Laser, false
 	if !p.Laser {
 		p.laserEn = nil
 	}
@@ -72,7 +72,7 @@ func (p *Presentacion) Cursor() desktop.Cursor {
 // Scrolled es la rueda: abajo, la siguiente, como en PowerPoint. Una muesca basta, el
 // panel táctil acumula y tras cada paso hay un rato de calma para no saltar diez.
 func (p *Presentacion) Scrolled(e *fyne.ScrollEvent) {
-	if p.ayudaAbierta() {
+	if p.ayudaAbierta() || p.cuadricula != nil {
 		return
 	}
 	ahora := time.Now()
@@ -93,24 +93,26 @@ func (p *Presentacion) Scrolled(e *fyne.ScrollEvent) {
 }
 
 // ArmarAvance vuelve a contar el avance automático desde ahora: lo llama cada cambio de
-// posición, y quien abre la presentación al empezar. Con la pantalla apagada o la lista
-// de teclas abierta no pasa: se espera otra vuelta.
+// posición, y quien abre la presentación al empezar. Con la pantalla apagada, el lápiz en la
+// mano o la lista de teclas o la cuadrícula abiertas no pasa: se espera otra vuelta. En un
+// ensayo no hay avance que valga, y nunca abre un enlace: eso es de quien pulsa.
 func (p *Presentacion) ArmarAvance() {
 	if p.parar != nil {
 		p.parar()
 		p.parar = nil
 	}
-	if p.Avance <= 0 {
+	paso, ok := PasoAutomatico(p.M.Diapos, p.Diapo, p.Paso, p.Avance)
+	if !ok || p.ensayo != nil {
 		return
 	}
 	programar := p.Programar
 	if programar == nil {
 		programar = programarDeVerdad
 	}
-	p.parar = programar(time.Duration(p.Avance)*time.Second, func() {
+	p.parar = programar(paso.Espera, func() {
 		p.parar = nil
-		if p.Pantalla == Encendida && !p.ayudaAbierta() {
-			p.Ir(AvanceAutomatico(p.M.Diapos, p.Diapo, p.Paso))
+		if p.Pantalla == Encendida && !p.ayudaAbierta() && p.cuadricula == nil && !p.Lapiz {
+			p.Ir(paso.Diapo, paso.Paso)
 		}
 		if p.parar == nil { // Ir no ha rearmado: no se movió, o no se podía
 			p.ArmarAvance()
@@ -136,7 +138,8 @@ const ClaveAvance = "diapos.avance"
 // SegundosAvance son los que se ofrecen; 0 es «a mano».
 var SegundosAvance = []int{0, 5, 10, 20, 30, 60}
 
-// LeerAvance son los segundos guardados en `a`, o 0 si no hay o no es uno de los ofrecidos.
+// LeerAvance son los segundos guardados en `a`, TiemposEnsayados, o 0 si no hay o no es uno
+// de los ofrecidos.
 func LeerAvance(a Almacen) int {
 	if a == nil {
 		return 0
@@ -145,7 +148,7 @@ func LeerAvance(a Almacen) int {
 	if err != nil {
 		return 0
 	}
-	if slices.Contains(SegundosAvance, n) {
+	if n == TiemposEnsayados || slices.Contains(SegundosAvance, n) {
 		return n
 	}
 	return 0

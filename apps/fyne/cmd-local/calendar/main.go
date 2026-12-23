@@ -162,6 +162,15 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *p
 	c.Correo = strings.ToLower(l.Espacio.Perfil.Correo)
 	// La vista y los calendarios ocultos se recuerdan en los ajustes de este equipo (A-08).
 	c.Almacen = l.Personal()
+	// Importar un .ics desde el menú: la misma escritura que abrir uno con doble clic, que
+	// guarda el objeto entero con sus excepciones (importar).
+	c.ImportarObjeto = func(ctx context.Context, calendario, ics string) (bool, error) {
+		r, err := repo.ImportICS(ctx, calendario, []byte(ics))
+		if err == nil && r.Fallidos > 0 {
+			err = errNoImportado
+		}
+		return r.Omitidos > 0, err
+	}
 	// IA: frase → propuesta de evento, con la IA que la persona haya configurado (A-09).
 	c.Asistente = l.Asistir()
 	l.AlCambiarIA(func() { c.Asistente = l.Asistir() })
@@ -272,6 +281,8 @@ func conParticipantes(l *local.App, u *url.URL) *url.URL {
 }
 
 var errSinCalendario = errors.New("calendar: no hay ningún calendario propio")
+
+var errNoImportado = errors.New("calendar: el evento no se ha podido guardar")
 
 // primerCalendario es el primero que se puede escribir: donde entra lo importado.
 func primerCalendario(ctx context.Context, repo *privateCalendar.Repository) (api.Calendar, error) {

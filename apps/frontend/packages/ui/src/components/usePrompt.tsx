@@ -19,7 +19,7 @@ import type { JSX } from 'preact';
 import { useCallback, useRef, useState } from 'preact/hooks';
 import { useT } from '@sytue/i18n/preact';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { FieldGroup, Input, describedBy } from './Form.js';
+import { FieldGroup, Input, Select, describedBy } from './Form.js';
 
 export interface PreguntarOpciones {
   /** Lo que se pide, en una frase. Hace de etiqueta del campo. */
@@ -42,6 +42,13 @@ export interface PreguntarOpciones {
    * en `window.prompt`, que no valida: quien pregunta vuelve a mirar lo que recibe.
    */
   validar?: (texto: string) => string | null;
+  /** Un desplegable bajo el campo con lo que ya hay: lo que se elige se escribe en él. */
+  elegir?: { rotulo: string; opciones: readonly string[] };
+  /**
+   * Dónde se monta (por defecto, `body`): un visor con `showModal()` va en la capa superior
+   * y un diálogo colgado de `body` se abriría detrás de él, inerte. Es el de `Modal`.
+   */
+  container?: Element | null | undefined;
 }
 
 interface Pendiente extends PreguntarOpciones {
@@ -91,6 +98,7 @@ export function usePrompt(): {
       title={pendiente?.titulo ?? sinDosPuntos(pendiente?.mensaje ?? '')}
       confirmLabel={pendiente?.confirmLabel ?? t('ui.save')}
       confirmDisabled={bloqueado}
+      container={pendiente?.container}
     >
       <FieldGroup
         label={sinDosPuntos(pendiente?.mensaje ?? '')}
@@ -124,6 +132,24 @@ export function usePrompt(): {
           }}
         />
       </FieldGroup>
+      {pendiente?.elegir && (
+        <FieldGroup label={pendiente.elegir.rotulo} htmlFor="sytue-prompt-elegir">
+          <Select
+            id="sytue-prompt-elegir"
+            value={pendiente.elegir.opciones.includes(texto) ? texto : ''}
+            onChange={(e) => {
+              if (e.currentTarget.value !== '') setTexto(e.currentTarget.value);
+            }}
+          >
+            <option value="" />
+            {pendiente.elegir.opciones.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </Select>
+        </FieldGroup>
+      )}
     </ConfirmDialog>
   );
 

@@ -422,4 +422,36 @@ export const nucleo = {
   'seo.site_noindex': 'Visa vietne ir paslēpta no meklētājiem (noindex).',
   'seo.share_image_missing':
     'Vietnei nav kopīgošanas attēla: saites ziņās un sociālajos tīklos tiks rādītas bez attēla.',
+  'releases.title': 'Publikācijas',
+  'releases.intro':
+    'Viss līdz šim publicētais. Atgriešanās pie kādas no tām maina vietni, nevis melnrakstu.',
+  'releases.load_error': 'Publikācijas neizdevās ielādēt',
+  'releases.empty': 'Vēl nekas nav publicēts.',
+  'releases.number': 'Publikācija {numero}',
+  'releases.live': 'Tiešsaistē',
+  'releases.restore': 'Atgriezties pie šīs',
+  'releases.restore_named': 'Atgriezties pie publikācijas {numero}',
+  'releases.confirm_title': 'Vai atgriezties pie publikācijas {numero}?',
+  'releases.confirm': 'Adresē {direccion} būs redzama vietne tāda, kāda tā tika publicēta {fecha}.',
+  'releases.confirm_extra':
+    'Tas attiecas arī uz toreizējiem juridiskajiem tekstiem un produktiem. Melnraksts redaktorā nemainās.',
+  'releases.done': 'Publikācija {numero} ir tiešsaistē.',
+  'releases.error': 'Neizdevās atgriezties pie šīs publikācijas. Mēģiniet vēlreiz.',
+  'settings.unpublish': 'Noņemt vietni no tiešsaistes',
+  'settings.unpublish_desc': 'Vietne vairs nebūs redzama. Nekas netiek dzēsts.',
+  'settings.unpublish_confirm':
+    '{direccion} vairs nerādīs vietni: tiks rādīts, ka tādas nav. Arī priekšskatījumi vairs nedarbosies. Melnraksts, pasūtījumi un atbildes tiek saglabāti, un vietni varat jebkurā laikā publicēt vēlreiz.',
+  'settings.unpublished': 'Vietne vairs nav redzama. Varat to jebkurā laikā publicēt vēlreiz.',
+  'settings.unpublish_error': 'Vietni neizdevās noņemt no tiešsaistes. Mēģiniet vēlreiz.',
+  'settings.unpublish_pending':
+    'Vietne, iespējams, joprojām ir redzama. Mēģiniet vēlreiz, lai pabeigtu noņemšanu.',
+  'analytics.period': 'Periods',
+  'analytics.days': { zero: '{count} dienu', one: '{count} diena', other: '{count} dienas' },
+  'analytics.top_pages': 'Visvairāk skatītās lapas',
+  'analytics.sources': 'No kurienes nāk apmeklējumi',
+  'analytics.sources_help':
+    'Vietnes ar saiti, kurai kāds ir sekojis. Tiešie apmeklējumi nav norādīti.',
+  'analytics.no_data': 'Šajā periodā nav nekā.',
+  'analytics.other': 'Citi',
+  'analytics.old_service': 'Pagaidām ir pieejami tikai pēdējo 30 dienu kopsavilkumi.',
 };

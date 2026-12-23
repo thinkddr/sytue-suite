@@ -30,6 +30,7 @@ import {
   ReviewSummary,
   Wizard,
 } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { ReviewItem, WizardStep } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
@@ -119,6 +120,9 @@ export default function CreateGroupWizard({
   const [error, setError] = useState<ErrorPaso | null>(null);
   const [creado, setCreado] = useState<AdminGroup | null>(null);
   const [fallidos, setFallidos] = useState<DirectoryUser[]>([]);
+  // Con la sesión caída, previsualizar o crear no es «No se pudo»: es volver a entrar, en
+  // otra pestaña para no perder el nombre, la regla y las personas elegidas.
+  const sesion = useSesionCaida({ locale });
 
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
@@ -161,7 +165,9 @@ export default function CreateGroupWizard({
     setBusy(true);
     setError(null);
     try {
-      setPreview(await fetchPreview(rule));
+      const p = await fetchPreview(rule, sesion.mandar);
+      if (!p) return;
+      setPreview(p);
       setStep(PASO_QUIEN);
     } catch (err) {
       const status = err instanceof Error ? err.message : '';
@@ -179,7 +185,7 @@ export default function CreateGroupWizard({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/groups', {
+      const res = await sesion.mandar('/api/admin/groups', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -188,6 +194,7 @@ export default function CreateGroupWizard({
           ...(dinamico ? { membership_rule: builderToRule(rule) } : {}),
         }),
       });
+      if (!res) return;
       if (!res.ok) {
         const status = String(res.status);
         const paso = pasoDelError(status, tipo);
@@ -210,12 +217,17 @@ export default function CreateGroupWizard({
       if (!dinamico) {
         for (const u of elegidos) {
           try {
-            const r = await fetch(`/api/admin/groups/${encodeURIComponent(group.id)}/members`, {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ user_id: u.id }),
-            });
-            if (!r.ok) malos.push(u);
+            // El grupo ya existe: si la sesión cae a mitad, quien no entró se cuenta
+            // aparte, como cualquier otro fallo, además del aviso de sesión.
+            const r = await sesion.mandar(
+              `/api/admin/groups/${encodeURIComponent(group.id)}/members`,
+              {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ user_id: u.id }),
+              },
+            );
+            if (!r?.ok) malos.push(u);
           } catch {
             malos.push(u);
           }
@@ -342,6 +354,7 @@ export default function CreateGroupWizard({
             <InlineHelp tone="info" title={t('groups.wizard.review.rule')}>
               <span aria-live="polite">{describeRule(rule, t, locale)}</span>
             </InlineHelp>
+            {sesion.aviso}
             {errRegla ? (
               <InlineHelp tone="danger" title={t('groups.wizard.preview.failed')}>
                 {errRegla}
@@ -524,6 +537,7 @@ export default function CreateGroupWizard({
     onNext: () => void crear(),
     content: (
       <div class="flex max-w-2xl flex-col gap-4">
+        {sesion.aviso}
         <ReviewSummary items={summary} />
         {errRepaso ? (
           <InlineHelp tone="danger" title={t('groups.toast.createFailed')}>

@@ -245,7 +245,7 @@ if [ "$modo" = x11 ]; then
   export DISPLAY=":$n"
   for _ in $(seq 50); do xdpyinfo >/dev/null 2>&1 && break; sleep 0.2; done
 else
-  for h in sway grim wtype; do command -v "$h" >/dev/null || { echo "falta $h" >&2; exit 1; }; done
+  for h in sway grim wtype jq; do command -v "$h" >/dev/null || { echo "falta $h" >&2; exit 1; }; done
   # Sin GPU: el pintor de pixman del compositor, y Mesa (llvmpipe) para el GL de la app.
   cat >"$ENTORNO/sway.conf" <<'EOF'
 output HEADLESS-1 resolution 1600x1000 bg #808080 solid_color
@@ -289,15 +289,10 @@ capturar() { # <ventana> <fichero>
     xwd -silent -id "$1" | convert xwd:- "$2"
   else
     local g
-    g="$(swaymsg -t get_tree | python3 -c '
-import json, sys
-def nodos(n):
-    yield n
-    for h in n.get("nodes", []) + n.get("floating_nodes", []):
-        yield from nodos(h)
-for n in nodos(json.load(sys.stdin)):
-    if n.get("pid") == int(sys.argv[1]):
-        r = n["rect"]; print("%d,%d %dx%d" % (r["x"], r["y"], r["width"], r["height"]))' "$1")"
+    # El rectángulo del nodo de ese pid, recorriendo el árbol (también los flotantes).
+    g="$(swaymsg -t get_tree | jq -r --argjson pid "$1" '
+      def nodos: ., (((.nodes // []) + (.floating_nodes // []))[] | nodos);
+      nodos | select(.pid == $pid) | .rect | "\(.x),\(.y) \(.width)x\(.height)"')"
     grim -g "$g" "$2"
   fi
 }

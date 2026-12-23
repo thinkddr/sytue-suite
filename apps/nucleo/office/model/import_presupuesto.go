@@ -86,6 +86,8 @@ type presupuesto struct {
 	recortando bool
 	tope       int
 	techo      int // lo que se puede cargar antes de agotarse; 0 = el doble de lo que cabe
+	// lector es el último que abrió decodificador: el que sabe por qué byte va (ver crudo).
+	lector *xml.Decoder
 }
 
 // recorta dice si la fila `n` (desde 1) queda fuera del tope de un libro recortado.
@@ -103,6 +105,14 @@ func (p *presupuesto) agotado() bool {
 	return p != nil && p.usado > cmp.Or(p.techo, 2*MaxContenidoSembrado)
 }
 
+// lectorDe es quien sabe por dónde va la lectura de `dec`: el de debajo, si lo da un presupuesto.
+func (p *presupuesto) lectorDe(dec *xml.Decoder) *xml.Decoder {
+	if p != nil {
+		return p.lector
+	}
+	return dec
+}
+
 // decodificador lee una parte cargando al presupuesto su texto y dando fin de fichero en
 // cuanto se agota. Es un *xml.Decoder corriente: el código que lo usa no cambia.
 func (p *presupuesto) decodificador(raw []byte) *xml.Decoder {
@@ -110,7 +120,25 @@ func (p *presupuesto) decodificador(raw []byte) *xml.Decoder {
 	if p == nil {
 		return d
 	}
+	p.lector = d
 	return xml.NewTokenDecoder(lectorConPresupuesto{d, p})
+}
+
+// crudo salta el elemento que `dec` acaba de abrir y devuelve sus bytes por dentro. El
+// decodificador con presupuesto entrega fichas y no bytes: con él, un campo `,innerxml` sale
+// vacío, y así se perdían los minigráficos y las segmentaciones de cada .xlsx importado.
+// `raw` es lo que se le dio a decodificador para hacer `dec`.
+func (p *presupuesto) crudo(dec *xml.Decoder, raw []byte) []byte {
+	lector := dec
+	if p != nil {
+		lector = p.lector
+	}
+	ini := lector.InputOffset()
+	if dec.Skip() != nil {
+		return nil
+	}
+	dentro := raw[ini:lector.InputOffset()]
+	return dentro[:max(bytes.LastIndex(dentro, []byte("</")), 0)]
 }
 
 type lectorConPresupuesto struct {

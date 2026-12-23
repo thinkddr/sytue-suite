@@ -11,6 +11,16 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pdfsimple"
 )
 
+func TestPDFRenderLeeQueSeImprime(t *testing.T) {
+	for ver, quiere := range map[string]int{"solo-pagina": http.StatusOK, "otra-cosa": http.StatusBadRequest} {
+		w := httptest.NewRecorder()
+		(&Handler{}).pdfRender(w, multipartFirma(t, "owner", "/api/v1/pdf/render", map[string]string{"anotaciones": ver}, pdfsimple.Nuevo().Bytes(), nil))
+		if w.Code != quiere {
+			t.Errorf("con %q responde %d: %s", ver, w.Code, w.Body)
+		}
+	}
+}
+
 func TestPDFRenderRejectsNonFiniteScale(t *testing.T) {
 	writer := pdfsimple.Nuevo()
 	writer.Texto("private render", "F1", 12)

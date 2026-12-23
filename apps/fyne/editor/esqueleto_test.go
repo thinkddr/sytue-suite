@@ -5,6 +5,7 @@ package editor
 
 import (
 	"fmt"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -220,5 +222,34 @@ func TestElEsqueletoYElErrorEnClaroYOscuro(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestLasLineasDelFolioSeVenEnOscuro: el papel es blanco en los dos temas
+// (`--editor-page-bg: #ffffff`), así que lo que se pinta encima lleva la tinta del tema
+// CLARO. Con la del oscuro, que es clara, las líneas del folio quedaban a 1,03:1 sobre el
+// blanco y el esqueleto era un rectángulo vacío y brillante. La web pinta ahí
+// `bg-bg-subtle` del tema, oscuro sobre blanco: se ve, que es lo que importa.
+//
+// Visto en ROJO el 2026-12-22: en oscuro las líneas llevaban la tinta clara.
+func TestLasLineasDelFolioSeVenEnOscuro(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir("") })
+	tema.Elegir("oscuro")
+	e := NuevoEsqueletoEditor(&Contexto{Tipo: Documento, Zoom: 100})
+	e.Resize(fyne.NewSize(1280, 800))
+	r := test.WidgetRenderer(e).(*esqueletoEditorRenderer)
+	defer e.Parar()
+	clara := tema.Color(ui.TokenEsqueleto, tema.Claro)
+	for i, b := range append([]*ui.Esqueleto{r.cabeza}, r.texto...) {
+		c := color.NRGBAModel.Convert(test.WidgetRenderer(b).Objects()[0].(*canvas.Rectangle).FillColor).(color.NRGBA)
+		if c.R != clara.R || c.G != clara.G || c.B != clara.B {
+			t.Errorf("la línea %d del folio pinta %v; sobre el papel blanco, la tinta clara %v", i, c, clara)
+		}
+	}
+	// Lo que no va sobre el papel sigue con la tinta de su tema.
+	oscura := tema.Color(ui.TokenEsqueleto, tema.Oscuro)
+	c := color.NRGBAModel.Convert(test.WidgetRenderer(r.titulo).Objects()[0].(*canvas.Rectangle).FillColor).(color.NRGBA)
+	if c.R != oscura.R || c.G != oscura.G || c.B != oscura.B {
+		t.Errorf("el título de la cabecera pinta %v; en oscuro, %v", c, oscura)
 	}
 }

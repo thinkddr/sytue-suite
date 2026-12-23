@@ -50,6 +50,8 @@ type LienzoEditor struct {
 	Marco *Marco
 	// Proporcion fija la del marco (0, libre).
 	Proporcion float64
+	// Cuadricula pone encima la de enderezar, mientras se mueve su deslizador.
+	Cuadricula bool
 	// AlMarco avisa de que el marco ha cambiado, para encender «Aplicar».
 	AlMarco func()
 
@@ -169,7 +171,8 @@ func (l *LienzoEditor) AjustarProporcion(p float64) {
 
 // CreateRenderer arma el fondo del lienzo, la foto, la sombra y la capa de recorte.
 func (l *LienzoEditor) CreateRenderer() fyne.WidgetRenderer {
-	r := &lienzoEditorRenderer{l: l, sombra: ui.NuevaSombra(tema.SombraSM, 0)}
+	// La foto lleva `shadow-sm`, la UTILIDAD: en oscuro, la tinta del claro.
+	r := &lienzoEditorRenderer{l: l, sombra: ui.NuevaSombraUtilidad(tema.SombraSM, 0)}
 	r.fondo = canvas.NewRectangle(color.NRGBA{})
 	r.damero = canvas.NewRaster(func(w, h int) image.Image {
 		css := math.Float32frombits(r.anchoCSS.Load())
@@ -185,18 +188,32 @@ func (l *LienzoEditor) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.borde = canvas.NewRectangle(color.NRGBA{})
 	r.borde.StrokeColor, r.borde.StrokeWidth = color.NRGBA{R: 255, G: 255, B: 255, A: 255}, 2
+	// Blanca con sombra negra: se ve sobre una foto clara y sobre una oscura.
+	for i := range r.lineas {
+		tinta := color.NRGBA{A: 89}
+		if i%2 == 1 {
+			tinta = color.NRGBA{R: 255, G: 255, B: 255, A: 153}
+		}
+		r.lineas[i] = canvas.NewRectangle(tinta)
+	}
 	r.Refresh()
 	return r
 }
 
+// divisiones es el `grid-cols-6 grid-rows-6` de la cuadrícula de enderezar.
+const divisiones = 6
+
 type lienzoEditorRenderer struct {
-	l        *LienzoEditor
-	sombra   *ui.Sombra
-	fondo    *canvas.Rectangle
-	damero   *canvas.Raster
-	foto     *canvas.Raster
-	velo     [4]*canvas.Rectangle
-	borde    *canvas.Rectangle
+	l      *LienzoEditor
+	sombra *ui.Sombra
+	fondo  *canvas.Rectangle
+	damero *canvas.Raster
+	foto   *canvas.Raster
+	velo   [4]*canvas.Rectangle
+	borde  *canvas.Rectangle
+	// lineas son las cinco verticales y las cinco horizontales de la cuadrícula, cada una
+	// detrás de su sombra.
+	lineas   [4 * (divisiones - 1)]*canvas.Rectangle
 	anchoCSS atomic.Uint32 // lo escribe quien coloca y lo lee quien pinta
 }
 
@@ -204,7 +221,12 @@ func (r *lienzoEditorRenderer) MinSize() fyne.Size { return fyne.NewSize(0, 0) }
 func (r *lienzoEditorRenderer) Destroy()           {}
 
 func (r *lienzoEditorRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.sombra.Objeto(), r.fondo, r.damero, r.foto, r.velo[0], r.velo[1], r.velo[2], r.velo[3], r.borde}
+	objs := make([]fyne.CanvasObject, 0, 9+len(r.lineas))
+	objs = append(objs, r.sombra.Objeto(), r.fondo, r.damero, r.foto, r.velo[0], r.velo[1], r.velo[2], r.velo[3], r.borde)
+	for _, l := range r.lineas {
+		objs = append(objs, l)
+	}
+	return objs
 }
 
 // generar es la foto a los píxeles de pantalla que se le piden, con su color.
@@ -249,6 +271,7 @@ func (r *lienzoEditorRenderer) Layout(t fyne.Size) {
 		o.Resize(tam)
 	}
 	r.sombra.Ajustar(pos, tam, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	r.colocarCuadricula(pos, tam)
 
 	// La capa de recorte: el `shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]` es un velo sobre
 	// todo lo que NO es el marco, y el marco lleva `border-2 border-white`. Como en la
@@ -279,6 +302,21 @@ func (r *lienzoEditorRenderer) Layout(t fyne.Size) {
 	// El trazo de Fyne va CENTRADO en el borde (regla 4 de ui.go); el `border-2` de CSS,
 	// por dentro: se mete un píxel para que los dos caigan en la caja.
 	colocar(r.borde, x0+1, y0+1, x1-x0-2, y1-y0-2)
+}
+
+func (r *lienzoEditorRenderer) colocarCuadricula(pos fyne.Position, tam fyne.Size) {
+	for i, l := range r.lineas {
+		l.Hidden = !r.l.Cuadricula || r.l.Recortando || tam.Width <= 0
+		sombra := float32(1 - i%2) // un píxel a la derecha y abajo de su línea
+		k := float32(i/4 + 1)
+		if i/2%2 == 0 {
+			l.Move(pos.AddXY(tam.Width*k/divisiones-tema.Borde+sombra, 0))
+			l.Resize(fyne.NewSize(tema.Borde, tam.Height))
+		} else {
+			l.Move(pos.AddXY(0, tam.Height*k/divisiones-tema.Borde+sombra))
+			l.Resize(fyne.NewSize(tam.Width, tema.Borde))
+		}
+	}
 }
 
 // Refresh repinta con el fondo elegido y el color de la receta.

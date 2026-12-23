@@ -10,7 +10,7 @@
 // clave con RSA (PKCS#1 v1.5, el de Acrobat, iText y PDFBox, y RSAES-OAEP), el
 // acuerdo de claves ECDH para certificados de curva elíptica (sobre_ecdh.go, el
 // de pyHanko y openssl) y el contenido en AES-CBC (PDFBox 3, pyHanko), 3DES
-// (Acrobat) o RC2 (iText y PDFBox hasta la 2.x).
+// (Acrobat), RC2 (iText y PDFBox hasta la 2.x) o RC4.
 //
 // Y se escribe lo que todos abren (sobre_cifrar.go): AES-256-CBC con el
 // transporte RSA PKCS#1 v1.5, o el acuerdo ECDH para un certificado EC, para
@@ -24,6 +24,7 @@ import (
 	"crypto/cipher"
 	"crypto/des" //nolint:gosec // G502: 3DES lo eligió quien cifró el sobre; solo se lee
 	"crypto/rand"
+	"crypto/rc4" //nolint:gosec // G503: ídem con RC4, el contenido de los sobres antiguos
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/asn1"
@@ -43,6 +44,7 @@ var (
 	oidAES256CBC     = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 1, 42}
 	oidDESEDE3CBC    = asn1.ObjectIdentifier{1, 2, 840, 113549, 3, 7}
 	oidRC2CBC        = asn1.ObjectIdentifier{1, 2, 840, 113549, 3, 2}
+	oidRC4           = asn1.ObjectIdentifier{1, 2, 840, 113549, 3, 4}
 )
 
 var (
@@ -283,42 +285,93 @@ func hashFromOIDLegado(oid asn1.ObjectIdentifier) (crypto.Hash, error) {
 func descifrarContenido(eci encryptedContentInfo, clave []byte) ([]byte, error) {
 	cifrado := octetosImplicitos(eci.Content)
 	alg := eci.Algorithm.Algorithm
-	var bloque cipher.Block
-	var err error
+	var bloques []cipher.Block
 	var iv []byte
+	var err error
 	switch {
 	case alg.Equal(oidAES128CBC), alg.Equal(oidAES192CBC), alg.Equal(oidAES256CBC):
-		bloque, err = aes.NewCipher(clave)
+		var b cipher.Block
+		b, err = aes.NewCipher(clave)
+		bloques = append(bloques, b)
 		iv, _ = octetos(eci.Algorithm.Parameters)
 	case alg.Equal(oidDESEDE3CBC):
-		bloque, err = des.NewTripleDESCipher(clave) //nolint:gosec // G405: ver arriba
+		var b cipher.Block
+		b, err = tripleDES(clave)
+		bloques = append(bloques, b)
 		iv, _ = octetos(eci.Algorithm.Parameters)
 	case alg.Equal(oidRC2CBC):
-		var bits int
-		bits, iv, err = parametrosRC2(eci.Algorithm.Parameters)
-		if err == nil {
-			bloque, err = rc2.New(clave, bits)
+		var bits []int
+		bits, iv, err = parametrosRC2(eci.Algorithm.Parameters, len(clave))
+		for _, n := range bits {
+			if err != nil {
+				break
+			}
+			var b cipher.Block
+			b, err = rc2.New(clave, n)
+			bloques = append(bloques, b)
 		}
+	case alg.Equal(oidRC4):
+		return descifrarRC4(clave, cifrado)
 	default:
 		return nil, fmt.Errorf("%w: cifrado de contenido %v desconocido", ErrSobre, alg)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSobre, err)
 	}
-	t := bloque.BlockSize()
+	t := bloques[0].BlockSize()
 	if len(iv) != t || len(cifrado) == 0 || len(cifrado)%t != 0 {
 		return nil, fmt.Errorf("%w: contenido cifrado con longitud inválida", ErrSobre)
 	}
 	out := make([]byte, len(cifrado))
-	cipher.NewCBCDecrypter(bloque, iv).CryptBlocks(out, cifrado)
+	for _, bloque := range bloques {
+		cipher.NewCBCDecrypter(bloque, iv).CryptBlocks(out, cifrado)
+		if claro, ok := quitarRelleno(out, t); ok {
+			return claro, nil
+		}
+	}
+	// Con la clave de sesión equivocada (una clave privada que no es la del sobre
+	// y que el relleno de PKCS#1 dejó pasar), el relleno sale mal.
+	return nil, fmt.Errorf("%w: la clave privada no abre el sobre", ErrSobre)
+}
+
+// quitarRelleno quita el relleno PKCS#7 de CMS (RFC 5652 §6.3), si lo hay.
+func quitarRelleno(out []byte, t int) ([]byte, bool) {
 	ultimo := out[len(out)-1]
 	n := int(ultimo)
 	if n < 1 || n > t || !bytes.Equal(out[len(out)-n:], bytes.Repeat([]byte{ultimo}, n)) {
-		// Con la clave de sesión equivocada (una clave privada que no es la del
-		// sobre y que el relleno de PKCS#1 dejó pasar), el relleno sale mal.
-		return nil, fmt.Errorf("%w: la clave privada no abre el sobre", ErrSobre)
+		return nil, false
 	}
-	return out[:len(out)-n], nil
+	return out[:len(out)-n], true
+}
+
+// tripleDES admite, además de las tres claves de des-ede3-cbc, la de 16 bytes:
+// dos claves, con la primera otra vez al final (K1 K2 K1). pubkey-3des-test.pdf
+// (pyHanko) trae así su sobre, que pyHanko abre y openssl no.
+func tripleDES(clave []byte) (cipher.Block, error) {
+	if len(clave) == 16 {
+		tres := make([]byte, 0, 24)
+		tres = append(append(tres, clave...), clave[:8]...)
+		defer clear(tres)
+		return des.NewTripleDESCipher(tres) //nolint:gosec // G401: ver el import
+	}
+	return des.NewTripleDESCipher(clave) //nolint:gosec // G401: ver el import
+}
+
+// descifrarRC4 abre un contenido en RC4, que es de flujo: sin vector inicial ni
+// relleno que delate una clave equivocada. Eso ya lo dice el relleno de PKCS#1 de
+// la clave de sesión, y lo que se lee después con ella. Lo abre pyHanko
+// (minimal-pubkey-rc4-envelope.pdf).
+func descifrarRC4(clave, cifrado []byte) ([]byte, error) {
+	flujo, err := rc4.NewCipher(clave) //nolint:gosec // G405: ver el import
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrSobre, err)
+	}
+	if len(cifrado) == 0 {
+		return nil, fmt.Errorf("%w: contenido cifrado con longitud inválida", ErrSobre)
+	}
+	out := make([]byte, len(cifrado))
+	flujo.XORKeyStream(out, cifrado)
+	return out, nil
 }
 
 // octetosImplicitos es el contenido de un [0] IMPLICIT OCTET STRING, que en
@@ -345,13 +398,23 @@ func octetos(v asn1.RawValue) ([]byte, error) {
 	return b, err
 }
 
-// parametrosRC2 lee RC2-CBCParameter (RFC 2268 §6): la versión codifica los bits
-// efectivos con una tabla propia, y puede faltar (entonces son 32). De esa tabla
-// solo se usan tres valores: 40, 64 y 128 bits.
-func parametrosRC2(v asn1.RawValue) (int, []byte, error) {
+// parametrosRC2 lee RC2-CBCParameter (RFC 2268 §6) y devuelve los bits efectivos
+// que se prueban, en orden. La versión los codifica con una tabla propia, de la que
+// solo se usan tres valores: 40, 64 y 128 bits. Si falta, la norma dice 32 (RFC
+// 8018 §B.2.3); pero los sobres que llegan sin versión usan la longitud de la clave
+// (pubkey-rc2-test.pdf de pyHanko: con 32 bits sale ruido y con 128 la semilla), y
+// RC2 de 32 bits no lo escribe nadie. Se prueba primero esa longitud y después 32:
+// el relleno dice cuál era.
+func parametrosRC2(v asn1.RawValue, largoClave int) ([]int, []byte, error) {
+	sinVersion := func() []int {
+		if largoClave*8 == 32 {
+			return []int{32}
+		}
+		return []int{largoClave * 8, 32}
+	}
 	if v.Tag == asn1.TagOctetString {
 		iv, err := octetos(v)
-		return 32, iv, err
+		return sinVersion(), iv, err
 	}
 	var p struct {
 		Version int `asn1:"optional"`
@@ -359,18 +422,18 @@ func parametrosRC2(v asn1.RawValue) (int, []byte, error) {
 	}
 	p.Version = -1
 	if _, err := asn1.Unmarshal(v.FullBytes, &p); err != nil {
-		return 0, nil, errors.New("parámetros de RC2 ilegibles")
+		return nil, nil, errors.New("parámetros de RC2 ilegibles")
 	}
 	switch {
 	case p.Version < 0:
-		return 32, p.IV, nil
+		return sinVersion(), p.IV, nil
 	case p.Version >= 256:
-		return p.Version, p.IV, nil
+		return []int{p.Version}, p.IV, nil
 	}
 	if bits, ok := bitsDeVersionRC2[p.Version]; ok {
-		return bits, p.IV, nil
+		return []int{bits}, p.IV, nil
 	}
-	return 0, nil, fmt.Errorf("versión de RC2 %d desconocida", p.Version)
+	return nil, nil, fmt.Errorf("versión de RC2 %d desconocida", p.Version)
 }
 
 // bitsDeVersionRC2 son las entradas de la tabla de RFC 2268 §6 que se usan.

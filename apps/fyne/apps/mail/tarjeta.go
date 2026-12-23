@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -99,6 +100,8 @@ type TarjetaMensaje struct {
 	sobreEnlace bool
 	// fmtc es el cuerpo con formato montado (formato_lector.go); nil, en texto.
 	fmtc *formatoTarjeta
+	// avisos son los bloques de encima del cuerpo (lector_acciones.go); nil, ninguno.
+	avisos *avisosTarjeta
 }
 
 var (
@@ -269,6 +272,7 @@ func (t *TarjetaMensaje) medidaCuerpo(ancho float32) (aviso, lineas, citadas []s
 	if conmuta {
 		alto += altoBotonCita() + bajoConmutador
 	}
+	alto += t.losAvisos().alto(util)
 	if f := t.conFormato(); f != nil {
 		var a float32
 		aviso, a = t.medidaFormato(f, util)
@@ -383,7 +387,7 @@ func (t *TarjetaMensaje) adjuntos() (vis []AdjuntoVisible, bloque bool) {
 
 // altoAdjuntos es el bloque entero: `mt-6 border-t pt-4`, el rótulo con su `mb-2` y
 // las filas —o la caja de «trae adjuntos»— con su `gap-2`. Depende del ancho: una fila
-// cuyo «Guardar en Drive» no cabe junto al nombre lo baja de renglón (`flex-wrap`).
+// cuyas acciones no caben junto al nombre las baja de renglón (`flex-wrap`).
 func (t *TarjetaMensaje) altoAdjuntos(ancho float32) float32 {
 	vis, bloque := t.adjuntos()
 	if !bloque {
@@ -391,18 +395,54 @@ func (t *TarjetaMensaje) altoAdjuntos(ancho float32) float32 {
 	}
 	filas := max(len(vis), 1)
 	altoAdj := altoEnlaceAdjunto()
-	alto := aireAdjuntos + tema.Borde + rellenoAdjuntos + tema.TextoXS.Linea + bajoRotuloAdj +
+	alto := aireAdjuntos + tema.Borde + rellenoAdjuntos + t.altoRotuloAdjuntos(vis) + bajoRotuloAdj +
 		float32(filas)*altoAdj + float32(filas-1)*huecoAdjuntos
-	// Las filas en las que «Guardar en Drive» no cabe junto al nombre y baja de renglón.
-	if t.L.AlGuardarEnDrive != nil {
-		util, drive := t.anchoUtilCuerpo(ancho), t.medidaGuardarEnDrive()
-		for _, a := range vis {
-			if _, baja := repartoAdjunto(t.naturalAdjunto(a), drive.Width, util); baja {
-				alto += bajoEnlaceAdjunto + drive.Height
-			}
+	// Las filas cuyas acciones no caben junto al nombre y bajan de renglón.
+	util := t.anchoUtilCuerpo(ancho)
+	for _, a := range vis {
+		acciones := t.medidaAccionesAdjunto(a)
+		if _, baja := repartoAdjunto(t.naturalAdjunto(a), acciones.Width, util); baja && acciones.Width > 0 {
+			alto += bajoEnlaceAdjunto + acciones.Height
 		}
 	}
 	return alto
+}
+
+// bajaTodo dice si se ofrece «Descargar todo»: con uno solo, su enlace ya lo hace.
+func (t *TarjetaMensaje) bajaTodo(vis []AdjuntoVisible) bool {
+	return len(vis) > 1 && t.L.AlDescargarTodo != nil
+}
+
+// altoRotuloAdjuntos es la línea del rótulo, que con «Descargar todo» a su derecha mide lo
+// que el botón.
+func (t *TarjetaMensaje) altoRotuloAdjuntos(vis []AdjuntoVisible) float32 {
+	if t.bajaTodo(vis) {
+		return max(tema.TextoXS.Linea, ui.MedidaBoton("", ui.TallaSM, 1).Height)
+	}
+	return tema.TextoXS.Linea
+}
+
+// seVe dice si ese adjunto lleva «Ver».
+func (t *TarjetaMensaje) seVe(a AdjuntoVisible) bool {
+	return t.L.AlVerAdjunto != nil && tipoDeVista(nombreAdjunto(a.Adjunto), a.Tipo) != vistaNinguna
+}
+
+// medidaAccionesAdjunto es lo que ocupan juntos «Ver» y «Guardar en Drive»; cero, ninguno.
+func (t *TarjetaMensaje) medidaAccionesAdjunto(a AdjuntoVisible) fyne.Size {
+	var m fyne.Size
+	poner := func(b fyne.Size) {
+		if m.Width > 0 {
+			m.Width += huecoAdjuntos
+		}
+		m = fyne.NewSize(m.Width+b.Width, max(m.Height, b.Height))
+	}
+	if t.seVe(a) {
+		poner(ui.MedidaBoton(t.L.T.T("reader.preview", nil), ui.TallaSM, 0))
+	}
+	if t.L.AlGuardarEnDrive != nil {
+		poner(ui.MedidaBoton(t.L.T.T("reader.saveToDrive", nil), ui.TallaSM, 0))
+	}
+	return m
 }
 
 // naturalAdjunto es lo que mide el enlace de ese adjunto sin truncar.
@@ -410,13 +450,8 @@ func (t *TarjetaMensaje) naturalAdjunto(a AdjuntoVisible) float32 {
 	return anchoNaturalAdjunto(nombreAdjunto(a.Adjunto), i18n.FormatBytes(t.L.Locale, float64(len(a.Datos))))
 }
 
-// medidaGuardarEnDrive es el fantasma `sm` de «Guardar en Drive».
-func (t *TarjetaMensaje) medidaGuardarEnDrive() fyne.Size {
-	return ui.MedidaBoton(t.L.T.T("reader.saveToDrive", nil), ui.TallaSM, 0)
-}
-
-// anchosPie son las acciones del pie: Responder y Reenviar (salvo en `EsUltimo`) y,
-// cuando existe, el enlace del original.
+// anchosPie son las acciones del pie: Responder y Reenviar (salvo en `EsUltimo`), el
+// enlace del original cuando existe y el «⋯» de lo demás.
 func (t *TarjetaMensaje) anchosPie() []float32 {
 	tr := t.L.T
 	boton := func(clave string) float32 {
@@ -428,6 +463,9 @@ func (t *TarjetaMensaje) anchosPie() []float32 {
 	}
 	if t.L.AlOriginal != nil {
 		out = append(out, MedidaEnlaceOriginal(tr.T("reader.downloadOriginal", nil)).Width)
+	}
+	if t.conMenu() {
+		out = append(out, ui.MedidaBotonCon("", ui.TallaSM, 0, 1, true, TallaGlifoLector).Width)
 	}
 	return out
 }
@@ -453,12 +491,13 @@ const (
 // CreateRenderer compone la tarjeta. Termina en Refresh (regla 7 de `ui.go`).
 func (t *TarjetaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	relleno, borde := coloresTarjetaMensaje(v, t.Expandida)
 	r := &tarjetaRenderer{
 		t:           t,
-		caja:        ui.NuevaCaja(fondoTarjetaMensaje(v, t.Expandida), tema.Color("border", v), tema.RadioLG),
-		fondoPlano:  canvas.NewRectangle(fondoTarjetaMensaje(v, t.Expandida)),
-		bordeArriba: canvas.NewRectangle(tema.Color("border", v)),
-		bordeAbajo:  canvas.NewRectangle(tema.Color("border", v)),
+		caja:        ui.NuevaCaja(relleno, borde, tema.RadioLG),
+		fondoPlano:  canvas.NewRectangle(relleno),
+		bordeArriba: canvas.NewRectangle(borde),
+		bordeAbajo:  canvas.NewRectangle(borde),
 		velo:        canvas.NewRectangle(color.NRGBA{}),
 		barraCita:   canvas.NewRectangle(tema.Color("border", v)),
 		avatar:      ui.NuevoAvatar(""),
@@ -472,7 +511,7 @@ func (t *TarjetaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.botonCita = ui.NuevoBoton("", t.alternarCita).Con(ui.Fantasma, ui.TallaSM)
 	r.botonPlano = ui.NuevoBoton("", t.alternarPlano).Con(ui.Fantasma, ui.TallaSM)
-	r.pieUltimo, r.pieOriginal = t.EsUltimo, t.L.AlOriginal != nil
+	r.pieUltimo, r.pieOriginal, r.pieMenu = t.EsUltimo, t.L.AlOriginal != nil, t.conMenu()
 	r.pie = t.pie()
 	r.Refresh()
 	return r
@@ -499,6 +538,9 @@ func (t *TarjetaMensaje) pie() *fyne.Container {
 		objs = append(objs, nuevoEnlaceOriginal(tr.T("reader.downloadOriginal", nil), tr.T("reader.downloadOriginalHint", nil), func() {
 			t.L.AlOriginal(t.Mensaje)
 		}))
+	}
+	if t.conMenu() {
+		objs = append(objs, t.botonMenu())
 	}
 	return container.New(ui.Flujo{Hueco: HuecoBarraLector}, objs...)
 }
@@ -532,6 +574,7 @@ type tarjetaRenderer struct {
 	fileteAdj *canvas.Rectangle
 	rotuloAdj *ui.Versal
 	filasAdj  []filaAdjunto
+	todoAdj   *ui.Boton // «Descargar todo», a la derecha del rótulo; nil, con uno solo
 	// info es la caja de «Este mensaje contiene adjuntos» mientras no hay lista:
 	// `inline-flex gap-2 rounded-md border bg-bg-subtle px-3 py-2 text-sm text-muted`
 	// con el icono de información de 16.
@@ -545,13 +588,17 @@ type tarjetaRenderer struct {
 	pie         *fyne.Container
 	pieUltimo   bool
 	pieOriginal bool
-	objetos     []fyne.CanvasObject
+	pieMenu     bool
+	// avisos son los bloques de encima del cuerpo puestos en los objetos.
+	avisos  *avisosTarjeta
+	objetos []fyne.CanvasObject
 }
 
-// filaAdjunto es el enlace de un adjunto y, si hay Drive, su «Guardar en Drive».
+// filaAdjunto es el enlace de un adjunto y sus acciones: «Ver», si se puede enseñar aquí, y
+// «Guardar en Drive», si hay Drive.
 type filaAdjunto struct {
-	enlace *enlaceAdjunto
-	drive  *ui.Boton
+	enlace   *enlaceAdjunto
+	acciones []*ui.Boton
 }
 
 func (r *tarjetaRenderer) MinSize() fyne.Size {
@@ -568,6 +615,9 @@ func (r *tarjetaRenderer) Destroy()                     {}
 func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 	t := r.t
 	plana := t.plana()
+	// Sin lienzo todavía no se sabe la ventana, y Refresh la da por un teléfono: al
+	// colocarla ya se sabe.
+	r.verFondo(plana)
 	margenX, bordeX := t.margenX(), t.bordeX()
 	cab := t.altoCabecera()
 	if plana {
@@ -638,6 +688,7 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 		r.botonPlano.Resize(fyne.NewSize(ancho, altoBotonCita()))
 		y += altoBotonCita() + bajoConmutador
 	}
+	y = r.avisos.colocar(x, y, util)
 	if len(r.aviso) > 0 {
 		alto := altoAviso(len(r.aviso))
 		ui.MoverCaja(r.avisoCaja, fyne.NewPos(x, y), fyne.NewSize(util, alto))
@@ -697,10 +748,17 @@ func (r *tarjetaRenderer) colocarAdjuntos(x, y, util float32) float32 {
 	r.fileteAdj.Move(fyne.NewPos(x, y))
 	r.fileteAdj.Resize(fyne.NewSize(util, tema.Borde))
 	y += tema.Borde + rellenoAdjuntos
-	if r.rotuloAdj != nil {
-		r.rotuloAdj.Colocar(x, y)
+	altoRotulo := tema.TextoXS.Linea
+	if r.todoAdj != nil {
+		m := r.todoAdj.MinSize()
+		altoRotulo = max(altoRotulo, m.Height)
+		r.todoAdj.Resize(m)
+		r.todoAdj.Move(fyne.NewPos(x+util-m.Width, y+(altoRotulo-m.Height)/2))
 	}
-	y += tema.TextoXS.Linea + bajoRotuloAdj
+	if r.rotuloAdj != nil {
+		r.rotuloAdj.Colocar(x, y+(altoRotulo-tema.TextoXS.Linea)/2)
+	}
+	y += altoRotulo + bajoRotuloAdj
 	altoAdj := altoEnlaceAdjunto()
 	if r.info {
 		ancho := 2*tema.Borde + 2*margenXEnlace + TallaGlifoLector + huecoAdjuntos +
@@ -715,27 +773,34 @@ func (r *tarjetaRenderer) colocarAdjuntos(x, y, util float32) float32 {
 		if i > 0 {
 			y += huecoAdjuntos
 		}
-		// `flex flex-wrap items-center gap-x-2 gap-y-1`: el botón va al lado si cabe
-		// con el nombre entero; si no, baja de renglón y el nombre se queda con el ancho.
+		// `flex flex-wrap items-center gap-x-2 gap-y-1`: las acciones van al lado si caben
+		// con el nombre entero; si no, bajan de renglón y el nombre se queda con el ancho.
+		var md fyne.Size
+		for j, b := range f.acciones {
+			m := b.MinSize()
+			b.Resize(m)
+			if j > 0 {
+				md.Width += huecoAdjuntos
+			}
+			md = fyne.NewSize(md.Width+m.Width, max(md.Height, m.Height))
+		}
 		f.enlace.ancho = util
 		baja := false
-		var md fyne.Size
-		if f.drive != nil {
-			md = f.drive.MinSize()
-			f.drive.Resize(md)
+		if len(f.acciones) > 0 {
 			f.enlace.ancho, baja = repartoAdjunto(f.enlace.anchoNatural(), md.Width, util)
 		}
 		me := f.enlace.MinSize()
 		f.enlace.Move(fyne.NewPos(x, y))
 		f.enlace.Resize(me)
-		y += AltoEnlaceAdjunto
-		switch {
-		case f.drive == nil:
-		case baja:
-			f.drive.Move(fyne.NewPos(x, y+bajoEnlaceAdjunto))
+		ax, ay := x+me.Width+huecoAdjuntos, y+(altoAdj-md.Height)/2
+		y += altoAdj
+		if baja {
+			ax, ay = x, y+bajoEnlaceAdjunto
 			y += bajoEnlaceAdjunto + md.Height
-		default:
-			f.drive.Move(fyne.NewPos(x+me.Width+huecoAdjuntos, y-altoAdj+(altoAdj-md.Height)/2))
+		}
+		for _, b := range f.acciones {
+			b.Move(fyne.NewPos(ax, ay))
+			ax += b.Size().Width + huecoAdjuntos
 		}
 	}
 	return y
@@ -763,44 +828,46 @@ func textos(l []*canvas.Text, n int, e tema.Escalon, c color.NRGBA) ([]*canvas.T
 	return l, true
 }
 
-// fondoTarjetaMensaje es la superficie de la tarjeta del mensaje: abierta destaca sobre
-// el papel del lector; plegada baja un escalón silencioso (`.sytue-mail-thread-collapsed`).
-func fondoTarjetaMensaje(v tema.Variante, expandida bool) color.NRGBA {
-	base := tema.Color("surface-raised", v)
-	if v == tema.Claro {
-		base = tema.Color("surface", v)
+// coloresTarjetaMensaje son el relleno y el borde de la tarjeta del mensaje, que es
+// `<Card raised={false}>` (MessageReader.tsx): lo de `.sytue-card`, el `surface` y el
+// `border-subtle` compuesto sobre él, en los dos temas. La clase que la web le añade en
+// claro (`sytue-correo-tarjeta-clara`, styles/app.css) vuelve a poner `surface`, así que
+// no cambia nada. Plegada baja un escalón silencioso (`.sytue-mail-thread-collapsed`):
+// `surface` al 60 % con `bg-subtle`, y el mismo borde sobre eso.
+func coloresTarjetaMensaje(v tema.Variante, expandida bool) (relleno, borde color.NRGBA) {
+	relleno = tema.Color("surface", v)
+	if !expandida {
+		relleno = tokens.Aplanar(tema.Color("bg-subtle", v), 0.4, relleno)
 	}
-	if expandida {
-		return base
+	return relleno, ui.BordeConOpacidad("border-subtle", 1, relleno, v)
+}
+
+// verFondo enseña el fondo que toca: la caja con su borde o, de canto a canto, el liso con
+// los filetes de arriba y abajo.
+func (r *tarjetaRenderer) verFondo(plana bool) {
+	for _, o := range r.caja.Objetos() {
+		verlo(o, !plana)
 	}
-	return tokens.Aplanar(tema.Color("bg-subtle", v), 0.4, base)
+	verlo(r.fondoPlano, plana)
+	verlo(r.bordeArriba, plana)
+	verlo(r.bordeAbajo, plana)
 }
 
 func (r *tarjetaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	fondo := fondoTarjetaMensaje(v, r.t.Expandida)
-	borde := tema.Color("border", v)
-	if !r.t.Expandida {
-		borde = tema.Color("border-subtle", v)
-	}
-	plana := r.t.plana()
+	fondo, borde := coloresTarjetaMensaje(v, r.t.Expandida)
 	r.caja.Pintar(fondo, borde)
-	for _, o := range r.caja.Objetos() {
-		verlo(o, !plana)
-	}
 	r.fondoPlano.FillColor = fondo
 	r.bordeArriba.FillColor, r.bordeAbajo.FillColor = borde, borde
-	verlo(r.fondoPlano, plana)
-	verlo(r.bordeArriba, plana)
-	verlo(r.bordeAbajo, plana)
+	r.verFondo(r.t.plana())
 	r.barraCita.FillColor = tema.Color("border", v)
 	r.velo.FillColor = color.NRGBA{}
 	if r.t.encima {
 		r.velo.FillColor = tema.Color("bg-subtle", v)
 	}
 	cambio := false
-	if r.pieUltimo != r.t.EsUltimo || r.pieOriginal != (r.t.L.AlOriginal != nil) {
-		r.pieUltimo, r.pieOriginal = r.t.EsUltimo, r.t.L.AlOriginal != nil
+	if r.pieUltimo != r.t.EsUltimo || r.pieOriginal != (r.t.L.AlOriginal != nil) || r.pieMenu != r.t.conMenu() {
+		r.pieUltimo, r.pieOriginal, r.pieMenu = r.t.EsUltimo, r.t.L.AlOriginal != nil, r.t.conMenu()
 		r.pie = r.t.pie()
 		cambio = true
 	}
@@ -886,7 +953,7 @@ func (r *tarjetaRenderer) pintarCuerpo(v tema.Variante) bool {
 	}
 	enlazar := t.Expandida && t.leido()
 	r.lineas = len(lineas)
-	r.parrafo, r.trozos, c2 = pintarTramos(r.parrafo, tramosDeLineas(texto, lineas, enlazar), tintaCuerpo, v)
+	r.parrafo, r.trozos, c2 = pintarTramos(r.parrafo, htmltext.TramosDeLineas(texto, lineas, enlazar), tintaCuerpo, v)
 	c3 = r.pintarCita(v, conCita, cita, citadas, enlazar)
 	verlo(r.carga, t.Expandida && cargando && t.Mensaje.Extracto != "")
 	clavePlano := "reader.viewPlain"
@@ -898,7 +965,10 @@ func (r *tarjetaRenderer) pintarCuerpo(v tema.Variante) bool {
 	f := t.conFormato()
 	c4 := f != r.fmto
 	r.fmto = f
-	return c1 || c2 || c3 || c4
+	avisos := t.losAvisos()
+	c5 := avisos != r.avisos
+	r.avisos = avisos
+	return c1 || c2 || c3 || c4 || c5
 }
 
 // pintarCita pone el botón de la cita con el rótulo de su estado y el galón que dice
@@ -915,7 +985,7 @@ func (r *tarjetaRenderer) pintarCita(v tema.Variante, conCita bool, cita string,
 	tinta := tema.Color("text-muted", v)
 	var cambio bool
 	r.lineasCita = len(citadas)
-	r.citadas, r.trozosCita, cambio = pintarTramos(r.citadas, tramosDeLineas(cita, citadas, enlazar), tinta, v)
+	r.citadas, r.trozosCita, cambio = pintarTramos(r.citadas, htmltext.TramosDeLineas(cita, citadas, enlazar), tinta, v)
 	return cambio
 }
 
@@ -930,7 +1000,7 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 	r.fileteAdj.FillColor = tema.Color("border", v)
 	clave := ""
 	if bloque {
-		clave = fmt.Sprint(len(vis), t.L.AlGuardarEnDrive != nil)
+		clave = fmt.Sprint(len(vis), t.L.AlGuardarEnDrive != nil, t.L.AlVerAdjunto != nil, t.bajaTodo(vis))
 		for _, a := range vis {
 			clave += "|" + a.Nombre + fmt.Sprint(t.L.Guardando[claveAdjunto(t.Mensaje.ID, a.Indice)])
 		}
@@ -939,7 +1009,7 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 		return false
 	}
 	r.claveAdj = clave
-	r.rotuloAdj, r.info, r.filasAdj = nil, false, nil
+	r.rotuloAdj, r.info, r.filasAdj, r.todoAdj = nil, false, nil, nil
 	if !bloque {
 		return true
 	}
@@ -956,6 +1026,10 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 		r.infoTexto = ui.Texto(tr.T("reader.hasAttachments", nil), tema.TextoSM, ui.Normal, tema.Color("text-muted", v))
 		return true
 	}
+	if t.bajaTodo(vis) {
+		r.todoAdj = ui.NuevoBoton(tr.T("reader.downloadAll", nil), func() { t.L.AlDescargarTodo(t.Mensaje, vis) }).
+			Con(ui.Fantasma, ui.TallaSM)
+	}
 	for _, a := range vis {
 		f := filaAdjunto{enlace: nuevoEnlaceAdjunto(nombreAdjunto(a.Adjunto), i18n.FormatBytes(t.L.Locale, float64(len(a.Datos))),
 			tr.T("reader.download", i18n.Vars{"name": nombreAdjunto(a.Adjunto)}), func() {
@@ -963,10 +1037,16 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 					t.L.AlDescargarAdjunto(t.Mensaje, a)
 				}
 			})}
+		if t.seVe(a) {
+			ver := ui.NuevoBoton(tr.T("reader.preview", nil), func() { t.L.AlVerAdjunto(t.Mensaje, a) }).Con(ui.Fantasma, ui.TallaSM)
+			ver.Rotulo = tr.T("reader.previewNamed", i18n.Vars{"name": nombreAdjunto(a.Adjunto)})
+			f.acciones = append(f.acciones, ver)
+		}
 		if t.L.AlGuardarEnDrive != nil {
-			f.drive = ui.NuevoBoton(tr.T("reader.saveToDrive", nil), func() { t.L.AlGuardarEnDrive(t.Mensaje, a) }).
+			drive := ui.NuevoBoton(tr.T("reader.saveToDrive", nil), func() { t.L.AlGuardarEnDrive(t.Mensaje, a) }).
 				Con(ui.Fantasma, ui.TallaSM)
-			f.drive.Inerte = t.L.Guardando[claveAdjunto(t.Mensaje.ID, a.Indice)]
+			drive.Inerte = t.L.Guardando[claveAdjunto(t.Mensaje.ID, a.Indice)]
+			f.acciones = append(f.acciones, drive)
 		}
 		r.filasAdj = append(r.filasAdj, f)
 	}
@@ -980,6 +1060,7 @@ func (r *tarjetaRenderer) montar() {
 		r.objetos = append(r.objetos, l)
 	}
 	r.objetos = append(r.objetos, r.botonPlano)
+	r.objetos = append(r.objetos, r.avisos.objetos()...)
 	r.objetos = append(r.objetos, r.avisoCaja.Objetos()...)
 	r.objetos = append(r.objetos, r.avisoIcon.Objeto())
 	for _, l := range r.aviso {
@@ -999,14 +1080,17 @@ func (r *tarjetaRenderer) montar() {
 	if r.rotuloAdj != nil {
 		r.objetos = append(r.objetos, r.rotuloAdj.Objetos()...)
 	}
+	if r.todoAdj != nil {
+		r.objetos = append(r.objetos, r.todoAdj)
+	}
 	if r.info {
 		r.objetos = append(r.objetos, r.infoCaja.Objetos()...)
 		r.objetos = append(r.objetos, r.infoIcono.Objeto(), r.infoTexto)
 	}
 	for _, f := range r.filasAdj {
 		r.objetos = append(r.objetos, f.enlace)
-		if f.drive != nil {
-			r.objetos = append(r.objetos, f.drive)
+		for _, b := range f.acciones {
+			r.objetos = append(r.objetos, b)
 		}
 	}
 	r.objetos = append(r.objetos, r.pie)

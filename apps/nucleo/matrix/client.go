@@ -165,6 +165,15 @@ type Client struct {
 	backupSignal      chan struct{}
 	storeMu           sync.Mutex
 	releaseStore      func()
+	// leaseToken and suspended are guarded by storeMu (suspension.go).
+	leaseToken string
+	suspended  bool
+	// The sync gate is guarded by mu (suspension.go).
+	syncPaused bool
+	syncResume chan struct{}
+	stopRound  context.CancelFunc
+	roundDone  chan struct{}
+	lostErr    error
 }
 
 func newClient(cfg Config) (*Client, error) {
@@ -495,7 +504,7 @@ func (c *Client) Sync(ctx context.Context, handler func(DecryptedEvent, error)) 
 		c.mu.Unlock()
 		close(done)
 	}()
-	return c.cli.SyncWithContext(syncCtx)
+	return c.syncRounds(syncCtx)
 }
 
 // Verification exposes only the official interactive flow; it never auto-confirms
@@ -536,6 +545,7 @@ func (c *Client) closeStore() error {
 	if done != nil {
 		<-done
 	}
+	untrackSuspension(c)
 	c.clearAttestedSessions()
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()

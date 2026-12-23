@@ -394,12 +394,87 @@ func TestPrivateMailImporterCorruptArchivePreventsFreshRecovery(t *testing.T) {
 	// de identidad y el corte— pasa por completedReceipt, que en un dispositivo nuevo
 	// lo valida entero y lo rechaza.
 	repo := f.conOtroDiario(t)
-	err := repo.run(t.Context(), true, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
+	err := repo.run(t.Context(), false, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
 		_, err := repo.completedReceipt(ctx, snapshot)
 		return err
 	})
-	if err == nil {
+	if err == nil || errors.Is(err, ErrNotReady) {
 		t.Fatal("corrupt archived body accepted for an irreversible step on a fresh device")
+	}
+}
+
+// El recibo se valida entero (lo irreversible pasa por aquí) aunque lo que lista se haya
+// eliminado después del todo. Lo que falta sin que conste como eliminado sigue sin valer.
+func TestElReciboEnteroValeConLoEliminado(t *testing.T) {
+	validar := func(repo *Repository) error {
+		return repo.run(t.Context(), false, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
+			_, err := repo.completedReceipt(ctx, snapshot)
+			return err
+		})
+	}
+	t.Run("importado fila a fila", func(t *testing.T) {
+		f := setupImport(t)
+		if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+			t.Fatal(err)
+		}
+		_, fuente := sourceArchive(storage.StreamSourceRow{Kind: "message", ID: "live"})
+		for _, objeto := range [][2]string{{"message", "live"}, {"mime", "live"}, {"source", fuente}} {
+			f.crypto.eliminar(t, objeto[0], objeto[1])
+		}
+		if err := validar(f.conOtroDiario(t)); err != nil {
+			t.Fatal("el recibo dejó de valer:", err)
+		}
+		_, otra := sourceArchive(storage.StreamSourceRow{Kind: "message", ID: "deleted"})
+		f.crypto.perderContenido(t, "source", otra)
+		if err := validar(f.conOtroDiario(t)); err == nil || errors.Is(err, ErrNotReady) {
+			t.Fatal("vale un recibo al que le falta algo que nadie eliminó:", err)
+		}
+	})
+	t.Run("el recibo de antes", func(t *testing.T) {
+		f := setup(t, true)
+		f.crypto.eliminar(t, "message", "message")
+		f.crypto.eliminar(t, "mime", "message")
+		if err := validar(f.repo); err != nil {
+			t.Fatal("el recibo dejó de valer:", err)
+		}
+	})
+}
+
+// eliminaAntes es otro dispositivo que elimina un objeto justo antes de que este lo publique.
+type eliminaAntes struct {
+	*cryptoFixture
+	objeto   string
+	eliminar func()
+}
+
+func (c *eliminaAntes) PutStorageObjectAt(ctx context.Context, target storage.PublicationTarget, transaction, object, revision string, commit storage.ObjectCommit) (storage.ObjectVersion, error) {
+	if hacer := c.eliminar; hacer != nil && object == c.objeto {
+		c.eliminar = nil
+		hacer()
+	}
+	return c.cryptoFixture.PutStorageObjectAt(ctx, target, transaction, object, revision, commit)
+}
+
+// Dos dispositivos abren a la vez lo recién importado y en uno se elimina una regla que el
+// otro está preparando: el buzón abre igual y la regla no está.
+func TestAbrirMientrasSeEliminaUnaReglaImportada(t *testing.T) {
+	f := setupImport(t)
+	crypto := &eliminaAntes{cryptoFixture: f.crypto, objeto: objectID("filter", "large")}
+	crypto.eliminar = func() {
+		metadata, _ := json.Marshal(header{Kind: kind, Type: "filter", ID: "large"})
+		if _, err := f.crypto.PutStorageObjectAt(t.Context(), f.crypto.binding.Target, "erase", crypto.objeto, "erase", storage.ObjectCommit{Kind: storage.ObjectKind, State: "deleted", Metadata: metadata}); err != nil {
+			t.Error(err)
+		}
+	}
+	f.repo.cfg.Crypto = crypto
+	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
+		t.Fatal("el buzón no abre:", err)
+	}
+	if crypto.eliminar != nil {
+		t.Fatal("la prueba no eliminó la regla")
+	}
+	if reglas, err := f.repo.Filters(t.Context()); err != nil || len(reglas) != 0 {
+		t.Fatal("la regla eliminada sigue", reglas, err)
 	}
 }
 

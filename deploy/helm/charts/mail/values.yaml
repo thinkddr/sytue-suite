@@ -167,6 +167,13 @@ config:
   # ({release}-id), que es trafico dentro del cluster y no da la vuelta por el
   # ingress. El secreto va aparte, en el Secret compartido sytue-id-internal.
   idInternalUrl: ""
+  # Raíz interna de Sytue Drive, a quien se le pregunta por la bóveda antes de retirar
+  # la copia antigua del correo. Vacío = <release>-drive.
+  driveInternalUrl: ""
+  # Lo que se espera, con la importación confirmada, antes de retirar esa copia (ADR
+  # 0097). Es el margen para descubrir un fallo y volver atrás. "0" lo apaga: no se
+  # retira nada, y lo que ya esté a medias se para.
+  sourceRetirementGrace: 168h
   # Tamano del pool pgx por replica (DB_MAX_CONNS). Prod lo baja (3-5):
   # PgBouncer multiplexa hacia la RDB (ver values-prod.yaml del umbrella).
   dbMaxConns: 10

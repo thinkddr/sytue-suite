@@ -325,3 +325,30 @@ test('Deployment y ManagedService declaran los campos que serializa Go', async (
   };
   check('ManagedService', Object.keys(service));
 });
+
+test('editar una alerta o un proyecto manda solo lo que se le da', async () => {
+  const vistas: { metodo: string; ruta: string; cuerpo: unknown }[] = [];
+  const c = new CloudClient({
+    baseUrl: 'https://cloud.test',
+    auth: { getAccessToken: () => 'tok' },
+    fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      vistas.push({
+        metodo: req.method,
+        ruta: new URL(req.url).pathname.replace(/^\/api\/v1/, ''),
+        cuerpo: await req.json(),
+      });
+      return Response.json({});
+    }) as unknown as typeof fetch,
+  });
+  await c.updateAlertPolicy('a/1', { enabled: false });
+  await c.updateProject('p1', { build_command: '', autoscale_max_count: 0 });
+  expect(vistas).toEqual([
+    { metodo: 'PATCH', ruta: '/alerts/a%2F1', cuerpo: { enabled: false } },
+    {
+      metodo: 'PATCH',
+      ruta: '/projects/p1',
+      cuerpo: { build_command: '', autoscale_max_count: 0 },
+    },
+  ]);
+});

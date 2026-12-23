@@ -38,6 +38,13 @@ export interface Project {
   /** Repositorio Git conectado (estilo Vercel). */
   repo: string;
   /**
+   * La dirección completa del repositorio. `repo` va recortado para leerlo
+   * (`org/repo`); editarlo o enlazar un commit necesita la URL entera.
+   */
+  repoUrl?: string;
+  /** Ajustes de compilación; ausentes en los datos de demostración. */
+  build?: BuildSettings;
+  /**
    * Rama (o etiqueta) que se despliega a producción. El control-plane la
    * resuelve a `main` cuando no se fijó, así que aquí nunca llega vacía.
    */
@@ -97,6 +104,25 @@ export interface ProjectRuntime {
    * paso de release, que es el caso por defecto.
    */
   releaseCommand: string;
+  /** Techo del autoescalado; 0 o ausente = automático (5 × las instancias). */
+  autoscaleMaxCount?: number;
+  /** % de CPU al que se añade una instancia; 0 o ausente = 75. */
+  autoscaleCpuTarget?: number;
+}
+
+/**
+ * Cómo se compila el proyecto, con los valores CRUDOS del control-plane.
+ *
+ * `Project.framework` no sirve para editar: lo que el panel no sabe dibujar
+ * (`go`, `docker`) lo enseña como «static», y guardar desde ahí cambiaría el tipo
+ * de la aplicación sin que nadie lo hubiera pedido.
+ */
+export interface BuildSettings {
+  framework: string;
+  rootDir: string;
+  installCommand: string;
+  buildCommand: string;
+  outputDir: string;
 }
 
 export interface Deployment {
@@ -108,6 +134,11 @@ export interface Deployment {
   /** Numero de PR si es preview por pull request. */
   pr?: number;
   commitSha: string;
+  /**
+   * El SHA ENTERO, cuando se conoce. `commitSha` va recortado para leerlo; volver a
+   * compilar ese commit necesita los 40 caracteres (`git fetch` no resuelve cortos).
+   */
+  commit?: string;
   commitMessage: string;
   author: string;
   url: string;
@@ -197,7 +228,7 @@ export interface UsageMetric {
   metric?: string;
   /** Cantidad numérica consumida en el período (para estimar coste). */
   quantity?: number;
-  /** Unidad de display de la cantidad (min, GB·h, GB). */
+  /** Unidad de display de la cantidad (min, GB·h, GB·mes). */
   unit?: string;
 }
 
@@ -235,6 +266,8 @@ export interface ManagedService {
   image?: string;
   /** URL que invoca un cron de tipo HTTP (el caso sin imagen). */
   targetUrl?: string;
+  /** Comando con el que arranca la imagen, si se escribió uno. */
+  command?: string;
   /**
    * Entrada del catálogo, solo con kind='app'. Es lo que permite saber QUÉ hay
    * levantado: el nombre lo escribe el usuario, así que «buscador» no dice si

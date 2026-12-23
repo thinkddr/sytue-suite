@@ -256,6 +256,35 @@ func TestElLacingSeParte(t *testing.T) {
 	}
 }
 
+// TestUnLacingQueDesbordaNoTiraLaApp: un bloque cuyo lacing EBML declara tamaños que,
+// sumados, dan la vuelta al int. La suma acababa negativa, pasaba la comprobación contra
+// el bloque y deslazar cortaba fuera de él: un .webm corrupto o hecho a propósito
+// mataba la app desde la goroutine que lee el vídeo (en un int de 32 bits, con dos
+// tamaños). Tiene que ser un error.
+func TestUnLacingQueDesbordaNoTiraLaApp(t *testing.T) {
+	// Tamaños 2^55, 2·2^55… 23·2^55: suman más de 2^63.
+	const marcos = 23
+	b := make([]byte, 0, 9+8*(marcos-1)+16)
+	b = append(b, marcos, 0x01, 0x80, 0, 0, 0, 0, 0, 0) // el primero, 2^55, en ocho bytes
+	for range marcos - 1 {
+		// +2^55: la diferencia más grande de ocho bytes (2^56-1 menos el desplazamiento).
+		b = append(b, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF)
+	}
+	b = append(b, bytes.Repeat([]byte{9}, 16)...)
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("deslazar entró en pánico con un lacing que desborda: %v", r)
+		}
+	}()
+	if out, err := deslazar(b, 3); err == nil {
+		t.Fatalf("un lacing más largo que el bloque se separa en %d trozos sin error", len(out))
+	}
+	// Lo mismo con Xiph: tamaños que no caben en lo que queda del bloque.
+	if _, err := deslazar([]byte{2, 255, 255, 10, 1, 2, 3}, 1); err == nil {
+		t.Error("un lacing Xiph más largo que el bloque no da error")
+	}
+}
+
 // tarjetaFalsa hace de altavoz: pide un tramo de 20 ms cada vez que se le dice, sin
 // tiempo real, y guarda lo que sonaría.
 type tarjetaFalsa struct {

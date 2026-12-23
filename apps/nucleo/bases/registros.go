@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -298,7 +299,8 @@ func (r *Repository) CreateRecord(ctx context.Context, tabla string, datos map[s
 }
 
 // WriteCell escribe UNA celda validada como en el servicio. Conflict dice que lo que
-// había no era lo que quien escribe veía (gana el último).
+// había no era lo que quien escribe veía: gana el último, salvo con IfUnchanged, que no
+// escribe (Rejected) y devuelve el registro como está.
 func (r *Repository) WriteCell(ctx context.Context, registro, campo string, celda api.BasesCell, op string) (api.BasesCellResult, error) {
 	m, err := r.mundo(ctx)
 	if err != nil {
@@ -333,33 +335,30 @@ func (r *Repository) WriteCell(ctx context.Context, registro, campo string, celd
 	if op == "" {
 		op = uuid.NewString()
 	}
+	var nuevo any
+	if esEnlace {
+		nuevo = links
+	} else if valor != nil {
+		_ = json.Unmarshal(valor, &nuevo)
+	}
 	// Repetir la misma op tras un corte no escribe otra vez: devuelve el registro que
 	// escribió la primera, con Replayed y sin Conflict, como el servicio.
 	var res api.BasesCellResult
+	var rechazado *api.BasesRecord // cómo está el registro si no se ha escrito
 	res.Record, res.Replayed, err = cambiarFila(ctx, r, "record-cell", "record", registro, map[string]string{"record": registro, "field": campo, "op": op}, func(rec *api.BasesRecord) error {
-		if rec.Data == nil {
-			rec.Data = map[string]any{}
-		}
-		if rec.Links == nil {
-			rec.Links = map[string][]string{}
-		}
 		antes := rec.Data[campo]
-		switch {
-		case esEnlace:
+		if esEnlace {
 			antes = rec.Links[campo]
-			if len(links) == 0 {
-				delete(rec.Links, campo)
-			} else {
-				rec.Links[campo] = links
-			}
-		case valor == nil:
-			delete(rec.Data, campo)
-		default:
-			var v any
-			_ = json.Unmarshal(valor, &v)
-			rec.Data[campo] = v
 		}
-		res.Conflict = !mismoValor(antes, celda.Expected)
+		res.Conflict, rechazado = !mismoValor(antes, celda.Expected), nil
+		if celda.IfUnchanged && res.Conflict {
+			if !mismoValor(antes, nuevo) {
+				rechazado = rec
+				return errCeldaCambiada
+			}
+			res.Conflict = false // ya está lo que venía a escribir: no choca con nadie
+		}
+		ponerCelda(rec, campo, nuevo)
 		data, _ := crudos(rec.Data)
 		if err := dominio.TamanoDatos(data); err != nil {
 			return errorDe(err)
@@ -369,12 +368,39 @@ func (r *Repository) WriteCell(ctx context.Context, registro, campo string, celd
 		rec.UpdatedAt = time.Now().UTC()
 		return nil
 	})
-	if err != nil {
+	if rechazado != nil {
+		res = api.BasesCellResult{Record: *rechazado, Conflict: true, Rejected: true}
+	} else if err != nil {
 		return api.BasesCellResult{}, err
 	}
 	res.Record = copiarRegistro(m.con(res.Record).completo(res.Record))
 	return res, nil
 }
+
+// ponerCelda deja en un registro el valor de una celda, o sus enlaces ([]string). Vacío, la
+// quita.
+func ponerCelda(rec *api.BasesRecord, campo string, valor any) {
+	if rec.Data == nil {
+		rec.Data = map[string]any{}
+	}
+	if rec.Links == nil {
+		rec.Links = map[string][]string{}
+	}
+	ids, esEnlace := valor.([]string)
+	switch {
+	case esEnlace && len(ids) == 0:
+		delete(rec.Links, campo)
+	case esEnlace:
+		rec.Links[campo] = ids
+	case valor == nil:
+		delete(rec.Data, campo)
+	default:
+		rec.Data[campo] = valor
+	}
+}
+
+// errCeldaCambiada deja sin hacer la mutación de una celda que ya no es la que se veía.
+var errCeldaCambiada = errors.New("bases: la celda ha cambiado")
 
 // mismoValor compara dos valores del cable por su JSON (nil, vacío y lista vacía son
 // lo mismo: «no había nada»).

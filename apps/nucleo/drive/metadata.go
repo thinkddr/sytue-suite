@@ -77,7 +77,7 @@ func (r *Repository) mutateMetadata(parent context.Context, request metadataRequ
 	// Keep the existing cross-process repository lock: refreshing history must
 	// not replace a projection immediately after another local write commits.
 	return r.writeReady(ctx, func(ctx context.Context) error {
-		return r.applyMetadata(ctx, kind, request)
+		return r.settle(ctx, objectID(kind, request.ID), r.applyMetadata(ctx, kind, request))
 	})
 }
 

@@ -59,7 +59,7 @@ func (f *Folio) ordenBibliografia(c editor.Comando, valor string) bool {
 			f.antesDeCambiar(false)
 			f.borrarSeleccion()
 			e := f.edicion(f.cur.b)
-			e.InsertarCita(f.cur.p, fu)
+			e.InsertarCita(f.cur.p, fu, f.doc.TextoDeCita(fu))
 			f.irA(e.Lugar, f.cur.p+1)
 			f.reestructurado()
 		}
@@ -97,12 +97,31 @@ func (in *inicio) grupoCitas(c *editor.Contexto) fyne.CanvasObject {
 	citar.Inerte = c.SoloLectura || len(fuentes) == 0
 	actualizar := editor.NuevoBotonCinta(iconos.EdBibliografia, c.Traducir("bib.update"), func() { c.Mandar(cmdBibliografia, "") })
 	actualizar.Inerte = c.SoloLectura
-	return editor.NuevoGrupo(c.Traducir("bib.group"), gestor, citar, actualizar)
+	return editor.NuevoGrupo(c.Traducir("bib.group"), gestor, citar, selectorEstiloCita(c, f), actualizar)
+}
+
+// AnchoSelectorCita es el `width={92}` del selector del estilo de cita.
+const AnchoSelectorCita float32 = 92
+
+// selectorEstiloCita rehace a la vez las citas y la bibliografía que ya estén.
+func selectorEstiloCita(c *editor.Contexto, f *Folio) *editor.SelectorCinta {
+	actual := ""
+	if f != nil {
+		_, actual = f.doc.Bibliografia()
+	}
+	opciones := make([]editor.Opcion, len(rico.EstilosCita))
+	for i, e := range rico.EstilosCita {
+		opciones[i] = editor.Opcion{Valor: e, Rotulo: rico.NombresEstiloCita[e]}
+	}
+	s := editor.NuevoSelectorCinta(c.Traducir("bib.style"), AnchoSelectorCita, opciones, actual,
+		func(v string) { c.Mandar(editor.EstiloCita, v) })
+	s.Inerte = c.SoloLectura || f == nil
+	return s
 }
 
 // panelCitar es `InsertarCitaPopover`: las fuentes, y la elegida va al cursor.
 func panelCitar(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObject {
-	fuentes := f.doc.Fuentes()
+	fuentes, estilo := f.doc.Bibliografia()
 	filas := make([]fyne.CanvasObject, 0, 1+len(fuentes))
 	filas = append(filas, container.New(layout.NewCustomPaddedLayout(0, tema.Espacio(1), tema.Espacio(1), 0), // `px-1 pb-1`
 		ui.NuevoRotulo(c.Traducir("bib.cite.atCursor"), tema.Texto2XS, ui.Normal, "text-subtle")))
@@ -111,13 +130,22 @@ func panelCitar(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObject {
 		if titulo == "" {
 			titulo = c.Traducir("bib.source.untitled")
 		}
-		filas = append(filas, nuevaFilaDoble(titulo, rico.TextoCita(fu), AnchoCitar-2*tema.Espacio(2),
+		filas = append(filas, nuevaFilaDoble(titulo, muestraDeCita(fu, estilo), AnchoCitar-2*tema.Espacio(2),
 			c.Traducir("bib.cite.source", i18n.Vars{"name": nombreFuente(fu)}), func() {
 				cerrar()
 				c.Mandar(cmdCitar, fu.ID)
 			}))
 	}
 	return container.NewVScroll(container.New(ui.Columna{}, filas...))
+}
+
+// muestraDeCita es la cita como se enseña en una lista de fuentes: el «[1]» de IEEE no dice de
+// quién es, así que ahí va el autor.
+func muestraDeCita(fu rico.Fuente, estilo string) string {
+	if estilo == "ieee" {
+		estilo = "apa"
+	}
+	return rico.TextoCita(fu, estilo, 1)
 }
 
 func nombreFuente(fu rico.Fuente) string {
@@ -200,7 +228,7 @@ func (g *gestorFuentes) pintar() {
 	objs := []fyne.CanvasObject{
 		container.New(layout.NewCustomPaddedLayout(0, tema.Espacio(1), 0, 0), ui.NuevoRotulo(c.Traducir("bib.sources"), tema.TextoXS, ui.Medio, "text")),
 	}
-	fuentes := g.f.doc.Fuentes()
+	fuentes, estilo := g.f.doc.Bibliografia()
 	if len(fuentes) > 0 {
 		filas := make([]fyne.CanvasObject, 0, len(fuentes))
 		for _, fu := range fuentes {
@@ -209,7 +237,7 @@ func (g *gestorFuentes) pintar() {
 				titulo = c.Traducir("bib.source.untitled")
 			}
 			tipo := map[string]string{"libro": "bib.type.book", "articulo": "bib.type.article", "web": "bib.type.web"}[fu.Tipo]
-			editar := nuevaFilaDoble(titulo, rico.TextoCita(fu)+" · "+c.Traducir(tipo), ancho-tema.Espacio(1.5)-ui.LadoIconoSM,
+			editar := nuevaFilaDoble(titulo, muestraDeCita(fu, estilo)+" · "+c.Traducir(tipo), ancho-tema.Espacio(1.5)-ui.LadoIconoSM,
 				c.Traducir("bib.source.edit", i18n.Vars{"name": nombreFuente(fu)}), func() { g.borrador = fu; g.pintar() })
 			papelera := ui.NuevoBotonIcono(iconos.Ninguno, c.Traducir("bib.source.delete", i18n.Vars{"name": nombreFuente(fu)}), func() { g.borrar(fu.ID) })
 			papelera.Glifo, papelera.Lado, papelera.TamIcono, papelera.TrazoEncima = iconos.TrazoEd(iconos.EdPapelera, 16, "text-muted", v), ui.LadoIconoSM, 16, "danger-text"

@@ -40,15 +40,25 @@
   "ai.summaryTitle": "Összefoglaló",
   "ai.working": "A fájl olvasása…",
   "cloud.disconnect": "Leválasztás",
-  "cloud.failed": "Nem sikerült megnyitni a felhődet. Próbáld újra, vagy kapcsold össze újra.",
-  "cloud.googleNote": "A Google Drive-ban a Sytue csak azt látja, amit innen töltesz fel vagy hozol létre.",
+  "cloud.failed": "Nem sikerült megnyitni a felhőjét. Próbálja újra, vagy kapcsolja össze újra.",
+  "cloud.googleNote": "A Google Drive-ban a Sytue csak azt látja, amit innen tölt fel vagy hoz létre.",
   "cloud.tooLarge": "A 100 MB-nál nagyobb fájlokat innen még nem lehet átvinni.",
   "details.action": "Részletek",
+  "details.checksum": "SHA-256 ujjlenyomat",
   "details.close": "Bezárás",
+  "details.contents": "Tartalom",
   "details.created": "Létrehozva",
   "details.file": "Fájl",
   "details.fileOfType": "{ext}-fájl",
+  "details.files": {
+    "one": "1 fájl",
+    "other": "{count} fájl"
+  },
   "details.folder": "Mappa",
+  "details.folders": {
+    "one": "1 mappa",
+    "other": "{count} mappa"
+  },
   "details.groups": "Hozzáféréssel rendelkező csoportok",
   "details.label": "Besorolás",
   "details.labelBlocks": "{name} (nincs nyilvános hivatkozás)",
@@ -115,6 +125,11 @@
     "one": "1 elem áthelyezése",
     "other": "{count} elem áthelyezése"
   },
+  "files.batch.notDone": {
+    "one": "1 elemet nem sikerült módosítani.",
+    "other": "{count} elemet nem sikerült módosítani."
+  },
+  "files.batch.progress": "{done} / {total}",
   "files.batch.restorePartial": {
     "one": "1 elemet nem sikerült visszaállítani, továbbra is a kukában van.",
     "other": "{count} elemet nem sikerült visszaállítani, továbbra is a kukában vannak."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "1 elem visszaállítva.",
     "other": "{count} elem visszaállítva."
+  },
+  "files.batch.stopped": {
+    "one": "Félúton leállítva: 1 elem maradt a régiben.",
+    "other": "Félúton leállítva: {count} elem maradt a régiben."
   },
   "files.batch.trashBody": {
     "one": "1 elem a kukába kerül. Onnan visszaállíthatja.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Módosítva",
   "files.col.name": "Név",
   "files.col.size": "Méret",
+  "files.copy.canceled": "Másolás megszakítva.",
   "files.copy.done": "Másolat készült erről: „{name}”.",
   "files.copy.failed": "A másolatot nem sikerült elkészíteni.",
+  "files.copy.name": "Másolat – {name}",
   "files.copy.noSpace": "Nincs elég hely a másolathoz.",
+  "files.copy.progress": "Másolás {current}/{total}: {name}",
+  "files.copy.tooLarge": "Ez túl nagy ahhoz, hogy a böngészőben lemásolja.",
   "files.create": "Létrehozás",
   "files.delete.done": "„{name}” a kukába került.",
   "files.delete.failed": "A kukába helyezés nem sikerült.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Az oldalsávon, a „Dokumentumok” között találja.",
   "files.doc.failed": "A dokumentumot nem sikerült létrehozni.",
   "files.dropHere": "Engedje el ide a feltöltéshez",
+  "files.duplicates.body": "Azonos tartalmú fájlok. A feleslegesek ki vannak jelölve, és mindegyikből mindig marad egy. Semmi sem mozdul, amíg át nem helyezi a kukába.",
+  "files.duplicates.empty": "Nincsenek ismétlődő fájlok",
+  "files.duplicates.group": {
+    "one": "1 másolat, {size}",
+    "other": "{count} másolat, egyenként {size}"
+  },
+  "files.duplicates.savings": "Ezzel {size} szabadulna fel.",
+  "files.duplicates.trash": {
+    "one": "1 áthelyezése a kukába",
+    "other": "{count} áthelyezése a kukába"
+  },
   "files.empty.body": "Töltse fel a fájljait, vagy hozzon létre egy mappát, és kezdje el rendszerezni a tárhelyét.",
   "files.empty.cta": "Fájlok feltöltése",
   "files.empty.title": "Ez a mappa üres",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Jelentkezzen be újra, hogy tovább dolgozhasson a fájljaival.",
   "files.error.sessionCta": "Újra bejelentkezés",
   "files.error.sessionTitle": "A munkamenet lejárt",
+  "files.exportCsv.failed": "A listát nem sikerült exportálni.",
+  "files.favorite.added": {
+    "one": "1 elem hozzáadva a kedvencekhez.",
+    "other": "{count} elem hozzáadva a kedvencekhez."
+  },
   "files.favorite.failed": "A kedvenceket nem sikerült frissíteni.",
+  "files.favorite.removed": {
+    "one": "1 elem eltávolítva a kedvencek közül.",
+    "other": "{count} elem eltávolítva a kedvencek közül."
+  },
   "files.folder": "Mappa",
   "files.list.aria": "Fájlok és mappák",
   "files.loadMore": "Továbbiak betöltése",
   "files.loadMoreFailed": "További fájlokat nem sikerült betölteni.",
   "files.loading": "Fájlok betöltése…",
   "files.loadingMore": "Továbbiak betöltése…",
+  "files.menu.duplicates": "Másolatok keresése",
+  "files.menu.exportCsv": "Lista exportálása (CSV)",
+  "files.menu.space": "Mi foglalja a legtöbb helyet",
   "files.move.done": {
     "one": "1 elem áthelyezve.",
     "other": "{count} elem áthelyezve."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Új mappa",
   "files.open": "{name} megnyitása",
   "files.openFolder": "A(z) {name} mappa megnyitása",
+  "files.paste.capture": "Képernyőkép {date}",
+  "files.paste.empty": "Nincs beilleszthető másolt szöveg.",
+  "files.paste.text": "Szöveg beillesztése fájlként",
+  "files.pin": "Rögzítés a menüben",
   "files.refresh": "Frissítés",
   "files.rename.conflict": "Ebben a mappában már van „{name}” nevű elem.",
   "files.rename.cta": "Átnevezés",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Fájl átnevezése",
   "files.rename.folderTitle": "Mappa átnevezése",
   "files.rename.label": "Új név",
+  "files.renameMany.blocked": "Az átnevezéshez javítsa a megjelölt neveket.",
+  "files.renameMany.done": {
+    "one": "1 elem átnevezve.",
+    "other": "{count} elem átnevezve."
+  },
+  "files.renameMany.find": "Keresés",
+  "files.renameMany.from": "Kezdőszám",
+  "files.renameMany.invalid": "Érvénytelen név",
+  "files.renameMany.mode": "Mi történjen a nevekkel",
+  "files.renameMany.number": "Számozás",
+  "files.renameMany.prefix": "Hozzáadás elé",
+  "files.renameMany.preview": "Új nevek",
+  "files.renameMany.replace": "Csere",
+  "files.renameMany.same": "Nincs változás",
+  "files.renameMany.taken": "Egy másik elemnek már ez a neve",
+  "files.renameMany.text": "Szöveg",
+  "files.renameMany.title": {
+    "one": "1 elem átnevezése",
+    "other": "{count} elem átnevezése"
+  },
+  "files.renameMany.with": "Csere erre",
+  "files.repeated.all": {
+    "one": "Ugyanez a másikkal",
+    "other": "Ugyanez a másik {count} fájllal"
+  },
+  "files.repeated.body": "A mappában már van ilyen nevű fájl. Új verzióként feltöltve az előző megmarad az előzményekben.",
+  "files.repeated.both": "Mindkettő megtartása",
+  "files.repeated.existing": "Már ott van: {info}",
+  "files.repeated.incoming": "Feltöltés alatt: {info}",
+  "files.repeated.skip": "Ne töltse fel",
+  "files.repeated.title": "„{name}” már létezik",
+  "files.repeated.version": "Feltöltés új verzióként",
   "files.retry": "Újra",
   "files.search": "Keresés a Drive-ban",
   "files.search.clear": "Keresés törlése",
+  "files.search.clearFilters": "Szűrők törlése",
+  "files.search.date": "Dátum",
+  "files.search.date.any": "Bármilyen dátum",
+  "files.search.date.month": "Elmúlt 30 nap",
+  "files.search.date.week": "Elmúlt 7 nap",
+  "files.search.date.year": "Idén",
   "files.search.emptyBody": "A keresés a teljes tárhelyen vizsgálja a neveket, nem csak ebben a mappában.",
   "files.search.emptyTitle": "Egy fájl sem felel meg a következőnek: „{query}”",
   "files.search.errorTitle": "A keresést nem sikerült befejezni",
+  "files.search.filteredEmpty": "Semmi sem felel meg ezeknek a szűrőknek",
+  "files.search.here": "Csak ebben a mappában",
+  "files.search.size.any": "Bármilyen méret",
+  "files.search.size.large": "100 MB felett",
+  "files.search.size.medium": "1 és 100 MB között",
+  "files.search.size.small": "1 MB alatt",
   "files.searchAria": "Fájlok keresése a Sytue Drive-ban név szerint",
   "files.select": "{name} kijelölése",
   "files.selectAll": "Az összes kijelölése",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Letöltés",
   "files.selection.move": "Áthelyezés",
+  "files.selection.newFolder": "Új mappa a kijelöltekkel",
+  "files.selection.newFolderDone": {
+    "one": "1 elem áthelyezve ide: „{name}”.",
+    "other": "{count} elem áthelyezve ide: „{name}”."
+  },
   "files.selection.region": "Műveletek a kijelöléssel",
   "files.selection.trash": "Kuka",
   "files.sort.asc": "Növekvő",
   "files.sort.by": "Rendezés: {column}",
   "files.sort.desc": "Csökkenő",
   "files.sort.label": "Rendezés",
+  "files.space.byType": "Típus szerint",
+  "files.space.empty": "Még nincsenek fájlok",
+  "files.space.failed": "A fájlokat nem sikerült átvizsgálni.",
+  "files.space.largest": "Legnagyobb fájlok",
+  "files.space.loading": "Fájlok átvizsgálása…",
+  "files.space.total": "Összesen {size}",
   "files.star.add": "„{name}” hozzáadása a kedvencekhez",
   "files.star.remove": "„{name}” eltávolítása a kedvencek közül",
   "files.thumbnailAlt": "Bélyegkép: {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Képek",
   "files.type.label": "Szűrés típus szerint",
   "files.type.media": "Videó és hang",
+  "files.type.other": "Egyéb",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "A módosítás visszavonva.",
+    "other": "{count} módosítás visszavonva."
+  },
+  "files.undo.partial": {
+    "one": "1 elem így marad: később megváltozott, vagy a helye foglalt.",
+    "other": "{count} elem így marad: később megváltoztak, vagy a helyük foglalt."
+  },
+  "files.unpin": "Levétel a menüből",
   "files.upload": "Feltöltés",
+  "files.upload.canceled": {
+    "one": "Feltöltés megszakítva. 1 fájl lett feltöltve.",
+    "other": "Feltöltés megszakítva. {count} fájl lett feltöltve."
+  },
   "files.upload.done": {
     "one": "1 fájl feltöltve.",
     "other": "{count} fájl feltöltve."
@@ -263,12 +382,13 @@
   "move.noSubfolders": "Itt nincsenek almappák.",
   "move.noop": "Az elem már ebben a mappában van.",
   "move.title": "„{name}” áthelyezése",
-  "nav.clouds": "Felhőid",
+  "nav.clouds": "Felhői",
   "nav.connectDevices": "Fájlok megtekintése a számítógépén",
   "nav.documents": "Dokumentumok",
   "nav.favorites": "Csillagozott",
   "nav.locations": "Helyek",
   "nav.myDrive": "Saját tárhely",
+  "nav.pinned": "Rögzített",
   "nav.recent": "Legutóbbiak",
   "nav.sharedWithMe": "Velem megosztva",
   "nav.teamDrives": "Csapattárhelyek",
@@ -356,15 +476,25 @@
   "pdf.working": "Rendezés…",
   "preview.close": "Bezárás",
   "preview.failed": "Az előnézetet nem sikerült betölteni.",
+  "preview.fit": "Igazítás az ablakhoz",
+  "preview.formatted": "Formázott",
   "preview.loading": "Előnézet betöltése…",
   "preview.next": "Következő",
   "preview.pdf.encrypted": "A PDF megnyitásához jelszó szükséges.",
   "preview.pdf.more": "Az első oldalak láthatók.",
   "preview.pdf.open": "Megnyitás a Sytue PDF-ben",
   "preview.pdf.page": "{name}, {n}. oldal",
+  "preview.plain": "Szöveg",
   "preview.position": "{current} / {total}",
   "preview.prev": "Előző",
+  "preview.rotate": "Forgatás",
+  "preview.slideshow": "Diavetítés",
+  "preview.slideshowStop": "Diavetítés leállítása",
+  "preview.tableCut": "Csak a táblázat eleje látható.",
+  "preview.tooLarge": "Ez túl nagy ahhoz, hogy itt megjelenjen. A megnyitáshoz töltse le.",
   "preview.unsupported": "Ehhez a fájltípushoz nincs előnézet.",
+  "preview.zoomIn": "Nagyítás",
+  "preview.zoomOut": "Kicsinyítés",
   "purge.days": {
     "one": "1 nap múlva véglegesen törlődik ({date})",
     "other": "{count} nap múlva véglegesen törlődik ({date})"
@@ -543,7 +673,7 @@
   "storage.external.wizard.s3Description": "Scaleway, OVH, MinIO és más S3-szolgáltatások.",
   "storage.external.wizard.webdavDescription": "Nextcloud vagy WebDAV-szerver.",
   "storage.externalCapacity": "A csatlakoztatott tárhely {capacity} többletkapacitást biztosít.",
-  "storage.externalNote": "A csatlakoztatott tárhely növeli a Sytue-tárhelyed kapacitását.",
+  "storage.externalNote": "A csatlakoztatott tárhely növeli a Sytue-tárhelye kapacitását.",
   "storage.externalUnknown": "A szolgáltató nem adja meg a tárhely kapacitását.",
   "storage.loading": "Betöltés…",
   "storage.title": "Tárhely",
@@ -649,6 +779,21 @@
     "other": "{count} fájl feltöltve."
   },
   "team.upload.partial": "{uploaded}/{count} feltöltve.",
+  "text.conflict": "Ez a fájl szerkesztés közben megváltozott. Semmi sem íródott felül: mentse a saját szövegét másolatként, vagy zárja be az új megtekintéséhez.",
+  "text.content": "Tartalom",
+  "text.defaultName": "Névtelen.txt",
+  "text.discard": "Elvetés",
+  "text.discardBody": "Amit írt, nincs elmentve, és el fog veszni.",
+  "text.discardTitle": "Elveti a módosításokat?",
+  "text.edit": "Szerkesztés",
+  "text.failed": "A mentés nem sikerült. Amit írt, továbbra is itt van.",
+  "text.keep": "Szerkesztés folytatása",
+  "text.name": "Fájlnév",
+  "text.new": "Új szövegfájl",
+  "text.openFailed": "Ezt a fájlt nem sikerült szerkesztésre megnyitni.",
+  "text.save": "Mentés",
+  "text.saveCopy": "Mentés másolatként",
+  "text.saved": "„{name}” mentve.",
   "trash.emptiedAll": "A kuka kiürítve.",
   "trash.emptyAll": "Kuka ürítése",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "A mappájában már van „{name}” nevű elem.",
   "trash.restoreFailed": "A visszaállítás nem sikerült.",
   "trash.restored": "„{name}” visszaállítva.",
+  "trash.search": "Keresés a kukában",
   "trash.subtitle": "Amit töröl, itt marad, hogy visszakaphassa.",
   "trash.title": "Kuka",
   "versions.cancel": "Mégse",
   "versions.close": "Bezárás",
+  "versions.compare": "Összehasonlítás",
+  "versions.compareAria": "{version}. verzió összehasonlítása a jelenlegivel",
+  "versions.compareBack": "Vissza a verziókhoz",
+  "versions.compareFailed": "A verziókat nem sikerült összehasonlítani.",
+  "versions.compareSame": "A szöveg mindkettőben ugyanaz.",
+  "versions.compareTitle": "A(z) {version}. verziótól a jelenlegiig",
   "versions.confirm": "„{name}” a(z) {version}. verzió tartalmát kapja.",
   "versions.confirmCta": "A verzió visszaállítása",
   "versions.confirmDated": "„{name}” a(z) {version}. verzió tartalmát kapja ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "Csak egy verzió létezik",
   "versions.helpBody": "Valahányszor valaki új tartalmat tölt fel a fájl helyére, az előző példány itt marad. Mindegyik megmarad, és egyik sem jár le: csak akkor tűnnek el, ha véglegesen törli a fájlt a kukából.",
   "versions.helpTitle": "Mit őriznek az előzmények",
+  "versions.lineAdded": "Hozzáadva",
+  "versions.lineRemoved": "Eltávolítva",
   "versions.loadError": "Az előzményeket nem sikerült betölteni.",
   "versions.loadMore": "Továbbiak betöltése",
   "versions.loadMoreError": "Több verziót nem sikerült betölteni.",
@@ -702,5 +856,18 @@
   "versions.restored": "„{name}” ismét a(z) {version}. verzió tartalmát tartalmazza.",
   "versions.retry": "Újra",
   "versions.title": "Verzióelőzmények — {name}",
-  "versions.version": "{version}. verzió"
+  "versions.version": "{version}. verzió",
+  "zip.count": {
+    "one": "1 fájl van benne",
+    "other": "{count} fájl van benne"
+  },
+  "zip.empty": "Ez a ZIP üres",
+  "zip.encrypted": "Jelszóval védett",
+  "zip.extractAll": "Összes kibontása",
+  "zip.failed": "Ez a ZIP nem olvasható.",
+  "zip.skipped": {
+    "one": "1 fájlt nem sikerült kibontani.",
+    "other": "{count} fájlt nem sikerült kibontani."
+  },
+  "zip.tooLarge": "A tartalma túl nagy ahhoz, hogy itt kibontsa."
 }

@@ -4,6 +4,7 @@
 package bases
 
 import (
+	"net/http"
 	"slices"
 	"strconv"
 
@@ -30,11 +31,20 @@ type fichaRegistro struct {
 	b *Base
 	r api.BasesRecord
 	// n es el número de la fila (desde 1), que da nombre al diálogo.
-	n           int
+	n int
+	// titulo es su nombre cuando el registro no es una fila de la rejilla.
+	titulo      string
 	nuevo       bool
 	puedeEditar bool
+	// campos son los de su tabla, que puede no ser la abierta (deOtra): la ficha de un
+	// registro enlazado (enlazada) vuelve al cerrarse a la que la abrió (volver, o nil).
+	campos           []api.BasesField
+	enlazada, deOtra bool
+	volver           *fichaRegistro
+	fallo            string
 
-	d *ui.Dialogo
+	d            *ui.Dialogo
+	botonGuardar *ui.Boton
 	// Los controles, por id de campo. Son los MISMOS entre un rehacer y el siguiente:
 	// avisar de un valor que no encaja no puede borrar lo ya escrito.
 	entradas   map[string]*ui.Entrada
@@ -42,7 +52,7 @@ type fichaRegistro struct {
 	selectores map[string]*ui.Selector
 	// opcionesDe son las de cada selector, en su orden ("" es la primera, vaciar).
 	opcionesDe map[string][]string
-	varios     map[string]map[string]bool
+	varios     map[string]*listaDeVarios
 	invalidos  map[string]bool
 	// subiendo y avisoAdjuntos son de los campos de adjuntos: si hay una subida en
 	// curso, y lo último que ha pasado (un fallo, dónde ha quedado una descarga).
@@ -53,31 +63,37 @@ type fichaRegistro struct {
 	comentarios int
 }
 
-// abrirRegistro abre la ficha de un registro. `nuevo` es que se acaba de añadir.
+// abrirRegistro abre la ficha de un registro de la tabla abierta. `nuevo` es que se acaba
+// de añadir.
 func (p *Pantalla) abrirRegistro(r api.BasesRecord, nuevo bool) {
 	b := p.abierta
 	if b == nil || len(b.Campos) == 0 {
 		return
 	}
-	n := b.vent.primera*pagina + 1
-	for i, x := range b.vent.registros() {
-		if x.ID == r.ID {
-			n += i
-			break
-		}
+	f := &fichaRegistro{p: p, b: b, r: r, campos: b.Campos, nuevo: nuevo, puedeEditar: puedeEscribir(b.rol())}
+	i := f.posicion()
+	f.n = b.vent.primera*pagina + 1 + max(i, 0)
+	if i < 0 && !nuevo { // no está entre los cargados: su número sería el de otro
+		f.titulo = etiquetaDeRegistro(b.Campos, r)
 	}
-	f := &fichaRegistro{
-		p: p, b: b, r: r, n: n, nuevo: nuevo, puedeEditar: puedeEscribir(b.rol()),
-		entradas: map[string]*ui.Entrada{}, casillas: map[string]*ui.Eleccion{},
-		selectores: map[string]*ui.Selector{}, opcionesDe: map[string][]string{},
-		varios: map[string]map[string]bool{}, invalidos: map[string]bool{}, comentarios: -1,
-	}
+	p.montarFicha(f)
+}
+
+// montarFicha pone una ficha en la ventana, con sus controles de nuevo.
+func (p *Pantalla) montarFicha(f *fichaRegistro) {
+	f.entradas, f.casillas = map[string]*ui.Entrada{}, map[string]*ui.Eleccion{}
+	f.selectores, f.opcionesDe = map[string]*ui.Selector{}, map[string][]string{}
+	f.varios, f.invalidos, f.comentarios = map[string]*listaDeVarios{}, map[string]bool{}, -1
 	f.armarControles()
-	f.d = ui.NuevoDialogo(p.t("grid.row", i18n.Vars{"n": n}), container.New(ui.Columna{})).Con(ui.DialogoMD, f.pie())
+	titulo := f.titulo
+	if titulo == "" {
+		titulo = p.t("grid.row", i18n.Vars{"n": f.n})
+	}
+	f.d = ui.NuevoDialogo(titulo, container.New(ui.Columna{})).Con(ui.DialogoMD, f.pie())
 	f.d.RotuloCerrar = p.t("ui.close")
 	f.d.AlCerrar = f.cerrar
 	p.ficha = f
-	for _, c := range b.Campos { // el foco, en el primer campo que se escribe
+	for _, c := range f.campos { // el foco, en el primer campo que se escribe
 		if e, ok := f.entradas[c.ID]; ok {
 			f.d.Foco = e
 			break
@@ -85,9 +101,91 @@ func (p *Pantalla) abrirRegistro(r api.BasesRecord, nuevo bool) {
 	}
 	f.rehacer()
 	f.d.Mostrar(p.ventana.Canvas())
-	if !nuevo {
+	if !f.nuevo {
 		f.contarComentarios()
 	}
+}
+
+// abrirEnlazado abre la ficha de un registro enlazado, desde su celda o desde la ficha de
+// otro (`desde`), guardando antes lo cambiado en ella. Al cerrarse se vuelve a la que la
+// abrió.
+func (p *Pantalla) abrirEnlazado(campo api.BasesField, id string, desde *fichaRegistro) {
+	if desde == nil || !desde.puedeEditar {
+		p.traerEnlazado(campo, id, desde)
+		return
+	}
+	datos, enlaces, vale := desde.cambios()
+	switch {
+	case !vale:
+		desde.rehacer()
+	case len(datos) == 0 && len(enlaces) == 0:
+		p.traerEnlazado(campo, id, desde)
+	default:
+		p.cambiarY(desde.r, datos, enlaces, func(r api.BasesRecord, err error) {
+			if err != nil {
+				desde.fallar(p.mensajeDeError(err))
+				return
+			}
+			desde.r = r
+			p.traerEnlazado(campo, id, desde)
+		})
+	}
+}
+
+// traerEnlazado pide el registro y lo que sus propios enlaces necesitan para leerse: su
+// tabla puede no ser la abierta, ni verse entera.
+func (p *Pantalla) traerEnlazado(campo api.BasesField, id string, desde *fichaRegistro) {
+	b := p.abierta
+	tabla := api.BasesTable{ID: b.Activa, Fields: b.Campos}
+	if i := slices.IndexFunc(b.Tablas, func(t api.BasesTable) bool { return t.ID == campo.LinkTableID }); i >= 0 && campo.LinkTableID != b.Activa {
+		tabla = b.Tablas[i]
+	}
+	p.fondo(func() {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		r, err := p.svc.GetRecord(ctx, id)
+		var opciones map[string][]opcion
+		if err == nil && tabla.ID != b.Activa {
+			// Sin las opciones se abre igual: los enlaces salen con el principio de su id.
+			opciones, _ = p.opcionesDeEnlaces(ctx, tabla.Fields)
+		}
+		enHilo(func() {
+			if p.abierta != b || p.ficha != desde {
+				return
+			}
+			if err != nil {
+				mal := p.mensajeDeError(err)
+				if estadoDe(err) == http.StatusNotFound {
+					mal = p.t("record.linkGone")
+				}
+				if desde != nil {
+					desde.fallar(mal)
+					return
+				}
+				b.Fallo = mal
+				p.Repintar()
+				return
+			}
+			b.ponerOpciones(opciones)
+			if desde != nil {
+				desde.d.Cerrar()
+			}
+			f := &fichaRegistro{
+				p: p, b: b, r: r, campos: tabla.Fields, volver: desde, enlazada: true,
+				titulo: etiquetaDeRegistro(tabla.Fields, r), puedeEditar: puedeEscribir(b.rolEn(tabla)),
+			}
+			if f.deOtra = tabla.ID != b.Activa; f.deOtra {
+				f.titulo = tabla.Name + " · " + f.titulo
+			}
+			p.montarFicha(f)
+		})
+	})
+}
+
+// fallar dice en la ficha lo que no ha salido, sin tocar lo escrito.
+func (f *fichaRegistro) fallar(mensaje string) {
+	f.fallo = mensaje
+	f.rehacer()
 }
 
 // contarComentarios pide el hilo para saber cuántos hay, y lo pone en el botón.
@@ -111,7 +209,7 @@ func (f *fichaRegistro) contarComentarios() {
 
 // verComentarios abre el hilo encima de la ficha; al cambiar, la ficha cuenta de nuevo.
 func (f *fichaRegistro) verComentarios() {
-	f.p.abrirComentarios(f.r, etiquetaDeRegistro(f.b.Campos, f.r), func(n int) {
+	f.p.abrirComentarios(f.r, etiquetaDeRegistro(f.campos, f.r), func(n int) {
 		if f.p.ficha == f && n != f.comentarios {
 			f.comentarios = n
 			f.rehacer()
@@ -128,11 +226,17 @@ func (f *fichaRegistro) rotuloComentarios() string {
 	return r
 }
 
-// cerrar cierra la ficha: lo que se suelte después ya no va a este registro.
+// cerrar cierra la ficha: lo que se suelte después ya no va a este registro. La de uno
+// enlazado devuelve a la que lo abrió.
 func (f *fichaRegistro) cerrar() {
 	f.d.Cerrar()
-	if f.p.ficha == f {
-		f.p.ficha = nil
+	if f.p.ficha != f {
+		return
+	}
+	f.p.ficha = nil
+	if f.volver != nil {
+		f.volver.fallo = ""
+		f.p.montarFicha(f.volver)
 	}
 }
 
@@ -144,7 +248,7 @@ func (f *fichaRegistro) editable(c api.BasesField) bool {
 
 // armarControles crea el control de cada campo que se puede cambiar, con su valor.
 func (f *fichaRegistro) armarControles() {
-	for _, c := range f.b.Campos {
+	for _, c := range f.campos {
 		if !f.editable(c) {
 			continue
 		}
@@ -176,15 +280,9 @@ func (f *fichaRegistro) armarControles() {
 			s.Elegida = max(slices.Index(opciones, textoDeValor(f.r.Data[c.ID])), 0)
 			f.selectores[c.ID], f.opcionesDe[c.ID] = s, opciones
 		case api.BasesKindMultiselect, api.BasesKindLink:
-			marcados := map[string]bool{}
-			elegidos := cadenasDe(f.r.Data[c.ID])
-			if c.Kind == api.BasesKindLink {
-				elegidos = f.r.Links[c.ID]
-			}
-			for _, id := range elegidos {
-				marcados[id] = true
-			}
-			f.varios[c.ID] = marcados
+			l := f.p.nuevaListaDeVarios(c, f.r)
+			l.alCambiar = f.rehacer
+			f.varios[c.ID] = l
 		default:
 			e := ui.NuevaEntrada("")
 			if c.Kind == api.BasesKindDate {
@@ -211,46 +309,46 @@ func (f *fichaRegistro) armarControles() {
 	}
 }
 
-// opcionesVarios son las que se marcan en una selección múltiple o en un enlace.
-func (f *fichaRegistro) opcionesVarios(c api.BasesField) []opcion {
-	if c.Kind == api.BasesKindLink {
-		return f.b.opciones[c.LinkTableID]
-	}
-	out := make([]opcion, len(c.Choices))
-	for i, o := range c.Choices {
-		out[i] = opcion{o, o}
-	}
-	return out
-}
-
 // rehacer vuelve a armar el cuerpo con los controles de siempre y el aviso de ahora.
 func (f *fichaRegistro) rehacer() {
 	p := f.p
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	ancho := p.anchoDialogo(560)
-	hijos := make([]fyne.CanvasObject, 0, len(f.b.Campos))
+	hijos := make([]fyne.CanvasObject, 0, len(f.campos))
 	// Las flechas al registro de al lado, arriba a la derecha: revisar una tabla registro
 	// a registro era cerrar, bajar una fila y volver a abrir (`onIr` de la ficha web).
-	if !f.nuevo {
+	if !f.nuevo && !f.enlazada {
 		i := f.posicion()
 		ant := ui.NuevoBotonIcono(iconos.ChevronArriba, p.t("record.previous"), func() { f.ir(-1) })
 		sig := ui.NuevoBotonIcono(iconos.ChevronAbajo, p.t("record.next"), func() { f.ir(1) })
 		ant.Inerte, sig.Inerte = i <= 0, i < 0 || i >= len(f.b.vent.registros())-1
 		hijos = append(hijos, container.New(ui.Fila{Hueco: tema.Espacio(1)}, ant, sig))
 	}
-	for _, c := range f.b.Campos {
+	for _, c := range f.campos {
 		hijos = append(hijos, f.grupo(c, v, ancho))
+	}
+	if f.fallo != "" {
+		hijos = append(hijos, alerta(f.fallo, v))
 	}
 	// Los comentarios, para quien lee el registro: también el lector los ve.
 	var acciones []fyne.CanvasObject
 	if !f.nuevo {
 		acciones = append(acciones, ui.NuevoBoton(f.rotuloComentarios(), f.verComentarios).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Comentario, 14))
 	}
-	// Borrar va al final del cuerpo y no en el pie: ahí, junto a «Guardar», un toque
-	// de más se lleva el registro.
+	if enlace := p.enlaceDeFicha(f.b.ID, f.r); enlace != "" && !f.nuevo {
+		var copiar *ui.Boton
+		copiar = ui.NuevoBoton(p.t("record.copyLink"), func() {
+			copiar.Texto, copiar.Icono = p.t("err.generic"), iconos.Enlace
+			if ui.Copiar(fyne.CurrentApp().Clipboard(), enlace) {
+				copiar.Texto, copiar.Icono = p.t("formlink.copied"), iconos.Tic
+			}
+			copiar.Refresh()
+		}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Enlace, 14)
+		acciones = append(acciones, copiar)
+	}
 	// Duplicar: los mismos valores y enlaces en un registro nuevo; los adjuntos no, y el
 	// rótulo de ayuda lo dice.
-	if f.puedeEditar && !f.nuevo {
+	if f.puedeEditar && !f.nuevo && !f.enlazada {
 		dup := ui.NuevoBoton(p.t("record.duplicate"), func() {
 			r := f.r
 			f.cerrar()
@@ -258,8 +356,14 @@ func (f *fichaRegistro) rehacer() {
 		}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Copias, 14)
 		acciones = append(acciones, ui.NuevaPista(p.t("record.duplicateHelp"), dup))
 	}
+	// Borrar va al final del cuerpo y no en el pie: ahí, junto a «Guardar», un toque
+	// de más se lleva el registro.
 	if f.puedeEditar && !f.nuevo {
-		borrar := ui.NuevoBoton(p.t("grid.deleteRecord", i18n.Vars{"n": f.n}), func() {
+		rotulo := p.t("grid.deleteRecord", i18n.Vars{"n": f.n})
+		if f.titulo != "" {
+			rotulo = p.t("common.delete")
+		}
+		borrar := ui.NuevoBoton(rotulo, func() {
 			f.cerrar()
 			p.borrarRegistro(f.r)
 		}).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Papelera, 14)
@@ -295,21 +399,19 @@ func (f *fichaRegistro) grupo(c api.BasesField, v tema.Variante, ancho float32) 
 	if c.Kind == api.BasesKindAttachment {
 		return f.grupoAdjuntos(c, v, ancho)
 	}
-	if marcados, ok := f.varios[c.ID]; ok {
-		opciones := f.opcionesVarios(c)
-		if len(opciones) == 0 {
-			return ui.GrupoCampo(rotulo, false, ui.NuevoRotulo(p.t("pick.none"), tema.TextoSM, ui.Normal, "text-muted"), "", "")
+	enlazados := f.botonesDeEnlaces(c, ancho)
+	if l, ok := f.varios[c.ID]; ok {
+		control := l.objeto(ancho)
+		if enlazados != nil {
+			control = container.New(ui.Columna{Hueco: tema.Espacio(2)}, enlazados, control)
 		}
-		casillas := make([]fyne.CanvasObject, len(opciones))
-		for i, o := range opciones {
-			x := ui.NuevaCasilla(o.etiqueta, func(si bool) { marcados[o.id] = si })
-			x.Marcada = marcados[o.id]
-			casillas[i] = x
-		}
-		return ui.GrupoCampo(rotulo, false, container.New(ui.Columna{Hueco: tema.Espacio(2)}, casillas...), "", "")
+		return ui.GrupoCampo(rotulo, false, control, "", "")
+	}
+	if enlazados != nil {
+		return ui.GrupoCampo(rotulo, false, enlazados, "", "")
 	}
 	// Lo que no se cambia aquí se lee: el valor, o una raya si no lo hay.
-	texto := f.b.rejilla.textoCelda(f.r, c)
+	texto := textoDeCelda(f.r, c, f.b.etiquetas, p.tr.Locale())
 	if c.Kind == api.BasesKindCheckbox {
 		texto = p.t("view.unchecked")
 		if f.r.Data[c.ID] == true {
@@ -326,6 +428,23 @@ func (f *fichaRegistro) grupo(c api.BasesField, v tema.Variante, ancho float32) 
 	return ui.GrupoCampo(rotulo, false, ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text", v).A(ancho), ayuda, "")
 }
 
+// botonesDeEnlaces son los registros enlazados que tiene el campo, cada uno un botón que
+// abre su ficha; nil si no hay ninguno o no es un enlace.
+func (f *fichaRegistro) botonesDeEnlaces(c api.BasesField, ancho float32) fyne.CanvasObject {
+	ids := f.r.Links[c.ID]
+	if c.Kind != api.BasesKindLink || len(ids) == 0 {
+		return nil
+	}
+	botones := make([]fyne.CanvasObject, len(ids))
+	for i, nombre := range nombresDeEnlace(f.r, c, f.b.etiquetas) {
+		x := botonSM(nombre, ui.Secundario, func() { f.p.abrirEnlazado(c, ids[i], f) })
+		x.IconoDetras, x.TamIcono = iconos.ChevronDerecha, 14
+		x.Rotulo = f.p.t("record.openLinked", i18n.Vars{"name": nombre})
+		botones[i] = x
+	}
+	return container.New(ui.Flujo{Hueco: tema.Espacio(1.5), Ancho: ancho}, botones...)
+}
+
 // pie son los botones de la ficha. Quien solo lee, la cierra; quien escribe, guarda. En
 // un registro recién creado, «Añadir registro» guarda y abre otro: se rellena una tabla
 // sin volver a la rejilla entre uno y otro.
@@ -336,6 +455,7 @@ func (f *fichaRegistro) pie() fyne.CanvasObject {
 		return container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cerrar)
 	}
 	guardar := ui.NuevoBoton(p.t("common.save"), func() { f.guardar(false) })
+	f.botonGuardar = guardar
 	if f.nuevo {
 		otro := ui.NuevoBoton(p.t("grid.addRecord"), func() { f.guardar(true) }).Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Mas, 14)
 		return container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, otro, guardar)
@@ -348,9 +468,9 @@ func (f *fichaRegistro) pie() fyne.CanvasObject {
 // encaja en su campo, y queda marcado.
 func (f *fichaRegistro) cambios() (datos map[string]any, enlaces map[string][]string, vale bool) {
 	datos, enlaces, vale = map[string]any{}, map[string][]string{}, true
-	for _, c := range f.b.Campos {
+	for _, c := range f.campos {
 		if c.Kind == api.BasesKindLink {
-			if ids, hay := f.marcados(c); hay && !slices.Equal(ids, f.r.Links[c.ID]) && (len(ids) > 0 || len(f.r.Links[c.ID]) > 0) {
+			if ids, hay := f.marcados(c); hay && !mismoValor(ids, valorDeCelda(f.r, c.ID, true), true) {
 				enlaces[c.ID] = ids
 			}
 			continue
@@ -407,17 +527,11 @@ func (f *fichaRegistro) valorDe(c api.BasesField) (valor any, hay, vale bool) {
 // marcados son las opciones marcadas de una selección múltiple o de un enlace, en el
 // orden de las opciones y no en el de los toques.
 func (f *fichaRegistro) marcados(c api.BasesField) ([]string, bool) {
-	marcados, ok := f.varios[c.ID]
+	l, ok := f.varios[c.ID]
 	if !ok {
 		return nil, false
 	}
-	ids := []string{}
-	for _, o := range f.opcionesVarios(c) {
-		if marcados[o.id] {
-			ids = append(ids, o.id)
-		}
-	}
-	return ids, true
+	return l.ids(), true
 }
 
 // posicion es dónde está el registro de la ficha entre los cargados (-1 si no está).
@@ -457,11 +571,44 @@ func (f *fichaRegistro) guardar(otro bool) {
 		f.rehacer()
 		return
 	}
+	hay := len(datos) > 0 || len(enlaces) > 0
+	if f.enlazada && hay {
+		f.guardarEnlazada(datos, enlaces)
+		return
+	}
 	f.cerrar()
-	if len(datos) > 0 || len(enlaces) > 0 {
+	if hay {
 		f.p.cambiar(f.r, datos, enlaces)
 	}
 	if otro {
 		f.p.nuevoRegistro()
 	}
+}
+
+// guardarEnlazada guarda la ficha de un registro enlazado, y se cierra al acabar: su fallo,
+// dicho en la página, no se vería con la otra ficha delante.
+func (f *fichaRegistro) guardarEnlazada(datos map[string]any, enlaces map[string][]string) {
+	p := f.p
+	if f.botonGuardar.Cargando {
+		return
+	}
+	f.botonGuardar.Cargando = true
+	f.botonGuardar.Refresh()
+	p.cambiarY(f.r, datos, enlaces, func(r api.BasesRecord, err error) {
+		f.botonGuardar.Cargando = false
+		f.botonGuardar.Refresh()
+		// Su nombre se lee en la ficha a la que se vuelve y en las filas, que además pueden
+		// calcular con sus valores.
+		f.b.renombrarOpcion(r.TableID, opcion{r.ID, etiquetaDeRegistro(f.campos, r)})
+		if f.deOtra {
+			p.cargarRegistros("inicio")
+		} else {
+			p.ponerRejilla()
+		}
+		if err != nil {
+			f.fallar(p.mensajeDeError(err))
+			return
+		}
+		f.cerrar()
+	})
 }

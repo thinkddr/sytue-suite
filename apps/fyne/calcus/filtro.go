@@ -361,8 +361,8 @@ func (r *Rejilla) filtroEn(p fyne.Position) (int, bool) {
 	for c := af.C1; c <= af.C2; c++ {
 		pos, tam, _ := r.botonFiltro(c)
 		// Lo que cae bajo las cabeceras está tapado por ellas.
-		cx, cy := r.canal()
-		if dentro(p, pos, tam) && p.Y >= (AltoCelda+cy)*r.z() && p.X >= (AnchoCabecera+cx)*r.z() {
+		ox, oy := r.origen()
+		if dentro(p, pos, tam) && p.Y >= oy*r.z() && p.X >= ox*r.z() {
 			return c, true
 		}
 	}
@@ -446,13 +446,25 @@ type casillaXS struct {
 	widget.BaseWidget
 	casilla *ui.Eleccion
 	fila    fyne.CanvasObject
+	// Alto es su alto mínimo; cero es el de su texto.
+	Alto float32
+}
+
+// MinSize es la de la fila, y al menos Alto.
+func (f *casillaXS) MinSize() fyne.Size {
+	f.ExtendBaseWidget(f)
+	m := f.fila.MinSize()
+	return fyne.NewSize(m.Width, max(m.Height, f.Alto))
 }
 
 func nuevaCasillaXS(rotulo string, marcada bool, hueco float32, alCambiar func(bool)) *casillaXS {
 	f := &casillaXS{casilla: ui.NuevaCasilla(rotulo, alCambiar)}
 	f.casilla.Marcada, f.casilla.SinEtiqueta = marcada, true
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	f.fila = container.New(ui.Fila{Hueco: hueco}, f.casilla, ui.NuevoParrafo(rotulo, tema.TextoXS, ui.Normal, "text", v))
+	// En un renglón y con el ancho que quede: en una `ui.Fila` el párrafo medía cero, su alto
+	// era el de una palabra por línea y el panel dejaba ese hueco debajo.
+	f.fila = container.New(fila{hueco: hueco, elastico: 1}, f.casilla,
+		ui.NuevoParrafo(rotulo, tema.TextoXS, ui.Normal, "text", v).Recortado(1))
 	f.ExtendBaseWidget(f)
 	return f
 }

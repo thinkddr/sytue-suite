@@ -4,9 +4,11 @@
 package drive
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -112,6 +114,7 @@ func (p *Pantalla) AccionesDe(el Elemento, sinRed, favorito bool) []accionMenu {
 		clave = "action.removeFavorite"
 	}
 	add(!sinRed && el.ID != "", accionMenu{texto: t(clave), icono: iconos.DriveEstrella, hacer: func() { p.alternarFavorito(el, !favorito) }})
+	out = append(out, p.accionesFijar(el)...)
 	add(!sinRed, accionMenu{texto: t("action.delete"), cuerpo: glifoPapelera, peligro: true, hacer: func() { go p.aLaPapelera(el) }})
 	return out
 }
@@ -148,6 +151,54 @@ func elementosMenu(acciones []accionMenu) []fyne.CanvasObject {
 	return out
 }
 
+// menuMas es el «⋯» de la cabecera: lo que se mira de todo el Drive y el listado de la
+// carpeta. Los duplicados se buscan por la huella, que el disco no da en el listado.
+func (p *Pantalla) menuMas(disparador fyne.CanvasObject) {
+	t := func(clave string) string { return p.tr.T(clave, nil) }
+	out := []fyne.CanvasObject{ui.NuevoElementoMenu(t("files.menu.space"), iconos.BaseDeDatos, func() { p.pedirEspacio(false) })}
+	if !p.enEquipo() {
+		out = append(out, ui.NuevoElementoMenu(t("files.menu.duplicates"), iconos.Copias, func() { p.pedirEspacio(true) }))
+	}
+	out = append(out, ui.NuevoElementoMenu(t("files.menu.exportCsv"), iconos.DriveHoja, p.exportarCSV))
+	if len(imagenesDe(p.explor.Visibles())) > 1 && !p.explor.SinRed() {
+		out = append(out, ui.NuevoElementoMenu(t("preview.slideshow"), iconos.Reproducir, func() { p.pasarFotos() }))
+	}
+	m := ui.NuevoMenu(out...)
+	m.Rotulo = t("action.more")
+	m.Mostrar(disparador)
+}
+
+// menuMasLote es el «Más» de la barra de selección.
+func (p *Pantalla) menuMasLote(disparador fyne.CanvasObject) {
+	m := ui.NuevoMenu(elementosMenu(p.accionesMasLote())...)
+	m.Rotulo = p.tr.T("action.more", nil)
+	m.Mostrar(disparador)
+}
+
+func (p *Pantalla) accionesMasLote() []accionMenu {
+	t := func(clave string) string { return p.tr.T(clave, nil) }
+	sel := p.seleccionados()
+	favorito := "action.addFavorite"
+	if p.todosFavoritos(sel) {
+		favorito = "action.removeFavorite"
+	}
+	out := []accionMenu{
+		{texto: t(favorito), icono: iconos.DriveEstrella, hacer: p.favoritosLote},
+		{texto: t("action.rename"), cuerpo: glifoLapiz, hacer: func() {
+			if len(sel) == 1 {
+				p.pedirRenombrar(sel[0])
+				return
+			}
+			p.pedirRenombrarVarios(sel)
+		}},
+	}
+	// La carpeta nace en la que está abierta: en una búsqueda no se sabría dónde.
+	if !p.explor.EnBusqueda {
+		out = append(out, accionMenu{texto: t("files.selection.newFolder"), cuerpo: glifoCarpeta, hacer: p.pedirCarpetaConSeleccion})
+	}
+	return out
+}
+
 // menuNuevo es el desplegable de «Nuevo», colgado del «+» flotante y abriendo hacia
 // arriba, que abajo no cabe: «Subir» delante, que es lo que más se hace; la carpeta; tras
 // el separador, los tres tipos de Sytue Docs, y tras otro, la vista de Sytue Bases, en el
@@ -175,7 +226,7 @@ func (p *Pantalla) elementosNuevo() []fyne.CanvasObject {
 	if p.ElegirCarpeta != nil {
 		out = append(out, ui.NuevoElementoMenu(t("files.upload.folder"), iconos.Subir, p.elegirCarpetaYSubir))
 	}
-	return append(out,
+	return append(append(out, p.elementosTexto()...),
 		ui.NuevoSeparadorMenu(),
 		ui.NuevoElementoMenu(t("files.new.document"), iconos.DriveDocumento, func() { p.nuevoDoc(api.DocText) }),
 		ui.NuevoElementoMenu(t("files.new.spreadsheet"), iconos.DriveHoja, func() { p.nuevoDoc(api.DocSheet) }),
@@ -413,13 +464,15 @@ func (p *Pantalla) renombrar(el Elemento, nombre string) bool {
 		p.avisar(ui.AvisoPeligro, p.tr.T(clave, i18n.Vars{"name": nombre}), "")
 		return false
 	}
-	p.avisar(ui.AvisoExito, p.tr.T("files.rename.done", i18n.Vars{"name": nombre}), "")
+	p.avisarCon(ui.AvisoExito, p.tr.T("files.rename.done", i18n.Vars{"name": nombre}), "",
+		p.alDeshacer(cambio{el: el, nombreDe: el.Nombre, nombreA: nombre}))
 	go p.recargarVista()
 	return true
 }
 
-// copiar hace «una copia» en el servidor: no mueve bytes, apunta al mismo contenido.
-// Una carpeta se copia con todo lo que lleva dentro.
+// copiar hace «una copia» en el servidor: no mueve bytes, apunta al mismo contenido. Una
+// carpeta se copia con todo lo que lleva dentro; en la bóveda, que el servicio no ve, se
+// copia desde aquí fichero a fichero y se puede cancelar.
 func (p *Pantalla) copiar(el Elemento) {
 	if el.ID == "" || !p.ocupar() {
 		return
@@ -429,9 +482,21 @@ func (p *Pantalla) copiar(el Elemento) {
 	defer cancelar()
 	var err error
 	if el.Carpeta {
-		_, err = p.svc.CopyFolder(ctx, el.ID)
+		if _, err = p.svc.CopyFolder(ctx, el.ID); errors.Is(err, api.ErrPrivateDriveOperation) {
+			largo, parar := context.WithTimeout(p.vida(), 60*time.Minute)
+			defer parar()
+			prog := NuevoProgreso(1)
+			prog.Clave, prog.Cancelar = "files.copy.progress", parar
+			quitar := p.conFranja(prog)
+			err = p.copiarArbol(largo, el, prog)
+			quitar()
+		}
 	} else {
 		_, err = p.svc.CopyFile(ctx, el.ID)
+	}
+	if errors.Is(err, context.Canceled) {
+		p.avisar(ui.AvisoInfo, p.tr.T("files.copy.canceled", nil), "")
+		return
 	}
 	if err != nil {
 		clave := "files.copy.failed"
@@ -461,17 +526,12 @@ func (p *Pantalla) aLaPapelera(el Elemento) {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.delete.failed", nil), "")
 		return
 	}
-	enHilo(func() {
-		a := ui.NuevoAviso(ui.AvisoExito, p.tr.T("files.delete.done", i18n.Vars{"name": el.Nombre}), "")
-		a.Duracion = ui.DuracionDeshacer
-		// Sin id no hay a qué llamar para restaurar: la papelera trabaja por id.
-		if el.ID != "" && !p.esRemoto(el) { // la papelera de una nube es la del proveedor
-			a.RotuloAccion = p.tr.T("files.delete.undo", nil)
-			a.AlPulsarAccion = func() { go p.deshacerPapelera(el) }
-		}
-		a.RotuloCerrar = p.tr.T("ui.close", nil)
-		p.avisos.Notificar(a)
-	})
+	var volver func()
+	// Sin id no hay a qué llamar para restaurar: la papelera trabaja por id.
+	if el.ID != "" && !p.esRemoto(el) { // la papelera de una nube es la del proveedor
+		volver = func() { p.deshacerPapelera(el) }
+	}
+	p.avisarCon(ui.AvisoExito, p.tr.T("files.delete.done", i18n.Vars{"name": el.Nombre}), "", volver)
 	p.recargarVista()
 }
 
@@ -586,6 +646,7 @@ func (p *Pantalla) recargarVista() {
 		return
 	}
 	p.cargarCarpeta(carpeta)
+	p.cargarFijadas()
 }
 
 // grupoCampo es el FieldGroup de la web con su ayuda debajo: ui.GrupoCampo pone la

@@ -54,7 +54,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	s, a, w, t := c.Suite, c.App, c.Ventana, c.Traductor
 
 	var current *bases.Pantalla
-	var pendingBase, pendingTabla, pendingRegistro string
+	var pending func(*bases.Pantalla) // el enlace que llegó antes que la vista
 
 	// mount monta la vista sobre la cuenta que toque: la API del servicio, como la web,
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
@@ -74,12 +74,12 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			return ficheros.Guardar(carpeta, nombre, r)
 		}
 		p.Elegir = editor.ElegirDelSistema
+		p.Almacen = s.PorPersona() // favoritas, orden, última tabla y vista, anchos… por persona
 		current = p
 		p.Arrancar()
-		if pendingBase != "" {
-			id, tabla, registro := pendingBase, pendingTabla, pendingRegistro
-			pendingBase, pendingTabla, pendingRegistro = "", "", ""
-			p.AbrirEnlace(id, tabla, registro)
+		if pending != nil {
+			pending(p)
+			pending = nil
 		}
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
@@ -150,12 +150,19 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		case !ok:
 			s.NoEncontrado()
 		case base != "":
-			tabla, registro := bases.RegistroDeEnlace(u)
+			tabla, registro, ficha := bases.RegistroDeEnlace(u)
+			abrir := func(p *bases.Pantalla) {
+				if ficha {
+					p.AbrirFicha(base, tabla, registro)
+				} else {
+					p.AbrirEnlace(base, tabla, registro)
+				}
+			}
 			fyne.Do(func() {
 				if current != nil {
-					current.AbrirEnlace(base, tabla, registro)
+					abrir(current)
 				} else {
-					pendingBase, pendingTabla, pendingRegistro = base, tabla, registro
+					pending = abrir
 				}
 			})
 		}

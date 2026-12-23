@@ -269,7 +269,7 @@ func (h *anfitrion) montar(v *viva) {
 	c := &Contexto{
 		Suite: v.suite, App: h.a, Traductor: v.t, Ventana: v.w,
 		Producto: v.sec.Producto, Marca: v.sec.Marca, Nombre: v.nombre,
-		activa: func() bool { return h.frente == v },
+		activa: func() bool { return h.frente == v }, cerrar: h.alIntentarCerrar,
 	}
 	m, err := v.sec.Montar(c)
 	if err != nil || m == nil || m.Objeto == nil {

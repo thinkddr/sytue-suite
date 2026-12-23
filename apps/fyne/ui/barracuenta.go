@@ -107,6 +107,13 @@ type cuentaBarra struct {
 	// pendientes cuenta lo que hay sin subir antes de salir; nil, PendientesSalida de
 	// la sesión. Lo cambian las pruebas, para hacerlo fallar.
 	pendientes func() (int, error)
+
+	// filaEstado y bloqueEstado son el mensaje de estado: su fila y el formulario que
+	// despliega. Son los mismos mientras dura el menú, para que un latido que llega no se
+	// lleve lo que se está escribiendo ni el foco.
+	filaEstado   *ElementoMenu
+	bloqueEstado *BloqueEstado
+	estadoFuera  bool // desplegado
 }
 
 func nuevaCuentaBarra(t *i18n.Translator, s *suiteSesion) *cuentaBarra {
@@ -233,8 +240,7 @@ func (c *cuentaBarra) pintar() {
 		}
 		c.boton.Refresh()
 		if c.menu.Abierto() {
-			c.menu.Elementos = c.contenido()
-			c.menu.Refresh()
+			c.menu.Reemplazar(c.contenido()...)
 		}
 	})
 }
@@ -301,7 +307,7 @@ func (c *cuentaBarra) elegirPresencia(e api.EstadoPresencia) {
 	go func() {
 		ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancelar()
-		_ = c.s.PonerPresencia(ctx, e, "")
+		_ = c.s.PonerPresencia(ctx, e)
 	}()
 }
 
@@ -311,6 +317,7 @@ func (c *cuentaBarra) abrir() {
 		c.boton.Refresh()
 		return
 	}
+	c.filaEstado, c.bloqueEstado, c.estadoFuera = nil, nil, false
 	c.menu.Elementos = c.contenido()
 	c.menu.Mostrar(c.boton)
 	c.boton.Refresh()
@@ -337,9 +344,88 @@ func (c *cuentaBarra) contenido() []fyne.CanvasObject {
 		e.menu = c.menu
 		out = append(out, e)
 	}
+	if estado.Dentro() {
+		out = append(out, c.mensajeDeEstado(estado)...)
+	}
 	out = append(out, NuevoSeparadorMenu(), c.preferencias(estado), c.miCuenta(), c.borrarCuenta(),
 		NuevoSeparadorMenu(), c.entrarOSalir(estado))
 	return out
+}
+
+// mensajeDeEstado es `MensajeDeEstado`: la fila con el mensaje vigente —o «Estado
+// personalizado»—, hasta cuándo vale y, desplegado, el formulario. Plegado de entrada: con
+// él siempre a la vista, «Cerrar sesión» se iba de la ventana a 1280×800.
+func (c *cuentaBarra) mensajeDeEstado(e estadoSesion) []fyne.CanvasObject {
+	if c.filaEstado == nil {
+		c.filaEstado = NuevoElementoMenu("", iconos.Lapiz, func() {
+			c.estadoFuera = !c.estadoFuera
+			c.menu.Reemplazar(c.contenido()...)
+		})
+		c.filaEstado.TamIcono = 18
+		c.filaEstado.MantieneAbierto = true
+		c.bloqueEstado = NuevoBloqueEstado(c.t, e.Mensaje, c.guardarEstado)
+	}
+	titulo := c.t.T("account.status", nil)
+	hasta := ""
+	if e.Mensaje != "" && !e.MensajeCaduca.IsZero() {
+		cuando := i18n.FormatDateTime(c.t.Locale(), e.MensajeCaduca)
+		if a, b := e.MensajeCaduca, time.Now(); a.YearDay() == b.YearDay() && a.Year() == b.Year() {
+			cuando = i18n.FormatTime(c.t.Locale(), a)
+		}
+		hasta = c.t.T("account.status.until", i18n.Vars{"when": cuando})
+	}
+	f := c.filaEstado
+	f.Texto, f.Rotulo = titulo, titulo
+	if e.Mensaje != "" {
+		f.Texto = recorta(e.Mensaje, tema.TextoSM, Normal, anchoMensajeCuenta)
+		f.Rotulo = titulo + ": " + e.Mensaje
+	}
+	f.menu = c.menu
+	f.Refresh()
+	out := append(make([]fyne.CanvasObject, 0, 3), f)
+	if hasta != "" {
+		out = append(out, container.New(sangria{X: MargenCuentaX + 18 + huecoElemento},
+			NuevoRotulo(hasta, tema.TextoXS, Normal, "text-subtle")))
+	}
+	if c.estadoFuera {
+		c.bloqueEstado.Poner(e.Mensaje)
+		out = append(out, c.bloqueEstado)
+	}
+	return out
+}
+
+// anchoMensajeCuenta es lo que le queda al mensaje en su fila, detrás del icono.
+var anchoMensajeCuenta float32 = AnchoCuenta - 2*MargenCuentaX - 18 - huecoElemento
+
+// guardarEstado lo publica y pliega el formulario; si no se puede, lo escrito se queda y
+// se dice debajo. Desconectado no hay quien lo lea: ponerlo es volver a estar en línea.
+func (c *cuentaBarra) guardarEstado(texto string, plazo Caducidad) {
+	if c.s == nil {
+		return
+	}
+	c.mu.Lock()
+	presencia := c.estado.Presencia
+	c.mu.Unlock()
+	if presencia == "" || (presencia == api.Desconectado && texto != "") {
+		presencia = api.EnLinea
+	}
+	b := c.bloqueEstado
+	b.PonerFallo("")
+	go func() {
+		ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancelar()
+		err := c.s.PonerEstado(ctx, presencia, texto, CaducaEn(plazo, time.Now()))
+		fyne.Do(func() {
+			if err != nil {
+				b.PonerFallo(c.t.T("account.presenceFailed", nil))
+			} else {
+				c.estadoFuera = false
+			}
+			if c.menu.Abierto() {
+				c.menu.Reemplazar(c.contenido()...)
+			}
+		})
+	}()
 }
 
 // AnchoDatosCuenta es lo que le queda al nombre y al correo dentro del menú: el ancho

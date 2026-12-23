@@ -189,6 +189,33 @@ export class StoragePq {
       key.identity.fill(0);
     }
   }
+  /** Los fragmentos en los que se guardó un registro grande; ninguno si cupo entero. */
+  async fragmentsOf(
+    content: Record<string, unknown>,
+    reference: MatrixReference,
+  ): Promise<MatrixReference[]> {
+    const packet = await this.packet(content);
+    if (!packet.found || !packet.envelope) throw new StorageRecordError();
+    if (packet.kind === 'record') return [];
+    if (packet.kind !== 'fragment-root') throw new StorageRecordError();
+    const key = await this.keys.key(packet.envelope.key_id);
+    let root: Root | undefined;
+    try {
+      root = await this.invoke<Root>('storage.fragment.root.open', {
+        room: reference.room_id,
+        identity: key.identity,
+        envelope: packet.envelope,
+      });
+      return root.references.map((fragment) => {
+        const ref = storageReference(fragment);
+        if (ref.room_id !== reference.room_id) throw new MatrixSecurityError('reference');
+        return ref;
+      });
+    } finally {
+      key.identity.fill(0);
+      root?.proof.fill(0);
+    }
+  }
   async open(
     content: Record<string, unknown>,
     reference: MatrixReference,

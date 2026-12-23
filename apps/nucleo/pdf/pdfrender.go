@@ -44,6 +44,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // maxSVGBytes acota el SVG resultante. Un PDF puede describir un millón de
@@ -51,9 +52,21 @@ import (
 // llena la memoria del servidor y la del navegador que la reciba.
 const maxSVGBytes = 24 << 20
 
-// maxProfundidadXObject corta la recursión de formularios que se incluyen entre
-// sí. La especificación lo prohíbe, un fichero corrupto no.
+// maxProfundidadXObject corta la recursión de patrones de mosaico y glifos
+// Type 3, que pueden incluirse entre sí aunque la especificación lo prohíba.
 const maxProfundidadXObject = 12
+
+// maxProfundidadFormulario es hasta dónde se siguen formularios metidos unos en
+// otros: 100, lo mismo que Poppler (medido con su binario: 100 niveles se
+// pintan, 101 no). Con 12, los 33 de `6-1-12-t08-pass-c.pdf` de veraPDF, una
+// prueba de los límites de PDF/A que sí se tiene que ver, salían en blanco. Un
+// formulario que se incluye a sí mismo se corta antes, en `formulario`.
+const maxProfundidadFormulario = 100
+
+// maxFormulariosPorPagina acota cuántos formularios se pintan en una página.
+// Sin él, cien niveles en los que cada uno pinta dos veces el siguiente son
+// 2¹⁰⁰ formularios: el tope de profundidad no frena un abanico.
+const maxFormulariosPorPagina = 1 << 17
 
 // OpcionesRender ajusta la salida del render.
 type OpcionesRender struct {
@@ -67,6 +80,14 @@ type OpcionesRender struct {
 	// SinAnotaciones omite las apariencias de /Annots. El editor las pinta él
 	// mismo en una capa aparte para poder moverlas.
 	SinAnotaciones bool
+	// Ver deja solo las que salen en el papel.
+	Ver QueSeImprime
+
+	// tintas, si no es nil, pinta esa tanda de planchas (SepararTintasPDF), y fuentes y
+	// mascaras son lo que las tandas comparten.
+	tintas   *pasadaDeTintas
+	fuentes  map[string]*fuentePDF
+	mascaras map[claveMascara]mascaraGuardada
 }
 
 func (o OpcionesRender) escala() float64 {
@@ -95,26 +116,19 @@ func escalaQueCabe(ancho, alto, escala float64) float64 {
 	return escala
 }
 
-// contenidoParaPintar es el contenido de la página para DIBUJARLA: un flujo que
-// no se puede decodificar (dañado, con un filtro que no existe) se salta y se
-// pinta el resto, que es lo que hacen Foxit y pdf.js. Solo para pintar: censurar
-// o editar sobre un contenido a medias sí sería peligroso, y siguen con
-// contenidoDePagina, que falla. Una bomba de descompresión sigue fallando.
+// contenidoParaPintar es el contenido de la página para DIBUJARLA o sacar su
+// texto: un flujo que no se puede decodificar (dañado, con un filtro que no
+// existe) se salta y se pinta el resto, que es lo que hacen Foxit y pdf.js, y
+// PDFium también con el texto. En bomb_giant.pdf de pdf.js, tras el flujo del
+// texto vienen tres en /JBIG2Decode, y la página daba un error en vez de
+// «GIANT JBIG2 BOMB». Solo para leer: censurar o editar sobre un contenido a
+// medias sí sería peligroso, y siguen con contenidoDePagina, que falla. Una
+// bomba de descompresión sigue fallando.
 func (d *PDFDoc) contenidoParaPintar(p PDFPagina) ([]byte, error) {
-	var flujos []*pdfStream
-	switch v := d.resolver(p.dict["Contents"]).(type) {
-	case *pdfStream:
-		flujos = append(flujos, v)
-	case pdfArray:
-		for _, e := range v {
-			if st, ok := d.resolver(e).(*pdfStream); ok {
-				flujos = append(flujos, st)
-			}
-		}
-	}
+	flujos := d.flujosDeContenido(p)
 	partes := make([][]byte, 0, len(flujos))
 	for _, st := range flujos {
-		b, err := d.datosDeFlujo(st)
+		b, err := d.datosParaPintar(st)
 		switch {
 		case errors.Is(err, errFlujoDemasiadoGrande):
 			return nil, err
@@ -125,7 +139,72 @@ func (d *PDFDoc) contenidoParaPintar(p PDFPagina) ([]byte, error) {
 		}
 		partes = append(partes, b)
 	}
+	if _, ok := d.resolver(p.dict["Contents"]).(pdfArray); ok {
+		// Con un array, PDFium pone el separador DETRÁS de cada flujo, también
+		// del último. Solo se nota tras una imagen en línea JPEG, que le hace
+		// perder los dos últimos bytes (bytesPerdidosTrasDCT): con el separador
+		// final, el último operador conserva uno de ellos.
+		var b bytes.Buffer
+		for _, parte := range partes {
+			b.Write(parte)
+			b.WriteByte('\n')
+		}
+		return b.Bytes(), nil
+	}
 	return bytes.Join(partes, []byte("\n")), nil
+}
+
+// flujosDeContenido son los que forman lo que pinta una página.
+func (d *PDFDoc) flujosDeContenido(p PDFPagina) (flujos []*pdfStream) {
+	switch v := d.resolver(p.dict["Contents"]).(type) {
+	case *pdfStream:
+		return []*pdfStream{v}
+	case pdfArray:
+		for _, e := range v {
+			if st, ok := d.resolver(e).(*pdfStream); ok {
+				flujos = append(flujos, st)
+			}
+		}
+	}
+	return flujos
+}
+
+// datosParaPintar es datosDeFlujo para un flujo de contenido que se va a
+// pintar (la página, un formulario, un glifo de tipo 3, un patrón). Si sus
+// filtros no lo decodifican pero los bytes ya son operadores en claro —un
+// /FlateDecode sobre un contenido sin comprimir, que dejan las herramientas
+// que descomprimen un PDF sin quitar el filtro—, se pinta con ellos, como
+// PDFium y Foxit: la página salía en blanco. Lo comprimido no pasa por texto:
+// casi dos tercios de sus bytes no son imprimibles.
+func (d *PDFDoc) datosParaPintar(st *pdfStream) ([]byte, error) {
+	datos, err := d.datosDeFlujo(st)
+	if err == nil || errors.Is(err, errFlujoDemasiadoGrande) {
+		return datos, err
+	}
+	crudo := st.Raw
+	if d.cripto != nil && !st.sinCifrar {
+		var errCifrado error
+		if crudo, errCifrado = d.cripto.descifrarFlujo(d, st); errCifrado != nil {
+			return nil, err
+		}
+	}
+	if !pareceContenidoEnClaro(crudo) {
+		return nil, err
+	}
+	return crudo, nil
+}
+
+// pareceContenidoEnClaro dice si al menos nueve de cada diez de los primeros
+// 4 KB son caracteres imprimibles o espacios.
+func pareceContenidoEnClaro(b []byte) bool {
+	b = b[:min(len(b), 4096)]
+	imprimibles := 0
+	for _, c := range b {
+		if c == '\t' || c == '\n' || c == '\r' || c == '\f' || c >= 0x20 && c < 0x7F {
+			imprimibles++
+		}
+	}
+	return len(b) > 0 && imprimibles*10 >= len(b)*9
 }
 
 // --- Matrices ----------------------------------------------------------------
@@ -156,8 +235,10 @@ func (m matriz) por(n matriz) matriz {
 }
 
 func (m matriz) svg() string {
-	return "matrix(" + num(m[0]) + " " + num(m[1]) + " " + num(m[2]) + " " +
-		num(m[3]) + " " + num(m[4]) + " " + num(m[5]) + ")"
+	// Los cuatro primeros escalan todo lo que va dentro: con tres decimales, una página
+	// que dibuja a 0,0123 se iba un 2 % de sitio.
+	return "matrix(" + numDecimales(m[0], 7) + " " + numDecimales(m[1], 7) + " " + numDecimales(m[2], 7) + " " +
+		numDecimales(m[3], 7) + " " + num(m[4]) + " " + num(m[5]) + ")"
 }
 
 // esIdentidad evita ensuciar la salida con transformaciones que no hacen nada,
@@ -167,11 +248,16 @@ func (m matriz) esIdentidad() bool { return m == identidad }
 // num formatea un número para SVG: sin notación exponencial, sin ceros de más y
 // con tres decimales, que a 72 ppp es una milésima de punto —muy por debajo de
 // lo que cualquier pantalla distingue— y recorta el SVG a la mitad.
-func num(v float64) string {
+func num(v float64) string { return numDecimales(v, 3) }
+
+func numDecimales(v float64, decimales int) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return "0"
 	}
-	s := strconv.FormatFloat(v, 'f', 3, 64)
+	s := strconv.FormatFloat(v, 'f', decimales, 64)
+	if !strings.Contains(s, ".") {
+		return s
+	}
 	s = strings.TrimRight(s, "0")
 	s = strings.TrimSuffix(s, ".")
 	// «-0» es válido en SVG pero ensucia la salida y hace que dos matrices
@@ -201,6 +287,11 @@ type estadoG struct {
 	alfaRelleno          float64
 	alfaTrazo            float64
 
+	// Si lo que se rellena o se traza deja ver las planchas que no toca (/op, /OP y /OPM).
+	// Solo cuenta al separar tintas.
+	sobreRelleno, sobreTrazo bool
+	modoOPM                  int64
+
 	grosor    float64
 	tapa      int
 	union     int
@@ -208,6 +299,12 @@ type estadoG struct {
 	guiones   string
 	faseGuion float64
 	mezcla    string
+	// mascara es la máscara suave vigente (/SMask del estado gráfico), ya
+	// calculada en píxeles de la página; solo en PNG (`pdfraster_mascara.go`).
+	mascara *image.Alpha
+	// transferencia es /TR o /TR2 ya en tablas; nil es la identidad. Solo en
+	// PNG (`pdfraster_transferencia.go`).
+	transferencia *tablaTransferencia
 
 	fuente       *fuentePDF
 	tamano       float64
@@ -245,19 +342,66 @@ type lienzo struct {
 	seq         int
 	prefijoIDs  string // documento+página: los recursos SVG inline tienen ámbito global
 	fuentes     map[string]*fuentePDF
-	caraCSS     map[string]bool // @font-face ya emitido, por id
-	ocgApagados map[int]bool    // objetos OCG en /OCProperties /D /OFF
+	letra       *letraDeSVG  // la de la página, si se pinta en SVG
+	grupos      []grupoSVG   // los <g> abiertos
+	mezclado    bool         // hay modos de fusión: la página va en su grupo
+	mapa        *bool        // hay algo que SVG no pinta igual (pedirMapa)
+	ocgApagados map[int]bool // objetos OCG en /OCProperties /D /OFF
 	prof        int
 	truncado    bool
+	// enCurso son los formularios que se están pintando ahora, para no volver a
+	// entrar en uno que se incluye a sí mismo; formularios cuenta los pintados
+	// en la página, compartido con los lienzos de los patrones.
+	enCurso     map[*pdfStream]bool
+	formularios *int
 
 	// r, si no es nil, es el mapa de bits de la salida `formato=png`. El SVG y el
 	// PNG salen del MISMO recorrido del flujo de contenido: aquí no hay un segundo
 	// intérprete, solo un destino más (ver `pdfraster.go`).
 	r *rasterizador
+	// mascaras guarda las máscaras suaves ya calculadas: un documento suele
+	// poner la misma muchas veces (`pdfraster_mascara.go`).
+	mascaras map[claveMascara]mascaraGuardada
+	// tintas es la tanda de planchas que se pinta, o nil (`pdftintas.go`).
+	tintas *pasadaDeTintas
+	// transferencias guarda las tablas de /TR ya construidas, por objeto.
+	transferencias map[string]*tablaTransferencia
+	// degradados guarda los sombreados de `sh` ya preparados, por objeto
+	// (`degradadoDeRecurso`).
+	degradados map[pdfRef]*degradadoRaster
 	// soloRaster ahorra el SVG cuando nadie lo va a leer: la cadena, la base64 de
 	// las tipografías y la de las imágenes no se usan en PNG, y construirlas
 	// sería trabajo tirado.
 	soloRaster bool
+
+	// imagenesHechas guarda las imágenes ya decodificadas de la página, por
+	// objeto, y pixelesGuardados cuánto ocupan (`imagenDecodificada`).
+	imagenesHechas   map[pdfRef]imagenGuardada
+	pixelesGuardados int
+
+	// recursosPagina son los del primer contenido que se ejecuta, el de la
+	// página: de ahí saca un formulario las categorías que no declara y una
+	// apariencia de anotación sus recursos si no trae /Resources
+	// (`recursosConHerencia`). Los lienzos de patrones y máscaras los copian.
+	recursosPagina pdfDict
+	// paginaVista: ya se han fijado, aunque fueran nil (una página sin
+	// /Resources). Así no los fija luego otro contenido de nivel 0.
+	paginaVista bool
+	// herencias guarda los recursos de un formulario ya completados con los de
+	// la página, por formulario.
+	herencias map[*pdfStream]pdfDict
+
+	// incrustadas, si no es nil, es que se está aplanando: lo que el lector
+	// dibuja por su cuenta con letras que WinAnsi no tiene se escribe con la
+	// Liberation incrustada, y aquí queda la letra de cada apariencia para que
+	// quien aplana escriba su subconjunto (letraParaRedibujar).
+	incrustadas map[*pdfStream]*letraAnot
+	// aplanarSinIncrustar es aplanar cuando no se ha podido escribir el
+	// subconjunto: todo va con la Helvetica sin incrustar, como antes de la
+	// Liberation, y nada con un nombre que el documento no declara.
+	aplanarSinIncrustar bool
+	// sinLetra es que al aplanar ha salido un texto que ni la Liberation sabe escribir.
+	sinLetra bool
 
 	// ultimaImagen es el mapa de bits que acaba de construir el camino de
 	// muestras, para que el rasterizador no tenga que codificar y volver a
@@ -268,10 +412,19 @@ type lienzo struct {
 	// la apunta con su colocación. Lo usa el OCR, que necesita saber DÓNDE está
 	// la imagen escaneada para traducir lo que reconozca a coordenadas del PDF.
 	recolectando bool
-	imagenes     []ImagenColocada
+	// conImagenes, al recolectar, descodifica cada imagen para mandarla al
+	// OCR. Solo lo pide ImagenesColocadas: el texto, la detección de campos y
+	// la edición no las miran, y descodificar la hoja escaneada de una página
+	// costaba lo mismo que pintarla.
+	conImagenes bool
+	imagenes    []ImagenColocada
 	// texto, si no es nil, recoge el texto que se muestra en vez de pintarlo. Es
 	// como extrae el texto `TextoDePagina`: con este intérprete y no con otro.
 	texto *recolectorTexto
+	// letras, si no es nil, anota dónde cae cada una (BuscarZonasPDF).
+	letras *[]letraColocada
+	// usos, las letras que se escriben con cada fuente (pdfrehacerfuente.go).
+	usos usosDeFuentes
 	// formas, si no es nil (y texto tampoco), aprende de lo que se pinta qué glifo
 	// lleva cada letra árabe en cada forma: es con lo que se escribe el árabe al
 	// editar (pdfeditarabe.go).
@@ -295,7 +448,7 @@ func (d *PDFDoc) prefijoRecursosSVG(pagina int) string {
 		huella := sha256.Sum256(d.buf)
 		d.huellaSVG = hex.EncodeToString(huella[:])
 	})
-	return "sypdf-" + d.huellaSVG + "-p" + strconv.Itoa(pagina+1) + "-"
+	return "sypdf-" + d.huellaSVG[:16] + "-p" + strconv.Itoa(pagina+1) + "-"
 }
 
 // esc escapa lo que va a texto o atributo XML.
@@ -341,19 +494,25 @@ func (d *PDFDoc) RenderizarPaginaSVG(i int, opts OpcionesRender) (string, error)
 	var out strings.Builder
 	fmt.Fprintf(&out,
 		`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" `+
-			`width="%s" height="%s" viewBox="0 0 %s %s" `+
+			`width="%s" height="%s" viewBox="0 0 %s %s" stroke-miterlimit="10" `+
 			// El fondo blanco es del PAPEL, no del visor: un PDF no declara fondo
 			// y sin esto una página se vería transparente sobre el tema oscuro.
 			// white-space:pre conserva secuencias de espacios dentro de HTML5 inline.
 			`style="background:#fff;white-space:pre">`+"\n",
 		num(p.Ancho*escala), num(p.Alto*escala), num(p.Ancho), num(p.Alto))
-	if l.defs.Len() > 0 {
-		out.WriteString("<defs>")
-		out.WriteString(l.defs.String())
-		out.WriteString("</defs>\n")
+	dibujo := l.sb.String()
+	if l.mezclado {
+		// Se funde con lo pintado, no con el papel, como en el PNG.
+		dibujo = `<g style="isolation:isolate">` + dibujo + "</g>"
 	}
-	out.WriteString(l.sb.String())
-	out.WriteString("</svg>")
+	pintada := false
+	if *l.quiereMapa() || l.truncado || len(dibujo) > maxSVGEnElDOM {
+		if mapa, err := d.paginaPintada(i, p, opts); err == nil {
+			dibujo, pintada = mapa, true
+			l.defs.Reset()
+		}
+	}
+	out.WriteString("<defs>" + l.letra.reglas(pintada) + l.defs.String() + "</defs>\n" + dibujo + d.capaDeSeleccion(p, l) + "</svg>")
 	return out.String(), nil
 }
 
@@ -372,19 +531,26 @@ func (d *PDFDoc) recorrerPagina(i int, opts OpcionesRender, r *rasterizador) (*l
 	}
 
 	l := &lienzo{
-		d: d, opts: opts, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{},
+		d: d, opts: opts, fuentes: map[string]*fuentePDF{},
 		ocgApagados: d.ocgApagados(), r: r, soloRaster: r != nil,
+	}
+	if opts.tintas != nil {
+		l.tintas, l.fuentes, l.mascaras, r.tintas = opts.tintas, opts.fuentes, opts.mascaras, opts.tintas
 	}
 	if !l.soloRaster {
 		// clipPath, patrones y gradientes se resuelven por ID en TODO el DOM,
 		// también si cada página llega como un SVG independiente. El índice
 		// local rec1/grad1 no puede referenciar un recurso de otra página.
 		l.prefijoIDs = d.prefijoRecursosSVG(i)
+		l.letra = nuevaLetraDeSVG(l.prefijoIDs)
 	}
 	base := matrizBase(p)
+	if r != nil {
+		base = r.estirarAlMapa(base)
+	}
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
 
-	l.ejecutar(contenido, recursos, estadoInicial(base))
+	l.ejecutar(contenido, recursos, l.estadoNuevo(base))
 	if !opts.SinAnotaciones {
 		l.anotacionesDePagina(p, base)
 	}
@@ -430,11 +596,12 @@ func (d *PDFDoc) RenderizarPaginaRGBA(i int, opts OpcionesRender) (*image.RGBA, 
 	if _, _, err := d.recorrerPagina(i, opts, r); err != nil {
 		return nil, err
 	}
+	r.sobrePapel()
 	return r.dst, nil
 }
 
 // matrizBase lleva del espacio de usuario del PDF (origen abajo-izquierda, Y
-// hacia arriba, desplazado por la esquina del MediaBox) al del SVG (origen
+// hacia arriba, desplazado por la esquina de la caja) al del SVG (origen
 // arriba-izquierda, Y hacia abajo), aplicando de paso /Rotate.
 //
 // Sin la rotación aquí, una página escaneada en horizontal se vería tumbada: el
@@ -457,22 +624,30 @@ func matrizBase(p PDFPagina) matriz {
 
 // ejecutar recorre un flujo de contenido. La notación de PDF es postfija: se
 // apilan operandos hasta dar con la palabra del operador, que los consume.
+// nuevaEjecucion prepara la lectura de un flujo de contenido con ese estado
+// gráfico de partida. La matriz de texto empieza en la identidad, como tras
+// BT: un texto que el flujo muestra sin BT lo pintan y lo extraen PDFium y
+// pdf.js (`issue18768_narrow_space_font.pdf`), y con la matriz a cero ni se
+// veía, ni salía en el texto, ni se podía editar.
+func (l *lienzo) nuevaEjecucion(recursos pdfDict, inicial estadoG) *ejecucion {
+	e := &ejecucion{l: l, recursos: recursos, estado: inicial, abiertosN: []int{0}, tm: identidad, tlm: identidad}
+	e.pila = append(e.pila, inicial)
+	return e
+}
+
 func (l *lienzo) ejecutar(contenido []byte, recursos pdfDict, inicial estadoG) {
 	l.ejecutarModo(contenido, recursos, inicial, false)
 }
 
 func (l *lienzo) ejecutarModo(contenido []byte, recursos pdfDict, inicial estadoG, ignorarColor bool) {
-	if l.prof > maxProfundidadXObject || l.truncado {
+	if l.prof > maxProfundidadFormulario || l.truncado {
 		return
 	}
-	e := &ejecucion{
-		l:            l,
-		recursos:     recursos,
-		estado:       inicial,
-		abiertosN:    []int{0},
-		ignorarColor: ignorarColor,
+	if l.prof == 0 && !l.paginaVista {
+		l.recursosPagina, l.paginaVista = recursos, true
 	}
-	e.pila = append(e.pila, inicial)
+	e := l.nuevaEjecucion(recursos, inicial)
+	e.ignorarColor = ignorarColor
 
 	lx := &pdfLexer{buf: contenido}
 	var operandos []pdfObj
@@ -536,6 +711,9 @@ type ejecucion struct {
 	marcasOmitidas int
 	marcasConTexto int
 	ocgOculto      int
+	// recortadoPorDCT: ya se han quitado los bytes del final que PDFium deja
+	// de ver tras una imagen en línea JPEG (bytesPerdidosTrasDCT).
+	recortadoPorDCT bool
 
 	// abiertosN[i] cuenta los <g> abiertos en el nivel i de la pila `q`. El
 	// recorte de PDF es parte del estado gráfico y se deshace con `Q`, mientras
@@ -548,11 +726,15 @@ type ejecucion struct {
 	// de escribir sería trabajo tirado (y un segundo sitio donde equivocarse).
 	cam       []segCam
 	hayCamino bool
-	curX      float64
-	curY      float64
-	iniX      float64
-	iniY      float64
-	recortePe int // 0 ninguno, 1 nonzero (W), 2 evenodd (W*)
+	// decimales son los que llevan las coordenadas de un camino con esa matriz (num).
+	decimales      int
+	topeCoordenada float64
+	ctmDeDecimales matriz
+	curX           float64
+	curY           float64
+	iniX           float64
+	iniY           float64
+	recortePe      int // 0 ninguno, 1 nonzero (W), 2 evenodd (W*)
 
 	// Estado de texto entre BT y ET.
 	tm, tlm      matriz
@@ -671,14 +853,14 @@ func (e *ejecucion) aplicar(op string, ops []pdfObj) {
 
 	// --- Color ---
 	case "CS":
-		if !e.ignorarColor {
-			e.estado.csTrazo = e.l.espacioPorNombre(nombre(1), e.recursos)
-			e.estado.trazo, e.estado.patTrazo = e.estado.csTrazo.inicial(), nil
+		if ec, ok := e.l.espacioDeCS(nombre(1), e.recursos); ok && !e.ignorarColor {
+			e.estado.trazo, e.estado.patTrazo = colorTrasCS(ec, e.estado.trazo, e.estado.patTrazo), nil
+			e.estado.csTrazo = ec
 		}
 	case "cs":
-		if !e.ignorarColor {
-			e.estado.csRelleno = e.l.espacioPorNombre(nombre(1), e.recursos)
-			e.estado.relleno, e.estado.patRelleno = e.estado.csRelleno.inicial(), nil
+		if ec, ok := e.l.espacioDeCS(nombre(1), e.recursos); ok && !e.ignorarColor {
+			e.estado.relleno, e.estado.patRelleno = colorTrasCS(ec, e.estado.relleno, e.estado.patRelleno), nil
+			e.estado.csRelleno = ec
 		}
 	case "SC", "SCN":
 		if !e.ignorarColor {
@@ -690,33 +872,27 @@ func (e *ejecucion) aplicar(op string, ops []pdfObj) {
 		}
 	case "G":
 		if !e.ignorarColor {
-			e.estado.csTrazo, e.estado.patTrazo = espacioGris, nil
-			e.estado.trazo = cssGris(n(1))
+			e.colorDirecto(true, espacioGris, n(1))
 		}
 	case "g":
 		if !e.ignorarColor {
-			e.estado.csRelleno, e.estado.patRelleno = espacioGris, nil
-			e.estado.relleno = cssGris(n(1))
+			e.colorDirecto(false, espacioGris, n(1))
 		}
 	case "RG":
-		if !e.ignorarColor {
-			e.estado.csTrazo, e.estado.patTrazo = espacioRGB, nil
-			e.estado.trazo = cssRGB(n(3), n(2), n(1))
+		if !e.ignorarColor && len(ops) == 3 {
+			e.colorDirecto(true, espacioRGB, n(3), n(2), n(1))
 		}
 	case "rg":
-		if !e.ignorarColor {
-			e.estado.csRelleno, e.estado.patRelleno = espacioRGB, nil
-			e.estado.relleno = cssRGB(n(3), n(2), n(1))
+		if !e.ignorarColor && len(ops) == 3 {
+			e.colorDirecto(false, espacioRGB, n(3), n(2), n(1))
 		}
 	case "K":
-		if !e.ignorarColor {
-			e.estado.csTrazo, e.estado.patTrazo = espacioCMYK, nil
-			e.estado.trazo = cssCMYK(n(4), n(3), n(2), n(1))
+		if !e.ignorarColor && len(ops) == 4 {
+			e.colorDirecto(true, espacioCMYK, n(4), n(3), n(2), n(1))
 		}
 	case "k":
-		if !e.ignorarColor {
-			e.estado.csRelleno, e.estado.patRelleno = espacioCMYK, nil
-			e.estado.relleno = cssCMYK(n(4), n(3), n(2), n(1))
+		if !e.ignorarColor && len(ops) == 4 {
+			e.colorDirecto(false, espacioCMYK, n(4), n(3), n(2), n(1))
 		}
 
 	// --- Sombreado ---
@@ -745,10 +921,12 @@ func (e *ejecucion) aplicar(op string, ops []pdfObj) {
 	case "Tr":
 		e.estado.modoRender = int(n(1))
 	case "Tf":
-		if len(ops) >= 2 {
-			e.estado.tamano = n(1)
-			e.estado.fuente = e.l.fuente(nombre(2), e.recursos)
-		}
+		// Como PDFium: el cuerpo es el último operando (0 si no es un número)
+		// y la fuente, el penúltimo; sin él, o con un nombre que los recursos
+		// no tienen, la de reserva. «11 Tf» pinta con la de reserva a cuerpo 11
+		// (`appearances-a-more3.pdf` de qpdf), y «/F1 Tf», a cuerpo 0, nada.
+		e.estado.tamano = n(1)
+		e.estado.fuente = e.l.fuente(nombre(2), e.recursos)
 	case "Td":
 		e.tlm = matriz{1, 0, 0, 1, n(2), n(1)}.por(e.tlm)
 		e.tm = e.tlm
@@ -830,38 +1008,52 @@ func (e *ejecucion) abrirMarcaTexto(op string, ops []pdfObj) {
 	}
 	m := marcaTexto{}
 	if op == "BDC" && len(ops) >= 2 {
-		raw := ops[len(ops)-1]
-		prop := e.l.d.resolver(raw)
-		if nombre, ok := prop.(pdfName); ok {
-			catalogo, _ := e.l.d.resolver(e.recursos["Properties"]).(pdfDict)
-			raw = catalogo[nombre]
-			prop = e.l.d.resolver(raw)
-		}
-		if ref, ok := raw.(pdfRef); ok && e.l.ocgApagados[ref.Num] {
+		raw, dict := e.l.d.propiedadesDeMarca(e.recursos, ops)
+		if e.l.ocOculto(raw) {
 			m.oculta = true
 			e.ocgOculto++
 		}
-		if dict, ok := prop.(pdfDict); ok {
-			if !m.oculta && e.l.ocmdApagado(dict) {
-				m.oculta = true
-				e.ocgOculto++
-			}
-			if texto, ok := e.l.d.resolver(dict["ActualText"]).(pdfString); ok && len(texto) <= maxTextoMarcadoBytes {
-				m.actual, m.presente = decodificarTextoPDF(texto), true
+		if dict != nil {
+			if s := e.l.d.textoActual(dict); s != "" {
 				e.marcasConTexto++
-				m.n = e.marcasConTexto
+				m.actual, m.presente, m.n = s, true, e.marcasConTexto
 			}
 		}
 	}
 	e.marcas = append(e.marcas, m)
 }
 
+// textoActual es lo que dice el /ActualText de una marca. Uno vacío no quita el texto que se
+// ve: se lee como si no estuviera, igual que PDFium.
+func (d *PDFDoc) textoActual(props pdfDict) string {
+	s, ok := d.resolver(props["ActualText"]).(pdfString)
+	if !ok || len(s) > maxTextoMarcadoBytes {
+		return ""
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && !unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, decodificarTextoPDF(s))
+}
+
 func (d *PDFDoc) ocgApagados() map[int]bool {
-	cat, _ := d.resolver(d.trailer["Root"]).(pdfDict)
-	ocp, _ := d.resolver(cat["OCProperties"]).(pdfDict)
-	def, _ := d.resolver(ocp["D"]).(pdfDict)
+	apagados, def := d.ocgApagadosDeBase()
 	if def == nil {
 		return nil
+	}
+	d.aplicarEstadoAutomatico(def, apagados)
+	return apagados
+}
+
+// ocgApagadosDeBase son los grupos que la configuración por defecto apaga con
+// /BaseState, /ON y /OFF, sin aplicar todavía su /AS; y esa configuración, o nil.
+func (d *PDFDoc) ocgApagadosDeBase() (map[int]bool, pdfDict) {
+	ocp := d.capas()
+	def, _ := d.resolver(ocp["D"]).(pdfDict)
+	if def == nil {
+		return nil, nil
 	}
 	apagados := map[int]bool{}
 	if base, _ := d.resolver(def["BaseState"]).(pdfName); base == "OFF" {
@@ -887,24 +1079,167 @@ func (d *PDFDoc) ocgApagados() map[int]bool {
 			}
 		}
 	}
-	return apagados
+	return apagados, def
 }
 
-func (l *lienzo) ocmdApagado(dict pdfDict) bool {
-	if len(l.ocgApagados) == 0 {
-		return false
-	}
-	switch v := dict["OCGs"].(type) {
-	case pdfRef:
-		return l.ocgApagados[v.Num]
-	case pdfArray:
-		for _, e := range v {
-			if ref, ok := e.(pdfRef); ok && l.ocgApagados[ref.Num] {
-				return true
+// aplicarEstadoAutomatico aplica el /AS de la configuración (§8.11.4.4): para
+// el evento /View con la categoría /View, cada grupo de su lista toma el
+// /ViewState de su /Usage, si lo declara. Así se abren los PDF de InDesign con
+// una capa «solo para imprimir» (marcas de corte, troqueles): Acrobat la
+// esconde en pantalla y aquí se veía. Sin /AS no se aplica nada, como dice la
+// norma y como hace Poppler; PDFium aplica /ViewState siempre.
+func (d *PDFDoc) aplicarEstadoAutomatico(def pdfDict, apagados map[int]bool) {
+	usos, _ := d.resolver(def["AS"]).(pdfArray)
+	for _, u := range usos {
+		uso, _ := d.resolver(u).(pdfDict)
+		if ev, _ := d.resolver(uso["Event"]).(pdfName); ev != "View" {
+			continue
+		}
+		categorias, _ := d.resolver(uso["Category"]).(pdfArray)
+		if !contieneNombre(d, categorias, "View") {
+			continue
+		}
+		grupos, _ := d.resolver(uso["OCGs"]).(pdfArray)
+		for _, g := range grupos {
+			ref, ok := g.(pdfRef)
+			if !ok {
+				continue
+			}
+			ocg, _ := d.resolver(ref).(pdfDict)
+			usage, _ := d.resolver(ocg["Usage"]).(pdfDict)
+			vista, _ := d.resolver(usage["View"]).(pdfDict)
+			switch estado, _ := d.resolver(vista["ViewState"]).(pdfName); estado {
+			case "OFF":
+				apagados[ref.Num] = true
+			case "ON":
+				delete(apagados, ref.Num)
 			}
 		}
 	}
+}
+
+func contieneNombre(d *PDFDoc, a pdfArray, nombre pdfName) bool {
+	for _, o := range a {
+		if n, _ := d.resolver(o).(pdfName); n == nombre {
+			return true
+		}
+	}
 	return false
+}
+
+// ocOculto dice si lo marcado con /OC está apagado en la configuración por
+// defecto (§8.11.2). /OC es un grupo (OCG) o un diccionario de pertenencia
+// (OCMD), que decide con /VE si lo trae y si no con /OCGs y su política /P. Vale
+// igual para un `BDC`, un XObject y una anotación. Sin /OCProperties en el
+// catálogo no hay contenido opcional y todo se ve.
+func (l *lienzo) ocOculto(oc pdfObj) bool {
+	if l.ocgApagados == nil || oc == nil {
+		return false
+	}
+	if ref, ok := oc.(pdfRef); ok && l.ocgApagados[ref.Num] {
+		return true
+	}
+	d, ok := l.d.resolver(oc).(pdfDict)
+	if !ok {
+		return false
+	}
+	if t, _ := l.d.resolver(d["Type"]).(pdfName); t != "OCMD" && d["OCGs"] == nil && d["VE"] == nil {
+		return false // un OCG encendido, o algo que no es contenido opcional
+	}
+	if ve, ok := l.d.resolver(d["VE"]).(pdfArray); ok {
+		if visible, valida := l.expresionDeVisibilidad(ve, 0); valida {
+			return !visible
+		}
+	}
+	grupos := l.gruposDeOCMD(d)
+	if len(grupos) == 0 {
+		return false // un OCMD sin grupos no oculta nada
+	}
+	encendidos := 0
+	for _, g := range grupos {
+		if !l.ocgApagados[g.Num] {
+			encendidos++
+		}
+	}
+	switch p, _ := l.d.resolver(d["P"]).(pdfName); p {
+	case "AllOn":
+		return encendidos < len(grupos)
+	case "AnyOff":
+		return encendidos == len(grupos)
+	case "AllOff":
+		return encendidos > 0
+	default: // AnyOn
+		return encendidos == 0
+	}
+}
+
+// gruposDeOCMD son los grupos de /OCGs, que puede ser uno solo o un array.
+func (l *lienzo) gruposDeOCMD(d pdfDict) []pdfRef {
+	var grupos []pdfRef
+	switch v := l.d.resolver(d["OCGs"]).(type) {
+	case pdfArray:
+		for _, g := range v {
+			if ref, ok := g.(pdfRef); ok {
+				grupos = append(grupos, ref)
+			}
+		}
+	case pdfDict:
+		if ref, ok := d["OCGs"].(pdfRef); ok {
+			grupos = append(grupos, ref)
+		}
+	}
+	return grupos
+}
+
+// expresionDeVisibilidad evalúa un /VE: [/And|/Or|/Not operando…], con grupos
+// o expresiones anidadas como operandos. El segundo valor dice si la expresión
+// es válida; si no lo es, el OCMD decide con /OCGs y /P.
+func (l *lienzo) expresionDeVisibilidad(ve pdfArray, prof int) (visible, valida bool) {
+	if prof > 16 || len(ve) < 2 {
+		return false, false
+	}
+	op, _ := l.d.resolver(ve[0]).(pdfName)
+	valores := make([]bool, 0, len(ve)-1)
+	for _, o := range ve[1:] {
+		switch v := l.d.resolver(o).(type) {
+		case pdfArray:
+			x, ok := l.expresionDeVisibilidad(v, prof+1)
+			if !ok {
+				return false, false
+			}
+			valores = append(valores, x)
+		case pdfDict:
+			ref, ok := o.(pdfRef)
+			if !ok {
+				return false, false
+			}
+			valores = append(valores, !l.ocgApagados[ref.Num])
+		default:
+			return false, false
+		}
+	}
+	switch op {
+	case "Not":
+		if len(valores) != 1 {
+			return false, false
+		}
+		return !valores[0], true
+	case "And":
+		for _, v := range valores {
+			if !v {
+				return false, true
+			}
+		}
+		return true, true
+	case "Or":
+		for _, v := range valores {
+			if v {
+				return true, true
+			}
+		}
+		return false, true
+	}
+	return false, false
 }
 
 func (e *ejecucion) textoDeLaMarca(texto string) string {
@@ -924,7 +1259,7 @@ func (e *ejecucion) textoDeLaMarca(texto string) string {
 // de LibreOffice en devanagari: una marca por grupo y varias cadenas dentro.
 func (e *ejecucion) marcaYaEmitida() bool {
 	m := e.marcaConTexto()
-	return m != nil && m.emitida && m.actual != ""
+	return m != nil && m.emitida
 }
 
 // marcaConTexto es la marca con /ActualText más interior, la que manda en el
@@ -956,10 +1291,28 @@ func ultimaCadena(ops []pdfObj) pdfString {
 
 // --- Caminos -----------------------------------------------------------------
 
-// apuntar guarda el operador para el rasterizador. No hace nada en el camino de
-// SVG, que es el que sigue mandando.
+// num escribe una coordenada de un camino con milésimas de punto en la PÁGINA: en un dibujo
+// hecho en el cuadrado unidad, tres decimales eran medio punto.
+func (e *ejecucion) num(v float64) string {
+	if e.ctmDeDecimales != e.estado.ctm || e.decimales == 0 {
+		m := e.estado.ctm
+		e.ctmDeDecimales = m
+		escala := max(math.Hypot(m[0], m[1]), math.Hypot(m[2], m[3]))
+		e.decimales, e.topeCoordenada = 3, limiteCoordenada
+		if escala > 0 && !math.IsInf(escala, 0) {
+			e.decimales = min(max(3+int(math.Ceil(math.Log10(escala))), 1), 7)
+			e.topeCoordenada = limiteCoordenada / escala
+		}
+	}
+	// Una coordenada de 3,4e38 —la mayor que cabe en un real— va al borde, como en el
+	// PNG: el navegador deja de pintar la figura entera.
+	return numDecimales(min(max(v, -e.topeCoordenada), e.topeCoordenada), e.decimales)
+}
+
+// apuntar guarda el operador para el rasterizador y para reconocer en el SVG los
+// rectángulos finos.
 func (e *ejecucion) apuntar(op byte, v ...float64) {
-	if e.l.r == nil {
+	if e.l.r == nil && e.l.letra == nil {
 		return
 	}
 	var s segCam
@@ -969,7 +1322,7 @@ func (e *ejecucion) apuntar(op byte, v ...float64) {
 }
 
 func (e *ejecucion) mover(x, y float64) {
-	e.camino.WriteString("M" + num(x) + " " + num(y))
+	e.camino.WriteString("M" + e.num(x) + " " + e.num(y))
 	e.apuntar('M', x, y)
 	e.curX, e.curY, e.iniX, e.iniY = x, y, x, y
 	e.hayCamino = true
@@ -986,7 +1339,7 @@ func (e *ejecucion) linea(x, y float64) {
 		// Se guarda como una caja de altura cero: quien la interpreta ya decide.
 		e.l.apuntarRect(e, e.curX, e.curY, x-e.curX, y-e.curY)
 	}
-	e.camino.WriteString("L" + num(x) + " " + num(y))
+	e.camino.WriteString("L" + e.num(x) + " " + e.num(y))
 	e.apuntar('L', x, y)
 	e.curX, e.curY = x, y
 }
@@ -995,8 +1348,8 @@ func (e *ejecucion) curva(x1, y1, x2, y2, x3, y3 float64) {
 	if !e.hayCamino {
 		e.mover(x1, y1)
 	}
-	e.camino.WriteString("C" + num(x1) + " " + num(y1) + " " + num(x2) + " " + num(y2) +
-		" " + num(x3) + " " + num(y3))
+	e.camino.WriteString("C" + e.num(x1) + " " + e.num(y1) + " " + e.num(x2) + " " + e.num(y2) +
+		" " + e.num(x3) + " " + e.num(y3))
 	e.apuntar('C', x1, y1, x2, y2, x3, y3)
 	e.curX, e.curY = x3, y3
 }
@@ -1010,8 +1363,8 @@ func (e *ejecucion) cerrarSubcamino() {
 }
 
 func (e *ejecucion) rectangulo(x, y, w, h float64) {
-	e.camino.WriteString("M" + num(x) + " " + num(y) +
-		"h" + num(w) + "v" + num(h) + "h" + num(-w) + "Z")
+	e.camino.WriteString("M" + e.num(x) + " " + e.num(y) +
+		"h" + e.num(w) + "v" + e.num(h) + "h" + e.num(-w) + "Z")
 	e.apuntar('M', x, y)
 	e.apuntar('L', x+w, y)
 	e.apuntar('L', x+w, y+h)
@@ -1060,28 +1413,57 @@ func (e *ejecucion) pintar(relleno, trazo, parImpar bool) {
 	pend := e.recortePe
 	e.recortePe = 0
 	if e.l.r != nil {
-		e.pintarRaster(hab, relleno, trazo, parImpar, pend)
-		e.cam = e.cam[:0]
+		libres, rellena, traza := e.dejaVerTrazado(relleno, trazo)
+		e.conMezcla(libres, func() { e.pintarRaster(hab, rellena, traza, parImpar, pend) })
 	}
+	cam := e.cam
+	e.cam = e.cam[:0]
 
-	if hab && (relleno || trazo) {
+	if hab && (relleno || trazo) && !e.l.soloRaster && (relleno || !e.trazoSinPintar(cam)) {
 		var b strings.Builder
-		b.WriteString(`<path d="` + dAttr + `"`)
-		if !e.estado.ctm.esIdentidad() {
-			b.WriteString(` transform="` + e.estado.ctm.svg() + `"`)
-		}
-		e.escribirRelleno(&b, relleno, parImpar)
-		e.escribirTrazo(&b, trazo)
-		if e.estado.mezcla != "" {
-			b.WriteString(` style="mix-blend-mode:` + e.estado.mezcla + `"`)
+		if d, grosor, ok := e.rectanguloFino(cam, relleno && !trazo); ok {
+			b.WriteString(`<path d="` + d + `" fill="none" stroke="` + e.estado.relleno + `" stroke-width="` + numDecimales(grosor, 4) +
+				`" class="` + e.l.claseDeTrazo(grosor, 1) + `" shape-rendering="crispEdges"`)
+			if e.estado.alfaRelleno < 1 {
+				b.WriteString(` stroke-opacity="` + num(e.estado.alfaRelleno) + `"`)
+			}
+		} else {
+			b.WriteString(`<path d="` + dAttr + `"`)
+			if !e.estado.ctm.esIdentidad() {
+				b.WriteString(` transform="` + e.estado.ctm.svg() + `"`)
+			}
+			e.escribirRellenoYTrazo(&b, relleno, trazo, parImpar)
 		}
 		b.WriteString("/>\n")
-		e.l.escribir(b.String())
+		e.l.conModo(e.estado.mezcla, func() { e.l.escribir(b.String()) })
 	}
 
 	if hab && pend != 0 {
 		e.aplicarRecorte(dAttr, pend == 2)
 	}
+}
+
+// escribirRellenoYTrazo pone el relleno y el trazo de un <path>. Si los dos son
+// translúcidos, el trazo no deja ver el relleno, sino lo de antes (§11.7.4.4;
+// rellenarYTrazar en el PNG). En SVG, `opacity` compone la figura entera de una
+// vez: con el trazo opaco dentro y el relleno a la proporción que le falta, sale
+// igual siempre que el relleno no sea más opaco que el trazo. Si lo es, la página va
+// pintada (pedirMapa).
+func (e *ejecucion) escribirRellenoYTrazo(b *strings.Builder, relleno, trazo, parImpar bool) {
+	aR, aT := e.estado.alfaRelleno, e.estado.alfaTrazo
+	if relleno && trazo && aT > 0 && aT < 1 && aR > aT {
+		e.l.pedirMapa()
+	}
+	if !relleno || !trazo || aT <= 0 || aT >= 1 || aR > aT {
+		e.escribirRelleno(b, relleno, parImpar)
+		e.escribirTrazo(b, trazo)
+		return
+	}
+	e.estado.alfaRelleno, e.estado.alfaTrazo = aR/aT, 1
+	e.escribirRelleno(b, relleno, parImpar)
+	e.escribirTrazo(b, trazo)
+	e.estado.alfaRelleno, e.estado.alfaTrazo = aR, aT
+	b.WriteString(` opacity="` + num(aT) + `"`)
 }
 
 func (e *ejecucion) escribirRelleno(b *strings.Builder, relleno, parImpar bool) {
@@ -1103,14 +1485,12 @@ func (e *ejecucion) escribirTrazo(b *strings.Builder, trazo bool) {
 		return
 	}
 	b.WriteString(` stroke="` + e.colorTrazoSVG(e.estado.ctm) + `"`)
-	if e.estado.grosor <= 0 {
-		// Grosor 0 en PDF es «la línea más fina que el dispositivo sepa pintar»
-		// (§8.4.3.2). Con un 0 literal, SVG no pinta NADA: la tabla se quedaría
-		// sin bordes. `non-scaling-stroke` da exactamente ese pelo de un píxel.
-		b.WriteString(` stroke-width="1" vector-effect="non-scaling-stroke"`)
-	} else {
-		b.WriteString(` stroke-width="` + num(e.estado.grosor) + `"`)
+	// Grosor 0 en PDF es «la línea más fina que el dispositivo sepa pintar» (§8.4.3.2),
+	// y una de menos de un píxel tampoco baja de él: la tabla se quedaría sin bordes.
+	if clase := e.l.claseDeTrazo(e.estado.grosor, math.Sqrt(math.Abs(e.estado.ctm[0]*e.estado.ctm[3]-e.estado.ctm[1]*e.estado.ctm[2]))); clase != "" {
+		b.WriteString(` class="` + clase + `"`)
 	}
+	b.WriteString(` stroke-width="` + numDecimales(max(e.estado.grosor, 0), 5) + `"`)
 	switch e.estado.tapa {
 	case 1:
 		b.WriteString(` stroke-linecap="round"`)
@@ -1176,14 +1556,14 @@ func (e *ejecucion) aplicarRecorte(dAttr string, parImpar bool) {
 func (e *ejecucion) abrirGrupo(etiqueta string) {
 	// El texto abierto tiene que cerrarse antes: un <g> dentro de <text> no vale.
 	e.cerrarTexto()
-	e.l.escribir(etiqueta)
+	e.l.abrirG(grupoSVG{etiqueta: etiqueta})
 	e.abiertosN[len(e.abiertosN)-1]++
 }
 
 func (e *ejecucion) cerrarNivel() {
 	e.cerrarTexto()
-	for i := 0; i < e.abiertosN[len(e.abiertosN)-1]; i++ {
-		e.l.escribir("</g>")
+	for range e.abiertosN[len(e.abiertosN)-1] {
+		e.l.cerrarG()
 	}
 	e.abiertosN = e.abiertosN[:len(e.abiertosN)-1]
 }
@@ -1237,6 +1617,38 @@ func (e *ejecucion) aplicarExtGState(nombre pdfName) {
 	if v, ok := egs["CA"]; ok {
 		e.estado.alfaTrazo = acotar01(comoReal(e.l.d.resolver(v)))
 	}
+	e.trazoDeExtGState(egs)
+	e.aplicarSobreimpresion(egs)
+	if v, ok := egs["BM"]; ok {
+		e.estado.mezcla = mezclaCSS(e.l.d.listaDeNombres(v))
+	}
+	if v, ok := egs["SMask"]; ok {
+		e.estado.mascara = e.mascaraSuave(v)
+		if _, hay := e.l.d.resolver(v).(pdfDict); hay {
+			e.l.pedirMapa()
+		}
+	}
+	// /TR2 manda sobre /TR si están los dos (§8.4.5).
+	if v, ok := egs["TR2"]; ok {
+		e.estado.transferencia = e.l.transferencia(v)
+	} else if v, ok := egs["TR"]; ok {
+		e.estado.transferencia = e.l.transferencia(v)
+	}
+	if e.estado.transferencia != nil {
+		e.l.pedirMapa()
+	}
+	if v, ok := egs["Font"]; ok {
+		if arr, ok := e.l.d.resolver(v).(pdfArray); ok && len(arr) >= 2 {
+			e.estado.tamano = comoReal(e.l.d.resolver(arr[1]))
+			if fd, ok := e.l.d.resolver(arr[0]).(pdfDict); ok {
+				e.estado.fuente = e.l.fuenteDeDict(fd, refClave(arr[0]))
+			}
+		}
+	}
+}
+
+// trazoDeExtGState aplica lo que un /ExtGState dice del trazo.
+func (e *ejecucion) trazoDeExtGState(egs pdfDict) {
 	if v, ok := egs["LW"]; ok {
 		e.estado.grosor = comoReal(e.l.d.resolver(v))
 	}
@@ -1246,8 +1658,8 @@ func (e *ejecucion) aplicarExtGState(nombre pdfName) {
 	if v, ok := egs["LJ"]; ok {
 		e.estado.union = int(comoReal(e.l.d.resolver(v)))
 	}
-	if v, ok := egs["BM"]; ok {
-		e.estado.mezcla = mezclaCSS(e.l.d.listaDeNombres(v))
+	if v, ok := egs["ML"]; ok {
+		e.estado.limite = comoReal(e.l.d.resolver(v))
 	}
 	if v, ok := egs["D"]; ok {
 		if arr, ok := e.l.d.resolver(v).(pdfArray); ok && len(arr) >= 1 {
@@ -1258,17 +1670,6 @@ func (e *ejecucion) aplicarExtGState(nombre pdfName) {
 			e.estado.guiones, e.estado.faseGuion = e.guionesCSS(pdfArray{arr[0], fase})
 		}
 	}
-	if v, ok := egs["Font"]; ok {
-		if arr, ok := e.l.d.resolver(v).(pdfArray); ok && len(arr) >= 2 {
-			e.estado.tamano = comoReal(e.l.d.resolver(arr[1]))
-			if fd, ok := e.l.d.resolver(arr[0]).(pdfDict); ok {
-				e.estado.fuente = e.l.fuenteDeDict(fd, refClave(arr[0]))
-			}
-		}
-	}
-	// /SMask define una máscara suave por luminosidad o alfa. Traducirla exige
-	// renderizar el grupo a parte y usarlo como <mask>; mientras no esté, se
-	// ignora en vez de tapar el contenido con un rectángulo.
 }
 
 // mezclaCSS traduce el modo de fusión de PDF al de CSS. Los nombres coinciden
@@ -1324,6 +1725,44 @@ func acotar01(v float64) float64 {
 	return v
 }
 
+// recursosConHerencia completa los recursos propios de un formulario con los
+// de la página, por categorías enteras: la que el formulario no declara
+// (/Font, /XObject, /ExtGState…) se busca en la página, y la que declara manda
+// entera aunque le falte el nombre, que entonces no se pinta. Es lo que hace
+// PDFium, medido en caja negra: form-xobjects-some-resources1 y 2 de qpdf
+// pintan su texto con la /F1 de la página, que el formulario no declara, y no
+// pintan las imágenes que el formulario usa sin poner en su /XObject. Aquí se
+// buscaba cada nombre fuera, como Poppler, y salían imágenes que PDFium no
+// pinta. Es la página y no quien llama: un formulario dentro de otro no ve
+// los recursos del de fuera (salvo si no trae /Resources, que hereda los suyos).
+func (l *lienzo) recursosConHerencia(st *pdfStream, propios pdfDict) pdfDict {
+	pagina := l.recursosPagina
+	if pagina == nil {
+		return propios
+	}
+	if r, ok := l.herencias[st]; ok {
+		return r
+	}
+	out, copiado := propios, false
+	for cat, v := range pagina {
+		if _, ok := l.d.resolver(propios[cat]).(pdfDict); ok {
+			continue
+		}
+		if !copiado {
+			out, copiado = make(pdfDict, len(propios)+len(pagina)), true
+			for k, w := range propios {
+				out[k] = w
+			}
+		}
+		out[cat] = v
+	}
+	if l.herencias == nil {
+		l.herencias = map[*pdfStream]pdfDict{}
+	}
+	l.herencias[st] = out
+	return out
+}
+
 // recursoDe busca un recurso por categoría y nombre en el diccionario vigente.
 func (e *ejecucion) recursoDe(categoria, nombre pdfName) pdfObj {
 	if e.recursos == nil {
@@ -1368,21 +1807,9 @@ func (e *ejecucion) mostrarArray(arr pdfArray) {
 	}
 }
 
-// mostrar pinta una cadena y adelanta la matriz de texto.
-func (e *ejecucion) mostrar(s pdfString) {
-	if len(s) == 0 || e.l.opts.SinTexto || e.ocgOculto > 0 {
-		return
-	}
-	f := e.estado.fuente
-	if f == nil {
-		f = fuenteDeReserva()
-	}
-	glifos := f.decodificar(s)
-
-	// El avance total se calcula ANTES de emitir para poder fijar `textLength`:
-	// es lo que hace que el texto caiga donde el PDF dice aunque el navegador
-	// use otra fuente. Sin él, una línea justificada se desmonta.
-	var avance, bajada float64
+// loQueAvanzan esas letras en la línea y, en vertical, hacia abajo. Es el avance del PDF, sea cual
+// sea la tipografía con que se pinte: dice dónde empieza lo que venga detrás.
+func (e *ejecucion) loQueAvanzan(f *fuentePDF, glifos []glifo) (avance, bajada float64) {
 	for _, g := range glifos {
 		a := g.ancho/1000*e.estado.tamano + e.estado.espCar
 		if g.esEspacioSimple {
@@ -1397,8 +1824,35 @@ func (e *ejecucion) mostrar(s pdfString) {
 			bajada += b
 		}
 	}
+	return avance, bajada
+}
+
+// mostrar pinta una cadena y adelanta la matriz de texto.
+func (e *ejecucion) mostrar(s pdfString) {
+	if len(s) == 0 || e.l.opts.SinTexto {
+		return
+	}
+	f := e.estado.fuente
+	if f == nil {
+		f = fuenteDeReserva()
+	}
+	glifos := f.decodificar(s)
+	avance, bajada := e.loQueAvanzan(f, glifos)
+
+	if e.ocgOculto > 0 {
+		// Lo de una capa apagada no se ve, pero lo que sigue en la línea no se corre.
+		if f.vertical {
+			avance = 0
+		}
+		e.tm = matriz{1, 0, 0, 1, avance, bajada}.por(e.tm)
+		return
+	}
 
 	if e.l.texto != nil {
+		e.l.usos.sumar(f, glifos)
+		if e.l.letras != nil {
+			e.apuntarLetras(f, glifos)
+		}
 		if f.vertical {
 			e.l.texto.anadir(e, glifos, 0, bajada)
 			e.tm = matriz{1, 0, 0, 1, 0, bajada}.por(e.tm)
@@ -1423,11 +1877,11 @@ func (e *ejecucion) mostrar(s pdfString) {
 		if e.estado.modoRender >= 4 && e.estado.modoRender <= 7 {
 			e.acumularRecorteTexto(f, glifos)
 		}
-		e.emitirTexto(f, glifos, avance)
+		e.emitirTexto(f, glifos)
 		if e.estado.modoRender != 7 {
 			// El PNG dibuja los CONTORNOS de los mismos glifos: es lo que un motor de
 			// SVG sin `<text>` no puede hacer y por lo que existe esta salida.
-			e.dibujarTexto(f, glifos)
+			e.conMezcla(e.dejaVerTexto(), func() { e.dibujarTexto(f, glifos) })
 		}
 	}
 	if f.vertical {
@@ -1437,128 +1891,15 @@ func (e *ejecucion) mostrar(s pdfString) {
 	e.tm = matriz{1, 0, 0, 1, avance, 0}.por(e.tm)
 }
 
-func (e *ejecucion) emitirTexto(f *fuentePDF, glifos []glifo, avance float64) {
-	var texto strings.Builder
-	for _, g := range glifos {
-		texto.WriteString(g.texto)
+func (e *ejecucion) emitirTexto(f *fuentePDF, glifos []glifo) {
+	// Fuera del SVG de una página, el `<text>` no lo lee nadie, y montarlo, números
+	// incluidos, era la sexta parte de pintar una página de texto en PNG. Sus efectos
+	// (la marca /ActualText ya emitida, los patrones del SVG) solo cuentan en él.
+	if e.l.soloRaster || e.l.letra == nil {
+		return
 	}
-	t := texto.String()
-	if strings.TrimSpace(t) == "" && e.estado.modoRender != 3 && !tieneGlifoSimbolicoVisible(f, glifos) {
-		return // solo espacios: no aporta píxeles y ensucia la selección
-	}
-
-	trm := matriz{e.estado.escalaH, 0, 0, 1, 0, e.estado.subida}.
-		por(e.tm).por(e.estado.ctm)
-	elemM := matriz{1, 0, 0, -1, 0, 0}.por(trm)
-
-	var b strings.Builder
-	b.WriteString(`<text transform="` + trm.svg() + ` scale(1,-1)" xml:space="preserve"`)
-	b.WriteString(` font-family="` + escaparXML(f.familia) + `" font-size="` + num(e.estado.tamano) + `"`)
-	if f.negrita {
-		b.WriteString(` font-weight="bold"`)
-	}
-	if f.italica {
-		b.WriteString(` font-style="italic"`)
-	}
-	// El avance manda sobre la métrica de la fuente que use el navegador: si el
-	// PDF dice que la cadena mide 87,4 puntos, mide 87,4 aunque la fuente
-	// sustituta sea otra. `spacingAndGlyphs` reparte la diferencia en el espacio
-	// entre letras Y en su anchura, que es lo que menos se nota.
-	if avance > 0 && len(glifos) > 1 {
-		b.WriteString(` textLength="` + num(avance/e.estado.escalaH) + `" lengthAdjust="spacingAndGlyphs"`)
-	}
-	switch {
-	case f.cmapVisual || (!f.dosBytes && f.necesitaCapaVisualSimple(glifos)):
-		e.emitirTextoPorCodigo(&b, glifos, elemM)
-		t = e.textoDeLaMarca(t)
-		// La capa Unicode sigue seleccionándose y copiándose como antes. Los
-		// códigos privados solo eligen el contorno y nunca entran en la selección.
-		b.WriteString(` fill="#000000" fill-opacity="0"`)
-	case f.dosBytes && f.necesitaCapaVisualCompuesta(glifos):
-		e.emitirTextoPorGID(&b, f, glifos, elemM)
-		t = e.textoDeLaMarca(t)
-		b.WriteString(` fill="#000000" fill-opacity="0"`)
-	default:
-		e.pintarTexto(&b, elemM)
-	}
-	b.WriteString(">" + escaparXML(t) + "</text>\n")
-	e.l.escribir(b.String())
-}
-
-// emitirTextoPorGID dibuja los glifos de una fuente compuesta por su índice de
-// glifo privado (`runaVisualGID`) cuando `/ToUnicode` falta, descompone una
-// ligadura o comparte carácter entre dos glifos distintos.
-func (e *ejecucion) emitirTextoPorGID(base *strings.Builder, f *fuentePDF, glifos []glifo, elemM matriz) {
-	var b, texto strings.Builder
-	b.WriteString(base.String())
-	b.WriteString(` aria-hidden="true" style="-webkit-user-select:none;user-select:none;pointer-events:none"`)
-	e.pintarTexto(&b, elemM)
-	for _, g := range glifos {
-		if gid, ok := f.gidDeCID(g.codigo); ok && gid != 0 {
-			texto.WriteRune(runaVisualGID(gid))
-		} else {
-			texto.WriteRune(' ')
-		}
-	}
-	b.WriteString(">" + escaparXML(texto.String()) + "</text>\n")
-	e.l.escribir(b.String())
-}
-
-// emitirTextoPorCodigo evita colisiones de Unicode en ligaduras sin ToUnicode.
-// El dibujo va por el código original, igual que PNG; su texto lógico se emite
-// después en la capa seleccionable. Word usa ActualText para ligaduras como «ti»
-// cuyo contorno no tiene un punto Unicode propio.
-func (e *ejecucion) emitirTextoPorCodigo(base *strings.Builder, glifos []glifo, elemM matriz) {
-	var b, texto strings.Builder
-	b.WriteString(base.String())
-	b.WriteString(` aria-hidden="true" style="-webkit-user-select:none;user-select:none;pointer-events:none"`)
-	e.pintarTexto(&b, elemM)
-	for _, g := range glifos {
-		texto.WriteRune(0xE000 + rune(g.codigo&0xFF))
-	}
-	b.WriteString(">" + texto.String() + "</text>\n")
-	e.l.escribir(b.String())
-}
-
-func tieneGlifoSimbolicoVisible(f *fuentePDF, glifos []glifo) bool {
-	if !f.cmapVisual || f.dosBytes {
-		return false
-	}
-	for _, g := range glifos {
-		if f.simpleGid[byte(g.codigo&0xFF)] != 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// pintarTexto aplica el modo de render del texto (§9.3.6).
-func (e *ejecucion) pintarTexto(b *strings.Builder, elemM matriz) {
-	switch e.estado.modoRender {
-	case 1, 5: // solo contorno
-		b.WriteString(` fill="none" stroke="` + e.colorTrazoSVG(elemM) + `" stroke-width="` + num(e.estado.grosor) + `"`)
-		if e.estado.alfaTrazo < 1 {
-			b.WriteString(` stroke-opacity="` + num(e.estado.alfaTrazo) + `"`)
-		}
-	case 2, 6: // relleno y contorno
-		b.WriteString(` fill="` + e.colorRellenoSVG(elemM) + `" stroke="` + e.colorTrazoSVG(elemM) + `" stroke-width="` + num(e.estado.grosor) + `"`)
-		if e.estado.alfaRelleno < 1 {
-			b.WriteString(` fill-opacity="` + num(e.estado.alfaRelleno) + `"`)
-		}
-		if e.estado.alfaTrazo < 1 {
-			b.WriteString(` stroke-opacity="` + num(e.estado.alfaTrazo) + `"`)
-		}
-	case 3, 7:
-		// Invisible. Es la capa de texto de un PDF escaneado con OCR (3) o el
-		// texto que solo recorta (7): se emite transparente en vez de omitirlo,
-		// porque `fill-opacity:0` sigue siendo seleccionable y buscable.
-		b.WriteString(` fill="#000000" fill-opacity="0"`)
-	default:
-		b.WriteString(` fill="` + e.colorRellenoSVG(elemM) + `"`)
-		if e.estado.alfaRelleno < 1 {
-			b.WriteString(` fill-opacity="` + num(e.estado.alfaRelleno) + `"`)
-		}
-	}
+	trm := matriz{e.estado.escalaH, 0, 0, 1, 0, e.estado.subida}.por(e.tm).por(e.estado.ctm)
+	e.emitirGlifos(f, glifos, trm)
 }
 
 func (e *ejecucion) cerrarTexto() {
@@ -1579,11 +1920,18 @@ func (e *ejecucion) hacer(nombre pdfName) {
 	if !ok {
 		return
 	}
+	// Una imagen o un formulario con /OC de un grupo apagado no se pinta
+	// (§8.11.3.3): es como Illustrator guarda las capas ocultas.
+	if e.l.ocOculto(st.Dict["OC"]) {
+		return
+	}
 	sub, _ := e.l.d.resolver(st.Dict["Subtype"]).(pdfName)
 	switch sub {
 	case "Image":
 		if e.l.recolectando {
-			e.l.apuntarImagen(e, st, string(nombre))
+			if e.l.conImagenes {
+				e.l.apuntarImagen(e, st, string(nombre))
+			}
 			return
 		}
 		e.l.dibujarImagen(e, st)
@@ -1592,11 +1940,30 @@ func (e *ejecucion) hacer(nombre pdfName) {
 	}
 }
 
+// cuentaDeFormularios es el contador de formularios de la página, que los
+// lienzos de patrón heredan para que pintar una celda no lo ponga a cero.
+func (l *lienzo) cuentaDeFormularios() *int {
+	if l.formularios == nil {
+		l.formularios = new(int)
+	}
+	return l.formularios
+}
+
+// contarFormulario apunta un formulario más y dice si aún cabe en la página.
+func (l *lienzo) contarFormulario() bool {
+	n := l.cuentaDeFormularios()
+	*n++
+	return *n <= maxFormulariosPorPagina
+}
+
 // formulario ejecuta un XObject de formulario: su propio flujo de contenido con
 // su /Matrix, su /BBox de recorte y sus recursos. Es lo que usan las apariencias
 // de anotación, los sellos y casi todo lo que se repite en un documento.
 func (e *ejecucion) formulario(st *pdfStream) {
-	contenido, err := e.l.d.datosDeFlujo(st)
+	if e.l.enCurso[st] || !e.l.contarFormulario() {
+		return
+	}
+	contenido, err := e.l.d.datosParaPintar(st)
 	if err != nil {
 		return
 	}
@@ -1612,8 +1979,12 @@ func (e *ejecucion) formulario(st *pdfStream) {
 	recursos, _ := e.l.d.resolver(st.Dict["Resources"]).(pdfDict)
 	if recursos == nil {
 		recursos = e.recursos // heredar: un formulario sin /Resources usa los de fuera
+	} else {
+		recursos = e.l.recursosConHerencia(st, recursos)
 	}
 
+	grupo, _ := e.l.d.resolver(st.Dict["Group"]).(pdfDict)
+	tipoDeGrupo, _ := e.l.d.resolver(grupo["S"]).(pdfName)
 	cierres := 0
 	if caja, ok := e.l.d.resolver(st.Dict["BBox"]).(pdfArray); ok && len(caja) >= 4 {
 		var v [4]float64
@@ -1623,22 +1994,47 @@ func (e *ejecucion) formulario(st *pdfStream) {
 		if e.l.r != nil {
 			sub.recorte = e.l.r.recorteDeCaja(v, sub.ctm, sub.recorte)
 		}
+		if tipoDeGrupo == "Transparency" && e.tapadoEntero(sub.recorte) {
+			return
+		}
 		id := e.l.id("rec")
 		e.l.defsEscribir(`<clipPath id="` + id + `"><path d="M` +
 			num(math.Min(v[0], v[2])) + " " + num(math.Min(v[1], v[3])) +
 			"h" + num(math.Abs(v[2]-v[0])) + "v" + num(math.Abs(v[3]-v[1])) +
 			"h" + num(-math.Abs(v[2]-v[0])) + `Z" transform="` + sub.ctm.svg() + `"/></clipPath>`)
 		e.cerrarTexto()
-		e.l.escribir(`<g clip-path="url(#` + id + `)">`)
+		e.l.abrirG(grupoSVG{etiqueta: `<g clip-path="url(#` + id + `)">`})
 		cierres++
 	}
 
-	e.l.prof++
-	e.l.ejecutar(contenido, recursos, sub)
-	e.l.prof--
+	// Un grupo de transparencia se compone entero (`pdfraster_mezcla.go`). El
+	// cierre va en un defer porque deja el pintado donde estaba: si el
+	// contenido entrara en pánico, la página seguiría pintándose en la capa.
+	var cerrarGrupo func()
+	if tipoDeGrupo == "Transparency" {
+		aislado, _ := e.l.d.resolver(grupo["I"]).(bool)
+		exclusion, _ := e.l.d.resolver(grupo["K"]).(bool)
+		cerrarGrupo = e.abrirGrupoTransparencia(&sub, aislado, exclusion)
+	}
 
-	for i := 0; i < cierres; i++ {
-		e.l.escribir("</g>")
+	func() {
+		if cerrarGrupo != nil {
+			defer cerrarGrupo()
+		}
+		if e.l.enCurso == nil {
+			e.l.enCurso = map[*pdfStream]bool{}
+		}
+		e.l.prof++
+		e.l.enCurso[st] = true
+		defer func() {
+			e.l.prof--
+			delete(e.l.enCurso, st)
+		}()
+		e.l.ejecutar(contenido, recursos, sub)
+	}()
+
+	for range cierres {
+		e.l.cerrarG()
 	}
 }
 
@@ -1656,74 +2052,425 @@ func (l *lienzo) anotacionesDePagina(p PDFPagina, base matriz) {
 		if !ok {
 			continue
 		}
-		if l.anotacionOculta(ad) {
+		if tipo, _ := l.d.resolver(ad["Subtype"]).(pdfName); l.anotacionOculta(ad) || !l.opts.Ver.sale(tipo) {
 			continue
 		}
-		ap := l.aparienciaNormal(ad)
-		if redibujar || ap == nil {
-			if nueva := l.aparienciaRegenerada(ad); nueva != nil {
-				ap = nueva
-			}
+		if ap, rect, ok := l.aparienciaVisible(ad, redibujar, true); ok {
+			l.dibujarApariencia(ap, rect, l.giroSinRotar(ad, rect, p.Rotacion).por(base))
 		}
-		if ap == nil {
-			ap = l.aparienciaDeTextoLibre(ad)
+	}
+}
+
+// aparienciaVisible es lo que el lector enseña de una anotación y dónde: su /AP,
+// la que se redibuja desde el valor del campo (con /NeedAppearances, que llega
+// como `redibujar`, o porque no trae), la de un enlace o la que se sintetiza.
+// Las casillas y los botones de opción de un formulario van aparte
+// (aparienciaDeCasilla), y solo ellas miran enPantalla: el aviso de PDFium
+// cuando no tienen ninguna se pinta, pero no se aplana.
+// La usan el pintado y el aplanado: lo que queda fundido en la página tiene que
+// ser lo que se estaba viendo.
+func (l *lienzo) aparienciaVisible(ad pdfDict, redibujar, enPantalla bool) (*pdfStream, [4]float64, bool) {
+	if radio, ok := l.casillaDeFormulario(ad); ok {
+		return l.aparienciaDeCasilla(ad, radio, enPantalla)
+	}
+	ap := l.aparienciaNormal(ad)
+	if redibujar || ap == nil {
+		if nueva := l.aparienciaRegenerada(ad); nueva != nil {
+			ap = nueva
 		}
-		if ap == nil {
-			continue
+	}
+	if ap == nil {
+		ap = l.aparienciaDeEnlace(ad)
+	}
+	if ap == nil {
+		return l.aparienciaSintetica(ad)
+	}
+	rect, ok := l.rectangulo(ad["Rect"])
+	return ap, rect, ok
+}
+
+// giroSinRotar mantiene derecha una anotación con la marca NoRotate (bit 5 de
+// /F) en una página con /Rotate. El §12.5.3 la quiere derecha gire como gire la
+// página, con la esquina superior izquierda de /Rect fija en su sitio: es
+// girarla al revés que la página alrededor de esa esquina. Sin esto, la nota de
+// una página apaisada salía tumbada y fuera de donde la dejó su autor
+// (bug2082236.pdf de pdf.js). En una página sin girar, o sin la marca, no hace
+// nada.
+func (l *lienzo) giroSinRotar(ad pdfDict, rect [4]float64, rotacion int) matriz {
+	const noRotate = 1 << 4
+	f, _ := comoEntero(l.d.resolver(ad["F"]))
+	var cos, sen float64
+	switch rotacion {
+	case 90:
+		sen = 1
+	case 180:
+		cos = -1
+	case 270:
+		sen = -1
+	default:
+		return identidad
+	}
+	if f&noRotate == 0 {
+		return identidad
+	}
+	// Giro de «rotacion» grados en sentido antihorario (el de /Rotate es el
+	// horario) alrededor de la esquina superior izquierda.
+	px, py := rect[0], rect[3]
+	return matriz{cos, sen, -sen, cos, px - (cos*px - sen*py), py - (sen*px + cos*py)}
+}
+
+// aparienciaSintetica dibuja lo que una anotación sin /AP enseña igualmente en
+// cualquier lector: el texto de un /FreeText, el sello de un /Stamp y el marcado
+// (formas, líneas, tinta, resaltados, notas). Devuelve también dónde colocarla, que para el marcado es
+// su propia caja y no /Rect: muchos ficheros traen un /Rect que no cubre lo que
+// dibuja la anotación. La usan el pintado y el aplanado, para que lo que queda
+// fundido en la página sea lo mismo que se veía.
+func (l *lienzo) aparienciaSintetica(ad pdfDict) (*pdfStream, [4]float64, bool) {
+	if ad["IRT"] != nil && l.d.resolver(ad["RT"]) != pdfName("Group") {
+		// Una respuesta se lee en su hilo y no se enseña por su cuenta (tabla 170): cada una
+		// ponía el icono de una nota encima de lo comentado.
+		return nil, [4]float64{}, false
+	}
+	for _, sintetizar := range []func(pdfDict) *pdfStream{l.aparienciaDeTextoLibre, l.aparienciaDeSello} {
+		if ap := sintetizar(ad); ap != nil {
+			rect, ok := l.rectangulo(ad["Rect"])
+			return ap, rect, ok
 		}
-		rect, ok := l.rectangulo(ad["Rect"])
+	}
+	return l.aparienciaDeMarcado(ad)
+}
+
+// dibujarComentario le pone a `dict` la apariencia que sale de `ad`, su diccionario en
+// `fuente`: la misma con la que se pinta una anotación sin /AP, escrita en el fichero para
+// que la vea cualquier lector.
+func (e *PDFEnsamblador) dibujarComentario(fuente *PDFDoc, ad, dict pdfDict, giro int) bool {
+	l := &lienzo{d: fuente}
+	letra := nuevaLetraAnot()
+	if ad["Subtype"] == pdfName("FreeText") && !letra.escribe(fuente.loQueDice(ad)) {
+		return false // en chino o en árabe saldrían cuadros: que lo dibuje el lector
+	}
+	conLetra := func(string) *letraAnot { return letra }
+	for _, dibujo := range []func(pdfDict, func(string) *letraAnot, int) (dibujoAnot, bool){l.dibujoDeTextoLibre, l.dibujoDeSello, l.dibujoDeMarcado} {
+		dib, ok := dibujo(ad, conLetra, giro)
 		if !ok {
 			continue
 		}
-		l.dibujarApariencia(ap, rect, base)
+		if dib.recursos == nil {
+			dib.recursos = pdfDict{}
+		}
+		if !letra.sub.Vacio() && !e.escribirLetra(letra, dib.recursos) {
+			return false // sin letra no hay dibujo: que lo dibuje el lector
+		}
+		dib.recursos["ColorSpace"] = pdfDict{"DefaultRGB": calRGBDefecto()}
+		if r, ok := l.rectangulo(ad["Rect"]); dib.matriz == nil {
+			// La apariencia se estira hasta /Rect: los dos tienen que ser la misma caja.
+			if ok && r[2] > r[0] && r[3] > r[1] {
+				dib.caja = unirCajas(dib.caja, r)
+			}
+			dict["Rect"] = rectPDF(dib.caja)
+		}
+		e.escribirApariencia(Anotacion{Rect: dib.caja, matriz: dib.matriz}, dict, dib.datos, dib.recursos)
+		return true
 	}
+	return false
 }
 
 // aparienciaDeTextoLibre dibuja un /FreeText que no trae /AP: el texto de
 // /Contents con el tamaño y el color de su /DA, que es lo que hace un lector
 // (Poppler incluido). pypdf y otros generadores las escriben así, y antes no se
-// veían ni salían en el texto de la página.
+// veían ni salían en el texto de la página. Como en Poppler y PDFium, el cuadro
+// lleva de fondo el color de /C y el borde de /BS o /Border —1 pt si no dicen
+// nada— en el color del texto de /DA, que es donde Acrobat guarda el del borde;
+// y todo, con la opacidad de /CA.
+//
+// Uno con línea de llamada (/CL) la dibuja con su punta (/LE), y el cuadro es lo que
+// deja /RD.
 func (l *lienzo) aparienciaDeTextoLibre(ad pdfDict) *pdfStream {
-	if sub, _ := l.d.resolver(ad["Subtype"]).(pdfName); sub != "FreeText" {
+	return l.aparienciaDeDibujo(l.dibujoDeTextoLibre(ad, l.letraParaRedibujar, 0))
+}
+
+// dibujoAnot es lo que dibuja el lector de una anotación con texto y su caja.
+type dibujoAnot struct {
+	datos    []byte
+	recursos pdfDict
+	caja     [4]float64
+	matriz   pdfArray // la que endereza la caja en una página girada; nil sin giro
+	letra    *letraAnot
+}
+
+func (l *lienzo) aparienciaDeDibujo(d dibujoAnot, ok bool) *pdfStream {
+	if !ok {
 		return nil
+	}
+	dict := pdfDict{"Type": pdfName("XObject"), "Subtype": pdfName("Form"), "BBox": rectPDF(d.caja)}
+	if d.recursos != nil {
+		dict["Resources"] = d.recursos
+	}
+	return l.conLetra(&pdfStream{Dict: dict, Raw: d.datos, sinCifrar: true}, d.letra)
+}
+
+func (l *lienzo) dibujoDeTextoLibre(ad pdfDict, letra func(string) *letraAnot, giro int) (dibujoAnot, bool) {
+	if sub, _ := l.d.resolver(ad["Subtype"]).(pdfName); sub != "FreeText" {
+		return dibujoAnot{}, false
 	}
 	contenido, _ := l.d.resolver(ad["Contents"]).(pdfString)
 	rect, ok := l.rectangulo(ad["Rect"])
 	if !ok || len(contenido) == 0 {
-		return nil
+		return dibujoAnot{}, false
 	}
 	da, _ := l.d.resolver(ad["DA"]).(pdfString)
 	tam, color := interpretarDA(string(da))
 	if tam <= 0 {
 		tam = 12
 	}
-	a := Anotacion{Tipo: AnotTextoLibre, Rect: rect, Texto: decodificarTextoPDF(contenido), Color: color, Opacidad: 1, Tamano: tam}
-	datos, recursos := a.apariencia()
-	if datos == nil {
-		return nil
+	texto := decodificarTextoPDF(contenido)
+	tinta := numPDF(color[0]) + " " + numPDF(color[1]) + " " + numPDF(color[2])
+	tam, color = l.estiloDelTextoRico(ad, tam, color)
+	dib := dibujoAnot{caja: rect, letra: letra(texto)}
+	cuadro, llamada, enderezar := rect, "", ""
+	if cl := l.reales(ad["CL"]); len(cl) >= 4 {
+		cuadro, llamada = l.lineaDeLlamada(ad, cl, rect, tinta)
+		if giro != 0 {
+			// La línea va donde señala; el cuadro, derecho como se ve.
+			derecha, giros := cajaDerecha(cuadro, giro)
+			var m matriz
+			for i := range m {
+				m[i], _ = giros[i].(float64)
+			}
+			m[4], m[5] = m[4]+cuadro[0], m[5]+cuadro[1]
+			cuadro, enderezar = derecha, "q "+matrizCM(m)+"\n"
+			llamada = "\nQ\n" + llamada
+		}
+	} else if giro != 0 {
+		dib.caja, dib.matriz = cajaDerecha(rect, giro)
+		cuadro = dib.caja
 	}
-	dict := pdfDict{"Type": pdfName("XObject"), "Subtype": pdfName("Form"), "BBox": rectPDF(rect)}
-	if recursos != nil {
-		dict["Resources"] = recursos
+	a := Anotacion{
+		Tipo: AnotTextoLibre, Rect: cuadro, Texto: texto, Color: color,
+		Opacidad: l.opacidadDeAnotacion(ad), Tamano: tam, letra: dib.letra, ajena: !esTextoLibrePropio(string(da)),
 	}
-	return &pdfStream{Dict: dict, Raw: datos, sinCifrar: true}
+	if !a.ajena && ad["BS"] == nil {
+		// Los de antes llevaban en /C el color de la letra y no decían que van sin borde.
+		ad = copiaLlana(ad)
+		delete(ad, "C")
+		ad["BS"] = pdfDict{"W": int64(0)}
+	}
+	if q, ok := comoEntero(l.d.resolver(ad["Q"])); ok && q >= 0 && q <= 2 {
+		a.alineacion = int(q)
+	}
+	if fondo, ok := rgbDeMK(l.d.resolver(ad["C"])); ok {
+		a.ColorInterior = &fondo
+	}
+	if dib.datos, dib.recursos = a.apariencia(); dib.datos == nil {
+		return dib, false
+	}
+	dib.datos = append([]byte(enderezar), append(append(dib.datos, l.recuadroDeBorde(ad, cuadro, tinta)...), llamada...)...)
+	return dib, true
 }
 
-// anotacionOculta respeta /F: el bit 2 es «oculta» y el 6 «no imprimir, sí
-// mostrar». Se salta la oculta, que es como un campo condicional se apaga.
-func (l *lienzo) anotacionOculta(ad pdfDict) bool {
-	f, ok := comoEntero(l.d.resolver(ad["F"]))
-	if !ok {
-		return false
+// esTextoLibrePropio dice si lo escribió la casa, por la letra de su /DA.
+func esTextoLibrePropio(da string) bool { return strings.Contains(da, "/SytueAnotF ") }
+
+// estiloDelTextoRico es el tamaño y el color con el que empieza el texto con formato (/RC,
+// sobre los de /DS), o los que se le dan si no lo trae. Acrobat y Foxit escriben ahí los
+// de verdad, y en el /DA, otros: «Hello World» en marrón de 20 puntos lleva un /DA negro.
+func (l *lienzo) estiloDelTextoRico(ad pdfDict, tam float64, color [3]float64) (float64, [3]float64) {
+	rc := l.d.textoDe(ad["RC"])
+	if rc == "" {
+		return tam, color
 	}
-	const oculta = 1 << 1
-	if f&oculta != 0 {
+	raiz, err := leerXML([]byte(rc))
+	if err != nil {
+		return tam, color
+	}
+	estilos := []string{l.d.textoDe(ad["DS"])}
+	for n := raiz.primero("body"); n != nil; {
+		estilos = append(estilos, n.attr("style"))
+		dentro := n.elementos("")
+		if len(dentro) == 0 || strings.TrimSpace(n.contenido()) != "" {
+			break
+		}
+		n = dentro[0]
+	}
+	for _, declaracion := range strings.Split(strings.Join(estilos, ";"), ";") {
+		propiedad, valor, _ := strings.Cut(declaracion, ":")
+		valor = strings.TrimSpace(valor)
+		switch strings.TrimSpace(propiedad) {
+		case "color":
+			if c, ok := valorDeXFDF(valor, colorXFDF).(pdfArray); ok {
+				color, _ = rgbDeMK(c)
+			}
+		case "font-size", "font":
+			for _, palabra := range strings.Fields(valor) {
+				if n, ok := strings.CutSuffix(palabra, "pt"); ok {
+					if v, err := strconv.ParseFloat(n, 64); err == nil && v > 0 && v < 1000 {
+						tam = v
+					}
+				}
+			}
+		}
+	}
+	return tam, color
+}
+
+// lineaDeLlamada es la línea /CL de un texto libre, del cuadro a lo que señala, y el
+// cuadro, que es /Rect menos /RD.
+func (l *lienzo) lineaDeLlamada(ad pdfDict, cl []float64, rect [4]float64, tinta string) ([4]float64, string) {
+	m := &marcado{l: l, ad: ad}
+	grosor, _, _ := l.bordeDeAnotacion(ad)
+	if grosor <= 0 {
+		return rect, ""
+	}
+	pts := make([][2]float64, 0, len(cl)/2)
+	for i := 0; i+1 < len(cl); i += 2 {
+		pts = append(pts, [2]float64{cl[i], cl[i+1]})
+	}
+	m.b.WriteString("q " + tinta + " RG " + tinta + " rg " + numPDF(grosor) + " w 1 J 1 j ")
+	dibujarPolilinea(&m.b, pts, false)
+	m.b.WriteString("S\n")
+	punta, _ := l.d.resolver(ad["LE"]).(pdfName)
+	m.terminacion(punta, pts[0], pts[1], grosor, tinta)
+	m.b.WriteString("Q\n")
+	if rd := l.reales(ad["RD"]); len(rd) == 4 {
+		if c := [4]float64{rect[0] + rd[0], rect[1] + rd[1], rect[2] - rd[2], rect[3] - rd[3]}; c[2] > c[0] && c[3] > c[1] {
+			rect = c
+		}
+	}
+	return rect, m.b.String()
+}
+
+// anotacionOculta respeta /F (tabla 167): el bit 2 es Hidden, que es como un
+// campo condicional se apaga, y el 6 NoView, «no se ve en pantalla, se imprime
+// si lleva Print». Lo que se pinta y lo que se aplana es lo que se ve, así que
+// las dos se saltan. NoView se pintaba: el campo «World» de
+// annotation_hidden_noview.pdf, que PDFium y Poppler esconden.
+func (l *lienzo) anotacionOculta(ad pdfDict) bool {
+	const oculta, noView = 1 << 1, 1 << 5
+	if f, ok := comoEntero(l.d.resolver(ad["F"])); ok && f&(oculta|noView) != 0 {
+		return true
+	}
+	if l.ocOculto(ad["OC"]) {
 		return true
 	}
 	sub, _ := l.d.resolver(ad["Subtype"]).(pdfName)
 	// Popup es la ventanita de un comentario: se dibuja solo cuando está abierta,
 	// y en un visor la abre el usuario, no el documento.
-	return sub == "Popup" || sub == "Link"
+	return sub == "Popup"
+}
+
+// aparienciaDeEnlace dibuja el recuadro de un /Link que no trae /AP y lo pide
+// con /Border o /BS: el rojo o cian de cualquier documento de LaTeX (hyperref
+// escribe /Border [0 0 1] /C [1 0 0]), en negro si no dice color. Sin ninguno
+// de los dos no hay recuadro, aunque la norma ponga /Border [0 0 1] por omisión
+// (§12.5.2): así lo pintan pdf.js, que lo prueba con issue6179_reduced.pdf
+// («should not have a border»), y PDFium; Poppler sí lo traza. Quien no quiere
+// recuadro escribe /Border [0 0 0] o /C [], y entonces tampoco se pinta. Un
+// enlace con /F (casi todos llevan /F 4) se saltaba aunque trajera apariencia.
+func (l *lienzo) aparienciaDeEnlace(ad pdfDict) *pdfStream {
+	if sub, _ := l.d.resolver(ad["Subtype"]).(pdfName); sub != "Link" {
+		return nil
+	}
+	if l.d.resolver(ad["Border"]) == nil && l.d.resolver(ad["BS"]) == nil {
+		return nil
+	}
+	rect, ok := l.rectangulo(ad["Rect"])
+	if !ok {
+		return nil
+	}
+	color := "0 0 0"
+	if c, hay := ad["C"]; hay {
+		if color = colorDeMK(l.d.resolver(c)); color == "" {
+			return nil
+		}
+	}
+	borde := l.recuadroDeBorde(ad, rect, color)
+	if borde == "" {
+		return nil
+	}
+	dict := pdfDict{"Type": pdfName("XObject"), "Subtype": pdfName("Form"), "BBox": rectPDF(rect)}
+	return &pdfStream{Dict: dict, Raw: []byte(borde), sinCifrar: true}
+}
+
+// recuadroDeBorde traza, del color dado, el borde que /BS o /Border piden por
+// dentro de rect: su grosor, sus guiones y, si es /U, solo el lado de abajo.
+// Vacío si el borde es nulo o rect no tiene área. Un grosor de más de medio
+// rect se queda en 1 punto, como en pdf.js: el borde de 112 puntos del enlace
+// de 20 de alto de bug1552113.pdf lo rellenaría entero y taparía el texto que
+// enlaza.
+func (l *lienzo) recuadroDeBorde(ad pdfDict, rect [4]float64, color string) string {
+	grosor, estilo, guiones := l.bordeDeAnotacion(ad)
+	ancho, alto := rect[2]-rect[0], rect[3]-rect[1]
+	if grosor <= 0 || ancho <= 0 || alto <= 0 {
+		return ""
+	}
+	if grosor > ancho/2 || grosor > alto/2 {
+		grosor = 1
+	}
+	var b strings.Builder
+	b.WriteString("q " + color + " RG " + numPDF(grosor) + " w")
+	if len(guiones) > 0 {
+		b.WriteString(" [")
+		for i, g := range guiones {
+			if i > 0 {
+				b.WriteByte(' ')
+			}
+			b.WriteString(numPDF(g))
+		}
+		b.WriteString("] 0 d")
+	}
+	m := grosor / 2
+	if estilo == "U" {
+		// Subrayado: solo el lado de abajo.
+		b.WriteString(" " + numPDF(rect[0]) + " " + numPDF(rect[1]+m) + " m " +
+			numPDF(rect[2]) + " " + numPDF(rect[1]+m) + " l S Q")
+	} else {
+		b.WriteString(" " + numPDF(rect[0]+m) + " " + numPDF(rect[1]+m) + " " +
+			numPDF(ancho-grosor) + " " + numPDF(alto-grosor) + " re S Q")
+	}
+	return b.String()
+}
+
+// bordeDeAnotacion lee el borde de una anotación (§12.5.4): /BS manda sobre
+// /Border. Sin ninguno de los dos, 1 punto sólido. Unos guiones que no se
+// pueden dibujar (negativos o todos cero) se dejan en línea continua.
+func (l *lienzo) bordeDeAnotacion(ad pdfDict) (grosor float64, estilo pdfName, guiones []float64) {
+	grosor, estilo = 1, "S"
+	if bs, ok := l.d.resolver(ad["BS"]).(pdfDict); ok {
+		if w, hay := bs["W"]; hay {
+			grosor = comoReal(l.d.resolver(w))
+		}
+		if s, ok := l.d.resolver(bs["S"]).(pdfName); ok {
+			estilo = s
+		}
+		if estilo == "D" {
+			guiones = []float64{3}
+			if _, hay := bs["D"]; hay {
+				guiones = l.reales(bs["D"])
+			}
+		}
+	} else if b, ok := l.d.resolver(ad["Border"]).(pdfArray); ok && len(b) >= 3 {
+		grosor = comoReal(l.d.resolver(b[2]))
+		if len(b) >= 4 {
+			guiones = l.reales(b[3])
+		}
+	}
+	return grosor, estilo, guionesDibujables(guiones)
+}
+
+// guionesDibujables deja fuera unos guiones que no se pueden dibujar (alguno
+// negativo, o todos cero): con ellos, la línea es continua.
+func guionesDibujables(guiones []float64) []float64 {
+	suma := 0.0
+	for _, g := range guiones {
+		if g < 0 || math.IsNaN(g) || math.IsInf(g, 0) {
+			return nil
+		}
+		suma += g
+	}
+	if suma <= 0 {
+		return nil
+	}
+	return guiones
 }
 
 // aparienciaNormal saca /AP /N. Puede ser un flujo directo o un diccionario de
@@ -1751,6 +2498,9 @@ func (l *lienzo) aparienciaNormal(ad pdfDict) *pdfStream {
 				}
 			}
 		}
+		// Con varios, el apagado, como PDFium y Poppler.
+		st, _ := l.d.resolver(v["Off"]).(*pdfStream)
+		return st
 	}
 	return nil
 }
@@ -1775,45 +2525,18 @@ func (l *lienzo) rectangulo(o pdfObj) ([4]float64, bool) {
 // la envuelve se estira hasta encajar en /Rect. Saltarse este paso es el fallo
 // clásico —el sello sale del tamaño equivocado o desplazado— porque casi
 // siempre BBox y Rect miden distinto.
+//
+// Lo demás —la /Matrix, el recorte a la /BBox y el grupo de transparencia— es
+// lo de cualquier formulario, y va por el mismo sitio. Sin el recorte, una
+// apariencia de Scribus que pinta su fondo con «x y w h re f» en coordenadas de
+// la página, fuera de su propia caja, tapaba de negro medio formulario
+// (bug1669099.pdf de pdf.js).
 func (l *lienzo) dibujarApariencia(ap *pdfStream, rect [4]float64, base matriz) {
-	contenido, err := l.d.datosDeFlujo(ap)
-	if err != nil {
-		return
-	}
-	m := identidad
-	if arr, ok := l.d.resolver(ap.Dict["Matrix"]).(pdfArray); ok && len(arr) >= 6 {
-		for i := range 6 {
-			m[i] = comoReal(l.d.resolver(arr[i]))
-		}
-	}
-	bbox, tiene := l.rectangulo(ap.Dict["BBox"])
-	ajuste := identidad
-	if tiene {
-		// Las cuatro esquinas transformadas: con rotación, el envolvente no es la
-		// caja transformada esquina a esquina.
-		xs := []float64{}
-		ys := []float64{}
-		for _, pt := range [4][2]float64{{bbox[0], bbox[1]}, {bbox[2], bbox[1]}, {bbox[2], bbox[3]}, {bbox[0], bbox[3]}} {
-			xs = append(xs, m[0]*pt[0]+m[2]*pt[1]+m[4])
-			ys = append(ys, m[1]*pt[0]+m[3]*pt[1]+m[5])
-		}
-		minX, maxX := minimo(xs), maximo(xs)
-		minY, maxY := minimo(ys), maximo(ys)
-		sx, sy := 1.0, 1.0
-		if maxX-minX > 1e-9 {
-			sx = (rect[2] - rect[0]) / (maxX - minX)
-		}
-		if maxY-minY > 1e-9 {
-			sy = (rect[3] - rect[1]) / (maxY - minY)
-		}
-		ajuste = matriz{sx, 0, 0, sy, rect[0] - minX*sx, rect[1] - minY*sy}
-	}
-
-	st := estadoInicial(m.por(ajuste).por(base))
-	l.prof++
-	recursos, _ := l.d.resolver(ap.Dict["Resources"]).(pdfDict)
-	l.ejecutar(contenido, recursos, st)
-	l.prof--
+	ajuste := matrizDeApariencia(l, ap, rect)
+	// Una apariencia sin /Resources usa los de la página, como en PDFium.
+	e := l.nuevaEjecucion(l.recursosPagina, l.estadoNuevo(ajuste.por(base)))
+	e.formulario(ap)
+	e.cerrarTexto()
 }
 
 func minimo(v []float64) float64 {

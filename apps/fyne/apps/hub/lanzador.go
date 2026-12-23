@@ -6,6 +6,8 @@
 package hub
 
 import (
+	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,6 +89,8 @@ const (
 	// PocasApps es el `apps.length <= 6` con el que «Reciente» baja a la columna de las
 	// apps: dos filas de tres.
 	PocasApps = 6
+	// cabenRecientes son las que caben en Carril sin contar las fijadas: el `CABEN`.
+	cabenRecientes = 6
 	// HuecoColumnasMarco es el `marco:lg:gap-4` entre lo principal y el lado.
 	HuecoColumnasMarco float32 = 4 * 0.25 * tema.Rem
 	// FraccionPrincipalMarco y MinimoLadoMarco son el
@@ -166,6 +170,9 @@ type Agenda struct {
 	// HayCorreo dice si el buzón contestó; con false no se pinta el pie.
 	HayCorreo bool
 	SinLeer   int
+	// Ultimos son los últimos sin leer; con el correo en el almacenamiento privado el
+	// servicio no puede leerlos y queda solo el número.
+	Ultimos []CorreoDeHoy
 }
 
 // EventosDeMas es el `eventosDeMas` de `lib/hoy.ts`: cuántos eventos del día no caben
@@ -222,6 +229,34 @@ type Lanzador struct {
 
 	Agenda   Agenda
 	Reciente Reciente
+	// Alcance es lo que enseña «Hoy»: el día, mañana o lo que queda de semana.
+	Alcance api.AlcanceDeAgenda
+	// Apex es el dominio de la suite, para reconocer las salas de Rooms.
+	Apex string
+
+	// Orden, Relojes y Mios son lo que la persona ha elegido en este equipo (Personal).
+	Orden   OrdenDeApps
+	Relojes []string
+	Mios    RecientesMios
+	// AvisosPorApp son los avisos sin leer de cada producto, y HayMasAvisos que hay más de
+	// los cargados: la insignia de su tesela.
+	AvisosPorApp map[string]int
+	HayMasAvisos bool
+	// Cuota es el espacio de Drive; nil, no se enseña.
+	Cuota *api.DriveQuota
+	// Levantados son los productos de la instalación, estén o no en la rejilla; nil, aún no
+	// se sabe.
+	Levantados []Producto
+
+	AlCambiarAlcance func(api.AlcanceDeAgenda)
+	// AlUnirse abre la videollamada de un evento.
+	AlUnirse         func(enlace string)
+	AlOrdenar        func(OrdenDeApps)
+	AlPonerRelojes   func([]string)
+	AlPonerRecientes func(RecientesMios)
+	AlCopiarEnlace   func(direccion string)
+	// AlQuitarReciente lo dice con «Deshacer».
+	AlQuitarReciente func(h api.HubHit, deshacer func())
 
 	// Pasos son los «Primeros pasos» que le quedan a esta persona (`api.PrimerosPasos`);
 	// sin ninguno, ni oculta, no hay tarjeta. AlOcultarPasos la quita para siempre y
@@ -248,7 +283,7 @@ var _ fyne.Widget = (*Lanzador)(nil)
 
 // NuevoLanzador crea la portada.
 func NuevoLanzador(t *i18n.Translator, ahora time.Time) *Lanzador {
-	l := &Lanzador{T: t, Ahora: ahora, Apagados: map[string]bool{}}
+	l := &Lanzador{T: t, Ahora: ahora, Apagados: map[string]bool{}, Apex: api.ApexProd, Alcance: api.AgendaDeHoyMismo}
 	l.ExtendBaseWidget(l)
 	return l
 }
@@ -269,7 +304,10 @@ func (l *Lanzador) AccessibilityRole() fyne.AccessibleRole { return fyne.Accessi
 
 // CreateRenderer construye la portada entera.
 func (l *Lanzador) CreateRenderer() fyne.WidgetRenderer {
-	r := &lanzadorRenderer{l: l, fondo: ui.NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))}
+	r := &lanzadorRenderer{
+		l: l, alcance: nuevoAlcance(l),
+		fondo: ui.NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant())),
+	}
 	r.rehacer()
 	return r
 }
@@ -281,11 +319,20 @@ type lanzadorRenderer struct {
 	// de Refresh al cambiar el tema; Marco y Carril llevan tarjetas distintas.
 	marco bool
 
-	conexiones []*tarjetaConexion
-	fondo      *ui.FondoSuite
-	cabecera   *cabecera
-	rotulo     *ui.Versal
-	teselas    []*TeselaApp
+	// atajosConexiones son las tarjetas de conectar (conectar.go), apiladas con su
+	// `mb-4` cada una; nil si no hay ninguna.
+	atajosConexiones fyne.CanvasObject
+	fondo            *ui.FondoSuite
+	cabecera         *cabecera
+	rotulo           *ui.Versal
+	teselas          []*TeselaApp
+	// personalizar es el enlace de al lado de «Aplicaciones»; sinApps, lo que se dice con
+	// todas ocultas.
+	personalizar *ui.Enlace
+	sinApps      *ui.Parrafo
+	// relojes son los de otras zonas con su botón, ya repartidos, y altoRelojes lo suyo.
+	relojes     fyne.CanvasObject
+	altoRelojes float32
 	// rotuloCon y conectadas son la rejilla de aplicaciones conectadas; sin ninguna,
 	// la sección no existe.
 	rotuloCon  *ui.Versal
@@ -301,8 +348,11 @@ type lanzadorRenderer struct {
 
 	hoy      *tarjeta
 	tAccesos *tarjeta
-	filasHoy []fyne.CanvasObject // filas de evento y, al final, el pie («+N» y correo)
-	textoHoy *canvas.Text        // el párrafo de «no hay nada» / «no disponible»
+	// alcance es el control de hoy, mañana y la semana: el mismo siempre (nuevoAlcance).
+	alcance       *ui.Segmentado
+	fileteAlcance *canvas.Rectangle
+	filasHoy      []fyne.CanvasObject // filas de evento y, al final, el pie («+N» y correo)
+	textoHoy      *canvas.Text        // el párrafo de «no hay nada» / «no disponible»
 	// avisoHoy es el párrafo de «agenda incompleta» y fileteAviso su `border-b`.
 	avisoHoy    *ui.Parrafo
 	fileteAviso *canvas.Rectangle
@@ -312,11 +362,16 @@ type lanzadorRenderer struct {
 	esqueleto     []fyne.CanvasObject
 	cargaHoy      *ui.BloquesEsqueleto // el grupo de `esqueleto`
 
-	recientes  *tarjeta
-	filas      []*FilaReciente
-	filetesRec []*canvas.Rectangle
-	filetesHoy []*canvas.Rectangle
-	avisoRec   *ui.Vacio
+	recientes *tarjeta
+	filas     []*FilaReciente
+	// conMenu son esas filas con su menú al lado, que es lo que se coloca.
+	conMenu         []fyne.CanvasObject
+	restaurar       *ui.Enlace // «Volver a mostrar N»
+	fileteRestaurar *canvas.Rectangle
+	almacen         *tarjetaAlmacen
+	filetesRec      []*canvas.Rectangle
+	filetesHoy      []*canvas.Rectangle
+	avisoRec        *ui.Vacio
 	// avisoPriv es la línea de «falta la actividad de …» (Reciente.SinLeer), filetePriv
 	// su `border-b` y anchoAvisoPriv lo que le queda al texto, como el aviso de «Hoy».
 	avisoPriv      *ui.Parrafo
@@ -348,9 +403,11 @@ func (r *lanzadorRenderer) Destroy()                     {}
 // colores. Y Fyne solo llama a Layout cuando cambia el tamaño, así que hay que
 // llamarlo aquí o la portada se queda con la disposición anterior.
 func (r *lanzadorRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.l, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.l.Size())
 	canvas.Refresh(r.l)
+	foco.Devolver(r.Objects())
 }
 
 //nolint:gocyclo // rehacer lays out launcher UI blocks with dense options.
@@ -364,27 +421,36 @@ func (r *lanzadorRenderer) rehacer() {
 	r.fondo.PonerVariante(v)
 	r.cabecera = nuevaCabecera(v, i18n.FormatWeekdayDayMonth(t.Locale(), l.Ahora), l.titulo(), "")
 	r.cabecera.preparar(v, ancho)
-	r.conexiones = nil
+	r.atajosConexiones = nil
 	r.pasos = nil
 	if len(l.Pasos) > 0 {
 		r.pasos = NuevaTarjetaPasos(t, l.Pasos, l.Ancho())
 		r.pasos.AlOcultar = l.AlOcultarPasos
 		r.pasos.AlAbrir = l.AlAbrirPaso
 	}
+	var conexiones []ui.Bloque
+	tarjeta := func(i iconos.Icono, titulo, descripcion string, hacer func()) {
+		conexiones = append(conexiones, ui.Bloque{Obj: nuevaTarjetaConectar(i, titulo, descripcion, hacer), Margen: MargenConectar})
+	}
 	if l.PuedeConectarAlmacen {
-		r.conexiones = append(r.conexiones, nuevaTarjetaConexion(
-			t.T("storage.connectTitle", nil), t.T("storage.connectDescription", nil), l.AlConectarAlmacen,
-		))
+		tarjeta(iconos.Enlace, t.T("storage.connectTitle", nil), t.T("storage.connectDescription", nil), l.AlConectarAlmacen)
 	}
 	if l.PuedeConectarApps {
-		r.conexiones = append(r.conexiones, nuevaTarjetaConexion(
-			t.T("apps.connect", nil), "", l.AlConectarApps,
-		))
+		tarjeta(iconos.Rejilla, t.T("apps.connect", nil), "", l.AlConectarApps)
+	}
+	if len(conexiones) > 0 {
+		r.atajosConexiones = ui.PilaBloques(conexiones...)
 	}
 	r.rotulo = ui.NuevoVersal(t.T("launcher.apps", nil), tema.TextoXS, ui.SemiNegrita,
 		tema.Color("text-muted", v))
 
-	r.teselas = r.teselasDe()
+	visibles, ocultas := l.visibles()
+	r.personalizar = r.enlaceDePersonalizar(ocultas)
+	r.teselas, r.sinApps = r.teselasDe(visibles), nil
+	if len(visibles) == 0 && ocultas > 0 {
+		r.sinApps = ui.NuevoParrafo(t.T("launcher.allHidden", nil), tema.TextoSM, ui.Normal, "text-muted", v)
+	}
+	r.relojes, r.altoRelojes = r.relojesDe(ancho)
 	r.rotuloCon, r.conectadas = nil, nil
 	if len(l.Conectadas) > 0 {
 		r.rotuloCon = ui.NuevoVersal(t.T("launcher.connected", nil), tema.TextoXS, ui.SemiNegrita,
@@ -420,19 +486,28 @@ func (r *lanzadorRenderer) rehacer() {
 		r.privacidad = append(r.privacidad,
 			ui.Texto(linea, tema.TextoXS, ui.Normal, tema.Color("text-muted", v)))
 	}
+	r.recomponer()
+}
 
+// recomponer junta en orden lo que `rehacer` ha construido.
+func (r *lanzadorRenderer) recomponer() {
 	r.objetos = []fyne.CanvasObject{r.fondo}
 	r.objetos = append(r.objetos, r.cabecera.objetos()...)
+	r.objetos = append(r.objetos, r.relojes)
 	if r.tiraPildoras != nil {
 		r.objetos = append(r.objetos, r.tiraPildoras)
 	}
 	if r.pasos != nil {
 		r.objetos = append(r.objetos, r.pasos)
 	}
-	for _, c := range r.conexiones {
-		r.objetos = append(r.objetos, c)
+	if r.atajosConexiones != nil {
+		r.objetos = append(r.objetos, r.atajosConexiones)
 	}
 	r.objetos = append(r.objetos, r.rotulo.Objetos()...)
+	r.objetos = append(r.objetos, r.personalizar)
+	if r.sinApps != nil {
+		r.objetos = append(r.objetos, r.sinApps)
+	}
 	for _, x := range r.teselas {
 		r.objetos = append(r.objetos, x)
 	}
@@ -443,6 +518,7 @@ func (r *lanzadorRenderer) rehacer() {
 		r.objetos = append(r.objetos, x)
 	}
 	r.objetos = append(r.objetos, r.hoy.objetos()...)
+	r.objetos = append(r.objetos, r.alcance, r.fileteAlcance)
 	r.objetos = conCarga(r.objetos, r.cargaHoy)
 	if r.avisoHoy != nil {
 		r.objetos = append(r.objetos, r.fileteAviso, r.avisoHoy)
@@ -468,11 +544,15 @@ func (r *lanzadorRenderer) rehacer() {
 	if r.avisoRec != nil {
 		r.objetos = append(r.objetos, r.avisoRec)
 	}
-	for _, f := range r.filas {
-		r.objetos = append(r.objetos, f)
-	}
+	r.objetos = append(r.objetos, r.conMenu...)
 	for _, f := range r.filetesRec {
 		r.objetos = append(r.objetos, f)
+	}
+	if r.restaurar != nil {
+		r.objetos = append(r.objetos, r.fileteRestaurar, r.restaurar)
+	}
+	if r.almacen != nil {
+		r.objetos = append(r.objetos, r.almacen)
 	}
 	for _, p := range r.privacidad {
 		r.objetos = append(r.objetos, p)
@@ -511,15 +591,11 @@ func (r *lanzadorRenderer) rejillaApps(ventana float32) ui.Rejilla {
 	return ui.Rejilla{Min: MinimoTeselaMarco, Hueco: HuecoTeselasMarco}
 }
 
-// teselasDe construye la rejilla de productos.
-func (r *lanzadorRenderer) teselasDe() []*TeselaApp {
+// teselasDe construye la rejilla con esos productos.
+func (r *lanzadorRenderer) teselasDe(visibles []Producto) []*TeselaApp {
 	l, t := r.l, r.l.T
-	out := make([]*TeselaApp, 0, len(l.Apps))
-	for _, p := range l.Apps {
-		// El Hub no se lanza desde el Hub, y Sytue Admin solo a quien puede entrar.
-		if p.Marca == iconos.One || (p.Marca == iconos.Console && !l.PuedeAdmin) {
-			continue
-		}
+	out := make([]*TeselaApp, 0, len(visibles))
+	for _, p := range visibles {
 		desc := t.T(p.ClaveDescripcion(), nil)
 		// Una tesela sustituida lleva el nombre de la aplicación en su descripción:
 		// quien la pulsa tiene que saber ANTES que sale a otro producto.
@@ -534,7 +610,15 @@ func (r *lanzadorRenderer) teselasDe() []*TeselaApp {
 			desc = t.T("launcher.orgOnlyReason", nil)
 			rotulo = p.Nombre + " — " + desc + " (" + t.T("launcher.disabled", nil) + ")"
 		}
+		sinLeer := insigniaDe(l.AvisosPorApp[p.Marca.Clave()], l.HayMasAvisos)
+		if sinLeer != "" && !apagada {
+			// El nombre accesible sustituye a lo de dentro: el número va también aquí.
+			rotulo += ". " + t.T("inbox.unreadFilter", i18n.Vars{"count": l.AvisosPorApp[p.Marca.Clave()]})
+		}
 		tesela := NuevaTeselaApp(p, desc, rotulo, r.abrir(p))
+		if !apagada {
+			tesela.SinLeer = sinLeer
+		}
 		tesela.Vecina = r.vecina
 		tesela.Deshabilitada = apagada
 		tesela.Inerte = apagada
@@ -657,7 +741,26 @@ func (l *Lanzador) abrirProducto(clave, ruta string) {
 	}
 }
 
-// acciones son los ocho accesos rápidos, en el orden de `QUICK_ACTIONS`. De aquí salen
+// tiene dice si se puede ofrecer algo de un producto: está en la instalación y esta cuenta
+// lo puede usar.
+func (l *Lanzador) tiene(clave string) bool {
+	return !l.Apagados[clave] && (l.Levantados == nil ||
+		slices.ContainsFunc(l.Levantados, func(p Producto) bool { return p.Marca.Clave() == clave }))
+}
+
+// ofrece dice si sale un acceso rápido: si su app se puede usar y, con ella sustituida,
+// solo los del día, que llevan a la aplicación elegida. Los demás abren un alta que en la
+// otra no existe.
+func (l *Lanzador) ofrece(clave string) bool {
+	s, sale := saltosAcceso[clave]
+	if !sale {
+		return true
+	}
+	_, sustituido := l.Sustitutos[s.producto]
+	return l.tiene(s.producto) && (!sustituido || slices.Contains(AccionesDelDia, clave))
+}
+
+// acciones son los accesos rápidos, en el orden de `QUICK_ACTIONS`. De aquí salen
 // la tarjeta de Carril y las píldoras de Marco: una sola lista, como en la web.
 func (r *lanzadorRenderer) acciones() []accion {
 	l := r.l
@@ -675,19 +778,23 @@ func (r *lanzadorRenderer) acciones() []accion {
 	// El destino de cada uno es el de la web, ruta a ruta. `quick.download` apunta al
 	// sitio público y no a la pantalla de descargas de esta app: en la web tampoco
 	// van al mismo sitio, y la paridad es de pantallas, no de criterio.
-	return []accion{
+	todas := []accion{
 		{"quick.search", GlifoAcceso{Icono: iconos.Buscar}, ir(ABuscar)},
 		{"quick.compose", GlifoAcceso{Ruta: GlifoCorreo}, saltar("quick.compose")},
 		{"quick.newDoc", GlifoAcceso{Ruta: GlifoFichero}, saltar("quick.newDoc")},
 		{"quick.upload", GlifoAcceso{Ruta: GlifoSubir}, saltar("quick.upload")},
 		{"quick.newEvent", GlifoAcceso{Ruta: GlifoAgenda}, saltar("quick.newEvent")},
+		{"quick.newContact", GlifoAcceso{Icono: iconos.Usuario}, saltar("quick.newContact")},
+		{"quick.newNote", GlifoAcceso{Icono: iconos.Lapiz}, saltar("quick.newNote")},
+		{"quick.newChannel", GlifoAcceso{Icono: iconos.Comentario}, saltar("quick.newChannel")},
 		{"quick.download", GlifoAcceso{Ruta: GlifoDescarga}, r.abrirWeb()},
 		{"quick.devices", GlifoAcceso{Ruta: GlifoTelefono}, ir(ADispositivos)},
 		{"quick.data", GlifoAcceso{Ruta: GlifoArchivo}, ir(ADatos)},
 	}
+	return slices.DeleteFunc(todas, func(a accion) bool { return !l.ofrece(a.clave) })
 }
 
-// accesosDe son esos ocho en la tarjeta «Accesos rápidos» de Carril.
+// accesosDe son esos en la tarjeta «Accesos rápidos» de Carril.
 func (r *lanzadorRenderer) accesosDe() []*FilaAcceso {
 	acciones := r.acciones()
 	out := make([]*FilaAcceso, 0, len(acciones))
@@ -723,6 +830,9 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 	r.hoy = nuevaTarjeta(v, t.T("today.title", nil), nil, abrir)
 	r.filasHoy, r.textoHoy, r.esqueleto, r.cargaHoy = nil, nil, nil, nil
 	r.avisoHoy, r.fileteAviso = nil, nil
+	r.alcance.Elegida = max(slices.Index(api.AlcancesDeAgenda, l.Alcance), 0)
+	r.alcance.Refresh()
+	r.fileteAlcance = canvas.NewRectangle(tema.Color("border", v))
 	if l.Agenda.Parcial && (l.Agenda.Estado == Listo || l.Agenda.Estado == SinNada) {
 		// Un calendario que no contestó deja la agenda a medias: se dice encima, para
 		// que un día «tranquilo» no lo parezca (`text-warning-text text-xs`), entero.
@@ -738,7 +848,7 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 		r.esqueleto = []fyne.CanvasObject{g.Bloque(0, tema.TextoRaiz.Tam), g.Bloque(0, tema.TextoRaiz.Tam)}
 		r.cargaHoy = g.AMano()
 	case SinNada:
-		r.textoHoy = ui.Texto(t.T("today.noEvents", nil), tema.TextoSM, ui.Normal,
+		r.textoHoy = ui.Texto(t.T(vacioDe(l.Alcance), nil), tema.TextoSM, ui.Normal,
 			tema.Color("text-muted", v))
 	case Fallo, SinConexion, Prohibido:
 		// La web enseña UNA línea apagada y no un estado vacío entero: la tarjeta es
@@ -746,23 +856,7 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 		r.textoHoy = ui.Texto(t.T("today.unavailable", nil), tema.TextoSM, ui.Normal,
 			tema.Color("text-muted", v))
 	case Listo:
-		eventos := OrdenarEventos(l.Agenda.Eventos)
-		marcas := api.MarcasDeLaAgenda(eventos, l.Ahora)
-		filas := make([]*FilaEvento, 0, len(eventos))
-		horas := make([]string, 0, len(eventos))
-		for i, e := range eventos {
-			// Cada evento abre ESE evento en Calendar (su día); con Calendar sustituido,
-			// la aplicación elegida, como «Ver el calendario».
-			ruta := RutaDelEvento(e)
-			f := nuevaFilaEvento(v, t, e, l.Ahora, marcas[i], func() { l.abrirProducto("calendar", ruta) })
-			filas, horas = append(filas, f), append(horas, f.Hora)
-			r.filasHoy = append(r.filasHoy, f)
-		}
-		// La hora es una columna de la lista: todas las filas, la del rótulo más ancho.
-		columna := AnchoColumnaHora(horas)
-		for _, f := range filas {
-			f.AnchoHora = columna
-		}
+		r.filasHoy = r.filasDeEventos(v)
 	}
 	// El pie lleva su propio `border-t`, así que no cuenta para el `divide-y`.
 	r.filetesHoy = Divisores(v, len(r.filasHoy))
@@ -773,7 +867,51 @@ func (r *lanzadorRenderer) hacerHoy(v tema.Variante) {
 	}
 	if l.Agenda.HayCorreo && l.Agenda.Estado != Cargando {
 		r.filasHoy = append(r.filasHoy, r.pieCorreo(v))
+		if _, otra := l.Sustitutos["mail"]; !otra {
+			for i, c := range l.Agenda.Ultimos {
+				f := nuevaFilaUltimo(t, c, func() { l.abrirProducto("mail", "/?thread="+url.QueryEscape(c.Hilo)) })
+				f.ultima = i == len(l.Agenda.Ultimos)-1
+				r.filasHoy = append(r.filasHoy, f)
+			}
+		}
 	}
+}
+
+// filasDeEventos son las de la agenda; en la semana, cortadas por día.
+func (r *lanzadorRenderer) filasDeEventos(v tema.Variante) []fyne.CanvasObject {
+	l := r.l
+	dias := []diaDeAgenda{{Eventos: OrdenarEventos(l.Agenda.Eventos)}}
+	if l.Alcance == api.AgendaDeSemana {
+		dias = agendaPorDias(l.Agenda.Eventos, l.Ahora)
+	}
+	var enOrden []EventoDeHoy
+	for _, d := range dias {
+		enOrden = append(enOrden, d.Eventos...)
+	}
+	marcas := api.MarcasDeLaAgenda(enOrden, l.Ahora)
+	if l.Alcance == api.AgendaDeManana {
+		// «Siguiente» es el próximo de verdad: mirando solo mañana no se sabe si hoy queda
+		// alguno.
+		marcas = make([]api.EstadoDeEvento, len(enOrden))
+	}
+	var out []fyne.CanvasObject
+	filas := make([]*FilaEvento, 0, len(enOrden))
+	horas := make([]string, 0, len(enOrden))
+	for _, d := range dias {
+		if d.Dia != "" {
+			out = append(out, nuevaFilaDia(l.rotuloDelDia(d.Dia)))
+		}
+		for _, e := range d.Eventos {
+			f, o := r.filaDeEvento(v, e, marcas[len(filas)])
+			filas, horas, out = append(filas, f), append(horas, f.Hora), append(out, o)
+		}
+	}
+	// La hora es una columna de la lista: todas las filas, la del rótulo más ancho.
+	columna := AnchoColumnaHora(horas)
+	for _, f := range filas {
+		f.AnchoHora = columna
+	}
+	return out
 }
 
 // pieCorreo es la línea de abajo de «Hoy»: la marca de Mail y el número de no leídos.
@@ -798,6 +936,8 @@ func (r *lanzadorRenderer) hacerReciente(v tema.Variante) {
 	})
 	r.recientes = nuevaTarjeta(v, t.T("launcher.recentAll", nil), nil, verTodo)
 	r.filas, r.avisoRec, r.esqRec, r.cargaRec, r.fraccRec = nil, nil, nil, nil, nil
+	r.conMenu, r.restaurar, r.fileteRestaurar = nil, nil, nil
+	r.almacen = nuevaTarjetaAlmacen(t, l.Cuota, func() { l.abrirProducto("drive", "") })
 	r.avisoPriv, r.filetePriv = nil, nil
 	if len(l.Reciente.SinLeer) > 0 && (l.Reciente.Estado == Listo || l.Reciente.Estado == SinNada) {
 		r.avisoPriv = ui.NuevoParrafo(TextoSinLeer(t, l.Reciente.SinLeer), tema.TextoXS, ui.Normal, "warning-text", v)
@@ -824,20 +964,37 @@ func (r *lanzadorRenderer) hacerReciente(v tema.Variante) {
 			r.fraccRec = append(r.fraccRec, ancho1, ancho2)
 		}
 		r.cargaRec = g.AMano().ConRotulo(t.T("recent.loading", nil))
-	case SinNada:
-		r.avisoRec = Aviso(t, v, SinNada, textosReciente, func() { l.abrirProducto("drive", "") })
 	case Fallo, SinConexion, Prohibido:
+		// Los fijados salen aunque el Hub no conteste: están en este equipo.
+		r.filasReciente(nil)
 		r.avisoRec = Aviso(t, v, l.Reciente.Estado, textosReciente, l.AlReintentar)
-	case Listo:
-		items := l.Reciente.Items
-		if tema.EsMarco() { // `recientesVisibles`: el resto está en «Ver todo»
-			items = items[:min(len(items), RecientesMarco)]
-		}
-		for _, it := range items {
-			r.filas = append(r.filas, r.filaDe(it))
+	case SinNada, Listo:
+		if quitados := r.filasReciente(l.Reciente.Items); quitados > 0 {
+			// Lo quitado se puede recuperar siempre, no solo mientras dura el aviso.
+			r.restaurar = r.pieReciente(quitados)
+			r.fileteRestaurar = canvas.NewRectangle(tema.Color("border", v))
+		} else if len(r.filas) == 0 {
+			r.avisoRec = Aviso(t, v, SinNada, textosReciente, func() { l.abrirProducto("drive", "") })
 		}
 	}
 	r.filetesRec = Divisores(v, len(r.filas))
+}
+
+// filasReciente pone los fijados y, detrás, lo reciente; dice cuántos de estos se han
+// quitado.
+func (r *lanzadorRenderer) filasReciente(items []api.HubHit) (quitados int) {
+	fijados, resto, quitados := r.l.Mios.Componer(items)
+	for _, h := range fijados {
+		r.conMenu = append(r.conMenu, r.filaConMenu(h, true))
+	}
+	caben := cabenRecientes
+	if tema.EsMarco() { // `recientesVisibles`: el resto está en «Ver todo»
+		caben = RecientesMarco
+	}
+	for _, h := range hasta(resto, caben) {
+		r.conMenu = append(r.conMenu, r.filaConMenu(h, false))
+	}
+	return quitados
 }
 
 // TextoSinLeer es la línea que dice de qué productos falta la actividad porque vive en
@@ -869,13 +1026,12 @@ var textosReciente = Textos{
 
 func (r *lanzadorRenderer) filaDe(it api.HubHit) *FilaReciente {
 	p, ok := ProductoDe(it.Source)
-	url := it.URL
 	f := NuevaFilaReciente(it.Title, ui.DetalleHit(r.l.T.Locale(), it), func() {
 		switch {
 		case r.l.AlAbrirHit != nil:
 			r.l.AlAbrirHit(it)
 		case r.l.AlAbrirURL != nil:
-			r.l.AlAbrirURL(url)
+			r.l.AlAbrirURL(it.URL)
 		}
 	})
 	f.Conocido = ok
@@ -904,8 +1060,8 @@ func (r *lanzadorRenderer) alto(ventana float32) float32 {
 		return r.altoMarco(ventana, ancho)
 	}
 	y := MargenY
-	y += r.cabecera.alto(ancho) + MargenSeccion + r.altoPasos(ventana, ancho) + r.altoConexiones(ancho)
-	y += tema.TextoXS.Linea + MargenRotulo + r.altoRejilla(ventana, ancho) + MargenSeccion
+	y += r.cabecera.alto(ancho) + MargenRelojes + r.altoRelojes + MargenSeccion + r.altoPasos(ventana, ancho) + r.altoConexiones(ancho)
+	y += r.altoRotuloApps(ancho) + MargenRotulo + r.altoRejilla(ventana, ancho) + MargenSeccion
 	if len(r.conectadas) > 0 {
 		y += tema.TextoXS.Linea + MargenRotulo + r.altoConectadas(ventana, ancho) + MargenSeccion
 	}
@@ -914,10 +1070,10 @@ func (r *lanzadorRenderer) alto(ventana float32) float32 {
 	altoHoy := r.hoy.alto(r.altoCuerpoHoy())
 	altoAcc := r.tAccesos.alto(r.altoCuerpoAccesos())
 	if rt.Columnas(ancho) == 1 {
-		y += altoHoy + HuecoTarjetas + altoAcc + HuecoTarjetas + r.recientes.alto(r.altoCuerpoReciente(ancho))
+		y += altoHoy + HuecoTarjetas + altoAcc + HuecoTarjetas + r.altoColumnaReciente(ancho)
 	} else {
 		anchoRec := ancho - rt.Paso(ancho)
-		y += max(altoHoy+HuecoTarjetas+altoAcc, r.recientes.alto(r.altoCuerpoReciente(anchoRec)))
+		y += max(altoHoy+HuecoTarjetas+altoAcc, r.altoColumnaReciente(anchoRec))
 	}
 	return y + r.altoPie()
 }
@@ -964,6 +1120,9 @@ func (r *lanzadorRenderer) medirCabecerasTarjetas(ventana, ancho float32) {
 // altoRejilla es lo que ocupa la rejilla de teselas: el alto de cada fila es el de su
 // tesela más alta, como hace una fila implícita de CSS grid.
 func (r *lanzadorRenderer) altoRejilla(ventana, ancho float32) float32 {
+	if r.sinApps != nil {
+		return ui.AltoParrafo(r.sinApps, ancho)
+	}
 	rj := r.rejillaApps(ventana)
 	cols := rj.Columnas(ancho)
 	anchoCol := rj.AnchoColumna(ancho)
@@ -1039,10 +1198,10 @@ func (r *lanzadorRenderer) colocarConectadas(x, y, ventana, ancho float32) float
 // altoCuerpoHoy es lo que mide el interior de la tarjeta «Hoy»: las filas de evento
 // (con su filete entre ellas) más el pie de correo, o el párrafo del estado.
 func (r *lanzadorRenderer) altoCuerpoHoy() float32 {
-	var alto float32
+	alto := r.altoAlcance()
 	if len(r.esqueleto) > 0 {
 		// El `p-4` es del propio esqueleto (`flex flex-col gap-2 p-4`), no de la tarjeta.
-		return 2*MargenEvento + float32(len(r.esqueleto))*tema.TextoRaiz.Tam +
+		return alto + 2*MargenEvento + float32(len(r.esqueleto))*tema.TextoRaiz.Tam +
 			float32(len(r.esqueleto)-1)*HuecoEsqueleto
 	}
 	if r.avisoHoy != nil {
@@ -1084,12 +1243,16 @@ func (r *lanzadorRenderer) altoCuerpoReciente(ancho float32) float32 {
 		filas := len(r.esqRec) / 4
 		return float32(filas)*MedidaReciente(true) + float32(filas-1)*tema.Borde
 	}
-	alto := r.altoAvisoPriv()
+	alto := r.altoAvisoPriv() + r.altoFilasReciente() + r.altoPieReciente()
 	if r.avisoRec != nil {
 		_, _, iw := r.recientes.dentro(0, 0, ancho)
-		return alto + r.avisoRec.MedidaVacio(iw)
+		alto += r.avisoRec.MedidaVacio(iw)
 	}
-	for i, f := range r.filas {
+	return alto
+}
+
+func (r *lanzadorRenderer) altoFilasReciente() (alto float32) {
+	for i, f := range r.conMenu {
 		if i > 0 {
 			alto += tema.Borde
 		}
@@ -1112,10 +1275,9 @@ func (r *lanzadorRenderer) Layout(t fyne.Size) {
 		r.colocarPie(x, r.colocarMarco(x, t.Width, ancho), ancho)
 		return
 	}
-	y := r.colocarPasos(x, r.cabecera.colocar(x)+MargenSeccion, t.Width, ancho)
+	y := r.colocarPasos(x, r.colocarRelojes(x, r.cabecera.colocar(x), ancho)+MargenSeccion, t.Width, ancho)
 	y = r.colocarConexiones(x, y, ancho)
-	r.rotulo.Colocar(x, y)
-	y += tema.TextoXS.Linea + MargenRotulo
+	y = r.colocarRotuloApps(x, y, ancho)
 	y = r.colocarRejilla(x, y, t.Width, ancho) + MargenSeccion
 	if len(r.conectadas) > 0 {
 		r.rotuloCon.Colocar(x, y)
@@ -1167,6 +1329,28 @@ func (r *lanzadorRenderer) colocarPasos(x, y, ventana, ancho float32) float32 {
 	return y + h + MargenPasos
 }
 
+// altoConexiones es lo que ocupan las tarjetas de conectar, cada una con su `mb-4`; 0
+// sin ninguna.
+func (r *lanzadorRenderer) altoConexiones(ancho float32) float32 {
+	if r.atajosConexiones == nil {
+		return 0
+	}
+	return ui.AltoA(r.atajosConexiones, ancho)
+}
+
+// colocarConexiones pone las tarjetas de conectar en `y`, bajo «Primeros pasos» y encima
+// de las apps, en las dos formas: es donde las pone `Launcher.tsx`, entre
+// `<PrimerosPasos>` y la rejilla. Devuelve dónde sigue la página.
+func (r *lanzadorRenderer) colocarConexiones(x, y, ancho float32) float32 {
+	if r.atajosConexiones == nil {
+		return y
+	}
+	h := r.altoConexiones(ancho)
+	r.atajosConexiones.Move(fyne.NewPos(x, y))
+	r.atajosConexiones.Resize(fyne.NewSize(ancho, h))
+	return y + h
+}
+
 // colocarPie pone el aviso de privacidad, centrado, bajo el cuerpo que acaba en `y`.
 func (r *lanzadorRenderer) colocarPie(x, y, ancho float32) {
 	y += margenPagina() + MargenAviso
@@ -1199,29 +1383,9 @@ func (r *lanzadorRenderer) pocas() bool {
 	return r.l.dosColumnas() && len(r.teselas) <= PocasApps
 }
 
-// altoConexiones es lo que ocupan las tarjetas de conexión debajo de «Primeros pasos»,
-// cada una con su `mb-4` (`MargenPasos`, Launcher.tsx:564).
-func (r *lanzadorRenderer) altoConexiones(ancho float32) float32 {
-	var alto float32
-	for _, c := range r.conexiones {
-		alto += c.AltoPara(ancho) + MargenPasos
-	}
-	return alto
-}
-
-func (r *lanzadorRenderer) colocarConexiones(x, y, ancho float32) float32 {
-	for _, c := range r.conexiones {
-		h := c.AltoPara(ancho)
-		c.Move(fyne.NewPos(x, y))
-		c.Resize(fyne.NewSize(ancho, h))
-		y += h + MargenPasos
-	}
-	return y
-}
-
 // altoCabeceraMarco es el saludo con sus píldoras, del borde de la página al cuerpo.
 func (r *lanzadorRenderer) altoCabeceraMarco(ancho float32) float32 {
-	alto := MargenYMarco + r.cabecera.alto(ancho)
+	alto := MargenYMarco + r.cabecera.alto(ancho) + MargenRelojes + r.altoRelojes
 	if r.tiraPildoras != nil {
 		alto += MargenPildoras + r.altoPildoras
 	}
@@ -1230,7 +1394,7 @@ func (r *lanzadorRenderer) altoCabeceraMarco(ancho float32) float32 {
 
 // colocarCabeceraMarco lo coloca y devuelve dónde empieza el cuerpo.
 func (r *lanzadorRenderer) colocarCabeceraMarco(x, ancho float32) float32 {
-	y := r.cabecera.colocarEn(x, MargenYMarco)
+	y := r.colocarRelojes(x, r.cabecera.colocarEn(x, MargenYMarco), ancho)
 	if r.tiraPildoras != nil {
 		y += MargenPildoras
 		r.tiraPildoras.Move(fyne.NewPos(x, y))
@@ -1244,7 +1408,7 @@ func (r *lanzadorRenderer) colocarCabeceraMarco(x, ancho float32) float32 {
 // su rótulo y `mb-8` entre ellas. La última lo pierde en dos columnas
 // (`marco:lg:last:mb-0`) y lo conserva en una, donde separa las apps de «Hoy».
 func (r *lanzadorRenderer) altoPrincipalMarco(ventana, ancho float32) float32 {
-	alto := tema.TextoXS.Linea + MargenRotulo + r.altoRejilla(ventana, ancho)
+	alto := r.altoRotuloApps(ancho) + MargenRotulo + r.altoRejilla(ventana, ancho)
 	if len(r.conectadas) > 0 {
 		alto += MargenSeccion + tema.TextoXS.Linea + MargenRotulo + r.altoConectadas(ventana, ancho)
 	}
@@ -1263,7 +1427,7 @@ func (r *lanzadorRenderer) altoPrincipalMarco(ventana, ancho float32) float32 {
 func (r *lanzadorRenderer) altoMarco(ventana, ancho float32) float32 {
 	y := r.altoCabeceraMarco(ancho) + r.altoPasos(ventana, ancho) + r.altoConexiones(ancho)
 	hoy := r.hoy.alto(r.altoCuerpoHoy())
-	rec := func(a float32) float32 { return r.recientes.alto(r.altoCuerpoReciente(a)) }
+	rec := r.altoColumnaReciente
 	principal, lado := columnasMarco(ancho)
 	switch {
 	case r.pocas():
@@ -1280,8 +1444,7 @@ func (r *lanzadorRenderer) altoMarco(ventana, ancho float32) float32 {
 // sus píldoras y, debajo, las apps con «Hoy» y «Reciente» a su derecha desde 1024 —o
 // «Reciente» bajo las apps si son pocas—, y en una columna por debajo.
 func (r *lanzadorRenderer) colocarMarco(x, ventana, ancho float32) float32 {
-	y := r.colocarPasos(x, r.colocarCabeceraMarco(x, ancho), ventana, ancho)
-	y = r.colocarConexiones(x, y, ancho)
+	y := r.colocarConexiones(x, r.colocarPasos(x, r.colocarCabeceraMarco(x, ancho), ventana, ancho), ancho)
 	interior := r.altoCuerpoHoy()
 	hoy := func(hx, hy, hw float32) float32 {
 		r.hoy.colocar(hx, hy, hw, interior)
@@ -1305,8 +1468,7 @@ func (r *lanzadorRenderer) colocarMarco(x, ventana, ancho float32) float32 {
 // colocarPrincipalMarco pone las apps y, si las hay, las conectadas; devuelve dónde
 // acaba la columna, con el `mb-8` de la última sección solo en una columna.
 func (r *lanzadorRenderer) colocarPrincipalMarco(x, y, ventana, ancho float32) float32 {
-	r.rotulo.Colocar(x, y)
-	y += tema.TextoXS.Linea + MargenRotulo
+	y = r.colocarRotuloApps(x, y, ancho)
 	y = r.colocarRejilla(x, y, ventana, ancho)
 	if len(r.conectadas) > 0 {
 		y += MargenSeccion
@@ -1321,6 +1483,9 @@ func (r *lanzadorRenderer) colocarPrincipalMarco(x, y, ventana, ancho float32) f
 }
 
 func (r *lanzadorRenderer) colocarRejilla(x, y, ventana, ancho float32) float32 {
+	if r.sinApps != nil {
+		return ponerParrafo(r.sinApps, x, y, ancho, true)
+	}
 	rj := r.rejillaApps(ventana)
 	cols := rj.Columnas(ancho)
 	col := rj.AnchoColumna(ancho)
@@ -1342,6 +1507,8 @@ func (r *lanzadorRenderer) colocarRejilla(x, y, ventana, ancho float32) float32 
 // colocarHoy pone el interior de la tarjeta «Hoy».
 func (r *lanzadorRenderer) colocarHoy(x, y, ancho float32) {
 	ix, iy, iw := r.hoy.dentro(x, y, ancho)
+	r.colocarAlcance(ix, iy, iw)
+	iy += r.altoAlcance()
 	// El esqueleto trae su `p-4`; las barras, al 70 % y al 55 % de lo que queda dentro.
 	barra := max(iw-2*MargenEvento, 0)
 	for i, e := range r.esqueleto {
@@ -1377,11 +1544,14 @@ func (r *lanzadorRenderer) colocarHoy(x, y, ancho float32) {
 	}
 }
 
-// esPieHoy dice si la fila es una línea del pie («+N» o correo): lleva su propio
-// `border-t` dentro del alto, así que no suma el hueco del `divide-y` de la lista.
+// esPieHoy dice si la fila es del pie («+N», el correo y los últimos): lleva su propio
+// `border-t` dentro del alto o ninguno, así que no suma el hueco del `divide-y`.
 func esPieHoy(f fyne.CanvasObject) bool {
-	_, ok := f.(*FilaCorreo)
-	return ok
+	switch f.(type) {
+	case *FilaCorreo, *filaUltimo:
+		return true
+	}
+	return false
 }
 
 func (r *lanzadorRenderer) colocarAccesos(x, y, ancho, interior float32) {
@@ -1422,10 +1592,6 @@ func (r *lanzadorRenderer) colocarReciente(x, y, ancho float32) float32 {
 		ColocarDivisor(r.filetePriv, ix, iy, iw)
 		iy += tema.Borde
 	}
-	if r.avisoRec != nil {
-		r.avisoRec.Move(fyne.NewPos(ix, iy))
-		r.avisoRec.Resize(fyne.NewSize(iw, interior-r.altoAvisoPriv()))
-	}
 	for i := 0; i+3 < len(r.esqRec); i += 4 {
 		fy := iy + float32(i/4)*(MedidaReciente(true)+tema.Borde)
 		r.esqRec[i].Move(fyne.NewPos(ix+MargenReciente, fy+altoReciente()+2))
@@ -1444,177 +1610,16 @@ func (r *lanzadorRenderer) colocarReciente(x, y, ancho float32) float32 {
 		r.esqRec[i+2].Resize(fyne.NewSize(columna*f[1], tema.TextoXS.Tam))
 		r.esqRec[i+3].Resize(fyne.NewSize(3*tema.Rem, tema.TextoXS.Tam))
 	}
-	for i, f := range r.filas {
+	for i, f := range r.conMenu {
 		if i > 0 {
 			ColocarDivisor(r.filetesRec[i-1], ix, iy, iw)
 			iy += tema.Borde
 		}
-		h := f.MinSize().Height
-		f.Move(fyne.NewPos(ix, iy))
-		f.Resize(fyne.NewSize(iw, h))
-		iy += h
+		iy = ponerObjeto(f, ix, iy, fyne.NewSize(iw, f.MinSize().Height), true)
 	}
-	return y + r.recientes.alto(interior)
-}
-
-// ---- La tarjeta de almacenamiento externo (`<Card class="mb-4">` en Launcher.tsx:564-582) ----
-
-const (
-	rellenoTarjetaConexion float32 = 4 * 0.25 * tema.Rem // `p-4`
-	huecoTarjetaConexion   float32 = 3 * 0.25 * tema.Rem // `gap-3`
-	descTarjetaConexion    float32 = 1 * 0.25 * tema.Rem // `mt-1`
-	iconoTarjetaConexion   float32 = 24                  // `<Icon name="link" size={24} />`
-	galonTarjetaConexion   float32 = 16                  // `<Icon name="chevronRight" size={16} />`
-)
-
-// tarjetaConexion es la tarjeta de conexión de almacenamiento externo bajo «Primeros pasos»:
-// `Card` con `p-4 gap-3`, `iconos.Enlace` de 24 a la izquierda, título (`text-sm font-semibold`),
-// descripción opcional (`mt-1 text-sm text-text-muted`) y `iconos.ChevronDerecha` de 16.
-type tarjetaConexion struct {
-	ui.Pulsable
-
-	Titulo      string
-	Descripcion string
-	Ancho       float32
-}
-
-var _ fyne.Widget = (*tarjetaConexion)(nil)
-
-func nuevaTarjetaConexion(titulo, descripcion string, alPulsar func()) *tarjetaConexion {
-	c := &tarjetaConexion{Titulo: titulo, Descripcion: descripcion}
-	c.Nombre, c.AlPulsar = titulo, alPulsar
-	if descripcion != "" {
-		c.Nombre = titulo + " — " + descripcion
+	if r.avisoRec != nil {
+		iy = ponerObjeto(r.avisoRec, ix, iy, fyne.NewSize(iw, r.avisoRec.MedidaVacio(iw)), true)
 	}
-	c.ExtendBaseWidget(c)
-	return c
-}
-
-func (c *tarjetaConexion) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleLink }
-
-func (c *tarjetaConexion) fondoToken() string {
-	if c.Encima() || c.Enfocado() {
-		return "bg-subtle"
-	}
-	return "surface"
-}
-
-func (c *tarjetaConexion) anchoTexto(ancho float32) float32 {
-	return max(ancho-2*tema.Borde-2*rellenoTarjetaConexion-iconoTarjetaConexion-galonTarjetaConexion-2*huecoTarjetaConexion, 0)
-}
-
-func (c *tarjetaConexion) AltoPara(ancho float32) float32 {
-	c.Ancho = ancho
-	w := c.anchoTexto(ancho)
-	var hTexto float32
-	if w > 0 {
-		hTexto = float32(max(len(ui.Repartir(c.Titulo, tema.TextoSM, ui.SemiNegrita, w)), 1)) * tema.TextoSM.Linea
-		if c.Descripcion != "" {
-			hTexto += descTarjetaConexion + float32(max(len(ui.Repartir(c.Descripcion, tema.TextoSM, ui.Normal, w)), 1))*tema.TextoSM.Linea
-		}
-	} else {
-		hTexto = tema.TextoSM.Linea
-		if c.Descripcion != "" {
-			hTexto += descTarjetaConexion + tema.TextoSM.Linea
-		}
-	}
-	return 2*tema.Borde + 2*rellenoTarjetaConexion + max(iconoTarjetaConexion, hTexto)
-}
-
-func (c *tarjetaConexion) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	radio := RadioTarjeta()
-	fondo := c.fondoToken()
-	r := &tarjetaConexionRenderer{
-		c:      c,
-		v:      v,
-		sombra: ui.NuevaSombra(tema.SombraSM, radio).SinInterior(),
-		aro:    ui.NuevoAro(radio, ui.SinHueco, v),
-		caja:   ui.NuevaCaja(tema.Color(fondo, v), ui.BordeSobre("border-subtle", fondo, v), radio).ConTrazo(),
-		icono:  iconos.Trazo(iconos.Enlace, iconoTarjetaConexion, "text-muted", v),
-		titulo: ui.NuevoParrafo(c.Titulo, tema.TextoSM, ui.SemiNegrita, "text", v),
-		galon:  iconos.Trazo(iconos.ChevronDerecha, galonTarjetaConexion, "text-muted", v),
-	}
-	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Objetos()...)
-	r.objetos = append(r.objetos, r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.icono.Objeto(), r.titulo)
-	if c.Descripcion != "" {
-		r.desc = ui.NuevoParrafo(c.Descripcion, tema.TextoSM, ui.Normal, "text-muted", v)
-		r.objetos = append(r.objetos, r.desc)
-	}
-	r.objetos = append(r.objetos, r.galon.Objeto())
-	r.Refresh()
-	return r
-}
-
-type tarjetaConexionRenderer struct {
-	c       *tarjetaConexion
-	v       tema.Variante
-	sombra  *ui.Sombra
-	aro     *ui.Aro
-	caja    *ui.Caja
-	icono   *iconos.Dibujo
-	titulo  *ui.Parrafo
-	desc    *ui.Parrafo
-	galon   *iconos.Dibujo
-	objetos []fyne.CanvasObject
-}
-
-func (r *tarjetaConexionRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, r.c.AltoPara(r.c.Ancho))
-}
-func (r *tarjetaConexionRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *tarjetaConexionRenderer) Destroy()                     {}
-
-func (r *tarjetaConexionRenderer) Layout(t fyne.Size) {
-	r.sombra.Ajustar(fyne.NewPos(0, 0), t, r.v)
-	r.aro.Colocar(t)
-	r.caja.Redimensionar(t)
-	if t.Width <= 0 {
-		return
-	}
-	r.c.Ancho = t.Width
-	x := tema.Borde + rellenoTarjetaConexion
-	r.icono.Colocar(x, (t.Height-iconoTarjetaConexion)/2, iconoTarjetaConexion)
-	x += iconoTarjetaConexion + huecoTarjetaConexion
-	xGalon := max(t.Width-tema.Borde-rellenoTarjetaConexion-galonTarjetaConexion, x)
-	r.galon.Colocar(xGalon, (t.Height-galonTarjetaConexion)/2, galonTarjetaConexion)
-
-	w := r.c.anchoTexto(t.Width)
-	ht := ui.AltoParrafo(r.titulo, w)
-	hTotal := ht
-	var hd float32
-	if r.desc != nil {
-		hd = ui.AltoParrafo(r.desc, w)
-		hTotal += descTarjetaConexion + hd
-	}
-	y := (t.Height - hTotal) / 2
-	r.titulo.Move(fyne.NewPos(x, y))
-	r.titulo.Resize(fyne.NewSize(w, ht))
-	if r.desc != nil {
-		r.desc.Move(fyne.NewPos(x, y+ht+descTarjetaConexion))
-		r.desc.Resize(fyne.NewSize(w, hd))
-	}
-}
-
-func (r *tarjetaConexionRenderer) Refresh() {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.v = v
-	radio := RadioTarjeta()
-	fondo := r.c.fondoToken()
-	r.sombra.CambiarRadio(radio)
-	r.aro.CambiarRadio(radio)
-	r.caja.CambiarRadio(radio)
-	r.caja.Pintar(tema.Color(fondo, v), ui.BordeSobre("border-subtle", fondo, v))
-	r.aro.Pintar(v)
-	r.aro.Ver(r.c.Enfocado())
-	r.icono.Tenir("text-muted", v)
-	r.galon.Tenir("text-muted", v)
-	r.titulo.Tinta = tema.Color("text", v)
-	r.titulo.Refresh()
-	if r.desc != nil {
-		r.desc.Tinta = tema.Color("text-muted", v)
-		r.desc.Refresh()
-	}
-	r.Layout(r.c.Size())
+	r.colocarPieReciente(ix, iy, iw)
+	return r.colocarAlmacen(x, y+r.recientes.alto(interior), ancho)
 }

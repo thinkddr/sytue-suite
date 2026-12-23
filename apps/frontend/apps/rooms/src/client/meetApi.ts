@@ -9,25 +9,29 @@
 import { roomsMatrix } from './matrix/client.js';
 import type { MatrixCallScope } from './matrix/types.js';
 import type { LiveKitConnection, ChannelCall } from '../lib/meet.js';
+import { codigoDeSesion, mandarConLaPagina } from '@sytue/shell/sesion';
 
 export type { LiveKitConnection, ChannelCall };
 
+/**
+ * `fetch` con la sesión de la página, como `conSesion` de `chatApi.ts`: con la sesión
+ * caída ya no se manda esta pestaña al login —se perdía la llamada y lo escrito en el
+ * canal—; se apunta para toda la página, lo dice su aviso, y no se manda nada hasta que
+ * vuelva con la misma cuenta y organización.
+ */
+async function conSesion(url: string, init: RequestInit): Promise<Response> {
+  const res = await mandarConLaPagina(url, init);
+  if (typeof res === 'string') throw new LlamadaError('No autenticado', 401, codigoDeSesion(res));
+  return res;
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, {
+  const res = await conSesion(url, {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify(body),
   });
-  if (res.status === 401) {
-    window.location.assign(
-      withBase(
-        import.meta.env.BASE_URL,
-        `/auth/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
-      ),
-    );
-    throw new Error('No autenticado');
-  }
   if (!res.ok) {
     // El código viaja en el error para que quien llama pueda distinguir «la sala
     // está bloqueada» —que se responde llamando a la puerta— de un fallo real.
@@ -55,16 +59,10 @@ export class LlamadaError extends Error {
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { credentials: 'include', headers: { accept: 'application/json' } });
-  if (res.status === 401) {
-    window.location.assign(
-      withBase(
-        import.meta.env.BASE_URL,
-        `/auth/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
-      ),
-    );
-    throw new Error('No autenticado');
-  }
+  const res = await conSesion(url, {
+    credentials: 'include',
+    headers: { accept: 'application/json' },
+  });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new LlamadaError(`Error ${res.status}`, res.status, body?.error ?? '');
@@ -96,14 +94,6 @@ export function getActiveCall(channelId: string): Promise<{ participants: number
 // listar y convocar, `/api/meeting` para entrar, cerrar y moderar.
 // ---------------------------------------------------------------------------
 import type { Meeting, MeetingParticipant, MeetingRecording } from '../lib/meetingTypes.js';
-/*
- * `withBase` en la vuelta al login: la app se sirve bajo su prefijo en el dominio
- * de organización (`<org>.sytue.eu/mail`, `/calendar`…), y ahí `/auth/login` a pelo
- * es la raíz del host, que devuelve el 404 de Traefik. O sea: al caducar la sesión
- * se acababa en una página de error en vez de en el formulario. El shim de `fetch`
- * (packages/ui/src/basePath.ts) no llega hasta aquí porque esto no es un fetch.
- */
-import { withBase } from '@sytue/ui';
 
 export type { Meeting, MeetingParticipant, MeetingRecording };
 

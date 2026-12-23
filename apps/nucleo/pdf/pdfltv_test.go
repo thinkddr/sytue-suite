@@ -6,6 +6,7 @@ package pdf
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"math/big"
 	"slices"
 	"strings"
@@ -188,9 +189,9 @@ func TestLTVTrasUnaCertificacion(t *testing.T) {
 	if f := unaFirma(t, verificar(t, con, e.opciones(time.Now()))); f.Veredicto != VeredictoValida {
 		t.Errorf("el /DSS rompió la certificación: %s %v", f.Veredicto, f.Motivos)
 	}
-	// La exención es SOLO para el /DSS: otro cambio que el verificador admite tras
-	// una firma corriente (aquí, unos metadatos) sigue rompiendo la certificación
-	// aunque vaya junto a un /DSS.
+	// La exención es para el /DSS, los sellos de documento y lo que no se pinta
+	// (TestTrasCertificarP1SeAdmitenSellosDeDocumento): una fuente reescrita como
+	// si fuera un XMP sigue rompiendo la certificación aunque vaya junto a un /DSS.
 	d2 := reabrir(t, con)
 	otro := 0
 	for num := range d2.xref {
@@ -207,5 +208,50 @@ func TestLTVTrasUnaCertificacion(t *testing.T) {
 	}
 	if _, err := SellarDocumentoPDF(doc, e.sello(t, time.Now())); !errors.Is(err, ErrInvalidaFirmas) {
 		t.Errorf("un sello de documento tras /P 1: err = %v; quería ErrInvalidaFirmas", err)
+	}
+}
+
+// Quien añade el /DSS tras una certificación /P 1 suele poner al día de paso la
+// fecha y el productor del /Info, como en cualquier guardado: iText lo hace
+// (fullCompressionModeLevel1.pdf, de sus pruebas), y pyHanko lo da por bueno.
+// Otra clave del /Info, no, salvo que cambie solo de codificación: Acrobat pasa a
+// PDFDocEncoding lo que LibreOffice escribió en UTF-16 (pdf14adobe.pdf).
+//
+// VISTO EN ROJO: con fechaDeInfo sin la regla mismoTexto, «el mismo autor en
+// PDFDocEncoding» sale con el motivo de la certificación.
+func TestLTVTrasUnaCertificacionConInfo(t *testing.T) {
+	e := nuevoEscenario(t)
+	id := e.firmantes.emitir(t, "Ana", time.Now().Add(-time.Hour), time.Now().Add(24*time.Hour))
+	base := docDePrueba(t, "contrato")
+	tam, _ := comoEntero(base.trailer["Size"])
+	n := int(tam)
+	enTrailer := fmt.Sprintf("/Info %d 0 R", n)
+	conInfo, err := LeerPDF(anexarRevision(t, base.buf, n,
+		"<< /Producer (Sytue) /ModDate (D:20260101000000Z) /Author <FEFF0041006E0061> >>", enTrailer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf := firmarPara(t, conInfo, id, e.sello(t, time.Now()), func(o *OpcionesFirma) { o.Bloquear = true })
+	doc, _ := LeerPDF(pdf)
+	con, err := AnadirValidacionPDF(doc, MaterialValidacion{})
+	if err != nil {
+		t.Fatalf("un /DSS tras /P 1: %v", err)
+	}
+	for _, c := range []struct {
+		nombre, info string
+		vale         bool
+	}{
+		{"otra fecha y otro productor", "<< /Producer (Otro) /ModDate (D:20270101000000Z) /Author <FEFF0041006E0061> >>", true},
+		{"el mismo autor en PDFDocEncoding", "<< /Producer (Sytue) /ModDate (D:20260101000000Z) /Author (Ana) >>", true},
+		{"otro autor", "<< /Producer (Sytue) /ModDate (D:20260101000000Z) /Author (Eva) >>", false},
+		{"sin autor", "<< /Producer (Sytue) /ModDate (D:20260101000000Z) >>", false},
+		{"otro título", "<< /Producer (Sytue) /ModDate (D:20260101000000Z) /Author <FEFF0041006E0061> /Title (Otro) >>", false},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			f := unaFirma(t, verificar(t, anexarRevision(t, con, n, c.info, enTrailer), e.opciones(time.Now())))
+			if c.vale != (f.Veredicto == VeredictoValida) || c.vale == slices.Contains(f.Motivos, MotivoCertificacion) {
+				t.Errorf("%s %v", f.Veredicto, f.Motivos)
+			}
+		})
 	}
 }

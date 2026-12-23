@@ -24,8 +24,7 @@ import {
   SidebarItem,
   SidebarAction,
   Button,
-  FieldGroup,
-  Textarea,
+  ConfirmDialog,
   Modal,
   Icon,
   Spinner,
@@ -35,8 +34,10 @@ import {
   withBase,
   useUltimo,
   marcarAppLista,
+  tituloConNoLeidos,
   type ToastInput,
 } from '@sytue/ui';
+import { motivoDeRetencion } from '@sytue/offline/vault';
 import { avisoDeFallo } from '@sytue/shell/vault';
 import {
   isICloudMail,
@@ -44,8 +45,8 @@ import {
   type ExternalMailFolder,
 } from '@sytue/api-clients';
 import type { SytueUser } from '@sytue/auth';
-import { translate, type Locale } from '@sytue/i18n';
-import { useT, type T } from '../i18n/index.js';
+import { formatList, translate, type Locale } from '@sytue/i18n';
+import { useT } from '../i18n/index.js';
 import {
   motivoDePosponer,
   listTrustedSenders,
@@ -67,6 +68,31 @@ import {
 } from '../client/mailApi.js';
 import type { PrivateMailClient } from '../client/privateMail.js';
 import { ajustesDeEnvioYLectura } from '../client/ajustesDelDispositivo.js';
+import { almacenDelNavegador } from '../client/almacenCorreo.js';
+import {
+  CLAVES,
+  TOPE_FIJADAS,
+  TOPE_SEGUIMIENTOS,
+  alternarFijada,
+  anotarBusqueda,
+  contestado,
+  dominiosDeFuera,
+  fechaDeAviso,
+  firmaPara,
+  normalizarBusquedas,
+  normalizarDensidad,
+  normalizarDominios,
+  normalizarFijadas,
+  normalizarFirmas,
+  normalizarSeguimientos,
+  useEnElDispositivo,
+} from '../client/enElDispositivo.js';
+import {
+  comoMensajes,
+  fijadasQueFaltan,
+  sinRespuesta,
+  type AvisoDeRespuesta,
+} from '../client/recordatorios.js';
 import {
   createPrivateMailApi,
   PrivateMailApiContext,
@@ -105,7 +131,11 @@ import {
 } from './utils.js';
 import { MessageList, SEARCH_INPUT_ID, CONVERSATION_LIST_ID } from './MessageList.js';
 import { MessageReader, disparadorDeAtajo } from './MessageReader.js';
+import { fileToAttachment } from '../client/attachments.js';
 import { ComposeModal } from './ComposeModal.js';
+import { SignatureModal } from './SignatureModal.js';
+import { AvisosDeRespuesta } from './AvisosDeRespuesta.js';
+import type { Baja } from './DialogosDelLector.js';
 import { destinoDeIr, gruposDeAtajos } from './hojaDeAtajos.js';
 import { respuestasRetenidas } from './respondido.js';
 import { FiltersModal } from './FiltersModal.js';
@@ -138,6 +168,14 @@ import {
   useExternalAccounts,
 } from './ExternalAccountsSection.js';
 import { CUENTA_SYTUE, arbolDeBuzones, type FuenteDeBuzon } from './buzones.js';
+import {
+  aperturaRecordada,
+  esperaALasCuentas,
+  leerCarpetaRecordada,
+  recordarCarpeta,
+  type AperturaCorreo,
+  type CarpetaRecordada,
+} from './carpetaRecordada.js';
 import { externalMailClient } from '../client/externalMail.js';
 import { errorKey, type ExternalMailErrorKey } from './externalMailErrors.js';
 import { AvisoExterno } from './AvisoExterno.js';
@@ -211,6 +249,12 @@ interface PrimeraExterna {
   caidas: boolean;
   /** Abierta por la cuenta (sin carpeta): su Entrada, que hay que elegir. */
   entrada?: string;
+}
+
+/** El aviso de un borrado que no se hizo, con el porqué del servicio si lo da (la retención legal). */
+function avisoDeNegarse(error: unknown, title: string): ToastInput {
+  const description = motivoDeRetencion(error);
+  return { tone: 'danger', title, ...(description ? { description } : {}) };
 }
 
 /** Une dos páginas evitando duplicados por id (la paginación puede solaparse). */
@@ -300,6 +344,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     saveFilter,
     deleteFilter,
     purgeEmails,
+    emptyMailbox,
     fetchChanges,
     readDraft,
     sendEmail,
@@ -359,6 +404,42 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   }>({
     open: false,
   });
+  // El redactor a un lado para seguir leyendo: abierto, pero sin mandar en la pantalla.
+  // Por ref también: lo miran avisos que llegan tarde (guardar solo, deshacer un envío).
+  const [minimizado, setMinimizado] = useState(false);
+  const redactorRef = useRef({ abierto: false, minimizado: false });
+  redactorRef.current = { abierto: compose.open, minimizado };
+  const cerrarRedactor = useRef<(() => Promise<boolean>) | null>(null);
+  // Un redactor nuevo en el sitio de otro empieza de cero, y no con el estado del anterior.
+  const [vezRedactor, setVezRedactor] = useState(0);
+  /** Guarda lo que hubiera en el redactor y lo cierra; false si no se pudo (y se queda). */
+  async function dejarSitio(): Promise<boolean> {
+    if (!redactorRef.current.abierto) return true;
+    if (!((await cerrarRedactor.current?.()) ?? true)) return false;
+    setMinimizado(false);
+    setVezRedactor((n) => n + 1);
+    return true;
+  }
+  /** Abre el redactor. Si ya hay uno, lo escrito en él se queda en Borradores. */
+  function abrirRedactor(nuevo: typeof compose): void {
+    if (!redactorRef.current.abierto) setCompose(nuevo);
+    else void dejarSitio().then((sitio) => sitio && setCompose(nuevo));
+  }
+  // Lo que se elige en este dispositivo (`enElDispositivo.ts`).
+  const [densidad, setDensidad] = useEnElDispositivo(CLAVES.densidad, normalizarDensidad, user);
+  const [fijadas, setFijadas] = useEnElDispositivo(CLAVES.fijadas, normalizarFijadas, user);
+  const [busquedas, setBusquedas] = useEnElDispositivo(CLAVES.busquedas, normalizarBusquedas, user);
+  const [firmas, setFirmas] = useEnElDispositivo(CLAVES.firmas, normalizarFirmas, user);
+  const [dominiosVistos, setDominiosVistos] = useEnElDispositivo(
+    CLAVES.dominios,
+    normalizarDominios,
+    user,
+  );
+  const [seguimientos, setSeguimientos] = useEnElDispositivo(
+    CLAVES.seguimiento,
+    normalizarSeguimientos,
+    user,
+  );
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Hoja de atajos («?»): once teclas que nadie descubría solo. La hoja es la de la
   // suite (`@sytue/shell`), que las enseña junto a ⌘K; Mail solo las declara.
@@ -389,6 +470,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // entrada», «Todos los enviados», «Todos los borradores»), en el panel principal
   // (fase B, puntos 4 y 5): toma la vista como un buzón compartido.
   const [selectedExternal, setSelectedExternal] = useState<VistaExterna | null>(null);
+  // Mail se abre en la última carpeta elegida (`carpetaRecordada.ts`). Si es de una
+  // cuenta externa, o un buzón unificado, espera al resumen de las cuentas: abrir
+  // Recibidos y saltar luego pediría una lista para nada.
+  const [esperandoCarpeta, setEsperandoCarpeta] = useState(false);
   // Lo que dijo el proveedor al no poder leer la carpeta: «vuelve a iniciar sesión»
   // no es «inténtalo otra vez», y la lista sola solo sabe decir lo segundo.
   const [externalError, setExternalError] = useState<ExternalMailErrorKey | ''>('');
@@ -766,10 +851,18 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     () => (aplicarCategoriaMovil ? filtrarPorCategoria(todas, categoria, selectedThreadId) : todas),
     [aplicarCategoriaMovil, todas, categoria, selectedThreadId],
   );
-  const conversations = useMemo(
-    () => filtrarConversaciones(conversacionesDeCategoria, filtro, selectedThreadId),
-    [conversacionesDeCategoria, filtro, selectedThreadId],
+  // Las fijadas van delante, y solo en Recibidos: fijar es «que esto no se me baje».
+  const enRecibidos = !inSearch && viewKind === 'mailbox' && selectedMailbox?.role === 'inbox';
+  const conFijadas = useMemo(
+    () => (enRecibidos && fijadas.length > 0 ? new Set(fijadas) : null),
+    [enRecibidos, fijadas],
   );
+  const conversations = useMemo(() => {
+    const lista = filtrarConversaciones(conversacionesDeCategoria, filtro, selectedThreadId);
+    if (!conFijadas) return lista;
+    const fijada = (c: Conversation): boolean => conFijadas.has(c.threadId);
+    return [...lista.filter(fijada), ...lista.filter((c) => !fijada(c))];
+  }, [conversacionesDeCategoria, filtro, selectedThreadId, conFijadas]);
   const filterCounts = useMemo(() => {
     let noLeidas = 0;
     let destacadas = 0;
@@ -899,6 +992,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   }
   // Elegir una carpeta de Sytue, desde «Carpetas» o desde un buzón de «Buzones».
   function selectMailbox(m: Mailbox): void {
+    recordar({ tipo: 'buzon', id: m.id, ...(m.role ? { rol: m.role } : {}) });
     setAjustesOpen(false);
     setSelectedMailbox(m);
     setSelectedLabel(null);
@@ -909,6 +1003,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // Una carpeta de una cuenta externa (sin carpeta: su Entrada), o un buzón unificado,
   // en el panel principal: la lista y el lector de siempre.
   function selectExternal(vista: VistaExterna): void {
+    recordar(vista);
     setAjustesOpen(false);
     setSelectedExternal(vista);
     setSelectedMailbox(null);
@@ -917,7 +1012,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     setQuery('');
   }
 
-  // Carga inicial de carpetas; selecciona Recibidos (role=inbox) por defecto.
+  // La carpeta elegida se recuerda en este dispositivo, para abrir Mail en ella.
+  function recordar(carpeta: CarpetaRecordada): void {
+    setEsperandoCarpeta(false);
+    recordarCarpeta(almacenDelNavegador(), user.id, user.tenant, carpeta);
+  }
+  // Abre lo recordado SIN volver a guardarlo: lo que cae en Recibidos porque no se
+  // pudo abrir no pisa lo guardado, que vale para la próxima vez.
+  function abrirApertura(a: AperturaCorreo | null, buzones: readonly Mailbox[]): void {
+    if (a && a.tipo !== 'buzon') {
+      setSelectedExternal(a);
+      setSelectedMailbox(null);
+      return;
+    }
+    setSelectedMailbox((a && buzones.find((m) => m.id === a.id)) ?? null);
+  }
+
+  // Carga inicial de carpetas; abre la última elegida (`carpetaRecordada.ts`), y si no
+  // hay ninguna, o ya no se puede abrir, Recibidos (role=inbox).
   useEffect(() => {
     let active = true;
     setLoadingBoxes(true);
@@ -927,14 +1039,32 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         if (!active) return;
         const sorted = sortMailboxes(locale, boxes);
         setMailboxes(sorted);
-        setSelectedMailbox(sorted.find((m) => m.role === 'inbox') ?? sorted[0] ?? null);
+        const guardada = leerCarpetaRecordada(almacenDelNavegador(), user.id, user.tenant);
+        if (esperaALasCuentas(guardada)) setEsperandoCarpeta(true);
+        else abrirApertura(aperturaRecordada(guardada, sorted, null), sorted);
       })
       .catch(() => active && setBoxesError(true))
       .finally(() => active && setLoadingBoxes(false));
     return () => {
       active = false;
     };
-  }, [boxesTry, locale, listMailboxes]);
+  }, [boxesTry, locale, listMailboxes, user.id, user.tenant]);
+
+  // La carpeta recordada de una cuenta externa, o un buzón unificado, en cuanto llega el
+  // resumen de las cuentas; si no contesta, Recibidos (y lo guardado sigue ahí). Lo que
+  // la persona haya elegido mientras tanto manda.
+  useEffect(() => {
+    if (!esperandoCarpeta || (!external.loaded && !external.error)) return;
+    setEsperandoCarpeta(false);
+    if (selectedMailbox || selectedExternal || selectedLabel || selectedShared) return;
+    const guardada = leerCarpetaRecordada(almacenDelNavegador(), user.id, user.tenant);
+    abrirApertura(
+      aperturaRecordada(guardada, mailboxes, external.loaded ? arbol : null),
+      mailboxes,
+    );
+    // Solo cuando llega el resumen (o falla) con la espera puesta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [esperandoCarpeta, external.loaded, external.error]);
 
   // Etiquetas de la cuenta (con contadores para el sidebar). Se recargan al
   // reintentar y tras crear/editar/borrar o (re)etiquetar (labelsTry).
@@ -1049,6 +1179,87 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     };
     // Depende del tipo+id de la vista (primitivos); listTry fuerza el reintento.
   }, [viewKind, viewId, listTry, listEmails, listLabelEmails]);
+
+  // ---- Lo guardado en este dispositivo que necesita leer el buzón ----
+  // Al cargar Recibidos y no al quitar una fila: leer el hilo mientras se archiva lo
+  // devolvería a la lista antes de que el servicio lo hubiera movido.
+  const entradaId = mailboxes.find((m) => m.role === 'inbox')?.id ?? '';
+  useEffect(() => {
+    if (!enRecibidos || loadingList || listError || offline || fijadas.length === 0) return;
+    let vigente = true;
+    void fijadasQueFaltan(fijadas, emails, entradaId, listThreadEmails).then((r) => {
+      if (!vigente) return;
+      if (r.mensajes.length > 0)
+        setEmails((prev) => appendUnique(prev, r.mensajes).sort(masReciente));
+      if (r.sobran.length > 0) setFijadas(fijadas.filter((h) => !r.sobran.includes(h)));
+    });
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al terminar de cargar
+  }, [enRecibidos, loadingList, listTry, offline]);
+
+  const [avisosLeidos, setAvisosLeidos] = useState<AvisoDeRespuesta[]>([]);
+  useEffect(() => {
+    if (!enRecibidos || loadingList || offline || seguimientos.length === 0) return;
+    let vigente = true;
+    void sinRespuesta(seguimientos, direccionesPropias, Date.now(), listThreadEmails).then((r) => {
+      if (!vigente) return;
+      setAvisosLeidos(r.avisos);
+      if (r.sobran.length > 0)
+        setSeguimientos(seguimientos.filter((x) => !r.sobran.includes(x.hilo)));
+    });
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- al cargar, y al cambiar lo que se sigue
+  }, [enRecibidos, loadingList, listTry, offline, seguimientos]);
+  // Los que se han quitado o contestado con la lista delante ya no se enseñan.
+  const avisosDeRespuesta = avisosLeidos.filter(
+    (a) =>
+      seguimientos.some((x) => x.hilo === a.hilo && x.desde === a.desde) &&
+      !contestado(a, comoMensajes(emails.filter((e) => e.threadId === a.hilo)), direccionesPropias),
+  );
+
+  function fijar(conv: Conversation): void {
+    const nuevas = alternarFijada(fijadas, conv.threadId);
+    if (nuevas) setFijadas(nuevas);
+    else
+      toastRef.current?.notify({
+        tone: 'info',
+        title: t('reader.pinLimit', { count: TOPE_FIJADAS }),
+      });
+  }
+
+  /** «Avisar si no responden»: `dias` null quita el aviso. No envía nada: solo avisa aquí. */
+  function seguir(email: EmailSummary, dias: number | null): void {
+    const otros = seguimientos.filter((x) => x.hilo !== email.threadId);
+    if (dias !== null && otros.length >= TOPE_SEGUIMIENTOS) {
+      toastRef.current?.notify({
+        tone: 'info',
+        title: t('followUp.limit', { count: TOPE_SEGUIMIENTOS }),
+      });
+      return;
+    }
+    setSeguimientos(
+      dias === null ? otros : [{ hilo: email.threadId, desde: email.receivedAt, dias }, ...otros],
+    );
+    toastRef.current?.notify({
+      tone: 'success',
+      title:
+        dias === null
+          ? t('followUp.removed')
+          : t('followUp.saved', { date: fullDate(locale, fechaDeAviso(email.receivedAt, dias)) }),
+    });
+  }
+
+  // Cuántos hay sin leer, en la pestaña: es lo que se mira sin venir a ella.
+  const sinLeer = mailboxes.find((m) => m.role === 'inbox')?.unreadEmails ?? 0;
+  const tituloBase = useRef<string | null>(null);
+  useEffect(() => {
+    tituloBase.current ??= document.title;
+    document.title = tituloConNoLeidos(tituloBase.current, sinLeer);
+  }, [sinLeer]);
 
   // ---- La vista externa: una carpeta de una cuenta, o un buzón unificado ----
 
@@ -1165,6 +1376,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         setMezcla(r.mezcla);
         setMezclaCaida(r.caidas);
         setLoadingList(false);
+        // `sytue:app-ready` también si la primera vista es externa (la recordada).
+        requestAnimationFrame(() => marcarAppLista());
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -1172,6 +1385,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         setListError(true);
         setExternalError(claveDeError(err));
         setLoadingList(false);
+        requestAnimationFrame(() => marcarAppLista());
       });
     return () => controller.abort();
     // Por la clave de la vista (primitiva); listTry fuerza el reintento.
@@ -1188,7 +1402,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     !loadingList &&
     !loadingMore &&
     !masExternos &&
-    !compose.open &&
+    (!compose.open || minimizado) &&
     // Tras un error, no: «Reintentar» es quien vuelve a pedir, y el sondeo dejaría la
     // lista debajo de un aviso viejo (Fyne no reprograma el refresco tras un fallo).
     !listError &&
@@ -1304,6 +1518,15 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     };
   }, [query, searchTry, searchEmails]);
 
+  // La búsqueda se recuerda cuando lleva un momento quieta y ha encontrado algo: así no
+  // se apuntan «fac», «factu» y «factura».
+  useEffect(() => {
+    if (searching || searchError || results.length === 0 || !query.trim()) return;
+    const espera = setTimeout(() => setBusquedas(anotarBusqueda(busquedas, query)), 2000);
+    return () => clearTimeout(espera);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al asentarse la búsqueda
+  }, [query, searching, searchError, results.length]);
+
   // Scroll infinito: carga la siguiente página de la carpeta (keyset) o de la
   // búsqueda (offset) y la anexa sin duplicar. No-op si ya se está cargando.
   function handleLoadMore(): void {
@@ -1374,7 +1597,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         : listEmails(viewId, { limit: PAGE_SIZE, cursor: folderCursor });
     loader
       .then(({ emails: more, nextCursor }) => {
-        setEmails((prev) => appendUnique(prev, more));
+        // Ordenada: una fijada antigua ya podía estar en la lista antes que esta página.
+        setEmails((prev) => appendUnique(prev, more).sort(masReciente));
         setFolderCursor(nextCursor);
       })
       .catch(() => setFolderCursor(''))
@@ -1411,7 +1635,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     // borradores», el de Sytue también; el de una cuenta se lee. Un resultado de
     // búsqueda siempre se lee.
     if (abreRedactor(selectedExternal, selectedMailbox?.role, conv.latest.id, inSearch)) {
-      openDraft(conv.latest);
+      void openDraft(conv.latest);
       return;
     }
     // Vista compartida/delegada: solo lectura. Abre el hilo SIN marcar leído (no se
@@ -1504,11 +1728,13 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // Reabre un borrador con su contenido completo (readDraft baja el .eml y extrae
   // To/Cc/Asunto/cuerpo). Si fallara la descarga, cae al extracto del sobre para no
   // dejar al usuario sin poder abrirlo.
-  function openDraft(email: EmailSummary): void {
+  async function openDraft(email: EmailSummary): Promise<void> {
+    // Antes de leerlo: el que está minimizado puede ser este mismo borrador.
+    if (!(await dejarSitio())) return;
     void readDraft(email.id)
-      .then((d) => setCompose({ open: true, draftId: email.id, draft: comoBorrador(d) }))
+      .then((d) => abrirRedactor({ open: true, draftId: email.id, draft: comoBorrador(d) }))
       .catch(() =>
-        setCompose({
+        abrirRedactor({
           open: true,
           draftId: email.id,
           draft: {
@@ -1541,11 +1767,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
             const answers = reopen.answers ? { answers: reopen.answers } : {};
             void readDraft(draftId)
               .then((d) =>
-                setCompose({ open: true, draftId, draft: { ...comoBorrador(d), ...answers } }),
+                abrirRedactor({ open: true, draftId, draft: { ...comoBorrador(d), ...answers } }),
               )
-              .catch(() => setCompose({ open: true, draft: reopen }));
+              .catch(() => abrirRedactor({ open: true, draft: reopen }));
           } else {
-            setCompose({ open: true, draft: reopen });
+            abrirRedactor({ open: true, draft: reopen });
           }
           toastRef.current?.notify({ tone: 'success', title: t('undo.done') });
         } else {
@@ -1595,6 +1821,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   // recarga la lista visible (sin tocar la selección de carpeta).
   function refreshList(): void {
     setListTry((n) => n + 1);
+  }
+  // Lo mismo desde el redactor. Minimizado se guarda solo mientras se lee otra cosa, y
+  // `refreshList` cerraría esa conversación.
+  function trasGuardarBorrador(): void {
+    if (redactorRef.current.minimizado) void recargarListaEnSitio().catch(() => undefined);
+    else refreshList();
   }
 
   // Recarga los contadores de carpeta (no-leídos del sidebar) tras mover correo
@@ -1793,14 +2025,14 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         ? cuentasExternas.get(selectedExternal.cuenta)
         : undefined;
     if (cuenta?.capabilities.send) {
-      setCompose({ open: true, draft: { ...para, from: valorExterno(cuenta.instance_id) } });
+      abrirRedactor({ open: true, draft: { ...para, from: valorExterno(cuenta.instance_id) } });
       return;
     }
     if (selectedShared && selectedShared.permission !== 'read') {
-      setCompose({ open: true, draft: { ...para, from: selectedShared.address } });
+      abrirRedactor({ open: true, draft: { ...para, from: selectedShared.address } });
       return;
     }
-    setCompose(to ? { open: true, draft: para } : { open: true });
+    abrirRedactor(to ? { open: true, draft: para } : { open: true });
   }
 
   // Llegada desde Drive: «Adjuntar a un correo» (intent attach-drive-to-mail).
@@ -1837,7 +2069,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     };
 
     if (ids.length === 0) {
-      setCompose({ open: true, draft });
+      abrirRedactor({ open: true, draft });
       limpiar();
       return;
     }
@@ -1853,7 +2085,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
           toastRef.current?.notify({ tone: 'danger', title: t('compose.driveIntentFailed') });
           return;
         }
-        setCompose({ open: true, draft, driveAttachments: adjuntos });
+        abrirRedactor({ open: true, draft, driveAttachments: adjuntos });
       })
       .catch(() =>
         toastRef.current?.notify({ tone: 'danger', title: t('compose.driveIntentFailed') }),
@@ -1877,7 +2109,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const cuenta = origen ? cuentasExternas.get(origen.cuenta) : undefined;
     if (cuenta?.capabilities.send) {
       const draft = conPrefijo(buildReplyDraft(t, locale, email, mode, cuenta.address, bodyText));
-      setCompose({ open: true, draft: { ...draft, from: valorExterno(cuenta.instance_id) } });
+      abrirRedactor({ open: true, draft: { ...draft, from: valorExterno(cuenta.instance_id) } });
       return;
     }
     const draft = conPrefijo(buildReplyDraft(t, locale, email, mode, user.email, bodyText));
@@ -1885,7 +2117,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     // El original de un buzón compartido es de otra cuenta: la marca en lote solo
     // toca las propias (filtro owner) y la flecha saldría aquí sin llegar al servidor.
     if (selectedShared) delete draft.answers;
-    setCompose({ open: true, draft });
+    abrirRedactor({ open: true, draft });
   }
 
   async function handleQuickReply(
@@ -1904,7 +2136,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       cuenta?.capabilities.send ? cuenta.address : user.email,
       bodyText,
     );
-    const firma = signature.trim() ? `\n\n-- \n${signature.trim()}` : '';
+    const fromAddr =
+      selectedShared && selectedShared.permission !== 'read' ? selectedShared.address : undefined;
+    const suFirma = firmaPara(firmas, fromAddr ?? primaryAddr, signature).trim();
+    const firma = suFirma ? `\n\n-- \n${suFirma}` : '';
     const cuerpoTexto = `${replyText.trim()}${firma}${base.body ? `\n\n${base.body}` : ''}`;
     const to = parseAddresses(base.to ?? '');
     const cc = parseAddresses(base.cc ?? '');
@@ -1912,6 +2147,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       handleReply(email, mode, bodyText, replyText);
       return false;
     }
+    if (!cuenta && !(await aceptaFuera([...to, ...cc].map((a) => a.email)))) return false;
     try {
       if (cuenta?.capabilities.send) {
         const r = await enviarPorCuenta(externalApi, cuenta, {
@@ -1939,8 +2175,6 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         refreshList();
         return true;
       }
-      const fromAddr =
-        selectedShared && selectedShared.permission !== 'read' ? selectedShared.address : undefined;
       const undoSecs = undoSend ?? DEFAULT_UNDO_SEND;
       const res = await sendEmail({
         to,
@@ -1995,6 +2229,72 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       return false;
     }
   }
+
+  // ---- Destinatarios de fuera ----
+  // Se enseñan los dominios de fuera de la organización a los que se escribe por primera
+  // vez desde este dispositivo, y se sigue solo si la persona lo confirma.
+  const [preguntaFuera, setPreguntaFuera] = useState<{
+    dominios: string[];
+    responder: (sigue: boolean) => void;
+  } | null>(null);
+  async function aceptaFuera(correos: string[]): Promise<boolean> {
+    const dominios = dominiosDeFuera(correos, fromOptions, dominiosVistos);
+    if (dominios.length === 0) return true;
+    const sigue = await new Promise<boolean>((responder) =>
+      setPreguntaFuera({ dominios, responder }),
+    );
+    setPreguntaFuera(null);
+    if (sigue) setDominiosVistos([...dominios, ...dominiosVistos]);
+    return sigue;
+  }
+
+  // «Reenviar como adjunto»: el mensaje entero, con sus cabeceras y sus adjuntos. Como
+  // `octet-stream`: una parte `message/rfc822` no puede ir en base64 (RFC 2046 §5.2.1).
+  function reenviarComoAdjunto(email: EmailSummary, eml: Uint8Array): void {
+    const asunto = email.subject || t('common.noSubject');
+    // Un nombre de fichero en cualquier sistema: sin barras, dos puntos ni controles.
+    const nombre = `${asunto.replace(/[\\/:*?"<>|\p{Cc}]+/gu, ' ').trim()}.eml`;
+    void fileToAttachment(new File([eml as BlobPart], nombre)).then((adjunto) => {
+      eml.fill(0); // es correo descifrado: lo que viaja ya está copiado
+      abrirRedactor({
+        open: true,
+        draft: {
+          subject: /^fwd?:/i.test(asunto) ? asunto : `Fwd: ${asunto}`,
+          attachments: [{ ...adjunto, type: 'application/octet-stream' }],
+        },
+      });
+    });
+  }
+
+  // «Usar como nuevo»: lo mismo que se envió, en un correo aparte. Sin `draftId`, que
+  // guardaría encima del original.
+  function usarComoNuevo(email: EmailSummary): void {
+    void readDraft(email.id)
+      .then((d) => abrirRedactor({ open: true, draft: comoBorrador(d) }))
+      .catch((error: unknown) =>
+        avisarFallo(error, { tone: 'danger', title: t('reader.previewFailed') }),
+      );
+  }
+
+  // Darse de baja de una lista escribiéndole, con el buzón en la bóveda. Solo se llega
+  // aquí desde el botón del diálogo que enseña a quién se escribe y desde qué dirección.
+  const bajas = {
+    desde: (email: EmailSummary): string => {
+      const suyas = new Set([...email.to, ...email.cc].map((a) => a.email.toLowerCase()));
+      return fromOptions.find((a) => suyas.has(a.toLowerCase())) ?? primaryAddr;
+    },
+    escribir: async (baja: Baja, desde: string): Promise<void> => {
+      const texto = baja.subject || 'unsubscribe';
+      await sendEmail({
+        to: [{ email: baja.mailto ?? '' }],
+        subject: texto,
+        textBody: texto,
+        draftMailboxId: draftsMailboxId ?? '',
+        ...(desde !== primaryAddr ? { from: desde } : {}),
+      });
+      refreshMailboxCounts();
+    },
+  };
 
   // ---- Multiselección ----
   function clearSelection(): void {
@@ -2773,25 +3073,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   async function vaciarCarpeta(): Promise<void> {
     if (!selectedMailbox || emptying) return;
     setEmptying(true);
-    let borrados = 0;
     try {
-      // Sin cursor: cada pasada pide la primera página, que ya no es la misma
-      // porque la anterior se borró. Se para al vaciarse o al no avanzar.
-      for (let vueltas = 0; vueltas < 200; vueltas++) {
-        const { emails: pagina } = await listEmails(selectedMailbox.id, { limit: 100 });
-        if (pagina.length === 0) break;
-        const { deleted } = await purgeEmails(pagina.map((e) => e.id));
-        borrados += deleted;
-        if (deleted === 0) throw new Error('purge: sin avance');
-      }
-      setEmails([]);
+      const { deleted, failed = 0 } = await emptyMailbox(selectedMailbox.id);
+      if (failed === 0) setEmails([]);
       setSelectedThreadId(null);
       setEmptyFolderOpen(false);
       setListTry((n) => n + 1);
-      toastRef.current?.notify({ tone: 'success', title: t('purge.emptied', { count: borrados }) });
+      toastRef.current?.notify(
+        failed === 0
+          ? { tone: 'success', title: t('purge.emptied', { count: deleted }) }
+          : {
+              tone: 'danger',
+              title: t('purge.emptyFailed'),
+              description: t('purge.done', { count: deleted }),
+            },
+      );
     } catch (error) {
       setListTry((n) => n + 1);
-      avisarFallo(error, { tone: 'danger', title: t('purge.emptyFailed') });
+      avisarFallo(error, avisoDeNegarse(error, t('purge.emptyFailed')));
     } finally {
       setEmptying(false);
     }
@@ -2814,24 +3113,32 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     const remove = (list: EmailSummary[]): EmailSummary[] => list.filter((e) => !idSet.has(e.id));
     setPurging(true);
     void purgeEmails(ids)
-      .then(() => {
-        setEmails(remove);
-        setResults(remove);
-        avanzarTrasQuitar(new Set(convs.map((c) => c.threadId)));
+      .then(({ deleted, failed = 0 }) => {
+        // Si alguno no se pudo, no se sabe cuál: lo dice la lista al recargarse.
+        if (failed === 0) {
+          setEmails(remove);
+          setResults(remove);
+          avanzarTrasQuitar(new Set(convs.map((c) => c.threadId)));
+        }
         clearSelection();
         setPurgeTarget(null);
         refreshList();
         refreshMailboxCounts();
-        toastRef.current?.notify({
-          tone: 'success',
-          title: t('purge.done', { count: ids.length }),
-        });
+        toastRef.current?.notify(
+          failed === 0
+            ? { tone: 'success', title: t('purge.done', { count: ids.length }) }
+            : {
+                tone: 'danger',
+                title: t('purge.failed'),
+                description: t('purge.done', { count: deleted }),
+              },
+        );
       })
       .catch((error: unknown) => {
         setEmails(beforeEmails);
         setResults(beforeResults);
         setPurgeTarget(null);
-        avisarFallo(error, { tone: 'danger', title: t('purge.failed') });
+        avisarFallo(error, avisoDeNegarse(error, t('purge.failed')));
       })
       .finally(() => setPurging(false));
   }
@@ -2985,7 +3292,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const atajosRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   const modalAbierto =
     externalMailOpen ||
-    compose.open ||
+    (compose.open && !minimizado) ||
+    preguntaFuera !== null ||
     filtersOpen ||
     labelsOpen ||
     aliasesOpen ||
@@ -3075,6 +3383,31 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
     traerFila(i + 1, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar la página
   }, [conversations, cargandoMas]);
+
+  // Fijar, si el hilo tiene algo en Recibidos (o ya está fijado: soltarlo, siempre). Lo de
+  // una cuenta externa y lo de un buzón compartido no está en esa lista.
+  const propiaAbierta =
+    selectedConversation && conversacionPropia && !selectedConversation.threadId.startsWith('msg:')
+      ? selectedConversation
+      : null;
+  const fijable =
+    propiaAbierta !== null &&
+    (fijadas.includes(propiaAbierta.threadId) ||
+      idsDeLaEntrada(propiaAbierta, entradaId, enRecibidos).length > 0);
+  // «Avisar si no responden»: solo si lo último del hilo lo ha escrito uno mismo.
+  const loUltimo = threadMessages?.[0] ?? propiaAbierta?.latest;
+  const seguible =
+    propiaAbierta &&
+    loUltimo &&
+    direccionesPropias.some(
+      (a) => a.toLowerCase() === (loUltimo.from[0]?.email ?? '').toLowerCase(),
+    )
+      ? {
+          dias: seguimientos.find((x) => x.hilo === propiaAbierta.threadId)?.dias ?? null,
+          desde: loUltimo.receivedAt,
+          poner: (dias: number | null) => seguir(loUltimo, dias),
+        }
+      : null;
 
   const vecinas = vecinasDeLaAbierta(conversations.length, indiceAbierta, hayMas);
 
@@ -3542,7 +3875,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
                 atajoCursor.current = 0; // otra lista visible: j empieza por arriba, como en Fyne
               }}
               onMasFiltro={filtroEnTope ? () => setPaginasFiltro(0) : null}
-              loading={inSearch ? searching : loadingList}
+              loading={inSearch ? searching : loadingList || esperandoCarpeta}
               // Si las CARPETAS no cargan, la lista también lo dice: en un teléfono el menú
               // lateral es un cajón cerrado y su aviso no se ve; la lista mostraba «No hay
               // correos en Correo», que es falso (medido el 2026-09-09 a 390 px).
@@ -3592,6 +3925,23 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               onBatchUnread={() => onBatchSetSeen(false)}
               onBatchLabel={onBatchLabel}
               pospuestos={pospuestos}
+              fijadas={conFijadas}
+              densidad={densidad}
+              busquedas={busquedas}
+              onBusquedas={setBusquedas}
+              avisos={
+                enRecibidos ? (
+                  <AvisosDeRespuesta
+                    t={t}
+                    locale={locale}
+                    avisos={avisosDeRespuesta}
+                    onAbrir={setSelectedThreadId}
+                    onQuitar={(hilo) =>
+                      setSeguimientos(seguimientos.filter((x) => x.hilo !== hilo))
+                    }
+                  />
+                ) : null
+              }
             />
           )
         }
@@ -3608,6 +3958,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
             onLecturaChange={cambiarLectura}
             confiados={confiados}
             onDejarDeConfiar={dejarDeConfiar}
+            densidad={densidad}
+            onDensidadChange={setDensidad}
             onOpen={abrirAjuste}
           />
         ) : (
@@ -3652,6 +4004,12 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
             onMute={onMute}
             confianza={confianza}
             propias={direccionesPropias}
+            onReenviarAdjunto={reenviarComoAdjunto}
+            onUsarComoNuevo={usarComoNuevo}
+            fijada={Boolean(selectedThreadId && fijadas.includes(selectedThreadId))}
+            onFijar={fijable ? fijar : null}
+            seguimiento={seguible}
+            bajas={bajas}
             navegacion={{
               anterior: vecinas.anterior ? () => moverCursor(false, false) : null,
               siguiente: vecinas.siguiente ? () => moverCursor(true, false) : null,
@@ -3661,13 +4019,17 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         )}
       </AppShell>
       {/* En escritorio (≥768px) Redactar es el «+» flotante habitual; en móvil (<768px)
-          vive en la barra inferior flotante estilo modernized junto a «No leídos» y buscar. */}
-      <BotonFlotante
-        label={t('nav.compose')}
-        title={`${t('nav.compose')} (C)`}
-        onClick={openCompose}
-        class="max-md:hidden"
-      />
+          vive en la barra inferior flotante estilo modernized junto a «No leídos» y buscar.
+          En Ajustes ninguno de los dos: no es la acción de la página, y el «+» tapaba su
+          última fila (la «C» sigue redactando). */}
+      {!enAjustes ? (
+        <BotonFlotante
+          label={t('nav.compose')}
+          title={`${t('nav.compose')} (C)`}
+          onClick={openCompose}
+          class="max-md:hidden"
+        />
+      ) : null}
       {!enAjustes &&
       !selectedConversation &&
       !mobileSearchOpen &&
@@ -3688,6 +4050,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       ) : null}
 
       <ComposeModal
+        key={vezRedactor}
         locale={locale}
         open={compose.open}
         ownerId={user.id}
@@ -3700,8 +4063,15 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         externalAccounts={cuentasDelRedactor}
         undoSeconds={undoSend ?? DEFAULT_UNDO_SEND}
         templates={templates}
-        onClose={() => setCompose({ open: false })}
-        onSaved={refreshList}
+        firmas={firmas}
+        aceptaFuera={aceptaFuera}
+        onMinimizar={setMinimizado}
+        cerrarRef={cerrarRedactor}
+        onClose={() => {
+          setMinimizado(false);
+          setCompose({ open: false });
+        }}
+        onSaved={trasGuardarBorrador}
         onUndoSend={handleUndoSend}
         onAnswered={handleAnswered}
         onEnviarYArchivar={
@@ -3719,6 +4089,10 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         open={filtersOpen}
         mailboxes={mailboxes}
         initial={filtersInitial}
+        onAplicada={() => {
+          refreshList();
+          refreshMailboxCounts();
+        }}
         onClose={() => {
           setFiltersOpen(false);
           setFiltersInitial(undefined);
@@ -3812,8 +4186,24 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         value={signature}
         saving={savingSignature}
         onSave={persistSignature}
+        firmas={firmas}
+        onFirmas={setFirmas}
+        direcciones={fromOptions}
         onClose={() => setSignatureOpen(false)}
       />
+      <ConfirmDialog
+        open={preguntaFuera !== null}
+        onClose={() => preguntaFuera?.responder(false)}
+        onConfirm={() => preguntaFuera?.responder(true)}
+        title={t('compose.externalTitle')}
+        confirmLabel={t('compose.noSubjectSend')}
+      >
+        <p class="text-text text-sm leading-relaxed [overflow-wrap:anywhere]">
+          {t('compose.externalBody', {
+            domains: formatList(locale, preguntaFuera?.dominios ?? []),
+          })}
+        </p>
+      </ConfirmDialog>
 
       {/* Confirmación del borrado definitivo. Se pregunta SIEMPRE, también con un
           solo mensaje: no hay papelera detrás de la papelera y el «deshacer» de la
@@ -3865,66 +4255,5 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         </p>
       </Modal>
     </SytueShell>
-  );
-}
-
-/**
- * Editor de la firma de la cuenta (texto plano; se inserta al redactar). Guarda
- * en el SERVIDOR, así que el botón espera confirmación: el modal lo cierra quien
- * llama, y solo cuando la firma está de verdad guardada.
- */
-function SignatureModal({
-  t,
-  open,
-  value,
-  saving,
-  onSave,
-  onClose,
-}: {
-  t: T;
-  open: boolean;
-  value: string;
-  saving: boolean;
-  onSave: (v: string) => void;
-  onClose: () => void;
-}): JSX.Element | null {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => {
-    if (open) setDraft(value);
-  }, [open, value]);
-  if (!open) return null;
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t('signature.title')}
-      size="md"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={saving}>
-            {t('common.cancel')}
-          </Button>
-          <Button variant="primary" loading={saving} onClick={() => onSave(draft)}>
-            {t('common.save')}
-          </Button>
-        </>
-      }
-    >
-      <FieldGroup label={t('signature.title')} htmlFor="signature-body" help={t('signature.help')}>
-        <Textarea
-          id="signature-body"
-          rows={6}
-          value={draft}
-          // El servicio rechaza firmas de más de 8 KiB. 2000 caracteres son de
-          // sobra para una firma corporativa y NO llegan a 8 KiB ni en el peor
-          // caso UTF-8 (4 bytes/carácter), así que el rechazo del servidor queda
-          // fuera del alcance de lo que se puede teclear aquí: el maxlength
-          // nativo del navegador lo impide antes.
-          maxLength={2000}
-          placeholder={t('signature.placeholder')}
-          onInput={(e) => setDraft(e.currentTarget.value)}
-        />
-      </FieldGroup>
-    </Modal>
   );
 }

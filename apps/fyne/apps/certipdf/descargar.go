@@ -35,6 +35,10 @@ func (p *Pantalla) descargar() {
 	if p.doc == nil || p.Contenido == nil {
 		return
 	}
+	p.conLasRespuestas(p.descargarGuardado)
+}
+
+func (p *Pantalla) descargarGuardado() {
 	f, _ := p.doc.paraElMotor()
 	nombre := f.Nombre
 	if nombre == "" {

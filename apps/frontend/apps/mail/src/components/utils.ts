@@ -395,7 +395,7 @@ export function pasoDelFiltroVacio(ctx: {
  * sin acotar.
  *
  * POR QUÉ EXISTE: el servicio entiende `from:`, `to:`, `subject:`, `has:attachment`,
- * `is:unread`, `after:` y `before:` (services/mail/internal/domain/searchquery.go),
+ * `is:unread`, `after:` y `before:` (apps/nucleo/mail/model/consulta.go),
  * pero eso solo lo decía un `title` en inglés técnico, que no llega ni a la pantalla
  * táctil ni al lector de pantalla. El panel pregunta en lenguaje llano y escribe la
  * consulta; los operadores no se traducen porque son los que entiende el servicio.

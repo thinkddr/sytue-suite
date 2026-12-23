@@ -51,6 +51,7 @@ const { data: deployments, live } = deploymentsSourced;
   <DeploymentsPanel
     client:load
     project={project.slug}
+    repoUrl={project.repoUrl}
     deployments={deployments}
     live={live}
     freeze={freezeSourced.data}

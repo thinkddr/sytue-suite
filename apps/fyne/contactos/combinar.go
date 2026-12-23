@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
@@ -186,7 +188,7 @@ func (f *fusion) pintarConfirmacion() {
 	})
 	hijos = append(hijos, container.New(&filetArriba{}, container.New(ui.Margen{Arr: RellenoResultado},
 		ui.NuevoParrafo(resultado, tema.TextoSM, ui.Normal, "text-muted", v).A(ancho)),
-		filete(tema.Color("border", v), 1)))
+		filete(tema.Color("border", v))))
 	f.cuerpo.Objects = []fyne.CanvasObject{container.New(ui.Columna{Hueco: HuecoCombinar2}, hijos...)}
 
 	atras := ui.NuevoBoton(p.t("common.back", nil), func() { f.perdedor = nil; f.pintar() }).Con(ui.Secundario, ui.TallaMD)
@@ -215,14 +217,20 @@ func (f *fusion) pintarConfirmacion() {
 // ---- Posibles duplicados ----
 
 // dialogoDuplicados es DuplicatesModal: cada grupo con su «Combinar», que abre la
-// fusión acotada a ese grupo (superviviente el primero).
-func (p *Pantalla) dialogoDuplicados(lienzo fyne.Canvas, grupos [][]api.Contact, alElegir func([]api.Contact)) *ui.Dialogo {
+// fusión acotada a ese grupo (superviviente el primero), y «No son la misma persona», que
+// lo quita de la lista y no vuelve a proponerlo.
+func (p *Pantalla) dialogoDuplicados(lienzo fyne.Canvas, grupos [][]api.Contact, alElegir, alDescartar func([]api.Contact)) *ui.Dialogo {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	var d *ui.Dialogo
-	var cuerpo fyne.CanvasObject
-	if len(grupos) == 0 {
-		cuerpo = avisoCentrado(p.t("duplicates.empty", nil))
-	} else {
+	cuerpo := container.New(ui.Columna{})
+	var pintar func()
+	pintar = func() {
+		if len(grupos) == 0 {
+			cuerpo.Objects = []fyne.CanvasObject{avisoCentrado(p.t("duplicates.empty", nil))}
+			cuerpo.Refresh()
+			recolocar(lienzo, d)
+			return
+		}
 		cajas := make([]fyne.CanvasObject, 0, len(grupos))
 		for _, g := range grupos {
 			grupo := g
@@ -243,13 +251,28 @@ func (p *Pantalla) dialogoDuplicados(lienzo fyne.Canvas, grupos [][]api.Contact,
 				d.Cerrar()
 				alElegir(grupo)
 			}).Con(ui.Secundario, ui.TallaSM)
-			fila := container.New(filaEntre{}, grupoDePersonas(g, strings.Join(nombres, ", "), meta, v), combinar)
+			personas := grupoDePersonas(g, strings.Join(nombres, ", "), meta, v)
+			acciones := container.New(filaCentradaHueco{Hueco: tema.Espacio(1.5)},
+				ui.NuevoBoton(p.t("duplicates.notSame", nil), func() {
+					grupos = slices.DeleteFunc(slices.Clone(grupos), func(x []api.Contact) bool {
+						return claveDeGrupo(x) == claveDeGrupo(grupo)
+					})
+					alDescartar(grupo)
+					pintar()
+				}).Con(ui.Fantasma, ui.TallaSM), combinar)
+			// Los nombres, a lo ancho y encima de las acciones: son lo que hay que leer para
+			// decidir, y en la misma línea se quedaban en dos sílabas.
+			fila := container.New(ui.Columna{Hueco: tema.Espacio(2)}, personas,
+				container.New(filaEntre{}, layout.NewSpacer(), acciones))
 			cajas = append(cajas, enCajaConBorde(fila, RellenoCajaPapelera, v))
 		}
-		cuerpo = container.New(ui.Columna{Hueco: HuecoCombinar1},
+		cuerpo.Objects = []fyne.CanvasObject{container.New(ui.Columna{Hueco: HuecoCombinar1},
 			ui.NuevoParrafo(p.t("duplicates.description", nil), tema.TextoSM, ui.Normal, "text-muted", v).A(anchoCuerpo(lienzo.Size(), 560)),
-			container.New(ui.Columna{Hueco: HuecoPapelera}, cajas...))
+			container.New(ui.Columna{Hueco: HuecoPapelera}, cajas...))}
+		cuerpo.Refresh()
+		recolocar(lienzo, d)
 	}
+	pintar()
 	cerrar := ui.NuevoBoton(p.t("common.close", nil), nil).Con(ui.Secundario, ui.TallaMD)
 	d = ui.NuevoDialogo(p.t("duplicates.title", nil), cuerpo).Con(ui.DialogoMD, container.New(ui.PieAcciones{}, cerrar))
 	cerrar.AlPulsar = d.Cerrar
@@ -442,8 +465,11 @@ func (a *App) verDuplicados() *ui.Dialogo {
 	if lienzo == nil {
 		return nil
 	}
-	d := a.Pantalla.dialogoDuplicados(lienzo, GruposDuplicados(a.todos), func(g []api.Contact) {
+	d := a.Pantalla.dialogoDuplicados(lienzo, a.duplicados(), func(g []api.Contact) {
 		a.abrirFusion(g[0], g[1:])
+	}, func(g []api.Contact) {
+		a.anotarDistintos(g)
+		a.repintarPartes(ParteLista) // el «(n)» de «Revisar duplicados»
 	})
 	a.mostrarEscritura("duplicados", d, lienzo)
 	return d

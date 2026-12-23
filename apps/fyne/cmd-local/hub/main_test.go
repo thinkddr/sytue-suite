@@ -132,7 +132,11 @@ func TestInstaladasSonLasHermanasDelHub(t *testing.T) {
 		t.Fatalf("en Windows = %q", got)
 	}
 
-	mac := t.TempDir()
+	// Resuelto: en macOS el temporal cuelga de /var, que apunta a /private/var.
+	mac, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	hubMac := filepath.Join(mac, "Sytue Office.app", "Contents", "MacOS", "sytue-office-hub")
 	ejecutable(t, hubMac, 0o755)
 	ejecutable(t, filepath.Join(mac, "Sytue Diapos Office.app", "Contents", "MacOS", "sytue-office-diapos"), 0o755)

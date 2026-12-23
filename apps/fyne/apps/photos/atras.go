@@ -10,10 +10,10 @@ func (a *App) atras() bool {
 	case a.ed != nil:
 		a.salirDelEditor() // recortando, cancela el recorte antes de salir
 	case a.vis != nil:
-		a.cerrarVisor()
+		a.salirDelVisor()
 	case a.pub.capa != nil:
 		a.cerrarPublica()
-	case a.g.seleccion != nil && (a.ruta == RutaFotos || a.ruta == RutaFavoritas):
+	case a.marcas().seleccion != nil:
 		a.salirDeSeleccion()
 	case a.ruta == RutaAlbum:
 		a.Ir(RutaAlbumes)

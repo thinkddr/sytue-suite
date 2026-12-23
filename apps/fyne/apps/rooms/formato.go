@@ -159,6 +159,13 @@ func (c *Compositor) atajo(s fyne.Shortcut) bool {
 	if paso, solo, es := PasoDeNavegacion(s); es {
 		return c.Texto() == "" && c.AlNavegar != nil && c.AlNavegar(paso, solo)
 	}
+	if d, es := s.(*desktop.CustomShortcut); es && (d.KeyName == fyne.KeyReturn || d.KeyName == fyne.KeyEnter) &&
+		d.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) != 0 && d.Modifier&fyne.KeyModifierAlt == 0 {
+		if EnviaLaTecla(d.Modifier&fyne.KeyModifierShift != 0, true, c.ConCtrl) {
+			c.Someter()
+		}
+		return true
+	}
 	m, ok := MarcaDeAtajo(s)
 	if ok {
 		c.AplicarMarca(m)

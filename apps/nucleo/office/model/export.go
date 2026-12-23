@@ -42,9 +42,11 @@ func ExportWithComments(kind Kind, title string, state *State, format BlobFormat
 	}
 	switch format {
 	case FormatMarkdown:
-		return []byte(exportMarkdown(kind, title, state)), "text/markdown; charset=utf-8", "md", nil
+		texto, err := exportMarkdown(kind, title, state)
+		return []byte(texto), "text/markdown; charset=utf-8", "md", err
 	case FormatHTML:
-		return []byte(exportHTML(kind, title, state)), "text/html; charset=utf-8", "html", nil
+		texto, err := exportHTML(kind, title, state)
+		return []byte(texto), "text/html; charset=utf-8", "html", err
 	case FormatOOXML:
 		return exportOOXML(kind, title, state, comments)
 	case FormatODF:
@@ -57,7 +59,7 @@ func ExportWithComments(kind Kind, title string, state *State, format BlobFormat
 }
 
 // exportMarkdown produce un Markdown simple: título + párrafos del cuerpo.
-func exportMarkdown(kind Kind, title string, s *State) string {
+func exportMarkdown(kind Kind, title string, s *State) (string, error) {
 	var b strings.Builder
 	if title != "" {
 		b.WriteString("# ")
@@ -65,8 +67,8 @@ func exportMarkdown(kind Kind, title string, s *State) string {
 		b.WriteString("\n\n")
 	}
 	if kind == KindSpreadsheet {
-		sheetMarkdown(&b, s)
-		return b.String()
+		err := sheetMarkdown(&b, s)
+		return b.String(), err
 	}
 	if paras := documentHTMLParagraphs(kind, s); paras != nil {
 		b.WriteString(strings.Join(paras, "\n\n"))
@@ -74,13 +76,13 @@ func exportMarkdown(kind Kind, title string, s *State) string {
 		b.WriteString(s.PlainText()) // modelos no-documento / estados RGA
 	}
 	b.WriteString("\n")
-	return b.String()
+	return b.String(), nil
 }
 
 // exportHTML produce un HTML de documento completo. Para KindDocument el modelo
 // del editor YA es HTML (registro doc:html): se emite dentro del cuerpo, saneado al
 // salir (SanearHTML). Para el resto se escapa el texto plano.
-func exportHTML(kind Kind, title string, s *State) string {
+func exportHTML(kind Kind, title string, s *State) (string, error) {
 	var b strings.Builder
 	b.WriteString("<!doctype html>\n<html lang=\"es\"><head><meta charset=\"utf-8\">\n")
 	b.WriteString("<title>")
@@ -92,12 +94,17 @@ func exportHTML(kind Kind, title string, s *State) string {
 			"ul[data-checklist]>li::before{content:\"\\2610\";display:inline-block;width:1.4em;margin-left:-1.4em}" +
 			"ul[data-checklist]>li[data-checked=\"1\"]::before{content:\"\\2611\"}</style>")
 	}
+	if kind == KindDocument {
+		b.WriteString(estilosDeListaHTML(s.DocumentHTML()))
+	}
 	b.WriteString("</head><body>\n")
 	// El HTML del editor se sanea TAMBIÉN al salir: lo guardado antes de sanear al
 	// guardar puede no estarlo, y este fichero lo abre quien lo descarga o lo ve por un
 	// enlace, que no es quien lo escribió.
 	if kind == KindSpreadsheet {
-		sheetHTML(&b, s)
+		if err := sheetHTML(&b, s); err != nil {
+			return "", err
+		}
 	} else if kind == KindPresentation {
 		slidesHTML(&b, title, s)
 	} else if body := SanearHTML(strings.TrimSpace(s.DocumentHTML())); kind == KindDocument && body != "" {
@@ -111,7 +118,7 @@ func exportHTML(kind Kind, title string, s *State) string {
 		}
 	}
 	b.WriteString("</body></html>\n")
-	return b.String()
+	return b.String(), nil
 }
 
 var (

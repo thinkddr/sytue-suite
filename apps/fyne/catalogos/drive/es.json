@@ -44,11 +44,21 @@
   "cloud.googleNote": "Con Google Drive, Sytue solo ve lo que subes o creas desde aquí.",
   "cloud.tooLarge": "Los archivos de más de 100 MB todavía no se pueden pasar desde aquí.",
   "details.action": "Detalles",
+  "details.checksum": "Huella SHA-256",
   "details.close": "Cerrar",
+  "details.contents": "Contenido",
   "details.created": "Creado",
   "details.file": "Archivo",
   "details.fileOfType": "Archivo {ext}",
+  "details.files": {
+    "one": "1 archivo",
+    "other": "{count} archivos"
+  },
   "details.folder": "Carpeta",
+  "details.folders": {
+    "one": "1 carpeta",
+    "other": "{count} carpetas"
+  },
   "details.groups": "Grupos con acceso",
   "details.label": "Clasificación",
   "details.labelBlocks": "{name} (sin enlaces públicos)",
@@ -115,6 +125,11 @@
     "one": "Mover 1 elemento",
     "other": "Mover {count} elementos"
   },
+  "files.batch.notDone": {
+    "one": "1 elemento no se pudo cambiar.",
+    "other": "{count} elementos no se pudieron cambiar."
+  },
+  "files.batch.progress": "{done} de {total}",
   "files.batch.restorePartial": {
     "one": "No se pudo restaurar 1 elemento; sigue en la papelera.",
     "other": "No se pudieron restaurar {count} elementos; siguen en la papelera."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "Se restauró 1 elemento.",
     "other": "Se restauraron {count} elementos."
+  },
+  "files.batch.stopped": {
+    "one": "Se paró a mitad: 1 elemento sigue como estaba.",
+    "other": "Se paró a mitad: {count} elementos siguen como estaban."
   },
   "files.batch.trashBody": {
     "one": "Se enviará 1 elemento a la papelera. Podrás restaurarlo desde ahí.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Modificado",
   "files.col.name": "Nombre",
   "files.col.size": "Tamaño",
+  "files.copy.canceled": "Copia cancelada.",
   "files.copy.done": "Se creó una copia de «{name}».",
   "files.copy.failed": "No se pudo crear la copia.",
+  "files.copy.name": "Copia de {name}",
   "files.copy.noSpace": "No hay espacio suficiente para la copia.",
+  "files.copy.progress": "Copiando {current}/{total}: {name}",
+  "files.copy.tooLarge": "Es demasiado grande para copiarlo en el navegador.",
   "files.create": "Crear",
   "files.delete.done": "Se envió «{name}» a la papelera.",
   "files.delete.failed": "No se pudo enviar a la papelera.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Lo tienes en «Documentos», en la barra lateral.",
   "files.doc.failed": "No se pudo crear el documento.",
   "files.dropHere": "Suelta aquí para subir",
+  "files.duplicates.body": "Archivos con el mismo contenido. Está marcado lo que sobra y siempre queda uno de cada. Nada se mueve hasta que lo envíes a la papelera.",
+  "files.duplicates.empty": "No hay archivos repetidos",
+  "files.duplicates.group": {
+    "one": "1 copia de {size}",
+    "other": "{count} copias de {size}"
+  },
+  "files.duplicates.savings": "Dejarían de ocupar {size}.",
+  "files.duplicates.trash": {
+    "one": "Enviar 1 a la papelera",
+    "other": "Enviar {count} a la papelera"
+  },
   "files.empty.body": "Sube tus archivos o crea una carpeta para empezar a organizar tu unidad.",
   "files.empty.cta": "Subir archivos",
   "files.empty.title": "Esta carpeta está vacía",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Vuelve a iniciar sesión para seguir trabajando con tus archivos.",
   "files.error.sessionCta": "Volver a iniciar sesión",
   "files.error.sessionTitle": "Tu sesión ha caducado",
+  "files.exportCsv.failed": "No se pudo exportar el listado.",
+  "files.favorite.added": {
+    "one": "Se añadió 1 elemento a favoritos.",
+    "other": "Se añadieron {count} elementos a favoritos."
+  },
   "files.favorite.failed": "No se pudo actualizar favoritos.",
+  "files.favorite.removed": {
+    "one": "Se quitó 1 elemento de favoritos.",
+    "other": "Se quitaron {count} elementos de favoritos."
+  },
   "files.folder": "Carpeta",
   "files.list.aria": "Archivos y carpetas",
   "files.loadMore": "Cargar más",
   "files.loadMoreFailed": "No se pudieron cargar más archivos.",
   "files.loading": "Cargando archivos…",
   "files.loadingMore": "Cargando más…",
+  "files.menu.duplicates": "Buscar duplicados",
+  "files.menu.exportCsv": "Exportar el listado (CSV)",
+  "files.menu.space": "Qué ocupa más",
   "files.move.done": {
     "one": "Movido 1 elemento.",
     "other": "Movidos {count} elementos."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Nueva carpeta",
   "files.open": "Abrir {name}",
   "files.openFolder": "Abrir la carpeta {name}",
+  "files.paste.capture": "Captura {date}",
+  "files.paste.empty": "No hay texto copiado que pegar.",
+  "files.paste.text": "Pegar texto como archivo",
+  "files.pin": "Fijar en el menú",
   "files.refresh": "Actualizar",
   "files.rename.conflict": "Ya hay un elemento llamado «{name}» en esta carpeta.",
   "files.rename.cta": "Renombrar",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Renombrar archivo",
   "files.rename.folderTitle": "Renombrar carpeta",
   "files.rename.label": "Nombre nuevo",
+  "files.renameMany.blocked": "Corrige los nombres marcados para poder renombrar.",
+  "files.renameMany.done": {
+    "one": "Se renombró 1 elemento.",
+    "other": "Se renombraron {count} elementos."
+  },
+  "files.renameMany.find": "Buscar",
+  "files.renameMany.from": "Empezar en",
+  "files.renameMany.invalid": "Nombre no válido",
+  "files.renameMany.mode": "Qué hacer con los nombres",
+  "files.renameMany.number": "Numerar",
+  "files.renameMany.prefix": "Añadir delante",
+  "files.renameMany.preview": "Cómo quedarán",
+  "files.renameMany.replace": "Reemplazar",
+  "files.renameMany.same": "Sin cambios",
+  "files.renameMany.taken": "Ya hay otro con ese nombre",
+  "files.renameMany.text": "Texto",
+  "files.renameMany.title": {
+    "one": "Renombrar 1 elemento",
+    "other": "Renombrar {count} elementos"
+  },
+  "files.renameMany.with": "Reemplazar por",
+  "files.repeated.all": {
+    "one": "Hacer lo mismo con el otro",
+    "other": "Hacer lo mismo con los otros {count}"
+  },
+  "files.repeated.body": "En la carpeta ya hay un archivo con ese nombre. Como versión nueva, el anterior se conserva en el historial.",
+  "files.repeated.both": "Guardar los dos",
+  "files.repeated.existing": "El que está: {info}",
+  "files.repeated.incoming": "El que subes: {info}",
+  "files.repeated.skip": "No subirlo",
+  "files.repeated.title": "Ya existe «{name}»",
+  "files.repeated.version": "Subir como versión nueva",
   "files.retry": "Reintentar",
   "files.search": "Buscar en Drive",
   "files.search.clear": "Borrar la búsqueda",
+  "files.search.clearFilters": "Quitar los filtros",
+  "files.search.date": "Fecha",
+  "files.search.date.any": "Cualquier fecha",
+  "files.search.date.month": "Últimos 30 días",
+  "files.search.date.week": "Últimos 7 días",
+  "files.search.date.year": "Este año",
   "files.search.emptyBody": "La búsqueda mira el nombre en toda tu unidad, no solo en esta carpeta.",
   "files.search.emptyTitle": "Ningún archivo coincide con «{query}»",
   "files.search.errorTitle": "No se pudo completar la búsqueda",
+  "files.search.filteredEmpty": "Nada coincide con estos filtros",
+  "files.search.here": "Solo en esta carpeta",
+  "files.search.size.any": "Cualquier tamaño",
+  "files.search.size.large": "Más de 100 MB",
+  "files.search.size.medium": "De 1 a 100 MB",
+  "files.search.size.small": "Menos de 1 MB",
   "files.searchAria": "Buscar archivos en Sytue Drive por nombre",
   "files.select": "Seleccionar {name}",
   "files.selectAll": "Seleccionar todo",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Descargar",
   "files.selection.move": "Mover",
+  "files.selection.newFolder": "Nueva carpeta con la selección",
+  "files.selection.newFolderDone": {
+    "one": "Se movió 1 elemento a «{name}».",
+    "other": "Se movieron {count} elementos a «{name}»."
+  },
   "files.selection.region": "Acciones para la selección",
   "files.selection.trash": "Papelera",
   "files.sort.asc": "Ascendente",
   "files.sort.by": "Ordenar por {column}",
   "files.sort.desc": "Descendente",
   "files.sort.label": "Ordenar",
+  "files.space.byType": "Por tipo",
+  "files.space.empty": "Todavía no hay archivos",
+  "files.space.failed": "No se pudieron revisar tus archivos.",
+  "files.space.largest": "Los archivos más grandes",
+  "files.space.loading": "Revisando tus archivos…",
+  "files.space.total": "{size} en total",
   "files.star.add": "Añadir «{name}» a favoritos",
   "files.star.remove": "Quitar «{name}» de favoritos",
   "files.thumbnailAlt": "Miniatura de {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Imágenes",
   "files.type.label": "Filtrar por tipo",
   "files.type.media": "Vídeo y audio",
+  "files.type.other": "Otros",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "Se deshizo el cambio.",
+    "other": "Se deshicieron {count} cambios."
+  },
+  "files.undo.partial": {
+    "one": "1 elemento se queda como está: cambió después o su sitio ya está ocupado.",
+    "other": "{count} elementos se quedan como están: cambiaron después o su sitio ya está ocupado."
+  },
+  "files.unpin": "Quitar del menú",
   "files.upload": "Subir",
+  "files.upload.canceled": {
+    "one": "Subida cancelada. Se subió 1 archivo.",
+    "other": "Subida cancelada. Se subieron {count} archivos."
+  },
   "files.upload.done": {
     "one": "Se subió 1 archivo.",
     "other": "Se subieron {count} archivos."
@@ -269,6 +388,7 @@
   "nav.favorites": "Favoritos",
   "nav.locations": "Ubicaciones",
   "nav.myDrive": "Mi unidad",
+  "nav.pinned": "Fijadas",
   "nav.recent": "Recientes",
   "nav.sharedWithMe": "Compartido conmigo",
   "nav.teamDrives": "Unidades de equipo",
@@ -356,15 +476,25 @@
   "pdf.working": "Organizando…",
   "preview.close": "Cerrar",
   "preview.failed": "No se pudo cargar la vista previa.",
+  "preview.fit": "Ajustar a la ventana",
+  "preview.formatted": "Con formato",
   "preview.loading": "Cargando vista previa…",
   "preview.next": "Siguiente",
   "preview.pdf.encrypted": "Este PDF pide contraseña para abrirse.",
   "preview.pdf.more": "Se muestran las primeras páginas.",
   "preview.pdf.open": "Abrir en Sytue PDF",
   "preview.pdf.page": "Página {n} de {name}",
+  "preview.plain": "Texto",
   "preview.position": "{current} de {total}",
   "preview.prev": "Anterior",
+  "preview.rotate": "Girar",
+  "preview.slideshow": "Pase de diapositivas",
+  "preview.slideshowStop": "Parar el pase",
+  "preview.tableCut": "Solo se muestra el principio de la tabla.",
+  "preview.tooLarge": "Es demasiado grande para verlo aquí. Descárgalo para abrirlo.",
   "preview.unsupported": "No hay vista previa para este tipo de archivo.",
+  "preview.zoomIn": "Acercar",
+  "preview.zoomOut": "Alejar",
   "purge.days": {
     "one": "Se elimina definitivamente en 1 día ({date})",
     "other": "Se elimina definitivamente en {count} días ({date})"
@@ -649,6 +779,21 @@
     "other": "Se subieron {count} archivos."
   },
   "team.upload.partial": "Se subieron {uploaded} de {count}.",
+  "text.conflict": "Este archivo cambió mientras lo editabas. No se ha sobrescrito nada: guarda lo tuyo como copia o ciérralo para ver lo nuevo.",
+  "text.content": "Contenido",
+  "text.defaultName": "Sin título.txt",
+  "text.discard": "Descartar",
+  "text.discardBody": "Lo que has escrito no está guardado y se perderá.",
+  "text.discardTitle": "¿Descartar los cambios?",
+  "text.edit": "Editar",
+  "text.failed": "No se pudo guardar. Lo que has escrito sigue aquí.",
+  "text.keep": "Seguir editando",
+  "text.name": "Nombre del archivo",
+  "text.new": "Nuevo archivo de texto",
+  "text.openFailed": "No se pudo abrir este archivo para editarlo.",
+  "text.save": "Guardar",
+  "text.saveCopy": "Guardar como copia",
+  "text.saved": "Se guardó «{name}».",
   "trash.emptiedAll": "Se vació la papelera.",
   "trash.emptyAll": "Vaciar papelera",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "Ya hay un elemento llamado «{name}» en su carpeta.",
   "trash.restoreFailed": "No se pudo restaurar.",
   "trash.restored": "Se restauró «{name}».",
+  "trash.search": "Buscar en la papelera",
   "trash.subtitle": "Lo que borras se queda aquí para que puedas recuperarlo.",
   "trash.title": "Papelera",
   "versions.cancel": "Cancelar",
   "versions.close": "Cerrar",
+  "versions.compare": "Comparar",
+  "versions.compareAria": "Comparar la versión {version} con la actual",
+  "versions.compareBack": "Volver a las versiones",
+  "versions.compareFailed": "No se pudieron comparar las versiones.",
+  "versions.compareSame": "El texto es el mismo en las dos.",
+  "versions.compareTitle": "De la versión {version} a la actual",
   "versions.confirm": "«{name}» pasará a tener el contenido de la versión {version}.",
   "versions.confirmCta": "Restaurar esta versión",
   "versions.confirmDated": "«{name}» pasará a tener el contenido de la versión {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "Solo hay una versión",
   "versions.helpBody": "Cada vez que alguien sube contenido nuevo encima de este archivo, la copia anterior se queda aquí. Se conservan todas y no caducan: solo desaparecen si eliminas el archivo definitivamente desde la papelera.",
   "versions.helpTitle": "Qué guarda este historial",
+  "versions.lineAdded": "Añadida",
+  "versions.lineRemoved": "Quitada",
   "versions.loadError": "No se pudo cargar el historial.",
   "versions.loadMore": "Cargar más",
   "versions.loadMoreError": "No se pudieron cargar más versiones.",
@@ -702,5 +856,18 @@
   "versions.restored": "«{name}» vuelve a tener el contenido de la versión {version}.",
   "versions.retry": "Reintentar",
   "versions.title": "Historial de versiones — {name}",
-  "versions.version": "Versión {version}"
+  "versions.version": "Versión {version}",
+  "zip.count": {
+    "one": "1 archivo dentro",
+    "other": "{count} archivos dentro"
+  },
+  "zip.empty": "Este ZIP está vacío",
+  "zip.encrypted": "Con contraseña",
+  "zip.extractAll": "Extraer todo",
+  "zip.failed": "No se puede leer este ZIP.",
+  "zip.skipped": {
+    "one": "1 archivo no se pudo extraer.",
+    "other": "{count} archivos no se pudieron extraer."
+  },
+  "zip.tooLarge": "Lo que lleva dentro es demasiado grande para extraerlo aquí."
 }

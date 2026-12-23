@@ -22,9 +22,14 @@ import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from '
 import { render, type ComponentChild } from 'preact';
 import { act } from 'preact/test-utils';
 import { useT as traductor } from '../i18n/index.js';
+import { catalogs } from '@sytue/i18n';
 import { en } from '../i18n/messages/en.js';
 import { es } from '../i18n/messages/es.js';
 import { olvidarLecturas } from '../lib/primeraLectura.js';
+
+// El botón de volver a entrar es el de la shell (`VolverAEntrar`), con el texto del
+// catálogo común: buscarlo por el de Mi cuenta solo casaba porque en inglés coinciden.
+const comun = catalogs.en;
 
 const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register({ url: 'https://id.sytue.test/account/' });
@@ -372,7 +377,7 @@ describe('contraseñas de aplicación', () => {
     expect(alertas().some((a) => a.includes(en['security.failed']))).toBe(false);
     const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
     try {
-      const volver = botonPorNombre(en['security.password.signin_again']);
+      const volver = botonPorNombre(comun['session.signInAgain']);
       expect(volver).toBeDefined();
       await act(async () => {
         volver!.click();
@@ -513,7 +518,7 @@ describe('seguridad', () => {
     await esperar(() => alertas().some((a) => a.includes(en['security.passkeys.reautenticar'])));
     const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
     try {
-      const volver = botonPorNombre(en['security.password.signin_again']);
+      const volver = botonPorNombre(comun['session.signInAgain']);
       expect(volver).toBeDefined();
       await act(async () => {
         volver!.click();
@@ -555,7 +560,7 @@ describe('seguridad', () => {
     expect(botonPorNombre(en['security.mfa.new_codes'])?.disabled).toBe(false);
     const ir = spyOn(window.location, 'assign').mockImplementation(() => undefined);
     try {
-      const volver = botonPorNombre(en['security.password.signin_again']);
+      const volver = botonPorNombre(comun['session.signInAgain']);
       expect(volver).toBeDefined();
       await act(async () => {
         volver!.click();

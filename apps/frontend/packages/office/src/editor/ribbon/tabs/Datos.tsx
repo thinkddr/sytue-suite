@@ -52,7 +52,10 @@ import {
 } from '../../dataquery';
 import { aiErrorCode, aiErrorKey, parseAiResponse } from '../../ai';
 import { buildFillPrompt, parseFillResponse } from '../../sheets/relleno';
+import { irA, type DestinoIrA } from '../../sheets/irA';
+import { normalizeRef } from '../../sheets/nombres';
 import {
+  A1,
   DATA_VALIDATION_OPS,
   DATA_VALIDATION_TYPES,
   formatCellValue,
@@ -270,6 +273,11 @@ export function DatosTab(): JSX.Element {
           onAction={() => dispatchSheetCommand('sort', 'desc')}
         />
         <RibbonButton
+          commandId="sortmulti"
+          icon="sortMulti"
+          onAction={() => dispatchSheetCommand('sortmulti')}
+        />
+        <RibbonButton
           commandId="autofilter"
           icon="filter"
           active={st?.autofilter ?? false}
@@ -297,6 +305,21 @@ export function DatosTab(): JSX.Element {
           commandId="dedupe"
           icon="trash"
           onAction={() => dispatchSheetCommand('dedupe')}
+        />
+        <RibbonButton
+          commandId="series"
+          icon="series"
+          onAction={() => dispatchSheetCommand('series')}
+        />
+        <RibbonButton
+          commandId="checkbox"
+          icon="checkbox"
+          onAction={() => dispatchSheetCommand('checkbox')}
+        />
+        <RibbonButton
+          commandId="colstats"
+          icon="colStats"
+          onAction={() => dispatchSheetCommand('colstats')}
         />
         <TextToColumnsMenu />
         <CleanTextMenu />
@@ -429,6 +452,9 @@ export function DatosTab(): JSX.Element {
  */
 export function FormulasTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = ctx.t;
+  // Repintado al poner o quitar las flechas (canal de lectura de la hoja).
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeSheetState(() => setTick((n) => n + 1)), []);
   return (
     <>
       {/* Solo con servicio detrás, como el asistente de Inicio: sin SYTUE_AI_URL
@@ -452,6 +478,32 @@ export function FormulasTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           onAction={() => dispatchSheetCommand('autosum', 'SUM')}
         />
         <AutoSumMenu />
+      </RibbonGroup>
+
+      <RibbonSeparator />
+
+      <RibbonGroup label={t('sheet.audit')}>
+        <RibbonButton
+          commandId="traceprec"
+          icon="tracePrecedents"
+          onAction={() => dispatchSheetCommand('traceprec')}
+        />
+        <RibbonButton
+          commandId="tracedep"
+          icon="traceDependents"
+          onAction={() => dispatchSheetCommand('tracedep')}
+        />
+        <RibbonButton
+          commandId="traceclear"
+          icon="traceClear"
+          disabled={!readSheetState()?.tracing}
+          onAction={() => dispatchSheetCommand('traceclear')}
+        />
+        <RibbonButton
+          commandId="gotospecial"
+          icon="pointer"
+          onAction={() => dispatchSheetCommand('gotospecial')}
+        />
       </RibbonGroup>
 
       <RibbonSeparator />
@@ -671,11 +723,13 @@ const HIDE_SHOW_ITEMS: { axis: 'row' | 'col'; op: 'hide' | 'show'; key: DocsKey 
 
 const HIDE_SHOW_ITEM =
   'flex w-full items-center rounded-sm px-2.5 py-1.5 text-left text-sm text-text ' +
+  'disabled:pointer-events-none disabled:opacity-40 ' +
   'hover:bg-bg-subtle focus-visible:bg-bg-subtle focus-visible:outline-none';
 
 function HideShowMenu(): JSX.Element {
   const bloqueado = useBloqueado('hide');
   const t = useT();
+  const st = readSheetState();
   const { open, setOpen, rootRef } = usePopover();
   return (
     <div ref={rootRef} class="relative">
@@ -719,6 +773,22 @@ function HideShowMenu(): JSX.Element {
               {t(it.key)}
             </button>,
           ])}
+          <div aria-hidden="true" class="bg-border my-1 h-px" />
+          {(['hidesheet', 'showsheet'] as const).map((cmd) => (
+            <button
+              key={cmd}
+              type="button"
+              class={HIDE_SHOW_ITEM}
+              disabled={cmd === 'hidesheet' ? !st?.canHideSheet : !st?.hiddenSheets.length}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                dispatchSheetCommand(cmd);
+                setOpen(false);
+              }}
+            >
+              {t(cmd === 'hidesheet' ? 'sheet.hide' : 'sheet.show')}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -976,6 +1046,9 @@ function SlicerMenu(): JSX.Element {
 
 /* ---------- Validación de datos: lista/número/fecha/longitud/fórmula (popover) ---------- */
 
+/** «B2:B9» de un destino de `irA`. */
+const rangoDe = (d: DestinoIrA): string => `${A1(d.c1, d.r1)}:${A1(d.c2, d.r2)}`;
+
 function ValidationMenu(): JSX.Element {
   const bloqueado = useBloqueado('validadd');
   const t = useT();
@@ -989,9 +1062,22 @@ function ValidationMenu(): JSX.Element {
   const [formula, setFormula] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [strict, setStrict] = useState(false);
+  const [origen, setOrigen] = useState(''); // lista: un rango o un nombre
+  const [avisoTitulo, setAvisoTitulo] = useState('');
+  const [aviso, setAviso] = useState('');
 
   const st = readSheetState();
   const selection = st?.selection ?? 'A1';
+  /** De dónde sale la lista, si se ha escrito un origen; `error` si no lleva a un rango. */
+  const destino =
+    origen.trim() === ''
+      ? null
+      : irA(origen, {
+          hojas: st?.sheetNames ?? [],
+          activa: (st?.sheetNames ?? []).indexOf(st?.activeSheet ?? ''),
+          nombres: st?.names,
+        });
+  const origenMal = destino !== null && 'error' in destino;
   const validations = st?.validations ?? [];
   const twoOperands = op === 'between' || op === 'notBetween';
   const cmp = type === 'number' || type === 'date' || type === 'textLength';
@@ -1000,18 +1086,33 @@ function ValidationMenu(): JSX.Element {
 
   const criterionOk =
     type === 'list'
-      ? parseValidationValues(text).length > 0
+      ? destino !== null
+        ? !origenMal
+        : parseValidationValues(text).length > 0
       : type === 'formula'
         ? formula.trim() !== ''
-        : operandOk(a) && (!twoOperands || operandOk(b));
+        : type === 'checkbox' || (operandOk(a) && (!twoOperands || operandOk(b)));
   const canApply = criterionOk && parseRangeRef(selection) !== null;
 
   const apply = (): void => {
     if (!canApply) return;
     const payload: Record<string, unknown> = { range: selection, strict };
     if (errorMsg.trim() !== '') payload['error'] = errorMsg.trim();
-    if (type === 'list') {
+    if (aviso.trim() !== '') payload['prompt'] = aviso.trim();
+    if (avisoTitulo.trim() !== '') payload['promptTitle'] = avisoTitulo.trim();
+    if (type === 'list' && destino && !('error' in destino)) {
+      // El origen, en absoluto y con su hoja (un nombre, tal cual), y lo que hay ahora en él,
+      // que es lo que queda si algún día deja de existir.
+      payload['formula'] = `=${normalizeRef(origen, st?.activeSheet ?? '')}`;
+      payload['values'] = (readSheetValues(rangoDe(destino), st?.sheetNames[destino.hoja]) ?? [])
+        .flat()
+        .map((v) => formatCellValue(v).trim())
+        .filter((v) => v !== '');
+    } else if (type === 'list') {
       payload['values'] = parseValidationValues(text);
+    } else if (type === 'checkbox') {
+      payload['type'] = 'checkbox';
+      payload['strict'] = true; // una casilla solo sabe estar marcada o sin marcar
     } else if (type === 'formula') {
       payload['type'] = 'formula';
       payload['formula'] = formula.trim();
@@ -1030,6 +1131,9 @@ function ValidationMenu(): JSX.Element {
     setErrorMsg('');
     setInteger(false);
     setStrict(false);
+    setOrigen('');
+    setAviso('');
+    setAvisoTitulo('');
     setOpen(false);
   };
 
@@ -1072,7 +1176,7 @@ function ValidationMenu(): JSX.Element {
         <div
           role="group"
           aria-label={t('data.validation')}
-          class={`${POPOVER_SHELL} left-0 w-64 p-2`}
+          class={`${POPOVER_SHELL} left-0 max-h-[min(70vh,34rem)] w-64 overflow-auto p-2`}
         >
           <div class="text-text pb-1 text-xs font-medium">{t('data.validation')}</div>
           {validations.length > 0 && (
@@ -1125,6 +1229,24 @@ function ValidationMenu(): JSX.Element {
                 placeholder={t('data.validation.listPlaceholder')}
                 onInput={(e) => setText(e.currentTarget.value)}
               />
+            </label>
+          )}
+          {type === 'list' && (
+            <label class="block pb-1.5">
+              <span class="sytue-meta-dense mb-0.5 block">{t('sheet.valid.source')}</span>
+              <input
+                class={inputCls}
+                value={origen}
+                aria-invalid={origenMal}
+                placeholder="A1:A9"
+                onInput={(e) => setOrigen(e.currentTarget.value)}
+                onKeyDown={onOperandKey}
+              />
+              {origenMal && (
+                <span role="alert" class="text-danger-text mt-0.5 block text-xs">
+                  {t('sheet.valid.badSource')}
+                </span>
+              )}
             </label>
           )}
 
@@ -1194,6 +1316,27 @@ function ValidationMenu(): JSX.Element {
           )}
 
           <label class="block pb-1.5">
+            <span class="sytue-meta-dense mb-0.5 block">{t('sheet.valid.promptTitle')}</span>
+            <input
+              class={inputCls}
+              value={avisoTitulo}
+              maxLength={32}
+              onInput={(e) => setAvisoTitulo(e.currentTarget.value)}
+            />
+          </label>
+          <label class="block pb-1.5">
+            <span class="sytue-meta-dense mb-0.5 block">{t('sheet.valid.prompt')}</span>
+            <textarea
+              class={
+                'border-border bg-surface text-text h-12 w-full resize-none rounded-sm border px-1.5 py-1 text-xs ' +
+                FOCUS_RING
+              }
+              value={aviso}
+              maxLength={255}
+              onInput={(e) => setAviso(e.currentTarget.value)}
+            />
+          </label>
+          <label class="block pb-1.5">
             <span class="sytue-meta-dense mb-0.5 block">{t('data.validation.errorMsg')}</span>
             <input
               class={inputCls}
@@ -1205,7 +1348,8 @@ function ValidationMenu(): JSX.Element {
 
           <label class="text-text flex cursor-pointer items-center gap-1.5 pb-2 text-xs">
             <Checkbox
-              checked={strict}
+              checked={strict || type === 'checkbox'}
+              disabled={type === 'checkbox'}
               class="accent-primary"
               onChange={(e) => setStrict(e.currentTarget.checked)}
             />

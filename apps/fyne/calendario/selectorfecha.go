@@ -123,9 +123,12 @@ func (f *formulario) panelFecha(cursor, valor time.Time, escribir func(time.Time
 		}
 		horas = append(horas, b)
 	}
-	columna := container.New(ui.Columna{}, horas...)
+	// Los botones no llegan al borde: los `Espacio(2)` de más son el canal de la barra, que
+	// en Fyne va siempre encima y pisaba la hora elegida.
+	canal := tema.Espacio(2)
+	columna := container.New(ui.Margen{Der: canal}, container.New(ui.Columna{}, horas...))
 	desplaza := container.NewVScroll(columna)
-	anchoHoras := horas[0].MinSize().Width + tema.Espacio(2)
+	anchoHoras := horas[0].MinSize().Width + canal
 	desplaza.SetMinSize(fyne.NewSize(anchoHoras, alto))
 	// Abre con la elegida —o la más cercana— a la vista, a un tercio del alto.
 	if elegida < 0 {

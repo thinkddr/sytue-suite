@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -741,5 +742,30 @@ func TestICloudIsNamedInTheListAndCloudyInTheSidebar(t *testing.T) {
 	}
 	if want := []iconos.Icono{iconos.Nube, iconos.Usuario}; !slices.Equal(glifos, want) {
 		t.Fatalf("iconos del lateral %v; quiero la nube para iCloud y la persona para la otra", glifos)
+	}
+}
+
+// Las casillas de lo que se conecta llevan el NOMBRE del servicio. Usaban
+// `app.<servicio>.description`, que es la descripción del producto en el Hub: con la de
+// Calendar («Eventos, recordatorios e invitaciones») la casilla la habría dicho.
+func TestLasCasillasDeServiciosNombranElServicio(t *testing.T) {
+	c := correoDePrueba(t, &correoFalso{})
+	c.proveedor = "gmail"
+	c.cuentas.Providers = []api.ExternalMailProvider{{Provider: "gmail", Available: true, Services: []api.LinkedServiceCapability{{Service: "mail", Available: true}, {Service: "calendar", Available: true}, {Service: "contacts", Available: true}, {Service: "notes", Available: true}}}}
+	c.pintarServicios()
+	var etiquetas []string
+	for _, item := range c.cuerpo.Objects {
+		if choice, ok := item.(*ui.Eleccion); ok {
+			etiquetas = append(etiquetas, choice.Etiqueta)
+		}
+	}
+	quiero := []string{c.t("dataflow.item.mail"), c.t("dataflow.item.events"), c.t("dataflow.item.contacts"), c.t("dataflow.item.notes")}
+	if !reflect.DeepEqual(etiquetas, quiero) {
+		t.Errorf("las casillas dicen %q y deberían nombrar los servicios %q", etiquetas, quiero)
+	}
+	for _, e := range etiquetas {
+		if e == c.t("app.calendar.description") || strings.HasPrefix(e, "dataflow.") {
+			t.Errorf("casilla sin nombre de servicio: %q", e)
+		}
 	}
 }

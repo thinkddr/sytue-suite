@@ -173,6 +173,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			screen := drive.NuevaPantalla(tr, data, red, w) //nolint:contextcheck // The presenter retains ctx as Vida; UI callbacks do not accept contexts.
 			screen.Cuenta = account
 			screen.Vida = ctx
+			screen.Almacen = s.PorPersona() // las carpetas fijadas en el menú, por persona
 			screen.Directorio = api.NewDirectorio(s.URL("id"), bound, cliente)
 			screen.Grupos = s.Sesion.Grupos
 			// «Combinar PDF» con la misma fachada privada que la pantalla: los PDF se

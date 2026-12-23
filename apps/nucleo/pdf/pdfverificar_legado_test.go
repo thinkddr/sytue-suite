@@ -22,6 +22,7 @@ import (
 	"encoding/asn1"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -537,24 +538,37 @@ func TestVerificarRellenoTrasFirmar(t *testing.T) {
 }
 
 // anexarRevision añade una revisión incremental que redefine el objeto `num`.
-func anexarRevision(t *testing.T, pdf []byte, num int, cuerpo string) []byte {
+func anexarRevision(t *testing.T, pdf []byte, num int, cuerpo string, trailerExtra ...string) []byte {
+	t.Helper()
+	return anexarObjetos(t, pdf, map[int]string{num: cuerpo}, trailerExtra...)
+}
+
+// anexarObjetos es anexarRevision con varios objetos en la misma revisión.
+func anexarObjetos(t *testing.T, pdf []byte, objs map[int]string, trailerExtra ...string) []byte {
 	t.Helper()
 	d := reabrir(t, pdf)
-	previo := bytes.LastIndex(pdf, []byte("startxref"))
-	var antes int
-	if _, err := fmt.Sscanf(string(pdf[previo:]), "startxref\n%d", &antes); err != nil {
+	antes, err := offsetDelUltimoXref(pdf)
+	if err != nil {
 		t.Fatal(err)
 	}
 	var b bytes.Buffer
 	b.Write(pdf)
 	b.WriteString("\n")
-	off := b.Len()
-	fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", num, cuerpo)
+	nums := slices.Sorted(maps.Keys(objs))
+	offs := map[int]int{}
+	for _, num := range nums {
+		offs[num] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", num, objs[num])
+	}
 	xref := b.Len()
 	raiz, _ := d.trailer["Root"].(pdfRef)
 	tam, _ := comoEntero(d.trailer["Size"])
-	fmt.Fprintf(&b, "xref\n%d 1\n%010d 00000 n \ntrailer\n<< /Size %d /Root %d 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n",
-		num, off, tam, raiz.Num, antes, xref)
+	b.WriteString("xref\n")
+	for _, num := range nums {
+		fmt.Fprintf(&b, "%d 1\n%010d 00000 n \n", num, offs[num])
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root %d 0 R /Prev %d %s>>\nstartxref\n%d\n%%%%EOF\n",
+		max(tam, int64(nums[len(nums)-1])+1), raiz.Num, antes, strings.Join(trailerExtra, " "), xref)
 	return b.Bytes()
 }
 

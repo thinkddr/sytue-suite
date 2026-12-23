@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -192,8 +193,14 @@ func leerAjustesSiLegible(dir string) (Ajustes, bool) {
 		}
 		return Ajustes{}, false
 	}
-	if json.Unmarshal(crudo, &a) != nil {
-		return Ajustes{}, false
+	// Un ajustes.json que no es JSON no es «ilegible» (eso es el EPERM pasajero de iOS
+	// con el teléfono bloqueado): se escribe siempre con temporal y Rename, así que está
+	// roto para siempre. Como ilegible, Leer perdía también la sesión y la época, y quien
+	// vigila no veía ya ningún cambio. Valen los ajustes por defecto, y el siguiente
+	// Cambiar lo reescribe entero.
+	if err := json.Unmarshal(crudo, &a); err != nil {
+		slog.Warn("ajustes: ajustes.json no es JSON; se usan los de por defecto", "error", err)
+		return Ajustes{Tema: "claro"}, true
 	}
 	return a, true
 }
@@ -405,7 +412,11 @@ func Cerrojo(ctx context.Context) (soltar func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	return CerrojoFichero(ctx, f)
+	soltar, err = CerrojoFichero(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return sostenerCerrojo("sytue-cerrojo", soltar), nil
 }
 
 // CerrojoSesion usa el mismo bloqueo del sistema que Cerrojo. En Android obtiene
@@ -418,7 +429,11 @@ func CerrojoSesion(ctx context.Context) (soltar func(), err error) {
 	if !compartido {
 		return Cerrojo(ctx)
 	}
-	return CerrojoFichero(ctx, f)
+	soltar, err = CerrojoFichero(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return sostenerCerrojo("sytue-cerrojo-sesion", soltar), nil
 }
 
 // CerrojoFichero excludes processes on a caller-selected file using the same OS

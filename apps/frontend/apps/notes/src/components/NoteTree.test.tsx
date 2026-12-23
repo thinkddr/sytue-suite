@@ -264,3 +264,42 @@ test('el «…» de la fila va por secciones, como el de la tarjeta', async () =
     'note.delete',
   ]);
 });
+
+test('el título de cada fila sale tras un hueco de glifo, lo tenga o no', () => {
+  // Una tarea de primer nivel llevaba su glifo y una nota de texto no: el título de la
+  // tarea caía 20 px más adentro que el de su hermana, y más que el de una hija, así que
+  // el árbol mentía sobre quién cuelga de quién.
+  const element = host();
+  render(
+    <NoteTree
+      t={((key: string) => key) as never}
+      locale="en"
+      notes={[
+        note({ id: 'a', title: 'Texto' }),
+        note({ id: 'b', title: 'Tarea', kind: 'todo', position: 1 }),
+      ]}
+      claro={{}}
+      bloqueado={false}
+      soloLectura
+      seleccionada={null}
+      onSelect={nothing}
+      onNueva={nothing}
+      onNuevaDentro={nothing}
+      onSacar={nothing}
+      onToggle={nothing}
+      onRenombrar={nothing}
+    />,
+    element,
+  );
+  const botones = [
+    ...element.querySelectorAll<HTMLButtonElement>('button[aria-current], li button'),
+  ].filter((b) => b.textContent?.includes('Texto') || b.textContent?.includes('Tarea'));
+  expect(botones.length).toBe(2);
+  // Lo primero del botón es el hueco del glifo (14 px): vacío en la nota de texto, con
+  // el glifo de tarea en la otra. Detrás, en las dos, el bloque del título.
+  for (const b of botones) {
+    const primero = b.firstElementChild!;
+    expect(primero.getAttribute('data-hueco-glifo')).toBe('');
+    expect(primero.classList.contains('w-3.5')).toBe(true);
+  }
+});

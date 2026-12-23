@@ -189,6 +189,7 @@ func NewRouter(d Deps) http.Handler {
 		r.With(h.internalAuth).Post("/internal/notifications", h.CreateInternalNotification)
 		r.With(h.internalAuth).Post("/internal/events", h.CreateInternalEvent)
 		r.With(h.internalAuth).Post("/internal/notifications/forget", h.OlvidarBuzonInterno)
+		r.With(h.internalAuth).Post("/internal/notifications/mail-retired", h.RetirarAvisosDeCorreo)
 		r.With(h.internalAuth).Post("/internal/notifications/historic", h.CreateInternalHistoricNotification)
 	}
 

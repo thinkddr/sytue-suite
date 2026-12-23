@@ -180,7 +180,8 @@ func (g *gestorCarpetas) pintar() {
 	if g.selCuenta != nil {
 		filas = append([]fyne.CanvasObject{ui.GrupoCampo(t.T("externalMail.account", nil), false, g.selCuenta, "", "")}, filas...)
 	}
-	nueva := seccion(t.T("folders.newTitle", nil), t.T("folders.newDescription", nil), g.ancho, filas...)
+	// Sin descripción: la pista del campo ya lo dice, y lo decía dos veces seguidas.
+	nueva := seccion(t.T("folders.newTitle", nil), "", g.ancho, filas...)
 
 	g.caja.Objects = []fyne.CanvasObject{
 		ayuda,

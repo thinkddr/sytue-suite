@@ -21,8 +21,10 @@ export function vacioDeLista(f: {
   papelera: boolean;
   estado: string;
   busqueda: string;
+  /** El campo por el que se acota, si se acota por alguno. */
+  campo?: string;
 }): VacioDeLista {
-  const filtrada = f.estado !== '' || f.busqueda !== '';
+  const filtrada = f.estado !== '' || f.busqueda !== '' || Boolean(f.campo);
   if (f.papelera) {
     return filtrada
       ? { titulo: 'list.trashEmpty', icono: 'trash', accion: 'limpiar' }

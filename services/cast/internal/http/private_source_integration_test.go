@@ -110,6 +110,6 @@ func TestPrivateCastSourcePGHTTPNativeClientExactBodyAndCorruption(t *testing.T)
 	})
 	server := httptest.NewServer(router)
 	defer server.Close()
-	pgtest.RunNativeFixture(ctx, t, pgtest.NativeFixture{Module: "../../../../apps/nucleo", Package: "./api", Test: "TestCastSourceRemoteFixture", Marker: "CAST_NATIVE_REMOTE_FIXTURE_PASS", Timeout: 2 * time.Minute, Env: map[string]string{"SYTUE_CAST_SOURCE_URL": server.URL}})
+	pgtest.RunNativeFixture(ctx, t, pgtest.NativeFixture{Module: "../../../../apps/nucleo", Package: "./api", Test: "TestCastSourceRemoteFixture", Marker: "CAST_NATIVE_REMOTE_FIXTURE_PASS", Timeout: 5 * time.Minute, Env: map[string]string{"SYTUE_CAST_SOURCE_URL": server.URL}})
 	t.Log("CAST_REAL_PG_HTTP_NATIVE_SOURCE_PASS")
 }

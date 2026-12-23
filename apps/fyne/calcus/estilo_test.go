@@ -95,8 +95,9 @@ func TestLosComandosDeFormatoSonLosDeLaWeb(t *testing.T) {
 }
 
 // TestElFormatoSePintaComoEnLaWeb: el relleno es el fondo de la celda, el borde del
-// estilo es `border-strong`, la tinta es la del estilo y el rango se tiñe al 12 %
-// TAMBIÉN sobre un relleno —`color-mix(ACCENT 12%, fill)`—.
+// estilo sin color es la tinta fuerte del papel (`--editor-grid-edge`), la tinta es la del
+// estilo y el rango se tiñe al 12 % TAMBIÉN sobre un relleno —`color-mix(ACCENT 12%,
+// fill)`—.
 //
 // Visto en rojo pintando el relleno por debajo de la celda en vez de en su fondo (el
 // píxel salía papel) y dejando el borde de arriba sin pintar.
@@ -116,9 +117,18 @@ func TestElFormatoSePintaComoEnLaWeb(t *testing.T) {
 	if got := px(img, x(1)+AnchoCelda/2, y(1)+4); !cerca(got, amarillo) {
 		t.Errorf("B2 con relleno pinta %v y el relleno es %v", got, amarillo)
 	}
-	fuerte := tema.Color("border-strong", tema.Claro)
+	// Hasta el 2026-12-13 era el `border-strong` del tema, (130, 137, 139) en claro; ahora es
+	// el del papel, accent-800 #1a3541 al 54 % sobre el blanco de la celda:
+	//
+	//	0,54·255 = 137,7 → α = 138/255 = 0,5412
+	//	255 + 0,5412·(26 − 255) = 131,07
+	//	255 + 0,5412·(53 − 255) = 145,68
+	//	255 + 0,5412·(65 − 255) = 152,18   → (131, 146, 152)
+	//
+	// Chromium: (130, 145, 151). El resto de casos, en TestLosBordesSinColorSonTintaDePapel.
+	fuerte := color.NRGBA{R: 131, G: 146, B: 152, A: 255}
 	if got := px(img, x(3)+AnchoCelda/2, y(1)+0.5); !cerca(got, fuerte) {
-		t.Errorf("el borde de arriba de D2 pinta %v y `border-strong` es %v", got, fuerte)
+		t.Errorf("el borde de arriba de D2 pinta %v y la tinta fuerte del papel es %v", got, fuerte)
 	}
 	// La línea de la cuadrícula SOBRE el relleno se mezcla con él, no con el papel.
 	// superficie-hoja.css: marina #1a3541 al 17 % sobre el relleno #fef08a.
@@ -183,13 +193,15 @@ func TestLoInmovilizadoNoSeMueve(t *testing.T) {
 	if got := px(img, AnchoCabecera+AnchoCelda/2, yFila6+AltoCelda/2); cerca(got, amarillo) {
 		t.Error("lo desplazado se pinta por ENCIMA de la columna inmovilizada")
 	}
-	fuerte := tema.Color("border-strong", tema.Claro)
+	// El filo es `--editor-grid-edge`, tinta de papel, sobre el blanco de la celda: la
+	// cuenta y su píxel de Chromium, en TestElFiloDeLasCeldasEsTintaDePapel.
+	filo := color.NRGBA{R: 131, G: 146, B: 152, A: 255}
 	// En A2 y no en A1: A1 es la celda ancla y su marco tapa los dos últimos píxeles.
-	if got := px(img, AnchoCabecera+AnchoCelda-0.5, 2*AltoCelda+AltoCelda/2); !cerca(got, fuerte) {
-		t.Errorf("el filo de la columna inmovilizada pinta %v y es `border-strong` (%v)", got, fuerte)
+	if got := px(img, AnchoCabecera+AnchoCelda-0.5, 2*AltoCelda+AltoCelda/2); !cerca(got, filo) {
+		t.Errorf("el filo de la columna inmovilizada pinta %v y es `--editor-grid-edge` (%v)", got, filo)
 	}
-	if got := px(img, 300, AltoCelda+2*AltoCelda-0.5); !cerca(got, fuerte) {
-		t.Errorf("el filo de las filas inmovilizadas pinta %v y es `border-strong` (%v)", got, fuerte)
+	if got := px(img, 300, AltoCelda+2*AltoCelda-0.5); !cerca(got, filo) {
+		t.Errorf("el filo de las filas inmovilizadas pinta %v y es `--editor-grid-edge` (%v)", got, filo)
 	}
 	// Pulsar sobre lo inmovilizado da la inmovilizada; al lado, la desplazada.
 	if c, ok := r.celdaEn(fyne.NewPos(AnchoCabecera+10, AltoCelda+10)); !ok || c != (Celda{}) {

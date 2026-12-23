@@ -1,0 +1,21 @@
+bien
+aapt2 compile --dir <raiz>/mlkit/res/01-lib -o <tmp>/lib-00.zip
+aapt2 compile --dir <raiz>/mlkit/res/02-otra -o <tmp>/lib-01.zip
+aapt2 compile --dir <tmp>/res -o <tmp>/app.zip
+aapt2 link -o <tmp>/resources.apk --manifest <tmp>/AndroidManifest.xml -I /opt/sdk/platforms/android.jar --min-sdk-version 24 --target-sdk-version 36 --auto-add-overlay --output-text-symbols <tmp>/R.txt -R <tmp>/lib-00.zip -R <tmp>/lib-01.zip -R <tmp>/app.zip
+AndroidManifest.xml 1405fe96fb123f2aa94a1ca13f7e5ab756a69c58c77823b118bf1bf15f9dacf9
+apk/AndroidManifest.xml befd54d7d715348c638068cd251f0b09543df8f10fd4677f62920bdfa40c96ef
+apk/assets/existing.txt 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/classes.dex 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/lib/arm64-v8a/libSytue_Prueba.so 34b91aa452f5f31a4f2bee86957f83a412fb7518e1ed9bef0af3d22410a021ee
+apk/res/drawable/x.xml 889f31666210517faf0f4820cc6799bebeb0f1b595c8ef713bf38b289ce8a2a0
+apk/res/mipmap-xxxhdpi/icon.png 3639c0b52be218c9199785fffffb8ce5f81d1039bbd0375e9f7e84e7ff2eecfd
+apk/res/values/values.xml 7b19e9b05c3273164290bc380cc070bdd1c785d313d16b89079a94144f95cb5e
+apk/resources.arsc 4a106a9d5ab0bb93b5b43a631db37df385a14c174875bea35bf244e5f35eedc8
+mlkit/manifiesto.xml 8200b74e5c46b855b0d78a9903c4b70a743ddcaa106329df3b09a5247ce48055
+mlkit/res/01-lib/values/values.xml 7b19e9b05c3273164290bc380cc070bdd1c785d313d16b89079a94144f95cb5e
+mlkit/res/02-otra/drawable/x.xml 889f31666210517faf0f4820cc6799bebeb0f1b595c8ef713bf38b289ce8a2a0
+mlkit/rtxt/com.example.lib.txt 453dd83bfdb4603dc64ee2f6c66dcaaeec96748d0534267302e0ddc980a72fd9
+mlkit/rtxt/com.otra.txt d012e50c06ab72a11f66cf39e7a22c90f1deee491f165b4f7542a4faa1dff304
+r/com/example/lib/R.java 5fe79c5536b8615512d7d90a9234da49be341f42ab60b0b8be5de1ae35cb2c39
+r/com/otra/R.java 728b8769ff5a1d871e847e2258a1da83943415054f26ffa916bec5018a4ba2dc

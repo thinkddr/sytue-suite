@@ -30,7 +30,7 @@ export const de: AppCatalog<typeof en> = {
   'home.pricing.cta': 'Mit dem Vertrieb sprechen',
   'home.pricing.commitment.title': 'Eine Zusage fürs Leben',
   'home.pricing.commitment.body':
-    'Der Preis pro Nutzer steigt alle vier Jahre um 0,50 €, und sonst nichts: lebenslang. Du weißt es am Tag deines Beitritts, und es ändert sich nicht.',
+    'Der Preis pro Nutzer steigt alle vier Jahre um 0,50 €, und sonst nichts: lebenslang. Sie wissen es am Tag Ihres Beitritts, und es ändert sich nicht.',
   'home.pricing.included.title': 'Eine einzige Edition',
   'home.pricing.included.body':
     'Keine Tarife pro Funktion, keine Stufen, keine abgespeckten Editionen: Die gesamte Suite ist im Preis pro Nutzer enthalten, mit denselben Funktionen für alle.',
@@ -42,9 +42,9 @@ export const de: AppCatalog<typeof en> = {
   'home.pricing.more': 'Preise im Detail, mit Rechner',
   'meta.pricing.title': 'Preise — Sytue One',
   'meta.pricing.description':
-    'Drei Tarife mit der ganzen Suite, Preis pro Nutzer und Monat. Berechne, was Sytue One deine Organisation kostet.',
+    'Drei Tarife mit der ganzen Suite, Preis pro Nutzer und Monat. Berechnen Sie, was Sytue One Ihre Organisation kostet.',
   'pricing.calc.title': 'Was würde es kosten?',
-  'pricing.calc.body': 'Wähle einen Tarif und wie viele Personen ihn nutzen werden.',
+  'pricing.calc.body': 'Wählen Sie einen Tarif und wie viele Personen ihn nutzen werden.',
   'pricing.calc.plan': 'Tarif',
   'pricing.calc.seats': 'Anzahl der Nutzer',
   'pricing.calc.seatsHelp': 'Ein Nutzer für jede Person mit eigenem Konto.',
@@ -231,8 +231,7 @@ export const de: AppCatalog<typeof en> = {
   'product.cloud.p2': 'Postgres-Datenbank mit automatischer REST-API.',
   'product.cloud.p1': 'Eine Preview für jeden PR und sofortiges Rollback.',
   'product.cloud.standard': 'Kubernetes-native PaaS',
-  'product.cloud.tagline':
-    'Dein Code deployt und deine Daten verwaltet, in der Europäischen Union.',
+  'product.cloud.tagline': 'Ihr Code deployt und Ihre Daten verwaltet, in der Europäischen Union.',
   'product.id.tagline': 'Eine Identität für die gesamte Suite. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (offener Standard)',
   'product.id.p1': 'Single Sign-on über alle Produkte hinweg.',
@@ -245,7 +244,7 @@ export const de: AppCatalog<typeof en> = {
     'Ein Launcher mit allen Ihren Anwendungen und denen, die Ihre Organisation anbindet.',
   'product.one.p2': 'Suche in der ganzen Suite (⌘K) von jedem Bildschirm aus.',
   'product.one.p3':
-    'Deine heutige Agenda und ungelesene Mails auf der Startseite, neben dem Neuesten aus der ganzen Suite und den Benachrichtigungen.',
+    'Ihre heutige Agenda und ungelesene Mails auf der Startseite, neben dem Neuesten aus der ganzen Suite und den Benachrichtigungen.',
   'product.one.p4': 'Verbinden Sie Ihre Geräte und laden Sie die nativen Apps.',
   'product.sheets.tagline': 'Zahlen, die man versteht, in einem Blatt, das mitarbeitet.',
   'product.sheets.standard': 'ODF/OOXML-Formate und gemeinsames Bearbeiten in Echtzeit',
@@ -312,7 +311,7 @@ export const de: AppCatalog<typeof en> = {
   'product.mail.f10':
     'Zugriff auch aus Thunderbird, Outlook, Apple Mail oder vom Handy, mit App-Passwörtern.',
   'product.mail.f11':
-    'Adressen als Chips mit dem Adressbuch aus Contacts einen Klick entfernt, und Hinweis, wenn du «Anhang» schreibst, ohne etwas anzuhängen.',
+    'Adressen als Chips mit dem Adressbuch aus Contacts einen Klick entfernt, und Hinweis, wenn Sie «Anhang» schreiben, ohne etwas anzuhängen.',
   'product.mail.f12':
     'Regeln direkt aus der geöffneten E-Mail, Papierkorb in einem Zug leeren und Tastenkürzel mit «?».',
   'product.drive.f1':
@@ -345,7 +344,7 @@ export const de: AppCatalog<typeof en> = {
   'product.docs.f9': 'Kopf- und Fußzeilen, Seitennummern und wiederverwendbare Bausteine.',
   'product.docs.f10': 'Automatisches Speichern in Ihrem europäischen Drive, mit Verlauf.',
   'product.docs.f11':
-    'Lade von der Startseite als PDF, HTML, Markdown, OpenDocument oder Microsoft Office herunter.',
+    'Herunterladen von der Startseite als PDF, HTML, Markdown, OpenDocument oder Microsoft Office.',
   'product.sheets.f1': 'Formeln mit Kontexthilfe und sofortiger Neuberechnung.',
   'product.sheets.f2': 'Bedingte Formatierung, Datenprüfung und regionale Zahlenformate.',
   'product.sheets.f3': 'Diagramme mehrerer Typen, Sparklines und Datenschnitte.',
@@ -394,7 +393,7 @@ export const de: AppCatalog<typeof en> = {
   'product.calendar.f10':
     'Kompatibel mit jedem CalDAV-Client: Apple Kalender, Thunderbird und mehr.',
   'product.calendar.f11':
-    'Dupliziere einen Termin oder kopiere ihn in deinen Kalender, und lade ihn als .ics für alle außerhalb von Sytue.',
+    'Termine duplizieren oder in den eigenen Kalender kopieren und als .ics für alle außerhalb von Sytue herunterladen.',
   'product.contacts.f1': 'Adressbücher, einschließlich des gemeinsamen Ihrer Organisation.',
   'product.contacts.f2':
     'Vollständige Karte: Telefone, E-Mails, Adressen, Organisation, Geburtstag, Notizen und Foto.',
@@ -406,9 +405,9 @@ export const de: AppCatalog<typeof en> = {
   'product.contacts.f7': 'Sofortsuche und Autovervollständigung beim Schreiben in Mail.',
   'product.contacts.f8': 'Kompatibel mit jedem CardDAV-Client.',
   'product.contacts.f9':
-    'Bevorstehende Geburtstage aus deinem Adressbuch, mit denen dieses Monats hervorgehoben.',
+    'Bevorstehende Geburtstage aus Ihrem Adressbuch, mit denen dieses Monats hervorgehoben.',
   'product.contacts.f10':
-    'Erstelle einen Termin mit einem Kontakt oder kopiere seine Adresse, ohne die Karte zu verlassen.',
+    'Einen Termin mit einem Kontakt erstellen oder seine Adresse kopieren, ohne die Karte zu verlassen.',
   'product.notes.f1':
     'Verschachtelte Notizbücher mit Symbol und Farbe; drei Layouts: frei, Spalten und Liste.',
   'product.notes.f2':
@@ -430,7 +429,7 @@ export const de: AppCatalog<typeof en> = {
   'product.notes.f11':
     'Tabellen im Editor und Markdown-Kürzel beim Schreiben: «- », «# », «> » und «```».',
   'product.notes.f12':
-    'Verschiebe eine Notiz in ein anderes Notizbuch, exportiere eine einzelne Notiz und sortiere das Notizbuch nach Wunsch.',
+    'Eine Notiz in ein anderes Notizbuch verschieben, eine einzelne Notiz exportieren und das Notizbuch nach Wunsch sortieren.',
   'product.photos.tagline':
     'Ihre Fotos, geordnet und nach Ihrem Geschmack, ohne Europa zu verlassen.',
   'product.photos.standard': 'Originale in Sytue Drive; Bearbeitungs-Engine im Browser',
@@ -627,7 +626,7 @@ export const de: AppCatalog<typeof en> = {
   'downloads.desktop.title': 'Desktop',
   'downloads.desktop.body':
     'Eine native Anwendung pro Produkt, die ihre Oberfläche selbst über die Grafikkarte zeichnet: kein Browser im Inneren, deshalb startet sie schnell und verbraucht so wenig wie eine Systemanwendung.',
-  'downloads.apps.title': 'Nur was du brauchst',
+  'downloads.apps.title': 'Nur was Sie brauchen',
   'downloads.apps.body':
     'Sytue One bringt den ganzen Arbeitstag mit. Wer nur den Speicher will, installiert Sytue Drive einzeln.',
   'downloads.includes': 'Enthält:',
@@ -778,7 +777,7 @@ export const de: AppCatalog<typeof en> = {
   'privacy.data.technical.body':
     'Zugriffsprotokolle und Verbindungsdaten, die für Sicherheit, Missbrauchsprävention und den Betrieb des Dienstes erforderlich sind.',
   'privacy.data.note':
-    'Wir verkaufen keine Daten und nutzen sie nicht für Werbung. Die von Sytue verwaltete Infrastruktur und Speicherung befinden sich in der Europäischen Union (Scaleway, Regionen fr-par und nl-ams sowie eine On-Premise-Zone in Madrid), mit Verschlüsselung bei der Übertragung (TLS 1.3) und im Ruhezustand. Verbindungen zu externen Diensten senden die von dir freigegebenen Daten an deren Anbieter, gemäß dessen Standort und Bedingungen.',
+    'Wir verkaufen keine Daten und nutzen sie nicht für Werbung. Die von Sytue verwaltete Infrastruktur und Speicherung befinden sich in der Europäischen Union (Scaleway, Regionen fr-par und nl-ams sowie eine On-Premise-Zone in Madrid), mit Verschlüsselung bei der Übertragung (TLS 1.3) und im Ruhezustand. Verbindungen zu externen Diensten senden die von Ihnen freigegebenen Daten an deren Anbieter, gemäß dessen Standort und Bedingungen.',
   'privacy.basis.title': 'Rechtsgrundlage',
   'privacy.basis.body':
     'Die Verarbeitungen stützen sich auf die Rechtsgrundlagen des Artikels 6 DSGVO: die Erfüllung des Dienstvertrags mit Ihrer Organisation, das berechtigte Interesse an Sicherheit und Missbrauchsprävention, die Erfüllung rechtlicher Verpflichtungen und — soweit ausdrücklich eingeholt — Ihre Einwilligung. Die Aufschlüsselung je Rechtsgrundlage und je Verarbeitung wird Teil der endgültigen Fassung.',
@@ -877,16 +876,16 @@ export const de: AppCatalog<typeof en> = {
   'home.pricing.personal.freeBody':
     'E-Mail, Dateien, Fotos, Dokumente, Kalender, Kontakte, Notizen und Räume. Ohne Karte und ohne Zeitlimit.',
   'home.pricing.personal.note':
-    'Deine Organisation ist deine E-Mail: keine Organisationsverwaltung und kein ERP, aber alles andere, auch Sytue Admin für deine Integrationen und Migrationen.',
+    'Ihre Organisation ist Ihre E-Mail: keine Organisationsverwaltung und kein ERP, aber alles andere, auch Sytue Admin für Ihre Integrationen und Migrationen.',
   'home.pricing.personal.cta': 'Kostenloses Konto erstellen',
   'grid.orgOnly': 'Nur für Organisationen',
   'grid.enDesarrollo': 'In Entwicklung',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB pro Nutzer',
   'home.pricing.paidBody':
-    'Für Organisationen und auch für eine einzelne Person. Die ganze Suite, mit Sytue ERP und Sytue Admin für deine Organisation.',
+    'Für Organisationen und auch für eine einzelne Person. Die ganze Suite, mit Sytue ERP und Sytue Admin für Ihre Organisation.',
   'home.pricing.thirdParty':
-    'Alle Tarife erlauben, eigenen Speicher anzubinden: Google Drive, Microsoft OneDrive, einen S3-Bucket (Scaleway, OVH, Hetzner, Wasabi, MinIO), einen WebDAV-Server wie Nextcloud oder Internxt oder dein NAS bei dir vor Ort —ohne offene Ports, über einen Sytue-Tunnel—. Sicherungen und Wiederherstellung der in angebundenem Speicher abgelegten Daten liegen in der Verantwortung des Kunden (Sie), und Sytue® ist von jeder Haftung für Datenverlust in an Sytue® angebundenen Speichern freigestellt.',
+    'Alle Tarife erlauben, eigenen Speicher anzubinden: Google Drive, Microsoft OneDrive, einen S3-Bucket (Scaleway, OVH, Hetzner, Wasabi, MinIO), einen WebDAV-Server wie Nextcloud oder Internxt oder Ihr NAS bei Ihnen vor Ort —ohne offene Ports, über einen Sytue-Tunnel—. Sicherungen und Wiederherstellung der in angebundenem Speicher abgelegten Daten liegen in der Verantwortung des Kunden (Sie), und Sytue® ist von jeder Haftung für Datenverlust in an Sytue® angebundenen Speichern freigestellt.',
   'home.pricing.soon': 'Demnächst',
   'home.pricing.enterprise.title': 'Enterprise',
   'home.pricing.enterprise.storage': '1 TB pro Nutzer',

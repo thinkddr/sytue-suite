@@ -12,7 +12,7 @@ import (
 )
 
 func init() {
-	// El AppWidgetProvider va en cada APK (android-widgets.py) y lee su carpeta privada.
+	// El AppWidgetProvider va en cada APK (tools/android-widgets) y lee su carpeta privada.
 	lector = func() bool { return true }
 	notifyPlatform = func(string) {
 		// The receiver belongs to this APK. Other apps cannot supply snapshot paths

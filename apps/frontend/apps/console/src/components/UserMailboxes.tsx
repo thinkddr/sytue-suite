@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'preact/hooks';
 import { Badge, Button, Icon, Input, useToast, EmptyState } from '@sytue/ui';
+import { useSesionCaida } from '@sytue/shell';
 import type { T } from '../i18n/index.js';
 import type { OrgMailbox } from '../lib/admin.js';
 
@@ -29,6 +30,9 @@ export default function UserMailboxes({ userId, t }: Props) {
   const [cargando, setCargando] = useState(true);
   const [nueva, setNueva] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // Con la sesión caída, añadir o cambiar una dirección no es «No se pudo»: es volver a
+  // entrar, en otra pestaña para no perder la dirección escrita (useSesionCaida).
+  const sesion = useSesionCaida();
 
   async function recargar(uid: string) {
     const res = await fetch(`/api/admin/mailboxes?user_id=${encodeURIComponent(uid)}`, {
@@ -60,11 +64,12 @@ export default function UserMailboxes({ userId, t }: Props) {
   // Un solo manejador para las tres acciones: las tres piden lo mismo (una
   // dirección), se equivocan igual (409 si ya está cogida) y terminan igual
   // (recargar la lista). Separarlas habría triplicado el mismo bloque de errores.
-  async function actuar(accion: () => Promise<Response>, exito: string) {
+  async function actuar(accion: () => Promise<Response | null>, exito: string) {
     if (guardando) return;
     setGuardando(true);
     try {
       const res = await accion();
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       await recargar(userId);
       setNueva('');
@@ -121,7 +126,7 @@ export default function UserMailboxes({ userId, t }: Props) {
                 onClick={() =>
                   void actuar(
                     () =>
-                      fetch(`/api/admin/users/${encodeURIComponent(userId)}/mailbox`, {
+                      sesion.mandar(`/api/admin/users/${encodeURIComponent(userId)}/mailbox`, {
                         ...cuerpo(a.address),
                       }),
                     t('users.mailbox.changed'),
@@ -138,7 +143,7 @@ export default function UserMailboxes({ userId, t }: Props) {
                 onClick={() =>
                   void actuar(
                     () =>
-                      fetch(`/api/admin/mailboxes/${encodeURIComponent(a.id)}`, {
+                      sesion.mandar(`/api/admin/mailboxes/${encodeURIComponent(a.id)}`, {
                         method: 'DELETE',
                       }),
                     t('users.mailbox.aliasRemoved'),
@@ -150,6 +155,7 @@ export default function UserMailboxes({ userId, t }: Props) {
             </div>
           ))}
 
+          {sesion.aviso}
           {principal ? (
             <>
               <div class="mt-1 flex items-center gap-1.5">
@@ -170,7 +176,7 @@ export default function UserMailboxes({ userId, t }: Props) {
                   onClick={() =>
                     void actuar(
                       () =>
-                        fetch(`/api/admin/users/${encodeURIComponent(userId)}/mailbox`, {
+                        sesion.mandar(`/api/admin/users/${encodeURIComponent(userId)}/mailbox`, {
                           ...cuerpo(nueva.trim()),
                           method: 'PUT',
                         }),

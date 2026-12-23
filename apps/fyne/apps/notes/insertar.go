@@ -353,6 +353,10 @@ func (z *zonaEdicion) tocarEspecial(p fyne.Position) bool {
 		e.abrirTituloCaja(a.Bloque, z.anclaEn(fyne.NewPos(pxIzq+a.X, PYZonaEd+a.Y+a.Al)))
 		return true
 	}
+	if q, ok := z.imagenEn(p); ok && e.NombreDeImagen != nil {
+		e.menuImagen(q, z.anclaEn(p))
+		return true
+	}
 	q, ok := z.posEn(p)
 	if !ok {
 		return false

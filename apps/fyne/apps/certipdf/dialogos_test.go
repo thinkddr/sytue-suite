@@ -4,7 +4,6 @@
 package certipdf
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -31,6 +30,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -72,6 +72,9 @@ func dialogoA(t *testing.T, d Dialogo, tam fyne.Size) (*Pantalla, fyne.Window, [
 	w.Resize(fyne.NewSize(tam.Width, tam.Height+1))
 	w.Resize(tam)
 	p.doc = &Documento{}
+	if d == DialogoCapas {
+		p.doc = documentoQueNadaDice(t) // al abrirse pregunta cuáles hay puestas
+	}
 	p.abrirDialogo(d)
 	capa := w.Canvas().Overlays().Top()
 	if capa == nil || p.dialogo == nil {
@@ -80,6 +83,14 @@ func dialogoA(t *testing.T, d Dialogo, tam fyne.Size) (*Pantalla, fyne.Window, [
 	var objs []fyne.CanvasObject
 	todos(capa, func(o fyne.CanvasObject) { objs = append(objs, o) })
 	return p, w, objs
+}
+
+// documentoQueNadaDice es un documento cuyo motor contesta a todo un JSON vacío.
+func documentoQueNadaDice(t *testing.T) *Documento {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "{}") }))
+	t.Cleanup(srv.Close)
+	return &Documento{pdf: api.NewPDF(srv.URL, srv.URL, nil, nil), ruta: "/PDF/a.pdf", fichero: api.File{Name: "a.pdf"}, datos: []byte("%PDF-")}
 }
 
 func accionesDe(objs []fyne.CanvasObject) map[string][]*Accion {
@@ -118,7 +129,9 @@ func primero[T any](objs []fyne.CanvasObject) (T, bool) {
 // grid-cols-4 gap-2 de 121,5×30; campo de 510×32 y capítulos de 26 px de alto.
 // «Cancelar» y «Aplicar», los de la suite en el pie del diálogo: re-medido el
 // 2026-10-17 con el arnés del barrido (`medir-certipdf.mjs`), y con ellos todo el
-// panel sube 5,5 px.
+// panel sube 5,5 px. La quinta operación, «Insertar» (2026-12-22), añade una fila de 30
+// más `gap-2`: el diálogo crece 38 y, centrado, la mitad va a cada lado: 305 y 343,
+// medidos el 2026-12-22.
 func TestOrganizarSeColocaComoEnLaWeb(t *testing.T) {
 	_, w, objs := dialogoDePrueba(t, DialogoOrganizar)
 	defer w.Close()
@@ -130,7 +143,7 @@ func TestOrganizarSeColocaComoEnLaWeb(t *testing.T) {
 		}
 		// Modal md: 560 px; border + px-6 dejan 510. Grid de cuatro y gap-2.
 		casiTexto(t, op+" x", absoluta(a[0]).X, []float32{385, 514.5, 644, 773.5}[i])
-		cerca(t, op+" y", absoluta(a[0]).Y, 324)
+		cerca(t, op+" y", absoluta(a[0]).Y, 305)
 		cerca(t, op+" ancho", a[0].Size().Width, 121.5)
 		cerca(t, op+" alto", a[0].Size().Height, 30)
 	}
@@ -148,7 +161,7 @@ func TestOrganizarSeColocaComoEnLaWeb(t *testing.T) {
 		t.Fatal("no está el campo de páginas")
 	}
 	cerca(t, "el campo x", absoluta(e).X, 385)
-	cerca(t, "el campo y", absoluta(e).Y, 386)
+	cerca(t, "el campo y", absoluta(e).Y, 405)
 	cerca(t, "el campo ancho", e.Size().Width, 510)
 	cerca(t, "el campo alto", e.Size().Height, 32)
 	var tramos []*Accion
@@ -160,7 +173,7 @@ func TestOrganizarSeColocaComoEnLaWeb(t *testing.T) {
 	if len(tramos) != 2 {
 		t.Fatalf("hay %d capítulos; la web enseña dos", len(tramos))
 	}
-	cerca(t, "el primer capítulo y", absoluta(tramos[0]).Y, 446)
+	cerca(t, "el primer capítulo y", absoluta(tramos[0]).Y, 465)
 	casiTexto(t, "el primer capítulo ancho", tramos[0].Size().Width, 142.85625)
 	casiTexto(t, "el segundo capítulo x", absoluta(tramos[1]).X, 531.85626)
 	cerca(t, "el capítulo alto", tramos[0].Size().Height, 26)
@@ -174,7 +187,7 @@ func TestOrganizarSeColocaComoEnLaWeb(t *testing.T) {
 			t.Fatalf("no está «%s» en el pie", b.texto)
 		}
 		casiTexto(t, b.texto+" x", absoluta(a).X, b.x)
-		cerca(t, b.texto+" y", absoluta(a).Y, 521)
+		cerca(t, b.texto+" y", absoluta(a).Y, 540)
 		casiTexto(t, b.texto+" ancho", a.Size().Width, b.ancho)
 		cerca(t, b.texto+" alto", a.Size().Height, 36)
 	}
@@ -205,11 +218,81 @@ func TestOrganizarMandaLoDeLaWeb(t *testing.T) {
 	if c, _ = o.cambio(); !slices.Equal(c.Rutas, []string{"/PDF/anexo.pdf", "/Fotos/recibo.jpg"}) || c.Campos["paginas"] != "" {
 		t.Errorf("combinar manda %+v", c)
 	}
+	// Insertar (`camposDeInsertar`): detrás de la página que se mira y, según de dónde
+	// salgan, cuántas en blanco, qué páginas se copian o qué ficheros. Solo lo suyo.
+	p.PaginaActual = 2
+	o.op, o.origen = "insertar", "blank"
+	o.vista(516)
+	if c, _ = o.cambio(); !maps.Equal(c.Campos, map[string]string{"op": "insertar", "tras": "2", "blancas": "1"}) || c.Rutas != nil || c.Sufijo != "ampliado" {
+		t.Errorf("insertar en blanco manda %+v", c)
+	}
+	o.tras.PonerTexto(" 0 ")
+	o.origen = "copy"
+	if c, _ = o.cambio(); !maps.Equal(c.Campos, map[string]string{"op": "insertar", "tras": "0", "paginas": "1-2"}) || c.Rutas != nil {
+		t.Errorf("insertar una copia manda %+v", c)
+	}
+	o.origen = "files"
+	o.vista(516)
+	if c, _ = o.cambio(); !maps.Equal(c.Campos, map[string]string{"op": "insertar", "tras": "0"}) || len(c.Rutas) != 2 {
+		t.Errorf("insertar ficheros manda %+v", c)
+	}
+	o.de.PonerTexto(" 5 ")
+	if c, _ = o.cambio(); !maps.Equal(c.Campos, map[string]string{"op": "insertar", "tras": "0", "de": "5"}) {
+		t.Errorf("insertar una página de un fichero manda %+v", c)
+	}
+	// Reemplazar (`camposDeReemplazar`): las que se quitan y los ficheros; de ellos,
+	// todas o las que se digan.
+	o.op = "reemplazar"
+	casilla, ok := primero[*casillaNativa](o.vista(516).(*fyne.Container).Objects)
+	if !ok {
+		t.Fatal("no está la casilla de conservar los campos")
+	}
+	casilla.AlCambiar(true)
+	if c, _ = o.cambio(); !maps.Equal(c.Campos, map[string]string{"op": "reemplazar", "paginas": "1-2", "de": "5", "conservar": "1"}) ||
+		len(c.Rutas) != 2 || c.Sufijo != "con páginas nuevas" {
+		t.Errorf("reemplazar manda %+v", c)
+	}
+	o.conservar = false
+	o.de.PonerTexto("")
+	if c, _ = o.cambio(); !maps.Equal(c.Campos, map[string]string{"op": "reemplazar", "paginas": "1-2"}) {
+		t.Errorf("reemplazar sin conservar manda %+v", c)
+	}
+	o.paginas.PonerTexto("")
+	if _, ok := o.cambio(); ok {
+		t.Error("sin decir qué páginas se quitan no se manda nada")
+	}
+}
+
+// TestCrearCarteraMandaLoDeLaWeb es `CrearCartera` de Paneles.tsx (cartera.test.tsx):
+// cada ruta con su carpeta —una línea sin «/» delante abre una—, el documento abierto
+// el primero y la portada y las columnas en el idioma de quien la crea. Sin rutas
+// también se manda: el documento abierto solo ya es una cartera.
+func TestCrearCarteraMandaLoDeLaWeb(t *testing.T) {
+	p, w, _ := dialogoDePrueba(t, DialogoCartera)
+	defer w.Close()
+	d := &dialogoCartera{a: p.dialogo}
+	d.vista(516)
+	if c := d.cambio(); c.Op != "cartera" || len(c.Rutas) != 0 || c.Campos["inicial"] != "1" {
+		t.Errorf("sin rutas manda %+v", c)
+	}
+	d.lista.PonerTexto("/Documentos/anexo.pdf\nFacturas/2025\n /Drive/marzo.pdf\n\n/Fotos/recibo.jpg")
+	c := d.cambio()
+	if !slices.Equal(c.Rutas, []string{"/Documentos/anexo.pdf", "/Drive/marzo.pdf", "/Fotos/recibo.jpg"}) ||
+		!slices.Equal(c.Carpetas, []string{"", "Facturas/2025", "Facturas/2025"}) {
+		t.Errorf("rutas %q, carpetas %q", c.Rutas, c.Carpetas)
+	}
+	if c.Campos["titulo"] != "Cartera PDF" || c.Campos["columnas"] != `["Nombre","Descripción","Modificado","Tamaño"]` ||
+		c.Sufijo != "cartera" || !strings.HasPrefix(c.Campos["aviso"], "Este documento es una cartera PDF") {
+		t.Errorf("manda %+v", c)
+	}
 }
 
 // TestCapasSeColocaComoEnLaWeb: Paneles.tsx real en Chromium con raíz de 16 px y
 // Figtree cargada. El select nativo de text-sm y line-height normal mide 31 px;
-// el texto y los botones conservan sus contratos de required y operación.
+// el texto y los botones conservan sus contratos de required y operación. «Dónde y cómo»,
+// plegado, son 46 más (34 y su `gap-3`) en un cuadro centrado: 23 arriba y 23 abajo de lo
+// medido, por cuenta y no por otra medida en Chromium. «Contenido» son 65 más (16 de rótulo,
+// 4, 33 del select y su `gap-3`): 32,5 y 32,5, y así sale medido en Chromium.
 func TestCapasSeColocaComoEnLaWeb(t *testing.T) {
 	p, w, objs := dialogoDePrueba(t, DialogoCapas)
 	defer w.Close()
@@ -217,14 +300,14 @@ func TestCapasSeColocaComoEnLaWeb(t *testing.T) {
 	if !ok {
 		t.Fatal("no está el selector")
 	}
-	cerca(t, "el selector y", absoluta(s).Y, 331.5)
+	cerca(t, "el selector y", absoluta(s).Y, 331.5-23-32.5)
 	cerca(t, "el selector alto", s.Size().Height, 33)
 	cerca(t, "el selector ancho", s.Size().Width, 510)
 	e, _ := primero[*ui.Entrada](objs)
-	cerca(t, "el texto y", absoluta(e).Y, 396.5)
-	cerca(t, "«Aplicar» y", absoluta(botonesDe(objs)["Aplicar"]).Y, 505.5)
+	cerca(t, "el texto y", absoluta(e).Y, 396.5-23+32.5)
+	cerca(t, "«Aplicar» y", absoluta(botonesDe(objs)["Aplicar"]).Y, 505.5+23+32.5)
 
-	k := &dialogoCapas{a: p.dialogo, op: "marca-agua"}
+	k := nuevoDialogoCapas(p.dialogo, "marca-agua")
 	k.vista(516)
 	if _, ok := k.cambio(); ok {
 		t.Error("una marca de agua sin texto no se aplica")
@@ -251,8 +334,8 @@ func TestProtegerSeColocaComoEnLaWeb(t *testing.T) {
 			casillas = append(casillas, x)
 		}
 	}
-	if len(entradas) != 6 || len(casillas) != 6 {
-		t.Fatalf("hay %d campos y %d casillas; la web pone seis y seis", len(entradas), len(casillas))
+	if len(entradas) != 7 || len(casillas) != 7 {
+		t.Fatalf("hay %d campos y %d casillas; la web pone siete y siete", len(entradas), len(casillas))
 	}
 	// El DOM medido conserva el cuerpo completo, incluso debajo de su zona de scroll.
 	// Re-medido el 2026-10-17 con «Cancelar»/«Aplicar» en el pie (medir-certipdf.mjs,
@@ -359,110 +442,6 @@ func certificadoDePrueba(t *testing.T) *x509.Certificate {
 	return cert
 }
 
-// TestCompararSeColocaComoEnLaWeb: Modal lg de 720 en Chromium con Figtree cargada y
-// raíz de 16 px. El campo flex-1 mide 584,20313×32 y Comparar se estira a su alto.
-// Con el resultado del mismo fixture, la ficha de página 2 se recentra y las líneas
-// quitada y añadida ocupan cajas de 16 px. La medición de 2026-10-04 incluye
-// la tira Texto/Visual: 24 + pb-2(8) + border1 y gap-3(12) añaden45 de alto;
-// el recentrado desplaza los controles22,5 respecto al diálogo sin pestañas.
-func TestCompararSeColocaComoEnLaWeb(t *testing.T) {
-	p, w, objs := dialogoDePrueba(t, DialogoComparar)
-	defer w.Close()
-	e, ok := primero[*ui.Entrada](objs)
-	if !ok {
-		t.Fatal("no está el campo de la ruta")
-	}
-	// Modal lg de 720, border y px-6: empieza en 280 + 1 + 24.
-	cerca(t, "el campo x", absoluta(e).X, 305)
-	cerca(t, "el campo y", absoluta(e).Y, 455)
-	casiTexto(t, "el campo ancho", e.Size().Width, 583.656)
-	b := accionesDe(objs)["Comparar"]
-	if len(b) != 1 {
-		t.Fatal("no está «Comparar»")
-	}
-	casiTexto(t, "«Comparar» x", absoluta(b[0]).X, 896.656)
-	cerca(t, "«Comparar» alto", b[0].Size().Height, 32)
-
-	c := p.dialogo
-	var comp *dialogoComparar
-	c.pintar = func(ancho float32) fyne.CanvasObject {
-		if comp == nil {
-			comp = &dialogoComparar{a: c, resultado: &Comparacion{Diferencias: []DiferenciaPagina{{
-				Pagina: 2, Quitado: []string{"Precio: 1.200 € al año"}, Anadido: []string{"Precio: 1.300 € al año, pagaderos por adelantado en doce mensualidades iguales"},
-			}}}}
-		}
-		return comp.vista(ancho)
-	}
-	c.rehacer()
-	w.Resize(fyne.NewSize(1280, 801))
-	w.Resize(fyne.NewSize(1280, 800))
-	var parrafos []*ui.Parrafo
-	var titulo *ui.Rotulo
-	todos(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) {
-		switch x := o.(type) {
-		case *ui.Parrafo:
-			if x.Texto[0] == '+' || strings.HasPrefix(x.Texto, "−") {
-				parrafos = append(parrafos, x)
-			}
-		case *ui.Rotulo:
-			if x.Texto == "Página 2" {
-				titulo = x
-			}
-		}
-	})
-	if titulo == nil || len(parrafos) != 2 {
-		t.Fatalf("la ficha no está: título %v, %d líneas", titulo != nil, len(parrafos))
-	}
-	cerca(t, "el título x", absoluta(titulo).X, 314)
-	cerca(t, "el título y", absoluta(titulo).Y, 469)
-	cerca(t, "lo quitado y", absoluta(parrafos[0]).Y, 485)
-	cerca(t, "lo añadido y", absoluta(parrafos[1]).Y, 501)
-}
-
-// motorDeComparar finge Drive y el motor: «/PDF/otro.pdf» existe y `/pdf/compare`
-// apunta cuántos ficheros le llegan y en qué orden.
-type motorDeComparar struct{ ficheros []string }
-
-func (m *motorDeComparar) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch r.Method + " " + r.URL.Path {
-	case "GET /api/v1/folders/root":
-		_, _ = io.WriteString(w, `{"id":"raiz"}`)
-	case "GET /api/v1/folders/raiz/children":
-		_, _ = io.WriteString(w, `{"folders":[{"id":"cpdf","name":"PDF"}],"files":[]}`)
-	case "GET /api/v1/folders/cpdf/children":
-		_, _ = io.WriteString(w, `{"folders":[],"files":[{"id":"o1","folder_id":"cpdf","name":"otro.pdf"}]}`)
-	case "GET /api/v1/files/o1/content":
-		_, _ = io.WriteString(w, "%PDF-otro")
-	case "POST /api/v1/pdf/compare":
-		_ = r.ParseMultipartForm(1 << 20)
-		for _, ch := range r.MultipartForm.File["file"] {
-			m.ficheros = append(m.ficheros, ch.Filename)
-		}
-		_, _ = io.WriteString(w, `{"diferencias":[{"pagina":1,"anadido":["b"],"quitado":["a"],"solo_en_uno":false}],"iguales":false}`)
-	default:
-		w.WriteHeader(http.StatusNotFound)
-	}
-}
-
-// TestCompararMandaLosDosDocumentos: el actual primero y el otro, traído de Drive por su
-// ruta, detrás; y la respuesta llega entera.
-func TestCompararMandaLosDosDocumentos(t *testing.T) {
-	m := &motorDeComparar{}
-	srv := httptest.NewServer(m)
-	defer srv.Close()
-	doc := &Documento{pdf: api.NewPDF(srv.URL, srv.URL, nil, nil), ruta: "/PDF/a.pdf", fichero: api.File{Name: "a.pdf"}, datos: []byte("%PDF-a")}
-	r, err := doc.Comparar(context.Background(), "/PDF/otro.pdf")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(m.ficheros, []string{"a.pdf", "otro.pdf"}) || len(r.Diferencias) != 1 || r.Diferencias[0].Quitado[0] != "a" {
-		t.Errorf("al motor le llegan %v y vuelve %+v", m.ficheros, r)
-	}
-	if _, err := doc.Comparar(context.Background(), "/PDF/no-esta.pdf"); err == nil {
-		t.Error("una ruta que no existe tiene que dar error")
-	}
-}
-
 // herramientasDePrueba abre Herramientas con el reconocimiento disponible (una página
 // sin texto; español, inglés y `osd`), las tres páginas dibujadas y el informe dado.
 func herramientasDePrueba(t *testing.T, inf *InformeArchivo) (*dialogoHerramientas, fyne.Window) {
@@ -486,9 +465,15 @@ func herramientasDePrueba(t *testing.T, inf *InformeArchivo) (*dialogoHerramient
 // 2026-10-15: todo sube 20 en el tope) y desplazamiento; cuerpo x305 de 670. Selectores
 // de 31 de alto en 154,40625/525,40625/819,40625; márgenes 328,40625, páginas 604,40625
 // e idioma 1057,40625. Las tres páginas están dibujadas, OCR disponible
-// y el informe cumple PDF/A: se incluyen todas las secciones de ese estado.
+// y el informe cumple PDF/A: se incluyen todas las secciones de ese estado. En «Recortar»
+// van además las páginas (80: rótulo, campo y sus huecos) y la nota de que recortar no
+// censura (24): lo de debajo baja esos 104, por cuenta y no por otra medida en Chromium.
+// «Escala de grises» ocupa los 117 siguientes, medidos en Chromium, con su botón 141 por
+// debajo del de «Recortar». Los 282 de «Mejorar escaneos» y los
+// 380 de «Tamaño de las páginas», que va antes de los grises, son también por cuenta, como
+// los 24 de la casilla de «Comprimir».
 func TestHerramientasSeColocaComoEnLaWeb(t *testing.T) {
-	_, w := herramientasDePrueba(t, &InformeArchivo{CumplePDFA: true})
+	_, w := herramientasDePrueba(t, &InformeArchivo{CumplePDFA: true, SePuede: true})
 	defer w.Close()
 	var objs []fyne.CanvasObject
 	todos(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) { objs = append(objs, o) })
@@ -502,28 +487,33 @@ func TestHerramientasSeColocaComoEnLaWeb(t *testing.T) {
 			entradas = append(entradas, x)
 		}
 	}
-	if len(selectores) != 3 || len(entradas) != 3 {
-		t.Fatalf("hay %d selectores y %d campos; la web pone tres y tres", len(selectores), len(entradas))
+	if len(selectores) != 9 || len(entradas) != 7 {
+		t.Fatalf("hay %d selectores y %d campos; la web pone nueve y siete", len(selectores), len(entradas))
 	}
-	for i, y := range []float32{154.40625, 527.4, 823.4} {
+	const casilla = 24
+	const tamano = 380 + casilla
+	const debajo = 221 + 282 + tamano
+	for i, y := range []float32{154.40625, 631.4 + casilla, 631.4 + casilla, 692.4 + casilla, 753.4 + casilla, 772.4 + tamano, 772.4 + tamano, 527.4 + debajo, 823.4 + debajo} {
 		cerca(t, "el selector y", absoluta(selectores[i]).Y, y)
 	}
-	casiTexto(t, "el selector de formato ancho", selectores[2].Size().Width, 70)
-	for i, y := range []float32{330.40002, 608.4, 1063.4} {
+	casiTexto(t, "el selector de formato ancho", selectores[8].Size().Width, 70)
+	for i, y := range []float32{330.40002 + casilla, 330.40002 + 80 + casilla, 753.4 + casilla, 814.4 + casilla, 833.4 + tamano, 608.4 + debajo, 1063.4 + debajo} {
 		cerca(t, "el campo y", absoluta(entradas[i]).Y, y)
 	}
-	casiTexto(t, "el idioma ancho", entradas[2].Size().Width, 554.188)
+	casiTexto(t, "el idioma ancho", entradas[6].Size().Width, 554.188)
 	acc := accionesDe(objs)
 	for _, b := range []struct {
 		texto       string
 		x, y, ancho float32
 	}{
-		{"Comprimir", 305, 219.40002, 82.203},
-		{"Recortar", 305, 390.40002, 72.26563},
-		{"Reconocer texto", 305, 668.4, 113.359},
-		{"Exportar imágenes", 305, 864.4, 127.062},
-		{"Comprobar", 305, 981.4, 86.438},
-		{"Declarar PDF/A", 867.188, 1061.4, 107.812},
+		{"Comprimir", 305, 219.40002 + casilla, 82.203},
+		{"Recortar", 305, 390.40002 + 80 + casilla, 72.26563},
+		{"Cambiar el tamaño", 305, 874.4 + casilla, 127.64},
+		{"Pasar a grises", 305, 390.40002 + 80 + 141 + tamano, 100.3125},
+		{"Reconocer texto", 305, 668.4 + debajo, 113.359},
+		{"Exportar imágenes", 305, 864.4 + debajo, 127.062},
+		{"Comprobar", 305, 981.4 + debajo, 86.438},
+		{"Declarar PDF/A", 867.188, 1061.4 + debajo, 107.812},
 	} {
 		a := acc[b.texto]
 		if len(a) != 1 {
@@ -539,8 +529,20 @@ func TestHerramientasSeColocaComoEnLaWeb(t *testing.T) {
 // TestHerramientasMandaLoDeLaWeb: los idiomas que se ofrecen, las páginas del OCR solo
 // si se escriben, y los nombres de las imágenes con sus ceros.
 func TestHerramientasMandaLoDeLaWeb(t *testing.T) {
-	if got := opcionesDeIdioma([]string{"spa", "eng", "osd"}); !slices.Equal(got, []string{"spa+eng", "spa", "eng"}) {
-		t.Errorf("opcionesDeIdioma = %v", got)
+	for locale, quiero := range map[i18n.Locale][]string{
+		"es": {"spa+eng", "ell+eng", "spa", "ell", "eng"},
+		"el": {"ell+eng", "spa+eng", "ell", "spa", "eng"},
+		"en": {"eng", "spa", "ell", "spa+eng", "ell+eng"},
+		"pl": {"spa+eng", "ell+eng", "spa", "ell", "eng"}, // el suyo no está instalado
+	} {
+		if got := opcionesDeIdioma([]string{"spa", "ell", "eng", "osd"}, locale); !slices.Equal(got, quiero) {
+			t.Errorf("en %s se ofrecen %v, no %v", locale, got, quiero)
+		}
+	}
+	for _, l := range i18n.Locales {
+		if n := nombreDeIdioma(idiomaOCR[l]); n != i18n.Names[l] {
+			t.Errorf("el idioma %s del reconocedor se llama %q", l, n)
+		}
 	}
 	if nombreDeIdioma("spa+eng") != "Español + English" {
 		t.Error("el par se nombra en su lengua")
@@ -553,12 +555,58 @@ func TestHerramientasMandaLoDeLaWeb(t *testing.T) {
 	d.paginasOCR.PonerTexto(" 26-50 ")
 	if c := d.cambioOCR(); c.Campos["paginas"] != "26-50" {
 		t.Errorf("con páginas, OCR manda %+v", c)
+	} // Sin páginas sin texto, lo reconocido aquí se rehace: la capa nueva sustituye a la
+	// anterior. Lo escrito a mano manda.
+	d.ocr = &EstadoOCR{PaginasReconocidas: []int{0, 2}, Total: 3, Disponible: true, Idiomas: []string{"spa", "eng"}}
+	if c := d.cambioOCR(); c.Campos["paginas"] != "26-50" {
+		t.Errorf("con páginas escritas, rehacer manda %+v", c)
 	}
+	d.paginasOCR.PonerTexto("")
+	if c := d.cambioOCR(); c.Campos["paginas"] != "1,3" {
+		t.Errorf("rehacer manda %+v", c)
+	}
+	d.ocr = nil
+
 	if got := nombreDePagina("contrato", 7, 120, "jpeg"); got != "contrato-007.jpeg" {
 		t.Errorf("nombreDePagina = %q", got)
 	}
 	if baseDeNombre("/PDF/Contrato.PDF") != "Contrato" {
 		t.Error("baseDeNombre no quita la extensión")
+	}
+}
+
+// Una copia PDF/A se ofrece si se puede hacer, aunque el documento todavía no cumpla, y lo que
+// se resuelve al hacerla va marcado.
+func TestQueSeDiceDeUnDocumentoParaArchivo(t *testing.T) {
+	fuente := IncumplimientoArchivo{Codigo: "fuenteSinIncrustar", Detalle: "Arial", Arreglable: true}
+	for _, c := range []struct {
+		inf           InformeArchivo
+		dice, detalle string
+		ofrece        bool
+	}{
+		{InformeArchivo{CumplePDFA: true, SePuede: true}, "Este documento se puede declarar PDF/A.", "", true},
+		{
+			InformeArchivo{SePuede: true, Problemas: []IncumplimientoArchivo{fuente}},
+			"Se puede guardar una copia PDF/A. Lo marcado con ✓ se resuelve al hacerla:",
+			"✓ Estas tipografías no van dentro del fichero: la copia llevará letras parecidas, como las que se ven aquí (Arial)", true,
+		},
+		{InformeArchivo{Problemas: []IncumplimientoArchivo{fuente, {Codigo: "cifrado"}}}, "Este documento todavía no se puede declarar PDF/A.", "• Está protegido con contraseña", false},
+		{
+			InformeArchivo{Problemas: []IncumplimientoArchivo{{Codigo: "fuenteSinIncrustar", Detalle: "Wingdings"}}},
+			"Este documento todavía no se puede declarar PDF/A.",
+			"• Estas tipografías no van dentro del fichero (Wingdings)", false,
+		},
+	} {
+		_, w := herramientasDePrueba(t, &c.inf)
+		var objs []fyne.CanvasObject
+		todos(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) { objs = append(objs, o) })
+		if !dice(objs, c.dice) || c.detalle != "" && !dice(objs, c.detalle) {
+			t.Errorf("con %+v no dice «%s» y «%s»", c.inf, c.dice, c.detalle)
+		}
+		if ofrece := len(accionesDe(objs)["Declarar PDF/A"]) > 0; ofrece != c.ofrece {
+			t.Errorf("con %+v, la copia se ofrece: %v", c.inf, ofrece)
+		}
+		w.Close()
 	}
 }
 
@@ -683,8 +731,14 @@ func TestLosBotonesDelDialogoVanSobreSuPanel(t *testing.T) {
 // TestFirmarAlEstrechoEsElDeLaWeb: Paneles.tsx real en Chromium a 360×740, con
 // Figtree cargada y raíz de 16 px. Desde el 2026-10-15 el diálogo del teléfono es la
 // hoja: 360 de ancho, sin filetes a los lados y cuerpo de 312, apoyada abajo. Las
-// pestañas flex envuelven en dos o tres líneas (56 px) y las casillas en tres (48 px); el
-// canvas conserva width=480/height=148, incluido su borde: 312×97,578.
+// casillas envuelven en tres líneas (48 px); el canvas conserva width=480/height=148,
+// incluido su borde: 312×97,578.
+//
+// Las pestañas, desde el 2026-12-20, son la tira que se desliza (`PestanasDeModo`, con
+// `shrink-0 whitespace-nowrap`): miden 24, cada una con el ancho de su rótulo como en
+// escritorio, y «Con mi aplicación oficial» asoma por la derecha. Antes encogían y
+// partían el rótulo en dos o tres líneas (56 px; «A / mano»): todo lo de debajo sube los
+// 32 de diferencia sobre lo medido en Chromium (el lienzo, de 231 a 199).
 //
 // Con «Posición» debajo (147,203 más), la hoja apoyada abajo sube eso entero. Las
 // opciones bajan al suelo táctil, `max(44px,2.75rem)`, en columnas de 108. La quinta,
@@ -697,7 +751,7 @@ func TestFirmarAlEstrechoEsElDeLaWeb(t *testing.T) {
 	for _, b := range []struct {
 		texto    string
 		x, ancho float32
-	}{{"A mano", 24, 50.891}, {"Desde imagen", 78.891, 68.25}, {"Con certificado", 151.014, 78.85938}, {"Con mi aplicación oficial", 233.764, 102.236}} {
+	}{{"A mano", 24, 61.65625}, {"Desde imagen", 89.65625, 97.76563}, {"Con certificado", 191.42188, 102.90625}, {"Con mi aplicación oficial", 298.32813, 152.89063}} {
 		a := acc[b.texto]
 		if len(a) != 1 {
 			t.Fatalf("no está la pestaña «%s»", b.texto)
@@ -705,13 +759,13 @@ func TestFirmarAlEstrechoEsElDeLaWeb(t *testing.T) {
 		casiTexto(t, b.texto+" x", absoluta(a[0]).X, b.x)
 		casiTexto(t, b.texto+" ancho", a[0].Size().Width, b.ancho)
 		cerca(t, b.texto+" y", absoluta(a[0]).Y, 113.99999) // con el pie y «Dibujar en la página», la hoja llega arriba
-		cerca(t, b.texto+" alto", a[0].Size().Height, 56)
+		cerca(t, b.texto+" alto", a[0].Size().Height, 24)
 	}
 	l, ok := primero[*lienzoFirma](objs)
 	if !ok {
 		t.Fatal("no está el lienzo")
 	}
-	cerca(t, "el lienzo y", absoluta(l).Y, 231)
+	cerca(t, "el lienzo y", absoluta(l).Y, 231-32)
 	// A 360 la hoja va a todo el ancho y sin filetes a los lados: el px-6 deja 312.
 	cerca(t, "el lienzo ancho", l.Size().Width, 312)
 	casiTexto(t, "el lienzo alto", l.Size().Height, 97.57813)
@@ -734,7 +788,7 @@ func TestFirmarAlEstrechoEsElDeLaWeb(t *testing.T) {
 	// gap-2`), cada una en un renglón: en fila eran tres columnas con el rótulo partido en
 	// tres (auditoría del 2026-11-24).
 	y := absoluta(casillas[0]).Y
-	cerca(t, "la primera casilla y", y, 364.57813)
+	cerca(t, "la primera casilla y", y, 364.57813-32)
 	for i, c := range casillas {
 		casiTexto(t, "la casilla x", absoluta(c).X, 24)
 		cerca(t, "la casilla y", absoluta(c).Y, y)
@@ -788,7 +842,8 @@ func selectorDePosicionComoLaWeb(t *testing.T, objs []fyne.CanvasObject, arriba,
 // TestLosDialogosAlEstrechoSonLosDeLaWeb: Paneles.tsx real en Chromium a 360×740,
 // CSS1Compat, Figtree cargada y raíz de 16 px, medido otra vez el 2026-10-15 con la hoja
 // del teléfono (360 de ancho, cuerpo de 312, apoyada abajo): Organizar usa dos columnas
-// de 152; Proteger envuelve los permisos en dos filas; Comparar conserva la altura de 32
+// de 152 —la quinta operación, del 2026-12-22, sube las otras una fila de 38—;
+// Proteger envuelve los permisos en dos filas; Comparar conserva la altura de 32
 // y Herramientas se mide desde el borde del Modal.
 func TestLosDialogosAlEstrechoSonLosDeLaWeb(t *testing.T) {
 	movil := fyne.NewSize(360, 740)
@@ -799,7 +854,7 @@ func TestLosDialogosAlEstrechoSonLosDeLaWeb(t *testing.T) {
 		for _, b := range []struct {
 			texto string
 			x, y  float32
-		}{{"Extraer", 24, 425}, {"Eliminar", 184, 425}, {"Girar", 24, 463}, {"Combinar", 184, 463}} {
+		}{{"Extraer", 24, 387}, {"Eliminar", 184, 387}, {"Girar", 24, 425}, {"Combinar", 184, 425}, {"Insertar", 24, 463}} {
 			a := acc[b.texto][0]
 			cerca(t, b.texto+" x", absoluta(a).X, b.x)
 			cerca(t, b.texto+" y", absoluta(a).Y, b.y)
@@ -823,23 +878,14 @@ func TestLosDialogosAlEstrechoSonLosDeLaWeb(t *testing.T) {
 				casillas = append(casillas, c)
 			}
 		}
-		if len(casillas) != 6 {
-			t.Fatalf("hay %d permisos", len(casillas))
+		if len(casillas) != 7 { // los seis permisos y la de enseñar el título
+			t.Fatalf("hay %d casillas", len(casillas))
 		}
 		// +45 desde el 2026-12-06: la tira de modos de arriba (ver TestProtegerSeColocaComoEnLaWeb).
 		for i, c := range []struct{ x, y float32 }{{24, 343}, {98.5, 343}, {190.859, 343}, {249.734, 343}, {24, 367}, {160.531, 367}} {
 			casiTexto(t, "el permiso x", absoluta(casillas[i]).X, c.x)
 			cerca(t, "el permiso y", absoluta(casillas[i]).Y, c.y)
 		}
-	})
-	t.Run("comparar", func(t *testing.T) {
-		_, w, objs := dialogoA(t, DialogoComparar, movil)
-		defer w.Close()
-		e, _ := primero[*ui.Entrada](objs)
-		cerca(t, "el campo x", absoluta(e).X, 24)
-		cerca(t, "el campo y", absoluta(e).Y, 688)
-		casiTexto(t, "el campo ancho", e.Size().Width, 225.656)
-		casiTexto(t, "«Comparar» x", absoluta(accionesDe(objs)["Comparar"][0]).X, 257.656)
 	})
 	t.Run("herramientas", func(t *testing.T) {
 		_, w, objs := dialogoA(t, DialogoHerramientas, movil)

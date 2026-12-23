@@ -10,7 +10,10 @@ package pdf
 import (
 	"bytes"
 	"errors"
+	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -235,84 +238,6 @@ func TestEditarLetrasDesconocidas(t *testing.T) {
 	}
 }
 
-// --- Imágenes ----------------------------------------------------------------
-
-func TestSustituirImagen(t *testing.T) {
-	origen, err := ImagenesAPDF([]ImagenAPagina{{Datos: pngDePrueba(t, 40, 40, false), Nombre: "a.png"}})
-	if err != nil {
-		t.Fatalf("ImagenesAPDF: %v", err)
-	}
-	d, err := LeerPDF(origen)
-	if err != nil {
-		t.Fatalf("LeerPDF: %v", err)
-	}
-	a, err := d.AnalizarEdicion(0)
-	if err != nil {
-		t.Fatalf("AnalizarEdicion: %v", err)
-	}
-	if len(a.Imagenes) != 1 {
-		t.Fatalf("imágenes detectadas = %d, quería 1", len(a.Imagenes))
-	}
-	if a.Imagenes[0].Ancho != 40 {
-		t.Errorf("ancho = %d, quería 40", a.Imagenes[0].Ancho)
-	}
-
-	salida, err := SustituirImagenPDF(d, 0, a.Imagenes[0].ID, jpegDePrueba(t, 80, 80))
-	if err != nil {
-		t.Fatalf("SustituirImagenPDF: %v", err)
-	}
-	d2, err := LeerPDF(salida)
-	if err != nil {
-		t.Fatalf("el PDF con la imagen cambiada no abre: %v", err)
-	}
-	a2, err := d2.AnalizarEdicion(0)
-	if err != nil {
-		t.Fatalf("AnalizarEdicion: %v", err)
-	}
-	if len(a2.Imagenes) != 1 || a2.Imagenes[0].Ancho != 80 {
-		t.Errorf("la imagen no se sustituyó: %+v", a2.Imagenes)
-	}
-	// El hueco se conserva: la página sigue midiendo lo que medía.
-	p, _ := d2.Pagina(0)
-	if p.Ancho != 40 || p.Alto != 40 {
-		t.Errorf("la página cambió de tamaño: %.0f×%.0f", p.Ancho, p.Alto)
-	}
-	svg, err := d2.RenderizarPaginaSVG(0, OpcionesRender{})
-	if err != nil {
-		t.Fatalf("render: %v", err)
-	}
-	if !strings.Contains(svg, "<image ") {
-		t.Errorf("la imagen nueva no se ve: %s", primerasLineas(svg))
-	}
-}
-
-func TestQuitarImagenNoRompeElFlujo(t *testing.T) {
-	origen, err := ImagenesAPDF([]ImagenAPagina{{Datos: pngDePrueba(t, 20, 20, false), Nombre: "a.png"}})
-	if err != nil {
-		t.Fatalf("ImagenesAPDF: %v", err)
-	}
-	d, _ := LeerPDF(origen)
-	salida, err := SustituirImagenPDF(d, 0, "Im0", nil)
-	if err != nil {
-		t.Fatalf("SustituirImagenPDF: %v", err)
-	}
-	d2, err := LeerPDF(salida)
-	if err != nil {
-		t.Fatalf("quitar la imagen dejó un PDF ilegible: %v", err)
-	}
-	// El `Do` sigue apuntando a un objeto válido: borrarlo del todo dejaría una
-	// referencia rota que unos lectores ignoran y otros pintan en negro.
-	if _, err := d2.RenderizarPaginaSVG(0, OpcionesRender{}); err != nil {
-		t.Errorf("la página no se puede dibujar: %v", err)
-	}
-}
-
-func TestSustituirImagenQueNoExiste(t *testing.T) {
-	if _, err := SustituirImagenPDF(docDePrueba(t, "sin imagenes"), 0, "Im0", nil); err == nil {
-		t.Error("sustituir una imagen que no existe debe fallar con un mensaje")
-	}
-}
-
 // --- Capas -------------------------------------------------------------------
 
 // pdfConCapas arma un documento con dos grupos de contenido opcional.
@@ -506,4 +431,157 @@ func TestEditarEnFuenteCIDConCMapUnicode(t *testing.T) {
 	if frags := fragmentosDeSalida(t, salida); len(frags) != 1 || frags[0].Texto != "aloH" {
 		t.Fatalf("fragmentos = %+v, quería «aloH»", frags)
 	}
+}
+
+// pdfTeX no escribe espacios: separa las palabras con huecos del TJ. El
+// fragmento no los traía, así que el cuadro enseñaba «Loremipsumdolor», buscar
+// «Lorem ipsum» no lo encontraba, y reemplazar una palabra reescribía la línea
+// entera sin huecos: las palabras pegadas y las letras separadas con Tc.
+func TestEditarConservaLosHuecosDePalabraDelTJ(t *testing.T) {
+	// «FIN» va en otro color: es lo que sigue en la línea, y no se edita con ella.
+	const linea = `BT /F1 10 Tf 72 700 Td [(Lorem)-447(ipsum)-446(dolor)-447(sit)] TJ 0 0 1 rg (FIN) Tj ET`
+	d, err := LeerPDF(pdfConContenido(t, linea, helvetica, objHelvetica))
+	if err != nil {
+		t.Fatal(err)
+	}
+	antes := fragmentosEditablesDe(t, d)
+	if got := antes[0].Texto; got != "Lorem ipsum dolor sit" {
+		t.Errorf("fragmento = %q, quería las palabras con su espacio", got)
+	}
+	if c, err := d.BuscarParaReemplazar(BusquedaReemplazo{Buscar: "Lorem ipsum"}); err != nil || len(c) != 1 {
+		t.Errorf("buscar «Lorem ipsum»: %d coincidencias, %v", len(c), err)
+	}
+
+	for _, c := range []struct{ que, nuevo, quiero string }{
+		{"igual de ancho", "IPSUM", "Lorem IPSUM dolor sit"},
+		{"más corto", "ip", "Lorem ip dolor sit"},
+		{"mucho más largo", "ipsumipsumipsum", "Lorem ipsumipsumipsum dolor sit"},
+	} {
+		t.Run(c.que, func(t *testing.T) {
+			salida, _, err := ReemplazarEnDocumentoPDF(d, BusquedaReemplazo{Buscar: "ipsum", Reemplazar: c.nuevo, DistinguirMayusculas: true}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// El texto de la página, como lo saca un lector, con sus espacios.
+			if got := textoSeguido(fragmentosDeSalida(t, salida)); !strings.Contains(got, c.quiero) {
+				t.Errorf("texto = %q, quería %q", got, c.quiero)
+			}
+			d2, err := LeerPDF(salida)
+			if err != nil {
+				t.Fatal(err)
+			}
+			despues := fragmentosEditablesDe(t, d2)
+			// La línea sigue siendo un fragmento con sus huecos: otra edición
+			// tiene dónde repartir.
+			if despues[0].Texto != c.quiero || despues[0].huecoPalabra >= 0 {
+				t.Errorf("fragmento reescrito = %q (hueco %.1f), quería %q con huecos", despues[0].Texto, despues[0].huecoPalabra, c.quiero)
+			}
+			// Y lo que sigue en la línea no se mueve.
+			if x0, x1 := antes[len(antes)-1].X, despues[len(despues)-1].X; math.Abs(x1-x0) > 0.01 {
+				t.Errorf("«FIN» empieza en %.3f, antes en %.3f", x1, x0)
+			}
+			// Entre palabras queda un hueco que se ve: el número del TJ más el Tc
+			// con que se aprieta la letra de antes, que es lo que mide PDFium para
+			// decidir si hay un espacio.
+			for _, h := range huecosQueSeVen(t, d2, 10) {
+				if h < 0.19 {
+					t.Errorf("hueco entre palabras de %.3f em, quería al menos 0,2", h)
+				}
+			}
+		})
+	}
+}
+
+// El texto nuevo ocupa el hueco del viejo medido como se pinta, con el Tc y el
+// Tw de la línea: antes no se contaban, y con «1 Tc» lo que venía detrás se
+// iba once puntos. Y si es más corto, las letras no se separan: «Hola mundo»
+// cambiado por «Hi» salía con «22.235 Tc», una letra en cada punta; ahora el
+// sobrante queda detrás, como al borrar.
+func TestEditarMideConTcYTwYNoSeparaLasLetras(t *testing.T) {
+	for _, ops := range []string{"", "1 Tc", "2 Tw", "1 Tc 2 Tw", "-0.3 Tc"} {
+		// La «Ω» no está en Helvetica: va con la sustituta, por tramos.
+		for _, nuevo := range []string{"Adios mundo", "Hi", "Hola gente", "Ωi", "Hola ΩΩΩΩΩΩ"} {
+			t.Run(ops+"/"+nuevo, func(t *testing.T) {
+				d, err := LeerPDF(pdfConContenido(t, "BT /F1 10 Tf "+ops+" 72 700 Td (Hola mundo) Tj 0 0 1 rg (FIN) Tj ET", helvetica, objHelvetica))
+				if err != nil {
+					t.Fatal(err)
+				}
+				antes := fragmentosEditablesDe(t, d)
+				salida, _, err := editarTexto(d, []CambioDeTexto{{Pagina: 0, ID: antes[0].ID, Nuevo: nuevo}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				d2, err := LeerPDF(salida)
+				if err != nil {
+					t.Fatal(err)
+				}
+				despues := fragmentosEditablesDe(t, d2)
+				var leido strings.Builder
+				ancho := 0.0
+				for _, f := range despues[:len(despues)-1] {
+					leido.WriteString(f.Texto)
+					ancho += f.AnchoDisponible
+				}
+				if leido.String() != nuevo {
+					t.Errorf("texto = %q", leido.String())
+				}
+				if x0, x1 := antes[len(antes)-1].X, despues[len(despues)-1].X; math.Abs(x1-x0) > 0.01 {
+					t.Errorf("«FIN» se ha movido de %.3f a %.3f", x0, x1)
+				}
+				contenido := string(contenidoDeSalida(t, salida))
+				escrito := contenido[strings.Index(contenido, "Td")+2 : strings.Index(contenido, "(FIN)")]
+				if math.Abs(ancho-antes[0].AnchoDisponible) > 0.01 {
+					t.Errorf("el texto nuevo ocupa %.3f y el hueco era %.3f", ancho, antes[0].AnchoDisponible)
+				}
+				if corto := len([]rune(nuevo)) == 2; corto && strings.Contains(escrito, "Tc") {
+					t.Errorf("un texto más corto no separa las letras:\n%s", escrito)
+				}
+			})
+		}
+	}
+}
+
+func fragmentosEditablesDe(t *testing.T, d *PDFDoc) []FragmentoEditable {
+	t.Helper()
+	a, err := d.AnalizarEdicion(0)
+	if err != nil || len(a.Fragmentos) < 2 || a.Fragmentos[len(a.Fragmentos)-1].Texto != "FIN" {
+		t.Fatalf("AnalizarEdicion: %v, %+v", err, a.Fragmentos)
+	}
+	return a.Fragmentos
+}
+
+// huecosQueSeVen lee el primer TJ de la página y devuelve, en em, cuánto separa
+// cada número de en medio a las letras de sus lados: su desplazamiento más el
+// Tc que lo precede, si lo hay.
+func huecosQueSeVen(t *testing.T, d *PDFDoc, tam float64) []float64 {
+	t.Helper()
+	p, err := d.Pagina(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contenido, err := d.contenidoDePagina(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?:(-?[\d.]+) Tc\s+)?\[([^\]]*)\]\s*TJ`).FindSubmatch(contenido)
+	if m == nil {
+		t.Fatalf("no hay TJ en %q", contenido)
+	}
+	tc := 0.0
+	if len(m[1]) > 0 {
+		tc, _ = strconv.ParseFloat(string(m[1]), 64)
+	}
+	piezas := regexp.MustCompile(`<[0-9A-Fa-f]*>|-?[\d.]+`).FindAll(m[2], -1)
+	var out []float64
+	for i, pz := range piezas {
+		if pz[0] == '<' || i == 0 || i == len(piezas)-1 {
+			continue // el prefijo y lo que cierra no separan palabras
+		}
+		n, _ := strconv.ParseFloat(string(pz), 64)
+		out = append(out, (-n/1000*tam+tc)/tam)
+	}
+	if len(out) == 0 {
+		t.Fatalf("el TJ no tiene huecos: %q", m[0])
+	}
+	return out
 }

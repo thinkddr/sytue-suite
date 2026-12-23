@@ -135,7 +135,7 @@ export function posicionTrasPaso(pos: PosicionAsa, paso: number): PosicionAsa {
   return POSICIONES[i]!;
 }
 
-/** La posición que enseña una vista en el teléfono; el día no tiene asa. */
+/** La posición que enseña una vista en el teléfono; el día y los varios días no tienen asa. */
 export function posicionDeVista(mode: ViewMode): PosicionAsa | null {
   if (mode === 'month') return 'mes';
   if (mode === 'week') return 'semana';

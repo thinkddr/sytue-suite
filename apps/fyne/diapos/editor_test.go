@@ -17,6 +17,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -297,22 +298,22 @@ func TestLosMandosDelVisorSonLosDeLaWeb(t *testing.T) {
 	w := test.NewTempWindow(t, p)
 	w.SetPadded(false) // la presentación ocupa la ventana entera, sin el margen del tema
 	w.Resize(fyne.NewSize(1000, 600))
-	cerrar := p.mandos[3]
+	cerrar := p.mandos.salir
 	if pos := cerrar.Position(); pos != fyne.NewPos(1000-12-44, 600-12-44) {
 		t.Errorf("el botón de salir está en %v", pos)
 	}
-	if !p.mandos[1].Inerte || p.mandos[2].Inerte {
+	if !p.mandos.anterior.Inerte || p.mandos.siguiente.Inerte {
 		t.Error("al principio «anterior» va apagado y «siguiente» no")
 	}
-	test.Tap(p.mandos[0])
+	test.Tap(p.mandos.notas)
 	if !p.Notas {
 		t.Error("el botón de notas tiene que abrir la capa de notas")
 	}
-	test.Tap(p.mandos[2])
+	test.Tap(p.mandos.siguiente)
 	if p.Diapo != 1 || p.Paso != 0 {
 		t.Errorf("«siguiente» lleva a (%d, %d)", p.Diapo, p.Paso)
 	}
-	if !p.mandos[2].Inerte {
+	if !p.mandos.siguiente.Inerte {
 		t.Error("en la última, «siguiente» va apagado")
 	}
 }
@@ -347,6 +348,9 @@ func TestLaReferenciaSeVeComoLaWeb(t *testing.T) {
 // VISTO EN ROJO (2026-09-23, en el frontal): sin `enTira`, a 360 el carril seguía en
 // columna de 160 y a la diapositiva le quedaban 120 px de ancho.
 func TestEnUnTelefonoElCarrilEsUnaTiraArriba(t *testing.T) {
+	// Con el dedo: la pista de iOS y Android solo sale al desplazar y no aparta nada
+	// (`TestConRatonLaPistaDeLaTiraNoPisaLasMiniaturas` es la de escritorio).
+	defer ui.TactilDePrueba(true)()
 	e, _, w := montar(t, `{"slides":[{"id":"a","boxes":[]},{"id":"b","boxes":[]},{"id":"c","boxes":[]}]}`)
 	w.Resize(fyne.NewSize(360, 740))
 	if got := e.carril.Size(); got.Height != 89 || got.Width != e.raiz.Size().Width {
@@ -489,5 +493,35 @@ func TestLaRotacionDeDiaposConservaElEscenarioYLasNotasConPocoAlto(t *testing.T)
 			t.Fatalf("a %v: no se alcanzan las notas: %v/%v en %v/%v", tam, p, area.Size(), origen, viewport.Size())
 		}
 		e.deslizZona.ScrollToTop()
+	}
+}
+
+// TestConRatonLaPistaDeLaTiraNoPisaLasMiniaturas: en el escritorio la pista de Fyne sale
+// siempre y va POR ENCIMA del contenido; en la tira de una ventana estrecha ocupaba los
+// 6 px de abajo del `py-2` y tocaba el anillo de la activa. La web, con su pista clásica
+// (`scrollbar-width: thin`), la pone DEBAJO del `py-2`: la tira crece lo que mide la pista,
+// y solo cuando hay que desplazar.
+//
+// Visto en ROJO el 2026-12-22: la tira medía 89 y el anillo acababa donde empezaba la pista.
+func TestConRatonLaPistaDeLaTiraNoPisaLasMiniaturas(t *testing.T) {
+	defer ui.TactilDePrueba(false)()
+	e, _, w := montar(t, `{"slides":[{"id":"a","boxes":[]},{"id":"b","boxes":[]},{"id":"c","boxes":[]}]}`)
+	w.Resize(fyne.NewSize(360, 740))
+	if got := e.carril.Size().Height; got != 89+tema.AnchoBarraDesplazamiento {
+		t.Errorf("con tres diapositivas que no caben, la tira mide %v; 89 y la pista, %v", got, 89+tema.AnchoBarraDesplazamiento)
+	}
+	mini := e.carril.pila.Objects[0]
+	abajoAnillo := mini.Position().Y + mini.Size().Height + 2 // el anillo de 2 px por fuera
+	pista := e.carril.desliz.Size().Height - tema.AnchoBarraDesplazamiento
+	if abajoAnillo+tema.Espacio(2)-2 > pista {
+		t.Errorf("el anillo de la activa acaba en %v y la pista empieza en %v: entre los dos va el `py-2`", abajoAnillo, pista)
+	}
+	guarda(t, "telefono-raton.png", w.Canvas().Capture())
+
+	// Con una que cabe no hay pista, y la tira no la reserva.
+	e2, _, w2 := montar(t, `{"slides":[{"id":"a","boxes":[]}]}`)
+	w2.Resize(fyne.NewSize(360, 740))
+	if got := e2.carril.Size().Height; got != 89 {
+		t.Errorf("con una diapositiva, que cabe, la tira mide %v y no hay pista que apartar: 89", got)
 	}
 }

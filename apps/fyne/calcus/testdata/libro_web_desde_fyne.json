@@ -52,28 +52,110 @@
       },
       "styles": {
         "A1": {
-          "fill": "#E8F5E9"
+          "fill": "#E8F5E9",
+          "rot": 45
+        },
+        "A4": {
+          "indent": 2
+        },
+        "C1": {
+          "rot": 90,
+          "border": {
+            "t": true,
+            "b": true,
+            "bc": "#1B5E20",
+            "ts": "dotted",
+            "bs": "double"
+          }
         },
         "C5": {
-          "color": "#1B5E20"
+          "color": "#1B5E20",
+          "shrink": true
         }
       },
       "freeze": {
         "cols": 1,
         "rows": 1
       },
+      "condFormats": [
+        {
+          "range": "C2:C4",
+          "kind": "above",
+          "fill": "#FEF08A"
+        },
+        {
+          "range": "C2:C4",
+          "kind": "below",
+          "textColor": "#DC2626"
+        },
+        {
+          "range": "D2:D10",
+          "kind": "date",
+          "value": "last7Days",
+          "fill": "#BBF7D0"
+        }
+      ],
+      "validations": [
+        {
+          "range": "E2:E10",
+          "type": "checkbox",
+          "strict": true
+        },
+        {
+          "range": "A2:A4",
+          "strict": true,
+          "values": [
+            "Enero",
+            "Febrero"
+          ],
+          "formula": "=Listas!$A$1:$A$2",
+          "promptTitle": "Mes",
+          "prompt": "Elige uno de la lista."
+        },
+        {
+          "range": "F2:F10",
+          "values": [
+            "80",
+            "120"
+          ],
+          "formula": "=Ventas!$C$2:$C$4"
+        }
+      ],
+      "charts": [
+        {
+          "id": "g1",
+          "type": "line",
+          "range": "A1:C4",
+          "x": 300,
+          "y": 40,
+          "trend": "avg",
+          "trendPeriod": 3
+        }
+      ],
       "colWidths": {
         "0": 140
       },
       "merges": [
         "A7:C7"
-      ]
+      ],
+      "forma": 2
     },
     {
       "id": "b3d0e2f4-5a6c-4e8f-9b1a-7c2d3e4f5a6b",
       "name": "Resumen",
       "cells": {
         "A1": "=Ventas!C5"
+      }
+    },
+    {
+      "id": "d4a1f6b8-1c2e-4a3b-8d5f-9e0a1b2c3d4e",
+      "name": "Listas",
+      "hidden": true,
+      "hideGrid": true,
+      "hideHeadings": true,
+      "cells": {
+        "A1": "Enero",
+        "A2": "Febrero"
       }
     }
   ],

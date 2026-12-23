@@ -288,7 +288,8 @@ func (a *App) actualizarEncendido() {
 	if a.PantallaEncendida == nil {
 		return
 	}
-	quiere := (a.reproductor != nil && !a.reproductor.Pausado()) || a.sala != nil || a.emiSala != nil
+	quiere := (a.reproductor != nil && !a.reproductor.Pausado()) || a.sala != nil || a.emiSala != nil ||
+		(a.grabadora != nil && a.grabadora.paso == pasoGrabando)
 	if quiere != a.movil.encendida {
 		a.movil.encendida = quiere
 		a.PantallaEncendida(quiere)
@@ -367,6 +368,12 @@ func (a *App) cambioDeCamara() func() {
 // cambiarCamara pasa a la siguiente cámara (en un teléfono, de la delantera a la trasera
 // y vuelta) y la enciende en su lugar: en la vista previa o en la sala.
 func (a *App) cambiarCamara() {
+	a.siguienteCamara()
+	a.camaraCambiada()
+}
+
+// siguienteCamara elige la que va detrás de la elegida, sin abrirla.
+func (a *App) siguienteCamara() {
 	cs := a.Camaras()
 	if len(cs) < 2 {
 		return
@@ -379,6 +386,10 @@ func (a *App) cambiarCamara() {
 		}
 	}
 	a.movil.camaraID = cs[(actual+1)%len(cs)].ID
+}
+
+// camaraCambiada enciende la recién elegida en lugar de la que estuviera encendida.
+func (a *App) camaraCambiada() {
 	ah := &a.emi.ahora
 	if !ah.camara {
 		a.pintar()
@@ -468,9 +479,11 @@ func (a *App) pedirMicro() {
 
 // soltarCopia borra la copia que el selector del teléfono dejó de un vídeo elegido
 // cuando ya no hace falta: un vídeo de 2 GB copiado en la carpeta temporal y olvidado
-// es espacio que el teléfono no recupera.
+// es espacio que el teléfono no recupera. Una grabación, igual: se borra.
 func (a *App) soltarCopia(ruta string) {
-	if a.SoltarCopia != nil {
+	if esGrabacion(ruta) {
+		a.lanzar(a.Grabaciones.borrar(ruta))
+	} else if a.SoltarCopia != nil {
 		a.SoltarCopia(ruta)
 	}
 }

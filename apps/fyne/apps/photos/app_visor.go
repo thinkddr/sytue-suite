@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -25,9 +26,6 @@ import (
 // `useState`. Se monta como una capa sobre la ventana ENTERA —la barra de la suite
 // incluida—, que es lo que hace el `<dialog>` con `showModal()`: lo de debajo queda
 // inerte y Escape lo cierra.
-
-// DuracionPase es el `setInterval(onNext, 4000)` del pase automático.
-const DuracionPase = 4 * time.Second
 
 // Las claves de las preferencias del visor en este equipo. La del fondo es la misma que
 // la web guarda en `localStorage`; la del ancho lleva guiones bajos y no los puntos de
@@ -59,11 +57,16 @@ type estadoVisor struct {
 	i      int
 	suelta []api.Photo
 
-	conFicha, pase, tamanyoReal     bool
+	estadoPase
+	conFicha, tamanyoReal           bool
 	girando, describiendo, pensando bool
 	editandoDesc, guardandoDesc     bool
+	copiando, guardandoEtiqueta     bool
 	aviso, respuesta                string
 	campoDesc                       *AreaFicha
+	// campoEtiqueta es donde se escribe una etiqueta nueva: vive aquí por lo mismo que
+	// `pregunta`, para no perder lo escrito al repintar.
+	campoEtiqueta *ui.Entrada
 	// lados son los de la foto tras girarla: se intercambian aquí para que la caja
 	// no deje bandas mientras llega la variante nueva.
 	lados map[string][2]int
@@ -72,7 +75,6 @@ type estadoVisor struct {
 	capa     *capaVisor
 	// desplazamiento es por dónde va el recorrido a tamaño real.
 	desplazamiento fyne.Position
-	parar          chan struct{}
 	// original es la foto entera para el tamaño real, de `pidiendo` mientras llega.
 	original *fotoOriginal
 	pidiendo string
@@ -159,6 +161,7 @@ func (e *estadoVisor) nuevaFoto() {
 	e.original, e.pidiendo = nil, "" // una foto de 48 Mpx son 72 MB decodificada
 	e.editandoDesc = false
 	e.pregunta.PonerTexto("")
+	e.campoEtiqueta.PonerTexto("")
 }
 
 // abrirVisor abre la foto `i` de esa lista.
@@ -178,7 +181,15 @@ func (a *App) abrirVisor(origen origenVisor, i int, suelta ...api.Photo) {
 		}
 		return false
 	}
-	e.capa = nuevaCapaVisor(a.cerrarVisor)
+	e.campoEtiqueta = ui.NuevaEntrada(a.v.Traduce("viewer.addTag"))
+	e.campoEtiqueta.AlTeclear = func(k *fyne.KeyEvent) bool {
+		if k.Name == fyne.KeyReturn || k.Name == fyne.KeyEnter {
+			a.ponerEtiqueta()
+			return true
+		}
+		return false
+	}
+	e.capa = nuevaCapaVisor(a.salirDelVisor)
 	a.vis = e
 	a.pintarVisor()
 	if a.w != nil {
@@ -229,6 +240,7 @@ func (a *App) pintarVisor() {
 		return
 	}
 	e.capa.poner(PantallaVisor(a.v, a.datosVisor(e, f)))
+	a.ponerTurno()
 	if g := a.v.TecaGrande; g != nil {
 		l := e.lista()
 		for _, j := range [...]int{e.i - 1, e.i + 1} {
@@ -253,6 +265,8 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 		ConDescribir: e.origen == desdeGaleria || e.origen == desdeAlbum,
 		Pregunta:     e.pregunta, Respuesta: e.respuesta, Pensando: e.pensando,
 		EditandoDesc: e.editandoDesc, GuardandoDesc: e.guardandoDesc, CampoDesc: e.campoDesc,
+		CampoEtiqueta: e.campoEtiqueta, GuardandoEtiqueta: e.guardandoEtiqueta,
+		SoloFoto: e.soloFoto, AjustesPase: a.comoSeVe().Pase, Copiando: e.copiando,
 
 		AlCerrar:       a.cerrarVisor,
 		AlAnterior:     a.anterior,
@@ -261,6 +275,7 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 		AlDescribir:    a.describirFoto,
 		AlGirar:        a.girar,
 		AlPase:         a.alternarPase,
+		AlAjustesPase:  a.cambiarPase,
 		AlZoom:         a.alternarTamanyoReal,
 		AlZoomEn:       a.tamanyoRealEn,
 		Desplazamiento: e.desplazamiento,
@@ -273,6 +288,7 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 		AlParecidas:    func() { a.AbrirParecidas([]string{f.ID}) },
 		AlCerca:        func() { a.AbrirCerca(f.ID) },
 		AlDescargar:    func(formato string) { a.descargar(f, formato) },
+		AlReducida:     func(r reducida) { a.descargarReducida(f, r) },
 		AlFondo:        a.ponerFondo,
 		AlMenuAlbumes:  a.conAlbumes,
 		AlAnyadirA:     func(al api.Album) { a.anyadirFotoA(f, al) },
@@ -283,6 +299,14 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 		AlCancelarDesc: func() { e.editandoDesc = false; a.pintarVisor() },
 		AlGuardarDesc:  a.guardarDescripcion,
 	}
+	d.PuedePasar = e.puedePasar(d.AjustesPase)
+	if portapapeles.CopiaImagenes {
+		d.AlCopiarImagen = func() { a.copiarImagen(f) }
+	}
+	if d.ConDescribir {
+		d.AlEtiqueta, d.AlQuitarEtiqueta = a.ponerEtiqueta, a.quitarEtiqueta
+	}
+	d.AlBuscarEtiqueta = a.buscarEtiqueta
 	d.AlEditar = func() { a.AbrirEditor(f, "") }
 	// «Ver el original en Sytue Drive»: la foto ES un fichero de Drive, y desde aquí no
 	// había forma de llegar a él (su carpeta, compartirlo, sus versiones). Se abre en
@@ -352,10 +376,6 @@ func (a *App) siguiente() {
 	case e.origen == desdeGaleria && !a.g.fin:
 		a.g.siguienteAlLlegar = true
 		a.cargarMas()
-	case e.pase:
-		// El pase se para solo en la última foto.
-		a.pararPase()
-		a.pintarVisor()
 	}
 }
 
@@ -426,11 +446,13 @@ func (a *App) teclaVisor(k *fyne.KeyEvent) {
 			a.irAFoto(i)
 		}
 	case atajoCerrar:
-		a.cerrarVisor()
+		a.salirDelVisor()
 	case atajoPapelera:
-		// Sin pregunta, como el botón: se deshace desde el aviso.
-		if f, ok := e.fotoDelServidor(); ok && e.origen == desdeGaleria {
-			a.tirarDelVisor(f)
+		// Como el botón: la del servidor sin pregunta, que se deshace desde el aviso.
+		if f, ok := e.foto(); ok {
+			if d := a.datosVisor(e, f); d.ConBorrar && d.AlBorrar != nil {
+				d.AlBorrar()
+			}
 		}
 	default:
 	}
@@ -454,8 +476,10 @@ func (a *App) runaVisor(r rune) {
 		a.alternarTamanyoReal()
 	case atajoFavorita:
 		// El corazón de la barra: sin pregunta, se deshace pulsando otra vez.
-		if f, ok := e.fotoDelServidor(); ok && e.origen == desdeGaleria {
-			a.cambiarFavorita(f, !f.Favorite)
+		if f, ok := e.foto(); ok {
+			if d := a.datosVisor(e, f); d.ConFavorita && d.AlFavorita != nil {
+				d.AlFavorita()
+			}
 		}
 	case atajoEditar:
 		if f, ok := e.foto(); ok {
@@ -534,43 +558,6 @@ func (a *App) pedirOriginal(f api.Photo) {
 	})
 }
 
-// alternarPase enciende o apaga el pase de cuatro segundos por foto.
-func (a *App) alternarPase() {
-	e := a.vis
-	if e.pase {
-		a.pararPase()
-		a.pintarVisor()
-		return
-	}
-	if !e.haySiguiente() {
-		return
-	}
-	e.pase = true
-	parar := make(chan struct{})
-	e.parar = parar
-	gen := a.gen
-	go func() {
-		t := time.NewTicker(DuracionPase)
-		defer t.Stop()
-		for {
-			select {
-			case <-parar:
-				return
-			case <-t.C:
-				a.hilo(gen, a.siguiente)
-			}
-		}
-	}()
-	a.pintarVisor()
-}
-
-func (a *App) pararPase() {
-	if e := a.vis; e != nil && e.pase {
-		e.pase = false
-		close(e.parar)
-	}
-}
-
 // tirarDelVisor manda la foto a la papelera, cierra el visor y ofrece «Deshacer»
 // durante 10 s. No pregunta antes: es reversible (design §5.4).
 func (a *App) tirarDelVisor(f api.Photo) {
@@ -610,7 +597,7 @@ func (a *App) girar() {
 	a.enSesion(func(vida context.Context) {
 		c, fin := ctx(vida)
 		defer fin()
-		huella, err := a.cli.Rotar(c, f.ID)
+		huella, err := a.rotarUna(c, f.ID)
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		a.hilo(gen, func() {
 			if a.vis != e {
@@ -630,6 +617,19 @@ func (a *App) girar() {
 			a.pintarVisor()
 		})
 	})
+}
+
+// rotarUna gira una foto. Si la respuesta se perdió, pulsar otra vez completa ese giro y no
+// añade otro: [recetasEnLote] lo recuerda, y el almacén cifrado retoma lo pendiente.
+func (a *App) rotarUna(c context.Context, id string) (string, error) {
+	if a.cli.UsesPrivateData() {
+		return a.cli.Rotar(c, id)
+	}
+	h, err := a.recetas.una(c, a.cli, "girar", id, girada)
+	if err != nil || h == nil {
+		return "", err
+	}
+	return h.huella, nil
 }
 
 // Huella es la de la receta de una foto girada en esta sesión, para pedir su variante

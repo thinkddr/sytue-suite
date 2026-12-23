@@ -207,6 +207,17 @@ test('docChartData interpreta la rejilla como un rango de sheets (cabecera + ró
   ).toEqual([25]);
 });
 
+test('docChartData: la 1.ª fila es la cabecera aunque sean años', () => {
+  // «1.ª fila: cabecera (nombra las series)», dice el editor de datos.
+  const data = docChartData([
+    ['', '2025', '2026'],
+    ['UE', '12', '18'],
+  ]);
+  expect(data.labels).toEqual(['UE']);
+  expect(data.series.map((s) => s.name)).toEqual(['2025', '2026']);
+  expect(data.series.map((s) => s.values)).toEqual([[12], [18]]);
+});
+
 /* ---------- Gráficos: horneado figure/SVG ---------- */
 
 test('chartFigureHtml lleva data-* (fuente de verdad) + SVG + contenteditable=false', () => {

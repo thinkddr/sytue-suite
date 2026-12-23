@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -123,6 +124,14 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "editar-foto":
 			escribir(map[string]string{"text": `{"explicacion":"Más cálida.","ajustes":{"temperatura":0.4,"exposicion":0.3}}`})
 		}
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/assets/") && !strings.Contains(strings.TrimPrefix(r.URL.Path, "/api/v1/assets/"), "/"):
+		id := strings.TrimPrefix(r.URL.Path, "/api/v1/assets/")
+		i := slices.IndexFunc(s.fotos, func(f api.Photo) bool { return f.ID == id })
+		if i < 0 {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		escribir(s.fotos[i])
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/variants/miniatura"):
 		_, _ = io.WriteString(w, "JPEG")
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/variants/previa"):
@@ -431,13 +440,15 @@ func TestLosNumerosSonLosDePhotosAppTsx(t *testing.T) {
 	agrupar := webref.Read(t, "apps/frontend/apps/photos/src/lib/agruparIA.ts")
 	organizar := webref.Read(t, "apps/frontend/apps/photos/src/lib/organizarIA.ts")
 	seccion := webref.Read(t, "apps/frontend/apps/photos/src/components/OrganizarConIA.tsx")
+	vista := webref.Read(t, "apps/frontend/apps/photos/src/lib/vista.ts")
+	visor := webref.Read(t, "apps/frontend/apps/photos/src/components/Visor.tsx")
 	for _, c := range []struct{ fuente, literal, que string }{
-		{app, fmt.Sprintf("setInterval(onNext, %d)", DuracionPase/time.Millisecond), "el pase"},
+		{vista, "SEGUNDOS_PASE = [2, 4, 7, 10, 20]", "los segundos del pase"},
 		{app, fmt.Sprintf("lineaDeTiempo(cursor, %d,", PaginaLinea), "la página"},
 		{app, fmt.Sprintf("rootMargin: '%dpx'", AntesDelFinal), "el centinela"},
 		{app, fmt.Sprintf("setTimeout(() => void cargarMas(), %d)", EsperaBusqueda/time.Millisecond), "la búsqueda"},
 		{app, fmt.Sprintf(".slice(0, %d)", TopeParecidas), "«Más como estas»"},
-		{app, fmt.Sprintf("min: %d, max: %d, defecto: %d", AnchoFichaMin, AnchoFichaMax, AnchoFicha), "la ficha"},
+		{visor, fmt.Sprintf("min: %d, max: %d, defecto: %d", AnchoFichaMin, AnchoFichaMax, AnchoFicha), "la ficha"},
 		{ia, fmt.Sprintf("TOPE_DESCRIBIR = %d", TopeDescribir), "el lote de Sytue AI"},
 		{app, "import { TOPE_DESCRIBIR } from '../lib/respuestaIA.js';", "el lote de Sytue AI"},
 		{agrupar, fmt.Sprintf("TOPE_ORGANIZAR = %d", api.TopeOrganizar), "las fotos de una pasada de organizar"},
@@ -1129,7 +1140,7 @@ func TestRenombrarElAlbumYElegirSuPortadaDesdeElVisor(t *testing.T) {
 		}
 		return b
 	}
-	a.datosAlbum().AlAbrir(a.uno.fotos[0])
+	a.datosAlbum().Teselas.AlAbrir(a.uno.fotos[0])
 	// No es un conmutador: en la que ya es portada lo dice y va apagado, sin pulsar.
 	if b := portadaDelVisor(); b.Pulsado || !b.Apagado || b.Disabled() || b.Rotulo != a.v.Traduce("album.isCover") {
 		t.Errorf("en la que ya es portada el mando no dice que lo es apagado y en el tabulador: %q pulsado=%v apagado=%v", b.Rotulo, b.Pulsado, b.Apagado)
@@ -1252,8 +1263,8 @@ func TestElCorazonDeLaBarraNoSeLanzaDosVeces(t *testing.T) {
 	if n := len(s.vistas()) - antes; n != 2 {
 		t.Errorf("dos pulsaciones seguidas hicieron %d PUT; tocaban 2, una por foto", n)
 	}
-	if a.g.marcandoFavoritas || !a.g.fotos[1].Favorite || !a.g.fotos[3].Favorite {
-		t.Errorf("al volver el lote sigue en vuelo (%v) o no marcó las dos", a.g.marcandoFavoritas)
+	if a.g.enCurso != nil || !a.g.fotos[1].Favorite || !a.g.fotos[3].Favorite {
+		t.Errorf("al volver el lote sigue en vuelo (%v) o no marcó las dos", a.g.enCurso)
 	}
 }
 
@@ -1420,14 +1431,14 @@ func TestLaBarraDeAnyosSaltaAUnaFecha(t *testing.T) {
 	}
 	a.scroll.Offset.Y = 300
 	test.Tap(b2019)
-	if a.g.anyo != 2019 || a.scroll.Offset.Y != 0 {
-		t.Fatalf("tras pulsar 2019: año %d, desplazamiento %v", a.g.anyo, a.scroll.Offset.Y)
+	if a.g.desde != "2019" || a.scroll.Offset.Y != 0 {
+		t.Fatalf("tras pulsar 2019: desde %q, desplazamiento %v", a.g.desde, a.scroll.Offset.Y)
 	}
 	if contar(s, "GET /api/v1/timeline?desde=2019&limit=100") != 1 {
 		t.Errorf("pulsar 2019 tiene que pedir `timeline?desde=2019`: %v", s.vistas())
 	}
 	a.buscar("x")
-	if a.g.anyo != 0 {
+	if a.g.desde != "" {
 		t.Error("buscar es en toda la galería: el año tiene que olvidarse")
 	}
 }
@@ -1470,17 +1481,17 @@ func TestLaBarraDeAnyosSeParteEnAncho(t *testing.T) {
 	}
 	v := vistaDePrueba(t, nil)
 	v.Ventana = 1280
-	b := BarraDeAnyos(v, anyos, 0, nil)
+	b := BarraDeAnyos(v, anyos, "", nil)
 	_, caja := CajaGaleria(v.Ventana)
 	if m := b.MinSize(); m.Width > caja+0.5 {
 		t.Errorf("la barra pide %v de ancho y la caja mide %v", m.Width, caja)
 	}
-	una := BarraDeAnyos(v, anyos[:2], 0, nil).MinSize().Height
+	una := BarraDeAnyos(v, anyos[:2], "", nil).MinSize().Height
 	if alto := b.MinSize().Height; alto <= una {
 		t.Errorf("treinta años en %v de ancho caben en una línea de %v: no se parte (%v)", caja, una, alto)
 	}
 	v.Ventana = 400
-	if tira, ok := BarraDeAnyos(v, anyos, 0, nil).(*ui.TiraDeslizable); !ok || tira.Difuminar != "bg" {
+	if tira, ok := BarraDeAnyos(v, anyos, "", nil).(*fyne.Container).Objects[0].(*ui.TiraDeslizable); !ok || tira.Difuminar != "bg" {
 		t.Errorf("en el teléfono la barra es una TiraDeslizable con Difuminar=\"bg\"")
 	}
 }

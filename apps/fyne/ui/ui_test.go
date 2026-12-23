@@ -488,32 +488,57 @@ func TestLaCajaSinBordeConservaElRadioDeCSS(t *testing.T) {
 	}
 }
 
-// TestMoverCajaConTrazoDejaElFileteDentro: una caja con trazo colocada con MoverCaja
-// lleva el filete a medio píxel hacia dentro, como en el origen, y un Pintar posterior
-// no la devuelve a (0,0).
+// TestMoverCajaConTrazoDejaElFileteDentro: una caja hueca colocada con MoverCaja lleva
+// su anillo a `p`, como el relleno, y un Pintar posterior no la devuelve a (0,0).
 //
 // VISTO EN ROJO (2026-11-06): el trazo quedaba en p, medio píxel fuera, y tras Pintar
-// en (0,5; 0,5) del padre.
+// en (0,5; 0,5) del padre. Desde el 2026-12-13 el borde no es ese trazo sino las franjas
+// del anillo (ver ConTrazo), y esto mira dónde caen ellas.
 func TestMoverCajaConTrazoDejaElFileteDentro(t *testing.T) {
 	velo := color.NRGBA{R: 12, G: 99, B: 107, A: 40}
 	borde := color.NRGBA{R: 200, G: 200, B: 200, A: 255}
 	c := NuevaCaja(velo, borde, 6).ConTrazo()
 	p := fyne.NewPos(10, 20)
 	MoverCaja(c, p, fyne.NewSize(30, 30))
-	quiero := fyne.NewPos(p.X+tema.Borde/2, p.Y+tema.Borde/2)
-	if got := c.fuera.Position(); got != quiero {
-		t.Errorf("el trazo queda en %v y va en %v", got, quiero)
+	// La de arriba en el canto; la de la derecha, en el último múltiplo de tramoFilete
+	// que deja sitio al borde (28 de 30) y bajo la de arriba, que lleva la esquina de 6
+	// redondeada al tramo (8).
+	arriba, derecha := p, fyne.NewPos(p.X+28, p.Y+8)
+	mirar := func(que string) {
+		t.Helper()
+		if got := c.filete[0].Position(); got != arriba {
+			t.Errorf("%s: la franja de arriba queda en %v y va en %v", que, got, arriba)
+		}
+		if got := c.filete[3].Position(); got != derecha {
+			t.Errorf("%s: la franja de la derecha queda en %v y va en %v", que, got, derecha)
+		}
 	}
+	mirar("con MoverCaja")
 	c.Pintar(velo, borde)
-	if got := c.fuera.Position(); got != quiero {
-		t.Errorf("tras Pintar el trazo queda en %v y va en %v", got, quiero)
-	}
+	mirar("tras Pintar")
 	if got, quiero := c.dentro.Position(), fyne.NewPos(p.X+tema.Borde, p.Y+tema.Borde); got != quiero {
 		t.Errorf("el relleno queda en %v y va en %v", got, quiero)
 	}
 	// Redimensionar sigue dejándola en el origen.
 	c.Redimensionar(fyne.NewSize(30, 30))
-	if got := c.fuera.Position(); got != fyne.NewPos(tema.Borde/2, tema.Borde/2) {
-		t.Errorf("Redimensionar deja el trazo en %v", got)
+	if got := c.filete[0].Position(); got != fyne.NewPos(0, 0) {
+		t.Errorf("Redimensionar deja la franja de arriba en %v", got)
+	}
+}
+
+// `items-end`: el botón de una fila de campos queda a la altura del campo, no del rótulo.
+func TestFilaAlPie(t *testing.T) {
+	alto, bajo := fcanvas.NewRectangle(color.Black), fcanvas.NewRectangle(color.Black)
+	alto.SetMinSize(fyne.NewSize(10, 50))
+	bajo.SetMinSize(fyne.NewSize(10, 20))
+	for _, f := range []Fila{{Hueco: 4}, {Hueco: 4, AlPie: true}} {
+		f.Layout([]fyne.CanvasObject{alto, bajo}, fyne.NewSize(100, 50))
+		quiere := fyne.NewPos(14, 0)
+		if f.AlPie {
+			quiere.Y = 30
+		}
+		if bajo.Position() != quiere || alto.Position() != (fyne.Position{}) {
+			t.Errorf("%+v pone el bajo en %v y el alto en %v", f, bajo.Position(), alto.Position())
+		}
 	}
 }

@@ -4,10 +4,13 @@ package api
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
@@ -52,8 +55,12 @@ func TestPrivatePDFToolsImportCompressCropAndAuditWithoutHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Pagina da lo que se ve, la /CropBox (como Acrobat, Foxit y PDFium): recortar
+	// la estrecha en los márgenes y deja el papel, la /MediaBox, como estaba.
 	actual, err := doc.Pagina(0)
-	if err != nil || actual.Ancho != page.Ancho || actual.Alto != page.Alto || !bytes.Contains(cropped.Datos, []byte("/CropBox")) {
+	visible := [4]float64{page.Caja[0] + 10, page.Caja[1] + 20, page.Caja[2] - 10, page.Caja[3] - 20}
+	papel := regexp.MustCompile(fmt.Sprintf(`/MediaBox\s*\[\s*%g\s+%g\s+%g\s+%g\s*\]`, page.Caja[0], page.Caja[1], page.Caja[2], page.Caja[3]))
+	if err != nil || actual.Caja != visible || !bytes.Contains(cropped.Datos, []byte("/CropBox")) || !papel.Match(cropped.Datos) {
 		t.Fatal("local crop lost its crop box or changed the original media bounds", actual, err)
 	}
 	report, err := private.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "comprobar-archivo"}, nil, PDFFichero{Nombre: "private.pdf", Datos: imported.Datos})
@@ -67,6 +74,21 @@ func TestPrivatePDFToolsImportCompressCropAndAuditWithoutHTTP(t *testing.T) {
 	doc, err = localpdf.LeerPDF(archived.Datos)
 	if err != nil || doc.DeclaraPDFA() != "2b" {
 		t.Fatal("local PDF/A declaration lost", err)
+	}
+	if doc, err = localpdf.LeerPDF(imported.Datos); err != nil {
+		t.Fatal(err)
+	}
+	commented, err := localpdf.AnadirAnotacionesPDF(doc, []localpdf.Anotacion{{Tipo: localpdf.AnotNota, Rect: [4]float64{9, 9, 30, 30}, Texto: "ojo"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archived, err = private.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "archivo", "idioma": "es"}, nil, PDFFichero{Nombre: "private.pdf", Datos: commented})
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := private.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "resumir-comentarios", "agrupar": "autor", "rotulos": `{"titulo":"Mis notas"}`}, nil, PDFFichero{Nombre: "private.pdf", Datos: archived.Datos})
+	if err != nil || summary.Cabecera.Get("X-Sytue-PDFA") != "" || !strings.Contains(textoDe(t, summary.Datos), "Mis notas") {
+		t.Fatal("local comment summary", err, summary.Cabecera)
 	}
 	if requests != 0 || !bytes.Equal(imageBytes, encoded.Bytes()) {
 		t.Fatal("private tools reached HTTP or altered image", requests)

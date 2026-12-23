@@ -117,6 +117,12 @@ type Actividad struct {
 	// producto (Vista.AbrirHit). Sin él, AlAbrirURL con su enlace.
 	AlAbrirHit   func(api.HubHit)
 	AlReintentar func()
+
+	// Texto y Periodo acotan lo YA cargado: el Hub no busca en lo reciente, y se dice.
+	Texto   string
+	Periodo Periodo
+	// AlCopiarEnlace copia la dirección de una fila; sin él no hay botón.
+	AlCopiarEnlace func(string)
 }
 
 var _ fyne.Widget = (*Actividad)(nil)
@@ -144,14 +150,27 @@ func (a *Actividad) AccessibilityRole() fyne.AccessibleRole { return fyne.Access
 // CreateRenderer construye la pantalla.
 func (a *Actividad) CreateRenderer() fyne.WidgetRenderer {
 	r := &actividadRenderer{a: a, fondo: ui.NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))}
+	// Los dos son siempre los mismos: la pantalla se rehace con cada letra.
+	r.campo = nuevoCampoDeFiltro(a.T.T("activity.search", nil), nil)
+	r.campo.PonerTexto(a.Texto)
+	r.campo.AlCambiar(func(s string) {
+		if s != a.Texto {
+			a.Texto = s
+			a.Refresh()
+		}
+	})
+	r.periodo = nuevoSelectorDePeriodo(a.T, func(p Periodo) { a.Periodo = p; a.Refresh() })
 	r.rehacer()
 	return r
 }
 
 // textosActividad son las claves propias de esta pantalla.
+// El vacío es el `EmptyState icon="clock"` de actividad.astro: su cuerpo NO es la
+// entradilla, que ya está escrita en la cabecera, justo encima.
 var textosActividad = Textos{
-	Vacio:       "activity.empty",
-	VacioCuerpo: "activity.intro",
+	Vacio:       "activity.emptyTitle",
+	VacioCuerpo: "activity.empty",
+	Glifo:       iconos.Reloj,
 	Fallo:       "activity.failedTitle",
 	FalloCuerpo: "activity.failedBody",
 }
@@ -163,6 +182,10 @@ type actividadRenderer struct {
 	fondo     *ui.FondoSuite
 	cabecera  *cabecera
 	filtros   []*Pildora
+	campo     *ui.Entrada
+	periodo   *ui.Selector
+	acotar    bloque // el campo, el periodo y su nota; nil sin nada cargado
+	cuantos   bloque // «Se muestran 3 de 20»; nil sin acotar
 	grupos    []grupoPintado
 	aviso     *ui.Vacio
 	esqueleto []fyne.CanvasObject
@@ -175,6 +198,29 @@ type grupoPintado struct {
 	titulo *ui.Versal
 	filete *canvas.Rectangle
 	filas  []*FilaActividad
+	// puestas son las filas como se colocan, con su «Copiar enlace».
+	puestas []fyne.CanvasObject
+}
+
+// quitarFiltros deja la actividad entera.
+func (r *actividadRenderer) quitarFiltros() {
+	r.a.Texto, r.a.Periodo = "", ""
+	r.a.Refresh()
+}
+
+// ponerFiltros pone al día el campo y el periodo, que no se rehacen.
+func (r *actividadRenderer) ponerFiltros() {
+	a := r.a
+	if r.campo.Texto() != a.Texto {
+		r.campo.PonerTexto(a.Texto)
+	}
+	ponerPeriodo(r.periodo, a.Periodo)
+	r.acotar, r.cuantos = nil, nil
+	if len(a.Items) > 0 && (a.Estado == Listo || a.Estado == Cargando) {
+		r.acotar = tope{AnchoIntro, col(huecoFiltros,
+			barraDeFiltros{controles: []fyne.CanvasObject{r.campo, r.periodo}, crece: r.campo, base: anchoMinimoCampo},
+			texto(a.T.T("filter.loadedOnly", nil), tema.TextoXS))}
+	}
 }
 
 func (r *actividadRenderer) rehacer() {
@@ -188,6 +234,7 @@ func (r *actividadRenderer) rehacer() {
 		t.T("activity.intro", nil))
 	r.cabecera.preparar(v, ancho)
 	r.filtros, r.grupos, r.aviso, r.esqueleto, r.carga = nil, nil, nil, nil, nil
+	r.ponerFiltros()
 
 	// Los filtros solo salen si hay más de un producto en la tanda o ya hay uno
 	// puesto: ofrecer un filtro que no filtra es ruido.
@@ -217,7 +264,16 @@ func (r *actividadRenderer) rehacer() {
 	case Fallo, SinConexion, Prohibido:
 		r.aviso = Aviso(t, v, a.Estado, textosActividad, a.AlReintentar)
 	case Listo:
-		for _, g := range PorDia(a.Items, a.Ahora.Location()) {
+		vistos := a.Items
+		if recortarTermino(a.Texto) != "" || a.Periodo != "" {
+			vistos = FiltrarActividad(a.Items, a.T.Locale(), a.Texto, a.Periodo, a.Ahora)
+			if len(vistos) == 0 {
+				r.aviso = sinCoincidencias(t, v, r.quitarFiltros)
+				break
+			}
+			r.cuantos = texto(t.T("search.showing", i18n.Vars{"count": len(vistos), "total": len(a.Items)}), tema.TextoSM)
+		}
+		for _, g := range PorDia(vistos, a.Ahora.Location()) {
 			r.grupos = append(r.grupos, r.grupoDe(v, g))
 		}
 	}
@@ -257,7 +313,9 @@ func (r *actividadRenderer) grupoDe(v tema.Variante, g GrupoDeDia) grupoPintado 
 		filete: canvas.NewRectangle(tema.Color("border", v)),
 	}
 	for _, h := range g.Items {
-		out.filas = append(out.filas, r.filaDe(h))
+		f := r.filaDe(h)
+		out.filas = append(out.filas, f)
+		out.puestas = append(out.puestas, conCopiar(r.a.T, f, h, 0, r.a.AlCopiarEnlace))
 	}
 	return out
 }
@@ -291,6 +349,11 @@ func (r *actividadRenderer) recomponer() {
 	for _, p := range r.filtros {
 		r.objetos = append(r.objetos, p)
 	}
+	for _, b := range []bloque{r.acotar, r.cuantos} {
+		if b != nil {
+			r.objetos = append(r.objetos, b.objetos()...)
+		}
+	}
 	if r.carga != nil {
 		r.objetos = append(r.objetos, r.carga)
 	}
@@ -300,9 +363,7 @@ func (r *actividadRenderer) recomponer() {
 	for _, g := range r.grupos {
 		r.objetos = append(r.objetos, g.titulo.Objetos()...)
 		r.objetos = append(r.objetos, g.filete)
-		for _, f := range g.filas {
-			r.objetos = append(r.objetos, f)
-		}
+		r.objetos = append(r.objetos, g.puestas...)
 	}
 }
 
@@ -314,9 +375,11 @@ func (r *actividadRenderer) Destroy()                     {}
 // Refresh rehace la pantalla con los datos de ahora. Ver el comentario del lanzador:
 // entre un estado y otro cambia CUÁNTOS objetos hay, no sus colores.
 func (r *actividadRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.a, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.a.Size())
 	canvas.Refresh(r.a)
+	foco.Devolver(r.Objects())
 }
 
 // AltoEncabezadoDia es el encabezado de un día: la caja de línea del rótulo, su `pb-2`
@@ -354,6 +417,7 @@ func (r *actividadRenderer) alto(ventana float32) float32 {
 	_, ancho := CajaContenido(ventana)
 	y := MargenY + r.cabecera.alto(ancho) + MargenCabeceraActividad
 	y = r.colocarFiltros(0, y, ancho, false)
+	y = r.colocarAcotar(0, y, ancho, false)
 	switch {
 	case len(r.esqueleto) > 0:
 		y += float32(len(r.esqueleto))*MedidaActividad(true) + float32(len(r.esqueleto)-1)*HuecoFilas
@@ -365,7 +429,7 @@ func (r *actividadRenderer) alto(ventana float32) float32 {
 				y += HuecoGrupos
 			}
 			y += AltoEncabezadoDia() + HuecoEncabezado
-			for j, f := range g.filas {
+			for j, f := range g.puestas {
 				if j > 0 {
 					y += HuecoFilas
 				}
@@ -374,6 +438,23 @@ func (r *actividadRenderer) alto(ventana float32) float32 {
 		}
 	}
 	return y + MargenY
+}
+
+// colocarAcotar mide o coloca el campo con su nota y «Se muestran 3 de 20».
+func (r *actividadRenderer) colocarAcotar(x, y, ancho float32, mover bool) float32 {
+	for _, c := range []struct {
+		b     bloque
+		hueco float32
+	}{{r.acotar, MargenCabeceraActividad}, {r.cuantos, HuecoGrupos}} {
+		if c.b == nil {
+			continue
+		}
+		if mover {
+			c.b.poner(x, y, ancho)
+		}
+		y += c.b.alto(ancho) + c.hueco
+	}
+	return y
 }
 
 // Layout recorre lo mismo que `alto`, en el mismo orden.
@@ -387,6 +468,7 @@ func (r *actividadRenderer) Layout(t fyne.Size) {
 	x, ancho := CajaContenido(t.Width)
 	y := r.cabecera.colocar(x) + MargenCabeceraActividad
 	y = r.colocarFiltros(x, y, ancho, true)
+	y = r.colocarAcotar(x, y, ancho, true)
 
 	for i, e := range r.esqueleto {
 		e.Move(fyne.NewPos(x, y+float32(i)*(MedidaActividad(true)+HuecoFilas)))
@@ -404,7 +486,7 @@ func (r *actividadRenderer) Layout(t fyne.Size) {
 		g.filete.Move(fyne.NewPos(x, y+tema.TextoXS.Linea+MargenEncabezado))
 		g.filete.Resize(fyne.NewSize(ancho, tema.Borde))
 		y += AltoEncabezadoDia() + HuecoEncabezado
-		for j, f := range g.filas {
+		for j, f := range g.puestas {
 			if j > 0 {
 				y += HuecoFilas
 			}

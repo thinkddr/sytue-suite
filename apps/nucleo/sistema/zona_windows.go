@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 )
 
 func zonaDelSO() string {
@@ -19,22 +21,11 @@ func zonaDelSO() string {
 	if err != nil {
 		return ""
 	}
-	return zonaDeWindows[strings.TrimSpace(string(out))]
-}
-
-// zonaDeWindows son los nombres de `tzutil /g` de las zonas de la UE, el EEE y Suiza, que
-// es donde se vende la suite, con su zona IANA (la «001» del mapa de CLDR). Una que no
-// esté cae al desfase.
-var zonaDeWindows = map[string]string{
-	"GMT Standard Time":              "Europe/London",
-	"Greenwich Standard Time":        "Atlantic/Reykjavik",
-	"W. Europe Standard Time":        "Europe/Berlin",
-	"Central Europe Standard Time":   "Europe/Budapest",
-	"Central European Standard Time": "Europe/Warsaw",
-	"Romance Standard Time":          "Europe/Paris",
-	"GTB Standard Time":              "Europe/Bucharest",
-	"E. Europe Standard Time":        "Europe/Chisinau",
-	"FLE Standard Time":              "Europe/Helsinki",
-	"Azores Standard Time":           "Atlantic/Azores",
-	"UTC":                            "UTC",
+	nombre := strings.TrimSpace(string(out))
+	if nombre == "FLE Standard Time" {
+		// CLDR da Kiev; la suite se vende en la UE y las reglas son las mismas.
+		return "Europe/Helsinki"
+	}
+	iana, _ := event.ZonaDeWindows(nombre) // una que no esté cae al desfase
+	return iana
 }

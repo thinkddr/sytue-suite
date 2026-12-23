@@ -150,6 +150,8 @@ type Service struct {
 	chat ChannelAuthorizer
 	// hubNotifier emite notificaciones a Sytue Hub para compartición de ficheros/carpetas.
 	hubNotifier *hubnotify.Client
+	// mail dice si una retención puesta en Mail alcanza a alguien (correo_de_mail.go).
+	mail *RetencionesDeMail
 }
 
 // Store es la superficie de persistencia que consume el servicio (la satisface

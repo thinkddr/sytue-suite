@@ -162,7 +162,7 @@ func (f *fuenteJBIG2) refinar(ref *mapaBits, ancho, alto, dx, dy, plantilla int,
 	if f.err != nil {
 		return nil
 	}
-	if ancho < 0 || alto < 0 || ancho*alto > maxPixelesJBIG2 {
+	if areaExcede(ancho, alto, maxPixelesJBIG2) {
 		f.err = ErrJBIG2NoSoportado
 		return nil
 	}
@@ -276,7 +276,7 @@ func decodificarDiccionarioSimbolos(cuerpo []byte, entrada []*mapaBits, propias 
 			}
 			ancho += dw
 			anchoTotal += ancho
-			if ancho < 0 || alto < 0 || ancho*alto > maxPixelesJBIG2 || anchoTotal*alto > maxPixelesJBIG2 || len(nuevos) >= cab.nuevos {
+			if areaExcede(ancho, alto, maxPixelesJBIG2) || areaExcede(anchoTotal, alto, maxPixelesJBIG2) || len(nuevos) >= cab.nuevos {
 				return nil, nil, ErrJBIG2NoSoportado
 			}
 			nuevos = append(nuevos, f.simbolo(cab, ancho, alto, entrada, nuevos))
@@ -464,7 +464,7 @@ func leerCabeceraRegionTexto(cuerpo []byte) (infoRegionTexto, error) {
 		return int(uint32(cuerpo[i])<<24 | uint32(cuerpo[i+1])<<16 | uint32(cuerpo[i+2])<<8 | uint32(cuerpo[i+3]))
 	}
 	ancho, alto := be(0), be(4)
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesJBIG2 {
+	if ancho <= 0 || alto <= 0 || areaExcede(ancho, alto, maxPixelesJBIG2) {
 		return infoRegionTexto{}, ErrJBIG2NoSoportado
 	}
 	b := int(cuerpo[17])<<8 | int(cuerpo[18])

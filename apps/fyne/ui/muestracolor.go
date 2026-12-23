@@ -85,18 +85,19 @@ func (m *MuestraColor) MinSize() fyne.Size {
 }
 
 func (m *MuestraColor) borde(v tema.Variante) color.NRGBA {
+	t := TintasDe(m, v)
 	if m.Elegida {
-		return tema.Color("text", v)
+		return t.Color("text")
 	}
 	// Una muestra que se confunde con lo de detrás —el negro en oscuro, el blanco en
 	// claro— con el filete `border` no se ve: la negra de CertiPDF quedaba a ~1,1:1 en
 	// oscuro (auditoría del 2026-11-24). Esa lleva el contorno de control, `border-strong`,
 	// que contrasta 3:1 con la superficie: el aro que se ve alrededor de la muestra.
-	fondo := tema.Color("surface", v)
+	fondo := t.Color("surface")
 	if relacionContraste(tokens.SobreSRGB(m.Color, fondo), fondo) < 3 {
-		return tema.Color("border-strong", v)
+		return t.Color("border-strong")
 	}
-	return tema.Color("border", v)
+	return t.Color("border")
 }
 
 // relacionContraste es la relación de contraste de WCAG 2 entre dos colores opacos.

@@ -329,9 +329,10 @@ func (d *Drive) Restore(ctx context.Context, k DriveKind, id string) error {
 }
 
 // Purge lo borra de verdad: contenido e historial de versiones. No tiene vuelta atrás.
+// Con datos privados que no saben borrar falla cerrado: antes, [Drive.PuedePurgar].
 func (d *Drive) Purge(ctx context.Context, k DriveKind, id string) error {
 	if x, ok := d.data.(DrivePurger); ok {
-		return x.Purge(ctx, k, id)
+		return d.avisado(x.Purge(ctx, k, id))
 	}
 	return d.mandar(ctx, http.MethodDelete, elemento(k, id, "/purge"), nil)
 }

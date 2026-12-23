@@ -355,7 +355,7 @@ func TestPuertaBovedaFalloPasajeroNoOfreceVaciar(t *testing.T) {
 				t.Errorf("la puerta de %s no ofrece vaciar ante un fallo de lo guardado (%s)", producto, CodigoFallo(c.err))
 			}
 			// Sin «Vaciar», el aviso tampoco lo promete; con él, el de vaciar de la app.
-			aviso := clavesVaciar(producto).fallo
+			aviso := clavesVaciar(producto, false).fallo
 			if !c.ofrecer {
 				aviso = "matrix.failed"
 			}
@@ -471,9 +471,10 @@ func TestPuertaBovedaDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
 
 // textosVaciarPuerta es lo que dice la puerta tras un fallo al abrir y lo que dice su
 // confirmación de vaciar: el aviso, el cuerpo y la casilla.
-func textosVaciarPuerta(t *testing.T, producto string) (aviso, cuerpo, casilla string) {
+func textosVaciarPuerta(t *testing.T, producto string, sinCopia func(context.Context) bool) (aviso, cuerpo, casilla string) {
 	t.Helper()
 	b := nuevoBancoBovedaDe(t, storage.Scope{Tenant: "acme", Subject: "persona-1", Product: producto})
+	b.puerta.cfg.SinCopia = sinCopia
 	b.puerta.cfg.abrir = func(context.Context, pqvault.Config) (*pqvault.Vault, error) {
 		return nil, errors.New("lo guardado no abre")
 	}
@@ -486,6 +487,12 @@ func textosVaciarPuerta(t *testing.T, producto string) (aviso, cuerpo, casilla s
 		t.Fatalf("%s: la puerta no ofrece vaciar, reintentar y volver a entrar", producto)
 	}
 	fynetest.Tap(v.vaciar)
+	if sinCopia != nil {
+		if v.confirmar.Visible() || !v.vaciar.Disabled() {
+			t.Fatalf("%s: la confirmación no espera a saber qué se pierde", producto)
+		}
+		b.esperar()
+	}
 	if !v.confirmar.Visible() {
 		t.Fatalf("%s: vaciar no pidió confirmación", producto)
 	}
@@ -505,9 +512,14 @@ func textosVaciarPuerta(t *testing.T, producto string) (aviso, cuerpo, casilla s
 // dice lo que se pierde del correo: aviso "vault.failedMail", cuerpo "vault.emptyBody",
 // casilla "vault.emptyMailUnderstood"»; con el aviso común, «aviso "vault.failed"».
 func TestPuertaBovedaCorreoVaciarDiceLoQueSePierde(t *testing.T) {
-	aviso, cuerpo, casilla := textosVaciarPuerta(t, "mail")
+	aviso, cuerpo, casilla := textosVaciarPuerta(t, "mail", func(context.Context) bool { return false })
 	if aviso != "vault.failedMail" || cuerpo != "vault.emptyMailBody" || casilla != "vault.emptyMailUnderstood" {
 		t.Fatalf("la puerta de Mail no dice lo que se pierde del correo: aviso %q, cuerpo %q, casilla %q", aviso, cuerpo, casilla)
+	}
+	// Con la copia del servidor ya retirada (ADR 0097), el correo no vuelve.
+	_, cuerpo, casilla = textosVaciarPuerta(t, "mail", func(context.Context) bool { return true })
+	if cuerpo != "vault.emptyMailLostBody" || casilla != "vault.emptyMailLostUnderstood" {
+		t.Fatalf("la puerta de Mail promete un correo que no vuelve: cuerpo %q, casilla %q", cuerpo, casilla)
 	}
 }
 

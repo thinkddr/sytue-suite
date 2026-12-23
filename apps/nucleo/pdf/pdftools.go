@@ -13,12 +13,20 @@ package pdf
 import (
 	"bytes"
 	"compress/zlib"
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
-	"image/jpeg"
 	"maps"
 	"math"
+	"slices"
+
+	_ "golang.org/x/image/bmp"  // «imágenes a PDF» acepta lo que Drive deja combinar
+	_ "golang.org/x/image/tiff" // y un TIFF de escáner, hoja a hoja (hojasTIFF)
+	_ "golang.org/x/image/webp" // lo que se guarda de una página web
+
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/exif"
 )
 
 // --- Comprimir ---------------------------------------------------------------
@@ -69,6 +77,17 @@ const (
 
 // ComprimirPDF devuelve una copia más pequeña del documento.
 func ComprimirPDF(doc *PDFDoc, nivel NivelCompresion) ([]byte, ResultadoCompresion, error) {
+	return comprimirPDF(doc, nivel, false)
+}
+
+// ComprimirParaLaWebPDF es ComprimirPDF con el fichero ordenado para que un lector que lo baja
+// a trozos enseñe la primera página sin esperar al resto (pdflineal.go). Es lo que se pide, así
+// que se devuelve aunque pese algo más que el original.
+func ComprimirParaLaWebPDF(doc *PDFDoc, nivel NivelCompresion) ([]byte, ResultadoCompresion, error) {
+	return comprimirPDF(doc, nivel, true)
+}
+
+func comprimirPDF(doc *PDFDoc, nivel NivelCompresion, paraLaWeb bool) ([]byte, ResultadoCompresion, error) {
 	res := ResultadoCompresion{Antes: len(doc.buf)}
 
 	ancho := 0.0
@@ -79,7 +98,11 @@ func ComprimirPDF(doc *PDFDoc, nivel NivelCompresion) ([]byte, ResultadoCompresi
 	}
 
 	e := NuevoEnsambladorPDF()
+	e.lineal = paraLaWeb
 	e.comprimir = &ajustesCompresion{nivel: nivel, res: &res, anchoMaxPuntos: ancho}
+	if nivel != CompresionSinPerdida {
+		e.comprimir.mascaras = imagenesDeMascara(doc)
+	}
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, res, err
@@ -95,7 +118,10 @@ func ComprimirPDF(doc *PDFDoc, nivel NivelCompresion) ([]byte, ResultadoCompresi
 	// Si el resultado es MAYOR se devuelve el original: comprimir y entregar algo
 	// más gordo es exactamente lo contrario de lo que pidió el usuario, y que la
 	// herramienta lo detecte vale más que un porcentaje negativo en la pantalla.
-	if res.Despues >= res.Antes {
+	// Salvo si hubo que repararlo al abrirlo: el original es el fichero roto, y
+	// de 56 dañados que se devolvían así PDFium no abría ninguno. La copia es lo
+	// que se ve, como cuando se guarda (paraAnexar).
+	if res.Despues >= res.Antes && !doc.reparado && !paraLaWeb {
 		res.Despues = res.Antes
 		res.ImagenesTocadas, res.FlujosRecomprimidos = 0, 0
 		return append([]byte(nil), doc.buf...), res, nil
@@ -117,6 +143,8 @@ type ajustesCompresion struct {
 	// una imagen que sí necesitaba su resolución. Con el ancho de página se
 	// recorta solo lo que está sobremuestreado SEGURO.
 	anchoMaxPuntos float64
+	// mascaras son las imágenes que otra usa de máscara, que no van a JPEG.
+	mascaras map[int]bool
 }
 
 // tratarFlujo decide qué hacer con un flujo al copiarlo: recomprimirlo,
@@ -136,126 +164,18 @@ func (a *ajustesCompresion) tratarFlujo(doc *PDFDoc, st *pdfStream, dict pdfDict
 			}
 			return nuevos
 		}
-		return datos
 	}
 
 	// 2. Flujos sin comprimir: se comprimen. Es gratis y es lo que más aparece en
 	// los PDF que genera un programa a mano.
 	if len(filtros) == 0 && len(datos) > 64 {
-		var buf bytes.Buffer
-		zw, err := zlib.NewWriterLevel(&buf, zlib.BestCompression)
-		if err == nil {
-			if _, err := zw.Write(datos); err == nil && zw.Close() == nil && buf.Len() < len(datos) {
-				a.res.FlujosRecomprimidos++
-				dict["Filter"] = pdfName("FlateDecode")
-				return buf.Bytes()
-			}
+		if z := comprimirFlateAlMaximo(datos); len(z) < len(datos) {
+			a.res.FlujosRecomprimidos++
+			dict["Filter"] = pdfName("FlateDecode")
+			return z
 		}
 	}
 	return datos
-}
-
-// recodificarImagen baja la resolución y/o recomprime una imagen a JPEG.
-//
-// Solo se toca lo que se puede DECODIFICAR y volver a escribir con seguridad:
-// una imagen con máscara, indexada o con /Decode raro se deja como está. Ahorrar
-// un 5 % a cambio de estropear un logotipo no es un buen negocio.
-func (a *ajustesCompresion) recodificarImagen(doc *PDFDoc, st *pdfStream) ([]byte, pdfDict, bool) {
-	if _, hay := st.Dict["SMask"]; hay {
-		return nil, nil, false
-	}
-	if _, hay := st.Dict["Mask"]; hay {
-		return nil, nil, false
-	}
-	if v, ok := doc.resolver(st.Dict["ImageMask"]).(bool); ok && v {
-		return nil, nil, false // un estarcido de 1 bit ya es lo más pequeño que hay
-	}
-
-	l := &lienzo{d: doc, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
-	ancho, alto := l.tamanoImagen(st.Dict)
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesImagen {
-		return nil, nil, false
-	}
-	img, ok := l.decodificarImagen(st)
-	if !ok {
-		return nil, nil, false
-	}
-
-	calidad := calidadEquilibrada
-	if a.nivel == CompresionFuerte {
-		calidad = calidadFuerte
-		// Una imagen no puede dibujarse más ancha que la página, así que todo lo
-		// que pase de ese ancho a 150 ppp está sobremuestreado con seguridad.
-		if a.anchoMaxPuntos > 1 {
-			maxPx := int(a.anchoMaxPuntos * resolucionObjetivo / 72)
-			if maxPx > 16 && ancho > maxPx {
-				img = reducir(img, maxPx)
-			}
-		}
-	}
-
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: calidad}); err != nil {
-		return nil, nil, false
-	}
-	// Si no baja, se deja el original: recodificar por recodificar solo degrada.
-	if buf.Len() >= len(st.Raw) {
-		return nil, nil, false
-	}
-	b := img.Bounds()
-	return buf.Bytes(), pdfDict{
-		"Filter":           pdfName("DCTDecode"),
-		"ColorSpace":       pdfName("DeviceRGB"),
-		"BitsPerComponent": int64(8),
-		"Width":            int64(b.Dx()),
-		"Height":           int64(b.Dy()),
-	}, true
-}
-
-// reducir escala la imagen a `maxAncho` por vecino más próximo. No es el mejor
-// remuestreo, pero se aplica sobre fotos que después pasan por JPEG: el suavizado
-// que aportaría un filtro mejor lo borra la compresión.
-func reducir(src image.Image, maxAncho int) image.Image {
-	b := src.Bounds()
-	if b.Dx() <= maxAncho {
-		return src
-	}
-	alto := max(b.Dy()*maxAncho/b.Dx(), 1)
-	dst := image.NewRGBA(image.Rect(0, 0, maxAncho, alto))
-	for y := range alto {
-		sy := b.Min.Y + y*b.Dy()/alto
-		for x := range maxAncho {
-			sx := b.Min.X + x*b.Dx()/maxAncho
-			dst.Set(x, y, src.At(sx, sy))
-		}
-	}
-	return dst
-}
-
-// decodificarImagen devuelve la imagen de un XObject como `image.Image`.
-// Reutiliza el camino del render —que ya sabe de espacios de color, bits por
-// componente, /Decode y fax— en vez de escribir un segundo decodificador que se
-// desincronizaría con el primero.
-func (l *lienzo) decodificarImagen(st *pdfStream) (image.Image, bool) {
-	datos, terminal, err := l.d.datosDeFlujoHasta(st)
-	if err != nil {
-		return nil, false
-	}
-	switch terminal {
-	case "DCTDecode", "DCT":
-		img, err := jpeg.Decode(bytes.NewReader(datos))
-		return img, err == nil
-	case "CCITTFaxDecode", "CCF":
-		bits, err := descomprimirCCITT(datos, l.parametrosDelFax(st))
-		if err != nil {
-			return nil, false
-		}
-		return l.imagenDeMuestras(l.streamComoBitonal(st), bits)
-	case "":
-		return l.imagenDeMuestras(st, datos)
-	default:
-		return nil, false
-	}
 }
 
 // --- Imágenes a PDF ----------------------------------------------------------
@@ -265,7 +185,7 @@ const maxImagenesPorPDF = 500
 
 // ImagenAPagina describe una imagen que va a ser una página.
 type ImagenAPagina struct {
-	// Datos son los bytes del fichero (JPEG o PNG).
+	// Datos son los bytes del fichero: JPEG, PNG, GIF, WebP, BMP o TIFF.
 	Datos []byte
 	// Nombre solo se usa en los mensajes de error.
 	Nombre string
@@ -283,12 +203,61 @@ func ImagenesAPDF(imagenes []ImagenAPagina) ([]byte, error) {
 	}
 
 	e := NuevoEnsambladorPDF()
+	paginas := 0
 	for _, im := range imagenes {
-		if err := e.anadirPaginaDeImagen(im); err != nil {
-			return nil, err
+		// Un TIFF de escáner trae todas las hojas en un fichero; el decodificador
+		// solo lee la primera. Cada una va en su página, y se copia el fichero de
+		// una en una: todas a la vez serían su tamaño por el número de hojas.
+		orden, hojas := hojasTIFF(im.Datos)
+		for i := range max(1, len(hojas)) {
+			paginas++
+			if paginas > maxImagenesPorPDF {
+				return nil, fmt.Errorf("pdf: demasiadas imágenes de una vez (máximo %d)", maxImagenesPorPDF)
+			}
+			hoja := im.Datos
+			if len(hojas) > 1 {
+				hoja = bytes.Clone(im.Datos)
+				orden.PutUint32(hoja[4:8], hojas[i])
+			}
+			if err := e.anadirPaginaDeImagen(ImagenAPagina{Datos: hoja, Nombre: im.Nombre}); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return e.Bytes()
+}
+
+// hojasTIFF devuelve dónde empieza cada hoja de un TIFF: el desplazamiento de
+// su IFD. Como los desplazamientos son absolutos, un TIFF cuya cabecera apunta
+// a la IFD de una hoja es ese TIFF con esa hoja delante, que es lo que lee el
+// decodificador. Lo que no es un TIFF no devuelve ninguna. Una cadena rota o
+// circular se corta ahí, y nunca pasa de maxImagenesPorPDF+1 hojas, que ya es
+// un error para quien llama.
+func hojasTIFF(datos []byte) (binary.ByteOrder, []uint32) {
+	var orden binary.ByteOrder
+	switch {
+	case len(datos) >= 8 && string(datos[:4]) == "II*\x00":
+		orden = binary.LittleEndian
+	case len(datos) >= 8 && string(datos[:4]) == "MM\x00*":
+		orden = binary.BigEndian
+	default:
+		return nil, nil
+	}
+	var ifds []uint32
+	vistas := map[uint32]bool{}
+	for off := orden.Uint32(datos[4:8]); off != 0 && len(ifds) <= maxImagenesPorPDF; {
+		if vistas[off] || uint64(off)+2 > uint64(len(datos)) {
+			break
+		}
+		vistas[off] = true
+		ifds = append(ifds, off)
+		fin := uint64(off) + 2 + 12*uint64(orden.Uint16(datos[off:])) + 4
+		if fin > uint64(len(datos)) {
+			break
+		}
+		off = orden.Uint32(datos[fin-4 : fin])
+	}
+	return orden, ifds
 }
 
 // decodificarCabeceraImagen lee el tamaño y el formato de una imagen sin decodificarla
@@ -296,6 +265,69 @@ func ImagenesAPDF(imagenes []ImagenAPagina) ([]byte, error) {
 // memoria en ella.
 func decodificarCabeceraImagen(datos []byte) (image.Config, string, error) {
 	return image.DecodeConfig(bytes.NewReader(datos))
+}
+
+// jpegConMarcaAdobe dice si un JPEG trae la marca APP14 de Adobe antes de sus
+// datos. Se recorren solo las cabeceras, de segmento en segmento.
+func jpegConMarcaAdobe(datos []byte) bool {
+	if len(datos) < 4 || datos[0] != 0xFF || datos[1] != 0xD8 {
+		return false
+	}
+	for i := 2; i+4 <= len(datos); {
+		if datos[i] != 0xFF {
+			return false
+		}
+		marca := datos[i+1]
+		switch {
+		case marca == 0xFF: // relleno entre segmentos
+			i++
+			continue
+		case marca == 0xDA || marca == 0xD9: // empiezan los datos, o se acaba
+			return false
+		case marca == 0x01 || (marca >= 0xD0 && marca <= 0xD7): // sin largo
+			i += 2
+			continue
+		}
+		largo := int(datos[i+2])<<8 | int(datos[i+3])
+		if largo < 2 {
+			return false
+		}
+		if marca == 0xEE && largo >= 7 && i+9 <= len(datos) && string(datos[i+4:i+9]) == "Adobe" {
+			return true
+		}
+		i += 2 + largo
+	}
+	return false
+}
+
+// tiffFaxNegroEsCero dice si la primera hoja de un TIFF va comprimida como fax
+// (CCITT G3 o G4, /Compression 3 o 4) con /PhotometricInterpretation
+// BlackIsZero. La 2, CCITT de una dimensión, x/image/tiff no la lee.
+func tiffFaxNegroEsCero(datos []byte) bool {
+	orden, hojas := hojasTIFF(datos)
+	if len(hojas) == 0 {
+		return false
+	}
+	off := uint64(hojas[0])
+	n := uint64(orden.Uint16(datos[off:]))
+	var compresion, fotometria uint16
+	for i := range n {
+		e := off + 2 + 12*i
+		if e+12 > uint64(len(datos)) {
+			break
+		}
+		// Las dos son SHORT de un solo valor: van dentro de la entrada.
+		if orden.Uint16(datos[e+2:]) != 3 {
+			continue
+		}
+		switch orden.Uint16(datos[e:]) {
+		case 259:
+			compresion = orden.Uint16(datos[e+8:])
+		case 262:
+			fotometria = orden.Uint16(datos[e+8:])
+		}
+	}
+	return (compresion == 3 || compresion == 4) && fotometria == 1
 }
 
 // imagenComoXObject convierte un fichero de imagen en el cuerpo y el diccionario
@@ -315,13 +347,50 @@ func imagenComoXObject(datos []byte, cfg image.Config, formato string) ([]byte, 
 		// otra vez por JPEG lo degradaría. El PDF lleva DCTDecode justamente para
 		// poder guardarlo tal cual.
 		dict["Filter"] = pdfName("DCTDecode")
+		// Y con su número de componentes: un JPEG en gris declarado RGB sale en
+		// blanco en PDFium, y es justo lo que trae un escáner.
+		switch cfg.ColorModel {
+		case color.GrayModel:
+			dict["ColorSpace"] = pdfName("DeviceGray")
+		case color.CMYKModel:
+			dict["ColorSpace"] = pdfName("DeviceCMYK")
+			if jpegConMarcaAdobe(datos) {
+				// Photoshop guarda el CMYK invertido y lo avisa con su marca APP14.
+				// Un lector de PDF no lo deshace por su cuenta (§8.9.5.2): sin
+				// /Decode, PDFium y Poppler lo pintan casi negro.
+				dict["Decode"] = pdfArray{1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0}
+			}
+		}
 		return datos, dict, nil
 	}
 	img, _, err := image.Decode(bytes.NewReader(datos))
 	if err != nil {
 		return nil, nil, fmt.Errorf("pdf: la imagen no se pudo leer")
 	}
-	crudo, _ := muestrasRGBDe(img)
+	if g, ok := img.(*image.Gray); ok && formato == "tiff" && tiffFaxNegroEsCero(datos) {
+		// golang.org/x/image/tiff decodifica el fax (CCITT G3/G4) como si el
+		// cero fuera siempre blanco, y no mira /PhotometricInterpretation: con
+		// BlackIsZero, que es lo que escribe Pillow, la hoja salía en negativo.
+		// libtiff e ImageMagick lo leen al derecho; aquí se le da la vuelta.
+		for i := range g.Pix {
+			g.Pix[i] = 255 - g.Pix[i]
+		}
+	}
+	var crudo []byte
+	if g, ok := img.(*image.Gray); ok {
+		// Una imagen en gris va en gris, y la de solo blanco y negro —la hoja de
+		// un escáner, un fax— a un bit por píxel. En RGB de 8 bits, una hoja A4 a
+		// 300 ppp que en PNG ocupa 17 KB pasaba de 380 KB dentro del PDF.
+		dict["ColorSpace"] = pdfName("DeviceGray")
+		if bits, ok := unBitPorPixel(g); ok {
+			dict["BitsPerComponent"] = int64(1)
+			crudo = bits
+		} else {
+			crudo = muestrasGrises(g)
+		}
+	} else {
+		crudo, _ = muestrasRGBDe(img)
+	}
 	var buf bytes.Buffer
 	zw := zlib.NewWriter(&buf)
 	_, _ = zw.Write(crudo)
@@ -330,26 +399,119 @@ func imagenComoXObject(datos []byte, cfg image.Config, formato string) ([]byte, 
 	return buf.Bytes(), dict, nil
 }
 
+// muestrasGrises saca las muestras de una imagen en gris fila a fila, sin el
+// relleno que pueda llevar su Stride.
+func muestrasGrises(g *image.Gray) []byte {
+	b := g.Bounds()
+	out := make([]byte, 0, b.Dx()*b.Dy())
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		i := g.PixOffset(b.Min.X, y)
+		out = append(out, g.Pix[i:i+b.Dx()]...)
+	}
+	return out
+}
+
+// unBitPorPixel empaqueta una imagen en gris de solo negro y blanco a un bit
+// por píxel, cada fila completada hasta el byte (§8.9.3): 0 es negro y 1 blanco
+// en DeviceGray. Si hay un solo gris intermedio, no.
+func unBitPorPixel(g *image.Gray) ([]byte, bool) {
+	b := g.Bounds()
+	porFila := (b.Dx() + 7) / 8
+	out := make([]byte, porFila*b.Dy())
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		fila := g.Pix[g.PixOffset(b.Min.X, y):][:b.Dx()]
+		dst := out[(y-b.Min.Y)*porFila:]
+		for x, v := range fila {
+			switch v {
+			case 0:
+			case 0xFF:
+				dst[x>>3] |= 0x80 >> (x & 7)
+			default:
+				return nil, false
+			}
+		}
+	}
+	return out, true
+}
+
 func (e *PDFEnsamblador) anadirPaginaDeImagen(im ImagenAPagina) error {
 	nombre := im.Nombre
 	if nombre == "" {
 		nombre = "imagen"
 	}
-	cfg, formato, err := decodificarCabeceraImagen(im.Datos)
+	numImg, ancho, alto, err := e.escribirImagen(im.Datos, nombre)
+	if err != nil {
+		return err
+	}
+	// La foto de un móvil se guarda como salió del sensor y dice en su EXIF
+	// cómo hay que girarla para verla derecha. La página la enseña así, girada
+	// con la matriz: el JPEG sigue viajando intacto.
+	m, ancho, alto := matrizDeOrientacion(im.Datos, ancho, alto)
+	contenido := "q " + matrizCM(m) + " /Im0 Do Q"
+	numContenido := e.reservar()
+	e.cuerpos[numContenido-1] = objetoSalida{valor: pdfDict{}, flujo: []byte(contenido), esFlujo: true}
+
+	numPagina := e.reservar()
+	e.paginas = append(e.paginas, numPagina)
+	e.cuerpos[numPagina-1] = objetoSalida{valor: pdfDict{
+		"Type":      pdfName("Page"),
+		"MediaBox":  pdfArray{0.0, 0.0, ancho, alto},
+		"Contents":  pdfRef{Num: numContenido},
+		"Resources": pdfDict{"XObject": pdfDict{"Im0": pdfRef{Num: numImg}}},
+	}}
+	return nil
+}
+
+// matrizDeOrientacion devuelve la matriz que pone una imagen de ancho×alto
+// píxeles derecha según su orientación EXIF, y el tamaño con el que se ve. Las
+// ocho de TIFF 6.0 (0x0112), como las define photos/model: un valor que no está
+// en la tabla, o un fichero sin EXIF, deja la imagen como está guardada.
+func matrizDeOrientacion(fichero []byte, ancho, alto float64) (m matriz, anchoVisto, altoVisto float64) {
+	md, _ := exif.Leer(fichero)
+	switch md.Orientacion {
+	case 2: // espejo horizontal
+		return matriz{-ancho, 0, 0, alto, ancho, 0}, ancho, alto
+	case 3: // media vuelta
+		return matriz{-ancho, 0, 0, -alto, ancho, alto}, ancho, alto
+	case 4: // espejo vertical
+		return matriz{ancho, 0, 0, -alto, 0, alto}, ancho, alto
+	case 5: // transpuesta: la fila de arriba pasa a ser la columna izquierda
+		return matriz{0, -ancho, -alto, 0, alto, ancho}, alto, ancho
+	case 6: // un cuarto en el sentido del reloj
+		return matriz{0, -ancho, alto, 0, 0, ancho}, alto, ancho
+	case 7: // transversa: la fila de arriba pasa a ser la columna derecha
+		return matriz{0, ancho, alto, 0, 0, 0}, alto, ancho
+	case 8: // un cuarto en contra del reloj
+		return matriz{0, ancho, -alto, 0, alto, 0}, alto, ancho
+	}
+	return matriz{ancho, 0, 0, alto, 0, 0}, ancho, alto
+}
+
+// escribirImagen añade un fichero de imagen como XObject, con su transparencia
+// en un /SMask, y devuelve su número y su tamaño en píxeles. Rechaza lo que no
+// se sabe leer y lo que pasa del tope de píxeles antes de decodificarlo entero.
+// La usan la página de una imagen y la firma escaneada. Una imagen que ya se
+// escribió no se escribe otra vez.
+func (e *PDFEnsamblador) escribirImagen(fichero []byte, nombre string) (num int, ancho, alto float64, err error) {
+	huella := sha256.Sum256(fichero)
+	if ya, ok := e.imagenes[huella]; ok {
+		return ya.num, ya.ancho, ya.alto, nil
+	}
+	cfg, formato, err := decodificarCabeceraImagen(fichero)
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
-		return fmt.Errorf("pdf: «%s» no es una imagen que sepamos leer", nombre)
+		return 0, 0, 0, fmt.Errorf("pdf: «%s» no es una imagen que sepamos leer", nombre)
 	}
 	if cfg.Width*cfg.Height > maxPixelesImagen {
-		return fmt.Errorf("pdf: «%s» es demasiado grande", nombre)
+		return 0, 0, 0, fmt.Errorf("pdf: «%s» es demasiado grande", nombre)
 	}
 
-	datos, dict, err := imagenComoXObject(im.Datos, cfg, formato)
+	datos, dict, err := imagenComoXObject(fichero, cfg, formato)
 	if err != nil {
-		return fmt.Errorf("pdf: «%s» no se pudo leer", nombre)
+		return 0, 0, 0, fmt.Errorf("pdf: «%s» no se pudo leer", nombre)
 	}
 	if formato != "jpeg" {
-		img, _, errD := image.Decode(bytes.NewReader(im.Datos))
-		if errD == nil {
+		img, _, errD := image.Decode(bytes.NewReader(fichero))
+		if _, gris := img.(*image.Gray); errD == nil && !gris {
 			if _, alfa := muestrasRGBDe(img); alfa != nil {
 				// La transparencia de un PNG se conserva como /SMask; sin ella, un
 				// logotipo con fondo recortado saldría sobre un rectángulo negro.
@@ -372,23 +534,13 @@ func (e *PDFEnsamblador) anadirPaginaDeImagen(im ImagenAPagina) error {
 		}
 	}
 
-	numImg := e.reservar()
-	e.cuerpos[numImg-1] = objetoSalida{valor: dict, flujo: datos, esFlujo: true}
-
-	ancho, alto := float64(cfg.Width), float64(cfg.Height)
-	contenido := fmt.Sprintf("q %s 0 0 %s 0 0 cm /Im0 Do Q", numPDF(ancho), numPDF(alto))
-	numContenido := e.reservar()
-	e.cuerpos[numContenido-1] = objetoSalida{valor: pdfDict{}, flujo: []byte(contenido), esFlujo: true}
-
-	numPagina := e.reservar()
-	e.paginas = append(e.paginas, numPagina)
-	e.cuerpos[numPagina-1] = objetoSalida{valor: pdfDict{
-		"Type":      pdfName("Page"),
-		"MediaBox":  pdfArray{0.0, 0.0, ancho, alto},
-		"Contents":  pdfRef{Num: numContenido},
-		"Resources": pdfDict{"XObject": pdfDict{"Im0": pdfRef{Num: numImg}}},
-	}}
-	return nil
+	num = e.reservar()
+	e.cuerpos[num-1] = objetoSalida{valor: dict, flujo: datos, esFlujo: true}
+	if e.imagenes == nil {
+		e.imagenes = map[[sha256.Size]byte]imagenEscrita{}
+	}
+	e.imagenes[huella] = imagenEscrita{num: num, ancho: float64(cfg.Width), alto: float64(cfg.Height)}
+	return num, float64(cfg.Width), float64(cfg.Height), nil
 }
 
 // muestrasRGBDe saca los píxeles en RGB de 8 bits y, si la imagen tiene
@@ -430,34 +582,22 @@ func muestrasRGBDe(img image.Image) (rgb, alfa []byte) {
 // las marcas de imprenta desaparecen sin tocar el contenido: /CropBox dice qué
 // se enseña, y lo de fuera sigue ahí por si alguien se arrepiente.
 //
-// `margenes` son los puntos que se quitan por cada lado [izq, abajo, der, arriba].
-func RecortarPDF(doc *PDFDoc, margenes [4]float64) ([]byte, error) {
+// `margenes` son los puntos que se quitan por cada lado [izq, abajo, der, arriba]
+// de lo que ya se ve: recortar una página recortada recorta más, como en el
+// visor, y no vuelve a enseñar lo que su /CropBox escondía. Sin `paginas` (desde 0) se
+// recortan todas.
+func RecortarPDF(doc *PDFDoc, margenes [4]float64, paginas ...int) ([]byte, error) {
 	for _, m := range margenes {
 		if m < 0 {
 			return nil, fmt.Errorf("pdf: un margen no puede ser negativo")
 		}
 	}
-	e := NuevoEnsambladorPDF()
-	for i := 0; i < doc.NumPaginas(); i++ {
-		if err := e.AnadirPagina(doc, i, 0); err != nil {
-			return nil, err
-		}
-		p, err := doc.Pagina(i)
-		if err != nil {
-			return nil, err
-		}
-		caja := [4]float64{
+	return recortarPaginas(doc, func(i int, p PDFPagina) ([4]float64, bool) {
+		return [4]float64{
 			p.Caja[0] + margenes[0], p.Caja[1] + margenes[1],
 			p.Caja[2] - margenes[2], p.Caja[3] - margenes[3],
-		}
-		if caja[2]-caja[0] < 1 || caja[3]-caja[1] < 1 {
-			return nil, fmt.Errorf("pdf: con esos márgenes la página %d se queda sin contenido", i+1)
-		}
-		pp := e.ultimaPendiente()
-		pp.dict["CropBox"] = pdfArray{caja[0], caja[1], caja[2], caja[3]}
-		e.reserializarPendiente(pp)
-	}
-	return e.Bytes()
+		}, len(paginas) == 0 || slices.Contains(paginas, i)
+	})
 }
 
 // --- Imagen desde muestras (compartido) --------------------------------------
@@ -466,7 +606,7 @@ func RecortarPDF(doc *PDFDoc, margenes [4]float64) ([]byte, error) {
 // criterio de espacios de color y /Decode que usa el render.
 func (l *lienzo) imagenDeMuestras(st *pdfStream, datos []byte) (image.Image, bool) {
 	ancho, alto := l.tamanoImagen(st.Dict)
-	if ancho <= 0 || alto <= 0 || ancho*alto > maxPixelesImagen {
+	if !imagenDentroDelLimite(ancho, alto) {
 		return nil, false
 	}
 	bpc := 8
@@ -487,27 +627,14 @@ func (l *lienzo) imagenDeMuestras(st *pdfStream, datos []byte) (image.Image, boo
 	decode := l.reales(primeroDe(st.Dict, "Decode", "D"))
 
 	img := image.NewRGBA(image.Rect(0, 0, ancho, alto))
-	maxVal := float64(int(1)<<uint(bpc) - 1)
 	bytesPorFila := (ancho*nc*bpc + 7) / 8
-	comp := make([]float64, nc)
-	for y := range alto {
+	px := nuevosPixelesDeMuestras(ec, decode, nc, bpc, ancho*alto)
+	for y := 0; y < alto; y++ {
 		base := y * bytesPorFila * 8
-		for x := range ancho {
-			for c := 0; c < nc; c++ {
-				v := float64(leerBits(datos, base+(x*nc+c)*bpc, bpc))
-				switch {
-				case ec.clase == "Indexed":
-					comp[c] = v
-				case 2*c+1 < len(decode):
-					comp[c] = decode[2*c] + (v/maxVal)*(decode[2*c+1]-decode[2*c])
-				case ec.clase == "Lab":
-					comp[c] = escalaLab(c, v/maxVal)
-				default:
-					comp[c] = v / maxVal
-				}
-			}
-			r, g, b := desdeCSS(ec.css(comp))
-			img.SetRGBA(x, y, color.RGBA{R: r, G: g, B: b, A: 255})
+		for x := 0; x < ancho; x++ {
+			o := y*img.Stride + x*4
+			img.Pix[o], img.Pix[o+1], img.Pix[o+2] = px.color(datos, base+x*nc*bpc)
+			img.Pix[o+3] = 255
 		}
 	}
 	return img, true

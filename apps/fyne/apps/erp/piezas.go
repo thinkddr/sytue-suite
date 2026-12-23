@@ -399,18 +399,20 @@ func (b *barraLote) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 }
 
 // filaFiltros coloca el rótulo y las píldoras con `gap-1`, la papelera con su `ml-2`
-// de separación, y «Restablecer vista» a la derecha (`justify-between gap-2`).
+// de separación, y lo que acota la lista a la derecha (`justify-between gap-2`).
 type filaFiltros struct {
 	piezas []pieza
 	// papelera es el índice de la píldora de la papelera, que va apartada; 0 si no
 	// hay estados y es la única.
 	papelera int
-	// limpiar es «Restablecer vista». Nil sin filtros.
-	limpiar *ui.Boton
-	pos     []fyne.Position
-	grupo   fyne.Size
-	xL, yL  float32
-	alto    float32
+	// der es lo de la derecha: el filtro puesto, «Filtrar por un campo», las vistas, las
+	// columnas y «Restablecer vista».
+	der    []pieza
+	pos    []fyne.Position
+	grupo  fyne.Size
+	posD   []fyne.Position
+	xL, yL float32
+	alto   float32
 }
 
 var _ fyne.Layout = (*filaFiltros)(nil)
@@ -440,10 +442,12 @@ func (f *filaFiltros) colocar(ancho float32) {
 		f.pos[f.papelera].X += SeparaPapelera
 	}
 	f.alto = f.grupo.Height
-	if f.limpiar == nil {
+	if len(f.der) == 0 {
 		return
 	}
-	m := f.limpiar.MinSize()
+	ad, hd := medidasDe(f.der)
+	var m fyne.Size
+	f.posD, m = Envolver(ad, hd, HuecoPildoras, HuecoPildoras, ancho)
 	if f.grupo.Width+HuecoFiltros+m.Width <= ancho {
 		fila := max(f.grupo.Height, m.Height)
 		for i := range f.pos {
@@ -460,11 +464,7 @@ func (f *filaFiltros) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSi
 
 func (f *filaFiltros) Layout(_ []fyne.CanvasObject, _ fyne.Size) {
 	colocarPiezas(f.piezas, f.pos, 0, 0)
-	if f.limpiar != nil {
-		m := f.limpiar.MinSize()
-		f.limpiar.Resize(m)
-		f.limpiar.Move(fyne.NewPos(f.xL, f.yL))
-	}
+	colocarPiezas(f.der, f.posD, f.xL, f.yL)
 }
 
 // pieLista coloca «N a la vista» y «Ver más» con `gap-3`.
@@ -520,15 +520,8 @@ func (l *lienzo) texto(t *canvas.Text, x, y float32) {
 }
 
 func (l *lienzo) caja(c *ui.Caja, w, h float32) {
-	l.poner(container.New(&soloCaja{c}, c.Objetos()...), 0, 0, w, h)
+	l.poner(ui.DentroDeCaja(c, ui.Margen{}, nil), 0, 0, w, h)
 }
-
-// soloCaja es una `ui.Caja` suelta, colocada como cualquier otro objeto.
-type soloCaja struct{ c *ui.Caja }
-
-func (s *soloCaja) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
-
-func (s *soloCaja) Layout(_ []fyne.CanvasObject, t fyne.Size) { s.c.Redimensionar(t) }
 
 func (l *lienzo) pieza(p pieza, x, y float32) {
 	if t, ok := p.obj.(*canvas.Text); ok && p.texto {

@@ -72,3 +72,34 @@ export function plantillaEnvExample(vars: EnvVar[], r: RotulosPlantilla): string
   }
   return `${out.join('\n')}\n`;
 }
+
+/**
+ * Las CLAVES que nombra un `.env` o un `.env.example`. Los valores se descartan al leer: el
+ * texto pegado puede ser el fichero de verdad, y para comparar no hace falta ninguno.
+ */
+export function clavesDeEnv(texto: string): string[] {
+  const claves = new Set<string>();
+  // Lo que cierra un valor de varias líneas. Dentro no hay claves, aunque lo parezca: la
+  // última línea de una clave privada en base64 acaba en `=` y saldría como una variable.
+  let cierre = '';
+  for (const linea of texto.split(/\r?\n/)) {
+    if (cierre) {
+      if (linea.includes(cierre)) cierre = '';
+      continue;
+    }
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(linea);
+    if (!m?.[1]) continue;
+    claves.add(m[1]);
+    const valor = m[2] ?? '';
+    const comilla = /^["'`]/.exec(valor)?.[0];
+    if (comilla && !valor.slice(1).includes(comilla)) cierre = comilla;
+    else if (valor.startsWith('-----BEGIN') && !valor.includes('-----END')) cierre = '-----END';
+  }
+  return [...claves];
+}
+
+/** Las de `otras` que este proyecto no tiene, por orden alfabético. */
+export function clavesQueFaltan(vars: readonly EnvVar[], otras: readonly string[]): string[] {
+  const tengo = new Set(vars.map((v) => v.key));
+  return [...new Set(otras)].filter((k) => !tengo.has(k)).sort((a, b) => a.localeCompare(b));
+}

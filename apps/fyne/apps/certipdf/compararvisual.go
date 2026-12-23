@@ -5,13 +5,15 @@ package certipdf
 
 import (
 	"bytes"
+	"cmp"
 	"context"
-	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -22,12 +24,11 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
-	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 /*
-La comparación VISUAL de dos PDF, en el diálogo «Comparar».
+La comparación VISUAL de dos PDF, en «Visual» de la vista de comparar.
 
 Es `CompararVisual.tsx` y `comparacionVisual.ts` de la web, pantalla por pantalla: el
 motor (`/pdf/compare` con `modo=visual`) compara los píxeles de cada página y da el
@@ -48,7 +49,9 @@ type RegionVisual struct {
 
 // DiferenciaVisual es una página en la comparación visual (`domain.DiferenciaVisual`).
 type DiferenciaVisual struct {
-	Pagina int `json:"pagina"`
+	// Pagina y PaginaB son la de cada uno; cero, ninguna.
+	Pagina  int `json:"pagina"`
+	PaginaB int `json:"pagina_b"`
 	// SoloEn es «a» o «b»: la página solo existe en uno de los dos documentos.
 	SoloEn           string         `json:"solo_en"`
 	Omitida          bool           `json:"omitida"`
@@ -87,54 +90,45 @@ var sensibilidades = []struct {
 
 const sensibilidadPorDefecto = 1
 
-// minCampoVisual es el `min-w-48` del campo de la ruta.
-const minCampoVisual float32 = 192
-
-// CompararVisual compara los píxeles: el resumen de todo el documento, sin imágenes.
-func (d *Documento) CompararVisual(ctx context.Context, otro api.PDFFichero, tolerancia int) (ComparacionVisual, error) {
-	var c ComparacionVisual
-	doc, _ := d.paraElMotor()
-	r, err := d.pdf.Motor(ctx, "/pdf/compare", map[string]string{
-		"modo": "visual", "tolerancia": strconv.Itoa(tolerancia),
-	}, nil, doc, otro)
-	if err != nil {
+// visual compara los píxeles de esas parejas: el resumen, sin imágenes.
+func (x *comparador) visual(ctx context.Context, parejas string, tolerancia int, alReves bool) (ComparacionVisual, error) {
+	if !strings.Contains(parejas, " ") { // de una sola, el motor contesta esa página
+		d, err := x.visualDePagina(ctx, parejas, tolerancia, alReves)
+		c := ComparacionVisual{Comparadas: 1, Iguales: claveAvisoVisual(d) == "" && len(d.Regiones) == 0}
+		if !c.Iguales {
+			c.Paginas = []DiferenciaVisual{d}
+		}
 		return c, err
 	}
-	err = json.Unmarshal(r.Datos, &c)
+	var c ComparacionVisual
+	err := x.pedir(ctx, map[string]string{"modo": "visual", "tolerancia": strconv.Itoa(tolerancia), "parejas": parejas}, alReves, &c)
 	return c, err
 }
 
-// CompararVisualPagina es UNA página (1-based) de la comparación, con su resaltado.
-func (d *Documento) CompararVisualPagina(ctx context.Context, otro api.PDFFichero, pagina, tolerancia int) (DiferenciaVisual, error) {
+// visualDePagina es UNA pareja, con su resaltado.
+func (x *comparador) visualDePagina(ctx context.Context, pareja string, tolerancia int, alReves bool) (DiferenciaVisual, error) {
 	var c struct {
 		Pagina DiferenciaVisual `json:"pagina"`
 	}
-	doc, _ := d.paraElMotor()
-	r, err := d.pdf.Motor(ctx, "/pdf/compare", map[string]string{
-		"modo": "visual", "tolerancia": strconv.Itoa(tolerancia), "pagina": strconv.Itoa(pagina),
-	}, nil, doc, otro)
-	if err != nil {
-		return c.Pagina, err
-	}
-	err = json.Unmarshal(r.Datos, &c)
+	err := x.pedir(ctx, map[string]string{"modo": "visual", "tolerancia": strconv.Itoa(tolerancia), "parejas": pareja}, alReves, &c)
 	return c.Pagina, err
 }
 
-// parada es un sitio al que ir: una región de una página, o la página entera (región -1)
-// si no tiene cajas.
-type parada struct{ pagina, region int }
+// parada es un sitio al que ir: una región de una página, que se dice por su orden, o la página
+// entera (región -1) si no tiene cajas.
+type parada struct{ cual, region int }
 
 // paradasDe son las paradas del documento en orden de lectura. Una página sin cajas pero
 // con algo que decir (solo existe en uno, o no se pudo comparar) cuenta como UNA parada:
 // saltarla sería esconder que falta una página.
 func paradasDe(paginas []DiferenciaVisual) []parada {
 	out := []parada{}
-	for _, p := range paginas {
+	for cual, p := range paginas {
 		if len(p.Regiones) == 0 {
-			out = append(out, parada{p.Pagina, -1})
+			out = append(out, parada{cual, -1})
 		}
 		for i := range p.Regiones {
-			out = append(out, parada{p.Pagina, i})
+			out = append(out, parada{cual, i})
 		}
 	}
 	return out
@@ -188,109 +182,120 @@ type paginaVisual struct {
 	img             image.Image
 }
 
-// estadoVisual es lo que el diálogo recuerda del modo visual.
-type estadoVisual struct {
-	sens       int
-	trabajando bool
-	fallo      bool
-	res        *ComparacionVisual
-	parada     int
-	paginas    map[int]*paginaVisual
-	// otro es el segundo documento, bajado una vez para las peticiones de cada página;
-	// de qué ruta lo es, para volver a bajarlo si cambia.
-	otro     *api.PDFFichero
-	rutaOtro string
+// modoVisual es «Visual».
+type modoVisual struct {
+	v         *vistaComparada
+	sens      int
+	fallo     bool
+	res       *ComparacionVisual
+	parada    int
+	paginas   map[int]*paginaVisual
+	desplazar *container.Scroll
+	selector  *ui.Selector
 	// vuelta cuenta las comparaciones: una respuesta que llega tarde no pisa a la nueva.
 	vuelta int
 }
 
-func (e *estadoVisual) tolerancia() int { return sensibilidades[e.sens].tolerancia }
+func (e *modoVisual) tolerancia() int { return sensibilidades[e.sens].tolerancia }
 
-// vistaVisual es la pestaña «Visual».
-func (d *dialogoComparar) vistaVisual(ancho float32) fyne.CanvasObject {
-	a := d.a
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	e := d.visual()
-	hueco := tema.Espacio(2)
-
-	opciones := make([]string, len(sensibilidades))
-	for i, s := range sensibilidades {
-		opciones[i] = a.t(s.clave)
-	}
-	sel := selectorDialogo(opciones, e.sens, 0, func(i int) { e.sens = i; a.rehacer() })
-	conSens := container.New(filaCentrada{tema.Espacio(1.5)},
-		ui.NuevoRotulo(a.t("pdf.dialog.comparar.visual.sens"), tema.TextoXS, ui.Normal, "text-muted"), sel)
-	comparar := botonPrimario(a.t("pdf.dialog.comparar.run"), tema.TextoXS, tema.Espacio(3), tema.Espacio(1.5), d.compararVisual)
-	comparar.Inerte = e.trabajando
-	d.entrada(d.compararVisual)
-	// `flex flex-wrap items-center gap-2` con el campo `min-w-48 flex-1`: si el campo no
-	// llega a 192 px, pasa solo a la primera línea y el selector y el botón a la segunda.
-	var formulario fyne.CanvasObject
-	if resto := ancho - 2*hueco - conSens.MinSize().Width - comparar.MinSize().Width; resto >= minCampoVisual {
-		d.otro.Ancho = resto
-		formulario = container.New(filaCentrada{hueco}, d.otro, conSens, comparar)
+func (e *modoVisual) vista(ancho float32) fyne.CanvasObject {
+	m := tema.Espacio(4)
+	util := min(ancho, anchoDeVisual) - 2*m
+	lado := (ancho - util) / 2
+	centrado := container.New(ui.Margen{Izq: lado, Arr: m, Der: lado, Abj: m}, e.contenido(util))
+	if e.desplazar == nil {
+		e.desplazar = container.NewVScroll(centrado)
 	} else {
-		d.otro.Ancho = ancho
-		formulario = container.New(ui.Columna{Hueco: hueco}, d.otro, container.New(filaCentrada{hueco}, conSens, comparar))
+		e.desplazar.Content = centrado
+		e.desplazar.Refresh()
 	}
+	return container.NewThemeOverride(e.desplazar, temaVisor{})
+}
 
+func (e *modoVisual) contenido(ancho float32) fyne.CanvasObject {
+	p := e.v.p
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	if e.selector == nil {
+		opciones := make([]string, len(sensibilidades))
+		for i, s := range sensibilidades {
+			opciones[i] = p.t(s.clave)
+		}
+		e.selector = selectorDialogo(opciones, e.sens, 0, func(i int) { e.sens = i; e.comparar(); e.v.rehacer() })
+		e.selector.Rotulo = p.t("pdf.dialog.comparar.visual.sens")
+	}
 	partes := []fyne.CanvasObject{
-		ui.NuevoParrafo(a.t("pdf.dialog.comparar.visual.help"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho),
-		formulario,
+		ui.NuevoParrafo(p.t("pdf.dialog.comparar.visual.help"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho),
+		container.New(filaCentrada{tema.Espacio(1.5)},
+			ui.NuevoRotulo(p.t("pdf.dialog.comparar.visual.sens"), tema.TextoXS, ui.Normal, "text-muted"), e.selector),
 	}
-	if e.fallo {
-		partes = append(partes, ui.NuevoParrafo(a.t("pdf.dialog.comparar.error"), tema.TextoXS, ui.Normal, "danger-text", v).A(ancho))
+	r := e.res
+	switch {
+	case e.fallo:
+		partes = append(partes, ui.NuevoParrafo(p.t("pdf.compare.failed"), tema.TextoXS, ui.Normal, "danger-text", v).A(ancho))
+	case r == nil:
+		partes = append(partes, ui.NuevoParrafo(p.t("pdf.working"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho))
+	case r.Iguales:
+		partes = append(partes, ui.NuevoParrafo(p.t("pdf.dialog.comparar.visual.same"), tema.TextoXS, ui.Normal, "success-text", v).A(ancho))
+	default:
+		partes = append(partes, ui.NuevoParrafo(p.tv("pdf.dialog.comparar.visual.summary",
+			i18n.Vars{"n": len(r.Paginas), "total": len(e.v.k.Filas)}), tema.TextoXS, ui.Medio, "text", v).A(ancho))
 	}
-	if r := e.res; r != nil {
-		if r.Iguales {
-			partes = append(partes, ui.NuevoParrafo(a.t("pdf.dialog.comparar.visual.same"), tema.TextoXS, ui.Normal, "success-text", v).A(ancho))
-		} else {
-			partes = append(partes, ui.NuevoParrafo(a.p.tv("pdf.dialog.comparar.visual.summary",
-				i18n.Vars{"n": len(r.Paginas), "total": max(r.PaginasA, r.PaginasB)}), tema.TextoXS, ui.Medio, "text", v).A(ancho))
-		}
+	if r != nil {
 		if r.Truncado {
-			partes = append(partes, avisoAmbar(a.p.tv("pdf.dialog.comparar.visual.truncado", i18n.Vars{"n": r.Comparadas}), ancho))
+			partes = append(partes, avisoAmbar(p.tv("pdf.dialog.comparar.visual.truncado", i18n.Vars{"n": r.Comparadas}), ancho))
 		}
-		for _, p := range r.Paginas {
-			if k := claveAvisoVisual(p); k != "" {
-				partes = append(partes, avisoAmbar(a.p.tv(k, i18n.Vars{"n": p.Pagina}), ancho))
+		for _, x := range r.Paginas {
+			if k := claveAvisoVisual(x); k != "" {
+				partes = append(partes, avisoAmbar(p.tv(k, i18n.Vars{"n": e.nombre(x)}), ancho))
 			}
 		}
 		if paradas := paradasDe(r.Paginas); len(paradas) > 0 {
-			partes = append(partes, d.navegacionVisual(ancho, paradas))
+			partes = append(partes, e.navegacion(ancho, paradas))
 		}
 	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)
 }
 
-// navegacionVisual es la cabecera de la página que se mira, con Anterior y Siguiente, y
-// debajo la imagen con sus cajas.
-func (d *dialogoComparar) navegacionVisual(ancho float32, paradas []parada) fyne.CanvasObject {
-	a := d.a
+// nombre es «3», o «3 → 4» si en el otro es otra.
+func (e *modoVisual) nombre(x DiferenciaVisual) string {
+	var a, b string
+	if x.Pagina > 0 {
+		a = e.v.nombrePagina(elPrimero, x.Pagina)
+	}
+	if x.PaginaB > 0 {
+		b = e.v.nombrePagina(elSegundo, x.PaginaB)
+	}
+	if a == "" || b == "" || a == b {
+		return cmp.Or(a, b)
+	}
+	return a + " → " + b
+}
+
+// navegacion es la cabecera de la página que se mira, con Anterior y Siguiente, y debajo la
+// imagen con sus cajas.
+func (e *modoVisual) navegacion(ancho float32, paradas []parada) fyne.CanvasObject {
+	p := e.v.p
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	e := d.visual()
 	e.parada = min(e.parada, len(paradas)-1)
 	actual := paradas[e.parada]
-	pag := e.paginas[actual.pagina]
+	pag := e.paginas[actual.cual]
 
-	titulo := a.p.tv("pdf.page.n", i18n.Vars{"n": actual.pagina})
-	if pag != nil && !pag.cargando && !pag.fallo && pag.dif.SoloEn == "" && !pag.dif.Omitida {
-		titulo += " · " + a.p.tv("pdf.dialog.comparar.visual.pct", i18n.Vars{"pct": porcentajeRedondeado(pag.dif.Porcentaje)})
-	}
-	if pag != nil && actual.region >= 0 && len(pag.dif.Regiones) > 0 {
-		titulo += " · " + a.p.tv("pdf.dialog.comparar.visual.stop", i18n.Vars{"i": actual.region + 1, "n": len(pag.dif.Regiones)})
-	}
-	ir := func(paso int) func() {
-		return func() {
-			e.parada = moverParada(e.parada, len(paradas), paso)
-			d.cargarPagina(paradas[e.parada].pagina)
-			a.rehacer()
+	titulo := p.tv("pdf.page.n", i18n.Vars{"n": e.nombre(e.res.Paginas[actual.cual])})
+	if pag != nil && !pag.cargando && !pag.fallo {
+		titulo += " · " + p.tv("pdf.dialog.comparar.visual.pct", i18n.Vars{"pct": porcentajeRedondeado(pag.dif.Porcentaje)})
+		if actual.region >= 0 && len(pag.dif.Regiones) > 0 {
+			titulo += " · " + p.tv("pdf.dialog.comparar.visual.stop", i18n.Vars{"i": actual.region + 1, "n": len(pag.dif.Regiones)})
 		}
 	}
-	anterior := botonPanel(a.t("nav.previous"), tema.TextoXS, tema.Espacio(1), ir(-1))
-	siguiente := botonPanel(a.t("nav.nextItem"), tema.TextoXS, tema.Espacio(1), ir(1))
-	anterior.PX, siguiente.PX = tema.Espacio(2.5), tema.Espacio(2.5)
-	anterior.Inerte, siguiente.Inerte = len(paradas) < 2, len(paradas) < 2
+	ir := func(paso int) func() {
+		return func() { e.ir(moverParada(e.parada, len(paradas), paso)) }
+	}
+	anterior := botonPanel(p.t("nav.previous"), tema.TextoXS, tema.Espacio(1), ir(-1))
+	siguiente := botonPanel(p.t("nav.nextItem"), tema.TextoXS, tema.Espacio(1), ir(1))
+	for _, b := range []*Accion{anterior, siguiente} {
+		b.PX, b.Inerte, b.Sobre = tema.Espacio(2.5), len(paradas) < 2, "surface"
+		paraElDedo(b)
+	}
 	botones := container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, anterior, siguiente)
 	// `flex-wrap justify-between gap-2`: juntos se separan hasta los extremos; si
 	// los botones bajan, su fila empieza a la izquierda. El título también envuelve.
@@ -300,43 +305,43 @@ func (d *dialogoComparar) navegacionVisual(ancho float32, paradas []parada) fyne
 	if rotulo.MinSize().Width+tema.Espacio(2)+botones.MinSize().Width > ancho {
 		derecha = 2
 	}
-	cab := ui.AlAnchoFluido(ancho, container.New(ui.FilaAuto{
+	partes := []fyne.CanvasObject{ui.AlAnchoFluido(ancho, container.New(ui.FilaAuto{
 		Hueco: tema.Espacio(2), Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(2),
-	}, rotulo, botones))
-
-	partes := []fyne.CanvasObject{cab}
+	}, rotulo, botones))}
 	switch {
-	case pag == nil || pag.cargando:
-		partes = append(partes, ui.NuevoParrafo(a.t("pdf.page.loading"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho))
+	case pag == nil:
+	case pag.cargando:
+		partes = append(partes, ui.NuevoParrafo(p.t("pdf.page.loading"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho))
 	case pag.fallo:
-		partes = append(partes, ui.NuevoParrafo(a.t("pdf.dialog.comparar.error"), tema.TextoXS, ui.Normal, "danger-text", v).A(ancho))
+		partes = append(partes, ui.NuevoParrafo(p.t("pdf.compare.failed"), tema.TextoXS, ui.Normal, "danger-text", v).A(ancho))
 	case pag.img != nil:
-		partes = append(partes, d.vistaDePagina(ancho, pag, actual))
+		partes = append(partes, e.vistaDePagina(ancho, pag, actual))
 	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)
 }
 
+func (e *modoVisual) ir(parada int) {
+	e.parada = parada
+	if ps := paradasDe(e.res.Paginas); parada < len(ps) {
+		e.cargarPagina(ps[parada].cual)
+	}
+	e.v.rehacer()
+}
+
 // vistaDePagina es la imagen con sus cajas, los avisos de tamaño y la leyenda.
-func (d *dialogoComparar) vistaDePagina(ancho float32, pag *paginaVisual, actual parada) fyne.CanvasObject {
-	a := d.a
+func (e *modoVisual) vistaDePagina(ancho float32, pag *paginaVisual, actual parada) fyne.CanvasObject {
+	p := e.v.p
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	var partes []fyne.CanvasObject
 	if pag.dif.TamanosDistintos {
-		partes = append(partes, avisoAmbar(a.t("pdf.dialog.comparar.visual.sizes"), ancho))
+		partes = append(partes, avisoAmbar(p.t("pdf.dialog.comparar.visual.sizes"), ancho))
 	}
 	if pag.dif.Escala < 0.5 {
-		partes = append(partes, avisoAmbar(a.t("pdf.dialog.comparar.visual.baja"), ancho))
+		partes = append(partes, avisoAmbar(p.t("pdf.dialog.comparar.visual.baja"), ancho))
 	}
-	vista := nuevaVistaDiferencias(pag.img, pag.dif, actual.region, ancho, func(i int) {
-		e := d.visual()
-		for j, q := range paradasDe(e.res.Paginas) {
-			if q.pagina == pag.dif.Pagina && q.region == i {
-				e.parada = j
-			}
-		}
-		a.rehacer()
-	})
-	partes = append(partes, vista)
+	partes = append(partes, nuevaVistaDiferencias(pag.img, pag.dif, actual.region, ancho, func(i int) {
+		e.ir(slices.Index(paradasDe(e.res.Paginas), parada{actual.cual, i}))
+	}))
 	cuadro := func(tinta string) fyne.CanvasObject {
 		r := canvas.NewRectangle(tema.Color(tinta, v))
 		r.CornerRadius = tema.RadioSM
@@ -345,113 +350,66 @@ func (d *dialogoComparar) vistaDePagina(ancho float32, pag *paginaVisual, actual
 	}
 	leyenda := container.New(ui.Fila{Hueco: tema.Espacio(4)},
 		container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, cuadro("danger-bg"),
-			ui.NuevoRotulo(a.t("pdf.dialog.comparar.visual.leyenda.a"), tema.Texto2XS, ui.Normal, "text-muted")),
+			ui.NuevoRotulo(p.t("pdf.dialog.comparar.visual.leyenda.a"), tema.Texto2XS, ui.Normal, "text-muted")),
 		container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, cuadro("success-bg"),
-			ui.NuevoRotulo(a.t("pdf.dialog.comparar.visual.leyenda.b"), tema.Texto2XS, ui.Normal, "text-muted")))
-	partes = append(partes, leyenda)
-	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)
+			ui.NuevoRotulo(p.t("pdf.dialog.comparar.visual.leyenda.b"), tema.Texto2XS, ui.Normal, "text-muted")))
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, append(partes, leyenda)...)
 }
 
-// visual da el estado del modo visual, creándolo la primera vez.
-func (d *dialogoComparar) visual() *estadoVisual {
-	if d.v == nil {
-		d.v = &estadoVisual{sens: sensibilidadPorDefecto, paginas: map[int]*paginaVisual{}}
-	}
-	return d.v
-}
-
-// compararVisual pide la comparación; lo que falle se dice con una sola frase.
-func (d *dialogoComparar) compararVisual() {
-	p, e := d.a.p, d.visual()
-	otra := d.otro.Texto()
-	if e.trabajando || p.doc == nil || (d.otro != nil && !d.otro.Requerida()) || otra == "" {
-		return
-	}
+// comparar pide la comparación, sin esperar a la que haya en marcha.
+func (e *modoVisual) comparar() {
 	e.vuelta++
-	mia := e.vuelta
-	e.trabajando, e.fallo, e.res, e.parada = true, false, nil, 0
-	e.paginas = map[int]*paginaVisual{}
-	d.a.rehacer()
-	doc, tol := p.doc, e.tolerancia()
+	mia, v, tol := e.vuelta, e.v, e.tolerancia()
+	e.fallo, e.res, e.parada, e.paginas = false, nil, 0, map[int]*paginaVisual{}
+	parejas, alReves := parejasDe(v.k.Filas), v.alReves
 	go func() {
-		ctx, parar := context.WithTimeout(p.ctx, plazo)
+		ctx, parar := context.WithTimeout(v.ctx, plazo)
 		defer parar()
-		otro, err := doc.TraerOtro(ctx, otra)
-		var r ComparacionVisual
-		if err == nil {
-			r, err = doc.CompararVisual(ctx, otro, tol)
-		}
+		r, err := v.x.visual(ctx, parejas, tol, alReves)
 		fyne.Do(func() {
-			defer p.avisarRed()
-			if mia != e.vuelta {
+			defer v.p.avisarRed()
+			if mia != e.vuelta || v.cerrada {
 				return
 			}
-			e.trabajando = false
-			if err != nil {
-				e.fallo = true
-			} else {
-				e.res, e.otro, e.rutaOtro = &r, &otro, otra
-				if ps := paradasDe(r.Paginas); len(ps) > 0 {
-					d.cargarPagina(ps[0].pagina)
-				}
+			if e.fallo = err != nil; !e.fallo {
+				e.res = &r
+				e.ir(0)
+				return
 			}
-			d.a.rehacer()
+			v.rehacer()
 		})
 	}()
 }
 
 // cargarPagina pide la imagen de una página si no se tiene ya.
-func (d *dialogoComparar) cargarPagina(n int) {
-	p, e := d.a.p, d.visual()
-	if e.paginas[n] != nil || e.otro == nil || p.doc == nil || e.res == nil {
-		return
-	}
+func (e *modoVisual) cargarPagina(cual int) {
+	v, x := e.v, e.res.Paginas[cual]
 	// Una página que solo está en un documento, o que no se pudo comparar, no tiene imagen
 	// que pedir: el aviso de arriba ya lo dice todo.
-	for _, r := range e.res.Paginas {
-		if r.Pagina == n && claveAvisoVisual(r) != "" {
-			return
-		}
+	if e.paginas[cual] != nil || claveAvisoVisual(x) != "" {
+		return
 	}
-	e.paginas[n] = &paginaVisual{cargando: true}
-	mia, doc, otro, tol := e.vuelta, p.doc, *e.otro, e.tolerancia()
+	e.paginas[cual] = &paginaVisual{cargando: true}
+	mia, tol, alReves := e.vuelta, e.tolerancia(), v.alReves
+	pareja := strconv.Itoa(x.Pagina) + "-" + strconv.Itoa(x.PaginaB)
 	go func() {
-		ctx, parar := context.WithTimeout(p.ctx, plazo)
+		ctx, parar := context.WithTimeout(v.ctx, plazo)
 		defer parar()
-		dif, err := doc.CompararVisualPagina(ctx, otro, n, tol)
+		dif, err := v.x.visualDePagina(ctx, pareja, tol, alReves)
 		var img image.Image
 		if err == nil && len(dif.Imagen) > 0 {
-			img, _ = png.Decode(bytes.NewReader(dif.Imagen))
+			img, err = png.Decode(bytes.NewReader(dif.Imagen))
 		}
 		fyne.Do(func() {
-			defer p.avisarRed()
-			if mia != e.vuelta {
+			defer v.p.avisarRed()
+			if mia != e.vuelta || v.cerrada {
 				return
 			}
-			pg := &paginaVisual{dif: dif, img: img, fallo: err != nil}
 			dif.Imagen = nil // ya está decodificada
-			pg.dif = dif
-			e.paginas[n] = pg
-			d.a.rehacer()
+			e.paginas[cual] = &paginaVisual{dif: dif, img: img, fallo: err != nil}
+			v.rehacer()
 		})
 	}()
-}
-
-// entrada crea, si hace falta, el campo de la ruta del otro documento (compartido por los
-// dos modos: cambiar de pestaña no lo borra) y fija su Intro.
-func (d *dialogoComparar) entrada(alIntro func()) {
-	if d.otro == nil {
-		c := campoDialogo()
-		d.otro = ui.NuevaEntrada("/Documentos/contrato-v2.pdf").ConPropia(c)
-		d.otro.Radio = tema.RadioMD
-	}
-	d.otro.AlTeclear = func(k *fyne.KeyEvent) bool {
-		if k.Name == fyne.KeyReturn || k.Name == fyne.KeyEnter {
-			alIntro()
-			return true
-		}
-		return false
-	}
 }
 
 // --- La imagen con sus cajas ---------------------------------------------------

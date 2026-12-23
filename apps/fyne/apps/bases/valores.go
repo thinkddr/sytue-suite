@@ -157,6 +157,60 @@ func etiquetaDeRegistro(campos []api.BasesField, r api.BasesRecord) string {
 	return r.ID[:min(len(r.ID), 8)]
 }
 
+// datosDeNombre son los valores con los que se crea un registro llamado `nombre`: en el
+// primer campo que da nombre a un registro (etiquetaDeRegistro) y lo admite. `ok` falso: la
+// tabla no tiene ninguno.
+func datosDeNombre(campos []api.BasesField, nombre string) (datos map[string]any, ok bool) {
+	nombre = strings.TrimSpace(nombre)
+	if nombre == "" {
+		return nil, false
+	}
+	for _, c := range campos {
+		if c.Kind == api.BasesKindLink || c.Kind == api.BasesKindCheckbox || c.Kind == api.BasesKindAttachment {
+			continue
+		}
+		if v, vale := valorDeTexto(c, nombre); vale && v != nil {
+			return map[string]any{c.ID: v}, true
+		}
+	}
+	return nil, false
+}
+
+// nombresDeEnlace son los nombres de los registros enlazados desde un campo; uno sin
+// cargar, el principio de su id.
+func nombresDeEnlace(r api.BasesRecord, campo api.BasesField, etiquetas map[string]map[string]string) []string {
+	out := make([]string, len(r.Links[campo.ID]))
+	for i, id := range r.Links[campo.ID] {
+		if e, ok := etiquetas[campo.LinkTableID][id]; ok {
+			out[i] = e
+		} else {
+			out[i] = id[:min(len(id), 8)]
+		}
+	}
+	return out
+}
+
+// nombresDeAdjuntos son los nombres de los ficheros de una celda.
+func nombresDeAdjuntos(r api.BasesRecord, campo api.BasesField) []string {
+	out := make([]string, len(r.Attachments[campo.ID]))
+	for i, a := range r.Attachments[campo.ID] {
+		out[i] = a.Name
+	}
+	return out
+}
+
+// textoDeCelda es un campo de un registro como se lee: en una celda, en la ficha o en una
+// tarjeta del tablero o de la galería.
+func textoDeCelda(r api.BasesRecord, campo api.BasesField, etiquetas map[string]map[string]string, idioma i18n.Locale) string {
+	switch campo.Kind {
+	case api.BasesKindAttachment:
+		return strings.Join(nombresDeAdjuntos(r, campo), ", ")
+	case api.BasesKindLink:
+		return strings.Join(nombresDeEnlace(r, campo, etiquetas), ", ")
+	}
+	return textoVisible(campo, r.Data[campo.ID], idioma)
+}
+
 // cadenasDe son los valores de una celda de selección múltiple, o nada.
 func cadenasDe(valor any) []string {
 	if ya, ok := valor.([]string); ok { // armado aquí y no llegado en JSON

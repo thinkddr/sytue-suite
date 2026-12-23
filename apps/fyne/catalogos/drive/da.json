@@ -44,11 +44,21 @@
   "cloud.googleNote": "Med Google Drive ser Sytue kun det, du uploader eller opretter herfra.",
   "cloud.tooLarge": "Filer over 100 MB kan endnu ikke overføres herfra.",
   "details.action": "Detaljer",
+  "details.checksum": "SHA-256-fingeraftryk",
   "details.close": "Luk",
+  "details.contents": "Indhold",
   "details.created": "Oprettet",
   "details.file": "Fil",
   "details.fileOfType": "{ext}-fil",
+  "details.files": {
+    "one": "1 fil",
+    "other": "{count} filer"
+  },
   "details.folder": "Mappe",
+  "details.folders": {
+    "one": "1 mappe",
+    "other": "{count} mapper"
+  },
   "details.groups": "Grupper med adgang",
   "details.label": "Klassificering",
   "details.labelBlocks": "{name} (ingen offentlige links)",
@@ -115,6 +125,11 @@
     "one": "Flyt 1 element",
     "other": "Flyt {count} elementer"
   },
+  "files.batch.notDone": {
+    "one": "1 element kunne ikke ændres.",
+    "other": "{count} elementer kunne ikke ændres."
+  },
+  "files.batch.progress": "{done} af {total}",
   "files.batch.restorePartial": {
     "one": "1 element kunne ikke gendannes og ligger stadig i papirkurven.",
     "other": "{count} elementer kunne ikke gendannes og ligger stadig i papirkurven."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "1 element er gendannet.",
     "other": "{count} elementer er gendannet."
+  },
+  "files.batch.stopped": {
+    "one": "Stoppet halvvejs: 1 element forbliver, som det var.",
+    "other": "Stoppet halvvejs: {count} elementer forbliver, som de var."
   },
   "files.batch.trashBody": {
     "one": "1 element sendes til papirkurven. Du kan gendanne det derfra.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Ændret",
   "files.col.name": "Navn",
   "files.col.size": "Størrelse",
+  "files.copy.canceled": "Kopiering annulleret.",
   "files.copy.done": "Der er oprettet en kopi af “{name}”.",
   "files.copy.failed": "Kopien kunne ikke oprettes.",
+  "files.copy.name": "Kopi af {name}",
   "files.copy.noSpace": "Der er ikke plads nok til kopien.",
+  "files.copy.progress": "Kopierer {current}/{total}: {name}",
+  "files.copy.tooLarge": "Det er for stort til at kopiere i browseren.",
   "files.create": "Opret",
   "files.delete.done": "“{name}” er flyttet til papirkurven.",
   "files.delete.failed": "Det kunne ikke flyttes til papirkurven.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Du finder det under “Dokumenter” i sidepanelet.",
   "files.doc.failed": "Dokumentet kunne ikke oprettes.",
   "files.dropHere": "Slip for at uploade her",
+  "files.duplicates.body": "Filer med samme indhold. De overflødige er valgt, og der bliver altid én af hver tilbage. Intet flyttes, før du sender det til papirkurven.",
+  "files.duplicates.empty": "Ingen dubletter",
+  "files.duplicates.group": {
+    "one": "1 kopi på {size}",
+    "other": "{count} kopier på {size}"
+  },
+  "files.duplicates.savings": "Det ville frigøre {size}.",
+  "files.duplicates.trash": {
+    "one": "Send 1 til papirkurven",
+    "other": "Send {count} til papirkurven"
+  },
   "files.empty.body": "Upload dine filer, eller opret en mappe for at begynde at organisere dit drev.",
   "files.empty.cta": "Upload filer",
   "files.empty.title": "Denne mappe er tom",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Log ind igen for at fortsætte med dine filer.",
   "files.error.sessionCta": "Log ind igen",
   "files.error.sessionTitle": "Din session er udløbet",
+  "files.exportCsv.failed": "Listen kunne ikke eksporteres.",
+  "files.favorite.added": {
+    "one": "1 element er føjet til favoritter.",
+    "other": "{count} elementer er føjet til favoritter."
+  },
   "files.favorite.failed": "Favoritterne kunne ikke opdateres.",
+  "files.favorite.removed": {
+    "one": "1 element er fjernet fra favoritter.",
+    "other": "{count} elementer er fjernet fra favoritter."
+  },
   "files.folder": "Mappe",
   "files.list.aria": "Filer og mapper",
   "files.loadMore": "Indlæs flere",
   "files.loadMoreFailed": "Flere filer kunne ikke indlæses.",
   "files.loading": "Indlæser filer…",
   "files.loadingMore": "Indlæser flere…",
+  "files.menu.duplicates": "Find dubletter",
+  "files.menu.exportCsv": "Eksportér denne liste (CSV)",
+  "files.menu.space": "Hvad fylder mest",
   "files.move.done": {
     "one": "1 element er flyttet.",
     "other": "{count} elementer er flyttet."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Ny mappe",
   "files.open": "Åbn {name}",
   "files.openFolder": "Åbn mappen {name}",
+  "files.paste.capture": "Skærmbillede {date}",
+  "files.paste.empty": "Der er ingen kopieret tekst at indsætte.",
+  "files.paste.text": "Indsæt tekst som fil",
+  "files.pin": "Fastgør i menuen",
   "files.refresh": "Opdater",
   "files.rename.conflict": "Der findes allerede et element med navnet “{name}” i denne mappe.",
   "files.rename.cta": "Omdøb",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Omdøb fil",
   "files.rename.folderTitle": "Omdøb mappe",
   "files.rename.label": "Nyt navn",
+  "files.renameMany.blocked": "Ret de markerede navne for at omdøbe.",
+  "files.renameMany.done": {
+    "one": "1 element er omdøbt.",
+    "other": "{count} elementer er omdøbt."
+  },
+  "files.renameMany.find": "Find",
+  "files.renameMany.from": "Begynd ved",
+  "files.renameMany.invalid": "Ugyldigt navn",
+  "files.renameMany.mode": "Hvad der skal ske med navnene",
+  "files.renameMany.number": "Nummerér",
+  "files.renameMany.prefix": "Tilføj foran",
+  "files.renameMany.preview": "Nye navne",
+  "files.renameMany.replace": "Erstat",
+  "files.renameMany.same": "Ingen ændring",
+  "files.renameMany.taken": "Et andet element har allerede det navn",
+  "files.renameMany.text": "Tekst",
+  "files.renameMany.title": {
+    "one": "Omdøb 1 element",
+    "other": "Omdøb {count} elementer"
+  },
+  "files.renameMany.with": "Erstat med",
+  "files.repeated.all": {
+    "one": "Gør det samme med den anden",
+    "other": "Gør det samme med de andre {count}"
+  },
+  "files.repeated.body": "Mappen har allerede en fil med det navn. Som ny version bliver den forrige i historikken.",
+  "files.repeated.both": "Behold begge",
+  "files.repeated.existing": "Findes allerede: {info}",
+  "files.repeated.incoming": "Du uploader: {info}",
+  "files.repeated.skip": "Upload ikke",
+  "files.repeated.title": "“{name}” findes allerede",
+  "files.repeated.version": "Upload som ny version",
   "files.retry": "Prøv igen",
   "files.search": "Søg i Drive",
   "files.search.clear": "Ryd søgningen",
+  "files.search.clearFilters": "Ryd filtre",
+  "files.search.date": "Dato",
+  "files.search.date.any": "Enhver dato",
+  "files.search.date.month": "Seneste 30 dage",
+  "files.search.date.week": "Seneste 7 dage",
+  "files.search.date.year": "I år",
   "files.search.emptyBody": "Søgningen kigger på navnet i hele dit drev, ikke kun i denne mappe.",
   "files.search.emptyTitle": "Ingen fil matcher “{query}”",
   "files.search.errorTitle": "Søgningen kunne ikke gennemføres",
+  "files.search.filteredEmpty": "Intet passer til disse filtre",
+  "files.search.here": "Kun i denne mappe",
+  "files.search.size.any": "Enhver størrelse",
+  "files.search.size.large": "Over 100 MB",
+  "files.search.size.medium": "1 til 100 MB",
+  "files.search.size.small": "Under 1 MB",
   "files.searchAria": "Søg efter filer i Sytue Drive efter navn",
   "files.select": "Vælg {name}",
   "files.selectAll": "Vælg alle",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Download",
   "files.selection.move": "Flyt",
+  "files.selection.newFolder": "Ny mappe med det valgte",
+  "files.selection.newFolderDone": {
+    "one": "1 element er flyttet til “{name}”.",
+    "other": "{count} elementer er flyttet til “{name}”."
+  },
   "files.selection.region": "Handlinger for markeringen",
   "files.selection.trash": "Papirkurv",
   "files.sort.asc": "Stigende",
   "files.sort.by": "Sortér efter {column}",
   "files.sort.desc": "Faldende",
   "files.sort.label": "Sortér",
+  "files.space.byType": "Efter type",
+  "files.space.empty": "Ingen filer endnu",
+  "files.space.failed": "Dine filer kunne ikke gennemgås.",
+  "files.space.largest": "Største filer",
+  "files.space.loading": "Dine filer gennemgås…",
+  "files.space.total": "{size} i alt",
   "files.star.add": "Føj “{name}” til favoritter",
   "files.star.remove": "Fjern “{name}” fra favoritter",
   "files.thumbnailAlt": "Miniature af {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Billeder",
   "files.type.label": "Filtrér efter type",
   "files.type.media": "Video og lyd",
+  "files.type.other": "Andet",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "Ændringen blev fortrudt.",
+    "other": "{count} ændringer blev fortrudt."
+  },
+  "files.undo.partial": {
+    "one": "1 element forbliver, som det er: det er ændret senere, eller dets plads er optaget.",
+    "other": "{count} elementer forbliver, som de er: de er ændret senere, eller deres plads er optaget."
+  },
+  "files.unpin": "Frigør fra menuen",
   "files.upload": "Upload",
+  "files.upload.canceled": {
+    "one": "Upload annulleret. 1 fil blev uploadet.",
+    "other": "Upload annulleret. {count} filer blev uploadet."
+  },
   "files.upload.done": {
     "one": "1 fil uploadet.",
     "other": "{count} filer uploadet."
@@ -269,6 +388,7 @@
   "nav.favorites": "Stjernemarkeret",
   "nav.locations": "Placeringer",
   "nav.myDrive": "Mit drev",
+  "nav.pinned": "Fastgjorte",
   "nav.recent": "Seneste",
   "nav.sharedWithMe": "Delt med mig",
   "nav.teamDrives": "Teamdrev",
@@ -356,15 +476,25 @@
   "pdf.working": "Organiserer…",
   "preview.close": "Luk",
   "preview.failed": "Forhåndsvisningen kunne ikke indlæses.",
+  "preview.fit": "Tilpas til vinduet",
+  "preview.formatted": "Formateret",
   "preview.loading": "Indlæser forhåndsvisning…",
   "preview.next": "Næste",
   "preview.pdf.encrypted": "Denne PDF kræver en adgangskode for at blive åbnet.",
   "preview.pdf.more": "De første sider vises.",
   "preview.pdf.open": "Åbn i Sytue PDF",
   "preview.pdf.page": "Side {n} af {name}",
+  "preview.plain": "Tekst",
   "preview.position": "{current} af {total}",
   "preview.prev": "Forrige",
+  "preview.rotate": "Rotér",
+  "preview.slideshow": "Diasshow",
+  "preview.slideshowStop": "Stop diasshowet",
+  "preview.tableCut": "Kun begyndelsen af tabellen vises.",
+  "preview.tooLarge": "Det er for stort til at vise her. Download det for at åbne det.",
   "preview.unsupported": "Der er ingen forhåndsvisning af denne filtype.",
+  "preview.zoomIn": "Zoom ind",
+  "preview.zoomOut": "Zoom ud",
   "purge.days": {
     "one": "Slettes permanent om 1 dag ({date})",
     "other": "Slettes permanent om {count} dage ({date})"
@@ -649,6 +779,21 @@
     "other": "{count} filer uploadet."
   },
   "team.upload.partial": "{uploaded} af {count} uploadet.",
+  "text.conflict": "Filen blev ændret, mens du redigerede den. Intet er overskrevet: gem din tekst som en kopi, eller luk den for at se den nye.",
+  "text.content": "Indhold",
+  "text.defaultName": "Uden titel.txt",
+  "text.discard": "Kassér",
+  "text.discardBody": "Det, du har skrevet, er ikke gemt og går tabt.",
+  "text.discardTitle": "Kassér ændringerne?",
+  "text.edit": "Redigér",
+  "text.failed": "Det kunne ikke gemmes. Det, du har skrevet, er her stadig.",
+  "text.keep": "Fortsæt med at redigere",
+  "text.name": "Filnavn",
+  "text.new": "Ny tekstfil",
+  "text.openFailed": "Filen kunne ikke åbnes til redigering.",
+  "text.save": "Gem",
+  "text.saveCopy": "Gem som kopi",
+  "text.saved": "“{name}” er gemt.",
   "trash.emptiedAll": "Papirkurven er tømt.",
   "trash.emptyAll": "Tøm papirkurven",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "Der findes allerede et element med navnet “{name}” i dets mappe.",
   "trash.restoreFailed": "Det kunne ikke gendannes.",
   "trash.restored": "“{name}” er gendannet.",
+  "trash.search": "Søg i papirkurven",
   "trash.subtitle": "Det, du sletter, bliver her, så du kan få det tilbage.",
   "trash.title": "Papirkurv",
   "versions.cancel": "Annuller",
   "versions.close": "Luk",
+  "versions.compare": "Sammenlign",
+  "versions.compareAria": "Sammenlign version {version} med den aktuelle",
+  "versions.compareBack": "Tilbage til versionerne",
+  "versions.compareFailed": "Versionerne kunne ikke sammenlignes.",
+  "versions.compareSame": "Teksten er den samme i begge.",
+  "versions.compareTitle": "Fra version {version} til den aktuelle",
   "versions.confirm": "“{name}” får indholdet fra version {version}.",
   "versions.confirmCta": "Gendan denne version",
   "versions.confirmDated": "“{name}” får indholdet fra version {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "Der er kun én version",
   "versions.helpBody": "Hver gang nogen uploader nyt indhold over denne fil, bliver den tidligere kopi her. Alle gemmes, og ingen udløber: de forsvinder kun, hvis du sletter filen permanent fra papirkurven.",
   "versions.helpTitle": "Hvad denne historik gemmer",
+  "versions.lineAdded": "Tilføjet",
+  "versions.lineRemoved": "Fjernet",
   "versions.loadError": "Historikken kunne ikke indlæses.",
   "versions.loadMore": "Indlæs flere",
   "versions.loadMoreError": "Flere versioner kunne ikke indlæses.",
@@ -702,5 +856,18 @@
   "versions.restored": "“{name}” har igen indholdet fra version {version}.",
   "versions.retry": "Prøv igen",
   "versions.title": "Versionshistorik — {name}",
-  "versions.version": "Version {version}"
+  "versions.version": "Version {version}",
+  "zip.count": {
+    "one": "1 fil indeni",
+    "other": "{count} filer indeni"
+  },
+  "zip.empty": "Denne ZIP er tom",
+  "zip.encrypted": "Beskyttet med adgangskode",
+  "zip.extractAll": "Udpak alt",
+  "zip.failed": "Denne ZIP kan ikke læses.",
+  "zip.skipped": {
+    "one": "1 fil kunne ikke udpakkes.",
+    "other": "{count} filer kunne ikke udpakkes."
+  },
+  "zip.tooLarge": "Indholdet er for stort til at udpakke her."
 }

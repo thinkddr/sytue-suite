@@ -6,7 +6,8 @@
  *
  * - con la verificación apagada sale el aviso con «Turn on», que lleva a #seguridad,
  *   y esa ancla existe en la página;
- * - con todo en orden, una sola línea positiva;
+ * - con todo en orden lo dice, con «5 of 5» y la lista de lo que se ha mirado;
+ * - lo que no se ha podido leer no cuenta como bien: se dice y se puede reintentar;
  * - sin forma de volver a entrar si se olvida la contraseña, la tarjeta «Acceso y
  *   recuperación» lo dice también, con el botón de añadir una clave de acceso; con
  *   una passkey, no;
@@ -37,6 +38,8 @@ const t = traductor('en');
 let pedidas: string[] = [];
 let me: Record<string, unknown> = {};
 let passkeys: unknown[] = [];
+let sesiones: unknown[] = [];
+let caidas: string[] = [];
 
 beforeEach(() => {
   pedidas = [];
@@ -46,11 +49,11 @@ beforeEach(() => {
     const cuerpos: Record<string, unknown> = {
       'GET /api/me': me,
       'GET /api/passkeys': { credentials: passkeys },
-      'GET /api/sessions': { sessions: [] },
+      'GET /api/sessions': { sessions: sesiones },
       'GET /api/devices': { devices: [] },
       'GET /api/app-passwords': { app_passwords: [] },
     };
-    const cuerpo = cuerpos[clave];
+    const cuerpo = caidas.includes(clave) ? undefined : cuerpos[clave];
     return new Response(JSON.stringify(cuerpo ?? {}), {
       status: cuerpo === undefined ? 404 : 200,
       headers: { 'content-type': 'application/json' },
@@ -63,6 +66,8 @@ afterEach(() => {
   document.body.innerHTML = '';
   globalThis.fetch = fetchOriginal;
   passkeys = [];
+  sesiones = [];
+  caidas = [];
   olvidarLecturas();
 });
 
@@ -109,16 +114,51 @@ describe('revisión de seguridad', () => {
     expect(enlace.textContent?.trim()).toBe(en['checkup.turn_on']);
     expect(enlace.getAttribute('href')).toBe('#seguridad');
     expect(document.getElementById('seguridad')).not.toBeNull();
-    // Lo que está bien no se lista: solo el aviso.
+    // Un aviso, y lo que está bien aparte, en pequeño.
     expect(revision()!.querySelectorAll('li[data-revision]').length).toBe(1);
+    expect(revision()!.querySelectorAll('[data-revision="correctos"] li').length).toBe(4);
+    expect(revision()!.textContent).toContain('Correct: 4 of 5');
+    expect(revision()!.querySelector('[data-revision="ok"]')).toBeNull();
   });
 
-  test('todo en orden: una sola línea positiva', async () => {
+  test('todo en orden: lo dice, y enseña lo que ha mirado', async () => {
     me = { mfa_enabled: true, recoverable_without_signin: true };
     await montarPagina();
     await esperar(() => revision()?.querySelector('[data-revision="ok"]') != null);
     expect(revision()!.textContent).toContain(en['checkup.all_good']);
-    expect(revision()!.querySelectorAll('li').length).toBe(0);
+    expect(revision()!.textContent).toContain('Correct: 5 of 5');
+    expect(revision()!.querySelectorAll('li[data-revision]').length).toBe(0);
+    expect(revision()!.querySelectorAll('[data-revision="correctos"] li').length).toBe(5);
+  });
+
+  test('lo que no ha llegado no cuenta como bien, y reintentar lo mira', async () => {
+    me = { mfa_enabled: true, recoverable_without_signin: true };
+    caidas = ['GET /api/sessions'];
+    await montarPagina();
+    const sin = (): Element | null =>
+      revision()?.querySelector('[data-revision="sin-comprobar"]') ?? null;
+    await esperar(() => sin() !== null);
+    expect(sin()!.textContent).toContain(en['sessions.title']);
+    expect(revision()!.textContent).toContain('Correct: 4 of 5');
+    expect(revision()!.textContent).not.toContain(en['checkup.all_good']);
+    expect(revision()!.textContent).not.toContain(en['checkup.ok.sesiones']);
+    caidas = [];
+    await act(async () => sin()!.querySelector('button')!.click());
+    await esperar(() => revision()!.querySelector('[data-revision="ok"]') !== null);
+  });
+
+  test('la sesión de este navegador no cuenta como de otro equipo', async () => {
+    me = { mfa_enabled: true, recoverable_without_signin: true };
+    const sesion = (id: string, ua: string) => ({ id, user_agent: ua, device: id, auth_time: '' });
+    sesiones = [sesion('esta', navigator.userAgent)];
+    await montarPagina();
+    await esperar(() => revision()?.querySelector('[data-revision="ok"]') != null);
+    await act(async () => render(null, document.body));
+    olvidarLecturas();
+    sesiones = [sesion('esta', navigator.userAgent), sesion('otra', 'UA2')];
+    await montarPagina();
+    await esperar(() => revision()?.querySelector('[data-revision="sesiones"]') != null);
+    expect(revision()!.textContent).toContain('Sessions open on other devices: 1');
   });
 
   // VISTO EN ROJO (2026-12-07): con la tarjeta de antes no hay `[data-aviso]` y la

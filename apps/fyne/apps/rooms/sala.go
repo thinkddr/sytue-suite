@@ -156,9 +156,11 @@ type Sala struct {
 	// enlace de un mensaje (ADR 0056), como `orgActual` en la web. Lo pone el `main`
 	// con `s.Sesion.Organizacion`; nil es «no la sé», y el enlace sale sin org.
 	Org func() string
-	// AlPonerPresencia publica la presencia en el Hub (la sesión transversal); corre
-	// fuera del hilo de la interfaz.
-	AlPonerPresencia func(ctx context.Context, e api.EstadoPresencia, texto string)
+	// AlPonerPresencia publica la presencia en el Hub (la sesión transversal) con el
+	// mensaje que hubiera, y AlPonerEstado, con otro y cuándo se quita solo; corren fuera
+	// del hilo de la interfaz.
+	AlPonerPresencia func(ctx context.Context, e api.EstadoPresencia) error
+	AlPonerEstado    func(ctx context.Context, e api.EstadoPresencia, texto string, caduca time.Time) error
 	// Ahora es el reloj de la caducidad del estado; los guardianes lo congelan.
 	Ahora func() time.Time
 	// Copiar deja un texto en el portapapeles del sistema; los guardianes lo apuntan.
@@ -224,6 +226,26 @@ type Sala struct {
 	// hace falta.
 	PedirMicro func() error
 
+	// extras es lo que comparten las filas del canal y las del hilo; borrandose, los
+	// mensajes que esperan su «Deshacer»; recordatorios y respuestas, lo guardado en este
+	// dispositivo. Ver extrasfila.go, borradopendiente.go, recordar.go y respuestas.go.
+	extras             *ExtrasFila
+	borrandose         *BorradosPendientes
+	recordatorios      []Recordatorio
+	pararRecordatorios func()
+	respuestas         []Respuesta
+	// voz es la grabación en curso (grabadora.go); sonando, lo que se escucha, con lo que
+	// lo para. medidor es el del micrófono de la llamada (llamadavoz.go).
+	voz          *grabadora
+	sonando      string
+	cerrarSonido func()
+	finSonido    func()
+	medidor      medidorMicro
+	// GuardarEnMiDrive cifra un fichero ya descifrado aquí y lo sube al Drive de la bóveda.
+	// `motivo` es la clave del texto que dice por qué no se pudo, si se sabe. nil, lo copia
+	// el servicio, que es lo que hace la edición local.
+	GuardarEnMiDrive func(ctx context.Context, nombre, tipo string, datos []byte) (motivo string, err error)
+
 	ctx     context.Context
 	equipo  string
 	canales []api.RoomsChannel
@@ -265,6 +287,8 @@ type Sala struct {
 	bloqueados []api.RoomsBlock
 	// denunciasPendientes: llegó el enlace de la cola antes de arrancar.
 	denunciasPendientes bool
+	// crearPendiente: llegó la orden de «Nuevo canal» antes de arrancar.
+	crearPendiente bool
 	// invitacionesPorEnlace: el aviso de una invitación pide la lista, no el aviso que
 	// lleva a ella (COM-15).
 	invitacionesPorEnlace bool
@@ -335,11 +359,10 @@ type Sala struct {
 	seguir     map[string]bool
 	pararBusca func()
 	// conmutador y crearCanal son los últimos diálogos abiertos (para los guardianes).
-	pararCaducidad func()
-	bloqueEstado   *BloqueEstado
-	conmutador     *Conmutador
-	crearCanal     *CrearCanal
-	explorar       *Explorar
+	bloqueEstado *ui.BloqueEstado
+	conmutador   *Conmutador
+	crearCanal   *CrearCanal
+	explorar     *Explorar
 	// noLeidos es el último total dicho a AlCambiarNoLeidos; -1, aún ninguno.
 	noLeidos int
 	// enFondo dice que la app no está en primer plano; noVistos, los ids de los
@@ -426,7 +449,15 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 	if a := fyne.CurrentApp(); a != nil {
 		sa.Abridor, sa.AbrirEnlace = a, func(u *url.URL) error { return api.AbrirFuera(a, u.String()) }
 	}
+	sa.borrandose = NuevosBorradosPendientes(func(d time.Duration, f func()) func() { return sa.Esperar(d, f) },
+		func(id string) { sa.Borrar(Mensaje{ID: id}) }, sa.repintarFilas)
+	sa.extras = &ExtrasFila{
+		AlCanal: sa.abrirCitado, AlElegir: sa.alternarElegido,
+		Borrandose: sa.borrandose.Espera, AlDeshacer: func(id string) { sa.borrandose.Deshacer(id) },
+	}
+	p.Canal.Historial.Extras = sa.extras
 	l := p.Lateral
+	l.AlSoloSinLeer = sa.SoloSinLeer
 	l.AlElegirCanal = sa.Elegir
 	l.AlReintentar = sa.cargarCanales
 	l.Refresco.Actualizar = sa.cargarCanales
@@ -440,7 +471,6 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 	l.AlNuevaCategoria = sa.NuevaCategoria
 	l.AlMenuCategoria = sa.MenuCategoria
 	p.Canal.Historial.AlReintentar = func() { sa.cargarMensajes(sa.abierto, 0) }
-	p.Canal.Historial.AlReaccionar = sa.Reaccionar
 	p.Canal.Historial.AlAbrirHilo = sa.AbrirHilo
 	p.Canal.Historial.AlAcusar = sa.Acusar
 	p.Canal.Historial.AlVotar = sa.Votar
@@ -461,6 +491,10 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 	p.Canal.Compositor.AlMas = sa.MenuMas
 	p.Canal.Historial.AlEmojis = func(m Mensaje, d fyne.CanvasObject) {
 		sa.AbrirEmojis(d, func(e string) { sa.Reaccionar(m, e) })
+	}
+	p.Canal.Historial.AlReaccionar = func(m Mensaje, e string) {
+		sa.anotarEmoji(e)
+		sa.Reaccionar(m, e)
 	}
 	p.Canal.Compositor.AlEmoji = func() {
 		c := sa.P.Canal.Compositor
@@ -543,6 +577,10 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 		sa.denunciasPendientes = false
 		sa.AbrirDenuncias()
 	}
+	if sa.crearPendiente {
+		sa.crearPendiente = false
+		sa.AbrirCrearCanal() //nolint:contextcheck // el contexto viaja en sa.ctx, como el de cargarCanales
+	}
 	if id := sa.reunionPendiente; id != "" {
 		sa.reunionPendiente = ""
 		sa.EntrarPorEnlace(id, sa.claves[id]) //nolint:contextcheck // el contexto viaja en sa.ctx, como el de cargarCanales
@@ -551,7 +589,13 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 
 // Parar cierra el tiempo real y los temporizadores. Es el `return () => …` del efecto.
 func (sa *Sala) Parar() {
+	sa.MandarBorrados()
 	sa.cancelarAdjuntos()
+	sa.pararSonido()
+	if sa.pararRecordatorios != nil {
+		sa.pararRecordatorios()
+		sa.pararRecordatorios = nil
+	}
 	if sa.pararCifrado != nil {
 		sa.pararCifrado()
 		sa.pararCifrado = nil
@@ -664,6 +708,7 @@ func (sa *Sala) cargarCanales() {
 		sa.mirarInvitaciones()
 		sa.escuchar()
 		sa.refrescarPresencia()
+		sa.vigilarRecordatorios() // ya se sabe de qué canal es cada uno
 		e := sa.enlace
 		sa.enlace = [2]string{}
 		if slices.ContainsFunc(sa.canales, func(c api.RoomsChannel) bool { return c.ID == e[0] }) {
@@ -728,6 +773,7 @@ func (sa *Sala) pintarCanales() {
 	for _, c := range sa.canales {
 		l.Canales = append(l.Canales, sa.canalDe(c))
 	}
+	sa.ponerSuyas()
 	sa.decirNoLeidos()
 }
 
@@ -761,6 +807,19 @@ func SumaNoVisto(enFondo bool, m api.RoomsMessage, yo string, c Canal) bool {
 func (sa *Sala) EnSegundoPlano() {
 	sa.enFondo = true
 	sa.pararSondeoLlamada()
+	if sa.llamada != nil {
+		sa.llamada.Callar() // «Mantener Espacio para hablar» no sigue con la ventana detrás
+	}
+	// En un teléfono, irse puede ser no volver: el sistema para la app cuando quiere. Y
+	// grabar con la app guardada sería grabar sin que se vea.
+	if ui.EsMovil() {
+		if sa.voz != nil {
+			sa.voz.terminar(false)
+		}
+		for _, id := range sa.borrandose.Sacar() {
+			sa.Borrar(Mensaje{ID: id})
+		}
+	}
 }
 
 // contarNoVisto suma al icono un mensaje del canal abierto si nadie lo está viendo.
@@ -905,6 +964,9 @@ func (sa *Sala) MenuFila(c Canal, disparador fyne.CanvasObject) {
 	// La conversación ABIERTA en un .txt, con lo cargado (ya descifrado aquí).
 	if c.ID == sa.abierto && len(sa.mensajes) > 0 {
 		es = append(es, ui.NuevoElementoMenu(t.T("channel.download", nil), iconos.Descargar, func() { sa.DescargarConversacion(c) }))
+	}
+	if c.ID == sa.abierto {
+		es = append(es, ui.NuevoElementoMenu(t.T("goDate.action", nil), iconos.Reloj, sa.AbrirIrAFecha))
 	}
 	es = append(es, ui.NuevoSeparadorMenu())
 	for n := AvisarTodo; n <= AvisarNada; n++ {
@@ -1338,6 +1400,7 @@ func (sa *Sala) abrir(c Canal) {
 	sa.P.Abrir(c)
 	sa.cargarFijados(c.ID)
 	if cambia {
+		sa.soltarSeleccion()
 		// Abrir el canal que está llamando es darse por enterado: ya lo cuenta su franja.
 		if c.ID == sa.entrante.CanalID {
 			sa.retirarEntrante()
@@ -1489,6 +1552,8 @@ func (sa *Sala) pintarMensajes() {
 		h.Estado = Vacio
 	}
 	h.Inicio = sa.inicioCanal()
+	sa.ponerVoz()
+	sa.pintarLote() // puede faltar algo de lo elegido: lo ha borrado otra persona
 }
 
 // inicioCanal es el `<InicioDelCanal>` que ChatApp pasa a MessageView: el canal abierto,
@@ -2037,9 +2102,15 @@ func (sa *Sala) AbrirHilo(m Mensaje) {
 		h.Compositor.AlCambiarTexto = func(s string) { sa.alTeclear(ambito{sa.canalHilo, sa.raizHilo}, s) }
 		h.Compositor.AlEmoji = func() { sa.AbrirEmojis(h.Compositor.BotonEmoji(), h.Compositor.Insertar) }
 		h.Compositor.Remotos = sa.P.Canal.Compositor.Remotos
+		h.Compositor.Suyas, h.Compositor.ConCtrl = sa.P.Canal.Compositor.Suyas, sa.P.Canal.Compositor.ConCtrl
+		h.Compositor.AlMas = func(d fyne.CanvasObject) { sa.mostrarMenuMas(sa.entradasDeEscribir(h.Compositor), d) }
+		h.Extras = sa.extras
 		h.Compositor.FormatoVisible = sa.P.Canal.Compositor.FormatoVisible
 		h.Compositor.AlFormato = sa.guardarFormato
-		h.AlReaccionar = sa.ReaccionarEnHilo
+		h.AlReaccionar = func(m Mensaje, e string) {
+			sa.anotarEmoji(e)
+			sa.ReaccionarEnHilo(m, e)
+		}
 		h.AlEmojis = func(m Mensaje, d fyne.CanvasObject) {
 			sa.AbrirEmojis(d, func(e string) { sa.ReaccionarEnHilo(m, e) })
 		}
@@ -2290,13 +2361,23 @@ func (sa *Sala) menuMensaje(m Mensaje, enHilo bool) []fyne.CanvasObject {
 		it.Glifo = dibujoRelleno(cuerpo, iconos.TallaSM, "text-muted", v)
 		return it
 	}
-	out := make([]fyne.CanvasObject, 0, 12)
+	icono := ui.NuevoElementoMenu
+	out := make([]fyne.CanvasObject, 0, 16)
 	out = append(out,
 		con(fijar, glifoChincheta, func() { sa.Fijar(m, !fijado) }),
 		con(guardar, glifoMarcador, func() { sa.Guardar(m, !guardado) }),
 	)
 	if !enHilo {
 		out = append(out, con(seguir, glifoHilos, func() { sa.AlternarSeguir(m.ID, m.Siguiendo) }))
+		// El de una persona bloqueada, plegado, no se cita: no se ha pedido verlo.
+		if !sa.plegado(m.Autor.ID, m.ID) {
+			out = append(out, icono(t.T("message.quote", nil), iconos.Cita, func() { sa.Citar(m) }))
+		}
+	}
+	if sa.recordado(m.ID) {
+		out = append(out, icono(t.T("remind.cancel", nil), iconos.Reloj, func() { sa.QuitarRecordatorio(m.ID) }))
+	} else {
+		out = append(out, icono(t.T("remind.action", nil), iconos.Reloj, func() { sa.PedirRecordar(canal, m.ID) }))
 	}
 	out = append(out,
 		con(t.T("message.copyText", nil), glifoCopiar, func() {
@@ -2311,7 +2392,8 @@ func (sa *Sala) menuMensaje(m Mensaje, enHilo bool) []fyne.CanvasObject {
 		con(t.T("message.forward", nil), glifoReenviar, func() { sa.AbrirReenviar(m) }),
 	)
 	if !enHilo {
-		out = append(out, con(t.T("message.markUnread", nil), glifoNoLeido, func() { sa.MarcarNoLeido(m) }))
+		out = append(out, con(t.T("message.markUnread", nil), glifoNoLeido, func() { sa.MarcarNoLeido(m) }),
+			icono(t.T("select.action", nil), iconos.Tic, func() { sa.alternarElegido(m) }))
 	}
 	if m.Autor.ID != sa.Yo || sa.Yo == "" {
 		return append(out, sa.entradasModeracion(m, canal)...)
@@ -2439,7 +2521,9 @@ func (sa *Sala) Editar(m Mensaje) {
 // en edición el último mensaje propio, lo trae a la vista y le pasa el foco.
 func (sa *Sala) EditarUltimo() bool {
 	h := sa.P.Canal.Historial
-	m, ok := UltimoEditable(h.Mensajes, sa.Yo)
+	// Uno que está a punto de borrarse no se edita: el siguiente.
+	quedan := slices.DeleteFunc(slices.Clone(h.Mensajes), func(m Mensaje) bool { return sa.borrandose.Espera(m.ID) })
+	m, ok := UltimoEditable(quedan, sa.Yo)
 	if !ok {
 		return false
 	}
@@ -2497,63 +2581,87 @@ func (sa *Sala) GuardarEdicion(m Mensaje, texto string) {
 	})
 }
 
-// PedirBorrar es el `ConfirmDialog` de «Borrar»: tono de peligro y el verbo en el
-// botón, como en la web.
+// PedirBorrar empieza el plazo de «Deshacer»: el mensaje dice que se va a borrar y sale de
+// verdad al acabar (borradopendiente.go). Sin preguntar antes: deshacer es la pregunta.
 func (sa *Sala) PedirBorrar(m Mensaje) {
-	t := sa.P.T
-	c := fyne.CurrentApp().Driver().CanvasForObject(sa.P.Objeto())
-	if c == nil {
-		return
+	if h := sa.P.Canal.Historial; h.EditandoID == m.ID {
+		h.EditandoID = ""
 	}
-	var d *ui.Dialogo
-	cuerpo := ui.NuevoParrafo(t.T("message.confirmDelete", nil), tema.TextoSM, ui.Normal, "text",
-		tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-	d = ui.Confirmacion(t.T("action.delete", nil), t.T("action.cancel", nil), t.T("action.delete", nil), true,
-		cuerpo, func() { d.Cerrar() }, func() {
-			d.Cerrar()
-			sa.Borrar(m)
-		})
-	d.RotuloCerrar = t.T("action.close", nil)
-	d.Mostrar(c)
+	if h := sa.hilo; h != nil && h.EditandoID == m.ID {
+		h.EditandoID = ""
+	}
+	sa.borrandose.Pedir(m.ID)
 }
 
-// Borrar quita el mensaje: sale de la lista cuando el servicio lo confirma.
+// Borrar quita el mensaje: sale de la lista cuando el servicio lo confirma. Si no puede,
+// se dice: quien lo borró ya no lo estaba mirando.
 func (sa *Sala) Borrar(m Mensaje) {
 	pedir(sa, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, sa.S.Delete(ctx, m.ID)
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			return // como `handleDelete`: el mensaje se queda donde estaba
+			sa.P.Avisar(ui.AvisoPeligro, sa.P.T.T("message.deleteFailed", nil))
+			return
 		}
+		antes := len(sa.mensajes)
 		sa.mensajes = slices.DeleteFunc(sa.mensajes, func(x api.RoomsMessage) bool { return x.ID == m.ID })
 		sa.pintarMensajes()
 		sa.P.Canal.Historial.Refresh()
-		sa.quitarDelHilo(m.ID)
+		// Una respuesta de un hilo que ya no está abierto no sale de ninguna lista, pero
+		// la raíz cuenta una menos.
+		if !sa.quitarDelHilo(m.ID) && len(sa.mensajes) == antes {
+			sa.recargarMensajes()
+		}
 	})
+}
+
+// esperaAlCerrar es lo que el cierre de la app aguanta por los borrados que quedaban.
+const esperaAlCerrar = 3 * time.Second
+
+// MandarBorrados manda ya, y espera a que salgan, los borrados que estaban en su plazo. Es
+// para el cierre: antes de soltar el dispositivo cifrado, que es quien los puede mandar.
+func (sa *Sala) MandarBorrados() {
+	ids := sa.borrandose.Sacar()
+	if len(ids) == 0 {
+		return
+	}
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(sa.ctx), esperaAlCerrar)
+	defer cancelar()
+	ui.EnTandas(ids, func(id string) error { return sa.S.Delete(ctx, id) }, ui.EnParalelo)
+}
+
+// repintarFilas vuelve a pintar los mensajes del canal y los del hilo abierto.
+func (sa *Sala) repintarFilas() {
+	sa.pintarLote()
+	sa.P.Canal.Historial.Refresh()
+	if sa.hilo != nil && sa.raizHilo != "" {
+		sa.hilo.Refresh()
+	}
 }
 
 // quitarDelHilo saca del hilo abierto el mensaje borrado. Si era la raíz, el hilo se
 // cierra: ya no hay de qué colgar. Si era una respuesta, sale ya del panel y el canal
-// relee su final para bajar el «N respuestas» de la raíz.
-func (sa *Sala) quitarDelHilo(id string) {
+// relee su final para bajar el «N respuestas» de la raíz. Dice si estaba.
+func (sa *Sala) quitarDelHilo(id string) bool {
 	h := sa.hilo
 	if h == nil || sa.raizHilo == "" {
-		return
+		return false
 	}
 	if id == sa.raizHilo {
 		sa.CerrarHilo()
-		return
+		return true
 	}
 	antes := len(h.Respuestas)
 	h.Respuestas = slices.DeleteFunc(h.Respuestas, func(x Mensaje) bool { return x.ID == id })
 	if len(h.Respuestas) == antes {
-		return
+		return false
 	}
 	if h.EditandoID == id {
 		h.EditandoID = ""
 	}
 	h.Refresh()
 	sa.recargarMensajes()
+	return true
 }
 
 // ---- Las acciones sobre los mensajes del hilo ----
@@ -2666,7 +2774,7 @@ func (sa *Sala) AbrirPanel(clave string) {
 		return
 	}
 	switch clave {
-	case PanelFijados, PanelGuardados, PanelBusqueda, PanelHilos, PanelBorradores, PanelProgramado:
+	case PanelFijados, PanelGuardados, PanelBusqueda, PanelHilos, PanelBorradores, PanelProgramado, PanelMenciones, PanelRecordatorios:
 	case PanelMiembros:
 		sa.abrirMiembros()
 		return
@@ -2702,6 +2810,16 @@ func (sa *Sala) AbrirPanel(clave string) {
 		l = NuevoPanelLista(t, sa.P.Locale, t.T("threads.title", nil))
 		l.DeHilos, l.RotuloCerrar = true, t.T("threads.close", nil)
 		l.AlReintentar = sa.cargarLista
+	case PanelMenciones:
+		l = NuevoPanelLista(t, sa.P.Locale, t.T("mentions.title", nil))
+		l.Subtitulo, l.Vacio = t.T("mentions.help", nil), t.T("mentions.empty", nil)
+		l.Canales, l.AlReintentar = sa.nombresDeCanal(), sa.cargarLista
+	case PanelRecordatorios:
+		l = NuevoPanelLista(t, sa.P.Locale, t.T("remind.list", nil))
+		l.DeRecordatorios, l.Estado, l.Canales = true, Listo, sa.nombresVisibles()
+		l.Recordatorios = sa.recordatorios
+		l.AlIrARecordatorio = func(r Recordatorio) { sa.IrAMensaje(r.Canal, r.Mensaje) }
+		l.AlQuitarRecordatorio = func(r Recordatorio) { sa.QuitarRecordatorio(r.Mensaje) }
 	case PanelProgramado:
 		l = NuevoPanelLista(t, sa.P.Locale, t.T("scheduled.title", nil))
 		l.DeProgramados, l.RotuloCerrar, l.Canales = true, t.T("scheduled.close", nil), sa.nombresDeCanal()
@@ -2720,7 +2838,7 @@ func (sa *Sala) AbrirPanel(clave string) {
 	l.AlCerrar = sa.cerrarDerecho
 	l.AlElegir = func(m Mensaje) { sa.IrAMensaje(m.CanalID, m.ID) }
 	l.AlCopiar = func(m Mensaje) {
-		sa.Copiar(sa.enlaceA(m))
+		sa.Copiar(sa.enlaceEn(cmp.Or(m.CanalID, sa.abierto), m)) // puede ser de otro canal
 		sa.P.Avisar(ui.AvisoExito, t.T("message.linkCopied", nil))
 	}
 	if clave == PanelHilos {
@@ -2729,7 +2847,7 @@ func (sa *Sala) AbrirPanel(clave string) {
 	sa.lista, sa.panel, sa.miembros = l, clave, nil
 	sa.P.Canal.Cabecera.Panel = clave
 	sa.soltarHilos()
-	if clave == PanelHilos || clave == PanelBorradores {
+	if panelDelCarril(clave) {
 		sa.P.Lateral.Panel = clave
 		sa.P.Refrescar()
 	}
@@ -2737,7 +2855,7 @@ func (sa *Sala) AbrirPanel(clave string) {
 	switch clave {
 	case PanelBusqueda:
 		l.Enfocar()
-	case PanelBorradores:
+	case PanelBorradores, PanelRecordatorios:
 	default:
 		sa.cargarLista()
 	}
@@ -2765,10 +2883,19 @@ func (sa *Sala) cerrarDerecho() {
 	sa.CerrarHilo()
 }
 
-// soltarHilos apaga «Hilos» o «Borradores» en el carril cuando su panel deja de estar
+// panelDelCarril dice si ese panel se abre desde una fila del carril, que se enciende.
+func panelDelCarril(clave string) bool {
+	switch clave {
+	case PanelHilos, PanelBorradores, PanelReuniones, PanelMenciones, PanelRecordatorios:
+		return true
+	}
+	return false
+}
+
+// soltarHilos apaga «Hilos», «Borradores»… en el carril cuando su panel deja de estar
 // abierto.
 func (sa *Sala) soltarHilos() {
-	if p := sa.P.Lateral.Panel; p == PanelHilos || p == PanelBorradores || p == PanelReuniones {
+	if panelDelCarril(sa.P.Lateral.Panel) {
 		sa.P.Lateral.Panel = ""
 		sa.P.Refrescar()
 	}
@@ -2795,6 +2922,9 @@ func (sa *Sala) cargarLista() {
 		return
 	case PanelProgramado:
 		sa.cargarProgramados()
+		return
+	case PanelMenciones:
+		sa.cargarMenciones()
 		return
 	}
 	sa.vistaLista++
@@ -3306,7 +3436,7 @@ func (sa *Sala) Atajo(c fyne.Canvas, r rune) bool {
 }
 
 // VerAtajos abre la hoja de atajos (`ShortcutsModal` de `ChatApp.tsx`) con sus dos
-// grupos y las mismas diez filas de la web. Las teclas de Ctrl+G van tal cual las pinta
+// grupos y las mismas filas de la web. Las teclas de Ctrl+G van tal cual las pinta
 // la web, que es la referencia.
 func (sa *Sala) VerAtajos(c fyne.Canvas) *ui.Dialogo {
 	t := sa.P.T
@@ -3331,10 +3461,27 @@ func (sa *Sala) gruposDeAtajos() []ui.GrupoDeAtajos {
 			fila("composer.hintSend", t.T("key.enter", nil)),
 			fila("shortcuts.editLast", "↑"),
 			fila("composer.hintMention", "@"),
+			fila("composer.hintChannel", "#"),
 			fila("composer.hintEmoji", ":"),
 			fila("composer.hintCommands", "/"),
 		}},
+		{Titulo: t.T("shortcuts.group.call", nil), Atajos: []ui.AtajoDeTeclado{
+			fila("meet.muteMic", "M"),
+			fila("meet.cameraOff", "V"),
+			fila("meet.raiseHand", "H"),
+			fila("meet.pushToTalk", t.T("key.space", nil)),
+		}},
 	}
+}
+
+// AbrirCrearCanalPorEnlace es la orden «Nuevo canal» de Sytue One (`?action=create`):
+// solo abre el formulario. Con la app recién abierta espera a que arranque.
+func (sa *Sala) AbrirCrearCanalPorEnlace() {
+	if !sa.arrancada {
+		sa.crearPendiente = true
+		return
+	}
+	sa.AbrirCrearCanal()
 }
 
 // ---- «Crear canal» ----
@@ -3940,6 +4087,7 @@ func (sa *Sala) MenuCanal(disparador fyne.CanvasObject) {
 		con(t.T("panel.pinned", nil), glifoChincheta, func() { sa.AbrirPanel(PanelFijados) }),
 		con(t.T("channel.saved", nil), glifoMarcador, func() { sa.AbrirPanel(PanelGuardados) }),
 		con(t.T("channel.scheduledMessages", nil), glifoReloj, func() { sa.AbrirPanel(PanelProgramado) }),
+		ui.NuevoElementoMenu(t.T("goDate.action", nil), iconos.Reloj, sa.AbrirIrAFecha),
 		ui.NuevoElementoMenu(t.T("notify.openSettings", nil), iconos.Campana, sa.AbrirAjustesAviso),
 	)
 	if sa.denuncias() != nil {
@@ -3999,6 +4147,12 @@ func (sa *Sala) Olvidar() {
 	sa.vista++
 	sa.vistaHilo++
 	sa.mensajes = nil
+	// Lo del dispositivo es de cada persona: nada de la anterior se queda puesto.
+	sa.recordatorios, sa.respuestas = nil, nil
+	sa.extras.Recientes, sa.extras.desplegados = nil, nil
+	sa.soltarSeleccion()
+	sa.P.Canal.Compositor.ConCtrl = false
+	sa.P.Lateral.Recordatorios, sa.P.Lateral.SoloSinLeer = 0, false
 	sa.borradores = map[ambito]string{}
 	sa.canales = nil
 	clear(sa.retiradas)

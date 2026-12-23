@@ -178,10 +178,11 @@ type tarjeta struct {
 // cabecera.
 func nuevaTarjeta(v tema.Variante, titulo string, cuerpo fyne.CanvasObject, acciones ...fyne.CanvasObject) *tarjeta {
 	t := &tarjeta{
-		// `shadow-sm`, medida en producción sobre las tres tarjetas del lanzador:
-		// `rgba(17,35,43,0.08) 0 1px 3px, rgba(17,35,43,0.04) 0 1px 2px`, que es
-		// exactamente `tema.SombraSM`.
-		sombra:   ui.NuevaSombra(tema.SombraSM, RadioTarjeta()).SinInterior(),
+		// `shadow-[var(--shadow-xs)]` de `Card`, la misma que `ui.Tarjeta`: medida en
+		// Chromium el 2026-12-13 sobre «Hoy» con la hoja del portal de este árbol,
+		// `0 1px 2px rgba(14,26,20,0.04)` y nada más. Fue la `shadow-sm` que Card
+		// llevaba antes del rework (dos capas, negro al 40 y al 30 % en oscuro).
+		sombra:   ui.NuevaSombra(tema.SombraXS, RadioTarjeta()).SinInterior(),
 		caja:     ui.NuevaCaja(tema.Color("surface", v), ui.BordeSobre("border-subtle", "surface", v), RadioTarjeta()).ConTrazo(),
 		cabecera: ui.NuevaCabeceraApp(titulo, acciones...),
 		cuerpo:   cuerpo,
@@ -271,6 +272,9 @@ type Textos struct {
 	Fallo, FalloCuerpo string
 	// Accion es la clave del botón del estado vacío; vacía, no hay botón.
 	Accion string
+	// Glifo es el `icon` del EmptyState del vacío, suelto y en `text-subtle`
+	// (`iconos.Ninguno`, sin glifo). Gana a Ilustracion, como en la web.
+	Glifo iconos.Icono
 	// Ilustracion es el `spot` del EmptyState del vacío: el dibujo de
 	// `branding/illustrations` a `ui.LadoSpotVacio`. Nil, el vacío va sin dibujo. Es un
 	// puntero porque el cero de `iconos.Ilustracion` ya es un spot (`VacioMail`).
@@ -303,6 +307,8 @@ func Aviso(t *i18n.Translator, v tema.Variante, e Estado, x Textos, accion func(
 	}
 	vacio := ui.NuevoVacio(t.T(titulo, nil), descripcion)
 	switch {
+	case e == SinNada && x.Glifo != iconos.Ninguno:
+		vacio.Glifo = iconos.Trazo(x.Glifo, ui.LadoGlifoVacio, "text-subtle", v)
 	case icono != iconos.Ninguno:
 		// `<Icon name="warning" size={32} class="text-danger-text" />`: el icono va
 		// suelto, sin tesela de fondo, como en EmptyState.tsx.

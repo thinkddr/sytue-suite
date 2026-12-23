@@ -555,9 +555,8 @@ func (b *Buzon) pedirPurga(cs []Conversacion) {
 	d.Mostrar(lienzo)
 }
 
-// purgar es `confirmPurge`: borra de verdad —el servicio no tiene lote, así que uno a
-// uno, como hace el BFF de la web— y SOLO al confirmarse quita de la vista. Un 404
-// cuenta como hecho: el mensaje ya no está, que es lo que se pedía.
+// purgar es `confirmPurge`: borra de verdad y SOLO al confirmarse quita de la vista. El que
+// ya no está cuenta como hecho, que es lo que se pedía.
 func (b *Buzon) purgar(cs []Conversacion, d *ui.Dialogo, boton *ui.Boton) {
 	ids := idsDe(cs)
 	if boton != nil {
@@ -565,20 +564,13 @@ func (b *Buzon) purgar(cs []Conversacion, d *ui.Dialogo, boton *ui.Boton) {
 		boton.Refresh()
 	}
 	pedir(b, func(ctx context.Context) (int, error) {
-		hechos := 0
-		for _, id := range ids {
-			if err := b.S.Delete(ctx, id); err != nil && !noEsta(err) {
-				return hechos, err
-			}
-			hechos++
-		}
-		return hechos, nil
+		return b.S.DeleteMany(ctx, ids)
 	}, func(hechos int, err error) {
 		if d != nil {
 			d.Cerrar()
 		}
 		if err != nil {
-			b.avisar(ui.AvisoPeligro, "purge.failed", nil)
+			b.avisarNoEliminado("purge.failed", hechos, err)
 			b.cargarLista() // lo que sí cayó ya no está: se vuelve a pedir la verdad
 			return
 		}
@@ -625,6 +617,12 @@ func (b *Buzon) consultarBaja(id string) {
 	if id == "" || b.P.Bandeja.SoloLectura || esExterno(id) {
 		return
 	}
+	// Con el correo en la bóveda el servicio no tiene el mensaje: lo dice su cabecera, en
+	// cuanto se lee (`pedirCuerpo` vuelve a pasar por aquí).
+	if b.salidaPrivada() != nil {
+		_, b.P.Lector.Baja = b.bajaPropia(id)
+		return
+	}
 	hilo := b.hiloID
 	pedir(b, func(ctx context.Context) (api.MailBaja, error) {
 		return b.S.Unsubscribe(ctx, id)
@@ -641,6 +639,10 @@ func (b *Buzon) consultarBaja(id string) {
 // en qué quedó, y eso es lo que se dice. Hecha o pedida, el botón se va.
 func (b *Buzon) darseDeBaja(m Mensaje) {
 	l := b.P.Lector
+	if baja, hay := b.bajaPropia(m.ID); hay {
+		b.confirmarBaja(m, baja)
+		return
+	}
 	if l.DandoDeBaja {
 		return
 	}

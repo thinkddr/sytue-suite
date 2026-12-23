@@ -30,6 +30,20 @@ export function monthlyComputeEur(memoryGiB: number, instances: number): number 
   return round2(memoryGiB * instances * HOURS_PER_MONTH * precio);
 }
 
+/** Objetivo de CPU cuando no se ha elegido uno (domain.DefaultCPUTarget). */
+export const CPU_POR_DEFECTO = 75;
+/** Rango que admite el control-plane (domain.MinCPUTarget / MaxCPUTarget). */
+export const CPU_MIN = 10;
+export const CPU_MAX = 100;
+
+/**
+ * Hasta cuántas instancias puede llegar la app: `domain.EffectiveAutoscaleMax`. Sin techo
+ * elegido son cinco veces las deseadas, y nunca menos que las deseadas.
+ */
+export function techoEfectivo(instancias: number, maximo: number): number {
+  return maximo > 0 ? Math.max(maximo, instancias) : instancias * 5;
+}
+
 /**
  * Traduce la notación de Kubernetes a lo que entiende quien elige un plan.
  * «1000m» son 1 vCPU y «512Mi» son 512 MB: nadie debería tener que saber eso para

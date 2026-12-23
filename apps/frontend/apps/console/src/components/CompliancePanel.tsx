@@ -50,6 +50,9 @@ import { useT, type T } from '../i18n/index.js';
 import type { ConsoleMessageKey } from '../i18n/index.js';
 import type { DirectoryUser } from '../lib/types.js';
 import { formatWhen } from '../lib/format.js';
+import { useTGestion } from '../i18n/gestion/index.js';
+import { useTHerramientas } from '../i18n/herramientas/index.js';
+import { descargarCsv } from '../lib/csv.js';
 
 // SERVICE_KEY se redeclara aquí (no se importa el valor de lib/compliance.js, que
 // es módulo SOLO servidor): los tipos sí se importan (import type se borra al build).
@@ -588,6 +591,71 @@ function HoldsTab({
     return u ? u.email : `${h.subject.slice(0, 8)}…`;
   }
 
+  const tg = useTGestion(locale);
+  const th = useTHerramientas(locale);
+  const [exportando, setExportando] = useState(false);
+
+  /** Todas, también las liberadas: el registro es para enseñar qué hubo y hasta cuándo. */
+  async function exportar() {
+    setExportando(true);
+    try {
+      const res = (await send(
+        '/api/admin/compliance/legal-holds?include_released=true',
+        'GET',
+      )) as PerService<LegalHold[]>;
+      const servicios = Object.keys(SERVICE_KEY) as ComplianceService[];
+      const callados = servicios.filter((s) => !res[s]?.ok);
+      if (callados.length === servicios.length) throw new Error('sin_respuesta');
+      descargarCsv('retenciones-legales', [
+        [
+          'service',
+          'subject',
+          'subject_id',
+          'reason',
+          'case',
+          'active',
+          'created_at',
+          'created_by',
+          'released_at',
+          'released_by',
+        ],
+        ...servicios
+          .flatMap((s) => res[s]?.data ?? [])
+          .map((h) => [
+            h.service,
+            h.orgWide ? 'organisation' : (usersById.get(h.subject)?.email ?? ''),
+            h.subject,
+            h.reason,
+            h.case,
+            h.active ? 'yes' : 'no',
+            h.createdAt,
+            usersById.get(h.createdBy)?.email ?? h.createdBy,
+            h.releasedAt,
+            usersById.get(h.releasedBy)?.email ?? h.releasedBy,
+          ]),
+      ]);
+      if (callados.length > 0) {
+        toast.notify({
+          tone: 'warning',
+          title: th('herr.registro.incompleto', {
+            services: formatList(
+              locale,
+              callados.map((s) => t(SERVICE_KEY[s])),
+            ),
+          }),
+        });
+      }
+    } catch {
+      toast.notify({
+        tone: 'danger',
+        title: t('comp.toast.reloadFailed'),
+        description: t('common.tryAgain'),
+      });
+    } finally {
+      setExportando(false);
+    }
+  }
+
   async function reload(next: boolean) {
     setIncludeReleased(next);
     setReloading(true);
@@ -683,6 +751,9 @@ function HoldsTab({
               disabled={reloading}
               onChange={(e) => void reload(e.currentTarget.checked)}
             />
+            <Button variant="secondary" loading={exportando} onClick={() => void exportar()}>
+              {tg('gestion.directorio.exportar')}
+            </Button>
             <Button
               variant="primary"
               leadingIcon={<Icon name="plus" size={16} />}
@@ -693,6 +764,7 @@ function HoldsTab({
           </>
         }
       >
+        <p class="text-text-muted text-sm">{th('herr.registro.aviso')}</p>
         {holds.length === 0 ? (
           <EmptyState
             title={t(includeReleased ? 'comp.holds.emptyEver' : 'comp.holds.emptyActive')}

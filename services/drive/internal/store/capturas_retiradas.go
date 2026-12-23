@@ -25,7 +25,8 @@ import (
 // está en retención espera.
 
 // capturasQueRetienen son las filas de la fuente retenida que aún retienen su
-// objeto: las de las capturas que no se han retirado, con su organización, su
+// objeto: las de las capturas que no se han retirado, salvo lo que la persona eliminó
+// del todo en la bóveda (drive_fuente_borrada, 0056), con su organización, su
 // persona y su clave. Una sola definición para todo lo que decide si un objeto
 // sigue en uso (usoDeClaves, mirarCandidato) y para lo que encola lo que solo
 // retiene una captura (encolarRetenidasPorCaptura): si cada uno escribiera la suya,
@@ -34,7 +35,9 @@ import (
 // retiene (en la duda no se borra).
 const capturasQueRetienen = `(SELECT b.tenant, b.owner_sub, b.storage_key FROM drive_private_storage_source_blobs b
 	WHERE NOT EXISTS (SELECT 1 FROM drive_capturas_retiradas x
-	                   WHERE x.organizacion = b.tenant AND x.persona = b.owner_sub AND x.epoch = b.epoch))`
+	                   WHERE x.organizacion = b.tenant AND x.persona = b.owner_sub AND x.epoch = b.epoch)
+	  AND NOT EXISTS (SELECT 1 FROM drive_fuente_borrada e
+	                   WHERE e.organizacion = b.tenant AND e.persona = b.owner_sub AND e.kind = b.kind AND e.id = b.id))`
 
 // encolarRetenidasPorCaptura encola en el barrido de huérfanos, con las personas
 // de las capturas, las claves de `tenant` que la purga que llama ve retenidas SOLO
@@ -221,6 +224,15 @@ func (s *Store) RetirarCapturasSoltadas(ctx context.Context, soltadasAntesDe tim
 			 WHERE NOT EXISTS (SELECT 1 FROM drive_private_storage_states s
 			                    WHERE s.tenant = m.organizacion AND s.owner_sub = m.persona AND s.epoch = m.epoch)`)
 		r.SinCompartido = int(tag.RowsAffected())
+		if e != nil {
+			return e
+		}
+		// Los apuntes de lo eliminado en la bóveda (0056) sirven mientras la persona
+		// tenga capturas aquí, y las capturas cuelgan de su fila de estado: sin ella (la
+		// baja, o una fusión que la cambió de organización) ya no dicen nada.
+		_, e = tx.Exec(ctx, `DELETE FROM drive_fuente_borrada x
+			 WHERE NOT EXISTS (SELECT 1 FROM drive_private_storage_states s
+			                    WHERE s.tenant = x.organizacion AND s.owner_sub = x.persona)`)
 		return e
 	})
 	if err != nil {

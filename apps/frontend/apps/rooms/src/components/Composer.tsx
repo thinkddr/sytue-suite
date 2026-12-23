@@ -25,7 +25,7 @@
  * y es la primera parada del foco.
  */
 import type { JSX, TargetedEvent } from 'preact';
-import { useCallback, useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'preact/hooks';
 import {
   Avatar,
   Button,
@@ -43,8 +43,10 @@ import {
   Radio,
   useUltimo,
   useMobileBack,
-  MASCARA_SCROLL_X,
+  FlechasTira,
+  mascaraScrollX,
   useScrollRestante,
+  atajoDelSistema,
 } from '@sytue/ui';
 import { contiene, formatTime, type Locale } from '@sytue/i18n';
 import type { ChannelMember, Attachment, MessageCard } from '../client/chatApi.js';
@@ -56,6 +58,7 @@ import { DrivePickerModal } from './DrivePickerModal.js';
 import { CardComposerModal } from './CardComposerModal.js';
 import { GifPickerModal } from './GifPickerModal.js';
 import {
+  ChannelIcon,
   ClipGlyph,
   ClockGlyph,
   ImageGlyph,
@@ -70,6 +73,19 @@ import { abreEdicionUltimo } from '../lib/editarUltimo.js';
 import { aplicarFormato, marcaDeAtajo, type MarcaFormato } from '../lib/formato.js';
 import { formatSchedule, schedulePresets, toLocalValue } from '../lib/schedule.js';
 import { disponibleConCifrado } from '../lib/cifrado.js';
+import { CanalesCitados } from '../lib/canalesCitados.js';
+import { useLocal } from '../lib/local.js';
+import { CLAVE_CTRL_INTRO, enviaLaTecla } from '../lib/teclaEnviar.js';
+import {
+  CLAVE_RESPUESTAS,
+  respuestasPara,
+  SIN_RESPUESTAS,
+  textoConRespuesta,
+  type Respuesta,
+} from '../lib/respuestas.js';
+import { puedeGrabar } from '../client/grabadora.js';
+import { GrabadoraDeVoz } from './GrabadoraDeVoz.js';
+import { RespuestasGuardadas } from './RespuestasGuardadas.js';
 import {
   parseCommand,
   commandAutocompleteQuery,
@@ -171,6 +187,12 @@ interface Props {
    */
   onEditLast?: () => boolean;
   /**
+   * Texto que otra parte de la app deja en la caja (citar un mensaje): se añade al final,
+   * detrás de lo que hubiera. `n` cambia en cada petición; la que ya estaba al montarse
+   * era de otro canal y no se atiende.
+   */
+  insertar?: { texto: string; n: number } | null;
+  /**
    * Ámbito del borrador (canal `<channelId>` o hilo `<channelId>:thread:<rootId>`).
    * Persiste el texto sin enviar en localStorage y lo restaura al remontar. El padre
    * DEBE dar además `key={draftId}` para remontar el composer al cambiar de ámbito
@@ -203,19 +225,23 @@ type Suggestion =
   | { kind: 'member'; member: ChannelMember }
   | { kind: 'special'; token: string; hint: MessageKey }
   | { kind: 'emoji'; name: string; glyph: string }
+  | { kind: 'channel'; nombre: string }
+  | { kind: 'respuesta'; respuesta: Respuesta }
   | { kind: 'command'; command: SlashCommand }
   // Comando de SERVIDOR: su nombre y su ayuda vienen del backend (los escribió quien
   // lo registró), así que no pasan por el catálogo de traducciones.
   | { kind: 'remote'; command: RemoteCommand };
 
-/** Disparador activo: «/» (comando, al principio), «@» (menciones) o «:» (emoji). */
+/** Disparador activo: «/» (comando, al principio), «@» (menciones), «#» (canal) o «:» (emoji). */
 type Trigger =
   | { type: 'mention'; query: string }
+  | { type: 'channel'; query: string }
   | { type: 'emoji'; query: string }
   | { type: 'command'; query: string }
   | null;
 
 const MENTION_AT = /(^|\s)@([^\s@]*)$/;
+const CANAL_AT = /(^|\s)#([^\s#]*)$/;
 const EMOJI_AT = /(^|\s):([a-z0-9_+-]{2,})$/;
 
 /**
@@ -298,6 +324,8 @@ function triggerAt(text: string, caret: number): Trigger {
   if (e) return { type: 'emoji', query: e[2]! };
   const m = MENTION_AT.exec(before);
   if (m) return { type: 'mention', query: m[2]! };
+  const c = CANAL_AT.exec(before);
+  if (c) return { type: 'channel', query: c[2]! };
   return null;
 }
 
@@ -306,9 +334,21 @@ function suggestionsFor(
   trigger: Trigger,
   roster: ChannelMember[],
   remote: RemoteCommand[],
+  canales: readonly string[],
+  respuestas: readonly Respuesta[],
 ): Suggestion[] {
+  if (trigger?.type === 'channel') {
+    return canales
+      .filter((n) => contiene(n, trigger.query))
+      .slice(0, 8)
+      .map((nombre) => ({ kind: 'channel', nombre }));
+  }
   if (trigger?.type === 'command') {
     return [
+      // Las suyas, delante: quien teclea «/fir» quiere su firma, no repasar los comandos.
+      ...respuestasPara(respuestas, trigger.query)
+        .slice(0, 5)
+        .map((respuesta): Suggestion => ({ kind: 'respuesta', respuesta })),
       ...matchCommands(trigger.query).map((command): Suggestion => ({ kind: 'command', command })),
       // Detrás de los integrados: son los que la gente ya conoce.
       ...matchRemoteCommands(trigger.query, remote).map((command): Suggestion => ({
@@ -345,6 +385,8 @@ function suggestionsFor(
 function suggestionKey(s: Suggestion): string {
   if (s.kind === 'member') return `m:${s.member.sub}`;
   if (s.kind === 'special') return `s:${s.token}`;
+  if (s.kind === 'channel') return `h:${s.nombre}`;
+  if (s.kind === 'respuesta') return `t:${s.respuesta.nombre}`;
   if (s.kind === 'command') return `c:${s.command.name}`;
   if (s.kind === 'remote') return `r:${s.command.name}`;
   return `e:${s.name}`;
@@ -418,6 +460,7 @@ export function Composer({
   onTyping,
   onEditLast,
   onOpenIntegrations,
+  insertar,
   draftId,
   channelId,
   locale,
@@ -459,6 +502,13 @@ export function Composer({
   /** Objeto rico en curso desde el menú «+»: encuesta, tarea o ninguno. */
   const [cardKind, setCardKind] = useState<'poll' | 'task' | null>(null);
   const [gifPickerOpen, setGifPickerOpen] = useState(false);
+  const [respuestasAbiertas, setRespuestasAbiertas] = useState(false);
+  const [grabando, setGrabando] = useState(false);
+  // De este dispositivo: con qué tecla se envía y las respuestas guardadas.
+  const [conCtrl, setConCtrl] = useLocal(CLAVE_CTRL_INTRO, false);
+  const [respuestas] = useLocal<readonly Respuesta[]>(CLAVE_RESPUESTAS, SIN_RESPUESTAS);
+  const canales = useContext(CanalesCitados)?.nombres ?? [];
+  const teclaDeEnviar = conCtrl ? atajoDelSistema(`Ctrl+${t('key.enter')}`) : t('key.enter');
   const ref = useRef<HTMLTextAreaElement>(null);
 
   // Barra de formato bajo demanda («Aa», como en Mail): oculta por defecto y
@@ -466,9 +516,11 @@ export function Composer({
   const [formatoVisible, setFormatoVisibleEstado] = useState(
     () => typeof localStorage !== 'undefined' && localStorage.getItem(FORMATO_KEY) === '1',
   );
-  const { ref: accionesRef, queda } = useScrollRestante<HTMLDivElement>(
-    (formatoVisible ? 7 : 0) + (advanced ? 2 : 0),
-  );
+  const {
+    ref: accionesRef,
+    queda,
+    antes,
+  } = useScrollRestante<HTMLDivElement>((formatoVisible ? 7 : 0) + (advanced ? 2 : 0));
   const setFormatoVisible = (n: boolean): void => {
     setFormatoVisibleEstado(n);
     if (typeof localStorage !== 'undefined') localStorage.setItem(FORMATO_KEY, n ? '1' : '0');
@@ -542,7 +594,7 @@ export function Composer({
   }, [draftId, textoActual]);
 
   const roster = members ?? [];
-  const matches = suggestionsFor(trigger, roster, remoteCommands ?? []);
+  const matches = suggestionsFor(trigger, roster, remoteCommands ?? [], canales, respuestas);
   const open = matches.length > 0;
 
   useMobileBack(open, () => setTrigger(null));
@@ -747,6 +799,11 @@ export function Composer({
     // el valor CRUDO (el «/» inicial importa). Desconocido → avisa y NO envía.
     const parsed = parseCommand(value, remoteCommands ?? []);
     if (parsed?.kind === 'unknown') {
+      const guardada = respuestas.find((r) => r.nombre === parsed.name);
+      if (guardada) {
+        ponerTexto(guardada.texto);
+        return;
+      }
       setCmdNotice(t('command.unknown', { name: parsed.name }));
       return;
     }
@@ -793,6 +850,25 @@ export function Composer({
     void sendBody(body);
   }
 
+  /** Deja ESE texto en la caja, con el cursor al final. */
+  function ponerTexto(texto: string): void {
+    setValue(texto);
+    setTrigger(null);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(texto.length, texto.length);
+    });
+  }
+
+  // Citar desde un mensaje: detrás de lo que ya estuviera escrito.
+  const insertadoRef = useRef(insertar?.n ?? 0);
+  useEffect(() => {
+    if (!insertar || insertar.n === insertadoRef.current) return;
+    insertadoRef.current = insertar.n;
+    const antes = textoActual().trimEnd();
+    ponerTexto(antes ? `${antes}\n\n${insertar.texto}` : insertar.texto);
+  }, [insertar, textoActual]);
+
   /** Inserta un glyph de emoji en el cursor (desde el selector completo). */
   function insertGlyph(glyph: string): void {
     const el = ref.current;
@@ -811,6 +887,10 @@ export function Composer({
    *  Para un comando, rellena «/nombre » (el valor entero) listo para escribir el arg. */
   function pick(s: Suggestion): void {
     const el = ref.current;
+    if (s.kind === 'respuesta') {
+      ponerTexto(s.respuesta.texto);
+      return;
+    }
     if (s.kind === 'command' || s.kind === 'remote') {
       const next = `/${s.command.name} `;
       setValue(next);
@@ -827,6 +907,9 @@ export function Composer({
     let before: string;
     if (s.kind === 'member') before = head.replace(MENTION_AT, `$1@${s.member.name} `);
     else if (s.kind === 'special') before = head.replace(MENTION_AT, `$1@${s.token} `);
+    // Con función: un nombre con «$» no es un grupo de la expresión.
+    else if (s.kind === 'channel')
+      before = head.replace(CANAL_AT, (_, antes: string) => `${antes}#${s.nombre} `);
     else before = head.replace(EMOJI_AT, `$1${s.glyph} `);
     const next = before + value.slice(caret);
     setValue(next);
@@ -875,7 +958,7 @@ export function Composer({
       e.preventDefault();
       return;
     }
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (enviaLaTecla(e, conCtrl)) {
       e.preventDefault();
       submit();
     }
@@ -906,9 +989,11 @@ export function Composer({
           aria-label={
             trigger?.type === 'command'
               ? t('composer.commands')
-              : trigger?.type === 'emoji'
-                ? t('composer.emojiToInsert')
-                : t('composer.mentionSuggestions')
+              : trigger?.type === 'channel'
+                ? t('composer.channelSuggestions')
+                : trigger?.type === 'emoji'
+                  ? t('composer.emojiToInsert')
+                  : t('composer.mentionSuggestions')
           }
         >
           {matches.map((s, i) => (
@@ -942,6 +1027,17 @@ export function Composer({
                     </span>
                     <span class="min-w-0 truncate font-medium">@{s.token}</span>
                     <span class="sytue-meta ml-auto shrink-0 truncate">{t(s.hint)}</span>
+                  </>
+                ) : s.kind === 'channel' ? (
+                  <>
+                    <ChannelIcon />
+                    <span class="min-w-0 truncate">{s.nombre}</span>
+                  </>
+                ) : s.kind === 'respuesta' ? (
+                  <>
+                    <Icon name="text" size={16} class="text-text-muted shrink-0" />
+                    <span class="shrink-0 font-medium">/{s.respuesta.nombre}</span>
+                    <span class="sytue-meta min-w-0 flex-1 truncate">{s.respuesta.texto}</span>
                   </>
                 ) : s.kind === 'command' || s.kind === 'remote' ? (
                   <>
@@ -1030,6 +1126,18 @@ export function Composer({
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {grabando ? (
+        <GrabadoraDeVoz
+          onLista={(f) => addFiles([f])}
+          onCerrar={() => {
+            setGrabando(false);
+            ref.current?.focus();
+          }}
+          sinRed={networkDisabled}
+          t={t}
+        />
       ) : null}
 
       {uploadError ? (
@@ -1149,60 +1257,61 @@ export function Composer({
         <div class="flex min-w-0 items-center gap-1 px-0.5 pt-0.5">
           {/* El ancho útil también puede ser el de un canal entre dos paneles:
               desplazar solo las opciones reserva siempre el sitio de Enviar. */}
-          <div
-            ref={accionesRef}
-            data-scroll-x
-            class={cx(
-              'flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain p-0.5 [&>*]:shrink-0',
-              queda && MASCARA_SCROLL_X,
-            )}
-          >
-            {/* Menú «+» de acciones: puerta única a lo que ya existe (subir, Drive, apps).
-              Reusa el Dropdown de @sytue/ui → role=menu, flechas, Esc y foco gestionado. */}
-            <Dropdown
-              align="start"
-              side="top"
-              label={t('composer.messageActions')}
-              trigger={({ onClick, ...aria }) => (
-                <button
-                  type="button"
-                  disabled={networkDisabled}
-                  onClick={onClick}
-                  {...aria}
-                  aria-label={t('composer.addToMessage')}
-                  title={t('composer.addToMessage')}
-                  class={BOTON_DEL_COMPOSER}
-                >
-                  <Icon name="plus" size={18} />
-                </button>
+          <div class="relative flex min-w-0 flex-1">
+            <div
+              ref={accionesRef}
+              data-scroll-x
+              class={cx(
+                'flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain p-0.5 [&>*]:shrink-0',
+                mascaraScrollX(antes, queda),
               )}
             >
-              {/* Cada entrada recoge el menú antes de abrir su diálogo (el del sistema para
+              {/* Menú «+» de acciones: puerta única a lo que ya existe (subir, Drive, apps).
+              Reusa el Dropdown de @sytue/ui → role=menu, flechas, Esc y foco gestionado. */}
+              <Dropdown
+                align="start"
+                side="top"
+                label={t('composer.messageActions')}
+                trigger={({ onClick, ...aria }) => (
+                  <button
+                    type="button"
+                    disabled={networkDisabled}
+                    onClick={onClick}
+                    {...aria}
+                    aria-label={t('composer.addToMessage')}
+                    title={t('composer.addToMessage')}
+                    class={BOTON_DEL_COMPOSER}
+                  >
+                    <Icon name="plus" size={18} />
+                  </button>
+                )}
+              >
+                {/* Cada entrada recoge el menú antes de abrir su diálogo (el del sistema para
               subir, el selector de Drive o el de integraciones). */}
-              {(close) => (
-                <>
-                  <MenuItem
-                    size="sm"
-                    icon={<UploadGlyph size={16} />}
-                    onClick={() => {
-                      close();
-                      fileInputRef.current?.click();
-                    }}
-                  >
-                    {t('composer.uploadFile')}
-                  </MenuItem>
-                  {/* Nube = el fichero YA vive en Drive (frente a la flecha de «subir»). */}
-                  <MenuItem
-                    size="sm"
-                    icon={<Icon name="cloud" size={16} />}
-                    onClick={() => {
-                      close();
-                      setDrivePickerOpen(true);
-                    }}
-                  >
-                    {t('drive.pickTitle')}
-                  </MenuItem>
-                  {/* Objetos ricos. Van tras un separador porque no son «adjuntar algo»:
+                {(close) => (
+                  <>
+                    <MenuItem
+                      size="sm"
+                      icon={<UploadGlyph size={16} />}
+                      onClick={() => {
+                        close();
+                        fileInputRef.current?.click();
+                      }}
+                    >
+                      {t('composer.uploadFile')}
+                    </MenuItem>
+                    {/* Nube = el fichero YA vive en Drive (frente a la flecha de «subir»). */}
+                    <MenuItem
+                      size="sm"
+                      icon={<Icon name="cloud" size={16} />}
+                      onClick={() => {
+                        close();
+                        setDrivePickerOpen(true);
+                      }}
+                    >
+                      {t('drive.pickTitle')}
+                    </MenuItem>
+                    {/* Objetos ricos. Van tras un separador porque no son «adjuntar algo»:
                   crean un mensaje con estructura propia (paridad Slack/Teams, donde
                   encuesta y GIF cuelgan de este mismo menú).
 
@@ -1211,292 +1320,344 @@ export function Composer({
                   ofrecerlas ahí publicaría la pregunta y tiraría la tarjeta en
                   silencio. ponytail: para permitirlas en un hilo hay que pasar `opts`
                   por onSendReply, no ampliar este menú. */}
-                  {advanced ? (
-                    <>
-                      <MenuSeparator />
-                      <MenuItem
-                        size="sm"
-                        icon={<Icon name="chart" size={16} />}
-                        disabled={!puedeEncuesta}
-                        {...(puedeEncuesta ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
-                        onClick={() => {
-                          close();
-                          setCardKind('poll');
-                        }}
-                      >
-                        {t('card.newPoll')}
-                      </MenuItem>
-                      <MenuItem
-                        size="sm"
-                        icon={<Icon name="check" size={16} />}
-                        disabled={!puedeTarea}
-                        {...(puedeTarea ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
-                        onClick={() => {
-                          close();
-                          setCardKind('task');
-                        }}
-                      >
-                        {t('card.newTask')}
-                      </MenuItem>
-                      {/* Apagadas y no escondidas: así se sabe que existen y por qué no
+                    {advanced ? (
+                      <>
+                        <MenuSeparator />
+                        <MenuItem
+                          size="sm"
+                          icon={<Icon name="chart" size={16} />}
+                          disabled={!puedeEncuesta}
+                          {...(puedeEncuesta ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
+                          onClick={() => {
+                            close();
+                            setCardKind('poll');
+                          }}
+                        >
+                          {t('card.newPoll')}
+                        </MenuItem>
+                        <MenuItem
+                          size="sm"
+                          icon={<Icon name="check" size={16} />}
+                          disabled={!puedeTarea}
+                          {...(puedeTarea ? {} : { 'aria-describedby': `${notaCifradoId}-mas` })}
+                          onClick={() => {
+                            close();
+                            setCardKind('task');
+                          }}
+                        >
+                          {t('card.newTask')}
+                        </MenuItem>
+                        {/* Apagadas y no escondidas: así se sabe que existen y por qué no
                         se pueden usar aquí. */}
-                      {puedeEncuesta && puedeTarea ? null : (
-                        <p id={`${notaCifradoId}-mas`} class={NOTA_NO_DISPONIBLE}>
-                          {t('matrix.notYetEncrypted')}
-                        </p>
-                      )}
-                    </>
-                  ) : null}
-                  <MenuItem
-                    size="sm"
-                    icon={<ImageGlyph size={16} />}
-                    onClick={() => {
-                      close();
-                      setGifPickerOpen(true);
-                    }}
-                  >
-                    {t('gif.title')}
-                  </MenuItem>
-                  {onOpenIntegrations ? (
-                    <>
-                      <MenuSeparator />
-                      <MenuItem
-                        size="sm"
-                        icon={<Icon name="grid" size={16} />}
-                        onClick={() => {
-                          close();
-                          onOpenIntegrations();
-                        }}
-                      >
-                        {t('integrations.apps')}
-                      </MenuItem>
-                    </>
-                  ) : null}
-                </>
-              )}
-            </Dropdown>
+                        {puedeEncuesta && puedeTarea ? null : (
+                          <p id={`${notaCifradoId}-mas`} class={NOTA_NO_DISPONIBLE}>
+                            {t('matrix.notYetEncrypted')}
+                          </p>
+                        )}
+                      </>
+                    ) : null}
+                    <MenuItem
+                      size="sm"
+                      icon={<ImageGlyph size={16} />}
+                      onClick={() => {
+                        close();
+                        setGifPickerOpen(true);
+                      }}
+                    >
+                      {t('gif.title')}
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem
+                      size="sm"
+                      icon={<Icon name="text" size={16} />}
+                      onClick={() => {
+                        close();
+                        setRespuestasAbiertas(true);
+                      }}
+                    >
+                      {t('snippets.title')}
+                    </MenuItem>
+                    {/* La tecla de enviar, donde se escribe: es de este dispositivo. */}
+                    <MenuItem
+                      size="sm"
+                      role="menuitemcheckbox"
+                      aria-checked={conCtrl}
+                      icon={<SendGlyph size={16} />}
+                      onClick={() => {
+                        close();
+                        setConCtrl(!conCtrl);
+                      }}
+                    >
+                      <span class="min-w-0 flex-1">
+                        {t('composer.sendWithCtrl', {
+                          key: atajoDelSistema(`Ctrl+${t('key.enter')}`),
+                        })}
+                      </span>
+                      {conCtrl ? <Icon name="check" size={14} class="shrink-0" /> : null}
+                    </MenuItem>
+                    {onOpenIntegrations ? (
+                      <>
+                        <MenuSeparator />
+                        <MenuItem
+                          size="sm"
+                          icon={<Icon name="grid" size={16} />}
+                          onClick={() => {
+                            close();
+                            onOpenIntegrations();
+                          }}
+                        >
+                          {t('integrations.apps')}
+                        </MenuItem>
+                      </>
+                    ) : null}
+                  </>
+                )}
+              </Dropdown>
 
-            {/* El emoji, pegado al «+»: los dos AÑADEN algo al mensaje. Deshabilitado con
+              {/* El emoji, pegado al «+»: los dos AÑADEN algo al mensaje. Deshabilitado con
               el resto del cromo — antes se quedaba vivo con el compositor bloqueado y
               dejaba insertar en un campo que no admitía escritura. */}
-            <EmojiPickerButton
-              onPick={insertGlyph}
-              t={t}
-              disabled={networkDisabled}
-              label={t('composer.insertEmoji')}
-              title={t('emoji.label')}
-              triggerClass={BOTON_DEL_COMPOSER}
-            />
+              <EmojiPickerButton
+                onPick={insertGlyph}
+                t={t}
+                disabled={networkDisabled}
+                label={t('composer.insertEmoji')}
+                title={t('emoji.label')}
+                triggerClass={BOTON_DEL_COMPOSER}
+              />
 
-            {/* Formato («Aa»): las opciones que no caben se alcanzan deslizando,
+              {/* Voz: pulsarlo empieza a grabar, y solo eso. Donde el navegador no sabe
+              grabar no se ofrece. */}
+              {puedeGrabar() ? (
+                <button
+                  type="button"
+                  disabled={networkDisabled || grabando}
+                  onClick={() => setGrabando(true)}
+                  aria-label={t('voice.record')}
+                  title={t('voice.record')}
+                  class={BOTON_DEL_COMPOSER}
+                >
+                  <Icon name="microfono" size={18} />
+                </button>
+              ) : null}
+
+              {/* Formato («Aa»): las opciones que no caben se alcanzan deslizando,
               también con el teclado del móvil abierto. */}
-            <button
-              type="button"
-              disabled={networkDisabled}
-              onClick={() => setFormatoVisible(!formatoVisible)}
-              aria-pressed={formatoVisible}
-              aria-label={t('composer.format')}
-              title={t('composer.format')}
-              class={cx(BOTON_DEL_COMPOSER, formatoVisible && 'bg-selected text-text')}
-            >
-              <Icon name="text" size={18} />
-            </button>
-            {formatoVisible ? (
-              <div class="flex items-center gap-0.5" role="group" aria-label={t('composer.format')}>
-                {MARCAS_DE_BARRA.map(([marca, icono, clave]) => (
-                  <button
-                    key={marca}
-                    type="button"
-                    disabled={networkDisabled}
-                    onClick={() => aplicarMarca(marca)}
-                    aria-label={t(clave)}
-                    title={t(clave)}
-                    class={BOTON_DEL_COMPOSER}
-                  >
-                    <Icon name={icono} size={16} />
-                  </button>
-                ))}
-              </div>
-            ) : null}
+              <button
+                type="button"
+                disabled={networkDisabled}
+                onClick={() => setFormatoVisible(!formatoVisible)}
+                aria-pressed={formatoVisible}
+                aria-label={t('composer.format')}
+                title={t('composer.format')}
+                class={cx(BOTON_DEL_COMPOSER, formatoVisible && 'bg-selected text-text')}
+              >
+                <Icon name="text" size={18} />
+              </button>
+              {formatoVisible ? (
+                <div
+                  class="flex items-center gap-0.5"
+                  role="group"
+                  aria-label={t('composer.format')}
+                >
+                  {MARCAS_DE_BARRA.map(([marca, icono, clave]) => (
+                    <button
+                      key={marca}
+                      type="button"
+                      disabled={networkDisabled}
+                      onClick={() => aplicarMarca(marca)}
+                      aria-label={t(clave)}
+                      title={t(clave)}
+                      class={BOTON_DEL_COMPOSER}
+                    >
+                      <Icon name={icono} size={16} />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
 
-            {/* El pelo de la casa: a la izquierda lo que se AÑADE al mensaje, a la derecha
+              {/* El pelo de la casa: a la izquierda lo que se AÑADE al mensaje, a la derecha
               CÓMO se envía (prioridad, programación). Sin `advanced` no hay segundo
               grupo, así que tampoco corte que insinuar. */}
-            {advanced ? <span class={SEPARADOR_DE_BARRA} aria-hidden="true" /> : null}
+              {advanced ? <span class={SEPARADOR_DE_BARRA} aria-hidden="true" /> : null}
 
-            {/* Prioridad y acuse de recibo tras un «!» (Mattermost «Message Priority»,
+              {/* Prioridad y acuse de recibo tras un «!» (Mattermost «Message Priority»,
               Teams «Opciones de envío»). Popover (role=dialog) porque lleva radios y
               casilla: el Dropdown se quedaría con las flechas del grupo de radios. */}
-            {advanced ? (
-              <Popover
-                side="top"
-                align="start"
-                label={t('composer.priorityAndAck')}
-                trigger={({ onClick, ...aria }) => (
-                  <button
-                    type="button"
-                    disabled={networkDisabled}
-                    onClick={onClick}
-                    {...aria}
-                    aria-label={t('composer.priorityAndAck')}
-                    title={t('composer.priorityAndAck')}
-                    // Sin tinta de estado. Pintaba el icono de rojo o de ámbar con una
-                    // clase `text-*` que compite con la del propio botón —dos utilidades
-                    // del mismo tipo las resuelve el orden de la HOJA generada, no el de
-                    // la cadena—, y encima no lo anunciaba a nadie. La prioridad ya se ve
-                    // dicha con todas las letras en el chip de encima de la caja.
-                    class={BOTON_DEL_COMPOSER}
-                  >
-                    <PriorityGlyph size={18} />
-                  </button>
-                )}
-              >
-                <div class="w-56">
-                  {/* ponytail: se aplica EN VIVO, sin pareja Cancelar/Aplicar: el chip que
-                  aparece sobre la caja ya confirma el estado y su «✕» lo deshace. */}
-                  <fieldset>
-                    <legend class={POPOVER_LABEL}>{t('composer.priority')}</legend>
-                    {PRIORITY_CHOICES.map((c) => (
-                      <label key={c} class={POPOVER_OPTION}>
-                        <Radio
-                          name={`${optsId}-priority`}
-                          value={c}
-                          checked={priority === c}
-                          onChange={() => setPriority(c)}
-                          class="accent-primary h-4 w-4 shrink-0"
-                        />
-                        {t(`priority.${c}`)}
-                      </label>
-                    ))}
-                  </fieldset>
-
-                  <div class="bg-border-subtle my-1.5 h-px" role="separator" />
-
-                  <label
-                    class={cx(
-                      POPOVER_OPTION,
-                      !puedePedirAcuse && 'cursor-default opacity-50 hover:bg-transparent',
-                    )}
-                  >
-                    <Checkbox
-                      checked={requiresAck && puedePedirAcuse}
-                      disabled={!puedePedirAcuse}
-                      {...(puedePedirAcuse ? {} : { 'aria-describedby': `${notaCifradoId}-acuse` })}
-                      onChange={(e) => setRequiresAck(e.currentTarget.checked)}
-                      class="accent-primary h-4 w-4 shrink-0"
-                    />
-                    {t('composer.requestAckLong')}
-                  </label>
-                  {puedePedirAcuse ? null : (
-                    <p id={`${notaCifradoId}-acuse`} class={NOTA_NO_DISPONIBLE}>
-                      {t('matrix.notYetEncrypted')}
-                    </p>
+              {advanced ? (
+                <Popover
+                  side="top"
+                  align="start"
+                  label={t('composer.priorityAndAck')}
+                  trigger={({ onClick, ...aria }) => (
+                    <button
+                      type="button"
+                      disabled={networkDisabled}
+                      onClick={onClick}
+                      {...aria}
+                      aria-label={t('composer.priorityAndAck')}
+                      title={t('composer.priorityAndAck')}
+                      // Sin tinta de estado. Pintaba el icono de rojo o de ámbar con una
+                      // clase `text-*` que compite con la del propio botón —dos utilidades
+                      // del mismo tipo las resuelve el orden de la HOJA generada, no el de
+                      // la cadena—, y encima no lo anunciaba a nadie. La prioridad ya se ve
+                      // dicha con todas las letras en el chip de encima de la caja.
+                      class={BOTON_DEL_COMPOSER}
+                    >
+                      <PriorityGlyph size={18} />
+                    </button>
                   )}
-                </div>
-              </Popover>
-            ) : null}
+                >
+                  <div class="w-56">
+                    {/* ponytail: se aplica EN VIVO, sin pareja Cancelar/Aplicar: el chip que
+                  aparece sobre la caja ya confirma el estado y su «✕» lo deshace. */}
+                    <fieldset>
+                      <legend class={POPOVER_LABEL}>{t('composer.priority')}</legend>
+                      {PRIORITY_CHOICES.map((c) => (
+                        <label key={c} class={POPOVER_OPTION}>
+                          <Radio
+                            name={`${optsId}-priority`}
+                            value={c}
+                            checked={priority === c}
+                            onChange={() => setPriority(c)}
+                            class="accent-primary h-4 w-4 shrink-0"
+                          />
+                          {t(`priority.${c}`)}
+                        </label>
+                      ))}
+                    </fieldset>
 
-            {/* «Enviar más tarde». Era el CHEVRON de un botón partido pegado a Enviar, y
+                    <div class="bg-border-subtle my-1.5 h-px" role="separator" />
+
+                    <label
+                      class={cx(
+                        POPOVER_OPTION,
+                        !puedePedirAcuse && 'cursor-default opacity-50 hover:bg-transparent',
+                      )}
+                    >
+                      <Checkbox
+                        checked={requiresAck && puedePedirAcuse}
+                        disabled={!puedePedirAcuse}
+                        {...(puedePedirAcuse
+                          ? {}
+                          : { 'aria-describedby': `${notaCifradoId}-acuse` })}
+                        onChange={(e) => setRequiresAck(e.currentTarget.checked)}
+                        class="accent-primary h-4 w-4 shrink-0"
+                      />
+                      {t('composer.requestAckLong')}
+                    </label>
+                    {puedePedirAcuse ? null : (
+                      <p id={`${notaCifradoId}-acuse`} class={NOTA_NO_DISPONIBLE}>
+                        {t('matrix.notYetEncrypted')}
+                      </p>
+                    )}
+                  </div>
+                </Popover>
+              ) : null}
+
+              {/* «Enviar más tarde». Era el CHEVRON de un botón partido pegado a Enviar, y
               ese partido salía medio encendido: sin nada escrito, la mitad de enviar
               iba deshabilitada al 50 % y el chevron seguía a todo color, así que el
               control leía como roto justo en el estado en el que más se ve —vacío—. Y
               programar es una OPCIÓN de envío, exactamente igual que la prioridad, así
               que vive donde su hermana y con su misma forma. */}
-            {advanced ? (
-              <Popover
-                side="top"
-                align="start"
-                label={t('composer.sendLater')}
-                trigger={({ onClick, ...aria }) => (
-                  <button
-                    type="button"
-                    disabled={networkDisabled}
-                    onClick={onClick}
-                    {...aria}
-                    aria-label={t('composer.sendLater')}
-                    title={t('composer.sendLater')}
-                    class={BOTON_DEL_COMPOSER}
-                  >
-                    <ClockGlyph size={18} />
-                  </button>
-                )}
-              >
-                {(close) => (
-                  <div class="w-60">
-                    <p class={POPOVER_LABEL}>{t('composer.sendLater')}</p>
-                    {/* Programar lo guarda el servicio, que con cifrado no ve el texto:
+              {advanced ? (
+                <Popover
+                  side="top"
+                  align="start"
+                  label={t('composer.sendLater')}
+                  trigger={({ onClick, ...aria }) => (
+                    <button
+                      type="button"
+                      disabled={networkDisabled}
+                      onClick={onClick}
+                      {...aria}
+                      aria-label={t('composer.sendLater')}
+                      title={t('composer.sendLater')}
+                      class={BOTON_DEL_COMPOSER}
+                    >
+                      <ClockGlyph size={18} />
+                    </button>
+                  )}
+                >
+                  {(close) => (
+                    <div class="w-60">
+                      <p class={POPOVER_LABEL}>{t('composer.sendLater')}</p>
+                      {/* Programar lo guarda el servicio, que con cifrado no ve el texto:
                       los atajos se quedan a la vista, apagados, bajo el porqué. */}
-                    {puedeProgramar ? null : (
-                      <p id={`${notaCifradoId}-programar`} class={NOTA_NO_DISPONIBLE}>
-                        {t('matrix.notYetEncrypted')}
-                      </p>
-                    )}
-                    {/* Atajos RELATIVOS calculados en cliente: nada de calendario del
+                      {puedeProgramar ? null : (
+                        <p id={`${notaCifradoId}-programar`} class={NOTA_NO_DISPONIBLE}>
+                          {t('matrix.notYetEncrypted')}
+                        </p>
+                      )}
+                      {/* Atajos RELATIVOS calculados en cliente: nada de calendario del
                       sistema mientras no se pida expresamente. */}
-                    {schedulePresets().map((p) => (
-                      <button
-                        key={p.value}
-                        type="button"
-                        disabled={!puedeProgramar}
-                        {...(puedeProgramar
-                          ? {}
-                          : { 'aria-describedby': `${notaCifradoId}-programar` })}
-                        onClick={() => {
-                          setScheduleAt(p.value);
-                          setCustomDate(false);
-                          close();
-                        }}
-                        class={POPOVER_ITEM}
-                      >
-                        <ClockGlyph size={16} />
-                        {t(p.key, { time: formatTime(locale, p.at) })}
-                      </button>
-                    ))}
-                    {customDate ? (
-                      // Revelado SOLO al pedirlo: el control nativo de fecha nunca vive en
-                      // el cromo, y aquí va etiquetado y estilado con los tokens.
-                      <div class="mt-1.5 px-1.5">
-                        <label
-                          class="text-text-muted mb-1 block text-xs font-medium"
-                          for={`${optsId}-when`}
+                      {schedulePresets().map((p) => (
+                        <button
+                          key={p.value}
+                          type="button"
+                          disabled={!puedeProgramar}
+                          {...(puedeProgramar
+                            ? {}
+                            : { 'aria-describedby': `${notaCifradoId}-programar` })}
+                          onClick={() => {
+                            setScheduleAt(p.value);
+                            setCustomDate(false);
+                            close();
+                          }}
+                          class={POPOVER_ITEM}
                         >
-                          {t('composer.dateAndTime')}
-                        </label>
-                        <input
-                          id={`${optsId}-when`}
-                          type="datetime-local"
-                          value={scheduleAt}
-                          min={minFecha}
-                          onInput={(e) => setScheduleAt(e.currentTarget.value)}
-                          class="border-border bg-bg text-text sytue-focus-ring w-full rounded-md border px-2 py-1.5 text-sm outline-none"
-                        />
-                        <div class="mt-2 flex justify-end">
-                          <Button size="sm" disabled={!scheduleAt} onClick={close}>
-                            {t('action.done')}
-                          </Button>
+                          <ClockGlyph size={16} />
+                          {t(p.key, { time: formatTime(locale, p.at) })}
+                        </button>
+                      ))}
+                      {customDate ? (
+                        // Revelado SOLO al pedirlo: el control nativo de fecha nunca vive en
+                        // el cromo, y aquí va etiquetado y estilado con los tokens.
+                        <div class="mt-1.5 px-1.5">
+                          <label
+                            class="text-text-muted mb-1 block text-xs font-medium"
+                            for={`${optsId}-when`}
+                          >
+                            {t('composer.dateAndTime')}
+                          </label>
+                          <input
+                            id={`${optsId}-when`}
+                            type="datetime-local"
+                            value={scheduleAt}
+                            min={minFecha}
+                            onInput={(e) => setScheduleAt(e.currentTarget.value)}
+                            class="border-border bg-bg text-text sytue-focus-ring w-full rounded-md border px-2 py-1.5 text-sm outline-none"
+                          />
+                          <div class="mt-2 flex justify-end">
+                            <Button size="sm" disabled={!scheduleAt} onClick={close}>
+                              {t('action.done')}
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!puedeProgramar}
-                        {...(puedeProgramar
-                          ? {}
-                          : { 'aria-describedby': `${notaCifradoId}-programar` })}
-                        onClick={() => {
-                          setMinFecha(toLocalValue(Date.now()));
-                          setCustomDate(true);
-                        }}
-                        class={POPOVER_ITEM}
-                      >
-                        <Icon name="ellipsis" size={16} class="text-text-muted" />
-                        {t('composer.customDateTime')}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </Popover>
-            ) : null}
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!puedeProgramar}
+                          {...(puedeProgramar
+                            ? {}
+                            : { 'aria-describedby': `${notaCifradoId}-programar` })}
+                          onClick={() => {
+                            setMinFecha(toLocalValue(Date.now()));
+                            setCustomDate(true);
+                          }}
+                          class={POPOVER_ITEM}
+                        >
+                          <Icon name="ellipsis" size={16} class="text-text-muted" />
+                          {t('composer.customDateTime')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </Popover>
+              ) : null}
+            </div>
+            <FlechasTira tira={accionesRef} antes={antes} queda={queda} />
           </div>
 
           {/* Enviar: el ÚNICO control con caja de toda la barra, y por eso se lee como
@@ -1511,7 +1672,13 @@ export function Composer({
             iconOnly
             disabled={!canSend}
             aria-label={scheduleAt ? t('composer.schedule') : t('composer.send')}
-            title={scheduleAt ? t('composer.schedule') : t('composer.sendHint')}
+            title={
+              scheduleAt
+                ? t('composer.schedule')
+                : conCtrl
+                  ? `${t('composer.send')} (${teclaDeEnviar})`
+                  : t('composer.sendHint')
+            }
             onClick={submit}
             class="shrink-0"
           >
@@ -1526,8 +1693,8 @@ export function Composer({
           vez. El «Intro» sigue estando a la vista donde se busca: en el `title` del
           botón de enviar («Enviar (Intro)»). */}
       <p id={hintsId} class="sr-only">
-        {t('key.enter')} {t('composer.hintSend')}, @ {t('composer.hintMention')}, :{' '}
-        {t('composer.hintEmoji')}, / {t('composer.hintCommands')}
+        {teclaDeEnviar} {t('composer.hintSend')}, @ {t('composer.hintMention')}, #{' '}
+        {t('composer.hintChannel')}, : {t('composer.hintEmoji')}, / {t('composer.hintCommands')}
       </p>
 
       {/* Selector de un fichero YA existente de Drive (menú «+»): adjunta por
@@ -1566,6 +1733,18 @@ export function Composer({
             setGifPickerOpen(false);
             insertGlyph(shortcode);
           }}
+          t={t}
+        />
+      ) : null}
+      {respuestasAbiertas ? (
+        <RespuestasGuardadas
+          onClose={() => setRespuestasAbiertas(false)}
+          onUsar={(texto) => {
+            setRespuestasAbiertas(false);
+            ponerTexto(textoConRespuesta(value, texto));
+          }}
+          borrador={value}
+          remotos={remoteCommands ?? []}
           t={t}
         />
       ) : null}

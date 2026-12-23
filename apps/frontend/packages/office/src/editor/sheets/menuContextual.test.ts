@@ -24,7 +24,7 @@ const opcion = (g: readonly (readonly OpcionCtx[])[], clave: string): OpcionCtx 
 describe('opcionesContextuales: qué ofrece cada zona', () => {
   it('celdas: portapapeles, insertar y eliminar filas y columnas, borrar, ordenar y congelar', () => {
     expect(claves(opcionesContextuales('celdas', libre))).toEqual([
-      ['cmd.cut', 'cmd.copy', 'cmd.paste', 'cmd.pasteValues'],
+      ['cmd.cut', 'cmd.copy', 'cmd.paste', 'cmd.pasteValues', 'sheet.pasteSpecial'],
       [
         'table.rowAbove',
         'table.rowBelow',
@@ -34,24 +34,25 @@ describe('opcionesContextuales: qué ofrece cada zona', () => {
         'table.deleteCols',
         'sheet.ctx.clear',
       ],
-      ['data.sortAsc', 'data.sortDesc'],
+      ['data.sortAsc', 'data.sortDesc', 'sheet.sortMulti'],
+      ['sheet.series'],
       ['sheet.ctx.freeze'],
     ]);
   });
 
   it('cabecera de columna: solo columnas, ordenar y el ancho', () => {
     expect(claves(opcionesContextuales('columnas', libre))).toEqual([
-      ['cmd.cut', 'cmd.copy', 'cmd.paste', 'cmd.pasteValues'],
+      ['cmd.cut', 'cmd.copy', 'cmd.paste', 'cmd.pasteValues', 'sheet.pasteSpecial'],
       ['table.colLeft', 'table.colRight', 'table.deleteCols', 'sheet.ctx.clear'],
-      ['data.sortAsc', 'data.sortDesc'],
-      ['sheet.colWidth'],
+      ['data.sortAsc', 'data.sortDesc', 'sheet.sortMulti'],
+      ['sheet.colWidth', 'sheet.colStats'],
       ['sheet.ctx.freeze'],
     ]);
   });
 
   it('cabecera de fila: solo filas y el alto, sin ordenar (como Excel)', () => {
     expect(claves(opcionesContextuales('filas', libre))).toEqual([
-      ['cmd.cut', 'cmd.copy', 'cmd.paste', 'cmd.pasteValues'],
+      ['cmd.cut', 'cmd.copy', 'cmd.paste', 'cmd.pasteValues', 'sheet.pasteSpecial'],
       ['table.rowAbove', 'table.rowBelow', 'table.deleteRows', 'sheet.ctx.clear'],
       ['sheet.rowHeight'],
       ['sheet.ctx.freeze'],
@@ -68,6 +69,10 @@ describe('opcionesContextuales: qué ofrece cada zona', () => {
     expect(opcion(g, 'table.deleteCols').accion).toEqual({ cmd: 'delcol' });
     expect(opcion(g, 'data.sortDesc').accion).toEqual({ cmd: 'sort', value: 'desc' });
     expect(opcion(g, 'sheet.ctx.clear').accion).toEqual({ borrar: true });
+    // Los que abren su cuadro van sin valor.
+    expect(opcion(g, 'sheet.pasteSpecial').accion).toEqual({ cmd: 'pastespecial' });
+    expect(opcion(g, 'sheet.sortMulti').accion).toEqual({ cmd: 'sortmulti' });
+    expect(opcion(g, 'sheet.series').accion).toEqual({ cmd: 'series' });
     const col = opcionesContextuales('columnas', libre);
     expect(opcion(col, 'sheet.colWidth').accion).toEqual({ medida: 'colwidth' });
   });

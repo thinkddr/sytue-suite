@@ -87,6 +87,10 @@ type Vista struct {
 	// Visto es lo que lleva visto quien está dentro de cada vídeo (de 0 a 1), para la
 	// barra de las tarjetas (reanudar.go). nil: no se pinta.
 	Visto func(id string) float64
+	// AlDespues pone un vídeo en «Ver después» o lo quita, desde su tarjeta, y EnDespues
+	// dice si está. nil: no se ofrece.
+	EnDespues func(id string) bool
+	AlDespues func(api.CastVideo)
 	// AlEntrar es el botón del estado SinSesion.
 	AlEntrar func()
 	// AlReintentar es el botón de los estados de fallo. nil: no se ofrece.

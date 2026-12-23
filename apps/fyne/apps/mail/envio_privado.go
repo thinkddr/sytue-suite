@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -54,7 +55,13 @@ func (b *Buzon) confirmarEnvioPrivado(rd *redaccion, from string, recipients []s
 		return
 	}
 	colors := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	body := ui.NuevoParrafo(t.T("privateMail.smtpConsentBody", nil), tema.TextoSM, ui.Normal, "text", colors).A(AnchoCuerpoDialogo(ui.DialogoSM, canvas.Size().Width))
+	width := AnchoCuerpoDialogo(ui.DialogoSM, canvas.Size().Width)
+	body := container.New(ui.Columna{Hueco: tema.Espacio(3)})
+	outside := b.dominiosNuevos(rd.r.B)
+	if len(outside) > 0 {
+		body.Add(ui.NuevoParrafo(b.textoFuera(outside), tema.TextoSM, ui.Medio, "text", colors).A(width))
+	}
+	body.Add(ui.NuevoParrafo(t.T("privateMail.smtpConsentBody", nil), tema.TextoSM, ui.Normal, "text", colors).A(width))
 	var dialog *ui.Dialogo
 	cancel := func() { clear(raw); dialog.Cerrar() }
 	dialog = ui.Confirmacion(t.T("privateMail.smtpConsentTitle", nil), t.T("common.cancel", nil), t.T("privateMail.smtpConsentConfirm", nil), false, body, cancel, func() {
@@ -65,6 +72,7 @@ func (b *Buzon) confirmarEnvioPrivado(rd *redaccion, from string, recipients []s
 		rd.privado.outgoing = &privateOutgoingEditor{input: api.MailOutgoing{Operation: uuid.NewString(), DraftID: rd.r.B.ID, From: from, Recipients: append([]string(nil), recipients...), MIME: bytes.Clone(raw), Consent: model.SMTPConsent, ReleaseAt: releaseAt()}}
 		clear(raw)
 		dialog.Cerrar()
+		b.recordarDominios(outside)
 		b.reintentarEnvioPrivado(rd)
 	})
 	dialog.AlCerrar = cancel

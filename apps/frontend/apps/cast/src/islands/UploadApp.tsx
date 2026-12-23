@@ -29,15 +29,17 @@ import {
   InlineHelp,
   Meter,
   ProgressBar,
-  SectionHeader,
+  useAvisoAlSalir,
   useListReorder,
 } from '@sytue/ui';
+import { CabeceraDePagina } from '../components/Cabecera.js';
 import type { Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { useT } from '../i18n/index.js';
 import { Marco } from '../components/Marco.js';
 import { Fallo, useEnLinea } from '../components/Estados.js';
 import { UploadQueue } from '../components/UploadQueue.js';
+import { puedeGrabar } from '../client/grabable.js';
 import { DesdeDrive } from '../components/DesdeDrive.js';
 import { VisibilityPicker } from '../components/VisibilityPicker.js';
 import { QualityPicker } from '../components/QualityPicker.js';
@@ -61,6 +63,7 @@ import {
   type MotivoFallo,
 } from '../lib/cola.js';
 import { FalloDelServicio, tipoDeFallo, type TipoDeFallo } from '../lib/fallo.js';
+import { ruta } from '../lib/rutas.js';
 import type { Cuota, Estimacion, Visibilidad } from '../lib/tipos.js';
 
 /** Un fichero elegido que aún no ha empezado a subir: espera a que se confirmen las calidades. */
@@ -89,7 +92,15 @@ export function UploadApp({ drive = null, ...props }: Props): JSX.Element {
   );
 }
 
-function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.Element {
+export function SubirFicheros({
+  locale,
+  user,
+  hubBaseUrl,
+  iniciales,
+}: Omit<Props, 'drive'> & {
+  /** Los que ya se traen: una grabación recién hecha en «Emitir». */
+  iniciales?: readonly File[];
+}): JSX.Element {
   const t = useT(locale);
   const enLinea = useEnLinea();
   const [cola, setCola] = useState<Elemento[]>([]);
@@ -98,6 +109,8 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
   const [falloCuota, setFalloCuota] = useState<TipoDeFallo | null>(null);
   const [disponibles, setDisponibles] = useState<number | null>(null);
   const [encima, setEncima] = useState(false);
+  const [grabable, setGrabable] = useState(false);
+  useEffect(() => setGrabable(puedeGrabar()), []);
   const [preparados, setPreparados] = useState<Preparado[]>([]);
   const listaPreparados = useRef<HTMLUListElement>(null);
   const ordenPreparados = useListReorder({
@@ -158,6 +171,15 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
           setPreparados((ps) => ps.map((x) => (x.clave === p.clave ? { ...x, error: true } : x))),
         );
   };
+
+  useEffect(() => {
+    if (iniciales?.length) anadir([...iniciales]);
+    // Una vez: lo que se quite de la lista no vuelve.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Una grabación no está en ningún otro sitio: si no sube, vuelve a «Antes de subir».
+  const esGrabacion = (f: File | undefined): f is File => Boolean(f && iniciales?.includes(f));
 
   // La estimación de todo lo preparado, y la recomendada marcada mientras nadie toque nada.
   const estimacion = preparados.every((p) => p.estimacion)
@@ -231,6 +253,7 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
           if (typeof d === 'number') setDisponibles(d);
         } else if (err instanceof FalloDelServicio && err.status === 413) motivo = 'grande';
         setCola((c) => cambiar(c, e.clave, { estado: 'fallo', motivo }));
+        if (esGrabacion(f)) anadir([f]);
         // Un registro sin original no sirve para nada: se retira.
         if (id) void borrar(id).catch(() => undefined);
       } finally {
@@ -238,18 +261,14 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
         ficheros.current.delete(e.clave);
       }
     })();
+    // Solo la cola dice qué toca: `anadir` y `esGrabacion` son de cada render.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [cola]);
 
-  // Salir a mitad de una subida la corta: el navegador lo pregunta antes.
+  // Salir a mitad de una subida la corta, y con una grabación sin subir la pierde: el
+  // navegador lo pregunta antes.
   const subiendo = cola.some((e) => e.estado === 'subiendo' || e.estado === 'esperando');
-  useEffect(() => {
-    if (!subiendo) return undefined;
-    const aviso = (ev: BeforeUnloadEvent): void => {
-      ev.preventDefault();
-    };
-    window.addEventListener('beforeunload', aviso);
-    return () => window.removeEventListener('beforeunload', aviso);
-  }, [subiendo]);
+  useAvisoAlSalir(subiendo || preparados.some((p) => esGrabacion(p.fichero)));
 
   const renombrar = (clave: string, titulo: string): void =>
     setCola((c) => cambiar(c, clave, { titulo }));
@@ -261,7 +280,11 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
   const cancelar = (clave: string): void => {
     const a = abortos.current.get(clave);
     if (a) a.abort();
-    else setCola((c) => cambiar(c, clave, { estado: 'fallo', motivo: 'cancelada' }));
+    else {
+      setCola((c) => cambiar(c, clave, { estado: 'fallo', motivo: 'cancelada' }));
+      const f = ficheros.current.get(clave);
+      if (esGrabacion(f)) anadir([f]);
+    }
   };
   const quitar = (clave: string): void => setCola((c) => c.filter((e) => e.clave !== clave));
 
@@ -270,7 +293,7 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa="upload">
       {/* A sangre, fuera de la caja centrada: ver HomeApp. */}
-      <SectionHeader level={1} title={t('upload.title')} />
+      <CabeceraDePagina level={1} title={t('upload.title')} />
       <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6">
         <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div class="flex min-w-0 flex-col gap-6">
@@ -302,13 +325,26 @@ function SubirFicheros({ locale, user, hubBaseUrl }: Omit<Props, 'drive'>): JSX.
               <p class="text-text text-base font-semibold pointer-coarse:hidden">
                 {t('upload.drop')}
               </p>
-              <Button
-                variant="primary"
-                disabled={!enLinea}
-                onClick={() => selector.current?.click()}
-              >
-                {t('upload.choose')}
-              </Button>
+              <div class="flex flex-wrap justify-center gap-2">
+                <Button
+                  variant="primary"
+                  disabled={!enLinea}
+                  onClick={() => selector.current?.click()}
+                >
+                  {t('upload.choose')}
+                </Button>
+                {/* Se graba en «Emitir»: es la única página con permiso de cámara y
+                    pantalla (lib/cabeceras.ts). */}
+                {grabable ? (
+                  <Button
+                    variant="secondary"
+                    href={ruta('/studio?record=1')}
+                    leadingIcon={<Icon name="camera" size={16} />}
+                  >
+                    {t('record.title')}
+                  </Button>
+                ) : null}
+              </div>
               <p class="text-text-muted text-xs">{t('upload.hint')}</p>
               <input
                 ref={selector}

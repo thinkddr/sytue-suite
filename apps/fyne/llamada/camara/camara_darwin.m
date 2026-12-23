@@ -59,6 +59,11 @@ static long ultimaSec = 0;
 @end
 
 static SytueCam *cam = nil;
+// vida hace de uno en uno abrir y cerrar: `cam` lo escribían rutinas de Go distintas a
+// la vez (apagar y encender seguidos).
+static pthread_mutex_t vida = PTHREAD_MUTEX_INITIALIZER;
+
+static void cerrarCam(void);
 
 static NSArray<AVCaptureDevice *> *camaras(void) {
 	NSArray *tipos = @[ AVCaptureDeviceTypeBuiltInWideAngleCamera ];
@@ -88,10 +93,23 @@ int sytueCamPermiso(void) {
 	return si ? 1 : 0;
 }
 
+static int abrirCam(const char *id, int ancho, int alto, int fps);
+
 int sytueCamAbrir(const char *id, int ancho, int alto, int fps) {
+	int permiso;
 	@autoreleasepool {
-		if (!sytueCamPermiso()) return -2;
-		sytueCamCerrar();
+		permiso = sytueCamPermiso();
+	}
+	if (!permiso) return -2;
+	pthread_mutex_lock(&vida);
+	cerrarCam();
+	int r = abrirCam(id, ancho, alto, fps);
+	pthread_mutex_unlock(&vida);
+	return r;
+}
+
+static int abrirCam(const char *id, int ancho, int alto, int fps) {
+	@autoreleasepool {
 		AVCaptureDevice *d = nil;
 		if (id != NULL && id[0] != 0) d = [AVCaptureDevice deviceWithUniqueID:[NSString stringWithUTF8String:id]];
 		if (d == nil) d = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
@@ -149,6 +167,12 @@ int sytueCamLeer(uint8_t *dst, int cap, int *ancho, int *alto, long *secuencia) 
 }
 
 void sytueCamCerrar(void) {
+	pthread_mutex_lock(&vida);
+	cerrarCam();
+	pthread_mutex_unlock(&vida);
+}
+
+static void cerrarCam(void) {
 	@autoreleasepool {
 		if (cam != nil) {
 			[cam.sesion stopRunning];

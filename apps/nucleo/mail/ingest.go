@@ -67,10 +67,22 @@ func sourceDigest(ctx context.Context, source io.ReaderAt, size, limit int64) (s
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func versionReferences(s storage.AtomicCatalogSnapshot, object string) ([]storage.Reference, error) {
+// maxPadres son los que admite un commit (storage.ObjectCommit).
+const maxPadres = 16
+
+// versionReferences son los padres de lo siguiente que se publique de un objeto: su
+// única cabeza. Si se guarda a propósito sobre algo eliminado, también las que quedaron
+// sueltas a la vez que la eliminación: sin citarlas volverían como otra cabeza viva, y el
+// borrador recién guardado sería un conflicto.
+func (r *Repository) versionReferences(s storage.AtomicCatalogSnapshot, object string) ([]storage.Reference, error) {
 	versions := heads(s, object)
 	if len(versions) > 1 {
 		return nil, ErrConflict
+	}
+	if len(versions) == 1 && versions[0].Commit.State == "deleted" {
+		if todas := heads(r.catalogo, object); len(todas) > 1 {
+			versions = todas[:min(len(todas), maxPadres)]
+		}
 	}
 	refs := make([]storage.Reference, len(versions))
 	for i, version := range versions {
@@ -100,24 +112,78 @@ func (r *Repository) StoreMessage(parent context.Context, operation string, enve
 	envelope = bytes.Clone(envelope)
 	defer clear(envelope)
 	return r.run(parent, true, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
-		// Lo importado va a la carpeta que pidió, no al buzón de sistema que el
-		// servidor puso de red (import_folder.go).
-		placed, snapshot, err := r.placeImport(ctx, snapshot, operation, message.ID, envelope)
-		if err != nil {
-			return err
+		// La persona ya lo eliminó del todo, desde aquí o desde otro dispositivo, y la cola
+		// lo entrega otra vez porque se perdió el acuse: está recibido, y no vuelve.
+		object := objectID("message", message.ID)
+		if eliminado(snapshot, object) {
+			return r.olvidarRecogida(ctx, operation)
 		}
-		if placed == nil {
-			return r.storeMessage(ctx, snapshot, operation, message, envelope, source, size)
+		err := r.placeMessage(ctx, snapshot, operation, message, envelope, source, size)
+		if errors.Is(err, errEliminado) && eliminado(r.catalogo, object) {
+			return nil // lo eliminaron mientras se guardaba
 		}
-		defer clear(placed)
-		var probe importProbe
-		if json.Unmarshal(placed, &probe) != nil {
-			return ErrRecord
-		}
-		message.MailboxID = probe.MailboxID
-		return r.storeMessage(ctx, snapshot, operation, message, placed, source, size)
+		return err
 	})
 }
+
+// placeMessage decide dónde va un correo que llega y lo guarda.
+func (r *Repository) placeMessage(ctx context.Context, snapshot storage.AtomicCatalogSnapshot, operation string, message ingestMessage, envelope []byte, source io.ReaderAt, size int64) error {
+	// Lo importado va a la carpeta que pidió, no al buzón de sistema que el
+	// servidor puso de red (import_folder.go).
+	placed, snapshot, err := r.placeImport(ctx, snapshot, operation, message.ID, envelope)
+	if err != nil {
+		return err
+	}
+	if placed == nil {
+		// Lo que llega: su remitente y su asunto, y las reglas de la persona.
+		if placed, err = r.placeReceived(ctx, snapshot, operation, message.ID, envelope, source, size); err != nil {
+			return err
+		}
+	}
+	if placed == nil {
+		return r.storeMessage(ctx, snapshot, operation, message, envelope, source, size)
+	}
+	defer clear(placed)
+	var probe importProbe
+	if json.Unmarshal(placed, &probe) != nil {
+		return ErrRecord
+	}
+	message.MailboxID = probe.MailboxID
+	return r.storeMessage(ctx, snapshot, operation, message, placed, source, size)
+}
+
+// olvidarRecogida suelta lo que quedara a medias de guardar un mensaje ya eliminado: su
+// intención y la subida de su MIME.
+func (r *Repository) olvidarRecogida(ctx context.Context, operation string) error {
+	owner := r.receiptOwner()
+	return r.cfg.Journal.Exclusive(ctx, owner, ingestNamespace, operation, func() error {
+		var work ingestIntent
+		found, err := r.cfg.Journal.Read(owner, ingestNamespace, operation, &work)
+		clear(work.Envelope)
+		if err != nil || !found {
+			return err
+		}
+		if err := r.soltarSubida(ctx, ingestJob(operation), work.MIME); err != nil {
+			return err
+		}
+		return r.cfg.Journal.Delete(owner, ingestNamespace, operation)
+	})
+}
+
+// soltarSubida retira del diario una subida que ya no va a terminar. Con su índice
+// publicado basta con el acuse; sin él no hay nada que acusar.
+func (r *Repository) soltarSubida(ctx context.Context, job string, index *storage.Reference) error {
+	if index != nil {
+		if err := r.cfg.Files.Acknowledge(ctx, job, *index); err == nil || errors.Is(err, storage.ErrUploadMissing) {
+			return nil
+		} else if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return r.cfg.Journal.Delete(r.receiptOwner(), storage.PendingUploadsNamespace, job)
+}
+
+func ingestJob(operation string) string { return "mail_mime_" + digest([]byte(operation)) }
 
 // storeMessage requires the repository's admitted work and catalog lock. Editors
 // and authorized ingress share the same retained MIME publication protocol.
@@ -127,6 +193,9 @@ func (r *Repository) storeMessage(ctx context.Context, snapshot storage.AtomicCa
 	}
 	mailbox, err := r.document(ctx, snapshot, "mailbox", message.MailboxID)
 	clear(mailbox)
+	if errors.Is(err, ErrNotFound) {
+		return ErrNotFound // no hay carpeta: no es que se eliminara el mensaje (errEliminado)
+	}
 	if err != nil {
 		return err
 	}
@@ -158,11 +227,11 @@ func (r *Repository) loadIngestIntent(ctx context.Context, snapshot storage.Atom
 	if err != nil || done {
 		return work, done, err
 	}
-	parents, err := versionReferences(snapshot, objectID("mime", id))
+	parents, err := r.versionReferences(snapshot, objectID("mime", id))
 	if err != nil {
 		return work, false, err
 	}
-	messageParents, err := versionReferences(snapshot, objectID("message", id))
+	messageParents, err := r.versionReferences(snapshot, objectID("message", id))
 	if err != nil {
 		return work, false, err
 	}
@@ -170,7 +239,7 @@ func (r *Repository) loadIngestIntent(ctx context.Context, snapshot storage.Atom
 }
 
 func (w ingestIntent) validate(scope storage.Scope, id, operation string, envelope []byte, size int64, checksum string) error {
-	if w.Version != 1 || w.Scope != scope || w.ID != id || w.Operation != operation || !bytes.Equal(w.Envelope, envelope) || w.Size != size || w.SHA256 != checksum || !storage.Identifier(w.Revision) || len(w.Parents) > 1 || len(w.MessageParents) > 1 {
+	if w.Version != 1 || w.Scope != scope || w.ID != id || w.Operation != operation || !bytes.Equal(w.Envelope, envelope) || w.Size != size || w.SHA256 != checksum || !storage.Identifier(w.Revision) || len(w.Parents) > maxPadres || len(w.MessageParents) > maxPadres {
 		return ErrRecord
 	}
 	if w.File != nil && (!w.File.Valid() || w.File.RoomID != w.Target.RoomID) || w.MIME != nil && (!w.MIME.Valid() || w.MIME.RoomID != w.Target.RoomID) {
@@ -186,7 +255,7 @@ func (r *Repository) resumeIngest(ctx context.Context, owner string, work *inges
 	if err := r.cfg.Journal.Write(owner, ingestNamespace, work.Operation, work); err != nil {
 		return err
 	}
-	job := "mail_mime_" + digest([]byte(work.Operation))
+	job := ingestJob(work.Operation)
 	if err := r.storeIngestFile(ctx, owner, job, work, source); err != nil {
 		return err
 	}
@@ -194,8 +263,11 @@ func (r *Repository) resumeIngest(ctx context.Context, owner string, work *inges
 	if err != nil {
 		return err
 	}
-	if err := r.storeIngestEnvelope(ctx, work, index.Reference); err != nil {
-		return err
+	// Si lo eliminaron del todo mientras se guardaba, eliminado gana: se recoge lo que
+	// quedaba a medias igual que si se hubiera guardado, y se dice.
+	stored := r.storeIngestEnvelope(ctx, work, index.Reference)
+	if stored != nil && !errors.Is(stored, errEliminado) {
+		return stored
 	}
 	if err := r.cfg.Files.Acknowledge(ctx, job, index.Reference); err != nil && !errors.Is(err, storage.ErrUploadMissing) {
 		return err
@@ -203,7 +275,10 @@ func (r *Repository) resumeIngest(ctx context.Context, owner string, work *inges
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return r.cfg.Journal.Delete(owner, ingestNamespace, work.Operation)
+	if err := r.cfg.Journal.Delete(owner, ingestNamespace, work.Operation); err != nil {
+		return err
+	}
+	return stored
 }
 
 func (r *Repository) storeIngestFile(ctx context.Context, owner, job string, work *ingestIntent, source io.ReaderAt) error {
@@ -247,11 +322,14 @@ func (r *Repository) storeIngestMIMEIndex(ctx context.Context, owner, job string
 }
 
 func (r *Repository) storeIngestEnvelope(ctx context.Context, work *ingestIntent, mime storage.Reference) error {
-	current, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
-	currentParents, err := versionReferences(current, objectID("message", work.ID))
+	if sinContenido(current, objectID("mime", work.ID))[mime] {
+		return errEliminado // otro dispositivo limpió ese MIME: sin él no hay mensaje que guardar
+	}
+	currentParents, err := r.versionReferences(current, objectID("message", work.ID))
 	if err != nil {
 		return err
 	}

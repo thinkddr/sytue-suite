@@ -26,6 +26,7 @@ import {
   type GrupoRepetido,
 } from '../client/photosApi.js';
 import { useT } from '../i18n/index.js';
+import { Comparar } from './Comparar.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { Marco, PAGINA } from './Marco.js';
 import { Nav } from './Nav.js';
@@ -50,6 +51,8 @@ function Repetidas({
   const avisarFallo = useAvisoDeFallo(locale);
   const [aviso, setAviso] = useState('');
   const [trabajando, setTrabajando] = useState(false);
+  /** El grupo que se mira lado a lado. */
+  const [comparando, setComparando] = useState<number | null>(null);
   const [ajustes, setAjustes] = useState<AjustesOrganizacion | null>(null);
   const [guardandoAjustes, setGuardandoAjustes] = useState(false);
 
@@ -169,14 +172,37 @@ function Repetidas({
                       </li>
                     ))}
                   </ul>
-                  <p class="text-text-subtle mt-2 text-xs">
-                    {t('dup.trashRest', { count: g.items.length - 1 })}
-                  </p>
+                  <div class="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      leadingIcon={<Icon name="dosPaginas" />}
+                      disabled={trabajando || g.items.length < 2}
+                      onClick={() => setComparando(i)}
+                    >
+                      {t('gallery.compare')}
+                    </Button>
+                    <p class="text-text-subtle text-xs">
+                      {t('dup.trashRest', { count: g.items.length - 1 })}
+                    </p>
+                  </div>
                 </li>
               ))}
             </ul>
           </>
         )}
+        {comparando !== null && grupos?.[comparando] ? (
+          <Comparar
+            t={t}
+            locale={locale}
+            fotos={grupos[comparando].items}
+            alCerrar={() => setComparando(null)}
+            alQuedarse={(elegida) => {
+              setComparando(null);
+              void quedarse(comparando, elegida);
+            }}
+          />
+        ) : null}
       </div>
     </Marco>
   );

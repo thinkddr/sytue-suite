@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	domain "git.sytue.eu/sytue/one/apps/nucleo/erp/dominio"
+	"git.sytue.eu/sytue/one/apps/nucleo/erp/tpv"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/services/syerp/db"
 	"git.sytue.eu/sytue/one/services/syerp/internal/store"
@@ -325,5 +326,97 @@ func TestProcesoNoTerminaSinJustificante(t *testing.T) {
 	p, err = st.ProcesoObligacion(tenantCtx("globex"), "es_303", "2026-T3")
 	if err != nil || p.Fase != 0 {
 		t.Fatalf("RLS: %+v %v", p, err)
+	}
+}
+
+// TestCerrarTPVUnaVez: dos cierres a la vez son un cierre y UNA nota, y no se cierra con un
+// efectivo que ya no es el que se contó.
+func TestCerrarTPVUnaVez(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool)
+	c := cat(t)
+	ctx := tenantCtx("acme")
+	m := modelo(t, c, "sesion_tpv")
+	sesion := crear(ctx, t, st, m, `{"caja":"Mostrador","vendedor":"Ada","fecha_inicio":"2026-11-02T09:00:00Z","efectivo":750}`)
+	cierre := store.CierreTPV{Sesion: sesion.ID, Efectivo: 500, Contado: 700, Nota: "Arqueo: contado 7,00 €"}
+	if _, err := st.CerrarTPV(ctx, m, cierre, "ada"); !errors.Is(err, tpv.ErrCajaCambiada) {
+		t.Fatalf("cerró con otro efectivo: %v", err)
+	}
+	cierre.Efectivo = 750
+	var wg sync.WaitGroup
+	fallos := make(chan error, 2)
+	for range 2 {
+		wg.Go(func() { _, err := st.CerrarTPV(ctx, m, cierre, "ada"); fallos <- err })
+	}
+	wg.Wait()
+	close(fallos)
+	bien, repetidos := 0, 0
+	for err := range fallos {
+		switch {
+		case err == nil:
+			bien++
+		case errors.Is(err, tpv.ErrCajaCerrada):
+			repetidos++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if bien != 1 || repetidos != 1 {
+		t.Fatalf("cierres = %d, rechazados = %d", bien, repetidos)
+	}
+	r, err := st.Obtener(ctx, m.Clave, sesion.ID)
+	if err != nil || r.Estado != "cerrado" || r.Data["fecha_fin"] == nil {
+		t.Fatalf("sesión = %+v, %v", r, err)
+	}
+	if err := h.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		var notas int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM historial WHERE registro = $1::uuid AND tipo = 'nota'`, sesion.ID).Scan(&notas); err != nil {
+			return err
+		}
+		if notas != 1 {
+			t.Errorf("notas del arqueo = %d", notas)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRectificarCreaSoloUnBorrador: la rectificativa de una venta con líneas es un borrador
+// en negativo que cuadra; ni se asienta ni deja registro de VERI*FACTU.
+func TestRectificarCreaSoloUnBorrador(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool)
+	st.Version = "v-test"
+	c := cat(t)
+	ctx := tenantCtx("acme")
+	for _, m := range []string{"tpv", "productos", "contactos", "facturacion"} {
+		if err := st.ActivarModulo(ctx, m, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	organizacionVerifactu(ctx, t, st, true)
+	producto := crear(ctx, t, st, modelo(t, c, "producto"), `{"nombre":"Café","tipo":"bien","precio":100,"precio_con_iva":121,"tipo_iva":"21"}`)
+	sesion := crear(ctx, t, st, modelo(t, c, "sesion_tpv"), `{"caja":"Mostrador","vendedor":"Ada","fecha_inicio":"2026-11-02T09:00:00Z"}`)
+	v, err := st.CobrarTPV(ctx, c, store.CobroTPV{Operacion: uuid.NewString(), Sesion: sesion.ID, Medio: "tarjeta", Recibido: 242, Lineas: []store.LineaTPV{{Producto: producto.ID, Cantidad: 2, Precio: 121, TipoIVA: "21"}}}, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := st.Rectificar(ctx, c, v.Factura.ID, time.Now().Format(time.DateOnly), "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Estado != "borrador" || r.Data["rectifica"] != v.Factura.ID || r.Data["tipo_factura"] != "F2" || r.Data["tpv_operacion"] != nil {
+		t.Fatalf("borrador = %+v", r)
+	}
+	lineas, err := st.LineasDeFactura(ctx, r.ID)
+	if err != nil || len(lineas) != 1 || lineas[0].Importe != -242 {
+		t.Fatalf("líneas = %+v, %v", lineas, err)
+	}
+	if regs, err := st.RegistrosVerifactu(ctx, r.ID); err != nil || len(regs) != 0 {
+		t.Fatalf("el borrador se registró solo: %+v, %v", regs, err)
+	}
+	if _, err := st.Rectificar(ctx, c, r.ID, time.Now().Format(time.DateOnly), "ada"); !errors.Is(err, domain.ErrDatos) {
+		t.Fatalf("se rectifica un borrador: %v", err)
 	}
 }

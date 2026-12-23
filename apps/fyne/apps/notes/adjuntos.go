@@ -263,8 +263,7 @@ func (t *Tarjeta) filaAdjunto(a Adjunto, v tema.Variante) fyne.CanvasObject {
 	}
 	caja := ui.NuevaCaja(tokens.SobreSRGB(velo(tema.Color("bg-subtle", v), 0.5), tema.Color("surface", v)), tema.Color("border", v), tema.RadioMD)
 	px, py := 2*0.25*tema.Rem+tema.Borde, 1*0.25*tema.Rem+tema.Borde
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: px, Der: px, Arr: py, Abj: py}, container.New(f, objs...)))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(px, py), container.New(f, objs...))
 }
 
 // filaAdj coloca [glifo, nombre, tamaño, acciones]: `justify-between gap-2`, con el

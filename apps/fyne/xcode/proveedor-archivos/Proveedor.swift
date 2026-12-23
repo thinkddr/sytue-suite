@@ -20,7 +20,7 @@
 // código HTTP, el método y el error que se le devuelve al sistema, sin rutas ni claves.
 // Se ve con `log show --predicate 'subsystem == "eu.sytue.drive.archivos"' --last 10m`.
 //
-// El proyecto lo genera apps/fyne/xcode/generar.py (target «archivos-drive»).
+// El proyecto lo genera tools/generar-xcode (target «archivos-drive»).
 
 import FileProvider
 import Foundation

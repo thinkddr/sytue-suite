@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"net/http"
@@ -96,5 +98,45 @@ func TestBorrarUnRecursoLoQuitaDelAlmacen(t *testing.T) {
 	}
 	if rec := pedir(http.MethodDelete, "/sites/"+sitio.String()+"/assets/"+otra.ID.String(), nil); rec.Code != http.StatusNoContent || len(enAlmacen(otra)) > 0 {
 		t.Fatalf("repetir el borrado: %d, quedan %v", rec.Code, enAlmacen(otra))
+	}
+}
+
+// El diseño nombra la foto por su id, no por el nombre del fichero, y un producto la guarda en
+// `images`. Antes solo se buscaba el nombre: borrar una foto en uso no avisaba nunca.
+func TestBorrarUnRecursoEnUsoNoSePuede(t *testing.T) {
+	pg := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
+	var sitio, enDiseno, enProducto, suelta uuid.UUID
+	if err := pg.Pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO sites (tenant, slug, name, draft, created_by)
+			VALUES ('acme', 'en-uso', 'En uso', '{}', 'sub') RETURNING id`).Scan(&sitio); err != nil {
+			return err
+		}
+		for i, id := range []*uuid.UUID{&enDiseno, &enProducto, &suelta} {
+			if err := tx.QueryRow(ctx, `INSERT INTO assets (tenant, site_id, file, ext, width, height, bytes, origin, created_by)
+				VALUES ('acme', $1, $2, 'png', 1, 1, 1, 'upload', 'sub') RETURNING id`,
+				sitio, fmt.Sprintf("%032x", i+1)).Scan(id); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sites SET draft = jsonb_build_object('src', jsonb_build_object('asset', $1::text)) WHERE id = $2`,
+			enDiseno.String(), sitio); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO products (tenant, site_id, slug, name, vat_rate, images) VALUES ('acme', $1, '{}', '{}', 21, $2)`,
+			sitio, []uuid.UUID{enProducto})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	st := store.New(pg.Pool)
+	soltar := func(context.Context, domain.Recurso) error { return nil }
+	for nombre, id := range map[string]uuid.UUID{"en el diseño": enDiseno, "en un producto": enProducto} {
+		if err := st.BorrarRecurso(ctx, sitio, id, true, soltar); !errors.Is(err, domain.ErrRecursoEnUso) {
+			t.Errorf("borrar la que está %s: %v; quiero ErrRecursoEnUso", nombre, err)
+		}
+	}
+	if err := st.BorrarRecurso(ctx, sitio, suelta, false, soltar); err != nil {
+		t.Errorf("borrar la que no usa nadie: %v", err)
 	}
 }

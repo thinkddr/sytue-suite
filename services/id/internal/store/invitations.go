@@ -39,7 +39,7 @@ func (s *Store) ResolveOrgMemberByEmail(ctx context.Context, orgID, email string
 	email = strings.ToLower(strings.TrimSpace(email))
 	err = s.DB().QueryRow(ctx, `SELECT u.id::text, m.role
 		FROM users u JOIN memberships m ON m.user_id=u.id
-		WHERE m.org_id=$1 AND lower(u.email)=$2 AND u.status='active'`,
+		WHERE m.org_id=$1 AND lower(u.email)=$2 AND u.status='active' AND m.suspended_at IS NULL`,
 		orgID, email).Scan(&userID, &role)
 	return userID, role, errf("ResolveOrgMemberByEmail", err)
 }
@@ -58,13 +58,13 @@ func (s *Store) ResolverDireccionesDeOrg(ctx context.Context, orgID string, emai
 		SELECT d.email, u.id::text
 		FROM unnest($2::text[]) AS d(email)
 		JOIN users u ON lower(u.email) = d.email AND u.status = 'active' AND (u.email_verified OR u.external_id IS NOT NULL)
-		JOIN memberships m ON m.user_id = u.id AND m.org_id = $1
+		JOIN memberships m ON m.user_id = u.id AND m.org_id = $1 AND m.suspended_at IS NULL
 		UNION
 		SELECT d.email, u.id::text
 		FROM unnest($2::text[]) AS d(email)
 		JOIN org_mailboxes b ON lower(b.address) = d.email AND b.org_id = $1 AND b.removed_at IS NULL
 		JOIN users u ON u.id = b.user_id AND u.status = 'active'
-		JOIN memberships m ON m.user_id = u.id AND m.org_id = $1`, orgID, emails)
+		JOIN memberships m ON m.user_id = u.id AND m.org_id = $1 AND m.suspended_at IS NULL`, orgID, emails)
 	if err != nil {
 		return nil, errf("ResolverDireccionesDeOrg", err)
 	}
@@ -94,7 +94,7 @@ func (s *Store) DuenosGlobales(ctx context.Context, emails []string) (map[string
 		UNION
 		SELECT d.email, u.id::text,
 		       EXISTS (SELECT 1 FROM memberships m JOIN organizations o ON o.id = m.org_id
-		               WHERE m.user_id = u.id AND m.org_id = b.org_id AND o.status = 'active')
+		               WHERE m.user_id = u.id AND m.org_id = b.org_id AND o.status = 'active' AND m.suspended_at IS NULL)
 		FROM unnest($1::text[]) AS d(email)
 		JOIN org_mailboxes b ON lower(b.address) = d.email AND b.removed_at IS NULL
 		JOIN users u ON u.id = b.user_id AND u.status = 'active'`, emails)
@@ -144,7 +144,7 @@ func (s *Store) MiembrosActivos(ctx context.Context, orgID string, subs []string
 	}
 	rows, err := s.DB().Query(ctx, `
 		SELECT u.id::text FROM users u
-		JOIN memberships m ON m.user_id = u.id AND m.org_id = $1
+		JOIN memberships m ON m.user_id = u.id AND m.org_id = $1 AND m.suspended_at IS NULL
 		WHERE u.id = ANY ($2::uuid[]) AND u.status = 'active'
 		ORDER BY 1`, orgID, subs)
 	if err != nil {
@@ -191,7 +191,7 @@ func sinAmbiguas(rows pgx.Rows, op string) (map[string]string, error) {
 func (s *Store) ResolveOrgMemberByID(ctx context.Context, orgID, userID string) (email, name string, err error) {
 	err = s.DB().QueryRow(ctx, `SELECT u.email, u.name
 		FROM users u JOIN memberships m ON m.user_id=u.id
-		WHERE m.org_id=$1 AND u.id::text=$2 AND u.status='active'`,
+		WHERE m.org_id=$1 AND u.id::text=$2 AND u.status='active' AND m.suspended_at IS NULL`,
 		orgID, strings.TrimSpace(userID)).Scan(&email, &name)
 	return email, name, errf("ResolveOrgMemberByID", err)
 }
@@ -304,7 +304,7 @@ func (s *Store) contarAdministracion(ctx context.Context, q pg.Querier, orgID, t
 	}
 	var n int
 	err := q.QueryRow(ctx, `SELECT count(*) FROM memberships m JOIN users u ON u.id = m.user_id
-		  WHERE m.org_id = $1 AND `+rol+` AND (u.status = 'active' OR u.id::text = $2)`,
+		  WHERE m.org_id = $1 AND `+rol+` AND ((u.status = 'active' AND m.suspended_at IS NULL) OR u.id::text = $2)`,
 		orgID, targetID).Scan(&n)
 	return n, errf("contarAdministracion", err)
 }

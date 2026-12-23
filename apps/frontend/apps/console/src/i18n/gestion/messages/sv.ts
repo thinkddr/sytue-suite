@@ -117,6 +117,8 @@ export const sv: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'organisationens sista administratör',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'Rooms bekräftade det inte; inget ändrades, försök igen när Rooms är tillbaka',
+  'gestion.lote.codigo.platform_blocked':
+    'Sytue har blockerat kontot; bara Sytue kan häva blockeringen',
   'gestion.lote.codigo.error': 'oväntat fel; försök igen',
   'gestion.lote.seleccionarVisibles': 'Markera alla synliga ({count})',
   'gestion.lote.recortado':

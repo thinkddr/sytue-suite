@@ -50,12 +50,12 @@ func TestLaCintaLlevaDescargarEImprimir(t *testing.T) {
 	b := NuevaBarra(identidad)
 	b.AlDescargar, b.AlImprimir = func() { descargas++ }, func() { impresiones++ }
 	rotulos, acciones := botonesDelGrupoDocumento(t, b)
-	quiero := []string{"pdf.menu.organize", "pdf.menu.tools", "pdf.menu.stamp", "pdf.menu.compare", "pdf.menu.versions", "pdf.menu.download", "pdf.menu.print"}
+	quiero := []string{"pdf.menu.organize", "pdf.menu.portfolio", "pdf.menu.tools", "pdf.menu.stamp", "pdf.menu.compare", "pdf.menu.versions", "pdf.menu.download", "pdf.menu.print"}
 	if !slices.Equal(rotulos, quiero) {
 		t.Fatalf("el grupo «Documento» lleva %v; quiero %v", rotulos, quiero)
 	}
-	acciones[5].Tapped(nil)
 	acciones[6].Tapped(nil)
+	acciones[7].Tapped(nil)
 	if descargas != 1 || impresiones != 1 {
 		t.Errorf("pulsar «Descargar» e «Imprimir» llamó %d y %d veces", descargas, impresiones)
 	}
@@ -83,7 +83,7 @@ func TestLaCintaLlevaDescargarEImprimir(t *testing.T) {
 	}
 
 	// Sin ganchos, ninguno de los dos: un botón que no hace nada es peor que no tenerlo.
-	if rotulos, _ = botonesDelGrupoDocumento(t, NuevaBarra(identidad)); len(rotulos) != 5 {
+	if rotulos, _ = botonesDelGrupoDocumento(t, NuevaBarra(identidad)); len(rotulos) != 6 {
 		t.Errorf("sin ganchos el grupo «Documento» lleva %v", rotulos)
 	}
 }

@@ -133,7 +133,7 @@ func TestEnElEquipoNuevoCreaFicheros(t *testing.T) {
 			rotulos = append(rotulos, m.Texto)
 		}
 	}
-	quiero := []string{tr.T("files.new.folder", nil), tr.T("files.new.document", nil), tr.T("files.new.spreadsheet", nil), tr.T("files.new.presentation", nil)}
+	quiero := []string{tr.T("files.new.folder", nil), tr.T("text.new", nil), tr.T("files.paste.text", nil), tr.T("files.new.document", nil), tr.T("files.new.spreadsheet", nil), tr.T("files.new.presentation", nil)}
 	if !slices.Equal(rotulos, quiero) {
 		t.Fatalf("Nuevo:\n got %q\nwant %q", rotulos, quiero)
 	}

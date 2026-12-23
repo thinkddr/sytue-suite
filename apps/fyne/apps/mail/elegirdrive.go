@@ -324,7 +324,7 @@ func (g *selectorDrive) pintar() {
 			// la sesión de la suite, y al volver se sigue en la misma carpeta.
 			vacio.Accion = ui.NuevoBoton(t.T("drive.signInAgain", nil), g.reentrar).Con(ui.Primario, ui.TallaSM)
 		}
-		dentro = container.New(margen(tema.Espacio(4)), centrado(vacio))
+		dentro = container.New(ui.MargenXY(tema.Espacio(4), tema.Espacio(4)), centrado(vacio))
 	case len(g.carpetas)+len(g.ficheros) == 0:
 		dentro = centrado(ui.NuevoRotulo(t.T("drive.emptyFolder", nil), tema.TextoBase, ui.Normal, "text-muted"))
 	default:

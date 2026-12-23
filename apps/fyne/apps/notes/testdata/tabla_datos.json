@@ -1,0 +1,438 @@
+{
+  "numeros": [
+    {
+      "texto": "12",
+      "decimal": ",",
+      "n": 12,
+      "decimales": 0
+    },
+    {
+      "texto": " 1.234,50 € ",
+      "decimal": ",",
+      "n": 1234.5,
+      "decimales": 2
+    },
+    {
+      "texto": "$1,234.50",
+      "decimal": ".",
+      "n": 1234.5,
+      "decimales": 2
+    },
+    {
+      "texto": "1.234",
+      "decimal": ",",
+      "n": 1234,
+      "decimales": 0
+    },
+    {
+      "texto": "1.234",
+      "decimal": ".",
+      "n": 1.234,
+      "decimales": 3
+    },
+    {
+      "texto": "3,5",
+      "decimal": ".",
+      "n": 3.5,
+      "decimales": 1
+    },
+    {
+      "texto": "1.234.567",
+      "decimal": ".",
+      "n": 1234567,
+      "decimales": 0
+    },
+    {
+      "texto": "1 234,5",
+      "decimal": ",",
+      "n": 1234.5,
+      "decimales": 1
+    },
+    {
+      "texto": "−7 %",
+      "decimal": ",",
+      "n": -7,
+      "decimales": 0
+    },
+    {
+      "texto": "12 34",
+      "decimal": ",",
+      "n": null
+    },
+    {
+      "texto": "12.03.2026",
+      "decimal": ",",
+      "n": null
+    },
+    {
+      "texto": "1.2.3",
+      "decimal": ",",
+      "n": null
+    },
+    {
+      "texto": "3 kg",
+      "decimal": ",",
+      "n": null
+    },
+    {
+      "texto": "1.",
+      "decimal": ",",
+      "n": null
+    },
+    {
+      "texto": "",
+      "decimal": ",",
+      "n": null
+    },
+    {
+      "texto": "1234567890123456",
+      "decimal": ",",
+      "n": null
+    }
+  ],
+  "orden": [
+    {
+      "nombre": "texto, sin mirar mayúsculas ni tildes de más",
+      "textos": [
+        "pera",
+        "Ábaco",
+        "manzana"
+      ],
+      "desc": false,
+      "decimal": ",",
+      "quiere": [
+        1,
+        2,
+        0
+      ]
+    },
+    {
+      "nombre": "números por su valor, no por sus letras",
+      "textos": [
+        "10",
+        "9",
+        "1.000"
+      ],
+      "desc": false,
+      "decimal": ",",
+      "quiere": [
+        1,
+        0,
+        2
+      ]
+    },
+    {
+      "nombre": "de mayor a menor",
+      "textos": [
+        "10",
+        "9",
+        "1.000"
+      ],
+      "desc": true,
+      "decimal": ",",
+      "quiere": [
+        2,
+        0,
+        1
+      ]
+    },
+    {
+      "nombre": "los huecos, al final en los dos sentidos",
+      "textos": [
+        "",
+        "b",
+        "a",
+        " "
+      ],
+      "desc": true,
+      "decimal": ",",
+      "quiere": [
+        1,
+        2,
+        0,
+        3
+      ]
+    },
+    {
+      "nombre": "con una palabra suelta, la columna es de texto",
+      "textos": [
+        "caja 10",
+        "caja 9",
+        "2"
+      ],
+      "desc": false,
+      "decimal": ",",
+      "quiere": [
+        2,
+        1,
+        0
+      ]
+    },
+    {
+      "nombre": "lo que empata se queda como estaba",
+      "textos": [
+        "b",
+        "a",
+        "b"
+      ],
+      "desc": true,
+      "decimal": ",",
+      "quiere": [
+        0,
+        2,
+        1
+      ]
+    }
+  ],
+  "totales": [
+    {
+      "op": "suma",
+      "rotulo": "Suma",
+      "decimal": ",",
+      "filas": [
+        [
+          "Luz",
+          "0,1"
+        ],
+        [
+          "Agua",
+          "0,2"
+        ]
+      ],
+      "quiere": [
+        "Suma",
+        "0,3"
+      ]
+    },
+    {
+      "op": "suma",
+      "rotulo": "Suma",
+      "decimal": ",",
+      "filas": [
+        [
+          "Luz",
+          "12,50 €"
+        ],
+        [
+          "Agua",
+          "7,25 €"
+        ],
+        [
+          "Gas",
+          ""
+        ]
+      ],
+      "quiere": [
+        "Suma",
+        "19,75 €"
+      ]
+    },
+    {
+      "op": "suma",
+      "rotulo": "Sum",
+      "decimal": ".",
+      "filas": [
+        [
+          "1",
+          "2.5"
+        ],
+        [
+          "3",
+          "x"
+        ]
+      ],
+      "quiere": [
+        "4",
+        ""
+      ]
+    },
+    {
+      "op": "media",
+      "rotulo": "Media",
+      "decimal": ",",
+      "filas": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "b",
+          "2"
+        ]
+      ],
+      "quiere": [
+        "Media",
+        "1,5"
+      ]
+    },
+    {
+      "op": "media",
+      "rotulo": "Media",
+      "decimal": ",",
+      "filas": [
+        [
+          "a",
+          "1"
+        ],
+        [
+          "b",
+          "1"
+        ],
+        [
+          "c",
+          "2"
+        ]
+      ],
+      "quiere": [
+        "Media",
+        "1,33"
+      ]
+    },
+    {
+      "op": "media",
+      "rotulo": "Media",
+      "decimal": ",",
+      "filas": [
+        [
+          "a",
+          "10"
+        ],
+        [
+          "b",
+          "20"
+        ]
+      ],
+      "quiere": [
+        "Media",
+        "15"
+      ]
+    },
+    {
+      "op": "recuento",
+      "rotulo": "Recuento",
+      "decimal": ",",
+      "filas": [
+        [
+          "a",
+          "sí"
+        ],
+        [
+          "b",
+          ""
+        ],
+        [
+          "c",
+          "no"
+        ]
+      ],
+      "quiere": [
+        "Recuento",
+        "2"
+      ]
+    },
+    {
+      "op": "suma",
+      "rotulo": "Suma",
+      "decimal": ",",
+      "filas": [
+        [
+          "a",
+          "sí"
+        ],
+        [
+          "b",
+          "no"
+        ]
+      ],
+      "quiere": null
+    }
+  ],
+  "csv": [
+    {
+      "filas": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "1,5",
+          "di \"hola\""
+        ],
+        [
+          "x\ny",
+          ""
+        ]
+      ],
+      "quiere": "a,b\r\n\"1,5\",\"di \"\"hola\"\"\"\r\n\"x\ny\","
+    }
+  ],
+  "pegado": [
+    {
+      "nombre": "lo que copia una hoja de cálculo",
+      "texto": "Mes\tGasto\r\nEne\t12,5\r\n",
+      "quiere": [
+        [
+          "Mes",
+          "Gasto"
+        ],
+        [
+          "Ene",
+          "12,5"
+        ]
+      ]
+    },
+    {
+      "nombre": "un CSV con comas y comillas",
+      "texto": "a,b\n\"x, y\",\"di \"\"hola\"\"\"",
+      "quiere": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "x, y",
+          "di \"hola\""
+        ]
+      ]
+    },
+    {
+      "nombre": "un CSV con punto y coma",
+      "texto": "a;b\n1,5;2",
+      "quiere": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "1,5",
+          "2"
+        ]
+      ]
+    },
+    {
+      "nombre": "una frase con comas no es una tabla",
+      "texto": "Hola, Ana\nGracias, Luis",
+      "quiere": null
+    },
+    {
+      "nombre": "filas de distinto ancho",
+      "texto": "a,b\n1,2,3",
+      "quiere": null
+    },
+    {
+      "nombre": "una sola línea",
+      "texto": "a,b,c",
+      "quiere": null
+    },
+    {
+      "nombre": "unas comillas sin cerrar",
+      "texto": "a,b\n\"x,y",
+      "quiere": null
+    },
+    {
+      "nombre": "texto corriente",
+      "texto": "una\ndos",
+      "quiere": null
+    }
+  ]
+}

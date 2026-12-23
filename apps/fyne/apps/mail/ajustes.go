@@ -57,8 +57,9 @@ var gruposAjustes = []grupoAjustes{
 		{"undo-send", "settings.undoSendTitle", "settings.undoSendDescription", ""},
 	}},
 	// Los gestos y los remitentes de confianza de la web aún no están en Fyne (deuda
-	// `mail-lectura` en paridad.ts): de «Lectura» solo va el auto-avance.
+	// `mail-lectura` en paridad.ts): de «Lectura» solo van la densidad y el auto-avance.
 	{titulo: "settings.readingTitle", filas: []entradaAjuste{
+		{"density", "settings.densityTitle", "settings.densityDescription", ""},
 		{"auto-advance", "settings.autoAdvanceTitle", "settings.autoAdvanceDescription", ""},
 	}},
 	{titulo: "settings.addressesTitle", filas: []entradaAjuste{
@@ -106,6 +107,9 @@ type PaginaAjustes struct {
 	Avance            string
 	AlCambiarDeshacer func(segundos int)
 	AlCambiarAvance   func(modo string)
+	// Densidad es la de la lista. Es siempre de este dispositivo: depende de su pantalla.
+	Densidad          string
+	AlCambiarDensidad func(densidad string)
 	// EnEsteDispositivo pone «En este dispositivo» en esas dos filas: con el correo en
 	// la bóveda se guardan aquí y no en la cuenta, y en otro equipo se eligen otra vez.
 	EnEsteDispositivo bool
@@ -131,11 +135,13 @@ func (p *PaginaAjustes) estado(clave string) *EstadoAjuste {
 		if p.EnEsteDispositivo {
 			return &EstadoAjuste{Tono: ui.InsigniaNeutra, Rotulo: p.T.T("settings.onThisDevice", nil)}
 		}
+	case "density":
+		return &EstadoAjuste{Tono: ui.InsigniaNeutra, Rotulo: p.T.T("settings.onThisDevice", nil)}
 	}
 	return nil
 }
 
-// Anchos de los selectores de las filas: el `w-28` y el `w-56` de `MailSettings.tsx`.
+// Anchos de los selectores de las filas: el `w-28` y el `min-w-56` de `MailSettings.tsx`.
 const (
 	anchoSelectorDeshacer float32 = 28 * 0.25 * tema.Rem
 	anchoSelectorAvance   float32 = 56 * 0.25 * tema.Rem
@@ -176,8 +182,21 @@ func (p *PaginaAjustes) selector(clave string) *ui.Selector {
 				p.AlCambiarAvance(p.Avance)
 			}
 		})
-		s.Elegida, s.Ancho = slices.Index(ModosAvance, p.Avance), anchoSelectorAvance
+		// `w-auto min-w-56`: con Ancho a 0 mide su opción más larga, y no baja de 14rem.
+		// Con el `w-56` fijo, «Abrir la siguiente (más antigua)» se cortaba en «…».
+		s.Elegida = slices.Index(ModosAvance, p.Avance)
+		s.Ancho = max(anchoSelectorAvance, s.MinSize().Width)
 		s.Rotulo = t.T("settings.autoAdvanceTitle", nil)
+	case "density":
+		densidades := []string{DensidadComoda, DensidadCompacta}
+		s = ui.NuevoSelector([]string{t.T("settings.densityComfortable", nil), t.T("settings.densityCompact", nil)}, func(i int) {
+			p.Densidad = densidades[i]
+			if p.AlCambiarDensidad != nil {
+				p.AlCambiarDensidad(p.Densidad)
+			}
+		})
+		s.Elegida, s.Ancho = max(slices.Index(densidades, p.Densidad), 0), anchoSelectorAvance
+		s.Rotulo = t.T("settings.densityTitle", nil)
 	default:
 		return nil
 	}
@@ -413,10 +432,12 @@ func (b *Buzon) verAjustes() {
 		b.P.Ajustes = &PaginaAjustes{
 			T: b.P.T, AlAbrir: b.abrirAjuste,
 			AlCambiarDeshacer: b.cambiarVentanaDeshacer, AlCambiarAvance: b.cambiarModoAvance,
+			AlCambiarDensidad: b.cambiarDensidad,
 		}
 	}
 	b.P.Ajustes.Ocultas = b.ajustesOcultos()
 	b.P.Ajustes.Deshacer, b.P.Ajustes.Avance = b.ventanaDeshacer(), b.modoAvance()
+	b.P.Ajustes.Densidad = normalizarDensidad(b.guardado(ClaveDensidad))
 	b.P.Ajustes.EnEsteDispositivo = b.AjustesDelDispositivo
 	if c := b.P.Lienzo(); c != nil {
 		b.P.Ajustes.Ventana = c.Size().Width

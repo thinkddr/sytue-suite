@@ -163,7 +163,7 @@ func TestImportListasAnidadasDocxAjeno(t *testing.T) {
 		t.Fatalf("import docx ajeno: %v", err)
 	}
 	assertBlocksEqual(t, "docx-ajeno",
-		`<ol><li>Uno<ol><li>Uno.a</li><li>Uno.b</li></ol></li><li>Dos</li></ol>`, res.Content)
+		`<ol><li>Uno<ol style="list-style-type: lower-alpha;"><li>Uno.a</li><li>Uno.b</li></ol></li><li>Dos</li></ol>`, res.Content)
 }
 
 // TestImportListasAnidadasOdtAjeno: .odt como lo escribe LibreOffice: sublista

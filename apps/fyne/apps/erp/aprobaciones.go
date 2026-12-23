@@ -216,7 +216,7 @@ func enListaConFiletes(v tema.Variante, filas []bloque) (fyne.CanvasObject, floa
 		}
 	}
 	lista := container.New(col, hijos...)
-	return container.New(&enCaja{caja: caja, hijo: lista}, append(caja.Objetos(), lista)...), col.alto() + 2*tema.Borde
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista), col.alto() + 2*tema.Borde
 }
 
 // fila es una solicitud: el modelo (abre el registro) · el importe, y debajo cuándo se

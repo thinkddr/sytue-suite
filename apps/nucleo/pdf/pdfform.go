@@ -23,12 +23,17 @@
 package pdf
 
 import (
+	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // TipoCampo es la clase de campo, con los nombres del producto.
@@ -79,6 +84,26 @@ type CampoFormulario struct {
 	// número, una máscara, un rango), si sus guiones son de los que se entienden
 	// (pdfformreglas.go). Nil si no hay nada que decir.
 	Formato *FormatoCampo `json:"formato,omitempty"`
+	// FormatoPuesto y Cuenta son ese formato y su cálculo tal y como se eligen, para
+	// cambiarlos (pdfformformato.go). Nil si no lleva.
+	FormatoPuesto *FormatoPuesto `json:"formato_puesto,omitempty"`
+	Cuenta        *CuentaDeCampo `json:"cuenta,omitempty"`
+	// Codigo es lo que dibuja un campo de código de barras (pdfformcodigo.go).
+	Codigo *CodigoDeCampo `json:"codigo,omitempty"`
+	// Firma, en un campo de firma, dice si ya está firmado y lo que pide quien
+	// hizo el formulario para firmarlo (pdffirmaencampo.go).
+	Firma *FirmaDelCampo `json:"firma,omitempty"`
+	// Sitios son todos los lugares donde está el campo en las páginas, para
+	// rellenarlo ahí mismo (pdfformsitios.go). Pagina y Rect son los del primero.
+	Sitios []SitioDeCampo `json:"sitios,omitempty"`
+	// Alineacion es /Q (0 izquierda, 1 centro, 2 derecha) y Peine, la bandera
+	// Comb: cada letra en su casilla, MaxLongitud casillas.
+	Alineacion int  `json:"alineacion,omitempty"`
+	Peine      bool `json:"peine,omitempty"`
+	// Editable: un desplegable en el que también se puede escribir otra cosa.
+	Editable bool `json:"editable,omitempty"`
+	// SinCorrector: quien hizo el formulario no quiere que se revise la ortografía de lo escrito.
+	SinCorrector bool `json:"sin_corrector,omitempty"`
 
 	// Lo de abajo no viaja a la interfaz: es lo que hace falta para escribir bien
 	// lo que la interfaz enseña con otras palabras.
@@ -92,15 +117,19 @@ type CampoFormulario struct {
 	// optCrudo es el /Opt de un grupo de radio, una entrada por widget y con sus
 	// repeticiones: la posición dice qué widget es.
 	optCrudo []string
-	// alineacion es /Q (0 izquierda, 1 centro, 2 derecha) y peine, la bandera
-	// Comb: cada letra en su casilla, MaxLongitud casillas.
-	alineacion int
-	peine      bool
+	// objetos son los de todos los nodos que se llaman así (juntarPorNombre).
+	objetos []int
 	// objeto es el número del objeto del campo (lo que nombra el /CO); calculo,
 	// guionFormato, pulsacion y validacion son los guiones de /AA /C, /F, /K y /V
 	// (pdfformcalculo.go y pdfformreglas.go).
 	objeto                                       int
 	calculo, guionFormato, pulsacion, validacion string
+	// visor es que lo redibuja el visor al pintar, no quien lo rellena: un
+	// desplegable lleva entonces su botón y una lista se queda en su /TI aunque
+	// la elegida no se vea (pdfformdibujo.go). primeraVisible es ese /TI: la
+	// opción que queda arriba.
+	visor          bool
+	primeraVisible int
 }
 
 // maxProfundidadCampos corta un árbol de campos con un ciclo.
@@ -127,15 +156,24 @@ func (d *PDFDoc) CamposDelFormulario() []CampoFormulario {
 	if forma == nil {
 		return nil
 	}
-	campos, _ := d.resolver(forma["Fields"]).(pdfArray)
+	campos := d.raicesDeCampos()
 	if len(campos) == 0 {
 		return nil
 	}
-	paginaDe := d.indicePorWidget()
-
-	var out []CampoFormulario
+	lector := lectorDeCampos{PDFDoc: d, lugares: d.lugaresDeWidgets(), vistos: map[int]bool{}, porObjeto: d.paginaPorObjeto()}
 	for _, c := range campos {
-		d.recorrerCampos(c, "", pdfDict{}, paginaDe, &out, 0)
+		lector.recorrer(c, "", pdfDict{}, 0)
+	}
+	out := juntarPorNombre(lector.campos)
+	// Lo que bloqueó una firma ya hecha —con el /Lock de su campo o su FieldMDP—
+	// no se puede tocar sin romperla: Acrobat y Foxit lo dejan de solo lectura, y
+	// aquí se ofrecía para escribir y la firma pasaba a «modificada».
+	if b := d.bloqueosDeFirmas(); len(b.firmas) > 0 {
+		for i := range out {
+			if out[i].Tipo != CampoFirma && b.quien(out[i].Nombre) != "" {
+				out[i].SoloLectura = true
+			}
+		}
 	}
 	return out
 }
@@ -163,66 +201,140 @@ func (d *PDFDoc) indicePorWidget() map[int]int {
 // tipo, las banderas, el valor por defecto y la cadena de apariencia.
 var atributosHeredadosDeCampo = []pdfName{"FT", "Ff", "V", "DV", "DA", "Opt", "MaxLen", "Q"}
 
-// (§12.7.3) y cada tipo de campo lee cosas distintas.
-//
-//nolint:gocognit,gocyclo // El árbol de campos de AcroForm hereda atributos por rama
-func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
-	paginaDe map[int]int, out *[]CampoFormulario, prof int,
-) {
-	if prof > maxProfundidadCampos || len(*out) > 5000 {
-		return
-	}
-	dict, ok := d.resolver(ref).(pdfDict)
-	if !ok {
-		return
-	}
-
-	efectivo := pdfDict{}
-	maps.Copy(efectivo, heredado)
+// conLoHeredado es lo que vale para un campo: lo heredable de sus padres, con lo
+// suyo encima (§12.7.3.1).
+func conLoHeredado(heredado, dict pdfDict) pdfDict {
+	efectivo := copiaLlana(heredado)
 	for _, k := range atributosHeredadosDeCampo {
 		if v, hay := dict[k]; hay {
 			efectivo[k] = v
 		}
 	}
+	return efectivo
+}
 
-	nombre := prefijo
-	if t, ok := d.resolver(dict["T"]).(pdfString); ok {
-		// El nombre completo se construye con puntos, que es como lo referencian
-		// el JavaScript del documento y cualquier herramienta de relleno.
-		if nombre != "" {
-			nombre += "."
-		}
-		nombre += decodificarTextoPDF(t)
+// nombreCompleto es el del campo detrás de los de sus padres, con puntos: es como lo
+// referencian el JavaScript del documento y cualquier herramienta de relleno.
+func (d *PDFDoc) nombreCompleto(prefijo string, dict pdfDict) string {
+	t, ok := d.resolver(dict["T"]).(pdfString)
+	if !ok {
+		return prefijo
 	}
+	if prefijo != "" {
+		prefijo += "."
+	}
+	return prefijo + decodificarTextoPDF(t)
+}
 
-	hijos, tieneHijos := d.resolver(dict["Kids"]).(pdfArray)
-	if tieneHijos {
-		// Un nodo con hijos puede ser un campo con varios widgets (los hijos son
-		// widgets, sin /T) o un grupo de campos (los hijos tienen /T). Se distingue
-		// mirando si el primer hijo tiene nombre propio.
-		soloWidgets := true
+// hijosSonCampos: un nodo con hijos puede ser un campo con varios widgets (los hijos
+// son widgets, sin /T) o un grupo de campos (alguno tiene nombre propio).
+func (d *PDFDoc) hijosSonCampos(hijos pdfArray) bool {
+	return slices.ContainsFunc(hijos, d.esCampoHijo)
+}
+
+// esCampoHijo: el hijo de /Kids tiene nombre propio, así que es otro campo y no
+// un widget del de arriba.
+func (d *PDFDoc) esCampoHijo(h pdfObj) bool {
+	hd, ok := d.resolver(h).(pdfDict)
+	return ok && hd["T"] != nil
+}
+
+// widgetsDeCampo son los hijos de un campo, y en vez de un hijo sin nombre que a su vez los
+// tiene, los de él: iText deja ese nodo de más al juntar dos campos que se llaman igual, y
+// al rellenar se escribía el valor y el papel seguía enseñando el de antes. Los que tienen
+// nombre son otros campos; van también, porque /Opt cuenta posiciones.
+func (d *PDFDoc) widgetsDeCampo(dict pdfDict) pdfArray {
+	var out pdfArray
+	var bajar func(dict pdfDict, prof int)
+	bajar = func(dict pdfDict, prof int) {
+		hijos, _ := d.resolver(dict["Kids"]).(pdfArray)
 		for _, h := range hijos {
-			if hd, ok := d.resolver(h).(pdfDict); ok {
-				if _, tiene := hd["T"]; tiene {
-					soloWidgets = false
-					break
+			hd, _ := d.resolver(h).(pdfDict)
+			nietos, _ := d.resolver(hd["Kids"]).(pdfArray)
+			if len(nietos) > 0 && hd["T"] == nil && prof < maxProfundidadCampos && len(out) < maxAnotacionesPorDocumento {
+				bajar(hd, prof+1)
+				continue
+			}
+			out = append(out, h)
+		}
+	}
+	bajar(dict, 0)
+	return out
+}
+
+// lectorDeCampos recorre el árbol de campos apuntando lo que ya leyó: un campo que cuelga dos
+// veces es uno, y uno que cuelga de sí mismo no se repite treinta.
+type lectorDeCampos struct {
+	*PDFDoc
+	lugares map[int][]lugarDeWidget
+	vistos  map[int]bool
+	campos  []CampoFormulario
+	// porObjeto lleva cada página a su número, para saber adónde va un botón.
+	porObjeto map[int]int
+}
+
+// juntarPorNombre deja en uno los campos que se llaman igual y son del mismo tipo: para
+// PDFium y Acrobat son el mismo, con más sitios. Un grupo de opciones escrito como campos
+// sueltos se leía como varios grupos de una sola opción.
+func juntarPorNombre(campos []CampoFormulario) []CampoFormulario {
+	out := make([]CampoFormulario, 0, len(campos))
+	donde := map[string]int{}
+	for _, c := range campos {
+		i, ya := donde[c.Nombre]
+		if !ya || out[i].Tipo != c.Tipo || len(out[i].optCrudo)+len(c.optCrudo) > 0 {
+			donde[c.Nombre] = len(out)
+			out = append(out, c)
+			continue
+		}
+		este := &out[i]
+		este.Sitios = append(este.Sitios, c.Sitios...)
+		este.objetos = append(este.objetos, c.objetos...)
+		if este.Tipo == CampoOpcion {
+			for _, o := range c.Opciones {
+				if !slices.Contains(este.Opciones, o) {
+					este.Opciones = append(este.Opciones, o)
 				}
 			}
 		}
-		if !soloWidgets {
-			for _, h := range hijos {
-				d.recorrerCampos(h, nombre, efectivo, paginaDe, out, prof+1)
-			}
-			return
+		if este.Valor == "" {
+			este.Valor, este.valorCrudo = c.Valor, c.valorCrudo
 		}
 	}
+	return out
+}
+
+// recorrer lee el árbol de campos: el nombre y lo heredado bajan por cada rama
+// (§12.7.3) y cada tipo de campo lee cosas distintas.
+//
+//nolint:gocognit,gocyclo // El árbol de campos de AcroForm hereda atributos por rama
+func (d *lectorDeCampos) recorrer(ref pdfObj, prefijo string, heredado pdfDict, prof int) {
+	if prof > maxProfundidadCampos || len(d.campos) > 5000 || d.vistos[numDeRef(ref)] {
+		return
+	}
+	d.vistos[numDeRef(ref)] = numDeRef(ref) > 0
+	dict, ok := d.resolver(ref).(pdfDict)
+	if !ok {
+		return
+	}
+
+	efectivo := conLoHeredado(heredado, dict)
+	nombre := d.nombreCompleto(prefijo, dict)
+	hijos, _ := d.resolver(dict["Kids"]).(pdfArray)
+	if d.hijosSonCampos(hijos) {
+		for _, h := range hijos {
+			d.recorrer(h, nombre, efectivo, prof+1)
+		}
+		return
+	}
+
+	hijos = d.widgetsDeCampo(dict)
 
 	tipo, _ := d.resolver(efectivo["FT"]).(pdfName)
 	if tipo == "" {
 		return // un nodo intermedio sin tipo no es un campo
 	}
 
-	c := CampoFormulario{Nombre: nombre, Tipo: tipoDeCampo(tipo, d.banderas(efectivo)), objeto: numDeRef(ref)}
+	c := CampoFormulario{Nombre: nombre, Tipo: tipoDeCampo(tipo, d.banderas(efectivo)), objeto: numDeRef(ref), objetos: []int{numDeRef(ref)}}
 	banderas := d.banderas(efectivo)
 	c.SoloLectura = banderas&1 != 0
 	c.Obligatorio = banderas&2 != 0
@@ -238,17 +350,19 @@ func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
 	c.valorCrudo = c.Valor
 	c.Opciones = d.opcionesDeCampo(efectivo["Opt"])
 	if q, ok := comoInt(d.resolver(efectivo["Q"])); ok && q >= 0 && q <= 2 {
-		c.alineacion = q
+		c.Alineacion = q
 	} else if q, ok := comoInt(d.resolver(d.formulario()["Q"])); ok && q >= 0 && q <= 2 {
-		c.alineacion = q
+		c.Alineacion = q
 	}
+	c.SinCorrector = banderas&ffSinCorrector != 0 && (c.Tipo == CampoTexto || c.Tipo == CampoDesplegable)
 	switch c.Tipo {
 	case CampoTexto:
 		// Comb solo vale con /MaxLen y sin varias líneas ni contraseña (§12.7.4.3).
-		c.peine = banderas&ffPeine != 0 && c.MaxLongitud > 0 && !c.VariasLineas && !c.Contrasena
+		c.Peine = banderas&ffPeine != 0 && c.MaxLongitud > 0 && !c.VariasLineas && !c.Contrasena
 		d.leerGuiones(&c, dict)
 	case CampoLista, CampoDesplegable:
 		c.Multiple = c.Tipo == CampoLista && banderas&ffSeleccionN != 0
+		c.Editable = c.Tipo == CampoDesplegable && banderas&ffEditable != 0
 		c.exporta = d.exportadosDeLista(efectivo["Opt"])
 		c.Valor = d.valorVisibleDeLista(efectivo["V"], c.exporta)
 		if c.Multiple {
@@ -259,30 +373,41 @@ func (d *PDFDoc) recorrerCampos(ref pdfObj, prefijo string, heredado pdfDict,
 		}
 	case CampoOpcion:
 		d.leerGrupoDeRadio(&c, dict, hijos)
-	case CampoCasilla, CampoBoton, CampoFirma:
+	case CampoFirma:
+		c.Firma = d.firmaDelCampo(dict)
+	case CampoCasilla, CampoBoton:
 	}
 
 	// El widget: o es este mismo objeto, o es su primer hijo.
 	widget, numWidget := dict, numDeRef(ref)
-	if tieneHijos && len(hijos) > 0 {
+	if len(hijos) > 0 {
 		if hd, ok := d.resolver(hijos[0]).(pdfDict); ok {
 			widget, numWidget = hd, numDeRef(hijos[0])
 		}
 	}
-	if pag, hay := paginaDe[numWidget]; hay {
-		c.Pagina = pag
+	if en := d.lugares[numWidget]; len(en) > 0 {
+		c.Pagina = en[0].pagina
 	}
-	if r, ok := (&lienzo{d: d}).rectangulo(widget["Rect"]); ok {
+	if r, ok := (&lienzo{d: d.PDFDoc}).rectangulo(widget["Rect"]); ok {
 		c.Rect = r
 	}
 	if tipo == "Btn" {
 		c.EstadoActivado = d.estadoActivado(widget)
 	}
 	c.PorDefecto = d.valorPorDefecto(c, efectivo["DV"])
+	c.Sitios = d.sitiosDeCampo(c, ref, dict, efectivo, d.lugares)
 	if c.Tipo == CampoBoton {
 		c.Restablece = d.accionRestablecer(widget, dict)
+		for i, s := range c.Sitios {
+			w, _ := d.resolver(pdfRef{Num: s.widget}).(pdfDict)
+			if s.widget <= 0 {
+				w = widget
+			}
+			c.Sitios[i].Rotulo = (&lienzo{d: d.PDFDoc}).rotuloDeBoton(w)
+			c.Sitios[i].Accion = d.accionDeBoton(w, dict, d.porObjeto)
+		}
 	}
-	*out = append(*out, c)
+	d.campos = append(d.campos, c)
 }
 
 func numDeRef(o pdfObj) int {
@@ -553,8 +678,20 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 		// datos (pdfxfa.go); si la plantilla no se entiende, se dice.
 		return rellenarXFA(doc, valores)
 	}
+	valores, bloqueos, err := doc.sinCamposBloqueados(valores, porNombre)
+	if err != nil {
+		return nil, err
+	}
+	if len(valores) == 0 {
+		return nil, fmt.Errorf("pdf: no se ha indicado ningún valor")
+	}
 	// Los totales se ponen al día con lo que se acaba de escribir.
 	valores = doc.conCalculados(campos, valores)
+	for nombre := range valores {
+		if bloqueos.quien(nombre) != "" {
+			delete(valores, nombre)
+		}
+	}
 
 	if doc.conservaFirmas() || doc.anexaPorAdjuntos(anexoFormulario) {
 		return anexarRelleno(doc, valores, porNombre)
@@ -573,15 +710,24 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 	e := NuevoEnsambladorPDF()
 	// Los parches se registran ANTES de copiar: el recorrido del grafo es quien
 	// los dispara, y registrarlos después no llegaría a tiempo.
-	doc.registrarParchesDeRelleno(e, valores, porNombre)
+	(&rellenador{d: doc, e: e, valores: valores, porNombre: porNombre}).registrar()
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, err
 		}
 	}
 	e.ConservarFormulario(doc)
+	e.formularioRelleno(redibujar)
+	return e.Bytes()
+}
+
+// formularioRelleno deja el /AcroForm como toca tras escribir sus valores.
+func (e *PDFEnsamblador) formularioRelleno(redibujado bool) {
 	if forma, ok := e.extrasCatalogo["AcroForm"].(pdfDict); ok {
-		if redibujar && !e.widgetSinApariencia() {
+		switch {
+		case e.sinLetra:
+			forma["NeedAppearances"] = true
+		case redibujado && !e.widgetSinApariencia():
 			delete(forma, "NeedAppearances")
 		}
 		// Un formulario híbrido lleva los datos DOS veces: en los campos y en el XML
@@ -591,7 +737,6 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 		// reescribe: sin él, todos los lectores leen los campos.
 		delete(forma, "XFA")
 	}
-	return e.Bytes()
 }
 
 // Clases de formulario XFA (XML Forms Architecture), la tecnología de LiveCycle
@@ -641,10 +786,16 @@ func (d *PDFDoc) necesitaApariencias() bool {
 // valor no se veía ni salía en el texto de la página: medido en el corpus, 18
 // formularios de qpdf y PDFBox con «abc», «elephant» o «delta» invisibles.
 //
-// Texto y desplegable enseñan su valor; una lista, sus opciones. Las casillas y
-// los radios no se tocan: su dibujo es el del estado (/AS).
+// Texto y desplegable enseñan su valor; una lista, sus opciones; un pulsador,
+// su rótulo. Las casillas y los botones de opción, el símbolo de su estado
+// (pdfformcasilla.go).
+//
+// Todo con las reglas de PDFium al redibujar, que no son las de la norma: el
+// grosor de /Border manda sobre el de /BS y los guiones van de 3 en 3
+// (bsComoPDFium). Y solo en un formulario: sin /AcroForm en el catálogo, PDFium
+// no redibuja ningún widget, ni casillas ni campos de texto.
 func (l *lienzo) aparienciaRegenerada(ad pdfDict) *pdfStream {
-	if sub, _ := l.d.resolver(ad["Subtype"]).(pdfName); sub != "Widget" {
+	if sub, _ := l.d.resolver(ad["Subtype"]).(pdfName); sub != "Widget" || l.d.formulario() == nil {
 		return nil
 	}
 	rect, ok := l.rectangulo(ad["Rect"])
@@ -652,27 +803,58 @@ func (l *lienzo) aparienciaRegenerada(ad pdfDict) *pdfStream {
 		return nil
 	}
 	at := l.atributosDeCampo(ad)
+	ft, _ := l.d.resolver(at["FT"]).(pdfName)
+	ff, _ := comoEntero(l.d.resolver(at["Ff"]))
+	if t := tipoDeCampo(ft, ff); t == CampoCasilla || t == CampoOpcion {
+		return l.casillaRegenerada(ad, rect, t == CampoOpcion, l.daDeCampo(at))
+	}
 	campo, valor, ok := l.campoParaDibujar(ad, at, rect)
 	if !ok {
 		return nil
 	}
-	da := ""
-	if s, ok := l.d.resolver(at["DA"]).(pdfString); ok {
-		da = string(s)
-	} else {
-		raiz, _ := l.d.resolver(l.d.trailer["Root"]).(pdfDict)
-		forma, _ := l.d.resolver(raiz["AcroForm"]).(pdfDict)
-		if s, ok := l.d.resolver(forma["DA"]).(pdfString); ok {
-			da = string(s)
-		}
-	}
+	campo.visor = true
 	mk, _ := l.d.resolver(ad["MK"]).(pdfDict)
-	obj, ok := aparienciaDeCampo(pdfDict{"Rect": ad["Rect"], "MK": mk}, campo, valor, da, marcoDeMK(ad))
+	dst := pdfDict{"Rect": ad["Rect"], "MK": mk, "BS": l.bsComoPDFium(ad), "PMD": l.d.pmdDe(ad)}
+	marco := marcoDeMK(dst)
+	if valor == "" && !dibujaSinValor(campo, marco, l.aparienciaNormal(ad) == nil) {
+		return nil
+	}
+	da := l.daDeCampo(at)
+	letra := l.letraDelDA(da, campo, valor)
+	if letra == nil {
+		letra = l.letraParaRedibujarComo(valor+strings.Join(campo.Opciones, ""), l.fuenteParecidaDelDA(da))
+	}
+	obj, ok := aparienciaDeCampoConLetra(dst, campo, valor, da, marco, letra)
 	if !ok {
 		return nil
 	}
 	dict, _ := obj.valor.(pdfDict)
-	return &pdfStream{Dict: dict, Raw: obj.flujo, sinCifrar: true}
+	return l.conLetra(&pdfStream{Dict: dict, Raw: obj.flujo, sinCifrar: true}, letra)
+}
+
+// dibujaSinValor dice si un campo sin valor se redibuja. Si no trae /AP, cuando
+// tiene recuadro en /MK —un botón sin rótulo o un campo de firma vacío se ven
+// igual en Acrobat y en Poppler, con su fondo y su borde— o si es un
+// desplegable, que en PDFium enseña su botón aunque no haya nada elegido. Si
+// la trae, es que /NeedAppearances pide redibujar, y PDFium redibuja vacíos el
+// texto, las listas, los desplegables y los pulsadores: lo que hubiera en su
+// /AP no se ve. La firma no: se queda con la suya.
+func dibujaSinValor(campo CampoFormulario, marco *marcoCampo, sinAP bool) bool {
+	if !sinAP {
+		return campo.Tipo != CampoFirma
+	}
+	return marco != nil || campo.Tipo == CampoDesplegable
+}
+
+// daDeCampo es el /DA del campo, propio o heredado, o el del formulario.
+func (l *lienzo) daDeCampo(at pdfDict) string {
+	if s, ok := l.d.resolver(at["DA"]).(pdfString); ok {
+		return string(s)
+	}
+	if s, ok := l.d.resolver(l.d.formulario()["DA"]).(pdfString); ok {
+		return string(s)
+	}
+	return ""
 }
 
 // atributosDeCampo junta los atributos de campo de un widget, heredados por
@@ -680,7 +862,7 @@ func (l *lienzo) aparienciaRegenerada(ad pdfDict) *pdfStream {
 func (l *lienzo) atributosDeCampo(ad pdfDict) pdfDict {
 	at := pdfDict{}
 	for n, nodo := 0, ad; nodo != nil && n < maxProfundidadCampos; n++ {
-		for _, k := range []pdfName{"FT", "Ff", "V", "DA", "Opt", "Q", "MaxLen"} {
+		for _, k := range []pdfName{"FT", "Ff", "V", "DA", "Opt", "Q", "MaxLen", "TI"} {
 			if _, ya := at[k]; !ya {
 				if v, hay := nodo[k]; hay {
 					at[k] = v
@@ -696,18 +878,19 @@ func (l *lienzo) atributosDeCampo(ad pdfDict) pdfDict {
 // (/Q, propia o la del formulario) y si va en casillas (comb).
 func (l *lienzo) colocacionDeTexto(campo *CampoFormulario, at pdfDict, ft pdfName, ff int64) {
 	if q, ok := comoInt(l.d.resolver(at["Q"])); ok && q >= 0 && q <= 2 {
-		campo.alineacion = q
+		campo.Alineacion = q
 	} else if q, ok := comoInt(l.d.resolver(l.d.formulario()["Q"])); ok && q >= 0 && q <= 2 {
-		campo.alineacion = q
+		campo.Alineacion = q
 	}
 	if n, ok := comoInt(l.d.resolver(at["MaxLen"])); ok && ft == "Tx" {
 		campo.MaxLongitud = n
-		campo.peine = ff&ffPeine != 0 && n > 0 && !campo.VariasLineas && !campo.Contrasena
+		campo.Peine = ff&ffPeine != 0 && n > 0 && !campo.VariasLineas && !campo.Contrasena
 	}
 }
 
 // campoParaDibujar arma, con esos atributos, el campo y el valor que hay que
-// dibujar. Falso si el widget no es de los que se dibujan aquí o no tiene qué.
+// dibujar. Falso si el widget no es de los que se dibujan aquí; el valor puede
+// venir vacío, y entonces quien llama decide si basta con el recuadro.
 func (l *lienzo) campoParaDibujar(ad, at pdfDict, rect [4]float64) (CampoFormulario, string, bool) {
 	ft, _ := l.d.resolver(at["FT"]).(pdfName)
 	ff, _ := comoEntero(l.d.resolver(at["Ff"]))
@@ -716,9 +899,17 @@ func (l *lienzo) campoParaDibujar(ad, at pdfDict, rect [4]float64) (CampoFormula
 		VariasLineas: ft == "Tx" && ff&(1<<12) != 0, Contrasena: ft == "Tx" && ff&(1<<13) != 0,
 	}
 	l.colocacionDeTexto(&campo, at, ft, ff)
+	campo.primeraVisible, _ = comoInt(l.d.resolver(at["TI"]))
 	valor := l.d.valorDeCampo(at["V"])
 	switch campo.Tipo {
 	case CampoTexto:
+		// Con el formato del impreso («1.234,50 €»), que es como se dibuja al rellenarlo: un
+		// total guardado se veía bien al escribirlo y sin formato al volver a abrirlo.
+		for n, nodo := 0, ad; nodo != nil && campo.guionFormato == "" && n < maxProfundidadCampos; n++ {
+			campo.guionFormato = l.d.javascriptDeAccion(nodo, "F")
+			nodo, _ = l.d.resolver(nodo["Parent"]).(pdfDict)
+		}
+		valor = campo.formatoVisible(valor)
 	case CampoDesplegable:
 		campo.exporta = l.d.exportadosDeLista(at["Opt"])
 		valor = l.d.valorVisibleDeLista(at["V"], campo.exporta)
@@ -731,17 +922,24 @@ func (l *lienzo) campoParaDibujar(ad, at pdfDict, rect [4]float64) (CampoFormula
 			valor = listaSinEleccion
 		}
 	case CampoBoton:
-		if l.aparienciaNormal(ad) != nil {
+		mk, _ := l.d.resolver(ad["MK"]).(pdfDict)
+		// Con un icono (/MK /I) que se enseña —/TP distinto de 0, que es «solo
+		// el rótulo»—, PDFium lo dibuja; aquí no, y su apariencia es lo más
+		// parecido que hay.
+		tp, _ := comoEntero(l.d.resolver(mk["TP"]))
+		if _, icono := mk["I"]; icono && tp != 0 && l.aparienciaNormal(ad) != nil {
 			return campo, "", false
 		}
-		mk, _ := l.d.resolver(ad["MK"]).(pdfDict)
+		valor = ""
 		if ca, ok := l.d.resolver(mk["CA"]).(pdfString); ok {
 			valor = decodificarTextoPDF(ca)
 		}
+	case CampoFirma:
+		valor = "" // /V es la firma, no un texto que escribir
 	default:
 		return campo, "", false
 	}
-	return campo, valor, valor != ""
+	return campo, valor, true
 }
 
 // listaSinEleccion es el «valor» con el que se pide dibujar una lista que no tiene
@@ -799,6 +997,34 @@ func (e *PDFEnsamblador) widgetSinApariencia() bool {
 	return false
 }
 
+// sinCamposBloqueados devuelve `valores` sin lo que no cambia en los campos que
+// bloqueó una firma, y se niega a cambiar el resto: un campo bloqueado no se
+// cambia sin romper la firma, así que se dice, como cualquier otro cambio que la
+// invalidaría, en vez de anexarlo. Devuelve también los bloqueos, para que
+// tampoco se recalculen los totales bloqueados. El mapa de quien llama no se
+// toca.
+func (doc *PDFDoc) sinCamposBloqueados(valores map[string]string, porNombre map[string]CampoFormulario) (map[string]string, bloqueosDeFirmas, error) {
+	var bloqueos bloqueosDeFirmas
+	if doc.conservaFirmas() {
+		bloqueos = doc.bloqueosDeFirmas()
+	}
+	if len(bloqueos.firmas) == 0 {
+		return valores, bloqueos, nil
+	}
+	quedan := maps.Clone(valores)
+	for _, nombre := range slices.Sorted(maps.Keys(valores)) {
+		firma := bloqueos.quien(nombre)
+		switch {
+		case firma == "":
+		case valores[nombre] == porNombre[nombre].Valor:
+			delete(quedan, nombre)
+		default:
+			return nil, bloqueos, fmt.Errorf("%w: la firma %q bloqueó el campo %q", ErrInvalidaFirmas, firma, nombre)
+		}
+	}
+	return quedan, bloqueos, nil
+}
+
 // anexarRelleno escribe los campos rellenos en una actualización incremental: el
 // documento firmado no se reescribe y sus firmas siguen validando (pdfanexo.go).
 // Los mismos parches que el camino de siempre, aplicados al objeto ORIGINAL de
@@ -811,7 +1037,7 @@ func anexarRelleno(doc *PDFDoc, valores map[string]string, porNombre map[string]
 	if err != nil {
 		return nil, err
 	}
-	doc.registrarParchesDeRelleno(e, valores, porNombre)
+	(&rellenador{d: doc, e: e, valores: valores, porNombre: porNombre}).registrar()
 	nums := make([]int, 0, len(e.parches))
 	for llave := range e.parches {
 		nums = append(nums, llave.num)
@@ -828,14 +1054,41 @@ func anexarRelleno(doc *PDFDoc, valores map[string]string, porNombre map[string]
 		e.parches[origenObj{doc: doc, num: num}](e, copia)
 		cambiados[num] = objetoSalida{valor: copia}
 	}
+	if e.sinLetra {
+		pedirApariencias(doc, cambiados)
+	}
 	return anexar(doc, e, cambiados)
 }
 
-// registrarParchesDeRelleno localiza el objeto de cada campo a rellenar y anota
-// qué hay que cambiarle.
-func (d *PDFDoc) registrarParchesDeRelleno(e *PDFEnsamblador, valores map[string]string,
-	porNombre map[string]CampoFormulario,
-) {
+// pedirApariencias pone /NeedAppearances en el /AcroForm, que puede ser un objeto o ir
+// dentro del catálogo.
+func pedirApariencias(doc *PDFDoc, cambiados map[int]objetoSalida) {
+	raizRef, _ := doc.trailer["Root"].(pdfRef)
+	catalogo, _ := doc.resolver(raizRef).(pdfDict)
+	forma := copiaLlana(doc.formulario())
+	forma["NeedAppearances"] = true
+	if ref, ok := catalogo["AcroForm"].(pdfRef); ok {
+		cambiados[ref.Num] = objetoSalida{valor: forma}
+		return
+	}
+	catalogo = copiaLlana(catalogo)
+	catalogo["AcroForm"] = forma
+	cambiados[raizRef.Num] = objetoSalida{valor: catalogo}
+}
+
+// rellenador reparte los valores de un relleno por los campos del formulario.
+type rellenador struct {
+	d         *PDFDoc
+	e         *PDFEnsamblador
+	l         *lienzo // la misma para todos: recuerda las letras ya leídas
+	valores   map[string]string
+	porNombre map[string]CampoFormulario
+}
+
+// registrar localiza el objeto de cada campo a rellenar y anota qué hay que cambiarle.
+func (r *rellenador) registrar() {
+	d := r.d
+	r.l = &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	if raiz == nil {
 		return
@@ -844,19 +1097,19 @@ func (d *PDFDoc) registrarParchesDeRelleno(e *PDFEnsamblador, valores map[string
 	if forma == nil {
 		return
 	}
-	campos, _ := d.resolver(forma["Fields"]).(pdfArray)
+	campos := d.raicesDeCampos()
 	da := ""
 	if s, ok := d.resolver(forma["DA"]).(pdfString); ok {
 		da = string(s)
 	}
 	for _, c := range campos {
-		d.parchearRama(e, c, "", valores, porNombre, da, 0)
+		r.rama(c, "", da, 0)
 	}
 }
 
-func (d *PDFDoc) parchearRama(e *PDFEnsamblador, ref pdfObj, prefijo string,
-	valores map[string]string, porNombre map[string]CampoFormulario, da string, prof int,
-) {
+// rama rellena un campo y los que cuelgan de él.
+func (r *rellenador) rama(ref pdfObj, prefijo, da string, prof int) {
+	d := r.d
 	if prof > maxProfundidadCampos {
 		return
 	}
@@ -875,55 +1128,100 @@ func (d *PDFDoc) parchearRama(e *PDFEnsamblador, ref pdfObj, prefijo string,
 		da = string(s)
 	}
 
-	if nuevo, hay := valores[nombre]; hay {
-		d.parchearCampo(e, ref, dict, porNombre[nombre], nuevo, da)
-		return
+	hijos, _ := d.resolver(dict["Kids"]).(pdfArray)
+	if nuevo, hay := r.valores[nombre]; hay {
+		r.campo(ref, dict, r.porNombre[nombre], nuevo, da)
+		// iText, al añadir un hijo a un campo que ya tenía widget, deja en /Kids
+		// los dos: el widget es de este campo, y el hijo, que tiene /T, es otro
+		// campo y se rellena por su cuenta (cmp_addChildToFormFieldTest.pdf).
+		hijos = slices.DeleteFunc(slices.Clone(hijos), func(h pdfObj) bool { return !d.esCampoHijo(h) })
 	}
-
-	if hijos, ok := d.resolver(dict["Kids"]).(pdfArray); ok {
-		for _, h := range hijos {
-			d.parchearRama(e, h, nombre, valores, porNombre, da, prof+1)
-		}
+	for _, h := range hijos {
+		r.rama(h, nombre, da, prof+1)
 	}
 }
 
-// parchearCampo registra los parches de UN campo: su valor en el diccionario del
-// campo y la apariencia en cada uno de sus widgets.
-func (d *PDFDoc) parchearCampo(e *PDFEnsamblador, ref pdfObj, dict pdfDict, campo CampoFormulario, nuevo, da string) {
-	hijos, _ := d.resolver(dict["Kids"]).(pdfArray)
+// campo registra los parches de UN campo: su valor en el diccionario del campo y la
+// apariencia en cada uno de sus widgets.
+func (r *rellenador) campo(ref pdfObj, dict pdfDict, campo CampoFormulario, nuevo, da string) {
+	d, e, l := r.d, r.e, r.l
+	hijos := d.widgetsDeCampo(dict)
 	var encendidos map[int]bool
 	if campo.Tipo == CampoCasilla || campo.Tipo == CampoOpcion {
 		campo.EstadoActivado, encendidos = d.estadoElegido(campo, nuevo, dict, hijos)
 	}
-	num := numDeRef(ref)
-	if num > 0 {
+	arriba := 0
+	// Cada sitio se dibuja a su tamaño, con su letra, su color y su alineación.
+	deSitio := func(w pdfDict) (CampoFormulario, string) {
+		c, at := campo, l.atributosDeCampo(w)
+		l.colocacionDeTexto(&c, at, "", 0)
+		if rect, ok := l.rectangulo(w["Rect"]); ok {
+			c.Rect = rect
+		}
+		suDA := cmp.Or(l.daDeCampo(at), da)
+		if c.Tipo == CampoLista {
+			c.primeraVisible, _ = comoInt(l.d.resolver(at["TI"]))
+			dib, _ := nuevoDibujoDeCampo(l.widgetResuelto(w), c, suDA, l.letraParaRellenar(suDA, c, nuevo))
+			arriba = dib.asomarElegida(nuevo)
+		}
+		return c, suDA
+	}
+	if num := numDeRef(ref); num > 0 {
+		propio, suDA := deSitio(dict)
 		enWidget := d.valorEnWidget(campo, nuevo, dict)
 		e.Parchear(d, num, func(e *PDFEnsamblador, dst pdfDict) {
-			aplicarValor(e, dst, campo, nuevo, da)
-			if enWidget != nuevo {
-				aplicarApariencia(e, dst, campo, enWidget, da)
+			ponerValor(dst, campo, nuevo)
+			if campo.Tipo == CampoLista && (arriba > 0 || dst["TI"] != nil) {
+				dst["TI"] = int64(arriba)
 			}
+			l.aplicarApariencia(e, dst, dict, propio, enWidget, suDA)
 		})
 	}
 	// Con widgets aparte, la apariencia va en CADA uno: rellenar solo el campo
-	// deja el dato bien y la pantalla vacía.
+	// deja el dato bien y la pantalla vacía. Un hijo con /T no es un widget suyo
+	// sino otro campo, con su valor y su apariencia.
 	for i, h := range hijos {
-		if hn := numDeRef(h); hn > 0 {
-			hd, _ := d.resolver(h).(pdfDict)
-			delWidget, enWidget := campo, d.valorEnWidget(campo, nuevo, hd)
-			if encendidos != nil {
-				// Con /Opt cada widget tiene su propio estado («0», «1»…): se
-				// enciende con EL SUYO, no con el del primero que coincide.
-				enWidget = "Off"
-				if encendidos[i] {
-					delWidget.EstadoActivado, enWidget = d.estadoActivado(hd), nuevo
-				}
+		hn := numDeRef(h)
+		if hn <= 0 || d.esCampoHijo(h) {
+			continue
+		}
+		hd, _ := d.resolver(h).(pdfDict)
+		delWidget, suDA := deSitio(hd)
+		enWidget := d.valorEnWidget(campo, nuevo, hd)
+		if encendidos != nil {
+			// Con /Opt cada widget tiene su propio estado («0», «1»…): se
+			// enciende con EL SUYO, no con el del primero que coincide.
+			enWidget = "Off"
+			if encendidos[i] {
+				delWidget.EstadoActivado, enWidget = d.estadoActivado(hd), nuevo
 			}
-			e.Parchear(d, hn, func(e *PDFEnsamblador, dst pdfDict) {
-				aplicarApariencia(e, dst, delWidget, enWidget, da)
-			})
+		}
+		e.Parchear(d, hn, func(e *PDFEnsamblador, dst pdfDict) {
+			l.aplicarApariencia(e, dst, hd, delWidget, enWidget, suDA)
+		})
+	}
+	d.valorEnMedio(e, dict, campo, nuevo)
+}
+
+// valorEnMedio pone el valor nuevo en los nodos sin nombre que hay entre el campo y sus
+// widgets, si alguno repite el del campo: quien lea subiendo desde el widget encontraría el
+// de antes.
+func (d *PDFDoc) valorEnMedio(e *PDFEnsamblador, dict pdfDict, campo CampoFormulario, nuevo string) {
+	var bajar func(dict pdfDict, prof int)
+	bajar = func(dict pdfDict, prof int) {
+		hijos, _ := d.resolver(dict["Kids"]).(pdfArray)
+		for _, h := range hijos {
+			hd, _ := d.resolver(h).(pdfDict)
+			if hd["Kids"] == nil || hd["T"] != nil || prof > maxProfundidadCampos {
+				continue
+			}
+			if num := numDeRef(h); num > 0 && hd["V"] != nil {
+				e.Parchear(d, num, func(e *PDFEnsamblador, dst pdfDict) { ponerValor(dst, campo, nuevo) })
+			}
+			bajar(hd, prof+1)
 		}
 	}
+	bajar(dict, 0)
 }
 
 // estadoElegido es el estado que queda marcado en una casilla o un grupo de
@@ -966,26 +1264,25 @@ func (d *PDFDoc) estadoElegido(campo CampoFormulario, valor string, dict pdfDict
 	if estado != "" {
 		return estado, encendidos
 	}
-	if len(campo.optCrudo) > 0 && len(hijos) > 0 && !esAfirmativo(valor) {
+	if len(campo.optCrudo) > 0 && len(hijos) > 0 && !campo.marca(valor) {
 		return campo.EstadoActivado, map[int]bool{} // apagar el grupo: ninguno encendido
 	}
-	if esAfirmativo(valor) {
-		widgets := []pdfDict{dict}
-		for _, h := range hijos {
-			if hd, ok := d.resolver(h).(pdfDict); ok {
-				widgets = append(widgets, hd)
-			}
-		}
-		for _, w := range widgets {
-			if d.dibujaEstado(w, pdfName(valor)) {
-				return valor, nil
-			}
-		}
+	if campo.marca(valor) && d.algunoDibuja(append(pdfArray{dict}, hijos...), campo, valor) {
+		return valor, nil
 	}
 	if campo.EstadoActivado == "" {
 		return "Yes", nil
 	}
 	return campo.EstadoActivado, nil
+}
+
+// algunoDibuja dice si ese estado lo dibuja alguno de los widgets, o uno de otro campo que se
+// llama igual: entonces este se apaga.
+func (d *PDFDoc) algunoDibuja(widgets pdfArray, campo CampoFormulario, estado string) bool {
+	return slices.ContainsFunc(widgets, func(w pdfObj) bool {
+		wd, ok := d.resolver(w).(pdfDict)
+		return ok && d.dibujaEstado(wd, pdfName(estado))
+	}) || slices.ContainsFunc(campo.Sitios, func(s SitioDeCampo) bool { return s.Valor == estado })
 }
 
 // banderasHeredadas es el /Ff de un campo, suyo o de sus padres.
@@ -1008,7 +1305,7 @@ func (d *PDFDoc) valorEnWidget(campo CampoFormulario, valor string, w pdfDict) s
 	if campo.Tipo == CampoTexto {
 		return campo.formatoVisible(valor)
 	}
-	if (campo.Tipo != CampoCasilla && campo.Tipo != CampoOpcion) || !esAfirmativo(valor) {
+	if (campo.Tipo != CampoCasilla && campo.Tipo != CampoOpcion) || !campo.marca(valor) {
 		return valor
 	}
 	ap, _ := d.resolver(w["AP"]).(pdfDict)
@@ -1026,19 +1323,18 @@ func (d *PDFDoc) dibujaEstado(w pdfDict, estado pdfName) bool {
 	return hay
 }
 
-// aplicarValor escribe /V (y /AS en los botones) y regenera la apariencia.
-func aplicarValor(e *PDFEnsamblador, dst pdfDict, campo CampoFormulario, valor, da string) {
+// ponerValor escribe /V, y /I en una lista.
+func ponerValor(dst pdfDict, campo CampoFormulario, valor string) {
 	switch campo.Tipo {
 	case CampoCasilla, CampoOpcion:
 		estado := pdfName("Off")
-		if esAfirmativo(valor) {
+		if campo.marca(valor) {
 			estado = pdfName(campo.EstadoActivado)
 			if estado == "" {
 				estado = "Yes"
 			}
 		}
 		dst["V"] = estado
-		dst["AS"] = estado
 	case CampoLista, CampoDesplegable:
 		elegidas := campo.elegidas(valor)
 		exportadas := make(pdfArray, 0, len(elegidas))
@@ -1076,7 +1372,6 @@ func aplicarValor(e *PDFEnsamblador, dst pdfDict, campo CampoFormulario, valor, 
 		// entienden: si se queda el viejo, lo escrito no se ve.
 		delete(dst, "RV")
 	}
-	aplicarApariencia(e, dst, campo, valor, da)
 }
 
 // elegidas son las opciones que nombra `valor` en una lista: una, o varias
@@ -1105,26 +1400,83 @@ func (c CampoFormulario) elegidas(valor string) []string {
 	return out
 }
 
-// aplicarApariencia dibuja el valor dentro del widget y lo cuelga del /AP.
-func aplicarApariencia(e *PDFEnsamblador, dst pdfDict, campo CampoFormulario, valor, da string) {
-	marco := marcoDeMK(dst)
-	letra := nuevaLetraAnot()
-	obj, ok := aparienciaDeCampoConLetra(dst, campo, valor, da, marco, letra)
+// aplicarApariencia dibuja el valor en el widget `w` y lo cuelga de `dst`, que es su
+// diccionario en lo que se escribe.
+func (l *lienzo) aplicarApariencia(e *PDFEnsamblador, dst, w pdfDict, campo CampoFormulario, valor, da string) {
+	if campo.Tipo == CampoCasilla || campo.Tipo == CampoOpcion {
+		// Las casillas ya traen dibujado su estado marcado: basta con decir cuál. Redibujarlas
+		// perdería la marca que eligió el diseñador.
+		dst["AS"] = pdfName("Off")
+		if campo.marca(valor) {
+			dst["AS"] = pdfName(cmp.Or(campo.EstadoActivado, "Yes"))
+		}
+		return
+	}
+	if campo.Tipo == CampoTexto {
+		valor = norm.NFC.String(valor) // una «é» de dos piezas no está en casi ninguna letra
+	}
+	vista := l.widgetResuelto(w)
+	letra := l.letraParaRellenar(da, campo, valor)
+	obj, ok := aparienciaDeCampoConLetra(vista, campo, valor, da, marcoDeMK(vista), letra)
 	if !ok {
 		return
 	}
-	if letra != nil && !letra.sub.Vacio() {
-		if num, err := letra.sub.Escribir(escritorDeFuente{e}); err == nil {
-			dict, _ := obj.valor.(pdfDict)
-			rec, _ := dict["Resources"].(pdfDict)
-			rec["Font"] = pdfDict{"SytueCampoF": pdfRef{Num: num}}
-		} else {
-			obj, _ = aparienciaDeCampoConLetra(dst, campo, valor, da, marco, nil)
-		}
+	dict, _ := obj.valor.(pdfDict)
+	if rec, _ := dict["Resources"].(pdfDict); rec["Font"] != nil && (letra == nil || !e.letraDeCampo(letra, rec)) {
+		// Ni la letra del impreso ni la nuestra saben escribirlo —chino, árabe—: lo dibuja
+		// quien lo abra, que tiene las del sistema. Escribirlo daba un cuadro por letra. La
+		// apariencia se queda con el recuadro: sin ninguna, pyHanko no lo admite después
+		// de una firma.
+		campo.Opciones = nil
+		obj, _ = aparienciaDeCampoConLetra(vista, campo, "", da, marcoDeMK(vista), nil)
+		e.sinLetra = true
 	}
 	numAP := e.reservar()
 	e.cuerpos[numAP-1] = obj
 	dst["AP"] = pdfDict{"N": pdfRef{Num: numAP}}
+}
+
+// widgetResuelto es lo que hace falta de un widget para dibujarlo —su sitio y su recuadro—,
+// sin referencias: /MK y /BS pueden ir en su propio objeto, y sin seguirlas el recuadro se
+// borraba al rellenar y el texto de un campo girado salía tumbado.
+func (l *lienzo) widgetResuelto(w pdfDict) pdfDict {
+	vista := pdfDict{"Rect": w["Rect"]}
+	if w["Rect"] == nil {
+		delete(vista, "Rect")
+	}
+	if mk := l.d.mkDeWidget(w); mk != nil {
+		vista["MK"] = mk
+	}
+	if pmd := l.d.pmdDe(w); pmd != nil {
+		vista["PMD"] = pmd
+	}
+	if bs, ok := l.d.resolver(w["BS"]).(pdfDict); ok {
+		bs = copiaLlana(bs)
+		for k, v := range bs {
+			bs[k] = l.d.resolver(v)
+		}
+		vista["BS"] = bs
+	}
+	return vista
+}
+
+// letraDeCampo pone en los recursos de una apariencia la letra con la que se escribió.
+func (e *PDFEnsamblador) letraDeCampo(letra *letraAnot, recursos pdfDict) bool {
+	var ref pdfObj
+	if letra.doc != nil {
+		ref = letra.doc.recurso
+		if e.origenAnexo == nil {
+			ref = e.copiarValor(letra.doc.de, ref)
+		}
+	} else {
+		num, err := letra.sub.Escribir(escritorDeFuente{e})
+		if err != nil {
+			return false
+		}
+		ref = pdfRef{Num: num}
+	}
+	recursos["Font"] = pdfDict{"SytueCampoF": ref}
+	return true
 }
 
 // aparienciaDeCampo dibuja el valor dentro del widget. Solo tiene sentido si el
@@ -1143,45 +1495,12 @@ func aparienciaDeCampo(dst pdfDict, campo CampoFormulario, valor, da string, mar
 }
 
 func aparienciaDeCampoConLetra(dst pdfDict, campo CampoFormulario, valor, da string, marco *marcoCampo, letra *letraAnot) (objetoSalida, bool) {
-	if campo.Tipo == CampoCasilla || campo.Tipo == CampoOpcion {
-		// Las casillas ya traen dibujado su estado marcado; basta con /AS, que se
-		// fijó arriba. Redibujarlas perdería la marca que eligió el diseñador.
-		if esAfirmativo(valor) {
-			estado := campo.EstadoActivado
-			if estado == "" {
-				estado = "Yes"
-			}
-			dst["AS"] = pdfName(estado)
-		} else {
-			dst["AS"] = pdfName("Off")
-		}
+	if _, tieneRect := dst["Rect"]; !tieneRect || campo.Rect[2]-campo.Rect[0] <= 1 || campo.Rect[3]-campo.Rect[1] <= 1 {
 		return objetoSalida{}, false
 	}
-	if _, tieneRect := dst["Rect"]; !tieneRect {
-		return objetoSalida{}, false
-	}
-	ancho := campo.Rect[2] - campo.Rect[0]
-	alto := campo.Rect[3] - campo.Rect[1]
-	if ancho <= 1 || alto <= 1 {
-		return objetoSalida{}, false
-	}
-	// Un widget girado (/MK /R) se dibuja en SU sistema, con el ancho y el alto
-	// cambiados, y una matriz lo lleva al /Rect. Sin esto, el texto de un campo de
-	// una página apaisada salía tumbado respecto a su casilla.
-	giro := giroDeWidget(dst)
-	matriz := pdfArray(nil)
-	switch giro {
-	case 90:
-		matriz = pdfArray{0.0, 1.0, -1.0, 0.0, ancho, 0.0}
-		ancho, alto = alto, ancho
-	case 180:
-		matriz = pdfArray{-1.0, 0.0, 0.0, -1.0, ancho, alto}
-	case 270:
-		matriz = pdfArray{0.0, -1.0, 1.0, 0.0, 0.0, alto}
-		ancho, alto = alto, ancho
-	}
-
-	tam, color := interpretarDA(da)
+	dib, matriz := nuevoDibujoDeCampo(dst, campo, da, letra)
+	ancho, alto := dib.ancho, dib.alto
+	_, color := interpretarDA(da)
 	texto := valor
 	if campo.Contrasena {
 		texto = strings.Repeat("•", len([]rune(valor)))
@@ -1195,10 +1514,19 @@ func aparienciaDeCampoConLetra(dst pdfDict, campo CampoFormulario, valor, da str
 			texto = e[0]
 		}
 	}
-	dib := dibujoDeCampo{campo: campo, ancho: ancho, alto: alto, tam: tam, auto: tam <= 0, letra: letra}
+	if campo.Tipo == CampoLista && !campo.visor {
+		dib.campo.primeraVisible = dib.asomarElegida(texto)
+	}
 
 	var b strings.Builder
 	dibujarMarcoCampo(&b, marco, ancho, alto)
+	dib.separarCasillas(&b, marco)
+	if pmd, _ := dst["PMD"].(pdfDict); campo.Tipo == CampoTexto {
+		if q, ok := codigoDePMD(pmd); ok {
+			q.dibujar(&b, texto, ancho, alto)
+			texto = ""
+		}
+	}
 	// /Tx BMC … EMC marca el bloque como «texto variable de un campo»: es lo que
 	// permite a un lector volver a generarlo si el usuario lo edita.
 	b.WriteString("/Tx BMC\nq\n")
@@ -1208,12 +1536,13 @@ func aparienciaDeCampoConLetra(dst pdfDict, campo CampoFormulario, valor, da str
 		dib.escribir(&b, texto, color)
 	}
 	b.WriteString("Q\nEMC\n")
+	dib.botonDesplegable(&b)
 
 	recursos := pdfDict{
 		"ColorSpace": pdfDict{"DefaultRGB": calRGBDefecto(), "DefaultGray": calGrayDefecto()},
 	}
 	if hayTexto {
-		recursos["Font"] = pdfDict{"SytueCampoF": fuenteDeCampo()}
+		recursos["Font"] = pdfDict{"SytueCampoF": letra.fuente()}
 	}
 	forma := pdfDict{
 		"Type":      pdfName("XObject"),
@@ -1236,13 +1565,43 @@ func dibujarMarcoCampo(b *strings.Builder, marco *marcoCampo, ancho, alto float6
 	if marco.fondo != "" {
 		fmt.Fprintf(b, "%s rg 0 0 %s %s re f\n", marco.fondo, numPDF(ancho), numPDF(alto))
 	}
-	if marco.borde != "" && marco.grosor > 0 {
+	g := marco.grosor
+	if g > 0 && (marco.estilo == "B" || marco.estilo == "I") && ancho > 4*g && alto > 4*g {
+		// El bisel va por dentro del borde y es de su mismo grosor, también
+		// sin /BC: dos marcos en L, uno arriba a la izquierda y otro abajo a la
+		// derecha. Biselado (/B) es blanco y el fondo a la mitad; hundido (/I),
+		// gris al 50 % y al 75 %. Así lo pintan Acrobat y PDFium.
+		claro, oscuro := "1 1 1", marco.sombraBisel
+		if marco.estilo == "I" {
+			claro, oscuro = "0.5 0.5 0.5", "0.75 0.75 0.75"
+		}
+		x0, y0, x1, y1 := g, g, ancho-g, alto-g
+		fmt.Fprintf(b, "%s rg %s %s m %s %s l %s %s l %s %s l %s %s l %s %s l f\n", claro,
+			numPDF(x0), numPDF(y0), numPDF(x0), numPDF(y1), numPDF(x1), numPDF(y1),
+			numPDF(x1-g), numPDF(y1-g), numPDF(x0+g), numPDF(y1-g), numPDF(x0+g), numPDF(y0+g))
+		fmt.Fprintf(b, "%s rg %s %s m %s %s l %s %s l %s %s l %s %s l %s %s l f\n", oscuro,
+			numPDF(x1), numPDF(y1), numPDF(x1), numPDF(y0), numPDF(x0), numPDF(y0),
+			numPDF(x0+g), numPDF(y0+g), numPDF(x1-g), numPDF(y0+g), numPDF(x1-g), numPDF(y1-g))
+	}
+	if marco.borde != "" && g > 0 {
 		// El trazo se centra en el camino, así que el recuadro se mete media
 		// anchura hacia dentro: si no, la mitad de fuera cae fuera del /BBox y
 		// el borde sale a la mitad de grueso.
-		g := marco.grosor
-		fmt.Fprintf(b, "%s RG %s w %s %s %s %s re S\n", marco.borde, numPDF(g),
-			numPDF(g/2), numPDF(g/2), numPDF(ancho-g), numPDF(alto-g))
+		fmt.Fprintf(b, "%s RG %s w ", marco.borde, numPDF(g))
+		if marco.estilo == "U" {
+			// Subrayado: solo el lado de abajo.
+			fmt.Fprintf(b, "0 %s m %s %s l S\n", numPDF(g/2), numPDF(ancho), numPDF(g/2))
+		} else {
+			x0, y0, x1, y1 := numPDF(g/2), numPDF(g/2), numPDF(ancho-g/2), numPDF(alto-g/2)
+			if len(marco.guiones) == 0 {
+				fmt.Fprintf(b, "%s %s %s %s re S\n", x0, y0, numPDF(ancho-g), numPDF(alto-g))
+			} else {
+				// Los trazos empiezan abajo a la izquierda y suben, en el sentido
+				// de las agujas del reloj, como en PDFium: con `re` irían al
+				// revés y caerían en otro sitio.
+				fmt.Fprintf(b, "%s%s %s m %s %s l %s %s l %s %s l h S\n", marco.trazos(), x0, y0, x0, y1, x1, y1, x1, y0)
+			}
+		}
 	}
 	b.WriteString("Q\n")
 }
@@ -1255,6 +1614,25 @@ type marcoCampo struct {
 	fondo  string
 	borde  string
 	grosor float64
+	// estilo es el /S de /BS (§12.5.4): S liso, D a trazos (con `guiones`),
+	// B biselado, I hundido y U subrayado.
+	estilo  pdfName
+	guiones []float64
+	// sombraBisel es el color de abajo a la derecha del biselado: el fondo a
+	// la mitad, o gris si no hay fondo.
+	sombraBisel string
+}
+
+// trazos es el operador `d` del borde de guiones, o nada si es continuo.
+func (m *marcoCampo) trazos() string {
+	if len(m.guiones) == 0 {
+		return ""
+	}
+	partes := make([]string, len(m.guiones))
+	for i, g := range m.guiones {
+		partes[i] = numPDF(g)
+	}
+	return "[" + strings.Join(partes, " ") + "] 0 d "
 }
 
 // marcoDeMK lee el recuadro que el widget declara en /MK (§12.5.6.19: /BG el
@@ -1270,13 +1648,31 @@ func marcoDeMK(dst pdfDict) *marcoCampo {
 		return nil
 	}
 	m := marcoCampo{
-		fondo:  colorDeMK(mk["BG"]),
-		borde:  colorDeMK(mk["BC"]),
-		grosor: 1,
+		fondo:       colorDeMK(mk["BG"]),
+		borde:       colorDeMK(mk["BC"]),
+		grosor:      1,
+		estilo:      "S",
+		sombraBisel: "0.5 0.5 0.5",
+	}
+	if s := colorDeMKCambiado(mk["BG"], func(v float64) float64 { return v / 2 }); s != "" {
+		m.sombraBisel = s
 	}
 	if bs, ok := dst["BS"].(pdfDict); ok {
 		if w, hay := bs["W"]; hay {
 			m.grosor = comoReal(w)
+		}
+		if s, ok := bs["S"].(pdfName); ok {
+			m.estilo = s
+		}
+		if m.estilo == "D" {
+			m.guiones = []float64{3}
+			if d, ok := bs["D"].(pdfArray); ok {
+				m.guiones = m.guiones[:0]
+				for _, v := range d {
+					m.guiones = append(m.guiones, comoReal(v))
+				}
+			}
+			m.guiones = guionesDibujables(m.guiones)
 		}
 	}
 	if m.fondo == "" && m.borde == "" {
@@ -1289,9 +1685,33 @@ func marcoDeMK(dst pdfDict) *marcoCampo {
 // El espacio lo da la longitud (§12.5.6.19): 1 gris, 3 RGB, 4 CMYK. Todo se
 // devuelve en RGB porque el flujo que se escribe solo usa `rg` y `RG`.
 func colorDeMK(o pdfObj) string {
+	c, ok := rgbDeMK(o)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%s %s %s", numPDF(c[0]), numPDF(c[1]), numPDF(c[2]))
+}
+
+// colorDeMKCambiado es colorDeMK con cada componente pasado antes por f, en el
+// espacio del /MK: así oscurece PDFium la sombra de un bisel, también en CMYK,
+// donde la mitad de cada tinta es un color más claro y no más oscuro.
+func colorDeMKCambiado(o pdfObj, f func(float64) float64) string {
 	arr, ok := o.(pdfArray)
 	if !ok {
 		return ""
+	}
+	cambiado := make(pdfArray, len(arr))
+	for i, v := range arr {
+		cambiado[i] = f(comoReal(v))
+	}
+	return colorDeMK(cambiado)
+}
+
+// rgbDeMK es colorDeMK en números: falso si no hay color.
+func rgbDeMK(o pdfObj) ([3]float64, bool) {
+	arr, ok := o.(pdfArray)
+	if !ok {
+		return [3]float64{}, false
 	}
 	v := make([]float64, len(arr))
 	for i := range arr {
@@ -1299,16 +1719,16 @@ func colorDeMK(o pdfObj) string {
 	}
 	switch len(v) {
 	case 1:
-		return fmt.Sprintf("%s %s %s", numPDF(v[0]), numPDF(v[0]), numPDF(v[0]))
+		return [3]float64{v[0], v[0], v[0]}, true
 	case 3:
-		return fmt.Sprintf("%s %s %s", numPDF(v[0]), numPDF(v[1]), numPDF(v[2]))
+		return [3]float64{v[0], v[1], v[2]}, true
 	case 4:
-		// CMYK → RGB por la conversión llana del §10.4: la exacta necesita un
-		// perfil que el /MK no trae, y para un borde de campo sobra.
-		r, g, bl := (1-v[0])*(1-v[3]), (1-v[1])*(1-v[3]), (1-v[2])*(1-v[3])
-		return fmt.Sprintf("%s %s %s", numPDF(r), numPDF(g), numPDF(bl))
+		// CMYK → RGB con la misma conversión que el pintado: un borde de campo
+		// en magenta de imprenta no puede salir de otro color que el texto.
+		r, g, bl := rgbDeCMYK(v[0], v[1], v[2], v[3])
+		return [3]float64{r, g, bl}, true
 	default:
-		return "" // 0 componentes es «sin color», y cualquier otra cosa no es un color
+		return [3]float64{}, false // 0 componentes es «sin color», y cualquier otra cosa no es un color
 	}
 }
 
@@ -1351,9 +1771,34 @@ func interpretarDA(da string) (float64, [3]float64) {
 					_, _ = fmt.Sscanf(campos[i-3+j], "%f", &color[j])
 				}
 			}
+		case "k":
+			if i >= 4 {
+				var v [4]float64
+				for j := range v {
+					_, _ = fmt.Sscanf(campos[i-4+j], "%f", &v[j])
+				}
+				color[0], color[1], color[2] = rgbDeCMYK(v[0], v[1], v[2], v[3])
+			}
 		}
 	}
 	return tam, color
+}
+
+// marca dice si el valor enciende una casilla o un radio: si es el nombre de
+// uno de sus estados marcados, aunque se lea como un no —«0» en un grupo de
+// radio de «0», «1» y «2», o «No» en una casilla de «No acepto»—, y si no, si
+// es un sí. Antes se miraba solo lo segundo, y elegir la opción «0» apagaba el
+// grupo entero; y lo mismo al importar unos datos XFDF o restablecer un
+// formulario, que dan el nombre del estado. «Off» es siempre apagado (§12.7.4.2.3).
+func (c CampoFormulario) marca(valor string) bool {
+	if valor == "" || valor == "Off" {
+		return false
+	}
+	if valor == c.EstadoActivado || slices.Contains(c.Opciones, valor) || slices.Contains(c.optCrudo, valor) ||
+		slices.ContainsFunc(c.Sitios, func(s SitioDeCampo) bool { return s.Valor == valor }) {
+		return true
+	}
+	return esAfirmativo(valor)
 }
 
 func esAfirmativo(v string) bool {
@@ -1365,6 +1810,14 @@ func esAfirmativo(v string) bool {
 }
 
 // --- Aplanado ----------------------------------------------------------------
+
+// errAplanarSinLetra es aplanar un texto que ninguna letra a mano sabe escribir, y que hasta
+// ahí dibujaba el lector.
+var errAplanarSinLetra = &OperationFailure{
+	Status:  422,
+	Code:    "pdf_flatten_letters",
+	Message: "A field or comment has text that no available font can draw, so it cannot be flattened.",
+}
 
 // AplanarFormularioPDF convierte los campos en contenido fijo de la página: el
 // documento sigue viéndose igual y ya no se puede editar.
@@ -1399,7 +1852,9 @@ func AplanarFormularioPDF(doc *PDFDoc) ([]byte, error) {
 			return nil, err
 		}
 		if len(aFundir) > 0 {
-			e.fundirWidgets(doc, aFundir)
+			if err := e.fundirWidgets(doc, aFundir); err != nil {
+				return nil, err
+			}
 		}
 	}
 	// El /AcroForm NO se conserva a propósito: aplanar es dejar de ser formulario.
@@ -1409,63 +1864,165 @@ func AplanarFormularioPDF(doc *PDFDoc) ([]byte, error) {
 
 // fundirWidgets añade las apariencias de los widgets al contenido de la última
 // página, colocándolas en su /Rect.
-func (e *PDFEnsamblador) fundirWidgets(doc *PDFDoc, widgets []pdfDict) {
+//
+// Falla si hay que dibujar un texto que ninguna letra nuestra tiene —un campo en chino o
+// en árabe que dibujaba el lector—: aplanado quedaría en cuadros, y ya sin el valor debajo.
+func (e *PDFEnsamblador) fundirWidgets(doc *PDFDoc, widgets []pdfDict) error {
 	pp := e.ultimaPendiente()
 	if pp == nil {
-		return
+		return nil
 	}
-	l := &lienzo{d: doc}
+	l := &lienzo{d: doc, fuentes: map[string]*fuentePDF{}, incrustadas: map[*pdfStream]*letraAnot{}}
 	var contenido strings.Builder
 	xobjects := pdfDict{}
+	// La página sale con el mismo /Rotate, y lo fundido tiene que verse igual
+	// que la anotación: también derecha si llevaba NoRotate.
+	r, _ := comoEntero(pp.dict["Rotate"])
+	rotacion := int(r)
 
+	// Lo mismo que se pinta: el campo redibujado si el formulario lleva
+	// /NeedAppearances o no trae /AP, y el marcado o el /FreeText que el lector
+	// dibuja con su diccionario. Aplanar no debe cambiar lo que se estaba viendo.
+	redibujar := doc.necesitaApariencias()
 	for i, w := range widgets {
 		if l.anotacionOculta(w) {
 			continue
 		}
-		ap := l.aparienciaNormal(w)
-		if ap == nil {
+		ap, rect, letra, ok := e.aparienciaParaFundir(l, w, redibujar)
+		if l.sinLetra && !e.aplanarLoQueSePueda {
+			return errAplanarSinLetra
+		}
+		if l.sinLetra {
+			l.sinLetra = false
 			continue
 		}
-		rect, ok := l.rectangulo(w["Rect"])
-		if !ok {
+		if !ok || ap == nil {
 			continue
 		}
-		numXO := e.copiarObjeto(doc, ap.Num)
-		if ap.Num == 0 {
+		numXO := e.copiarApariencia(doc, ap, letra)
+		if numXO == 0 {
 			continue // apariencia en línea: sin número no se puede referenciar
 		}
-		nombre := pdfName(fmt.Sprintf("SytueApl%d", i))
+		nombre := e.recursoLibre(pp, "XObject", pdfName(fmt.Sprintf("SytueApl%d_", i)))
 		xobjects[nombre] = pdfRef{Num: numXO}
 
 		// La apariencia se dibuja en su /BBox; hay que llevarla a /Rect, que es lo
 		// mismo que hace el visor al pintarla. Sin esta escala, un campo sale del
 		// tamaño de su plantilla y no del que ocupa en la página.
-		m := matrizDeApariencia(l, ap, rect)
-		fmt.Fprintf(&contenido, "q %s %s %s %s %s %s cm /%s Do Q\n",
-			numPDF(m[0]), numPDF(m[1]), numPDF(m[2]), numPDF(m[3]), numPDF(m[4]), numPDF(m[5]),
-			escaparNombrePDF(string(nombre)))
+		//
+		// Con seis decimales: la escala multiplica las coordenadas de la /BBox, que
+		// pueden andar por los cientos, y con tres un sello girado de iText se
+		// corría casi dos décimas de punto. Y recortada a rect, que es donde la
+		// recorta su /BBox al pintarla como anotación: con la escala redondeada
+		// hacia arriba una millonésima, el borde de un campo que acaba justo en 190
+		// caía en 190,00001 y ganaba una columna de píxeles.
+		ajuste, encaja := encajeDeApariencia(l, ap, rect)
+		contenido.WriteString("q ")
+		if giro := l.giroSinRotar(w, rect, rotacion); giro != identidad {
+			contenido.WriteString(matrizCM(giro) + " ")
+		}
+		if encaja {
+			fmt.Fprintf(&contenido, "%s %s %s %s re W n ", numPDFDecimales(rect[0], 6), numPDFDecimales(rect[1], 6),
+				numPDFDecimales(rect[2]-rect[0], 6), numPDFDecimales(rect[3]-rect[1], 6))
+		}
+		fmt.Fprintf(&contenido, "%s /%s Do Q\n", matrizCM(ajuste), escaparNombrePDF(string(nombre)))
 	}
 	if contenido.Len() == 0 {
-		return
+		return nil
 	}
 
 	numFlujo := e.reservar()
 	e.cuerpos[numFlujo-1] = objetoSalida{valor: pdfDict{}, flujo: []byte(contenido.String()), esFlujo: true}
-	switch actual := pp.dict["Contents"].(type) {
-	case pdfArray:
-		pp.dict["Contents"] = append(append(pdfArray{}, actual...), pdfRef{Num: numFlujo})
-	case nil:
-		pp.dict["Contents"] = pdfArray{pdfRef{Num: numFlujo}}
-	default:
-		pp.dict["Contents"] = pdfArray{actual, pdfRef{Num: numFlujo}}
-	}
-	pp.dict["Resources"] = e.recursosConXObjects(pp, xobjects)
+	e.anadirAlContenido(pp, pdfRef{Num: numFlujo}, false)
+	pp.dict["Resources"] = e.recursosCon(pp, map[pdfName]pdfDict{"XObject": xobjects})
 	e.reserializarPendiente(pp)
+	return nil
+}
+
+// copiarApariencia copia una apariencia como formulario, con la letra que se le diga si no es
+// cero, y devuelve su número; 0 si va en línea dentro de su documento.
+func (e *PDFEnsamblador) copiarApariencia(doc *PDFDoc, ap *pdfStream, letra int) int {
+	var num int
+	switch {
+	case ap.Num == 0 && ap.sinCifrar:
+		// Dibujada aquí: va entera, con lo que nombre del documento copiado.
+		num = e.reservar()
+		e.cuerpos[num-1] = objetoSalida{valor: e.copiarValor(doc, ap.Dict), flujo: ap.Raw, esFlujo: true}
+	case ap.Num == 0:
+		return 0
+	default:
+		num = e.copiarObjeto(doc, ap.Num)
+	}
+	// Como apariencia, un flujo sin /Subtype se lee como formulario (así
+	// vienen algunas firmas); llamado con Do desde la página, no: PDFium y
+	// Poppler lo ignoran, y la firma desaparecía al aplanar.
+	if d, ok := e.cuerpos[num-1].valor.(pdfDict); ok && e.cuerpos[num-1].esFlujo {
+		if _, hay := d["Subtype"]; !hay {
+			d["Type"], d["Subtype"] = pdfName("XObject"), pdfName("Form")
+		}
+		if letra != 0 {
+			fijarLetra(d, letra)
+		}
+	}
+	return num
+}
+
+// aparienciaParaFundir es la apariencia que se ve de w y, si se dibujó con la
+// Liberation incrustada (letraParaRedibujar), el número de su subconjunto, que
+// solo se puede escribir ya dibujado. Si no se puede, la misma apariencia sin
+// incrustar.
+func (e *PDFEnsamblador) aparienciaParaFundir(l *lienzo, w pdfDict, redibujar bool) (*pdfStream, [4]float64, int, bool) {
+	ap, rect, ok := l.aparienciaVisible(w, redibujar, false)
+	if suya := l.aparienciaNormal(w); l.sinLetra && redibujar && suya != nil && l.llevaTexto(suya) {
+		// Con /NeedAppearances se redibuja, pero la suya tiene las letras que aquí faltan.
+		l.sinLetra = false
+		ap, rect, ok = l.aparienciaVisible(w, false, false)
+	}
+	letra := l.incrustadas[ap]
+	if !ok || letra == nil || letra.sub.Vacio() {
+		return ap, rect, 0, ok
+	}
+	if num, err := letra.sub.Escribir(escritorDeFuente{e}); err == nil {
+		return ap, rect, num, true
+	}
+	l.aplanarSinIncrustar = true
+	defer func() { l.aplanarSinIncrustar = false }()
+	ap, rect, ok = l.aparienciaVisible(w, redibujar, false)
+	return ap, rect, 0, ok
+}
+
+// llevaTexto dice si una apariencia escribe algo, ella o lo que llame con Do: la que solo
+// tiene el recuadro es la de un texto que no se supo escribir (aplicarApariencia).
+func (l *lienzo) llevaTexto(ap *pdfStream) bool {
+	datos, err := l.d.datosDeFlujo(ap)
+	return err == nil && (bytes.Contains(datos, []byte("Tj")) || bytes.Contains(datos, []byte("TJ")) || bytes.Contains(datos, []byte("Do")))
+}
+
+// fijarLetra hace del subconjunto num la letra de una apariencia dibujada al
+// aplanar, que no lleva otra.
+func fijarLetra(d pdfDict, num int) {
+	rec, _ := d["Resources"].(pdfDict)
+	fuentes, _ := rec["Font"].(pdfDict)
+	for k := range fuentes {
+		fuentes[k] = pdfRef{Num: num}
+	}
 }
 
 // matrizDeApariencia calcula la transformación que encaja la /BBox de una
-// apariencia en el /Rect de su anotación (§12.5.5).
+// apariencia en el /Rect de su anotación (§12.5.5): se transforma la /BBox por
+// la /Matrix y el rectángulo que la envuelve se estira hasta /Rect. La /Matrix
+// entra en el cálculo pero no en el resultado, porque la aplica el propio
+// formulario al pintarse (`Do`); devolverla también la aplicaba dos veces, y
+// un campo girado salía desplazado al aplanar.
 func matrizDeApariencia(l *lienzo, ap *pdfStream, rect [4]float64) matriz {
+	m, _ := encajeDeApariencia(l, ap, rect)
+	return m
+}
+
+// encajeDeApariencia es matrizDeApariencia y si la /BBox queda encajada en rect
+// en los dos ejes: sin /BBox, o con una que no mide nada en uno, la apariencia
+// no se estira ni se recorta.
+func encajeDeApariencia(l *lienzo, ap *pdfStream, rect [4]float64) (matriz, bool) {
 	m := identidad
 	if arr, ok := l.d.resolver(ap.Dict["Matrix"]).(pdfArray); ok && len(arr) >= 6 {
 		for i := range 6 {
@@ -1474,8 +2031,10 @@ func matrizDeApariencia(l *lienzo, ap *pdfStream, rect [4]float64) matriz {
 	}
 	bbox, tiene := l.rectangulo(ap.Dict["BBox"])
 	if !tiene {
-		return m
+		return identidad, false
 	}
+	// Las cuatro esquinas transformadas: con rotación, el envolvente no es la
+	// caja transformada esquina a esquina.
 	var xs, ys []float64
 	for _, pt := range [4][2]float64{{bbox[0], bbox[1]}, {bbox[2], bbox[1]}, {bbox[2], bbox[3]}, {bbox[0], bbox[3]}} {
 		xs = append(xs, m[0]*pt[0]+m[2]*pt[1]+m[4])
@@ -1483,41 +2042,20 @@ func matrizDeApariencia(l *lienzo, ap *pdfStream, rect [4]float64) matriz {
 	}
 	minX, maxX, minY, maxY := minimo(xs), maximo(xs), minimo(ys), maximo(ys)
 	sx, sy := 1.0, 1.0
-	if maxX-minX > 1e-9 {
+	anchoX, anchoY := maxX-minX > 1e-9, maxY-minY > 1e-9
+	if anchoX {
 		sx = (rect[2] - rect[0]) / (maxX - minX)
 	}
-	if maxY-minY > 1e-9 {
+	if anchoY {
 		sy = (rect[3] - rect[1]) / (maxY - minY)
 	}
-	return m.por(matriz{sx, 0, 0, sy, rect[0] - minX*sx, rect[1] - minY*sy})
+	return matriz{sx, 0, 0, sy, rect[0] - minX*sx, rect[1] - minY*sy}, anchoX && anchoY
 }
 
-// recursosConXObjects fusiona unos XObjects nuevos en el /Resources de la página
-// sin perder los que ya tenía.
-func (e *PDFEnsamblador) recursosConXObjects(pp *paginaPendiente, nuevos pdfDict) pdfDict {
-	rec := pdfDict{}
-	switch v := pp.dict["Resources"].(type) {
-	case pdfDict:
-		maps.Copy(rec, v)
-	case pdfRef:
-		if orig, ok := pp.origen.resolver(pp.p.dict["Resources"]).(pdfDict); ok {
-			for _, k := range clavesOrdenadas(orig) {
-				rec[k] = e.copiarValor(pp.origen, orig[k])
-			}
-		}
-	}
-	xo := pdfDict{}
-	switch ya := rec["XObject"].(type) {
-	case pdfDict:
-		maps.Copy(xo, ya)
-	case pdfRef:
-		if orig, ok := pp.origen.resolver(ya).(pdfDict); ok {
-			maps.Copy(xo, orig)
-		}
-	}
-	maps.Copy(xo, nuevos)
-	rec["XObject"] = xo
-	return rec
+// matrizCM es la matriz como operandos de `cm`, con seis decimales.
+func matrizCM(m matriz) string {
+	n := func(v float64) string { return numPDFDecimales(v, 6) }
+	return n(m[0]) + " " + n(m[1]) + " " + n(m[2]) + " " + n(m[3]) + " " + n(m[4]) + " " + n(m[5]) + " cm"
 }
 
 // --- Firma dibujada ----------------------------------------------------------
@@ -1527,7 +2065,8 @@ func (e *PDFEnsamblador) recursosConXObjects(pp *paginaPendiente, nuevos pdfDict
 type Firma struct {
 	Pagina int        `json:"pagina"`
 	Rect   [4]float64 `json:"rect"`
-	// Trazos es la rúbrica dibujada, en coordenadas de la página.
+	// Trazos es la rúbrica dibujada en su recuadro, en coordenadas de la página
+	// y como si no estuviera girada: se pone derecha como se ve (pdfgiro.go).
 	Trazos [][][2]float64 `json:"trazos,omitempty"`
 	// ImagenPNG es una firma escaneada. Manda sobre los trazos si van las dos.
 	ImagenPNG []byte     `json:"-"`
@@ -1554,15 +2093,33 @@ func FirmarDibujadoPDF(doc *PDFDoc, f Firma) ([]byte, error) {
 	if len(f.Trazos) == 0 && len(f.ImagenPNG) == 0 {
 		return nil, fmt.Errorf("pdf: la firma no lleva ni trazo ni imagen")
 	}
+	// La rúbrica se aplana, y aplanar reescribe el documento: las firmas que ya
+	// tuviera se perderían. Se pregunta antes, como en cualquier cambio que no
+	// se puede anexar.
+	if doc.conservaFirmas() {
+		return nil, fmt.Errorf("%w: la firma dibujada se funde con la página y reescribirla borraría las firmas que ya tiene",
+			ErrInvalidaFirmas)
+	}
 	if f.Grosor <= 0 {
 		f.Grosor = 1.6
 	}
 	if f.Color == [3]float64{} {
 		f.Color = [3]float64{0.06, 0.09, 0.16} // tinta, no negro puro
 	}
+	if len(f.ImagenPNG) > 0 {
+		// La imagen no tiene geometría de la que sacar una caja, como el trazo:
+		// sin caja no hay dónde ponerla.
+		if f.Rect[2]-f.Rect[0] < 1 || f.Rect[3]-f.Rect[1] < 1 {
+			return nil, fmt.Errorf("pdf: la firma escaneada necesita la caja donde va")
+		}
+		// Se prueba antes de nada: una imagen que no se lee no puede acabar en
+		// un documento «firmado» sin la firma.
+		if _, _, _, err := NuevoEnsambladorPDF().escribirImagen(f.ImagenPNG, "la firma"); err != nil {
+			return nil, err
+		}
+	}
 
-	// En qué páginas cae la rúbrica. La misma anotación repetida: el trazo va en
-	// coordenadas de página, así que se dibuja igual en todas.
+	// En qué páginas cae la rúbrica: la misma, en el mismo sitio de cada hoja.
 	paginas := []int{f.Pagina}
 	if f.TodasLasPaginas {
 		paginas = make([]int, doc.NumPaginas())
@@ -1572,19 +2129,25 @@ func FirmarDibujadoPDF(doc *PDFDoc, f Firma) ([]byte, error) {
 	}
 	anots := make([]Anotacion, 0, len(paginas)*2)
 	for _, pg := range paginas {
-		anots = append(anots, Anotacion{
+		p := doc.paginas[pg]
+		rect := mismoSitio(doc.paginas[f.Pagina], p, f.Rect)
+		rubrica := Anotacion{
 			Pagina: pg,
 			Tipo:   AnotTinta,
-			Rect:   f.Rect,
-			Trazos: f.Trazos,
+			Rect:   rect,
+			Trazos: f.trazosEn(rect, p.Rotacion),
 			Color:  f.Color,
 			Grosor: f.Grosor,
-		})
+		}
+		if len(f.ImagenPNG) > 0 {
+			rubrica = Anotacion{Pagina: pg, Tipo: AnotSello, Rect: rect, Color: f.Color, imagen: f.ImagenPNG}
+		}
+		anots = append(anots, rubrica)
 		if f.Pie != "" {
 			anots = append(anots, Anotacion{
 				Pagina: pg,
 				Tipo:   AnotTextoLibre,
-				Rect:   [4]float64{f.Rect[0], f.Rect[1] - 16, f.Rect[2], f.Rect[1]},
+				Rect:   rectDelPie(rect, p.Rotacion),
 				Texto:  f.Pie,
 				Color:  [3]float64{0.35, 0.37, 0.4},
 				Tamano: 8,
@@ -1596,17 +2159,52 @@ func FirmarDibujadoPDF(doc *PDFDoc, f Firma) ([]byte, error) {
 		return nil, err
 	}
 	// Se aplana: una firma que se puede arrastrar a otro sitio no es una firma.
-	d2, err := LeerPDF(conFirma)
+	d2, err := doc.releer(conFirma)
 	if err != nil {
 		return nil, err
 	}
 	return AplanarAnotacionesPDF(d2)
 }
 
+// trazosEn son los trazos puestos en `rect`, derechos como se ven.
+func (f Firma) trazosEn(rect [4]float64, giro int) [][][2]float64 {
+	w, h := f.Rect[2]-f.Rect[0], f.Rect[3]-f.Rect[1]
+	if (giro == 0 && rect == f.Rect) || w <= 0 || h <= 0 {
+		return f.Trazos
+	}
+	m := (matriz{1 / w, 0, 0, 1 / h, -f.Rect[0] / w, -f.Rect[1] / h}).
+		por(matriz{rect[2] - rect[0], 0, 0, rect[3] - rect[1], 0, 0}).
+		por(enRecuadroDerecho(rect, giro))
+	out := make([][][2]float64, len(f.Trazos))
+	for i, tr := range f.Trazos {
+		out[i] = make([][2]float64, len(tr))
+		for j, p := range tr {
+			out[i][j][0], out[i][j][1] = puntoEn(m, p[0], p[1])
+		}
+	}
+	return out
+}
+
+// rectDelPie es la línea de 16 puntos que se ve debajo de la firma.
+func rectDelPie(rect [4]float64, giro int) [4]float64 {
+	switch giro {
+	case 90:
+		return [4]float64{rect[2], rect[1], rect[2] + 16, rect[3]}
+	case 180:
+		return [4]float64{rect[0], rect[3], rect[2], rect[3] + 16}
+	case 270:
+		return [4]float64{rect[0] - 16, rect[1], rect[0], rect[3]}
+	}
+	return [4]float64{rect[0], rect[1] - 16, rect[2], rect[1]}
+}
+
 // AplanarAnotacionesPDF funde TODAS las anotaciones en el contenido de la
 // página. Después ya no se pueden mover ni borrar.
 func AplanarAnotacionesPDF(doc *PDFDoc) ([]byte, error) {
-	e := NuevoEnsambladorPDF()
+	return NuevoEnsambladorPDF().aplanarAnotaciones(doc)
+}
+
+func (e *PDFEnsamblador) aplanarAnotaciones(doc *PDFDoc) ([]byte, error) {
 	for i := 0; i < doc.NumPaginas(); i++ {
 		p, err := doc.Pagina(i)
 		if err != nil {
@@ -1625,13 +2223,17 @@ func AplanarAnotacionesPDF(doc *PDFDoc) ([]byte, error) {
 				quedan = append(quedan, a)
 				continue
 			}
-			aFundir = append(aFundir, ad)
+			if e.ver.sale(sub) {
+				aFundir = append(aFundir, ad)
+			}
 		}
 		if err := e.anadirPagina(doc, i, 0, opcionesPagina{annots: quedan}); err != nil {
 			return nil, err
 		}
 		if len(aFundir) > 0 {
-			e.fundirWidgets(doc, aFundir)
+			if err := e.fundirWidgets(doc, aFundir); err != nil {
+				return nil, err
+			}
 		}
 	}
 	// Los widgets se han fundido con la página: un /AcroForm que los nombrara

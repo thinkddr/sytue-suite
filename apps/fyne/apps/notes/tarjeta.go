@@ -96,6 +96,15 @@ type Tarjeta struct {
 	// un enlace pulsado en el cuerpo.
 	AlEditar func()
 	AlEnlace func(href string)
+	// AlImagen amplía una imagen, AlCopiarCodigo copia un bloque de código y AlTitulo lleva a
+	// un título de la nota (lectura.go). Indice es el índice de la hoja abierto; AlIndice lo
+	// abre o lo cierra y AlAncho cambia entre ancho de lectura y completo.
+	AlImagen       func(img image.Image, alt string)
+	AlCopiarCodigo func(codigo string)
+	AlTitulo       func(slug string)
+	Indice         bool
+	AlIndice       func()
+	AlAncho        func()
 	// AlPlegar pliega una lista del cuerpo al pulsar su viñeta, y Previa da la ficha de un
 	// enlace a otra nota (plegar.go y previa.go).
 	AlPlegar      func(i int)
@@ -154,6 +163,9 @@ type Tarjeta struct {
 	// web, que sigue al puntero aunque salga por la izquierda.
 	arrastre    fyne.Position
 	arrastrando bool
+	// puntoLibre es dónde se pinta en el tablero libre (posicionesLibres): lo guardado,
+	// o en cascada si otra nota anterior ya ocupa ese punto.
+	puntoLibre fyne.Position
 	// alEmpezar es el principio de un arrastre: el lienzo la sube por encima de todas.
 	alEmpezar func()
 	// prosa es el cuerpo que se ve, si es prosa: donde están los títulos para un `h=`.
@@ -333,14 +345,17 @@ func MedidaTarjetaNota(t *Tarjeta, ancho float32) fyne.Size {
 	}
 	var pz piezasTarjeta
 	if conRenderer {
-		pz = piezasTarjeta{izq: r.izq, titulo: r.titulo, der: r.der, cuerpo: r.cuerpo, pie: r.pie}
+		pz = piezasTarjeta{izq: r.izq, titulo: r.titulo, der: r.der, resumen: r.resumen, cuerpo: r.cuerpo, pie: r.pie}
 	} else {
 		pz.izq, pz.titulo, pz.der, _ = t.cabecera(tema.Claro)
-		pz.cuerpo, pz.pie = t.cuerpo(tema.Claro), t.pie(tema.Claro)
+		pz.resumen, pz.cuerpo, pz.pie = t.resumen(tema.Claro), t.cuerpo(tema.Claro), t.pie(tema.Claro)
 	}
 	mx, _, sangria := t.geometria()
 	interior := max(ancho-2*mx, 0)
 	alto := t.altoCabeceraCon(pz, interior)
+	if pz.resumen != nil {
+		alto += HuecoTarjeta + altoDe(pz.resumen, interior)
+	}
 	if c := altoCuerpo(pz.cuerpo, interior-sangria); c > 0 || t.estirada() {
 		alto += HuecoTarjeta + c
 	}
@@ -370,6 +385,7 @@ func MedidaTarjetaNota(t *Tarjeta, ancho float32) fyne.Size {
 type piezasTarjeta struct {
 	izq, der    []pieza
 	titulo      fyne.CanvasObject
+	resumen     fyne.CanvasObject
 	cuerpo, pie fyne.CanvasObject
 }
 
@@ -494,10 +510,16 @@ type tarjetaRenderer struct {
 	aro      *ui.Aro
 	izq, der []pieza
 	titulo   fyne.CanvasObject
-	cuerpo   fyne.CanvasObject
-	pie      fyne.CanvasObject
-	objetos  []fyne.CanvasObject
-	marca    *canvas.Rectangle
+	// tituloCompleto es el del título cuando es un texto suelto: colocarTitulo recorta
+	// desde él y no desde lo que pintó la vez anterior, que a un ancho estrecho ya iba
+	// recortado.
+	tituloCompleto string
+	// resumen es lo de debajo del título de una hoja: cuánto es y su índice (lectura.go).
+	resumen fyne.CanvasObject
+	cuerpo  fyne.CanvasObject
+	pie     fyne.CanvasObject
+	objetos []fyne.CanvasObject
+	marca   *canvas.Rectangle
 	// altos son los de MedidaTarjetaNota por ancho, de estas piezas.
 	altos map[float32]float32
 }
@@ -506,7 +528,10 @@ func (r *tarjetaRenderer) rehacerHijos(v tema.Variante) {
 	t := r.t
 	r.altos = nil
 	r.izq, r.titulo, r.der, t.mas = t.cabecera(v)
-	r.cuerpo, r.pie = t.cuerpo(v), t.pie(v)
+	if tx, ok := r.titulo.(*canvas.Text); ok {
+		r.tituloCompleto = tx.Text
+	}
+	r.resumen, r.cuerpo, r.pie = t.resumen(v), t.cuerpo(v), t.pie(v)
 	if p, ok := r.cuerpo.(*Prosa); ok {
 		t.prosa = p
 	} else {
@@ -519,6 +544,9 @@ func (r *tarjetaRenderer) rehacerHijos(v tema.Variante) {
 	r.objetos = append(r.objetos, r.titulo)
 	for _, p := range r.der {
 		r.objetos = append(r.objetos, p.o)
+	}
+	if r.resumen != nil {
+		r.objetos = append(r.objetos, r.resumen)
 	}
 	r.objetos = append(r.objetos, r.cuerpo)
 	if r.pie != nil {
@@ -598,6 +626,9 @@ func (t *Tarjeta) cabecera(v tema.Variante) (izq []pieza, titulo fyne.CanvasObje
 			tinta = "text-subtle"
 		}
 		der = append(der, pieza{Glifo(FijarD, GlifoFijada, tinta, v), 0})
+	}
+	if t.nota.Protegida() {
+		der = append(der, pieza{Icono(iconos.Candado, GlifoFijada, "text-subtle", v), 0})
 	}
 	if t.Recordatorio != nil {
 		der = append(der, pieza{indicadorRecordatorio(t.tr, *t.Recordatorio, t.AlRecordatorio, v), 0})
@@ -929,7 +960,7 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 		// `h-12 rounded-md border` con el color de la nota, que es un dato.
 		c := hexO(datoCadena(n.Datos, "color"), hexO("#86198f", tema.Color("primary", v)))
 		caja := ui.NuevaCaja(c, tema.Color("border", v), tema.RadioMD)
-		return container.New(&altoFijo{alto: 12 * 0.25 * tema.Rem, caja: caja}, caja.Objetos()...)
+		return ui.DentroDeCaja(caja, ui.Margen{}, container.New(ui.AltoFijo(12*0.25*tema.Rem)))
 	case "image":
 		return t.cuerpoImagen(v)
 	case "link", "drive", "file", "event", "room", "crossref", "launcher", "doc":
@@ -946,6 +977,9 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 	// Los #hashtags, pulsables: solo al pintar, sobre una copia (hashtags.go).
 	if n.Doc != nil && n.Doc.rotuloExpandir == "" && t.tr != nil {
 		n.Doc.rotuloExpandir = t.tr.T("editor.expand", nil)
+	}
+	if n.Doc != nil {
+		n.Doc.franjaCodigo = t.AlCopiarCodigo != nil
 	}
 	p := NuevaProsa(conHashtags(n.Doc))
 	if t.Diario {
@@ -969,7 +1003,7 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 		t.invalidarAltura()
 		llamar0(t.AlCambiarAlto)
 	}
-	p.AlEnlace = t.AlEnlace
+	p.AlEnlace, p.AlImagen, p.AlCopiarCodigo = t.AlEnlace, t.AlImagen, t.AlCopiarCodigo
 	p.Previa, p.tr, p.portal, p.Pagina = t.Previa, t.tr, t.portal, t.pagina
 	return p
 }
@@ -1031,20 +1065,14 @@ func esWeb(u string) bool {
 	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
 }
 
-// altoFijo da a su contenido un alto fijo y el ancho que le den: la muestra de color
-// (`h-12`) y la marca de agua (`min-h-[24px]`).
-type altoFijo struct {
-	alto float32
-	caja *ui.Caja
-}
+// altoFijo pide un alto fijo y da a su contenido el ancho que le den y su propio alto,
+// sin pasar del fijo: la marca de agua (`min-h-[24px]`). No es ui.AltoFijo, que estira
+// lo de dentro a todo el alto.
+type altoFijo struct{ alto float32 }
 
 func (a *altoFijo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, a.alto) }
 
 func (a *altoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	if a.caja != nil {
-		a.caja.Redimensionar(t)
-		return
-	}
 	for _, o := range objs {
 		o.Move(fyne.NewPos(0, 0))
 		o.Resize(fyne.NewSize(t.Width, min(o.MinSize().Height, t.Height)))
@@ -1090,11 +1118,10 @@ func insigniaEstado(e api.NoteState, v tema.Variante) fyne.CanvasObject {
 	}
 	fondo := tema.Color("bg-subtle", v)
 	caja := ui.NuevaCaja(fondo, color.NRGBA{}, tema.RadioSM)
-	dentro := container.New(ui.Margen{Izq: ui.MargenInsignia, Der: ui.MargenInsignia, Arr: ui.AltoInsignia, Abj: ui.AltoInsignia},
+	return ui.DentroDeCaja(caja, ui.MargenXY(ui.MargenInsignia, ui.AltoInsignia),
 		container.New(filaCentro{hueco: 1 * 0.25 * tema.Rem},
 			punto(PuntoEstado, tonoO(e.Color, tema.Color("text-muted", v))),
 			linea(rotulo, escalonInsignia, ui.SemiNegrita, tema.Color("text-muted", v))))
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)
 }
 
 // punto es un círculo lleno de un color de datos (el `rounded-full` de un estado o de
@@ -1165,6 +1192,12 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	}
 	r.colocarTitulo(x, y, max(der-x, 0))
 	y += altoC
+	if r.resumen != nil {
+		h := altoDe(r.resumen, interior)
+		r.resumen.Move(fyne.NewPos(margen, y+HuecoTarjeta))
+		r.resumen.Resize(fyne.NewSize(interior, h))
+		y += HuecoTarjeta + h
+	}
 	alto := altoCuerpo(r.cuerpo, interior-sangria)
 	if alto > 0 || r.t.estirada() {
 		y += HuecoTarjeta
@@ -1205,7 +1238,7 @@ func (r *tarjetaRenderer) colocarTitulo(x, y, cabe float32) {
 	switch o := r.titulo.(type) {
 	case *canvas.Text:
 		e, peso := r.t.letraTitulo()
-		ui.Truncar(o, o.Text, e, peso, cabe)
+		ui.Truncar(o, r.tituloCompleto, e, peso, cabe)
 		ui.ColocarTexto(o, e, x, y)
 	case *CampoEnLinea:
 		o.Move(fyne.NewPos(x, y))

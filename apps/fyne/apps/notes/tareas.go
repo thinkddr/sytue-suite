@@ -10,7 +10,9 @@ package notes
 // y los días que ya pasaron se marcan «Atrasadas», con «Hoy» para traerlas.
 
 import (
+	"cmp"
 	"image/color"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -86,15 +88,30 @@ func (p *Pantalla) cargarTareas(estado string) {
 	})
 }
 
+// cabeceraTareas son «Nueva tarea» y el segmentado de los tres estados, a la derecha del
+// título. En un teléfono no caben con él: los estados bajan a su línea, como el `flex-wrap` de
+// la web.
+func (p *Pantalla) cabeceraTareas(v tema.Variante) (derecha, debajo fyne.CanvasObject) {
+	estados := make([]fyne.CanvasObject, 0, len(estadosTarea))
+	for _, e := range estadosTarea {
+		estados = append(estados, segmento(p.tr.T(e[1], nil), "", p.tareas.estado == e[0], v, func() { p.verTareas(e[0]) }))
+	}
+	segmentos := container.New(filaCentro{hueco: HuecoSegmento}, estados...)
+	if !p.hayRed() || p.svc == nil {
+		return segmentos, nil
+	}
+	nueva := ui.NuevoBoton(p.tr.T("tasks.add", nil), p.dialogoNuevaTarea).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Mas, 14)
+	if p.anchoVentana() < ui.CorteSM {
+		return nueva, segmentos
+	}
+	return container.New(filaCentro{hueco: tema.Espacio(2)}, nueva, segmentos), nil
+}
+
 // vistaTareas es la página: el título, el segmentado de los tres estados y las tareas
 // agrupadas por el sitio donde viven (Tareas.tsx).
 func (p *Pantalla) vistaTareas(v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
-	estados := make([]fyne.CanvasObject, 0, len(estadosTarea))
-	for _, e := range estadosTarea {
-		estados = append(estados, segmento(t(e[1], nil), "", p.tareas.estado == e[0], v, func() { p.verTareas(e[0]) }))
-	}
-	derecha := container.New(filaCentro{hueco: HuecoSegmento}, estados...)
+	derecha, debajo := p.cabeceraTareas(v)
 	var cuerpo fyne.CanvasObject
 	switch p.tareas.fase {
 	case Cargando:
@@ -153,6 +170,9 @@ func (p *Pantalla) vistaTareas(v tema.Variante) fyne.CanvasObject {
 		}
 		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(4)}, p.filaFiltroTareas(v),
 			container.New(ui.Columna{Hueco: tema.Espacio(6)}, grupos...))
+	}
+	if debajo != nil {
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(4)}, container.New(ui.Fila{}, debajo), cuerpo)
 	}
 	return paginaDe(t("tasks.title", nil), derecha, cuerpo, v)
 }
@@ -446,6 +466,123 @@ func (p *Pantalla) posponer(n api.Note, dia string) {
 		p.iniciar(p.cargarCuadernos)
 		p.Repintar()
 	})
+}
+
+// dialogoNuevaTarea es `NuevaTareaModal`: qué hay que hacer y dónde se apunta, en el diario de
+// un día (hoy, de entrada) o en un cuaderno donde se pueda escribir sin clave.
+func (p *Pantalla) dialogoNuevaTarea() {
+	v, t := p.variante(), p.tr.T
+	var destinos []Cuaderno
+	rotulos := []string{t("tasks.inDay", nil)}
+	for _, c := range enArbol(p.cuadernos) {
+		if !c.Cifrado && !c.Crudo.ReadOnly && c.Crudo.DailyDate == "" && !esProvisional(c.ID) {
+			destinos = append(destinos, c)
+			rotulos = append(rotulos, cmp.Or(c.Titulo, t("notebook.untitled", nil)))
+		}
+	}
+	titulo := ui.NuevaEntrada("")
+	titulo.Rotulo = t("note.newTodo", nil)
+	donde := ui.NuevoSelector(rotulos, nil)
+	donde.Ancho = 0
+	campo := ui.CampoFecha(ui.CampoMD)
+	campo.PonerTexto(ui.EscribirFecha(time.Now()))
+	grupoDia := grupoCampo(t("task.postponeDate", nil), campo, v)
+	var d *ui.Dialogo
+	var aceptar *ui.Boton
+	guardando := false
+	leer := func() (texto string, dia time.Time, vale bool) {
+		texto = strings.TrimSpace(titulo.Texto())
+		if donde.Elegida > 0 {
+			return texto, dia, texto != ""
+		}
+		dia, vacia, ok := ui.LeerFecha(campo.Texto(), time.Local)
+		return texto, dia, texto != "" && ok && !vacia
+	}
+	ver := func() {
+		_, _, vale := leer()
+		aceptar.Inerte = !vale || guardando
+		aceptar.Refresh()
+	}
+	crear := func() {
+		texto, dia, vale := leer()
+		if !vale || guardando {
+			return
+		}
+		var c Cuaderno
+		if donde.Elegida > 0 {
+			c = destinos[donde.Elegida-1]
+		}
+		guardando = true
+		ver()
+		p.iniciar(func() {
+			hecha := p.crearTarea(texto, c.Crudo, dia)
+			p.enHilo(func() {
+				guardando = false
+				if hecha {
+					d.Cerrar()
+					return
+				}
+				ver() // lo escrito se queda, para volver a intentarlo
+			})
+		})
+	}
+	aceptar = ui.NuevoBoton(t("capture.add", nil), crear)
+	cancelar := ui.NuevoBoton(t("common.cancel", nil), func() { d.Cerrar() }).Con(ui.Secundario, ui.TallaMD)
+	titulo.AlCambiar(func(s string) {
+		if r := []rune(s); len(r) > MaxTituloTarea {
+			titulo.PonerTexto(string(r[:MaxTituloTarea]))
+		}
+		ver()
+	})
+	titulo.AlTeclear = func(k *fyne.KeyEvent) bool {
+		if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter {
+			return false
+		}
+		crear()
+		return true
+	}
+	campo.AlCambiar(func(string) { ver() })
+	donde.AlElegir = func(i int) {
+		if i == 0 {
+			grupoDia.Show()
+		} else {
+			grupoDia.Hide()
+		}
+		ver()
+		d.Refresh()
+	}
+	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(3)},
+		grupoCampo(t("note.newTodo", nil), titulo, v), grupoCampo(t("tasks.where", nil), donde, v), grupoDia)
+	d = ui.NuevoDialogo(t("tasks.add", nil), cuerpo).Con(ui.DialogoSM, container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cancelar, aceptar))
+	d.Foco = titulo
+	ver()
+	p.mostrar(d)
+}
+
+// crearTarea la apunta en `nb` o, sin él, en el diario de ese día, y vuelve a pedir las
+// pendientes. Dice si ha entrado. Fuera del hilo.
+func (p *Pantalla) crearTarea(titulo string, nb api.Notebook, dia time.Time) bool {
+	ctx, cancelar := p.ctx()
+	defer cancelar()
+	var err error
+	if nb.ID == "" {
+		nb, err = p.svc.DailyNotebook(ctx, dia.Format(time.DateOnly), i18n.FormatDateLong(p.loc, dia), false)
+	}
+	if err == nil {
+		_, err = p.svc.CreateNote(ctx, nb.ID, api.NoteInput{Kind: "todo", Title: titulo}.ConClientID(nuevoClientID()))
+	}
+	p.enHilo(func() {
+		if err != nil {
+			p.fallo("note.saveFailed", err)
+			return
+		}
+		p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.tr.T("tasks.added", i18n.Vars{"name": cmp.Or(nb.Title, p.tr.T("notebook.untitled", nil))}), ""))
+		if p.vista == VistaTareas {
+			p.verTareas(api.TareaAbierta)
+		}
+		p.iniciar(p.cargarCuadernos)
+	})
+	return err == nil
 }
 
 // dialogoPosponer es `PosponerModal`: mañana con un clic, o el día que se teclee.

@@ -81,6 +81,23 @@ func (d Desplazamiento) ReescribirCeldaEn(html, base string) string {
 	return p.HTML()
 }
 
+// MoverConSuFila es `shiftCellHtml` con su `hoja`: la celda de una fila de `hoja` que pasa a
+// estar `dr` filas más abajo (ordenar, quitar duplicados). Su fórmula se ajusta como si se
+// copiara allí, salvo lo de OTRA hoja, que se queda quieto: allí no se ha movido nada, y
+// moverlo le daría a la fila el dato de otra. La comparten el lienzo de Calcus y la
+// protección del servidor, que comprueba que lo bloqueado que cambia de sitio es esto.
+func MoverConSuFila(html string, dr int, hoja string) string {
+	raw := TextoCelda(html)
+	if dr == 0 || !strings.HasPrefix(raw, "=") {
+		return html
+	}
+	p := LeerCelda(html)
+	p.Dentro = EscaparHTML(desplazarRefs(raw, 0, dr, func(r CellRef) bool {
+		return r.Sheet != "" && !strings.EqualFold(r.Sheet, hoja)
+	}))
+	return p.HTML()
+}
+
 // LeerCelda es `parseCell`.
 func LeerCelda(html string) PartesCelda {
 	p := PartesCelda{Dentro: strings.TrimSpace(html)}

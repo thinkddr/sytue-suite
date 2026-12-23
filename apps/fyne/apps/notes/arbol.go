@@ -253,10 +253,13 @@ func (r *filaArbolRenderer) colocarBoton(x, der, alto float32) {
 		o.Move(fyne.NewPos(en, (alto-lado)/2))
 		o.Resize(fyne.NewSize(lado, lado))
 	}
+	// El hueco del glifo está en TODAS las filas, lleven glifo o no
+	// (`data-hueco-glifo` de NoteTree.tsx): con el glifo solo en las tareas, un título
+	// de primer nivel caía más adentro que el de una hija.
 	if r.glifo != nil {
 		centro(r.glifo, GlifoFilaArbol, x)
-		x += GlifoFilaArbol + HuecoBotonArbol
 	}
+	x += GlifoFilaArbol + HuecoBotonArbol
 	// Lo de la derecha, de fuera hacia dentro.
 	for _, v := range slices.Backward(r.puntos) {
 		der -= PuntoArbol

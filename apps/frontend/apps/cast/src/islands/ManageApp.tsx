@@ -20,13 +20,13 @@ import {
   Icon,
   InlineHelp,
   Input,
-  SectionHeader,
   Skeleton,
   Switch,
   Textarea,
   useConfirm,
   useToast,
 } from '@sytue/ui';
+import { CabeceraDePagina } from '../components/Cabecera.js';
 import { translate, type Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { useT, type T } from '../i18n/index.js';
@@ -34,6 +34,7 @@ import { Marco } from '../components/Marco.js';
 import { Fallo, useEnLinea } from '../components/Estados.js';
 import { Player } from '../components/Player.js';
 import { PeoplePicker } from '../components/PeoplePicker.js';
+import { EditorDeCapitulos } from '../components/EditorDeCapitulos.js';
 import { VisibilityPicker } from '../components/VisibilityPicker.js';
 import { ManageQualities } from '../components/ManageQualities.js';
 import { ManageConversions } from '../components/ManageConversions.js';
@@ -57,6 +58,9 @@ interface Props {
 }
 
 const MAX_POSTER = 5 * 1024 * 1024;
+
+/** Lo que admite el servicio. */
+const MAX_DESCRIPCION = 5000;
 
 /** La caja centrada de la página. La cabecera va FUERA de ella, a sangre: ver HomeApp. */
 const CAJA = 'mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 sm:px-6';
@@ -197,7 +201,7 @@ function Formulario({ t, locale, inicial }: { t: T; locale: Locale; inicial: Vid
 
   return (
     <>
-      <SectionHeader
+      <CabeceraDePagina
         level={1}
         title={t('manage.title')}
         subtitle={v.title}
@@ -233,10 +237,22 @@ function Formulario({ t, locale, inicial }: { t: T; locale: Locale; inicial: Vid
                     id={`${id}-d`}
                     rows={5}
                     value={descripcion}
-                    maxLength={5000}
+                    maxLength={MAX_DESCRIPCION}
                     onInput={(e) => setDescripcion(e.currentTarget.value)}
                   />
                 </FieldGroup>
+                {v.kind === 'live' && v.status !== 'ready' ? null : (
+                  <EditorDeCapitulos
+                    t={t}
+                    descripcion={descripcion}
+                    max={MAX_DESCRIPCION}
+                    cambiar={setDescripcion}
+                    segundo={play ? () => videoEl.current?.currentTime ?? 0 : null}
+                    saltar={(s) => {
+                      if (videoEl.current) videoEl.current.currentTime = s;
+                    }}
+                  />
+                )}
                 <Button
                   type="submit"
                   variant="primary"

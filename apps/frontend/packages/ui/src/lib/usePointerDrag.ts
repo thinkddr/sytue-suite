@@ -8,7 +8,7 @@
  * de onMove (render rápido sin persistir) y onEnd (commit / autosave).
  */
 
-import { useRef, useCallback, useEffect } from 'preact/hooks';
+import { useRef, useCallback, useEffect, useLayoutEffect } from 'preact/hooks';
 
 export interface DragState<TData = unknown> {
   pointerId: number;
@@ -53,7 +53,9 @@ export function usePointerDrag<TData = unknown>(opciones: UsePointerDragOptions<
   const escapeRef = useRef<((e: KeyboardEvent) => void) | null>(null);
   const documentoRef = useRef(false);
   const quitarEventosRef = useRef<(() => void) | null>(null);
-  useEffect(() => {
+  // Antes de pintar: un toque en el panel táctil baja y sube en el mismo fotograma, y con lo
+  // de después de pintar se soltaba con lo que se sabía antes de pulsar.
+  useLayoutEffect(() => {
     opcionesRef.current = opciones;
   }, [opciones]);
 

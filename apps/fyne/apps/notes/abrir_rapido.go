@@ -5,6 +5,7 @@ package notes
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,31 @@ type OpcionIrA struct {
 	EnCuaderno string
 	Titulo     string
 	Detalle    string
+	// Reciente: sale por ser de lo último abierto, no por el nombre.
+	Reciente bool
+}
+
+// opcionesRecientes es lo último abierto, que es lo que «Ir a» ofrece antes de escribir nada.
+// Con el nombre de AHORA si se conoce, y sin lo que ya no está en el árbol ni el sitio en el
+// que se está (`aqui`).
+func opcionesRecientes(recientes []Reciente, cuadernos []Cuaderno, notas []Nota, sinTitulo string, aqui lugar) []OpcionIrA {
+	var out []OpcionIrA
+	for _, r := range recientes {
+		i := slices.IndexFunc(cuadernos, func(c Cuaderno) bool { return c.ID == r.Cuaderno })
+		if i < 0 || len(out) == recientesEnIrA || (lugar{r.Cuaderno, r.Nota}) == aqui {
+			continue
+		}
+		if r.Nota == "" {
+			out = append(out, OpcionIrA{Cuaderno: true, ID: r.Cuaderno, EnCuaderno: r.Cuaderno, Titulo: cuadernos[i].Titulo, Reciente: true})
+			continue
+		}
+		titulo := r.Titulo
+		if k := slices.IndexFunc(notas, func(n Nota) bool { return n.ID == r.Nota }); k >= 0 && notas[k].Titulo != "" {
+			titulo = notas[k].Titulo
+		}
+		out = append(out, OpcionIrA{ID: r.Nota, EnCuaderno: r.Cuaderno, Titulo: cmp.Or(titulo, sinTitulo), Detalle: cuadernos[i].Titulo, Reciente: true})
+	}
+	return out
 }
 
 // Los topes de AbrirRapido.tsx.
@@ -75,6 +101,28 @@ func opcionesIrA(q string, cuadernos []Cuaderno, notas []Nota, remotas []api.Not
 	return out
 }
 
+// opcionesDeIrA es lo que ofrece ahora: con algo escrito, lo que se llama así; sin nada, lo
+// último abierto delante de lo demás.
+func (p *Pantalla) opcionesDeIrA(q string, remotas []api.NoteHit) []OpcionIrA {
+	sinTitulo := p.tr.T("note.new", nil)
+	todas := opcionesIrA(q, p.cuadernos, p.notas, remotas, sinTitulo)
+	if q != "" {
+		return todas
+	}
+	// Dónde se está, que no se ofrece: fuera del árbol, elegir una nota no es estar en ella.
+	aqui := lugar{}
+	if p.vista == VistaCuaderno {
+		aqui.cuaderno = p.activo.ID
+		if p.activo.Vista == VistaArbol {
+			aqui.nota = p.lienzo.Seleccionada
+		}
+	}
+	ultimas := opcionesRecientes(p.recuerdos.recientes, p.cuadernos, p.notas, sinTitulo, aqui)
+	return append(ultimas, slices.DeleteFunc(todas, func(o OpcionIrA) bool {
+		return slices.ContainsFunc(ultimas, func(u OpcionIrA) bool { return u.ID == o.ID })
+	})...)
+}
+
 // abrirIrA abre el diálogo.
 func (p *Pantalla) abrirIrA() {
 	if p.win == nil {
@@ -92,9 +140,7 @@ func (p *Pantalla) abrirIrA() {
 		vuelta  int
 		reloj   *time.Timer
 	)
-	filas := func() []OpcionIrA {
-		return opcionesIrA(strings.TrimSpace(q), p.cuadernos, p.notas, remotas, t("note.new", nil))
-	}
+	filas := func() []OpcionIrA { return p.opcionesDeIrA(strings.TrimSpace(q), remotas) }
 	elegir := func(o OpcionIrA) {
 		if reloj != nil {
 			reloj.Stop()
@@ -181,9 +227,12 @@ func (p *Pantalla) filasIrA(ops []OpcionIrA, activa int, q string, elegir func(O
 	}
 	var filas []fyne.CanvasObject
 	for i, o := range ops {
-		if i == 0 || ops[i-1].Cuaderno != o.Cuaderno {
+		if i == 0 || ops[i-1].Reciente != o.Reciente || !o.Reciente && ops[i-1].Cuaderno != o.Cuaderno {
 			clave := "quickOpen.notes"
-			if o.Cuaderno {
+			switch {
+			case o.Reciente:
+				clave = "quickOpen.recent"
+			case o.Cuaderno:
 				clave = "quickOpen.notebooks"
 			}
 			filas = append(filas, container.New(ui.Margen{Izq: tema.Espacio(2), Arr: tema.Espacio(1.5), Abj: tema.Espacio(0.5)},

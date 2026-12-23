@@ -16,10 +16,12 @@ import type { Notification } from '@sytue/api-clients';
 import {
   appForKey,
   Button,
+  Checkbox,
   Dropdown,
   EmptyState,
   Icon,
   IconButton,
+  Input,
   MenuItem,
   ProductIcon,
   Skeleton,
@@ -42,7 +44,13 @@ import {
 import { useT } from '../i18n/index.js';
 import { PreferenciasAvisos } from './PreferenciasAvisos.js';
 import { agruparPorDia, dayLabelKey } from '../lib/activity.js';
-import { clicAparte, silenciableDesdeElAviso } from '../lib/bandeja.js';
+import {
+  agruparRepetidos,
+  casaConTodo,
+  clicAparte,
+  silenciableDesdeElAviso,
+  type GrupoDeRepetidos,
+} from '../lib/bandeja.js';
 
 interface Props {
   locale: Locale;
@@ -107,14 +115,53 @@ export function NotificationsInbox({
     }
   }
 
+  // Buscar mira lo cargado, y se dice; elegir varios es un modo aparte para que la lista de
+  // siempre no se llene de casillas.
+  const [consulta, setConsulta] = useState('');
+  const [eligiendo, setEligiendo] = useState(false);
+  const [elegidos, setElegidos] = useState<ReadonlySet<string>>(new Set());
+  const [marcando, setMarcando] = useState(false);
+  const [resultado, setResultado] = useState<{ hechos: number; fallidos: number } | null>(null);
+
   const todas = items ?? [];
   // El número de la base, no el de los cien cargados.
   const sinLeer = estado?.sinLeer ?? 0;
   // Los productos que HAN emitido algo: ofrecer un filtro vacío es ruido.
   const productos = [...new Set(todas.map((n) => n.source))];
   const visibles = todas.filter(
-    (n) => (filtro === 'all' || !n.read) && (producto === null || n.source === producto),
+    (n) =>
+      (filtro === 'all' || !n.read) &&
+      (producto === null || n.source === producto) &&
+      casaConTodo(
+        consulta,
+        tituloAviso(locale, n),
+        cuerpoAviso(locale, n),
+        appForKey(n.source)?.name,
+        n.organization_name,
+      ),
   );
+  // Solo cuentan los que se ven: marcar algo que un filtro tapa sería a ciegas.
+  const marcados = visibles.filter((n) => elegidos.has(n.id));
+
+  function elegir(ids: readonly string[], si: boolean): void {
+    setElegidos((v) => {
+      const s = new Set([...v].filter((id) => si || !ids.includes(id)));
+      if (si) for (const id of ids) s.add(id);
+      return s;
+    });
+  }
+
+  /** Marca los elegidos. Lo que el Hub no guarda se queda elegido, para volver a probar. */
+  async function marcarElegidos(leidos: boolean): Promise<void> {
+    if (!avisos || marcados.length === 0) return;
+    setMarcando(true);
+    setResultado(null);
+    const ids = marcados.map((n) => n.id);
+    const fallidos = await avisos.marcarVarios(ids, leidos).catch(() => ids);
+    setElegidos(new Set(fallidos));
+    setResultado({ hechos: ids.length - fallidos.length, fallidos: fallidos.length });
+    setMarcando(false);
+  }
 
   const chip = (activo: boolean): string =>
     'sytue-focus-ring inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors ' +
@@ -173,6 +220,80 @@ export function NotificationsInbox({
         ) : null}
       </div>
 
+      {todas.length > 0 ? (
+        <div class="flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            value={consulta}
+            maxLength={200}
+            onInput={(e) => setConsulta(e.currentTarget.value)}
+            placeholder={t('inbox.search')}
+            aria-label={t('inbox.search')}
+            aria-describedby="avisos-nota"
+            class="max-w-md min-w-0 flex-1 basis-56"
+          />
+          <Button
+            variant="secondary"
+            aria-pressed={eligiendo}
+            onClick={() => {
+              setEligiendo(!eligiendo);
+              setElegidos(new Set());
+              setResultado(null);
+            }}
+          >
+            {eligiendo ? t('inbox.selectDone') : t('inbox.select')}
+          </Button>
+          <p id="avisos-nota" class="text-text-muted w-full text-xs">
+            {consulta.trim() ? t('filter.loadedOnly') : ''}
+          </p>
+        </div>
+      ) : null}
+
+      {eligiendo && visibles.length > 0 ? (
+        <div class="border-border bg-surface sticky top-0 z-10 flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2">
+          <Checkbox
+            checked={marcados.length === visibles.length}
+            indeterminate={marcados.length > 0 && marcados.length < visibles.length}
+            onChange={(e) =>
+              elegir(
+                visibles.map((n) => n.id),
+                e.currentTarget.checked,
+              )
+            }
+            label={t('inbox.selectAll')}
+          />
+          <span role="status" class="text-text-muted min-w-0 flex-1 text-sm">
+            {t('inbox.selected', { count: marcados.length })}
+          </span>
+          <Button
+            size="sm"
+            disabled={marcando || !marcados.some((n) => !n.read)}
+            onClick={() => void marcarElegidos(true)}
+          >
+            {t('inbox.markSelectedRead')}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={marcando || !marcados.some((n) => n.read)}
+            onClick={() => void marcarElegidos(false)}
+          >
+            {t('inbox.markSelectedUnread')}
+          </Button>
+        </div>
+      ) : null}
+      {/* Siempre montada: cómo ha ido lo último que se marcó en bloque. */}
+      <p
+        role="status"
+        class={resultado?.fallidos ? 'text-danger-text text-sm' : 'text-text-muted text-sm'}
+      >
+        {resultado
+          ? resultado.fallidos > 0
+            ? t('inbox.markFailed', { count: resultado.fallidos })
+            : t('inbox.marked', { count: resultado.hechos })
+          : ''}
+      </p>
+
       {items === null && !error ? (
         <div class="divide-border divide-y" aria-busy="true">
           <p class="sr-only" role="status">
@@ -200,7 +321,25 @@ export function NotificationsInbox({
           }
         />
       ) : visibles.length === 0 ? (
-        estado?.hayMas ? (
+        consulta.trim() && todas.length > 0 ? (
+          <EmptyState
+            icon="search"
+            title={t('filter.noMatch')}
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setConsulta('');
+                  setFiltro('all');
+                  setProducto(null);
+                }}
+              >
+                {t('search.clearFilters')}
+              </Button>
+            }
+          />
+        ) : estado?.hayMas ? (
           // Con más detrás, «nada que leer» o «estás al día» serían falsos: solo no hay
           // entre lo cargado, y el botón de abajo trae lo siguiente.
           <EmptyState title={translate(locale, 'notifications.noneLoaded')} />
@@ -232,14 +371,27 @@ export function NotificationsInbox({
                   {rotulo}
                 </h2>
                 <ul class="divide-border divide-y">
-                  {grupo.items.map((n) => (
-                    <FilaAviso
-                      key={n.id}
-                      n={n}
+                  {/* Eligiendo se ven todos: lo plegado se marcaría a ciegas. */}
+                  {(eligiendo
+                    ? grupo.items.map((n) => ({ id: n.id, avisos: [n] }))
+                    : agruparRepetidos(grupo.items)
+                  ).map((g) => (
+                    <Repetidos
+                      key={g.id}
+                      grupo={g}
                       t={t}
-                      locale={locale}
-                      avisos={avisos}
-                      alSilenciar={(x) => void silenciarComoEste(x)}
+                      fila={(n) => (
+                        <FilaAviso
+                          key={n.id}
+                          n={n}
+                          t={t}
+                          locale={locale}
+                          avisos={avisos}
+                          alSilenciar={(x) => void silenciarComoEste(x)}
+                          elegido={eligiendo ? elegidos.has(n.id) : undefined}
+                          alElegir={(si) => elegir([n.id], si)}
+                        />
+                      )}
                     />
                   ))}
                 </ul>
@@ -283,6 +435,46 @@ export function NotificationsInbox({
 }
 
 /**
+ * Los avisos de lo mismo, detrás del más nuevo: cinco comentarios en un documento son una
+ * fila y «4 más como este», no cinco filas que tapan lo demás. Desplegados, son avisos
+ * normales, cada uno con su menú.
+ */
+function Repetidos({
+  grupo,
+  t,
+  fila,
+}: {
+  grupo: GrupoDeRepetidos<Notification>;
+  t: ReturnType<typeof useT>;
+  fila: (n: Notification) => JSX.Element;
+}): JSX.Element {
+  const [abierto, setAbierto] = useState(false);
+  const [primero, ...resto] = grupo.avisos;
+  const sinLeer = resto.filter((n) => !n.read).length;
+  return (
+    <>
+      {fila(primero!)}
+      {resto.length > 0 ? (
+        <li class="py-1 pl-8">
+          <button
+            type="button"
+            aria-expanded={abierto}
+            onClick={() => setAbierto(!abierto)}
+            class="text-primary-text sytue-focus-ring inline-flex items-center gap-1 rounded-sm py-0.5 text-sm font-medium hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+          >
+            <Icon name={abierto ? 'chevronUp' : 'chevronDown'} size={14} />
+            {abierto ? t('inbox.repeatedHide') : t('inbox.repeated', { count: resto.length })}
+            {/* Sin esto, lo sin leer quedaría escondido detrás de la fila plegada. */}
+            {!abierto && sinLeer > 0 ? ` · ${t('inbox.unreadFilter', { count: sinLeer })}` : null}
+          </button>
+        </li>
+      ) : null}
+      {abierto ? resto.map(fila) : null}
+    </>
+  );
+}
+
+/**
  * Un aviso de la bandeja: la fila que lo abre (o lo marca, si no lleva a ningún
  * sitio), el punto de «sin leer» y su menú «…» con lo que se hace con UN aviso sin
  * abrirlo: devolverlo a «sin leer» y silenciar los que son como él.
@@ -293,12 +485,17 @@ function FilaAviso({
   locale,
   avisos,
   alSilenciar,
+  elegido,
+  alElegir,
 }: {
   n: Notification;
   t: ReturnType<typeof useT>;
   locale: Locale;
   avisos: Avisos | null;
   alSilenciar: (n: Notification) => void;
+  /** `undefined` fuera del modo de elegir varios. */
+  elegido?: boolean | undefined;
+  alElegir: (si: boolean) => void;
 }): JSX.Element {
   const app = appForKey(n.source);
   const destino = destinoAviso(n);
@@ -326,6 +523,21 @@ function FilaAviso({
     </>
   );
   const conMenu = n.read || silenciableDesdeElAviso(n);
+  // Eligiendo, la fila entera es su casilla: ni abre ni marca nada.
+  if (elegido !== undefined) {
+    return (
+      <li>
+        <label class="hover:bg-chrome-hover flex min-w-0 cursor-pointer items-start gap-3 rounded-md px-1 py-3 transition-colors">
+          <Checkbox
+            checked={elegido}
+            onChange={(e) => alElegir(e.currentTarget.checked)}
+            aria-label={t('inbox.selectOne', { title: tituloAviso(locale, n) })}
+          />
+          {contenido}
+        </label>
+      </li>
+    );
+  }
   return (
     <li class="flex items-start">
       {destino ? (

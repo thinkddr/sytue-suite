@@ -7,37 +7,15 @@
 package pdf
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
-	"regexp"
+	"image"
+	"image/color"
+	"image/png"
 	"strings"
 	"testing"
 )
-
-// escritorDeBits arma el flujo de una malla. Existe porque estos flujos son
-// campos de anchura arbitraria sin alinear a byte, y escribirlos con literales
-// haría los tests ilegibles.
-type escritorDeBits struct {
-	bytes []byte
-	bits  int
-}
-
-func (w *escritorDeBits) poner(v uint64, n int) {
-	for i := n - 1; i >= 0; i-- {
-		if w.bits%8 == 0 {
-			w.bytes = append(w.bytes, 0)
-		}
-		if (v>>uint(i))&1 == 1 {
-			w.bytes[len(w.bytes)-1] |= 1 << uint(7-w.bits%8)
-		}
-		w.bits++
-	}
-}
-
-func (w *escritorDeBits) alinear() {
-	for w.bits%8 != 0 {
-		w.poner(0, 1)
-	}
-}
 
 // vertice8 escribe un vértice con coordenadas y color de 8 bits, que es lo que
 // usan estos tests: con /Decode [0 255 0 255 0 1 0 1 0 1] el byte ES la
@@ -79,13 +57,9 @@ func TestMallaLibreDibujaTriangulos(t *testing.T) {
 		w.alinear()
 	}
 
-	svg := renderizar(t, pdfConMalla(t, 4, "", w.bytes))
-	if strings.Count(svg, "<path") < 4 {
-		t.Fatalf("la malla no se trianguló: %s", primerasLineas(svg))
-	}
-	// Con subdivisión, los trocitos tienen colores intermedios: si saliera un
-	// bloque plano habría un solo color.
-	if colores := coloresDistintos(svg); colores < 4 {
+	// SVG no tiene degradado de malla: la página va pintada, con los colores
+	// intermedios. Si saliera un bloque plano habría un solo color.
+	if colores := coloresDistintos(mapaDelSVG(t, renderizar(t, pdfConMalla(t, 4, "", w.bytes)))); colores < 100 {
 		t.Errorf("solo %d colores: la malla salió plana", colores)
 	}
 }
@@ -112,7 +86,7 @@ func TestMallaLibreEncadenaTiras(t *testing.T) {
 	if st == nil {
 		t.Fatal("no se encontró el sombreado")
 	}
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	tris, ok := l.trianguloDeMalla(st, 4)
 	if !ok {
 		t.Fatal("no se decodificó la malla")
@@ -140,7 +114,7 @@ func TestMallaEnRejilla(t *testing.T) {
 		t.Fatalf("LeerPDF: %v", err)
 	}
 	st, _ := d.resolver(pdfRef{Num: 5}).(*pdfStream)
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	tris, ok := l.trianguloDeMalla(st, 5)
 	if !ok || len(tris) != 2 {
 		t.Fatalf("triángulos = %d, quería 2", len(tris))
@@ -179,11 +153,7 @@ func TestParcheCoonsSigueSusCurvas(t *testing.T) {
 	}
 	w.alinear()
 
-	svg := renderizar(t, pdfConMalla(t, 6, "", w.bytes))
-	if strings.Count(svg, "<path") < 50 {
-		t.Fatalf("el parche no se trianguló en rejilla: %d caminos", strings.Count(svg, "<path"))
-	}
-	if colores := coloresDistintos(svg); colores < 8 {
+	if colores := coloresDistintos(mapaDelSVG(t, renderizar(t, pdfConMalla(t, 6, "", w.bytes)))); colores < 100 {
 		t.Errorf("solo %d colores: el parche salió plano", colores)
 	}
 }
@@ -210,7 +180,7 @@ func TestParcheTensorLeeSusDieciseisPuntos(t *testing.T) {
 		t.Fatalf("LeerPDF: %v", err)
 	}
 	st, _ := d.resolver(pdfRef{Num: 5}).(*pdfStream)
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, caraCSS: map[string]bool{}}
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	tris, ok := l.parchesDeMalla(st, 7)
 	if !ok {
 		t.Fatal("no se decodificó el parche tensor")
@@ -220,10 +190,8 @@ func TestParcheTensorLeeSusDieciseisPuntos(t *testing.T) {
 	}
 }
 
-// TestMallaComoRellenoSeEnvuelve: un patrón de sombreado necesita un servidor de
-// pintura, y las figuras no lo son. Sin envolverlas en `<pattern>`, el relleno se
-// quedaría sin nada.
-func TestMallaComoRellenoSeEnvuelve(t *testing.T) {
+// Una malla como relleno (un patrón de sombreado) también se ve.
+func TestMallaComoRelleno(t *testing.T) {
 	w := &escritorDeBits{}
 	for _, v := range [][5]uint64{{0, 0, 255, 0, 0}, {100, 0, 0, 255, 0}, {50, 100, 0, 0, 255}} {
 		w.poner(0, 8)
@@ -239,12 +207,8 @@ func TestMallaComoRellenoSeEnvuelve(t *testing.T) {
 			"/Decode %s /Length %d >>\nstream\n%s\nendstream",
 			decodeMalla8, len(w.bytes), string(w.bytes))))
 
-	id := regexp.MustCompile(`<pattern id="([^"]+)"`).FindStringSubmatch(svg)
-	if len(id) != 2 || !strings.Contains(svg, `fill="url(#`+id[1]+`)"`) {
-		t.Fatalf("el relleno no apunta a la malla envuelta: %s", primerasLineas(svg))
-	}
-	if !strings.Contains(svg, "<pattern ") {
-		t.Errorf("falta el <pattern> que hace de servidor de pintura")
+	if colores := coloresDistintos(mapaDelSVG(t, svg)); colores < 100 {
+		t.Errorf("solo %d colores: el relleno no lleva la malla", colores)
 	}
 }
 
@@ -281,12 +245,116 @@ func TestMallaNoSeAtascaConBasura(t *testing.T) {
 
 // coloresDistintos cuenta los `fill="#rrggbb"` únicos del SVG, que es la forma
 // barata de distinguir un degradado de un bloque plano.
-func coloresDistintos(svg string) int {
-	vistos := map[string]bool{}
-	for _, trozo := range strings.Split(svg, `fill="#`)[1:] {
-		if len(trozo) >= 6 {
-			vistos[trozo[:6]] = true
+func coloresDistintos(img image.Image) int {
+	vistos := map[color.Color]bool{}
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			vistos[img.At(x, y)] = true
 		}
 	}
 	return len(vistos)
+}
+
+// mapaDelSVG es la página pintada que lleva el SVG cuando tiene algo que no sabe pintar.
+func mapaDelSVG(t *testing.T, svg string) image.Image {
+	t.Helper()
+	_, resto, ok := strings.Cut(svg, `<image data-mapa="`)
+	if !ok {
+		t.Fatalf("la página no va pintada: %s", primerasLineas(svg))
+	}
+	_, resto, _ = strings.Cut(resto, ";base64,")
+	b64, _, _ := strings.Cut(resto, `"`)
+	datos, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(datos))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img
+}
+
+// TestMallaDeMuchosParchesLlegaHastaElUltimo: con ocho pasos fijos por parche,
+// el tope de triángulos cortaba la malla en el parche 156 y lo demás quedaba en
+// blanco (perf_shadings_mesh_patches.pdf, 216 parches). Ahora la rejilla se
+// ajusta al número de parches y se pintan los 400.
+func TestMallaDeMuchosParchesLlegaHastaElUltimo(t *testing.T) {
+	w := &escritorDeBits{}
+	for fila := 0; fila < 20; fila++ {
+		for col := 0; col < 20; col++ {
+			x0, y0 := uint64(col*5), uint64(fila*5)
+			x1, y1 := x0+5, y0+5
+			w.poner(0, 8)
+			// Lados rectos: los puntos de control caen sobre las esquinas.
+			for _, p := range [12][2]uint64{
+				{x0, y0},
+				{x0, y0},
+				{x0, y1},
+				{x0, y1},
+				{x0, y1},
+				{x1, y1},
+				{x1, y1},
+				{x1, y1},
+				{x1, y0},
+				{x1, y0},
+				{x1, y0},
+				{x0, y0},
+			} {
+				w.poner(p[0], 8)
+				w.poner(p[1], 8)
+			}
+			for range 4 {
+				w.poner(255, 8)
+				w.poner(0, 8)
+				w.poner(0, 8)
+			}
+		}
+	}
+	d, err := LeerPDF(pdfConMalla(t, 6, "", w.bytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rojo := color.RGBA{255, 0, 0, 255}
+	// Abajo a la izquierda está el primer parche; arriba a la derecha, el último.
+	for _, p := range [][2]int{{2, 97}, {97, 2}, {50, 50}} {
+		if got := img.RGBAAt(p[0], p[1]); !cercaRGBA(got, rojo) {
+			t.Errorf("(%d, %d): %v, se esperaba rojo", p[0], p[1], got)
+		}
+	}
+}
+
+// TestMallaEnRejillaLlegaHastaLaUltimaFila: un tope de «vértices por fila ×
+// triángulos» cortaba la rejilla mucho antes del tope de triángulos, y lo de
+// arriba quedaba en blanco (perf_shadings_mesh_triangles.pdf, 70 × 60).
+func TestMallaEnRejillaLlegaHastaLaUltimaFila(t *testing.T) {
+	w := &escritorDeBits{}
+	for fila := uint64(0); fila <= 100; fila++ {
+		for col := uint64(0); col <= 100; col++ {
+			w.poner(col, 8)
+			w.poner(fila, 8)
+			w.poner(0, 8)
+			w.poner(0, 8)
+			w.poner(255, 8)
+		}
+	}
+	d, err := LeerPDF(pdfConMalla(t, 5, "/VerticesPerRow 101", w.bytes))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	azul := color.RGBA{0, 0, 255, 255}
+	for _, p := range [][2]int{{50, 97}, {50, 2}} {
+		if got := img.RGBAAt(p[0], p[1]); !cercaRGBA(got, azul) {
+			t.Errorf("(%d, %d): %v, se esperaba azul", p[0], p[1], got)
+		}
+	}
 }

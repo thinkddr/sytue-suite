@@ -67,6 +67,7 @@ preload.forEach((t, i) => {
   <DbStudio
     client:load
     project={project.slug}
+    dueno={{ sujeto: session.user.id, proyecto: project.id ?? project.slug }}
     tables={dbTables}
     rowsByTable={rowsByTable}
     api={dbApiInfo}

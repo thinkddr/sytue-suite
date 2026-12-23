@@ -10,10 +10,10 @@
 import type { JSX } from 'preact';
 import { useId } from 'preact/hooks';
 import { useState } from 'preact/hooks';
-import { Button, Checkbox, Icon, Input, Modal, Textarea, useToast } from '@sytue/ui';
+import { Button, Checkbox, Icon, Input, Modal, Select, Textarea, useToast } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 import { duracion } from '../lib/formato.js';
-import { codigoDeInsercion } from '../lib/incrustar.js';
+import { ANCHOS, codigoDeInsercion, medidas, urlConOpciones } from '../lib/incrustar.js';
 import { enlaceEn } from '../lib/marcas.js';
 import { rutaPublica } from '../lib/rutas.js';
 import type { Video } from '../lib/tipos.js';
@@ -41,11 +41,20 @@ export function ShareDialog({
   // «Empezar en 1:23»: el mismo enlace con «?t=83», que la página de ver respeta.
   const enlace = enMomento && momento > 0 ? enlaceEn(base, momento) : base;
   const abierta = video.visibility === 'public' || video.visibility === 'unlisted';
+  const [autoplay, setAutoplay] = useState(false);
+  const [bucle, setBucle] = useState(false);
+  const [ancho, setAncho] = useState<number>(ANCHOS[0]);
+  // «Empezar en…» es del enlace y del código: se comparte el mismo momento.
   const codigo = codigoDeInsercion(
-    origen + rutaPublica(`/embed/${video.id}`),
+    urlConOpciones(origen + rutaPublica(`/embed/${video.id}`), {
+      inicio: enMomento ? momento : 0,
+      autoplay,
+      bucle,
+    }),
     video.title,
     video.width,
     video.height,
+    ancho,
   );
   const copiar = async (texto: string): Promise<void> => {
     try {
@@ -95,6 +104,29 @@ export function ShareDialog({
           </label>
           {abierta ? (
             <>
+              <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <Checkbox
+                  label={t('share.embedAutoplay')}
+                  checked={autoplay}
+                  onChange={(e: Event) => setAutoplay((e.target as HTMLInputElement).checked)}
+                />
+                <Checkbox
+                  label={t('share.embedLoop')}
+                  checked={bucle}
+                  onChange={(e: Event) => setBucle((e.target as HTMLInputElement).checked)}
+                />
+                <Select
+                  aria-label={t('share.embedSize')}
+                  value={String(ancho)}
+                  onChange={(e) => setAncho(Number(e.currentTarget.value))}
+                >
+                  {ANCHOS.map((w) => (
+                    <option key={w} value={w}>
+                      {`${w} × ${medidas(video.width, video.height, w).h}`}
+                    </option>
+                  ))}
+                </Select>
+              </div>
               <Textarea
                 id={`${id}-codigo`}
                 value={codigo}

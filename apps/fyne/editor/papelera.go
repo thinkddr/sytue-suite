@@ -9,6 +9,7 @@ package editor
 import (
 	"context"
 	"errors"
+	"image/color"
 	"net/http"
 	"time"
 
@@ -22,7 +23,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // # La papelera de documentos
@@ -377,12 +377,16 @@ func (p *PapeleraDocs) fila(v tema.Variante, d api.Document) fyne.CanvasObject {
 	f := &filaPapeleraDoc{
 		glifo:  iconos.TrazoDeRuta(TipoDe(d.Kind).Glifo(), GlifoFilaPapelera, tema.Color("text", v)),
 		titulo: ui.Texto(d.Title, tema.TextoBase, ui.Medio, tema.Color("text", v)),
-		linea:  canvas.NewRectangle(tokens.ConAlfa(tema.Color("border", v), 0.6)),
+		linea:  canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 	}
 	if d.DeletedAt != nil {
 		f.meta = ui.Texto(p.t("trash.deletedOn", i18n.Vars{
 			"date": i18n.FormatDateShortMonth(p.Loc, d.DeletedAt.In(time.Local)),
 		}), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
+	}
+	f.completoTitulo = f.titulo.Text
+	if f.meta != nil {
+		f.completoMeta = f.meta.Text
 	}
 	f.restaurar = ui.NuevoBoton(p.t("trash.restore"), func() { p.Restaurar(doc) }).Con(ui.Secundario, ui.TallaSM)
 	f.purgar = ui.NuevoBoton(p.t("trash.purge"), func() { p.PedirPurga(doc) }).Con(ui.Fantasma, ui.TallaSM)
@@ -404,10 +408,13 @@ func MedidaFilaPapeleraDoc() float32 {
 
 // filaPapeleraDoc coloca una fila de la papelera.
 type filaPapeleraDoc struct {
-	glifo             *iconos.Dibujo
-	titulo, meta      *canvas.Text
-	restaurar, purgar *ui.Boton
-	linea             *canvas.Rectangle
+	glifo        *iconos.Dibujo
+	titulo, meta *canvas.Text
+	// completoTitulo y completoMeta son los textos enteros: Layout recorta desde ellos y
+	// no desde lo que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	completoTitulo, completoMeta string
+	restaurar, purgar            *ui.Boton
+	linea                        *canvas.Rectangle
 }
 
 var _ fyne.Layout = (*filaPapeleraDoc)(nil)
@@ -439,10 +446,10 @@ func (f *filaPapeleraDoc) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		alto += tema.TextoXS.Linea
 	}
 	y := centro(alto)
-	ui.Truncar(f.titulo, f.titulo.Text, tema.TextoBase, ui.Medio, cabe)
+	ui.Truncar(f.titulo, f.completoTitulo, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(f.titulo, tema.TextoBase, x, y)
 	if f.meta != nil {
-		ui.Truncar(f.meta, f.meta.Text, tema.TextoXS, ui.Normal, cabe)
+		ui.Truncar(f.meta, f.completoMeta, tema.TextoXS, ui.Normal, cabe)
 		ui.ColocarTexto(f.meta, tema.TextoXS, x, y+tema.TextoBase.Linea)
 	}
 }

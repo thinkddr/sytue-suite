@@ -50,11 +50,14 @@ export interface ProductVariant {
 }
 
 export interface Product {
+  /** Vacío mientras es un alta: el servicio pone el identificador. */
   id: string;
   slug: Record<string, string>;
   name: Record<string, string>;
-  description: Record<string, string>;
+  description: Record<string, string> | null;
   category: string;
+  /** Identificadores de imágenes subidas al sitio; la primera es la que se ve en la rejilla. */
+  images?: string[] | null;
   vat_rate: number;
   kind: 'general' | 'food';
   withdrawal_exempt: '' | 'perishable' | 'custom' | 'sealed';
@@ -73,6 +76,53 @@ export interface Product {
     net_quantity: string;
   };
   variants?: ProductVariant[];
+}
+
+export type EstadoPedido =
+  | 'pending_payment'
+  | 'paid'
+  | 'fulfilled'
+  | 'canceled'
+  | 'expired'
+  | 'refunded'
+  | 'partially_refunded'
+  | 'disputed';
+
+export interface OrderLine {
+  position: number;
+  sku: string;
+  name: string;
+  options?: Record<string, string> | null;
+  quantity: number;
+  unit_price_cents: number;
+  vat_rate: number;
+  total_cents: number;
+}
+
+/** Un pedido completo. Lleva datos personales: ni a la URL, ni a registros, ni a `localStorage`. */
+export interface Order {
+  id: string;
+  number: string;
+  test: boolean;
+  status: EstadoPedido;
+  oversold?: boolean;
+  subtotal_cents?: number;
+  shipping_cents?: number;
+  total_cents: number;
+  /** Cuota de IVA en céntimos por tipo («21»: 347). */
+  vat_breakdown?: Record<string, number> | null;
+  currency: string;
+  buyer_email: string;
+  buyer_name: string;
+  buyer_phone?: string;
+  shipping_method?: { name?: Record<string, string> | null; pickup?: boolean };
+  /** Sin forma fija: es lo que envió el formulario de compra de la web. */
+  shipping_address?: Record<string, unknown> | null;
+  invoice?: Record<string, unknown> | null;
+  created_at: string;
+  paid_at?: string | null;
+  fulfilled_at?: string | null;
+  lines?: OrderLine[] | null;
 }
 
 export type Proveedor = 'mollie' | 'adyen' | 'redsys' | 'stripe';

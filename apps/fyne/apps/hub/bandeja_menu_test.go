@@ -69,6 +69,7 @@ func TestLaBandejaVaPorDias(t *testing.T) {
 	_, ancho := CajaContenido(1280)
 	y := MargenY + r.cabecera.alto(ancho) + MargenCabeceraActividad
 	y += r.barra(0, y, ancho, false) + HuecoBandeja
+	y += r.colocarBusqueda(0, y, ancho, false)
 	if fin := ultima.Position().Y + ultima.Size().Height; fin != y+r.altoLista(ancho) {
 		t.Errorf("la lista acaba en %v y alto dice %v", fin, y+r.altoLista(ancho))
 	}

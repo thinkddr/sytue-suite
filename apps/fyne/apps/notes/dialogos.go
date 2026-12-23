@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"cmp"
 	"context"
 	"image/color"
 	"strings"
@@ -49,7 +50,7 @@ func (p *Pantalla) mostrar(d *ui.Dialogo) {
 // debajo de otra, con un filete entre cada dos y el borde alrededor.
 func listaConFiletes(v tema.Variante, filas []fyne.CanvasObject) fyne.CanvasObject {
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-	filete := velo(tema.Color("border", v), 0.6)
+	filete := ui.BordeConOpacidad("border", 0.6, tema.Color("surface-raised", v), v)
 	objs := append([]fyne.CanvasObject{}, caja.Objetos()...)
 	for i, f := range filas {
 		if i > 0 {
@@ -122,6 +123,11 @@ func profundidad(c Cuaderno, todos []Cuaderno) int {
 // dialogoMover es MoverNotaModal.tsx: los cuadernos que no son el abierto, en el orden
 // del árbol, y los cifrados apagados —su clave vive en el cliente que los cifró—.
 func (p *Pantalla) dialogoMover(n Nota) {
+	p.elegirDestino(func(c Cuaderno) error { return p.moverACuaderno(n.ID, c, true) })
+}
+
+// elegirDestino pregunta a qué cuaderno, y mueve.
+func (p *Pantalla) elegirDestino(mover func(Cuaderno) error) {
 	v, t := p.variante(), p.tr.T
 	var candidatos []Cuaderno
 	for _, c := range enArbol(p.cuadernos) { // lo archivado no es destino, como en la web
@@ -138,7 +144,7 @@ func (p *Pantalla) dialogoMover(n Nota) {
 		for _, c := range candidatos {
 			filas = append(filas, p.filaMover(c, profundidad(c, candidatos), func() {
 				d.Cerrar()
-				p.lanzar(func() error { return p.moverACuaderno(n.ID, c, true) })
+				p.lanzar(func() error { return mover(c) })
 			}, v))
 		}
 		cuerpo = listaConFiletes(v, filas)
@@ -245,8 +251,13 @@ func (p *Pantalla) dialogoRetroenlaces(n Nota) {
 	t := p.tr.T
 	cuerpo := container.NewStack()
 	d := ui.NuevoDialogo(t("backlinks.title", nil), cuerpo).Con(ui.DialogoSM, nil)
-	pintar := func(fase Fase, notas []api.Note) {
-		cuerpo.Objects = []fyne.CanvasObject{p.cuerpoRetroenlaces(n, fase, notas, d.Cerrar)}
+	var pintar func(fase Fase, notas []api.Note)
+	pintar = func(fase Fase, notas []api.Note) {
+		piezas := []fyne.CanvasObject{p.cuerpoRetroenlaces(n, fase, notas, d.Cerrar)}
+		if s := p.sinEnlazar(n, d.Cerrar, func() { pintar(fase, notas) }); s != nil {
+			piezas = append(piezas, s)
+		}
+		cuerpo.Objects = []fyne.CanvasObject{container.New(ui.Columna{Hueco: tema.Espacio(4)}, piezas...)}
 		cuerpo.Refresh()
 		d.Refresh()
 	}
@@ -295,6 +306,73 @@ func (p *Pantalla) cuerpoRetroenlaces(n Nota, fase Fase, notas []api.Note, cerra
 	}
 	// `mb-2` bajo la línea de «de qué nota».
 	return container.New(ui.Columna{Hueco: 2 * 0.25 * tema.Rem}, piezas...)
+}
+
+// sinEnlazar son las notas del cuaderno abierto que nombran a esta sin enlazarla, con un botón
+// que pone el enlace (menciones.go). Se buscan aquí, con las notas ya leídas: el servicio no
+// lee las de un cuaderno cifrado, y de uno cerrado no se sabe nada.
+func (p *Pantalla) sinEnlazar(n Nota, cerrar, alCambiar func()) fyne.CanvasObject {
+	v, t := p.variante(), p.tr.T
+	if x, ok := p.nota(n.ID); ok {
+		n = x
+	}
+	nombran := notasQueNombran(p.notas, n)
+	if p.bloqueado || len(nombran) == 0 {
+		return nil
+	}
+	filas := []fyne.CanvasObject{
+		lineaTok(t("backlinks.unlinked", nil), tema.TextoSM, ui.SemiNegrita, "text", v),
+		ui.NuevoParrafo(t("backlinks.unlinkedHint", nil), tema.TextoXS, ui.Normal, "text-subtle", v),
+	}
+	for _, x := range nombran {
+		titulo := cmp.Or(p.resumenNota(x.nota), t("note.untitled", nil))
+		texto := container.New(ui.Columna{},
+			lineaTok(titulo, tema.TextoBase, ui.Medio, "text", v),
+			lineaTok(t("backlinks.times", i18n.Vars{"count": x.veces}), tema.TextoXS, ui.Normal, "text-subtle", v))
+		abrir := NuevaOpcion(titulo, texto, func() {
+			cerrar()
+			p.abrirResultado(api.NoteHit{ID: x.nota.ID, NotebookID: x.nota.Cuaderno})
+		})
+		abrir.PX, abrir.PY = PXFilaDialogo, PYFilaDialogo
+		piezas := []fyne.CanvasObject{abrir}
+		// En una nota que no se puede escribir desde aquí solo se dice.
+		if p.puedeEscribir() && x.nota.Editable(false, p.bloqueado) && p.AppURL != nil {
+			enlazar := ui.NuevoBoton(t("backlinks.link", nil), func() {
+				// Si se está escribiendo en ella, primero se guarda lo escrito.
+				p.cerrarEditor()
+				if p.edicion != nil {
+					return
+				}
+				p.lanzar(func() error {
+					err := p.enlazarMenciones(x.nota.ID, n)
+					p.enHilo(alCambiar)
+					return err
+				})
+			}).Con(ui.Secundario, ui.TallaSM)
+			enlazar.Rotulo = t("backlinks.link", nil) + ": " + titulo
+			piezas = append(piezas, enlazar)
+		}
+		filas = append(filas, container.New(&filaElastica{hueco: HuecoFilaDialogo}, piezas...))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, filas...)
+}
+
+// enlazarMenciones pone en `id` el enlace a `n` en cada sitio que la nombra, sobre el texto que
+// tiene AHORA. Es un paso de deshacer. Fuera del hilo.
+func (p *Pantalla) enlazarMenciones(id string, n Nota) error {
+	var html string
+	p.enHiloEsperar(func() {
+		if x, ok := p.nota(id); ok {
+			d := Leer(x.Contenido)
+			if d.enlazarMenciones(n.Titulo, p.urlDeNota(n.Cuaderno, n.ID, "")) > 0 {
+				html = d.ParaGuardar()
+			}
+		}
+	})
+	if html == "" {
+		return nil
+	}
+	return p.editar(id, Parche{Contenido: &html}, true)
 }
 
 // filaRetroenlace es una nota que apunta aquí: `rounded-md border px-3 py-2`, el glifo
@@ -353,6 +431,16 @@ func (m *margenY) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // nota que se abrió y no ve el estado nuevo hasta cerrarlo y volver a abrirlo. Es la
 // misma pantalla diciendo la verdad, no otra pantalla.
 func (p *Pantalla) aplicarEtiquetas(n Nota) {
+	p.dialogoPoner(func() Nota {
+		if x, ok := p.nota(n.ID); ok {
+			return x
+		}
+		return n
+	}, func(tag, estado string) { p.marcarEstado(n.ID, tag, estado) })
+}
+
+// dialogoPoner son las etiquetas con lo que lleve `de`; `poner`, fuera del hilo, cambia una.
+func (p *Pantalla) dialogoPoner(de func() Nota, poner func(tag, estado string)) {
 	t := p.tr.T
 	cuerpo := container.New(ui.Columna{})
 	cerrar := ui.NuevoBoton(t("common.close", nil), nil).Con(ui.Fantasma, ui.TallaMD)
@@ -360,13 +448,9 @@ func (p *Pantalla) aplicarEtiquetas(n Nota) {
 	cerrar.AlPulsar = d.Cerrar
 	var pintar func()
 	pintar = func() {
-		actual := n
-		if x, ok := p.nota(n.ID); ok {
-			actual = x
-		}
-		cuerpo.Objects = []fyne.CanvasObject{p.cuerpoEtiquetas(actual, func(tag, estado string) {
+		cuerpo.Objects = []fyne.CanvasObject{p.cuerpoEtiquetas(de(), func(tag, estado string) {
 			p.iniciar(func() {
-				p.marcarEstado(n.ID, tag, estado)
+				poner(tag, estado)
 				p.enHilo(pintar)
 			})
 		})}
@@ -432,14 +516,33 @@ func pildoraEstado(s api.TagState, marcado bool, alPulsar func(), v tema.Variant
 
 // marcarEstado es el `marcarEstado` de la web: pone (o quita, con `estado` vacío) el
 // estado de una etiqueta en una nota, y vuelve a leer las notas del cuaderno, que es de
-// donde salen las insignias.
+// donde salen las insignias. Se pinta ya: soltar una tarjeta en otra columna del tablero y
+// verla volver medio segundo parecería que no ha valido.
 func (p *Pantalla) marcarEstado(nota, tag, estado string) {
 	if p.svc == nil || !p.hayRed() {
 		return
 	}
+	pintar := func(estados func(antes []api.NoteState) []api.NoteState) {
+		if n, ok := p.nota(nota); ok {
+			n.Estados = estados(n.Estados)
+			p.reemplazar(n)
+			p.Repintar()
+		}
+	}
+	var antes []api.NoteState
+	p.enHiloEsperar(func() {
+		if x, ok := p.etiqueta(tag); ok {
+			pintar(func(e []api.NoteState) []api.NoteState { antes = e; return conEstado(e, x, estado) })
+		}
+	})
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	if err := p.svc.SetNoteState(ctx, nota, tag, estado); err != nil {
+		p.enHilo(func() {
+			if _, ok := p.etiqueta(tag); ok {
+				pintar(func([]api.NoteState) []api.NoteState { return antes })
+			}
+		})
 		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
 		return
 	}

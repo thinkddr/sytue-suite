@@ -16,6 +16,7 @@ import { ColaboracionTab } from '../ribbon/tabs/Colaboracion';
 import { DatosTab, FormulasTab } from '../ribbon/tabs/Datos';
 import { InicioSheetsTab } from '../ribbon/tabs/InicioSheets';
 import { VistaTab } from '../ribbon/tabs/Vista';
+import { HerramientasDeHoja } from '../mobile/HerramientasDeHoja';
 import type { EditorDeTipo } from './index';
 
 // Las funciones de fórmula van en su propio trozo: se piden en cuanto baja el editor de
@@ -34,4 +35,5 @@ export const editor: EditorDeTipo = {
   },
   atajos: (t) => atajosPropiosDeHoja(t),
   Franja: FranjaHojaProtegida,
+  Hoja: HerramientasDeHoja,
 };

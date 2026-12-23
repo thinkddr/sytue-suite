@@ -502,3 +502,38 @@ func TestElContratoDeLaPaletaEsElDeLaWeb(t *testing.T) {
 			EsperaPaleta, MinimoBuscador, AnchoPaleta, FraccionAltoPaleta, FraccionArribaPaleta)
 	}
 }
+
+// TestLaPaletaHaceCuentas: el resultado es la primera fila, en el formato del idioma, y
+// elegirlo lo copia sin separadores de millar y sin cerrar la paleta. Lo que no es una
+// cuenta —una fecha, un teléfono, un rango— sigue siendo una búsqueda. Los casos del
+// analizador, los de la web, van en `nucleo/buscar`.
+func TestLaPaletaHaceCuentas(t *testing.T) {
+	portapapeles := fyne.CurrentApp().Clipboard()
+	p := NuevaPaletaDeLaSuite(traductorEs(t))
+	acciones, _ := capaDePrueba(new([]string))
+	p.PonerCapa("app", acciones)
+	p.Abrir()
+	p.Escribir("1250*1,21*10")
+	o := p.Opciones()
+	if len(o) != 1 || o[0].Rotulo != "= 15.125" || o[0].Pista != "Copiar" || o[0].Grupo != "Calculadora" {
+		t.Fatalf("la cuenta sale %+v", o)
+	}
+	if !p.Teclear(&fyne.KeyEvent{Name: fyne.KeyReturn}) || portapapeles.Content() != "15125" {
+		t.Errorf("Intro copia %q", portapapeles.Content())
+	}
+	if !p.Abierta() || p.Opciones()[0].Pista != "Copiado" {
+		t.Errorf("tras copiar: abierta %v, %+v", p.Abierta(), p.Opciones()[0])
+	}
+	p.Escribir("0,1+0,2")
+	if p.Opciones()[0].Rotulo != "= 0,3" || p.Opciones()[0].Pista != "Copiar" {
+		t.Errorf("otra cuenta sigue diciendo que está copiada: %+v", p.Opciones()[0])
+	}
+	for _, q := range []string{"2026-12-22", "24-7", "600 123 456", "22/12", "factura 118", "1/0", ""} {
+		p.Escribir(q)
+		for _, o := range p.Opciones() {
+			if o.Copia != "" {
+				t.Errorf("%q sale como cuenta: %+v", q, o)
+			}
+		}
+	}
+}

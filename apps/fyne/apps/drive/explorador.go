@@ -66,6 +66,14 @@ type Explorador struct {
 	// se ve es Visibles, no Elementos. AlFiltrar lo cambia; nil, la fila no se pinta.
 	Tipo      FiltroTipo
 	AlFiltrar func(FiltroTipo)
+	// Afinado son los filtros de una búsqueda (busqueda.go) y RutaAqui la carpeta a la que
+	// se ciñe «Solo en esta carpeta». AlAfinar los cambia; nil, no se ofrecen.
+	Afinado  FiltroBusqueda
+	RutaAqui string
+	AlAfinar func(FiltroBusqueda)
+	// AlMas abre el «⋯» de la cabecera y AlMasLote el «Más» de la barra de selección,
+	// colgados de su botón; nil, el botón no sale.
+	AlMas, AlMasLote func(disparador fyne.CanvasObject)
 	// Consulta es lo que hay escrito en el buscador, y EnBusqueda si los elementos
 	// que se enseñan son su resultado.
 	Consulta   string
@@ -160,6 +168,10 @@ type Explorador struct {
 	// rueda es la de la franja de progreso: la MISMA de un repintado a otro, que se
 	// repinta cuatro veces por segundo y una rueda nueva cada vez no llegaría a girar.
 	rueda *ui.Rueda
+	// cancelar es el botón de esa franja, el mismo mientras dure el trabajo: rehecho en
+	// cada latido, un clic que empieza en uno y acaba en otro no llegaría a ninguno.
+	cancelar   *ui.Boton
+	cancelarDe *Progreso
 	// marcados es Marcados() de este pintado, para no recontar en cada fila.
 	marcados int
 	// arrastrando es lo que viaja en un arrastre y destino la carpeta sobre la que se
@@ -419,6 +431,12 @@ func (e *Explorador) cabecera(v tema.Variante) fyne.CanvasObject {
 		orden.IconoDetras, orden.TamIcono, orden.Hueco = iconos.ChevronAbajo, LadoGalonNuevo, HuecoNuevo
 		c.Orden = orden
 	}
+	if e.AlMas != nil {
+		var mas *ui.BotonIcono
+		mas = ui.NuevoBotonIcono(iconos.Puntos, e.t("action.more"), func() { e.AlMas(mas) })
+		mas.Lado, mas.TamIcono = AltoLineaCabecera(), iconos.TallaMD
+		c.Mas = mas
+	}
 	return c.Objeto(v)
 }
 
@@ -524,8 +542,8 @@ func conGlifo(b *ui.Boton, cuerpo string, v tema.Variante) *ui.Boton {
 // barraSeleccion es la franja de acciones en lote: `ui.BarraDeLote` con las
 // acciones de Drive y su canalón (`px-4 sm:px-6`).
 //
-// Lleva «Combinar PDF» (solo si se puede, ver PuedeCombinar), «Mover», «Descargar» y
-// «Papelera», en el orden de la web.
+// Lleva «Combinar PDF» (solo si se puede, ver PuedeCombinar), «Mover», «Descargar»,
+// «Más» y «Papelera», en el orden de la web.
 //
 // ponytail: sin el `title` de la web («Se combinan en el orden en que aparecen en la
 // lista»): `ui.BarraDeLote` recibe botones sueltos y no los envuelve en una `ui.Pista`.
@@ -550,9 +568,14 @@ func (e *Explorador) accionesLote(v tema.Variante) []*ui.Boton {
 	acciones = append(acciones,
 		conGlifo(ui.NuevoBoton(e.t("files.selection.move"), e.AlMoverLote).Con(ui.Secundario, ui.TallaSM), glifoMover, v),
 		conGlifo(ui.NuevoBoton(e.t("files.selection.download"), e.AlDescargarLote).Con(ui.Secundario, ui.TallaSM), glifoDescargar, v),
-		conGlifo(ui.NuevoBoton(e.t("files.selection.trash"), e.AlPapeleraLote).Con(ui.Peligro, ui.TallaSM), glifoPapelera, v),
 	)
-	return acciones
+	if e.AlMasLote != nil {
+		var mas *ui.Boton
+		mas = ui.NuevoBoton(e.t("action.more"), func() { e.AlMasLote(mas) }).Con(ui.Secundario, ui.TallaSM)
+		acciones = append(acciones, conGlifo(mas, glifoMas, v))
+	}
+	return append(acciones,
+		conGlifo(ui.NuevoBoton(e.t("files.selection.trash"), e.AlPapeleraLote).Con(ui.Peligro, ui.TallaSM), glifoPapelera, v))
 }
 
 func (e *Explorador) limpiarSeleccion() {
@@ -573,8 +596,12 @@ func (e *Explorador) barraSubida(v tema.Variante) fyne.CanvasObject {
 	p := e.Subida.Instantanea()
 	escrito := p.Nombre
 	if !e.Subida.Bajada {
-		escrito = e.t("files.uploadProgress.text", i18n.Vars{
-			"current": p.Actual, "total": p.Total, "name": p.Nombre,
+		clave := e.Subida.Clave
+		if clave == "" {
+			clave = "files.uploadProgress.text"
+		}
+		escrito = e.t(clave, i18n.Vars{
+			"current": p.Actual, "total": p.Total, "done": p.Completos, "name": p.Nombre,
 		})
 	}
 	texto := ui.Texto(escrito, tema.TextoSM, ui.Normal, tema.Color("text", v))
@@ -585,12 +612,38 @@ func (e *Explorador) barraSubida(v tema.Variante) fyne.CanvasObject {
 	if e.rueda == nil {
 		e.rueda = ui.NuevaRueda(LadoRuedaSubida, "text", v)
 	}
-	return container.New(&filaSubida{
-		ventana: e.Ventana, fraccion: p.Fraccion(), texto: texto, rueda: e.rueda, canal: canal, relleno: relleno,
-	},
+	fila := &filaSubida{
+		ventana: e.Ventana, fraccion: p.Fraccion(), texto: texto, completo: escrito, rueda: e.rueda, canal: canal, relleno: relleno,
+		cancelar: e.botonCancelar(),
+	}
+	objs := []fyne.CanvasObject{
 		canvas.NewRectangle(tema.Color("bg-subtle", v)),
 		canvas.NewRectangle(tema.Color("border", v)),
-		e.rueda, texto, canal, relleno)
+		e.rueda, texto, canal, relleno,
+	}
+	if fila.cancelar != nil {
+		objs = append(objs, fila.cancelar)
+	}
+	return container.New(fila, objs...)
+}
+
+// botonCancelar es el «Cancelar» del trabajo en curso; nil si no se puede parar. Pulsado,
+// se apaga: lo que va termina, y otro clic no haría nada.
+func (e *Explorador) botonCancelar() *ui.Boton {
+	prog := e.Subida
+	if prog == nil || prog.Cancelar == nil {
+		return nil
+	}
+	if e.cancelar == nil || e.cancelarDe != prog {
+		var b *ui.Boton
+		b = ui.NuevoBoton(e.t("files.cancel"), func() {
+			b.Inerte = true
+			b.Refresh()
+			prog.Cancelar()
+		}).Con(ui.Fantasma, ui.TallaXS)
+		e.cancelar, e.cancelarDe = b, prog
+	}
+	return e.cancelar
 }
 
 // LadoRuedaSubida es el `<Spinner size={16} />` de la franja de progreso y HuecoRuedaSubida
@@ -604,8 +657,21 @@ const (
 type filaSubida struct {
 	ventana, fraccion float32
 	texto             fyne.CanvasObject
-	rueda             fyne.CanvasObject
-	canal, relleno    *canvas.Rectangle
+	// completo es el texto entero: Layout recorta desde él y no desde lo que pintó la
+	// vez anterior, que a un ancho estrecho ya iba recortado.
+	completo       string
+	rueda          fyne.CanvasObject
+	canal, relleno *canvas.Rectangle
+	// cancelar es el botón de la derecha; nil, no hay.
+	cancelar *ui.Boton
+}
+
+// linea es el alto de la primera línea: el texto o, si lo hay, el botón.
+func (f *filaSubida) linea() float32 {
+	if f.cancelar == nil {
+		return tema.TextoSM.Linea
+	}
+	return max(tema.TextoSM.Linea, f.cancelar.MinSize().Height)
 }
 
 var _ fyne.Layout = (*filaSubida)(nil)
@@ -621,7 +687,7 @@ const (
 const AltoBarraSubida float32 = 2*rellenoSubida + 1.125*tema.Rem + separaBarra + altoBarra + tema.Borde
 
 func (f *filaSubida) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, AltoBarraSubida)
+	return fyne.NewSize(0, AltoBarraSubida-tema.TextoSM.Linea+f.linea())
 }
 
 func (f *filaSubida) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -634,14 +700,22 @@ func (f *filaSubida) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	canalon := CanalonCabecera(f.ventana)
 	ancho := max(t.Width-2*canalon, 0)
 	// `flex items-center gap-3`: la rueda de 16 centrada en la línea de 17,5 del texto.
-	f.rueda.Move(fyne.NewPos(canalon, rellenoSubida+(tema.TextoSM.Linea-LadoRuedaSubida)/2))
+	linea, derecha := f.linea(), canalon+ancho
+	if f.cancelar != nil {
+		m := f.cancelar.MinSize()
+		derecha -= m.Width
+		f.cancelar.Move(fyne.NewPos(derecha, rellenoSubida+(linea-m.Height)/2))
+		f.cancelar.Resize(m)
+		derecha -= HuecoRuedaSubida
+	}
+	f.rueda.Move(fyne.NewPos(canalon, rellenoSubida+(linea-LadoRuedaSubida)/2))
 	f.rueda.Resize(fyne.NewSize(LadoRuedaSubida, LadoRuedaSubida))
 	x := canalon + LadoRuedaSubida + HuecoRuedaSubida
 	if txt, ok := f.texto.(*canvas.Text); ok {
-		ui.Truncar(txt, txt.Text, tema.TextoSM, ui.Normal, max(canalon+ancho-x, 0))
-		ui.ColocarTexto(txt, tema.TextoSM, x, rellenoSubida)
+		ui.Truncar(txt, f.completo, tema.TextoSM, ui.Normal, max(derecha-x, 0))
+		ui.ColocarTexto(txt, tema.TextoSM, x, rellenoSubida+(linea-tema.TextoSM.Linea)/2)
 	}
-	y := rellenoSubida + tema.TextoSM.Linea + separaBarra
+	y := rellenoSubida + linea + separaBarra
 	f.canal.Move(fyne.NewPos(canalon, y))
 	f.canal.Resize(fyne.NewSize(ancho, altoBarra))
 	f.relleno.Move(fyne.NewPos(canalon, y))
@@ -660,7 +734,7 @@ func (e *Explorador) cuerpo(v tema.Variante) fyne.CanvasObject {
 		return e.problema(v)
 	case Exito:
 	}
-	if e.filtrando() && len(e.Visibles()) == 0 {
+	if (e.filtrando() || e.afinando()) && len(e.Visibles()) == 0 {
 		return e.vacioFiltro(v)
 	}
 	if e.Rejilla {
@@ -705,7 +779,7 @@ func (e *Explorador) conVeloSoltar(cuerpo fyne.CanvasObject, v tema.Variante) fy
 		ui.Margen{Izq: tema.Espacio(7), Arr: tema.Espacio(5), Der: tema.Espacio(7), Abj: tema.Espacio(5)},
 		container.New(ui.Columna{Hueco: tema.Espacio(2), Encaja: true}, caja, texto),
 	)
-	centro := container.NewCenter(dentroDeCaja(tarjeta, 0, contenidoTarjeta))
+	centro := container.NewCenter(ui.DentroDeCaja(tarjeta, ui.Margen{}, contenidoTarjeta))
 	m := MargenVeloSoltar
 	velo := container.New(ui.Margen{Izq: m, Arr: m, Der: m, Abj: m}, container.NewStack(
 		placa, ui.NuevoBordeDiscontinuo(GrosorVeloSoltar, RadioVeloSoltar, "primary"), centro,
@@ -1063,7 +1137,7 @@ func (e *Explorador) pieCargando(v tema.Variante) fyne.CanvasObject {
 	texto := ui.Texto(e.t("files.loadingMore"), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	rueda := ui.NuevaRueda(LadoRuedaPie, "text-subtle", v)
 	return container.New(&pieLista{texto: texto, rueda: rueda},
-		canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), canvas.NewRectangle(conAlfaBorde(v)), rueda, texto)
+		canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, tema.Color(ui.FondoHoja(), v), v)), rueda, texto)
 }
 
 // LadoRuedaPie es el `<Spinner size={14} />` del pie de carga, y AltoPieCargando lo
@@ -2239,7 +2313,7 @@ func (a *filaTactilDrive) CreateRenderer() fyne.WidgetRenderer {
 		a:         a,
 		base:      canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)),
 		velo:      canvas.NewRectangle(color.NRGBA{}),
-		linea:     canvas.NewRectangle(conAlfaBorde(v)),
+		linea:     canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 		tesela:    ui.NuevaTeselaTipo(f.Extension, f.Carpeta, ui.TeselaDrive),
 		nombre:    ui.Texto(f.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		tamano:    ui.Texto(f.Tamano, tema.TextoBase, ui.Normal, tema.Color("text-muted", v)),
@@ -2383,7 +2457,7 @@ func (r *filaTactilRenderer) Refresh() {
 	f := r.a.fila
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.base.FillColor = tema.Color(ui.FondoHoja(), v)
-	r.linea.FillColor = conAlfaBorde(v)
+	r.linea.FillColor = ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)
 	for _, an := range r.anillo {
 		an.FillColor = tema.Color("primary", v)
 		an.Hidden = !f.Destino

@@ -23,17 +23,17 @@ export const de: AppCatalog<typeof en> = {
   'page.devices': 'Geräte verbinden — Sytue One',
   'page.data': 'Ihre Daten — Sytue One',
   'page.downloads': 'Downloads — Sytue One',
-  'downloads.title': 'Lade die Apps herunter',
+  'downloads.title': 'Laden Sie die Apps herunter',
   'downloads.lead':
-    'Native Anwendungen für deinen Rechner. Sie installieren sich, leben im Dock oder im Startmenü und melden sich über die Systembenachrichtigungen.',
+    'Native Anwendungen für Ihren Rechner. Sie installieren sich, leben im Dock oder im Startmenü und melden sich über die Systembenachrichtigungen.',
   'downloads.version': 'Version {version}',
   'downloads.get': 'Herunterladen',
-  'downloads.forYou': 'Für dein {platform}',
+  'downloads.forYou': 'Für Ihr {platform}',
   'downloads.others': 'Andere Plattformen',
   'downloads.all': 'Alle Plattformen',
   'downloads.empty': 'Noch keine Installationsdateien veröffentlicht',
   'downloads.emptyNoRelease':
-    'Noch keine Version hat ihre Installationsdateien veröffentlicht. Sie erscheinen hier, sobald es so weit ist; du musst nichts tun.',
+    'Noch keine Version hat ihre Installationsdateien veröffentlicht. Sie erscheinen hier, sobald es so weit ist; Sie müssen nichts tun.',
   'downloads.emptyUnconfigured':
     'Diese Installation weiß nicht, wo sie die Installationsdateien suchen soll. Das richtet ein Betreiber ein.',
   // En la app nativa la lista la pide al Hub, y eso sí puede fallar.
@@ -232,9 +232,9 @@ export const de: AppCatalog<typeof en> = {
 
   // --- Conectar tus dispositivos ----------------------------------------
   'devices.native.body':
-    'Verwende den Dateimanager deines Geräts oder verbinde ein Konto mit dessen Zustimmung.',
+    'Verwenden Sie den Dateimanager Ihres Geräts oder verbinden Sie ein Konto mit dessen Zustimmung.',
   'devices.native.driveBody':
-    'Sytue Drive wird nach der Anmeldung automatisch hinzugefügt. Erlaube den Speicherort, wenn das System danach fragt.',
+    'Sytue Drive wird nach der Anmeldung automatisch hinzugefügt. Erlauben Sie den Speicherort, wenn das System danach fragt.',
   'devices.native.openDrive': 'Im Dateimanager öffnen',
   'devices.native.failed': 'Die Geräteintegration konnte nicht aktualisiert werden.',
   'devices.title': 'Geräte verbinden',
@@ -308,14 +308,14 @@ export const de: AppCatalog<typeof en> = {
   // de Microsoft Graph. Estaba construido y no se decia en ninguna parte.
   'devices.platform.apis.title': 'Ein Werkzeug, das Google oder Microsoft spricht',
   'devices.platform.apis.body':
-    'Richte eine Integration, die für Google Drive, Google Calendar, Google Contacts oder Microsoft Graph geschrieben wurde, auf Sytue aus — ohne ihren Code zu ändern.',
-  'devices.platform.apis.note': 'Nur dort, wo du die Basisadresse ändern kannst.',
-  'devices.apis.step1.title': 'Ändere die Basisadresse',
+    'Richten Sie eine Integration, die für Google Drive, Google Calendar, Google Contacts oder Microsoft Graph geschrieben wurde, auf Sytue aus — ohne ihren Code zu ändern.',
+  'devices.platform.apis.note': 'Nur dort, wo Sie die Basisadresse ändern können.',
+  'devices.apis.step1.title': 'Ändern Sie die Basisadresse',
   'devices.apis.step1.body':
-    'Ersetze im Werkzeug die aufgerufene Adresse durch die des Produkts und Dialekts, den du brauchst. Der Rest der Konfiguration bleibt.',
-  'devices.apis.step2.title': 'Nutze deine Sytue-Zugangsdaten',
+    'Ersetzen Sie im Werkzeug die aufgerufene Adresse durch die des Produkts und Dialekts, den Sie brauchen. Der Rest der Konfiguration bleibt.',
+  'devices.apis.step2.title': 'Nutzen Sie Ihre Sytue-Zugangsdaten',
   'devices.apis.step2.body':
-    'Authentifiziert wird mit deinem Sytue-ID-Token, nicht mit einem Google- oder Microsoft-Konto: die Rechte sind dieselben, die du hier schon hast.',
+    'Authentifiziert wird mit Ihrem Sytue-ID-Token, nicht mit einem Google- oder Microsoft-Konto: die Rechte sind dieselben, die Sie hier schon haben.',
   'devices.apis.identityGoogle': 'Identität · Google-OAuth und Verzeichnis',
   'devices.apis.step3.title': 'Eine Drittanbieter-App, als wäre es Google',
   'devices.apis.step3.body':
@@ -331,8 +331,7 @@ export const de: AppCatalog<typeof en> = {
     'Auflisten, Lesen, Anlegen, Bearbeiten und Löschen. Was nicht abgedeckt ist, antwortet mit einem klaren Fehler — nie mit einem leeren Erfolg.',
   'devices.copied.apiBase': 'Basisadresse kopiert',
   'devices.check.apis.label': 'Das Werkzeug',
-  'devices.check.apis.value':
-    'Es listet deine Sytue-Inhalte, als wäre es der ursprüngliche Dienst.',
+  'devices.check.apis.value': 'Es listet Ihre Sytue-Inhalte, als wäre es der ursprüngliche Dienst.',
   'devices.platform.drive.title': 'Datei-Explorer (Drive)',
   'devices.platform.drive.body':
     'Sie sehen Ihre Sytue-Drive-Dateien als weiteres Laufwerk am Computer.',
@@ -359,9 +358,9 @@ export const de: AppCatalog<typeof en> = {
   'devices.apple.step2.mac.title': 'Aus den Systemeinstellungen installieren',
   'devices.apple.step2.mac.body':
     'Öffnen Sie Systemeinstellungen › Datenschutz & Sicherheit › Profile, doppelklicken Sie auf das geladene Profil und drücken Sie auf Installieren.',
-  'devices.apple.step3.title': 'Du musst kein Passwort eingeben',
+  'devices.apple.step3.title': 'Sie müssen kein Passwort eingeben',
   'devices.apple.step3.body':
-    'Das Profil enthält ein eigenes App-Passwort, das nur für dieses Gerät erstellt wurde. Du kannst es jederzeit unter Mein Konto widerrufen.',
+    'Das Profil enthält ein eigenes App-Passwort, das nur für dieses Gerät erstellt wurde. Sie können es jederzeit unter Mein Konto widerrufen.',
   'devices.apple.step4.title': 'Fertig',
   'devices.apple.step4.body':
     'E-Mail, Kalender und Kontakte kommen in einem Rutsch dazu. Es ist kein Server einzutippen.',
@@ -419,7 +418,7 @@ export const de: AppCatalog<typeof en> = {
   'devices.drive.urlLabel': 'Drive-Adresse (WebDAV)',
   'devices.drive.expectTitle': 'Was Sie erwartet',
   'devices.drive.windowsExpectBody':
-    'Unter Windows erscheint Drive im Datei-Explorer als Ordner „Sytue Drive“. Dateien werden beim Öffnen geladen; Rechtsklick › „Immer auf diesem Gerät beibehalten“ hält sie offline bereit. Was du dort speicherst oder anlegst, wird in Drive hochgeladen.',
+    'Unter Windows erscheint Drive im Datei-Explorer als Ordner „Sytue Drive“. Dateien werden beim Öffnen geladen; Rechtsklick › „Immer auf diesem Gerät beibehalten“ hält sie offline bereit. Was Sie dort speichern oder anlegen, wird in Drive hochgeladen.',
   'devices.drive.expectBody':
     'Die Dateien werden vom Server geöffnet, nicht auf die Festplatte kopiert. Zum Arbeiten ohne Verbindung laden Sie vorher herunter, was Sie brauchen.',
 
@@ -793,6 +792,90 @@ export const de: AppCatalog<typeof en> = {
     'Einige Kalender haben nicht geantwortet: Die Übersicht ist eventuell unvollständig.',
   'today.unread': { one: '1 ungelesene E-Mail', other: '{count} ungelesene E-Mails' },
   'today.inboxZero': 'Posteingang auf dem Laufenden',
+  'today.inMinutes': 'in {count} Min.',
+  'today.inHours': 'in {count} Std.',
+  'today.scope': 'Angezeigte Tage',
+  'today.scope.semana': 'Diese Woche',
+  'today.empty.manana': 'Für morgen steht nichts im Kalender.',
+  'today.empty.semana': 'Für den Rest der Woche steht nichts im Kalender.',
+  'today.join': 'Teilnehmen',
+  'today.joinAria': 'An „{title}“ über {host} teilnehmen',
+  'today.noSender': '(kein Absender)',
+  'today.noSubject': '(kein Betreff)',
+  'launcher.customize': 'Anpassen',
+  'launcher.customizeHidden': {
+    one: 'Anpassen · {count} ausgeblendet',
+    other: 'Anpassen · {count} ausgeblendet',
+  },
+  'launcher.allHidden':
+    'Sie haben alle Anwendungen ausgeblendet. Unter „Anpassen“ blenden Sie sie wieder ein.',
+  'customize.intro':
+    'Die Reihenfolge und die ausgeblendeten Anwendungen werden auf diesem Gerät gespeichert. Ausgeblendete bleiben in der App-Auswahl und in der Suche.',
+  'customize.up': '{name} nach oben',
+  'customize.down': '{name} nach unten',
+  'customize.show': '{name} einblenden',
+  'customize.hide': '{name} ausblenden',
+  'customize.hidden': 'Ausgeblendet',
+  'customize.moved': '{name}: Position {position} von {total}',
+  'customize.reset': 'Zurücksetzen',
+  'quick.newContact': 'Neuer Kontakt',
+  'quick.newNote': 'Neue Notiz',
+  'quick.newChannel': 'Neuer Kanal',
+  'command.create': 'Erstellen',
+  'command.go': 'Gehe zu',
+  'recent.copyLink': 'Link kopieren',
+  'recent.copyLinkOf': 'Link zu „{title}“ kopieren',
+  'recent.linkCopied': 'Link kopiert',
+  'recent.pin': 'Anheften',
+  'recent.unpin': 'Lösen',
+  'recent.pinned': 'Angeheftet',
+  'recent.remove': 'Aus der Liste entfernen',
+  'recent.removed': '„{title}“ erscheint nicht mehr unter „Zuletzt verwendet“',
+  'recent.undo': 'Rückgängig',
+  'recent.restore': {
+    one: '{count} entferntes Element wieder anzeigen',
+    other: '{count} entfernte Elemente wieder anzeigen',
+  },
+  'inbox.search': 'Benachrichtigungen durchsuchen',
+  'inbox.select': 'Auswählen',
+  'inbox.selectDone': 'Auswahl beenden',
+  'inbox.selectOne': '„{title}“ auswählen',
+  'inbox.selectAll': 'Alle auswählen',
+  'inbox.selected': { one: '{count} ausgewählt', other: '{count} ausgewählt' },
+  'inbox.markSelectedRead': 'Als gelesen markieren',
+  'inbox.markSelectedUnread': 'Als ungelesen markieren',
+  'inbox.marked': {
+    one: '{count} Benachrichtigung geändert',
+    other: '{count} Benachrichtigungen geändert',
+  },
+  'inbox.markFailed': {
+    one: '{count} Benachrichtigung konnte nicht geändert werden und bleibt ausgewählt',
+    other: '{count} Benachrichtigungen konnten nicht geändert werden und bleiben ausgewählt',
+  },
+  'inbox.repeated': { one: '{count} weitere wie diese', other: '{count} weitere wie diese' },
+  'inbox.repeatedHide': 'Weniger anzeigen',
+  'filter.loadedOnly': 'Durchsucht wird nur, was bereits geladen ist.',
+  'filter.noMatch': 'Nichts Geladenes stimmt überein',
+  'search.filterApp': 'Anwendung',
+  'search.filterAllApps': 'Alle Anwendungen',
+  'search.filterWhen': 'Datum',
+  'search.when.any': 'Beliebiges Datum',
+  'search.when.dia': 'Letzte 24 Stunden',
+  'search.when.semana': 'Letzte 7 Tage',
+  'search.when.mes': 'Letzte 30 Tage',
+  'search.when.ano': 'Letztes Jahr',
+  'search.clearFilters': 'Filter entfernen',
+  'search.recent': 'Letzte Suchen',
+  'search.recentRemove': '„{query}“ löschen',
+  'search.recentClear': 'Alle löschen',
+  'search.recentNote': 'Sie werden nur auf diesem Gerät gespeichert und beim Abmelden gelöscht.',
+  'activity.search': 'Aktivität durchsuchen',
+  'storageUsed.of': '{used} von {total}',
+  'clocks.title': 'Uhren anderer Zeitzonen',
+  'clocks.zone': 'Zeitzone',
+  'clocks.addButton': 'Hinzufügen',
+  'clocks.remove': '{city} entfernen',
+  'clocks.full': 'Höchstens {count} Uhren. Entfernen Sie eine, um eine andere hinzuzufügen.',
 
   // --- Primeros pasos de la portada ------------------------------------
   'firstSteps.title': 'Erste Schritte',
@@ -803,12 +886,12 @@ export const de: AppCatalog<typeof en> = {
     'Ein Code oder Sicherheitsschlüssel zusätzlich zum Passwort hält andere fern.',
   'firstSteps.recovery.title': 'Eine Möglichkeit zur Kontowiederherstellung hinzufügen',
   'firstSteps.recovery.body':
-    'Ein Passkey oder eine E-Mail-Adresse außerhalb von Sytue, damit du wieder reinkommst, falls du dein Passwort vergisst.',
+    'Ein Passkey oder eine E-Mail-Adresse außerhalb von Sytue, damit Sie wieder hineinkommen, falls Sie Ihr Passwort vergessen.',
   'firstSteps.photo.title': 'Profilfoto hinzufügen',
   'firstSteps.photo.body':
-    'Damit dich deine Kolleginnen und Kollegen in Mails, Chats und Meetings erkennen.',
+    'Damit Ihre Kolleginnen und Kollegen Sie in Mails, Chats und Meetings erkennen.',
   'firstSteps.install.title': 'Sytue One installieren',
-  'firstSteps.install.body': 'Die Apps für deinen Computer und dein Handy, mit Benachrichtigungen.',
+  'firstSteps.install.body': 'Die Apps für Ihren Computer und Ihr Handy, mit Benachrichtigungen.',
   'launcher.quickActions': 'Schnellzugriff',
   'launcher.recentAll': 'Zuletzt in der gesamten Suite',
   'launcher.activityError': 'Ihre Aktivität konnte nicht geladen werden',
@@ -835,19 +918,20 @@ export const de: AppCatalog<typeof en> = {
     'Die Aktivität aus {sources} ist auf Ihren Geräten verschlüsselt und erscheint hier nicht: Sie sehen sie in der jeweiligen App.',
   'search.showing': '{count} von {total} Ergebnissen werden angezeigt.',
   'search.loadMore': 'Weitere Ergebnisse laden',
-  'search.loadMoreFailed': 'Weitere Ergebnisse konnten nicht geladen werden. Versuche es erneut.',
+  'search.loadMoreFailed':
+    'Weitere Ergebnisse konnten nicht geladen werden. Versuchen Sie es erneut.',
   'privacy.notice':
-    'Wir verkaufen Ihre Daten nicht und geben sie nicht an Dritte weiter. Wir nutzen sie weder für Profilbildung noch für Werbung, noch um unsere Dienste oder die anderer zu trainieren oder zu verbessern. Sie sind bei der Übertragung und im Ruhezustand verschlüsselt und verlassen unsere europäische Infrastruktur nur, soweit es für die Abrechnung unbedingt nötig ist, und in den Integrationen, die Sie aktivieren – dort bittet Sie der Drittanbieter um Zustimmung zu den verwendeten Daten.',
+    'Wir verkaufen Ihre Daten nicht und geben sie nicht an Dritte weiter. Wir nutzen sie weder für Profilbildung noch für Werbung, noch um unsere Dienste oder die anderer zu trainieren oder zu verbessern. Sie sind bei der Übertragung und im Ruhezustand verschlüsselt und verlassen unsere europäische Infrastruktur nur, soweit es für die Abrechnung unbedingt nötig ist, um Sie bei geschlossener App zu benachrichtigen (der Push-Dienst sieht nur Ihr Gerät und die Uhrzeit, nie den Inhalt), und in den Integrationen, die Sie aktivieren – dort bittet Sie der Drittanbieter um Zustimmung zu den verwendeten Daten.',
   'inbox.markAllOf': '{app} als gelesen markieren',
   'inbox.markUnread': 'Als ungelesen markieren',
   'inbox.muteLikeThis': 'Benachrichtigungen wie diese stummschalten',
   'inbox.mutedLikeThis':
-    'Du bekommst keine Benachrichtigungen dieser Art mehr. Ändern kannst du das unten unter „Was du erhalten möchtest“.',
+    'Sie bekommen keine Benachrichtigungen dieser Art mehr. Ändern können Sie das unten unter „Was Sie erhalten möchten“.',
   'inbox.muteFailed': 'Stummschalten nicht möglich. Bitte erneut versuchen.',
   'inbox.actionsOf': 'Aktionen für „{title}“',
   'downloads.checksum': 'Download prüfen',
   'downloads.checksumHelp':
-    'Sein SHA-256-Fingerabdruck. Berechne den der heruntergeladenen Datei und prüfe, ob sie übereinstimmen.',
+    'Sein SHA-256-Fingerabdruck. Berechnen Sie den der heruntergeladenen Datei und prüfen Sie, ob sie übereinstimmen.',
   'downloads.checksumLabel': 'SHA-256-Fingerabdruck',
   'downloads.copyChecksum': 'Fingerabdruck kopieren',
   'downloads.checksumCopied': 'Fingerabdruck kopiert',

@@ -27,8 +27,9 @@ import (
 // apps/frontend/apps/rooms/src/lib/commands.ts (el registro y el parseo de «/»).
 //
 // Al escribir, la caja ofrece encima una lista: personas y @channel/@here/@all tras
-// «@», emoji tras «:algo» y comandos si el texto entero es «/palabra». Flechas para
-// recorrerla, Intro o el tabulador para elegir, Escape para cerrarla.
+// «@», canales tras «#», emoji tras «:algo» y comandos —y respuestas guardadas— si el
+// texto entero es «/palabra». Flechas para recorrerla, Intro o el tabulador para elegir,
+// Escape para cerrarla.
 
 // ---- Los comandos: `lib/commands.ts` ----
 
@@ -127,16 +128,18 @@ func AccionDeEmote(cuerpo string) string {
 // TipoDisparador es qué se está completando.
 type TipoDisparador uint8
 
-// Los tres, y ninguno.
+// Los cuatro, y ninguno.
 const (
 	SinDisparador TipoDisparador = iota
 	DisparaMencion
 	DisparaEmoji
 	DisparaComando
+	DisparaCanal
 )
 
 var (
 	reMencionAqui    = regexp.MustCompile(`(^|\s)@([^\s@]*)$`)
+	reCanalAqui      = regexp.MustCompile(`(^|\s)#([^\s#]*)$`)
 	reEmojiAqui      = regexp.MustCompile(`(^|\s):([a-z0-9_+-]{2,})$`)
 	reComandoEnCurso = regexp.MustCompile(`(?i)^/([a-z0-9-]*)$`)
 )
@@ -156,6 +159,9 @@ func Disparador(texto string, cursor int) (TipoDisparador, string) {
 	if m := reMencionAqui.FindStringSubmatch(antes); m != nil {
 		return DisparaMencion, m[2]
 	}
+	if m := reCanalAqui.FindStringSubmatch(antes); m != nil {
+		return DisparaCanal, m[2]
+	}
 	return SinDisparador, ""
 }
 
@@ -164,13 +170,15 @@ func Disparador(texto string, cursor int) (TipoDisparador, string) {
 // TipoSugerencia es el `kind` de una sugerencia.
 type TipoSugerencia uint8
 
-// Las cinco.
+// Las siete.
 const (
 	SugierePersona TipoSugerencia = iota
 	SugiereEspecial
 	SugiereEmoji
 	SugiereComando
 	SugiereRemoto
+	SugiereCanal
+	SugiereRespuesta
 )
 
 // Sugerencia es una entrada de la lista.
@@ -178,8 +186,9 @@ type Sugerencia struct {
 	Tipo TipoSugerencia
 	// Nombre es el de la persona, el token («channel»), el shortcode o el comando.
 	Nombre string
-	// Glifo es el emoji; Pista, la clave de catálogo de una especial o el texto de un
-	// comando de servidor; Uso, el uso de un comando de servidor.
+	// Glifo es el emoji; Pista, la clave de catálogo de una especial, el texto de un
+	// comando de servidor o el de una respuesta guardada; Uso, el uso de un comando de
+	// servidor.
 	Glifo, Pista, Uso string
 }
 
@@ -188,23 +197,28 @@ var especiales = []struct{ token, pista string }{
 	{"channel", "mention.notifyChannel"}, {"here", "mention.notifyHere"}, {"all", "mention.notifyChannel"},
 }
 
+// Propias es lo que esta persona puede completar además de lo de todos: sus canales (sin
+// directos ni archivados) y sus respuestas guardadas.
+type Propias struct {
+	Canales    []string
+	Respuestas []Respuesta
+}
+
 // SugerenciasPara son las de ese disparador, ya acotadas: 8 personas tras las
-// especiales y 10 en total; 8 emoji; todos los comandos que casen.
-func SugerenciasPara(tipo TipoDisparador, q string, roster []Miembro, remotos []api.RoomsCommand) []Sugerencia {
+// especiales y 10 en total; 8 emoji; 8 canales; 5 respuestas guardadas delante de todos
+// los comandos que casen.
+func SugerenciasPara(tipo TipoDisparador, q string, roster []Miembro, remotos []api.RoomsCommand, suyas Propias) []Sugerencia {
 	var out []Sugerencia
 	q = strings.ToLower(q)
 	switch tipo {
+	case DisparaCanal:
+		for _, n := range suyas.Canales {
+			if len(out) < 8 && buscar.Contiene(n, q) {
+				out = append(out, Sugerencia{Tipo: SugiereCanal, Nombre: n})
+			}
+		}
 	case DisparaComando:
-		for _, c := range Comandos {
-			if q == "" || strings.HasPrefix(c.Nombre, q) || hayPrefijo(c.Alias, q) {
-				out = append(out, Sugerencia{Tipo: SugiereComando, Nombre: c.Nombre})
-			}
-		}
-		for _, r := range remotos {
-			if q == "" || strings.HasPrefix(r.Name, q) {
-				out = append(out, Sugerencia{Tipo: SugiereRemoto, Nombre: r.Name, Pista: r.Description, Uso: r.UsageHint})
-			}
-		}
+		return sugerirComandos(q, remotos, suyas.Respuestas)
 	case DisparaMencion:
 		for _, e := range especiales {
 			if strings.HasPrefix(e.token, q) {
@@ -230,6 +244,27 @@ func SugerenciasPara(tipo TipoDisparador, q string, roster []Miembro, remotos []
 	return out
 }
 
+// sugerirComandos pone las respuestas guardadas delante: quien teclea «/fir» quiere su
+// firma, no repasar los comandos.
+func sugerirComandos(q string, remotos []api.RoomsCommand, suyas []Respuesta) []Sugerencia {
+	var out []Sugerencia
+	rs := RespuestasPara(suyas, q)
+	for _, r := range rs[:min(len(rs), 5)] {
+		out = append(out, Sugerencia{Tipo: SugiereRespuesta, Nombre: r.Nombre, Pista: r.Texto})
+	}
+	for _, c := range Comandos {
+		if q == "" || strings.HasPrefix(c.Nombre, q) || hayPrefijo(c.Alias, q) {
+			out = append(out, Sugerencia{Tipo: SugiereComando, Nombre: c.Nombre})
+		}
+	}
+	for _, r := range remotos {
+		if q == "" || strings.HasPrefix(r.Name, q) {
+			out = append(out, Sugerencia{Tipo: SugiereRemoto, Nombre: r.Name, Pista: r.Description, Uso: r.UsageHint})
+		}
+	}
+	return out
+}
+
 func hayPrefijo(xs []string, q string) bool {
 	for _, x := range xs {
 		if strings.HasPrefix(x, q) {
@@ -240,13 +275,18 @@ func hayPrefijo(xs []string, q string) bool {
 }
 
 // Reemplazo es `pick`: lo que hay que BORRAR detrás del cursor (en runas) y lo que hay
-// que escribir en su lugar. Un comando sustituye el texto entero, que es «/palabra».
+// que escribir en su lugar. Un comando sustituye el texto entero, que es «/palabra», y una
+// respuesta guardada también: por su texto.
 func Reemplazo(s Sugerencia, consulta string) (borrar int, escribir string) {
 	switch s.Tipo {
 	case SugierePersona, SugiereEspecial:
 		return 1 + len([]rune(consulta)), "@" + s.Nombre + " "
 	case SugiereEmoji:
 		return 1 + len([]rune(consulta)), s.Glifo + " "
+	case SugiereCanal:
+		return 1 + len([]rune(consulta)), "#" + s.Nombre + " "
+	case SugiereRespuesta:
+		return -1, s.Pista
 	case SugiereComando, SugiereRemoto:
 	}
 	return -1, "/" + s.Nombre + " "
@@ -420,7 +460,9 @@ func (f *filaSugerencia) AccessibilityLabel() string {
 		return "@" + f.s.Nombre
 	case SugiereEmoji:
 		return ":" + f.s.Nombre + ":"
-	case SugiereComando, SugiereRemoto:
+	case SugiereCanal:
+		return "#" + f.s.Nombre
+	case SugiereComando, SugiereRemoto, SugiereRespuesta:
 	}
 	return "/" + f.s.Nombre
 }
@@ -494,6 +536,14 @@ func (r *filaSugerenciaRenderer) Refresh() {
 		x += texto("@"+s.Nombre, tema.TextoSM, ui.Medio, tinta, derecha-x-anchoPista-HuecoSugerencia) + HuecoSugerencia
 		x = max(x, derecha-anchoPista) // `ml-auto`
 		texto(pista, tema.TextoXS, ui.Normal, "text-subtle", derecha-x)
+	case SugiereCanal:
+		marca("#", "bg-subtle", "text-muted", ui.Negrita)
+		texto(s.Nombre, tema.TextoSM, ui.Normal, tinta, derecha-x)
+	case SugiereRespuesta:
+		marca("/", "bg-subtle", "text-muted", ui.Negrita)
+		// Un nombre largo no se come la muestra del texto: hasta media fila.
+		x += texto("/"+s.Nombre, tema.TextoSM, ui.Medio, tinta, (derecha-x)/2) + HuecoSugerencia
+		texto(strings.Join(strings.Fields(s.Pista), " "), tema.TextoXS, ui.Normal, "text-subtle", derecha-x)
 	case SugiereComando, SugiereRemoto:
 		marca("/", "bg-subtle", "text-muted", ui.Negrita)
 		x += texto("/"+s.Nombre, tema.TextoSM, ui.Medio, tinta, derecha-x) + HuecoSugerencia

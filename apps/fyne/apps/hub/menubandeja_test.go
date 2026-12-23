@@ -71,13 +71,13 @@ func TestLaBandejaLlevaLasAccionesDelDia(t *testing.T) {
 	for _, e := range m.Items[2:] {
 		e.Action()
 	}
-	if got := fmt.Sprint(saltos); got != "[mail/compose docs drive/?upload=1 calendar/new]" {
+	if got := fmt.Sprint(saltos); got != "[mail/?action=compose docs drive calendar/?action=create]" {
 		t.Errorf("saltos = %s", got)
 	}
 }
 
 // TestLosAccesosSustituidosNoLlevanLaRutaDeSytue: con Mail en otra aplicación,
-// «Escribir un correo» abre ESA aplicación, sin «/compose», y las demás siguen en Sytue.
+// «Escribir un correo» abre ESA aplicación, sin la ruta de Mail, y las demás siguen en Sytue.
 func TestLosAccesosSustituidosNoLlevanLaRutaDeSytue(t *testing.T) {
 	tr := traductor(t)
 	accesos := AccesosBandeja(map[string]api.Sustituto{"mail": {Name: "Outlook", Href: "https://outlook.example"}})
@@ -91,7 +91,7 @@ func TestLosAccesosSustituidosNoLlevanLaRutaDeSytue(t *testing.T) {
 	if fmt.Sprint(abiertas) != "[https://outlook.example]" {
 		t.Errorf("el correo sustituido abre %v, quiero solo la dirección de la otra aplicación", abiertas)
 	}
-	if fmt.Sprint(saltos) != "[calendar/new]" {
+	if fmt.Sprint(saltos) != "[calendar/?action=create]" {
 		t.Errorf("saltos = %v, quiero solo el del calendario", saltos)
 	}
 	if accesos[0].Ruta != "" || accesos[0].Producto != "" {

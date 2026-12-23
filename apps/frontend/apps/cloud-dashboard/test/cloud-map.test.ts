@@ -21,8 +21,17 @@ process.env.SYTUE_OIDC_REDIRECT_URI ??= 'https://cloud.sytue.test/auth/callback'
 process.env.SYTUE_SESSION_SECRET ??= 'x'.repeat(32);
 process.env.SYTUE_CLOUD_API_URL ??= 'https://cloud.sytue.test';
 
-const { mapProject, addDomain, servicesNotYetLive, loadUsage } =
-  await import('../src/lib/cloud.js');
+const {
+  mapProject,
+  addDomain,
+  servicesNotYetLive,
+  loadUsage,
+  loadBillingAccount,
+  loadDbTables,
+  loadDeployments,
+  loadStorage,
+  loadUsageByProject,
+} = await import('../src/lib/cloud.js');
 
 const base: SdkProject = {
   id: 'p1',
@@ -181,4 +190,79 @@ test('calla mientras el servicio se aprovisiona: aún no hay credenciales que en
 
 test('sin despliegue vivo no avisa: no habría nada que redesplegar', () => {
   expect(servicesNotYetLive([svc('2026-08-03T12:00:00Z')], undefined)).toEqual([]);
+});
+
+// --- Lo que se leía mal o se callaba ----------------------------------------
+
+test('la dirección del repositorio llega a la página sin el token que lleve dentro', () => {
+  const p = mapProject(
+    { ...base, repo_url: 'https://yo:ghp_secreto@forja.example/o/r.git', build_command: 'make' },
+    [],
+  );
+  expect(p.repoUrl).toBe('https://forja.example/o/r.git');
+  expect(JSON.stringify(p)).not.toContain('ghp_secreto');
+  expect(p.build?.buildCommand).toBe('make');
+});
+
+/** Contesta `cuerpo` a todo salvo a la lista de proyectos; apunta lo que se pide. */
+async function con<T>(
+  cuerpo: unknown,
+  status: number,
+  fn: (pedidas: string[]) => Promise<T>,
+): Promise<T> {
+  const real = globalThis.fetch;
+  const pedidas: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const u = new URL(input instanceof Request ? input.url : String(input));
+    const lista = u.pathname.endsWith('/projects');
+    if (!lista) pedidas.push(u.pathname + u.search);
+    return new Response(JSON.stringify(lista ? { projects: [base] } : cuerpo), {
+      status: lista ? 200 : status,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+  try {
+    return await fn(pedidas);
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+test('el plan y el tope de gasto vienen dentro de `account`', async () => {
+  const cuerpo = { account: { plan: 'pro', spend_limit_eur: 40 }, current_spend_eur: 12 };
+  const { data } = await con(cuerpo, 200, () => loadBillingAccount(session));
+  expect(data).toEqual({ plan: 'pro', spendLimitEur: 40, currentSpendEur: 12 });
+});
+
+test('una base sin tablas no enseña las de demostración', async () => {
+  const { live, data } = await con([], 200, () => loadDbTables(session, 'mi-app'));
+  expect([live, data]).toEqual([true, []]);
+});
+
+test('el despliegue conserva el SHA entero para poder repetirlo', async () => {
+  const sha = 'a1b2c3d'.padEnd(40, '0');
+  const { data } = await con(
+    { deployments: [{ id: 'd', status: 'failed', target: 'production', commit_sha: sha }] },
+    200,
+    () => loadDeployments(session, 'mi-app'),
+  );
+  expect([data[0]?.commitSha, data[0]?.commit]).toEqual(['a1b2c3d', sha]);
+});
+
+test('un 403 al listar el bucket llega como error, no como bucket vacío', async () => {
+  const res = await con({ error: 'forbidden' }, 403, () => loadStorage(session, 'es', 'mi-app'));
+  expect(res.error?.status).toBe(403);
+});
+
+test('el reparto por proyecto pide el tope y dice cuándo no cabe entero', async () => {
+  const registro = { project_id: 'p1', metric: 'build_minutes', quantity: 1, unit: 'min' };
+  const proyecto = mapProject(base, []);
+  const pedir = (n: number) =>
+    con({ usage: Array(n).fill(registro), records: Array(n).fill(registro) }, 200, async (urls) => {
+      const r = await loadUsageByProject(session, [proyecto], 'sin proyecto');
+      expect(urls[0]).toContain('limit=1000');
+      return r;
+    });
+  expect((await pedir(3)).parcial).toBe(false);
+  expect((await pedir(1000)).parcial).toBe(true);
 });

@@ -5,6 +5,9 @@
  * (avatar propio de Sytue ID): mismo widget, cada app decide qué hacer con el
  * data URI resultante (su propio endpoint de subida).
  *
+ * Con `encuadrar`, la foto subida no se entrega hasta que lo que pinte la app diga qué
+ * parte se queda (lo usa Mi cuenta). Sin él, se recorta al centro como siempre.
+ *
  * No sube nada por su cuenta: entrega el data URI ya recortado/validado en el
  * navegador (onPick) y deja la llamada de red, el toast y el «busy» a quien lo
  * usa, que es quien conoce su propia API.
@@ -16,10 +19,12 @@ import type { AvatarSize } from './Avatar.js';
 import { Dropdown } from './Dropdown.js';
 import { Icon } from './Icon.js';
 import {
+  comprobarFoto,
   fileToAvatarDataUri,
   presetAvatarDataUri,
   ImageError,
   PRESET_AVATAR_COLORS,
+  type Encuadre,
   type ImageErrorCode,
 } from '../lib/avatarImage.js';
 
@@ -38,6 +43,16 @@ export interface AvatarPickerLabels {
   error: (code: ImageErrorCode) => string;
 }
 
+/** La foto elegida, que espera a que se diga con qué encuadre se entrega. */
+export interface FotoPorEncuadrar {
+  file: File;
+  busy: boolean;
+  onUsar: (encuadre: Encuadre) => void;
+  onCancelar: () => void;
+  /** La foto no se ha podido abrir. */
+  onFallo: () => void;
+}
+
 export interface AvatarPickerProps {
   /** Nombre para iniciales, aria-label y avatares predefinidos. */
   name: string;
@@ -50,6 +65,8 @@ export interface AvatarPickerProps {
   onPick: (dataUri: string) => void | Promise<void>;
   onRemove?: (() => void | Promise<void>) | undefined;
   onError?: ((message: string) => void) | undefined;
+  /** Si va, pinta el diálogo donde se encuadra la foto subida antes de entregarla. */
+  encuadrar?: ((foto: FotoPorEncuadrar) => JSX.Element) | undefined;
 }
 
 /**
@@ -73,22 +90,44 @@ export function AvatarPicker({
   onPick,
   onRemove,
   onError,
+  encuadrar,
 }: AvatarPickerProps): JSX.Element {
   const fileRef = useRef<HTMLInputElement>(null);
   const [working, setWorking] = useState(false);
+  // La foto elegida que se está encuadrando; `null`, ninguna.
+  const [porEncuadrar, setPorEncuadrar] = useState<File | null>(null);
   const isBusy = Boolean(busy) || working;
 
   async function fromFile(input: HTMLInputElement, close: () => void): Promise<void> {
     const file = input.files?.[0];
     input.value = ''; // permite re-subir el mismo fichero
     if (!file) return;
+    if (encuadrar) {
+      close();
+      try {
+        // El tipo se mira ANTES de abrir el diálogo: encuadrar un PDF no llevaría a nada.
+        comprobarFoto(file);
+        setPorEncuadrar(file);
+      } catch (err) {
+        fallo(err);
+      }
+      return;
+    }
+    await entregar(file, close);
+  }
+
+  function fallo(err: unknown): void {
+    onError?.(err instanceof ImageError ? labels.error(err.code) : labels.error('process'));
+  }
+
+  async function entregar(file: File, close: () => void, encuadre?: Encuadre): Promise<void> {
     setWorking(true);
     try {
-      const dataUri = await fileToAvatarDataUri(file);
+      const dataUri = await fileToAvatarDataUri(file, encuadre);
       close();
       await onPick(dataUri);
     } catch (err) {
-      onError?.(err instanceof ImageError ? labels.error(err.code) : labels.error('process'));
+      fallo(err);
     } finally {
       setWorking(false);
     }
@@ -175,6 +214,21 @@ export function AvatarPicker({
           </div>
         )}
       </Dropdown>
+      {porEncuadrar
+        ? encuadrar?.({
+            file: porEncuadrar,
+            busy: isBusy,
+            // Se cierra pase lo que pase: el fallo lo dice quien lo usa, y el diálogo
+            // encima lo taparía.
+            onUsar: (encuadre) =>
+              void entregar(porEncuadrar, () => {}, encuadre).then(() => setPorEncuadrar(null)),
+            onCancelar: () => setPorEncuadrar(null),
+            onFallo: () => {
+              setPorEncuadrar(null);
+              onError?.(labels.error('read'));
+            },
+          })
+        : null}
     </div>
   );
 }

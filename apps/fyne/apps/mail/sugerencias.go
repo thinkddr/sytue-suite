@@ -186,7 +186,7 @@ func (c *CampoDirecciones) mostrarSugerencias() {
 	}
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioLG)
 	lista := container.NewVScroll(container.New(ui.Margen{Arr: margenYLista, Abj: margenYLista}, container.New(ui.Columna{}, filas...)))
-	panel := container.New(&enCaja{caja: caja}, append(caja.Objetos(), lista)...)
+	panel := ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista)
 	sombra := ui.NuevaSombra(tema.SombraMD, tema.RadioLG)
 	c.panel = container.New(&conSombra{s: sombra, v: v, alto: min(alto, maxAltoLista) + 2*tema.Borde}, sombra.Objeto(), panel)
 	c.AlSugerir(c.panel)

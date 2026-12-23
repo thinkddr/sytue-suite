@@ -158,3 +158,14 @@ func TestElVideoSeDescodificaAImagen(t *testing.T) {
 		t.Errorf("la luma del centro es %d y se mandó 200", y)
 	}
 }
+
+// Un pánico en la rutina de una pista remota acaba con esa rutina y no con la app.
+func TestRecuperarCortaSoloLaPista(t *testing.T) {
+	hecho := make(chan struct{})
+	go func() {
+		defer close(hecho)
+		defer recuperar("prueba")
+		panic("flujo mal formado")
+	}()
+	<-hecho
+}

@@ -82,7 +82,9 @@ type Vista struct {
 	// Ventana es el ancho de la VENTANA, que es lo que miden los cortes `sm:`/`xl:`
 	// de la hoja — no el de la caja. Es la trampa que pinta siete teselas donde la
 	// web pinta seis.
-	Ventana  float32
+	Ventana float32
+	// Escala es el tamaño de las fotos elegido en «Vista» ([ComoSeVe.Escala]); 0 es 1.
+	Escala   float32
 	Variante tema.Variante
 	// Estado es en cuál de los seis está la pantalla.
 	Estado Estado

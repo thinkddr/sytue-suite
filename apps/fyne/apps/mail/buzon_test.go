@@ -175,6 +175,17 @@ func (s *servicioFalso) Delete(_ context.Context, id string) error {
 	return s.errTriaje
 }
 
+// DeleteMany apunta cada uno y cuenta un 404 como hecho, como api.Mail sin bóveda.
+func (s *servicioFalso) DeleteMany(ctx context.Context, ids []string) (int, error) {
+	for i, id := range ids {
+		var e *api.Error
+		if err := s.Delete(ctx, id); err != nil && (!errors.As(err, &e) || e.Status != http.StatusNotFound) {
+			return i, err
+		}
+	}
+	return len(ids), nil
+}
+
 func (s *servicioFalso) Unsubscribe(_ context.Context, id string) (api.MailBaja, error) {
 	s.apuntar("Unsubscribe", id)
 	return s.baja, nil
@@ -859,12 +870,15 @@ func TestElCuerpoRespetaLosSaltos(t *testing.T) {
 // después de que la web lo corrigiera a 83, porque nadie lo comparaba.
 func TestElEsqueletoMideLaFila(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/apps/mail/src/components/MessageList.tsx")
-	m := regexp.MustCompile(`h-\[([0-9.]+)px\] items-center gap-3 border-b`).FindStringSubmatch(fuente)
+	m := regexp.MustCompile(`compacta \? 'h-\[([0-9.]+)px\]' : 'h-\[([0-9.]+)px\]'`).FindStringSubmatch(fuente)
 	if m == nil {
 		t.Fatal("MessageList.tsx ya no escribe el alto del esqueleto como h-[Npx]: hay que rehacer el espejo")
 	}
-	if m[1] != "83" || AltoEsqueleto != 83 {
-		t.Errorf("la web pinta el esqueleto a %spx y aquí a %v", m[1], AltoEsqueleto)
+	if m[2] != "83" || AltoEsqueleto != 83 {
+		t.Errorf("la web pinta el esqueleto a %spx y aquí a %v", m[2], AltoEsqueleto)
+	}
+	if m[1] != "51" || AltoFilaCompacta != 51 {
+		t.Errorf("la web pinta el esqueleto compacto a %spx y aquí a %v", m[1], AltoFilaCompacta)
 	}
 	if AltoEsqueleto != AltoFilaConversacion() {
 		t.Errorf("el esqueleto mide %v y la fila %v: el layout salta al llegar los datos", AltoEsqueleto, AltoFilaConversacion())
@@ -878,7 +892,7 @@ func TestElEsqueletoMideLaFila(t *testing.T) {
 		`<Skeleton height="12px" width="([0-9.]+)px" />\s*` +
 		`</div>\s*` +
 		`<Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />\s*` +
-		`<Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />`).FindStringSubmatch(fuente)
+		`\{compacta \? null : <Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />\}`).FindStringSubmatch(fuente)
 	if barras == nil {
 		t.Fatal("MessageList.tsx ya no pinta la meta en la línea del remitente del esqueleto: hay que rehacer el espejo")
 	}
@@ -891,7 +905,7 @@ func TestElEsqueletoMideLaFila(t *testing.T) {
 	}
 	l1p, meta, l2p, l3p := num(barras[1])/100, num(barras[2]), num(barras[3])/100, num(barras[4])/100
 
-	e := nuevoEsqueleto("Cargando conversaciones…")
+	e := nuevoEsqueleto("Cargando conversaciones…", false)
 	const ancho float32 = 600
 	e.Resize(fyne.NewSize(ancho, FilasEsqueleto*AltoEsqueleto))
 	if e.MinSize().Height != FilasEsqueleto*AltoEsqueleto {

@@ -224,3 +224,35 @@ func TestLaPoliticaEsLaDelIdioma(t *testing.T) {
 		t.Errorf("en español sale %q", got)
 	}
 }
+
+// TestMientrasCargaSePuedeElegirElDispositivo: el primer paso no necesita las
+// coordenadas, y la web no apaga las tarjetas nunca (ConnectDevices.tsx). Aquí salían
+// todas a media tinta mientras cargaba, como si la pantalla estuviera rota: se puede
+// elegir ya, y es «Continuar» el que espera, con su rueda, a que lleguen los datos.
+//
+// Visto en ROJO el 2026-12-22: las siete tarjetas, inertes mientras cargaba.
+func TestMientrasCargaSePuedeElegirElDispositivo(t *testing.T) {
+	d := NuevosClientesExternos(castellano(t))
+	r := test.WidgetRenderer(d).(*clientesExternosRenderer)
+	for i, o := range r.opciones {
+		if o.Inerte {
+			t.Errorf("mientras carga, la tarjeta %d está apagada", i)
+		}
+	}
+	if !r.siguiente.Inerte || r.siguiente.Cargando {
+		t.Errorf("sin elegir, «Continuar» va apagado y sin rueda: Inerte=%v Cargando=%v",
+			r.siguiente.Inerte, r.siguiente.Cargando)
+	}
+	d.Plataforma = Plataformas[0]
+	d.Refresh()
+	if r.siguiente.Inerte || !r.siguiente.Cargando {
+		t.Errorf("elegido y cargando, «Continuar» lleva la rueda: Inerte=%v Cargando=%v",
+			r.siguiente.Inerte, r.siguiente.Cargando)
+	}
+	d.Estado = Listo
+	d.Refresh()
+	if r.siguiente.Inerte || r.siguiente.Cargando {
+		t.Errorf("con los datos, «Continuar» está listo: Inerte=%v Cargando=%v",
+			r.siguiente.Inerte, r.siguiente.Cargando)
+	}
+}

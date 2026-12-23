@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"runtime"
 
 	"fyne.io/fyne/v2"
 
@@ -71,7 +72,8 @@ var verificarDueno = escritorio.Verificar
 
 // pedirSytueIDAlAbrir aplica el bloqueo al abrir: sin bloqueo o verificado, sigue
 // (false); sin forma de verificar en este equipo, hay que entrar con la cuenta de
-// Sytue (true); si el dueño no se ha identificado, la app no abre.
+// Sytue (true); si el dueño no se ha identificado, en el escritorio la app no abre y en
+// el móvil hay que entrar con la cuenta de Sytue, como sin verificador.
 func pedirSytueIDAlAbrir(e ajustes.Estado) bool {
 	if !bloqueoPuesto(e) {
 		return false
@@ -83,9 +85,19 @@ func pedirSytueIDAlAbrir(e ajustes.Estado) bool {
 		return true
 	case rechazado:
 	}
+	if !cerrarAlRechazar {
+		return true
+	}
 	os.Exit(0) //nolint:revive // deep-exit deliberado: entrar por el navegador sería saltarse el bloqueo
 	return false
 }
+
+// cerrarAlRechazar: en iOS y Android una app no se cierra sola. Para quien la usa es
+// una caída, y Apple lo prohíbe (Human Interface Guidelines, «Don't quit an app
+// programmatically»). Allí el rechazo pide la contraseña de Sytue con `max_age`
+// (prepararReidentificacion), igual que un equipo sin verificador: la sesión del
+// navegador no basta y la guardada no se adopta.
+var cerrarAlRechazar = runtime.GOOS != "ios" && runtime.GOOS != "android"
 
 // prepararReidentificacion hace que el login de esta app pida la contraseña de Sytue
 // aunque el navegador tenga sesión, y lo dice con un aviso del sistema.

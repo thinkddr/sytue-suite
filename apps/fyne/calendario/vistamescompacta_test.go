@@ -795,9 +795,9 @@ func TestLasFlechasDelSelectorNoCierranElCajon(t *testing.T) {
 
 	p.cajonAbierto = true
 	a.pintar()
-	// En el 2×2 la agenda es la celda de abajo a la derecha.
+	// En dos columnas, la agenda es la única de la tercera fila.
 	g := grupo()
-	test.TapAt(g, fyne.NewPos(g.Size().Width*3/4, g.Size().Height*3/4))
+	test.TapAt(g, fyne.NewPos(g.Size().Width/4, g.Size().Height*5/6))
 	if p.Vista != VistaAgenda || p.cajonAbierto {
 		t.Errorf("pulsar «Agenda» deja la vista %d y el cajón abierto %v", p.Vista, p.cajonAbierto)
 	}
@@ -896,8 +896,8 @@ func TestElSelectorDelCajonCabeEnTodosLosIdiomas(t *testing.T) {
 			if gx > fx || g.Size().Width < fx-2*tema.Espacio(1)-1 {
 				t.Errorf("el grupo mide %v y acaba en %v; la fila mide %v", g.Size().Width, gx, fx)
 			}
-			if g.Rejilla != 2 || len(g.Opciones) != 4 {
-				t.Fatalf("el selector del cajón va en %d columnas con %d vistas; quiero el 2×2", g.Rejilla, len(g.Opciones))
+			if g.Rejilla != 2 || len(g.Opciones) != 5 {
+				t.Fatalf("el selector del cajón va en %d columnas con %d vistas; quiero las cinco en dos", g.Rejilla, len(g.Opciones))
 			}
 			for i, o := range g.Opciones {
 				if !g.CabeRotulo(i) {

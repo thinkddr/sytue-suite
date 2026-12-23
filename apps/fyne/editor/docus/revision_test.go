@@ -107,7 +107,7 @@ func TestLaRevisionAceptaYRechaza(t *testing.T) {
 		t.Fatalf("el panel: %v", r)
 	}
 	r.siguiente.Tapped(nil)
-	if r.activa != 0 || len(f.revisado) != 1 || f.revisado[0] != (coincidencia{0, 1, 2}) {
+	if r.activa != 0 || len(f.revisado) != 1 || f.revisado[0] != (coincidencia{b: 0, desde: 1, hasta: 2}) {
 		t.Errorf("«Siguiente» resalta el primero: activa %d, %+v", r.activa, f.revisado)
 	}
 	img := c.Capture()

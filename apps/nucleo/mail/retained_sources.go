@@ -20,10 +20,14 @@ func (r *Repository) RetainedSourcePage(parent context.Context, after storage.Le
 		if err != nil {
 			return err
 		}
+		faltan := sinContenido(s, "")
 		for _, item := range receipt.Sources {
 			row := item.Source
 			if row.Kind < after.Kind || row.Kind == after.Kind && row.ID <= after.ID {
 				continue
+			}
+			if faltan[item.Archive] {
+				continue // se eliminó del todo: ya no hay original que sacar
 			}
 			if len(page.Rows) == limit {
 				last := page.Rows[len(page.Rows)-1]
@@ -164,6 +168,9 @@ func (r *Repository) resolveRetainedSourceVersion(s storage.AtomicCatalogSnapsho
 	h, err := decodeHeader(version)
 	if err != nil || h.Type != typ || h.ID != id || version.Commit.State != "live" || version.Commit.Content == nil {
 		return storage.ObjectVersion{}, ErrRecord
+	}
+	if sinContenido(s, version.ObjectID)[version.Reference] {
+		return storage.ObjectVersion{}, errEliminado
 	}
 	return version, nil
 }

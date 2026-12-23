@@ -80,7 +80,7 @@ const anchoContenido = AnchoPagina - 2*MargenPagina
 type Pagina struct {
 	Margen   float32 // 48, 96 o 128
 	Apaisada bool
-	Tamano   string      // «a4», «carta», «legal»
+	Tamano   string      // una clave de TamanosPagina; "" con papel a medida
 	Papel    color.NRGBA // A == 0: el blanco de siempre
 	Numerar  bool
 	// Ancho, Alto y Margenes son los de un documento que trae su página (un .docx importado):
@@ -138,7 +138,10 @@ func paginaDoc(p Pagina) *rico.PaginaDoc {
 }
 
 // TamanosPagina son los de `PAGE_SIZES`, en px a 96 dpi y vertical.
-var TamanosPagina = map[string][2]float32{"a4": {AnchoPagina, AltoPagina}, "carta": {816, 1056}, "legal": {816, 1344}}
+var TamanosPagina = map[string][2]float32{
+	"a4": {AnchoPagina, AltoPagina}, "a3": {1123, 1587}, "a5": {559, 794}, "b5": {665, 945},
+	"carta": {816, 1056}, "legal": {816, 1344},
+}
 
 // PaginaPorDefecto es la de la web al abrir: A4 vertical con el margen `Normal`.
 func PaginaPorDefecto() Pagina { return Pagina{Margen: MargenPagina, Tamano: "a4"} }
@@ -214,7 +217,11 @@ type Folio struct {
 	buscado  struct {
 		q              string
 		mayus, palabra bool
+		expresion      bool
+		fallo          string // la clave de por qué la expresión no vale, o ""
 	}
+	// esquema es el estado del panel «Esquema» (esquema.go).
+	esquema esquema
 	// ancla es lo anclado al comentario que se señala en el panel, y revisado el cambio
 	// en foco del panel «Revisión».
 	ancla    []coincidencia
@@ -684,14 +691,19 @@ func (f *Folio) rotularCampos() string {
 	texto := ""
 	for i := range f.bloques {
 		for j := range f.bloques[i].Tramos {
-			if reg := f.registroPrevia(); reg != nil && f.bloques[i].Tramos[j].Campo != "" {
-				f.bloques[i].Tramos[j].Rotulo = reg[f.bloques[i].Tramos[j].Campo]
+			t := &f.bloques[i].Tramos[j]
+			if reg := f.registroPrevia(); reg != nil && t.Campo != "" {
+				t.Rotulo = reg[t.Campo]
 			}
-			if f.bloques[i].Tramos[j].CampoPagina {
+			if t.CampoPagina {
 				if texto == "" {
 					texto = f.textoCampo()
 				}
-				f.bloques[i].Tramos[j].Rotulo = texto
+				t.Rotulo = texto
+				if t.FormatoPagina.Valor() != "" { // con su formato, solo el número: «iii»
+					unidad, _ := f.paginas()
+					t.Rotulo = t.FormatoPagina.Escrito(unidad)
+				}
 			}
 		}
 	}
@@ -838,16 +850,21 @@ func (r *folioRenderer) Layout(t fyne.Size) {
 	r.f.envoltorio.Move(fyne.NewPos(0, 0))
 	r.f.envoltorio.Resize(t)
 	estrecho := r.f.anchoVentana() < ui.CorteMD
+	// El desplazador ya ha medido la página con el ancho de antes (`envoltorio.Resize`):
+	// si el reflujo cambia, se le pide que vuelva a medir, o el papel de 354 quedaba
+	// centrado en el A4 de 794 y cortado por la derecha al estrechar la ventana.
 	if r.f.modoMovil && t.Width > 0 && estrecho {
 		nuevo := max(t.Width-2*AireReflujo, 180)
 		if nuevo != r.f.anchoReflujo {
 			r.f.anchoReflujo = nuevo
 			r.f.remaquetar()
+			r.f.scroll.Refresh()
 		}
 	} else {
 		if r.f.anchoReflujo != 0 {
 			r.f.anchoReflujo = 0
 			r.f.remaquetar()
+			r.f.scroll.Refresh()
 		}
 		r.f.ajusteInicial(t.Width)
 	}
@@ -879,7 +896,7 @@ func (p *pagina) origen() (x, y float32) {
 	f := p.f
 	z := f.escala()
 	if f.caja != nil {
-		return f.caja.Relleno * z, 0
+		return f.caja.Relleno * z, f.caja.arriba(f.alto) * z
 	}
 	if f.enReflujo() {
 		izq := max((p.Size().Width-f.anchoReflujo)/2, 0)
@@ -1176,10 +1193,13 @@ func pintarVentana(f *Folio, papel fyne.Position, v tema.Variante, yMinPapel, yM
 		}
 	}
 
+	objs = pintarMarcos(objs, f.cajas, ox, oy, z, yMin, yMax) // debajo de la selección y de los resaltes
 	objs = f.pintarResaltesVentana(objs, ox, oy, z, v, yMin, yMax)
 	// La de los demás también va debajo; sus carets y etiquetas, encima de todo.
 	objs = f.pintarSeleccionesPares(objs, ox, oy, z, v)
-	objs = f.pintarTiradoresTexto(f.pintarSeleccion(f.pintarContenidoVentana(objs, papel, ox, oy, z, usadas, yMinPapel, yMaxPapel, yMin, yMax), ox, oy, z, v), v)
+	objs = f.pintarContenidoVentana(objs, papel, ox, oy, z, usadas, yMinPapel, yMaxPapel, yMin, yMax)
+	objs = f.atenuar(objs, ox, oy, z, yMin, yMax)
+	objs = f.pintarTiradoresTexto(f.pintarSeleccion(objs, ox, oy, z, v), v)
 	return f.pintarCaretsPares(objs, ox, oy, z, v)
 }
 
@@ -1227,6 +1247,7 @@ func (f *Folio) pintarResaltesVentana(objs []fyne.CanvasObject, ox, oy, z float3
 // encima de todo; las dos, en X e Y desde la esquina del papel. Lo usa [Lectura].
 func (f *Folio) pintarContenido(objs []fyne.CanvasObject) []fyne.CanvasObject {
 	usadas := map[string]*canvas.Image{}
+	objs = pintarMarcos(objs, f.cajas, 0, 0, 1, -1e9, 1e9)
 	return f.pintarContenidoVentana(objs, fyne.Position{}, 0, 0, 1, usadas, -1e9, 1e9, -1e9, 1e9)
 }
 
@@ -1240,7 +1261,7 @@ func (f *Folio) pintarContenidoVentana(objs []fyne.CanvasObject, papel fyne.Posi
 // pintarCajas añade los bloques ya maquetados, con sus tablas y recuadros, con el
 // contenido en (ox, oy).
 func (f *Folio) pintarCajas(cajas []caja, ox, oy, z float32, usadas map[string]*canvas.Image) []fyne.CanvasObject {
-	return f.pintarCajasVentana(nil, cajas, ox, oy, z, usadas, -1e9, 1e9)
+	return f.pintarCajasVentana(pintarMarcos(nil, cajas, ox, oy, z, -1e9, 1e9), cajas, ox, oy, z, usadas, -1e9, 1e9)
 }
 
 func (f *Folio) pintarCajasVentana(objs []fyne.CanvasObject, cajas []caja, ox, oy, z float32, usadas map[string]*canvas.Image, yMin, yMax float32) []fyne.CanvasObject {
@@ -1262,7 +1283,54 @@ func (f *Folio) pintarCajasVentana(objs []fyne.CanvasObject, cajas []caja, ox, o
 		if c.y+c.alto < yMin || c.y > yMax {
 			continue
 		}
+		if c.tabla != nil { // encima del fondo de su celda
+			objs = pintarMarco(objs, c, ox, oy, z)
+		}
 		objs = f.pintarCajaVentana(objs, c, ox, oy, z, usadas, yMin, yMax)
+	}
+	return objs
+}
+
+// izqCaja es el borde izquierdo de la caja del bloque: la marca de una lista va por fuera.
+func (c caja) izqCaja() float32 { return c.izq - c.marco.Hueco(3) }
+
+// pintarMarcos añade el fondo y los bordes de los bloques que no están en una tabla.
+func pintarMarcos(objs []fyne.CanvasObject, cajas []caja, ox, oy, z, yMin, yMax float32) []fyne.CanvasObject {
+	for _, c := range cajas {
+		if c.tabla == nil && c.y+c.alto >= yMin && c.y <= yMax {
+			objs = pintarMarco(objs, c, ox, oy, z)
+		}
+	}
+	return objs
+}
+
+func pintarMarco(objs []fyne.CanvasObject, c caja, ox, oy, z float32) []fyne.CanvasObject {
+	if c.marco == (rico.Caja{}) || c.b.Region != "" {
+		return objs
+	}
+	x, w := c.izqCaja(), c.ancho+c.marco.Hueco(3)+c.marco.Hueco(1)
+	rect := func(col color.Color, x, y, w, h, minimo float32) {
+		r := canvas.NewRectangle(col)
+		r.Move(fyne.NewPos(ox+x*z, oy+y*z))
+		r.Resize(fyne.NewSize(max(w*z, minimo), max(h*z, minimo)))
+		objs = append(objs, r)
+	}
+	if c.marco.Fondo.A > 0 {
+		rect(c.marco.Fondo, x, c.y, w, c.alto, 0)
+	}
+	for lado, b := range c.marco.Bordes {
+		g := b.Grosor
+		switch {
+		case g == 0:
+		case lado == 0:
+			rect(b.Color, x, c.y, w, g, 1)
+		case lado == 1:
+			rect(b.Color, x+w-g, c.y, g, c.alto, 1)
+		case lado == 2:
+			rect(b.Color, x, c.y+c.alto-g, w, g, 1)
+		default:
+			rect(b.Color, x, c.y, g, c.alto, 1)
+		}
 	}
 	return objs
 }
@@ -1333,9 +1401,7 @@ func (f *Folio) pintarCajaVentana(objs []fyne.CanvasObject, c caja, ox, oy, z fl
 		return objs
 	case rico.Figura:
 		return f.pintarFigura(objs, c, ox, oy, z, usadas)
-	case rico.Cita:
-		rect(rico.TintaLinea, c.izq-barraCita-aireCita, c.y, barraCita, c.alto)
-	case rico.Parrafo, rico.Titulo:
+	case rico.Parrafo, rico.Titulo, rico.Cita:
 	}
 	if c.b.Region != "" {
 		if c.b.Oculta {
@@ -1353,7 +1419,7 @@ func (f *Folio) pintarCajaVentana(objs []fyne.CanvasObject, c caja, ox, oy, z fl
 		l := c.lineas[0]
 		t := textoContenido(c.marcaTexto, c.marcaEstilo, z)
 		base := c.y + c.arribaTexto + l.base
-		t.Move(fyne.NewPos(ox+(c.izq-c.marcaAncho)*z, oy+(base-ascFuente*c.marcaEstilo.Tamano)*z))
+		t.Move(fyne.NewPos(ox+(c.izqCaja()-c.marcaAncho)*z, oy+(base-ascFuente*c.marcaEstilo.Tamano)*z))
 		objs = append(objs, t)
 	}
 	return f.pintarLineasVentana(objs, c, ox, oy, z, usadas, yMin, yMax)
@@ -1398,12 +1464,22 @@ func (f *Folio) pintarPiezaLinea(objs []fyne.CanvasObject, c caja, l linea, p pi
 	e := p.est
 	if e.Fondo.A > 0 {
 		// El fondo de un tramo en línea cubre la caja de su LETRA, no la línea.
-		rect(e.Fondo, x, base-ascFuente*e.Tamano, p.ancho, cajaFuente*e.Tamano)
+		rect(e.Fondo, x, base-ascFuente*cuerpoDe(e), p.ancho, cajaFuente*cuerpoDe(e))
 	}
-	if strings.TrimSpace(p.texto) != "" {
-		t := textoContenido(p.texto, e, z)
-		t.Move(fyne.NewPos(ox+x*z, oy+(base-ascFuente*e.Tamano)*z))
-		objs = append(objs, t)
+	letras := []string{p.texto}
+	if e.Espaciado != 0 { // Fyne no sabe espaciar: cada letra en su sitio
+		letras = strings.Split(p.texto, "")
+	}
+	dx := float32(0)
+	for _, s := range letras {
+		if strings.TrimSpace(s) != "" {
+			t := textoContenido(s, e, z)
+			t.Move(fyne.NewPos(ox+(x+dx)*z, oy+(base-ascFuente*e.Tamano)*z))
+			objs = append(objs, t)
+		}
+		if len(letras) > 1 {
+			dx += medidor.ancho(s, e)
+		}
 	}
 	grosor := max(e.Tamano/16, 1)
 	if e.Subrayado {
@@ -1424,7 +1500,7 @@ func pintarVineta(c caja, ox, oy, z float32) fyne.CanvasObject {
 	e := c.marcaEstilo
 	d := (ascFuente*e.Tamano*2/3 + 1) / 2
 	l := c.lineas[0]
-	cx := c.izq - 0.85*e.Tamano
+	cx := c.izqCaja() - 0.85*e.Tamano
 	cy := c.y + c.arribaTexto + l.base - 0.36*e.Tamano
 	pos := fyne.NewPos(ox+(cx-d/2)*z, oy+(cy-d/2)*z)
 	tam := fyne.NewSize(d*z, d*z)
@@ -1451,7 +1527,7 @@ func pintarCasilla(c caja, ox, oy, z float32) []fyne.CanvasObject {
 	e := c.marcaEstilo
 	lado := 0.95 * e.Tamano
 	l := c.lineas[0]
-	x := c.izq - 1.6*e.Tamano
+	x := c.izqCaja() - 1.6*e.Tamano
 	y := c.y + c.arribaTexto + l.base - ascFuente*e.Tamano + 0.3*e.Tamano
 	caja := canvas.NewRectangle(color.NRGBA{})
 	caja.StrokeColor, caja.StrokeWidth = rico.TintaCasilla, max(1.5*z, 1)
@@ -1496,6 +1572,27 @@ func pintarTablaVentana(objs []fyne.CanvasObject, tm *tablaMaq, ox, oy, z, yMin,
 			rect(cm.c.Fondo, cm.x, cm.y, cm.w, cm.h)
 		}
 	}
+	if tm.propios {
+		for _, cm := range tm.celdas {
+			propia, _ := cm.c.Propia()
+			for lado, b := range propia.Bordes {
+				if b.Grosor <= 0 || b.Color.A == 0 {
+					continue
+				}
+				switch lado {
+				case 0:
+					rect(b.Color, cm.x, cm.y, cm.w, b.Grosor)
+				case 1:
+					rect(b.Color, cm.x+cm.w, cm.y, b.Grosor, cm.h)
+				case 2:
+					rect(b.Color, cm.x, cm.y+cm.h, cm.w, b.Grosor)
+				case 3:
+					rect(b.Color, cm.x, cm.y, b.Grosor, cm.h)
+				}
+			}
+		}
+		return objs
+	}
 	if tm.sinBordes {
 		return objs
 	}
@@ -1503,11 +1600,11 @@ func pintarTablaVentana(objs []fyne.CanvasObject, tm *tablaMaq, ox, oy, z, yMin,
 		if cm.y+cm.h < yMin || cm.y > yMax {
 			continue
 		}
-		rect(rico.TintaLinea, cm.x, cm.y, cm.w, 1)
-		rect(rico.TintaLinea, cm.x, cm.y, 1, cm.h)
+		rect(tm.raya, cm.x, cm.y, cm.w, 1)
+		rect(tm.raya, cm.x, cm.y, 1, cm.h)
 	}
-	rect(rico.TintaLinea, tm.ancho, tm.y, 1, tm.alto)
-	rect(rico.TintaLinea, 0, tm.y+tm.alto-1, tm.ancho, 1)
+	rect(tm.raya, tm.ancho, tm.y, 1, tm.alto)
+	rect(tm.raya, 0, tm.y+tm.alto-1, tm.ancho, 1)
 	return objs
 }
 

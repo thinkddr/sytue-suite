@@ -118,7 +118,7 @@ func NuevoCampoDirecciones(marca string) *CampoDirecciones {
 			c.AlEnfocar(f)
 		}
 	})
-	c.editor.PlaceHolder = marca
+	c.editor.PonerMarca(marca)
 	c.editor.AlCambiar(c.teclear)
 	c.editor.Tecla = c.tecla
 	c.ExtendBaseWidget(c)
@@ -297,11 +297,11 @@ func (r *campoDireccionesRenderer) Refresh() {
 	r.objetos = append(r.objetos, c.editor.Objeto())
 	// La marca de agua solo se ve sin fichas: con una ya puesta, «nombre@dominio.eu»
 	// detrás de ella se lee como una segunda dirección.
-	c.editor.PlaceHolder = c.marca
+	marca := c.marca
 	if len(fichas) > 0 {
-		c.editor.PlaceHolder = ""
+		marca = ""
 	}
-	c.editor.Refresh()
+	c.editor.PonerMarca(marca) // con «…» si no cabe, como el `Input` de la web
 	if t := c.Size(); t.Width > 0 {
 		r.Layout(t)
 	}

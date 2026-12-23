@@ -39,7 +39,17 @@ type GestorReglas interface {
 	DeleteFilter(ctx context.Context, id string) error
 }
 
-var _ GestorReglas = (*api.Mail)(nil)
+// AplicadorReglas es «Aplicar a lo que ya tengo». Aparte de GestorReglas porque solo lo
+// hace el dispositivo, con el buzón en la bóveda: el servicio aplica las reglas a lo que
+// llega y no tiene esa puerta.
+type AplicadorReglas interface {
+	ApplyFilter(ctx context.Context, id string) (api.MailFilterApplied, error)
+}
+
+var (
+	_ GestorReglas    = (*api.Mail)(nil)
+	_ AplicadorReglas = (*api.Mail)(nil)
+)
 
 // BorradorRegla es el `Draft` del asistente.
 type BorradorRegla struct {
@@ -153,6 +163,8 @@ type gestorReglas struct {
 	borrador  BorradorRegla
 	otra      bool // «Moverlo a otra carpeta»: el destino sale del desplegable
 	guardando bool
+	// editando es la regla que se cambia; nil, se crea una.
+	editando *api.MailFilter
 
 	de, asunto, nombre *ui.Entrada
 	leido, destacado   *ui.Eleccion
@@ -207,7 +219,11 @@ func (g *gestorReglas) abrirDialogo() {
 		g.d = ui.NuevoDialogo(t.T("rules.title", nil), g.caja).Con(ui.DialogoLG, cerrar)
 		cerrar.AlPulsar = g.d.Cerrar
 	} else {
-		g.d = ui.NuevoDialogo(t.T("rules.newTitle", nil), g.caja).Con(ui.DialogoLG, nil)
+		titulo := "rules.newTitle"
+		if g.editando != nil {
+			titulo = "rules.editTitle"
+		}
+		g.d = ui.NuevoDialogo(t.T(titulo, nil), g.caja).Con(ui.DialogoLG, nil)
 		g.d.Foco = g.de
 	}
 	g.d.RotuloCerrar = t.T("ui.close", nil)
@@ -228,9 +244,22 @@ func (g *gestorReglas) cargar() {
 	})
 }
 
-// empezar es `startWizard` (o el asistente ya relleno).
-func (g *gestorReglas) empezar(d BorradorRegla) {
-	g.borrador, g.otra, g.paso = d, false, 0
+// empezar es `startWizard` (o el asistente ya relleno): una regla nueva.
+func (g *gestorReglas) empezar(d BorradorRegla) { g.abrirAsistente(d, nil) }
+
+// editar es `startEdit`: el asistente con lo que la regla ya dice.
+func (g *gestorReglas) editar(f api.MailFilter) {
+	g.abrirAsistente(BorradorRegla{
+		Nombre: f.Name, De: f.MatchFrom, Asunto: f.MatchSubject,
+		MoverA: f.MoveTo, Leido: f.MarkRead, Destacado: f.MarkFlagged,
+	}, &f)
+}
+
+func (g *gestorReglas) abrirAsistente(d BorradorRegla, editando *api.MailFilter) {
+	_, otras := g.destinos()
+	g.editando, g.paso = editando, 0
+	g.otra = slices.ContainsFunc(otras, func(m api.Mailbox) bool { return m.ID == d.MoverA })
+	g.borrador = d
 	g.de.PonerTexto(d.De)
 	g.asunto.PonerTexto(d.Asunto)
 	g.nombre.PonerTexto(d.Nombre)
@@ -332,21 +361,31 @@ func (g *gestorReglas) fila(f api.MailFilter, t *i18n.Translator, l i18n.Locale,
 	if ui.EsTactil() {
 		borrar.Lado = ui.SueloTactilBarra // `pointer-coarse:min-*-11`, como la web
 	}
+	editar := ui.NuevoBoton(t.T("settings.edit", nil), func() { g.editar(f) }).Con(ui.Fantasma, ui.TallaSM)
+	editar.Rotulo = t.T("rules.editRule", i18n.Vars{"rule": nombre})
+	acciones := container.New(extremos{hueco: tema.Espacio(1), centro: true}, editar, borrar)
+	// Solo con la bóveda, que es donde lo hace el dispositivo.
+	var aplicar *ui.Boton
+	if _, sabe := g.b.S.(AplicadorReglas); sabe && g.b.salidaPrivada() != nil {
+		aplicar = ui.NuevoBoton(t.T("rules.apply", nil), func() { g.confirmarAplicar(f) }).Con(ui.Fantasma, ui.TallaSM)
+		aplicar.Rotulo = t.T("rules.applyRule", i18n.Vars{"rule": nombre})
+	}
 	margen := ui.Margen{Izq: margenXFilaEtiqueta, Der: margenXFilaEtiqueta, Arr: margenYFilaEtiqueta, Abj: margenYFilaEtiqueta}
 	regla := cond + " → " + AccionRegla(t, l, g.carpeta, f.MoveTo, f.MarkRead, f.MarkFlagged)
-	if enTelefono(g.b) {
-		// `max-md:flex-col`: la regla entera arriba (la condición y la acción parten de
-		// línea) y «Activa» y borrar debajo. Al lado se quedaban en 169 y no se leían.
-		return container.New(margen, container.New(ui.Columna{Hueco: tema.Espacio(1)},
-			textoRecortado(nombre, tema.TextoSM, ui.Medio, "text", v),
-			ui.NuevoParrafo(regla, tema.TextoXS, ui.Normal, "text-subtle", v),
-			container.New(extremos{centro: true}, sw, borrar)))
-	}
-	derecha := container.New(ui.Fila{Hueco: tema.Espacio(2)}, sw, borrar)
-	texto := container.New(ui.Columna{},
+	// La regla entera arriba (la condición y la acción parten de línea) y lo que se hace con
+	// ella debajo: al lado, la acción quedaba cortada y no se sabía qué hacía la regla.
+	columna := container.New(ui.Columna{Hueco: tema.Espacio(1)},
 		textoRecortado(nombre, tema.TextoSM, ui.Medio, "text", v),
-		textoRecortado(regla, tema.TextoXS, ui.Normal, "text-subtle", v))
-	return container.New(margen, container.New(extremos{}, texto, derecha))
+		ui.NuevoParrafo(regla, tema.TextoXS, ui.Normal, "text-subtle", v),
+		container.New(extremos{centro: true}, sw, acciones))
+	switch {
+	case aplicar == nil:
+	case enTelefono(g.b):
+		columna.Add(container.New(ui.Fila{}, aplicar)) // en su línea: al lado no cabe
+	default:
+		acciones.Objects = slices.Insert(acciones.Objects, 0, fyne.CanvasObject(aplicar))
+	}
+	return container.New(margen, columna)
 }
 
 // alternar es `handleToggle`: la regla ENTERA con el estado cambiado (el servidor
@@ -361,8 +400,86 @@ func (g *gestorReglas) alternar(f api.MailFilter) {
 			f.Enabled = !f.Enabled
 			g.ponerEnLista(f)
 			g.b.avisar(ui.AvisoPeligro, "rules.toggleFailed", nil)
+			return
+		}
+		g.releer()
+	})
+}
+
+// releer trae las reglas sin tocar lo que se ve si falla: con la bóveda, la guardada
+// estrena revisión, y sin volver a leerla el segundo cambio saldría con la vieja y el
+// núcleo lo rechazaría.
+func (g *gestorReglas) releer() {
+	pedir(g.b, g.b.S.Filters, func(xs []api.MailFilter, err error) {
+		if err == nil {
+			g.lista = xs
+			g.pintar()
 		}
 	})
+}
+
+// confirmarAplicar pregunta antes de «Aplicar a lo que ya tengo»: mueve y marca correo que
+// ya se tenía colocado. Lo que falle a medias se repite sin deshacer nada: aplicar otra vez
+// deja lo ya cambiado como está.
+func (g *gestorReglas) confirmarAplicar(f api.MailFilter) {
+	lienzo := g.b.P.Lienzo()
+	aplicador, sabe := g.b.S.(AplicadorReglas)
+	if lienzo == nil || !sabe {
+		return
+	}
+	t, l := g.b.P.T, g.b.P.Locale
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	ancho := AnchoCuerpoDialogo(ui.DialogoSM, lienzo.Size().Width)
+	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(2)},
+		ui.NuevoParrafo(CondicionRegla(t, l, f.MatchFrom, f.MatchSubject)+" → "+
+			AccionRegla(t, l, g.carpeta, f.MoveTo, f.MarkRead, f.MarkFlagged), tema.TextoSM, ui.Normal, "text", v).A(ancho),
+		ui.NuevoParrafo(t.T("rules.applyBody", nil), tema.TextoSM, ui.Normal, "text-muted", v).A(ancho))
+	aplicando := false
+	var d *ui.Dialogo
+	d = ui.Confirmacion(t.T("rules.applyTitle", nil), t.T("common.cancel", nil), t.T("rules.apply", nil), false, cuerpo,
+		func() {
+			if !aplicando { // cerrarla no lo pararía, y daría a entender que sí
+				d.Cerrar()
+			}
+		},
+		func() {
+			if aplicando {
+				return
+			}
+			aplicando = true
+			d.Ocupado(true)
+			pedir(g.b, func(ctx context.Context) (api.MailFilterApplied, error) {
+				return aplicador.ApplyFilter(ctx, f.ID)
+			}, func(r api.MailFilterApplied, err error) {
+				aplicando = false
+				d.Ocupado(false)
+				if err != nil {
+					g.b.avisar(ui.AvisoPeligro, "rules.applyFailed", nil)
+				} else {
+					d.Cerrar()
+					g.decirAplicada(r)
+				}
+				if err != nil || r.Changed > 0 {
+					g.b.cargarLista()
+					g.b.refrescarContadores()
+				}
+			})
+		})
+	d.RotuloCerrar = t.T("ui.close", nil)
+	d.Mostrar(lienzo)
+}
+
+// decirAplicada cuenta lo cambiado y lo que se ha respetado: si no, parece que se dejó algo.
+func (g *gestorReglas) decirAplicada(r api.MailFilterApplied) {
+	t := g.b.P.T
+	titulo, detalle := t.T("rules.appliedNone", nil), ""
+	if r.Changed > 0 {
+		titulo = t.T("rules.applied", i18n.Vars{"count": r.Changed})
+	}
+	if r.Skipped > 0 {
+		detalle = t.T("rules.appliedSkipped", i18n.Vars{"count": r.Skipped})
+	}
+	g.b.P.Avisar(ui.AvisoExito, titulo, detalle)
 }
 
 func (g *gestorReglas) ponerEnLista(f api.MailFilter) {
@@ -461,15 +578,23 @@ func (g *gestorReglas) asistente() fyne.CanvasObject {
 	siguiente := ui.NuevoBoton(t.T("ui.wizard.next", nil), func() { g.irA(g.paso + 1) }).Con(ui.Primario, ui.TallaMD)
 	if g.paso == 2 {
 		siguiente.Texto, siguiente.AlPulsar = t.T("rules.create", nil), g.crear
+		if g.editando != nil {
+			siguiente.Texto = t.T("rules.saveChanges", nil)
+		}
 	}
 	siguiente.Inerte, siguiente.Cargando = !g.puedeSeguir(), g.guardando
 	derecha = append(derecha, siguiente)
 	// Va en el PIE del diálogo, con su filete: dentro del cuerpo, en el teléfono el paso
 	// 2 dejaba «Continuar» fuera de la vista. Es el `sticky bottom-0` de Wizard.tsx
-	// dentro de un diálogo.
+	// dentro de un diálogo, con su `flex flex-wrap` y el `ml-auto` del grupo: si no cabe,
+	// «Atrás / Continuar» baja a otra fila, a la derecha. El diálogo estira a la fila
+	// entera un pie así. Antes el pie no declaraba ancho, el diálogo lo pegaba a la
+	// derecha con ancho 0 y la botonera se pintaba FUERA, en escritorio y en el teléfono:
+	// solo asomaba la «V» de «Volver a las reglas» y no había forma de avanzar.
 	if g.d != nil {
-		g.d.CambiarPie(container.New(anchoLibre{}, container.New(extremos{hueco: tema.Espacio(2), centro: true, desborda: true}, container.New(ui.Fila{}, cancelar),
-			container.New(ui.Fila{Hueco: tema.Espacio(2)}, derecha...))))
+		hueco := tema.Espacio(2)
+		g.d.CambiarPie(container.New(ui.FilaAuto{Hueco: hueco, Derecha: 1, Partir: true, SaltoFila: hueco},
+			container.New(ui.Fila{}, cancelar), container.New(ui.Fila{Hueco: hueco}, derecha...)))
 	}
 
 	return container.New(ui.Columna{Hueco: huecoAsistente}, g.pasos, cabeza, contenido)
@@ -578,31 +703,40 @@ func (g *gestorReglas) pasoResumen() fyne.CanvasObject {
 		g.campoRegla(t.T("rules.nameLabel", nil), g.nombre, t.T("rules.nameHint", nil), ui.AyudaNeutra))
 }
 
-// crear es `handleAdd`: la regla nueva, activa; al volver, la lista con ella.
+// crear es `handleAdd`: la regla nueva, activa, o los cambios de la que se edita; al
+// volver, la lista con ella.
 func (g *gestorReglas) crear() {
 	d := g.borrador
 	if !d.conCondicion() || !d.conAccion() || g.guardando {
 		return
 	}
-	f := api.MailFilter{
-		Name: strings.TrimSpace(d.Nombre), Enabled: true,
-		MatchFrom: strings.TrimSpace(d.De), MatchSubject: strings.TrimSpace(d.Asunto),
-		MoveTo: d.MoverA, MarkRead: d.Leido, MarkFlagged: d.Destacado,
+	f := api.MailFilter{Enabled: true}
+	hecho, fallo := "rules.created", "rules.createFailed"
+	if g.editando != nil {
+		// Conserva su sitio, si estaba activa y la revisión de la que parte: con ella el
+		// núcleo rechaza pisar lo que otro dispositivo haya cambiado.
+		f = *g.editando
+		hecho, fallo = "rules.updated", "rules.updateFailed"
 	}
+	f.Name, f.MatchFrom, f.MatchSubject = strings.TrimSpace(d.Nombre), strings.TrimSpace(d.De), strings.TrimSpace(d.Asunto)
+	f.MoveTo, f.MarkRead, f.MarkFlagged = d.MoverA, d.Leido, d.Destacado
 	g.guardando = true
 	g.pintar()
 	pedir(g.b, func(ctx context.Context) (api.MailFilter, error) {
+		if f.ID != "" {
+			return f, g.b.S.UpdateFilter(ctx, f)
+		}
 		return g.b.S.CreateFilter(ctx, f)
 	}, func(_ api.MailFilter, err error) {
 		g.guardando = false
 		if err != nil {
 			g.pintar()
-			g.b.avisar(ui.AvisoPeligro, "rules.createFailed", nil)
+			g.b.avisar(ui.AvisoPeligro, fallo, nil)
 			return
 		}
 		t := g.b.P.T
-		g.b.P.Avisar(ui.AvisoExito, t.T("rules.created", nil), t.T("rules.createdDescription", nil))
-		g.borrador, g.otra = BorradorRegla{}, false
+		g.b.P.Avisar(ui.AvisoExito, t.T(hecho, nil), t.T("rules.createdDescription", nil))
+		g.borrador, g.otra, g.editando = BorradorRegla{}, false, nil
 		g.volver()
 		g.cargar()
 	})
@@ -643,8 +777,6 @@ func (r recorte) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 }
 
 // anchoLibre no declara ancho: el hijo se coloca al ancho que haya aunque pida más.
-// Es la botonera del asistente, que en la web se sale por la derecha a 360 en vez de
-// ensanchar el diálogo (visto en la web: «Crear regla» asoma 26 px por fuera).
 type anchoLibre struct{}
 
 func (anchoLibre) MinSize(objs []fyne.CanvasObject) fyne.Size {

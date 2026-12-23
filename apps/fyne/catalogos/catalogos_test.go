@@ -340,6 +340,9 @@ var literalesQueNoSonClaves = map[string]bool{
 	"sytue.calendar.vista":   true,
 	"sytue.calendar.ocultos": true,
 	"sytue.calendar.ajustes": true,
+	// Y sus conjuntos de calendarios y plantillas de evento (`calendario/guardados.go`).
+	"sytue.calendar.conjuntos":  true,
+	"sytue.calendar.plantillas": true,
 	// El tamaño de las notas del moderador de Diapos (`diapos/moderador.go`), con la
 	// clave del `localStorage` de la web.
 	"sytue.slides.notesSize": true,
@@ -353,9 +356,20 @@ var literalesQueNoSonClaves = map[string]bool{
 	// del `localStorage` de la web (`lib/orden.ts`).
 	"sytue.drive.orden": true,
 	"sytue.drive.vista": true,
+	// Lo que Mail recuerda en el dispositivo (`apps/mail/en_el_dispositivo.go`), con las
+	// claves del `localStorage` de la web (`client/enElDispositivo.ts`).
+	"sytue.mail.densidad":    true,
+	"sytue.mail.fijadas":     true,
+	"sytue.mail.seguimiento": true,
+	"sytue.mail.busquedas":   true,
+	"sytue.mail.firmas":      true,
+	"sytue.mail.dominios":    true,
 	// El orden de la libreta de Contacts (`contactos/orden.go`), «ordenar por
 	// apellido», como el `localStorage` de la web (`client/orden.ts`).
 	"sytue.contacts.orden": true,
+	// Y los vistos recientemente y los duplicados descartados (`contactos/recuerdos.go`).
+	"sytue.contacts.vistos":    true,
+	"sytue.contacts.distintos": true,
 	// «Deshacer el envío», «Lectura» y remitentes de confianza de Mail en este dispositivo
 	// (`apps/mail/preferencias.go`, `secciones/mail/imagenes_remotas.go`), con las claves
 	// del `localStorage` de la web (`client/ajustesDelDispositivo.ts`): se guardan, no se
@@ -363,6 +377,9 @@ var literalesQueNoSonClaves = map[string]bool{
 	"sytue.mail.undoSend":       true,
 	"sytue.mail.lectura":        true,
 	"sytue.mail.trustedSenders": true,
+	// La última carpeta elegida (`apps/mail/carpeta_recordada.go`), con la clave de la
+	// web (`components/carpetaRecordada.ts`).
+	"sytue.mail.carpeta": true,
 	// Tipos de aviso del Hub (`sesion/actualizar.go`, `ui/barraavisos.go`): se mandan o
 	// se comparan con el `type`; el título sale de `notifications.kind.<tipo>`.
 	"one.update.available":  true,

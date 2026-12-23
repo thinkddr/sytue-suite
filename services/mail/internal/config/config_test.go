@@ -298,3 +298,25 @@ func TestCuotaDeBuzonConfigurable(t *testing.T) {
 		t.Error("una cuota de 0 debería rechazarse, no aceptarse como 'sin límite'")
 	}
 }
+
+// La retirada de la copia antigua del correo: siete días por defecto, 0 la apaga, y sin
+// dirección de Drive tampoco se retira nada (retirada.Nueva), así que no hay una supuesta.
+func TestRetiradaDeLaCopiaAntigua(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	if err != nil || cfg.SourceRetirementGrace != 7*24*time.Hour || cfg.DriveURL != "" {
+		t.Fatalf("por defecto: %v, %q, %v", cfg.SourceRetirementGrace, cfg.DriveURL, err)
+	}
+	t.Setenv("MAIL_SOURCE_RETIREMENT_GRACE", "0")
+	t.Setenv("DRIVE_INTERNAL_URL", "http://drive:8082")
+	if cfg, err = Load(); err != nil || cfg.SourceRetirementGrace != 0 || cfg.DriveURL != "http://drive:8082" {
+		t.Fatalf("apagada: %v, %q, %v", cfg.SourceRetirementGrace, cfg.DriveURL, err)
+	}
+	// Un margen negativo retiraría en el acto.
+	for _, malo := range []string{"-1h", "una semana"} {
+		t.Setenv("MAIL_SOURCE_RETIREMENT_GRACE", malo)
+		if _, err := Load(); err == nil {
+			t.Errorf("con %q arrancó", malo)
+		}
+	}
+}

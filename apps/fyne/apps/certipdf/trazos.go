@@ -106,6 +106,15 @@ func (p pincel) elipse(x, y, w, h float64, c color.Color, grosor float64) {
 	d.Draw()
 }
 
+// disco es lo de dentro de esa elipse.
+func (p pincel) disco(x, y, w, h float64, c color.Color) {
+	b := p.img.Bounds()
+	f := rasterx.NewFiller(b.Dx(), b.Dy(), rasterx.NewScannerGV(b.Dx(), b.Dy(), p.img, b))
+	f.SetColor(c)
+	rasterx.AddEllipse((x+w/2-p.ox)*p.k, (y+h/2-p.oy)*p.k, w/2*p.k, h/2*p.k, 0, f)
+	f.Draw()
+}
+
 // cajaDe es la caja (x, y, ancho, alto) de un arrastre, sea cual sea la esquina de la
 // que salió.
 func cajaDe(x0, y0, x1, y1 float64) (x, y, w, h float64) {

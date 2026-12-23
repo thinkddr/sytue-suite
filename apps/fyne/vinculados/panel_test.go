@@ -208,7 +208,7 @@ func TestLinkedConsentPreservesExistingServicesAndReviewsBeforeBrowser(t *testin
 			mostrados[parrafo.Texto] = true
 		}
 	}
-	for _, key := range []string{"dataflow.item.mail", "dataflow.item.contacts", "dataflow.item.events", "app.notes.description"} {
+	for _, key := range []string{"dataflow.item.mail", "dataflow.item.contacts", "dataflow.item.events", "dataflow.item.notes"} {
 		if !mostrados[p.t(key)] {
 			t.Errorf("permission %s requested without being shown", key)
 		}

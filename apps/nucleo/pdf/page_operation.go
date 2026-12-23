@@ -3,7 +3,11 @@
 
 package pdf
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // ApplyPageOperation applies the shared page editor without I/O or persistence.
 func ApplyPageOperation(op, pages, rotation string, docs ...*PDFDoc) ([]byte, error) {
@@ -31,13 +35,17 @@ func ApplyPageOperation(op, pages, rotation string, docs ...*PDFDoc) ([]byte, er
 		return nil, err
 	}
 	doc := docs[0]
+	if op == "rotar" && strings.TrimSpace(pages) == "" {
+		// Sin decir cuáles, todas: lo que se quiere al girar un fichero tras otro.
+		pages = fmt.Sprintf("1-%d", doc.NumPaginas())
+	}
 	indices, err := ParsePageSelection(pages, doc.NumPaginas())
 	if err != nil {
 		return nil, err
 	}
 	switch op {
 	case "extraer":
-		return ExtraerPaginasPDF(doc, indices)
+		return extractPages(doc, indices, rotation)
 	case "borrar":
 		selected := make(map[int]bool, len(indices))
 		for _, i := range indices {
@@ -60,6 +68,89 @@ func ApplyPageOperation(op, pages, rotation string, docs ...*PDFDoc) ([]byte, er
 	}
 }
 
+const (
+	// PageInsertion is the insertar operation: blank pages, copies of the document's own
+	// pages and pages of other documents, after a given page.
+	PageInsertion = "insertar"
+	// PageReplacement is the reemplazar operation: pages of other documents in the place
+	// of some of the document's.
+	PageReplacement = "reemplazar"
+	// PageOfContents is the indice operation: a page listing the bookmarks, or several.
+	PageOfContents = "indice"
+)
+
+// PageInsertionFields are the fields that ApplyPageInsertion reads:
+//
+//   - insertar: tras (0 is before the first page; empty, after the last), blancas (how many)
+//     and paginas (its own pages to duplicate).
+//   - reemplazar: paginas (the ones that go) and conservar ("1" keeps their form fields, links
+//     and comments).
+//   - both: de, the pages that come from each of the other documents; empty, all of them.
+//   - indice: tras (empty, before the first page) and titulo.
+var PageInsertionFields = []string{"tras", "blancas", "paginas", "de", "conservar", "titulo"}
+
+// IsPageInsertion says whether the first document receives pages, of the others or new.
+func IsPageInsertion(op string) bool {
+	return op == PageInsertion || op == PageReplacement || op == PageOfContents
+}
+
+// ApplyPageInsertion runs PageInsertion, PageReplacement or PageOfContents. The first document
+// receives the pages of the others.
+func ApplyPageInsertion(op string, fields map[string]string, docs ...*PDFDoc) ([]byte, error) {
+	if len(docs) == 0 {
+		return nil, inputError("The PDF is missing.")
+	}
+	if len(docs) > MaxInputFiles {
+		return nil, inputError(fmt.Sprintf("Too many files in a single request (maximum %d).", MaxInputFiles))
+	}
+	if err := pageSourcesMayBeRewritten(docs); err != nil {
+		return nil, err
+	}
+	doc, otros := docs[0], docs[1:]
+	own, err := optionalPages(fields["paginas"], doc)
+	if err != nil {
+		return nil, err
+	}
+	theirs := make([][]int, len(otros))
+	for k, d := range otros {
+		if theirs[k], err = optionalPages(fields["de"], d); err != nil {
+			return nil, err
+		}
+	}
+	if op == PageReplacement {
+		return ReemplazarPaginasPDF(doc, Reemplazo{
+			Paginas: own, Otros: otros, DeOtros: theirs, Conservar: fields["conservar"] == "1",
+		})
+	}
+	ins := Insercion{Tras: doc.NumPaginas(), Repetidas: own, Otros: otros, DeOtros: theirs}
+	if op == PageOfContents {
+		ins.Tras = 0
+	}
+	for field, value := range map[string]*int{"tras": &ins.Tras, "blancas": &ins.Blancas} {
+		raw := strings.TrimSpace(fields[field])
+		if raw == "" {
+			continue
+		}
+		n, err := strconv.Atoi(raw)
+		if err != nil {
+			return nil, inputError(fmt.Sprintf("%q is not a valid number.", raw))
+		}
+		*value = n
+	}
+	if op == PageOfContents {
+		return PonerPaginaDeIndicePDF(doc, PaginaDeIndice{Tras: ins.Tras, Titulo: fields["titulo"]})
+	}
+	return InsertarPaginasPDF(doc, ins)
+}
+
+// optionalPages is ParsePageSelection, with nil for an empty selection.
+func optionalPages(spec string, doc *PDFDoc) ([]int, error) {
+	if strings.TrimSpace(spec) == "" {
+		return nil, nil
+	}
+	return ParsePageSelection(spec, doc.NumPaginas())
+}
+
 // Page assembly rewrites all object offsets; existing signatures cannot survive it.
 func pageSourcesMayBeRewritten(docs []*PDFDoc) error {
 	for _, doc := range docs {
@@ -72,3 +163,7 @@ func pageSourcesMayBeRewritten(docs []*PDFDoc) error {
 	}
 	return nil
 }
+
+// MayBeRewritten fails with ErrInvalidaFirmas if rewriting the document would lose signatures
+// nobody has agreed to lose. For what is done outside this package, like recognising text.
+func MayBeRewritten(doc *PDFDoc) error { return pageSourcesMayBeRewritten([]*PDFDoc{doc}) }

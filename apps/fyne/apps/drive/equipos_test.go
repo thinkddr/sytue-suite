@@ -140,7 +140,7 @@ func TestLasFilasDeEquipoMidenLoDeLaWeb(t *testing.T) {
 	unidad.Glifo = f.Glifo
 	unidad.LadoGlifo, unidad.CajaGlifo, unidad.Meta = LadoGlifoEquipo, CajaGlifoEquipo, "x"
 	unidad.RellenoY, unidad.Filete = RellenoYFilaUnidad, SinFilete
-	casi(t, "la primera unidad de la lista", unidad.AltoFilaPlana(), 60)
+	casi(t, "la última unidad de la lista", unidad.AltoFilaPlana(), 60)
 	casi(t, "la cabecera de una unidad", AltoCabeceraEquipo(), 53)
 }
 

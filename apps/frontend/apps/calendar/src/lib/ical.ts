@@ -4,7 +4,11 @@
  * VCALENDAR de salida. Formato de fechas: UTC basico (yyyymmddThhmmssZ) o DATE
  * para todo el dia. Minimo viable RFC 5545.
  */
-import { instantFromZonedWallClock, zoneOffsetMinutes } from '../components/tz.js';
+import {
+  instantFromZonedWallClock,
+  zonaDeWindows,
+  zoneOffsetMinutes,
+} from '@sytue/api-clients/zonas';
 
 /** Día de la semana de un BYDAY (RFC 5545 3.3.10), sin ordinal. */
 export type Weekday = 'MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU';
@@ -18,7 +22,8 @@ export const WORKWEEK: readonly Weekday[] = ['MO', 'TU', 'WE', 'TH', 'FR'];
 /**
  * Recurrencia iCalendar (RRULE) — subconjunto que expone la UI: FREQ diaria/
  * semanal/mensual/anual, INTERVAL, los días de una semanal (`byday`: «lunes y
- * miércoles», «cada día laborable») y un fin por COUNT o UNTIL (mutuamente
+ * miércoles», «cada día laborable»), la posición de una mensual («el segundo martes»)
+ * y un fin por COUNT o UNTIL (mutuamente
  * excluyentes, como exige el backend Go). `until` es 'yyyy-mm-dd' (valor de
  * <input type=date>).
  */
@@ -27,6 +32,12 @@ export interface Recurrence {
   interval?: number | undefined;
   /** Solo con WEEKLY: los días de la semana en que cae, de lunes a domingo. */
   byday?: Weekday[] | undefined;
+  /**
+   * Solo con MONTHLY: por posición y no por número de día. «2TU» es el segundo martes,
+   * «-1FR» el último viernes (BYDAY con ordinal) y «-1» el último día del mes
+   * (BYMONTHDAY). Sin él, el mismo día del mes que el inicio.
+   */
+  posicion?: string | undefined;
   count?: number | undefined;
   until?: string | undefined;
 }
@@ -38,6 +49,28 @@ export interface Recurrence {
  */
 export function normalizeWeekdays(days: readonly string[]): Weekday[] {
   return WEEKDAYS.filter((d) => days.includes(d));
+}
+
+/** Las posiciones que el formulario ofrece y sabe releer: del 1.º al 4.º y el último. El
+ * 5.º no: hay meses sin él, y quien lo quiere suele querer decir «el último». */
+const POSICION = /^(?:-1|(?:[1-4]|-1)(?:MO|TU|WE|TH|FR|SA|SU))$/;
+
+/**
+ * Las posiciones mensuales en las que cae `d`: el 27 de enero de 2026 es el cuarto
+ * martes y también el último; el 31, el último sábado y el último día. Salen siempre de
+ * la fecha de inicio, así que la primera repetición es el propio evento. Pareja en Fyne:
+ * `calendario.PosicionesMensuales`.
+ */
+export function posicionesMensuales(d: Date): string[] {
+  const dia = d.getDate();
+  const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const semana = WEEKDAYS[(d.getDay() + 6) % 7]!;
+  const n = Math.ceil(dia / 7);
+  return [
+    ...(n <= 4 ? [`${n}${semana}`] : []),
+    ...(dia + 7 > ultimo ? [`-1${semana}`] : []),
+    ...(dia === ultimo ? ['-1'] : []),
+  ];
 }
 
 /** Cómo cuenta un evento en la disponibilidad: ocupado (lo de siempre) o disponible. */
@@ -163,7 +196,8 @@ function escapeText(value: string): string {
 
 /**
  * Genera la linea RRULE (RFC 5545 3.8.5.3) desde una Recurrence. INTERVAL se
- * omite cuando es 1; BYDAY solo acompaña a una semanal; el fin es COUNT o UNTIL
+ * omite cuando es 1; BYDAY acompaña a una semanal (sus días) o a una mensual (su
+ * posición, o BYMONTHDAY=-1 si es el último día); el fin es COUNT o UNTIL
  * (nunca ambos). UNTIL toma el fin del dia elegido en UTC para que ese ultimo dia
  * quede incluido. Mismo orden de partes que `Recurrencia.RRule` en Fyne.
  */
@@ -172,6 +206,9 @@ export function buildRRule(rec: Recurrence): string {
   if (rec.interval && rec.interval > 1) parts.push(`INTERVAL=${rec.interval}`);
   const byday = rec.freq === 'WEEKLY' && rec.byday ? normalizeWeekdays(rec.byday) : [];
   if (byday.length) parts.push(`BYDAY=${byday.join(',')}`);
+  if (rec.freq === 'MONTHLY' && rec.posicion && POSICION.test(rec.posicion)) {
+    parts.push(rec.posicion === '-1' ? 'BYMONTHDAY=-1' : `BYDAY=${rec.posicion}`);
+  }
   if (rec.count && rec.count > 0) {
     parts.push(`COUNT=${rec.count}`);
   } else if (rec.until) {
@@ -183,9 +220,10 @@ export function buildRRule(rec: Recurrence): string {
 /**
  * Extrae la Recurrence de un VEVENT crudo (para reabrir un evento recurrente en
  * el modal). Solo reconoce el subconjunto que produce la UI: DAILY/WEEKLY/MONTHLY/
- * YEARLY y, en una semanal, BYDAY con días sueltos («MO,WE»). Cualquier otra FREQ,
- * otro BY* (BYMONTH, BYMONTHDAY, «2MO»…) devuelve null: el formulario la enseña
- * como «Personalizada» y la conserva tal cual (`rruleCruda`).
+ * YEARLY y, en una semanal, BYDAY con días sueltos («MO,WE») o, en una mensual, una
+ * sola posición («2TU», «-1FR», BYMONTHDAY=-1). Cualquier otra FREQ u otro BY*
+ * (BYMONTH, BYSETPOS, «1MO,3MO»…) devuelve null: el formulario la enseña como
+ * «Personalizada» y la conserva tal cual (`rruleCruda`).
  */
 export function parseRecurrence(ical: string): Recurrence | null {
   const line = ical.match(/^RRULE:(.*)$/m);
@@ -199,16 +237,21 @@ export function parseRecurrence(ical: string): Recurrence | null {
   if (freq !== 'DAILY' && freq !== 'WEEKLY' && freq !== 'MONTHLY' && freq !== 'YEARLY') {
     return null;
   }
-  // De los BY* el formulario solo sabe editar el BYDAY de una semanal sin ordinales;
-  // reescribir cualquier otro lo cambiaría (o lo perdería) al guardar.
-  if ([...map.keys()].some((k) => k.startsWith('BY') && !(k === 'BYDAY' && freq === 'WEEKLY'))) {
-    return null;
-  }
+  // De los BY* el formulario solo sabe editar el BYDAY de una semanal sin ordinales y la
+  // posición de una mensual; reescribir cualquier otro lo cambiaría (o lo perdería).
+  const by = [...map.keys()].filter((k) => k.startsWith('BY'));
   const rec: Recurrence = { freq };
   const interval = Number(map.get('INTERVAL'));
   if (interval > 1) rec.interval = interval;
   const bydayRaw = map.get('BYDAY');
-  if (bydayRaw !== undefined) {
+  if (freq === 'MONTHLY' && by.length === 1) {
+    const posicion = bydayRaw?.toUpperCase() ?? map.get('BYMONTHDAY') ?? '';
+    // «-1» es el último DÍA del mes: solo vale si vino de BYMONTHDAY.
+    if (!POSICION.test(posicion) || (posicion === '-1') !== map.has('BYMONTHDAY')) return null;
+    rec.posicion = posicion;
+  } else if (by.some((k) => k !== 'BYDAY' || freq !== 'WEEKLY')) {
+    return null;
+  } else if (bydayRaw !== undefined) {
     const tokens = bydayRaw.toUpperCase().split(',');
     if (!tokens.every((d) => (WEEKDAYS as readonly string[]).includes(d))) return null;
     // Con INTERVAL > 1 la semana en que empieza cada salto depende de WKST, que el
@@ -488,6 +531,12 @@ function param(params: string, name: string): string | undefined {
   return v || undefined;
 }
 
+/** El TZID de una fecha, con su nombre IANA si es de Windows (un evento de Outlook). */
+function zonaDe(params: string): string | undefined {
+  const tz = param(params, 'TZID');
+  return tz && (zonaDeWindows(tz) ?? tz);
+}
+
 /** Las líneas `NAME;params:valor` de una propiedad, ya desplegadas. */
 function propLines(ical: string, name: string): { params: string; value: string }[] {
   const out: { params: string; value: string }[] = [];
@@ -709,7 +758,7 @@ function claveHora(l: Linea): string {
   if (!m) return `${l.nombre}:${l.texto.replace(/"/g, '').toUpperCase()}`;
   const n = m.slice(1, 7).map(Number) as [number, number, number, number, number, number];
   if (m[7]) return `${l.nombre}:${Date.UTC(n[0], n[1] - 1, n[2], n[3], n[4], n[5])}`;
-  const tz = param(params, 'TZID');
+  const tz = zonaDe(params);
   if (!tz) return `${l.nombre}:F${v}`;
   try {
     return `${l.nombre}:${instantFromZonedWallClock(...n, tz).getTime()}`;
@@ -758,7 +807,7 @@ function desplazarValor(valor: string, tz: string | undefined, delta: number): s
 /** La línea con todos sus valores (lista por comas) desplazados. */
 function desplazarLinea(l: Linea, delta: number): Linea {
   const { params, value } = partes(l.texto);
-  const tz = param(params, 'TZID');
+  const tz = zonaDe(params);
   const valores = value.split(',').map((v) => desplazarValor(v, tz, delta));
   const texto = `${l.texto.match(/^[A-Za-z0-9-]+/)?.[0] ?? l.nombre}${params}:${valores.join(',')}`;
   return texto === l.texto ? l : { fisicas: [texto], texto, nombre: l.nombre };
@@ -768,7 +817,7 @@ function desplazarLinea(l: Linea, delta: number): Linea {
 function instanteLinea(l: Linea | undefined): Instante | null {
   if (!l) return null;
   const { params, value } = partes(l.texto);
-  return instanteDe(value.split(',')[0] ?? '', param(params, 'TZID'));
+  return instanteDe(value.split(',')[0] ?? '', zonaDe(params));
 }
 
 /** Lo que cambia la serie para un invitado (RFC 5545 §3.8.7.4): hora y repetición. */

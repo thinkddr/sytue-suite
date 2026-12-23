@@ -18,6 +18,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"image/color"
 	"math/big"
 	"strings"
 	"testing"
@@ -168,7 +169,7 @@ func TestFirmaInvisibleNoDibujaNada(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if strings.Contains(svg, "Firmado por") {
+	if strings.Contains(seCopia(t, svg), "Firmado por") {
 		t.Error("una firma invisible no debe pintar recuadro")
 	}
 }
@@ -191,7 +192,7 @@ func TestFirmaVisibleSeDibuja(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if !strings.Contains(svg, "Firmado por Ana P") {
+	if !strings.Contains(seCopia(t, svg), "Firmado por Ana P") {
 		t.Errorf("el recuadro de firma no se ve: %s", primerasLineas(svg))
 	}
 }
@@ -302,5 +303,60 @@ func TestSinBloquearNoSeCertifica(t *testing.T) {
 	// puede ser el comportamiento por defecto de un contrato que firman dos.
 	if bytes.Contains(firmado, []byte("/DocMDP")) {
 		t.Error("sin pedirlo, el documento no debería quedar certificado")
+	}
+}
+
+// conAnnotsIndirecto es una página cuyo /Annots es una referencia a la matriz,
+// como lo escriben muchos productores, con un cuadrado azul en (10,10)-(50,50) y
+// un campo de texto «nombre» que vale «Ana».
+func conAnnotsIndirecto(t *testing.T) []byte {
+	t.Helper()
+	return pdfMinimo(t, "<< /Size 10 /Root 1 0 R >>", []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm 8 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Annots 4 0 R >>",
+		"[5 0 R 6 0 R]",
+		"<< /Type /Annot /Subtype /Square /Rect [10 10 50 50] /AP << /N 7 0 R >> >>",
+		"<< /Type /Annot /Subtype /Widget /FT /Tx /T (nombre) /V (Ana) /Rect [100 30 190 70] /P 3 0 R >>",
+		flujoDePrueba("/Type /XObject /Subtype /Form /BBox [0 0 40 40]", "0 0 1 rg 0 0 40 40 re f"),
+		"<< /Fields 9 0 R /DA (/Helv 12 Tf 0 g) >>",
+		"[6 0 R]",
+	})
+}
+
+// Firmar reescribiendo —el camino de un fichero que hubo que reparar— añade la
+// firma a lo que el documento ya tenía. Con /Annots y /Fields por referencia, la
+// página se quedaba solo con la firma y el formulario sin sus campos: el
+// custom-render-demo de PDFBox perdía sus dos anotaciones al firmarlo.
+func TestFirmarReescribiendoConservaAnotacionesYCampos(t *testing.T) {
+	t.Parallel()
+	certPEM, clavePEM := identidadDePrueba(t)
+	firmado, err := FirmarConCertificadoPDF(reabrir(t, conAnnotsIndirecto(t)), OpcionesFirma{CertificadoPEM: certPEM, ClavePEM: clavePEM})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validarFirma(firmado); err != nil {
+		t.Fatalf("la firma no valida: %v", err)
+	}
+	if c := paginaPintada(t, firmado, 0).RGBAAt(30, 70); c != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("la anotación de la página sale %v tras firmar; quería su azul", c)
+	}
+	d := reabrir(t, firmado)
+	p, err := d.Pagina(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if anots, _ := d.resolver(p.dict["Annots"]).(pdfArray); len(anots) != 3 {
+		t.Errorf("/Annots = %v; quería las dos de antes y la firma", anots)
+	}
+	valores := map[string]string{}
+	for _, c := range d.CamposDelFormulario() {
+		valores[c.Nombre] = c.Valor
+	}
+	if valores["nombre"] != "Ana" || len(valores) != 2 {
+		t.Errorf("campos tras firmar = %v; quería «nombre» y la firma", valores)
+	}
+	if da, _ := d.resolver(d.formulario()["DA"]).(pdfString); string(da) != "/Helv 12 Tf 0 g" {
+		t.Errorf("/DA del formulario = %q", da)
 	}
 }

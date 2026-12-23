@@ -9,17 +9,26 @@ import (
 )
 
 func (p *PDF) localTools(ctx context.Context, fields map[string]string, docs ...PDFFichero) (PDFRespuesta, error) {
-	if strings.TrimSpace(fields["op"]) == "imagenes-a-pdf" {
+	switch strings.TrimSpace(fields["op"]) {
+	case "imagenes-a-pdf":
 		return p.localImagesToPDF(ctx, docs...)
+	case "cartera":
+		return p.localPortfolio(ctx, fields, docs...)
 	}
-	return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
+	another := false
+	response, err := p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
 		result, err := localpdf.ApplyToolOperation(doc, fields)
+		another = result.NewDocument
 		response := localPDFResponse(result.ContentType, result.Data)
 		for name, value := range localpdf.ToolOperationHeaders(result) {
 			response.Cabecera.Set(name, value)
 		}
 		return response, err
 	}, docs...)
+	if another {
+		response.Cabecera.Del("X-Sytue-PDFA")
+	}
+	return response, err
 }
 
 func (p *PDF) localImagesToPDF(ctx context.Context, docs ...PDFFichero) (PDFRespuesta, error) {
@@ -40,6 +49,30 @@ func (p *PDF) localImagesToPDF(ctx context.Context, docs ...PDFFichero) (PDFResp
 	if err != nil {
 		failure := localpdf.DescribeOperationError(err)
 		return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+	}
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		clear(out)
+		return PDFRespuesta{}, err
+	}
+	return localPDFResponse("application/pdf", out), nil
+}
+
+// localPortfolio arma una cartera con los ficheros tal cual llegan, de cualquier
+// tipo: es la op=cartera del servicio.
+func (p *PDF) localPortfolio(ctx context.Context, fields map[string]string, docs ...PDFFichero) (PDFRespuesta, error) {
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		return PDFRespuesta{}, err
+	}
+	if err := validateLocalPDFInputs(docs); err != nil {
+		return PDFRespuesta{}, err
+	}
+	files := make([]localpdf.FicheroDeCartera, len(docs))
+	for i, doc := range docs {
+		files[i] = localpdf.FicheroDeCartera{Nombre: doc.Nombre, Datos: doc.Datos}
+	}
+	out, err := localpdf.CarteraDesdeCampos(files, fields)
+	if err != nil {
+		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(err))
 	}
 	if err := p.authorizeLocalPDF(ctx); err != nil {
 		clear(out)

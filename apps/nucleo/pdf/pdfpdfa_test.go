@@ -139,7 +139,7 @@ func TestPDFATextoLibreConservaLaMarca(t *testing.T) {
 	if !strings.Contains(texto, "hola Ωж") || !strings.Contains(texto, "APROBADO") {
 		t.Errorf("el texto de las anotaciones no se lee: %q", texto)
 	}
-	if NuevoEnsambladorPDF().fuenteIncrustada(fuenteDeAnotacion()["SytueAnotF"].(pdfDict)) {
+	if NuevoEnsambladorPDF().fuenteIncrustada(fuenteHelveticaAnot(nil)) {
 		t.Error("la Helvetica del visor no está incrustada")
 	}
 }
@@ -269,5 +269,35 @@ func TestPDFARellenarFormularioConservaLaMarca(t *testing.T) {
 	salida, err := RellenarFormularioPDF(d, map[string]string{"nombre": "Ana Pérez"})
 	if got := releerPDFA(t, salida, err); got != "2b" {
 		t.Errorf("rellenar formulario PDF/A: declara %q, quería 2b", got)
+	}
+}
+
+// El /DefaultRGB y el /DefaultGray que llevan las apariencias que se escriben
+// tienen que ser sRGB: quien los aplica —Poppler a todo, PDFium y este motor a
+// lo que se pinta por `cs` y a las imágenes— ve el mismo color que pidió la
+// anotación. Con solo el punto blanco, la gamma era 1 y la matriz la
+// identidad: el rojo salía magenta en Poppler y el gris al 50 %, a 188.
+//
+// VISTO EN ROJO (2026-12-21) con las definiciones de antes: (255, 0, 128)
+// por el rojo y (188, 188, 187) por el gris.
+func TestDefaultRGBYGrayDeLasAparienciasSonSRGB(t *testing.T) {
+	t.Parallel()
+	recursos := pdfDict{"ColorSpace": pdfDict{"DefaultRGB": calRGBDefecto(), "DefaultGray": calGrayDefecto()}}
+	contenido := "/DeviceRGB cs 0.8 0.2 0.2 sc 0 50 100 50 re f /DeviceGray cs 0.5 sc 0 0 100 50 re f"
+	datos := pdfConCatalogo(t, "", contenido, "/Resources "+string(serializarObjetoPDF(recursos)))
+	d, err := LeerPDF(datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cerca := func(a, b uint8) bool { return a >= b-4 && a <= b+4 }
+	if got := img.RGBAAt(50, 25); !cerca(got.R, 204) || !cerca(got.G, 51) || !cerca(got.B, 51) {
+		t.Errorf("rojo por /DefaultRGB: %v, quería ~(204, 51, 51)", got)
+	}
+	if got := img.RGBAAt(50, 75); !cerca(got.R, 128) || got.R != got.G || got.G != got.B {
+		t.Errorf("gris por /DefaultGray: %v, quería ~128 neutro", got)
 	}
 }

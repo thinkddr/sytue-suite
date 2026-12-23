@@ -62,6 +62,10 @@ type Deslizador struct {
 	// detecta a mano en Tapped y no con fyne.DoubleTappable: con esa interfaz Fyne
 	// retrasa cada clic suelto hasta descartar el segundo, y el pulgar llegaría tarde.
 	AlDobleClic func()
+	// AlSoltar avisa de que se ha dejado de mover: se suelta el arrastre, acaba el clic o
+	// se va el foco. Es el `onPointerUp`/`onBlur` del enderezado de Photos, que retira su
+	// cuadrícula. nil, no avisa.
+	AlSoltar func()
 	// Nativo es el `<input type="range">` SIN estilo de Chromium (el grosor de la cinta
 	// de CertiPDF): carril de 8 con borde de 1 y pulgar de 16, con los colores del
 	// navegador, que cambian con `color-scheme` (ver [RangoNativo]). Sin él, el de la
@@ -122,7 +126,13 @@ func (d *Deslizador) AccessibilityLabel() string {
 func (d *Deslizador) FocusGained() { d.enfocado = true; d.Refresh() }
 
 // FocusLost apaga el aro.
-func (d *Deslizador) FocusLost() { d.enfocado = false; d.Refresh() }
+func (d *Deslizador) FocusLost() { d.enfocado = false; d.Refresh(); d.soltar() }
+
+func (d *Deslizador) soltar() {
+	if d.AlSoltar != nil {
+		d.AlSoltar()
+	}
+}
 
 // TypedRune no hace nada: el deslizador se mueve con las flechas.
 func (d *Deslizador) TypedRune(rune) {}
@@ -168,6 +178,7 @@ func (d *Deslizador) MouseOut() {}
 // Tapped salta al punto pulsado, como hace el navegador al hacer clic en el carril.
 func (d *Deslizador) Tapped(e *fyne.PointEvent) {
 	d.aX(e.Position.X)
+	defer d.soltar()
 	if d.AlDobleClic == nil {
 		return
 	}
@@ -182,9 +193,9 @@ func (d *Deslizador) Tapped(e *fyne.PointEvent) {
 // Dragged arrastra el pulgar.
 func (d *Deslizador) Dragged(e *fyne.DragEvent) { d.aX(e.Position.X) }
 
-// DragEnd no hace nada: el valor ya se fue avisando durante el arrastre, que es lo que
-// hace el `onInput` de la web (y no `onChange`).
-func (d *Deslizador) DragEnd() {}
+// DragEnd no cambia el valor, que ya se fue avisando durante el arrastre: es lo que hace
+// el `onInput` de la web (y no `onChange`).
+func (d *Deslizador) DragEnd() { d.soltar() }
 
 // aX pone el valor que corresponde a una x de la caja. El recorrido útil descuenta el
 // pulgar, porque su CENTRO nunca sale del carril.

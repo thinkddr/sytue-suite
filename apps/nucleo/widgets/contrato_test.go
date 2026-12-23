@@ -128,11 +128,29 @@ func TestContratoComunConLosLectoresNativos(t *testing.T) {
 			if got := SanitizeRoute(c[2]); (got == c[2]) != quiero && c[2] != "" {
 				t.Errorf("ruta «%s»: SanitizeRoute = %q", c[1], got)
 			}
+		case "accion":
+			if len(c) != 5 {
+				t.Fatalf("caso mal formado: %q", c)
+			}
+			quiero := c[4] == "1"
+			it := Item{Title: "x", Ref: c[2], Action: c[3]}
+			e := Entorno{Epoca: "e1", Confirmada: "m1", Marca: "m1"}
+			s := Snapshot{
+				Version: Version, Product: "notes", Active: true, Generation: "e1",
+				UpdatedAt: 1792500000, ExpiresAt: 1792500120, Items: []Item{it},
+			}
+			if got := s.Visible(e, time.Unix(1792500000, 0)); got != quiero {
+				t.Errorf("accion «%s»: el snapshot visible=%v, el contrato dice %s", c[1], got, c[4])
+			}
+			// Al publicar, una acción inválida se cae y la fila sigue.
+			if limpia, ok := SanitizeItem(it); !ok || limpia.Title != "x" || (limpia == it) != quiero {
+				t.Errorf("accion «%s»: SanitizeItem = %+v", c[1], limpia)
+			}
 		default:
 			t.Fatalf("tipo de caso desconocido: %q", c[0])
 		}
 	}
-	if cuenta["visible"] < 15 || cuenta["rancio"] < 4 || cuenta["abrir"] < 4 || cuenta["vigente"] < 10 || cuenta["ruta"] < 20 {
+	if cuenta["visible"] < 15 || cuenta["rancio"] < 4 || cuenta["abrir"] < 4 || cuenta["vigente"] < 10 || cuenta["ruta"] < 20 || cuenta["accion"] < 15 {
 		t.Fatalf("el contrato se ha quedado corto: %v", cuenta)
 	}
 }
@@ -151,16 +169,33 @@ func TestLosLectoresNativosDicenLasMismasConstantes(t *testing.T) {
 			regexp.MustCompile(`static let maxRouteBytes = ` + ruta + `\b`),
 			regexp.MustCompile(`"route"`),
 			regexp.MustCompile(`"app_only"`),
+			regexp.MustCompile(`"ref", "action"`),
+			regexp.MustCompile(`static let maxActions = ` + strconv.Itoa(MaxAcciones) + `\b`),
+			regexp.MustCompile(`static let maxZones = ` + strconv.Itoa(MaxZonas) + `\b`),
+			regexp.MustCompile(`static let maxSurfaces = ` + strconv.Itoa(MaxSuperficies) + `\b`),
+			regexp.MustCompile(regexp.QuoteMeta(`"widgets/` + carpetaAcciones + `"`)),
+			regexp.MustCompile(regexp.QuoteMeta(`"widgets/` + carpetaLienzos + `"`)),
+			regexp.MustCompile(regexp.QuoteMeta(`"` + ficheroManifiesto + `"`)),
+			regexp.MustCompile(regexp.QuoteMeta(`"` + ficheroSuperficies + `"`)),
 		},
 		fuenteJava: {
 			regexp.MustCompile(`public static final long MAX_AGE = ` + maximo + `;`),
 			regexp.MustCompile(`public static final long FRESCO = ` + fresco + `;`),
 			regexp.MustCompile(`public static final long VERSION = ` + version + `;`),
 			regexp.MustCompile(`public static final int MAX_ROUTE_BYTES = ` + ruta + `;`),
+			regexp.MustCompile(`public static final int MAX_ACCIONES = ` + strconv.Itoa(MaxAcciones) + `;`),
+			regexp.MustCompile(`public static final int MAX_ZONAS = ` + strconv.Itoa(MaxZonas) + `;`),
+			regexp.MustCompile(`public static final int MAX_SUPERFICIES = ` + strconv.Itoa(MaxSuperficies) + `;`),
+			regexp.MustCompile(regexp.QuoteMeta(`"widgets/` + carpetaAcciones + `"`)),
+			regexp.MustCompile(regexp.QuoteMeta(`"widgets/` + carpetaLienzos + `"`)),
+			regexp.MustCompile(regexp.QuoteMeta(`"` + ficheroManifiesto + `"`)),
+			regexp.MustCompile(regexp.QuoteMeta(`"` + ficheroSuperficies + `"`)),
 		},
-		fuenteJavaLector: {regexp.MustCompile(`"route"`), regexp.MustCompile(`"app_only"`)},
-		pruebaSwift:      {regexp.MustCompile(regexp.QuoteMeta(filepath.Base(ficheroContrato)))},
-		pruebaJava:       {regexp.MustCompile(regexp.QuoteMeta(filepath.Base(ficheroContrato)))},
+		fuenteJavaLector: {
+			regexp.MustCompile(`"route"`), regexp.MustCompile(`"app_only"`), regexp.MustCompile(`"ref", "action"`),
+		},
+		pruebaSwift: {regexp.MustCompile(regexp.QuoteMeta(filepath.Base(ficheroContrato))), regexp.MustCompile(`"cola\.json"`)},
+		pruebaJava:  {regexp.MustCompile(regexp.QuoteMeta(filepath.Base(ficheroContrato))), regexp.MustCompile(`"cola\.json"`)},
 	}
 	for fichero, rs := range reglas {
 		crudo, err := os.ReadFile(fichero)

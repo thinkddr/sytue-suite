@@ -223,7 +223,7 @@ func (s *SelectorGif) caja(v tema.Variante) fyne.CanvasObject {
 	// Sin fondo propio: se compone el del diálogo, que un relleno transparente con borde
 	// dejaría ver el color del borde por dentro (ver ui.Caja).
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-	return container.New(altoFijo(AltoCajaGif), container.New(enCaja{caja}, append(caja.Objetos(), dentro)...))
+	return container.New(altoFijo(AltoCajaGif), ui.DentroDeCaja(caja, ui.Margen{}, dentro))
 }
 
 // TeselaGif es un GIF de la rejilla: `border-border hover:border-border-strong rounded-md

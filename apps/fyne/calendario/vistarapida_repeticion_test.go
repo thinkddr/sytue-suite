@@ -26,16 +26,17 @@ func TestLaRepeticionSeLlamaComoSuOpcion(t *testing.T) {
 		return Ocurrencia{Event: api.Event{RRule: regla}}
 	}
 	casos := map[string]string{
-		"":                                   "",
-		"FREQ=DAILY;COUNT=5":                 "Diariamente",
-		"RRULE:FREQ=WEEKLY;BYDAY=MO,WE":      "Semanalmente",
-		"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR":   "Cada día laborable (de lunes a viernes)",
-		"FREQ=MONTHLY":                       "Mensualmente",
-		"FREQ=YEARLY;UNTIL=20301231T235959Z": "Anualmente",
-		"FREQ=WEEKLY;INTERVAL=2":             "Se repite con una pauta personalizada",
-		"FREQ=MONTHLY;BYDAY=2MO":             "Se repite con una pauta personalizada",
-		"FREQ=HOURLY":                        "Se repite con una pauta personalizada",
-		"FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR": "Se repite con una pauta personalizada",
+		"":                                            "",
+		"FREQ=DAILY;COUNT=5":                          "Diariamente",
+		"RRULE:FREQ=WEEKLY;BYDAY=MO,WE":               "Semanalmente",
+		"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR":            "Cada día laborable (de lunes a viernes)",
+		"FREQ=MONTHLY":                                "Mensualmente",
+		"FREQ=YEARLY;UNTIL=20301231T235959Z":          "Anualmente",
+		"FREQ=WEEKLY;INTERVAL=2":                      "Cada 2 semanas",
+		"FREQ=MONTHLY;BYDAY=2MO":                      "Mensualmente · 2.º lunes del mes",
+		"FREQ=MONTHLY;BYDAY=2MO,4MO":                  "Se repite con una pauta personalizada",
+		"FREQ=HOURLY":                                 "Se repite con una pauta personalizada",
+		"FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR": "Cada 2 semanas",
 	}
 	for regla, quiero := range casos {
 		if got := p.repeticionDe(con(regla)); got != quiero {

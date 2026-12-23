@@ -205,6 +205,12 @@ type EditorNota struct {
 	// trae texto, como la web: quien aloja el editor la guarda como adjunto y la pone con
 	// InsertarAdjunto. Sin él, pegar sin texto no hace nada.
 	AlPegarImagen func()
+	// AlCopiar lleva un texto al portapapeles y lo confirma con el aviso de esa clave; sin él
+	// (Mail), se copia sin decirlo.
+	AlCopiar func(texto, hecho string)
+	// AlNotaNueva crea una nota con ese HTML y llama a `listo` con su enlace, o no lo llama si
+	// no ha podido (llevarANota). Sin él, «Llevar a una nota nueva» no se ofrece.
+	AlNotaNueva func(html string, listo func(url, rotulo string))
 	// AlCrecer avisa de que el alto ha cambiado, para que quien la contiene recoloque.
 	AlCrecer func()
 	// Tecla y Atajo ven las teclas y las combinaciones ANTES que el editor y devuelven
@@ -216,6 +222,9 @@ type EditorNota struct {
 	// Imagenes da la imagen de un `src` para pintar los `<img>` del cuerpo (ver
 	// `Documento.Imagenes`). Sytue Mail la da con las partes `cid:` de su mensaje.
 	Imagenes func(src string) image.Image
+	// NombreDeImagen es el nombre del fichero de una imagen del texto. Sin él (Mail) pulsar una
+	// imagen no ofrece su tamaño ni su pie (imagen_texto.go).
+	NombreDeImagen func(src string) string
 	// AlMoverCursor avisa, tras cada cambio o movimiento, de dónde está el cursor dentro
 	// de `Zona()`: la Y de arriba de la raya y su alto. Es para quien pone el cuerpo en
 	// un desplazador con tope (el de 28rem de Mail) y tiene que tenerlo a la vista.
@@ -497,6 +506,11 @@ func (e *EditorNota) Orden(orden, valor string) {
 		e.hacer(func() { e.cur = e.doc.PonerTarea(e.cur); e.ancla = e.cur })
 	case "regla":
 		e.hacer(func() { e.cur = e.doc.Regla(e.cur); e.ancla = e.cur })
+	case "caja": // MAYÚSCULAS, minúsculas o Tipo Título (caja.go); la selección se queda
+		if !e.haySeleccion() {
+			return
+		}
+		e.hacer(func() { e.ancla, e.cur = e.doc.CambiarCaja(a, b, valor, e.tr.Locale().Tag()) })
 	case "limpiar":
 		if !e.haySeleccion() {
 			return
@@ -623,7 +637,10 @@ func (e *EditorNota) aplicarEnlace(url, rotulo string) {
 // escribirEnlace pone el enlace con su nombre donde está el cursor, y un espacio duro
 // para seguir escribiendo fuera de él (`escribirEnlace` de RichText.tsx). Es lo que
 // escriben la herramienta de enlaces sin selección y el `[[` (comandos.go).
-func (e *EditorNota) escribirEnlace(url, rotulo string) {
+func (e *EditorNota) escribirEnlace(url, rotulo string) { e.ponerEnlace(url, rotulo, true) }
+
+// ponerEnlace es escribirEnlace con o sin el espacio duro de detrás.
+func (e *EditorNota) ponerEnlace(url, rotulo string, hueco bool) {
 	if rotulo == "" {
 		rotulo = url
 	}
@@ -631,8 +648,32 @@ func (e *EditorNota) escribirEnlace(url, rotulo string) {
 	inicio := e.cur
 	fin := e.doc.Insertar(e.cur, rotulo, estilo)
 	e.doc.Enlazar(inicio, fin, url)
-	e.cur = e.doc.Insertar(fin, "\u00a0", estilo)
+	e.cur = fin
+	if hueco {
+		e.cur = e.doc.Insertar(fin, "\u00a0", estilo)
+	}
 	e.ancla = e.cur
+}
+
+// llevarANota lleva lo seleccionado a una nota nueva y deja su enlace en el sitio (`llevarANota`
+// de RichText.tsx). Si no se crea, o si mientras tanto se ha seguido escribiendo, el texto se
+// queda: perderlo sería peor que tenerlo en las dos notas.
+func (e *EditorNota) llevarANota() {
+	if e.AlNotaNueva == nil || !e.haySeleccion() {
+		return
+	}
+	a, b := e.seleccion()
+	cambios := e.cambios
+	e.AlNotaNueva(e.doc.entre(a, b).ParaGuardar(), func(url, rotulo string) {
+		if e.cambios != cambios || url == "" {
+			return
+		}
+		e.hacer(func() {
+			e.cur = e.doc.Borrar(a, b)
+			// En mitad de una frase ya hay algo detrás: otro espacio saldría doble.
+			e.ponerEnlace(url, rotulo, e.cur.O >= largo(e.bloqueActual()))
+		})
+	})
 }
 
 func (e *EditorNota) bloqueActual() Bloque { return e.bloqueActualDe(e.cur) }
@@ -713,6 +754,20 @@ func (e *EditorNota) PegarConMarkdown(t string) {
 	if d := documentoDePegado(t); d != nil {
 		e.Pegar(d)
 		return
+	}
+	// Unas filas de CSV o de una hoja de cálculo, como tabla; dentro de una celda no, que una
+	// tabla en otra no se puede editar.
+	if !e.bloqueActual().Celda.EnTabla() {
+		if filas := tablaDeTexto(t); filas != nil {
+			e.hacer(func() {
+				if e.haySeleccion() {
+					e.cur = e.doc.Borrar(e.seleccion())
+				}
+				e.cur = e.doc.InsertarTablaDeTexto(e.cur, filas)
+				e.ancla = e.cur
+			})
+			return
+		}
 	}
 	e.PegarTexto(t)
 }
@@ -813,6 +868,10 @@ func (e *EditorNota) tecla(k fyne.KeyName) {
 			e.ancla = e.cur
 		})
 	case fyne.KeyReturn, fyne.KeyEnter:
+		if p, ok := e.imagenElegida(); ok {
+			e.menuImagen(p, e.anclaCursor())
+			return
+		}
 		e.intro()
 	case fyne.KeyTab:
 		switch {

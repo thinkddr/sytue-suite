@@ -105,6 +105,7 @@ func main() {
 	t := textos(l)
 	p := drive.NuevaPantalla(tr, svc, nil, w)
 	p.EnEquipo = enEquipo(a, disco, rem, t, carpeta, l.Idioma())
+	p.Almacen = l.Personal() // las carpetas fijadas en el menú
 	if carpeta != nil {
 		l.AjustesDeLaApp(t("carpetaTitulo"), carpeta.seccion(p, t))
 	}

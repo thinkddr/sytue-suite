@@ -89,6 +89,9 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	p := certipdf.NuevaPantalla(h.traductor.T)
 	p.IA = api.NewIA(h.suite.URL("ai"), resources.HTTP(), nil)
 	p.Idioma = string(h.traductor.Locale())
+	// Dónde se dejó cada documento y cómo se lee, en este equipo: por el identificador del
+	// fichero, nunca por su nombre ni por su carpeta.
+	p.Almacen = h.suite.PorPersona()
 	if ocr, ok := local.Reconocedor.(*api.PDFOCRDelEquipo); ok {
 		p.NotaOCR = func() string { return certipdf.NotaOCRDelEquipo(h.traductor.Locale(), ocr.Donde()) }
 	}

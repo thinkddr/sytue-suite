@@ -105,7 +105,7 @@ test('si no se puede custodiar la clave nueva, la cuenta se queda como estaba', 
 
 test('el almacén privado no se reinicia: su bóveda vive en el almacenamiento secreto', async () => {
   const { instance, calls } = fake({ storage_product: 'drive' } as Partial<MatrixBootstrap>);
-  expect(instance.resetRecovery()).rejects.toEqual(new MatrixSecurityError('unsupported'));
+  await expect(instance.resetRecovery()).rejects.toEqual(new MatrixSecurityError('unsupported'));
   expect(calls).toEqual([]);
 });
 

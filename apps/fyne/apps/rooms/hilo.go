@@ -89,6 +89,8 @@ type PanelHilo struct {
 	EditandoID        string
 	AlGuardarEdicion  func(Mensaje, string)
 	AlCancelarEdicion func()
+	// Extras es el mismo del historial del canal (extrasfila.go).
+	Extras *ExtrasFila
 
 	fondo, filete *canvas.Rectangle
 	cabecera      *CabeceraPanel
@@ -256,8 +258,12 @@ func (p *PanelHilo) alternarTocado(id string) {
 
 // fila crea la fila de un mensaje del hilo con sus acciones.
 func (p *PanelHilo) fila(m Mensaje) *FilaMensaje {
+	seBorra := p.Extras.borrandose(m.ID)
+	if seBorra {
+		m = enEspera(p.T, m)
+	}
 	f := NuevaFilaMensaje(p.T, p.Locale, m, false, p.AlReaccionar)
-	f.EnHilo, f.Cifrado = true, p.Cifrado
+	f.EnHilo, f.Cifrado, f.Extras, f.borrandose = true, p.Cifrado, p.Extras, seBorra
 	f.tocado = m.ID != "" && m.ID == p.tocadoID
 	// La barra desplegada con el dedo estira la fila: se vuelve a repartir la columna.
 	f.AlCambiarAlto = func() {
@@ -266,6 +272,7 @@ func (p *PanelHilo) fila(m Mensaje) *FilaMensaje {
 			s.Refresh()
 		}
 	}
+	f.AlDesplegar = f.AlCambiarAlto
 	f.AlTocar = func() { p.alternarTocado(m.ID) }
 	f.AlEmojis, f.Menu = p.AlEmojis, p.Menu
 	if m.ID != "" && m.ID == p.EditandoID {

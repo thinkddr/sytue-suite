@@ -238,7 +238,7 @@ func nuevoControl(c Campo, valor string, f *Ficha) *Control {
 		a.Propia = &CampoFicha
 		a.PonerTexto(valor)
 		a.AlCambiar(cambio)
-		a.AlAtajo = f.atajoGuardar
+		a.AlAtajo = f.atajo
 		k.area, k.obj, k.alto = a, a, a.MinSize().Height
 	case api.ERPSeleccion:
 		opciones := make([]string, 1, 1+len(c.Opciones))
@@ -290,7 +290,7 @@ func nuevoControl(c Campo, valor string, f *Ficha) *Control {
 		}
 		e.PonerTexto(valor)
 		e.AlCambiar(cambio)
-		e.AlAtajo = f.atajoGuardar
+		e.AlAtajo = f.atajo
 		k.entrada, k.obj, k.alto = e, e, CampoFicha.Alto()
 	}
 	return k
@@ -306,6 +306,7 @@ var (
 	// CampoBuscadorLista es el buscador de la lista: `bg-surface px-3 py-1.5`, 28,25.
 	CampoBuscadorLista = ui.CampoPropio{
 		MargenX: tema.Espacio(3), MargenY: tema.Espacio(1.5), Texto: tema.TextoSM, Borde: "border", Relleno: "surface",
+		Tactil: true, // con el dedo, 44 como «Descargar» y «Nuevo» a su lado
 	}
 	// CampoLote es el `<select>` de «Cambiar estado» de la barra de lote: `bg-surface
 	// rounded px-2 py-1 text-xs` y sin borde (el color del borde es el del fondo).

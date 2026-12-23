@@ -149,3 +149,68 @@ func copiarLineasVenta(ctx context.Context, tx pgx.Tx, cat *catalogo.Catalogo, o
 	}
 	return domain.Desglose(fiscales), nil
 }
+
+// Rectificar crea el BORRADOR que rectifica una factura emitida, con sus líneas en
+// negativo, en una transacción. No lo confirma, ni lo asienta, ni lo manda a VERI*FACTU:
+// eso lo hace después quien lo revisa, como con cualquier otro borrador.
+func (s *Store) Rectificar(ctx context.Context, cat *catalogo.Catalogo, id, fecha, por string) (Registro, error) {
+	var out Registro
+	m, ok := cat.Modelo("factura_venta")
+	lm, okl := cat.Modelo("linea_factura")
+	if !ok || !okl {
+		return out, ErrNoEncontrado
+	}
+	err := s.escritura(ctx, func(tx pgx.Tx) error {
+		var orig Registro
+		if err := escanearRegistro(tx.QueryRow(ctx, `
+			SELECT id::text, model, ref, etiqueta, estado, data, created_at, updated_at FROM records
+			 WHERE tenant = current_setting('app.tenant', true) AND id = $1::uuid AND model = $2 AND deleted_at IS NULL`,
+			id, m.Clave), &orig); err != nil {
+			return err
+		}
+		data, err := domain.DatosRectificativa(orig.Estado, orig.Data, orig.ID, fecha)
+		if err != nil {
+			return err
+		}
+		if out, err = insertarComprobado(ctx, tx, m, data, por); err != nil {
+			return err
+		}
+		filas, err := tx.Query(ctx, `
+			SELECT data FROM records
+			 WHERE tenant = current_setting('app.tenant', true) AND model = $1
+			   AND data @> jsonb_build_object('factura', $2::text) AND deleted_at IS NULL
+			 ORDER BY created_at, id`, lm.Clave, orig.ID)
+		if err != nil {
+			return err
+		}
+		lineas, err := pgx.CollectRows(filas, pgx.RowTo[map[string]any])
+		if err != nil {
+			return err
+		}
+		for _, l := range lineas {
+			negada, err := domain.LineaRectificativa(l, out.ID)
+			if err != nil {
+				return err
+			}
+			if _, err := insertarComprobado(ctx, tx, lm, negada, por); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return out, traducirError(err)
+}
+
+// insertarComprobado pasa unos datos armados aquí por la misma validación que los que
+// llegan de fuera, y los inserta.
+func insertarComprobado(ctx context.Context, tx pgx.Tx, m *catalogo.Modelo, data map[string]any, por string) (Registro, error) {
+	crudo, err := json.Marshal(data)
+	if err != nil {
+		return Registro{}, err
+	}
+	validado, etiqueta, err := domain.Validar(m, crudo)
+	if err != nil {
+		return Registro{}, fmt.Errorf("%w: %w", domain.ErrDatos, err)
+	}
+	return insertarNuevo(ctx, tx, Nuevo{Modelo: m, Data: validado, Etiqueta: etiqueta}, nil, por)
+}

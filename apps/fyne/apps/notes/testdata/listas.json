@@ -1,0 +1,37 @@
+[
+  {
+    "nombre": "A-Z en una lista, cada uno con su sublista",
+    "html": "<ul><li>pera</li><li>Ábaco<ul><li>z</li><li>b</li></ul></li><li>manzana</li></ul>",
+    "bloque": 0,
+    "accion": "az",
+    "quiere": "<ul><li>Ábaco<ul><li>z</li><li>b</li></ul></li><li>manzana</li><li>pera</li></ul>"
+  },
+  {
+    "nombre": "los números de dentro cuentan como números",
+    "html": "<ol><li>caja 10</li><li>caja 9</li></ol>",
+    "bloque": 0,
+    "accion": "az",
+    "quiere": "<ol><li>caja 9</li><li>caja 10</li></ol>"
+  },
+  {
+    "nombre": "A-Z en unas tareas, con lo de alrededor en su sitio",
+    "html": "<p>Compra</p><div class=\"task-row\"><input type=\"checkbox\"> <span>pan</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span>ajo</span></div><p>Fin</p>",
+    "bloque": 1,
+    "accion": "az",
+    "quiere": "<p>Compra</p><div class=\"task-row\"><input type=\"checkbox\" checked> <span>ajo</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>pan</span></div><p>Fin</p>"
+  },
+  {
+    "nombre": "las hechas al final, sin desordenar el resto",
+    "html": "<div class=\"task-row\"><input type=\"checkbox\" checked> <span>a</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>c</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span>b</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>a2</span></div>",
+    "bloque": 2,
+    "accion": "hechas",
+    "quiere": "<div class=\"task-row\"><input type=\"checkbox\"> <span>c</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>a2</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span>a</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span>b</span></div>"
+  },
+  {
+    "nombre": "desmarcar todas",
+    "html": "<div class=\"task-row\"><input type=\"checkbox\" checked> <span>a</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>b</span></div><div class=\"task-row\"><input type=\"checkbox\" checked> <span>c</span></div>",
+    "bloque": 0,
+    "accion": "desmarcar",
+    "quiere": "<div class=\"task-row\"><input type=\"checkbox\"> <span>a</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>b</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>c</span></div>"
+  }
+]

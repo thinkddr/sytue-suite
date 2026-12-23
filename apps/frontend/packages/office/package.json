@@ -13,7 +13,7 @@
     "./vistas/*": "./src/vistas/*"
   },
   "scripts": {
-    "test": "bun test",
+    "test": "bun test --parallel=2",
     "typecheck": "bun ../../scripts/typecheck-astro.mjs"
   },
   "dependencies": {

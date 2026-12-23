@@ -372,7 +372,9 @@ func (b *Barra) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.refCaja.CornerRadius = tema.RadioSM
 	r.refCaja.StrokeWidth = tema.Borde
-	r.refCaja.StrokeColor = tema.Color("border", v)
+	// El cuadro de nombres es `border-border bg-bg-subtle`: su borde se ve sobre su propio
+	// fondo, `bg-subtle`, y no sobre el `surface` de la barra.
+	r.refCaja.StrokeColor = ui.BordeSobre("border", "bg-subtle", v)
 	r.fx.FontSource = tema.Cursiva
 	r.campo.CornerRadius = tema.RadioSM // `rounded-sm`
 	r.recorte = nuevoRecorte(nil)
@@ -584,7 +586,7 @@ func (r *barraRenderer) Refresh() {
 	r.aroNombre.Pintar(v)
 	r.aroNombre.Ver(r.b.nombreEnfocado)
 	r.refCaja.FillColor = tema.Color("bg-subtle", v)
-	r.refCaja.StrokeColor = tema.Color("border", v)
+	r.refCaja.StrokeColor = ui.BordeSobre("border", "bg-subtle", v)
 	r.fx.Color = tema.Color("text-subtle", v)
 	r.campo.FillColor = tema.Color("surface", v)
 	r.aro.Pintar(v)

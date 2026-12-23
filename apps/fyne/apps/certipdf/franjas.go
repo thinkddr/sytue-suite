@@ -205,6 +205,20 @@ func (p *Pantalla) franjaAviso() fyne.CanvasObject {
 				p.AlAbrirRuta(ruta)
 			}
 		}))
+		if p.dudosas.en == ruta {
+			acciones = append(acciones, accionDeFranja(p.t("pdf.ocr.review")+" ("+p.dudosas.cuantas+")", tinta, true, func() {
+				if p.AlAbrirRuta != nil {
+					p.repasarEn = ruta
+					p.AlAbrirRuta(ruta)
+				}
+			}))
+		}
+	}
+	if p.sinComentarios && p.puestoOculto && p.Error == "" {
+		acciones = append(acciones, accionDeFranja(p.t("comments.show"), tinta, true, func() { p.verComentarios(true) }))
+	}
+	if p.ofreceDeshacer() {
+		acciones = append(acciones, accionDeFranja(p.t("action.undo"), tinta, true, p.deshacer))
 	}
 	acciones = append(acciones, accionDeFranja(p.t("pdf.dismiss"), tinta, false, func() {
 		p.Error, p.Aviso, p.Copia = "", "", ""

@@ -138,7 +138,7 @@ func (m *maquetadorXFA) controlDe(t *nodoXML) (string, *nodoXML) {
 func (m *maquetadorXFA) nuevoCampo(n *nodoFormaXFA) *campoMaqXFA {
 	t := n.t
 	c := &campoMaqXFA{m: m, n: n, elegida: -1}
-	c.letra = letraDe(m.prop(t, "font"), letraPorDefecto)
+	c.letra = letraDe(m.prop(t, "font"), m.letraBase())
 	c.para = paraDe(m.prop(t, "para"))
 	c.mg = margenDe(t)
 	c.tipo, c.ui = m.controlDe(t)
@@ -311,12 +311,12 @@ func (m *maquetadorXFA) cajaCampo(n *nodoFormaXFA, fw, fh float64) cajaXFA {
 	h := d.alto(natH + c.mg.arr + c.mg.abj)
 
 	var l lapizXFA
-	if b, ok := bordeDe(m.prop(n.t, "border")); ok {
+	if b, ok := m.bordeDe(m.prop(n.t, "border")); ok {
 		b.dibujar(&l, 0, 0, w, h)
 	}
 	rot, ctl := c.regiones(w, h, res)
 	if c.tipo != "checkButton" {
-		if b, ok := bordeDe(m.prop(c.ui, "border")); ok {
+		if b, ok := m.bordeDe(m.prop(c.ui, "border")); ok {
 			b.dibujar(&l, ctl.x, ctl.y, ctl.w, ctl.h)
 		}
 	}
@@ -417,9 +417,9 @@ func (c *campoMaqXFA) dibujarCasilla(l *lapizXFA, ctl rectXFA) {
 		y += in.h - s
 	}
 	redonda := c.ui.attr("shape") == "round"
-	b, ok := bordeDe(c.m.prop(c.ui, "border"))
+	b, ok := c.m.bordeDe(c.m.prop(c.ui, "border"))
 	if c.m.prop(c.ui, "border") == nil {
-		b, ok = bordeDe(&nodoXML{nombre: "border"})
+		b, ok = c.m.bordeDe(&nodoXML{nombre: "border"})
 	}
 	if ok {
 		if redonda {
@@ -444,9 +444,10 @@ func (c *campoMaqXFA) dibujarCasilla(l *lapizXFA, ctl rectXFA) {
 // circulo es el borde de un botón de opción: fondo y primer lado.
 func (b bordeXFA) circulo(l *lapizXFA, cx, cy, r float64) {
 	if b.hayFondo {
-		l.relleno(b.relleno)
-		l.arco(cx, cy, r, r, 0, 360, false)
-		l.op("h f")
+		b.fondo.pintar(l, func() {
+			l.arco(cx, cy, r, r, 0, 360, false)
+			l.op("h")
+		}, cx-r, cy-r, 2*r, 2*r)
 	}
 	lado := b.lados[0]
 	if lado.visible && lado.grosor > 0 {
@@ -541,7 +542,7 @@ func (m *maquetadorXFA) cajaDibujo(n *nodoFormaXFA, fw, fh float64) cajaXFA {
 			switch fig := m.res(hs[0]); fig.local() {
 			case "rectangle", "line", "arc", "image":
 				w, h := d.ancho(mg.izq+mg.der), d.alto(mg.arr+mg.abj)
-				if b, ok := bordeDe(m.prop(t, "border")); ok {
+				if b, ok := m.bordeDe(m.prop(t, "border")); ok {
 					b.dibujar(&l, 0, 0, w, h)
 				}
 				m.figura(&l, fig, rectXFA{0, 0, w, h}.menos(mg))
@@ -549,7 +550,7 @@ func (m *maquetadorXFA) cajaDibujo(n *nodoFormaXFA, fw, fh float64) cajaXFA {
 			}
 		}
 	}
-	letra := letraDe(m.prop(t, "font"), letraPorDefecto)
+	letra := letraDe(m.prop(t, "font"), m.letraBase())
 	para := paraDe(m.prop(t, "para"))
 	extraW := mg.izq + mg.der + para.izq + para.der
 	extraH := mg.arr + mg.abj + para.arr + para.abj
@@ -559,7 +560,7 @@ func (m *maquetadorXFA) cajaDibujo(n *nodoFormaXFA, fw, fh float64) cajaXFA {
 	}
 	b := partirXFA(m.parrafosDeValor(v, letra, para.hAlign), limite-extraW, para.interlineado)
 	w, h := d.ancho(b.ancho+extraW), d.alto(b.alto+extraH)
-	if bd, ok := bordeDe(m.prop(t, "border")); ok {
+	if bd, ok := m.bordeDe(m.prop(t, "border")); ok {
 		bd.dibujar(&l, 0, 0, w, h)
 	}
 	b.dibujar(m, &l, mg.izq+para.izq, mg.arr+para.arr, w-extraW, h-extraH, para.vAlign)
@@ -570,7 +571,7 @@ func (m *maquetadorXFA) cajaDibujo(n *nodoFormaXFA, fw, fh float64) cajaXFA {
 func (m *maquetadorXFA) figura(l *lapizXFA, fig *nodoXML, in rectXFA) {
 	switch fig.local() {
 	case "rectangle":
-		if b, ok := bordeDe(fig); ok {
+		if b, ok := m.bordeDe(fig); ok {
 			b.dibujar(l, in.x, in.y, in.w, in.h)
 		}
 	case "line":
@@ -588,17 +589,30 @@ func (m *maquetadorXFA) figura(l *lapizXFA, fig *nodoXML, in rectXFA) {
 		l.linea(in.x+in.w, y1)
 		l.op("S")
 	case "arc":
-		arcoXFA(l, fig, in)
+		m.arcoXFA(l, fig, in)
 	case "image":
 		aspecto := fig.attr("aspect")
 		if aspecto == "" {
 			aspecto = "fit"
 		}
+		if strings.TrimSpace(fig.contenido()) == "" && fig.attr("href") != "" {
+			m.imagenCrudaEn(l, m.porHrefSeguro(fig.attr("href")), aspecto, in)
+			return
+		}
 		m.imagenEn(l, fig.contenido(), aspecto, in)
 	}
 }
 
-func arcoXFA(l *lapizXFA, fig *nodoXML, in rectXFA) {
+// porHrefSeguro es el fichero de una imagen que la plantilla pide por `href`, o
+// nada si el documento no la guarda.
+func (m *maquetadorXFA) porHrefSeguro(href string) []byte {
+	if m.porHref == nil {
+		return nil
+	}
+	return m.porHref(href)
+}
+
+func (m *maquetadorXFA) arcoXFA(l *lapizXFA, fig *nodoXML, in rectXFA) {
 	angulo := func(nombre string, def float64) float64 {
 		v, err := strconv.ParseFloat(strings.TrimSpace(fig.attr(nombre)), 64)
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
@@ -614,10 +628,11 @@ func arcoXFA(l *lapizXFA, fig *nodoXML, in rectXFA) {
 		ry = rx
 	}
 	completo := math.Abs(barrido) >= 360
-	if f := fig.primero("fill"); f != nil && f.attr("presence") != "hidden" && f.attr("presence") != "invisible" {
-		l.relleno(colorXFA(f, [3]float64{1, 1, 1}))
-		l.arco(cx, cy, rx, ry, inicio, barrido, !completo)
-		l.op("h f")
+	if f, ok := m.rellenoDe(fig.primero("fill")); ok {
+		f.pintar(l, func() {
+			l.arco(cx, cy, rx, ry, inicio, barrido, !completo)
+			l.op("h")
+		}, cx-rx, cy-ry, 2*rx, 2*ry)
 	}
 	lado := ladoDe(fig.primero("edge"))
 	if lado.visible && lado.grosor > 0 {
@@ -635,7 +650,12 @@ func arcoXFA(l *lapizXFA, fig *nodoXML, in rectXFA) {
 
 // imagenEn pinta una imagen en base64 dentro de `in` según su `aspect`.
 func (m *maquetadorXFA) imagenEn(l *lapizXFA, datos, aspecto string, in rectXFA) {
-	nombre, iw, ih, ok := m.imagen(datos)
+	m.imagenCrudaEn(l, base64XFA(datos), aspecto, in)
+}
+
+// imagenCrudaEn pinta el fichero de una imagen dentro de `in` según su `aspect`.
+func (m *maquetadorXFA) imagenCrudaEn(l *lapizXFA, crudo []byte, aspecto string, in rectXFA) {
+	nombre, iw, ih, ok := m.imagen(crudo)
 	if !ok {
 		return
 	}
@@ -664,10 +684,9 @@ func (m *maquetadorXFA) imagenEn(l *lapizXFA, datos, aspecto string, in rectXFA)
 	l.op("Q")
 }
 
-// imagen decodifica una imagen en base64 y la guarda para las páginas. Se mira
-// su tamaño ANTES de decodificarla: una cabecera que promete cien mil por cien
-// mil píxeles no llega a pedir la memoria.
-func (m *maquetadorXFA) imagen(datos string) (string, int, int, bool) {
+// base64XFA decodifica una imagen en base64, con o sin relleno y con los saltos
+// de línea que trae la plantilla. Nil si no es base64.
+func base64XFA(datos string) []byte {
 	limpio := strings.Map(func(r rune) rune {
 		switch r {
 		case ' ', '\n', '\r', '\t':
@@ -676,13 +695,23 @@ func (m *maquetadorXFA) imagen(datos string) (string, int, int, bool) {
 		return r
 	}, datos)
 	if limpio == "" {
-		return "", 0, 0, false
+		return nil
 	}
 	crudo, err := base64.StdEncoding.DecodeString(limpio)
 	if err != nil {
 		if crudo, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(limpio, "=")); err != nil {
-			return "", 0, 0, false
+			return nil
 		}
+	}
+	return crudo
+}
+
+// imagen decodifica el fichero de una imagen y la guarda para las páginas. Se
+// mira su tamaño ANTES de decodificarla: una cabecera que promete cien mil por
+// cien mil píxeles no llega a pedir la memoria.
+func (m *maquetadorXFA) imagen(crudo []byte) (string, int, int, bool) {
+	if len(crudo) == 0 {
+		return "", 0, 0, false
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(crudo))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxLadoImagenXFA || cfg.Height > maxLadoImagenXFA ||

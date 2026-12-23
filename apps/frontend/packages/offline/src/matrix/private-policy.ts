@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { MatrixSecurityError, isMatrixDeviceId } from './types.js';
 import type { DeviceVerificationStatus } from 'matrix-js-sdk/lib/crypto-api';
+import { MatrixScheduler } from 'matrix-js-sdk/lib/scheduler';
 
 type Fetch = typeof globalThis.fetch;
 
@@ -17,6 +18,23 @@ export function matrixLifetimeFetch(lifetime?: AbortSignal, send: Fetch = global
   return new Proxy(send, {
     apply: (_target, _receiver, args) => dispatch(...(args as Parameters<Fetch>)),
   });
+}
+
+/**
+ * Planificador de envíos del cliente: el de matrix-js-sdk, con los reintentos que
+ * tenía hasta 45.0 (límites de tasa y errores 5xx, nunca un fallo de `fetchFn`).
+ *
+ * Desde 45.3 el SDK reintenta por defecto los errores de conexión, cuatro veces y
+ * con espera creciente (unos 30 s), y envuelve en `ConnectionError` todo lo que
+ * lanza `fetchFn` sin conservar el error original. Un rechazo de
+ * `privateDeviceFetch` (MatrixSecurityError) pasaba a ser un corte de red: se
+ * reintentaba medio minuto bloqueando la cola de mensajes de la sala en vez de
+ * fallar en el acto. Así la app conserva el comportamiento con el que se validó.
+ */
+export function matrixScheduler(): MatrixScheduler {
+  return new MatrixScheduler((event, attempts, err) =>
+    MatrixScheduler.RETRY_BACKOFF_RATELIMIT(event, attempts, err),
+  );
 }
 
 const WITHHELD = 'm.room_key.withheld';

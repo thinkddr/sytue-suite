@@ -24,6 +24,7 @@ import type {
   CellStyle,
   ChartLegend,
   ChartSpec,
+  ChartTrend,
   CondIconSet,
   CondKind,
   CondOp,
@@ -39,8 +40,9 @@ import type {
   WorkbookProtection,
 } from '../types';
 import { formatWithMask } from './numfmt-mask';
+import { esPeriodo, tramoDePeriodo } from './periodos';
 import { MAX_COLS } from './rejilla';
-import type { DocsKey, DocsT } from '../../i18n';
+import { editorT, type DocsKey, type DocsT } from '../../i18n';
 
 /* ---------- HTML de celda (formato en línea: alineación → negrita → cursiva) ----------
  * Envoltorios canónicos que escribe/lee el lienzo; parseCell/renderCellHtml son
@@ -136,12 +138,13 @@ export function isFormula(html: string): boolean {
 /**
  * Desplaza dc columnas y dr filas el HTML de una celda: si es fórmula, ajusta
  * sus referencias relativas (shiftRefs) conservando negrita/cursiva/alineación;
- * si es literal, lo devuelve tal cual. Lo comparten el autorelleno y el pegado.
+ * si es literal, lo devuelve tal cual. Lo comparten el autorelleno, el pegado y las filas
+ * que cambian de sitio (`hoja`: ver shiftRefs).
  */
-export function shiftCellHtml(html: string, dc: number, dr: number): string {
+export function shiftCellHtml(html: string, dc: number, dr: number, hoja?: string): string {
   if (html === '' || !isFormula(html)) return html;
   const p = parseCell(html);
-  p.inner = escapeHtml(shiftRefs(rawText(html), dc, dr));
+  p.inner = escapeHtml(shiftRefs(rawText(html), dc, dr, hoja));
   return renderCellHtml(p);
 }
 
@@ -449,6 +452,9 @@ const COND_KINDS: readonly CondKind[] = [
   'dataBar',
   'colorScale',
   'iconSet',
+  'above',
+  'below',
+  'date',
 ];
 const ICON_SETS: readonly CondIconSet[] = ['arrows', 'traffic', 'symbols'];
 
@@ -498,8 +504,16 @@ export function sanitizeCondRule(raw: unknown): CondRule | null {
       return withFill();
     }
     case 'dup':
-    case 'unique': {
+    case 'unique':
+    case 'above':
+    case 'below': {
       out.kind = kind;
+      return withFill();
+    }
+    case 'date': {
+      if (!esPeriodo(r.value)) return null;
+      out.kind = 'date';
+      out.value = r.value;
       return withFill();
     }
     case 'dataBar': {
@@ -542,6 +556,12 @@ export function condRuleLabel(r: CondRule, t: DocsT): string {
       return t(r.percent ? 'sheet.condLabel.bottomPercent' : 'sheet.condLabel.bottom', {
         n: r.rank ?? 0,
       });
+    case 'above':
+      return t('sheet.cond.above');
+    case 'below':
+      return t('sheet.cond.below');
+    case 'date':
+      return esPeriodo(r.value) ? t(`sheet.period.${r.value}`) : t('sheet.cond.date');
     case 'dup':
       return t('sheet.cond.dup');
     case 'unique':
@@ -587,9 +607,12 @@ export interface CellDecor {
   bar?: CellDataBar;
   /** Icono principal: `${set}:${level}` (iconSet), level 0=bajo 1=medio 2=alto. */
   icon?: string;
+  /** Señal de una regla de media o de fecha: el color no puede ser lo único que lo diga. */
+  mark?: 'above' | 'below' | 'date';
 }
 
-const A1 = (c: number, r: number): string => `${numToCol(c)}${r + 1}`;
+/** «B2» de una celda por sus índices (0 = A, 0 = fila 1). */
+export const A1 = (c: number, r: number): string => `${numToCol(c)}${r + 1}`;
 
 /** «B2» (o «$b$2») → ref A1 normalizada de UNA celda; null si es rango o no parsea. */
 export const singleCellRef = (ref: string): string | null => {
@@ -676,12 +699,14 @@ export function colorScaleAt(scale: readonly string[], t: number): string {
  * sus reglas, en ORDEN DE PRIORIDAD (la primera que produce cada canal gana:
  * relleno, barra e icono son independientes). Puro: recibe `get` (valor
  * calculado de una celda) y `evalFormula` (evalúa una regla de fórmula en una
- * celda concreta; lo inyecta el lienzo con una celda de apoyo del motor).
+ * celda concreta; lo inyecta el lienzo con una celda de apoyo del motor). `hoy` es el
+ * número de serie de hoy, para las reglas por fechas.
  */
 export function buildCondDecor(
   rules: readonly CondRule[],
   get: (c: number, r: number) => CellValue,
   evalFormula: (formula: string, dc: number, dr: number) => boolean,
+  hoy = 0,
 ): Map<string, CellDecor> {
   const map = new Map<string, CellDecor>();
   const decorAt = (ref: string): CellDecor => {
@@ -703,6 +728,9 @@ export function buildCondDecor(
     if (rule.textColor) {
       const d = decorAt(A1(c, r));
       if (d.textColor === undefined) d.textColor = rule.textColor;
+    }
+    if (rule.kind === 'above' || rule.kind === 'below' || rule.kind === 'date') {
+      decorAt(A1(c, r)).mark ??= rule.kind;
     }
   };
 
@@ -738,6 +766,26 @@ export function buildCondDecor(
           if (n !== null && (kind === 'top' ? n >= threshold : n <= threshold)) {
             paint(c, r, rule);
           }
+        }
+      }
+    } else if ((kind === 'above' || kind === 'below') && paints) {
+      const nums = rectNumbers(rect, get);
+      if (nums.length === 0) continue;
+      const media = nums.reduce((s, n) => s + n, 0) / nums.length;
+      for (let r = rect.r1; r <= rect.r2; r++) {
+        for (let c = rect.c1; c <= rect.c2; c++) {
+          const n = numAt(get, c, r);
+          if (n !== null && (kind === 'above' ? n > media : n < media)) paint(c, r, rule);
+        }
+      }
+    } else if (kind === 'date' && paints && esPeriodo(rule.value)) {
+      const [desde, hasta] = tramoDePeriodo(rule.value, hoy);
+      for (let r = rect.r1; r <= rect.r2; r++) {
+        for (let c = rect.c1; c <= rect.c2; c++) {
+          // Una fecha tecleada («15/03/2026») se queda en texto: también es una fecha.
+          const v = get(c, r);
+          const n = typeof v === 'string' ? parseEsDate(v) : numAt(get, c, r);
+          if (n !== null && Math.floor(n) >= desde && Math.floor(n) <= hasta) paint(c, r, rule);
         }
       }
     } else if ((kind === 'dup' || kind === 'unique') && paints) {
@@ -869,6 +917,32 @@ export function iconSetSvg(icon: string): string {
   )}</svg>`;
 }
 
+const MARCAS_COND = {
+  above: 'M6 2.5 10 9H2Z',
+  below: 'M2 3h8L6 9.5Z',
+  date: 'M2.5 3h7v6.5h-7Z M4 1.5V4 M8 1.5V4 M2.5 5h7',
+} as const;
+
+/** La señal de una regla de media o de fecha, con su nombre para quien no la ve. En trazo, y
+ *  del color de la letra: así se distingue también sin ver el relleno. */
+export function marcaSvg(mark: keyof typeof MARCAS_COND, rotulo: string): string {
+  return `<svg viewBox="0 0 12 12" width="12" height="12" style="display:inline-block;vertical-align:-1px;margin-right:3px" role="img" aria-label="${escapeHtml(rotulo)}"><path d="${MARCAS_COND[mark]}" fill="none" stroke="currentColor" stroke-width="1.25"/></svg>`;
+}
+
+/** La casilla de una celda: el cuadro y, si está marcada, el tic. */
+export function casillaSvg(marcada: boolean, rotulo: string): string {
+  const tic = marcada
+    ? '<path d="M4 8.2 7 11l5.2-6.2" fill="none" stroke="currentColor" stroke-width="1.75"/>'
+    : '';
+  return `<svg data-casilla="" viewBox="0 0 16 16" width="16" height="16" style="display:block;margin:0 auto;height:100%" role="img" aria-label="${escapeHtml(rotulo)}"><rect x="2" y="2" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.25"/>${tic}</svg>`;
+}
+
+/** Centra en la celda su contenido girado: gira el texto y no la celda, así que los bordes y
+ *  el fondo no se mueven. */
+export function textoGirado(html: string, grados: number): string {
+  return `<span style="position:absolute;left:50%;top:50%;white-space:nowrap;transform:translate(-50%,-50%) rotate(${-grados}deg)">${html}</span>`;
+}
+
 /* ---------- Validación de datos (pestaña Datos): lista/número/fecha/longitud/fórmula ---------- */
 
 /** Criterios ofrecidos por el diálogo (value = tipo, label = es-ES). */
@@ -878,6 +952,7 @@ export const DATA_VALIDATION_TYPES: { value: DataValidationType; labelKey: DocsK
   { value: 'date', labelKey: 'valid.kind.date' },
   { value: 'textLength', labelKey: 'valid.kind.textLength' },
   { value: 'formula', labelKey: 'cond.formula' },
+  { value: 'checkbox', labelKey: 'sheet.checkbox' },
 ];
 
 /** Operadores de comparación (number/date/textLength) para el diálogo. */
@@ -898,6 +973,7 @@ const DV_TYPE_SET: readonly DataValidationType[] = [
   'date',
   'textLength',
   'formula',
+  'checkbox',
 ];
 const DV_OP_SET: readonly DataValidationOp[] = [
   'between',
@@ -949,14 +1025,23 @@ export function sanitizeDataValidation(raw: unknown): DataValidation | null {
   if (typeof d.error === 'string' && d.error.trim() !== '')
     out.error = d.error.trim().slice(0, 200);
   if (d.strict === true) out.strict = true;
+  // Los topes son los de Excel: con más, el .xlsx no se podría escribir entero.
+  if (typeof d.promptTitle === 'string' && d.promptTitle.trim() !== '')
+    out.promptTitle = d.promptTitle.trim().slice(0, 32);
+  if (typeof d.prompt === 'string' && d.prompt.trim() !== '')
+    out.prompt = d.prompt.trim().slice(0, 255);
 
+  if (type === 'checkbox') return out;
   if (type === 'list') {
-    if (!Array.isArray(d.values)) return null;
+    const origen = typeof d.formula === 'string' ? d.formula.trim() : '';
     const values = parseValidationValues(
-      d.values.filter((v): v is string => typeof v === 'string').join('\n'),
+      (Array.isArray(d.values) ? d.values : [])
+        .filter((v): v is string => typeof v === 'string')
+        .join('\n'),
     );
-    if (values.length === 0) return null;
-    out.values = values;
+    if (values.length === 0 && origen === '') return null;
+    if (values.length > 0) out.values = values;
+    if (origen !== '') out.formula = origen.startsWith('=') ? origen : `=${origen}`;
     return out;
   }
   if (type === 'formula') {
@@ -1007,10 +1092,11 @@ export function validationAt(
 }
 
 /** ¿El texto es un valor de la LISTA permitida? La celda vacía SIEMPRE se admite
- *  (borrar). ponytail: cotejo exacto y sensible a mayúsculas; normalizar si se pide. */
+ *  (borrar), y una lista cuyo rango no se ha podido leer no rechaza nada.
+ *  ponytail: cotejo exacto y sensible a mayúsculas; normalizar si se pide. */
 export function isAllowedValue(v: DataValidation, text: string): boolean {
   const t = text.trim();
-  return t === '' || (v.values ?? []).includes(t);
+  return t === '' || !v.values || v.values.includes(t);
 }
 
 /** Compara x con los operandos de la validación según su `op`. Un operando
@@ -1077,6 +1163,8 @@ export function validateValue(
     }
     case 'textLength':
       return compareValidationOp(v, t.length);
+    case 'checkbox':
+      return t === 'TRUE' || t === 'FALSE';
     default:
       return isAllowedValue(v, t);
   }
@@ -1085,6 +1173,7 @@ export function validateValue(
 /** Mensaje de rechazo de una validación (usa `error` si el usuario lo puso). */
 export function validationMessage(v: DataValidation, ref: string): string {
   if (v.error && v.error.trim() !== '') return v.error;
+  if (v.type === 'checkbox') return editorT()('sheet.checkbox.only', { ref });
   if ((v.type ?? 'list') === 'list') {
     return `La celda ${ref} solo admite: ${(v.values ?? []).join(', ')}.`;
   }
@@ -1104,7 +1193,8 @@ const OP_SYM: Record<Exclude<DataValidationOp, 'between' | 'notBetween'>, string
  *  (la misma que compone Calcus en nativo, `etiquetaValidacion`). */
 export function validationLabel(v: DataValidation, t: DocsT): string {
   const type = v.type ?? 'list';
-  if (type === 'list') return (v.values ?? []).join(', ');
+  if (type === 'list') return v.formula ? v.formula.slice(1) : (v.values ?? []).join(', ');
+  if (type === 'checkbox') return t('sheet.checkbox');
   if (type === 'formula') return t('sheet.condLabel.formula', { formula: v.formula ?? '' });
   const noun = t(
     type === 'number'
@@ -1159,6 +1249,7 @@ export const CHART_SIZE_MIN = 120;
 export const CHART_SIZE_MAX = 1400;
 
 const CHART_LEGENDS: readonly ChartLegend[] = ['bottom', 'top', 'right', 'none'];
+const CHART_TRENDS: readonly ChartTrend[] = ['linear', 'avg', 'exp'];
 
 /** Título de eje saneado: texto recortado a 80 caracteres; undefined si queda vacío. */
 function cleanAxisTitle(v: unknown): string | undefined {
@@ -1217,6 +1308,11 @@ export function sanitizeChartSpec(raw: unknown): ChartSpec | null {
   if (yTitle) out.yTitle = yTitle;
   const colors = cleanSeriesColors(c.colors);
   if (colors) out.colors = colors;
+  if (c.trend && CHART_TRENDS.includes(c.trend)) {
+    out.trend = c.trend;
+    if (c.trend === 'avg' && typeof c.trendPeriod === 'number' && Number.isFinite(c.trendPeriod))
+      out.trendPeriod = clampNum(Math.trunc(c.trendPeriod), 2, 99);
+  }
   return out;
 }
 
@@ -1389,8 +1485,75 @@ function serializeStructured(n: Extract<AstNode, { kind: 'structured' }>): strin
  * alguna referencia se sale de la rejilla por arriba o por la izquierda,
  * devuelve el literal «#REF!» (sin «=»): la celda lo muestra como texto,
  * aproximación del =#REF! de Excel (el parser no admite «#»).
+ *
+ * Con `hoja`, la fórmula es de una fila de esa hoja que cambia de sitio (ordenar, quitar
+ * duplicados) y lo de OTRA hoja se queda quieto: allí no se ha movido nada, y moverlo le
+ * daría a la fila el dato de otra.
  */
-export function shiftRefs(formula: string, dc: number, dr: number): string {
+export function shiftRefs(formula: string, dc: number, dr: number, hoja?: string): string {
+  const quieta = (ref: CellRef): boolean =>
+    hoja !== undefined && ref.sheet !== undefined && ref.sheet.toLowerCase() !== hoja.toLowerCase();
+  return moverRefs(
+    formula,
+    (ref) => {
+      if (quieta(ref)) return true;
+      if (!ref.colAbs) ref.col += dc;
+      if (!ref.rowAbs) ref.row += dr;
+      return ref.col >= 0 && ref.row >= 0;
+    },
+    // Rango de eje entero: desplaza SOLO el eje que manda (una columna entera no se
+    // mueve al arrastrar en vertical; y su fila fantasma no debe dar #REF!).
+    (ref, axis) => {
+      if (quieta(ref)) return true;
+      if (axis === 'col') {
+        if (!ref.colAbs) ref.col += dc;
+        return ref.col >= 0;
+      }
+      if (!ref.rowAbs) ref.row += dr;
+      return ref.row >= 0;
+    },
+  );
+}
+
+/**
+ * La fórmula de (`de`) tal como queda al pegarla TRANSPUESTA en (`a`): lo que estaba dos
+ * filas más abajo pasa a estar dos columnas a la derecha. Lo anclado con «$» no se mueve, y
+ * en una referencia mixta la parte suelta conserva su propia distancia. Una columna o una
+ * fila entera se desplaza sin girar: girada diría otra cosa.
+ */
+export function transposeRefs(
+  formula: string,
+  de: { c: number; r: number },
+  a: { c: number; r: number },
+): string {
+  return moverRefs(
+    formula,
+    (ref) => {
+      const dc = ref.col - de.c;
+      const dr = ref.row - de.r;
+      const girada = !ref.colAbs && !ref.rowAbs;
+      if (!ref.colAbs) ref.col = a.c + (girada ? dr : dc);
+      if (!ref.rowAbs) ref.row = a.r + (girada ? dc : dr);
+      return ref.col >= 0 && ref.row >= 0;
+    },
+    (ref, axis) => {
+      if (axis === 'col') {
+        if (!ref.colAbs) ref.col += a.c - de.c;
+        return ref.col >= 0;
+      }
+      if (!ref.rowAbs) ref.row += a.r - de.r;
+      return ref.row >= 0;
+    },
+  );
+}
+
+/** Reescribe las referencias de una fórmula; `mover` y `moverEje` cambian la suya en el
+ *  sitio y dicen si sigue dentro de la rejilla. */
+function moverRefs(
+  formula: string,
+  mover: (ref: CellRef) => boolean,
+  moverEje: (ref: CellRef, axis: 'col' | 'row') => boolean,
+): string {
   let ast: AstNode;
   try {
     ast = parseFormula(formula);
@@ -1398,34 +1561,14 @@ export function shiftRefs(formula: string, dc: number, dr: number): string {
     return formula;
   }
   let ok = true;
-  const shift = (ref: CellRef): void => {
-    if (!ref.colAbs) ref.col += dc;
-    if (!ref.rowAbs) ref.row += dr;
-    if (ref.col < 0 || ref.row < 0) ok = false;
-  };
-  // Rango de eje entero: desplaza SOLO el eje que manda (una columna entera no se
-  // mueve al arrastrar en vertical; y su fila fantasma no debe dar #REF!).
-  const shiftAxis = (ref: CellRef, axis: 'col' | 'row'): void => {
-    if (axis === 'col') {
-      if (!ref.colAbs) ref.col += dc;
-      if (ref.col < 0) ok = false;
-    } else {
-      if (!ref.rowAbs) ref.row += dr;
-      if (ref.row < 0) ok = false;
-    }
-  };
   const walk = (n: AstNode): void => {
     switch (n.kind) {
       case 'ref':
-        shift(n.ref);
+        if (!mover(n.ref)) ok = false;
         break;
       case 'range':
-        if (n.whole) {
-          shiftAxis(n.a, n.whole);
-          shiftAxis(n.b, n.whole);
-        } else {
-          shift(n.a);
-          shift(n.b);
+        for (const e of [n.a, n.b]) {
+          if (!(n.whole ? moverEje(e, n.whole) : mover(e))) ok = false;
         }
         break;
       case 'unary':
@@ -1469,8 +1612,14 @@ export const FONT_SIZES: { value: string; label: string }[] = [
   8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72,
 ].map((n) => ({ value: String(n), label: String(n) }));
 
-/** Color de los bordes manuales (token de marca, sin hex de UI nuevo). */
-const BORDER_CSS = '1px solid var(--sytue-border-strong)';
+/** Color de los bordes manuales que no traen el suyo: la tinta fuerte del PAPEL
+ *  (`--editor-grid-edge`, superficie-hoja.css), la misma del filo de lo inmovilizado. Las
+ *  celdas son blancas en los dos temas, y con `--sytue-border-strong`, que es del tema, en
+ *  oscuro salía su tinta clara sobre el blanco: (244, 246, 246), un borde que no se veía.
+ *  El token del tema queda de reserva para lo que se pinte fuera de `.sytue-editor`, que no
+ *  declara la tinta del papel. */
+const BORDER_INK = 'var(--editor-grid-edge, var(--sytue-border-strong))';
+const BORDER_CSS = `1px solid ${BORDER_INK}`;
 
 /** El CSS de cada trazo de borde: grosor y estilo. */
 const STROKE_CSS: Record<BorderStroke, string> = {
@@ -1485,7 +1634,7 @@ const STROKES = Object.keys(STROKE_CSS) as BorderStroke[];
 /** El CSS de un lado del borde: su trazo y su color, o la línea fina del color de serie. */
 function borderSideCss(stroke: BorderStroke | undefined, color: string | undefined): string {
   if (!stroke && !color) return BORDER_CSS;
-  return `${stroke ? STROKE_CSS[stroke] : '1px solid'} ${color ?? 'var(--sytue-border-strong)'}`;
+  return `${stroke ? STROKE_CSS[stroke] : '1px solid'} ${color ?? BORDER_INK}`;
 }
 
 const VALIGN_JUSTIFY: Record<NonNullable<CellStyle['valign']>, string> = {
@@ -1496,6 +1645,16 @@ const VALIGN_JUSTIFY: Record<NonNullable<CellStyle['valign']>, string> = {
 
 function isHex(text: unknown): text is string {
   return typeof text === 'string' && /^#[0-9a-fA-F]{6}$/.test(text);
+}
+
+/** Niveles de sangría como mucho: los de una hoja que se pueda leer (Excel admite 250). */
+export const MAX_SANGRIA = 15;
+/** Lo que mete cada nivel de sangría, en px de maqueta. */
+export const PASO_SANGRIA = 10;
+
+/** Un entero acotado, o 0 si no es un número. */
+function entero(v: unknown, min: number, max: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? clampNum(Math.trunc(v), min, max) : 0;
 }
 
 /** Borde saneado; null si no queda ningún lado. El color y el trazo, solo de los lados que se
@@ -1539,6 +1698,11 @@ export function sanitizeCellStyle(raw: unknown): CellStyle | null {
     out.valign = s['valign'];
   }
   if (s['wrap'] === true) out.wrap = true;
+  const rot = entero(s['rot'], -90, 90);
+  if (rot) out.rot = rot;
+  const indent = entero(s['indent'], 0, MAX_SANGRIA);
+  if (indent) out.indent = indent;
+  if (s['shrink'] === true) out.shrink = true;
   const border = sanitizeBorder(s['border']);
   if (border) out.border = border;
   // Protección de celda: solo el desbloqueo explícito y el ocultado se guardan
@@ -1562,10 +1726,14 @@ export function mergeCellStyle(
  * incluye el relleno (`background`): lo gestiona el lienzo junto a la selección
  * y el formato condicional. Bordes con box-sizing:border-box → sin desplazar la
  * rejilla. `wrap` mantiene la altura fija (overflow oculto): el auto-alto de
- * fila queda pendiente (la geometría de congelar/autorelleno asume 24px).
+ * fila queda pendiente (la geometría de congelar/autorelleno asume 24px). La sangría sale
+ * del borde al que va el texto (`derecha`); el giro no es de aquí: gira el texto y no la
+ * celda, así que lo pinta `textoGirado` por dentro.
  */
-export function cellStyleCss(style: CellStyle): Record<string, string> {
+export function cellStyleCss(style: CellStyle, derecha = false): Record<string, string> {
   const css: Record<string, string> = {};
+  if (style.indent)
+    css[derecha ? 'paddingRight' : 'paddingLeft'] = `${4 + style.indent * PASO_SANGRIA}px`;
   if (style.font && style.font in FONT_STACKS) css['fontFamily'] = FONT_STACKS[style.font]!;
   if (typeof style.size === 'number') css['fontSize'] = `${style.size}pt`;
   if (style.color) css['color'] = style.color;

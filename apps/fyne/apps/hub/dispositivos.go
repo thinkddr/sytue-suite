@@ -119,9 +119,11 @@ func (r *dispositivosRenderer) MinSize() fyne.Size           { return fyne.NewSi
 func (r *dispositivosRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *dispositivosRenderer) Destroy()                     {}
 func (r *dispositivosRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.d, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.d.Size())
 	canvas.Refresh(r.d)
+	foco.Devolver(r.Objects())
 }
 func (r *dispositivosRenderer) alto(ancho float32) float32 { return r.colocar(ancho, false) }
 func (r *dispositivosRenderer) Layout(s fyne.Size) {

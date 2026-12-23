@@ -227,7 +227,7 @@ func (r *Rejilla) asaMedidaEn(p fyne.Position) (col bool, i int, ok bool) {
 	vw := r.vista()
 	z, cx, cy := vw.z, vw.cx*vw.z, vw.cy*vw.z
 	medio := MedioAsaMedida * z
-	altoCab, anchoCab := AltoCelda*z, AnchoCabecera*z
+	altoCab, anchoCab := vw.cabH*z, vw.cabW*z
 	switch {
 	case p.Y >= cy && p.Y < cy+altoCab && p.X >= vw.ox()-medio:
 		if c, ok := r.bordeMasCercano(true, p.X, medio); ok {

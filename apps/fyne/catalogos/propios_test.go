@@ -44,9 +44,11 @@ import (
 // una función, el de la función). Se compara POR IGUALDAD: una fila que ya no corresponde a
 // nada es una excepción huérfana esperando a que alguien la reutilice sin pensar.
 var datosQueNoSonTextos = map[string]string{
-	"apps/fyne/apps/rooms/comandos.go:fallos":         "pares de CLAVES del catálogo de Rooms (qué se dice si no hay nadie y si falla), que traduce el catálogo",
-	"apps/nucleo/local/nube/google.go:exportarGoogle": "tipo MIME de un documento nativo de Google → tipo MIME y extensión del formato abierto al que se exporta",
-	"apps/fyne/apps/erp/asistente.go:paisPorIdioma":   "el país que el asistente propone según el idioma de la pantalla (un código de país, no un texto)",
+	"apps/fyne/apps/rooms/comandos.go:fallos":                "pares de CLAVES del catálogo de Rooms (qué se dice si no hay nadie y si falla), que traduce el catálogo",
+	"apps/nucleo/local/nube/google.go:exportarGoogle":        "tipo MIME de un documento nativo de Google → tipo MIME y extensión del formato abierto al que se exporta",
+	"apps/fyne/apps/erp/asistente.go:paisPorIdioma":          "el país que el asistente propone según el idioma de la pantalla (un código de país, no un texto)",
+	"apps/fyne/apps/certipdf/herramientas.go:idiomaOCR":      "idioma de la suite → código ISO 639-2 del modelo de Tesseract",
+	"apps/fyne/apps/certipdf/propiedadesdecampos.go:fechaDe": "idioma → cómo se escribe la fecha con cifras en un campo de formulario (un patrón de Acrobat, no un texto)",
 }
 
 // TestCadaTablaEsEnEsUnPropios: cada tabla `map[string][2]string` con textos del ámbito es

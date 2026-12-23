@@ -16,17 +16,10 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Card, Meter, formatBytes } from '@sytue/ui';
-import {
-  driveQuotaFromResponse,
-  hasCompleteExternalCapacity,
-  type DriveQuota,
-  type DriveQuotaResponse,
-} from '@sytue/api-clients/drive';
+import { Button, Card, formatBytes } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import { appDomains } from '@sytue/config';
-import { getAccessToken } from '@sytue/auth/client';
 import type { T } from '../i18n/index.js';
+import { MedidorDeCuota, useCuota } from './MedidorDeCuota.js';
 
 interface Props {
   t: T;
@@ -45,29 +38,19 @@ type Estado = 'cargando' | 'listo' | 'error' | 'pagando' | 'no-disponible';
 
 export function PlanCard({ t, locale }: Props): JSX.Element {
   const [contrato, setContrato] = useState<Contrato | null>(null);
-  const [cuota, setCuota] = useState<DriveQuota | null>(null);
+  // Si Drive no contesta, la tarjeta sigue: el plan se sabe igual.
+  const { cuota } = useCuota();
   const [estado, setEstado] = useState<Estado>('cargando');
 
   useEffect(() => {
     let viva = true;
     void (async () => {
       try {
-        const [c, q] = await Promise.all([
-          fetch('/api/plan').then((r) => (r.ok ? (r.json() as Promise<Contrato>) : null)),
-          getAccessToken()
-            .then((tok) =>
-              fetch(`${appDomains.drive}/api/v1/quota`, {
-                headers: { authorization: `Bearer ${tok}` },
-              }),
-            )
-            .then(async (r) =>
-              r.ok ? driveQuotaFromResponse((await r.json()) as DriveQuotaResponse) : null,
-            )
-            .catch(() => null),
-        ]);
+        const c = await fetch('/api/plan').then((r) =>
+          r.ok ? (r.json() as Promise<Contrato>) : null,
+        );
         if (!viva) return;
         setContrato(c);
-        setCuota(q);
         setEstado(c ? 'listo' : 'error');
       } catch {
         if (viva) setEstado('error');
@@ -131,41 +114,7 @@ export function PlanCard({ t, locale }: Props): JSX.Element {
               ) : null}
             </p>
 
-            {cuota ? (
-              <div>
-                <Meter
-                  value={cuota.usedBytes}
-                  max={cuota.limitBytes}
-                  label={t('plan.storage')}
-                  valueText={`${formatBytes(locale as Locale, cuota.usedBytes)} / ${formatBytes(locale as Locale, cuota.limitBytes)}`}
-                />
-                {cuota.externalStorage ? (
-                  <div class="text-text-muted mt-2 space-y-1 text-sm">
-                    <p>{t('plan.externalNote')}</p>
-                    <p>
-                      {hasCompleteExternalCapacity(cuota.externalCapacity)
-                        ? t('plan.externalCapacity', {
-                            capacity: formatBytes(
-                              locale as Locale,
-                              cuota.externalCapacity.totalBytes,
-                            ),
-                          })
-                        : t('plan.externalUnknown')}
-                    </p>
-                    {hasCompleteExternalCapacity(cuota.externalCapacity) &&
-                    cuota.externalCapacity.partial ? (
-                      <p>{t('plan.externalUnknown')}</p>
-                    ) : null}
-                    <p>
-                      {t('plan.baseUsage', {
-                        used: formatBytes(locale as Locale, cuota.baseUsedBytes),
-                        total: formatBytes(locale as Locale, cuota.baseLimitBytes),
-                      })}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+            {cuota ? <MedidorDeCuota t={t} locale={locale} cuota={cuota} /> : null}
 
             {pagado ? (
               contrato?.paid_until ? (

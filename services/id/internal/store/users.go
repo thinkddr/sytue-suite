@@ -4,6 +4,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -234,6 +235,11 @@ func (s *Store) GetUserByExternalID(ctx context.Context, ext string) (domain.Use
 // los tokens, que varios servicios usan como identidad. En el SET de PostgreSQL,
 // `email` a la derecha es el valor ANTERIOR de la fila, que es justo lo que se
 // compara.
+//
+// Correo o estado vacíos son «no lo toques», y el estado de una cuenta bloqueada desde la
+// plataforma (mig 0138) no se toca se pida lo que se pida. Lo decide la propia sentencia
+// con la fila de ESE momento: quien llama leyó la ficha antes, y si entretanto alguien la
+// suspendió, escribir lo leído le devolvía el acceso.
 func (s *Store) UpdateUser(ctx context.Context, q pg.Querier, u domain.User) (domain.User, error) {
 	if s.needsExternalAccessTransaction(q) {
 		var out domain.User
@@ -244,15 +250,19 @@ func (s *Store) UpdateUser(ctx context.Context, q pg.Querier, u domain.User) (do
 		return out, err
 	}
 	// Solo espera a Rooms si la cuenta deja de estar activa: un PATCH de
-	// atributos de una suspendida no la vuelve a revocar.
+	// atributos de una suspendida no la vuelve a revocar. Sin estado no hay nada que
+	// revocar: defaultStatus lo lee como activa y no se la llama.
 	if err := s.revocarCuentaSiDejaDeEstarActiva(ctx, q, u.ID, defaultStatus(u.Status)); err != nil {
 		return domain.User{}, err
 	}
 	const sql = `UPDATE users SET
-		email=$2,
-		email_verified = CASE WHEN lower(email) = lower($2) THEN $3 ELSE false END,
+		email = coalesce(nullif($2,''), email),
+		email_verified = CASE WHEN $2 = '' THEN email_verified
+		                      WHEN lower(email) = lower($2) THEN $3 ELSE false END,
 		name=$4, given_name=$5, family_name=$6,
-		locale=$7, mfa_enabled=$8, status=$9,
+		locale=$7, mfa_enabled=$8,
+		status = CASE WHEN status = 'suspended' AND platform_blocked_at IS NOT NULL THEN status
+		              ELSE coalesce(nullif($9,''), status) END,
 		department=nullif($10,''), title=nullif($11,''), location=nullif($12,'')
 		WHERE id=$1 AND status <> 'deleted' RETURNING ` + userCols
 	got, err := scanUser(q.QueryRow(ctx, sql, u.ID,
@@ -260,7 +270,7 @@ func (s *Store) UpdateUser(ctx context.Context, q pg.Querier, u domain.User) (do
 		domain.SanitizeDisplayName(u.Name),
 		domain.SanitizeDisplayName(u.GivenName), domain.SanitizeDisplayName(u.FamilyName),
 		defaultStr(u.Locale, "es"), u.MFAEnabled,
-		defaultStatus(u.Status),
+		u.Status,
 		domain.SanitizeDisplayName(u.Department), domain.SanitizeDisplayName(u.Title),
 		domain.SanitizeDisplayName(u.Location)))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -477,6 +487,8 @@ type OrgUser struct {
 	Name          string
 	MFAEnabled    bool
 	Status        domain.Status
+	// SuspendedHere: suspendida solo en esta organización; la cuenta sigue activa.
+	SuspendedHere bool
 	CreatedAt     time.Time
 	Role          string
 	Department    string
@@ -497,14 +509,15 @@ const (
 	FiltroSinVerificar FiltroUsuarios = "unverified_email"
 )
 
-// condicionFiltro es el predicado SQL de cada filtro sobre `users u`. Es la
+// condicionFiltro es el predicado SQL de cada filtro sobre `users u` y su membresía
+// `m` en la organización (suspendida aquí también es «suspendida»). Es la
 // MISMA expresión con la que OrgInsightsFor cuenta: si el aviso dice «3 personas
 // sin verificación en dos pasos» y el enlace lleva a una lista de 5 —porque una
 // cuenta mira solo las activas y la otra no—, el aviso deja de creerse.
 var condicionFiltro = map[FiltroUsuarios]string{
-	FiltroSinMFA:       `u.status = 'active' AND NOT u.mfa_enabled`,
-	FiltroSuspendidos:  `u.status = 'suspended'`,
-	FiltroSinVerificar: `u.status = 'active' AND NOT u.email_verified`,
+	FiltroSinMFA:       `u.status = 'active' AND m.suspended_at IS NULL AND NOT u.mfa_enabled`,
+	FiltroSuspendidos:  `u.status = 'suspended' OR (u.status = 'active' AND m.suspended_at IS NOT NULL)`,
+	FiltroSinVerificar: `u.status = 'active' AND m.suspended_at IS NULL AND NOT u.email_verified`,
 }
 
 // FiltroUsuariosValido dice si `f` es un filtro que el directorio entiende. El
@@ -544,8 +557,11 @@ func (s *Store) ListOrgUsersPage(ctx context.Context, orgID, q string, filtro Fi
 	// ponytail: plan esperado Index Scan (users por el índice 0007) + nested loop
 	// sobre memberships_pkey; si una org minoritaria en una tabla enorme lo vuelve
 	// caro, denormalizar created_at en memberships con su propio índice compuesto.
+	// El estado es el que tiene AQUÍ: para esta organización, quien está suspendido solo en
+	// ella está suspendido. SuspendedHere dice cuál de los dos casos es.
 	const base = `SELECT u.id, u.email, u.email_verified, u.name, u.mfa_enabled,
-		u.status, u.created_at, m.role,
+		CASE WHEN u.status = 'active' AND m.suspended_at IS NOT NULL THEN 'suspended' ELSE u.status END,
+		u.status = 'active' AND m.suspended_at IS NOT NULL, u.created_at, m.role,
 		coalesce(u.department, ''), coalesce(u.title, ''), coalesce(u.location, '')
 		FROM users u JOIN memberships m ON m.org_id = $1 AND m.user_id = u.id`
 	args := []any{orgID}
@@ -578,7 +594,7 @@ func (s *Store) ListOrgUsersPage(ctx context.Context, orgID, q string, filtro Fi
 	for rows.Next() {
 		var u OrgUser
 		if err := rows.Scan(&u.ID, &u.Email, &u.EmailVerified, &u.Name,
-			&u.MFAEnabled, &u.Status, &u.CreatedAt, &u.Role,
+			&u.MFAEnabled, &u.Status, &u.SuspendedHere, &u.CreatedAt, &u.Role,
 			&u.Department, &u.Title, &u.Location); err != nil {
 			return nil, false, errf("ListOrgUsersPage.scan", err)
 		}
@@ -599,6 +615,10 @@ func (s *Store) ListOrgUsersPage(ctx context.Context, orgID, q string, filtro Fi
 // terminal. Devuelve true si actualizó una fila (usuario existente y no borrado).
 // El estado lo consumen login (login.go) y refresh (token.go): suspender bloquea
 // el acceso de inmediato, sin depender solo de la caducidad del access token.
+//
+// Activar una bloqueada desde la plataforma (mig 0138) es ErrBloqueadaPorLaPlataforma, y no
+// cambia nada: por aquí pasa quien administra una organización, y no le toca levantarlo.
+// Para eso está DesbloquearDesdeLaPlataforma.
 func (s *Store) SetUserStatus(ctx context.Context, q pg.Querier, userID string, status domain.Status) (bool, error) {
 	if s.needsExternalAccessTransaction(q) {
 		var changed bool
@@ -612,11 +632,15 @@ func (s *Store) SetUserStatus(ctx context.Context, q pg.Querier, userID string, 
 		return false, err
 	}
 	tag, err := q.Exec(ctx, `UPDATE users SET status=$2
-		WHERE id=$1 AND status <> 'deleted'`, userID, status)
+		WHERE id=$1 AND status <> 'deleted'
+		  AND ($2::text <> 'active' OR platform_blocked_at IS NULL)`, userID, status)
 	if err != nil {
 		return false, errf("SetUserStatus", err)
 	}
 	if tag.RowsAffected() == 0 {
+		if status == domain.StatusActive {
+			return false, siLaBloqueoLaPlataforma(ctx, q, userID)
+		}
 		return false, nil
 	}
 	// Dejar de estar activo ARRASTRA las credenciales (ver revokeIfInactive).
@@ -629,6 +653,48 @@ func (s *Store) SetUserStatus(ctx context.Context, q pg.Querier, userID string, 
 		}
 	}
 	return true, nil
+}
+
+// BloquearDesdeLaPlataforma suspende la cuenta como SetUserStatus y la marca (mig 0138)
+// para que solo la plataforma la pueda devolver: ni el directorio de su empresa en la
+// siguiente sincronización ni quien administra la organización. q es la transacción del
+// llamante y no puede ser nil: suspendida y sin marca es justo lo que ellos levantan.
+func (s *Store) BloquearDesdeLaPlataforma(ctx context.Context, q pg.Querier, userID string) (bool, error) {
+	cambiada, err := s.SetUserStatus(ctx, q, userID, domain.StatusSuspended)
+	if err != nil || !cambiada {
+		return cambiada, err
+	}
+	_, err = q.Exec(ctx, `UPDATE users SET platform_blocked_at = now() WHERE id=$1`, userID)
+	return err == nil, errf("BloquearDesdeLaPlataforma", err)
+}
+
+// DesbloquearDesdeLaPlataforma quita la marca y activa la cuenta. Devuelve false si está dada
+// de baja, sin tocar la marca: si la restauran, vuelve suspendida y bloqueada. q, como en
+// BloquearDesdeLaPlataforma.
+func (s *Store) DesbloquearDesdeLaPlataforma(ctx context.Context, q pg.Querier, userID string) (bool, error) {
+	tag, err := q.Exec(ctx, `UPDATE users SET platform_blocked_at = NULL
+		WHERE id=$1 AND status <> 'deleted'`, userID)
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, errf("DesbloquearDesdeLaPlataforma", err)
+	}
+	return s.SetUserStatus(ctx, q, userID, domain.StatusActive)
+}
+
+// ErrBloqueadaPorLaPlataforma es una cuenta que no se ha activado porque la bloqueó la
+// plataforma, y solo ella la desbloquea.
+var ErrBloqueadaPorLaPlataforma = errors.New("la cuenta está bloqueada por la plataforma")
+
+// siLaBloqueoLaPlataforma dice, cuando activar no ha tocado ninguna fila, si fue por eso.
+func siLaBloqueoLaPlataforma(ctx context.Context, q pg.Querier, userID string) error {
+	var bloqueada bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users
+		WHERE id=$1 AND platform_blocked_at IS NOT NULL)`, userID).Scan(&bloqueada); err != nil {
+		return errf("siLaBloqueoLaPlataforma", err)
+	}
+	if bloqueada {
+		return ErrBloqueadaPorLaPlataforma
+	}
+	return nil
 }
 
 // revokeIfInactive revoca sesiones SSO y refresh tokens cuando una cuenta deja de estar
@@ -761,7 +827,8 @@ func (s *Store) RestoreUser(ctx context.Context, q pg.Querier, id string, desde 
 // baja: quien pulsa reactivar ya está decidiendo devolver el acceso, y pedirle
 // antes un «restaurar» que no ve en el directorio era dejarle sin salida
 // («Aplicado a 0 personas»). Mismas reglas que RestoreUser: ventana y baja
-// propia (RGPD) siguen en pie.
+// propia (RGPD) siguen en pie. La que bloqueó la plataforma no: es
+// ErrBloqueadaPorLaPlataforma, y restaurarla la devuelve suspendida y con su marca.
 //
 // En transacción, como SetUserStatus: volver a activa cambia la identidad que ven las
 // llamadas de documentos (mig 0117), y sin la transacción el guardián de la base la
@@ -772,6 +839,9 @@ func (s *Store) ReactivateClosedUser(ctx context.Context, q pg.Querier, id strin
 		return s.InTx(ctx, func(tx pg.Querier) error { return s.ReactivateClosedUser(ctx, tx, id, desde) })
 	}
 	if err := restaurarComo(ctx, q, id, desde, domain.StatusActive, "ReactivateClosedUser"); err != nil {
+		if errors.Is(err, ErrNoRecuperable) {
+			return cmp.Or(siLaBloqueoLaPlataforma(ctx, q, id), err)
+		}
 		return err
 	}
 	return s.queueExternalActivation(ctx, q, id, "")
@@ -785,7 +855,8 @@ func restaurarComo(ctx context.Context, q pg.Querier, id string, desde time.Time
 	tag, err := q.Exec(ctx, `UPDATE users
 		   SET status=$3, closed_at=NULL, closed_by=NULL, close_reason=''
 		 WHERE id=$1 AND status='deleted' AND (closed_at IS NULL OR closed_at >= $2)
-		   AND closed_by IS DISTINCT FROM id AND erasure_request_id IS NULL`,
+		   AND closed_by IS DISTINCT FROM id AND erasure_request_id IS NULL
+		   AND ($3::text <> 'active' OR platform_blocked_at IS NULL)`,
 		id, desde, st)
 	if err != nil {
 		return errf(op, err)

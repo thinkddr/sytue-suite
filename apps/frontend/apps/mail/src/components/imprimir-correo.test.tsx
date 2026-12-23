@@ -130,7 +130,7 @@ async function marcoDeImpresion(): Promise<HTMLIFrameElement> {
   for (let i = 0; i < 50; i++) {
     const marco = montados.at(-1);
     if (marco) return marco;
-    await act(esperar);
+    await act(() => new Promise<void>((r) => setTimeout(r, 1)));
   }
   throw new Error('no se montó el marco de impresión');
 }

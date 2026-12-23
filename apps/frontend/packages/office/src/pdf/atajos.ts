@@ -14,6 +14,7 @@ import type { DocsKey, DocsT } from '../i18n';
 /** Lo que hace el visor con una tecla. */
 export type AccionVisor =
   | 'imprimir'
+  | 'guardar'
   | 'buscar'
   | 'acercar'
   | 'alejar'
@@ -24,12 +25,21 @@ export type AccionVisor =
   | 'primera'
   | 'ultima'
   | 'irA'
+  | 'atras'
+  | 'adelante'
+  | 'hallazgoSiguiente'
+  | 'hallazgoAnterior'
+  | 'buscarEnVarios'
+  | 'deshacer'
   | 'ayuda';
 
-/** Una pulsación: `KeyboardEvent.key`, con Ctrl (⌘ en el Mac) o sin él. */
+/** Una pulsación: `KeyboardEvent.key`, con Ctrl (⌘ en el Mac), Alt o Mayúsculas, o sin ellas. */
 export interface Combinacion {
   key: string;
   ctrl?: boolean;
+  alt?: boolean;
+  /** Si importa: `+` y «?» la llevan o no según el teclado. */
+  shift?: boolean;
 }
 
 export interface AtajoVisor {
@@ -80,6 +90,16 @@ export const GRUPOS_VISOR: { titulo: DocsKey; atajos: AtajoVisor[] }[] = [
         combinaciones: [{ combinacion: ctrl('g'), accion: 'irA' }],
       },
       {
+        teclas: () => [atajoDelSistema('Alt+←')],
+        descripcion: 'pdf.page.back',
+        combinaciones: [{ combinacion: { key: 'ArrowLeft', alt: true }, accion: 'atras' }],
+      },
+      {
+        teclas: () => [atajoDelSistema('Alt+→')],
+        descripcion: 'pdf.page.forward',
+        combinaciones: [{ combinacion: { key: 'ArrowRight', alt: true }, accion: 'adelante' }],
+      },
+      {
         teclas: () => ['↑', '↓', '←', '→'],
         descripcion: 'pdf.shortcuts.scroll',
         combinaciones: [],
@@ -97,7 +117,22 @@ export const GRUPOS_VISOR: { titulo: DocsKey; atajos: AtajoVisor[] }[] = [
       {
         teclas: conCtrl('F'),
         descripcion: 'pdf.shortcuts.search',
-        combinaciones: [{ combinacion: ctrl('f'), accion: 'buscar' }],
+        combinaciones: [{ combinacion: { ...ctrl('f'), shift: false }, accion: 'buscar' }],
+      },
+      {
+        teclas: (t) => [atajoDelSistema('Ctrl+Mayús+F').replace('Mayús', t('shortcut.shift'))],
+        descripcion: 'pdf.many.title',
+        combinaciones: [{ combinacion: { ...ctrl('f'), shift: true }, accion: 'buscarEnVarios' }],
+      },
+      {
+        teclas: () => ['F3'],
+        descripcion: 'find.next',
+        combinaciones: [{ combinacion: { key: 'F3', shift: false }, accion: 'hallazgoSiguiente' }],
+      },
+      {
+        teclas: (t) => [atajoDelSistema('Mayús+F3').replace('Mayús', t('shortcut.shift'))],
+        descripcion: 'find.previous',
+        combinaciones: [{ combinacion: { key: 'F3', shift: true }, accion: 'hallazgoAnterior' }],
       },
       {
         teclas: conCtrl('+'),
@@ -125,6 +160,18 @@ export const GRUPOS_VISOR: { titulo: DocsKey; atajos: AtajoVisor[] }[] = [
     atajos: [
       { teclas: conCtrl('C'), descripcion: 'pdf.shortcuts.copy', combinaciones: [] },
       {
+        teclas: conCtrl('S'),
+        descripcion: 'pdf.shortcuts.save',
+        combinaciones: [{ combinacion: ctrl('s'), accion: 'guardar' }],
+      },
+      {
+        teclas: conCtrl('Z'),
+        descripcion: 'pdf.shortcuts.undo',
+        combinaciones: [
+          { combinacion: { key: 'z', ctrl: true, shift: false }, accion: 'deshacer' },
+        ],
+      },
+      {
         teclas: conCtrl('P'),
         descripcion: 'pdf.menu.print',
         combinaciones: [{ combinacion: ctrl('p'), accion: 'imprimir' }],
@@ -149,23 +196,34 @@ export interface Pulsacion {
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
+  shiftKey: boolean;
 }
+
+const DE_LO_ESCRITO: readonly AccionVisor[] = ['deshacer', 'primera', 'ultima'];
 
 /**
  * La acción de una pulsación, o null si no es un atajo del visor. Las de Ctrl van
  * aunque el foco esté en un campo (Ctrl+F desde el propio buscador sigue buscando
- * en el documento); las sueltas no, que Inicio en un campo va al principio de la
- * línea. Con Alt no hay atajo: AltGr es Ctrl+Alt en Windows y escribe caracteres.
+ * en el documento), menos las que allí son de lo escrito: Ctrl+Z lo deshace, y Ctrl+Inicio
+ * y Ctrl+Fin van a su principio y a su final. Las sueltas no, que
+ * Inicio en un campo va al principio de la línea, y F3 sí, que no escribe nada. Ctrl y Alt
+ * juntos no son atajo: AltGr es eso en Windows y escribe caracteres.
  */
 export function accionDeTecla(e: Pulsacion, enCampo: boolean): AccionVisor | null {
-  if (e.altKey) return null;
   const conCtrl = e.ctrlKey || e.metaKey;
-  if (!conCtrl && enCampo) return null;
+  if (e.altKey && conCtrl) return null;
+  if (enCampo && !conCtrl && e.key !== 'F3') return null;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   for (const g of GRUPOS_VISOR)
     for (const a of g.atajos)
       for (const { combinacion, accion } of a.combinaciones)
-        if (combinacion.key === key && Boolean(combinacion.ctrl) === conCtrl) return accion;
+        if (
+          combinacion.key === key &&
+          Boolean(combinacion.ctrl) === conCtrl &&
+          Boolean(combinacion.alt) === e.altKey &&
+          (combinacion.shift ?? e.shiftKey) === e.shiftKey
+        )
+          return enCampo && DE_LO_ESCRITO.includes(accion) ? null : accion;
   return null;
 }
 

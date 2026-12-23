@@ -150,6 +150,8 @@ type Historial struct {
 	// primer mensaje cuando ya no quedan anteriores y, con el canal vacío, en el sitio
 	// del estado vacío. Nil, el estado vacío de siempre.
 	Inicio *InicioCanal
+	// Extras es lo que comparte con el hilo y no va en el mensaje; nil, nada de eso.
+	Extras *ExtrasFila
 
 	// SaltoUsado dice que ya se ha pulsado «Saltar a no leído» con este separador: el
 	// `jumpUsed` de la web. Lo apaga SaltarANoLeidos y lo vuelve a encender la sala
@@ -310,7 +312,10 @@ func (h *Historial) filas() []fyne.CanvasObject {
 				m.ID == h.UltimaLlamadaID, h.AlEntrarEnLlamada))
 			continue
 		}
-		filas = append(filas, h.filaDe(m, Agrupado(h.Mensajes, i), comun, reloj, antes))
+		// El separador de no leídos abre grupo, como el de día: el primer mensaje sin
+		// leer lleva su autor aunque el anterior fuera suyo (`MessageView.tsx`).
+		agrupada := i != h.IndiceNoLeidos && Agrupado(h.Mensajes, i)
+		filas = append(filas, h.filaDe(m, agrupada, comun, reloj, antes))
 	}
 	return filas
 }
@@ -353,7 +358,43 @@ func (h *Historial) alDesplazar(sc *container.Scroll, p fyne.Position) {
 	if len(h.nuevosAbajo) > 0 && !h.colocando && alFondo(sc) {
 		h.olvidarNuevos()
 	}
+	if !h.colocando {
+		h.verNoLeidos(sc)
+	}
 	h.ponerVelo(sc)
+}
+
+// verNoLeidos da el salto por usado en cuanto «Nuevos mensajes» asoma en la vista:
+// el botón llevaría a lo que ya está en pantalla, y tapa el principio de la lista.
+// Pasa al abrir un canal con pocos sin leer y al subir a mano hasta el separador.
+// No mientras Refresh coloca la lista, que nace al fondo y luego vuelve a su sitio.
+func (h *Historial) verNoLeidos(sc *container.Scroll) {
+	if h.SaltoUsado || h.IndiceNoLeidos < 0 || !separadorALaVista(sc) {
+		return
+	}
+	h.SaltoUsado = true
+	if h.salto != nil {
+		h.salto.Hide()
+		h.sombraSalto.Objeto().Hide()
+	}
+}
+
+// separadorALaVista dice si el separador de «Nuevos mensajes» asoma en la vista.
+func separadorALaVista(sc *container.Scroll) bool {
+	if sc == nil || sc.Size().Height <= 0 {
+		return false
+	}
+	c, ok := sc.Content.(*fyne.Container)
+	if !ok {
+		return false
+	}
+	for _, o := range c.Objects {
+		if sep, es := o.(*Separador); es && sep.Acento {
+			y := sep.Position().Y
+			return y+sep.Size().Height > sc.Offset.Y && y < sc.Offset.Y+sc.Size().Height
+		}
+	}
+	return false
 }
 
 // AltoVeloHistorial es lo que mide el fundido de arriba del historial.
@@ -477,6 +518,9 @@ func (r *historialRenderer) colocarMensajes(s *container.Scroll, tam fyne.Size) 
 		s.ScrollToOffset(fyne.NewPos(antes.X, max(0, min(antes.Y, alto-tam.Height))))
 	}
 	r.h.altoAntes = alto
+	if !r.h.colocando {
+		r.h.verNoLeidos(s)
+	}
 }
 
 // Refresh REHACE el cuerpo: cambiar de canal o de estado no cambia el tamaño del
@@ -544,6 +588,7 @@ func (r *historialRenderer) Refresh() {
 			s.Refresh()
 		}
 		h.altoAntes = alto
+		h.verNoLeidos(s)
 		h.ponerVelo(s)
 	} else {
 		h.ponerVelo(nil)
@@ -649,8 +694,8 @@ func (h *Historial) olvidarNuevos() {
 }
 
 // VeSaltoNoLeidos dice si toca el botón «Saltar a no leído»: hay lista con separador
-// de «Nuevos mensajes», no se ha usado aún y no está la píldora de «cargando
-// anteriores», que va en el mismo sitio y manda.
+// de «Nuevos mensajes», no se ha usado aún (ni se ha visto el separador: verNoLeidos)
+// y no está la píldora de «cargando anteriores», que va en el mismo sitio y manda.
 func (h *Historial) VeSaltoNoLeidos() bool {
 	return h.Estado == Listo && h.IndiceNoLeidos >= 0 && h.IndiceNoLeidos < len(h.Mensajes) &&
 		!h.SaltoUsado && !h.CargandoAnteriores
@@ -871,7 +916,7 @@ func MedidaFilaMensaje(f *FilaMensaje, ancho float32) fyne.Size {
 		if f.editadoAparte(ancho) {
 			alto += tema.TextoBase.Linea
 		}
-		alto += f.altoAdjuntos(ancho) + f.altoTarjeta(ancho) + f.altoEnlaces(ancho)
+		alto += f.altoEnlaceCuerpo() + f.altoAdjuntos(ancho) + f.altoTarjeta(ancho) + f.altoEnlaces(ancho)
 	}
 	if t := f.altoTira(); t > 0 {
 		alto += AireReacciones + t
@@ -922,6 +967,19 @@ type FilaMensaje struct {
 	AlCambiarAlto func()
 	// AlTocar coordina el único mensaje con barra táctil abierta en el historial o hilo.
 	AlTocar func()
+	// Extras es lo que la fila sabe y no viaja en el mensaje (extrasfila.go), y AlDesplegar
+	// avisa a quien la coloca de que se ha desplegado o recogido un texto largo.
+	Extras      *ExtrasFila
+	AlDesplegar func()
+
+	// borrandose es que espera su plazo para borrarse: el Mensaje ya es el de enEspera.
+	borrandose bool
+	// corto es el principio de un mensaje largo, o "" si se enseña entero (texto()).
+	corto      string
+	textoHecho bool
+	// enlaceCuerpo es «Ver más» o «Deshacer» bajo el texto, y casilla, la de elegirlo.
+	enlaceCuerpo *enlaceDeFila
+	casilla      *ui.Eleccion
 
 	// encima, barraEncima e hijos dicen si el puntero está sobre la fila, sobre su
 	// barra o sobre uno de sus controles; tocado es el toque del dedo (`tocado`).
@@ -991,7 +1049,15 @@ func (f *FilaMensaje) MouseOut() { f.encima = false; f.pintarHover() }
 //
 // Desplegada así la barra va EN LÍNEA, bajo el mensaje (ver `BarraMensaje.EnLinea`): la
 // fila crece y quien la coloca tiene que volver a repartir (`AlCambiarAlto`).
+//
+// Eligiendo mensajes, la fila entera es la diana de su casilla, también con el ratón.
 func (f *FilaMensaje) Tapped(*fyne.PointEvent) {
+	if f.eligiendo() {
+		if f.casilla != nil {
+			f.casilla.Tapped(nil)
+		}
+		return
+	}
 	if !ui.EsTactil() || f.Editando {
 		return
 	}
@@ -1060,7 +1126,7 @@ func (f *FilaMensaje) pintarHover() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	f.fondo.FillColor = color.NRGBA{}
 	switch {
-	case f.Resaltada:
+	case f.Resaltada, f.elegida():
 		f.fondo.FillColor = tokens.SobreSRGB(tema.Color("selected", v), tema.Color("surface", v))
 	case f.conHover() && !f.focoBarra, f.encima:
 		// El fondo es `group-hover`: el foco en la barra la enciende, pero no tiñe.
@@ -1138,8 +1204,7 @@ func (f *FilaMensaje) editadoAparte(ancho float32) bool {
 	if !f.Mensaje.Editado || f.Editando {
 		return false
 	}
-	_, fin := MaquetarCuerpoDe(f.Mensaje.Cuerpo, f.Mensaje.Autor.Nombre, f.Mensaje.Menciones, f.cabe(ancho))
-	return fin+AireEditado+f.anchoEditado() > f.cabe(ancho)
+	return f.maquetado(ancho).finX+AireEditado+f.anchoEditado() > f.cabe(ancho)
 }
 
 // altoCuerpo es lo que ocupa el texto con su Markdown. Sin cuerpo no hay párrafo
@@ -1151,8 +1216,7 @@ func (f *FilaMensaje) altoCuerpo(ancho float32) float32 {
 		}
 		return 0
 	}
-	alto, _ := MaquetarCuerpoDe(f.Mensaje.Cuerpo, f.Mensaje.Autor.Nombre, f.Mensaje.Menciones, f.cabe(ancho))
-	return alto
+	return f.maquetado(ancho).alto()
 }
 
 // filasEdicion son las filas de la caja de editar: las de lo que lleva escrito.
@@ -1278,8 +1342,11 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 		f.prioridad = NuevaPildoraPrioridad(f.T, f.Mensaje.Prioridad)
 		f.objetos = append(f.objetos, f.prioridad)
 	}
-	f.cuerpo = NuevoCuerpoRico(f.Mensaje.Cuerpo, f.Mensaje.Menciones)
+	f.cuerpo = NuevoCuerpoRico(f.texto(), f.Mensaje.Menciones)
 	f.cuerpo.Autor = f.Mensaje.Autor.Nombre
+	if f.Extras != nil {
+		f.cuerpo.Canales, f.cuerpo.AlCanal, f.cuerpo.alEncima = f.Extras.Canales, f.Extras.AlCanal, f.hijoEncima
+	}
 	f.cuerpo.T = f.T
 	f.cuerpo.AlCopiar = func(s string) { fyne.CurrentApp().Clipboard().SetContent(s) }
 	f.objetos = append(f.objetos, f.cuerpo)
@@ -1288,6 +1355,7 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 			tema.Color("text-subtle", v))
 		f.objetos = append(f.objetos, f.editado)
 	}
+	f.montarEnlaceCuerpo()
 	for _, r := range f.Mensaje.Reacciones {
 		p := NuevaReaccion(f.T, r, func() {
 			if f.AlReaccionar != nil {
@@ -1343,6 +1411,7 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	}
 	f.montarAcuse()
 	f.montarEdicion()
+	f.montarCasilla()
 	f.montarBarra()
 	r := &filaMensajeRenderer{f: f}
 	r.Refresh()
@@ -1358,6 +1427,26 @@ func (r *filaMensajeRenderer) MinSize() fyne.Size {
 func (r *filaMensajeRenderer) Objects() []fyne.CanvasObject { return r.f.objetos }
 func (r *filaMensajeRenderer) Destroy()                     {}
 
+// colocarBarra pone las acciones: en línea, lo último de la fila, dentro de su relleno y de
+// canalón a canalón; si no, flotando sobre la esquina.
+func (r *filaMensajeRenderer) colocarBarra(t fyne.Size, margen float32) {
+	f := r.f
+	if f.barraEnLinea() {
+		_, abajo, lados := f.aires()
+		m := MedidaBarraEnLinea(len(f.barra.botones), max(t.Width-2*lados, 0))
+		f.barra.Move(fyne.NewPos(lados, t.Height-abajo-m.Height))
+		f.barra.Resize(m)
+		return
+	}
+	m := f.barra.MinSize()
+	arriba, derecha := ArribaBarraMensaje, DerechaBarraMensaje
+	if f.EnHilo {
+		arriba, derecha = ArribaBarraHilo, DerechaBarraHilo
+	}
+	f.barra.Move(fyne.NewPos(t.Width-derecha-m.Width, margen-arriba))
+	f.barra.Resize(m)
+}
+
 // Layout coloca canalón, avatar, cabecera y cuerpo.
 func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 	f := r.f
@@ -1371,20 +1460,8 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 	f.fondo.Move(fyne.NewPos(0, margen))
 	f.fondo.Resize(fyne.NewSize(t.Width, max(t.Height-margen, 0)))
 	f.anillo.ColocarEn(fyne.NewPos(0, margen), fyne.NewSize(t.Width, max(t.Height-margen, 0)))
-	if f.barra != nil && f.barraEnLinea() {
-		// En línea: lo último de la fila, dentro de su relleno y de canalón a canalón.
-		_, abajo, lados := f.aires()
-		m := MedidaBarraEnLinea(len(f.barra.botones), max(t.Width-2*lados, 0))
-		f.barra.Move(fyne.NewPos(lados, t.Height-abajo-m.Height))
-		f.barra.Resize(m)
-	} else if f.barra != nil {
-		m := f.barra.MinSize()
-		arriba, derecha := ArribaBarraMensaje, DerechaBarraMensaje
-		if f.EnHilo {
-			arriba, derecha = ArribaBarraHilo, DerechaBarraHilo
-		}
-		f.barra.Move(fyne.NewPos(t.Width-derecha-m.Width, margen-arriba))
-		f.barra.Resize(m)
+	if f.barra != nil {
+		r.colocarBarra(t, margen)
 	}
 
 	y, _, canalon := f.aires()
@@ -1395,9 +1472,13 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 		// `pt-1 text-right leading-4` dentro de la columna de 31,5.
 		ancho := ui.Medir(f.hora.Text, escalonMeta, ui.Normal).Width
 		ui.ColocarTexto(f.hora, escalonMeta, canalon+ColumnaAvatar-ancho, y)
+		f.hora.Hidden = f.casilla != nil
+		r.colocarCasilla(canalon, y, tema.TextoBase.Linea)
 	default:
 		f.avatar.Move(fyne.NewPos(canalon, y+AireAvatar))
 		f.avatar.Resize(ui.MedidaAvatar(ui.AvatarSM))
+		f.avatar.Hidden = f.casilla != nil
+		r.colocarCasilla(canalon, y, tema.TextoSM.Linea)
 		// La línea del nombre: nombre, insignia y hora, alineados por la BASE, que es
 		// lo que hace `items-baseline` con dos escalones distintos.
 		nx := x
@@ -1420,6 +1501,9 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 
 	if f.edicion != nil {
 		f.cuerpo.Hide()
+		if f.enlaceCuerpo != nil {
+			f.enlaceCuerpo.Hide()
+		}
 		if f.prioridad != nil {
 			f.prioridad.Hide()
 		}
@@ -1454,13 +1538,19 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 	y += altoCuerpo
 	if f.editado != nil {
 		// «(editado)» sigue a la última línea, en su base, o baja a la siguiente.
-		_, ultima := MaquetarCuerpoDe(f.Mensaje.Cuerpo, f.Mensaje.Autor.Nombre, f.Mensaje.Menciones, f.cabe(t.Width))
+		ultima := f.maquetado(t.Width).finX
 		ex, ey := x+ultima+AireEditado, y-tema.TextoBase.Linea
 		if f.editadoAparte(t.Width) {
 			ex, ey = x, y
 			y += tema.TextoBase.Linea
 		}
 		ui.ColocarTexto(f.editado, escalonMeta, ex, ey+(tema.TextoBase.Linea-escalonMeta.Linea)/2)
+	}
+	if f.enlaceCuerpo != nil {
+		alto := f.altoEnlaceCuerpo()
+		f.enlaceCuerpo.Move(fyne.NewPos(x, y))
+		f.enlaceCuerpo.Resize(fyne.NewSize(min(ui.MedidaEnlace(&f.enlaceCuerpo.Enlace).Width, f.cabe(t.Width)), alto))
+		y += alto
 	}
 	if f.adjuntos != nil {
 		alto := f.altoAdjuntos(t.Width)
@@ -1484,6 +1574,15 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 	}
 
 	r.colocarAcuse(x, r.colocarTira(x, y))
+}
+
+// colocarCasilla la centra en la columna del avatar, a la altura del primer renglón.
+func (r *filaMensajeRenderer) colocarCasilla(x, y, renglon float32) {
+	if c := r.f.casilla; c != nil {
+		m := c.MinSize()
+		c.Move(fyne.NewPos(x+(ColumnaAvatar-m.Width)/2, y+(renglon-m.Height)/2))
+		c.Resize(m)
+	}
 }
 
 // colocarAcuse pone la fila del acuse (`mt-1.5 flex items-center gap-2`) a partir de y.
@@ -1578,11 +1677,14 @@ func (f *FilaMensaje) montarEdicion() {
 // `-top-3.5` de la web; en el hilo, `-top-2 right-3` y sin «Responder en un hilo»,
 // que ya se está en él (`ThreadPanel.tsx`).
 func (f *FilaMensaje) montarBarra() {
-	if f.Mensaje.Enviando || f.Mensaje.Fallido ||
+	if f.Mensaje.Enviando || f.Mensaje.Fallido || f.borrandose || f.eligiendo() ||
 		(f.AlReaccionar == nil && f.AlAbrirHilo == nil && f.Menu == nil) {
 		return
 	}
 	b := NuevaBarraMensaje(f.T)
+	if f.Extras != nil {
+		b.Recientes = f.Extras.Recientes
+	}
 	if f.AlReaccionar != nil {
 		b.AlReaccionar = func(e string) { f.AlReaccionar(f.Mensaje, e) }
 		if f.AlEmojis != nil {

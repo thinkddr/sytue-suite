@@ -18,7 +18,7 @@ import (
 // lo soltado; en la web, soltar una dirección ahí la escribe. Se hace si alguien lo pide.
 func (b *Buzon) Soltar(texto string, pos fyne.Position) bool {
 	rd := b.redaccion
-	if rd == nil || rd.r == nil {
+	if !b.redactando() || rd.r == nil {
 		return false
 	}
 	// El cuerpo pasado su tope se desplaza: lo que cae fuera de lo que se VE no es suyo.

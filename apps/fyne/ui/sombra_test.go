@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	fcanvas "fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
@@ -381,5 +382,47 @@ func TestAjustarNoEnciendeLaSombraQueSeEscondio(t *testing.T) {
 	s.Ajustar(fyne.NewPos(0, 0), tam, tema.Claro)
 	if !s.Objeto().Visible() {
 		t.Error("tras tener tamaño otra vez, la sombra sigue escondida")
+	}
+}
+
+// TestLaSombraDeUtilidadNoCambiaConElTema: `shadow-sm` a secas es la utilidad de
+// Tailwind, que en oscuro conserva la tinta del claro; `shadow-[var(--shadow-sm)]` es el
+// token, que se vuelve negro. Una caja de 100×40 sobre `bg`, a ×1, y la primera fila
+// de debajo, en mitad del ancho.
+//
+// A mano: la fila tiene su centro 0,5 bajo el canto, y cada capa es la caja bajada 1 px
+// y desenfocada con σ = desenfoque/2, así que el punto queda 0,5 DENTRO del canto de la
+// capa. Cobertura Φ(0,5/1) = .6915 en la de 2 px y Φ(0,5/1,5) = .6306 en la de 3 px; con
+// el alfa en un byte (.06 → 15/255 = .0588, .08 → 20/255 = .0784), .0407 y .0494, y las
+// dos juntas 1 − (1 − .0407)(1 − .0494) = .0881 de la tinta (14,26,20):
+//
+//	claro   bg (245,247,248) + .0881·(−231,−221,−228) = (224,65 227,53 227,91)
+//	        → (225,228,228); Chromium 158 (223,227,227)
+//	oscuro  bg (22,27,29) + .0881·(−8,−1,−9) = (21,30 26,91 28,21) → (21,27,28);
+//	        Chromium (19,25,26)
+//
+// Con el token en oscuro (.4 → 102/255 y .3 → 77/255) serían .2766 y .1904, .4143 de
+// negro: (13,16,17); Chromium (12,15,16). Las dos de Chromium, compiladas con la hoja de
+// este árbol (`shadow-sm` y `shadow-(--shadow-sm)`, `data-theme="dark"`).
+//
+// VISTO EN ROJO (2026-12-14) con NuevaSombraUtilidad hecha con `tema.Sombra(n, v)`: en
+// oscuro la fila sale (13,16,17).
+func TestLaSombraDeUtilidadNoCambiaConElTema(t *testing.T) {
+	for _, caso := range []struct {
+		nombre string
+		v      tema.Variante
+		want   [3]uint8
+	}{
+		{"claro", tema.Claro, [3]uint8{225, 228, 228}},
+		{"oscuro", tema.Oscuro, [3]uint8{21, 27, 28}},
+	} {
+		fondo := fcanvas.NewRectangle(tema.Color("bg", caso.v))
+		fondo.Resize(fyne.NewSize(140, 80))
+		s := NuevaSombraUtilidad(tema.SombraSM, 0)
+		s.Ajustar(fyne.NewPos(20, 20), fyne.NewSize(100, 40), caso.v)
+		img := pintaA(t, 1, 140, 80, fondo, s.Objeto())
+		if got := px(img, 70, 60); !rgbCerca(got, caso.want) {
+			t.Errorf("%s: debajo de la caja la utilidad pinta %v y la web %v", caso.nombre, got, caso.want)
+		}
 	}
 }

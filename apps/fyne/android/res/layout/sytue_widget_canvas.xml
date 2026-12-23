@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- El widget que la app pintó con Fyne (ADR 0096): la imagen a sangre, sus zonas pulsables
+     (sytue_widget_zone.xml, una por zona) y, en el margen de abajo, de cuándo es el dato. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="@drawable/sytue_widget_background"
+    android:clipToOutline="true">
+    <ImageView android:id="@+id/sytue_widget_canvas_image" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:scaleType="fitXY"
+        android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/sytue_widget_canvas_zones" android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+    <TextView android:id="@+id/sytue_widget_canvas_updated" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_gravity="bottom|end"
+        android:layout_marginEnd="14dp" android:layout_marginBottom="1dp"
+        android:includeFontPadding="false" android:textSize="9sp"
+        android:textColor="@color/sytue_widget_muted" android:maxLines="1" />
+</FrameLayout>

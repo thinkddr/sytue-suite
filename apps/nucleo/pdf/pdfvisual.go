@@ -16,18 +16,20 @@
 //
 //   - un UMBRAL POR CANAL: dos colores cuyo canal más distinto no pasa de `Tolerancia`
 //     son iguales;
-//   - una TOLERANCIA DE VECINDAD: un píxel solo es distinto si no se parece a NINGUNO
-//     de los de alrededor (radio `Vecindad`) en el otro dibujo, y viceversa. Un trazo
-//     corrido un píxel se parece a su vecino y no cuenta; una letra que cambia por
-//     otra, no. Y si aun así lo parece, el PROMEDIO 3×3 de la zona tiene que diferir
-//     más que la tolerancia: es lo que absorbe un corrimiento de fracción de píxel.
+//   - una TOLERANCIA DE VECINDAD: un píxel solo es distinto si su color, en uno de los
+//     dos dibujos, no es NINGUNO de los de alrededor (radio `Vecindad`) en el otro ni la
+//     mezcla de dos de ellos. Un trazo corrido un píxel, o medio, está al lado y no
+//     cuenta; una letra que cambia por otra o una raya que falta, sí. Y el PROMEDIO 3×3
+//     de la zona tiene que diferir más que media tolerancia: es lo que absorbe la tinta
+//     repartida entre dos píxeles.
 //
-// Medido (frontal, ARM64, texto de 8 a 14 pt, ajustes por defecto): un texto corrido
-// 0,1 pt deja 0 píxeles distintos a ×1, ×1,5 y ×2; corrido 0,3 pt, ~100 de ruido de borde
-// a ×1,5 (el 0,01 % de la página; sin tolerancia serían 4.700); una palabra cambiada
-// deja ~90 y un signo de puntuación cambiado, 2. NO hay ajuste que separe del todo un
-// corrimiento de 0,3 pt de un cambio pequeño: se eligió no perder cambios. Y a ×1 el
-// texto fino se pierde (una palabra deja 0 píxeles): por eso el defecto es ×1,5.
+// Medido (40 renglones de 8 a 14 pt y diez rayas, con letra incrustada y sin incrustar, a
+// ×1, ×1,5 y ×2): corrido 0,1 pt no deja ningún píxel distinto; 0,2 en diagonal, 21 como
+// mucho; 0,3, 131, y 0,5, 491 (el 0,04 % de la página). A 10 pt y ×1,5, una palabra
+// cambiada deja 106; una cifra, 13; una coma que pasa a punto y coma, 4; y una raya de 0,1 pt
+// que se quita, sus 666. NO hay ajuste que separe del todo un corrimiento de 0,3 pt de un
+// cambio pequeño: se eligió no perder cambios. A ×1 se pierde algún cambio de una cifra
+// (un 8 por un 3), y por eso el defecto es ×1,5.
 //
 // DE PÍXELES A REGIONES. Una lista de píxeles no se le enseña a nadie. Las diferencias
 // se agrupan en celdas, las celdas se unen si están a menos de ~6 pt y de cada grupo sale
@@ -49,6 +51,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -100,6 +103,9 @@ type OpcionesVisual struct {
 	// máximo es 3. Para quitarla, `SinVecindad`.
 	Vecindad    int
 	SinVecindad bool
+	// Parejas son las páginas que se comparan, contadas desde uno: la de a y la de b, o cero si
+	// no hay. Sin ellas, la primera con la primera, la segunda con la segunda…
+	Parejas [][2]int
 	// MaxPaginas es cuántas páginas se comparan como mucho. 0 o más de `maxPaginasVisual`
 	// = `maxPaginasVisual`.
 	MaxPaginas int
@@ -151,6 +157,8 @@ const (
 // DiferenciaVisual es el resultado de comparar una página con su equivalente.
 type DiferenciaVisual struct {
 	Pagina int `json:"pagina"`
+	// PaginaB es la del segundo documento, cuando se dice con cuál va cada una.
+	PaginaB int `json:"pagina_b,omitempty"`
 	// SoloEn es «a» o «b» si la página solo existe en uno de los documentos: no hay
 	// con qué compararla y se dice, no se inventa un porcentaje.
 	SoloEn string `json:"solo_en,omitempty"`
@@ -198,13 +206,20 @@ func CompararVisual(ctx context.Context, a, b *PDFDoc, opts OpcionesVisual) (*Co
 	opts = opts.normalizadas()
 	na, nb := a.NumPaginas(), b.NumPaginas()
 	total := max(na, nb)
+	if len(opts.Parejas) > 0 {
+		total = len(opts.Parejas)
+	}
 	res := &ComparacionVisual{PaginasA: na, PaginasB: nb, Paginas: []DiferenciaVisual{}}
 	for i := range total {
 		if i >= opts.MaxPaginas || ctx.Err() != nil {
 			res.Truncado = true
 			break
 		}
-		dif := compararPaginaVisual(a, b, i, opts, false)
+		pareja := [2]int{i + 1, i + 1}
+		if len(opts.Parejas) > 0 {
+			pareja = opts.Parejas[i]
+		}
+		dif := compararPaginaVisual(a, b, pareja, opts, false)
 		res.Comparadas++
 		if dif.diferente() {
 			res.Paginas = append(res.Paginas, dif)
@@ -221,7 +236,20 @@ func CompararVisualPagina(a, b *PDFDoc, pagina int, opts OpcionesVisual) (Difere
 	if pagina < 1 || pagina > max(a.NumPaginas(), b.NumPaginas()) {
 		return DiferenciaVisual{}, ErrPaginaFueraDeRango
 	}
-	return compararPaginaVisual(a, b, pagina-1, opts.normalizadas(), true), nil
+	return compararPaginaVisual(a, b, [2]int{pagina, pagina}, opts.normalizadas(), true), nil
+}
+
+// CompararVisualPareja compara una página de cada uno, las que se digan.
+func CompararVisualPareja(a, b *PDFDoc, pareja [2]int, opts OpcionesVisual) (DiferenciaVisual, error) {
+	if !parejaQueExiste(a, b, pareja) {
+		return DiferenciaVisual{}, ErrPaginaFueraDeRango
+	}
+	opts.Parejas = [][2]int{pareja}
+	return compararPaginaVisual(a, b, pareja, opts.normalizadas(), true), nil
+}
+
+func parejaQueExiste(a, b *PDFDoc, p [2]int) bool {
+	return p[0] >= 0 && p[1] >= 0 && p[0]+p[1] > 0 && p[0] <= a.NumPaginas() && p[1] <= b.NumPaginas()
 }
 
 // ErrPaginaFueraDeRango es la página pedida que ninguno de los dos documentos tiene.
@@ -231,9 +259,13 @@ func (d DiferenciaVisual) diferente() bool {
 	return d.SoloEn != "" || d.Omitida || d.PixelesDiferentes > 0
 }
 
-func compararPaginaVisual(a, b *PDFDoc, i int, opts OpcionesVisual, conImagen bool) DiferenciaVisual {
-	dif := DiferenciaVisual{Pagina: i + 1, Regiones: []RegionVisual{}}
-	enA, enB := i < a.NumPaginas(), i < b.NumPaginas()
+func compararPaginaVisual(a, b *PDFDoc, pareja [2]int, opts OpcionesVisual, conImagen bool) DiferenciaVisual {
+	dif := DiferenciaVisual{Pagina: pareja[0], Regiones: []RegionVisual{}}
+	if len(opts.Parejas) > 0 {
+		dif.PaginaB = pareja[1]
+	}
+	i, j := pareja[0]-1, pareja[1]-1
+	enA, enB := i >= 0 && i < a.NumPaginas(), j >= 0 && j < b.NumPaginas()
 	var pa, pb PDFPagina
 	if enA {
 		p, err := a.Pagina(i)
@@ -244,7 +276,7 @@ func compararPaginaVisual(a, b *PDFDoc, i int, opts OpcionesVisual, conImagen bo
 		dif.AnchoA, dif.AltoA = p.Ancho, p.Alto
 	}
 	if enB {
-		p, err := b.Pagina(i)
+		p, err := b.Pagina(j)
 		if err != nil {
 			return omitida(dif, OmitidaIlegible)
 		}
@@ -280,7 +312,7 @@ func compararPaginaVisual(a, b *PDFDoc, i int, opts OpcionesVisual, conImagen bo
 	if err != nil {
 		return omitida(dif, OmitidaIlegible)
 	}
-	rb, err := b.RenderizarPaginaRGBA(i, OpcionesRender{Escala: esc})
+	rb, err := b.RenderizarPaginaRGBA(j, OpcionesRender{Escala: esc})
 	if err != nil {
 		return omitida(dif, OmitidaIlegible)
 	}
@@ -334,20 +366,6 @@ func absInt(v int) int {
 		return -v
 	}
 	return v
-}
-
-// seParece dice si el píxel (r,g,b) tiene un igual, dentro de la tolerancia, en la
-// vecindad de radio `rad` de (x,y) en `otra`.
-func seParece(r, g, b uint8, otra *image.RGBA, x, y, rad, tol int) bool {
-	for dy := -rad; dy <= rad; dy++ {
-		for dx := -rad; dx <= rad; dx++ {
-			r2, g2, b2 := pixelEn(otra, x+dx, y+dy)
-			if distanciaColor(r, g, b, r2, g2, b2) <= tol {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // distanciaMedia es la distancia por canal entre el promedio 3×3 de `a` y el de `b`
@@ -431,18 +449,55 @@ func esDistinto(a, b *image.RGBA, x, y int, opts OpcionesVisual) bool {
 	if opts.Vecindad == 0 {
 		return true
 	}
-	// Distinto de verdad solo si no se parece a nada de alrededor en el otro dibujo, ni
-	// al revés: un trazo corrido no es un cambio.
-	if seParece(r1, g1, b1, b, x, y, opts.Vecindad, opts.Tolerancia) ||
-		seParece(r2, g2, b2, a, x, y, opts.Vecindad, opts.Tolerancia) {
-		return false
+	// Un corrimiento de FRACCIÓN de píxel reparte la tinta entre dos, pero deja el promedio de
+	// la zona casi igual. Lo demás es distinto si alguno de los dos colores no sale de los de
+	// alrededor en el otro dibujo. Basta con uno: donde falta un trazo fino queda papel, y
+	// papel hay también al lado del trazo.
+	return distanciaMedia(a, b, x, y) > opts.Tolerancia/2 &&
+		(!esDeAhi(r1, g1, b1, b, x, y, opts.Vecindad, opts.Tolerancia) || !esDeAhi(r2, g2, b2, a, x, y, opts.Vecindad, opts.Tolerancia))
+}
+
+// esDeAhi dice si el color es uno de los de la vecindad de (x,y) en `otra`, o la mezcla de dos:
+// es lo que sale en el borde de un trazo al correrlo menos de un píxel.
+func esDeAhi(r, g, b uint8, otra *image.RGBA, x, y, rad, tol int) bool {
+	const deLado = 2*maxVecindadVisual + 1
+	c := [3]float64{float64(r), float64(g), float64(b)}
+	vistos := make([][3]float64, 0, deLado*deLado)
+	for dy := -rad; dy <= rad; dy++ {
+		for dx := -rad; dx <= rad; dx++ {
+			r2, g2, b2 := pixelEn(otra, x+dx, y+dy)
+			v := [3]float64{float64(r2), float64(g2), float64(b2)}
+			if slices.Contains(vistos, v) {
+				continue
+			}
+			vistos = append(vistos, v)
+			for _, w := range vistos {
+				if distanciaAMezcla(c, v, w) <= float64(tol) {
+					return true
+				}
+			}
+		}
 	}
-	// Un corrimiento de FRACCIÓN de píxel no deja ningún vecino igual (el borde de un trazo
-	// pasa del 100 % al 55 % de tinta), pero sí deja el promedio de la zona casi igual. Se
-	// exige también que difiera el promedio 3×3 (por encima de la mitad de la tolerancia):
-	// ahí un cambio de verdad conserva su diferencia (una coma que pasa a punto y coma da
-	// ≥ 160 de 255) y el ruido de borde queda por debajo.
-	return distanciaMedia(a, b, x, y) > opts.Tolerancia/2
+	return false
+}
+
+// distanciaAMezcla es lo que se aparta el color, en el canal que más, de la mezcla de otros dos
+// que más se le parece.
+func distanciaAMezcla(c, v, w [3]float64) float64 {
+	var arriba, abajo float64
+	for k := range c {
+		arriba += (c[k] - v[k]) * (w[k] - v[k])
+		abajo += (w[k] - v[k]) * (w[k] - v[k])
+	}
+	t := 0.0
+	if abajo > 0 {
+		t = min(max(arriba/abajo, 0), 1)
+	}
+	d := 0.0
+	for k := range c {
+		d = max(d, math.Abs(c[k]-v[k]-t*(w[k]-v[k])))
+	}
+	return d
 }
 
 // colorDeDiferencia: más oscuro en A que en B es que había tinta y ya no (quitado, rojo);

@@ -4,15 +4,19 @@
 package bases
 
 import (
+	"fmt"
+	"image/color"
 	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // Los diálogos de una base abierta (Dialogos.tsx y DialogoVista.tsx): elegir varios
@@ -29,6 +33,17 @@ func (p *Pantalla) anchoDialogo(maximo float32) float32 {
 		talla = ui.DialogoSM
 	}
 	return ui.AnchoCuerpoTalla(talla, p.tam)
+}
+
+// campoConAyuda es un campo con su ayuda debajo, partida a ese ancho: la de `ui.GrupoCampo`
+// es de una sola línea y en un teléfono se sale del diálogo.
+func campoConAyuda(rotulo string, obligatorio bool, control fyne.CanvasObject, ayuda string, ancho float32) *fyne.Container {
+	g := ui.GrupoCampo(rotulo, obligatorio, control, "", "")
+	if ayuda != "" {
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		g.Add(ui.NuevoParrafo(ayuda, tema.TextoXS, ui.Normal, "text-muted", v).A(ancho))
+	}
+	return g
 }
 
 // dialogo arma un diálogo `md` con «Cancelar» y la acción, y lo devuelve con el botón de
@@ -63,42 +78,12 @@ func (p *Pantalla) enDialogo(d *ui.Dialogo, f func() error, fallo func(string), 
 // dialogoVarios es elegir varios: las opciones de una selección múltiple o los registros
 // de un enlace.
 func (p *Pantalla) dialogoVarios(r api.BasesRecord, campo api.BasesField) {
-	b := p.abierta
-	esEnlace := campo.Kind == api.BasesKindLink
-	var opciones []opcion
-	elegidos := cadenasDe(r.Data[campo.ID])
-	if esEnlace {
-		opciones, elegidos = b.opciones[campo.LinkTableID], r.Links[campo.ID]
-	} else {
-		for _, o := range campo.Choices {
-			opciones = append(opciones, opcion{o, o})
-		}
-	}
-	marcados := map[string]bool{}
-	for _, id := range elegidos {
-		marcados[id] = true
-	}
-	var cuerpo fyne.CanvasObject = ui.NuevoRotulo(p.t("pick.none"), tema.TextoSM, ui.Normal, "text-muted")
-	if len(opciones) > 0 {
-		casillas := make([]fyne.CanvasObject, len(opciones))
-		for i, o := range opciones {
-			c := ui.NuevaCasilla(o.etiqueta, func(si bool) { marcados[o.id] = si })
-			c.Marcada = marcados[o.id]
-			casillas[i] = c
-		}
-		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(2)}, casillas...)
-	}
+	l := p.nuevaListaDeVarios(campo, r)
 	var d *ui.Dialogo
-	d, _ = p.dialogo(campo.Name, cuerpo, p.t("common.save"), func() {
+	d, _ = p.dialogo(campo.Name, l.objeto(p.anchoDialogo(560)), p.t("common.save"), func() {
 		d.Cerrar()
-		// En el orden de las opciones, no en el de los clics.
-		ids := []string{}
-		for _, o := range opciones {
-			if marcados[o.id] {
-				ids = append(ids, o.id)
-			}
-		}
-		if esEnlace {
+		ids := l.ids()
+		if campo.Kind == api.BasesKindLink {
 			p.cambiar(r, nil, map[string][]string{campo.ID: ids})
 			return
 		}
@@ -108,6 +93,10 @@ func (p *Pantalla) dialogoVarios(r api.BasesRecord, campo api.BasesField) {
 		}
 		p.cambiar(r, map[string]any{campo.ID: valor}, nil)
 	})
+	l.alCambiar = func() { d.CambiarCuerpo(l.objeto(p.anchoDialogo(560))) }
+	if l.conBusqueda() {
+		d.Foco = l.buscar
+	}
 	d.Mostrar(p.ventana.Canvas())
 }
 
@@ -244,7 +233,7 @@ func (f *formCampo) rehacer() {
 		}
 		switch f.tipos[f.tipo.Elegida] {
 		case api.BasesKindSelect, api.BasesKindMultiselect:
-			hijos = append(hijos, ui.GrupoCampo(p.t("field.choices"), false, f.opciones, p.t("field.choicesHelp"), ""))
+			hijos = append(hijos, campoConAyuda(p.t("field.choices"), false, f.opciones, p.t("field.choicesHelp"), p.anchoDialogo(560)))
 		case api.BasesKindLink:
 			hijos = append(hijos, ui.GrupoCampo(p.t("field.linkTo"), false, f.destino, "", ""))
 		case api.BasesKindCurrency:
@@ -325,12 +314,16 @@ type formVista struct {
 	borrador                            borradorVista
 	d                                   *ui.Dialogo
 	crear                               *ui.Boton
-	nombre, valor                       *ui.Entrada
-	// selectores son los del diálogo, por su nombre: cada uno es el MISMO objeto de un
-	// rehacer al siguiente. Elegir una opción rehace el cuerpo, y el foco tiene que seguir
-	// en el selector que se acaba de usar, no en uno que ya no está en la ventana.
+	nombre                              *ui.Entrada
+	// Los controles del diálogo, por su rótulo: cada uno es el MISMO objeto de un rehacer al
+	// siguiente. Elegir una opción o subir un campo rehace el cuerpo, y el foco tiene que
+	// seguir en el control que se acaba de usar, no en uno que ya no está en la ventana.
 	selectores map[string]*ui.Selector
-	fallo      string
+	casillas   map[string]*ui.Eleccion
+	iconos     map[string]*ui.BotonIcono
+	// valores son los campos de texto de cada condición, por su fila.
+	valores []*ui.Entrada
+	fallo   string
 }
 
 // dialogoVista es crear una vista guardada: rejilla o galería (con un filtro y un orden
@@ -349,8 +342,9 @@ func (p *Pantalla) editarVista() {
 func (p *Pantalla) dialogoDeVista(editada *api.BasesView) {
 	b := p.abierta
 	f := &formVista{
-		p: p, b: b, editada: editada, selectores: map[string]*ui.Selector{},
-		borrador: borradorVista{tipo: api.BasesGrid, filtroOp: "eq", ordenDir: "asc"},
+		p: p, b: b, editada: editada,
+		selectores: map[string]*ui.Selector{}, casillas: map[string]*ui.Eleccion{}, iconos: map[string]*ui.BotonIcono{},
+		borrador: borradorVista{tipo: api.BasesGrid},
 		// Un tablero necesita un campo de elección única: sin él, el tipo no se ofrece.
 		tipos: []string{api.BasesGrid, api.BasesGallery, api.BasesForm},
 	}
@@ -368,7 +362,6 @@ func (p *Pantalla) dialogoDeVista(editada *api.BasesView) {
 	}
 	if len(f.selecciones) > 0 {
 		f.tipos = []string{api.BasesGrid, api.BasesKanban, api.BasesGallery, api.BasesForm}
-		f.borrador.agrupar = f.selecciones[0].ID
 	}
 	if p.SinFormularios {
 		f.tipos = slices.DeleteFunc(f.tipos, func(t string) bool { return t == api.BasesForm })
@@ -381,15 +374,8 @@ func (p *Pantalla) dialogoDeVista(editada *api.BasesView) {
 	f.nombre = ui.NuevaEntrada("")
 	f.nombre.Rotulo = p.t("view.name")
 	f.nombre.PonerTexto(f.borrador.nombre)
-	f.valor = ui.NuevaEntrada("")
-	f.valor.PonerTexto(f.borrador.filtroValor)
-	f.valor.Rotulo, f.valor.Ancho = p.t("view.filterValue"), 12*tema.Rem
-	if i := indiceDe(f.filtrables, f.borrador.filtroCampo); i >= 0 && f.filtrables[i].Kind == api.BasesKindDate {
-		f.valor.PonerMarcaDeAgua("2026-12-31")
-	}
 	f.d, f.crear = p.dialogo(titulo, container.New(ui.Columna{}), accion, f.enviar)
 	f.nombre.AlCambiar(func(string) { f.ajustar() })
-	f.valor.AlCambiar(func(s string) { f.borrador.filtroValor = s; f.ajustar() })
 	f.d.Foco = f.nombre
 	f.rehacer()
 	f.d.Mostrar(p.ventana.Canvas())
@@ -402,22 +388,39 @@ func (f *formVista) ajustar() {
 	f.crear.Refresh()
 }
 
-// selector es el del diálogo con ese nombre, con sus opciones de ahora. Los de una fila
-// (`flex flex-wrap gap-2`) miden lo que su opción más larga.
-func (f *formVista) selector(clave string, opciones []string, elegida int, alElegir func(int)) *ui.Selector {
-	rotulo := f.p.t(clave)
+// selector es el del diálogo con ese rótulo, con sus opciones de ahora.
+func (f *formVista) selector(rotulo string, opciones []string, elegida int, alElegir func(int)) *ui.Selector {
 	s := f.selectores[rotulo]
 	if s == nil {
 		s = ui.NuevoSelector(nil, nil)
 		s.Rotulo, f.selectores[rotulo] = rotulo, s
 	}
-	s.Opciones, s.Elegida, s.Ancho = opciones, max(elegida, 0), 0
+	s.Opciones, s.Elegida = opciones, max(elegida, 0)
 	s.AlElegir = func(i int) { alElegir(i); f.rehacer() }
-	for _, o := range opciones {
-		s.Ancho = max(s.Ancho, ui.Medir(o, tema.TextoBase, ui.Normal).Width+3.5*tema.Rem)
-	}
 	s.Refresh()
 	return s
+}
+
+// icono es el botón de icono del diálogo con ese rótulo.
+func (f *formVista) icono(cual iconos.Icono, rotulo string, inerte bool, pulsar func()) *ui.BotonIcono {
+	x := f.iconos[rotulo]
+	if x == nil {
+		x = ui.NuevoBotonIcono(cual, rotulo, nil)
+		x.Lado, x.TamIcono = ui.SueloTactil(ui.LadoIconoSM), 14
+		f.iconos[rotulo] = x
+	}
+	x.Inerte, x.AlPulsar = inerte, func() { pulsar(); f.rehacer() }
+	x.Refresh()
+	return x
+}
+
+// numerado es «Condición 2»: con varias filas iguales, el lector de pantalla tiene que
+// distinguirlas.
+func (f *formVista) numerado(clave string, i int) string {
+	if i == 0 {
+		return f.p.t(clave)
+	}
+	return fmt.Sprintf("%s %d", f.p.t(clave), i+1)
 }
 
 func (f *formVista) titulo(clave string) fyne.CanvasObject {
@@ -444,7 +447,13 @@ func (f *formVista) rehacer() {
 	for i, k := range f.tipos {
 		rotulosTipo[i] = p.t("view.kind." + k)
 	}
-	tipo, ayudaTipo := f.selector("view.kind", rotulosTipo, slices.Index(f.tipos, f.borrador.tipo), func(i int) { f.borrador.tipo = f.tipos[i] }), ""
+	tipo, ayudaTipo := f.selector(p.t("view.kind"), rotulosTipo, slices.Index(f.tipos, f.borrador.tipo), func(i int) {
+		// Lo que se elige con un tipo (los campos, la agrupación) no vale tal cual en otro.
+		f.borrador.tipo, f.borrador.campos, f.borrador.agrupar = f.tipos[i], nil, ""
+		if f.tipos[i] == api.BasesKanban {
+			f.borrador.agrupar = f.selecciones[0].ID
+		}
+	}), ""
 	if f.editada != nil {
 		tipo.Inerte(true)
 		ayudaTipo = p.t("view.kindFixed")
@@ -453,17 +462,26 @@ func (f *formVista) rehacer() {
 	}
 	hijos := []fyne.CanvasObject{
 		ui.GrupoCampo(p.t("view.name"), true, f.nombre, "", ""),
-		ui.GrupoCampo(p.t("view.kind"), false, tipo, ayudaTipo, ""),
+		campoConAyuda(p.t("view.kind"), false, tipo, ayudaTipo, p.anchoDialogo(560)),
 	}
 	if f.borrador.tipo == api.BasesKanban {
-		hijos = append(hijos, ui.GrupoCampo(p.t("view.groupBy"), false,
-			f.selector("view.groupBy", nombresDe(f.selecciones), indiceDe(f.selecciones, f.borrador.agrupar),
-				func(i int) { f.borrador.agrupar = f.selecciones[i].ID }), p.t("view.groupByHelp"), ""))
+		hijos = append(hijos, campoConAyuda(p.t("view.groupBy"), false,
+			f.selector(p.t("view.groupBy"), nombresDe(f.selecciones), indiceDe(f.selecciones, f.borrador.agrupar),
+				func(i int) { f.borrador.agrupar = f.selecciones[i].ID }), p.t("view.groupByHelp"), p.anchoDialogo(560)))
+	} else if f.borrador.tipo == api.BasesGrid && len(f.selecciones) > 0 {
+		hijos = append(hijos, campoConAyuda(p.t("view.groupBy"), false,
+			f.selector(p.t("view.groupBy"), nombresDe(f.selecciones, p.t("view.none")), indiceDe(f.selecciones, f.borrador.agrupar)+1,
+				func(i int) {
+					f.borrador.agrupar = ""
+					if i > 0 {
+						f.borrador.agrupar = f.selecciones[i-1].ID
+					}
+				}), p.t("view.groupRowsHelp"), p.anchoDialogo(560)))
 	}
 	if f.borrador.tipo == api.BasesForm {
 		hijos = append(hijos, f.camposDelFormulario())
 	} else {
-		hijos = append(hijos, f.filtro(), f.orden())
+		hijos = append(hijos, f.camposDeLaVista(), f.filtros(), f.orden())
 	}
 	if f.fallo != "" {
 		hijos = append(hijos, alerta(f.fallo, tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
@@ -513,92 +531,198 @@ func (f *formVista) camposDelFormulario() fyne.CanvasObject {
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, grupo...)
 }
 
-// elegirCampoDelFiltro cambia el campo por el que se filtra (0 = ninguno) y deja la
-// condición y el valor como al principio.
-func (f *formVista) elegirCampoDelFiltro(i int) {
-	f.borrador.filtroCampo, f.borrador.filtroOp, f.borrador.filtroValor = "", "eq", ""
-	f.valor.PonerTexto("")
-	f.valor.PonerMarcaDeAgua("")
-	if i == 0 {
-		return
+// camposDeLaVista son los campos que enseña la vista y en qué orden: los visibles primero,
+// con sus flechas, y detrás los ocultos. Ocultar no protege nada (el servicio devuelve el
+// registro entero): es para mirar lo que toca.
+func (f *formVista) camposDeLaVista() fyne.CanvasObject {
+	p, b, campos := f.p, &f.borrador, f.b.Campos
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	ayuda := "view.cardFieldsHelp"
+	if b.tipo == api.BasesGrid {
+		ayuda = "view.columnsHelp"
 	}
-	c := f.filtrables[i-1]
-	f.borrador.filtroCampo = c.ID
-	// «es» si el tipo lo tiene; si no, su primera condición.
-	if ops := operadoresDe(c); !slices.Contains(ops, "eq") {
-		f.borrador.filtroOp = ops[0]
+	grupo := make([]fyne.CanvasObject, 0, 2+len(campos))
+	grupo = append(grupo, f.titulo("view.columns"),
+		ui.NuevoParrafo(p.t(ayuda), tema.TextoXS, ui.Normal, "text-muted", v).A(p.anchoDialogo(560)))
+	visibles := camposVisibles(campos, b.campos)
+	todos := slices.Clone(visibles)
+	for _, c := range campos {
+		if !existeCampo(visibles, c.ID) {
+			todos = append(todos, c)
+		}
 	}
-	if c.Kind == api.BasesKindDate {
-		f.valor.PonerMarcaDeAgua("2026-12-31") // viaja en ISO, como el `type="date"` de la web
+	for i, c := range todos {
+		visible := i < len(visibles)
+		x := f.casillas[c.ID]
+		if x == nil {
+			x = ui.NuevaCasilla(c.Name, nil)
+			f.casillas[c.ID] = x
+		}
+		x.AlCambiar = func(bool) { b.campos = alternarVisible(campos, b.campos, c.ID); f.rehacer() }
+		x.Marcada = visible
+		if visible && len(visibles) == 1 {
+			x.Disable()
+		} else {
+			x.Enable()
+		}
+		fila := []fyne.CanvasObject{x}
+		if visible {
+			de := i18n.Vars{"name": c.Name}
+			fila = append(fila,
+				f.icono(iconos.ChevronArriba, p.t("view.moveUp", de), i == 0, func() { b.campos = moverVisible(campos, b.campos, c.ID, -1) }),
+				f.icono(iconos.ChevronAbajo, p.t("view.moveDown", de), i == len(visibles)-1, func() { b.campos = moverVisible(campos, b.campos, c.ID, 1) }))
+		}
+		grupo = append(grupo, container.New(extremos{Centro: true}, fila...))
 	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(1)}, grupo...)
 }
 
-// filtro es el campo por el que se filtra, la condición de su tipo y, si la condición lo
-// pide, el valor.
-func (f *formVista) filtro() fyne.CanvasObject {
+// filtroDe es una condición nueva sobre un campo: con «es» si su tipo lo tiene; si no, con
+// la primera suya.
+func filtroDe(c api.BasesField) filtroBorrador {
+	x := filtroBorrador{campo: c.ID, op: "eq"}
+	if ops := operadoresDe(c); !slices.Contains(ops, "eq") {
+		x.op = ops[0]
+	}
+	if c.Kind == api.BasesKindCheckbox {
+		x.valor = "true"
+	}
+	return x
+}
+
+// columnasDeFila son las de una condición o un orden: `sm:grid-cols-2`.
+func (f *formVista) columnasDeFila() ui.Rejilla {
+	if f.p.tam.Width > 0 && f.p.tam.Width < ui.CorteSM {
+		return ui.Rejilla{Fijas: 1, Hueco: tema.Espacio(2)}
+	}
+	return ui.Rejilla{Fijas: 2, Hueco: tema.Espacio(2)}
+}
+
+func (f *formVista) anadir(clave string, pulsar func()) fyne.CanvasObject {
+	x := botonSM(f.p.t(clave), ui.Secundario, func() { pulsar(); f.rehacer() })
+	x.Icono = iconos.Mas
+	return container.New(ui.Fila{}, x)
+}
+
+// filtros son las condiciones de la vista: un registro sale si las cumple todas.
+func (f *formVista) filtros() fyne.CanvasObject {
 	p, b := f.p, &f.borrador
-	hijos := make([]fyne.CanvasObject, 0, 3)
-	hijos = append(hijos, f.titulo("view.filter"),
-		f.selector("view.filterField", nombresDe(f.filtrables, p.t("view.none")), indiceDe(f.filtrables, b.filtroCampo)+1, f.elegirCampoDelFiltro))
-	i := indiceDe(f.filtrables, b.filtroCampo)
-	if i < 0 {
-		return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	hijos := []fyne.CanvasObject{f.titulo("view.filter")}
+	if len(b.filtros) > 1 {
+		hijos = append(hijos, ui.NuevoParrafo(p.t("view.filterAll"), tema.TextoXS, ui.Normal, "text-muted", v).A(p.anchoDialogo(560)))
 	}
-	c := f.filtrables[i]
-	ops := operadoresDe(c)
-	rotulosOp := make([]string, len(ops))
-	for j, op := range ops {
-		rotulosOp[j] = p.t("view.op." + op)
+	for i := range b.filtros {
+		hijos = append(hijos, f.filaDeFiltro(i, v))
 	}
-	linea := []fyne.CanvasObject{f.selector("view.filterOp", rotulosOp, slices.Index(ops, b.filtroOp), func(j int) {
-		// Pasar a «últimos N días» desde una fecha deja un valor que no es un número: se
-		// propone 7 en vez de dejar el filtro sin guardar, como la web.
-		if slices.Contains(opsConDias, ops[j]) && !slices.Contains(opsConDias, b.filtroOp) {
-			b.filtroValor = "7"
-			f.valor.PonerTexto("7")
+	if len(b.filtros) < maxFiltros && len(f.filtrables) > 0 {
+		hijos = append(hijos, f.anadir("view.addFilter", func() { b.filtros = append(b.filtros, filtroDe(f.filtrables[0])) }))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...)
+}
+
+// filaDeFiltro es una condición: el campo, qué se le pide y, si hace falta, con qué se
+// compara.
+func (f *formVista) filaDeFiltro(i int, v tema.Variante) fyne.CanvasObject {
+	p, x := f.p, &f.borrador.filtros[i]
+	de := indiceDe(f.filtrables, x.campo)
+	campo := f.selector(f.numerado("view.filterField", i), nombresDe(f.filtrables), de, func(j int) { *x = filtroDe(f.filtrables[j]) })
+	var cuerpo fyne.CanvasObject = campo
+	if de >= 0 {
+		c := f.filtrables[de]
+		ops := operadoresDe(c)
+		rotulos := make([]string, len(ops))
+		for j, op := range ops {
+			rotulos[j] = p.t("view.op." + op)
 		}
-		b.filtroOp = ops[j]
-	})}
-	if !slices.Contains(opsSinValor, b.filtroOp) {
-		linea = append(linea, f.valorDelFiltro(c))
+		linea := []fyne.CanvasObject{f.selector(f.numerado("view.filterOp", i), rotulos, slices.Index(ops, x.op), func(j int) {
+			// Pasar a «últimos N días» desde una fecha deja un valor que no es un número: se
+			// propone 7 en vez de dejar el filtro sin guardar, como la web.
+			if slices.Contains(opsConDias, ops[j]) && !slices.Contains(opsConDias, x.op) {
+				x.valor = "7"
+			}
+			x.op = ops[j]
+		})}
+		if !slices.Contains(opsSinValor, x.op) {
+			linea = append(linea, f.valorDelFiltro(i, c))
+		}
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(2)}, campo, container.New(f.columnasDeFila(), linea...))
 	}
-	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, append(hijos, container.New(ui.Fila{Hueco: tema.Espacio(2)}, linea...))...)
+	quitar := f.icono(iconos.Cerrar, f.numerado("view.removeFilter", i), false, func() {
+		f.borrador.filtros = slices.Delete(f.borrador.filtros, i, i+1)
+	})
+	return caja(color.NRGBA{}, tema.RadioMD, tema.Espacio(2), v,
+		container.New(extremos{Hueco: tema.Espacio(2), Centro: true}, cuerpo, quitar))
 }
 
 // valorDelFiltro es con qué se compara: una de las opciones, marcada o sin marcar, o lo
 // que se escriba.
-func (f *formVista) valorDelFiltro(c api.BasesField) fyne.CanvasObject {
-	p, b := f.p, &f.borrador
-	switch c.Kind {
-	case api.BasesKindSelect, api.BasesKindMultiselect:
+func (f *formVista) valorDelFiltro(i int, c api.BasesField) fyne.CanvasObject {
+	p, x := f.p, &f.borrador.filtros[i]
+	rotulo := f.numerado("view.filterValue", i)
+	conDias := slices.Contains(opsConDias, x.op)
+	switch {
+	case conDias: // un número de días, sea cual sea el campo
+	case c.Kind == api.BasesKindSelect || c.Kind == api.BasesKindMultiselect:
 		opciones := append([]string{""}, c.Choices...)
-		return f.selector("view.filterValue", opciones, slices.Index(opciones, b.filtroValor), func(j int) { b.filtroValor = opciones[j] })
-	case api.BasesKindCheckbox:
-		if b.filtroValor == "" {
-			b.filtroValor = "true"
-		}
+		return f.selector(rotulo, opciones, slices.Index(opciones, x.valor), func(j int) { x.valor = opciones[j] })
+	case c.Kind == api.BasesKindCheckbox:
 		marcas := []string{"true", "false"}
-		return f.selector("view.filterValue", []string{p.t("view.checked"), p.t("view.unchecked")},
-			slices.Index(marcas, b.filtroValor), func(j int) { b.filtroValor = marcas[j] })
+		return f.selector(rotulo, []string{p.t("view.checked"), p.t("view.unchecked")},
+			slices.Index(marcas, x.valor), func(j int) { x.valor = marcas[j] })
 	}
-	return f.valor
+	for len(f.valores) <= i {
+		n, e := len(f.valores), ui.NuevaEntrada("")
+		e.AlCambiar(func(s string) {
+			if n < len(f.borrador.filtros) {
+				f.borrador.filtros[n].valor = s
+				f.ajustar()
+			}
+		})
+		f.valores = append(f.valores, e)
+	}
+	e := f.valores[i]
+	e.Rotulo = rotulo
+	marca := ""
+	if conDias {
+		e.Rotulo = f.numerado("view.days", i)
+	} else if c.Kind == api.BasesKindDate {
+		marca = "2026-12-31" // viaja en ISO, como el `type="date"` de la web
+	}
+	e.PonerMarcaDeAgua(marca)
+	if e.Texto() != x.valor {
+		e.PonerTexto(x.valor)
+	}
+	return e
 }
 
-// orden es el campo por el que se ordena y, si lo hay, el sentido.
+// orden son los criterios de orden de la vista, el primero manda: cada uno, su campo y el
+// sentido.
 func (f *formVista) orden() fyne.CanvasObject {
 	p, b := f.p, &f.borrador
-	linea := []fyne.CanvasObject{f.selector("view.sortField", nombresDe(f.ordenables, p.t("view.none")), indiceDe(f.ordenables, b.ordenCampo)+1, func(i int) {
-		b.ordenCampo = ""
-		if i > 0 {
-			b.ordenCampo = f.ordenables[i-1].ID
-		}
-	})}
-	if b.ordenCampo != "" {
-		sentidos := []string{"asc", "desc"}
-		linea = append(linea, f.selector("view.sortDir", []string{p.t("view.asc"), p.t("view.desc")},
-			slices.Index(sentidos, b.ordenDir), func(i int) { b.ordenDir = sentidos[i] }))
+	hijos := []fyne.CanvasObject{f.titulo("view.sort")}
+	libres := func(menos string) []api.BasesField { // ordenar dos veces por el mismo no dice nada
+		return slices.DeleteFunc(slices.Clone(f.ordenables), func(c api.BasesField) bool {
+			return c.ID != menos && slices.ContainsFunc(b.orden, func(o ordenBorrador) bool { return o.campo == c.ID })
+		})
 	}
-	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, f.titulo("view.sort"), container.New(ui.Fila{Hueco: tema.Espacio(2)}, linea...))
+	sentidos := []string{"asc", "desc"}
+	for i := range b.orden {
+		o := &b.orden[i]
+		campos := libres(o.campo)
+		linea := container.New(f.columnasDeFila(),
+			f.selector(f.numerado("view.sortField", i), nombresDe(campos), indiceDe(campos, o.campo), func(j int) { o.campo = campos[j].ID }),
+			f.selector(f.numerado("view.sortDir", i), []string{p.t("view.asc"), p.t("view.desc")}, slices.Index(sentidos, o.dir),
+				func(j int) { o.dir = sentidos[j] }))
+		quitar := f.icono(iconos.Cerrar, f.numerado("view.removeSort", i), false, func() { b.orden = slices.Delete(b.orden, i, i+1) })
+		hijos = append(hijos, container.New(extremos{Hueco: tema.Espacio(2), Centro: true}, linea, quitar))
+	}
+	if len(b.orden) < min(maxOrden, len(f.ordenables)) {
+		hijos = append(hijos, f.anadir("view.addSort", func() {
+			b.orden = append(b.orden, ordenBorrador{libres("")[0].ID, "asc"})
+		}))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, hijos...)
 }
 
 func (f *formVista) enviar() {
@@ -625,6 +749,7 @@ func (f *formVista) enviar() {
 		if p.abierta == b && b.Activa == tabla {
 			b.Vistas = vistas
 			p.elegirVista(creada.ID)
+			p.recordarSitio()
 		}
 	})
 }

@@ -405,6 +405,17 @@ func (b *Buzon) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// DeleteMany elimina uno a uno: el almacén es de este equipo y no hay una operación que
+// abarque varios. Dice cuántos ya no están, también cuando falla a medias.
+func (b *Buzon) DeleteMany(ctx context.Context, ids []string) (int, error) {
+	for hechos, id := range ids {
+		if err := b.Delete(ctx, id); err != nil {
+			return hechos, err
+		}
+	}
+	return len(ids), nil
+}
+
 // Changes es el delta desde un estado: lo que cambió en el índice (llegado, movido,
 // marcado) y lo que ya no está.
 func (b *Buzon) Changes(ctx context.Context, desdeEstado string) (api.MailCambios, error) {

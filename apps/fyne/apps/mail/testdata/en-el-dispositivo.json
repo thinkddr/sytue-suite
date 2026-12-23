@@ -1,0 +1,144 @@
+{
+  "fijadas": [
+    { "nombre": "fijar pone la primera", "fijadas": ["a"], "hilo": "b", "queda": ["b", "a"] },
+    { "nombre": "fijar otra vez la suelta", "fijadas": ["b", "a"], "hilo": "b", "queda": ["a"] },
+    {
+      "nombre": "con veinte no caben más",
+      "fijadas": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"],
+      "hilo": "21",
+      "queda": null
+    }
+  ],
+  "busquedas": [
+    {
+      "nombre": "anotar pone la primera sin repetir",
+      "antes": { "recientes": ["a", "b"], "guardadas": [] },
+      "anotar": " b ",
+      "despues": { "recientes": ["b", "a"], "guardadas": [] }
+    },
+    {
+      "nombre": "solo se recuerdan seis",
+      "antes": { "recientes": ["1", "2", "3", "4", "5", "6"], "guardadas": [] },
+      "anotar": "7",
+      "despues": { "recientes": ["7", "1", "2", "3", "4", "5"], "guardadas": [] }
+    },
+    {
+      "nombre": "una guardada no se apunta en las recientes",
+      "antes": { "recientes": ["a"], "guardadas": ["from:ana"] },
+      "anotar": "from:ana",
+      "despues": { "recientes": ["a"], "guardadas": ["from:ana"] }
+    },
+    {
+      "nombre": "guardar la saca de las recientes",
+      "antes": { "recientes": ["a", "b"], "guardadas": ["c"] },
+      "guardar": "a",
+      "despues": { "recientes": ["b"], "guardadas": ["a", "c"] }
+    },
+    {
+      "nombre": "guardar otra vez la olvida",
+      "antes": { "recientes": [], "guardadas": ["a", "c"] },
+      "guardar": "a",
+      "despues": { "recientes": [], "guardadas": ["c"] }
+    },
+    {
+      "nombre": "una búsqueda vacía no es nada",
+      "antes": { "recientes": ["a"], "guardadas": [] },
+      "anotar": "   ",
+      "despues": { "recientes": ["a"], "guardadas": [] }
+    }
+  ],
+  "firmas": [
+    {
+      "nombre": "la de esa dirección",
+      "guardado": [
+        { "id": "1", "nombre": "Ventas", "texto": "Ventas", "de": "Ventas@acme.eu" },
+        { "id": "2", "nombre": "Corta", "texto": "Ana", "de": "" }
+      ],
+      "de": "ventas@ACME.eu",
+      "firma": "Ventas"
+    },
+    {
+      "nombre": "sin una suya, la de siempre",
+      "guardado": [{ "id": "1", "nombre": "Ventas", "texto": "Ventas", "de": "ventas@acme.eu" }],
+      "de": "ana@acme.eu",
+      "firma": "La de siempre"
+    },
+    {
+      "nombre": "una sin nombre o sin texto no cuenta",
+      "guardado": [
+        { "id": "1", "nombre": "", "texto": "x", "de": "ana@acme.eu" },
+        { "id": "2", "nombre": "Vacía", "texto": "", "de": "ana@acme.eu" },
+        "roto"
+      ],
+      "de": "ana@acme.eu",
+      "firma": "La de siempre"
+    }
+  ],
+  "seguimientos": [
+    {
+      "nombre": "vence al cumplirse el plazo, el más antiguo primero",
+      "ahora": "2026-12-22T10:00:00Z",
+      "guardado": [
+        { "hilo": "a", "desde": "2026-12-19T10:00:00Z", "dias": 3 },
+        { "hilo": "b", "desde": "2026-12-19T10:00:01Z", "dias": 3 },
+        { "hilo": "c", "desde": "2026-12-01T10:00:00Z", "dias": 14 },
+        { "hilo": "", "desde": "2026-12-01T10:00:00Z", "dias": 3 },
+        { "hilo": "d", "desde": "ayer", "dias": 3 }
+      ],
+      "vencidos": ["c", "a"]
+    }
+  ],
+  "contestados": [
+    {
+      "nombre": "alguien contestó después",
+      "desde": "2026-12-19T10:00:00Z",
+      "mensajes": [{ "de": "luis@otra.eu", "fecha": "2026-12-20T09:00:00Z" }],
+      "contestado": true
+    },
+    {
+      "nombre": "lo que había antes no cuenta",
+      "desde": "2026-12-19T10:00:00Z",
+      "mensajes": [
+        { "de": "luis@otra.eu", "fecha": "2026-12-18T09:00:00Z" },
+        { "de": "yo@acme.eu", "fecha": "2026-12-19T10:00:00Z" }
+      ],
+      "contestado": false
+    },
+    {
+      "nombre": "insistir uno mismo tampoco",
+      "desde": "2026-12-19T10:00:00Z",
+      "mensajes": [{ "de": "Yo@acme.eu", "fecha": "2026-12-21T09:00:00Z" }],
+      "contestado": false
+    }
+  ],
+  "fuera": [
+    {
+      "nombre": "un dominio nuevo",
+      "para": ["ana@acme.eu", "luis@otra.eu", "eva@OTRA.eu", "x@mas.example"],
+      "propias": ["yo@acme.eu"],
+      "conocidos": [],
+      "fuera": ["otra.eu", "mas.example"]
+    },
+    {
+      "nombre": "un subdominio de la casa es de dentro",
+      "para": ["ana@ventas.acme.eu"],
+      "propias": ["yo@acme.eu"],
+      "conocidos": [],
+      "fuera": []
+    },
+    {
+      "nombre": "lo ya aceptado no se pregunta otra vez",
+      "para": ["luis@otra.eu", "luis@gmial.com"],
+      "propias": ["yo@acme.eu"],
+      "conocidos": ["otra.eu"],
+      "fuera": ["gmial.com"]
+    },
+    {
+      "nombre": "desde un buzón personal no hay dentro",
+      "para": ["luis@otra.eu"],
+      "propias": ["yo@sytue.eu", "yo@gmail.com"],
+      "conocidos": [],
+      "fuera": []
+    }
+  ]
+}

@@ -50,6 +50,8 @@ export interface DriveUploadHost extends DriveEntryHost {
     signal: AbortSignal,
   ) => Promise<void>;
   refresh: (signal: AbortSignal) => Promise<void>;
+  /** Lanza si, tras `refresh`, otro equipo eliminó el fichero o la carpeta donde iba. */
+  settled: (id: string) => Promise<void>;
 }
 interface UploadIntent extends DriveWriteIntent {
   v: 1;
@@ -364,6 +366,59 @@ export async function uploadDriveFile(
   }
 }
 /**
+ * Olvida una subida que la persona canceló: su copia cifrada y su entrada del diario, para
+ * que la próxima reanudación no la termine por su cuenta. Lo último que se publica de un
+ * fichero es su entrada, así que antes de eso nadie lo ve; si `publicada` dice que llegó a
+ * publicarse justo antes de parar, ya está subido: se termina y se devuelve su fila.
+ */
+export async function discardDriveUpload(
+  host: DriveUploadHost,
+  request: DriveUploadRequest,
+  publicada: (item: DriveSummary, revision: string) => Promise<boolean>,
+  signal: AbortSignal,
+): Promise<Record<string, unknown> | undefined> {
+  const { journal } = host.repository.writeContext(),
+    { input, key } = await identity(host, request),
+    bytes = await journal.read(key);
+  if (bytes === null) return undefined;
+  try {
+    const value = fields(
+        JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
+      ),
+      item = parseSummary(value.item),
+      staged = storageStagedFile(value.staged, host.repository.scope);
+    if (value.input !== input || !storageIdentifier(value.revision)) invalid();
+    if (await publicada(item, value.revision))
+      return await finish(host, key, await decode(bytes, host, request, input, signal), signal);
+    await host.repository
+      .uploads(host.repository.publicationTarget(value.target as StoragePublicationTarget))
+      .forget('drive_binary_body_' + value.revision);
+    await host.repository.stagedFiles().discard(staged, signal);
+    await journal.delete(key);
+    return undefined;
+  } finally {
+    bytes.fill(0);
+  }
+}
+/**
+ * ¿Guarda el diario de este dispositivo la intención de ESTA subida (misma carpeta,
+ * nombre, tipo y tamaño, que es su identidad)? Solo mira la clave, sin descifrar nada.
+ *
+ * Es lo que deja a la app saber si una subida que chocó con una fusión quedó a cargo
+ * del diario: si está, la termina cualquier reanudación (la de Drive, la de una app
+ * que consume el Drive o la de otra pestaña), y la app no debe volver a subirla con su
+ * fichero, que la reanudación ya habría publicado y saldría como una versión de más.
+ * Una entrada solo sale del diario cuando se publicó (`finish`).
+ */
+export async function driveUploadRetained(
+  host: DriveEntryHost,
+  request: DriveUploadRequest,
+): Promise<boolean> {
+  const { journal } = host.repository.writeContext(),
+    { key } = await identity(host, request);
+  return (await journal.listIDs(1, key)).includes(key);
+}
+/**
  * Lo que sigue en el diario tras reanudar: su clave, el nombre y el tamaño del fichero
  * si la entrada se pudo leer (para que la app diga QUÉ espera; nunca el mensaje del
  * proveedor) y el porqué. El tamaño es para que la app no confunda dos subidas con el
@@ -395,8 +450,10 @@ export async function resumeDriveUploads(
       leida = { name: request.name, size: request.size_bytes };
       if (id !== key) invalid();
       const intent = await decode(bytes, host, request, input, signal);
-      completed.push(await finish(host, id, intent, signal));
+      const row = await finish(host, id, intent, signal);
       await host.refresh(signal);
+      await host.settled(intent.item.source_id);
+      completed.push(row);
     } catch (error) {
       signal.throwIfAborted();
       failed.push({ id, ...leida, error });

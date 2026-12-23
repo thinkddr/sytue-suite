@@ -16,6 +16,7 @@ import { Input, Modal, Resaltado, cx, EmptyState } from '@sytue/ui';
 import { contiene } from '@sytue/i18n';
 import type { Note, NoteHit, Notebook } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
+import { RECIENTES_EN_IR_A, type Reciente } from '../client/recuerdos.js';
 import { Glyph } from './glyphs.js';
 import { principioDe } from './VistaPreviaEnlace.js';
 
@@ -32,6 +33,49 @@ export interface OpcionIrA {
   notebookId: string;
   titulo: string;
   detalle: string;
+  /** Sale por ser de lo último abierto, no por el nombre. */
+  reciente?: boolean;
+}
+
+/**
+ * Lo último abierto, que es lo que «Ir a» ofrece antes de escribir nada. Con el nombre de
+ * AHORA si se conoce, y sin lo que ya no está en el árbol ni el sitio en el que se está.
+ */
+export function opcionesRecientes(
+  recientes: readonly Reciente[],
+  cuadernos: readonly Notebook[],
+  notas: readonly Note[],
+  sinTitulo: string,
+  aqui: { cuaderno: string | null; nota: string | null },
+): OpcionIrA[] {
+  return recientes
+    .flatMap<OpcionIrA>((r) => {
+      const cuaderno = cuadernos.find((c) => c.id === r.cuaderno);
+      if (!cuaderno || (r.cuaderno === aqui.cuaderno && (r.nota ?? null) === aqui.nota)) return [];
+      if (!r.nota)
+        return [
+          {
+            tipo: 'cuaderno',
+            id: r.cuaderno,
+            notebookId: r.cuaderno,
+            titulo: cuaderno.title,
+            detalle: '',
+            reciente: true,
+          },
+        ];
+      const viva = notas.find((n) => n.id === r.nota);
+      return [
+        {
+          tipo: 'nota',
+          id: r.nota,
+          notebookId: r.cuaderno,
+          titulo: viva?.title || r.titulo || sinTitulo,
+          detalle: cuaderno.title,
+          reciente: true,
+        },
+      ];
+    })
+    .slice(0, RECIENTES_EN_IR_A);
 }
 
 /**
@@ -90,6 +134,8 @@ export function AbrirRapido({
   cuadernos,
   notas,
   buscar,
+  recientes = [],
+  aqui = { cuaderno: null, nota: null },
   onClose,
   onPick,
 }: {
@@ -99,6 +145,10 @@ export function AbrirRapido({
   /** Las notas del cuaderno abierto, que salen sin esperar a la búsqueda. */
   notas: Note[];
   buscar: (q: string) => Promise<NoteHit[]>;
+  /** Lo último abierto (client/recuerdos.ts), que sale mientras no se escribe nada. */
+  recientes?: readonly Reciente[];
+  /** Dónde se está: no se ofrece ir ahí. */
+  aqui?: { cuaderno: string | null; nota: string | null };
   onClose: () => void;
   onPick: (o: OpcionIrA) => void;
 }): JSX.Element {
@@ -137,10 +187,17 @@ export function AbrirRapido({
     };
   }, [q, buscar]);
 
-  const filas = useMemo(
-    () => opcionesIrA(q.trim(), cuadernos, notas, remotas, t('note.new')),
-    [q, cuadernos, notas, remotas, t],
-  );
+  const { cuaderno: cuadernoAqui, nota: notaAqui } = aqui;
+  const filas = useMemo(() => {
+    const todas = opcionesIrA(q.trim(), cuadernos, notas, remotas, t('note.new'));
+    if (q.trim()) return todas;
+    const ultimas = opcionesRecientes(recientes, cuadernos, notas, t('note.new'), {
+      cuaderno: cuadernoAqui,
+      nota: notaAqui,
+    });
+    const ya = new Set(ultimas.map((o) => o.id));
+    return [...ultimas, ...todas.filter((o) => !ya.has(o.id))];
+  }, [q, cuadernos, notas, remotas, t, recientes, cuadernoAqui, notaAqui]);
   const actual = filas[idx];
   const elegir = (o: OpcionIrA) => {
     onPick(o);
@@ -185,7 +242,8 @@ export function AbrirRapido({
             class="border-border max-h-[50dvh] overflow-y-auto rounded-md border p-1"
           >
             {filas.map((o, i) => {
-              const grupo = i === 0 || filas[i - 1]?.tipo !== o.tipo;
+              const antes = filas[i - 1];
+              const grupo = !(o.reciente ? antes : !antes?.reciente && antes?.tipo === o.tipo);
               return (
                 <li
                   key={`${o.tipo}-${o.id}`}
@@ -195,7 +253,13 @@ export function AbrirRapido({
                 >
                   {grupo ? (
                     <span class="sytue-meta block px-2 pt-1.5 pb-0.5" aria-hidden="true">
-                      {t(o.tipo === 'cuaderno' ? 'quickOpen.notebooks' : 'quickOpen.notes')}
+                      {t(
+                        o.reciente
+                          ? 'quickOpen.recent'
+                          : o.tipo === 'cuaderno'
+                            ? 'quickOpen.notebooks'
+                            : 'quickOpen.notes',
+                      )}
                     </span>
                   ) : null}
                   <button

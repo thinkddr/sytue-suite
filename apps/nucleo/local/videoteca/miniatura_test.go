@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -72,7 +73,16 @@ func TestMiniaturizadorInstalado(t *testing.T) {
 	}
 }
 
+// En una burbuja de synctest, que no termina en verde mientras quede viva una rutina de
+// la videoteca: así este test no puede volver a acabar con la de los pósters escribiendo
+// en Datos/cast (la que dejaba el RemoveAll de t.TempDir en «directory not empty»).
+// VISTO EN ROJO sin el t.Cleanup(v.Cerrar) de abrir: «deadlock: main bubble goroutine
+// has exited but blocked goroutines remain», con el convertidor esperando a su cola.
 func TestPosterSinFFmpegYColecciones(t *testing.T) {
+	synctest.Test(t, posterSinFFmpegYColecciones)
+}
+
+func posterSinFFmpegYColecciones(t *testing.T) {
 	o := opciones(t)
 	o.Fotograma = func(_ context.Context, ruta string, en time.Duration) ([]byte, error) {
 		return []byte("jpeg de " + filepath.Base(ruta)), nil
@@ -80,10 +90,7 @@ func TestPosterSinFFmpegYColecciones(t *testing.T) {
 	o.LeeElSistema = func(ruta string) bool { return strings.HasSuffix(ruta, ".mp4") }
 	escribir(t, filepath.Join(o.Carpeta, "uno.webm"), "webm")
 	escribir(t, filepath.Join(o.Carpeta, "dos.mp4"), "mp4")
-	v, err := Abrir(o)
-	if err != nil {
-		t.Fatal(err)
-	}
+	v := abrir(t, o)
 	var uno, dos Entrada
 	for _, e := range v.Lista() {
 		if strings.HasSuffix(e.Ruta, "uno.webm") {

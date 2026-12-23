@@ -159,12 +159,7 @@ export function FoldersModal({
           )}
         </SettingsSection>
 
-        <SettingsSection
-          plain
-          title={t('folders.newTitle')}
-          description={t('folders.newDescription')}
-          class="border-border border-t pt-5"
-        >
+        <SettingsSection plain title={t('folders.newTitle')} class="border-border border-t pt-5">
           <FieldGroup label={t('common.name')} htmlFor="fld-name">
             <Input
               id="fld-name"

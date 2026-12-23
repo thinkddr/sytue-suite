@@ -159,8 +159,11 @@ type PanelRoster struct {
 	cabecera *CabeceraPanel
 	arriba   *fyne.Container
 	estado   *canvas.Text
-	cuerpo   fyne.CanvasObject
-	objetos  []fyne.CanvasObject
+	// estadoCompleto es el texto entero del estado: Layout recorta desde él y no desde lo
+	// que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	estadoCompleto string
+	cuerpo         fyne.CanvasObject
+	objetos        []fyne.CanvasObject
 }
 
 var _ fyne.Widget = (*PanelRoster)(nil)
@@ -421,7 +424,7 @@ func (r *panelRosterRenderer) Layout(t fyne.Size) {
 	p.sep.Move(fyne.NewPos(x, y))
 	p.sep.Resize(fyne.NewSize(ancho, tema.Borde))
 	y += tema.Borde
-	ui.Truncar(p.estado, p.estado.Text, tema.TextoXS, ui.Normal, max(ancho-2*CanalonFilaHilo, 0))
+	ui.Truncar(p.estado, p.estadoCompleto, tema.TextoXS, ui.Normal, max(ancho-2*CanalonFilaHilo, 0))
 	ui.ColocarTexto(p.estado, tema.TextoXS, x+CanalonFilaHilo, y+tema.Espacio(1.5))
 	y += AltoEstadoBusqueda
 	p.cuerpo.Move(fyne.NewPos(x, y))
@@ -442,6 +445,7 @@ func (r *panelRosterRenderer) Refresh() {
 	}
 	p.arriba = p.construirArriba()
 	texto, esError := p.textoEstado()
+	p.estadoCompleto = texto
 	p.estado.Text, p.estado.Color = texto, tema.Color("text-muted", v)
 	if esError {
 		p.estado.Color = tema.Color("danger-text", v)

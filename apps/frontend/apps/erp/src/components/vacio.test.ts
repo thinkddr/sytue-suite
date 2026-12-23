@@ -29,4 +29,8 @@ it('la lista sigue como estaba', () => {
     accion: 'nuevo',
   });
   expect(vacioDeLista({ papelera: false, estado: 'pagado', busqueda: '' }).accion).toBe('limpiar');
+  // Acotada por un campo tampoco está vacía: ofrecer «Crea el primero» sería falso.
+  expect(vacioDeLista({ papelera: false, estado: '', busqueda: '', campo: 'cliente' }).accion).toBe(
+    'limpiar',
+  );
 });

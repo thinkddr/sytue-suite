@@ -118,10 +118,11 @@ test('cellStyleCss: propiedades CSS correctas y SIN background (lo gestiona el l
     justifyContent: 'flex-end',
   });
   expect(cellStyleCss({ border: { t: true, b: true } })).toEqual({
-    borderTop: '1px solid var(--sytue-border-strong)',
-    borderBottom: '1px solid var(--sytue-border-strong)',
+    borderTop: '1px solid var(--editor-grid-edge, var(--sytue-border-strong))',
+    borderBottom: '1px solid var(--editor-grid-edge, var(--sytue-border-strong))',
   });
   // El trazo y el color de cada lado, de un libro importado; sin ellos, la línea fina de serie.
+  // Sin color, la tinta fuerte del papel (src/editor/sheets/filoPapel.test.tsx).
   expect(
     cellStyleCss({
       border: {
@@ -136,7 +137,7 @@ test('cellStyleCss: propiedades CSS correctas y SIN background (lo gestiona el l
     }),
   ).toEqual({
     borderTop: '2px solid #FF0000',
-    borderRight: '1px dashed var(--sytue-border-strong)',
+    borderRight: '1px dashed var(--editor-grid-edge, var(--sytue-border-strong))',
     borderLeft: '1px solid #00B050',
   });
   // El relleno NUNCA sale como background aquí (el lienzo lo mezcla con selección/condicional).

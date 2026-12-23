@@ -98,10 +98,17 @@ export const FORMATOS_DE_ATAJO = {
 export type FormatoDeAtajo =
   `formato:${(typeof FORMATOS_DE_ATAJO)[keyof typeof FORMATOS_DE_ATAJO]}`;
 
-/** La hoja de al lado (`dir` 1, la siguiente), sin dar la vuelta: como Excel, en la
- *  última Ctrl+AvPág no hace nada. */
-export function hojaVecina(activa: number, total: number, dir: 1 | -1): number {
-  return Math.max(0, Math.min(total - 1, activa + dir));
+/** La hoja de al lado (`dir` 1, la siguiente), sin dar la vuelta y saltándose las ocultas:
+ *  como Excel, en la última Ctrl+AvPág no hace nada. */
+export function hojaVecina(
+  activa: number,
+  total: number,
+  dir: 1 | -1,
+  oculta: (i: number) => boolean = () => false,
+): number {
+  let i = activa + dir;
+  while (i >= 0 && i < total && oculta(i)) i += dir;
+  return i >= 0 && i < total ? i : activa;
 }
 
 /** Lo que importa de un `keydown` (así se prueba sin DOM). */

@@ -9,44 +9,37 @@
 //  1. QUÉ SE LEE. El PDF guarda códigos, no caracteres. /ToUnicode dice qué
 //     carácter es cada código; sin él se cae a WinAnsi. De esto dependen la
 //     selección, el copiar y la búsqueda.
-//  2. QUÉ ANCHO OCUPA. Sale de /Widths (fuentes simples) o /W (compuestas). Es
-//     lo que fija `textLength` en el SVG, y por eso el texto cae donde el PDF
-//     dice aunque el navegador acabe usando otra tipografía.
+//  2. QUÉ ANCHO OCUPA. Sale de /Widths (fuentes simples) o /W (compuestas), y
+//     es lo que pone cada letra donde el PDF dice, sea cual sea la tipografía
+//     con la que se acabe pintando.
 //
 // LA FUENTE INCRUSTADA. Un PDF trae la tipografía dentro (/FontFile2 TrueType,
-// /FontFile3 OpenType) y se reemite como `@font-face` con un `data:`. Ahí surge
-// el problema de siempre: en una fuente compuesta con codificación Identity-H
-// los códigos son ÍNDICES DE GLIFO, no caracteres, y su tabla `cmap` suele venir
-// vacía porque el PDF nunca la necesita. Si se le pasa texto Unicode al
-// navegador, no encuentra nada y pinta cuadritos.
-//
-// La solución es reconstruir esa `cmap` invirtiendo /ToUnicode: se sabe qué
-// carácter corresponde a cada glifo, así que se puede escribir la tabla que el
-// navegador espera. Con eso, un PDF de InDesign o de LaTeX —donde casi todo es
-// Identity-H— se ve con SU tipografía y además se puede copiar.
-//
-// El CFF suelto (/FontFile3 /Type1C o /CIDFontType0C) se envuelve en un
-// contenedor OpenType (pdfcff.go), y el Type1 antiguo (/FontFile) se convierte
-// antes en CFF (pdftype1.go). Lo que no se puede leer se sustituye por la familia
-// genérica que más se le parezca, y `textLength` mantiene la línea cuadrada
-// aunque los glifos no sean idénticos.
+// /FontFile3 OpenType o CFF, /FontFile Type1), y de ella salen los contornos que
+// pintan el PNG y la letra de la página en el SVG (pdfsvgletra.go). Aquí queda
+// en un contenedor OpenType que se pueda leer: el CFF suelto se envuelve
+// (pdfcff.go), el Type1 se convierte antes en CFF (pdftype1.go) y, en una
+// compuesta con codificación Identity-H —cuyos códigos son ÍNDICES DE GLIFO y
+// cuya `cmap` suele venir vacía—, la tabla se rehace invirtiendo /ToUnicode. Lo
+// que no se puede leer se sustituye por la que más se le parezca.
 package pdf
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"math"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"unicode"
 	"unicode/utf16"
 	"unicode/utf8"
 
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/text/unicode/norm"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
 
 // Topes de los identificadores que llegan del fichero. Un PDF manipulado puede
@@ -76,12 +69,21 @@ type glifo struct {
 	// el espaciado de palabra (§9.3.3). En una fuente de dos bytes NO se aplica,
 	// y aplicarlo separa las palabras el doble.
 	esEspacioSimple bool
+	// largo es cuántos bytes de la cadena ocupa su código: censurar quita los de
+	// las letras de la zona y deja los demás tal cual (pdfredact.go).
+	largo int
 }
 
 type fuentePDF struct {
+	origen           pdfDict // el diccionario del que sale
 	familia          string
 	nombreBase       string
 	negrita, italica bool
+	// conRemate dice que la fuente es de remate, por su nombre o por /Flags,
+	// venga incrustada o no: el editor sustituye lo que le falta con una serif.
+	conRemate bool
+	// deAnchoFijo, que es de máquina de escribir.
+	deAnchoFijo bool
 
 	anchos   map[uint32]float64
 	anchoDef float64
@@ -107,10 +109,30 @@ type fuentePDF struct {
 	unicodeIdentidad bool
 	// gidARuna es el respaldo de una compuesta sin /ToUnicode útil: el
 	// carácter de cada glifo según la `cmap` de su propia TrueType.
-	gidARuna          map[uint16]rune
+	gidARuna map[uint16]rune
+	// runasPendientes lee runasDelPrograma de la `cmap` del programa
+	// incrustado la primera vez que un código falta en una /ToUnicode a
+	// medias (runaParaTexto).
+	runasPendientes  func() map[uint16]rune
+	runasDelPrograma map[uint16]rune
+	// cidTrueType: la descendiente es CIDFontType2, cuyos CIDs pasan a
+	// números de glifo de una TrueType (§9.7.4.2).
+	cidTrueType bool
+	// coleccion es la colección de CIDs de Adobe de una compuesta
+	// ("Adobe-Japan1"…), por su CMap predefinida o por /CIDSystemInfo: el
+	// último respaldo para el texto de un CID (§9.10.2, pdfcmapadobe.go).
+	coleccion string
+	// unicodeHeredado es la colección cuya CMap «Adobe-…-UCS2» trae la
+	// /ToUnicode con `usecmap`: el texto de los códigos que no lista ella.
+	unicodeHeredado   string
 	simple            map[byte]string
 	nombresSimple     map[byte]string
 	tieneBaseEncoding bool
+	// codificacionCompleta: la base de /Encoding da la tabla entera (la
+	// estándar o la del programa de una Type 1), así que un código que no
+	// está en simple no tiene letra; con WinAnsi o MacRoman, simple solo
+	// guarda lo que difiere de textoWinAnsi.
+	codificacionCompleta bool
 	// type3, si no es nil, son los DIBUJOS de una fuente de tipo 3: ahí cada
 	// glifo es un flujo de contenido y no un contorno. Ver pdftype3.go.
 	type3 *type3
@@ -118,24 +140,68 @@ type fuentePDF struct {
 	// Lo que sigue solo lo usa la salida PNG (`pdfraster.go`): el programa de la
 	// tipografía tal y como el SVG lo incrusta, ya parseado, y la tabla que lleva
 	// del CID al índice de glifo cuando no es la identidad.
-	programa         []byte
-	cara             *sfnt.Font
-	caraLista        bool
-	reserva          bool // la cara es una de reserva, no la del documento
-	cidAGid          []byte
-	crudo            *tablasCrudasSfnt
-	inversoCompuesto map[rune]uint16
-	simpleGid        [256]uint16
-	simpleInverso    map[uint16]uint16
-	yaEnvueltaCFF    bool
+	programa  []byte
+	cara      *sfnt.Font
+	caraLista bool
+	reserva   bool // la cara es una de reserva, no la del documento
+	// estrechar es la escala horizontal de la cara de reserva para que quepa
+	// en las anchuras del PDF (escalaReserva); estrecharLista, si ya se midió.
+	estrechar      float64
+	estrecharLista bool
+	// ajustarGlifos: además, cada letra que no cabe en su anchura se estrecha
+	// ella sola (estrecharGlifo); no en las estándar ni en la del sistema.
+	ajustarGlifos bool
+	// delSistema: la cara de reserva es la fuente del sistema que el PDF
+	// nombra (pdffuentessistema.go), con sus tablas crudas; porGlifoSistema,
+	// que es la misma y se pinta por número de glifo.
+	delSistema bool
+	// sinSistema: ni se mira en las del sistema (pdfincrustar.go).
+	sinSistema      bool
+	porGlifoSistema bool
+	crudoSistema    *tablasCrudasSfnt
+	cidAGid         []byte
+	crudo           *tablasCrudasSfnt
+	desplLSB        map[uint16]int32 // lo que se mueve cada glifo (desplazamientosLSB)
+	simpleGid       [256]uint16
+	yaEnvueltaCFF   bool
+	// cidEsGlifo: en una compuesta, el CFF suelto no CID-keyed se lee por
+	// índice de glifo, no por su codificación (envolverCFFCrudo).
+	cidEsGlifo bool
 	// cmapUnicode: la tipografía trae una tabla por carácter; si no, sus
 	// tablas van por código (ver `indiceDeGlifo`).
 	cmapUnicode bool
-	cmapVisual  bool // SVG pinta los códigos simbólicos sin confundir glifos con texto
 	simbolica   bool // una fuente simple simbólica se consulta por código, no por Unicode
 	// cmapMacRoman permite consultar por carácter una fuente Macintosh normal.
 	// Una simbólica de Word con códigos renumerados conserva la consulta por código.
 	cmapMacRoman bool
+	// resueltos recuerda el glifo de la cara que pinta cada código de una
+	// fuente simple (indiceDeGlifoRecordado).
+	resueltos *[256]glifoResuelto
+	// simplesLeidos recuerda el texto y la anchura de cada código de una
+	// fuente simple (glifoSimple).
+	simplesLeidos *[256]simpleLeido
+}
+
+// simpleLeido es lo que glifoDe dio para un byte de una fuente simple.
+type simpleLeido struct {
+	texto string
+	ancho float64
+	listo bool
+}
+
+// glifoSimple es glifoDe de un byte de una fuente simple, recordado: el texto
+// y la anchura de un código no cambian una vez leída la fuente, y cada letra
+// que se pintaba los volvía a buscar en tres mapas.
+func (f *fuentePDF) glifoSimple(b byte) glifo {
+	if f.simplesLeidos == nil {
+		f.simplesLeidos = new([256]simpleLeido)
+	}
+	s := &f.simplesLeidos[b]
+	if !s.listo {
+		g := f.glifoDe(uint32(b), b == 32)
+		*s = simpleLeido{texto: g.texto, ancho: g.ancho, listo: true}
+	}
+	return glifo{texto: s.texto, codigo: uint32(b), bruto: uint32(b), ancho: s.ancho, esEspacioSimple: b == 32, largo: 1}
 }
 
 // esSubconjunto reconoce el prefijo de seis mayúsculas y un «+» que la
@@ -153,10 +219,17 @@ func esSubconjunto(nombre string) bool {
 }
 
 // fuenteDeReserva es lo que se usa cuando el flujo pinta texto sin haber
-// seleccionado fuente. Es un PDF roto, pero pintar el texto con una métrica
-// razonable es mejor que amontonarlo todo en el mismo punto.
+// seleccionado fuente, o con una que sus recursos no declaran. Es un PDF roto,
+// pero pintar el texto con una métrica razonable es mejor que amontonarlo todo
+// en el mismo punto. Mide como la Helvetica, que es como lo mide PDFium: con
+// 500 para todo, «Issue 5954» salía «I ssue  5954» (issue5954.pdf de pdf.js,
+// con la fuente en los recursos de /Pages y no en los de la página).
 func fuenteDeReserva() *fuentePDF {
-	return &fuentePDF{familia: "sans-serif", anchoDef: 500, anchos: map[uint32]float64{}}
+	f := &fuentePDF{familia: "sans-serif", anchoDef: 556, anchos: make(map[uint32]float64, len(anchosHelvetica))}
+	for i, w := range anchosHelvetica {
+		f.anchos[uint32(32+i)] = float64(w)
+	}
+	return f
 }
 
 // decodificar parte la cadena en códigos y resuelve texto y anchura de cada uno.
@@ -168,7 +241,7 @@ func (f *fuentePDF) decodificar(s pdfString) []glifo {
 			// §9.3.3: el espaciado de palabra va al código 32 de UN byte también
 			// en una compuesta cuya CMap lo define así.
 			g := f.glifoCompuesto(c, f.cmap.cid(c, n), n, n == 1 && c == 32)
-			g.bruto = c
+			g.bruto, g.largo = c, n
 			out = append(out, g)
 			i += n
 		}
@@ -178,21 +251,19 @@ func (f *fuentePDF) decodificar(s pdfString) []glifo {
 		for i := 0; i+1 < len(s); i += 2 {
 			c := uint32(binary.BigEndian.Uint16(s[i : i+2]))
 			g := f.glifoCompuesto(c, c, 2, false)
-			g.bruto = c
+			g.bruto, g.largo = c, 2
 			out = append(out, g)
 		}
 		if len(s)%2 == 1 { // byte suelto al final: se toma como código corto
 			c := uint32(s[len(s)-1])
 			g := f.glifoCompuesto(c, c, 1, false)
-			g.bruto = c
+			g.bruto, g.largo = c, 1
 			out = append(out, g)
 		}
 		return out
 	}
 	for _, b := range s {
-		g := f.glifoDe(uint32(b), b == 32)
-		g.bruto = uint32(b)
-		out = append(out, g)
+		out = append(out, f.glifoSimple(b))
 	}
 	return out
 }
@@ -203,7 +274,8 @@ func (f *fuentePDF) decodificar(s pdfString) []glifo {
 //
 // Falla con la primera letra que la fuente no puede pintar: en una compuesta,
 // la que no esté en su /ToUnicode; en un subconjunto, la que no tenga anchura
-// (el generador no incrustó su glifo). Mejor decirlo que escribir un hueco.
+// o cuyo glifo no esté en el programa incrustado (el generador no lo metió).
+// Mejor decirlo que escribir un hueco.
 func (f *fuentePDF) codificar(texto string) (pdfString, error) {
 	inversa := f.tablaInversa()
 	out := make(pdfString, 0, len(texto)*2)
@@ -249,14 +321,11 @@ func (f *fuentePDF) tablaInversa() map[rune]uint32 {
 		}
 	}
 	if !f.dosBytes {
+		enPrograma := f.glifosDelSubconjunto()
 		for c := range uint32(256) {
-			if f.subconjunto && c != ' ' && f.anchos[c] <= 0 {
-				continue
+			if texto, ok := f.escribible(byte(c), enPrograma); ok {
+				apuntar(c, texto)
 			}
-			if f.type3 != nil && c != ' ' && f.type3.procs[f.type3.codificacion[byte(c)]] == nil {
-				continue
-			}
-			apuntar(c, f.glifoDe(c, false).texto)
 		}
 		return inversa
 	}
@@ -274,9 +343,129 @@ func (f *fuentePDF) tablaInversa() map[rune]uint32 {
 	return inversa
 }
 
+// escribible da el texto del código c de una fuente simple, si se puede
+// escribir con él: que la fuente lo dibuje, y avanzando lo que mide.
+// enPrograma son los códigos con glifo en el programa (glifosDelSubconjunto).
+func (f *fuentePDF) escribible(c byte, enPrograma *[256]bool) (string, bool) {
+	codigo := uint32(c)
+	if f.subconjunto && c != ' ' && f.anchos[codigo] <= 0 {
+		return "", false
+	}
+	if f.type3 != nil && c != ' ' && f.type3.procs[f.type3.codificacion[c]] == nil {
+		return "", false
+	}
+	if _, dicho := f.aUnicode[codigo]; f.type3 != nil && len(f.aUnicode) > 0 && !dicho {
+		return "", false // ese código dibuja la caja de lo que falta, no la letra que le tocaría
+	}
+	texto := f.glifoDe(codigo, false).texto
+	if enPrograma != nil && !enPrograma[c] && strings.ContainsFunc(texto, seVeComoLetra) {
+		// Sin glifo, solo se descarta lo que tenía que verse: un espacio o un
+		// carácter de control tampoco se ven en el original, y quitarlos impedía
+		// reescribir la línea entera aunque no se tocaran.
+		return "", false
+	}
+	if f.type3 == nil && len(f.anchos) > 0 && f.anchos[codigo] <= 0 && strings.ContainsFunc(texto, avanza) {
+		// Sin anchura en /Widths, la letra no avanza lo suyo: Word da 0 a las
+		// que el documento no usa y /MissingWidth a las de fuera del rango, y
+		// escrita así salía encima de la siguiente o separada como a máquina.
+		// Va con la sustituta, que trae las suyas.
+		return "", false
+	}
+	return texto, true
+}
+
+// seVeComoLetra: un carácter que deja tinta, ni espacio ni de control.
+func seVeComoLetra(r rune) bool {
+	return unicode.IsGraphic(r) && !unicode.IsSpace(r)
+}
+
+// avanza: una letra que ocupa su sitio en la línea. Las marcas que se ponen
+// sobre otra (la virama, una tilde combinante) no avanzan, y una anchura 0 en
+// /Widths es la suya.
+func avanza(r rune) bool {
+	return seVeComoLetra(r) && !unicode.IsMark(r)
+}
+
+// glifosDelSubconjunto dice qué códigos de una fuente simple incrustada como
+// subconjunto tienen glifo en su programa, o nil si no se sabe (sin programa
+// legible). pdfTeX escribe en /Widths la anchura de todo el rango de la
+// codificación, metiera o no la letra en el Type 1: la anchura sola daba por
+// buena una «Q» que no existe, y lo escrito con ella no se veía, ni aquí ni en
+// PDFium.
+func (f *fuentePDF) glifosDelSubconjunto() *[256]bool {
+	if !f.subconjunto || f.dosBytes || f.type3 != nil || len(f.programa) == 0 {
+		return nil
+	}
+	cara, _ := f.caraSfnt()
+	if cara == nil || f.reserva || f.delSistema {
+		return nil
+	}
+	var hay [256]bool
+	var buf sfnt.Buffer
+	for c := range uint32(256) {
+		if f.anchos[c] <= 0 {
+			continue
+		}
+		gid, ok := f.indiceDeGlifo(cara, &buf, f.glifoDe(c, false))
+		hay[c] = ok && gid != 0
+	}
+	return &hay
+}
+
 // apuntarInversaCID completa el mapa carácter → código con la `cmap` de la
-// TrueType incrustada (runaDeCID) y la CMap de /Encoding cuando no había /ToUnicode.
+// TrueType incrustada (runaDeCID), la CMap de /Encoding y, al final, la
+// colección de Adobe, cuando no había /ToUnicode.
 func (f *fuentePDF) apuntarInversaCID(apuntar func(uint32, string)) {
+	f.apuntarInversaPorGlifo(apuntar)
+	f.apuntarInversaColeccion(apuntar)
+}
+
+// apuntarInversaColeccion añade el texto que da la colección de Adobe a los
+// CIDs de una compuesta Identity sin /ToUnicode, que es como se LEE una fuente
+// que declara Adobe-Japan1 y nada más (las de macOS, OpenOffice): se leía pero
+// no se podía editar. De un programa incrustado solo valen los CIDs con glifo,
+// porque escribir otro sería escribir algo que no se ve (glifosDelSubconjunto).
+// Va detrás de lo demás: apuntar se queda con el primer código de cada letra.
+func (f *fuentePDF) apuntarInversaColeccion(apuntar func(uint32, string)) {
+	if f.coleccion == "" || f.cmap != nil || !f.dosBytes {
+		return
+	}
+	cargarCMapsAdobe()
+	t := cmapsAdobe.textos[f.coleccion]
+	if t == nil {
+		return
+	}
+	incrustada := f.incrustada()
+	for cid := uint32(1); int64(cid) < int64(len(t.runas)); cid++ {
+		if (len(f.cidAGid) >= 2 || incrustada) && !f.tieneGlifoCID(cid) {
+			continue
+		}
+		if texto := textoDeCIDAdobe(f.coleccion, cid); texto != "" {
+			apuntar(cid, texto)
+		}
+	}
+}
+
+// tieneGlifoCID dice si el programa de una compuesta trae el glifo de un CID:
+// por su /CIDToGIDMap o su charset, y si no hay mapa, por si /W le da anchura,
+// que es lo que el generador declara de lo que metió en el subconjunto.
+func (f *fuentePDF) tieneGlifoCID(cid uint32) bool {
+	if len(f.cidAGid) >= 2 {
+		return int(2*cid+1) < len(f.cidAGid) && f.cidAGid[2*cid]|f.cidAGid[2*cid+1] != 0
+	}
+	_, ok := f.anchos[cid]
+	return ok
+}
+
+// incrustada dice si la fuente se pinta con su propio programa (el que
+// incrusta el PDF) y no con una del sistema o de reserva.
+func (f *fuentePDF) incrustada() bool {
+	return f.familia == familiaIncrustada
+}
+
+// apuntarInversaPorGlifo es la inversa de runaDeCID: del carácter al CID por la
+// `cmap` del propio programa.
+func (f *fuentePDF) apuntarInversaPorGlifo(apuntar func(uint32, string)) {
 	if len(f.gidARuna) == 0 {
 		return
 	}
@@ -334,6 +523,21 @@ func (f *fuentePDF) codigoDeRuna(r rune, inversa map[rune]uint32) (uint32, bool)
 	return 0, false
 }
 
+// medidasVerticales pone a un glifo de una fuente vertical su alto y su
+// vector de posición (/W2 y /DW2), o los de omisión.
+func (f *fuentePDF) medidasVerticales(g *glifo, cid uint32) {
+	g.alto, g.vx, g.vy = f.altoDef, g.ancho/2, f.vyDef
+	if h, ok := f.altos[cid]; ok {
+		g.alto = h
+	}
+	if x, ok := f.vx[cid]; ok {
+		g.vx = x
+	}
+	if y, ok := f.vy[cid]; ok {
+		g.vy = y
+	}
+}
+
 // glifoCompuesto resuelve un código de una fuente compuesta: la anchura va por
 // CID y el texto por código (/ToUnicode se indexa por código, no por CID).
 func (f *fuentePDF) glifoCompuesto(codigo, cid uint32, n int, espacio bool) glifo {
@@ -342,20 +546,17 @@ func (f *fuentePDF) glifoCompuesto(codigo, cid uint32, n int, espacio bool) glif
 		g.ancho = w
 	}
 	if f.vertical {
-		g.alto, g.vx, g.vy = f.altoDef, g.ancho/2, f.vyDef
-		if h, ok := f.altos[cid]; ok {
-			g.alto = h
-		}
-		if x, ok := f.vx[cid]; ok {
-			g.vx = x
-		}
-		if y, ok := f.vy[cid]; ok {
-			g.vy = y
-		}
+		f.medidasVerticales(&g, cid)
 	}
 	if t, ok := f.aUnicode[codigo]; ok {
 		g.texto = t
 		return g
+	}
+	if f.unicodeHeredado != "" {
+		if t := textoDeCIDAdobe(f.unicodeHeredado, codigo); t != "" {
+			g.texto = t
+			return g
+		}
 	}
 	if f.cmap != nil && f.cmap.unicode != "" {
 		if t := f.cmap.textoUnicode(codigo, n); t != "" {
@@ -367,8 +568,12 @@ func (f *fuentePDF) glifoCompuesto(codigo, cid uint32, n int, espacio bool) glif
 		g.texto = string(rune(codigo))
 		return g
 	}
-	if r, ok := f.runaDeCID(cid); ok {
+	if r, ok := f.runaParaTexto(cid); ok {
 		g.texto = string(r)
+		return g
+	}
+	if t := textoDeCIDAdobe(f.coleccion, cid); t != "" {
+		g.texto = t
 		return g
 	}
 	if len(f.aUnicode) > 0 && g.ancho == 0 {
@@ -384,10 +589,48 @@ func (f *fuentePDF) glifoCompuesto(codigo, cid uint32, n int, espacio bool) glif
 	return g
 }
 
+// coleccionAdobe es la colección de CIDs de una compuesta si es una de las
+// cuatro de Adobe con tabla: la de su CMap predefinida o, con Identity, la que
+// declara el /CIDSystemInfo del descendiente. Cuenta el /Ordering aunque el
+// /Registry no sea «Adobe»: el «Unidocs-Korea1» de issue5010.pdf numera sus
+// CIDs como Adobe-Korea1, y así lo lee PDFium (con «Foo-Korea1», coreano; con
+// «Foo-Bar», los códigos crudos).
+func (l *lienzo) coleccionAdobe(descendiente pdfDict, cm *cmapCodigos) string {
+	if cm != nil && cm.adobe != nil {
+		return cm.adobe.coleccion
+	}
+	info, _ := l.d.resolver(descendiente["CIDSystemInfo"]).(pdfDict)
+	orden, _ := l.d.resolver(info["Ordering"]).(pdfString)
+	for _, c := range coleccionesAdobe {
+		if c == "Adobe-"+string(orden) {
+			return c
+		}
+	}
+	return ""
+}
+
 // runaDeCID busca el carácter de un CID en la `cmap` de la propia TrueType:
 // CID → glifo (por /CIDToGIDMap) → carácter.
 func (f *fuentePDF) runaDeCID(cid uint32) (rune, bool) {
-	if len(f.gidARuna) == 0 {
+	return f.runaDeGlifo(f.gidARuna, cid)
+}
+
+// runaParaTexto es runaDeCID y, si no lo sabe, la `cmap` del programa que
+// runasPorGlifo dejó para cuando faltara un código de una /ToUnicode a medias.
+// Solo la usa el texto extraído: la edición escribe con lo que dice la
+// /ToUnicode y, lo que no, lo declara en la copia ampliada con su /W.
+func (f *fuentePDF) runaParaTexto(cid uint32) (rune, bool) {
+	if r, ok := f.runaDeCID(cid); ok {
+		return r, true
+	}
+	if f.runasPendientes != nil {
+		f.runasDelPrograma, f.runasPendientes = f.runasPendientes(), nil
+	}
+	return f.runaDeGlifo(f.runasDelPrograma, cid)
+}
+
+func (f *fuentePDF) runaDeGlifo(gidARuna map[uint16]rune, cid uint32) (rune, bool) {
+	if len(gidARuna) == 0 {
 		return 0, false
 	}
 	gid := cid
@@ -400,7 +643,7 @@ func (f *fuentePDF) runaDeCID(cid uint32) (rune, bool) {
 	if gid > 0xFFFF {
 		return 0, false
 	}
-	r, ok := f.gidARuna[uint16(gid)]
+	r, ok := gidARuna[uint16(gid)]
 	return r, ok
 }
 
@@ -426,6 +669,37 @@ func (f *fuentePDF) glifoDe(c uint32, espacio bool) glifo {
 	}
 	g.texto = textoWinAnsi(codigo)
 	return g
+}
+
+// runaDeCodificacion es la letra que da la codificación (base y /Differences),
+// sin mirar /ToUnicode: la que elige el glifo de una fuente sin incrustar. Un
+// nombre de /Differences que no se conoce no da ninguna (0).
+func (f *fuentePDF) runaDeCodificacion(c byte) rune {
+	if t, ok := f.simple[c]; ok {
+		return primeraRuna(t)
+	}
+	if f.nombresSimple[c] != "" {
+		return 0
+	}
+	return primeraRuna(textoWinAnsi(c))
+}
+
+// sinLetra dice si la codificación deja el código c sin carácter: una tabla
+// entera (la estándar, Symbol, la propia de una Type 1) que no lo nombra, un
+// código de control que nada nombra, o uno que /Differences renombra a
+// /.notdef o a un nombre que no es de ninguna letra. PDFium no pinta nada ahí,
+// con /Widths o sin ellas, y en una de las 14 estándar sin /Widths avanza lo
+// que el espacio. Antes el renombrado se quedaba con la letra de la base, y se
+// pintaba la «A» de un «65 /.notdef» con lo que ella mide.
+func (f *fuentePDF) sinLetra(c byte) bool {
+	if n := f.nombresSimple[c]; n != "" {
+		_, conLetra := textoDeNombreGlifo(n)
+		return !conLetra
+	}
+	if _, ok := f.simple[c]; ok {
+		return false
+	}
+	return f.codificacionCompleta || c < 0x20
 }
 
 // --- Construcción ------------------------------------------------------------
@@ -457,48 +731,63 @@ func (l *lienzo) fuenteDeDict(fd pdfDict, clave string) *fuentePDF {
 	}
 	f := l.construir(fd)
 	if clave != "" {
+		if l.fuentes == nil { // un lienzo que solo mide, y un /ExtGState que trae su fuente
+			l.fuentes = map[string]*fuentePDF{}
+		}
 		l.fuentes[clave] = f
 	}
 	return f
 }
 
+// compuesta lee lo que una Type 0 lleva en su /Encoding y en su descendiente, y da este.
+func (l *lienzo) compuesta(fd pdfDict, f *fuentePDF) pdfDict {
+	descendiente := fd
+	f.dosBytes = true
+	if arr, ok := l.d.resolver(fd["DescendantFonts"]).(pdfArray); ok && len(arr) > 0 {
+		if dd, ok := l.d.resolver(arr[0]).(pdfDict); ok {
+			descendiente = dd
+		}
+	}
+	// Una CMap que no sea Identity parte la cadena en códigos de uno a cuatro
+	// bytes y les da su CID (pdfcmap.go).
+	switch v := l.d.resolver(fd["Encoding"]).(type) {
+	case pdfName:
+		f.cmap = cmapPredefinida(string(v))
+		// «V» es la vertical de «H», la JIS X 0208 sin más (tabla 118): la
+		// única predefinida cuyo nombre no acaba en «-V».
+		f.vertical = v == "V" || strings.HasSuffix(string(v), "-V")
+	case *pdfStream:
+		f.cmap, f.vertical = l.d.leerCMapCodigos(v)
+	}
+	f.coleccion = l.coleccionAdobe(descendiente, f.cmap)
+	f.cidTrueType = l.d.resolver(descendiente["Subtype"]) == pdfName("CIDFontType2")
+	l.anchosCID(descendiente, f)
+	if f.vertical {
+		l.altosCID(descendiente, f)
+	}
+	if st, ok := l.d.resolver(descendiente["CIDToGIDMap"]).(*pdfStream); ok {
+		if b, err := l.d.datosDeFlujo(st); err == nil {
+			f.cidAGid = b
+		}
+	}
+	return descendiente
+}
+
 func (l *lienzo) construir(fd pdfDict) *fuentePDF {
-	f := &fuentePDF{anchos: map[uint32]float64{}, aUnicode: map[uint32]string{}, anchoDef: 500}
+	f := &fuentePDF{origen: fd, anchos: map[uint32]float64{}, aUnicode: map[uint32]string{}, anchoDef: 500}
 	sub, _ := l.d.resolver(fd["Subtype"]).(pdfName)
 	base, _ := l.d.resolver(fd["BaseFont"]).(pdfName)
 	nombreBase := string(base)
 	f.nombreBase = nombreBase
 
 	descendiente := fd
-	if sub == "Type0" {
-		f.dosBytes = true
-		if arr, ok := l.d.resolver(fd["DescendantFonts"]).(pdfArray); ok && len(arr) > 0 {
-			if dd, ok := l.d.resolver(arr[0]).(pdfDict); ok {
-				descendiente = dd
-			}
-		}
-		// Una CMap que no sea Identity parte la cadena en códigos de uno a cuatro
-		// bytes y les da su CID (pdfcmap.go).
-		switch v := l.d.resolver(fd["Encoding"]).(type) {
-		case pdfName:
-			f.cmap = cmapPredefinida(string(v))
-			f.vertical = strings.HasSuffix(string(v), "-V")
-		case *pdfStream:
-			f.cmap = l.d.leerCMapCodigos(v)
-			wm, _ := comoEntero(l.d.resolver(v.Dict["WMode"]))
-			f.vertical = wm == 1
-		}
-		l.anchosCID(descendiente, f)
-		if f.vertical {
-			l.altosCID(descendiente, f)
-		}
-		if st, ok := l.d.resolver(descendiente["CIDToGIDMap"]).(*pdfStream); ok {
-			if b, err := l.d.datosDeFlujo(st); err == nil {
-				f.cidAGid = b
-			}
-		}
-	} else {
-		f.simple, f.nombresSimple, f.tieneBaseEncoding = l.codificacionSimpleConNombres(fd, nombreBase, sub)
+	switch {
+	case sub == "Type0":
+		descendiente = l.compuesta(fd, f)
+	case l.chinaSimpleEnGBK(fd, nombreBase, sub):
+		comoCompuestaGBK(f)
+	default:
+		f.simple, f.nombresSimple, f.tieneBaseEncoding, f.codificacionCompleta = l.codificacionSimpleConNombres(fd, nombreBase, sub)
 		l.anchosSimples(fd, f)
 		// Una fuente de tipo 3 no tiene contornos: sus glifos son flujos de
 		// contenido y hay que EJECUTARLOS. Se lee aquí para que `mostrar` pueda
@@ -509,10 +798,11 @@ func (l *lienzo) construir(fd pdfDict) *fuentePDF {
 	l.leerToUnicode(fd, f)
 
 	desc, _ := l.d.resolver(descendiente["FontDescriptor"]).(pdfDict)
-	if f.dosBytes && len(f.aUnicode) == 0 && !f.unicodeIdentidad && (f.cmap == nil || f.cmap.unicode == "") {
-		f.gidARuna = l.runasDeFuenteCompuesta(desc, f)
-	}
+	l.runasPorGlifo(descendiente, desc, f)
 	f.subconjunto = esSubconjunto(nombreBase)
+	if n, ok := l.d.resolver(desc["FontName"]).(pdfName); ok && f.type3 != nil && nombreBase == "" {
+		nombreBase = string(n) // una de tipo 3 no lleva /BaseFont, y Chrome lo dice aquí
+	}
 	f.negrita, f.italica = rasgos(nombreBase, l, desc)
 	if desc != nil {
 		flags, _ := comoEntero(l.d.resolver(desc["Flags"]))
@@ -522,14 +812,317 @@ func (l *lienzo) construir(fd pdfDict) *fuentePDF {
 	// sale de /ToUnicode, /Encoding y /Widths—, y prepararlo (completar sus
 	// tablas, rehacer su cmap) era casi todo el coste: un sumario del BOE pasaba
 	// de 30 ms a varios segundos por página al extraer con el intérprete.
+	sustituta := familiaSustituta(nombreBase, l, desc)
+	f.conRemate, f.deAnchoFijo = sustituta == familiaCSSSerif, sustituta == familiaCSSMono
+	if desc != nil && (desc["FontFile"] != nil || desc["FontFile2"] != nil || desc["FontFile3"] != nil || f.type3 != nil) {
+		f.comoSeLlama(nombreBase, l, desc)
+	}
 	if l.texto == nil {
 		f.familia = l.incrustar(desc, f, sub)
 	}
 	if f.familia == "" {
-		f.familia = familiaSustituta(nombreBase, l, desc)
+		f.familia = sustituta
 	}
 	return f
 }
+
+// prefijosChinosGBK son los nombres de las fuentes chinas de Windows, escritos
+// en GBK, con los que PDFium lee una TrueType simple sin incrustar como si
+// fuera china: 宋体 (SimSun), 黑体 (SimHei), 仿宋, 楷体 y 新宋体. Basta con que
+// el /BaseFont empiece por uno («宋体,Bold», «仿宋_GB2312»); con prefijo de
+// subconjunto, en latín («SimSun»), en UTF-8 o en otras escrituras, no.
+var prefijosChinosGBK = [...]string{
+	"\xCB\xCE\xCC\xE5", "\xBA\xDA\xCC\xE5", "\xB7\xC2\xCB\xCE", "\xBF\xAC\xCC\xE5",
+	"\xD0\xC2\xCB\xCE\xCC\xE5",
+}
+
+// chinaSimpleEnGBK dice si una fuente simple es una de esas: TrueType, sin
+// programa y con el nombre de una china de Windows en GBK. Sus cadenas van
+// entonces en GBK, un byte para el ASCII y dos para cada ideograma, aunque
+// declaren WinAnsi: es lo que escribían programas chinos antiguos, y PDFium
+// las pinta y las extrae en chino (XiaoBiaoSong.pdf y SimFang-variant.pdf de
+// pdf.js, de «目　录» y no «Ä¿¡¡Â¼»). Una Type 1 o una incrustada no.
+func (l *lienzo) chinaSimpleEnGBK(fd pdfDict, nombreBase string, sub pdfName) bool {
+	if sub != "TrueType" {
+		return false
+	}
+	desc, _ := l.d.resolver(fd["FontDescriptor"]).(pdfDict)
+	if tienePrograma(desc) {
+		return false
+	}
+	for _, p := range prefijosChinosGBK {
+		if strings.HasPrefix(nombreBase, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// comoCompuestaGBK la lee como una compuesta con la CMap GBK-EUC-H de
+// Adobe-GB1. Sus /Widths no cuentan, como en PDFium: un ideograma mide un
+// cuadratín y un código de un byte, medio (lo que la SimSun).
+func comoCompuestaGBK(f *fuentePDF) {
+	f.dosBytes = true
+	f.cmap = cmapPredefinida("GBK-EUC-H")
+	f.coleccion = "Adobe-GB1"
+	f.anchoDef = 1000
+	if f.cmap == nil {
+		return
+	}
+	for b := range uint32(0x81) {
+		f.anchos[f.cmap.cid(b, 1)] = 500
+	}
+}
+
+// runasPorGlifo saca el texto de una fuente compuesta de sus glifos cuando
+// /ToUnicode no lo dice. Una /ToUnicode «identidad» —la CMap Identity-H
+// copiada ahí— en una TrueType compuesta de Windows sin incrustar tampoco lo
+// dice: sus códigos son glifos de la fuente del sistema, y es por glifo como la
+// pinta Acrobat. issue5801.pdf salía «3/$1B/$72B» por «PLAN_LATO».
+//
+// Y cuando la /ToUnicode está a medias, los códigos que no dice salen de la
+// `cmap` del programa incrustado, que se lee solo si hace falta: en
+// PDFBOX-5838-0024320-reduced.pdf de PDFBox la del subconjunto de Times New
+// Roman da 8 de las 14 letras de «Honors Research Project» y salía
+// «H Re ea ch P ec » con huecos de U+200B (PDFium da «HRQRUV ReVeaUch»).
+func (l *lienzo) runasPorGlifo(descendiente, desc pdfDict, f *fuentePDF) {
+	if f.unicodeIdentidad && len(f.aUnicode) == 0 && l.esCIDDeWindowsSinIncrustar(descendiente, desc, f) {
+		f.unicodeIdentidad = false
+	}
+	if !f.dosBytes || f.unicodeIdentidad || (f.cmap != nil && f.cmap.unicode != "") {
+		return
+	}
+	if len(f.aUnicode) == 0 {
+		f.gidARuna = l.runasSinToUnicode(descendiente, desc, f)
+	} else if tienePrograma(desc) {
+		f.runasPendientes = func() map[uint16]rune { return l.runasDeFuenteCompuesta(desc, f) }
+	}
+}
+
+// runasSinToUnicode es glifo → carácter de una fuente compuesta sin /ToUnicode
+// útil: de las tablas de su programa si viene incrustada y, si no, del orden
+// de glifos de una TrueType básica de Windows (runasDeWindows).
+//
+// Ese orden vale también para un subconjunto incrustado sin `cmap` ni `post`
+// que conserva los números de glifo de la fuente entera, si los anchos del /W
+// lo confirman (anchosDeWindowsCuadran). Así vienen los dos PDF reales de
+// SafeDocs de la carpeta UnknownFilter de pdf-differences: una Times New Roman
+// Italic de 2533 glifos con 40 dibujados. Salía todo U+200B; PDFium y Poppler
+// sacan los códigos tal cual, «*RXUQLHU» por «Gournier».
+func (l *lienzo) runasSinToUnicode(descendiente, desc pdfDict, f *fuentePDF) map[uint16]rune {
+	if out := l.runasDeFuenteCompuesta(desc, f); len(out) > 0 {
+		return out
+	}
+	if l.esCIDDeWindowsSinIncrustar(descendiente, desc, f) {
+		return runasDeWindows(f.nombreBase)
+	}
+	if l.esCIDDeWindows(descendiente, f) && len(f.cidAGid) == 0 {
+		return l.runasDeWindowsIncrustada(desc, f)
+	}
+	return nil
+}
+
+// runasDeWindowsIncrustada es el orden de Windows para un subconjunto
+// incrustado sin tablas que lo digan, si los anchos lo confirman, y solo en
+// los glifos que el programa dibuja o que son espacios (sinGlifosVacios): lo
+// que el subconjunto vació o no tiene no está en la página.
+func (l *lienzo) runasDeWindowsIncrustada(desc pdfDict, f *fuentePDF) map[uint16]rune {
+	todas := runasDeWindows(f.nombreBase)
+	if !anchosDeWindowsCuadran(f, todas) {
+		return nil
+	}
+	st, ok := l.d.resolver(desc["FontFile2"]).(*pdfStream)
+	if !ok {
+		return nil
+	}
+	b, err := l.d.datosDeFlujo(st)
+	if err != nil || len(b) > l.topeFuente() {
+		return nil
+	}
+	limpia, ok := normalizarSfnt(b, f.nombreBase)
+	if !ok {
+		return nil
+	}
+	maxp := datosTablaSfnt(limpia, "maxp")
+	if len(maxp) < 6 {
+		return nil
+	}
+	ng := int(binary.BigEndian.Uint16(maxp[4:6]))
+	out := make(map[uint16]rune, len(todas))
+	for gid, r := range todas {
+		if int(gid) < ng {
+			out[gid] = r
+		}
+	}
+	sinGlifosVacios(limpia, out)
+	return out
+}
+
+// anchosDeWindowsCuadran dice si los anchos que el /W da a los CIDs son los de
+// los caracteres que el orden de Windows les asigna: los de la Helvetica, la
+// Times o la Courier, que son los de la Arial, la Times New Roman y la Courier
+// New. Un subconjunto que renumera sus glifos no pasa: con otra letra detrás
+// de cada número, los anchos no cuadran. Se pide que cuadren nueve de cada
+// diez, y al menos cuatro, con dos unidades de margen por el redondeo de las
+// 2048 de la TrueType a las 1000 del PDF.
+func anchosDeWindowsCuadran(f *fuentePDF, runas map[uint16]rune) bool {
+	i := basicaDeWindows(f.nombreBase)
+	if i < 0 || !basicasDeWindows[i].anchosEstandar || len(runas) == 0 {
+		return false
+	}
+	tabla, fijo := tablaEstandar(f.nombreBase)
+	vistos, cuadran := 0, 0
+	for cid, w := range f.anchos {
+		if cid > 0xFFFF {
+			continue
+		}
+		r, ok := runas[uint16(cid)]
+		if !ok {
+			continue
+		}
+		esperado := fijo
+		if tabla != nil {
+			if esperado, ok = anchoEstandar(tabla, string(r)); !ok {
+				continue
+			}
+		}
+		vistos++
+		if math.Abs(w-esperado) <= 2 {
+			cuadran++
+		}
+	}
+	return vistos >= 4 && cuadran*10 >= vistos*9
+}
+
+// esCIDDeWindows dice si la fuente es una TrueType compuesta sin /ToUnicode
+// útil de una de las familias de Windows cuyo orden de glifos se conoce, venga
+// incrustada o no.
+func (l *lienzo) esCIDDeWindows(descendiente pdfDict, f *fuentePDF) bool {
+	return f.dosBytes && (f.cmap == nil || f.cmap.unicode == "") &&
+		l.d.resolver(descendiente["Subtype"]) == pdfName("CIDFontType2") &&
+		basicaDeWindows(f.nombreBase) >= 0
+}
+
+// esCIDDeWindowsSinIncrustar dice si la fuente es una TrueType compuesta sin
+// programa de una de las familias de Windows cuyo orden de glifos se conoce.
+func (l *lienzo) esCIDDeWindowsSinIncrustar(descendiente, desc pdfDict, f *fuentePDF) bool {
+	return !tienePrograma(desc) && l.esCIDDeWindows(descendiente, f)
+}
+
+// tienePrograma dice si el descriptor trae la fuente incrustada.
+func tienePrograma(desc pdfDict) bool {
+	if desc == nil {
+		return false
+	}
+	for _, k := range []pdfName{"FontFile", "FontFile2", "FontFile3"} {
+		if _, ok := desc[k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// basicasDeWindows son las familias de Windows cuyo orden de glifos se
+// conoce, con hasta dónde: el glifo de cada carácter de la Arial, la Times New
+// Roman y la Courier New de Windows es el mismo hasta el 653 (ver
+// tramosWGL4DeWindows). La Verdana coincide con ellas hasta el 194 y después
+// sigue otro orden; la Century Gothic, contrastada con pdf.js solo en el ASCII,
+// se queda en él (del 3 al 97). Arial Black lleva su propia tabla. Calibri y
+// Cambria NO: hasta sus cifras están en otro sitio.
+//
+// anchosEstandar dice que la familia mide lo que la Helvetica, la Times o la
+// Courier (tablaEstandar), que es con lo que anchosDeWindowsCuadran comprueba
+// el orden de un subconjunto incrustado.
+var basicasDeWindows = []struct {
+	familia        string
+	tramos         []tramoGlifos
+	tope           uint16
+	anchosEstandar bool
+}{
+	{"arial", tramosWGL4DeWindows[:], 653, true},
+	{"arialblack", tramosArialBlack[:], 669, false},
+	{"timesnewroman", tramosWGL4DeWindows[:], 653, true},
+	{"couriernew", tramosWGL4DeWindows[:], 653, true},
+	{"verdana", tramosWGL4DeWindows[:], 194, false},
+	{"centurygothic", tramosWGL4DeWindows[:], 98, false},
+}
+
+// rasgosDeEstilo son lo único que puede ir detrás de la familia en el nombre
+// de una de esas fuentes («Arial,BoldItalic», «TimesNewRomanPS-BoldMT»). Con
+// cualquier otra cosa es otra fuente con otro orden: Arial Black, Arial Narrow
+// o Arial Unicode MS no son la Arial, y con su tabla salían otras letras.
+var rasgosDeEstilo = []string{"bold", "italic", "oblique", "regular", "mt", "ps"}
+
+// basicaDeWindows dice qué familia de esas es la fuente por su nombre, con su
+// estilo detrás y quizá subconjunto. -1 si no es ninguna. Se comparan sin
+// espacios, comas ni guiones.
+func basicaDeWindows(nombre string) int {
+	if esSubconjunto(nombre) {
+		nombre = nombre[7:]
+	}
+	n := claveNombreFuente(nombre)
+	for i, b := range basicasDeWindows {
+		if resto, ok := strings.CutPrefix(n, b.familia); ok && soloRasgos(resto) {
+			return i
+		}
+	}
+	return -1
+}
+
+// soloRasgos dice si s está hecha solo de rasgos de estilo.
+func soloRasgos(s string) bool {
+	for s != "" {
+		corto := false
+		for _, r := range rasgosDeEstilo {
+			if resto, ok := strings.CutPrefix(s, r); ok {
+				s, corto = resto, true
+				break
+			}
+		}
+		if !corto {
+			return false
+		}
+	}
+	return true
+}
+
+// runasDeWindows es glifo → carácter de una TrueType compuesta SIN incrustar,
+// con Identity-H y sin /ToUnicode, como las que escribe Word: sus códigos son
+// glifos de la fuente del sistema de quien la hizo, y en una de las familias
+// básicas de Windows se sabe qué letra dibuja cada uno. Sin esto no había texto
+// ni nada que pintar (issue11242_reduced.pdf y otras de pdf.js, en blanco), y
+// con solo el ASCII el checo de issue13916.pdf perdía «š», «ě» y «ř»; Poppler
+// pinta con esos números los glifos de otra fuente, que es basura. Lo que queda
+// por encima del tope se queda sin texto: un hueco se ve, una letra cambiada no.
+func runasDeWindows(nombre string) map[uint16]rune {
+	i := basicaDeWindows(nombre)
+	if i < 0 {
+		return nil
+	}
+	return runasHastaGlifo(i)
+}
+
+// runasHastaGlifo construye la tabla de cada familia una vez.
+var runasHastaGlifo = func() func(int) map[uint16]rune {
+	var mu sync.Mutex
+	hechas := map[int]map[uint16]rune{}
+	return func(i int) map[uint16]rune {
+		mu.Lock()
+		defer mu.Unlock()
+		if out, ok := hechas[i]; ok {
+			return out
+		}
+		b := basicasDeWindows[i]
+		out := make(map[uint16]rune, b.tope)
+		for _, t := range b.tramos {
+			for k := uint16(0); k < t.n && t.gid+k < b.tope; k++ {
+				out[t.gid+k] = rune(t.runa + k)
+			}
+		}
+		hechas[i] = out
+		return out
+	}
+}()
 
 // runasDeFuenteCompuesta extrae glifo -> carácter desde las tablas crudas del
 // programa incrustado (`FontFile2`, `FontFile3` o `FontFile`) cuando una fuente
@@ -553,14 +1146,16 @@ func (l *lienzo) runasDeFontFile2(desc pdfDict, f *fuentePDF) map[uint16]rune {
 		return nil
 	}
 	b, err := l.d.datosDeFlujo(st)
-	if err != nil || len(b) > maxFuenteIncrustada {
+	if err != nil || len(b) > l.topeFuente() {
 		return nil
 	}
 	limpia, ok := normalizarSfnt(b, f.nombreBase)
 	if !ok {
 		return nil
 	}
-	return leerTablasCrudasSfnt(limpia).gidARuna
+	out := leerTablasCrudasSfnt(limpia).gidARuna
+	sinGlifosVacios(limpia, out)
+	return out
 }
 
 func (l *lienzo) runasDeFontFile3(desc pdfDict, f *fuentePDF) map[uint16]rune {
@@ -569,7 +1164,7 @@ func (l *lienzo) runasDeFontFile3(desc pdfDict, f *fuentePDF) map[uint16]rune {
 		return nil
 	}
 	b, err := l.d.datosDeFlujo(st)
-	if err != nil || len(b) <= 4 || len(b) > maxFuenteIncrustada {
+	if err != nil || len(b) <= 4 || len(b) > l.topeFuente() {
 		return nil
 	}
 	s3, _ := l.d.resolver(st.Dict["Subtype"]).(pdfName)
@@ -606,7 +1201,7 @@ func (l *lienzo) runasDeFontFile1(desc pdfDict, f *fuentePDF) map[uint16]rune {
 		return nil
 	}
 	b, err := l.d.datosDeFlujo(st)
-	if err != nil || len(b) <= 4 || len(b) > maxFuenteIncrustada {
+	if err != nil || len(b) <= 4 || len(b) > l.topeFuente() {
 		return nil
 	}
 	if esFlujoCFFCrudo(b) {
@@ -675,6 +1270,12 @@ func (l *lienzo) anchosSimples(fd pdfDict, f *fuentePDF) {
 			break
 		}
 		f.anchos[uint32(primero+i)] = comoReal(l.d.resolver(w)) * escala
+	}
+	if len(arr) > 0 {
+		// Con /Widths, lo que se sale del array no avanza salvo que lo diga
+		// /MissingWidth (§9.6.2.1), como en Poppler y PDFium. Los 500 de
+		// relleno son para la fuente que no trae anchuras.
+		f.anchoDef = 0
 	}
 	if desc, ok := l.d.resolver(fd["FontDescriptor"]).(pdfDict); ok {
 		if mw, ok := desc["MissingWidth"]; ok {
@@ -800,10 +1401,12 @@ func (l *lienzo) anchosCID(dd pdfDict, f *fuentePDF) {
 // que es como un PDF mete un símbolo suelto en un hueco de la tabla. Sin base
 // explícita, una Type 1 usa la codificación de su programa, ZapfDingbats la suya
 // y el resto de Type 1 la estándar (§9.6.5.2); en una TrueType lo que falte se
-// sigue leyendo como WinAnsi.
-func (l *lienzo) codificacionSimpleConNombres(fd pdfDict, base string, sub pdfName) (map[byte]string, map[byte]string, bool) {
-	tabla := map[byte]string{}
-	nombres := map[byte]string{}
+// sigue leyendo como WinAnsi, salvo en una simbólica con `cmap` de Macintosh
+// (simbolicaConCmapMac). El último valor dice si la base da la tabla entera
+// (ver codificacionCompleta).
+func (l *lienzo) codificacionSimpleConNombres(fd pdfDict, base string, sub pdfName) (tabla, nombres map[byte]string, conBase, completa bool) {
+	tabla = map[byte]string{}
+	nombres = map[byte]string{}
 	var baseEnc pdfName
 	var difs pdfArray
 	switch v := l.d.resolver(fd["Encoding"]).(type) {
@@ -813,7 +1416,10 @@ func (l *lienzo) codificacionSimpleConNombres(fd pdfDict, base string, sub pdfNa
 		baseEnc, _ = l.d.resolver(v["BaseEncoding"]).(pdfName)
 		difs, _ = l.d.resolver(v["Differences"]).(pdfArray)
 	}
-	l.aplicarBase(tabla, baseEnc, base, sub, fd)
+	if l.codificacionUnica(base, sub, fd) {
+		baseEnc = ""
+	}
+	completa = l.aplicarBase(tabla, baseEnc, base, sub, fd)
 	codigo := 0
 	for _, e := range difs {
 		switch x := l.d.resolver(e).(type) {
@@ -832,28 +1438,55 @@ func (l *lienzo) codificacionSimpleConNombres(fd pdfDict, base string, sub pdfNa
 		case pdfName:
 			if codigo >= 0 && codigo < 256 {
 				nombres[byte(codigo)] = string(x)
-				if t, ok := textoDeNombreGlifo(string(x)); ok {
-					// En Type 3 sin /ToUnicode los nombres de /Differences identifican el
-					// dibujo en /CharProcs («/square», «/triangle» sobre 'a', 'b'); no se
-					// sustituye un ASCII imprimible por un símbolo geométrico (U+2000..).
-					r, _ := utf8.DecodeRuneInString(t)
-					if sub != "Type3" || codigo < 32 || codigo >= 127 || r < 0x2000 {
-						tabla[byte(codigo)] = t
-					}
+				if t, ok := textoDeNombreGlifo(string(x)); ok && !nombreDeDibujoType3(sub, codigo, string(x), t) {
+					tabla[byte(codigo)] = t
 				}
 			}
 			codigo++
 		}
 	}
-	return tabla, nombres, baseEnc != ""
+	return tabla, nombres, baseEnc != "", completa
 }
 
-// aplicarBase pone la codificación base de una fuente simple (ver codificacionSimple).
-func (l *lienzo) aplicarBase(tabla map[byte]string, baseEnc pdfName, base string, sub pdfName, fd pdfDict) {
+// nombreDeDibujoType3 dice si un nombre de /Differences de una Type 3 sin
+// /ToUnicode nombra solo el dibujo de /CharProcs y no su carácter, y entonces
+// el texto es el del código. Pasa con «/square» o «/triangle» sobre una letra
+// ASCII imprimible, que no se cambia por un símbolo geométrico (U+2000..), y
+// con los «/a192» que TeX numera por el código: son de la lista de
+// ZapfDingbats, que en una Type 3 no aplica. PDFium y Poppler sacan ahí «À» y
+// no «➚» (french_diacritics.pdf de pdf.js).
+func nombreDeDibujoType3(sub pdfName, codigo int, nombre, texto string) bool {
+	if sub != "Type3" {
+		return false
+	}
+	if _, dingbat := runaZapfDingbats(nombre); dingbat {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(texto)
+	return codigo >= 32 && codigo < 127 && r >= 0x2000
+}
+
+// codificacionUnica dice si es una Symbol o una ZapfDingbats de las catorce estándar, sin
+// incrustar: tienen su codificación y no hay otra, y PDFium no mira ahí un /WinAnsiEncoding ni
+// un /BaseEncoding. Con él, su «α» salía «a».
+func (l *lienzo) codificacionUnica(base string, sub pdfName, fd pdfDict) bool {
+	if sub != "Type1" || (!esSymbolNombre(base) && claveSinEstilo(base) != "zapfdingbats") {
+		return false
+	}
+	desc, _ := l.d.resolver(fd["FontDescriptor"]).(pdfDict)
+	return !tienePrograma(desc)
+}
+
+// aplicarBase pone la codificación base de una fuente simple (ver
+// codificacionSimpleConNombres) y dice si la tabla queda entera.
+func (l *lienzo) aplicarBase(tabla map[byte]string, baseEnc pdfName, base string, sub pdfName, fd pdfDict) bool {
 	switch baseEnc {
 	case "WinAnsiEncoding":
 		for b, r := range winAnsiEspecial {
 			tabla[b] = string(r)
+		}
+		for _, b := range vinetasWinAnsi {
+			tabla[b] = "•"
 		}
 	case "MacRomanEncoding":
 		for c := 128; c < 256; c++ {
@@ -861,6 +1494,7 @@ func (l *lienzo) aplicarBase(tabla map[byte]string, baseEnc pdfName, base string
 		}
 	case "StandardEncoding":
 		aplicarEstandar(tabla)
+		return true
 	case "":
 		n := strings.ToLower(base)
 		switch sub {
@@ -875,26 +1509,74 @@ func (l *lienzo) aplicarBase(tabla map[byte]string, baseEnc pdfName, base string
 			default:
 				aplicarEstandar(tabla)
 			}
+			return true
 		case "TrueType":
 			desc, _ := l.d.resolver(fd["FontDescriptor"]).(pdfDict)
 			if desc == nil || (desc["FontFile2"] == nil && desc["FontFile3"] == nil) {
 				switch {
 				case strings.Contains(n, "dingbats"):
 					aplicarZapfDingbats(tabla)
+					return true
 				case strings.Contains(n, "symbol"):
 					aplicarSymbol(tabla)
+					return true
 				default:
 					aplicarEstandar(tabla)
+				}
+			} else if l.simbolicaConCmapMac(desc) {
+				for c := 128; c < 256; c++ {
+					tabla[byte(c)] = textoMacRoman(byte(c))
 				}
 			}
 		}
 	}
+	return false
 }
 
-// nombresDeGlifo es el trozo de la lista de Adobe que hace falta de verdad: la
-// puntuación y los signos que un generador mete por /Differences porque no caben
-// en la codificación base. Las letras acentuadas no están porque llegan por
-// «uniXXXX» o por /ToUnicode.
+// simbolicaConCmapMac dice si una TrueType incrustada sin /Encoding es
+// simbólica y su programa trae la `cmap` de Macintosh (1,0) y no la de
+// Unicode (3,1). Entonces un código de 128 a 255 es el carácter de Mac Roman,
+// que es lo que eligen esa tabla y PDFium, y no el de WinAnsi: «àâçé» y no
+// «ˆ‰\x8dŽ» en issue2017r.pdf de pdf.js. Con la bandera de no simbólica, o
+// sin esa tabla, sigue WinAnsi. Y con la (3,1) también, aunque PDFium lea Mac
+// Roman: la Arial de issue15910.pdf numera su (1,0) con los códigos de
+// WinAnsi, su (3,1) dice que el glifo del 0xE4 es la «ä» y PDFium da «Allg‰u».
+func (l *lienzo) simbolicaConCmapMac(desc pdfDict) bool {
+	flags, _ := comoEntero(l.d.resolver(desc["Flags"]))
+	st, ok := l.d.resolver(desc["FontFile2"]).(*pdfStream)
+	if flags&4 == 0 || !ok {
+		return false
+	}
+	datos, err := l.d.datosDeFlujo(st)
+	if err != nil {
+		return false
+	}
+	cmap := datosTablaSfnt(datos, "cmap")
+	return cmapConSubtabla(cmap, 1, 0) && !cmapConSubtabla(cmap, 3, 1)
+}
+
+// cmapConSubtabla dice si una tabla `cmap` lista la subtabla (pid, psid).
+func cmapConSubtabla(cmap []byte, pid, psid uint16) bool {
+	if len(cmap) < 4 {
+		return false
+	}
+	be := binary.BigEndian
+	for i := range int(be.Uint16(cmap[2:4])) {
+		rec := 4 + 8*i
+		if rec+8 > len(cmap) {
+			return false
+		}
+		if be.Uint16(cmap[rec:]) == pid && be.Uint16(cmap[rec+2:]) == psid {
+			return true
+		}
+	}
+	return false
+}
+
+// nombresDeGlifo es el trozo corriente de la lista de Adobe: la puntuación y los
+// signos que un generador mete por /Differences porque no caben en la codificación
+// base. La lista entera es la de `textoDeListaAdobe`; esta se lee también al revés,
+// de la letra al nombre, y por eso cada letra está una sola vez.
 var nombresDeGlifo = map[string]rune{
 	"space": ' ', "exclam": '!', "quotedbl": '"', "numbersign": '#', "dollar": '$',
 	"percent": '%', "ampersand": '&', "quotesingle": '\'', "quoteright": '’',
@@ -911,7 +1593,7 @@ var nombresDeGlifo = map[string]rune{
 	"daggerdbl": '‡', "ellipsis": '…', "perthousand": '‰',
 	"guilsinglleft": '‹', "guilsinglright": '›', "guillemotleft": '«',
 	"guillemotright": '»', "fraction": '⁄', "florin": 'ƒ',
-	"trademark": '™', "Euro": '€', "euro": '€', "currency": '¤',
+	"trademark": '™', "Euro": '€', "currency": '¤',
 	"sterling": '£', "yen": '¥', "cent": '¢', "section": '§',
 	"paragraph": '¶', "copyright": '©', "registered": '®',
 	"degree": '°', "plusminus": '±', "multiply": '×',
@@ -994,9 +1676,33 @@ func (l *lienzo) interpretarCMapToUnicode(flujo []byte, f *fuentePDF) bool {
 				cid, ok2 := comoEntero(pila[i+2])
 				cidIdentidad = cidIdentidad || (ok && ok2 && int64(codigoDeHex(a)) == cid)
 			}
+		case "usecmap":
+			if n := len(pila); n > 0 {
+				if nombre, ok := pila[n-1].(pdfName); ok {
+					f.unicodeHeredado = coleccionDeCMapUCS2(string(nombre))
+				}
+			}
 		}
 	})
 	return cidIdentidad
+}
+
+// coleccionDeCMapUCS2 es la colección de una CMap predefinida de CIDs a UCS-2
+// («Adobe-Korea1-UCS2»), que es la que una /ToUnicode puede heredar con
+// `usecmap` para no listar sus miles de CIDs: lo hace la de issue5010.pdf de
+// pdf.js, que solo añade cinco. PDFium la sigue (con la de Adobe-Japan1 saca
+// japonés de esos mismos códigos) y aquí salían espacios de anchura cero.
+func coleccionDeCMapUCS2(nombre string) string {
+	base, ok := strings.CutSuffix(nombre, "-UCS2")
+	if !ok {
+		return ""
+	}
+	for _, c := range coleccionesAdobe {
+		if c == base {
+			return c
+		}
+	}
+	return ""
 }
 
 func (l *lienzo) rangoBF(pila []pdfObj, f *fuentePDF) {
@@ -1089,16 +1795,51 @@ func rasgos(nombre string, l *lienzo, desc pdfDict) (negrita, italica bool) {
 	return negrita, italica
 }
 
+// Las letras con remate y las de ancho fijo que ni lo llevan en el nombre ni lo dicen en
+// /Flags, que las de TeX traen siempre a 4.
+var (
+	nombreConRemate = regexp.MustCompile(`^(cm|sf|ec|tc)(r|rm|bx|b|ti|bi|bxti|bxsl|sl|csc|cc|u|mi|mib)[0-9]+$|` +
+		`nimbusrom|palladio|palatino|pagella|termes|schola|bonum|bookman|century|charter|utopia|libertin|stix|xits|caslon|baskerville|bodoni|didot`)
+	nombreDeAnchoFijo = regexp.MustCompile(`^(cm|sf|ec|tc)(tt|itt|sltt|tcsc|st|it)[0-9]+$|nimbusmon|typewriter|inconsolat|menlo`)
+	nombreEnNegrita   = regexp.MustCompile(`^(cm|sf|ec|tc)(bx|b|bi|bxti|bxsl|mib|ssbx)[0-9]+$|nimbus.*-medi|-(bd|blk|hv|sb|demi)|bold|black([-, ]|it|obl|$)|heavy|negr[ei]ta`)
+	// nombreDePaloSeco son las que no tienen remate aunque su nombre lleve «Century», o un
+	// «Roman» o un «Book» que en ellas es el grueso.
+	nombreDePaloSeco = regexp.MustCompile(`sans|gothic|grotes[kq]|helvet|arial|futura|frutiger|univers|avenir|gotham|myriad|verdana|tahoma|calibri|segoe|optima`)
+)
+
+// comoSeLlama corrige los rasgos de una fuente incrustada con lo que dice su nombre: con
+// ellos se elige la que se le parece para escribir lo que no tiene.
+func (f *fuentePDF) comoSeLlama(nombre string, l *lienzo, desc pdfDict) {
+	if esSubconjunto(nombre) {
+		nombre = nombre[7:]
+	}
+	nombre = strings.ToLower(nombre)
+	switch {
+	case nombreDePaloSeco.MatchString(nombre):
+		f.conRemate = false
+	case !f.conRemate && !f.deAnchoFijo:
+		f.deAnchoFijo = nombreDeAnchoFijo.MatchString(nombre)
+		f.conRemate = !f.deAnchoFijo && nombreConRemate.MatchString(nombre)
+	}
+	// El /StemV no cuenta: Chrome pone 141 a una Regular, y otros, hasta 500 a una Helvetica.
+	f.negrita = nombreEnNegrita.MatchString(nombre) || comoReal(l.d.resolver(desc["FontWeight"])) >= 600
+}
+
 // familiaSustituta elige la familia genérica CSS que más se parece. Es el plan B
 // cuando la fuente no viene incrustada o no se puede reemitir.
 func familiaSustituta(nombre string, l *lienzo, desc pdfDict) string {
 	n := strings.ToLower(nombre)
 	fijo := strings.Contains(n, "courier") || strings.Contains(n, "mono") ||
 		strings.Contains(n, "consol")
-	serif := strings.Contains(n, "times") || strings.Contains(n, "serif") ||
+	// «Sans» en el nombre manda sobre «serif» y sobre /Flags: Microsoft Sans
+	// Serif o una «SansSerif» son de palo seco, y con Liberation Serif detrás
+	// pintarlas con remate ya se ve.
+	sinRemate := strings.Contains(n, "sans") || strings.Contains(n, "gothic") ||
+		strings.Contains(n, "grotesk")
+	serif := !nombreDePaloSeco.MatchString(n) && (strings.Contains(n, "times") || strings.Contains(n, "serif") ||
 		strings.Contains(n, "georgia") || strings.Contains(n, "garamond") ||
 		strings.Contains(n, "book") || strings.Contains(n, "roman") ||
-		strings.Contains(n, "minion") || strings.Contains(n, "cambria")
+		strings.Contains(n, "minion") || strings.Contains(n, "cambria"))
 	if desc != nil {
 		if v, ok := comoEntero(l.d.resolver(desc["Flags"])); ok {
 			const (
@@ -1109,148 +1850,147 @@ func familiaSustituta(nombre string, l *lienzo, desc pdfDict) string {
 			serif = serif || v&conRemate != 0
 		}
 	}
+	serif = serif && !sinRemate
 	switch {
 	case fijo:
-		return "ui-monospace,monospace"
+		return familiaCSSMono
 	case serif:
-		return "Georgia,'Times New Roman',serif"
+		return familiaCSSSerif
 	default:
-		return "'Helvetica Neue',Helvetica,Arial,sans-serif"
+		return familiaCSSSans
 	}
 }
 
-// incrustar reemite la tipografía del PDF como @font-face y devuelve el nombre
-// de familia a usar. Cadena vacía = no se pudo, hay que sustituir.
+// Las tres familias de sustitución, en CSS para el SVG. El PNG elige su cara de
+// reserva por ellas (`caraDeReserva`).
+const (
+	familiaCSSMono  = "ui-monospace,monospace"
+	familiaCSSSerif = "Georgia,'Times New Roman',serif"
+	familiaCSSSans  = "'Helvetica Neue',Helvetica,Arial,sans-serif"
+	// familiaIncrustada es la de una que trae su programa en el PDF.
+	familiaIncrustada = "incrustada"
+)
+
+// incrustar prepara la tipografía que trae el PDF y devuelve familiaIncrustada.
+// Cadena vacía = no se pudo, hay que sustituir.
 func (l *lienzo) incrustar(desc pdfDict, f *fuentePDF, sub pdfName) string {
 	if desc == nil {
 		return ""
 	}
 	var datos []byte
-	var mime string
 	if st, ok := l.d.resolver(desc["FontFile2"]).(*pdfStream); ok {
-		if b, err := l.d.datosDeFlujo(st); err == nil && len(b) > 4 && len(b) <= maxFuenteIncrustada {
+		if b, err := l.d.datosDeFlujo(st); err == nil && len(b) > 4 && len(b) <= l.topeFuente() {
 			switch {
 			case esFlujoCFFCrudo(b):
-				if otf, ok := f.envolverCFF(aplanarSeacCFF(b)); ok {
-					f.yaEnvueltaCFF = true
-					datos, mime = otf, "font/otf"
+				if otf, ok := f.envolverCFFCrudo(b); ok {
+					datos = otf
 				}
 			case len(b) > 12:
-				datos, mime = b, "font/ttf"
+				datos = b
 			}
 		}
 	}
 	if datos == nil {
-		datos, mime = l.programaFontFile3(desc, f)
+		datos = l.programaFontFile3(desc, f)
 	}
 	if datos == nil {
-		datos, mime = l.programaType1(desc, f)
+		datos = l.programaType1(desc, f)
 	}
-	if datos == nil || len(datos) > maxFuenteIncrustada {
+	if datos == nil || len(datos) > l.topeFuente() {
 		return ""
 	}
 
-	var ok bool
-	datos, mime, ok = l.prepararFuenteIncrustada(datos, mime, sub, f)
-	if !ok {
+	if !l.prepararFuenteIncrustada(datos, sub, f) {
 		return ""
 	}
 
-	// @font-face es global aunque el SVG esté inline en otra página. El orden
-	// local (sypdf1, sypdf2...) mezcla programas/subconjuntos entre páginas o
-	// documentos. La identidad incluye el programa y la cmap ya preparados.
-	huella := sha256.Sum256(datos)
-	id := "sypdf-" + hex.EncodeToString(huella[:])
-	if f.negrita {
-		id += "-b"
-	}
-	if f.italica {
-		id += "-i"
-	}
-	familia := `"` + id + `",sans-serif`
-	if l.caraCSS[id] {
-		return familia
-	}
-	l.caraCSS[id] = true
-	if l.soloRaster {
-		// Nadie va a leer el `@font-face`: codificar megas de tipografía en base64
-		// para tirarlos sería trabajo perdido en cada página.
-		return familia
-	}
-	l.defsEscribir(f.reglaFontFace(id, mime, datos))
-	// La familia genérica detrás cubre el carácter que el subconjunto no traiga.
-	return familia
+	return familiaIncrustada
 }
 
 // programaFontFile3 lee /FontFile3. El contenedor OpenType se sirve tal cual;
 // un CFF suelto se envuelve en uno (pdfcff.go), que es lo que abren el
 // navegador y el rasterizador.
-func (l *lienzo) programaFontFile3(desc pdfDict, f *fuentePDF) ([]byte, string) {
+func (l *lienzo) programaFontFile3(desc pdfDict, f *fuentePDF) []byte {
 	st, ok := l.d.resolver(desc["FontFile3"]).(*pdfStream)
 	if !ok {
-		return nil, ""
+		return nil
 	}
 	b, err := l.d.datosDeFlujo(st)
-	if err != nil || len(b) <= 4 || len(b) > maxFuenteIncrustada {
-		return nil, ""
+	if err != nil || len(b) <= 4 || len(b) > l.topeFuente() {
+		return nil
 	}
 	s3, _ := l.d.resolver(st.Dict["Subtype"]).(pdfName)
 	switch {
 	case s3 == "OpenType" || esFlujoSfntOTTC(b):
 		if len(b) > 12 {
-			return b, "font/otf"
+			return b
 		}
 	case s3 == "Type1C" || s3 == "CIDFontType0C" || esFlujoCFFCrudo(b):
-		if otf, ok := f.envolverCFF(aplanarSeacCFF(b)); ok {
-			f.yaEnvueltaCFF = true
-			return otf, "font/otf"
+		if otf, ok := f.envolverCFFCrudo(b); ok {
+			return otf
 		}
 	case len(b) >= 16:
 		if cff, err := type1ACFF(b, 0); err == nil {
 			if otf, ok := f.envolverCFF(cff); ok {
 				f.yaEnvueltaCFF = true
-				return otf, "font/otf"
+				return otf
 			}
 		}
 	}
-	return nil, ""
+	return nil
+}
+
+// envolverCFFCrudo envuelve un CFF tal como viene en el fichero. En una
+// fuente compuesta, un CFF que no es CID-keyed se lee por índice de glifo: el
+// CID es el glifo, como en Poppler y pdf.js, y no el código de su codificación
+// (bug898853.pdf pintaba «$BOBEJBO» por «Canadian»). Por eso el aplanado
+// conserva el orden. Una Type 1 convertida (programaType1) sí va por su
+// codificación, que es lo único que ordena sus glifos (issue11740_reduced.pdf).
+func (f *fuentePDF) envolverCFFCrudo(b []byte) ([]byte, bool) {
+	cff := aplanarSeacCFF(b)
+	if f.dosBytes {
+		cff = aplanarCFFEnSfnt(b, unidadesCFFDeType1)
+		f.cidEsGlifo = true
+	}
+	otf, ok := f.envolverCFF(cff)
+	f.yaEnvueltaCFF = ok
+	return otf, ok
 }
 
 // programaType1 convierte la Type 1 de /FontFile en CFF (pdftype1.go) y la
 // envuelve en OpenType como un CFF suelto, aceptando también flujos CFF o SFNT
 // colocados por error en /FontFile (issue5751.pdf).
-func (l *lienzo) programaType1(desc pdfDict, f *fuentePDF) ([]byte, string) {
+func (l *lienzo) programaType1(desc pdfDict, f *fuentePDF) []byte {
 	st, ok := l.d.resolver(desc["FontFile"]).(*pdfStream)
 	if !ok {
-		return nil, ""
+		return nil
 	}
 	b, err := l.d.datosDeFlujo(st)
-	if err != nil || len(b) <= 4 || len(b) > maxFuenteIncrustada {
-		return nil, ""
+	if err != nil || len(b) <= 4 || len(b) > l.topeFuente() {
+		return nil
 	}
 	if esFlujoCFFCrudo(b) {
-		if otf, ok := f.envolverCFF(aplanarSeacCFF(b)); ok {
-			f.yaEnvueltaCFF = true
-			return otf, "font/otf"
+		if otf, ok := f.envolverCFFCrudo(b); ok {
+			return otf
 		}
-		return nil, ""
+		return nil
 	}
 	if esFlujoSfntOTTC(b) {
-		return b, "font/ttf"
+		return b
 	}
 	if len(b) < 16 {
-		return nil, ""
+		return nil
 	}
 	len1, _ := numeroPDF(l.d.resolver(st.Dict["Length1"]))
 	cff, err := type1ACFF(b, int(len1))
 	if err != nil {
-		return nil, ""
+		return nil
 	}
 	if otf, ok := f.envolverCFF(cff); ok {
 		f.yaEnvueltaCFF = true
-		return otf, "font/otf"
+		return otf
 	}
-	return nil, ""
+	return nil
 }
 
 func esFlujoCFFCrudo(b []byte) bool {
@@ -1268,20 +2008,18 @@ func esFlujoSfntOTTC(b []byte) bool {
 	return ok
 }
 
-func (l *lienzo) prepararFuenteIncrustada(datos []byte, mime string, sub pdfName, f *fuentePDF) ([]byte, string, bool) {
+func (l *lienzo) prepararFuenteIncrustada(datos []byte, sub pdfName, f *fuentePDF) bool {
 	if f.yaEnvueltaCFF {
 		f.guardarPrograma(l, datos)
-		return datos, mime, true
+		return true
 	}
 	limpia, ok := normalizarSfnt(datos, f.nombreBase)
 	if !ok {
-		return nil, "", false
+		return false
 	}
 	f.crudo = leerTablasCrudasSfnt(limpia)
-	if f.crudo.esOTTO {
-		mime = "font/otf"
-	} else {
-		mime = "font/ttf"
+	if !f.crudo.esOTTO {
+		f.desplLSB = desplazamientosLSB(limpia)
 	}
 	if f.dosBytes && len(f.cidAGid) == 0 && len(f.crudo.cidAGidCFF) > 0 {
 		f.cidAGid = f.crudo.cidAGidCFF
@@ -1295,43 +2033,18 @@ func (l *lienzo) prepararFuenteIncrustada(datos []byte, mime string, sub pdfName
 	if sub != "Type0" {
 		parcheada, ok := f.cmapSimpleParaTexto(datos)
 		if !ok {
-			return nil, "", false
+			return false
 		}
-		datos = parcheada
-		f.guardarPrograma(l, datos)
-		return datos, mime, true
+		f.guardarPrograma(l, parcheada)
+		return true
 	}
 
-	parcheada, invComp, ok := f.reescribirCmapCompuesta(datos, f.crudo.numGlifos)
+	parcheada, ok := f.reescribirCmapCompuesta(datos, f.crudo.numGlifos)
 	if !ok {
-		return nil, "", false
+		return false
 	}
-	f.inversoCompuesto = invComp
-	datos = parcheada
-	f.guardarPrograma(l, datos)
-	return datos, mime, true
-}
-
-// reglaFontFace declara el estilo real de cada fuente incrustada: declararla
-// siempre normal obliga al navegador a sintetizar negritas e inclinaciones.
-func (f *fuentePDF) reglaFontFace(id, mime string, datos []byte) string {
-	var b strings.Builder
-	b.WriteString(`<style>@font-face{font-family:"` + id + `";src:url("data:` + mime + `;base64,`)
-	b.WriteString(base64.StdEncoding.EncodeToString(datos))
-	b.WriteString(`");font-weight:`)
-	if f.negrita {
-		b.WriteString("bold")
-	} else {
-		b.WriteString("normal")
-	}
-	b.WriteString(";font-style:")
-	if f.italica {
-		b.WriteString("italic")
-	} else {
-		b.WriteString("normal")
-	}
-	b.WriteString(";}</style>")
-	return b.String()
+	f.guardarPrograma(l, parcheada)
+	return true
 }
 
 // completarMetadatosTTF repone tablas que un subconjunto PDF puede omitir.
@@ -1347,12 +2060,19 @@ func (f *fuentePDF) completarMetadatosTTF(datos []byte) []byte {
 }
 
 func datosTablaSfnt(datos []byte, etiqueta string) []byte {
-	if len(datos) < 12 {
+	return tablaSfntEn(datos, 0, etiqueta)
+}
+
+// tablaSfntEn es datosTablaSfnt para un directorio de tablas que empieza en
+// offDir, como el de cada cara de una colección (.ttc), cuyos desplazamientos
+// cuentan desde el principio del fichero.
+func tablaSfntEn(datos []byte, offDir int, etiqueta string) []byte {
+	if offDir < 0 || offDir+12 > len(datos) {
 		return nil
 	}
 	be := binary.BigEndian
-	for i := 0; i < int(be.Uint16(datos[4:6])); i++ {
-		pos := 12 + 16*i
+	for i := 0; i < int(be.Uint16(datos[offDir+4:])); i++ {
+		pos := offDir + 12 + 16*i
 		if pos+16 > len(datos) {
 			return nil
 		}
@@ -1403,9 +2123,7 @@ func (f *fuentePDF) cmapSimpleParaTexto(datos []byte) ([]byte, bool) {
 	if len(unicodeAGlifo) == 0 {
 		unicodeAGlifo[0xE000] = 0
 	}
-	f.simpleInverso = unicodeAGlifo
 	salida, ok := reescribirCmapUnicodeTTF(datos, unicodeAGlifo)
-	f.cmapVisual = ok && f.simbolica
 	return salida, ok
 }
 
@@ -1451,47 +2169,6 @@ func (f *fuentePDF) runaEncodingSimple(c byte) rune {
 	return 0
 }
 
-// necesitaCapaVisualSimple indica si una cadena de fuente simple incrustada
-// requiere la capa visual U+E000+código (ligaduras, glifos sin Unicode o
-// variantes cuyo carácter Unicode apunta a otro glifo).
-func (f *fuentePDF) necesitaCapaVisualSimple(glifos []glifo) bool {
-	if len(f.simpleInverso) == 0 {
-		return false
-	}
-	for _, g := range glifos {
-		c := byte(g.codigo & 0xFF)
-		gid := f.simpleGid[c]
-		if gid == 0 {
-			continue
-		}
-		rs := []rune(g.texto)
-		if len(rs) != 1 || rs[0] <= 0 || rs[0] > 0xFFFF || f.simpleInverso[uint16(rs[0]&0xFFFF)] != gid {
-			return true
-		}
-	}
-	return false
-}
-
-// necesitaCapaVisualCompuesta indica si una cadena de fuente Type0 incrustada
-// requiere la capa visual por GID (códigos sin `/ToUnicode`, ligaduras de varios
-// caracteres o glifos alternativos que comparten carácter Unicode).
-func (f *fuentePDF) necesitaCapaVisualCompuesta(glifos []glifo) bool {
-	if len(f.inversoCompuesto) == 0 {
-		return false
-	}
-	for _, g := range glifos {
-		gid, ok := f.gidDeCID(g.codigo)
-		if !ok || gid == 0 {
-			continue
-		}
-		rs := []rune(g.texto)
-		if len(rs) != 1 || g.texto == "\u200b" || f.inversoCompuesto[rs[0]] != gid {
-			return true
-		}
-	}
-	return false
-}
-
 // guardarPrograma conserva el programa preparado durante el render por si
 // `pdfraster.go` o un recorte de texto (`Tr` 4-7 en SVG) piden sus contornos.
 func (f *fuentePDF) guardarPrograma(l *lienzo, datos []byte) {
@@ -1502,8 +2179,26 @@ func (f *fuentePDF) guardarPrograma(l *lienzo, datos []byte) {
 
 // maxFuenteIncrustada acota lo que se reemite en el SVG. Una CJK completa pasa
 // de 15 MB y multiplicaría por diez el peso de la página; por encima del tope se
-// sustituye, que se ve peor pero llega.
+// sustituye, que se ve peor pero llega: el navegador pone la letra con una
+// fuente del sistema.
 const maxFuenteIncrustada = 6 << 20
+
+// maxFuenteRaster es el tope cuando se pinta en PNG, que no reemite nada: solo
+// lee los contornos que usa. Ahí sustituir no es «peor pero llega», porque las
+// fuentes de reserva no traen ideogramas y el texto CJK desaparecía: la MS
+// Mincho de 10 MB de issue9262_reduced.pdf salía como un «1» suelto.
+const maxFuenteRaster = 32 << 20
+
+// topeFuente es el tamaño máximo de un programa de fuente incrustado. El de
+// PNG vale solo si hay rasterizador: la extracción de texto también va sin SVG,
+// pero no pinta, y descomprimir decenas de megas en cada página para sacar
+// texto que ya da /ToUnicode sería trabajo tirado.
+func (l *lienzo) topeFuente() int {
+	if l.r != nil || l.letra != nil {
+		return maxFuenteRaster
+	}
+	return maxFuenteIncrustada
+}
 
 // --- Reconstrucción de la tabla cmap ----------------------------------------
 
@@ -1712,18 +2407,73 @@ func aplicarMetricasEstandar(l *lienzo, fd pdfDict, f *fuentePDF) {
 	base, _ := l.d.resolver(fd["BaseFont"]).(pdfName)
 	tabla, def := tablaEstandar(string(base))
 	f.anchoDef = def
+	if n := strings.ToLower(string(base)); strings.Contains(n, "zapf") || strings.Contains(n, "dingbat") {
+		aplicarMetricasSimbolicas(f, &anchosDingbats, aplicarZapfDingbats)
+		return
+	} else if strings.Contains(n, "symbol") {
+		aplicarMetricasSimbolicas(f, &anchosSymbol, aplicarSymbol)
+		return
+	}
 	if tabla == nil {
-		return // Courier es de paso fijo, y de Symbol y Dingbats basta el ancho medio
+		return // Courier es de paso fijo
 	}
 	for i, w := range tabla {
 		f.anchos[uint32(32+i)] = float64(w)
 	}
-	for c := 128; c < 256; c++ {
+	// Lo demás, por su carácter: de 128 a 255 el de WinAnsi si la codificación
+	// no dice otro, y por debajo, o en ASCII, el que /Differences ponga (la «ł»
+	// que un campo sin apariencia escribe en un código libre).
+	for c := range 256 {
 		t := f.simple[byte(c)]
+		if f.sinLetra(byte(c)) {
+			// Lo que mide el espacio, como PDFium: con lo que mide por defecto
+			// (556 en la Helvetica), una tabla de caracteres de TCPDF corría el
+			// resto de la línea. Salvo el espacio renombrado a /.notdef, que en
+			// PDFium no avanza (issue4304.pdf de pdf.js).
+			f.anchos[uint32(c)] = float64(tabla[0])
+			if c == ' ' && f.nombresSimple[byte(c)] == ".notdef" {
+				f.anchos[uint32(c)] = 0
+			}
+			continue
+		}
 		if t == "" {
+			if c < 128 {
+				continue
+			}
 			t = textoWinAnsi(byte(c))
 		}
+		if c >= 32 && c <= 126 && t == string(rune(c)) {
+			continue
+		}
 		if w, ok := anchoEstandar(tabla, t); ok {
+			f.anchos[uint32(c)] = w
+		}
+	}
+}
+
+// aplicarMetricasSimbolicas pone las anchuras de Symbol o ZapfDingbats, que
+// van por código de su codificación propia. Un código que /Differences
+// renombra mide lo que el glifo de ese nombre: «/degree» sobre el 1 es el
+// grado de Symbol, 400. Con el ancho medio para todo, un TJ que superpone dos
+// θ desplazando hacia atrás sus 521 las dejaba corridas 1,6 puntos, y salían
+// en negrita (issue11150_reduced.pdf de pdf.js).
+func aplicarMetricasSimbolicas(f *fuentePDF, anchos *[256]uint16, codificacion func(map[byte]string)) {
+	propia := map[byte]string{}
+	codificacion(propia)
+	porTexto := map[string]float64{}
+	for c := 255; c >= 0; c-- { // si dos códigos dan el mismo texto, manda el primero
+		if t, ok := propia[byte(c)]; ok && anchos[c] > 0 {
+			porTexto[t] = float64(anchos[c])
+		}
+	}
+	for c := 0; c < 256; c++ {
+		w := float64(anchos[c])
+		if t, ok := f.simple[byte(c)]; ok && t != propia[byte(c)] {
+			if wt, ok := porTexto[t]; ok {
+				w = wt
+			}
+		}
+		if w > 0 {
 			f.anchos[uint32(c)] = w
 		}
 	}
@@ -1739,8 +2489,14 @@ func tablaEstandar(nombreBase string) (*[95]uint16, float64) {
 	case strings.Contains(n, "courier"):
 		return nil, 600
 	case strings.Contains(n, "times"):
-		if strings.Contains(n, "bold") {
+		cursiva := strings.Contains(n, "italic") || strings.Contains(n, "oblique")
+		switch {
+		case strings.Contains(n, "bold") && cursiva:
+			return &anchosTimesNegritaCursiva, 500
+		case strings.Contains(n, "bold"):
 			return &anchosTimesNegrita, 500
+		case cursiva:
+			return &anchosTimesCursiva, 500
 		}
 		return &anchosTimes, 500
 	case strings.Contains(n, "zapf"), strings.Contains(n, "dingbat"):
@@ -1761,17 +2517,54 @@ func anchoEstandar(tabla *[95]uint16, t string) (float64, bool) {
 		return 1000, true
 	case "º", "ª":
 		return 300, true
+	case "\u00a0":
+		// El 0xA0 de WinAnsi y el 0xCA de MacRoman son el glifo «space» (Anexo D,
+		// nota 6): miden lo que el espacio, no la anchura por defecto
+		// (bug850854.pdf, bug878026.pdf).
+		return float64(tabla[0]), true
 	}
 	if d := norm.NFD.String(t); d != "" && d[0] >= 32 && d[0] <= 126 {
 		return float64(tabla[d[0]-32]), true
 	}
+	// Lo que no se descompone en una letra de la tabla («ł», «ß», «€», las
+	// comillas tipográficas) mide lo que en la Liberation que la sustituye,
+	// que tiene las anchuras de Arial y Times New Roman, que son las de la
+	// Helvetica y la Times: la «ł» de «Załącznik» medía 556 y no 222.
+	if f := sustitutaMetrica(tabla); f != nil {
+		if r, tam := utf8.DecodeRuneInString(t); tam == len(t) && r != utf8.RuneError {
+			if g := f.Glifo(r); g != 0 {
+				return float64(f.Avance(g)), true
+			}
+		}
+	}
 	return 0, false
 }
 
+// sustitutaMetrica es la Liberation que mide como la fuente de la tabla.
+func sustitutaMetrica(tabla *[95]uint16) *pdffuente.Fuente {
+	switch tabla {
+	case &anchosHelvetica:
+		return pdffuente.Pila(false, false)[1]
+	case &anchosHelveticaNegrita:
+		return pdffuente.Pila(true, false)[1]
+	case &anchosTimes:
+		return pdffuente.Serif(false, false)
+	case &anchosTimesNegrita:
+		return pdffuente.Serif(true, false)
+	case &anchosTimesCursiva:
+		return pdffuente.Serif(false, true)
+	case &anchosTimesNegritaCursiva:
+		return pdffuente.Serif(true, true)
+	}
+	return nil
+}
+
 // Anchuras de los códigos 32 a 126 tomadas de las métricas AFM publicadas por
-// Adobe para las fuentes estándar. Las variantes cursivas comparten tabla con su
-// versión recta: la diferencia real cabe en unas pocas milésimas y `textLength`
-// la absorbe.
+// Adobe para las fuentes estándar. La Helvetica oblicua comparte tabla con la
+// recta porque mide exactamente lo mismo; la Times cursiva no: su «M» mide 833
+// y no 889, y su «w», 667 y no 722. Con la tabla de la recta, «Medicine Bow  936»
+// en Times-Italic sin /Widths acababa seis píxeles más allá que en PDFium
+// (issue6019.pdf de pdf.js).
 var (
 	anchosHelvetica = [95]uint16{
 		278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
@@ -1804,5 +2597,59 @@ var (
 		611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500,
 		333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500,
 		556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520,
+	}
+	anchosTimesCursiva = [95]uint16{
+		250, 333, 420, 500, 500, 833, 778, 214, 333, 333, 500, 675, 250, 333, 250, 278,
+		500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 675, 675, 675, 500,
+		920, 611, 611, 667, 722, 611, 611, 722, 722, 333, 444, 667, 556, 833, 667, 722,
+		611, 722, 611, 500, 556, 722, 611, 833, 611, 556, 556, 389, 278, 389, 422, 500,
+		333, 500, 500, 444, 500, 444, 278, 500, 500, 278, 278, 444, 278, 722, 500, 500,
+		500, 500, 389, 389, 278, 500, 444, 667, 444, 444, 389, 400, 275, 400, 541,
+	}
+	anchosTimesNegritaCursiva = [95]uint16{
+		250, 389, 555, 500, 500, 833, 778, 278, 333, 333, 500, 570, 250, 333, 250, 278,
+		500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500,
+		832, 667, 667, 667, 722, 667, 667, 722, 778, 389, 500, 667, 611, 889, 722, 722,
+		611, 722, 667, 556, 611, 722, 667, 889, 667, 611, 611, 333, 278, 333, 570, 500,
+		333, 500, 500, 444, 500, 444, 333, 500, 556, 278, 278, 500, 278, 778, 556, 500,
+		500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570,
+	}
+	// Symbol y ZapfDingbats, por código de su codificación propia (anexo D.5 y
+	// D.6) y de las mismas métricas AFM de Adobe. Cero es un código sin glifo.
+	anchosSymbol = [256]uint16{
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		250, 333, 713, 500, 549, 833, 778, 439, 333, 333, 500, 549, 250, 549, 250, 278,
+		500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 549, 549, 549, 444,
+		549, 722, 667, 722, 612, 611, 763, 603, 722, 333, 631, 722, 686, 889, 722, 722,
+		768, 741, 556, 592, 611, 690, 439, 768, 645, 795, 611, 333, 863, 333, 658, 500,
+		500, 631, 549, 549, 494, 439, 521, 411, 603, 329, 603, 549, 549, 576, 521, 549,
+		549, 521, 549, 603, 439, 576, 713, 686, 493, 686, 494, 480, 200, 480, 549, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		750, 620, 247, 549, 167, 713, 500, 753, 753, 753, 753, 1042, 987, 603, 987, 603,
+		400, 549, 411, 549, 549, 713, 494, 460, 549, 549, 549, 549, 1000, 603, 1000, 658,
+		823, 686, 795, 987, 768, 768, 823, 768, 768, 713, 713, 713, 713, 713, 713, 713,
+		768, 713, 790, 790, 890, 823, 549, 250, 713, 603, 603, 1042, 987, 603, 987, 603,
+		494, 329, 790, 790, 786, 713, 384, 384, 384, 384, 384, 384, 494, 494, 494, 494,
+		0, 329, 274, 686, 686, 686, 384, 384, 384, 384, 384, 384, 494, 494, 494, 0,
+	}
+	anchosDingbats = [256]uint16{
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		278, 974, 961, 974, 980, 719, 789, 790, 791, 690, 960, 939, 549, 855, 911, 933,
+		911, 945, 974, 755, 846, 762, 761, 571, 677, 763, 760, 759, 754, 494, 552, 537,
+		577, 692, 786, 788, 788, 790, 793, 794, 816, 823, 789, 841, 823, 833, 816, 831,
+		923, 744, 723, 749, 790, 792, 695, 776, 768, 792, 759, 707, 708, 682, 701, 826,
+		815, 789, 789, 707, 687, 696, 689, 786, 787, 713, 791, 785, 791, 873, 761, 762,
+		762, 759, 759, 892, 892, 788, 784, 438, 138, 277, 415, 392, 392, 668, 668, 0,
+		390, 390, 317, 317, 276, 276, 509, 509, 410, 410, 234, 234, 334, 334, 0, 0,
+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 732, 544, 544, 910, 667, 760, 760, 776, 595, 694, 626, 788, 788, 788, 788,
+		788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788,
+		788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788,
+		788, 788, 788, 788, 894, 838, 1016, 458, 748, 924, 748, 918, 927, 928, 928, 834,
+		873, 828, 924, 924, 917, 930, 931, 463, 883, 836, 836, 867, 867, 696, 696, 874,
+		0, 874, 760, 946, 771, 865, 771, 888, 967, 888, 831, 873, 927, 970, 918, 0,
 	}
 )

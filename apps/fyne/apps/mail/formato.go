@@ -225,6 +225,10 @@ func nuevaFilaDeBarra(ventana, px float32, objs ...fyne.CanvasObject) filaDeBarr
 	if ventana > 0 && ventana < corteBarraMD {
 		f.tira = ui.NuevaTiraDeslizable(editor.LadoBotonCinta, huecoBarraFormato, objs...)
 		f.tira.AnchoPropio = true
+		// En el teléfono el redactor es una hoja (`panel-surface`): lo que no cabe se funde
+		// en ella, como el `mascaraScrollX` de RichTextEditor.tsx, en vez de cortar
+		// «Estilo» a tijera en el canto.
+		f.tira.Difuminar = "panel-surface"
 		f.caja = container.New(ui.Margen{Izq: px, Der: px, Arr: pyBarraFormato, Abj: pyBarraFormato}, f.tira)
 	}
 	return f

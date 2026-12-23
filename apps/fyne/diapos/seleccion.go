@@ -15,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -86,6 +87,10 @@ func (e *Editor) SeleccionarSolo(id string) {
 		return
 	}
 	e.sel, e.extra, e.selCon = id, nil, ""
+	if id != "" && e.pintarFormato(id) {
+		e.refrescarCinta()
+		return // ya se ha rehecho con el cambio
+	}
 	e.recomponer()
 	e.refrescarCinta()
 }
@@ -113,7 +118,7 @@ func (e *Editor) conectorEn(p punto) string {
 	d := e.m.Diapos[e.activa]
 	rs := rutasConectores(d.Conectores, d.Cajas, float64(e.m.AltoEscenario()))
 	for _, r := range slices.Backward(rs) {
-		if distancia(p, r.r.puntos) <= holguraConector {
+		if distancia(p, r.r.puntos) <= holguraConector(r.c) {
 			return r.c.ID
 		}
 	}
@@ -160,7 +165,7 @@ func (e *Editor) Empujar(dx, dy float64, redimensionar bool) {
 	}
 	if redimensionar {
 		id, w, h := p.ID, p.W+dx, p.H+dy
-		e.cambiar(func() { e.m.Redimensionar(e.objetivo(), id, w, h) }, true)
+		e.cambiarEn("medida:"+id, func() { e.m.Redimensionar(e.objetivo(), id, w, h) }, true)
 		return
 	}
 	ids := e.efectiva()
@@ -168,13 +173,20 @@ func (e *Editor) Empujar(dx, dy float64, redimensionar bool) {
 	if !e.m.cabeDesplazar(e.objetivo(), ids, dx, dy) {
 		return
 	}
-	e.cambiar(func() { e.m.Desplazar(e.objetivo(), ids, dx, dy) }, true)
+	e.cambiarEn("mover:"+strings.Join(ids, ","), func() { e.m.Desplazar(e.objetivo(), ids, dx, dy) }, true)
 }
 
 // Organizar es `organize`: la operación de «Organizar» sobre la selección efectiva.
 func (e *Editor) Organizar(op string) {
 	ids := e.efectiva()
 	if len(ids) == 0 {
+		return
+	}
+	if que, ok := strings.CutPrefix(op, "size-"); ok {
+		obj, ref := e.objetivo(), e.sel
+		e.cambiar(func() {
+			e.m.cambiarCajas(obj, false, func(cs []Caja) []Caja { return igualarTamano(cs, ids, ref, que) })
+		}, true)
 		return
 	}
 	e.cambiar(func() { e.m.Organizar(e.objetivo(), ids, op, uuid()) }, true)
@@ -385,10 +397,13 @@ func (c *capaEdicion) KeyUp(ev *fyne.KeyEvent) {
 // TypedKey es `onStageKeyDown` para el escenario: Supr/Retroceso borran la selección,
 // Escape la quita y las flechas mueven (o, con Mayús, redimensionan la primaria).
 func (c *capaEdicion) TypedKey(ev *fyne.KeyEvent) {
+	e := c.e
 	if ev.Name == fyne.KeyEscape {
 		c.CancelarArrastre()
+		if e.soltarPincel() { // Esc suelta el formato copiado, y nada más
+			return
+		}
 	}
-	e := c.e
 	if e.selCon != "" {
 		// Conector elegido: Supr lo borra y Escape lo suelta.
 		switch ev.Name {
@@ -436,6 +451,10 @@ func (c *capaEdicion) TypedKey(ev *fyne.KeyEvent) {
 func (c *capaEdicion) TypedShortcut(s fyne.Shortcut) {
 	e := c.e
 	switch a := s.(type) {
+	case *fyne.ShortcutUndo:
+		e.Deshacer(false)
+	case *fyne.ShortcutRedo:
+		e.Deshacer(true)
 	case *fyne.ShortcutCopy:
 		e.CopiarCajas(a.Clipboard, false)
 	case *fyne.ShortcutCut:
@@ -451,6 +470,13 @@ func (c *capaEdicion) TypedShortcut(s fyne.Shortcut) {
 		}
 		if EsAtajoOcultar(a) {
 			e.AlternarOculta(e.activa)
+			return
+		}
+		if a.KeyName == fyne.KeyF && a.Modifier == fyne.KeyModifierShortcutDefault {
+			e.ctx.Panel = editor.PanelBuscar
+			if e.ctx.Refrescar != nil {
+				e.ctx.Refrescar()
+			}
 			return
 		}
 		e.ctx.AtajoDelEditor(a)
@@ -535,7 +561,7 @@ func (r *capaRenderer) rehacer() {
 			r.aroCaja.ColocarEn(pos, tam)
 			r.aroCaja.Ver(true)
 			objs = append(objs, r.aroCaja.Objetos()...)
-			objs = append(objs, w.colocar(e, pos, tam, k, e.m.Visuales(e.activa).Tinta))
+			objs = append(objs, w.colocar(e, *c, pos, tam, k, e.m.Visuales(e.activa).Tinta))
 		}
 	}
 	if p := e.Primaria(); p != nil && !e.ctx.SoloLectura && e.escribiendo == nil {

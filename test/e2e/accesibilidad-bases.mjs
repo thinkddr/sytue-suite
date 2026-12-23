@@ -536,7 +536,8 @@ async function tabulacion(page, ctx) {
     const f = await page.evaluate(() => {
       const e = document.activeElement;
       if (!e || e === document.body || e.closest('astro-dev-toolbar') || e.tagName.includes('-')) return null;
-      const cs = getComputedStyle(e);
+      // La casilla nativa lleva el aro en su envoltorio, no en ella (styles.css de @sytue/ui).
+      const cs = getComputedStyle(e.closest('.sytue-focus-ring-choice') ?? e);
       const contorno = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
       const sombra = cs.boxShadow !== 'none' && !/^rgba?\(0, 0, 0, 0\)/.test(cs.boxShadow);
       const pseudo = ['::after', '::before'].some((p) => {

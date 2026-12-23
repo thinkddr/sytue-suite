@@ -134,7 +134,8 @@ func (t *TarjetaGrafico) mostrado() Grafico {
 
 func (t *TarjetaGrafico) vista(g Grafico) vistaGrafico {
 	l := t.lz.Libro
-	return verGrafico(g, func(c, f int) formula.Value { return l.Valor(c, f) }, t.lz.t("chart.other", nil))
+	return verGrafico(g, func(c, f int) formula.Value { return l.Valor(c, f) }, t.lz.t("chart.other", nil),
+		func(serie string) string { return t.lz.t("chart.trend.of", i18n.Vars{"name": serie}) })
 }
 
 // area es el tamaño del área del gráfico en px de maqueta.
@@ -335,12 +336,13 @@ func (t *TarjetaGrafico) titulo(g Grafico) string {
 
 // ---- pintar ----
 
+// CreateRenderer monta la tarjeta. Es `.sytue-papel`: su fondo y sus líneas son los del
+// papel en los dos temas (ver `rolesPapel`); la sombra y el aro de foco, los del tema.
 func (t *TarjetaGrafico) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &tarjetaGraficoRenderer{
 		t: t, sombra: ui.NuevaSombra(tema.SombraMD, tema.RadioLG),
-		caja:      ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
-		lineaCab:  canvas.NewRectangle(tema.Color("border", v)),
+		caja:      ui.NuevaCaja(colorPapel("surface"), colorPapel("border"), tema.RadioLG),
+		lineaCab:  canvas.NewRectangle(colorPapel("border")),
 		icono:     iconos.TrazoEdConTinta(iconos.EdGrafico, iconoSM, colorDe(apagado)),
 		tituloTxt: ui.Texto("", tema.TextoXS, ui.Medio, colorDe(tintaGrafico)),
 		asaDer:    canvas.NewRectangle(colorDe(colorEje)),
@@ -520,8 +522,7 @@ func (r *tarjetaGraficoRenderer) construirLeyenda() {
 	if !leyendaVisible(r.g, len(r.vista.Leyenda)) {
 		return
 	}
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.leyenda = append(r.leyenda, canvas.NewRectangle(tema.Color("border", v))) // border-t, border-b o border-l
+	r.leyenda = append(r.leyenda, canvas.NewRectangle(colorPapel("border"))) // border-t, border-b o border-l
 	for _, it := range r.vista.Leyenda {
 		m := canvas.NewRectangle(colorDe(it.Color))
 		m.CornerRadius = RadioMuestraLeyenda
@@ -538,7 +539,7 @@ func (r *tarjetaGraficoRenderer) Layout(tam fyne.Size) {
 	r.caja.Redimensionar(tam)
 	cab := altoCabeceraTarjeta * z
 	// La cabecera: la línea de abajo va DENTRO de sus h-7.
-	caja(r.lineaCab, tema.Color("border", v), b, b+cab-b, tam.Width-2*b, b)
+	caja(r.lineaCab, colorPapel("border"), b, b+cab-b, tam.Width-2*b, b)
 	x := b + margenTarjeta*z
 	r.icono.Colocar(x, b+(cab-b-iconoSM*z)/2, iconoSM*z)
 	x += (iconoSM + huecoCabecera) * z
@@ -659,15 +660,18 @@ func (r *tarjetaGraficoRenderer) colocarItemLeyenda(i int, x, y, z float32) floa
 //
 //	inline-flex h-6 w-6 items-center justify-center rounded-sm hover:bg-bg-subtle
 //
-// con el icono `sm` (14) en la tinta apagada de la tarjeta.
+// con el icono `sm` (14) en la tinta de la cabecera: la apagada del gráfico (`MUTED`) o,
+// en la segmentación, su `text-text-muted`. El `bg-subtle` es el del papel: la tarjeta
+// es `.sytue-papel`.
 type botonTarjeta struct {
 	ui.Pulsable
 	icono  iconos.Ed
+	tinta  color.NRGBA
 	Activo bool
 }
 
 func nuevoBotonTarjeta(i iconos.Ed, nombre string, alPulsar func()) *botonTarjeta {
-	b := &botonTarjeta{icono: i}
+	b := &botonTarjeta{icono: i, tinta: colorDe(apagado)}
 	b.Nombre, b.AlPulsar = nombre, alPulsar
 	b.ExtendBaseWidget(b)
 	return b
@@ -680,7 +684,7 @@ func (b *botonTarjeta) CreateRenderer() fyne.WidgetRenderer {
 	r := &botonTarjetaRenderer{
 		b: b, aro: ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
 		caja:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.RadioSM),
-		glifo: iconos.TrazoEdConTinta(b.icono, iconoSM, colorDe(apagado)),
+		glifo: iconos.TrazoEdConTinta(b.icono, iconoSM, b.tinta),
 	}
 	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.glifo.Objeto())...)
 	return r
@@ -709,7 +713,7 @@ func (r *botonTarjetaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo := color.NRGBA{}
 	if r.b.Encima() || r.b.Activo {
-		fondo = tema.Color("bg-subtle", v)
+		fondo = colorPapel("bg-subtle")
 	}
 	r.caja.Pintar(fondo, color.NRGBA{})
 	r.aro.Pintar(v)

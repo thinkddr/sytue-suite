@@ -116,32 +116,67 @@ func TestLaCuadriculaCaeDondeLaWebLaPinta(t *testing.T) {
 // TestLasCabecerasSonPegajosasYLlevanSuFondo comprueba las dos bandas y la esquina:
 // `bg-bg-subtle` con el `border-border` de la web, y que siguen en su sitio con la
 // rejilla desplazada (que es lo que significa `sticky`).
+//
+// El `border-b` de la banda de columnas y el `border-r` de la de filas van escritos a
+// mano: son el `rgba` de `border` sobre el `bg-subtle` de la propia cabecera, no sobre
+// `surface` (colors.css; fondo + α·(tinta − fondo), por canal):
+//
+//	claro:  rgba(15, 29, 32, .14) sobre #eceeef    → 205,1 / 208,7 / 210,0
+//	oscuro: rgba(229, 235, 236, .14) sobre #2a2f31 →  68,2 /  73,3 /  75,2
+//
+// Chromium, con colors.css, pinta (204, 208, 210) y (68, 73, 75): el alfa le cabe en un
+// byte (36/255) y por eso el margen de uno.
+//
+// VISTO EN ROJO (2026-12-13) con el borde de `tema.Color("border")`, aplanado sobre
+// `surface`: la banda pintaba (221, 223, 224) en claro y (57, 62, 64) en oscuro. Y con
+// solo el `border-r` de las cabeceras aplanado sobre `surface`, el de la banda de filas,
+// los mismos (221, 223, 224) y (57, 62, 64).
 func TestLasCabecerasSonPegajosasYLlevanSuFondo(t *testing.T) {
-	r := rejillaDePrueba(400, 200)
-	fondo := tema.Color("bg-subtle", tema.Claro)
-
-	for _, paso := range []struct {
-		nombre     string
-		desX, desY float32
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, modo := range []struct {
+		nombre string
+		v      tema.Variante
+		borde  color.NRGBA
 	}{
-		{"sin desplazar", 0, 0},
-		{"desplazada", 150, 90},
+		{"claro", tema.Claro, color.NRGBA{R: 205, G: 209, B: 210, A: 255}},
+		{"oscuro", tema.Oscuro, color.NRGBA{R: 68, G: 73, B: 75, A: 255}},
 	} {
-		r.desX, r.desY = paso.desX, paso.desY
-		img := pinta(t, 400, 200, r)
-		if got := px(img, 10, 10); !cerca(got, fondo) {
-			t.Errorf("%s: la esquina pinta %v y `bg-subtle` es %v", paso.nombre, got, fondo)
+		tema.Elegir(modo.nombre)
+		fondo := tema.Color("bg-subtle", modo.v)
+		// Sobre `surface` el aplanado de siempre acierta: solo hay prueba si no lo es.
+		if fondo == tema.Color("surface", modo.v) {
+			t.Fatalf("%s: `bg-subtle` y `surface` son el mismo color: la prueba no mira nada", modo.nombre)
 		}
-		if got := px(img, 200, 10); !cerca(got, fondo) {
-			t.Errorf("%s: la banda de columnas pinta %v y `bg-subtle` es %v", paso.nombre, got, fondo)
-		}
-		if got := px(img, 10, 120); !cerca(got, fondo) {
-			t.Errorf("%s: la banda de filas pinta %v y `bg-subtle` es %v", paso.nombre, got, fondo)
-		}
-		// Y el `border-b` de la banda, en su último píxel.
-		if got := px(img, 200, AltoCelda-tema.Borde); !cerca(got, tema.Color("border", tema.Claro)) {
-			t.Errorf("%s: el borde de la banda pinta %v y el token `border` es %v",
-				paso.nombre, got, tema.Color("border", tema.Claro))
+		r := rejillaDePrueba(400, 200)
+		for _, paso := range []struct {
+			nombre     string
+			desX, desY float32
+		}{
+			{"sin desplazar", 0, 0},
+			{"desplazada", 150, 90},
+		} {
+			r.desX, r.desY = paso.desX, paso.desY
+			img := pinta(t, 400, 200, r)
+			if got := px(img, 10, 10); !cerca(got, fondo) {
+				t.Errorf("%s, %s: la esquina pinta %v y `bg-subtle` es %v", modo.nombre, paso.nombre, got, fondo)
+			}
+			if got := px(img, 200, 10); !cerca(got, fondo) {
+				t.Errorf("%s, %s: la banda de columnas pinta %v y `bg-subtle` es %v", modo.nombre, paso.nombre, got, fondo)
+			}
+			if got := px(img, 10, 120); !cerca(got, fondo) {
+				t.Errorf("%s, %s: la banda de filas pinta %v y `bg-subtle` es %v", modo.nombre, paso.nombre, got, fondo)
+			}
+			// Y el `border-b` de la banda, en su último píxel.
+			if got := px(img, 200, AltoCelda-tema.Borde); !cerca(got, modo.borde) {
+				t.Errorf("%s, %s: el borde de la banda pinta %v y en la web %v",
+					modo.nombre, paso.nombre, got, modo.borde)
+			}
+			// Y el `border-r` de la banda de filas, en su último píxel: la línea que la separa
+			// de las celdas, que sale de la misma cuenta.
+			if got := px(img, AnchoCabecera-tema.Borde, 120); !cerca(got, modo.borde) {
+				t.Errorf("%s, %s: el borde de la banda de filas pinta %v y en la web %v",
+					modo.nombre, paso.nombre, got, modo.borde)
+			}
 		}
 	}
 }
@@ -227,7 +262,9 @@ func TestElRangoSeTineConElDocePorCiento(t *testing.T) {
 	if got := px(img, AnchoCabecera+AnchoCelda+6, AltoCelda/2); !cerca(got, quieroCab) {
 		t.Errorf("la cabecera dentro del rango pinta %v y se esperaba %v", got, quieroCab)
 	}
-	if got := px(img, AnchoCabecera+AnchoCelda+6, AltoCelda-1); !cerca(got, color.NRGBA{R: 26, G: 154, B: 163, A: 255}) {
+	// La arista va en los dos píxeles de encima del `border-b` (21 y 22): el último es la
+	// línea. TestLaAristaDeLaCabeceraVaDentroDeSuBorde mira los dos lados y los dos temas.
+	if got := px(img, AnchoCabecera+AnchoCelda+6, AltoCelda-2); !cerca(got, color.NRGBA{R: 26, G: 154, B: 163, A: 255}) {
 		t.Errorf("la arista de la cabecera seleccionada no lleva el acento: %v", got)
 	}
 }

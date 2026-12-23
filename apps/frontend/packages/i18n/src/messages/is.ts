@@ -88,6 +88,11 @@ export const is: Catalog = {
     'Dulkóðuðum pósti þessa forrits verður eytt úr Sytue og nýr lykill búinn til. Mail byrjar aftur á afritinu sem þjónninn geymdi þegar pósturinn þinn fór yfir í dulkóðun; ef hann var dulkóðaður frá upphafi byrjar hann tómur. Það sem er aðeins í hvelfingunni glatast: póstur sem þú hefur fengið síðan hann fór þangað, afrit af því sem þú hefur sent og það sem þú hefur breytt (möppur, drög, undirskriftir og síur). Tímasettar sendingar sem hafa ekki farið verða ekki sendar. Stillingar þessa tækis og annað á reikningnum þínum breytist ekki. Ekki er hægt að afturkalla þetta.',
   'vault.emptyMailUnderstood':
     'Ég skil að mótteknum pósti og því sem gert var í Mail síðan hann fór í hvelfinguna verður eytt',
+  'vault.emptyMailLostBody':
+    'Dulkóðuðum pósti þessa forrits verður eytt úr Sytue og nýr lykill búinn til. Þjónninn geymir ekki lengur neitt afrit af skilaboðunum þínum: þau sem eru í hvelfingunni glatast að eilífu, ásamt drögum, undirskriftum og því sem þú hefur breytt í möppum og síum. Tímasettar sendingar sem hafa ekki farið verða ekki sendar. Stillingar þessa tækis og annað á reikningnum þínum breytist ekki. Ekki er hægt að afturkalla þetta.',
+  'vault.emptyMailLostUnderstood': 'Ég skil að allur pósturinn minn glatast að eilífu',
+  'vault.mailClientsUnavailable':
+    'Póstforrit (IMAP og SMTP) eru ekki í boði: pósturinn þinn er í hvelfingunni og opnast aðeins í Sytue Mail.',
   'vault.failed':
     'Ekki tókst að opna dulkóðuðu gögnin. Reyndu aftur eða skráðu þig aftur inn í Sytue ID. Ef lykillinn glataðist geturðu tæmt dulkóðuð gögn þessa forrits.',
   'vault.failedMail':
@@ -217,6 +222,16 @@ export const is: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Skrá inn aftur',
+  'session.signInNewTab': 'Skrá inn í nýjum flipa',
+  'session.ended': 'Lotunni þinni er lokið. Skráðu þig inn aftur til að halda áfram.',
+  'session.endedKeepWork':
+    'Lotunni þinni er lokið. Skráðu þig inn í nýjum flipa, komdu svo aftur hingað og reyndu aftur. Það sem þú skrifaðir er enn hér.',
+  'session.endedNative':
+    'Lotunni þinni er lokið. Þegar þú skráir þig inn aftur er síðan endurnýjuð og það sem er ekki vistað glatast: afritaðu það fyrst ef þú þarft á því að halda.',
+  'session.otherAccount':
+    'Þú skráðir þig aftur inn með öðrum aðgangi eða í annarri stofnun. Þessi síða tilheyrir fyrri innskráningu, svo ekkert var sent: afritaðu það sem þú þarft og endurnýjaðu síðuna, eða skráðu þig aftur inn eins og áður.',
+  'session.reload': 'Endurnýja síðuna',
 
   'notFound.overline': 'Villa 404',
   'notFound.title': 'Þessi síða fannst ekki',
@@ -250,6 +265,7 @@ export const is: Catalog = {
   'suitePalette.input': 'Leita eða fara í',
   'suitePalette.placeholder': 'Leita í Sytue One eða fara í…',
   'suitePalette.typeToSearch': 'Skrifaðu til að leita í öllu Sytue One',
+  'suitePalette.calculator': 'Reiknivél',
   'suitePalette.hint.move': 'færa',
   'suitePalette.hint.open': 'opna',
   'suitePalette.hint.close': 'loka',
@@ -337,6 +353,16 @@ export const is: Catalog = {
   'account.presence': 'Viðvera',
   'account.presenceActive': ' (virk)',
   'account.presenceFailed': 'Ekki tókst að breyta viðveru þinni',
+  'account.status': 'Sérsniðin staða',
+  'account.status.placeholder': 'Hvað ertu að gera?',
+  'account.status.clearAfter': 'Hreinsa eftir',
+  'account.status.clear': 'Hreinsa',
+  'account.status.expiry.never': 'Ekki hreinsa',
+  'account.status.expiry.30m': '30 mínútur',
+  'account.status.expiry.1h': '1 klukkustund',
+  'account.status.expiry.today': 'Í dag',
+  'account.status.expiry.week': 'Þessa viku',
+  'account.status.until': 'Til {when}',
   'account.appearance': 'Útlit',
   'account.appearance.system': 'Kerfi',
   'account.appearance.light': 'Ljóst',
@@ -386,10 +412,10 @@ export const is: Catalog = {
   'presence.dnd': 'Ónáðið ekki',
   'presence.offline': 'Ótengt',
   'app.one.description': 'Gátt og ræsir pakkans',
-  'app.mail.description': 'Tölvupóstur',
+  'app.mail.description': 'Tölvupóstur, merki og síur',
   'app.drive.description': 'Skrár og samvinna',
-  'app.calendar.description': 'Dagatal',
-  'app.contacts.description': 'Tengiliðir',
+  'app.calendar.description': 'Viðburðir, áminningar og boð',
+  'app.contacts.description': 'Fólk, hópar og nafnaskrár',
   'app.docs.description': 'Textaskjöl',
   'app.notes.description': 'Minnispunktar, minnisbækur og hugmyndir',
   'app.photos.description': 'Myndir, albúm og myndvinnsla',
@@ -450,6 +476,7 @@ export const is: Catalog = {
   'dataflow.item.files': 'Skrár',
   'dataflow.item.events': 'Dagatal',
   'dataflow.item.contacts': 'Tengiliðir',
+  'dataflow.item.notes': 'Minnismiðar',
   'dataflow.item.messages': 'Skilaboð',
   'dataflow.item.records': 'Gögn forritsins',
   'dataflow.item.documents': 'Skjöl',
@@ -530,6 +557,7 @@ export const is: Catalog = {
   'widgets.episodes': 'Þættir',
   'widgets.apps': 'Forrit',
   'widgets.compose': 'Skrifa',
+  'widgets.complete': 'Lokið',
   'widgets.storage': 'Geymslurými',
   'widgets.create': 'Búa til viðburð',
   'widgets.newNote': 'Nýr minnispunktur',
@@ -579,4 +607,10 @@ export const is: Catalog = {
   'action.back': 'Til baka',
   'action.close': 'Loka',
   'action.copy': 'Afrita',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Fela',
+  'vault.driveUploadsPending': 'Ekki enn hlaðið upp á Drive: {names}',
+  'vault.driveUploadFailed': 'Ekki tókst að hlaða upp á Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Fyrri upphleðsla á Drive úr þessu tæki kláraðist ekki: hægt er að reyna aftur í Drive.',
 };

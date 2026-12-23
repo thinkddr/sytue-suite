@@ -7,8 +7,8 @@ import type { en } from './en.js';
 
 export const et: AppCatalog<typeof en> = {
   'app.title': 'Minu konto',
-  'app.description': 'Minu konto — sinu Sytue konto profiil, turvalisus ja juurdepääsud.',
-  'app.lead': 'Sinu profiil, kuidas sa sisse logid ja kontot kaitsed ning kus see on avatud.',
+  'app.description': 'Minu konto — teie Sytue konto profiil, turvalisus ja juurdepääsud.',
+  'app.lead': 'Teie profiil, kuidas te sisse logite ja kontot kaitsete ning kus see on avatud.',
 
   // --- Revisión de seguridad ---
   'checkup.title': 'Turvakontroll',
@@ -52,7 +52,7 @@ export const et: AppCatalog<typeof en> = {
   'sessions.close_one_confirm':
     '{device} logitakse välja ja konto kasutamiseks tuleb uuesti sisse logida.',
   'sessions.close_others': 'Sulge kõik seansid',
-  'sessions.close_others_note': 'Kaasa arvatud see: pead uuesti sisse logima.',
+  'sessions.close_others_note': 'Kaasa arvatud see: peate uuesti sisse logima.',
   'sessions.close_all_confirm':
     'Kõik seansid suletakse, ka see. Igas seadmes tuleb uuesti sisse logida.',
   'sessions.empty': 'Teisi seansse pole avatud.',
@@ -71,15 +71,15 @@ export const et: AppCatalog<typeof en> = {
   'devices.failed': 'Seadmeid ei õnnestunud laadida.',
   'signature.title': 'Salvestatud allkiri',
   'signature.help':
-    'Allkiri, mille palusid CertiPDF-il käsitsi allkirjastamisel meelde jätta. See on salvestatud krüpteeritult sinu kontole.',
+    'Allkiri, mille palusite CertiPDF-il käsitsi allkirjastamisel meelde jätta. See on salvestatud krüpteeritult teie kontole.',
   'signature.empty':
-    'Sul pole salvestatud allkirja. CertiPDF-is käsitsi allkirjastades märgi «Jäta mu allkiri meelde».',
+    'Teil pole salvestatud allkirja. CertiPDF-is käsitsi allkirjastades märkige «Jäta mu allkiri meelde».',
   'signature.failed': 'Salvestatud allkirja ei õnnestunud laadida.',
-  'signature.preview': 'Sinu salvestatud allkiri',
+  'signature.preview': 'Teie salvestatud allkiri',
   'signature.saved_on': 'Salvestatud {date}',
   'signature.delete': 'Kustuta salvestatud allkiri',
   'signature.delete_confirm':
-    'Sinu salvestatud allkiri kustutatakse. Juba allkirjastatud dokumendid säilitavad selle; järgmisel käsitsi allkirjastamisel pead selle uuesti joonistama.',
+    'Teie salvestatud allkiri kustutatakse. Juba allkirjastatud dokumendid säilitavad selle; järgmisel käsitsi allkirjastamisel peate selle uuesti joonistama.',
   'security.title': 'Turvalisus',
   'security.failed': 'Midagi läks valesti. Proovige uuesti.',
   'security.too_many': 'Liiga palju katseid. Oodake mõni minut ja proovige uuesti.',
@@ -121,7 +121,7 @@ export const et: AppCatalog<typeof en> = {
   'security.mfa.title': 'Kaheastmeline kinnitamine',
   'security.mfa.off': 'Pole seadistatud. Konto avab ainult parool.',
   'security.mfa.required':
-    'See toiming nõuab kaheastmelist kinnitamist. Seadista see allpool ja logi seejärel uuesti sisse.',
+    'See toiming nõuab kaheastmelist kinnitamist. Seadistage see allpool ja logige seejärel uuesti sisse.',
   'security.mfa.on': 'Sees. Sisselogimisel küsitakse koodi.',
   'security.mfa.on_passkeys': 'Sees teie pääsuvõtmetega. Võite seadistada ka autentimisrakenduse.',
   'security.mfa.enable': 'Seadista',
@@ -141,16 +141,16 @@ export const et: AppCatalog<typeof en> = {
     'Näidatakse üks kord. Salvestage need turvalisse kohta: iga kood töötab ühe korra.',
   'security.codes.saved': 'Olen need salvestanud',
   'security.codes.regenerate_confirm':
-    'Praegused taastekoodid lakkavad kohe kehtimast, ka need, mille oled välja printinud või salvestanud.',
+    'Praegused taastekoodid lakkavad kohe kehtimast, ka need, mille olete välja printinud või salvestanud.',
   'security.codes.replaced':
-    'Need asendavad sinu senised taastekoodid: varasemad ei kehti enam, ka need, mille oled välja printinud või salvestanud.',
+    'Need asendavad teie senised taastekoodid: varasemad ei kehti enam, ka need, mille olete välja printinud või salvestanud.',
   'security.mfa.step.need': 'Enne alustamist',
-  'security.mfa.step.need.heading': 'Mida vajad',
+  'security.mfa.step.need.heading': 'Mida vajate',
   'security.mfa.step.need.desc':
     'Autentimisrakendust telefonis. See näitab iga 30 sekundi järel uut kuuekohalist koodi.',
   'security.mfa.step.need.apps_title': 'Sobib iga autentimisrakendus',
   'security.mfa.step.need.apps':
-    'Näiteks: Aegis, FreeOTP, Microsoft Authenticator, Google Authenticator, 1Password, Bitwarden. Kui sul seda pole, paigalda see enne jätkamist.',
+    'Näiteks: Aegis, FreeOTP, Microsoft Authenticator, Google Authenticator, 1Password, Bitwarden. Kui teil seda pole, paigaldage see enne jätkamist.',
   'security.mfa.step.need.next': 'Alusta',
   'security.mfa.step.scan': 'Skanni',
   'security.mfa.step.scan.heading': 'Lisa oma konto rakendusse',
@@ -159,11 +159,12 @@ export const et: AppCatalog<typeof en> = {
   'security.mfa.step.code.heading': 'Sisesta rakenduse kood',
   'security.mfa.step.code.desc':
     'Nii kontrollitakse enne sisselülitamist, et rakendus ja konto klapivad.',
-  'security.mfa.code.hint': 'Kuus numbrit. Kui see kirjutamise ajal muutub, kasuta uut.',
+  'security.mfa.code.hint': 'Kuus numbrit. Kui see kirjutamise ajal muutub, kasutage uut.',
   'security.mfa.step.codes.heading': 'Salvesta oma taastekoodid',
   'security.codes.copy': 'Kopeeri kõik',
   'security.codes.copied': 'Koodid kopeeritud.',
-  'security.codes.copy_failed': 'Kopeerimine ei õnnestunud. Vali koodid ja kopeeri need käsitsi.',
+  'security.codes.copy_failed':
+    'Kopeerimine ei õnnestunud. Valige koodid ja kopeerige need käsitsi.',
   'security.codes.download': 'Laadi alla .txt',
   'security.codes.file_title': 'Sytue taastekoodid',
   'security.codes.file_account': 'Konto: {account}',
@@ -191,7 +192,7 @@ export const et: AppCatalog<typeof en> = {
   'security.passkeys.title': 'Pääsuvõtmed',
   'security.passkeys.remove': 'Eemalda',
   'security.passkeys.remove_named': 'Eemalda {name}',
-  'security.passkeys.remove_confirm': 'Sa ei saa enam võtmega {name} sisse logida.',
+  'security.passkeys.remove_confirm': 'Te ei saa enam võtmega {name} sisse logida.',
   'security.passkeys.unnamed': 'Nimetu võti',
   'app_passwords.title': 'Rakenduste paroolid',
   'app_passwords.hint':
@@ -236,7 +237,7 @@ export const et: AppCatalog<typeof en> = {
   'plan.pro': 'Pro-pakett · 200 GB',
   'plan.enterprise': 'Enterprise-pakett · 1 TB · Premium-tugi',
   'plan.storage': 'Kasutatud salvestusruum',
-  'plan.externalNote': 'Ühendatud salvestusruum suurendab sinu Sytue salvestusmahtu.',
+  'plan.externalNote': 'Ühendatud salvestusruum suurendab teie Sytue salvestusmahtu.',
   'plan.externalCapacity': 'Ühendatud salvestusruum lisab {capacity}.',
   'plan.externalUnknown': 'Teenusepakkuja ei teata oma salvestusmahtu.',
   'plan.baseUsage': 'Sytue: {used} / {total}',
@@ -263,23 +264,24 @@ export const et: AppCatalog<typeof en> = {
   'recovery.invalid': 'Seda aadressi ei saa kasutada: see peab olema kehtiv ja väljaspool Sytue’t.',
   'recovery.wrong_password': 'Parool pole õige.',
   'recovery.failed': 'Salvestamine ei õnnestunud. Proovige mõne aja pärast uuesti.',
-  'recovery.password.hint': 'Iga muudatuse jaoks sellel kaardil on vaja sinu praegust parooli.',
+  'recovery.password.hint': 'Iga muudatuse jaoks sellel kaardil on vaja teie praegust parooli.',
   'recovery.username.new': 'Uus kasutajanimi',
   'recovery.username.hint':
-    'Vana jääb sulle 30 päevaks reserveerituks ja seda saab muuta kord 30 päeva jooksul.',
+    'Vana jääb teile 30 päevaks reserveerituks ja seda saab muuta kord 30 päeva jooksul.',
   'recovery.username.change': 'Muuda kasutajanime',
   'recovery.username.changed': 'Kasutajanimi on muudetud.',
   'recovery.username.invalid':
-    'See kasutajanimi ei sobi: kasuta 3–64 tähte, numbrit, punkti või sidekriipsu.',
+    'See kasutajanimi ei sobi: kasutage 3–64 tähte, numbrit, punkti või sidekriipsu.',
   'recovery.username.taken': 'See kasutajanimi pole saadaval.',
-  'recovery.username.recent': 'Muutsid kasutajanime vähem kui 30 päeva tagasi.',
+  'recovery.username.recent': 'Muutsite kasutajanime vähem kui 30 päeva tagasi.',
   'recovery.username.is_address':
-    'Sinu kasutajanimi on sinu Sytue aadress ja selle postkasti ei õnnestunud ümber kolida, seega midagi ei muutunud.',
+    'Teie kasutajanimi on teie Sytue aadress ja selle postkasti ei õnnestunud ümber kolida, seega midagi ei muutunud.',
   'recovery.username.address_hint':
-    'Sinu kasutajanimi on sinu Sytue aadress: selle muutmine muudab su aadressi. Vana aadressi kirjad jõuavad sinuni edasi ja keegi teine ei saa seda endale võtta. Seda saab muuta kord 30 päeva jooksul.',
+    'Teie kasutajanimi on teie Sytue aadress: selle muutmine muudab teie aadressi. Vana aadressi kirjad jõuavad teieni edasi ja keegi teine ei saa seda endale võtta. Seda saab muuta kord 30 päeva jooksul.',
   'recovery.username.address_changed':
-    'Sinu aadress on nüüd {address}. Vanale aadressile saadetud kirjad jõuavad sinuni endiselt.',
-  'recovery.phone.none': 'Mobiilinumbrit veel pole: lisa see, et saaksid ka sellega sisse logida.',
+    'Teie aadress on nüüd {address}. Vanale aadressile saadetud kirjad jõuavad teieni endiselt.',
+  'recovery.phone.none':
+    'Mobiilinumbrit veel pole: lisage see, et saaksite ka sellega sisse logida.',
   'recovery.phone.new': 'Uus mobiilinumber',
   'recovery.phone.format': 'Riigikoodiga, näiteks +372 5000 0000.',
   'recovery.phone.send': 'Saada kood',
@@ -287,14 +289,14 @@ export const et: AppCatalog<typeof en> = {
   'recovery.phone.code': 'Kood',
   'recovery.phone.confirm': 'Kinnita',
   'recovery.phone.changed': 'Mobiilinumber on salvestatud.',
-  'recovery.phone.invalid': 'See number ei sobi: kirjuta see riigikoodiga.',
-  'recovery.phone.same': 'See on juba sinu mobiilinumber.',
-  'recovery.phone.wait': 'Oota minut, enne kui uue koodi küsid.',
-  'recovery.phone.limit': 'Liiga palju koode küsitud. Proovi hiljem uuesti.',
+  'recovery.phone.invalid': 'See number ei sobi: kirjutage see riigikoodiga.',
+  'recovery.phone.same': 'See on juba teie mobiilinumber.',
+  'recovery.phone.wait': 'Oodake minut, enne kui uue koodi küsite.',
+  'recovery.phone.limit': 'Liiga palju koode küsitud. Proovige hiljem uuesti.',
   'recovery.phone.code_wrong': 'Kood ei ole õige.',
-  'recovery.phone.code_expired': 'Kood on aegunud. Küsi uus.',
+  'recovery.phone.code_expired': 'Kood on aegunud. Küsige uus.',
   'recovery.phone.has_account': 'See mobiilinumber kuulub juba teisele kontole.',
-  'recovery.phone.unavailable': 'SMS-e ei saa praegu saata. Proovi hiljem uuesti.',
+  'recovery.phone.unavailable': 'SMS-e ei saa praegu saata. Proovige hiljem uuesti.',
   'delete.title': 'Kustuta minu konto',
   'delete.hint':
     'Kustutatakse teie sisselogimisandmed ja kõik, mis on ainult teie oma; see, mis kuulub teie organisatsioonile, jääb sinna. 30 päeva jooksul saab konto taastada.',
@@ -302,25 +304,25 @@ export const et: AppCatalog<typeof en> = {
   'common.copy': 'Kopeeri',
   'common.save': 'Salvesta',
   'common.copied': 'Kopeeritud.',
-  'common.copy_failed': 'Kopeerimine ei õnnestunud. Vali see ja kopeeri käsitsi.',
+  'common.copy_failed': 'Kopeerimine ei õnnestunud. Valige see ja kopeerige käsitsi.',
   'security.passkeys.added_on': 'Lisatud {date}',
   'security.passkeys.last_used': 'Viimati kasutatud {time}',
   'security.passkeys.never_used': 'Pole veel kasutatud',
   'security.passkeys.rename': 'Nimeta ümber',
   'security.passkeys.rename_named': 'Nimeta {name} ümber',
   'security.passkeys.rename_label': 'Uus nimi',
-  'security.passkeys.rename_failed': 'Nime ei õnnestunud muuta. Proovi uuesti.',
+  'security.passkeys.rename_failed': 'Nime ei õnnestunud muuta. Proovige uuesti.',
   'security.codes.print': 'Prindi',
   'security.password.suggest': 'Soovita tugev parool',
   'security.password.suggested':
-    'Salvesta see enne muutmist paroolihaldurisse: vajad seda sisselogimiseks.',
+    'Salvestage see enne muutmist paroolihaldurisse: vajate seda sisselogimiseks.',
   'activity.title': 'Hiljutine tegevus',
   'activity.hint':
-    'Sisselogimised ja turvamuudatused sinu kontol viimase {days} päeva jooksul, uuemad eespool.',
+    'Sisselogimised ja turvamuudatused teie kontol viimase {days} päeva jooksul, uuemad eespool.',
   'activity.empty': 'Viimase {days} päeva jooksul pole midagi.',
   'activity.failed': 'Hiljutist tegevust ei õnnestunud laadida.',
   'activity.more': 'Näita kõike',
-  'activity.not_you': 'Ei tunne midagi ära? Muuda parooli ja sulge avatud seansid.',
+  'activity.not_you': 'Ei tunne midagi ära? Muutke parooli ja sulgege avatud seansid.',
   'activity.change_password': 'Muuda parooli',
   'activity.see_sessions': 'Vaata avatud seansse',
   'activity.kind.signin': 'Sisselogimine',
@@ -340,4 +342,140 @@ export const et: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Taastamisvalikuid muudeti',
   'activity.kind.username_changed': 'Kasutajanimi muudetud',
   'activity.kind.other': 'Kontomuudatus',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Korras: {ok}/{total}',
+  'checkup.unknown': 'Ei saanud kontrollida: {what}',
+  'checkup.ok.recuperacion': 'Saate uuesti sisse, kui parooli unustate',
+  'checkup.ok.sesiones': 'Teistes seadmetes seansse pole',
+  'checkup.ok.contrasenas_app': 'Pole 90 päeva kasutamata rakenduseparoole',
+  'checkup.ok.dispositivos': 'Pole 90 päeva nägemata usaldusväärseid seadmeid',
+
+  // --- Buscador del índice ---
+  'search.label': 'Otsi seadet',
+  'search.empty': 'Ükski seade ei vasta.',
+  'search.results': 'Leitud seaded: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Näita: {field}',
+  'password.caps': 'Caps Lock on sees.',
+  'password.unset':
+    'Sellel kontol pole parooli: logite sisse pääsuvõtmega või oma organisatsiooni kaudu.',
+  'password.unknown':
+    'Me ei tea, kas parool muudeti. Enne uuesti proovimist proovige uue parooliga sisse logida.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Salvestamata muudatused',
+  'profile.discard': 'Loobu muudatustest',
+  'profile.email.hint_plain': 'Selle muutmine on eraldi protsess.',
+  'verify.pending': 'See aadress pole veel kinnitatud: avage link kirjas, mille teile saadame.',
+  'verify.send': 'Saada link uuesti',
+  'verify.sent': 'Link on saadetud. Avage see sellest postkastist ja laadige leht uuesti.',
+  'verify.failed': 'Linki ei õnnestunud saata. Proovige hiljem.',
+  'verify.unknown': 'Me ei tea, kas link saadeti. Vaadake oma postkasti, enne kui uut palute.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Teie visiitkaart',
+  'card.hint':
+    'Fail teie nime, ametikoha ja e-posti aadressiga, mille saate anda, kellele soovite.',
+  'card.phone': 'Lisa minu mobiilinumber: {phone}',
+  'card.download': 'Laadi alla .vcf',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Kadreerige foto',
+  'crop.hint': 'Lohistage fotot või kasutage liugureid, mis liiguvad ka nooleklahvidega.',
+  'crop.zoom': 'Suurendus',
+  'crop.x': 'Horisontaalne asend',
+  'crop.y': 'Vertikaalne asend',
+  'crop.use': 'Kasuta fotot',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Teie organisatsioonid',
+  'orgs.hint': 'Liitumist ja lahkumist korraldab organisatsiooni administratsioon.',
+  'orgs.in_use': 'Kasutusel',
+  'orgs.not_active': 'Pole aktiivne',
+  'orgs.personal': 'Isiklik konto',
+  'orgs.switch': 'Vaheta',
+  'orgs.switch_named': 'Vaheta: {org}',
+  'orgs.switch_failed': 'Organisatsiooni ei õnnestunud vahetada. Proovige uuesti.',
+  'orgs.failed': 'Teie organisatsioone ei õnnestunud laadida.',
+  'orgs.empty': 'See konto ei kuulu ühtegi organisatsiooni.',
+  'orgs.role.owner': 'Omanik',
+  'orgs.role.admin': 'Administraator',
+  'orgs.role.member': 'Liige',
+  'orgs.role.billing': 'Arveldus',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Salvestusruum',
+  'storage.org_hint':
+    'See ruum kuulub kogu organisatsioonile ja seda haldab selle administratsioon.',
+  'storage.failed': 'Kasutatud ruumi ei õnnestunud laadida.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Üksikasjad',
+  'sessions.close_rest': 'Sulge teised seansid',
+  'sessions.close_rest_confirm':
+    'Avatud seansid: {total}. Suletakse kõik peale selle, mida praegu kasutate.',
+  'sessions.close_rest_done': 'Valmis: teised seansid on suletud.',
+  'sessions.close_rest_failed': 'Neid ei suletud. Teised endiselt avatud seansid: {count}',
+  'sessions.maybe_this': 'Tundub olevat see brauser',
+  'sessions.how': 'Sisselogimisviis',
+  'sessions.amr.org': 'Teie organisatsioon',
+  'sessions.expires': 'Aegub',
+  'sessions.browser': 'Brauser',
+  'devices.first_seen': 'Esimest korda nähtud',
+  'devices.last_seen': 'Viimati nähtud',
+  'devices.forget_old': 'Unusta 90 päeva nägemata seadmed',
+  'devices.forget_old_confirm':
+    'Unustatavad seadmed: {count}. Need pole enam usaldusväärsed ja küsivad taas kaheastmelist kinnitamist.',
+  'devices.forget_old_kept': 'Jäävad alles, sest sarnanevad selle brauseriga: {device}',
+  'cleanup.working': 'Töös: {done}/{total}',
+  'cleanup.done': 'Eemaldatud: {done}',
+  'cleanup.partial': 'Eemaldatud: {done}. Jäänud: {left}.',
+  'cleanup.wait': 'Liiga palju päringuid järjest: saate jätkata {seconds} s pärast.',
+  'cleanup.unknown': 'Vastust ei tulnud ja me ei tea, kas see tehti.',
+  'cleanup.check': 'Kontrolli uuesti',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'Tühista 90 päeva kasutamata paroolid',
+  'app_passwords.revoke_old_confirm':
+    'Tühistatavad paroolid: {count}. Neid kasutavad rakendused ei saa enam ühendust.',
+  'connect.title': 'Ühenduse andmed',
+  'connect.hint':
+    'Mida rakendus peale selle parooli küsib. Mõlemad postiserverid kasutavad SSL/TLS-i.',
+  'connect.failed': 'Ühenduse andmeid ei õnnestunud laadida.',
+  'connect.user': 'Teie aadress (kasutajanimi)',
+  'connect.imap_host': 'Sissetuleva posti server (IMAP)',
+  'connect.imap_port': 'Sissetuleva posti port',
+  'connect.smtp_host': 'Väljamineva posti server (SMTP)',
+  'connect.smtp_port': 'Väljamineva posti port',
+  'connect.caldav': 'Kalender (CalDAV)',
+  'connect.carddav': 'Kontaktid (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Taastekoode alles: {count}',
+  'security.codes.low': 'Küsige uued, enne kui need otsa saavad.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Filtreeri tüübi järgi',
+  'activity.filter.all': 'Kõik',
+  'activity.new_ip': 'IP-aadress, mida selles loendis varem pole nähtud',
+  'activity.export_hint': 'Ridu: {count}, koos kuupäeva, sündmuse ja IP-aadressiga.',
+  'activity.csv.date': 'Kuupäev',
+  'activity.csv.event': 'Sündmus',
+  'activity.export': 'Laadi alla .csv',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'See polnud mina',
+  'notme.sessions':
+    'Alustage siit: igaüks, kes on sisse pääsenud, logitakse välja ja avatuks jääb ainult teie seanss.',
+  'notme.devices':
+    'Märkige need, mida te ära ei tunne: usaldusväärne seade jätab kaheastmelise kinnitamise vahele.',
+  'notme.apps':
+    'Märkige need, mida te ära ei tunne: need avavad teie posti ilma kaheastmelise kinnitamiseta ja parooli muutmine neid ei tühista.',
+  'notme.second':
+    'Kontrollige, et kaheastmeline kinnitamine oleks sees ja et kõik siin loetletu oleks teie oma.',
+  'notme.elsewhere': 'Eemaldada ja muuta saab vastavas jaotises. Naastes jätkate sellest sammust.',
+  'notme.password': 'Jätke see viimaseks: muutmine sulgeb kõik seansid, ka selle.',
+  'notme.remove': 'Eemalda märgitud',
 };

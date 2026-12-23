@@ -152,7 +152,12 @@ static char *sytue_carrete_listar(const char *propio) {
 // reducida). Devuelve NULL si ha ido bien, o el motivo (que libera quien llama).
 static char *sytue_carrete_copiar(const char *id, const char *destino) {
 	@autoreleasepool {
-		PHAsset *a = [PHAsset fetchAssetsWithLocalIdentifiers:@[ [NSString stringWithUTF8String:id] ] options:nil].firstObject;
+		// stringWithUTF8String: da nil con UTF-8 inválido, y un nil en @[...] o en
+		// fileURLWithPath: lanza una excepción que tira la app.
+		NSString *ident = id ? [NSString stringWithUTF8String:id] : nil;
+		NSString *ruta = destino ? [NSString stringWithUTF8String:destino] : nil;
+		if (!ident || !ruta) return strdup("identificador o ruta no válidos");
+		PHAsset *a = [PHAsset fetchAssetsWithLocalIdentifiers:@[ ident ] options:nil].firstObject;
 		if (!a) return strdup("la foto ya no está en la galería");
 		PHAssetResource *r = sytue_carrete_original(a);
 		if (!r) return strdup("la foto no tiene original");
@@ -160,7 +165,7 @@ static char *sytue_carrete_copiar(const char *id, const char *destino) {
 		o.networkAccessAllowed = YES;
 		dispatch_semaphore_t listo = dispatch_semaphore_create(0);
 		__block NSString *motivo = nil;
-		NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:destino]];
+		NSURL *url = [NSURL fileURLWithPath:ruta];
 		[[PHAssetResourceManager defaultManager] writeDataForAssetResource:r toFile:url options:o
 		                                                completionHandler:^(NSError *e) {
 			if (e) motivo = e.localizedDescription ?: @"error de PhotoKit";
@@ -176,8 +181,11 @@ static char *sytue_carrete_copiar(const char *id, const char *destino) {
 // Es lo que hace el iPhone al pasar fotos a un ordenador. NULL si ha ido bien.
 static char *sytue_carrete_convertir(const char *origen, const char *destino) {
 	@autoreleasepool {
-		NSURL *de = [NSURL fileURLWithPath:[NSString stringWithUTF8String:origen]];
-		NSURL *a = [NSURL fileURLWithPath:[NSString stringWithUTF8String:destino]];
+		NSString *rutaDe = origen ? [NSString stringWithUTF8String:origen] : nil;
+		NSString *rutaA = destino ? [NSString stringWithUTF8String:destino] : nil;
+		if (!rutaDe || !rutaA) return strdup("ruta no válida");
+		NSURL *de = [NSURL fileURLWithPath:rutaDe];
+		NSURL *a = [NSURL fileURLWithPath:rutaA];
 		CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)de, NULL);
 		if (!src) return strdup("no se puede abrir la foto");
 		if (CGImageSourceGetCount(src) == 0) {
@@ -231,8 +239,13 @@ static char *sytue_carrete_guardar(const char *ruta, const char *nombre, const c
 			*error = strdup("sin permiso para añadir a Fotos");
 			return strdup("");
 		}
-		NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:ruta]];
-		NSString *n = [NSString stringWithUTF8String:nombre];
+		NSString *camino = ruta ? [NSString stringWithUTF8String:ruta] : nil;
+		if (!camino) {
+			*error = strdup("ruta no válida");
+			return strdup("");
+		}
+		NSURL *url = [NSURL fileURLWithPath:camino];
+		NSString *n = nombre ? [NSString stringWithUTF8String:nombre] : nil;
 		__block NSString *nuevo = nil;
 		NSError *e = nil;
 		BOOL ok = [[PHPhotoLibrary sharedPhotoLibrary] performChangesAndWait:^{

@@ -5,10 +5,12 @@ package certipdf
 
 import (
 	"log/slog"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 )
@@ -17,15 +19,18 @@ import (
 // los que cualquiera trae aprendidos de un visor de escritorio.
 //
 //   - Ctrl+F abre Buscar (y el cajón en estrecho): el buscador de un visor solo encuentra
-//     lo dibujado, y aquí solo lo está lo que se ha visto.
+//     lo dibujado, y aquí solo lo está lo que se ha visto. Con Mayúsculas, en varios PDF.
 //   - Ctrl +/= y Ctrl − cambian el zoom en 0,15; Ctrl 0 vuelve a «al ancho».
 //   - Escape suelta la herramienta ANTES que cerrar el cajón: quien acaba de marcar algo
 //     sin querer quiere volver a la mano, no perder la vista.
 //   - Av Pág / Re Pág pasan de hoja, Inicio y Fin van a la primera y a la última.
 //   - Ctrl+C copia el texto seleccionado con la mano, que en la web es el del navegador.
+//   - Ctrl+Z deshace el último cambio del documento, Alt con las flechas va por donde se ha
+//     pasado y F3 (con Mayúsculas, hacia atrás), por lo buscado.
 //   - Ctrl+P imprime. En la web es el del navegador, que imprime la página; aquí va al
 //     diálogo de impresión del sistema con el PDF tal como está, que es lo que se quiere
 //     imprimir de un visor.
+//   - Ctrl+S guarda las respuestas del formulario que estén sin guardar.
 //   - «?» abre la hoja que los enseña todos (`gruposDeAtajos`): los atajos que nadie
 //     enseña no los usa nadie.
 //
@@ -34,10 +39,26 @@ import (
 func (p *Pantalla) Atajos(c fyne.Canvas) {
 	p.atajos = map[fyne.KeyName]func(){}
 	atajo := func(k fyne.KeyName, f func()) {
-		p.atajos[k] = f
-		c.AddShortcut(&desktop.CustomShortcut{KeyName: k, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) { f() })
+		p.atajos[k] = func() {
+			if p.comparada != nil {
+				p.comparada.atajo(k)
+				return
+			}
+			f()
+		}
+		c.AddShortcut(&desktop.CustomShortcut{KeyName: k, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) { p.atajos[k]() })
+	}
+	// delVisor es lo que no se hace con otra cosa tapando el documento.
+	delVisor := func(f func()) func(fyne.Shortcut) {
+		return func(fyne.Shortcut) {
+			if p.comparada == nil {
+				f()
+			}
+		}
 	}
 	atajo(fyne.KeyF, func() { p.abrirPanel(PanelBuscar) })
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierShortcutDefault | fyne.KeyModifierShift},
+		delVisor(p.buscarEnVarios))
 	// Ctrl+G pide la página, y Ctrl+Inicio y Ctrl+Fin van a la primera y la última, como
 	// en cualquier visor (`atajos.ts`).
 	atajo(fyne.KeyG, p.pedirPagina)
@@ -48,6 +69,7 @@ func (p *Pantalla) Atajos(c fyne.Canvas) {
 		}
 	})
 	atajo(fyne.KeyP, p.imprimir)
+	atajo(fyne.KeyS, p.guardarRespuestas)
 	for _, k := range []fyne.KeyName{fyne.KeyPlus, fyne.KeyEqual} {
 		atajo(k, func() { p.zoomConTeclado(pasoZoom) })
 	}
@@ -59,7 +81,17 @@ func (p *Pantalla) Atajos(c fyne.Canvas) {
 	})
 	// Ctrl+C copia lo seleccionado con la mano. Con un campo enfocado lo copia el campo:
 	// Fyne le da el atajo a él antes que al lienzo.
-	c.AddShortcut(&fyne.ShortcutCopy{}, func(fyne.Shortcut) { p.copiarSeleccion() })
+	c.AddShortcut(&fyne.ShortcutCopy{}, delVisor(p.copiarSeleccion))
+	// Ctrl+Z deshace el último cambio; en un campo, lo escrito en él. Alt con las flechas va
+	// por donde se ha pasado, como en el navegador.
+	c.AddShortcut(&fyne.ShortcutUndo{}, delVisor(p.deshacer))
+	for k, haciaAtras := range map[fyne.KeyName]bool{fyne.KeyLeft: true, fyne.KeyRight: false} {
+		c.AddShortcut(&desktop.CustomShortcut{KeyName: k, Modifier: fyne.KeyModifierAlt}, delVisor(func() {
+			if !p.hayAlgoDelante() {
+				p.seguirRastro(haciaAtras)
+			}
+		}))
+	}
 	c.SetOnTypedKey(p.Tecla)
 	c.SetOnTypedRune(func(r rune) { p.Runa(c, r) })
 	ui.AlAtras(c, p.atras)
@@ -90,6 +122,12 @@ func conCtrl(atajo string) func(func(string) string) []string {
 	return func(func(string) string) []string { return []string{atajo} }
 }
 
+// conOtra es una combinación que no lleva Ctrl, escrita como en el sistema: «Alt+←» y
+// «Mayús+F3», o «⌥←» y «⇧F3» en un Mac.
+func conOtra(teclas string) func(func(string) string) []string {
+	return func(t func(string) string) []string { return []string{editor.TextoAtajo(teclas, t)} }
+}
+
 // nombres son teclas con nombre propio, que van por el catálogo («AvPág», «Inicio»).
 func nombres(claves ...string) func(func(string) string) []string {
 	return func(t func(string) string) []string {
@@ -112,17 +150,26 @@ var gruposDelVisor = []struct {
 		{nombres("slides.present.key.pageUp"), "pdf.shortcuts.prevPage", nil},
 		{nombres("slides.present.key.home", "slides.present.key.end"), "pdf.shortcuts.ends", []fyne.KeyName{fyne.KeyHome, fyne.KeyEnd}},
 		{conCtrl(ui.AtajoDelSistema("Ctrl+G")), "pdf.shortcuts.goTo", []fyne.KeyName{fyne.KeyG}},
+		{conOtra("Alt+←"), "pdf.page.back", nil},
+		{conOtra("Alt+→"), "pdf.page.forward", nil},
 		{func(func(string) string) []string { return []string{"↑", "↓", "←", "→"} }, "pdf.shortcuts.scroll", nil},
 		{nombres("slides.present.key.space"), "pdf.shortcuts.screen", nil},
 	}},
 	{"pdf.shortcuts.group.view", []filaDeAtajo{
 		{conCtrl(ui.AtajoDelSistema("Ctrl+F")), "pdf.shortcuts.search", []fyne.KeyName{fyne.KeyF}},
+		{func(t func(string) string) []string {
+			return []string{strings.Replace(ui.AtajoDelSistema("Ctrl+Mayús+F"), "Mayús", t("shortcut.shift"), 1)}
+		}, "pdf.many.title", nil},
+		{conOtra("F3"), "find.next", nil},
+		{conOtra("Shift+F3"), "find.previous", nil},
 		{conCtrl(ui.AtajoDelSistema("Ctrl++")), "pdf.zoom.in", []fyne.KeyName{fyne.KeyPlus, fyne.KeyEqual}},
 		{conCtrl(ui.AtajoDelSistema("Ctrl+−")), "pdf.zoom.out", []fyne.KeyName{fyne.KeyMinus}},
 		{conCtrl(ui.AtajoDelSistema("Ctrl+0")), "pdf.zoom.width", []fyne.KeyName{fyne.Key0}},
 	}},
 	{"pdf.shortcuts.group.actions", []filaDeAtajo{
 		{conCtrl(ui.AtajoDelSistema("Ctrl+C")), "pdf.shortcuts.copy", nil},
+		{conCtrl(ui.AtajoDelSistema("Ctrl+S")), "pdf.shortcuts.save", []fyne.KeyName{fyne.KeyS}},
+		{conCtrl(ui.AtajoDelSistema("Ctrl+Z")), "pdf.shortcuts.undo", nil},
 		{conCtrl(ui.AtajoDelSistema("Ctrl+P")), "pdf.menu.print", []fyne.KeyName{fyne.KeyP}},
 		{nombres("slides.present.key.esc"), "pdf.shortcuts.escape", nil},
 		{func(func(string) string) []string { return []string{"?"} }, "pdf.shortcuts.help", nil},
@@ -144,11 +191,8 @@ func (p *Pantalla) gruposDeAtajos() []ui.GrupoDeAtajos {
 
 // copiarSeleccion deja en el portapapeles el texto seleccionado, si sigue a la vista.
 func (p *Pantalla) copiarSeleccion() {
-	for _, h := range p.hojas {
-		if len(h.seleccion) > 0 && p.copiable != "" {
-			fyne.CurrentApp().Clipboard().SetContent(p.copiable)
-			return
-		}
+	if s := p.textoElegido(); s != "" {
+		fyne.CurrentApp().Clipboard().SetContent(s)
 	}
 }
 
@@ -167,12 +211,14 @@ func (p *Pantalla) imprimir() {
 	if p.doc == nil || p.Contenido == nil || !puedeImprimir(p.Contenido.Permisos) || sinImpresion() {
 		return
 	}
-	f, _ := p.doc.paraElMotor()
-	go func() {
-		if err := imprimirPDF(f.Nombre, f.Datos); err != nil {
-			slog.Info("certipdf: no se ha podido imprimir", "error", err)
-		}
-	}()
+	p.conLasRespuestas(func() {
+		f, _ := p.doc.paraElMotor()
+		go func() {
+			if err := imprimirPDF(f.Nombre, f.Datos); err != nil {
+				slog.Info("certipdf: no se ha podido imprimir", "error", err)
+			}
+		}()
+	})
 }
 
 // puedeImprimir es el `puedeAnotar` de `Barra.tsx` con el permiso de imprimir: abierto con
@@ -206,13 +252,16 @@ const pasoFlecha float32 = 40
 // ve, que es la página de Chromium. Arriba y abajo se animan con el salto de página.
 // ponytail: izquierda y derecha, de golpe; Chromium las anima igual.
 func (p *Pantalla) desplazarConTeclado(k fyne.KeyName) {
-	d := p.desplazar
-	if d == nil || p.rejilla == nil {
+	d, _ := p.loQueSeDesplaza()
+	if d == nil {
 		return
 	}
 	paso := pasoFlecha
 	switch k {
 	case fyne.KeyLeft, fyne.KeyRight:
+		if p.enColumna() != nil {
+			return
+		}
 		if k == fyne.KeyLeft {
 			paso = -paso
 		}
@@ -228,25 +277,49 @@ func (p *Pantalla) desplazarConTeclado(k fyne.KeyName) {
 		paso = -paso
 	default:
 	}
-	y := min(max(d.Offset.Y+paso, 0), max(p.rejilla.Size().Height-d.Size().Height, 0))
-	p.desplazarA(y)
+	p.correr(paso)
 }
 
 // mayusculas dice si Mayúsculas está pulsada; en el móvil, nunca.
-func mayusculas() bool {
+var mayusculas = func() bool {
 	dr, ok := fyne.CurrentApp().Driver().(desktop.Driver)
 	return ok && dr.CurrentKeyModifiers()&fyne.KeyModifierShift != 0
 }
 
+// teclaAjena es la que no usa lo que está enfocado sobre la página. Escape y el «atrás» del
+// teléfono son primero de lo que haya encima; lo demás, del documento.
+func teclaAjena(p *Pantalla, yo fyne.CanvasObject, e *fyne.KeyEvent) {
+	if !ui.SubirEscape(yo, e) {
+		p.Tecla(e)
+	}
+}
+
 // Tecla atiende las teclas sueltas sin foco: Escape, pasar de hoja y los extremos.
 func (p *Pantalla) Tecla(e *fyne.KeyEvent) {
-	if e == nil {
+	if e != nil && p.comparada != nil {
+		p.comparada.tecla(e)
+		return
+	}
+	if e == nil || p.teclaDeDibujo(e.Name) {
 		return
 	}
 	if e.Name == fyne.KeyEscape {
-		if p.barra.Herramienta != Mano {
+		switch {
+		case p.escapeDeVista():
+			return
+		case len(p.campos) > 0:
+			p.elegirCampos(nil)
+		case len(p.losDeLaHerramienta().elegidas.ids) > 0:
+			p.elegirObjetos(p.losDeLaHerramienta(), elegidos{})
+		case len(p.bloques.elegidas.ids) > 0:
+			p.elegirTextos(elegidos{})
+		case p.medio != "":
+			p.elegirElMedio("")
+		case len(p.comentarios) > 0:
+			p.elegirComentario(-1)
+		case p.barra.Herramienta != Mano:
 			p.barra.Herramienta = Mano
-		} else {
+		default:
 			p.PanelAbierto = false
 		}
 		p.Recomponer()
@@ -256,6 +329,8 @@ func (p *Pantalla) Tecla(e *fyne.KeyEvent) {
 		return
 	}
 	switch e.Name {
+	case fyne.KeyF3:
+		p.teclaDeHallazgo()
 	case fyne.KeyDown, fyne.KeyUp, fyne.KeySpace, fyne.KeyLeft, fyne.KeyRight:
 		p.desplazarConTeclado(e.Name)
 	case fyne.KeyPageDown:

@@ -1,0 +1,81 @@
+{
+  "cita": [
+    { "nombre": "una línea", "cuerpo": "¿Vamos el martes?", "autor": "Ana", "quiero": "> **Ana:** ¿Vamos el martes?\n\n" },
+    { "nombre": "varias líneas", "cuerpo": "uno\r\ndos", "autor": "Ana", "quiero": "> **Ana:** uno\n> dos\n\n" },
+    { "nombre": "la cita de dentro no se repite", "cuerpo": "> **Luis:** antes\n\nde acuerdo", "autor": "Ana", "quiero": "> **Ana:** de acuerdo\n\n" },
+    { "nombre": "no vuelve a mencionar a nadie", "cuerpo": "@channel mirad esto, @Élia y ana@acme.test", "autor": "Ana", "quiero": "> **Ana:** channel mirad esto, Élia y ana@acme.test\n\n" },
+    { "nombre": "las vallas de código se quitan", "cuerpo": "```js\nlet a = 1;\n```", "autor": "Ana", "quiero": "> **Ana:** let a = 1;\n\n" },
+    { "nombre": "un emote va sin su comando", "cuerpo": "/me saluda", "autor": "Ana", "quiero": "> **Ana:** saluda\n\n" },
+    { "nombre": "cinco líneas y puntos", "cuerpo": "1\n2\n3\n4\n5\n6", "autor": "A*n*a", "quiero": "> **A n a:** 1\n> 2\n> 3\n> 4\n> 5…\n\n" },
+    { "nombre": "sin texto", "cuerpo": "", "autor": "Ana", "quiero": "> **Ana:**\n\n" }
+  ],
+  "plegar": [
+    { "nombre": "corto", "lineas": 16, "ancho": 20, "visibles": 0 },
+    { "nombre": "muchas líneas", "lineas": 17, "ancho": 3, "visibles": 10 },
+    { "nombre": "una línea larguísima", "lineas": 1, "ancho": 1401, "visibles": 1 }
+  ],
+  "plegarTexto": [
+    { "nombre": "corta por palabra", "repite": "abcd ", "veces": 300, "acaba": "abcd abcd…", "letras": 900 },
+    { "nombre": "cierra el bloque de código", "antes": "```\n", "repite": "x\n", "veces": 30, "acaba": "x\n…\n```", "letras": 27 }
+  ],
+  "canales": [
+    { "texto": "mira #ventas y #Ventas-Norte.", "quiero": [["mira ", ""], ["#ventas", "ventas"], [" y ", ""], ["#Ventas-Norte", "Ventas-Norte"], [".", ""]] },
+    { "texto": "#ventas", "quiero": [["#ventas", "ventas"]] },
+    { "texto": "el #secreto no es mío", "quiero": [["el #secreto no es mío", ""]] },
+    { "texto": "x#ventas ##ventas /#ventas #ventas2 #ventas-sur", "quiero": [["x#ventas ##ventas /#ventas #ventas2 #ventas-sur", ""]] },
+    { "texto": "#área legal ya", "quiero": [["#área legal", "área legal"], [" ya", ""]] },
+    { "texto": "", "quiero": [] }
+  ],
+  "misCanales": ["ventas", "ventas-norte", "Área legal"],
+  "recientes": [
+    { "lista": [], "emoji": "👍", "quiero": ["👍"] },
+    { "lista": ["🎉", "👍"], "emoji": "👍", "quiero": ["👍", "🎉"] },
+    { "lista": ["👍"], "emoji": ":logo:", "quiero": ["👍"] }
+  ],
+  "rapidas": [
+    { "recientes": [], "quiero": ["👍", "❤️", "😄", "🎉"] },
+    { "recientes": ["🚀", "👍"], "quiero": ["🚀", "👍", "❤️", "😄"] },
+    { "recientes": ["1", "2", "3", "4", "5"], "quiero": ["1", "2", "3", "4"] }
+  ],
+  "reloj": [[-3, "0:00"], [5, "0:05"], [65.9, "1:05"], [600, "10:00"], [3729, "1:02:09"], [36000, "10:00:00"]],
+  "teclas": [["m", "micro"], ["M", "micro"], ["v", "camara"], ["h", "mano"], ["x", ""], [" ", ""]],
+  "silenciado": [
+    { "nombre": "un golpe suelto no avisa", "medidas": [[0, 0.5, false], [100, 0, false], [600, 0, false], [700, 0.5, false], [900, 0, false]] },
+    { "nombre": "hablar cuatro décimas avisa cinco segundos", "medidas": [[0, 0.3, false], [200, 0.3, false], [400, 0.3, true], [2000, 0, true], [5399, 0, true], [5400, 0, false]] },
+    { "nombre": "no insiste hasta los treinta segundos", "medidas": [[0, 0.3, false], [400, 0.3, true], [6000, 0.3, false], [6500, 0.3, false], [30300, 0.3, false], [30700, 0.3, true]] },
+    { "nombre": "un ruido flojo no cuenta", "medidas": [[0, 0.05, false], [500, 0.1, false], [1000, 0.11, false]] }
+  ],
+  "zoom": [[1, 1, 1.5], [1.5, 1, 2], [6, 1, 6], [1, -1, 1], [4, -1, 3], [2.5, 1, 3], [2.5, -1, 2]],
+  "arrastre": [[500, 1000, 400, 300], [-500, 1000, 400, -300], [20, 1000, 400, 20], [50, 300, 400, 0]],
+  "dia": [
+    { "instantes": ["2026-12-01T10:00:00Z", "2026-12-03T09:00:00Z", "2026-12-03T10:00:00Z"], "inicio": "2026-12-03T00:00:00Z", "quiero": 1 },
+    { "instantes": ["2026-12-01T10:00:00Z", "2026-12-05T09:00:00Z"], "inicio": "2026-12-03T00:00:00Z", "quiero": 1 },
+    { "instantes": ["2026-12-01T10:00:00Z", "2026-12-02T09:00:00Z"], "inicio": "2026-12-03T00:00:00Z", "quiero": 1 },
+    { "instantes": [], "inicio": "2026-12-03T00:00:00Z", "quiero": -1 }
+  ],
+  "respuestas": [["Buenos días", "buenos-dias"], ["  ¡Gracias!  ", "gracias"], ["2 horas", "horas"], ["¿?", ""], ["Straße æ", "strasse-ae"], ["una respuesta con un nombre larguísimo", "una-respuesta-con-un-nombre-la"]],
+  "usar": [
+    ["", "Gracias.", "Gracias."],
+    ["/gracias", "Gracias.", "Gracias."],
+    ["Hola, Ana. ", "Gracias.", "Hola, Ana.\nGracias."]
+  ],
+  "ocupados": [["help", true], ["dm", true], ["jira", true], ["gracias", false]],
+  "recordatorios": {
+    "lista": [["c1", "m1", 1000], ["c1", "m2", 3000], ["c2", "m3", 2000]],
+    "ahora": 2000,
+    "vencidos": ["m1", "m3"],
+    "quedan": ["m2"]
+  },
+  "enviar": [
+    { "mayus": false, "ctrl": false, "conCtrl": false, "quiero": true },
+    { "mayus": true, "ctrl": false, "conCtrl": false, "quiero": false },
+    { "mayus": false, "ctrl": true, "conCtrl": false, "quiero": true },
+    { "mayus": false, "ctrl": false, "conCtrl": true, "quiero": false },
+    { "mayus": false, "ctrl": true, "conCtrl": true, "quiero": true },
+    { "mayus": true, "ctrl": true, "conCtrl": true, "quiero": false }
+  ],
+  "voz": {
+    "pcm": [0, 1000, -1000, 32767],
+    "wav": "UklGRiwAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQgAAAAAAOgDGPz/fw=="
+  }
+}

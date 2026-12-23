@@ -27,8 +27,8 @@ import {
   Select,
   Spinner,
   Tabs,
-  useToast,
 } from '@sytue/ui';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { InputProps, TabItem } from '@sytue/ui';
 import {
   listIntegrations,
@@ -140,7 +140,7 @@ export function IntegrationsModal({
   activeChannelId,
   t,
 }: Props): JSX.Element | null {
-  const toast = useToast();
+  const toast = useToastConSesion();
   // Solo canales publicables (no DMs) para ligar integraciones.
   const targetable = channels.filter((c) => c.kind !== 'direct');
   const defaultChannel =

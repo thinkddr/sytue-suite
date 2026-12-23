@@ -23,7 +23,7 @@ import { EditorIcon } from '../icons';
 import type { EditorIconName } from '../icons';
 import { getEditorRoot, insertText, ponerCapaDelFolio } from '../canvas/exec';
 import { clampZoom, MAX_ZOOM, MIN_ZOOM } from '../canvas/metrics';
-import { paginaHtml } from '../pagedecor';
+import { paginaHtml, PAGE_SIZES, rotuloDePapel, type PageSizeId } from '../pagedecor';
 import { CONTENT_PALETTE, HIGHLIGHT_PALETTE } from '../ribbon/primitives';
 import {
   dispatchSheetCommand,
@@ -42,7 +42,16 @@ import {
   type SlidesMobileMeta,
 } from '../slides/mando';
 import { ShareDialog } from '../dialogs/ShareDialog';
-import { EXPORT_FORMATS, type EditorContext, type ExportFormat, type PanelId } from '../types';
+import { editorCargado } from '../tipos';
+import type { Herramienta } from './HerramientasDeDocus';
+import { SectionLabel, TILE_BTN, ToggleRow } from './piezas';
+import {
+  EXPORT_FORMATS,
+  type EditorCommand,
+  type EditorContext,
+  type ExportFormat,
+  type PanelId,
+} from '../types';
 
 const FONTS = ['Inter', 'Arial', 'Georgia', 'Times New Roman', 'Courier New', 'JetBrains Mono'];
 const DOC_SIZES: readonly { value: string; pt: number }[] = [
@@ -65,6 +74,19 @@ const SLIDE_BG_SWATCHES = [
   HIGHLIGHT_PALETTE[1],
   HIGHLIGHT_PALETTE[2],
   HIGHLIGHT_PALETTE[3],
+];
+
+/** Las herramientas de una tabla dentro de una diapositiva. */
+const TABLA_DIAPOS: readonly { cmd: EditorCommand; icon: EditorIconName; key: DocsKey }[] = [
+  { cmd: 'tableRowAbove', icon: 'rowAbove', key: 'table.rowAbove' },
+  { cmd: 'tableRowBelow', icon: 'rowBelow', key: 'table.rowBelow' },
+  { cmd: 'tableColLeft', icon: 'colLeft', key: 'table.colLeft' },
+  { cmd: 'tableColRight', icon: 'colRight', key: 'table.colRight' },
+  { cmd: 'tableDelRow', icon: 'rowDelete', key: 'table.deleteRows' },
+  { cmd: 'tableDelCol', icon: 'colDelete', key: 'table.deleteCols' },
+  { cmd: 'tableMergeCells', icon: 'merge', key: 'sheet.merge' },
+  { cmd: 'tableSplitCell', icon: 'splitCells', key: 'table.splitCell' },
+  { cmd: 'tableDelete', icon: 'trash', key: 'table.delete' },
 ];
 
 const SLIDE_THEMES: readonly { id: string; key: DocsKey }[] = [
@@ -105,6 +127,21 @@ const EXPORT_EXT: Record<DocKind, { odf: string; ooxml: string }> = {
 
 const MAX_IMAGE_CHARS = 1024 * 1024;
 
+const TITULO_DE_HERRAMIENTA: Record<Exclude<Herramienta, 'aspecto'>, DocsKey> = {
+  enlace: 'insert.link',
+  marcadores: 'bookmark.title',
+  simbolos: 'insert.symbol',
+  textoATabla: 'table.fromText',
+  numero: 'pagenum.format',
+  lista: 'list.style',
+  borde: 'paragraph.borders',
+  papel: 'layout.custom',
+  ordenar: 'table.sortBy',
+  tablaATexto: 'table.toText',
+  autocorreccion: 'autocorrect.title',
+  citas: 'bib.style',
+};
+
 type FormatTab = 'text' | 'paragraph' | 'context';
 
 const SEG_BTN =
@@ -119,51 +156,6 @@ const CHIP_BTN =
   'motion-reduce:transition-none sytue-focus-ring ' +
   'disabled:pointer-events-none disabled:opacity-40';
 
-const TILE_BTN =
-  'flex items-center gap-2.5 rounded-lg border border-border bg-bg-subtle ' +
-  'min-h-[max(44px,2.75rem)] px-3 py-2 text-left text-sm font-medium text-text ' +
-  'hover:bg-selected active:bg-selected transition-colors duration-150 ' +
-  'motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-40 sytue-focus-ring';
-
-function SectionLabel({ children }: { children: string }): JSX.Element {
-  return <h3 class="sytue-overline text-text-subtle m-0 mb-1.5">{children}</h3>;
-}
-
-function ToggleRow(props: {
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onToggle: () => void;
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={props.checked}
-      disabled={props.disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={props.onToggle}
-      class="hover:bg-bg-subtle sytue-focus-ring text-text flex min-h-[max(44px,2.75rem)] w-full items-center justify-between gap-3 rounded-lg px-2 text-left text-sm disabled:pointer-events-none disabled:opacity-40"
-    >
-      <span class="min-w-0 truncate font-medium">{props.label}</span>
-      <span
-        aria-hidden="true"
-        class={cx(
-          'inline-flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors motion-reduce:transition-none',
-          props.checked ? 'bg-primary' : 'bg-border-strong',
-        )}
-      >
-        <span
-          class={cx(
-            'bg-surface h-5 w-5 rounded-full shadow-[var(--shadow-xs)] transition-transform motion-reduce:transition-none',
-            props.checked && 'translate-x-4',
-          )}
-        />
-      </span>
-    </button>
-  );
-}
-
 export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Element | null {
   const sheet = ctx.ui.mobileSheet ?? null;
   const open = sheet !== null;
@@ -172,9 +164,11 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
   const ro = ctx.soloLectura;
 
   const [formatTab, setFormatTab] = useState<FormatTab>('text');
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [linkUrl, setLinkUrl] = useState('');
-  const [linkText, setLinkText] = useState('');
+  /** La herramienta de Docus que ocupa la hoja, con su vuelta atrás; null, la hoja normal. */
+  const [tool, setTool] = useState<Exclude<Herramienta, 'aspecto'> | null>(null);
+  // Sus formularios bajan con el editor de documentos, que ya está si hay folio.
+  const Herramientas = editorCargado(ctx.kind)?.Herramientas;
+  const Hoja = editorCargado(ctx.kind)?.Hoja;
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [sheetState, setSheetState] = useState<SheetRibbonState | null>(() =>
     ctx.kind === 'spreadsheet' ? readSheetState() : null,
@@ -183,7 +177,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
   const fileRef = useRef<HTMLInputElement>(null);
 
   const close = (): void => {
-    setLinkOpen(false);
+    setTool(null);
     ctx.setUi({ mobileSheet: null });
   };
 
@@ -274,17 +268,6 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
     reader.readAsDataURL(file);
   };
 
-  const submitLink = (): void => {
-    const raw = linkUrl.trim();
-    if (!raw) return;
-    const safe = /^https?:\/\//i.test(raw) || raw.startsWith('mailto:') ? raw : `https://${raw}`;
-    ctx.exec('insertLink', safe);
-    setLinkUrl('');
-    setLinkText('');
-    setLinkOpen(false);
-    close();
-  };
-
   const insertPageBreak = (): void => {
     const root = getEditorRoot();
     if (!root) return;
@@ -314,6 +297,43 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
     }
   };
 
+  /** El mosaico que abre una herramienta de Docus en esta misma hoja. */
+  const mosaico = (
+    icon: EditorIconName,
+    label: DocsKey,
+    cual: NonNullable<typeof tool>,
+  ): JSX.Element => (
+    <button
+      key={cual}
+      type="button"
+      disabled={ro}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => setTool(cual)}
+      class={TILE_BTN}
+    >
+      <EditorIcon name={icon} />
+      <span class="truncate">{t(label)}</span>
+    </button>
+  );
+
+  /** El mosaico que hace algo en el lienzo de Diapos: se cierra la hoja, que lo taparía. */
+  const mosaicoDiapos = (icon: EditorIconName, label: DocsKey, run: () => void): JSX.Element => (
+    <button
+      key={label}
+      type="button"
+      disabled={ro}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        close();
+        run();
+      }}
+      class={TILE_BTN}
+    >
+      <EditorIcon name={icon} />
+      <span class="truncate">{t(label)}</span>
+    </button>
+  );
+
   const ext = EXPORT_EXT[ctx.kind];
   const EXPORT_LABEL: Record<ExportFormat, string> = {
     pdf: 'PDF',
@@ -323,8 +343,9 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
     ooxml: `OOXML (${ext.ooxml})`,
   };
 
-  const sheetTitle =
-    sheet === 'format'
+  const sheetTitle = tool
+    ? t(TITULO_DE_HERRAMIENTA[tool])
+    : sheet === 'format'
       ? t('mobile.format')
       : sheet === 'insert'
         ? t('ribbon.tab.insert')
@@ -355,7 +376,19 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
 
         {/* Cabecera de la hoja: pestañas en Formato, o título en Insertar / Más */}
         <div class="border-border flex shrink-0 items-center justify-between gap-2 border-b px-3 pb-2">
-          {sheet === 'format' ? (
+          {tool && (
+            <button
+              type="button"
+              aria-label={t('mobile.back')}
+              title={t('mobile.back')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setTool(null)}
+              class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring inline-flex min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] shrink-0 items-center justify-center rounded-md"
+            >
+              <EditorIcon name="chevronLeft" />
+            </button>
+          )}
+          {sheet === 'format' && !tool ? (
             <div
               role="tablist"
               aria-label={t('mobile.format')}
@@ -390,7 +423,9 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
               })}
             </div>
           ) : (
-            <h2 class="text-text m-0 truncate pl-1 text-base font-semibold">{sheetTitle}</h2>
+            <h2 class="text-text m-0 min-w-0 flex-1 truncate pl-1 text-base font-semibold">
+              {sheetTitle}
+            </h2>
           )}
 
           <button
@@ -407,8 +442,12 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
 
         {/* Cuerpo desplazable de la hoja */}
         <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-3 pb-2">
+          {tool && Herramientas && (
+            <Herramientas cual={tool} ctx={ctx} close={close} aplicarPagina={applyPageSetup} />
+          )}
+
           {/* ==================== FORMATO ==================== */}
-          {sheet === 'format' && formatTab === 'text' && (
+          {!tool && sheet === 'format' && formatTab === 'text' && (
             <>
               {/* Familia y tamaño (stepper − N pt +) */}
               <div class="grid grid-cols-[1fr_auto] gap-2">
@@ -537,7 +576,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 >
                   <EditorIcon name="strike" />
                 </button>
-                {isDoc && (
+                {!isSheet && (
                   <>
                     <button
                       type="button"
@@ -642,11 +681,20 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 <EditorIcon name="clearFormat" />
                 <span>{t('format.clear')}</span>
               </button>
+
+              {Herramientas && !ro && (
+                <Herramientas
+                  cual="aspecto"
+                  ctx={ctx}
+                  close={close}
+                  aplicarPagina={applyPageSetup}
+                />
+              )}
             </>
           )}
 
           {/* ==================== FORMATO › PÁRRAFO (Docus / Diapos) ==================== */}
-          {sheet === 'format' && formatTab === 'paragraph' && !isSheet && (
+          {!tool && sheet === 'format' && formatTab === 'paragraph' && !isSheet && (
             <>
               <div>
                 <SectionLabel>{t('group.styles')}</SectionLabel>
@@ -657,7 +705,16 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       { value: 'h1', key: 'style.h1' },
                       { value: 'h2', key: 'style.h2' },
                       { value: 'h3', key: 'style.h3' },
-                      ...(isDoc ? ([{ value: 'blockquote', key: 'style.quote' }] as const) : []),
+                      ...(isDoc
+                        ? ([
+                            { value: 'h4', key: 'style.h4' },
+                            { value: 'h5', key: 'style.h5' },
+                            { value: 'h6', key: 'style.h6' },
+                            { value: 'title', key: 'slides.layout.title' },
+                            { value: 'subtitle', key: 'style.subtitle' },
+                            { value: 'blockquote', key: 'style.quote' },
+                          ] as const)
+                        : []),
                     ] as const
                   ).map((st) => {
                     const active = (ctx.fmt.heading || 'p') === st.value;
@@ -668,7 +725,14 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         aria-pressed={active}
                         disabled={ro}
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => ctx.exec('heading', st.value)}
+                        onClick={() =>
+                          ctx.exec(
+                            st.value === 'title' || st.value === 'subtitle'
+                              ? 'paragraphStyle'
+                              : 'heading',
+                            st.value,
+                          )
+                        }
                         class={cx(
                           CHIP_BTN,
                           active
@@ -696,16 +760,12 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         key: 'align.center',
                       },
                       { id: 'right', cmd: 'alignRight', icon: 'alignRight', key: 'align.right' },
-                      ...(isDoc
-                        ? ([
-                            {
-                              id: 'justify',
-                              cmd: 'alignJustify',
-                              icon: 'alignJustify',
-                              key: 'align.justify',
-                            },
-                          ] as const)
-                        : []),
+                      {
+                        id: 'justify',
+                        cmd: 'alignJustify',
+                        icon: 'alignJustify',
+                        key: 'align.justify',
+                      },
                     ] as const
                   ).map((al) => {
                     const active = ctx.fmt.align === al.id;
@@ -787,33 +847,31 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   </div>
                 </div>
 
-                {isDoc && (
-                  <div>
-                    <SectionLabel>{t('layout.indent')}</SectionLabel>
-                    <div class="bg-bg-subtle flex items-center gap-1 rounded-lg p-1">
-                      <button
-                        type="button"
-                        aria-label={t('indent.decrease')}
-                        disabled={ro}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => ctx.exec('outdent')}
-                        class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
-                      >
-                        <EditorIcon name="outdent" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t('indent.increase')}
-                        disabled={ro}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => ctx.exec('indent')}
-                        class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
-                      >
-                        <EditorIcon name="indent" />
-                      </button>
-                    </div>
+                <div>
+                  <SectionLabel>{t('layout.indent')}</SectionLabel>
+                  <div class="bg-bg-subtle flex items-center gap-1 rounded-lg p-1">
+                    <button
+                      type="button"
+                      aria-label={t('indent.decrease')}
+                      disabled={ro}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => ctx.exec('outdent')}
+                      class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
+                    >
+                      <EditorIcon name="outdent" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t('indent.increase')}
+                      disabled={ro}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => ctx.exec('indent')}
+                      class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
+                    >
+                      <EditorIcon name="indent" />
+                    </button>
                   </div>
-                )}
+                </div>
               </div>
 
               <div>
@@ -833,11 +891,18 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   ))}
                 </div>
               </div>
+
+              {isDoc && (
+                <div class="grid grid-cols-2 gap-2">
+                  {mosaico('listNumber', 'list.style', 'lista')}
+                  {mosaico('pageBorder', 'paragraph.borders', 'borde')}
+                </div>
+              )}
             </>
           )}
 
           {/* ==================== FORMATO › ALINEACIÓN Y BORDES (Calcus) ==================== */}
-          {sheet === 'format' && formatTab === 'paragraph' && isSheet && (
+          {!tool && sheet === 'format' && formatTab === 'paragraph' && isSheet && (
             <>
               <div>
                 <SectionLabel>{t('group.alignment')}</SectionLabel>
@@ -902,34 +967,14 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 checked={sheetStyle.wrap === true}
                 disabled={ro}
                 onToggle={() =>
-                  dispatchSheetCommand('style', JSON.stringify({ wrap: !sheetStyle.wrap }))
+                  dispatchSheetCommand(
+                    'style',
+                    JSON.stringify(sheetStyle.wrap ? { wrap: null } : { wrap: true, shrink: null }),
+                  )
                 }
               />
 
-              <div>
-                <SectionLabel>{t('sheet.borders.heading')}</SectionLabel>
-                <div class="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: 'all', key: 'sheet.borders.all' },
-                      { id: 'outer', key: 'sheet.borders.outer' },
-                      { id: 'bottom', key: 'sheet.borders.bottom' },
-                      { id: 'none', key: 'sheet.borders.none' },
-                    ] as const
-                  ).map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      disabled={ro}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => dispatchSheetCommand('border', b.id)}
-                      class={cx(CHIP_BTN, 'border-border bg-bg-subtle text-text hover:bg-selected')}
-                    >
-                      {t(b.key)}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {Hoja && <Hoja parte="alineacion" ctx={ctx} close={close} />}
 
               <div>
                 <SectionLabel>{t('group.merge')}</SectionLabel>
@@ -960,7 +1005,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
           )}
 
           {/* ==================== FORMATO › CONTEXTUAL (3.ª pestaña) ==================== */}
-          {sheet === 'format' && formatTab === 'context' && isDoc && (
+          {!tool && sheet === 'format' && formatTab === 'context' && isDoc && (
             <>
               <div class="space-y-1">
                 <ToggleRow
@@ -1046,6 +1091,36 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 </div>
               </div>
 
+              <div>
+                <SectionLabel>{t('layout.size')}</SectionLabel>
+                <div class="flex flex-wrap gap-1.5">
+                  {(Object.keys(PAGE_SIZES) as PageSizeId[]).map((id) => {
+                    const activo = !ctx.pageSetup.width && (ctx.pageSetup.size ?? 'a4') === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={activo}
+                        disabled={ro}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() =>
+                          applyPageSetup({ size: id, width: undefined, height: undefined })
+                        }
+                        class={cx(
+                          CHIP_BTN,
+                          activo
+                            ? 'border-primary bg-selected text-text'
+                            : 'border-border bg-bg-subtle text-text-muted hover:text-text',
+                        )}
+                      >
+                        {rotuloDePapel(id, t)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {mosaico('pageSize', 'layout.custom', 'papel')}
+
               {ctx.fmt.inTable && (
                 <div>
                   <SectionLabel>{t('insert.table')}</SectionLabel>
@@ -1090,13 +1165,15 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       <EditorIcon name="trash" />
                       <span class="truncate">{t('table.delete')}</span>
                     </button>
+                    {mosaico('sortAsc', 'table.sortBy', 'ordenar')}
+                    {mosaico('tableText', 'table.toText', 'tablaATexto')}
                   </div>
                 </div>
               )}
             </>
           )}
 
-          {sheet === 'format' && formatTab === 'context' && isSheet && (
+          {!tool && sheet === 'format' && formatTab === 'context' && isSheet && (
             <>
               <div>
                 <SectionLabel>{t('sheet.numberFormat')}</SectionLabel>
@@ -1193,11 +1270,51 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   </button>
                 </div>
               </div>
+              {Hoja && <Hoja parte="celda" ctx={ctx} close={close} />}
             </>
           )}
 
-          {sheet === 'format' && formatTab === 'context' && isSlides && (
+          {!tool && sheet === 'format' && formatTab === 'context' && isSlides && (
             <>
+              <div class="grid grid-cols-2 gap-2">
+                {mosaicoDiapos('objectStyle', 'slides.object.format', () =>
+                  dispatchSlidesCommand('objeto'),
+                )}
+                {mosaicoDiapos(
+                  'formatPainter',
+                  slidesMeta.painter ? 'slides.painter.on' : 'format.painter',
+                  () => dispatchSlidesCommand('formatPainter'),
+                )}
+                {mosaicoDiapos('replaceImage', 'slides.bgImage', () =>
+                  dispatchSlidesMobileAction('imagenFondo', 'elegir'),
+                )}
+                {slidesMeta.backgroundImage &&
+                  mosaicoDiapos('close', 'slides.bgImage.remove', () =>
+                    dispatchSlidesMobileAction('imagenFondo'),
+                  )}
+              </div>
+
+              {ctx.fmt.inTable && (
+                <div>
+                  <SectionLabel>{t('insert.table')}</SectionLabel>
+                  <div class="grid grid-cols-2 gap-2">
+                    {TABLA_DIAPOS.map((it) => (
+                      <button
+                        key={it.cmd}
+                        type="button"
+                        disabled={ro}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => ctx.exec(it.cmd)}
+                        class={TILE_BTN}
+                      >
+                        <EditorIcon name={it.icon} />
+                        <span class="truncate">{t(it.key)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <SectionLabel>{t('slides.layout')}</SectionLabel>
                 <div class="grid grid-cols-3 gap-2">
@@ -1323,7 +1440,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
           )}
 
           {/* ==================== INSERTAR (+) ==================== */}
-          {sheet === 'insert' && (
+          {!tool && sheet === 'insert' && (
             <>
               <input
                 ref={fileRef}
@@ -1335,118 +1452,107 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
 
               {isDoc && (
                 <>
-                  {linkOpen ? (
-                    <div class="border-border bg-bg-subtle space-y-2 rounded-lg border p-3">
-                      <SectionLabel>{t('insert.link')}</SectionLabel>
-                      <input
-                        type="url"
-                        value={linkUrl}
-                        placeholder={t('insert.link.urlExample')}
-                        aria-label={t('dialog.link.url')}
-                        onInput={(e) => setLinkUrl(e.currentTarget.value)}
-                        class="border-border bg-surface text-text sytue-focus-ring min-h-[max(44px,2.75rem)] w-full rounded-md border px-2.5 text-sm"
-                      />
-                      <input
-                        type="text"
-                        value={linkText}
-                        placeholder={t('insert.visibleText')}
-                        aria-label={t('insert.link.text')}
-                        onInput={(e) => setLinkText(e.currentTarget.value)}
-                        class="border-border bg-surface text-text sytue-focus-ring min-h-[max(44px,2.75rem)] w-full rounded-md border px-2.5 text-sm"
-                      />
-                      <div class="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setLinkOpen(false)}
-                          class={cx(CHIP_BTN, 'border-border bg-surface text-text-muted flex-1')}
-                        >
-                          {t('action.cancel')}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!linkUrl.trim()}
-                          onClick={submitLink}
-                          class={cx(CHIP_BTN, 'border-primary bg-primary text-on-primary flex-1')}
-                        >
-                          {t('insert.link.insert')}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div class="grid grid-cols-2 gap-2">
-                      {(
-                        [
-                          {
-                            icon: 'table' as EditorIconName,
-                            label: t('insert.table'),
-                            onClick: () => {
-                              ctx.exec('insertTable', '3x3');
-                              close();
-                            },
+                  <div class="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        {
+                          icon: 'table' as EditorIconName,
+                          label: t('insert.table'),
+                          onClick: () => {
+                            ctx.exec('insertTable', '3x3');
+                            close();
                           },
-                          {
-                            icon: 'image' as EditorIconName,
-                            label: t('insert.image'),
-                            onClick: () => fileRef.current?.click(),
+                        },
+                        {
+                          icon: 'image' as EditorIconName,
+                          label: t('insert.image'),
+                          onClick: () => fileRef.current?.click(),
+                        },
+                        {
+                          icon: 'link' as EditorIconName,
+                          label: t(ctx.fmt.link ? 'link.edit' : 'insert.link'),
+                          onClick: () => setTool('enlace'),
+                        },
+                        {
+                          icon: 'pageBreak' as EditorIconName,
+                          label: t('insert.pageBreak'),
+                          onClick: () => {
+                            insertPageBreak();
+                            close();
                           },
-                          {
-                            icon: 'link' as EditorIconName,
-                            label: t('insert.link'),
-                            onClick: () => setLinkOpen(true),
+                        },
+                        {
+                          icon: 'hr' as EditorIconName,
+                          label: t('insert.horizontalRule'),
+                          onClick: () => {
+                            ctx.exec('insertHr');
+                            close();
                           },
-                          {
-                            icon: 'pageBreak' as EditorIconName,
-                            label: t('insert.pageBreak'),
-                            onClick: () => {
-                              insertPageBreak();
-                              close();
-                            },
+                        },
+                        {
+                          icon: 'commentAdd' as EditorIconName,
+                          label: t('insert.comment'),
+                          onClick: () => openPanel('comentarios'),
+                        },
+                        {
+                          icon: 'toc' as EditorIconName,
+                          label: t('ref.toc'),
+                          onClick: () => {
+                            ctx.exec('insertToc');
+                            close();
                           },
-                          {
-                            icon: 'hr' as EditorIconName,
-                            label: t('insert.horizontalRule'),
-                            onClick: () => {
-                              ctx.exec('insertHr');
-                              close();
-                            },
+                        },
+                        {
+                          icon: 'symbol' as EditorIconName,
+                          label: t('insert.dateTime'),
+                          onClick: () => {
+                            insertText(new Date().toLocaleDateString(ctx.locale), true);
+                            close();
                           },
-                          {
-                            icon: 'commentAdd' as EditorIconName,
-                            label: t('insert.comment'),
-                            onClick: () => openPanel('comentarios'),
+                        },
+                        {
+                          icon: 'bookmark' as EditorIconName,
+                          label: t('bookmark.title'),
+                          onClick: () => setTool('marcadores'),
+                        },
+                        {
+                          icon: 'symbol' as EditorIconName,
+                          label: t('insert.symbol'),
+                          onClick: () => setTool('simbolos'),
+                        },
+                        {
+                          icon: 'tableText' as EditorIconName,
+                          label: t('table.fromText'),
+                          onClick: () => setTool('textoATabla'),
+                        },
+                        {
+                          icon: 'pageNumber' as EditorIconName,
+                          label: t('pagenum.format'),
+                          onClick: () => setTool('numero'),
+                        },
+                        ...(['figura', 'tabla'] as const).map((tipo) => ({
+                          icon: 'toc' as EditorIconName,
+                          label: t(tipo === 'figura' ? 'ref.figureIndex' : 'ref.tableIndex'),
+                          onClick: () => {
+                            ctx.exec('insertCaptionIndex', tipo);
+                            close();
                           },
-                          {
-                            icon: 'toc' as EditorIconName,
-                            label: t('ref.toc'),
-                            onClick: () => {
-                              ctx.exec('insertToc');
-                              close();
-                            },
-                          },
-                          {
-                            icon: 'symbol' as EditorIconName,
-                            label: t('insert.dateTime'),
-                            onClick: () => {
-                              insertText(new Date().toLocaleDateString(ctx.locale), true);
-                              close();
-                            },
-                          },
-                        ] as const
-                      ).map((item) => (
-                        <button
-                          key={item.label}
-                          type="button"
-                          disabled={ro}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={item.onClick}
-                          class={TILE_BTN}
-                        >
-                          <EditorIcon name={item.icon} />
-                          <span class="truncate">{item.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                        })),
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        disabled={ro}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={item.onClick}
+                        class={TILE_BTN}
+                      >
+                        <EditorIcon name={item.icon} />
+                        <span class="truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </>
               )}
 
@@ -1648,7 +1754,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
           )}
 
           {/* ==================== MÁS OPCIONES (⋯) ==================== */}
-          {sheet === 'more' && (
+          {!tool && sheet === 'more' && (
             <>
               {/* Estado + Zoom */}
               <div class="border-border bg-bg-subtle flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
@@ -1714,6 +1820,13 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     disabled={ro}
                     onToggle={() => ctx.setUi({ track: !ctx.ui.track })}
                   />
+                  <ToggleRow
+                    label={t('view.focusMode')}
+                    checked={Boolean(ctx.ui.concentracion)}
+                    onToggle={() =>
+                      ctx.setUi({ concentracion: !ctx.ui.concentracion, mobileSheet: null })
+                    }
+                  />
                 </div>
               )}
 
@@ -1727,10 +1840,32 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         close();
                         dispatchSlidesCommand('presentar');
                       }}
-                      class={TILE_BTN}
+                      class={`${TILE_BTN} col-span-2 min-w-0`}
                     >
                       <EditorIcon name="present" />
-                      <span class="truncate">{t('slides.present')}</span>
+                      <span class="truncate">{t('slides.present.fromHere')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close();
+                        dispatchSlidesCommand('presentar', 'inicio');
+                      }}
+                      class={`${TILE_BTN} col-span-2 min-w-0`}
+                    >
+                      <EditorIcon name="presentStart" />
+                      <span class="truncate">{t('slides.present.fromStart')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        close();
+                        dispatchSlidesCommand('presentar', 'ensayo');
+                      }}
+                      class={TILE_BTN}
+                    >
+                      <EditorIcon name="timer" />
+                      <span class="truncate">{t('slides.rehearse')}</span>
                     </button>
                     <button
                       type="button"
@@ -1747,6 +1882,8 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   </div>
                 </div>
               )}
+
+              {isSheet && Hoja && <Hoja parte="vista" ctx={ctx} close={close} />}
 
               {/* Paneles laterales (Buscar, Esquema, Comentarios, Revisión, IA, Ajustes) */}
               <div>
@@ -1768,6 +1905,16 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     <EditorIcon name="trackChanges" />
                     <span class="truncate">{t('rail.review.title')}</span>
                   </button>
+                  {isDoc && (
+                    <button
+                      type="button"
+                      onClick={() => openPanel('accesibilidad')}
+                      class={TILE_BTN}
+                    >
+                      <EditorIcon name="accessibility" />
+                      <span class="truncate">{t('accessibility.title')}</span>
+                    </button>
+                  )}
                   {ctx.aiEnabled && (
                     <button type="button" onClick={() => openPanel('ia')} class={TILE_BTN}>
                       <EditorIcon name="sparkles" />
@@ -1846,6 +1993,20 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       <EditorIcon name="copy" />
                       <span class="truncate">{t('copy.action')}</span>
                     </button>
+                  )}
+                  {isDoc && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => ctx.setUi({ mobileSheet: null, recuento: true })}
+                        class={TILE_BTN}
+                      >
+                        <EditorIcon name="book" />
+                        <span class="truncate">{t('wordcount.title')}</span>
+                      </button>
+                      {mosaico('autocorrect', 'autocorrect.title', 'autocorreccion')}
+                      {mosaico('citation', 'bib.style', 'citas')}
+                    </>
                   )}
                 </div>
               </div>

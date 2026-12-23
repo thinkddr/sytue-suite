@@ -37,7 +37,9 @@ export type SheetCommand =
   | 'numfmt' // value: NumFmtId
   | 'decimals' // value: '+1' | '-1'
   | 'style' // value: JSON.stringify(Partial<CellStyle>) — parche sobre el rango (null = quitar prop)
-  | 'border' // value: 'all' | 'outer' | 'bottom' | 'none'
+  | 'border' // value: 'all' | 'outer' | 'bottom' | 'none', o JSON de OrdenBorde (formatoHoja.ts) — un lado, con su color y su trazo, sobre lo que haya
+  | 'cellstyle' // value: EstiloCelda (formatoHoja.ts) — 'good', 'bad', 'title'…; 'normal' lo quita
+  | 'formatPainter' // se lleva el formato de la selección y lo pinta en lo siguiente que se elija; otra vez, lo suelta
   | 'clearstyle' // quita todo el formato visual del rango
   | 'condadd' // value: JSON.stringify(CondRule)
   | 'conddel' // value: índice de la regla
@@ -47,9 +49,11 @@ export type SheetCommand =
   | 'merge' // value: 'center' (o ausente) combina y centra; 'merge' combina; 'unmerge' separa; 'content' une el texto en la primera celda (la combinación de contenido de antes)
   | 'copy' // portapapeles: value 'cut' corta (mover); ausente = copiar
   | 'paste' // value 'values' = pegado especial (solo valores)
+  | 'pastespecial' // value: JSON de OrdenPegado (pegado.ts); sin él, abre el cuadro
   /* --- Fase Datos --- */
   | 'freeze' // value: 'cols,rows' ('0,0' descongela)
   | 'sort' // value: 'asc' | 'desc' (por la columna del ancla, con engine.getValue)
+  | 'sortmulti' // value: JSON de OrdenFilas (ordenar.ts); sin él, abre el cuadro
   | 'autofilter' // conmuta el autofiltro sobre el rango/tabla del ancla
   | 'filterset' // value: JSON.stringify({ col, value, hidden }) — excluye/incluye un valor
   | 'filtercond' // value: JSON.stringify({ col, cond }) — condición de la columna (cond null la quita)
@@ -57,6 +61,8 @@ export type SheetCommand =
   | 'dedupe' // quita filas duplicadas del rango seleccionado
   | 'text2cols' // value: delimitador — reparte el texto de la columna en varias
   | 'cleantext' // value: 'trim' | 'sentence' | 'lower' | 'upper' | 'title' — el texto de los literales de la selección (textoCeldas.ts)
+  | 'series' // value: JSON de OrdenSerie (serie.ts); sin él, abre el cuadro
+  | 'checkbox' // pone casillas en la selección, o las quita si ya las tiene
   | 'autosum' // value: 'SUM' | 'AVERAGE' | 'COUNT' | 'MAX' | 'MIN' — la fórmula al pie de los números (autosuma.ts)
   | 'insrow' // value: 'above' | 'below'
   | 'inscol' // value: 'left' | 'right'
@@ -103,6 +109,18 @@ export type SheetCommand =
   | 'outline' // value: JSON { axis:'row'|'col', op:'group'|'ungroup'|'toggle'|'level'|'clear', start?, end?, level? }
   | 'subtotal' // value: JSON { range, groupCol, fn } — inserta subtotales por grupo + total general
   | 'hide' // value: JSON { axis:'row'|'col', op:'hide'|'show' } — oculta o muestra las de la selección
+  | 'hidesheet' // value: índice de la hoja (ausente = la activa); la última a la vista no se oculta
+  | 'showsheet' // value: índice de la hoja; sin él, abre el cuadro con las ocultas
+  | 'gridlines' // conmuta la cuadrícula de la hoja activa (del documento)
+  | 'headings' // conmuta los encabezados de fila y columna de la hoja activa (del documento)
+  /* --- Mirar la hoja: no cambia el documento --- */
+  | 'showformulas' // conmuta ver las fórmulas en vez de sus resultados (de cada persona)
+  | 'crosshair' // conmuta resaltar la fila y la columna de la celda activa (de cada persona)
+  | 'colstats' // abre las estadísticas de la columna activa
+  | 'gotospecial' // value: ClaseEspecial (especial.ts); sin él, abre el cuadro
+  | 'traceprec' // marca de qué celdas sale la fórmula de la celda activa
+  | 'tracedep' // marca qué fórmulas usan la celda activa
+  | 'traceclear' // quita esas marcas
   /* --- Nombres definidos (Administrador de nombres, sheets/nombres.ts) --- */
   | 'nameset' // value: JSON NameRequest — crea o edita (renombrar reescribe las fórmulas que lo usan)
   | 'namedel'; // value: JSON { name, sheet? } — borra el nombre de ese ámbito
@@ -209,6 +227,19 @@ export interface SheetRibbonState {
   names: readonly DefinedName[];
   sheetNames: readonly string[];
   activeSheet: string;
+  /** La brocha de «Copiar formato» está cargada. */
+  painter: boolean;
+  /** Vista de esta persona: fórmulas a la vista, y fila y columna resaltadas. */
+  showFormulas: boolean;
+  crosshair: boolean;
+  /** La hoja activa enseña su cuadrícula y sus encabezados (del documento). */
+  gridlines: boolean;
+  headings: boolean;
+  /** Las hojas ocultas del libro, y si la activa se puede ocultar (queda otra a la vista). */
+  hiddenSheets: readonly { index: number; name: string }[];
+  canHideSheet: boolean;
+  /** Hay marcas de rastreo pintadas. */
+  tracing: boolean;
 }
 
 /** Sonda de Buscar objetivo: función objetivo lista para el solver + valor actual. */

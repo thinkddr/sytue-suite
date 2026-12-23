@@ -6,6 +6,7 @@ package pqvault
 import (
 	"bytes"
 	"context"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -21,9 +22,11 @@ import (
 // Cada operación de un repositorio privado recorre el historial ENTERO de su bóveda
 // (storage.LoadAtomicCatalog). La bóveda lo pedía al servidor página a página y abría
 // cada registro en cada recorrido. En `services/drive` los registros de una bóveda no
-// cambian nunca y solo se añaden, en serie y con `seq` creciente, y el historial se
-// pagina de más nuevo a más viejo con ese `seq` como cursor: lo ya visto vale para
-// siempre, y basta pedir la cabeza para saber qué hay de nuevo.
+// cambian nunca y se añaden en serie y con `seq` creciente, y el historial se pagina de
+// más nuevo a más viejo con ese `seq` como cursor: basta pedir la cabeza para saber qué
+// hay de nuevo. Lo único que se quita es el contenido de lo eliminado del todo
+// (borrar.go), nunca un índice, así que el catálogo ya visto vale para siempre; si lo que
+// se quitó era la cima del tramo, no se enlaza y se vuelve a leer entero.
 //
 // SE GUARDAN LOS ÍNDICES Y, CON TOPE, LO PEQUEÑO. El catálogo es lo único que recorre
 // el historial, y de cada página se queda con los registros de índice y tira el resto
@@ -221,6 +224,42 @@ func (e *espejo) vaciar() {
 	defer e.mu.Unlock()
 	e.olvidar()
 	e.vaciarSueltos()
+}
+
+// quitar olvida unos registros que ya no están en el servidor: el tramo no los recorre y
+// no se vuelven a servir de memoria.
+func (e *espejo) quitar(ids map[string]bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.tramo = slices.DeleteFunc(e.tramo, func(entrada entradaEspejo) bool { return ids[entrada.id] })
+	for id := range ids {
+		if r, ok := e.contenidos[id]; ok {
+			e.bytesContenidos -= len(r.Payload)
+			clear(r.Payload)
+			delete(e.contenidos, id)
+		}
+		if r, ok := e.sueltos[id]; ok {
+			e.bytesSueltos -= len(r.Payload)
+			clear(r.Payload)
+			delete(e.sueltos, id)
+		}
+	}
+}
+
+// ausentes son, de ids, los registros que se sabe que ya no están en la bóveda: el
+// historial se recorrió entero y no los tiene. Sin haberlo recorrido entero no se sabe de
+// ninguno. Al revés no vale: uno que sí está en el tramo pudo borrarlo otro dispositivo.
+func (e *espejo) ausentes(ids map[string]bool) map[string]bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.completo || len(ids) == 0 {
+		return nil
+	}
+	faltan := maps.Clone(ids)
+	for _, entrada := range e.tramo {
+		delete(faltan, entrada.id)
+	}
+	return faltan
 }
 
 // paginaDelServidor pide una página y la comprueba: de esta bóveda y de más nuevo a más

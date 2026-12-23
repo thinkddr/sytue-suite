@@ -102,6 +102,13 @@ spec:
             # se pasan a Calendar, con el mismo secreto interno que el Hub.
             - name: CALENDAR_INTERNAL_URL
               value: {{ .Values.config.calendarInternalUrl | default (printf "http://%s-calendar" .Release.Name) | quote }}
+            # La copia antigua del correo que ya está en la bóveda se retira del servidor
+            # (ADR 0097). Antes de cada lote se pregunta a Drive por esa bóveda, con el
+            # mismo secreto interno; sin dirección, o con el margen a 0, no se retira nada.
+            - name: DRIVE_INTERNAL_URL
+              value: {{ .Values.config.driveInternalUrl | default (printf "http://%s-drive" .Release.Name) | quote }}
+            - name: MAIL_SOURCE_RETIREMENT_GRACE
+              value: {{ .Values.config.sourceRetirementGrace | quote }}
             - name: HUB_INTERNAL_SECRET
               valueFrom:
                 secretKeyRef:

@@ -21,6 +21,8 @@ interface ImportMetaEnv {
   readonly SYTUE_NOTES_API_URL?: string;
   readonly PUBLIC_SYTUE_NOTES_BASE_URL?: string;
   readonly SYTUE_CALENDAR_BASE_URL?: string;
+  // Sytue Contacts: a quién invitar (GET /api/contacts, solo lectura).
+  readonly SYTUE_CONTACTS_BASE_URL?: string;
   readonly SYTUE_HUB_BASE_URL?: string;
 }
 

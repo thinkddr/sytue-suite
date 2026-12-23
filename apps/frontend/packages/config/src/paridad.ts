@@ -279,7 +279,38 @@ export interface FuncionParidad {
 // la app de Fyne deja fuera a propósito Drive, «Trae tus datos» y «Clientes de correo»,
 // que la web sigue ofreciendo y que con la bóveda no funcionan (el porqué, en `nuevoBuzon`
 // de `apps/fyne/cmd/mail/private.go`). No es código por portar: falta su versión privada.
-export const TOPE_DEUDA = { escritorio: 82, movil: 107 } as const;
+// 2026-12-21: +2 en las dos por «contacts-ficha-ampliada» y «contacts-libreta-ampliada»
+// (veinte funciones de Contacts): web y Fyne a la vez, con sus tests y sus capturas del
+// driver; falta la ventana real.
+// 2026-12-22: +3 en las dos por «calendar-evento-ampliado», «calendar-vista-ampliada» y
+// «calendar-gestion-ampliada» (veinte funciones de Calendar), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «bases-vistas-ampliadas», «bases-edicion-en-lote» y
+// «bases-tablas-y-lista» (veinte funciones de Bases), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «notes-texto-ampliado», «notes-nota-ampliada» y
+// «notes-cuaderno-ampliado» (veinte funciones de Notepads), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «mail-boveda-ampliada», «mail-lector-ampliado» y
+// «mail-bandeja-y-redactor-ampliados» (veinte funciones de Mail), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «rooms-mensajes-ampliados», «rooms-canales-ampliados» y
+// «rooms-voz-y-llamada» (veinte funciones de Rooms), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «drive-subida-y-lotes», «drive-visores-y-texto» y
+// «drive-orden-y-espacio» (veinte funciones de Drive), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «photos-galeria-y-albumes-ampliados», «photos-edicion-y-visor-ampliados» y
+// «photos-cifradas-ampliadas» (veinte funciones de Photos), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «cast-reproductor-ampliado», «cast-biblioteca-ampliada» y
+// «cast-crear-ampliado» (veinte funciones de Cast), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «docus-formato-ampliado», «docus-estructura-y-referencias» y
+// «docus-escritura-y-revision» (veinte funciones de Docus), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «erp-listas-y-ficha-ampliadas», «erp-cartera-y-libro-ampliados» y
+// «erp-tpv-ampliado» (veinte funciones de ERP), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «portal-portada-ampliada», «portal-busqueda-y-ordenes» y
+// «portal-avisos-y-estado» (veinte funciones del portal), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «calcus-formato-ampliado», «calcus-datos-ampliados» y
+// «calcus-revisar-el-libro» (veinte funciones de Calcus), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «diapos-objetos-ampliados», «diapos-contenido-ampliado» y
+// «diapos-presentar-ampliado» (veinte funciones de Diapos), en las mismas condiciones.
+// 2026-12-22: +3 en las dos por «certipdf-leer-comodo», «certipdf-recomponer-paginas» y
+// «certipdf-anotar-y-sacar» (veinte funciones de CertiPDF), en las mismas condiciones.
+export const TOPE_DEUDA = { escritorio: 126, movil: 151 } as const;
 
 /**
  * DÓNDE SE CIERRA LA DEUDA. Una sola sección y no tres cadenas: las tres que
@@ -599,6 +630,42 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     deuda: DEUDA_AMBAS,
   },
   {
+    id: 'portal-portada-ampliada',
+    nombre:
+      'Unirse a la reunión, cuenta atrás, mañana y esta semana, últimos correos sin leer, relojes de otras zonas, almacenamiento usado, ordenar y ocultar apps, avisos sin leer en cada app, y fijar o quitar en Reciente',
+    producto: 'suite',
+    web: true,
+    // 2026-12-22: lo personal se guarda en cada dispositivo, por persona y organización, con
+    // los mismos casos (`apps/hub/testdata/portada.json`). Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'portal-busqueda-y-ordenes',
+    nombre:
+      'Filtros de búsqueda por app y fecha, búsquedas recientes, copiar enlace, buscar y acotar en Actividad, órdenes del portal en ⌘K, crear contacto, nota o canal, y calculadora en la búsqueda',
+    producto: 'suite',
+    web: true,
+    // 2026-12-22: la calculadora lee los mismos casos en web y Go
+    // (`nucleo/buscar/testdata/calculos.json`). Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'portal-avisos-y-estado',
+    nombre:
+      'Buscar en los avisos, agrupar los repetidos, marcar varios a la vez y mensaje de estado con caducidad en el menú de cuenta',
+    producto: 'suite',
+    web: true,
+    // 2026-12-22: la caducidad del estado la aplica el cliente. Sin ventana real ni
+    // teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
     id: 'erp-dashboard-resumen',
     nombre: 'Dashboard con las cifras reales del backend (resumen)',
     producto: 'erp',
@@ -685,6 +752,44 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // incierto guardado antes de enviarlo en el almacén sin conexión de la suite, a nombre
     // de la cuenta, que vuelve al abrir la app con la misma operación (`tpv_pendiente.go`;
     // el `erp-tpv`/`cobro` de la web). Falta verlo en una ventana real.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'erp-listas-y-ficha-ampliadas',
+    nombre:
+      'Filtrar por un campo, vistas guardadas, elegir columnas, tablero por etapas, calendario, anterior y siguiente, registros relacionados, aviso de contacto duplicado y tarea suelta',
+    producto: 'erp',
+    web: true,
+    // 2026-12-22: mismos casos en las dos (`apps/fyne/apps/erp/testdata/*.json`); las vistas
+    // y las columnas son de cada dispositivo. `syerp` se despliega antes que la web y las
+    // apps. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'erp-cartera-y-libro-ampliados',
+    nombre:
+      'Rectificativa en borrador, recordatorio de pago en lote, facturas de cada tramo, previsión de cobros y pagos, resultados y balance por grupos, fechas propias y CSV del diario, el mayor y el sumas y saldos',
+    producto: 'erp',
+    web: true,
+    // 2026-12-22: previsión, resultados y balance son informativos. En Fyne, los tramos son
+    // solo los de cobro. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'erp-tpv-ampliado',
+    nombre:
+      'Leer códigos de barras, importe exacto y billetes rápidos, aparcar y recuperar ventas y cierre de caja con arqueo',
+    producto: 'erp',
+    web: true,
+    // 2026-12-22: lo aparcado es de cada persona, organización y caja, en el dispositivo; el
+    // arqueo queda en el historial de la sesión. Sin ventana real, teléfono ni lector
+    // físico.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -791,6 +896,45 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // Xvfb, producción; artefacto `ventana-real-8`): en «Álbumes» salen «Organizar en
     // álbumes» y «Organizar con IA» con su explicación. Falta pulsarlo en ventana real:
     // la tirada es de solo lectura y pedir la propuesta llama a la IA, que se cobra.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'photos-galeria-y-albumes-ampliados',
+    nombre:
+      'Ir a un mes o a una fecha, tamaño de las miniaturas, agrupar por día, mes o año, seleccionar todo, invertir y peso total, selección dentro de un álbum, añadir fotos desde el álbum y comparar dos fotos',
+    producto: 'photos',
+    web: true,
+    // 2026-12-22: mismos casos en las dos (`apps/fyne/apps/photos/testdata/*.json`); en
+    // Fyne, tests del driver y capturas en claro y oscuro a 1280 y a 390. Sin ventana real
+    // ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'photos-edicion-y-visor-ampliados',
+    nombre:
+      'Rehacer, filtros de un toque, enderezar, copiar y pegar ajustes, girar varias, editar etiquetas, copiar la imagen, descargar en tamaño reducido y pase configurable',
+    producto: 'photos',
+    web: true,
+    // 2026-12-22: enderezar es un paso nuevo de la receta: syphotos se despliega antes que
+    // la web y las apps. Copiar la imagen no está en el teléfono, donde el portapapeles solo
+    // lleva texto. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'photos-cifradas-ampliadas',
+    nombre:
+      'Selección múltiple de fotos cifradas, mandarlas a la papelera, renombrar y borrar álbumes cifrados y el visor cifrado completo',
+    producto: 'photos',
+    web: true,
+    // 2026-12-22: la papelera es la de Drive, y al restaurar vuelven con su favorita y sus
+    // álbumes. En lote, la web descarga los originales y Fyne exporta JPEG. Sin ventana real
+    // ni teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1024,9 +1168,50 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // vigila el lector, no esto. El estado NO cambia: sigue fuera «Clientes de correo»,
     // porque un cliente IMAP lee el buzón del servidor y no puede abrir lo cifrado sin un
     // puente local que abra la bóveda. Por eso TOPE_DEUDA no se toca.
+    // 2026-12-22: el servidor rechaza IMAP y SMTP con el correo en la bóveda, y el portal,
+    // «Conecta tus dispositivos» del Hub nativo (`apps/fyne/apps/hub/clientes_externos.go`),
+    // Mi cuenta (`vault.mailClientsUnavailable`) y el perfil de Apple ya no los dan. El
+    // estado NO cambia: falta el puente local.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: 'escritorio y móvil — docs/roadmap.md § Mail, bóveda y cifrado',
+  },
+  {
+    id: 'mail-boveda-ampliada',
+    nombre:
+      'Con el correo en la bóveda: operadores de búsqueda, reglas al llegar y sobre lo que ya se tiene, editar una regla y darse de baja de una lista',
+    producto: 'mail',
+    web: true,
+    // 2026-12-22: las aplica el dispositivo (`apps/nucleo/mail/reglas.go`), el mismo código
+    // en las dos. En Fyne, tests del driver y capturas en claro y oscuro a 1280 y a 390. Sin
+    // dos dispositivos reales, ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'mail-lector-ampliado',
+    nombre:
+      'Adjuntos en un ZIP y vistos sin bajarlos, aviso de enlace engañoso, contador de rastreadores, copiar el código de verificación, reenviar como adjunto, usar como correo nuevo y ver cabeceras y original',
+    producto: 'mail',
+    web: true,
+    // 2026-12-22: mismos casos en las dos (`apps/fyne/apps/mail/testdata/*.json`). Citar
+    // solo lo seleccionado es de la web: en Fyne el cuerpo no se puede seleccionar. Sin
+    // ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'mail-bandeja-y-redactor-ampliados',
+    nombre:
+      'Fijar conversaciones, aviso de lo enviado sin respuesta, búsquedas recientes y guardadas, lista compacta, no leídos en el título, varias firmas, aviso de destinatarios de fuera y minimizar el redactor',
+    producto: 'mail',
+    web: true,
+    // 2026-12-22: lo que se recuerda es de cada dispositivo. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
   },
 
   // --- Drive ---------------------------------------------------------------
@@ -1081,6 +1266,8 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
   // elemento por su id con el mismo `enTandas`/`EnTandas`. Código de Fyne y tests del
   // driver hechos; falta verla en una ventana real. 2026-11-06: el «Deshacer» recarga
   // lo que se ve al pulsarlo —otra carpeta, o la Papelera— y no lo de cuando se tiró.
+  // 2026-12-22: con la bóveda, las dos eliminan de verdad (ADR 0097): vaciar es una sola
+  // operación (`api.Drive.BatchPurge`) y no hay cuenta atrás, que lo cifrado no caduca solo.
   {
     id: 'drive-papelera-lote',
     nombre: 'Papelera en lote: deshacer el envío de una selección y vaciarla',
@@ -1177,6 +1364,32 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // el teléfono—, y deja el botón primario del menú lateral. Guardianes:
     // `boton-flotante.test.ts` y `apps/fyne/ui/botonflotante_test.go`.
     // Sin ventana real aún.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+
+  {
+    id: 'contacts-ficha-ampliada',
+    nombre:
+      'Duplicar un contacto, copiar su ficha y su enlace, enviar un SMS, nota rápida con fecha, compañeros de la misma organización, relaciones que abren su ficha y crear una etiqueta al ponerla',
+    producto: 'contacts',
+    web: true,
+    // 2026-12-21: la ficha dice además qué años cumple y cuánto falta. Mismos casos en
+    // `ficha-ampliada.test.ts` y `contactos/entorno_test.go`; en Fyne, con sus tests del
+    // driver y sus capturas en claro y oscuro a 1280 y a 390. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'contacts-libreta-ampliada',
+    nombre:
+      'Operadores en el buscador, fichas incompletas, agrupar por organización, vistos recientemente, aviso de «ya existe», descartar duplicados, papelera entera, cumpleaños al calendario, y teléfonos y reunión de la selección',
+    producto: 'contacts',
+    web: true,
+    // 2026-12-21: los operadores pasan los mismos casos en las dos
+    // (`contactos/testdata/consulta.json`). Sin ventana real ni teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1314,6 +1527,44 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: `escritorio, y en móvil el calendario del sistema (EventKit) — ${ROADMAP_NATIVAS}`,
+  },
+  {
+    id: 'calendar-evento-ampliado',
+    nombre:
+      'Enlaces pulsables, pegar varios invitados y sugerirlos desde Contactos, repetir cada N y por posición en el mes, duración rápida, plantillas, creación rápida, duplicar a otro día y color desde la vista rápida',
+    producto: 'calendar',
+    web: true,
+    // 2026-12-22: los mismos casos en las dos (`calendario/testdata/comunes.json`). Nada de
+    // esto escribe a nadie por su cuenta. En Fyne, con sus tests del driver y sus capturas en
+    // claro y oscuro a 1280 y a 390. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'calendar-vista-ampliada',
+    nombre:
+      'Formato 12/24 h, primer día de la semana, segunda zona horaria, vista de 2 a 6 días y puntos de eventos en el mini-mes',
+    producto: 'calendar',
+    web: true,
+    // 2026-12-22: son preferencias de cada dispositivo, con el mismo JSON en las dos
+    // (`lib/preferencias.ts` y `calendario/ajustes.go`). Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'calendar-gestion-ampliada',
+    nombre:
+      'Conjuntos de calendarios, calendario por defecto, importar un .ics, unirse desde el recordatorio e imprimir o guardar en PDF',
+    producto: 'calendar',
+    web: true,
+    // 2026-12-22: importar quita invitados, organizador y avisos por correo, y repetirlo no
+    // duplica. La web imprime con el navegador; Fyne compone un PDF y se lo da al sistema.
+    // Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
   },
 
   // --- Notepads ------------------------------------------------------------
@@ -1697,6 +1948,43 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
   },
+  {
+    id: 'notes-texto-ampliado',
+    nombre:
+      'Marcar casillas sin abrir el editor, ordenar una tabla, su fila de totales, pegar y copiar CSV, ordenar una lista, MAYÚSCULAS y minúsculas, tamaño, pie y texto alternativo de una imagen, verla a pantalla completa, y el índice con el progreso de lectura y copiar código',
+    producto: 'notes',
+    web: true,
+    // 2026-12-22: mismos casos en las dos (`apps/fyne/apps/notes/testdata/*.json`); en Fyne,
+    // tests del driver y capturas en claro y oscuro a 1280 y a 390. Sin ventana real ni
+    // teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'notes-nota-ampliada',
+    nombre:
+      'Copiar como Markdown, proteger una nota, plantillas propias, llevar la selección a una nota nueva dejando su enlace y enlazar las menciones sin enlazar',
+    producto: 'notes',
+    web: true,
+    // 2026-12-22: la protección y la plantilla van en `data`; las menciones se buscan en el
+    // cliente, que el contenido puede estar cifrado. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'notes-cuaderno-ampliado',
+    nombre:
+      'Selección múltiple, duplicar un cuaderno, tablero por etiqueta, página «Recordatorios», tarea nueva desde «Tareas», recientes en «Ir a» y atrás/adelante',
+    producto: 'notes',
+    web: true,
+    // 2026-12-22: de un cuaderno cifrado se copia el criptograma. Sin ventana real ni
+    // teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
   // --- Rooms ---------------------------------------------------------------
   {
     id: 'rooms-conexiones-oauth',
@@ -1760,6 +2048,45 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // del navegador y filtro local legado siguen separados y nunca se importan
     // automáticamente. Pruebas remotas de contrato/identidad/carreras, sin dar por
     // verificado un SO o dispositivo: ambos estados de esta fila se conservan.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'rooms-mensajes-ampliados',
+    nombre:
+      'Citar en el canal, recordatorios, seleccionar varios mensajes, deshacer el borrado, plegar los largos, respuestas guardadas, #canal con enlace, emojis recientes y enviar con Ctrl/Cmd+Intro',
+    producto: 'rooms',
+    web: true,
+    // 2026-12-22: los mismos casos en las dos (`rooms/testdata/compartido.json`). Ningún
+    // formato nuevo de mensaje. Los recordatorios guardan canal, mensaje y hora, nunca el
+    // texto. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'rooms-canales-ampliados',
+    nombre:
+      'Solo canales sin leer, vista «Menciones», ir a una fecha, zoom en el visor, guardar en Drive un adjunto cifrado y ocultar el contenido en los avisos',
+    producto: 'rooms',
+    web: true,
+    // 2026-12-22: «Menciones» mira la última página de cada canal, descifrada aquí; al
+    // servicio no se le pregunta nada. En Fyne los avisos ya llegan sin contenido y no hay
+    // interruptor. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'rooms-voz-y-llamada',
+    nombre:
+      'Mensajes de voz, atajos de la llamada, pulsar para hablar, aviso de micrófono silenciado y duración de la llamada',
+    producto: 'rooms',
+    web: true,
+    // 2026-12-22: la voz es un adjunto WAV normal. El nivel del micrófono se mide en el
+    // dispositivo y el aviso se puede apagar. Pulsar para hablar es de escritorio. Sin
+    // llamada, micrófono ni teléfono reales.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1925,6 +2252,45 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     deuda: DEUDA_AMBAS,
   },
   {
+    id: 'calcus-formato-ampliado',
+    nombre:
+      'Copiar formato, estilos de celda, bordes por lado con color y trazo, rotación, sangría y reducir hasta ajustar, formato condicional por la media y por fechas, y ocultar la cuadrícula y los encabezados',
+    producto: 'sheets',
+    web: true,
+    // 2026-12-22: una app nativa sin actualizar abre en solo lectura un libro con cualquiera
+    // de los campos nuevos (la marca `forma`, `sheets/forma.ts`). Mismos casos en las dos
+    // (`packages/office/test/vectores/calcus-funciones.json`). Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'calcus-datos-ampliados',
+    nombre:
+      'Pegado especial, ordenar por varias columnas, rellenar series, estadísticas de columna, casillas de verificación, listas desde un rango o un nombre, mensaje de entrada y línea de tendencia',
+    producto: 'sheets',
+    web: true,
+    // 2026-12-22: una app nativa sin actualizar abre en solo lectura un libro con cualquiera
+    // de los campos nuevos (la marca `forma`, `sheets/forma.ts`). Mismos casos en las dos
+    // (`packages/office/test/vectores/calcus-funciones.json`). Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'calcus-revisar-el-libro',
+    nombre:
+      'Mostrar fórmulas, resaltar la fila y la columna activas, buscar en todo el libro, ir a especial, rastrear precedentes y dependientes, y ocultar y mostrar hojas',
+    producto: 'sheets',
+    web: true,
+    // 2026-12-22: una app nativa sin actualizar abre en solo lectura un libro con cualquiera
+    // de los campos nuevos (la marca `forma`, `sheets/forma.ts`). Mismos casos en las dos
+    // (`packages/office/test/vectores/calcus-funciones.json`). Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
     id: 'diapos-editar',
     nombre: 'Presentaciones: lista, crear, editar diapositivas y reordenar',
     producto: 'slides',
@@ -1972,6 +2338,41 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     deuda: DEUDA_MOVIL,
   },
   {
+    id: 'diapos-objetos-ampliados',
+    nombre:
+      'Copiar formato, igualar tamaño, voltear, grosor y tipo de trazo, alineación vertical y margen interior, opacidad y sombra, reemplazar y recortar imagen, e imagen de fondo de la diapositiva',
+    producto: 'slides',
+    web: true,
+    // 2026-12-22: mismos vectores en web y Go (`test/vectores/diapos-funciones.json`).
+    // Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'diapos-contenido-ampliado',
+    nombre:
+      'Deshacer y rehacer toda la presentación, buscar y reemplazar también en las notas, superíndice, subíndice, justificado y sangría, herramientas de tabla, y gráficos de área, barras horizontales y anillo con título, leyenda, etiquetas y colores',
+    producto: 'slides',
+    web: true,
+    // 2026-12-22: con dos personas, la web deshace solo lo propio; en Fyne lo ajeno no entra
+    // con la presentación abierta. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'diapos-presentar-ampliado',
+    nombre:
+      'Presentar desde el principio, cuadrícula de diapositivas (G), lápiz con borrado (D y E), enlace web en un objeto, duración y retardo de animaciones y transiciones, y ensayar intervalos',
+    producto: 'slides',
+    web: true,
+    // 2026-12-22: el enlace solo admite https, http y mailto. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
     id: 'docs-plantillas-galeria',
     nombre:
       'Galería de plantillas en «Crear nuevo»: las de la organización con versión y el tema del documento nuevo',
@@ -2006,6 +2407,47 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     escritorio: 'si',
     movil: 'planificado',
     deuda: DEUDA_MOVIL,
+  },
+  {
+    id: 'docus-formato-ampliado',
+    nombre:
+      'Versalitas, mayúsculas y espaciado entre letras, bordes y sombreado de párrafo, estilos de lista con su comienzo, títulos 4 a 6, Título y Subtítulo, papel y márgenes a medida, y formato y comienzo del número de página',
+    producto: 'docs',
+    web: true,
+    // 2026-12-22: una app nativa sin actualizar abre en solo lectura un documento con los
+    // estilos de lista nuevos. Mismos casos en las dos
+    // (`packages/office/test/vectores/docus-funciones.json`) y capturas del driver en claro
+    // y oscuro a 1280 y a 390. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'docus-estructura-y-referencias',
+    nombre:
+      'Editar y quitar enlaces, marcadores y enlaces a un punto o a un título, plegar y mover secciones desde el esquema, índices de ilustraciones y de tablas, ordenar una tabla, convertir texto en tabla y tabla en texto, y citas en MLA, Chicago, ISO 690 e IEEE',
+    producto: 'docs',
+    web: true,
+    // 2026-12-22: una app nativa sin actualizar abre en solo lectura un documento con
+    // marcadores. Mismos casos en las dos (`packages/office/test/vectores/docus-
+    // funciones.json`) y capturas del driver en claro y oscuro a 1280 y a 390. Sin ventana
+    // real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'docus-escritura-y-revision',
+    nombre:
+      'Autocorrección al escribir, objetivo de palabras, índice de legibilidad, buscar y reemplazar con expresiones regulares, selector de caracteres con búsqueda, modo concentración y comprobador de accesibilidad',
+    producto: 'docs',
+    web: true,
+    // 2026-12-22: el objetivo y la autocorrección son de cada dispositivo. Mismos casos en
+    // las dos (`packages/office/test/vectores/docus-funciones.json`) y capturas del driver
+    // en claro y oscuro a 1280 y a 390. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
   },
   {
     id: 'certipdf-abrir',
@@ -2071,6 +2513,41 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
   },
+  {
+    id: 'certipdf-leer-comodo',
+    nombre:
+      'Leer un PDF a gusto: resaltar lo buscado, volver a donde estabas, seguir donde se dejó, papel nocturno y sepia, girar la vista, desplazamiento automático, presentar y mandos de la voz',
+    producto: 'pdf',
+    web: true,
+    // 2026-12-22: lo que calculan las dos pasa los mismos casos (`testdata/visor.json`). Sin
+    // ventana real ni teléfono, y sin oír las voces de Windows y Linux.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'certipdf-recomponer-paginas',
+    nombre:
+      'Organizador visual de páginas, dividir en ficheros, intercalar, partir páginas dobles, varias por hoja y folleto, y recortar dibujando o sin márgenes blancos',
+    producto: 'pdf',
+    web: true,
+    // 2026-12-22: lo hace el motor (`apps/nucleo/pdf`), el mismo en el servidor, en la bóveda y
+    // en la nativa. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'certipdf-anotar-y-sacar',
+    nombre:
+      'Sellos propios, color, relleno y opacidad, opciones de numeración y marcas, deshacer el último cambio, imágenes del documento e imprimir solo unas páginas',
+    producto: 'pdf',
+    web: true,
+    // 2026-12-22: en el teléfono no hay impresión que pedir. Sin ventana real ni impresora.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
   // --- Sytue Cast (2026-09-27) ---------------------------------------------
   // La web entera llegó en la misma ola que el servicio; la app de Fyne va detrás
   // (apps/fyne/apps/cast) y el integrador sube cada entrada a 'si' al verla funcionar.
@@ -2116,8 +2593,9 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     nombre: 'Velocidad de reproducción de un vídeo bajo demanda (0,5× a 2×, con < y >)',
     producto: 'cast',
     web: true,
-    // Solo el vídeo bajo demanda: el directo no tiene a qué adelantarse. En Fyne falta el
-    // menú junto al de calidad y las teclas (CAST-04).
+    // Solo el vídeo bajo demanda: el directo no tiene a qué adelantarse. En Fyne, el menú
+    // está en `calidad_ver.go` y las teclas en `reproductor_mas.go`; falta verlo en una
+    // ventana real (CAST-04).
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -2134,8 +2612,8 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // 10 s, Inicio/Fin y 0–9; «Repetir» en el menú de la velocidad; ⌘/Ctrl+Intro
     // publica el comentario (`lib/marcas.ts`, `ConMarcas.tsx`). En Fyne
     // (`apps/cast/marcas.go`, mismos casos): los capítulos, «Empezar en…», las teclas
-    // (y K) y el comentario ya sale con Intro; faltan las marcas de los comentarios,
-    // «Repetir» y que un enlace con «?t=» abra en ese segundo.
+    // (y K), «Repetir», y un comentario con minuto lleva su «Ir a 1:23»; faltan pulsar la
+    // marca dentro del texto y que un enlace con «?t=» abra en ese segundo.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -2245,6 +2723,46 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     escritorio: 'si',
     movil: 'si',
   },
+  {
+    id: 'cast-reproductor-ampliado',
+    nombre:
+      'Recordar velocidad, volumen y calidad, capítulos en la barra, fotograma a fotograma, hoja de teclas, repetir un tramo, guardar o copiar un fotograma, subtítulos propios, modo cine y temporizador de apagado',
+    producto: 'cast',
+    web: true,
+    // 2026-12-22: mismos casos en las dos (`apps/fyne/apps/cast/testdata/*.json`) y capturas
+    // del driver en claro y oscuro a 1280 y a 390. En el teléfono nativo el fotograma se
+    // guarda, no se copia, y el modo cine es solo de escritorio. Sin ventana real ni
+    // teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'cast-biblioteca-ampliada',
+    nombre:
+      'Seguir viendo, ver después con el siguiente, notas privadas con minuto, ordenar y filtrar mis vídeos, varios a la vez, comentar en este momento, ordenar y buscar comentarios',
+    producto: 'cast',
+    web: true,
+    // 2026-12-22: listas y notas se quedan en el dispositivo, por persona. Sin ventana real
+    // ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'cast-crear-ampliado',
+    nombre:
+      'Editor de capítulos, opciones del código de inserción, elegir cámara y micrófono con medidor y grabar sin emitir con recorte',
+    producto: 'cast',
+    web: true,
+    // 2026-12-22: en Fyne se graba a 720p y 15 fotogramas y solo con el micrófono; la web
+    // añade el sonido de la pantalla. Lo grabado sin subir se recupera al volver a entrar
+    // solo en Fyne; la web pregunta antes de salir. Probado con aparatos falsos: falta con cámara,
+    // micrófono y pantalla de verdad, en una ventana real y en el teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
   // «Subir a Cast» desde Drive (decisión del dueño, 2026-09-28): una COPIA del vídeo
   // en Cast desde el menú de un fichero de Drive. La parte nativa (el Drive de Fyne
   // y el cliente de Cast en apps/nucleo) la hace quien porta Cast a Fyne; sube a
@@ -2257,6 +2775,43 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     escritorio: 'si',
     movil: 'planificado',
     deuda: DEUDA_MOVIL,
+  },
+  {
+    id: 'drive-subida-y-lotes',
+    nombre:
+      'Cancelar una subida, preguntar si el nombre ya existe, deshacer mover y renombrar, renombrar y destacar varios, carpeta con la selección, crear carpeta en «Mover a», y pegar para subir',
+    producto: 'drive',
+    web: true,
+    // 2026-12-22: mismos casos en las dos (`apps/fyne/apps/drive/testdata/mejoras.json`). En
+    // Fyne se pega solo texto: su portapapeles no da más. Capturas del driver en claro y
+    // oscuro a 1280 y a 390. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'drive-visores-y-texto',
+    nombre:
+      'Zoom, giro y pase de imágenes, Markdown con formato, CSV como tabla, ver y extraer un ZIP, crear y editar texto, y comparar versiones',
+    producto: 'drive',
+    web: true,
+    // 2026-12-22: el audio y el vídeo se reproducen dentro solo en la web; en Fyne abren el
+    // reproductor del sistema. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'drive-orden-y-espacio',
+    nombre:
+      'Filtrar la búsqueda, qué ocupa más, duplicados, tamaño de una carpeta, papelera con buscador y restaurar varios, carpetas fijadas y listado en CSV',
+    producto: 'drive',
+    web: true,
+    // 2026-12-22: todo se calcula en el dispositivo. Los duplicados no salen en Sytue
+    // Office: el disco no da la huella en el listado. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
   },
   // Sytue Bases: hasta ahora el registro no tenía filas suyas (la base entera entró como
   // pantalla, paridad-pantallas.test.ts). Gestionar un campo desde su cabecera es lo
@@ -2312,8 +2867,51 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     movil: 'planificado',
     deuda: DEUDA_MOVIL,
   },
+  {
+    id: 'bases-vistas-ampliadas',
+    nombre:
+      'Campos visibles y su orden, varios filtros y varios órdenes por vista, agrupar filas en grupos plegables, color de fila, ancho y cálculo de cada columna, sumar y plegar el tablero, y gráfico de la tabla',
+    producto: 'bases',
+    web: true,
+    // 2026-12-22: campos, filtros, orden y agrupación van en la vista y los ve todo el
+    // mundo; color, anchos, cálculos, sumas y plegados son de cada dispositivo. Mismos casos
+    // en las dos (`apps/bases/testdata/vistas.json` y `mejoras.json`). En Fyne el cálculo se
+    // elige en el menú ▾ de la columna. Con tests del driver y capturas. Sin ventana real ni
+    // teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'bases-edicion-en-lote',
+    nombre:
+      'Marcar varias filas para borrar, duplicar o poner un valor, rango de celdas con copiar y rellenar hacia abajo, deshacer y rehacer, abrir y crear registros enlazados, y copiar el enlace de un registro',
+    producto: 'bases',
+    web: true,
+    // 2026-12-22: un lote es una petición por fila; se puede parar y dice cuántas no
+    // salieron. Deshacer no pisa lo que otra persona cambió después; escribir en una
+    // celda que otra persona ha cambiado, tampoco: se pregunta (`Choques.tsx`, `choque.go`).
+    // Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'bases-tablas-y-lista',
+    nombre:
+      'Añadir un CSV a una tabla emparejando columnas, duplicar una tabla con o sin registros, plantillas de base, bases favoritas y su orden, y volver a la última tabla y vista',
+    producto: 'bases',
+    web: true,
+    // 2026-12-22: duplicar reasigna los ids que citan fórmulas y vistas; no es atómico, y si
+    // se queda a medias lo dice y deja ver la copia. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
   // Sytue Web (14 funciones: sitios, crear, editor, idiomas, publicar, vista previa,
   // versiones, dominio propio, tienda, pedidos, formularios, analítica, exportar e IA)
   // NO figura aquí: es solo web por ahora (dueño, 2026-10-02) y lo que las
   // nativas no llevan por decisión no es deuda. Sus pantallas están en SOLO_WEB de paridad-pantallas.test.ts.
+  // «Mi cuenta», Sytue Admin y Sytue Cloud (veinte funciones cada una, 2026-12-22) tampoco:
+  // son solo web por decisión del dueño (2026-09-22) y las nativas abren el navegador.
 ];

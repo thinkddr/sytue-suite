@@ -81,7 +81,7 @@ async function esperar(condicion: () => boolean): Promise<void> {
   for (let i = 0; i < 40; i++) {
     if (condicion()) return;
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 1));
     });
   }
   expect(condicion()).toBe(true);

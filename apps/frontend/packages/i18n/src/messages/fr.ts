@@ -10,15 +10,15 @@ export const fr: Catalog = {
   'matrix.reset': 'Je n’ai pas d’autre appareil',
   'matrix.resetAction': 'Réinitialiser le chiffrement',
   'matrix.resetBody':
-    'Le chiffrement de ton compte sera réinitialisé. Les anciens messages chiffrés ne resteront lisibles que sur les appareils qui les ont déjà, et tu devras vérifier à nouveau tes autres appareils et tes contacts.',
+    'Le chiffrement de votre compte sera réinitialisé. Les anciens messages chiffrés ne resteront lisibles que sur les appareils qui les ont déjà, et vous devrez vérifier à nouveau vos autres appareils et vos contacts.',
   'matrix.resetUnderstood': 'Je comprends que je peux perdre l’accès aux anciens messages chiffrés',
   'matrix.unknownKey':
-    'Ce compte a été chiffré avant que Sytue ne protège sa clé avec ta connexion. Vérifie cet appareil depuis un autre sur lequel tu es déjà connecté.',
-  'matrix.unlocking': 'Déverrouillage de tes données chiffrées…',
+    'Ce compte a été chiffré avant que Sytue ne protège sa clé avec votre connexion. Vérifiez cet appareil depuis un autre où votre session est déjà ouverte.',
+  'matrix.unlocking': 'Déverrouillage de vos données chiffrées…',
   'vault.working': 'Toujours en cours : {read} éléments lus, {written} enregistrés.',
   'matrix.signIn': 'Se connecter à Sytue ID',
   'matrix.signInBody':
-    'Ta connexion à Sytue ID déverrouille tes données chiffrées sur cet appareil. Reconnecte-toi avec ton mot de passe ou ta clé d’accès pour les ouvrir ici.',
+    'Votre connexion à Sytue ID déverrouille vos données chiffrées sur cet appareil. Reconnectez-vous avec votre mot de passe ou votre clé d’accès pour les ouvrir ici.',
   // Device verification and recovery shared by the suite.
   'matrix.allowStorageTitle': 'Autoriser le traitement chiffré',
   'matrix.allowStorageBody':
@@ -28,12 +28,12 @@ export const fr: Catalog = {
   'matrix.notices': 'Licences tierces',
   'action.cancel': 'Annuler',
   'action.done': 'Terminé',
-  'matrix.auth': 'Confirme ton identité',
+  'matrix.auth': 'Confirmez votre identité',
   'matrix.authContinue': 'Je me suis connecté',
   'matrix.compare': 'Compare ces émojis sur les deux appareils.',
   'matrix.connect': 'Configurer cet appareil',
-  'matrix.devices': 'Tes appareils',
-  'matrix.failed': 'Le chiffrement n’a pas pu être configuré. Réessaie.',
+  'matrix.devices': 'Vos appareils',
+  'matrix.failed': 'Le chiffrement n’a pas pu être configuré. Réessayez.',
   'vault.wrongKey':
     'Les données chiffrées de cette application ont été verrouillées avec une clé de déverrouillage Sytue ID différente de celle de ce navigateur. Reconnectez-vous à Sytue ID pour récupérer ici la clé actuelle. Si l’ancienne clé est perdue, vous pouvez vider les données chiffrées de cette application et recommencer.',
   'vault.wrongKeyDevice':
@@ -93,6 +93,11 @@ export const fr: Catalog = {
     'Les e-mails chiffrés de cette application seront supprimés de Sytue et une nouvelle clé sera créée. Mail repart de la copie que le serveur a conservée lorsque votre messagerie est passée au chiffrement ; si elle a été chiffrée dès le départ, elle repart vide. Ce qui n’existe que dans le coffre est perdu : les e-mails reçus depuis qu’elle y est, la copie de ce que vous avez envoyé et ce que vous avez modifié (dossiers, brouillons, signatures et filtres). Les envois programmés qui ne sont pas encore partis ne partiront pas. Les réglages de cet appareil et le reste de votre compte ne sont pas affectés. Cette action est irréversible.',
   'vault.emptyMailUnderstood':
     'Je comprends que les e-mails reçus et ce que j’ai fait dans Mail depuis son passage au coffre seront supprimés',
+  'vault.emptyMailLostBody':
+    'Les e-mails chiffrés de cette application seront supprimés de Sytue et une nouvelle clé sera créée. Le serveur ne conserve plus aucune copie de vos messages : ceux qui sont dans le coffre sont perdus définitivement, avec les brouillons, les signatures et ce que vous avez modifié dans les dossiers et les filtres. Les envois programmés qui ne sont pas encore partis ne partiront pas. Les réglages de cet appareil et le reste de votre compte ne sont pas affectés. Cette action est irréversible.',
+  'vault.emptyMailLostUnderstood': 'Je comprends que tous mes e-mails seront définitivement perdus',
+  'vault.mailClientsUnavailable':
+    'Les clients de messagerie (IMAP et SMTP) ne sont pas disponibles : votre messagerie est dans le coffre et ne s’ouvre que dans Sytue Mail.',
   'vault.failed':
     'Impossible d’ouvrir les données chiffrées. Réessayez ou reconnectez-vous à Sytue ID. Si la clé est perdue, vous pouvez vider les données chiffrées de cette application.',
   'vault.failedMail':
@@ -100,14 +105,14 @@ export const fr: Catalog = {
   'vault.accessDenied':
     'Votre compte n’a pas accès à ses données chiffrées dans cette organisation pour le moment. Si vous pensez qu’il s’agit d’une erreur, contactez les personnes qui gèrent votre organisation.',
   'vault.moreInfo': 'Plus d’informations',
-  'vault.attention': 'Tes données chiffrées demandent ton attention',
+  'vault.attention': 'Vos données chiffrées demandent votre attention',
   'matrix.incoming': 'Vérifier cet appareil',
   'matrix.match': 'Ils correspondent',
   'matrix.mismatch': 'Ils ne correspondent pas',
   'matrix.revoke': 'Déconnecter l’appareil',
   'matrix.subtitle':
-    'Les messages et fichiers sont chiffrés sur tes appareils. Seuls les appareils vérifiés peuvent les lire.',
-  'matrix.tab': 'Rooms est ouvert dans un autre onglet. Ferme-le pour utiliser cet appareil ici.',
+    'Les messages et fichiers sont chiffrés sur vos appareils. Seuls les appareils vérifiés peuvent les lire.',
+  'matrix.tab': 'Rooms est ouvert dans un autre onglet. Fermez-le pour utiliser cet appareil ici.',
   'matrix.title': 'Chiffrement de bout en bout',
   'matrix.trusted': 'Appareil vérifié',
   'matrix.verify': 'Vérifier avec un autre appareil',
@@ -189,9 +194,9 @@ export const fr: Catalog = {
   'shell.lock.toggle': 'Demander {metodo} à l’ouverture',
   'shell.lock.devicePassword': 'le mot de passe de l’ordinateur',
   'shell.lock.reason': 'déverrouiller votre session Sytue',
-  'shell.lock.signInTitle': 'Connecte-toi avec ton compte Sytue',
+  'shell.lock.signInTitle': 'Connectez-vous avec votre compte Sytue',
   'shell.lock.signInBody':
-    "Cet appareil ne peut pas confirmer ton identité par empreinte, visage ou mot de passe. Pour ouvrir l'app avec le verrouillage activé, connecte-toi avec ton compte Sytue.",
+    "Cet appareil ne peut pas confirmer votre identité par empreinte, visage ou mot de passe. Pour ouvrir l'app avec le verrouillage activé, connectez-vous avec votre compte Sytue.",
   'shell.lock.rememberNotebook': 'Mémoriser avec {metodo} sur cet appareil',
   'shell.documentsProvider.openApp': 'Ouvrez Sytue Drive pour voir vos fichiers ici.',
   'shell.crash.notice': 'La dernière fois, l’application {app} s’est fermée à cause d’une erreur.',
@@ -232,6 +237,16 @@ export const fr: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Se reconnecter',
+  'session.signInNewTab': 'Se reconnecter dans un nouvel onglet',
+  'session.ended': 'Votre session a pris fin. Reconnectez-vous pour continuer.',
+  'session.endedKeepWork':
+    'Votre session a pris fin. Reconnectez-vous dans un nouvel onglet, puis revenez ici et réessayez : le texte saisi est conservé.',
+  'session.endedNative':
+    'Votre session a pris fin. En vous reconnectant, cette page sera rechargée et ce qui n’est pas enregistré sera perdu : copiez-le d’abord si vous en avez besoin.',
+  'session.otherAccount':
+    'La reconnexion s’est faite avec un autre compte ou une autre organisation. Cette page appartient à la précédente, donc rien n’a été envoyé : copiez ce dont vous avez besoin et rechargez la page, ou reconnectez-vous avec la précédente.',
+  'session.reload': 'Recharger la page',
 
   'notFound.overline': 'Erreur 404',
   'notFound.title': 'Nous n’avons pas trouvé cette page',
@@ -266,6 +281,7 @@ export const fr: Catalog = {
   'suitePalette.input': 'Rechercher ou aller à',
   'suitePalette.placeholder': 'Rechercher dans Sytue One ou aller à…',
   'suitePalette.typeToSearch': 'Saisissez du texte pour rechercher dans tout Sytue One',
+  'suitePalette.calculator': 'Calculatrice',
   'suitePalette.hint.move': 'déplacer',
   'suitePalette.hint.open': 'ouvrir',
   'suitePalette.hint.close': 'fermer',
@@ -358,6 +374,16 @@ export const fr: Catalog = {
   'account.presence': 'Présence',
   'account.presenceActive': ' (active)',
   'account.presenceFailed': 'Impossible de modifier votre présence',
+  'account.status': 'Statut personnalisé',
+  'account.status.placeholder': 'Que faites-vous ?',
+  'account.status.clearAfter': 'Effacer dans',
+  'account.status.clear': 'Effacer',
+  'account.status.expiry.never': 'Ne pas effacer',
+  'account.status.expiry.30m': '30 minutes',
+  'account.status.expiry.1h': '1 heure',
+  'account.status.expiry.today': 'Aujourd’hui',
+  'account.status.expiry.week': 'Cette semaine',
+  'account.status.until': 'Jusqu’à {when}',
   'account.appearance': 'Apparence',
   'account.appearance.system': 'Système',
   'account.appearance.light': 'Clair',
@@ -408,10 +434,10 @@ export const fr: Catalog = {
   'presence.offline': 'Hors ligne',
 
   'app.one.description': 'Portail et lanceur de la suite',
-  'app.mail.description': 'Courrier électronique',
+  'app.mail.description': 'E-mail, libellés et filtres',
   'app.drive.description': 'Fichiers et collaboration',
-  'app.calendar.description': 'Agenda',
-  'app.contacts.description': 'Contacts',
+  'app.calendar.description': 'Événements, rappels et invitations',
+  'app.contacts.description': 'Personnes, groupes et carnets d’adresses',
   'app.docs.description': 'Documents texte',
   'app.notes.description': 'Notes, carnets et idées',
   'app.photos.description': 'Photos, albums et retouche',
@@ -476,6 +502,7 @@ export const fr: Catalog = {
   'dataflow.item.files': 'Fichiers',
   'dataflow.item.events': 'Agenda',
   'dataflow.item.contacts': 'Contacts',
+  'dataflow.item.notes': 'Notes',
   'dataflow.item.messages': 'Messages',
   'dataflow.item.records': 'Données de l’application',
   'dataflow.item.documents': 'Documents',
@@ -558,6 +585,7 @@ export const fr: Catalog = {
   'widgets.episodes': 'Épisodes',
   'widgets.apps': 'Applications',
   'widgets.compose': 'Rédiger',
+  'widgets.complete': 'Terminer',
   'widgets.storage': 'Stockage',
   'widgets.create': 'Créer un événement',
   'widgets.newNote': 'Nouvelle note',
@@ -607,4 +635,10 @@ export const fr: Catalog = {
   'action.back': 'Retour',
   'action.close': 'Fermer',
   'action.copy': 'Copier',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Masquer',
+  'vault.driveUploadsPending': 'Pas encore téléversé vers Drive : {names}',
+  'vault.driveUploadFailed': 'Échec du téléversement vers Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Un téléversement précédent vers Drive depuis cet appareil n’a pas abouti : il peut être relancé depuis Drive.',
 };

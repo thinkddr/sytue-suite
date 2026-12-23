@@ -23,6 +23,8 @@ import (
 	"unicode/utf16"
 
 	xhtml "golang.org/x/net/html"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Importador clean-room: el REVERSO del exportador (export.go). Abre ficheros
@@ -487,6 +489,9 @@ func detectDelimiter(text string) rune {
 // marshalSheetModel serializa un SheetModel al valor del registro doc:sheet.
 func marshalSheetModel(m *sheetModel) string {
 	b, err := json.Marshal(m)
+	if err == nil && m.marcarForma(b) {
+		b, err = json.Marshal(m)
+	}
 	if err != nil {
 		return `{"active":0,"sheets":[{"name":"Hoja1","cells":{}}]}`
 	}
@@ -598,8 +603,15 @@ func footnotesSection(notes []string) string {
 // importadores (docx, odt, html, markdown, pptx, odp).
 type listStack struct {
 	b    *strings.Builder
-	open []string // tipo de lista abierta por nivel ("bullet"/"number")
-	inLI bool     // hay un <li> sin cerrar en el nivel más profundo
+	open []listaAbierta // las listas abiertas, por nivel
+	inLI bool           // hay un <li> sin cerrar en el nivel más profundo
+}
+
+// listaAbierta es una lista a medio escribir: su tipo ("bullet"/"number"), su numeración y el
+// número de su último elemento, contado como el navegador.
+type listaAbierta struct {
+	tipo, numeracion string
+	n                int
 }
 
 // item emite un <li> en el nivel del párrafo, abriendo o cerrando las sublistas
@@ -611,24 +623,34 @@ func (s *listStack) item(p xpara) {
 	for len(s.open) > lvl+1 {
 		s.pop()
 	}
-	if len(s.open) == lvl+1 && s.open[lvl] != p.list {
-		s.pop() // cambio viñeta <-> número en el mismo nivel: lista nueva
+	if len(s.open) == lvl+1 && (s.open[lvl].tipo != p.list || s.open[lvl].numeracion != p.numeracion) {
+		s.pop() // cambio viñeta <-> número, o de numeración, en el mismo nivel: lista nueva
 	}
 	if len(s.open) == lvl {
-		s.push(p.list, p.vineta)
+		s.push(p)
 	}
 	if s.inLI {
 		s.b.WriteString("</li>")
 		s.inLI = false
 	}
-	s.b.WriteString("<li" + estiloBloque(p) + ">")
+	valor := ""
+	if l := &s.open[lvl]; p.list == "number" {
+		l.n++
+		if p.numero > 0 && p.numero != l.n { // no es el que contaría el navegador: lo dice
+			l.n = p.numero
+			valor = ` value="` + strconv.Itoa(l.n) + `"`
+		}
+	}
+	s.b.WriteString("<li" + anclaBloque(p) + valor + estiloBloque(p) + ">")
 	s.b.WriteString(runsToHTML(p.runs))
 	s.inLI = true
 }
 
-func (s *listStack) push(kind, vineta string) {
-	switch {
-	case kind == "number":
+func (s *listStack) push(p xpara) {
+	switch vineta := p.vineta; {
+	case p.list == "number" && p.numeracion != "":
+		s.b.WriteString(`<ol style="list-style-type: ` + numeracion.CSS(p.numeracion) + `;">`)
+	case p.list == "number":
 		s.b.WriteString("<ol>")
 	case vineta != "":
 		// La viñeta propia de una lista importada, como cadena de CSS (sin comillas ni barras:
@@ -637,7 +659,7 @@ func (s *listStack) push(kind, vineta string) {
 	default:
 		s.b.WriteString("<ul>")
 	}
-	s.open = append(s.open, kind)
+	s.open = append(s.open, listaAbierta{tipo: p.list, numeracion: p.numeracion})
 	s.inLI = false
 }
 
@@ -645,7 +667,7 @@ func (s *listStack) pop() {
 	if s.inLI {
 		s.b.WriteString("</li>")
 	}
-	if s.open[len(s.open)-1] == "number" {
+	if s.open[len(s.open)-1].tipo == "number" {
 		s.b.WriteString("</ol>")
 	} else {
 		s.b.WriteString("</ul>")
@@ -663,6 +685,11 @@ func (s *listStack) closeAll() {
 // paraToHTML emite un párrafo/título/cita con su alineación.
 func paraToHTML(p xpara) string {
 	tag := "p"
+	for _, f := range firmas {
+		if f.estilo == p.style {
+			p.css = strings.TrimSuffix(f.css+";"+p.css, ";")
+		}
+	}
 	if lvl := headingLevel(p.style); lvl >= 1 && lvl <= 6 {
 		tag = "h" + string(rune('0'+lvl))
 	} else if p.style == "Quote" {
@@ -672,7 +699,7 @@ func paraToHTML(p xpara) string {
 	if inner == "" && p.css != "" {
 		inner = "<br>" // la línea vacía de un fichero ocupa su alto, como en el editor
 	}
-	return "<" + tag + estiloBloque(p) + ">" + inner + "</" + tag + ">"
+	return "<" + tag + anclaBloque(p) + estiloBloque(p) + ">" + inner + "</" + tag + ">"
 }
 
 // escaparAtributo escapa el valor de un atributo como lo serializa el navegador (innerHTML): la
@@ -680,6 +707,14 @@ func paraToHTML(p xpara) string {
 // reescribía cada estilo al montar el documento, y el registro y la secuencia de caracteres de
 // doc:html divergían en el primer guardado sin que nadie hubiera tocado nada.
 var escaparAtributo = strings.NewReplacer("&", "&amp;", "\u00a0", "&nbsp;", `"`, "&quot;", "<", "&lt;", ">", "&gt;")
+
+// anclaBloque es el id de un bloque con marcador.
+func anclaBloque(p xpara) string {
+	if p.id == "" {
+		return ""
+	}
+	return ` id="` + escaparAtributo.Replace(p.id) + `"`
+}
 
 // estiloBloque es el atributo style de un bloque: su alineación y el CSS que calculó el
 // importador. Lo escapa: el CSS no lleva comillas, pero el valor de una fuente viene de fuera.
@@ -717,7 +752,11 @@ func runsToHTML(runs []xrun) string {
 			continue
 		}
 		if r.field != "" {
-			b.WriteString(`<span data-page-field style="white-space:nowrap">` + html.EscapeString(r.text) + "</span>")
+			valor := ""
+			if r.pagina != "" {
+				valor = `="` + html.EscapeString(r.pagina) + `"`
+			}
+			b.WriteString(`<span data-page-field` + valor + ` style="white-space:nowrap">` + html.EscapeString(r.text) + "</span>")
 			continue
 		}
 		if r.brk {
@@ -780,6 +819,15 @@ func agruparCampos(runs []xrun) []xrun {
 		r := runs[i]
 		if r.field == "" {
 			out = append(out, r)
+			continue
+		}
+		if r.pagina != "" {
+			// Con su formato, el campo del editor es solo el número: ni la palabra de delante va
+			// dentro ni tiene sitio para el total, que no se trae.
+			out = append(out, r)
+			if i+2 < len(runs) && plano(runs[i+1]) && runs[i+2].field == "NUMPAGES" {
+				i += 2
+			}
 			continue
 		}
 		g := xrun{field: "PAGE", text: "1"}
@@ -896,7 +944,7 @@ func tableToHTML(t *xtable) string {
 // celdaHTML es el contenido de una celda: el texto suelto si es un párrafo sin formato propio
 // (lo que escribe el editor), y si no, sus párrafos como bloques, cada uno con su estilo.
 func celdaHTML(paras []xpara) string {
-	if len(paras) == 1 && paras[0].css == "" && paras[0].style == "" && paras[0].list == "" && paras[0].align == "" {
+	if len(paras) == 1 && paras[0].css == "" && paras[0].id == "" && paras[0].style == "" && paras[0].list == "" && paras[0].align == "" {
 		return runsToHTML(paras[0].runs)
 	}
 	blocks := make([]xblock, len(paras))

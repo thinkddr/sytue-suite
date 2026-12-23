@@ -5,7 +5,12 @@
  * valores, ni siquiera los que no son secretos (que suelen ser de un entorno).
  */
 import { expect, test } from 'bun:test';
-import { filtrarVariables, plantillaEnvExample } from '../src/lib/variables.js';
+import {
+  clavesDeEnv,
+  clavesQueFaltan,
+  filtrarVariables,
+  plantillaEnvExample,
+} from '../src/lib/variables.js';
 import { ordenarProyectos } from '../src/lib/proyectos.js';
 import type { EnvVar, Project } from '../src/lib/types.js';
 
@@ -87,4 +92,22 @@ test('los proyectos se ordenan con la colación del idioma y los pausados pueden
   ]);
   // No reordena la lista que recibe.
   expect(lista[0]!.name).toBe('Zeta');
+});
+
+test('de un .env pegado salen los nombres y ningún valor', () => {
+  const pegado = [
+    '# comentario',
+    'API_URL=https://api',
+    'export STRIPE_KEY = sk_live_123',
+    // En dos trozos: es de mentira, y escrita entera la toma por buena el detector de secretos.
+    `CLAVE_PEM="-----BEGIN ${'PRIVATE KEY'}-----`,
+    // Parece una asignación y es el final de una clave privada.
+    'MIIEvQ=',
+    `-----END ${'PRIVATE KEY'}-----"`,
+    'VACIA=',
+    'no es una variable',
+    '1MALA=x',
+  ].join('\r\n');
+  expect(clavesDeEnv(pegado)).toEqual(['API_URL', 'STRIPE_KEY', 'CLAVE_PEM', 'VACIA']);
+  expect(clavesQueFaltan(VARS, clavesDeEnv(pegado))).toEqual(['CLAVE_PEM', 'VACIA']);
 });

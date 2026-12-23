@@ -1,0 +1,1203 @@
+{
+  "_": "Dónde se abre Mail: en la última carpeta que eligió la persona en este dispositivo. Es el contrato de la web (carpetaRecordada.ts de apps/frontend/apps/mail/src/components) y de Fyne (carpeta_recordada.go). 'guardado' es lo que hay en el almacén con la clave sytue.mail.carpeta (null: nada); 'sytue' son las carpetas de Sytue en el orden del lateral; 'externas' son los elementos de GET /external-mail/summary, o null si el resumen no contestó. 'esperado' es lo que se abre: una carpeta de Sytue por su id, una carpeta de una cuenta, un buzón unificado, o null si no hay nada que abrir. Lo que no se puede abrir vuelve a Recibidos sin borrar lo guardado.",
+  "casos": [
+    {
+      "nombre": "Nada guardado: se abre Recibidos, como siempre",
+      "guardado": null,
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Lo guardado no se lee (no es JSON): Recibidos",
+      "guardado": "{carpeta",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Un tipo que no se conoce: Recibidos",
+      "guardado": "{\"tipo\":\"etiqueta\",\"id\":\"l1\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Un campo que no es texto invalida lo guardado entero: Recibidos y no Enviados",
+      "guardado": "{\"tipo\":\"buzon\",\"id\":5,\"rol\":\"sent\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Una carpeta propia de Sytue",
+      "guardado": "{\"tipo\":\"buzon\",\"id\":\"s-facturas\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-facturas"
+      }
+    },
+    {
+      "nombre": "Una carpeta del sistema que cambió de id (el correo pasó a la bóveda): la de su rol",
+      "guardado": "{\"tipo\":\"buzon\",\"id\":\"viejo-sent\",\"rol\":\"sent\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-sent"
+      }
+    },
+    {
+      "nombre": "Una carpeta propia que ya no existe: Recibidos",
+      "guardado": "{\"tipo\":\"buzon\",\"id\":\"borrada\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Una carpeta de una cuenta externa",
+      "guardado": "{\"tipo\":\"carpeta\",\"cuenta\":\"gmail\",\"carpeta\":\"Label_1\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "carpeta",
+        "cuenta": "gmail",
+        "carpeta": "Label_1"
+      }
+    },
+    {
+      "nombre": "Una carpeta externa sin el resumen de las cuentas (no contestó): Recibidos de Sytue",
+      "guardado": "{\"tipo\":\"carpeta\",\"cuenta\":\"gmail\",\"carpeta\":\"SENT\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": null,
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Una cuenta que pide volver a iniciar sesión no se abre: Recibidos de Sytue",
+      "guardado": "{\"tipo\":\"carpeta\",\"cuenta\":\"icloud\",\"carpeta\":\"INBOX\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        },
+        {
+          "instance_id": "icloud",
+          "provider": "gmail",
+          "name": "ana@icloud.com",
+          "address": "ana@icloud.com",
+          "connected": false,
+          "state": "reconnect",
+          "services": [
+            "mail"
+          ],
+          "folders": []
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Una cuenta que ya no está: Recibidos de Sytue",
+      "guardado": "{\"tipo\":\"carpeta\",\"cuenta\":\"outlook\",\"carpeta\":\"INBOX\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Una carpeta externa que ya no está: Recibidos de Sytue",
+      "guardado": "{\"tipo\":\"carpeta\",\"cuenta\":\"gmail\",\"carpeta\":\"Label_9\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Una cuenta abierta desde el diálogo, sin carpeta: su Entrada se elige al cargar",
+      "guardado": "{\"tipo\":\"carpeta\",\"cuenta\":\"gmail\",\"carpeta\":\"\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "carpeta",
+        "cuenta": "gmail",
+        "carpeta": ""
+      }
+    },
+    {
+      "nombre": "Un buzón unificado con cuentas externas",
+      "guardado": "{\"tipo\":\"unificado\",\"rol\":\"sent\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "unificado",
+        "rol": "sent"
+      }
+    },
+    {
+      "nombre": "Un buzón unificado sin el resumen de las cuentas: lo que se puede enseñar de él, la carpeta de Sytue de ese rol",
+      "guardado": "{\"tipo\":\"unificado\",\"rol\":\"sent\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": null,
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-sent"
+      }
+    },
+    {
+      "nombre": "Un buzón unificado sin cuentas externas: la carpeta de Sytue de ese rol",
+      "guardado": "{\"tipo\":\"unificado\",\"rol\":\"sent\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-sent"
+      }
+    },
+    {
+      "nombre": "Un buzón unificado de un rol que no se mezcla (Archivo): Recibidos",
+      "guardado": "{\"tipo\":\"unificado\",\"rol\":\"archive\"}",
+      "sytue": [
+        {
+          "id": "s-inbox",
+          "name": "Inbox",
+          "role": "inbox"
+        },
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [
+        {
+          "instance_id": "gmail",
+          "provider": "gmail",
+          "name": "ana@gmail.com",
+          "address": "ana@gmail.com",
+          "connected": true,
+          "state": "ok",
+          "services": [
+            "mail"
+          ],
+          "folders": [
+            {
+              "id": "INBOX",
+              "name": "INBOX",
+              "role": "inbox"
+            },
+            {
+              "id": "DRAFT",
+              "name": "DRAFT",
+              "role": "drafts"
+            },
+            {
+              "id": "SENT",
+              "name": "SENT",
+              "role": "sent"
+            },
+            {
+              "id": "Label_1",
+              "name": "Viajes"
+            }
+          ]
+        }
+      ],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-inbox"
+      }
+    },
+    {
+      "nombre": "Sin Recibidos: la primera carpeta del lateral",
+      "guardado": null,
+      "sytue": [
+        {
+          "id": "s-drafts",
+          "name": "Drafts",
+          "role": "drafts"
+        },
+        {
+          "id": "s-sent",
+          "name": "Sent",
+          "role": "sent"
+        },
+        {
+          "id": "s-archive",
+          "name": "Archive",
+          "role": "archive"
+        },
+        {
+          "id": "s-trash",
+          "name": "Trash",
+          "role": "trash"
+        },
+        {
+          "id": "s-facturas",
+          "name": "Facturas"
+        }
+      ],
+      "externas": [],
+      "esperado": {
+        "tipo": "buzon",
+        "id": "s-drafts"
+      }
+    },
+    {
+      "nombre": "Sin carpetas de Sytue: nada que abrir",
+      "guardado": "{\"tipo\":\"buzon\",\"id\":\"s-sent\",\"rol\":\"sent\"}",
+      "sytue": [],
+      "externas": [],
+      "esperado": null
+    }
+  ]
+}

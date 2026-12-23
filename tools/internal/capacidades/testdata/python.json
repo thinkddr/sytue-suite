@@ -1,0 +1,193 @@
+{
+ "App ID parecidos": {
+  "escrituras": "[[\"bundleIdCapabilities\", {\"capabilityType\": \"APP_GROUPS\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"DATA_PROTECTION\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"enabled\": true}]}]}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null]]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\"], \"enabled\": true, \"enabledType\": \"bool\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "consulta": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": false, \"capabilities\": [], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": false, \"dataProtectionDiagnostic\": {\"present\": false, \"observedCapabilityTypes\": []}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "consulta registrado": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": false, \"dataProtectionDiagnostic\": {\"present\": false, \"observedCapabilityTypes\": []}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "diagnostico": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": false, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\", \"<str>\", \"<NoneType>\"], \"attributeKeys\": [\"capabilityType\", \"settings\", \"name\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\", \"description\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\", \"name\"], \"enabled\": true, \"enabledType\": \"bool\"}, {\"key\": \"<str>\", \"keys\": [\"key\", \"enabled\", \"<str>\"], \"enabled\": 1, \"enabledType\": \"int\"}, {\"key\": \"<NoneType>\", \"keys\": [\"key\", \"enabled\"], \"enabled\": 0, \"enabledType\": \"int\"}, {\"key\": \"<int>\", \"keys\": [\"key\", \"enabled\"], \"enabled\": \"<int>\", \"enabledType\": \"int\"}, {\"key\": \"A_\", \"keys\": [\"key\", \"enabled\"], \"enabled\": \"<float>\", \"enabledType\": \"float\"}, {\"key\": \"B\", \"keys\": [\"key\", \"enabled\"], \"enabled\": \"1\", \"enabledType\": \"str\"}, {\"key\": \"C\", \"keys\": [\"key\", \"enabled\"], \"enabled\": \"<str>\", \"enabledType\": \"str\"}, {\"type\": \"list\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "dos App ID": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets"
+  ],
+  "r": "RuntimeError: eu.sytue.rooms.widgets: Apple devuelve más de un App ID exacto"
+ },
+ "host sin platform": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms"
+  ],
+  "r": "KeyError: 'platform'"
+ },
+ "ios sin seedId": {
+  "escrituras": "[[\"bundleIdCapabilities\", {\"capabilityType\": \"PUSH_NOTIFICATIONS\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"host\"}}, null], [\"bundleIds\", {\"identifier\": \"eu.sytue.rooms.widgets\", \"name\": \"Sytue Rooms Widgets\", \"platform\": \"IOS\"}, null, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"APP_GROUPS\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"DATA_PROTECTION\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"enabled\": true}]}]}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null]]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/host/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/host/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"IOS\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [\"PUSH_NOTIFICATIONS\"], \"hostRequiredCapabilities\": [\"PUSH_NOTIFICATIONS\"], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\"], \"enabled\": true, \"enabledType\": \"bool\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "mac": {
+  "escrituras": "[[\"bundleIds\", {\"identifier\": \"eu.sytue.rooms.widgets\", \"name\": \"Sytue Rooms Widgets\", \"platform\": \"MAC_OS\", \"seedId\": \"TEAM\"}, null, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"APP_GROUPS\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null]]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"MAC_OS\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\"], \"requiredCapabilities\": [\"APP_GROUPS\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": false, \"observedCapabilityTypes\": [\"APP_GROUPS\"]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "opcion sin enabled": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\"], \"enabled\": null, \"enabledType\": \"NoneType\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "patch": {
+  "escrituras": "[[\"bundleIdCapabilities\", {\"capabilityType\": \"DATA_PROTECTION\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"enabled\": true}]}]}, null, \"DATA_PROTECTION\"]]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\"], \"enabled\": true, \"enabledType\": \"bool\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "plataforma desconocida": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms"
+  ],
+  "r": "RuntimeError: rooms: plataforma del host desconocida"
+ },
+ "plataforma distinta": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets"
+  ],
+  "r": "RuntimeError: eu.sytue.rooms.widgets: plataforma distinta del host"
+ },
+ "push": {
+  "escrituras": "[[\"bundleIdCapabilities\", {\"capabilityType\": \"PUSH_NOTIFICATIONS\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"host\"}}, null], [\"bundleIds\", {\"identifier\": \"eu.sytue.rooms.widgets\", \"name\": \"Sytue Rooms Widgets\", \"platform\": \"UNIVERSAL\", \"seedId\": \"TEAM\"}, null, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"APP_GROUPS\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"DATA_PROTECTION\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"enabled\": true}]}]}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null]]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/host/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/host/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [\"PUSH_NOTIFICATIONS\"], \"hostRequiredCapabilities\": [\"PUSH_NOTIFICATIONS\"], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\"], \"enabled\": true, \"enabledType\": \"bool\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "push consulta": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/host/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [\"PUSH_NOTIFICATIONS\"], \"registrationReady\": false, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\"], \"enabled\": true, \"enabledType\": \"bool\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "registrar": {
+  "escrituras": "[[\"bundleIds\", {\"identifier\": \"eu.sytue.rooms.widgets\", \"name\": \"Sytue Rooms Widgets\", \"platform\": \"UNIVERSAL\", \"seedId\": \"TEAM\"}, null, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"APP_GROUPS\"}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null], [\"bundleIdCapabilities\", {\"capabilityType\": \"DATA_PROTECTION\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"enabled\": true}]}]}, {\"bundleId\": {\"type\": \"bundleIds\", \"id\": \"widget\"}}, null]]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\"], \"enabled\": true, \"enabledType\": \"bool\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "registrar y consultar": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": true, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"key\": \"DATA_PROTECTION_PERMISSION_LEVEL\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"list\", \"options\": [{\"key\": \"COMPLETE_PROTECTION\", \"keys\": [\"key\", \"enabled\"], \"enabled\": true, \"enabledType\": \"bool\"}]}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "repetida": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "RuntimeError: eu.sytue.rooms.widgets: capacidad repetida DATA_PROTECTION"
+ },
+ "settings raros": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": false, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"list\", \"settings\": [{\"type\": \"int\"}, {\"key\": \"K\", \"keys\": [\"key\", \"options\"], \"optionsType\": \"dict\", \"options\": []}, {\"key\": \"<NoneType>\", \"keys\": [\"options\", \"k2\"], \"optionsType\": \"NoneType\", \"options\": []}]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "settings texto": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": false, \"dataProtectionDiagnostic\": {\"present\": true, \"observedCapabilityTypes\": [\"DATA_PROTECTION\"], \"attributeKeys\": [\"capabilityType\", \"settings\"], \"settingsType\": \"str\", \"settings\": []}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "sin attributes": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms",
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms.widgets",
+   "/v1/bundleIds/widget/bundleIdCapabilities?fields%5BbundleIdCapabilities%5D=capabilityType%2Csettings"
+  ],
+  "r": "{\"app\": \"rooms\", \"widget\": \"eu.sytue.rooms.widgets\", \"platform\": \"UNIVERSAL\", \"registered\": true, \"capabilities\": [], \"requiredCapabilities\": [\"APP_GROUPS\", \"DATA_PROTECTION\"], \"group\": \"group.eu.sytue.suite\", \"host\": \"eu.sytue.rooms\", \"hostCapabilities\": [], \"hostRequiredCapabilities\": [], \"registrationReady\": false, \"dataProtectionDiagnostic\": {\"present\": false, \"observedCapabilityTypes\": [\"<NoneType>\"]}, \"groupAssociationVerified\": false, \"profileRequired\": true}"
+ },
+ "sin host": {
+  "escrituras": "[]",
+  "lecturas": [
+   "/v1/bundleIds?filter%5Bidentifier%5D=eu.sytue.rooms"
+  ],
+  "r": "RuntimeError: rooms: falta el App ID del host; no se crea automáticamente"
+ }
+}

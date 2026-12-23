@@ -398,6 +398,7 @@ html {
   :where(
     .sytue-menu-surface,
     .sytue-popover-surface,
+    .sytue-card,
     .bg-surface,
     .bg-surface-raised,
     [role='dialog'],

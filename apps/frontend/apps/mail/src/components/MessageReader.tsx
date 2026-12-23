@@ -95,10 +95,29 @@ import {
 } from './imprimirCorreo.js';
 import { atajoConMayus } from './hojaDeAtajos.js';
 import { origenExterno, type OrigenExterno } from './vistaExterna.js';
-import { usePrivateMailApi, type PrivateMailApi } from '../client/privateMailApi.js';
+import {
+  useCorreoEnBoveda,
+  usePrivateMailApi,
+  type PrivateMailApi,
+} from '../client/privateMailApi.js';
 import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
 import { avisoDeFallo } from '@sytue/shell/vault';
 import { PosponerMenu } from './PosponerMenu.js';
+import { codigoVerificacion } from '../lib/codigoVerificacion.js';
+import { revisarHtml } from '../lib/revisarHtml.js';
+import { fechaDeAviso } from '../client/enElDispositivo.js';
+import {
+  AvisoEnlaces,
+  BotonCodigo,
+  BotonVer,
+  DescargarTodo,
+  MenuDelMensaje,
+  OriginalDelMensaje,
+  VistaPrevia,
+  seleccionEn,
+  type AdjuntoLegible,
+} from './AccionesDelMensaje.js';
+import { DialogoBaja, DialogoSeguimiento, maquinaDeBaja, type Baja } from './DialogosDelLector.js';
 import {
   ConfianzaImagenes,
   SIN_CONFIANZA,
@@ -119,12 +138,16 @@ export interface CuerpoExterno extends MessageBody {
 /** Lo que el lector tiene de un mensaje abierto: de Sytue, o de una cuenta externa. */
 type CuerpoLeido = MessageBody & { adjuntos?: ExternalMailAttachment[] };
 
-/** Guarda un adjunto externo, que ya trae sus bytes en base64. */
+/** Los bytes de un adjunto externo, que ya llegan en base64. */
+function blobExterno(adjunto: ExternalMailAttachment): Blob {
+  const bytes = Uint8Array.from(atob(adjunto.content_base64 ?? ''), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: 'application/octet-stream' });
+}
+
+/** Guarda un adjunto externo. */
 function guardarAdjuntoExterno(adjunto: ExternalMailAttachment): void {
   if (!adjunto.content_base64) return;
-  const binario = atob(adjunto.content_base64);
-  const bytes = Uint8Array.from(binario, (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  const url = URL.createObjectURL(blobExterno(adjunto));
   const enlace = document.createElement('a');
   enlace.href = url;
   enlace.download = adjunto.name;
@@ -248,6 +271,30 @@ interface Props {
    * a uno mismo no se le ofrece «Añadir a Contactos». Ausente, ninguna.
    */
   propias?: readonly string[] | undefined;
+  /** Reenviar un mensaje entero, adjunto como .eml; recibe sus bytes ya leídos. */
+  onReenviarAdjunto?: ((email: EmailSummary, eml: Uint8Array) => void) | undefined;
+  /** Volver a enviar algo propio: abre un correo nuevo con su contenido. */
+  onUsarComoNuevo?: ((email: EmailSummary) => void) | undefined;
+  /** El hilo está fijado arriba de Recibidos en este dispositivo. */
+  fijada?: boolean;
+  /** Fijarlo o soltarlo; null/ausente: no se ofrece (no está en Recibidos). */
+  onFijar?: ((conv: Conversation) => void) | null | undefined;
+  /**
+   * «Avisar si no responden»: el plazo puesto, en días (null, ninguno), y cómo cambiarlo.
+   * null/ausente: no se ofrece (lo último del hilo no es de uno mismo).
+   */
+  seguimiento?:
+    { dias: number | null; desde: string; poner: (dias: number | null) => void } | null | undefined;
+  /**
+   * Darse de baja escribiendo a la lista, con el buzón en la bóveda: desde qué dirección
+   * se haría y el envío, que solo se llama tras confirmarlo la persona.
+   */
+  bajas?:
+    | {
+        desde: (email: EmailSummary) => string;
+        escribir: (baja: Baja, desde: string) => Promise<void>;
+      }
+    | undefined;
 }
 
 const SIN_PROPIAS: readonly string[] = [];
@@ -292,6 +339,12 @@ export function MessageReader({
   confianza,
   navegacion,
   propias = SIN_PROPIAS,
+  onReenviarAdjunto,
+  onUsarComoNuevo,
+  fijada = false,
+  onFijar = null,
+  seguimiento = null,
+  bajas,
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
@@ -388,9 +441,17 @@ export function MessageReader({
   // la URL/dirección nunca llega al navegador; el POST la ejecuta por id en el server.
   const [unsub, setUnsub] = useState<UnsubscribeInfo | null>(null);
   const [unsubBusy, setUnsubBusy] = useState(false);
+  // Con el buzón en la bóveda el servicio no lee el correo: la forma de darse de baja sale
+  // del propio mensaje, ya descifrado aquí, y se pregunta antes de hacer nada.
+  const enBoveda = useCorreoEnBoveda();
+  const [bajaAbierta, setBajaAbierta] = useState<Baja | null>(null);
+  const [bajaHecha, setBajaHecha] = useState<string | null>(null);
+  const [siguiendo, setSiguiendo] = useState(false);
   useEffect(() => {
     setUnsub(null);
-    if (!latestId || origenExterno(latestId)) return;
+    setBajaAbierta(null);
+    setSiguiendo(false);
+    if (!latestId || origenExterno(latestId) || enBoveda) return;
     let vigente = true;
     getUnsubscribe(latestId)
       .then((u) => vigente && setUnsub(u))
@@ -400,12 +461,37 @@ export function MessageReader({
     return () => {
       vigente = false;
     };
-  }, [latestId]);
+  }, [latestId, enBoveda]);
+  // En Spam no: contestar a una lista de spam solo le dice que la dirección existe.
+  const suya =
+    enBoveda && !enSpam && !externo && latestId !== bajaHecha ? (latestBody?.baja ?? null) : null;
+  const bajaDelMensaje = suya && (maquinaDeBaja(suya) || (suya.mailto && bajas)) ? suya : null;
+  const ofreceBaja = !readOnly && Boolean(bajaDelMensaje || unsub?.oneClick || unsub?.mailto);
+
+  async function escribirBaja(baja: Baja): Promise<void> {
+    if (!latest || !bajas || unsubBusy) return;
+    setUnsubBusy(true);
+    try {
+      await bajas.escribir(baja, bajas.desde(latest));
+      toast.notify({ tone: 'success', title: t('reader.unsubscribeSent') });
+      setBajaHecha(latest.id);
+      setBajaAbierta(null);
+    } catch {
+      // El diálogo se queda abierto: se puede volver a intentar.
+      toast.notify({ tone: 'danger', title: t('reader.unsubscribeFailed') });
+    } finally {
+      setUnsubBusy(false);
+    }
+  }
 
   // Darse de baja: el servidor elige el método seguro (one-click https SSRF-safe o
   // enviar el correo al mailto). Muestra el resultado sin romper la vista.
   async function handleUnsubscribe(): Promise<void> {
     if (!latest || unsubBusy) return;
+    if (bajaDelMensaje) {
+      setBajaAbierta(bajaDelMensaje);
+      return;
+    }
     setUnsubBusy(true);
     try {
       const { status } = await unsubscribe(latest.id);
@@ -635,6 +721,145 @@ export function MessageReader({
     }
   }
 
+  // Ya comprobados arriba; con nombre propio porque dentro de una función el tipo no
+  // recuerda la comprobación.
+  const conv = conversation;
+  const ultimo = latest;
+  /**
+   * El menú «⋯» de la conversación, en la cabecera y en el muelle del teléfono. Allí lleva
+   * además lo que en escritorio tiene botón propio y en el muelle no cabe.
+   */
+  function elementosDelMenu(movil: boolean): JSX.Element {
+    return (
+      <>
+        {movil ? (
+          <MenuItem
+            icon={<Glyph name="forward" />}
+            onClick={() => onReply(ultimo, 'forward', latestBody?.text)}
+          >
+            {t('reader.forward')}
+          </MenuItem>
+        ) : null}
+        {movil && ofreceBaja ? (
+          <MenuItem
+            icon={<Glyph name="unsubscribe" />}
+            disabled={unsubBusy}
+            onClick={() => void handleUnsubscribe()}
+          >
+            {t('reader.unsubscribe')}
+          </MenuItem>
+        ) : null}
+        <MenuItem
+          icon={<Glyph name="unread" />}
+          // Los atajos, en el tooltip como los botones de arriba (Gmail).
+          title={`${t('action.markUnread')} (${atajoConMayus(t, 'U')})`}
+          onClick={() => onMarkUnread(conv)}
+        >
+          {t('action.markUnread')}
+        </MenuItem>
+        <MenuItem
+          icon={<Glyph name="print" />}
+          disabled={printing}
+          onClick={() => void handlePrint()}
+        >
+          {t('reader.print')}
+        </MenuItem>
+        {!externo ? (
+          <MenuItem
+            icon={<Glyph name="forward" />}
+            disabled={sharingRooms}
+            onClick={() => void handleShareToRooms()}
+          >
+            {t('reader.shareToRooms')}
+          </MenuItem>
+        ) : null}
+        {onCreateRule && !externo ? (
+          <MenuItem icon={<Glyph name="folder" />} onClick={() => onCreateRule(conv)}>
+            {t('reader.createRule')}
+          </MenuItem>
+        ) : null}
+        {onFijar ? (
+          <MenuItem icon={<Glyph name="pin" />} onClick={() => onFijar(conv)}>
+            {fijada ? t('action.unpin') : t('action.pin')}
+          </MenuItem>
+        ) : null}
+        {seguimiento ? (
+          <MenuItem icon={<Glyph name="clock" />} onClick={() => setSiguiendo(true)}>
+            {t('followUp.action')}
+          </MenuItem>
+        ) : null}
+        {onMute ? (
+          <MenuItem icon={<Glyph name="mute" />} onClick={() => onMute(conv, !muted)}>
+            {muted ? t('mute.unmute') : t('mute.action')}
+          </MenuItem>
+        ) : null}
+        {/* La búsqueda es la del servicio de Sytue: lo de una cuenta externa no
+            está en ella, y ofrecerlo daría «sin resultados» por respuesta. */}
+        {/* La dirección tal cual, para pegarla en otro sitio (un formulario, un
+            chat): el nombre visible no siempre la deja ver. */}
+        {remitente ? (
+          <MenuItem
+            icon={<Icon name="copies" size={16} />}
+            onClick={() => void copiarDireccion(remitente)}
+          >
+            {t('reader.copyAddress')}
+          </MenuItem>
+        ) : null}
+        {onSearchSender && !externo && remitente ? (
+          <MenuItem
+            icon={<Icon name="search" size={16} />}
+            onClick={() => onSearchSender(remitente)}
+          >
+            {t('reader.searchFromSender')}
+          </MenuItem>
+        ) : null}
+        {/* Ni en Spam, ni a un no-reply, ni a uno mismo (ver contactoRemitente.ts). */}
+        {ofreceContacto ? (
+          idFicha ? (
+            <MenuItem
+              icon={<Icon name="userCheck" size={16} />}
+              onClick={() => verContacto(idFicha)}
+            >
+              {t('reader.viewInContacts')}
+            </MenuItem>
+          ) : (
+            <MenuItem
+              icon={<Icon name="user" size={16} />}
+              disabled={anadiendoContacto}
+              onClick={() => void handleAnadirContacto()}
+            >
+              {t('reader.addToContacts')}
+            </MenuItem>
+          )
+        ) : null}
+        {/* «Bloquear a …» va junto a «Marcar como spam», que es su pariente:
+            esto además manda a Spam lo que esa dirección escriba después. */}
+        {onBlock && ofreceBloqueo ? (
+          <MenuItem icon={<Glyph name="spam" />} onClick={() => onBlock(conv)}>
+            {t('reader.block', { sender: nombreRemitente.trim() || remitente })}
+          </MenuItem>
+        ) : null}
+        {onSpam ? (
+          <MenuItem
+            icon={<Glyph name="spam" />}
+            title={`${t('action.spam')} (!)`}
+            onClick={() => onSpam(conv)}
+          >
+            {t('action.spam')}
+          </MenuItem>
+        ) : null}
+        {/* En la papelera, «mover a la papelera» ya no dice nada: lo que
+            hace falta es borrarlo de verdad, que además es lo único que
+            devuelve espacio de la cuota. Confirma el padre. */}
+        {onPurge ? (
+          <MenuItem danger icon={<Glyph name="trash" />} onClick={() => onPurge(conv)}>
+            {t('action.purge')}
+          </MenuItem>
+        ) : null}
+      </>
+    );
+  }
+
   const count = ordered.length;
   const todasAbiertas = ordered.every((m) => abiertos.has(m.id));
 
@@ -736,7 +961,7 @@ export function MessageReader({
               <span>{t('reader.createEvent')}</span>
             </Button>
           ) : null}
-          {!readOnly && unsub && (unsub.oneClick || unsub.mailto) ? (
+          {ofreceBaja ? (
             <Button
               size="sm"
               variant="ghost"
@@ -836,113 +1061,7 @@ export function MessageReader({
                   />
                 )}
               >
-                <MenuItem
-                  icon={<Glyph name="unread" />}
-                  // Los atajos, en el tooltip como los botones de arriba (Gmail).
-                  title={`${t('action.markUnread')} (${atajoConMayus(t, 'U')})`}
-                  onClick={() => onMarkUnread(conversation)}
-                >
-                  {t('action.markUnread')}
-                </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="print" />}
-                  disabled={printing}
-                  onClick={() => void handlePrint()}
-                >
-                  {t('reader.print')}
-                </MenuItem>
-                {!externo ? (
-                  <MenuItem
-                    icon={<Glyph name="forward" />}
-                    disabled={sharingRooms}
-                    onClick={() => void handleShareToRooms()}
-                  >
-                    {t('reader.shareToRooms')}
-                  </MenuItem>
-                ) : null}
-                {onCreateRule && !externo ? (
-                  <MenuItem
-                    icon={<Glyph name="folder" />}
-                    onClick={() => onCreateRule(conversation)}
-                  >
-                    {t('reader.createRule')}
-                  </MenuItem>
-                ) : null}
-                {onMute ? (
-                  <MenuItem
-                    icon={<Glyph name="mute" />}
-                    onClick={() => onMute(conversation, !muted)}
-                  >
-                    {muted ? t('mute.unmute') : t('mute.action')}
-                  </MenuItem>
-                ) : null}
-                {/* La búsqueda es la del servicio de Sytue: lo de una cuenta externa no
-                    está en ella, y ofrecerlo daría «sin resultados» por respuesta. */}
-                {/* La dirección tal cual, para pegarla en otro sitio (un formulario, un
-                    chat): el nombre visible no siempre la deja ver. */}
-                {remitente ? (
-                  <MenuItem
-                    icon={<Icon name="copies" size={16} />}
-                    onClick={() => void copiarDireccion(remitente)}
-                  >
-                    {t('reader.copyAddress')}
-                  </MenuItem>
-                ) : null}
-                {onSearchSender && !externo && remitente ? (
-                  <MenuItem
-                    icon={<Icon name="search" size={16} />}
-                    onClick={() => onSearchSender(remitente)}
-                  >
-                    {t('reader.searchFromSender')}
-                  </MenuItem>
-                ) : null}
-                {/* Ni en Spam, ni a un no-reply, ni a uno mismo (ver contactoRemitente.ts). */}
-                {ofreceContacto ? (
-                  idFicha ? (
-                    <MenuItem
-                      icon={<Icon name="userCheck" size={16} />}
-                      onClick={() => verContacto(idFicha)}
-                    >
-                      {t('reader.viewInContacts')}
-                    </MenuItem>
-                  ) : (
-                    <MenuItem
-                      icon={<Icon name="user" size={16} />}
-                      disabled={anadiendoContacto}
-                      onClick={() => void handleAnadirContacto()}
-                    >
-                      {t('reader.addToContacts')}
-                    </MenuItem>
-                  )
-                ) : null}
-                {/* «Bloquear a …» va junto a «Marcar como spam», que es su pariente:
-                    esto además manda a Spam lo que esa dirección escriba después. */}
-                {onBlock && ofreceBloqueo ? (
-                  <MenuItem icon={<Glyph name="spam" />} onClick={() => onBlock(conversation)}>
-                    {t('reader.block', { sender: nombreRemitente.trim() || remitente })}
-                  </MenuItem>
-                ) : null}
-                {onSpam ? (
-                  <MenuItem
-                    icon={<Glyph name="spam" />}
-                    title={`${t('action.spam')} (!)`}
-                    onClick={() => onSpam(conversation)}
-                  >
-                    {t('action.spam')}
-                  </MenuItem>
-                ) : null}
-                {/* En la papelera, «mover a la papelera» ya no dice nada: lo que
-                    hace falta es borrarlo de verdad, que además es lo único que
-                    devuelve espacio de la cuota. Confirma el padre. */}
-                {onPurge ? (
-                  <MenuItem
-                    danger
-                    icon={<Glyph name="trash" />}
-                    onClick={() => onPurge(conversation)}
-                  >
-                    {t('action.purge')}
-                  </MenuItem>
-                ) : null}
+                {elementosDelMenu(false)}
               </Dropdown>
               {!externo ? (
                 <Dropdown
@@ -1071,6 +1190,19 @@ export function MessageReader({
           </div>
         ) : null}
 
+        {seguimiento?.dias ? (
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <InlineHelp tone="info" class="min-w-0 flex-1">
+              {t('followUp.banner', {
+                date: fullDate(locale, fechaDeAviso(seguimiento.desde, seguimiento.dias)),
+              })}
+            </InlineHelp>
+            <Button size="sm" variant="secondary" onClick={() => seguimiento.poner(null)}>
+              {t('followUp.remove')}
+            </Button>
+          </div>
+        ) : null}
+
         {appliedLabels.length > 0 ? (
           <div
             class="mt-3 flex flex-wrap items-center gap-1.5"
@@ -1108,7 +1240,7 @@ export function MessageReader({
 
       {/* Medida editorial dual: lienzo de hasta 56 rem (896 px) y prosa de texto plano a
           68 ch; en móvil (<640 px) hoja de borde a borde sin márgenes perdidos. */}
-      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-0 py-3 sm:px-6 sm:py-6 xl:px-8">
+      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-0 py-3 sm:px-6 sm:py-6 xl:px-8 max-md:[body:has([data-minimizado])_&]:pb-24">
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-0 sm:gap-2">
           {count > 1 ? (
             <div class="flex justify-end px-4 pb-1 sm:px-0">
@@ -1142,6 +1274,12 @@ export function MessageReader({
                   onWriteTo={onWriteTo}
                   cuerpoExterno={cuerpoExterno}
                   enSpam={enSpam}
+                  onReenviarAdjunto={readOnly ? undefined : onReenviarAdjunto}
+                  onUsarComoNuevo={
+                    !readOnly && propias.includes(msg.from[0]?.email ?? '')
+                      ? onUsarComoNuevo
+                      : undefined
+                  }
                 />
               </div>
             ))}
@@ -1207,6 +1345,24 @@ export function MessageReader({
             leadingIcon={<Glyph name="star" filled={conversation.flagged} size={18} />}
             onClick={() => onToggleFlag(conversation)}
           />
+          <Dropdown
+            label={t('reader.moreActions')}
+            align="end"
+            side="top"
+            trigger={(props) => (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                class="min-h-11 min-w-11"
+                aria-label={t('reader.moreActions')}
+                leadingIcon={<Icon name="ellipsis" size={18} />}
+                {...props}
+              />
+            )}
+          >
+            {elementosDelMenu(true)}
+          </Dropdown>
           <Button
             size="sm"
             variant="primary"
@@ -1217,9 +1373,30 @@ export function MessageReader({
               rapidaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }}
           >
-            {t('reader.reply')}
+            {/* Con «Posponer» son cinco iconos: en un teléfono de 390 el rótulo ya no cabe. */}
+            <span class={onSnooze ? 'max-[26rem]:sr-only' : undefined}>{t('reader.reply')}</span>
           </Button>
         </Toolbar>
+      ) : null}
+      <DialogoBaja
+        t={t}
+        baja={bajaAbierta}
+        desde={bajas?.desde(latest) ?? ''}
+        ocupado={unsubBusy}
+        onEscribir={(b) => void escribirBaja(b)}
+        onClose={() => setBajaAbierta(null)}
+      />
+      {seguimiento ? (
+        <DialogoSeguimiento
+          t={t}
+          open={siguiendo}
+          dias={seguimiento.dias}
+          onGuardar={(dias) => {
+            seguimiento.poner(dias);
+            setSiguiendo(false);
+          }}
+          onClose={() => setSiguiendo(false)}
+        />
       ) : null}
     </div>
   );
@@ -1441,6 +1618,8 @@ function ThreadMessage({
   onWriteTo,
   cuerpoExterno,
   enSpam,
+  onReenviarAdjunto,
+  onUsarComoNuevo,
 }: {
   /** `t` y `locale` bajan por props desde el lector: nunca se detecta aquí. */
   t: T;
@@ -1457,6 +1636,8 @@ function ThreadMessage({
   onWriteTo?: ((address: string) => void) | undefined;
   cuerpoExterno?: ((origen: OrigenExterno) => Promise<CuerpoExterno>) | undefined;
   enSpam: boolean;
+  onReenviarAdjunto?: ((email: EmailSummary, eml: Uint8Array) => void) | undefined;
+  onUsarComoNuevo?: ((email: EmailSummary) => void) | undefined;
 }): JSX.Element {
   const externo = origenExterno(email.id) !== null;
   const cuerpoExternoRef = useRef(cuerpoExterno);
@@ -1613,6 +1794,56 @@ function ThreadMessage({
   // Fuera de ella (sin `PrivateMailProvider`) no existen y se queda el enlace.
   const bajarAdjunto = (api as Partial<PrivateMailApi>).downloadAttachment;
   const bajarOriginal = (api as Partial<PrivateMailApi>).downloadOriginal;
+  const bytesDeBoveda = (api as Partial<PrivateMailApi>).originalBytes;
+  // Estable: es lo que vuelve a leer el diálogo del original si cambia.
+  const leerOriginal = useCallback(async (): Promise<Uint8Array> => {
+    if (bytesDeBoveda) return bytesDeBoveda(email.id);
+    const blob = await pedirBlob(rawDownloadUrl(email.id, email.subject));
+    return new Uint8Array(await blob.arrayBuffer());
+  }, [bytesDeBoveda, email.id, email.subject]);
+  const [viendoOriginal, setViendoOriginal] = useState(false);
+  const [viendo, setViendo] = useState<AdjuntoLegible | null>(null);
+  const cuerpoRef = useRef<HTMLDivElement>(null);
+  // Se mira al abrir el mensaje y una sola vez: analizar el HTML en cada pintada pararía
+  // el lector con un boletín largo.
+  const revision = useMemo(
+    () => (body?.html ? revisarHtml(body.html) : { enganosos: [], rastreadores: 0 }),
+    [body?.html],
+  );
+  const codigo = useMemo(
+    () => codigoVerificacion(email.subject, body?.text || email.preview),
+    [email.subject, email.preview, body?.text],
+  );
+  const externosVisibles = externo ? adjuntosExternosVisibles(body?.adjuntos, body?.html) : [];
+  const legibles: AdjuntoLegible[] = externo
+    ? externosVisibles
+        .filter((a) => a.content_base64)
+        .map((a) => ({
+          name: a.name,
+          type: a.type,
+          size: a.size ?? 0,
+          leer: () => Promise.resolve(blobExterno(a)),
+        }))
+    : visibles.map(([a, i]) => ({
+        name: a.name,
+        type: a.type,
+        size: a.size,
+        leer: () =>
+          adjuntoDeBoveda
+            ? adjuntoDeBoveda(email.id, i, a.type)
+            : pedirBlob(attachmentDownloadUrl(email.id, i)),
+      }));
+  function reenviarAdjunto(): void {
+    leerOriginal().then(
+      (eml) => onReenviarAdjunto?.(email, eml),
+      () =>
+        toast.notify({
+          tone: 'danger',
+          title: t('reader.downloadFailed'),
+          description: t('reader.downloadFailedDescription', { name: email.subject }),
+        }),
+    );
+  }
   function guardar(bajar: () => Promise<void>, name: string): void {
     bajar().catch(() =>
       toast.notify({
@@ -1729,7 +1960,7 @@ function ThreadMessage({
       </button>
 
       {expanded ? (
-        <div class="px-4 pt-1 pb-5 sm:px-5">
+        <div ref={cuerpoRef} class="px-4 pt-1 pb-5 sm:px-5">
           {/* Detalle desplegable de verificación SPF/DKIM/DMARC y fecha completa,
               accesible por teclado y en pantalla táctil en vez de depender de `title`. */}
           {resumen === 'verificado' && email.senderAuth ? (
@@ -1774,8 +2005,11 @@ function ThreadMessage({
               invitacion={invitacion}
             />
           ) : null}
+          <AvisoEnlaces t={t} enganosos={revision.enganosos} />
+          <BotonCodigo t={t} codigo={codigo} />
           <MessageBodyView
             t={t}
+            rastreadores={revision.rastreadores}
             body={body}
             preview={email.preview}
             emailId={email.id}
@@ -1784,16 +2018,18 @@ function ThreadMessage({
             contexto={{ enSpam, autenticacion: resumen }}
             onWriteTo={onWriteTo}
           />
-          {externo && adjuntosExternosVisibles(body?.adjuntos, body?.html).length > 0 ? (
+          {externosVisibles.length > 0 ? (
             <div class="border-border-subtle mt-6 border-t pt-4">
-              <p class="sytue-overline text-text-subtle mb-2.5">
-                {t('reader.attachmentCount', {
-                  count: adjuntosExternosVisibles(body?.adjuntos, body?.html).length,
-                })}
-              </p>
+              <div class="mb-2.5 flex flex-wrap items-center justify-between gap-x-3">
+                <p class="sytue-overline text-text-subtle">
+                  {t('reader.attachmentCount', { count: externosVisibles.length })}
+                </p>
+                <DescargarTodo t={t} asunto={email.subject} adjuntos={legibles} />
+              </div>
               <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {adjuntosExternosVisibles(body?.adjuntos, body?.html).map((a, i) => {
+                {externosVisibles.map((a, i) => {
                   const tipo = extensionAdjunto(a.name, a.type);
+                  const legible = legibles.find((l) => l.name === a.name && l.type === a.type);
                   return (
                     <li
                       key={a.id ?? i}
@@ -1810,6 +2046,7 @@ function ThreadMessage({
                           </p>
                         ) : null}
                       </div>
+                      {legible ? <BotonVer t={t} adjunto={legible} onVer={setViendo} /> : null}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1828,15 +2065,19 @@ function ThreadMessage({
           ) : null}
           {!externo && email.hasAttachment && !soloFirmas ? (
             <div class="border-border-subtle mt-6 border-t pt-4">
-              <p class="sytue-overline text-text-subtle mb-2.5">
-                {visibles.length
-                  ? t('reader.attachmentCount', { count: visibles.length })
-                  : t('reader.attachments')}
-              </p>
+              <div class="mb-2.5 flex flex-wrap items-center justify-between gap-x-3">
+                <p class="sytue-overline text-text-subtle">
+                  {visibles.length
+                    ? t('reader.attachmentCount', { count: visibles.length })
+                    : t('reader.attachments')}
+                </p>
+                <DescargarTodo t={t} asunto={email.subject} adjuntos={legibles} />
+              </div>
               {visibles.length ? (
                 <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {visibles.map(([a, i]) => {
+                  {visibles.map(([a, i], orden) => {
                     const tipo = extensionAdjunto(a.name, a.type);
+                    const legible = legibles[orden];
                     return (
                       <li
                         key={i}
@@ -1852,7 +2093,7 @@ function ThreadMessage({
                               : undefined
                           }
                           title={t('reader.download', { name: a.name })}
-                          class="text-text sytue-focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left"
+                          class="text-text sytue-focus-ring flex min-w-0 flex-1 basis-48 items-center gap-2.5 rounded-md text-left"
                         >
                           <AttachmentExtBadge ext={tipo.ext} tone={tipo.tone} />
                           <span class="min-w-0 flex-1">
@@ -1863,19 +2104,24 @@ function ThreadMessage({
                           </span>
                           <Glyph name="download" size={16} class="text-text-subtle shrink-0" />
                         </EnlaceDeDescarga>
-                        {/* Archivar un adjunto obligaba a bajarlo y volver a subirlo a
-                            mano: el correo y el disco están en la misma suite. */}
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          class="border-border-subtle ms-1 shrink-0 border-l pl-2.5 pointer-coarse:min-h-[max(44px,2.75rem)]"
-                          disabled={savingTo === i}
-                          loading={savingTo === i}
-                          onClick={() => void guardarEnDrive(i, a)}
-                          title={t('reader.saveToDrive')}
-                        >
-                          {t('reader.saveToDrive')}
-                        </Button>
+                        {/* Los botones van juntos y bajan juntos: con el nombre delante no
+                            caben en la columna de un teléfono. */}
+                        <span class="ms-auto flex shrink-0 items-center gap-1">
+                          {legible ? <BotonVer t={t} adjunto={legible} onVer={setViendo} /> : null}
+                          {/* Archivar un adjunto obligaba a bajarlo y volver a subirlo a
+                              mano: el correo y el disco están en la misma suite. */}
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            class="shrink-0 pointer-coarse:min-h-[max(44px,2.75rem)]"
+                            disabled={savingTo === i}
+                            loading={savingTo === i}
+                            onClick={() => void guardarEnDrive(i, a)}
+                            title={t('reader.saveToDrive')}
+                          >
+                            {t('reader.saveToDrive')}
+                          </Button>
+                        </span>
                       </li>
                     );
                   })}
@@ -1931,11 +2177,32 @@ function ThreadMessage({
                 {t('reader.downloadOriginal')}
               </EnlaceDeDescarga>
             ) : null}
+            <MenuDelMensaje
+              t={t}
+              seleccion={() => seleccionEn(cuerpoRef.current)}
+              onCitar={(texto) => onReply(email, 'reply', texto)}
+              onReenviarAdjunto={onReenviarAdjunto && !externo ? reenviarAdjunto : null}
+              onUsarComoNuevo={onUsarComoNuevo && !externo ? () => onUsarComoNuevo(email) : null}
+              onVerOriginal={externo ? null : () => setViendoOriginal(true)}
+            />
           </div>
+          <VistaPrevia t={t} adjunto={viendo} onClose={() => setViendo(null)} />
+          <OriginalDelMensaje
+            t={t}
+            leer={viendoOriginal ? leerOriginal : null}
+            onClose={() => setViendoOriginal(false)}
+          />
         </div>
       ) : null}
     </Card>
   );
+}
+
+/** Un fichero del BFF, entero. Un fallo es un fallo, no un fichero con el error dentro. */
+async function pedirBlob(url: string): Promise<Blob> {
+  const res = await fetch(url, { credentials: 'include' });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.blob();
 }
 
 /**
@@ -2149,6 +2416,7 @@ function MessageBodyView({
   remitente,
   contexto,
   onWriteTo,
+  rastreadores,
 }: {
   t: T;
   body: MessageBody | null;
@@ -2160,6 +2428,8 @@ function MessageBodyView({
   remitente?: string | undefined;
   contexto?: ContextoDelRemitente | undefined;
   onWriteTo?: ((address: string) => void) | undefined;
+  /** Píxeles de seguimiento que trae el mensaje, para decirlo en el aviso de imágenes. */
+  rastreadores: number;
 }): JSX.Element {
   // `trim()`: una parte HTML que solo trae saltos de línea no es un cuerpo, y
   // pintaría un marco vacío tapando el texto que sí llegó.
@@ -2179,6 +2449,7 @@ function MessageBodyView({
         remitente={remitente}
         contexto={contexto}
         onWriteTo={onWriteTo}
+        rastreadores={rastreadores}
       />
     );
   }
@@ -2227,6 +2498,7 @@ function CuerpoConFormato({
   remitente,
   contexto,
   onWriteTo,
+  rastreadores,
 }: {
   t: T;
   emailId: string;
@@ -2235,6 +2507,8 @@ function CuerpoConFormato({
   remitente?: string | undefined;
   contexto?: ContextoDelRemitente | undefined;
   onWriteTo?: ((address: string) => void) | undefined;
+  /** Píxeles de seguimiento que trae el mensaje, para decirlo en el aviso de imágenes. */
+  rastreadores: number;
 }): JSX.Element {
   const [plano, setPlano] = useState(false);
   const hayTexto = Boolean(texto?.trim());
@@ -2255,7 +2529,14 @@ function CuerpoConFormato({
       {plano && texto ? (
         <TextoConCita t={t} texto={texto} alEscribirA={onWriteTo} />
       ) : (
-        <HtmlBody t={t} emailId={emailId} html={html} remitente={remitente} contexto={contexto} />
+        <HtmlBody
+          t={t}
+          emailId={emailId}
+          html={html}
+          remitente={remitente}
+          contexto={contexto}
+          rastreadores={rastreadores}
+        />
       )}
     </div>
   );
@@ -2449,14 +2730,37 @@ function inversionNocturna(): string {
 /** El correo ya declara reglas propias para modo oscuro: invertirlo lo dejaría claro. */
 const SOPORTA_TEMA_OSCURO = /prefers-color-scheme\s*:\s*dark/i;
 
+/**
+ * Quita `<base>`, los `<meta http-equiv>` de CSP o refresco y los `<script>` hasta que
+ * no quede ninguno: al retirar uno se pueden juntar los trozos de otro
+ * (`<scr<script></script>ipt>`). El cierre admite atributos y espacios (`</script >`).
+ * Es defensa en profundidad: el iframe ya va sin `allow-scripts` y con CSP.
+ */
 function limpiarCabeceraAjena(fragmento: string): string {
-  return fragmento
-    .replace(/<base\b[^>]*>/gi, '')
-    .replace(
-      /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
-      '',
-    )
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+  let limpio = fragmento;
+  let anterior: string;
+  do {
+    anterior = limpio;
+    limpio = limpio
+      .replace(/<base\b[^>]*>/gi, '')
+      .replace(
+        /<meta\b[^>]*http-equiv\s*=\s*["']?(?:content-security-policy(?:-report-only)?|refresh)["']?[^>]*>/gi,
+        '',
+      )
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, '');
+  } while (limpio !== anterior);
+  return limpio;
+}
+
+/** Quita los manejadores `on…=` de unos atributos, también los que se juntan al quitar otro. */
+function sinManejadores(atributos: string): string {
+  let limpio = atributos;
+  let anterior: string;
+  do {
+    anterior = limpio;
+    limpio = limpio.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  } while (limpio !== anterior);
+  return limpio;
 }
 
 function atributosSegurosHtml(sinDoctype: string): string {
@@ -2499,10 +2803,7 @@ function construirDocumentoCorreo(htmlCuerpo: string, cabeceraBase: string): str
     const estilosSueltos = antesDelBody.match(/<style\b[^>]*>[\s\S]*?<\/style>/gi);
     if (estilosSueltos) headExtra = estilosSueltos.join('');
   }
-  const attrsBody = (mBodyOpen[1] ?? '').replace(
-    /\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
-    '',
-  );
+  const attrsBody = sinManejadores(mBodyOpen[1] ?? '');
   const trasBodyOpen = sinDoctype.slice(mBodyOpen.index + mBodyOpen[0].length);
   // Se busca el ÚLTIMO `</body>` (no el primero): un comentario HTML o un correo
   // reenviado con `</body>` dentro no debe truncar el resto del mensaje.
@@ -2521,12 +2822,14 @@ export function HtmlBody({
   html,
   remitente,
   contexto = SIN_CONTEXTO,
+  rastreadores = 0,
 }: {
   t: T;
   emailId?: string | undefined;
   html: string;
   remitente?: string | undefined;
   contexto?: ContextoDelRemitente | undefined;
+  rastreadores?: number;
 }): JSX.Element {
   const frame = useRef<HTMLIFrameElement>(null);
   const limpiarObsRef = useRef<(() => void) | null>(null);
@@ -2645,7 +2948,10 @@ export function HtmlBody({
       {remote && !remoteAllowed ? (
         <div class="border-border bg-surface-sunken mb-3 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
           <Icon name="shield" size={16} class="text-text-subtle shrink-0" aria-hidden="true" />
-          <p class="text-text-subtle min-w-0 flex-1 text-sm">{t('reader.remoteContentBlocked')}</p>
+          <p class="text-text-subtle min-w-0 flex-1 text-sm">
+            {t('reader.remoteContentBlocked')}
+            {rastreadores > 0 ? ` ${t('reader.trackers', { count: rastreadores })}` : null}
+          </p>
           <div class="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => setPermitidoAqui(true)}>
               {t('reader.remoteContentShow')}

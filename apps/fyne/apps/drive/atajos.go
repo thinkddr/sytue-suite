@@ -180,11 +180,14 @@ func (p *Pantalla) atajo(tecla string) bool {
 	case atajoPapelera:
 		return p.papeleraPorTecla()
 	case atajoRenombrar:
-		sel := p.seleccionados()
-		if len(sel) != 1 {
+		switch sel := p.seleccionados(); len(sel) {
+		case 0:
 			return false
+		case 1:
+			p.pedirRenombrar(sel[0])
+		default:
+			p.pedirRenombrarVarios(sel)
 		}
-		p.pedirRenombrar(sel[0])
 	case atajoMarcarTodo:
 		return p.marcarTodoPorTecla()
 	case atajoQuitarSeleccion:

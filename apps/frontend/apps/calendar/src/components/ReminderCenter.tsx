@@ -32,6 +32,7 @@ import {
   EmptyState,
 } from '@sytue/ui';
 import {
+  getEventConference,
   listDueReminders,
   dismissReminder,
   snoozeReminder,
@@ -104,6 +105,11 @@ function saveNotified(ids: Set<string>): void {
   }
 }
 
+/** Abre la sala en otra pestaña, sin decirle de dónde se viene. */
+function unirse(url: string): void {
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
 /**
  * El estado de los recordatorios: sondeo con backoff, avisos (toast + Notification),
  * descartados y permiso. Se monta UNA vez por app: cambiar de disparador no lo rehace.
@@ -125,6 +131,25 @@ export function useRecordatorios({ t, locale, onDeepLink }: Opciones): EstadoRec
   // El sondeo vive dentro del efecto de montaje; esto lo deja llamar desde fuera.
   const sondearYa = useRef<() => void>(() => {});
 
+  // El recordatorio dice de qué evento es, no si tiene videollamada: se pregunta una vez
+  // por evento y se recuerda. Sin respuesta, el aviso sale como siempre, sin «Unirse».
+  const salas = useRef<Map<string, string>>(new Map());
+  async function conVideollamada(lista: Reminder[]): Promise<Reminder[]> {
+    return Promise.all(
+      lista.map(async (r) => {
+        if (!salas.current.has(r.event_id)) {
+          try {
+            salas.current.set(r.event_id, (await getEventConference(r.event_id)).url);
+          } catch {
+            return r;
+          }
+        }
+        const url = salas.current.get(r.event_id);
+        return url ? { ...r, conferenceUrl: url } : r;
+      }),
+    );
+  }
+
   // --- Sondeo con backoff + pausa por visibilidad -----------------------------
   useEffect(() => {
     let cancelled = false;
@@ -137,7 +162,8 @@ export function useRecordatorios({ t, locale, onDeepLink }: Opciones): EstadoRec
       try {
         const { reminders: due } = await listDueReminders();
         if (cancelled) return;
-        const fresh = due.filter((r) => !dismissed.current.has(r.id));
+        const fresh = await conVideollamada(due.filter((r) => !dismissed.current.has(r.id)));
+        if (cancelled) return;
         setReminders(fresh);
         setError(false);
         backoff.current = BASE_INTERVAL;
@@ -174,7 +200,10 @@ export function useRecordatorios({ t, locale, onDeepLink }: Opciones): EstadoRec
           tone: 'info',
           title: r.summary || t('reminders.fallbackTitle'),
           description: body,
-          action: { label: t('reminders.view'), onClick: () => deepLink(r) },
+          // Con videollamada, a su hora lo que se quiere es entrar, no ver el día.
+          action: r.conferenceUrl
+            ? { label: t('popover.join'), onClick: () => unirse(r.conferenceUrl!) }
+            : { label: t('reminders.view'), onClick: () => deepLink(r) },
         });
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try {
@@ -373,6 +402,21 @@ export function ReminderCenter({
                     {reminderWhen(t, locale, r.dtstart)}
                   </span>
                 </button>
+                {r.conferenceUrl ? (
+                  <Button
+                    href={r.conferenceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    variant="primary"
+                    size="sm"
+                    iconOnly
+                    aria-label={`${t('popover.join')}: ${r.summary || t('event.untitled')}`}
+                    title={t('popover.join')}
+                    class="mt-0.5 shrink-0"
+                    leadingIcon={<Icon name="video" size={16} />}
+                    {...enSitio}
+                  />
+                ) : null}
                 <Button
                   variant="ghost"
                   size="sm"

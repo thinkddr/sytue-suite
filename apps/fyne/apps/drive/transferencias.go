@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -61,6 +62,10 @@ type Progreso struct {
 	// Bajada dice que es una descarga: la franja enseña el nombre y no «Subiendo n/m».
 	// Se fija al crearlo y no cambia, así que no necesita el cerrojo.
 	Bajada bool
+	// Clave es lo que dice la franja de un lote o de una copia; vacía, lo de siempre.
+	// Cancelar es su botón; nil, no lo lleva. Se fijan al crearlo, como Bajada.
+	Clave    string
+	Cancelar func()
 
 	mu     sync.Mutex
 	actual int
@@ -71,6 +76,13 @@ type Progreso struct {
 
 // NuevoProgreso arranca el progreso de `total` ficheros.
 func NuevoProgreso(total int) *Progreso { return &Progreso{total: total} }
+
+// PonerTotal fija cuántos son cuando no se sabía al empezar.
+func (p *Progreso) PonerTotal(n int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.total = n
+}
 
 // Empezar pasa al fichero `i` (contando desde 0) y pone su parte a cero.
 func (p *Progreso) Empezar(i int, nombre string) {
@@ -126,6 +138,8 @@ type Entrada struct {
 	Nombre string
 	Tamano int64
 
+	// Tipo es su `Content-Type`; vacío, el de la extensión.
+	Tipo string
 	// Como es el nombre con que se queda en Drive si no es el suyo («Guardar los dos» al
 	// subir uno que se llama como otro). Vacío: el suyo.
 	Como string
@@ -233,6 +247,11 @@ func SubirArbol(ctx context.Context, svc *api.Drive, carpeta string, entradas []
 	}
 	subidos := 0
 	for i, e := range entradas {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			// Cancelada: lo que ya subió se queda, y lo que falta ni se intenta.
+			cerrar(entradas[i:])
+			return subidos, context.Canceled
+		}
 		p.Empezar(i, e.nombre())
 		destino, ok := ids[e.Dir]
 		err := primero
@@ -342,14 +361,26 @@ func subirUno(ctx context.Context, svc *api.Drive, carpeta string, e Entrada, p 
 	// Sin tamaño no avisa: la barra se llena al terminar este fichero. Y un aviso por
 	// punto porcentual, no uno por bloque leído, que inundaba la rutina de la interfaz.
 	cuerpo := ficheros.ConProgreso(r, tamano, avanzar(p))
-	nombre := e.nombre()
+	nombre, tipo := e.nombre(), e.Tipo
+	if tipo == "" {
+		tipo = TipoDe(nombre)
+	}
 	if e.Sustituye != "" {
 		// Encima del elegido, por su id: un original con solo el id es «sustituir sin
 		// más» (en el equipo; la conectada no lo pone nunca).
-		_, err = svc.ReplaceFile(ctx, api.File{ID: e.Sustituye, FolderID: carpeta, Name: nombre}, TipoDe(nombre), cuerpo, tamano)
+		_, err = svc.ReplaceFile(ctx, api.File{ID: e.Sustituye, FolderID: carpeta, Name: nombre}, tipo, cuerpo, tamano)
 		return err
 	}
-	_, err = svc.Upload(ctx, carpeta, nombre, TipoDe(nombre), cuerpo, tamano)
+	_, err = svc.Upload(ctx, carpeta, nombre, tipo, cuerpo, tamano)
+	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
+		// Cancelada: que el diario de la bóveda no la termine por su cuenta más tarde. Si
+		// llegó a publicarse justo antes, está subida y se cuenta como tal.
+		limpiar, fin := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer fin()
+		if subida, _ := svc.DiscardUpload(limpiar, carpeta, nombre, tipo, tamano, nil); subida {
+			return nil
+		}
+	}
 	return err
 }
 

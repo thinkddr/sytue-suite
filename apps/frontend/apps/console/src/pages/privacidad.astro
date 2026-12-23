@@ -13,7 +13,7 @@ import PrivacyPanel from '../components/PrivacyPanel';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
-import { loadUsers } from '../lib/admin.js';
+import { loadUsers, personasParaElegir } from '../lib/admin.js';
 import type { ListadoRGPD } from '../lib/privacidad.js';
 import { listarSolicitudes } from '../lib/privacidad-api.js';
 import { useTPrivacidad } from '../i18n/privacidad/index.js';
@@ -34,7 +34,7 @@ const [usuarios, inicial] = await Promise.all([
   loadUsers(guard.session, undefined, { limit: 200 }),
   listarSolicitudes(guard.session, { status: 'open' }).catch((): ListadoRGPD | null => null),
 ]);
-const personas = usuarios.data.items.map((u) => ({
+const personas = personasParaElegir(usuarios).map((u) => ({
   id: u.id,
   email: u.email,
   fullName: u.fullName,

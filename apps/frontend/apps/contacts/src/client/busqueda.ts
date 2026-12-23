@@ -9,17 +9,34 @@
  *
  * Fyne mira los mismos campos (`coincide` en apps/fyne/contactos/app.go).
  */
+import type { Contact } from '@sytue/api-clients';
 import { parseVcardDetails } from '../lib/vcard.js';
+import type { FichaBuscable } from './consulta.js';
+import { cumpleanosDe } from './cumpleanos.js';
+import { hasEmbeddedPhoto } from './vcard.js';
 
-/** Los textos de más de un contacto, en uno; vacío si el vCard no se puede leer. */
-export function textoBuscable(vcard: string): string {
+/** Lo que `casa` (`consulta.ts`) mira de un contacto; sin vCard legible, lo proyectado. */
+export function fichaBuscable(c: Contact, etiquetas: readonly string[]): FichaBuscable {
+  const base = {
+    nombre: c.fullName,
+    organizacion: c.organization,
+    correos: c.emails,
+    telefonos: c.phones,
+    etiquetas,
+  };
   try {
-    const d = parseVcardDetails(vcard);
-    return [d.nickname, d.title, d.note, ...d.addresses.map((a) => a.city ?? '')]
-      .filter(Boolean)
-      .join('\n');
+    const d = parseVcardDetails(c.vcard);
+    return {
+      ...base,
+      apodo: d.nickname,
+      cargo: d.title,
+      nota: d.note,
+      ciudades: d.addresses.map((a) => a.city ?? ''),
+      foto: hasEmbeddedPhoto(c.vcard),
+      cumple: cumpleanosDe(c.vcard) !== null,
+    };
   } catch {
-    return '';
+    return { ...base, ciudades: [] };
   }
 }
 

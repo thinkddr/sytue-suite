@@ -9,15 +9,24 @@
  * el token de Drive), con X-Content-Type-Options: nosniff y CSP sandbox en lo que
  * va inline — un SVG con <script> no ejecuta ni en <img> ni en navegación directa.
  */
-import { createPortal, type JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { cx, formatBytes, Icon, IconButton, useMobileBack, useToast } from '@sytue/ui';
+import { createContext, createPortal, type JSX } from 'preact';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { cx, formatBytes, Icon, IconButton, useMobileBack } from '@sytue/ui';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { Locale } from '@sytue/i18n';
 import type { Attachment } from '../client/chatApi.js';
 import { attachmentUrl, saveAttachmentToDrive } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
 import { roomsMatrix } from '../client/matrix/client.js';
+import type { Guardado } from '../client/driveCifrado.js';
+import { acotarArrastre, zoomSiguiente } from '../lib/visor.js';
 import { DownloadGlyph, FileGlyph } from './glyphs.js';
+
+/** Cifra un fichero ya descifrado aquí y lo sube al Drive de quien ha entrado. Lo pone
+ *  ChatApp, que sabe quién es; sin él, un adjunto cifrado no ofrece guardarse. */
+export const GuardarCifradoEnDrive = createContext<
+  ((datos: Blob, nombre: string, tipo: string) => Promise<Guardado>) | null
+>(null);
 
 function isImage(a: Attachment): boolean {
   return a.contentType.startsWith('image/') && (!a.matrixFile || a.contentType !== 'image/svg+xml');
@@ -58,13 +67,20 @@ function isReadableInline(a: Attachment): boolean {
   return a.contentType === 'application/pdf' || a.contentType.startsWith('text/plain');
 }
 
-/** Lightbox de imágenes de un mensaje (portal). Esc cierra; ← → navegan si hay más. */
+/** Botón de la barra del visor, sobre su velo oscuro. */
+const BOTON_DEL_VISOR =
+  'text-neutral-0/90 hover:bg-neutral-0/15 sytue-focus-ring rounded-control inline-flex h-9 w-9 items-center justify-center transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11';
+
+/** Lightbox de imágenes de un mensaje (portal). Esc cierra; ← → navegan si hay más; + y -
+ *  amplían, 0 la deja entera, y ampliada se arrastra. */
 function Lightbox({
   images,
   index,
   channelId,
   onIndex,
   onClose,
+  onGuardar,
+  guardando,
   t,
 }: {
   images: Attachment[];
@@ -72,6 +88,10 @@ function Lightbox({
   channelId: string;
   onIndex: (i: number) => void;
   onClose: () => void;
+  /** Copia la imagen al Drive de quien mira; ausente = no se puede. */
+  onGuardar?: ((a: Attachment) => void) | undefined;
+  /** fileId que se está guardando ahora. */
+  guardando: string | null;
   t: T;
 }): JSX.Element {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -80,10 +100,45 @@ function Lightbox({
 
   useMobileBack(true, onClose);
 
+  // La ampliación y lo desplazado, de ESTA imagen: al pasar a otra se empieza entera.
+  const [zoom, setZoom] = useState(1);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const imgRef = useRef<HTMLImageElement>(null);
+  const cogidaRef = useRef<{ id: number; x: number; y: number } | null>(null);
+  const ruedaRef = useRef(0);
   useEffect(() => {
-    closeRef.current?.focus();
+    setZoom(1);
+    setPos({ x: 0, y: 0 });
+  }, [index]);
+  const acotada = (x: number, y: number, z: number): { x: number; y: number } => {
+    const el = imgRef.current;
+    const caja = el?.parentElement;
+    if (!el || !caja) return { x: 0, y: 0 };
+    return {
+      x: acotarArrastre(x, el.offsetWidth * z, caja.clientWidth),
+      y: acotarArrastre(y, el.offsetHeight * z, caja.clientHeight),
+    };
+  };
+  function ampliar(z: number): void {
+    setZoom(z);
+    // Al alejar, lo que quedaba arrastrado puede dejar hueco: se recoloca.
+    setPos((p) => acotada((p.x * z) / zoom, (p.y * z) / zoom, z));
+  }
+
+  useEffect(() => closeRef.current?.focus(), []);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        ampliar(zoomSiguiente(zoom, 1));
+      } else if (e.key === '-') {
+        e.preventDefault();
+        ampliar(zoomSiguiente(zoom, -1));
+      } else if (e.key === '0') {
+        e.preventDefault();
+        ampliar(1);
+      } else if (e.key === 'Escape') {
         e.preventDefault();
         onClose();
       } else if (e.key === 'ArrowRight' && many) {
@@ -96,7 +151,7 @@ function Lightbox({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [index, images.length, many, onClose, onIndex]);
+  });
 
   return createPortal(
     // El diálogo se cierra con Escape (listener global del useEffect de arriba); el clic en
@@ -125,28 +180,71 @@ function Lightbox({
             {index + 1} / {images.length}
           </span>
         ) : null}
+        <span class="flex shrink-0 items-center">
+          <button
+            type="button"
+            aria-label={t('viewer.zoomOut')}
+            title={`${t('viewer.zoomOut')} (-)`}
+            disabled={zoom <= 1}
+            onClick={() => ampliar(zoomSiguiente(zoom, -1))}
+            class={BOTON_DEL_VISOR}
+          >
+            <Icon name="minus" size={18} />
+          </button>
+          <button
+            type="button"
+            aria-label={t('viewer.zoomReset')}
+            title={`${t('viewer.zoomReset')} (0)`}
+            onClick={() => ampliar(1)}
+            class={cx(BOTON_DEL_VISOR, 'w-12 text-xs tabular-nums pointer-coarse:w-12')}
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            aria-label={t('viewer.zoomIn')}
+            title={`${t('viewer.zoomIn')} (+)`}
+            disabled={zoomSiguiente(zoom, 1) === zoom}
+            onClick={() => ampliar(zoomSiguiente(zoom, 1))}
+            class={BOTON_DEL_VISOR}
+          >
+            <Icon name="plus" size={18} />
+          </button>
+        </span>
         <a
           href={attachmentUrl(img, { download: true, channelId })}
           download={img.name}
           aria-label={t('attachment.download', { name: img.name })}
           title={t('action.download')}
-          class="text-neutral-0/90 hover:bg-neutral-0/15 sytue-focus-ring rounded-control inline-flex h-9 w-9 items-center justify-center transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:w-11"
+          class={BOTON_DEL_VISOR}
         >
           <DownloadGlyph size={18} />
         </a>
+        {onGuardar ? (
+          <button
+            type="button"
+            aria-label={t('attachment.saveToDrive', { name: img.name })}
+            title={t('attachment.saveToDrive', { name: img.name })}
+            disabled={guardando === img.fileId}
+            onClick={() => onGuardar(img)}
+            class={BOTON_DEL_VISOR}
+          >
+            <Icon name="cloud" size={18} />
+          </button>
+        ) : null}
         <button
           ref={closeRef}
           type="button"
           aria-label={t('action.close')}
           title={t('action.closeEsc')}
           onClick={onClose}
-          class="text-neutral-0/90 hover:bg-neutral-0/15 sytue-focus-ring rounded-control inline-flex h-9 w-9 items-center justify-center transition-colors duration-150 pointer-coarse:h-11 pointer-coarse:w-11"
+          class={BOTON_DEL_VISOR}
         >
           <Icon name="close" size={20} />
         </button>
       </div>
 
-      <div class="relative flex min-h-0 flex-1 items-center justify-center px-4 pb-4">
+      <div class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-4 pb-4">
         {many ? (
           <button
             type="button"
@@ -155,7 +253,7 @@ function Lightbox({
               e.stopPropagation();
               onIndex((index - 1 + images.length) % images.length);
             }}
-            class="bg-neutral-0/10 text-neutral-0 hover:bg-neutral-0/20 sytue-focus-ring rounded-control absolute top-1/2 left-3 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center transition-colors duration-150"
+            class="bg-neutral-0/10 text-neutral-0 hover:bg-neutral-0/20 sytue-focus-ring rounded-control absolute top-1/2 left-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center transition-colors duration-150"
           >
             <Icon name="chevronRight" size={22} class="rotate-180" />
           </button>
@@ -163,10 +261,35 @@ function Lightbox({
         {/* onClick solo frena la propagación (pulsar la imagen no cierra el visor). */}
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
         <img
+          ref={imgRef}
           src={attachmentUrl(img, { channelId })}
           alt={img.name}
-          class="rounded-card max-h-full max-w-full object-contain shadow-[var(--shadow-xl)]"
+          draggable={false}
+          class={cx(
+            'rounded-card max-h-full max-w-full touch-none object-contain shadow-[var(--shadow-xl)] select-none',
+            zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-in',
+          )}
+          style={{ transform: `translate(${pos.x}px, ${pos.y}px) scale(${zoom})` }}
           onClick={(e) => e.stopPropagation()}
+          onDblClick={() => ampliar(zoom > 1 ? 1 : 2)}
+          onWheel={(e) => {
+            e.preventDefault();
+            // Un gesto en el panel táctil son decenas de eventos: un paso cada poco.
+            if (e.timeStamp - ruedaRef.current < 90 || e.deltaY === 0) return;
+            ruedaRef.current = e.timeStamp;
+            ampliar(zoomSiguiente(zoom, e.deltaY < 0 ? 1 : -1));
+          }}
+          onPointerDown={(e) => {
+            if (zoom <= 1 || cogidaRef.current) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            cogidaRef.current = { id: e.pointerId, x: e.clientX - pos.x, y: e.clientY - pos.y };
+          }}
+          onPointerMove={(e) => {
+            const c = cogidaRef.current;
+            if (c?.id === e.pointerId) setPos(acotada(e.clientX - c.x, e.clientY - c.y, zoom));
+          }}
+          onPointerUp={() => (cogidaRef.current = null)}
+          onPointerCancel={() => (cogidaRef.current = null)}
         />
         {many ? (
           <button
@@ -176,7 +299,7 @@ function Lightbox({
               e.stopPropagation();
               onIndex((index + 1) % images.length);
             }}
-            class="bg-neutral-0/10 text-neutral-0 hover:bg-neutral-0/20 sytue-focus-ring rounded-control absolute top-1/2 right-3 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center transition-colors duration-150"
+            class="bg-neutral-0/10 text-neutral-0 hover:bg-neutral-0/20 sytue-focus-ring rounded-control absolute top-1/2 right-3 z-10 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center transition-colors duration-150"
           >
             <Icon name="chevronRight" size={22} />
           </button>
@@ -246,18 +369,31 @@ export function Attachments({
   }, [providedAttachments, visible, decryptTick]);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
-  const toast = useToast();
+  const toast = useToastConSesion();
+  const guardarCifrado = useContext(GuardarCifradoEnDrive);
   /** fileId que se está guardando ahora: deshabilita su botón y frena el doble clic. */
   const [guardando, setGuardando] = useState<string | null>(null);
 
   /** Copia el adjunto a «Mi Drive». El fallo se cuenta: es una acción explícita y
    *  quedarse en silencio le haría creer al usuario que ya lo tiene guardado. */
   async function guardarEnDrive(a: Attachment): Promise<void> {
-    if (guardando !== null || a.matrixFile) return;
+    if (guardando !== null) return;
     setGuardando(a.fileId);
     try {
-      await saveAttachmentToDrive(a.fileId, channelId);
-      toast.notify({ tone: 'success', title: t('attachment.savedToDrive', { name: a.name }) });
+      let nombre = a.name;
+      if (a.matrixFile) {
+        // Cifrado de extremo a extremo: el servicio no puede copiarlo. Se descifra aquí y
+        // se sube cifrado para la bóveda de Drive.
+        if (!guardarCifrado || !a.objectUrl) throw new Error('unavailable');
+        const datos = await (await fetch(a.objectUrl)).blob();
+        const r = await guardarCifrado(datos, a.name, a.contentType);
+        if (r.motivo) {
+          toast.notify({ tone: 'warning', title: t(r.motivo) });
+          return;
+        }
+        nombre = r.nombre;
+      } else await saveAttachmentToDrive(a.fileId, channelId);
+      toast.notify({ tone: 'success', title: t('attachment.savedToDrive', { name: nombre }) });
     } catch {
       toast.notify({ tone: 'danger', title: t('attachment.saveToDriveFailed') });
     } finally {
@@ -289,6 +425,18 @@ export function Attachments({
     openerRef.current = (document.activeElement as HTMLElement) ?? null;
     setLightbox(imageIndex);
   }
+  const seGuarda = (a: Attachment): boolean => !a.matrixFile || guardarCifrado !== null;
+  const botonDeDrive = (a: Attachment): JSX.Element | null =>
+    !seGuarda(a) ? null : (
+      <IconButton
+        size="sm"
+        label={t('attachment.saveToDrive', { name: a.name })}
+        disabled={guardando === a.fileId}
+        onClick={() => void guardarEnDrive(a)}
+      >
+        <Icon name="cloud" size={16} />
+      </IconButton>
+    );
   function closeLightbox(): void {
     setLightbox(null);
     openerRef.current?.focus?.();
@@ -350,17 +498,20 @@ export function Attachments({
               class="w-full"
             />
           )}
-          <a
-            href={attachmentUrl(a, { download: true, channelId })}
-            download={a.name}
-            class="sytue-focus-ring text-text-muted hover:text-text mt-0.5 flex items-center gap-1.5 rounded text-xs"
-          >
-            <DownloadGlyph size={12} />
-            <span class="truncate" title={a.name}>
-              {a.name}
-            </span>
-            <span class="sytue-meta shrink-0">{formatBytes(locale, a.sizeBytes)}</span>
-          </a>
+          <div class="mt-0.5 flex items-center gap-1">
+            <a
+              href={attachmentUrl(a, { download: true, channelId })}
+              download={a.name}
+              class="sytue-focus-ring text-text-muted hover:text-text flex min-w-0 flex-1 items-center gap-1.5 rounded text-xs"
+            >
+              <DownloadGlyph size={12} />
+              <span class="truncate" title={a.name}>
+                {a.name}
+              </span>
+              <span class="sytue-meta shrink-0">{formatBytes(locale, a.sizeBytes)}</span>
+            </a>
+            {botonDeDrive(a)}
+          </div>
         </div>
       ))}
 
@@ -415,16 +566,7 @@ export function Attachments({
               <Icon name="arrowUpRight" size={16} />
             </a>
           ) : null}
-          {!a.matrixFile ? (
-            <IconButton
-              size="sm"
-              label={t('attachment.saveToDrive', { name: a.name })}
-              disabled={guardando === a.fileId}
-              onClick={() => void guardarEnDrive(a)}
-            >
-              <Icon name="cloud" size={16} />
-            </IconButton>
-          ) : null}
+          {botonDeDrive(a)}
         </div>
       ))}
 
@@ -435,6 +577,10 @@ export function Attachments({
           channelId={channelId}
           onIndex={setLightbox}
           onClose={closeLightbox}
+          {...(seGuarda(images[lightbox]!)
+            ? { onGuardar: (a: Attachment) => void guardarEnDrive(a) }
+            : {})}
+          guardando={guardando}
           t={t}
         />
       ) : null}

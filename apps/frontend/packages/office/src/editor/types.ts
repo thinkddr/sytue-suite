@@ -6,6 +6,7 @@
  * zonas (BLUEPRINT.md §2). No añadir lógica: solo tipos y constantes.
  */
 import type { SheetPivot } from './sheets/pivot';
+import type { ImageCrop } from './images';
 import { OFFICE_EXPORT_FORMATS } from '@sytue/config';
 import type { OfficeExportFormat } from '@sytue/config';
 import type { DocKind, DocumentMeta } from '@sytue/api-clients';
@@ -103,7 +104,14 @@ export interface VersionItem {
 
 export type SaveState = 'saved' | 'saving' | 'dirty' | 'error';
 
-export type PanelId = 'buscar' | 'esquema' | 'comentarios' | 'revision' | 'actividad' | 'ia';
+export type PanelId =
+  | 'buscar'
+  | 'esquema'
+  | 'accesibilidad' // solo document
+  | 'comentarios'
+  | 'revision'
+  | 'actividad'
+  | 'ia';
 
 /**
  * Formatos de descarga, en el orden del menú. PDF primero: es lo que más se busca.
@@ -134,6 +142,10 @@ export interface EditorUi {
   track: boolean;
   /** La hoja «Atajos de teclado» abierta (Ctrl+/ o Vista › Mostrar). Ausente = cerrada. */
   atajos?: boolean;
+  /** «Recuento de palabras» pedido desde la hoja del teléfono: lo abre la barra de estado. */
+  recuento?: boolean;
+  /** Modo concentración (solo document): atenuado todo menos el bloque del cursor. */
+  concentracion?: boolean;
   /** Vista móvil con reflujo al ancho del teléfono en Docus (estilo OnlyOffice Mobile). */
   mobileView?: boolean;
   /** Modo lectura en móvil (oculta la barra de formato y enseña el botón flotante Editar). */
@@ -150,7 +162,7 @@ export interface PageSetup {
   /** true = apaisado (intercambia ancho/alto). */
   landscape: boolean;
   /** Tamaño del papel; sin él, A4. */
-  size?: 'a4' | 'carta' | 'legal' | undefined;
+  size?: 'a4' | 'a3' | 'a5' | 'b5' | 'carta' | 'legal' | undefined;
   /** Color del papel, `#RRGGBB`; sin él, blanco. */
   color?: string | undefined;
   /** Los de un documento con su propia página (un .docx importado): mandan sobre size,
@@ -275,10 +287,25 @@ export type EditorCommand =
   | 'indent'
   | 'outdent'
   | 'lineHeight' // value: '1' | '1.15' | '1.5' | '2'
-  | 'heading' // value: 'p' | 'h1' | 'h2' | 'h3' | 'blockquote'
+  | 'heading' // value: 'p' | 'h1'…'h6' | 'blockquote'
+  | 'paragraphStyle' // value: 'title' | 'subtitle' — Título y Subtítulo del documento
+  | 'smallCaps' // versalitas: pone o quita
+  | 'allCaps' // todo en mayúsculas (se ve, no se reescribe): pone o quita
+  | 'letterSpacing' // value: px, de -2 a 10; '0' quita
+  | 'paragraphBorder' // value: 'none' | 'box' | 'top' | 'bottom' | 'left' | 'right'
+  | 'paragraphShading' // value: hex de HIGHLIGHT_PALETTE o 'transparent'
+  | 'listStyle' // value: un estilo de canvas/listas.ts ('decimal', 'lower-alpha-par'…)
+  | 'listStart' // value: 1…9999, o 'continue' (sigue la cuenta)
   | 'insertTable' // value: 'FxC', p. ej. '3x4'
   | 'insertImage' // value: dataURL
-  | 'insertLink' // value: URL absoluta
+  | 'insertLink' // value: URL absoluta o `#ancla`
+  | 'editLink' // value: el destino nuevo del enlace del cursor
+  | 'removeLink' // quita el enlace del cursor y deja su texto
+  | 'insertBookmark' // value: el nombre; el marcador es el `id` del párrafo
+  | 'removeBookmark'
+  | 'insertCaptionIndex' // value: 'figura' | 'tabla' — índice de ilustraciones o de tablas
+  | 'moveSection' // value: '<n>:up' | '<n>:down' — la sección del título n-ésimo
+  | 'pageNumberFormat' // value: 'decimal 1' | 'lower-roman 3'… (estilo y comienzo)
   | 'insertHr'
   | 'insertToc'
   | 'tableRowAbove'
@@ -292,6 +319,10 @@ export type EditorCommand =
   | 'tableSplitCell'
   | 'tableCellBg' // value: hex de HIGHLIGHT_PALETTE o 'transparent'
   | 'tableCellValign' // value: 'top' | 'middle' | 'bottom'
+  | 'tableSort' // value: '<asc|desc>:<auto|texto|numero|fecha>:<cabecera 0|1>'
+  | 'tableHeader' // la primera fila pasa a cabecera (th)
+  | 'tableToText' // value: el separador
+  | 'textToTable' // value: el separador, o 'auto'
   | 'undo'
   | 'redo';
 
@@ -310,7 +341,9 @@ export interface FormatState {
   number: boolean;
   /** El cursor está en una lista de casillas (entonces `bullet` va apagado). */
   checklist: boolean;
-  heading: 'p' | 'h1' | 'h2' | 'h3' | 'blockquote';
+  heading: 'p' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'title' | 'subtitle';
+  /** El `href` del enlace bajo el cursor; '' si no está en ninguno. */
+  link: string;
   /** La selección está dentro de una tabla (activa el panel Tabla). */
   inTable: boolean;
   /** Hay una imagen seleccionada (activa el grupo Imagen del ribbon). */
@@ -331,6 +364,7 @@ export const EMPTY_FORMAT: FormatState = {
   number: false,
   checklist: false,
   heading: 'p',
+  link: '',
   inTable: false,
   imageSelected: false,
   canUndo: false,
@@ -416,7 +450,10 @@ export type CondKind =
   | 'unique' // fill (valores únicos)
   | 'dataBar' // color (barra de datos proporcional en la celda)
   | 'colorScale' // scale 2/3 colores (relleno interpolado por valor)
-  | 'iconSet'; // icons (juego de iconos por tercios)
+  | 'iconSet' // icons (juego de iconos por tercios)
+  | 'above' // fill (por encima de la media del rango)
+  | 'below' // fill (por debajo de la media del rango)
+  | 'date'; // value + fill (la fecha cae en ese periodo respecto a hoy)
 
 /** Juego de iconos de una regla `iconSet` (3 niveles: bajo/medio/alto). */
 export type CondIconSet = 'arrows' | 'traffic' | 'symbols';
@@ -433,7 +470,8 @@ export interface CondRule {
   kind?: CondKind;
   /** cell: operador. */
   op?: CondOp;
-  /** cell: umbral/texto a comparar, tal cual lo tecleó el usuario (es-ES). */
+  /** cell: umbral/texto a comparar, tal cual lo tecleó el usuario (es-ES). date: el periodo,
+   *  con el nombre que le da Excel (`PERIODOS`, sheets/periodos.ts). */
   value?: string;
   /** cell/formula/top/bottom/dup/unique: fondo #RRGGBB (de HIGHLIGHT_PALETTE). */
   fill?: string;
@@ -512,11 +550,19 @@ export interface ChartSpec {
   yTitle?: string;
   /** Color por serie (o porción) #RRGGBB de la paleta; '' = el de su puesto. */
   colors?: string[];
+  /** Línea de tendencia de cada serie (sheets/tendencia.ts): lineal, media móvil o
+   *  exponencial. Los circulares, el radar y los apilados no la pintan. */
+  trend?: ChartTrend;
+  /** Solo `trend: 'avg'`: cuántos puntos promedia (2 a 99); ausente = 2. */
+  trendPeriod?: number;
 }
+
+/** Línea de tendencia de un gráfico. */
+export type ChartTrend = 'linear' | 'avg' | 'exp';
 
 /** Criterio de una validación de datos (paridad Excel). Ausente = 'list'
  *  (retrocompatible con la validación por lista {range, values, strict}). */
-export type DataValidationType = 'list' | 'number' | 'date' | 'textLength' | 'formula';
+export type DataValidationType = 'list' | 'number' | 'date' | 'textLength' | 'formula' | 'checkbox';
 
 /** Operador de comparación de number/date/textLength. `between`/`notBetween`
  *  usan dos operandos (a, b); el resto solo `a`. */
@@ -535,7 +581,8 @@ export interface DataValidation {
   range: string;
   /** Criterio; ausente = 'list' (retrocompatible). */
   type?: DataValidationType;
-  /** list: valores permitidos (desplegable), no vacía. */
+  /** list: valores permitidos (desplegable), no vacía. Con `formula`, lo que había en el rango
+   *  al crearla: manda el rango, y esto es para quien no sepa leerlo. */
   values?: string[];
   /** number/date/textLength: operador de comparación. */
   op?: DataValidationOp;
@@ -545,10 +592,14 @@ export interface DataValidation {
   b?: string;
   /** number: exige entero (rechaza decimales). Ausente = admite decimales. */
   integer?: boolean;
-  /** formula: «=expresión» booleana que debe cumplirse en la celda (refs relativas al inicio del rango). */
+  /** formula: «=expresión» booleana que debe cumplirse en la celda (refs relativas al inicio del
+   *  rango). list: el rango o el nombre de donde salen los valores («=$A$1:$A$9», «=Ciudades»). */
   formula?: string;
   /** Mensaje mostrado al rechazar un valor (ausente = mensaje genérico por criterio). */
   error?: string;
+  /** Mensaje de entrada: lo que se enseña al elegir la celda, antes de escribir. */
+  promptTitle?: string;
+  prompt?: string;
   /** true = rechaza lo que no cumple; ausente/false = solo lo marca (avisa). */
   strict?: boolean;
 }
@@ -600,6 +651,12 @@ export interface CellStyle {
   valign?: 'top' | 'middle' | 'bottom';
   /** Ajuste de texto (wrap). */
   wrap?: boolean;
+  /** Giro del texto en grados, de -90 a 90; positivo, hacia arriba. */
+  rot?: number;
+  /** Sangría en niveles (1 a 15), desde el lado al que está alineada la celda. */
+  indent?: number;
+  /** Reducir la letra lo justo para que el texto quepa en el ancho. */
+  shrink?: true;
   /** Bordes manuales por lado. */
   border?: CellBorder;
   /**
@@ -1116,6 +1173,11 @@ export interface SheetData {
   name: string;
   /** Color de la pestaña #RRGGBB (el `tabColor` de Excel); ausente = sin color. */
   tabColor?: string;
+  /** Hoja oculta: su pestaña no se ve, pero sus celdas siguen valiendo en las fórmulas. */
+  hidden?: true;
+  /** Sin cuadrícula y sin encabezados de fila y columna, también al imprimir y en Excel. */
+  hideGrid?: true;
+  hideHeadings?: true;
   /** 'A1'..'Z100' → HTML de la celda (solo celdas no vacías). */
   cells: Record<string, string>;
   /** ref → formato de número (solo celdas con formato). */
@@ -1159,6 +1221,8 @@ export interface SheetData {
   /** Altos de fila personalizados en px de maqueta: clave = índice de fila 0-based en
    *  texto. Ausente (o fila sin clave) = el alto de serie. */
   rowHeights?: Record<string, number>;
+  /** Solo en lo guardado: la marca para las apps nativas sin actualizar (sheets/forma.ts). */
+  forma?: number;
   /** Celdas combinadas: rangos A1 de más de una celda que no se solapan (la de arriba a la
    *  izquierda es el ancla; las demás quedan cubiertas). Ausente = ninguna. */
   merges?: string[];
@@ -1274,6 +1338,14 @@ export interface Slide {
    *  retroceder, Inicio/Fin, la «siguiente» del moderador y Cast la saltan; solo se llega
    *  a ella con «número + Intro». Ausente/false = se presenta. Retrocompatible. */
   hidden?: boolean;
+  /** Imagen de fondo (dataURL, como las de `SlideBox.src`), que cubre la diapositiva por
+   *  encima del color de fondo; ausente = sin imagen. */
+  bgImage?: string;
+  /** Duración de la transición de entrada en ms (100..5000); ausente = la de serie. */
+  transitionMs?: number;
+  /** Segundos que se queda en pantalla con los tiempos ensayados (0,1..3600); los guarda
+   *  «Ensayar intervalos». Ausente = no avanza sola con ellos. */
+  advance?: number;
 }
 /** Destino de un enlace de acción de una caja al hacer clic en presentación
  *  (fase Slides-Enlaces): salto relativo o a una diapositiva concreta (1-based). */
@@ -1326,7 +1398,14 @@ export interface SlideConnector {
   endArrow?: boolean;
   /** Color del trazo #RRGGBB; ausente = la tinta del tema (currentColor). */
   stroke?: string;
+  /** Grosor en px del escenario (0,5..24); ausente = 2. */
+  strokeWidth?: number;
+  /** Tipo de trazo; ausente = continuo. */
+  dash?: SlideDash;
 }
+
+/** Tipo de trazo de una forma o un conector (slides/estilo.ts); ausente = continuo. */
+export type SlideDash = 'dash' | 'dot' | 'dashDot';
 
 /** Categoría de un efecto de animación (paridad PowerPoint). NO se persiste: se
  *  DERIVA del tipo (animCategory en slides/anim.ts) para no poder desincronizarse.
@@ -1389,6 +1468,10 @@ export interface SlideAnim {
    *  derivan su geometría (motionPoints en slides/anim.ts) y no persisten puntos.
    *  Ausente = trayectoria por defecto. Se sanea al leer (coerceAnim). */
   points?: MotionPoint[];
+  /** Duración en ms (100..20000); ausente = la de serie de su efecto. */
+  dur?: number;
+  /** Retardo en ms desde que le toca (0..20000); ausente = 0. */
+  delay?: number;
 }
 
 /** Disposición de un diagrama SmartArt de una caja `kind: 'smartart'` (fase
@@ -1413,6 +1496,9 @@ export interface SlideSmartArt {
 
 /** Tipo de gráfico de una caja `kind: 'chart'` (fase Slides-Gráfico). */
 export type SlideChartType = 'bar' | 'line' | 'pie';
+/** Variante del tipo: área (de `line`), barras horizontales (de `bar`) y anillo (de `pie`).
+ *  Va en su propia clave para que quien no la conozca pinte el tipo del que sale. */
+export type SlideChartVariant = 'area' | 'barh' | 'doughnut';
 /** Gráfico incrustado en una diapositiva: datos editables en rejilla que se
  *  interpretan igual que un rango de sheets (extractChartData de sheets/Chart.tsx):
  *  1.ª columna = rótulos de categoría, 1.ª fila = cabecera que nombra las series. */
@@ -1420,6 +1506,16 @@ export interface SlideChart {
   type: SlideChartType;
   /** Rejilla por filas de texto crudo (número en es-ES o texto). Rectangular. */
   grid: string[][];
+  /** Ausente = el tipo tal cual. Sin sentido con otro `type`, se ignora. */
+  variant?: SlideChartVariant;
+  /** Título, encima del dibujo; ausente = sin él. */
+  title?: string;
+  /** Leyenda debajo o a la derecha; ausente = sin ella. */
+  legend?: 'bottom' | 'right';
+  /** Valores escritos sobre las marcas; ausente = sin ellos. */
+  labels?: true;
+  /** Color #RRGGBB de cada serie (o porción) por su puesto; vacío o ausente = el de serie. */
+  colors?: string[];
 }
 
 /** Pista de subtítulos de un vídeo o un audio: el `.vtt` entero, su idioma (BCP 47) y si es
@@ -1496,6 +1592,31 @@ export interface SlideBox {
    *  `rot` de PowerPoint). x/y/w/h son los de la caja SIN girar. Ausente = sin giro
    *  (slides/girar.ts). Retrocompatible. */
   rot?: number;
+  /** Enlace web que se abre al pulsar la caja en presentación: solo http, https y mailto
+   *  (slides/estilo.ts). En su propia clave y no en `action` para que una versión que no lo
+   *  conozca lo vea como algo nuevo y no como un destino estropeado. */
+  link?: string;
+  /** Solo imagen y forma: reflejada de izquierda a derecha, o de arriba abajo. Se refleja
+   *  antes de girar. */
+  flipH?: true;
+  flipV?: true;
+  /** Solo kind 'shape': grosor del borde en px del escenario (0,5..24); ausente = el de
+   *  serie (2, y 3 en la línea y la flecha). */
+  strokeWidth?: number;
+  /** Solo kind 'shape': tipo de trazo; ausente = continuo. */
+  dash?: SlideDash;
+  /** Solo texto: dónde se apoya en la caja; ausente = arriba. */
+  valign?: 'middle' | 'bottom';
+  /** Solo texto: margen interior en px del escenario (0..120), por los cuatro lados;
+   *  ausente = el de serie (4 a los lados y nada arriba ni abajo). */
+  pad?: number;
+  /** Opacidad de la caja entera (0..1); ausente = 1. */
+  opacity?: number;
+  /** Sombra de la caja; ausente = sin ella. */
+  shadow?: true;
+  /** Solo kind 'image': recorte por lado, en fracciones del original (images.ts). El
+   *  original se guarda entero en `src`: quitar el recorte lo devuelve. */
+  crop?: ImageCrop;
 }
 
 /* ---------- EL contrato: contexto que recibe toda zona ---------- */

@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 
 // Sonda de COSTE de la comparación visual. No es una comprobación: es con lo que se
-// midieron las cifras de `docs/paridad-pdf.md`, y queda aquí para volver a medirlas en
-// vez de citarlas de memoria. Sin `SYTUE_PDF_MEDIR_VISUAL` no hace nada.
+// midió lo que dice `docs/architecture.md#comparar-lado-a-lado`, y queda aquí para volver
+// a medirlo en vez de citarlo de memoria. Sin `SYTUE_PDF_MEDIR_VISUAL` no hace nada.
 //
 //	SYTUE_PDF_MEDIR_VISUAL=20 go test ./pdf \
 //	  -run TestMedirComparacionVisual -v -count=1

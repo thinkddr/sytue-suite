@@ -19,10 +19,14 @@ import (
 var itemsCarril = []carrilItem{
 	{PanelBuscar, iconos.EdBuscar, "rail.search"},
 	{PanelEsquema, iconos.EdEsquema, "rail.outline"},
+	{PanelAccesibilidad, iconos.EdAccesibilidad, "accessibility.title"},
 	{PanelComentarios, iconos.EdComentarios, "rail.comments"},
 	{PanelRevision, iconos.EdRevision, "rail.review"},
 	{PanelIA, iconos.EdIA, "rail.ai"},
 }
+
+// enElCarril dice si ese panel se ofrece con ese documento.
+func enElCarril(p Panel, t Tipo) bool { return p != PanelAccesibilidad || t == Documento }
 
 // Carril es la franja izquierda de 40 px con los cinco botones de panel.
 //
@@ -34,6 +38,7 @@ type Carril struct {
 
 	ctx      *Contexto
 	botones  []*BotonCinta
+	paneles  []Panel // el de cada botón
 	desplaza *container.Scroll
 }
 
@@ -44,9 +49,12 @@ func NuevoCarril(ctx *Contexto) *Carril {
 	c := &Carril{ctx: ctx}
 	c.ExtendBaseWidget(c)
 	for _, it := range itemsCarril {
+		if !enElCarril(it.p, ctx.Tipo) {
+			continue
+		}
 		b := NuevoBotonCinta(it.icono, ctx.Traducir(it.rotulo), func() { ctx.AbrirPanel(it.p) })
 		b.Activo = ctx.Panel == it.p
-		c.botones = append(c.botones, b)
+		c.botones, c.paneles = append(c.botones, b), append(c.paneles, it.p)
 	}
 	objetos := make([]fyne.CanvasObject, len(c.botones))
 	for i, b := range c.botones {
@@ -151,7 +159,7 @@ func (r *carrilRenderer) Refresh() {
 	r.linea.Refresh()
 	r.c.desplaza.Refresh()
 	for i, b := range r.c.botones {
-		b.Activo = r.c.ctx.Panel == itemsCarril[i].p
+		b.Activo = r.c.ctx.Panel == r.c.paneles[i]
 		b.Refresh()
 	}
 }

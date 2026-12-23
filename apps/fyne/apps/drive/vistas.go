@@ -193,7 +193,9 @@ func (p *VistaPlana) fila(el Elemento) *FilaPlana {
 	estrella := BotonFila{Icono: iconos.DriveEstrella, Tinta: "text-subtle", Inerte: p.SinRed() || el.ID == ""}
 	estrella.Rotulo = p.tr.T("files.star.add", i18n.Vars{"name": el.Nombre})
 	if marcada {
-		estrella.Tinta = "primary-text"
+		// Y RELLENA (`filled={starred}`): con el mismo dibujo, la marcada y las apagadas
+		// solo se distinguían por el tono del filete.
+		estrella.Tinta, estrella.Lleno = "primary-text", true
 		estrella.Rotulo = p.tr.T("files.star.remove", i18n.Vars{"name": el.Nombre})
 	}
 	estrella.AlPulsar = func(fyne.CanvasObject) {
@@ -409,7 +411,7 @@ func (d *VistaDocumentos) cabecera(v tema.Variante) fyne.CanvasObject {
 	glifo := iconos.Trazo(iconos.DriveFichero, ui.GlifoMenu, "text-muted", v)
 	titulo := ui.Texto(d.tr.T("docs.title", nil), tema.TextoBase, ui.SemiNegrita, tema.Color("text", v))
 	sub := ui.Texto(d.tr.T("docs.subtitle", nil), tema.TextoSM, ui.Normal, tema.Color("text-muted", v))
-	c := &cabeceraDocs{glifo: glifo, titulo: titulo, sub: sub, buscador: d.buscador, ventana: d.Ventana}
+	c := &cabeceraDocs{glifo: glifo, titulo: titulo, sub: sub, completoTitulo: titulo.Text, completoSub: sub.Text, buscador: d.buscador, ventana: d.Ventana}
 	return container.New(c, canvas.NewRectangle(tema.Color("border", v)), glifo.Objeto(), titulo, sub, d.buscador)
 }
 
@@ -418,8 +420,11 @@ func (d *VistaDocumentos) cabecera(v tema.Variante) fyne.CanvasObject {
 type cabeceraDocs struct {
 	glifo       *iconos.Dibujo
 	titulo, sub *canvas.Text
-	buscador    *ui.Entrada
-	ventana     float32
+	// completoTitulo y completoSub son los textos enteros: Layout recorta desde ellos y
+	// no desde lo que pintó la vez anterior, que a un ancho estrecho ya iba recortado.
+	completoTitulo, completoSub string
+	buscador                    *ui.Entrada
+	ventana                     float32
 }
 
 var _ fyne.Layout = (*cabeceraDocs)(nil)
@@ -458,9 +463,9 @@ func (c *cabeceraDocs) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	cabe := max(derecha-x, 0)
 	y := RellenoYDocs + (linea-texto)/2
-	ui.Truncar(c.titulo, c.titulo.Text, tema.TextoBase, ui.SemiNegrita, cabe)
+	ui.Truncar(c.titulo, c.completoTitulo, tema.TextoBase, ui.SemiNegrita, cabe)
 	ui.ColocarTexto(c.titulo, tema.TextoBase, x, y)
-	ui.Truncar(c.sub, c.sub.Text, tema.TextoSM, ui.Normal, cabe)
+	ui.Truncar(c.sub, c.completoSub, tema.TextoSM, ui.Normal, cabe)
 	ui.ColocarTexto(c.sub, tema.TextoSM, x, y+tema.TextoBase.Linea)
 }
 

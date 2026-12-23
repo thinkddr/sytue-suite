@@ -31,18 +31,25 @@ documento.
 type panelIndice struct {
 	l        *PanelLateral
 	borrador []Marcador
+	// notas es lo que hay que saber de un índice propuesto (indicetitulos.go).
+	notas []string
 }
 
-// editarIndice abre la edición. Un marcador sin destino (`pagina: -1`) no se puede
-// escribir: se le pone la primera página en vez de dejarlo caer al guardar.
+// editarIndice abre la edición.
 func (l *PanelLateral) editarIndice() {
-	b := make([]Marcador, len(l.c.Indice))
-	for i, m := range l.c.Indice {
+	l.indiceP = &panelIndice{l: l, borrador: marcadoresEditables(l.c.Indice)}
+	l.Recomponer()
+}
+
+// marcadoresEditables es una copia. Un marcador sin destino (`pagina: -1`) no se puede
+// escribir: se le pone la primera página en vez de dejarlo caer al guardar.
+func marcadoresEditables(de []Marcador) []Marcador {
+	b := make([]Marcador, len(de))
+	for i, m := range de {
 		m.Pagina = max(m.Pagina, 0)
 		b[i] = m
 	}
-	l.indiceP = &panelIndice{l: l, borrador: b}
-	l.Recomponer()
+	return b
 }
 
 // PuedeSangrar es la regla de `⇥`: el primero no puede sangrarse —un hijo sin padre
@@ -68,7 +75,10 @@ func (x *panelIndice) t(clave string) string { return x.l.t(clave, nil) }
 func (x *panelIndice) edicion() fyne.CanvasObject {
 	l := x.l
 	ancho := anchoUtil() - 2*tema.Espacio(1)
-	filas := make([]fyne.CanvasObject, 0, len(x.borrador))
+	filas := make([]fyne.CanvasObject, 0, len(x.notas)+len(x.borrador))
+	for _, n := range x.notas {
+		filas = append(filas, notaDialogo(n, ancho))
+	}
 	for i := range x.borrador {
 		filas = append(filas, x.fila(i, ancho))
 	}
@@ -104,7 +114,8 @@ func (x *panelIndice) edicion() fyne.CanvasObject {
 		ui.NuevoParrafo(x.t("pdf.outline.savesCopy"), tema.Texto2XS, ui.Normal, "text-subtle", v).A(ancho-2*tema.Espacio(1)))
 	return container.New(ui.Margen{Izq: tema.Espacio(1), Arr: tema.Espacio(1), Der: tema.Espacio(1), Abj: tema.Espacio(1)},
 		container.New(ui.Columna{Hueco: tema.Espacio(1)},
-			container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...), anadir, botones, nota))
+			append([]fyne.CanvasObject{container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...), anadir, botones, nota},
+				append(l.destinos(ancho), l.articulos(ancho)...)...)...))
 }
 
 // fila es `<li class="flex items-center gap-1">` con la sangría del nivel (0,6 rem por
@@ -121,7 +132,8 @@ func (x *panelIndice) fila(i int, ancho float32) fyne.CanvasObject {
 	pagina.AlCambiar(func(s string) {
 		total := max(l.c.Total, 1)
 		if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
-			x.borrador[i].Pagina = min(max(n, 1), total) - 1
+			// La altura era de la página de antes.
+			x.borrador[i].Pagina, x.borrador[i].Altura = min(max(n, 1), total)-1, nil
 		}
 	})
 

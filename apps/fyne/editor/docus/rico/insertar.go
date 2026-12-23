@@ -4,7 +4,6 @@
 package rico
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -510,9 +509,12 @@ func (d *Documento) PonerCeldas(celdas []*Celda, prop, valor string) bool {
 		valor = ""
 	}
 	if c, ok := colorCSS(valor); ok && prop == "background-color" && valor != "" {
-		valor = fmt.Sprintf("rgb(%d, %d, %d)", c.R, c.G, c.B)
+		valor = rgbDe(c)
 	}
 	for _, c := range celdas {
+		if _, ok := fondoAbreviado(c.nodo); ok && prop == "background-color" {
+			ponerDeclaracion(c.nodo, "background", "") // el de una tabla importada, que se quedaría debajo
+		}
 		ponerDeclaracion(c.nodo, prop, valor)
 	}
 	return true

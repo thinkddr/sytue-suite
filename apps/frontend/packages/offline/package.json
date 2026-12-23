@@ -27,7 +27,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.lib.json",
     "typecheck": "tsc -p tsconfig.lib.json --noEmit",
-    "test": "bun test"
+    "test": "bun test --parallel=2"
   },
   "dependencies": {
     "@matrix-org/matrix-sdk-crypto-wasm": "catalog:",

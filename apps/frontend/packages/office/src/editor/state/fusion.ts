@@ -44,6 +44,8 @@
  * personas en la MISMA caja a la vez se pisan; la secuencia RGA del documento
  * sería el camino si eso se vuelve habitual.
  */
+import { conForma } from '../sheets/forma';
+import type { SheetModel } from '../types';
 import { puntoMenor, type Punto } from './rga';
 
 type Objeto = Record<string, unknown>;
@@ -250,14 +252,22 @@ export function mismoContenido(a: string, b: string): boolean {
   return x !== null && y !== null && igual(x.v, y.v);
 }
 
-/** fusionar3 sobre los textos guardados; si alguno no parsea, manda lo propio. */
+/**
+ * fusionar3 sobre los textos guardados; si alguno no parsea, manda lo propio. En una hoja se
+ * repone la marca `forma`: si uno quita el último campo de los nuevos (y con él la marca)
+ * mientras el otro añade uno, lo fusionado llevaría el campo sin ella. Con los parches lo
+ * hace el servidor, que es quien los junta (apps/nucleo/office/model/forma.go).
+ */
 export function fusionarTextos(base: string, mio: string, suyo: string): string {
   const b = parsear(base);
   const m = parsear(mio);
   const s = parsear(suyo);
   if (b === null || m === null || s === null) return mio;
   const v = fusionar3(b.v, m.v, s.v);
-  return v === undefined ? '' : JSON.stringify(v);
+  if (v === undefined) return '';
+  return JSON.stringify(
+    esObjeto(v) && Array.isArray(v['sheets']) ? conForma(v as unknown as SheetModel) : v,
+  );
 }
 
 /** El registro de contenido tal y como lo tiene el servidor. */

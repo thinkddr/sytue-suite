@@ -41,6 +41,7 @@ type MailData interface {
 	CreateFilter(context.Context, MailFilter) (MailFilter, error)
 	UpdateFilter(context.Context, MailFilter) error
 	DeleteFilter(context.Context, string) error
+	ApplyFilter(context.Context, string) (MailFilterApplied, error)
 	Vacation(context.Context) (MailVacation, error)
 	SetVacation(context.Context, MailVacation) error
 }

@@ -38,17 +38,25 @@ import type { Note, NoteLink, Reminder } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import { Glyph, type GlyphName } from './glyphs.js';
 import { conAnclas, destinoInterno, urlDeNota, type DestinoInterno } from '../client/enlaces.js';
-import { textoParaCopiar } from '../client/copiarNota.js';
+import { markdownParaCopiar, textoParaCopiar } from '../client/copiarNota.js';
 import { conHashtags, conMenciones } from '../client/hashtags.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
-import { RichText } from './RichText.js';
+import { RichText, type RichTextProps } from './RichText.js';
 import { numerarCodigo } from './bloques.js';
-import { adjuntosDe, leerAdjuntos, pintarAdjuntos } from './adjuntos-texto.js';
+import { adjuntosDe, leerAdjuntos, pieDe, pintarAdjuntos } from './adjuntos-texto.js';
 import { convertirNota, resumenNota, terminada, vecesTrasladada } from '../client/diario.js';
 import { rotuloRecordatorio, yaPaso } from '../client/recordatorios.js';
 import { textoDeNota } from '../client/extracto.js';
 import { useVistaPreviaEnlaces, type VistaPrevia } from './VistaPreviaEnlace.js';
-import { alternarPlegado, liPlegable } from '../client/en-nota.js';
+import { alternarCasilla, alternarPlegado, liPlegable } from '../client/en-nota.js';
+import {
+  CLAVE_PLANTILLA,
+  CLAVE_PROTEGIDA,
+  conMarca,
+  estaMarcada,
+  estaProtegida,
+} from '../client/marcas.js';
+import { VisorDeImagen } from './VisorDeImagen.js';
 
 /**
  * Lo que se espera a que pare el teclado antes de guardar solo.
@@ -166,6 +174,8 @@ interface Props {
   onNavigate?: (d: DestinoInterno) => void;
   /** «Añadir al calendario»: un evento de Sytue Calendar enlazado a la nota. */
   onCrearEvento?: (() => void) | undefined;
+  /** «Llevar a una nota nueva» lo seleccionado en el editor (RichText.tsx). */
+  onNotaNueva?: RichTextProps['onNotaNueva'];
 }
 
 /** Icono de cada tipo de nota, para el rótulo de las que no son texto. */
@@ -225,6 +235,7 @@ export function NoteCard({
   enlaces,
   onNavigate,
   onCrearEvento,
+  onNotaNueva,
 }: Props): JSX.Element {
   const note = bloqueado
     ? { ...rawNote, title: '', content: '', data: {} }
@@ -246,7 +257,12 @@ export function NoteCard({
   const titulo = claro ? claro.title : (note.title ?? '');
   const contenido = claro ? claro.content : (note.content ?? '');
   const enlace: NoteLink | undefined = note.links?.[0];
-  const editable = !soloLectura && !bloqueado && (note.kind === 'text' || note.kind === 'todo');
+  // Protegida («Proteger nota»): se lee, se mueve y se etiqueta, pero no se cambia hasta
+  // quitarle la protección. Una tarea protegida sí se marca: hacerla no cambia lo escrito.
+  const protegida = !bloqueado && estaProtegida(note.data);
+  const editable =
+    !soloLectura && !bloqueado && !protegida && (note.kind === 'text' || note.kind === 'todo');
+  const esPlantilla = estaMarcada(note.data, CLAVE_PLANTILLA);
   // Ancho de lectura (D-NOTA-04): la hoja de un árbol va a todo el ancho del panel, que
   // es lo que eligió el dueño; quien quiera líneas de libro la estrecha a 46rem (~80
   // caracteres) con «Ancho de lectura», como el «Full width» de Notion. Es de la nota y
@@ -501,7 +517,10 @@ export function NoteCard({
   // «Copiar enlace» y «Copiar el texto»: al portapapeles y un aviso que lo dice (o que
   // no se ha podido, que el portapapeles puede negarse).
   const toast = useToast();
-  const copiar = async (texto: string, hecho: 'note.linkCopied' | 'note.textCopied') => {
+  const copiar = async (
+    texto: string,
+    hecho: 'note.linkCopied' | 'note.textCopied' | 'note.markdownCopied',
+  ) => {
     const ok = await copiarAlPortapapeles(texto);
     toast.notify(
       ok ? { tone: 'success', title: t(hecho) } : { tone: 'danger', title: t('note.copyFailed') },
@@ -532,6 +551,7 @@ export function NoteCard({
       // Imágenes y ficheros dentro del texto: adjuntos de la nota (adjuntos-texto.ts).
       adjuntos={adjuntos}
       onAdjuntar={adjuntarArchivos}
+      {...(onNotaNueva ? { onNotaNueva } : {})}
       // La hoja del árbol elige su ancho también desde la barra del editor.
       {...(hoja ? { anchoCompleto: !anchoLectura, onAncho: alternarAnchoLectura } : {})}
     />
@@ -688,7 +708,7 @@ export function NoteCard({
                 }}
                 class="border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-1.5 py-0.5 text-base font-medium"
               />
-            ) : soloLectura ? (
+            ) : soloLectura || protegida ? (
               titulo || (enlace?.label ?? '')
             ) : (
               // Pulsar el título lo edita, que es donde todo el mundo lo intenta
@@ -729,6 +749,15 @@ export function NoteCard({
             size={14}
             class="text-primary-text mt-1 shrink-0"
             aria-label={t('note.pin')}
+          />
+        ) : null}
+
+        {protegida ? (
+          <Icon
+            name="lock"
+            size={14}
+            class="text-text-subtle mt-1 shrink-0"
+            aria-label={t('note.protected')}
           />
         ) : null}
 
@@ -795,7 +824,7 @@ export function NoteCard({
             ) : null}
             <MenuItem onClick={onTags}>{t('tags.apply')}</MenuItem>
             <MenuSeparator />
-            <MenuItem onClick={empezarARenombrar}>{t('note.rename')}</MenuItem>
+            {protegida ? null : <MenuItem onClick={empezarARenombrar}>{t('note.rename')}</MenuItem>}
             <MenuItem onClick={onDuplicate}>{t('note.duplicate')}</MenuItem>
             {onNuevaDentro ? (
               <MenuItem onClick={onNuevaDentro}>{t('tree.newInside')}</MenuItem>
@@ -804,7 +833,31 @@ export function NoteCard({
               <MenuItem onClick={onSacar}>{t('tree.unnest')}</MenuItem>
             ) : null}
             {onMoveTo ? <MenuItem onClick={onMoveTo}>{t('note.moveTo')}</MenuItem> : null}
-            {onIcon ? <MenuItem onClick={onIcon}>{t('note.setIcon')}</MenuItem> : null}
+            {onIcon && !protegida ? (
+              <MenuItem onClick={onIcon}>{t('note.setIcon')}</MenuItem>
+            ) : null}
+            {!bloqueado ? (
+              <>
+                <MenuItem
+                  onClick={() =>
+                    onChange({ data: conMarca(note.data, CLAVE_PROTEGIDA, !protegida) })
+                  }
+                >
+                  {t(protegida ? 'note.unprotect' : 'note.protect')}
+                </MenuItem>
+                {note.kind === 'text' ? (
+                  <MenuItem
+                    onClick={() => {
+                      onChange({ data: conMarca(note.data, CLAVE_PLANTILLA, !esPlantilla) });
+                      if (!esPlantilla)
+                        toast.notify({ tone: 'success', title: t('template.saved') });
+                    }}
+                  >
+                    {t(esPlantilla ? 'template.unsave' : 'template.save')}
+                  </MenuItem>
+                ) : null}
+              </>
+            ) : null}
             {hoja ? (
               <MenuItem onClick={alternarAnchoLectura}>
                 {t(anchoLectura ? 'note.fullWidth' : 'note.readingWidth')}
@@ -817,7 +870,7 @@ export function NoteCard({
             {compartir ? <MenuItem onClick={compartir.onClick}>{compartir.rotulo}</MenuItem> : null}
             {onShare ? <MenuItem onClick={onShare}>{t('share.toRoom')}</MenuItem> : null}
             {onExport ? <MenuItem onClick={onExport}>{t('note.export')}</MenuItem> : null}
-            {!soloLectura ? (
+            {!soloLectura && !protegida ? (
               <MenuItem onClick={() => fileInputRef.current?.click()}>{t('note.attach')}</MenuItem>
             ) : null}
             {onInfo ? <MenuItem onClick={onInfo}>{t('note.info')}</MenuItem> : null}
@@ -848,12 +901,28 @@ export function NoteCard({
                 {t('note.copyText')}
               </MenuItem>
             ) : null}
-            {onVersions && !soloLectura ? (
+            {!bloqueado ? (
+              <MenuItem
+                onClick={() =>
+                  void markdownParaCopiar(titulo, contenido).then((md) =>
+                    copiar(md, 'note.markdownCopied'),
+                  )
+                }
+              >
+                {t('note.copyMarkdown')}
+              </MenuItem>
+            ) : null}
+            {onVersions && !soloLectura && !protegida ? (
               <MenuItem onClick={onVersions}>{t('note.versions')}</MenuItem>
             ) : null}
             <MenuItem onClick={onBacklinks}>{t('backlinks.title')}</MenuItem>
             <MenuSeparator />
-            <MenuItem danger onClick={onDelete}>
+            <MenuItem
+              danger
+              disabled={protegida}
+              title={protegida ? t('note.protectedHint') : undefined}
+              onClick={onDelete}
+            >
               {t('note.delete')}
             </MenuItem>
           </Dropdown>
@@ -982,7 +1051,7 @@ export function NoteCard({
                       <Glyph name="download" size={13} />
                     </span>
                   )}
-                  {!soloLectura ? (
+                  {!soloLectura && !protegida ? (
                     <button
                       type="button"
                       onClick={() => eliminarAdjunto(adj.id)}
@@ -1048,6 +1117,7 @@ function Cuerpo({
   onNavigate?: (d: DestinoInterno) => void;
   onEdit?: () => void;
 }): JSX.Element | null {
+  const [ampliada, setAmpliada] = useState<{ src: string; alt: string } | null>(null);
   switch (note.kind) {
     case 'color':
       return (
@@ -1061,12 +1131,24 @@ function Cuerpo({
     case 'image':
       if (!/^https?:\/\//i.test(texto(note.data, 'url'))) return null;
       return (
-        <img
-          src={texto(note.data, 'url')}
-          alt={note.title ?? ''}
-          loading="lazy"
-          class="border-border max-h-64 w-full rounded-md border object-contain"
-        />
+        <>
+          <button
+            type="button"
+            class="sytue-focus-ring block w-full cursor-zoom-in rounded-md"
+            aria-label={`${t('note.openImage')}${note.title ? `: ${note.title}` : ''}`}
+            onClick={() => setAmpliada({ src: texto(note.data, 'url'), alt: note.title ?? '' })}
+          >
+            <img
+              src={texto(note.data, 'url')}
+              alt={note.title ?? ''}
+              loading="lazy"
+              class="border-border max-h-64 w-full rounded-md border object-contain"
+            />
+          </button>
+          {ampliada ? (
+            <VisorDeImagen t={t} {...ampliada} onCerrar={() => setAmpliada(null)} />
+          ) : null}
+        </>
       );
 
     case 'doc':
@@ -1164,6 +1246,26 @@ function Cuerpo({
           else objetivo.classList.toggle('plegada');
           return true;
         }
+        // Una casilla del texto se marca aquí mismo, sin abrir el editor. En el teléfono
+        // vale toda la fila a la izquierda del texto: la casilla sola mide 13 px. Se
+        // guarda el HTML nuevo, y si no se puede escribir no cambia: la marca que pone
+        // el navegador se deshace con `preventDefault`.
+        const casilla = casillaPulsada(e);
+        if (casilla) {
+          e.preventDefault();
+          if (onPlegar) {
+            const todas = (e.currentTarget as HTMLElement).querySelectorAll('input[type=checkbox]');
+            onPlegar(alternarCasilla(contenido, [...todas].indexOf(casilla)));
+          }
+          return true;
+        }
+        // Pulsar una imagen del texto la abre a pantalla completa.
+        const ampliar = (e.target as HTMLElement | null)?.closest<HTMLElement>('.notes-ampliar');
+        const img = ampliar?.querySelector('img');
+        if (img) {
+          setAmpliada({ src: img.src, alt: img.alt });
+          return true;
+        }
         // Botón «Copiar código» inyectado en los bloques `<pre>` de lectura: copiar
         // el fragmento no debe abrir el editor de la nota.
         if ((e.target as HTMLElement | null)?.closest('.notes-code-copy')) return true;
@@ -1181,7 +1283,7 @@ function Cuerpo({
       };
       const html = conMenciones(conHashtags(conAnclas(contenido || '')));
       const adjuntos = adjuntosDe(note);
-      return onEdit ? (
+      const cuerpo = onEdit ? (
         <CuerpoEditable
           t={t}
           html={html}
@@ -1203,7 +1305,26 @@ function Cuerpo({
           {...(previa ? { previa } : {})}
         />
       );
+      return (
+        <>
+          {cuerpo}
+          {ampliada ? (
+            <VisorDeImagen t={t} {...ampliada} onCerrar={() => setAmpliada(null)} />
+          ) : null}
+        </>
+      );
   }
+}
+
+/** La casilla del texto que toca un clic: ella, o su fila a la izquierda del texto. */
+function casillaPulsada(e: MouseEvent): HTMLInputElement | null {
+  const el = e.target;
+  if (el instanceof HTMLInputElement && el.type === 'checkbox') return el;
+  if (!(el instanceof HTMLElement) || !el.classList.contains('task-row')) return null;
+  const texto = el.querySelector('span');
+  return texto && e.clientX < texto.getBoundingClientRect().left
+    ? el.querySelector<HTMLInputElement>('input[type=checkbox]')
+    : null;
 }
 
 /** El cuerpo que se puede pulsar para editar. */
@@ -1233,6 +1354,7 @@ function CuerpoEditable({
     numerarCodigo(ref.current);
     decorarBotonesCopiarCodigo(ref.current, t('note.copyCode'), t('note.codeCopied'));
     pintarAdjuntos(ref.current, adjuntos, true);
+    prepararLectura(ref.current, adjuntos, t);
   }, [html, adjuntos, t]);
   return (
     <>
@@ -1253,7 +1375,9 @@ function CuerpoEditable({
           if (!alPulsar(e)) onEdit();
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          // La tecla es del cuerpo, no de lo que lleva dentro: una casilla, un enlace o
+          // una imagen hacen lo suyo.
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             onEdit();
           }
@@ -1314,6 +1438,7 @@ function CuerpoLectura({
     numerarCodigo(ref.current);
     decorarBotonesCopiarCodigo(ref.current, t('note.copyCode'), t('note.codeCopied'));
     pintarAdjuntos(ref.current, adjuntos, true);
+    prepararLectura(ref.current, adjuntos, t);
   }, [html, adjuntos, t]);
   useEffect(() => {
     const el = ref.current;
@@ -1470,5 +1595,37 @@ function decorarBotonesCopiarCodigo(
       });
     });
     pre.appendChild(btn);
+  }
+}
+
+/**
+ * Lo que el cuerpo necesita para usarse sin ratón y no va en el HTML guardado: el nombre de
+ * cada casilla (el texto de su tarea) y, alrededor de cada imagen, el botón que la amplía,
+ * con su pie debajo.
+ */
+function prepararLectura(
+  root: HTMLElement | null,
+  adjuntos: readonly NoteAttachment[],
+  t: T,
+): void {
+  if (!root) return;
+  for (const c of root.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
+    c.setAttribute('aria-label', c.parentElement?.textContent?.trim() || t('note.newTodo'));
+  for (const img of root.querySelectorAll('img')) {
+    // Una imagen que es un enlace lleva a su sitio.
+    if (img.closest('a, .notes-ampliar')) continue;
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'notes-ampliar sytue-focus-ring';
+    boton.setAttribute('aria-label', `${t('note.openImage')}${img.alt ? `: ${img.alt}` : ''}`);
+    img.replaceWith(boton);
+    boton.append(img);
+    const texto = pieDe(img.alt, adjuntos);
+    if (!texto) continue;
+    const pie = document.createElement('span');
+    pie.className = 'notes-pie';
+    pie.setAttribute('aria-hidden', 'true');
+    pie.textContent = texto;
+    boton.append(pie);
   }
 }

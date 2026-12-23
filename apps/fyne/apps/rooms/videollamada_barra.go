@@ -349,7 +349,11 @@ func (v *VistaLlamada) elementosMas() []fyne.CanvasObject {
 		}
 		out = append(out, ui.NuevoElementoMenu(completa, iconos.Ninguno, v.AlternarPantallaCompleta))
 	}
+	out = append(out, v.ajustesDelMicro()...)
 	if v.Modera {
+		if len(out) > 0 {
+			out = append(out, ui.NuevoSeparadorMenu())
+		}
 		if v.Mod.Grabar != nil {
 			grabar := t.T("meet.startRecording", nil)
 			switch {

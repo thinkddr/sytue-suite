@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,8 +37,13 @@ type servicioFalso struct {
 	fallarGrupo bool
 	// escrituras son las peticiones que cambian algo, «MÉTODO ruta», con su cuerpo.
 	escrituras []escritura
-	// papelera es lo que devuelve GET /trash.
-	papelera []api.TrashItem
+	// papelera es lo que devuelve GET /trash, de tandaPapelera en tandaPapelera (0: toda);
+	// lo que se restaura o se purga sale de ella, salvo los de atascados, que contestan 500.
+	papelera      []api.TrashItem
+	tandaPapelera int
+	atascados     map[string]bool
+	// fallarMiembros hace que poner una etiqueta en lote conteste 500.
+	fallarMiembros bool
 	// noVuelven es cuántos de los UID de un «Deshacer» (POST batch/restore) no vuelven:
 	// ya purgados, o chocan con un vivo.
 	noVuelven int
@@ -84,6 +90,26 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.escrituras = append(s.escrituras, escritura{ruta, string(cuerpo)})
 	}
 	switch {
+	case strings.HasPrefix(ruta, "DELETE /api/v1/trash/"),
+		strings.HasPrefix(ruta, "POST /api/v1/contacts/") && strings.HasSuffix(ruta, "/restore") && !strings.Contains(ruta, "/batch/"):
+		id := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/api/v1/trash/"), "/api/v1/contacts/"), "/restore")
+		if s.atascados[id] {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		s.papelera = slices.DeleteFunc(s.papelera, func(it api.TrashItem) bool { return it.ID == id })
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		responder(map[string]any{})
+		return
+	case ruta == "POST /api/v1/address-books/l1/groups":
+		responder(api.ContactGroup{ID: "g-nueva", Name: "Nueva"})
+		return
+	case s.fallarMiembros && strings.HasSuffix(ruta, "/members"):
+		w.WriteHeader(http.StatusInternalServerError)
+		return
 	case ruta == "POST /api/v1/contacts/batch/vcard":
 		var pedido struct {
 			IDs []string `json:"ids"`
@@ -170,7 +196,11 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/v1/address-books/l1/groups":
 		responder(map[string]any{"groups": []api.ContactGroup{{ID: "g1", Name: "Amigos", Members: []string{"u-bruno"}}}})
 	case "GET /api/v1/trash":
-		responder(map[string]any{"items": s.papelera})
+		tanda := s.papelera
+		if s.tandaPapelera > 0 {
+			tanda = tanda[:min(len(tanda), s.tandaPapelera)]
+		}
+		responder(map[string]any{"items": tanda})
 	case "GET /api/v1/favorites":
 		responder(map[string]any{"uids": s.favoritos})
 	case "POST /api/v1/favorites":
@@ -272,17 +302,17 @@ func TestLaBusquedaMiraElTelefonoPorDigitos(t *testing.T) {
 	marta.Phones = []api.ContactPhone{{Phone: "+34 600-11-22-33"}}
 	todos := []api.Contact{marta, persona("luis", "Luis")}
 
-	if got := filtrar(todos, "600 11", nil, false, false, nil); len(got) != 1 || got[0].ID != "marta" {
+	if got := filtrar(todos, "600 11", nil, false, false, nil, nil); len(got) != 1 || got[0].ID != "marta" {
 		t.Errorf("«600 11» encuentra %v", nombres(got))
 	}
-	if got := filtrar(todos, "60", nil, false, false, nil); len(got) != 0 {
+	if got := filtrar(todos, "60", nil, false, false, nil, nil); len(got) != 0 {
 		t.Errorf("con dos dígitos no se busca por teléfono, y salen %v", nombres(got))
 	}
 	// Etiqueta y destacados se combinan con la búsqueda, no la sustituyen.
-	if got := filtrar(todos, "", []string{"u-luis"}, true, false, nil); len(got) != 1 || got[0].ID != "luis" {
+	if got := filtrar(todos, "", []string{"u-luis"}, true, false, nil, nil); len(got) != 1 || got[0].ID != "luis" {
 		t.Errorf("la etiqueta filtra %v", nombres(got))
 	}
-	if got := filtrar(todos, "", nil, false, true, map[string]bool{"u-marta": true}); len(got) != 1 || got[0].ID != "marta" {
+	if got := filtrar(todos, "", nil, false, true, map[string]bool{"u-marta": true}, nil); len(got) != 1 || got[0].ID != "marta" {
 		t.Errorf("destacados filtra %v", nombres(got))
 	}
 }

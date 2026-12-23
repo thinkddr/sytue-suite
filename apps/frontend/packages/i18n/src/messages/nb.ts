@@ -88,6 +88,11 @@ export const nb: Catalog = {
     'Appens krypterte e-post slettes fra Sytue, og en ny nøkkel opprettes. Mail begynner på nytt fra kopien serveren tok vare på da e-posten din gikk over til kryptering; var den kryptert fra starten, begynner den tom. Det som bare finnes i hvelvet, går tapt: e-post du har fått siden den kom dit, kopien av det du har sendt, og det du har endret (mapper, utkast, signaturer og filtre). Planlagte utsendelser som ikke er sendt ennå, blir ikke sendt. Innstillingene på denne enheten og resten av kontoen din påvirkes ikke. Dette kan ikke angres.',
   'vault.emptyMailUnderstood':
     'Jeg forstår at mottatt e-post og det jeg har gjort i Mail siden den kom i hvelvet, blir slettet',
+  'vault.emptyMailLostBody':
+    'Appens krypterte e-post slettes fra Sytue, og en ny nøkkel opprettes. Serveren tar ikke lenger vare på noen kopi av meldingene dine: de som er i hvelvet, går tapt for alltid, sammen med utkast, signaturer og det du har endret i mapper og filtre. Planlagte utsendelser som ikke er sendt ennå, blir ikke sendt. Innstillingene på denne enheten og resten av kontoen din påvirkes ikke. Dette kan ikke angres.',
+  'vault.emptyMailLostUnderstood': 'Jeg forstår at all e-posten min går tapt for alltid',
+  'vault.mailClientsUnavailable':
+    'E-postprogrammer (IMAP og SMTP) er ikke tilgjengelige: e-posten din ligger i hvelvet og kan bare åpnes i Sytue Mail.',
   'vault.failed':
     'De krypterte dataene kunne ikke åpnes. Prøv igjen eller logg på Sytue ID igjen. Hvis nøkkelen er tapt, kan du tømme appens krypterte data.',
   'vault.failedMail':
@@ -216,6 +221,16 @@ export const nb: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Logg inn igjen',
+  'session.signInNewTab': 'Logg inn i en ny fane',
+  'session.ended': 'Økten din er utløpt. Logg inn igjen for å fortsette.',
+  'session.endedKeepWork':
+    'Økten din er utløpt. Logg inn i en ny fane, kom så tilbake hit og prøv igjen. Det du har skrevet, er fortsatt her.',
+  'session.endedNative':
+    'Økten din er utløpt. Når du logger inn igjen, lastes siden inn på nytt, og det som ikke er lagret, går tapt: kopier det først hvis du trenger det.',
+  'session.otherAccount':
+    'Du har logget inn igjen med en annen konto eller en annen organisasjon. Denne siden hører til den forrige, så ingenting er sendt: kopier det du trenger, og last inn siden på nytt, eller logg inn igjen med den forrige.',
+  'session.reload': 'Last inn siden på nytt',
 
   'notFound.overline': 'Feil 404',
   'notFound.title': 'Vi fant ikke denne siden',
@@ -249,6 +264,7 @@ export const nb: Catalog = {
   'suitePalette.input': 'Søk eller gå til',
   'suitePalette.placeholder': 'Søk i Sytue One eller gå til…',
   'suitePalette.typeToSearch': 'Skriv for å søke i hele Sytue One',
+  'suitePalette.calculator': 'Kalkulator',
   'suitePalette.hint.move': 'flytt',
   'suitePalette.hint.open': 'åpne',
   'suitePalette.hint.close': 'lukk',
@@ -335,6 +351,16 @@ export const nb: Catalog = {
   'account.presence': 'Tilstedeværelse',
   'account.presenceActive': ' (aktiv)',
   'account.presenceFailed': 'Tilstedeværelsen din kunne ikke endres',
+  'account.status': 'Egendefinert status',
+  'account.status.placeholder': 'Hva holder du på med?',
+  'account.status.clearAfter': 'Tøm etter',
+  'account.status.clear': 'Tøm',
+  'account.status.expiry.never': 'Ikke tøm',
+  'account.status.expiry.30m': '30 minutter',
+  'account.status.expiry.1h': '1 time',
+  'account.status.expiry.today': 'I dag',
+  'account.status.expiry.week': 'Denne uken',
+  'account.status.until': 'Til {when}',
   'account.appearance': 'Utseende',
   'account.appearance.system': 'System',
   'account.appearance.light': 'Lyst',
@@ -383,10 +409,10 @@ export const nb: Catalog = {
   'presence.dnd': 'Ikke forstyrr',
   'presence.offline': 'Frakoblet',
   'app.one.description': 'Pakkens portal og startpunkt',
-  'app.mail.description': 'E-post',
+  'app.mail.description': 'E-post, etiketter og filtre',
   'app.drive.description': 'Filer og samarbeid',
-  'app.calendar.description': 'Kalender',
-  'app.contacts.description': 'Kontakter',
+  'app.calendar.description': 'Hendelser, påminnelser og invitasjoner',
+  'app.contacts.description': 'Personer, grupper og adressebøker',
   'app.docs.description': 'Tekstdokumenter',
   'app.notes.description': 'Notater, notatbøker og ideer',
   'app.photos.description': 'Bilder, album og redigering',
@@ -447,6 +473,7 @@ export const nb: Catalog = {
   'dataflow.item.files': 'Filer',
   'dataflow.item.events': 'Kalender',
   'dataflow.item.contacts': 'Kontakter',
+  'dataflow.item.notes': 'Notater',
   'dataflow.item.messages': 'Meldinger',
   'dataflow.item.records': 'Appdata',
   'dataflow.item.documents': 'Dokumenter',
@@ -526,6 +553,7 @@ export const nb: Catalog = {
   'widgets.episodes': 'Episoder',
   'widgets.apps': 'Apper',
   'widgets.compose': 'Skriv',
+  'widgets.complete': 'Fullfør',
   'widgets.storage': 'Lagring',
   'widgets.create': 'Opprett hendelse',
   'widgets.newNote': 'Nytt notat',
@@ -574,4 +602,10 @@ export const nb: Catalog = {
   'action.back': 'Tilbake',
   'action.close': 'Lukk',
   'action.copy': 'Kopier',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Skjul',
+  'vault.driveUploadsPending': 'Ikke lastet opp til Drive ennå: {names}',
+  'vault.driveUploadFailed': 'Kunne ikke laste opp til Drive.',
+  'vault.driveEarlierUploadFailed':
+    'En tidligere opplasting til Drive fra denne enheten ble ikke fullført: den kan prøves på nytt fra Drive.',
 };

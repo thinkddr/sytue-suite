@@ -74,15 +74,18 @@ type Editor struct {
 	Mandos map[string]*ui.Deslizador
 	// Comparar enseña la foto sin los ajustes de color («Comparar con el original»).
 	Comparar bool
+	// Rehacible dice si se ha deshecho algo que se pueda volver a poner.
+	Rehacible bool
 	// IACargando, IAError y IAResultado son la llamada a Sytue AI en curso, su fallo y
 	// lo que contestó.
 	IACargando  bool
 	IAError     string
 	IAResultado *api.EdicionIA
 
-	AlVolver, AlDeshacer, AlGuardar           func()
-	AlComparar                                func()
+	AlVolver, AlDeshacer, AlRehacer           func()
+	AlGuardar, AlComparar                     func()
 	AlAjuste                                  func(tipo string, valor float64)
+	AlFiltro                                  func(Filtro)
 	AlPestana                                 func(ia bool)
 	AlRecortar, AlGirar, AlEspejoH, AlEspejoV func()
 	AlRestablecer                             func()
@@ -139,6 +142,9 @@ func cabeceraEditor(v Vista, d Editor) fyne.CanvasObject {
 	// El `Button` de la casa y no un enlace de texto: medía 18 de alto, por debajo de los
 	// 24 de WCAG 2.5.8 y de los 44 del dedo.
 	volver := ui.NuevoBoton(v.Traduce(clave), d.AlVolver).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.ChevronIzquierda, 0)
+	if v.Ventana < ui.CorteMD { // `max-md:sr-only`: el rótulo echaba «Guardar» de la pantalla
+		volver.Rotulo, volver.Texto = volver.Texto, ""
+	}
 	// Solo los pasos: «CPU» era un dato del motor, no de la foto.
 	estado := v.T.T("editor.steps", i18n.Vars{"count": len(d.Receta.Pasos)})
 	comparar := ui.NuevoBotonIcono(iconos.Ojo, v.Traduce("editor.compare"), d.AlComparar)
@@ -150,6 +156,9 @@ func cabeceraEditor(v Vista, d Editor) fyne.CanvasObject {
 	deshacer := ui.NuevoBotonIcono(iconos.Deshacer, v.Traduce("editor.undo"), d.AlDeshacer)
 	deshacer.Lado, deshacer.TamIcono = ui.LadoIconoMD, IconoMando
 	deshacer.Inerte = d.Pendiente || d.Guardando || len(d.Receta.Pasos) == 0
+	rehacer := ui.NuevoBotonIcono(iconos.Rehacer, v.Traduce("editor.redo"), d.AlRehacer)
+	rehacer.Lado, rehacer.TamIcono = ui.LadoIconoMD, IconoMando
+	rehacer.Inerte = d.Pendiente || d.Guardando || !d.Rehacible
 	claveGuardar := "editor.save"
 	if d.Cifrada {
 		claveGuardar = "gallery.encrypted.saveVersion"
@@ -160,13 +169,13 @@ func cabeceraEditor(v Vista, d Editor) fyne.CanvasObject {
 	// El nombre es `truncate`: en un teléfono encoge hasta lo que dejan los demás.
 	nombre := ParrafoEn(d.Foto.Name, tema.TextoSM, ui.Medio, "text", v.Variante)
 	if v.Ventana > 0 {
-		libre := v.Ventana - 2*RellenoVisorX - 5*tema.Espacio(2)
-		for _, o := range []fyne.CanvasObject{volver, textoEstado, comparar, deshacer, guardar} {
+		libre := v.Ventana - 2*RellenoVisorX - 6*tema.Espacio(2)
+		for _, o := range []fyne.CanvasObject{volver, textoEstado, comparar, deshacer, rehacer, guardar} {
 			libre -= o.MinSize().Width
 		}
 		ui.Truncar(nombre, d.Foto.Name, tema.TextoSM, ui.Medio, max(libre, 0))
 	}
-	fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2}, volver, nombre, textoEstado, comparar, deshacer, guardar)
+	fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2}, volver, nombre, textoEstado, comparar, deshacer, rehacer, guardar)
 	// En retrato los mandos de texto pueden pedir más que el ancho disponible.
 	// La tira compartida los alcanza con el gesto y al enfocarlos con el teclado.
 	if v.Ventana > 0 && fila.MinSize().Width > max(v.Ventana-2*RellenoVisorX, 0) {
@@ -284,10 +293,34 @@ func (tiraEditor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 }
 
-// pestanaAjustes: los cuatro deslizadores, el recorte, las herramientas y el fondo.
+// filaFiltros son los de un toque: el que coincide con los deslizadores sale elegido, y
+// pulsarlo lo quita.
+func filaFiltros(v Vista, d Editor) fyne.CanvasObject {
+	hijos := make([]fyne.CanvasObject, len(Filtros))
+	for i, f := range Filtros {
+		b := NuevoBotonEditor(v.Traduce(f.Clave), func() {
+			if d.AlFiltro != nil {
+				d.AlFiltro(f)
+			}
+		})
+		b.MargenX, b.MargenY, b.Radio, b.Elegido = tema.Espacio(2), tema.Espacio(0.5), tema.RadioSM, f.puesto(d.Receta)
+		b.Estilo = estiloOpcion
+		hijos[i] = b
+	}
+	ancho := AnchoPanelEditor - tema.Borde
+	if v.Ventana < ui.CorteMD {
+		ancho = v.Ventana
+	}
+	return ui.PilaBloques(
+		ui.Bloque{Obj: ParrafoEn(v.Traduce("editor.filters"), tema.TextoSM, ui.Normal, "text", v.Variante), Margen: tema.Espacio(1.5)},
+		ui.Bloque{Obj: container.New(ui.Flujo{Hueco: tema.Espacio(1), Ancho: ancho - 2*RellenoPanel}, hijos...)})
+}
+
+// pestanaAjustes: los filtros, los cuatro deslizadores, enderezar, el recorte, las
+// herramientas y el fondo.
 func pestanaAjustes(v Vista, d Editor) []ui.Bloque {
-	var bloques []ui.Bloque
-	for _, tipo := range Deslizadores {
+	bloques := []ui.Bloque{{Obj: filaFiltros(v, d)}}
+	for _, tipo := range append(Deslizadores[:], api.PasoEnderezar) {
 		bloques = append(bloques, ui.Bloque{Obj: filaAjuste(v, d, tipo)})
 	}
 	if d.Recortando {
@@ -319,12 +352,15 @@ func pestanaAjustes(v Vista, d Editor) []ui.Bloque {
 // gap-1 text-sm`. Doble clic lo devuelve a 0, como `onDblClick` en la web.
 func filaAjuste(v Vista, d Editor, tipo string) fyne.CanvasObject {
 	clave := claveAjuste(tipo)
-	valor := valorDe(d.Receta, tipo)
+	valor, decimales, unidad := valorDe(d.Receta, tipo), 2, ""
+	if tipo == api.PasoEnderezar {
+		valor, decimales, unidad = gradosDe(d.Receta), 1, "°"
+	}
 	signo := ""
 	if valor > 0 {
 		signo = "+"
 	}
-	txtValor := signo + i18n.FormatFixed("en", valor, 2)
+	txtValor := signo + i18n.FormatFixed("en", valor, decimales) + unidad
 	// La fila del rótulo mide su caja de línea (`text-sm`, 15,75) y no la de la fuente.
 	rotulo := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1, AlturaFila: tema.TextoSM.Linea},
 		ParrafoEn(v.Traduce(clave), tema.TextoSM, ui.Normal, "text", v.Variante),
@@ -365,10 +401,13 @@ const altoRango = 16
 
 // rangoAjuste es el recorrido de cada deslizador, el de `RANGOS` en receta.ts: la
 // exposición de −5 a 5 y las otras tres de −1 a 1. Darles uno común dejaría la
-// exposición moviéndose cinco veces más despacio que en la web.
+// exposición moviéndose cinco veces más despacio que en la web. Enderezar va en grados.
 func rangoAjuste(tipo string) (float64, float64) {
-	if tipo == api.PasoExposicion {
+	switch tipo {
+	case api.PasoExposicion:
 		return -5, 5
+	case api.PasoEnderezar:
+		return -15, 15
 	}
 	return -1, 1
 }
@@ -382,6 +421,8 @@ func claveAjuste(tipo string) string {
 		return "editor.saturation"
 	case api.PasoTemperatura:
 		return "editor.temperature"
+	case api.PasoEnderezar:
+		return "editor.straighten"
 	}
 	return "editor.exposure"
 }

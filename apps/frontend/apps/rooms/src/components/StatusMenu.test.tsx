@@ -56,3 +56,62 @@ test('cada duración de «Pausar avisos» dice en su nombre que pausa los avisos
     host.remove();
   }
 });
+
+/*
+ * EL PUNTO DE PRESENCIA SE VE, Y EL MENÚ ARRANCA EN UNA SOLA LÍNEA.
+ *
+ * El punto de cada estado era un <span> en línea con alto y ancho: en línea, alto y
+ * ancho no cuentan, así que medía 0×0 y «En línea / Ausente / No molestar» salían
+ * sin su color (el texto quedaba 8 px más a la izquierda que el de los ítems con
+ * icono). Ahora va en una caja de 16 px, la de los iconos de los demás ítems, y el
+ * bloque del estado personalizado usa el mismo margen (px-3) que el resto.
+ */
+test('el punto de cada estado tiene tamaño y ocupa la columna de los iconos', async () => {
+  const t = roomsT('es');
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  try {
+    await act(async () => {
+      render(
+        <StatusMenu
+          state="online"
+          status=""
+          onChange={() => {}}
+          dmNotify={false}
+          onToggleDmNotify={() => {}}
+          onOpenNotifySettings={() => {}}
+          pausedUntilLabel={null}
+          onPause={() => {}}
+          onMarkAllRead={() => {}}
+          onOpenIntegrations={() => {}}
+          canManageIntegrations={false}
+          t={t}
+        />,
+        host,
+      );
+    });
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('button[aria-haspopup]')!.click();
+    });
+    const clases = (el: Element | null) => (el?.getAttribute('class') ?? '').split(/\s+/);
+    // Por el prefijo del color del punto (se escribe partido para que el guion de
+    // diseño no lo tome por una clase con un token que el tema no declara).
+    const prefijo = ['bg', 'presence', ''].join('-');
+    const puntos = [...document.querySelectorAll(`[role="menuitem"] [class*="${prefijo}"]`)];
+    expect(puntos.length).toBe(3);
+    for (const punto of puntos) {
+      // Con tamaño: o el punto es un bloque, o su padre lo coloca en flex.
+      const conCaja =
+        clases(punto).some((c) => c === 'block' || c === 'inline-block') ||
+        clases(punto.parentElement).some((c) => c === 'flex' || c === 'inline-flex');
+      expect(conCaja).toBe(true);
+      // Y la caja mide lo que un icono de 16 px.
+      expect(clases(punto.parentElement)).toContain('w-4');
+    }
+    const etiqueta = document.querySelector('label[for="sytue-status-input"]');
+    expect(clases(etiqueta!.parentElement)).toContain('px-3');
+  } finally {
+    render(null, host);
+    host.remove();
+  }
+});

@@ -123,6 +123,18 @@ type Rejilla struct {
 	// Sin él, el clic derecho y Mayús+F10 no hacen nada.
 	AlMenu func(variante int, ancla fyne.CanvasObject)
 
+	// Lo de `herramientas_hoja.go`. personal es la vista de esta persona (fórmulas y cruz);
+	// brocha, el formato que se va a pintar (nil: sin cargar); rastreo, las marcas de
+	// precedentes o dependientes, que valen para el libro con el que se hicieron; y
+	// avisoCerrado, la celda cuyo mensaje de entrada se ha cerrado con Esc.
+	personal     vistaPersonal
+	brocha       *formatoOrigen
+	rastreo      *rastreoVivo
+	avisoCerrado *Celda
+	// AlBrocha pinta lo que se acaba de elegir, y AlCasillas marca o desmarca esas celdas.
+	AlBrocha   func()
+	AlCasillas func([]Celda)
+
 	sel          Celda
 	ext          *Celda // extremo del rango; nil si solo hay celda ancla
 	desX, desY   float32
@@ -217,6 +229,7 @@ func (r *Rejilla) Editando() bool { return r.editando }
 // vista.
 func (r *Rejilla) Seleccionar(c, f int, extender bool) {
 	c, f = clamp(c, MaxColumnas-1), clamp(f, MaxFilas-1)
+	r.avisoCerrado = nil
 	if extender {
 		r.ext = &Celda{C: c, F: f}
 	} else {
@@ -430,13 +443,29 @@ func (r *Rejilla) crecer(desX, desY float32) {
 // columnas y filas inmovilizadas no cambian nada —en la web son `sticky`, que no
 // alteran lo que mide el contenido—.
 func (r *Rejilla) maxDesX() float32 {
-	cx, _ := r.canal()
-	return max(r.mapaCols().borde(r.Cols)+AnchoCabecera+cx-r.Size().Width/r.z(), 0)
+	cx, _ := r.origen()
+	return max(r.mapaCols().borde(r.Cols)+cx-r.Size().Width/r.z(), 0)
 }
 
 func (r *Rejilla) maxDesY() float32 {
-	_, cy := r.canal()
-	return max(r.mapa().borde(r.Fils)+AltoCelda+cy-r.Size().Height/r.z(), 0)
+	_, cy := r.origen()
+	return max(r.mapa().borde(r.Fils)+cy-r.Size().Height/r.z(), 0)
+}
+
+// cabeceras es lo que ocupan la columna de los números y la fila de las letras, y origen,
+// dónde empieza A1: tras ellas y tras el canalón del esquema. Una hoja sin encabezados
+// (`hideHeadings`) no les guarda sitio.
+func (r *Rejilla) cabeceras() (w, h float32) {
+	if !r.L.ConEncabezados() {
+		return 0, 0
+	}
+	return AnchoCabecera, AltoCelda
+}
+
+func (r *Rejilla) origen() (x, y float32) {
+	cx, cy := r.canal()
+	w, h := r.cabeceras()
+	return cx + w, cy + h
 }
 
 // mapa son las filas que se ven en la hoja activa —sin las que esconden el autofiltro y
@@ -478,16 +507,16 @@ func (r *Rejilla) aLaVista(c, f int) {
 	}
 	z := r.z()
 	fc, ff := r.fijas()
-	cx, cy := r.canal()
+	cx, cy := r.origen()
 	if c >= fc {
 		mc := r.mapaCols()
 		x := mc.borde(c)
-		r.desX = clampF(r.desX, x+mc.medida(c)+AnchoCabecera+cx-t.Width/z, x-mc.borde(fc))
+		r.desX = clampF(r.desX, x+mc.medida(c)+cx-t.Width/z, x-mc.borde(fc))
 	}
 	if f >= ff {
 		m := r.mapa()
 		y := m.borde(f)
-		r.desY = clampF(r.desY, y+m.medida(f)+AltoCelda+cy-t.Height/z, y-m.borde(ff))
+		r.desY = clampF(r.desY, y+m.medida(f)+cy-t.Height/z, y-m.borde(ff))
 	}
 	r.desX, r.desY = clampF(r.desX, 0, r.maxDesX()), clampF(r.desY, 0, r.maxDesY())
 }
@@ -504,11 +533,11 @@ func (r *Rejilla) filasPorPagina() int {
 func (r *Rejilla) colEn(x float32) int {
 	x /= r.z()
 	fc, _ := r.fijas()
-	cx, _ := r.canal()
+	cx, _ := r.origen()
 	m := r.mapaCols()
-	i := m.puestoEn(x - AnchoCabecera - cx)
+	i := m.puestoEn(x - cx)
 	if i >= m.puesto(fc) {
-		i = m.puestoEn(x - AnchoCabecera - cx + r.desX)
+		i = m.puestoEn(x - cx + r.desX)
 	}
 	return m.fila(i)
 }
@@ -516,11 +545,11 @@ func (r *Rejilla) colEn(x float32) int {
 func (r *Rejilla) filaEn(y float32) int {
 	y /= r.z()
 	_, ff := r.fijas()
-	_, cy := r.canal()
+	_, cy := r.origen()
 	m := r.mapa()
-	i := m.puestoEn(y - AltoCelda - cy)
+	i := m.puestoEn(y - cy)
 	if i >= m.puesto(ff) {
-		i = m.puestoEn(y - AltoCelda - cy + r.desY)
+		i = m.puestoEn(y - cy + r.desY)
 	}
 	return m.fila(i)
 }
@@ -546,7 +575,8 @@ func (r *Rejilla) zonaEn(p fyne.Position) (int, Celda) {
 	z := r.z()
 	cx, cy := r.canal()
 	x, y := p.X/z, p.Y/z
-	cab, izq := y < cy+AltoCelda, x < cx+AnchoCabecera
+	ox, oy := r.origen()
+	cab, izq := y < oy, x < ox
 	// El canalón no es de nadie fuera de sus botones; la esquina, en cambio, lo cruza.
 	if y < cy || (!cab && x < cx) {
 		return zonaFuera, Celda{}
@@ -650,20 +680,7 @@ func (r *Rejilla) señalado() bool {
 func (r *Rejilla) Tapped(e *fyne.PointEvent) {
 	ctrl := r.ctrlRaton
 	defer func() { r.mayRaton, r.ctrlRaton = false, false }()
-	if r.señalado() {
-		return
-	}
-	if r.medida != nil { // pulsar el borde sin arrastrar no selecciona nada, como en Excel
-		r.medida = nil
-		return
-	}
-	if r.rellenando { // pulsar el asa sin arrastrar no hace nada
-		r.rellenando, r.destRell = false, nil
-		r.Refresh()
-		return
-	}
-	// Tocar un tirador sin arrastrarlo no deshace el rango que lleva.
-	if esMovil() && r.tiradorEn(e.Position) != tiradorNinguno {
+	if r.sinArrastrar(e.Position) {
 		return
 	}
 	zona, c := r.zonaEn(e.Position)
@@ -692,16 +709,54 @@ func (r *Rejilla) Tapped(e *fyne.PointEvent) {
 		r.Confirmar(0, 0)
 	}
 	r.recuperarFoco()
-	// Ctrl/⌘+clic sobre un enlace lo abre (Excel, Sheets y la web); el clic solo selecciona,
-	// para poder seguir editando la celda sin salir disparado al navegador.
-	if zona == zonaCelda && ctrl && r.L.Enlace(c.C, c.F) != "" {
-		if r.L.Seleccionable(c.C, c.F) {
-			r.Seleccionar(c.C, c.F, false)
-		}
-		r.AbrirEnlace(c.C, c.F)
+	if zona == zonaCelda && (r.pulsarEnlace(c, ctrl) || r.pulsarCasilla(e.Position, c)) {
 		return
 	}
 	r.pulsar(zona, c)
+	r.pintarBrocha(zona)
+}
+
+// sinArrastrar dice si el clic cierra un gesto que no llegó a ser un arrastre: señalar una
+// referencia, o pulsar el borde de una cabecera, el asa de relleno o un tirador. Como en
+// Excel, no selecciona nada.
+func (r *Rejilla) sinArrastrar(p fyne.Position) bool {
+	switch {
+	case r.señalado():
+	case r.medida != nil:
+		r.medida = nil
+	case r.rellenando:
+		r.rellenando, r.destRell = false, nil
+		r.Refresh()
+	default:
+		return esMovil() && r.tiradorEn(p) != tiradorNinguno
+	}
+	return true
+}
+
+// pulsarEnlace es Ctrl/⌘+clic sobre un enlace, que lo abre (Excel, Sheets y la web); el clic
+// solo selecciona, para poder seguir editando la celda sin salir disparado al navegador.
+func (r *Rejilla) pulsarEnlace(c Celda, ctrl bool) bool {
+	if !ctrl || r.L.Enlace(c.C, c.F) == "" {
+		return false
+	}
+	if r.L.Seleccionable(c.C, c.F) {
+		r.Seleccionar(c.C, c.F, false)
+	}
+	r.AbrirEnlace(c.C, c.F)
+	return true
+}
+
+// pulsarCasilla marca la casilla con el clic en su dibujo; con Mayús se extiende el rango y
+// con la brocha se pinta, como en cualquier otra celda.
+func (r *Rejilla) pulsarCasilla(p fyne.Position, c Celda) bool {
+	if r.mayus() || r.brocha != nil || !r.enCasilla(p, c) || !r.L.Seleccionable(c.C, c.F) {
+		return false
+	}
+	r.Seleccionar(c.C, c.F, false)
+	if r.AlCasillas != nil {
+		r.AlCasillas([]Celda{r.sel})
+	}
+	return true
 }
 
 // ListaValidacion es la validación de LISTA de la celda ancla, si la hay y se puede
@@ -775,6 +830,9 @@ func (r *Rejilla) DoubleTapped(e *fyne.PointEvent) {
 		return
 	}
 	if c, ok := r.celdaEn(e.Position); ok {
+		if r.enCasilla(e.Position, c) {
+			return // son dos clics en la casilla
+		}
 		r.Seleccionar(c.C, c.F, false)
 		r.Editar("")
 	}
@@ -877,11 +935,14 @@ func (r *Rejilla) DragEnd() {
 		r.soltarMedida()
 		return
 	}
+	zona := r.arrastre
 	r.arrastre, r.mayRaton = zonaFuera, false
 	r.señalado()
 	if r.rellenando {
 		r.soltarAsa()
+		return
 	}
+	r.pintarBrocha(zona)
 }
 
 // CancelarArrastre quita la previa del autorrelleno sin escribir en el libro ni
@@ -910,7 +971,9 @@ func (r *Rejilla) CancelarArrastre() {
 func (r *Rejilla) vista() vista {
 	fc, ff := r.fijas()
 	cx, cy := r.canal()
+	cabW, cabH := r.cabeceras()
 	return vista{
+		cabW: cabW, cabH: cabH,
 		z: r.z(), fc: fc, ff: ff, desX: r.desX * r.z(), desY: r.desY * r.z(), filas: r.mapa(),
 		cols: r.mapaCols(), cx: cx, cy: cy, fus: r.L.Fusiones(),
 	}
@@ -986,6 +1049,9 @@ func (r *Rejilla) Cursor() desktop.Cursor {
 	if c, ok := r.cursorMedida(); ok {
 		return c
 	}
+	if r.brocha != nil {
+		return desktop.PointerCursor // la web lleva `cursor: copy`, que aquí no existe
+	}
 	return desktop.CrosshairCursor
 }
 
@@ -1030,6 +1096,11 @@ func (r *Rejilla) TypedRune(ru rune) {
 		r.SeleccionarEnteras(true)
 		return
 	}
+	// Sobre una casilla, el espacio la marca: escribir encima no serviría de nada.
+	if ru == ' ' && r.AlCasillas != nil && r.L.esCasilla(r.sel.C, r.sel.F) {
+		r.AlCasillas(r.casillasElegidas())
+		return
+	}
 	if ru >= ' ' {
 		r.Editar(string(ru))
 	}
@@ -1053,9 +1124,6 @@ func (r *Rejilla) mayus() bool {
 // complejidad ciclomática del linter se mide por función y esto es un `switch` largo,
 // no lógica enredada.
 func (r *Rejilla) TypedKey(k *fyne.KeyEvent) {
-	if k.Name == fyne.KeyEscape {
-		r.CancelarArrastre()
-	}
 	if r.teclaMenu(k) {
 		return
 	}
@@ -1092,16 +1160,29 @@ func (r *Rejilla) TypedKey(k *fyne.KeyEvent) {
 		} else {
 			r.mover(r.sel, 1, 0, false)
 		}
-	case fyne.KeyReturn, fyne.KeyEnter, fyne.KeyF2:
+	case fyne.KeyReturn, fyne.KeyEnter:
+		r.intro()
+	case fyne.KeyF2:
 		r.Editar("")
 	case fyne.KeyF5:
 		r.enfocarCuadro()
 	case fyne.KeyDelete, fyne.KeyBackspace:
 		r.BorrarRango()
 	case fyne.KeyEscape:
+		r.CancelarArrastre()
 		r.escape()
 	default: // el resto de teclas no navegan; las letras entran por TypedRune
 	}
+}
+
+// intro abre la celda, o pinta en ella si la brocha está cargada: es como se aplica sin
+// ratón.
+func (r *Rejilla) intro() {
+	if r.brocha != nil {
+		r.pintarBrocha(zonaCelda)
+		return
+	}
+	r.Editar("")
 }
 
 // mover es `move`: (dc, df) desde `base`. Si el destino no se puede seleccionar —hoja
@@ -1136,6 +1217,9 @@ func signo(n int) int {
 // (trampa de teclado, WCAG 2.1.2). Es lo que hace la web.
 func (r *Rejilla) escape() {
 	if r.AlPulsarFuera != nil && r.AlPulsarFuera() {
+		return
+	}
+	if r.soltarAMedias() {
 		return
 	}
 	if r.ext != nil {
@@ -1333,7 +1417,9 @@ func (r *Rejilla) teclaEnEdicion(k *fyne.KeyEvent) bool {
 // Con comentarios, detrás va lo que dice su marca: es el `aria-description` de la celda.
 func (r *Rejilla) AccessibilityLabel() string {
 	ref := Ref(r.sel.C, r.sel.F)
-	if texto := r.L.Texto(r.sel.C, r.sel.F); texto != "" {
+	if marcada, si := r.L.casillaPintada(r.sel.C, r.sel.F, r.personal.Formulas); si {
+		ref += ": " + r.texto(claveCasilla(marcada)) // una casilla se lee por lo que dice, no por «TRUE»
+	} else if texto := r.L.Texto(r.sel.C, r.sel.F); texto != "" {
 		ref += ": " + texto
 	}
 	if len(r.comentarios) > 0 {
@@ -1344,6 +1430,11 @@ func (r *Rejilla) AccessibilityLabel() string {
 		if primero, n := r.L.marcaDeComentario(r.comentarios, k); n > 0 {
 			ref += ". " + TextoMarcaComentario(r.T, primero, n)
 		}
+	}
+	// El mensaje de entrada se lee aunque se haya cerrado con Esc: cerrarlo es quitarlo de la
+	// vista.
+	if m := r.L.mensajeEntrada(r.sel); m != "" {
+		ref += ". " + m
 	}
 	return ref
 }

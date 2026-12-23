@@ -428,4 +428,37 @@ export const nucleo = {
   'seo.site_noindex': 'Tout le site est masqué aux moteurs de recherche (noindex).',
   'seo.share_image_missing':
     'Le site n’a pas d’image de partage : les liens dans les messages et les réseaux sociaux s’afficheront sans image.',
+  'releases.title': 'Publications',
+  'releases.intro':
+    'Tout ce qui a été publié jusqu’ici. Revenir à l’une d’elles change le site, pas le brouillon.',
+  'releases.load_error': 'Impossible de charger les publications',
+  'releases.empty': 'Rien n’a encore été publié.',
+  'releases.number': 'Publication {numero}',
+  'releases.live': 'En ligne',
+  'releases.restore': 'Revenir à celle-ci',
+  'releases.restore_named': 'Revenir à la publication {numero}',
+  'releases.confirm_title': 'Revenir à la publication {numero} ?',
+  'releases.confirm': '{direccion} affichera le site tel qu’il a été publié le {fecha}.',
+  'releases.confirm_extra':
+    'Cela inclut les textes légaux et les produits d’alors. Le brouillon de l’éditeur ne change pas.',
+  'releases.done': 'La publication {numero} est en ligne.',
+  'releases.error': 'Impossible de revenir à cette publication. Réessayez.',
+  'settings.unpublish': 'Retirer le site',
+  'settings.unpublish_desc': 'Le site n’est plus visible. Rien n’est supprimé.',
+  'settings.unpublish_confirm':
+    '{direccion} n’affichera plus le site : on y verra qu’il n’existe pas. Les aperçus cesseront aussi de fonctionner. Le brouillon, les commandes et les réponses sont conservés, et vous pouvez le republier à tout moment.',
+  'settings.unpublished': 'Le site n’est plus visible. Vous pouvez le republier à tout moment.',
+  'settings.unpublish_error': 'Impossible de retirer le site. Réessayez.',
+  'settings.unpublish_pending':
+    'Le site est peut-être encore visible. Réessayez pour terminer le retrait.',
+  'analytics.period': 'Période',
+  'analytics.days': { one: '{count} jour', many: '{count} jours', other: '{count} jours' },
+  'analytics.top_pages': 'Pages les plus vues',
+  'analytics.sources': 'D’où viennent les visites',
+  'analytics.sources_help':
+    'Sites contenant un lien que quelqu’un a suivi. Les visites directes ne sont pas indiquées.',
+  'analytics.no_data': 'Rien sur cette période.',
+  'analytics.other': 'Autres',
+  'analytics.old_service':
+    'Pour l’instant, seuls les totaux des 30 derniers jours sont disponibles.',
 };

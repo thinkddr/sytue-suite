@@ -282,3 +282,92 @@ test('a concurrent metadata edit cannot be overwritten by resuming an older repl
   await drive.close();
   await f.close();
 });
+test.each(['blob', 'index'])(
+  'una subida cancelada en %s no deja nada a medias ni se termina sola después',
+  async (stage) => {
+    const f = await fixture(),
+      drive = f.open(),
+      parar = new AbortController();
+    await drive.initialize(f.state);
+    const cancelar = () => {
+      if (parar.signal.aborted) return Promise.resolve();
+      parar.abort();
+      return Promise.reject(new Error('cancelado'));
+    };
+    f.hooks.blobAck = () => (stage === 'blob' ? cancelar() : Promise.resolve());
+    f.hooks.recordAck = (record) => {
+      if (stage !== 'index' || record.role !== 'index') return Promise.resolve();
+      const meta = json(storageJSONBytes(json(storageJSONBytes(record.payload)).metadata));
+      return meta.kind === driveItemKind ? cancelar() : Promise.resolve();
+    };
+    const input = source();
+    await expect(
+      drive.upload('root', 'Cancelado.bin', 'application/octet-stream', input, parar.signal),
+    ).rejects.toThrow();
+    expect(await f.cache.listIDs()).not.toHaveLength(0);
+    const fila = await drive.discardUpload(
+      'root',
+      'Cancelado.bin',
+      'application/octet-stream',
+      input.size,
+    );
+    const nombres = (await drive.children('root')).files.map((x) => x.name);
+    // Publicada la entrada, el fichero ya está subido entero: se dice, no se esconde.
+    expect(fila?.name as string | undefined).toBe(stage === 'index' ? 'Cancelado.bin' : undefined);
+    expect(nombres.includes('Cancelado.bin')).toBe(stage === 'index');
+    expect(await f.cache.listIDs()).toHaveLength(0);
+    expect((await drive.resumeUploads()).completed).toHaveLength(0);
+    if (stage === 'index')
+      expect(await download(drive, fila!.id as string)).toEqual(
+        new Uint8Array(await input.arrayBuffer()),
+      );
+    expect(await drive.discardUpload('root', 'Nada.bin', 'text/plain', 3)).toBeUndefined();
+    await drive.close();
+    await f.close();
+  },
+);
+test('guardar lo editado no pisa una versión que ya no es la que se abrió', async () => {
+  const f = await fixture(),
+    drive = f.open();
+  await drive.initialize(f.state);
+  const subir = (texto: string, expected?: { id: string; version: number; checksum: string }) =>
+      drive.upload('root', 'Notas.txt', 'text/plain', new Blob([texto]), undefined, expected),
+    abierta = (fila: Record<string, unknown>) => ({
+      id: fila.id as string,
+      version: fila.version as number,
+      checksum: fila.checksum as string,
+    });
+  const una = abierta(await subir('uno')),
+    dos = abierta(await subir('dos', una));
+  expect(dos).toMatchObject({ id: una.id, version: 2 });
+  await expect(subir('tarde', una)).rejects.toMatchObject({ reason: 'conflict' });
+  expect(await f.cache.listIDs()).toHaveLength(0);
+  expect(new TextDecoder().decode(await download(drive, una.id))).toBe('dos');
+  // Borrado o renombrado mientras se editaba: tampoco se crea otro con ese nombre.
+  await drive.rename('file', una.id, 'Otras.txt');
+  await expect(subir('tarde', dos)).rejects.toMatchObject({ reason: 'conflict' });
+  expect((await drive.children('root')).files.map((x) => x.name)).not.toContain('Notas.txt');
+  await drive.close();
+  await f.close();
+});
+// `uploadRetained` devuelve una promesa, y quien la llama recoge su fallo con `.catch`
+// (Photos: «en la duda, espera»). Con el repositorio ya cerrado, su comprobación lanzaba
+// ANTES de devolver la promesa, el `.catch` no la veía y la foto contaba como un fallo.
+// VISTO EN ROJO (2026-12-14), con el método sin `async`: «Expected: false Received: true»
+// en `lanzo`.
+test('uploadRetained rechaza su promesa con el repositorio cerrado: nunca lanza antes', async () => {
+  const f = await fixture(),
+    drive = f.open();
+  await drive.initialize(f.state);
+  await drive.close();
+  let lanzo = false;
+  let promesa: Promise<boolean> | undefined;
+  try {
+    promesa = drive.uploadRetained('root', 'acta.txt', 'text/plain', 16);
+  } catch {
+    lanzo = true;
+  }
+  expect(lanzo).toBe(false);
+  await expect(promesa!).rejects.toThrow();
+  await f.close();
+});

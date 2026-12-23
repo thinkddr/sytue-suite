@@ -218,10 +218,7 @@ func AsientoCompacto(v tema.Variante, a api.ERPAsiento, l i18n.Locale, tr *i18n.
 	caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), radioTarjeta())
 	objs := caja.Objetos()
 	// La cabecera: `flex flex-wrap items-baseline gap-2`, y el concepto con `mr-auto`.
-	fecha := a.Fecha
-	if t, ok := fechaISO(a.Fecha); ok {
-		fecha = i18n.FormatDate(l, t)
-	}
+	fecha := diaLegible(l, diaDelLibro(a.Fecha))
 	ref := textoCelda(a.Ref, celdaERP{mono: true, escalon: tema.TextoXS, tinta: "text"}, v)
 	cab := make([]pieza, 0, 4)
 	cab = append(cab,
@@ -696,8 +693,7 @@ func (d *Documentos) lista(v tema.Variante) (fyne.CanvasObject, float32) {
 	}
 	lista := container.New(col, hijos...)
 	alto := col.alto() + 2*tema.Borde
-	l := &enCaja{caja: caja, hijo: lista}
-	return container.New(l, append(caja.Objetos(), lista)...), alto
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista), alto
 }
 
 // conMargen coloca su hijo con un margen horizontal a cada lado.
@@ -709,19 +705,6 @@ func (c *conMargen) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Move(fyne.NewPos(c.x, 0))
 		o.Resize(fyne.NewSize(max(t.Width-2*c.x, 0), t.Height))
 	}
-}
-
-// enCaja pone el hijo dentro del borde de su caja.
-type enCaja struct {
-	caja *ui.Caja
-	hijo fyne.CanvasObject
-}
-
-func (e *enCaja) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
-func (e *enCaja) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	e.hijo.Move(fyne.NewPos(tema.Borde, tema.Borde))
-	e.hijo.Resize(fyne.NewSize(max(t.Width-2*tema.Borde, 0), max(t.Height-2*tema.Borde, 0)))
 }
 
 // requisitos es `RequisitosDeFactura` sobre el panel de la ficha (`surface`): plegado,

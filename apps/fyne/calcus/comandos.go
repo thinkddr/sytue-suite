@@ -68,7 +68,7 @@ func (c *Lienzo) Mandar(cmd editor.Comando, valor string) {
 		return
 	default: // el resto escribe: se mira abajo
 	}
-	if r.SoloLectura || c.mandarProteccion(cmd, valor) {
+	if c.mandarMirar(cmd, valor) || r.SoloLectura || c.mandarProteccion(cmd, valor) {
 		return
 	}
 	// La hoja protegida veta lo que edita celdas, el formato sin su permiso y lo que
@@ -80,6 +80,9 @@ func (c *Lienzo) Mandar(cmd editor.Comando, valor string) {
 	if cmd == CmdPegar {
 		r.Pegar(fyne.CurrentApp().Clipboard().Content(), valor == "values")
 		return // Pegar ya avisa
+	}
+	if c.mandarHoja(cmd, valor) {
+		return // cada una avisa de lo suyo
 	}
 	c1, f1, c2, f2 := r.Rango()
 	if c.mandarFormato(cmd, valor, c1, f1, c2, f2) || c.mandarDatos(cmd, valor, c1, f1, c2, f2) ||
@@ -118,6 +121,9 @@ func (c *Lienzo) mandarFormato(cmd editor.Comando, valor string, c1, f1, c2, f2 
 			return false
 		}
 		l.CambiarEstilo(p, c1, f1, c2, f2)
+		if strings.Contains(valor, `"rot"`) {
+			l.crecerPorGiro(c1, f1, c2, f2)
+		}
 	case editor.Subrayado, editor.Tachado:
 		// Los de la cinta genérica: conmutan según la celda ancla, como los de InicioSheets.
 		e := l.Estilo(r.sel.C, r.sel.F)
@@ -370,6 +376,12 @@ func parcheJSON(valor string) (Parche, bool) {
 				c.Vertical = p.Vertical
 			case "wrap":
 				c.Ajustar = p.Ajustar
+			case "rot":
+				c.Giro = p.Giro
+			case "indent":
+				c.Sangria = p.Sangria
+			case "shrink":
+				c.Reducir = p.Reducir
 			case "border":
 				c.Bordes = p.Bordes
 			case "locked":

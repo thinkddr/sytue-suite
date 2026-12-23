@@ -5,7 +5,6 @@ package drive
 
 import (
 	"context"
-	"io"
 
 	"fyne.io/fyne/v2"
 
@@ -140,6 +139,7 @@ func (p *Pantalla) accionesEnEquipo(el Elemento, favorito bool) []accionMenu {
 		clave = "action.removeFavorite"
 	}
 	add(el.ID != "", accionMenu{texto: t(clave), icono: iconos.DriveEstrella, hacer: func() { p.alternarFavorito(el, !favorito) }})
+	out = append(out, p.accionesFijar(el)...)
 	add(true, accionMenu{texto: t("action.delete"), cuerpo: glifoPapelera, peligro: true, hacer: func() { go p.aLaPapelera(el) }})
 	return out
 }
@@ -177,6 +177,7 @@ func (p *Pantalla) elementosNuevoEnEquipo() []fyne.CanvasObject {
 	if p.ElegirCarpeta != nil {
 		out = append(out, ui.NuevoElementoMenu(t("files.upload.folder"), iconos.Subir, p.elegirCarpetaYSubir))
 	}
+	out = append(out, p.elementosTexto()...)
 	if p.EnEquipo.CrearDocumento == nil {
 		return out
 	}
@@ -214,9 +215,12 @@ func (p *Pantalla) nuevoEnEquipo(k api.DocKind) {
 // importarlas—; si no, su app de Sytue Office o la del sistema. Nada se descarga: el
 // fichero ya está en el disco. Se llama en la rutina de la interfaz.
 func (p *Pantalla) abrirEnEquipo(el Elemento) {
-	if TipoVista(el, true) != "" && p.svc != nil {
-		p.abrirVista(el, true, func(ctx context.Context) (io.ReadCloser, error) { return p.svc.Download(ctx, el.ID) },
-			func() { go p.abrirConEquipo(el) })
+	propio := !p.esRemoto(el)
+	if p.svc != nil && (TipoVista(el, true) != "" || (propio && TipoVista(el, false) == "zip")) {
+		p.enseñarVista(&vistaPrevia{
+			p: p, lista: []Elemento{el}, sinApp: true, propio: propio, abrir: p.leerPropio,
+			bajar: func(x Elemento) { go p.abrirConEquipo(x) },
+		})
 		return
 	}
 	go p.abrirConEquipo(el)

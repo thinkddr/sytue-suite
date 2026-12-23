@@ -1,0 +1,76 @@
+# regla	ruta	huella	caduca	motivo
+# Alertas altas o críticas de CodeQL (security-extended) que se aceptan hasta la
+# fecha, revisadas a mano. Lo lee scripts/codeql-puerta.sh desde el job `codeql` de
+# security.yml: una alerta que no está aquí, o cuya fecha ya pasó, tumba el job y,
+# con él, la release (imagenes-produccion exige el CI del commit en verde).
+# La huella es `partialFingerprints.primaryLocationLineHash` del SARIF: si la línea
+# cambia, la alerta vuelve a contar y hay que mirarla otra vez. Al caducar se revisa;
+# no se alarga la fecha sin mirarla. Separador: tabulador.
+py/clear-text-logging-sensitive-data	deploy/sytue-git/bin/migrate-settings.py	547f37e58c7e4cfd:1	2027-06-30	Imprime el NOMBRE de cada secreto a reponer; la API de origen no devuelve valores. Herramienta de operación privada, no sale a la suite.
+py/clear-text-logging-sensitive-data	deploy/sytue-git/bin/migrate-settings.py	777b5c93d5c72bad:1	2027-06-30	Imprime el NOMBRE de cada secreto a reponer; la API de origen no devuelve valores. Herramienta de operación privada, no sale a la suite.
+# --- Pruebas y herramientas de prueba: no se ejecutan en producción (revisadas el 2026-12-20).
+js/insufficient-password-hash	test/e2e/rooms-matrix-synapse.mjs	d3a8a9b169cf3bbc:1	2027-06-30	HMAC-SHA1 del registro con secreto compartido que exige la API de administración de Synapse; e2e contra un Synapse de prueba.
+js/weak-cryptographic-algorithm	test/e2e/rooms-matrix-synapse.mjs	d3a8a9b169cf3bbc:1	2027-06-30	El mismo HMAC-SHA1 de la API de registro de Synapse; e2e contra un Synapse de prueba.
+js/regex/missing-regexp-anchor	tools/publicar-suite/sincronizar.test.mjs	949bf15f2d42856c:1	2027-06-30	assert.match sobre el contenido de un fichero de prueba, no una validación de URL.
+js/bad-tag-filter	apps/frontend/packages/scripts/src/sandbox.test.ts	84d1a55db9fa5a71:1	2027-06-30	La prueba extrae el guion de un HTML generado por el propio sandbox; no filtra HTML ajeno.
+js/incomplete-multi-character-sanitization	apps/frontend/packages/office/src/editor/state/coedicion-cursor.test.ts	6ac19a41511aa1de:1	2027-06-30	Mide el texto visible de un HTML fijo de la prueba; no sanea nada que se pinte.
+js/xss-through-dom	services/id/internal/http/e2e/passkey.js	d5867f2231d9a9d6:1	2027-06-30	location.replace con E.navigableReturn (lista de vueltas navegables); página del e2e de Sytue ID. La suite ya la tiene revisada (security-reviewed-alerts.json).
+js/xss-through-dom	services/id/internal/http/e2e/relay.js	24b0575ff6c7b333:1	2027-06-30	location.replace con un login del propio relé; página del e2e de Sytue ID. La suite ya la tiene revisada (security-reviewed-alerts.json).
+# --- Línea base del 2026-12-20, SIN REVISAR: estaban antes de esta puerta y también en
+# sytue-suite, donde no paran las PR porque su check solo mira lo nuevo. Se aceptan
+# para que la puerta empiece por lo nuevo, con fecha corta: hay que mirarlas antes.
+js/clear-text-storage-of-sensitive-data	apps/frontend/apps/rooms/src/client/matrix/external-auth.ts	402bd9e2bebae258:1	2027-03-31	Línea base sin revisar (ver arriba).
+js/double-escaping	apps/frontend/apps/mail/src/lib/remoteImage.ts	e11d0d15d2e7f7af:1	2027-03-31	Línea base sin revisar (ver arriba).
+js/incomplete-multi-character-sanitization	apps/frontend/packages/office/src/editor/sheets/format.ts	96c667afb2f1b5ef:1	2027-03-31	Línea base sin revisar (ver arriba).
+js/incomplete-multi-character-sanitization	apps/frontend/packages/office/src/editor/slides/SlidesCanvas.tsx	6413d7bafb096f27:1	2027-03-31	Línea base sin revisar aquí; la suite lista SlidesCanvas.tsx como revisado (security-reviewed-alerts.json).
+js/xss	apps/frontend/packages/office/src/editor/slides/SlidesCanvas.tsx	c0f1aed8b6a8326e:1	2027-03-31	Línea base sin revisar aquí; la suite lista SlidesCanvas.tsx como revisado (security-reviewed-alerts.json).
+js/polynomial-redos	apps/frontend/packages/api-clients/src/mail/jmap.ts	59b0279f66e6f8d4:1	2027-03-31	Línea base sin revisar (ver arriba).
+js/xss-through-dom	apps/frontend/apps/notes/src/client/salida.ts	225c5887c5e1f11f:1	2027-03-31	Línea base sin revisar (ver arriba).
+# --- Motor PDF: conversiones de enteros revisadas el 2026-12-21. CodeQL sigue el número desde el
+# lector hasta los operandos de la página como un todo, y de ahí a los bytes de una cadena.
+go/incorrect-integer-conversion	apps/nucleo/pdf/pdfcadenatexto.go	9e296c2ceb4bd801:1	2027-06-30	Falso positivo revisado: el flujo sale de un número del contenido (ParseInt) y entra en la lista de operandos de la página, donde CodeQL no distingue un elemento de otro; lo que llega aquí es un byte de una cadena, y byte→uint32 o byte→rune no pierde nada.
+go/incorrect-integer-conversion	apps/nucleo/pdf/pdffont.go	654c073ded6408c3:1	2027-06-30	Falso positivo revisado: el flujo sale de un número del contenido (ParseInt) y entra en la lista de operandos de la página, donde CodeQL no distingue un elemento de otro; lo que llega aquí es un byte de una cadena, y byte→uint32 o byte→rune no pierde nada.
+go/incorrect-integer-conversion	apps/nucleo/pdf/pdffont.go	5624799450cd44b3:1	2027-06-30	Falso positivo revisado: el flujo sale de un número del contenido (ParseInt) y entra en la lista de operandos de la página, donde CodeQL no distingue un elemento de otro; lo que llega aquí es un byte de una cadena, y byte→uint32 o byte→rune no pierde nada.
+go/incorrect-integer-conversion	apps/nucleo/pdf/pdffont.go	5df3699dd17562f5:1	2027-06-30	Falso positivo revisado: el flujo sale de un número del contenido (ParseInt) y entra en la lista de operandos de la página, donde CodeQL no distingue un elemento de otro; lo que llega aquí es un byte de una cadena, y byte→uint32 o byte→rune no pierde nada.
+go/incorrect-integer-conversion	apps/nucleo/pdf/pdffont.go	f5a407aea609c0ff:1	2027-06-30	Falso positivo revisado: el flujo sale de un número del contenido (ParseInt) y entra en la lista de operandos de la página, donde CodeQL no distingue un elemento de otro; lo que llega aquí es un byte de una cadena, y byte→uint32 o byte→rune no pierde nada.
+go/incorrect-integer-conversion	apps/nucleo/pdf/pdftype3.go	84f5d60ec2f464a0:1	2027-06-30	Falso positivo revisado: el flujo sale de un número del contenido (ParseInt) y entra en la lista de operandos de la página, donde CodeQL no distingue un elemento de otro; lo que llega aquí es un byte de una cadena, y byte→uint32 o byte→rune no pierde nada.
+# --- Sobres CMS cifrados en RC4: revisada el 2026-12-22.
+go/weak-cryptographic-algorithm	apps/nucleo/cms/sobre.go	be6827af54028713:1	2027-06-30	Solo se lee: descifrarRC4 abre sobres antiguos que eligió cifrar así quien los hizo, y sin él no se abren. Al cifrar, sobre_cifrar.go usa siempre AES-256-CBC.
+# --- Go: línea base del 2026-12-20, SIN REVISAR (como las de arriba). 35 alertas, sin las del motor
+# PDF ya revisadas: asignaciones y conversiones de enteros desde la entrada, SSRF, XSS reflejado,
+# hashes y registros.
+go/clear-text-logging	services/ai/cmd/ai/main.go	992273243bda3144:1	2027-03-31	Línea base sin revisar.
+go/clear-text-logging	services/docs/internal/http/enlaces_politica.go	23d1785c463b9486:1	2027-03-31	Línea base sin revisar.
+go/email-injection	services/cloud/internal/service/mailer.go	befef31ec9e1d8f4:1	2027-03-31	Línea base sin revisar.
+go/email-injection	services/id/internal/http/mailer.go	a77f02bdfe4e58fe:1	2027-03-31	Línea base sin revisar.
+go/incorrect-integer-conversion	services/pages/internal/tienda/webhooks.go	2ded4af954af0f3d:1	2027-03-31	Línea base sin revisar.
+go/incorrect-integer-conversion	services/pages/internal/tienda/webhooks.go	56a3ab36b1ce815f:1	2027-03-31	Línea base sin revisar.
+go/reflected-xss	platform/pkg/httpx/middleware.go	e73d126f13299bf8:1	2027-03-31	Línea base sin revisar.
+go/reflected-xss	services/id/internal/http/account_delete.go	27b5d80f6be05cc1:1	2027-03-31	Línea base sin revisar.
+go/reflected-xss	services/id/internal/http/authorize_nativa.go	cb7fc1be23f2f269:1	2027-03-31	Línea base sin revisar.
+go/reflected-xss	services/id/internal/http/signup.go	5ee1c4b857e1d257:1	2027-03-31	Línea base sin revisar.
+go/reflected-xss	services/id/internal/http/signup.go	ad09cd283a8d053b:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	services/cloud/internal/builder/inspect.go	fbe1078a8fb849b6:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	services/docs/internal/connectors/rest.go	1beb0e017f8fcb3a:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	services/docs/internal/wopi/wopi.go	62789773cb2ea7cd:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	services/drive/internal/wopi/discovery.go	c332966b5ad971ab:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	services/id/internal/federation/federation.go	f057bfaba539fe68:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	services/rooms/internal/service/bridges.go	6c74351c8ca9107d:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	services/rooms/internal/service/unfurl.go	6529754a590dcd78:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/cloud/internal/runtime/kube_logs.go	e2a0041c830b5dc1:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/docs/internal/store/operations.go	aa8db0ef1576f048:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/docs/internal/store/versions.go	a2d4d30b3936ec90:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/id/internal/store/groups.go	5358fb1498485da8:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/id/internal/store/servicelogs.go	c936cf7761c75d60:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/id/internal/store/users.go	7171878dea633998:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/id/internal/webauthn/cbor.go	c14b59a420fec08:1	2027-03-31	Línea base sin revisar.
+go/uncontrolled-allocation-size	services/integrations/internal/connector/table.go	f2adb93d8bea798e:1	2027-03-31	Línea base sin revisar.
+go/weak-cryptographic-algorithm	apps/nucleo/pdf/pdfcrypt.go	d6a23c176e940587:1	2027-03-31	Línea base sin revisar.
+go/weak-cryptographic-algorithm	platform/pkg/pagos/redsys/firma.go	91394ffb684ce827:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	apps/nucleo/office/model/proteccion_diapos.go	898ef29d39c780fa:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfcrypt.go	314b14dc92866749:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfcrypt.go	5ce637c186d9dd1c:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfcrypt.go	60c4f6068347a3e4:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfpubsec.go	3713ce85b7c3e86a:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	services/drive/internal/service/presign.go	3f2ec61ebf51a2b:1	2027-03-31	Línea base sin revisar.
+go/weak-sensitive-data-hashing	services/id/internal/domain/secret.go	aafd54138cabd818:1	2027-03-31	Línea base sin revisar.

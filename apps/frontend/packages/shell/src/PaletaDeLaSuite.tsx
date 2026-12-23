@@ -11,15 +11,25 @@
  *   `abrirPaleta()`, y guarda si está abierta y qué se ha escrito.
  * - Cada app registra su capa con `useCapaDePaleta(id, capa)` desde dentro de la shell;
  *   al desmontarse, la capa se va con ella.
+ * - Si lo escrito es una cuenta («1250*1,21»), la primera fila es el resultado, y elegirla
+ *   lo copia (`calculo.ts`).
  * - Con dos letras o más pregunta también al Hub (la búsqueda federada) y pone sus
  *   resultados debajo, agrupados por producto como en el buscador de la barra.
  */
 import { createContext, type ComponentChildren, type JSX } from 'preact';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { appForKey, Kbd, PaletaDeComandos, useAtajo, type OpcionDePaleta } from '@sytue/ui';
+import {
+  appForKey,
+  copiarAlPortapapeles,
+  Kbd,
+  PaletaDeComandos,
+  useAtajo,
+  type OpcionDePaleta,
+} from '@sytue/ui';
 import { useI18n } from '@sytue/i18n/preact';
 import type { HubClient, Interpretado, SearchResult } from '@sytue/api-clients';
 import { BandaInterpretacion } from './BandaInterpretacion.js';
+import { calculoDe } from './calculo.js';
 import { detalleDe } from './GlobalSearch.js';
 import { buscarConInterpretacion } from './interpretacion.js';
 import {
@@ -65,8 +75,9 @@ export function useCapaDePaleta(id: string, capa: CapaDePaleta): void {
   useEffect(() => () => registro?.quitar(id), [registro, id]);
 }
 
-/** Una opción de la lista: o un comando de la app o un resultado del Hub. */
-type Opcion = OpcionDePaleta & ({ comando: ComandoDeApp } | { resultado: SearchResult });
+/** Una opción de la lista: el resultado de una cuenta, un comando de la app o un resultado del Hub. */
+type Opcion = OpcionDePaleta &
+  ({ copia: string } | { comando: ComandoDeApp } | { resultado: SearchResult });
 
 export function ProveedorDePaleta({
   hub,
@@ -175,6 +186,10 @@ function PaletaDeLaSuite({
   const [interpretado, setInterpretado] = useState<Interpretado | null>(null);
   const [entendiendo, setEntendiendo] = useState(false);
   const [literalDe, setLiteralDe] = useState('');
+  // Qué ha pasado al copiar el resultado de la cuenta: la paleta se queda abierta, que es
+  // donde se lee. Al cambiar lo escrito es otra cuenta.
+  const [copia, setCopia] = useState<'hecha' | 'fallo' | null>(null);
+  useEffect(() => setCopia(null), [consulta, abierta]);
 
   const q = consulta.trim();
   useEffect(() => {
@@ -223,6 +238,18 @@ function PaletaDeLaSuite({
 
   if (!abierta) return null;
 
+  const cuenta = calculoDe(locale, consulta);
+  const deCuenta: Opcion[] = cuenta
+    ? [
+        {
+          id: 'calculo',
+          rotulo: `= ${cuenta.valor}`,
+          grupo: t('suitePalette.calculator'),
+          pista: copia === 'hecha' ? t('ui.copy.copied') : t('ui.copy.copy'),
+          copia: cuenta.copia,
+        },
+      ]
+    : [];
   const deApp: Opcion[] = comandosQueCasan(registro.capas(), consulta).map((c) => ({
     id: `app:${c.id}`,
     rotulo: c.rotulo,
@@ -269,18 +296,33 @@ function PaletaDeLaSuite({
       sinResultados={vacio}
       consulta={consulta}
       onConsulta={onConsulta}
-      opciones={[...deApp, ...deSuite]}
+      opciones={[...deCuenta, ...deApp, ...deSuite]}
       aviso={
-        <BandaInterpretacion
-          interpretado={interpretado}
-          onLiteral={() => {
-            // Para ESTA consulta: al cambiar el texto vuelve a ofrecerse.
-            setLiteralDe(q);
-            setInterpretado(null);
-          }}
-        />
+        <>
+          <BandaInterpretacion
+            interpretado={interpretado}
+            onLiteral={() => {
+              // Para ESTA consulta: al cambiar el texto vuelve a ofrecerse.
+              setLiteralDe(q);
+              setInterpretado(null);
+            }}
+          />
+          {cuenta ? (
+            <p
+              role="status"
+              class={copia === 'fallo' ? 'text-danger-text px-4 py-2 text-sm' : 'sr-only'}
+            >
+              {copia === 'hecha' ? t('ui.copy.copied') : null}
+              {copia === 'fallo' ? t('ui.copy.failed') : null}
+            </p>
+          ) : null}
+        </>
       }
       onElegir={(o) => {
+        if ('copia' in o) {
+          void copiarAlPortapapeles(o.copia).then((ok) => setCopia(ok ? 'hecha' : 'fallo'));
+          return;
+        }
         // La paleta se va antes: si lo elegido pregunta algo (dejar una ficha a
         // medias), que la pregunta no quede debajo de otra capa.
         cerrar();

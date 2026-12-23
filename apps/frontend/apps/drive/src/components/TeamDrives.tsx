@@ -394,9 +394,17 @@ export function TeamDrivesView() {
                       {d.name}
                     </button>
                     <span class="sytue-meta mt-0.5 block">{t(ROLE_CAN[d.role])}</span>
+                    {/* En el teléfono las insignias bajan aquí, bajo la meta: a la
+                        derecha, con «Abrir», no le dejaban sitio al nombre. */}
+                    <span class="mt-1.5 flex flex-wrap gap-1.5 sm:hidden">
+                      {d.archived_at ? <ArchivedBadge t={t} /> : null}
+                      <RoleBadge role={d.role} t={t} />
+                    </span>
                   </span>
-                  {d.archived_at ? <ArchivedBadge t={t} /> : null}
-                  <RoleBadge role={d.role} t={t} />
+                  <span class="flex shrink-0 items-center gap-3 max-sm:hidden">
+                    {d.archived_at ? <ArchivedBadge t={t} /> : null}
+                    <RoleBadge role={d.role} t={t} />
+                  </span>
                   <Button variant="ghost" size="sm" onClick={() => setOpen(d)}>
                     {t('team.open')}
                   </Button>

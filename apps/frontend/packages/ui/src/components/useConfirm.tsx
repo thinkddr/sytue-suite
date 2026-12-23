@@ -30,6 +30,11 @@ export interface ConfirmarOpciones {
   cancelLabel?: string;
   /** `danger` para lo que destruye, archiva o desconecta. */
   tone?: 'primary' | 'danger';
+  /**
+   * Dónde se monta (por defecto, `body`): un visor con `showModal()` va en la capa superior
+   * y un diálogo colgado de `body` se abriría detrás de él, inerte. Es el de `Modal`.
+   */
+  container?: Element | null | undefined;
 }
 
 interface Pendiente extends ConfirmarOpciones {
@@ -73,6 +78,7 @@ export function useConfirm(): {
       confirmLabel={pendiente?.confirmLabel ?? ''}
       {...(pendiente?.cancelLabel ? { cancelLabel: pendiente.cancelLabel } : {})}
       {...(pendiente?.tone ? { tone: pendiente.tone } : {})}
+      container={pendiente?.container}
     >
       <p class="text-text text-sm leading-relaxed">{pendiente?.mensaje ?? ''}</p>
     </ConfirmDialog>

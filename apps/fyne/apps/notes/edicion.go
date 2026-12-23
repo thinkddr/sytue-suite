@@ -776,6 +776,26 @@ func (d *Documento) TextoEntre(a, b Pos) string {
 	return strings.ReplaceAll(strings.Join(out, "\n"), string(Objeto), "")
 }
 
+// entre es lo que hay entre `a` y `b` como documento suelto, con su formato. De una tabla que
+// no va entera va su texto, sin rejilla.
+func (d *Documento) entre(a, b Pos) *Documento {
+	a, b = ordenar(a, b)
+	c := &Documento{Bloques: d.copia().Bloques[a.B : b.B+1]}
+	u := len(c.Bloques) - 1
+	quitarLetras(&c.Bloques[u], b.O, largo(c.Bloques[u]))
+	if a.O > inicioEditable(c.Bloques[0]) {
+		quitarLetras(&c.Bloques[0], inicioEditable(c.Bloques[0]), a.O)
+	}
+	for i := range c.Bloques {
+		if t := c.Bloques[i].Celda.Tabla; t != nil {
+			if desde, hasta := d.rangoTabla(a.B + i); desde < a.B || hasta > b.B+1 {
+				c.Bloques[i].Celda = Celda{}
+			}
+		}
+	}
+	return c
+}
+
 // ParaGuardar es el HTML que se manda: el del modelo, con lo que el navegador pondría para
 // que la nota se vea igual al volver. Un bloque vacío lleva su `<br>` (un `<p></p>` no
 // ocupa ni una línea), y un salto al final de un bloque, otro (el último `<br>` de un

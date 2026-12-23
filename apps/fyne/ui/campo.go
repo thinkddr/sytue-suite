@@ -113,6 +113,11 @@ type CampoPropio struct {
 	// Centrado es `text-center` en un campo de una línea: lo escrito va en el medio de la
 	// caja. Lo que no cabe corre desde la izquierda, como un `<input>` desbordado.
 	Centrado bool
+	// ADerecha es `text-right`, con lo mismo.
+	ADerecha bool
+	// Papel son los colores de un campo puesto sobre un documento, cuyo papel es blanco
+	// también con el tema oscuro: ni el fondo ni la letra salen de la paleta.
+	Papel *ColoresPapel
 	// Plano es un campo sin caja: ni fondo, ni borde, ni aro (`border-0 bg-transparent`
 	// y sin `box-shadow` al enfocar). Lo enmarca quien lo contiene, como la fila de la
 	// captura de Notes, que subraya la fila entera.
@@ -120,10 +125,24 @@ type CampoPropio struct {
 	// FondoActivo es el hover:bg-* y focus:bg-* de un campo Plano interactivo.
 	// Si se especifica, mantiene el aro de foco; vacío conserva el Plano sin aro.
 	FondoActivo string
+	// Tactil es el `pointer-coarse:min-h-[max(44px,2.75rem)]` de los campos de Form.tsx:
+	// con el dedo mide al menos el suelo táctil, como los botones que lleva al lado. El
+	// texto sigue centrado en la caja.
+	Tactil bool
 }
 
-// Alto es el de una línea: la caja de línea, el `py-*` y el borde.
-func (c CampoPropio) Alto() float32 { return c.Texto.Linea + 2*c.MargenY + 2*tema.Borde }
+// ColoresPapel son los de CampoPropio.Papel.
+type ColoresPapel struct{ Fondo, Tinta color.NRGBA }
+
+// Alto es el de una línea: la caja de línea, el `py-*` y el borde; con Tactil y el dedo,
+// al menos el suelo táctil.
+func (c CampoPropio) Alto() float32 {
+	alto := c.Texto.Linea + 2*c.MargenY + 2*tema.Borde
+	if c.Tactil {
+		return SueloTactil(alto)
+	}
+	return alto
+}
 
 // AltoCampo es el alto de un campo de esa talla, que es el número de `h-9`/`h-6` de la
 // hoja. Lo usan el selector y el campo de fecha, que son el mismo alto.
@@ -145,16 +164,23 @@ func AltoCampo(t TallaCampo) float32 {
 // `danger`. Y NO cambia al enfocar: los campos se escribían un borde de latón propio y,
 // como el aro era del mismo color, los dos se fundían en un marco de seis píxeles. El
 // aro ya es la señal.
-func colorCampo(v tema.Variante, invalido, encima, inerte bool) (relleno, borde, texto, pista color.NRGBA) {
-	borde = tema.Color("border-strong", v)
+//
+// Apagado (`disabled:opacity-50`), los cuatro se componen sobre `detras`, que es lo que
+// hay detrás del campo (`Entrada.Sobre`, ver atenuar).
+//
+// Los tokens son los que ve el campo (`TintasDe`): dentro de `.sytue-papel` la superficie,
+// el borde, la tinta y la marca de agua son los del papel, y el `danger` del error el del
+// tema, que la clase no reasigna.
+func colorCampo(t Tintas, invalido, encima, inerte bool, detras color.NRGBA) (relleno, borde, texto, pista color.NRGBA) {
+	borde = t.Color("border-strong")
 	switch {
 	case invalido:
-		borde = tema.Color("danger", v)
+		borde = t.Color("danger")
 	case encima:
-		borde = tema.Color("text-subtle", v)
+		borde = t.Color("text-subtle")
 	}
-	return atenuar(tema.Color("surface", v), inerte), atenuar(borde, inerte),
-		atenuar(tema.Color("text", v), inerte), atenuar(tema.Color("text-subtle", v), inerte)
+	return atenuar(t.Color("surface"), inerte, detras), atenuar(borde, inerte, detras),
+		atenuar(t.Color("text"), inerte, detras), atenuar(t.Color("text-subtle"), inerte, detras)
 }
 
 // colorCampoCromo es el campo que vive SOBRE LA BANDA DE TINTA: el buscador de la suite.
@@ -172,13 +198,16 @@ func colorCampo(v tema.Variante, invalido, encima, inerte bool) (relleno, borde,
 // borde entero. En reposo salía #5a6d77; al pasar por encima, el borde opaco
 // `on-chrome-muted` teñía TODO el campo de #b5c4cb, que es la queja del dueño. Ahora
 // los dos colores van compuestos sobre la superficie y son opacos.
+//
+// Apagado se compone sobre la superficie: lo de detrás es la banda del cromo, que en
+// «Marco» es un degradado de lado a lado y no tiene UN color contra el que mezclar.
 func colorCampoCromo(v tema.Variante, invalido, encima, inerte bool) (relleno, borde, texto, pista color.NRGBA) {
-	relleno, borde, texto, _ = colorCampo(v, invalido, encima, inerte)
 	fondo := tema.Color("surface", v)
+	relleno, borde, texto, _ = colorCampo(Tintas{V: v}, invalido, encima, inerte, fondo)
 	if !invalido && !encima {
-		borde = atenuar(tokens.SobreSRGB(tema.Color("chrome-border", v), fondo), inerte)
+		borde = atenuar(tokens.SobreSRGB(tema.Color("chrome-border", v), fondo), inerte, fondo)
 	}
-	return relleno, borde, texto, atenuar(tokens.SobreSRGB(tema.Color("on-chrome-muted", v), fondo), inerte)
+	return relleno, borde, texto, atenuar(tokens.SobreSRGB(tema.Color("on-chrome-muted", v), fondo), inerte, fondo)
 }
 
 // colorCampoCarril es el campo apoyado EN EL CARRIL: el buscador de la suite cuando la
@@ -197,14 +226,6 @@ func colorCampoCarril(v tema.Variante, invalido, _, _ bool) (relleno, borde, tex
 	}
 	sobre := tokens.SobreSRGB(relleno, tema.Color("sidebar-bg", v))
 	return relleno, borde, tema.Color("sidebar-fg", v), tokens.SobreSRGB(tema.Color("sidebar-fg-muted", v), sobre)
-}
-
-// coloresDe elige la paleta del campo: la de superficie o la del cromo.
-func coloresDe(cromo bool) func(tema.Variante, bool, bool, bool) (color.NRGBA, color.NRGBA, color.NRGBA, color.NRGBA) {
-	if cromo {
-		return colorCampoCromo
-	}
-	return colorCampo
 }
 
 // altoFuente es la caja de línea de la FUENTE para ese escalón: lo que Fyne va a
@@ -252,6 +273,11 @@ type editor struct {
 	alTecla func(*fyne.KeyEvent)
 	// alPegar es el AlPegar de la Entrada (ver editor.TypedShortcut).
 	alPegar func(string) bool
+	// campo es la Entrada que lo envuelve; nil en un EditorPlano.
+	campo *Entrada
+	// ortografia es la revisión de lo que se escribe; nil donde no se revisa.
+	ortografia *revision
+	enfocado   bool
 }
 
 func nuevoEditor(alEnfocar func(bool)) *editor {
@@ -268,7 +294,9 @@ const AnchoCursor float32 = 1
 // medida para trazar un borde que, al enfocar, pinta del color primario y, deshabilitado,
 // del de la marca de agua: la caja y el aro son NUESTROS, así que ese borde sobra.
 func (e *editor) CreateRenderer() fyne.WidgetRenderer {
-	return sinBordeDeFyne(e.Entry.CreateRenderer())
+	r := sinBordeDeFyne(e.Entry.CreateRenderer())
+	r.editor = e
+	return r
 }
 
 // sinBordeDeFyne envuelve el renderer de `widget.Entry` y deja fuera de lo que se pinta
@@ -277,17 +305,33 @@ func (e *editor) CreateRenderer() fyne.WidgetRenderer {
 // renderer de un Entry por su tipo concreto (solo el de su contenido interno), así que
 // envolverlo no rompe nada; si algún día lo hiciera, `TestElCursorDeTextoSeVe` y los
 // tests del campo se pondrían rojos.
-func sinBordeDeFyne(r fyne.WidgetRenderer) fyne.WidgetRenderer {
+func sinBordeDeFyne(r fyne.WidgetRenderer) *rendererSinBorde {
 	return &rendererSinBorde{WidgetRenderer: r}
 }
 
 type rendererSinBorde struct {
 	fyne.WidgetRenderer
+	editor  *editor
 	visto   []fyne.CanvasObject
 	objetos []fyne.CanvasObject
 }
 
+func (r *rendererSinBorde) Refresh() {
+	r.WidgetRenderer.Refresh()
+	if r.editor != nil {
+		r.editor.ortografia.mirar()
+	}
+}
+
+// Objects son los de Fyne sin el borde, y encima el subrayado de la ortografía.
 func (r *rendererSinBorde) Objects() []fyne.CanvasObject {
+	if r.editor == nil || r.editor.ortografia == nil {
+		return r.sinBorde()
+	}
+	return append(slices.Clip(r.sinBorde()), r.editor.ortografia.ondas()...)
+}
+
+func (r *rendererSinBorde) sinBorde() []fyne.CanvasObject {
 	// Se pide en cada fotograma: se recalcula solo si la lista de Fyne ha cambiado
 	// (le añade el icono de validación o el de acción después de crearse).
 	todos := r.WidgetRenderer.Objects()
@@ -306,6 +350,7 @@ func (r *rendererSinBorde) Objects() []fyne.CanvasObject {
 }
 
 func (e *editor) FocusGained() {
+	e.enfocado = true
 	e.Entry.FocusGained()
 	e.alEnfocar(true)
 	avisarEscritura(e)
@@ -313,10 +358,49 @@ func (e *editor) FocusGained() {
 }
 
 func (e *editor) FocusLost() {
+	if e.campo != nil && e.campo.apretado {
+		return
+	}
+	e.enfocado = false
+	e.ortografia.yaNoSeEscribe()
 	e.Entry.FocusLost()
 	e.alEnfocar(false)
 	sincronizarExclusionTrasFoco(lienzoDe(e))
 }
+
+func (e *editor) campoPropio() *Entrada { return e.campo }
+
+// Disabled lo quita del recorrido del tabulador cuando el foco lo tiene su campo: pararía dos
+// veces en cada uno, y daba igual hacia dónde.
+func (e *editor) Disabled() bool { return e.Entry.Disabled() || (e.campo != nil && e.campo.fuera) }
+
+// MouseDown: pulsar en la letra del campo en el que ya se escribe mueve el cursor. El foco
+// pasa del campo a su editor, y contaba como salir.
+func (e *editor) MouseDown(ev *desktop.MouseEvent) {
+	defer e.campo.sinSalir()()
+	e.Entry.MouseDown(ev)
+}
+
+// TappedSecondary: ver MouseDown.
+func (e *editor) TappedSecondary(ev *fyne.PointEvent) {
+	if e.ortografia.menu(ev.Position) {
+		return
+	}
+	defer e.campo.sinSalir()()
+	e.Entry.TappedSecondary(ev)
+}
+
+// KeyDown: la tecla de menú saca las sugerencias de la palabra en la que está el cursor.
+func (e *editor) KeyDown(k *fyne.KeyEvent) {
+	if k.Name == desktop.KeyMenu && e.ortografia.menuDelCursor() {
+		return
+	}
+	e.Entry.KeyDown(k)
+}
+
+// AcceptsTab: también desde un campo de varias líneas el tabulador pasa al siguiente, como
+// en un `<textarea>`. `widget.Entry` se lo quedaría, y con el teclado no habría salida.
+func (e *editor) AcceptsTab() bool { return false }
 
 // TypedKey pasa la tecla por la Entrada que lo envuelve. Con el puntero DE VERDAD el
 // foco cae en el editor —es el objeto más profundo bajo el clic, y `Entrada.Tapped`
@@ -384,6 +468,8 @@ type temaEditor struct {
 	tema.Sytue
 	escalon tema.Escalon
 	inerte  bool
+	// sobre es el `Sobre` del campo: el token contra el que se compone el texto apagado.
+	sobre string
 	// tintaTexto y tintaCursor, si no son nil, sustituyen a las del tema (ver
 	// EditorPlano.Tinta). tintaMarca, a la de la marca de agua.
 	tintaTexto, tintaCursor, tintaMarca color.Color
@@ -395,10 +481,18 @@ type temaEditor struct {
 	// mono es CampoPropio.Mono: la caja de la fuente se mide con JetBrains Mono.
 	mono bool
 	peso Peso
+	// propia es la de EditorPlano.Cara, si no es de la suite: el interlineado sale de su caja.
+	propia fyne.Resource
+	// roles son los de la caja en la que está el campo (ConRoles). El editor va en su propio
+	// ThemeOverride, que corta la herencia, y por eso se los pasa el campo.
+	roles Roles
 }
 
 // cara es la letra con la que el editor pinta, que es con la que hay que medir su caja.
 func (t temaEditor) cara() fyne.Resource {
+	if t.propia != nil {
+		return t.propia
+	}
 	if t.mono {
 		return tema.Mono
 	}
@@ -414,9 +508,12 @@ func (t temaEditor) Font(s fyne.TextStyle) fyne.Resource {
 	return t.Sytue.Font(s)
 }
 
+// tintas son los tokens tal como los ve el campo.
+func (t temaEditor) tintas(v tema.Variante) Tintas { return Tintas{V: v, roles: t.roles} }
+
 // tinta y marca son los dos colores que el editor de Fyne resuelve por tema.
 func (t temaEditor) tinta(v tema.Variante) color.NRGBA {
-	return tema.Color("text", v)
+	return t.tintas(v).Color("text")
 }
 
 func (t temaEditor) marca(v tema.Variante) color.NRGBA {
@@ -430,7 +527,7 @@ func (t temaEditor) marca(v tema.Variante) color.NRGBA {
 		c.A /= 2
 		return c
 	}
-	return tema.Color("text-subtle", v)
+	return t.tintas(v).Color("text-subtle")
 }
 
 func (t temaEditor) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
@@ -452,17 +549,17 @@ func (t temaEditor) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Colo
 		if t.tintaCursor != nil {
 			return t.tintaCursor
 		}
-		return atenuar(t.tinta(tema.De(v)), t.inerte)
+		return atenuar(t.tinta(tema.De(v)), t.inerte, t.tintas(tema.De(v)).Fondo(t.sobre))
 	case temafyne.ColorNameForeground:
 		if t.tintaTexto != nil {
 			return t.tintaTexto
 		}
-		return atenuar(t.tinta(tema.De(v)), t.inerte)
+		return atenuar(t.tinta(tema.De(v)), t.inerte, t.tintas(tema.De(v)).Fondo(t.sobre))
 	case temafyne.ColorNameDisabled, temafyne.ColorNamePlaceHolder:
 		if t.tintaMarca != nil {
 			return t.tintaMarca
 		}
-		return atenuar(t.marca(tema.De(v)), t.inerte)
+		return atenuar(t.marca(tema.De(v)), t.inerte, t.tintas(tema.De(v)).Fondo(t.sobre))
 	}
 	return t.Sytue.Color(n, v)
 }
@@ -542,6 +639,9 @@ type Entrada struct {
 	// la barra entera es carril, por debajo de 768 px (ver colorCampoCarril). Lo pone y
 	// lo quita la barra según el ancho de la ventana.
 	EnCarril bool
+	// Sobre es el token de lo que hay detrás del campo, contra lo que se compone al
+	// apagarse. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre string
 	// Radio es el redondeo de la caja. Cero es `rounded-md`, que es el de la hoja;
 	// el buscador de la suite pide `rounded-pill!`.
 	Radio float32
@@ -577,6 +677,10 @@ type Entrada struct {
 	// MargenDerecho reserva hueco al final de la caja para un mando interior (como el
 	// aspa de vaciado del buscador). Cero usa el margen natural de la talla.
 	MargenDerecho float32
+	// Elipsis es el `text-overflow: ellipsis` del valor: sin el foco, lo escrito que no
+	// cabe acaba en «…» en vez de cortarse a tijera en el borde. Al enfocarlo vuelve el
+	// texto entero, que se desplaza como en un `<input>`. Lo pide el título del editor.
+	Elipsis bool
 
 	// marca es la marca de agua ENTERA; la del editor es la que cabe, con «…».
 	marca       string
@@ -588,7 +692,12 @@ type Entrada struct {
 	inerte      bool
 	soloLectura bool
 	enfocado    bool
-	r           *campoRenderer
+	// fuera es que el foco del lienzo lo tiene el campo y no su editor.
+	fuera bool
+	// apretado es que se está pulsando con el ratón en el campo en el que se escribe: el
+	// foco se va y vuelve, o pasa del campo a su editor, y no es haber salido.
+	apretado bool
+	r        *campoRenderer
 }
 
 var (
@@ -598,6 +707,7 @@ var (
 	_ fyne.Shortcutable = (*Entrada)(nil)
 	_ Campo             = (*Entrada)(nil)
 	_ desktop.Hoverable = (*Entrada)(nil)
+	_ desktop.Mouseable = (*Entrada)(nil)
 )
 
 // medida es la fila de la tabla de la talla, o la propia si la hay.
@@ -620,10 +730,30 @@ func (e *Entrada) medida() medidaCampo {
 // entiende las teclas. El widget de fuera solo hace de puerta.
 
 // FocusGained da el foco al editor de dentro.
-func (e *Entrada) FocusGained() { e.editor.FocusGained() }
+func (e *Entrada) FocusGained() { e.fuera = true; e.editor.FocusGained() }
 
 // FocusLost se lo quita.
-func (e *Entrada) FocusLost() { e.editor.FocusLost() }
+func (e *Entrada) FocusLost() { e.fuera = false; e.editor.FocusLost() }
+
+func (e *Entrada) campoPropio() *Entrada { return e }
+
+// CampoDe es el campo al que pertenece un foco del lienzo, o nil si no es de ninguno: lo
+// tiene el campo o, si se entró en él con el ratón, su editor de dentro.
+func CampoDe(f fyne.Focusable) *Entrada {
+	if c, ok := f.(interface{ campoPropio() *Entrada }); ok {
+		return c.campoPropio()
+	}
+	return nil
+}
+
+// Disabled saca del tabulador el campo inerte.
+func (e *Entrada) Disabled() bool { return e.inerte }
+
+// Enable y Disable completan fyne.Disableable: son [Entrada.Inerte].
+func (e *Entrada) Enable() { e.Inerte(false) }
+
+// Disable: ver Enable.
+func (e *Entrada) Disable() { e.Inerte(true) }
 
 // Enfocado incluye el editor interno, que recibe el foco al tocar el campo.
 func (e *Entrada) Enfocado() bool { return e.enfocado }
@@ -717,13 +847,16 @@ func NuevaEntrada(marcaDeAgua string) *Entrada {
 
 func (e *Entrada) montar(multilinea bool) {
 	e.editor = nuevoEditor(func(f bool) {
+		if e.enfocado == f {
+			return // volver a él tras pulsar en su margen no es entrar (MouseDown)
+		}
 		e.enfocado = f
 		e.Refresh()
 		if e.AlEnfocar != nil {
 			e.AlEnfocar(f)
 		}
 	})
-	e.editor.alTecla = e.TypedKey
+	e.editor.campo, e.editor.alTecla = e, e.TypedKey
 	e.editor.alPegar = func(s string) bool { return e.AlPegar != nil && e.AlPegar(s) }
 	e.editor.MultiLine = multilinea
 	e.editor.OnChanged = func(s string) {
@@ -760,12 +893,18 @@ func envolver(ed *editor, th *temaEditor) *container.ThemeOverride {
 func (e *Entrada) Texto() string { return e.editor.Text }
 
 // PonerTexto escribe en el campo.
-func (e *Entrada) PonerTexto(s string) { e.editor.SetText(s); e.recentrar() }
+func (e *Entrada) PonerTexto(s string) {
+	e.editor.SetText(s)
+	e.recentrar()
+	if e.Elipsis && e.r != nil {
+		e.r.Refresh() // lo recortado es del valor de antes
+	}
+}
 
 // recentrar vuelve a colocar el editor de un campo [CampoPropio.Centrado], cuyo sitio
 // depende de lo escrito.
 func (e *Entrada) recentrar() {
-	if e.r != nil && e.Propia != nil && e.Propia.Centrado {
+	if e.r != nil && e.Propia != nil && (e.Propia.Centrado || e.Propia.ADerecha) {
 		e.r.Layout(e.Size())
 	}
 }
@@ -836,6 +975,10 @@ func (e *Entrada) Requerida() bool {
 	return false
 }
 
+// RevisarOrtografia subraya las palabras mal escritas, si el sistema tiene corrector, y las sugiere
+// en el menú contextual. Se prueban esos idiomas y manda aquel en el que hay menos faltas.
+func (e *Entrada) RevisarOrtografia(r Revision) { e.editor.revisar(r) }
+
 // Contrasena pinta puntos en vez de letras (`type="password"`).
 func (e *Entrada) Contrasena(si bool) { e.editor.Password = si }
 
@@ -900,6 +1043,7 @@ func (e *Entrada) ConPropia(p CampoPropio) *Entrada {
 // Tapped enfoca el campo al pulsar en el relleno, donde no hay editor que reciba el
 // clic. Sin esto, pulsar junto al borde derecho de un campo largo no hace nada.
 func (e *Entrada) Tapped(ev *fyne.PointEvent) {
+	defer e.sinSalir()()
 	if e.inerte {
 		return
 	}
@@ -917,6 +1061,26 @@ func (e *Entrada) Tapped(ev *fyne.PointEvent) {
 	}
 }
 
+// sinSalir hace que lo que le pase al foco hasta llamar a lo que devuelve no cuente como
+// salir del campo en el que se está escribiendo.
+func (e *Entrada) sinSalir() func() {
+	if e == nil {
+		return func() {}
+	}
+	e.apretado = e.enfocado
+	return func() { e.apretado = false }
+}
+
+// MouseDown: un clic en el margen del campo en el que se escribe no es salir de él. Sin
+// esto, el campo que se cierra o guarda al perder el foco —renombrar una fila, el texto
+// alternativo de Diapos— lo hacía con solo pulsar un poco por debajo de la letra.
+func (e *Entrada) MouseDown(ev *desktop.MouseEvent) {
+	e.apretado = e.enfocado && ev.Button == desktop.MouseButtonPrimary
+}
+
+// MouseUp no hace nada: lo que sigue al soltar es Tapped o, si se soltó fuera, MouseOut.
+func (e *Entrada) MouseUp(*desktop.MouseEvent) {}
+
 // MouseIn y MouseOut son `hover:border-text-subtle`. El editor de Fyne no es Hoverable,
 // así que el aviso llega aquí, que es donde se pinta el borde.
 func (e *Entrada) MouseIn(*desktop.MouseEvent) {
@@ -932,6 +1096,12 @@ func (e *Entrada) MouseMoved(*desktop.MouseEvent) {}
 
 // MouseOut devuelve el borde a su gris de reposo.
 func (e *Entrada) MouseOut() {
+	if e.apretado {
+		e.apretado = false
+		if c := lienzoDe(e); c != nil && CampoDe(c.Focused()) != e {
+			e.editor.FocusLost()
+		}
+	}
 	if !e.encima {
 		return
 	}
@@ -1046,6 +1216,10 @@ type campoRenderer struct {
 	medida     func() fyne.Size
 	margenY    float32
 	arriba     bool
+	// reposo es el valor recortado con «…» de un campo con Elipsis sin el foco, en
+	// (xTexto, yTexto) y con anchoTexto de sitio; lo coloca Layout.
+	reposo                     *canvas.Text
+	xTexto, yTexto, anchoTexto float32
 }
 
 func nuevoCampoRenderer(e *Entrada, radio float32, medida func() fyne.Size) *campoRenderer {
@@ -1094,6 +1268,9 @@ func (r *campoRenderer) ponerAro(v tema.Variante) {
 		r.objetos = append(r.objetos, r.glifo.Objeto())
 	}
 	r.objetos = append(r.objetos, r.e.env)
+	if r.reposo != nil {
+		r.objetos = append(r.objetos, r.reposo)
+	}
 	if t := r.e.Size(); t.Width > 0 {
 		r.aro.Colocar(t)
 	}
@@ -1117,7 +1294,7 @@ func (r *campoRenderer) Layout(t fyne.Size) {
 		r.glifo.Colocar(m.iconoX, (t.Height-m.icono)/2, m.icono)
 	}
 	der := tema.Borde + max(m.margen, r.e.MargenDerecho)
-	if p := r.e.Propia; p != nil && p.Centrado && !r.arriba {
+	if p := r.e.Propia; p != nil && (p.Centrado || p.ADerecha) && !r.arriba {
 		// ponytail: se mide con Figtree normal; un campo Mono o de contraseña centrado
 		// quedaría corrido. Hoy solo lo usa el número de página de CertiPDF.
 		s := r.e.editor.Text
@@ -1125,7 +1302,11 @@ func (r *campoRenderer) Layout(t fyne.Size) {
 			s = r.e.marca
 		}
 		if hueco := t.Width - izq - der - Medir(s, m.texto, Normal).Width; hueco > 0 {
-			izq += hueco / 2
+			if p.ADerecha {
+				izq += max(hueco-AnchoCursor, 0) // el cursor va detrás de la última letra
+			} else {
+				izq += hueco / 2
+			}
 		}
 	}
 
@@ -1139,6 +1320,10 @@ func (r *campoRenderer) Layout(t fyne.Size) {
 	}
 	r.e.env.Move(fyne.NewPos(izq, y))
 	r.e.env.Resize(fyne.NewSize(max(t.Width-izq-der, 0), max(alto, 0)))
+	r.xTexto, r.yTexto, r.anchoTexto = izq, y, max(t.Width-izq-der, 0)
+	if r.e.Elipsis && !r.arriba {
+		defer r.Refresh()
+	}
 	// La marca de agua que no cabe acaba en «…», como `text-overflow: ellipsis` en el
 	// `<input>` de la web: cortada a tijera («Comida con Ana el jueves a las 14») parecía
 	// el ejemplo entero.
@@ -1172,6 +1357,19 @@ func (r *campoRenderer) Refresh() {
 		th.tintaTexto, th.tintaCursor, th.tintaMarca = texto, texto, pista
 		aro, tinta = "sidebar-focus", "sidebar-fg-muted"
 	}
+	papel := (*ColoresPapel)(nil)
+	if p := r.e.Propia; p != nil && p.Papel != nil {
+		papel = p.Papel
+		marca := papel.Tinta
+		marca.A /= 2
+		th.tintaTexto, th.tintaCursor, th.tintaMarca = papel.Tinta, papel.Tinta, marca
+	}
+	if r.reposar(v) {
+		// El del editor se apaga: encima va el recortado. Apagado, el editor pinta su
+		// valor con el color de «Disabled», que es el de la marca de agua (que con valor
+		// no se ve).
+		th.tintaTexto, th.tintaMarca = color.NRGBA{}, color.NRGBA{}
+	}
 	r.ponerAro(v)
 	r.aro.CambiarToken(aro)
 	if r.glifo != nil {
@@ -1183,7 +1381,7 @@ func (r *campoRenderer) Refresh() {
 		fondo := color.NRGBA{}
 		if p.FondoActivo != "" {
 			if r.e.encima || r.e.enfocado {
-				fondo = tema.Color(p.FondoActivo, v)
+				fondo = TintasDe(r.e, v).Color(p.FondoActivo)
 			}
 			r.aro.Ver(r.e.enfocado)
 		} else {
@@ -1191,20 +1389,87 @@ func (r *campoRenderer) Refresh() {
 		}
 		r.caja.Pintar(fondo, color.NRGBA{})
 	}
+	if papel != nil {
+		borde := papel.Fondo
+		if r.e.Invalida {
+			borde = tema.Color("danger", v)
+		}
+		r.caja.Pintar(papel.Fondo, borde)
+	}
 	if r.glifo != nil {
 		r.glifo.TenirCon(pista)
 	}
 	r.e.temaEd.escalon = r.e.medida().texto
-	r.e.temaEd.inerte = r.e.inerte
+	r.e.temaEd.inerte, r.e.temaEd.sobre = r.e.inerte, r.e.Sobre
+	r.e.temaEd.roles = TintasDe(r.e, v).roles
 	r.e.env.Refresh()
+}
+
+// Recortado es lo que enseña un campo con Elipsis sin el foco cuando su valor no cabe
+// —«Resultados del…»—, y vacío si enseña el valor entero.
+func (e *Entrada) Recortado() string {
+	if e.r == nil || e.r.reposo == nil || !e.r.reposo.Visible() {
+		return ""
+	}
+	return e.r.reposo.Text
+}
+
+// reposar pinta, con Elipsis y sin el foco, el valor que no cabe recortado con «…» en
+// el mismo sitio y del mismo color que el del editor, y dice si lo ha hecho.
+func (r *campoRenderer) reposar(v tema.Variante) bool {
+	e := r.e
+	if !e.Elipsis || r.arriba || e.enfocado || r.anchoTexto <= 0 {
+		if r.reposo != nil {
+			r.reposo.Hide()
+		}
+		return false
+	}
+	m := e.medida()
+	cara := e.temaEd.cara()
+	valor := e.editor.Text
+	if valor == "" || MedirConCara(valor, m.texto, cara).Width <= r.anchoTexto {
+		if r.reposo != nil {
+			r.reposo.Hide()
+		}
+		return false
+	}
+	// La del editor: el texto con «Foreground» y, apagado, con «Disabled» (ver
+	// temaEditor.Color), antes de que Refresh las apague.
+	var tinta color.Color = atenuar(e.temaEd.tinta(v), e.inerte, TintasDe(e, v).Fondo(e.Sobre))
+	if e.temaEd.tintaTexto != nil {
+		tinta = e.temaEd.tintaTexto
+	}
+	if e.inerte {
+		tinta = atenuar(e.temaEd.marca(v), true, TintasDe(e, v).Fondo(e.Sobre))
+		if e.temaEd.tintaMarca != nil {
+			tinta = e.temaEd.tintaMarca
+		}
+	}
+	if r.reposo == nil {
+		r.reposo = TextoConCara("", m.texto, cara, tinta)
+		r.objetos = append(r.objetos, r.reposo)
+	}
+	recortado, _ := truncado(valor, m.texto, cara, r.anchoTexto, "…")
+	r.reposo.Text, r.reposo.Color, r.reposo.TextSize, r.reposo.FontSource = recortado, tinta, m.texto.Tam, cara
+	r.reposo.Move(fyne.NewPos(r.xTexto, r.yTexto))
+	r.reposo.Resize(r.reposo.MinSize())
+	r.reposo.Show()
+	r.reposo.Refresh()
+	return true
 }
 
 // paleta es la del campo según dónde viva: el carril, el cromo claro o la superficie.
 func (e *Entrada) paleta() func(tema.Variante, bool, bool, bool) (color.NRGBA, color.NRGBA, color.NRGBA, color.NRGBA) {
-	if e.EnCarril {
+	switch {
+	case e.EnCarril:
 		return colorCampoCarril
+	case e.SobreCromo:
+		return colorCampoCromo
 	}
-	return coloresDe(e.SobreCromo)
+	return func(v tema.Variante, invalido, encima, inerte bool) (color.NRGBA, color.NRGBA, color.NRGBA, color.NRGBA) {
+		t := TintasDe(e, v)
+		return colorCampo(t, invalido, encima, inerte, t.Fondo(e.Sobre))
+	}
 }
 
 func (e *Entrada) esBusquedaModernized() bool {
@@ -1214,10 +1479,12 @@ func (e *Entrada) esBusquedaModernized() bool {
 // bordePropio es el borde de un campo escrito a mano: su token, fijo, salvo con error.
 func (e *Entrada) bordePropio(borde color.NRGBA, v tema.Variante) color.NRGBA {
 	if p := e.Propia; p != nil && p.Borde != "" && !e.Invalida {
-		return atenuar(tema.Color(p.Borde, v), e.inerte)
+		t := TintasDe(e, v)
+		return atenuar(t.Color(p.Borde), e.inerte, t.Fondo(e.Sobre))
 	}
 	if e.esBusquedaModernized() && !e.Invalida && !e.encima {
-		return atenuar(tema.Color("border-subtle", v), e.inerte)
+		t := TintasDe(e, v)
+		return atenuar(t.Color("border-subtle"), e.inerte, t.Fondo(e.Sobre))
 	}
 	return borde
 }
@@ -1225,10 +1492,12 @@ func (e *Entrada) bordePropio(borde color.NRGBA, v tema.Variante) color.NRGBA {
 // rellenoPropio es el fondo de un campo escrito a mano: su token, si lo lleva.
 func (e *Entrada) rellenoPropio(relleno color.NRGBA, v tema.Variante) color.NRGBA {
 	if p := e.Propia; p != nil && p.Relleno != "" {
-		return atenuar(tema.Color(p.Relleno, v), e.inerte)
+		t := TintasDe(e, v)
+		return atenuar(t.Color(p.Relleno), e.inerte, t.Fondo(e.Sobre))
 	}
 	if e.esBusquedaModernized() {
-		return atenuar(tema.Color("surface-raised", v), e.inerte)
+		t := TintasDe(e, v)
+		return atenuar(t.Color("surface-raised"), e.inerte, t.Fondo(e.Sobre))
 	}
 	return relleno
 }

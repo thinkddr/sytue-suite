@@ -247,14 +247,34 @@ func (a *App) AbrirAlbum(id string) {
 	})
 }
 
+func (a *App) pantallaAlbum() fyne.CanvasObject {
+	d := a.datosAlbum()
+	a.recoger(&d.Teselas)
+	return a.conPegado(PantallaAlbum(a.vistaDe(a.uno.estadoCarga, a.uno.fotos == nil, len(a.uno.fotos) == 0), d))
+}
+
 func (a *App) datosAlbum() AlbumAbierto {
 	u := a.uno
-	var conPersonas func()
+	var conPersonas, anyadir func()
 	if a.Directorio != nil && u.album.ID != "" {
 		conPersonas = a.compartirConPersonas
 	}
+	if u.fotos != nil {
+		anyadir = a.anyadirDesdeElAlbum
+	}
+	teselas := a.teselasDe(func(f api.Photo) {
+		if i := posicion(a.uno.fotos, f.ID); i >= 0 {
+			a.abrirVisor(desdeAlbum, i)
+		}
+	})
+	if teselas.EnSeleccion {
+		teselas.Lote = a.loteDelAlbum()
+	}
 	return AlbumAbierto{
 		AlCompartirConPersonas: conPersonas,
+		AlAnyadir:              anyadir,
+		AlPase:                 a.paseDelAlbum,
+		Teselas:                teselas,
 		Album:                  u.album, Fotos: u.fotos, Aviso: u.aviso, Error: u.error,
 		AlVolver:           func() { a.Ir(RutaAlbumes) },
 		AlCompartir:        a.compartirAlbum,
@@ -262,12 +282,7 @@ func (a *App) datosAlbum() AlbumAbierto {
 		AlBorrar:           a.borrarAlbum,
 		AlRenombrar:        a.renombrarAlbum,
 		AlDescargar:        a.descargarAlbum,
-		AlAbrir: func(f api.Photo) {
-			if i := posicion(a.uno.fotos, f.ID); i >= 0 {
-				a.abrirVisor(desdeAlbum, i)
-			}
-		},
-		AlIr: a.irSeccion,
+		AlIr:               a.irSeccion,
 	}
 }
 
@@ -500,8 +515,16 @@ func (a *App) datosRepetidas() Repetidas {
 		Grupos: a.rep.grupos, Aviso: a.rep.aviso, Error: a.rep.error, Trabajando: a.rep.trabajando,
 		ExcluidaLoteIA: a.aj.ExcludeAIBatch, PuedeGestionarLoteIA: a.aj.CanManageAIBatch,
 		AlExcluirLoteIA: a.cambiarExclusionLote,
-		AlIr:            a.irSeccion, AlQuedarse: a.quedarse,
+		AlIr:            a.irSeccion, AlQuedarse: a.quedarse, AlComparar: a.compararGrupo,
 	}
+}
+
+// compararGrupo pone las repetidas de un grupo lado a lado; la que gana se queda.
+func (a *App) compararGrupo(grupo int) {
+	if a.rep.trabajando || grupo >= len(a.rep.grupos) {
+		return
+	}
+	a.comparar(a.rep.grupos[grupo], func(elegida api.Photo, _ []api.Photo) { a.quedarse(grupo, elegida) })
 }
 
 // quedarse manda a la papelera las OTRAS fotos del grupo. Se PROPONE y no se ejecuta

@@ -146,7 +146,41 @@ func copiaParaImprimir(tmp, nombre string, datos []byte) (string, error) {
 // LeerLocalSeguro lee los bytes de un fichero de la máquina o de una URI local (file://).
 // En iOS accede al recurso con la extensión de sandbox adecuada (security-scoped resource).
 func LeerLocalSeguro(ruta string) ([]byte, error) {
-	return leerLocalSeguro(ruta)
+	return leerLocalSeguro(ruta, 0)
+}
+
+// ErrDemasiadoGrande es un fichero que pasa del tope de quien lo lee: no se ha leído.
+var ErrDemasiadoGrande = errors.New("ficheros: el fichero pasa del tope")
+
+// LeerLocalSeguroHasta es LeerLocalSeguro sin pasar de `tope` bytes (0 o menos: sin
+// tope). Mira el tamaño antes de leer: un vídeo de varios GiB elegido para importar no
+// se carga entero en memoria para descartarlo después (en iOS, Jetsam mata la app).
+func LeerLocalSeguroHasta(ruta string, tope int64) ([]byte, error) {
+	return leerLocalSeguro(ruta, tope)
+}
+
+// leerHasta lee `ruta` sin pasar de `tope` bytes (0 o menos: sin tope).
+func leerHasta(ruta string, tope int64) ([]byte, error) {
+	f, err := os.Open(strings.TrimPrefix(ruta, "file://"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	if tope <= 0 {
+		return io.ReadAll(f)
+	}
+	if info, err := f.Stat(); err == nil && info.Size() > tope {
+		return nil, ErrDemasiadoGrande
+	}
+	// El tamaño puede mentir (un fichero que crece, una tubería): el tope manda.
+	datos, err := io.ReadAll(io.LimitReader(f, tope+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(datos)) > tope {
+		return nil, ErrDemasiadoGrande
+	}
+	return datos, nil
 }
 
 // local comprueba que `ruta` es un fichero de verdad de este equipo y la devuelve

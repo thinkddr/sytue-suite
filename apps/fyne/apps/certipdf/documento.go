@@ -72,6 +72,13 @@ func (d *Documento) Ruta() string {
 	return d.ruta
 }
 
+// ID es el identificador del fichero en su unidad.
+func (d *Documento) ID() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.fichero.ID
+}
+
 // Nombre es el del fichero, que es lo que va en el título de la ventana.
 func (d *Documento) Nombre() string {
 	d.mu.Lock()
@@ -125,50 +132,6 @@ func (d *Documento) Binario(ctx context.Context, ruta string, campos map[string]
 	return r.Datos, err
 }
 
-// DiferenciaPagina es lo que cambió en el texto de una página al comparar.
-type DiferenciaPagina struct {
-	Pagina    int      `json:"pagina"`
-	Anadido   []string `json:"anadido"`
-	Quitado   []string `json:"quitado"`
-	SoloEnUno bool     `json:"solo_en_uno"`
-}
-
-// Comparacion es la respuesta de `/pdf/compare`.
-type Comparacion struct {
-	Diferencias []DiferenciaPagina `json:"diferencias"`
-	Iguales     bool               `json:"iguales"`
-}
-
-// TraerOtro baja de Drive el documento con el que se compara, por su ruta.
-func (d *Documento) TraerOtro(ctx context.Context, otra string) (api.PDFFichero, error) {
-	f, err := d.pdf.PorRuta(ctx, otra)
-	if err != nil {
-		return api.PDFFichero{}, err
-	}
-	datos, err := d.pdf.Descargar(ctx, f.ID)
-	if err != nil {
-		return api.PDFFichero{}, err
-	}
-	return api.PDFFichero{Nombre: f.Name, Datos: datos}, nil
-}
-
-// Comparar es `op: comparar` con otro documento de Drive, por su ruta: el texto (para los
-// píxeles, [Documento.CompararVisual]). Como en la web, sin contraseña.
-func (d *Documento) Comparar(ctx context.Context, otra string) (Comparacion, error) {
-	var c Comparacion
-	otro, err := d.TraerOtro(ctx, otra)
-	if err != nil {
-		return c, err
-	}
-	doc, _ := d.paraElMotor()
-	r, err := d.pdf.Motor(ctx, "/pdf/compare", nil, nil, doc, otro)
-	if err != nil {
-		return c, err
-	}
-	err = json.Unmarshal(r.Datos, &c)
-	return c, err
-}
-
 // Contenido es `op: contenido`: todo lo que la pantalla necesita saber del documento.
 func (d *Documento) Contenido(ctx context.Context) (*Contenido, error) {
 	if err := d.alDia(ctx); err != nil {
@@ -200,12 +163,45 @@ func (d *Documento) SVG(ctx context.Context, n int) (string, error) {
 // Imagenes dibuja las páginas `desde`..`hasta` (1-based) a `escala` —72 ppp por uno— y
 // las devuelve decodificadas. Una que el motor no supo dibujar NO está en el mapa.
 func (d *Documento) Imagenes(ctx context.Context, desde, hasta int, escala float64) (map[int]image.Image, error) {
+	return d.dibujar(ctx, desde, hasta, escala, d.pdf.RenderPNG)
+}
+
+// Vistas es [Documento.Imagenes] como se ven en el visor: sin los comentarios si están ocultos.
+func (d *Documento) Vistas(ctx context.Context, desde, hasta int, escala float64, sinComentarios bool) (map[int]image.Image, error) {
+	if sinComentarios {
+		return d.dibujar(ctx, desde, hasta, escala, d.pdf.RenderPNGSinComentarios)
+	}
+	return d.Imagenes(ctx, desde, hasta, escala)
+}
+
+// vistasAparte las dibuja mientras se vuelve a leer el documento: la página pasa de como estaba a
+// como queda sin borrarse entre medias. Si no se puede, no da ninguna, y se piden como siempre.
+func (d *Documento) vistasAparte(ctx context.Context, desde, hasta int, escala float64, sinComentarios bool) <-chan map[int]image.Image {
+	c := make(chan map[int]image.Image, 1)
+	if desde == 0 || d.alDia(ctx) != nil {
+		c <- nil
+		return c
+	}
+	go func() {
+		vistas, _ := d.Vistas(ctx, desde, hasta, escala, sinComentarios)
+		c <- vistas
+	}()
+	return c
+}
+
+type dibujante = func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int][]byte, error)
+
+func (d *Documento) dibujar(ctx context.Context, desde, hasta int, escala float64, con dibujante) (map[int]image.Image, error) {
 	doc, clave := d.paraElMotor()
+	return dibujarPaginas(ctx, doc, clave, desde, hasta, escala, con)
+}
+
+func dibujarPaginas(ctx context.Context, doc api.PDFFichero, clave string, desde, hasta int, escala float64, con dibujante) (map[int]image.Image, error) {
 	rango := strconv.Itoa(desde)
 	if hasta > desde {
 		rango += "-" + strconv.Itoa(hasta)
 	}
-	crudos, err := d.pdf.RenderPNG(ctx, doc, rango, escala, clave)
+	crudos, err := con(ctx, doc, rango, escala, clave)
 	if err != nil {
 		return nil, err
 	}

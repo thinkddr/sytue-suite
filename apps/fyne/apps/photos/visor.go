@@ -152,8 +152,15 @@ type Visor struct {
 	Posicion string
 	// HayAnterior y HaySiguiente encienden las flechas.
 	HayAnterior, HaySiguiente bool
-	// Girando y Describiendo inertizan su mando mientras dura la llamada.
-	Girando, Describiendo bool
+	// PuedePasar es que hay otra foto para el pase aunque esta sea la última (en bucle o
+	// al azar), y AjustesPase cómo va; AlAjustesPase cambia uno.
+	PuedePasar    bool
+	AjustesPase   AjustesPase
+	AlAjustesPase func(cambio func(*AjustesPase))
+	// SoloFoto es el pase a pantalla completa: la foto y sus flechas, y pulsarla lo para.
+	SoloFoto bool
+	// Girando, Describiendo y Copiando inertizan su mando mientras dura la llamada.
+	Girando, Describiendo, Copiando bool
 
 	ConFavorita, ConBorrar, ConDescribir bool
 	// Cifrada: la foto es de la galería cifrada (ADR 0086), descifrada en el
@@ -173,6 +180,14 @@ type Visor struct {
 	// inertiza los dos botones mientras dura la llamada.
 	EditandoDesc, GuardandoDesc bool
 	CampoDesc                   *AreaFicha
+
+	// CampoEtiqueta es donde se escribe una etiqueta nueva y GuardandoEtiqueta inertiza
+	// los mandos mientras se guarda. AlEtiqueta guarda lo escrito y AlQuitarEtiqueta quita
+	// una (nil, no se editan); AlBuscarEtiqueta la busca en la galería.
+	CampoEtiqueta                      *ui.Entrada
+	GuardandoEtiqueta                  bool
+	AlEtiqueta                         func()
+	AlQuitarEtiqueta, AlBuscarEtiqueta func(etiqueta string)
 
 	// Pregunta es el campo de «Pregunta sobre esta foto», que vive fuera para no perder
 	// lo escrito al repintar; Respuesta y Pensando, lo que dice debajo.
@@ -196,6 +211,10 @@ type Visor struct {
 	AlParecidas, AlEditar, AlCerca, AlMapa, AlVerIA func()
 	AlEditarDesc, AlCancelarDesc, AlGuardarDesc     func()
 	AlDescargar                                     func(formato string)
+	// AlReducida la descarga a un tamaño menor y AlCopiarImagen la deja en el
+	// portapapeles; nil, no se ofrece.
+	AlReducida     func(reducida)
+	AlCopiarImagen func()
 	// AlAbrirEnDrive abre el fichero original en Sytue Drive (un elemento más del menú
 	// de descargar, como en la web). nil: no se ofrece.
 	AlAbrirEnDrive func()
@@ -231,11 +250,14 @@ func PantallaVisor(v Vista, d Visor) *fyne.Container {
 	if d.Fondo == "" {
 		d.Fondo = FondoCrema
 	}
-	cabecera := cabeceraVisor(v, d)
+	if d.SoloFoto {
+		d.ConFicha, d.TamanyoReal = false, false
+		d.AlZoomEn = func(float32, float32, fyne.Position) { d.AlPase() }
+	}
 	lienzo := NuevoLienzoVisor(v, d)
 	zona := []fyne.CanvasObject{lienzo}
 	anchoRotulo := float32(0)
-	if d.Descripcion != "" && !d.TamanyoReal {
+	if d.Descripcion != "" && !d.TamanyoReal && !d.SoloFoto {
 		r, ancho := rotuloDescripcion(v, d)
 		// Sobre la foto, como las flechas: negro y blanco, sin desenfoque, sin borde y
 		// sin sombra. Al 85 % un `backdrop-blur` no se ve y se paga en cada fotograma.
@@ -259,12 +281,16 @@ func PantallaVisor(v Vista, d Visor) *fyne.Container {
 	if d.Medio != nil {
 		cuerpo = escenario(v, d.Medio, false, anterior, siguiente, fyne.Position{}, nil)
 	}
+	fondo := canvas.NewRectangle(tema.Color("bg", v.Variante))
+	if d.SoloFoto {
+		return container.NewStack(fondo, cuerpo)
+	}
+	cabecera := cabeceraVisor(v, d)
 	var ficha, asa fyne.CanvasObject
 	if d.ConFicha {
 		ficha = FichaDelVisor(v, d)
 		asa = NuevaAsaFicha(v, d)
 	}
-	fondo := canvas.NewRectangle(tema.Color("bg", v.Variante))
 	filete := canvas.NewRectangle(tema.Color("border", v.Variante))
 	piezas := []fyne.CanvasObject{fondo, cabecera, filete, cuerpo}
 	for _, p := range []fyne.CanvasObject{asa, ficha} {
@@ -401,20 +427,24 @@ func mandosVisor(v Vista, d Visor) []fyne.CanvasObject {
 	}
 	pase := mandoVisor(v, iconos.Ninguno, clavePase, d.AlPase)
 	pase.Glifo, pase.TamIcono = iconos.RellenoDeRuta(glifo, iconos.TallaSM, tema.Color("text-muted", v.Variante)), iconos.TallaSM
-	pase.Pulsado, pase.Inerte = d.Pase, !d.HaySiguiente && !d.Pase
+	pase.Pulsado, pase.Inerte = d.Pase, !d.HaySiguiente && !d.PuedePasar && !d.Pase
 
 	zoom := mandoVisor(v, iconos.Buscar, claveZoom(d), d.AlZoom)
 	zoom.Pulsado = d.TamanyoReal
 	info := mandoVisor(v, iconos.Informacion, "viewer.info", d.AlFicha)
 	info.Pulsado = d.ConFicha
-	hijos = append(hijos, pase, zoom, info, mandoFondo(v, d))
+	hijos = append(hijos, pase)
+	if d.AlAjustesPase != nil {
+		hijos = append(hijos, mandoAjustesPase(v, d))
+	}
+	hijos = append(hijos, zoom, info, mandoFondo(v, d))
 	// La hoja de atajos, para quien no sabe que existe «?»: con ratón no hay otra forma
 	// de enterarse de que el visor se maneja con el teclado.
 	if d.AlAtajos != nil {
 		hijos = append(hijos, mandoVisor(v, iconos.Teclado, "shortcuts.help", d.AlAtajos))
 	}
 
-	if d.ConBorrar && !d.Cifrada {
+	if d.ConBorrar {
 		b := mandoVisor(v, iconos.Papelera, "viewer.delete", d.AlBorrar)
 		b.FondoEncima, b.TrazoEncima = "bg-subtle", "danger-text" // `tone="danger"`
 		hijos = append(hijos, filete(v), b)
@@ -489,7 +519,7 @@ func mandoAlbumes(v Vista, d Visor) *ui.BotonIcono {
 }
 
 // mandoDescargar es el desplegable de descargar: JPEG para compartir, PNG sin pérdida
-// para seguir editando fuera.
+// para seguir editando fuera, reducida para mandarla, y copiarla.
 func mandoDescargar(v Vista, d Visor) *ui.BotonIcono {
 	var descargar *ui.BotonIcono
 	descargar = mandoVisor(v, iconos.Descargar, "viewer.download", func() {
@@ -501,8 +531,18 @@ func mandoDescargar(v Vista, d Visor) *ui.BotonIcono {
 				}
 			}))
 		}
+		if d.AlReducida != nil {
+			for _, r := range reducidasDe(d.Foto) {
+				elems = append(elems, ui.NuevoElementoMenu(v.T.T("viewer.downloadReduced", i18n.Vars{"px": r.lado}), iconos.Ninguno, func() { d.AlReducida(r) }))
+			}
+		}
 		if d.AlSistema != nil {
 			elems = append(elems, ui.NuevoElementoMenu(v.Traduce(d.ClaveSistema), iconos.Ninguno, d.AlSistema))
+		}
+		if d.AlCopiarImagen != nil {
+			copiar := ui.NuevoElementoMenu(v.Traduce("viewer.copyImage"), iconos.Ninguno, d.AlCopiarImagen)
+			copiar.Inerte = d.Copiando
+			elems = append(elems, ui.NuevoSeparadorMenu(), copiar)
 		}
 		if d.AlAbrirEnDrive != nil {
 			elems = append(elems, ui.NuevoSeparadorMenu(),
@@ -914,12 +954,16 @@ func FichaDelVisor(v Vista, d Visor) fyne.CanvasObject {
 	}
 	// El `p-4 pb-[max(1rem,var(--sytue-safe-bottom))]` va DENTRO del desplazamiento, como
 	// el `overflow-y-auto` del aside, y el alto se cuenta al ancho de verdad de la ficha.
-	ancho := max(medidaFichaVisible(d.AnchoFicha, AnchoFichaMin, AnchoFichaMax, v.Ventana, AnchoAsaFicha)-tema.Borde-2*RellenoFicha, 0)
-	if movil(v.Ventana) {
-		ancho = max(v.Ventana-2*RellenoFicha, 0) // `max-md:border-t max-md:border-l-0`
-	}
-	cuerpo := container.New(margenFicha{}, ui.AlAnchoFluido(ancho, ui.PilaBloques(bloques...)))
+	cuerpo := container.New(margenFicha{}, ui.AlAnchoFluido(anchoDentroDeFicha(v, d), ui.PilaBloques(bloques...)))
 	return container.New(fichaLayout{arriba: movil(v.Ventana)}, canvas.NewRectangle(tema.Color("border", v.Variante)), container.NewVScroll(cuerpo))
+}
+
+// anchoDentroDeFicha es lo que tiene para su contenido, sin su filete ni su `p-4`.
+func anchoDentroDeFicha(v Vista, d Visor) float32 {
+	if movil(v.Ventana) {
+		return max(v.Ventana-2*RellenoFicha, 0) // `max-md:border-t max-md:border-l-0`
+	}
+	return max(medidaFichaVisible(d.AnchoFicha, AnchoFichaMin, AnchoFichaMax, v.Ventana, AnchoAsaFicha)-tema.Borde-2*RellenoFicha, 0)
 }
 
 // pieSeguroEnLienzo es el recorte inferior del área segura del lienzo (el indicador de
@@ -1039,17 +1083,13 @@ func seccionDescripcion(v Vista, d Visor) fyne.CanvasObject {
 			ui.Bloque{Obj: d.CampoDesc, Margen: tema.Espacio(2)},
 			ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2)}, cancelar, guardar)})
 	case d.Descripcion != "":
-		// `bg-bg/70 border-border/60 rounded border p-2.5`.
+		// `bg-bg/70 border-border/60 rounded border p-2.5`. El borde va sobre el fondo de
+		// la propia caja (`background-clip: border-box`), no sobre lo de debajo.
 		texto := ui.NuevoParrafo(d.Descripcion, textoFicha(v), ui.Normal, "text", v.Variante)
-		debajo := tema.Color("bg-subtle", v.Variante)
-		caja := recuadroCon(sobre(conAlfa(tema.Color("bg", v.Variante), 0.7), debajo),
-			sobre(conAlfa(tema.Color("border", v.Variante), 0.6), debajo),
-			tema.RadioSM, ui.Margen{Izq: tema.Espacio(2.5), Der: tema.Espacio(2.5), Arr: tema.Espacio(2.5), Abj: tema.Espacio(2.5)}, texto)
+		relleno := sobre(conAlfa(tema.Color("bg", v.Variante), 0.7), tema.Color("bg-subtle", v.Variante))
+		caja := recuadroCon(relleno, ui.BordeConOpacidad("border", 0.6, relleno, v.Variante),
+			tema.RadioSM, ui.MargenXY(tema.Espacio(2.5), tema.Espacio(2.5)), texto)
 		bloques = append(bloques, ui.Bloque{Obj: caja})
-		if len(d.Etiquetas) > 0 {
-			bloques[len(bloques)-1].Margen = tema.Espacio(2) + tema.Espacio(0.5)
-			bloques = append(bloques, ui.Bloque{Obj: etiquetasFicha(v, d.Etiquetas)})
-		}
 	default:
 		vacio := []ui.Bloque{{Obj: ParrafoEn(v.Traduce("viewer.infoDescriptionEmpty"), tema.TextoXS, ui.Normal, "text-muted", v.Variante), Margen: tema.Espacio(2)}}
 		if d.ConDescribir {
@@ -1064,6 +1104,10 @@ func seccionDescripcion(v Vista, d Visor) fyne.CanvasObject {
 		// `py-2 text-center`.
 		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.Margen{Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
 			container.New(centradoH{}, ui.PilaBloques(vacio...)))})
+	}
+	if etiquetas := etiquetasFicha(v, d, anchoDentroDeFicha(v, d)-2*(tema.Espacio(3)+tema.Borde)); len(etiquetas) > 0 {
+		bloques[len(bloques)-1].Margen = tema.Espacio(3)
+		bloques = append(bloques, etiquetas...)
 	}
 	return recuadro(v, "bg-subtle", "border", tema.RadioLG,
 		ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(3), Abj: tema.Espacio(3)}, ui.PilaBloques(bloques...))
@@ -1080,18 +1124,6 @@ func textoFicha(v Vista) tema.Escalon {
 		e = tema.TextoSM
 	}
 	return tema.Escalon{Tam: e.Tam, Linea: 1.625 * e.Tam}
-}
-
-// etiquetasFicha son las `#etiqueta` en píldora: `bg-surface border rounded-full px-2
-// py-0.5 text-[11px]`, con `flex-wrap gap-1`.
-func etiquetasFicha(v Vista, etiquetas []string) fyne.CanvasObject {
-	hijos := make([]fyne.CanvasObject, len(etiquetas))
-	for i, e := range etiquetas {
-		hijos[i] = recuadro(v, "surface", "border", tema.RadioSM,
-			ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)},
-			ParrafoEn("#"+e, escalon11, ui.Normal, "text-muted", v.Variante))
-	}
-	return container.New(ui.Fila{Hueco: tema.Espacio(1)}, hijos...)
 }
 
 // rotuloFicha es un `text-xs` con su peso y su tinta, más un
@@ -1325,9 +1357,8 @@ func rotuloDescripcion(v Vista, d Visor) (rotulo *fyne.Container, natural float3
 	// `text-xs font-medium hover:underline pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2`.
 	ver := NuevoEnlace(v.Traduce("viewer.viewInInfo"), d.AlVerIA).Con(tema.TextoXS, ui.Medio)
 	// Blanco y no `primary-text`: ese token es la tinta del tema para SUS superficies
-	// —azul oscuro en el claro— y sobre este negro se quedaba en 2,2:1. `on-primary` es
-	// el token que vale blanco en los tres temas (`Enlace` pinta por token).
-	ver.Tinta, ver.SubrayadoEncima = "on-primary", true
+	// —azul oscuro en el claro— y sobre este negro se quedaba en 2,2:1.
+	ver.SobreFoto, ver.SubrayadoEncima = true, true
 	ver.Icono, ver.TamIcono, ver.Hueco, ver.Tactil = iconos.Informacion, 12, tema.Espacio(1), true
 	e := tema.TextoXS
 	if v.Ventana >= ui.CorteSM {

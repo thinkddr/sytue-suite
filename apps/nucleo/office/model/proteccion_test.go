@@ -73,6 +73,33 @@ func (s *simP) clonar(t *testing.T) *simP {
 	return c
 }
 
+// topeEscritura es lo que puede tardar una escritura en las pruebas de saturación, que ya
+// cuentan aparte el trabajo hecho. Son décimas en un portátil; los runners ARM, con varios
+// workflows a la vez, han llegado a 2,56 s, y sin acotar la búsqueda eran unos 11.
+const topeEscritura = 5 * time.Second
+
+// medirEscribir es escribir de quien no es dueño, y lo que tarda. Si pasa del tope se
+// repite, hasta tres veces y cada una sobre una copia: una sola medida en una máquina
+// cargada mide a los vecinos; lo que es lento de verdad lo es las tres.
+func (s *simP) medirEscribir(modelo mj, p Proteccion) error {
+	s.t.Helper()
+	var tiempos []time.Duration
+	for {
+		c := s.clonar(s.t)
+		t0 := time.Now()
+		err := c.escribir(modelo, false, p)
+		dt := time.Since(t0)
+		// Con -race el tiempo mide al detector, que lo multiplica por diez.
+		if conRace || dt <= topeEscritura {
+			return err
+		}
+		if tiempos = append(tiempos, dt); len(tiempos) == 3 {
+			s.t.Errorf("la escritura tardó %v; el tope es %v", tiempos, topeEscritura)
+			return err
+		}
+	}
+}
+
 func (s *simP) escribir(modelo mj, dueno bool, p Proteccion) error {
 	s.t.Helper()
 	s.lam++

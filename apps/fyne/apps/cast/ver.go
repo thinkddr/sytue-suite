@@ -6,7 +6,9 @@
 package cast
 
 import (
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -50,6 +52,13 @@ type Ver struct {
 	// AlDenunciar y AlDenunciarAutor abren la denuncia del vídeo y de quien lo publica;
 	// AlBloquearAutor le bloquea. nil: no se ofrece (lo propio, o bloquear sin sesión).
 	AlDenunciar, AlDenunciarAutor, AlBloquearAutor func()
+	// Cine pone el reproductor a todo el ancho, por encima de la ficha.
+	Cine bool
+	// AlDespues lo pone en «Ver después» o lo quita (EnDespues); nil, no se ofrece.
+	AlDespues func()
+	EnDespues bool
+	// Notas son las privadas de este dispositivo; nil, sin panel.
+	Notas *Notas
 }
 
 // AnchoChat es el panel del chat a la derecha del reproductor (`lg:grid-cols-[minmax(0,1fr)_22rem]`).
@@ -63,7 +72,7 @@ func PantallaVer(v Vista, d Ver) *fyne.Container {
 	}
 	// Por debajo de sm (`max-sm:-mx-4 max-sm:-mt-4` de WatchApp.tsx) el reproductor va de
 	// borde a borde, fuera del margen de la página.
-	bordeABorde := v.Ventana > 0 && v.Ventana < ui.CorteSM && d.Visor != nil
+	bordeABorde := ((v.Ventana > 0 && v.Ventana < ui.CorteSM) || d.Cine) && d.Visor != nil
 	principal := []ui.Bloque{}
 	if d.Visor != nil && !bordeABorde {
 		principal = append(principal, ui.Bloque{Obj: d.Visor, Margen: tema.Espacio(4)})
@@ -74,6 +83,9 @@ func PantallaVer(v Vista, d Ver) *fyne.Container {
 		principal = append(principal, ui.Bloque{Obj: o, Margen: tema.Espacio(4)})
 	}
 	principal = append(principal, fichaVideo(v, d)...)
+	if d.Notas != nil {
+		principal = append(principal, ui.Bloque{Obj: PanelNotas(v, *d.Notas), Margen: HuecoSeccion})
+	}
 	var pagina *fyne.Container
 	switch {
 	case d.Chat == nil && d.SinComentarios:
@@ -84,21 +96,37 @@ func PantallaVer(v Vista, d Ver) *fyne.Container {
 	case v.Ventana < ui.CorteLG:
 		// En estrecho el chat va debajo, con su alto propio.
 		chat := PanelChat(v, *d.Chat)
-		principal = append(principal, ui.Bloque{Obj: container.New(&altoFijo{alto: 26 * tema.Rem}, chat)})
+		principal = append(principal, ui.Bloque{Obj: container.New(ui.AltoFijo(26*tema.Rem), chat)})
 		pagina = Pagina(v, principal...)
 	default:
 		chat := PanelChat(v, *d.Chat)
 		pagina = Pagina(v, ui.Bloque{Obj: container.New(&conLateral{ancho: AnchoChat}, ui.PilaBloques(principal...), chat)})
 	}
 	if bordeABorde {
-		return container.New(&visorArriba{ancho: v.Ventana}, d.Visor, pagina)
+		return container.New(&visorArriba{ancho: v.Ventana, cine: d.Cine}, d.Visor, pagina)
 	}
 	return pagina
 }
 
 // visorArriba pone el reproductor a todo el ancho arriba y la página debajo. Su alto
 // depende del ancho, que MinSize no recibe: recuerda el de la última vez.
-type visorArriba struct{ ancho float32 }
+type visorArriba struct {
+	ancho float32
+	cine  bool
+}
+
+// altoCine es el tope del modo cine: a lo ancho de una ventana de escritorio, 16:9 no
+// deja sitio ni a los mandos. La imagen se ajusta dentro, con bandas negras.
+func (l *visorArriba) altoVisor(o fyne.CanvasObject, ancho float32) float32 {
+	alto := altoVisorObj(o, ancho)
+	if !l.cine {
+		return alto
+	}
+	if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
+		alto = min(alto, max(c.Size().Height*0.8, 20*tema.Rem))
+	}
+	return alto
+}
 
 func altoVisorObj(o fyne.CanvasObject, ancho float32) float32 {
 	if o != nil {
@@ -110,17 +138,17 @@ func altoVisorObj(o fyne.CanvasObject, ancho float32) float32 {
 }
 
 func (l *visorArriba) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, altoVisorObj(objs[0], l.ancho)+objs[1].MinSize().Height)
+	return fyne.NewSize(0, l.altoVisor(objs[0], l.ancho)+objs[1].MinSize().Height)
 }
 
 // AltoCon es el del reproductor a ese ancho más el de la página.
 func (l *visorArriba) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return altoVisorObj(objs[0], ancho) + ui.AltoA(objs[1], ancho)
+	return l.altoVisor(objs[0], ancho) + ui.AltoA(objs[1], ancho)
 }
 
 func (l *visorArriba) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	l.ancho = t.Width
-	alto := altoVisorObj(objs[0], t.Width)
+	alto := l.altoVisor(objs[0], t.Width)
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(t.Width, alto))
 	objs[1].Move(fyne.NewPos(0, alto))
@@ -144,6 +172,9 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 	var mandos []fyne.CanvasObject
 	if d.AlCompartir != nil {
 		mandos = append(mandos, ui.NuevoBoton(v.Traduce("watch.share"), d.AlCompartir).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Enlace, iconos.TallaSM))
+	}
+	if d.AlDespues != nil {
+		mandos = append(mandos, botonDespues(v, d))
 	}
 	if d.Descargar {
 		mandos = append(mandos, ui.NuevoBoton(v.Traduce("watch.download"), d.AlDescargar).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Descargar, iconos.TallaSM))
@@ -199,7 +230,7 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 			cuerpo = ui.PilaBloques(ui.Bloque{Obj: cuerpo, Margen: tema.Espacio(3)}, ui.Bloque{Obj: listaCapitulos(v, caps, d.AlCapitulo)})
 		}
 		bloques = append(bloques, ui.Bloque{
-			Obj:    container.New(&recuadroLayout{caja: caja}, append(caja.Objetos(), cuerpo)...),
+			Obj:    ui.DentroDeCaja(caja, ui.MargenXY(rellenoRecuadro, rellenoRecuadro), cuerpo),
 			Margen: HuecoSeccion,
 		})
 	} else {
@@ -208,20 +239,31 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 	return bloques
 }
 
+// botonDespues lo mete en «Ver después» o lo quita; el tic dice que ya está.
+func botonDespues(v Vista, d Ver) fyne.CanvasObject {
+	icono, clave := iconos.Reloj, "later.add"
+	if d.EnDespues {
+		icono, clave = iconos.Tic, "later.remove"
+	}
+	b := ui.NuevoBoton(v.Traduce("later.title"), d.AlDespues).Con(ui.Secundario, ui.TallaSM).ConIcono(icono, iconos.TallaSM)
+	b.Rotulo = v.Traduce(clave, i18n.Vars{"title": d.Video.Title})
+	return b
+}
+
 // listaCapitulos es «Capítulos»: un filete superior, el rótulo y, por cada uno, su
 // marca en píldora y su título como fila pulsable con suelo táctil de 44 px.
 func listaCapitulos(v Vista, caps []Capitulo, ir func(ms int64)) fyne.CanvasObject {
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v.Variante))
 	bloques := make([]ui.Bloque, 0, 2+len(caps))
 	bloques = append(bloques,
-		ui.Bloque{Obj: container.New(&altoFijo{alto: 1}, filete), Margen: tema.Espacio(3)},
+		ui.Bloque{Obj: container.New(ui.AltoFijo(1), filete), Margen: tema.Espacio(3)},
 		ui.Bloque{Obj: Parrafo(v, v.Traduce("watch.chapters"), tema.TextoSM, ui.SemiNegrita, "text"), Margen: tema.Espacio(1.5)},
 	)
 	for _, c := range caps {
 		hora := Duracion(c.Inicio)
 		pildoraHora := ui.NuevaCaja(tema.Color("selected", v.Variante), transparente(), tema.RadioSM)
-		marcaHora := container.New(&recuadroFino{caja: pildoraHora, x: tema.Espacio(1.5), y: tema.Espacio(0.5)},
-			append(pildoraHora.Objetos(), ui.NuevoRotulo(hora, tema.TextoXS, ui.SemiNegrita, "primary-text"))...)
+		marcaHora := ui.DentroDeCaja(pildoraHora, ui.MargenXY(tema.Espacio(1.5), tema.Espacio(0.5)),
+			ui.NuevoRotulo(hora, tema.TextoXS, ui.SemiNegrita, "primary-text"))
 		titulo := ui.NuevoRotulo(c.Titulo, tema.TextoSM, ui.Normal, "text")
 		titulo.Truncar = true
 		contenido := container.New(capituloLayout{}, marcaHora, titulo)
@@ -297,6 +339,9 @@ type Compartir struct {
 	Momento     time.Duration
 	EnMomento   bool
 	AlEnMomento func(bool)
+	// Inserta son las opciones del código, y AlInsertar las cambia.
+	Inserta    OpcionesInsercion
+	AlInsertar func(OpcionesInsercion)
 
 	AlCopiarEnlace, AlCopiarInsercion func()
 }
@@ -336,7 +381,8 @@ func CuerpoCompartir(v Vista, d Compartir) fyne.CanvasObject {
 		codigo := Parrafo(v, d.Insercion, tema.TextoXS, ui.Mono, "text")
 		caja := ui.NuevaCaja(tema.Color("bg-subtle", v.Variante), tema.Color("border", v.Variante), tema.RadioMD)
 		bloques = append(bloques,
-			ui.Bloque{Obj: container.New(&recuadroFino{caja: caja}, append(caja.Objetos(), codigo)...), Margen: tema.Espacio(2)},
+			ui.Bloque{Obj: recuadroFino(caja, codigo), Margen: tema.Espacio(3)},
+			ui.Bloque{Obj: opcionesDeInsercion(v, d), Margen: tema.Espacio(3)},
 			ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1},
 				ui.NuevoBoton(v.Traduce("share.copyEmbed"), d.AlCopiarInsercion).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Copias, iconos.TallaSM))},
 		)
@@ -348,6 +394,35 @@ func CuerpoCompartir(v Vista, d Compartir) fyne.CanvasObject {
 		bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, d.Copiado, tema.TextoSM, ui.Normal, "success-text")})
 	}
 	return ui.PilaBloques(bloques...)
+}
+
+// opcionesDeInsercion son «Empezar solo», «Repetir» y el tamaño: cambian el código que
+// se ve, que es el que se copia.
+func opcionesDeInsercion(v Vista, d Compartir) fyne.CanvasObject {
+	if d.AlInsertar == nil {
+		return nil
+	}
+	o := d.Inserta
+	solo := ui.NuevaCasilla(v.Traduce("share.embedAutoplay"), func(si bool) { o.Autoplay = si; d.AlInsertar(o) })
+	solo.Marcada = o.Autoplay
+	bucle := ui.NuevaCasilla(v.Traduce("share.embedLoop"), func(si bool) { o.Bucle = si; d.AlInsertar(o) })
+	bucle.Marcada = o.Bucle
+	tamanos := make([]string, len(AnchosInsercion))
+	ancho, alto := d.Video.Width, d.Video.Height
+	if ancho <= 0 || alto <= 0 {
+		ancho, alto = 16, 9
+	}
+	for i, w := range AnchosInsercion {
+		tamanos[i] = strconv.Itoa(w) + " × " + strconv.Itoa(int(math.Round(float64(w*alto)/float64(ancho))))
+	}
+	tamano := ui.NuevoSelector(tamanos, func(i int) { o.Ancho = AnchosInsercion[i]; d.AlInsertar(o) }).Con(ui.CampoSM)
+	tamano.Elegida = max(slices.Index(AnchosInsercion, o.Ancho), 0)
+	tamano.Rotulo = v.Traduce("share.embedSize")
+	return ui.PilaBloques(
+		ui.Bloque{Obj: solo, Margen: tema.Espacio(2)},
+		ui.Bloque{Obj: bucle, Margen: tema.Espacio(3)},
+		ui.Bloque{Obj: ui.GrupoCampo(v.Traduce("share.embedSize"), false, tamano, "", "")},
+	)
 }
 
 // ---- Comentarios ----
@@ -378,6 +453,40 @@ type Comentarios struct {
 	MiSub       string
 	AlDenunciar func(api.CastComment)
 	AlBloquear  func(api.CastComment)
+
+	// Orden («» del más antiguo al más nuevo) y Busca son los de la lista. Trayendo: aún
+	// faltan páginas y lo ordenado o encontrado no es todo.
+	Orden     string
+	Busca     *ui.Entrada
+	Trayendo  bool
+	AlOrdenar func(string)
+	// AlMinuto escribe el minuto de ahora en el campo, y AlIr lleva el vídeo a uno.
+	AlMinuto func()
+	AlIr     func(time.Duration)
+}
+
+// ordenesDeComentarios son los del selector, con el de siempre primero.
+var ordenesDeComentarios = []string{"antiguos", ordenRecientes, ordenMinuto}
+
+// barraComentarios es buscar y ordenar; no sale con un solo comentario.
+func barraComentarios(v Vista, d Comentarios) fyne.CanvasObject {
+	textos := make([]string, len(ordenesDeComentarios))
+	for i, o := range ordenesDeComentarios {
+		textos[i] = v.Traduce("sort." + o)
+	}
+	orden := ui.NuevoSelector(textos, func(i int) {
+		o := ordenesDeComentarios[i]
+		if i == 0 {
+			o = ""
+		}
+		d.AlOrdenar(o)
+	}).Con(ui.CampoSM)
+	orden.Elegida = max(slices.Index(ordenesDeComentarios, d.Orden), 0)
+	orden.Rotulo = v.Traduce("sort.label")
+	if v.Ventana > 0 && v.Ventana < ui.CorteSM {
+		return container.New(ui.Columna{Hueco: HuecoFila}, d.Busca, orden)
+	}
+	return container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: 2, Elastico: 1, Partir: true}, d.Busca, orden)
 }
 
 // PanelComentarios es la sección de comentarios bajo un vídeo: el recuento, el campo y
@@ -423,7 +532,19 @@ func PanelComentarios(v Vista, vid api.CastVideo, d Comentarios) fyne.CanvasObje
 		bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, v.Traduce("comments.empty"), tema.TextoSM, ui.Normal, "text-muted")})
 		return ui.PilaBloques(bloques...)
 	}
-	bloques = append(bloques, hilos(v, d)...)
+	lista := EnHilos(d.Lista)
+	if d.Busca != nil && d.AlOrdenar != nil && (vivos > 1 || d.HayMas) {
+		bloques = append(bloques, ui.Bloque{Obj: barraComentarios(v, d), Margen: tema.Espacio(4)})
+		busca := strings.TrimSpace(d.Busca.Texto())
+		lista = OrdenarHilos(lista, d.Orden, busca)
+		if d.Trayendo {
+			bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, v.Traduce("comments.partial"), tema.TextoXS, ui.Normal, "text-muted"), Margen: tema.Espacio(3)})
+		}
+		if len(lista) == 0 {
+			bloques = append(bloques, ui.Bloque{Obj: Parrafo(v, v.Traduce("comments.noMatch", i18n.Vars{"query": busca}), tema.TextoSM, ui.Normal, "text-muted"), Margen: tema.Espacio(4)})
+		}
+	}
+	bloques = append(bloques, hilos(v, d, lista)...)
 	if d.HayMas {
 		bloques = append(bloques, ui.Bloque{Obj: botonMasCon(v, "comments.more", d.Cargando, d.AlMas)})
 	}
@@ -432,22 +553,11 @@ func PanelComentarios(v Vista, vid api.CastVideo, d Comentarios) fyne.CanvasObje
 
 // hilos son los comentarios con sus respuestas debajo, sangradas. Un comentario
 // borrado solo se deja si tiene respuestas vivas (para que no queden huérfanas).
-func hilos(v Vista, d Comentarios) []ui.Bloque {
+func hilos(v Vista, d Comentarios, lista []Hilo) []ui.Bloque {
 	var bloques []ui.Bloque
-	respuestas := map[string][]api.CastComment{}
-	for _, c := range d.Lista {
-		if c.ReplyTo != "" {
-			respuestas[c.ReplyTo] = append(respuestas[c.ReplyTo], c)
-		}
-	}
-	for _, c := range d.Lista {
-		if c.ReplyTo != "" {
-			continue
-		}
-		if !c.Deleted || len(respuestas[c.ID]) > 0 {
-			bloques = append(bloques, ui.Bloque{Obj: filaComentario(v, c, d, false), Margen: tema.Espacio(4)})
-		}
-		for _, r := range respuestas[c.ID] {
+	for _, h := range lista {
+		bloques = append(bloques, ui.Bloque{Obj: filaComentario(v, h.Raiz, d, false), Margen: tema.Espacio(4)})
+		for _, r := range h.Respuestas {
 			if !r.Deleted {
 				bloques = append(bloques, ui.Bloque{Obj: filaComentario(v, r, d, true), Margen: tema.Espacio(4)})
 			}
@@ -460,7 +570,11 @@ func hilos(v Vista, d Comentarios) []ui.Bloque {
 func redactor(v Vista, d Comentarios) fyne.CanvasObject {
 	enviar := ui.NuevoBoton(v.Traduce("comments.send"), d.AlComentar).Con(ui.Primario, ui.TallaSM)
 	enviar.Inerte = d.Enviando
-	fila := container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: 2, Elastico: 1, Partir: true}, d.Campo, enviar)
+	var fila fyne.CanvasObject = container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: 2, Elastico: 1, Partir: true}, d.Campo, enviar)
+	if d.AlMinuto != nil {
+		minuto := ui.NuevoBoton(v.Traduce("comments.addTime"), d.AlMinuto).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Reloj, iconos.TallaSM)
+		fila = ui.PilaBloques(ui.Bloque{Obj: fila, Margen: tema.Espacio(1)}, ui.Bloque{Obj: Fila(minuto)})
+	}
 	if d.RespondiendoA == nil {
 		return fila
 	}
@@ -488,6 +602,10 @@ func filaComentario(v Vista, c api.CastComment, d Comentarios, respuesta bool) f
 		{Obj: Parrafo(v, c.Body, tema.TextoSM, ui.Normal, "text")},
 	}
 	var acciones []fyne.CanvasObject
+	if en, hay := MinutoDe(c.Body); hay && d.AlIr != nil {
+		// El minuto del que habla, pulsable: en la web lo es dentro del texto.
+		acciones = append(acciones, ui.NuevoEnlace(v.Traduce("watch.jumpTo", i18n.Vars{"time": Duracion(en)}), tema.TextoXS, ui.Medio, "primary-text", func() { d.AlIr(en) }))
+	}
 	if d.ConSesion && !respuesta && d.AlResponder != nil {
 		acciones = append(acciones, ui.NuevoEnlace(v.Traduce("comments.reply"), tema.TextoXS, ui.Medio, "text-muted", func() { d.AlResponder(c) }))
 	}
@@ -653,19 +771,6 @@ func (c *conLateral) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(fyne.NewSize(w, h))
 	objs[1].Move(fyne.NewPos(w+HuecoRejilla*1.5, 0))
 	objs[1].Resize(fyne.NewSize(c.ancho, max(AltoVisor(w), min(h, AltoVisor(w)+12*tema.Rem))))
-}
-
-// altoFijo da a su hijo un alto fijo a todo el ancho.
-type altoFijo struct{ alto float32 }
-
-func (a *altoFijo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, a.alto) }
-
-// AltoCon es el fijo.
-func (a *altoFijo) AltoCon([]fyne.CanvasObject, float32) float32 { return a.alto }
-
-func (a *altoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(0, 0))
-	objs[0].Resize(t)
 }
 
 // panelLayout: la caja detrás; cabecera arriba, el segundo hijo (la lista) estirado y

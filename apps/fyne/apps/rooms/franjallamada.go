@@ -224,6 +224,7 @@ func (sa *Sala) ponerLlamadaActiva(n int) {
 // pintarFranjaLlamada la repinta: también cambia al entrar o salir de una llamada.
 func (sa *Sala) pintarFranjaLlamada() {
 	sa.P.Canal.DentroDeLlamada = sa.ventanaLlamada != nil
+	sa.ponerVoz()
 	sa.P.Canal.Refresh()
 }
 

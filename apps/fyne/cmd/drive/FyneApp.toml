@@ -40,7 +40,7 @@ Website = "https://sytue.eu"
   # `files.user-selected.read-write`. Las que no lo declaran no lo llevan.
   ficheros = "si"
   # Lleva la extensión File Provider: Sytue Drive en el Finder y en Archivos de iOS, con
-  # la app cerrada (apps/fyne/xcode/proveedor-archivos). generar.py le añade el target
+  # la app cerrada (apps/fyne/xcode/proveedor-archivos). tools/generar-xcode le añade el target
   # al proyecto de Xcode, y empaquetar.sh (derechos-tienda, derechos-archivos), el grupo
   # de llavero que comparten la app y la extensión.
   archivos = "si"

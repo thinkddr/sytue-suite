@@ -110,8 +110,8 @@ func TestLasClasesDeLaRejillaSiguenSiendoLasMismas(t *testing.T) {
 			"la cabecera: alto de celda, `text-xs` y caja de línea de 24",
 		},
 		{
-			"h-[24px] w-[96px] shrink-0 overflow-hidden border-r border-b border-[var(--editor-grid-line)]",
-			"la celda: su caja, el recorte y la línea de la cuadrícula",
+			"h-[24px] w-[96px] shrink-0 overflow-hidden border-r border-b ${sheet.hideGrid ? 'border-transparent' : 'border-[var(--editor-grid-line)]'}",
+			"la celda: su caja, el recorte y la línea de la cuadrícula (transparente sin ella)",
 		},
 		{"px-1 text-sm leading-[24px] whitespace-nowrap", "la celda: `px-1`, `text-sm` y caja de línea de 24"},
 		{"w-[96px] cursor-cell", "la cabecera de columna mide lo que la celda"},

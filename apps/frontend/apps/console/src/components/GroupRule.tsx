@@ -5,6 +5,7 @@
  * que no deben dibujar la misma regla de dos formas distintas.
  */
 import { Button, Icon, Input, Select } from '@sytue/ui';
+import type { SesionCaida } from '@sytue/shell';
 import type { T } from '../i18n/index.js';
 import type { AdminGroupMember, RuleAttribute, RuleOp } from '../lib/types.js';
 import { builderToRule, RULE_ATTRIBUTES, RULE_OPS, type BuilderRule } from '../lib/rules.js';
@@ -161,14 +162,20 @@ export function PreviewBlock({
 
 /**
  * Previsualiza una regla contra el tenant (BFF), SIN guardar nada. Lanza con el
- * status HTTP como mensaje si Sytue ID la rechaza (400 = regla inválida).
+ * status HTTP como mensaje si Sytue ID la rechaza (400 = regla inválida). Se manda con
+ * el `mandar` de `useSesionCaida` de quien la pinta: `null` es la sesión caída, que dice
+ * su aviso, y la regla escrita se queda.
  */
-export async function fetchPreview(rule: BuilderRule): Promise<PreviewResult> {
-  const res = await fetch('/api/admin/groups/preview', {
+export async function fetchPreview(
+  rule: BuilderRule,
+  mandar: SesionCaida['mandar'],
+): Promise<PreviewResult | null> {
+  const res = await mandar('/api/admin/groups/preview', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ membership_rule: builderToRule(rule) }),
   });
+  if (!res) return null;
   if (!res.ok) throw new Error(String(res.status));
   const data = (await res.json()) as Partial<PreviewResult>;
   return { count: data.count ?? 0, members: data.members ?? [] };

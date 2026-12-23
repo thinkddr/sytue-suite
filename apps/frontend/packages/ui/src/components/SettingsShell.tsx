@@ -30,12 +30,22 @@
  *     teclado o lector de pantalla sigue desde ahí y no desde lo alto de la página.
  *
  * Sin `indice` la página sale exactamente como antes: es la de quince pantallas.
+ *
+ * BUSCADOR DE AJUSTES (`buscador`, opcional, solo con `indice`). Con diez secciones ya no
+ * se adivina en cuál está «Bloquear con PIN». Una caja sobre el índice busca en los
+ * rótulos de las secciones y en los `ajustes` de cada una —con sus sinónimos, sin mirar
+ * tildes ni mayúsculas— y cada resultado lleva a su control. Sin `buscador`, el índice
+ * queda como estaba. Los textos los pasa la app.
  */
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { plegar } from '@sytue/i18n';
 import { useT } from '@sytue/i18n/preact';
 import { cx } from '../lib/cx.js';
-import { MASCARA_SCROLL_X, useScrollRestante } from '../lib/scrollX.js';
+import { mascaraScrollX, useScrollRestante } from '../lib/scrollX.js';
+import { FlechasTira } from './FlechasTira.js';
+import { Input } from './Form.js';
+import { Icon } from './Icon.js';
 import { Card, CardBody } from './Card.js';
 
 /** Una entrada del índice: el `id` del elemento al que lleva y su rótulo. */
@@ -47,6 +57,64 @@ export interface SettingsIndexEntry {
    * enlazó (p. ej. `#app-passwords` desde Sytue Mail) siguen abriendo la sección.
    */
   alias?: string[];
+  /** Lo que hay dentro de la sección, para el buscador (`SettingsShellProps.buscador`). */
+  ajustes?: readonly SettingsAjuste[];
+}
+
+/** Un ajuste concreto de una sección, para encontrarlo por su nombre. */
+export interface SettingsAjuste {
+  /** Como sale en la página. */
+  rotulo: string;
+  /** El `id` de su control o de su bloque; sin él (o si no está) se va a la sección. */
+  id?: string;
+  /** Otras formas de llamarlo: «2FA», «TOTP», «IMAP». No se enseñan. */
+  palabras?: readonly string[];
+}
+
+export interface SettingsBuscadorLabels {
+  /** Nombre y texto de ejemplo de la caja: «Buscar un ajuste». */
+  rotulo: string;
+  /** Lo que se dice cuando nada coincide. */
+  vacio: string;
+  /** Cuántos hay, para el lector de pantalla. */
+  resultados: (n: number) => string;
+}
+
+export interface ResultadoDeAjuste {
+  /** La sección. */
+  id: string;
+  seccion: string;
+  rotulo: string;
+  /** El `id` del ajuste dentro de la sección, si lo tiene. */
+  ajuste?: string | undefined;
+}
+
+/**
+ * Los ajustes que casan con TODAS las palabras de la consulta, sin tildes ni mayúsculas.
+ * Primero los que casan por su propio rótulo; después, los que lo hacen por un sinónimo o
+ * por el nombre de su sección. Una consulta vacía no devuelve nada.
+ */
+export function buscarAjustes(
+  indice: readonly SettingsIndexEntry[],
+  consulta: string,
+): ResultadoDeAjuste[] {
+  const palabras = plegar(consulta).split(/\s+/).filter(Boolean);
+  if (palabras.length === 0) return [];
+  const casa = (texto: string): boolean => {
+    const plano = plegar(texto);
+    return palabras.every((p) => plano.includes(p));
+  };
+  const porRotulo: ResultadoDeAjuste[] = [];
+  const porSinonimo: ResultadoDeAjuste[] = [];
+  for (const { id, rotulo: seccion, ajustes = [] } of indice) {
+    if (casa(seccion)) porRotulo.push({ id, seccion, rotulo: seccion });
+    for (const a of ajustes) {
+      const r = { id, seccion, rotulo: a.rotulo, ajuste: a.id };
+      if (casa(a.rotulo)) porRotulo.push(r);
+      else if (casa([a.rotulo, seccion, ...(a.palabras ?? [])].join(' '))) porSinonimo.push(r);
+    }
+  }
+  return [...porRotulo, ...porSinonimo];
 }
 
 export interface SettingsShellProps {
@@ -68,6 +136,8 @@ export interface SettingsShellProps {
    * con `?mfa=required` abre en «Seguridad»). Solo con `indice`.
    */
   seccionInicial?: string | undefined;
+  /** Pone sobre el índice una caja para buscar entre los `ajustes`. Solo con `indice`. */
+  buscador?: SettingsBuscadorLabels | undefined;
   children: ComponentChildren;
   class?: string;
 }
@@ -142,11 +212,33 @@ export function seccionDelFragmento(
 export function irASeccion(id: string): boolean {
   const destino = document.getElementById(id);
   if (!destino) return false;
-  const quieto = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  const quieto = sinMovimiento();
   destino.scrollIntoView?.({ behavior: quieto ? 'auto' : 'smooth', block: 'start' });
   const encabezado = destino.querySelector<HTMLElement>('h1, h2, h3') ?? destino;
   if (!encabezado.hasAttribute('tabindex')) encabezado.setAttribute('tabindex', '-1');
   encabezado.focus({ preventScroll: true });
+  return true;
+}
+
+const sinMovimiento = (): boolean =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/** Lo que ya recibe el foco por sí mismo: ahí no se toca el `tabindex`. */
+const ENFOCABLE = 'a[href], button, input, select, textarea, summary, [tabindex]';
+
+/**
+ * Lleva a un ajuste concreto dentro de una sección, con el foco en su control. `false` si
+ * no está en la página ahora mismo (depende de la cuenta): entonces se va a la sección.
+ */
+function irAAjuste(id: string | undefined): boolean {
+  const destino = id ? document.getElementById(id) : null;
+  if (!destino) return false;
+  // Plegado no se ve ni se puede enfocar.
+  for (let d = destino.closest('details'); d; d = d.parentElement?.closest('details') ?? null)
+    d.open = true;
+  destino.scrollIntoView?.({ behavior: sinMovimiento() ? 'auto' : 'smooth', block: 'center' });
+  if (!destino.matches(ENFOCABLE)) destino.setAttribute('tabindex', '-1');
+  destino.focus({ preventScroll: true });
   return true;
 }
 
@@ -165,10 +257,15 @@ function SettingsShellConIndice({
   level = 1,
   indice = [],
   seccionInicial,
+  buscador,
   children,
   class: cls,
 }: SettingsShellProps): JSX.Element {
   const t = useT();
+  const idBuscador = useId();
+  const [consulta, setConsulta] = useState('');
+  const resultados = buscador ? buscarAjustes(indice, consulta) : [];
+  const buscando = Boolean(buscador) && consulta.trim() !== '';
   const ids = indice.map((e) => e.id);
   const clave = ids.join(' ');
   const [activa, setActiva] = useState<string>(ids[0] ?? '');
@@ -176,10 +273,13 @@ function SettingsShellConIndice({
   // El fragmento que ya se atendió: `hashchange` solo salta cuando de verdad cambia
   // (algunos entornos lo disparan también tras `replaceState`).
   const fragmentoVisto = useRef('');
-  const { ref: filaRef, queda } = useScrollRestante<HTMLUListElement>();
+  // En el teléfono el índice es una fila que se desliza: avisa por cada lado que esconde
+  // entradas y, con puntero, lleva la flecha que la corre (`FlechasTira`).
+  const { ref: filaRef, queda, antes } = useScrollRestante<HTMLUListElement>();
+  const mascara = mascaraScrollX(antes, queda);
 
-  const saltar = (id: string): void => {
-    if (!irASeccion(id)) return;
+  const saltar = (id: string, ajuste?: string): void => {
+    if (!irAAjuste(ajuste) && !irASeccion(id)) return;
     saltoEn.current = Date.now();
     setActiva(id);
   };
@@ -245,16 +345,22 @@ function SettingsShellConIndice({
     fila.scrollLeft = enlace.offsetLeft - (fila.clientWidth - enlace.offsetWidth) / 2;
   }, [activa, filaRef]);
 
-  const alPulsar = (e: MouseEvent, id: string): void => {
+  const alPulsar = (e: MouseEvent, id: string, ajuste?: string): void => {
     // Con modificadores (nueva pestaña, copiar enlace…) el navegador hace lo suyo.
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
       return;
     e.preventDefault();
+    irDesdeElIndice(id, ajuste);
+  };
+
+  const irDesdeElIndice = (id: string, ajuste?: string): void => {
     // `pushState` y no `location.hash`: el hash dispararía `hashchange` y un segundo
     // salto. Queda en el historial, como un ancla normal: «Atrás» vuelve a la de antes.
     if (window.location.hash !== `#${id}`) window.history.pushState(null, '', `#${id}`);
     fragmentoVisto.current = window.location.hash;
-    saltar(id);
+    saltar(id, ajuste);
+    // Encontrado: vuelve el índice, que es lo que dice dónde se está.
+    setConsulta('');
   };
 
   // Los enlaces `#id` DENTRO del contenido (los avisos de la revisión de seguridad)
@@ -274,40 +380,113 @@ function SettingsShellConIndice({
       <div class="mt-6 flex flex-col gap-4 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         {/* `top-6`: la columna se queda a la vista mientras desplaza el contenido. */}
         <nav aria-label={t('ui.settingsIndex')} class="min-w-0 lg:sticky lg:top-6">
-          <ul
-            ref={filaRef}
-            data-scroll-x
-            class={cx(
-              'border-border relative flex gap-1 overflow-x-auto border-b',
-              'lg:flex-col lg:gap-0.5 lg:overflow-visible lg:border-b-0',
-              queda && cx(MASCARA_SCROLL_X, 'lg:[mask-image:none]'),
-            )}
-          >
-            {indice.map(({ id, rotulo }) => {
-              const actual = id === activa;
-              return (
-                <li key={id} class="shrink-0">
-                  <a
-                    href={`#${id}`}
-                    aria-current={actual ? 'location' : undefined}
-                    onClick={(e) => alPulsar(e, id)}
-                    class={cx(
-                      // Como las pestañas (`Tabs`): en el teléfono, subrayado abajo;
-                      // en la columna, la raya de «estás aquí» pasa al borde de inicio.
-                      'inline-flex items-center border-b-2 px-3 py-2.5 text-sm whitespace-nowrap pointer-coarse:min-h-[max(44px,2.75rem)]',
-                      'lg:flex lg:w-full lg:border-s-2 lg:border-b-0 lg:py-1.5 lg:whitespace-normal',
-                      'sytue-focus-ring-inner transition-colors duration-150',
-                      actual
-                        ? 'text-text border-indicator font-medium'
-                        : 'text-text-muted hover:border-border-strong hover:text-text border-transparent',
-                    )}
-                  >
-                    {rotulo}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
+          {buscador ? (
+            <form
+              role="search"
+              class="mb-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const primero = resultados[0];
+                if (primero) irDesdeElIndice(primero.id, primero.ajuste);
+              }}
+            >
+              <Input
+                type="search"
+                autocomplete="off"
+                aria-label={buscador.rotulo}
+                placeholder={buscador.rotulo}
+                aria-controls={buscando ? idBuscador : undefined}
+                leadingIcon={<Icon name="search" size={16} />}
+                value={consulta}
+                onInput={(e) => setConsulta(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && consulta) {
+                    e.preventDefault();
+                    setConsulta('');
+                  } else if (e.key === 'ArrowDown' && resultados.length > 0) {
+                    e.preventDefault();
+                    document.getElementById(idBuscador)?.querySelector('a')?.focus();
+                  }
+                }}
+              />
+              {/* Siempre montada: una región que nace con el texto no la anuncian todos. */}
+              <p
+                role="status"
+                class={buscando && resultados.length === 0 ? 'mt-2 text-sm' : 'sr-only'}
+              >
+                {!buscando
+                  ? ''
+                  : resultados.length === 0
+                    ? buscador.vacio
+                    : buscador.resultados(resultados.length)}
+              </p>
+              {buscando && resultados.length > 0 ? (
+                <ul id={idBuscador} class="border-border mt-2 flex flex-col rounded-md border">
+                  {resultados.map((res) => (
+                    <li key={`${res.id}/${res.ajuste ?? ''}/${res.rotulo}`}>
+                      <a
+                        href={`#${res.id}`}
+                        onClick={(e) => alPulsar(e, res.id, res.ajuste)}
+                        class="sytue-focus-ring-inner hover:bg-bg-subtle flex flex-col justify-center rounded-md px-3 py-1.5 text-sm break-words pointer-coarse:min-h-[max(44px,2.75rem)]"
+                      >
+                        <span class="text-text">{res.rotulo}</span>
+                        {res.rotulo !== res.seccion ? (
+                          <span class="text-text-muted text-xs">{res.seccion}</span>
+                        ) : null}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </form>
+          ) : null}
+          {/* Las flechas van junto a la fila y no dentro: se desplazarían con ella y la
+              máscara las borraría. */}
+          <div class="relative">
+            <ul
+              ref={filaRef}
+              data-scroll-x
+              // Mientras se busca, el sitio es de los resultados.
+              hidden={resultados.length > 0}
+              class={cx(
+                'border-border relative flex gap-1 overflow-x-auto border-b',
+                'lg:flex-col lg:gap-0.5 lg:overflow-visible lg:border-b-0',
+                mascara && cx(mascara, 'lg:[mask-image:none]'),
+              )}
+            >
+              {indice.map(({ id, rotulo }) => {
+                const actual = id === activa;
+                return (
+                  <li key={id} class="shrink-0">
+                    <a
+                      href={`#${id}`}
+                      aria-current={actual ? 'location' : undefined}
+                      onClick={(e) => alPulsar(e, id)}
+                      class={cx(
+                        // Como las pestañas (`Tabs`): en el teléfono, subrayado abajo;
+                        // en la columna, la raya de «estás aquí» pasa al borde de inicio.
+                        'inline-flex items-center border-b-2 px-3 py-2.5 text-sm whitespace-nowrap pointer-coarse:min-h-[max(44px,2.75rem)]',
+                        'lg:flex lg:w-full lg:border-s-2 lg:border-b-0 lg:py-1.5 lg:whitespace-normal',
+                        'sytue-focus-ring-inner transition-colors duration-150',
+                        actual
+                          ? 'text-text border-indicator font-medium'
+                          : 'text-text-muted hover:border-border-strong hover:text-text border-transparent',
+                      )}
+                    >
+                      {rotulo}
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+            {/* En la columna de escritorio no hay fila que correr; mientras se busca, el
+              sitio es de los resultados. */}
+            {resultados.length === 0 ? (
+              <div class="contents lg:hidden">
+                <FlechasTira tira={filaRef} antes={antes} queda={queda} fondo="bg-bg" />
+              </div>
+            ) : null}
+          </div>
         </nav>
         {/* `scroll-mt`: el salto deja aire sobre la tarjeta en vez de pegarla al borde. */}
         {/* El `onClick` delega en los enlaces internos; no es un control: el

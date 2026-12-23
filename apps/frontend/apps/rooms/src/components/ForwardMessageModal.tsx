@@ -11,7 +11,8 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Modal, Input, Avatar, Spinner, useToast, cx, Icon, EmptyState } from '@sytue/ui';
+import { Modal, Input, Avatar, Spinner, cx, Icon, EmptyState } from '@sytue/ui';
+import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { Channel, ChatMessage } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
 import { ChannelIcon } from './glyphs.js';
@@ -22,8 +23,8 @@ interface Props {
   onClose: () => void;
   /** Canales/DMs candidatos (la lista del sidebar, ya cargada por ChatApp). */
   channels: Channel[];
-  /** Mensaje que se está reenviando (para el preview y la deshabilitación). */
-  message: ChatMessage | null;
+  /** Lo que se reenvía: un mensaje, o los seleccionados. */
+  messages: readonly ChatMessage[];
   /** Publica el reenvío en el canal destino; resuelve al confirmarlo el servidor. */
   onForward: (target: Channel) => Promise<void>;
   /** Traductor ya atado al idioma. */
@@ -34,13 +35,13 @@ export function ForwardMessageModal({
   open,
   onClose,
   channels,
-  message,
+  messages,
   onForward,
   t,
 }: Props): JSX.Element | null {
   const [query, setQuery] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
-  const toast = useToast();
+  const toast = useToastConSesion();
 
   useEffect(() => {
     if (open) setQuery('');
@@ -69,6 +70,7 @@ export function ForwardMessageModal({
 
   if (!open) return null;
 
+  const message = messages[0];
   const preview = (message?.body ?? '').trim();
 
   return (
@@ -81,6 +83,9 @@ export function ForwardMessageModal({
             <p class="text-text mt-0.5 line-clamp-2 text-sm break-words whitespace-pre-wrap">
               {preview || t('forward.noText')}
             </p>
+            {messages.length > 1 ? (
+              <p class="sytue-meta mt-1">{t('select.count', { count: messages.length })}</p>
+            ) : null}
           </div>
         ) : null}
 

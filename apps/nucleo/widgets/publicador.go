@@ -37,6 +37,15 @@ type OpcionesPublicador struct {
 	Vista Source
 	// Fuente lee los datos del widget.
 	Fuente Fuente
+	// Ejecutor hace las acciones pedidas desde el widget (acciones.go); nil, el de esta
+	// app no ofrece ninguna y la cola ni se mira.
+	Ejecutor Ejecutor
+	// Pintor dibuja el lienzo del widget con Fyne tras publicar (lienzo.go); nil, el
+	// lector pinta en nativo.
+	Pintor Pintor
+	// VigiaAcciones: con un Ejecutor, cada cuánto se mira si el widget ha pedido algo
+	// mientras la app sigue abierta.
+	VigiaAcciones time.Duration
 	// Antirrebote: tras un aviso se espera esto sin otro aviso antes de leer.
 	Antirrebote time.Duration
 	// EsperaMax: una ráfaga continua de avisos publica como tarde a este plazo.
@@ -63,6 +72,7 @@ const (
 	PlazoWidget         = 20 * time.Second
 	LatidoWidget        = 10 * time.Minute
 	MinEscriturasWidget = 30 * time.Second
+	VigiaAccionesWidget = 15 * time.Second
 	// VentanaEco: una señal del servidor del propio producto que llega hasta este
 	// plazo después de una escritura propia se toma por su eco. El Hub agrupa la
 	// señal en ventanas de 3 s (hubnotify.VentanaCambios): la primera sale en el acto
@@ -87,6 +97,9 @@ func (o OpcionesPublicador) completas() OpcionesPublicador {
 	}
 	if o.MinEscrituras <= 0 {
 		o.MinEscrituras = MinEscriturasWidget
+	}
+	if o.VigiaAcciones <= 0 {
+		o.VigiaAcciones = VigiaAccionesWidget
 	}
 	if o.Reloj == nil {
 		o.Reloj = time.Now
@@ -135,6 +148,10 @@ type Publicador struct {
 	cancelarRebote    func()
 	cancelarLatido    func()
 	cancelarEscritura func()
+	cancelarVigia     func()
+	// colaVista es la última cola de acciones que ya se intentó: la vigía no avisa por una
+	// que volvió porque no hay red.
+	colaVista         time.Time
 	escrituraEnEspera bool
 	ultimaEscritura   time.Time
 	// ultimaPropia es la última AvisarEscritura, haya disparado ronda o no: de ella
@@ -330,12 +347,12 @@ func (p *Publicador) Pausar() {
 	p.pausado = true
 	p.rebote++
 	p.latido++
-	for _, cancelar := range []func(){p.cancelarRebote, p.cancelarLatido, p.cancelarEscritura} {
+	for _, cancelar := range []func(){p.cancelarRebote, p.cancelarLatido, p.cancelarEscritura, p.cancelarVigia} {
 		if cancelar != nil {
 			cancelar()
 		}
 	}
-	p.cancelarRebote, p.cancelarLatido, p.cancelarEscritura = nil, nil, nil
+	p.cancelarRebote, p.cancelarLatido, p.cancelarEscritura, p.cancelarVigia = nil, nil, nil, nil
 	p.escrituraEnEspera, p.otraVuelta = false, false
 	p.primerAviso = time.Time{}
 	p.cache, p.cacheEpoca, p.sucio = nil, "", true
@@ -418,6 +435,61 @@ func (p *Publicador) armarLatidoLocked() {
 	})
 }
 
+// armarVigiaLocked: con un Ejecutor, mira cada VigiaAcciones si el widget ha dejado algo
+// en la cola (un `stat`, sin leerla ni tomar el cerrojo) y, si es nuevo, avisa.
+func (p *Publicador) armarVigiaLocked() {
+	if p.o.Ejecutor == nil || p.pausado || p.cancelarVigia != nil {
+		return
+	}
+	p.cancelarVigia = p.o.Programar(p.o.VigiaAcciones, func() {
+		cambio := cambioAcciones(p.o.Vista.View())
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.pausado {
+			return
+		}
+		p.cancelarVigia = nil
+		if !cambio.IsZero() && !cambio.Equal(p.colaVista) {
+			p.colaVista = cambio
+			p.avisarLocked()
+		}
+		p.armarVigiaLocked()
+	})
+}
+
+// hacerAcciones toma la cola del widget y hace lo pedido con la sesión de la ronda. Lo que
+// falla por la red (o porque el repositorio privado no está abierto) vuelve a la cola; lo
+// que ya no se puede hacer se descarta. Dice si había cola: entonces hay que leer de nuevo
+// y avisar al lector, que la enseñaba hecha.
+func (p *Publicador) hacerAcciones(ctx context.Context, v View) bool {
+	if p.o.Ejecutor == nil || v.bundle == "" || v.scope.generation == "" {
+		return false
+	}
+	// Con su propio plazo: que la acción tarde no deja sin tiempo a la lectura.
+	ctx, parar := context.WithTimeout(ctx, p.o.Plazo)
+	defer parar()
+	acciones, habia, err := tomarAcciones(ctx, v)
+	if err != nil {
+		return habia
+	}
+	var pendientes []Accion
+	for _, a := range acciones {
+		err := p.o.Ejecutor(api.SinAviso(ctx), a)
+		if err != nil && !errors.Is(err, ErrAccionNoDisponible) && !accesoNegado(err) && !AutenticacionRechazada(err) {
+			pendientes = append(pendientes, a)
+		}
+	}
+	if len(pendientes) > 0 {
+		// Aunque el plazo haya vencido: perder lo pedido es peor que escribir tarde.
+		_ = reencolar(context.WithoutCancel(ctx), v, pendientes)
+		cambio := cambioAcciones(v)
+		p.mu.Lock()
+		p.colaVista = cambio
+		p.mu.Unlock()
+	}
+	return habia
+}
+
 // ronda captura, lee (o toma la caché) y publica. Solo una a la vez.
 func (p *Publicador) ronda(ctx context.Context, permitirCache bool) error {
 	p.mu.Lock()
@@ -439,10 +511,14 @@ func (p *Publicador) ronda(ctx context.Context, permitirCache bool) error {
 	}
 	p.mu.Unlock()
 
-	ctx, parar := context.WithTimeout(ctx, p.o.Plazo)
-	defer parar()
 	vista := p.o.Vista.View()
 	epoca := vista.scope.generation
+	pedidas := p.hacerAcciones(ctx, vista)
+	if pedidas {
+		cache = nil // lo pedido cambia los datos: se leen de nuevo
+	}
+	ctx, parar := context.WithTimeout(ctx, p.o.Plazo)
+	defer parar()
 	var detalle Detail
 	var err error
 	switch {
@@ -455,9 +531,7 @@ func (p *Publicador) ronda(ctx context.Context, permitirCache bool) error {
 	default:
 		detalle, err = p.o.Fuente(api.SinAviso(ctx))
 	}
-	if err == nil {
-		err = publishDetail(ctx, vista.bundle, vista.seccion, vista.product, vista.scope, detalle, Vigencia)
-	}
+	err = p.escribir(ctx, vista, detalle, err, pedidas)
 	rechazada := AutenticacionRechazada(err)
 	if rechazada && vista.bundle != "" {
 		// El snapshot de ESTA app (o sección); la época de la suite no se toca por un rechazo
@@ -490,6 +564,30 @@ func (p *Publicador) ronda(ctx context.Context, permitirCache bool) error {
 			p.programarLocked(p.o.Antirrebote)
 		}
 		p.armarLatidoLocked()
+		p.armarVigiaLocked()
+	}
+	return err
+}
+
+// escribir deja en el disco el snapshot de lo leído y su lienzo, y avisa al lector una sola
+// vez, con los dos ya puestos. Con un error al leer no escribe y lo devuelve. Si se tomó la
+// cola (`pedidas`) avisa siempre, aunque el contenido sea el mismo y no se reescriba
+// (reusable) o no se haya podido leer: si no, el lector seguiría enseñando hecho lo que se
+// descartó.
+func (p *Publicador) escribir(ctx context.Context, v View, d Detail, err error, pedidas bool) error {
+	avisar := pedidas
+	if err == nil {
+		var escrito bool
+		escrito, err = escribirDetalle(ctx, v.bundle, v.seccion, v.product, v.scope, d, Vigencia)
+		avisar = avisar || escrito
+	}
+	if err == nil && p.o.Pintor != nil {
+		// Un lienzo que no se pinta no es un fallo de la ronda: el lector pinta en nativo.
+		pintado, _ := publicarLienzo(ctx, v, p.o.Pintor)
+		avisar = avisar || pintado
+	}
+	if avisar {
+		Notify(v.bundle)
 	}
 	return err
 }
@@ -523,5 +621,7 @@ func clonarDetalle(d Detail) Detail {
 		Counters: slices.Clone(d.Counters),
 		Items:    slices.Clone(d.Items),
 		Calendar: cloneCalendar(d.Calendar),
+
+		SoloConLaApp: d.SoloConLaApp,
 	}
 }

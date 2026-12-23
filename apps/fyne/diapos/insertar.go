@@ -20,8 +20,8 @@ import (
 	_ "golang.org/x/image/webp" // las que el navegador sabe abrir con `accept="image/*"`
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
 // # La pestaña «Insertar» de una presentación
@@ -78,6 +78,12 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 			})
 		})),
 		editor.SeparadorGrupos(),
+	}
+	if f := e.Folio(); f != nil && f.Formato().EnTabla {
+		// Con el cursor dentro de una tabla, sus herramientas (`fmt.inTable`).
+		grupos = append(grupos, docus.GrupoTabla(c, f, true), editor.SeparadorGrupos())
+	}
+	grupos = append(grupos,
 		editor.NuevoGrupo(c.Traducir("slides.box.image"),
 			boton(iconos.EdImagen, c.Traducir("insert.image"), e.ElegirImagen == nil, e.pedirImagen)),
 		editor.SeparadorGrupos(),
@@ -115,7 +121,7 @@ func (e *Editor) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.comment"),
 			editor.NuevoBotonCinta(iconos.EdComentario, c.Traducir("insert.comment"), func() { c.AbrirPanel(editor.PanelComentarios) })),
-	}
+	)
 	// Los bloques reutilizables de Sytue y de la organización, al final como en la web.
 	if c.Bloques != nil {
 		grupos = append(grupos, editor.SeparadorGrupos(), c.Bloques.Grupo(c))
@@ -213,28 +219,9 @@ func (e *Editor) NuevoConector(tipo string) {
 	}, true)
 }
 
-// pedirImagen abre el selector de imágenes de quien monta el editor (el del sistema).
-func (e *Editor) pedirImagen() {
-	if e.ElegirImagen == nil {
-		return
-	}
-	e.ElegirImagen(func(datos []byte, jpeg bool) {
-		// Reescalar una foto de doce megapíxeles cuesta; fuera del hilo de la interfaz.
-		go func() {
-			url, err := CodificarImagen(datos, jpeg)
-			fyne.Do(func() {
-				switch {
-				case errors.Is(err, ErrImagenGrande):
-					e.avisar("slides.msg.imageTooBig", "insert.msg.imageTooBig.detail")
-				case err != nil:
-					e.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, e.t("insert.msg.imageReadFailed"), ""))
-				default:
-					e.NuevaImagen(url)
-				}
-			})
-		}()
-	})
-}
+// pedirImagen abre el selector de imágenes de quien monta el editor (el del sistema) y pone la
+// elegida en una caja nueva.
+func (e *Editor) pedirImagen() { e.elegirImagen(e.NuevaImagen) }
 
 // NuevaImagen es `addImageBox`: con el 40 % de ancho (y 70 % de alto como mucho),
 // centrada y con su aspecto, si el modelo entero sigue cabiendo en un guardado.

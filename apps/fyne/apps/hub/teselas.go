@@ -153,6 +153,9 @@ type TeselaApp struct {
 	// Vecina es la tesela a la que lleva una flecha, Inicio o Fin, o nil. La pone el
 	// lanzador, que es quien conoce la rejilla (`navegarProducto` en `Launcher.tsx`).
 	Vecina Vecina
+	// SinLeer son los avisos sin leer del producto ya escritos («3», «99+»); vacío, sin
+	// insignia. Que se oiga lo pone quien crea la tesela, en Rotulo.
+	SinLeer string
 }
 
 // AyudaSoloOrganizaciones es `ayudaSoloOrganizaciones` de `lib/teselas.ts`: lleva a la
@@ -302,6 +305,12 @@ func (t *TeselaApp) CreateRenderer() fyne.WidgetRenderer {
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Objetos()...)
 	r.objetos = append(r.objetos, r.caja.Objetos()...)
 	r.objetos = append(r.objetos, r.marca.Objeto(), r.nombre)
+	if t.SinLeer != "" {
+		r.anilloSinLeer = canvas.NewRectangle(color.Transparent)
+		r.pildoraSinLeer = canvas.NewRectangle(color.Transparent)
+		r.textoSinLeer = ui.Texto(t.SinLeer, tema.TextoXS, ui.SemiNegrita, color.NRGBA{255, 255, 255, 255})
+		r.objetos = append(r.objetos, r.anilloSinLeer, r.pildoraSinLeer, r.textoSinLeer)
+	}
 	if t.Deshabilitada {
 		r.motivo = ui.NuevoParrafo(t.Descripcion, EscalonDescripcion, ui.Normal, "text-muted", v)
 		r.objetos = append(r.objetos, r.motivo)
@@ -381,7 +390,35 @@ type teselaRenderer struct {
 	cajaInsignia  *ui.Caja
 	textoInsignia *canvas.Text
 	ayuda         *ui.Enlace
-	objetos       []fyne.CanvasObject
+	// La insignia de avisos sin leer: su píldora, el anillo de superficie que la separa de
+	// la marca y el número. nil sin avisos.
+	anilloSinLeer, pildoraSinLeer *canvas.Rectangle
+	textoSinLeer                  *canvas.Text
+	objetos                       []fyne.CanvasObject
+}
+
+// Medidas de la insignia (`absolute -top-1 -right-1 min-w-5 px-1 leading-5 ring-2`).
+const (
+	ladoSinLeer   float32 = 5 * 0.25 * tema.Rem
+	saleSinLeer   float32 = 0.25 * tema.Rem
+	anilloSinLeer float32 = 2
+)
+
+// colocarSinLeer la pone en la esquina de arriba a la derecha de la marca, que está en (x, y).
+func (r *teselaRenderer) colocarSinLeer(x, y float32) {
+	if r.textoSinLeer == nil {
+		return
+	}
+	texto := ui.Medir(r.t.SinLeer, tema.TextoXS, ui.SemiNegrita).Width
+	m := fyne.NewSize(max(texto+2*saleSinLeer, ladoSinLeer), ladoSinLeer)
+	x, y = x+iconos.MarcaLG+saleSinLeer-m.Width, y-saleSinLeer
+	r.pildoraSinLeer.Move(fyne.NewPos(x, y))
+	r.pildoraSinLeer.Resize(m)
+	r.pildoraSinLeer.CornerRadius = m.Height / 2
+	r.anilloSinLeer.Move(fyne.NewPos(x-anilloSinLeer, y-anilloSinLeer))
+	r.anilloSinLeer.Resize(m.AddWidthHeight(2*anilloSinLeer, 2*anilloSinLeer))
+	r.anilloSinLeer.CornerRadius = m.Height/2 + anilloSinLeer
+	ui.ColocarTexto(r.textoSinLeer, tema.TextoXS, x+(m.Width-texto)/2, y+(m.Height-tema.TextoXS.Linea)/2)
 }
 
 // MinSize es la medida declarada. La rejilla la estira al ancho de columna y al alto
@@ -464,6 +501,7 @@ func (r *teselaRenderer) colocarCompacta(t fyne.Size) {
 	// `scale-105`: la marca crece desde su centro y no mueve lo de al lado.
 	crece := iconos.MarcaLG * (EscalaMarcaCompacta - 1) / 2
 	r.marca.Colocar(x-crece, (t.Height-iconos.MarcaLG)/2-crece, iconos.MarcaLG*EscalaMarcaCompacta)
+	r.colocarSinLeer(x, (t.Height-iconos.MarcaLG)/2)
 	x += iconos.MarcaLG + HuecoTesela
 	cabe := max(t.Width-x-TeselaCompactaPX-tema.Borde, 0)
 	if r.t.Deshabilitada {
@@ -491,6 +529,7 @@ func (r *teselaRenderer) Layout(t fyne.Size) {
 	y := tema.Borde + MargenTesela
 	cabe := max(t.Width-2*x, 0)
 	r.marca.Colocar(x, y, iconos.MarcaLG)
+	r.colocarSinLeer(x, y)
 	y += iconos.MarcaLG + HuecoTesela
 	if r.t.Deshabilitada {
 		r.colocarBloqueDeshabilitada(x, y, cabe)
@@ -534,6 +573,11 @@ func (r *teselaRenderer) Refresh() {
 	r.marca.Tenir("product-tile-ring", v)
 	r.nombre.Color = r.t.tintaNombre(v)
 	r.nombre.Refresh()
+	if r.textoSinLeer != nil {
+		r.anilloSinLeer.FillColor, r.pildoraSinLeer.FillColor = tema.Color("surface", v), tema.Color("danger", v)
+		r.anilloSinLeer.Refresh()
+		r.pildoraSinLeer.Refresh()
+	}
 	for _, d := range r.desc {
 		d.Color = r.t.tinta(v, "text-muted")
 		d.Refresh()

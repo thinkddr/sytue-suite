@@ -88,6 +88,9 @@ var Errores = map[string]string{
 	"informe_invalido": "error.code.invalidReport",
 	"informe_ocupado":  "error.code.reportBusy",
 	"pdf_sin_texto":    "error.code.pdfNoText",
+	// La caja.
+	"caja_cerrada":  "error.code.registerClosed",
+	"caja_cambiada": "error.code.registerChanged",
 	// Enviar la factura por correo.
 	"correo_no_configurado": "send.unavailable",
 	"factura_no_enviable":   "send.notIssued",
@@ -385,6 +388,10 @@ func (p *Pantalla) engancharFicha(f *Ficha) {
 		f.AlEnviar = func() { p.enviarFactura(f) }
 	}
 	f.AlRecordar = func() { p.dialogoRecordatorio(f) }
+	f.AlRectificar = func() { p.rectificar(f) }
+	f.Vecina = p.vecina
+	p.engancharRelacionados(f)
+	p.vigilarDuplicados(f, "action.open", func(r Registro) { p.abrirRegistro(ModeloContacto, r.ID) })
 	f.AlPlanear = func() {
 		f.Planificando = !f.Planificando
 		p.Repintar()
@@ -431,9 +438,6 @@ func (p *Pantalla) escrito(m Modelo) {
 	p.ficha = nil
 	p.olvidar(m.Clave)
 	p.pedirLista()
-	if p.svc != nil {
-		p.fondo(func() { p.cargarEstadisticas(m.Clave) })
-	}
 }
 
 // guardar crea o actualiza el registro con el cuerpo entero del formulario.
@@ -1011,18 +1015,18 @@ func (p *Pantalla) reenviarVF(f *Ficha) {
 	})
 }
 
-// exportar baja la lista en CSV con la búsqueda y el estado de ahora, o las marcadas.
+// exportar baja la lista en CSV con lo que la acota ahora, o las marcadas.
 func (p *Pantalla) exportar(ids []string) {
 	if p.svc == nil {
 		return
 	}
 	l := p.lista
 	// En el orden de la lista: quien ordena por importe y exporta espera el fichero así.
-	m, q, estado, orden := l.Modelo.Clave, l.Busqueda, l.Estado, l.Orden
+	m, f := l.Modelo.Clave, l.acota()
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
-		cuerpo, nombre, err := p.svc.ExportarEnOrden(ctx, m, q, estado, ids, orden.Campo, orden.Asc)
+		cuerpo, nombre, err := p.svc.ExportarEnOrden(ctx, m, f, ids)
 		p.guardarYAbrir(cuerpo, nombre, err)
 	})
 }
@@ -1203,74 +1207,6 @@ func (p *Pantalla) abrirRegistro(modelo, id string) {
 	})
 }
 
-// cargarLibro pide los últimos cincuenta asientos del período elegido.
-func (p *Pantalla) cargarLibro() {
-	if p.svc == nil {
-		return
-	}
-	periodo := p.libro.periodo()
-	desde, hasta := RangoDePeriodo(periodo, time.Now())
-	p.fondo(func() {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		as, err := p.svc.LibroEntre(ctx, LimitePagina, desde, hasta)
-		enHilo(func() {
-			// Un período que contesta tarde no pisa al que se eligió después.
-			if p.Vista != VistaLibro || p.libro.periodo() != periodo {
-				return
-			}
-			if err != nil {
-				p.libro.Fallo = MensajeDeError(err, p.tr)
-			} else {
-				p.libro.Asientos = vacioSiFalla(as, nil)
-			}
-			p.Repintar()
-		})
-	})
-}
-
-// cargarBalance pide el sumas y saldos del período elegido.
-func (p *Pantalla) cargarBalance() {
-	if p.svc == nil {
-		return
-	}
-	periodo := p.libro.periodo()
-	desde, hasta := RangoDePeriodo(periodo, time.Now())
-	p.fondo(func() {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		b, err := p.svc.BalanceEntre(ctx, desde, hasta)
-		enHilo(func() {
-			// Un período que contesta tarde no pisa al que se eligió después.
-			if p.Vista != VistaBalance || p.libro.periodo() != periodo {
-				return
-			}
-			if err != nil {
-				p.libro.Fallo = MensajeDeError(err, p.tr)
-			} else {
-				p.libro.Balance = &b
-			}
-			p.Repintar()
-		})
-	})
-}
-
-// cambiarPeriodo es el `onPeriodo` de la cabecera del libro y del balance: vuelve a
-// pedir la pantalla abierta con el corte nuevo, enseñando la rueda mientras tanto.
-func (p *Pantalla) cambiarPeriodo(periodo string) {
-	p.libro.Periodo, p.libro.Fallo = periodo, ""
-	switch p.Vista {
-	case VistaLibro:
-		p.libro.Asientos = nil
-		p.Repintar()
-		p.cargarLibro()
-	case VistaBalance:
-		p.libro.Balance = nil
-		p.Repintar()
-		p.cargarBalance()
-	}
-}
-
 // --- Obligaciones ---------------------------------------------------------------
 
 // cargarObligaciones pide el calendario del año que se está mirando.
@@ -1391,6 +1327,25 @@ func (p *Pantalla) modeloPorClave(clave string) (Modelo, bool) {
 	return Modelo{}, false
 }
 
+// modelosVisibles son los de los módulos encendidos que esta persona puede leer: por los
+// demás el servicio daría 403.
+func (p *Pantalla) modelosVisibles() []Modelo {
+	var out []Modelo
+	for _, m := range p.AreasVisibles() {
+		out = append(out, m.Modelos...)
+	}
+	return out
+}
+
+func (p *Pantalla) modeloVisible(clave string) (Modelo, bool) {
+	ms := p.modelosVisibles()
+	i := slices.IndexFunc(ms, func(m Modelo) bool { return m.Clave == clave })
+	if i < 0 {
+		return Modelo{}, false
+	}
+	return ms[i], true
+}
+
 // PonerNombre es el de quien ha entrado, para el saludo de la portada.
 func (p *Pantalla) PonerNombre(n string) {
 	p.inicio.Nombre = n
@@ -1409,6 +1364,8 @@ func (p *Pantalla) cargarPortada() {
 	b.CargandoResumen = true
 	p.cargarFacturacion()
 	p.cargarCartera()
+	b.AlTramo, b.Afuera = p.verTramo, p.desplazadorMain
+	p.cargarPrevision()
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()

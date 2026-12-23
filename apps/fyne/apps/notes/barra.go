@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -96,6 +97,14 @@ type Barra struct {
 	// AlMoverCuaderno es «Mover cuaderno a…» del abierto. Nil: no sale (sin red, de
 	// lectura, un día del diario o sin permiso para cambiarlo de padre).
 	AlMoverCuaderno func()
+	// Atras y Adelante son adónde llevan (recorrido.go), vacíos si no hay; AlIrA abre «Ir a».
+	Atras, Adelante     string
+	AlAtras, AlAdelante func()
+	AlIrA               func()
+	// ConSeleccion, ConTablero y ConDuplicar dicen si el «…» ofrece elegir varias notas
+	// (seleccion.go), ver el cuaderno como tablero (tablero.go) y duplicarlo (duplicar.go).
+	ConSeleccion, ConTablero, ConDuplicar bool
+	AlSeleccionar, AlTablero, AlDuplicar  func()
 	// AlImagenLocal es «Añadir una imagen del equipo…» (Sytue Office, N-06), con su
 	// rótulo. Nil: no sale.
 	AlImagenLocal     func()
@@ -286,6 +295,27 @@ func (b *Barra) accionesConFiltro() ([]fyne.CanvasObject, fyne.CanvasObject) {
 	return append(out, mas), grupoFiltro
 }
 
+// entradasDeEtiquetas son las del «…» que filtran por el estado de una etiqueta, tras su raya.
+func (b *Barra) entradasDeEtiquetas() []fyne.CanvasObject {
+	if len(b.Etiquetas) == 0 {
+		return nil
+	}
+	t := b.tr.T
+	es := []fyne.CanvasObject{
+		ui.NuevoSeparadorMenu(),
+		ui.NuevoElementoMenu(t("tags.filterBy", nil)+": "+t("filter.all", nil), iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, "") }),
+	}
+	for _, tag := range b.Etiquetas {
+		for _, st := range tag.States {
+			e := ui.NuevoElementoMenu(tag.Name+": "+st.Name, iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, st.ID) })
+			e.Marcada = b.FiltroEstado == st.ID
+			e.PuntoColor, e.TamIcono = tonoO(st.Color, color.NRGBA{}), ui.LadoPuntoMenu
+			es = append(es, e)
+		}
+	}
+	return es
+}
+
 // menuMas es el «…» de una página: deshacer y rehacer si los hay, el orden, las etiquetas
 // si existen, compartir y los ajustes.
 func (b *Barra) menuMas() *ui.Menu {
@@ -300,25 +330,34 @@ func (b *Barra) menuMas() *ui.Menu {
 	if len(es) > 0 {
 		es = append(es, ui.NuevoSeparadorMenu())
 	}
+	entrada := func(rotulo string, f func()) {
+		es = append(es, ui.NuevoElementoMenu(rotulo, iconos.Ninguno, func() { llamar0(f) }))
+	}
+	if b.Atras != "" {
+		entrada(t("nav.back", nil)+": "+recortado(b.Atras, 40), b.AlAtras)
+	}
+	if b.Adelante != "" {
+		entrada(t("nav.forward", nil)+": "+recortado(b.Adelante, 40), b.AlAdelante)
+	}
+	if b.AlIrA != nil {
+		entrada(t("quickOpen.title", nil), b.AlIrA)
+		es = append(es, ui.NuevoSeparadorMenu())
+	}
+	if b.ConSeleccion {
+		entrada(t("select.start", nil), b.AlSeleccionar)
+	}
+	if b.ConTablero {
+		entrada(t("board.open", nil), b.AlTablero)
+	}
+	if b.ConSeleccion || b.ConTablero {
+		es = append(es, ui.NuevoSeparadorMenu())
+	}
 	for _, o := range Ordenes {
 		e := ui.NuevoElementoMenu(t(o.ClaveI18n(), nil), iconos.Ninguno, func() { llamar1(b.AlOrdenar, o) })
 		e.Marcada = b.Orden == o
 		es = append(es, e)
 	}
-	if len(b.Etiquetas) > 0 {
-		es = append(es, ui.NuevoSeparadorMenu())
-		todas := ui.NuevoElementoMenu(t("tags.filterBy", nil)+": "+t("filter.all", nil), iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, "") })
-		es = append(es, todas)
-		for _, tag := range b.Etiquetas {
-			for _, st := range tag.States {
-				e := ui.NuevoElementoMenu(tag.Name+": "+st.Name, iconos.Ninguno, func() { llamar1(b.AlFiltroEstado, st.ID) })
-				e.Marcada = b.FiltroEstado == st.ID
-				e.PuntoColor, e.TamIcono = tonoO(st.Color, color.NRGBA{}), ui.LadoPuntoMenu
-				es = append(es, e)
-			}
-		}
-	}
-	es = append(es, ui.NuevoSeparadorMenu())
+	es = append(append(es, b.entradasDeEtiquetas()...), ui.NuevoSeparadorMenu())
 	if b.AlImagenLocal != nil {
 		es = append(es, ui.NuevoElementoMenu(b.RotuloImagenLocal, iconos.Ninguno, func() { llamar0(b.AlImagenLocal) }))
 	}
@@ -331,12 +370,23 @@ func (b *Barra) menuMas() *ui.Menu {
 	if b.AlMoverCuaderno != nil {
 		es = append(es, ui.NuevoElementoMenu(t("notebook.moveTo", nil), iconos.Ninguno, func() { llamar0(b.AlMoverCuaderno) }))
 	}
+	if b.ConDuplicar {
+		entrada(t("notebook.duplicate", nil), b.AlDuplicar)
+	}
 	es = append(es, ui.NuevoElementoMenu(t("notebook.settings", nil), iconos.Ninguno, func() { llamar0(b.AlAjustes) }))
 	// La hoja de «?», también a la vista: quien no sabe que «?» la abre no la encuentra.
 	if b.AlAtajos != nil && !ui.EsTactil() {
 		es = append(es, ui.NuevoSeparadorMenu(), ui.NuevoElementoMenu(t("editor.shortcuts", nil), iconos.Ninguno, b.AlAtajos))
 	}
 	return ui.NuevoMenu(es...)
+}
+
+// recortado es `s` en `n` letras como mucho, con su «…».
+func recortado(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return s
 }
 
 // accionPropia es un botón de icono de 24 con un glifo de esta app.

@@ -71,7 +71,18 @@ func hojaCaja(tinta color.NRGBA, familia, alinear string) *rico.Hoja {
 }
 
 // cajaFolio es la geometría de una caja de texto para el folio de Docus: su tamaño en
-// px del escenario, la escala y el `px-1`.
-func cajaFolio(tam fyne.Size, k float32, h *rico.Hoja) docus.Caja {
-	return docus.Caja{Ancho: tam.Width / k, Alto: tam.Height / k, Escala: k, Relleno: sangriaCaja, Hoja: h}
+// px del escenario, la escala, su margen interior —o el `px-1` de serie— y dónde va el texto
+// en vertical.
+func cajaFolio(c Caja, tam fyne.Size, k float32, h *rico.Hoja) docus.Caja {
+	f := docus.Caja{Ancho: tam.Width / k, Alto: tam.Height / k, Escala: k, Relleno: sangriaCaja, Hoja: h}
+	if m, ok := MargenDe(c); ok {
+		f.Relleno, f.RellenoY = float32(m), float32(m)
+	}
+	switch verticalDe(c.Vertical) {
+	case "middle":
+		f.Vertical = 0.5
+	case "bottom":
+		f.Vertical = 1
+	}
+	return f
 }

@@ -109,6 +109,8 @@ const (
 	Linea                     // line
 	FlechaArribaDerecha       // arrowUpRight
 	Regla                     // ruler
+	Iman                      // iman
+	Lupa                      // lupa
 	Texto                     // text
 	Negrita                   // bold
 	Cursiva                   // italic
@@ -116,6 +118,14 @@ const (
 	Cita                      // quote
 	Lista                     // list
 	Sello                     // stamp
+	Ondulado                  // squiggle
+	ReemplazarTexto           // replaceText
+	InsertarTexto             // insertText
+	Polilinea                 // polyline
+	Poligono                  // polygon
+	Perimetro                 // perimeter
+	Area                      // area
+	Llamada                   // callout
 	CampoDeFormulario         // formField
 	Censura                   // redact
 	Menos                     // minus
@@ -157,6 +167,8 @@ const (
 	OjoTachado                // ojoOff
 	Arrastrar                 // grip
 	Teclado                   // teclado
+	Clip                      // clip
+	Formas                    // formas
 
 	// --- Los glifos PROPIOS de Sytue Drive (`apps/drive/.../glyphs.tsx`) ---
 	//
@@ -270,6 +282,8 @@ var catalogo = [...]entrada{
 	Linea:               {"line", "M4.5 19.5 19.5 4.5"},
 	FlechaArribaDerecha: {"arrowUpRight", "M5 19 19 5M9.5 5H19v9.5"},
 	Regla:               {"ruler", "M2.9 16.2 16.2 2.9a1.5 1.5 0 0 1 2.1 0l2.8 2.8a1.5 1.5 0 0 1 0 2.1L7.8 21.1a1.5 1.5 0 0 1-2.1 0l-2.8-2.8a1.5 1.5 0 0 1 0-2.1ZM7 12l2 2M10 9l2 2M13 6l2 2"},
+	Iman:                {"iman", "M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4ZM6 8h4M14 8h4"},
+	Lupa:                {"lupa", "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-3.8-3.8M11 8v6M8 11h6"},
 	Texto:               {"text", "M5 4.5h14M12 4.5v15M9 19.5h6"},
 	Negrita:             {"bold", "M7 4.5h6.5a3.75 3.75 0 0 1 0 7.5H7zM7 12h7.5a3.75 3.75 0 0 1 0 7.5H7z"},
 	Cursiva:             {"italic", "M10 4.5h8M6 19.5h8M14.5 4.5l-5 15"},
@@ -277,6 +291,14 @@ var catalogo = [...]entrada{
 	Cita:                {"quote", "M17.5 6.5h-14M20.5 12h-13M20.5 17.5h-13M3.5 12v5.5"},
 	Lista:               {"list", "M4 6.5h.01M4 12h.01M4 17.5h.01M8.5 6.5h11.5M8.5 12h11.5M8.5 17.5h11.5"},
 	Sello:               {"stamp", "M4.5 20.5h15M6.5 17.5h11v-1.8a2 2 0 0 0-1.5-1.9l-2.2-.6a1.3 1.3 0 0 1-.9-1.5l.5-2.9A3.4 3.4 0 0 0 12 3.5a3.4 3.4 0 0 0-3.4 4.3l.5 2.9a1.3 1.3 0 0 1-.9 1.5l-2.2.6a2 2 0 0 0-1.5 1.9Z"},
+	Ondulado:            {"squiggle", "M7 3.5v6a5 5 0 0 0 10 0v-6M4 20l2.7-2.2L9.3 20l2.7-2.2 2.7 2.2 2.6-2.2L20 20"},
+	ReemplazarTexto:     {"replaceText", "M4.5 5h14.5M4.5 10h14.5M3.5 7.5h17M13.5 20l3.5-6.5 3.5 6.5"},
+	InsertarTexto:       {"insertText", "M4 7.5h6M14 7.5h6M8.5 19.5 12 11.5l3.5 8"},
+	Polilinea:           {"polyline", "M3.5 18.5 8.5 6.5l6 9 6-10"},
+	Poligono:            {"polygon", "M12 3.5 20.5 9.8l-3.2 10H6.7l-3.2-10Z"},
+	Perimetro:           {"perimeter", "M5 20V6h14v9M3 20h4M17 15h4"},
+	Area:                {"area", "M4.5 4.5h15v15h-15ZM4.5 11l6.5-6.5M4.5 18 18 4.5M7.5 19.5l12-12M14 19.5l5.5-5.5"},
+	Llamada:             {"callout", "M9.5 4h11v8.5h-11ZM9.5 8.5H7.5L4 19.5M3 15.8l1 3.7 2.8-2.6"},
 	CampoDeFormulario:   {"formField", "M3.5 7.5h17v9h-17ZM8 10.5h4M10 10.5v3"},
 	Censura:             {"redact", "M4.5 5.5h15M4.5 18.5h9M3.5 10h17v4h-17Z"},
 	Menos:               {"minus", "M4.5 12h15"},
@@ -319,6 +341,8 @@ var catalogo = [...]entrada{
 
 	Arrastrar: {"grip", "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"},
 	Teclado:   {"teclado", "M3.5 6.5h17v11h-17zM7 10h.01M10.33 10h.01M13.67 10h.01M17 10h.01M8 14h8"},
+	Clip:      {"clip", "M16.5 7.5v8.5a4.5 4.5 0 0 1-9 0V6a3 3 0 0 1 6 0v9.5a1.5 1.5 0 0 1-3 0V8"},
+	Formas:    {"formas", "M3.5 9.5h10v10h-10ZM10.6 9.5a5.2 5.2 0 1 1 2.9 5"},
 
 	// Los glifos propios de Sytue Drive, verbatim de su `glyphs.tsx`.
 	DriveCarpeta:      {"folder", "M3.5 6.5A1.5 1.5 0 0 1 5 5h4.4l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 19.5H5a1.5 1.5 0 0 1-1.5-1.5ZM3.5 10.5h17"},

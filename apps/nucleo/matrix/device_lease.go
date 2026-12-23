@@ -5,7 +5,9 @@ package matrix
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -40,7 +42,9 @@ func (c *Client) loadStoreMaster(ctx context.Context) error {
 
 // The caller holds storeMu. This lock lives outside the account directory so
 // deleting a retired device cannot unlink the inode another process waits on.
-func (c *Client) lockStore(ctx context.Context) error {
+func (c *Client) lockStore(ctx context.Context) error { return c.lockStoreFor(ctx, false) }
+
+func (c *Client) lockStoreFor(ctx context.Context, resuming bool) error {
 	if c.releaseStore != nil {
 		return nil
 	}
@@ -78,7 +82,39 @@ func (c *Client) lockStore(ctx context.Context) error {
 		release()
 		return err
 	}
+	if err := c.stampLease(file, resuming); err != nil {
+		release()
+		return err
+	}
 	c.releaseStore = release
+	trackSuspension(c)
+	return nil
+}
+
+// stampLease writes a fresh token into the lease when the device is acquired. When
+// it is taken back after an iOS suspension (suspension.go), the token must still be
+// this client's: another one means another process opened this device meanwhile and
+// the Olm state this client keeps in memory is stale.
+func (c *Client) stampLease(file *os.File, resuming bool) error {
+	if resuming && c.leaseToken != "" {
+		held := make([]byte, len(c.leaseToken)+1)
+		n, err := file.ReadAt(held, 0)
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		if string(held[:n]) != c.leaseToken {
+			return ErrDeviceLost
+		}
+		return nil
+	}
+	token := rand.Text()
+	if err := file.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := file.WriteAt([]byte(token), 0); err != nil {
+		return err
+	}
+	c.leaseToken = token
 	return nil
 }
 

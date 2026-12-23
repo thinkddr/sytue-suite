@@ -27,6 +27,7 @@ import {
   SytueShell,
   abrirHojaDeAtajos,
   genteDeLaOrganizacion,
+  pideCrear,
   useAtajosDeApp,
   type NivelCompartido,
 } from '@sytue/shell';
@@ -54,9 +55,11 @@ import {
   useToast,
   esAtajoDeApp,
   enCampoDeTexto,
+  enTandas,
   haySuperposicionAbierta,
   useBarraUnica,
   useDedo,
+  useUltimo,
   withBase,
   marcarAppLista,
 } from '@sytue/ui';
@@ -67,6 +70,7 @@ import type {
   Note,
   NoteInput,
   NoteKind,
+  NoteState,
   Notebook,
   NotebookInput,
   Reminder,
@@ -96,16 +100,17 @@ import { NotebookSettings } from './NotebookSettings.js';
 import { MoverNotaModal } from './MoverNotaModal.js';
 import { RecordatorioModal } from './RecordatorioModal.js';
 import { ORDENES, esOrden, ordenarNotas, type Orden } from '../client/orden.js';
+import { PASO_CASCADA } from '../client/libre.js';
 import { BacklinksPanel } from './BacklinksPanel.js';
 import { NoteInfo } from './NoteInfo.js';
 import { VersionesNota, type ClaroDeVersion } from './VersionesNota.js';
 import { NotasSoloLectura } from './PublicNotebook.js';
-import { EsqueletoCuadernos } from './Esqueletos.js';
+import { EsqueletoCuaderno, EsqueletoCuadernos } from './Esqueletos.js';
 import { NoteTree } from './NoteTree.js';
 import { PanelCompartidas } from './Compartidas.js';
 import { PanelPapelera } from './Papelera.js';
 import type { Captura } from '../client/captura.js';
-import { sincronizarEnlaces, type DestinoInterno } from '../client/enlaces.js';
+import { sincronizarEnlaces, urlDeNota, type DestinoInterno } from '../client/enlaces.js';
 import { Historial, type Accion } from '../client/historial.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
 import { EncryptedBackupUnavailable } from '../client/onexGuard.js';
@@ -125,7 +130,34 @@ import { TagsModal } from './TagsModal.js';
 import { Glyph, type GlyphName } from './glyphs.js';
 import { IconPickerModal } from './IconPickerModal.js';
 import { NotebookDashboard } from './NotebookDashboard.js';
-import { PanelTareas, PosponerModal } from './Tareas.js';
+import { NuevaTareaModal, PanelTareas, PosponerModal, type DestinoDeTarea } from './Tareas.js';
+import { PanelRecordatorios } from './Recordatorios.js';
+import { SeleccionDeNotas } from './SeleccionDeNotas.js';
+import { TableroDeNotas } from './TableroDeNotas.js';
+import type { RichTextProps } from './RichText.js';
+import { adjuntosDe } from './adjuntos-texto.js';
+import {
+  CLAVE_PLANTILLA,
+  CLAVE_PROTEGIDA,
+  conMarca,
+  estaMarcada,
+  estaProtegida,
+} from '../client/marcas.js';
+import { enlazarMenciones } from '../client/menciones.js';
+import { SinCifrar, duplicarCuaderno } from '../client/duplicar.js';
+import { conEstado } from '../client/tablero.js';
+import { notasRecordadas } from '../client/recordatorios.js';
+import { SIN_RECORRIDO, pasoDe, visitar, type Lugar } from '../client/recorrido.js';
+import {
+  anotarReciente,
+  anotarTablero,
+  guardarPlantillas,
+  leerPlantillas,
+  leerRecientes,
+  leerTableros,
+  plantillasAlDia,
+  type Reciente,
+} from '../client/recuerdos.js';
 import { atajosDeNotepads } from './atajos-app.js';
 import { DiasVista, EsteDia, type VistaDiario } from './DiasVista.js';
 import {
@@ -134,6 +166,7 @@ import {
   desplazarDia,
   diaLocal,
   enfocarNotas,
+  repartirEnNota,
   resumenNota,
   type Enfoque,
 } from '../client/diario.js';
@@ -228,9 +261,10 @@ const TIPO_POR_DESTINO: Record<string, NoteKind> = {
   notebook: 'crossref',
 };
 
-type Vista = 'notebook' | 'search' | 'trash' | 'shared' | 'tasks' | 'pinned' | 'archive';
+type Vista =
+  'notebook' | 'search' | 'trash' | 'shared' | 'tasks' | 'pinned' | 'reminders' | 'archive';
 /** Las páginas que se piden al entrar y pueden no llegar. */
-type PaginaQueCarga = Extract<Vista, 'pinned' | 'trash' | 'tasks' | 'shared'>;
+type PaginaQueCarga = Extract<Vista, 'pinned' | 'trash' | 'tasks' | 'shared' | 'reminders'>;
 /** Dónde está la búsqueda: la que se pinta depende de esto, no de si hay resultados. */
 type EstadoBusqueda = 'buscando' | 'listo' | 'fallo';
 
@@ -506,6 +540,24 @@ function NotesView({
     };
   }, []);
   const [notaACompartir, setNotaACompartir] = useState<Note | null>(null);
+  // «Nueva tarea» desde «Tareas».
+  const [nuevaTarea, setNuevaTarea] = useState(false);
+  // «Recordatorios»: las notas de los míos, para poder decir su título. null, cargando.
+  const [notasConAviso, setNotasConAviso] = useState<ReadonlyMap<string, Note> | null>(null);
+  // «Seleccionar notas»: las marcadas; null, no se está eligiendo.
+  const [marcadas, setMarcadas] = useState<ReadonlySet<string> | null>(null);
+  const [loteOcupado, setLoteOcupado] = useState(false);
+  const [moviendoLote, setMoviendoLote] = useState(false);
+  const [etiquetandoLote, setEtiquetandoLote] = useState(false);
+  // El tablero del cuaderno se deja un momento para leer una de sus notas.
+  const [fueraDelTablero, setFueraDelTablero] = useState(false);
+  useEffect(() => {
+    setMarcadas(null);
+    setFueraDelTablero(false);
+  }, [activo?.id, vista]);
+  // De qué cuaderno son las `notes` de ahora: al cambiar, durante un momento siguen siendo
+  // las del anterior.
+  const [cuadernoLeido, setCuadernoLeido] = useState<string | null>(null);
 
   const bloqueado = Boolean(activo?.encrypted && !clave);
 
@@ -513,6 +565,14 @@ function NotesView({
 
   // Persona y organización: ver claveAlmacen. `user.id` sigue siendo el `sub` para owner_sub.
   const almacen = claveAlmacen(user.id, user.tenant);
+  // Lo que recuerda este aparato (client/recuerdos.ts).
+  const [recientes, setRecientes] = useState<Reciente[]>(() => leerRecientes(almacen));
+  const [plantillas, setPlantillas] = useState<Reciente[]>(() => leerPlantillas(almacen));
+  const [tableros, setTableros] = useState(() => leerTableros(almacen));
+  const [recorrido, setRecorrido] = useState(SIN_RECORRIDO);
+  // La nota a la que se ha LLEGADO (un enlace, «Ir a», un recordatorio), no la que se toca
+  // de pasada: se lleva a la vista y cuenta como abierta aunque el cuaderno sea una lista.
+  const llegada = useRef<string | null>(null);
   const [cola, setCola] = useState<CapturaPendiente[]>([]);
   const [errorCola, setErrorCola] = useState(false);
   const refrescarCola = useCallback(
@@ -598,14 +658,18 @@ function NotesView({
       .listNotes(id)
       .then((n) => {
         void guardarNotas(almacen, id, n).catch(() => undefined);
-        if (vivo) setNotes(n);
+        if (!vivo) return;
+        setNotes(n);
+        setCuadernoLeido(id);
       })
       .catch(async () => {
         // Sin red, lo que se leyó la última vez que se abrió este cuaderno.
         const guardadas = await leerNotas(almacen, id).catch(() => null);
         if (!vivo) return;
-        if (guardadas) setNotes(guardadas);
-        else toast.notify({ tone: 'danger', title: t('error.loadFailed') });
+        if (guardadas) {
+          setNotes(guardadas);
+          setCuadernoLeido(id);
+        } else toast.notify({ tone: 'danger', title: t('error.loadFailed') });
       })
       .finally(() => {
         if (!vivo) return;
@@ -703,14 +767,20 @@ function NotesView({
   const creandoNota = useRef(false);
   const [notaAConfigurarIcono, setNotaAConfigurarIcono] = useState<Note | null>(null);
 
-  const crearNota = useCallback(
+  /**
+   * Crea una nota en el cuaderno abierto: la nota, `true` si ha quedado en la cola sin
+   * conexión, `false` si no se ha podido. Con `sinIr` no se pasa a ella: se crea desde el
+   * editor de otra, y elegirla lo cerraría con lo que se estaba escribiendo.
+   */
+  const nuevaNota = useCallback(
     async (
       kind: NoteKind = 'text',
       extras: Partial<NoteInput> = {},
       titulo = '',
       contenido = '',
       original?: ClaroPorNota[string],
-    ) => {
+      sinIr = false,
+    ): Promise<Note | boolean> => {
       if (!activo || creandoNota.current || activo.read_only || migrando) return false;
       creandoNota.current = true;
       const scope = cryptoScope;
@@ -740,8 +810,8 @@ function NotesView({
           col: notes.length % 3,
           // En el lienzo libre, lo nuevo aparece escalonado para que no se apile
           // todo en la esquina superior izquierda.
-          x: 24 + (notes.length % 6) * 28,
-          y: 24 + (notes.length % 6) * 28,
+          x: 24 + (notes.length % 6) * PASO_CASCADA,
+          y: 24 + (notes.length % 6) * PASO_CASCADA,
           ...extras,
         };
         const cifrado = await conCifrado(base, titulo, contenido, original);
@@ -757,9 +827,9 @@ function NotesView({
         });
         if (!current()) return false;
         if (!nueva) return await encolarla(cuerpo);
-        if (activeId.current !== activo.id) return true;
+        if (activeId.current !== activo.id) return nueva;
         setNotes((prev) => [...prev, nueva]);
-        setSeleccionada(nueva.id);
+        if (!sinIr) setSeleccionada(nueva.id);
         historial.current.registrar({
           etiqueta: t('history.create'),
           deshacer: async () => {
@@ -778,7 +848,7 @@ function NotesView({
             [nueva.id]: { ...original, title: titulo, content: contenido, data: base.data ?? {} },
           }));
         }
-        return true;
+        return nueva;
       } catch {
         if (!current()) return false;
         toast.notify({ tone: 'danger', title: t('note.saveFailed') });
@@ -800,6 +870,17 @@ function NotesView({
       cryptoScope,
       clave,
     ],
+  );
+
+  const crearNota = useCallback(
+    async (
+      kind?: NoteKind,
+      extras?: Partial<NoteInput>,
+      titulo?: string,
+      contenido?: string,
+      original?: ClaroPorNota[string],
+    ): Promise<boolean> => Boolean(await nuevaNota(kind, extras, titulo, contenido, original)),
+    [nuevaNota],
   );
 
   // Lo que se suelta o se pega sobre el cuaderno. La posición solo llega desde
@@ -858,11 +939,29 @@ function NotesView({
     },
     [cryptoScope, clave, toast],
   );
+  /** Si la nota está protegida; entonces lo dice, que es por lo que no pasa nada. */
+  const frenaProtegida = useCallback(
+    (id: string): boolean => {
+      if (!estaProtegida(claro[id]?.data ?? notes.find((n) => n.id === id)?.data)) return false;
+      toast.notify({ tone: 'warning', title: t('note.protectedHint') });
+      return true;
+    },
+    [notes, claro, toast, t],
+  );
+
   const editarNota = useCallback(
     async (id: string, patch: ParcheDeNota, opts: OpcionesDeAccion = {}) => {
       const note = notes.find((n) => n.id === id);
       if (!note || !activo || migrando || (activo.encrypted && !claro[id])) return;
       if (patch.content !== undefined && descartando.current.has(id)) return;
+      // Protegida: su título, su texto y su tipo no cambian por ninguna vía —la tarjeta, el
+      // árbol, deshacer— hasta quitarle la protección, que va en el propio `data`.
+      if (
+        (patch.title !== undefined || patch.content !== undefined || patch.kind !== undefined) &&
+        (patch.data === undefined || estaProtegida(patch.data)) &&
+        frenaProtegida(id)
+      )
+        return;
       const scope = cryptoScope;
       const previa = edicionesRef.current.get(id);
       if (previa?.notice) toast.dismiss(previa.notice);
@@ -1084,6 +1183,7 @@ function NotesView({
       cryptoScope,
       clave,
       leerOtra,
+      frenaProtegida,
     ],
   );
 
@@ -1151,11 +1251,12 @@ function NotesView({
    */
   const restaurarVersion = useCallback(
     async (nota: Note, v: ClaroDeVersion) => {
+      if (frenaProtegida(nota.id)) return;
       await editarNota(nota.id, { title: v.title, content: v.content, data: v.data });
       setReinicios((r) => ({ ...r, [nota.id]: (r[nota.id] ?? 0) + 1 }));
       toast.notify({ tone: 'success', title: t('versions.restored') });
     },
-    [editarNota, toast, t],
+    [editarNota, frenaProtegida, toast, t],
   );
 
   const guardarRecordatorio = useCallback(
@@ -1314,6 +1415,7 @@ function NotesView({
     (id: string, opts: OpcionesDeAccion = {}) => {
       const antes = notes;
       const borrada = notes.find((n) => n.id === id);
+      if (frenaProtegida(id)) return;
       setNotes((prev) => prev.filter((n) => n.id !== id));
       const origen = activeId.current;
       let paso: Accion | null = null;
@@ -1344,7 +1446,7 @@ function NotesView({
           toast.notify({ tone: 'danger', title: t('note.saveFailed') });
         });
     },
-    [notes, toast, t, avisarConDeshacer],
+    [notes, frenaProtegida, toast, t, avisarConDeshacer],
   );
 
   // Mover a otro cuaderno: la nota (y sus agrupadas) desaparece de aquí en el
@@ -1418,10 +1520,16 @@ function NotesView({
   const duplicarNota = useCallback(
     (note: Note) => {
       const enClaro = claro[note.id];
+      // La copia se hace para cambiarla: no nace protegida, ni es otra plantilla.
+      const datos = conMarca(
+        conMarca(enClaro?.data ?? note.data, CLAVE_PROTEGIDA, false),
+        CLAVE_PLANTILLA,
+        false,
+      );
       void crearNota(
         note.kind,
         {
-          data: enClaro?.data ?? note.data ?? {},
+          data: datos,
           links: note.links ?? [],
           col: note.col,
           x: note.x + 20,
@@ -1434,6 +1542,70 @@ function NotesView({
     },
     [claro, crearNota],
   );
+
+  /**
+   * «Llevar a una nota nueva»: lo seleccionado, con sus imágenes, a una nota al lado de la
+   * suya; el editor deja en el sitio el enlace que se le devuelve.
+   */
+  const llevarANotaNueva =
+    (note: Note): NonNullable<RichTextProps['onNotaNueva']> =>
+    async ({ html }) => {
+      if (!activo) return null;
+      const { titulo, contenido } = repartirEnNota(html);
+      const suyos = adjuntosDe({ data: claro[note.id]?.data ?? note.data ?? null }).filter((a) =>
+        contenido.includes(`adjunto:${a.id}`),
+      );
+      const nueva = await nuevaNota(
+        'text',
+        {
+          ...(note.group_id ? { group_id: note.group_id } : {}),
+          ...(suyos.length > 0 ? { data: { attachments: suyos } } : {}),
+        },
+        titulo,
+        contenido,
+        undefined,
+        true,
+      );
+      if (typeof nueva === 'boolean') return null;
+      return {
+        url: urlDeNota(publicBase, activo.id, nueva.id),
+        label: titulo || t('note.untitled'),
+      };
+    };
+
+  /** «Duplicar cuaderno», con sus notas y al lado del original (client/duplicar.ts). */
+  const [duplicando, setDuplicando] = useState(false);
+  const duplicarElCuaderno = async (nb: Notebook) => {
+    if (duplicando) return;
+    setDuplicando(true);
+    toast.notify({ tone: 'info', title: t('notebook.duplicating', { name: nb.title }) });
+    try {
+      const mio = notebooks.some((x) => x.id === nb.parent_id && x.owner_sub === user.id);
+      const r = await duplicarCuaderno(
+        nb,
+        t('notebook.copyOf', { name: nb.title || t('notebook.untitled') }),
+        mio ? (nb.parent_id ?? null) : null,
+        api,
+      );
+      await cargarArbol();
+      setActivo(r.cuaderno);
+      setVista('notebook');
+      toast.notify(
+        r.fallidas > 0
+          ? { tone: 'warning', title: t('notebook.duplicatedPartly', { count: r.fallidas }) }
+          : { tone: 'success', title: t('notebook.duplicated') },
+      );
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title: t(
+          err instanceof SinCifrar ? 'notebook.duplicateLocked' : 'notebook.duplicateFailed',
+        ),
+      });
+    } finally {
+      setDuplicando(false);
+    }
+  };
 
   // La descarga NO pasa por fetch: se navega a la URL del BFF, que responde con
   // `Content-Disposition` y la cookie de sesión viaja sola por ser mismo origen.
@@ -1628,14 +1800,40 @@ function NotesView({
     window.history.replaceState(null, '', window.location.pathname);
   }, [vinculoInicial, vinculoConsumido, activo, bloqueado, rotuloInicial, crearNota]);
 
+  // «Nueva nota» desde el lanzador o la paleta de Sytue One. Aquí una nota nace escrita, sin
+  // formulario, así que se pregunta antes: el enlace lo puede haber escrito cualquiera, y
+  // crearla sin más dejaría una nota en un cuaderno que quizá ven otros. En nativo,
+  // `preguntarNueva` (apps/fyne/apps/notes/entrante.go).
+  useEffect(() => {
+    if (!activo || activo.read_only || !pideCrear()) return;
+    void confirmar({
+      titulo: t('note.new'),
+      mensaje: activo.title,
+      confirmLabel: t('capture.add'),
+    }).then((si) => {
+      if (si) void crearNota('text');
+    });
+  }, [activo, confirmar, crearNota, t]);
+
   // --- Etiquetas y sus atajos ---------------------------------------------
 
   const marcarEstado = useCallback(
     async (noteId: string, tagId: string, stateId: string | null) => {
+      const tag = tags.find((x) => x.id === tagId);
+      const antes = notes.find((n) => n.id === noteId)?.states;
+      const pintar = (states: Note['states']) =>
+        setNotes((prev) => prev.map((n) => (n.id === noteId ? { ...n, states: states ?? [] } : n)));
+      // Se pinta ya, como el resto de cambios: soltar una tarjeta en otra columna del
+      // tablero y verla volver medio segundo parecería que no ha valido.
+      if (tag) pintar(conEstado(antes, tag, stateId));
       try {
         await api.setNoteState(noteId, tagId, stateId);
-        if (activo) setNotes(await api.listNotes(activo.id));
+        if (activo) {
+          const lista = await api.listNotes(activo.id);
+          if (activeId.current === activo.id) setNotes(lista);
+        }
       } catch (err) {
+        if (tag) pintar(antes);
         toast.notify({
           tone: 'danger',
           title:
@@ -1645,7 +1843,7 @@ function NotesView({
         });
       }
     },
-    [activo, toast, t],
+    [activo, notes, tags, toast, t],
   );
 
   // Un carácter con una nota seleccionada aplica el estado de ese atajo. Se
@@ -1981,6 +2179,21 @@ function NotesView({
       });
   }, []);
 
+  /** «Recordatorios»: los míos y las notas de las que son, que traen su título. */
+  const verRecordatorios = useCallback(() => {
+    setVista('reminders');
+    setNotasConAviso(null);
+    setFalloPagina(null);
+    void (async () => {
+      const rs = await api.listReminders();
+      setRecordatorios(Object.fromEntries(rs.map((r) => [r.note_id, r])));
+      setNotasConAviso(await notasRecordadas(rs, (id) => api.listNotes(id)));
+    })().catch(() => {
+      setNotasConAviso(new Map());
+      setFalloPagina('reminders');
+    });
+  }, []);
+
   /** «Papelera»: pedida cada vez que se entra, con sus filas en gris mientras llega. */
   const verPapelera = useCallback(() => {
     setVista('trash');
@@ -2069,6 +2282,34 @@ function NotesView({
       void cargarArbol();
     } catch {
       toast.notify({ tone: 'danger', title: t('task.postponeFailed') });
+    }
+  };
+
+  /** «Nueva tarea» desde «Tareas»: en un día del diario o en un cuaderno. */
+  const crearTarea = async (titulo: string, destino: DestinoDeTarea): Promise<boolean> => {
+    try {
+      const nb =
+        'dia' in destino
+          ? await api.dailyNotebook(destino.dia, tituloDia(destino.dia), false)
+          : notebooks.find((n) => n.id === destino.cuaderno);
+      if (!nb) return false;
+      const nueva = await api.createNote(
+        nb.id,
+        conClientId({ kind: 'todo', title: titulo }, crypto.randomUUID()),
+      );
+      setNotebooks((prev) => (prev.some((n) => n.id === nb.id) ? prev : [...prev, nb]));
+      if (activeId.current === nb.id) setNotes((prev) => [...prev, nueva]);
+      toast.notify({ tone: 'success', title: t('tasks.added', { name: nb.title }) });
+      setEstadoTareas('open');
+      // La tarea ya está hecha: si la lista no vuelve a llegar, se queda la que había.
+      void api
+        .listTasks('open')
+        .then(setTareas)
+        .catch(() => undefined);
+      return true;
+    } catch {
+      toast.notify({ tone: 'danger', title: t('note.saveFailed') });
+      return false;
     }
   };
 
@@ -2376,6 +2617,12 @@ function NotesView({
           onClick={() => verTareas('open')}
         />
         <SidebarItem
+          icon={<Icon name="bell" size={16} />}
+          label={t('reminders.title')}
+          active={vista === 'reminders'}
+          onClick={verRecordatorios}
+        />
+        <SidebarItem
           icon={<Glyph name="pin" size={16} />}
           label={t('focus.pinned')}
           active={vista === 'pinned'}
@@ -2460,6 +2707,9 @@ function NotesView({
               }}
               onSettings={(nb) => setAjustes({ nb })}
               onNewChild={(nb) => setAjustes({ nb: null, parentId: nb.id })}
+              {...(offline || duplicando
+                ? {}
+                : { onDuplicateNotebook: (nb: Notebook) => void duplicarElCuaderno(nb) })}
               onUnlock={(nb) => {
                 setActivo(nb);
                 setPidiendoClave(true);
@@ -2563,7 +2813,19 @@ function NotesView({
     return () => document.removeEventListener('keydown', onKey);
   }, [deshacer, rehacer]);
 
-  const enArbol = vista === 'notebook' && activo?.layout === 'tree';
+  // Dos formas de mirar el cuaderno que no son la suya: eligiendo notas y como tablero.
+  const eligiendo = vista === 'notebook' && activo && !bloqueado ? marcadas : null;
+  const etiquetaTablero =
+    vista === 'notebook' && activo && !bloqueado && !eligiendo && !fueraDelTablero
+      ? tags.find((x) => x.id === tableros[activo.id])
+      : undefined;
+  const verTablero = (etiqueta: string | null) => {
+    if (!activo) return;
+    setTableros(anotarTablero(almacen, activo.id, etiqueta));
+    setFueraDelTablero(false);
+  };
+  const enArbol =
+    vista === 'notebook' && activo?.layout === 'tree' && !eligiendo && !etiquetaTablero;
 
   // La ficha de un enlace a otra nota: del cuaderno abierto, al instante; de otro,
   // con su lista de notas, que se pide una vez por cuaderno y se guarda aquí.
@@ -2620,11 +2882,247 @@ function NotesView({
         setActivo(nb);
         setVista('notebook');
       }
+      llegada.current = d.note;
       setSeleccionada(d.note);
       setAncla(d.h ?? null);
     },
     [activo, notebooks],
   );
+
+  // Atrás y adelante (client/recorrido.ts), los recientes de «Ir a» y las plantillas
+  // propias se ponen al día con lo que se abre. Solo con las notas de ESTE cuaderno ya
+  // leídas: antes, `notes` son aún las del anterior.
+  useEffect(() => {
+    if (vista !== 'notebook' || !activo || cuadernoLeido !== activo.id) return;
+    const elegida = notes.find((n) => n.id === seleccionada && n.notebook_id === activo.id);
+    const arbol = activo.layout === 'tree';
+    setRecorrido((r) => visitar(r, { cuaderno: activo.id, nota: elegida?.id ?? null }, !arbol));
+    // De un cuaderno cifrado, solo el cuaderno: esto se guarda en claro.
+    const nota =
+      elegida && !activo.encrypted && (arbol || llegada.current === elegida.id) ? elegida : null;
+    const r: Reciente = nota
+      ? { cuaderno: activo.id, nota: nota.id, titulo: resumenNota(nota, 80) }
+      : { cuaderno: activo.id, titulo: activo.title };
+    setRecientes((prev) => {
+      const [primero] = prev;
+      const igual =
+        primero?.cuaderno === r.cuaderno && primero.nota === r.nota && primero.titulo === r.titulo;
+      return igual ? prev : anotarReciente(almacen, r);
+    });
+    if (activo.encrypted) return;
+    const suyas = notes
+      .filter((n) => estaMarcada(n.data, CLAVE_PLANTILLA))
+      .map((n) => ({ cuaderno: activo.id, nota: n.id, titulo: resumenNota(n, 80) }));
+    setPlantillas((prev) => {
+      const lista = plantillasAlDia(prev, activo.id, suyas);
+      if (JSON.stringify(lista) === JSON.stringify(prev)) return prev;
+      guardarPlantillas(almacen, lista);
+      return lista;
+    });
+  }, [vista, activo, cuadernoLeido, notes, seleccionada, almacen]);
+
+  // La nota a la que se ha llegado se lleva a la vista en cuanto está pintada.
+  useEffect(() => {
+    if (ancla || !seleccionada || llegada.current !== seleccionada) return;
+    if (!notes.some((n) => n.id === seleccionada)) return;
+    const id = requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-note-id="${CSS.escape(seleccionada)}"]`)
+        ?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(id);
+    // Al llegar, no cada vez que cambian las notas: escribiendo movería la página.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seleccionada, cuadernoLeido, etiquetaTablero?.id]);
+
+  const existeLugar = (l: Lugar) =>
+    notebooks.some((n) => n.id === l.cuaderno) &&
+    (l.cuaderno !== activo?.id || l.nota === null || notes.some((n) => n.id === l.nota));
+  // Desde otra página (Tareas, la búsqueda), «atrás» es volver al cuaderno que se dejó.
+  const atras =
+    vista === 'notebook'
+      ? pasoDe(recorrido, -1, existeLugar)
+      : recorrido.lugares[recorrido.i]
+        ? recorrido
+        : null;
+  const adelante = pasoDe(recorrido, 1, existeLugar);
+  const irAlLugar = useUltimo((destino: typeof atras) => {
+    const l = destino?.lugares[destino.i];
+    const nb = l && notebooks.find((n) => n.id === l.cuaderno);
+    if (!destino || !l || !nb) return;
+    setRecorrido(destino);
+    setActivo(nb);
+    setVista('notebook');
+    llegada.current = l.nota;
+    setSeleccionada(l.nota);
+  });
+  const pasos = useUltimo({ atras, adelante });
+  useEffect(() => {
+    // Con Mayús: Alt+flechas a solas es el atrás del navegador y mover una nota.
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || !e.shiftKey || e.metaKey || e.ctrlKey) return;
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (enCampoDeTexto(e.target) || haySuperposicionAbierta()) return;
+      const destino = e.key === 'ArrowLeft' ? pasos.current.atras : pasos.current.adelante;
+      if (!destino) return;
+      e.preventDefault();
+      e.stopPropagation();
+      irAlLugar.current(destino);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [irAlLugar, pasos]);
+  const nombreDeLugar = (r: typeof atras): string | null => {
+    const l = r?.lugares[r.i];
+    if (!l) return null;
+    const n = l.nota ? notasEnClaro.find((x) => x.id === l.nota) : undefined;
+    const visto = recientes.find((x) => x.cuaderno === l.cuaderno && x.nota === l.nota);
+    return (
+      (n && resumenNota(n, 40)) ||
+      visto?.titulo ||
+      notebooks.find((x) => x.id === l.cuaderno)?.title ||
+      t('notebook.untitled')
+    );
+  };
+
+  /** Las plantillas propias que se ofrecen: las sabidas y, en un cifrado abierto, las suyas. */
+  const plantillasPropias = useMemo<Reciente[]>(
+    () =>
+      activo?.encrypted
+        ? [
+            ...plantillas,
+            ...notasEnClaro
+              .filter((n) => estaMarcada(n.data, CLAVE_PLANTILLA))
+              .map((n) => ({ cuaderno: activo.id, nota: n.id, titulo: resumenNota(n, 80) })),
+          ]
+        : plantillas,
+    [plantillas, activo?.encrypted, activo?.id, notasEnClaro],
+  );
+  const usarPlantilla = async (p: Reciente): Promise<boolean> => {
+    let origen: Note | undefined;
+    try {
+      const suyas = p.cuaderno === activo?.id ? notasEnClaro : await api.listNotes(p.cuaderno);
+      origen = suyas.find((n) => n.id === p.nota);
+    } catch {
+      toast.notify({ tone: 'danger', title: t('error.loadFailed') });
+      return false;
+    }
+    if (!origen || !estaMarcada(origen.data, CLAVE_PLANTILLA)) {
+      // Se borró o dejó de serlo en otro sitio: se olvida, en vez de ofrecerla otra vez.
+      const lista = plantillas.filter((x) => x.nota !== p.nota);
+      guardarPlantillas(almacen, lista);
+      setPlantillas(lista);
+      toast.notify({ tone: 'warning', title: t('template.gone') });
+      return false;
+    }
+    const datos = conMarca(conMarca(origen.data, CLAVE_PLANTILLA, false), CLAVE_PROTEGIDA, false);
+    return crearNota('text', { data: datos }, origen.title ?? '', origen.content ?? '');
+  };
+
+  // --- Varias notas a la vez (SeleccionDeNotas) -----------------------------
+  // Las marcadas que se ven: lo que cuenta la barra es a lo que afecta.
+  const elegidas = eligiendo ? notasVisibles.filter((n) => eligiendo.has(n.id)) : [];
+  /** Hace algo con cada una, vuelve a leer el cuaderno y dice cuántas no han podido. */
+  const enLote = async (lista: readonly Note[], hacer: (n: Note) => Promise<unknown>) => {
+    if (!activo) return [];
+    const id = activo.id;
+    setLoteOcupado(true);
+    try {
+      const { hechos, fallidos } = await enTandas(lista, hacer);
+      const reales = await api.listNotes(id).catch(() => null);
+      if (reales && activeId.current === id) setNotes(reales);
+      if (fallidos.length > 0)
+        toast.notify({ tone: 'danger', title: t('select.failed', { count: fallidos.length }) });
+      return hechos;
+    } finally {
+      setLoteOcupado(false);
+    }
+  };
+  const moverElegidas = async (destino: Notebook) => {
+    const origen = activo;
+    if (!origen) return;
+    // Lo agrupado bajo una nota va con ella: moverlo aparte lo sacaría de su grupo.
+    const padres = new Map(notes.map((n) => [n.id, n.group_id]));
+    const vaConOtra = (n: Note) => {
+      for (let g = n.group_id; g; g = padres.get(g)) if (eligiendo?.has(g)) return true;
+      return false;
+    };
+    const hechas = await enLote(
+      elegidas.filter((n) => !vaConOtra(n)),
+      (n) => api.moveNoteToNotebook(n.id, destino.id),
+    );
+    void cargarArbol();
+    if (hechas.length === 0) return;
+    setMarcadas(null);
+    const mover = async (a: string, volver: boolean) => {
+      const { fallidos, errores } = await enTandas(hechas, async (n) => {
+        await api.moveNoteToNotebook(n.id, a);
+        if (volver)
+          await api.moveNote(n.id, {
+            x: n.x,
+            y: n.y,
+            col: n.col,
+            position: n.position,
+            group_id: n.group_id ?? null,
+          });
+      });
+      const reales = await api.listNotes(origen.id);
+      if (activeId.current === origen.id) setNotes(reales);
+      void cargarArbol();
+      if (fallidos.length > 0) throw errores[0];
+    };
+    const paso = historial.current.registrar({
+      etiqueta: t('history.move'),
+      deshacer: () => mover(origen.id, true),
+      rehacer: () => mover(destino.id, false),
+    });
+    tocarHistorial();
+    avisarConDeshacer(t('select.moved', { count: hechas.length, name: destino.title }), paso);
+  };
+  const eliminarElegidas = async () => {
+    const origen = activo?.id;
+    const libres = elegidas.filter((n) => !estaProtegida(claro[n.id]?.data ?? n.data));
+    if (libres.length < elegidas.length)
+      toast.notify({
+        tone: 'warning',
+        title: t('select.protectedKept', { count: elegidas.length - libres.length }),
+      });
+    const hechas = await enLote(libres, (n) => api.deleteNote(n.id));
+    if (hechas.length === 0) return;
+    setMarcadas(null);
+    const repetir = async (hacer: (id: string) => Promise<unknown>) => {
+      const { fallidos, errores } = await enTandas(hechas, (n) => hacer(n.id));
+      if (origen && activeId.current === origen) setNotes(await api.listNotes(origen));
+      if (fallidos.length > 0) throw errores[0];
+    };
+    const paso = historial.current.registrar({
+      etiqueta: t('history.delete'),
+      deshacer: () => repetir(api.restoreNote),
+      rehacer: () => repetir(api.deleteNote),
+    });
+    tocarHistorial();
+    avisarConDeshacer(t('select.trashed', { count: hechas.length }), paso);
+  };
+  const fijarElegidas = async (pinned: boolean) => {
+    const lista = elegidas.filter((n) => n.pinned !== pinned);
+    setLoteOcupado(true);
+    try {
+      await enTandas(lista, (n) => editarNota(n.id, { pinned }, { historial: false }));
+    } finally {
+      setLoteOcupado(false);
+    }
+    const poner = (v: boolean) => async () => {
+      await enTandas(lista, async (n) =>
+        ultimas.current?.editar(n.id, { pinned: v }, { historial: false }),
+      );
+    };
+    historial.current.registrar({
+      etiqueta: t('history.edit'),
+      deshacer: poner(!pinned),
+      rehacer: poner(pinned),
+    });
+    tocarHistorial();
+  };
 
   // Abrir un resultado (búsqueda, fijadas) sin recargar la página: el cuaderno y la
   // nota, como un enlace interno. Un cuaderno que no está en el árbol (archivado,
@@ -2660,6 +3158,8 @@ function NotesView({
     vista === 'notebook' &&
     !!activo &&
     !activo.encrypted &&
+    !eligiendo &&
+    !etiquetaTablero &&
     (Boolean(activo.daily_date) || activo.layout === 'list');
   const barraDe = (variante: 'barra' | 'dia') =>
     activo ? (
@@ -2701,6 +3201,20 @@ function NotesView({
         onDeshacer={() => void deshacer()}
         onRehacer={() => void rehacer()}
         onExportar={(formato, ver) => exportar(activo.id, formato, ver)}
+        atras={nombreDeLugar(atras)}
+        adelante={nombreDeLugar(adelante)}
+        onAtras={() => irAlLugar.current(atras)}
+        onAdelante={() => irAlLugar.current(adelante)}
+        onIrA={() => setIrA(true)}
+        {...(offline || bloqueado || migrando || activo.read_only || notes.length === 0
+          ? {}
+          : { onSeleccionar: () => setMarcadas(new Set()) })}
+        {...(bloqueado || etiquetaTablero || !tags[0]
+          ? {}
+          : { onTablero: () => verTablero(tableros[activo.id] ?? tags[0]!.id) })}
+        {...(offline || duplicando || activo.daily_date
+          ? {}
+          : { onDuplicar: () => void duplicarElCuaderno(activo) })}
         onDesbloquear={() => setPidiendoClave(true)}
         onBloquear={() => {
           migracionAbort.current?.abort();
@@ -2853,11 +3367,11 @@ function NotesView({
 
           {vista === 'notebook' && activo ? (
             <>
-              {enDia ? null : barraDe('barra')}
+              {enDia || eligiendo ? null : barraDe('barra')}
               <div class="min-h-0 flex-1 overflow-auto">
                 {/* En árbol el panel es UNA nota: ni captura ni filtros encima de ella
                     (las notas nuevas nacen en la lista de la izquierda). */}
-                {enArbol ? null : (
+                {enArbol || eligiendo || etiquetaTablero ? null : (
                   <NotebookDashboard
                     key={`${cryptoScope}:${bloqueado}`}
                     captureContainer={capturaHost}
@@ -2896,6 +3410,8 @@ function NotesView({
                     onTemplate={(p) =>
                       crearNota('text', {}, t(`template.${p}`), contenidoPlantilla(p, t))
                     }
+                    plantillas={plantillasPropias}
+                    onPlantillaPropia={usarPlantilla}
                     vista={vistaDiario}
                     onVista={setVistaDiario}
                     {...(offline || activo.read_only || activo.encrypted
@@ -2904,7 +3420,51 @@ function NotesView({
                     version={versionDiario + notes.length}
                   />
                 )}
-                {activo.daily_date && vistaDiario !== 'day' ? (
+                {eligiendo ? (
+                  <SeleccionDeNotas
+                    t={t}
+                    titulo={activo.title}
+                    notas={ordenarNotas(
+                      notasEnClaro.filter((n) => notasVisibles.some((v) => v.id === n.id)),
+                      orden,
+                      locale,
+                    )}
+                    marcadas={eligiendo}
+                    onMarcadas={setMarcadas}
+                    onCerrar={() => setMarcadas(null)}
+                    ocupado={loteOcupado}
+                    onMover={
+                      !activo.encrypted && notebooks.length > 1
+                        ? () => setMoviendoLote(true)
+                        : undefined
+                    }
+                    onEtiquetar={() => setEtiquetandoLote(true)}
+                    onFijar={(v) => void fijarElegidas(v)}
+                    onEliminar={() => void eliminarElegidas()}
+                  />
+                ) : etiquetaTablero && cargandoNotas ? (
+                  <EsqueletoCuaderno forma="tarjetas" />
+                ) : etiquetaTablero ? (
+                  <TableroDeNotas
+                    t={t}
+                    tag={etiquetaTablero}
+                    tags={tags}
+                    notas={ordenarNotas(
+                      notasEnClaro.filter((n) => notasVisibles.some((v) => v.id === n.id)),
+                      orden,
+                      locale,
+                    )}
+                    soloLectura={offline || activo.read_only === true || migrando}
+                    onEtiqueta={verTablero}
+                    onMover={(n, estado) => void marcarEstado(n.id, etiquetaTablero.id, estado)}
+                    onAbrir={(n) => {
+                      llegada.current = n.id;
+                      setSeleccionada(n.id);
+                      setFueraDelTablero(true);
+                    }}
+                    onCerrar={() => verTablero(null)}
+                  />
+                ) : activo.daily_date && vistaDiario !== 'day' ? (
                   <DiasVista
                     t={t}
                     locale={locale}
@@ -3012,6 +3572,7 @@ function NotesView({
                     onCreateFirst={() => void crearNota('text')}
                     {...(fuentesDeEnlace ? { enlaces: fuentesDeEnlace } : {})}
                     onNavigate={navegarA}
+                    onNotaNueva={llevarANotaNueva}
                     {...(activo.encrypted || offline || activo.read_only
                       ? {}
                       : { onCrearEvento: (n: Note) => void crearEventoDeNota(n) })}
@@ -3023,7 +3584,7 @@ function NotesView({
                       : {})}
                   />
                 )}
-                {activo.daily_date && vistaDiario === 'day' ? (
+                {activo.daily_date && vistaDiario === 'day' && !eligiendo && !etiquetaTablero ? (
                   <EsteDia
                     t={t}
                     locale={locale}
@@ -3060,6 +3621,31 @@ function NotesView({
               onReintentar={verFijadas}
               colorDe={colorDeCuaderno}
               onAbrir={abrirHit}
+            />
+          ) : vista === 'reminders' ? (
+            <PanelRecordatorios
+              t={t}
+              recordatorios={notasConAviso && Object.values(recordatorios)}
+              notas={
+                // Lo que se puede leer aquí: las del cuaderno cifrado que esté abierto.
+                new Map([
+                  ...(notasConAviso ?? []),
+                  ...notasEnClaro
+                    .filter((n) => notasConAviso?.has(n.id))
+                    .map((n) => [n.id, n] as const),
+                ])
+              }
+              cuadernoDe={(id) => notebooks.find((n) => n.id === id)?.title ?? ''}
+              colorDe={colorDeCuaderno}
+              fallo={falloPagina === 'reminders'}
+              onReintentar={verRecordatorios}
+              onAbrir={(h) => {
+                if (!notebooks.some((n) => n.id === h.notebook_id)) return false;
+                navegarA({ notebook: h.notebook_id, note: h.id });
+                setVista('notebook');
+                return true;
+              }}
+              onCambiar={setNotaARecordar}
             />
           ) : vista === 'archive' ? (
             <PanelArchivo
@@ -3130,6 +3716,7 @@ function NotesView({
               onAbrir={abrirTarea}
               onCambio={(x, patch) => void cambiarTarea(x, patch)}
               onPosponer={setAPosponer}
+              onNueva={offline ? undefined : () => setNuevaTarea(true)}
               onManana={(x) => void posponer(x, desplazarDia(diaLocal(), 1))}
               onHoy={(x) => void posponer(x, diaLocal())}
               colorDe={colorDeCuaderno}
@@ -3266,6 +3853,12 @@ function NotesView({
         cuadernos={notebooks}
         notas={notasEnClaro}
         buscar={api.search}
+        recientes={recientes}
+        aqui={
+          vista === 'notebook'
+            ? { cuaderno: activo?.id ?? null, nota: enArbol ? seleccionada : null }
+            : { cuaderno: null, nota: null }
+        }
         onClose={() => setIrA(false)}
         onPick={(o) => {
           if (o.tipo === 'nota') {
@@ -3288,6 +3881,16 @@ function NotesView({
         onPick={(destino) => {
           if (notaAMover && destino) moverACuaderno(notaAMover, destino);
           setNotaAMover(null);
+        }}
+        t={t}
+      />
+      <MoverNotaModal
+        abierto={moviendoLote}
+        cuadernos={cuadernosEnArbol(notebooks).filter((nb) => nb.id !== activo?.id)}
+        onClose={() => setMoviendoLote(false)}
+        onPick={(destino) => {
+          setMoviendoLote(false);
+          if (destino) void moverElegidas(destino);
         }}
         t={t}
       />
@@ -3358,10 +3961,38 @@ function NotesView({
       {notaAEtiquetar ? (
         <AplicarEtiquetas
           t={t}
-          note={notaAEtiquetar}
+          // La de ahora, no la de cuando se abrió: al poner un estado se ve puesto.
+          estados={(notes.find((n) => n.id === notaAEtiquetar.id) ?? notaAEtiquetar).states ?? []}
           tags={tags}
           onClose={() => setNotaAEtiquetar(null)}
           onSet={(tagId, stateId) => void marcarEstado(notaAEtiquetar.id, tagId, stateId)}
+        />
+      ) : null}
+
+      {etiquetandoLote ? (
+        <AplicarEtiquetas
+          t={t}
+          // Los que llevan TODAS: pulsar uno puesto lo quita de todas.
+          estados={(elegidas[0]?.states ?? []).filter((s) =>
+            elegidas.every((n) => n.states?.some((x) => x.state_id === s.state_id)),
+          )}
+          tags={tags}
+          ocupado={loteOcupado}
+          onClose={() => setEtiquetandoLote(false)}
+          onSet={(tagId, stateId) =>
+            void enLote(elegidas, (n) => api.setNoteState(n.id, tagId, stateId))
+          }
+        />
+      ) : null}
+
+      {nuevaTarea ? (
+        <NuevaTareaModal
+          t={t}
+          cuadernos={cuadernosEnArbol(notebooks).filter(
+            (nb) => !nb.encrypted && !nb.read_only && !nb.daily_date,
+          )}
+          onClose={() => setNuevaTarea(false)}
+          onCrear={crearTarea}
         />
       ) : null}
 
@@ -3376,7 +4007,24 @@ function NotesView({
       ) : null}
 
       {notaConEnlaces ? (
-        <BacklinksPanel t={t} note={notaConEnlaces} onClose={() => setNotaConEnlaces(null)} />
+        <BacklinksPanel
+          t={t}
+          note={notasEnClaro.find((n) => n.id === notaConEnlaces.id) ?? notaConEnlaces}
+          vecinas={notasEnClaro}
+          onEnlazar={
+            offline || activo?.read_only || migrando
+              ? undefined
+              : (de) =>
+                  void editarNota(de.id, {
+                    content: enlazarMenciones(
+                      de.content ?? '',
+                      notasEnClaro.find((n) => n.id === notaConEnlaces.id)?.title ?? '',
+                      urlDeNota(publicBase, notaConEnlaces.notebook_id, notaConEnlaces.id),
+                    ),
+                  })
+          }
+          onClose={() => setNotaConEnlaces(null)}
+        />
       ) : null}
 
       {notaConInfo ? (
@@ -3515,6 +4163,14 @@ function BarraDeCuaderno({
   onRehacer,
   onDesbloquear,
   onBloquear,
+  atras,
+  adelante,
+  onAtras,
+  onAdelante,
+  onIrA,
+  onSeleccionar,
+  onTablero,
+  onDuplicar,
   variante = 'barra',
 }: {
   t: ReturnType<typeof useT>;
@@ -3542,6 +4198,16 @@ function BarraDeCuaderno({
   onExportar: (formato: FormatoExport, ver: boolean) => void;
   onDesbloquear: () => void;
   onBloquear: () => void;
+  /** Adónde llevan «Atrás» y «Adelante» (client/recorrido.ts); null si a ningún sitio. */
+  atras: string | null;
+  adelante: string | null;
+  onAtras: () => void;
+  onAdelante: () => void;
+  /** «Ir a»: con el dedo no hay Ctrl+P que la abra. */
+  onIrA: () => void;
+  onSeleccionar?: () => void;
+  onTablero?: () => void;
+  onDuplicar?: () => void;
   /**
    * `barra`: la tira sobre el cuaderno. `dia`: en un día y en un cuaderno en lista no
    * hay tira —el título lo escribe la página— y lo mismo cabe en tres botones al lado.
@@ -3669,6 +4335,56 @@ function BarraDeCuaderno({
         </MenuItem>
       ) : null}
       {deshacer || rehacer ? <MenuSeparator /> : null}
+      {atras !== null ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onAtras();
+          }}
+        >
+          <span class="block max-w-64 truncate">{`${t('nav.back')}: ${atras}`}</span>
+        </MenuItem>
+      ) : null}
+      {adelante !== null ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onAdelante();
+          }}
+        >
+          <span class="block max-w-64 truncate">{`${t('nav.forward')}: ${adelante}`}</span>
+        </MenuItem>
+      ) : null}
+      <MenuItem
+        onClick={() => {
+          cerrar();
+          onIrA();
+        }}
+      >
+        {t('quickOpen.title')}
+      </MenuItem>
+      <MenuSeparator />
+      {onSeleccionar ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onSeleccionar();
+          }}
+        >
+          {t('select.start')}
+        </MenuItem>
+      ) : null}
+      {onTablero ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onTablero();
+          }}
+        >
+          {t('board.open')}
+        </MenuItem>
+      ) : null}
+      {onSeleccionar || onTablero ? <MenuSeparator /> : null}
       {itemsOrden()}
       {tags.length > 0 ? <MenuSeparator /> : null}
       {tags.length > 0 ? itemsEtiquetas() : null}
@@ -3691,6 +4407,16 @@ function BarraDeCuaderno({
           }}
         >
           {t('notebook.moveTo')}
+        </MenuItem>
+      ) : null}
+      {onDuplicar ? (
+        <MenuItem
+          onClick={() => {
+            cerrar();
+            onDuplicar();
+          }}
+        >
+          {t('notebook.duplicate')}
         </MenuItem>
       ) : null}
       <MenuItem
@@ -3945,21 +4671,25 @@ function PanelBusqueda({
   );
 }
 
-/** Aplica estados de etiqueta a UNA nota. Un estado por etiqueta, excluyentes. */
+/** Aplica estados de etiqueta a una nota, o a varias. Un estado por etiqueta, excluyentes. */
 function AplicarEtiquetas({
   t,
-  note,
+  estados,
   tags,
+  ocupado = false,
   onClose,
   onSet,
 }: {
   t: ReturnType<typeof useT>;
-  note: Note;
+  /** Los que ya lleva la nota (o todas las elegidas). */
+  estados: readonly NoteState[];
   tags: Tag[];
+  /** Se están poniendo en varias notas: hasta que acabe no se cambia otra cosa. */
+  ocupado?: boolean;
   onClose: () => void;
   onSet: (tagId: string, stateId: string | null) => void;
 }): JSX.Element {
-  const puesto = (tagId: string) => note.states?.find((s) => s.tag_id === tagId)?.state_id ?? null;
+  const puesto = (tagId: string) => estados.find((s) => s.tag_id === tagId)?.state_id ?? null;
   return (
     <Modal
       open
@@ -3987,6 +4717,7 @@ function AplicarEtiquetas({
                       key={s.id}
                       type="button"
                       aria-pressed={marcado}
+                      disabled={ocupado}
                       onClick={() => onSet(tag.id, marcado ? null : (s.id ?? null))}
                       style={
                         marcado

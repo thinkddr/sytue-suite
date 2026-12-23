@@ -38,6 +38,7 @@ type dbStudioService interface {
 	DbTableRows(ctx context.Context, projectID uuid.UUID, table string, limit int) (service.DbRows, error)
 	DbAPIInfo(ctx context.Context, projectID uuid.UUID) (service.DbAPIInfo, error)
 	RunDbQuery(ctx context.Context, projectID uuid.UUID, sql string) (service.SQLResult, error)
+	ExplainDbQuery(ctx context.Context, projectID uuid.UUID, sql string) (service.SQLResult, error)
 	DbConnectionString(ctx context.Context, projectID uuid.UUID) (string, error)
 }
 
@@ -162,6 +163,20 @@ func (h *Handlers) GetDbCredentials(w http.ResponseWriter, r *http.Request) {
 // SQL inválido NO es un error HTTP: vuelve 200 con el campo `error` para que el
 // editor lo pinte (igual que cualquier consola de BD).
 func (h *Handlers) RunDbQuery(w http.ResponseWriter, r *http.Request) {
+	h.consultaSQL(w, r, dbStudioService.RunDbQuery)
+}
+
+// ExplainDbQuery devuelve el plan de una consulta sin ejecutarla. Va en su propia ruta y
+// no como un campo más de /db/query: un servicio anterior ignoraría el campo y EJECUTARÍA
+// la sentencia; la ruta que no conoce da 404.
+func (h *Handlers) ExplainDbQuery(w http.ResponseWriter, r *http.Request) {
+	h.consultaSQL(w, r, dbStudioService.ExplainDbQuery)
+}
+
+func (h *Handlers) consultaSQL(
+	w http.ResponseWriter, r *http.Request,
+	hacer func(dbStudioService, context.Context, uuid.UUID, string) (service.SQLResult, error),
+) {
 	svc, id, ok := h.dbStudio(w, r)
 	if !ok {
 		return
@@ -173,7 +188,7 @@ func (h *Handlers) RunDbQuery(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	res, err := svc.RunDbQuery(r.Context(), id, req.SQL)
+	res, err := hacer(svc, r.Context(), id, req.SQL)
 	if err != nil {
 		httpx.Fail(w, r, toAPIError(err))
 		return

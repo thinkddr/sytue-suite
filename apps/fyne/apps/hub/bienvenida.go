@@ -704,9 +704,11 @@ func (r *bienvenidaRenderer) Destroy()                     {}
 
 // Refresh rehace la pantalla (ver el comentario del lanzador).
 func (r *bienvenidaRenderer) Refresh() {
+	foco := ui.RecordarFoco(r.b, r.Objects()) // sigue en su widget rehecho (ui/foco_estable.go)
 	r.rehacer()
 	r.Layout(r.b.Size())
 	canvas.Refresh(r.b)
+	foco.Devolver(r.Objects())
 }
 
 func (r *bienvenidaRenderer) rehacer() {

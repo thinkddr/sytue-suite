@@ -5,55 +5,13 @@ package pdf
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/binary"
 	"strings"
 	"testing"
 
-	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/sfnt"
 )
-
-func TestFamiliaIncrustadaIdentificaProgramaMapaYVariante(t *testing.T) {
-	construir := func(l *lienzo, programa []byte, unicode string, flags int64) *fuentePDF {
-		return l.construir(pdfDict{
-			"Subtype": pdfName("TrueType"), "BaseFont": pdfName("ABCDEF+Subset"),
-			"FontDescriptor": pdfDict{"Flags": flags, "FontFile2": &pdfStream{Dict: pdfDict{}, Raw: programa}},
-			"ToUnicode":      &pdfStream{Dict: pdfDict{}, Raw: []byte("1 beginbfchar <41> <" + unicode + "> endbfchar")},
-		})
-	}
-	nuevo := func() *lienzo {
-		return &lienzo{d: &PDFDoc{}, caraCSS: map[string]bool{}, fuentes: map[string]*fuentePDF{}}
-	}
-	l := nuevo()
-	primera := construir(l, goregular.TTF, "0041", 4)
-	misma := construir(l, goregular.TTF, "0041", 4)
-	if primera.familia != misma.familia || strings.Count(l.defs.String(), "@font-face") != 1 {
-		t.Error("la misma fuente debe conservar su identidad sin duplicar la regla CSS")
-	}
-	segundaPagina := nuevo()
-	construir(segundaPagina, gobold.TTF, "0041", 4)
-	if otraPagina := construir(segundaPagina, goregular.TTF, "0041", 4); otraPagina.familia != primera.familia {
-		t.Fatal("la identidad no debe depender de la página ni del orden de encuentro")
-	}
-	for _, caso := range []struct {
-		nombre   string
-		programa []byte
-		unicode  string
-		flags    int64
-	}{
-		{"programa", gobold.TTF, "0041", 4},
-		{"mapa", goregular.TTF, "0042", 4},
-		{"variante", goregular.TTF, "0041", 68},
-	} {
-		t.Run(caso.nombre, func(t *testing.T) {
-			if otra := construir(nuevo(), caso.programa, caso.unicode, caso.flags); otra.familia == primera.familia {
-				t.Fatal("fuentes distintas comparten una identidad CSS global")
-			}
-		})
-	}
-}
 
 // Word incrusta fuentes simples simbólicas con códigos renumerados y una cmap
 // Macintosh formato 6. Esa plataforma no convierte los códigos del PDF en Unicode.
@@ -89,80 +47,48 @@ func TestFuenteSimpleMacintoshPorCodigo(t *testing.T) {
 	if !ok {
 		t.Fatal("no se pudo retirar la metadata OS/2")
 	}
-	for _, raster := range []bool{false, true} {
-		nombre := "svg"
-		if raster {
-			nombre = "png"
-		}
-		t.Run(nombre, func(t *testing.T) {
-			l := &lienzo{d: &PDFDoc{}, caraCSS: map[string]bool{}, fuentes: map[string]*fuentePDF{}}
-			if raster {
-				l.r = &rasterizador{}
-				l.soloRaster = true
-			}
-			f := l.construir(pdfDict{
-				"Subtype": pdfName("TrueType"), "BaseFont": pdfName("ABCDEF+Subset"),
-				"FontDescriptor": pdfDict{"Flags": int64(4), "FontFile2": &pdfStream{Dict: pdfDict{}, Raw: programa}},
-				"ToUnicode":      &pdfStream{Dict: pdfDict{}, Raw: []byte("2 beginbfchar <41> <0065> <42> <0041> endbfchar")},
-			})
-			var cara *sfnt.Font
-			if raster {
-				cara, _ = f.caraSfnt()
-			} else {
-				css := l.defs.String()
-				_, resto, ok := strings.Cut(css, "base64,")
-				if !ok {
-					t.Fatal("el SVG no incrustó la fuente")
-				}
-				datos, err := base64.StdEncoding.DecodeString(strings.SplitN(resto, "\"", 2)[0])
-				if err != nil {
-					t.Fatal(err)
-				}
-				if len(datosTablaSfnt(datos, "post")) != 32 || len(datosTablaSfnt(datos, "OS/2")) != 78 {
-					t.Fatal("faltan metadatos del subconjunto para el navegador")
-				}
-				cara, err = sfnt.Parse(datos)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			for _, caso := range []struct {
-				codigo uint32
-				texto  string
-				gid    sfnt.GlyphIndex
-			}{{65, "e", e}, {66, "A", a}} {
-				var gid sfnt.GlyphIndex
-				if raster {
-					var ok bool
-					gid, ok = f.indiceDeGlifo(cara, &buf, f.glifoDe(caso.codigo, false))
-					if !ok {
-						t.Fatal("glifo ausente")
-					}
-				} else {
-					gid, err = cara.GlyphIndex(&buf, primeraRuna(caso.texto))
-					if err != nil {
-						t.Fatal(err)
-					}
-				}
-				if !raster {
-					visual, err := cara.GlyphIndex(&buf, rune(0xE000+caso.codigo))
-					if err != nil || visual != caso.gid {
-						t.Errorf("el código visual %d perdió su contorno: %d", caso.codigo, visual)
-					}
-				}
-				if gid != caso.gid {
-					t.Errorf("%s: código %d dibuja glifo %d, debe dibujar %d", caso.texto, caso.codigo, gid, caso.gid)
-				}
-			}
-			if !raster {
-				e := ejecucion{l: l, tm: identidad, estado: estadoG{tamano: 12, escalaH: 1, ctm: identidad, relleno: "#000000"}}
-				e.emitirTexto(f, []glifo{f.glifoDe(65, false), f.glifoDe(66, false)}, 12)
-				if !strings.Contains(l.sb.String(), "\ue041\ue042") || !strings.Contains(l.sb.String(), `-webkit-user-select:none;user-select:none;pointer-events:none`) || !strings.Contains(l.sb.String(), `fill-opacity="0">eA</text>`) {
-					t.Fatal("SVG no separa contorno visual y texto seleccionable")
-				}
-			}
-		})
+	casos := []struct {
+		codigo uint32
+		texto  string
+		gid    sfnt.GlyphIndex
+	}{{65, "e", e}, {66, "A", a}}
+	simbolica := pdfDict{
+		"Subtype": pdfName("TrueType"), "BaseFont": pdfName("ABCDEF+Subset"),
+		"FontDescriptor": pdfDict{"Flags": int64(4), "FontFile2": &pdfStream{Dict: pdfDict{}, Raw: programa}},
+		"ToUnicode":      &pdfStream{Dict: pdfDict{}, Raw: []byte("2 beginbfchar <41> <0065> <42> <0041> endbfchar")},
 	}
+	t.Run("png", func(t *testing.T) {
+		l := &lienzo{d: &PDFDoc{}, fuentes: map[string]*fuentePDF{}, r: &rasterizador{}, soloRaster: true}
+		f := l.construir(simbolica)
+		cara, _ := f.caraSfnt()
+		for _, caso := range casos {
+			if gid, ok := f.indiceDeGlifo(cara, &buf, f.glifoDe(caso.codigo, false)); !ok || gid != caso.gid {
+				t.Errorf("%s: código %d dibuja glifo %d, debe dibujar %d", caso.texto, caso.codigo, gid, caso.gid)
+			}
+		}
+	})
+	t.Run("svg", func(t *testing.T) {
+		l := &lienzo{d: &PDFDoc{}, fuentes: map[string]*fuentePDF{}, letra: nuevaLetraDeSVG("x")}
+		f := l.construir(simbolica)
+		e := ejecucion{l: l, tm: identidad, estado: estadoG{tamano: 12, escalaH: 1, ctm: identidad, relleno: "#000000"}}
+		e.emitirTexto(f, []glifo{f.glifoDe(65, false), f.glifoDe(66, false)})
+		otf, ok := l.letra.otf()
+		if !ok {
+			t.Fatal("no se arma la letra de la página")
+		}
+		cara, err := sfnt.Parse(otf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, caso := range casos {
+			if !mismaForma(formaDeGlifo(t, cara, primeraRunaSVG+rune(i)), formaDelGID(t, fuente, caso.gid)) {
+				t.Errorf("%s: el código %d no pinta el glifo %d", caso.texto, caso.codigo, caso.gid)
+			}
+		}
+		if !strings.Contains(l.sb.String(), "\ue000\ue001</text>") {
+			t.Fatalf("lo que se ve no va en la letra de la página:\n%s", l.sb.String())
+		}
+	})
 }
 
 // Una Macintosh formato 0 auténtica sí se consulta por carácter Unicode: el
@@ -236,17 +162,14 @@ func TestMetadatosSfntRechazanTablaFueraDelFichero(t *testing.T) {
 	}
 }
 
-func TestSVGCopiaActualTextDeLaLigaduraSinCodigosPrivados(t *testing.T) {
-	l := &lienzo{d: &PDFDoc{}}
+func TestElActualTextNoCambiaElDibujoDeLaLigadura(t *testing.T) {
+	l := &lienzo{d: &PDFDoc{}, letra: nuevaLetraDeSVG("x")}
 	e := ejecucion{l: l, tm: identidad, estado: estadoG{tamano: 12, escalaH: 1, ctm: identidad, relleno: "#000000"}}
-	f := &fuentePDF{cmapVisual: true}
+	f := &fuentePDF{}
 	e.aplicar("BDC", []pdfObj{pdfName("Span"), pdfDict{"ActualText": pdfString("ti")}})
-	e.emitirTexto(f, []glifo{{codigo: 65, texto: "J"}}, 6)
+	e.emitirTexto(f, []glifo{{codigo: 65, texto: "J"}})
 	e.aplicar("EMC", nil)
-	if !strings.Contains(l.sb.String(), `fill-opacity="0">ti</text>`) {
-		t.Fatal("la ligadura no conserva su texto lógico")
-	}
-	if !strings.Contains(l.sb.String(), "\ue041</text>") {
+	if !strings.Contains(l.sb.String(), "\ue000</text>") {
 		t.Fatal("el texto lógico alteró el contorno de la ligadura")
 	}
 	if got := e.textoDeLaMarca("J"); got != "J" {

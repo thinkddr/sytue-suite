@@ -191,6 +191,34 @@ const (
 	EdAltoFila           // rowHeight
 	EdLetraMayor         // fontGrow
 	EdLetraMenor         // fontShrink
+	EdAutocorreccion     // autocorrect
+	EdMarcador           // bookmark
+	EdTablaTexto         // tableText
+	EdAccesibilidad      // accessibility
+	EdConcentracion      // focusMode
+	EdPegar              // paste
+	EdPegadoEspecial     // pasteSpecial
+	EdEstilosCelda       // cellStyles
+	EdOrdenVarias        // sortMulti
+	EdSerie              // series
+	EdEstadisticas       // colStats
+	EdMostrarFormulas    // showFormulas
+	EdCruz               // crosshair
+	EdCuadricula         // gridlines
+	EdEncabezados        // headings
+	EdPrecedentes        // tracePrecedents
+	EdDependientes       // traceDependents
+	EdQuitarRastreo      // traceClear
+	EdRejillaDiapos      // slidesGrid
+	EdBorrarFila         // rowDelete
+	EdBorrarColumna      // colDelete
+	EdVoltearH           // flipH
+	EdVoltearV           // flipV
+	EdIgualar            // sameSize
+	EdObjeto             // objectStyle
+	EdCronometro         // timer
+	EdPresentarInicio    // presentStart
+	EdCambiarImagen      // replaceImage
 	// numEd va SIEMPRE el último y no es un icono: es cuántos hay.
 	numEd
 )
@@ -205,6 +233,24 @@ var catalogoEd = [...]entrada{
 	EdMayusculas:      {"changeCase", "M3.5 18 8 6l4.5 12 M5 14h6 M20 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z M20 13v5"},
 	EdLetraMayor:      {"fontGrow", "M3.5 18 8 6l4.5 12 M5 14h6 M15.5 11.5l3-3.5 3 3.5"},
 	EdLetraMenor:      {"fontShrink", "M3.5 18 8 6l4.5 12 M5 14h6 M15.5 8l3 3.5 3-3.5"},
+	EdAutocorreccion:  {"autocorrect", "M3.5 16 7.5 5.5l4 10.5 M4.9 12.5h5.2 M12.5 17l2.7 2.7 5.3-6.2"},
+	EdMarcador:        {"bookmark", "M7 4.5h10a1 1 0 0 1 1 1V20l-6-4.2L6 20V5.5a1 1 0 0 1 1-1Z"},
+	EdTablaTexto:      {"tableText", "M4 4.5h16a1 1 0 0 1 1 1v6H3v-6a1 1 0 0 1 1-1Z M3 8h18 M12 4.5v7 M4 15.5h16 M4 19.5h10"},
+	EdAccesibilidad:   {"accessibility", "M12 3a1.8 1.8 0 1 1 0 3.6A1.8 1.8 0 0 1 12 3Z M4.5 9.5c5 1.3 10 1.3 15 0 M12 10.5v4 M8 20.5l4-6 4 6"},
+	EdConcentracion:   {"focusMode", "M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8 M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8 M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16 M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16 M7.5 12h9"},
+	EdPegar:           {"paste", "M8 5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 20h4 M8 3.5h6v3H8Z M14 5h2a1.5 1.5 0 0 1 1.5 1.5V9 M11.5 11h8v9.5h-8Z"},
+	EdPegadoEspecial:  {"pasteSpecial", "M8 5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 20h4 M8 3.5h6v3H8Z M14 5h2a1.5 1.5 0 0 1 1.5 1.5V9 M15.5 12v8 M12 14l7 4 M19 14l-7 4"},
+	EdEstilosCelda:    {"cellStyles", "M4 5h16v4H4Z M4 10.5h16v4H4Z M4 16h16v4H4Z M7 5v4"},
+	EdOrdenVarias:     {"sortMulti", "M4 5h7 M4 9h4 M4 15h7 M4 19h4 M17.5 5v14 M14.5 16l3 3 3-3"},
+	EdSerie:           {"series", "M4 19h4v-4h4v-4h4V7h4 M4 9l4-4 M5 5h3v3"},
+	EdEstadisticas:    {"colStats", "M4 4h16v16H4Z M7.5 8.5h9 M7.5 12h5 M7.5 15.5h7"},
+	EdMostrarFormulas: {"showFormulas", "M13 5.5c-2-1-3.5 0-3.8 2L7.5 18c-.3 1.6-1.5 2-3 1.5 M6.5 10.5h6 M15.5 12h5 M15.5 15.5h5"},
+	EdCruz:            {"crosshair", "M4 4h16v16H4Z M9.5 4v16 M14.5 4v16 M4 9.5h16 M4 14.5h16"},
+	EdCuadricula:      {"gridlines", "M4 4h16v16H4Z M12 4v16 M4 12h16"},
+	EdEncabezados:     {"headings", "M4 4h16v16H4Z M4 8.5h16 M8.5 4v16"},
+	EdPrecedentes:     {"tracePrecedents", "M3.5 4h6v5h-6Z M3.5 15h6v5h-6Z M10.5 7l5 4 M10.5 17l5-4 M15.5 9.5h5v5h-5Z"},
+	EdDependientes:    {"traceDependents", "M3.5 9.5h5v5h-5Z M9.5 11l5-4 M9.5 13l5 4 M14.5 4h6v5h-6Z M14.5 15h6v5h-6Z"},
+	EdQuitarRastreo:   {"traceClear", "M3.5 7h9v10h-9Z M15.5 9l5 6 M20.5 9l-5 6"},
 	EdLapiz:           {"pencil", "M4.5 19.5 4 20l.5-4L15 5.5a1.8 1.8 0 0 1 2.6 0l.9.9a1.8 1.8 0 0 1 0 2.6L8 19.5Z M13.5 7l3.5 3.5"},
 	EdNombreDefinido:  {"definedName", "M3.5 12 8.5 6.5h12v11h-12Z M7.5 12h.01 M11.5 12h5.5"},
 	EdOpenInApp:       {"openInApp", "M4 4.5h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1Z M9 20h6 M12 16v4"},
@@ -350,6 +396,16 @@ var catalogoEd = [...]entrada{
 	EdAnchoCol:        {"colWidth", "M4 4v16 M20 4v16 M7 12h10 M9.5 9.5 7 12l2.5 2.5 M14.5 9.5 17 12l-2.5 2.5"},
 	EdAltoFila:        {"rowHeight", "M4 4h16 M4 20h16 M12 7v10 M9.5 9.5 12 7l2.5 2.5 M9.5 14.5 12 17l2.5-2.5"},
 	EdRefCruzada:      {"xref", "M8.5 5.5H6a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 6 18.5h2.5 M15.5 5.5H18a1.5 1.5 0 0 1 1.5 1.5v10a1.5 1.5 0 0 1-1.5 1.5h-2.5 M8.5 12h6 M12 9.5l3 2.5-3 2.5"},
+	EdRejillaDiapos:   {"slidesGrid", "M4 5.5h7v5H4Z M13 5.5h7v5h-7Z M4 13.5h7v5H4Z M13 13.5h7v5h-7Z"},
+	EdBorrarFila:      {"rowDelete", "M4 9.5h16v5H4Z M9.5 18.5l5 3 M14.5 18.5l-5 3 M4 5h16"},
+	EdBorrarColumna:   {"colDelete", "M9.5 4h5v16h-5Z M18.5 9.5l3 5 M21.5 9.5l-3 5 M5 4v16"},
+	EdVoltearH:        {"flipH", "M12 3.5v17 M9.5 7v10H3.5Z M14.5 7v10h6Z"},
+	EdVoltearV:        {"flipV", "M3.5 12h17 M7 9.5h10V3.5Z M7 14.5h10v6Z"},
+	EdIgualar:         {"sameSize", "M4 9h6v11H4Z M14 9h6v11h-6Z M4 5.5h6 M14 5.5h6 M4 4v3 M10 4v3 M14 4v3 M20 4v3"},
+	EdObjeto:          {"objectStyle", "M4 4h12v12H4Z M19.5 8v11.5H8"},
+	EdCronometro:      {"timer", "M12 20a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z M12 9.5V13l2.5 1.5 M10 3.5h4 M12 3.5V6"},
+	EdPresentarInicio: {"presentStart", "M4 5h16v10H4Z M12 15v4 M8.5 19h7 M9 7.5v5 M15 7.5 11 10l4 2.5Z"},
+	EdCambiarImagen:   {"replaceImage", "M4 4.5h11v9H4Z M4 11.5l3-3 2.5 2.5 2-2 3.5 3.5 M20 11v6.5h-7 M15.5 15 13 17.5l2.5 2.5 M20 11"},
 }
 
 // Clave es el nombre del icono en `editor/icons.tsx`.

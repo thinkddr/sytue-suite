@@ -137,7 +137,7 @@ func (r *Repository) ensureSharedOutbound(ctx context.Context, _ storage.AtomicC
 	if err := r.cfg.AuthorizeSubmission(ctx); err != nil {
 		return err
 	}
-	current, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -256,7 +256,7 @@ func (r *Repository) registerSharedOutbound(ctx context.Context, current storage
 		return err
 	}
 	// Reload after publishing: another device may already have proposed a change.
-	current, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err = r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -335,7 +335,7 @@ func (r *Repository) stageSharedOutbound(ctx context.Context, work *outboundInte
 	if work.Source != nil {
 		return nil
 	}
-	snapshot, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	snapshot, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -433,7 +433,7 @@ func (r *Repository) proposeOutboundControl(ctx context.Context, s storage.Atomi
 	} else if work.Proposal.Cancel != cancel || !work.Proposal.ReleaseAt.Equal(release) {
 		return ErrConflict
 	}
-	current, err := storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err := r.cargar(ctx)
 	if err != nil {
 		return err
 	}
@@ -442,7 +442,7 @@ func (r *Repository) proposeOutboundControl(ctx context.Context, s storage.Atomi
 	if err := r.writeSharedJob(ctx, current, work); err != nil {
 		return err
 	}
-	current, err = storage.LoadAtomicCatalog(ctx, r.cfg.Crypto, r.cfg.Scope)
+	current, err = r.cargar(ctx)
 	if err != nil {
 		return err
 	}

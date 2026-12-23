@@ -95,6 +95,11 @@ func main() {
 		organization := resources.PrivateStorageScope().Tenant
 		c.AbrirNotas = func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "notes", organization, ruta) }
 		c.AbrirCorreo = func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "mail", organization, ruta) }
+		// La libreta, solo para buscar a quién invitar: la misma API que usa la web.
+		c.Contactos = api.NewContacts(s.URL("contacts"), resources.HTTP(), nil)
+		// La vista, los calendarios ocultos, los ajustes, los conjuntos y las plantillas se
+		// recuerdan en este equipo, por persona.
+		c.Almacen = s.PorPersona()
 		c.Apex = s.Apex()
 		c.AbrirEnlace = func(enlace string) {
 			u, err := url.Parse(enlace)

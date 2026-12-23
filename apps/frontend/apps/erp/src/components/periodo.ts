@@ -16,6 +16,7 @@ export const PERIODOS = [
   'trimestre',
   'anio',
   'anioAnterior',
+  'propio',
 ] as const;
 export type Periodo = (typeof PERIODOS)[number];
 
@@ -26,6 +27,7 @@ export const ROTULO_PERIODO: Record<Periodo, ErpMessageKey> = {
   trimestre: 'ledger.periodQuarter',
   anio: 'ledger.periodYear',
   anioAnterior: 'ledger.periodLastYear',
+  propio: 'ledger.periodCustom',
 };
 
 /** `YYYY-MM-DD` de un día del calendario LOCAL: el mes de quien mira, no el de UTC. */
@@ -60,6 +62,27 @@ export function rangoDePeriodo(
     default:
       return {};
   }
+}
+
+/** Lo elegido en el selector: un período con nombre o, con `propio`, sus dos fechas. */
+export interface Corte {
+  periodo: Periodo;
+  /** `YYYY-MM-DD`, o vacío: por ese lado no se acota. Solo valen con `propio`. */
+  desde: string;
+  hasta: string;
+}
+
+export const SIN_CORTE: Corte = { periodo: 'todo', desde: '', hasta: '' };
+
+/** El rango que se le pide al servicio. */
+export function rangoDeCorte(c: Corte, hoy: Date = new Date()): { desde?: string; hasta?: string } {
+  if (c.periodo !== 'propio') return rangoDePeriodo(c.periodo, hoy);
+  return { ...(c.desde ? { desde: c.desde } : {}), ...(c.hasta ? { hasta: c.hasta } : {}) };
+}
+
+/** Las dos fechas al revés: no hay nada que pedir, y un libro vacío parecería cierto. */
+export function corteAlReves(c: Corte): boolean {
+  return c.periodo === 'propio' && c.desde !== '' && c.hasta !== '' && c.desde > c.hasta;
 }
 
 /**

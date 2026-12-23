@@ -97,6 +97,6 @@ test('la galería, los álbumes, las parecidas y «cerca» escuchan las flechas'
   const fuente = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
   expect(fuente('./PhotosApp.tsx')).toContain('<div onKeyDown={alTeclearEnGaleria}>');
   for (const f of ['./AlbumView.tsx', './Similares.tsx', './Cerca.tsx']) {
-    expect(fuente(f)).toContain('<ul class="filas" onKeyDown={alTeclearEnGaleria}>');
+    expect(fuente(f)).toMatch(/<ul\s+class="filas"[^>]*onKeyDown=\{alTeclearEnGaleria\}/);
   }
 });

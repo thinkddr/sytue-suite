@@ -36,7 +36,7 @@ import {
   useToast,
 } from '@sytue/ui';
 import { EditorIcon } from '../icons';
-import { MASCARA_SCROLL_X, useScrollRestante } from '@sytue/ui';
+import { FlechasTira, mascaraScrollX, useScrollRestante } from '@sytue/ui';
 import { useDesborda, useSaltoF6 } from './banda';
 import { usePopoversFijos } from './popovers';
 import { BandaDesplegada } from './primitives';
@@ -75,9 +75,10 @@ export function Ribbon({
   cuerpos: EditorDeTipo['cuerpos'];
 }): JSX.Element {
   const [activeId, setActiveId] = useState<RibbonTabId>('inicio');
-  // El desvanecido del borde derecho avisa de que la tira sigue: a 360 px se ven
-  // 248 px de los 439 que miden las seis pestañas de un documento.
-  const { ref: listaRef, queda: quedaTira } = useScrollRestante<HTMLDivElement>();
+  // El desvanecido de cada borde que esconde pestañas avisa de que la tira sigue: a 360 px
+  // se ven 248 px de los 439 que miden las seis pestañas de un documento. Con puntero,
+  // además, la flecha de ese lado (`FlechasTira`) la corre: con ratón no hay gesto de lado.
+  const { ref: listaRef, queda: quedaTira, antes: antesTira } = useScrollRestante<HTMLDivElement>();
   const cintaRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const bandaRef = useRef<HTMLDivElement>(null);
@@ -169,55 +170,62 @@ export function Ribbon({
             `overflow-y:auto` que el navegador computa de rebote no recorta nada.
             `data-scroll-x` marca el desplazamiento como intencionado para la
             auditoría de móvil (test/e2e/mobile-audit.mjs). */}
-        {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
-        <div
-          ref={listaRef}
-          role="tablist"
-          data-scroll-x
-          aria-label={ctx.t('ribbon.label')}
-          // min-w-0 flex-1: sin esto la tira mide sus 495px de contenido y empuja
-          // fuera de la pantalla al botón de herramientas de la derecha, que en un
-          // teléfono de 320px es la única forma de abrir la cinta.
-          class={cx(
-            'flex h-full min-w-0 flex-1 items-end gap-1 overflow-x-auto',
-            // La pestaña que asoma cortada bajo el desvanecido ES el aviso de que
-            // hay más: sin él, la tira parece terminar donde termina la pantalla.
-            quedaTira && MASCARA_SCROLL_X,
-          )}
-          onKeyDown={tl.onKeyDown}
-        >
-          {visibles.map((t) => {
-            const selected = t.id === active.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                {...tl.tab(t.id)}
-                id={`ribbon-tab-${t.id}`}
-                aria-controls="ribbon-tabpanel"
-                class={
-                  // shrink-0: dentro de un contenedor que ya desplaza, un tab que
-                  // encoge parte su rótulo en dos líneas en vez de dejarse deslizar.
-                  'relative h-full shrink-0 rounded-t-sm px-3 text-sm whitespace-nowrap transition-colors duration-150 ' +
-                  (selected
-                    ? 'bg-surface text-text font-semibold '
-                    : 'text-text-muted hover:bg-surface/60 hover:text-text ') +
-                  FOCUS_RING
-                }
-              >
-                {ctx.t(t.labelKey)}
-                {selected && (
-                  /* Subrayado 2 px pegado al borde inferior en el acento semántico del producto
-                   * (`--editor-app-accent`: Docus azul, Calcus verde, Diapos ocre). */
-                  <span
-                    aria-hidden="true"
-                    class="absolute inset-x-1 bottom-0 h-0.5 rounded-full"
-                    style={{ background: 'var(--editor-app-accent)' }}
-                  />
-                )}
-              </button>
-            );
-          })}
+        {/* Las flechas van junto a la tira y no dentro: se desplazarían con ella y la
+            máscara las borraría. */}
+        <div class="relative flex h-full min-w-0 flex-1">
+          {/* eslint-disable-next-line jsx-a11y/interactive-supports-focus */}
+          <div
+            ref={listaRef}
+            role="tablist"
+            data-scroll-x
+            aria-label={ctx.t('ribbon.label')}
+            // min-w-0 flex-1: sin esto la tira mide sus 495px de contenido y empuja
+            // fuera de la pantalla al botón de herramientas de la derecha, que en un
+            // teléfono de 320px es la única forma de abrir la cinta.
+            class={cx(
+              // scroll-px-6: la pestaña a la que se llega con el teclado queda fuera del
+              // difuminado (24 px) del lado por el que la tira sigue.
+              'flex h-full min-w-0 flex-1 scroll-px-6 items-end gap-1 overflow-x-auto',
+              // La pestaña que asoma cortada bajo el desvanecido ES el aviso de que
+              // hay más: sin él, la tira parece terminar donde termina la pantalla.
+              mascaraScrollX(antesTira, quedaTira),
+            )}
+            onKeyDown={tl.onKeyDown}
+          >
+            {visibles.map((t) => {
+              const selected = t.id === active.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  {...tl.tab(t.id)}
+                  id={`ribbon-tab-${t.id}`}
+                  aria-controls="ribbon-tabpanel"
+                  class={
+                    // shrink-0: dentro de un contenedor que ya desplaza, un tab que
+                    // encoge parte su rótulo en dos líneas en vez de dejarse deslizar.
+                    'relative h-full shrink-0 rounded-t-sm px-3 text-sm whitespace-nowrap transition-colors duration-150 ' +
+                    (selected
+                      ? 'bg-surface text-text font-semibold '
+                      : 'text-text-muted hover:bg-surface/60 hover:text-text ') +
+                    FOCUS_RING
+                  }
+                >
+                  {ctx.t(t.labelKey)}
+                  {selected && (
+                    /* Subrayado 2 px pegado al borde inferior en el acento semántico del producto
+                     * (`--editor-app-accent`: Docus azul, Calcus verde, Diapos ocre). */
+                    <span
+                      aria-hidden="true"
+                      class="absolute inset-x-1 bottom-0 h-0.5 rounded-full"
+                      style={{ background: 'var(--editor-app-accent)' }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <FlechasTira tira={listaRef} antes={antesTira} queda={quedaTira} fondo="bg-bg-subtle" />
         </div>
       </div>
 

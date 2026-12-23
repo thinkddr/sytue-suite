@@ -130,6 +130,9 @@ type Config struct {
 	PresenceTTL time.Duration
 	// NotifyRetention es la retención de notificaciones leídas antes de purga.
 	NotifyRetention time.Duration
+	// NotifyMailUnreadRetention es cuánto dura un aviso de correo SIN leer: lleva el
+	// remitente y el asunto en claro. 0 lo apaga. Los de las demás apps no caducan.
+	NotifyMailUnreadRetention time.Duration
 
 	// CORSAllowedOrigins es la allowlist de orígenes del navegador que llaman al
 	// Hub cross-origin (la Sytue Shell corre en TODOS los subdominios de la suite).
@@ -245,6 +248,8 @@ func Load() (Config, error) {
 
 		PresenceTTL:     l.GetDurationDefault("PRESENCE_TTL", 45*time.Second),
 		NotifyRetention: l.GetDurationDefault("NOTIFY_RETENTION", 720*time.Hour),
+
+		NotifyMailUnreadRetention: l.GetDurationDefault("NOTIFY_MAIL_UNREAD_RETENTION", 90*24*time.Hour),
 
 		CORSAllowedOrigins:  l.GetCSVDefault("CORS_ALLOWED_ORIGINS", pcfg.FirstPartyCORSOrigins(base.Env)),
 		InternalSecret:      l.HubInternalSecret(base.Env),

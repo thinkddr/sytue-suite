@@ -332,7 +332,9 @@ paths:
         Incluye `password_policy` ({ min_length, require_complexity }), solo lectura: la
         política efectiva que se exigirá al cambiar la contraseña (la más estricta de las
         organizaciones de la persona, con el suelo de 8 ya aplicado). Se omite si no se
-        puede calcular.
+        puede calcular. `recovery_codes_left` es cuántos códigos de recuperación le quedan
+        sin usar (solo el número); se omite sin segundo paso o si no se pudo contar, y un
+        cliente no lo trata entonces como cero.
       security: [{ bearerAuth: [] }]
       responses: { "200": { description: Perfil + membresías + política de contraseña efectiva } }
 
@@ -714,10 +716,42 @@ paths:
                         name: { type: string }
                         mfa_enabled: { type: boolean }
                         status: { type: string, enum: [active, suspended, deleted] }
+                        suspended_here:
+                          type: boolean
+                          description: Suspendida solo en esta organización (la desactivó su directorio SCIM); la cuenta sigue activa fuera.
                         role: { type: string, enum: [owner, admin, member, billing] }
                         created_at: { type: string, format: date-time }
                   nextCursor: { type: string, description: Vacío cuando no hay más páginas }
         "400": { description: cursor o limit inválidos }
+        "403": { description: Rol insuficiente o token sin organización activa }
+
+  /api/v1/admin/invitations:
+    get:
+      tags: [Identity]
+      summary: Invitaciones pendientes de aceptar de la organización activa (users.manage)
+      description: >
+        Solo las vigentes: las caducadas y las ya aceptadas no salen. `mailbox_local`
+        es la parte local del buzón que eligió quien invitó, o vacía; quien reenvía
+        una invitación tiene que mandarla otra vez, porque reinvitar sustituye a la
+        anterior entera.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Invitaciones pendientes, por correo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        email: { type: string, format: email }
+                        role: { type: string, enum: [owner, admin, member, billing] }
+                        mailbox_local: { type: string, description: Vacía si no se eligió buzón }
+                        expires_at: { type: string, format: date-time }
         "403": { description: Rol insuficiente o token sin organización activa }
 
   /api/v1/admin/users/{id}/password:

@@ -18,6 +18,7 @@ import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
 import {
+  loadStorage,
   MAX_UPLOAD_BYTES,
   deleteStorageObject,
   httpErrorInfo,
@@ -53,7 +54,21 @@ function formText(form: FormData, key: string): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
-export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
+/** GET /api/storage?project=<slug>&prefix=a/b/ -> { objects }: lo que hay en esa carpeta. */
+export const GET: APIRoute = async (ctx) => {
+  const session = await bff.getSession(toBffContext(ctx));
+  if (!session) return respuestaSinSesion();
+  const project = ctx.url.searchParams.get('project')?.trim() ?? '';
+  const prefix = ctx.url.searchParams.get('prefix') ?? '';
+  if (!project) return json({ error: 'missing_project' }, 400);
+  if (prefix && (!validKey(prefix) || !prefix.endsWith('/'))) {
+    return json({ error: 'invalid_prefix' }, 400);
+  }
+  const { live, data, error } = await loadStorage(session, ctx.locals.locale, project, prefix);
+  if (error) return json({ error: error.code }, error.status);
+  if (!live) return json({ error: 'control_plane_unavailable' }, 503);
+  return json({ objects: data.objects });
+};
 
 export const POST: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));

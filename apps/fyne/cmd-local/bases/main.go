@@ -119,6 +119,7 @@ func montar(l *local.App, w fyne.Window, t *i18n.Translator, fachada *api.Bases)
 		return ficheros.Guardar(carpeta, nombre, r)
 	}
 	p.Elegir = editor.ElegirDelSistema
+	p.Almacen = l.Personal() // favoritas, orden, última tabla y vista, anchos…
 
 	// Adjuntos e importar un CSV: soltar los ficheros sobre la ventana, como en la
 	// conectada. El texto soltado se pega en la celda sobre la que cae.

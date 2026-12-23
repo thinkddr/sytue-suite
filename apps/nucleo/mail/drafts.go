@@ -203,7 +203,7 @@ func (r *Repository) prepareDraft(ctx context.Context, s storage.AtomicCatalogSn
 	if work.retry {
 		return work, nil
 	}
-	parents, err := versionReferences(s, objectID("message", id))
+	parents, err := r.versionReferences(s, objectID("message", id))
 	if err != nil {
 		clear(work.envelope)
 		return draftWrite{}, err

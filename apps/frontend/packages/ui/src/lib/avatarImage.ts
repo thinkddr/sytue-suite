@@ -48,15 +48,66 @@ export class ImageError extends Error {
 }
 
 /**
- * Carga un File de imagen, lo recorta a un cuadrado de AVATAR_SIDE (cover) y lo
- * exporta como JPEG bajando la calidad hasta caber en MAX_PHOTO_BYTES. Devuelve
- * un data URI listo para subir. Lanza ImageError si el tipo no es raster
- * admitido o no se puede procesar.
+ * Qué parte de la foto queda en el avatar. `x` e `y` son el recorrido que le queda al
+ * cuadrado en cada eje, de 0 (pegado al principio) a 1 (al final); `zoom`, cuánto se
+ * acerca: 1 es el cuadrado más grande que cabe. En recorrido y no en píxeles, lo mismo
+ * vale para un deslizador y para la foto de verdad, sea del tamaño que sea.
  */
-export async function fileToAvatarDataUri(file: File): Promise<string> {
-  if (!ALLOWED.has(file.type)) {
-    throw new ImageError('format');
-  }
+export interface Encuadre {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+/** El de siempre: centrado y sin acercar. */
+export const ENCUADRE_CENTRADO: Encuadre = { x: 0.5, y: 0.5, zoom: 1 };
+
+/** Hasta dónde se puede acercar: más allá el avatar de 256 px sale borroso. */
+export const ZOOM_MAXIMO = 4;
+
+const entre = (n: number, min: number, max: number): number => Math.min(Math.max(n, min), max);
+
+/** El cuadrado de la foto original que corresponde a un encuadre, siempre dentro de ella. */
+export function recorteDe(
+  ancho: number,
+  alto: number,
+  { x, y, zoom }: Encuadre = ENCUADRE_CENTRADO,
+): { sx: number; sy: number; lado: number } {
+  const lado = Math.min(ancho, alto) / entre(zoom, 1, ZOOM_MAXIMO);
+  return { sx: (ancho - lado) * entre(x, 0, 1), sy: (alto - lado) * entre(y, 0, 1), lado };
+}
+
+/**
+ * El encuadre cuyo cuadrado empieza en (`sx`, `sy`) con ese acercamiento, sin salirse de
+ * la foto. Es el inverso de `recorteDe`: lo usan el arrastre y el acercamiento, que mueven
+ * el cuadrado en píxeles de la foto. En un eje sin recorrido se queda centrado.
+ */
+export function encuadreEn(
+  ancho: number,
+  alto: number,
+  zoom: number,
+  sx: number,
+  sy: number,
+): Encuadre {
+  const { lado } = recorteDe(ancho, alto, { x: 0, y: 0, zoom });
+  const eje = (inicio: number, recorrido: number): number =>
+    recorrido > 0 ? entre(inicio / recorrido, 0, 1) : 0.5;
+  return { x: eje(sx, ancho - lado), y: eje(sy, alto - lado), zoom: entre(zoom, 1, ZOOM_MAXIMO) };
+}
+
+/** Si el fichero es de un tipo que se admite; si no, lanza `ImageError('format')`. */
+export function comprobarFoto(file: File): void {
+  if (!ALLOWED.has(file.type)) throw new ImageError('format');
+}
+
+/**
+ * Carga un File de imagen, lo recorta a un cuadrado de AVATAR_SIDE (cover, o el
+ * `encuadre` que se haya elegido) y lo exporta como JPEG bajando la calidad hasta caber
+ * en MAX_PHOTO_BYTES. Devuelve un data URI listo para subir. Lanza ImageError si el tipo
+ * no es raster admitido o no se puede procesar.
+ */
+export async function fileToAvatarDataUri(file: File, encuadre?: Encuadre): Promise<string> {
+  comprobarFoto(file);
   const bitmap = await loadBitmap(file);
   try {
     const canvas = document.createElement('canvas');
@@ -65,11 +116,9 @@ export async function fileToAvatarDataUri(file: File): Promise<string> {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new ImageError('process');
 
-    // Recorte «cover»: la dimensión menor llena el cuadrado, centrado.
-    const side = Math.min(bitmap.width, bitmap.height);
-    const sx = (bitmap.width - side) / 2;
-    const sy = (bitmap.height - side) / 2;
-    ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, AVATAR_SIDE, AVATAR_SIDE);
+    // Recorte «cover»: la dimensión menor llena el cuadrado, centrado si no se eligió.
+    const { sx, sy, lado } = recorteDe(bitmap.width, bitmap.height, encuadre);
+    ctx.drawImage(bitmap, sx, sy, lado, lado, 0, 0, AVATAR_SIDE, AVATAR_SIDE);
 
     // JPEG con calidad decreciente hasta caber; el avatar no necesita alfa.
     for (const quality of [0.85, 0.7, 0.55, 0.4]) {

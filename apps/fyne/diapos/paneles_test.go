@@ -56,10 +56,11 @@ func TestLosDatosDelGraficoSeEditan(t *testing.T) {
 	e, _, _ := montar(t, conGraficoYDiagrama)
 	e.SeleccionarSolo("g")
 	e.alternarAbajo(abajoGrafico)
-	celdas := buscar[*ui.Entrada](e.panel)
-	if len(celdas) != 6 {
-		t.Fatalf("el panel del gráfico enseña %d celdas y son 6", len(celdas))
+	campos := buscar[*ui.Entrada](e.panel)
+	if len(campos) != 7 {
+		t.Fatalf("el panel del gráfico enseña %d campos y son el título y 6 celdas", len(campos))
 	}
+	celdas := campos[1:]
 	panel := e.panel
 	test.Type(celdas[5], "9") // Feb, Serie 1
 	if got := e.m.caja(0, "g").Grafico.Rejilla[2][1]; got != celdas[5].Texto() || len(got) != 3 {

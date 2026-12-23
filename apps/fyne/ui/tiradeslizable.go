@@ -42,9 +42,24 @@ type TiraDeslizable struct {
 	AlDesplazarV func(*fyne.ScrollEvent)
 	// Difuminar es el token del fondo sobre el que va la tira. Con él, el lado por el
 	// que queda contenido escondido se funde en ese fondo (`AnchoDifuminado`): sin
-	// barra, un botón cortado a tijera parecía roto y no uno que sigue más allá. Vacío,
-	// sin difuminado.
+	// barra, un botón cortado a tijera parecía roto y no uno que sigue más allá. Con
+	// puntero, ese lado lleva además la flecha que la corre (flechastira.go). Vacío, sin
+	// difuminado ni flechas.
 	Difuminar string
+	// Elegido es lo que la tira trae a la vista la primera vez que tiene ancho: la
+	// pestaña de la sección en que se está, el año o el filtro elegidos. Las pantallas
+	// se rehacen con una tira NUEVA, que empieza en el principio, y lo elegido al final
+	// de la fila se quedaba detrás del difuminado justo después de elegirlo. Lo centra si
+	// no se ve entero, como `Tabs` en la web (`revelarEnTira` de lib/scrollX.ts), y solo
+	// esa vez: lo que la persona corra después es suyo.
+	Elegido fyne.CanvasObject
+	// Relleno es el `px`/`py` de la caja que se desplaza, por DENTRO de lo que recorta.
+	// En la web el `overflow-x-auto` va en la propia barra, y el navegador recorta en la
+	// caja de relleno: el aro de foco de un control (3 por fuera) cabe en ese relleno.
+	// Una tira metida dentro del relleno, del alto justo de los controles, se comía el
+	// aro por arriba, por abajo y por los lados. Con Relleno la tira ocupa la barra
+	// entera y aparta a los hijos como el `padding` de la web; vacío, nada cambia.
+	Relleno fyne.Size
 
 	desX float32
 }
@@ -114,7 +129,10 @@ func medidaPropiaEnTira(o fyne.CanvasObject) fyne.Size {
 	return m
 }
 
-func (t *TiraDeslizable) alto() float32 {
+// alto es lo que mide la tira con su Relleno; altoFila, lo de los hijos.
+func (t *TiraDeslizable) alto() float32 { return t.altoFila() + 2*t.Relleno.Height }
+
+func (t *TiraDeslizable) altoFila() float32 {
 	if !t.AnchoPropio {
 		return SueloTactil(t.Lado)
 	}
@@ -127,9 +145,10 @@ func (t *TiraDeslizable) alto() float32 {
 	return alto
 }
 
-// AnchoContenido es lo que miden los botones visibles puestos en fila.
+// AnchoContenido es lo que miden los botones visibles puestos en fila, con el
+// Relleno de los dos lados (el `scrollWidth` de la web).
 func (t *TiraDeslizable) AnchoContenido() float32 {
-	var x float32
+	x := 2 * t.Relleno.Width
 	var anterior fyne.CanvasObject
 	for _, o := range t.Objetos {
 		if o.Visible() {
@@ -177,31 +196,41 @@ func (t *TiraDeslizable) Dragged(e *fyne.DragEvent) {
 func (t *TiraDeslizable) DragEnd() {}
 
 // Mostrar desplaza lo justo para que o se vea entero, que es lo que hace el navegador
-// al enfocar un botón recortado.
+// al enfocar un botón recortado. Con Relleno trae también el de su lado, que es donde
+// cae su aro de foco.
 func (t *TiraDeslizable) Mostrar(o fyne.CanvasObject) {
 	if !t.Visible() {
 		return
 	}
-	x := float32(0)
+	x, w, ok := t.posicion(o)
+	x, w = x-t.Relleno.Width, w+2*t.Relleno.Width
+	switch {
+	case !ok:
+	case x < t.desX:
+		t.mover(x)
+	case x+w > t.desX+t.Size().Width:
+		t.mover(x + w - t.Size().Width)
+	}
+}
+
+// posicion es dónde empieza o en la fila sin desplazar y cuánto mide; ok es falso si no
+// es uno de los hijos visibles.
+func (t *TiraDeslizable) posicion(o fyne.CanvasObject) (x, w float32, ok bool) {
+	x = t.Relleno.Width
 	var anterior fyne.CanvasObject
 	for _, h := range t.Objetos {
 		if !h.Visible() {
 			continue
 		}
 		x += t.hueco(anterior, h)
-		w := t.ancho(h)
+		w = t.ancho(h)
 		if h == o {
-			switch {
-			case x < t.desX:
-				t.mover(x)
-			case x+w > t.desX+t.Size().Width:
-				t.mover(x + w - t.Size().Width)
-			}
-			return
+			return x, w, true
 		}
 		x += w
 		anterior = h
 	}
+	return 0, 0, false
 }
 
 // MinSize no declara ancho: la tira se lleva el que le den (`max-w-full`).
@@ -219,28 +248,35 @@ func (t *TiraDeslizable) CreateRenderer() fyne.WidgetRenderer {
 			canvas.NewHorizontalGradient(color.NRGBA{}, color.NRGBA{}),
 			canvas.NewHorizontalGradient(color.NRGBA{}, color.NRGBA{}),
 		}
+		// Y, con puntero, la flecha de cada lado (ver flechastira.go).
+		r.flechas = [2]*flechaTira{
+			nuevaFlechaTira(false, t.Difuminar, func() { t.mover(t.desX - pasoTira(t.Size().Width)) }),
+			nuevaFlechaTira(true, t.Difuminar, func() { t.mover(t.desX + pasoTira(t.Size().Width)) }),
+		}
 	}
 	return r
 }
 
 type tiraDeslizableRenderer struct {
 	t *TiraDeslizable
-	// fundidos son los difuminados de la izquierda y de la derecha (ver Difuminar).
+	// fundidos son los difuminados de la izquierda y de la derecha (ver Difuminar), y
+	// flechas, las que la corren con puntero por esos mismos lados.
 	fundidos [2]*canvas.LinearGradient
+	flechas  [2]*flechaTira
 	objetos  []fyne.CanvasObject
 }
 
 func (r *tiraDeslizableRenderer) MinSize() fyne.Size { return r.t.MinSize() }
 
-// Objects son los hijos y, encima, los dos difuminados.
+// Objects son los hijos y, encima, los dos difuminados y las dos flechas.
 func (r *tiraDeslizableRenderer) Objects() []fyne.CanvasObject {
 	if r.fundidos[0] == nil {
 		return r.t.Objetos
 	}
-	if len(r.objetos) != len(r.t.Objetos)+2 {
-		r.objetos = make([]fyne.CanvasObject, 0, len(r.t.Objetos)+2)
+	if len(r.objetos) != len(r.t.Objetos)+4 {
+		r.objetos = make([]fyne.CanvasObject, 0, len(r.t.Objetos)+4)
 	}
-	r.objetos = append(append(r.objetos[:0], r.t.Objetos...), r.fundidos[0], r.fundidos[1])
+	r.objetos = append(append(r.objetos[:0], r.t.Objetos...), r.fundidos[0], r.fundidos[1], r.flechas[0], r.flechas[1])
 	return r.objetos
 }
 
@@ -260,22 +296,48 @@ func (r *tiraDeslizableRenderer) difuminar(tam fyne.Size) {
 	izq, der := r.fundidos[0], r.fundidos[1]
 	izq.StartColor, izq.EndColor = fondo, nada
 	der.StartColor, der.EndColor = nada, fondo
+	// El de la derecha se alarga si la tira acaba en el canto de un botón (ver
+	// anchoFundidoFin), para que ese botón se lea cortado y no entero.
+	piezas := make([][2]float32, 0, len(t.Objetos))
+	for _, o := range t.Objetos {
+		if o.Visible() {
+			piezas = append(piezas, [2]float32{o.Position().X, o.Position().X + o.Size().Width})
+		}
+	}
+	anchoDer := min(anchoFundidoFin(piezas, tam.Width), tam.Width/2)
 	izq.Move(fyne.NewPos(0, 0))
 	izq.Resize(fyne.NewSize(ancho, tam.Height))
-	der.Move(fyne.NewPos(tam.Width-ancho, 0))
-	der.Resize(fyne.NewSize(ancho, tam.Height))
+	der.Move(fyne.NewPos(tam.Width-anchoDer, 0))
+	der.Resize(fyne.NewSize(anchoDer, tam.Height))
 	izq.Hidden = t.desX <= 0.5
 	der.Hidden = sobra-t.desX <= 0.5
 	izq.Refresh()
 	der.Refresh()
+	lado := min(AnchoDifuminado, tam.Height)
+	y := (tam.Height - lado) / 2
+	fi, fd := r.flechas[0], r.flechas[1]
+	fi.Move(fyne.NewPos(0, y))
+	fi.Resize(fyne.NewSquareSize(lado))
+	fd.Move(fyne.NewPos(max(tam.Width-lado, 0), y))
+	fd.Resize(fyne.NewSquareSize(lado))
+	verSi(fi, !izq.Hidden && conFlechas())
+	verSi(fd, !der.Hidden && conFlechas())
+	fi.Refresh()
+	fd.Refresh()
 }
 
 func (r *tiraDeslizableRenderer) Layout(tam fyne.Size) {
 	t := r.t
+	if t.Elegido != nil && tam.Width > 0 {
+		if x, w, ok := t.posicion(t.Elegido); ok && (x < t.desX || x+w > t.desX+tam.Width) {
+			t.desX = max(x-(tam.Width-w)/2, 0)
+		}
+		t.Elegido = nil
+	}
 	// Si la tira ha crecido o le han quitado botones, lo desplazado puede sobrar.
 	t.desX = min(t.desX, max(t.AnchoContenido()-tam.Width, 0))
-	x := -t.desX
-	alto := t.alto()
+	x := t.Relleno.Width - t.desX
+	alto := t.altoFila()
 	var anterior fyne.CanvasObject
 	for _, o := range t.Objetos {
 		if !o.Visible() {

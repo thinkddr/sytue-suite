@@ -5,6 +5,7 @@ package calendario
 
 import (
 	"image/color"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -91,6 +92,10 @@ type AccionesVistaRapida struct {
 	Notas      func(listo func([]api.Note, error))
 	AbrirNotas func(ruta string)
 	Crecer     func()
+	// DuplicarEn copia el evento a otro día y Color le pone otro («»: el del calendario),
+	// sin pasar por el formulario (accionesplegadas.go). Nil: sin el botón.
+	DuplicarEn func(dia time.Time)
+	Color      func(hex string)
 }
 
 // nuevaVistaRapida arma el panel de una ocurrencia. `respuesta` es `miRespuesta`: con
@@ -171,6 +176,10 @@ func (p *Pantalla) nuevaVistaRapida(o Ocurrencia, respuesta string, a AccionesVi
 		hijos = append(hijos, seccionRapida(util, botones, false))
 	}
 
+	if b := p.accionesPlegadas(o, util, ui.TallaSM, a.DuplicarEn, a.Color, a.Crecer); b != nil {
+		hijos = append(hijos, b)
+	}
+
 	// ponytail: el `aria-label` del diálogo («Detalles de …», `popover.details`) no se
 	// anuncia: la capa del emergente no es un objeto accesible con nombre.
 	return container.New(&anchoFijo{Ancho: util}, container.New(ui.Columna{}, hijos...))
@@ -222,7 +231,7 @@ func (p *Pantalla) detalleVistaRapida(o Ocurrencia, util float32, unirse func())
 		detalle = append(detalle, textoXS(p.t("popover.showsAsFree", nil), "text-muted", util-SangriaDetalle, 1))
 	}
 	if o.Event.Location != "" {
-		detalle = append(detalle, textoXS(o.Event.Location, "text-muted", util-SangriaDetalle, 1))
+		detalle = append(detalle, p.textoXSEnlazado(o.Event.Location, "text-muted", util-SangriaDetalle, 1))
 	}
 	if cal := p.nombreCalendarioDe(o); cal != "" {
 		detalle = append(detalle, lineaConGlifo(iconos.Calendario, 12, textoXS(cal, "text-muted", util-SangriaDetalle, 1), true))
@@ -232,7 +241,7 @@ func (p *Pantalla) detalleVistaRapida(o Ocurrencia, util float32, unirse func())
 	}
 	if o.Event.Description != "" {
 		// `sytue-meta line-clamp-3 break-words`.
-		detalle = append(detalle, textoXS(o.Event.Description, "text-subtle", util-SangriaDetalle, 3))
+		detalle = append(detalle, p.textoXSEnlazado(o.Event.Description, "text-subtle", util-SangriaDetalle, 3))
 	}
 	return detalle
 }

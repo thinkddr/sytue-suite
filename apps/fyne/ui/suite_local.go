@@ -8,6 +8,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"time"
 
 	"fyne.io/fyne/v2"
 
@@ -42,6 +43,7 @@ type estadoSesion struct {
 	ColorOrg, Idioma                      string
 	Presencia                             api.EstadoPresencia
 	Mensaje                               string
+	MensajeCaduca                         time.Time
 }
 
 // Dentro nunca: no hay sesión.
@@ -79,7 +81,9 @@ func (*suiteSesion) Entrar(context.Context) error                               
 
 func (*suiteSesion) Poner(func(*ajustes.Ajustes)) error { return errSinSesion }
 
-func (*suiteSesion) PonerPresencia(context.Context, api.EstadoPresencia, string) error {
+func (*suiteSesion) PonerPresencia(context.Context, api.EstadoPresencia) error { return errSinSesion }
+
+func (*suiteSesion) PonerEstado(context.Context, api.EstadoPresencia, string, time.Time) error {
 	return errSinSesion
 }
 

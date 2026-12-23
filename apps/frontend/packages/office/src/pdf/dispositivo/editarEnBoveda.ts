@@ -41,12 +41,14 @@ export async function guardarPdfEnBoveda(options: {
   datos: Uint8Array<ArrayBuffer>;
   /** Con él, un fichero nuevo «nombre (sufijo).pdf»; sin él, una versión nueva. */
   sufijo?: string | undefined;
+  /** El de uno del equipo, que se deja en la carpeta de `id`. */
+  nombre?: string | undefined;
   signal?: AbortSignal | undefined;
 }): Promise<GuardadoEnBoveda> {
   const { repositorio, id, signal } = options;
   const fila = await repositorio.file(id, signal);
   const carpeta = texto(fila, 'folder_id');
-  const nombreActual = texto(fila, 'name');
+  const nombreActual = options.nombre ?? texto(fila, 'name');
   if (!carpeta || !nombreActual) throw new ErrorPdf('ilegible', 'sin carpeta');
   let nombre = nombreActual;
   if (options.sufijo) {

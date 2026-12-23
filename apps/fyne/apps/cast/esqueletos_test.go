@@ -19,6 +19,18 @@ import (
 // cifras salen de volcar sus rectángulos con un esqueleto por bloque).
 //
 // VISTO EN ROJO con los esqueletos sueltos de antes: 16, 4, 2 y 4.
+//
+// «directos» y «drive» cambiaron el 2026-12-13, cuando sus tarjetas pasaron a ser el
+// Card de la casa (TestLosRecuadrosSonElCard), y se cuentan a mano desde las clases:
+//
+//	directos  `p-5` desde el borde: x = 1 + 20 = 21, ancho 1200 − 2·21 = 1158; el
+//	          primero bajo el título (`text-base`, 22) a `gap-3`: y = 21 + 22 + 12 = 55;
+//	          el segundo a `gap-2` (su `<div class="flex flex-col gap-2">`):
+//	          55 + 40 + 8 = 103. Chromium: (21,55) y (21,103), 562 de 604.
+//	          Eran (20,56) y (20,108), 1160: sin el borde, con el título de 16/24 y a 12.
+//	drive     `p-4`: x = 1 + 16 = 17; el segundo bajo la barra de 1,25rem a `gap-4`:
+//	          y = 17 + 20 + 16 = 53; la columna de 1200 − 320 − 24 = 856 menos 2·17 = 822.
+//	          Chromium: (17,53), 570 de 604. Era (20,56), 816: un `p-5` sin el borde.
 func TestLasCargasDeCastLatenAUna(t *testing.T) {
 	type bloque struct {
 		i        int
@@ -41,11 +53,11 @@ func TestLasCargasDeCastLatenAUna(t *testing.T) {
 			{3, fyne.NewSize(0, 148.90625), fyne.NewSize(600, 20)},
 		}},
 		{"directos", 1200, func(v Vista) fyne.CanvasObject { return tarjetaDirectos(v, Emitir{}) }, 2, []bloque{
-			{0, fyne.NewSize(20, 56), fyne.NewSize(1160, 40)},
-			{1, fyne.NewSize(20, 108), fyne.NewSize(1160, 40)},
+			{0, fyne.NewSize(21, 55), fyne.NewSize(1158, 40)},
+			{1, fyne.NewSize(21, 103), fyne.NewSize(1158, 40)},
 		}},
 		{"drive", 1200, esqueletoDrive, 4, []bloque{
-			{1, fyne.NewSize(20, 56), fyne.NewSize(816, 36)},
+			{1, fyne.NewSize(17, 53), fyne.NewSize(822, 36)},
 			{3, fyne.NewSize(880, 0), fyne.NewSize(320, 256)},
 		}},
 	} {
@@ -73,7 +85,7 @@ func TestLasCargasDeCastLatenAUna(t *testing.T) {
 			for _, m := range c.mira {
 				b := grupos[0].Bloques()[m.i]
 				if pos, tam := d.AbsolutePositionForObject(b), b.Size(); pos != fyne.NewPos(m.pos.Width, m.pos.Height) || tam != m.tam {
-					t.Errorf("el bloque %d cae en %v y mide %v; antes, %v y %v", m.i, pos, tam, m.pos, m.tam)
+					t.Errorf("el bloque %d cae en %v y mide %v; tocaban %v y %v", m.i, pos, tam, m.pos, m.tam)
 				}
 			}
 		})

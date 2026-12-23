@@ -6,6 +6,9 @@
 import {
   IDIOMAS_VISITANTE,
   type Estilo,
+  type EstiloTexto,
+  type ElementoMenu,
+  type Enlace,
   type Id,
   type Idioma,
   type Layout,
@@ -20,9 +23,25 @@ import {
   type Tema,
   type Textos,
   type TextosRicos,
+  SLUGS_RESERVADOS,
   nuevoId,
 } from '@sytue/pages-render';
+import { plegar } from '@sytue/i18n';
 import type { PuntoDeCorte, ReferenciaNodo } from './tipos.js';
+import { reescribir } from './tramos.js';
+
+/**
+ * Mezcla un parche quitando lo que viene como `undefined`. En el IR un campo opcional está o no está
+ * (`noindex` solo puede ser `true`): dejarlo escrito sin valor lo invalida, y mezclarlo sin más hacía
+ * que «no indexar», el fondo o el radio se pudieran poner pero no quitar.
+ */
+function conParche<T extends object>(objeto: T, parche: { [K in keyof T]?: T[K] | undefined }): T {
+  const salida: T = { ...objeto, ...parche };
+  for (const clave of Object.keys(parche) as (keyof T)[]) {
+    if (parche[clave] === undefined) delete salida[clave];
+  }
+  return salida;
+}
 
 type Contenedor = Seccion | (Nodo & { children: Nodo[] });
 
@@ -198,25 +217,56 @@ export function moverNodo(ir: Sitio, nodeId: Id, nuevoPadreId: Id, nuevoIndice: 
 }
 
 /**
- * Clona recursivamente un nodo asignando nuevos IDs a todo el subárbol.
+ * Copia de un nodo con identificadores nuevos en todo lo que lleva uno: el subárbol, el formulario
+ * y sus campos, y los elementos de un menú. Comparten un solo espacio de nombres en el documento,
+ * así que uno repetido impediría guardar.
  */
 export function clonarNodoConNuevosIds(nodo: Nodo | Seccion): Nodo | Seccion {
-  const nid = nuevoId();
-  if (nodo.type === 'section') {
-    return {
-      ...nodo,
-      id: nid,
-      children: nodo.children.map((h) => clonarNodoConNuevosIds(h) as Nodo),
-    };
+  const id = nuevoId();
+  switch (nodo.type) {
+    case 'section':
+    case 'frame':
+      return {
+        ...nodo,
+        id,
+        children: nodo.children.map((h) => clonarNodoConNuevosIds(h) as Nodo),
+      };
+    case 'form':
+      return {
+        ...nodo,
+        id,
+        form: nuevoId(),
+        fields: nodo.fields.map((c) => ({ ...c, id: nuevoId() })),
+      };
+    case 'menu':
+      return { ...nodo, id, items: clonarElementos(nodo.items) };
+    default:
+      return { ...nodo, id };
   }
-  if (nodo.type === 'frame') {
-    return {
-      ...nodo,
-      id: nid,
-      children: nodo.children.map((h) => clonarNodoConNuevosIds(h) as Nodo),
-    };
-  }
-  return { ...nodo, id: nid };
+}
+
+function clonarElementos(items: ElementoMenu[]): ElementoMenu[] {
+  return items.map((it) => ({
+    ...it,
+    id: nuevoId(),
+    ...(it.children ? { children: clonarElementos(it.children) } : {}),
+  }));
+}
+
+/**
+ * El nombre de enlace de una sección es único en su página: una copia lo lleva numerado, o el
+ * borrador dejaría de guardarse.
+ */
+export function conAnclaLibre(ir: Sitio, paginaId: Id, seccion: Seccion): Seccion {
+  if (seccion.anchor === undefined) return seccion;
+  const usadas = new Set(
+    [ir.header, ir.footer, ...(ir.pages.find((p) => p.id === paginaId)?.sections ?? [])].flatMap(
+      (s) => s?.anchor ?? [],
+    ),
+  );
+  let anchor = seccion.anchor;
+  for (let n = 2; usadas.has(anchor); n++) anchor = `${seccion.anchor.slice(0, 36)}-${n}`;
+  return { ...seccion, anchor };
 }
 
 /**
@@ -236,10 +286,11 @@ export function duplicarNodo(ir: Sitio, nodeId: Id): { ir: Sitio; nuevoId: Id } 
   // Si es una sección de una página
   if (ref.pagina) {
     const pagId = ref.pagina.id;
+    const copia = conAnclaLibre(ir, pagId, clon as Seccion);
     const nuevasPaginas = ir.pages.map((p) => {
       if (p.id !== pagId) return p;
       const secs = [...p.sections];
-      secs.splice(ref.index + 1, 0, clon as Seccion);
+      secs.splice(ref.index + 1, 0, copia);
       return { ...p, sections: secs };
     });
     return { ir: { ...ir, pages: nuevasPaginas }, nuevoId: clon.id };
@@ -383,6 +434,25 @@ export function redimensionarNodo(
 // Operaciones de páginas
 // -----------------------------------------------------------------------------
 
+/**
+ * La dirección de una página nueva en TODOS los idiomas del sitio y sin repetir ninguna: con una que
+ * falte o esté repetida, el borrador entero deja de guardarse.
+ */
+function slugsLibres(ir: Sitio, base: (idioma: Idioma) => string): Textos {
+  const slugs: Textos = {};
+  for (const idioma of [ir.languages.default, ...ir.languages.others]) {
+    const usados = new Set<string>([
+      ...SLUGS_RESERVADOS,
+      ...ir.pages.map((p) => p.slug[idioma] ?? ''),
+    ]);
+    const raiz = base(idioma);
+    let slug = raiz;
+    for (let n = 2; usados.has(slug); n++) slug = `${raiz}-${n}`;
+    slugs[idioma] = slug;
+  }
+  return slugs;
+}
+
 export function crearPagina(
   ir: Sitio,
   titulo: string,
@@ -390,17 +460,17 @@ export function crearPagina(
 ): { ir: Sitio; paginaId: Id } {
   const pid = nuevoId();
   const defLang = ir.languages.default;
-  const slugCalculado =
+  const base =
     slugBase ||
-    titulo
-      .toLowerCase()
+    plegar(titulo)
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') ||
+      .replace(/^-|-$/g, '')
+      .slice(0, 70) ||
     `pagina-${pid.slice(0, 4)}`;
 
   const nuevaPagina: Pagina = {
     id: pid,
-    slug: { [defLang]: slugCalculado },
+    slug: slugsLibres(ir, () => base),
     title: { [defLang]: titulo },
     description: { [defLang]: '' },
     sections: [],
@@ -421,7 +491,6 @@ export function duplicarPagina(ir: Sitio, pageId: Id): { ir: Sitio; paginaId: Id
   const nuevaId = nuevoId();
   const defLang = ir.languages.default;
   const tituloOrig = orig.title[defLang] || 'Página';
-  const slugOrig = orig.slug[defLang] || 'pagina';
 
   const clonSecciones = orig.sections.map((s) => clonarNodoConNuevosIds(s) as Seccion);
 
@@ -429,7 +498,7 @@ export function duplicarPagina(ir: Sitio, pageId: Id): { ir: Sitio; paginaId: Id
     ...orig,
     id: nuevaId,
     title: { ...orig.title, [defLang]: `${tituloOrig} (Copia)` },
-    slug: { ...orig.slug, [defLang]: `${slugOrig}-copia-${nuevaId.slice(0, 4)}` },
+    slug: slugsLibres(ir, (idioma) => `${orig.slug[idioma] || 'pagina'}-copia`),
     sections: clonSecciones,
   };
 
@@ -466,16 +535,15 @@ export function reordenarPaginas(ir: Sitio, pageIds: Id[]): Sitio {
   return { ...ir, pages: reordenadas };
 }
 
-export function actualizarAjustesPagina(
-  ir: Sitio,
-  pageId: Id,
-  ajustes: Partial<
-    Pick<Pagina, 'slug' | 'title' | 'description' | 'show_header' | 'show_footer' | 'noindex'>
-  >,
-): Sitio {
+/** Los ajustes de una página; `undefined` quita el valor. */
+export type AjustesPagina = {
+  [K in Exclude<keyof Pagina, 'id' | 'sections'>]?: Pagina[K] | undefined;
+};
+
+export function actualizarAjustesPagina(ir: Sitio, pageId: Id, ajustes: AjustesPagina): Sitio {
   return {
     ...ir,
-    pages: ir.pages.map((p) => (p.id === pageId ? { ...p, ...ajustes } : p)),
+    pages: ir.pages.map((p) => (p.id === pageId ? conParche(p, ajustes) : p)),
   };
 }
 
@@ -642,36 +710,51 @@ export function actualizarLayoutNodo(
   });
 }
 
+/** El estilo con el parche; el texto se mezcla aparte para no perder lo que no se toca. */
+function conEstilo<T extends Pick<Estilo, 'text'>>(actual: T, parche: ParcheEstilo): T {
+  const { text, ...resto } = parche;
+  const salida = conParche<Estilo>(actual, resto);
+  if ('text' in parche) {
+    const nuevo = text === undefined ? {} : conParche(salida.text ?? {}, text);
+    if (Object.keys(nuevo).length > 0) salida.text = nuevo;
+    else delete salida.text;
+  }
+  return salida as unknown as T;
+}
+
+/** Un cambio de estilo: `undefined` quita el valor y vuelve al del tema. */
+export type ParcheEstilo = { [K in Exclude<keyof Estilo, 'text'>]?: Estilo[K] | undefined } & {
+  text?: { [K in keyof EstiloTexto]?: EstiloTexto[K] | undefined } | undefined;
+};
+
 export function actualizarEstiloNodo(
   ir: Sitio,
   nodeId: Id,
-  estiloParcial: Partial<Estilo>,
+  estiloParcial: ParcheEstilo,
   puntoDeCorte: PuntoDeCorte = 'desktop',
 ): Sitio {
   return transformarArbol(ir, (n) => {
     if (n.id !== nodeId) return n;
 
     if (puntoDeCorte === 'desktop') {
-      const estiloActual = n.style ?? {};
-      return {
-        ...n,
-        style: { ...estiloActual, ...estiloParcial },
-      };
+      const style = conEstilo(n.style ?? {}, estiloParcial);
+      if (Object.keys(style).length > 0) return { ...n, style };
+      const { style: _vacio, ...sinEstilo } = n;
+      return sinEstilo;
     }
 
-    // Breakpoint tablet/mobile (estilos de texto o generales)
+    // En tableta y teléfono el estilo de texto se sustituye entero (así se publica), de modo que
+    // se parte del que ya se ve en ese punto y no solo de lo que cambia.
     const bps = n.breakpoints ?? {};
     const bpActual = bps[puntoDeCorte] ?? {};
-
-    return {
-      ...n,
-      breakpoints: {
-        ...bps,
-        [puntoDeCorte]: {
-          ...bpActual,
-        },
-      },
-    };
+    const heredado =
+      bpActual.style?.text ??
+      (puntoDeCorte === 'mobile' ? bps.tablet?.style?.text : undefined) ??
+      n.style?.text;
+    const actual = { ...bpActual.style, ...(heredado ? { text: heredado } : {}) };
+    const style = conEstilo(actual, estiloParcial);
+    if (!('text' in estiloParcial) && !bpActual.style?.text) delete style.text;
+    return { ...n, breakpoints: { ...bps, [puntoDeCorte]: { ...bpActual, style } } };
   });
 }
 
@@ -689,7 +772,11 @@ export function actualizarContenidoNodo(
       const textosActuales = n.content ?? {};
       return {
         ...n,
-        content: { ...textosActuales, [idioma]: [{ text: parche.text }] },
+        content: {
+          ...textosActuales,
+          // La negrita y los enlaces de lo que no se ha tocado se conservan.
+          [idioma]: reescribir(textosActuales[idioma] ?? [], parche.text),
+        },
       };
     }
 
@@ -707,7 +794,7 @@ export function actualizarContenidoNodo(
     }
 
     // Otros parches directos sobre el nodo
-    return { ...n, ...parche };
+    return conParche(n as Nodo, parche) as typeof n;
   });
 }
 
@@ -920,13 +1007,13 @@ export function actualizarIdiomas(ir: Sitio, languages: Sitio['languages']): Sit
   };
 }
 
-export function actualizarSeo(ir: Sitio, seoParcial: Partial<SeoSitio>): Sitio {
+export function actualizarSeo(
+  ir: Sitio,
+  seoParcial: { [K in keyof SeoSitio]?: SeoSitio[K] | undefined },
+): Sitio {
   return {
     ...ir,
-    seo: {
-      ...ir.seo,
-      ...seoParcial,
-    },
+    seo: conParche(ir.seo, seoParcial),
   };
 }
 
@@ -968,9 +1055,10 @@ export function crearTablaDeBases(datos: TablaDeBases, idioma: Idioma = 'es'): N
   return {
     id: nuevoId(),
     type: 'table',
+    // 60 es el tope del nombre de una capa: con más, el borrador no se guarda.
     name: `Sytue Bases · ${p.base_name} › ${p.table_name} › ${p.view_name} · v${p.version}`.slice(
       0,
-      120,
+      60,
     ),
     caption: { [idioma]: datos.caption },
     header: datos.header.map((h) => ({ [idioma]: h })),
@@ -978,8 +1066,17 @@ export function crearTablaDeBases(datos: TablaDeBases, idioma: Idioma = 'es'): N
   };
 }
 
-export function crearNodoPorTipo(tipo: BloqueInsertable, idioma: Idioma = 'es'): Nodo {
+/**
+ * Un bloque nuevo, válido desde que nace. Los enlaces de ejemplo van a páginas del sitio que existen
+ * (`paginas[0]` es la portada): con un `#` de relleno, el borrador dejaba de guardarse al insertarlo.
+ */
+export function crearNodoPorTipo(
+  tipo: BloqueInsertable,
+  idioma: Idioma,
+  paginas: readonly Pick<Pagina, 'id' | 'title'>[],
+): Nodo {
   const nid = nuevoId();
+  const portada: Enlace = { page: paginas[0]?.id ?? '' };
 
   switch (tipo) {
     case 'texto':
@@ -1013,7 +1110,7 @@ export function crearNodoPorTipo(tipo: BloqueInsertable, idioma: Idioma = 'es'):
         type: 'button',
         name: 'Botón',
         label: { [idioma]: 'Hacer clic' },
-        action: { url: '#' },
+        action: portada,
         variant: 'primary',
         size: { width: 'hug', height: 'hug' },
       };
@@ -1060,7 +1157,7 @@ export function crearNodoPorTipo(tipo: BloqueInsertable, idioma: Idioma = 'es'):
         id: nid,
         type: 'form',
         name: 'Formulario',
-        form: 'contacto',
+        form: nuevoId(),
         layout: {
           direction: 'column',
           gap: 16,
@@ -1135,11 +1232,7 @@ export function crearNodoPorTipo(tipo: BloqueInsertable, idioma: Idioma = 'es'):
         name: 'Menú de navegación',
         orientation: 'horizontal',
         collapse_below: 'mobile',
-        items: [
-          { id: nuevoId(), label: { [idioma]: 'Inicio' }, link: { page: 'inicio' } },
-          { id: nuevoId(), label: { [idioma]: 'Servicios' }, link: { url: '#servicios' } },
-          { id: nuevoId(), label: { [idioma]: 'Contacto' }, link: { url: '#contacto' } },
-        ],
+        items: elementosDePaginas(paginas, idioma),
       };
 
     case 'pdf':
@@ -1148,7 +1241,7 @@ export function crearNodoPorTipo(tipo: BloqueInsertable, idioma: Idioma = 'es'):
         type: 'button',
         name: 'Descarga PDF',
         label: { [idioma]: 'Descargar documento (PDF)' },
-        action: { url: '#' },
+        action: portada,
         variant: 'secondary',
         icon: 'download',
       };
@@ -1177,44 +1270,43 @@ export function crearNodoPorTipo(tipo: BloqueInsertable, idioma: Idioma = 'es'):
           justify: 'start',
           wrap: false,
         },
-        children: [
-          {
-            id: nuevoId(),
-            type: 'icon',
-            name: 'instagram',
+        children: (
+          [
+            ['instagram', 'Instagram', 'https://www.instagram.com/'],
+            ['linkedin', 'LinkedIn', 'https://www.linkedin.com/'],
+            ['youtube', 'YouTube', 'https://www.youtube.com/'],
+          ] as const
+        ).map(([icono, nombre, url]) => ({
+          id: nuevoId(),
+          type: 'frame',
+          name: nombre,
+          tag: 'div',
+          layout: {
+            direction: 'row',
+            gap: 0,
+            padding: [0, 0, 0, 0],
+            align: 'center',
+            justify: 'center',
+            wrap: false,
           },
-          {
-            id: nuevoId(),
-            type: 'icon',
-            name: 'linkedin',
-          },
-          {
-            id: nuevoId(),
-            type: 'icon',
-            name: 'whatsapp',
-          },
-        ],
+          // El icono es lo único que hay dentro del enlace: sin nombre, no diría adónde va.
+          link: { url, new_tab: true },
+          children: [{ id: nuevoId(), type: 'icon', name: icono, label: { [idioma]: nombre } }],
+        })),
       };
   }
 }
 
-export function insertarSeccionEnPagina(
-  ir: Sitio,
-  paginaId: Id,
-  seccion: Seccion,
-  indice?: number,
-): Sitio {
-  const nuevaSeccion = clonarNodoConNuevosIds(seccion) as Seccion;
-  return {
-    ...ir,
-    pages: ir.pages.map((p) => {
-      if (p.id !== paginaId) return p;
-      const secs = [...p.sections];
-      const pos = indice !== undefined ? Math.max(0, Math.min(indice, secs.length)) : secs.length;
-      secs.splice(pos, 0, nuevaSeccion);
-      return { ...p, sections: secs };
-    }),
-  };
+/** Los elementos de un menú que lleva a las primeras páginas del sitio. */
+export function elementosDePaginas(
+  paginas: readonly Pick<Pagina, 'id' | 'title'>[],
+  idioma: Idioma,
+): ElementoMenu[] {
+  return paginas.slice(0, 6).map((p) => ({
+    id: nuevoId(),
+    label: { ...p.title, [idioma]: p.title[idioma] || p.id },
+    link: { page: p.id },
+  }));
 }
 
 /** Guarda una copia independiente de un marco como componente reutilizable. */

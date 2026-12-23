@@ -3,29 +3,14 @@
 
 // Sombreados de malla: los tipos 4 a 7 de §8.7.4.5.
 //
-// LOS OTROS SOMBREADOS SON UNA FÓRMULA; ESTOS SON GEOMETRÍA. Un sombreado axial
-// se describe con dos puntos y una función, y eso traduce a `<linearGradient>`
-// casi literalmente. Una malla es una lista de TRIÁNGULOS con un color en cada
-// vértice, y SVG no tiene nada equivalente: no existe el degradado de malla.
-//
-// Antes se resolvían con el color del centro del dominio, o sea que un degradado
-// de malla —el fondo de una portada, el sombreado de un gráfico de InDesign— se
-// veía como un bloque de color plano. No era un error, era otro documento.
-//
-// LO QUE SE HACE AQUÍ: se decodifica la malla a triángulos y cada uno se
-// SUBDIVIDE unas cuantas veces, rellenando cada trocito con el color medio de sus
-// esquinas. Es interpolación plana por trozos en vez de Gouraud, y a partir de
-// dos niveles de subdivisión la diferencia no se distingue a ojo.
-//
-// El techo, dicho aquí: no es Gouraud de verdad. Un triángulo enorme con tres
-// colores muy separados puede mostrar bandas. La salida sería emitir un
-// `<filter>` con tres pasadas aditivas —el truco clásico—, que en la práctica
-// pinta distinto en cada navegador y por eso no se ha hecho.
+// LOS OTROS SOMBREADOS SON UNA FÓRMULA; ESTOS SON GEOMETRÍA: una lista de TRIÁNGULOS con un
+// color en cada vértice. Aquí se decodifica la malla a triángulos, y el mapa de bits los
+// pinta con el color interpolado en cada píxel (`pdfraster_degradado.go`). SVG no tiene
+// degradado de malla: la página que lleva una va pintada (pedirMapa).
 package pdf
 
 import (
 	"math"
-	"strings"
 )
 
 // verticeMalla es un punto de la malla con su color ya resuelto a RGB.
@@ -40,17 +25,7 @@ type trianguloMalla struct{ a, b, c verticeMalla }
 // Topes de la decodificación. Una malla real tiene decenas o cientos de
 // triángulos; los topes existen para que un fichero manipulado no describa un
 // millón de polígonos en unos kilobytes comprimidos.
-const (
-	maxTriangulosMalla = 20000
-	maxVerticesMalla   = 60000
-	// nivelesSubdivision: cada nivel multiplica por CUATRO los triángulos. Dos
-	// niveles son 16 trocitos por triángulo de entrada, que es donde la banda
-	// deja de verse sin que el SVG se dispare.
-	nivelesSubdivision = 2
-	// subdivisionMinima es el lado en puntos por debajo del cual no se subdivide
-	// más: partir un triángulo de dos puntos no cambia un solo píxel.
-	subdivisionMinima = 3.0
-)
+const maxTriangulosMalla = 20000
 
 // lectorDeBits lee campos de anchura arbitraria de un flujo de malla.
 //
@@ -87,6 +62,30 @@ func (r *lectorDeBits) alinearAByte() {
 }
 
 func (r *lectorDeBits) agotado() bool { return r.pos >= len(r.datos)*8 }
+
+// escritorDeBits es el contrario de lectorDeBits.
+type escritorDeBits struct {
+	bytes []byte
+	bits  int
+}
+
+func (w *escritorDeBits) poner(v uint64, n int) {
+	for i := n - 1; i >= 0; i-- {
+		if w.bits%8 == 0 {
+			w.bytes = append(w.bytes, 0)
+		}
+		if (v>>uint(i))&1 == 1 {
+			w.bytes[len(w.bytes)-1] |= 1 << uint(7-w.bits%8)
+		}
+		w.bits++
+	}
+}
+
+func (w *escritorDeBits) alinear() {
+	for w.bits%8 != 0 {
+		w.poner(0, 1)
+	}
+}
 
 // parametrosMalla son los campos comunes a los cuatro tipos.
 type parametrosMalla struct {
@@ -150,15 +149,9 @@ func (p parametrosMalla) leerVertice(r *lectorDeBits) (verticeMalla, bool) {
 	v.x = p.decode[0] + float64(bx)/maxCoord*(p.decode[1]-p.decode[0])
 	v.y = p.decode[2] + float64(by)/maxCoord*(p.decode[3]-p.decode[2])
 
-	maxComp := math.Pow(2, float64(p.bitsComp)) - 1
-	comps := make([]float64, 0, p.comps)
-	for i := 0; i < p.comps; i++ {
-		b, ok := r.leer(p.bitsComp)
-		if !ok {
-			return v, false
-		}
-		lo, hi := p.decode[4+2*i], p.decode[5+2*i]
-		comps = append(comps, lo+float64(b)/maxComp*(hi-lo))
+	comps, ok := p.leerComponentes(r)
+	if !ok {
+		return v, false
 	}
 	if p.fn != nil {
 		comps = p.fn.evaluar(comps[0])
@@ -270,125 +263,13 @@ func mallaEnRejilla(r *lectorDeBits, p parametrosMalla, porFila int) ([]triangul
 					trianguloMalla{anterior[i+1], fila[i+1], fila[i]})
 			}
 		}
+		// Sin más tope que el de triángulos: uno sobre «vértices por fila ×
+		// triángulos» cortaba en la fila 50 una rejilla de 70 × 60 que no llega a
+		// la mitad del tope (perf_shadings_mesh_triangles.pdf), y la página
+		// quedaba con una franja en blanco.
 		anterior = fila
-		if len(anterior)*len(out) > maxVerticesMalla*8 {
-			break
-		}
 	}
 	return out, len(out) > 0
-}
-
-// --- Emisión -----------------------------------------------------------------
-
-// dibujarMalla pinta la malla como triángulos en el lienzo, bajo la
-// transformación dada.
-//
-// Va a `sb` y no a `defs` porque una malla NO es un servidor de pintura: son
-// figuras. Cuando hace falta usarla como relleno —un patrón de sombreado—, quien
-// llama la envuelve en un `<pattern>`; ver `mallaComoPatron`.
-func (l *lienzo) dibujarMalla(tris []trianguloMalla, m matriz, destino *strings.Builder) {
-	var b strings.Builder
-	b.WriteString(`<g`)
-	if !m.esIdentidad() {
-		b.WriteString(` transform="` + m.svg() + `"`)
-	}
-	// `shape-rendering:crispEdges` quita la costura blanca entre triángulos
-	// vecinos: con antialiasing, dos bordes que comparten arista dejan ver el
-	// fondo por una línea de medio píxel, y una malla entera se ve cuarteada.
-	b.WriteString(` shape-rendering="crispEdges">`)
-	for _, t := range tris {
-		subdividirYEmitir(&b, t, 0)
-	}
-	b.WriteString("</g>\n")
-	destino.WriteString(b.String())
-}
-
-// subdividirYEmitir parte el triángulo por los puntos medios hasta el nivel
-// acordado y rellena cada trocito con el color medio de sus esquinas.
-func subdividirYEmitir(b *strings.Builder, t trianguloMalla, nivel int) {
-	if nivel < nivelesSubdivision && vale(t) {
-		ab := puntoMedio(t.a, t.b)
-		bc := puntoMedio(t.b, t.c)
-		ca := puntoMedio(t.c, t.a)
-		subdividirYEmitir(b, trianguloMalla{t.a, ab, ca}, nivel+1)
-		subdividirYEmitir(b, trianguloMalla{ab, t.b, bc}, nivel+1)
-		subdividirYEmitir(b, trianguloMalla{ca, bc, t.c}, nivel+1)
-		subdividirYEmitir(b, trianguloMalla{ab, bc, ca}, nivel+1)
-		return
-	}
-	b.WriteString(`<path d="M` + num(t.a.x) + " " + num(t.a.y) +
-		"L" + num(t.b.x) + " " + num(t.b.y) +
-		"L" + num(t.c.x) + " " + num(t.c.y) +
-		`Z" fill="` + mediaDeColores(t) + `"/>`)
-}
-
-// vale dice si merece la pena seguir partiendo: un triángulo diminuto o con las
-// tres esquinas del mismo color no gana nada.
-func vale(t trianguloMalla) bool {
-	if t.a.css == t.b.css && t.b.css == t.c.css {
-		return false
-	}
-	lado := math.Max(
-		math.Hypot(t.b.x-t.a.x, t.b.y-t.a.y),
-		math.Max(
-			math.Hypot(t.c.x-t.b.x, t.c.y-t.b.y),
-			math.Hypot(t.a.x-t.c.x, t.a.y-t.c.y),
-		),
-	)
-	return lado > subdivisionMinima
-}
-
-func puntoMedio(p, q verticeMalla) verticeMalla {
-	return verticeMalla{
-		x:   (p.x + q.x) / 2,
-		y:   (p.y + q.y) / 2,
-		css: mezclarCSS(p.css, q.css),
-	}
-}
-
-// mezclarCSS promedia dos colores hexadecimales.
-func mezclarCSS(a, b string) string {
-	ra, ga, ba := desdeCSS(a)
-	rb, gb, bb := desdeCSS(b)
-	return cssRGB(
-		float64(int(ra)+int(rb))/2/255,
-		float64(int(ga)+int(gb))/2/255,
-		float64(int(ba)+int(bb))/2/255,
-	)
-}
-
-func mediaDeColores(t trianguloMalla) string {
-	r1, g1, b1 := desdeCSS(t.a.css)
-	r2, g2, b2 := desdeCSS(t.b.css)
-	r3, g3, b3 := desdeCSS(t.c.css)
-	return cssRGB(
-		float64(int(r1)+int(r2)+int(r3))/3/255,
-		float64(int(g1)+int(g2)+int(g3))/3/255,
-		float64(int(b1)+int(b2)+int(b3))/3/255,
-	)
-}
-
-// mallaComoPatron envuelve la malla en un `<pattern>` para poder usarla como
-// RELLENO, que es lo que pide un patrón de sombreado (PatternType 2 con una
-// malla dentro).
-//
-// El mosaico se declara enorme a propósito: una malla no se repite, se pinta una
-// vez donde está. Con un paso del tamaño del lienzo no llega a repetirse nunca y
-// se consigue con la única primitiva de SVG que acepta figuras como pintura.
-func (l *lienzo) mallaComoPatron(tris []trianguloMalla, m matriz) (string, bool) {
-	if len(tris) == 0 {
-		return "", false
-	}
-	id := l.id("malla")
-	var b strings.Builder
-	b.WriteString(`<pattern id="` + id + `" patternUnits="userSpaceOnUse" ` +
-		`x="-100000" y="-100000" width="200000" height="200000" patternTransform="` + m.svg() + `">`)
-	var dentro strings.Builder
-	l.dibujarMalla(tris, matriz{1, 0, 0, 1, 100000, 100000}, &dentro)
-	b.WriteString(dentro.String())
-	b.WriteString("</pattern>")
-	l.defsEscribir(b.String())
-	return id, true
 }
 
 // mallaDeSombreado devuelve los triángulos de un sombreado si es de malla.
@@ -418,8 +299,25 @@ func (l *lienzo) mallaDeSombreado(sh pdfObj) ([]trianguloMalla, bool) {
 // pasosDelParche es en cuántos trozos se divide cada lado del parche al
 // triangularlo. Ocho por lado son 128 triángulos por parche: suficiente para que
 // una curva de Bézier no se vea poligonal y poco para que una portada con veinte
-// parches siga siendo un SVG manejable.
+// parches siga siendo un SVG manejable. Es el máximo: con muchos parches se
+// usan menos (ver pasosParaParches).
 const pasosDelParche = 8
+
+// pasosParaParches reparte el tope de triángulos entre los parches que puede
+// traer el flujo. Con ocho pasos fijos, el tope cortaba la malla en el parche
+// 156 y el resto de la página quedaba en blanco (perf_shadings_mesh_patches.pdf
+// trae 216). Se cuenta por lo alto —como si todos fueran de los que heredan un
+// borde, que ocupan menos— para que no falte ninguno: un parche con una rejilla
+// algo más gruesa no se nota, porque el color se interpola dentro de cada
+// triángulo; uno que falta deja un hueco.
+func pasosParaParches(bytesDatos, bitsMinimosPorParche int) int {
+	if bitsMinimosPorParche <= 0 {
+		return pasosDelParche
+	}
+	parches := max(1, bytesDatos*8/bitsMinimosPorParche)
+	pasos := int(math.Sqrt(float64(maxTriangulosMalla) / float64(2*parches)))
+	return max(2, min(pasosDelParche, pasos))
+}
 
 // maxParches acota cuántos se leen de un flujo.
 const maxParches = 2000
@@ -453,8 +351,10 @@ func (l *lienzo) parchesDeMalla(st *pdfStream, tipo int) ([]trianguloMalla, bool
 	// El parche anterior hace falta porque una bandera distinta de 0 REUTILIZA uno
 	// de sus bordes y dos de sus colores: así se encadenan sin repetir datos.
 	var previo *parcheCoons
+	pasos := pasosParaParches(len(datos),
+		p.bitsBandera+2*p.bitsCoord*(puntosPorParche-4)+2*p.bitsComp*p.comps)
 
-	for len(out) < maxTriangulosMalla && len(out)/(pasosDelParche*pasosDelParche*2) < maxParches {
+	for parches := 0; len(out) < maxTriangulosMalla && parches < maxParches; parches++ {
 		if r.agotado() {
 			break
 		}
@@ -508,25 +408,34 @@ func (l *lienzo) parchesDeMalla(st *pdfStream, tipo int) ([]trianguloMalla, bool
 		if !ok {
 			break
 		}
-		out = append(out, parche.triangular()...)
+		out = append(out, parche.triangular(pasos)...)
 		copia := *parche
 		previo = &copia
 	}
 	return out, len(out) > 0
 }
 
-// leerColor saca solo el color de un vértice, sin coordenadas. Los parches los
-// traen aparte de los puntos, al contrario que las mallas de triángulos.
-func (p parametrosMalla) leerColor(r *lectorDeBits) (string, float64, bool) {
+// leerComponentes saca los números de un color, pasados por /Decode.
+func (p parametrosMalla) leerComponentes(r *lectorDeBits) ([]float64, bool) {
 	maxComp := math.Pow(2, float64(p.bitsComp)) - 1
 	comps := make([]float64, 0, p.comps)
 	for i := 0; i < p.comps; i++ {
 		b, ok := r.leer(p.bitsComp)
 		if !ok {
-			return "", 0, false
+			return nil, false
 		}
 		lo, hi := p.decode[4+2*i], p.decode[5+2*i]
 		comps = append(comps, lo+float64(b)/maxComp*(hi-lo))
+	}
+	return comps, true
+}
+
+// leerColor saca solo el color de un vértice, sin coordenadas. Los parches los
+// traen aparte de los puntos, al contrario que las mallas de triángulos.
+func (p parametrosMalla) leerColor(r *lectorDeBits) (string, float64, bool) {
+	comps, ok := p.leerComponentes(r)
+	if !ok {
+		return "", 0, false
 	}
 	var t float64
 	if p.fn != nil {
@@ -603,8 +512,7 @@ func ensamblarParche(
 }
 
 // triangular evalúa la superficie de Coons en una rejilla y devuelve triángulos.
-func (p *parcheCoons) triangular() []trianguloMalla {
-	n := pasosDelParche
+func (p *parcheCoons) triangular(n int) []trianguloMalla {
 	rejilla := make([][]verticeMalla, n+1)
 	for i := 0; i <= n; i++ {
 		rejilla[i] = make([]verticeMalla, n+1)

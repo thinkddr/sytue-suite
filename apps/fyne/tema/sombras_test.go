@@ -85,3 +85,30 @@ func TestLasSombrasSonLasDeLaWeb(t *testing.T) {
 	comparar("oscuro elegido", sombrasDe(t, css, "[data-theme='dark'] {"), Oscuro)
 	comparar("oscuro del sistema", sombrasDe(t, css, ":root:not([data-theme]) {"), Oscuro)
 }
+
+// TestLaUtilidadDeSombraEsLaDelBloqueTheme: la utilidad `shadow-<n>` de Tailwind v4 lleva
+// escritos los valores del bloque `@theme` de theme.css —los del claro—, y no la
+// variable, así que el bloque oscuro no le llega (compilado con la hoja de este árbol:
+// `.shadow-sm { --tw-shadow: 0 1px 2px var(--tw-shadow-color, rgba(14, 26, 20, 0.06)),
+// 0 1px 3px var(--tw-shadow-color, rgba(14, 26, 20, 0.08)) }`). SombraUtilidad tiene
+// que ser ESE bloque en los cinco niveles, sea cual sea el tema.
+//
+// VISTO EN ROJO (2026-12-14, con `go test -overlay` y SombraUtilidad devolviendo las de
+// la variante oscura): sm, md, lg y xl salen negras; xs no, porque el oscuro no la
+// redefine.
+func TestLaUtilidadDeSombraEsLaDelBloqueTheme(t *testing.T) {
+	css := strings.ReplaceAll(webref.Read(t, "apps/frontend/packages/config/src/theme.css"), `"`, "'")
+	claro := sombrasDe(t, css, "@theme {")
+	for n, nombre := range []string{"xs", "sm", "md", "lg", "xl"} {
+		w, got := claro[nombre], SombraUtilidad(NivelSombra(n))
+		if len(got) != len(w) {
+			t.Errorf("shadow-%s: el bloque @theme tiene %d capas y la utilidad %d", nombre, len(w), len(got))
+			continue
+		}
+		for i := range w {
+			if got[i] != w[i] {
+				t.Errorf("shadow-%s capa %d: la utilidad pinta %+v y @theme dice %+v", nombre, i, got[i], w[i])
+			}
+		}
+	}
+}

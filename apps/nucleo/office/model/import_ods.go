@@ -102,6 +102,7 @@ func (l *libroOds) modelo(p *presupuesto) *sheetModel {
 		model.Sheets = []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}
 	}
 	resolverListas(model)
+	model.mostrarAlguna()
 	attachOdsPivots(l.resto, model)
 	desgemelarHojas(model) // «Ventas» y «VENTAS»: la segunda, «VENTAS (2)»
 	return model
@@ -189,6 +190,7 @@ func parseODSTableSlice(raw []byte, numHoja int, names *[]definedName, ctx *odsC
 		sd := parseODSTable(dec, raw, name, names, ctx)
 		sd.Protect = protectDeODS(se)
 		sd.TabColor = ctx.estilos.pestanas[attrLocal(se, "style-name")]
+		sd.Hidden = ctx.estilos.ocultas[attrLocal(se, "style-name")]
 		return sd, true
 	}
 }
@@ -794,6 +796,8 @@ type odsEstilos struct {
 	medidas map[string]*odsMedida // estilos de columna y de fila
 	// pestanas es el color de la pestaña de cada estilo de tabla (`tab-color`).
 	pestanas map[string]string
+	// ocultas son los estilos de tabla de una hoja oculta (`table:display="false"`).
+	ocultas map[string]bool
 }
 
 // odsMedida es el ancho de un estilo de columna o el alto de uno de fila, en px; `optimo`
@@ -821,7 +825,7 @@ type odsEstiloCrudo struct {
 //
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
 func parseODSEstilos(docs ...[]byte) *odsEstilos {
-	e := &odsEstilos{crudo: map[string]*odsEstiloCrudo{}, alias: map[string]string{}, cache: map[string]odsVisual{}, medidas: map[string]*odsMedida{}, pestanas: map[string]string{}}
+	e := &odsEstilos{crudo: map[string]*odsEstiloCrudo{}, alias: map[string]string{}, cache: map[string]odsVisual{}, medidas: map[string]*odsMedida{}, pestanas: map[string]string{}, ocultas: map[string]bool{}}
 	for _, doc := range docs {
 		dec := xml.NewDecoder(bytes.NewReader(doc))
 		var actual *odsEstiloCrudo
@@ -861,6 +865,9 @@ func parseODSEstilos(docs ...[]byte) *odsEstilos {
 					// La pestaña: `tableooo:tab-color`, el que escribe LibreOffice, o el de ODF 1.3.
 					if c := colorHex(attrLocal(t, "tab-color")); tabla != "" && c != "" && len(e.pestanas) < maxEstilosHoja {
 						e.pestanas[tabla] = c
+					}
+					if tabla != "" && attrLocal(t, "display") == "false" && len(e.ocultas) < maxEstilosHoja {
+						e.ocultas[tabla] = true
 					}
 				case "table-column-properties", "table-row-properties":
 					if medida != nil {
@@ -1009,6 +1016,13 @@ func (e *odsEstilos) visual(nombre string) odsVisual {
 	}
 	v.estilo.Valign = map[string]string{"top": "top", "middle": "middle", "bottom": "bottom"}[p["vertical-align"]]
 	v.estilo.Wrap = p["wrap-option"] == "wrap"
+	v.estilo.Shrink = p["shrink-to-fit"] == "true"
+	if g := atoiDefault(p["rotation-angle"], 0) % 360; g > 0 && g <= maxGiro {
+		v.estilo.Rot = g
+	} else if g >= 360-maxGiro {
+		v.estilo.Rot = g - 360
+	}
+	v.estilo.Indent = min(int(longitudPx(p["margin-left"])*0.75/sangriaPt+0.5), maxSangria)
 	// Protección de celda: por omisión protegida; «none» y «formula-hidden» la desbloquean.
 	switch cp := p["cell-protect"]; {
 	case cp == "none" || cp == "formula-hidden":
@@ -1063,10 +1077,10 @@ func validacionDeODS(cond string) (dataValidation, bool) {
 			for _, x := range cs {
 				v.Values = append(v.Values, strings.ReplaceAll(x[1], `""`, `"`))
 			}
-			return v, true
+			return v.casilla(), true
 		}
-		v.listaDe = odfFormulaToA1(m[1]) // un rango («[.A1:.A9]»)
-		return v, strings.Contains(m[1], ".")
+		v.listaDe = strings.TrimSpace(odfFormulaToA1(m[1])) // un rango («[.A1:.A9]») o un nombre
+		return v, v.listaDe != ""
 	}
 	if m := reODSFormula.FindStringSubmatch(c); m != nil {
 		v.Type, v.Formula = "formula", "="+odfFormulaToA1(m[1])
@@ -1125,6 +1139,9 @@ func leerValidacionesODS(dec *xml.Decoder, ctx *odsCtx) {
 				nombre = attrLocal(t, "name")
 				v, ok = validacionDeODS(attrLocal(t, "condition"))
 				v.Strict = false
+			case "help-message":
+				v.PromptTitle = strings.TrimSpace(attrLocal(t, "title"))
+				v.Prompt = textoHijoODS(dec)
 			case "error-message":
 				// LibreOffice enseña el aviso; solo `stop` rechaza.
 				v.Strict = attrLocal(t, "message-type") == "stop" && attrLocal(t, "display") != "false"
@@ -1297,6 +1314,9 @@ func reglaDeCondicionODS(valor string, rg rango, pinta condRule) (condRule, bool
 		return r, true
 	}
 	switch v {
+	case "above-average", "below-average":
+		r.Kind = strings.TrimSuffix(v, "-average")
+		return r, true
 	case "duplicate":
 		r.Kind = "dup"
 		return r, true
@@ -1389,6 +1409,16 @@ func leerFormatosCondicionalesODS(dec *xml.Decoder, ctx *odsCtx) []condRule {
 				for _, rg := range rangos {
 					if r, ok := reglaDeCondicionODS(attrLocal(t, "value"), rg, pinta); ok && len(out) < maxReglasHoja {
 						out = append(out, r)
+					}
+				}
+			case "date-is":
+				e := ctx.estilos.visual(attrLocal(t, "style")).estilo
+				for periodo, p := range periodos {
+					if p.ods != attrLocal(t, "date") || e.Fill == "" && e.Color == "" {
+						continue
+					}
+					for _, rg := range rangos {
+						out = append(out, condRule{Range: rg.a1(), Kind: "date", Value: periodo, Fill: e.Fill, TextColor: e.Color})
 					}
 				}
 			case "data-bar":

@@ -41,6 +41,7 @@ import { useT } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
 import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
+import EditarServicio from './EditarServicio.js';
 import ServiceLogsModal from './ServiceLogsModal.js';
 
 /**
@@ -95,6 +96,7 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
   const [busy, setBusy] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ManagedService | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState<ManagedService | null>(null);
 
   async function create(e: Event) {
     e.preventDefault();
@@ -312,7 +314,7 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
                           </p>
                         )}
                       </div>
-                      <div class="ml-auto flex shrink-0 items-center gap-2">
+                      <div class="ml-auto flex flex-wrap items-center gap-2">
                         <Badge tone={statusTone(fn.status)}>{statusLabel(t, fn.status)}</Badge>
                         {/* Sin esto, una función que no arranca es un callejón sin
                             salida: el estado se queda en «provisioning» y el motivo
@@ -323,6 +325,16 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
                             serviceName={fn.name}
                             locale={locale}
                           />
+                        ) : null}
+                        {fn.id ? (
+                          <Button
+                            variant="ghost"
+                            class="text-sm"
+                            aria-label={t('env.editVar', { key: fn.name })}
+                            onClick={() => setEditing(fn)}
+                          >
+                            {t('common.edit')}
+                          </Button>
                         ) : null}
                         {fn.id ? (
                           <Button
@@ -345,6 +357,20 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
 
         <InlineHelp class="mt-4">{t('functions.credentials')}</InlineHelp>
       </div>
+
+      {editing ? (
+        <EditarServicio
+          key={editing.id}
+          service={editing}
+          images={images}
+          t={t}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            setItems((prev) => prev.map((s) => (s.id === next.id ? next : s)));
+            setEditing(null);
+          }}
+        />
+      ) : null}
 
       {/* Confirmación: retirar una función tumba su dirección pública. */}
       <Modal

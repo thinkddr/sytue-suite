@@ -11,6 +11,10 @@
 # ruta     caso  route  esperado
 #   (la ruta de una fila; «-» es sin ruta. Un snapshot con una fila de ruta inválida no
 #   se enseña. El lector la abre como `sytue-<producto>:` + route)
+# accion   caso  ref  action  esperado
+#   (lo que una fila deja pedir desde el widget, ADR 0096; «-» es sin el campo. Un snapshot
+#   con una fila de acción inválida no se enseña. La cola que escriben los lectores está en
+#   cola.json, byte a byte)
 visible	valido	e1	m1	m1	0	0	3	1	e1	1792500000	1792500120	1792500000	1
 visible	24h justas	e1	m1	m1	0	0	3	1	e1	1792500000	1792586400	1792500000	1
 visible	24h y 1 s	e1	m1	m1	0	0	3	1	e1	1792500000	1792586401	1792500000	0
@@ -82,3 +86,21 @@ ruta	escape que no es hex	/x?q=%ZZ	0
 ruta	no ascii sin escapar	/ñ	0
 ruta	marcador de cifrado escapado	/x?q=enc%3Av1%3Aabc	0
 ruta	marcador de cifrado en mayusculas	/x?q=ENC%3AV1%3Aabc	0
+accion	sin accion	-	-	1
+accion	completar un uuid	0b9f3c1e-6c55-4a0e-9a49-1f2b3c4d5e6f	complete	1
+accion	un ref corto	a7	complete	1
+accion	todos los signos admitidos	t_1.2:3-x	complete	1
+accion	80 caracteres	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	complete	1
+accion	81 caracteres	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	complete	0
+accion	ref sin accion	a7	-	0
+accion	accion sin ref	-	complete	0
+accion	una accion que no existe	a7	delete	0
+accion	la accion en mayusculas	a7	Complete	0
+accion	una URL	https://evil.example/x	complete	0
+accion	subir de carpeta	../etc	complete	0
+accion	una barra	a/7	complete	0
+accion	empieza por guion	-a7	complete	0
+accion	un espacio	a 7	complete	0
+accion	una comilla	a"7	complete	0
+accion	no ascii	ñ1	complete	0
+accion	marcador de cifrado con igual	enc:v1:abc=	complete	0

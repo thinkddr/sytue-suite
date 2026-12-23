@@ -6,9 +6,12 @@ import { contiene } from '@sytue/i18n';
 import { MatrixSecurityError, PrivateDriveError, safeAttachmentType } from '@sytue/offline/matrix';
 import { encodeStorageScopeHeader, storageScopeHeader } from '@sytue/config/matrix';
 import type { DriveBrowserAPI } from '../components/FileBrowser.js';
-import { collectPrivateDriveFile } from '@sytue/offline/vault/drive';
+import { collectPrivateDriveFile, freePrivateDriveName } from '@sytue/offline/vault/drive';
+import type { Detalles } from '../lib/detalles.js';
+import type { Ocupante } from '../lib/espacio.js';
+import { cerrarTexto, leerTexto, type FormaTexto } from '../lib/lectura.js';
 import type { PrivateDriveSession } from './private-drive.js';
-import { nombreDelZip, RutasZip, zipAlmacenado, type EntradaZip } from '../lib/zipAlmacenado.js';
+import { nombreDelZip, RutasZip, zipAlmacenado, type EntradaZip } from '@sytue/ui/browser/zip';
 
 /**
  * Lo que cabe en un ZIP armado en la página. Todo lo descifrado vive en memoria hasta
@@ -25,6 +28,25 @@ export const MAX_ZIP_BOVEDA = 512 * 1024 * 1024;
  */
 export const MAX_ENTRADAS_ZIP_BOVEDA = 5000;
 export const MAX_ELEGIDOS_ZIP_BOVEDA = 1000;
+
+/** Lo que se edita como texto: el mismo tope que el visor. */
+export const MAX_TEXTO = 1_000_000;
+
+/** El fichero tal y como se abrió: si ya no es ese, no se escribe encima. */
+export interface VersionEsperada {
+  id: string;
+  version: number;
+  checksum: string;
+}
+
+/** Lo que cambió al mover o renombrar: con qué estaba y con qué quedó, para deshacerlo. */
+export interface Cambio {
+  id: string;
+  kind: 'file' | 'folder';
+  nombre?: { antes: string; ahora: string };
+  /** Por id: la carpeta puede haber cambiado de nombre entre medias. */
+  carpeta?: { antes: string; ahora: string };
+}
 
 /** La selección no cabe en un ZIP de la página. Se sabe antes de descifrar nada. */
 export class ZipDemasiadoGrande extends Error {
@@ -70,6 +92,10 @@ function resource(row: Record<string, unknown>, path: string, directory: boolean
 }
 const join = (parent: string, name: string) => (parent === '/' ? '/' + name : parent + '/' + name);
 const parentPath = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/';
+const clase = (item: DriveResource): 'file' | 'folder' => (item.isDirectory ? 'folder' : 'file');
+/** La carpeta que contiene una fila: los ficheros y las carpetas la llaman distinto. */
+const carpetaDe = (row: Record<string, unknown>, kind: 'file' | 'folder'): string =>
+  text(row, kind === 'file' ? 'folder_id' : 'parent_id');
 function parts(path: string): string[] {
   if (!path.startsWith('/') || /[\0\r\n\\]/.test(path)) throw new MatrixSecurityError('reference');
   const names = path.split('/').filter(Boolean);
@@ -167,21 +193,10 @@ export class PrivateDriveBrowser {
         return { ok: true };
       },
       upload: async (path, file, progress) => {
-        const name = parts(path).at(-1);
-        if (!name) unavailable();
-        const parent = await this.resolve(parentPath(path));
-        if (!parent.isDirectory) unavailable();
         progress?.(0);
-        const row = await session.repository.upload(
-          parent.id!,
-          name,
-          file.type || 'application/octet-stream',
-          file,
-          this.signal,
-        );
-        this.check();
+        const subido = await this.subir(path, file);
         progress?.(1);
-        return { resource: resource(row, join(parent.path, text(row, 'name')), false) };
+        return { resource: subido };
       },
       quota: () => this.controls.json({ path: '/quota', signal: this.signal }),
       myGroups: async () =>
@@ -200,7 +215,10 @@ export class PrivateDriveBrowser {
       listShares: unavailable,
       revokeShare: unavailable,
       listTrash: () => this.trash(),
-      purge: unavailable,
+      purge: async (id, kind) => {
+        await this.purge([{ id, kind }]);
+        return { ok: true };
+      },
       recent: (cursor) => this.recent(cursor),
       favorites: () => this.favorites(),
       setFavorite: async (item, on) => {
@@ -237,6 +255,29 @@ export class PrivateDriveBrowser {
     this.lifetime.abort();
     for (const url of this.urls) URL.revokeObjectURL(url);
     this.urls.clear();
+  }
+  /** La carpeta, el nombre y el tipo con que se sube `file` a `path`: los de su identidad. */
+  private async destinoDeSubida(
+    path: string,
+    file: File,
+    child?: AbortSignal,
+  ): Promise<{ parent: DriveResource; name: string; type: string }> {
+    const name = parts(path).at(-1);
+    if (!name) unavailable();
+    const parent = await this.resolve(parentPath(path), child);
+    if (!parent.isDirectory) unavailable();
+    return { parent, name, type: file.type || 'application/octet-stream' };
+  }
+  /**
+   * Si la subida de `file` a `path` quedó a cargo del diario de la bóveda: la intención,
+   * con el fichero ya cifrado, está en el dispositivo y la termina cualquier reanudación
+   * (la de esta pestaña, la de otra o la de una app que consume el Drive). Entonces no
+   * hay que volver a subirla con el fichero: saldría como una versión de más.
+   */
+  async subidaEnElDiario(path: string, file: File): Promise<boolean> {
+    const { parent, name, type } = await this.destinoDeSubida(path, file);
+    this.check();
+    return this.session.repository.uploadRetained(parent.id!, name, type, file.size);
   }
   async resolve(path: string, child?: AbortSignal): Promise<DriveResource> {
     this.check();
@@ -280,10 +321,7 @@ export class PrivateDriveBrowser {
       seen.add(currentID);
       if (currentKind === 'folder' && current.is_root === true) break;
       names.unshift(text(current, 'name'));
-      current = await this.session.repository.folder(
-        text(current, currentKind === 'file' ? 'folder_id' : 'parent_id'),
-        signal,
-      );
+      current = await this.session.repository.folder(carpetaDe(current, currentKind), signal);
       currentKind = 'folder';
     }
     this.check();
@@ -328,6 +366,15 @@ export class PrivateDriveBrowser {
       };
     });
   }
+  /**
+   * Elimina definitivamente, todo de una vez: cada petición de la bóveda se decide contra
+   * el historial entero, y elemento a elemento se pisarían unas a otras. Devuelve cuántos
+   * siguen en la papelera; si no se eliminó ninguno, lanza el motivo.
+   */
+  async purge(items: readonly { id: string; kind: 'file' | 'folder' }[]): Promise<number> {
+    this.check();
+    return (await this.session.repository.purge(items, this.signal)).failed;
+  }
   async recent(cursor?: string, child?: AbortSignal) {
     const signal = this.scope(child),
       page = await this.session.repository.recent(cursor, signal);
@@ -366,26 +413,301 @@ export class PrivateDriveBrowser {
     this.check();
     const signal = this.scope(child);
     if (!query.trim()) return [];
-    const pending = [await this.resolve('/', signal)],
-      seen = new Set<string>(),
-      result: DriveResource[] = [];
-    for (let index = 0; index < pending.length; index++) {
-      const folder = pending[index]!;
-      if (!folder.id || seen.has(folder.id)) throw new MatrixSecurityError('reference');
-      seen.add(folder.id);
-      let cursor: string | undefined;
-      do {
-        const page = await this.listChildren(folder, cursor, signal);
-        for (const item of page.items) {
-          if (contiene(item.name, query)) result.push(item);
-          if (item.isDirectory) pending.push(item);
-        }
-        cursor = page.nextCursor;
-      } while (cursor);
-    }
+    const result: DriveResource[] = [];
+    for await (const item of this.recorrer(await this.resolve('/', signal), signal))
+      if (contiene(item.name, query)) result.push(item);
     this.check();
     signal.throwIfAborted();
     return result;
+  }
+  /** Lo que cuelga de `raiz`, carpetas incluidas, con la huella de cada fichero. Solo filas
+   *  del repositorio de aquí: no descifra ni pide un fichero. */
+  private async *recorrer(raiz: DriveResource, signal: AbortSignal): AsyncGenerator<Ocupante> {
+    const pending = [raiz],
+      seen = new Set<string>();
+    for (let index = 0; index < pending.length; index++) {
+      const folder = pending[index]!;
+      if (!folder.id || !folder.isDirectory || seen.has(folder.id))
+        throw new MatrixSecurityError('reference');
+      seen.add(folder.id);
+      let cursor: string | undefined;
+      do {
+        this.check();
+        signal.throwIfAborted();
+        const page = await this.session.repository.children(folder.id, cursor, signal);
+        const hijo = (row: Record<string, unknown>, directory: boolean) =>
+          resource(row, join(folder.path, text(row, 'name')), directory);
+        if (!cursor)
+          for (const row of page.folders) {
+            const item = hijo(row, true);
+            pending.push(item);
+            yield item;
+          }
+        for (const row of page.files)
+          yield {
+            ...hijo(row, false),
+            ...(typeof row.checksum === 'string' ? { checksum: row.checksum } : {}),
+          };
+        cursor = page.next_cursor || undefined;
+      } while (cursor);
+    }
+  }
+  /** Todos los ficheros de la bóveda: «Qué ocupa más» y «Duplicados» se calculan con ellos. */
+  async ficheros(child?: AbortSignal): Promise<Ocupante[]> {
+    const signal = this.scope(child),
+      out: Ocupante[] = [];
+    for await (const item of this.recorrer(await this.resolve('/', signal), signal))
+      if (!item.isDirectory) out.push(item);
+    return out;
+  }
+  /** La carpeta entera, sin páginas. */
+  async hijos(carpeta: string | DriveResource, child?: AbortSignal): Promise<DriveResource[]> {
+    const signal = this.scope(child),
+      folder = typeof carpeta === 'string' ? await this.resolve(carpeta, signal) : carpeta,
+      out: DriveResource[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await this.listChildren(folder, cursor, signal);
+      out.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return out;
+  }
+  /** Lo que el panel de detalles enseña de la bóveda: aquí no hay a quién preguntar por el
+   *  propietario ni por con quién se comparte. De una carpeta, además, qué hay dentro. */
+  async detalles(item: DriveResource, child?: AbortSignal): Promise<Detalles> {
+    const signal = this.scope(child),
+      kind = clase(item);
+    if (!item.id) throw new MatrixSecurityError('reference');
+    const actual = await this.byID(kind, item.id, signal),
+      row = await (kind === 'file'
+        ? this.session.repository.file(item.id, signal)
+        : this.session.repository.folder(item.id, signal));
+    const cadena = (k: string) => (typeof row[k] === 'string' && row[k] ? row[k] : undefined);
+    const createdAt = cadena('created_at'),
+      modifiedAt = cadena('updated_at'),
+      checksum = kind === 'file' ? cadena('checksum') : undefined;
+    const contenido = { files: 0, folders: 0, bytes: 0 };
+    if (item.isDirectory)
+      for await (const x of this.recorrer(actual, signal)) {
+        if (x.isDirectory) contenido.folders++;
+        else contenido.files++;
+        contenido.bytes += x.size ?? 0;
+      }
+    return {
+      kind,
+      name: actual.name,
+      path: actual.path,
+      ...(actual.contentType ? { contentType: actual.contentType } : {}),
+      ...(actual.size === undefined ? {} : { size: actual.size }),
+      owner: null,
+      modifiedBy: null,
+      access: null,
+      ...(createdAt ? { createdAt } : {}),
+      ...(modifiedAt ? { modifiedAt } : {}),
+      ...(checksum ? { checksum } : {}),
+      ...(typeof row.version === 'number' && row.version > 0 ? { version: row.version } : {}),
+      ...(actual.label
+        ? {
+            label: {
+              name: actual.label.name,
+              blockExternalShare: !!actual.label.blocksExternalShare,
+            },
+          }
+        : {}),
+      ...(item.isDirectory ? { contenido } : {}),
+    };
+  }
+  /**
+   * Sube un fichero que se puede cancelar. Cancelado a medias se olvida del diario de la
+   * bóveda (si no, la próxima apertura lo terminaría solo) y no queda nada a la vista; si
+   * al cancelar ya estaba publicado, está subido y se dice así.
+   *
+   * Con `esperada` (guardar un texto) solo escribe encima de esa versión. Si falla también
+   * se olvida: el siguiente intento lleva otro contenido, y el diario lo tomaría por el
+   * mismo si midiera igual.
+   */
+  private async subirFila(
+    path: string,
+    file: File,
+    child?: AbortSignal,
+    esperada?: VersionEsperada,
+  ): Promise<{ row: Record<string, unknown>; path: string }> {
+    const { parent, name, type: tipo } = await this.destinoDeSubida(path, file, child),
+      repository = this.session.repository;
+    let row: Record<string, unknown> | undefined;
+    try {
+      row = await repository.upload(parent.id!, name, tipo, file, this.scope(child), esperada);
+    } catch (error) {
+      if (this.signal.aborted || !(child?.aborted || esperada)) throw error;
+      try {
+        row = await repository.discardUpload(parent.id!, name, tipo, file.size, this.signal);
+      } catch {
+        // Sin poder mirarlo se queda en el diario, que lo termina o lo dice al reanudar.
+      }
+      if (!row) throw error;
+    }
+    this.check();
+    return { row, path: join(parent.path, text(row, 'name')) };
+  }
+  async subir(path: string, file: File, child?: AbortSignal): Promise<DriveResource> {
+    const { row, path: ruta } = await this.subirFila(path, file, child);
+    return resource(row, ruta, false);
+  }
+  /** Un texto para editarlo, con la versión que se abrió. */
+  async abrirTexto(
+    item: DriveResource,
+    child?: AbortSignal,
+  ): Promise<{ texto: string; forma: FormaTexto; esperada: VersionEsperada }> {
+    const signal = this.scope(child);
+    if (!item.id || item.isDirectory) unavailable();
+    const version = async (): Promise<VersionEsperada> =>
+      this.versionDe(await this.session.repository.file(item.id!, signal));
+    const esperada = await version(),
+      blob = await this.blob(item, MAX_TEXTO, signal),
+      despues = await version();
+    // Cambió mientras bajaba: no se sabe de qué versión es lo leído.
+    if (despues.version !== esperada.version || despues.checksum !== esperada.checksum)
+      throw new PrivateDriveError('conflict');
+    return { ...leerTexto(await blob.arrayBuffer()), esperada };
+  }
+  /** Guarda como versión nueva, o `conflict` si el fichero ya no es el que se abrió. */
+  async guardarTexto(
+    item: DriveResource,
+    texto: string,
+    forma: FormaTexto,
+    esperada: VersionEsperada,
+    child?: AbortSignal,
+  ): Promise<VersionEsperada> {
+    // Donde esté ahora: pudo cambiar de carpeta o de nombre con el editor abierto.
+    const actual = await this.byID('file', esperada.id, child);
+    const { row } = await this.subirFila(
+      actual.path,
+      this.ficheroDeTexto(actual.name, actual.contentType ?? item.contentType, texto, forma),
+      child,
+      esperada,
+    );
+    return this.versionDe(row);
+  }
+  /** Un texto nuevo. Quien llama ya ha mirado que el nombre está libre. */
+  async crearTexto(
+    path: string,
+    texto: string,
+    forma: FormaTexto,
+    child?: AbortSignal,
+  ): Promise<{ item: DriveResource; esperada: VersionEsperada }> {
+    const nombre = parts(path).at(-1) ?? '',
+      tipo = /\.(md|markdown)$/i.test(nombre) ? 'text/markdown' : 'text/plain';
+    const { row, path: ruta } = await this.subirFila(
+      path,
+      this.ficheroDeTexto(nombre, tipo, texto, forma),
+      child,
+    );
+    return { item: resource(row, ruta, false), esperada: this.versionDe(row) };
+  }
+  private ficheroDeTexto(
+    nombre: string,
+    tipo: string | undefined,
+    texto: string,
+    forma: FormaTexto,
+  ): File {
+    const file = new File([cerrarTexto(texto, forma)], nombre, { type: tipo ?? 'text/plain' });
+    // Más grande no se podría volver a abrir para editarlo.
+    if (file.size > MAX_TEXTO) unavailable();
+    return file;
+  }
+  private versionDe(row: Record<string, unknown>): VersionEsperada {
+    if (typeof row.version !== 'number') throw new MatrixSecurityError('reference');
+    return { id: text(row, 'id'), version: row.version, checksum: text(row, 'checksum') };
+  }
+  /**
+   * Copia un fichero o una carpeta entera junto al original, con `nombre` o el primero
+   * libre. El servicio no ve la bóveda, así que se descifra aquí y se vuelve a subir. Si se
+   * para o falla a medias, lo copiado hasta ahí va a la papelera: media carpeta con nombre
+   * de copia entera engaña.
+   */
+  async copiar(
+    item: DriveResource,
+    nombre: string,
+    child?: AbortSignal,
+    progreso?: (hechos: number, total: number, nombre: string) => void,
+  ): Promise<DriveResource> {
+    const signal = this.scope(child),
+      padre = await this.resolve(parentPath(item.path), signal),
+      nombres = new Set((await this.hijos(padre, signal)).map((x) => x.name)),
+      destino = join(padre.path, freePrivateDriveName(nombre, nombres));
+    const dentro: DriveResource[] = [];
+    // Antes de crear nada: así la copia no se encuentra a sí misma.
+    if (item.isDirectory) for await (const x of this.recorrer(item, signal)) dentro.push(x);
+    const lote = item.isDirectory ? dentro.filter((x) => !x.isDirectory) : [item];
+    if (lote.some((x) => (x.size ?? 0) > MAX_ZIP_BOVEDA)) throw new ZipDemasiadoGrande();
+    let hechos = 0;
+    const uno = async (x: DriveResource, ruta: string): Promise<DriveResource> => {
+      progreso?.(++hechos, lote.length, x.name);
+      const datos = await this.blob(x, MAX_ZIP_BOVEDA, signal);
+      return this.subir(
+        ruta,
+        new File([datos], x.name, { type: x.contentType ?? '' }),
+        child ?? this.signal,
+      );
+    };
+    if (!item.isDirectory) return uno(item, destino);
+    const { resource: copia } = await this.api.createFolder(destino);
+    try {
+      for (const x of dentro) {
+        signal.throwIfAborted();
+        const ruta = copia.path + x.path.slice(item.path.length);
+        if (x.isDirectory) await this.api.createFolder(ruta);
+        else await uno(x, ruta);
+      }
+    } catch (error) {
+      await this.session.repository.delete('folder', copia.id!, this.signal).catch(() => {});
+      throw error;
+    }
+    return copia;
+  }
+  /** Mueve y dice de dónde a dónde, para poder deshacerlo. */
+  async mover(item: DriveResource, carpeta: string): Promise<Cambio> {
+    const kind = clase(item),
+      actual = await this.resolve(item.path),
+      destino = await this.resolve(carpeta);
+    if (!actual.id || actual.id !== item.id || !destino.isDirectory) unavailable();
+    const row = await this.fila(kind, actual.id);
+    await this.session.repository.move(kind, actual.id, destino.id!, this.signal);
+    return { id: actual.id, kind, carpeta: { antes: carpetaDe(row, kind), ahora: destino.id! } };
+  }
+  /** Por id y no por ruta: al renombrar varios, la ruta de uno puede ser ya la de otro. */
+  async renombrar(item: DriveResource, nombre: string): Promise<Cambio> {
+    if (!item.id) unavailable();
+    const kind = clase(item),
+      row = await this.fila(kind, item.id);
+    await this.session.repository.rename(kind, item.id, nombre, this.signal);
+    return {
+      id: item.id,
+      kind,
+      // Como quedó de verdad: el repositorio recorta los espacios.
+      nombre: {
+        antes: text(row, 'name'),
+        ahora: text(await this.fila(kind, item.id), 'name'),
+      },
+    };
+  }
+  /** Lo deja como estaba, salvo que después lo haya cambiado alguien: entonces `conflict`. */
+  async revertir({ id, kind, nombre, carpeta }: Cambio): Promise<void> {
+    const row = await this.fila(kind, id);
+    if (
+      (nombre && text(row, 'name') !== nombre.ahora) ||
+      (carpeta && carpetaDe(row, kind) !== carpeta.ahora)
+    )
+      throw new PrivateDriveError('conflict');
+    if (nombre) await this.session.repository.rename(kind, id, nombre.antes, this.signal);
+    if (carpeta) await this.session.repository.move(kind, id, carpeta.antes, this.signal);
+  }
+  private fila(kind: 'file' | 'folder', id: string): Promise<Record<string, unknown>> {
+    this.check();
+    return kind === 'file'
+      ? this.session.repository.file(id, this.signal)
+      : this.session.repository.folder(id, this.signal);
   }
   /** Bytes reach a preview/download only after the complete authenticated commit. */
   async blob(
@@ -516,6 +838,12 @@ export class PrivateDriveBrowser {
     const url = URL.createObjectURL(zip);
     this.urls.add(url);
     this.entregar(url, nombreDelZip(solo), child);
+  }
+  /** Entrega un fichero hecho aquí (una entrada de un ZIP, el listado en CSV). */
+  entregarBlob(datos: Blob, name: string): void {
+    const url = URL.createObjectURL(datos);
+    this.urls.add(url);
+    this.entregar(url, name);
   }
   private entregar(url: string, name: string, child?: AbortSignal): void {
     try {

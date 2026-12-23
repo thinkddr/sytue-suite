@@ -252,6 +252,21 @@ export function convertirNota(n: {
     : { kind: 'todo', title: linea, content: resto };
 }
 
+/** Lo que mide el título de una nota sacada de otra: una línea de la lista. */
+const MAX_TITULO_NOTA = 80;
+
+/**
+ * El texto que se lleva a una nota nueva: su primera línea es el título —su principio, si no
+ * cabe, y entonces el texto se queda entero— y el resto, el cuerpo con su formato.
+ */
+export function repartirEnNota(html: string): { titulo: string; contenido: string } {
+  const { linea, resto } = primeraLinea(html);
+  const runas = Array.from(linea);
+  return runas.length > MAX_TITULO_NOTA
+    ? { titulo: `${runas.slice(0, MAX_TITULO_NOTA - 1).join('')}…`, contenido: html }
+    : { titulo: linea, contenido: resto };
+}
+
 /**
  * `dd` y `tt` seguidos de un espacio se cambian por la fecha y la hora, como en
  * un cuaderno de notas rápido. Solo la palabra que se acaba de teclear (al final y suelta): `add ` o un

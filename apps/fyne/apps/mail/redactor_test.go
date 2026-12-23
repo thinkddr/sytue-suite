@@ -370,7 +370,12 @@ func TestLosProgramadosSeCancelanYSeReprograman(t *testing.T) {
 }
 
 // El Para desnudo tiene una caja menor que su placeholder y un CC/CCO al lado.
-// El texto debe quedar recortado en su campo, incluso antes de escribir nada.
+// El texto debe quedar recortado en su campo, incluso antes de escribir nada, y
+// recortado con «…»: el `Input` de la web lleva `text-ellipsis`, y cortado a tijera
+// («nombre@dominio.eu, otro@») parecía una dirección a medias.
+//
+// Lo del «…» se vio en ROJO el 2026-12-22: la marca entera, sin recortar, en un editor
+// de 177,7 px a 320.
 func TestElParaMovilNoPintaEncimaDeCcCco(t *testing.T) {
 	tema.Elegir("claro")
 	t.Cleanup(func() { tema.Elegir("") })
@@ -382,6 +387,15 @@ func TestElParaMovilNoPintaEncimaDeCcCco(t *testing.T) {
 		w := test.NewTempWindow(t, fila)
 		w.SetPadded(false)
 		w.Resize(fyne.NewSize(ancho, fila.AltoFila(ancho)))
+		entera := tr.T("compose.toPlaceholder", nil)
+		marca, cabe := campo.editor.PlaceHolder, campo.editor.Objeto().Size().Width
+		if ui.Medir(entera, tema.TextoBase, ui.Normal).Width <= cabe {
+			if marca != entera {
+				t.Errorf("a %g la marca de agua cabe entera en %v px y sale %q", ancho, cabe, marca)
+			}
+		} else if !strings.HasSuffix(marca, "…") || ui.Medir(marca, tema.TextoBase, ui.Normal).Width > cabe {
+			t.Errorf("a %g la marca de agua es %q en %v px: tiene que caber y acabar en «…»", ancho, marca, cabe)
+		}
 		con := w.Canvas().Capture()
 		campo.marca = ""
 		campo.Refresh()

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,6 +24,8 @@ import (
 type (
 	LineaTPV = tpv.Linea
 	CobroTPV = tpv.Cobro
+	// CierreTPV es el arqueo con el que se cierra una caja.
+	CierreTPV = tpv.Cierre
 )
 
 type VentaTPV struct {
@@ -226,6 +229,42 @@ func acumularSesionTPV(ctx context.Context, tx pgx.Tx, sesion Registro, medio st
 	}
 	_, err = tx.Exec(ctx, `UPDATE records SET data = $2, updated_at = now() WHERE tenant = current_setting('app.tenant', true) AND id = $1::uuid`, sesion.ID, data)
 	return err
+}
+
+// CerrarTPV cierra una caja con su arqueo: la nota de lo contado, la hora y el estado van
+// en UNA transacción con la sesión bloqueada. Ni queda una caja cerrada sin su nota, ni
+// dos cierres a la vez la anotan dos veces (el segundo ya la ve cerrada), ni entra un
+// cobro a medio cerrar: `CobrarTPV` bloquea la misma fila.
+func (s *Store) CerrarTPV(ctx context.Context, m *catalogo.Modelo, c CierreTPV, sub string) (Registro, error) {
+	var out Registro
+	if err := c.Validar(); err != nil {
+		return out, err
+	}
+	err := s.escritura(ctx, func(tx pgx.Tx) error {
+		var sesion Registro
+		if err := escanearRegistro(tx.QueryRow(ctx, `
+			SELECT id::text, model, ref, etiqueta, estado, data, created_at, updated_at FROM records
+			 WHERE tenant = current_setting('app.tenant', true) AND id = $1::uuid AND model = $2 AND deleted_at IS NULL
+			   FOR UPDATE`, c.Sesion, m.Clave), &sesion); err != nil {
+			return err
+		}
+		if err := c.Comprobar(sesion.Estado, sesion.Data); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO historial (tenant, modelo, registro, sub, tipo, texto)
+			VALUES (current_setting('app.tenant', true), $1, $2::uuid, $3, 'nota', $4)`,
+			m.Clave, c.Sesion, sub, strings.TrimSpace(c.Nota)); err != nil {
+			return err
+		}
+		return escanearRegistro(tx.QueryRow(ctx, `
+			UPDATE records
+			   SET estado = $2, data = data || jsonb_build_object('fecha_fin', $3::text), updated_at = now()
+			 WHERE tenant = current_setting('app.tenant', true) AND id = $1::uuid
+			RETURNING id::text, model, ref, etiqueta, estado, data, created_at, updated_at`,
+			c.Sesion, tpv.CajaCerrada, time.Now().UTC().Format(time.RFC3339)), &out)
+	})
+	return out, traducirError(err)
 }
 
 func lineasTPV(ctx context.Context, tx pgx.Tx, entradas []LineaTPV) ([]domain.LineaFactura, error) {

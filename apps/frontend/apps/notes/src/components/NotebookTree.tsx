@@ -61,6 +61,8 @@ interface Props {
   onMoveNotebook?: (nb: Notebook) => void;
   /** Si a ESTE se le ofrece «Mover cuaderno a…»; sin él, a todo el que no sea de solo lectura. */
   puedeMoverCuaderno?: (nb: Notebook) => boolean;
+  /** «Duplicar cuaderno», con sus notas; sin él (sin red) no se ofrece. */
+  onDuplicateNotebook?: (nb: Notebook) => void;
 }
 
 interface ArrastreArbol {
@@ -95,6 +97,7 @@ export function NotebookTree({
   onMoveNoteToNotebook,
   onReorderNotebook,
   onMoveNotebook,
+  onDuplicateNotebook,
   puedeMoverCuaderno = (nb) => !nb.read_only,
 }: Props): JSX.Element {
   // Contraídos y no expandidos: un árbol recién abierto se ve entero, que es lo
@@ -406,6 +409,11 @@ export function NotebookTree({
                 <MenuItem onClick={() => onNewChild(nb)}>{t('notebook.newChild')}</MenuItem>
                 {onMoveNotebook && puedeMoverCuaderno(nb) ? (
                   <MenuItem onClick={() => onMoveNotebook(nb)}>{t('notebook.moveTo')}</MenuItem>
+                ) : null}
+                {onDuplicateNotebook ? (
+                  <MenuItem onClick={() => onDuplicateNotebook(nb)}>
+                    {t('notebook.duplicate')}
+                  </MenuItem>
                 ) : null}
                 <MenuItem onClick={() => onSettings(nb)}>{t('notebook.settings')}</MenuItem>
               </Dropdown>

@@ -119,6 +119,10 @@ func NuevaAplicacionCorreo(cfg AplicacionCorreoConfig) (*AplicacionCorreo, error
 			}
 			return recursos, repository, nil
 		},
+		sinCopia: func(ctx context.Context, owner auth.IdentitySnapshot) bool {
+			scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "mail"}
+			return correoSinCopia(ctx, api.NewMail(suite.URL("mail"), nuevaSesionDeCuenta(suite.Sesion, owner), nil), scope)
+		},
 		montar:            cfg.MontarBoveda,
 		vistaPasar:        cfg.PasarABoveda,
 		vistaOferta:       cfg.OfertaTraspaso,
@@ -243,9 +247,11 @@ type anfitrionCorreo struct {
 	intencion     func(context.Context, auth.IdentitySnapshot) (context.Context, error)
 	registrar     func(context.Context, auth.IdentitySnapshot, *pqvault.Vault, bool) pqvault.SigningStatus
 	abrir         func(context.Context, *pqvault.Vault) (recursosCorreo, repositorioCorreo, error)
-	montar        func(context.Context, Cuenta, *MailApplicationRepository) (ApplicationView, error)
-	vistaPasar    func(confirmar, seguir func()) fyne.CanvasObject
-	vistaOferta   func(confirmar func()) fyne.CanvasObject
+	// sinCopia pregunta al servidor de Mail si ya retiró su copia (correoSinCopia).
+	sinCopia    func(context.Context, auth.IdentitySnapshot) bool
+	montar      func(context.Context, Cuenta, *MailApplicationRepository) (ApplicationView, error)
+	vistaPasar  func(confirmar, seguir func()) fyne.CanvasObject
+	vistaOferta func(confirmar func()) fyne.CanvasObject
 	// vistaSinComprobar es la duda con Matrix retirada.
 	vistaSinComprobar func(reintentar func()) fyne.CanvasObject
 	// retirada recuerda, por cuenta, que Rooms dijo que Matrix está retirada.
@@ -742,12 +748,28 @@ func (h *anfitrionCorreo) fallarAbierta(err error) {
 	}
 }
 
-// pedirVaciado enseña la confirmación de vaciar, con su casilla obligatoria.
+// pedirVaciado enseña la confirmación de vaciar, con su casilla obligatoria. Lo que dice
+// depende de si el servidor guarda aún su copia del correo: se pregunta ahora.
 func (h *anfitrionCorreo) pedirVaciado() {
 	if h.cerrado || h.ocupado || h.life == nil {
 		return
 	}
-	h.enseñar(confirmacionVaciar(h.translate, "mail", h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+	life, owner, aviso := h.life, h.owner, h.slot.Objects[0]
+	if vacio, ok := aviso.(*ui.Vacio); ok {
+		if boton, ok := vacio.AccionSecundaria.(*ui.Boton); ok {
+			boton.Cargando = true
+			boton.Refresh()
+		}
+	}
+	go func() {
+		sinCopia := h.sinCopia(life, owner)
+		h.dispatch(func() {
+			// Si entretanto se reintentó o cambió la cuenta, la pregunta ya no viene a cuento.
+			if h.actual(life, owner) && !h.ocupado && h.slot.Objects[0] == aviso {
+				h.enseñar(confirmacionVaciar(h.translate, clavesVaciar("mail", sinCopia), h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+			}
+		})
+	}()
 }
 
 // vaciar abre la puerta vaciando, en el modo en que abrió la que falló: la de un

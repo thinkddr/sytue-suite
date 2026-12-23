@@ -245,6 +245,8 @@ func shareAndGovernanceAPIError(err error) error {
 		return httpx.ErrConflict.WithMessage("That would leave the drive without a manager.")
 	case errors.Is(err, domain.ErrLegalHold):
 		return httpx.ErrConflict.WithMessage("This file is under legal hold and cannot be permanently deleted.")
+	case errors.Is(err, domain.ErrRetencionDesconocida):
+		return httpx.ErrUnavailable.WithCode("legal_hold_unknown").WithMessage("Legal holds could not be checked. Nothing was deleted.")
 	default:
 		return nil
 	}

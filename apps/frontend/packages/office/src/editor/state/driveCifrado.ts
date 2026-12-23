@@ -43,6 +43,7 @@ import {
   privateDriveFolderEntries,
   privateDriveRootFolder,
   type ConsumerPrivateDrive,
+  type DiarioDeDrive,
   type PrivateDriveSource,
 } from '@sytue/offline/vault/drive';
 import { withBase } from '@sytue/ui';
@@ -79,9 +80,11 @@ export const FORMATO_POR_EXTENSION: Readonly<Record<string, ExportFormat>> = {
  * para desbloquearlo; `pendiente`, Drive aún no ha terminado de pasar a la bóveda;
  * `formato`, el fichero anclado no tiene ida y vuelta; `fusion`, la organización se
  * está fusionando y la bóveda no admite escrituras hasta que acabe (no es un fallo);
- * `fallo`, cualquier otra cosa.
+ * `diario`, lo mismo, pero el documento ya quedó cifrado en el diario de Drive del
+ * dispositivo y se subirá sin volver a guardar (`GuardadoEnElDiario`); `fallo`,
+ * cualquier otra cosa.
  */
-export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'formato' | 'fusion' | 'fallo';
+export type MotivoDriveCifrado = 'entrar' | 'pendiente' | 'formato' | 'fusion' | 'diario' | 'fallo';
 
 /** El fichero anclado no se puede reescribir con su formato. */
 export class FormatoSinVuelta extends Error {
@@ -91,8 +94,39 @@ export class FormatoSinVuelta extends Error {
   }
 }
 
+/** Dónde iba un guardado que se quedó en el diario: su carpeta y su nombre. */
+export interface DestinoEnElDiario {
+  readonly carpeta: string;
+  readonly nombre: string;
+}
+
+/**
+ * El guardado chocó con una fusión de la organización, pero su intención y el documento
+ * ya cifrado quedaron en el diario de Drive del dispositivo (lo normal: se guardan antes
+ * de publicar). Lo publica la próxima reanudación: la de Drive, Photos o CertiPDF al
+ * abrirse, o la de abrir para el siguiente «Guardar en Drive».
+ *
+ * Antes se pedía «Inténtalo cuando termine», y volver a guardar tras esa reanudación
+ * sacaba otra versión del mismo documento o, sin ancla, un «Acta (2).odt» al que se
+ * anclaba el documento. Ahora se dice que se subirá sin volver a guardar, y el editor
+ * pasa `destino` al siguiente guardado (`pendiente`) para que vaya a ESE fichero. Una
+ * subida, en un solo sitio, como en Drive y en Photos (`FotoEnElDiario`).
+ */
+export class GuardadoEnElDiario extends Error {
+  readonly destino: DestinoEnElDiario;
+  /** Si iba a un fichero nuevo (sin ancla): solo entonces sirve como `pendiente`. */
+  readonly nuevo: boolean;
+  constructor(destino: DestinoEnElDiario, nuevo: boolean, options?: { cause?: unknown }) {
+    super('office: el guardado quedó en el diario de Drive', options);
+    this.name = 'GuardadoEnElDiario';
+    this.destino = destino;
+    this.nuevo = nuevo;
+  }
+}
+
 export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
   if (error instanceof FormatoSinVuelta) return 'formato';
+  if (error instanceof GuardadoEnElDiario) return 'diario';
   const motivo = consumerPrivateDriveFailure(error);
   return motivo === 'signin'
     ? 'entrar'
@@ -106,8 +140,35 @@ export function motivoDriveCifrado(error: unknown): MotivoDriveCifrado {
 /** Lo que guardar usa del repositorio de Drive de la bóveda. */
 export type RepositorioDocs = Pick<
   PrivateDriveRepository,
-  'root' | 'children' | 'createFolder' | 'upload' | 'file'
+  'root' | 'children' | 'createFolder' | 'upload' | 'uploadRetained' | 'file'
 >;
+
+/**
+ * Sube al repositorio y, si choca con una fusión, mira si la subida quedó en el diario:
+ * entonces es `GuardadoEnElDiario`. Ante la duda (no se pudo mirar), sigue siendo la
+ * fusión, que pide volver a guardar: una versión de más antes que un guardado perdido.
+ */
+async function subir(
+  repositorio: RepositorioDocs,
+  destino: DestinoEnElDiario,
+  nuevo: boolean,
+  tipo: string,
+  datos: Blob,
+  signal: AbortSignal | undefined,
+): Promise<Record<string, unknown>> {
+  try {
+    return await repositorio.upload(destino.carpeta, destino.nombre, tipo, datos, signal);
+  } catch (error) {
+    if (
+      motivoDriveCifrado(error) === 'fusion' &&
+      (await repositorio
+        .uploadRetained(destino.carpeta, destino.nombre, tipo, datos.size)
+        .catch(() => false))
+    )
+      throw new GuardadoEnElDiario(destino, nuevo, { cause: error });
+    throw error;
+  }
+}
 
 const texto = (fila: Record<string, unknown>, clave: string): string => {
   const valor = fila[clave];
@@ -141,7 +202,9 @@ export interface GuardadoCifrado {
 
 /**
  * Escribe el documento en el Drive de la bóveda (ver arriba dónde). `exportar`
- * devuelve sus bytes en el formato pedido; se llama una sola vez.
+ * devuelve sus bytes en el formato pedido; se llama una sola vez. `pendiente` es el
+ * destino de un guardado anterior que quedó en el diario (`GuardadoEnElDiario`): sin
+ * ancla, el documento va ahí y no a un nombre libre nuevo.
  */
 export async function guardarEnDriveCifrado(options: {
   repositorio: RepositorioDocs;
@@ -150,6 +213,7 @@ export async function guardarEnDriveCifrado(options: {
   kind: DocKind;
   exportar: (formato: ExportFormat) => Promise<Blob>;
   signal?: AbortSignal | undefined;
+  pendiente?: DestinoEnElDiario | undefined;
 }): Promise<GuardadoCifrado> {
   const { repositorio, signal } = options;
   const anclado = await ficheroAnclado(repositorio, options.ancla, signal);
@@ -161,15 +225,43 @@ export async function guardarEnDriveCifrado(options: {
     const datos = await options.exportar(formato);
     // Mismo nombre en la misma carpeta: el repositorio lo sube como versión nueva
     // de ese fichero (la anterior queda en su historial), no como otro fichero.
-    const fila = await repositorio.upload(
-      carpeta,
-      nombre,
+    const fila = await subir(
+      repositorio,
+      { carpeta, nombre },
+      false,
       datos.type || texto(anclado, 'content_type') || 'application/octet-stream',
       datos,
       signal,
     );
     return { nombre: texto(fila, 'name') || nombre, ancla: options.ancla, nuevo: false };
   }
+  // Un guardado anterior quedó en el diario: la reanudación (la de abrir, que va delante
+  // en la cola de escrituras) ya lo habrá publicado con ese nombre, así que este va al
+  // mismo fichero como versión nueva; si aún no está, lo crea ahí. Con un nombre libre
+  // nuevo salía «Acta (2).odt» y el documento se anclaba a esa copia.
+  const destino = options.pendiente ?? (await destinoNuevo(repositorio, options, signal));
+  const datos = await options.exportar('odf');
+  const fila = await subir(
+    repositorio,
+    destino,
+    true,
+    datos.type || 'application/octet-stream',
+    datos,
+    signal,
+  );
+  return {
+    nombre: texto(fila, 'name') || destino.nombre,
+    ancla: anclaDeBoveda(texto(fila, 'id')),
+    nuevo: true,
+  };
+}
+
+/** Un fichero nuevo en «Sytue Docs», en ODF y sin pisar ningún nombre. */
+async function destinoNuevo(
+  repositorio: RepositorioDocs,
+  options: { titulo: string; kind: DocKind },
+  signal: AbortSignal | undefined,
+): Promise<DestinoEnElDiario> {
   const carpeta = await privateDriveRootFolder(repositorio, CARPETA_DOCUMENTOS, true, signal);
   if (!carpeta) throw new PrivateDriveError('not_found');
   const { folders, files } = await privateDriveFolderEntries(repositorio, carpeta, signal);
@@ -177,27 +269,25 @@ export async function guardarEnDriveCifrado(options: {
     exportFilename(options.titulo, options.kind, 'odf'),
     new Set([...folders, ...files].map((f) => texto(f, 'name'))),
   );
-  const datos = await options.exportar('odf');
-  const fila = await repositorio.upload(
-    carpeta,
-    nombre,
-    datos.type || 'application/octet-stream',
-    datos,
-    signal,
-  );
-  return {
-    nombre: texto(fila, 'name') || nombre,
-    ancla: anclaDeBoveda(texto(fila, 'id')),
-    nuevo: true,
-  };
+  return { carpeta, nombre };
 }
 
-/** El Drive de la bóveda abierto para guardar. `cerrar` lo suelta todo. */
+/**
+ * El Drive de la bóveda abierto para guardar. `cerrar` lo suelta todo. Abrirlo reanuda
+ * el diario de Drive del dispositivo (`openConsumerPrivateDrive`): `reanudado` acaba
+ * cuando termina esa reanudación y `diario` dice lo que dejó sin subir. Las pruebas
+ * que abren un repositorio suelto no los traen.
+ */
 export interface DriveCifradoAbierto {
   readonly repositorio: RepositorioDocs;
   readonly signal: AbortSignal;
+  readonly diario?: DiarioDeDrive;
+  readonly reanudado?: Promise<void>;
   cerrar: () => Promise<void>;
 }
+
+/** Lo que una reanudación del diario de Drive dejó sin subir, ya leído. */
+export type LoQueDejoElDiario = Pick<DiarioDeDrive, 'pendientes' | 'uploadFailed'>;
 
 export interface ResultadoGuardadoCifrado extends GuardadoCifrado {
   /** El ancla que el documento tiene ahora en el servicio (la nueva si se ancló). */
@@ -219,6 +309,15 @@ export async function guardarDocumentoEnBoveda(options: {
   exportar: (formato: ExportFormat) => Promise<Blob>;
   /** Cambia el ancla en el servicio si sigue siendo `antes`; `true` si quedó puesta. */
   anclar: (nueva: string, antes: string) => Promise<boolean>;
+  /** El destino de un guardado anterior que quedó en el diario (`GuardadoEnElDiario`). */
+  pendiente?: DestinoEnElDiario | undefined;
+  /**
+   * Lo que el diario de Drive sigue sin subir tras la reanudación de abrir, salga como
+   * salga el guardado. Antes la ofimática lo reanudaba en silencio y nadie sabía qué
+   * seguía sin subir; ahora el editor lo dice (`avisosDelDiario`). Llega cuando acaba esa
+   * reanudación, que puede ser después de que el guardado haya dicho su resultado.
+   */
+  alDiario?: (diario: LoQueDejoElDiario) => void;
 }): Promise<ResultadoGuardadoCifrado> {
   const drive = await options.abrir();
   let guardado: GuardadoCifrado;
@@ -230,9 +329,10 @@ export async function guardarDocumentoEnBoveda(options: {
       kind: options.kind,
       exportar: options.exportar,
       signal: drive.signal,
+      pendiente: options.pendiente,
     });
   } finally {
-    await drive.cerrar().catch(() => {});
+    void soltarTrasLaReanudacion(drive, options.alDiario);
   }
   let anclaDelDocumento = options.ancla;
   if (
@@ -245,6 +345,32 @@ export async function guardarDocumentoEnBoveda(options: {
     if (puesta) anclaDelDocumento = guardado.ancla;
   }
   return { ...guardado, anclaDelDocumento };
+}
+
+/**
+ * Suelta el Drive cuando acaba la reanudación que lanzó abrirlo, y antes cuenta lo que
+ * dejó en el diario (`alDiario`).
+ *
+ * No se cierra antes porque cerrar la cortaba a medias, y no se hace esperar al resultado
+ * del guardado porque la reanudación puede ser larga (una subida grande que Drive dejó en
+ * el diario, o esperar a otra pestaña): la escritura del guardado ya va detrás de ella en
+ * la cola, pero lo que falla antes de escribir (sin ida y vuelta, la exportación) no, y
+ * el editor no decía nada hasta que acababa. Nunca lanza: lo que quede lo dice el diario.
+ */
+async function soltarTrasLaReanudacion(
+  drive: DriveCifradoAbierto,
+  alDiario: ((diario: LoQueDejoElDiario) => void) | undefined,
+): Promise<void> {
+  try {
+    if (drive.diario) {
+      await drive.reanudado;
+      alDiario?.({ pendientes: drive.diario.pendientes, uploadFailed: drive.diario.uploadFailed });
+    }
+  } catch {
+    // `reanudado` no rechaza, y lo que haga quien escucha no es cosa del guardado.
+  } finally {
+    await drive.cerrar().catch(() => {});
+  }
 }
 
 /* --- Lo del navegador: el BFF de la ofimática y la apertura de la bóveda --- */
@@ -310,7 +436,13 @@ export async function abrirDriveCifrado(options: {
         signal: options.signal,
         open: options.abrir,
       });
-  return { repositorio: drive.repository, signal: drive.signal, cerrar: drive.close };
+  return {
+    repositorio: drive.repository,
+    signal: drive.signal,
+    diario: drive.diario,
+    reanudado: drive.reanudado,
+    cerrar: drive.close,
+  };
 }
 
 /**

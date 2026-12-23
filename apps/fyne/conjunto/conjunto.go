@@ -92,6 +92,16 @@ type Contexto struct {
 
 	// activa la pone el anfitrión del conjunto; nil es «siempre», que es lo de [Solo].
 	activa func() bool
+	// cerrar es el gesto de cerrar la ventana.
+	cerrar func()
+}
+
+// Cerrar repite el gesto de cerrar la ventana, con su AntesDeCerrar: es como sigue una
+// sección que lo paró para preguntar algo, una vez que le contestan.
+func (c *Contexto) Cerrar() {
+	if c.cerrar != nil {
+		c.cerrar()
+	}
 }
 
 // Abrir lleva a `ruta` del producto `producto`: a otra sección si este binario la lleva
@@ -134,7 +144,8 @@ type Montada struct {
 	AlActivar, AlDesactivar func()
 	// AntesDeCerrar prepara la sección para cerrar la ventana y dice si ya se puede: false
 	// la deja abierta, y el siguiente intento de cerrar vuelve a preguntar (Notepads con
-	// una edición cifrada que aún no ha llegado a su diario). Se engancha con la escena.
+	// una edición cifrada que aún no ha llegado a su diario). La que pregunta algo a la
+	// persona sigue luego con Contexto.Cerrar. Se engancha con la escena.
 	AntesDeCerrar func() bool
 	// Cerrar suelta lo que la sección tiene abierto (el almacenamiento privado, sus
 	// flujos) cuando la ventana se cierra: el `SetOnClosed` del `main`.

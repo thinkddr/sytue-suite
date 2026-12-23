@@ -221,16 +221,18 @@ func (a *App) nueva(titulo string) *abierta {
 	ctx.Notificar = func(tono ui.TonoAviso, titulo string) { ed.Avisos().Notificar(ui.NuevoAviso(tono, titulo, "")) }
 	// El «Asistente» del carril: el panel de los editores sobre la presentación, si hay
 	// Sytue AI detrás (sin ella la web no lo ofrece).
+	var otros func(editor.Panel) fyne.CanvasObject
 	if a.Asistir != nil {
 		ctx.IA = true
 		panel := docus.PanelIA{Ctx: ctx, Asistir: a.Asistir, Idioma: string(a.Idioma), Lanzar: a.lanzar}
-		ctx.Paneles = func(p editor.Panel) fyne.CanvasObject {
+		otros = func(p editor.Panel) fyne.CanvasObject {
 			if p == editor.PanelIA {
 				return panel.Objeto(ed)
 			}
 			return nil
 		}
 	}
+	ctx.Paneles = panelesDe(ed, otros)
 	marco := editor.NuevoMarco(ctx, Registro(ed), a.Volver)
 	cromo := ctx.Refrescar
 	ctx.Refrescar = func() { cromo(); ed.Refrescar() }

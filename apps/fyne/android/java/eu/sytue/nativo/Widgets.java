@@ -13,6 +13,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -21,17 +22,20 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.icu.text.PluralRules;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -67,7 +71,7 @@ public final class Widgets extends AppWidgetProvider {
             "updated_at", "expires_at", "active", "counters", "items", "calendar", "app_only");
     private static final Set<String> COUNTER_KEYS = keys("kind", "value");
     private static final Set<String> ALLOWED_ITEM_KEYS = keys("title", "subtitle", "badge", "color",
-            "start_at", "end_at", "all_day", "unread", "done", "route");
+            "start_at", "end_at", "all_day", "unread", "done", "route", "ref", "action");
     private static final Set<String> REQUIRED_CALENDAR_KEYS = keys("year", "month");
     private static final Set<String> ALLOWED_CALENDAR_KEYS = keys("year", "month", "busy_days", "day_colors");
     private static final int MAX_BITMAP_PIXELS = 135_000;
@@ -76,6 +80,11 @@ public final class Widgets extends AppWidgetProvider {
      * puede mandarlo, y no lleva nada más que la acción.
      */
     private static final String REPINTAR = "eu.sytue.nativo.widgets.REPINTAR";
+    /**
+     * La casilla de una tarea (ADR 0096). Como REPINTAR, solo la mandan los PendingIntent de
+     * este widget: el receptor no se exporta.
+     */
+    private static final String ACCION = "eu.sytue.nativo.widgets.ACCION";
     /** Con el dispositivo bloqueado no se pinta: se vuelve a intentar a los 5 min. */
     private static final long REINTENTO_BLOQUEADO = 5 * 60;
 
@@ -95,6 +104,10 @@ public final class Widgets extends AppWidgetProvider {
             actualizar(ctx);
             return;
         }
+        if (intent != null && ACCION.equals(intent.getAction())) {
+            pedirAccion(ctx, intent.getStringExtra("ref"), intent.getStringExtra("action"));
+            return;
+        }
         super.onReceive(ctx, intent);
     }
 
@@ -110,7 +123,7 @@ public final class Widgets extends AppWidgetProvider {
     }
 
     /**
-     * El catálogo del widget de esta APK (assets/sytue-widget.json, de android-widgets.py)
+     * El catálogo del widget de esta APK (assets/sytue-widget.json, de tools/android-widgets)
      * si es el suyo y está bien formado; si no, null y no se pinta ni se refresca nada.
      */
     static JSONObject configuracion(Context ctx) {
@@ -248,7 +261,8 @@ public final class Widgets extends AppWidgetProvider {
             TimeZone zona = TimeZone.getDefault();
             WidgetSnapshot snapshot = load(ctx, product);
             if (snapshot != null) {
-                snapshot = snapshot.conVigentes(now, zona);
+                // Lo ya pedido desde el widget sale hecho hasta que la app publique.
+                snapshot = snapshot.conVigentes(now, zona).conPendientes(pedidas(ctx, snapshot.generation));
             }
             String actualizado = snapshot != null ? rotuloActualizado(ctx, snapshot, labels) : "";
             // Un dato rancio del repositorio privado: solo se relee con la app abierta.
@@ -265,6 +279,8 @@ public final class Widgets extends AppWidgetProvider {
                     new Date(now * 1000L));
             // K7: en Cast, con directos, la cabecera dice cuántos («● 2») en rojo.
             int directos = "cast".equals(product) ? directos(snapshot) : 0;
+            long repintar = WidgetSnapshot.proximoRepintado(snapshot, now, zona);
+            List<String> superficies = new ArrayList<>();
 
             for (int id : ids) {
                 RemoteViews views = new RemoteViews(pkg, layout);
@@ -294,7 +310,9 @@ public final class Widgets extends AppWidgetProvider {
                     views.setTextViewText(updatedId, actualizado);
                     views.setViewVisibility(updatedId, actualizado.isEmpty() ? View.GONE : View.VISIBLE);
                 }
-                clickDestination(ctx, views, "sytue_widget_background", scheme + ":/", id, 0);
+                // La raíz es @android:id/background: desde Android 12 el lanzador recorta con ella
+                // las esquinas y la usa de origen al abrir la app.
+                clickDestination(ctx, views, android.R.id.background, scheme + ":/", id, 0);
 
                 // Badge de resumen rápido en cabecera
                 int badgeId = resource(ctx, "id", "sytue_widget_badge");
@@ -344,9 +362,26 @@ public final class Widgets extends AppWidgetProvider {
                 pintarCuerpo(ctx, views, id, product, scheme, snapshot, textos, night,
                         canvasDpW, canvasDpH, metrics.density);
 
+                // El lienzo que la app pintó con Fyne (ADR 0096) solo en vertical, que es el
+                // tamaño para el que se pidió: en horizontal sus zonas no caerían en su sitio.
+                // Colocarlas desde RemoteViews existe desde Android 12.
+                int ancho = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) : 0;
+                int alto = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0;
+                if (Build.VERSION.SDK_INT >= 31 && ancho >= 110 && ancho <= 1200 && alto >= 90 && alto <= 1200) {
+                    superficies.add(String.format(Locale.ROOT,
+                            "{\"family\":\"android%d\",\"width\":%d,\"height\":%d,\"scale\":%.2f}",
+                            id, ancho, alto, escala((float) ancho * alto, metrics.density)));
+                    Lienzo lienzo = snapshot == null ? null
+                            : leerLienzo(ctx, snapshot, id, ancho, alto, night, config.getJSONArray("actions"), now);
+                    if (lienzo != null) {
+                        repintar = Math.min(repintar, lienzo.validoHasta);
+                        views = new RemoteViews(views, vistaDelLienzo(ctx, lienzo, snapshot, scheme, id, actualizado, brandColor));
+                    }
+                }
                 manager.updateAppWidget(id, views);
             }
-            programar(ctx, WidgetSnapshot.proximoRepintado(snapshot, now, zona));
+            pedirSuperficies(ctx, superficies);
+            programar(ctx, repintar);
         } catch (JSONException | RuntimeException ignored) {
             // Datos ausentes/corruptos nunca se convierten en datos de otra cuenta.
             // Borrar la vista anterior evita conservar números o píxeles si el fichero deja de ser legible.
@@ -418,6 +453,10 @@ public final class Widgets extends AppWidgetProvider {
         List<String> imagenes = new ArrayList<>(Arrays.asList("sytue_widget_visual", "sytue_widget_strip"));
         for (int i = 0; i < FILAS; i++) {
             imagenes.add("sytue_widget_row" + i);
+            int casilla = resource(ctx, "id", "sytue_widget_check" + i);
+            if (casilla != 0) {
+                views.setViewVisibility(casilla, View.GONE);
+            }
         }
         for (int i = 0; i < FILAS_AL_LADO; i++) {
             imagenes.add("sytue_widget_side" + i);
@@ -556,6 +595,13 @@ public final class Widgets extends AppWidgetProvider {
             mostrarImagen(views, resource(ctx, "id", nombre), fila, conEstado(item, t, rotulo));
             clickDestination(ctx, views, nombre, WidgetSnapshot.destinoDeFila(scheme, item), widget,
                     (alLado ? CLIC_LADO : CLIC_FILA) + i);
+            // La casilla, encima de la imagen de su fila: pulsarla no abre la app.
+            int casilla = alLado || !item.seCompleta() ? 0 : resource(ctx, "id", "sytue_widget_check" + i);
+            if (casilla != 0) {
+                views.setContentDescription(casilla, t.rotulo("complete") + ": " + item.title);
+                views.setViewVisibility(casilla, View.VISIBLE);
+                clickAccion(ctx, views, casilla, item.ref, item.action);
+            }
         }
     }
 
@@ -605,7 +651,11 @@ public final class Widgets extends AppWidgetProvider {
 
     private static void clickDestination(Context ctx, RemoteViews views, String view,
             String destination, int widget, int action) {
-        int id = resource(ctx, "id", view);
+        clickDestination(ctx, views, resource(ctx, "id", view), destination, widget, action);
+    }
+
+    private static void clickDestination(Context ctx, RemoteViews views, int id,
+            String destination, int widget, int action) {
         if (id == 0) {
             return;
         }
@@ -1046,6 +1096,9 @@ public final class Widgets extends AppWidgetProvider {
         boolean directo = enDirecto(item);
         boolean curso = agenda && enCurso(item, ahora);
         boolean terminado = agenda && haTerminado(item, ahora);
+        // El círculo, solo en una tarea: en una nota parecería una casilla que no lo es.
+        boolean tareaDeNotas = "notes".equals(product) && ("○".equals(item.badge) || "✓".equals(item.badge));
+        boolean tarea = tareaDeNotas || "erp".equals(product);
 
         Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         if (album) {
@@ -1080,14 +1133,19 @@ public final class Widgets extends AppWidgetProvider {
                 canvas.drawCircle(cx + r * 0.72f, centerY - r * 0.72f, 2.8f * s, dot);
             }
             cursorX = cx + r + 6f * s;
-        } else if ("notes".equals(product) || "erp".equals(product)) {
+        } else if (tarea) {
             float r = Math.min(6.5f * s, h * 0.28f);
             float cx = cursorX + r;
             Paint checkPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            if (item.done) {
+            if (item.done || "✓".equals(item.badge)) {
                 checkPaint.setStyle(Paint.Style.FILL);
                 checkPaint.setColor(textMuted);
                 canvas.drawCircle(cx, centerY, r, checkPaint);
+                Paint marca = new Paint(Paint.ANTI_ALIAS_FLAG);
+                marca.setColor(night ? Color.BLACK : Color.WHITE);
+                marca.setStrokeWidth(1.4f * s);
+                canvas.drawLine(cx - 0.45f * r, centerY + 0.05f * r, cx - 0.1f * r, centerY + 0.4f * r, marca);
+                canvas.drawLine(cx - 0.1f * r, centerY + 0.4f * r, cx + 0.5f * r, centerY - 0.35f * r, marca);
             } else {
                 checkPaint.setStyle(Paint.Style.STROKE);
                 checkPaint.setStrokeWidth(Math.max(1.5f, 1.6f * s));
@@ -1164,7 +1222,7 @@ public final class Widgets extends AppWidgetProvider {
         } else if (actividad) {
             // H2: hace cuánto, en vez de la pastilla con el nombre de la app (va en el icono).
             derecha = tiempoRelativo(item.startAt, t);
-        } else if (!item.badge.isEmpty() && !("contacts".equals(product) && item.badge.length() <= 2)) {
+        } else if (!item.badge.isEmpty() && !tareaDeNotas && !("contacts".equals(product) && item.badge.length() <= 2)) {
             boolean urgent = "FIRMAR".equals(item.badge);
             pastilla = item.badge;
             pastillaFondo = urgent ? ROJO : withAlpha(accent, night ? 54 : 34);
@@ -1703,7 +1761,7 @@ public final class Widgets extends AppWidgetProvider {
             if (lock == null || lock.isDeviceLocked()) {
                 return null;
             }
-            File dir = new File(ctx.getFilesDir(), ".config/sytue");
+            File dir = carpeta(ctx);
             WidgetSnapshot.Entorno before = entorno(ctx, dir);
             if (!before.permite()) {
                 return null;
@@ -1750,7 +1808,9 @@ public final class Widgets extends AppWidgetProvider {
                             optionalBoolean(row, "all_day"),
                             optionalBoolean(row, "unread"),
                             optionalBoolean(row, "done"),
-                            optionalString(row, "route")));
+                            optionalString(row, "route"),
+                            optionalString(row, "ref"),
+                            optionalString(row, "action")));
                 }
             }
 
@@ -1817,6 +1877,227 @@ public final class Widgets extends AppWidgetProvider {
         }
     }
 
+    // ---- Lo que se pide desde el widget (ADR 0096) ----
+
+    private static File carpeta(Context ctx) {
+        return new File(ctx.getFilesDir(), ".config/sytue");
+    }
+
+    private static File cola(Context ctx) {
+        return new File(carpeta(ctx), WidgetSnapshot.CARPETA_ACCIONES + "/" + ctx.getPackageName() + ".json");
+    }
+
+    private static void clickAccion(Context ctx, RemoteViews views, int id, String ref, String action) {
+        // El ref va también en `data`: sin él, todas las casillas serían el mismo PendingIntent.
+        Intent intent = new Intent(ACCION).setClass(ctx, Widgets.class)
+                .setData(Uri.fromParts("sytue-widget", ref, null))
+                .putExtra("ref", ref).putExtra("action", action);
+        views.setOnClickPendingIntent(id, PendingIntent.getBroadcast(ctx, 0, intent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    /**
+     * La casilla pulsada: si el snapshot que se ve la ofrece, se APUNTA en la cola que toma la
+     * app, se repinta con la tarea hecha y se pide el trabajo que la hace con su sesión, con o
+     * sin ventana. El receptor sigue sin red y sin sesión.
+     */
+    private static void pedirAccion(Context ctx, String ref, String action) {
+        JSONObject config = configuracion(ctx);
+        try {
+            WidgetSnapshot s = config == null ? null : load(ctx, config.getString("product"));
+            if (s == null || !s.ofrece(ref, action)) {
+                return;
+            }
+            List<WidgetSnapshot.Accion> acciones = WidgetSnapshot.anadir(leerCola(ctx, s.generation),
+                    new WidgetSnapshot.Accion(ref, action, System.currentTimeMillis() / 1000L));
+            escribir(cola(ctx), WidgetSnapshot.colaJson(s.generation, acciones));
+        } catch (IOException | JSONException | RuntimeException sinApuntar) {
+            return;
+        }
+        actualizar(ctx);
+        RefrescoWidgets.relevo(ctx);
+    }
+
+    /** Lo ya pedido en esta época; vacío si no hay cola, es de otra o no se entiende. */
+    private static List<WidgetSnapshot.Accion> leerCola(Context ctx, String generation) {
+        List<WidgetSnapshot.Accion> acciones = new ArrayList<>();
+        try {
+            JSONObject json = object(file(cola(ctx), 4 * 1024));
+            if (integer(json, "version") != WidgetSnapshot.VERSION_ANEJOS || !generation.equals(string(json, "generation"))) {
+                return acciones;
+            }
+            JSONArray filas = json.getJSONArray("actions");
+            for (int n = 0; n < Math.min(filas.length(), WidgetSnapshot.MAX_ACCIONES); n++) {
+                JSONObject a = filas.getJSONObject(n);
+                if (WidgetSnapshot.accionValida(string(a, "ref"), string(a, "action"))) {
+                    acciones.add(new WidgetSnapshot.Accion(string(a, "ref"), string(a, "action"), integer(a, "at")));
+                }
+            }
+        } catch (IOException | JSONException sinCola) {
+            // Sin cola, o una que no se entiende: se empieza de cero.
+        }
+        return acciones;
+    }
+
+    private static Set<String> pedidas(Context ctx, String generation) {
+        Set<String> refs = new HashSet<>();
+        for (WidgetSnapshot.Accion a : leerCola(ctx, generation)) {
+            refs.add(a.ref);
+        }
+        return refs;
+    }
+
+    /** Entero o nada: un temporal en la misma carpeta y un renombrado. */
+    private static void escribir(File destino, String texto) throws IOException {
+        File dir = destino.getParentFile();
+        if (!dir.isDirectory() && !dir.mkdirs()) {
+            throw new IOException("widgets dir");
+        }
+        File temporal = new File(dir, destino.getName() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(temporal)) {
+            out.write(texto.getBytes(StandardCharsets.UTF_8));
+        }
+        if (!temporal.renameTo(destino)) {
+            throw new IOException("widgets rename");
+        }
+    }
+
+    // ---- El lienzo diseñado con Fyne (ADR 0096) ----
+
+    /** Lo que pintó la app para un widget y un tema: la imagen, sus zonas y hasta cuándo vale. */
+    private static final class Lienzo {
+        final Bitmap imagen;
+        final List<WidgetSnapshot.Zona> zonas;
+        final long validoHasta;
+
+        Lienzo(Bitmap imagen, List<WidgetSnapshot.Zona> zonas, long validoHasta) {
+            this.imagen = imagen;
+            this.zonas = zonas;
+            this.validoHasta = validoHasta;
+        }
+    }
+
+    private static File carpetaLienzo(Context ctx) {
+        return new File(carpeta(ctx), WidgetSnapshot.CARPETA_LIENZOS + "/" + ctx.getPackageName());
+    }
+
+    /**
+     * Dice a la app cuánto mide cada widget puesto, para que lo pinte a su tamaño: uno por
+     * widget (`android` y su número). Solo escribe si ha cambiado.
+     */
+    private static void pedirSuperficies(Context ctx, List<String> superficies) {
+        if (superficies.isEmpty()) {
+            return;
+        }
+        String json = "{\"version\":" + WidgetSnapshot.VERSION_ANEJOS + ",\"surfaces\":["
+                + TextUtils.join(",", superficies.subList(0, Math.min(superficies.size(), WidgetSnapshot.MAX_SUPERFICIES))) + "]}";
+        File destino = new File(carpetaLienzo(ctx), WidgetSnapshot.SUPERFICIES);
+        try {
+            if (!destino.isFile() || !json.equals(file(destino, 4 * 1024))) {
+                escribir(destino, json);
+            }
+        } catch (IOException sinSuperficies) {
+            // Sin ellas la app no pinta y el widget sigue en nativo.
+        }
+    }
+
+    /**
+     * El lienzo de este widget para este snapshot, o null, que es pintar en nativo: si es de
+     * otro snapshot, ya no vale, no es de este tamaño, la imagen no es la del manifiesto o
+     * alguna zona pide algo que el widget no ofrece.
+     */
+    private static Lienzo leerLienzo(Context ctx, WidgetSnapshot s, int widget, int ancho, int alto, boolean night,
+            JSONArray acciones, long now) {
+        try {
+            File dir = carpetaLienzo(ctx);
+            JSONObject m = object(file(new File(dir, WidgetSnapshot.MANIFIESTO), 32 * 1024));
+            long validoHasta = integer(m, "valid_until");
+            if (integer(m, "version") != WidgetSnapshot.VERSION_ANEJOS || !s.product.equals(string(m, "product"))
+                    || !s.generation.equals(string(m, "generation")) || s.updatedAt != integer(m, "updated_at")
+                    || now >= validoHasta) {
+                return null;
+            }
+            Set<String> declaradas = new HashSet<>();
+            for (int n = 0; n < acciones.length(); n++) {
+                declaradas.add(acciones.getString(n));
+            }
+            String familia = "android" + widget;
+            String tema = night ? "dark" : "light";
+            JSONArray renders = m.getJSONArray("renders");
+            for (int n = 0; n < renders.length(); n++) {
+                JSONObject r = renders.getJSONObject(n);
+                if (!familia.equals(string(r, "family")) || !tema.equals(string(r, "variant"))) {
+                    continue;
+                }
+                double w = r.getDouble("width");
+                double h = r.getDouble("height");
+                if (Math.abs(w - ancho) > 1 || Math.abs(h - alto) > 1) {
+                    return null;
+                }
+                List<WidgetSnapshot.Zona> zonas = new ArrayList<>();
+                JSONArray filas = r.optJSONArray("zones");
+                for (int i = 0; filas != null && i < filas.length(); i++) {
+                    JSONObject z = filas.getJSONObject(i);
+                    WidgetSnapshot.Zona zona = new WidgetSnapshot.Zona(z.getDouble("x"), z.getDouble("y"), z.getDouble("w"),
+                            z.getDouble("h"), string(z, "kind"), optionalString(z, "route"), optionalString(z, "ref"),
+                            optionalString(z, "action"), optionalString(z, "label"));
+                    if (i >= WidgetSnapshot.MAX_ZONAS || !s.zonaValida(zona, w, h, declaradas)) {
+                        return null;
+                    }
+                    zonas.add(zona);
+                }
+                byte[] png;
+                try (InputStream in = new FileInputStream(new File(dir, familia + "." + tema + ".png"))) {
+                    png = bytes(in, WidgetSnapshot.MAX_BYTES_IMAGEN);
+                }
+                Bitmap imagen = WidgetSnapshot.sha256(png).equals(string(r, "sha256"))
+                        ? BitmapFactory.decodeByteArray(png, 0, png.length) : null;
+                return imagen == null ? null : new Lienzo(imagen, zonas, validoHasta);
+            }
+        } catch (IOException | JSONException | RuntimeException sinLienzo) {
+            // En nativo.
+        }
+        return null;
+    }
+
+    /**
+     * La imagen a sangre con sus zonas encima, cada una en su sitio en dp. Las rutas salen del
+     * snapshot y del catálogo de la APK, nunca del manifiesto. El «Actualizado» va en el margen
+     * de abajo, que el diseño deja libre: con el teléfono bloqueado nadie quita la imagen.
+     */
+    private static RemoteViews vistaDelLienzo(Context ctx, Lienzo lienzo, WidgetSnapshot s, String scheme, int widget,
+            String actualizado, int brand) {
+        String pkg = ctx.getPackageName();
+        RemoteViews views = new RemoteViews(pkg, resource(ctx, "layout", "sytue_widget_canvas"));
+        clickDestination(ctx, views, android.R.id.background, scheme + ":/", widget, 0);
+        views.setImageViewBitmap(resource(ctx, "id", "sytue_widget_canvas_image"), lienzo.imagen);
+        views.setTextViewText(resource(ctx, "id", "sytue_widget_canvas_updated"), actualizado);
+        int zonas = resource(ctx, "id", "sytue_widget_canvas_zones");
+        int zonaId = resource(ctx, "id", "sytue_widget_zone");
+        views.removeAllViews(zonas);
+        for (WidgetSnapshot.Zona z : lienzo.zonas) {
+            RemoteViews zona = new RemoteViews(pkg, resource(ctx, "layout", "sytue_widget_zone"));
+            zona.setViewLayoutMargin(zonaId, RemoteViews.MARGIN_LEFT, (float) z.x, TypedValue.COMPLEX_UNIT_DIP);
+            zona.setViewLayoutMargin(zonaId, RemoteViews.MARGIN_TOP, (float) z.y, TypedValue.COMPLEX_UNIT_DIP);
+            zona.setViewLayoutWidth(zonaId, (float) z.w, TypedValue.COMPLEX_UNIT_DIP);
+            zona.setViewLayoutHeight(zonaId, (float) z.h, TypedValue.COMPLEX_UNIT_DIP);
+            zona.setContentDescription(zonaId, z.label);
+            if ("action".equals(z.kind) && s.ofrece(z.ref, z.action)) {
+                clickAccion(ctx, zona, zonaId, z.ref, z.action);
+            } else if ("action".equals(z.kind)) {
+                // Ya pedida: marcada hasta que la app publique.
+                zona.setTextViewText(zonaId, "✓");
+                zona.setTextColor(zonaId, brand);
+            } else {
+                String destino = "item".equals(z.kind) ? WidgetSnapshot.destinoDeFila(scheme, s.filaDeRuta(z.route))
+                        : "route".equals(z.kind) ? scheme + ":/?action=" + z.route : scheme + ":/";
+                clickDestination(ctx, zona, zonaId, destino, widget, 0);
+            }
+            views.addView(zonas, zona);
+        }
+        return views;
+    }
+
     private static int resource(Context ctx, String type, String name) {
         return ctx.getResources().getIdentifier(name, type, ctx.getPackageName());
     }
@@ -1828,6 +2109,10 @@ public final class Widgets extends AppWidgetProvider {
     }
 
     private static String read(InputStream in, int limit) throws IOException {
+        return new String(bytes(in, limit), StandardCharsets.UTF_8);
+    }
+
+    private static byte[] bytes(InputStream in, int limit) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
         int n;
@@ -1837,7 +2122,7 @@ public final class Widgets extends AppWidgetProvider {
             }
             out.write(buffer, 0, n);
         }
-        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        return out.toByteArray();
     }
 
     private static JSONObject object(String text) throws JSONException {

@@ -18,6 +18,8 @@ import { alternarBrocha, brochaArmada, desarmarBrocha, oirBrocha } from '../../b
 import { MODOS_MAYUSCULAS, type ModoMayusculas } from '../../mayusculas';
 import { useDesborda } from '../banda';
 import { FUENTES } from '../../valores';
+import { RibbonPopover } from '../emergente';
+import { AspectoDeTexto, ListaCuerpo } from '../docus/cuerpos';
 import {
   CONTENT_PALETTE,
   HIGHLIGHT_PALETTE,
@@ -147,6 +149,18 @@ const STYLE_ITEMS: StyleItem[] = [
   { value: 'blockquote', nameKey: 'style.quote', previewClass: 'text-xs italic text-text-muted' },
 ];
 
+/** Los del documento: con Título, Subtítulo y los seis niveles, en el orden de Word. */
+const STYLE_ITEMS_DOC: StyleItem[] = [
+  { value: 'p', nameKey: 'style.normal', previewClass: 'text-xs text-text' },
+  { value: 'title', nameKey: 'slides.layout.title', previewClass: 'text-lg font-bold text-text' },
+  { value: 'subtitle', nameKey: 'style.subtitle', previewClass: 'text-sm text-text-muted' },
+  ...STYLE_ITEMS.slice(1, 4),
+  { value: 'h4', nameKey: 'style.h4', previewClass: 'text-xs font-semibold text-text' },
+  { value: 'h5', nameKey: 'style.h5', previewClass: 'text-xs font-medium text-text' },
+  { value: 'h6', nameKey: 'style.h6', previewClass: 'text-xs font-medium text-text-muted' },
+  ...STYLE_ITEMS.slice(4),
+];
+
 /** Ficha de la galería: previsualización tipográfica + nombre del estilo. */
 function StyleChip(props: {
   item: StyleItem;
@@ -261,7 +275,7 @@ function CambiarMayusculasMenu({ ctx }: { ctx: EditorContext }): JSX.Element {
       {open && (
         // Grupo de botones y no `role="menu"`, como los demás popovers de la cinta: un menú
         // ARIA promete flechas y foco itinerante, y aquí se recorre con Tab.
-        <div role="group" aria-label={label} class={`${POPOVER_SHELL} left-0 w-64 p-1`}>
+        <div role="group" aria-label={label} class={`${POPOVER_SHELL} left-0 w-72 p-1`}>
           {MODOS_MAYUSCULAS.map((modo) => (
             <button
               key={modo}
@@ -276,6 +290,11 @@ function CambiarMayusculasMenu({ ctx }: { ctx: EditorContext }): JSX.Element {
               {t(ROTULO_MAYUSCULAS[modo])}
             </button>
           ))}
+          {ctx.kind === 'document' && (
+            <div class="border-border mt-1 border-t pt-1">
+              <AspectoDeTexto ctx={ctx} />
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -294,6 +313,15 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   const [lineHeight, setLineHeight] = useState('1.5'); // por defecto de .sytue-page (editor.css)
   const galeriaRef = useRef<HTMLDivElement>(null);
   const galeriaDesborda = useDesborda(galeriaRef);
+  // La ficha del estilo del cursor, siempre a la vista. Se mueve solo la galería:
+  // `scrollIntoView` movería también la banda entera.
+  useEffect(() => {
+    const g = galeriaRef.current;
+    const ficha = g?.querySelector<HTMLElement>('[aria-pressed="true"]')?.parentElement;
+    if (!g || !ficha) return;
+    const x = ficha.offsetLeft - g.offsetLeft;
+    if (x < g.scrollLeft || x + ficha.offsetWidth > g.scrollLeft + g.clientWidth) g.scrollLeft = x;
+  }, [fmt.heading]);
 
   /* Los selects reflejan fmt si hay coincidencia; si es indeterminado, el valor por defecto. */
   const fontValue = FONT_OPTIONS.some((o) => o.value === fmt.font) ? fmt.font : 'Inter';
@@ -454,6 +482,15 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           onAction={() => exec('listNumber')}
         />
         {ctx.kind === 'document' && (
+          <RibbonPopover
+            commandId="listStyle"
+            icon="chevronDown"
+            label={t('list.style')}
+            clase="w-60"
+            render={({ close }) => <ListaCuerpo ctx={ctx} close={close} />}
+          />
+        )}
+        {ctx.kind === 'document' && (
           <RibbonButton
             commandId="listCheck"
             icon="listCheck"
@@ -515,15 +552,18 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
               role={galeriaDesborda ? 'group' : undefined}
               aria-label={galeriaDesborda ? t('group.styles') : undefined}
               tabIndex={galeriaDesborda ? 0 : undefined}
-              class="sytue-focus-ring flex min-w-0 snap-x snap-mandatory scroll-px-0.5 items-center gap-0.5 overflow-x-auto"
+              // En el documento son diez fichas: se ven cinco, como siempre, y el resto se desplaza.
+              class="sytue-focus-ring flex max-w-[23rem] min-w-0 snap-x snap-mandatory scroll-px-0.5 items-center gap-0.5 overflow-x-auto"
             >
-              {STYLE_ITEMS.map((item) => (
+              {(ctx.kind === 'document' ? STYLE_ITEMS_DOC : STYLE_ITEMS).map((item) => (
                 <StyleChip
                   key={item.value}
                   item={item}
                   ctx={ctx}
                   active={fmt.heading === item.value}
-                  onApply={(v) => exec('heading', v)}
+                  onApply={(v) =>
+                    exec(v === 'title' || v === 'subtitle' ? 'paragraphStyle' : 'heading', v)
+                  }
                 />
               ))}
             </div>

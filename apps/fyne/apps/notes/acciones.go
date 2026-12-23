@@ -193,7 +193,7 @@ func baseNueva(in api.NoteInput, cuantas int) api.NoteInput {
 	if in.Col == nil {
 		in.Col = new(cuantas % NumColumnas)
 	}
-	paso := 24 + (cuantas%6)*28
+	paso := 24 + (cuantas%6)*PasoCascada
 	if in.X == nil {
 		in.X = new(paso)
 	}
@@ -216,6 +216,12 @@ func (p *Pantalla) crearEn(in api.NoteInput, cuaderno string, despues func()) er
 }
 
 func (p *Pantalla) crearEnConOriginal(in api.NoteInput, cuaderno string, despues func(), original string) error {
+	return p.crearNota(in, cuaderno, original, despues, nil)
+}
+
+// crearNota crea en el cuaderno abierto y se va a ella; con `aparte` se queda donde está y se
+// la da a quien la pidió. Esa no espera en la cola sin red: quien la pide necesita su ID.
+func (p *Pantalla) crearNota(in api.NoteInput, cuaderno, original string, despues func(), aparte func(Nota)) error {
 	var c Cuaderno
 	var fallo error
 	var epoch uint64
@@ -261,16 +267,8 @@ func (p *Pantalla) crearEnConOriginal(in api.NoteInput, cuaderno string, despues
 			return
 		}
 		p.creando = false
-		if p.Almacen != nil && esFalloDeRed(err) {
-			// Sin red: a la cola, y fuera del campo como si hubiera salido.
-			if e := p.encolar(in, c); e != nil {
-				p.fallo("note.saveFailed", e)
-				return
-			}
-			if despues != nil {
-				despues()
-			}
-			p.Repintar()
+		if p.Almacen != nil && esFalloDeRed(err) && aparte == nil {
+			p.dejarEnCola(in, c, despues)
 			return
 		}
 		if err != nil {
@@ -285,16 +283,32 @@ func (p *Pantalla) crearEnConOriginal(in api.NoteInput, cuaderno string, despues
 		}
 		n := p.deNota(nueva)
 		p.añadir(n)
-		p.lienzo.Seleccionada = n.ID
+		if aparte == nil {
+			p.lienzo.Seleccionada = n.ID
+		}
 		p.hist.Registrar(Accion{
 			Etiqueta: p.tr.T("history.create", nil),
 			Deshacer: func() error { return p.llamar(n.ID, p.svc.DeleteNote, func() { p.quitar(n.ID) }) },
 			Rehacer:  func() error { return p.llamar(n.ID, p.svc.RestoreNote, func() { p.añadir(n) }) },
 		}, "")
 		p.Repintar()
+		if aparte != nil {
+			aparte(n)
+			return
+		}
 		p.escribirSiVacia(n.ID)
 	})
 	return err
+}
+
+// dejarEnCola es crear sin red: a la cola, y fuera del campo como si hubiera salido.
+func (p *Pantalla) dejarEnCola(in api.NoteInput, c Cuaderno, despues func()) {
+	if err := p.encolar(in, c); err != nil {
+		p.fallo("note.saveFailed", err)
+		return
+	}
+	llamar0(despues)
+	p.Repintar()
 }
 
 // llamar hace una llamada de un solo ID y, si sale, aplica el cambio en el hilo de la
@@ -349,6 +363,10 @@ func (p *Pantalla) editarConEntradaConfirmada(ctx context.Context, id string, pa
 		}
 		var ok bool
 		if n, ok = p.nota(id); !ok || !p.puedeEscribir() {
+			return
+		}
+		if frenaProtegida(n, pa) {
+			p.avisarProtegida()
 			return
 		}
 		if preparada != nil {
@@ -581,6 +599,10 @@ func (p *Pantalla) borrar(id string, conHistorial bool) error {
 		if n, ok = p.nota(id); !ok || !p.puedeEscribir() {
 			return
 		}
+		if n.Protegida() {
+			p.avisarProtegida()
+			return
+		}
 		antes, c, listo = p.notas, p.activo.ID, true
 		p.quitar(id)
 		p.Repintar()
@@ -708,8 +730,14 @@ func (p *Pantalla) contar(id string, delta int) {
 // duplicar es el `duplicarNota` de la web: una copia al lado, con sus datos y enlaces.
 func (p *Pantalla) duplicar(n Nota) error {
 	c := baseEnClaro(n)
+	// La copia se hace para cambiarla: no nace protegida, ni es otra plantilla.
+	datos, err := sinMarcas(c.Data)
+	if err != nil {
+		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), "")
+		return err
+	}
 	return p.crearEnConOriginal(api.NoteInput{
-		Kind: c.Kind, Title: c.Title, Content: c.Content, Data: c.Data, Links: c.Links,
+		Kind: c.Kind, Title: c.Title, Content: c.Content, Data: datos, Links: c.Links,
 		Col: new(c.Col), X: new(c.X + 20), Y: new(c.Y + 20),
 	}, "", nil, n.Crudo.ContentCipher)
 }
@@ -770,9 +798,11 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	cortar()
 
 	// Organizar.
+	// Una protegida no cambia de nombre ni de icono, ni se borra, hasta quitárselo (marcas.go).
+	protegida := n.Protegida()
 	if enArbol {
-		entrada("tree.rename", func() { p.renombrarEnArbol(n) })
-	} else {
+		entrada("tree.rename", func() { p.renombrarEnArbol(n) }).Inerte = protegida
+	} else if !protegida {
 		entrada("note.rename", func() { p.renombrar(n) })
 	}
 	// Duplicar y crear dentro escriben TEXTO, y en un cuaderno cifrado y cerrado no
@@ -787,16 +817,11 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	if !p.activo.Cifrado && len(p.cuadernos) > 1 {
 		entrada("note.moveTo", func() { p.dialogoMover(n) })
 	}
-	entrada("note.setIcon", func() { p.dialogoIcono(n) })
-	// El ancho de lectura, solo en la HOJA del árbol (`hoja` de NoteCard.tsx): una tarjeta
-	// o una línea del diario ya tienen su ancho. Va en `data`, y una nota cerrada no se
-	// puede reescribir sin la clave.
-	if !enArbol && p.lienzo.Llenar {
-		ancho := "note.readingWidth"
-		if anchoLectura(n.Datos) {
-			ancho = "note.fullWidth"
-		}
-		entrada(ancho, func() { p.lanzar(func() error { return p.alternarAnchoLectura(n.ID) }) }).Inerte = p.bloqueado || n.Cifrada
+	if !protegida {
+		entrada("note.setIcon", func() { p.dialogoIcono(n) })
+	}
+	if !enArbol {
+		p.entradasDeMarcas(n, entrada)
 	}
 	cortar()
 
@@ -818,7 +843,7 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	if !p.activo.Cifrado {
 		entrada("note.export", func() { p.dialogoExportarNota(n) })
 	}
-	if !enArbol {
+	if !enArbol && !protegida {
 		entrada("note.attach", func() { p.adjuntar(n) })
 	}
 	// «Volver a cargar la imagen» (Sytue Office, imagen_url.go): la de una dirección que
@@ -835,21 +860,51 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	}
 	if !p.bloqueado {
 		entrada("note.copyText", func() { p.copiarNota(TextoParaCopiar(n), "note.textCopied") })
+		if !enArbol {
+			entrada("note.copyMarkdown", func() { p.copiarNota(MarkdownParaCopiar(n), "note.markdownCopied") })
+		}
 	}
 	// «Historial de versiones», como en NoteCard.tsx y NoteTree.tsx: detrás de copiar y
 	// solo a quien puede escribir, que volver a una versión es guardar. En la bóveda no
 	// hay historial que pedir (versiones.go).
-	if p.svc.ConVersiones() && p.puedeEscribir() {
+	if p.svc.ConVersiones() && p.puedeEscribir() && !protegida {
 		entrada("note.versions", func() { p.dialogoVersiones(n) })
 	}
 	entrada("backlinks.title", func() { p.dialogoRetroenlaces(n) })
 	cortar()
 
-	entrada("note.delete", func() { p.lanzar(func() error { return p.borrar(n.ID, true) }) }).Peligro = true
+	borrar := entrada("note.delete", func() { p.lanzar(func() error { return p.borrar(n.ID, true) }) })
+	borrar.Peligro, borrar.Inerte = true, protegida
 
 	m := ui.NuevoMenu(el...)
 	m.Rotulo = t("common.more", nil)
 	return m
+}
+
+// entradasDeMarcas son las que cambian algo de `data`: proteger, guardar como plantilla y el
+// ancho de lectura, como en NoteCard.tsx; la fila del árbol no las lleva. Una nota cerrada no se
+// puede reescribir sin la clave.
+func (p *Pantalla) entradasDeMarcas(n Nota, entrada func(clave string, f func()) *ui.ElementoMenu) {
+	elegir := func(puesta bool, si, no string) string {
+		if puesta {
+			return si
+		}
+		return no
+	}
+	cerrada := p.bloqueado || n.Cifrada
+	if !cerrada {
+		entrada(elegir(n.Protegida(), "note.unprotect", "note.protect"),
+			func() { p.lanzar(func() error { return p.alternarMarca(n.ID, claveProtegida) }) })
+		if n.Tipo == "text" {
+			entrada(elegir(marcada(n.Datos, clavePlantilla), "template.unsave", "template.save"), func() { p.alternarPlantilla(n) })
+		}
+	}
+	// Solo en la HOJA del árbol (`hoja` de NoteCard.tsx): una tarjeta o una línea del diario
+	// ya tienen su ancho.
+	if p.lienzo.Llenar {
+		entrada(elegir(anchoLectura(n.Datos), "note.fullWidth", "note.readingWidth"),
+			func() { p.lanzar(func() error { return p.alternarAnchoLectura(n.ID) }) }).Inerte = cerrada
+	}
 }
 
 // entradasDeTarea son las del «…» que van con el tipo: posponer y cancelar (o reactivar)

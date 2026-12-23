@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -27,7 +28,13 @@ type opcion struct{ id, etiqueta string }
 // los registros».
 func (p *Pantalla) elegirTabla(id string) {
 	b := p.abierta
-	b.Activa, b.VistaID, b.Vistas, b.Estado = id, "", nil, ""
+	b.Activa, b.VistaID, b.Vistas, b.Estado = id, b.baseRec.Vistas[id], nil, ""
+	if b.irA.registro != "" {
+		b.VistaID = "" // un enlace a un registro no hereda el filtro de la última vista
+	}
+	b.tablaRec = tablaDe(p.recordado(claveTabla + id))
+	b.hechos, b.rehechos = nil, nil
+	b.desmarcar()
 	b.Campos, b.vent, b.RolTabla, b.Recalculando = nil, sinVentanas(), "", false
 	// Otra tabla, otros campos: la búsqueda y el orden de un momento no la siguen.
 	if b.espera != nil {
@@ -50,6 +57,11 @@ func (p *Pantalla) elegirTabla(id string) {
 		p.alEnfocarCelda(b)
 	}
 	b.rejilla.AlAyuda = p.verAtajos
+	b.rejilla.AlEscribir = p.cambiarVarios
+	b.rejilla.AlHistoria = p.moverHistoria
+	b.rejilla.AlRango = p.Repintar
+	b.rejilla.AlPlegar = p.plegar
+	b.rejilla.AlAbrirEnlazado = func(campo api.BasesField, id string) { p.abrirEnlazado(campo, id, nil) }
 	// `overflow-auto`: la rejilla se desplaza de lado y la rueda sigue bajando la página.
 	b.lado = ui.NuevoDesplazaLado(b.rejilla, 0, func() fyne.Scrollable {
 		if p.scroll == nil {
@@ -72,8 +84,16 @@ func (p *Pantalla) elegirTabla(id string) {
 		defer cancelar()
 		vistas, err := p.svc.ListViews(ctx, id)
 		enHilo(func() {
-			if p.abierta == b && b.Activa == id && err == nil {
-				b.Vistas = vistas
+			if p.abierta != b || b.Activa != id || err != nil {
+				return
+			}
+			b.Vistas = vistas
+			switch v := b.vista(); {
+			case v == nil && b.VistaID != "":
+				p.elegirVista("") // la recordada ya no existe
+			case v != nil:
+				p.alLlegarLaVista()
+			default:
 				p.Repintar()
 			}
 		})
@@ -86,13 +106,21 @@ func (p *Pantalla) elegirVista(id string) {
 	b := p.abierta
 	b.VistaID, b.vent = id, sinVentanas()
 	b.enlaces, b.enlaceNuevo, b.falloEnlaces = nil, "", ""
+	b.desmarcar()
+	b.lado.Mostrar(0, 0) // otra vista, otros registros: se vuelve al principio también de lado
+	p.alLlegarLaVista()
+	p.cargarRegistros("inicio")
+}
+
+// alLlegarLaVista enseña la vista elegida: lo que ya haya cargado, con sus columnas y sus
+// grupos, y los enlaces públicos si es un formulario.
+func (p *Pantalla) alLlegarLaVista() {
+	b := p.abierta
 	if v := b.vista(); v != nil && v.Kind == api.BasesForm && puedeEsquema(b.Datos.Role) && !p.SinFormularios {
 		p.cargarEnlaces()
 	}
-	b.rejilla.Poner(b.Campos, nil)
-	b.lado.Mostrar(0, 0) // otra vista, otros registros: se vuelve al principio también de lado
+	p.ponerRejilla()
 	p.Repintar()
-	p.cargarRegistros("inicio")
 }
 
 // vista es la vista guardada que se está mirando, o nil.
@@ -213,6 +241,20 @@ func (p *Pantalla) recibirPagina(hacia string, v ventanas, pag api.BasesRecordPa
 		desde := b.vent.primera * pagina
 		b.Estado = p.t("grid.window", i18n.Vars{"from": desde + 1, "to": desde + len(b.vent.registros())})
 	}
+	b.ponerOpciones(opciones)
+	p.ponerRejilla()
+	p.Repintar()
+	if hacia == "inicio" {
+		p.pedirResumen()
+	}
+	if hacia == "inicio" && b.irA.registro != "" && b.irA.tabla == b.Activa {
+		p.irAlRegistro(b.irA.registro, b.irA.ficha)
+		b.irA.tabla, b.irA.registro = "", ""
+	}
+}
+
+// ponerOpciones guarda los registros que se ofrecen de cada tabla enlazada, y cómo se llaman.
+func (b *Base) ponerOpciones(opciones map[string][]opcion) {
 	for destino, lista := range opciones {
 		b.opciones[destino] = lista
 		b.etiquetas[destino] = map[string]string{}
@@ -220,20 +262,21 @@ func (p *Pantalla) recibirPagina(hacia string, v ventanas, pag api.BasesRecordPa
 			b.etiquetas[destino][o.id] = o.etiqueta
 		}
 	}
-	p.ponerRejilla()
-	p.Repintar()
-	if hacia == "inicio" {
-		p.pedirResumen()
-	}
-	if hacia == "inicio" && b.irA.registro != "" && b.irA.tabla == b.Activa {
-		p.irAlRegistro(b.irA.registro)
-		b.irA.tabla, b.irA.registro = "", ""
-	}
 }
 
-// irAlRegistro abre la ficha del registro de un enlace con sus comentarios. Se pide
-// suelto: no tiene por qué estar en la primera ventana de la rejilla.
-func (p *Pantalla) irAlRegistro(id string) {
+// renombrarOpcion cambia cómo se llama un registro de una tabla enlazada.
+func (b *Base) renombrarOpcion(tabla string, nueva opcion) {
+	lista := slices.Clone(b.opciones[tabla])
+	if i := slices.IndexFunc(lista, func(o opcion) bool { return o.id == nueva.id }); i >= 0 {
+		lista[i] = nueva
+	}
+	b.opciones[tabla] = lista
+	b.etiquetas[tabla] = conEntrada(b.etiquetas[tabla], nueva.id, nueva.etiqueta, true)
+}
+
+// irAlRegistro abre la ficha del registro de un enlace y, si es el aviso de un comentario,
+// su hilo. Se pide suelto: no tiene por qué estar en la primera ventana de la rejilla.
+func (p *Pantalla) irAlRegistro(id string, soloFicha bool) {
 	b := p.abierta
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
@@ -245,11 +288,14 @@ func (p *Pantalla) irAlRegistro(id string) {
 			}
 			if err != nil {
 				b.Fallo = p.mensajeDeError(err)
+				if estadoDe(err) == http.StatusNotFound {
+					b.Fallo = p.t("record.linkGone")
+				}
 				p.Repintar()
 				return
 			}
 			p.abrirRegistro(r, false)
-			if p.ficha != nil {
+			if p.ficha != nil && !soloFicha {
 				p.ficha.verComentarios()
 			}
 		})
@@ -267,7 +313,18 @@ func (p *Pantalla) ponerRejilla() {
 	if b.rt != nil {
 		g.Presentes = presentesPorCelda(b.rt.presentes, b.Activa, p.conn)
 	}
-	// El menú ▾ de cada cabecera, solo para quien puede cambiar el esquema.
+	rec := &b.tablaRec
+	g.Anchos, g.Color = rec.Anchos, nil
+	if i := indiceDe(b.Campos, rec.Color); i >= 0 && b.Campos[i].Kind == api.BasesKindSelect {
+		g.Color = &b.Campos[i]
+	}
+	g.Ajustes = p.ajustesDeColumna()
+	g.Marcadas, g.AlMarcar, g.AlMarcarTodas = b.marcadas, nil, nil
+	if g.PuedeEditar && !b.sinAcceso() {
+		g.AlMarcar, g.AlMarcarTodas = p.marcarFila, p.marcarTodas
+	}
+	// En el menú ▾ de cada cabecera, lo que cambia el campo es solo para quien puede
+	// cambiar el esquema.
 	g.AlCampo, g.AlMoverCampo = nil, nil
 	if puedeEsquema(b.Datos.Role) {
 		g.AlCampo = p.alCampo
@@ -277,7 +334,15 @@ func (p *Pantalla) ponerRejilla() {
 			g.AlMoverCampo = p.moverCampo
 		}
 	}
-	g.Poner(b.Campos, b.vent.registros())
+	campos, filas := b.Campos, b.vent.registros()
+	if v := b.vista(); v != nil && v.Kind != api.BasesForm {
+		campos = camposVisibles(b.Campos, v.Config.Fields)
+	}
+	g.Numeros, g.Grupos = nil, nil
+	if campo, hay := b.campoDeGrupos(); hay {
+		filas, g.Numeros, g.Grupos = agruparFilas(campo, filas, rec.Plegadas[b.VistaID], p.t("board.noValue"))
+	}
+	g.Poner(campos, filas)
 }
 
 // dejarALaVista desplaza lo justo para que la celda con el foco se vea: de lado en la
@@ -309,57 +374,45 @@ func idAleatorio() string {
 
 // cambiar escribe celdas (o los enlaces de un campo) como operaciones con identificador:
 // no pide la versión del registro, así que dos personas en celdas distintas no se
-// estorban; en la misma gana quien escribe después y se le avisa de que ha pisado algo.
+// estorban; en la misma, a quien llega después se le enseña lo que hay y elige (choque.go).
 func (p *Pantalla) cambiar(r api.BasesRecord, datos map[string]any, enlaces map[string][]string) {
+	p.cambiarY(r, datos, enlaces, nil)
+}
+
+// cambiarY es cambiar, y `luego` con el registro como ha quedado. Lo que se escribe a mano
+// es UN paso que se deshace entero. Se pregunta aunque ya se haya salido de la base: lo que
+// ha chocado no está escrito en ningún sitio.
+func (p *Pantalla) cambiarY(r api.BasesRecord, datos map[string]any, enlaces map[string][]string, luego func(api.BasesRecord, error)) {
 	b := p.abierta
 	tabla := b.Activa
 	p.fondo(func() {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		var err error
-		pisado, ultimo := false, r
-		escribir := func(campo string, celda api.BasesCell) {
-			if err != nil {
-				return
-			}
-			var res api.BasesCellResult
-			op := idAleatorio()
-			b.propias.anadir(op) // antes de escribir: el eco puede llegar antes que la respuesta
-			if res, err = p.svc.WriteCell(ctx, r.ID, campo, celda, op); err == nil {
-				pisado, ultimo = pisado || res.Conflict, res.Record
-			}
-		}
-		for campo, valor := range datos {
-			escribir(campo, api.BasesCell{Value: valor, Expected: r.Data[campo]})
-		}
-		for campo, ids := range enlaces {
-			if ids == nil {
-				ids = []string{}
-			}
-			visto := r.Links[campo]
-			if visto == nil {
-				visto = []string{}
-			}
-			escribir(campo, api.BasesCell{Links: ids, Expected: visto})
-		}
+		x := p.escribirCeldas(b, r, datos, enlaces)
 		enHilo(func() {
-			if p.abierta == b && b.Activa == tabla {
-				p.trasCambiar(ultimo, pisado, err)
+			tras := func(nuevos map[string]api.BasesRecord, paso []cambioDeCelda, err error) {
+				x.registro = nuevos[r.ID]
+				if x.err == nil {
+					x.err = err
+				}
+				if p.abierta == b && b.Activa == tabla {
+					b.apuntar(paso)
+					p.trasCambiar(nuevos, x.pisado, x.err)
+				}
 			}
+			tras(map[string]api.BasesRecord{r.ID: x.registro}, x.paso, x.err)
+			p.resolver(b, x.chocan, tras, func() {
+				if p.abierta == b && luego != nil {
+					luego(x.registro, x.err)
+				}
+			})
 		})
 	})
 }
 
-// trasCambiar pone en la rejilla el registro como ha quedado, y dice si se ha pisado el
+// trasCambiar pone en la rejilla los registros como han quedado, y dice si se ha pisado el
 // valor de otra persona o si la escritura ha fallado.
-func (p *Pantalla) trasCambiar(r api.BasesRecord, pisado bool, err error) {
+func (p *Pantalla) trasCambiar(nuevos map[string]api.BasesRecord, pisado bool, err error) {
 	b := p.abierta
-	b.vent.editar(func(x api.BasesRecord) (api.BasesRecord, bool) {
-		if x.ID == r.ID {
-			return r, true
-		}
-		return x, true
-	})
+	b.ponerRegistros(nuevos)
 	p.ponerRejilla()
 	b.Estado = ""
 	if pisado {
@@ -433,10 +486,7 @@ func (p *Pantalla) duplicarVista() {
 		return
 	}
 	tabla, original := b.Activa, *v
-	nombre := p.t("view.copyName", i18n.Vars{"name": original.Name})
-	if r := []rune(nombre); len(r) > 120 {
-		nombre = string(r[:120])
-	}
+	nombre := nombreDeCopia(p.t("view.copyName", i18n.Vars{"name": original.Name}))
 	var creada api.BasesView
 	var vistas []api.BasesView
 	p.hacer(func() (err error) {
@@ -451,6 +501,7 @@ func (p *Pantalla) duplicarVista() {
 		if p.abierta == b && b.Activa == tabla {
 			b.Vistas = vistas
 			p.elegirVista(creada.ID)
+			p.recordarSitio()
 		}
 	})
 }
@@ -460,6 +511,11 @@ func (p *Pantalla) duplicarVista() {
 func (p *Pantalla) borrarRegistro(r api.BasesRecord) {
 	b := p.abierta
 	quitar := func() {
+		p.olvidarEnFicha(r.ID)
+		if r.TableID != "" && r.TableID != b.Activa { // uno enlazado: su nombre se lee aquí
+			p.cargarRegistros("inicio")
+			return
+		}
 		b.vent.editar(func(x api.BasesRecord) (api.BasesRecord, bool) { return x, x.ID != r.ID })
 		p.ponerRejilla()
 		p.Repintar()
@@ -488,6 +544,22 @@ func (p *Pantalla) borrarRegistro(r api.BasesRecord) {
 			})
 		})
 	})
+}
+
+// olvidarEnFicha quita de la ficha abierta los enlaces a un registro que se ha borrado: es la
+// que lo abrió, y guardarla después volvería a escribirlos.
+func (p *Pantalla) olvidarEnFicha(id string) {
+	f := p.ficha
+	if f == nil {
+		return
+	}
+	enlaces := make(map[string][]string, len(f.r.Links))
+	for campo, ids := range f.r.Links {
+		enlaces[campo] = slices.DeleteFunc(slices.Clone(ids), func(x string) bool { return x == id })
+	}
+	f.r.Links = enlaces
+	f.d.Cerrar()
+	p.montarFicha(f)
 }
 
 func (p *Pantalla) nuevaTabla() {
@@ -560,6 +632,7 @@ func (p *Pantalla) borrarVista() {
 				}
 			}
 			p.elegirVista("")
+			p.recordarSitio()
 		})
 	})
 }
@@ -569,6 +642,38 @@ func botonSM(texto string, v ui.Variante, alPulsar func()) *ui.Boton {
 	return ui.NuevoBoton(texto, alPulsar).Con(v, ui.TallaSM)
 }
 
+// historiaEnMenu es deshacer y rehacer en un teléfono, donde no caben en la barra.
+func (p *Pantalla) historiaEnMenu() []fyne.CanvasObject {
+	if p.tam.Width == 0 || p.tam.Width >= ui.CorteSM {
+		return nil
+	}
+	var out []fyne.CanvasObject
+	for _, rehacer := range []bool{false, true} {
+		icono, rotulo, inerte := p.historia(rehacer)
+		x := ui.NuevoElementoMenu(rotulo, icono, func() { p.moverHistoria(rehacer) })
+		x.Inerte = inerte
+		out = append(out, x)
+	}
+	return out
+}
+
+// cifrasEnMenu es el gráfico y los totales del pie: para cualquiera que lea la tabla.
+func (p *Pantalla) cifrasEnMenu() []fyne.CanvasObject {
+	b := p.abierta
+	var acciones []fyne.CanvasObject
+	if (b.vista() == nil || b.vista().Kind != api.BasesForm) && len(camposRepartibles(b.Campos)) > 0 {
+		acciones = append(acciones, ui.NuevoElementoMenu(p.t("chart.title"), iconos.Grafico, p.dialogoGrafico))
+	}
+	if b.enRejilla() {
+		rotulo := p.t("summary.show")
+		if p.recuerdosGenerales().Pie {
+			rotulo = p.t("summary.hide")
+		}
+		acciones = append(acciones, ui.NuevoElementoMenu(rotulo, iconos.Grafico, p.alternarPie))
+	}
+	return acciones
+}
+
 // accionesDeTabla es el menú «⋯» de la tabla: lo que el propietario hace con ella, las
 // vistas para quien escribe y, para cualquiera que la lea, exportarla. Lo que borra va al
 // final, en rojo y tras una raya. Se arma en cada apertura: un elemento recuerda el menú
@@ -576,11 +681,18 @@ func botonSM(texto string, v ui.Variante, alPulsar func()) *ui.Boton {
 func (p *Pantalla) accionesDeTabla() []fyne.CanvasObject {
 	b := p.abierta
 	puedeEditar, esquema := puedeEscribir(b.rol()), puedeEsquema(b.Datos.Role)
+	esForm := b.vista() != nil && b.vista().Kind == api.BasesForm
 	var acciones, peligro []fyne.CanvasObject
+	if puedeEditar && !esForm {
+		acciones = p.historiaEnMenu()
+	}
 	if esquema {
 		acciones = append(acciones,
 			ui.NuevoElementoMenu(p.t("field.add"), iconos.Mas, p.dialogoCampo),
 			ui.NuevoElementoMenu(p.t("table.rename"), iconos.Lapiz, p.renombrarTabla))
+		copiar := ui.NuevoElementoMenu(p.t("table.duplicate"), iconos.Copias, p.dialogoDuplicarTabla)
+		copiar.Inerte = b.lote != nil
+		acciones = append(acciones, copiar)
 	}
 	if puedeEditar {
 		acciones = append(acciones, ui.NuevoElementoMenu(p.t("view.add"), iconos.Mas, p.dialogoVista))
@@ -590,18 +702,17 @@ func (p *Pantalla) accionesDeTabla() []fyne.CanvasObject {
 				ui.NuevoElementoMenu(p.t("view.duplicate"), iconos.Copias, p.duplicarVista))
 		}
 	}
+	if puedeEditar && !esForm && p.Elegir != nil {
+		x := ui.NuevoElementoMenu(p.t("append.open"), iconos.Subir, p.dialogoAnadirCSV)
+		x.Inerte = b.lote != nil || len(camposDeCsv(b.Campos)) == 0
+		acciones = append(acciones, x)
+	}
 	if p.Guardar != nil {
 		acciones = append(acciones,
 			ui.NuevoElementoMenu(p.t("export.csv"), iconos.Descargar, func() { p.exportar("csv") }),
 			ui.NuevoElementoMenu(p.t("export.json"), iconos.Descargar, func() { p.exportar("json") }))
 	}
-	if b.enRejilla() {
-		rotulo := p.t("summary.show")
-		if p.conPie {
-			rotulo = p.t("summary.hide")
-		}
-		acciones = append(acciones, ui.NuevoElementoMenu(rotulo, iconos.Grafico, p.alternarPie))
-	}
+	acciones = append(acciones, p.cifrasEnMenu()...)
 	acciones = append(acciones, ui.NuevoElementoMenu(p.t("shortcuts.title"), iconos.Teclado, p.verAtajos))
 	if puedeEditar && b.vista() != nil {
 		x := ui.NuevoElementoMenu(p.t("view.delete"), iconos.Papelera, p.borrarVista)
@@ -643,11 +754,12 @@ func (p *Pantalla) objetoTabla(v tema.Variante) fyne.CanvasObject {
 	}
 	vistas := b.Vistas
 	selector := ui.NuevoSelector(rotulos, func(i int) {
-		if i == 0 {
-			p.elegirVista("")
-			return
+		id := ""
+		if i > 0 {
+			id = vistas[i-1].ID
 		}
-		p.elegirVista(vistas[i-1].ID)
+		p.elegirVista(id)
+		p.recordarSitio()
 	})
 	anadir := botonSM(p.t("grid.addRecord"), ui.Primario, p.nuevoRegistro).ConIcono(iconos.Mas, 14)
 	// `h-8`: el selector, a la altura de los botones de la barra, y con la letra del de
@@ -657,6 +769,14 @@ func (p *Pantalla) objetoTabla(v tema.Variante) fyne.CanvasObject {
 	selector.Alto = ui.MedidaBotonDe(anadir).Height
 	barra := []fyne.CanvasObject{container.New(tope{Max: 18 * tema.Rem}, selector)}
 	if puedeEditar && (vista == nil || vista.Kind != api.BasesForm) {
+		if p.tam.Width == 0 || p.tam.Width >= ui.CorteSM {
+			for _, rehacer := range []bool{false, true} {
+				icono, rotulo, inerte := p.historia(rehacer)
+				x := ui.NuevoBotonIcono(icono, rotulo, func() { p.moverHistoria(rehacer) })
+				x.Lado, x.Inerte = ui.MedidaBotonDe(anadir).Height, inerte
+				barra = append(barra, x)
+			}
+		}
 		barra = append(barra, anadir)
 	}
 
@@ -730,15 +850,25 @@ func (p *Pantalla) objetoRejilla(puedeEditar bool) fyne.CanvasObject {
 		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		return ui.NuevoParrafo(p.t(clave), tema.TextoXS, ui.Normal, "text-muted", v).A(p.anchoContenido())
 	}
+	if b.vent.siguiente != "" || b.vent.primera > 0 {
+		if _, agrupada := b.campoDeGrupos(); agrupada {
+			hijos = append(hijos, ayuda("grid.partialLoaded"))
+		}
+	}
 	switch {
 	case !puedeEditar:
 		hijos = append(hijos, ayuda("grid.readOnly"))
+	case b.rejilla.rango().celdas() > 1:
+		hijos = append(hijos, p.barraDeRango())
 	case !ui.EsTactil():
 		hijos = append(hijos, ayuda("grid.help"))
 	}
 	if b.vent.primera > 0 {
 		hijos = append(hijos, container.New(ui.Fila{},
 			botonSM(p.t("grid.loadPrevious"), ui.Fantasma, func() { p.cargarRegistros("antes") })))
+	}
+	if lote := p.barraDeLote(); lote != nil {
+		hijos = append(hijos, lote)
 	}
 	hijos = append(hijos, b.lado)
 	if pie := p.lineaResumen(tema.De(fyne.CurrentApp().Settings().ThemeVariant())); pie != nil {
@@ -747,7 +877,7 @@ func (p *Pantalla) objetoRejilla(puedeEditar bool) fyne.CanvasObject {
 	// Sin filas, el estado vacío dice si la tabla está vacía o si nada pasa el recorte
 	// (una búsqueda o una vista con filtros), y ofrece el paso siguiente.
 	recorte := esRecorte(b.lectura, b.vista())
-	vacia := len(b.rejilla.Registros) == 0
+	vacia := len(b.vent.registros()) == 0
 	if vacia {
 		estado := sinRegistros
 		if recorte {

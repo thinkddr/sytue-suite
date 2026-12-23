@@ -280,11 +280,24 @@ func TestLaTiraReservaLaBarraClasica(t *testing.T) {
 // reposo mide lo que él (el oscuro le sale #707677: compone premultiplicado en 8 bits
 // y pierde un punto en R y en B).
 //
-// Al arrastrar ya no compone el token: saca un color OPACO de su tinta sola, sin el
-// alfa ni el fondo de debajo (`GetContrastingColorForScrollbarPart`). Con la tinta
-// 15,29,32 mide #515b5d —lo mismo con el contorno al .6, al .5 y al .52— y con la
-// 229,235,236, #acb0b2; con la 231,239,239 que el oscuro llevó hasta los grises sin
-// tinte del ADR 0092 era #adb3b4. Solo hay que volver a medirlo cuando cambia la tinta.
+// Encendido —con el puntero encima, pulsado o arrastrándose, que son el mismo color— ya
+// no compone el token: saca un color OPACO de su tinta sola, sin el alfa ni el fondo de
+// debajo (`GetContrastingColorForScrollbarPart`, que Chromium aplica en `kHovered` y en
+// `kPressed`). Medido con Chrome 158 CON ventana (xvfb, el puntero movido por CDP), el
+// pulgar cambia al entrar el puntero y pulsar no lo cambia más:
+//
+//	tinta 15, 29, 32    (petróleo, claro)      #82898b → #515b5d
+//	tinta 229, 235, 236 (petróleo, oscuro)     #707677 → #acb0b2
+//	tinta 20, 26, 43    (cobalto, claro)       #848890 → #555966
+//	tinta 233, 236, 245 (cobalto, oscuro)      #74767c → #afb1b8
+//
+// El traslúcido lleva la tinta del claro con otro alfa (.62), y encendido mide lo mismo
+// que el claro de su color: #515b5d y #555966. Sin ventana —`--headless`— las barras no
+// reciben el puntero y el pulgar no cambia hasta pulsar: de ahí salió el «encima igual
+// que en reposo» de la captura del 2026-10-04.
+//
+// VISTO EN ROJO (2026-12-13) con lo de antes: encima daba el reposo, #82898b y #717678, y
+// en cobalto el pulgar encendido salía con el color del petróleo, #515b5d y #acb0b2.
 func TestElPulgarEncimaEsElDeChromium(t *testing.T) {
 	if got := tema.Color("border-strong", tema.Claro); got != (color.NRGBA{R: 0x82, G: 0x89, B: 0x8b, A: 255}) {
 		t.Errorf("border-strong claro es %v: el CSS compuesto sobre surface da #82898b", got)
@@ -292,25 +305,37 @@ func TestElPulgarEncimaEsElDeChromium(t *testing.T) {
 	if got := tema.Color("border-strong", tema.Oscuro); got != (color.NRGBA{R: 0x71, G: 0x76, B: 0x78, A: 255}) {
 		t.Errorf("border-strong oscuro es %v: el CSS compuesto sobre surface da #717678", got)
 	}
+	t.Cleanup(func() { tema.ElegirColor("") })
 	for _, c := range []struct {
-		variante            tema.Variante
-		encima, arrastrando color.NRGBA
+		color     string
+		variante  tema.Variante
+		encendido color.NRGBA
 	}{
-		{tema.Claro, color.NRGBA{R: 130, G: 137, B: 139, A: 255}, color.NRGBA{R: 81, G: 91, B: 93, A: 255}},
-		{tema.Oscuro, color.NRGBA{R: 113, G: 118, B: 120, A: 255}, color.NRGBA{R: 172, G: 176, B: 178, A: 255}},
+		{"", tema.Claro, color.NRGBA{R: 0x51, G: 0x5b, B: 0x5d, A: 255}},
+		{"", tema.Oscuro, color.NRGBA{R: 0xac, G: 0xb0, B: 0xb2, A: 255}},
+		{"", tema.Translucido, color.NRGBA{R: 0x51, G: 0x5b, B: 0x5d, A: 255}},
+		{"cobalto", tema.Claro, color.NRGBA{R: 0x55, G: 0x59, B: 0x66, A: 255}},
+		{"cobalto", tema.Oscuro, color.NRGBA{R: 0xaf, G: 0xb1, B: 0xb8, A: 255}},
+		{"cobalto", tema.Translucido, color.NRGBA{R: 0x55, G: 0x59, B: 0x66, A: 255}},
 	} {
-		if got := PulgarEncima(c.variante); got != c.encima {
-			t.Errorf("pulgar con el puntero encima, variante %v: %v; Chromium %v", c.variante, got, c.encima)
+		tema.ElegirColor(c.color)
+		if got := PulgarEncima(c.variante); got != c.encendido {
+			t.Errorf("color %q, variante %v: con el puntero encima el pulgar es %v; Chromium %v", c.color, c.variante, got, c.encendido)
 		}
-		if got := PulgarArrastrando(c.variante); got != c.arrastrando {
-			t.Errorf("pulgar arrastrándose, variante %v: %v; Chromium %v", c.variante, got, c.arrastrando)
+		if got := PulgarArrastrando(c.variante); got != c.encendido {
+			t.Errorf("color %q, variante %v: arrastrándose el pulgar es %v; Chromium %v", c.color, c.variante, got, c.encendido)
 		}
 	}
 }
 
-// TestElPulgarClasicoSeCogeYSeEnciende: en la barra clásica el pulgar conserva el color
-// con el puntero encima y cambia al arrastrarlo, arrastrarlo corre la tira a escala, y un clic
-// en la pista corre una página hacia ese lado.
+// TestElPulgarClasicoSeCogeYSeEnciende: en la barra clásica el pulgar se enciende con el
+// puntero encima y sigue igual al arrastrarlo y al soltarlo encima; al salir el puntero
+// vuelve al reposo. Arrastrarlo corre la tira a escala, y un clic en la pista corre una
+// página hacia ese lado. Los colores son los medidos con ventana en Chromium (ver
+// TestElPulgarEncimaEsElDeChromium).
+//
+// VISTO EN ROJO (2026-12-13) con `PulgarEncima` en el reposo: con el puntero encima el
+// pulgar seguía (130, 137, 139).
 func TestElPulgarClasicoSeCogeYSeEnciende(t *testing.T) {
 	conBarraClasica(t, true)
 	c := NuevoLienzo(NuevoLibroCon([]string{"Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto"}, 0))
@@ -322,24 +347,29 @@ func TestElPulgarClasicoSeCogeYSeEnciende(t *testing.T) {
 	x, _, largo, _ := tira.pulgar()
 	medio := fyne.NewPos(x+largo/2, alto-AltoBarraClasica/2)
 	reposo := color.NRGBA{R: 130, G: 137, B: 139, A: 255} // border-strong claro sobre surface
+	encendido := color.NRGBA{R: 81, G: 91, B: 93, A: 255} // #515b5d, medido en Chromium
 	if r.pulgar.FillColor != reposo {
 		t.Errorf("en reposo el pulgar es %v", r.pulgar.FillColor)
 	}
 	tira.MouseMoved(&desktop.MouseEvent{Position: medio})
-	if r.pulgar.FillColor != reposo {
-		t.Errorf("con el puntero encima el pulgar es %v y en Chromium %v", r.pulgar.FillColor, reposo)
+	if r.pulgar.FillColor != encendido {
+		t.Errorf("con el puntero encima el pulgar es %v y en Chromium %v", r.pulgar.FillColor, encendido)
 	}
 	tira.Dragged(&fyne.DragEvent{Position: medio.AddXY(10, 0), Dragged: fyne.Delta{DX: 10}})
-	if quiero := (color.NRGBA{R: 81, G: 91, B: 93, A: 255}); r.pulgar.FillColor != quiero {
-		t.Errorf("arrastrando el pulgar es %v y en Chromium %v", r.pulgar.FillColor, quiero)
+	if r.pulgar.FillColor != encendido {
+		t.Errorf("arrastrando el pulgar es %v y en Chromium %v", r.pulgar.FillColor, encendido)
 	}
 	pista := ancho - 2*LadoBotonClasico
 	if d := tira.desX - 10*total/pista; d > 0.01 || d < -0.01 {
 		t.Errorf("arrastrar el pulgar 10 px corre la tira %v y debería %v", tira.desX, 10*total/pista)
 	}
 	tira.DragEnd()
+	if r.pulgar.FillColor != encendido {
+		t.Errorf("al soltar con el puntero encima el pulgar es %v y en Chromium %v", r.pulgar.FillColor, encendido)
+	}
+	tira.MouseOut()
 	if r.pulgar.FillColor != reposo {
-		t.Errorf("al soltar el pulgar es %v y en Chromium %v", r.pulgar.FillColor, reposo)
+		t.Errorf("al salir el puntero el pulgar es %v y en Chromium %v", r.pulgar.FillColor, reposo)
 	}
 	tira.desX = 0
 	tira.Refresh()
@@ -351,6 +381,69 @@ func TestElPulgarClasicoSeCogeYSeEnciende(t *testing.T) {
 	tira.Tapped(&fyne.PointEvent{Position: fyne.NewPos(ancho-LadoBotonClasico-2, alto-3)})
 	if quiero := min(FraccionPagina*ancho, total-ancho); tira.desX != quiero {
 		t.Errorf("un clic en la pista corre %v y en Chromium %v", tira.desX, quiero)
+	}
+}
+
+// TestElPulgarSeApagaAlSoltarloFuera: si se suelta el pulgar con el puntero fuera de él
+// —por encima de la barra, o sobre la flecha con el pulgar ya en el tope—, Chromium lo
+// apaga al soltar; mientras sigue pulsado, sigue encendido. Fyne no manda MouseMoved al
+// que se arrastra, así que el pulgar se quedaba encendido hasta mover el ratón otra vez.
+//
+// El reposo es `border-strong` compuesto sobre `surface`:
+//
+//	claro:  rgba(15, 29, 32, .52), alfa 133/255, sobre #ffffff → 129,8 / 137,1 / 138,7
+//	oscuro: rgba(229, 235, 236, .42), alfa 107/255, sobre #1d2224 → 112,9 / 118,3 / 119,9
+//
+// Encendido no se compone: es el opaco que Chromium saca de la tinta (ver
+// PulgarArrastrando). Medido con ventana (xvfb), 360 px de tira y 1200 de contenido, en el
+// centro del pulgar: en claro (130, 137, 139) en reposo, (81, 91, 93) encima, pulsado
+// fuera y soltado encima, y (130, 137, 139) soltado fuera en los dos casos; en oscuro
+// (112, 118, 119), (172, 176, 178) y (112, 118, 119).
+//
+// VISTO EN ROJO (2026-12-13) con el DragEnd de antes, que solo soltaba el arrastre: al
+// soltar fuera el pulgar seguía (81, 91, 93) en claro y (172, 176, 178) en oscuro.
+func TestElPulgarSeApagaAlSoltarloFuera(t *testing.T) {
+	conBarraClasica(t, true)
+	for _, c := range []struct {
+		modo              string
+		reposo, encendido color.NRGBA
+	}{
+		{"claro", color.NRGBA{R: 130, G: 137, B: 139, A: 255}, color.NRGBA{R: 81, G: 91, B: 93, A: 255}},
+		{"oscuro", color.NRGBA{R: 113, G: 118, B: 120, A: 255}, color.NRGBA{R: 172, G: 176, B: 178, A: 255}},
+	} {
+		conModo(t, c.modo)
+		lz := NuevoLienzo(NuevoLibroCon([]string{"Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto"}, 0))
+		lz.Resize(fyne.NewSize(360, 300))
+		pinta(t, 360, 300, lz)
+		tira := lz.Pestanas.tira
+		r := test.WidgetRenderer(tira).(*tiraRenderer)
+		alto, ancho := tira.Size().Height, tira.Size().Width
+		x, _, largo, _ := tira.pulgar()
+		medio := fyne.NewPos(x+largo/2, alto-AltoBarraClasica/2)
+		for _, s := range []struct {
+			nombre string
+			suelta fyne.Position
+		}{
+			{"encima de la barra", medio.AddXY(10, -AltoBarraClasica/2-2)},
+			{"sobre la flecha, con el pulgar en el tope", fyne.NewPos(ancho-LadoBotonClasico/2, medio.Y)},
+			{"encima del pulgar", medio.AddXY(10, 0)},
+		} {
+			tira.desX = 0
+			tira.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: medio}})
+			d := s.suelta.Subtract(medio)
+			tira.Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: s.suelta}, Dragged: fyne.Delta{DX: d.X, DY: d.Y}})
+			if got := color.NRGBAModel.Convert(r.pulgar.FillColor).(color.NRGBA); !cerca(got, c.encendido) {
+				t.Errorf("%s, pulsado y %s: el pulgar es %v y en Chromium %v", c.modo, s.nombre, got, c.encendido)
+			}
+			tira.DragEnd()
+			quiero := c.reposo
+			if s.nombre == "encima del pulgar" {
+				quiero = c.encendido
+			}
+			if got := color.NRGBAModel.Convert(r.pulgar.FillColor).(color.NRGBA); !cerca(got, quiero) {
+				t.Errorf("%s, soltado %s: el pulgar es %v y en Chromium %v", c.modo, s.nombre, got, quiero)
+			}
+		}
 	}
 }
 

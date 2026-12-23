@@ -20,7 +20,8 @@ import (
 // tienen texto y si hay reconocedor; `capa` escribe un texto ya reconocido; `reconocer`
 // saca la imagen de cada página escaneada, se la da al reconocedor que ponga la app
 // ([PDFLocal.Reconocedor]: el OCR del sistema o el modelo de visión de la persona) y
-// escribe la capa invisible con [localpdf.CapaDeTextoPDF]. La conversión de coordenadas
+// escribe la capa invisible con [localpdf.CapaDeTextoPDF]; `repasar` y `corregir` miran esa
+// capa palabra a palabra ([localpdf.OperacionDeRepaso]). La conversión de coordenadas
 // es la del servicio: el reconocedor solo ve una imagen.
 
 // PDFPalabra es lo que el reconocedor encuentra en una imagen: el texto y su caja en
@@ -28,6 +29,8 @@ import (
 type PDFPalabra struct {
 	Texto             string
 	X, Y, Ancho, Alto int
+	// Confianza (0–100) es lo seguro que está; 0, si no lo dice.
+	Confianza float64
 }
 
 // PDFReconocedor es un OCR del dispositivo.
@@ -62,8 +65,10 @@ func (p *PDF) localOCR(ctx context.Context, fields map[string]string, docs ...PD
 		}
 		respuesta := map[string]any{
 			"paginas_sin_texto": parsed[0].PaginasSinTexto(),
-			"total":             parsed[0].NumPaginas(),
-			"disponible":        false,
+			// Las que ya llevan una capa nuestra: se pueden volver a reconocer.
+			"paginas_reconocidas": parsed[0].PaginasReconocidas(),
+			"total":               parsed[0].NumPaginas(),
+			"disponible":          false,
 		}
 		if rec != nil {
 			sondeo, parar := context.WithTimeout(ctx, sondeoOCRLocal)
@@ -87,8 +92,19 @@ func (p *PDF) localOCR(ctx context.Context, fields map[string]string, docs ...PD
 			return PDFRespuesta{}, localOperationFailure(err)
 		}
 		return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
+			if err := localpdf.MayBeRewritten(doc); err != nil {
+				return PDFRespuesta{}, err
+			}
 			out, err := localpdf.CapaDeTextoPDF(doc, textos)
 			return localPDFResponse("application/pdf", out), err
+		}, docs...)
+	case "repasar", "corregir":
+		return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
+			leido, escrito, err := localpdf.OperacionDeRepaso(doc, fields)
+			if err != nil || leido == nil {
+				return localPDFResponse("application/pdf", escrito), err
+			}
+			return localJSON(leido)
 		}, docs...)
 	case "reconocer":
 		if rec == nil {
@@ -98,7 +114,7 @@ func (p *PDF) localOCR(ctx context.Context, fields map[string]string, docs ...PD
 			return reconocerLocal(ctx, rec, doc, fields)
 		}, docs...)
 	default:
-		return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", strconv.Quote(op)+" is not a valid operation. Use estado, reconocer or capa.")
+		return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", strconv.Quote(op)+" is not a valid operation. Use estado, reconocer, capa, repasar or corregir.")
 	}
 }
 
@@ -115,18 +131,14 @@ func reconocerLocal(ctx context.Context, rec PDFReconocedor, doc *localpdf.PDFDo
 		if err := ctx.Err(); err != nil {
 			return PDFRespuesta{}, err
 		}
-		trozos := trozosParaOCRLocal(doc, i)
-		if len(trozos) == 0 {
+		hoja, ok := doc.PaginaParaOCR(i)
+		if !ok {
 			sinImagen++
 			continue
 		}
-		var textos []localpdf.TextoReconocido
-		for _, trozo := range trozos {
-			delTrozo, err := reconocerTrozoLocal(ctx, rec, trozo, idiomas)
-			if err != nil {
-				return PDFRespuesta{}, err
-			}
-			textos = append(textos, delTrozo...)
+		textos, err := reconocerHojaLocal(ctx, rec, hoja, idiomas)
+		if err != nil {
+			return PDFRespuesta{}, err
 		}
 		if len(textos) > 0 {
 			porPagina[i] = textos
@@ -161,22 +173,13 @@ func paginasParaOCRLocal(doc *localpdf.PDFDoc, fields map[string]string) ([]int,
 	if len(indices) > maxPaginasOCRLocal {
 		indices = indices[:maxPaginasOCRLocal]
 	}
-	return indices, nil
+	return indices, localpdf.MayBeRewritten(doc)
 }
 
-// trozosParaOCRLocal son las imágenes que se reconocen de la página i: el escaneo entero
-// si la página lo es o, si no, sus imágenes una a una.
-func trozosParaOCRLocal(doc *localpdf.PDFDoc, i int) []localpdf.ImagenColocada {
-	if imagen, ok := doc.ImagenDeEscaneo(i); ok {
-		return []localpdf.ImagenColocada{imagen}
-	}
-	return doc.ImagenesParaOCR(i)
-}
-
-// reconocerTrozoLocal reconoce una imagen y da sus palabras en coordenadas del PDF. Un
+// reconocerHojaLocal reconoce la imagen de una página y da sus palabras en coordenadas del PDF. Un
 // fallo del reconocedor se traduce al error que daría el servicio.
-func reconocerTrozoLocal(ctx context.Context, rec PDFReconocedor, trozo localpdf.ImagenColocada, idiomas string) ([]localpdf.TextoReconocido, error) {
-	palabras, err := rec.Reconocer(ctx, trozo.Datos, trozo.Tipo, idiomas)
+func reconocerHojaLocal(ctx context.Context, rec PDFReconocedor, hoja localpdf.ImagenColocada, idiomas string) ([]localpdf.TextoReconocido, error) {
+	palabras, err := rec.Reconocer(ctx, hoja.Datos, hoja.Tipo, idiomas)
 	if err != nil {
 		if cancelado := ctx.Err(); cancelado != nil {
 			return nil, cancelado
@@ -191,7 +194,7 @@ func reconocerTrozoLocal(ctx context.Context, rec PDFReconocedor, trozo localpdf
 		if strings.TrimSpace(w.Texto) == "" || w.Ancho <= 0 || w.Alto <= 0 {
 			continue
 		}
-		textos = append(textos, localpdf.TextoReconocido{Texto: w.Texto, Rect: trozo.RectDePDF(w.X, w.Y, w.Ancho, w.Alto)})
+		textos = append(textos, localpdf.TextoReconocido{Texto: w.Texto, Rect: hoja.RectDePDF(w.X, w.Y, w.Ancho, w.Alto), Confianza: w.Confianza})
 	}
 	return textos, nil
 }

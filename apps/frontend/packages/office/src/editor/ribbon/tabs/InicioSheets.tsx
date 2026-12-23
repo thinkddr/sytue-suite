@@ -15,7 +15,15 @@ import type { JSX } from 'preact';
 import { useT } from '../../context';
 import { useEffect, useState } from 'preact/hooks';
 import { Checkbox } from '@sytue/ui';
-import type { CellStyle, CondIconSet, CondKind, CondOp, EditorContext, NumFmt } from '../../types';
+import type {
+  BorderStroke,
+  CellStyle,
+  CondIconSet,
+  CondKind,
+  CondOp,
+  EditorContext,
+  NumFmt,
+} from '../../types';
 import {
   CONTENT_PALETTE,
   HIGHLIGHT_PALETTE,
@@ -41,9 +49,13 @@ import {
   COND_OPS,
   FONT_FAMILIES,
   FONT_SIZES,
+  MAX_SANGRIA,
   NUMFMT_PRESETS,
+  cellStyleCss,
   condRuleLabel,
 } from '../../sheets/format';
+import { DEFINICION_ESTILO, ESTILOS_CELDA, type LadosBorde } from '../../sheets/formatoHoja';
+import { PERIODOS, type Periodo } from '../../sheets/periodos';
 import { formatWithMask } from '../../sheets/numfmt-mask';
 import type { DocsKey } from '../../../i18n';
 import { TemaGroup } from '../TemaGroup';
@@ -67,6 +79,28 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   return (
     <>
+      <RibbonGroup label={t('sheet.clipboard')}>
+        <RibbonButton
+          commandId="paste"
+          icon="paste"
+          onAction={() => dispatchSheetCommand('paste')}
+        />
+        <RibbonButton
+          commandId="pastespecial"
+          icon="pasteSpecial"
+          onAction={() => dispatchSheetCommand('pastespecial')}
+        />
+        <RibbonButton commandId="copy" icon="copy" onAction={() => dispatchSheetCommand('copy')} />
+        <RibbonButton
+          commandId="formatPainter"
+          icon="formatPainter"
+          active={st?.painter ?? false}
+          onAction={() => dispatchSheetCommand('formatPainter')}
+        />
+      </RibbonGroup>
+
+      <RibbonSeparator />
+
       <RibbonGroup label={t('group.font')}>
         <RibbonSelect
           commandId="style"
@@ -183,6 +217,7 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
       <RibbonSeparator />
 
       <RibbonGroup label={t('group.styles')}>
+        <CellStylesMenu />
         <CondFormatMenu />
       </RibbonGroup>
 
@@ -301,12 +336,134 @@ const VALIGNS: { value: NonNullable<CellStyle['valign']>; labelKey: DocsKey }[] 
   { value: 'bottom', labelKey: 'sheet.valign.bottom' },
 ];
 
-const BORDERS: { value: string; labelKey: DocsKey }[] = [
+const BORDERS: { value: LadosBorde; labelKey: DocsKey }[] = [
   { value: 'all', labelKey: 'sheet.border.all' },
   { value: 'outer', labelKey: 'sheet.border.outer' },
-  { value: 'bottom', labelKey: 'sheet.border.bottom' },
+  { value: 'inner', labelKey: 'sheet.border.inner' },
   { value: 'none', labelKey: 'sheet.border.none' },
+  { value: 't', labelKey: 'sheet.valign.top' },
+  { value: 'b', labelKey: 'sheet.border.bottom' },
+  { value: 'l', labelKey: 'image.align.left' },
+  { value: 'r', labelKey: 'image.align.right' },
+  { value: 'h', labelKey: 'sheet.border.innerH' },
+  { value: 'v', labelKey: 'sheet.border.innerV' },
 ];
+
+const TRAZOS: { value: BorderStroke | 'thin'; labelKey: DocsKey }[] = [
+  { value: 'thin', labelKey: 'border.width.thin' },
+  { value: 'medium', labelKey: 'border.width.medium' },
+  { value: 'thick', labelKey: 'border.width.thick' },
+  { value: 'dashed', labelKey: 'border.style.dashed' },
+  { value: 'dotted', labelKey: 'border.style.dotted' },
+  { value: 'double', labelKey: 'border.style.double' },
+];
+
+/** De 15 en 15, como los presets de Excel y Sheets; otro que venga de un .xlsx se añade. */
+const GIROS = [90, 75, 60, 45, 30, 15, 0, -15, -30, -45, -60, -75, -90];
+
+/** Los bordes: primero el trazo y el color, y luego qué lados. Los usan el popover de la cinta
+ *  y la hoja del teléfono. */
+export function BordesDeCelda(): JSX.Element {
+  const t = useT();
+  const [trazo, setTrazo] = useState<BorderStroke | 'thin'>('thin');
+  const [color, setColor] = useState<string>(BORDE_COLORES[0]!);
+  return (
+    <div>
+      <div class="sytue-overline text-text-subtle mb-1">{t('sheet.borders.heading')}</div>
+      <div class="mb-1.5 flex flex-col gap-1.5">
+        <RibbonSelect
+          label={t('border.style.label')}
+          width={238}
+          value={trazo}
+          options={TRAZOS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+          onSelect={(v) => setTrazo(v as BorderStroke | 'thin')}
+        />
+        <Swatches
+          colors={BORDE_COLORES}
+          value={color}
+          onPick={setColor}
+          label={t('border.color.label')}
+        />
+      </div>
+      <div class="mb-2 grid grid-cols-2 gap-1">
+        {BORDERS.map((b) => (
+          <button
+            key={b.value}
+            type="button"
+            // «Horizontales interiores» no cabe en media fila en casi ningún idioma.
+            class={`${POP_BTN} ${b.value === 'h' || b.value === 'v' ? 'col-span-2 min-w-0' : ''} pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]`}
+            onClick={() =>
+              dispatchSheetCommand(
+                'border',
+                JSON.stringify({
+                  side: b.value,
+                  ...(trazo === 'thin' ? {} : { stroke: trazo }),
+                  // La tinta del documento no se guarda: es la de un borde sin color.
+                  ...(color === BORDE_COLORES[0] ? {} : { color }),
+                }),
+              )
+            }
+          >
+            {t(b.labelKey)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** El giro, la sangría y «reducir hasta ajustar» (en los mismos dos sitios). */
+export function GiroYSangria({ style }: { style: CellStyle }): JSX.Element {
+  const t = useT();
+  const giro = style.rot ?? 0;
+  const sangria = style.indent ?? 0;
+  return (
+    <div class="mb-2">
+      <div class="mb-2 flex items-end gap-2">
+        <div class="min-w-0 flex-1">
+          <div class="sytue-overline text-text-subtle mb-1">{t('sheet.rotation')}</div>
+          <RibbonSelect
+            label={t('sheet.rotation')}
+            width={112}
+            value={String(giro)}
+            options={(GIROS.includes(giro) ? GIROS : [giro, ...GIROS]).map((g) => ({
+              value: String(g),
+              label: `${g}°`,
+            }))}
+            onSelect={(v) => setStyle({ rot: Number(v) || null })}
+          />
+        </div>
+        <div role="group" aria-label={t('settings.indent')}>
+          <div class="sytue-overline text-text-subtle mb-1">{t('settings.indent')}</div>
+          <div class="flex gap-1">
+            <RibbonButton
+              icon="outdent"
+              label={t('indent.decrease')}
+              disabled={sangria === 0}
+              onAction={() => setStyle({ indent: sangria - 1 || null })}
+            />
+            <RibbonButton
+              icon="indent"
+              label={t('indent.increase')}
+              disabled={sangria >= MAX_SANGRIA}
+              onAction={() => setStyle({ indent: sangria + 1 })}
+            />
+          </div>
+        </div>
+      </div>
+      <label class="text-text mt-1.5 flex cursor-pointer items-center gap-1.5 text-xs">
+        <Checkbox
+          checked={style.shrink ?? false}
+          class="accent-primary"
+          onChange={(e) =>
+            setStyle(e.currentTarget.checked ? { shrink: true, wrap: null } : { shrink: null })
+          }
+        />
+        {t('sheet.shrink')}
+      </label>
+    </div>
+  );
+}
 
 function CellFormatMenu({ style }: { style: CellStyle }): JSX.Element {
   const bloqueado = useBloqueado('border');
@@ -336,21 +493,9 @@ function CellFormatMenu({ style }: { style: CellStyle }): JSX.Element {
         <div
           role="group"
           aria-label={t('sheet.bordersAndFit')}
-          class={`${POPOVER_SHELL} left-0 w-56 p-2`}
+          class={`${POPOVER_SHELL} left-0 max-h-[min(70vh,34rem)] w-64 max-w-[calc(100vw-16px)] overflow-auto p-2`}
         >
-          <div class="sytue-overline text-text-subtle mb-1">{t('sheet.borders.heading')}</div>
-          <div class="mb-2 grid grid-cols-2 gap-1">
-            {BORDERS.map((b) => (
-              <button
-                key={b.value}
-                type="button"
-                class={POP_BTN}
-                onClick={() => dispatchSheetCommand('border', b.value)}
-              >
-                {t(b.labelKey)}
-              </button>
-            ))}
-          </div>
+          <BordesDeCelda />
           <div class="sytue-overline text-text-subtle mb-1">{t('sheet.valignLabel')}</div>
           <div class="mb-2 grid grid-cols-3 gap-1" role="group" aria-label={t('sheet.valignLabel')}>
             {VALIGNS.map((v) => (
@@ -365,14 +510,100 @@ function CellFormatMenu({ style }: { style: CellStyle }): JSX.Element {
               </button>
             ))}
           </div>
+          <GiroYSangria style={style} />
+          {/* Ajustar y reducir se excluyen: con el texto en varias líneas no hay ancho que
+              ganar encogiéndolo (Excel también apaga el segundo). */}
           <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
             <Checkbox
               checked={style.wrap ?? false}
               class="accent-primary"
-              onChange={(e) => setStyle({ wrap: e.currentTarget.checked ? true : null })}
+              onChange={(e) =>
+                setStyle(e.currentTarget.checked ? { wrap: true, shrink: null } : { wrap: null })
+              }
             />
             {t('sheet.wrapText')}
           </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Estilos de celda: bueno, malo, neutral, título, total y entrada ---------- */
+
+const ESTILO_ROTULO: Record<(typeof ESTILOS_CELDA)[number], DocsKey> = {
+  normal: 'style.normal',
+  good: 'sheet.cellStyle.good',
+  bad: 'sheet.cellStyle.bad',
+  neutral: 'sheet.cellStyle.neutral',
+  title: 'sheet.cellStyle.title',
+  total: 'sheet.total',
+  input: 'sheet.cellStyle.input',
+};
+
+/** Las muestras de los estilos de celda (popover de la cinta y hoja del teléfono). */
+export function EstilosDeCelda({ alElegir }: { alElegir: () => void }): JSX.Element {
+  const t = useT();
+  return (
+    <div class="grid grid-cols-2 gap-1.5">
+      {ESTILOS_CELDA.map((e) => (
+        <button
+          key={e}
+          type="button"
+          // Cada muestra es la celda tal como queda, sobre papel en los dos temas.
+          class={
+            'h-8 truncate border border-[var(--editor-grid-line)] bg-[var(--editor-page-bg)] px-1.5 ' +
+            'text-left text-xs text-[#0a0a0a] pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)] ' +
+            FOCUS_RING
+          }
+          style={{
+            ...cellStyleCss(DEFINICION_ESTILO[e].style),
+            ...(DEFINICION_ESTILO[e].b ? { fontWeight: '600' } : {}),
+          }}
+          onMouseDown={(ev) => ev.preventDefault()}
+          onClick={() => {
+            alElegir();
+            dispatchSheetCommand('cellstyle', e);
+          }}
+        >
+          {t(ESTILO_ROTULO[e])}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CellStylesMenu(): JSX.Element {
+  const bloqueado = useBloqueado('cellstyle');
+  const t = useT();
+  const { open, setOpen, rootRef } = usePopover();
+  return (
+    <div ref={rootRef} class="relative">
+      <button
+        type="button"
+        class={
+          'disabled:pointer-events-none disabled:opacity-40 ' +
+          'text-text-muted inline-flex h-7 w-7 items-center justify-center rounded-sm ' +
+          'hover:bg-bg-subtle hover:text-text aria-expanded:bg-selected aria-expanded:text-text ' +
+          FOCUS_RING
+        }
+        aria-label={t('sheet.cellStyles')}
+        title={t('sheet.cellStyles')}
+        aria-haspopup="true"
+        aria-expanded={open}
+        disabled={bloqueado}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setOpen(!open)}
+      >
+        <EditorIcon name="cellStyles" />
+      </button>
+      {open && (
+        <div
+          role="group"
+          aria-label={t('sheet.cellStyles')}
+          class={`${POPOVER_SHELL} left-0 w-56 p-2`}
+        >
+          <EstilosDeCelda alElegir={() => setOpen(false)} />
         </div>
       )}
     </div>
@@ -545,12 +776,17 @@ const BAR_COLORS = [
   SERIE.violeta,
   SERIE.teal,
 ] as const;
+/** Los de un borde: la tinta del documento y las series. */
+const BORDE_COLORES: readonly string[] = [CONTENT_PALETTE[0], ...BAR_COLORS];
 
 const KINDS: { value: CondKind; labelKey: DocsKey }[] = [
   { value: 'cell', labelKey: 'sheet.cond.compare' },
   { value: 'formula', labelKey: 'cond.formula' },
   { value: 'top', labelKey: 'sheet.cond.topN' },
   { value: 'bottom', labelKey: 'sheet.cond.bottomN' },
+  { value: 'above', labelKey: 'sheet.cond.above' },
+  { value: 'below', labelKey: 'sheet.cond.below' },
+  { value: 'date', labelKey: 'sheet.cond.date' },
   { value: 'dup', labelKey: 'sheet.cond.dup' },
   { value: 'unique', labelKey: 'sheet.cond.unique' },
   { value: 'dataBar', labelKey: 'sheet.cond.dataBar' },
@@ -588,12 +824,12 @@ function Swatches({
   label: string;
 }): JSX.Element {
   return (
-    <div class="flex items-center gap-1" role="group" aria-label={label}>
+    <div class="flex flex-wrap items-center gap-1" role="group" aria-label={label}>
       {colors.map((c) => (
         <button
           key={c}
           type="button"
-          class={`border-border relative h-5 w-5 rounded-[3px] border ${FOCUS_RING}`}
+          class={`border-border relative h-5 w-5 rounded-[3px] border pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)] ${FOCUS_RING}`}
           style={{ backgroundColor: c }}
           aria-label={`${label} ${c}`}
           title={c}
@@ -633,6 +869,7 @@ function CondFormatMenu(): JSX.Element {
   const [barColor, setBarColor] = useState<string>(BAR_COLORS[0]);
   const [scaleKey, setScaleKey] = useState<string>(SCALE_PRESETS[0]!.value);
   const [icons, setIcons] = useState<CondIconSet>('arrows');
+  const [periodo, setPeriodo] = useState<Periodo>('today');
 
   const rules = readSheetState()?.condRules ?? [];
 
@@ -650,6 +887,9 @@ function CondFormatMenu(): JSX.Element {
     kind === 'formula' ||
     kind === 'top' ||
     kind === 'bottom' ||
+    kind === 'above' ||
+    kind === 'below' ||
+    kind === 'date' ||
     kind === 'dup' ||
     kind === 'unique';
   const canAdd =
@@ -667,7 +907,9 @@ function CondFormatMenu(): JSX.Element {
       const n = Number(rank);
       if (!Number.isFinite(n) || n <= 0) return;
       rule = { range: rng, kind, rank: n, percent, fill };
-    } else if (kind === 'dup' || kind === 'unique') rule = { range: rng, kind, fill };
+    } else if (kind === 'dup' || kind === 'unique' || kind === 'above' || kind === 'below')
+      rule = { range: rng, kind, fill };
+    else if (kind === 'date') rule = { range: rng, kind, value: periodo, fill };
     else if (kind === 'dataBar') rule = { range: rng, kind, color: barColor };
     else if (kind === 'colorScale') {
       rule = { range: rng, kind, scale: SCALE_PRESETS.find((s) => s.value === scaleKey)?.scale };
@@ -825,6 +1067,15 @@ function CondFormatMenu(): JSX.Element {
                   {t('sheet.mask.percent')}
                 </label>
               </div>
+            )}
+            {kind === 'date' && (
+              <RibbonSelect
+                label={t('sheet.cond.date')}
+                width={188}
+                value={periodo}
+                options={PERIODOS.map((p) => ({ value: p, label: t(`sheet.period.${p}`) }))}
+                onSelect={(v) => setPeriodo(v as Periodo)}
+              />
             )}
             {kind === 'dataBar' && (
               <Swatches

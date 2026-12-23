@@ -212,6 +212,19 @@ export function sameStorageRecord(left: StorageRecord, right: StorageRecord): bo
     JSON.stringify(left.previous ?? []) === JSON.stringify(right.previous ?? [])
   );
 }
+export function decodeStorageContentPointer(value: unknown): StorageContentPointer {
+  const pointer = object(value);
+  if (
+    (pointer.kind !== 'record' && pointer.kind !== 'file') ||
+    !storageIdentifier(pointer.revision_id)
+  )
+    return fail();
+  return {
+    kind: pointer.kind,
+    revision_id: pointer.revision_id,
+    reference: storageReference(pointer.reference),
+  };
+}
 export function decodeStorageCommit(value: unknown): StorageObjectCommit {
   const input = object(value);
   if (
@@ -225,17 +238,7 @@ export function decodeStorageCommit(value: unknown): StorageObjectCommit {
   if (input.state === 'deleted') {
     if (input.content !== undefined && input.content !== null) return fail();
   } else {
-    const pointer = object(input.content);
-    if (
-      (pointer.kind !== 'record' && pointer.kind !== 'file') ||
-      !storageIdentifier(pointer.revision_id)
-    )
-      return fail();
-    content = {
-      kind: pointer.kind,
-      revision_id: pointer.revision_id,
-      reference: storageReference(pointer.reference),
-    };
+    content = decodeStorageContentPointer(input.content);
   }
   const parents = input.parents === undefined || input.parents === null ? [] : input.parents;
   if (!Array.isArray(parents) || parents.length > 16) return fail();

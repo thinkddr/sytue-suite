@@ -134,6 +134,10 @@ func pantallaConNube(t *testing.T) (*Pantalla, *archivos.Remotas, *nubeMemoria, 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Un traslado sigue escribiendo su índice cuando el fichero ya no está en el disco: se
+	// espera a que acabe antes de que t.TempDir borre la carpeta.
+	var traslados sync.WaitGroup
+	t.Cleanup(traslados.Wait)
 	w := test.NewWindow(nil)
 	t.Cleanup(w.Close)
 	w.Resize(fyne.NewSize(1280, 800))
@@ -153,6 +157,8 @@ func pantallaConNube(t *testing.T) (*Pantalla, *archivos.Remotas, *nubeMemoria, 
 		return out
 	}
 	p.EnEquipo.MoverEntreUnidades = func(ctx context.Context, els []Elemento, destino string, avance func(int, int, string)) InformeMover {
+		traslados.Add(1)
+		defer traslados.Done()
 		ids := make([]string, 0, len(els))
 		for _, el := range els {
 			ids = append(ids, el.ID)

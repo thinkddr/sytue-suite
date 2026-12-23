@@ -4,7 +4,11 @@
  *
  * «Mis bases»: la lista de bases a las que se tiene acceso y el alta de una nueva.
  * La búsqueda filtra en el navegador (la lista ya está entera) por nombre y
- * descripción con la regla `plegar` de la suite: «cafe» encuentra «Café».
+ * descripción con la regla `plegar` de la suite: «cafe» encuentra «Café». Las favoritas y
+ * el orden (por fecha o por nombre) son de quien mira y de su dispositivo.
+ *
+ * Una base nueva puede nacer de una plantilla: sus tablas se crean detrás, una a una
+ * (`lib/plantillas.ts`); si algo falla a medias, la base se queda y se dice.
  */
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
@@ -17,7 +21,9 @@ import {
   FieldGroup,
   Icon,
   Input,
+  Select,
   Skeleton,
+  IconButton,
   marcarAppLista,
 } from '@sytue/ui';
 import { formatDate, type Locale } from '@sytue/i18n';
@@ -26,8 +32,23 @@ import type { BasesBase } from '@sytue/api-clients/bases';
 import { Marco } from '../components/Marco.js';
 import { useT } from '../i18n/index.js';
 import { cliente, mensajeDeError } from '../lib/api.js';
-import { filtrarBases } from '../lib/actividad.js';
+import { filtrarBases, ordenarBases } from '../lib/actividad.js';
 import { tonoDeBase } from '../lib/aspecto.js';
+import {
+  crearPlantilla,
+  PLANTILLAS,
+  ROTULO_DE_PLANTILLA,
+  type Plantilla,
+} from '../lib/plantillas.js';
+import {
+  alternarEn,
+  generalesDe,
+  guardarGenerales,
+  leerGenerales,
+  type OrdenBases,
+  type RecuerdosGenerales,
+} from '../lib/recuerdos.js';
+import { CopiaAMedias } from '../lib/copiar.js';
 import { ruta } from '../lib/rutas.js';
 
 interface Props {
@@ -35,6 +56,9 @@ interface Props {
   user: SytueUser;
   hubBaseUrl: string;
 }
+
+/** El fallo del servicio que hay detrás de una plantilla a medias. */
+const causaDe = (e: unknown): unknown => (e instanceof CopiaAMedias ? e.causa : e);
 
 export function BasesApp(props: Props): JSX.Element {
   return (
@@ -57,7 +81,20 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
   const [nombre, setNombre] = useState('');
   const [creando, setCreando] = useState(false);
   const [q, setQ] = useState('');
-  const vistas = useMemo(() => filtrarBases(bases, q), [bases, q]);
+  const [plantilla, setPlantilla] = useState<Plantilla | ''>('');
+  const [generales, setGenerales] = useState(() => generalesDe(null));
+  const vistas = useMemo(
+    () => ordenarBases(filtrarBases(bases, q), generales.favoritas, generales.orden),
+    [bases, q, generales],
+  );
+
+  // Al montar y no al pintar en el servidor, que no tiene almacenamiento.
+  useEffect(() => setGenerales(leerGenerales(user.id)), [user.id]);
+  const recordar = (parcial: Partial<RecuerdosGenerales>): void => {
+    const nuevos = { ...generales, ...parcial };
+    setGenerales(nuevos);
+    guardarGenerales(user.id, nuevos);
+  };
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -89,6 +126,17 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
     setError('');
     try {
       const b = await cliente().createBase(limpio);
+      if (plantilla) {
+        try {
+          await crearPlantilla(cliente(), b.id, plantilla, t);
+        } catch (err) {
+          await cargar();
+          setNombre('');
+          setError(`${t('template.partial', { name: limpio })} ${mensajeDeError(causaDe(err), t)}`);
+          setCreando(false);
+          return;
+        }
+      }
       window.location.assign(ruta(`/base/${b.id}`));
     } catch (err) {
       setError(mensajeDeError(err, t));
@@ -113,6 +161,20 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
               autoComplete="off"
               onInput={(e) => setNombre(e.currentTarget.value)}
             />
+          </FieldGroup>
+          <FieldGroup label={t('template.label')} htmlFor="plantilla-base" class="max-sm:w-full">
+            <Select
+              id="plantilla-base"
+              value={plantilla}
+              onChange={(e) => setPlantilla(e.currentTarget.value as Plantilla | '')}
+            >
+              <option value="">{t('template.none')}</option>
+              {PLANTILLAS.map((x) => (
+                <option key={x} value={x}>
+                  {t(ROTULO_DE_PLANTILLA[x])}
+                </option>
+              ))}
+            </Select>
           </FieldGroup>
           <Button
             type="submit"
@@ -148,8 +210,9 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
           ) : (
             <div class="flex flex-col gap-3">
               {bases.length > 1 || q ? (
-                <div role="search">
+                <div role="search" class="flex flex-wrap items-center gap-2">
                   <Input
+                    class="min-w-0 flex-1 basis-56"
                     type="search"
                     value={q}
                     aria-label={t('bases.search')}
@@ -157,6 +220,15 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
                     leadingIcon={<Icon name="search" size={16} />}
                     onInput={(e) => setQ(e.currentTarget.value)}
                   />
+                  <Select
+                    class="w-auto"
+                    aria-label={t('bases.order')}
+                    value={generales.orden}
+                    onChange={(e) => recordar({ orden: e.currentTarget.value as OrdenBases })}
+                  >
+                    <option value="fecha">{t('bases.order.date')}</option>
+                    <option value="nombre">{t('bases.order.name')}</option>
+                  </Select>
                 </div>
               ) : null}
               {vistas.length === 0 && q.trim() ? (
@@ -166,10 +238,12 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
               ) : null}
               <ul class="flex flex-col gap-2">
                 {vistas.map((b) => (
-                  <li key={b.id}>
+                  // El corazón va al lado del enlace, no dentro: un botón en un enlace no
+                  // se puede pulsar con el teclado sin seguirlo.
+                  <li key={b.id} class="relative">
                     <a
                       href={ruta(`/base/${b.id}`)}
-                      class="border-border bg-surface hover:bg-bg-subtle sytue-focus-ring flex w-full min-w-0 items-center gap-3 rounded-lg border p-4"
+                      class="border-border bg-surface hover:bg-bg-subtle sytue-focus-ring flex w-full min-w-0 items-center gap-3 rounded-lg border p-4 pe-14"
                     >
                       <CardIcon tone={tonoDeBase(b.id)} class="h-10 w-10 rounded-lg">
                         <Icon name="database" size={20} />
@@ -192,6 +266,23 @@ function BasesAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
                         {b.role ? t(`role.${b.role}`) : t('bases.partial')}
                       </Badge>
                     </a>
+                    <IconButton
+                      class="absolute end-2 top-1/2 -translate-y-1/2"
+                      label={t('bases.favorite', { name: b.name })}
+                      showTitle
+                      aria-pressed={generales.favoritas.includes(b.id)}
+                      onClick={() => recordar({ favoritas: alternarEn(generales.favoritas, b.id) })}
+                    >
+                      <Icon
+                        name="corazon"
+                        size={18}
+                        class={
+                          generales.favoritas.includes(b.id)
+                            ? 'text-primary-text fill-current'
+                            : 'text-text-muted'
+                        }
+                      />
+                    </IconButton>
                   </li>
                 ))}
               </ul>

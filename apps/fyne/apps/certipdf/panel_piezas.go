@@ -122,6 +122,9 @@ type filaIndice struct {
 	ui.Pulsable
 	m     Marcador
 	ancho float32
+	// detalle va debajo del título, en las líneas que ocupe, y dedo da a la fila el alto que pide.
+	detalle string
+	dedo    bool
 }
 
 // radioFila es `rounded` a secas: `var(--radius)`, que la hoja de la suite no redefine
@@ -147,7 +150,15 @@ func AltoFilaIndice() float32 { return tema.TextoXS.Linea + 2*tema.Espacio(1) }
 
 func (f *filaIndice) MinSize() fyne.Size {
 	f.ExtendBaseWidget(f)
-	return fyne.NewSize(f.ancho, AltoFilaIndice())
+	alto := AltoFilaIndice() + f.altoDelDetalle(f.ancho)
+	if f.dedo {
+		alto = ui.SueloTactil(alto)
+	}
+	return fyne.NewSize(f.ancho, alto)
+}
+
+func (f *filaIndice) altoDelDetalle(ancho float32) float32 {
+	return ui.AltoParrafo(&ui.Parrafo{Texto: f.detalle, Escalon: tema.Texto2XS}, ancho-sangriaIndice(f.m.Nivel)-tema.Espacio(2))
 }
 
 // pagina es el número de la derecha; vacío en un marcador sin destino.
@@ -161,13 +172,14 @@ func (f *filaIndice) pagina() string {
 func (f *filaIndice) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &filaIndiceRenderer{
-		f:      f,
-		aro:    ui.NuevoAro(radioFila, ui.SinHueco, v).Abierto(),
-		caja:   ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, radioFila),
-		titulo: ui.Texto(f.m.Titulo, tema.TextoXS, ui.Normal, tema.Color("text", v)),
-		numero: ui.Texto(f.pagina(), tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)),
+		f:       f,
+		aro:     ui.NuevoAro(radioFila, ui.SinHueco, v).Abierto(),
+		caja:    ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, radioFila),
+		titulo:  ui.Texto(f.m.Titulo, tema.TextoXS, ui.Normal, tema.Color("text", v)),
+		numero:  ui.Texto(f.pagina(), tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)),
+		detalle: ui.NuevoParrafo(f.detalle, tema.Texto2XS, ui.Normal, "text-subtle", v),
 	}
-	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.titulo, r.numero)...)
+	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.titulo, r.numero, r.detalle)...)
 	r.Refresh()
 	return r
 }
@@ -177,6 +189,7 @@ type filaIndiceRenderer struct {
 	aro            *ui.Aro
 	caja           *ui.Caja
 	titulo, numero *canvas.Text
+	detalle        *ui.Parrafo
 	objetos        []fyne.CanvasObject
 }
 
@@ -193,15 +206,20 @@ func (r *filaIndiceRenderer) Destroy()                     {}
 func (r *filaIndiceRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	derecha := t.Width - tema.Espacio(2)
+	x, y, derecha := sangriaIndice(r.f.m.Nivel), tema.Espacio(1), t.Width-tema.Espacio(2)
+	alto := r.f.altoDelDetalle(t.Width)
+	if r.f.dedo {
+		y = (t.Height - tema.TextoXS.Linea - alto) / 2
+	}
+	r.detalle.Move(fyne.NewPos(x, y+tema.TextoXS.Linea))
+	r.detalle.Resize(fyne.NewSize(derecha-x, alto))
 	if n := r.f.pagina(); n != "" {
 		derecha -= ui.Medir(n, tema.Texto2XS, ui.Normal).Width
-		ui.ColocarTexto(r.numero, tema.Texto2XS, derecha, tema.Espacio(1))
+		ui.ColocarTexto(r.numero, tema.Texto2XS, derecha, y)
 		derecha -= tema.Espacio(2)
 	}
-	x := sangriaIndice(r.f.m.Nivel)
 	ui.Truncar(r.titulo, r.f.m.Titulo, tema.TextoXS, ui.Normal, max(derecha-x, 0))
-	ui.ColocarTexto(r.titulo, tema.TextoXS, x, tema.Espacio(1))
+	ui.ColocarTexto(r.titulo, tema.TextoXS, x, y)
 }
 
 func (r *filaIndiceRenderer) Refresh() {
@@ -216,8 +234,11 @@ func (r *filaIndiceRenderer) Refresh() {
 		r.titulo.Color = tema.Color("text-subtle", v)
 	}
 	r.titulo.Refresh()
+	r.numero.Text = r.f.pagina()
 	r.numero.Color = tema.Color("text-subtle", v)
 	r.numero.Refresh()
+	r.detalle.Texto = r.f.detalle
+	r.detalle.Refresh()
 	r.aro.Pintar(v)
 	r.aro.Ver(r.f.Enfocado())
 	r.Layout(r.f.Size())

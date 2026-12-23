@@ -22,15 +22,27 @@ interface FakeDrive {
   drive: ConsumerPrivateDrive;
   abortExternally: () => void;
   closedCount: () => number;
+  /** Veces que se pidió reanudar el diario con la bóveda ya abierta. */
+  resumedCount: () => number;
 }
 
 function makeFakeDrive(tag: string): FakeDrive {
   const life = new AbortController();
   let closed = 0;
+  let resumed = 0;
   const repo = { tag } as unknown as PrivateDriveRepository;
   const drive: ConsumerPrivateDrive = {
     repository: repo,
     signal: life.signal,
+    diario: {
+      pendientes: [],
+      uploadFailed: false,
+      events: new EventTarget(),
+      resume: async () => {
+        resumed++;
+      },
+    },
+    reanudado: Promise.resolve(),
     close: async () => {
       closed++;
       life.abort();
@@ -40,6 +52,7 @@ function makeFakeDrive(tag: string): FakeDrive {
     drive,
     abortExternally: () => life.abort(),
     closedCount: () => closed,
+    resumedCount: () => resumed,
   };
 }
 
@@ -80,6 +93,30 @@ describe('SharedConsumerPrivateDrive (ADR 0095)', () => {
     expect(created[0]!.closedCount()).toBe(1);
     expect(second.signal.aborted).toBe(true);
     expect(pool.size).toBe(0);
+  });
+
+  // Abrir el Drive reanuda el diario del dispositivo. Reutilizar la bóveda abierta se
+  // saltaba ese paso, y lo que chocó con una fusión no se reintentaba hasta recargar.
+  test('reutilizar la bóveda abierta reanuda el diario, y el préstamo lo trae', async () => {
+    const fake = makeFakeDrive('v1');
+    const pool = new SharedConsumerPrivateDrive(() => Promise.resolve(fake.drive));
+    const abrir = () =>
+      pool.open({
+        actor: 'user-1',
+        tenant: 'acme',
+        basePath: '/api/drive-cifrado',
+        source: dummySource,
+      });
+    const primera = await abrir();
+    expect(primera.diario).toBe(fake.drive.diario);
+    // La primera ya la reanudó la apertura de verdad: aquí no se repite.
+    expect(fake.resumedCount()).toBe(0);
+    await primera.close();
+    const segunda = await abrir();
+    await segunda.reanudado;
+    expect(segunda.diario).toBe(fake.drive.diario);
+    expect(fake.resumedCount()).toBe(1);
+    await pool.closeAll();
   });
 
   test('agrupa aperturas concurrentes en una sola llamada subyacente', async () => {

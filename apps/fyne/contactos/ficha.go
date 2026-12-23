@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -116,6 +117,9 @@ func (p *Pantalla) ficha() fyne.CanvasObject {
 		piezas = append(piezas, ui.Espaciador(tema.Espacio(4)), franja)
 	}
 	piezas = append(piezas, ui.Espaciador(MargenTarjetaFicha), p.tarjetaDatos(c, v))
+	if t := p.mismaOrganizacion(c); t != nil {
+		piezas = append(piezas, ui.Espaciador(MargenTarjetaFicha), t)
+	}
 	cuerpo := ui.EnColumna(0, piezas...)
 	// `mx-auto w-full max-w-3xl p-*`: la ficha se centra y se acota. Con el hueco del «+»
 	// al final (`sytue-reserva-flotante` en ContactDetail.tsx): en escritorio flota sobre
@@ -265,7 +269,7 @@ func (p *Pantalla) accionesFicha(c api.Contact) fyne.CanvasObject {
 }
 
 // barraAccionesRapidas es la franja de 1 clic bajo la identidad (`ContactDetail.tsx`):
-// Enviar correo, Llamar y Copiar el dato principal. Envuelve en flujo acotado al ancho
+// Enviar correo, Llamar, Enviar un SMS y Copiar el dato principal. Envuelve en flujo acotado al ancho
 // de la tarjeta para no sacar la ficha de la pantalla en el teléfono.
 func (p *Pantalla) barraAccionesRapidas(c api.Contact, v tema.Variante) fyne.CanvasObject {
 	correo := correoPrincipal(c)
@@ -289,6 +293,13 @@ func (p *Pantalla) barraAccionesRapidas(c api.Contact, v tema.Variante) fyne.Can
 		}).Con(ui.Secundario, ui.TallaSM)
 		llamar.Glifo, llamar.TamIcono = Glifo(TelefonoD, 16, "text", v), 16
 		botones = append(botones, llamar)
+	}
+	if movil := movilDe(c); movil != "" {
+		botones = append(botones, ui.NuevoBoton(p.t("detail.text", nil), func() {
+			if p.AlAbrirEnlace != nil {
+				p.AlAbrirEnlace("sms:" + movil)
+			}
+		}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Comentario, 16))
 	}
 	botones = append(botones, ui.NuevoBoton(p.t("detail.copy", nil), func() {
 		if p.AlCopiar == nil {
@@ -336,8 +347,8 @@ func (c *cajaFranja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	h.Resize(fyne.NewSize(max(t.Width-2*c.relleno, 0), max(t.Height-2*c.relleno, 0)))
 }
 
-// elementosMas es el menú «⋯»: reunión y copiar correo si hay correo, exportar
-// siempre, y combinar si la libreta tiene con quién.
+// elementosMas es el menú «⋯»: reunión y copiar correo si hay correo; copiar la ficha y su
+// enlace, duplicar y exportar; y combinar si la libreta tiene con quién.
 func (p *Pantalla) elementosMas(c api.Contact, correo string) []fyne.CanvasObject {
 	var e []fyne.CanvasObject
 	accion := func(clave string, f func()) {
@@ -354,6 +365,17 @@ func (p *Pantalla) elementosMas(c api.Contact, correo string) []fyne.CanvasObjec
 				p.AlCopiar(correo, "detail.emailCopied")
 			}
 		})
+	}
+	accion("detail.copyCard", func() {
+		if p.AlCopiar != nil {
+			p.AlCopiar(TextoDeFicha(c), "detail.cardCopied")
+		}
+	})
+	if p.AlCopiarEnlace != nil {
+		accion("detail.copyLink", func() { p.AlCopiarEnlace(c) })
+	}
+	if p.AlDuplicar != nil && p.escribe() {
+		accion("detail.duplicate", func() { p.AlDuplicar(c) })
 	}
 	accion("detail.export", func() {
 		if p.AlExportar != nil {
@@ -394,8 +416,9 @@ func (p *Pantalla) tarjetaDatos(c api.Contact, v tema.Variante) fyne.CanvasObjec
 			p.valoresTipados(webs, "primary-text", "", "detail.websiteCopied"), v, false))
 	}
 	if cumple := p.cumpleDeLaFicha(c); cumple != "" {
-		campos = append(campos, p.campo(p.t("field.birthday", nil),
-			ui.NuevoRotulo(cumple, tema.TextoBase, ui.Normal, "text"), v, false))
+		campos = append(campos, p.campo(p.t("field.birthday", nil), ui.EnColumna(0,
+			ui.NuevoRotulo(cumple, tema.TextoBase, ui.Normal, "text"),
+			ui.NuevoRotulo(p.textoDelProximo(c), tema.TextoXS, ui.Normal, "text-subtle")), v, false))
 	}
 	if c.Anniversary != nil {
 		campos = append(campos, p.campo(p.t("field.anniversary", nil),
@@ -404,12 +427,58 @@ func (p *Pantalla) tarjetaDatos(c api.Contact, v tema.Variante) fyne.CanvasObjec
 	if len(c.Related) > 0 {
 		campos = append(campos, p.campo(p.t("field.related", nil), p.relacionados(c.Related), v, false))
 	}
-	if strings.TrimSpace(c.Note) != "" {
-		campos = append(campos, p.campo(p.t("field.note", nil), p.nota(c.Note, v), v, false))
+	if strings.TrimSpace(c.Note) != "" || (p.AlNota != nil && p.escribe()) {
+		campos = append(campos, p.campo(p.t("field.note", nil), p.campoNota(c, v), v, false))
 	}
 	etiquetas := p.etiquetasDe(c)
 	campos = append(campos, p.campoCon(p.t("field.labels", nil), etiquetas, v, false, baseDeEtiquetas(etiquetas, p.anchoValor())))
 	t := ui.NuevaTarjeta(p.t("detail.infoTitle", nil), ui.EnColumna(0, campos...))
+	t.SinRelleno = true
+	return t
+}
+
+// textoDelProximo es «Cumple 36 · En 12 días» bajo el cumpleaños; sin año de nacimiento,
+// solo cuánto falta. Es la misma cuenta que «Próximos cumpleaños».
+func (p *Pantalla) textoDelProximo(c api.Contact) string {
+	for _, cu := range ProximosCumpleanos([]api.Contact{c}, time.Now(), 366) {
+		switch {
+		case cu.Aniversario:
+		case cu.Edad > 0:
+			return p.t("birthdays.turns", i18n.Vars{"age": cu.Edad}) + " · " + p.cuando(cu.Dias)
+		default:
+			return p.cuando(cu.Dias)
+		}
+	}
+	return ""
+}
+
+// mismaOrganizacion es `MismaOrganizacion`: quién más hay en la libreta de su empresa, y
+// con más de los que caben, «Ver los N», que los enseña en la lista. nil: nadie.
+func (p *Pantalla) mismaOrganizacion(c api.Contact) fyne.CanvasObject {
+	personas := companeros(c, p.Libreta)
+	if len(personas) == 0 {
+		return nil
+	}
+	filas := make([]fyne.CanvasObject, 0, TopeCompaneros)
+	for _, x := range personas[:min(len(personas), TopeCompaneros)] {
+		fila := ui.NuevaFilaLista(x.DisplayName(), "")
+		fila.Delantero = ui.NuevoAvatar(x.DisplayName()).Con(ui.AvatarSM)
+		fila.AlPulsar = func() {
+			if p.AlElegirContacto != nil {
+				p.AlElegirContacto(x)
+			}
+		}
+		filas = append(filas, fila)
+	}
+	dentro := []fyne.CanvasObject{conRelleno(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
+		ui.EnColumna(0, filas...))}
+	if len(personas) > TopeCompaneros && p.AlVerOrganizacion != nil {
+		todos := ui.NuevoBoton(p.t("detail.colleaguesAll", i18n.Vars{"count": len(personas)}), func() { p.AlVerOrganizacion(c.Organization) }).
+			Con(ui.Fantasma, ui.TallaSM)
+		dentro = append(dentro, conRelleno(ui.Margen{Izq: tema.Espacio(4), Der: tema.Espacio(4), Abj: tema.Espacio(3)},
+			container.New(ui.Fila{}, todos)))
+	}
+	t := ui.NuevaTarjeta(p.t("detail.colleagues", i18n.Vars{"organization": strings.TrimSpace(c.Organization)}), ui.EnColumna(0, dentro...))
 	t.SinRelleno = true
 	return t
 }
@@ -564,11 +633,15 @@ func (p *Pantalla) rotuloDeRelacion(tipo string) string {
 }
 
 // relacionados son las personas relacionadas: el nombre y, a su lado, qué es del
-// contacto («Cónyuge»), en la misma línea base que los correos.
+// contacto («Cónyuge»), en la misma línea base que los correos. Si tiene ficha en la
+// libreta, su nombre la abre.
 func (p *Pantalla) relacionados(rs []api.ContactRelated) fyne.CanvasObject {
 	filas := make([]fyne.CanvasObject, 0, len(rs))
 	for _, r := range rs {
-		nombre := ui.NuevoRotulo(r.Name, tema.TextoBase, ui.Normal, "text")
+		var nombre fyne.CanvasObject = ui.NuevoRotulo(r.Name, tema.TextoBase, ui.Normal, "text")
+		if x := contactoPorNombre(r.Name, p.Libreta); x != nil && p.AlElegirContacto != nil {
+			nombre = ui.NuevoEnlace(r.Name, tema.TextoBase, ui.Normal, "primary-text", func() { p.AlElegirContacto(*x) })
+		}
 		rotulo := p.rotuloDeRelacion(r.Type)
 		if rotulo == "" {
 			filas = append(filas, nombre)
@@ -766,8 +839,17 @@ func (p *Pantalla) ajustarAnchoFicha() bool {
 }
 
 // menuAnadirEtiqueta son las etiquetas que el contacto aún no tiene, o el aviso de que
-// no queda ninguna (o de que la libreta no tiene).
+// no queda ninguna (o de que la libreta no tiene), y «Crear etiqueta…» al final.
 func (p *Pantalla) menuAnadirEtiqueta(c api.Contact, libres []api.ContactGroup) []fyne.CanvasObject {
+	e := p.etiquetasLibres(c, libres)
+	if p.AlCrearEtiquetaPara != nil {
+		e = append(e, ui.NuevoElementoMenu(p.t("label.createAndAdd", nil), iconos.Ninguno,
+			func() { p.AlCrearEtiquetaPara([]api.Contact{c}) }))
+	}
+	return e
+}
+
+func (p *Pantalla) etiquetasLibres(c api.Contact, libres []api.ContactGroup) []fyne.CanvasObject {
 	if len(libres) == 0 {
 		clave := "detail.allLabelsAssigned"
 		if len(p.Etiquetas) == 0 {

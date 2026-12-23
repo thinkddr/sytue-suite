@@ -34,6 +34,7 @@ vista no puede cambiar a qué comentario apunta responder o borrar.
 var tiposConocidos = map[string]bool{
 	"Highlight": true, "Underline": true, "StrikeOut": true, "Squiggly": true, "Text": true, "Ink": true,
 	"Square": true, "Circle": true, "Line": true, "Polygon": true, "FreeText": true, "Stamp": true,
+	"PolyLine": true, "Caret": true, "FileAttachment": true,
 }
 
 func claveDeTipo(tipo string) string {
@@ -47,13 +48,24 @@ func claveDeTipo(tipo string) string {
 // que se escribe en /State y lo que lee Acrobat.
 var estadosRevision = []string{"None", "Accepted", "Rejected", "Cancelled", "Completed"}
 
+// cuantosComentarios los cuenta sin las otras mitades: reemplazar un texto es uno.
+func cuantosComentarios(anots []AnotacionLeida) int {
+	n := 0
+	for _, a := range anots {
+		if !a.Grupo {
+			n++
+		}
+	}
+	return n
+}
+
 // HilosVisibles son los comentarios que abren hilo y se ven con ese filtro: los que casan
 // ellos mismos o por una de sus respuestas —buscar una palabra no puede esconder el hilo
 // donde se dijo—. Devuelve los índices REALES y cuántos hilos hay en total.
 func HilosVisibles(anots []AnotacionLeida, busqueda string, soloAbiertos bool) (visibles []int, hilos int) {
 	replicas := map[int][]int{}
 	for i, a := range anots {
-		if a.RespuestaA != nil {
+		if a.RespuestaA != nil && !a.Grupo {
 			replicas[*a.RespuestaA] = append(replicas[*a.RespuestaA], i)
 		}
 	}
@@ -88,12 +100,17 @@ type panelComentarios struct {
 	soloAbiertos bool
 	respondiendo int // -1: ninguno
 	replica      *ui.AreaTexto
-	vista        *fyne.Container
+	// corrigiendo es el comentario o la respuesta cuyo texto se corrige, y correccion, el
+	// campo; nil si ninguno.
+	corrigiendo int
+	correccion  *ui.AreaTexto
+	vista       *fyne.Container
 }
 
 func (l *PanelLateral) comentarios() fyne.CanvasObject {
 	if len(l.c.Anotaciones) == 0 {
-		return parrafoVacio(l.t("pdf.comments.empty", nil), anchoUtil())
+		return container.New(ui.Columna{}, parrafoVacio(l.t("pdf.comments.empty", nil), anchoUtil()),
+			(&panelComentarios{l: l}).intercambio(false))
 	}
 	if l.comentariosP == nil {
 		c := &panelComentarios{l: l, respondiendo: -1}
@@ -133,6 +150,7 @@ func (c *panelComentarios) rehacer() {
 		container.New(ui.Margen{Abj: tema.Espacio(1.5)}, container.New(ui.Columna{Hueco: tema.Espacio(1)}, cabeza...)),
 		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, fichas...),
 		container.New(ui.Margen{Arr: tema.Espacio(2)}, container.New(alPrincipio{}, aplanar)),
+		c.intercambio(true),
 	}
 	c.vista.Refresh()
 }
@@ -154,8 +172,12 @@ func (c *panelComentarios) ficha(i int) fyne.CanvasObject {
 		cuerpo = c.t(claveDeTipo(a.Tipo))
 	}
 	columna := []fyne.CanvasObject{
-		ui.NuevoParrafo(autor+" · "+l.t("pdf.page.n", i18n.Vars{"n": a.Pagina + 1}), tema.Texto2XS, ui.Normal, "text-muted", v).A(texto),
-		container.New(ui.Margen{Arr: tema.Espacio(0.5)}, ui.NuevoParrafo(cuerpo, tema.TextoXS, ui.Normal, "text", v).A(texto)),
+		ui.NuevoParrafo(autor+" · "+l.t("pdf.page.n", i18n.Vars{"n": l.c.NombreDePagina(a.Pagina + 1)}), tema.Texto2XS, ui.Normal, "text-muted", v).A(texto),
+	}
+	if c.corrigiendo == i && c.correccion != nil {
+		columna = append(columna, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, c.formularioTexto(i, texto)))
+	} else {
+		columna = append(columna, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, ui.NuevoParrafo(cuerpo, tema.TextoXS, ui.Normal, "text", v).A(texto)))
 	}
 	// El estado va junto al comentario: revisar cuarenta es mirar cuáles quedan.
 	if a.Estado != "" && a.Estado != "None" {
@@ -173,7 +195,11 @@ func (c *panelComentarios) ficha(i int) fyne.CanvasObject {
 		if l.AlIrA != nil {
 			l.AlIrA(a.Pagina + 1)
 		}
+		if l.pant != nil {
+			l.pant.pulsarComentario(idx, l.pant.sumando())
+		}
 	})
+	editar := c.botonEditar(idx)
 	borrar := enlaceBoton(c.t("pdf.comments.delete"), "danger-text", func() {
 		c.aplicar(api.PDFCambio{Op: "borrar-anotacion", Campos: map[string]string{"indices": strconv.Itoa(idx)}},
 			"pdf.saved.annotated", nil)
@@ -190,14 +216,18 @@ func (c *panelComentarios) ficha(i int) fyne.CanvasObject {
 	})
 	responder.Inerte = l.trabajando()
 	estado := c.selectorEstado(a, idx)
-	acciones := container.New(filaAcciones{}, ir, borrar, responder, estado)
+	acciones := container.New(filaAcciones{ancho: dentro}, ir, editar, borrar, responder, estado)
 
 	partes := []fyne.CanvasObject{cabeza, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, acciones)}
-	for _, r := range l.c.Anotaciones {
-		if r.RespuestaA == nil || *r.RespuestaA != i {
+	for j, r := range l.c.Anotaciones {
+		if r.RespuestaA == nil || r.Grupo || *r.RespuestaA != i {
 			continue
 		}
-		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, respuesta(c.nombreDe(r), r.Texto, dentro)))
+		var cuerpo fyne.CanvasObject
+		if c.corrigiendo == j && c.correccion != nil {
+			cuerpo = c.formularioTexto(j, anchoDeRespuesta(dentro))
+		}
+		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, respuesta(c.nombreDe(r), r.Texto, dentro, cuerpo, c.botonEditar(j))))
 	}
 	if c.respondiendo == i {
 		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, c.formularioRespuesta(idx, dentro)))
@@ -210,6 +240,67 @@ func (c *panelComentarios) nombreDe(a AnotacionLeida) string {
 		return a.Autor
 	}
 	return c.t("pdf.comments.anonymous")
+}
+
+func (c *panelComentarios) botonEditar(idx int) *Accion {
+	b := enlaceBoton(c.t("pdf.comment.edit"), "primary-text", func() {
+		if c.corrigiendo == idx && c.correccion != nil {
+			c.correccion = nil
+			c.rehacer()
+			return
+		}
+		c.corregir(idx)
+	})
+	b.Inerte = c.l.trabajando()
+	return b
+}
+
+// corregir abre el texto de ese comentario para cambiarlo.
+func (c *panelComentarios) corregir(idx int) {
+	if idx < 0 || idx >= len(c.l.c.Anotaciones) {
+		return
+	}
+	area := ui.NuevaAreaTexto(c.t("pdf.comment.text"))
+	area.Filas = 3
+	area.ConPropia(ui.CampoPropio{MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border"})
+	area.Radio = 0.25 * tema.Rem
+	area.PonerTexto(c.l.c.Anotaciones[idx].Texto)
+	c.l.pant.revisar(&area.Entrada)
+	c.corrigiendo, c.correccion = idx, area
+	c.rehacer()
+	fyne.Do(func() {
+		if lz := fyne.CurrentApp().Driver().CanvasForObject(area); lz != nil {
+			lz.Focus(area)
+		}
+	})
+}
+
+// formularioTexto es `TextoDeComentario`: el campo, «Aplicar» y «Cancelar».
+func (c *panelComentarios) formularioTexto(idx int, ancho float32) fyne.CanvasObject {
+	area := c.correccion
+	area.Ancho = ancho
+	antes := c.l.c.Anotaciones[idx].Texto
+	aplicar := botonPrimario(c.t("pdf.apply"), tema.Texto2XS, tema.Espacio(2), tema.Espacio(1), func() {
+		c.aplicar(api.PDFCambio{Op: "cambiar-comentario", Datos: []any{map[string]any{"indice": idx, "texto": area.Texto()}}},
+			"pdf.saved.annotated", func(ok bool) {
+				if ok {
+					c.correccion = nil
+				}
+			})
+	})
+	aplicar.Radio = 0.25 * tema.Rem
+	aplicar.Inerte = c.l.trabajando() || area.Texto() == antes
+	area.AlCambiar(func(s string) {
+		if inerte := c.l.trabajando() || s == antes; aplicar.Inerte != inerte {
+			aplicar.Inerte = inerte
+			aplicar.Refresh()
+		}
+	})
+	cancelar := enlaceBoton(c.t("pdf.cancel"), "text-muted", func() {
+		c.correccion = nil
+		c.rehacer()
+	})
+	return container.New(ui.Columna{Hueco: tema.Espacio(1)}, area, container.New(alPrincipio{}, container.New(filaCentrada{hueco: tema.Espacio(1)}, aplicar, cancelar)))
 }
 
 // selectorEstado es el `<select>` del estado: `border-border bg-surface text-text-muted
@@ -229,16 +320,20 @@ func (c *panelComentarios) selectorEstado(a AnotacionLeida, idx int) fyne.Canvas
 			"indice": strconv.Itoa(idx + 1), "estado": estadosRevision[k],
 		}}, "pdf.saved.marked", nil)
 	})
-	s.Elegida = elegida
-	s.Propio = &ui.SelectorPropio{
+	s.Elegida, s.Propio = elegida, selectorPequeno()
+	s.Inerte(c.l.trabajando())
+	return s
+}
+
+// selectorPequeno es el aspecto de un `<select>` de `text-2xs` con su borde.
+func selectorPequeno() *ui.SelectorPropio {
+	return &ui.SelectorPropio{
 		Campo: ui.CampoPropio{
 			MargenX: tema.Espacio(1), MargenY: tema.Espacio(0.5), Texto: tema.Texto2XS,
 			Borde: "border", Radio: 0.25 * tema.Rem, Tinta: "text-muted",
 		},
 		Alto: ui.AltoSelectNativo2XS,
 	}
-	s.Inerte(c.l.trabajando())
-	return s
 }
 
 // formularioRespuesta es el `<form class="mt-1.5 flex flex-col gap-1">`: dos filas de
@@ -249,6 +344,7 @@ func (c *panelComentarios) formularioRespuesta(idx int, ancho float32) fyne.Canv
 		c.replica.Filas = 2
 		c.replica.ConPropia(ui.CampoPropio{MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border"})
 		c.replica.Radio, c.replica.Ancho = 0.25*tema.Rem, ancho
+		c.l.pant.revisar(&c.replica.Entrada)
 		replica := c.replica
 		fyne.Do(func() {
 			if lz := fyne.CurrentApp().Driver().CanvasForObject(replica); lz != nil {
@@ -351,11 +447,21 @@ func (conPunto) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Resize(fyne.NewSize(max(t.Width-x, 0), objs[1].MinSize().Height))
 }
 
-// filaAcciones es `flex gap-2` con el `<select>` en `ml-auto`: los enlaces a la
-// izquierda, el selector pegado a la derecha, y todos al alto del más alto (`stretch`).
-type filaAcciones struct{}
+// filaAcciones es `flex flex-wrap gap-2` con el `<select>` en `ml-auto`: los enlaces a la
+// izquierda, el selector pegado a la derecha —en otra fila si no cabe en `ancho`—, y todos
+// al alto del más alto (`stretch`).
+type filaAcciones struct{ ancho float32 }
 
-func (filaAcciones) MinSize(objs []fyne.CanvasObject) fyne.Size {
+func (f filaAcciones) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	m := f.enUna(objs)
+	if m.Width > f.ancho {
+		enlaces, estado := f.enUna(objs[:len(objs)-1]), objs[len(objs)-1].MinSize()
+		return fyne.NewSize(max(enlaces.Width, estado.Width), enlaces.Height+tema.Espacio(2)+estado.Height)
+	}
+	return m
+}
+
+func (filaAcciones) enUna(objs []fyne.CanvasObject) fyne.Size {
 	var ancho, alto float32
 	for i, o := range objs {
 		m := o.MinSize()
@@ -369,7 +475,23 @@ func (filaAcciones) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 func (f filaAcciones) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	alto := f.MinSize(objs).Height
+	alto := f.enUna(objs).Height
+	if f.enUna(objs).Width > f.ancho {
+		alto = f.enUna(objs[:len(objs)-1]).Height
+		estado := objs[len(objs)-1]
+		m := estado.MinSize()
+		estado.Move(fyne.NewPos(t.Width-m.Width, alto+tema.Espacio(2)))
+		estado.Resize(m)
+		objs = objs[:len(objs)-1]
+		x := float32(0)
+		for _, o := range objs {
+			w := o.MinSize().Width
+			o.Move(fyne.NewPos(x, 0))
+			o.Resize(fyne.NewSize(w, alto))
+			x += w + tema.Espacio(2)
+		}
+		return
+	}
 	var x float32
 	for i, o := range objs {
 		m := o.MinSize()
@@ -384,23 +506,33 @@ func (f filaAcciones) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 }
 
+// anchoDeRespuesta es lo que le queda al texto de una réplica en una ficha de ese ancho.
+func anchoDeRespuesta(ancho float32) float32 {
+	return ancho - tema.Espacio(3) - tema.Borde - tema.Espacio(2)
+}
+
 // respuesta es una réplica dentro de su hilo: `border-border ml-3 border-l pl-2`, el
-// autor en `text-2xs text-text-muted` y el texto en `text-xs mt-0.5`.
-func respuesta(autor, texto string, ancho float32) fyne.CanvasObject {
+// autor en `text-2xs text-text-muted` y el texto en `text-xs mt-0.5`, o el formulario con
+// el que se corrige, y el botón de editarla.
+func respuesta(autor, texto string, ancho float32, corregir, editar fyne.CanvasObject) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	dentro := ancho - tema.Espacio(3) - tema.Borde - tema.Espacio(2)
+	dentro := anchoDeRespuesta(ancho)
 	partes := []fyne.CanvasObject{ui.NuevoParrafo(autor, tema.Texto2XS, ui.Normal, "text-muted", v).A(dentro)}
-	abajo := float32(0)
-	if texto != "" {
+	switch {
+	case corregir != nil:
+		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, corregir))
+	case texto != "":
 		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, ui.NuevoParrafo(texto, tema.TextoXS, ui.Normal, "text", v).A(dentro)))
-	} else {
-		// Una réplica sin texto deja su `<p>` vacío, y el `mt-0.5` de un bloque vacío se
-		// sale de la réplica por abajo (los márgenes colapsan a través de él): la línea
-		// del borde mide lo que el autor, y la ficha crece 1,75 igual. Medido: 90,5.
-		abajo = tema.Espacio(0.5)
+	default:
+		// Una réplica sin texto deja su `<p>` vacío, y el `mt-0.5` de un bloque vacío queda
+		// entre el autor y el botón (los márgenes colapsan a través de él).
+		editar = container.New(ui.Margen{Arr: tema.Espacio(0.5)}, editar)
 	}
-	return container.New(ui.Margen{Izq: tema.Espacio(3), Abj: abajo}, container.New(conLineaIzquierda{sep: tema.Espacio(2)},
-		ui.NuevoLiso("border"), container.New(ui.Columna{}, partes...)))
+	if editar != nil {
+		partes = append(partes, container.New(alPrincipio{}, editar))
+	}
+	return container.New(ui.Margen{Izq: tema.Espacio(3)}, container.New(conLineaIzquierda{sep: tema.Espacio(2)},
+		filetePanel(), container.New(ui.Columna{}, partes...)))
 }
 
 // conLineaIzquierda coloca [línea, contenido]: la línea de 1 px a la izquierda, a todo el
@@ -439,6 +571,7 @@ type casillaNativa struct {
 	ui.Pulsable
 	rotulo    string
 	marcada   bool
+	parcial   bool // la raya de lo que varios no tienen igual
 	AlCambiar func(bool)
 	// esc, hueco y tinta son los del rótulo: `text-2xs gap-1.5 text-text-muted` aquí,
 	// `text-xs gap-2 text-text` en la casilla de un campo (ver [nuevaCasillaDeCampo]).
@@ -533,7 +666,7 @@ func (r *casillaNativaRenderer) Layout(t fyne.Size) {
 
 func (r *casillaNativaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.pieza.Pintar(ui.EstadoCasilla{Marcada: r.c.marcada}, v)
+	r.pieza.Pintar(ui.EstadoCasilla{Marcada: r.c.marcada, Parcial: r.c.parcial}, v)
 	lineas := r.c.lineasCasilla()
 	if len(r.rotulos) != len(lineas) {
 		r.rotulos = make([]*canvas.Text, len(lineas))

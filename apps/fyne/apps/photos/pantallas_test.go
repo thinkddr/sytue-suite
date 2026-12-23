@@ -18,6 +18,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	fcanvas "fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -208,7 +209,7 @@ func TestLasPantallasEnOscuro(t *testing.T) {
 // pantallasDePrueba son las diez pantallas (más la selección, favoritas y «por aquí»)
 // con datos de verdad.
 func pantallasDePrueba(fotos []api.Photo, base Vista) map[string]func(Vista) fyne.CanvasObject {
-	grupos := PorMes(fotos, base.T)
+	grupos := Agrupar(fotos, AgruparMes, base.T)
 	album := api.Album{ID: "a1", Title: "Verano en Cadaqués", CoverAssetID: "f00", Count: 21}
 
 	return map[string]func(Vista) fyne.CanvasObject{
@@ -545,11 +546,14 @@ func TestElDeslizadorSeMueveConLasFlechas(t *testing.T) {
 // TestLosAjustesSonLosCuatroDeEditorTsx: los cuatro deslizadores en el orden de
 // `DESLIZADORES` y con los recorridos de `RANGOS`, leídos de la web.
 func TestLosAjustesSonLosCuatroDeEditorTsx(t *testing.T) {
-	editor := webref.Read(t, "apps/frontend/apps/photos/src/components/Editor.tsx")
+	ajustes := webref.Read(t, "apps/frontend/apps/photos/src/editor/ajustes.ts")
 	receta := webref.Read(t, "apps/frontend/apps/photos/src/editor/receta.ts")
-	orden := "['" + strings.Join(Deslizadores[:], "', '") + "']"
-	if !strings.Contains(editor, "DESLIZADORES: Deslizador[] = "+orden) {
-		t.Errorf("Editor.tsx ya no pinta los deslizadores en el orden %s", orden)
+	orden := "DESLIZADORES: readonly Deslizador[] = [\n  '" + strings.Join(Deslizadores[:], "',\n  '") + "',\n]"
+	if !strings.Contains(ajustes, orden) {
+		t.Errorf("ajustes.ts ya no lleva los deslizadores en el orden %v", Deslizadores)
+	}
+	if lo, hi := rangoAjuste(api.PasoEnderezar); !strings.Contains(receta, fmt.Sprintf("enderezar: { grados: [%g, %g] }", lo, hi)) {
+		t.Errorf("enderezar ya no va de %v a %v grados en la web", lo, hi)
 	}
 	for _, tipo := range Deslizadores {
 		lo, hi := rangoAjuste(tipo)
@@ -563,7 +567,7 @@ func TestLosAjustesSonLosCuatroDeEditorTsx(t *testing.T) {
 // no un `Format()` de Go con nombres en inglés.
 func TestLosMesesSalenDelIdioma(t *testing.T) {
 	v := vistaDePrueba(t, nil)
-	g := PorMes(fotosDePrueba(3), v.T)
+	g := Agrupar(fotosDePrueba(3), AgruparMes, v.T)
 	if len(g) == 0 {
 		t.Fatal("no salió ningún mes")
 	}
@@ -599,6 +603,31 @@ func TestLaCabeceraDelAlbumEncogeElTituloYParteLosMandos(t *testing.T) {
 	if d := l.derecha; d.Position().X+d.Size().Width > 328.01 || ui.AltoA(c, 328) <= tema.TextoLG.Linea {
 		t.Errorf("los mandos acaban en %v (el ancho es 328) y la cabecera mide %v: no se partieron",
 			d.Position().X+d.Size().Width, ui.AltoA(c, 328))
+	}
+	// Al lado del título los mandos quedaban en una columna que pisaba el recuento.
+	for _, o := range c.Objects[:len(c.Objects)-1] {
+		if abajo := o.Position().Y + o.Size().Height; l.derecha.Position().Y < abajo {
+			t.Errorf("a 328 los mandos empiezan en %v y pisan la fila del título, que acaba en %v", l.derecha.Position().Y, abajo)
+		}
+	}
+}
+
+// TestLaTiraDeMesesEnsenyaElElegido: la pantalla se rehace al saltar a un mes, y en un
+// teléfono la tira volvía al principio y lo dejaba fuera.
+func TestLaTiraDeMesesEnsenyaElElegido(t *testing.T) {
+	v := vistaDePrueba(t, nil)
+	v.Ventana = 390
+	b := BarraDeAnyos(v, []api.TimelineYear{{Year: 2025, Count: 9}, {Year: 2024, Count: 9}}, "2025-11", nil).(*fyne.Container)
+	b.Resize(fyne.NewSize(358, ui.AltoA(b, 358)))
+	var tira *ui.TiraDeslizable
+	for _, o := range b.Objects {
+		if c, ok := o.(*fyne.Container); ok {
+			tira = c.Objects[0].(*ui.TiraDeslizable) // la última es la de los meses
+		}
+	}
+	nov := tira.Objetos[10]
+	if x := nov.Position().X; x < 0 || x+nov.Size().Width > 358.01 {
+		t.Errorf("noviembre queda de %v a %v en una tira de 358", x, x+nov.Size().Width)
 	}
 }
 
@@ -890,7 +919,7 @@ func TestElVeloDelRecorteOscureceTambienElPanel(t *testing.T) {
 //
 // VISTO EN ROJO con el tope de `t.Width/2` de antes: a 390 el rótulo mide 195.
 func TestElRotuloDeLaDescripcionCabeEnUnTelefono(t *testing.T) {
-	web := webref.Read(t, "apps/frontend/apps/photos/src/components/PhotosApp.tsx")
+	web := webref.Read(t, "apps/frontend/apps/photos/src/components/Visor.tsx")
 	if trozo := `class="pointer-events-auto absolute inset-x-4 bottom-4 z-10 mx-auto flex w-fit max-w-xl items-start gap-2.5 rounded-lg bg-black/85 px-4 py-2.5 text-white"`; !strings.Contains(web, trozo) {
 		t.Errorf("la web ya no dice %q: el rótulo de la descripción de aquí ha dejado de ser el suyo", trozo)
 	}
@@ -1149,8 +1178,8 @@ func TestLasPestanasDelEditorMiden38(t *testing.T) {
 // VISTO EN ROJO (2026-11-06): a 393 px la barra se partía en dos filas y el mes pegado
 // quedaba tapado por la segunda.
 func TestEnElTelefonoLaBarraDeSeleccionEsUnaFila(t *testing.T) {
-	app := webref.Read(t, "apps/frontend/apps/photos/src/components/PhotosApp.tsx")
-	if !regexp.MustCompile(`FILA_UNICA_EN_MOVIL,\s+barraSeleccion\.queda`).MatchString(app) {
+	web := webref.Read(t, "apps/frontend/apps/photos/src/components/Lote.tsx")
+	if !regexp.MustCompile(`FILA_UNICA_EN_MOVIL,\s+queda && MASCARA_SCROLL_X`).MatchString(web) {
 		t.Fatal("la barra de selección de la web ya no es FILA_UNICA_EN_MOVIL")
 	}
 	sel := map[string]bool{}
@@ -1245,4 +1274,65 @@ func TestElPlazoSeRecortaEnUnaTeselaEstrecha(t *testing.T) {
 	if !strings.HasSuffix(txt.Text, "…") || txt.Position().X+txt.Size().Width > 60 {
 		t.Errorf("en 60 px quedó %q de %v de ancho en x=%v", txt.Text, txt.Size().Width, txt.Position().X)
 	}
+}
+
+// TestEnElTelefonoSeVeLaPestanaYElAnyoElegidos: por debajo de `sm` la nav es una tira
+// que se desliza, y cada pantalla trae una NUEVA, que empieza en «Fotos». En Papelera,
+// la sexta, la pestaña activa quedaba entera fuera, detrás del difuminado: nada decía
+// dónde se estaba. Lo mismo con el año más antiguo de la barra de años, justo después de
+// pulsarlo. La web lo hace con `revelarEnTira` (lib/scrollX.ts).
+//
+// Visto en ROJO a mano el 2026-12-22: sin `tira.Elegido` en Nav y sin `tiraConElegido`
+// en BarraDeAnyos, las dos tiras se quedan en 0 y lo elegido, a la derecha del ancho.
+func TestEnElTelefonoSeVeLaPestanaYElAnyoElegidos(t *testing.T) {
+	v := vistaDePrueba(t, nil)
+	v.Ventana = 390
+	const ancho = 358
+	visible := func(que string, tira *ui.TiraDeslizable, o fyne.CanvasObject) {
+		t.Helper()
+		if x := o.Position().X; x < 0 || x+o.Size().Width > ancho+0.5 {
+			t.Errorf("%s: queda en x=%.1f (mide %.1f) y la tira mide %d; desplazada %.1f",
+				que, x, o.Size().Width, ancho, tira.Desplazamiento())
+		}
+	}
+
+	n := Nav(v, SecPapelera, nil)
+	tira := n.Objects[0].(*ui.TiraDeslizable)
+	test.WidgetRenderer(tira)
+	n.Resize(fyne.NewSize(ancho, n.MinSize().Height))
+	var activa fyne.CanvasObject
+	for _, o := range tira.Objetos {
+		if p := o.(*PestanaNav); p.Activa {
+			activa = p
+		}
+	}
+	visible("la pestaña Papelera", tira, activa)
+
+	var anyos []api.TimelineYear
+	for y := 2026; y > 2014; y-- {
+		anyos = append(anyos, api.TimelineYear{Year: y, Count: 1})
+	}
+	// Con un año elegido la barra trae debajo sus meses: la de los años es la primera tira.
+	barra := BarraDeAnyos(v, anyos, "2015", nil)
+	var b *ui.TiraDeslizable
+	var buscar func(o fyne.CanvasObject)
+	buscar = func(o fyne.CanvasObject) {
+		switch x := o.(type) {
+		case *ui.TiraDeslizable:
+			if b == nil {
+				b = x
+			}
+		case *fyne.Container:
+			for _, h := range x.Objects {
+				buscar(h)
+			}
+		}
+	}
+	buscar(barra)
+	if b == nil {
+		t.Fatal("la barra de años no lleva su tira en el teléfono")
+	}
+	test.WidgetRenderer(b)
+	barra.Resize(fyne.NewSize(ancho, barra.MinSize().Height))
+	visible("el año 2015", b, b.Objetos[len(anyos)]) // tras «Recientes», el último año
 }

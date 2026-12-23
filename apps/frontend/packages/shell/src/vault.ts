@@ -19,3 +19,14 @@ export type { MatrixGateHost, MatrixGateMessage } from './matrix/MatrixDeviceGat
 export { PqVaultGate, type PqVaultGateProps } from './matrix/PqVaultGate.js';
 export { SourceReleaseNotice } from './matrix/SourceReleaseNotice.js';
 export { avisoDeFallo, avisoDeFusion } from './matrix/aviso-de-fusion.js';
+export {
+  FranjaDelDiario,
+  FranjaDelDiarioDeDrive,
+  avisosDelDiario,
+  lineasDelDiario,
+  textosDelDiario,
+  useDiarioDeDrive,
+  type LineasDelDiario,
+  type TextosDeLosAvisos,
+  type TextosDelDiario,
+} from './matrix/FranjaDelDiario.js';

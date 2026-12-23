@@ -761,6 +761,8 @@ type BotonIrACanal struct {
 	ui.Pulsable
 
 	Rotulo string
+	// Cede es el ancho que deja a su derecha para el filtro del carril.
+	Cede float32
 
 	aro     *ui.Aro
 	caja    *ui.Caja
@@ -809,7 +811,9 @@ func filetesIrACanal(v tema.Variante) color.NRGBA {
 
 type irACanalRenderer struct{ b *BotonIrACanal }
 
-func (r *irACanalRenderer) MinSize() fyne.Size           { return MedidaIrACanal() }
+func (r *irACanalRenderer) MinSize() fyne.Size {
+	return MedidaIrACanal().SubtractWidthHeight(r.b.Cede, 0)
+}
 func (r *irACanalRenderer) Objects() []fyne.CanvasObject { return r.b.objetos }
 func (r *irACanalRenderer) Destroy()                     {}
 

@@ -109,11 +109,34 @@ type fakeCtrlStore struct {
 	statusSet        []statusCall
 	tornDown         []uuid.UUID
 	usage            []store.UsageInput
+	buckets          []store.StorageBucket
+	almacen          []store.StorageWindow
 	publishedCohorts []domain.Cohort
 }
 
 func (f *fakeCtrlStore) ClaimComputeUsage(context.Context, time.Time, time.Duration, time.Duration, int) ([]store.ComputeUsage, error) {
 	return f.computeWindows, nil
+}
+
+func (f *fakeCtrlStore) ListBucketsToMeter(_ context.Context, cutoff time.Time) ([]store.StorageBucket, error) {
+	var out []store.StorageBucket
+	for _, b := range f.buckets {
+		if !b.MeteredAt.After(cutoff) {
+			out = append(out, b)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeCtrlStore) RecordStorageUsage(_ context.Context, b store.StorageBucket, now time.Time, tramos []store.StorageWindow) (bool, error) {
+	for i := range f.buckets {
+		if f.buckets[i].ServiceID == b.ServiceID && f.buckets[i].MeteredAt.Equal(b.MeteredAt) {
+			f.buckets[i].MeteredAt = now
+			f.almacen = append(f.almacen, tramos...)
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (f *fakeCtrlStore) RecordUsage(_ context.Context, in store.UsageInput) error {

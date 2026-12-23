@@ -179,3 +179,49 @@ test('vectores compartidos con la app nativa', () => {
     expect({ nombre, texto: answersToText(got) }).toEqual({ nombre, texto });
   }
 });
+
+/** La declaración `prop` del bloque `selector { … }` de editor.css (la última que haya). */
+function reglaCss(css: string, selector: string, prop: string): string | undefined {
+  let valor: string | undefined;
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const sels = m[1]!
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .split(',')
+      .map((s) => s.trim());
+    if (!sels.includes(selector)) continue;
+    const d = new RegExp(`(?:^|;|\\s)${prop}\\s*:\\s*([^;]+);`).exec(m[2]!);
+    if (d) valor = d[1]!.trim();
+  }
+  return valor;
+}
+
+function contrasteSobreBlanco(hex: string): number {
+  const v = parseInt(hex.slice(1), 16);
+  const lin = (c: number): number => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const l = 0.2126 * lin((v >> 16) & 255) + 0.7152 * lin((v >> 8) & 255) + 0.0722 * lin(v & 255);
+  return 1.05 / (l + 0.05);
+}
+
+test('la ficha deja sitio a su aro y la casilla vacía se ve (como formularios.go)', () => {
+  const css = readFileSync(new URL('../src/editor/editor.css', import.meta.url), 'utf8');
+  // El aro del foco es un box-shadow de 2 px, que no ocupa sitio: el margen lo reserva,
+  // con 0,15 em de aire, para que no tape el espacio entre la palabra y el campo.
+  const aro = reglaCss(
+    css,
+    '.sytue-page[data-form-fill] [data-formfield]:focus-visible',
+    'box-shadow',
+  );
+  expect(aro).toBe('0 0 0 2px var(--sytue-focus-ring)');
+  expect(reglaCss(css, '.sytue-page [data-formfield]', 'margin')).toBe('0 calc(0.15em + 2px)');
+  // La casilla no tiene texto que la anuncie: su borde pide 3:1 sobre el papel blanco.
+  const borde = reglaCss(css, ".sytue-page [data-formfield='checkbox']", 'border-color') ?? '';
+  expect(borde).toMatch(/^#[0-9a-f]{6}$/i);
+  expect(contrasteSobreBlanco(borde)).toBeGreaterThanOrEqual(3);
+  // Rellenando, el del `✓` (--sytue-primary-700), no el latón al 35 % (1,7:1).
+  expect(
+    reglaCss(css, ".sytue-page[data-form-fill] [data-formfield='checkbox']", 'border-color'),
+  ).toBe('var(--sytue-primary-700)');
+});

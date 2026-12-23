@@ -627,7 +627,7 @@ func (a *Asistente) pasoRevisar(v tema.Variante, cw float32) (fyne.CanvasObject,
 		}
 	}
 	lista := container.New(col, hijos...)
-	return container.New(&enCaja{caja: caja, hijo: lista}, append(caja.Objetos(), lista)...), col.alto() + 2*tema.Borde
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), lista), col.alto() + 2*tema.Borde
 }
 
 func (a *Asistente) pasoListo(v tema.Variante, cw float32) (fyne.CanvasObject, float32) {
@@ -706,7 +706,7 @@ func (a *Asistente) recomendadas(v tema.Variante, rec []string, cw float32) (fyn
 	y += x0
 	// La caja va la primera, debajo de lo demás.
 	caja := ui.NuevaCaja(tema.Color(ui.FondoHoja(), v), tema.Color("border", v), radioTarjeta())
-	l.puestos = append([]puesto{{o: container.New(&soloCaja{caja}, caja.Objetos()...), w: cw, h: y}}, l.puestos...)
+	l.puestos = append([]puesto{{o: ui.DentroDeCaja(caja, ui.Margen{}, nil), w: cw, h: y}}, l.puestos...)
 	return l.objeto(y)
 }
 

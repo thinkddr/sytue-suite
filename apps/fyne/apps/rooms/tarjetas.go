@@ -245,8 +245,7 @@ func (v *VistaTarjeta) construir() *fyne.Container {
 		dentro = container.New(ui.Columna{Hueco: AireCajaTarjeta}, dentro, nota)
 	}
 	caja := ui.NuevaCaja(tema.Color("surface-sunken", tm), tema.Color("border", tm), tema.RadioMD)
-	return container.New(enCaja{caja}, append(caja.Objetos(),
-		container.New(ui.Margen{Izq: RellenoCajaTarjeta, Arr: RellenoCajaTarjeta, Der: RellenoCajaTarjeta, Abj: RellenoCajaTarjeta}, dentro))...)
+	return ui.DentroDeCaja(caja, ui.MargenXY(RellenoCajaTarjeta, RellenoCajaTarjeta), dentro)
 }
 
 // tarea es `Task`: la casilla-botón, «Para Ana» y «Para el 3 oct. 2026», en rojo y con
@@ -644,12 +643,43 @@ func (sa *Sala) MenuMas(disparador fyne.CanvasObject) {
 		gif.Glifo = dibujo(glifoImagen, iconos.TallaSM, "text-muted", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 		es = append(es, gif)
 	}
+	es = append(append(es, ui.NuevoSeparadorMenu()), sa.entradasDeEscribir(sa.P.Canal.Compositor)...)
 	if _, ok := sa.S.(Integrador); ok {
 		es = append(es, ui.NuevoSeparadorMenu(),
 			ui.NuevoElementoMenu(t.T("integrations.apps", nil), iconos.Rejilla, sa.AbrirIntegraciones))
 	}
+	sa.mostrarMenuMas(es, disparador)
+}
+
+// entradasDeEscribir son las del «+» que valen en cualquier caja: las respuestas guardadas
+// y la tecla de enviar, que es de este dispositivo.
+func (sa *Sala) entradasDeEscribir(c *Compositor) []fyne.CanvasObject {
+	t, v := sa.P.T, tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	tecla := ui.NuevoElementoMenu(t.T("composer.sendWithCtrl", i18n.Vars{"key": ui.AtajoDelSistema("Ctrl+" + t.T("key.enter", nil))}),
+		iconos.Ninguno, func() { sa.EnviarConCtrl(!c.ConCtrl) })
+	tecla.Glifo, tecla.Marcada = dibujo(glifoEnviar, iconos.TallaSM, "text-muted", v), c.ConCtrl
+	return []fyne.CanvasObject{
+		ui.NuevoElementoMenu(t.T("snippets.title", nil), iconos.Texto, func() { sa.AbrirRespuestas(c) }),
+		tecla,
+	}
+}
+
+// EnviarConCtrl cambia la tecla que envía, en las dos cajas.
+func (sa *Sala) EnviarConCtrl(si bool) {
+	sa.ponerJSON(ClaveCtrlIntro, si)
+	cajas := []*Compositor{sa.P.Canal.Compositor}
+	if sa.hilo != nil {
+		cajas = append(cajas, sa.hilo.Compositor)
+	}
+	for _, c := range cajas {
+		c.ConCtrl = si
+		c.Refresh()
+	}
+}
+
+func (sa *Sala) mostrarMenuMas(es []fyne.CanvasObject, disparador fyne.CanvasObject) {
 	m := ui.NuevoMenu(es...)
-	m.Rotulo, m.AlInicio, m.Arriba = t.T("composer.messageActions", nil), true, true
+	m.Rotulo, m.AlInicio, m.Arriba = sa.P.T.T("composer.messageActions", nil), true, true
 	for _, e := range m.Elementos {
 		if it, ok := e.(*ui.ElementoMenu); ok {
 			it.Denso = true

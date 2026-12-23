@@ -78,6 +78,9 @@ func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
 		rd.r.PonerError(b.P.T.T("compose.toRequired", nil))
 		return
 	}
+	if b.preguntoPorFuera(rd, func() { b.programar(rd, cuando, ok) }) {
+		return
+	}
 	de, s, crudo, err := b.componer(br, false)
 	if err != nil {
 		b.avisarEnvio(err)
@@ -310,9 +313,6 @@ func joinComa(xs []string) string { return strings.Join(xs, ", ") }
 type extremos struct {
 	hueco  float32
 	centro bool
-	// desborda es para un primero que no encoge (un botón): si no cabe, lo de la
-	// derecha se sale en vez de pisarlo.
-	desborda bool
 }
 
 func (e extremos) gap() float32 {
@@ -356,14 +356,6 @@ func (e extremos) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	m := objs[0].MinSize()
 	objs[0].Move(fyne.NewPos(0, y(m)))
 	objs[0].Resize(fyne.NewSize(max(x, 0), m.Height))
-	// Con `desborda`, sin sitio el `ms-auto` se queda en cero: lo de la derecha va
-	// detrás del primero y se sale por el borde, en vez de montarse encima.
-	if e.desborda && x < m.Width {
-		for i, xi := 1, m.Width+e.gap(); i < len(objs); i++ {
-			objs[i].Move(fyne.NewPos(xi, objs[i].Position().Y))
-			xi += objs[i].MinSize().Width + e.gap()
-		}
-	}
 }
 
 // canvasFilete es el `border-t` de un bloque: una línea de un píxel.
@@ -386,21 +378,5 @@ func enCajaConFiletes(filas []fyne.CanvasObject) fyne.CanvasObject {
 	}
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
 	dentro := container.New(ui.Columna{}, objs...)
-	return container.New(&enCaja{caja: caja}, append(caja.Objetos(), dentro)...)
-}
-
-// enCaja coloca la caja a todo el tamaño y el contenido un borde por dentro: con
-// `box-sizing: border-box` el borde ocupa sitio. El último hijo es el contenido.
-type enCaja struct{ caja *ui.Caja }
-
-func (e *enCaja) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*tema.Borde, m.Height+2*tema.Borde)
-}
-
-func (e *enCaja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	e.caja.Redimensionar(t)
-	d := objs[len(objs)-1]
-	d.Move(fyne.NewPos(tema.Borde, tema.Borde))
-	d.Resize(fyne.NewSize(t.Width-2*tema.Borde, t.Height-2*tema.Borde))
+	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Borde, tema.Borde), dentro)
 }

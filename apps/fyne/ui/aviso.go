@@ -207,6 +207,12 @@ func MedidaAviso(a *Aviso, ancho float32) fyne.Size {
 	return fyne.NewSize(ancho, alto+2*tema.Borde)
 }
 
+// AltoPara es su alto a ese ancho, para las pilas que preguntan con el ancho de verdad
+// (AltoA). Fuera de la pila de avisos —el de «sin conexión» de Notes va en la pantalla—
+// su mínimo se mide con el ancho de la pila, que ahí es cero, y un texto que pasaba de
+// línea salía cortado por abajo.
+func (a *Aviso) AltoPara(ancho float32) float32 { return MedidaAviso(a, ancho).Height }
+
 // CreateRenderer construye la tarjeta: caja con borde, banda de tono, glifo, texto y
 // aspa.
 func (a *Aviso) CreateRenderer() fyne.WidgetRenderer {

@@ -306,6 +306,15 @@ type TarjetaSegmentacion struct {
 	cancelado bool
 	desp      fyne.Delta
 	desY      float32 // el desplazamiento de la lista
+	// puntero es dónde está el ratón sobre la tarjeta, si está (`conPuntero`): la fila no
+	// elegida que tiene debajo se enciende (`hover:bg-bg-subtle`). Se guarda el sitio y no
+	// la fila porque al desplazar la lista cambia la que queda debajo, como en el navegador.
+	puntero    fyne.Position
+	conPuntero bool
+	// filasLista es cuántas filas tiene la lista en el último Layout (ninguna si la
+	// tarjeta está inerte): el puntero la consulta en cada movimiento, y `estado` recorre
+	// la columna.
+	filasLista int
 
 	borrar, quitar *botonTarjeta
 }
@@ -316,6 +325,7 @@ var (
 	_ fyne.Tappable     = (*TarjetaSegmentacion)(nil)
 	_ fyne.Scrollable   = (*TarjetaSegmentacion)(nil)
 	_ desktop.Mouseable = (*TarjetaSegmentacion)(nil)
+	_ desktop.Hoverable = (*TarjetaSegmentacion)(nil)
 )
 
 func nuevaTarjetaSegmentacion(lz *Lienzo, id string) *TarjetaSegmentacion {
@@ -335,6 +345,9 @@ func nuevaTarjetaSegmentacion(lz *Lienzo, id string) *TarjetaSegmentacion {
 	t.quitar = nuevoBotonTarjeta(iconos.EdCerrar, lz.t("slicer.remove", nil), func() {
 		lz.quitarSegmentacion(id)
 	})
+	// La cabecera es `text-text-muted`, y sus botones heredan esa tinta (la del gráfico
+	// lleva la apagada, `MUTED`).
+	t.borrar.tinta, t.quitar.tinta = colorPapel("text-muted"), colorPapel("text-muted")
 	t.ExtendBaseWidget(t)
 	return t
 }
@@ -411,16 +424,60 @@ func (t *TarjetaSegmentacion) aplicar(s Segmentacion, elegidos map[string]bool) 
 func (t *TarjetaSegmentacion) MouseDown(*desktop.MouseEvent) {}
 func (t *TarjetaSegmentacion) MouseUp(*desktop.MouseEvent)   {}
 
+// MouseIn, MouseMoved y MouseOut siguen el puntero para encender la fila de debajo.
+func (t *TarjetaSegmentacion) MouseIn(e *desktop.MouseEvent) { t.seguirPuntero(e.Position, true) }
+
+// MouseMoved sigue el puntero de fila en fila.
+func (t *TarjetaSegmentacion) MouseMoved(e *desktop.MouseEvent) { t.seguirPuntero(e.Position, true) }
+
+// MouseOut apaga la fila que estuviera encendida.
+func (t *TarjetaSegmentacion) MouseOut() { t.seguirPuntero(fyne.Position{}, false) }
+
+// seguirPuntero guarda dónde está el ratón y repinta solo si cambia la fila de debajo.
+func (t *TarjetaSegmentacion) seguirPuntero(p fyne.Position, dentro bool) {
+	antes := t.filaEncima(t.filasLista)
+	t.puntero, t.conPuntero = p, dentro
+	if t.filaEncima(t.filasLista) != antes {
+		t.Refresh()
+	}
+}
+
+// filaEncima es la fila que tiene el puntero debajo, o −1.
+func (t *TarjetaSegmentacion) filaEncima(n int) int {
+	if !t.conPuntero {
+		return -1
+	}
+	return t.filaEn(t.puntero, n)
+}
+
+// filaEn es la fila de la lista (de `n`) que hay en `p`, en coordenadas de la tarjeta, o
+// −1: es el botón entero, y fuera de él —el `p-1` de los lados, la cabecera, el pie— no
+// hay ninguna; tampoco en lo que la lista recorta al desplazarse (`overflow-auto`).
+func (t *TarjetaSegmentacion) filaEn(p fyne.Position, n int) int {
+	z := t.lz.Rejilla.z()
+	cuerpo := (tema.Borde + altoCabeceraTarjeta) * z
+	lista := min(float32(n)*altoFilaSeg()+2*rellenoListaSeg, altoMaxListaSeg) * z
+	x := (tema.Borde + rellenoListaSeg) * z
+	if p.Y < cuerpo || p.Y >= cuerpo+lista || p.X < x || p.X >= t.Size().Width-x {
+		return -1
+	}
+	d := p.Y - cuerpo - rellenoListaSeg*z + t.desY
+	if d < 0 {
+		return -1
+	}
+	if i := int(d / (altoFilaSeg() * z)); i < n {
+		return i
+	}
+	return -1
+}
+
 // Tapped alterna el valor de la fila pulsada.
 func (t *TarjetaSegmentacion) Tapped(e *fyne.PointEvent) {
-	z := t.lz.Rejilla.z()
 	activa, _, entradas := t.estado()
-	if !activa || len(entradas) == 0 {
+	if !activa {
 		return
 	}
-	arriba := (tema.Borde + altoCabeceraTarjeta + rellenoListaSeg) * z
-	i := int((e.Position.Y - arriba + t.desY) / (altoFilaSeg() * z))
-	if e.Position.Y >= arriba && i >= 0 && i < len(entradas) {
+	if i := t.filaEn(e.Position, len(entradas)); i >= 0 {
 		t.alternar(entradas[i].Valor)
 	}
 }
@@ -493,16 +550,17 @@ func (t *TarjetaSegmentacion) medida() fyne.Size {
 	return fyne.NewSize(anchoSegmentacion, alto)
 }
 
+// CreateRenderer monta la tarjeta. Es `.sytue-papel`, como la del gráfico: fondo, líneas,
+// tintas y selección son los del papel en los dos temas (ver `rolesPapel`).
 func (t *TarjetaSegmentacion) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	return &tarjetaSegRenderer{
 		t: t, sombra: ui.NuevaSombra(tema.SombraMD, tema.RadioLG),
-		caja:     ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
-		lineaCab: canvas.NewRectangle(tema.Color("border", v)), lineaPie: canvas.NewRectangle(tema.Color("border", v)),
-		icono: iconos.TrazoEd(iconos.EdSegmentacion, iconoSM, "text-muted", v),
-		campo: ui.Texto("", tema.TextoXS, ui.Medio, tema.Color("text", v)),
-		aviso: ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)),
-		pie:   ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)),
+		caja:     ui.NuevaCaja(colorPapel("surface"), colorPapel("border"), tema.RadioLG),
+		lineaCab: canvas.NewRectangle(colorPapel("border")), lineaPie: canvas.NewRectangle(colorPapel("border")),
+		icono: iconos.TrazoEdConTinta(iconos.EdSegmentacion, iconoSM, colorPapel("text-muted")),
+		campo: ui.Texto("", tema.TextoXS, ui.Medio, colorPapel("text")),
+		aviso: ui.Texto("", tema.Texto2XS, ui.Normal, colorPapel("text-subtle")),
+		pie:   ui.Texto("", tema.Texto2XS, ui.Normal, colorPapel("text-subtle")),
 	}
 }
 
@@ -538,10 +596,14 @@ func (r *tarjetaSegRenderer) Layout(tam fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	b := tema.Borde * z
 	activa, campo, entradas := t.estado()
+	t.filasLista = 0
+	if activa {
+		t.filasLista = len(entradas)
+	}
 	r.sombra.Ajustar(fyne.NewPos(0, 0), tam, v)
 	r.caja.Redimensionar(tam)
 	cab := altoCabeceraTarjeta * z
-	caja(r.lineaCab, tema.Color("border", v), b, cab, tam.Width-2*b, b)
+	caja(r.lineaCab, colorPapel("border"), b, cab, tam.Width-2*b, b)
 	x := b + margenTarjeta*z
 	r.icono.Colocar(x, b+(cab-b-iconoSM*z)/2, iconoSM*z)
 	x += (iconoSM + huecoCabecera) * z
@@ -582,10 +644,10 @@ func (r *tarjetaSegRenderer) Layout(tam fyne.Size) {
 		r.objetos = o
 		return
 	}
-	o = append(o, r.filas(entradas, cuerpo, tam, z, v)...)
+	o = append(o, r.filas(entradas, t.filaEncima(t.filasLista), cuerpo, tam, z)...)
 	lista := min(float32(len(entradas))*altoFilaSeg()+2*rellenoListaSeg, altoMaxListaSeg) * z
 	pie := cuerpo + lista
-	caja(r.lineaPie, tema.Color("border", v), b, pie, tam.Width-2*b, b)
+	caja(r.lineaPie, colorPapel("border"), b, pie, tam.Width-2*b, b)
 	elegidos := 0
 	for _, e := range entradas {
 		if !e.Oculto {
@@ -600,8 +662,9 @@ func (r *tarjetaSegRenderer) Layout(tam fyne.Size) {
 }
 
 // filas pinta los botones de la lista que caben: `bg-selected text-text` los elegidos
-// con su tic, `text-text-subtle` los ocultos.
-func (r *tarjetaSegRenderer) filas(entradas []EntradaFiltro, arriba float32, tam fyne.Size, z float32, v tema.Variante) []fyne.CanvasObject {
+// con su tic, `text-text-subtle` los ocultos, y con el puntero encima (`encima`) estos
+// llevan el `bg-subtle` del papel; los elegidos no cambian.
+func (r *tarjetaSegRenderer) filas(entradas []EntradaFiltro, encima int, arriba float32, tam fyne.Size, z float32) []fyne.CanvasObject {
 	t := r.t
 	b := tema.Borde * z
 	alto := altoFilaSeg() * z
@@ -619,18 +682,22 @@ func (r *tarjetaSegRenderer) filas(entradas []EntradaFiltro, arriba float32, tam
 			f.CornerRadius = tema.RadioSM
 			r.fondos = append(r.fondos, f)
 			r.textos = append(r.textos, ui.Texto("", tema.TextoXS, ui.Normal, color.NRGBA{}))
-			r.tics = append(r.tics, iconos.TrazoEd(iconos.EdTic, iconoSM, "text", v))
+			r.tics = append(r.tics, iconos.TrazoEdConTinta(iconos.EdTic, iconoSM, colorPapel("text")))
 		}
 		f, tx, tic := r.fondos[n], r.textos[n], r.tics[n]
 		n++
 		x := b + rellenoListaSeg*z
 		w := tam.Width - 2*x
-		if e.Oculto {
+		switch {
+		case e.Oculto && i == encima:
+			caja(f, colorPapel("bg-subtle"), x, y, w, alto) // `hover:bg-bg-subtle`
+			tx.Color = colorPapel("text-subtle")
+		case e.Oculto:
 			f.Hide()
-			tx.Color = tema.Color("text-subtle", v)
-		} else {
-			caja(f, tema.Color("selected", v), x, y, w, alto)
-			tx.Color = tema.Color("text", v)
+			tx.Color = colorPapel("text-subtle")
+		default:
+			caja(f, colorPapel("selected"), x, y, w, alto)
+			tx.Color = colorPapel("text")
 		}
 		rotulo := e.Rotulo
 		if rotulo == "" {

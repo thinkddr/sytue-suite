@@ -14,10 +14,8 @@ import (
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 
-	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/cloud/internal/config"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
-	"git.sytue.eu/sytue/one/services/cloud/internal/store"
 )
 
 // StorageObject es un objeto listado del bucket del proyecto.
@@ -63,7 +61,9 @@ func (s *Service) ProjectStorage(ctx context.Context, projectID uuid.UUID) (Stor
 	return StorageInfo{}, domain.ErrNotFound
 }
 
-// ListStorageObjects lista objetos del bucket del proyecto (máx 200).
+// ListStorageObjects lista una carpeta del bucket del proyecto. Solo mira: lo que ocupa lo
+// mide el controlador (controller/metering_storage.go), y hasta el 2026-12-22 lo anotaba
+// esto, así que cada visita a la página se cobraba.
 func (s *Service) ListStorageObjects(ctx context.Context, projectID uuid.UUID, prefix string) ([]StorageObject, error) {
 	mc, bucket, err := s.storageClient(ctx, projectID)
 	if err != nil {
@@ -75,21 +75,6 @@ func (s *Service) ListStorageObjects(ctx context.Context, projectID uuid.UUID, p
 			return nil, obj.Err
 		}
 		out = append(out, StorageObject{Key: obj.Key, Size: obj.Size, LastModified: obj.LastModified})
-	}
-	// Metering: registrar GB aproximados del bucket (best-effort).
-	var total int64
-	for _, o := range out {
-		total += o.Size
-	}
-	if total > 0 {
-		t := tenancy.MustFrom(ctx)
-		pid := projectID
-		gb := float64(total) / (1024 * 1024 * 1024)
-		now := time.Now().UTC()
-		_ = s.store.RecordUsage(ctx, store.UsageInput{
-			Tenant: t.Slug, ProjectID: &pid, Metric: "storage_gb", Quantity: gb,
-			Unit: "gb", PeriodFrom: now.Add(-24 * time.Hour), PeriodTo: now,
-		})
 	}
 	return out, nil
 }

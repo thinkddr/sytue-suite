@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
 // # Abrir un fichero en SU aplicación
@@ -257,16 +259,46 @@ func AbrirCorreo(a Abridor, para, asunto, cuerpo string) error {
 	return a.OpenURL(u)
 }
 
+// AbrirEnlace abre un enlace escrito DENTRO de un documento —una celda de Calcus, un objeto de
+// una diapositiva—: la web por [AbrirFuera] y el correo por [AbrirCorreo], que vuelven a filtrar
+// lo que pasa. Un `mailto:` se recompone con su destinatario, su asunto y su cuerpo; el resto de
+// campos (`cc`, `bcc`…) no viaja, que es por donde un documento ajeno añadiría destinatarios sin
+// que se vean.
+func AbrirEnlace(a Abridor, href string) error {
+	seguro := htmltext.HrefSeguro(href)
+	if seguro == "" {
+		return ErrNoSeAbre
+	}
+	u, err := url.Parse(seguro)
+	if err != nil {
+		return ErrNoSeAbre
+	}
+	if u.Scheme != "mailto" {
+		return AbrirFuera(a, seguro)
+	}
+	para, err := url.PathUnescape(u.Opaque)
+	if err != nil {
+		return ErrNoSeAbre
+	}
+	q := u.Query()
+	return AbrirCorreo(a, para, q.Get("subject"), q.Get("body"))
+}
+
 // AbrirTelefono abre el marcador del sistema con ese número. Solo lo que lleva un número
 // escrito por una persona: cifras, espacios y `+ - ( ) . * #`.
-func AbrirTelefono(a Abridor, numero string) error {
+func AbrirTelefono(a Abridor, numero string) error { return abrirNumero(a, "tel", numero) }
+
+// AbrirSMS abre un mensaje de texto nuevo a ese número, con las mismas reglas.
+func AbrirSMS(a Abridor, numero string) error { return abrirNumero(a, "sms", numero) }
+
+func abrirNumero(a Abridor, esquema, numero string) error {
 	numero = strings.TrimSpace(numero)
 	if numero == "" || strings.ContainsFunc(numero, func(r rune) bool {
 		return (r < '0' || r > '9') && !strings.ContainsRune(" +-().*#", r)
 	}) {
 		return ErrNoSeAbre
 	}
-	return a.OpenURL(&url.URL{Scheme: "tel", Opaque: numero})
+	return a.OpenURL(&url.URL{Scheme: esquema, Opaque: numero})
 }
 
 // EnlaceDAVx5 es la dirección con la que DAVx⁵ abre su alta ya rellena: la `base`

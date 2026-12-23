@@ -4,6 +4,8 @@
 package certipdf
 
 import (
+	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,16 +21,16 @@ import (
 
 /*
 Los seis DIÁLOGOS de la cinta (`Dialogos` de `Paneles.tsx`), sobre el `Modal` de la
-suite (`ui.Dialogo`): el título `pdf.dialog.<nombre>.title`, `lg` para Herramientas y
-Comparar y `md` para el resto. Los botones van DENTRO del cuerpo, como en la web
+suite (`ui.Dialogo`): el título `pdf.dialog.<nombre>.title`, `lg` para Herramientas y `md`
+para el resto. Los botones van DENTRO del cuerpo, como en la web
 (`BotonesDialogo`), no en el pie del Modal.
 */
 
 // nombreDialogo es la parte de la clave de cada uno.
 var nombreDialogo = map[Dialogo]string{
 	DialogoOrganizar: "organizar", DialogoHerramientas: "herramientas", DialogoCapas: "capas",
-	DialogoComparar: "comparar", DialogoProteger: "proteger", DialogoFirmar: "firmar",
-	DialogoPedirFirma: "pedirFirma", DialogoVersiones: "versiones",
+	DialogoProteger: "proteger", DialogoFirmar: "firmar", DialogoPedirFirma: "pedirFirma",
+	DialogoVersiones: "versiones", DialogoCartera: "cartera",
 }
 
 // dialogoAbierto es el diálogo que se ve: su Modal y cómo se pinta su cuerpo, que se
@@ -46,48 +48,91 @@ type dialogoAbierto struct {
 	// botonAplicar, el principal.
 	pie          fyne.CanvasObject
 	botonAplicar *ui.Boton
+	// fallo es por qué no se ha podido aplicar lo último que se pidió: va en el pie.
+	fallo string
+	// paso es el de una acción: lo elegido no se aplica, se le contesta. Y debajo, el
+	// diálogo desde el que se abrió.
+	paso   *pasoEnCurso
+	debajo *dialogoAbierto
+}
+
+// total son las páginas entre las que se elige: en una acción, de qué documentos serán no
+// se sabe.
+func (a *dialogoAbierto) total() int {
+	if a.paso != nil {
+		return topeDePaginas
+	}
+	return a.p.Contenido.Total
 }
 
 // abrirDialogo es lo que hace un botón de texto de la cinta.
-func (p *Pantalla) abrirDialogo(d Dialogo) {
-	if p.Contenido == nil || p.doc == nil {
+func (p *Pantalla) abrirDialogo(d Dialogo) { p.abrirDialogoCon(d, nil) }
+
+// firmarEnCampo abre «Firmar» con la firma dentro de un campo de firma vacío del
+// documento, como pulsarlo en Foxit.
+func (p *Pantalla) firmarEnCampo(c Campo) { p.abrirDialogoCon(DialogoFirmar, &c) }
+
+// abrirDialogoCon es abrirDialogo, y `campo` el campo de firma en que se firma.
+func (p *Pantalla) abrirDialogoCon(d Dialogo, campo *Campo) {
+	if p.Contenido == nil || p.doc == nil || p.abrirDialogoDeVista(d) {
 		return
 	}
+	// Lo que se firma o se protege es el documento con sus respuestas.
+	p.conLasRespuestas(func() { p.mostrarDialogo(d, campo) })
+}
+
+func (p *Pantalla) mostrarDialogo(d Dialogo, campo *Campo) { p.mostrarDialogoDe(d, campo, nil) }
+
+func (p *Pantalla) mostrarDialogoDe(d Dialogo, campo *Campo, paso *pasoEnCurso) {
 	c := fyne.CurrentApp().Driver().CanvasForObject(p.raiz)
 	if c == nil {
 		return
 	}
-	a := &dialogoAbierto{p: p, cuerpo: container.New(ui.Columna{}), talla: ui.DialogoMD}
-	if d == DialogoHerramientas || d == DialogoComparar {
+	a := &dialogoAbierto{p: p, cuerpo: container.New(ui.Columna{}), talla: ui.DialogoMD, paso: paso}
+	if d == DialogoHerramientas {
 		a.talla = ui.DialogoLG
 	}
 	switch d {
 	case DialogoOrganizar:
-		o := &dialogoOrganizar{a: a, op: "extraer", grados: 90}
-		a.pintar = o.vista
+		a.pintar = nuevoDialogoOrganizar(a).vista
+	case DialogoCartera:
+		a.pintar = (&dialogoCartera{a: a}).vista
 	case DialogoCapas:
-		k := &dialogoCapas{a: a, op: "marca-agua"}
+		k := nuevoDialogoCapas(a, "marca-agua")
 		a.pintar = k.vista
+		if paso == nil {
+			k.leerPuestas()
+		} else {
+			k.poner(paso.Campos["op"], paso.Campos, paso.Fichero)
+			k.desplegadas = true
+		}
 	case DialogoProteger:
 		a.pintar = nuevoDialogoProteger(a).vista
-	case DialogoComparar:
-		a.pintar = (&dialogoComparar{a: a}).vista
 	case DialogoHerramientas:
 		a.pintar = nuevoDialogoHerramientas(a).vista
 	case DialogoFirmar:
-		a.pintar = nuevoDialogoFirmar(a).vista
+		a.pintar = nuevoDialogoFirmar(a).enCampo(campo).vista
 	case DialogoPedirFirma:
 		a.pintar = nuevoDialogoPedirFirma(a).vista
 	case DialogoVersiones:
 		a.pintar = nuevoDialogoVersiones(a).vista
-	case SinDialogo:
-		return
+	case DialogoCopiaDeImprenta:
+		a.pintar = nuevaCopiaParaImprenta(a, papelDeImprenta{}).vista
+	case SinDialogo, DialogoPaginas, DialogoDividir, DialogoRecomponer, DialogoRotulos, DialogoImagenes, DialogoResumen, DialogoRecuento, DialogoTransiciones, DialogoAcciones, DialogoComparar:
+		return // los de la vista ya los ha abierto abrirDialogoDeVista
 	}
 	titulo := p.t("pdf.dialog." + nombreDialogo[d] + ".title")
 	if d == DialogoFirmar {
 		titulo = p.t("pdf.menu.sign") // «Firmar», como el menú: la herramienta tiene cuatro modos
 	}
+	if paso != nil {
+		titulo = paso.nombre(p.t)
+	}
 	a.dlg = ui.NuevoDialogo(titulo, a.cuerpo).Con(a.talla, nil)
+	a.dlg.AlCerrar = a.cerrar
+	if paso != nil {
+		a.debajo = p.dialogo
+	}
 	p.dialogo = a
 	a.rehacer()
 	a.dlg.Mostrar(c)
@@ -109,8 +154,14 @@ func (a *dialogoAbierto) estrecha() bool {
 }
 
 func (a *dialogoAbierto) rehacer() {
+	if a.pintar == nil {
+		return // aún se está montando: un campo que ya trae algo avisa al ponérselo
+	}
 	a.enviar, a.pie, a.botonAplicar = nil, nil, nil
 	cuerpo := a.pintar(a.ancho())
+	if a.paso != nil && a.paso.guardar {
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(3)}, textoDeDialogo(a.t("pdf.actions.step.note"), a.ancho()), cuerpo)
+	}
 	sobreElDialogo(cuerpo)
 	if a.enviar != nil {
 		conIntro(cuerpo, a.enviar)
@@ -118,8 +169,16 @@ func (a *dialogoAbierto) rehacer() {
 	a.cuerpo.Objects = []fyne.CanvasObject{cuerpo}
 	a.cuerpo.Refresh()
 	if a.dlg != nil {
-		a.dlg.CambiarPie(a.pie)
+		a.dlg.CambiarPie(a.pieConFallo())
 	}
+}
+
+// pieConFallo son los botones y, encima, por qué no se ha podido aplicar.
+func (a *dialogoAbierto) pieConFallo() fyne.CanvasObject {
+	if a.fallo == "" {
+		return a.pie
+	}
+	return ui.PieConAviso(ui.NuevaAyudaEnLinea(a.fallo).ConTono(ui.AyudaPeligro), a.pie)
 }
 
 // sobreElDialogo dice a cada botón del cuerpo que va sobre el panel del Modal
@@ -129,7 +188,13 @@ func sobreElDialogo(o fyne.CanvasObject) {
 	switch x := o.(type) {
 	case *Accion:
 		x.Sobre = "surface-raised"
+	case *container.Scroll:
+		sobreElDialogo(x.Content)
 	case *fyne.Container:
+		if l, ok := x.Layout.(*leyenda); ok {
+			l.sobre = "surface-raised"
+			l.pintar()
+		}
 		for _, h := range x.Objects {
 			sobreElDialogo(h)
 		}
@@ -159,20 +224,55 @@ func conIntro(o fyne.CanvasObject, enviar func()) {
 	}
 }
 
+// descartar es «Cancelar», que hace lo mismo que el aspa.
+func (a *dialogoAbierto) descartar() {
+	if a.dlg != nil && a.dlg.AlCerrar != nil {
+		a.dlg.AlCerrar()
+	} else {
+		a.cerrar()
+	}
+}
+
 func (a *dialogoAbierto) cerrar() {
 	if a.dlg != nil {
 		a.dlg.Cerrar()
 	}
 	if a.p.dialogo == a {
-		a.p.dialogo = nil
+		a.p.dialogo = a.debajo
+	}
+	if a.paso != nil {
+		a.paso.responder()
 	}
 }
 
-// aplicar es el `onAplicar(…).then(onCerrar)` de la web: aplica y, haya ido bien o
-// mal, cierra (el fallo lo dice la franja roja).
-func (a *dialogoAbierto) aplicar(c api.PDFCambio) {
-	a.p.Aplicar(c, "", func(bool) { a.cerrar() })
+// aplicar es `useAplicarYCerrar` de la web: aplica y cierra si ha ido bien. Si no, el
+// diálogo se queda con lo escrito y dice por qué.
+func (a *dialogoAbierto) aplicar(c api.PDFCambio) { a.aplicarCon(c, "") }
+
+// aplicarCon es aplicar con el aviso de lo que se guarda en el mismo fichero.
+func (a *dialogoAbierto) aplicarCon(c api.PDFCambio, mensaje string) {
+	if a.paso != nil {
+		x := pasoDe(c, a.paso.guardar)
+		a.paso.elegido = &x
+		a.cerrar()
+		return
+	}
+	a.fallo = ""
+	a.p.Aplicar(c, mensaje, a.alAplicar)
 	a.rehacer()
+}
+
+// alAplicar atiende el resultado. Decir que no a la pregunta de las firmas no es un fallo:
+// el diálogo se queda abierto y no hay nada que decir.
+func (a *dialogoAbierto) alAplicar(bien bool) {
+	if bien {
+		a.cerrar()
+		return
+	}
+	a.fallo = a.p.Error
+	if a.abierto() {
+		a.rehacer()
+	}
 }
 
 func (a *dialogoAbierto) t(clave string) string { return a.p.t(clave) }
@@ -215,15 +315,17 @@ func selectorDialogo(opciones []string, elegida int, ancho float32, alElegir fun
 	return s
 }
 
-// modoDeDialogo es una pestaña de un diálogo con modos (Firmar, Comparar, Proteger).
+// modoDeDialogo es una pestaña de un diálogo con modos (Firmar, Proteger).
 type modoDeDialogo struct{ id, clave string }
 
-// pestanasDeModo es la tira `flex gap-1 border-b pb-2` de los modos de un diálogo, con
-// el `activo` resaltado. Si no caben (medido a 360: en 288), encogen como en CSS y su
-// rótulo se parte en dos renglones.
-func (a *dialogoAbierto) pestanasDeModo(modos []modoDeDialogo, activo string, elegir func(id string), ancho float32) fyne.CanvasObject {
+// pestanasDeModo es la tira de los modos de un diálogo, con el `activo` resaltado:
+// `PestanasDeModo` de Paneles.tsx. SE DESLIZA (`overflow-x-auto`, con la máscara del
+// borde) y cada pestaña conserva su rótulo en una línea (`shrink-0 whitespace-nowrap`),
+// como la tira del panel lateral. Hasta el 2026-12-20 encogían como en CSS y en el
+// teléfono partían el rótulo en dos o tres renglones («A / mano»).
+func (a *dialogoAbierto) pestanasDeModo(modos []modoDeDialogo, activo string, elegir func(id string)) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	botones := make([]*Accion, len(modos))
+	botones := make([]fyne.CanvasObject, len(modos))
 	for i, m := range modos {
 		id := m.id
 		b := NuevaAccion(a.t(m.clave), func() { elegir(id); a.rehacer() })
@@ -235,8 +337,10 @@ func (a *dialogoAbierto) pestanasDeModo(modos []modoDeDialogo, activo string, el
 		}
 		botones[i] = b
 	}
-	return container.New(conLineaAbajo{}, canvas.NewRectangle(tema.Color("border", v)),
-		container.New(ui.Margen{Abj: tema.Espacio(2)}, repartirFila(botones, -1, ancho, tema.Espacio(1))))
+	fila, s := deslizableCon(container.New(ui.Fila{Hueco: tema.Espacio(1)}, botones...))
+	tira := container.New(conLineaAbajo{}, canvas.NewRectangle(tema.Color("border", v)),
+		container.New(ui.Margen{Abj: tema.Espacio(2)}, fila))
+	return conMascara(tira, s, "panel-surface")
 }
 
 // notaDialogo es `<p class="text-text-subtle text-2xs">`.
@@ -296,16 +400,56 @@ const corteSM = 640
 
 // ---- Organizar ----
 
-// dialogoOrganizar es `Organizar`: extraer, borrar, girar o combinar, siempre en copia.
+// dialogoOrganizar es `Organizar`: extraer, borrar, girar, combinar, insertar o
+// reemplazar, siempre en copia.
 type dialogoOrganizar struct {
 	a       *dialogoAbierto
 	op      string
 	grados  int
 	paginas *ui.Entrada
 	otros   *ui.AreaTexto
+	// Insertar: de dónde salen las páginas, detrás de cuál van y cuántas en blanco.
+	origen        string
+	tras, cuantas *ui.Entrada
+	// de son las páginas que entran de cada fichero (vacío, todas) y conservar deja lo
+	// que llevan puesto las que se reemplazan.
+	de        *ui.Entrada
+	conservar bool
 }
 
-var opsOrganizar = []string{"extraer", "borrar", "rotar", "combinar"}
+func nuevoDialogoOrganizar(a *dialogoAbierto) *dialogoOrganizar {
+	o := &dialogoOrganizar{a: a, op: "extraer", grados: 90, origen: origenesInsertar[0]}
+	// En una acción, lo que se hace con cualquier documento: girarlo.
+	if x := a.paso; x != nil {
+		o.op, o.paginas = "rotar", entradaDialogo("1,3,5-8", 0)
+		o.paginas.PonerTexto(x.Campos["paginas"])
+		if g, err := strconv.Atoi(x.Campos["grados"]); err == nil {
+			o.grados = g
+		}
+	}
+	return o
+}
+
+var opsOrganizar = []string{"extraer", "borrar", "rotar", "combinar", "insertar", "reemplazar"}
+
+// origenesInsertar son `ORIGENES_INSERTAR` de la web (`insertar.ts`): el sufijo de su
+// rótulo.
+var origenesInsertar = []string{"blank", "copy", "files"}
+
+// conFicheros y conPaginas dicen qué pregunta la operación elegida.
+func (o *dialogoOrganizar) conFicheros() bool { return o.op == "combinar" || o.conAlgunas() }
+
+// conAlgunas: de los ficheros se puede elegir qué páginas entran.
+func (o *dialogoOrganizar) conAlgunas() bool {
+	return o.op == "reemplazar" || (o.op == "insertar" && o.origen == "files")
+}
+
+func (o *dialogoOrganizar) conPaginas() bool {
+	if o.op == "insertar" {
+		return o.origen == "copy"
+	}
+	return o.op != "combinar"
+}
 
 func (o *dialogoOrganizar) vista(ancho float32) fyne.CanvasObject {
 	a := o.a
@@ -319,34 +463,31 @@ func (o *dialogoOrganizar) vista(ancho float32) fyne.CanvasObject {
 			elegida = i
 		}
 	}
-	partes := []fyne.CanvasObject{
-		ui.NuevoParrafo(a.p.tv("pdf.dialog.organizar.help", i18n.Vars{"total": c.Total}), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho),
-		opcionesDeRadio(rotulos, elegida, a.columnasDeRejilla(), ancho, func(i int) { o.op = opsOrganizar[i]; a.rehacer() }),
+	var partes []fyne.CanvasObject
+	if a.paso == nil {
+		partes = append(partes,
+			ui.NuevoParrafo(a.p.tv("pdf.dialog.organizar.help", i18n.Vars{"total": c.Total}), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho),
+			opcionesDeRadio(rotulos, elegida, a.columnasDeRejilla(), ancho, func(i int) { o.op = opsOrganizar[i]; a.rehacer() }))
 	}
-	if o.op == "combinar" {
-		if o.otros == nil {
-			o.otros = ui.NuevaAreaTexto("/Documentos/anexo-1.pdf\n/Fotos/recibo.jpg")
-			o.otros.Filas = 3
-			o.otros.ConPropia(campoDialogo())
-			o.otros.Radio, o.otros.Ancho = tema.RadioMD, ancho
+	if o.op == "insertar" {
+		partes = append(partes, o.queInsertar(ancho)...)
+	}
+	if o.conPaginas() {
+		partes = append(partes, o.quePaginas(ancho))
+	}
+	if o.conFicheros() {
+		partes = append(partes, o.queFicheros(ancho))
+	}
+	if o.conAlgunas() {
+		if o.de == nil {
+			o.de = entradaDialogo("1,3,5-8", ancho)
 		}
-		pista := notaDialogo(a.p.tv("pdf.dialog.organizar.othersHint", i18n.Vars{"n": len(o.rutasEscritas())}), ancho)
-		o.otros.AlCambiar(func(string) {
-			pista.Texto = a.p.tv("pdf.dialog.organizar.othersHint", i18n.Vars{"n": len(o.rutasEscritas())})
-			pista.Refresh()
-		})
-		partes = append(partes, conRotulo(a.t("pdf.dialog.organizar.others"), o.otros, pista))
-	} else {
-		if o.paginas == nil {
-			o.paginas = entradaDialogo("1,3,5-8", ancho)
-		}
-		controles := []fyne.CanvasObject{o.paginas}
-		if tramos := tramosDelIndice(c.Indice, c.Total); len(tramos) > 1 {
-			controles = append(controles, container.New(ui.Margen{Arr: tema.Espacio(1)}, container.New(ui.Columna{Hueco: tema.Espacio(1)},
-				ui.NuevoRotulo(a.t("pdf.split.byOutline"), tema.Texto2XS, ui.Normal, "text-subtle"),
-				o.botonesDeTramos(tramos, ancho))))
-		}
-		partes = append(partes, conRotulo(a.t("pdf.dialog.organizar.pages"), controles...))
+		partes = append(partes, conRotulo(a.t("pdf.insert.from"), o.de, notaDialogo(a.t("pdf.insert.fromHint"), ancho)))
+	}
+	if o.op == "reemplazar" {
+		casilla := casillaDeFirma(a.t("pdf.insert.keep"), o.conservar, func(v bool) { o.conservar = v })
+		casilla.tinta, casilla.hueco, casilla.ancho = "text-muted", tema.Espacio(2), ancho
+		partes = append(partes, casilla)
 	}
 	if o.op == "rotar" {
 		grados := []int{90, 180, 270}
@@ -363,6 +504,79 @@ func (o *dialogoOrganizar) vista(ancho float32) fyne.CanvasObject {
 	partes = append(partes, notaDialogo(a.t("pdf.dialog.copyNote"), ancho))
 	a.botonesDialogo(o.aplicar)
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)
+}
+
+// quePaginas es el campo de las páginas del documento: las que se sacan, giran, repiten o
+// quitan, con los capítulos del índice para no contarlas.
+func (o *dialogoOrganizar) quePaginas(ancho float32) fyne.CanvasObject {
+	a, c := o.a, o.a.p.Contenido
+	if o.paginas == nil {
+		o.paginas = entradaDialogo("1,3,5-8", ancho)
+	}
+	o.paginas.Ancho = ancho
+	controles := []fyne.CanvasObject{o.paginas}
+	if o.op == "rotar" {
+		controles = append(controles, notaDialogo(a.t("pdf.insert.fromHint"), ancho))
+	}
+	if tramos := tramosDelIndice(c.Indice, c.Total); a.paso == nil && len(tramos) > 1 {
+		controles = append(controles, container.New(ui.Margen{Arr: tema.Espacio(1)}, container.New(ui.Columna{Hueco: tema.Espacio(1)},
+			ui.NuevoRotulo(a.t("pdf.split.byOutline"), tema.Texto2XS, ui.Normal, "text-subtle"),
+			o.botonesDeTramos(tramos, ancho))))
+	}
+	rotulo := "pdf.dialog.organizar.pages"
+	if o.op == "reemplazar" {
+		rotulo = "pdf.insert.replaced"
+	}
+	return conRotulo(a.t(rotulo), controles...)
+}
+
+// queFicheros son las rutas de Drive de los que se combinan o de los que salen las
+// páginas nuevas.
+func (o *dialogoOrganizar) queFicheros(ancho float32) fyne.CanvasObject {
+	a := o.a
+	if o.otros == nil {
+		o.otros = ui.NuevaAreaTexto("/Documentos/anexo-1.pdf\n/Fotos/recibo.jpg")
+		o.otros.Filas = 3
+		o.otros.ConPropia(campoDialogo())
+		o.otros.Radio, o.otros.Ancho = tema.RadioMD, ancho
+	}
+	o.otros.AlCambiar(nil)
+	switch o.op {
+	case "insertar":
+		return conRotulo(a.t("pdf.insert.filesList"), o.otros)
+	case "reemplazar":
+		return conRotulo(a.t("pdf.insert.newList"), o.otros)
+	}
+	pista := notaDialogo(a.p.tv("pdf.dialog.organizar.othersHint", i18n.Vars{"n": len(o.rutasEscritas())}), ancho)
+	o.otros.AlCambiar(func(string) {
+		pista.Texto = a.p.tv("pdf.dialog.organizar.othersHint", i18n.Vars{"n": len(o.rutasEscritas())})
+		pista.Refresh()
+	})
+	return conRotulo(a.t("pdf.dialog.organizar.others"), o.otros, pista)
+}
+
+// queInsertar son los campos propios de insertar: qué, detrás de qué página —se propone
+// la que se está mirando— y, si van en blanco, cuántas.
+func (o *dialogoOrganizar) queInsertar(ancho float32) []fyne.CanvasObject {
+	a := o.a
+	if o.tras == nil {
+		o.tras, o.cuantas = entradaDialogo("", ancho), entradaDialogo("", ancho)
+		o.tras.PonerTexto(strconv.Itoa(a.p.PaginaActual))
+		o.cuantas.PonerTexto("1")
+	}
+	rotulos := make([]string, len(origenesInsertar))
+	for i, x := range origenesInsertar {
+		rotulos[i] = a.t("pdf.insert." + x)
+	}
+	partes := []fyne.CanvasObject{
+		conRotulo(a.t("pdf.insert.what"), selectorDialogo(rotulos, max(slices.Index(origenesInsertar, o.origen), 0), ancho,
+			func(i int) { o.origen = origenesInsertar[i]; a.rehacer() })),
+		conRotulo(a.t("pdf.insert.after"), o.tras, notaDialogo(a.t("pdf.insert.afterHint"), ancho)),
+	}
+	if o.origen == "blank" {
+		partes = append(partes, conRotulo(a.t("pdf.insert.count"), o.cuantas))
+	}
+	return partes
 }
 
 // rutasEscritas son las líneas no vacías de «los demás»: el orden es el escrito.
@@ -396,7 +610,10 @@ func (o *dialogoOrganizar) botonesDeTramos(tramos []tramo, ancho float32) fyne.C
 
 func (o *dialogoOrganizar) aplicar() {
 	// El `required` de las páginas: vacías, se marca el campo en vez de no hacer nada.
-	if o.op != "combinar" && o.paginas != nil && !o.paginas.Requerida() {
+	if o.conPaginas() && o.op != "rotar" && o.paginas != nil && !o.paginas.Requerida() {
+		return
+	}
+	if o.op == "insertar" && (!o.tras.Requerida() || (o.origen == "blank" && !o.cuantas.Requerida())) {
 		return
 	}
 	if c, ok := o.cambio(); ok {
@@ -408,26 +625,117 @@ func (o *dialogoOrganizar) aplicar() {
 func (o *dialogoOrganizar) cambio() (api.PDFCambio, bool) {
 	campos := map[string]string{"op": o.op}
 	var rutas []string
-	if o.op == "combinar" {
+	if o.op == "insertar" {
+		campos["tras"] = strings.TrimSpace(o.tras.Texto())
+		if o.origen == "blank" {
+			campos["blancas"] = strings.TrimSpace(o.cuantas.Texto())
+		}
+	}
+	if o.conFicheros() {
 		// Combinar no pregunta páginas: van todas, y el orden es el escrito.
 		if rutas = o.rutasEscritas(); len(rutas) == 0 {
 			return api.PDFCambio{}, false
 		}
-	} else {
+	}
+	if o.conPaginas() {
 		p := ""
 		if o.paginas != nil {
 			p = o.paginas.Texto()
 		}
-		// La web no recorta: `required` solo mira que no esté vacío.
-		if p == "" {
+		// La web no recorta: `required` solo mira que no esté vacío. Girar sin decir cuáles
+		// es girarlas todas.
+		if p == "" && o.op != "rotar" {
 			return api.PDFCambio{}, false
 		}
 		campos["paginas"] = p
 	}
-	if o.op == "rotar" {
+	if o.conAlgunas() && o.de != nil {
+		if de := strings.TrimSpace(o.de.Texto()); de != "" {
+			campos["de"] = de
+		}
+	}
+	switch {
+	case o.op == "rotar":
 		campos["grados"] = strconv.Itoa(o.grados)
+	case o.op == "reemplazar" && o.conservar:
+		campos["conservar"] = "1"
 	}
 	return api.PDFCambio{Op: "paginas", Campos: campos, Rutas: rutas, Sufijo: o.a.t("pdf.suffix." + o.op)}, true
+}
+
+// ---- Crear cartera ----
+
+// dialogoCartera es `CrearCartera`: el documento abierto y los ficheros de Drive que se
+// escriben, de cualquier tipo y tal cual, en una cartera nueva; siempre en copia.
+type dialogoCartera struct {
+	a     *dialogoAbierto
+	lista *ui.AreaTexto
+}
+
+func (d *dialogoCartera) vista(ancho float32) fyne.CanvasObject {
+	a := d.a
+	if d.lista == nil {
+		d.lista = ui.NuevaAreaTexto("/Documentos/anexo-1.pdf\nFacturas\n/Facturas/marzo.pdf\n/Fotos/recibo.jpg")
+		d.lista.Filas = 5
+		d.lista.ConPropia(campoDialogo())
+		d.lista.Radio, d.lista.Ancho = tema.RadioMD, ancho
+	}
+	pista := func() string {
+		rutas, _ := ficherosDeCartera(d.lista.Texto())
+		return a.p.tv("pdf.dialog.cartera.hint", i18n.Vars{"n": len(rutas)})
+	}
+	nota := notaDialogo(pista(), ancho)
+	d.lista.AlCambiar(func(string) {
+		nota.Texto = pista()
+		nota.Refresh()
+	})
+	a.botonesDialogo(d.aplicar)
+	return container.New(ui.Columna{Hueco: tema.Espacio(3)},
+		conRotulo(a.t("pdf.dialog.cartera.files"), d.lista, nota),
+		notaDialogo(a.t("pdf.dialog.copyNote"), ancho))
+}
+
+func (d *dialogoCartera) aplicar() { d.a.aplicar(d.cambio()) }
+
+// cambio es lo que manda el formulario: sin `required`, que el documento abierto solo
+// ya es una cartera. La portada y las columnas van en el idioma de quien la crea —el
+// motor no traduce— y se abre el documento actual.
+func (d *dialogoCartera) cambio() api.PDFCambio {
+	t := d.a.t
+	texto := ""
+	if d.lista != nil {
+		texto = d.lista.Texto()
+	}
+	rutas, carpetas := ficherosDeCartera(texto)
+	columnas, _ := json.Marshal([]string{
+		t("pdf.portfolio.col.name"), t("pdf.portfolio.col.description"),
+		t("pdf.portfolio.col.modified"), t("pdf.portfolio.col.size"),
+	})
+	return api.PDFCambio{
+		Op: "cartera",
+		Campos: map[string]string{
+			"inicial": "1", "titulo": t("pdf.portfolio.new.title"), "aviso": t("pdf.portfolio.new.notice"),
+			"columnas": string(columnas),
+		},
+		Rutas: rutas, Carpetas: carpetas, Sufijo: t("pdf.suffix.cartera"),
+	}
+}
+
+// ficherosDeCartera es el de `portfolio.ts`: una ruta de Drive por línea —empieza por
+// «/»—, y una línea sin «/» delante abre una carpeta de la cartera para las rutas que la
+// siguen. Las de antes de la primera carpeta van en la raíz, con el documento abierto.
+func ficherosDeCartera(texto string) (rutas, carpetas []string) {
+	carpeta := ""
+	for _, l := range strings.Split(texto, "\n") {
+		switch l = strings.TrimSpace(l); {
+		case l == "":
+		case strings.HasPrefix(l, "/"):
+			rutas, carpetas = append(rutas, l), append(carpetas, carpeta)
+		default:
+			carpeta = l
+		}
+	}
+	return rutas, carpetas
 }
 
 // tramo es un capítulo del índice con sus páginas («1-4», o «5» si es una).
@@ -461,9 +769,16 @@ func tramosDelIndice(indice []Marcador, total int) []tramo {
 
 // dialogoCapas es `Capas`: marca de agua, fondo, numeración, Bates, encabezado o pie.
 type dialogoCapas struct {
-	a     *dialogoAbierto
+	dialogoDePaginas
 	op    string
 	texto *ui.Entrada
+	ficheroDeCapa
+	opcionesDeCapa
+	capasPuestas
+}
+
+func nuevoDialogoCapas(a *dialogoAbierto, op string) *dialogoCapas {
+	return &dialogoCapas{dialogoDePaginas: dialogoDePaginas{a: a}, op: op, texto: entradaDialogo("", 0)}
 }
 
 var opsCapas = []struct{ op, clave string }{
@@ -485,20 +800,12 @@ func (k *dialogoCapas) vista(ancho float32) fyne.CanvasObject {
 			elegida = i
 		}
 	}
-	if k.texto == nil {
-		k.texto = entradaDialogo("", ancho)
-	}
-	rotulo := "pdf.dialog.capas.text"
-	if k.op == "numerar" || k.op == "bates" {
-		rotulo = "pdf.dialog.capas.prefix"
-	}
-	partes := []fyne.CanvasObject{
+	partes := append(k.puestasVista(ancho),
 		conRotulo(a.t("pdf.dialog.capas.what"), selectorDialogo(opciones, elegida, ancho, func(i int) {
 			k.op = opsCapas[i].op
 			a.rehacer()
-		})),
-		conRotulo(a.t(rotulo), k.texto),
-	}
+		})))
+	partes = append(partes, k.contenidoVista(ancho)...)
 	// La diferencia entre marca de agua y fondo está en el resultado: se dice ANTES.
 	switch k.op {
 	case "marca-agua":
@@ -506,30 +813,44 @@ func (k *dialogoCapas) vista(ancho float32) fyne.CanvasObject {
 	case "fondo":
 		partes = append(partes, notaDialogo(a.t("pdf.dialog.capas.backgroundNote"), ancho))
 	}
-	partes = append(partes, notaDialogo(a.t("pdf.dialog.copyNote"), ancho))
-	a.botonesDialogo(k.aplicar)
-	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)
+	partes = append(partes, k.opciones(a, k.op, k.conFichero(), ancho), notaDialogo(a.t("pdf.dialog.copyNote"), ancho))
+	k.pie(a.t("pdf.apply"), false, k.enviar)
+	return k.montar(partes...)
 }
 
-func (k *dialogoCapas) aplicar() {
-	if k.op != "numerar" && k.op != "bates" && k.texto != nil && !k.texto.Requerida() {
+func (k *dialogoCapas) enviar() {
+	if k.conFichero() {
+		if !k.hayFichero() {
+			return
+		}
+	} else if !cuentaLaCapa(k.op) && !k.texto.Requerida() {
 		return
 	}
-	if c, ok := k.cambio(); ok {
+	if c, ok := k.cambio(); ok && k.revisar(k.a, k.op, k.conFichero()) {
 		k.a.aplicar(c)
 	}
 }
 
-// cambio es lo que manda: el texto es obligatorio salvo al numerar, donde es prefijo.
+// cambio es lo que manda: el fichero —si es otro que el que ya llevaba— o el texto, que es
+// obligatorio salvo al numerar, donde es prefijo.
 func (k *dialogoCapas) cambio() (api.PDFCambio, bool) {
-	texto := ""
-	if k.texto != nil {
-		texto = k.texto.Texto()
+	c := api.PDFCambio{Op: "paginas", Campos: map[string]string{"op": k.op}, Sufijo: k.a.t("pdf.suffix.stamped")}
+	if texto := k.texto.Texto(); !k.conFichero() {
+		if texto == "" && !cuentaLaCapa(k.op) {
+			return api.PDFCambio{}, false
+		}
+		c.Campos["texto"] = texto
+	} else {
+		c.Campos["nombre"] = k.fichero.nombre
+		if k.fichero.datos != nil {
+			c.Partes = []api.PDFParte{{Campo: "fichero", Nombre: k.fichero.nombre, Datos: k.fichero.datos}}
+		}
 	}
-	if texto == "" && k.op != "numerar" && k.op != "bates" {
-		return api.PDFCambio{}, false
+	k.en(c.Campos, k.conFichero())
+	if k.cambiando != "" {
+		c.Campos["sustituye"] = k.cambiando
 	}
-	return api.PDFCambio{Op: "paginas", Campos: map[string]string{"op": k.op, "texto": texto}, Sufijo: k.a.t("pdf.suffix.stamped")}, true
+	return c, true
 }
 
 // nuevoBotonTramo es un capítulo: `border-border text-text-muted hover:bg-bg-subtle

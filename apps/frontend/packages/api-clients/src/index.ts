@@ -349,7 +349,7 @@ export {
   servesMail,
   accountsFor,
 } from './core/externalMail.js';
-export { LinkedServicesClient } from './core/linkedServices.js';
+export { LINKED_SERVICE_LABEL, LinkedServicesClient } from './core/linkedServices.js';
 export type {
   LinkedService,
   LinkedServiceCapability,

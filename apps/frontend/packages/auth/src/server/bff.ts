@@ -583,7 +583,9 @@ export function createBff(opts: BffOptions) {
       const guard = await this.sessionGuard(ctx);
       if (guard) return guard;
       const session = await this.getSession(ctx);
-      if (!session) return new Response(null, { status: 401 });
+      // El 401 de la suite también aquí (D25): un `<img>` no lo lee y cae a las
+      // iniciales igual, pero quien pida la foto con `fetch` sabe que es la sesión.
+      if (!session) return respuestaSinSesion();
       const api = (config.internalBaseUrl ?? config.issuer).replace(/\/$/, '');
       const headers: Record<string, string> = {
         authorization: `Bearer ${session.tokens.accessToken}`,

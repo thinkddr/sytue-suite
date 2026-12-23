@@ -806,3 +806,32 @@ func TestRegistrosSoltarAvisaALasDelMismoProducto(t *testing.T) {
 		t.Fatalf("soltar Contacts hizo mirar otra vez a Notes (%d lecturas)", n)
 	}
 }
+
+// La cuenta de Rooms vale mientras siga la misma persona dentro: ni sin sesión ni tras
+// entrar otra da nada.
+func TestCuentaDeAhoraEsDeQuienEstaDentro(t *testing.T) {
+	s := suiteConCuenta(t)
+	cuenta, err := CuentaDeAhora(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := cuenta.PrivateStorageScope(); a.Tenant != "acme" || a.Subject != "alice" || a.Product != "drive" {
+		t.Errorf("ámbito %+v", a)
+	}
+	if err := cuenta.Check(t.Context()); err != nil {
+		t.Errorf("la dueña no la puede usar: %v", err)
+	}
+	tokens := auth.Tokens{Issuer: s.URL("id"), Cliente: auth.ClientID, Access: "otro", Refresh: "r", Subject: "bob", Organizacion: "acme", Expiry: time.Now().Add(time.Hour)}
+	if err := s.Sesion.AdoptarCon(t.Context(), tokens); err != nil {
+		t.Fatal(err)
+	}
+	if cuenta.Check(t.Context()) == nil {
+		t.Error("con bob dentro, sigue valiendo la cuenta de alice")
+	}
+	if _, err := cuenta.HTTP().AccessToken(t.Context()); err == nil {
+		t.Error("da el token de bob a la cuenta de alice")
+	}
+	if _, err := CuentaDeAhora(t.Context(), nil); !errors.Is(err, ErrPrivateResources) {
+		t.Errorf("sin sesión da %v", err)
+	}
+}

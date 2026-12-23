@@ -65,7 +65,7 @@ func TestLasMedidasDeLaRejillaSonLasDeLaWeb(t *testing.T) {
 	celda := claseCon(t, fuente, "sytue-focus-ring-inset")
 	titulo := claseCon(t, fuente, "? 'justify-end' : ''}")
 	numero := claseCon(t, fuente, "w-12 border-b px-2 py-2 text-start font-normal")
-	chips := claseCon(t, fuente, "flex max-w-72 flex-wrap")
+	chips := claseCon(t, fuente, "flex max-w-[var(--ancho,18rem)] flex-wrap gap-1")
 	casilla := claseCon(t, fuente, "accent-primary pointer-events-none")
 
 	for _, c := range []struct {
@@ -88,14 +88,16 @@ func TestLasMedidasDeLaRejillaSonLasDeLaWeb(t *testing.T) {
 	}
 
 	// La cabecera es `text-sm` (de la tabla) con su relleno arriba y abajo.
-	if !strings.Contains(claseCon(t, fuente, "bases-grid w-full"), "text-sm") {
+	// La clase de la tabla va en un `cx(…)`, que `claseCon` no lee.
+	tabla := regexp.MustCompile(`'(bases-grid [^']*)'`).FindString(fuente)
+	if !strings.Contains(tabla, "text-sm") {
 		t.Error("la tabla ya no es `text-sm`: revisad altoCabeza y el escalón de los títulos")
 	}
 	if quiero := 2*paso(t, cabeza, "py") + tema.TextoSM.Linea; altoCabeza != quiero {
 		t.Errorf("altoCabeza es %v y la cabecera de la web mide %v", altoCabeza, quiero)
 	}
 
-	icono := regexp.MustCompile(`<Icon name=\{ICONO_DE_TIPO\[c\.kind\]\} size=\{(\d+)\}`).FindStringSubmatch(fuente)
+	icono := regexp.MustCompile(`<Icon\s+name=\{ICONO_DE_TIPO\[c\.kind\]\}\s+size=\{(\d+)\}`).FindStringSubmatch(fuente)
 	if icono == nil {
 		t.Fatal("Rejilla.tsx ya no pinta el glifo de tipo de la cabecera con `size={N}`")
 	}
@@ -105,7 +107,7 @@ func TestLasMedidasDeLaRejillaSonLasDeLaWeb(t *testing.T) {
 
 	// ponytail: el tope de 20 rem por columna es deliberado (rejilla.go lo explica);
 	// la web no tiene tope y no hay clase con la que compararlo.
-	if !strings.Contains(claseCon(t, fuente, "bases-grid w-full"), "min-w-max") {
+	if !strings.Contains(tabla, "min-w-max") {
 		t.Error("la tabla de la web ya no es `min-w-max`: revisad si maxCelda sigue teniendo sentido")
 	}
 }

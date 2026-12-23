@@ -80,7 +80,7 @@ export const de: AppCatalog<typeof en> = {
   'shortcuts.reply': 'Antworten',
   'shortcuts.replyAll': 'Allen antworten',
   'shortcuts.forward': 'Weiterleiten',
-  'shortcuts.send': 'Die Nachricht senden, die du schreibst',
+  'shortcuts.send': 'Die Nachricht senden, die Sie schreiben',
   'shortcuts.archive': 'Archivieren',
   'shortcuts.trash': 'In den Papierkorb',
   'shortcuts.spam': 'Als Spam markieren',
@@ -210,7 +210,6 @@ export const de: AppCatalog<typeof en> = {
     'Legen Sie einen an für alles, was aus dem Posteingang soll, aber nicht in den Papierkorb.',
   'folders.emptyAction': 'Ordner anlegen',
   'folders.newTitle': 'Neuer Ordner',
-  'folders.newDescription': 'Er erscheint in der Seitenleiste und unter „Verschieben nach …“.',
   'folders.rowName': 'Name des Ordners {folder}',
   'folders.messageCount': { one: '{count} Nachricht', other: '{count} Nachrichten' },
   'folders.confirmDelete': 'Ordner löschen?',
@@ -251,7 +250,7 @@ export const de: AppCatalog<typeof en> = {
     other: 'Ordner geleert: {count} Nachrichten gelöscht',
   },
   'purge.emptyFailed':
-    'Der Ordner konnte nicht vollständig geleert werden. Versuch es noch einmal.',
+    'Der Ordner konnte nicht vollständig geleert werden. Versuchen Sie es noch einmal.',
   'purge.title': 'Endgültig löschen?',
   'purge.body': {
     one: 'Diese Nachricht ist danach für immer weg und nicht wiederherstellbar. Der belegte Platz wird frei.',
@@ -394,7 +393,7 @@ export const de: AppCatalog<typeof en> = {
   'snooze.dateTime': 'Datum und Uhrzeit',
   'snooze.confirm': 'Zurückstellen',
   'snooze.invalid':
-    'Wähle ein Datum und eine Uhrzeit zwischen einer Minute und einem Jahr ab jetzt',
+    'Wählen Sie ein Datum und eine Uhrzeit zwischen einer Minute und einem Jahr ab jetzt',
   'snooze.done': 'Zurückgestellt bis {date}',
   'snooze.nothing': 'Nur Unterhaltungen im Posteingang lassen sich zurückstellen',
   'snooze.failed': 'Die Unterhaltung konnte nicht zurückgestellt werden',
@@ -504,10 +503,10 @@ export const de: AppCatalog<typeof en> = {
   'compose.addressBookTitle': 'Kontakte',
   'compose.addressBookSearch': 'Nach Name oder Adresse suchen',
   'compose.addressBookAdd': { one: '1 hinzufügen', other: '{count} hinzufügen' },
-  'compose.addressBookEmpty': 'Du hast noch keine Kontakte mit E-Mail-Adresse.',
+  'compose.addressBookEmpty': 'Sie haben noch keine Kontakte mit E-Mail-Adresse.',
   'compose.addressBookOpenContacts': 'Sytue Contacts öffnen',
   'compose.addressBookNoMatch': 'Keine Treffer für „{query}“',
-  'compose.addressBookLoadFailed': 'Deine Kontakte konnten nicht geladen werden.',
+  'compose.addressBookLoadFailed': 'Ihre Kontakte konnten nicht geladen werden.',
   'compose.removeRecipient': '{name} entfernen',
   'compose.invalidAddress': 'Diese Adresse scheint ungültig',
   'compose.subjectPlaceholder': 'Betreff hinzufügen',
@@ -536,7 +535,7 @@ export const de: AppCatalog<typeof en> = {
   'compose.draftSavedOffline': 'Entwurf auf diesem Gerät gespeichert',
   'compose.draftRestoredOffline': 'Lokaler Entwurf wiederhergestellt',
   'compose.draftAttachmentsNotKept':
-    'Große Anhänge wurden auf diesem Gerät nicht gespeichert: Hänge sie vor dem Senden erneut an.',
+    'Große Anhänge wurden auf diesem Gerät nicht gespeichert: Hängen Sie sie vor dem Senden erneut an.',
   'compose.draftFailed': 'Der Entwurf konnte nicht gespeichert werden',
   'compose.discardTitle': 'Entwurf verwerfen?',
   'compose.discardConfirm': 'Verwerfen',
@@ -573,6 +572,17 @@ export const de: AppCatalog<typeof en> = {
     'Möglicherweise ist die Nachricht schon gesendet worden. Wenn Sie es erneut versuchen, wird sie nicht zweimal gesendet.',
   'compose.scheduleUnconfirmedBody':
     'Möglicherweise ist der Versand schon geplant. Wenn Sie es erneut versuchen, wird er nicht zweimal geplant.',
+  'compose.previousSent': 'Die frühere Version ist möglicherweise schon gesendet worden',
+  'compose.previousSentBody':
+    'Der Versand ließ sich nicht mehr abbrechen, daher wurde die korrigierte Version nicht gesendet. Wird sie jetzt gesendet, gehen beide hinaus.',
+  'compose.previousUnconfirmedBody':
+    'Die frühere Version ließ sich nicht abbrechen und wird möglicherweise noch gesendet. Die korrigierte Version wurde nicht gesendet: Wird sie jetzt gesendet, können beide hinausgehen.',
+  'compose.sentPartial': 'Gesendet, aber nicht an alle Adressen',
+  'compose.sentPartialRejected': 'Vom Zielserver abgelehnt: {list}.',
+  'compose.sentPartialUnconfirmed': 'Zustellung nicht bestätigt: {list}.',
+  'compose.cancelTooLate': 'Der Versand lässt sich nicht mehr abbrechen: Er hat bereits begonnen',
+  'compose.unconfirmedKeptDraft':
+    'Der Versand ließ sich nicht abbrechen: Die Nachricht wird möglicherweise noch gesendet oder ist schon gesendet worden. Sie bleibt in Entwürfen.',
 
   // --- Editor de texto enriquecido ----------------------------------------
   'editor.toolbar': 'Nachrichtenformatierung',
@@ -615,7 +625,7 @@ export const de: AppCatalog<typeof en> = {
   'editor.clearFormat': 'Formatierung entfernen',
   'editor.ai': 'Assistent',
   'editor.aiWorking': 'Der Assistent arbeitet',
-  'editor.aiError': 'Der Assistent konnte nicht antworten. Dein Text blieb unverändert.',
+  'editor.aiError': 'Der Assistent konnte nicht antworten. Ihr Text blieb unverändert.',
   'editor.ai.improve': 'Formulierung verbessern',
   'editor.ai.fix': 'Rechtschreibung korrigieren',
   'editor.ai.shorten': 'Kürzen',
@@ -1047,15 +1057,15 @@ export const de: AppCatalog<typeof en> = {
   // External email accounts.
   'externalMail.title': 'Externe E-Mail-Konten',
   'externalMail.body':
-    'Lies und sende E-Mails mit deinen anderen Konten. Wähle einen Anbieter, um dein eigenes Postfach zu verbinden.',
+    'Lesen und senden Sie E-Mails mit Ihren anderen Konten. Wählen Sie einen Anbieter, um Ihr eigenes Postfach zu verbinden.',
   'externalMail.provider': 'Anbieter',
   'externalMail.account': 'Konto',
   'externalMail.oauthBody':
-    'Wähle beim Anbieter ein Konto und erlaube den Zugriff. Dein Passwort bleibt beim Anbieter.',
+    'Wählen Sie beim Anbieter ein Konto und erlauben Sie den Zugriff. Ihr Passwort bleibt beim Anbieter.',
   'externalMail.tlsBody':
-    'Nutze die sicheren Servereinstellungen deines Anbieters und bei Bedarf ein App-Passwort. Beide Verbindungen benötigen ein gültiges TLS-Zertifikat.',
+    'Nutzen Sie die sicheren Servereinstellungen Ihres Anbieters und bei Bedarf ein App-Passwort. Beide Verbindungen benötigen ein gültiges TLS-Zertifikat.',
   'externalMail.unavailable':
-    'Dieser Anbieter ist für dein Konto nicht verfügbar. Du kannst einen anderen Anbieter wählen.',
+    'Dieser Anbieter ist für Ihr Konto nicht verfügbar. Sie können einen anderen Anbieter wählen.',
   'externalMail.incoming': 'Posteingang',
   'externalMail.outgoing': 'Postausgang',
   'externalMail.host': 'Servername',
@@ -1065,10 +1075,10 @@ export const de: AppCatalog<typeof en> = {
   'externalMail.username': 'Benutzername (bei leerem Feld die E-Mail-Adresse)',
   'externalMail.password': 'Passwort oder App-Passwort',
   'externalMail.icloudBody':
-    'iCloud Mail akzeptiert hier nicht das Passwort deines Apple Accounts. Erstelle unter account.apple.com (Anmeldung und Sicherheit › App-spezifische Passwörter) ein app-spezifisches Passwort und gib es unten ein.',
+    'iCloud Mail akzeptiert hier nicht das Passwort Ihres Apple Accounts. Erstellen Sie unter account.apple.com (Anmeldung und Sicherheit › App-spezifische Passwörter) ein app-spezifisches Passwort und geben Sie es unten ein.',
   'externalMail.icloudLink': 'account.apple.com öffnen',
   'externalMail.icloudAuthError':
-    'iCloud hat das Passwort nicht akzeptiert. Verwende ein app-spezifisches Passwort, nicht das Passwort deines Apple Accounts.',
+    'iCloud hat das Passwort nicht akzeptiert. Verwenden Sie ein app-spezifisches Passwort, nicht das Passwort Ihres Apple Accounts.',
   'externalMail.smtpPassword': 'SMTP-Passwort (bei leerem Feld das Passwort für den Posteingang)',
   'externalMail.advanced': 'Erweiterte Optionen',
   'externalMail.security': 'Sicherheit der SMTP-Verbindung',
@@ -1086,33 +1096,33 @@ export const de: AppCatalog<typeof en> = {
   'externalMail.open': 'Postfach öffnen',
   'externalMail.disconnect': 'Konto trennen',
   'externalMail.disconnectBody':
-    'Diese Verbindung und die gespeicherten Zugangsdaten aus Sytue entfernen? Die E-Mails bleiben bei deinem Anbieter.',
+    'Diese Verbindung und die gespeicherten Zugangsdaten aus Sytue entfernen? Die E-Mails bleiben bei Ihrem Anbieter.',
   'externalMail.error':
-    'Das Postfach ist nicht erreichbar. Prüfe die Verbindungseinstellungen und versuche es erneut.',
+    'Das Postfach ist nicht erreichbar. Prüfen Sie die Verbindungseinstellungen und versuchen Sie es erneut.',
   'externalMail.tlsError':
-    'Die sichere Verbindung konnte nicht geprüft werden. Kläre den Servernamen und das Zertifikat mit deinem E-Mail-Anbieter.',
+    'Die sichere Verbindung konnte nicht geprüft werden. Klären Sie den Servernamen und das Zertifikat mit Ihrem E-Mail-Anbieter.',
   'externalMail.authError':
-    'Die Anmeldung wurde abgelehnt. Verbinde das Konto erneut oder prüfe Benutzername und App-Passwort.',
+    'Die Anmeldung wurde abgelehnt. Verbinden Sie das Konto erneut oder prüfen Sie Benutzername und App-Passwort.',
   'externalMail.cancelled': 'Die Anmeldung wurde abgebrochen. Es wurde nichts verbunden.',
   'externalMail.scopeMissing':
-    'Der Zugriff auf E-Mails wurde nicht erlaubt. Versuche es erneut und lass die E-Mail-Berechtigung ausgewählt.',
-  'externalMail.timeout': 'Diese Anmeldung ist nicht mehr gültig. Versuche es erneut.',
+    'Der Zugriff auf E-Mails wurde nicht erlaubt. Versuchen Sie es erneut und lassen Sie die E-Mail-Berechtigung ausgewählt.',
+  'externalMail.timeout': 'Diese Anmeldung ist nicht mehr gültig. Versuchen Sie es erneut.',
   'externalMail.exists': 'Dieses E-Mail-Konto ist bereits verbunden.',
   'externalMail.connected': 'Das Konto {account} ist jetzt verbunden.',
   'externalMail.accountsError': 'Externe E-Mail-Konten konnten nicht geladen werden.',
   'externalMail.sendUnknown':
-    'Der Server hat diese E-Mail möglicherweise angenommen. Prüfe vor einem erneuten Versuch den Ordner „Gesendet“, um einen doppelten Versand zu vermeiden.',
+    'Der Server hat diese E-Mail möglicherweise angenommen. Prüfen Sie vor einem erneuten Versuch den Ordner „Gesendet“, um einen doppelten Versand zu vermeiden.',
   'externalMail.blockedError':
-    'Sytue kann sich nicht mit diesem Server verbinden. Nutze einen öffentlichen E-Mail-Server mit gültigem TLS-Zertifikat.',
+    'Sytue kann sich nicht mit diesem Server verbinden. Nutzen Sie einen öffentlichen E-Mail-Server mit gültigem TLS-Zertifikat.',
   'externalMail.tooLarge':
-    'Diese E-Mail oder ihre Anhänge überschreiten die Größenbegrenzung. Verkleinere die Anhänge und versuche es erneut.',
+    'Diese E-Mail oder ihre Anhänge überschreiten die Größenbegrenzung. Verkleinern Sie die Anhänge und versuchen Sie es erneut.',
   'externalMail.pop3Note':
-    'Mit POP3 kannst du den Posteingang lesen und über SMTP senden. Entfernte Ordner, Lesemarkierungen und das Verschieben von Nachrichten sind nicht verfügbar.',
-  'externalMail.sent': 'Dein Anbieter hat die E-Mail angenommen.',
+    'Mit POP3 können Sie den Posteingang lesen und über SMTP senden. Entfernte Ordner, Lesemarkierungen und das Verschieben von Nachrichten sind nicht verfügbar.',
+  'externalMail.sent': 'Ihr Anbieter hat die E-Mail angenommen.',
   'externalMail.sentNoCopy':
-    'Die E-Mail wurde angenommen, aber eine Kopie konnte nicht unter „Gesendet“ gespeichert werden. Sende sie nicht erneut.',
+    'Die E-Mail wurde angenommen, aber eine Kopie konnte nicht unter „Gesendet“ gespeichert werden. Senden Sie sie nicht erneut.',
   'externalMail.invalidConfiguration':
-    'Gib eine gültige E-Mail-Adresse, die Namen und Ports beider Server und ein Passwort ein.',
+    'Geben Sie eine gültige E-Mail-Adresse, die Namen und Ports beider Server und ein Passwort ein.',
   'privateMail.handoverOffer':
     'Sie können Ihre E-Mails nicht öffnen? Leeren und in den Tresor übernehmen',
   'privateMail.handoverTitle': 'E-Mails leeren und in den Tresor übernehmen',
@@ -1121,18 +1131,18 @@ export const de: AppCatalog<typeof en> = {
   'privateMail.handoverUnderstood':
     'Ich verstehe, dass die E-Mails, die ich nicht öffnen kann, verloren gehen',
   'privateMail.handoverConfirm': 'Leeren und in den Tresor übernehmen',
-  'privateMail.vaultMoveTitle': 'Verschiebe deine E-Mails in den neuen Tresor',
+  'privateMail.vaultMoveTitle': 'Verschieben Sie Ihre E-Mails in den neuen Tresor',
   'privateMail.vaultMoveBody':
-    'Deine E-Mails sind mit dem bisherigen System verschlüsselt. Damit sie sich wie die übrigen Apps mit deiner Sytue-ID-Anmeldung öffnen, müssen sie geleert und im Tresor neu begonnen werden. E-Mails, die nur mit dem bisherigen System verschlüsselt waren, gehen verloren.',
+    'Ihre E-Mails sind mit dem bisherigen System verschlüsselt. Damit sie sich wie die übrigen Apps mit Ihrer Sytue-ID-Anmeldung öffnen, müssen sie geleert und im Tresor neu begonnen werden. E-Mails, die nur mit dem bisherigen System verschlüsselt waren, gehen verloren.',
   'privateMail.vaultMoveUnderstood':
     'Ich verstehe, dass mit dem bisherigen System verschlüsselte E-Mails verloren gehen',
   'privateMail.vaultMoveKeep': 'Vorerst bei den bisherigen E-Mails bleiben',
   'privateMail.vaultMoveRetiredTitle':
-    'Verschiebe deine E-Mails in den neuen Tresor, um weiter E-Mails zu empfangen',
+    'Verschieben Sie Ihre E-Mails in den neuen Tresor, um weiter E-Mails zu empfangen',
   'privateMail.vaultMoveRetiredBody':
-    'Das bisherige E-Mail-System ist nicht mehr verfügbar. Bis du deine E-Mails in den Tresor verschiebst, empfängst du keine neuen E-Mails: Was dir in der Zwischenzeit geschickt wird, wartet auf dem Server des Absenders, der es einige Tage lang erneut versucht. Verschiebst du rechtzeitig, kommt es danach bei dir an; andernfalls erfährt der Absender, dass es nicht zugestellt werden konnte. Was bereits mit dem bisherigen System verschlüsselt ist, wie deine bisherigen E-Mails, kann nicht gelesen werden: Es wird nicht gelöscht, aber niemand kann es öffnen. Nach dem Verschieben kommen E-Mails wieder an und öffnen sich wie die übrigen Apps mit deiner Sytue-ID-Anmeldung.',
+    'Das bisherige E-Mail-System ist nicht mehr verfügbar. Bis Sie Ihre E-Mails in den Tresor verschieben, empfangen Sie keine neuen E-Mails: Was Ihnen in der Zwischenzeit geschickt wird, wartet auf dem Server des Absenders, der es einige Tage lang erneut versucht. Verschieben Sie rechtzeitig, kommt es danach bei Ihnen an; andernfalls erfährt der Absender, dass es nicht zugestellt werden konnte. Was bereits mit dem bisherigen System verschlüsselt ist, wie Ihre bisherigen E-Mails, kann nicht gelesen werden: Es wird nicht gelöscht, aber niemand kann es öffnen. Nach dem Verschieben kommen E-Mails wieder an und öffnen sich wie die übrigen Apps mit Ihrer Sytue-ID-Anmeldung.',
   'privateMail.vaultMoveCheckFailed':
-    'Der Stand deiner E-Mails konnte nicht geprüft werden. Versuche es gleich noch einmal.',
+    'Der Stand Ihrer E-Mails konnte nicht geprüft werden. Versuchen Sie es gleich noch einmal.',
   'shortcuts.goInbox': 'Zum Posteingang',
   'shortcuts.goSent': 'Zu Gesendet',
   'shortcuts.goDrafts': 'Zu Entwürfe',
@@ -1150,4 +1160,97 @@ export const de: AppCatalog<typeof en> = {
   'list.group.older': 'Älter',
   'reader.quickReplyPlaceholder': 'An {name} antworten…',
   'reader.quickReplyExpand': 'Vollständigen Editor öffnen',
+  'action.pin': 'Oben anheften',
+  'action.unpin': 'Nicht mehr anheften',
+  'list.group.pinned': 'Angeheftet',
+  'list.pinned': 'Angeheftet',
+  'reader.pinLimit': 'Sie können höchstens {count} Konversationen anheften',
+  'reader.messageActions': 'Weitere Aktionen für diese Nachricht',
+  'reader.quoteSelection': 'Mit Zitat der Auswahl antworten',
+  'reader.forwardAttachment': 'Als Anhang weiterleiten',
+  'reader.useAsNew': 'Als neue Nachricht verwenden',
+  'reader.viewSource': 'Original und Kopfzeilen anzeigen',
+  'reader.sourceHeaders': 'Kopfzeilen',
+  'reader.sourceBody': 'Inhalt',
+  'reader.preview': 'Ansehen',
+  'reader.previewNamed': '{name} ansehen',
+  'reader.previewFailed': 'Konnte nicht geöffnet werden',
+  'reader.previewTooBig':
+    'Zu groß, um hier angezeigt zu werden. Laden Sie die Datei zum Öffnen herunter.',
+  'reader.previewCut': 'Es wird nur der Anfang angezeigt.',
+  'reader.previewPage': 'Seite {page} von {total}',
+  'reader.previewMore':
+    'Seiten 1 bis {count} von {total}. Laden Sie die Datei herunter, um den Rest zu sehen.',
+  'reader.downloadAll': 'Alle herunterladen',
+  'reader.copyCode': 'Code {code} kopieren',
+  'reader.codeCopied': 'Code kopiert',
+  'reader.deceptiveTitle': 'Einige Links führen nicht dorthin, wo sie es angeben',
+  'reader.deceptiveItem': 'Angezeigt wird {shown}, der Link führt zu {actual}',
+  'reader.trackers': {
+    one: 'Darunter ist {count} Tracker.',
+    other: 'Darunter sind {count} Tracker.',
+  },
+  'reader.unsubscribeTitle': 'Diese Liste abbestellen?',
+  'reader.unsubscribeOpen': 'Seite öffnen',
+  'reader.unsubscribeSend': 'Anfrage senden',
+  'reader.unsubscribeWebBody':
+    '{domain} wird im Browser geöffnet; dort schließen Sie die Abbestellung ab.',
+  'reader.unsubscribeMailBody':
+    'An {address} wird von {from} eine Nachricht gesendet, um die Abbestellung zu beantragen.',
+  'followUp.action': 'Erinnern, wenn niemand antwortet',
+  'followUp.body':
+    'Wenn in dieser Zeit niemand antwortet, sehen Sie es über dem Posteingang. Es wird nichts an andere gesendet, und die Erinnerung bleibt auf diesem Gerät.',
+  'followUp.daysLabel': 'Erinnern nach',
+  'followUp.days': { one: '{count} Tag', other: '{count} Tagen' },
+  'followUp.remove': 'Erinnerung entfernen',
+  'followUp.removeNamed': 'Erinnerung für „{subject}“ entfernen',
+  'followUp.saved': 'Sie werden am {date} erinnert, wenn niemand antwortet',
+  'followUp.removed': 'Erinnerung entfernt',
+  'followUp.banner': 'Erinnerung am {date}, wenn niemand antwortet.',
+  'followUp.groupTitle': 'Ohne Antwort',
+  'followUp.limit': 'Mehr als {count} Erinnerungen sind nicht möglich. Entfernen Sie zuerst eine.',
+  'list.recentSearches': 'Letzte Suchen',
+  'list.savedSearches': 'Gespeicherte Suchen',
+  'list.saveSearch': '„{query}“ speichern',
+  'list.removeSearch': 'Suche „{query}“ entfernen',
+  'settings.densityTitle': 'Listendichte',
+  'settings.densityDescription':
+    'Kompakt zeigt mehr Konversationen, ohne den Auszug der einzelnen Nachrichten.',
+  'settings.densityComfortable': 'Komfortabel',
+  'settings.densityCompact': 'Kompakt',
+  'signature.moreTitle': 'Weitere Signaturen',
+  'signature.moreHint':
+    'Sie wählen sie beim Schreiben aus, oder sie werden mit der zugewiesenen Adresse automatisch eingefügt. Sie werden nur auf diesem Gerät gespeichert.',
+  'signature.add': 'Signatur hinzufügen',
+  'signature.name': 'Name',
+  'signature.text': 'Text',
+  'signature.forAddress': 'Verwenden beim Schreiben von',
+  'signature.noAddress': 'Nur wenn ich sie auswähle',
+  'signature.saveOne': 'Signatur speichern',
+  'signature.editNamed': 'Signatur {name} bearbeiten',
+  'signature.removeNamed': 'Signatur {name} entfernen',
+  'compose.signatureDefault': 'Die übliche',
+  'compose.signatureNone': 'Ohne Signatur',
+  'compose.externalTitle': 'Außerhalb Ihrer Organisation senden?',
+  'compose.externalBody':
+    'Sie schreiben von diesem Gerät zum ersten Mal an {domains}. Prüfen Sie, ob die Adresse stimmt.',
+  'compose.minimize': 'Minimieren',
+  'compose.restore': '„{subject}“ weiterschreiben',
+  'rules.editTitle': 'Regel bearbeiten',
+  'rules.editRule': 'Regel {rule} bearbeiten',
+  'rules.saveChanges': 'Änderungen speichern',
+  'rules.updated': 'Regel aktualisiert',
+  'rules.updateFailed': 'Die Regel konnte nicht gespeichert werden',
+  'rules.apply': 'Auf Vorhandenes anwenden',
+  'rules.applyRule': 'Regel {rule} auf Vorhandenes anwenden',
+  'rules.applyTitle': 'Regel auf vorhandene Nachrichten anwenden?',
+  'rules.applyBody':
+    'Sie gilt für die Nachrichten, die sie erfüllen. Was Sie bereits selbst verschoben haben, bleibt, wo es ist.',
+  'rules.applied': { one: '{count} Nachricht geändert', other: '{count} Nachrichten geändert' },
+  'rules.appliedNone': 'Es gab keine Nachrichten zu ändern',
+  'rules.appliedSkipped': {
+    one: '{count} bleibt unverändert: Sie hatten sie bereits verschoben.',
+    other: '{count} bleiben unverändert: Sie hatten sie bereits verschoben.',
+  },
+  'rules.applyFailed': 'Die Regel konnte nicht angewendet werden',
 };

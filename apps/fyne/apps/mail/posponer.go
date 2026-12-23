@@ -502,6 +502,12 @@ func (x *Lector) franjas() []*fyne.Container {
 		}
 		out = append(out, nuevaFranja(ayuda, boton))
 	}
+	if !x.AvisaEl.IsZero() && x.AlNoSeguir != nil {
+		fecha := FechaLarga(x.Locale, x.AvisaEl.In(time.Local))
+		ayuda := ui.NuevaAyudaEnLinea(t.T("followUp.banner", i18n.Vars{"date": fecha})).ConTono(ui.AyudaInfo)
+		out = append(out, nuevaFranja(ayuda,
+			ui.NuevoBoton(t.T("followUp.remove", nil), x.AlNoSeguir).Con(ui.Secundario, ui.TallaSM)))
+	}
 	return out
 }
 

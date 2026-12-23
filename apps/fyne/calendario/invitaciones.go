@@ -147,7 +147,7 @@ func (p *Pantalla) cuerpoInvitaciones(util float32, lista []api.Invitation, ocup
 			container.New(&margenArriba{Arr: tema.Espacio(2.5)}, container.New(ui.Flujo{Hueco: espacio2, Ancho: util - 2*(espacio3+tema.Borde)}, botones...)),
 		)
 		caja := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
-		tarjetas = append(tarjetas, container.New(&conCajaArriba{caja: caja, M: espacio3}, append(caja.Objetos(), contenido)...))
+		tarjetas = append(tarjetas, ui.DentroDeCaja(caja, ui.MargenXY(espacio3+tema.Borde, espacio3+tema.Borde), contenido))
 	}
 	ayuda := ui.NuevaAyudaEnLinea(p.t("invitations.help", nil)).ConTono(ui.AyudaInfo)
 	return container.New(ui.Columna{Hueco: tema.Espacio(4)}, ayuda, container.New(ui.Columna{Hueco: espacio3}, tarjetas...))
@@ -163,25 +163,6 @@ func (m *margenArriba) MinSize(objs []fyne.CanvasObject) fyne.Size {
 func (m *margenArriba) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, m.Arr))
 	objs[0].Resize(fyne.NewSize(t.Width, max(t.Height-m.Arr, 0)))
-}
-
-// conCajaArriba es una caja con `p-*` alrededor de un contenido que se apoya ARRIBA:
-// los primeros objetos son la caja y el último, el contenido.
-type conCajaArriba struct {
-	caja *ui.Caja
-	M    float32
-}
-
-func (c *conCajaArriba) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return objs[len(objs)-1].MinSize().AddWidthHeight(2*(c.M+tema.Borde), 2*(c.M+tema.Borde))
-}
-
-func (c *conCajaArriba) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	c.caja.Redimensionar(t)
-	m := c.M + tema.Borde
-	o := objs[len(objs)-1]
-	o.Move(fyne.NewPos(m, m))
-	o.Resize(fyne.NewSize(max(t.Width-2*m, 0), max(t.Height-2*m, 0)))
 }
 
 // centrado es `flex items-center justify-center py-*`: el hijo a su medida, centrado.

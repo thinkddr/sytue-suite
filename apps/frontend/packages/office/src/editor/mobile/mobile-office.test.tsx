@@ -23,6 +23,7 @@ import { SettingsPanel } from '../panels/SettingsPanel';
 import { PageCanvas } from '../canvas/PageCanvas';
 import { MobileEditorChrome } from './MobileEditorChrome';
 import { lienzoDeHoja, type SheetCommand } from '../sheets/mando';
+import { cargarEditorDe } from '../tipos';
 import {
   registrarAccionesMovilDeDiapos,
   registrarComandosDeDiapos,
@@ -247,6 +248,7 @@ describe('Sytue Office móvil (web)', () => {
   test('la hoja inspectora de Formato en Calcus conmuta pestañas y aplica bordes y formato numérico', async () => {
     const sheetCmds: [SheetCommand, string | undefined][] = [];
     lienzoDeHoja.sheetCommandHandler = (cmd, val) => sheetCmds.push([cmd, val]);
+    await cargarEditorDe('spreadsheet'); // los bordes y los estilos bajan con él
     const ctx = makeCtx('spreadsheet', { ui: { mobileSheet: 'format' } });
 
     const el = crearHost();
@@ -274,11 +276,11 @@ describe('Sytue Office móvil (web)', () => {
     tabs[1]!.click();
     await Promise.resolve();
     const todos = Array.from(el.querySelectorAll('button')).find(
-      (b) => b.textContent?.trim() === ctx.t('sheet.borders.all'),
+      (b) => b.textContent?.trim() === ctx.t('sheet.border.all'),
     );
     expect(todos).toBeDefined();
     todos!.click();
-    expect(sheetCmds).toContainEqual(['border', 'all']);
+    expect(sheetCmds).toContainEqual(['border', '{"side":"all"}']);
 
     // Cambiar a pestaña Celda y aplicar formato Moneda
     tabs[2]!.click();

@@ -7,11 +7,9 @@
  * comentario.
  *
  * Decisiones no cubiertas por el blueprint (§0.10, se documentan aquí):
- * - «Actualizar TDC» reescribe el <nav data-toc> EN SU SITIO (re-ejecutar
- *   exec('insertToc') lo movería al caret); si aún no hay TDC, lo genera.
- * - Sangría por nivel del TDC: margin-left inline en cada <li> (0/1,5/3 em).
- *   Inline y no en editor.css para que sobreviva a la exportación HTML/PDF
- *   (el HTML ES el modelo) — mismo criterio que el lineHeight inline de §3.1.
+ * - Los índices (de contenidos, de ilustraciones y de tablas) son el mismo
+ *   <nav data-toc="|figura|tabla"> y los hace canvas/ordenes: si ya está se
+ *   rehace EN SU SITIO; si no, entra delante del bloque del cursor.
  * - La nota al pie no existe en EditorCommand (§2): la mutación vive aquí,
  *   sobre getEditorRoot(), y termina emitiendo `input` para que el autosave
  *   la recoja (mismo patrón que los caminos manuales de exec.ts). Markup
@@ -29,6 +27,10 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { executeEditingCommand } from '@sytue/ui/browser/editing';
 import type { EditorContext } from '../../types';
 import { captionLabel, getEditorRoot } from '../../canvas/exec';
+import { conDeshacer } from '../../canvas/historia';
+import { reconstruirIndice } from '../../canvas/ordenes';
+import { RibbonPopover } from '../emergente';
+import { EnlaceCuerpo } from '../docus/cuerpos';
 import type { CaptionKind } from '../../canvas/exec';
 import { renumberEndnotes } from '../../endnotes';
 import type { EndnoteEntry } from '../../endnotes';
@@ -71,54 +73,10 @@ function emitirInput(root: HTMLElement): void {
 
 /* ---------- tabla de contenidos ---------- */
 
-/** Sangría por nivel de título: h1 = 0 · h2 = 1,5 em · h3 = 3 em. */
-const SANGRIA_EM = 1.5;
-
-/**
- * <li> del índice a partir de los h1–h3 del folio: ids estables `h-<n>`
- * saltando los ya ocupados (mismo algoritmo que exec.insertToc, §3.1),
- * ancla a cada título y sangría inline por nivel.
- */
-function itemsTdc(root: HTMLElement): string {
-  let n = 0;
-  return Array.from(root.querySelectorAll<HTMLElement>('h1,h2,h3'))
-    .map((titulo) => {
-      if (!titulo.id) {
-        do {
-          n += 1;
-        } while (root.querySelector(`[id="h-${n}"]`) !== null);
-        titulo.id = `h-${n}`;
-      }
-      const nivel = titulo.tagName === 'H1' ? 1 : titulo.tagName === 'H2' ? 2 : 3;
-      return (
-        `<li data-level="${nivel}" style="margin-left:${(nivel - 1) * SANGRIA_EM}em">` +
-        `<a href="#${escapeHtml(titulo.id)}">${escapeHtml(titulo.textContent ?? '')}</a></li>`
-      );
-    })
-    .join('');
-}
-
-/** Reescribe el contenido del <nav data-toc> con el índice actual (mismo shell que §3.1). */
+/** Reescribe un índice donde está, en un solo paso de deshacer. */
 export function reconstruirTdc(root: HTMLElement, nav: Element): void {
-  nav.innerHTML = `<p><b>${editorT()('ref.toc')}</b></p><ol>${itemsTdc(root)}</ol>`;
+  conDeshacer(root, () => reconstruirIndice(root, nav));
   emitirInput(root);
-}
-
-/** Genera el TDC en el caret (exec §3.1) y le aplica en sitio anclas + sangría propias. */
-function generarTdc(ctx: EditorContext): void {
-  ctx.exec('insertToc'); // retira el nav previo e inserta uno nuevo en el caret (B5)
-  const root = getEditorRoot();
-  const nav = root?.querySelector('nav[data-toc]');
-  if (root && nav) reconstruirTdc(root, nav); // contenido idéntico + sangría inline
-}
-
-/** Actualiza el TDC donde está; sin TDC previo, lo genera en el caret. */
-function actualizarTdc(ctx: EditorContext): void {
-  const root = getEditorRoot();
-  if (!root) return;
-  const nav = root.querySelector('nav[data-toc]');
-  if (nav) reconstruirTdc(root, nav);
-  else generarTdc(ctx);
 }
 
 /* ---------- nota al pie ---------- */
@@ -740,19 +698,25 @@ function regenerarIndice(root: HTMLElement, t: DocsT): void {
 
 export function ReferenciasTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   const t = useT();
-  const insertarEnlace = async (): Promise<void> => {
-    // Mismo flujo que la pestaña Insertar (§6.3): prompt nativo; vacío o cancelar aborta.
-    const url = (await preguntarEnEditor({ mensaje: editorT()('dialog.link.url') }))?.trim();
-    if (url) ctx.exec('insertLink', url);
-  };
-
   return (
     <>
       <RibbonGroup label={t('ref.toc')}>
-        <RibbonButton commandId="insertToc" icon="toc" onAction={() => generarTdc(ctx)} />
+        <RibbonButton commandId="insertToc" icon="toc" onAction={() => ctx.exec('insertToc')} />
         {/* ponytail: se reutiliza el icono 'history' (flecha circular) como
          * «actualizar»; trazado propio si A3 añade un 'refresh' a icons.tsx. */}
-        <RibbonButton commandId="updateToc" icon="history" onAction={() => actualizarTdc(ctx)} />
+        <RibbonButton
+          commandId="updateToc"
+          icon="history"
+          onAction={() => {
+            const root = getEditorRoot();
+            const navs = root?.querySelectorAll('nav[data-toc]');
+            if (!root || !navs?.length) ctx.exec('insertToc');
+            else {
+              conDeshacer(root, () => navs.forEach((nav) => reconstruirIndice(root, nav)));
+              emitirInput(root);
+            }
+          }}
+        />
       </RibbonGroup>
       <RibbonSeparator />
       <RibbonGroup label={t('group.index')}>
@@ -784,6 +748,18 @@ export function ReferenciasTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           onAction={() => void insertarLeyenda('figura')}
         />
         <ReferenciaCruzada />
+        <RibbonButton
+          commandId="insertCaptionIndex"
+          icon="toc"
+          label={t('ref.figureIndex')}
+          onAction={() => ctx.exec('insertCaptionIndex', 'figura')}
+        />
+        <RibbonButton
+          commandId="insertCaptionIndex"
+          icon="table"
+          label={t('ref.tableIndex')}
+          onAction={() => ctx.exec('insertCaptionIndex', 'tabla')}
+        />
         <RibbonButton commandId="captionsUpdate" icon="history" onAction={actualizarLeyendas} />
       </RibbonGroup>
       <RibbonSeparator />
@@ -796,7 +772,13 @@ export function ReferenciasTab({ ctx }: { ctx: EditorContext }): JSX.Element {
       <CitasBibliografiaGroup ctx={ctx} />
       <RibbonSeparator />
       <RibbonGroup label={t('group.links')}>
-        <RibbonButton commandId="insertLink" icon="link" onAction={() => void insertarEnlace()} />
+        <RibbonPopover
+          commandId="insertLink"
+          icon="link"
+          label={t(ctx.fmt.link ? 'link.edit' : 'insert.link')}
+          clase="w-64"
+          render={({ close }) => <EnlaceCuerpo ctx={ctx} close={close} />}
+        />
       </RibbonGroup>
       <RibbonSeparator />
       <RibbonGroup label={t('group.comment')}>

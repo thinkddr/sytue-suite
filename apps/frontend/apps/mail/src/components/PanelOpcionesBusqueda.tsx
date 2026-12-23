@@ -12,9 +12,10 @@
  */
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { Button, Checkbox, FieldGroup, Input, Popover } from '@sytue/ui';
+import { Button, Checkbox, FieldGroup, Icon, Input, Popover } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { useT } from '../i18n/index.js';
+import { alternarGuardada, type Busquedas } from '../client/enElDispositivo.js';
 import { Glyph } from './glyphs.js';
 import {
   OPCIONES_BUSQUEDA_VACIAS,
@@ -30,9 +31,18 @@ interface Props {
   query: string;
   /** Escribe la consulta compuesta en el buscador, que es quien busca. */
   onBuscar: (consulta: string) => void;
+  /** Lo buscado hace poco y lo guardado, en este dispositivo. */
+  busquedas?: Busquedas | undefined;
+  onBusquedas?: ((busquedas: Busquedas) => void) | undefined;
 }
 
-export function PanelOpcionesBusqueda({ locale, query, onBuscar }: Props): JSX.Element {
+export function PanelOpcionesBusqueda({
+  locale,
+  query,
+  onBuscar,
+  busquedas,
+  onBusquedas,
+}: Props): JSX.Element {
   const t = useT(locale);
   return (
     <Popover
@@ -51,17 +61,105 @@ export function PanelOpcionesBusqueda({ locale, query, onBuscar }: Props): JSX.E
         />
       )}
     >
-      {(cerrar) => (
-        <Formulario
-          locale={locale}
-          query={query}
-          onBuscar={(q) => {
-            onBuscar(q);
-            cerrar();
-          }}
-        />
-      )}
+      {(cerrar) => {
+        const buscar = (q: string): void => {
+          onBuscar(q);
+          cerrar();
+        };
+        return (
+          <div class="flex w-72 max-w-full flex-col gap-4">
+            {busquedas && onBusquedas ? (
+              <BusquedasDeAntes
+                locale={locale}
+                query={query}
+                onBuscar={buscar}
+                busquedas={busquedas}
+                onBusquedas={onBusquedas}
+              />
+            ) : null}
+            <Formulario locale={locale} query={query} onBuscar={buscar} />
+          </div>
+        );
+      }}
     </Popover>
+  );
+}
+
+/**
+ * Lo guardado y lo reciente, para repetirlo de una pulsación. La de ahora se guarda desde
+ * aquí; para cambiar una guardada se busca, se afina abajo y se guarda otra vez.
+ */
+function BusquedasDeAntes({
+  locale,
+  query,
+  onBuscar,
+  busquedas,
+  onBusquedas,
+}: Required<Pick<Props, 'locale' | 'query' | 'onBuscar'>> & {
+  busquedas: Busquedas;
+  onBusquedas: (busquedas: Busquedas) => void;
+}): JSX.Element | null {
+  const t = useT(locale);
+  const actual = query.trim();
+  const guardable = actual !== '' && !busquedas.guardadas.includes(actual);
+  const { recientes, guardadas } = busquedas;
+  if (!guardable && recientes.length === 0 && guardadas.length === 0) return null;
+  const grupos = [
+    {
+      titulo: t('list.savedSearches'),
+      lista: guardadas,
+      quitar: (q: string) => alternarGuardada(busquedas, q),
+    },
+    {
+      titulo: t('list.recentSearches'),
+      lista: recientes,
+      quitar: (q: string) => ({ ...busquedas, recientes: recientes.filter((r) => r !== q) }),
+    },
+  ].filter((g) => g.lista.length > 0);
+  return (
+    <div class="border-border-subtle flex flex-col gap-3 border-b pb-3">
+      {guardable ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          class="max-w-full self-start"
+          leadingIcon={<Icon name="plus" size={14} />}
+          onClick={() => onBusquedas(alternarGuardada(busquedas, actual))}
+        >
+          <span class="truncate">{t('list.saveSearch', { query: actual })}</span>
+        </Button>
+      ) : null}
+      {grupos.map((g) => (
+        <section key={g.titulo} aria-label={g.titulo}>
+          <h3 class="text-text-subtle mb-1 text-xs font-semibold">{g.titulo}</h3>
+          <ul class="flex max-h-40 flex-col overflow-y-auto">
+            {g.lista.map((q) => (
+              <li key={q} class="flex items-center gap-1">
+                <button
+                  type="button"
+                  title={q}
+                  onClick={() => onBuscar(q)}
+                  class="text-text hover:bg-bg-subtle sytue-focus-ring rounded-control min-w-0 flex-1 truncate px-2 py-1 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
+                >
+                  {q}
+                </button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  iconOnly
+                  class="shrink-0"
+                  aria-label={t('list.removeSearch', { query: q })}
+                  leadingIcon={<Icon name="close" size={14} />}
+                  onClick={() => onBusquedas(g.quitar(q))}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 
@@ -77,14 +175,18 @@ const CAMPOS_TEXTO = [
  * El formulario vive solo mientras el panel está abierto: cada apertura vuelve a
  * desmontar la consulta de ese momento en vez de enseñar lo que quedó la vez anterior.
  */
-function Formulario({ locale, query, onBuscar }: Props): JSX.Element {
+function Formulario({
+  locale,
+  query,
+  onBuscar,
+}: Pick<Props, 'locale' | 'query' | 'onBuscar'>): JSX.Element {
   const t = useT(locale);
   const [o, setO] = useState<OpcionesBusqueda>(() => desmontarConsulta(query));
   const poner = <K extends keyof OpcionesBusqueda>(k: K, v: OpcionesBusqueda[K]): void =>
     setO((prev) => ({ ...prev, [k]: v }));
   return (
     <form
-      class="flex w-72 max-w-full flex-col gap-3"
+      class="flex flex-col gap-3"
       onSubmit={(e: Event) => {
         e.preventDefault();
         onBuscar(componerConsulta(o));

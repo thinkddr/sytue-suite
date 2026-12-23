@@ -21,7 +21,8 @@ import { posicionVisor } from '../lib/posicionVisor.js';
 import { RUTA } from '../lib/ruta.js';
 import { FalloDeCarga } from './Fallo.js';
 import { Marco, PAGINA } from './Marco.js';
-import { alTeclearEnGaleria, Miniatura, Visor } from './PhotosApp.js';
+import { alTeclearEnGaleria, Miniatura } from './PhotosApp.js';
+import { Visor } from './Visor.js';
 import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
@@ -101,6 +102,7 @@ export function Cerca({
         {abierta !== null && fotos?.[abierta] ? (
           <Visor
             foto={fotos[abierta]}
+            persona={user.id}
             t={t}
             locale={locale}
             onClose={() => setAbierta(null)}

@@ -70,7 +70,11 @@ interface Entry {
 
 export interface PrivateDriveVaultHost {
   prepare: (vault: PqVault, signal: AbortSignal) => Promise<void>;
-  activate: (vault: PqVault) => void;
+  /**
+   * Reanuda lo que hay en el diario. Devuelve esa reanudación (sin lanzar: lo que quede
+   * lo dice la sesión), o nada si ya estaba lanzada o la bóveda no está lista.
+   */
+  activate: (vault: PqVault) => Promise<void> | undefined;
   close: (vault: PqVault) => Promise<void>;
 }
 
@@ -216,10 +220,10 @@ export function createPrivateDriveGate(options: {
     },
     activate: (vault) => {
       const entry = entries.get(vault);
-      if (!entry?.ready || entry.started) return;
+      if (!entry?.ready || entry.started) return undefined;
       entry.started = true;
       // Replays run after the verified presenter can mount; closing drains them.
-      void current(vault)
+      return current(vault)
         .resume()
         .catch(() => {});
     },
@@ -306,10 +310,30 @@ export function consumerPrivateDriveFailure(error: unknown): ConsumerPrivateDriv
   return 'failed';
 }
 
+/**
+ * El diario de Drive de este dispositivo, visto desde una app que consume el Drive: lo
+ * que la última reanudación dejó sin subir y por qué (`pendientes`, `uploadFailed`),
+ * el evento `change` de cada reanudación y cómo volver a reanudarlo. Es la misma sesión
+ * de la puerta de Drive, así que los valores están siempre al día.
+ */
+export type DiarioDeDrive = Pick<
+  PrivateDriveSession,
+  'pendientes' | 'uploadFailed' | 'events' | 'resume'
+>;
+
 /** El Drive de la bóveda abierto por una app consumidora. `close` lo suelta todo. */
 export interface ConsumerPrivateDrive {
   readonly repository: PrivateDriveRepository;
   readonly signal: AbortSignal;
+  /**
+   * Abrir el Drive reanuda lo que otra app (o Drive) dejó en el diario del dispositivo.
+   * Antes lo hacía en silencio: Photos y la ofimática no decían nada de lo que seguía
+   * sin subir, y solo Drive lo enseñaba. Ahora la app lo lee aquí y lo dice con la
+   * misma franja que Drive (`FranjaDelDiario` de `@sytue/shell/vault`).
+   */
+  readonly diario: DiarioDeDrive;
+  /** Termina cuando acaba la reanudación que se lanzó al abrir, salga como salga. */
+  readonly reanudado: Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -366,9 +390,11 @@ export async function openConsumerPrivateDrive(
     if (options.signal) signals.push(options.signal);
     const signal = signals.length === 1 ? life.signal : AbortSignal.any(signals);
     await gate.host.prepare(vault, signal);
-    // Lo que quedó a medias de otra sesión (en el diario de la bóveda) se reanuda.
-    gate.host.activate(vault);
-    return { repository: gate.current(vault).repository, signal, close };
+    // Lo que quedó a medias de otra sesión (en el diario de la bóveda) se reanuda, y lo
+    // que no termine queda en `diario` para que la app lo diga.
+    const reanudado = gate.host.activate(vault) ?? Promise.resolve();
+    const sesion = gate.current(vault);
+    return { repository: sesion.repository, signal, diario: sesion, reanudado, close };
   } catch (error) {
     await close().catch(() => {});
     throw error;
@@ -465,6 +491,8 @@ export class SharedConsumerPrivateDrive {
         await this.evict(entry);
         entry = undefined;
       }
+      // Ya estaba abierta por una acción anterior: su reanudación del diario ya pasó.
+      const reutilizada = !!entry?.drive;
       if (!entry) {
         const created: SharedConsumerEntry = {
           key,
@@ -522,6 +550,12 @@ export class SharedConsumerPrivateDrive {
       return {
         repository: shared.repository,
         signal: AbortSignal.any(signals),
+        diario: shared.diario,
+        // Quien abre el Drive cuenta con que lo que quedó en el diario se reanude (y va
+        // delante de lo suyo en la cola de escrituras). Con la bóveda ya abierta no hay
+        // apertura que lo haga: sin esto, lo que chocó con una fusión no volvía a
+        // intentarse hasta recargar la página.
+        reanudado: reutilizada ? shared.diario.resume().catch(() => {}) : shared.reanudado,
         close: () => {
           lease.abort();
           return Promise.resolve();
@@ -630,4 +664,40 @@ export async function privateDriveRootFolder(
   if (found) return field(found, 'id');
   if (!create) return null;
   return field(await repository.createFolder(root, name, signal), 'id');
+}
+
+/**
+ * La carpeta de los adjuntos que otra app guarda en el Drive de la bóveda (Mail, Rooms): la
+ * misma que con el Drive del servidor, fija y sin traducir, para que la misma persona no
+ * acabe con una carpeta por idioma.
+ */
+export const CARPETA_ADJUNTOS = 'Attachments';
+
+/**
+ * Guarda un adjunto en `CARPETA_ADJUNTOS` (creándola si falta), sin pisar nada: con el
+ * mismo nombre que otro, «factura (2).pdf». Devuelve el nombre con que quedó, que hay que
+ * decir: es el que la persona va a buscar.
+ */
+export async function guardarAdjuntoPrivado(
+  repository: PrivateDriveFolders & Pick<PrivateDriveRepository, 'upload'>,
+  datos: Blob,
+  nombre: string,
+  tipo: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const carpeta = await privateDriveRootFolder(repository, CARPETA_ADJUNTOS, true, signal);
+  if (!carpeta) throw new Error('attachments_folder');
+  const { folders, files } = await privateDriveFolderEntries(repository, carpeta, signal);
+  const libre = freePrivateDriveName(
+    nombre.trim() || 'adjunto',
+    new Set([...folders, ...files].map((f) => field(f, 'name'))),
+  );
+  const fila = await repository.upload(
+    carpeta,
+    libre,
+    tipo || datos.type || 'application/octet-stream',
+    datos,
+    signal,
+  );
+  return field(fila, 'name') || libre;
 }

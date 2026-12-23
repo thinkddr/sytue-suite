@@ -59,8 +59,29 @@ func ApplyAnnotationOperation(doc *PDFDoc, input AnnotationOperationInput) ([]by
 			return nil, err
 		}
 		return BorrarAnotacionesPDF(doc, indices)
+	case "cambiar":
+		var changes []ComentarioCambiado
+		if err := DecodeOperationJSON(input.Fields["anotaciones"], "anotaciones", &changes); err != nil {
+			return nil, err
+		}
+		return CambiarComentariosPDF(doc, changes)
+	case "goma":
+		var passes []PasadaDeGoma
+		if err := DecodeOperationJSON(input.Fields["anotaciones"], "anotaciones", &passes); err != nil {
+			return nil, err
+		}
+		return BorrarTrazosPDF(doc, passes)
 	case "aplanar":
+		if err := MayBeRewritten(doc); err != nil {
+			return nil, err
+		}
 		return AplanarAnotacionesPDF(doc)
+	case "enlaces":
+		var changes CambiosDeEnlaces
+		if err := DecodeOperationJSON(input.Fields["anotaciones"], "anotaciones", &changes); err != nil {
+			return nil, err
+		}
+		return CambiarEnlacesPDF(doc, changes)
 	case "responder", "marcar":
 		index, err := ParseOptionalInteger(input.Fields["indice"], 1, MaxCommentIndex)
 		if err != nil {
@@ -71,6 +92,6 @@ func ApplyAnnotationOperation(doc *PDFDoc, input AnnotationOperationInput) ([]by
 		}
 		return MarcarComentarioPDF(doc, index-1, input.Fields["estado"], input.Author)
 	default:
-		return nil, inputError(fmt.Sprintf("%q is not a valid operation. Use poner, borrar, responder, marcar or aplanar.", op))
+		return nil, inputError(fmt.Sprintf("%q is not a valid operation. Use poner, cambiar, borrar, goma, enlaces, responder, marcar or aplanar.", op))
 	}
 }

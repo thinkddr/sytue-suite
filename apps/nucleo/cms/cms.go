@@ -53,6 +53,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,6 +73,11 @@ var (
 	oidSHA256 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 1}
 	oidSHA384 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 2}
 	oidSHA512 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 3}
+
+	// SHA-3 (FIPS 202), que ISO/TS 32001 añade a los resúmenes de las firmas PDF.
+	oidSHA3_256 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 8}
+	oidSHA3_384 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 9}
+	oidSHA3_512 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 10}
 
 	// El resumen de Ed448 en CMS: SHAKE256 de 512 bits, con el largo en los
 	// parámetros (RFC 8419 §2.3) o sin ellos (RFC 8702 §2).
@@ -186,6 +192,14 @@ func Sign(signer crypto.Signer, certs []*x509.Certificate, content []byte) ([]by
 	if err != nil {
 		return nil, err
 	}
+	return firmarAtributos(signer, certs, sigOID, attrs)
+}
+
+// firmarAtributos firma los atributos con SHA-256 y monta el SignedData desprendido.
+func firmarAtributos(signer crypto.Signer, certs []*x509.Certificate, sigOID asn1.ObjectIdentifier,
+	attrs []attribute,
+) ([]byte, error) {
+	cert := certs[0]
 	// Lo que se firma es el conjunto de atributos con etiqueta SET OF (RFC 5652
 	// §5.4), no el contenido. Se serializa el SET DESNUDO: envolverlo en un struct
 	// añadiría un SEQUENCE que hace que openssl rechace la firma con «wrong tag».
@@ -347,11 +361,12 @@ type Signature struct {
 	// No se verifica aquí: es otro SignedData, de otra autoridad, y su confianza
 	// se decide con otras anclas.
 	TimestampToken []byte
-	// ResumenDebil: la firma resume con SHA-1. Solo sale de [InspectRecibida] y
-	// [InspectEncapsulatedRecibida]; el resto de la suite la rechaza.
+	// ResumenDebil: la firma resume con SHA-1 o RIPEMD-160. Solo sale de
+	// [InspectRecibida] y [InspectEncapsulatedRecibida]; el resto de la suite la
+	// rechaza.
 	ResumenDebil bool
-	// ClaveCorta: la clave RSA del firmante mide menos de 1024 bits. Igual que
-	// ResumenDebil, solo sale de lo recibido.
+	// ClaveCorta: la clave RSA o DSA del firmante mide menos de 1024 bits. Igual
+	// que ResumenDebil, solo sale de lo recibido.
 	ClaveCorta bool
 	// CRLs y OCSPs son los datos de revocación que la firma trae DENTRO (el campo
 	// crls del SignedData y el atributo firmado adbe-revocationInfoArchival), en
@@ -359,8 +374,9 @@ type Signature struct {
 	CRLs, OCSPs [][]byte
 }
 
-// Debil dice si la firma se apoya en algo que ya no resiste: SHA-1 o una clave RSA
-// de menos de 1024 bits. Se comprueba y cuadra, pero no es plenamente válida.
+// Debil dice si la firma se apoya en algo que ya no resiste: SHA-1, RIPEMD-160 o
+// una clave RSA o DSA de menos de 1024 bits. Se comprueba y cuadra, pero no es
+// plenamente válida.
 func (s *Signature) Debil() bool { return s.ResumenDebil || s.ClaveCorta }
 
 // Verify comprueba una firma CMS desprendida sobre content y devuelve quién la
@@ -461,7 +477,8 @@ func encapsulado(sd signedData, tipo asn1.ObjectIdentifier, legado bool) (*Signa
 // signing-certificate-v2. La cadena va aparte, en confiar.
 //
 // `legado` es la verificación de lo RECIBIDO (recibida.go): admite además el
-// resumen SHA-1 de las firmas antiguas, y lo dice en Signature.ResumenDebil.
+// resumen SHA-1 o RIPEMD-160 de las firmas antiguas, y lo dice en
+// Signature.ResumenDebil.
 func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legado bool) (*Signature, error) {
 	si, signer, certs, err := firmanteDe(sd)
 	if err != nil {
@@ -486,7 +503,7 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legad
 		return &Signature{
 			Signer: signer, Certificates: certs, Value: si.Signature,
 			TimestampToken: selloDe(si.UnsignedAttrs), SinAtributosFirmados: true,
-			ResumenDebil: hash == crypto.SHA1, ClaveCorta: legado && claveRSACorta(signer),
+			ResumenDebil: resumenDebil(hash), ClaveCorta: legado && claveDebil(signer),
 			CRLs: crls, OCSPs: ocsps,
 		}, nil
 	}
@@ -500,7 +517,8 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legad
 	if err := checkMessageDigest(attrs, hash, content); err != nil {
 		return nil, err
 	}
-	if err := checkSigningCertificate(attrs, signer); err != nil {
+	certificadoConSHA1, err := checkSigningCertificate(attrs, signer, legado)
+	if err != nil {
 		return nil, err
 	}
 
@@ -512,7 +530,7 @@ func integridad(sd signedData, content []byte, tipo asn1.ObjectIdentifier, legad
 	return &Signature{
 		Signer: signer, SigningTime: signingTime(attrs), Certificates: certs,
 		Value: si.Signature, TimestampToken: selloDe(si.UnsignedAttrs),
-		ResumenDebil: hash == crypto.SHA1, ClaveCorta: legado && claveRSACorta(signer),
+		ResumenDebil: resumenDebil(hash) || certificadoConSHA1, ClaveCorta: legado && claveDebil(signer),
 		CRLs: append(crls, c2...), OCSPs: append(ocsps, o2...),
 	}, nil
 }
@@ -522,8 +540,14 @@ func comprobarValor(signer *x509.Certificate, si signerInfo, hash crypto.Hash, d
 	if eddsa, err := comprobarEdDSA(signer, si.SignatureAlgorithm, datos, si.Signature); eddsa {
 		return err
 	}
-	if hash == crypto.SHA1 {
-		return comprobarSHA1(signer, si.SignatureAlgorithm, datos, si.Signature)
+	if der, plana, err := ecdsaPlanaADER(signer, si.SignatureAlgorithm, hash, si.Signature); plana {
+		if err != nil {
+			return err
+		}
+		si.Signature = der
+	}
+	if !resumenDeX509(hash) || !claveDeX509(signer) {
+		return comprobarSinX509(signer, si.SignatureAlgorithm, hash, datos, si.Signature)
 	}
 	algo, err := verifyAlgorithm(si.SignatureAlgorithm.Algorithm, hash, signer.PublicKey)
 	if err != nil {
@@ -556,6 +580,39 @@ func comprobarEdDSA(signer *x509.Certificate, alg algorithmIdentifier, datos, fi
 	return true, nil
 }
 
+// oidECDSAPlana es ecdsa-plain-signatures (BSI TR-03111 §5.2.1): la firma va como
+// r ‖ s, cada uno del largo del orden de la curva, y no en DER. La emiten las
+// tarjetas cualificadas alemanas (TeleSec_PKS_eIDAS_QES_CA_1-baseline-b.pdf, de las
+// pruebas de DSS, en brainpoolP256r1). El último arco dice el resumen.
+var oidECDSAPlana = asn1.ObjectIdentifier{0, 4, 0, 127, 0, 7, 1, 1, 4, 1}
+
+var resumenDeECDSAPlana = map[int]crypto.Hash{1: crypto.SHA1, 3: crypto.SHA256, 4: crypto.SHA384, 5: crypto.SHA512}
+
+// ecdsaPlanaADER pasa una firma ECDSA plana a DER, que es como la comprueba el resto.
+// Dice también si lo era: si no, `der` es nil y no hay error. Con ECDSA, el OID de
+// firma es lo único que distingue los dos formatos; leer r ‖ s como DER daba por
+// manipulado un documento intacto.
+func ecdsaPlanaADER(signer *x509.Certificate, alg algorithmIdentifier, hash crypto.Hash, firma []byte) (der []byte, plana bool, err error) {
+	oid := alg.Algorithm
+	if len(oid) != len(oidECDSAPlana)+1 || !slices.Equal(oid[:len(oidECDSAPlana)], oidECDSAPlana) {
+		return nil, false, nil
+	}
+	if h, ok := resumenDeECDSAPlana[oid[len(oid)-1]]; !ok || h != hash {
+		return nil, true, fmt.Errorf("cms: ECDSA plana con un resumen que no es el de la firma: %v", oid)
+	}
+	pub, ok := signer.PublicKey.(*ecdsa.PublicKey)
+	if !ok {
+		return nil, true, errors.New("cms: ECDSA plana con una clave que no es de curva elíptica")
+	}
+	// Se parte por el largo del orden de la curva, no por la mitad: con otro largo
+	// r o s salen mal, o s pasa del orden, y la firma no cuadra.
+	n := min((pub.Params().N.BitLen()+7)/8, len(firma))
+	der, err = asn1.Marshal(struct{ R, S *big.Int }{
+		new(big.Int).SetBytes(firma[:n]), new(big.Int).SetBytes(firma[n:]),
+	})
+	return der, true, err
+}
+
 // shake256de512 es SHAKE256 con 512 bits de salida, el resumen de Ed448. No es un
 // crypto.Hash de la biblioteca —no tiene New ni Size—: se resume con [resumir], y
 // ninguna firma que no sea EdDSA lo acepta (verifyAlgorithm no lo conoce).
@@ -565,7 +622,9 @@ const shake256de512 = crypto.Hash(1000)
 // largo de la salida.
 func resumenDelFirmante(alg algorithmIdentifier, legado bool) (crypto.Hash, error) {
 	switch {
-	case alg.Algorithm.Equal(oidSHAKE256) && len(alg.Parameters.FullBytes) == 0:
+	case alg.Algorithm.Equal(oidSHAKE256) && (len(alg.Parameters.FullBytes) == 0 || bytes.Equal(alg.Parameters.FullBytes, asn1.NullBytes)):
+		// RFC 8702 pide los parámetros ausentes; iText (Bouncy Castle) pone un
+		// NULL, como en SHA-2, y no cambia nada de lo que se resume.
 		return shake256de512, nil
 	case alg.Algorithm.Equal(oidSHAKE256Len):
 		var bits int
@@ -717,6 +776,9 @@ func certificadosDe(crudo []byte) ([]*x509.Certificate, error) {
 			continue // [1] v1AttrCert, [2] v2AttrCert, [3] other: no son X.509
 		}
 		cert, err := brainpool.ParseCertificate(uno.FullBytes)
+		if err == nil {
+			clavePSSComoRSA(cert)
+		}
 		if err != nil {
 			if primero == nil {
 				primero = fmt.Errorf("cms: los certificados incrustados no se pueden leer: %w", err)
@@ -752,7 +814,47 @@ func findSigner(certs []*x509.Certificate, sid asn1.RawValue) (*x509.Certificate
 			return c, nil
 		}
 	}
+	// El mismo nombre con otra codificación: un emisor con «C=BY» en UTF8String
+	// cuando el certificado lo tiene en PrintableString (iText, en
+	// signatureWithNameEncodingDifferences.pdf). RFC 5280 §7.1 los compara por
+	// lo que dicen, no por los bytes.
+	for _, c := range certs {
+		if c.SerialNumber.Cmp(ias.Serial) == 0 && mismoNombre(c.RawIssuer, ias.Issuer.FullBytes) {
+			return c, nil
+		}
+	}
 	return nil, errors.New("cms: el certificado del firmante no viene en la firma")
+}
+
+// mismoNombre compara dos Name de X.509 como RFC 5280 §7.1: RDN a RDN, cada
+// atributo con el mismo tipo y el mismo texto, sin mirar el tipo de cadena
+// (PrintableString, UTF8String…), las mayúsculas ni los espacios de más.
+func mismoNombre(a, b []byte) bool {
+	var na, nb pkix.RDNSequence
+	if rest, err := asn1.Unmarshal(a, &na); err != nil || len(rest) != 0 {
+		return false
+	}
+	if rest, err := asn1.Unmarshal(b, &nb); err != nil || len(rest) != 0 {
+		return false
+	}
+	if len(na) != len(nb) {
+		return false
+	}
+	for i := range na {
+		if len(na[i]) != len(nb[i]) {
+			return false
+		}
+		for j := range na[i] {
+			x, y := na[i][j], nb[i][j]
+			tx, ok1 := x.Value.(string)
+			ty, ok2 := y.Value.(string)
+			if !x.Type.Equal(y.Type) || !ok1 || !ok2 ||
+				!strings.EqualFold(strings.Join(strings.Fields(tx), " "), strings.Join(strings.Fields(ty), " ")) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // parseAttributes devuelve los atributos firmados indexados por OID.
@@ -809,34 +911,37 @@ func checkMessageDigest(attrs []attribute, hash crypto.Hash, content []byte) err
 // checkSigningCertificate comprueba que el certificado que verifica la firma es el
 // MISMO que el firmante declaró dentro de lo firmado. Sin esta atadura, otro
 // certificado con la misma clave pública pasaría por bueno.
-func checkSigningCertificate(attrs []attribute, signer *x509.Certificate) error {
+//
+// En lo recibido (`legado`) el certificado puede venir nombrado por su SHA-1 —lo
+// hacía el firmador de ANF de las pruebas de DSS, en 2010— y entonces lo dice
+// `conSHA1`: la atadura es tan débil como ese resumen y la firma se marca débil.
+func checkSigningCertificate(attrs []attribute, signer *x509.Certificate, legado bool) (conSHA1 bool, err error) {
 	v, ok := attrValue(attrs, oidSigningCertV2)
 	if !ok {
 		// Ausente = la firma no es CAdES. Se acepta: CMS puro es válido y hay
 		// firmadores que no lo emiten. Presente y falso, en cambio, se rechaza.
-		return nil
+		return false, nil
 	}
 	var scv2 signingCertificateV2
 	if _, err := asn1.Unmarshal(v, &scv2); err != nil {
-		return fmt.Errorf("cms: signing-certificate-v2 ilegible: %w", err)
+		return false, fmt.Errorf("cms: signing-certificate-v2 ilegible: %w", err)
 	}
 	if len(scv2.Certs) == 0 {
-		return errors.New("cms: signing-certificate-v2 no nombra ningún certificado")
+		return false, errors.New("cms: signing-certificate-v2 no nombra ningún certificado")
 	}
 	first := scv2.Certs[0]
 	hash := crypto.SHA256
 	if len(first.HashAlgorithm.Algorithm) > 0 {
-		var err error
-		if hash, err = hashFromOID(first.HashAlgorithm.Algorithm); err != nil {
-			return err
+		// Con el algoritmo entero: el certificado de un firmante Ed448 va
+		// resumido con SHAKE256, que lleva el largo en los parámetros.
+		if hash, err = resumenDelFirmante(first.HashAlgorithm, legado); err != nil {
+			return false, err
 		}
 	}
-	h := hash.New()
-	h.Write(signer.Raw)
-	if subtle.ConstantTimeCompare(first.CertHash, h.Sum(nil)) != 1 {
-		return fmt.Errorf("%w: la firma nombra un certificado distinto del que la verifica", ErrNoCorresponde)
+	if subtle.ConstantTimeCompare(first.CertHash, resumir(hash, signer.Raw)) != 1 {
+		return false, fmt.Errorf("%w: la firma nombra un certificado distinto del que la verifica", ErrNoCorresponde)
 	}
-	return nil
+	return resumenDebil(hash), nil
 }
 
 func signingTime(attrs []attribute) time.Time {
@@ -853,7 +958,9 @@ func signingTime(attrs []attribute) time.Time {
 }
 
 // hashFromOID mapea el OID del resumen. SHA-1 y MD5 NO están y es deliberado:
-// x509.CheckSignature todavía acepta SHA-1 y aquí no se acepta.
+// x509.CheckSignature todavía acepta SHA-1 y aquí no se acepta. SHA-3 sí, que es
+// de la misma fuerza que SHA-2; x509 no lo conoce y se comprueba sin él
+// (comprobarSinX509).
 func hashFromOID(oid asn1.ObjectIdentifier) (crypto.Hash, error) {
 	switch {
 	case oid.Equal(oidSHA256):
@@ -862,6 +969,12 @@ func hashFromOID(oid asn1.ObjectIdentifier) (crypto.Hash, error) {
 		return crypto.SHA384, nil
 	case oid.Equal(oidSHA512):
 		return crypto.SHA512, nil
+	case oid.Equal(oidSHA3_256):
+		return crypto.SHA3_256, nil
+	case oid.Equal(oidSHA3_384):
+		return crypto.SHA3_384, nil
+	case oid.Equal(oidSHA3_512):
+		return crypto.SHA3_512, nil
 	default:
 		return 0, fmt.Errorf("cms: algoritmo de resumen no admitido: %v", oid)
 	}
@@ -907,8 +1020,14 @@ func verifyAlgorithm(sigOID asn1.ObjectIdentifier, hash crypto.Hash, pub crypto.
 func comprobarFirma(signer *x509.Certificate, algo x509.SignatureAlgorithm, sigAlg algorithmIdentifier,
 	hash crypto.Hash, datos, firma []byte,
 ) error {
-	if pub, ok := signer.PublicKey.(*rsa.PublicKey); ok && sigAlg.Algorithm.Equal(oidRSAPSS) {
-		return comprobarPSS(pub, sigAlg.Parameters, hash, datos, firma)
+	if pub, ok := signer.PublicKey.(*rsa.PublicKey); ok {
+		switch {
+		case sigAlg.Algorithm.Equal(oidRSAPSS):
+			return comprobarPSS(pub, sigAlg.Parameters, hash, datos, firma)
+		case exponenteGrande(pub):
+			_, err := VerifyPKCS1v15Recibida(pub, hash, resumir(hash, datos), firma)
+			return err
+		}
 	}
 	if err := signer.CheckSignature(algo, datos, firma); err != nil {
 		return fmt.Errorf("%w: la firma no cuadra: %w", ErrNoCorresponde, err)
@@ -963,6 +1082,9 @@ func comprobarPSS(pub *rsa.PublicKey, params asn1.RawValue, hash crypto.Hash, da
 	// PSSSaltLengthAuto es 0 y PSSSaltLengthEqualsHash -1: la sal declarada es la
 	// que se exige, salvo la de 0 bytes, que la biblioteca no distingue de «la que
 	// venga» y que no emite nadie.
+	if exponenteGrande(pub) {
+		return verificarPSSPropio(pub, hash, resumen.Sum(nil), firma, p.Sal)
+	}
 	sal := p.Sal
 	if sal == 0 {
 		sal = rsa.PSSSaltLengthAuto

@@ -292,6 +292,15 @@ func (l *Libro) FormulaOculta(c, f int) bool {
 	return l.Proteccion() != nil && l.Estilo(c, f).Oculta && esFormula(l.HTML(c, f))
 }
 
+// enHoja mira el libro con otra hoja delante: lo que buscar y reemplazar en todo el libro
+// pregunta de las demás (qué se ve, qué se puede escribir) es lo mismo que de la activa.
+func (l *Libro) enHoja(i int, fn func()) {
+	antes := l.f.activa
+	l.f.activa = i
+	defer func() { l.f.activa = antes }()
+	fn()
+}
+
 // Editable es `canEditCellContent`: sin protección, siempre; con ella, solo lo
 // desbloqueado cuya fórmula no esté oculta —editarla la revelaría—.
 func (l *Libro) Editable(c, f int) bool {
@@ -329,6 +338,7 @@ var (
 		CmdDinamica: true, CmdDinamicaAct: true, CmdDinamicaQuitarla: true,
 		CmdObjetivo: true, CmdSolver: true, CmdTablaDatos: true, CmdEscAplicar: true, CmdEscInforme: true,
 		CmdRellenar: true, CmdTablaAnadir: true, CmdBloque: true, CmdLimpiarTexto: true, CmdAutosuma: true,
+		CmdPegadoEspecial: true, CmdSerie: true,
 	}
 	cmdsFormato = map[editor.Comando]bool{
 		CmdFormatoNum: true, CmdDecimales: true, CmdEstilo: true, CmdBordes: true, CmdQuitarEstil: true, CmdAlinear: true,
@@ -337,6 +347,7 @@ var (
 		CmdAltoFila:    true,
 		editor.Negrita: true, editor.Cursiva: true, editor.Subrayado: true, editor.Tachado: true, editor.SinFormato: true,
 		editor.AlinearIzq: true, editor.AlinearCen: true, editor.AlinearDer: true,
+		editor.CopiarFormato: true, CmdEstiloCelda: true,
 	}
 	cmdsPermiso = map[editor.Comando]func(*Proteccion) bool{
 		CmdInsFila:       func(p *Proteccion) bool { return p.InsertRows },
@@ -344,6 +355,7 @@ var (
 		CmdInsCol:        func(p *Proteccion) bool { return p.InsertCols },
 		CmdBorrarCols:    func(p *Proteccion) bool { return p.DeleteCols },
 		CmdOrdenar:       func(p *Proteccion) bool { return p.Sort },
+		CmdOrdenVarias:   func(p *Proteccion) bool { return p.Sort },
 		CmdAutofiltro:    func(p *Proteccion) bool { return p.AutoFilter },
 		CmdFiltrar:       func(p *Proteccion) bool { return p.AutoFilter },
 		CmdCondFiltro:    func(p *Proteccion) bool { return p.AutoFilter },
@@ -357,6 +369,7 @@ var (
 		CmdMiniAnadir:    func(p *Proteccion) bool { return p.Objects },
 		CmdMiniQuitar:    func(p *Proteccion) bool { return p.Objects },
 		CmdSegAnadir:     func(p *Proteccion) bool { return p.Objects },
+		CmdCasilla:       func(p *Proteccion) bool { return p.Objects },
 	}
 )
 

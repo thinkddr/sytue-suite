@@ -15,10 +15,13 @@ import {
   Button,
   useToast,
   CopyField,
+  copiarAlPortapapeles,
 } from '@sytue/ui';
+import { descargarTexto } from '@sytue/ui/browser/descargar';
 import type { DbApiInfo, DbTable } from '../../lib/types.js';
 import type { T } from '../../i18n/index.js';
 import { r } from '../../lib/rutas.js';
+import { tiposDelEsquema } from '../../lib/tiposDelEsquema.js';
 
 export default function ApiPanel({
   project,
@@ -77,6 +80,8 @@ export default function ApiPanel({
         </CardBody>
       </Card>
 
+      {tables.length > 0 ? <TiposCard project={project} tables={tables} t={t} /> : null}
+
       <Card>
         <CardHeader>
           <CardTitle>{t('db.api.examples')}</CardTitle>
@@ -98,6 +103,52 @@ export default function ApiPanel({
         </CardBody>
       </Card>
     </div>
+  );
+}
+
+/** Los tipos TypeScript de las tablas, para llevárselos a la aplicación. */
+function TiposCard({ project, tables, t }: { project: string; tables: DbTable[]; t: T }) {
+  const toast = useToast();
+  const tipos = tiposDelEsquema(tables);
+
+  async function copiar() {
+    const ok = await copiarAlPortapapeles(tipos);
+    toast.notify({
+      tone: ok ? 'success' : 'danger',
+      title: t(ok ? 'db.types.copied' : 'common.error'),
+    });
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('db.types.title')}</CardTitle>
+        <div class="flex gap-2">
+          <Button variant="secondary" size="sm" onClick={() => void copiar()}>
+            {t('copy.copy')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => descargarTexto(`${project}.database.ts`, tipos)}
+          >
+            {t('logs.download')}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardBody class="flex flex-col gap-3">
+        <p class="text-text-muted text-sm">{t('db.types.desc')}</p>
+        <pre
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- un cuadro con desplazamiento propio necesita el foco para recorrerse con las flechas
+          tabIndex={0}
+          role="region"
+          aria-label={t('db.types.title')}
+          class="sytue-focus-ring-inset max-h-80 overflow-auto rounded-md bg-[var(--sytue-neutral-950)] p-3 font-mono text-sm leading-relaxed text-white/90"
+        >
+          <code>{tipos}</code>
+        </pre>
+      </CardBody>
+    </Card>
   );
 }
 

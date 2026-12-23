@@ -133,8 +133,15 @@ type compartida struct {
 	// (despertar.go).
 	despertar despertarSuite
 	presencia api.EstadoPresencia
-	mensaje   string
-	alCambiar []func(Estado)
+	// mensaje es el de estado que se está publicando, caduca cuándo se quita solo y
+	// adoptado si se puso en otra app; anunciadoDe es de quién es, y "" que aún no se ha
+	// latido (mensaje_estado.go). turnoEstado va de latido en latido: se toma antes que mu.
+	mensaje     string
+	caduca      time.Time
+	adoptado    bool
+	anunciadoDe string
+	turnoEstado sync.Mutex
+	alCambiar   []func(Estado)
 	// alVolver y alFondo son los apuntados a la vida de la app (primerplano.go).
 	alVolver, alFondo []func()
 	// principal son los receptores del producto del binario, y secciones los de cada
@@ -247,8 +254,10 @@ type Estado struct {
 	Idioma string
 	// Presencia es la última que dijo el Hub.
 	Presencia api.EstadoPresencia
-	// Mensaje es el texto de estado que la acompaña.
-	Mensaje string
+	// Mensaje es el texto de estado que la acompaña, y MensajeCaduca cuándo se quita solo:
+	// el cero, si no lo hace o si se puso en otra app, que es la que lo sabe.
+	Mensaje       string
+	MensajeCaduca time.Time
 }
 
 // Dentro dice si hay sesión.
@@ -464,6 +473,7 @@ func (s *Suite) estado() Estado {
 		Idioma:           s.visto.Idioma,
 		Presencia:        s.presencia,
 		Mensaje:          s.mensaje,
+		MensajeCaduca:    s.caduca,
 	}
 }
 
@@ -1117,25 +1127,6 @@ func (s *Suite) Poner(cambio func(*ajustes.Ajustes)) error {
 	return nil
 }
 
-// PonerPresencia la publica en el Hub, que es donde vive. No se guarda en la máquina.
-func (s *Suite) PonerPresencia(ctx context.Context, e api.EstadoPresencia, mensaje string) error {
-	cada, err := s.Hub.PonerPresencia(ctx, e, mensaje)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	s.presencia, s.mensaje, s.haciaDonde = e, mensaje, cada
-	s.mu.Unlock()
-	// Elegir «desconectada» se apunta para las trece: el Hub no lo distingue de no latir.
-	if invisible := e == api.Desconectado; ajustes.Leer().Invisible != invisible {
-		if err := ajustes.CambiarCon(ctx, func(a *ajustes.Ajustes) { a.Invisible = invisible }); err != nil {
-			slog.Warn("sesion: no se ha podido recordar la presencia elegida", "error", err)
-		}
-	}
-	s.avisar()
-	return nil
-}
-
 // Arrancar lanza las dos goroutines de fondo y vuelve enseguida: la que mira si otra app
 // ha cambiado algo, y la que mantiene viva la presencia. Mueren con ctx. La presencia,
 // los avisos y el enchufe de URL esperan a que haya escena (CuandoHayaEscena): con la
@@ -1363,14 +1354,17 @@ func (s *Suite) latir(ctx context.Context) {
 			}
 			continue
 		}
+		if s.Sesion.Subject() != "" {
+			s.latido(ctx)
+		}
 		s.mu.Lock()
-		cada := s.haciaDonde
+		cada, caduca := s.haciaDonde, s.caduca
 		s.mu.Unlock()
 		if cada <= 0 {
 			cada = 20 * time.Second // hasta que el Hub diga el suyo
 		}
-		if s.Sesion.Subject() != "" {
-			s.latido(ctx)
+		if !caduca.IsZero() { // el mensaje de estado se quita a su hora y no un latido después
+			cada = min(cada, max(time.Until(caduca), time.Second))
 		}
 		select {
 		case <-ctx.Done():
@@ -1381,33 +1375,56 @@ func (s *Suite) latir(ctx context.Context) {
 	}
 }
 
-// latido es una vuelta al Hub: se entera de la presencia que tiene y la vuelve a poner.
+// latido es una vuelta al Hub: se entera de la presencia que tiene y la vuelve a poner,
+// con el mensaje que diga decidirEstado (mensaje_estado.go).
 func (s *Suite) latido(ctx context.Context) {
+	s.turnoEstado.Lock()
+	defer s.turnoEstado.Unlock()
+	persona, propio := s.PorPersona().Persona(), s.estadoPropio(time.Now())
 	s.mu.Lock()
-	estado, mensaje := s.presencia, s.mensaje
+	estado := s.presencia
+	var previo *mensajeAnunciado
+	if s.anunciadoDe == persona {
+		previo = &mensajeAnunciado{Texto: s.mensaje, Adoptado: s.adoptado}
+	}
 	s.mu.Unlock()
 	// «Desconectada» es también lo que dice el Hub de quien no ha latido en un rato: solo
 	// se adopta si alguien de este equipo lo eligió (ajustes.Invisible). Si no, abrir una
 	// ventana es estar en línea y se publica eso.
-	if quien, err := s.Hub.Presencias(ctx); err == nil && len(quien) == 1 &&
-		(quien[0].Estado != api.Desconectado || ajustes.Leer().Invisible) {
-		if quien[0].Estado != estado || quien[0].Mensaje != mensaje {
-			s.mu.Lock()
-			s.presencia, s.mensaje = quien[0].Estado, quien[0].Mensaje
-			s.mu.Unlock()
-			estado, mensaje = quien[0].Estado, quien[0].Mensaje
-			s.avisar()
+	var vivo *mensajeVivo
+	if quien, err := s.Hub.Presencias(ctx); err == nil && len(quien) == 1 {
+		vivo = &mensajeVivo{Viva: quien[0].Estado != api.Desconectado, Mensaje: quien[0].Mensaje}
+		if vivo.Viva || ajustes.Leer().Invisible {
+			estado = quien[0].Estado
 		}
 	}
 	if estado == "" {
 		estado = api.EnLinea // abrir una ventana es estar en línea
 	}
+	if s.PorPersona().Persona() != persona {
+		return // salió, o entró otra persona, mientras se preguntaba
+	}
+	m, olvidar := decidirEstado(vivo, propio, previo)
+	var caduca time.Time
+	if olvidar {
+		s.guardarEstado("", caduca)
+	} else if !m.Adoptado {
+		caduca = propio.hasta()
+	}
+	s.mu.Lock()
+	cambia := estado != s.presencia || m.Texto != s.mensaje || !caduca.Equal(s.caduca)
+	s.presencia, s.mensaje, s.adoptado, s.caduca = estado, m.Texto, m.Adoptado, caduca
+	s.anunciadoDe = persona
+	s.mu.Unlock()
+	if cambia {
+		s.avisar()
+	}
 	if s.latidoEnPausa() {
 		return // pasó al fondo mientras se preguntaba: no se publica
 	}
-	if nueva, err := s.Hub.PonerPresencia(ctx, estado, mensaje); err == nil {
+	if nueva, err := s.Hub.PonerPresencia(ctx, estado, m.Texto); err == nil {
 		s.mu.Lock()
-		s.presencia, s.haciaDonde = estado, nueva
+		s.haciaDonde = nueva
 		s.mu.Unlock()
 	} else if !errors.Is(err, context.Canceled) {
 		slog.Debug("sesion: no se ha podido latir la presencia", "error", err)
@@ -1470,6 +1487,7 @@ func (s *Suite) aplicarSesionCerrada(ctx context.Context) {
 		s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca
 	}
 	s.visto, s.presencia, s.mensaje = ajustes.Leer(), "", ""
+	s.caduca, s.adoptado, s.anunciadoDe = time.Time{}, false, ""
 	s.visto.Sesion, s.visto.Epoca = s.generacionSesion, s.epocaSesion
 	visto := s.visto.Ajustes
 	s.mu.Unlock()

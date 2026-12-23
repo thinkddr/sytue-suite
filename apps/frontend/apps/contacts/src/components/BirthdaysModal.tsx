@@ -4,11 +4,13 @@
  * el contacto. Lo que Google Contacts enseña en su portada y aquí faltaba.
  */
 import type { JSX } from 'preact';
-import { Avatar, Modal, EmptyState } from '@sytue/ui';
+import { Avatar, Button, Modal, EmptyState } from '@sytue/ui';
 import { formatDate, type Locale } from '@sytue/i18n';
 import type { Contact } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import type { Cumpleanos } from '../client/cumpleanos.js';
+import { icsDeCumpleanos } from '../client/cumplesIcs.js';
+import { descargar } from '../client/vcard.js';
 
 export function BirthdaysModal({
   t,
@@ -31,8 +33,32 @@ export function BirthdaysModal({
       : c.dias === 1
         ? t('birthdays.tomorrow')
         : t('birthdays.inDays', { count: c.dias });
+  // Un .ics y no un alta directa: sirve igual para Sytue Calendar que para el del teléfono.
+  const exportar = (): void => {
+    const ics = icsDeCumpleanos(
+      cumpleanos,
+      (c) =>
+        t(c.aniversario ? 'birthdays.eventAnniversary' : 'birthdays.eventBirthday', {
+          name: c.contact.fullName,
+        }),
+      new Date(),
+    );
+    descargar(t('birthdays.exportFilename'), ics, 'text/calendar');
+  };
   return (
-    <Modal open={open} onClose={onClose} title={t('birthdays.title')} size="md">
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t('birthdays.title')}
+      size="md"
+      footer={
+        cumpleanos.length > 0 ? (
+          <Button variant="secondary" onClick={exportar}>
+            {t('birthdays.export')}
+          </Button>
+        ) : undefined
+      }
+    >
       {cumpleanos.length === 0 ? (
         <EmptyState compact icon="calendar" title={t('birthdays.empty')} />
       ) : (

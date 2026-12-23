@@ -4,8 +4,10 @@
 package calendario
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,15 +23,19 @@ import (
 // un duplicado, nunca una pérdida.
 
 // Recurrencia es `Recurrence`: el subconjunto de RRULE que la interfaz crea y sabe
-// leer (DAILY, WEEKLY, MONTHLY, YEARLY; INTERVAL; los días de una semanal; COUNT o
-// UNTIL).
+// leer (DAILY, WEEKLY, MONTHLY, YEARLY; INTERVAL; los días de una semanal; la posición
+// de una mensual; COUNT o UNTIL).
 type Recurrencia struct {
 	Freq      string
 	Intervalo int
 	// Dias es el BYDAY de una semanal («MO», «WE»), de lunes a domingo; nil, el día
 	// del inicio.
-	Dias   []string
-	Cuenta int
+	Dias []string
+	// Posicion es la de una mensual que no cae siempre en el mismo día: «2TU» es el
+	// segundo martes, «-1FR» el último viernes (BYDAY con ordinal) y «-1» el último día
+	// del mes (BYMONTHDAY). Vacía, el mismo día del mes que el inicio.
+	Posicion string
+	Cuenta   int
 	// Hasta es la fecha del UNTIL, «2026-12-31», o "".
 	Hasta string
 }
@@ -55,6 +61,75 @@ func normalizarDias(dias []string) []string {
 
 // diaDe es el código BYDAY del día de la semana de `t`.
 func diaDe(t time.Time) string { return DiasSemana[(int(t.Weekday())+6)%7] }
+
+// posicionValida son las que el formulario ofrece y sabe releer: del 1.º al 4.º y el
+// último. El 5.º no: hay meses sin él, y quien lo quiere suele querer decir «el último».
+var posicionValida = regexp.MustCompile(`^(?:-1|(?:[1-4]|-1)(?:MO|TU|WE|TH|FR|SA|SU))$`)
+
+// PosicionesMensuales son aquellas en las que cae `t`: el 27 de enero de 2026 es el
+// cuarto martes y también el último; el 31, el último sábado y el último día. Salen de la
+// fecha de inicio, así que la primera repetición es el propio evento
+// (`posicionesMensuales` de lib/ical.ts).
+func PosicionesMensuales(t time.Time) []string {
+	ultimo := ultimoDiaDelMes(t.Year(), t.Month())
+	var out []string
+	if n := (t.Day() + 6) / 7; n <= 4 {
+		out = append(out, strconv.Itoa(n)+diaDe(t))
+	}
+	if t.Day()+7 > ultimo {
+		out = append(out, "-1"+diaDe(t))
+	}
+	if t.Day() == ultimo {
+		out = append(out, "-1")
+	}
+	return out
+}
+
+// mismaPosicion es `pos` llevada a otra fecha, "" si esa fecha no tiene una así: «el
+// segundo martes» sigue al evento, y movido al jueves 19 es el tercer jueves.
+func mismaPosicion(pos string, t time.Time) string {
+	hay := PosicionesMensuales(t)
+	if pos == "-1" {
+		if slices.Contains(hay, "-1") {
+			return pos
+		}
+		return ""
+	}
+	var ordinal, ultima string
+	for _, p := range hay {
+		switch {
+		case p[0] != '-':
+			ordinal = p
+		case p != "-1":
+			ultima = p
+		}
+	}
+	if strings.HasPrefix(pos, "-") {
+		return cmp.Or(ultima, ordinal)
+	}
+	return cmp.Or(ordinal, ultima)
+}
+
+func ultimoDiaDelMes(anio int, mes time.Month) int {
+	return time.Date(anio, mes+1, 0, 0, 0, 0, 0, time.UTC).Day()
+}
+
+// diaPorPosicion es el día del mes de una posición: «2TU» es el 13 en enero de 2026, «-1»
+// el 31.
+func diaPorPosicion(anio int, mes time.Month, posicion string) int {
+	ultimo := ultimoDiaDelMes(anio, mes)
+	if posicion == "-1" {
+		return ultimo
+	}
+	semana := slices.Index(DiasSemana, posicion[len(posicion)-2:])
+	lunes := func(dia int) int { // el día de la semana contando desde el lunes
+		return (int(time.Date(anio, mes, dia, 0, 0, 0, 0, time.UTC).Weekday()) + 6) % 7
+	}
+	if posicion[0] == '-' {
+		return ultimo - (lunes(ultimo)-semana+7)%7
+	}
+	return 1 + (semana-lunes(1)+7)%7 + int(posicion[0]-'1')*7
+}
 
 // EsLaborable dice si la regla es «cada día laborable»: semanal, cada semana, de lunes
 // a viernes.
@@ -88,20 +163,11 @@ func LeerRRule(s string) (Recurrencia, bool) {
 	if r.Freq != "DAILY" && r.Freq != "WEEKLY" && r.Freq != "MONTHLY" && r.Freq != "YEARLY" {
 		return Recurrencia{}, false
 	}
-	for k := range m {
-		if strings.HasPrefix(k, "BY") && (k != "BYDAY" || r.Freq != "WEEKLY") {
-			return Recurrencia{}, false
-		}
-	}
 	if n, _ := strconv.Atoi(m["INTERVAL"]); n > 1 {
 		r.Intervalo = n
 	}
-	if v, ok := m["BYDAY"]; ok {
-		dias, ok := leerDias(v, r.Intervalo, m["WKST"])
-		if !ok {
-			return Recurrencia{}, false
-		}
-		r.Dias = dias
+	if !r.leerBY(m) {
+		return Recurrencia{}, false
 	}
 	if n, _ := strconv.Atoi(m["COUNT"]); n > 0 {
 		r.Cuenta = n
@@ -110,6 +176,36 @@ func LeerRRule(s string) (Recurrencia, bool) {
 		r.Hasta = u[:4] + "-" + u[4:6] + "-" + u[6:8]
 	}
 	return r, true
+}
+
+// leerBY pone los días o la posición de los BY* de la regla; false si hay alguno que el
+// formulario no sabe editar.
+func (r *Recurrencia) leerBY(m map[string]string) bool {
+	var por []string
+	for k := range m {
+		if strings.HasPrefix(k, "BY") {
+			por = append(por, k)
+		}
+	}
+	switch {
+	case len(por) == 0:
+		return true
+	case len(por) > 1:
+		return false
+	case r.Freq == "MONTHLY":
+		// «-1» es el último DÍA del mes: solo vale si vino de BYMONTHDAY.
+		r.Posicion = strings.ToUpper(m[por[0]])
+		quiero := "BYDAY"
+		if r.Posicion == "-1" {
+			quiero = "BYMONTHDAY"
+		}
+		return por[0] == quiero && posicionValida.MatchString(r.Posicion)
+	case r.Freq == "WEEKLY" && por[0] == "BYDAY":
+		var ok bool
+		r.Dias, ok = leerDias(m["BYDAY"], r.Intervalo, m["WKST"])
+		return ok
+	}
+	return false
 }
 
 // leerDias es el BYDAY de una semanal que el formulario sabe editar: días sueltos, sin
@@ -137,6 +233,13 @@ func (r Recurrencia) RRule() string {
 	}
 	if dias := normalizarDias(r.Dias); r.Freq == "WEEKLY" && len(dias) > 0 {
 		partes = append(partes, "BYDAY="+strings.Join(dias, ","))
+	}
+	if r.Freq == "MONTHLY" && posicionValida.MatchString(r.Posicion) {
+		if r.Posicion == "-1" {
+			partes = append(partes, "BYMONTHDAY=-1")
+		} else {
+			partes = append(partes, "BYDAY="+r.Posicion)
+		}
 	}
 	switch {
 	case r.Cuenta > 0:
@@ -170,6 +273,9 @@ func contarAntes(inicio time.Time, r Recurrencia, corte time.Time) int {
 	}
 	if r.Freq == "WEEKLY" && len(r.Dias) > 0 {
 		return contarAntesPorDias(inicio, r.Dias, intervalo, tope, corte)
+	}
+	if r.Freq == "MONTHLY" && r.Posicion != "" {
+		return contarAntesPorPosicion(inicio, r.Posicion, intervalo, tope, corte)
 	}
 	n := 0
 	for i := 0; i < tope; i++ {
@@ -207,6 +313,25 @@ func contarAntesPorDias(inicio time.Time, dias []string, intervalo, tope int, co
 			}
 			n++
 		}
+	}
+	return n
+}
+
+// contarAntesPorPosicion es `countBeforeByPosition`: una mensual por posición como la
+// expande el servicio, cada `intervalo` meses desde el del inicio, a su hora y sin contar
+// lo anterior a él.
+func contarAntesPorPosicion(inicio time.Time, posicion string, intervalo, tope int, corte time.Time) int {
+	n := 0
+	for mes := 0; n < tope; mes += intervalo {
+		m := time.Date(inicio.Year(), inicio.Month()+time.Month(mes), 1, inicio.Hour(), inicio.Minute(), inicio.Second(), 0, inicio.Location())
+		t := m.AddDate(0, 0, diaPorPosicion(m.Year(), m.Month(), posicion)-1)
+		if t.Before(inicio) {
+			continue
+		}
+		if !t.Before(corte) {
+			return n
+		}
+		n++
 	}
 	return n
 }
@@ -306,7 +431,7 @@ func desplazarFechas(fechas []time.Time, maestro api.Event, o Ocurrencia, editad
 // arrastrarRegla es `carryRule`: la regla de la serie nueva de «este y los siguientes»,
 // con el mismo patrón y el fin ajustado (lo que le quede de COUNT, o el mismo UNTIL).
 func arrastrarRegla(maestra Recurrencia, inicioMaestro, corte time.Time) Recurrencia {
-	r := Recurrencia{Freq: maestra.Freq, Intervalo: maestra.Intervalo, Dias: slices.Clone(maestra.Dias)}
+	r := Recurrencia{Freq: maestra.Freq, Intervalo: maestra.Intervalo, Dias: slices.Clone(maestra.Dias), Posicion: maestra.Posicion}
 	switch {
 	case maestra.Cuenta > 0:
 		r.Cuenta = max(1, maestra.Cuenta-contarAntes(inicioMaestro, maestra, corte))

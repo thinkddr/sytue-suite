@@ -420,7 +420,7 @@ func TestVectoresDeGraficos(t *testing.T) {
 		if !ok {
 			t.Fatalf("el gráfico %s no se sanea", c.Spec)
 		}
-		vista := verGrafico(g, get, "Otros")
+		vista := verGrafico(g, get, "Otros", nil)
 		marcas := make([]any, len(vista.Escena.Marcas))
 		for i, m := range vista.Escena.Marcas {
 			marcas[i] = m.aJSON()

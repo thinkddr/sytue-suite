@@ -19,18 +19,54 @@ import (
 // devuelve tal cual; si alguna referencia se sale por arriba o por la izquierda, el
 // literal «#REF!» sin «=», como la web.
 func ShiftRefs(formula string, dc, dr int) string {
-	n, err := parseFormula(formula)
-	if err != nil {
-		return formula
-	}
-	ok := true
-	mover := func(r *CellRef, col, fila bool) {
+	return desplazarRefs(formula, dc, dr, func(CellRef) bool { return false })
+}
+
+// desplazarRefs es ShiftRefs sin tocar las referencias que `quieta` señala.
+func desplazarRefs(formula string, dc, dr int, quieta func(CellRef) bool) string {
+	return moverRefs(formula, func(r *CellRef, col, fila bool) {
+		if quieta(*r) {
+			return
+		}
 		if col && !r.ColAbs {
 			r.Col += dc
 		}
 		if fila && !r.RowAbs {
 			r.Row += dr
 		}
+	})
+}
+
+// TransposeRefs es `transposeRefs`: la fórmula de la celda (dc, df) tal como queda al
+// pegarla TRANSPUESTA en (ac, af). Lo que estaba dos filas más abajo pasa a estar dos
+// columnas a la derecha. Lo anclado con «$» no se mueve, y en una referencia mixta la parte
+// suelta conserva su propia distancia. Una columna o una fila entera se desplaza sin
+// girar: girada diría otra cosa.
+func TransposeRefs(formula string, dc, df, ac, af int) string {
+	return moverRefs(formula, func(r *CellRef, col, fila bool) {
+		c, f := r.Col-dc, r.Row-df
+		if col && fila && !r.ColAbs && !r.RowAbs {
+			c, f = f, c
+		}
+		if col && !r.ColAbs {
+			r.Col = ac + c
+		}
+		if fila && !r.RowAbs {
+			r.Row = af + f
+		}
+	})
+}
+
+// moverRefs reescribe las referencias de una fórmula: `mover` cambia cada extremo en su
+// sitio, solo en los ejes que manda.
+func moverRefs(formula string, mover func(r *CellRef, col, fila bool)) string {
+	n, err := parseFormula(formula)
+	if err != nil {
+		return formula
+	}
+	ok := true
+	paso := func(r *CellRef, col, fila bool) {
+		mover(r, col, fila)
 		if (col && r.Col < 0) || (fila && r.Row < 0) {
 			ok = false
 		}
@@ -39,13 +75,13 @@ func ShiftRefs(formula string, dc, dr int) string {
 	andar = func(n *nodo) {
 		switch n.clase {
 		case nRef:
-			mover(&n.a, true, true)
+			paso(&n.a, true, true)
 		case nRange:
 			// Un rango de eje entero mueve SOLO su eje: una columna entera no baja al
 			// arrastrar en vertical, y su fila fantasma no debe dar #REF!.
 			col, fila := n.eje != ejeFila, n.eje != ejeCol
-			mover(&n.a, col, fila)
-			mover(&n.z, col, fila)
+			paso(&n.a, col, fila)
+			paso(&n.z, col, fila)
 		case nUnary, nPercent:
 			andar(n.izq)
 		case nBinary:

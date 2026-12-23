@@ -239,9 +239,12 @@ func (g *gestorEtiquetas) duplicada() bool {
 // `text-sm text-muted leading-relaxed` y el contenido a `gap-3`.
 func seccion(titulo, descripcion string, ancho float32, dentro ...fyne.CanvasObject) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cabeza := container.New(ui.Columna{Hueco: tema.Espacio(1)},
-		ui.NuevoRotulo(titulo, tema.TextoLG, ui.SemiNegrita, "text"),
-		ui.NuevoParrafo(descripcion, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text-muted", v).A(ancho))
+	var cabeza fyne.CanvasObject = ui.NuevoRotulo(titulo, tema.TextoLG, ui.SemiNegrita, "text")
+	// Sin descripción, el título solo (el `description` opcional de `SettingsSection`).
+	if descripcion != "" {
+		cabeza = container.New(ui.Columna{Hueco: tema.Espacio(1)}, cabeza,
+			ui.NuevoParrafo(descripcion, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text-muted", v).A(ancho))
+	}
 	return container.New(ui.Columna{Hueco: huecoDentroSeccion}, append([]fyne.CanvasObject{cabeza}, dentro...)...)
 }
 

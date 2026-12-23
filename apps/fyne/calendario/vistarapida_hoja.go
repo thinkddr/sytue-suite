@@ -5,6 +5,7 @@ package calendario
 
 import (
 	"context"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -111,8 +112,23 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	copiar := ui.NuevoBoton(p.t("popover.copyDetails", nil), func() { a.copiarDetalles(o) }).
 		Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Copias, 16)
 	hijos = append(hijos, container.New(ui.Flujo{Hueco: espacio2, Ancho: ancho}, copiar))
+	if b := a.plegadasHoja(o, ancho, func() { d.Cerrar() }, func() { d.Recolocar() }); b != nil {
+		hijos = append(hijos, b)
+	}
 	d.CambiarCuerpo(container.New(ui.Columna{Hueco: tema.Espacio(3)}, hijos...))
 	a.mostrarDialogo(d, c)
+}
+
+// plegadasHoja es «Duplicar en otro día» y «Cambiar el color»; nil sin conexión.
+func (a *App) plegadasHoja(o Ocurrencia, ancho float32, cerrar, crecer func()) fyne.CanvasObject {
+	if a.P.SinConexion {
+		return nil
+	}
+	var ponerColor func(string)
+	if !o.SoloLectura {
+		ponerColor = func(hex string) { cerrar(); a.cambiarColor(o, hex) }
+	}
+	return a.P.accionesPlegadas(o, ancho, ui.TallaMD, func(dia time.Time) { cerrar(); a.duplicarEn(o, dia) }, ponerColor, crecer)
 }
 
 // detalleHoja es el `<dl>` de la hoja, en `text-sm`: cuándo con el punto, repetición,
@@ -142,13 +158,13 @@ func (p *Pantalla) detalleHoja(o Ocurrencia, ancho float32, v tema.Variante) []f
 		detalle = append(detalle, parrafo(p.t("popover.showsAsFree", nil), "text-muted"))
 	}
 	if o.Event.Location != "" {
-		detalle = append(detalle, parrafo(o.Event.Location, "text-muted"))
+		detalle = append(detalle, p.conEnlaces(parrafo(o.Event.Location, "text-muted")))
 	}
 	if cal := p.nombreCalendarioDe(o); cal != "" {
 		detalle = append(detalle, conGlifo(iconos.Calendario, cal))
 	}
 	if o.Event.Description != "" {
-		detalle = append(detalle, parrafo(o.Event.Description, "text"))
+		detalle = append(detalle, p.conEnlaces(parrafo(o.Event.Description, "text")))
 	}
 	return detalle
 }

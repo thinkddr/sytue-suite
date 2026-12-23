@@ -8,15 +8,15 @@ export const lt: Catalog = {
   'matrix.reset': 'Neturiu kito įrenginio',
   'matrix.resetAction': 'Iš naujo nustatyti šifravimą',
   'matrix.resetBody':
-    'Tavo paskyros šifravimas bus atkurtas iš naujo. Ankstesnes šifruotas žinutes bus galima skaityti tik įrenginiuose, kuriuose jos jau yra, o kitus įrenginius ir kontaktus turėsi patvirtinti iš naujo.',
+    'Jūsų paskyros šifravimas bus atkurtas iš naujo. Ankstesnes šifruotas žinutes bus galima skaityti tik įrenginiuose, kuriuose jos jau yra, o kitus įrenginius ir kontaktus reikės patvirtinti iš naujo.',
   'matrix.resetUnderstood': 'Suprantu, kad galiu prarasti prieigą prie ankstesnių šifruotų žinučių',
   'matrix.unknownKey':
-    'Ši paskyra buvo užšifruota anksčiau, nei Sytue apsaugojo jos raktą tavo prisijungimu. Patvirtink šį įrenginį iš kito, kuriame jau esi prisijungęs.',
-  'matrix.unlocking': 'Atrakinami tavo šifruoti duomenys…',
+    'Ši paskyra buvo užšifruota anksčiau, nei Sytue apsaugojo jos raktą jūsų prisijungimu. Patvirtinkite šį įrenginį iš kito, kuriame jūsų prisijungimas jau aktyvus.',
+  'matrix.unlocking': 'Atrakinami jūsų šifruoti duomenys…',
   'vault.working': 'Vis dar dirba: perskaityta elementų: {read}, išsaugota: {written}.',
   'matrix.signIn': 'Prisijungti prie Sytue ID',
   'matrix.signInBody':
-    'Prisijungimas prie Sytue ID atrakina tavo šifruotus duomenis šiame įrenginyje. Prisijunk dar kartą slaptažodžiu arba prieigos raktu, kad juos čia atvertum.',
+    'Prisijungimas prie Sytue ID atrakina jūsų šifruotus duomenis šiame įrenginyje. Prisijunkite dar kartą slaptažodžiu arba prieigos raktu, kad juos čia atvertumėte.',
   // Device verification and recovery shared by the suite.
   'matrix.allowStorageTitle': 'Leisti šifruotų duomenų apdorojimą',
   'matrix.allowStorageBody':
@@ -26,12 +26,12 @@ export const lt: Catalog = {
   'matrix.notices': 'Trečiųjų šalių licencijos',
   'action.cancel': 'Atšaukti',
   'action.done': 'Atlikta',
-  'matrix.auth': 'Patvirtink savo tapatybę',
+  'matrix.auth': 'Patvirtinkite savo tapatybę',
   'matrix.authContinue': 'Prisijungiau',
-  'matrix.compare': 'Palygink šiuos jaustukus abiejuose įrenginiuose.',
+  'matrix.compare': 'Palyginkite šiuos jaustukus abiejuose įrenginiuose.',
   'matrix.connect': 'Nustatyti šį įrenginį',
-  'matrix.devices': 'Tavo įrenginiai',
-  'matrix.failed': 'Nepavyko nustatyti šifravimo. Bandyk dar kartą.',
+  'matrix.devices': 'Jūsų įrenginiai',
+  'matrix.failed': 'Nepavyko nustatyti šifravimo. Bandykite dar kartą.',
   'vault.wrongKey':
     'Šios programos šifruoti duomenys buvo užrakinti kitu Sytue ID atrakinimo raktu nei esantis šioje naršyklėje. Vėl prisijunkite prie Sytue ID, kad atsineštumėte čia dabartinį raktą. Jei ankstesnis raktas prarastas, galite išvalyti šios programos šifruotus duomenis ir pradėti iš naujo.',
   'vault.wrongKeyDevice':
@@ -87,6 +87,11 @@ export const lt: Catalog = {
     'Šios programos šifruotas paštas bus ištrintas iš Sytue ir bus sukurtas naujas raktas. Mail pradės iš naujo nuo kopijos, kurią serveris išsaugojo, kai jūsų paštas perėjo prie šifravimo; jei jis buvo šifruotas nuo pradžių, pradės tuščias. Prarandama tai, kas yra tik saugykloje: paštas, gautas nuo tada, kai jis ten, išsiųstų laiškų kopija ir atlikti pakeitimai (aplankai, juodraščiai, parašai ir filtrai). Suplanuoti siuntimai, kurie dar neišėjo, neišeis. Šio įrenginio nustatymai ir likusi paskyros dalis nepaliečiami. To negalima atšaukti.',
   'vault.emptyMailUnderstood':
     'Suprantu, kad bus ištrintas gautas paštas ir tai, kas atlikta Mail, nuo tada, kai jis saugykloje',
+  'vault.emptyMailLostBody':
+    'Šios programos šifruotas paštas bus ištrintas iš Sytue ir bus sukurtas naujas raktas. Serveris nebesaugo jokios jūsų laiškų kopijos: saugykloje esantys laiškai prarandami visam laikui kartu su juodraščiais, parašais ir tuo, ką pakeitėte aplankuose ir filtruose. Suplanuoti siuntimai, kurie dar neišėjo, neišeis. Šio įrenginio nustatymai ir likusi paskyros dalis nepaliečiami. To negalima atšaukti.',
+  'vault.emptyMailLostUnderstood': 'Suprantu, kad visas mano paštas bus prarastas visam laikui',
+  'vault.mailClientsUnavailable':
+    'Pašto programos (IMAP ir SMTP) neprieinamos: jūsų paštas yra saugykloje ir atidaromas tik Sytue Mail.',
   'vault.failed':
     'Nepavyko atidaryti šifruotų duomenų. Bandykite dar kartą arba vėl prisijunkite prie Sytue ID. Jei raktas prarastas, galite išvalyti šios programos šifruotus duomenis.',
   'vault.failedMail':
@@ -94,14 +99,15 @@ export const lt: Catalog = {
   'vault.accessDenied':
     'Šiuo metu jūsų paskyra neturi prieigos prie savo šifruotų duomenų šioje organizacijoje. Jei manote, kad tai klaida, kreipkitės į savo organizacijos administraciją.',
   'vault.moreInfo': 'Daugiau informacijos',
-  'vault.attention': 'Tavo šifruotiems duomenims reikia dėmesio',
+  'vault.attention': 'Jūsų šifruotiems duomenims reikia dėmesio',
   'matrix.incoming': 'Patvirtinti šį įrenginį',
   'matrix.match': 'Sutampa',
   'matrix.mismatch': 'Nesutampa',
   'matrix.revoke': 'Atjungti įrenginį',
   'matrix.subtitle':
-    'Žinutės ir failai šifruojami tavo įrenginiuose. Juos gali skaityti tik patvirtinti įrenginiai.',
-  'matrix.tab': 'Rooms atidaryta kitame skirtuke. Uždaryk jį, kad galėtum naudoti šį įrenginį čia.',
+    'Žinutės ir failai šifruojami jūsų įrenginiuose. Juos gali skaityti tik patvirtinti įrenginiai.',
+  'matrix.tab':
+    'Rooms atidaryta kitame skirtuke. Uždarykite jį, kad galėtumėte naudoti šį įrenginį čia.',
   'matrix.title': 'Ištisinis šifravimas',
   'matrix.trusted': 'Įrenginys patvirtintas',
   'matrix.verify': 'Patvirtinti kitu įrenginiu',
@@ -178,9 +184,9 @@ export const lt: Catalog = {
   'shell.lock.toggle': 'Atidarant reikalauti {metodo}',
   'shell.lock.devicePassword': 'kompiuterio slaptažodžio',
   'shell.lock.reason': 'atrakinti jūsų „Sytue“ seansą',
-  'shell.lock.signInTitle': 'Prisijunk su savo Sytue paskyra',
+  'shell.lock.signInTitle': 'Prisijunkite su savo Sytue paskyra',
   'shell.lock.signInBody':
-    'Šis įrenginys negali patvirtinti, kad tai tu, piršto atspaudu, veidu ar slaptažodžiu. Kad atidarytum programą su įjungtu užraktu, prisijunk su savo Sytue paskyra.',
+    'Šis įrenginys negali piršto atspaudu, veidu ar slaptažodžiu patvirtinti, kad tai jūs. Kad atidarytumėte programą su įjungtu užraktu, prisijunkite su savo Sytue paskyra.',
   'shell.lock.rememberNotebook': 'Įsiminti naudojant {metodo} šiame įrenginyje',
   'shell.documentsProvider.openApp': 'Atidarykite Sytue Drive, kad matytumėte savo failus čia.',
   'shell.crash.notice': 'Praėjusį kartą programa {app} užsidarė dėl klaidos.',
@@ -216,6 +222,16 @@ export const lt: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Prisijungti iš naujo',
+  'session.signInNewTab': 'Prisijungti naujame skirtuke',
+  'session.ended': 'Jūsų seansas baigėsi. Prisijunkite iš naujo ir tęskite.',
+  'session.endedKeepWork':
+    'Jūsų seansas baigėsi. Prisijunkite naujame skirtuke, grįžkite čia ir bandykite dar kartą. Parašytas tekstas lieka čia.',
+  'session.endedNative':
+    'Jūsų seansas baigėsi. Prisijungus iš naujo šis puslapis bus įkeltas iš naujo, o tai, kas neišsaugota, dings: jei reikia, pirmiausia nukopijuokite.',
+  'session.otherAccount':
+    'Iš naujo prisijungėte su kita paskyra arba kitoje organizacijoje. Šis puslapis priklauso ankstesniam prisijungimui, todėl nieko neišsiųsta: nukopijuokite, ko reikia, ir įkelkite puslapį iš naujo arba vėl prisijunkite kaip anksčiau.',
+  'session.reload': 'Įkelti puslapį iš naujo',
 
   'notFound.overline': 'Klaida 404',
   'notFound.title': 'Šis puslapis nerastas',
@@ -254,6 +270,7 @@ export const lt: Catalog = {
   'suitePalette.input': 'Ieškoti arba eiti',
   'suitePalette.placeholder': 'Ieškoti Sytue One arba eiti…',
   'suitePalette.typeToSearch': 'Rašykite, kad ieškotumėte visoje Sytue One',
+  'suitePalette.calculator': 'Skaičiuotuvas',
   'suitePalette.hint.move': 'perkelti',
   'suitePalette.hint.open': 'atidaryti',
   'suitePalette.hint.close': 'uždaryti',
@@ -321,8 +338,8 @@ export const lt: Catalog = {
   'notifications.kind.erp.task.assigned': '{actor} jums priskyrė „{title}“',
   'notifications.kind.security.signin.new': 'Naujas prisijungimas prie jūsų paskyros iš {device}',
   'notifications.kind.security.password.changed': 'Jūsų paskyros slaptažodis pakeistas',
-  'notifications.kind.security.mfa.enabled': 'Dviejų veiksmų patvirtinimas įjungtas',
-  'notifications.kind.security.mfa.disabled': 'Dviejų veiksmų patvirtinimas išjungtas',
+  'notifications.kind.security.mfa.enabled': 'Dviejų žingsnių patvirtinimas įjungtas',
+  'notifications.kind.security.mfa.disabled': 'Dviejų žingsnių patvirtinimas išjungtas',
   'notifications.kind.security.passkey.added': 'Prie jūsų paskyros pridėtas prieigos raktas',
   'notifications.kind.security.passkey.removed': 'Iš jūsų paskyros pašalintas prieigos raktas',
   'notifications.kind.drive.quota.warning': 'Jūsų saugykla užpildyta {percent} %',
@@ -353,6 +370,16 @@ export const lt: Catalog = {
   'account.presence': 'Būsena',
   'account.presenceActive': ' (aktyvi)',
   'account.presenceFailed': 'Nepavyko pakeisti jūsų būsenos',
+  'account.status': 'Pasirinktinė būsena',
+  'account.status.placeholder': 'Ką šiuo metu veikiate?',
+  'account.status.clearAfter': 'Išvalyti po',
+  'account.status.clear': 'Išvalyti',
+  'account.status.expiry.never': 'Neišvalyti',
+  'account.status.expiry.30m': '30 minučių',
+  'account.status.expiry.1h': '1 valandos',
+  'account.status.expiry.today': 'Šiandien',
+  'account.status.expiry.week': 'Šią savaitę',
+  'account.status.until': 'Iki {when}',
   'account.appearance': 'Išvaizda',
   'account.appearance.system': 'Sistemos',
   'account.appearance.light': 'Šviesi',
@@ -402,10 +429,10 @@ export const lt: Catalog = {
   'presence.dnd': 'Netrukdyti',
   'presence.offline': 'Ne tinkle',
   'app.one.description': 'Paketo portalas ir paleidiklis',
-  'app.mail.description': 'El. paštas',
+  'app.mail.description': 'El. paštas, žymos ir filtrai',
   'app.drive.description': 'Failai ir bendradarbiavimas',
-  'app.calendar.description': 'Kalendorius',
-  'app.contacts.description': 'Kontaktai',
+  'app.calendar.description': 'Įvykiai, priminimai ir kvietimai',
+  'app.contacts.description': 'Žmonės, grupės ir adresų knygos',
   'app.docs.description': 'Tekstiniai dokumentai',
   'app.notes.description': 'Užrašai, užrašinės ir idėjos',
   'app.photos.description': 'Nuotraukos, albumai ir redagavimas',
@@ -465,6 +492,7 @@ export const lt: Catalog = {
   'dataflow.item.files': 'Failai',
   'dataflow.item.events': 'Kalendorius',
   'dataflow.item.contacts': 'Kontaktai',
+  'dataflow.item.notes': 'Užrašai',
   'dataflow.item.messages': 'Žinutės',
   'dataflow.item.records': 'Programos duomenys',
   'dataflow.item.documents': 'Dokumentai',
@@ -545,6 +573,7 @@ export const lt: Catalog = {
   'widgets.episodes': 'Epizodai',
   'widgets.apps': 'Programėlės',
   'widgets.compose': 'Rašyti',
+  'widgets.complete': 'Atlikta',
   'widgets.storage': 'Saugykla',
   'widgets.create': 'Kurti įvykį',
   'widgets.newNote': 'Naujas užrašas',
@@ -593,4 +622,10 @@ export const lt: Catalog = {
   'action.back': 'Atgal',
   'action.close': 'Uždaryti',
   'action.copy': 'Kopijuoti',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Slėpti',
+  'vault.driveUploadsPending': 'Dar neįkelta į Drive: {names}',
+  'vault.driveUploadFailed': 'Nepavyko įkelti į Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Ankstesnis įkėlimas į Drive iš šio įrenginio nebaigtas: jį galima pakartoti iš Drive.',
 };

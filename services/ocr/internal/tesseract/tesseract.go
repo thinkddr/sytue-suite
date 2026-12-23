@@ -166,10 +166,7 @@ func (m *Motor) Reconocer(ctx context.Context, imagen []byte, idiomas string) (R
 	cmd := exec.CommandContext(ctx, m.binario, //nolint:gosec // G204: ver arriba
 		entrada, "stdout",
 		"-l", lista,
-		// PSM 3: página completa con segmentación automática. Es el modo correcto
-		// para un documento escaneado; los modos de «una sola línea» dan mejor
-		// resultado en un recorte y peor en una página, que es lo que llega aquí.
-		"--psm", "3",
+		"--psm", m.modoDePagina(),
 		"tsv",
 	)
 	// El directorio de trabajo es el temporal: Tesseract escribe ficheros
@@ -186,6 +183,18 @@ func (m *Motor) Reconocer(ctx context.Context, imagen []byte, idiomas string) (R
 
 	out.Palabras = palabrasDeTSV(stdout.String())
 	return out, nil
+}
+
+// modoDePagina es página completa con segmentación automática, el modo correcto para
+// un documento escaneado: los de «una sola línea» dan mejor resultado en un recorte y
+// peor en una página, que es lo que llega aquí. Con el modelo de orientación (`osd`)
+// además endereza el papel que entró de lado, que sin él se lee basura; cuesta dos
+// décimas por página.
+func (m *Motor) modoDePagina() string {
+	if m.instalados["osd"] {
+		return "1"
+	}
+	return "3"
 }
 
 // normalizarIdiomas valida la lista pedida contra la instalada.

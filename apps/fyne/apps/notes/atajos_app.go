@@ -26,6 +26,8 @@ func (p *Pantalla) GruposDeAtajos() []ui.GrupoDeAtajos {
 		{Titulo: t("shortcuts.group.notes"), Atajos: []ui.AtajoDeTeclado{
 			fila(t("note.new"), "n"),
 			fila(t("quickOpen.title"), ui.AtajoDelSistema("Ctrl+P"), ui.AtajoDelSistema("Ctrl+O")),
+			fila(t("nav.back"), "Alt+Shift+←"),
+			fila(t("nav.forward"), "Alt+Shift+→"),
 			fila(t("shortcuts.moveNote"), "Alt+↑", "Alt+↓", "Alt+←", "Alt+→"),
 			fila(t("shortcuts.deselect"), "Esc"),
 			fila(t("history.undo"), ui.AtajoDelSistema("Ctrl+Z")),

@@ -62,11 +62,17 @@ func anadirReplica(doc *PDFDoc, indice int, texto, autor, estado string) ([]byte
 	if doc == nil || len(doc.buf) == 0 {
 		return nil, fmt.Errorf("%w: no hay fichero de partida", ErrNoIncremental)
 	}
-	if doc.cripto != nil {
-		return nil, fmt.Errorf("%w: está cifrado", ErrNoIncremental)
+	if !doc.anexoCifrable() {
+		return nil, fmt.Errorf("%w: está cifrado y no se tiene su clave", ErrNoIncremental)
 	}
-	if doc.reparado {
-		return nil, fmt.Errorf("%w: la tabla de referencias estaba rota", ErrNoIncremental)
+	doc, err := doc.paraAnexar()
+	if err != nil {
+		return nil, err
+	}
+	if doc.conservaFirmas() {
+		if err := admiteAnexo(doc, anexoAnotaciones); err != nil {
+			return nil, err
+		}
 	}
 	texto = recortarMetadato(texto)
 	// Una marca de estado no lleva texto —el estado ES el mensaje—, pero una
@@ -128,6 +134,7 @@ func anadirReplica(doc *PDFDoc, indice int, texto, autor, estado string) ([]byte
 		respuesta["StateModel"] = pdfString("Review")
 	}
 
+	respuesta["NM"] = nombreNuevo(numRespuesta, respuesta)
 	nuevos := map[int]objetoSalida{numRespuesta: {valor: respuesta}}
 
 	// La página tiene que ENUMERAR la respuesta: un objeto de anotación que no
@@ -184,7 +191,8 @@ func (d *PDFDoc) anotacionNumero(indice int) (ref pdfRef, dict pdfDict, pagina i
 // esAnotacionDeComentario dice si una anotación cuenta como comentario.
 //
 // Un enlace no es de nadie, una emergente es la ventanita de otra —contarla
-// duplicaría cada nota— y un widget es un campo de formulario.
+// duplicaría cada nota— y un widget es un campo de formulario. Un vídeo o un modelo son de la
+// página (tabla 171: no son marcado) y tienen su propia lista.
 //
 // Una marca de estado tampoco: no dice nada, dice algo SOBRE otra. Si contara,
 // aceptar un comentario correría el índice de todos los de abajo y la siguiente
@@ -192,7 +200,8 @@ func (d *PDFDoc) anotacionNumero(indice int) (ref pdfRef, dict pdfDict, pagina i
 // leer, borrar y responder lo comparten.
 func esAnotacionDeComentario(d *PDFDoc, ad pdfDict) bool {
 	sub, _ := d.resolver(ad["Subtype"]).(pdfName)
-	if sub == "Link" || sub == "Popup" || sub == "Widget" {
+	switch sub {
+	case "Link", "Popup", "Widget", "Screen", "RichMedia", "Movie", "3D":
 		return false
 	}
 	_, marcaDeEstado := d.resolver(ad["State"]).(pdfString)

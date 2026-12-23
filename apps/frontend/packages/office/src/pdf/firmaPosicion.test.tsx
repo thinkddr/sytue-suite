@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { docsT } from '../i18n';
-import type { Pagina } from './api';
+import { aPDF, rectEnSVG, type Campo, type Pagina } from './api';
 import {
   ALTO_FIRMA,
   ANCHO_FIRMA,
@@ -27,6 +27,7 @@ import {
   deFracciones,
   encajar,
   escalarRecuadro,
+  giroParaFirmar,
   moverRecuadro,
   recuadroArrastrado,
   rectElegido,
@@ -46,6 +47,47 @@ const DESPLAZADA: Rect = [100, 200, 712, 992];
 function dentro(r: Rect, caja: Rect): boolean {
   return r[0] >= caja[0] && r[1] >= caja[1] && r[2] <= caja[2] && r[3] <= caja[3];
 }
+
+describe('en una página girada', () => {
+  test('las posiciones son las de la hoja como se ve', () => {
+    // Un A4 vertical que se ve apaisado: la esquina de abajo a la izquierda de la
+    // pantalla es la de abajo a la derecha del papel, y el recuadro va tumbado.
+    expect(rectFirma('abajoIzquierda', A4, 90)).toEqual([465, 56, 539, 296]);
+    expect(rectFirma('arribaDerecha', A4, 90)).toEqual([56, 546, 130, 786]);
+    expect(rectFirma('abajoIzquierda', A4, 180)).toEqual([299, 712, 539, 786]);
+    expect(rectFirma('abajoIzquierda', A4, 270)).toEqual([56, 546, 130, 786]);
+    expect(rectFirma('abajoDerecha', A4, 270)).toEqual([56, 56, 130, 296]);
+    expect(giroParaFirmar([{ rotacion: 0 }, { rotacion: 90 }], 2)).toBe(90);
+    expect(giroParaFirmar([], 1)).toBe(0);
+  });
+
+  test('arrastrar, agrandar y las fracciones siguen a la pantalla', () => {
+    for (const rotacion of [0, 90, 180, 270]) {
+      for (const caja of [A4, A4_APAISADA, TIQUE, DESPLAZADA]) {
+        const w = caja[2] - caja[0];
+        const h = caja[3] - caja[1];
+        const tumbada = rotacion === 90 || rotacion === 270;
+        const pagina: Pagina = {
+          numero: 1,
+          ancho: tumbada ? h : w,
+          alto: tumbada ? w : h,
+          rotacion,
+          caja,
+        };
+        const a = aPDF(pagina, pagina.ancho / 4, pagina.alto / 4);
+        const b = aPDF(pagina, (pagina.ancho * 3) / 4, pagina.alto / 4 + 1);
+        const r = recuadroArrastrado(caja, a, b, rotacion);
+        const v = rectEnSVG(pagina, r);
+        expect(Math.abs(v.x - pagina.ancho / 4)).toBeLessThan(1);
+        expect(Math.abs(v.ancho / v.alto - ANCHO_FIRMA / ALTO_FIRMA)).toBeLessThan(0.05);
+        const vuelta = deFracciones(caja, aFracciones(caja, r, rotacion), rotacion);
+        vuelta.forEach((x, i) => expect(Math.abs(x - r[i]!)).toBeLessThanOrEqual(1));
+        const g = rectEnSVG(pagina, escalarRecuadro(caja, r, 1.1, rotacion));
+        expect(Math.abs(g.ancho / g.alto - ANCHO_FIRMA / ALTO_FIRMA)).toBeLessThan(0.05);
+      }
+    }
+  });
+});
 
 describe('rectFirma', () => {
   test('por defecto, abajo a la izquierda y el recuadro de siempre', () => {
@@ -177,20 +219,21 @@ afterEach(() => {
   host.remove();
 });
 
-function montar(paginas: Pagina[]): void {
+function montar(paginas: Pagina[], campo?: Campo, svgs: Record<number, string> = {}): void {
   act(() => {
     render(
       <Firmar
         t={t}
         path="/contrato.pdf"
         paginas={paginas}
-        svgs={{}}
+        svgs={svgs}
         onAplicar={(cuerpo) => {
           enviados.push(cuerpo);
           return Promise.resolve(true);
         }}
         onCerrar={() => undefined}
         trabajando={false}
+        campo={campo}
       />,
       host,
     );
@@ -276,6 +319,13 @@ test('la miniatura pone el recuadro donde va a caer', () => {
   expect(parseFloat(recuadro.style.left)).toBeGreaterThan(50);
   expect(parseFloat(recuadro.style.top)).toBeLessThan(10);
   expect(host.querySelector('[data-miniatura-firma]')!.getAttribute('aria-hidden')).toBe('true');
+});
+
+test('las dos copias de la página no comparten identificadores', () => {
+  montar([pagina(1, A4)], undefined, { 1: '<svg><clipPath id="sypdf-h-p1-rec1"/></svg>' });
+  elegir('dibujada');
+  const ids = [...host.querySelectorAll('clipPath')].map((e) => e.id);
+  expect(ids.toSorted()).toEqual(['sypdf-firma-dibujada-h-p1-rec1', 'sypdf-firma-h-p1-rec1']);
 });
 
 test('sin firma visible no se ofrece dónde ponerla y el recuadro va a cero', () => {
@@ -395,4 +445,52 @@ test('el recuadro dibujado se queda al cambiar de pestaña y el certificado lo u
   });
   const cuerpo = enviar() as { datos: { Rect: Rect } };
   expect(cuerpo.datos.Rect).toEqual(recuadroArrastrado(A4, [300, 742], [300, 742]));
+});
+
+/** Un campo de firma vacío como lo describe el motor. */
+const CLIENTE: Campo = {
+  nombre: 'Cliente',
+  tipo: 'firma',
+  pagina: 0,
+  rect: [20, 250, 220, 310],
+  obligatorio: false,
+  solo_lectura: false,
+  firma: { firmado: false, motivos: ['Conforme', 'Con reservas'], motivo_fijo: true, certifica: 2 },
+};
+
+test('en un campo de firma, la firma va dentro y con lo que pide', () => {
+  montar([pagina(1, A4)], CLIENTE);
+  // Solo con certificado, y sin elegir sitio: el sitio es el del campo.
+  const pestanas = [...host.querySelectorAll('[role="tab"]')];
+  expect(pestanas.map((p) => p.textContent)).toEqual([t('pdf.dialog.firmar.modo.certificado')]);
+  expect(host.querySelector('input[name="posicion-firma"]')).toBeNull();
+  expect(host.querySelector('input[data-firma-visible]')).toBeNull();
+  expect(host.querySelector('[data-firma-en-campo="Cliente"]')!.textContent).toContain(
+    t('pdf.dialog.firmar.campoCertifica'),
+  );
+  // Motivo fijo: se elige entre los del formulario, y empieza por el primero.
+  const motivo = host.querySelector<HTMLSelectElement>('select')!;
+  expect([...motivo.options].map((o) => o.value)).toEqual(['Conforme', 'Con reservas']);
+  const cuerpo = enviar() as {
+    op: string;
+    datos: { Campo: string; Motivo: string; Bloquear: boolean; Rect: Rect };
+  };
+  expect(cuerpo.op).toBe('firmar-certificado');
+  expect(cuerpo.datos.Campo).toBe('Cliente');
+  expect(cuerpo.datos.Motivo).toBe('Conforme');
+  // El campo pide certificar: la casilla lo dice y no se puede quitar.
+  expect(cuerpo.datos.Bloquear).toBe(true);
+  expect(cuerpo.datos.Rect).toEqual([20, 250, 220, 310]);
+});
+
+test('sin campo no viaja ninguno', () => {
+  montar([pagina(1, A4)]);
+  const pestana = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
+    b.textContent?.includes(t('pdf.dialog.firmar.modo.certificado')),
+  )!;
+  act(() => {
+    pestana.click();
+  });
+  const cuerpo = enviar() as { datos: Record<string, unknown> };
+  expect('Campo' in cuerpo.datos).toBe(false);
 });

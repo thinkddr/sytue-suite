@@ -55,7 +55,7 @@ func (b *Buzon) Atajos(c fyne.Canvas) {
 
 // Atajo atiende una tecla suelta. Devuelve si era suya.
 func (b *Buzon) Atajo(c fyne.Canvas, r rune) bool {
-	if b.redaccion != nil || (c != nil && c.Overlays().Top() != nil) {
+	if b.redactando() || (c != nil && c.Overlays().Top() != nil) {
 		return false
 	}
 	// «g» y la letra de la carpeta, antes que los atajos sueltos («a» responde a todos
@@ -213,7 +213,7 @@ func (b *Buzon) teclaMayus() string {
 // TeclaSuelta atiende Escape: vacía la selección, y solo si hay algo marcado; sin
 // selección la tecla sigue su camino. Devuelve si era suya.
 func (b *Buzon) TeclaSuelta(c fyne.Canvas, k *fyne.KeyEvent) bool {
-	if k == nil || k.Name != fyne.KeyEscape || b.redaccion != nil || b.P.Ajustes != nil ||
+	if k == nil || k.Name != fyne.KeyEscape || b.redactando() || b.P.Ajustes != nil ||
 		(c != nil && c.Overlays().Top() != nil) || b.P.Bandeja.CuantasMarcadas() == 0 {
 		return false
 	}

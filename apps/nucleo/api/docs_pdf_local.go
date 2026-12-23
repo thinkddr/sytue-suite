@@ -4,6 +4,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -52,7 +53,7 @@ func (p *PDF) readLocalPDFs(ctx context.Context, clave string, docs ...PDFFicher
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		pdf, err := localpdf.LeerPDFConClave(doc.Datos, clave)
+		pdf, err := localpdf.LeerPDFConClave(doc.Datos, cmp.Or(doc.Clave, clave))
 		if err != nil {
 			failure := localpdf.DescribeReadError(err, doc.Nombre)
 			return nil, localPDFError(400, failure.Code, failure.Message)
@@ -107,11 +108,13 @@ func (p *PDF) localContent(ctx context.Context, doc PDFFichero, clave string) (P
 }
 
 func (p *PDF) localPages(ctx context.Context, operation, pages string, degrees int, clave string, docs ...PDFFichero) ([]byte, error) {
-	response, err := p.localPageOperation(ctx, operation, pages, strconv.Itoa(degrees), clave, false, docs...)
+	response, err := p.localPageOperation(ctx, operation, pages, strconv.Itoa(degrees), clave, nil, false, docs...)
 	return response.Datos, err
 }
 
-func (p *PDF) localPageOperation(ctx context.Context, operation, pages, rotation, clave string, invalidateSignatures bool, docs ...PDFFichero) (PDFRespuesta, error) {
+// localPageOperation hace una operación de página; `insertion` son los campos de
+// insertar, reemplazar y las que recomponen (ApplyPageLayout).
+func (p *PDF) localPageOperation(ctx context.Context, operation, pages, rotation, clave string, insertion map[string]string, invalidateSignatures bool, docs ...PDFFichero) (PDFRespuesta, error) {
 	parsed, err := p.readLocalPDFs(ctx, clave, docs...)
 	if err != nil {
 		return PDFRespuesta{}, err
@@ -121,13 +124,21 @@ func (p *PDF) localPageOperation(ctx context.Context, operation, pages, rotation
 			doc.PermitirInvalidarFirmas()
 		}
 	}
-	out, err := localpdf.ApplyPageOperation(operation, pages, rotation, parsed...)
+	var out []byte
+	switch {
+	case localpdf.IsPageInsertion(operation):
+		out, err = localpdf.ApplyPageInsertion(operation, insertion, parsed...)
+	case localpdf.IsPageLayout(operation):
+		out, err = localpdf.ApplyPageLayout(operation, insertion, parsed...)
+	default:
+		out, err = localpdf.ApplyPageOperation(operation, pages, rotation, parsed...)
+	}
 	if err != nil {
 		failure := localpdf.DescribeOperationError(err)
 		return PDFRespuesta{}, localFailure(failure)
 	}
 	response := localPDFResponse("application/pdf", out)
-	if len(parsed) == 1 {
+	if len(parsed) == 1 || localpdf.IsPageInsertion(operation) || localpdf.IsPageLayout(operation) {
 		if change := localpdf.ArchivalChange(parsed[0], out); change != "" {
 			response.Cabecera.Set("X-Sytue-PDFA", change)
 		}
@@ -198,20 +209,23 @@ var localRoutes = map[string]localRoute{
 	"/pdf/text": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 		return p.localView(ctx, "/pdf/text", fields, docs...)
 	},
-	"/pdf/pages": func(p *PDF, ctx context.Context, fields map[string]string, _ []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
+	"/pdf/pages": func(p *PDF, ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
 		if localpdf.IsLayerOperation(fields["op"]) {
-			return p.localLayer(ctx, fields, docs...)
+			return p.localLayer(ctx, fields, parts, docs...)
+		}
+		if len(parts) > 0 {
+			return PDFRespuesta{}, ErrPrivatePDFOperation
 		}
 		invalidate := fields["invalidar_firmas"] == "1" || fields["invalidar_firmas"] == "true"
-		return p.localPageOperation(ctx, fields["op"], fields["paginas"], fields["grados"], fields["clave"], invalidate, docs...)
+		return p.localPageOperation(ctx, fields["op"], fields["paginas"], fields["grados"], fields["clave"], fields, invalidate, docs...)
 	},
 }
 
 // localRoutesWithParts son las que reciben ficheros sueltos además del documento: el
-// XFDF, la imagen nueva, la identidad con que se firma o el certificado elegido (o
-// con el que se abre un documento cifrado para él).
+// XFDF, la imagen nueva, la de una marca de agua, la identidad con que se firma o el
+// certificado elegido (o con el que se abre un documento cifrado para él).
 var localRoutesWithParts = map[string]bool{
-	"/pdf/form": true, "/pdf/edit": true, "/pdf/sign": true, "/pdf/sign/prepare": true, "/pdf/certificate": true,
+	"/pdf/form": true, "/pdf/edit": true, "/pdf/pages": true, "/pdf/sign": true, "/pdf/sign/prepare": true, "/pdf/certificate": true,
 }
 
 func (p *PDF) localMotor(ctx context.Context, route string, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
@@ -261,6 +275,9 @@ func (p *PDF) localView(ctx context.Context, route string, fields map[string]str
 }
 
 func (p *PDF) localForm(ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
+	if localpdf.IsFormSheet(fields["op"]) {
+		return p.localFormSheet(ctx, fields, parts, docs...)
+	}
 	if len(docs) != 1 {
 		return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", "Send a single PDF.")
 	}
@@ -287,10 +304,50 @@ func (p *PDF) localForm(ctx context.Context, fields map[string]string, parts []P
 	if imported := localpdf.FormImportedFieldsHeader(result); imported != "" {
 		response.Cabecera.Set("X-Sytue-Campos-Importados", imported)
 	}
+	if comments := localpdf.FormCommentsHeader(result); comments != "" {
+		response.Cabecera.Set("X-Sytue-Comentarios", comments)
+	}
 	if result.ContentType == "application/pdf" {
 		if change := localpdf.ArchivalChange(parsed[0], result.Data); change != "" {
 			response.Cabecera.Set("X-Sytue-PDFA", change)
 		}
+	}
+	if err = p.authorizeLocalPDF(ctx); err != nil {
+		clear(result.Data)
+		return PDFRespuesta{}, err
+	}
+	return response, nil
+}
+
+// localFormSheet pasa los datos de varios formularios a una hoja, o los de una hoja a un
+// formulario. Los PDF van sin abrir: uno que no se puede leer no para a los demás.
+func (p *PDF) localFormSheet(ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		return PDFRespuesta{}, err
+	}
+	files := make([]localpdf.FicheroSuelto, 0, len(docs))
+	total := 0
+	for _, d := range docs {
+		files = append(files, localpdf.FicheroSuelto{Nombre: d.Nombre, Datos: d.Datos})
+		total += len(d.Datos)
+	}
+	if total > PDFMaxBytes {
+		return PDFRespuesta{}, ErrPDFGrande
+	}
+	var hoja []byte
+	for _, part := range parts {
+		if part.Campo != "datos" || hoja != nil {
+			return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", "Send a single datos file.")
+		}
+		hoja = part.Datos
+	}
+	result, err := localpdf.ApplyFormSheet(ctx, fields, files, hoja)
+	if err != nil {
+		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(err))
+	}
+	response := localPDFResponse(result.ContentType, result.Data)
+	if informe := localpdf.FormReportHeader(result); informe != "" {
+		response.Cabecera.Set("X-Sytue-Informe", informe)
 	}
 	if err = p.authorizeLocalPDF(ctx); err != nil {
 		clear(result.Data)

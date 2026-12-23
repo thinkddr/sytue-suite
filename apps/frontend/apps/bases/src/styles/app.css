@@ -35,6 +35,27 @@
 .bases-grid tbody tr:nth-child(even) {
   background: color-mix(in srgb, var(--color-bg-subtle) 40%, var(--color-surface));
 }
+/* Una fila coloreada por una opción (`FONDO_DE_FILA`): su tono a media fuerza sobre la
+   superficie, para que las insignias y el texto conserven su contraste. Va antes que el
+   foco y el puntero, que se siguen viendo encima. */
+.bases-grid tbody tr.bases-fila-primary {
+  background: color-mix(in srgb, var(--color-selected) 55%, var(--color-surface));
+}
+.bases-grid tbody tr.bases-fila-success {
+  background: color-mix(in srgb, var(--color-success-bg) 55%, var(--color-surface));
+}
+.bases-grid tbody tr.bases-fila-warning {
+  background: color-mix(in srgb, var(--color-warning-bg) 55%, var(--color-surface));
+}
+.bases-grid tbody tr.bases-fila-accent {
+  background: color-mix(in srgb, var(--color-violet-bg) 55%, var(--color-surface));
+}
+.bases-grid tbody tr.bases-fila-info {
+  background: color-mix(in srgb, var(--color-info-bg) 55%, var(--color-surface));
+}
+.bases-grid tbody tr.bases-fila-danger {
+  background: color-mix(in srgb, var(--color-danger-bg) 55%, var(--color-surface));
+}
 @media (hover: hover) {
   .bases-grid tbody tr:hover {
     background: var(--color-bg-subtle);

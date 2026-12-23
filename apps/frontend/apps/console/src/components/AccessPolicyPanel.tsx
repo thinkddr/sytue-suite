@@ -28,9 +28,26 @@ import {
 } from '@sytue/ui';
 import { formatList, type Locale } from '@sytue/i18n';
 import AccessPolicyWizard from './AccessPolicyWizard.js';
+import SimuladorAcceso from './SimuladorAcceso.js';
 import type { PickUser } from './AccessPolicyWizard.js';
 import { useT, type T } from '../i18n/index.js';
+import { useTGestion } from '../i18n/gestion/index.js';
+import { useTHerramientas, type ClaveHerramientas } from '../i18n/herramientas/index.js';
+import {
+  copiaDeRegla,
+  PASO_DE_PLANTILLA,
+  PLANTILLAS,
+  reglaDePlantilla,
+  type Plantilla,
+} from '../lib/plantillas-acceso.js';
 import type { AccessAction, AccessPolicy, AdminGroup } from '../lib/types.js';
+
+const TEXTO_PLANTILLA: Record<Plantilla, { nombre: ClaveHerramientas; que: ClaveHerramientas }> = {
+  mfa_fuera_oficina: { nombre: 'herr.plantilla.oficina', que: 'herr.plantilla.oficinaQue' },
+  mfa_dispositivo: { nombre: 'herr.plantilla.dispositivo', que: 'herr.plantilla.dispositivoQue' },
+  bloquear_noche: { nombre: 'herr.plantilla.noche', que: 'herr.plantilla.nocheQue' },
+  bloquear_fin_de_semana: { nombre: 'herr.plantilla.finde', que: 'herr.plantilla.findeQue' },
+};
 
 interface AccessPolicyPanelProps {
   /** Idioma negociado en el servidor; llega por props desde el `.astro`. */
@@ -78,7 +95,13 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
   const [items, setItems] = useState<AccessPolicy[]>(
     [...policies].sort((a, b) => a.priority - b.priority),
   );
-  const [wizard, setWizard] = useState<{ open: boolean; policy?: AccessPolicy }>({ open: false });
+  const tg = useTGestion(locale);
+  const th = useTHerramientas(locale);
+  const [wizard, setWizard] = useState<{
+    open: boolean;
+    policy?: AccessPolicy;
+    inicial?: { policy: AccessPolicy; paso: number };
+  }>({ open: false });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDel, setConfirmDel] = useState<AccessPolicy | null>(null);
 
@@ -181,6 +204,7 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
           t={t}
           locale={locale}
           editing={wizard.policy}
+          inicial={wizard.inicial}
           groups={groups}
           users={users}
           nextPriority={(items.length + 1) * 10}
@@ -300,6 +324,23 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
                   <Button
                     variant="ghost"
                     size="sm"
+                    disabled={!live}
+                    aria-label={`${tg('gestion.roles.duplicar')}: ${p.name}`}
+                    onClick={() =>
+                      setWizard({
+                        open: true,
+                        inicial: {
+                          policy: copiaDeRegla(p, tg('gestion.roles.copia', { name: p.name })),
+                          paso: 3,
+                        },
+                      })
+                    }
+                  >
+                    {tg('gestion.roles.duplicar')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     disabled={!live || busyId === p.id}
                     aria-label={t('common.deleteName', { name: p.name })}
                     onClick={() => setConfirmDel(p)}
@@ -313,6 +354,39 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
         )}
         {items.length > 0 ? <p class="sytue-meta leading-relaxed">{t('access.tip')}</p> : null}
       </SettingsSection>
+
+      <SettingsSection title={th('herr.plantilla.titulo')} description={th('herr.plantilla.ayuda')}>
+        <ul class="grid gap-3 md:grid-cols-2">
+          {PLANTILLAS.map((p) => {
+            const nombre = th(TEXTO_PLANTILLA[p].nombre);
+            return (
+              <li
+                key={p}
+                class="border-border flex flex-col items-start gap-2 rounded-md border p-3"
+              >
+                <span class="text-text text-sm font-medium">{nombre}</span>
+                <span class="text-text-muted flex-1 text-sm">{th(TEXTO_PLANTILLA[p].que)}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={!live}
+                  aria-label={`${th('herr.plantilla.usar')}: ${nombre}`}
+                  onClick={() =>
+                    setWizard({
+                      open: true,
+                      inicial: { policy: reglaDePlantilla(p, nombre), paso: PASO_DE_PLANTILLA[p] },
+                    })
+                  }
+                >
+                  {th('herr.plantilla.usar')}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </SettingsSection>
+
+      {live ? <SimuladorAcceso reglas={items} grupos={groups} locale={locale} /> : null}
 
       <ConfirmDialog
         open={Boolean(confirmDel)}

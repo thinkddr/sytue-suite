@@ -27,6 +27,8 @@ export type SlidesCommand =
   | 'media'
   | 'patron'
   | 'organizar' // value: op de organización (ver ORGANIZE_OPS)
+  | 'formatPainter' // se lleva el formato del objeto y lo pinta en el siguiente que se elija; otra vez, lo suelta
+  | 'objeto' // abre o cierra el panel «Formato del objeto»
   | 'conector' // value: ConnectorKind (straight/elbow/curved)
   | 'tamano' // value: JSON de SlideSize (o vacío = 16:9)
   | 'iafill' // value: la respuesta del asistente — la reparte en diapositivas
@@ -35,7 +37,15 @@ export type SlidesCommand =
 
 /** Acciones adicionales de la barra móvil (fuera de `SlidesCommand` para no alterar `comandos.json`). */
 export type SlidesMobileAction =
-  'duplicar' | 'ocultar' | 'eliminar' | 'cajaTexto' | 'notas' | 'tema' | 'fondo' | 'transicion';
+  | 'duplicar'
+  | 'ocultar'
+  | 'eliminar'
+  | 'cajaTexto'
+  | 'notas'
+  | 'tema'
+  | 'fondo'
+  | 'imagenFondo' // value: 'elegir' abre el selector de ficheros; sin él, la quita
+  | 'transicion';
 
 let slidesMobileHandler: ((action: SlidesMobileAction, value?: string) => void) | null = null;
 
@@ -86,9 +96,11 @@ export interface SlidesSelectionSnapshot {
   count: number;
   /** Alguna caja seleccionada pertenece a un grupo (habilita «Desagrupar»). */
   hasGroup: boolean;
+  /** Hay alguna imagen o forma, que son las que se voltean. */
+  canFlip: boolean;
 }
 
-let slidesSelSnapshot: SlidesSelectionSnapshot = { count: 0, hasGroup: false };
+let slidesSelSnapshot: SlidesSelectionSnapshot = { count: 0, hasGroup: false, canFlip: false };
 
 /** Última instantánea publicada por el SlidesCanvas montado. ponytail: variable
  *  de módulo (un único lienzo montado por documento, igual que
@@ -151,6 +163,14 @@ export interface SlidesMobileMeta {
   notesOpen: boolean;
   slideCount: number;
   activeIndex: number;
+  /** «Copiar formato» armado: el botón se pinta pulsado. */
+  painter: boolean;
+  /** El panel «Formato del objeto» está abierto. */
+  objectOpen: boolean;
+  /** Alguna diapositiva lleva su tiempo ensayado. */
+  rehearsed: boolean;
+  /** Lleva imagen de fondo. */
+  backgroundImage: boolean;
 }
 
 const DEFAULT_SLIDES_META: SlidesMobileMeta = {
@@ -161,6 +181,10 @@ const DEFAULT_SLIDES_META: SlidesMobileMeta = {
   notesOpen: false,
   slideCount: 1,
   activeIndex: 0,
+  painter: false,
+  objectOpen: false,
+  rehearsed: false,
+  backgroundImage: false,
 };
 
 let slidesMetaSnapshot: SlidesMobileMeta = DEFAULT_SLIDES_META;

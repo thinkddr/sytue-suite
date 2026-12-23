@@ -121,6 +121,19 @@ type Lector struct {
 	AlGuardarEnDrive   func(Mensaje, AdjuntoVisible)
 	AlOriginal         func(Mensaje)
 	Guardando          map[string]bool
+	// Lo demás de un mensaje (lector_acciones.go, vista_previa.go): enseñar un adjunto,
+	// bajarlos todos, copiar el código que trae y su menú «⋯». Nil, no se ofrece.
+	AlVerAdjunto                                      func(Mensaje, AdjuntoVisible)
+	AlDescargarTodo                                   func(Mensaje, []AdjuntoVisible)
+	AlCopiarCodigo                                    func(codigo string)
+	AlReenviarAdjunto, AlUsarComoNuevo, AlVerOriginal func(Mensaje)
+	// Fijar y «Avisar si no responden» (recordatorios.go), en «Más acciones». Los pone el
+	// Buzón para el hilo abierto: nil, no se ofrecen. Fijada, que ya lo está.
+	AlFijar, AlSeguir func()
+	Fijada            bool
+	// AvisaEl es cuándo se avisará si nadie contesta; cero, no se sigue. AlNoSeguir lo quita.
+	AvisaEl    time.Time
+	AlNoSeguir func()
 	// AlAbrirEnlace abre un enlace del cuerpo (`https://…` o `mailto:…`) al pulsarlo.
 	// Nil, los enlaces se pintan pero no se abren.
 	AlAbrirEnlace func(destino string)

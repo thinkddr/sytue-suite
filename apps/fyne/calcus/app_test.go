@@ -264,7 +264,7 @@ func TestLaCintaDeCalcusEsLaDeLaWeb(t *testing.T) {
 		return out
 	}
 	vis := r.Visibles(editor.Hoja)
-	if got := strings.Join(grupos(vis[0].Cuerpo(ctx)), ","); got != "group.font,group.alignment,group.number,group.styles,group.merge,group.cells" {
+	if got := strings.Join(grupos(vis[0].Cuerpo(ctx)), ","); got != "sheet.clipboard,group.font,group.alignment,group.number,group.styles,group.merge,group.cells" {
 		t.Errorf("los grupos de Inicio son %s", got)
 	}
 	quiero := "group.externalData,group.sortFilter,settings.table,names.group,group.tools,group.cells,slides.box.chart," +
@@ -272,8 +272,8 @@ func TestLaCintaDeCalcusEsLaDeLaWeb(t *testing.T) {
 	if got := strings.Join(grupos(vis[1].Cuerpo(ctx)), ","); got != quiero {
 		t.Errorf("los grupos de Datos son %s", got)
 	}
-	// «Fórmulas»: Σ y el análisis de hipótesis (el asistente solo sale con servicio de IA).
-	if got := strings.Join(grupos(vis[2].Cuerpo(ctx)), ","); got != "group.functions,group.whatIf" {
+	// «Fórmulas»: Σ, la auditoría y el análisis de hipótesis (el asistente solo sale con servicio de IA).
+	if got := strings.Join(grupos(vis[2].Cuerpo(ctx)), ","); got != "group.functions,sheet.audit,group.whatIf" {
 		t.Errorf("los grupos de Fórmulas son %s", got)
 	}
 	// Y los botones mandan: la negrita de la cinta llega a la celda.

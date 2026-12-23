@@ -14,7 +14,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // La pestaña «Colaboración» (`Colaboracion.tsx`, §6.3): comentarios, control de cambios
@@ -75,7 +74,14 @@ func (c *Contexto) grupoRevision() fyne.CanvasObject {
 	}
 	aceptar := c.accion(iconos.EdTic, "review.acceptAll", c.SoloLectura, resolver(true))
 	rechazar := c.accion(iconos.EdCerrar, "review.rejectAll", c.SoloLectura, resolver(false))
-	return NuevoGrupo(c.Traducir("group.review"), rastrear, panel, aceptar, rechazar)
+	controles := []fyne.CanvasObject{rastrear, panel, aceptar, rechazar}
+	if l, ok := c.Lienzo.(LienzoDeDocumento); ok && c.Tipo == Documento {
+		corregir := NuevoBotonEmergente(iconos.EdAutocorreccion, c.Traducir("autocorrect.title"), l.CuerpoAutocorreccion)
+		revisar := NuevoBotonCinta(iconos.EdAccesibilidad, c.Traducir("accessibility.title"), func() { c.AbrirPanel(PanelAccesibilidad) })
+		revisar.Activo = c.Panel == PanelAccesibilidad
+		controles = append(controles, corregir, revisar)
+	}
+	return NuevoGrupo(c.Traducir("group.review"), controles...)
 }
 
 // ConfirmarResolver es `resolverCambios`: pregunta, y con el sí acepta (o rechaza) todos
@@ -358,7 +364,7 @@ func (r *chipRenderer) Refresh() {
 	}
 	if r.b.Inerte {
 		// `disabled:opacity-40` sin opacidad de grupo: aplanado contra la cinta.
-		borde, tinta = al40(borde, v), al40(tinta, v)
+		borde, tinta = ui.AtenuarSobre(borde, 0.4, "surface", v), ui.AtenuarSobre(tinta, 0.4, "surface", v)
 	}
 	r.caja.Pintar(fondo, borde)
 	r.texto.Color = tinta
@@ -391,10 +397,4 @@ func (r *chipRenderer) pintarPlano(v tema.Variante) {
 	arriba.Hide()
 	r.aro.Pintar(v)
 	r.aro.Ver(r.b.Enfocado())
-}
-
-// al40 es un color al 40 % sobre la superficie de la cinta.
-func al40(c color.NRGBA, v tema.Variante) color.NRGBA {
-	c.A = uint8(float32(c.A) * 0.4)
-	return tokens.SobreSRGB(c, tema.Color("surface", v))
 }

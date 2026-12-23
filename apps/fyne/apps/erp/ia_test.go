@@ -6,6 +6,7 @@ package erp
 import (
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"sync"
 	"testing"
@@ -570,5 +571,56 @@ func TestElInformePintaLasCifrasTabularesDelWorkspace(t *testing.T) {
 	}
 	for i, w := range anchos {
 		cerca(t, "cifra/fecha del informe", w, quiero[i])
+	}
+}
+
+// TestLaTablaDelInformeEsLaDeLaSuite: la tabla de una parte del informe es `<Table>`
+// (SytueIA.tsx:118), la plana de la suite: `border-border-subtle bg-surface rounded-lg
+// border`, sin sombra (Table.tsx:75). No es un Card, pero su caja lleva el mismo filete
+// suave, compuesto sobre su `surface`. Puntos, sobre la tabla del arnés a 932 pintada
+// sobre el lienzo: el relleno a 5 del canto izquierdo, en mitad de la cabecera (las
+// celdas empiezan a 12), el canto a media altura y, como en tarjetaEnLienzo, la primera
+// fila ENTERA de debajo en mitad del ancho, que sin sombra es el lienzo tal cual.
+//
+// Medido en Chromium (2026-12-13; el método, en tarjetas_casa_test.go), Table real con
+// tres filas: `border-top-color` rgba(15,29,32,.09) y rgba(229,235,236,.09), y
+// `box-shadow: none`. La cuenta, a mano desde colors.css, con el alfa en un byte
+// (.09 → 23/255):
+//
+//	claro    relleno surface (255,255,255); Chromium (255,255,255)
+//	         borde 255 − 23/255·(240,226,223) = (233,35 234,62 234,89) → (233,235,235);
+//	         Chromium (233,235,235)
+//	         debajo, el `bg` sin sombra (245,247,248); Chromium (245,247,248)
+//	oscuro   relleno surface (29,34,36); Chromium (29,34,36)
+//	         borde (29,34,36) + 23/255·(200,201,200) = (47,04 52,13 54,04) → (47,52,54);
+//	         Chromium (47,51,53)
+//	         debajo, el `bg` sin sombra (22,27,29); Chromium (22,27,29)
+//
+// VISTO EN ROJO (2026-12-13, con `go test -overlay`) con el `border` de antes en la caja:
+// (221,223,224) en claro y (57,62,64) en oscuro. Y en la revisión, con la caja del Card
+// (fondoTarjeta, que lleva la `shadow-xs`) en lugar de la de la tabla: debajo, (239,241,242)
+// en claro. En oscuro esa sombra no se distingue del lienzo, y lo dice
+// TestLasAreasLlevanElBordeYLaSombraDelCard.
+func TestLaTablaDelInformeEsLaDeLaSuite(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, caso := range []struct {
+		tema                   string
+		relleno, borde, debajo [3]uint32
+	}{
+		{"claro", [3]uint32{255, 255, 255}, [3]uint32{233, 235, 235}, [3]uint32{245, 247, 248}},
+		{"oscuro", [3]uint32{29, 34, 36}, [3]uint32{47, 52, 54}, [3]uint32{22, 27, 29}},
+	} {
+		tema.Elegir(caso.tema)
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		x := informeDePrueba(t)
+		const ancho = 932
+		o, alto := x.tabla(v, x.Datos[2], ancho)
+		img := sobreLienzo(v, o, fyne.NewSize(ancho, alto), nil)
+		m := margenLienzo
+		mirarPixeles(t, caso.tema, img, []puntoColor{
+			{"el relleno", m + 5, m + int(CabeceraTablaInforme/2), caso.relleno[0], caso.relleno[1], caso.relleno[2]},
+			{"el borde", m, m + int(alto/2), caso.borde[0], caso.borde[1], caso.borde[2]},
+			{"lo de debajo, sin sombra", m + ancho/2, m + int(math.Ceil(float64(alto))), caso.debajo[0], caso.debajo[1], caso.debajo[2]},
+		})
 	}
 }

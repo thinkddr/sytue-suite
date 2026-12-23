@@ -6,9 +6,11 @@ package cast
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"fyne.io/fyne/v2"
 )
@@ -41,18 +43,7 @@ func segundosDe(h, m, s string) (time.Duration, bool) {
 // marca. Solo cuentan si son al menos dos, el primero en 0:00 y cada uno después del
 // anterior; si no, son horas sueltas en el texto, no un índice.
 func CapitulosDe(desc string) []Capitulo {
-	var out []Capitulo
-	for linea := range strings.SplitSeq(desc, "\n") {
-		m := lineaCapitulo.FindStringSubmatch(linea)
-		if m == nil {
-			continue
-		}
-		inicio, ok := segundosDe(m[1], m[2], m[3])
-		if !ok {
-			continue
-		}
-		out = append(out, Capitulo{Inicio: inicio, Titulo: m[4]})
-	}
+	out := LineasDeCapitulo(desc)
 	if len(out) < 2 || out[0].Inicio != 0 {
 		return nil
 	}
@@ -62,6 +53,137 @@ func CapitulosDe(desc string) []Capitulo {
 		}
 	}
 	return out
+}
+
+// capituloDeLinea es el capítulo de una línea, si empieza por una marca y trae un título.
+func capituloDeLinea(linea string) (Capitulo, bool) {
+	m := lineaCapitulo.FindStringSubmatch(linea)
+	if m == nil {
+		return Capitulo{}, false
+	}
+	inicio, ok := segundosDe(m[1], m[2], m[3])
+	return Capitulo{Inicio: inicio, Titulo: m[4]}, ok
+}
+
+// LineasDeCapitulo son las líneas que empiezan por una marca, en el orden del texto y
+// valgan o no como índice: es lo que enseña el editor, que tiene que poder arreglar uno
+// a medias.
+func LineasDeCapitulo(desc string) []Capitulo {
+	var out []Capitulo
+	for linea := range strings.SplitSeq(desc, "\n") {
+		if c, ok := capituloDeLinea(linea); ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// PonerCapitulo es la descripción con un capítulo en ese momento. Solo toca líneas de
+// capítulo: si ya había uno ahí le cambia el título (con su viñeta y su hora como
+// estuvieran escritas); si no, entra delante del primero posterior, o al final. Los
+// capítulos no cuentan sin uno en 0:00, así que si falta se pone con `principio`.
+func PonerCapitulo(desc string, momento time.Duration, titulo, principio string) string {
+	momento = max(momento, 0).Truncate(time.Second)
+	titulo = strings.Join(strings.Fields(titulo), " ")
+	if titulo == "" {
+		return desc
+	}
+	lineas := strings.Split(desc, "\n")
+	primero, posterior, ultimo, hayCero := -1, -1, -1, false
+	for i, linea := range lineas {
+		c, ok := capituloDeLinea(linea)
+		if !ok {
+			continue
+		}
+		if c.Inicio == momento {
+			linea = strings.TrimRightFunc(linea, unicode.IsSpace)
+			lineas[i] = strings.TrimSuffix(linea, c.Titulo) + titulo
+			return strings.Join(lineas, "\n")
+		}
+		if primero < 0 {
+			primero = i
+		}
+		if posterior < 0 && c.Inicio > momento {
+			posterior = i
+		}
+		hayCero = hayCero || c.Inicio == 0
+		ultimo = i
+	}
+	nueva := Duracion(momento) + " " + titulo
+	conCero := momento > 0 && !hayCero
+	cero := "0:00 " + principio
+	if primero < 0 {
+		// Sin capítulos: un bloque al final, separado de lo que hubiera por una línea en blanco.
+		if conCero {
+			nueva = cero + "\n" + nueva
+		}
+		switch {
+		case desc == "" || dobleSalto.MatchString(desc):
+		case strings.HasSuffix(desc, "\n"):
+			desc += "\n"
+		default:
+			desc += "\n\n"
+		}
+		return desc + nueva
+	}
+	sitio := posterior
+	if sitio < 0 {
+		sitio = ultimo + 1
+	}
+	lineas = slices.Insert(lineas, sitio, nueva)
+	if conCero {
+		lineas = slices.Insert(lineas, primero, cero)
+	}
+	return strings.Join(lineas, "\n")
+}
+
+var dobleSalto = regexp.MustCompile(`\n\s*\n$`)
+
+// QuitarCapitulo es la descripción sin la línea del capítulo de ese momento; lo demás,
+// tal cual.
+func QuitarCapitulo(desc string, momento time.Duration) string {
+	lineas := strings.Split(desc, "\n")
+	i := slices.IndexFunc(lineas, func(l string) bool {
+		c, ok := capituloDeLinea(l)
+		return ok && c.Inicio == momento.Truncate(time.Second)
+	})
+	if i < 0 {
+		return desc
+	}
+	return strings.Join(slices.Delete(lineas, i, i+1), "\n")
+}
+
+// CapituloEn es el índice del capítulo que suena en ese momento; -1 si no hay.
+func CapituloEn(caps []Capitulo, pos time.Duration) int {
+	en := -1
+	for i, c := range caps {
+		if c.Inicio <= pos {
+			en = i
+		}
+	}
+	return en
+}
+
+// MargenCapitulo: pasado esto de un capítulo, «anterior» vuelve a su principio.
+const MargenCapitulo = 3 * time.Second
+
+// CapituloVecino es el momento del capítulo siguiente (+1) o anterior (-1); false si no
+// hay a dónde ir.
+func CapituloVecino(caps []Capitulo, pos time.Duration, sentido int) (time.Duration, bool) {
+	i := CapituloEn(caps, pos)
+	switch {
+	case sentido > 0:
+		if i+1 < len(caps) {
+			return caps[i+1].Inicio, true
+		}
+		return 0, false
+	case i < 0:
+		return 0, false
+	case i == 0 || pos-caps[i].Inicio > MargenCapitulo:
+		return caps[i].Inicio, true
+	default:
+		return caps[i-1].Inicio, true
+	}
 }
 
 // EnlaceEn es el enlace con «?t=» en segundos enteros, o sin él en el segundo 0.

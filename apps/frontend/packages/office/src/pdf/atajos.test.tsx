@@ -90,8 +90,19 @@ async function abrir(): Promise<HTMLElement> {
   return host;
 }
 
-function pulsar(key: string, ctrl = false, destino: EventTarget = document.body): KeyboardEvent {
-  const e = new KeyboardEvent('keydown', { key, ctrlKey: ctrl, cancelable: true, bubbles: true });
+function pulsar(
+  key: string,
+  ctrl = false,
+  destino: EventTarget = document.body,
+  otras: KeyboardEventInit = {},
+): KeyboardEvent {
+  const e = new KeyboardEvent('keydown', {
+    key,
+    ctrlKey: ctrl,
+    cancelable: true,
+    bubbles: true,
+    ...otras,
+  });
   destino.dispatchEvent(e);
   return e;
 }
@@ -136,7 +147,10 @@ test('cada tecla de la hoja la atiende el visor montado, y ninguna más', async 
   );
   for (const c of enganchadas) {
     // `?` abre la hoja, que es una capa: se cierra para que no tape la siguiente.
-    const e = pulsar(c.key, c.ctrl);
+    const e = pulsar(c.key, c.ctrl, document.body, {
+      altKey: c.alt ?? false,
+      shiftKey: c.shift ?? false,
+    });
     // Escape no se cancela a propósito (es también de los diálogos); se ve en su efecto.
     if (c.key !== 'Escape') expect(`${c.key} ${e.defaultPrevented}`).toBe(`${c.key} true`);
     await tick();
@@ -145,9 +159,10 @@ test('cada tecla de la hoja la atiende el visor montado, y ninguna más', async 
   }
   // Lo que no está en la hoja sigue siendo del navegador.
   for (const [key, ctrl] of [
-    ['s', true],
-    ['j', false],
+    ['s', false],
+    ['j', true],
     ['ArrowDown', false],
+    ['ArrowLeft', false],
     [' ', false],
     ['c', true],
   ] as const)
@@ -165,12 +180,16 @@ test('las filas sin combinación son las que hace el navegador: flechas, Espacio
   ]);
 });
 
-test('accionDeTecla: Ctrl vale en un campo, las sueltas no, y con Alt nada', () => {
-  const k = (key: string, o: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }>) => ({
+test('accionDeTecla: Ctrl vale en un campo, las sueltas no, y Alt solo con las flechas', () => {
+  const k = (
+    key: string,
+    o: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }>,
+  ) => ({
     key,
     ctrlKey: false,
     metaKey: false,
     altKey: false,
+    shiftKey: false,
     ...o,
   });
   expect(accionDeTecla(k('F', { ctrlKey: true }), true)).toBe('buscar');
@@ -179,6 +198,19 @@ test('accionDeTecla: Ctrl vale en un campo, las sueltas no, y con Alt nada', () 
   expect(accionDeTecla(k('Home', {}), false)).toBe('primera');
   expect(accionDeTecla(k('?', {}), false)).toBe('ayuda');
   expect(accionDeTecla(k('0', { ctrlKey: true, altKey: true }), false)).toBeNull();
+  expect(accionDeTecla(k('ArrowLeft', { altKey: true }), false)).toBe('atras');
+  expect(accionDeTecla(k('ArrowLeft', { altKey: true }), true)).toBeNull();
+  expect(accionDeTecla(k('ArrowLeft', { altKey: true, ctrlKey: true }), false)).toBeNull();
+  // F3 desde el propio buscador; Ctrl+Z en un campo deshace lo escrito en él.
+  expect(accionDeTecla(k('F3', {}), true)).toBe('hallazgoSiguiente');
+  expect(accionDeTecla(k('F3', { shiftKey: true }), true)).toBe('hallazgoAnterior');
+  expect(accionDeTecla(k('z', { ctrlKey: true }), false)).toBe('deshacer');
+  expect(accionDeTecla(k('z', { ctrlKey: true }), true)).toBeNull();
+  // Al principio y al final de lo que se escribe, no del documento.
+  expect(accionDeTecla(k('End', { ctrlKey: true }), false)).toBe('ultima');
+  expect(accionDeTecla(k('End', { ctrlKey: true }), true)).toBeNull();
+  expect(accionDeTecla(k('Home', { ctrlKey: true }), true)).toBeNull();
+  expect(accionDeTecla(k('Z', { ctrlKey: true, shiftKey: true }), false)).toBeNull();
   // Sin Ctrl, «f» es una letra.
   expect(accionDeTecla(k('f', {}), false)).toBeNull();
 });
@@ -218,6 +250,6 @@ test('la hoja está traducida en los 26 idiomas', () => {
       ...g.atajos.flatMap((a) => [a.descripcion, ...a.teclas]),
     ]);
     for (const x of [tl('pdf.shortcuts.title'), ...textos])
-      expect(x).not.toMatch(/^(pdf|slides)\./);
+      expect(x).not.toMatch(/^(pdf|slides|find|shortcut)\./);
   }
 });

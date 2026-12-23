@@ -24,12 +24,15 @@ import {
   EmptyState,
   Icon,
   MenuItem,
+  ShortcutsModal,
   Spinner,
   cx,
+  esAtajoDeApp,
   useSondeo,
   withBase,
 } from '@sytue/ui';
-import { formatDate, formatTime, type Locale } from '@sytue/i18n';
+import { useAtajosDeApp } from '@sytue/shell';
+import { formatDate, formatTime, translate, type Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { useT, type T } from '../i18n/index.js';
 import { Marco } from '../components/Marco.js';
@@ -40,11 +43,16 @@ import { ChatPanel } from '../components/ChatPanel.js';
 import { Comments } from '../components/Comments.js';
 import { Diapositivas } from '../components/Diapositivas.js';
 import { ShareDialog } from '../components/ShareDialog.js';
+import { BotonDespues, useDespues } from '../components/Despues.js';
+import { Notas } from '../components/Notas.js';
+import { Siguiente } from '../components/Siguiente.js';
 import { DownloadDialog } from '../components/DownloadDialog.js';
 import { Capitulos, ConMarcas } from '../components/ConMarcas.js';
 import { useModeracion, type Moderacion } from '../components/Moderacion.js';
 import { ICONO_VISIBILIDAD } from '../components/VideoCard.js';
 import { reproducir, video as pedirVideo } from '../client/castApi.js';
+import { gruposDeAtajos } from '../lib/atajos.js';
+import { trasAcabar } from '../lib/despues.js';
 import { tipoDeFallo, type TipoDeFallo } from '../lib/fallo.js';
 import { conNombre, nombreDeDescarga } from '../lib/conversiones.js';
 import { ruta, urlDeMedia } from '../lib/rutas.js';
@@ -104,6 +112,31 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
   );
   // El segundo en que se pulsó «Compartir», para «Empezar en…».
   const [segundo, setSegundo] = useState(0);
+  // Llegar desde «Ver después»: suena solo, que es lo que se pidió al ponerlo en la cola.
+  const [deLaCola] = useState(
+    () => typeof location !== 'undefined' && new URL(location.href).searchParams.has('cola'),
+  );
+  const [cine, setCine] = useState(false);
+  const [cola, ponerCola] = useDespues(user?.id ?? null);
+  const [siguiente, setSiguiente] = useState<Video | null>(null);
+  // Al acabar: fuera de la cola, y el que toca. Los que ya no existen o ya no se pueden
+  // ver se saltan sin decir nada; sin red, no se sigue.
+  const alAcabar = async (): Promise<void> => {
+    if (!v || !cola.length) return;
+    let { cola: resto, siguiente: id } = trasAcabar(cola, v.id);
+    ponerCola(resto);
+    while (id) {
+      try {
+        setSiguiente(await pedirVideo(id, true));
+        return;
+      } catch (e) {
+        if (tipoDeFallo(e, navigator.onLine) !== 'sinPermiso') return;
+        ({ cola: resto, siguiente: id } = trasAcabar(resto, id));
+        ponerCola(resto);
+      }
+    }
+  };
+  useAtajosDeApp(gruposDeAtajos(t));
   // Una marca de la descripción, de un capítulo o de un comentario: el vídeo salta allí
   // y suena, y la página sube hasta él si se estaba leyendo más abajo.
   const saltar = (s: number): void => {
@@ -159,6 +192,7 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
   const descarga = urlDeMedia(play?.download_url);
 
   const esMio = user?.id === v.owner.sub;
+  const enCine = cine && !enDirecto;
 
   return (
     <>
@@ -166,18 +200,15 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
         class={cx(
           'mx-auto grid w-full max-w-[1440px] gap-6 px-4 pt-4 pb-[max(1rem,var(--sytue-safe-bottom))] sm:px-6 sm:py-6',
           enDirecto && 'lg:grid-cols-[minmax(0,1fr)_22rem]',
+          enCine && 'lg:max-w-none lg:px-0 lg:pt-0',
         )}
       >
         <div
-          class="mx-auto flex w-full min-w-0 flex-col gap-4"
+          class={cx('mx-auto flex w-full min-w-0 flex-col gap-4', enCine && 'lg:max-w-none!')}
           // Bajo demanda, el reproductor no pasa del alto de la ventana menos lo
           // justo para ver el título debajo: un 16:9 a todo el ancho de 1280 mide
           // 720 y dejaba el título fuera de la pantalla.
-          style={
-            enDirecto
-              ? undefined
-              : { maxWidth: 'min(72rem, calc((100dvh - var(--spacing-topbar) - 11rem) * 16 / 9))' }
-          }
+          style={enDirecto ? undefined : { maxWidth: ANCHO_DEL_VIDEO }}
         >
           {/* El reproductor, o lo que se ve en su lugar. En el teléfono va de borde a
               borde de la hoja y sin esquinas, como en la nativa: a 390 de ancho, los 16
@@ -215,114 +246,160 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
                 titulo={v.title}
                 reanudar={user && !enDirecto ? { persona: user.id, video: v.id } : null}
                 inicio={inicio}
+                autoplay={deLaCola}
+                capitulos={capitulosDe(v.description)}
+                teclasDePagina
+                cine={{ activo: cine, alternar: () => setCine(!cine) }}
+                alAcabar={user ? () => void alAcabar() : undefined}
+                alApagar={() => setSiguiente(null)}
+                encima={
+                  siguiente ? (
+                    <Siguiente
+                      t={t}
+                      locale={locale}
+                      titulo={siguiente.title}
+                      seguir={() => location.assign(ruta(`/watch/${siguiente.id}?cola=1`))}
+                      cancelar={() => setSiguiente(null)}
+                    />
+                  ) : null
+                }
                 alVideo={(el) => {
                   elVideo.current = el;
                 }}
+                // En modo cine, a todo el ancho y sin pasar del alto de la ventana.
+                class={cx(
+                  enCine &&
+                    'lg:aspect-auto! lg:h-[min(56.25vw,calc(100dvh-var(--spacing-topbar)-5rem))] lg:rounded-none!',
+                )}
               />
             )}
           </div>
 
-          {v.kind === 'live' && reproducible ? (
-            <Diapositivas
-              t={t}
-              videoId={v.id}
-              conSesion={conSesion}
-              enDirecto={enDirecto}
-              activo={enLinea}
-              saltar={(ms) => {
-                const el = elVideo.current;
-                if (el) el.currentTime = ms / 1000;
-              }}
-            />
-          ) : null}
-
-          <div class="flex flex-col gap-3">
-            <h1 class="sytue-h3 text-text break-words">{v.title}</h1>
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div class="flex min-w-0 items-center gap-3">
-                <Avatar name={v.owner.name || '?'} size="md" />
-                <div class="min-w-0">
-                  <p class="text-text truncate text-sm font-semibold">
-                    {v.owner.name || t('card.untitledOwner')}
-                  </p>
-                  {/* `overflow-hidden`: recorta el punto con que empieza cada renglón de
-                      `Metadatos`. */}
-                  <p class="text-text-muted overflow-hidden text-xs">
-                    <Metadatos t={t} locale={locale} video={v} />
-                  </p>
-                </div>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  leadingIcon={<Icon name="link" size={16} />}
-                  onClick={() => {
-                    setSegundo(enDirecto ? 0 : (elVideo.current?.currentTime ?? 0));
-                    setCompartir(true);
-                  }}
-                >
-                  {t('watch.share')}
-                </Button>
-                {/* Con sesión, el menú con el original y las conversiones; sin ella no
-                    se convierte (el servicio pide a alguien), así que el original va
-                    directo, con su nombre. */}
-                {descarga && conSesion ? (
-                  <Button
-                    variant="secondary"
-                    aria-haspopup="dialog"
-                    aria-expanded={descargar}
-                    leadingIcon={<Icon name="download" size={16} />}
-                    onClick={() => setDescargar(true)}
-                  >
-                    {t('watch.download')}
-                  </Button>
-                ) : descarga ? (
-                  <Button
-                    variant="secondary"
-                    href={conNombre(descarga, nombreDeDescarga(v.title, ''))}
-                    leadingIcon={<Icon name="download" size={16} />}
-                  >
-                    {t('watch.download')}
-                  </Button>
-                ) : null}
-                {v.can.edit ? (
-                  <Button
-                    variant="secondary"
-                    href={ruta(`/manage/${v.id}`)}
-                    leadingIcon={<Icon name="settings" size={16} />}
-                  >
-                    {t('watch.manage')}
-                  </Button>
-                ) : null}
-                {esMio ? null : (
-                  <Denunciar t={t} video={v} moderacion={moderacion} conSesion={conSesion} />
-                )}
-              </div>
-            </div>
-            {v.description ? (
-              <Descripcion
+          {/* Lo de debajo conserva su ancho en modo cine: un renglón de 2000 px no se lee. */}
+          <div
+            class={cx('flex w-full min-w-0 flex-col gap-4', enCine && 'lg:mx-auto lg:px-6')}
+            style={enCine ? { maxWidth: ANCHO_DEL_VIDEO } : undefined}
+          >
+            {v.kind === 'live' && reproducible ? (
+              <Diapositivas
                 t={t}
-                texto={v.description}
-                saltar={!enDirecto && play && !falloPlay ? saltar : undefined}
-              />
-            ) : null}
-          </div>
-
-          {enDirecto ? null : (
-            <div class="border-border border-t pt-6">
-              <Comments
-                t={t}
-                locale={locale}
                 videoId={v.id}
                 conSesion={conSesion}
-                activos={v.comments_enabled}
-                entrar={entrar}
-                miSub={user?.id ?? null}
-                moderacion={moderacion}
-                saltar={play && !falloPlay ? saltar : undefined}
+                enDirecto={enDirecto}
+                activo={enLinea}
+                saltar={(ms) => {
+                  const el = elVideo.current;
+                  if (el) el.currentTime = ms / 1000;
+                }}
               />
+            ) : null}
+
+            <div class="flex flex-col gap-3">
+              <h1 class="sytue-h3 text-text break-words">{v.title}</h1>
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="flex min-w-0 items-center gap-3">
+                  <Avatar name={v.owner.name || '?'} size="md" />
+                  <div class="min-w-0">
+                    <p class="text-text truncate text-sm font-semibold">
+                      {v.owner.name || t('card.untitledOwner')}
+                    </p>
+                    {/* `overflow-hidden`: recorta el punto con que empieza cada renglón de
+                      `Metadatos`. */}
+                    <p class="text-text-muted overflow-hidden text-xs">
+                      <Metadatos t={t} locale={locale} video={v} />
+                    </p>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    leadingIcon={<Icon name="link" size={16} />}
+                    onClick={() => {
+                      setSegundo(enDirecto ? 0 : (elVideo.current?.currentTime ?? 0));
+                      setCompartir(true);
+                    }}
+                  >
+                    {t('watch.share')}
+                  </Button>
+                  {/* Con sesión, el menú con el original y las conversiones; sin ella no
+                    se convierte (el servicio pide a alguien), así que el original va
+                    directo, con su nombre. */}
+                  {descarga && conSesion ? (
+                    <Button
+                      variant="secondary"
+                      aria-haspopup="dialog"
+                      aria-expanded={descargar}
+                      leadingIcon={<Icon name="download" size={16} />}
+                      onClick={() => setDescargar(true)}
+                    >
+                      {t('watch.download')}
+                    </Button>
+                  ) : descarga ? (
+                    <Button
+                      variant="secondary"
+                      href={conNombre(descarga, nombreDeDescarga(v.title, ''))}
+                      leadingIcon={<Icon name="download" size={16} />}
+                    >
+                      {t('watch.download')}
+                    </Button>
+                  ) : null}
+                  {v.can.edit ? (
+                    <Button
+                      variant="secondary"
+                      href={ruta(`/manage/${v.id}`)}
+                      leadingIcon={<Icon name="settings" size={16} />}
+                    >
+                      {t('watch.manage')}
+                    </Button>
+                  ) : null}
+                  {user && v.status === 'ready' ? (
+                    <BotonDespues t={t} persona={user.id} video={v} />
+                  ) : null}
+                  {esMio ? null : (
+                    <Denunciar t={t} video={v} moderacion={moderacion} conSesion={conSesion} />
+                  )}
+                </div>
+              </div>
+              {v.description ? (
+                <Descripcion
+                  t={t}
+                  texto={v.description}
+                  saltar={!enDirecto && play && !falloPlay ? saltar : undefined}
+                />
+              ) : null}
             </div>
-          )}
+
+            {user && v.status === 'ready' ? (
+              <div class="border-border border-t pt-6">
+                <Notas
+                  t={t}
+                  locale={locale}
+                  persona={user.id}
+                  video={v.id}
+                  titulo={v.title}
+                  segundo={() => elVideo.current?.currentTime ?? 0}
+                  saltar={saltar}
+                />
+              </div>
+            ) : null}
+
+            {enDirecto ? null : (
+              <div class="border-border border-t pt-6">
+                <Comments
+                  t={t}
+                  locale={locale}
+                  videoId={v.id}
+                  conSesion={conSesion}
+                  activos={v.comments_enabled}
+                  entrar={entrar}
+                  miSub={user?.id ?? null}
+                  moderacion={moderacion}
+                  saltar={play && !falloPlay ? saltar : undefined}
+                  segundo={play && !falloPlay ? () => elVideo.current?.currentTime ?? 0 : undefined}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         {enDirecto ? (
@@ -361,7 +438,36 @@ function Pagina({ locale, user, wsBase, inicial, fallo }: Props): JSX.Element {
         />
       ) : null}
       {moderacion.dialogos}
+      {user ? null : <HojaPublica t={t} locale={locale} />}
     </>
+  );
+}
+
+/** El ancho del reproductor: el que deja el título a la vista debajo. */
+const ANCHO_DEL_VIDEO = 'min(72rem, calc((100dvh - var(--spacing-topbar) - 11rem) * 16 / 9))';
+
+/**
+ * «?» para quien mira sin haber entrado: la hoja de la suite es de la Shell, que aquí no
+ * hay. Solo las teclas de esta página; ⌘K y lo demás de la suite no existen sin sesión.
+ */
+function HojaPublica({ t, locale }: { t: T; locale: Locale }): JSX.Element {
+  const [abierta, setAbierta] = useState(false);
+  useEffect(() => {
+    const oir = (e: KeyboardEvent): void => {
+      if (e.key !== '?' || e.defaultPrevented || !esAtajoDeApp(e)) return;
+      e.preventDefault();
+      setAbierta(true);
+    };
+    window.addEventListener('keydown', oir);
+    return () => window.removeEventListener('keydown', oir);
+  }, []);
+  return (
+    <ShortcutsModal
+      open={abierta}
+      title={translate(locale, 'shell.shortcuts.title')}
+      groups={gruposDeAtajos(t)}
+      onClose={() => setAbierta(false)}
+    />
   );
 }
 

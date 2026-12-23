@@ -223,16 +223,21 @@ func (q *VistaEquipos) contenidoLista(v tema.Variante, ancho *float32) fyne.Canv
 		f.LadoGlifo, f.CajaGlifo = LadoGlifoEquipo, CajaGlifoEquipo
 		f.Meta = q.t(clavePuedes[u.Role])
 		// `sytue-meta mt-0.5 block`: lo que se puede hacer pasa de línea en un móvil en
-		// vez de cortarse. La fila va dentro del borde de la lista (`dentroDeCaja`).
+		// vez de cortarse. La fila va dentro del borde de la lista (`ui.DentroDeCaja`).
 		f.MetaParte, f.AnchoDe = true, func() float32 { return *ancho - 2*tema.Borde }
-		f.RellenoY, f.Filete = RellenoYFilaUnidad, FileteArriba
-		if i == 0 {
+		// `divide-y` es el `border-bottom` de cada fila menos la última, y va sobre el
+		// `hover:bg-bg-subtle` de ESA fila: con el filete arriba de la siguiente, el de
+		// debajo de la fila bajo el puntero salía sobre `surface` y el de encima, sobre el
+		// velo (TestLaListaDeUnidadesDejaVerLaTarjeta).
+		f.RellenoY, f.Filete = RellenoYFilaUnidad, FileteAbajo
+		if i == len(q.Unidades)-1 {
 			f.Filete = SinFilete
 		}
 		if u.ArchivedAt != nil {
 			f.Insignias = append(f.Insignias, q.insigniaArchivada())
 		}
 		f.Insignias = append(f.Insignias, q.insigniaRol(u.Role))
+		f.InsigniasDebajo = q.Ventana > 0 && q.Ventana < ui.CorteSM
 		abrir := func(fyne.CanvasObject) {
 			if q.AlAbrirUnidad != nil {
 				q.AlAbrirUnidad(unidad)
@@ -242,8 +247,13 @@ func (q *VistaEquipos) contenidoLista(v tema.Variante, ancho *float32) fyne.Canv
 		f.Botones = []BotonFila{{Texto: q.t("team.open"), Rotulo: q.t("team.openTitle", i18n.Vars{"name": u.Name}), AlPulsar: abrir}}
 		filas = append(filas, f)
 	}
-	borde := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-	return dentroDeCaja(borde, tema.Borde, container.New(ui.Columna{}, filas...))
+	// La lista es `divide-border/60 border-border divide-y rounded-md border`, sin fondo:
+	// se ve el `surface` de la tarjeta de la sección (SettingsSection es un Card), con el
+	// borde compuesto encima, y sobre él el filete de entre filas (`border/60` sobre lo
+	// que haya detrás). Era `surface-raised`: en oscuro, #24292b dentro de una tarjeta
+	// #1d2224.
+	borde := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
+	return ui.DentroDeCaja(borde, ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.Columna{}, filas...))
 }
 
 // FilasEsqueletoEquipos son las seis filas de carga de la lista.
@@ -435,7 +445,7 @@ func (q *VistaEquipos) cuerpoDetalle(v tema.Variante) fyne.CanvasObject {
 		mas := ui.NuevoBoton(q.t("team.loadMore"), q.AlCargarMas).Con(ui.Secundario, ui.TallaSM)
 		mas.Cargando = q.CargandoMas
 		contenido = container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(4)}}, lista,
-			container.New(&altoFijo{alto: mas.MinSize().Height + tema.Espacio(4)}, container.NewCenter(mas)))
+			container.New(ui.AltoFijo(mas.MinSize().Height+tema.Espacio(4)), container.NewCenter(mas)))
 	}
 	if q.desplazableDetalle == nil {
 		q.desplazableDetalle = container.NewVScroll(contenido)

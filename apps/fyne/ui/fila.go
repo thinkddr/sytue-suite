@@ -14,7 +14,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
-	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // Las filas de la suite son DOS componentes distintos de la web y aquí son dos tipos
@@ -626,22 +625,13 @@ func (f *FilaDrive) Lineas() int {
 	return n
 }
 
-// fileteFilaDrive es el pelo de entre dos filas: el `border-border/60` de la web, que es
-// el token CRUDO —un rgba de tinta— con su alfa al 60 % y compuesto sobre lo que la fila
-// tiene detrás, la hoja. `tema.Color` da los bordes ya aplanados sobre `surface`, y eso
-// solo acierta donde la hoja es `surface`: lo era hasta el ADR 0092. Con tres niveles la
-// hoja es el lienzo, y el pelo salía cinco o seis niveles más claro que en la web.
-//
-// Con `Aplanar` y no con `ConAlfa` + `SobreSRGB`: el 60 % de un 14 % es un 8,4 %, y
-// cuantizado dos veces a byte se va a un 8,6 %, que ya es un nivel.
+// fileteFilaDrive es el pelo de entre dos filas: el `border-border/60` de la web
+// compuesto sobre lo que la fila tiene detrás, la hoja. `tema.Color` da los bordes ya
+// aplanados sobre `surface`, y eso solo acierta donde la hoja es `surface`: lo era hasta
+// el ADR 0092. Con tres niveles la hoja es el lienzo, y el pelo salía cinco o seis
+// niveles más claro que en la web.
 func fileteFilaDrive(v tema.Variante) color.NRGBA {
-	crudo := tokens.Crudo("border", v)
-	hoja := tema.Color(FondoHoja(), v)
-	if hoja.A != 0xff {
-		return tokens.SobreConAlfa(tokens.ConAlfa(crudo, 0.6), hoja)
-	}
-	tinta := color.NRGBA{R: crudo.R, G: crudo.G, B: crudo.B, A: 0xff}
-	return tokens.Aplanar(tinta, float64(crudo.A)/255*0.6, hoja)
+	return BordeConOpacidad("border", 0.6, tema.Color(FondoHoja(), v), v)
 }
 
 // CreateRenderer compone la fila.

@@ -6,22 +6,13 @@
  *
  * Cada mensaje del hilo (raíz y respuestas) se maneja igual que en el canal: barra
  * flotante con reacciones rápidas y el mismo menú «…» (`AccionesDeMensaje`), chips de
- * reacción, edición inline y borrado con confirmación de los propios, y «Reintentar»
+ * reacción, edición inline y borrado —con su plazo para deshacer— de los propios, y «Reintentar»
  * en una respuesta que no se pudo enviar.
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BlockedFold } from './Moderation.js';
-import {
-  Avatar,
-  Skeleton,
-  Icon,
-  cx,
-  IconButton,
-  Checkbox,
-  Toolbar,
-  ConfirmDialog,
-} from '@sytue/ui';
+import { Avatar, Skeleton, Icon, cx, IconButton, Checkbox, Toolbar } from '@sytue/ui';
 import { formatTime, type Locale } from '@sytue/i18n';
 import type { ChatMessage, ChannelMember, Attachment } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
@@ -33,7 +24,9 @@ import { ThreadsGlyph } from './glyphs.js';
 import { MessageMenu } from './MessageMenu.js';
 import {
   AvisoDeEnvioFallido,
+  BorradoEnEspera,
   CajaDeEdicion,
+  CuerpoPlegable,
   FilaDeReacciones,
   ReaccionesRapidas,
   entradasDelMenu,
@@ -51,8 +44,14 @@ export interface AccionesDelHilo {
   onReact?: (messageId: string, emoji: string) => void;
   /** Guarda la edición del cuerpo de un mensaje propio. */
   onEdit?: (messageId: string, body: string) => void;
-  /** Borra un mensaje propio (tras confirmarlo en el panel). */
+  /** Pide borrar un mensaje propio: espera unos segundos en `borrandose` antes de salir. */
   onDelete?: (messageId: string) => void;
+  /** Ids a la espera de borrarse; en su sitio se ofrece `onUndoDelete`. */
+  borrandose?: ReadonlySet<string>;
+  onUndoDelete?: (messageId: string) => void;
+  /** Ids con un recordatorio puesto en este dispositivo. */
+  recordados?: ReadonlySet<string>;
+  onRemind?: (message: ChatMessage, recordado: boolean) => void;
   /** Reintenta el envío de una respuesta fallida. */
   onResend?: (message: ChatMessage) => void;
   pinnedIds?: Set<string>;
@@ -117,7 +116,6 @@ function MessageRow({
   menu,
   tocado,
   onTocar,
-  onPedirBorrado,
   locale,
   t,
 }: {
@@ -134,12 +132,12 @@ function MessageRow({
   tocado: boolean;
   /** Alterna la barra por toque (en táctil no hay hover). */
   onTocar: () => void;
-  onPedirBorrado: (messageId: string) => void;
   locale: Locale;
   t: T;
 }): JSX.Element {
   const mentionNames = (m.mentions ?? []).map((s) => memberNames?.[s] ?? s);
   const [mostrado, setMostrado] = useState(false);
+  const [desplegado, setDesplegado] = useState(false);
   const [editando, setEditando] = useState(false);
   const [borrador, setBorrador] = useState('');
   const filaRef = useRef<HTMLDivElement>(null);
@@ -171,7 +169,8 @@ function MessageRow({
     );
   }
   const { onReact, onEdit, onDelete, onResend } = acciones;
-  const vivo = !m.pending && !m.failed;
+  const seBorra = acciones.borrandose?.has(m.id) ?? false;
+  const vivo = !m.pending && !m.failed && !seBorra;
 
   // Al cerrar la edición el textarea se desmonta: el foco vuelve al «…» de la fila
   // (de donde se abrió) en vez de caer al <body> (design.md §2.6).
@@ -196,7 +195,8 @@ function MessageRow({
           setEditando(true);
         }
       : undefined,
-    onDelete: onDelete ? (msg) => onPedirBorrado(msg.id) : undefined,
+    onDelete: onDelete ? (msg) => onDelete(msg.id) : undefined,
+    recordado: acciones.recordados?.has(m.id) ?? false,
   });
 
   return (
@@ -241,7 +241,9 @@ function MessageRow({
           </span>
           <span class="sytue-meta shrink-0">{timeLabel(locale, m.createdAt)}</span>
         </div>
-        {editando ? (
+        {seBorra ? (
+          <BorradoEnEspera onDeshacer={() => acciones.onUndoDelete?.(m.id)} t={t} />
+        ) : editando ? (
           <CajaDeEdicion
             valor={borrador}
             onInput={setBorrador}
@@ -255,20 +257,33 @@ function MessageRow({
         ) : (
           <>
             {m.body ? (
-              <p
-                class={cx(
-                  'text-base break-words whitespace-pre-wrap',
-                  m.pending ? 'text-text-muted' : 'text-text',
+              <CuerpoPlegable
+                cuerpo={m.body}
+                desplegado={desplegado}
+                onAlternar={() => setDesplegado((v) => !v)}
+                pinta={(texto) => (
+                  <p
+                    class={cx(
+                      'text-base break-words whitespace-pre-wrap',
+                      m.pending ? 'text-text-muted' : 'text-text',
+                    )}
+                  >
+                    <MessageBody
+                      t={t}
+                      body={texto}
+                      authorName={m.author.name}
+                      mentionNames={mentionNames}
+                    />
+                    {m.editedAt ? (
+                      <span class="sytue-meta ml-1" title={t('message.editedTitle')}>
+                        {t('message.edited')}
+                      </span>
+                    ) : null}
+                    {m.pending ? <span class="sytue-meta ml-1">{t('message.sending')}</span> : null}
+                  </p>
                 )}
-              >
-                <MessageBody body={m.body} authorName={m.author.name} mentionNames={mentionNames} />
-                {m.editedAt ? (
-                  <span class="sytue-meta ml-1" title={t('message.editedTitle')}>
-                    {t('message.edited')}
-                  </span>
-                ) : null}
-                {m.pending ? <span class="sytue-meta ml-1">{t('message.sending')}</span> : null}
-              </p>
+                t={t}
+              />
             ) : null}
             <Attachments
               attachments={m.attachments}
@@ -333,10 +348,8 @@ export function ThreadPanel({
 }: Props): JSX.Element {
   const endRef = useRef<HTMLDivElement>(null);
   const copiar = useCopiarConAviso(t);
-  // Fila con la barra desplegada por toque (null = ninguna) y mensaje cuyo borrado
-  // se está confirmando: uno a la vez en todo el panel, como en el canal.
+  // Fila con la barra desplegada por toque (null = ninguna): una en todo el panel.
   const [tocado, setTocado] = useState<string | null>(null);
-  const [borrando, setBorrando] = useState<string | null>(null);
   const menu: ContextoDelMenu = {
     t,
     copiar,
@@ -345,6 +358,7 @@ export function ThreadPanel({
     onForward: acciones.onForward,
     onReport: acciones.onReport,
     onToggleBlock: acciones.onToggleBlock,
+    onRemind: acciones.onRemind,
   };
   const fila = (m: ChatMessage): JSX.Element => (
     <MessageRow
@@ -358,7 +372,6 @@ export function ThreadPanel({
       menu={menu}
       tocado={tocado === m.id}
       onTocar={() => setTocado((prev) => (prev === m.id ? null : m.id))}
-      onPedirBorrado={setBorrando}
       locale={locale}
       t={t}
     />
@@ -499,20 +512,6 @@ export function ThreadPanel({
           </span>
         </label>
       ) : null}
-      {/* Borrar se confirma con el diálogo de la casa, como en el canal. */}
-      <ConfirmDialog
-        open={borrando !== null}
-        onClose={() => setBorrando(null)}
-        onConfirm={() => {
-          if (borrando) acciones.onDelete?.(borrando);
-          setBorrando(null);
-        }}
-        title={t('action.delete')}
-        confirmLabel={t('action.delete')}
-        tone="danger"
-      >
-        <p class="text-text text-sm leading-relaxed">{t('message.confirmDelete')}</p>
-      </ConfirmDialog>
     </aside>
   );
 }

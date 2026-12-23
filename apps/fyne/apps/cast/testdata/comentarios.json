@@ -1,0 +1,95 @@
+{
+  "_": "Ordenar y buscar comentarios: ordenarHilos() en apps/frontend/apps/cast/src/lib/comentarios.ts y OrdenarHilos() en apps/fyne/apps/cast/orden_comentarios.go. `da` son las raíces, en orden.",
+  "comentarios": [
+    {
+      "id": "a",
+      "body": "Buen sonido en el 3:15",
+      "autor": "Ana García",
+      "en": "2026-01-01T10:00:00Z"
+    },
+    {
+      "id": "b",
+      "body": "¿Y la presentación?",
+      "autor": "Luis",
+      "en": "2026-01-02T10:00:00Z"
+    },
+    {
+      "id": "c",
+      "body": "0:40 se corta, y luego en 9:00",
+      "autor": "Marta",
+      "en": "2026-01-03T10:00:00Z"
+    },
+    {
+      "id": "r",
+      "body": "Está en Drive",
+      "autor": "Ana García",
+      "en": "2026-01-04T10:00:00Z",
+      "a": "b"
+    },
+    {
+      "id": "d",
+      "body": "Gracias",
+      "autor": "Luis",
+      "en": "2026-01-05T10:00:00Z"
+    }
+  ],
+  "casos": [
+    {
+      "orden": "antiguos",
+      "q": "",
+      "da": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ]
+    },
+    {
+      "orden": "recientes",
+      "q": "",
+      "da": [
+        "d",
+        "c",
+        "b",
+        "a"
+      ]
+    },
+    {
+      "orden": "minuto",
+      "q": "",
+      "da": [
+        "c",
+        "a",
+        "b",
+        "d"
+      ]
+    },
+    {
+      "orden": "antiguos",
+      "q": "PRESENTACION",
+      "da": [
+        "b"
+      ]
+    },
+    {
+      "orden": "antiguos",
+      "q": "garcia",
+      "da": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "orden": "recientes",
+      "q": " drive ",
+      "da": [
+        "b"
+      ]
+    },
+    {
+      "orden": "minuto",
+      "q": "nada de esto",
+      "da": []
+    }
+  ]
+}

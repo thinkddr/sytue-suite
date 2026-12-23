@@ -29,6 +29,8 @@ const account = {
 };
 const pedidas: string[] = [];
 const conexiones: unknown[] = [];
+// Las colecciones de la cuenta: vacías salvo en la prueba que abre el editor.
+let colecciones: unknown[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input));
   pedidas.push(url.pathname);
@@ -37,6 +39,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     // Sin URL que seguir: la prueba mira qué se pidió, no navega.
     return new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
   }
+  if (url.pathname.endsWith('/calendar/collections'))
+    return new Response(JSON.stringify({ items: colecciones }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
   const body = url.pathname.endsWith('/external-mail/accounts')
     ? {
         items: [account],
@@ -59,6 +66,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   pedidas.length = 0;
   conexiones.length = 0;
+  colecciones = [];
   sessionStorage.clear();
 });
 
@@ -134,4 +142,42 @@ test('al volver de un inicio cancelado se sigue con el proveedor que se eligió'
       services: ['calendar'],
     },
   ]);
+});
+
+// Las casillas de lo que se conecta llevan el NOMBRE del servicio. Usaban
+// `app.<servicio>.description`, que es la descripción del producto en el Hub: al darle
+// a Calendar la suya («Events, reminders and invitations») la casilla la habría dicho.
+test('las casillas del asistente nombran el servicio, no lo describen', async () => {
+  sessionStorage.setItem(
+    'sytue.external-mail.consent',
+    JSON.stringify({ instance_id: 'draft-ms', provider: 'microsoft', services: ['calendar'] }),
+  );
+  await volverCon('connect-linked=1&instance=draft-ms&oauth_error=denied');
+  const casillas = [...document.querySelectorAll('input[type="checkbox"]')].map((c) =>
+    c.closest('label')?.textContent?.trim(),
+  );
+  expect(casillas).toContain(en['dataflow.item.events']);
+  expect(casillas).not.toContain(en['app.calendar.description']);
+});
+
+// En la hoja del teléfono «Volver a la lista» quedaba 12 px más adentro que el resto: es
+// un botón fantasma y su `px-3` empujaba el texto. `-ml-3` se come ese relleno, como el
+// `-ml-2` de las notas compartidas, y el texto va a ras del contenido.
+test('«Volver a la lista» va a ras del contenido', async () => {
+  colecciones = [{ id: 'c1', name: 'Work', read_only: false }];
+  await volverCon('connect-linked=1&instance=acc-1&oauth_error=exists');
+  const nuevo = [...document.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === 'New',
+  );
+  expect(nuevo).toBeDefined();
+  await act(async () => nuevo?.click());
+  for (let i = 0; i < 3; i++)
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  const volver = [...document.querySelectorAll('button')].find(
+    (b) => b.textContent?.trim() === en['ui.backToList'],
+  );
+  expect(volver).toBeDefined();
+  expect((volver?.getAttribute('class') ?? '').split(/\s+/)).toContain('-ml-3');
 });

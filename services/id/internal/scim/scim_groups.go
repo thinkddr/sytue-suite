@@ -431,7 +431,7 @@ func (h *Handler) validateMembers(ctx context.Context, orgID string, members []s
 		if !scimUUIDRe.MatchString(v) {
 			return nil, v
 		}
-		if _, err := h.store.GetMembership(ctx, orgID, v); err != nil {
+		if _, err := h.store.MembresiaAunSuspendida(ctx, orgID, v); err != nil {
 			return nil, v
 		}
 		ids = append(ids, v)

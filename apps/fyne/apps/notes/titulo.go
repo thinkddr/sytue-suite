@@ -65,7 +65,7 @@ func NuevoCampoEnLinea(texto, marca string, py float32, fondo string, tope int) 
 			c.confirmar()
 		}
 	})
-	c.ed.PlaceHolder = marca
+	c.ed.PonerMarca(marca)
 	c.ed.PonerTexto(texto)
 	if tope > 0 {
 		c.ed.AlCambiar(func(s string) {

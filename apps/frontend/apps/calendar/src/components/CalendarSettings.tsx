@@ -13,35 +13,63 @@
  * Fyne pinta la misma página (apps/fyne/calendario/ajustes.go) con las mismas claves.
  */
 import type { JSX } from 'preact';
+import { useMemo } from 'preact/hooks';
 import { Button, Icon, Select, SettingsSection, SettingsShell, Switch } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
-import { DURACIONES, RECORDATORIOS, type AjustesCalendario } from '../lib/preferencias.js';
+import type { Locale } from '@sytue/i18n';
+import type { Calendar } from '../client/calendarApi.js';
+import {
+  DIAS_VISTA,
+  DURACIONES,
+  FORMATOS_HORA,
+  PRIMEROS_DIAS,
+  RECORDATORIOS,
+  type AjustesCalendario,
+  type FormatoHora,
+  type PrimerDia,
+} from '../lib/preferencias.js';
+import { hourLabel, weekdayLongLabels } from './dates.js';
 import { reminderLabel } from './EventModal.js';
+import { etiquetaDuracion } from './repeticion.js';
+import { browserZone, listTimeZones, zoneLabel } from '@sytue/api-clients/zonas';
+
+export { etiquetaDuracion };
 
 interface Props {
   t: T;
+  locale: Locale;
   ajustes: AjustesCalendario;
+  /** Los calendarios donde puede nacer un evento: los propios y los compartidos con permiso. */
+  calendars: readonly Calendar[];
   onChange: (ajustes: AjustesCalendario) => void;
   onClose: () => void;
 }
 
-/** «1 hora», «30 min»: la duración en la unidad en la que se dice. */
-export function etiquetaDuracion(t: T, minutos: number): string {
-  return minutos % 60 === 0
-    ? t('settings.durationHours', { count: minutos / 60 })
-    : t('settings.durationMinutes', { count: minutos });
-}
-
-/** «09:00»: la hora en punto en el formato de 24 h del eje de la rejilla. */
-function etiquetaHora(h: number): string {
-  return `${String(h).padStart(2, '0')}:00`;
-}
+const FORMATO: Record<
+  FormatoHora,
+  'settings.timeFormatAuto' | 'settings.timeFormat24' | 'settings.timeFormat12'
+> = {
+  auto: 'settings.timeFormatAuto',
+  '24': 'settings.timeFormat24',
+  '12': 'settings.timeFormat12',
+};
 
 const HORAS = Array.from({ length: 25 }, (_, h) => h);
 
-export function CalendarSettings({ t, ajustes, onChange, onClose }: Props): JSX.Element {
+export function CalendarSettings({
+  t,
+  locale,
+  ajustes,
+  calendars,
+  onChange,
+  onClose,
+}: Props): JSX.Element {
   const poner = (cambio: Partial<AjustesCalendario>): void => onChange({ ...ajustes, ...cambio });
   const valor = (e: Event): string => (e.currentTarget as HTMLSelectElement).value;
+  // El eje, la agenda y esta página dicen la hora igual: la que se elige aquí abajo.
+  const etiquetaHora = (h: number): string => hourLabel(locale, h);
+  const dias = weekdayLongLabels(locale);
+  const zonas = useMemo(() => listTimeZones().filter((z) => z !== browserZone()), []);
 
   return (
     <SettingsShell
@@ -96,6 +124,24 @@ export function CalendarSettings({ t, ajustes, onChange, onClose }: Props): JSX.
               ))}
             </Select>
           </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-text text-sm font-semibold">{t('settings.defaultCalendar')}</span>
+            <Select
+              data-ajuste="calendario"
+              // El elegido puede haberse borrado: entonces manda el de la cuenta.
+              value={calendars.some((c) => c.id === ajustes.calendario) ? ajustes.calendario : ''}
+              onChange={(e: Event) => poner({ calendario: valor(e) })}
+            >
+              <option value="">{t('settings.defaultCalendarAuto')}</option>
+              {calendars.map((c) =>
+                c.id ? (
+                  <option key={c.id} value={c.id}>
+                    {c.displayName}
+                  </option>
+                ) : null,
+              )}
+            </Select>
+          </label>
         </div>
       </SettingsSection>
 
@@ -134,6 +180,65 @@ export function CalendarSettings({ t, ajustes, onChange, onClose }: Props): JSX.
       </SettingsSection>
 
       <SettingsSection title={t('settings.viewTitle')} description={t('settings.viewDescription')}>
+        <div class="mb-4 grid gap-4 sm:grid-cols-2">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-text text-sm font-semibold">{t('settings.timeFormat')}</span>
+            <Select
+              data-ajuste="formatoHora"
+              value={ajustes.formatoHora}
+              onChange={(e: Event) => poner({ formatoHora: valor(e) as FormatoHora })}
+            >
+              {FORMATOS_HORA.map((f) => (
+                <option key={f} value={f}>
+                  {t(FORMATO[f])}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-text text-sm font-semibold">{t('settings.firstDay')}</span>
+            <Select
+              data-ajuste="primerDia"
+              value={String(ajustes.primerDia)}
+              onChange={(e: Event) => poner({ primerDia: Number(valor(e)) as PrimerDia })}
+            >
+              {PRIMEROS_DIAS.map((d) => (
+                <option key={d} value={String(d)}>
+                  {dias[(d + 6) % 7]}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-text text-sm font-semibold">{t('settings.extraZone')}</span>
+            <Select
+              data-ajuste="zonaExtra"
+              value={ajustes.zonaExtra}
+              onChange={(e: Event) => poner({ zonaExtra: valor(e) })}
+            >
+              <option value="">{t('settings.extraZoneNone')}</option>
+              {zonas.map((z) => (
+                <option key={z} value={z}>
+                  {zoneLabel(z)}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-text text-sm font-semibold">{t('settings.daysView')}</span>
+            <Select
+              data-ajuste="diasVista"
+              value={String(ajustes.diasVista)}
+              onChange={(e: Event) => poner({ diasVista: Number(valor(e)) })}
+            >
+              {DIAS_VISTA.map((n) => (
+                <option key={n} value={String(n)}>
+                  {t('findTime.windowDays', { count: n })}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </div>
         <div class="flex flex-col gap-3">
           <Switch
             data-ajuste="finesDeSemana"

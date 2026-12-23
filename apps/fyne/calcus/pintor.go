@@ -4,7 +4,6 @@
 package calcus
 
 import (
-	"fmt"
 	"image/color"
 	"math"
 	"slices"
@@ -77,8 +76,12 @@ type celdaPintada struct {
 	arriba, izq *canvas.Rectangle   // los bordes de arriba e izquierda del estilo
 	trazos      []*canvas.Rectangle // los segmentos de los bordes discontinuos, de puntos o dobles
 	icono       *canvas.Image       // el icono de un juego del formato condicional
-	mini        *rasterSVG          // el minigráfico, si la celda es su anfitriona
-	texto       *canvas.Text
+	mini        *rasterSVG          // el minigráfico, si la celda es su anfitriona, o su casilla
+	// senal es la señal de una regla de media o de fecha, tras el icono, y giro, el texto
+	// girado, que va en `caja`: los dos se crean la primera vez que hacen falta.
+	senal *rasterSVG
+	giro  *textoGirado
+	texto *canvas.Text
 	// otra es la segunda línea de un texto ajustado que, centrado en alto, enseña la
 	// mitad de dos líneas; las dos van dentro de `caja`, que recorta a la celda.
 	otra *canvas.Text
@@ -104,6 +107,9 @@ func (cp *celdaPintada) objetos() []fyne.CanvasObject {
 	o = append(o, cp.fondo, cp.barra, cp.marca, cp.der, cp.abajo, cp.arriba, cp.izq)
 	for _, t := range cp.trazos {
 		o = append(o, t)
+	}
+	if cp.senal != nil {
+		o = append(o, cp.senal.raster)
 	}
 	return append(o, cp.icono, cp.mini.raster, cp.caja)
 }
@@ -170,32 +176,52 @@ const (
 
 // cabeceraPintada es una cabecera de fila o de columna (o la esquina): `headCls`, con
 // su fondo, sus dos líneas y su rótulo.
+//
+// Las líneas van SOBRE el fondo de la propia cabecera, que es `bg-subtle` (o la mezcla
+// de la selección) y no `surface`: en la web son el `rgba` de tinta de `border` o de
+// `border-strong` pintado encima del fondo del elemento. `tema.Color` las da aplanadas
+// sobre `surface`, y sobre `bg-subtle` eso las dejaba dieciséis niveles más claras en
+// claro y once más oscuras en oscuro.
 type cabeceraPintada struct {
 	fondo, der, abajo *canvas.Rectangle
 	rotulo            *canvas.Text
 	// marca es la raya doble de `.sytue-grid-head-tras-ocultas`: hay filas o columnas
 	// ocultas a mano justo antes de esta cabecera.
 	marca [2]*canvas.Rectangle
+	// arista es la sombra `inset` de 2 px de `.sytue-grid-head-hl`, en el lado de la
+	// rejilla. Va aparte de la línea de ese lado: la sombra se pinta dentro del borde, así
+	// que la línea sigue en el último píxel y la arista en los dos de antes.
+	arista *canvas.Rectangle
 }
 
 func nuevaCabecera(v tema.Variante) *cabeceraPintada {
 	cb := &cabeceraPintada{
-		fondo: canvas.NewRectangle(tema.Color("bg-subtle", v)), der: canvas.NewRectangle(tema.Color("border", v)),
-		abajo: canvas.NewRectangle(tema.Color("border", v)), rotulo: ui.Texto("", EscalonCabecera, ui.Normal, tema.Color("text-muted", v)),
-		marca: [2]*canvas.Rectangle{canvas.NewRectangle(tema.Color("border-strong", v)), canvas.NewRectangle(tema.Color("border-strong", v))},
+		fondo: canvas.NewRectangle(tema.Color("bg-subtle", v)), der: canvas.NewRectangle(ui.BordeSobre("border", "bg-subtle", v)),
+		abajo: canvas.NewRectangle(ui.BordeSobre("border", "bg-subtle", v)), rotulo: ui.Texto("", EscalonCabecera, ui.Normal, tema.Color("text-muted", v)),
+		marca: [2]*canvas.Rectangle{
+			canvas.NewRectangle(ui.BordeSobre("border-strong", "bg-subtle", v)),
+			canvas.NewRectangle(ui.BordeSobre("border-strong", "bg-subtle", v)),
+		},
 	}
+	cb.arista = canvas.NewRectangle(tema.Color("primary-500", v))
 	cb.marca[0].Hide()
 	cb.marca[1].Hide()
+	cb.arista.Hide()
 	return cb
 }
 
 func (cb *cabeceraPintada) objetos() []fyne.CanvasObject {
-	return []fyne.CanvasObject{cb.fondo, cb.der, cb.abajo, cb.rotulo, cb.marca[0], cb.marca[1]}
+	return []fyne.CanvasObject{cb.fondo, cb.der, cb.abajo, cb.arista, cb.rotulo, cb.marca[0], cb.marca[1]}
 }
 
 // marcarOcultas pinta (o quita) la raya doble del borde de entrada: `border-style: double`
-// de 3 px, que son dos líneas de 1 px con 1 px en medio, a 2 px antes del borde.
+// de 3 px, que son dos líneas de 1 px con 1 px en medio, a 2 px antes del borde. Va
+// después de `cabecera`, que deja puesto el fondo sobre el que se compone: las dos
+// líneas caen en cabeceras, la de −2 en la de antes, que lleva el mismo fondo salvo en
+// el filo de la selección.
 func (cb *cabeceraPintada) marcarOcultas(si, vertical bool, v tema.Variante, x, y, largo, z float32) {
+	fondo, _ := color.NRGBAModel.Convert(cb.fondo.FillColor).(color.NRGBA) // NRGBAModel siempre da un NRGBA
+	fuerte := lineaSobre("border-strong", fondo, v)
 	for i, m := range cb.marca {
 		if !si {
 			m.Hide()
@@ -203,11 +229,19 @@ func (cb *cabeceraPintada) marcarOcultas(si, vertical bool, v tema.Variante, x, 
 		}
 		d := (float32(2*i) - 2) * z // −2 y 0
 		if vertical {
-			caja(m, tema.Color("border-strong", v), x+d, y, tema.Borde*z, largo)
+			caja(m, fuerte, x+d, y, tema.Borde*z, largo)
 		} else {
-			caja(m, tema.Color("border-strong", v), x, y+d, largo, tema.Borde*z)
+			caja(m, fuerte, x, y+d, largo, tema.Borde*z)
 		}
 	}
+}
+
+// lineaSobre es la línea `nombre` —`border`, `border-strong`— compuesta sobre `fondo`,
+// que es como la pinta el navegador encima del fondo de su elemento. Es `ui.BordeSobre`
+// cuando el fondo no es un token: la cabecera dentro de la selección es una mezcla.
+// `fondo` es opaco: `bg-subtle` lo es en los tres temas y la mezcla sale de `Aplanar`.
+func lineaSobre(nombre string, fondo color.NRGBA, v tema.Variante) color.NRGBA {
+	return tokens.SobreSRGB(tokens.Crudo(nombre, v), fondo)
 }
 
 func (cb *cabeceraPintada) esconder() {
@@ -239,6 +273,7 @@ type rejillaRenderer struct {
 	previa            []*canvas.Rectangle // el contorno del destino del autorrelleno
 	marcosTabla       []*canvas.Rectangle // el contorno de cada tabla y el filo bajo su cabecera
 	flotantes         []fyne.CanvasObject // los gráficos y las segmentaciones (`z-10`)
+	rastreo           *rasterSVG          // las flechas de precedentes o dependientes (pintor_hoja.go)
 	canal             canalPintado        // el canalón del esquema: ver esquema_pintor.go
 	objetos           []fyne.CanvasObject
 	ultimo            fyne.Size
@@ -297,7 +332,7 @@ func (rr *rejillaRenderer) recomponer() {
 	for _, m := range rr.marcosTabla {
 		o = append(o, m)
 	}
-	o = append(o, rr.asaBorde, rr.asa, rr.tiradores[0], rr.tiradores[1])
+	o = append(o, rr.asaBorde, rr.asa)
 	o = append(o, rr.botonVal.objetos()...)
 	for _, b := range rr.botonesFiltro {
 		o = append(o, b.objetos()...)
@@ -307,6 +342,9 @@ func (rr *rejillaRenderer) recomponer() {
 		for _, b := range m.bordes {
 			o = append(o, b)
 		}
+	}
+	if rr.rastreo != nil {
+		o = append(o, rr.rastreo.raster)
 	}
 	o = append(o, rr.canal.cuerpo()...)
 	o = append(o, rr.flotantes...)
@@ -318,6 +356,10 @@ func (rr *rejillaRenderer) recomponer() {
 	}
 	o = append(o, rr.esquina.objetos()...)
 	o = append(o, rr.canal.encima()...)
+	// Los tiradores, ENCIMA de las cabeceras y la esquina (`z-40` en SheetCanvas.tsx):
+	// el de A1 tiene el centro en la esquina de las cabeceras, y debajo de ellas solo
+	// asomaba una cuña de 4 px.
+	o = append(o, rr.tiradores[0], rr.tiradores[1])
 	for _, m := range rr.marcoFoco {
 		o = append(o, m)
 	}
@@ -354,6 +396,9 @@ type vista struct {
 	// hoja: corren el origen de las celdas sin cambiar su tamaño, como en la web.
 	cols   eje
 	cx, cy float32
+	// cabW y cabH son lo que ocupan los números de fila y las letras de columna: 0 si la
+	// hoja no enseña los encabezados.
+	cabW, cabH float32
 	// fus son las combinadas que se miran al pintar: todas las de la hoja, o en Layout
 	// solo las que tocan la ventana (`fusionesEnVentana`).
 	fus []Fusion
@@ -415,8 +460,8 @@ func (m mapaFilas) oculta(f int) bool {
 // propia de la hoja o la de serie, por el zoom.
 func (v vista) ancho(c int) float32 { return v.cols.medida(c) * v.z }
 func (v vista) alto(f int) float32  { return v.filas.medida(f) * v.z }
-func (v vista) ox() float32         { return (AnchoCabecera + v.cx) * v.z }
-func (v vista) oy() float32         { return (AltoCelda + v.cy) * v.z }
+func (v vista) ox() float32         { return (v.cabW + v.cx) * v.z }
+func (v vista) oy() float32         { return (v.cabH + v.cy) * v.z }
 
 // caja es lo que mide en pantalla la celda (c, f): la combinada entera si es su ancla, y
 // `cubierta` si la tapa una combinada, que entonces no se pinta.
@@ -503,6 +548,7 @@ func (rr *rejillaRenderer) Layout(t fyne.Size) {
 	rr.pintarResalteComentario(vw)
 	rr.pintarSeleccion(v, vw, t)
 	rr.pintarMarcosFx(vw)
+	rr.pintarRastreo(v, vw, t)
 	rr.pintarAsa(v, vw)
 	rr.pintarTiradores(v)
 	rr.pintarBotonValores(v)
@@ -593,13 +639,19 @@ func (rr *rejillaRenderer) pintarBotonesFiltro(v tema.Variante) {
 
 // pintarDesplegable es la receta de los dos «▾»: fondo, `border-l` y la flecha. `activo`
 // es la columna que filtra o el puntero encima: `bg-selected text-text`.
+//
+// El `border-l` va sobre el fondo del botón, no sobre `surface`: sobre `bg-subtle`, la
+// línea compuesta. Encendido, el fondo es `selected`, translúcido, y ya está pintado
+// debajo de la línea sobre la celda; ahí va el `rgba` crudo del token, que el pintor
+// compone encima igual que el navegador pinta el borde sobre el fondo del elemento.
 func (rr *rejillaRenderer) pintarDesplegable(b *cabeceraPintada, pos fyne.Position, tam fyne.Size, activo bool, v tema.Variante) {
-	fondo, tinta := tema.Color("bg-subtle", v), tema.Color("text-muted", v)
+	fondo, tinta, linea := tema.Color("bg-subtle", v), tema.Color("text-muted", v), ui.BordeSobre("border", "bg-subtle", v)
 	if activo {
-		fondo, tinta = tema.Color("selected", v), tema.Color("text", v) // translúcido, sobre la celda
+		// translúcidos, sobre la celda
+		fondo, tinta, linea = tema.Color("selected", v), tema.Color("text", v), tokens.Crudo("border", v)
 	}
 	caja(b.fondo, fondo, pos.X, pos.Y, tam.Width, tam.Height)
-	caja(b.der, tema.Color("border", v), pos.X, pos.Y, tema.Borde*rr.r.z(), tam.Height) // `border-l`
+	caja(b.der, linea, pos.X, pos.Y, tema.Borde*rr.r.z(), tam.Height) // `border-l`
 	b.abajo.Hide()
 	esc := tema.Escalon{Tam: tema.Texto2XS.Tam * rr.r.z(), Linea: tema.Texto2XS.Tam * rr.r.z()}
 	b.rotulo.Text, b.rotulo.TextSize, b.rotulo.FontSource = "▾", esc.Tam, tema.Regular
@@ -794,7 +846,11 @@ func (rr *rejillaRenderer) pintarCeldas(v tema.Variante, vw vista, cols, fils []
 	r := rr.r
 	c1, f1, c2, f2 := r.Rango()
 	primario := tema.Color("primary-500", v)
-	fuerte := tema.Color("border-strong", v)
+	// `fuerte` es la tinta fuerte del papel (`--editor-grid-edge`): la del filo de lo
+	// inmovilizado y la de los bordes de estilo que no traen color (`BORDER_INK` en
+	// format.ts), que con el `border-strong` del tema salían casi blancos en oscuro. Va con
+	// su alfa, como la cuadrícula: sobre una celda rellena se mezcla con el relleno.
+	fuerte := papelCrudo("border-strong")
 	i := 0
 	// Primero todas las filas que se desplazan con sus columnas que se desplazan; luego
 	// esas mismas filas con sus columnas inmovilizadas (`sticky z-10`, encima); y al
@@ -846,13 +902,16 @@ func (rr *rejillaRenderer) pintarCelda(cp *celdaPintada, c, f int, vw vista, enR
 	}
 	caja(cp.fondo, fondo, x, y, w, h)
 	pintarBarra(cp.barra, d, x, y, w-tema.Borde*z, h-tema.Borde*z)
+	if !enRango && r.enCruz(c, f) {
+		cp.velarBarra(primario)
+	}
 
 	anchoDer, anchoAbajo, bt, bl := rr.pintarBordesCelda(cp, c, f, vw, e.Bordes, x, y, w, h, fuerte)
 	pintarMarcaComentario(cp.marca, rr.marcas[Celda{C: c, F: f}] > 0, x, y, w, anchoDer, z)
 
-	icono := ""
+	icono, senal := "", ""
 	if d != nil {
-		icono = d.icono
+		icono, senal = d.icono, d.marca
 	}
 	var papel string
 	if enTabla {
@@ -871,23 +930,28 @@ func (rr *rejillaRenderer) pintarCelda(cp *celdaPintada, c, f int, vw vista, enR
 		// celda ya traiga su tinta —la del usuario, la del condicional— o esté en «Buscar».
 		e.Subraya = true
 		if r.L.Estilo(c, f).Tinta == "" && (d == nil || d.tinta == "") && !r.resaltes[Celda{C: c, F: f}] {
-			e.Tinta = fmt.Sprintf("#%02x%02x%02x", primario.R, primario.G, primario.B)
+			e.Tinta = hexColor(primario)
 		}
+	}
+	if marcada, ok := r.L.casillaPintada(c, f, r.personal.Formulas); ok {
+		cp.pintarCasilla(marcada, e.Tinta, x+bl, y+bt, w-anchoDer-bl, h-anchoAbajo-bt, z)
+		return
 	}
 	if m, ok := rr.minis[Celda{C: c, F: f}]; ok {
 		cp.caja.Hide() // el texto va dentro de su recorte
 		cp.texto.Hide()
 		cp.icono.Hide()
+		cp.esconderSenal()
 		rr.pintarMinigrafico(cp.mini, m, x+bl, y+bt, w-anchoDer-bl, z)
 		return
 	}
 	cp.mini.raster.Hide()
-	rr.pintarTexto(cp, c, f, e, icono, papel, x+bl, y+bt, w-anchoDer-bl, h-anchoAbajo-bt, z)
+	rr.pintarTexto(cp, c, f, e, icono, senal, papel, x+bl, y+bt, w-anchoDer-bl, h-anchoAbajo-bt, z)
 }
 
-// pintarBordesCelda coloca las líneas de la cuadrícula (`border-strong` en el filo de lo
-// inmovilizado) o los bordes del estilo (`borderSideCss`), por segmentos en `dashed`,
-// `dotted` y `double`.
+// pintarBordesCelda coloca las líneas de la cuadrícula (`fuerte` en el filo de lo
+// inmovilizado) o los bordes del estilo (`borderSideCss`, `fuerte` si no traen color), por
+// segmentos en `dashed`, `dotted` y `double`.
 func (rr *rejillaRenderer) pintarBordesCelda(cp *celdaPintada, c, f int, vw vista, bo Bordes, x, y, w, h float32, fuerte color.NRGBA) (anchoDer, anchoAbajo, bt, bl float32) {
 	b := tema.Borde * vw.z
 	lado := func(trazo, hex string) (color.NRGBA, float32) {
@@ -921,7 +985,11 @@ func (rr *rejillaRenderer) pintarBordesCelda(cp *celdaPintada, c, f int, vw vist
 			n++
 		}
 	}
-	der, anchoDer := LineaRejillaAlfa, b
+	linea := LineaRejillaAlfa
+	if !rr.r.L.ConCuadricula() {
+		linea = color.NRGBA{} // el hueco se queda: ocultar la cuadrícula no mueve el texto
+	}
+	der, anchoDer := linea, b
 	trazoDer := ""
 	if bo.R {
 		der, anchoDer = lado(bo.RS, bo.RC)
@@ -929,7 +997,7 @@ func (rr *rejillaRenderer) pintarBordesCelda(cp *celdaPintada, c, f int, vw vist
 	} else if c == vw.fc-1 {
 		der = fuerte
 	}
-	abajo, anchoAbajo := LineaRejillaAlfa, b
+	abajo, anchoAbajo := linea, b
 	trazoAbajo := ""
 	if bo.B {
 		abajo, anchoAbajo = lado(bo.BS, bo.BC)
@@ -1028,28 +1096,102 @@ func pintarBarra(rc *canvas.Rectangle, d *decoracion, x, y, w, h float32) {
 // pintarTexto coloca el texto de la celda dentro de su caja de contenido: la de la celda
 // menos sus bordes. `anchoRelleno` y `altoRelleno` son esa caja con el `px-1` todavía
 // dentro.
-func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, icono, papel string, x, y, anchoRelleno, altoRelleno, z float32) {
+func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, icono, senal, papel string, x, y, anchoRelleno, altoRelleno, z float32) {
 	r := rr.r
 	t := cp.texto
 	texto, tintaMascara := r.L.Pintura(c, f)
+	cruda, aLaVista := r.formulaALaVista(c, f, papel)
+	if aLaVista { // «Mostrar fórmulas»: tal cual, sin máscara ni iconos
+		texto, tintaMascara, icono, senal = cruda, "", "", ""
+	}
 	cp.otra.Hide()
-	if texto == "" && icono == "" {
+	if cp.giro != nil {
+		cp.giro.raster.Hide()
+	}
+	if texto == "" && icono == "" && senal == "" {
 		cp.caja.Hide()
 		t.Hide() // también el texto: quien lo mire suelto no debe ver el de antes
 		cp.icono.Hide()
+		cp.esconderSenal()
 		return
 	}
-	negrita, cursiva, _ := r.L.Formato(c, f)
-	alinear := r.L.AlinearPintado(c, f)
+	esc := escalonCelda(e, z)
+	alinear := rr.vestirTexto(cp, c, f, e, papel, esc)
+	if aLaVista {
+		alinear = ""
+	}
+	// La tinta: la de la máscara (`[Rojo]`, un `<span>` dentro), si no la del estilo, y
+	// si no la del CONTENIDO —no la del tema: la celda es papel blanco en los dos—.
+	tinta := Tinta
+	for _, hex := range []string{e.Tinta, tintaMascara} {
+		if col, ok := tokens.ParseColor(hex); ok {
+			tinta = col
+		}
+	}
+	t.Color, cp.otra.Color = tinta, tinta
+
+	margen := MargenCelda * z
+	contenido := anchoRelleno - 2*margen
+	// El icono y la señal van en línea delante del texto (`withIcon`), con su hueco a la
+	// derecha.
+	delante, hueco := float32(0), (LadoIconoCond+HuecoIconoCond)*z
+	for _, x := range []string{icono, senal} {
+		if x != "" {
+			delante += hueco
+		}
+	}
+	if e.Reducir && !e.Ajustar {
+		if tam := reducirLetra(esc.Tam, medirCon(t, texto), anchoRelleno+tema.Borde*z-AireAjuste*z); tam < t.TextSize {
+			t.TextSize = tam
+		}
+	}
+	// El texto va ENTERO dentro de la caja de relleno, que lo recorta (`overflow-hidden`
+	// recorta ahí, no en la de contenido): lo que desborda se corta a mitad de glifo.
+	cp.caja.Move(fyne.NewPos(x, y))
+	cp.caja.Resize(fyne.NewSize(anchoRelleno, altoRelleno))
+	cp.caja.Show()
+	if e.Giro != 0 {
+		q := contenidoGirado{
+			texto: texto, esc: tema.Escalon{Tam: t.TextSize, Linea: esc.Linea}, estilo: t.TextStyle, tinta: tinta,
+			grados: e.Giro, z: z,
+		}
+		cp.pintarGirado(q, icono, senal, delante, anchoRelleno, altoRelleno)
+		return
+	}
+	// La sangría corre el lado al que se alinea el texto, como el `padding` de la web.
+	sangria := float32(e.Sangria) * pasoSangria * z
+	if contenido -= sangria; alinear != "right" {
+		margen += sangria
+	}
+	lineas := []string{texto}
+	if e.Ajustar {
+		lineas = partirLineas(cp.texto, texto, contenido-delante)
+	}
+	lx, ly := cp.colocarLineas(lineas, esc, e.Vertical, alinear, margen, contenido, delante, altoRelleno)
+	px, py := x+lx, y+ly
+	if t.TextSize < esc.Tam {
+		// La letra reducida descansa en la línea base que tendría entera.
+		entera, baseEntera := fyne.CurrentApp().Driver().RenderedTextSize("x", esc.Tam, t.TextStyle, t.FontSource)
+		menor, baseMenor := fyne.CurrentApp().Driver().RenderedTextSize("x", t.TextSize, t.TextStyle, t.FontSource)
+		t.Move(t.Position().AddXY(0, (menor.Height-entera.Height)/2+baseEntera-baseMenor))
+	}
+	rr.pintarIconos(cp, icono, senal, px, py, esc.Linea, tinta, z)
+}
+
+// vestirTexto pone la letra de la celda —cara, cuerpo y trazos— y devuelve a qué lado se
+// alinea.
+func (rr *rejillaRenderer) vestirTexto(cp *celdaPintada, c, f int, e Estilo, papel string, esc tema.Escalon) (alinear string) {
+	l, t := rr.r.L, cp.texto
+	negrita, cursiva, _ := l.Formato(c, f)
+	alinear = l.AlinearPintado(c, f)
 	if papel == papelTotal {
 		// `tableTotalHtml` pinta `<b>total</b>` sin el envoltorio de la celda: sin su
 		// alineación, solo con la de «General».
 		negrita, cursiva, alinear = true, false, ""
-		if _, numero := r.L.Valor(c, f).(float64); numero {
+		if _, numero := l.Valor(c, f).(float64); numero {
 			alinear = "right"
 		}
 	}
-	esc := escalonCelda(e, z)
 	t.TextSize = esc.Tam
 	t.FontSource, t.TextStyle = caraCelda(e.Fuente, negrita, cursiva)
 	// La cabecera y los totales de una tabla van a 600 (`fontWeight: '600'`), salvo que
@@ -1059,48 +1201,45 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	}
 	t.TextStyle.Underline, t.TextStyle.Strikethrough = e.Subraya, e.Tacha
 	cp.otra.TextSize, cp.otra.FontSource, cp.otra.TextStyle = t.TextSize, t.FontSource, t.TextStyle
-	// La tinta: la de la máscara (`[Rojo]`, un `<span>` dentro), si no la del estilo, y
-	// si no la del CONTENIDO —no la del tema: la celda es papel blanco en los dos—.
-	t.Color = Tinta
-	if tinta, ok := tokens.ParseColor(e.Tinta); ok {
-		t.Color = tinta
-	}
-	if tinta, ok := tokens.ParseColor(tintaMascara); ok {
-		t.Color = tinta
-	}
-	cp.otra.Color = t.Color
+	return alinear
+}
 
-	margen := MargenCelda * z
-	contenido := anchoRelleno - 2*margen
-	// El icono va en línea delante del texto (`withIcon`), con su hueco a la derecha.
-	delante := float32(0)
-	if icono != "" {
-		delante = (LadoIconoCond + HuecoIconoCond) * z
-	}
-	// El texto va ENTERO dentro de la caja de relleno, que lo recorta (`overflow-hidden`
-	// recorta ahí, no en la de contenido): lo que desborda se corta a mitad de glifo.
-	cp.caja.Move(fyne.NewPos(x, y))
-	cp.caja.Resize(fyne.NewSize(anchoRelleno, altoRelleno))
-	cp.caja.Show()
-	lineas := []string{texto}
-	if e.Ajustar {
-		lineas = partirLineas(cp.texto, texto, contenido-delante)
-	}
-	lx, ly := cp.colocarLineas(lineas, esc, e.Vertical, alinear, margen, contenido, delante, altoRelleno)
-	px, py := x+lx, y+ly
-	if icono == "" {
+// pintarIconos coloca, en línea delante del texto, el icono y la señal de un formato
+// condicional; (px, py) es donde empieza la línea.
+func (rr *rejillaRenderer) pintarIconos(cp *celdaPintada, icono, senal string, px, py, linea float32, tinta color.NRGBA, z float32) {
+	if icono == "" && senal == "" {
 		cp.icono.Hide()
+		cp.esconderSenal()
 		return
 	}
+	t := cp.texto
 	// `vertical-align: -1px`: el pie del icono, un píxel por debajo de la línea base.
 	// La línea base sale de la fuente, centrada en la caja de línea como el texto
 	// (`ColocarTexto`), y así vale también para una celda sin texto, solo con icono.
 	medida, base := fyne.CurrentApp().Driver().RenderedTextSize("x", t.TextSize, t.TextStyle, t.FontSource)
 	lado := LadoIconoCond * z
-	cp.icono.Resource = recursoIcono(icono)
-	cp.icono.Move(fyne.NewPos(px, py+(esc.Linea-medida.Height)/2+base+z-lado))
-	cp.icono.Resize(fyne.NewSize(lado, lado))
-	cp.icono.Show()
+	py += (linea-medida.Height)/2 + base + z - lado
+	if icono == "" {
+		cp.icono.Hide()
+	} else {
+		cp.icono.Resource = recursoIcono(icono)
+		cp.icono.Move(fyne.NewPos(px, py))
+		cp.icono.Resize(fyne.NewSize(lado, lado))
+		cp.icono.Show()
+		px += (LadoIconoCond + HuecoIconoCond) * z
+	}
+	if senal == "" {
+		cp.esconderSenal()
+		return
+	}
+	if cp.senal == nil {
+		cp.senal = nuevoRasterSVG()
+		rr.recomponer()
+	}
+	cp.senal.poner(svgSenal(senal, hexColor(tinta)))
+	cp.senal.raster.Move(fyne.NewPos(px, py))
+	cp.senal.raster.Resize(fyne.NewSize(lado, lado))
+	cp.senal.raster.Show()
 }
 
 // colocarLineas pone las líneas del texto en la caja que las recorta (`texto` y, si se
@@ -1187,6 +1326,12 @@ func partirLineas(t *canvas.Text, texto string, ancho float32) []string {
 // pintarCabeceras coloca las bandas, con el tinte opaco y la arista azul de superficie-hoja.css.
 func (rr *rejillaRenderer) pintarCabeceras(v tema.Variante, vw vista, cols, fils []int) {
 	r := rr.r
+	if vw.cabH == 0 { // una hoja sin encabezados
+		for _, cb := range slices.Concat(rr.cabCols, rr.cabFilas, []*cabeceraPintada{rr.esquina}) {
+			cb.esconder()
+		}
+		return
+	}
 	c1, f1, c2, f2 := r.Rango()
 	ocultFilas, ocultCols := r.L.TramosOcultos()
 	// Con esquema, las cabeceras van tras su canalón: la de columnas debajo del de
@@ -1197,7 +1342,9 @@ func (rr *rejillaRenderer) pintarCabeceras(v tema.Variante, vw vista, cols, fils
 		rr.cabecera(rr.cabCols[i], v, c >= c1 && c <= c2, c == vw.fc-1, false, formula.NumToCol(c),
 			vw.x(c), vw.cy*vw.z, vw.ancho(c), altoCab, vw.z)
 		if c >= c1 && c <= c2 {
-			caja(rr.cabCols[i].abajo, tema.Color("primary-500", v), vw.x(c), vw.cy*vw.z+altoCab-2*vw.z, vw.ancho(c), 2*vw.z)
+			// `inset 0 -2px 0`: encima del `border-b`, que sigue en el último píxel. La sombra
+			// va por dentro de los bordes, así que tampoco pisa el `border-r`.
+			caja(rr.cabCols[i].arista, tema.Color("primary-500", v), vw.x(c), vw.cy*vw.z+altoCab-(2+tema.Borde)*vw.z, vw.ancho(c)-tema.Borde*vw.z, 2*vw.z)
 		}
 		rr.cabCols[i].marcarOcultas(c > 0 && analisis.TramoOculto(ocultCols, c-1), true, v, vw.x(c), vw.cy*vw.z, altoCab, vw.z)
 	}
@@ -1205,7 +1352,9 @@ func (rr *rejillaRenderer) pintarCabeceras(v tema.Variante, vw vista, cols, fils
 		rr.cabecera(rr.cabFilas[i], v, f >= f1 && f <= f2, false, f == vw.ff-1, strconv.Itoa(f+1),
 			vw.cx*vw.z, vw.y(f), AnchoCabecera*vw.z, vw.alto(f), vw.z)
 		if f >= f1 && f <= f2 {
-			caja(rr.cabFilas[i].der, tema.Color("primary-500", v), vw.cx*vw.z+AnchoCabecera*vw.z-2*vw.z, vw.y(f), 2*vw.z, vw.alto(f))
+			// `inset -2px 0 0`: a la izquierda del `border-r`, que sigue en el último píxel; y
+			// por encima del `border-b`, que tampoco pisa.
+			caja(rr.cabFilas[i].arista, tema.Color("primary-500", v), vw.cx*vw.z+(AnchoCabecera-2-tema.Borde)*vw.z, vw.y(f), 2*vw.z, vw.alto(f)-tema.Borde*vw.z)
 		}
 		rr.cabFilas[i].marcarOcultas(f > 0 && analisis.TramoOculto(ocultFilas, f-1), false, v, vw.cx*vw.z, vw.y(f), AnchoCabecera*vw.z, vw.z)
 	}
@@ -1237,16 +1386,17 @@ func (rr *rejillaRenderer) cabecera(cb *cabeceraPintada, v tema.Variante, dentro
 		fondo, peso, tinta, cara = tokens.Aplanar(tema.Color("primary-500", v), fuerza, fondo), ui.Medio.Documento(), tema.Color("text", v), tema.DocMedia
 	}
 	b := tema.Borde * z
-	der, abajo := tema.Color("border", v), tema.Color("border", v)
+	der, abajo := lineaSobre("border", fondo, v), lineaSobre("border", fondo, v)
 	if filoDer {
-		der = tema.Color("border-strong", v)
+		der = lineaSobre("border-strong", fondo, v)
 	}
 	if filoAbajo {
-		abajo = tema.Color("border-strong", v)
+		abajo = lineaSobre("border-strong", fondo, v)
 	}
 	caja(cb.fondo, fondo, x, y, w, h)
 	caja(cb.der, der, x+w-b, y, b, h)
 	caja(cb.abajo, abajo, x, y+h-b, w, b)
+	cb.arista.Hide() // la pone `pintarCabeceras` si va en la selección
 	if texto == "" {
 		cb.rotulo.Hide()
 		return
@@ -1433,6 +1583,8 @@ func (rr *rejillaRenderer) fondoCelda(c, f int, e Estilo, d *decoracion, enRango
 	}
 	if enRango {
 		fondo = tokens.Aplanar(primario, MezclaRango, fondo)
+	} else if r.enCruz(c, f) {
+		fondo = tokens.Aplanar(primario, veloCruz, fondo)
 	}
 	// «Buscar»: amarillo en las celdas que casan y melocotón en la actual, que es la
 	// seleccionada. Gana a todo, como en la web.

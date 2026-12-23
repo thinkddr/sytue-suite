@@ -6,6 +6,10 @@
  * proteger, censurar y firmar.
  *
  *   POST /api/pdf-aplicar  { path, op, …, destino: 'guardar' | 'copia' }
+ *   POST /api/pdf-aplicar  { path, pasos: [{ op, … }, …], numeros, firmados }
+ *
+ * Con `pasos` el documento pasa por todos (`encadenar`) bajándose y subiéndose una sola
+ * vez, y lo que sale es una copia.
  *
  * DÓNDE VA EL RESULTADO, que es la decisión importante:
  *
@@ -22,6 +26,9 @@
  *
  * CSRF: POST con content-type application/json + cookie same-origin.
  */
+import { ErrorPDF } from '../../pdf/api';
+import { encadenar, type Hecho, type Numeros, type Paso } from '../../pdf/encadenar';
+import { comentariosTraidos } from '../../pdf/intercambio';
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { DriveClient, HttpError, bearer, cuerpoDeError } from '@sytue/api-clients';
@@ -43,8 +50,16 @@ const OPERACIONES: Record<string, { ruta: string; motor?: string; siempreCopia?:
   // documento, y una copia por réplica haría ilegible la conversación.
   responder: { ruta: '/pdf/annotate', motor: 'responder' },
   marcar: { ruta: '/pdf/annotate', motor: 'marcar' },
+  enlaces: { ruta: '/pdf/annotate', motor: 'enlaces' },
+  'cambiar-comentario': { ruta: '/pdf/annotate', motor: 'cambiar' },
+  'borrar-trazos': { ruta: '/pdf/annotate', motor: 'goma' },
   'crear-campos': { ruta: '/pdf/form', motor: 'crear', siempreCopia: true },
+  'cambiar-campos': { ruta: '/pdf/form', motor: 'cambiar' },
+  'ordenar-campos': { ruta: '/pdf/form', motor: 'ordenar' },
+  'duplicar-campos': { ruta: '/pdf/form', motor: 'duplicar' },
   'importar-datos': { ruta: '/pdf/form', motor: 'importar-datos', siempreCopia: true },
+  // Traer comentarios es como anotar: el mismo documento con más notas.
+  'importar-comentarios': { ruta: '/pdf/form', motor: 'importar-comentarios' },
   rellenar: { ruta: '/pdf/form', motor: 'rellenar' },
   'aplanar-formulario': { ruta: '/pdf/form', motor: 'aplanar', siempreCopia: true },
   proteger: { ruta: '/pdf/protect', motor: 'proteger', siempreCopia: true },
@@ -58,17 +73,51 @@ const OPERACIONES: Record<string, { ruta: string; motor?: string; siempreCopia?:
   comprimir: { ruta: '/pdf/tools', motor: 'comprimir', siempreCopia: true },
   recortar: { ruta: '/pdf/tools', motor: 'recortar', siempreCopia: true },
   archivo: { ruta: '/pdf/tools', motor: 'archivo', siempreCopia: true },
+  tamano: { ruta: '/pdf/tools', motor: 'tamano', siempreCopia: true },
+  grises: { ruta: '/pdf/tools', motor: 'grises', siempreCopia: true },
+  // Enderezar y limpiar escaneos cambia la prueba: el original se queda como estaba.
+  escaneos: { ruta: '/pdf/tools', motor: 'escaneos', siempreCopia: true },
+  imprenta: { ruta: '/pdf/tools', motor: 'imprenta', siempreCopia: true },
+  'resumen-comentarios': { ruta: '/pdf/tools', motor: 'resumir-comentarios', siempreCopia: true },
+  // Una cartera lleva los ficheros de `rutas` tal cual —las imágenes NO se
+  // convierten en página— y cada uno en su carpeta (`carpetas`).
+  cartera: { ruta: '/pdf/tools', motor: 'cartera', siempreCopia: true },
   'editar-texto': { ruta: '/pdf/edit', motor: 'texto', siempreCopia: true },
   'reemplazar-texto': { ruta: '/pdf/edit', motor: 'buscar-reemplazar', siempreCopia: true },
-  'editar-imagen': { ruta: '/pdf/edit', motor: 'imagen', siempreCopia: true },
+  // Las imágenes se mueven y se estiran sobre la página, un gesto tras otro: una copia por
+  // gesto no se podría seguir. Drive guarda la versión de antes.
+  'editar-imagen': { ruta: '/pdf/edit', motor: 'imagen' },
+  'poner-imagen': { ruta: '/pdf/edit', motor: 'poner-imagen' },
+  // El texto, igual: se escribe sobre la página, un bloque tras otro.
+  'editar-bloque': { ruta: '/pdf/edit', motor: 'bloque' },
+  'poner-texto': { ruta: '/pdf/edit', motor: 'poner-texto' },
   capas: { ruta: '/pdf/edit', motor: 'capas' },
   // Reescribe el árbol de marcadores entero: deja copia porque perder el índice
   // que traía un documento ajeno no se recupera de otra forma.
   indice: { ruta: '/pdf/edit', motor: 'indice', siempreCopia: true },
+  rotulos: { ruta: '/pdf/edit', motor: 'rotulos' },
+  apertura: { ruta: '/pdf/edit', motor: 'apertura' },
+  'cambiar-articulo': { ruta: '/pdf/edit', motor: 'cambiar-articulo' },
+  'cambiar-destino': { ruta: '/pdf/edit', motor: 'cambiar-destino' },
+  'quitar-acciones': { ruta: '/pdf/edit', motor: 'quitar-acciones' },
+  transiciones: { ruta: '/pdf/edit', motor: 'transiciones' },
+  // Etiquetar anexa: no se ve en la página ni se pierde nada de lo que había.
+  etiquetar: { ruta: '/pdf/edit', motor: 'etiquetar' },
+  etiquetas: { ruta: '/pdf/edit', motor: 'etiquetas' },
+  // Adjuntar y quitar un adjunto se quedan en el mismo fichero, como anotar y
+  // borrar una anotación: Drive guarda la versión de antes, y un clip de una
+  // página ES una anotación.
+  adjuntar: { ruta: '/pdf/edit', motor: 'adjuntar' },
+  'quitar-adjunto': { ruta: '/pdf/edit', motor: 'quitar-adjunto' },
+  'poner-multimedia': { ruta: '/pdf/edit', motor: 'poner-multimedia' },
+  'cambiar-multimedia': { ruta: '/pdf/edit', motor: 'cambiar-multimedia' },
+  'quitar-multimedia': { ruta: '/pdf/edit', motor: 'quitar-multimedia' },
   'capa-de-texto': { ruta: '/pdf/ocr', motor: 'capa', siempreCopia: true },
   // Reconocer SIEMPRE deja copia: el original escaneado es la prueba, y una capa
   // de texto mal reconocida encima del único ejemplar no se deshace.
   'reconocer-texto': { ruta: '/pdf/ocr', motor: 'reconocer', siempreCopia: true },
+  // Corregir una palabra de lo reconocido anexa y no toca la hoja escaneada.
+  'corregir-texto': { ruta: '/pdf/ocr', motor: 'corregir' },
   // Añadir validación a largo plazo: anexa al final sin tocar lo firmado, como
   // Acrobat y Foxit, así que se queda en el mismo fichero.
   validacion: { ruta: '/pdf/ltv' },
@@ -90,11 +139,16 @@ interface Cuerpo {
   /** Certificado .p12/.pfx en base64 y su contraseña. Manda sobre los PEM. */
   pkcs12?: unknown;
   clavePkcs12?: unknown;
-  /** Imagen de sustitución como dataURL (op `editar-imagen`). */
+  /** La imagen que se pone, como dataURL (`editar-imagen` y `poner-imagen`). */
   imagen?: unknown;
-  /** Datos de formulario en XFDF (op `importar-datos`). */
+  /** El fichero que se adjunta, en base64 (op `adjuntar`); su nombre y
+   *  descripción van en `campos`. */
+  adjunto?: unknown;
+  /** La imagen o el PDF de una marca de agua o un fondo, en base64 (op `paginas`). */
+  fichero?: unknown;
+  /** Datos de formulario o comentarios en XFDF (`importar-datos`, `importar-comentarios`). */
   xfdf?: unknown;
-  /** O en FDF, que es binario: como dataURL o base64 (op `importar-datos`). */
+  /** O en FDF, que es binario: como dataURL o base64. */
   fdf?: unknown;
   /** Qué buscar y por qué cambiarlo (op `reemplazar-texto`). */
   busqueda?: unknown;
@@ -110,7 +164,30 @@ interface Cuerpo {
    * estaba implementada de punta a punta y era inalcanzable desde la aplicación.
    */
   rutas?: unknown;
+  /** La carpeta de cada una de `rutas` en una cartera, en paralelo; «» la raíz. */
+  carpetas?: unknown;
+  /** Varias operaciones seguidas, en vez de `op`. */
+  pasos?: unknown;
+  /** Con `pasos`: por qué número va cada numeración, y si se pierden las firmas. */
+  numeros?: unknown;
+  firmados?: unknown;
+  /** Con `pasos`: el documento en base64, si está en el equipo y no en `path`. */
+  original?: unknown;
 }
+
+/** Lo que se contesta en vez del resultado. */
+class Rechazo extends ErrorPDF {
+  constructor(
+    readonly cuerpo: Record<string, unknown> & { error: string },
+    estado: number,
+  ) {
+    const { error, code, message, details } = cuerpo;
+    super(texto(message), texto(code) || error, estado, details as Record<string, string>);
+  }
+}
+
+/** Cuántas operaciones se encadenan: cada una es una llamada al motor. */
+const MAX_PASOS = 30;
 
 /** Tope de ficheros por combinación. */
 const MAX_COMBINAR = 20;
@@ -129,24 +206,91 @@ export const POST: APIRoute = async (ctx) => {
     return json({ error: 'invalid_json' }, 400);
   }
 
-  const op = texto(cuerpo.op);
-  const conf = OPERACIONES[op];
-  if (!conf) return json({ error: 'bad_op' }, 400);
+  const pasos = Array.isArray(cuerpo.pasos) ? (cuerpo.pasos as Paso[]) : undefined;
+  const conocidas = (pasos ?? [cuerpo]).every((p) => Object.hasOwn(OPERACIONES, texto(p.op)));
+  if (!conocidas || pasos?.length === 0) return json({ error: 'bad_op' }, 400);
+  if (pasos && pasos.length > MAX_PASOS) return json({ error: 'too_many_steps' }, 400);
   const path = texto(cuerpo.path);
   if (!path) return json({ error: 'missing_path' }, 400);
 
-  const client = new DriveClient({
-    baseUrl: driveBaseUrl(),
-    auth: bearer(session.tokens.accessToken),
-  });
+  const token = session.tokens.accessToken;
+  const client = new DriveClient({ baseUrl: driveBaseUrl(), auth: bearer(token) });
   let original: Blob;
   try {
-    original = await client.download(path);
+    original =
+      pasos && texto(cuerpo.original) !== ''
+        ? new Blob([base64ABytes(texto(cuerpo.original))])
+        : await client.download(path);
   } catch {
     return json({ error: 'download_failed' }, 404);
   }
   if (original.size > MAX_BYTES) return json({ error: 'too_large' }, 413);
 
+  try {
+    if (pasos) return await seguidos(cuerpo, pasos, original, path, client, token);
+    const op = texto(cuerpo.op);
+    const { datos, avisos } = await operar(cuerpo, op, original, path, client, token);
+    const enCopia = OPERACIONES[op]!.siempreCopia || texto(cuerpo.destino) === 'copia';
+    const destino = enCopia ? await destinoLibre(client, path, op, cuerpo.sufijo) : path;
+    const resource = await subir(client, destino, datos);
+    return json({ resource, path: destino, copia: enCopia, ...avisos }, enCopia ? 201 : 200);
+  } catch (e) {
+    if (e instanceof Rechazo) return json(e.cuerpo, e.estado);
+    throw e;
+  }
+};
+
+/** Todas las operaciones de `pasos`, una detrás de otra, y el resultado en una copia. */
+async function seguidos(
+  cuerpo: Cuerpo,
+  pasos: Paso[],
+  original: Blob,
+  path: string,
+  client: DriveClient,
+  token: string,
+): Promise<Response> {
+  let r;
+  try {
+    r = await encadenar({
+      datos: original,
+      pasos,
+      clave: texto(cuerpo.clave),
+      numeros: (cuerpo.numeros ?? {}) as Numeros,
+      firmados: cuerpo.firmados === true,
+      aplicar: (datos, paso, clave) =>
+        operar({ ...paso, clave }, paso.op, datos, path, client, token),
+      sinTexto: (datos, clave) => sinTexto(datos, clave, token),
+    });
+  } catch (e) {
+    if (!(e instanceof ErrorPDF)) throw e;
+    const { codigo: code, message, detalles: details } = e;
+    return json({ error: 'pdf_failed', code, message, details }, e.estado);
+  }
+  const { numeros, avisos } = r;
+  if (r.hechos === 0) return json({ path, copia: false, numeros, ...avisos });
+  const destino = await destinoLibre(client, path, 'copia', cuerpo.sufijo);
+  await subir(client, destino, r.datos);
+  return json({ path: destino, copia: true, numeros, ...avisos }, 201);
+}
+
+async function subir(client: DriveClient, destino: string, datos: Blob): Promise<unknown> {
+  try {
+    return await client.upload(destino, datos, 'application/pdf');
+  } catch {
+    throw new Rechazo({ error: 'upload_failed' }, 502);
+  }
+}
+
+/** Una operación del motor sobre `original`: lo que sale y lo que cuenta de ello. */
+async function operar(
+  cuerpo: Cuerpo,
+  op: string,
+  original: Blob,
+  path: string,
+  client: DriveClient,
+  token: string,
+): Promise<Hecho<Blob>> {
+  const conf = OPERACIONES[op]!;
   const form = new FormData();
   form.append('file', original, nombreDe(path));
   // Lo que llevamos en memoria. Va sumando porque el tope del motor es del CUERPO
@@ -167,10 +311,16 @@ export const POST: APIRoute = async (ctx) => {
   // memoria del frontal— para que el motor los rechazara después por pasarse del
   // cuerpo: quien tenga sesión puede tirar el proceso pidiendo una combinación
   // que nunca iba a caber.
+  // En una cartera cada ruta lleva su carpeta: se filtran JUNTAS, o la que se salta
+  // (el propio documento) dejaría a las demás con la carpeta de la anterior.
+  const carpetasPedidas = Array.isArray(cuerpo.carpetas) ? cuerpo.carpetas.map(texto) : [];
+  const carpetas: string[] = [''];
   if (Array.isArray(cuerpo.rutas) && cuerpo.rutas.length > 0) {
-    const rutas = cuerpo.rutas.map(texto).filter((p) => p !== '' && p !== path);
-    if (rutas.length > MAX_COMBINAR) return json({ error: 'too_many_files' }, 400);
-    for (const extra of rutas) {
+    const pares = cuerpo.rutas
+      .map((r, i) => [texto(r), carpetasPedidas[i] ?? ''] as const)
+      .filter(([p]) => p !== '' && p !== path);
+    if (pares.length > MAX_COMBINAR) throw new Rechazo({ error: 'too_many_files' }, 400);
+    for (const [extra, carpeta] of pares) {
       let doc: Blob;
       try {
         doc = await client.download(extra);
@@ -178,10 +328,11 @@ export const POST: APIRoute = async (ctx) => {
         // Se nombra CUÁL falló: con cinco ficheros, «download_failed» a secas
         // obliga a probarlos de uno en uno para saber a cuál se le ha perdido
         // el permiso o lo han movido.
-        return json({ error: 'download_failed', path: extra }, 404);
+        throw new Rechazo({ error: 'download_failed', path: extra }, 404);
       }
       total += doc.size;
-      if (total > MAX_BYTES) return json({ error: 'too_large', path: extra }, 413);
+      if (total > MAX_BYTES) throw new Rechazo({ error: 'too_large', path: extra }, 413);
+      carpetas.push(carpeta);
 
       // UNA IMAGEN TAMBIÉN VALE, y es la mitad del caso real: añadir la foto de
       // un recibo al final del informe. El motor ya sabe hacerlo
@@ -191,7 +342,7 @@ export const POST: APIRoute = async (ctx) => {
       // Una llamada POR IMAGEN, no una con todas: el orden que escribe el
       // usuario mezcla PDF e imágenes, y agruparlas las sacaría de su sitio.
       // Son como mucho `MAX_COMBINAR` y el motor ya las procesa de una en una.
-      if (IMAGENES.test(extra)) {
+      if (op !== 'cartera' && IMAGENES.test(extra)) {
         const conv = new FormData();
         conv.append('file', doc, nombreDe(extra));
         conv.append('op', 'imagenes-a-pdf');
@@ -199,13 +350,13 @@ export const POST: APIRoute = async (ctx) => {
         try {
           hecho = await fetch(`${docsBaseUrl()}/api/v1/pdf/tools`, {
             method: 'POST',
-            headers: { authorization: `Bearer ${session.tokens.accessToken}` },
+            headers: { authorization: `Bearer ${token}` },
             body: conv,
           });
         } catch {
-          return json({ error: 'docs_unreachable' }, 502);
+          throw new Rechazo({ error: 'docs_unreachable' }, 502);
         }
-        if (!hecho.ok) return json({ error: 'image_failed', path: extra }, 400);
+        if (!hecho.ok) throw new Rechazo({ error: 'image_failed', path: extra }, 400);
         form.append('file', await hecho.blob(), `${nombreDe(extra)}.pdf`);
         continue;
       }
@@ -215,6 +366,7 @@ export const POST: APIRoute = async (ctx) => {
   }
 
   if (conf.motor) form.append('op', conf.motor);
+  if (op === 'cartera') form.append('carpetas', JSON.stringify(carpetas));
   if (texto(cuerpo.clave) !== '') form.append('clave', texto(cuerpo.clave));
 
   // `datos` es el JSON de la operación (anotaciones, valores, áreas, firma). El
@@ -230,24 +382,43 @@ export const POST: APIRoute = async (ctx) => {
       if (typeof v === 'string' || typeof v === 'number') form.append(k, String(v));
     }
   }
-  // La imagen de sustitución viaja como dataURL dentro del JSON —el resto del
-  // cuerpo también es JSON— y se convierte aquí en el fichero que espera el
-  // motor. Sin `imagen`, la operación QUITA la que hubiera, que es legítima: es
-  // el mismo botón visto desde el otro lado.
-  if (op === 'editar-imagen' && typeof cuerpo.imagen === 'string' && cuerpo.imagen !== '') {
+  // La imagen viaja como dataURL dentro del JSON —el resto del cuerpo también es
+  // JSON— y se convierte aquí en el fichero que espera el motor.
+  if (
+    ['editar-imagen', 'poner-imagen', 'cambiar-multimedia'].includes(op) &&
+    typeof cuerpo.imagen === 'string' &&
+    cuerpo.imagen !== ''
+  ) {
     const coma = cuerpo.imagen.indexOf(',');
     const cabecera = coma > 0 ? cuerpo.imagen.slice(0, coma) : '';
     if (!cabecera.startsWith('data:image/') || !cabecera.includes(';base64')) {
-      return json({ error: 'bad_image' }, 400);
+      throw new Rechazo({ error: 'bad_image' }, 400);
     }
     let binario: Uint8Array;
     try {
       binario = Uint8Array.from(atob(cuerpo.imagen.slice(coma + 1)), (c) => c.charCodeAt(0));
     } catch {
-      return json({ error: 'bad_image' }, 400);
+      throw new Rechazo({ error: 'bad_image' }, 400);
     }
     const tipo = cabecera.slice('data:'.length, cabecera.indexOf(';'));
     form.append('imagen', new Blob([binario.buffer as ArrayBuffer], { type: tipo }), 'imagen');
+  }
+  // El fichero que se adjunta, o con el que se hace una marca de agua, llega en base64
+  // dentro del JSON, como el `.p12`, y cuenta para el tope del cuerpo entero.
+  const adjunta = op === 'adjuntar' || op === 'poner-multimedia';
+  const parte = adjunta ? 'adjunto' : 'fichero';
+  const suelto = adjunta || op === 'paginas' ? texto(cuerpo[parte]) : '';
+  if (adjunta && suelto === '') throw new Rechazo({ error: 'missing_data' }, 400);
+  if (suelto !== '') {
+    let binario: Uint8Array;
+    try {
+      binario = base64ABytes(suelto);
+    } catch {
+      throw new Rechazo({ error: 'bad_attachment' }, 400);
+    }
+    total += binario.byteLength;
+    if (total > MAX_BYTES) throw new Rechazo({ error: 'too_large' }, 413);
+    form.append(parte, new Blob([binario.buffer as ArrayBuffer]), parte);
   }
   // Los datos de formulario llegan como texto XFDF y se mandan como fichero: es
   // lo que espera el motor, y así el BFF sigue hablando JSON con la app.
@@ -258,14 +429,14 @@ export const POST: APIRoute = async (ctx) => {
       form.append('elegidas', JSON.stringify(cuerpo.elegidas));
     }
   }
-  if (op === 'importar-datos') {
+  if (op === 'importar-datos' || op === 'importar-comentarios') {
     // Un FDF es binario y este cuerpo es JSON: llega en base64. El motor
     // distingue los dos formatos por su cabecera.
     const fdf = texto(cuerpo.fdf);
     const xfdf = texto(cuerpo.xfdf);
     if (fdf !== '') form.append('datos', new Blob([base64ABytes(fdf)]), 'datos.fdf');
     else if (xfdf !== '') form.append('datos', new Blob([xfdf]), 'datos.xfdf');
-    else return json({ error: 'missing_data' }, 400);
+    else throw new Rechazo({ error: 'missing_data' }, 400);
   }
   if (op === 'firmar-certificado') {
     // Un `.p12`/`.pfx` trae certificado y clave dentro y es como lo entregan la
@@ -278,7 +449,7 @@ export const POST: APIRoute = async (ctx) => {
     } else {
       const cert = texto(cuerpo.certificado);
       const clave = texto(cuerpo.clavePrivada);
-      if (!cert || !clave) return json({ error: 'missing_certificate' }, 400);
+      if (!cert || !clave) throw new Rechazo({ error: 'missing_certificate' }, 400);
       form.append('certificado', new Blob([cert]), 'certificado.pem');
       form.append('clave_priv', new Blob([clave]), 'clave.pem');
     }
@@ -290,15 +461,33 @@ export const POST: APIRoute = async (ctx) => {
     if (imagen) form.append('imagen', new Blob([base64ABytes(imagen)]), 'firma.png');
   }
 
+  const res = await alMotor(conf.ruta, form, token);
+  const siguiente = res.headers.get('x-sytue-siguiente') ?? undefined;
+  return { datos: await res.blob(), siguiente, avisos: avisosDe(res) };
+}
+
+/** Las páginas de `original` sin texto, por su número. */
+async function sinTexto(original: Blob, clave: string, token: string): Promise<number[]> {
+  const form = new FormData();
+  form.append('file', original, 'documento.pdf');
+  form.append('op', 'estado');
+  if (clave !== '') form.append('clave', clave);
+  const estado = (await (await alMotor('/pdf/ocr', form, token)).json()) as {
+    paginas_sin_texto?: number[] | null;
+  };
+  return (estado.paginas_sin_texto ?? []).map((n) => n + 1);
+}
+
+async function alMotor(ruta: string, form: FormData, token: string): Promise<Response> {
   let res: Response;
   try {
-    res = await fetch(`${docsBaseUrl()}/api/v1${conf.ruta}`, {
+    res = await fetch(`${docsBaseUrl()}/api/v1${ruta}`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${session.tokens.accessToken}` },
+      headers: { authorization: `Bearer ${token}` },
       body: form,
     });
   } catch {
-    return json({ error: 'docs_unreachable' }, 502);
+    throw new Rechazo({ error: 'docs_unreachable' }, 502);
   }
   if (!res.ok) {
     const detalle = cuerpoDeError(await res.text().catch(() => ''));
@@ -307,7 +496,7 @@ export const POST: APIRoute = async (ctx) => {
     const details = Object.fromEntries(
       Object.entries(detalle.params ?? {}).filter(([, v]) => typeof v === 'string'),
     );
-    return json(
+    throw new Rechazo(
       {
         error: 'pdf_failed',
         code: detalle.code,
@@ -317,8 +506,11 @@ export const POST: APIRoute = async (ctx) => {
       res.status >= 500 ? 502 : res.status,
     );
   }
-  const salida = await res.blob();
+  return res;
+}
 
+/** Lo que el motor cuenta en las cabeceras de lo que ha hecho. */
+function avisosDe(res: Response) {
   // Comprimir devuelve su resumen en cabeceras: sin él la interfaz no puede
   // decir cuánto se ahorró, que es lo único que el usuario quería saber.
   const ahorro = res.headers.get('x-sytue-ahorro');
@@ -333,14 +525,19 @@ export const POST: APIRoute = async (ctx) => {
   // Cuántos campos entraron al importar: sin esto, un fichero de OTRO impreso
   // —que no casa con ningún campo— se anuncia igual que uno que sí encajó.
   const camposImportados = res.headers.get('x-sytue-campos-importados');
-  // El documento lleva XMP y el cambio de propiedades puede no verse: un lector
-  // moderno prefiere ese bloque, que no se toca.
+  const comentarios = comentariosTraidos(res.headers.get('x-sytue-comentarios'));
+  // El documento guarda sus propiedades también en un XMP que no se entiende, y ese se
+  // queda como estaba: otro lector puede seguir enseñando las de antes.
   const metadatosXmp = res.headers.get('x-sytue-metadatos-xmp');
   const reemplazos = res.headers.get('x-sytue-reemplazos');
   // Editar con letras que la fuente no tenía, y censurar quitando imágenes enteras:
   // las dos cosas cambian el documento más de lo pedido, y la pantalla lo dice.
   const letrasSustituidas = res.headers.get('x-sytue-letras-sustituidas');
   const imagenesQuitadas = res.headers.get('x-sytue-imagenes-quitadas');
+  // Las páginas donde quedó algo en color al pasar a grises.
+  const conColor = res.headers.get('x-sytue-con-color');
+  // Las que se han enderezado y limpiado al mejorar escaneos.
+  const enderezadas = res.headers.get('x-sytue-enderezadas');
   // Qué pasó con la marca PDF/A: «perdido» si el cambio no cumplía la norma de
   // archivo y se quitó, «rebajado» si bajó de nivel «a» a «b» al censurar.
   const pdfa = res.headers.get('x-sytue-pdfa');
@@ -349,56 +546,68 @@ export const POST: APIRoute = async (ctx) => {
   // un documento al que no se le pudo reunir nada se anuncia como listo.
   const ltvFirmas = res.headers.get('x-sytue-ltv-firmas');
 
-  const enCopia = conf.siempreCopia || texto(cuerpo.destino) === 'copia';
-  try {
-    const destino = enCopia ? await destinoLibre(client, path, op, cuerpo.sufijo) : path;
-    const recurso = await client.upload(destino, salida, 'application/pdf');
-    return json(
-      {
-        resource: recurso,
-        path: destino,
-        copia: enCopia,
-        ...(ahorro !== null ? { ahorro: Number(ahorro), bytes: Number(bytesDespues) } : {}),
-        ...(camposImportados !== null ? { camposImportados: Number(camposImportados) } : {}),
-        ...(metadatosXmp !== null ? { metadatosXmp: true } : {}),
-        ...(reemplazos !== null ? { reemplazos: Number(reemplazos) } : {}),
-        ...(letrasSustituidas !== null ? { letrasSustituidas: Number(letrasSustituidas) } : {}),
-        ...(imagenesQuitadas !== null ? { imagenesQuitadas: Number(imagenesQuitadas) } : {}),
-        ...(pdfa === 'perdido' || pdfa === 'rebajado' ? { pdfa } : {}),
-        ...(ltvFirmas !== null
-          ? {
-              ltv: {
-                firmas: Number(ltvFirmas),
-                preguntados: Number(res.headers.get('x-sytue-ltv-preguntados') ?? 0),
-                sinRevocacion: Number(res.headers.get('x-sytue-ltv-sin-revocacion') ?? 0),
-                sellado: res.headers.get('x-sytue-ltv-sellado') === 'true',
-                enLinea: res.headers.get('x-sytue-ltv-en-linea') === 'true',
-              },
-            }
-          : {}),
-        ...(ocrPaginas !== null
-          ? { ocrPaginas: Number(ocrPaginas), ocrSinImagen: Number(ocrSinImagen ?? 0) }
-          : {}),
-      },
-      enCopia ? 201 : 200,
-    );
-  } catch {
-    return json({ error: 'upload_failed' }, 502);
-  }
-};
+  return {
+    ...(ahorro !== null ? { ahorro: Number(ahorro), bytes: Number(bytesDespues) } : {}),
+    ...(camposImportados !== null ? { camposImportados: Number(camposImportados) } : {}),
+    ...(comentarios ? { comentarios } : {}),
+    ...(metadatosXmp !== null ? { metadatosXmp: true } : {}),
+    ...(reemplazos !== null ? { reemplazos: Number(reemplazos) } : {}),
+    ...(letrasSustituidas !== null ? { letrasSustituidas: Number(letrasSustituidas) } : {}),
+    ...(imagenesQuitadas !== null ? { imagenesQuitadas: Number(imagenesQuitadas) } : {}),
+    ...(conColor !== null ? { conColor } : {}),
+    ...(enderezadas !== null
+      ? { escaneos: { enderezadas, limpias: res.headers.get('x-sytue-limpias') ?? '' } }
+      : {}),
+    ...(pdfa === 'perdido' || pdfa === 'rebajado' ? { pdfa } : {}),
+    ...(ltvFirmas !== null
+      ? {
+          ltv: {
+            firmas: Number(ltvFirmas),
+            preguntados: Number(res.headers.get('x-sytue-ltv-preguntados') ?? 0),
+            sinRevocacion: Number(res.headers.get('x-sytue-ltv-sin-revocacion') ?? 0),
+            sellado: res.headers.get('x-sytue-ltv-sellado') === 'true',
+            enLinea: res.headers.get('x-sytue-ltv-en-linea') === 'true',
+          },
+        }
+      : {}),
+    ...(ocrPaginas !== null
+      ? { ocrPaginas: Number(ocrPaginas), ocrSinImagen: Number(ocrSinImagen ?? 0) }
+      : {}),
+  };
+}
 
 /** Nombre del campo multipart que lleva el JSON de cada operación. */
 const CAMPO_DATOS: Record<string, string> = {
   anotar: 'anotaciones',
+  enlaces: 'anotaciones',
+  'cambiar-comentario': 'anotaciones',
+  'borrar-trazos': 'anotaciones',
   'crear-campos': 'campos',
+  'cambiar-campos': 'campos',
+  'ordenar-campos': 'campos',
+  'duplicar-campos': 'campos',
   metadatos: 'metadatos',
   rellenar: 'valores',
   redactar: 'areas',
   firmar: 'firma',
   'firmar-certificado': 'firma',
   'editar-texto': 'cambios',
+  'editar-imagen': 'cambio',
+  'poner-imagen': 'rect',
+  'poner-multimedia': 'rect',
+  'cambiar-multimedia': 'rect',
+  'editar-bloque': 'cambio',
+  'poner-texto': 'cambio',
   'capa-de-texto': 'textos',
+  'corregir-texto': 'cambios',
   indice: 'marcadores',
+  rotulos: 'tramos',
+  apertura: 'apertura',
+  'cambiar-articulo': 'cambio',
+  'cambiar-destino': 'cambio',
+  'quitar-acciones': 'cambio',
+  transiciones: 'transicion',
+  etiquetas: 'cambios',
 };
 
 /**

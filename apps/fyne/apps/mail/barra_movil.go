@@ -474,13 +474,21 @@ func (*capaFlotanteMail) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Ne
 
 func (c *capaFlotanteMail) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	movil := t.Width > 0 && t.Width < ui.Estrecho
+	m, canto := c.fab.MinSize(), ui.MargenFlotanteEn(t.Width)
+	fab := fyne.NewPos(t.Width-canto-m.Width, t.Height-canto-m.Height)
+	c.p.colocarMinimizado(t, movil, fab.X, fab.Y+m.Height/2)
 	if !movil {
 		c.pildora.Hide()
 		c.buscar.Hide()
 		c.redactar.Hide()
+		// En Ajustes el «+» no es la acción de la página y tapaba su última fila: como la
+		// barra del teléfono, se va (`!enAjustes` en MailApp.tsx).
+		if c.p.Ajustes != nil {
+			c.fab.Hide()
+			return
+		}
 		c.fab.Show()
-		m, margen := c.fab.MinSize(), ui.MargenFlotanteEn(t.Width)
-		c.fab.Move(fyne.NewPos(t.Width-margen-m.Width, t.Height-margen-m.Height))
+		c.fab.Move(fab)
 		c.fab.Resize(m)
 		return
 	}

@@ -11,6 +11,9 @@
  * teclado y lector de pantalla. Antes ese selector iba siempre a la vista en cada tarjeta
  * y saturaba la columna. Cada columna lleva al pie «Añadir tarjeta», que crea el registro
  * ya con el valor de esa columna: crear en «En curso» no obliga a ir a la rejilla y moverlo.
+ *
+ * Cada columna puede sumar un campo numérico y plegarse a una tira: las dos cosas son de
+ * quien mira, en su dispositivo. La suma es de las tarjetas cargadas, y se dice si faltan.
  */
 import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
@@ -24,12 +27,16 @@ import {
   MenuSeparator,
   usePointerDrag,
   EmptyState,
+  Select,
 } from '@sytue/ui';
 import type { BasesField, BasesRecord, BasesValue } from '@sytue/api-clients/bases';
 import type { T } from '../i18n/index.js';
 import { SIN_VALOR, columnasDeTablero } from '../lib/vistas.js';
-import { etiquetaDeRegistro, textoVisible } from '../lib/valores.js';
+import { cifra } from '../lib/resumen.js';
+import { etiquetaDeRegistro } from '../lib/valores.js';
 import { tonoDeOpcion } from '../lib/aspecto.js';
+import { camposSumables, sumaDe } from '../lib/grafico.js';
+import { CamposDeTarjeta } from './CamposDeTarjeta.js';
 
 export interface TableroProps {
   t: T;
@@ -50,6 +57,16 @@ export interface TableroProps {
   onComentar?: (r: BasesRecord) => void;
   /** Quién más está en cada celda (clave `registro:campo`): se anuncia en su tarjeta. */
   presentes?: Map<string, string[]>;
+  /** Los campos que la vista elige para sus tarjetas; sin ellos, los dos primeros. */
+  elegidos?: BasesField[] | undefined;
+  /** Los nombres de los registros enlazados, por tabla (para un campo de enlace elegido). */
+  etiquetas?: Record<string, Map<string, string>>;
+  /** El campo que suma cada columna ('' ninguno). Sin ella no se ofrece sumar. */
+  suma?: { campo: string; onElegir: (campo: string) => void };
+  /** Las columnas plegadas, por valor. Sin ella no se pueden plegar. */
+  plegado?: { valores: readonly string[]; onPlegar: (valor: string) => void };
+  /** Quedan tarjetas por cargar: el recuento y la suma no son de toda la vista. */
+  parcial?: boolean;
 }
 
 export function Tablero({
@@ -63,6 +80,11 @@ export function Tablero({
   onAnadir,
   onComentar,
   presentes,
+  elegidos,
+  etiquetas,
+  suma,
+  plegado,
+  parcial,
 }: TableroProps): JSX.Element {
   const columnas = columnasDeTablero(agrupar, registros);
   const [aviso, setAviso] = useState('');
@@ -72,8 +94,11 @@ export function Tablero({
     null,
   );
   const otros = campos.filter(
-    (c) => c.id !== agrupar.id && c.kind !== 'link' && c.kind !== 'checkbox',
+    (c) =>
+      c.id !== agrupar.id && c.kind !== 'link' && c.kind !== 'checkbox' && c.kind !== 'attachment',
   );
+  const sumables = camposSumables(campos);
+  const sumado = sumables.find((c) => c.id === suma?.campo);
 
   /** Quién está en CUALQUIER celda de ese registro, sin repetir. */
   function enTarjeta(registro: string): string[] {
@@ -145,6 +170,26 @@ export function Tablero({
   return (
     <div class="flex flex-col gap-2">
       {puedeEditar ? null : <p class="text-text-muted text-xs">{t('grid.readOnly')}</p>}
+      {suma && sumables.length > 0 ? (
+        <div class="flex flex-wrap items-center gap-2">
+          <Select
+            class="w-auto max-w-full"
+            aria-label={t('board.sum')}
+            value={sumado?.id ?? ''}
+            onChange={(e) => suma.onElegir(e.currentTarget.value)}
+          >
+            <option value="">{t('board.noSum')}</option>
+            {sumables.map((c) => (
+              <option key={c.id} value={c.id}>
+                {t('chart.sumOf', { name: c.name })}
+              </option>
+            ))}
+          </Select>
+          {sumado && parcial ? (
+            <p class="text-text-muted text-xs">{t('grid.partialLoaded')}</p>
+          ) : null}
+        </div>
+      ) : null}
       <div
         ref={panel}
         class="bases-board-scroll flex items-stretch gap-4 overflow-x-auto pb-2 max-sm:snap-x max-sm:snap-mandatory"
@@ -152,6 +197,32 @@ export function Tablero({
       >
         {columnas.map((col) => {
           const nombre = nombreDe(col.valor);
+          if (plegado?.valores.includes(col.valor))
+            return (
+              // Plegada sigue siendo una columna: se puede soltar una tarjeta en ella.
+              <section
+                key={col.valor || '__sin__'}
+                data-bases-column={col.valor}
+                aria-label={t('board.column', { name: nombre, n: col.registros.length })}
+                class={`border-border bg-bg-subtle/50 flex min-h-48 w-12 shrink-0 flex-col items-center gap-2 rounded-lg border py-2 ${destino === col.valor ? 'ring-primary bg-selected/35 ring-2 ring-inset' : ''}`}
+              >
+                <IconButton
+                  size="sm"
+                  label={t('board.unfold', { name: nombre })}
+                  showTitle
+                  aria-expanded="false"
+                  onClick={() => plegado.onPlegar(col.valor)}
+                >
+                  <Icon name="chevronRight" size={16} />
+                </IconButton>
+                <span class="text-text-muted text-xs font-medium tabular-nums">
+                  {col.registros.length}
+                </span>
+                <span class="text-text max-h-64 truncate text-sm font-semibold [writing-mode:vertical-rl]">
+                  {nombre}
+                </span>
+              </section>
+            );
           return (
             <section
               key={col.valor || '__sin__'}
@@ -165,10 +236,33 @@ export function Tablero({
                     {nombre}
                   </span>
                 </Badge>
-                <span class="border-border-subtle bg-surface text-text-muted rounded-control border px-1.5 py-0.5 text-xs font-medium tabular-nums">
-                  {col.registros.length}
+                <span class="flex shrink-0 items-center gap-1">
+                  <span class="border-border-subtle bg-surface text-text-muted rounded-control border px-1.5 py-0.5 text-xs font-medium tabular-nums">
+                    {col.registros.length}
+                  </span>
+                  {plegado ? (
+                    <IconButton
+                      size="sm"
+                      label={t('board.fold', { name: nombre })}
+                      showTitle
+                      aria-expanded="true"
+                      // Con el dedo mide 44: ocupa el relleno de la columna, o a 320 px la
+                      // primera tarjeta no cabía entera en la pantalla.
+                      class="pointer-coarse:-my-2.5"
+                      onClick={() => plegado.onPlegar(col.valor)}
+                    >
+                      <Icon name="chevronLeft" size={16} />
+                    </IconButton>
+                  ) : null}
                 </span>
               </h3>
+              {sumado ? (
+                <p class="text-text-muted -mt-1 truncate text-xs tabular-nums">
+                  {t('summary.sum', {
+                    value: cifra(sumado, sumaDe(sumado, col.registros)),
+                  })}
+                </p>
+              ) : null}
               {col.registros.length === 0 && puedeEditar ? (
                 <EmptyState
                   compact
@@ -298,14 +392,13 @@ export function Tablero({
                           {t('rt.inCell', { names: enTarjeta(r.id).join(', ') })}
                         </span>
                       ) : null}
-                      {otros
-                        .filter((c) => textoVisible(c, r.data[c.id]))
-                        .slice(1, 3)
-                        .map((c) => (
-                          <span key={c.id} class="text-text-muted truncate text-xs">
-                            {c.name}: {textoVisible(c, r.data[c.id])}
-                          </span>
-                        ))}
+                      <CamposDeTarjeta
+                        t={t}
+                        registro={r}
+                        otros={otros}
+                        elegidos={elegidos}
+                        etiquetas={etiquetas}
+                      />
                       {onComentar ? (
                         <div>
                           <Button

@@ -50,9 +50,6 @@ var (
 	AnchoMenuMensaje float32 = 232
 )
 
-// ReaccionesRapidas es `QUICK_REACTIONS`.
-var ReaccionesRapidas = []string{"👍", "❤️", "😄", "🎉"}
-
 // glifoResponder es la burbuja de «Responder en un hilo», que la web escribe en línea
 // dentro de MessageView.tsx.
 const glifoResponder = `<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />`
@@ -86,6 +83,8 @@ type BarraMensaje struct {
 	T *i18n.Translator
 	// AlReaccionar recibe el emoji; nil, sin reacciones rápidas.
 	AlReaccionar func(string)
+	// Recientes son los emoji de quien mira: las rápidas salen de ellos (Rapidas).
+	Recientes []string
 	// AlEmojis abre el selector de emoji colgando de su botón (`EmojiPickerButton`, detrás
 	// de las rápidas); nil, sin él.
 	AlEmojis func(disparador fyne.CanvasObject)
@@ -228,7 +227,7 @@ func (b *BarraMensaje) CreateRenderer() fyne.WidgetRenderer {
 	t := b.T
 	b.botones = nil
 	if b.AlReaccionar != nil {
-		for _, e := range ReaccionesRapidas {
+		for _, e := range Rapidas(b.Recientes) {
 			b.botones = append(b.botones, nuevoBotonEmoji(e, t.T("reaction.with", i18n.Vars{"emoji": e}),
 				func() { b.AlReaccionar(e) }))
 		}

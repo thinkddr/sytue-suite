@@ -256,3 +256,17 @@ test('«x» marca la fila del cursor y «?» abre la hoja, que se calla las dem�
   await new Promise((r) => setTimeout(r, 30));
   expect(ficha(host)).toBe('');
 }, 20_000);
+
+test('«Nuevo contacto» desde Sytue One abre el formulario vacío, una vez, y no crea nada', async () => {
+  window.history.replaceState(null, '', '/contacts/?action=create');
+  const escrituras: string[] = [];
+  const falso = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') !== 'GET') escrituras.push(String(url));
+    return falso(url, init);
+  }) as typeof fetch;
+  await montar();
+  await hasta(() => document.querySelector('[role="dialog"] input') !== null);
+  expect(window.location.search).toBe('');
+  expect(escrituras.filter((u) => u.includes('/api/contacts'))).toEqual([]);
+});

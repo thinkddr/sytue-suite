@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
 // validName es la regla de nombre de carpetas y etiquetas; vive en model porque el
@@ -100,28 +101,28 @@ func (r *Repository) RenameMailbox(parent context.Context, id, name string) (api
 
 func (r *Repository) DeleteMailbox(parent context.Context, id string) (api.MailboxSetError, error) {
 	var refusal api.MailboxSetError
-	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+	err := r.eliminarDocumento(parent, "mailbox", id, []pqvault.EraseObject{deFuente("mailbox", id)}, func(ctx context.Context, s storage.AtomicCatalogSnapshot) (bool, error) {
 		raw, err := r.document(ctx, s, "mailbox", id)
 		if err != nil {
-			return err
+			return false, err
 		}
 		defer clear(raw)
 		var box api.Mailbox
 		if json.Unmarshal(raw, &box) != nil || box.ID != id {
-			return ErrRecord
+			return false, ErrRecord
 		}
 		if box.Role != "" {
 			refusal = "forbidden"
-			return nil
+			return false, nil
 		}
 		messages, err := r.messages(ctx, s)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, message := range messages {
 			if message.MailboxID == id {
 				refusal = "mailboxHasEmail"
-				return nil
+				return false, nil
 			}
 		}
 		// PostgreSQL cascades rules targeting a deleted mailbox. The private
@@ -129,19 +130,19 @@ func (r *Repository) DeleteMailbox(parent context.Context, id string) (api.Mailb
 		// rule pointing at a deleted folder or silently drop that rule.
 		filters, err := r.list(ctx, s, "filter")
 		if err != nil {
-			return err
+			return false, err
 		}
 		defer clearDocuments(filters)
 		for _, raw := range filters {
 			var filter api.MailFilter
 			if json.Unmarshal(raw, &filter) != nil {
-				return ErrRecord
+				return false, ErrRecord
 			}
 			if filter.MoveTo == id {
-				return api.ErrPrivateMailOperation
+				return false, api.ErrPrivateMailOperation
 			}
 		}
-		return r.writeDocument(ctx, s, "mailbox", id, []byte(`null`), "deleted")
+		return true, nil
 	})
 	return refusal, err
 }
@@ -226,17 +227,6 @@ func (r *Repository) MoveMany(ctx context.Context, ids []string, mailbox string)
 	return r.changeMessage(ctx, ids, "mailbox", mailbox, func(message api.MailMessage) (api.MailMessage, error) {
 		message.MailboxID = mailbox
 		return message, nil
-	})
-}
-
-func (r *Repository) Delete(parent context.Context, id string) error {
-	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		raw, err := r.document(ctx, s, "message", id)
-		if err != nil {
-			return err
-		}
-		clear(raw)
-		return r.writeDocument(ctx, s, "message", id, []byte(`null`), "deleted")
 	})
 }
 
@@ -338,22 +328,22 @@ func (r *Repository) UpdateLabel(parent context.Context, id, name, color string)
 }
 
 func (r *Repository) DeleteLabel(parent context.Context, id string) error {
-	return r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
+	return r.eliminarDocumento(parent, "label", id, []pqvault.EraseObject{deFuente("label", id)}, func(ctx context.Context, s storage.AtomicCatalogSnapshot) (bool, error) {
 		raw, err := r.document(ctx, s, "label", id)
 		if err != nil {
-			return err
+			return false, err
 		}
 		clear(raw)
 		messages, err := r.messages(ctx, s)
 		if err != nil {
-			return err
+			return false, err
 		}
 		for _, message := range messages {
 			if message.Has(id) {
-				return api.ErrPrivateMailOperation
+				return false, api.ErrPrivateMailOperation
 			}
 		}
-		return r.writeDocument(ctx, s, "label", id, []byte(`null`), "deleted")
+		return true, nil
 	})
 }
 

@@ -19,45 +19,37 @@ import (
 // sangriaIndice es la de cada nivel del índice: h1 = 0 · h2 = 1,5 em · h3 = 3 em.
 const sangriaIndice = 1.5
 
-// entradasIndice son los <li> del índice a partir de los h1–h3 del documento: a cada
-// título sin id le pone uno estable, `h-<n>`, saltando los ya ocupados, y enlaza a él
-// (`itemsTdc`).
+// entradasIndice son los <li> del índice de títulos (h1–h6, sin los de las secciones
+// generadas): a cada título sin id le pone uno estable, `h-<n>`, saltando los ya ocupados, y
+// enlaza a él.
 func (d *Documento) entradasIndice() string {
-	usados := map[string]bool{}
-	var titulos []*xhtml.Node
-	var recorrer func(n *xhtml.Node, prof int)
-	recorrer = func(n *xhtml.Node, prof int) {
-		for h := n.FirstChild; h != nil && prof <= profundidadMax; h = h.NextSibling {
-			if h.Type != xhtml.ElementNode {
-				continue
-			}
-			if id := atributo(h, "id"); id != "" {
-				usados[id] = true
-			}
-			if h.DataAtom == atom.H1 || h.DataAtom == atom.H2 || h.DataAtom == atom.H3 {
-				titulos = append(titulos, h)
-			}
-			if h.DataAtom != atom.Nav || !tieneAtributo(h, "data-toc") {
-				recorrer(h, prof+1)
-			}
-		}
-	}
-	recorrer(d.raiz, 0)
+	usados := d.idsUsados()
 	var b strings.Builder
 	n := 0
-	for _, t := range titulos {
+	for _, t := range d.titulosDe() {
 		id := atributo(t, "id")
 		if id == "" {
 			for n++; usados["h-"+strconv.Itoa(n)]; n++ {
 			}
 			id = "h-" + strconv.Itoa(n)
 			usados[id] = true
-			t.Attr = append(t.Attr, xhtml.Attribute{Key: "id", Val: id})
+			ponerAtributo(t, "id", id)
 		}
-		nivel := int(t.Data[1] - '0')
+		nivel := nivelDe(t)
 		sangria := strconv.FormatFloat(float64(nivel-1)*sangriaIndice, 'f', -1, 64)
 		b.WriteString(`<li data-level="` + strconv.Itoa(nivel) + `" style="margin-left:` + sangria + `em">` +
 			`<a href="#` + html.EscapeString(id) + `">` + html.EscapeString(textoDe(t)) + `</a></li>`)
+	}
+	return b.String()
+}
+
+// entradasLeyendas son las del índice de ilustraciones o de tablas: sus leyendas, en orden.
+func (d *Documento) entradasLeyendas(clase string) string {
+	var b strings.Builder
+	for _, p := range d.leyendas() {
+		if id := atributo(p, "id"); id != "" && atributo(p, "data-caption") == clase {
+			b.WriteString(`<li data-level="1"><a href="#` + html.EscapeString(id) + `">` + html.EscapeString(enUnaLinea(p)) + `</a></li>`)
+		}
 	}
 	return b.String()
 }
@@ -78,54 +70,54 @@ func textoDe(n *xhtml.Node) string {
 	return b.String()
 }
 
-// htmlIndice es el `<nav data-toc>` entero, con su título ya traducido.
-func (d *Documento) htmlIndice(titulo string) string {
-	return `<nav data-toc><p><b>` + html.EscapeString(titulo) + `</b></p><ol>` + d.entradasIndice() + `</ol></nav>`
+// TablaIndice es qué índice y con qué textos, ya traducidos: Tipo es "" para el de títulos, o la
+// clase de leyenda que lista. Vacio es lo que dice sin ninguna leyenda.
+type TablaIndice struct{ Tipo, Titulo, Vacio string }
+
+// htmlIndice es el `<nav data-toc>` entero.
+func (d *Documento) htmlIndice(ix TablaIndice) string {
+	var entradas string
+	if ix.Tipo == "" {
+		entradas = d.entradasIndice()
+	} else {
+		entradas = d.entradasLeyendas(ix.Tipo)
+	}
+	cuerpo := `<ol>` + entradas + `</ol>`
+	if entradas == "" && ix.Tipo != "" {
+		cuerpo = `<p><i>` + html.EscapeString(ix.Vacio) + `</i></p>`
+	}
+	return `<nav data-toc="` + ix.Tipo + `"><p><b>` + html.EscapeString(ix.Titulo) + `</b></p>` + cuerpo + `</nav>`
 }
 
-// indice es el `<nav data-toc>` del documento, o nil.
-func (d *Documento) indice() *xhtml.Node {
+// indice es el `<nav data-toc>` de ese tipo, o nil.
+func (d *Documento) indice(tipo string) *xhtml.Node {
 	var hallado *xhtml.Node
-	var ir func(n *xhtml.Node, prof int)
-	ir = func(n *xhtml.Node, prof int) {
-		for h := n.FirstChild; h != nil && hallado == nil && prof <= profundidadMax; h = h.NextSibling {
-			if h.DataAtom == atom.Nav && tieneAtributo(h, "data-toc") {
-				hallado = h
-				return
-			}
-			ir(h, prof+1)
+	d.recorrerElementos(func(n *xhtml.Node) bool {
+		if hallado == nil && n.DataAtom == atom.Nav && tieneAtributo(n, "data-toc") && atributo(n, "data-toc") == tipo {
+			hallado = n
 		}
-	}
-	ir(d.raiz, 0)
+		return hallado == nil
+	})
 	return hallado
 }
 
-// InsertarIndice es «Tabla de contenidos»: pone un índice nuevo donde está el cursor y
-// quita el que hubiera (`insertToc`), con las anclas y la sangría de «Actualizar». Con el
-// cursor dentro del índice, lo rehace en su sitio.
-func (d *Documento) InsertarIndice(bloques []Bloque, i, pos int, titulo string) (Lugar, bool) {
-	viejo := d.indice()
-	if viejo != nil && i >= 0 && i < len(bloques) && bloques[i].Recuadro != nil {
-		if !d.ActualizarIndice(titulo) {
-			return Lugar{}, false
-		}
-		return d.primeroDesde(d.indice())
+// InsertarIndice es `ponerIndice`: el índice de ese tipo se rehace donde esté o, si no lo hay,
+// va donde está el cursor.
+func (d *Documento) InsertarIndice(bloques []Bloque, i, pos int, ix TablaIndice) (Lugar, bool) {
+	if d.ActualizarIndice(ix) {
+		return d.primeroDesde(d.indice(ix.Tipo))
 	}
-	l, ok := d.InsertarHTML(bloques, i, pos, d.htmlIndice(titulo))
-	if viejo != nil && viejo.Parent != nil {
-		viejo.Parent.RemoveChild(viejo)
-	}
-	return l, ok
+	return d.InsertarHTML(bloques, i, pos, d.htmlIndice(ix))
 }
 
 // ActualizarIndice es «Actualizar tabla»: rehace el índice donde está, y dice si había
 // uno. Sin índice no hace nada: la cinta genera uno.
-func (d *Documento) ActualizarIndice(titulo string) bool {
-	nav := d.indice()
+func (d *Documento) ActualizarIndice(ix TablaIndice) bool {
+	nav := d.indice(ix.Tipo)
 	if nav == nil {
 		return false
 	}
-	nodos, err := xhtml.ParseFragment(strings.NewReader(d.htmlIndice(titulo)), cuerpo())
+	nodos, err := xhtml.ParseFragment(strings.NewReader(d.htmlIndice(ix)), cuerpo())
 	if err != nil || len(nodos) == 0 {
 		return false
 	}

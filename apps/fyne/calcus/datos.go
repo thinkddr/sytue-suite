@@ -96,8 +96,8 @@ func compararOrden(a, b formula.Value, dir int) int {
 }
 
 // Ordenar es el comando `sort`: las filas del rango por la columna de la celda ancla.
-// Con una celda suelta se ordena el rectángulo usado de la hoja entera. Las fórmulas se
-// mueven con su texto tal cual, como en Excel. Devuelve false si no había nada que mover.
+// Con una celda suelta se ordena el rectángulo usado de la hoja entera. Las fórmulas van
+// con su fila (moverFilas). Devuelve false si no había nada que mover.
 func (l *Libro) Ordenar(desc bool, ancla Celda, c1, f1, c2, f2 int) bool {
 	if c1 == c2 && f1 == f2 {
 		var ok bool
@@ -110,22 +110,13 @@ func (l *Libro) Ordenar(desc bool, ancla Celda, c1, f1, c2, f2 int) bool {
 		dir = -1
 	}
 	clave := clamp(ancla.C-c1, c2-c1) + c1
-	orden := make([]int, 0, f2-f1+1)
-	for f := f1; f <= f2; f++ {
-		orden = append(orden, f)
-	}
+	filas := visiblesEntre(f1, f2, nadie)
+	orden := slices.Clone(filas)
 	slices.SortStableFunc(orden, func(a, b int) int { return compararOrden(l.Valor(clave, a), l.Valor(clave, b), dir) })
 	if slices.IsSorted(orden) {
 		return false // ya estaba ordenado
 	}
-	filas := make([]filaDeCeldas, len(orden))
-	for i, desde := range orden {
-		filas[i] = l.leerFila(desde, c1, c2)
-	}
-	l.anotar()
-	for i, fila := range filas {
-		l.ponerFila(f1+i, c1, fila)
-	}
+	l.aplicar(l.moverFilas(formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2}, orden, filas))
 	return true
 }
 
@@ -153,18 +144,7 @@ func (l *Libro) QuitarDuplicados(c1, f1, c2, f2 int) int {
 	if quitadas == 0 {
 		return 0
 	}
-	filas := make([]filaDeCeldas, len(quedan))
-	for i, desde := range quedan {
-		filas[i] = l.leerFila(desde, c1, c2)
-	}
-	l.anotar()
-	for i, fila := range filas {
-		l.ponerFila(f1+i, c1, fila)
-	}
-	vacia := make(filaDeCeldas, c2-c1+1)
-	for f := f1 + len(quedan); f <= f2; f++ {
-		l.ponerFila(f, c1, vacia)
-	}
+	l.aplicar(l.dejarFilas(formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2}, quedan))
 	return quitadas
 }
 

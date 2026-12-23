@@ -31,20 +31,32 @@ type Motor = 'anotar' | 'formulario' | 'paginas' | 'herramienta' | 'proteger' | 
 /** op del estudio → operación del motor, su `op` dentro y si deja siempre copia. */
 const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia?: boolean }> = {
   anotar: { motor: 'anotar', op: 'poner', datos: 'anotaciones' },
+  'borrar-trazos': { motor: 'anotar', op: 'goma', datos: 'anotaciones' },
   'borrar-anotacion': { motor: 'anotar', op: 'borrar' },
   'aplanar-anotaciones': { motor: 'anotar', op: 'aplanar', copia: true },
   responder: { motor: 'anotar', op: 'responder' },
   marcar: { motor: 'anotar', op: 'marcar' },
+  enlaces: { motor: 'anotar', op: 'enlaces', datos: 'anotaciones' },
+  'cambiar-comentario': { motor: 'anotar', op: 'cambiar', datos: 'anotaciones' },
   rellenar: { motor: 'formulario', op: 'rellenar', datos: 'valores' },
   'crear-campos': { motor: 'formulario', op: 'crear', datos: 'campos', copia: true },
+  'cambiar-campos': { motor: 'formulario', op: 'cambiar', datos: 'campos' },
+  'ordenar-campos': { motor: 'formulario', op: 'ordenar', datos: 'campos' },
+  'duplicar-campos': { motor: 'formulario', op: 'duplicar', datos: 'campos' },
   'importar-datos': { motor: 'formulario', op: 'importar-datos', copia: true },
+  'importar-comentarios': { motor: 'formulario', op: 'importar-comentarios' },
   'aplanar-formulario': { motor: 'formulario', op: 'aplanar', copia: true },
   // Organizar y también las capas (sellos, marcas de agua, numeración): las dos van por
   // `/pdf/pages` en el servicio, y las dos dejan copia.
   paginas: { motor: 'paginas', copia: true },
   comprimir: { motor: 'herramienta', op: 'comprimir', copia: true },
   recortar: { motor: 'herramienta', op: 'recortar', copia: true },
+  tamano: { motor: 'herramienta', op: 'tamano', copia: true },
   archivo: { motor: 'herramienta', op: 'archivo', copia: true },
+  grises: { motor: 'herramienta', op: 'grises', copia: true },
+  escaneos: { motor: 'herramienta', op: 'escaneos', copia: true },
+  imprenta: { motor: 'herramienta', op: 'imprenta', copia: true },
+  'resumen-comentarios': { motor: 'herramienta', op: 'resumir-comentarios', copia: true },
   proteger: { motor: 'proteger', op: 'proteger', copia: true },
   desproteger: { motor: 'proteger', op: 'desproteger', copia: true },
   sanear: { motor: 'proteger', op: 'sanear', copia: true },
@@ -53,9 +65,26 @@ const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia
   redactar: { motor: 'proteger', op: 'redactar', datos: 'areas', copia: true },
   'editar-texto': { motor: 'editar', op: 'texto', datos: 'cambios', copia: true },
   'reemplazar-texto': { motor: 'editar', op: 'buscar-reemplazar', copia: true },
-  'editar-imagen': { motor: 'editar', op: 'imagen', copia: true },
+  'editar-imagen': { motor: 'editar', op: 'imagen', datos: 'cambio' },
+  'poner-imagen': { motor: 'editar', op: 'poner-imagen', datos: 'rect' },
+  'editar-bloque': { motor: 'editar', op: 'bloque', datos: 'cambio' },
+  'poner-texto': { motor: 'editar', op: 'poner-texto', datos: 'cambio' },
   capas: { motor: 'editar', op: 'capas' },
   indice: { motor: 'editar', op: 'indice', datos: 'marcadores', copia: true },
+  rotulos: { motor: 'editar', op: 'rotulos', datos: 'tramos' },
+  apertura: { motor: 'editar', op: 'apertura', datos: 'apertura' },
+  'cambiar-articulo': { motor: 'editar', op: 'cambiar-articulo', datos: 'cambio' },
+  'cambiar-destino': { motor: 'editar', op: 'cambiar-destino', datos: 'cambio' },
+  'quitar-acciones': { motor: 'editar', op: 'quitar-acciones', datos: 'cambio' },
+  transiciones: { motor: 'editar', op: 'transiciones', datos: 'transicion' },
+  etiquetar: { motor: 'editar', op: 'etiquetar' },
+  etiquetas: { motor: 'editar', op: 'etiquetas', datos: 'cambios' },
+  // Como en el BFF: se quedan en el mismo fichero, como anotar y borrar una anotación.
+  adjuntar: { motor: 'editar', op: 'adjuntar' },
+  'quitar-adjunto': { motor: 'editar', op: 'quitar-adjunto' },
+  'poner-multimedia': { motor: 'editar', op: 'poner-multimedia', datos: 'rect' },
+  'cambiar-multimedia': { motor: 'editar', op: 'cambiar-multimedia', datos: 'rect' },
+  'quitar-multimedia': { motor: 'editar', op: 'quitar-multimedia' },
 };
 
 /** ¿Se hace esta operación del estudio en el dispositivo? */
@@ -89,9 +118,8 @@ export function limpiarSufijo(v: unknown): string {
 const noAqui = () => new ErrorPDF('pdf_local_unavailable', 'pdf_local_unavailable');
 
 /**
- * La imagen de sustitución llega como dataURL (como al BFF). Solo `data:image/…;base64`:
- * lo demás se rechaza con el mismo código que el BFF (`bad_image`). Sin imagen, el motor
- * QUITA la que había, que es el mismo botón visto desde el otro lado.
+ * La imagen que se pone llega como dataURL (como al BFF). Solo `data:image/…;base64`:
+ * lo demás se rechaza con el mismo código que el BFF (`bad_image`).
  */
 function imagenDe(valor: unknown): Uint8Array<ArrayBuffer> | undefined {
   if (typeof valor !== 'string' || valor === '') return undefined;
@@ -106,6 +134,21 @@ function imagenDe(valor: unknown): Uint8Array<ArrayBuffer> | undefined {
   }
 }
 
+/**
+ * El fichero que se adjunta, o el de una marca de agua, en base64 como al BFF: sin
+ * él falta el dato (`missing_data`) y lo que no se decodifica es `bad_attachment`,
+ * los mismos códigos que devuelve `pdf-aplicar.ts`.
+ */
+function adjuntoDe(valor: unknown): Uint8Array<ArrayBuffer> {
+  const b64 = typeof valor === 'string' ? valor.trim() : '';
+  if (b64 === '') throw new ErrorPDF('missing_data', 'missing_data', 400);
+  try {
+    return base64ABytes(b64);
+  } catch {
+    throw new ErrorPDF('bad_attachment', 'bad_attachment', 400);
+  }
+}
+
 /** base64 o dataURL → bytes; lo que no lo es se rechaza como dato que falta. */
 function datosEnBase64(valor: string): Uint8Array<ArrayBuffer> {
   try {
@@ -116,7 +159,7 @@ function datosEnBase64(valor: string): Uint8Array<ArrayBuffer> {
 }
 
 /** Los `campos` del cuerpo como texto, que es como los lee el motor (y el BFF). */
-function camposDe(cuerpo: Record<string, unknown>): Record<string, string> {
+export function camposDe(cuerpo: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   const campos = cuerpo.campos;
   if (campos && typeof campos === 'object')
@@ -154,7 +197,7 @@ export async function aplicarEnDispositivo(options: {
       // Importar lleva el XFDF como texto en el cuerpo, como al BFF, y el motor lo
       // quiere como fichero: aquí, sus bytes.
       let xfdf: Uint8Array | undefined;
-      if (op === 'importar-datos') {
+      if (op === 'importar-datos' || op === 'importar-comentarios') {
         // Un FDF llega en base64 (es binario); un XFDF, como texto. El motor los
         // distingue por la cabecera.
         const fdf = typeof cuerpo.fdf === 'string' ? cuerpo.fdf.trim() : '';
@@ -178,11 +221,16 @@ export async function aplicarEnDispositivo(options: {
         campos.busqueda = JSON.stringify(cuerpo.busqueda ?? {});
         if (Array.isArray(cuerpo.elegidas)) campos.elegidas = JSON.stringify(cuerpo.elegidas);
       }
-      const imagen = op === 'editar-imagen' ? imagenDe(cuerpo.imagen) : undefined;
+      // El fichero que va con la operación: la imagen de sustitución o el que se
+      // adjunta, que llega en base64 como al BFF (`adjunto`).
+      let fichero: Uint8Array<ArrayBuffer> | undefined;
+      if (['editar-imagen', 'poner-imagen', 'cambiar-multimedia'].includes(op))
+        fichero = imagenDe(cuerpo.imagen);
+      else if (op === 'adjuntar' || op === 'poner-multimedia') fichero = adjuntoDe(cuerpo.adjunto);
       try {
-        edicion = await motor.editar(doc, campos, imagen);
+        edicion = await motor.editar(doc, campos, fichero);
       } finally {
-        imagen?.fill(0);
+        fichero?.fill(0);
       }
       break;
     }
@@ -193,10 +241,13 @@ export async function aplicarEnDispositivo(options: {
         : [];
       if (rutas.length > MAX_COMBINAR_LOCAL) throw new ErrorPDF('too_many_files', 'too_many_files');
       const otros: string[] = [];
+      // La imagen o el PDF de una marca de agua o un fondo.
+      const fichero = cuerpo.fichero === undefined ? undefined : adjuntoDe(cuerpo.fichero);
       try {
         for (const ruta of rutas) otros.push(await options.abrirOtro(ruta.trim()));
-        edicion = await motor.paginas([doc, ...otros], campos);
+        edicion = await motor.paginas([doc, ...otros], campos, fichero);
       } finally {
+        fichero?.fill(0);
         for (const otro of otros) await motor.cerrar(otro);
       }
       break;

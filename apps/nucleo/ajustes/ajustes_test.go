@@ -432,3 +432,29 @@ func TestVigilarIgnoraPermisoDenegado(t *testing.T) {
 		t.Fatal("tras desbloquear no avisó del cambio real")
 	}
 }
+
+// TestUnAjustesJSONRotoNoBorraLaSesion: un ajustes.json que no es JSON vale como los
+// ajustes por defecto, pero la marca de sesión y la época se siguen leyendo; antes, todo
+// el estado salía como ilegible y la app se veía fuera de la sesión para siempre.
+func TestUnAjustesJSONRotoNoBorraLaSesion(t *testing.T) {
+	dir := aparte(t)
+	if err := os.WriteFile(filepath.Join(dir, ficheroAjustes), []byte("{roto"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ficheroSesion), []byte("marca"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e, ok := LeerSiLegible()
+	if !ok {
+		t.Fatal("un ajustes.json roto no es un fichero ilegible")
+	}
+	if e.Sesion != "marca" || e.Tema != "claro" {
+		t.Fatalf("estado = %+v; quería la marca de sesión y el tema por defecto", e)
+	}
+	if err := Cambiar(func(a *Ajustes) { a.Idioma = "es" }); err != nil {
+		t.Fatal(err)
+	}
+	if Leer().Idioma != "es" {
+		t.Fatal("Cambiar no ha reescrito el ajustes.json roto")
+	}
+}

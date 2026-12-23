@@ -1,14 +1,17 @@
 /**
- * FiltersModal — reglas/filtros de servidor de Sytue Mail. Lista las reglas de la
- * cuenta (activar/desactivar, borrar) y crea nuevas con un ASISTENTE corto:
- * qué correos → qué hacer con ellos → resumen en una frase → crear. Las aplica el
- * servidor al correo entrante; aquí solo el CRUD vía BFF. docs/CONVENTIONS.md §5.
+ * FiltersModal — reglas/filtros de Sytue Mail. Lista las reglas de la cuenta
+ * (activar/desactivar, editar, borrar) y las crea o las cambia con un ASISTENTE corto:
+ * qué correos → qué hacer con ellos → resumen en una frase → guardar. Al llegar el correo
+ * las aplica quien lo guarda: el servicio o, con la bóveda, el dispositivo que lo recibe.
+ * Con la bóveda, además, se pueden pasar a petición por lo que ya hay.
+ * docs/CONVENTIONS.md §5.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import {
   Button,
   ChoiceCard,
+  ConfirmDialog,
   EmptyState,
   FieldGroup,
   FieldHint,
@@ -27,7 +30,7 @@ import {
 } from '@sytue/ui';
 import type { IconName, WizardStep } from '@sytue/ui';
 import { type Mailbox, type MailFilter, type MailFilterInput } from '../client/mailApi.js';
-import { usePrivateMailApi } from '../client/privateMailApi.js';
+import { useCorreoEnBoveda, usePrivateMailApi } from '../client/privateMailApi.js';
 import { formatList, type Locale } from '@sytue/i18n';
 import { useT, type MailMessageKey } from '../i18n/index.js';
 import { mailboxLabel } from './utils.js';
@@ -40,6 +43,8 @@ interface Props {
   /** Carpetas de la cuenta, para el destino de «Mover a…». */
   mailboxes: Mailbox[];
   onClose: () => void;
+  /** Una regla ha movido o marcado correo que ya estaba: la bandeja se vuelve a leer. */
+  onAplicada?: (() => void) | undefined;
   /** Borrador inicial (el remitente del correo abierto): abre el asistente ya relleno. */
   initial?: Partial<Draft> | undefined;
 }
@@ -110,10 +115,13 @@ export function FiltersModal({
   open,
   mailboxes,
   onClose,
+  onAplicada,
   initial,
 }: Props): JSX.Element | null {
   const t = useT(locale);
-  const { listFilters, saveFilter, deleteFilter } = usePrivateMailApi();
+  const { listFilters, saveFilter, deleteFilter, applyFilter } = usePrivateMailApi();
+  // Solo el buzón de la bóveda sabe repasar lo que ya hay: el servicio aplica al llegar.
+  const enBoveda = useCorreoEnBoveda();
   const toast = useToast();
   const [filters, setFilters] = useState<MailFilter[]>([]);
   const [loading, setLoading] = useState(false);
@@ -126,6 +134,11 @@ export function FiltersModal({
   const [reload, setReload] = useState(0);
   // Asistente de creación: null = viendo la lista; 0..2 = paso del asistente.
   const [step, setStep] = useState<number | null>(null);
+  // La regla que se está cambiando; null, el asistente crea una nueva.
+  const [editando, setEditando] = useState<MailFilter | null>(null);
+  // «Aplicar a lo que ya tengo»: la que se va a confirmar, y si está en marcha.
+  const [porAplicar, setPorAplicar] = useState<MailFilter | null>(null);
+  const [aplicando, setAplicando] = useState(false);
   // «Otra carpeta»: el destino se elige en un desplegable aparte.
   const [pickOther, setPickOther] = useState(false);
   // Al abrir: con un borrador inicial («Crear una regla para este remitente») el
@@ -136,6 +149,7 @@ export function FiltersModal({
   // regla» (startWizard) empezaba en blanco, con el remitente perdido.
   useEffect(() => {
     if (!open) return;
+    setEditando(null);
     if (initial) {
       setDraft({ ...EMPTY, ...initial });
       setStep(0);
@@ -215,10 +229,21 @@ export function FiltersModal({
   function handleToggle(f: MailFilter): void {
     const next = !f.enabled;
     setFilters((prev) => prev.map((x) => (x.id === f.id ? { ...x, enabled: next } : x)));
-    void saveFilter({ id: f.id, ...toInput(f), enabled: next }).catch((error: unknown) => {
-      setFilters((prev) => prev.map((x) => (x.id === f.id ? { ...x, enabled: !next } : x)));
-      toast.notify(avisoDeFallo(error, locale, { tone: 'danger', title: t('rules.toggleFailed') }));
-    });
+    void saveFilter({ id: f.id, ...toInput(f), enabled: next })
+      // La regla guardada estrena revisión: sin volver a leerla, el segundo cambio
+      // saldría con la vieja y el núcleo lo rechazaría. Si la lectura falla, da igual.
+      .then(() =>
+        listFilters().then(
+          ({ filters: list }) => setFilters(list),
+          () => undefined,
+        ),
+      )
+      .catch((error: unknown) => {
+        setFilters((prev) => prev.map((x) => (x.id === f.id ? { ...x, enabled: !next } : x)));
+        toast.notify(
+          avisoDeFallo(error, locale, { tone: 'danger', title: t('rules.toggleFailed') }),
+        );
+      });
   }
 
   function handleDelete(f: MailFilter): void {
@@ -235,8 +260,11 @@ export function FiltersModal({
     setSaving(true);
     try {
       await saveFilter({
+        // Al cambiar una, conserva su sitio, si estaba activa y la revisión de la que
+        // parte: con ella el núcleo rechaza pisar lo que otro dispositivo haya cambiado.
+        ...(editando ? { id: editando.id, ...toInput(editando) } : {}),
         name: draft.name.trim(),
-        enabled: true,
+        enabled: editando?.enabled ?? true,
         matchFrom: draft.matchFrom.trim(),
         matchSubject: draft.matchSubject.trim(),
         moveTo: draft.moveTo || null,
@@ -244,17 +272,23 @@ export function FiltersModal({
         markFlagged: draft.markFlagged,
       });
       setDraft(EMPTY);
+      setEditando(null);
       setPickOther(false);
       setStep(null); // vuelve a la lista, donde ya se ve la regla nueva
       setReload((n) => n + 1); // recarga la lista con la regla nueva (y su id)
       toast.notify({
         tone: 'success',
-        title: t('rules.created'),
+        title: editando ? t('rules.updated') : t('rules.created'),
         description: t('rules.createdDescription'),
       });
     } catch (error) {
       // El asistente sigue abierto con la regla escrita: con una fusión, para cuando acabe.
-      toast.notify(avisoDeFallo(error, locale, { tone: 'danger', title: t('rules.createFailed') }));
+      toast.notify(
+        avisoDeFallo(error, locale, {
+          tone: 'danger',
+          title: editando ? t('rules.updateFailed') : t('rules.createFailed'),
+        }),
+      );
     } finally {
       setSaving(false);
     }
@@ -262,8 +296,45 @@ export function FiltersModal({
 
   function startWizard(): void {
     setDraft(EMPTY);
+    setEditando(null);
     setPickOther(false);
     setStep(0);
+  }
+
+  function startEdit(f: MailFilter): void {
+    setDraft({
+      name: f.name,
+      matchFrom: f.matchFrom,
+      matchSubject: f.matchSubject,
+      moveTo: f.moveTo ?? '',
+      markRead: f.markRead,
+      markFlagged: f.markFlagged,
+    });
+    setEditando(f);
+    setPickOther(otherTargets.some((m) => m.id === f.moveTo));
+    setStep(0);
+  }
+
+  async function handleApply(f: MailFilter): Promise<void> {
+    if (aplicando) return;
+    setAplicando(true);
+    try {
+      const { changed, skipped } = await applyFilter(f.id);
+      setPorAplicar(null);
+      toast.notify({
+        tone: 'success',
+        title: changed ? t('rules.applied', { count: changed }) : t('rules.appliedNone'),
+        // Lo que ya se movió a mano se respeta, y se dice: si no, parece que se dejó algo.
+        ...(skipped ? { description: t('rules.appliedSkipped', { count: skipped }) } : {}),
+      });
+      if (changed) onAplicada?.();
+    } catch (error) {
+      // Lo hecho hasta el fallo está bien hecho y repetirlo no lo repite: basta reintentar.
+      toast.notify(avisoDeFallo(error, locale, { tone: 'danger', title: t('rules.applyFailed') }));
+      onAplicada?.();
+    } finally {
+      setAplicando(false);
+    }
   }
 
   const hasCondition = draft.matchFrom.trim() !== '' || draft.matchSubject.trim() !== '';
@@ -407,7 +478,7 @@ export function FiltersModal({
       title: t('rules.stepSummaryTitle'),
       heading: t('rules.stepSummaryHeading'),
       description: t('rules.stepSummaryDescription'),
-      nextLabel: t('rules.create'),
+      nextLabel: editando ? t('rules.saveChanges') : t('rules.create'),
       onNext: () => void handleAdd(),
       content: (
         <div class="flex flex-col gap-4">
@@ -450,11 +521,13 @@ export function FiltersModal({
     },
   ];
 
-  return (
+  const lista = (
     <Modal
       open={open}
       onClose={onClose}
-      title={step === null ? t('rules.title') : t('rules.newTitle')}
+      title={
+        step === null ? t('rules.title') : editando ? t('rules.editTitle') : t('rules.newTitle')
+      }
       size="lg"
       {...(step === null
         ? {
@@ -520,39 +593,56 @@ export function FiltersModal({
           ) : (
             <ul class="divide-border border-border flex flex-col divide-y rounded-md border">
               {filters.map((f) => (
-                // En el teléfono, la regla entera arriba y «Activa» y borrar debajo: al
-                // lado, condición y acción se quedaban en 169 px y no se leían.
-                <li
-                  key={f.id}
-                  class="flex items-start justify-between gap-3 px-3 py-2.5 max-md:flex-col max-md:items-stretch max-md:gap-1"
-                >
+                // La regla entera arriba y lo que se hace con ella debajo: al lado, la
+                // acción quedaba cortada y no se sabía qué hacía la regla.
+                <li key={f.id} class="flex flex-col gap-1 px-3 py-2.5">
                   <div class="min-w-0">
                     <p class="text-text truncate text-sm font-medium">
                       {f.name || conditionText(f)}
                     </p>
-                    <p class="sytue-meta truncate max-md:whitespace-normal">
+                    <p class="sytue-meta break-words">
                       {conditionText(f)} → {actionText(f)}
                     </p>
                   </div>
-                  <div class="flex shrink-0 items-center gap-2 max-md:justify-between">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
                     <Switch
                       label={t('rules.enabled')}
                       checked={f.enabled}
                       onChange={() => handleToggle(f)}
                       class="text-sm"
                     />
-                    <button
-                      type="button"
-                      // 28px no se apunta con el dedo, y este botón BORRA una regla y
-                      // vive pegado al interruptor de activarla: fallar el objetivo
-                      // tenía consecuencias. 44px (WCAG 2.5.8) solo con puntero grueso,
-                      // como el Button de @sytue/ui.
-                      class="text-text-subtle hover:bg-bg-subtle hover:text-danger-text sytue-focus-ring grid h-7 w-7 shrink-0 place-items-center rounded-sm transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
-                      aria-label={t('rules.deleteRule', { rule: f.name || conditionText(f) })}
-                      onClick={() => handleDelete(f)}
-                    >
-                      <Icon name="close" size={16} />
-                    </button>
+                    <span class="flex flex-wrap items-center gap-1">
+                      {enBoveda ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={t('rules.applyRule', { rule: f.name || conditionText(f) })}
+                          onClick={() => setPorAplicar(f)}
+                        >
+                          {t('rules.apply')}
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={t('rules.editRule', { rule: f.name || conditionText(f) })}
+                        onClick={() => startEdit(f)}
+                      >
+                        {t('settings.edit')}
+                      </Button>
+                      <button
+                        type="button"
+                        // 28px no se apunta con el dedo, y este botón BORRA una regla y
+                        // vive pegado al interruptor de activarla: fallar el objetivo
+                        // tenía consecuencias. 44px (WCAG 2.5.8) solo con puntero grueso,
+                        // como el Button de @sytue/ui.
+                        class="text-text-subtle hover:bg-bg-subtle hover:text-danger-text sytue-focus-ring grid h-7 w-7 shrink-0 place-items-center rounded-sm transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                        aria-label={t('rules.deleteRule', { rule: f.name || conditionText(f) })}
+                        onClick={() => handleDelete(f)}
+                      >
+                        <Icon name="close" size={16} />
+                      </button>
+                    </span>
                   </div>
                 </li>
               ))}
@@ -561,6 +651,34 @@ export function FiltersModal({
         </SettingsSection>
       )}
     </Modal>
+  );
+
+  return (
+    <>
+      {lista}
+      <ConfirmDialog
+        open={open && porAplicar !== null}
+        onClose={() => {
+          if (!aplicando) setPorAplicar(null);
+        }}
+        onConfirm={() => {
+          if (porAplicar) void handleApply(porAplicar);
+        }}
+        title={t('rules.applyTitle')}
+        confirmLabel={t('rules.apply')}
+        cancelLabel={t('common.cancel')}
+        busy={aplicando}
+      >
+        {porAplicar ? (
+          <div class="flex flex-col gap-2">
+            <p>
+              {conditionText(porAplicar)} → {actionText(porAplicar)}
+            </p>
+            <p class="text-text-muted">{t('rules.applyBody')}</p>
+          </div>
+        ) : null}
+      </ConfirmDialog>
+    </>
   );
 }
 
@@ -574,5 +692,7 @@ function toInput(f: MailFilter): MailFilterInput {
     moveTo: f.moveTo,
     markRead: f.markRead,
     markFlagged: f.markFlagged,
+    // De la que parte el cambio: con la bóveda, sin ella no hay cambio que valga.
+    ...(f.revision ? { revision: f.revision } : {}),
   };
 }

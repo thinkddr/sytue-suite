@@ -67,7 +67,10 @@ type Eleccion struct {
 	// Escalon es el de la etiqueta. Cero es text-base; los radios de Rooms usan text-sm.
 	Escalon tema.Escalon
 	// Acento es el token del `accent-color` de la casilla marcada (vacío: `primary`).
-	Acento    string
+	Acento string
+	// Sobre es el token de lo que hay detrás de la casilla y su etiqueta, contra lo que se
+	// componen al apagarse. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre     string
 	AlCambiar func(bool)
 
 	inerte, enfocado, encima bool
@@ -252,7 +255,8 @@ func (e *Eleccion) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.objetos = r.aro.Antes(r.pieza.Objetos()...)
 	if !e.SinEtiqueta {
-		r.texto = Texto(e.Etiqueta, e.escalon(), Normal, atenuar(tema.Color("text", v), e.inerte))
+		t := TintasDe(e, v)
+		r.texto = Texto(e.Etiqueta, e.escalon(), Normal, atenuar(t.Color("text"), e.inerte, t.Fondo(e.Sobre)))
 		r.parrafo = NuevoParrafo(e.Etiqueta, e.escalon(), Normal, "text", v)
 		r.objetos = append(r.objetos, r.texto, r.parrafo)
 	}
@@ -365,19 +369,22 @@ func filaDeControl(alto, lado, linea, texto float32) (yControl, yTexto float32) 
 
 func (r *eleccionRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.pieza.Pintar(EstadoCasilla{Marcada: r.e.Marcada, Parcial: r.e.Parcial, Encima: r.e.encima && !r.e.inerte, Inerte: r.e.inerte, Acento: r.e.Acento}, v)
+	// Dentro de una caja con roles (ConRoles) la etiqueta y lo de detrás son los de la caja;
+	// la casilla sigue siendo la nativa del tema, como en Chromium.
+	t := TintasDe(r.e, v)
+	r.pieza.PintarCon(EstadoCasilla{Marcada: r.e.Marcada, Parcial: r.e.Parcial, Encima: r.e.encima && !r.e.inerte, Inerte: r.e.inerte, Acento: r.e.Acento, Sobre: r.e.Sobre}, t)
 	r.aro.Pintar(v)
 	r.aro.Ver(r.e.enfocado)
 	envuelve := r.e.envuelveEn(r.e.Size().Width)
 	if r.texto != nil {
 		r.texto.Text = r.e.Etiqueta
-		r.texto.Color = atenuar(tema.Color("text", v), r.e.inerte)
+		r.texto.Color = atenuar(t.Color("text"), r.e.inerte, t.Fondo(r.e.Sobre))
 		r.texto.Refresh()
 		ver(r.texto, !envuelve)
 	}
 	if r.parrafo != nil {
 		r.parrafo.Texto, r.parrafo.Escalon = r.e.Etiqueta, r.e.escalon()
-		r.parrafo.Tinta = atenuar(tema.Color("text", v), r.e.inerte)
+		r.parrafo.Tinta = atenuar(t.Color("text"), r.e.inerte, t.Fondo(r.e.Sobre))
 		r.parrafo.Ancho = r.e.AnchoEtiqueta
 		r.parrafo.Refresh()
 		ver(r.parrafo, envuelve)

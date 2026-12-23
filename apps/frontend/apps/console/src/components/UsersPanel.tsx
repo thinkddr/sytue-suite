@@ -31,11 +31,19 @@ import {
 import { formatDate, formatDateTime, type Locale } from '@sytue/i18n';
 import { useT, type ConsoleMessageKey, type T } from '../i18n/index.js';
 import UserMailboxes from './UserMailboxes.js';
+import ActividadPersona from './ActividadPersona.js';
+import AnadirAGrupo from './AnadirAGrupo.js';
+import CerrarCuenta from './CerrarCuenta.js';
+import DirectorioDirecciones from './DirectorioDirecciones.js';
 import FichaAcceso from './FichaAcceso.js';
+import GenerarContrasena from './GenerarContrasena.js';
+import ImportarAtributos from './ImportarAtributos.js';
+import ReenviarInvitacion from './ReenviarInvitacion.js';
 import HistorialLotes, { FallosLote } from './HistorialLotes.js';
 import BajasRecuperables from './BajasRecuperables.js';
 import FuentesRetenidas from './FuentesRetenidas.js';
 import { useTGestion } from '../i18n/gestion/index.js';
+import { useTHerramientas } from '../i18n/herramientas/index.js';
 import {
   fallosDelLote,
   MAX_LOTE,
@@ -46,6 +54,7 @@ import InviteUserWizard from './InviteUserWizard.js';
 import type { DirectoryUser, SytueRole, SytueService, Tenant } from '../lib/types.js';
 import type { PendingInvitation, UserImpact } from '../lib/admin.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
+import { useSesionCaida } from '@sytue/shell';
 import { motivoSinRooms, type CuerpoSinRooms } from '../lib/sin-rooms.js';
 import { accionPedida, consultaPedida } from '../lib/paleta.js';
 import {
@@ -222,6 +231,11 @@ interface UsersPanelProps {
    * invitar como propietario (Sytue ID lo rechaza con 403 a un admin).
    */
   canGrantOwner?: boolean;
+  /**
+   * Quien mira administra la organización (no es un rol delegado): solo entonces puede
+   * bajarse las direcciones de todos. El BFF lo comprueba igual.
+   */
+  esAdministracion?: boolean;
 }
 
 function Inner({
@@ -232,9 +246,17 @@ function Inner({
   live = true,
   locale,
   canGrantOwner = false,
+  esAdministracion = false,
   t,
 }: UsersPanelProps & { t: T }) {
   const toast = useToast();
+  /*
+   * La sesión caída en las acciones de la ficha y del lote. En una pestaña nueva: la
+   * ficha abierta, lo escrito en ella (departamento, contraseña nueva) y la selección del
+   * lote se quedan como estaban, y basta con repetir. Con «No se pudo…» parecía que el
+   * servicio había rechazado la acción.
+   */
+  const sesion = useSesionCaida({ locale });
   const [items, setItems] = useState<DirectoryUser[]>(users);
   const [query, setQuery] = useState('');
   const [tenant, setTenant] = useState('all');
@@ -253,6 +275,10 @@ function Inner({
   const [fallosLote, setFallosLote] = useState<ResultadoLote[]>([]);
   const [recortado, setRecortado] = useState(false);
   const tg = useTGestion(locale);
+  const th = useTHerramientas(locale);
+  const [dialogo, setDialogo] = useState<'' | 'direcciones' | 'importar' | 'grupo'>('');
+  // Cambia al dar de baja a alguien, para que la lista de recuperables se vuelva a pedir.
+  const [bajas, setBajas] = useState(0);
   // Reset de contraseña por admin (panel inline dentro de la ficha).
   const [resetting, setResetting] = useState(false);
   const [newPw, setNewPw] = useState('');
@@ -361,11 +387,12 @@ function Inner({
     if (savingAttrs) return;
     setSavingAttrs(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/profile`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(u.id)}/profile`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(d),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       // Se toma lo que devuelve el servicio, no lo tecleado: Sytue ID normaliza
       // (recorta, acota), y quedarse con el texto de la caja enseñaría un valor
@@ -463,11 +490,12 @@ function Inner({
     if (revocando) return;
     setRevocando(email);
     try {
-      const res = await fetch('/api/admin/invitations', {
+      const res = await sesion.mandar('/api/admin/invitations', {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as { revoked?: boolean };
       toast.notify({
@@ -583,11 +611,13 @@ function Inner({
     if (marcados.size === 0 || enLote) return;
     setEnLote(true);
     try {
-      const res = await fetch('/api/admin/users/bulk', {
+      const res = await sesion.mandar('/api/admin/users/bulk', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, user_ids: [...marcados], ...(role ? { role } : {}) }),
       });
+      // Sin sesión no se ha aplicado a nadie: la selección se queda para repetir.
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as { applied?: number; results?: ResultadoLote[] };
       const total = data.results?.length ?? marcados.size;
@@ -673,21 +703,35 @@ function Inner({
   // acceso se corta de inmediato, no al caducar el token).
   async function toggleEnabled(u: DirectoryUser) {
     const suspend = u.enabled; // habilitado ahora ⇒ la acción es suspender
-    setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, enabled: !suspend } : it)));
-    setSelected((s) => (s && s.id === u.id ? { ...s, enabled: !suspend } : s));
+    // Desde aquí se suspende la cuenta entera y se reactiva del todo: en los dos casos
+    // deja de ser «solo en esta organización».
+    const ahora = { enabled: !suspend, suspendedHere: false };
+    const antes = { enabled: u.enabled, suspendedHere: u.suspendedHere === true };
+    setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, ...ahora } : it)));
+    setSelected((s) => (s && s.id === u.id ? { ...s, ...ahora } : s));
     // El motivo se lee de la respuesta: suspender espera a Rooms (D1), y con Rooms
     // caído «Reintenta en unos segundos» mandaba a repetir algo que falla igual
     // hasta que vuelva. El BFF propaga el código de Sytue ID (`proxyError`).
     let motivo: string | undefined;
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/status`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(u.id)}/status`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status: suspend ? 'suspended' : 'active' }),
       });
+      if (!res) {
+        // No se ha cambiado nada: la fila vuelve a como estaba y el motivo lo da el aviso.
+        setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, enabled: u.enabled } : it)));
+        setSelected((s) => (s && s.id === u.id ? { ...s, enabled: u.enabled } : s));
+        return;
+      }
       if (!res.ok) {
         const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
-        motivo = motivoSinRooms(cuerpo, t, 'persona');
+        // Y un bloqueo de la plataforma no se levanta desde aquí: repetirlo tampoco vale.
+        motivo =
+          cuerpo.code === 'platform_blocked'
+            ? tg('gestion.lote.codigo.platform_blocked')
+            : motivoSinRooms(cuerpo, t, 'persona');
         throw new Error(String(res.status));
       }
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
@@ -699,8 +743,8 @@ function Inner({
           : t('users.toast.reactivatedHint', { email: u.email }),
       });
     } catch (err) {
-      setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, enabled: u.enabled } : it)));
-      setSelected((s) => (s && s.id === u.id ? { ...s, enabled: u.enabled } : s));
+      setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, ...antes } : it)));
+      setSelected((s) => (s && s.id === u.id ? { ...s, ...antes } : s));
       actionError(err, t('users.toast.statusFailed'), motivo);
     }
   }
@@ -709,9 +753,10 @@ function Inner({
   // cambiar su estado: obliga a volver a iniciar sesión en toda la suite.
   async function forceLogout(u: DirectoryUser) {
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/sessions`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(u.id)}/sessions`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
       toast.notify({
@@ -744,11 +789,13 @@ function Inner({
     if (newPw.length < 8 || newPw !== confirmPw || savingPw) return;
     setSavingPw(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/password`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(u.id)}/password`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ new_password: newPw }),
       });
+      if (!res) return;
+      if (await pedirReautenticacion(res)) return;
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
       toast.notify({
@@ -773,9 +820,12 @@ function Inner({
     if (sendingLink) return;
     setSendingLink(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/reset-password`, {
-        method: 'POST',
-      });
+      const res = await sesion.mandar(
+        `/api/admin/users/${encodeURIComponent(u.id)}/reset-password`,
+        { method: 'POST' },
+      );
+      if (!res) return;
+      if (await pedirReautenticacion(res)) return;
       if (!res.ok) throw new Error(String(res.status));
       toast.notify({
         tone: 'success',
@@ -806,9 +856,11 @@ function Inner({
     if (resettingMfa) return;
     setResettingMfa(true);
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/reset-mfa`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(u.id)}/reset-mfa`, {
         method: 'POST',
       });
+      if (!res) return;
+      if (await pedirReautenticacion(res)) return;
       if (!res.ok) throw new Error(String(res.status));
       setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, mfaEnabled: false } : it)));
       setSelected((s) => (s && s.id === u.id ? { ...s, mfaEnabled: false } : s));
@@ -845,11 +897,16 @@ function Inner({
     setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, roles: [role] } : it)));
     setSelected((s) => (s && s.id === u.id ? { ...s, roles: [role] } : s));
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/role`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(u.id)}/role`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ role }),
       });
+      if (!res) {
+        setItems((prev) => prev.map((it) => (it.id === u.id ? { ...it, roles: [previous] } : it)));
+        setSelected((s) => (s && s.id === u.id ? { ...s, roles: [previous] } : s));
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json().catch(() => ({}))) as { sessions_revoked?: number };
       toast.notify({
@@ -890,9 +947,10 @@ function Inner({
     // dice que sigue en la organización y que se repite cuando Rooms vuelva.
     let motivo: string | undefined;
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}/membership`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(u.id)}/membership`, {
         method: 'DELETE',
       });
+      if (!res) return;
       // Quitar a alguien exige autenticación reciente: a confirmarla, y de vuelta aquí.
       if (await pedirReautenticacion(res)) return;
       if (!res.ok) {
@@ -951,6 +1009,7 @@ function Inner({
           {t('users.offline')}
         </InlineHelp>
       ) : null}
+      {sesion.aviso && !selected ? <div class="mx-4 mt-3 shrink-0">{sesion.aviso}</div> : null}
       <div class="border-border bg-surface flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
         {/*
           Cada filtro mide lo que su ENVOLTORIO: `Input` y `Select` son `w-full`
@@ -1007,6 +1066,22 @@ function Inner({
             se reparten el ancho; si no caben a la par, cada una toma la suya
             entera en vez de quedar una a la derecha y otra a la izquierda. */}
         <div class="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <Button
+            variant="secondary"
+            class="grow sm:grow-0"
+            disabled={!live}
+            onClick={() => setDialogo('direcciones')}
+          >
+            {th('herr.direcciones.titulo')}
+          </Button>
+          <Button
+            variant="secondary"
+            class="grow sm:grow-0"
+            disabled={!live}
+            onClick={() => setDialogo('importar')}
+          >
+            {th('herr.importar.titulo')}
+          </Button>
           <Button
             variant="secondary"
             class="grow sm:grow-0"
@@ -1112,6 +1187,14 @@ function Inner({
           </Select>
           <Button
             size="sm"
+            variant="secondary"
+            disabled={enLote}
+            onClick={() => setDialogo('grupo')}
+          >
+            {th('herr.grupo.abrir')}
+          </Button>
+          <Button
+            size="sm"
             variant="ghost"
             class="ml-auto"
             disabled={enLote}
@@ -1171,6 +1254,12 @@ function Inner({
                     date: formatDate(locale, new Date(inv.expires_at)),
                   })}
                 </span>
+                <ReenviarInvitacion
+                  invitacion={inv}
+                  locale={locale}
+                  disabled={revocando !== ''}
+                  onHecho={cargarPendientes}
+                />
                 <Button
                   size="sm"
                   variant="ghost"
@@ -1187,7 +1276,7 @@ function Inner({
       )}
 
       {live ? <HistorialLotes locale={locale} nombre={nombreDe} /> : null}
-      {live ? <BajasRecuperables locale={locale} /> : null}
+      {live ? <BajasRecuperables key={bajas} locale={locale} /> : null}
       {live ? <FuentesRetenidas locale={locale} /> : null}
 
       {/* Caja de tabla: abraza el contenido con pocas filas y, cuando crece,
@@ -1276,6 +1365,7 @@ function Inner({
       >
         {selected ? (
           <div class="flex flex-col gap-4">
+            {sesion.aviso}
             <div class="flex min-w-0 items-center gap-3">
               <Avatar name={selected.fullName} size="lg" />
               <div class="min-w-0">
@@ -1419,6 +1509,12 @@ function Inner({
 
             <FichaAcceso key={selected.id} userId={selected.id} locale={locale} t={t} />
 
+            <ActividadPersona
+              key={`actividad-${selected.id}`}
+              userId={selected.id}
+              locale={locale}
+            />
+
             <div>
               <p class="text-text mb-1 text-sm font-semibold">{t('users.detail.provisioning')}</p>
               <ul class="flex flex-col gap-1">
@@ -1507,6 +1603,9 @@ function Inner({
                   onChange={() => void toggleEnabled(selected)}
                 />
               )}
+              {selected.suspendedHere ? (
+                <p class="text-text-muted text-sm">{th('herr.suspendidaAqui')}</p>
+              ) : null}
               <div class="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" onClick={() => void forceLogout(selected)}>
                   {t('users.action.forceLogout')}
@@ -1600,6 +1699,14 @@ function Inner({
                   ) : confirmPw.length > 0 && confirmPw !== newPw ? (
                     <p class="text-danger-text text-xs">{t('users.resetPw.mismatch')}</p>
                   ) : null}
+                  <GenerarContrasena
+                    valor={newPw}
+                    locale={locale}
+                    onGenerada={(pw) => {
+                      setNewPw(pw);
+                      setConfirmPw(pw);
+                    }}
+                  />
                   <div class="flex gap-2">
                     <Button
                       variant="primary"
@@ -1665,10 +1772,54 @@ function Inner({
                   </Button>
                 )}
               </div>
+
+              <div class="border-border mt-1 border-t pt-3">
+                <CerrarCuenta
+                  key={selected.id}
+                  persona={selected}
+                  ultimaPropietaria={impacto?.last_owner ?? false}
+                  locale={locale}
+                  onCerrada={() => {
+                    setItems((prev) => prev.filter((it) => it.id !== selected.id));
+                    setBajas((n) => n + 1);
+                    closeModal();
+                  }}
+                >
+                  <ImpactoLista impacto={impacto} t={t} />
+                </CerrarCuenta>
+              </div>
             </div>
           </div>
         ) : null}
       </Modal>
+
+      {dialogo === 'direcciones' ? (
+        <DirectorioDirecciones
+          locale={locale}
+          puedeExportar={esAdministracion}
+          onCerrar={() => setDialogo('')}
+        />
+      ) : null}
+      {dialogo === 'importar' ? (
+        <ImportarAtributos
+          locale={locale}
+          onGuardados={(personas) => {
+            const porId = new Map(personas.map((p) => [p.id, p]));
+            setItems((prev) => prev.map((it) => porId.get(it.id) ?? it));
+          }}
+          onCerrar={() => setDialogo('')}
+        />
+      ) : null}
+      {dialogo === 'grupo' ? (
+        <AnadirAGrupo
+          personas={[...marcados].map((id) => ({ id, nombre: nombreDe(id) }))}
+          locale={locale}
+          onCerrar={(hecho) => {
+            setDialogo('');
+            if (hecho) setMarcados(new Set());
+          }}
+        />
+      ) : null}
 
       <Modal
         open={inviteOpen}
@@ -1701,6 +1852,7 @@ export default function UsersPanel({
   live,
   locale,
   canGrantOwner,
+  esAdministracion,
 }: UsersPanelProps) {
   return (
     <ToastProvider>
@@ -1712,6 +1864,7 @@ export default function UsersPanel({
         live={live ?? true}
         locale={locale}
         canGrantOwner={canGrantOwner ?? false}
+        esAdministracion={esAdministracion ?? false}
         t={useT(locale)}
       />
     </ToastProvider>

@@ -122,6 +122,10 @@ func (p *Pantalla) abrirEditor(n Nota) {
 		actual, _ := p.nota(n.ID)
 		return actual.Adjuntos
 	})
+	ed.NombreDeImagen = func(src string) string {
+		a, _ := p.adjuntoDeEnlace(src)
+		return a.Name
+	}
 	// «[[» busca como la herramienta, sin Drive; «@», la gente de la organización, salvo
 	// en un cuaderno cifrado: el servicio no lee su texto y la mención no avisaría a nadie.
 	ed.enlaces = p.nuevaBusquedaEnlaces(false)
@@ -131,6 +135,10 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	}
 	ed.AlCrecer = p.recolocarLienzo
 	ed.AlIrA = p.abrirIrA
+	ed.AlCopiar = p.copiarNota
+	if p.AppURL != nil {
+		ed.AlNotaNueva = func(html string, listo func(url, rotulo string)) { p.llevarANotaNueva(n.ID, html, listo) }
+	}
 	// En la hoja del árbol, «Ancho completo» en las herramientas: lo mismo que el «…»
 	// (ancho_lectura.go), encendido mientras la hoja va a todo el panel.
 	if p.lienzo.Llenar {

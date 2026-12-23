@@ -55,25 +55,36 @@ type copia struct {
 func (r *Rejilla) Copiar(p fyne.Clipboard, corte bool) {
 	c1, f1, c2, f2 := r.Rango()
 	cp := &copia{c0: c1, f0: f1, corte: corte, rango: [4]int{c1, f1, c2, f2}, hoja: r.L.Hoja()}
-	for f := f1; f <= f2; f++ {
-		var celdas []celdaCopia
-		var texto []string
-		for c := c1; c <= c2; c++ {
-			cc := r.L.celdaCopia(c, f)
-			if r.L.FormulaOculta(c, f) {
-				cc.html = escaparHTML(r.L.Texto(c, f)) // su VALOR, nunca el «=…»
-			}
-			celdas = append(celdas, cc)
-			texto = append(texto, r.L.Texto(c, f))
-		}
-		cp.celdas, cp.texto = append(cp.celdas, celdas), append(cp.texto, texto)
-	}
+	cp.celdas = r.L.copiarRango(formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2})
+	cp.texto = mapa(cp.celdas, func(cc celdaCopia) string { return cc.visto })
 	cp.tsv = serializarTSV(cp.texto)
 	r.copiado = cp
 	if p != nil {
 		p.SetContent(cp.tsv)
 		guardarCopia(cp)
 	}
+}
+
+// copiarRango son las celdas de un rango con lo que se ve y vale cada una. De una fórmula
+// oculta sale su VALOR, nunca el «=…».
+func (l *Libro) copiarRango(rc formula.Rect) [][]celdaCopia {
+	out := make([][]celdaCopia, 0, rc.R2-rc.R1+1)
+	for f := rc.R1; f <= rc.R2; f++ {
+		fila := make([]celdaCopia, 0, rc.C2-rc.C1+1)
+		for c := rc.C1; c <= rc.C2; c++ {
+			cc := l.celdaCopia(c, f)
+			cc.visto = l.Texto(c, f)
+			if l.FormulaOculta(c, f) {
+				cc.html = escaparHTML(cc.visto)
+			}
+			if n, ok := l.Valor(c, f).(float64); ok {
+				cc.valor = &n
+			}
+			fila = append(fila, cc)
+		}
+		out = append(out, fila)
+	}
+	return out
 }
 
 // copiaCompartida es la copia de alta fidelidad en disco, para otra ventana de Calcus.
@@ -86,9 +97,11 @@ type copiaCompartida struct {
 }
 
 type celdaGuardada struct {
-	HTML string      `json:"html,omitempty"`
-	Num  *FormatoNum `json:"num,omitempty"`
-	Est  *Estilo     `json:"est,omitempty"`
+	HTML  string      `json:"html,omitempty"`
+	Num   *FormatoNum `json:"num,omitempty"`
+	Est   *Estilo     `json:"est,omitempty"`
+	Visto string      `json:"visto,omitempty"`
+	Valor *float64    `json:"valor,omitempty"`
 }
 
 // carpetaCopia es dónde va; las pruebas la cambian por una temporal.
@@ -105,7 +118,7 @@ func guardarCopia(cp *copia) {
 	}
 	g := copiaCompartida{
 		TSV: cp.tsv, C0: cp.c0, F0: cp.f0, Texto: cp.texto,
-		Celdas: mapa(cp.celdas, func(c celdaCopia) celdaGuardada { return celdaGuardada{c.html, c.num, c.est} }),
+		Celdas: mapa(cp.celdas, func(c celdaCopia) celdaGuardada { return celdaGuardada{c.html, c.num, c.est, c.visto, c.valor} }),
 	}
 	datos, err := json.Marshal(g)
 	if err != nil {
@@ -141,8 +154,17 @@ func copiaDeOtra(texto string) *copia {
 	}
 	return &copia{
 		tsv: g.TSV, c0: g.C0, f0: g.F0, texto: g.Texto,
-		celdas: mapa(g.Celdas, func(c celdaGuardada) celdaCopia { return celdaCopia{c.HTML, c.Num, c.Est} }),
+		celdas: mapa(g.Celdas, func(c celdaGuardada) celdaCopia { return celdaCopia{c.HTML, c.Num, c.Est, c.Visto, c.Valor} }),
 	}
+}
+
+// loCopiado es la copia de alta fidelidad de `texto`, de esta ventana o de otra; nil si lo
+// que hay en el portapapeles es de otra aplicación.
+func (r *Rejilla) loCopiado(texto string) *copia {
+	if cp := r.copiado; cp != nil && cp.tsv == texto {
+		return cp
+	}
+	return copiaDeOtra(texto)
 }
 
 // Pegar vuelca `texto` —lo que hay en el portapapeles— en la esquina superior
@@ -153,11 +175,8 @@ func (r *Rejilla) Pegar(texto string, soloValores bool) {
 		return
 	}
 	c0, f0, _, _ := r.Rango()
-	cp := r.copiado
-	if cp == nil || cp.tsv != texto {
-		cp = copiaDeOtra(texto) // la de otra ventana de Calcus, si es esta
-	}
-	nuestra := cp != nil && cp.tsv == texto
+	cp := r.loCopiado(texto)
+	nuestra := cp != nil
 	var bloque [][]celdaCopia
 	switch {
 	case nuestra && !soloValores:

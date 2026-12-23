@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -81,7 +80,9 @@ func ResumenDeComentarios(anotaciones []AnotacionLeida, r RotulosResumen) string
 }
 
 // nombreTxt es el del PDF con `.txt` (y el sufijo que se le pida).
-func (p *Pantalla) nombreTxt(sufijo string) string {
+func (p *Pantalla) nombreTxt(sufijo string) string { return p.nombreSinExtension() + sufijo + ".txt" }
+
+func (p *Pantalla) nombreSinExtension() string {
 	nombre := ""
 	if p.doc != nil {
 		f, _ := p.doc.paraElMotor()
@@ -94,7 +95,7 @@ func (p *Pantalla) nombreTxt(sufijo string) string {
 	if nombre == "" {
 		nombre = "documento"
 	}
-	return nombre + sufijo + ".txt"
+	return nombre
 }
 
 // guardarTexto deja `texto` en las descargas con los avisos de «Descargar».
@@ -118,13 +119,15 @@ func (p *Pantalla) descargarTexto() {
 	if p.Contenido == nil {
 		return
 	}
-	p.cargarTexto(func(paginas [][]Fragmento) {
-		if paginas == nil {
-			p.Error, p.Aviso = "", p.t("pdf.ai.noText")
-			p.Recomponer()
-			return
-		}
-		p.guardarTexto(p.nombreTxt(""), TextoDelPDF(paginas))
+	p.conLasRespuestas(func() {
+		p.cargarTexto(func(paginas [][]Fragmento) {
+			if paginas == nil {
+				p.Error, p.Aviso = "", p.t("pdf.ai.noText")
+				p.Recomponer()
+				return
+			}
+			p.guardarTexto(p.nombreTxt(""), TextoDelPDF(paginas))
+		})
 	})
 }
 
@@ -154,7 +157,7 @@ func (p *Pantalla) descargarResumen() {
 		return
 	}
 	resumen := ResumenDeComentarios(p.Contenido.Anotaciones, RotulosResumen{
-		Pagina:  func(n int) string { return p.tv("pdf.page.n", i18n.Vars{"n": n}) },
+		Pagina:  func(n int) string { return p.tv("pdf.page.n", i18n.Vars{"n": p.Contenido.NombreDePagina(n)}) },
 		Tipo:    func(k string) string { return p.t("pdf.kind." + k) },
 		Anonimo: p.t("pdf.comments.anonymous"),
 	})
@@ -171,9 +174,29 @@ func (p *Pantalla) pedirPagina() {
 	if p.Contenido == nil {
 		return
 	}
-	p.preguntar(p.t("pdf.shortcuts.goTo"), strconv.Itoa(p.PaginaActual), true, func(v string) {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil {
-			p.IrA(n)
+	rotulos := p.Contenido.rotulosQueDicen()
+	p.preguntar(p.t("pdf.shortcuts.goTo"), rotuloDe(rotulos, p.PaginaActual), true, func(v string) {
+		if n, ok := paginaEscrita(v, rotulos); ok {
+			p.irAEscrita(n)
+		} else {
+			p.paginaDesconocida(v)
 		}
 	})
+}
+
+// paginaDesconocida dice que lo escrito no es ninguna página.
+func (p *Pantalla) paginaDesconocida(escrito string) {
+	p.noEstaba = p.tv("pdf.page.unknown", i18n.Vars{"name": strings.TrimSpace(escrito)})
+	p.Error, p.Aviso = "", p.noEstaba
+	p.Recomponer()
+}
+
+// irAEscrita va a la que se ha escrito: encontrada, ya no viene a cuento decir que la de
+// antes no estaba.
+func (p *Pantalla) irAEscrita(n int) {
+	if p.Aviso != "" && p.Aviso == p.noEstaba {
+		p.Aviso = ""
+		p.Recomponer()
+	}
+	p.IrA(n)
 }

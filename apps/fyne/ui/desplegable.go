@@ -530,10 +530,11 @@ func (r *menuRenderer) Layout(t fyne.Size) {
 	if hoja {
 		abajo = esquinaRecta
 	}
-	for _, o := range append(r.caja.Objetos(), r.marco) {
-		if rect, es := o.(*canvas.Rectangle); es {
-			rect.BottomLeftCornerRadius, rect.BottomRightCornerRadius = abajo, abajo
-		}
+	r.marco.BottomLeftCornerRadius, r.marco.BottomRightCornerRadius = abajo, abajo
+	if hoja {
+		r.caja.CambiarRadioAbajo(abajo)
+	} else {
+		r.caja.CambiarRadioAbajo(0) // las de arriba, y el relleno un borde por dentro
 	}
 	if hoja {
 		// Sin filetes a los lados ni abajo: la caja y el borde, 1 px más anchos por cada
@@ -752,7 +753,12 @@ func (e *ElementoMenu) colores(v tema.Variante) (fondo, texto, icono color.NRGBA
 	case e.Actual:
 		fondo = tema.Color("menu-selected", v)
 	}
-	return atenuar(fondo, e.Inerte), atenuar(texto, e.Inerte), atenuar(icono, e.Inerte)
+	// El `disabled:opacity-50` de MenuItem se compone sobre el PANEL del menú, que es lo
+	// que tiene detrás: `menu-surface`, y no `surface`. En oscuro son tres niveles y medio
+	// (#24292b frente a #1d2224); medido en Chromium, el rótulo apagado sale (133,138,140)
+	// y sobre `surface` salía (129,134,136). Ver TestElMenuApagadoSeComponeSobreSuPanel.
+	detras := tema.Color("menu-surface", v)
+	return atenuar(fondo, e.Inerte, detras), atenuar(texto, e.Inerte, detras), atenuar(icono, e.Inerte, detras)
 }
 
 // CreateRenderer construye la acción: caja sin borde, glifo y rótulo.
@@ -965,7 +971,8 @@ func (r *elementoRenderer) tintaTic(texto color.NRGBA) color.NRGBA {
 	if r.e.TintaTic == "" {
 		return texto
 	}
-	return atenuar(tema.Color(r.e.TintaTic, tema.De(fyne.CurrentApp().Settings().ThemeVariant())), r.e.Inerte)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	return atenuar(tema.Color(r.e.TintaTic, v), r.e.Inerte, tema.Color("menu-surface", v))
 }
 
 // SeparadorMenu es MenuSeparator.tsx: `-mx-1 my-1 h-px bg-border-subtle`. El `-mx-1` se

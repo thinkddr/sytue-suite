@@ -9,7 +9,8 @@ import type { JSX } from 'preact';
 import {
   Button,
   Dropdown,
-  MASCARA_SCROLL_X,
+  FlechasTira,
+  mascaraScrollX,
   MenuItem,
   Icon,
   Toolbar,
@@ -82,90 +83,93 @@ export function BatchActionBar({
   // el botón que no cabía simplemente desaparecía.
   const barra = useScrollRestante<HTMLDivElement>();
   return (
-    <Toolbar
-      aria-label={t('batch.toolbar')}
-      ref={barra.ref}
-      data-scroll-x
-      class={cx(
-        'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [&>*]:shrink-0',
-        barra.queda && MASCARA_SCROLL_X,
-      )}
-    >
-      <span class="text-text mr-1 text-sm font-medium tabular-nums" aria-live="polite">
-        {t('batch.selected', { count })}
-      </span>
-      <span class="bg-border mx-1 h-5 w-px shrink-0" aria-hidden="true" />
-      <BarAction label={t('action.markRead')} onAct={onRead}>
-        <Glyph name="read" />
-      </BarAction>
-      <BarAction label={t('action.markUnread')} onAct={onUnread}>
-        <Glyph name="unread" />
-      </BarAction>
-      {onArchive ? (
-        <BarAction label={t('action.archive')} onAct={onArchive}>
-          <Glyph name="archive" />
+    <div class="relative flex min-w-0 flex-1">
+      <Toolbar
+        aria-label={t('batch.toolbar')}
+        ref={barra.ref}
+        data-scroll-x
+        class={cx(
+          'flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [&>*]:shrink-0',
+          mascaraScrollX(barra.antes, barra.queda),
+        )}
+      >
+        <span class="text-text mr-1 text-sm font-medium tabular-nums" aria-live="polite">
+          {t('batch.selected', { count })}
+        </span>
+        <span class="bg-border mx-1 h-5 w-px shrink-0" aria-hidden="true" />
+        <BarAction label={t('action.markRead')} onAct={onRead}>
+          <Glyph name="read" />
         </BarAction>
-      ) : null}
-      {onTrash ? (
-        <BarAction label={t('action.trash')} onAct={onTrash}>
-          <Glyph name="trash" />
+        <BarAction label={t('action.markUnread')} onAct={onUnread}>
+          <Glyph name="unread" />
         </BarAction>
-      ) : null}
-      {onSpam ? (
-        <BarAction label={t('action.spam')} onAct={onSpam}>
-          <Glyph name="spam" />
-        </BarAction>
-      ) : null}
-      {/* En la papelera «mover a la papelera» no significa nada: lo que hace
+        {onArchive ? (
+          <BarAction label={t('action.archive')} onAct={onArchive}>
+            <Glyph name="archive" />
+          </BarAction>
+        ) : null}
+        {onTrash ? (
+          <BarAction label={t('action.trash')} onAct={onTrash}>
+            <Glyph name="trash" />
+          </BarAction>
+        ) : null}
+        {onSpam ? (
+          <BarAction label={t('action.spam')} onAct={onSpam}>
+            <Glyph name="spam" />
+          </BarAction>
+        ) : null}
+        {/* En la papelera «mover a la papelera» no significa nada: lo que hace
           falta ahí es sacarlo de en medio de verdad, que además es lo único que
           devuelve espacio. La confirmación la pide el padre. */}
-      {onPurge ? (
-        <BarAction label={t('action.purge')} onAct={onPurge}>
-          <Glyph name="trash" />
-        </BarAction>
-      ) : null}
-      {labels.length > 0 ? (
-        <Dropdown
-          label={t('batch.labelSelection')}
-          align="end"
-          trigger={(p) => (
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              aria-label={t('batch.labelSelection')}
-              title={t('action.label')}
-              leadingIcon={<Glyph name="tag" />}
-              {...p}
-            />
-          )}
-        >
-          <div class="max-h-72 min-w-[220px] overflow-y-auto">
-            {labels.map((l) => (
-              <MenuItem key={l.id} onClick={() => onLabel(l.id)}>
-                <span class="flex flex-1 items-center gap-2">
-                  <span
-                    class="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ background: labelDot(l.color) }}
-                    aria-hidden="true"
-                  />
-                  <span class="flex-1 truncate">{l.name}</span>
-                </span>
-              </MenuItem>
-            ))}
-          </div>
-        </Dropdown>
-      ) : null}
-      <span class="flex-1" />
-      <Button
-        size="sm"
-        variant="ghost"
-        iconOnly
-        aria-label={t('batch.clear')}
-        title={t('batch.clear')}
-        leadingIcon={<Icon name="close" size={16} />}
-        onClick={onClear}
-      />
-    </Toolbar>
+        {onPurge ? (
+          <BarAction label={t('action.purge')} onAct={onPurge}>
+            <Glyph name="trash" />
+          </BarAction>
+        ) : null}
+        {labels.length > 0 ? (
+          <Dropdown
+            label={t('batch.labelSelection')}
+            align="end"
+            trigger={(p) => (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                aria-label={t('batch.labelSelection')}
+                title={t('action.label')}
+                leadingIcon={<Glyph name="tag" />}
+                {...p}
+              />
+            )}
+          >
+            <div class="max-h-72 min-w-[220px] overflow-y-auto">
+              {labels.map((l) => (
+                <MenuItem key={l.id} onClick={() => onLabel(l.id)}>
+                  <span class="flex flex-1 items-center gap-2">
+                    <span
+                      class="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ background: labelDot(l.color) }}
+                      aria-hidden="true"
+                    />
+                    <span class="flex-1 truncate">{l.name}</span>
+                  </span>
+                </MenuItem>
+              ))}
+            </div>
+          </Dropdown>
+        ) : null}
+        <span class="flex-1" />
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          aria-label={t('batch.clear')}
+          title={t('batch.clear')}
+          leadingIcon={<Icon name="close" size={16} />}
+          onClick={onClear}
+        />
+      </Toolbar>
+      <FlechasTira tira={barra.ref} antes={barra.antes} queda={barra.queda} fondo="bg-bg-subtle" />
+    </div>
   );
 }

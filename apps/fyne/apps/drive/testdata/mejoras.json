@@ -1,0 +1,278 @@
+{
+  "nota": "Casos comunes de las funciones de Drive de 2026-12-22: los leen `mejoras_test.go` y `src/lib/mejoras.test.ts` de la web. Si uno cambia, cambia en las dos.",
+  "renombrar": [
+    {
+      "nota": "reemplazar no toca la extensión",
+      "regla": { "modo": "reemplazar", "buscar": "txt", "por": "nota" },
+      "elegidos": ["f:txt viejo.txt", "f:otro.txt"],
+      "ocupados": [],
+      "nuevos": ["nota viejo.txt", "otro.txt"],
+      "problemas": ["", "igual"],
+      "orden": [0]
+    },
+    {
+      "nota": "«$&» y compañía son texto, no una plantilla",
+      "regla": { "modo": "reemplazar", "buscar": "a", "por": "$&-" },
+      "elegidos": ["f:casa.md"],
+      "ocupados": [],
+      "nuevos": ["c$&-s$&-.md"],
+      "problemas": [""],
+      "orden": [0]
+    },
+    {
+      "nota": "prefijo: choca con el que ya está, no con una carpeta del mismo nombre",
+      "regla": { "modo": "prefijo", "texto": "2026 " },
+      "elegidos": ["f:acta.pdf", "f:nota.pdf", "d:Fotos"],
+      "ocupados": ["f:2026 acta.pdf", "d:2026 nota.pdf"],
+      "nuevos": ["2026 acta.pdf", "2026 nota.pdf", "2026 Fotos"],
+      "problemas": ["repetido", "", ""],
+      "orden": [1, 2]
+    },
+    {
+      "nota": "numerar encadenado: cada uno espera a que el siguiente suelte su nombre",
+      "regla": { "modo": "numerar", "texto": "foto", "desde": 2 },
+      "elegidos": ["f:foto 01.jpg", "f:foto 02.jpg", "f:foto 03.jpg"],
+      "ocupados": [],
+      "nuevos": ["foto 02.jpg", "foto 03.jpg", "foto 04.jpg"],
+      "problemas": ["", "", ""],
+      "orden": [2, 1, 0]
+    },
+    {
+      "nota": "dos que se cambian el nombre no tienen por dónde empezar",
+      "regla": { "modo": "numerar", "texto": "x", "desde": 1 },
+      "elegidos": ["f:x 02", "f:x 01"],
+      "ocupados": [],
+      "nuevos": ["x 01", "x 02"],
+      "problemas": ["repetido", "repetido"],
+      "orden": []
+    },
+    {
+      "nota": "tres cifras cuando hacen falta, y una carpeta con punto no tiene extensión",
+      "regla": { "modo": "numerar", "texto": "v", "desde": 99 },
+      "elegidos": ["d:Mi 1.0", "f:a.tar.gz"],
+      "ocupados": [],
+      "nuevos": ["v 099", "v 100.gz"],
+      "problemas": ["", ""],
+      "orden": [0, 1]
+    },
+    {
+      "nota": "dos que acaban igual y nombres que no valen",
+      "regla": { "modo": "reemplazar", "buscar": "1", "por": "2" },
+      "elegidos": ["f:a1.txt", "f:a2.txt", "f:b1.txt"],
+      "ocupados": [],
+      "nuevos": ["a2.txt", "a2.txt", "b2.txt"],
+      "problemas": ["repetido", "igual", ""],
+      "orden": [2]
+    },
+    {
+      "nota": "una barra no puede ir en un nombre",
+      "regla": { "modo": "prefijo", "texto": "a/" },
+      "elegidos": ["f:b.txt"],
+      "ocupados": [],
+      "nuevos": ["a/b.txt"],
+      "problemas": ["invalido"],
+      "orden": []
+    }
+  ],
+  "busqueda": {
+    "ahora": "2026-12-22T15:30:00",
+    "casos": [
+      { "fecha": "hoy", "modificado": "2026-12-22T00:00:01", "pasa": true },
+      { "fecha": "hoy", "modificado": "2026-12-21T23:59:59", "pasa": false },
+      { "fecha": "semana", "modificado": "2026-12-16T00:00:00", "pasa": true },
+      { "fecha": "semana", "modificado": "2026-12-15T23:00:00", "pasa": false },
+      { "fecha": "mes", "modificado": "2026-11-23T00:00:00", "pasa": true },
+      { "fecha": "mes", "modificado": "2026-11-22T10:00:00", "pasa": false },
+      { "fecha": "anio", "modificado": "2026-01-01T00:00:00", "pasa": true },
+      { "fecha": "anio", "modificado": "2025-12-31T23:59:59", "pasa": false },
+      { "fecha": "hoy", "modificado": "", "pasa": false },
+      { "tamano": "pequeno", "bytes": 1048575, "pasa": true },
+      { "tamano": "pequeno", "bytes": 1048576, "pasa": false },
+      { "tamano": "mediano", "bytes": 1048576, "pasa": true },
+      { "tamano": "mediano", "bytes": 104857600, "pasa": true },
+      { "tamano": "mediano", "bytes": 104857601, "pasa": false },
+      { "tamano": "grande", "bytes": 104857601, "pasa": true },
+      { "tamano": "pequeno", "carpeta": true, "pasa": false },
+      { "aqui": true, "en": "/Casa", "ruta": "/Casa/a.txt", "pasa": true },
+      { "aqui": true, "en": "/Casa", "ruta": "/Casa/2026/a.txt", "pasa": true },
+      {
+        "aqui": true,
+        "en": "/Casa",
+        "ruta": "/Casa vieja/a.txt",
+        "pasa": false
+      },
+      { "aqui": true, "en": "/", "ruta": "/a.txt", "pasa": true }
+    ]
+  },
+  "espacio": {
+    "ficheros": [
+      {
+        "ruta": "/a.pdf",
+        "bytes": 300,
+        "suma": "s1",
+        "modificado": "2026-03-01T00:00:00Z"
+      },
+      {
+        "ruta": "/x/copia de a.pdf",
+        "bytes": 300,
+        "suma": "s1",
+        "modificado": "2026-02-01T00:00:00Z"
+      },
+      {
+        "ruta": "/b.mp4",
+        "bytes": 900,
+        "suma": "s2",
+        "modificado": "2026-01-01T00:00:00Z"
+      },
+      {
+        "ruta": "/c.txt",
+        "bytes": 100,
+        "suma": "s3",
+        "modificado": "2026-01-01T00:00:00Z"
+      },
+      {
+        "ruta": "/d.txt",
+        "bytes": 100,
+        "suma": "s3",
+        "modificado": "2026-01-01T00:00:00Z"
+      },
+      {
+        "ruta": "/e.txt",
+        "bytes": 100,
+        "suma": "s3",
+        "modificado": "2026-01-01T00:00:00Z"
+      },
+      {
+        "ruta": "/mismo tamano.txt",
+        "bytes": 100,
+        "suma": "s4",
+        "modificado": "2026-01-01T00:00:00Z"
+      },
+      {
+        "ruta": "/sin huella.txt",
+        "bytes": 100,
+        "suma": "",
+        "modificado": "2026-01-01T00:00:00Z"
+      },
+      {
+        "ruta": "/vacio.txt",
+        "bytes": 0,
+        "suma": "s0",
+        "modificado": "2026-01-01T00:00:00Z"
+      },
+      {
+        "ruta": "/vacio 2.txt",
+        "bytes": 0,
+        "suma": "s0",
+        "modificado": "2026-01-01T00:00:00Z"
+      }
+    ],
+    "total": 2000,
+    "mayores": ["/b.mp4", "/a.pdf", "/x/copia de a.pdf", "/c.txt"],
+    "tipos": ["media:900:1", "pdf:600:2", "documentos:500:7"],
+    "duplicados": [
+      ["/x/copia de a.pdf", "/a.pdf"],
+      ["/c.txt", "/d.txt", "/e.txt"]
+    ]
+  },
+  "markdown": [
+    {
+      "texto": "# Uno\n\nun párrafo\nen dos renglones\n\n- [ ] por hacer\n- [x] hecho\n  - dentro\n3) tres\n> cita\n---\n#### Cuatro #",
+      "bloques": [
+        "h1:Uno",
+        "p:un párrafo en dos renglones",
+        "li0☐:por hacer",
+        "li0☑:hecho",
+        "li1•:dentro",
+        "li03.:tres",
+        "cita:cita",
+        "raya",
+        "h3:Cuatro"
+      ]
+    },
+    {
+      "texto": "**negrita** y *cursiva* de mi_fichero_largo.txt y `código`",
+      "bloques": ["p:[negrita] y /cursiva/ de mi_fichero_largo.txt y código"]
+    },
+    {
+      "nota": "ni un enlace ni una imagen se cargan: se escribe a dónde van",
+      "texto": "[pulsa](https://ejemplo.test/x \"título\") ![foto](https://ejemplo.test/p.png) <img src=x onerror=alert(1)>",
+      "bloques": [
+        "p:pulsa (https://ejemplo.test/x) foto <img src=x onerror=alert(1)>"
+      ]
+    },
+    {
+      "texto": "```js\n# no es título\n<b>\n```\nfin",
+      "bloques": ["codigo:# no es título|<b>", "p:fin"]
+    },
+    { "texto": "~~~\nsin cerrar", "bloques": ["codigo:sin cerrar"] }
+  ],
+  "tabla": [
+    {
+      "texto": "\ufeffnombre;notas\r\nAna;\"dice \"\"hola\"\"; y\nse va\"\r\n\r\nLuis;x",
+      "filas": [
+        ["nombre", "notas"],
+        ["Ana", "dice \"hola\"; y\nse va"],
+        ["Luis", "x"]
+      ]
+    },
+    {
+      "texto": "a,b\n1,\"sin cerrar",
+      "filas": [
+        ["a", "b"],
+        ["1", "sin cerrar"]
+      ]
+    },
+    {
+      "texto": "a\tb,c\td\n1\t2\t3",
+      "filas": [
+        ["a", "b,c", "d"],
+        ["1", "2", "3"]
+      ]
+    },
+    { "texto": "", "filas": [] }
+  ],
+  "csv": {
+    "filas": [
+      ["nombre", "a,b"],
+      ["=1+1", "dice \"x\""],
+      ["-raro", "normal"]
+    ],
+    "texto": "\ufeffnombre,\"a,b\"\r\n'=1+1,\"dice \"\"x\"\"\"\r\n'-raro,normal\r\n"
+  },
+  "comparar": [
+    {
+      "antes": "a\nb\nc",
+      "despues": "a\nx\nc\nd",
+      "lineas": [" a", "-b", "+x", " c", "+d"]
+    },
+    { "antes": "", "despues": "a", "lineas": ["+a"] },
+    { "antes": "a\r\nb", "despues": "a\nb", "lineas": [" a", " b"] },
+    {
+      "antes": "1\n2\n3\n4",
+      "despues": "2\n3\n5\n4",
+      "lineas": ["-1", " 2", " 3", "+5", " 4"]
+    }
+  ],
+  "rutasZip": {
+    "a/b.txt": "a/b.txt",
+    "../../.bashrc": ".bashrc",
+    "/etc/passwd": "etc/passwd",
+    "C:\\Windows\\x.dll": "Windows/x.dll",
+    "a/./b//c/": "a/b/c",
+    "..": "",
+    "foto:b\u0007.txt": "foto_b_.txt",
+    "..\\..\\x": "x"
+  },
+  "razonZip": [
+    { "comprimido": 10, "salida": 1048576, "pasa": false },
+    { "comprimido": 10, "salida": 1048577, "pasa": true },
+    { "comprimido": 100000, "salida": 20000000, "pasa": false },
+    { "comprimido": 100000, "salida": 20000001, "pasa": true }
+  ],
+  "forma": [
+    { "fichero": "uno\ndos", "texto": "uno\ndos", "bom": false, "crlf": false },
+    { "fichero": "\ufeffuno\r\ndos\r\n", "texto": "uno\ndos\n", "bom": true, "crlf": true },
+    { "fichero": "", "texto": "", "bom": false, "crlf": false }
+  ]
+}

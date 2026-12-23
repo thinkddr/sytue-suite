@@ -4,14 +4,18 @@
 package cifrado
 
 import (
+	"context"
 	"errors"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // La salida «Vaciar» de una app cuya bóveda abrió pero lo que guarda no arrancó,
@@ -97,7 +101,7 @@ func ConVaciarTrasFallo(vacio *ui.Vacio, err error, translate func(string) strin
 		vacio.Refresh()
 	}
 	conVaciarSiArregla(vacio, err, translate, func() {
-		enseñar(confirmacionVaciar(translate, "drive", salidas.Vaciar, func() { enseñar(vacio) }))
+		enseñar(confirmacionVaciar(translate, clavesVaciar("drive", false), salidas.Vaciar, func() { enseñar(vacio) }))
 	})
 }
 
@@ -121,9 +125,15 @@ type clavesDeVaciar struct {
 // era de Matrix. Lo dice la casilla de soltar (`vault.releaseUnderstood`), la misma que
 // la de la fuente retenida, como en la web (PqVaultGate, `sueltaFuente`); la de vaciar
 // solo habla de la clave.
-func clavesVaciar(producto string) clavesDeVaciar {
+//
+// `sinCopia` es que el servidor de Mail ya retiró esa copia (correoSinCopia): vaciar no
+// devuelve ningún mensaje, y se dice que se pierden todos para siempre.
+func clavesVaciar(producto string, sinCopia bool) clavesDeVaciar {
 	switch producto {
 	case "mail":
+		if sinCopia {
+			return clavesDeVaciar{cuerpo: "vault.emptyMailLostBody", casilla: "vault.emptyMailLostUnderstood", fallo: "vault.failedMail"}
+		}
 		return clavesDeVaciar{cuerpo: "vault.emptyMailBody", casilla: "vault.emptyMailUnderstood", fallo: "vault.failedMail"}
 	case "drive":
 		return clavesDeVaciar{cuerpo: "vault.emptyBody", casilla: "vault.emptyUnderstood", fallo: "vault.failed", soltar: "vault.releaseUnderstood"}
@@ -131,11 +141,24 @@ func clavesVaciar(producto string) clavesDeVaciar {
 	return clavesDeVaciar{cuerpo: "vault.emptyBody", casilla: "vault.emptyUnderstood", fallo: "vault.failed"}
 }
 
+// plazoSinCopia acota lo que «Vaciar» espera al servidor de Mail.
+const plazoSinCopia = 10 * time.Second
+
+// correoSinCopia dice si el servidor de Mail ya no guarda la copia de cuando el correo pasó
+// a la bóveda (ADR 0097). Se pregunta al pulsar «Vaciar» y no al abrir, porque se retira
+// sola a los días. Ante cualquier duda, no la guarda: prometer que el correo vuelve cuando
+// no vuelve lo pierde. Es la regla de la web (`mailSourceRetired`).
+func correoSinCopia(ctx context.Context, correo *api.Mail, scope storage.Scope) bool {
+	ctx, cancel := context.WithTimeout(ctx, plazoSinCopia)
+	defer cancel()
+	estado, err := correo.PrivateStorageCapabilities(ctx, scope)
+	return err != nil || estado.SourceRetiredAt != nil
+}
+
 // confirmacionVaciar es la confirmación de vaciar, con sus casillas obligatorias:
 // `vaciar` solo se llama con todas marcadas; `volver` vuelve al aviso. Lo que dice, y
 // si pide también la casilla de soltar la fuente, depende del producto (clavesVaciar).
-func confirmacionVaciar(translate func(string) string, producto string, vaciar, volver func()) fyne.CanvasObject {
-	claves := clavesVaciar(producto)
+func confirmacionVaciar(translate func(string) string, claves clavesDeVaciar, vaciar, volver func()) fyne.CanvasObject {
 	var accion *ui.Boton
 	var casillas []*ui.Eleccion
 	marcadas := func() bool {

@@ -120,10 +120,16 @@ export const inicialDe = (nombre: string): string =>
 export function TeselaProducto({
   app,
   locale,
+  sinLeer = 0,
+  hayMas = false,
   onKeyDown,
 }: {
   app: ProductoDeLaGaleria;
   locale: Locale;
+  /** Sus avisos sin leer, en la esquina de la marca. */
+  sinLeer?: number;
+  /** Solo se han contado los últimos: el número lleva un «+». */
+  hayMas?: boolean;
   /** La navegación con flechas de la rejilla (`navegarProducto` del lanzador). */
   onKeyDown: (e: KeyboardEvent) => void;
 }): JSX.Element {
@@ -172,14 +178,16 @@ export function TeselaProducto({
     );
   }
 
+  const aria = t('launcher.appAria', { name: app.name, description: app.description });
   return (
     <a
       data-hub-product={app.key}
       onKeyDown={onKeyDown}
       aria-keyshortcuts={TECLAS_GALERIA}
       href={app.href}
-      aria-label={t('launcher.appAria', { name: app.name, description: app.description })}
-      title={t('launcher.appAria', { name: app.name, description: app.description })}
+      // El nombre accesible sustituye a lo de dentro: el número va también aquí.
+      aria-label={sinLeer > 0 ? `${aria}. ${t('inbox.unreadFilter', { count: sinLeer })}` : aria}
+      title={aria}
       style={estilo}
       class={cx(CAJA, 'hover:border-border-strong')}
     >
@@ -190,7 +198,14 @@ export function TeselaProducto({
       página; y el selector de aplicaciones, a un clic de aquí, pinta
       estas mismas marcas desnudas (AppGrid). Dos tratamientos de lo
       mismo tan cerca se leen como un descuido. */}
-      <ProductIcon key={app.key} appKey={app.key} size={40} />
+      <span class="relative inline-flex shrink-0">
+        <ProductIcon key={app.key} appKey={app.key} size={40} />
+        {sinLeer > 0 ? (
+          <span class="bg-danger absolute -top-1 -right-1 min-w-5 rounded-full px-1 text-center text-xs leading-5 font-semibold text-white tabular-nums ring-2 ring-[var(--color-surface)]">
+            {sinLeer > 99 ? '99+' : `${sinLeer}${hayMas ? '+' : ''}`}
+          </span>
+        ) : null}
+      </span>
       <span class="flex w-full min-w-0 flex-col">
         <span class="text-text truncate font-semibold">{nombre}</span>
         <span class={DESCRIPCION}>{app.description}</span>

@@ -37,6 +37,7 @@ import { MAX_BYTES_CSV } from '../lib/limites.js';
 import { MODO_DE_ENTRADA, MONEDAS, TIPO_DE_INPUT } from '../lib/valores.js';
 import { borradorDeDefecto, valorDeDefecto, type BorradorDefecto } from '../lib/defectos.js';
 import { listaDeOpciones, opcionesQueSeRetiran } from '../lib/esquema.js';
+import { ListaDeVarios, type CrearEnlazado } from './ListaDeVarios.js';
 
 export interface OpcionVarias {
   id: string;
@@ -49,10 +50,14 @@ export function DialogoVarios(p: {
   titulo: string;
   opciones: OpcionVarias[];
   elegidos: string[];
+  /** Cómo se llama un enlazado que no está entre las opciones que se cargan. */
+  etiquetaDe?: (id: string) => string;
+  /** Crea el registro en la tabla enlazada; sin ella solo se elige de lo que hay. */
+  onCrear?: CrearEnlazado | undefined;
   onGuardar: (ids: string[]) => void;
   onCerrar: () => void;
 }): JSX.Element {
-  const [sel, setSel] = useState(new Set(p.elegidos));
+  const [sel, setSel] = useState(p.elegidos);
   return (
     <Modal
       open
@@ -63,30 +68,19 @@ export function DialogoVarios(p: {
           <Button variant="ghost" onClick={p.onCerrar}>
             {p.t('common.cancel')}
           </Button>
-          <Button onClick={() => p.onGuardar([...sel])}>{p.t('common.save')}</Button>
+          <Button onClick={() => p.onGuardar(sel)}>{p.t('common.save')}</Button>
         </>
       }
     >
-      {p.opciones.length === 0 ? (
-        <p class="text-text-muted text-sm">{p.t('pick.none')}</p>
-      ) : (
-        <ul class="flex max-h-72 flex-col gap-2 overflow-y-auto">
-          {p.opciones.map((o) => (
-            <li key={o.id}>
-              <Checkbox
-                label={o.etiqueta}
-                checked={sel.has(o.id)}
-                onChange={(e) => {
-                  const n = new Set(sel);
-                  if (e.currentTarget.checked) n.add(o.id);
-                  else n.delete(o.id);
-                  setSel(n);
-                }}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      <ListaDeVarios
+        t={p.t}
+        nombre={p.titulo}
+        opciones={p.opciones}
+        marcados={sel}
+        {...(p.etiquetaDe ? { etiquetaDe: p.etiquetaDe } : {})}
+        onMarcar={setSel}
+        onCrear={p.onCrear}
+      />
     </Modal>
   );
 }
@@ -364,6 +358,84 @@ export function DialogoRenombrarCampo(p: {
 }
 
 /**
+ * El control con el que se escribe un valor de un campo fuera de su celda: el valor por
+ * defecto y el que se pone a muchas filas. `hoy` es el rótulo de «el día del alta», que
+ * solo tiene sentido en un defecto.
+ */
+export function ControlDeValor(p: {
+  t: T;
+  id: string;
+  campo: BasesField;
+  borrador: BorradorDefecto;
+  /** Sin él, una fecha solo se escribe. */
+  hoy?: string;
+  onCambiar: (b: BorradorDefecto) => void;
+}): JSX.Element {
+  const { id, campo: c, borrador: b } = p;
+  const set = (parcial: Partial<BorradorDefecto>): void => p.onCambiar({ ...b, ...parcial });
+  if (c.kind === 'checkbox') {
+    return (
+      <Checkbox
+        label={p.t('view.checked')}
+        checked={b.marcado}
+        onChange={(e) => set({ marcado: e.currentTarget.checked })}
+      />
+    );
+  }
+  if (c.kind === 'multiselect') {
+    return (
+      <div class="flex flex-col gap-1.5">
+        {(c.choices ?? []).map((o) => (
+          <Checkbox
+            key={o}
+            label={o}
+            checked={b.varios.includes(o)}
+            onChange={(e) => {
+              const marcado = e.currentTarget.checked;
+              set({ varios: marcado ? [...b.varios, o] : b.varios.filter((x) => x !== o) });
+            }}
+          />
+        ))}
+      </div>
+    );
+  }
+  if (c.kind === 'select') {
+    return (
+      <Select id={id} value={b.texto} onChange={(e) => set({ texto: e.currentTarget.value })}>
+        <option value="">{p.t('view.none')}</option>
+        {(c.choices ?? []).map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </Select>
+    );
+  }
+  const entrada = (
+    <Input
+      id={id}
+      type={TIPO_DE_INPUT[c.kind] ?? 'text'}
+      {...(MODO_DE_ENTRADA[c.kind] ? { inputMode: MODO_DE_ENTRADA[c.kind] } : {})}
+      disabled={b.hoy}
+      value={b.texto}
+      onInput={(e) => set({ texto: e.currentTarget.value })}
+    />
+  );
+  return c.kind === 'date' && p.hoy ? (
+    <div class="flex flex-col gap-2">
+      <Checkbox
+        label={p.hoy}
+        checked={b.hoy}
+        onChange={(e) => set({ hoy: e.currentTarget.checked })}
+      />
+      {entrada}
+    </div>
+  ) : (
+    entrada
+  );
+}
+
+/**
  * El valor por defecto de un campo (solo el propietario): con el que nacen los registros
  * nuevos que no lo traen. No toca los que ya hay: se dice en la ayuda, porque es lo
  * primero que alguien pregunta al ver que la columna sigue vacía. En una fecha se puede
@@ -379,71 +451,9 @@ export function DialogoDefectoCampo(p: {
 }): JSX.Element {
   const c = p.campo;
   const [b, setB] = useState<BorradorDefecto>(() => borradorDeDefecto(c));
-  const set = (parcial: Partial<BorradorDefecto>): void => setB((x) => ({ ...x, ...parcial }));
   const valor = valorDeDefecto(c, b);
   const valido = valor !== undefined;
   const id = 'defecto-campo';
-  let control: JSX.Element;
-  if (c.kind === 'checkbox') {
-    control = (
-      <Checkbox
-        label={p.t('view.checked')}
-        checked={b.marcado}
-        onChange={(e) => set({ marcado: e.currentTarget.checked })}
-      />
-    );
-  } else if (c.kind === 'multiselect') {
-    control = (
-      <div class="flex flex-col gap-1.5">
-        {(c.choices ?? []).map((o) => (
-          <Checkbox
-            key={o}
-            label={o}
-            checked={b.varios.includes(o)}
-            onChange={(e) => {
-              const marcado = e.currentTarget.checked;
-              set({ varios: marcado ? [...b.varios, o] : b.varios.filter((x) => x !== o) });
-            }}
-          />
-        ))}
-      </div>
-    );
-  } else if (c.kind === 'select') {
-    control = (
-      <Select id={id} value={b.texto} onChange={(e) => set({ texto: e.currentTarget.value })}>
-        <option value="">{p.t('view.none')}</option>
-        {(c.choices ?? []).map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </Select>
-    );
-  } else {
-    const entrada = (
-      <Input
-        id={id}
-        type={TIPO_DE_INPUT[c.kind] ?? 'text'}
-        {...(MODO_DE_ENTRADA[c.kind] ? { inputMode: MODO_DE_ENTRADA[c.kind] } : {})}
-        disabled={b.hoy}
-        value={b.texto}
-        onInput={(e) => set({ texto: e.currentTarget.value })}
-      />
-    );
-    control =
-      c.kind === 'date' ? (
-        <div class="flex flex-col gap-2">
-          <Checkbox
-            label={p.t('field.defaultToday')}
-            checked={b.hoy}
-            onChange={(e) => set({ hoy: e.currentTarget.checked })}
-          />
-          {entrada}
-        </div>
-      ) : (
-        entrada
-      );
-  }
   return (
     <Modal
       open
@@ -475,7 +485,14 @@ export function DialogoDefectoCampo(p: {
           help={p.t('field.defaultHelp')}
           {...(valido ? {} : { error: p.t('grid.invalidValue') })}
         >
-          {control}
+          <ControlDeValor
+            t={p.t}
+            id={id}
+            campo={c}
+            borrador={b}
+            hoy={p.t('field.defaultToday')}
+            onCambiar={setB}
+          />
         </FieldGroup>
         <ErrorDialogo error={p.error} />
       </form>

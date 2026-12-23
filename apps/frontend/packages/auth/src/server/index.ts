@@ -1,7 +1,13 @@
 /** @sytue/auth/server — flujo OIDC + BFF + guard (solo lado servidor). */
 export { createBff } from './bff.js';
-export { crearBffDeApp, sesionApi, toBffContext } from './app-bff.js';
-export type { BffDeApp, ServerSession } from './app-bff.js';
+export {
+  crearBffDeApp,
+  cookiesSeguras,
+  sesionApi,
+  toBffContext,
+  toBffContextConLaUrlRecibida,
+} from './app-bff.js';
+export type { BffDeApp, ContextoDeAstro, OrigenCookieSegura, ServerSession } from './app-bff.js';
 export { rutaDeRetornoDeApp } from './consentimiento.js';
 export { rutasDeServiciosVinculados } from './linked-services.js';
 export { respuestaSinSesion } from './bff.js';
@@ -67,7 +73,11 @@ export {
 // Public maintained client core; shares the transport without requiring a data session.
 export { clientCoreHead, clientCoreProxy, roomsServiceBase } from '@sytue/api-clients';
 
-export { rutaMailPrivado, rutaCorteIdentidadMatrixPrivada } from './mail-private-storage.js';
+export {
+  clientesDeCorreoCortados,
+  rutaMailPrivado,
+  rutaCorteIdentidadMatrixPrivada,
+} from './mail-private-storage.js';
 
 export { rutaMetadataMailPrivado } from './mail-private-metadata.js';
 export { rutaBovedaPq } from './pq-vault.js';

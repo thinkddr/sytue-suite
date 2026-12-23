@@ -38,12 +38,12 @@ func TestPosicionFirmaPorDefectoEsLaDeSiempre(t *testing.T) {
 	siempre := Rect{56, 56, 296, 130}
 	// En un A5 o una apaisada cabe con el margen entero: no se mueve.
 	for _, caja := range []Rect{cajaA4, cajaA5, cajaApaisada} {
-		if got := posicionFirma(caja, FirmaAbajoIzquierda); got != siempre {
+		if got := posicionFirma(caja, FirmaAbajoIzquierda, 0); got != siempre {
 			t.Errorf("abajo a la izquierda en %v = %v", caja, got)
 		}
 	}
 	// Sin saber aún cómo es la página, lo mismo que antes.
-	if got := posicionFirma(cajaParaFirmar(nil, 1, false), FirmaAbajoIzquierda); got != siempre {
+	if got := posicionFirma(cajaParaFirmar(nil, 1, false), FirmaAbajoIzquierda, 0); got != siempre {
 		t.Errorf("sin páginas = %v", got)
 	}
 }
@@ -64,23 +64,75 @@ func TestPosicionFirmaCaeDondeDice(t *testing.T) {
 		{FirmaAbajoIzquierda, cajaDesplazada, Rect{156, 256, 396, 330}},
 		{FirmaArribaDerecha, cajaDesplazada, Rect{416, 862, 656, 936}},
 	} {
-		if got := posicionFirma(c.caja, c.p); got != c.r {
+		if got := posicionFirma(c.caja, c.p, 0); got != c.r {
 			t.Errorf("%s en %v = %v; la web da %v", c.p, c.caja, got, c.r)
 		}
+	}
+}
+
+// TestPosicionFirmaEnPaginaGirada: las posiciones son las de la hoja como se ve. Los
+// mismos casos que `describe('en una página girada')` de la web.
+func TestPosicionFirmaEnPaginaGirada(t *testing.T) {
+	for _, c := range []struct {
+		p    PosicionFirma
+		giro int
+		r    Rect
+	}{
+		// Un A4 vertical que se ve apaisado: la esquina de abajo a la izquierda de la
+		// pantalla es la de abajo a la derecha del papel, y el recuadro va tumbado.
+		{FirmaAbajoIzquierda, 90, Rect{465, 56, 539, 296}},
+		{FirmaArribaDerecha, 90, Rect{56, 546, 130, 786}},
+		{FirmaAbajoIzquierda, 180, Rect{299, 712, 539, 786}},
+		{FirmaAbajoIzquierda, 270, Rect{56, 546, 130, 786}},
+		{FirmaAbajoDerecha, 270, Rect{56, 56, 130, 296}},
+	} {
+		if got := posicionFirma(cajaA4, c.p, c.giro); got != c.r {
+			t.Errorf("%s girada %d = %v; la web da %v", c.p, c.giro, got, c.r)
+		}
+	}
+	for _, giro := range []int{0, 90, 180, 270} {
+		for _, caja := range []Rect{cajaA4, cajaApaisada, cajaTique, cajaDesplazada} {
+			pg := Pagina{Caja: caja, Rotacion: giro}
+			hoja := hojaVista(caja, giro)
+			pg.Ancho, pg.Alto = hoja[2]-hoja[0], hoja[3]-hoja[1]
+			// Lo que se coloca y lo que se enseña salen de cuentas distintas: «abajo a
+			// la izquierda» tiene que verse abajo a la izquierda.
+			r := posicionFirma(caja, FirmaAbajoIzquierda, giro)
+			v := RectEnSVG(pg, r)
+			if !dentroDe(r, caja) || math.Abs(v.X-(pg.Alto-v.Y-v.Alto)) > 1 || v.X > pg.Ancho/5 || v.Ancho <= v.Alto {
+				t.Errorf("girada %d en %v se ve en %+v", giro, caja, v)
+			}
+			// Arrastrar de arriba a la izquierda hacia abajo a la derecha de la pantalla.
+			ax, ay := APDF(pg, pg.Ancho/4, pg.Alto/4)
+			bx, by := APDF(pg, pg.Ancho*3/4, pg.Alto/4+1)
+			r = recuadroArrastrado(caja, [2]float64{ax, ay}, [2]float64{bx, by}, giro)
+			if v = RectEnSVG(pg, r); math.Abs(v.X-pg.Ancho/4) > 1 || math.Abs(v.Ancho/v.Alto-proporcionFirma) > 0.05 {
+				t.Errorf("arrastrado con giro %d en %v se ve en %+v", giro, caja, v)
+			}
+			if got := deFracciones(caja, aFracciones(caja, r, giro), giro); math.Abs(got[0]-r[0]) > 1 || math.Abs(got[3]-r[3]) > 1 {
+				t.Errorf("ida y vuelta con giro %d: %v → %v", giro, r, got)
+			}
+			if v = RectEnSVG(pg, escalarRecuadro(caja, r, 1.1, giro)); math.Abs(v.Ancho/v.Alto-proporcionFirma) > 0.05 {
+				t.Errorf("agrandar con giro %d deforma: %+v", giro, v)
+			}
+		}
+	}
+	if g := giroParaFirmar([]Pagina{{}, {Rotacion: 90}}, 2); g != 90 {
+		t.Errorf("giroParaFirmar = %d", g)
 	}
 }
 
 func TestNingunaPosicionSeSaleDelPapel(t *testing.T) {
 	for _, caja := range []Rect{cajaA4, cajaA5, cajaApaisada, cajaTique, cajaDesplazada} {
 		for _, p := range posicionesFirma {
-			r := posicionFirma(caja, p)
+			r := posicionFirma(caja, p, 0)
 			if !dentroDe(r, caja) || r[2]-r[0] <= 0 {
 				t.Errorf("%s en %v = %v se sale", p, caja, r)
 			}
 		}
 	}
 	// En una hoja estrecha se escala sin deformar la rúbrica.
-	r := posicionFirma(cajaTique, FirmaAbajoDerecha)
+	r := posicionFirma(cajaTique, FirmaAbajoDerecha, 0)
 	if w, h := r[2]-r[0], r[3]-r[1]; w >= anchoFirma || math.Abs(w/h-anchoFirma/altoFirma) > 0.05 {
 		t.Errorf("en un tique el recuadro es %v: %v×%v", r, w, h)
 	}
@@ -98,7 +150,7 @@ func TestCajaParaFirmar(t *testing.T) {
 		t.Errorf("la zona común = %v", got)
 	}
 	// En todas, la zona que comparten: no se sale de la más pequeña.
-	if r := posicionFirma(cajaParaFirmar(paginas, 1, true), FirmaArribaDerecha); !dentroDe(r, cajaA5) {
+	if r := posicionFirma(cajaParaFirmar(paginas, 1, true), FirmaArribaDerecha, 0); !dentroDe(r, cajaA5) {
 		t.Errorf("en todas, arriba a la derecha = %v se sale del A5", r)
 	}
 }
@@ -229,23 +281,23 @@ func TestFirmarElegirPosicionMandaEseRect(t *testing.T) {
 // TestRecuadroDibujadoComoLaWeb: los mismos casos que `describe('recuadro dibujado')`.
 func TestRecuadroDibujadoComoLaWeb(t *testing.T) {
 	a4 := cajaA4
-	if r := recuadroArrastrado(a4, [2]float64{100, 400}, [2]float64{340, 420}); r != (Rect{100, 400, 340, 474}) {
+	if r := recuadroArrastrado(a4, [2]float64{100, 400}, [2]float64{340, 420}, 0); r != (Rect{100, 400, 340, 474}) {
 		t.Errorf("arrastrar deja %v", r)
 	}
-	if r := recuadroArrastrado(a4, [2]float64{340, 474}, [2]float64{100, 470}); r != (Rect{100, 400, 340, 474}) {
+	if r := recuadroArrastrado(a4, [2]float64{340, 474}, [2]float64{100, 470}, 0); r != (Rect{100, 400, 340, 474}) {
 		t.Errorf("hacia atrás deja %v", r)
 	}
-	if r := recuadroArrastrado(a4, [2]float64{200, 200}, [2]float64{200, 200}); r[2]-r[0] != anchoMinimoFirma {
+	if r := recuadroArrastrado(a4, [2]float64{200, 200}, [2]float64{200, 200}, 0); r[2]-r[0] != anchoMinimoFirma {
 		t.Errorf("un toque suelto deja %v", r)
 	}
 	for _, c := range []struct {
 		r, caja Rect
 	}{
-		{recuadroArrastrado(a4, [2]float64{500, 800}, [2]float64{900, 900}), a4},
-		{recuadroArrastrado(cajaTique, [2]float64{0, 0}, [2]float64{1000, 0}), cajaTique},
-		{recuadroArrastrado(cajaDesplazada, [2]float64{110, 210}, [2]float64{0, 0}), cajaDesplazada},
+		{recuadroArrastrado(a4, [2]float64{500, 800}, [2]float64{900, 900}, 0), a4},
+		{recuadroArrastrado(cajaTique, [2]float64{0, 0}, [2]float64{1000, 0}, 0), cajaTique},
+		{recuadroArrastrado(cajaDesplazada, [2]float64{110, 210}, [2]float64{0, 0}, 0), cajaDesplazada},
 		{moverRecuadro(a4, Rect{56, 56, 296, 130}, -500, 9000), a4},
-		{escalarRecuadro(a4, Rect{300, 700, 540, 774}, 10), a4},
+		{escalarRecuadro(a4, Rect{300, 700, 540, 774}, 10, 0), a4},
 	} {
 		if !dentroDe(c.r, c.caja) {
 			t.Errorf("%v se sale de %v", c.r, c.caja)
@@ -254,18 +306,18 @@ func TestRecuadroDibujadoComoLaWeb(t *testing.T) {
 	if r := encajarFirma(a4, Rect{-10, -10, 230, 64}); r != (Rect{0, 0, 240, 74}) {
 		t.Errorf("encajar deja %v", r)
 	}
-	if r := escalarRecuadro(a4, Rect{100, 100, 340, 174}, 0.01); r[2]-r[0] != anchoMinimoFirma || math.Abs((r[0]+r[2])/2-220) > 0.5 {
+	if r := escalarRecuadro(a4, Rect{100, 100, 340, 174}, 0.01, 0); r[2]-r[0] != anchoMinimoFirma || math.Abs((r[0]+r[2])/2-220) > 0.5 {
 		t.Errorf("encoger deja %v", r)
 	}
 	r := Rect{297.5, 421, 417.5, 458}
-	f := aFracciones(a4, r)
-	if got := deFracciones(a4, f); got != r {
+	f := aFracciones(a4, r, 0)
+	if got := deFracciones(a4, f, 0); got != r {
 		t.Errorf("ida y vuelta: %v", got)
 	}
-	if enA5 := deFracciones(cajaA5, f); math.Abs(enA5[0]-210) > 0.5 || !dentroDe(enA5, cajaA5) {
+	if enA5 := deFracciones(cajaA5, f, 0); math.Abs(enA5[0]-210) > 0.5 || !dentroDe(enA5, cajaA5) {
 		t.Errorf("en un A5: %v", enA5)
 	}
-	if got := rectElegido(FirmaDibujada, a4, nil); got != (Rect{56, 56, 296, 130}) {
+	if got := rectElegido(FirmaDibujada, a4, nil, 0); got != (Rect{56, 56, 296, 130}) {
 		t.Errorf("sin dibujar sale en %v", got)
 	}
 }

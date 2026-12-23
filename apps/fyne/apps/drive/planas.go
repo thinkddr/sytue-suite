@@ -50,6 +50,9 @@ type BotonFila struct {
 	// Cuerpo es un glifo propio de Drive; si está vacío se pinta Icono, del catálogo.
 	Cuerpo string
 	Icono  iconos.Icono
+	// Lleno pinta Icono con la forma rellena además de trazada (`Glyph filled`): la
+	// estrella de un favorito.
+	Lleno bool
 	// Texto hace de la zona un botón con rótulo (`ghost sm`: `h-8 px-3 text-sm
 	// font-semibold`) en vez de un glifo.
 	Texto string
@@ -139,10 +142,11 @@ func (i *Insignia) tintas(v tema.Variante) (borde, tinta color.NRGBA) {
 	return tema.Color("border", v), tema.Color(t, v)
 }
 
-// Dónde va el filete de una fila plana.
+// Dónde va el filete de una fila plana. No hay filete arriba: el `divide-y` de Tailwind
+// v4 es el `border-bottom` de cada fila menos la última, así que una lista dividida
+// también lleva FileteAbajo, y la última, SinFilete.
 const (
-	FileteAbajo  = iota // `border-b`: las listas sueltas
-	FileteArriba        // `divide-y` dentro de una caja con borde: entre filas
+	FileteAbajo = iota // `border-b`, y el `divide-y` de una lista
 	SinFilete
 )
 
@@ -174,7 +178,11 @@ type FilaPlana struct {
 	// Derecha es un texto al final (`text-sm text-muted`): la hora de un documento.
 	Derecha   string
 	Insignias []*Insignia
-	Botones   []BotonFila
+	// InsigniasDebajo baja las insignias a la columna del texto, bajo la meta: es el
+	// teléfono de «Unidades de equipo» (`sm:hidden` / `max-sm:hidden`), donde a la
+	// derecha, con «Abrir», no le dejaban sitio al nombre.
+	InsigniasDebajo bool
+	Botones         []BotonFila
 	// RellenoY es el `py-*` (cero: `py-2`) y Filete dónde va la línea.
 	RellenoY float32
 	Filete   int
@@ -240,6 +248,9 @@ func (f *FilaPlana) altoContenido() float32 {
 		texto += float32(f.lineasMeta()) * f.escalonMeta().Linea
 		texto += f.separaMeta()
 	}
+	if f.debajo() {
+		texto += SeparaInsigniasDebajo + MedidaInsignia(f.Insignias[0]).Height
+	}
 	if f.Glifo != nil {
 		return max(texto, f.cajaGlifo())
 	}
@@ -267,14 +278,26 @@ func (f *FilaPlana) cabeTexto(ancho float32) (x, cabe float32) {
 	for _, b := range f.Botones {
 		derecha -= b.medida().Width + HuecoFilaPlana
 	}
-	for _, i := range f.Insignias {
-		derecha -= MedidaInsignia(i).Width + HuecoFilaPlana
+	if !f.debajo() {
+		for _, i := range f.Insignias {
+			derecha -= MedidaInsignia(i).Width + HuecoFilaPlana
+		}
 	}
 	if f.Derecha != "" {
 		derecha -= ui.Medir(f.Derecha, tema.TextoSM, ui.Normal).Width + HuecoFilaPlana
 	}
 	return x, max(derecha-x, 0)
 }
+
+// debajo dice si las insignias van bajo la meta y no a la derecha.
+func (f *FilaPlana) debajo() bool { return f.InsigniasDebajo && len(f.Insignias) > 0 }
+
+// SeparaInsigniasDebajo es el `mt-1.5` de la línea de insignias bajo la meta, y
+// HuecoInsigniasDebajo su `gap-1.5`.
+const (
+	SeparaInsigniasDebajo float32 = 1.5 * 0.25 * tema.Rem
+	HuecoInsigniasDebajo  float32 = 1.5 * 0.25 * tema.Rem
+)
 
 func (f *FilaPlana) escalonMeta() tema.Escalon {
 	if f.MetaDocs {
@@ -401,7 +424,7 @@ func (f *FilaPlana) CreateRenderer() fyne.WidgetRenderer {
 	r := &filaPlanaRenderer{
 		f:         f,
 		velo:      canvas.NewRectangle(color.NRGBA{}),
-		linea:     canvas.NewRectangle(conAlfaBorde(v)),
+		linea:     canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)),
 		nombre:    ui.Texto(f.Nombre, tema.TextoBase, ui.Medio, tema.Color("text", v)),
 		subrayado: canvas.NewRectangle(tema.Color("text", v)),
 		aro:       ui.NuevoAro(tema.RadioMD, ui.SinHueco, v),
@@ -448,9 +471,12 @@ func (f *FilaPlana) CreateRenderer() fyne.WidgetRenderer {
 			continue
 		}
 		var g *iconos.Dibujo
-		if b.Cuerpo != "" {
+		switch {
+		case b.Cuerpo != "":
 			g = glifoCon(b.Cuerpo, b.ladoGlifo(), tema.Color(b.Tinta, v))
-		} else {
+		case b.Lleno:
+			g = iconos.TrazoLleno(b.Icono, b.ladoGlifo(), b.Tinta, v)
+		default:
 			g = iconos.Trazo(b.Icono, b.ladoGlifo(), b.Tinta, v)
 		}
 		r.glifos, r.rotulos = append(r.glifos, g), append(r.rotulos, nil)
@@ -542,18 +568,14 @@ func (r *filaPlanaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.velo.Move(fyne.NewPos(0, 0))
 	r.velo.Resize(t)
-	arriba, contenido := float32(0), t.Height
-	switch f.Filete {
-	case FileteAbajo:
+	contenido := t.Height
+	if f.Filete == FileteAbajo {
 		contenido -= tema.Borde
 		r.linea.Move(fyne.NewPos(0, contenido))
-	case FileteArriba:
-		arriba = tema.Borde
-		r.linea.Move(fyne.NewPos(0, 0))
 	}
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 	r.linea.Hidden = f.Filete == SinFilete
-	centro := func(alto float32) float32 { return arriba + (contenido-arriba-alto)/2 }
+	centro := func(alto float32) float32 { return (contenido - alto) / 2 }
 
 	x := ui.MargenFila
 	if f.Glifo != nil {
@@ -579,10 +601,12 @@ func (r *filaPlanaRenderer) Layout(t fyne.Size) {
 		}
 		derecha -= m.Width + HuecoFilaPlana
 	}
-	for _, v := range slices.Backward(r.insignias) {
-		m := MedidaInsignia(v.i)
-		v.colocar(fyne.NewPos(derecha-m.Width, centro(m.Height)))
-		derecha -= m.Width + HuecoFilaPlana
+	if !f.debajo() {
+		for _, v := range slices.Backward(r.insignias) {
+			m := MedidaInsignia(v.i)
+			v.colocar(fyne.NewPos(derecha-m.Width, centro(m.Height)))
+			derecha -= m.Width + HuecoFilaPlana
+		}
 	}
 	if r.derecha != nil {
 		ancho := ui.Medir(f.Derecha, tema.TextoSM, ui.Normal).Width
@@ -599,7 +623,18 @@ func (r *filaPlanaRenderer) Layout(t fyne.Size) {
 	if r.meta != nil || r.metaParte != nil {
 		alto += float32(lineas)*f.escalonMeta().Linea + f.separaMeta()
 	}
+	altoTexto := alto
+	if f.debajo() {
+		alto += SeparaInsigniasDebajo + MedidaInsignia(f.Insignias[0]).Height
+	}
 	y := centro(alto)
+	if f.debajo() {
+		xi := x
+		for _, v := range r.insignias {
+			v.colocar(fyne.NewPos(xi, y+altoTexto+SeparaInsigniasDebajo))
+			xi += MedidaInsignia(v.i).Width + HuecoInsigniasDebajo
+		}
+	}
 	anchoNombre := ui.Truncar(r.nombre, f.Nombre, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
 	r.nombreCaja.Position, r.nombreCaja.Size = fyne.NewPos(x, y), fyne.NewSize(anchoNombre, tema.TextoBase.Linea)
@@ -624,7 +659,7 @@ func (r *filaPlanaRenderer) Refresh() {
 	if f.encima {
 		r.velo.FillColor = tema.Color("bg-subtle", v)
 	}
-	r.linea.FillColor = conAlfaBorde(v)
+	r.linea.FillColor = ui.BordeConOpacidad("border", 0.6, color.NRGBA{}, v)
 	r.nombre.Color = tema.Color("text", v)
 	r.subrayado.FillColor = tema.Color("text", v)
 	r.subrayado.Hidden = f.zona != 0

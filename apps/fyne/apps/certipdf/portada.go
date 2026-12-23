@@ -700,15 +700,15 @@ func (r *accesoPDFRenderer) Refresh() {
 	if r.a.creando {
 		o = 0.6
 	}
-	sup := tema.Color("surface", v)
-	r.caja.Pintar(opaco(fondo, o, sup), opaco(borde, o, sup))
-	r.tesela.FillColor = opaco(tema.Color("product-pdf", v), o, sup)
+	opaco := func(c color.NRGBA) color.NRGBA { return ui.AtenuarSobre(c, o, "surface", v) }
+	r.caja.Pintar(opaco(fondo), opaco(borde))
+	r.tesela.FillColor = opaco(tema.Color("product-pdf", v))
 	r.tesela.Refresh()
 	r.sub.Text = r.a.blanco
 	if r.a.creando {
 		r.sub.Text = r.a.creado
 	}
-	r.titulo.Color, r.sub.Color = opaco(tema.Color("text", v), o, sup), opaco(tema.Color("text-muted", v), o, sup)
+	r.titulo.Color, r.sub.Color = opaco(tema.Color("text", v)), opaco(tema.Color("text-muted", v))
 	r.titulo.Refresh()
 	r.sub.Refresh()
 	r.aro.Pintar(v)

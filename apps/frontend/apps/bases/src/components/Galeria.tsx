@@ -13,7 +13,8 @@ import { Button, EmptyState, Icon } from '@sytue/ui';
 import type { BasesAttachment, BasesField, BasesRecord } from '@sytue/api-clients/bases';
 import type { T } from '../i18n/index.js';
 import { portadaDe } from '../lib/vistas.js';
-import { etiquetaDeRegistro, textoVisible } from '../lib/valores.js';
+import { CamposDeTarjeta } from './CamposDeTarjeta.js';
+import { etiquetaDeRegistro } from '../lib/valores.js';
 import { urlDeAdjunto } from '../lib/adjuntos.js';
 
 export interface GaleriaProps {
@@ -21,6 +22,10 @@ export interface GaleriaProps {
   campos: BasesField[];
   registros: BasesRecord[];
   puedeEditar: boolean;
+  /** Los campos que la vista elige para sus tarjetas; sin ellos, los dos primeros. */
+  elegidos?: BasesField[] | undefined;
+  /** Los nombres de los registros enlazados, por tabla (para un campo de enlace elegido). */
+  etiquetas?: Record<string, Map<string, string>>;
   /** Abre la ficha del registro: todos sus campos en un formulario. */
   onAbrir: (r: BasesRecord) => void;
   /** Abre los comentarios de un registro. Sin ella no se pinta el botón. */
@@ -34,6 +39,8 @@ export function Galeria({
   campos,
   registros,
   puedeEditar,
+  elegidos,
+  etiquetas,
   onAbrir,
   onComentar,
   presentes,
@@ -83,14 +90,13 @@ export function Galeria({
                   <Portada key={portada?.id ?? ''} registro={r} adjunto={portada} />
                   <span class="flex min-w-0 flex-col gap-1 p-3 text-sm">
                     <span class="text-text font-semibold break-words">{nombre}</span>
-                    {otros
-                      .filter((c) => textoVisible(c, r.data[c.id]))
-                      .slice(1, 3)
-                      .map((c) => (
-                        <span key={c.id} class="text-text-muted truncate text-xs">
-                          {c.name}: {textoVisible(c, r.data[c.id])}
-                        </span>
-                      ))}
+                    <CamposDeTarjeta
+                      t={t}
+                      registro={r}
+                      otros={otros}
+                      elegidos={elegidos}
+                      etiquetas={etiquetas}
+                    />
                   </span>
                 </button>
                 {pie ? (

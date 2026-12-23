@@ -6,7 +6,9 @@ package certipdf
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
+	"image"
 	"maps"
 	"net/http"
 	"slices"
@@ -37,9 +39,13 @@ const plazo = 2 * time.Minute
 
 // Abrir enseña un documento: `cargar(”)` de la web.
 func (p *Pantalla) Abrir(doc *Documento) {
+	if p.PreguntarSiHayRespuestas(func() { p.Abrir(doc) }) {
+		return
+	}
 	if p.callar != nil {
 		p.Callar()
 	}
+	p.dejarDocumento()
 	// Otro documento empieza como una página recién cargada, que es lo que es en la web
 	// abrir otro: ni la herramienta, ni la pestaña de la cinta, ni el panel con lo
 	// buscado, lo que dijo el Asistente o un índice a medio editar pasan al siguiente.
@@ -53,10 +59,11 @@ func (p *Pantalla) Abrir(doc *Documento) {
 	p.Contenido, p.visor, p.hojas, p.textos = nil, nil, nil, nil
 	p.PideClave, p.ErrorClave, p.Aviso, p.Error, p.Copia = false, "", "", "", ""
 	p.olvidarCertificado()
-	p.rechazo = nil
+	p.porEnfocar, p.sinResaltar = 0, false
 	p.PaginaActual, p.Ajuste = 1, AjusteAncho
-	p.zonas, p.camposNuevos = nil, nil
+	p.zonas, p.camposNuevos, p.comentarios, p.campos, p.duplicando = nil, nil, nil, nil, false
 	p.olvidarTramos()
+	p.olvidarArticulo()
 	p.peticion, p.sinEntregar, p.bloqueando = nil, "", false
 	p.cargar("")
 	if pend := p.porEntregar; pend != nil {
@@ -100,11 +107,15 @@ func (p *Pantalla) cargar(clave string) {
 		p.Estado = editor.Cargando
 	}
 	p.Recomponer()
+	desde, hasta := p.lasQueSeVen()
+	escala, tanda, sin := p.escalaDe(desde), p.tanda, p.sinComentarios
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
 		doc.PonerClave(clave)
+		dibujadas := doc.vistasAparte(ctx, desde, hasta, escala, sin)
 		c, err := doc.Contenido(ctx)
+		vistas := <-dibujadas
 		fyne.Do(func() {
 			defer p.avisarRed()
 			if p.doc != doc {
@@ -126,9 +137,48 @@ func (p *Pantalla) cargar(clave string) {
 			}
 			p.PideClave, p.claveUsada = false, clave
 			p.olvidarCertificado()
+			if len(vistas) > 0 && p.tanda == tanda {
+				escala := p.escala
+				p.olvidarDibujos()
+				p.imagenes, p.escala, p.mismoDibujo = vistas, escala, doc
+				maps.DeleteFunc(p.viejas, func(n int, _ image.Image) bool { return vistas[n] != nil })
+			}
 			p.PonerContenido(c)
+			if p.repasarEn != "" {
+				if p.repasarEn == doc.Ruta() {
+					p.abrirRepaso()
+				}
+				p.repasarEn = ""
+			}
+			if x := p.buscarEn; x != nil {
+				if p.buscarEn = nil; x.ruta == doc.Ruta() {
+					p.buscarEsto(x.busqueda, x.cual)
+				}
+			}
 		})
 	}()
+}
+
+// lasQueSeVen son la primera página que asoma y la última de las que se vuelven a dibujar de una vez
+// tras un cambio, o cero.
+func (p *Pantalla) lasQueSeVen() (desde, hasta int) {
+	if p.Contenido == nil || p.desplazar == nil || p.escala == 0 || p.mismoDibujo == p.doc || p.enColumna() != nil {
+		return 0, 0
+	}
+	for _, h := range p.hojas {
+		y, n := h.Position().Y-p.desplazar.Offset.Y, h.Numero()
+		if y+h.Size().Height <= 0 {
+			continue
+		}
+		if desde == 0 {
+			desde = n
+		}
+		if y >= p.desplazar.Size().Height || n == desde+paginasLote || p.escalaDe(n) != p.escalaDe(desde) {
+			break
+		}
+		hasta = n
+	}
+	return desde, hasta
 }
 
 // pedirLote es `pedirLote`: dibuja las páginas desde `desde` hasta `desde+3` que falten.
@@ -152,17 +202,21 @@ func (p *Pantalla) pedirLote(desde int) {
 	if p.escala == 0 {
 		p.escala = p.escalaDeDibujo()
 	}
-	escala := p.escala
+	escala, tanda, sin := p.escalaDe(faltan[0]), p.tanda, p.sinComentarios
+	if i := slices.IndexFunc(faltan, func(n int) bool { return p.escalaDe(n) != escala }); i > 0 {
+		faltan = faltan[:i]
+		defer p.pedirLote(desde)
+	}
 	for _, n := range faltan {
 		p.pidiendo[n] = true
 	}
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
-		imgs, err := doc.Imagenes(ctx, faltan[0], faltan[len(faltan)-1], escala)
+		imgs, err := doc.Vistas(ctx, faltan[0], faltan[len(faltan)-1], escala, sin)
 		fyne.Do(func() {
 			defer p.avisarRed()
-			if p.doc != doc || p.escala != escala {
+			if p.doc != doc || p.tanda != tanda {
 				return
 			}
 			for _, n := range faltan {
@@ -268,7 +322,13 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 		}
 		return
 	}
-	p.Trabajando, p.Error, p.rechazo = true, "", nil
+	if p.guardarAntes(c, mensaje, hecho) {
+		return
+	}
+	p.Trabajando, p.Error = true, ""
+	if p.panel != nil && p.Contenido != nil {
+		p.panel.respuestas().rechazar(nil)
+	}
 	p.Recomponer()
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
@@ -287,22 +347,24 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 				p.falloAlAplicar(err, hecho)
 				return
 			}
-			p.Aviso = p.avisoDe(r, mensaje)
+			p.Aviso = p.avisoDe(c.Op, r, mensaje) + p.avisoDeOculto(c)
 			// La copia se guarda con otro nombre: sin su ruta, el aviso diría que existe
 			// y no habría forma de llegar a ella.
 			p.Copia = ""
 			if r.Copia {
 				p.Copia = doc.RutaDe(r.Fichero)
+				p.contarDudosas(doc, r)
 				// Firmar con una petición pendiente de ESTE PDF la entrega sola, como en la web.
 				if (c.Op == "firmar" || c.Op == "firmar-certificado") && p.peticion != nil {
 					p.entregarFirma(*p.peticion, p.Copia)
 				}
 				p.Recomponer()
 			} else {
-				// El fichero cambió: se vuelve a leer todo. Reusar lo dibujado enseñaría
-				// el documento ANTERIOR con el panel del nuevo.
+				// El fichero cambió: se vuelve a leer todo.
 				p.textos = nil
+				p.conservarElDibujo(c.Op)
 				p.cargar(p.claveUsada)
+				p.apuntarCambio()
 			}
 			if hecho != nil {
 				hecho(true)
@@ -311,12 +373,40 @@ func (p *Pantalla) Aplicar(c api.PDFCambio, mensaje string, hecho func(bool)) {
 	}()
 }
 
+// guardarAntes guarda lo escrito en un texto, en el formulario y en los paneles, y luego
+// aplica eso: lo que cambia el documento lo cambia entero, y sin eso se perderían. Dice si
+// había algo.
+func (p *Pantalla) guardarAntes(c api.PDFCambio, mensaje string, hecho func(bool)) bool {
+	luego := func(ok bool) {
+		if ok {
+			p.Aplicar(c, mensaje, hecho)
+		} else {
+			responder(hecho, false)
+		}
+	}
+	switch {
+	case c.Op == "rellenar":
+		return false
+	case p.escribe != nil && c.Op != "editar-bloque" && c.Op != "poner-texto":
+		p.escribe.salir(luego)
+	case p.hayEnElFormulario():
+		p.guardarFormulario(luego)
+	case p.hayEtiquetas() && !esDeEtiquetas(c.Op):
+		p.panel.accesibleP.guardar(luego)
+	case p.hayRepaso() && c.Op != opCorregirTexto:
+		p.panel.repasoP.guardar(luego)
+	default:
+		return false
+	}
+	return true
+}
+
 // falloAlAplicar enseña el fallo de un cambio que no se aplicó y, si es un valor que el
 // formulario no admite, señala ese campo debajo de él en el panel.
 func (p *Pantalla) falloAlAplicar(err error, hecho func(bool)) {
 	p.Error = p.mensajeDeError(err, "pdf.error.apply")
-	if p.rechazo = campoRechazado(err); p.rechazo != nil && p.panel != nil {
-		p.panel.Recomponer()
+	if q := campoRechazado(err); q != nil && p.panel != nil && p.Contenido != nil {
+		p.panel.respuestas().rechazar(q)
 	}
 	p.Recomponer()
 	if hecho != nil {
@@ -326,7 +416,7 @@ func (p *Pantalla) falloAlAplicar(err error, hecho func(bool)) {
 
 // avisoDe es el texto de la franja verde tras aplicar. Reconocer cuenta lo que hizo, y
 // hay que decirlo: de veinte páginas se pueden reconocer doce y saltar ocho.
-func (p *Pantalla) avisoDe(r api.PDFAplicado, mensaje string) string {
+func (p *Pantalla) avisoDe(op string, r api.PDFAplicado, mensaje string) string {
 	deCopia := mensaje
 	if r.Copia {
 		deCopia = p.tv("pdf.saved.copy", i18n.Vars{"name": r.Fichero.Name})
@@ -340,6 +430,11 @@ func (p *Pantalla) avisoDe(r api.PDFAplicado, mensaje string) string {
 			partes = append(partes, p.tv("pdf.saved.ocr.skipped", i18n.Vars{"count": s}))
 		}
 	}
+	for _, x := range [][2]string{{"X-Sytue-Enderezadas", "pdf.saved.straightened"}, {"X-Sytue-Limpias", "pdf.saved.whitened"}} {
+		if h := r.Cabecera.Get(x[0]); h != "" {
+			partes = append(partes, p.tv(x[1], i18n.Vars{"pages": h}))
+		}
+	}
 	// Lo que salió distinto de lo pedido se dice: letras con otra fuente, imágenes de la
 	// zona que se quitaron enteras.
 	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Letras-Sustituidas")); n > 0 {
@@ -348,15 +443,47 @@ func (p *Pantalla) avisoDe(r api.PDFAplicado, mensaje string) string {
 	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Imagenes-Quitadas")); n > 0 {
 		partes = append(partes, p.tv("pdf.saved.imagesRemoved", i18n.Vars{"count": n}))
 	}
-	// Un PDF/A que deja de serlo, o que baja de nivel, se dice (como en la web).
-	switch r.Cabecera.Get("X-Sytue-PDFA") {
+	if h := r.Cabecera.Get("X-Sytue-Ahorro"); h != "" {
+		partes = append(partes, p.textoDelAhorro(h, r.Cabecera.Get("X-Sytue-Bytes-Despues")))
+	}
+	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Reemplazos")); op == "editar-imagen" && n > 1 {
+		partes = append(partes, p.tv("pdf.saved.imagePages", i18n.Vars{"count": n}))
+	}
+	// Traer comentarios sin decir cuántos no deja ver que no ha entrado ninguno.
+	var traidos struct{ Nuevos, Actualizados, Iguales, Omitidos int }
+	if h := r.Cabecera.Get("X-Sytue-Comentarios"); h != "" && json.Unmarshal([]byte(h), &traidos) == nil {
+		partes = append(partes, p.tv("pdf.comments.imported", i18n.Vars{
+			"nuevos": traidos.Nuevos, "actualizados": traidos.Actualizados, "iguales": traidos.Iguales,
+		}))
+		if traidos.Omitidos > 0 {
+			partes = append(partes, p.tv("pdf.comments.omitted", i18n.Vars{"n": traidos.Omitidos}))
+		}
+	}
+	partes = append(partes, p.avisosDelCambio(r.Cabecera)...)
+	partes = append(partes, p.avisoDeLTV(r.Cabecera)...)
+	if deCopia != "" {
+		partes = append(partes, deCopia)
+	}
+	return strings.Join(partes, " · ")
+}
+
+// avisosDelCambio es lo que ha salido distinto de lo que se espera (`avisosDelCambio` de la
+// web): lo dice una operación suelta y también el informe de una acción.
+func (p *Pantalla) avisosDelCambio(h http.Header) (partes []string) {
+	if x := h.Get("X-Sytue-Con-Color"); x != "" {
+		partes = append(partes, p.tv("pdf.saved.stillColor", i18n.Vars{"pages": x}))
+	}
+	if h.Get("X-Sytue-Metadatos-Xmp") != "" {
+		partes = append(partes, p.tv("pdf.saved.propertiesOld", nil))
+	}
+	// Un PDF/A que deja de serlo, o que baja de nivel.
+	switch h.Get("X-Sytue-PDFA") {
 	case "perdido":
 		partes = append(partes, p.tv("pdf.saved.pdfa.lost", nil))
 	case "rebajado":
 		partes = append(partes, p.tv("pdf.saved.pdfa.downgraded", nil))
 	}
-	partes = append(partes, p.avisoDeLTV(r.Cabecera)...)
-	return strings.Join(append(partes, deCopia), " · ")
+	return partes
 }
 
 // avisoDeLTV es lo que la validación a largo plazo cuenta en sus cabeceras (`textosDeLTV`
@@ -420,15 +547,47 @@ var erroresPDF = map[string]string{
 	"pdf_signature_request_busy":           "pdf.error.signatureRequest.busy",
 	// El Drive de la persona en la bóveda (ADR 0086): el servicio no puede dejar ahí la
 	// copia de una petición de otra organización.
-	"drive_private_vault":       "pdf.error.driveVault",
-	"pdf_signature_org_closed":  "pdf.error.signatureRequest.orgClosed",
-	"pdf_signature_blocks_full": "pdf.error.signatureRequest.blocksFull",
-	"pdf_unknown_letters":       "pdf.error.unknownLetters",
+	"drive_private_vault":        "pdf.error.driveVault",
+	"pdf_signature_org_closed":   "pdf.error.signatureRequest.orgClosed",
+	"pdf_signature_blocks_full":  "pdf.error.signatureRequest.blocksFull",
+	"pdf_unknown_letters":        "pdf.error.unknownLetters",
+	"pdf_comment_locked":         "pdf.error.commentLocked",
+	"pdf_nothing_to_erase":       "pdf.error.nothingToErase",
+	"pdf_pages_mismatch":         "pdf.error.pagesMismatch",
+	"pdf_poster_too_big":         "pdf.error.posterTooBig",
+	"pdf_link_invalid":           "pdf.error.linkInvalid",
+	"pdf_links_none":             "pdf.error.linksNone",
+	"pdf_destination_name_taken": "pdf.error.destName",
+	"pdf_destination_missing":    "pdf.error.destMissing",
+	"pdf_article_missing":        "pdf.error.articleMissing",
+	"pdf_media_unknown":          "pdf.error.mediaUnknown",
+	// La imagen o el PDF de una marca de agua o de un fondo.
+	"pdf_layer_file_unreadable": "pdf.error.layerFile.unreadable",
+	"pdf_layer_file_too_large":  "pdf.error.layerFile.tooLarge",
+	"pdf_layer_file_protected":  "pdf.error.layerFile.protected",
+	"pdf_layer_file_page":       "pdf.error.layerFile.page",
 	"pdf_letter_unavailable":    "pdf.error.letterUnavailable",
+	"pdf_flatten_letters":       "pdf.error.flattenLetters",
 	"pdf_xfa_dynamic":           "pdf.error.xfaDynamic",
 	"pdf_field_invalid":         "pdf.error.fieldInvalid",
+	"pdf_field_name_taken":      "pdf.error.fieldNameTaken",
+	"pdf_field_too_long":        "pdf.error.fieldTooLong",
+	"pdf_field_loop":            "pdf.error.fieldLoop",
+	// Las etiquetas de accesibilidad.
+	"pdf_already_tagged":  "pdf.error.alreadyTagged",
+	"pdf_not_tagged":      "pdf.error.tagMissing",
+	"pdf_tag_missing":     "pdf.error.tagMissing",
+	"pdf_tag_type":        "pdf.error.tagPlace",
+	"pdf_tag_place":       "pdf.error.tagPlace",
+	"pdf_tag_interactive": "pdf.error.tagInteractive",
+	"pdf_alt_too_long":    "pdf.error.altTooLong",
 	// Lo que el motor no sabe abrir: antes todo era `bad_request` con una frase en inglés.
-	"pdf_not_pdf":                "pdf.error.notPdf",
+	"pdf_not_pdf": "pdf.error.notPdf",
+	// Unas páginas que ese documento no tiene, demasiadas para quitarles lo blanco, y uno
+	// firmado al que no se ha preguntado: lo que se dice en el informe de una acción.
+	"pdf_page_missing":           "pdf.pages.invalid",
+	"pdf_margins_too_many":       "pdf.crop.auto.limit",
+	"pdf_invalidates_signatures": "pdf.error.signed",
 	"pdf_unreadable":             "pdf.error.unreadable",
 	"pdf_encryption_unsupported": "pdf.error.encryption",
 	// Abrir con certificado (Adobe.PubSec); la contraseña del .p12 sale también al firmar.
@@ -438,19 +597,56 @@ var erroresPDF = map[string]string{
 	"pdf_recipient_unusable":        "pdf.error.recipientUnusable",
 	"pdf_unsupported":               "pdf.error.unsupported",
 	"payload_too_large":             "pdf.error.tooLarge",
+	// Pasar los datos de unos formularios a una hoja, y al revés. Los tres primeros son
+	// también por qué un PDF no da ninguna fila.
+	"pdf_password_required":    "pdf.password.title",
+	"pdf_certificate_required": "pdf.certificate.title",
+	"pdf_no_fields":            "pdf.fields.empty",
+	"pdf_too_many_documents":   "pdf.error.sheet.documents",
+	"pdf_sheet_no_columns":     "pdf.error.sheet.columns",
+	"pdf_sheet_unreadable":     "pdf.error.sheet.unreadable",
+	"pdf_sheet_empty":          "pdf.error.sheet.empty",
+	"pdf_sheet_too_many_rows":  "pdf.error.sheet.rows",
+	"pdf_sheet_too_big":        "pdf.error.sheet.tooBig",
 	// Reconocer, firmar y archivar: el motor los rechaza con su código propio.
 	"pdf_already_has_text":     "pdf.error.ocr.alreadyText",
 	"pdf_ocr_empty":            "pdf.error.ocr.empty",
+	"pdf_ocr_changed":          "pdf.error.ocr.changed",
+	"pdf_scans_none":           "pdf.error.scansNone",
+	"pdf_scans_fine":           "pdf.error.scansFine",
+	"pdf_size_same":            "pdf.error.sizeSame",
+	"pdf_layers_unreadable":    "pdf.error.layers",
 	"pdf_bad_certificate":      "pdf.error.certificate",
 	"pdf_certify_signed":       "pdf.error.certifySigned",
 	"pdf_signature_too_large":  "pdf.error.signatureTooLarge",
 	"pdf_archive_not_possible": "pdf.error.archive",
+	"pdf_archive_fonts":        "pdf.error.archiveFonts",
+	"pdf_print_profile":        "pdf.error.press.profile",
+	"pdf_print_protected":      "pdf.error.press.protected",
+	"pdf_print_fonts":          "pdf.error.press.fonts",
+	"pdf_print_unreadable":     "pdf.error.press.unreadable",
 	// Añadir validación a largo plazo: sin firmas, o el sello de documento sin autoridad.
 	"pdf_no_signatures":          "pdf.error.noSignatures",
+	"pdf_signed_version":         "pdf.error.signedVersion",
 	"pdf_timestamp_unconfigured": "pdf.error.timestampUnconfigured",
 	"pdf_timestamp_unavailable":  "pdf.error.timestampUnavailable",
+	// Adjuntar o quitar un adjunto de un documento con contraseña: lo nuevo iría en claro.
+	"pdf_attachments_encrypted": "pdf.error.attachmentsEncrypted",
 	// Con el PDF en la bóveda, lo que el motor del dispositivo aún no hace.
 	"pdf_local_unavailable": "pdf.vault.unavailable",
+	// Firmar en un campo de firma del documento: no existe, ya está firmado o no se
+	// puede firmar en él. Lo que el campo EXIGE y no se cumple va por requisitosDelCampo.
+	"pdf_signature_field": "pdf.error.signatureField",
+}
+
+// requisitosDelCampo es lo que un campo de firma exige y no se cumplió, por el
+// `requirement` del error (`REQUISITOS_DEL_CAMPO` de la web).
+var requisitosDelCampo = map[string]string{
+	"certificate": "pdf.error.signatureField.certificate",
+	"timestamp":   "pdf.error.signatureField.timestamp",
+	"reason":      "pdf.error.signatureField.reason",
+	"type":        "pdf.error.signatureField.type",
+	"other":       "pdf.error.signatureField.other",
 }
 
 // mensajeDeError es `mensajeDeError`: lo que no llega a ser una respuesta es la RED, no
@@ -469,8 +665,14 @@ func (p *Pantalla) mensajeDeError(err error, generico string) string {
 	if !errors.As(err, &e) {
 		return p.t("pdf.error.offline")
 	}
+	if e.Code() == "pdf_signature_field_requirement" {
+		if k, ok := requisitosDelCampo[e.Param("requirement")]; ok {
+			return p.t(k)
+		}
+		return p.t(requisitosDelCampo["other"])
+	}
 	if k, ok := erroresPDF[e.Code()]; ok {
-		return p.t(k)
+		return p.tv(k, i18n.Vars{"max": e.Param("max"), "total": e.Param("total"), "fuentes": e.Param("fuentes")})
 	}
 	switch e.Status {
 	case http.StatusUnauthorized:
@@ -526,7 +728,7 @@ func (p *Pantalla) leer() {
 		}
 		p.lectura++
 		esta := p.lectura
-		callar, err := hablar(strings.Join(trozos, ". "), p.Idioma, func() {
+		callar, err := p.leerPorFrases(paginas, desde, func() {
 			fyne.Do(func() {
 				// Solo si es ESTA lectura la que acaba: callar y volver a pulsar deja
 				// otra en marcha que no se puede dar por terminada.
@@ -551,6 +753,7 @@ var hablar = voz.Leer
 // Callar para la lectura en voz alta, si la hay. Al cambiar de documento o cerrar la
 // ventana TIENE que callarse: la voz del sistema seguiría leyendo sobre otra cosa.
 func (p *Pantalla) Callar() {
+	p.apuntarSitio()
 	if p.callar != nil {
 		p.callar()
 	}
@@ -560,6 +763,7 @@ func (p *Pantalla) Callar() {
 
 // Cargar deja la pantalla en «cargando» mientras llega un documento nuevo.
 func (p *Pantalla) Cargar() {
+	p.dejarDocumento()
 	p.doc, p.Contenido, p.visor, p.hojas, p.textos = nil, nil, nil, nil, nil
 	p.PideClave, p.Aviso, p.Error, p.Copia = false, "", "", ""
 	p.olvidarCertificado()
@@ -586,6 +790,7 @@ func (p *Pantalla) MostrarPortada(pdf *api.PDF, loc i18n.Locale) {
 	if p.Portada == nil {
 		p.Portada = NuevaPortada(p.tv, loc)
 	}
+	p.dejarDocumento()
 	po := p.Portada
 	po.Refresco.Puede = func() bool {
 		return pdf != nil && p.ctx != nil && p.ctx.Err() == nil && p.doc == nil && !po.Creando && !po.Abriendo &&

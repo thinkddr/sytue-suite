@@ -35,6 +35,7 @@ import type {
   MailFilter,
   MailFilterInput,
   MessageBody,
+  PurgeResult,
   ReplyTemplate,
   RetainedSend,
   ScheduledItem,
@@ -88,6 +89,7 @@ interface View {
   bcc: string[];
   subject: string;
   attachments: AttachmentMeta[];
+  unsubscribe?: { url?: string; mailto?: string; subject?: string };
 }
 interface RawScheduled {
   id: string;
@@ -153,6 +155,68 @@ const motivoDelNucleo = (error: unknown): string | undefined => {
 const yaPedido = (error: unknown): boolean => motivoDelNucleo(error) === 'envio_empezado';
 /** Otro dispositivo lo quitó o lo canceló: el núcleo lo dice con `envio_quitado`. */
 const quitadoFuera = (error: unknown): boolean => motivoDelNucleo(error) === 'envio_quitado';
+/**
+ * Cancelar un envío que ya salió o empezó a salir: el núcleo lo dice con
+ * `demasiado_tarde` (`envioYaSalido` en Go), también cuando lo contesta el relevo.
+ */
+export const envioYaSalido = (error: unknown): boolean =>
+  motivoDelNucleo(error) === 'demasiado_tarde';
+/** Cancelar una operación que el núcleo no conoce: nunca llegó a prepararse. */
+export const envioNoPedido = (error: unknown): boolean =>
+  motivoDelNucleo(error) === 'no_encontrado';
+
+/**
+ * Lo preparado se canceló mientras tanto (`SEND_CANCELED`): `draftId` es el borrador al
+ * que el núcleo lo devolvió entero, para que el redactor lo adopte como suyo en vez de
+ * dejar dos copias de lo mismo en Borradores.
+ */
+export class EnvioCancelado extends MailHttpError {
+  constructor(readonly draftId: string | undefined) {
+    super(409, SEND_CANCELED);
+  }
+}
+
+/**
+ * Un envío que salió solo para algunas direcciones: las que el servidor de destino
+ * rechazó (`failed`) y aquellas de las que no consta la entrega. Las demás lo aceptaron.
+ */
+export interface EntregaParcial {
+  readonly rechazados: string[];
+  readonly sinConfirmar: string[];
+  /** Si alguna dirección lo aceptó; si no, nada consta como enviado. */
+  readonly algunaSalio: boolean;
+}
+
+/**
+ * La entrega parcial del recibo de un envío ya intentado, o nada si todas las
+ * direcciones lo aceptaron. `destinos` son las del envío, en el orden en que se
+ * prepararon: el recibo trae un estado por cada una, en ese orden
+ * (`SubmissionReceipt.States`). Antes la web solo miraba si TODAS lo rechazaban; con unas
+ * sí y otras no decía «Correo enviado» y nadie sabía que a parte de las direcciones no
+ * había llegado.
+ *
+ * Sin confirmar es todo lo que no es aceptado ni rechazado: `uncertain` (no se sabe si
+ * llegó), `ready` (tras intentarlo, un fallo temporal del destino que el núcleo vuelve a
+ * intentar) y `sending` (lo está entregando otro). Contar los dos últimos como salidos
+ * decía «Correo enviado» de lo que aún no había llegado. Lo que espera su hora (`Queued`)
+ * no se ha intentado y no pasa por aquí.
+ */
+export function entregaParcial(
+  destinos: readonly string[],
+  estados: readonly string[],
+): EntregaParcial | undefined {
+  if (estados.every((estado) => estado === 'accepted')) return undefined;
+  // Sin un estado por dirección no se sabe cuál falló: se dice que no llegó a todas, sin
+  // nombrar ninguna, antes que nombrar la que no es.
+  const cuadra = destinos.length === estados.length;
+  const sinConfirmar = (estado: string | undefined): boolean =>
+    estado !== 'accepted' && estado !== 'failed';
+  return {
+    rechazados: cuadra ? destinos.filter((_, i) => estados[i] === 'failed') : [],
+    sinConfirmar: cuadra ? destinos.filter((_, i) => sinConfirmar(estados[i])) : [],
+    algunaSalio: estados.includes('accepted'),
+  };
+}
 /** Un motivo que esta versión no conoce se enseña como el genérico («No sale desde aquí»). */
 const motivoSaltado = (v: string | undefined): SkippedSend['motivo'] =>
   v === 'traspaso' || v === 'dudoso' || v === 'cancelando' || v === 'salio' ? v : '';
@@ -177,6 +241,8 @@ interface OutgoingStatus {
    * todos sus `states` en `failed`, todos los destinos lo rechazaron (`Failed` en Go).
    */
   Receipt?: { canceled?: boolean; states?: string[] | null };
+  /** Con el recibo cancelado, el borrador al que volvió el mensaje (`OutboundMessageID`). */
+  draft?: string;
 }
 export interface DraftIntent {
   readonly editor: string;
@@ -290,6 +356,19 @@ export function createPrivateMailApi(client: PrivateMailClient) {
   const deUnoEnUno = async (ids: string[], cambio: (uno: string[]) => Promise<unknown>) => {
     for (const id of ids) await cambio([id]);
   };
+  /** Elimina varios del todo. El núcleo lo parte en tandas y no elimina nada a medias. */
+  const purgeEmails = async (ids: string[]): Promise<PurgeResult> => {
+    const total = { deleted: 0, failed: 0 };
+    // Lo que se le pasa al núcleo de una vez tiene un tope (2 MiB).
+    for (let at = 0; at < ids.length; at += 20_000) {
+      const { deleted, failed } = await call<Required<PurgeResult>>('messages.delete', {
+        ids: ids.slice(at, at + 20_000),
+      });
+      total.deleted += deleted;
+      total.failed += failed;
+    }
+    return total;
+  };
   const checkTemplate = async (id: string | undefined, name: string, body: string) => {
     const trimmed = name.trim();
     // Code points, as Go's utf8.RuneCountInString counts the service's limit.
@@ -380,6 +459,7 @@ export function createPrivateMailApi(client: PrivateMailClient) {
         text: value.text,
         html: value.html,
         attachments,
+        ...(value.unsubscribe?.url || value.unsubscribe?.mailto ? { baja: value.unsubscribe } : {}),
         release: () => {
           for (const url of urls) client.releaseURL(url);
           urls.length = 0;
@@ -405,6 +485,11 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       composed?: Awaited<ReturnType<PrivateMailClient['compose']>>;
       attempt?: OutgoingAttempt;
       release: string;
+      /**
+       * Las direcciones tal como se prepararon, en su orden: el recibo trae un estado por
+       * cada una. Lo compuesto se suelta tras preparar, y un reintento ya no lo tiene.
+       */
+      destinos?: string[];
     }
   >();
   const soltarEnvio = (intent: SendIntent): void => {
@@ -528,10 +613,23 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       }
       return { updated };
     },
-    purgeEmails: async (ids: string[]) => {
-      if (ids.length !== 1) return unavailable();
-      await call('message.delete', { id: ids[0] });
-      return { deleted: 1 };
+    purgeEmails,
+    // Se juntan antes todos y se eliminan de una vez: cada operación del núcleo vuelve a
+    // leer el buzón entero, y página a página costaría una lectura por página.
+    emptyMailbox: async (mailboxId: string): Promise<PurgeResult> => {
+      const ids = new Set<string>();
+      let cursor = '';
+      do {
+        const v = await call<{ messages: RawMessage[] | null; cursor: string }>('messages', {
+          id: mailboxId,
+          cursor,
+          limit: 100,
+        });
+        for (const m of v.messages ?? []) ids.add(m.id);
+        if (v.cursor === cursor) break;
+        cursor = v.cursor;
+      } while (cursor);
+      return purgeEmails([...ids]);
     },
     listLabels: async () => {
       return { labels: ((await call<RawLabel[] | null>('labels')) ?? []).map(label) };
@@ -610,6 +708,13 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       await call('filter.delete', { id });
       return { ok: true };
     },
+    /**
+     * «Aplicar a lo que ya tengo»: el núcleo recorre el buzón en este dispositivo. Lo que
+     * la persona haya movido a mano no se vuelve a mover (`ApplyFilter` en Go), y repetirlo
+     * no cambia nada. El servicio sin bóveda no tiene esta orden.
+     */
+    applyFilter: async (id: string) =>
+      await call<{ matched: number; changed: number; skipped: number }>('filter.apply', { id }),
     // Reply templates are private text, like the signature. Go enforces the
     // limits again; checking here first gives the dialog the service's reasons.
     listTemplates: async (): Promise<{ templates: ReplyTemplate[] }> => {
@@ -671,6 +776,8 @@ export function createPrivateMailApi(client: PrivateMailClient) {
     /** Los bytes del adjunto, descifrados aquí: «Guardar en Drive» los cifra para Drive. */
     attachmentBlob: async (id: string, index: number, type: string): Promise<Blob> =>
       new Blob([await client.attachment(id, index)], { type: type || 'application/octet-stream' }),
+    /** El .eml entero, para verlo o reenviarlo: quien lo pide borra su copia al acabar. */
+    originalBytes: async (id: string): Promise<Uint8Array<ArrayBuffer>> => await client.raw(id),
     downloadOriginal: async (id: string, subject: string) => {
       download(await client.raw(id), subject + '.eml', 'message/rfc822');
     },
@@ -718,20 +825,31 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       }
       if (!entry.composed) entry.composed = await client.compose(composeInput(entry.input, true));
       try {
-        if (!entry.attempt)
-          entry.attempt = await call<DraftAttempt>(
-            'draft.prepare',
-            {
-              editor: intent.editor,
-              revision: intent.revision,
-              id: entry.input.id ?? '',
-              from: entry.composed.from,
-            },
-            entry.composed.body,
-          );
-        const message = await call<RawMessage>('draft.commit', { attempt: entry.attempt });
-        draftEntries.delete(intent.revision);
-        return { id: message.id };
+        for (let repetido = false; ; repetido = true) {
+          if (!entry.attempt)
+            entry.attempt = await call<DraftAttempt>(
+              'draft.prepare',
+              {
+                editor: intent.editor,
+                revision: intent.revision,
+                id: entry.input.id ?? '',
+                from: entry.composed.from,
+              },
+              entry.composed.body,
+            );
+          try {
+            const message = await call<RawMessage>('draft.commit', { attempt: entry.attempt });
+            draftEntries.delete(intent.revision);
+            return { id: message.id };
+          } catch (error) {
+            if (motivoDelNucleo(error) !== 'no_encontrado') throw error;
+            // Eliminaron el borrador en otro dispositivo con el redactor abierto aquí: el
+            // núcleo ya soltó lo preparado y confirmarlo otra vez fallaría siempre. Lo
+            // escrito sigue en pantalla, así que se prepara de nuevo, una sola vez.
+            delete entry.attempt;
+            if (repetido) throw error;
+          }
+        }
       } finally {
         if (entry.attempt && entry.composed) {
           client.releaseBody(entry.composed.body);
@@ -771,6 +889,7 @@ export function createPrivateMailApi(client: PrivateMailClient) {
         if (!entry.attempt) {
           try {
             entry.composed ??= await client.compose(composeInput(entry.input, false));
+            entry.destinos = [...entry.composed.recipients];
             entry.attempt = await call<OutgoingAttempt>(
               'outbound.prepare',
               {
@@ -821,22 +940,27 @@ export function createPrivateMailApi(client: PrivateMailClient) {
           throw new MailHttpError(202, SEND_UNCONFIRMED);
         }
         // Cancelado mientras tanto (desde «Programados» o desde otro dispositivo): el
-        // núcleo lo devolvió a Borradores. Decir «Enviado» era falso.
+        // núcleo lo devolvió a Borradores. Decir «Enviado» era falso. Se dice a qué
+        // borrador volvió, para que el redactor lo adopte.
         if (status.Receipt?.canceled) {
           soltarEnvio(intent);
-          throw new MailHttpError(409, SEND_CANCELED);
+          throw new EnvioCancelado(status.draft);
         }
         // Todos los destinos lo rechazaron: no salió. Como el rechazo de arriba, el
         // redactor lo cancela antes de dejar corregirlo.
         const estados = status.Receipt?.states ?? [];
         if (estados.length > 0 && estados.every((estado) => estado === 'failed'))
           throw new MailHttpError(422, SEND_REJECTED);
+        // Lo que espera su hora (la ventana de deshacer, o programado) aún no se ha
+        // intentado: sus destinos siguen en `ready` y no es ningún fallo.
+        const parcial = status.Queued ? undefined : entregaParcial(entry.destinos ?? [], estados);
         soltarEnvio(intent);
         return {
           ok: true,
           id: status.Attempt.operation,
           releaseAt: status.ReleaseAt,
           status: status.Queued ? 'queued' : 'accepted',
+          ...(parcial ? { parcial } : {}),
         };
       } finally {
         if (entry.attempt && entry.composed) {

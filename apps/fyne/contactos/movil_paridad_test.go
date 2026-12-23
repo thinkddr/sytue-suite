@@ -159,7 +159,7 @@ func TestFichaMovilEnvuelveAccionesYBarraConSombraXS(t *testing.T) {
 	// PieAcciones en diálogos de nombre, duplicados, fusión y papelera.
 	for nombre, d := range map[string]*ui.Dialogo{
 		"etiqueta":   a.dialogoEtiqueta(nil),
-		"duplicados": a.Pantalla.dialogoDuplicados(a.lienzo(), nil, nil),
+		"duplicados": a.Pantalla.dialogoDuplicados(a.lienzo(), nil, nil, nil),
 		"fusion":     a.Pantalla.nuevaFusion(a.lienzo(), c, nil).d,
 		"papelera":   a.Pantalla.nuevaPapelera(a.lienzo()).d,
 	} {

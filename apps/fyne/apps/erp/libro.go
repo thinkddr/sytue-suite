@@ -5,11 +5,13 @@ package erp
 
 import (
 	"slices"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -57,6 +59,24 @@ type Libro struct {
 	// «todo». AlPeriodo lo cambia y vuelve a pedir; nil, sin selector.
 	Periodo   string
 	AlPeriodo func(string)
+	// Desde y Hasta son las fechas de «Entre dos fechas» (AAAA-MM-DD); AlFechas las cambia.
+	Desde, Hasta string
+	AlFechas     func(desde, hasta string)
+	fechas       [2]*ui.Entrada
+	// AlExportar baja en CSV lo que hay a la vista; nil, sin botón. Exportando, su rueda: el
+	// diario se vuelve a pedir entero.
+	AlExportar func()
+	Exportando bool
+	// HayMas y AlMas son «Cargar más» del diario, que llega de cincuenta en cincuenta.
+	HayMas, CargandoMas bool
+	AlMas               func()
+	// Resultados y Situacion son la pantalla de resultados (resultados.go); nil, cargando.
+	// HayCuentas es falso si no hay nada asentado, y Desplegados, los grupos abiertos.
+	Resultados  *Resultados
+	Situacion   *Situacion
+	HayCuentas  bool
+	Desplegados map[string]bool
+	repintar    func()
 	// selPeriodo es el MISMO selector de una pintada a otra, como `Lista.buscador`:
 	// elegir repinta, y uno nuevo en cada Repintar dejaba el foco en el que ya no se ve
 	// —con las flechas había que volver con Tab a cada paso—. En la web el `<select>`
@@ -85,13 +105,16 @@ func (b *Libro) periodo() string {
 	return b.Periodo
 }
 
-// cabecera es el `CabeceraPeriodo` de la web: el título y, a la derecha, el `<select>`
-// del período con las medidas del de la barra de lote. Es más bajo que el título, así
-// que la fila mide lo que el título.
-func (b *Libro) cabecera(clave string, v tema.Variante) fyne.CanvasObject {
-	titulo := ui.Texto(b.tr.T(clave, nil), tema.Texto2XL, ui.SemiNegrita, tema.Color("text", v))
+// corte es el período elegido con sus fechas.
+func (b *Libro) corte() Corte { return Corte{Periodo: b.periodo(), Desde: b.Desde, Hasta: b.Hasta} }
+
+// cabecera es el `CabeceraPeriodo` de la web: el título y, a la derecha, «Exportar CSV» y el
+// `<select>` del período con las medidas del de la barra de lote. Con «Entre dos fechas»,
+// debajo van sus dos campos. Devuelve también su alto: en el teléfono no cabe en una fila.
+func (b *Libro) cabecera(clave string, ancho float32) (fyne.CanvasObject, float32) {
+	titulo := ui.NuevoRotulo(b.tr.T(clave, nil), tema.Texto2XL, ui.SemiNegrita, "text")
 	if b.AlPeriodo == nil {
-		return textoSolo(titulo)
+		return titulo, tema.Texto2XL.Linea
 	}
 	opciones := make([]string, len(Periodos))
 	for i, p := range Periodos {
@@ -107,24 +130,73 @@ func (b *Libro) cabecera(clave string, v tema.Variante) fyne.CanvasObject {
 	sel.Ancho = AnchoSelectLote(opciones)
 	sel.Rotulo = b.tr.T("ledger.period", nil)
 	sel.Refresh()
-	return container.New(&cabeceraPeriodo{t: titulo, sel: sel}, titulo, sel)
+	hijos := []fyne.CanvasObject{titulo}
+	if b.AlExportar != nil {
+		texto := b.tr.T("list.exportCsv", nil)
+		x := ui.NuevoBoton(texto, b.AlExportar).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Descargar, 14)
+		x.MargenIcono, x.Rotulo = tema.Espacio(1), texto
+		if b.Ventana > 0 && b.Ventana < ui.CorteSM {
+			x.Texto = "" // el `max-sm:sr-only` de la web
+		}
+		x.Cargando = b.Exportando
+		x.Inerte = !b.hayQueExportar()
+		hijos = append(hijos, x)
+	}
+	fila := container.New(ui.FilaAuto{Hueco: HuecoCabecera, Derecha: 1, Partir: true, SaltoFila: tema.Espacio(3)}, append(hijos, sel)...)
+	o := fyne.CanvasObject(fila)
+	if b.periodo() == "propio" {
+		o = columna(tema.Espacio(3), fila, b.camposFechas(ancho))
+	}
+	return o, max(ui.AltoA(o, ancho), tema.Texto2XL.Linea)
 }
 
-// cabeceraPeriodo pone el título a la izquierda y el selector a la derecha, centrado.
-type cabeceraPeriodo struct {
-	t   *canvas.Text
-	sel *ui.Selector
+// hayQueExportar dice si lo que está a la vista se puede bajar.
+func (b *Libro) hayQueExportar() bool {
+	if b.Fallo != "" || CorteAlReves(b.corte()) {
+		return false
+	}
+	return len(b.Asientos) > 0 || b.Balance != nil && len(b.Balance.Cuentas) > 0
 }
 
-func (c *cabeceraPeriodo) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, tema.Texto2XL.Linea)
-}
-
-func (c *cabeceraPeriodo) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	ui.ColocarTexto(c.t, tema.Texto2XL, 0, (t.Height-tema.Texto2XL.Linea)/2)
-	m := c.sel.MinSize()
-	c.sel.Resize(m)
-	c.sel.Move(fyne.NewPos(t.Width-m.Width, (t.Height-m.Height)/2))
+// camposFechas son «Desde» y «Hasta». Los campos son los mismos de una pintada a otra, como
+// el selector: elegir una fecha repinta, y uno nuevo perdería el foco y lo escrito a medias.
+func (b *Libro) camposFechas(ancho float32) fyne.CanvasObject {
+	alReves := CorteAlReves(b.corte())
+	grupos := make([]fyne.CanvasObject, 0, len(b.fechas))
+	for i, clave := range []string{"ledger.from", "ledger.to"} {
+		e := b.fechas[i]
+		if e == nil {
+			e = ui.CampoFecha(ui.CampoMD)
+			e.Rotulo = b.tr.T(clave, nil)
+			if t, ok := diaUTC([]string{b.Desde, b.Hasta}[i]); ok {
+				e.PonerTexto(ui.EscribirFecha(t))
+			}
+			e.AlCambiar(func(s string) {
+				t, vacia, ok := ui.LeerFecha(s, time.UTC)
+				if !vacia && !ok {
+					return // a medio escribir
+				}
+				dia := ""
+				if !vacia {
+					dia = t.Format(time.DateOnly)
+				}
+				if c := b.corte(); b.AlFechas != nil && i == 0 && dia != c.Desde {
+					b.AlFechas(dia, c.Hasta)
+				} else if b.AlFechas != nil && i == 1 && dia != c.Hasta {
+					b.AlFechas(c.Desde, dia)
+				}
+			})
+			b.fechas[i] = e
+		}
+		e.Invalida, e.Ancho = alReves, 10*tema.Rem
+		grupos = append(grupos, container.New(ui.FilaAuto{Hueco: HuecoCabecera, Derecha: 2},
+			ui.NuevoRotulo(b.tr.T(clave, nil), tema.TextoXS, ui.Normal, "text-muted"), e))
+	}
+	o := fyne.CanvasObject(container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Partir: true, SaltoFila: HuecoCabecera, AlFinal: true}, grupos...))
+	if alReves {
+		return columna(HuecoCabecera, o, avisoEn(b.tr.T("ledger.rangeInvalid", nil), ui.AyudaPeligro, ancho))
+	}
+	return o
 }
 
 // claveVacio es `textoVacio`: con un corte puesto, «Nada asentado en este período».
@@ -147,7 +219,9 @@ func anchoUtilDe(ventana, maximo float32) float32 {
 // ObjetoLibro es el libro diario.
 func (b *Libro) ObjetoLibro(v tema.Variante) fyne.CanvasObject {
 	p := &pila{}
-	p.add(b.cabecera("nav.ledger", v), tema.Texto2XL.Linea, 0)
+	ancho := anchoUtilDe(b.Ventana, AnchoContenidoLista)
+	cab, altoCab := b.cabecera("nav.ledger", ancho)
+	p.add(cab, altoCab, 0)
 	// La franja del cierre va con su `mb-5` propio: lo que la sigue ya no lo repite.
 	antes := len(p.bloques)
 	b.franjaCierre(p, v)
@@ -158,7 +232,6 @@ func (b *Libro) ObjetoLibro(v tema.Variante) fyne.CanvasObject {
 		o, alto := p.objeto()
 		return enPagina(o, alto, AnchoContenidoLista)
 	}
-	ancho := anchoUtilDe(b.Ventana, AnchoContenidoLista)
 	if len(b.Asientos) == 0 {
 		o, alto := vacioLibro(b.tr, b.claveVacio(), v)
 		p.add(o, alto, TituloLibroMB)
@@ -170,6 +243,16 @@ func (b *Libro) ObjetoLibro(v tema.Variante) fyne.CanvasObject {
 			arriba = TituloLibroMB
 		}
 		p.add(o, alto, arriba)
+	}
+	if n := len(b.Asientos); n > 0 && b.AlMas != nil {
+		hijos := []fyne.CanvasObject{ui.NuevoRotulo(b.tr.T("list.showing", i18n.Vars{"n": n}), tema.TextoXS, ui.Normal, "text-subtle")}
+		if b.HayMas {
+			mas := ui.NuevoBoton(b.tr.T("action.more", nil), b.AlMas).Con(ui.Secundario, ui.TallaSM)
+			mas.Cargando = b.CargandoMas
+			hijos = append(hijos, mas)
+		}
+		pie := flujo(ancho, hijos...)
+		p.add(pie, ui.AltoA(pie, ancho), tema.Espacio(4))
 	}
 	o, alto := p.objeto()
 	return enPagina(o, alto, AnchoContenidoLista)
@@ -252,12 +335,13 @@ func (p *pagina0) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 // con «Cuadra» o «No cuadra», que es lo primero que mira quien abre esta pantalla.
 func (b *Libro) ObjetoBalance(v tema.Variante) fyne.CanvasObject {
 	p := &pila{}
-	p.add(b.cabecera("nav.balance", v), tema.Texto2XL.Linea, 0)
+	ancho := anchoUtilDe(b.Ventana, AnchoBalance)
+	cab, altoCab := b.cabecera("nav.balance", ancho)
+	p.add(cab, altoCab, 0)
 	if b.pendiente(p, b.Balance == nil, v) {
 		o, alto := p.objeto()
 		return enPagina(o, alto, AnchoBalance)
 	}
-	ancho := anchoUtilDe(b.Ventana, AnchoBalance)
 	if len(b.Balance.Cuentas) == 0 {
 		o, alto := vacioLibro(b.tr, b.claveVacio(), v)
 		p.add(o, alto, TituloLibroMB)

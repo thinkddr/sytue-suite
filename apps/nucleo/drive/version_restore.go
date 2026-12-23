@@ -30,7 +30,9 @@ func (r *Repository) RestoreVersion(parent context.Context, id string, n int) er
 	}
 	defer done()
 	request := restoreRequest{File: id, Version: n}
-	return r.writeReady(ctx, func(ctx context.Context) error { return r.restoreVersion(ctx, request) })
+	return r.writeReady(ctx, func(ctx context.Context) error {
+		return r.settle(ctx, objectID("file", id), r.restoreVersion(ctx, request))
+	})
 }
 
 func (r *Repository) restoreVersion(ctx context.Context, request restoreRequest) error {

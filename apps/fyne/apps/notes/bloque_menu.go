@@ -290,7 +290,7 @@ func (e *EditorNota) opcionesDeBloque() []*opcionMenu {
 	mover := func(paso int) func() {
 		return func() { e.hacer(func() { e.cur = e.doc.MoverBloque(e.cur, paso); e.ancla = e.cur }) }
 	}
-	return []*opcionMenu{
+	return append([]*opcionMenu{
 		{icono: iconos.ChevronArriba, rotulo: t("editor.moveUp"), hacer: mover(-1)},
 		{icono: iconos.ChevronAbajo, rotulo: t("editor.moveDown"), hacer: mover(1)},
 		{icono: iconos.Copias, rotulo: t("editor.duplicate"), hacer: func() {
@@ -303,7 +303,30 @@ func (e *EditorNota) opcionesDeBloque() []*opcionMenu {
 		{glifo: TituloD, rotulo: t("editor.convertTo") + "…", hacer: func() {
 			e.menuConvertir(e.disparadorDe("bloque"))
 		}},
+	}, e.opcionesDeLista()...)
+}
+
+// opcionesDeLista son las de la lista (o las tareas) del cursor: ordenarla y, en las tareas,
+// llevar las hechas al final o desmarcarlas (listas.go). Con un solo elemento no hay qué
+// ordenar.
+func (e *EditorNota) opcionesDeLista() []*opcionMenu {
+	elementos, tareas := e.doc.listaEn(e.cur.B)
+	opcion := func(glifo, clave, accion string) *opcionMenu {
+		return &opcionMenu{glifo: glifo, rotulo: e.tr.T(clave, nil), hacer: func() {
+			e.hacer(func() {
+				e.cur = e.doc.OrdenarLista(e.cur, accion, comparadorDe(e.tr.Locale()))
+				e.ancla = e.cur
+			})
+		}}
 	}
+	if len(elementos) < 2 {
+		return nil
+	}
+	out := []*opcionMenu{nil, opcion(OrdenD, "editor.listSort", listaAZ)}
+	if tareas {
+		out = append(out, opcion(TareaD, "editor.listDoneLast", listaHechas), opcion(DeshacerD, "editor.listUncheck", listaDesmarcar))
+	}
+	return out
 }
 
 // menuDeBloque abre las acciones del bloque del cursor colgando de `disparador`.

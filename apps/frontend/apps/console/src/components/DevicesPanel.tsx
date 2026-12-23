@@ -11,21 +11,35 @@ import { useMemo, useState } from 'preact/hooks';
 import {
   Badge,
   Button,
+  Checkbox,
   EmptyState,
   Icon,
+  InlineHelp,
   Input,
   SectionHeader,
   Select,
   ToastProvider,
   useToast,
   ConfirmDialog,
+  enTandas,
 } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
+import { formatList, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import type { Device } from '../lib/types.js';
 import { formatWhen } from '../lib/format.js';
 import { useTGestion } from '../i18n/gestion/index.js';
-import { filtrarDispositivos, type FiltroConfianza } from '../lib/gestion.js';
+import { filtrarDispositivos, sinUsoDesde, type FiltroConfianza } from '../lib/gestion.js';
+import { useTHerramientas } from '../i18n/herramientas/index.js';
+import { descargarCsv } from '../lib/csv.js';
+import { ErrorHttp, pedirJson, statusDe } from '../lib/useCarga.js';
+import { FallosPorPersona, type FalloDePersona } from './EstadoDeCarga.js';
+
+/** Los plazos de «sin uso». 0 = todos. */
+const SIN_USO = [0, 30, 60, 90];
+
+/** A cuántas personas se nombra antes de «y N más». */
+const NOMBRADAS = 5;
 
 interface DevicesPanelProps {
   /** Idioma negociado en el servidor; llega por props desde el `.astro`. */
@@ -57,20 +71,90 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
   const [org, setOrg] = useState<Device[]>(orgDevices);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingRevoke | null>(null);
+  // Con la sesión caída, confiar o revocar no es «No se pudo»: es volver a entrar. Aquí
+  // no hay nada escrito, así que en esta misma pestaña (useSesionCaida).
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const tg = useTGestion(locale);
   // Con cien personas y tres dispositivos cada una, encontrar «el portátil de
   // Marta» o todo lo que entra desde una IP sospechosa era hacer scroll a ojo.
   const [q, setQ] = useState('');
   const [confianza, setConfianza] = useState<FiltroConfianza>('');
-  const orgVisibles = useMemo(() => filtrarDispositivos(org, q, confianza), [org, q, confianza]);
-  const filtrando = q.trim() !== '' || confianza !== '';
+  const [sinUso, setSinUso] = useState(0);
+  const orgVisibles = useMemo(
+    () => sinUsoDesde(filtrarDispositivos(org, q, confianza), sinUso, Date.now()),
+    [org, q, confianza, sinUso],
+  );
+  const filtrando = q.trim() !== '' || confianza !== '' || sinUso !== 0;
+  const th = useTHerramientas(locale);
+  const [marcados, setMarcados] = useState<ReadonlySet<string>>(new Set());
+  // Solo cuentan los que se ven: cambiar el filtro con algo marcado no puede revocar un
+  // dispositivo que ya no está en pantalla.
+  const elegidos = orgVisibles.filter((d) => marcados.has(d.id));
+  const [confirmandoVarios, setConfirmandoVarios] = useState(false);
+  const [revocandoVarios, setRevocandoVarios] = useState(false);
+  const [resultado, setResultado] = useState<{
+    /** Los que ya no están al releer; `null` = no se ha podido releer. */
+    revocados: number | null;
+    total: number;
+    fallos: FalloDePersona[];
+  } | null>(null);
+
+  const deQuien = (d: Device) => d.userEmail || d.userName || d.userId || t('devices.fallbackUser');
+
+  async function revocarVarios() {
+    if (revocandoVarios) return;
+    setRevocandoVarios(true);
+    const lista = elegidos;
+    const { hechos, fallidos, errores } = await enTandas(lista, async (d) => {
+      const res = await fetch(`/api/admin/devices/${encodeURIComponent(d.id)}`, {
+        method: 'DELETE',
+      });
+      // 404: ya no estaba, que es lo que se pedía.
+      if (!res.ok && res.status !== 404) throw new ErrorHttp(res.status);
+    });
+    const ahora = await pedirJson<{ devices?: Device[] }>('/api/admin/devices').then(
+      (r) => r.devices ?? [],
+      () => null,
+    );
+    const quedan = new Set(ahora?.map((d) => d.id));
+    setOrg((prev) => ahora ?? prev.filter((d) => !hechos.includes(d)));
+    setMarcados(new Set(fallidos.map((d) => d.id)));
+    setResultado({
+      revocados: ahora ? lista.filter((d) => !quedan.has(d.id)).length : null,
+      total: lista.length,
+      fallos: fallidos.map((d, i) => ({
+        nombre: `${deQuien(d)} · ${d.name}`,
+        status: statusDe(errores[i]),
+      })),
+    });
+    setConfirmandoVarios(false);
+    setRevocandoVarios(false);
+  }
+
+  function exportar() {
+    descargarCsv('dispositivos', [
+      ['email', 'name', 'device', 'trusted', 'first_seen', 'last_seen', 'last_ip'],
+      ...orgVisibles.map((d) => [
+        d.userEmail ?? '',
+        d.userName ?? '',
+        d.name,
+        d.trusted ? 'yes' : 'no',
+        d.firstSeen,
+        d.lastSeen,
+        d.lastIp,
+      ]),
+    ]);
+  }
+
+  const afectadas = [...new Set(elegidos.map(deQuien))];
 
   async function trust(d: Device) {
     setBusyId(d.id);
     try {
-      const res = await fetch(`/api/me/devices/${encodeURIComponent(d.id)}/trust`, {
+      const res = await sesion.mandar(`/api/me/devices/${encodeURIComponent(d.id)}/trust`, {
         method: 'POST',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const saved = (await res.json()) as Device;
       setMine((prev) => prev.map((x) => (x.id === d.id ? { ...x, trusted: saved.trusted } : x)));
@@ -98,7 +182,12 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
         p.scope === 'admin'
           ? `/api/admin/devices/${encodeURIComponent(p.device.id)}`
           : `/api/me/devices/${encodeURIComponent(p.device.id)}`;
-      const res = await fetch(url, { method: 'DELETE' });
+      const res = await sesion.mandar(url, { method: 'DELETE' });
+      if (!res) {
+        // Se cierra la confirmación: el aviso de volver a entrar está en la página.
+        setPending(null);
+        return;
+      }
       if (!res.ok) throw new Error(String(res.status));
       if (p.scope === 'admin') setOrg((prev) => prev.filter((x) => x.id !== p.device.id));
       else setMine((prev) => prev.filter((x) => x.id !== p.device.id));
@@ -122,6 +211,7 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
   return (
     <div>
       <SectionHeader level={1} title={t('page.devices')} subtitle={t('devices.subtitle')} />
+      {sesion.aviso ? <div class="mx-4 mt-3">{sesion.aviso}</div> : null}
 
       {!live ? <p class="text-warning-text px-4 pt-3 text-xs">{t('devices.offline')}</p> : null}
 
@@ -209,6 +299,20 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
                 <option value="trusted">{t('devices.trusted')}</option>
                 <option value="untrusted">{t('devices.untrusted')}</option>
               </Select>
+              <Select
+                value={String(sinUso)}
+                class="w-full sm:w-52"
+                aria-label={th('herr.dispositivos.cualquierUso')}
+                onChange={(e) => setSinUso(Number(e.currentTarget.value))}
+              >
+                {SIN_USO.map((dias) => (
+                  <option key={dias} value={dias}>
+                    {dias === 0
+                      ? th('herr.dispositivos.cualquierUso')
+                      : th('herr.dispositivos.sinUso', { days: dias })}
+                  </option>
+                ))}
+              </Select>
               {filtrando ? (
                 <span class="text-text-muted text-sm tabular-nums" aria-live="polite">
                   {tg('gestion.dispositivos.recuento', {
@@ -220,6 +324,48 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
             </>
           ) : null}
         </div>
+        {live && orgVisibles.length > 0 ? (
+          <div class="mb-2 flex flex-wrap items-center gap-2">
+            <Checkbox
+              label={th('herr.dispositivos.todos', { count: orgVisibles.length })}
+              checked={elegidos.length === orgVisibles.length}
+              disabled={revocandoVarios}
+              onChange={(e) =>
+                setMarcados(
+                  e.currentTarget.checked ? new Set(orgVisibles.map((d) => d.id)) : new Set(),
+                )
+              }
+            />
+            {elegidos.length > 0 ? (
+              <Button size="sm" variant="danger-ghost" onClick={() => setConfirmandoVarios(true)}>
+                {th('herr.dispositivos.revocar', { count: elegidos.length })}
+              </Button>
+            ) : null}
+            <Button size="sm" variant="secondary" class="sm:ml-auto" onClick={exportar}>
+              {tg('gestion.directorio.exportar')}
+            </Button>
+            <p class="text-text-muted w-full text-sm">{th('herr.avisoCsv')}</p>
+          </div>
+        ) : null}
+        {resultado ? (
+          <div class="mb-3 flex flex-col gap-2">
+            <InlineHelp
+              tone={
+                resultado.revocados !== null && resultado.revocados === resultado.total
+                  ? 'success'
+                  : 'warning'
+              }
+            >
+              {resultado.revocados === null
+                ? th('herr.sinComprobar')
+                : th('herr.hechos', {
+                    count: resultado.revocados,
+                    total: resultado.total,
+                  })}
+            </InlineHelp>
+            <FallosPorPersona fallos={resultado.fallos} locale={locale} />
+          </div>
+        ) : null}
         {org.length > 0 && orgVisibles.length === 0 ? (
           <p class="text-text-muted py-4 text-sm">{tg('gestion.dispositivos.sinResultados')}</p>
         ) : org.length === 0 ? (
@@ -244,10 +390,26 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
                   key={d.id}
                   class="border-border hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0"
                 >
+                  {live ? (
+                    <Checkbox
+                      label=""
+                      aria-label={th('herr.dispositivos.marcar', {
+                        name: d.name,
+                        user: deQuien(d),
+                      })}
+                      checked={marcados.has(d.id)}
+                      disabled={revocandoVarios}
+                      class="shrink-0"
+                      onChange={(e) => {
+                        const s = new Set(marcados);
+                        if (e.currentTarget.checked) s.add(d.id);
+                        else s.delete(d.id);
+                        setMarcados(s);
+                      }}
+                    />
+                  ) : null}
                   <span class="min-w-0 flex-1">
-                    <span class="text-text block truncate font-medium">
-                      {d.userEmail || d.userName || d.userId || t('devices.fallbackUser')}
-                    </span>
+                    <span class="text-text block truncate font-medium">{deQuien(d)}</span>
                     <span class="sytue-meta block truncate" title={d.userAgent}>
                       {d.name} ·{' '}
                       {t('devices.lastActivity', { when: formatWhen(locale, d.lastSeen) })}
@@ -291,6 +453,27 @@ function Inner({ locale, myDevices, orgDevices, live }: DevicesPanelProps) {
             {t('devices.revokeConfirm', { name: pending.device.name })}
           </p>
         ) : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={confirmandoVarios}
+        onClose={() => setConfirmandoVarios(false)}
+        onConfirm={() => void revocarVarios()}
+        title={th('herr.dispositivos.titulo', { count: elegidos.length })}
+        confirmLabel={t('devices.revoke')}
+        tone="danger"
+        busy={revocandoVarios}
+      >
+        <p class="text-text-muted text-sm leading-relaxed">
+          {th('herr.dispositivos.cuerpo', {
+            people: formatList(locale, [
+              ...afectadas.slice(0, NOMBRADAS),
+              ...(afectadas.length > NOMBRADAS
+                ? [th('herr.yMas', { count: afectadas.length - NOMBRADAS })]
+                : []),
+            ]),
+          })}
+        </p>
       </ConfirmDialog>
     </div>
   );

@@ -52,8 +52,11 @@ func TestCertiPDFSeMontaSinCargarNada(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Montar: %v", err)
 	}
-	if m.Objeto == nil || m.Barra == nil || m.Arrancar == nil || m.Cerrar == nil {
+	if m.Objeto == nil || m.Barra == nil || m.Arrancar == nil || m.AntesDeCerrar == nil || m.Cerrar == nil {
 		t.Fatalf("la sección montada no trae contenido, barra, arranque o cierre: %+v", m)
+	}
+	if !m.AntesDeCerrar() {
+		t.Error("sin documento no deja cerrar la ventana")
 	}
 	if w.Title() != "" {
 		t.Errorf("Montar ha puesto el título %q sin que nadie lo pida", w.Title())

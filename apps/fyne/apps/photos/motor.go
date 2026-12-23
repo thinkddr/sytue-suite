@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // El motor del editor: aplica una receta a una imagen. ES EL MISMO CÁLCULO que hacen el
@@ -30,16 +31,25 @@ import (
 
 // nrgba devuelve la imagen como NRGBA con origen en 0,0, copiándola si hace falta.
 func nrgba(src image.Image) *image.NRGBA {
-	if m, ok := src.(*image.NRGBA); ok && m.Rect.Min == (image.Point{}) {
-		return m
-	}
 	b := src.Bounds()
+	switch m := src.(type) {
+	case *image.NRGBA:
+		if b.Min == (image.Point{}) {
+			return m
+		}
+	case *image.RGBA:
+		// Sin transparencia son los mismos bytes: enderezar no paga una conversión.
+		if b.Min == (image.Point{}) && m.Opaque() {
+			return &image.NRGBA{Pix: m.Pix, Stride: m.Stride, Rect: m.Rect}
+		}
+	}
 	dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
 	return dst
 }
 
-// aplicarGeometria aplica, en orden, los recortes, giros y espejos de la receta.
+// aplicarGeometria aplica, en orden, los recortes, giros, espejos y enderezados de la
+// receta.
 func aplicarGeometria(src image.Image, r api.Receta) *image.NRGBA {
 	img := nrgba(src)
 	for _, p := range r.Pasos {
@@ -50,6 +60,8 @@ func aplicarGeometria(src image.Image, r api.Receta) *image.NRGBA {
 			img = girar(img, int(math.Round(p.Params["grados"])))
 		case api.PasoEspejo:
 			img = espejar(img, p.Eje != "v")
+		case api.PasoEnderezar:
+			img = nrgba(render.Enderezar(img, p.Params["grados"]))
 		}
 	}
 	return img

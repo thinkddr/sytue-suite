@@ -5,6 +5,7 @@ package mail
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"image/color"
 	"io"
@@ -102,7 +103,10 @@ func nombreAdjunto(a eml.Adjunto) string {
 // NombreOriginal es `nombreArchivo` del BFF: el asunto sin lo que un sistema de
 // ficheros no admite, con el espacio aplanado, recortado a 80 y con `.eml`. Sin asunto,
 // el id: que no acabe en Descargas un «.eml» sin nombre.
-func NombreOriginal(asunto, id string) string {
+func NombreOriginal(asunto, id string) string { return nombreDeFichero(asunto, id) + ".eml" }
+
+// nombreDeFichero es el asunto como nombre de fichero, sin extensión; vacío, el respaldo.
+func nombreDeFichero(asunto, respaldo string) string {
 	limpio := strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f || strings.ContainsRune(`"\/:*?<>|`, r) {
 			return ' '
@@ -113,10 +117,7 @@ func NombreOriginal(asunto, id string) string {
 	if r := []rune(limpio); len(r) > 80 {
 		limpio = strings.TrimSpace(string(r[:80]))
 	}
-	if limpio == "" {
-		limpio = id
-	}
-	return limpio + ".eml"
+	return cmp.Or(limpio, respaldo)
 }
 
 // ---- En el Buzón ----
@@ -141,12 +142,14 @@ var Guardar = func(nombre string, r io.Reader) error {
 // cree que tiene.
 func (b *Buzon) descargar(nombre string, r io.Reader) {
 	if err := Guardar(nombre, r); err != nil {
-		fyne.Do(func() {
-			t := b.P.T
-			b.P.Avisar(ui.AvisoPeligro, t.T("reader.downloadFailed", nil),
-				t.T("reader.downloadFailedDescription", i18n.Vars{"name": nombre}))
-		})
+		fyne.Do(func() { b.descargaFallida(nombre) })
 	}
+}
+
+func (b *Buzon) descargaFallida(nombre string) {
+	t := b.P.T
+	b.P.Avisar(ui.AvisoPeligro, t.T("reader.downloadFailed", nil),
+		t.T("reader.downloadFailedDescription", i18n.Vars{"name": nombre}))
 }
 
 // descargarAdjunto es el enlace de un adjunto.
@@ -296,11 +299,12 @@ func anchoNaturalAdjunto(nombre, tamano string) float32 {
 }
 
 // repartoAdjunto es el `flex-wrap` de la fila de un adjunto: con qué ancho se queda el
-// enlace y si «Guardar en Drive» baja de renglón. Va al lado mientras quepa con el
-// nombre ENTERO; si no, baja y el enlace se queda con la fila (y ahí sí trunca lo que
-// no quepa). En línea siempre, en el teléfono el nombre se quedaba en seis letras.
-func repartoAdjunto(natural, drive, util float32) (enlace float32, baja bool) {
-	if natural+huecoAdjuntos+drive <= util {
+// enlace y si sus acciones («Ver», «Guardar en Drive») bajan de renglón. Van al lado
+// mientras quepan con el nombre ENTERO; si no, bajan y el enlace se queda con la fila (y
+// ahí sí trunca lo que no quepa). En línea siempre, en el teléfono el nombre se quedaba en
+// seis letras.
+func repartoAdjunto(natural, acciones, util float32) (enlace float32, baja bool) {
+	if natural+huecoAdjuntos+acciones <= util {
 		return natural, false
 	}
 	return util, true

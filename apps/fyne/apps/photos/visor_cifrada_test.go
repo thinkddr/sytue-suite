@@ -24,22 +24,38 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
+// redApuntada es una red de prueba que no contesta y apunta lo que le piden. La
+// Fototeca la llama desde sus trabajadores mientras el test lee lo apuntado, así que
+// las dos cosas van con candado: leer el slice a pelo, sin él, era una carrera que
+// salió en el -race completo (TestVisorDeCifradaSinLoDelServidor).
+type redApuntada struct {
+	mu    sync.Mutex
+	pedio []string
+}
+
+func (r *redApuntada) Pedir(_ context.Context, id, _ string) ([]byte, error) {
+	r.mu.Lock()
+	r.pedio = append(r.pedio, id)
+	r.mu.Unlock()
+	return nil, errors.New("sin red en la prueba")
+}
+
+// pedidas es una copia de lo que se ha pedido hasta ahora.
+func (r *redApuntada) pedidas() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.pedio)
+}
+
 // appConCifrada es una App con una foto cifrada indexada (IMG_1, 30×20) entre dos del
 // servidor, una más reciente y otra más antigua, y la línea del servidor ya entera. Las
 // Fototecas apuntan lo que piden a la red.
-func appConCifrada(t *testing.T) (*App, *almacenCifrado, *[]string) {
+func appConCifrada(t *testing.T) (*App, *almacenCifrado, *redApuntada) {
 	t.Helper()
 	test.NewTempApp(t)
-	var mu sync.Mutex
-	alServidor := &[]string{}
-	red := func(_ context.Context, id, _ string) ([]byte, error) {
-		mu.Lock()
-		*alServidor = append(*alServidor, id)
-		mu.Unlock()
-		return nil, errors.New("sin red en la prueba")
-	}
+	red := &redApuntada{}
 	teca, grande := NuevaFototeca(), NuevaFototeca()
-	teca.Pedir, grande.Pedir = red, red
+	teca.Pedir, grande.Pedir = red.Pedir, red.Pedir
 	grande.Variante = VarianteGrande
 	v := vistaDePrueba(t, teca)
 	v.TecaGrande = grande
@@ -54,7 +70,7 @@ func appConCifrada(t *testing.T) (*App, *almacenCifrado, *[]string) {
 		{ID: "s2", Name: "vieja.jpg", TakenAt: tomada.Add(-24 * time.Hour), Width: 4, Height: 3},
 	}
 	a.g.fin = true
-	return a, almacen, alServidor
+	return a, almacen, red
 }
 
 // TestVisorPasaPorLaLineaMezclada: el visor a pantalla completa recorre la línea que se
@@ -105,15 +121,16 @@ func TestVisorPasaPorLaLineaMezclada(t *testing.T) {
 	if a.vis.original == nil || a.vis.original.img.Bounds().Dx() != 30 {
 		t.Fatal("el tamaño real no tiene la foto entera descifrada")
 	}
-	if slices.Contains(*alServidor, cifrada) {
-		t.Fatalf("se pidió la cifrada a la red: %q", *alServidor)
+	if pedidas := alServidor.pedidas(); slices.Contains(pedidas, cifrada) {
+		t.Fatalf("se pidió la cifrada a la red: %q", pedidas)
 	}
 }
 
 // TestVisorDeCifradaSinLoDelServidor: con una cifrada, el visor no ofrece lo que pasa
-// por el servidor (parecidas, describir, girar, la papelera, preguntar, la galería del
-// sistema) y la ficha dice por qué con el candado; sí la favorita, sus álbumes cifrados
-// (marcar es meterla), «Descargar» y «Editar». Con una del servidor, todo sigue.
+// por el servidor (parecidas, describir, girar, preguntar, la galería del sistema) y la
+// ficha dice por qué con el candado; sí la favorita, sus álbumes cifrados (marcar es
+// meterla), «Descargar», «Editar» y la papelera, que es la de Drive. Con una del servidor,
+// todo sigue.
 func TestVisorDeCifradaSinLoDelServidor(t *testing.T) {
 	a, almacen, _ := appConCifrada(t)
 	a.DestinoGaleria = GaleriaImagenes
@@ -135,16 +152,16 @@ func TestVisorDeCifradaSinLoDelServidor(t *testing.T) {
 	a.abrirEnGaleria(cifrada)
 	f, _ := a.vis.foto()
 	d := a.datosVisor(a.vis, f)
-	if !d.Cifrada || !d.ConFavorita || d.ConBorrar || d.ConDescribir || d.AlSistema != nil || d.AlPreguntar != nil || d.AlParecidas != nil || d.AlGirar != nil {
+	if !d.Cifrada || !d.ConFavorita || !d.ConBorrar || d.ConDescribir || d.AlEtiqueta != nil || d.AlSistema != nil || d.AlPreguntar != nil || d.AlParecidas != nil || d.AlGirar != nil {
 		t.Fatalf("visor de una cifrada = %+v", d)
 	}
 	rotulos := rotulosDeMandos(a.v, d)
-	for _, fuera := range []string{"viewer.similar", "viewer.describe", "viewer.rotate", "viewer.delete"} {
+	for _, fuera := range []string{"viewer.similar", "viewer.describe", "viewer.rotate"} {
 		if slices.Contains(rotulos, a.v.Traduce(fuera)) {
 			t.Errorf("una cifrada no ofrece %s: %q", fuera, rotulos)
 		}
 	}
-	for _, dentro := range []string{"gallery.favorite", "viewer.download", "gallery.encrypted.albums"} {
+	for _, dentro := range []string{"gallery.favorite", "viewer.download", "gallery.encrypted.albums", "viewer.delete"} {
 		if !slices.Contains(rotulos, a.v.Traduce(dentro)) {
 			t.Errorf("falta %s: %q", dentro, rotulos)
 		}
@@ -154,8 +171,7 @@ func TestVisorDeCifradaSinLoDelServidor(t *testing.T) {
 		t.Fatalf("ficha de una cifrada = %q", ficha)
 	}
 
-	// Los atajos tampoco: Supr no la manda a la papelera, ni Sytue AI la describe.
-	a.teclaVisor(&fyne.KeyEvent{Name: fyne.KeyDelete})
+	// Los atajos tampoco: ni Sytue AI la describe ni el servidor la gira.
 	a.describirFoto()
 	a.girar()
 	if a.vis == nil || !enLaFoto(a.vis, cifrada) || a.vis.describiendo || a.vis.girando {
@@ -243,8 +259,8 @@ func TestDescargarUnaCifradaSoloVaAlDestino(t *testing.T) {
 	if entradas, _ := os.ReadDir(tmp); len(entradas) != 0 {
 		t.Fatalf("descargar dejó ficheros temporales: %v", entradas)
 	}
-	if slices.Contains(*alServidor, cifrada) {
-		t.Fatalf("descargar una cifrada pidió a la red: %q", *alServidor)
+	if pedidas := alServidor.pedidas(); slices.Contains(pedidas, cifrada) {
+		t.Fatalf("descargar una cifrada pidió a la red: %q", pedidas)
 	}
 }
 

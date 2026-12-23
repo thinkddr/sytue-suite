@@ -5,6 +5,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -320,6 +321,8 @@ func (p *PDF) DescargarVersion(ctx context.Context, id string, n int) ([]byte, e
 type PDFFichero struct {
 	Nombre string
 	Datos  []byte
+	// Clave es la suya, si no es la que se dice para todos: comparar dos, cada uno con su contraseña.
+	Clave string
 }
 
 // PDFPagina es una página tal y como la describe el motor. Ancho y alto van en puntos
@@ -534,8 +537,17 @@ func formularioPDFCon(ruta string, campos map[string]string, partes []PDFParte, 
 			return Request{}, err
 		}
 	}
+	// Si llegan varias, el motor las toma por el orden de los ficheros.
+	suyas := slices.ContainsFunc(docs, func(d PDFFichero) bool { return d.Clave != "" })
+	if suyas {
+		for _, d := range docs {
+			if err := w.WriteField("clave", cmp.Or(d.Clave, campos["clave"])); err != nil {
+				return Request{}, err
+			}
+		}
+	}
 	for k, v := range campos {
-		if v == "" {
+		if v == "" || suyas && k == "clave" {
 			continue
 		}
 		if err := w.WriteField(k, v); err != nil {

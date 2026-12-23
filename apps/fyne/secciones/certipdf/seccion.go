@@ -22,6 +22,8 @@
 package certipdf
 
 import (
+	"log/slog"
+
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -76,6 +78,21 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		Barra: func(b *ui.BarraSuite) { b.ConSinSesionPropia() },
 		// Con interfaz: lanzada por iOS solo para el widget no se pide nada.
 		Arrancar: storage.Start,
+		// Con respuestas del formulario sin guardar se pregunta, con la sección a la vista,
+		// y al descartarlas se cierra.
+		AntesDeCerrar: func() bool {
+			vista := storage.vista.Load()
+			if vista == nil || !vista.pantalla.HayRespuestas() {
+				return true
+			}
+			if !c.Activa() {
+				if err := c.Abrir(c.Producto, ""); err != nil {
+					slog.Info("certipdf: no se ha podido pasar al frente", "error", err)
+				}
+			}
+			vista.pantalla.PreguntarSiHayRespuestas(c.Cerrar)
+			return false
+		},
 		// La voz del sistema no se calla sola al cerrar: sigue en su propio proceso.
 		Cerrar: storage.Close,
 	}, nil

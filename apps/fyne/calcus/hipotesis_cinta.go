@@ -223,7 +223,7 @@ func (m margenArriba) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 
 // resultadoPanel es `border-border mt-2 border-t pt-2`: el bloque del resultado.
 func resultadoPanel(o fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
-	return conArriba(container.New(bordeArriba{}, cajaDe(ui.NuevaCaja(tema.Color("border", v), tema.Color("border", v), 0)), o), tema.Espacio(2))
+	return conArriba(container.New(bordeArriba{}, filetePanel(v), o), tema.Espacio(2))
 }
 
 // ---- Solver ----

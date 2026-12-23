@@ -457,6 +457,8 @@ type Redactor struct {
 	// imagenes son las del cuerpo por su `src`, ya decodificadas; nil mientras llega (o
 	// si no hay), para no pedirla dos veces.
 	imagenes map[string]image.Image
+	// firma es la que lleva puesta el cuerpo; nil, no se sabe (firmas.go).
+	firma *string
 	// iaFallo es que el asistente no ha contestado: avisoIA lo dice bajo la barra.
 	iaFallo       bool
 	avisoIA       *ui.Parrafo
@@ -503,17 +505,12 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	}
 	r := &Redactor{T: t, Locale: l, B: b, OpcionesDe: opcionesDe, Remitentes: rs, ancho: ancho, ventana: ventana, verCc: b.Cc != "" || b.Cco != ""}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cambio := func() {
-		if r.AlCambiar != nil {
-			r.AlCambiar()
-		}
-	}
 	quitar := func(n string) string { return t.T("compose.removeRecipient", i18n.Vars{"name": n}) }
 	direcciones := func(marca, valor string, poner func(string)) *CampoDirecciones {
 		c := NuevoCampoDirecciones(marca)
 		c.RotuloQuitar, c.AvisoNoValida = quitar, t.T("compose.invalidAddress", nil)
 		c.Poner(valor)
-		c.AlCambiar = func(s string) { poner(s); cambio() }
+		c.AlCambiar = func(s string) { poner(s); r.cambio() }
 		c.editor.Atajo = r.atajoEnviar
 		c.Buscar = func(q string) {
 			if r.AlBuscar != nil {
@@ -540,10 +537,10 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	// el editor sin desplazamiento pintaba un asunto largo de la respuesta («Re: …») más
 	// allá de su fila, hasta el borde de la hoja del teléfono. Abre por el principio.
 	r.asunto = ui.NuevoEditorPlanoDesplazable(tema.TextoBase, nil)
-	r.asunto.PlaceHolder = t.T("compose.subjectPlaceholder", nil)
+	r.asunto.PonerMarca(t.T("compose.subjectPlaceholder", nil))
 	r.asunto.PonerTexto(b.Asunto)
 	r.asunto.PonerCursor(0)
-	r.asunto.AlCambiar(func(s string) { r.B.Asunto = s; cambio() })
+	r.asunto.AlCambiar(func(s string) { r.B.Asunto = s; r.cambio() })
 	r.asunto.Atajo = r.atajoEnviar
 
 	// El cuerpo: el HTML del borrador si lo trae, y si no su texto (la cita y la firma)
@@ -553,33 +550,7 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	if d := notes.Leer(html); html == "" || !d.Fiel() || len(d.NoPintado()) > 0 {
 		html = HTMLDeTexto(b.Cuerpo)
 	}
-	r.rico = notes.NuevoEditorNota(t, notes.Leer(html), t.T("compose.bodyPlaceholder", nil))
-	r.rico.SinAsa = true
-	r.rico.AlPrincipio() // se escribe ENCIMA de la cita
-	r.rico.AlCambiar = func(h string) {
-		r.B.HTML, r.B.Cuerpo = h, TextoDe(r.rico.Documento())
-		r.barra.refrescar()
-		cambio()
-	}
-	r.rico.AlCrecer = r.relayout
-	r.rico.Atajo = r.atajoCuerpo
-	r.rico.Tecla = r.teclaCuerpo
-	r.rico.AlEnlazar = func(fyne.CanvasObject) { r.abrirEnlace() }
-	r.rico.Imagenes = r.imagen
-	r.rico.AlMoverCursor = r.alMoverCursor
-	// La rueda vertical sobre un bloque de código que se desplaza de lado es del cuerpo.
-	r.rico.Pagina = func() fyne.Scrollable {
-		if r.cuerpo == nil {
-			return nil
-		}
-		return r.cuerpo
-	}
-	zona, ok := r.rico.Zona().(fyne.CanvasObject)
-	if !ok {
-		panic("mail: la zona del editor no es un CanvasObject")
-	}
-	r.cuerpo = container.NewVScroll(container.New(marcoCuerpo{}, zona))
-	r.barra = nuevaBarraFormato(t, r.rico, ventana, r.abrirEnlace, r.abrirImagen, nil)
+	r.montarCuerpo(html)
 	r.fileteBarra = canvas.NewRectangle(tema.Color("border", v))
 	r.fileteTabla = canvas.NewRectangle(tema.Color("border", v))
 	r.VerFormato = true
@@ -609,7 +580,7 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 		f := par.f
 		par.c.AlEnfocar = func(si bool) { f.Enfocada = si; f.Refresh() }
 	}
-	r.montarDe(cambio)
+	r.montarDe()
 	r.textoAdjuntos = ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	r.contenedor = container.New(&columnaRedactor{r: r})
 	r.montar()
@@ -617,9 +588,66 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	return r
 }
 
+// cambio avisa de que se ha tocado algo: el autoguardado sale de aquí.
+func (r *Redactor) cambio() {
+	if r.AlCambiar != nil {
+		r.AlCambiar()
+	}
+}
+
+// montarCuerpo pone un editor con ese HTML, su desplazador y su barra de formato.
+func (r *Redactor) montarCuerpo(html string) {
+	t := r.T
+	rico := notes.NuevoEditorNota(t, notes.Leer(html), t.T("compose.bodyPlaceholder", nil))
+	r.rico = rico
+	r.rico.SinAsa = true
+	r.rico.AlPrincipio() // se escribe ENCIMA de la cita
+	r.rico.AlCambiar = func(h string) {
+		if r.rico != rico {
+			return // un encargo al asistente que vuelve a un editor que ya se cambió por otro
+		}
+		r.B.HTML, r.B.Cuerpo = h, TextoDe(r.rico.Documento())
+		r.barra.refrescar()
+		r.cambio()
+	}
+	r.rico.AlCrecer = r.relayout
+	r.rico.Atajo = r.atajoCuerpo
+	r.rico.Tecla = r.teclaCuerpo
+	r.rico.AlEnlazar = func(fyne.CanvasObject) { r.abrirEnlace() }
+	r.rico.Imagenes = r.imagen
+	r.rico.AlMoverCursor = r.alMoverCursor
+	// La rueda vertical sobre un bloque de código que se desplaza de lado es del cuerpo.
+	r.rico.Pagina = func() fyne.Scrollable {
+		if r.cuerpo == nil {
+			return nil
+		}
+		return r.cuerpo
+	}
+	zona, ok := r.rico.Zona().(fyne.CanvasObject)
+	if !ok {
+		panic("mail: la zona del editor no es un CanvasObject")
+	}
+	r.cuerpo = container.NewVScroll(container.New(marcoCuerpo{}, zona))
+	r.barra = nuevaBarraFormato(t, r.rico, r.ventana, r.abrirEnlace, r.abrirImagen, nil)
+}
+
+// cambiarCuerpo sustituye el cuerpo entero por otro HTML: el editor solo lee su contenido al
+// montarse, así que se pone uno nuevo (`setEditorKey` en la web).
+func (r *Redactor) cambiarCuerpo(html string) {
+	asistir, idioma := r.rico.Asistir, r.rico.Idioma
+	r.montarCuerpo(html)
+	r.panel, r.verTabla, r.iaFallo = nil, false, false
+	if asistir != nil {
+		r.ConAsistente(asistir, idioma)
+	}
+	r.B.HTML, r.B.Cuerpo = r.rico.HTML(), TextoDe(r.rico.Documento())
+	r.cambio()
+	r.relayout()
+}
+
 // montarDe arma la fila «De»: solo con más de una opción. Lo que enseña el selector es
 // lo que se usa: un valor que ya no está (la cuenta se desconectó) se queda en la primera.
-func (r *Redactor) montarDe(cambio func()) {
+func (r *Redactor) montarDe() {
 	if i, ok := remitenteElegido(valorDe(r.B), r.Remitentes); ok && (len(r.Remitentes) > 1 || r.B.Cuenta != "") {
 		r.B.De, r.B.Cuenta = r.Remitentes[i].Direccion, r.Remitentes[i].Cuenta
 		if len(r.Remitentes) > 1 {
@@ -631,7 +659,7 @@ func (r *Redactor) montarDe(cambio func()) {
 				if r.AlCambiarDe != nil {
 					r.AlCambiarDe()
 				}
-				cambio()
+				r.cambio()
 			})
 			s.Elegida = i
 			r.filaDe = nuevaFilaCabecera(r.T.T("compose.from", nil), campoDe{s})

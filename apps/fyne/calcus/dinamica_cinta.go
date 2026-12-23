@@ -5,6 +5,7 @@ package calcus
 
 import (
 	"encoding/json"
+	"image/color"
 	"slices"
 	"strconv"
 	"strings"
@@ -407,32 +408,15 @@ func filaCampo(c *editor.Contexto, nombre string, i, n int, abrir func(), mover 
 		dentro = append(dentro, opciones)
 	}
 	fondo := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("bg-subtle", v), tema.RadioSM)
-	return container.New(cajaCon{c: fondo, x: tema.Espacio(1.5), y: tema.Espacio(1)},
-		append(fondo.Objetos(), container.New(ui.Columna{Hueco: huecoZona}, dentro...))...)
+	return ui.DentroDeCaja(fondo, ui.MargenXY(tema.Espacio(1.5), tema.Espacio(1)), container.New(ui.Columna{Hueco: huecoZona}, dentro...))
 }
 
-// cajaZona es la `section` de una zona: `border-border rounded-md border p-2`.
+// cajaZona es la `section` de una zona: `border-border rounded-md border p-2`, sin fondo,
+// dentro del diálogo: la caja hueca de ui, que deja ver el panel y compone su borde
+// sobre él (ver `recuadro`).
 func cajaZona(dentro fyne.CanvasObject, v tema.Variante) fyne.CanvasObject {
-	c := ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioMD)
-	return container.New(cajaCon{c: c, x: rellenoZona + tema.Borde, y: rellenoZona + tema.Borde}, append(c.Objetos(), dentro)...)
-}
-
-// cajaCon pone una ui.Caja detrás del último hijo, con ese relleno.
-type cajaCon struct {
-	c    *ui.Caja
-	x, y float32
-}
-
-func (l cajaCon) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	m := objs[len(objs)-1].MinSize()
-	return fyne.NewSize(m.Width+2*l.x, m.Height+2*l.y)
-}
-
-func (l cajaCon) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	l.c.Redimensionar(t)
-	d := objs[len(objs)-1]
-	d.Move(fyne.NewPos(l.x, l.y))
-	d.Resize(fyne.NewSize(t.Width-2*l.x, t.Height-2*l.y))
+	c := ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo()
+	return ui.DentroDeCaja(c, ui.MargenXY(rellenoZona+tema.Borde, rellenoZona+tema.Borde), dentro)
 }
 
 // etiquetado es `Lbl`: el rótulo `sytue-meta-dense` encima de su control.
@@ -542,7 +526,7 @@ func (lz *Lienzo) opcionesCampo(c *editor.Contexto, f *formDinamica, z string, i
 		casillas = append(casillas, ca)
 	}
 	lista := topeAlto(tema.Espacio(28)-2*(tema.Borde+tema.Espacio(1.5)), container.New(ui.Columna{}, casillas...))
-	filas = append(filas, etiquetado(c.Traducir("pivot.items"), recuadro(lista)))
+	filas = append(filas, etiquetado(c.Traducir("pivot.items"), recuadroCon("surface", lista)))
 	return container.New(ui.Columna{Hueco: huecoZona}, filas...)
 }
 

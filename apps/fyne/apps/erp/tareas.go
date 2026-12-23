@@ -5,6 +5,7 @@ package erp
 
 import (
 	"image/color"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -78,6 +79,8 @@ type Tareas struct {
 	AlAbrir  func(modelo, id string)
 	AlCerrar func(a api.ERPActividad, como string)
 	AlSubir  func(a api.ERPActividad)
+	// AlCrear abre «Planificar tarea»: una tarea suelta, que no cuelga de ningún registro.
+	AlCrear func()
 }
 
 // NuevaTareas crea la pantalla con el filtro de «Mías».
@@ -157,16 +160,29 @@ func (t *Tareas) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 			t.AlMias(mias)
 		}
 	})
-	return cabeceraConGrupo(v, t.Ventana, ancho, t.t("tasks.title"), t.t("tasks.subtitle"), grupo)
+	if t.AlCrear == nil {
+		return cabeceraConGrupo(v, t.Ventana, ancho, t.t("tasks.title"), t.t("tasks.subtitle"), grupo)
+	}
+	crear := ui.NuevoBoton(t.t("tasks.plan"), t.AlCrear).Con(ui.Primario, ui.TallaSM).ConIcono(iconos.Mas, 14)
+	crear.MargenIcono = tema.Espacio(1)
+	return cabeceraConGrupo(v, t.Ventana, ancho, t.t("tasks.title"), t.t("tasks.subtitle"), grupo, crear)
 }
 
 // cabeceraConGrupo es la cabecera de Tareas y de Aprobaciones: título `text-lg`, frase
 // `text-sm` con `max-w-prose` y, a la derecha, el grupo de filtro; `pb-4` y filete. En el
 // móvil el grupo baja (`flex-col sm:flex-row`).
-func cabeceraConGrupo(v tema.Variante, ventana, ancho float32, texto, subtitulo string, grupo *GrupoFiltro) (fyne.CanvasObject, float32) {
+func cabeceraConGrupo(v tema.Variante, ventana, ancho float32, texto, subtitulo string, grupo *GrupoFiltro, botones ...fyne.CanvasObject) (fyne.CanvasObject, float32) {
 	titulo := ui.Texto(texto, tema.TextoLG, ui.SemiNegrita, tema.Color("text", v))
 	frase := ui.NuevoParrafo(subtitulo, tema.TextoSM, ui.Normal, "text-muted", v)
-	g := grupo.MinSize()
+	acciones := append([]fyne.CanvasObject{grupo}, botones...)
+	der := container.New(ui.Flujo{Hueco: HuecoCabecera, Ancho: ancho}, acciones...)
+	// Lo que ocupan en una fila; si no caben (el teléfono, un idioma largo), se parten.
+	g := fyne.NewSize(HuecoCabecera*float32(len(acciones)-1), 0)
+	for _, o := range acciones {
+		g.Width += o.MinSize().Width
+	}
+	g.Width = min(g.Width, ancho)
+	g.Height = ui.AltoA(der, g.Width)
 	sm := ventana == 0 || ventana >= ui.CorteSM
 	anchoTexto := ancho
 	if sm {
@@ -180,12 +196,12 @@ func cabeceraConGrupo(v tema.Variante, ventana, ancho float32, texto, subtitulo 
 		alto = izq + HuecoCabeceraFila + g.Height
 	}
 	l := &cabeceraTareas{
-		titulo: titulo, frase: frase, grupo: grupo, anchoFrase: anchoFrase, altoFrase: altoFrase, sm: sm,
+		titulo: titulo, frase: frase, grupo: der, tamGrupo: g, anchoFrase: anchoFrase, altoFrase: altoFrase, sm: sm,
 		filete: canvas.NewRectangle(tema.Color("border", v)), altoIzq: izq,
 	}
 	alto += CabeceraPB + tema.Borde
 	l.alto = alto
-	return container.New(l, titulo, frase, grupo, l.filete), alto
+	return container.New(l, titulo, frase, der, l.filete), alto
 }
 
 // TituloMT es el `mt-1` de la frase y CabeceraPB el `pb-4` de la cabecera.
@@ -197,7 +213,8 @@ const (
 type cabeceraTareas struct {
 	titulo                *canvas.Text
 	frase                 *ui.Parrafo
-	grupo                 *GrupoFiltro
+	grupo                 fyne.CanvasObject
+	tamGrupo              fyne.Size
 	anchoFrase, altoFrase float32
 	altoIzq, alto         float32
 	sm                    bool
@@ -209,7 +226,7 @@ func (c *cabeceraTareas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	ui.ColocarTexto(c.titulo, tema.TextoLG, 0, 0)
 	c.frase.Move(fyne.NewPos(0, tema.TextoLG.Linea+TituloMT))
 	c.frase.Resize(fyne.NewSize(c.anchoFrase+HolguraReparto, c.altoFrase))
-	g := c.grupo.MinSize()
+	g := c.tamGrupo
 	c.grupo.Resize(g)
 	if c.sm {
 		c.grupo.Move(fyne.NewPos(t.Width-g.Width, 0))
@@ -477,4 +494,87 @@ func (r *grupoFiltroRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.aro.Ver(r.c.Enfocado())
 	r.aro.Pintar(v)
+}
+
+// nuevaTarea es el diálogo de «Planificar tarea» desde Tareas: el mismo formulario que el de
+// una ficha, sin registro del que colgar. Si no se puede crear, lo escrito se queda.
+func (p *Pantalla) nuevaTarea() {
+	if p.svc == nil || p.lienzo == nil {
+		return
+	}
+	plan := nuevoPlan(p.tr, nil)
+	d := p.nuevoDialogoVivo(p.t("tasks.plan"), ui.DialogoSM)
+	fallo, guardando := "", false
+	guardar := func() {
+		resumen := strings.TrimSpace(plan.resumen.Texto())
+		if resumen == "" || guardando {
+			return
+		}
+		guardando, fallo = true, ""
+		d.pintar()
+		tipo, vence, para := plan.tipo(), plan.vence(), plan.responsable()
+		p.fondo(func() {
+			ctx, cancelar := p.ctx()
+			defer cancelar()
+			err := p.svc.CrearActividad(ctx, "", "", tipo, resumen, vence, para)
+			enHilo(func() {
+				guardando = false
+				if err != nil {
+					fallo = MensajeDeError(err, p.tr)
+					d.pintar()
+					return
+				}
+				d.Cerrar()
+				p.avisar(ui.AvisoExito, p.t("toast.created"))
+				p.cargarTareas()
+				p.contarTareas()
+			})
+		})
+	}
+	var boton *ui.Boton
+	plan.resumen.AlTeclear = alIntro(guardar)
+	plan.resumen.AlCambiar(func(s string) {
+		if boton != nil {
+			boton.Inerte = strings.TrimSpace(s) == ""
+			boton.Refresh()
+		}
+	})
+	d.Cuerpo = func(_ tema.Variante, ancho float32) fyne.CanvasObject {
+		var hijos []fyne.CanvasObject
+		if fallo != "" {
+			hijos = append(hijos, avisoEn(fallo, ui.AyudaPeligro, ancho))
+		}
+		campo := func(clave string, obligatorio bool, o fyne.CanvasObject) {
+			hijos = append(hijos, ui.GrupoCampo(p.t(clave), obligatorio, o, "", ""))
+		}
+		plan.selector.Ancho, plan.fecha.Ancho = ancho, 0
+		campo("tasks.type", false, plan.selector)
+		campo("tasks.summary", true, plan.resumen)
+		campo("tasks.due", false, plan.fecha)
+		if plan.quien != nil {
+			plan.quien.Ancho = ancho
+			campo("tasks.owner", false, plan.quien)
+		}
+		return columna(tema.Espacio(3), hijos...)
+	}
+	d.Pie = func() []fyne.CanvasObject {
+		boton = ui.NuevoBoton(p.t("action.save"), guardar).Con(ui.Primario, ui.TallaMD)
+		boton.Cargando, boton.Inerte = guardando, strings.TrimSpace(plan.resumen.Texto()) == ""
+		return []fyne.CanvasObject{ui.NuevoBoton(p.t("action.close"), d.Cerrar).Con(ui.Fantasma, ui.TallaMD), boton}
+	}
+	d.Foco = plan.resumen
+	d.abrir()
+	p.fondo(func() {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		equipo, err := p.svc.Equipo(ctx)
+		if err != nil || len(equipo) == 0 {
+			return // sin directorio la tarea es de quien la crea, como en la ficha
+		}
+		enHilo(func() {
+			con := nuevoPlan(p.tr, equipo)
+			plan.quien, plan.equipo = con.quien, con.equipo
+			d.pintar()
+		})
+	})
 }

@@ -115,7 +115,7 @@ Cada uno, solo lo suyo. Si hace falta algo de otro, se pide; no se edita.
 | **W2**, el anfitrión (hecho) | `apps/fyne/conjunto/**` (`Ejecutar`, el apoderado y la navegación), `apps/fyne/ui/barrasuite.go` (`CambiarProducto`, `PonerContenido`, `ConNavegacion`, `AlPulsarMarca`), `ui/lienzoseccion.go`, `ui/botonmarca.go`, `ui/superposicion.go`, `editor/marco.go`, `editor/atras.go`, las tres claves `shell.sections*` del catálogo común, ADR 0090 |
 | **W3**, ofimática y registros | `cmd/` y `secciones/` de docus, calcus, diapos, certipdf y erp (bases ya está hecha: solo revisarla) |
 | **W4**, el resto | `cmd/` y `secciones/` de notes, photos, drive y contacts |
-| **W5**, el empaquetado | `apps/fyne/scripts/empaquetar.sh`, `apps/fyne/xcode/generar.py`, `apps/fyne/xcode/widgets/Widgets.swift`, `apps/fyne/scripts/widgetkit-apple.py`, `apps/fyne/appstore/ficha.json`, `[Development] conjunto_apple` de los `FyneApp.toml` |
+| **W5**, el empaquetado | `apps/fyne/scripts/empaquetar.sh`, `tools/generar-xcode`, `apps/fyne/xcode/widgets/Widgets.swift`, `tools/widgetkit-apple`, `apps/fyne/appstore/ficha.json`, `[Development] conjunto_apple` de los `FyneApp.toml` |
 
 Fase 2: el Hub en `secciones/hub`, la lista de `cmd/hub/conjunto.go`, un paso de CI,
 la prueba de `go list -deps` (el Hub no enlaza rooms, cast, mail, calendar ni las

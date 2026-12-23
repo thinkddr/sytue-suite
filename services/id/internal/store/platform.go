@@ -55,7 +55,7 @@ const listOrgsSQL = `
 	    SELECT count(*) AS activos
 	    FROM memberships ms
 	    JOIN users u ON u.id = ms.user_id AND u.status = 'active'
-	    WHERE ms.org_id = o.id
+	    WHERE ms.org_id = o.id AND ms.suspended_at IS NULL
 	) m ON true
 	LEFT JOIN org_subscriptions s ON s.org_id = o.id
 	LEFT JOIN LATERAL (

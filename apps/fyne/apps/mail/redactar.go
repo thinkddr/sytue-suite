@@ -58,7 +58,10 @@ type redaccion struct {
 	enviarArchivar *ui.Boton
 	archivar       bool
 	// reloj es «Programar envío»: oculto mientras el «De» es una cuenta externa.
-	reloj               *ui.BotonIcono
+	reloj *ui.BotonIcono
+	// minimizada: el diálogo está guardado a un lado y al pie queda su pestaña (minimizar.go).
+	minimizada          bool
+	minimizar           *ui.Boton
 	enviando, guardando bool
 	pararAuto           func()
 	// cambios cuenta las ediciones: un guardado que acaba solo borra la copia local si
@@ -138,7 +141,7 @@ func (b *Buzon) Redactar() {
 	if b.redactarExterno() {
 		return
 	}
-	b.abrirRedactor(Borrador{De: b.deCompartido(), Cuerpo: ConFirma("", b.firma, false)})
+	b.abrirRedactor(Borrador{De: b.deCompartido(), Cuerpo: ConFirma("", b.firmaDe(b.deCompartido()), false)})
 }
 
 // responder es `handleReply`: con el cuerpo COMPLETO si ya se leyó —si no, la cita
@@ -153,10 +156,10 @@ func (b *Buzon) responder(m Mensaje, modo Respuesta) {
 		completo = c.Texto
 	}
 	br := BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, b.principal, completo)
-	br.Cuerpo = ConFirma(br.Cuerpo, b.firma, false)
 	if de := b.deCompartido(); de != "" {
 		br.De = de
 	}
+	br.Cuerpo = ConFirma(br.Cuerpo, b.firmaDe(br.De), false)
 	// El original de un buzón compartido es de otra cuenta: la marca en lote solo
 	// toca las propias y la flecha saldría aquí sin llegar al servidor.
 	if b.compartido != nil {
@@ -169,16 +172,14 @@ func (b *Buzon) responder(m Mensaje, modo Respuesta) {
 // su contenido completo (del .eml: el sobre no lleva la copia oculta). Si el .eml no
 // baja, se abre con el sobre, que es mejor que no poder abrirlo.
 func (b *Buzon) abrirBorrador(m Mensaje) {
-	pedir(b, func(ctx context.Context) (eml.Mensaje, error) {
-		r, err := b.S.Raw(ctx, m.ID)
-		if err != nil {
-			return eml.Mensaje{}, err
-		}
-		defer r.Close()
-		return leerMIME(ctx, b.S, r)
-	}, func(x eml.Mensaje, err error) {
-		br := Borrador{ID: m.ID}
+	// El que está minimizado puede ser este mismo: abrirlo del servidor perdería lo último.
+	if rd := b.redaccion; rd != nil && rd.minimizada && rd.r.B.ID == m.ID {
+		b.restaurarRedactor(rd)
+		return
+	}
+	pedir(b, func(ctx context.Context) (eml.Mensaje, error) { return b.leerMensaje(ctx, m.ID) }, func(x eml.Mensaje, err error) {
 		if err != nil && x.Asunto == "" && x.Texto == "" {
+			br := Borrador{ID: m.ID}
 			para := make([]string, 0, len(m.Para))
 			for _, d := range m.Para {
 				para = append(para, d.Correo)
@@ -187,15 +188,23 @@ func (b *Buzon) abrirBorrador(m Mensaje) {
 			b.abrirRedactor(br)
 			return
 		}
-		br.De = x.De
-		br.Para, br.Cc, br.Cco = strings.Join(x.Para, ", "), strings.Join(x.Cc, ", "), strings.Join(x.Cco, ", ")
-		br.Asunto, br.Cuerpo, br.HTML = x.Asunto, strings.ReplaceAll(x.Texto, "\r\n", "\n"), x.HTML
-		if strings.TrimSpace(br.Cuerpo) == "" && x.HTML != "" {
-			br.Cuerpo = htmltext.Text(x.HTML)
-		}
-		br.Adjuntos, br.EnRespuestaA, br.Referencias = adjuntosDe(x.Adjuntos), x.EnRespuestaA, x.Referencias
+		br := borradorDe(x)
+		br.ID = m.ID
 		b.abrirRedactor(br)
 	})
+}
+
+// borradorDe es lo escrito en un .eml, para seguir con ello en el redactor.
+func borradorDe(x eml.Mensaje) Borrador {
+	br := Borrador{
+		De: x.De, Para: strings.Join(x.Para, ", "), Cc: strings.Join(x.Cc, ", "), Cco: strings.Join(x.Cco, ", "),
+		Asunto: x.Asunto, Cuerpo: strings.ReplaceAll(x.Texto, "\r\n", "\n"), HTML: x.HTML,
+		Adjuntos: adjuntosDe(x.Adjuntos), EnRespuestaA: x.EnRespuestaA, Referencias: x.Referencias,
+	}
+	if strings.TrimSpace(br.Cuerpo) == "" && x.HTML != "" {
+		br.Cuerpo = htmltext.Text(x.HTML)
+	}
+	return br
 }
 
 // abrirRedactor monta el diálogo. Solo uno a la vez: el segundo sustituye al primero,
@@ -272,11 +281,15 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		derecha = []fyne.CanvasObject{rd.guardar, rd.enviarArchivar, rd.enviar}
 		estirar = []fyne.CanvasObject{rd.enviarArchivar, rd.enviar}
 	}
-	pie := &pieRedactor{
-		ancho: ancho, izquierda: []fyne.CanvasObject{formato, adjuntar, reloj, rd.descartar},
-		derecha: derecha, estirar: estirar,
+	izquierda := []fyne.CanvasObject{formato, adjuntar, reloj, rd.descartar}
+	if len(b.firmasExtra()) > 0 {
+		firmas := ui.NuevoBoton(t.T("signature.title", nil), nil).Con(ui.Fantasma, ui.TallaMD)
+		firmas.Rotulo, firmas.SoloIcono, firmas.Icono, firmas.TamIcono = firmas.Texto, true, iconos.Lapiz, TallaGlifoLector
+		firmas.AlPulsar = func() { b.menuFirmas(rd).Mostrar(firmas) }
+		izquierda = slices.Insert(izquierda, 2, fyne.CanvasObject(firmas))
 	}
-	cajaPie := container.New(pie, append([]fyne.CanvasObject{formato, adjuntar, reloj, rd.descartar}, derecha...)...)
+	pie := &pieRedactor{ancho: ancho, izquierda: izquierda, derecha: derecha, estirar: estirar}
+	cajaPie := container.New(pie, slices.Concat(izquierda, derecha)...)
 	// Programar es de la cola de Sytue: desde una cuenta externa no se ofrece.
 	rd.reloj = reloj
 	ponerReloj := func() {
@@ -289,13 +302,23 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		cajaPie.Refresh()
 	}
 	ponerReloj()
-	rd.r.AlCambiarDe = ponerReloj
+	rd.r.firma = b.firmaAlAbrir(rd.r.B)
+	rd.r.AlCambiarDe = func() {
+		ponerReloj()
+		if len(b.firmasExtra()) > 0 {
+			rd.r.PonerFirma(b.firmaDe(rd.r.B.De), false)
+		}
+	}
 	rd.d = ui.NuevoDialogo(TituloRedactor(t, br.Asunto, br.ID != ""), rd.r.Objeto()).
 		Con(ui.DialogoLG, cajaPie)
 	rd.d.RotuloCerrar = t.T("ui.close", nil)
 	// Clic fuera y Escape GUARDAN y cierran; el aspa pregunta.
 	rd.d.AlCerrar = func() { b.cerrarGuardando(rd) }
 	rd.d.AlPulsarAspa = func() { b.aspaRedactor(rd) }
+	rd.minimizar = ui.NuevoBoton(t.T("compose.minimize", nil), func() { b.minimizar(rd) }).Con(ui.Fantasma, ui.TallaSM)
+	rd.minimizar.Rotulo, rd.minimizar.SoloIcono, rd.minimizar.Icono, rd.minimizar.TamIcono =
+		rd.minimizar.Texto, true, iconos.Menos, iconos.TallaMD
+	rd.d.AccionCabecera = rd.minimizar
 	rd.d.Foco = rd.r.Foco()
 	rd.r.AlCambiar = func() {
 		if rd.privado != nil {
@@ -454,6 +477,7 @@ func (b *Buzon) cerrar(rd *redaccion) {
 	rd.d.Cerrar()
 	if b.redaccion == rd {
 		b.redaccion = nil
+		b.P.Minimizado(nil)
 	}
 }
 
@@ -701,7 +725,8 @@ func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 	rd.guardar.Cargando, rd.guardar.Inerte = rd.guardando, rd.enviando
 	rd.enviar.Cargando, rd.enviar.Inerte = rd.enviando, rd.guardando
 	rd.descartar.Inerte = rd.enviando || rd.guardando
-	for _, x := range []*ui.Boton{rd.guardar, rd.enviar, rd.descartar} {
+	rd.minimizar.Inerte = !rd.sePuedeMinimizar()
+	for _, x := range []*ui.Boton{rd.guardar, rd.enviar, rd.descartar, rd.minimizar} {
 		x.Refresh()
 	}
 	if x := rd.enviarArchivar; x != nil {
@@ -712,7 +737,8 @@ func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 
 // avisosVistos son las preguntas de antes de enviar que ya tienen respuesta («Enviar
 // igual»): primero el asunto vacío, después el adjunto anunciado que no va. Cada una se
-// hace una vez por intento, y en ese orden, como en la web.
+// hace una vez por intento, y en ese orden, como en la web. La última, la de los dominios de
+// fuera, no necesita marca: al decir que sí quedan apuntados.
 type avisosVistos struct{ asunto, adjunto bool }
 
 // enviar es `handleSend`: valida «Para» en línea, pregunta si falta el asunto o si se
@@ -917,33 +943,71 @@ func (b *Buzon) avisarEnvio(err error) {
 // preguntoAntesDeEnviar hace la primera pregunta de antes de enviar que siga sin
 // respuesta, y dice si la ha hecho.
 func (b *Buzon) preguntoAntesDeEnviar(rd *redaccion, br Borrador, vistos avisosVistos) bool {
+	t := b.P.T
 	switch {
 	// Un correo sin asunto casi siempre es un olvido, y llega como «(Sin asunto)».
 	case !vistos.asunto && strings.TrimSpace(br.Asunto) == "":
-		b.preguntarAntesDeEnviar(rd, "compose.noSubjectTitle", "compose.noSubjectBody", "compose.noSubjectSend",
-			avisosVistos{asunto: true})
+		b.preguntarAntesDeEnviar("compose.noSubjectTitle", t.T("compose.noSubjectBody", nil), "compose.noSubjectSend",
+			func() { b.enviar(rd, avisosVistos{asunto: true}) })
 	// Los de Drive también cuentan (`attachments.length + files.length` en la web).
 	case !vistos.adjunto && len(br.Adjuntos)+len(br.Drive) == 0 && MencionaAdjunto(br.Cuerpo):
-		b.preguntarAntesDeEnviar(rd, "compose.noAttachmentTitle", "compose.noAttachmentBody", "compose.noAttachmentSend",
-			avisosVistos{asunto: true, adjunto: true})
+		b.preguntarAntesDeEnviar("compose.noAttachmentTitle", t.T("compose.noAttachmentBody", nil), "compose.noAttachmentSend",
+			func() { b.enviar(rd, avisosVistos{asunto: true, adjunto: true}) })
 	default:
-		return false
+		return b.preguntoPorFuera(rd, func() { b.enviar(rd, avisosVistos{asunto: true, adjunto: true}) })
 	}
 	return true
 }
 
-// preguntarAntesDeEnviar es una confirmación de antes de enviar: el asunto vacío o
-// «Te adjunto…» sin adjunto. «Enviar igual» vuelve a `enviar` con esa pregunta (y las
-// de antes) ya contestada.
-func (b *Buzon) preguntarAntesDeEnviar(rd *redaccion, titulo, texto, boton string, vistos avisosVistos) {
+// dominiosNuevos son los dominios de fuera de la organización a los que ese borrador escribe
+// por primera vez desde este dispositivo.
+//
+// No desde una cuenta externa: su organización no es esta, y todo sería «de fuera».
+func (b *Buzon) dominiosNuevos(br Borrador) []string {
+	if br.Cuenta != "" {
+		return nil
+	}
+	para := slices.Concat(direccionesLaxas(br.Para), direccionesLaxas(br.Cc), direccionesLaxas(br.Cco))
+	return dominiosDeFuera(para, b.opcionesDe(), b.dominiosVistos())
+}
+
+func (b *Buzon) textoFuera(dominios []string) string {
+	return b.P.T.T("compose.externalBody", i18n.Vars{"domains": i18n.FormatList(b.P.Locale, dominios)})
+}
+
+func (b *Buzon) recordarDominios(dominios []string) {
+	if len(dominios) > 0 {
+		b.guardarAqui(ClaveDominios, append(dominios, b.dominiosVistos()...))
+	}
+}
+
+// preguntoPorFuera avisa de los dominios nuevos y dice si ha preguntado. Al decir que sí se
+// recuerdan y se llama a `sigue`. Con la bóveda no pregunta aparte: lo dice el permiso que
+// ya se pide en cada envío (`confirmarEnvioPrivado`), y dos diálogos seguidos no se leen.
+func (b *Buzon) preguntoPorFuera(rd *redaccion, sigue func()) bool {
+	dominios := b.dominiosNuevos(rd.r.B)
+	if rd.privado != nil || len(dominios) == 0 {
+		return false
+	}
+	b.preguntarAntesDeEnviar("compose.externalTitle", b.textoFuera(dominios), "compose.noSubjectSend", func() {
+		b.recordarDominios(dominios)
+		sigue()
+	})
+	return true
+}
+
+// preguntarAntesDeEnviar es una confirmación de antes de enviar: el asunto vacío, «Te
+// adjunto…» sin adjunto o un dominio de fuera. `sigue` es «Enviar igual»: vuelve a `enviar`
+// con esa pregunta (y las de antes) ya contestada.
+func (b *Buzon) preguntarAntesDeEnviar(titulo, texto, boton string, sigue func()) {
 	t := b.P.T
 	lienzo := b.P.Lienzo()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cuerpo := ui.NuevoParrafo(t.T(texto, nil), tema.TextoSM, ui.Normal, "text", v).
+	cuerpo := ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text", v).
 		A(AnchoCuerpoDialogo(ui.DialogoSM, lienzo.Size().Width))
 	var d *ui.Dialogo
 	d = ui.Confirmacion(t.T(titulo, nil), t.T("common.cancel", nil), t.T(boton, nil), false,
-		cuerpo, func() { d.Cerrar() }, func() { d.Cerrar(); b.enviar(rd, vistos) })
+		cuerpo, func() { d.Cerrar() }, func() { d.Cerrar(); sigue() })
 	d.RotuloCerrar = t.T("ui.close", nil)
 	d.Mostrar(lienzo)
 }
@@ -1047,60 +1111,6 @@ func (b *Buzon) ponerRespondido(id string, poner bool) {
 			b.marcar([]string{id}, api.MailFlagAnswered, !poner)
 		}
 	})
-}
-
-// ---- La firma (`SignatureModal`) ----
-
-// maxFirma es el `maxLength={2000}`: no llega a los 8 KiB que el servicio rechaza ni
-// en el peor UTF-8, así que el rechazo del servidor queda fuera de lo que se teclea.
-const maxFirma = 2000
-
-// editarFirma abre «Firma»: un área de texto de seis filas con su ayuda. El diálogo
-// solo se cierra cuando el servidor confirma, y mientras tanto el botón carga.
-func (b *Buzon) editarFirma() {
-	lienzo := b.P.Lienzo()
-	if lienzo == nil {
-		return
-	}
-	t := b.P.T
-	ancho := AnchoCuerpoDialogo(ui.DialogoMD, lienzo.Size().Width)
-	area := ui.NuevaAreaTexto(t.T("signature.placeholder", nil))
-	area.Filas, area.Ancho = 6, ancho
-	area.PonerTexto(b.firma)
-	area.AlCambiar(func(s string) {
-		if r := []rune(s); len(r) > maxFirma {
-			area.PonerTexto(string(r[:maxFirma]))
-		}
-	})
-	grupo := ui.GrupoCampo(t.T("signature.title", nil), false, area, t.T("signature.help", nil), "")
-	var d *ui.Dialogo
-	cancelar := ui.NuevoBoton(t.T("common.cancel", nil), func() { d.Cerrar() }).Con(ui.Fantasma, ui.TallaMD)
-	var guardar *ui.Boton
-	guardar = ui.NuevoBoton(t.T("common.save", nil), func() {
-		valor := area.Texto()
-		guardar.Cargando, cancelar.Inerte = true, true
-		guardar.Refresh()
-		cancelar.Refresh()
-		pedir(b, func(ctx context.Context) (struct{}, error) {
-			return struct{}{}, b.S.SetSignature(ctx, valor)
-		}, func(_ struct{}, err error) {
-			guardar.Cargando, cancelar.Inerte = false, false
-			guardar.Refresh()
-			cancelar.Refresh()
-			if err != nil {
-				b.avisar(ui.AvisoPeligro, "error.signature", nil)
-				return
-			}
-			b.firma = valor
-			d.Cerrar()
-			b.leerEstadoAjustes()
-		})
-	}).Con(ui.Primario, ui.TallaMD)
-	d = ui.NuevoDialogo(t.T("signature.title", nil), grupo).
-		Con(ui.DialogoMD, container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cancelar, guardar))
-	d.RotuloCerrar = t.T("ui.close", nil)
-	d.Foco = area
-	d.Mostrar(lienzo)
 }
 
 // abrirAjuste atiende las filas de la página de ajustes (y «Programados» del lateral).

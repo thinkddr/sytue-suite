@@ -7,7 +7,7 @@ import (
 	"context"
 	"image"
 	"image/color"
-	"strconv"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -48,6 +48,9 @@ type TraductorVars = func(clave string, vars i18n.Vars) string
 
 // Pantalla es la vista completa de un PDF abierto.
 type Pantalla struct {
+	estadoVisor   // vista.go
+	vistaDividida // ventanas.go
+
 	t     Traductor
 	tv    TraductorVars
 	barra *Barra
@@ -67,19 +70,16 @@ type Pantalla struct {
 	abriendoCert    bool
 	// Contenido es lo que devolvió `op: contenido`. Nil mientras no haya llegado.
 	Contenido *Contenido
-	// Zoom es el factor de dibujo; 1 es el tamaño natural de la página.
-	Zoom float64
-	// Ajuste es cómo se calcula el zoom; con [AjusteLibre] manda Zoom.
-	Ajuste Ajuste
-	// DosPaginas pone dos hojas por fila.
-	DosPaginas bool
-	// PaginaActual es la que se está mirando (1-based).
-	PaginaActual int
 	// Aviso es la franja verde de «hecho»; Error, la roja. Los dos YA traducidos.
 	Aviso, Error string
-	// rechazo es el campo que el formulario no admitió al guardar: el panel de campos
-	// lo señala debajo de él (`campoRechazado`).
-	rechazo *CampoRechazado
+	// noEstaba es el aviso de la última página escrita que no existe.
+	noEstaba string
+	// porEnfocar es el turno, más uno, del campo de la página que coge el foco en cuanto se
+	// dibuje: 0, ninguno. Y sinResaltar, que no se pinta de color lo que se puede rellenar.
+	porEnfocar  int
+	sinResaltar bool
+	// preguntandoRespuestas es que ya se pregunta qué hacer con lo no guardado.
+	preguntandoRespuestas bool
 	// Copia es la ruta de la copia que dejó la última operación, para abrirla.
 	Copia string
 	// Trabajando es que hay una operación en vuelo; Progreso es el texto junto a la rueda
@@ -94,6 +94,8 @@ type Pantalla struct {
 	AlVolver     func()
 	AlAbrirRuta  func(ruta string)
 	AlReintentar func()
+	// AlTitulo dice cómo se llama el documento, para el título de la ventana.
+	AlTitulo func(nombre string)
 	// AlEntrar abre el inicio de sesión de Sytue ID (sin sesión). Nil: no se ofrece.
 	AlEntrar func()
 	// AlCrear crea un PDF en blanco, AlElegir abre uno del disco y AlEscanear convierte
@@ -161,7 +163,32 @@ type Pantalla struct {
 	textos     [][]Fragmento
 
 	// Lo marcado sobre las hojas y todavía sin aplicar, y el tipo del próximo campo.
-	zonas        []ZonaCensura
+	zonas []ZonaCensura
+	// comentarios son los elegidos en una página, en el orden en que se eligieron.
+	comentarios []int
+	// medio es el vídeo o el sonido elegido con su herramienta, y medioNuevo, la página, más uno,
+	// del que se acaba de poner: se elige al volver a leer el documento.
+	medio      string
+	medioNuevo int
+	// campos son los elegidos con la herramienta de campos, de una página.
+	campos []campoElegido
+	// duplicando: los que traiga de más el documento que se está leyendo se eligen.
+	duplicando bool
+	// puestas son las imágenes del documento, con su herramienta, y objetos, también sus formas,
+	// con la suya; arrastre es lo que hace esa con el puntero.
+	puestas, objetos objetosDelVisor
+	// elegirVarios: cada toque suma a lo elegido, o quita de ello, hasta que se suelta todo.
+	elegirVarios bool
+	arrastre     arrastreDeObjetos
+	// bloques son sus textos, con la suya; escribe, el que se está escribiendo, y ultima, la letra
+	// del último que se cambió, con la que empieza otro.
+	bloques puestosDelVisor[TextoPuesto]
+	escribe *escritura
+	ultima  TextoPuesto
+	// marcoEnfocado: lo elegido tenía el teclado al volver a leer el documento.
+	marcoEnfocado bool
+	// zonaEnfocada: lo tenía lo que se ha quitado, y le toca al que venía detrás.
+	zonaEnfocada bool
 	camposNuevos []CampoMarcado
 	tipoCampo    string
 	// tramos son los `<text>` de cada página ya pedida, para seleccionar (`seleccion.go`).
@@ -172,10 +199,10 @@ type Pantalla struct {
 	// copiable es el texto seleccionado con la mano, lo que copia Ctrl+C.
 	copiable string
 
-	// Lo que se conserva entre recomposiciones.
-	hojas     []*Hoja
-	rejilla   *fyne.Container
-	desplazar *container.Scroll
+	// Lo que se conserva entre recomposiciones, además de las ventanas.
+	//
+	// comparada son dos documentos uno al lado del otro, que tapan el abierto.
+	comparada *vistaComparada
 	// sombraCajon es el `shadow-xl` del cajón en estrecho.
 	sombraCajon *ui.Sombra
 	// cajonCapa es la superposición a pantalla completa del panel lateral en estrecho
@@ -183,14 +210,26 @@ type Pantalla struct {
 	cajonCapa      *ui.Flotante
 	cajonContenido fyne.CanvasObject
 	cajonPanelRef  *PanelLateral
-	// animDesplazar es el salto de página animado en curso, si lo hay.
-	animDesplazar *fyne.Animation
-	imagenes      map[int]image.Image
-	fallidas      map[int]bool
-	pidiendo      map[int]bool
-	escala        float64 // la escala a la que están pedidas las imágenes
-	visor         *fyne.Container
-	raiz          *fyne.Container
+	imagenes       map[int]image.Image
+	viejas         map[int]image.Image // las de antes del último cambio, que se ven mientras llegan
+	fallidas       map[int]bool
+	pidiendo       map[int]bool
+	escala         float64 // la escala a la que están pedidas las imágenes: escalaDe dice la de cada una
+	tanda          int     // cambia cuando se tiran y se piden otras
+	visor          *fyne.Container
+	raiz           *fyne.Container
+	// dudosas son las palabras que hay que repasar en la copia que se acaba de reconocer, y
+	// repasarEn, la que se abre para eso.
+	dudosas   struct{ en, cuantas string }
+	repasarEn string
+	// enVarios es lo último buscado en varios documentos (buscarenvarios.go), y buscarEn, el
+	// hallazgo suyo que se va a ver en el que se está abriendo.
+	enVarios *tandaBuscada
+	buscarEn *porBuscar
+	// mismoDibujo es el documento al que se le ha cambiado algo que no se dibuja: lo dibujado vale.
+	mismoDibujo *Documento
+	leidos      destinosLeidos
+	articulos   enArticulos
 	// marco es la pantalla del documento: la cinta y el cuerpo. Es SIEMPRE el mismo y se
 	// le cambian los hijos; uno nuevo en cada recomposición no se volvía a colocar hasta
 	// el siguiente cambio de medida y las hojas se quedaban con el zoom de antes.
@@ -205,6 +244,8 @@ type Pantalla struct {
 	// atajos son los Ctrl+tecla registrados, por su tecla (los prueba el guardián sin
 	// pasar por el lienzo, que en el de pruebas no despacha atajos).
 	atajos map[fyne.KeyName]func()
+	// dibujando es la hoja con algo a medio dibujar por puntos.
+	dibujando *Hoja
 	// trasRed lo llama la pantalla al terminar de atender una respuesta del motor, ya en
 	// el hilo de la interfaz. Es para las pruebas: esperar a él ordena la memoria.
 	trasRed func()
@@ -213,15 +254,20 @@ type Pantalla struct {
 // NuevaPantalla monta CertiPDF. `tv` traduce; no se guarda ningún texto a pelo.
 func NuevaPantalla(tv TraductorVars) *Pantalla {
 	t := func(clave string) string { return tv(clave, nil) }
-	p := &Pantalla{t: t, tv: tv, Estado: editor.Cargando, Zoom: 1, PaginaActual: 1, ctx: context.Background(), tipoCampo: "texto"}
+	p := &Pantalla{t: t, tv: tv, Estado: editor.Cargando, vistaDividida: nuevaVistaDividida(), ctx: context.Background(), tipoCampo: "texto"}
 	p.barra = NuevaBarra(t)
 	p.portal = container.NewWithoutLayout()
 	p.barra.Portal = p.portal
-	p.barra.AlCambiar = p.Recomponer
-	p.barra.AlIrA = p.IrA
+	p.barra.AlCambiar = func() {
+		if p.barra.Herramienta == Goma {
+			p.verComentarios(true) // no se borra lo que no se ve
+		}
+		p.Recomponer()
+	}
+	p.barra.AlIrA, p.barra.AlNoEncontrar = p.irAEscrita, p.paginaDesconocida
 	p.barra.AlZoom = p.CambiarZoom
 	p.barra.AlAjuste = p.PonerAjuste
-	p.barra.AlDosPaginas = func(v bool) { p.DosPaginas = v; p.relayout() }
+	p.barra.AlDosPaginas = func(v bool) { p.DosPaginas = v; p.encuadrar() }
 	p.barra.AlLeer = p.leer
 	p.barra.AlVolver = func() {
 		if p.AlVolver != nil {
@@ -232,6 +278,7 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 	p.barra.AlPulsarDialogo = p.abrirDialogo
 	p.barra.AlDescargar, p.barra.AlImprimir = p.descargar, p.imprimir
 	p.barra.AlDescargarTexto, p.barra.AlResumen, p.barra.AlCopiarPagina = p.descargarTexto, p.descargarResumen, p.copiarPagina
+	p.montarVista()
 	return p
 }
 
@@ -252,20 +299,28 @@ func (p *Pantalla) Recomponer() {
 	if p.raiz == nil {
 		return
 	}
-	p.recomponer()
+	if e := p.escribe; e != nil && !e.saliendo && p.barra.Herramienta != EditarTexto {
+		e.salir(nil)
+	}
+	p.con(p.activa, p.recomponer)
 	p.raiz.Refresh()
 }
 
 func (p *Pantalla) recomponer() {
 	b := p.barra
 	if c := p.Contenido; c != nil {
-		b.Total = c.Total
+		b.Total, b.Rotulos = c.Total, c.rotulosQueDicen()
 		// `puedeAnotar` de `Barra.tsx`, literal.
 		b.PuedeAnotar = c.Permisos.Anotar || !c.Permisos.SoloConClaveDeDueno
 		b.PuedeImprimir = puedeImprimir(c.Permisos)
 	}
 	b.SinImpresion = sinImpresion()
+	p.alRecomponer()
 	b.Pagina, b.Zoom, b.Ajuste, b.DosPaginas = p.PaginaActual, p.Zoom, p.Ajuste, p.DosPaginas
+	b.EnColumna = p.enColumna() != nil
+	if b.EnColumna {
+		b.Zoom = p.letra()
+	}
 	b.Trabajando, b.Progreso, b.PanelAbierto, b.Ancho = p.Trabajando, p.Progreso, p.PanelAbierto, p.ancho
 	b.AlNuevo, b.AlAbrir = p.AlCrear, p.AlElegir
 	if !p.enDocumento() || !p.enCajon() {
@@ -274,9 +329,17 @@ func (p *Pantalla) recomponer() {
 		// padres a la vez.
 		p.cerrarCajon()
 	}
+	if p.comparada != nil && p.enDocumento() {
+		p.raiz.Objects = []fyne.CanvasObject{p.comparada.raiz, p.portal}
+		return
+	}
+	p.tintasAlDia()
 	cuerpo := p.cuerpo()
 	if p.enDocumento() {
 		p.sincronizarHojas()
+		p.etiquetasAlDia()
+		p.seguirTintas()
+		defer p.recogerFocoDeArticulos()
 		// La cinta se acaba de rehacer: una pista que estuviera abierta es de un botón
 		// que ya no está y no recibirá nunca su MouseOut.
 		p.portal.Objects = nil
@@ -419,12 +482,11 @@ func (p *Pantalla) documento() fyne.CanvasObject {
 		p.montarVisor()
 	}
 	partes := []fyne.CanvasObject{}
-	for _, f := range []fyne.CanvasObject{p.franjaAviso(), p.franjaPeticion(), p.franjaCampos(), p.franjaCensura()} {
+	for _, f := range append([]fyne.CanvasObject{p.franjaAviso(), p.franjaPeticion(), p.franjaRespuestas(), p.franjaCampos(), p.franjaTextos(), p.franjaImagenes(), p.franjaMedios(), p.franjaObjetos(), p.franjaCensura(), p.franjaDibujo()}, p.franjasDeVista()...) {
 		if f != nil {
 			partes = append(partes, f)
 		}
 	}
-	fondo := ui.NuevoLiso("bg-subtle")
 	p.panel.PaginaActual = p.PaginaActual
 	// Con el cajón abierto en estrecho, el panel está en el cajón: un objeto no puede
 	// estar en dos sitios, así que en la columna queda un hueco (que ahí no se ve).
@@ -434,8 +496,14 @@ func (p *Pantalla) documento() fyne.CanvasObject {
 	}
 	// El desplazador va sin la sombra que Fyne pinta en el borde cuando queda contenido
 	// por ver: la web no la tiene (medido en la lámina: una franja gris al pie).
-	principal := container.New(&conPanel{p: p}, columna,
-		container.NewStack(fondo, container.NewThemeOverride(p.desplazar, temaVisor{})))
+	var visor fyne.CanvasObject
+	if c := p.enColumna(); c != nil {
+		// Sin reglas ni lupa: miden y amplían la página, y aquí no la hay.
+		visor = container.NewStack(c.fondo(), container.NewThemeOverride(c.desplazar, temaVisor{}))
+	} else {
+		visor = p.lasVentanas()
+	}
+	principal := container.New(&conPanel{p: p}, columna, visor)
 	partes = append(partes, principal)
 	return container.New(ui.Pila{Elastico: len(partes) - 1}, partes...)
 }
@@ -443,19 +511,11 @@ func (p *Pantalla) documento() fyne.CanvasObject {
 // montarVisor construye lo que se conserva: las hojas, su rejilla y el panel.
 func (p *Pantalla) montarVisor() {
 	c := p.Contenido
-	p.hojas = make([]*Hoja, 0, len(c.Paginas))
-	for _, pag := range c.Paginas {
-		h := NuevaHoja(pag, p.Zoom, HojaCargando, p.t("pdf.page.loading"), p.marcasDe(pag))
-		h.PonerEnlaces(p.enlacesDe(pag))
-		p.hojas = append(p.hojas, h)
+	if p.panel != nil && p.panel.rell != nil {
+		p.panel.rell.enPagina = map[string][]func(){} // los de las hojas de antes
 	}
-	objs := make([]fyne.CanvasObject, len(p.hojas))
-	for i, h := range p.hojas {
-		objs[i] = h
-	}
-	p.rejilla = container.New(&rejillaHojas{p: p}, objs...)
-	p.desplazar = container.NewScroll(p.rejilla)
-	p.desplazar.OnScrolled = func(fyne.Position) { p.alDesplazar() }
+	p.articulos.numeros.empezar()
+	p.enCada(p.montarHojas)
 	p.visor = container.NewStack()
 	// El panel se CONSERVA al volver a leer el documento tras un cambio: la pestaña
 	// abierta, lo buscado y el filtro siguen donde estaban, como el componente montado
@@ -463,9 +523,6 @@ func (p *Pantalla) montarVisor() {
 	if p.panel != nil && p.panel.pant == p {
 		p.panel.PonerContenido(c)
 		p.panel.Imagen = p.imagenDe
-		for n, img := range p.imagenes {
-			p.ponerImagen(n, img)
-		}
 		return
 	}
 	p.panel = NuevoPanelLateral(p.tv, c)
@@ -480,46 +537,126 @@ func (p *Pantalla) montarVisor() {
 		}
 	}
 	p.panel.Imagen = p.imagenDe
-	for n, img := range p.imagenes {
-		p.ponerImagen(n, img)
+}
+
+// montarHojas construye las de una ventana.
+func (p *Pantalla) montarHojas() {
+	v, c := p.ventana, p.Contenido
+	p.hojas = make([]*Hoja, 0, len(c.Paginas))
+	for _, pag := range c.Paginas {
+		h := NuevaHoja(pag, p.Zoom, HojaCargando, p.t("pdf.page.loading"), p.marcasDe(pag))
+		h.nombre = c.NombreDePagina(pag.Numero)
+		h.PonerEnlaces(p.enlacesDe(pag))
+		h.editables = p.enlacesEditables(pag)
+		h.numeros = p.numerosDeZonas(pag)
+		h.comentables = p.comentablesDe(pag)
+		h.puestos = p.camposPuestos(h)
+		h.medios = p.mediosDeLaHoja(pag)
+		if p.enLaActiva() {
+			h.marco = p.marcoPara(h)
+		}
+		h.papel, h.giro = p.papel, p.giro
+		p.entintar(h)
+		p.hojas = append(p.hojas, h)
+	}
+	objs := make([]fyne.CanvasObject, len(p.hojas))
+	for i, h := range p.hojas {
+		objs[i] = h
+	}
+	p.refrescarGuias()
+	p.rejilla = container.New(&rejillaHojas{p: p, v: v}, objs...)
+	p.desplazar = container.NewScroll(p.rejilla)
+	p.desplazar.OnScrolled = func(fyne.Position) { p.con(v, p.alDesplazar) }
+}
+
+// imagenDe es el dibujo de la página `n`: el de ahora o, mientras no llega, el de antes.
+func (p *Pantalla) imagenDe(n int) image.Image {
+	if img := p.imagenes[n]; img != nil {
+		return img
+	}
+	return p.viejas[n]
+}
+
+// ponerDibujos lleva los que haya a las hojas y las miniaturas que se acaban de montar.
+func (p *Pantalla) ponerDibujos() {
+	for _, h := range p.hojas {
+		if img := p.imagenDe(h.Numero()); img != nil {
+			p.ponerDibujo(h, img)
+			p.panel.RefrescarMiniatura(h.Numero())
+		}
 	}
 }
 
-// imagenDe es el dibujo de la página `n` si ya llegó; es lo que pintan las miniaturas.
-func (p *Pantalla) imagenDe(n int) image.Image { return p.imagenes[n] }
+func (p *Pantalla) ponerDibujo(h *Hoja, img image.Image) {
+	h.PonerImagen(img, "", "")
+	p.ponerCampos(h)
+	p.refrescarEtiquetas(h.Numero() - 1)
+}
 
 // PonerContenido deja listo el documento: el panel, las hojas y el primer lote. Si ya
 // había uno —se acaba de aplicar un cambio—, el desplazamiento se conserva: en la web los
 // nodos de las hojas siguen donde estaban y la vista no salta al principio.
 func (p *Pantalla) PonerContenido(c *Contenido) {
-	var antes fyne.Position
+	antes := map[*ventana]fyne.Position{}
 	habia := p.desplazar != nil && p.Contenido != nil
 	if habia {
-		antes = p.desplazar.Offset
+		p.enCada(func() { antes[p.ventana] = p.desplazar.Offset })
+	}
+	p.elegirLosDuplicados(c)
+	p.elegirElMedioNuevo(c)
+	seParece := p.Contenido != nil && slices.EqualFunc(p.Contenido.Paginas, c.Paginas, Pagina.comoLaOtra)
+	if hay := p.Contenido; hay != nil && (hay.Total != c.Total || hay.Articulos != c.Articulos) {
+		p.olvidarArticulo()
 	}
 	p.Contenido = c
+	if v := p.columna; v != nil {
+		v.otroDocumento()
+	}
 	p.Estado = editor.Listo
-	p.visor, p.hojas = nil, nil
+	p.marcoEnfocado = p.marcoEnfocado || slices.ContainsFunc(p.hojas, func(h *Hoja) bool { return h.marco != nil && h.marco.enfocado })
+	p.visor = nil
+	p.enCada(func() {
+		p.hojas = nil
+		if p.PaginaActual < 1 || p.PaginaActual > c.Total {
+			p.PaginaActual = 1
+		}
+	})
 	// El texto de las páginas puede haber cambiado con el documento.
 	p.olvidarTramos()
-	p.imagenes, p.fallidas, p.pidiendo = map[int]image.Image{}, map[int]bool{}, map[int]bool{}
-	p.escala = 0
-	if p.PaginaActual < 1 || p.PaginaActual > c.Total {
-		p.PaginaActual = 1
+	p.olvidarLoPuesto()
+	p.fallidas = map[int]bool{}
+	if p.mismoDibujo != p.doc || p.doc == nil {
+		p.olvidarDibujos()
 	}
+	if !seParece {
+		p.viejas = nil
+		if v := p.tintas(); v != nil {
+			v.hojas = map[int]*hojaSeparada{}
+		}
+	}
+	p.mismoDibujo = nil
+	p.avisarTitulo()
 	p.Recomponer()
+	p.enCada(p.ponerDibujos)
 	if habia {
-		p.desplazar.ScrollToOffset(antes)
+		p.enCada(func() { p.desplazar.ScrollToOffset(antes[p.ventana]) })
+		p.pedirHallazgos() // lo buscado puede estar en otro sitio
+	} else {
+		p.volverAlSitio()
 	}
 	p.pedirLote(1)
-	if p.PaginaActual > 1 {
-		p.pedirLote(max(1, p.PaginaActual-1))
-	}
+	p.enCada(func() {
+		if p.PaginaActual > 1 {
+			p.pedirLote(max(1, p.PaginaActual-1))
+		}
+	})
+	p.seguirTintas()
 }
 
-// olvidarTramos tira el texto leído de las páginas: el documento ha cambiado.
+// olvidarTramos tira el texto leído de las páginas y lo que hubiera a medio dibujar: el
+// documento ha cambiado.
 func (p *Pantalla) olvidarTramos() {
-	p.tramos, p.pidiendoTramos, p.copiable = nil, nil, ""
+	p.tramos, p.pidiendoTramos, p.copiable, p.dibujando = nil, nil, "", nil
 	p.versionTramos++
 }
 
@@ -531,17 +668,18 @@ func (p *Pantalla) ponerImagen(n int, img image.Image) {
 	if img != nil {
 		p.imagenes[n] = img
 	}
-	for _, h := range p.hojas {
-		if h.Numero() != n {
-			continue
+	delete(p.viejas, n)
+	p.enCada(func() {
+		for _, h := range p.hojas {
+			switch {
+			case h.Numero() != n:
+			case img != nil:
+				p.ponerDibujo(h, img)
+			case p.fallidas[n]:
+				h.PonerImagen(nil, p.t("pdf.page.failed"), "")
+			}
 		}
-		switch {
-		case img != nil:
-			h.PonerImagen(img, "", "")
-		case p.fallidas[n]:
-			h.PonerImagen(nil, p.t("pdf.page.failed"), "")
-		}
-	}
+	})
 	if p.panel != nil {
 		p.panel.RefrescarMiniatura(n)
 	}
@@ -551,7 +689,7 @@ func (p *Pantalla) ponerImagen(n int, img image.Image) {
 // marcado para censurar, los campos sin crear y las anotaciones. El motor numera las
 // páginas de las anotaciones desde 0 y las páginas desde 1.
 func (p *Pantalla) marcasDe(pag Pagina) []Marca {
-	var out []Marca
+	out := p.halla.marcas(pag, func(z ZonaEncontrada) bool { return !p.sinComentarios || !p.enUnComentario(z) })
 	for _, z := range p.zonas {
 		if z.Pagina == pag.Numero-1 {
 			out = append(out, Marca{Rect: z.Rect, Clase: MarcaCensura})
@@ -563,7 +701,7 @@ func (p *Pantalla) marcasDe(pag Pagina) []Marca {
 		}
 	}
 	for _, a := range p.Contenido.Anotaciones {
-		if a.Pagina == pag.Numero-1 {
+		if a.Pagina == pag.Numero-1 && (!p.sinComentarios || a.Tipo == "Redact") {
 			titulo := a.Texto
 			if titulo == "" {
 				titulo = a.Tipo
@@ -571,14 +709,14 @@ func (p *Pantalla) marcasDe(pag Pagina) []Marca {
 			out = append(out, Marca{Rect: a.Rect, Clase: MarcaAnotacion, Titulo: titulo})
 		}
 	}
-	return out
+	return slices.Concat(out, p.marcasDeMultimedia(pag), p.marcasDeEtiquetas(pag), p.marcaDeImprenta(pag), p.marcasDeArticulo(pag))
 }
 
 // enlacesDe son las zonas pulsables de esa página: un salto interno lleva a su página y
 // uno externo se abre fuera. El servidor YA filtra las direcciones (http, https, mailto).
 func (p *Pantalla) enlacesDe(pag Pagina) []fyne.CanvasObject {
 	var out []fyne.CanvasObject
-	for _, e := range p.Contenido.Enlaces {
+	for _, e := range slices.Concat(p.Contenido.Enlaces, p.Contenido.Direcciones) {
 		if e.Pagina != pag.Numero-1 {
 			continue
 		}
@@ -590,11 +728,11 @@ func (p *Pantalla) enlacesDe(pag Pagina) []fyne.CanvasObject {
 			continue
 		}
 		destino := e.Destino + 1
-		out = append(out, nuevoEnlaceHoja(e, p.tv("pdf.link.internal", i18n.Vars{"n": strconv.Itoa(destino)}), func() {
+		out = append(out, nuevoEnlaceHoja(e, p.tv("pdf.link.internal", i18n.Vars{"n": p.Contenido.NombreDePagina(destino)}), func() {
 			p.IrA(destino)
 		}))
 	}
-	return out
+	return append(out, p.zonasDeMultimedia(pag)...)
 }
 
 // conPanel coloca [panel, documento]: el panel a su ancho fijo a la izquierda y el
@@ -624,14 +762,10 @@ func (c *conPanel) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	c.medir(resto)
 }
 
-// medir ajusta el zoom al hueco y, si cambia, vuelve a colocar las hojas: el desplazador
-// ya se ha colocado con las de antes, y sin otra pasada se quedaban a su medida vieja
-// (al abrir dentro del armazón, a la del zoom 1).
+// medir ajusta el zoom al hueco. Con la vista dividida lo hace [repartoDeVentanas].
 func (c *conPanel) medir(t fyne.Size) {
-	antes := c.p.Zoom
-	c.p.alMedir(t)
-	if c.p.Zoom != antes && c.p.desplazar != nil {
-		c.p.desplazar.Refresh()
+	if c.p.division == sinDividir {
+		c.p.medirVentana(t)
 	}
 }
 
@@ -645,6 +779,11 @@ func (m *marcoPantalla) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(max(objs[0].MinSize().Width, c.Width), m.p.barra.Alto()+c.Height)
 }
 
+// hayFranja dice si bajo la cinta hay alguna franja.
+func (p *Pantalla) hayFranja() bool {
+	return p.Error != "" || p.Aviso != "" || len(p.zonas) > 0 || p.conFranjaDeCampos() || p.conFranjaDeImagenes() || p.conFranjaDeMedios() || p.conFranjaDeObjetos() || p.conFranjaDeTextos() || p.hayEnElFormulario() || p.conMandos()
+}
+
 func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	p := m.p
 	if p.ancho != t.Width {
@@ -652,7 +791,7 @@ func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		// el panel va en columna o en cajón: se recompone con el ancho nuevo, fuera de
 		// esta pasada de colocación.
 		cruza := (p.ancho < Estrecho) != (t.Width < Estrecho)
-		franja := p.Error != "" || p.Aviso != "" || len(p.zonas) > 0 || len(p.camposNuevos) > 0
+		franja := p.hayFranja()
 		// Por debajo de `md` la banda de la cinta encoge sin rótulos de grupo, y su alto
 		// depende del ancho: también se recompone, incluida la PRIMERA vez que se sabe.
 		estrecho := t.Width < md || (p.ancho > 0 && p.ancho < md)
@@ -671,19 +810,13 @@ func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Resize(fyne.NewSize(t.Width, max(t.Height-alto, 0)))
 }
 
-// esconder es el `hidden` de la web: lo oculto no se pinta ni recibe el puntero.
-func esconder(o fyne.CanvasObject, oculto bool) {
-	if oculto {
-		o.Hide()
-		return
-	}
-	o.Show()
-}
-
 // enCajon es si el panel va en el cajón: abierto y en ventana estrecha.
 func (p *Pantalla) enCajon() bool {
-	return p.PanelAbierto && p.ancho > 0 && p.ancho < Estrecho
+	return p.PanelAbierto && p.enEstrecho()
 }
+
+// enEstrecho dice si el panel no cabe al lado de la página.
+func (p *Pantalla) enEstrecho() bool { return p.ancho > 0 && p.ancho < Estrecho }
 
 // abrirCajon presenta el panel lateral como superposición a pantalla completa
 // (`max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-[var(--z-modal)]` en Paneles.tsx),
@@ -742,10 +875,11 @@ func (p *Pantalla) panelCajon() fyne.CanvasObject {
 	aspa.Lado, aspa.TamIcono, aspa.Radio = tema.Espacio(11), 18, 0.25*tema.Rem
 	aspa.Trazo, aspa.TrazoEncima, aspa.FondoEncima = "text-muted", "text", ""
 	titulo := ui.NuevoRotulo(p.t("pdf.panel.title"), tema.TextoXS, ui.Medio, "text")
-	cabecera := container.New(cabeceraCajon{}, ui.NuevoLiso("border"), titulo, aspa)
-	fondo := ui.NuevoLiso("menu-surface")
+	cabecera := container.New(cabeceraCajon{}, filetePanel(), titulo, aspa)
+	fondo := ui.NuevoLiso(fondoPanel)
 	if p.sombraCajon == nil {
-		p.sombraCajon = ui.NuevaSombra(tema.SombraXL, 0).SinInterior()
+		// `max-lg:shadow-xl` de Paneles.tsx: la utilidad, que en oscuro es la del claro.
+		p.sombraCajon = ui.NuevaSombraUtilidad(tema.SombraXL, 0).SinInterior()
 	}
 	cuerpo := container.NewStack(fondo, container.New(ui.Pila{Elastico: 1}, cabecera, p.panel.Objeto()))
 	return container.New(cajonConSombra{s: p.sombraCajon}, p.sombraCajon.Objeto(), cuerpo)

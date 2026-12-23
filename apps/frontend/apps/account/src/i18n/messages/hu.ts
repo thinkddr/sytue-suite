@@ -7,8 +7,8 @@ import type { en } from './en.js';
 
 export const hu: AppCatalog<typeof en> = {
   'app.title': 'Saját fiók',
-  'app.description': 'Saját fiók — a Sytue-fiókod profilja, biztonsága és hozzáférései.',
-  'app.lead': 'A profilod, hogyan lépsz be és véded a fiókot, és hol van megnyitva.',
+  'app.description': 'Saját fiók — a Sytue-fiókja profilja, biztonsága és hozzáférései.',
+  'app.lead': 'A profilja, hogyan lép be és védi a fiókot, és hol van megnyitva.',
 
   // --- Revisión de seguridad ---
   'checkup.title': 'Biztonsági ellenőrzés',
@@ -51,15 +51,15 @@ export const hu: AppCatalog<typeof en> = {
   'sessions.close_one': 'Munkamenet bezárása',
   'sessions.close_named': 'Munkamenet bezárása ezen: {device}',
   'sessions.close_one_confirm':
-    '{device} kijelentkezik, és a fiókod használatához újra be kell jelentkeznie.',
+    '{device} kijelentkezik, és a fiókja használatához újra be kell jelentkeznie.',
   'sessions.close_others': 'Minden munkamenet lezárása',
   'sessions.close_others_note': 'Ezt is beleértve: újra be kell jelentkeznie.',
   'sessions.close_all_confirm':
-    'Minden munkamenet bezárul, ez is. Minden eszközön újra be kell jelentkezned.',
+    'Minden munkamenet bezárul, ez is. Minden eszközön újra be kell jelentkeznie.',
   'sessions.empty': 'Nincs más nyitott munkamenet.',
   'sessions.failed': 'A munkameneteket nem sikerült betölteni.',
   'common.loading': 'Betöltés…',
-  'common.retry': 'Próbáld újra',
+  'common.retry': 'Próbálja újra',
   'devices.title': 'Eszközök',
   'devices.current': 'Ez az eszköz',
   'devices.trusted': 'Megbízható',
@@ -125,7 +125,7 @@ export const hu: AppCatalog<typeof en> = {
   'security.mfa.title': 'Kétlépcsős ellenőrzés',
   'security.mfa.off': 'Nincs beállítva. A jelszó önmagában nyitja a fiókot.',
   'security.mfa.required':
-    'Ehhez a művelethez kétlépcsős azonosítás szükséges. Állítsd be alább, majd jelentkezz be újra.',
+    'Ehhez a művelethez kétlépcsős ellenőrzés szükséges. Állítsa be alább, majd jelentkezzen be újra.',
   'security.mfa.on': 'Bekapcsolva. Bejelentkezéskor kódot kérünk.',
   'security.mfa.on_passkeys':
     'Bekapcsolva a hozzáférési kulcsaival. Hitelesítő alkalmazást is beállíthat.',
@@ -146,9 +146,9 @@ export const hu: AppCatalog<typeof en> = {
     'Egyszer jelennek meg. Mentse el őket biztonságos helyre: mindegyik egyszer működik.',
   'security.codes.saved': 'Elmentettem őket',
   'security.codes.regenerate_confirm':
-    'A jelenlegi helyreállítási kódjaid azonnal érvényüket vesztik, a kinyomtatottak és mentettek is.',
+    'A jelenlegi helyreállítási kódjai azonnal érvényüket vesztik, a kinyomtatottak és mentettek is.',
   'security.codes.replaced':
-    'Ezek felváltják a korábbi helyreállítási kódjaidat: a régiek már nem érvényesek, a kinyomtatottak és mentettek sem.',
+    'Ezek felváltják a korábbi helyreállítási kódjait: a régiek már nem érvényesek, a kinyomtatottak és mentettek sem.',
   'security.mfa.step.need': 'Mielőtt elkezdené',
   'security.mfa.step.need.heading': 'Amire szüksége lesz',
   'security.mfa.step.need.desc':
@@ -196,7 +196,7 @@ export const hu: AppCatalog<typeof en> = {
   'security.passkeys.title': 'Hozzáférési kulcsok',
   'security.passkeys.remove': 'Eltávolítás',
   'security.passkeys.remove_named': '{name} eltávolítása',
-  'security.passkeys.remove_confirm': 'Többé nem tudsz bejelentkezni ezzel: {name}.',
+  'security.passkeys.remove_confirm': 'Többé nem tud bejelentkezni ezzel: {name}.',
   'security.passkeys.unnamed': 'Névtelen kulcs',
   'app_passwords.title': 'Alkalmazásjelszavak',
   'app_passwords.hint':
@@ -242,7 +242,7 @@ export const hu: AppCatalog<typeof en> = {
   'plan.pro': 'Pro csomag · 200 GB',
   'plan.enterprise': 'Enterprise csomag · 1 TB · Prémium támogatás',
   'plan.storage': 'Felhasznált tárhely',
-  'plan.externalNote': 'A csatlakoztatott tárhely növeli a Sytue-tárhelyed kapacitását.',
+  'plan.externalNote': 'A csatlakoztatott tárhely növeli a Sytue-tárhelye kapacitását.',
   'plan.externalCapacity': 'A csatlakoztatott tárhely {capacity} többletkapacitást biztosít.',
   'plan.externalUnknown': 'A szolgáltató nem adja meg a tárhely kapacitását.',
   'plan.baseUsage': 'Sytue: {used} / {total}',
@@ -270,23 +270,24 @@ export const hu: AppCatalog<typeof en> = {
   'recovery.invalid': 'Ez a cím nem használható: érvényes, Sytue-n kívüli címnek kell lennie.',
   'recovery.wrong_password': 'A jelszó nem helyes.',
   'recovery.failed': 'Nem sikerült menteni. Próbálja újra egy kicsit később.',
-  'recovery.password.hint': 'A kártya bármely módosításához szükség van a jelenlegi jelszavadra.',
+  'recovery.password.hint': 'A kártya bármely módosításához szükség van a jelenlegi jelszavára.',
   'recovery.username.new': 'Új felhasználónév',
   'recovery.username.hint':
-    'Az elhagyott név 30 napig fenn van tartva neked, és 30 naponta egyszer változtathatod meg.',
+    'Az elhagyott név 30 napig fenn van tartva az Ön számára, és 30 naponta egyszer változtathatja meg.',
   'recovery.username.change': 'Felhasználónév módosítása',
   'recovery.username.changed': 'A felhasználónév módosult.',
   'recovery.username.invalid':
-    'Ez a felhasználónév érvénytelen: használj 3–64 betűt, számot, pontot vagy kötőjelet.',
+    'Ez a felhasználónév érvénytelen: használjon 3–64 betűt, számot, pontot vagy kötőjelet.',
   'recovery.username.taken': 'Ez a felhasználónév nem elérhető.',
-  'recovery.username.recent': 'Kevesebb mint 30 napja módosítottad a felhasználóneved.',
+  'recovery.username.recent': 'Kevesebb mint 30 napja módosította a felhasználónevét.',
   'recovery.username.is_address':
-    'A felhasználóneved a Sytue-címed, és a postafiókját nem sikerült áthelyezni, így semmi sem változott.',
+    'A felhasználóneve a Sytue-címe, és a postafiókját nem sikerült áthelyezni, így semmi sem változott.',
   'recovery.username.address_hint':
-    'A felhasználóneved a Sytue-címed: ha megváltoztatod, a címed is megváltozik. A régi címre küldött levelek továbbra is megérkeznek hozzád, és senki más nem veheti át. 30 naponta egyszer módosítható.',
+    'A felhasználóneve a Sytue-címe: ha megváltoztatja, a címe is megváltozik. A régi címre küldött levelek továbbra is megérkeznek Önhöz, és senki más nem veheti át. 30 naponta egyszer módosítható.',
   'recovery.username.address_changed':
-    'A címed mostantól {address}. A régi címre küldött levelek továbbra is megérkeznek hozzád.',
-  'recovery.phone.none': 'Még nincs mobilszámod: adj meg egyet, hogy azzal is be tudj jelentkezni.',
+    'A címe mostantól {address}. A régi címre küldött levelek továbbra is megérkeznek Önhöz.',
+  'recovery.phone.none':
+    'Még nincs mobilszáma: adjon meg egyet, hogy azzal is be tudjon jelentkezni.',
   'recovery.phone.new': 'Új mobilszám',
   'recovery.phone.format': 'Országhívószámmal, például +36 30 000 0000.',
   'recovery.phone.send': 'Kód küldése',
@@ -294,14 +295,14 @@ export const hu: AppCatalog<typeof en> = {
   'recovery.phone.code': 'Kód',
   'recovery.phone.confirm': 'Megerősítés',
   'recovery.phone.changed': 'A mobilszám mentve.',
-  'recovery.phone.invalid': 'Ez a szám érvénytelen: írd be országhívószámmal.',
-  'recovery.phone.same': 'Ez már a mobilszámod.',
-  'recovery.phone.wait': 'Várj egy percet, mielőtt új kódot kérsz.',
-  'recovery.phone.limit': 'Túl sok kódot kértél. Próbáld újra később.',
+  'recovery.phone.invalid': 'Ez a szám érvénytelen: írja be országhívószámmal.',
+  'recovery.phone.same': 'Ez már az Ön mobilszáma.',
+  'recovery.phone.wait': 'Várjon egy percet, mielőtt új kódot kér.',
+  'recovery.phone.limit': 'Túl sok kódot kért. Próbálja újra később.',
   'recovery.phone.code_wrong': 'A kód nem megfelelő.',
-  'recovery.phone.code_expired': 'A kód lejárt. Kérj újat.',
+  'recovery.phone.code_expired': 'A kód lejárt. Kérjen újat.',
   'recovery.phone.has_account': 'Ez a mobilszám már egy másik fiókhoz tartozik.',
-  'recovery.phone.unavailable': 'Most nem lehet SMS-t küldeni. Próbáld újra később.',
+  'recovery.phone.unavailable': 'Most nem lehet SMS-t küldeni. Próbálja újra később.',
   'delete.title': 'Fiókom törlése',
   'delete.hint':
     'Törlődnek a bejelentkezési adatai és minden, ami csak az Öné; ami a szervezetéé, az ott marad. A fiók 30 napig visszaállítható.',
@@ -334,8 +335,8 @@ export const hu: AppCatalog<typeof en> = {
   'activity.kind.signin': 'Bejelentkezés',
   'activity.kind.signin_locked': 'Bejelentkezés letiltva sikertelen kísérletek után',
   'activity.kind.password_changed': 'Jelszó módosítva',
-  'activity.kind.mfa_enabled': 'Kétlépcsős azonosítás bekapcsolva',
-  'activity.kind.mfa_disabled': 'Kétlépcsős azonosítás kikapcsolva',
+  'activity.kind.mfa_enabled': 'Kétlépcsős ellenőrzés bekapcsolva',
+  'activity.kind.mfa_disabled': 'Kétlépcsős ellenőrzés kikapcsolva',
   'activity.kind.recovery_codes': 'Új helyreállítási kódok',
   'activity.kind.passkey_added': 'Azonosítókulcs hozzáadva',
   'activity.kind.passkey_removed': 'Azonosítókulcs eltávolítva',
@@ -348,4 +349,143 @@ export const hu: AppCatalog<typeof en> = {
   'activity.kind.recovery_changed': 'Helyreállítási beállítások módosítva',
   'activity.kind.username_changed': 'Felhasználónév módosítva',
   'activity.kind.other': 'Fiókmódosítás',
+
+  // --- Revisión de seguridad: el recuento y lo que está bien ---
+  'checkup.progress': 'Rendben: {ok} / {total}',
+  'checkup.unknown': 'Nem sikerült ellenőrizni: {what}',
+  'checkup.ok.recuperacion': 'Ha elfelejti a jelszavát, vissza tud lépni',
+  'checkup.ok.sesiones': 'Nincs munkamenet más eszközökön',
+  'checkup.ok.contrasenas_app': 'Nincs 90 napja nem használt alkalmazásjelszó',
+  'checkup.ok.dispositivos': 'Nincs 90 napja nem látott megbízható eszköz',
+
+  // --- Buscador del índice ---
+  'search.label': 'Beállítás keresése',
+  'search.empty': 'Nincs találat a beállítások között.',
+  'search.results': 'Talált beállítások: {count}',
+
+  // --- Campos de contraseña ---
+  'password.show': 'Megjelenítés: {field}',
+  'password.caps': 'A Caps Lock be van kapcsolva.',
+  'password.unset':
+    'Ennek a fióknak nincs jelszava: hozzáférési kulccsal vagy a szervezetén keresztül jelentkezik be.',
+  'password.unknown':
+    'Nem tudjuk, hogy a jelszó megváltozott-e. Mielőtt újra megpróbálja, próbáljon bejelentkezni az újjal.',
+
+  // --- Perfil: cambios sin guardar y verificación del correo ---
+  'profile.unsaved': 'Nem mentett módosítások',
+  'profile.discard': 'Módosítások elvetése',
+  'profile.email.hint_plain': 'A módosítása külön folyamat.',
+  'verify.pending':
+    'Ez a cím még nincs ellenőrizve: nyissa meg az Önnek küldött e-mailben lévő hivatkozást.',
+  'verify.send': 'Hivatkozás újraküldése',
+  'verify.sent':
+    'A hivatkozást elküldtük. Nyissa meg abból a postafiókból, majd töltse újra ezt az oldalt.',
+  'verify.failed': 'A hivatkozást nem sikerült elküldeni. Próbálja meg később.',
+  'verify.unknown':
+    'Nem tudjuk, hogy a hivatkozás elment-e. Nézze meg a postafiókját, mielőtt újat kér.',
+
+  // --- Tarjeta de contacto ---
+  'card.title': 'Az Ön névjegye',
+  'card.hint': 'Fájl a nevével, a beosztásával és az e-mail-címével, amelyet bárkinek átadhat.',
+  'card.phone': 'A mobilszámom is szerepeljen: {phone}',
+  'card.download': '.vcf letöltése',
+
+  // --- Encuadrar la foto ---
+  'crop.title': 'Fotó kivágása',
+  'crop.hint':
+    'Húzza a fotót, vagy használja a csúszkákat, amelyek a nyílbillentyűkkel is mozgathatók.',
+  'crop.zoom': 'Nagyítás',
+  'crop.x': 'Vízszintes helyzet',
+  'crop.y': 'Függőleges helyzet',
+  'crop.use': 'Fotó használata',
+
+  // --- Organizaciones ---
+  'orgs.title': 'Az Ön szervezetei',
+  'orgs.hint': 'A csatlakozást és a kilépést a szervezet adminisztrációja intézi.',
+  'orgs.in_use': 'Használatban',
+  'orgs.not_active': 'Nem aktív',
+  'orgs.personal': 'Személyes fiók',
+  'orgs.switch': 'Váltás',
+  'orgs.switch_named': 'Váltás erre: {org}',
+  'orgs.switch_failed': 'Nem sikerült szervezetet váltani. Próbálja újra.',
+  'orgs.failed': 'A szervezeteit nem sikerült betölteni.',
+  'orgs.empty': 'Ez a fiók nem tartozik egyetlen szervezethez sem.',
+  'orgs.role.owner': 'Tulajdonos',
+  'orgs.role.admin': 'Adminisztrátor',
+  'orgs.role.member': 'Tag',
+  'orgs.role.billing': 'Számlázás',
+
+  // --- Almacenamiento de la organización ---
+  'storage.title': 'Tárhely',
+  'storage.org_hint': 'Ez a tárhely az egész szervezeté, és a szervezet adminisztrációja kezeli.',
+  'storage.failed': 'A felhasznált tárhelyet nem sikerült betölteni.',
+
+  // --- Sesiones y dispositivos: cerrar las demás, detalle y limpieza ---
+  'common.details': 'Részletek',
+  'sessions.close_rest': 'A többi munkamenet lezárása',
+  'sessions.close_rest_confirm':
+    'Nyitott munkamenetek: {total}. Mind lezárul, kivéve azt, amelyet most használ.',
+  'sessions.close_rest_done': 'Kész: a többi munkamenet lezárult.',
+  'sessions.close_rest_failed': 'Nem zárultak le. Más, még nyitott munkamenetek: {count}',
+  'sessions.maybe_this': 'Ez a böngésző lehet',
+  'sessions.how': 'Bejelentkezés módja',
+  'sessions.amr.org': 'Az Ön szervezete',
+  'sessions.expires': 'Lejár',
+  'sessions.browser': 'Böngésző',
+  'devices.first_seen': 'Először látva',
+  'devices.last_seen': 'Utoljára látva',
+  'devices.forget_old': 'A 90 napja nem látottak elfelejtése',
+  'devices.forget_old_confirm':
+    'Elfelejtendő eszközök: {count}. Többé nem lesznek megbízhatók, és újra kétlépcsős ellenőrzést kérnek.',
+  'devices.forget_old_kept': 'Megmaradnak, mert erre a böngészőre hasonlítanak: {device}',
+  'cleanup.working': 'Folyamatban: {done} / {total}',
+  'cleanup.done': 'Eltávolítva: {done}',
+  'cleanup.partial': 'Eltávolítva: {done}. Hátravan: {left}.',
+  'cleanup.wait': 'Túl sok kérés egymás után: {seconds} mp múlva folytathatja.',
+  'cleanup.unknown': 'Nem érkezett válasz, ezért nem tudjuk, hogy megtörtént-e.',
+  'cleanup.check': 'Ellenőrzés újra',
+
+  // --- Contraseñas de aplicación: limpieza y datos de conexión ---
+  'app_passwords.revoke_old': 'A 90 napja nem használtak visszavonása',
+  'app_passwords.revoke_old_confirm':
+    'Visszavonandó jelszavak: {count}. Az ezeket használó alkalmazások nem tudnak többé csatlakozni.',
+  'connect.title': 'Kapcsolódási adatok',
+  'connect.hint':
+    'Amit az alkalmazás e jelszó mellett kér. Mindkét levelezőszerver SSL/TLS-t használ.',
+  'connect.failed': 'A kapcsolódási adatokat nem sikerült betölteni.',
+  'connect.user': 'Az Ön címe (felhasználónév)',
+  'connect.imap_host': 'Bejövő szerver (IMAP)',
+  'connect.imap_port': 'Bejövő port',
+  'connect.smtp_host': 'Kimenő szerver (SMTP)',
+  'connect.smtp_port': 'Kimenő port',
+  'connect.caldav': 'Naptár (CalDAV)',
+  'connect.carddav': 'Névjegyek (CardDAV)',
+
+  // --- Códigos de recuperación que quedan ---
+  'security.codes.left': 'Megmaradt helyreállítási kódok: {count}',
+  'security.codes.low': 'Kérjen újakat, mielőtt elfogynak.',
+
+  // --- Actividad: filtro, dirección nueva y exportación ---
+  'activity.filter': 'Szűrés típus szerint',
+  'activity.filter.all': 'Minden',
+  'activity.new_ip': 'Ebben a listában korábban nem látott IP-cím',
+  'activity.export_hint': 'Sorok: {count}, a dátummal, az eseménnyel és az IP-címmel.',
+  'activity.csv.date': 'Dátum',
+  'activity.csv.event': 'Esemény',
+  'activity.export': '.csv letöltése',
+
+  // --- Asistente «No he sido yo» ---
+  'notme.open': 'Nem én voltam',
+  'notme.sessions':
+    'Kezdje itt: kijelentkezteti azt, aki bejutott, és csak az Ön munkamenete marad nyitva.',
+  'notme.devices':
+    'Jelölje be azokat, amelyeket nem ismer fel: a megbízható eszköz kihagyja a kétlépcsős ellenőrzést.',
+  'notme.apps':
+    'Jelölje be azokat, amelyeket nem ismer fel: kétlépcsős ellenőrzés nélkül megnyitják a leveleit, és a jelszó módosítása nem vonja vissza őket.',
+  'notme.second':
+    'Ellenőrizze, hogy a kétlépcsős ellenőrzés be van-e kapcsolva, és hogy minden itt látható elem az Öné-e.',
+  'notme.elsewhere':
+    'Az eltávolítás és a módosítás a megfelelő szakaszban történik. Amikor visszatér, ennél a lépésnél folytatja.',
+  'notme.password': 'Hagyja a végére: a módosítása minden munkamenetet lezár, ezt is.',
+  'notme.remove': 'Bejelöltek eltávolítása',
 };

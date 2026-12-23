@@ -25,6 +25,7 @@ import (
 //	           filas numeradas (`data-numerada`)
 //	celda      fondo de la celda (`data-fondo`, los seis colores) | alineación y sangría |
 //	           combinar con la de la derecha | con la de abajo | separar
+//	datos      ordenar por la columna, totales y copiar como CSV (tabla_orden.go)
 //	borrar     la fila | la columna | la tabla
 //
 // Tab y Mayús+Tab van de celda en celda; Tab en la última añade una fila, como en
@@ -51,6 +52,7 @@ const (
 	grupoTablaColumnas
 	grupoTablaCabeceras
 	grupoTablaCelda
+	grupoTablaDatos
 	grupoTablaBorrar
 )
 
@@ -73,6 +75,7 @@ func (e *EditorNota) accionesTabla() []accionBarra {
 		{clave: "combinarDerecha", grupo: grupoTablaCelda, prioridad: prioInsertar, glifo: CombinarD, rotulo: t("editor.mergeRight"), pulsar: orden("combinarDerecha")},
 		{clave: "combinarAbajo", grupo: grupoTablaCelda, prioridad: prioHerramienta, glifo: CombinarAbajoD, rotulo: t("editor.mergeDown"), pulsar: orden("combinarAbajo")},
 		{clave: "separarCelda", grupo: grupoTablaCelda, prioridad: prioHerramienta, glifo: SepararD, rotulo: t("editor.splitCell"), pulsar: orden("separarCelda")},
+		{clave: "datosTabla", grupo: grupoTablaDatos, prioridad: prioMedia, glifo: OrdenD, rotulo: t("editor.tableData"), abre: true, pulsar: e.menuDatosTabla},
 		{clave: "borrarFila", grupo: grupoTablaBorrar, prioridad: prioMedia, glifo: BorrarFilaD, rotulo: t("editor.rowDelete"), pulsar: orden("borrarFila")},
 		{clave: "borrarCol", grupo: grupoTablaBorrar, prioridad: prioFormato, glifo: BorrarColD, rotulo: t("editor.colDelete"), pulsar: orden("borrarCol")},
 		{clave: "borrarTabla", grupo: grupoTablaBorrar, prioridad: prioAlta, glifo: PapeleraD, rotulo: t("editor.tableDelete"), pulsar: orden("borrarTabla")},

@@ -109,10 +109,16 @@ func (a *App) describirYGuardar(vida context.Context, id string) (string, []stri
 	c, fin := ctxIA(vida)
 	defer fin()
 	d, et, err := a.cli.Describir(c, a.IA, id, a.idioma())
-	if err == nil {
-		err = a.cli.SetDescription(c, id, d, et)
+	if err != nil {
+		return d, et, err
 	}
-	return d, et, err
+	// Guardar sustituye las etiquetas: las que ya tenía se quedan (conPropuestas).
+	ahora, err := a.cli.Photo(c, id)
+	if err != nil {
+		return d, et, err
+	}
+	et = conPropuestas(ahora.Tags, et)
+	return d, et, a.cli.SetDescription(c, id, d, et)
 }
 
 // preguntarFoto es el `<form>` de «Pregunta sobre esta foto». La respuesta NO se guarda.
@@ -171,7 +177,9 @@ func (a *App) editarDescripcion() {
 	a.pintarVisor()
 }
 
-// guardarDescripcion guarda lo escrito a mano, con las etiquetas que ya tenía.
+// guardarDescripcion guarda lo escrito a mano, con las etiquetas que la foto tenga ahora.
+// Si alguien ha cambiado la descripción desde que se abrió, no la pisa: lo dice, lo escrito
+// se queda en el campo, y guardar otra vez ya es a sabiendas.
 func (a *App) guardarDescripcion() {
 	e := a.vis
 	f, ok := e.fotoDelServidor()
@@ -185,21 +193,28 @@ func (a *App) guardarDescripcion() {
 	a.enSesion(func(vida context.Context) {
 		c, fin := ctx(vida)
 		defer fin()
-		err := a.cli.SetDescription(c, f.ID, nueva, f.Tags)
+		ahora, err := a.cli.Photo(c, f.ID)
+		cambiada := err == nil && ahora.Description != f.Description
+		if err == nil && !cambiada {
+			err = a.cli.SetDescription(c, f.ID, nueva, ahora.Tags)
+		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		a.hilo(gen, func() {
 			if a.vis != e {
 				return
 			}
 			e.guardandoDesc = false
-			if err != nil {
+			switch {
+			case err != nil:
 				e.aviso = a.v.Traduce("viewer.describeFailed")
-			} else {
-				a.ponerDescripcion(f.ID, nueva, f.Tags)
+			case cambiada:
+				a.ponerDescripcion(f.ID, ahora.Description, ahora.Tags)
+				e.aviso = a.v.Traduce("viewer.descriptionChanged")
+			default:
+				a.ponerDescripcion(f.ID, nueva, ahora.Tags)
 				e.editandoDesc, e.aviso = false, a.v.Traduce("viewer.describedInInfo")
-				a.pintar()
 			}
-			a.pintarVisor()
+			a.pintar()
 		})
 	})
 }
@@ -225,6 +240,7 @@ func (a *App) describirSeleccion() {
 		a.pintar()
 		return
 	}
+	a.avisarCifradasFuera()
 	lote := pendientes[:min(len(pendientes), TopeDescribir)]
 	a.g.parar, a.g.lote = false, &[2]int{0, len(lote)}
 	a.pintar()
@@ -297,7 +313,7 @@ func (a *App) ampliarBusqueda() {
 			}
 			a.gen++
 			a.g = estadoGaleria{
-				texto: a.g.texto, tambien: terminos, seleccion: a.g.seleccion,
+				texto: a.g.texto, tambien: terminos, marcas: a.g.marcas,
 				aviso: a.v.T.T("gallery.searchWiderWith", i18n.Vars{"terms": strings.Join(terminos, ", ")}),
 			}
 			a.pintar()

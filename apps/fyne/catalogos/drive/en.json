@@ -44,11 +44,21 @@
   "cloud.googleNote": "With Google Drive, Sytue only sees what you upload or create from here.",
   "cloud.tooLarge": "Files over 100 MB cannot be transferred from here yet.",
   "details.action": "Details",
+  "details.checksum": "SHA-256 fingerprint",
   "details.close": "Close",
+  "details.contents": "Contents",
   "details.created": "Created",
   "details.file": "File",
   "details.fileOfType": "{ext} file",
+  "details.files": {
+    "one": "1 file",
+    "other": "{count} files"
+  },
   "details.folder": "Folder",
+  "details.folders": {
+    "one": "1 folder",
+    "other": "{count} folders"
+  },
   "details.groups": "Groups with access",
   "details.label": "Classification",
   "details.labelBlocks": "{name} (no public links)",
@@ -115,6 +125,11 @@
     "one": "Move 1 item",
     "other": "Move {count} items"
   },
+  "files.batch.notDone": {
+    "one": "1 item couldn’t be changed.",
+    "other": "{count} items couldn’t be changed."
+  },
+  "files.batch.progress": "{done} of {total}",
   "files.batch.restorePartial": {
     "one": "1 item could not be restored; it is still in the trash.",
     "other": "{count} items could not be restored; they are still in the trash."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "1 item restored.",
     "other": "{count} items restored."
+  },
+  "files.batch.stopped": {
+    "one": "Stopped halfway: 1 item stays as it was.",
+    "other": "Stopped halfway: {count} items stay as they were."
   },
   "files.batch.trashBody": {
     "one": "1 item will be sent to the trash. You will be able to restore it from there.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Modified",
   "files.col.name": "Name",
   "files.col.size": "Size",
+  "files.copy.canceled": "Copy cancelled.",
   "files.copy.done": "A copy of “{name}” was created.",
   "files.copy.failed": "The copy could not be created.",
+  "files.copy.name": "Copy of {name}",
   "files.copy.noSpace": "There is not enough space for the copy.",
+  "files.copy.progress": "Copying {current}/{total}: {name}",
+  "files.copy.tooLarge": "This is too large to copy in the browser.",
   "files.create": "Create",
   "files.delete.done": "“{name}” was moved to the trash.",
   "files.delete.failed": "It could not be moved to the trash.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "You have it in “Documents”, in the sidebar.",
   "files.doc.failed": "The document could not be created.",
   "files.dropHere": "Drop to upload here",
+  "files.duplicates.body": "Files with the same content. The extra ones are selected and one of each always stays. Nothing moves until you send it to the trash.",
+  "files.duplicates.empty": "No duplicate files",
+  "files.duplicates.group": {
+    "one": "1 copy of {size}",
+    "other": "{count} copies of {size}"
+  },
+  "files.duplicates.savings": "This would free {size}.",
+  "files.duplicates.trash": {
+    "one": "Send 1 to the trash",
+    "other": "Send {count} to the trash"
+  },
   "files.empty.body": "Upload your files or create a folder to start organising your drive.",
   "files.empty.cta": "Upload files",
   "files.empty.title": "This folder is empty",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Log in again to carry on working with your files.",
   "files.error.sessionCta": "Log in again",
   "files.error.sessionTitle": "Your session has expired",
+  "files.exportCsv.failed": "Couldn’t export the list.",
+  "files.favorite.added": {
+    "one": "1 item was added to favourites.",
+    "other": "{count} items were added to favourites."
+  },
   "files.favorite.failed": "Favourites could not be updated.",
+  "files.favorite.removed": {
+    "one": "1 item was removed from favourites.",
+    "other": "{count} items were removed from favourites."
+  },
   "files.folder": "Folder",
   "files.list.aria": "Files and folders",
   "files.loadMore": "Load more",
   "files.loadMoreFailed": "No more files could be loaded.",
   "files.loading": "Loading files…",
   "files.loadingMore": "Loading more…",
+  "files.menu.duplicates": "Find duplicates",
+  "files.menu.exportCsv": "Export this list (CSV)",
+  "files.menu.space": "What takes up space",
   "files.move.done": {
     "one": "Moved 1 item.",
     "other": "Moved {count} items."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "New folder",
   "files.open": "Open {name}",
   "files.openFolder": "Open the folder {name}",
+  "files.paste.capture": "Screenshot {date}",
+  "files.paste.empty": "There’s no copied text to paste.",
+  "files.paste.text": "Paste text as a file",
+  "files.pin": "Pin to the menu",
   "files.refresh": "Refresh",
   "files.rename.conflict": "There is already an item called “{name}” in this folder.",
   "files.rename.cta": "Rename",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Rename file",
   "files.rename.folderTitle": "Rename folder",
   "files.rename.label": "New name",
+  "files.renameMany.blocked": "Fix the marked names to rename.",
+  "files.renameMany.done": {
+    "one": "1 item was renamed.",
+    "other": "{count} items were renamed."
+  },
+  "files.renameMany.find": "Find",
+  "files.renameMany.from": "Start at",
+  "files.renameMany.invalid": "Invalid name",
+  "files.renameMany.mode": "What to do with the names",
+  "files.renameMany.number": "Number",
+  "files.renameMany.prefix": "Add before",
+  "files.renameMany.preview": "New names",
+  "files.renameMany.replace": "Replace",
+  "files.renameMany.same": "No change",
+  "files.renameMany.taken": "Another item has that name",
+  "files.renameMany.text": "Text",
+  "files.renameMany.title": {
+    "one": "Rename 1 item",
+    "other": "Rename {count} items"
+  },
+  "files.renameMany.with": "Replace with",
+  "files.repeated.all": {
+    "one": "Do the same with the other one",
+    "other": "Do the same with the other {count}"
+  },
+  "files.repeated.body": "The folder already has a file with that name. As a new version, the previous one stays in the history.",
+  "files.repeated.both": "Keep both",
+  "files.repeated.existing": "Already there: {info}",
+  "files.repeated.incoming": "You’re uploading: {info}",
+  "files.repeated.skip": "Don’t upload",
+  "files.repeated.title": "“{name}” already exists",
+  "files.repeated.version": "Upload as a new version",
   "files.retry": "Try again",
   "files.search": "Search in Drive",
   "files.search.clear": "Clear search",
+  "files.search.clearFilters": "Clear filters",
+  "files.search.date": "Date",
+  "files.search.date.any": "Any date",
+  "files.search.date.month": "Last 30 days",
+  "files.search.date.week": "Last 7 days",
+  "files.search.date.year": "This year",
   "files.search.emptyBody": "The search looks at the name across your whole drive, not just this folder.",
   "files.search.emptyTitle": "No file matches “{query}”",
   "files.search.errorTitle": "The search could not be completed",
+  "files.search.filteredEmpty": "Nothing matches these filters",
+  "files.search.here": "Only in this folder",
+  "files.search.size.any": "Any size",
+  "files.search.size.large": "Over 100 MB",
+  "files.search.size.medium": "1 to 100 MB",
+  "files.search.size.small": "Under 1 MB",
   "files.searchAria": "Search files in Sytue Drive by name",
   "files.select": "Select {name}",
   "files.selectAll": "Select all",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Download",
   "files.selection.move": "Move",
+  "files.selection.newFolder": "New folder with selection",
+  "files.selection.newFolderDone": {
+    "one": "1 item was moved to “{name}”.",
+    "other": "{count} items were moved to “{name}”."
+  },
   "files.selection.region": "Actions for the selection",
   "files.selection.trash": "Trash",
   "files.sort.asc": "Ascending",
   "files.sort.by": "Sort by {column}",
   "files.sort.desc": "Descending",
   "files.sort.label": "Sort",
+  "files.space.byType": "By type",
+  "files.space.empty": "No files yet",
+  "files.space.failed": "Couldn’t check your files.",
+  "files.space.largest": "Largest files",
+  "files.space.loading": "Checking your files…",
+  "files.space.total": "{size} in total",
   "files.star.add": "Add “{name}” to favourites",
   "files.star.remove": "Remove “{name}” from favourites",
   "files.thumbnailAlt": "Thumbnail of {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Images",
   "files.type.label": "Filter by type",
   "files.type.media": "Video and audio",
+  "files.type.other": "Other",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "The change was undone.",
+    "other": "{count} changes were undone."
+  },
+  "files.undo.partial": {
+    "one": "1 item stays as it is: it changed later or its place is taken.",
+    "other": "{count} items stay as they are: they changed later or their place is taken."
+  },
+  "files.unpin": "Unpin from the menu",
   "files.upload": "Upload",
+  "files.upload.canceled": {
+    "one": "Upload cancelled. 1 file was uploaded.",
+    "other": "Upload cancelled. {count} files were uploaded."
+  },
   "files.upload.done": {
     "one": "1 file uploaded.",
     "other": "{count} files uploaded."
@@ -269,6 +388,7 @@
   "nav.favorites": "Starred",
   "nav.locations": "Locations",
   "nav.myDrive": "My drive",
+  "nav.pinned": "Pinned",
   "nav.recent": "Recent",
   "nav.sharedWithMe": "Shared with me",
   "nav.teamDrives": "Team drives",
@@ -356,15 +476,25 @@
   "pdf.working": "Organising…",
   "preview.close": "Close",
   "preview.failed": "The preview could not be loaded.",
+  "preview.fit": "Fit to window",
+  "preview.formatted": "Formatted",
   "preview.loading": "Loading preview…",
   "preview.next": "Next",
   "preview.pdf.encrypted": "This PDF needs a password to open.",
   "preview.pdf.more": "Showing the first pages.",
   "preview.pdf.open": "Open in Sytue PDF",
   "preview.pdf.page": "Page {n} of {name}",
+  "preview.plain": "Text",
   "preview.position": "{current} of {total}",
   "preview.prev": "Previous",
+  "preview.rotate": "Rotate",
+  "preview.slideshow": "Slideshow",
+  "preview.slideshowStop": "Stop slideshow",
+  "preview.tableCut": "Only the start of the table is shown.",
+  "preview.tooLarge": "This is too large to view here. Download it to open it.",
   "preview.unsupported": "There’s no preview for this type of file.",
+  "preview.zoomIn": "Zoom in",
+  "preview.zoomOut": "Zoom out",
   "purge.days": {
     "one": "Permanently deleted in 1 day ({date})",
     "other": "Permanently deleted in {count} days ({date})"
@@ -649,6 +779,21 @@
     "other": "{count} files uploaded."
   },
   "team.upload.partial": "{uploaded} of {count} uploaded.",
+  "text.conflict": "This file changed while you were editing it. Nothing was overwritten: save yours as a copy or close it to see the new one.",
+  "text.content": "Content",
+  "text.defaultName": "Untitled.txt",
+  "text.discard": "Discard",
+  "text.discardBody": "What you wrote isn’t saved and will be lost.",
+  "text.discardTitle": "Discard changes?",
+  "text.edit": "Edit",
+  "text.failed": "Couldn’t save. What you wrote is still here.",
+  "text.keep": "Keep editing",
+  "text.name": "File name",
+  "text.new": "New text file",
+  "text.openFailed": "Couldn’t open this file for editing.",
+  "text.save": "Save",
+  "text.saveCopy": "Save as a copy",
+  "text.saved": "“{name}” was saved.",
   "trash.emptiedAll": "The trash was emptied.",
   "trash.emptyAll": "Empty trash",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "There is already an item called “{name}” in its folder.",
   "trash.restoreFailed": "It could not be restored.",
   "trash.restored": "“{name}” was restored.",
+  "trash.search": "Search the trash",
   "trash.subtitle": "What you delete stays here so that you can get it back.",
   "trash.title": "Trash",
   "versions.cancel": "Cancel",
   "versions.close": "Close",
+  "versions.compare": "Compare",
+  "versions.compareAria": "Compare version {version} with the current one",
+  "versions.compareBack": "Back to versions",
+  "versions.compareFailed": "Couldn’t compare the versions.",
+  "versions.compareSame": "The text is the same in both.",
+  "versions.compareTitle": "From version {version} to the current one",
   "versions.confirm": "“{name}” will get the content of version {version}.",
   "versions.confirmCta": "Restore this version",
   "versions.confirmDated": "“{name}” will get the content of version {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "There is only one version",
   "versions.helpBody": "Every time someone uploads new content over this file, the previous copy stays here. They are all kept and none of them expire: they only disappear if you delete the file permanently from the trash.",
   "versions.helpTitle": "What this history keeps",
+  "versions.lineAdded": "Added",
+  "versions.lineRemoved": "Removed",
   "versions.loadError": "The history could not be loaded.",
   "versions.loadMore": "Load more",
   "versions.loadMoreError": "No more versions could be loaded.",
@@ -702,5 +856,18 @@
   "versions.restored": "“{name}” has the content of version {version} again.",
   "versions.retry": "Try again",
   "versions.title": "Version history — {name}",
-  "versions.version": "Version {version}"
+  "versions.version": "Version {version}",
+  "zip.count": {
+    "one": "1 file inside",
+    "other": "{count} files inside"
+  },
+  "zip.empty": "This ZIP is empty",
+  "zip.encrypted": "Password-protected",
+  "zip.extractAll": "Extract all",
+  "zip.failed": "This ZIP can’t be read.",
+  "zip.skipped": {
+    "one": "1 file couldn’t be extracted.",
+    "other": "{count} files couldn’t be extracted."
+  },
+  "zip.tooLarge": "What’s inside is too large to extract here."
 }

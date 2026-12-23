@@ -2098,6 +2098,37 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /projects/{id}/db/explain:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectRefPath" }
+    post:
+      tags: [db]
+      operationId: explainDbQuery
+      summary: Plan de ejecución de una consulta, sin ejecutarla (admin/owner)
+      description: >
+        Devuelve el `EXPLAIN` de UNA sentencia (SELECT, WITH, INSERT, UPDATE, DELETE,
+        MERGE, VALUES o TABLE) sin ejecutarla: nunca lleva ANALYZE y corre en una
+        transacción de solo lectura que se deshace. Varias sentencias, u otra que no
+        tenga plan, dan 400. Los errores de SQL vuelven con 200 y el campo `error`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sql]
+              properties:
+                sql: { type: string, maxLength: 65536, example: "select id, email from clientes limit 20" }
+      responses:
+        "200":
+          description: OK (una fila por línea del plan; los errores de SQL, en el campo `error`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SqlResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /audit:
     get:
       tags: [usage]

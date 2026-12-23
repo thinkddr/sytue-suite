@@ -1,0 +1,208 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
+ *
+ * Las herramientas de Sytue Admin para actuar sobre varias personas, simular el acceso y
+ * sacar registros: traducción del inglés (`en.ts`), que es la fuente de verdad.
+ */
+import type { AppCatalog } from '@sytue/i18n';
+import type { en } from './en.js';
+
+export const de: AppCatalog<typeof en> = {
+  'herr.elige': 'Auswählen …',
+  'herr.recuento': '{count} von {total}',
+  'herr.hechos': 'Erledigt: {count} von {total}.',
+  'herr.yMas': '{count} weitere',
+  'herr.desconocidos': 'Nicht in der Organisation: {count}',
+  'herr.sinComprobar':
+    'Es wurde gesendet, aber wir konnten das Ergebnis nicht prüfen. Laden Sie die Seite neu, bevor Sie es wiederholen.',
+  'herr.avisoCsv': 'Die CSV-Datei enthält Namen und E-Mail-Adressen von Personen.',
+  'herr.fallo.titulo': 'Nicht angewendet: {count}',
+  'herr.fallo.sesion': 'Ihre Sitzung ist abgelaufen.',
+  'herr.fallo.entrar': 'Erneut anmelden',
+  'herr.fallo.permiso': 'Dafür fehlt Ihnen die Berechtigung.',
+  'herr.fallo.noEsta': 'Das gibt es nicht mehr.',
+  'herr.fallo.otro': 'Das hat nicht funktioniert. Versuchen Sie es in ein paar Sekunden erneut.',
+  'herr.suspendidaAqui':
+    'Das Unternehmensverzeichnis hat den Zugriff nur in dieser Organisation entzogen. Außerhalb funktioniert das Konto weiterhin.',
+  'herr.baja.accion': 'Konto schließen',
+  'herr.baja.pregunta': 'Konto {email} schließen?',
+  'herr.baja.explica':
+    'Damit wird das gesamte Sytue-Konto geschlossen und die Person wird überall abgemeldet. Bis zum Ende der Aufbewahrungsfrist können Sie es auf dieser Seite wiederherstellen.',
+  'herr.baja.motivo': 'Grund',
+  'herr.baja.motivoAyuda':
+    'Er wird mit der Schließung gespeichert, für alle, die sie später prüfen.',
+  'herr.baja.ultima': 'Das ist das einzige Besitzerkonto. Benennen Sie zuerst ein weiteres.',
+  'herr.baja.otraOrg':
+    'Dieses Konto wird auch außerhalb dieser Organisation verwendet und kann deshalb nicht von hier aus geschlossen werden. Sie können es aus der Organisation entfernen.',
+  'herr.baja.yaCerrada':
+    'Schließen nicht möglich: Das Konto ist bereits geschlossen oder das einzige Besitzerkonto.',
+  'herr.baja.hecha': '{email} wurde geschlossen',
+  'herr.baja.hasta': 'Wiederherstellung möglich bis {when}.',
+  'herr.lotes.parar': 'Anhalten',
+  'herr.lotes.titulo': 'Diese Massenaktion anhalten?',
+  'herr.lotes.cuerpo':
+    '{action}: {done} von {total} erledigt. Was erledigt ist, bleibt so; der Rest bleibt unverändert.',
+  'herr.lotes.pedido': 'Anhalten angefordert. Die Aktion stoppt vor der nächsten Person.',
+  'herr.lotes.yaAcabo': 'Sie war bereits abgeschlossen.',
+  'herr.lotes.parando': 'Wird angehalten …',
+  'herr.lotes.hastaAqui': 'Keine Fehler bei den {done} erledigten, von {total}.',
+  'herr.reenviar.accion': 'Erneut senden',
+  'herr.reenviar.titulo': 'Einladung erneut senden?',
+  'herr.reenviar.cuerpo':
+    'Wir senden einen neuen Link an {email}, mit derselben Rolle ({role}). Der bisherige Link wird ungültig.',
+  'herr.reenviar.hecha': 'Wir haben einen neuen Link an {email} gesendet.',
+  'herr.reenviar.fallo': 'Die Einladung konnte nicht erneut gesendet werden',
+  'herr.saml.puedeCortar':
+    'Wenn diese Angaben nicht mit denen in {name} übereinstimmen, kann sich dort niemand mehr anmelden.',
+  'herr.actividad.titulo': 'Letzte Aktivität',
+  'herr.actividad.ultimos':
+    'Aus den letzten {count} Anmelde- und Verwaltungsereignissen. Was die Person in den einzelnen Apps tut, steht unter:',
+  'herr.actividad.vacia': 'Nichts aufgezeichnet.',
+  'herr.actividad.fallido': 'Fehlgeschlagen',
+  'herr.direcciones.titulo': 'Adressen und Aliasse',
+  'herr.direcciones.ayuda': 'Alle E-Mail-Adressen der Organisation und wer die Post erhält.',
+  'herr.direcciones.buscar': 'Nach Adresse oder Person suchen',
+  'herr.direcciones.alias': 'Alias',
+  'herr.direcciones.vacia': 'Keine Adresse passt.',
+  'herr.direcciones.masQueVer':
+    'Es werden die ersten {count} angezeigt. Suchen Sie, um die übrigen zu finden.',
+  'herr.direcciones.aviso':
+    'Die CSV-Datei enthält jede Adresse mit Name und E-Mail der Person, die die Post erhält.',
+  'herr.grupo.abrir': 'Zu einer Gruppe hinzufügen',
+  'herr.grupo.cual': 'Gruppe (ausgewählte Personen: {count})',
+  'herr.grupo.sinDinamicos':
+    'Dynamische Gruppen fehlen hier: Ihre Regel entscheidet, wer dazugehört.',
+  'herr.grupo.ninguno': 'Es gibt keine Gruppen, denen man Personen von Hand hinzufügen kann.',
+  'herr.grupo.dentro': 'Jetzt in „{group}“: {count} von {total}.',
+  'herr.uso.titulo': 'Zugriffsregeln, die sie verwenden',
+  'herr.uso.ninguna': 'Keine Zugriffsregel nennt diese Gruppe.',
+  'herr.uso.sinPermiso': 'Ihnen fehlt die Berechtigung, die Zugriffsregeln zu sehen.',
+  'herr.uso.incluye': 'Gilt für sie',
+  'herr.uso.exime': 'Nimmt sie aus',
+  'herr.uso.sinNadie': 'Wenn Sie die Gruppe löschen, gilt diese Regel für niemanden mehr.',
+  'herr.uso.menosGente':
+    'Wenn Sie die Gruppe löschen, gilt die Regel nicht mehr für ihre Mitglieder.',
+  'herr.uso.sinEximir': 'Wenn Sie die Gruppe löschen, verlieren ihre Mitglieder die Ausnahme.',
+  'herr.bloque.abrir': 'Liste mit E-Mail-Adressen einfügen',
+  'herr.bloque.lista': 'Hinzuzufügende E-Mail-Adressen',
+  'herr.bloque.ayuda': 'Eine pro Zeile oder durch Kommas getrennt. Höchstens {max} auf einmal.',
+  'herr.bloque.demasiadas': 'Es sind mehr als {max}. Teilen Sie die Liste auf.',
+  'herr.bloque.leidas': 'Gefundene E-Mail-Adressen: {count}.',
+  'herr.bloque.ignoradas': 'Übergangen, weil keine E-Mail-Adresse: {count}.',
+  'herr.bloque.entran': 'Personen, die hinzukommen: {count}',
+  'herr.bloque.yaEstan': 'Bereits in der Gruppe: {count}',
+  'herr.elevaciones.titulo': 'Verlauf',
+  'herr.elevaciones.vacio': 'Bisher hat niemand erhöhten Zugriff angefordert.',
+  'herr.elevaciones.tope': 'Es werden nur die letzten {count} angezeigt.',
+  'herr.elevaciones.decidio': 'Entschieden von {email}',
+  'herr.elevaciones.verTodas': 'Alle anzeigen ({count})',
+  'herr.simular.titulo': 'Anmeldung testen',
+  'herr.simular.ayuda':
+    'Geben Sie an, wer sich von wo und wann anmeldet, und sehen Sie, welche Regel entscheidet. Es wird nichts geändert.',
+  'herr.simular.abrir': 'Starten',
+  'herr.simular.persona': 'Person',
+  'herr.simular.ip': 'IP-Adresse',
+  'herr.simular.ipHaceFalta': 'Erforderlich: Mindestens eine Regel prüft das Netzwerk.',
+  'herr.simular.ipMala': 'Das ist keine IP-Adresse.',
+  'herr.simular.app': 'Anwendung',
+  'herr.simular.appAyuda': 'Ihre Client-ID. Leer: Regeln für bestimmte Apps zählen nicht.',
+  'herr.simular.cuando': 'Datum und Uhrzeit',
+  'herr.simular.utc': 'In UTC, der Zeit, die die Regeln verwenden.',
+  'herr.simular.confianza': 'Von einem vertrauenswürdigen Gerät',
+  'herr.simular.conApagadas': 'Ausgeschaltete Regeln so zählen, als wären sie eingeschaltet',
+  'herr.simular.entra': 'Zugang gewährt',
+  'herr.simular.bloqueada': 'Zugang verweigert',
+  'herr.simular.pideSegundo': 'Der zweite Faktor würde verlangt',
+  'herr.simular.sinSegundo':
+    'Zugang verweigert: Ein zweiter Faktor ist erforderlich, aber nicht eingerichtet',
+  'herr.simular.decide': 'Es entscheidet die Regel „{name}“.',
+  'herr.simular.ninguna': 'Keine Regel schränkt es ein.',
+  'herr.simular.sinGrupos':
+    'Einige Gruppen dieser Person ließen sich nicht zuordnen: Hier können Regeln nach Gruppe fehlen.',
+  'herr.simular.seCumple': 'Trifft zu',
+  'herr.simular.no.desactivada': 'Sie ist ausgeschaltet',
+  'herr.simular.no.exenta': 'Die Person ist ausgenommen',
+  'herr.simular.no.persona': 'Sie gilt nicht für diese Person',
+  'herr.simular.no.red': 'Das Netzwerk passt nicht',
+  'herr.simular.no.app': 'Sie gilt für andere Apps',
+  'herr.simular.no.dispositivo': 'Das Gerät ist vertrauenswürdig',
+  'herr.simular.no.horario': 'Außerhalb ihrer Zeiten',
+  'herr.simular.limite':
+    'Geprüft werden nur die Regeln, nicht das Passwort oder ob das Konto gesperrt ist.',
+  'herr.plantilla.titulo': 'Mit einer Vorlage beginnen',
+  'herr.plantilla.ayuda':
+    'Sie prüfen sie vor dem Speichern, und sie wird ausgeschaltet gespeichert: Sie entscheiden, wann sie eingeschaltet wird.',
+  'herr.plantilla.usar': 'Verwenden',
+  'herr.plantilla.oficina': 'Zweiter Faktor außerhalb des Büros',
+  'herr.plantilla.oficinaQue':
+    'Verlangt den zweiten Faktor bei Anmeldungen aus einem fremden Netzwerk. Das Netzwerk des Büros tragen Sie ein.',
+  'herr.plantilla.dispositivo': 'Zweiter Faktor auf neuen Geräten',
+  'herr.plantilla.dispositivoQue':
+    'Verlangt den zweiten Faktor, wenn das Gerät nicht als vertrauenswürdig markiert ist.',
+  'herr.plantilla.noche': 'Kein Zugang in der Nacht',
+  'herr.plantilla.nocheQue':
+    'Sperrt Anmeldungen von 22:00 bis 06:00 UTC. Die Zeiten können Sie ändern.',
+  'herr.plantilla.finde': 'Kein Zugang am Wochenende',
+  'herr.plantilla.findeQue': 'Sperrt Anmeldungen samstags und sonntags, in UTC.',
+  'herr.contrasena.generar': 'Sicheres Passwort erzeugen',
+  'herr.contrasena.generada': 'Erzeugtes Passwort',
+  'herr.contrasena.copiala':
+    'Kopieren Sie es jetzt: Nach dem Speichern wird es nicht mehr angezeigt.',
+  'herr.dispositivos.cualquierUso': 'Beliebige letzte Nutzung',
+  'herr.dispositivos.sinUso': 'Seit {days} Tagen ungenutzt',
+  'herr.dispositivos.todos': 'Alle auswählen ({count})',
+  'herr.dispositivos.marcar': '{name} auswählen, {user}',
+  'herr.dispositivos.revocar': 'Widerrufen ({count})',
+  'herr.dispositivos.titulo': 'Ausgewählte Geräte widerrufen ({count})?',
+  'herr.dispositivos.cuerpo':
+    'Sie werden nicht mehr erkannt und gelten nicht mehr als vertrauenswürdig; bei der nächsten Anmeldung werden sie wieder als unbekannt registriert. Betroffen: {people}.',
+  'herr.estado.titulo': 'Sicherheitsstatus',
+  'herr.estado.ayuda': 'Wie jede Einstellung gerade steht und wo sie geändert wird.',
+  'herr.estado.bien': 'In Ordnung',
+  'herr.estado.revisar': 'Bitte prüfen',
+  'herr.estado.opcional': 'Nicht eingerichtet',
+  'herr.estado.sinDatos': 'Keine Daten',
+  'herr.estado.cuantas': 'Personen: {count}',
+  'herr.estado.minimo': 'Mindestlänge: {count}',
+  'herr.estado.activos': 'Aktiv: {count}',
+  'herr.estado.envioFalla': 'Die letzte Übermittlung ist fehlgeschlagen',
+  'herr.permisos.titulo': 'Wer welche Berechtigung hat',
+  'herr.permisos.ayuda':
+    'Welche Rollen sie erteilen und wer sie dadurch erhält. Besitzer- und Administrationskonten haben alle; vorübergehende Erhöhungen stehen unter Privilegierter Zugriff.',
+  'herr.permisos.ningunRol': 'Keine Rolle erteilt sie',
+  'herr.permisos.nadie': 'Niemand hat eine Rolle, die sie erteilt.',
+  'herr.evento.titulo': 'Ereignisdetails',
+  'herr.evento.copiar': 'Als JSON kopieren',
+  'herr.evento.noCopiado': 'Kopieren nicht möglich.',
+  'herr.evento.masDePersona': 'Mehr von dieser Person',
+  'herr.evento.masDeAccion': 'Mehr zu dieser Aktion',
+  'herr.importar.titulo': 'Aus CSV importieren',
+  'herr.importar.ayuda':
+    'Füllt Abteilung, Position und Standort aus. Erst nach Ihrer Bestätigung ändert sich etwas, und eine leere Zelle lässt den vorhandenen Wert stehen. Die erste Zeile muss diese Namen enthalten:',
+  'herr.importar.elegir': 'CSV-Datei auswählen',
+  'herr.importar.ilegible': 'Diese Datei lässt sich nicht als CSV lesen.',
+  'herr.importar.sinCorreo': 'Die Spalte „email“ fehlt.',
+  'herr.importar.sinColumnas': 'Es gibt keine Spalte für Abteilung, Position oder Standort.',
+  'herr.importar.vacio': 'Keine Zeile enthält eine E-Mail-Adresse.',
+  'herr.importar.demasiadas': 'Es sind mehr als {max} Personen. Teilen Sie die Datei auf.',
+  'herr.importar.cambian': 'Personen mit Änderungen: {count}',
+  'herr.importar.deA': '{field}: {before} → {after}',
+  'herr.importar.iguales': 'Bereits aktuell: {count}',
+  'herr.importar.filasSin': 'Zeilen ohne E-Mail, übergangen: {count}',
+  'herr.importar.repetidas': 'Doppelte Zeilen (die letzte zählt): {count}',
+  'herr.importar.largos': 'Übergangen, weil ein Wert zu lang ist',
+  'herr.importar.aplicar': 'Anwenden ({count})',
+  'herr.importar.distinto': 'Es wurde abweichend gespeichert: Prüfen Sie den Eintrag der Person.',
+  'herr.erp.copiar': 'Berechtigungen kopieren von',
+  'herr.erp.copiarAyuda':
+    'Sie werden zur Prüfung in die Tabelle übernommen. Erst beim Speichern ändert sich etwas.',
+  'herr.erp.copiados': 'Geänderte Module: {count}. Prüfen Sie sie und speichern Sie.',
+  'herr.erp.iguales': 'Die Berechtigungen sind bereits gleich.',
+  'herr.erp.sinGuardar': 'Änderungen verwerfen?',
+  'herr.erp.sinGuardarCuerpo': 'Die Änderungen für {name} wurden nicht gespeichert.',
+  'herr.registro.aviso':
+    'Die CSV-Datei enthält das gesamte Register: um wen es geht, die Daten, die Gründe und die Notizen.',
+  'herr.registro.cortado': 'Die Datei enthält nur die letzten {count}',
+  'herr.registro.incompleto': 'Die Datei ist unvollständig: keine Antwort von {services}',
+};

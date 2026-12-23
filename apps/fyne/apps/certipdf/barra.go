@@ -4,6 +4,7 @@
 package certipdf
 
 import (
+	"fmt"
 	"image/color"
 	"math"
 	"strconv"
@@ -44,19 +45,42 @@ const (
 	Mano Herramienta = iota
 	Resaltar
 	Subrayar
+	Ondular
 	Tachar
+	Reemplazar
+	Insertar
 	Nota
 	Lapiz
+	Goma
 	Rectangulo
 	Elipse
 	Linea
 	Flecha
+	Polilinea
+	Poligono
+	Nube
 	Medida
+	Perimetro
+	Area
 	TextoLibre
+	Llamada
 	Sello
+	AdjuntoEnPagina
+	Enlazar
+	PonerMultimedia
+	PonerVisto
+	PonerAspa
+	PonerPunto
+	PonerAro
+	PonerRaya
 	CampoNuevo
 	Recorte
+	EditarImagenes
+	EditarObjetos
+	EditarTexto
 	Censura
+	// MarcarArticulo no va en la cinta: se coge desde la lista de artículos.
+	MarcarArticulo
 )
 
 // herramienta es la fila de la tabla `HERRAMIENTAS` de la web: su clave y su glifo.
@@ -71,19 +95,57 @@ var herramientas = []herramienta{
 	{Mano, "pdf.tool.hand", iconos.Mano},
 	{Resaltar, "pdf.tool.highlight", iconos.Rotulador},
 	{Subrayar, "pdf.tool.underline", iconos.Subrayado},
+	{Ondular, "pdf.tool.squiggle", iconos.Ondulado},
 	{Tachar, "pdf.tool.strike", iconos.Tachado},
+	{Reemplazar, "pdf.tool.replaceText", iconos.ReemplazarTexto},
+	{Insertar, "pdf.tool.insertText", iconos.InsertarTexto},
 	{Nota, "pdf.tool.note", iconos.Comentario},
 	{Lapiz, "pdf.tool.pen", iconos.Lapiz},
+	{Goma, "drawing.tool.eraser", iconos.Ninguno}, // su glifo, en glifoPropio
 	{Rectangulo, "pdf.tool.rect", iconos.Cuadrado},
 	{Elipse, "pdf.tool.ellipse", iconos.Circulo},
 	{Linea, "pdf.tool.line", iconos.Linea},
 	{Flecha, "pdf.tool.arrow", iconos.FlechaArribaDerecha},
+	{Polilinea, "pdf.tool.polyline", iconos.Polilinea},
+	{Poligono, "pdf.tool.polygon", iconos.Poligono},
+	{Nube, "pdf.tool.cloud", iconos.Nube},
 	{Medida, "pdf.tool.measure", iconos.Regla},
+	{Perimetro, "pdf.tool.perimeter", iconos.Perimetro},
+	{Area, "pdf.tool.area", iconos.Area},
 	{TextoLibre, "pdf.tool.text", iconos.Texto},
+	{Llamada, "pdf.tool.callout", iconos.Llamada},
 	{Sello, "pdf.tool.stamp", iconos.Sello},
+	// Un fichero en la página: el clip de Foxit y Acrobat. Es un comentario más.
+	{AdjuntoEnPagina, "pdf.tool.attach", iconos.Clip},
+	{Enlazar, "pdf.tool.link", iconos.Enlace},
+	{PonerMultimedia, "pdf.tool.media", iconos.Video},
+	{PonerVisto, "pdf.mark.check", iconos.Tic},
+	{PonerAspa, "pdf.mark.cross", iconos.Cerrar},
+	{PonerPunto, "pdf.mark.dot", iconos.Ninguno},
+	{PonerAro, "pdf.mark.circle", iconos.Ninguno},
+	{PonerRaya, "pdf.mark.line", iconos.Menos},
 	{CampoNuevo, "pdf.tool.field", iconos.CampoDeFormulario},
 	{Recorte, "pdf.tool.snapshot", iconos.Recorte},
+	// Los textos, las imágenes y las formas del propio documento, no un comentario encima.
+	{EditarTexto, "pdf.tool.block", iconos.Texto},
+	{EditarImagenes, "pdf.tool.image", iconos.Imagen},
+	{EditarObjetos, "pdf.tool.objects", iconos.Formas},
 	{Censura, "pdf.tool.redact", iconos.Censura},
+}
+
+// glifoPropio es el de las que no lo tienen en el catálogo común; nil, el de las demás.
+func glifoPropio(h Herramienta) *iconos.Dibujo {
+	tinta := tema.Color("text", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	switch h {
+	case Goma:
+		return iconos.TrazoEdConTinta(iconos.EdEraser, iconos.TallaSM, tinta)
+	case PonerPunto:
+		return iconos.TrazoDeRutaRelleno("M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z", iconos.TallaSM, tinta)
+	case PonerAro:
+		return iconos.TrazoDeRuta("M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z", iconos.TallaSM, tinta)
+	default:
+		return nil
+	}
 }
 
 // PestanaCinta es una de las seis de la cinta.
@@ -117,13 +179,17 @@ var rotuloPestana = map[PestanaCinta]string{
 // Censurar vive en Firmar, con la contraseña, y no junto al resaltador: es lo ÚNICO de la
 // cinta que DESTRUYE contenido.
 var enPestana = map[PestanaCinta][]Herramienta{
-	PestInicio:     {Mano, Resaltar, Subrayar, Tachar, Nota},
-	PestAnotar:     {Lapiz, Rectangulo, Elipse, Linea, Flecha, Medida, TextoLibre, Sello},
+	PestInicio:     {Mano, Resaltar, Subrayar, Ondular, Tachar, Reemplazar, Insertar, Nota},
+	PestAnotar:     {Lapiz, Goma, Rectangulo, Elipse, Linea, Flecha, Polilinea, Poligono, Nube, TextoLibre, Llamada, Sello, AdjuntoEnPagina, Enlazar, PonerMultimedia},
 	PestFormulario: {CampoNuevo, Recorte},
-	PestOrganizar:  nil,
-	PestFirmar:     {Censura},
-	PestVer:        nil,
+	// Lo que cambia el contenido de las páginas, con las marcas de agua y los encabezados.
+	PestOrganizar: {EditarTexto, EditarImagenes, EditarObjetos},
+	PestFirmar:    {Censura},
+	PestVer:       nil,
 }
+
+// medir es `MEDIR`: las de medir, en su grupo de «Anotar» con la escala del plano.
+var medir = []Herramienta{Medida, Perimetro, Area}
 
 // ColorAnotacion es uno de los seis de la paleta de anotación (`COLORES`).
 type ColorAnotacion struct {
@@ -162,10 +228,12 @@ type Barra struct {
 	activa PestanaCinta
 	// Herramienta es la seleccionada.
 	Herramienta Herramienta
-	// Color es el índice en [ColoresAnotacion].
-	Color int
+	// Color es el índice en [ColoresAnotacion], y ColorDeMarca, el de las de rellenar.
+	Color, ColorDeMarca int
 	// Grosor es el del trazo, de [GrosorMin] a [GrosorMax].
 	Grosor int
+	// Escala es la del plano que se mide, 1:Escala, como se escribe.
+	Escala string
 	// PuedeAnotar sale de los permisos del documento.
 	PuedeAnotar bool
 	// PuedeImprimir también: con él a false «Imprimir» sale apagado y con el motivo.
@@ -176,10 +244,17 @@ type Barra struct {
 
 	// Lo de «Ver»: página, zoom y lectura.
 	Pagina, Total int
+	// Rotulos es cómo se llama cada página; nil si es por su número.
+	Rotulos []string
+	// AlNoEncontrar recibe lo que se ha escrito como página y no es ninguna.
+	AlNoEncontrar func(escrito string)
 	Zoom          float64
 	Ajuste        Ajuste
 	DosPaginas    bool
-	Leyendo       bool
+	// EnColumna: el zoom es el tamaño de la letra, y lo que es de la página dibujada no hace
+	// nada.
+	EnColumna bool
+	Leyendo   bool
 	// Trabajando es la rueda del final de la fila (`pdf.working`) y apaga los botones
 	// de los diálogos. Progreso es el texto que la acompaña desde `sm:` (ui.CorteSM).
 	Trabajando bool
@@ -218,6 +293,10 @@ type Barra struct {
 	// tiene —allí se crea y se abre desde la portada—. Nil: el grupo no sale.
 	AlNuevo, AlAbrir func()
 
+	// pant es la pantalla que la lleva, de la que leen los botones de `cintavista.go`; nil
+	// en una cinta suelta, que no los tiene.
+	pant *Pantalla
+
 	// porciento es el rótulo del zoom, que el ajuste cambia sin rehacer la cinta.
 	porciento *ui.Rotulo
 	// Ancho es el de la ventana: por debajo de `md` los grupos no pintan rótulo y la
@@ -244,6 +323,24 @@ const (
 	DialogoFirmar
 	DialogoPedirFirma
 	DialogoVersiones
+	// DialogoCartera es «Crear → Portfolio PDF» de Foxit.
+	DialogoCartera
+	// DialogoPaginas es el organizador (organizador.go); DialogoDividir y
+	// DialogoRecomponer, los de recomponer.go; DialogoRotulos, rotulos.go; y
+	// DialogoImagenes, imagenesdocumento.go; DialogoResumen, resumencomentarios.go; DialogoRecuento, recuento.go;
+	// DialogoTransiciones, transiciones.go.
+	DialogoPaginas
+	DialogoDividir
+	DialogoRecomponer
+	DialogoRotulos
+	DialogoImagenes
+	DialogoResumen
+	DialogoRecuento
+	DialogoTransiciones
+	// DialogoAcciones es el de las acciones por lotes (acciones.go).
+	DialogoAcciones
+	// DialogoCopiaDeImprenta es el paso de una acción; suelta, sale del panel «Imprenta».
+	DialogoCopiaDeImprenta
 )
 
 // Las medidas de `Barra.tsx`, con raíz de16px.
@@ -301,7 +398,7 @@ func repartoBanda(grupos []*editor.Grupo) (anchos []float32, alto float32) {
 
 // NuevaBarra monta la cinta con la pestaña de Inicio abierta, que es como nace.
 func NuevaBarra(t Traductor) *Barra {
-	b := &Barra{t: t, PuedeAnotar: true, PuedeImprimir: true, Zoom: 1}
+	b := &Barra{t: t, PuedeAnotar: true, PuedeImprimir: true, Zoom: 1, Escala: "1"}
 	b.reiniciar()
 	return b
 }
@@ -310,6 +407,23 @@ func NuevaBarra(t Traductor) *Barra {
 // el grosor de siempre.
 func (b *Barra) reiniciar() {
 	b.activa, b.Herramienta, b.Color, b.Grosor = PestInicio, Mano, 0, GrosorPorDefecto
+	b.ColorDeMarca = len(ColoresAnotacion) - 1 // tinta: se rellena como con bolígrafo
+}
+
+// color es lo elegido para lo que se dibuja con la herramienta puesta: la muestra y, si no
+// está vacío, el de fuera de la paleta.
+func (b *Barra) color() (muestra *int, otro *string) {
+	muestra, otro = &b.Color, new(string)
+	if b.pant != nil {
+		otro = &b.pant.trazo.color
+	}
+	if esMarca(b.Herramienta) {
+		muestra = &b.ColorDeMarca
+		if b.pant != nil {
+			otro = &b.pant.trazo.deMarca
+		}
+	}
+	return muestra, otro
 }
 
 // Elegir abre una pestaña.
@@ -385,7 +499,10 @@ func (b *Barra) fila() fyne.CanvasObject {
 		q := p
 		pestanas = append(pestanas, nuevaPestanaBarra(b.t(rotuloPestana[p]), p == b.activa, func() { b.Elegir(q) }))
 	}
-	tira := deslizable(container.New(ui.Fila{Hueco: tema.Espacio(0.5)}, pestanas...))
+	// Con su aviso, como la banda: a 390 la fila acababa justo en el hueco entre
+	// «Organizar» y «Firmar», y nada decía que seguían dos pestañas más.
+	desliza, s := deslizableCon(container.New(ui.Fila{Hueco: tema.Espacio(0.5)}, pestanas...))
+	tira := conMascara(desliza, s, "surface")
 	var rueda fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
 	var progreso fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
 	if b.Trabajando {
@@ -495,9 +612,17 @@ func (b *Barra) bandaDeGrupos() fyne.CanvasObject {
 	}
 	if hs := enPestana[b.activa]; len(hs) > 0 {
 		grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.tools"), b.botonesDeHerramienta(hs)...))
+		if b.activa == PestAnotar {
+			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.measure"), append(b.botonesDeHerramienta(medir),
+				b.pista(container.New(filaCentrada{hueco: tema.Espacio(1)},
+					ui.NuevoRotulo("1 :", tema.TextoXS, ui.Normal, "text-muted"), b.campoDeEscala()), b.t("pdf.measure.scale")))...))
+		}
+		if b.activa == PestFormulario {
+			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.marks"), b.botonesDeHerramienta(marcasDeRellenar)...))
+		}
 		if conTrazo(hs) {
 			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.stroke"),
-				b.paleta(), b.controlDeGrosor()))
+				append([]fyne.CanvasObject{b.paleta(), b.controlDeGrosor()}, b.trazoLibre()...)...))
 		}
 	}
 
@@ -563,15 +688,26 @@ func (b *Barra) gruposDeVer() []fyne.CanvasObject {
 		MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border", Centrado: true,
 	})
 	campo.Ancho = tema.Espacio(14)
-	campo.PonerTexto(strconv.Itoa(b.Pagina))
-	// `onChange` de un `<input type="number">`: salta al confirmar con Intro y al salir.
-	// Y el campo es CONTROLADO (`value={pagina}`): lo que no lleva a otra página —letras,
-	// un número fuera de rango que se queda en la misma— vuelve a enseñar la actual.
+	actual, de := strconv.Itoa(b.Pagina), "/ "+strconv.Itoa(b.Total)
+	if b.Rotulos != nil {
+		campo.Ancho = tema.Espacio(20)
+		actual, de = rotuloDe(b.Rotulos, b.Pagina), fmt.Sprintf("(%d / %d)", b.Pagina, b.Total)
+	}
+	campo.PonerTexto(actual)
+	// `onChange` de un `<input>`: salta al confirmar con Intro y al salir, si se ha tocado
+	// —dos páginas se pueden llamar igual—. Y el campo es CONTROLADO (`value={pagina}`): lo
+	// que no lleva a otra página vuelve a enseñar la actual.
 	ir := func() {
-		if n, err := strconv.Atoi(strings.TrimSpace(campo.Texto())); err == nil && n != b.Pagina {
+		escrito := strings.TrimSpace(campo.Texto())
+		campo.PonerTexto(actual)
+		if escrito == "" || escrito == actual {
+			return
+		}
+		if n, ok := paginaEscrita(escrito, b.Rotulos); !ok {
+			b.alNoEncontrarla(escrito)
+		} else if n != b.Pagina {
 			b.irA(n)
 		}
-		campo.PonerTexto(strconv.Itoa(b.Pagina))
 	}
 	campo.AlTeclear = func(e *fyne.KeyEvent) bool {
 		if e.Name == fyne.KeyReturn || e.Name == fyne.KeyEnter {
@@ -586,7 +722,7 @@ func (b *Barra) gruposDeVer() []fyne.CanvasObject {
 		}
 	}
 	pagina := container.New(filaCentrada{hueco: tema.Espacio(1)}, campo,
-		ui.NuevoRotulo("/ "+strconv.Itoa(b.Total), tema.TextoXS, ui.Normal, "text-muted"))
+		ui.NuevoRotulo(de, tema.TextoXS, ui.Normal, "text-muted"))
 
 	menos := botonSimple(iconos.Menos, b.t("pdf.zoom.out"), func() { b.zoom(-pasoZoom) })
 	mas := botonSimple(iconos.Mas, b.t("pdf.zoom.in"), func() { b.zoom(pasoZoom) })
@@ -606,6 +742,7 @@ func (b *Barra) gruposDeVer() []fyne.CanvasObject {
 		}
 	})
 	dos.FondoPulsado, dos.Pulsado = "selected", b.DosPaginas
+	ancho.Inerte, pag.Inerte, dos.Inerte = b.EnColumna, b.EnColumna, b.EnColumna
 	leer := "pdf.speak.start"
 	if b.Leyendo {
 		leer = "pdf.speak.stop"
@@ -618,17 +755,20 @@ func (b *Barra) gruposDeVer() []fyne.CanvasObject {
 	voz.FondoPulsado, voz.Pulsado = "selected", b.Leyendo
 
 	return []fyne.CanvasObject{
-		editor.NuevoGrupo(b.t("pdf.ribbon.group.page"), b.conPista(anterior), pagina, b.conPista(siguiente)),
-		editor.NuevoGrupo(b.t("pdf.ribbon.group.zoom"), b.conPista(menos),
-			container.New(centrado{}, caja, porciento), b.conPista(mas), b.conPista(ancho), b.conPista(pag)),
+		editor.NuevoGrupo(b.t("pdf.ribbon.group.page"),
+			append([]fyne.CanvasObject{b.conPista(anterior), pagina, b.conPista(siguiente)}, b.botonesDeRastro()...)...),
+		editor.NuevoGrupo(b.t("pdf.ribbon.group.zoom"), append([]fyne.CanvasObject{
+			b.conPista(menos), container.New(centrado{}, caja, porciento), b.conPista(mas), b.conPista(ancho), b.conPista(pag),
+		}, b.botonesDeLupa()...)...),
 		editor.NuevoGrupo(b.t("pdf.ribbon.group.reading"), b.lectura(dos, voz)...),
+		editor.NuevoGrupo(b.t("pdf.ribbon.group.rulers"), b.botonesDeReglas()...),
 	}
 }
 
 // lectura son los mandos de «Lectura»: dos páginas, leer en voz alta y, si hay quien lo
 // atienda, «Copiar el texto de la página».
 func (b *Barra) lectura(dos, voz *ui.BotonIcono) []fyne.CanvasObject {
-	out := []fyne.CanvasObject{b.conPista(dos), b.conPista(voz)}
+	out := append([]fyne.CanvasObject{b.conPista(dos), b.conPista(voz)}, b.botonesDeLectura()...)
 	if b.AlCopiarPagina != nil {
 		out = append(out, b.botonAccion("pdf.text.copyPage", b.AlCopiarPagina))
 	}
@@ -641,6 +781,12 @@ func (b *Barra) conPista(bot *ui.BotonIcono) fyne.CanvasObject { return b.pista(
 func (b *Barra) irA(n int) {
 	if b.AlIrA != nil {
 		b.AlIrA(n)
+	}
+}
+
+func (b *Barra) alNoEncontrarla(escrito string) {
+	if b.AlNoEncontrar != nil {
+		b.AlNoEncontrar(escrito)
 	}
 }
 
@@ -724,6 +870,8 @@ func (b *Barra) botonesDeHerramienta(hs []Herramienta) []fyne.CanvasObject {
 		pista := rotulo
 		if bloqueada {
 			pista = b.t("pdf.blocked.annotate")
+		} else if esMarca(h.id) {
+			pista += ". " + b.t("pdf.mark.help")
 		}
 		id := h.id
 		// `BotonHerramienta`: `h-8 w-8 rounded-md` con glifo de 16, y `bg-selected`
@@ -733,6 +881,7 @@ func (b *Barra) botonesDeHerramienta(hs []Herramienta) []fyne.CanvasObject {
 			b.Herramienta = id
 			b.cambio()
 		})
+		bot.Glifo = glifoPropio(h.id)
 		bot.FondoPulsado = "selected"
 		bot.Pulsado = b.Herramienta == h.id
 		bot.Inerte = bloqueada
@@ -746,14 +895,16 @@ func (b *Barra) botonesDeHerramienta(hs []Herramienta) []fyne.CanvasObject {
 // donde la web pone «Descargar» e «Imprimir». Fuera de la cinta solo se llegaba a ellos
 // con Ctrl+P o desde dentro de Firmar, que no es donde nadie los busca.
 func (b *Barra) botonesDeDocumento() []fyne.CanvasObject {
-	objs := []fyne.CanvasObject{
-		b.botonDialogo("pdf.menu.organize", DialogoOrganizar),
+	objs := append([]fyne.CanvasObject{b.botonDialogo("pdf.menu.organize", DialogoOrganizar)}, b.botonesDePaginas()...)
+	objs = append(objs,
+		// «Crear → Portfolio PDF» de Foxit: este documento y otros, tal cual.
+		b.botonDialogo("pdf.menu.portfolio", DialogoCartera),
 		b.botonDialogo("pdf.menu.tools", DialogoHerramientas),
 		b.botonDialogo("pdf.menu.stamp", DialogoCapas),
 		b.botonDialogo("pdf.menu.compare", DialogoComparar),
 		// Volver a como estaba antes de un cambio: Drive guarda cada escritura.
 		b.botonDialogo("pdf.menu.versions", DialogoVersiones),
-	}
+	)
 	if b.AlDescargar != nil {
 		objs = append(objs, b.botonAccion("pdf.menu.download", b.AlDescargar))
 	}
@@ -776,7 +927,7 @@ func (b *Barra) botonesDeDocumento() []fyne.CanvasObject {
 			objs = append(objs, b.pista(imprimir, b.t("pdf.blocked.print")))
 		}
 	}
-	return objs
+	return append(objs, b.botonesDeSacar()...)
 }
 
 // accionBarra es `BotonTexto` con el suelo táctil de `data-suelo-tactil` (44 px en dedo).
@@ -842,19 +993,20 @@ func (b *Barra) paleta() fyne.CanvasObject {
 // muestrasDeColor son los seis botones redondos de la paleta.
 func (b *Barra) muestrasDeColor() []fyne.CanvasObject {
 	objs := make([]fyne.CanvasObject, 0, len(ColoresAnotacion))
+	elegida, otro := b.color()
 	for i, c := range ColoresAnotacion {
 		tinta, ok := tokens.ParseColor(c.Hex)
 		if !ok {
 			continue
 		}
 		alElegir := func() {
-			b.Color = i
+			*elegida, *otro = i, ""
 			b.cambio()
 		}
 		m := ui.NuevaMuestraColor(tinta, b.t(c.Clave), alElegir)
 		// `h-[24px] w-[24px]`: el lado de CertiPDF es fijo, independiente del rem. En
 		// táctil la muestra se queda en 24 centrada dentro de una diana de 44×44.
-		m.Lado, m.Elegida = ladoMuestraBarra, b.Color == i
+		m.Lado, m.Elegida = ladoMuestraBarra, *elegida == i && *otro == ""
 		var obj fyne.CanvasObject = m
 		if ui.EsTactil() {
 			obj = nuevaDianaMuestra(m)
@@ -871,7 +1023,19 @@ func (b *Barra) muestrasDeColor() []fyne.CanvasObject {
 type dianaMuestra struct {
 	widget.BaseWidget
 	muestra *ui.MuestraColor
+	// sin es por qué no enseña uno.
+	sin sinMuestra
 }
+
+// sinMuestra es por qué una muestra no enseña un color: no lo lleva, y va tachada, o no es uno
+// solo, y va con un guion.
+type sinMuestra uint8
+
+const (
+	conColor sinMuestra = iota
+	sinColor
+	variosColores
+)
 
 func nuevaDianaMuestra(m *ui.MuestraColor) *dianaMuestra {
 	d := &dianaMuestra{muestra: m}
@@ -895,27 +1059,40 @@ func (d *dianaMuestra) MinSize() fyne.Size {
 }
 
 func (d *dianaMuestra) CreateRenderer() fyne.WidgetRenderer {
-	r := &dianaMuestraRenderer{d: d}
+	r := &dianaMuestraRenderer{d: d, raya: canvas.NewLine(color.Transparent)}
+	r.raya.StrokeWidth = 2
 	r.Refresh()
 	return r
 }
 
-type dianaMuestraRenderer struct{ d *dianaMuestra }
+type dianaMuestraRenderer struct {
+	d    *dianaMuestra
+	raya *canvas.Line
+}
 
 func (r *dianaMuestraRenderer) MinSize() fyne.Size { return MedidaDianaMuestra() }
 func (r *dianaMuestraRenderer) Destroy()           {}
 func (r *dianaMuestraRenderer) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.d.muestra}
+	return []fyne.CanvasObject{r.d.muestra, r.raya}
 }
 
 func (r *dianaMuestraRenderer) Layout(t fyne.Size) {
 	m := fyne.NewSize(ladoMuestraBarra, ladoMuestraBarra)
-	r.d.muestra.Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
+	en := fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2)
+	r.d.muestra.Move(en)
 	r.d.muestra.Resize(m)
+	const dentro = ladoMuestraBarra / 4
+	de, a := en.AddXY(dentro, m.Height-dentro), en.AddXY(m.Width-dentro, dentro)
+	if r.d.sin == variosColores {
+		de.Y, a.Y = en.Y+m.Height/2, en.Y+m.Height/2
+	}
+	r.raya.Position1, r.raya.Position2 = de, a
 }
 
 func (r *dianaMuestraRenderer) Refresh() {
 	r.d.muestra.Refresh()
+	r.raya.Hidden = r.d.sin == conColor
+	r.raya.StrokeColor = tema.Color("text-muted", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	r.Layout(r.d.Size())
 }
 
@@ -949,7 +1126,7 @@ func (b *Barra) controlDeGrosor() fyne.CanvasObject {
 // nada eran la mitad de la pestaña de firmar.
 func conTrazo(hs []Herramienta) bool {
 	for _, h := range hs {
-		if h != Mano && h != Recorte && h != Censura {
+		if h != Mano && h != PonerMultimedia && h != Recorte && h != EditarTexto && h != EditarImagenes && h != EditarObjetos && h != Censura {
 			return true
 		}
 	}

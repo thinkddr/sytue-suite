@@ -175,7 +175,8 @@ func (s *Store) ListTenantsToInvoice(ctx context.Context, from, to time.Time, li
 			  AND (b.plan <> 'free'
 			       OR EXISTS (
 			              SELECT 1 FROM usage_records u
-			              WHERE u.tenant = b.tenant AND u.period_from >= $1 AND u.period_from < $2))
+			              WHERE u.tenant = b.tenant AND u.period_from >= $1 AND u.period_from < $2
+			                AND `+sinVisitasSQL+`))
 			ORDER BY b.tenant
 			LIMIT $3`, from, to, limit)
 		if err != nil {

@@ -42,6 +42,7 @@ type Parrafo struct {
 	Sangria    float64 // margen izquierdo extra en puntos
 	Despues    float64 // espacio tras el párrafo
 	Cita       bool    // BlockQuote con barra lateral
+	Marca      string  // rótulo del elemento en una lista ordenada («c)»); "" = la cuenta, en cifras
 }
 
 type glifo struct {
@@ -136,6 +137,9 @@ func (d *Doc) ItemLista(nivel int, ordenada bool, p Parrafo) {
 	txt := "•"
 	if ordenada {
 		txt = strconv.Itoa(top.n) + "."
+		if p.Marca != "" {
+			txt = p.Marca
+		}
 	}
 	mk := &marcador{lbl: d.nuevo("Lbl", li, true), txt: txt, x: Margin + p.Sangria + float64(nivel)*sangriaLista}
 	top.lbody = d.nuevo("LBody", li, true)
@@ -206,7 +210,9 @@ func (d *Doc) escribir(padre *Elem, tipo string, p Parrafo, mk *marcador) {
 		}
 		base := d.y - tam*1.05
 		if i == 0 && mk != nil {
-			d.pintar(linea{piezas: d.piezas([]Fragmento{{Texto: mk.txt}}, tam, mk.lbl), ancho: 0}, mk.x, base, tam)
+			// Un rótulo ancho («xviii)») crece hacia la izquierda, como en el navegador.
+			lbl := d.romper(d.piezas([]Fragmento{{Texto: mk.txt}}, tam, mk.lbl), tam, PageW)[0]
+			d.pintar(lbl, min(mk.x, Margin+p.Sangria-lbl.ancho-2), base, tam)
 		}
 		if i < len(lineas)-1 {
 			l = d.conEspacioFinal(l, tam)

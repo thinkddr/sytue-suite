@@ -107,6 +107,7 @@ func run() error {
 	// kp y buckets también los usa la purga de tenants (abajo); nil en el modo stub.
 	var kp *controller.KubePlatform
 	var buckets controller.BucketProvisioner
+	var medidor controller.BucketMeter
 	if cfg.UseKubeRunner() {
 		var perr error
 		kp, perr = controller.NewKubePlatform(cfg)
@@ -118,7 +119,7 @@ func run() error {
 		if verr != nil {
 			return fmt.Errorf("provisioner Kapsule: %w", verr)
 		}
-		platform, provisioner, buckets = kp, prov, s3b
+		platform, provisioner, buckets, medidor = kp, prov, s3b, s3b
 		logger.Info("controller en modo Kapsule (client-go)")
 	} else {
 		platform = controller.NewStubPlatform()
@@ -170,6 +171,9 @@ func run() error {
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return ctrl.Run(gctx) })
+	if medidor != nil { // el modo stub no tiene buckets que medir
+		g.Go(func() error { return ctrl.RunStorageMeter(gctx, medidor) })
+	}
 	g.Go(func() error { return sub.Run(gctx) })
 	g.Go(func() error { return srv.Run(gctx) })
 	return g.Wait()

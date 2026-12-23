@@ -461,7 +461,7 @@ func (f *Folio) otraOrden(c editor.Comando, valor string) {
 	if f.enRegion() && !soloEnLinea[c] {
 		return // lo que mete bloques partiría la región
 	}
-	for _, hacer := range []func(editor.Comando, string) bool{f.ordenImagen, f.regiones, f.ordenDecoracion, f.ordenFigura, f.ordenBloque, f.ordenBibliografia, f.ordenCombinacion, f.referencias, f.indicesYLeyendas, f.insertar} {
+	for _, hacer := range []func(editor.Comando, string) bool{f.ordenImagen, f.regiones, f.ordenDecoracion, f.ordenFigura, f.ordenBloque, f.ordenDeDocumento, f.ordenBibliografia, f.ordenCombinacion, f.referencias, f.indicesYLeyendas, f.insertar} {
 		if hacer(c, valor) {
 			return
 		}
@@ -699,12 +699,11 @@ func (f *Folio) Formato() editor.Formato {
 	out.Puntos, out.Numeros = cur.Lista() == "ul", cur.Lista() == "ol"
 	out.EnTabla = f.bloques[f.cur.b].Celda != nil
 	out.Imagen = f.ImagenSeleccionada()
-	switch t := cur.Bloque(); t {
-	case "h1", "h2", "h3", "blockquote":
-		out.Titulo = t
-	default:
-		out.Titulo = "p"
+	out.Titulo = cur.EstiloDeParrafo()
+	if out.EnTabla {
+		out.Cabecera = f.bloques[f.cur.b].Celda.Tabla.ConCabecera()
 	}
+	_, _, _, out.Enlace = cur.Enlace(f.cur.p)
 	return out
 }
 
@@ -1012,6 +1011,13 @@ func (f *Folio) asegurarVisible() {
 	if !ok || vista.Height <= 0 {
 		return
 	}
+	if f.concentrado() && !f.haySeleccion() {
+		// La máquina de escribir: el renglón, a media altura. Por menos de una línea no se mueve.
+		if d := y + alto/2 - f.scroll.Offset.Y - vista.Height/2; d > alto || d < -alto {
+			f.llevarAVista(f.cur)
+		}
+		return
+	}
 	off := f.scroll.Offset
 	switch {
 	case y < off.Y:
@@ -1130,7 +1136,7 @@ func (p *pagina) TypedRune(r rune) {
 		p.f.activarCampo(p.f.campoFoco) // Espacio activa el campo enfocado, como Intro
 		return
 	}
-	p.f.escribir(string(r))
+	p.f.teclear(r)
 }
 
 // KeyDown y KeyUp siguen la Mayús, que Fyne no manda con cada tecla.
@@ -1416,6 +1422,11 @@ func (f *Folio) atajoDeComando(c editor.Comando, valor string) {
 		return
 	}
 	var em *ui.Emergente
+	if f.ctx.Tipo == editor.Documento {
+		em = ui.MostrarEmergenteEn(lienzo, cuerpoEnlace(f.ctx, f, func() { em.Cerrar() }), editor.RellenoEmergenteCinta, colocarEnlace)
+		f.enlaceAbierto = em
+		return
+	}
 	panel := editor.NuevoPanelEnlace(f.ctx, f.textoSeleccionado(), func(href, texto string) {
 		if em != nil {
 			em.Cerrar()

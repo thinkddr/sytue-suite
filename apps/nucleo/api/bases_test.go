@@ -36,6 +36,8 @@ func TestBasesHablaElCableDelServicio(t *testing.T) {
 "created_at":"2026-10-01T09:00:00Z","updated_at":"2026-10-02T09:00:00Z"}],"role":"editor","next_cursor":"c2","recalculating":true}`)
 		case "PUT /api/v1/records/r1/cells/f1":
 			_, _ = io.WriteString(w, `{"record":{"id":"r1","table_id":"t1","data":{"f1":"Eva"},"links":{},"rev":3,"created_at":"2026-10-01T09:00:00Z","updated_at":"2026-10-02T09:00:00Z"},"conflict":true,"replayed":false}`)
+		case "PUT /api/v1/records/r2/cells/f1":
+			_, _ = io.WriteString(w, `{"record":{"id":"r2","table_id":"t1","data":{"f1":"Bea"},"links":{},"rev":2,"created_at":"2026-10-01T09:00:00Z","updated_at":"2026-10-02T09:00:00Z"},"conflict":true,"rejected":true,"replayed":false}`)
 		case "PATCH /api/v1/views/v1":
 			_, _ = io.WriteString(w, `{"id":"v1","table_id":"t1","name":"Grandes","kind":"grid","config":{"sort":[{"field":"f1","dir":"desc"}]}}`)
 		case "GET /api/v1/groups":
@@ -82,6 +84,9 @@ func TestBasesHablaElCableDelServicio(t *testing.T) {
 	}
 	if _, err := b.WriteCell(ctx, "r1", "f1", BasesCell{}, "op-3"); err != nil {
 		t.Fatal(err)
+	}
+	if res, err := b.WriteCell(ctx, "r2", "f1", BasesCell{Value: "Eva", Expected: "Ana", IfUnchanged: true}, "op-4"); err != nil || !res.Rejected || res.Record.Data["f1"] != "Bea" {
+		t.Fatalf("WriteCell sin pisar = %+v, %v", res, err)
 	}
 	editada, err := b.UpdateView(ctx, "v1", "Grandes", BasesViewConfig{Sort: []BasesSort{{Field: "f1", Dir: "desc"}}})
 	if err != nil || editada.Name != "Grandes" || len(editada.Config.Sort) != 1 {
@@ -131,6 +136,7 @@ func TestBasesHablaElCableDelServicio(t *testing.T) {
 		`PUT /api/v1/records/r1/cells/f1?v=1 {"expected":"Ana","value":"Eva"} op=op-1`,
 		`PUT /api/v1/records/r1/cells/f1?v=1 {"expected":["r9"],"links":[]} op=op-2`,
 		`PUT /api/v1/records/r1/cells/f1?v=1 {"expected":null,"value":null} op=op-3`,
+		`PUT /api/v1/records/r2/cells/f1?on_conflict=reject&v=1 {"expected":"Ana","value":"Eva"} op=op-4`,
 		`PATCH /api/v1/views/v1 {"config":{"sort":[{"field":"f1","dir":"desc"}]},"name":"Grandes"}`,
 		"GET /api/v1/groups ",
 		"GET /api/v1/tables/t1/export?format=csv ",

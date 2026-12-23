@@ -15,6 +15,9 @@ export type AccionAtajo =
   | 'deshacer'
   | 'rehacer'
   | 'duplicar'
+  | 'copiar'
+  | 'cortar'
+  | 'pegar'
   | 'envolverMarco'
   | 'desenvolverMarco'
   | 'eliminar'
@@ -28,6 +31,9 @@ export interface ManejadorAtajos {
   onDeshacer?: () => void;
   onRehacer?: () => void;
   onDuplicar?: () => void;
+  onCopiar?: () => void;
+  onCortar?: () => void;
+  onPegar?: () => void;
   onEnvolverMarco?: () => void;
   onDesenvolverMarco?: () => void;
   onEliminar?: () => void;
@@ -37,6 +43,8 @@ export interface ManejadorAtajos {
   onZoomMenos?: () => void;
   onEscape?: () => void;
 }
+
+const hayTextoSeleccionado = (): boolean => (window.getSelection()?.toString() ?? '') !== '';
 
 /**
  * Resuelve la acción asociada a un KeyboardEvent si procede, o null si la tecla
@@ -54,6 +62,12 @@ export function clasificarAtajo(e: KeyboardEvent): AccionAtajo | null {
     if (k === 'z' && !e.shiftKey) return 'deshacer';
     if (k === 'y' || (k === 'z' && e.shiftKey)) return 'rehacer';
     if (k === 'd') return 'duplicar';
+    if (!e.shiftKey && !e.altKey) {
+      // Con texto seleccionado en la página, copiar es copiar ese texto.
+      if (k === 'c' && !hayTextoSeleccionado()) return 'copiar';
+      if (k === 'x') return 'cortar';
+      if (k === 'v') return 'pegar';
+    }
     if (k === 'g' && !e.shiftKey) return 'envolverMarco';
     if (k === 'g' && e.shiftKey) return 'desenvolverMarco';
     if (e.key === '0') return 'zoomAjustar';
@@ -100,6 +114,27 @@ export function procesarAtajo(e: KeyboardEvent, manejador: ManejadorAtajos): boo
       if (manejador.onDuplicar) {
         e.preventDefault();
         manejador.onDuplicar();
+        return true;
+      }
+      break;
+    case 'copiar':
+      if (manejador.onCopiar) {
+        e.preventDefault();
+        manejador.onCopiar();
+        return true;
+      }
+      break;
+    case 'cortar':
+      if (manejador.onCortar) {
+        e.preventDefault();
+        manejador.onCortar();
+        return true;
+      }
+      break;
+    case 'pegar':
+      if (manejador.onPegar) {
+        e.preventDefault();
+        manejador.onPegar();
         return true;
       }
       break;

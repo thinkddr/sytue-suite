@@ -1,5 +1,5 @@
 {
-  "_": "El panel «Opciones de búsqueda» de Mail (MAIL-07): componerConsulta()/desmontarConsulta() en apps/frontend/apps/mail/src/components/utils.ts y ComponerConsulta()/DesmontarConsulta() en apps/fyne/apps/mail/consulta.go. La consulta es la que entiende ParseSearchQuery (services/mail/internal/domain/searchquery.go), que también recorre estos casos. Las fechas del panel son AAAA-MM-DD e inclusivas: «Hasta» el 28 de febrero se escribe before:2026-03-01, porque before excluye su día. Los valores con espacios van entre comillas; las comillas de dentro se quitan, porque el servicio no tiene forma de escaparlas.",
+  "_": "El panel «Opciones de búsqueda» de Mail (MAIL-07): componerConsulta()/desmontarConsulta() en apps/frontend/apps/mail/src/components/utils.ts y ComponerConsulta()/DesmontarConsulta() en apps/fyne/apps/mail/consulta.go. La consulta es la que entiende ParseSearchQuery (apps/nucleo/mail/model/consulta.go), que también recorre estos casos. Las fechas del panel son AAAA-MM-DD e inclusivas: «Hasta» el 28 de febrero se escribe before:2026-03-01, porque before excluye su día. Los valores con espacios van entre comillas; las comillas de dentro se quitan, porque el servicio no tiene forma de escaparlas.",
   "componer": [
     {
       "nombre": "panel vacío",

@@ -1,0 +1,47 @@
+{
+  "diario": {
+    "cabecera": ["Fecha", "Diario", "Referencia", "Concepto", "Estado", "Cuenta", "Debe", "Haber"],
+    "asientos": [
+      {
+        "id": "a1",
+        "diario": "ventas",
+        "ref": "VT-1",
+        "fecha": "2026-11-25T00:00:00Z",
+        "concepto": "Factura, con \"comillas\"",
+        "moneda": "EUR",
+        "estado": "asentado",
+        "apuntes": [
+          { "cuenta": "430000", "debe": 12100, "haber": 0 },
+          { "cuenta": "700000", "concepto": "=HYPERLINK(1)", "debe": 0, "haber": 10000 },
+          { "cuenta": "477000", "concepto": "-2+3", "debe": 0, "haber": 2100 }
+        ]
+      },
+      {
+        "id": "a2",
+        "diario": "@bancos",
+        "ref": "+1",
+        "fecha": "2026-11-24",
+        "concepto": "Abono",
+        "moneda": "EUR",
+        "estado": "anulado",
+        "apuntes": [{ "cuenta": "572000", "debe": -5, "haber": 0 }]
+      }
+    ],
+    "csv": "Fecha,Diario,Referencia,Concepto,Estado,Cuenta,Debe,Haber\n2026-11-25,ventas,VT-1,\"Factura, con \"\"comillas\"\"\",asentado,430000,121.00,0.00\n2026-11-25,ventas,VT-1,'=HYPERLINK(1),asentado,700000,0.00,100.00\n2026-11-25,ventas,VT-1,'-2+3,asentado,477000,0.00,21.00\n2026-11-24,'@bancos,'+1,Abono,anulado,572000,-0.05,0.00\n"
+  },
+  "balance": {
+    "cabecera": ["Cuenta", "Debe", "Haber", "Saldo"],
+    "cuentas": [
+      { "cuenta": "430000", "debe": 12100, "haber": 0, "saldo": 12100 },
+      { "cuenta": "700000", "debe": 0, "haber": 10000, "saldo": -10000 }
+    ],
+    "csv": "Cuenta,Debe,Haber,Saldo\n430000,121.00,0.00,121.00\n700000,0.00,100.00,-100.00\n"
+  },
+  "mayor": {
+    "cabecera": ["Fecha", "Referencia", "Concepto", "Debe", "Haber", "Saldo"],
+    "apuntes": [
+      { "asiento_id": "a1", "ref": "VT-1", "fecha": "2026-11-25T00:00:00Z", "concepto": "=1", "debe": 0, "haber": 1234567, "saldo": -1234567 }
+    ],
+    "csv": "Fecha,Referencia,Concepto,Debe,Haber,Saldo\n2026-11-25,VT-1,'=1,0.00,12345.67,-12345.67\n"
+  }
+}

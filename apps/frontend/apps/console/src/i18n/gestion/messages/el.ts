@@ -120,6 +120,8 @@ export const el: AppCatalog<typeof en> = {
   'gestion.lote.codigo.last_admin': 'ο τελευταίος διαχειριστής του οργανισμού',
   'gestion.lote.codigo.matrix_revocation_unconfirmed':
     'το Rooms δεν το επιβεβαίωσε· δεν άλλαξε τίποτα, δοκιμάστε ξανά όταν επανέλθει το Rooms',
+  'gestion.lote.codigo.platform_blocked':
+    'Η Sytue έχει αποκλείσει αυτόν τον λογαριασμό· μόνο η Sytue μπορεί να άρει τον αποκλεισμό',
   'gestion.lote.codigo.error': 'απρόσμενο σφάλμα· δοκιμάστε ξανά',
   'gestion.lote.seleccionarVisibles': 'Επιλογή όλων των ορατών ({count})',
   'gestion.lote.recortado':

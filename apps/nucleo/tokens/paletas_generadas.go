@@ -6,7 +6,7 @@
 
 package tokens
 
-const huellaGenerada uint64 = 0xd6f400195974f1a7
+const huellaGenerada uint64 = 0x10db3e4d0bd477a4
 
 var coloresGenerados = []string{"app", "cobalto"}
 
@@ -54,7 +54,7 @@ var tokensGenerados = [...]tokenGenerado{
 	{"card-solid-lime", [len(pedidosGenerados)][variantes]uint32{{0xafc94dff, 0xafc94dff, 0xafc94dff}, {0xafc94dff, 0xafc94dff, 0xafc94dff}}},
 	{"card-solid-mint", [len(pedidosGenerados)][variantes]uint32{{0x0f7680ff, 0x0f7680ff, 0x0f7680ff}, {0x0f7680ff, 0x0f7680ff, 0x0f7680ff}}},
 	{"card-solid-rose", [len(pedidosGenerados)][variantes]uint32{{0xb64068ff, 0xb64068ff, 0xb64068ff}, {0xb64068ff, 0xb64068ff, 0xb64068ff}}},
-	{"card-solid-slate", [len(pedidosGenerados)][variantes]uint32{{0x202832ff, 0x202832ff, 0x202832ff}, {0x202832ff, 0x202832ff, 0x202832ff}}},
+	{"card-solid-slate", [len(pedidosGenerados)][variantes]uint32{{0x202832ff, 0x617086ff, 0x202832ff}, {0x202832ff, 0x617086ff, 0x202832ff}}},
 	{"card-solid-violet", [len(pedidosGenerados)][variantes]uint32{{0x6546c5ff, 0x7559d6ff, 0x6546c5ff}, {0x6546c5ff, 0x7559d6ff, 0x6546c5ff}}},
 	{"card-violet", [len(pedidosGenerados)][variantes]uint32{{0xeeebf8ff, 0x6546c540, 0x6546c52b}, {0xeeebf8ff, 0x6546c540, 0x6546c52b}}},
 	{"chrome", [len(pedidosGenerados)][variantes]uint32{{0xffffffff, 0x101517ff, 0xf2f4f5ff}, {0xffffffff, 0x101517ff, 0xf2f4f5ff}}},

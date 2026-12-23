@@ -29,11 +29,14 @@ import DemoBanner from '../DemoBanner.js';
 import type { Locale } from '@sytue/i18n';
 import { useT } from '../../i18n/index.js';
 import { postBff, notifyDemoIfNeeded } from '../../lib/bff-client.js';
+import type { Dueno } from '../../lib/consultas.js';
 import type { DbApiInfo, DbRows, DbTable } from '../../lib/types.js';
 
 interface DbStudioProps {
   /** Slug del proyecto (para las consultas al BFF de datos y SQL). */
   project: string;
+  /** Persona y proyecto, para guardar en este navegador sus consultas y no las de otro. */
+  dueno: Dueno;
   tables: DbTable[];
   rowsByTable: Record<string, DbRows>;
   api: DbApiInfo;
@@ -58,6 +61,7 @@ interface DbStudioProps {
 
 export default function DbStudio({
   project,
+  dueno,
   tables,
   rowsByTable,
   api,
@@ -106,7 +110,7 @@ export default function DbStudio({
                 id: 'sql',
                 label: t('db.tab.sql'),
                 icon: <Icon name="code" size={16} />,
-                content: <SqlEditor project={project} t={t} />,
+                content: <SqlEditor project={project} dueno={dueno} t={t} />,
               },
               {
                 id: 'api',

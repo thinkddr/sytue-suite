@@ -1,1 +1,1 @@
-email,JMAP,PGP,S/MIME,Courrier,électronique
+email,JMAP,PGP,S/MIME,libellés,filtres

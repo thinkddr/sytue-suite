@@ -24,6 +24,8 @@ const (
 	Tachado
 	Superindice
 	Subindice
+	Versalitas
+	TodoMayusculas
 )
 
 // Edicion es UN bloque abierto para editarlo: las runas que ve la persona ('\n' es un
@@ -110,6 +112,10 @@ func (est Estilo) lleva(m Marca) bool {
 		return est.Vertical > 0
 	case Subindice:
 		return est.Vertical < 0
+	case Versalitas:
+		return est.Versalitas
+	case TodoMayusculas:
+		return est.Mayusculas
 	case Negrita:
 	}
 	return est.Negrita()
@@ -250,6 +256,24 @@ func (e *Edicion) PonerPropiedad(desde, hasta int, prop, valor string) {
 	})
 }
 
+// Espaciar es `letterSpacing`: el espacio entre caracteres de [desde, hasta), en px. Con 0 se
+// quita, y donde lo hereda de algo que abarca más texto, se niega.
+func (e *Edicion) Espaciar(desde, hasta int, px float64) {
+	const prop = "letter-spacing"
+	valor := "normal"
+	if px != 0 {
+		valor = fnum(px) + "px"
+	}
+	nuevo := elemento("span", html.Attribute{Key: "style", Val: prop + ": " + valor + ";"})
+	e.aplicar(desde, hasta, func(c []*html.Node) []*html.Node {
+		out := slices.DeleteFunc(slices.Clone(c), func(n *html.Node) bool { return soloPropiedad(n, prop) })
+		if px == 0 && estiloDe(e.base, out).Espaciado == 0 {
+			return out
+		}
+		return append(out, nuevo)
+	})
+}
+
 // QuitarFormato es el `removeFormat` de la web: lo que se ve como formato de carácter se
 // va y los enlaces se quedan (Chrome tampoco los quita).
 func (e *Edicion) QuitarFormato(desde, hasta int) {
@@ -355,6 +379,13 @@ func elemento(etiqueta string, attr ...html.Attribute) *html.Node {
 // pueden negar en CSS (la decoración se propaga, no se hereda) y por eso no tienen
 // negación: se quitan quitando lo que los pone, o no se quitan. Chrome hace igual.
 func envoltorio(m Marca, poner bool) *html.Node {
+	if css, ok := marcasCSS[m]; ok { // versalitas y mayúsculas: CSS en un <span>, que sí se niega
+		v := css.no
+		if poner {
+			v = css.si
+		}
+		return elemento("span", html.Attribute{Key: "style", Val: css.prop + ": " + v + ";"})
+	}
 	if poner {
 		return elemento(map[Marca]string{
 			Negrita: "b", Cursiva: "i", Subrayado: "u", Tachado: "strike", Superindice: "sup", Subindice: "sub",
@@ -365,9 +396,15 @@ func envoltorio(m Marca, poner bool) *html.Node {
 		return elemento("span", html.Attribute{Key: "style", Val: "font-weight: normal;"})
 	case Cursiva:
 		return elemento("span", html.Attribute{Key: "style", Val: "font-style: normal;"})
-	case Subrayado, Tachado, Superindice, Subindice:
+	case Subrayado, Tachado, Superindice, Subindice, Versalitas, TodoMayusculas:
 	}
 	return nil
+}
+
+// marcasCSS son las marcas que no tienen etiqueta: su propiedad, su valor y el que la niega.
+var marcasCSS = map[Marca]struct{ prop, si, no string }{
+	Versalitas:     {"font-variant", "small-caps", "normal"},
+	TodoMayusculas: {"text-transform", "uppercase", "none"},
 }
 
 // etiquetasMarca son las etiquetas SIN atributos que no hacen otra cosa que poner la marca.
@@ -395,6 +432,8 @@ func soloMarca(n *html.Node, m Marca) bool {
 		return (decl[0] == "text-decoration-line" || decl[0] == "text-decoration") && decl[1] == "underline"
 	case Tachado:
 		return (decl[0] == "text-decoration-line" || decl[0] == "text-decoration") && decl[1] == "line-through"
+	case Versalitas, TodoMayusculas:
+		return decl[0] == marcasCSS[m].prop
 	case Superindice, Subindice:
 	}
 	return false
@@ -681,12 +720,11 @@ func deLista(n *html.Node) bool {
 func sacarDeLista(li *html.Node) Lugar {
 	lista := li.Parent
 	p := elemento("p")
-	for h := li.FirstChild; h != nil; h = li.FirstChild {
-		li.RemoveChild(h)
-		p.AppendChild(h)
-	}
+	heredarMarcador(li, p)
+	moverHijos(li, p)
 	if li.NextSibling != nil && li.PrevSibling != nil { // en medio: lo de detrás, a una lista gemela
 		gemela := elemento(lista.Data, slices.Clone(lista.Attr)...)
+		quitarAtributo(gemela, "start") // el comienzo es de la primera mitad
 		for h := li.NextSibling; h != nil; h = li.NextSibling {
 			lista.RemoveChild(h)
 			gemela.AppendChild(h)
@@ -708,25 +746,78 @@ func sacarDeLista(li *html.Node) Lugar {
 	return Lugar{cont: p, primero: p.FirstChild, ultimo: p.LastChild}
 }
 
-// CambiarTipo convierte el bloque en párrafo («p»), título («h1»…«h3») o cita
-// («blockquote»). Solo cambia el nombre del elemento: el texto y su formato no se tocan.
-// No aplica a elementos de lista ni a líneas sueltas: devuelve false.
-func (e *Edicion) CambiarTipo(etiqueta string) bool {
-	if e.EnRegion() {
+// TituloDocumento y SubtituloDocumento son los dos estilos de párrafo del documento que no son una
+// etiqueta: párrafos con su letra (`ESTILOS` de ordenes.ts). El índice y el esquema empiezan en
+// «Título 1», como en Word.
+const (
+	TituloDocumento    = "title"
+	SubtituloDocumento = "subtitle"
+)
+
+// firmas es la letra de cada uno, que es también por lo que se reconocen: cualquier versión
+// del editor la conserva y la pinta igual.
+var firmas = map[string][2][2]string{
+	TituloDocumento:    {{"font-size", "28pt"}, {"font-weight", "700"}},
+	SubtituloDocumento: {{"font-size", "14pt"}, {"color", "rgb(71, 85, 105)"}},
+}
+
+// EstiloDeParrafo es el del selector de la cinta: «title», «subtitle» o la etiqueta del bloque.
+func (e *Edicion) EstiloDeParrafo() string {
+	if e.cubre() && e.cont.DataAtom == atom.P {
+		switch declaracion(e.cont, "font-size") {
+		case "28pt":
+			if p := declaracion(e.cont, "font-weight"); p == "700" || p == "bold" {
+				return TituloDocumento
+			}
+		case "14pt":
+			if c, ok := colorCSS(declaracion(e.cont, "color")); ok && c == tintaCita {
+				return SubtituloDocumento
+			}
+		}
+	}
+	return e.Bloque()
+}
+
+// CambiarTipo es `estiloParrafo`: convierte el bloque en párrafo («p»), título («h1»…«h6»),
+// cita («blockquote»), Título o Subtítulo del documento. Solo cambia el elemento y su letra
+// de estilo: el texto y su formato no se tocan. No aplica a elementos de lista ni a líneas
+// sueltas: devuelve false.
+func (e *Edicion) CambiarTipo(estilo string) bool {
+	etiqueta := estilo
+	firma, conFirma := firmas[estilo]
+	if conFirma {
+		etiqueta = "p"
+	}
+	a := atom.Lookup([]byte(etiqueta))
+	if e.EnRegion() || !slices.Contains(atomosTitulo, a) && a != atom.P && a != atom.Blockquote {
 		return false
 	}
-	if slices.Contains([]string{"h1", "h2", "h3", "blockquote"}, etiqueta) {
+	if estilo != "p" {
 		e.celdaAParrafo()
 	}
-	if !e.cubre() || !partible[e.cont.DataAtom] || e.cont.DataAtom == atom.Li || !slices.Contains([]string{"p", "h1", "h2", "h3", "blockquote"}, etiqueta) {
+	if !e.cubre() || !partible[e.cont.DataAtom] || e.cont.DataAtom == atom.Li {
 		return false
 	}
-	e.cont.Data, e.cont.DataAtom = etiqueta, atom.Lookup([]byte(etiqueta))
-	if etiqueta != "h1" && etiqueta != "h2" && etiqueta != "h3" {
-		// El ancla del índice es de los títulos: un párrafo con id no se entendería.
-		e.cont.Attr = slices.DeleteFunc(e.cont.Attr, func(a html.Attribute) bool { return a.Namespace == "" && a.Key == "id" })
+	for _, d := range firmas[e.EstiloDeParrafo()] {
+		ponerDeclaracion(e.cont, d[0], "")
+	}
+	e.cont.Data, e.cont.DataAtom = etiqueta, a
+	if conFirma {
+		for _, d := range firma {
+			ponerDeclaracion(e.cont, d[0], d[1])
+		}
+	}
+	if !slices.Contains(atomosTitulo, a) && !esMarcador(atributo(e.cont, "id")) {
+		quitarAtributo(e.cont, "id") // el ancla del índice es de los títulos; un marcador, de cualquiera
 	}
 	return true
+}
+
+// heredarMarcador pasa al elemento nuevo el marcador del viejo, si lo tenía.
+func heredarMarcador(viejo, nuevo *html.Node) {
+	if id := atributo(viejo, "id"); esMarcador(id) {
+		ponerAtributo(nuevo, "id", id)
+	}
 }
 
 // AlternarLista mete el bloque en una lista —de viñetas, o numerada— o lo saca de ella.
@@ -754,10 +845,8 @@ func (e *Edicion) AlternarLista(ordenada bool) (Lugar, bool) {
 	}
 	viejo := e.cont
 	li := elemento("li")
-	for h := viejo.FirstChild; h != nil; h = viejo.FirstChild {
-		viejo.RemoveChild(h)
-		li.AppendChild(h)
-	}
+	heredarMarcador(viejo, li)
+	moverHijos(viejo, li)
 	if previa := viejo.PrevSibling; previa != nil && previa.Type == html.ElementNode && previa.Data == etiqueta && previa.Namespace == "" {
 		previa.AppendChild(li) // sigue la lista que tiene encima
 	} else {
@@ -877,7 +966,8 @@ func (e *Edicion) quitar() {
 		}
 		padre := n.Parent
 		padre.RemoveChild(n)
-		if padre.FirstChild != nil {
+		// La sección de la bibliografía guarda las fuentes: vacía también se queda.
+		if padre.FirstChild != nil || esSeccionBib(padre) && atributo(padre, "data-bibliography") != "" {
 			break
 		}
 		n = padre

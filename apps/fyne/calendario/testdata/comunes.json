@@ -1,0 +1,151 @@
+{
+  "_": "Lo que la web y la app nativa tienen que entender igual. Lo leen apps/frontend/apps/calendar/src/lib/comunes.test.ts y apps/fyne/calendario/comunes_test.go. 'reglas': la RRULE leída (rec null: no la entiende el formulario y se guarda tal cual) y la que se escribe. 'posiciones': las mensuales que se ofrecen para un inicio. 'antes': cuántas ocurrencias hay antes de una fecha, para partir una serie con COUNT. 'correos': lo pegado en «Invitar». 'ajustes': el JSON guardado y cómo queda tras validarlo. 'copias': «Duplicar en otro día», visto desde Europe/Madrid. 'importar': los eventos que salen de un .ics; 'inicio' y 'quitadas' (EXDATE), en UTC, y 'fechas', sus líneas con fecha tal como quedan. 'primerDia': el primer día de la semana de una fecha y su número ISO.",
+  "reglas": [
+    { "regla": "FREQ=DAILY;INTERVAL=3", "rec": { "freq": "DAILY", "interval": 3 }, "sale": "RRULE:FREQ=DAILY;INTERVAL=3" },
+    { "regla": "FREQ=WEEKLY;INTERVAL=2;BYDAY=WE,MO", "rec": { "freq": "WEEKLY", "interval": 2, "byday": ["MO", "WE"] }, "sale": "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE" },
+    { "regla": "FREQ=MONTHLY;BYDAY=2TU", "rec": { "freq": "MONTHLY", "posicion": "2TU" }, "sale": "RRULE:FREQ=MONTHLY;BYDAY=2TU" },
+    { "regla": "FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR;COUNT=6", "rec": { "freq": "MONTHLY", "interval": 2, "posicion": "-1FR", "count": 6 }, "sale": "RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=-1FR;COUNT=6" },
+    { "regla": "FREQ=MONTHLY;BYMONTHDAY=-1", "rec": { "freq": "MONTHLY", "posicion": "-1" }, "sale": "RRULE:FREQ=MONTHLY;BYMONTHDAY=-1" },
+    { "regla": "FREQ=YEARLY;INTERVAL=4", "rec": { "freq": "YEARLY", "interval": 4 }, "sale": "RRULE:FREQ=YEARLY;INTERVAL=4" },
+    { "regla": "FREQ=MONTHLY;BYDAY=5TU", "rec": null },
+    { "regla": "FREQ=MONTHLY;BYDAY=1MO,3MO", "rec": null },
+    { "regla": "FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2", "rec": null },
+    { "regla": "FREQ=MONTHLY;BYMONTHDAY=15", "rec": null },
+    { "regla": "FREQ=MONTHLY;BYDAY=-1", "rec": null },
+    { "regla": "FREQ=YEARLY;BYDAY=2TU", "rec": null }
+  ],
+  "posiciones": [
+    { "dia": "2026-01-13", "son": ["2TU"] },
+    { "dia": "2026-01-27", "son": ["4TU", "-1TU"] },
+    { "dia": "2026-03-31", "son": ["-1TU", "-1"] },
+    { "dia": "2026-02-28", "son": ["4SA", "-1SA", "-1"] },
+    { "dia": "2026-01-01", "son": ["1TH"] }
+  ],
+  "antes": [
+    { "regla": "FREQ=MONTHLY;BYDAY=2TU;COUNT=6", "inicio": "2026-01-13T09:00", "fecha": "2026-04-14T09:00", "son": 3 },
+    { "regla": "FREQ=MONTHLY;BYDAY=-1FR;COUNT=6", "inicio": "2026-01-30T09:00", "fecha": "2026-03-27T09:00", "son": 2 },
+    { "regla": "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=-1;COUNT=6", "inicio": "2026-01-31T09:00", "fecha": "2026-07-31T09:00", "son": 3 },
+    { "regla": "FREQ=WEEKLY;INTERVAL=2;COUNT=5", "inicio": "2026-01-05T09:00", "fecha": "2026-02-02T09:00", "son": 2 }
+  ],
+  "correos": [
+    { "texto": "ana@x.eu, luis@x.eu", "correos": ["ana@x.eu", "luis@x.eu"], "resto": "" },
+    { "texto": "\"Gil, Ana\" <ana@x.eu>; Luis Sanz <luis@x.eu>", "correos": ["ana@x.eu", "luis@x.eu"], "resto": "" },
+    { "texto": "ana@x.eu\nANA@x.eu\r\nmarta@x.eu\tpau@x.eu", "correos": ["ana@x.eu", "marta@x.eu", "pau@x.eu"], "resto": "" },
+    { "texto": "ana@x.eu, luis, pau@", "correos": ["ana@x.eu"], "resto": "luis, pau@" },
+    { "texto": "  ", "correos": [], "resto": "" }
+  ],
+  "ajustes": [
+    { "json": {}, "queda": { "formatoHora": "auto", "primerDia": 1, "zonaExtra": "", "diasVista": 3, "calendario": "" } },
+    { "json": { "formatoHora": "12", "primerDia": 0, "zonaExtra": "Asia/Tokyo", "diasVista": 5, "calendario": "c1" }, "queda": { "formatoHora": "12", "primerDia": 0, "zonaExtra": "Asia/Tokyo", "diasVista": 5, "calendario": "c1" } },
+    { "json": { "formatoHora": "13", "primerDia": 3, "zonaExtra": "Marte/Olimpo", "diasVista": 7, "calendario": 4 }, "queda": { "formatoHora": "auto", "primerDia": 1, "zonaExtra": "", "diasVista": 3, "calendario": "" } },
+    { "json": { "formatoHora": "24", "primerDia": 6, "diasVista": 1 }, "queda": { "formatoHora": "24", "primerDia": 6, "zonaExtra": "", "diasVista": 3, "calendario": "" } }
+  ],
+  "copias": [
+    { "caso": "la hora de pared se conserva al cruzar el cambio de hora", "inicio": "20260327T090000", "fin": "20260327T100000", "tzid": "Europe/Madrid", "dia": "2026-03-30", "sale": ["2026-03-30T09:00", "2026-03-30T10:00"] },
+    { "caso": "Tokio a las 08:00 del 11 se ve en Madrid el 11 a medianoche", "inicio": "20261111T080000", "fin": "20261111T090000", "tzid": "Asia/Tokyo", "dia": "2026-11-12", "sale": ["2026-11-12T08:00", "2026-11-12T09:00"] },
+    { "caso": "Tokio a las 07:00 del 11 se ve en Madrid el día 10", "inicio": "20261111T070000", "fin": "20261111T080000", "tzid": "Asia/Tokyo", "dia": "2026-11-11", "sale": ["2026-11-12T07:00", "2026-11-12T08:00"] },
+    { "caso": "tres días completos siguen siendo tres", "inicio": "20261109", "fin": "20261112", "tzid": "", "dia": "2026-11-16", "sale": ["2026-11-16T00:00", "2026-11-19T00:00"] },
+    { "caso": "también hacia atrás", "inicio": "20261111T230000", "fin": "20261112T003000", "tzid": "Europe/Madrid", "dia": "2026-11-09", "sale": ["2026-11-09T23:00", "2026-11-10T00:30"] }
+  ],
+  "importar": [
+    {
+      "caso": "la serie y su excepción van juntas; fuera invitados y avisos por correo",
+      "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:serie@x\r\nDTSTART:20261102T090000Z\r\nDTEND:20261102T093000Z\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Reunión\\, equipo\r\nORGANIZER:mailto:jefa@x.eu\r\nATTENDEE;CN=Ana:mailto:ana@x.eu\r\nBEGIN:VALARM\r\nACTION:EMAIL\r\nTRIGGER:-PT1H\r\nATTENDEE:mailto:ana@x.eu\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:serie@x\r\nRECURRENCE-ID:20261109T090000Z\r\nDTSTART:20261109T110000Z\r\nDTEND:20261109T113000Z\r\nSUMMARY:Movida\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:suelto@x\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Nochebuena\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "eventos": [
+        { "uid": "serie@x", "titulo": "Reunión, equipo" },
+        { "uid": "suelto@x", "titulo": "Nochebuena" }
+      ]
+    },
+    { "caso": "no es un calendario", "ics": "hola", "eventos": [] },
+    { "caso": "un fichero cortado no cuenta el evento a medias", "ics": "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261102T090000Z\r\nSUMMARY:Entero\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b\r\nSUMMARY:Cor", "eventos": [{ "uid": "a", "titulo": "Entero" }] },
+    {
+      "caso": "Outlook en enero: la zona de Windows pasa a IANA, y el asunto no se toca",
+      "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN\r\nVERSION:2.0\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:Romance Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16011028T030000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010325T020000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:enero@x\r\nDTSTART;TZID=Romance Standard Time:20260115T100000\r\nDTEND;TZID=Romance Standard Time:20260115T110000\r\nSUMMARY:Con Romance Standard Time\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "eventos": [
+        {
+          "uid": "enero@x",
+          "titulo": "Con Romance Standard Time",
+          "inicio": "2026-01-15T09:00:00Z",
+          "fechas": [
+            "DTSTART;TZID=Europe/Paris:20260115T100000",
+            "DTEND;TZID=Europe/Paris:20260115T110000"
+          ]
+        }
+      ]
+    },
+    {
+      "caso": "Outlook en julio, con el horario de verano",
+      "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN\r\nVERSION:2.0\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:Romance Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16011028T030000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010325T020000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:julio@x\r\nDTSTART;TZID=Romance Standard Time:20260715T100000\r\nDTEND;TZID=Romance Standard Time:20260715T110000\r\nSUMMARY:Verano\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "eventos": [
+        {
+          "uid": "julio@x",
+          "titulo": "Verano",
+          "inicio": "2026-07-15T08:00:00Z",
+          "fechas": [
+            "DTSTART;TZID=Europe/Paris:20260715T100000",
+            "DTEND;TZID=Europe/Paris:20260715T110000"
+          ]
+        }
+      ]
+    },
+    {
+      "caso": "la zona de Windows entre comillas, tras otro parámetro y en una línea plegada",
+      "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN\r\nVERSION:2.0\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16011028T030000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010325T020000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:comillas@x\r\nDTSTART;TZID=\"W. Europe Standard Time\":20260715T100000\r\nDTEND;VALUE=DATE-TIME;TZID=\"W. Europe Stand\r\n ard Time\":20260715T110000\r\nSUMMARY:Entre comillas\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "eventos": [
+        {
+          "uid": "comillas@x",
+          "titulo": "Entre comillas",
+          "inicio": "2026-07-15T08:00:00Z",
+          "fechas": [
+            "DTSTART;TZID=Europe/Berlin:20260715T100000",
+            "DTEND;VALUE=DATE-TIME;TZID=Europe/Berlin:20260715T110000"
+          ]
+        }
+      ]
+    },
+    {
+      "caso": "una serie de Outlook: también sus fechas quitadas, las añadidas y sus excepciones",
+      "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN\r\nVERSION:2.0\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:Romance Standard Time\r\nBEGIN:STANDARD\r\nDTSTART:16011028T030000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010325T020000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:serie@outlook\r\nDTSTART;TZID=Romance Standard Time:20260316T100000\r\nDTEND;TZID=Romance Standard Time:20260316T103000\r\nRRULE:FREQ=WEEKLY;COUNT=8\r\nEXDATE;TZID=Romance Standard Time:20260323T100000,20260330T1000\r\n 00,20260406T100000,20260413T100000\r\nRDATE;TZID=Romance Standard Time:20260318T160000\r\nSUMMARY:Semanal\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:serie@outlook\r\nRECURRENCE-ID;TZID=Romance Standard Time:20260420T100000\r\nDTSTART;TZID=Romance Standard Time:20260420T120000\r\nDTEND;TZID=Romance Standard Time:20260420T123000\r\nSUMMARY:Movida\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "eventos": [
+        {
+          "uid": "serie@outlook",
+          "titulo": "Semanal",
+          "inicio": "2026-03-16T09:00:00Z",
+          "quitadas": ["2026-03-23T09:00:00Z", "2026-03-30T08:00:00Z", "2026-04-06T08:00:00Z", "2026-04-13T08:00:00Z"],
+          "fechas": [
+            "DTSTART;TZID=Europe/Paris:20260316T100000",
+            "DTEND;TZID=Europe/Paris:20260316T103000",
+            "EXDATE;TZID=Europe/Paris:20260323T100000,20260330T100000,20260406T100000,20\r\n 260413T100000",
+            "RDATE;TZID=Europe/Paris:20260318T160000",
+            "RECURRENCE-ID;TZID=Europe/Paris:20260420T100000",
+            "DTSTART;TZID=Europe/Paris:20260420T120000",
+            "DTEND;TZID=Europe/Paris:20260420T123000"
+          ]
+        }
+      ]
+    },
+    {
+      "caso": "una zona IANA no cambia, ni cómo estaba escrita",
+      "ics": "BEGIN:VCALENDAR\r\nPRODID:-//Microsoft Corporation//Outlook 16.0 MIMEDIR//EN\r\nVERSION:2.0\r\nMETHOD:PUBLISH\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Madrid\r\nBEGIN:STANDARD\r\nDTSTART:16011028T030000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:16010325T020000\r\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:iana@x\r\nDTSTART;TZID=Europe/Madrid:20260115T100000\r\nDTEND;TZID=\"Europe/Madrid\":20260115T1\r\n 10000\r\nSUMMARY:Madrid\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "eventos": [
+        {
+          "uid": "iana@x",
+          "titulo": "Madrid",
+          "inicio": "2026-01-15T09:00:00Z",
+          "fechas": [
+            "DTSTART;TZID=Europe/Madrid:20260115T100000",
+            "DTEND;TZID=\"Europe/Madrid\":20260115T1\r\n 10000"
+          ]
+        }
+      ]
+    }
+  ],
+  "primerDia": [
+    { "dia": "2026-11-11", "primerDia": 1, "empieza": "2026-11-09", "semana": 46 },
+    { "dia": "2026-11-11", "primerDia": 0, "empieza": "2026-11-08", "semana": 46 },
+    { "dia": "2026-11-11", "primerDia": 6, "empieza": "2026-11-07", "semana": 46 },
+    { "dia": "2026-11-08", "primerDia": 0, "empieza": "2026-11-08", "semana": 46 },
+    { "dia": "2026-11-08", "primerDia": 1, "empieza": "2026-11-02", "semana": 45 },
+    { "dia": "2027-01-01", "primerDia": 0, "empieza": "2026-12-27", "semana": 53 }
+  ]
+}

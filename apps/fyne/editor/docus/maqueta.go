@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
 	_ "image/gif"  // descodificador: las imágenes del folio llegan como data: URL
 	_ "image/jpeg" // descodificador
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	_ "golang.org/x/image/webp" // descodificador
@@ -210,8 +212,9 @@ type caja struct {
 	x           float32 // el borde izquierdo de lo que la contiene: 0, o el de su celda
 	izq, ancho  float32 // la caja de sus líneas
 	lineas      []linea
-	largo       int     // runas del bloque
-	arribaTexto float32 // dónde empiezan las líneas dentro de la caja (el aire de una cita)
+	largo       int       // runas del bloque
+	arribaTexto float32   // dónde empiezan las líneas dentro de la caja (el aire de una cita)
+	marco       rico.Caja // el borde, el relleno y el fondo del bloque, con la barra de una cita
 	marcaAncho  float32
 	marcaEstilo rico.Estilo
 	marcaTexto  string
@@ -237,8 +240,11 @@ const (
 type tablaMaq struct {
 	y, alto, ancho float32
 	celdas         []celdaMaq
-	// sinBordes es la tabla de una caja con su propia hoja: sin rayas (ver maquetarTabla).
-	sinBordes bool
+	// raya es el color de la rejilla: la línea del folio o, en una caja con su propia hoja, su
+	// tinta al 35 %. sinBordes la quita, y propios pinta solo los de cada celda (ver
+	// maquetarTabla).
+	raya               color.NRGBA
+	sinBordes, propios bool
 }
 
 // celdaMaq es la caja de una celda, bordes incluidos: la raya de 1 px de la izquierda y la
@@ -266,10 +272,15 @@ type claveMedida struct {
 
 var medidor = &medidas{m: map[claveMedida]float32{}}
 
-// ancho mide un texto con el estilo de CONTENIDO.
+// ancho mide un texto con el estilo de CONTENIDO, con su espaciado detrás de cada carácter.
 func (m *medidas) ancho(texto string, e rico.Estilo) float32 {
 	if texto == "" {
 		return 0
+	}
+	if e.Espaciado != 0 {
+		junto := e
+		junto.Espaciado = 0
+		return max(0, m.ancho(texto, junto)+float32(utf8.RuneCountInString(texto))*e.Espaciado)
 	}
 	k := claveMedida{texto, e.Tamano, caraDe(e)}
 	m.mu.Lock()
@@ -421,10 +432,44 @@ func caraDe(e rico.Estilo) fyne.Resource {
 	return tema.DocRegular
 }
 
+// versalita es lo que miden las versalitas sintéticas respecto a su letra, en Chromium.
+const versalita = 0.7
+
+// comoSeVe es la letra y el estilo con los que se pinta una runa: en todo mayúsculas, o en
+// versalitas, donde lo que era minúscula va más pequeño y es lo único que sigue llevando
+// Versalitas (ver cuerpoDe).
+// ponytail: runa a runa, que es lo que esperan el cursor y la selección; «ß» se queda, donde un
+// navegador pone «SS».
+func comoSeVe(r rune, e rico.Estilo) (rune, rico.Estilo) {
+	if !e.Mayusculas && !e.Versalitas {
+		return r, e
+	}
+	mayus := unicode.ToUpper(r)
+	if e.Mayusculas || mayus == r {
+		e.Versalitas = false
+		if e.Mayusculas {
+			r = mayus
+		}
+		return r, e
+	}
+	e.Tamano *= versalita
+	return mayus, e
+}
+
+// cuerpoDe es el tamaño de la letra de una pieza: el suyo, o el entero si es una versalita
+// reducida. Es el que cuenta para el alto de la línea y el fondo del texto.
+func cuerpoDe(e rico.Estilo) float32 {
+	if e.Versalitas {
+		return e.Tamano / versalita
+	}
+	return e.Tamano
+}
+
 // alturas son la subida y la bajada de una pieza respecto a la línea base, con su
 // semi-interlineado de CSS. Un superíndice y un subíndice llevan `line-height: 0` en el
 // reset de Tailwind: no empujan la línea.
 func alturas(e rico.Estilo, interlineado float32) (sube, baja float32) {
+	e.Tamano = cuerpoDe(e)
 	l := e.Tamano * interlineado
 	if e.Vertical != 0 {
 		l = 0
@@ -500,6 +545,7 @@ func fichas(b rico.Bloque, ancho float32) []ficha {
 		}
 	}
 	añadir := func(r rune, e rico.Estilo) {
+		r, e = comoSeVe(r, e)
 		if cur == nil {
 			cur = &ficha{desde: pos}
 		}
@@ -560,6 +606,7 @@ func fichas(b rico.Bloque, ancho float32) []ficha {
 // que conserva los blancos (rico.Estilo.Tabulador): avanza hasta la siguiente parada, y el ancho
 // se lo da `tomar`, que sabe dónde cae.
 func fichaBlanca(r rune, pos int, e rico.Estilo) (ficha, bool) {
+	_, e = comoSeVe(r, e)
 	switch r {
 	case ' ':
 		p := pieza{desde: pos, hasta: pos + 1, texto: " ", est: e}
@@ -576,11 +623,12 @@ func fichaBlanca(r rune, pos int, e rico.Estilo) (ficha, bool) {
 // no se pinta (y el documento que lo lleva no se edita): ocupa su runa y nada más.
 func fichaObjeto(t rico.Tramo, pos int, ancho float32) ficha {
 	p := pieza{desde: pos, hasta: pos + 1, texto: string(rico.ObjetoRuna), est: t.Estilo}
+	p.est.Versalitas = false
 	f := ficha{desde: pos, hasta: pos + 1, objeto: true}
 	if t.Formulario != nil {
 		// Un campo de formulario: su caja, del ancho de su valor (o de su marcador), sin partir.
 		p.texto, p.atomo, p.campo = "", true, t.Formulario
-		p.ancho = anchoFicha(t.Formulario, t.Estilo)
+		p.ancho = anchoFicha(t.Formulario, t.Estilo) + 2*margenFicha(t.Estilo)
 		f.trozos, f.ancho = []pieza{p}, p.ancho
 		return f
 	}
@@ -588,6 +636,9 @@ func fichaObjeto(t rico.Tramo, pos int, ancho float32) ficha {
 		// Un objeto con texto (el número de página, `white-space: nowrap`, o el enlace de
 		// vuelta de una nota): el texto entero, sin partir, como una palabra.
 		p.texto, p.atomo = t.Rotulo, true
+		if t.Estilo.Mayusculas {
+			p.texto = strings.ToUpper(p.texto)
+		}
 		p.ancho = medidor.ancho(p.texto, p.est)
 		f.trozos, f.ancho = []pieza{p}, p.ancho
 		return f
@@ -765,6 +816,7 @@ func relleno(tipo string, ancho float32, e rico.Estilo) string {
 	if c == "" || ancho <= 0 {
 		return ""
 	}
+	e.Espaciado = 0
 	n := int(ancho / medidor.ancho(c, e))
 	return strings.Repeat(c, max(n, 0))
 }
@@ -869,6 +921,7 @@ func medirLinea(fl0 []ficha, base rico.Estilo, interl, x, y float32, pos int) (l
 	m := medidaLinea{finTexto: x, renglon: -1}
 	// El puntal: la línea mide al menos lo que pide la letra del bloque, aunque esté
 	// vacía o lleve solo un superíndice.
+	base.Versalitas = false
 	sube, baja := alturas(base, interl)
 	soloFlota := len(fl0) > 0
 	var alPie float32 // lo que pide una imagen apoyada abajo (`vertical-align: bottom`)
@@ -1023,6 +1076,10 @@ func maquetar(bloques []rico.Bloque, ancho float32) ([]caja, float32) {
 // margenTabla es el `table { margin: 0 0 0.5em }` de `editor.css`.
 const margenTabla = 8
 
+// margenTablaCaja es el `margin: 0 0 0.3em` de una tabla en una caja de Diapos, con la letra
+// del escenario (14 px), que es la que hereda el <table>.
+const margenTablaCaja = 0.3 * 14
+
 func apilar(bloques []rico.Bloque, ancho float32, tablas bool) ([]caja, float32) {
 	return apilarEn(bloques, ancho, tablas, true)
 }
@@ -1055,7 +1112,7 @@ func apilarEn(bloques []rico.Bloque, ancho float32, tablas, columnas bool) ([]ca
 			y += alto
 			abajo = margenTabla // el del índice (`margin: 0 0 0.5em`) es el mismo
 			if b.Base.DeHoja() {
-				abajo = 0 // el reset de Tailwind no le da margen
+				abajo = margenTablaCaja
 			}
 			i = j
 			continue
@@ -1180,11 +1237,18 @@ func maquetarRegion(b rico.Bloque, ancho float32) caja {
 func maquetarBloque(b rico.Bloque, ancho float32, fl *flotantes, y float32) caja {
 	c := caja{b: b, y: y}
 	c.izq = float32(b.Sangria)*sangriaLista + b.Base.MargenIzq
-	if b.Tipo == rico.Cita {
-		c.izq += barraCita + aireCita
-		c.arribaTexto = vertCita
+	c.marco = b.Base.Caja
+	if b.Tipo == rico.Cita { // `border-left: 3px; padding: 2px 0 2px 12px`, si no lleva los suyos
+		if c.marco.Bordes[3].Grosor == 0 {
+			c.marco.Bordes[3] = rico.Borde{Grosor: barraCita, Color: rico.TintaLinea}
+		}
+		if c.marco.Relleno == [4]float32{} {
+			c.marco.Relleno = [4]float32{vertCita, 0, vertCita, aireCita}
+		}
 	}
-	c.ancho = max(ancho-c.izq-b.Base.MargenDer, 1)
+	c.izq += c.marco.Hueco(3)
+	c.arribaTexto = c.marco.Hueco(0)
+	c.ancho = max(ancho-c.izq-b.Base.MargenDer-c.marco.Hueco(1), 1)
 	switch b.Tipo {
 	case rico.Regla:
 		c.alto, c.reglaY = 1, 0
@@ -1201,7 +1265,7 @@ func maquetarBloque(b rico.Bloque, ancho float32, fl *flotantes, y float32) caja
 	for _, l := range c.lineas {
 		c.alto = max(c.alto, l.y+l.alto)
 	}
-	c.alto += 2 * c.arribaTexto
+	c.alto += c.arribaTexto + c.marco.Hueco(2)
 	if b.Marca != "" {
 		// La marca va FUERA, pegada al texto (`list-style-position: outside`), con el
 		// estilo del principio de la línea. Una viñeta no es un carácter: el navegador
@@ -1210,7 +1274,7 @@ func maquetarBloque(b rico.Bloque, ancho float32, fl *flotantes, y float32) caja
 		if len(b.Tramos) > 0 {
 			c.marcaEstilo = b.Tramos[0].Estilo
 		}
-		c.marcaEstilo.Vertical = 0
+		c.marcaEstilo.Vertical, c.marcaEstilo.Versalitas, c.marcaEstilo.Espaciado = 0, false, 0
 		if b.Marca != "•" && !rico.EsMarcaDeCasilla(b.Marca) {
 			c.marcaTexto = b.Marca + " "
 			c.marcaAncho = medidor.ancho(c.marcaTexto, c.marcaEstilo)
@@ -1230,22 +1294,23 @@ func maquetarTabla(bls []rico.Bloque, out []caja, t *rico.Tabla, ancho, y0 float
 	if t.Cols == 0 {
 		return tm
 	}
-	// Con la hoja de un contenedor (una caja de Diapos) la tabla va con el reset de
-	// Tailwind: sin bordes ni relleno.
-	// ponytail: y con `table-layout: auto`, que reparte las columnas por su contenido;
-	// aquí siguen a partes iguales. Se releva midiendo el contenido de cada columna.
-	px, py, borde := float32(celdaX), float32(celdaY), float32(1)
-	if len(bls) > 0 && bls[0].Base.DeHoja() {
-		px, py, borde, tm.sinBordes = 0, 0, 0, true
+	borde := float32(1)
+	tm.raya = rico.TintaLinea
+	deHoja := len(bls) > 0 && bls[0].Base.DeHoja()
+	if deHoja { // una caja de Diapos: `color-mix(in srgb, currentColor 35%, transparent)`
+		tm.raya = bls[0].Base.Color
+		tm.raya.A = uint8(float32(tm.raya.A) * 0.35)
+		tm.propios = t.ConSusBordes()
 	}
 	if !t.Bordes() { // «Bordes» apagado en «Ajustes»: `border: none` en cada celda, con su relleno
 		borde, tm.sinBordes = 0, true
 	}
 	col := ancho / float32(t.Cols)
 	type hecha struct {
-		cajas []caja
-		desde int
-		alto  float32
+		cajas  []caja
+		desde  int
+		alto   float32
+		px, py float32
 	}
 	hechas := make([]hecha, len(t.Celdas))
 	for k, cel := range t.Celdas {
@@ -1257,28 +1322,16 @@ func maquetarTabla(bls []rico.Bloque, out []caja, t *rico.Tabla, ancho, y0 float
 		for hasta < len(bls) && bls[hasta].Celda == cel {
 			hasta++
 		}
-		cajas, alto := apilar(bls[desde:hasta], max(col*float32(cel.Cols)-2*px-borde, 1), false)
-		hechas[k] = hecha{cajas, desde, alto + 2*py + borde}
-	}
-	filas := make([]float32, t.Filas)
-	for k, cel := range t.Celdas {
-		if cel.Filas == 1 {
-			filas[cel.Fila] = max(filas[cel.Fila], hechas[k].alto)
-		}
-	}
-	for k, cel := range t.Celdas {
-		if cel.Filas > 1 {
-			suma := float32(0)
-			for _, f := range filas[cel.Fila : cel.Fila+cel.Filas] {
-				suma += f
+		px, py := float32(celdaX), float32(celdaY)
+		if deHoja {
+			if propia, rellena := cel.Propia(); rellena {
+				px, py = propia.Relleno[3], propia.Relleno[0]
 			}
-			filas[cel.Fila+cel.Filas-1] += max(hechas[k].alto-suma, 0)
 		}
+		cajas, alto := apilar(bls[desde:hasta], max(col*float32(cel.Cols)-2*px-borde, 1), false)
+		hechas[k] = hecha{cajas, desde, alto + 2*py + borde, px, py}
 	}
-	ys := make([]float32, t.Filas+1)
-	for f, alto := range filas {
-		ys[f+1] = ys[f] + alto
-	}
+	ys := bordesDeFila(t, func(k int) float32 { return hechas[k].alto })
 	tm.alto = ys[t.Filas] + borde
 	for k, cel := range t.Celdas {
 		cm := celdaMaq{
@@ -1286,14 +1339,14 @@ func maquetarTabla(bls []rico.Bloque, out []caja, t *rico.Tabla, ancho, y0 float
 			w: col * float32(cel.Cols), h: ys[cel.Fila+cel.Filas] - ys[cel.Fila], c: cel,
 		}
 		tm.celdas = append(tm.celdas, cm)
-		dy := cm.y + borde + py
+		dy := cm.y + borde + hechas[k].py
 		switch sobra := cm.h - hechas[k].alto; cel.Vertical {
 		case "middle":
 			dy += sobra / 2
 		case "bottom":
 			dy += sobra
 		}
-		dx := cm.x + borde + px
+		dx := cm.x + borde + hechas[k].px
 		for i, c := range hechas[k].cajas {
 			c.y += dy
 			c.x += dx
@@ -1303,6 +1356,31 @@ func maquetarTabla(bls []rico.Bloque, out []caja, t *rico.Tabla, ancho, y0 float
 		}
 	}
 	return tm
+}
+
+// bordesDeFila son dónde empieza cada fila de la tabla (y dónde acaba la última), con lo
+// que mide de alto cada celda.
+func bordesDeFila(t *rico.Tabla, alto func(celda int) float32) []float32 {
+	filas := make([]float32, t.Filas)
+	for k, cel := range t.Celdas {
+		if cel.Filas == 1 {
+			filas[cel.Fila] = max(filas[cel.Fila], alto(k))
+		}
+	}
+	for k, cel := range t.Celdas {
+		if cel.Filas > 1 {
+			suma := float32(0)
+			for _, f := range filas[cel.Fila : cel.Fila+cel.Filas] {
+				suma += f
+			}
+			filas[cel.Fila+cel.Filas-1] += max(alto(k)-suma, 0)
+		}
+	}
+	ys := make([]float32, t.Filas+1)
+	for f, a := range filas {
+		ys[f+1] = ys[f] + a
+	}
+	return ys
 }
 
 // maquetarRecuadro coloca los bloques del índice dentro de su borde y su relleno, que

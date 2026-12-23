@@ -5,7 +5,11 @@ import { encodeStorageScopeHeader, storageScopeHeader } from '@sytue/config/matr
 import { sessionOwnerHeader, sessionChangedHeader } from '@sytue/config/session-owner';
 import { createBff, type CookieJar } from './bff.js';
 import { seal, SESSION_COOKIE } from './cookies.js';
-import { rutaMailPrivado, rutaCorteIdentidadMatrixPrivada } from './mail-private-storage.js';
+import {
+  clientesDeCorreoCortados,
+  rutaMailPrivado,
+  rutaCorteIdentidadMatrixPrivada,
+} from './mail-private-storage.js';
 import { rutaMetadataMailPrivado } from './mail-private-metadata.js';
 import type { SytueSession } from '../types.js';
 import { readPrivateStorageBody } from './matrix-storage-scope.js';
@@ -455,3 +459,41 @@ test.each(['success', 'limit', 'read-error', 'cancel'] as const)(
     for (const fragment of delivered) expect(fragment.every((value) => value === 0)).toBe(true);
   },
 );
+
+// El portal y Mi cuenta dan los servidores de IMAP y SMTP: con el correo en la bóveda el
+// servidor los rechaza (cualquier modo que no sea `legacy`) y hay que decirlo. Si no se
+// puede saber, la página se queda como estaba.
+test('los clientes de correo están cortados en cuanto la fuente deja de ser `legacy`', async () => {
+  const pedidas: { url: string; auth: string | null; ambito: string | null }[] = [];
+  const preguntar = (contesta: () => Response | Promise<Response>, tenant?: string) =>
+    clientesDeCorreoCortados({
+      env: { SYTUE_MAIL_INTERNAL_URL: 'http://mail.internal' },
+      accessToken: 'route-fixture-access',
+      user: { id: scope.subject, ...(tenant ? { tenant } : {}) },
+      fetchImpl: (async (input: URL, init: RequestInit) => {
+        const headers = new Headers(init.headers);
+        pedidas.push({
+          url: String(input),
+          auth: headers.get('authorization'),
+          ambito: headers.get(storageScopeHeader),
+        });
+        return contesta();
+      }) as unknown as typeof fetch,
+    });
+  for (const mode of ['building', 'frozen', 'private'])
+    expect(await preguntar(() => Response.json({ mode }), scope.tenant)).toBe(true);
+  expect(pedidas[0]).toEqual({
+    url: 'http://mail.internal/api/v1/private-storage/migration',
+    auth: 'Bearer route-fixture-access',
+    ambito: encodeStorageScopeHeader(scope),
+  });
+  expect(await preguntar(() => Response.json({ mode: 'legacy' }), scope.tenant)).toBe(false);
+  expect(await preguntar(() => Response.json({}), scope.tenant)).toBe(false);
+  expect(
+    await preguntar(() => Response.json({ mode: 'private' }, { status: 503 }), scope.tenant),
+  ).toBe(false);
+  expect(await preguntar(() => Promise.reject(new TypeError('sin red')), scope.tenant)).toBe(false);
+  const antes = pedidas.length;
+  expect(await preguntar(() => Response.json({ mode: 'private' }))).toBe(false);
+  expect(pedidas).toHaveLength(antes);
+});

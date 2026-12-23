@@ -44,6 +44,7 @@ const REF_RE = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\-/]{0,254}$/;
 
 interface Props {
   project: string;
+  /** Dirección COMPLETA del repositorio: recortada (`org/repo`) no se puede guardar. */
   repo: string;
   productionRef: string;
   /** Comando previo al arranque de la versión nueva; vacío = no hay. */
@@ -89,6 +90,9 @@ function Inner({
   const [repoUrl, setRepoUrl] = useState(repo);
   const [ref, setRef] = useState(productionRef);
   const [release, setRelease] = useState(releaseCommand);
+  // Lo que hay en el servidor. Se actualiza al guardar: comparando con las props, el
+  // segundo cambio de la misma visita volvía a mandar el primero.
+  const [saved, setSaved] = useState({ repo, ref: productionRef, release: releaseCommand });
   const [errors, setErrors] = useState<{ repo?: string; ref?: string }>({});
   const [busy, setBusy] = useState(false);
   // El secreto vivo: el que llegó del servidor o el que acaba de emitirse.
@@ -102,14 +106,18 @@ function Inner({
   const [guarding, setGuarding] = useState(false);
 
   const dirty =
-    repoUrl.trim() !== repo || ref.trim() !== productionRef || release.trim() !== releaseCommand;
+    repoUrl.trim() !== saved.repo || ref.trim() !== saved.ref || release.trim() !== saved.release;
 
   async function save(e: Event) {
     e.preventDefault();
     const nextRepo = repoUrl.trim();
     const nextRef = ref.trim();
     const next: typeof errors = {};
-    if (!nextRepo.startsWith('https://')) next.repo = t('source.error.repo');
+    // Solo si se ha tocado: un proyecto sin repositorio, o conectado por SSH, tiene que
+    // poder cambiar de rama sin que se le exija otra dirección.
+    if (nextRepo !== saved.repo && !nextRepo.startsWith('https://')) {
+      next.repo = t('source.error.repo');
+    }
     if (!REF_RE.test(nextRef)) next.ref = t('source.error.ref');
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -120,12 +128,13 @@ function Inner({
       // toques», y mandar el par entero reescribiría el campo que nadie editó.
       const res = await postBff<{ ok: boolean; live: boolean }>('/api/project-runtime', {
         project,
-        ...(nextRepo !== repo ? { repo_url: nextRepo } : {}),
-        ...(nextRef !== productionRef ? { production_ref: nextRef } : {}),
+        ...(nextRepo !== saved.repo ? { repo_url: nextRepo } : {}),
+        ...(nextRef !== saved.ref ? { production_ref: nextRef } : {}),
         // Vacío es un valor válido (quitar el comando), así que se manda cuando
         // CAMBIA, no cuando tiene contenido.
-        ...(release.trim() !== releaseCommand ? { release_command: release.trim() } : {}),
+        ...(release.trim() !== saved.release ? { release_command: release.trim() } : {}),
       });
+      setSaved({ repo: nextRepo, ref: nextRef, release: release.trim() });
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({
         tone: 'success',
@@ -212,7 +221,9 @@ function Inner({
             >
               <Input
                 id="source-repo"
-                type="url"
+                // Sin `type="url"`: el navegador daría por mala una dirección SSH ya
+                // guardada y no dejaría enviar el formulario ni para cambiar la rama.
+                inputMode="url"
                 value={repoUrl}
                 class="font-mono"
                 invalid={Boolean(errors.repo)}

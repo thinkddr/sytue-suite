@@ -44,11 +44,21 @@
   "cloud.googleNote": "Með Google Drive sér Sytue aðeins það sem þú hleður upp eða býrð til héðan.",
   "cloud.tooLarge": "Ekki er enn hægt að flytja skrár yfir 100 MB héðan.",
   "details.action": "Upplýsingar",
+  "details.checksum": "SHA-256-fingrafar",
   "details.close": "Loka",
+  "details.contents": "Innihald",
   "details.created": "Búið til",
   "details.file": "Skrá",
   "details.fileOfType": "{ext}-skrá",
+  "details.files": {
+    "one": "{count} skrá",
+    "other": "{count} skrár"
+  },
   "details.folder": "Mappa",
+  "details.folders": {
+    "one": "{count} mappa",
+    "other": "{count} möppur"
+  },
   "details.groups": "Hópar með aðgang",
   "details.label": "Flokkun",
   "details.labelBlocks": "{name} (engir opinberir tenglar)",
@@ -115,6 +125,11 @@
     "one": "Færa {count} atriði",
     "other": "Færa {count} atriði"
   },
+  "files.batch.notDone": {
+    "one": "Ekki tókst að breyta {count} atriði.",
+    "other": "Ekki tókst að breyta {count} atriðum."
+  },
+  "files.batch.progress": "{done} af {total}",
   "files.batch.restorePartial": {
     "one": "Ekki tókst að endurheimta {count} atriði; það er enn í ruslinu.",
     "other": "Ekki tókst að endurheimta {count} atriði; þau eru enn í ruslinu."
@@ -122,6 +137,10 @@
   "files.batch.restored": {
     "one": "{count} atriði endurheimt.",
     "other": "{count} atriði endurheimt."
+  },
+  "files.batch.stopped": {
+    "one": "Stöðvað á miðri leið: {count} atriði er eins og það var.",
+    "other": "Stöðvað á miðri leið: {count} atriði eru eins og þau voru."
   },
   "files.batch.trashBody": {
     "one": "{count} atriði verður sent í ruslið. Þú getur endurheimt það þaðan.",
@@ -139,9 +158,13 @@
   "files.col.modified": "Breytt",
   "files.col.name": "Heiti",
   "files.col.size": "Stærð",
+  "files.copy.canceled": "Hætt við afritun.",
   "files.copy.done": "Afrit af „{name}“ var búið til.",
   "files.copy.failed": "Ekki tókst að búa til afritið.",
+  "files.copy.name": "Afrit af {name}",
   "files.copy.noSpace": "Ekki er nóg pláss fyrir afritið.",
+  "files.copy.progress": "Afrita {current}/{total}: {name}",
+  "files.copy.tooLarge": "Þetta er of stórt til að afrita í vafranum.",
   "files.create": "Búa til",
   "files.delete.done": "„{name}“ var fært í ruslið.",
   "files.delete.failed": "Ekki tókst að færa í ruslið.",
@@ -150,6 +173,17 @@
   "files.doc.createdWhere": "Þú finnur það undir „Skjöl“ í hliðarstikunni.",
   "files.doc.failed": "Ekki tókst að búa til skjalið.",
   "files.dropHere": "Slepptu hér til að hlaða upp",
+  "files.duplicates.body": "Skrár með sama innihald. Þær sem eru umfram eru valdar og alltaf verður ein eftir af hverri. Ekkert færist fyrr en þú sendir það í ruslið.",
+  "files.duplicates.empty": "Engar tvíteknar skrár",
+  "files.duplicates.group": {
+    "one": "{count} afrit, {size}",
+    "other": "{count} afrit, hvert {size}"
+  },
+  "files.duplicates.savings": "Þetta myndi losa {size}.",
+  "files.duplicates.trash": {
+    "one": "Senda {count} í ruslið",
+    "other": "Senda {count} í ruslið"
+  },
   "files.empty.body": "Hladdu upp skránum þínum eða búðu til möppu til að byrja að skipuleggja drifið.",
   "files.empty.cta": "Hlaða upp skrám",
   "files.empty.title": "Þessi mappa er tóm",
@@ -158,13 +192,25 @@
   "files.error.sessionBody": "Skráðu þig inn aftur til að halda áfram að vinna með skrárnar.",
   "files.error.sessionCta": "Skrá inn aftur",
   "files.error.sessionTitle": "Setan þín er útrunnin",
+  "files.exportCsv.failed": "Ekki tókst að flytja listann út.",
+  "files.favorite.added": {
+    "one": "{count} atriði bætt við eftirlæti.",
+    "other": "{count} atriðum bætt við eftirlæti."
+  },
   "files.favorite.failed": "Ekki tókst að uppfæra eftirlæti.",
+  "files.favorite.removed": {
+    "one": "{count} atriði fjarlægt úr eftirlæti.",
+    "other": "{count} atriði fjarlægð úr eftirlæti."
+  },
   "files.folder": "Mappa",
   "files.list.aria": "Skrár og möppur",
   "files.loadMore": "Hlaða fleiri",
   "files.loadMoreFailed": "Ekki tókst að hlaða fleiri skrám.",
   "files.loading": "Hleður skrám…",
   "files.loadingMore": "Hleður fleiri…",
+  "files.menu.duplicates": "Finna tvítök",
+  "files.menu.exportCsv": "Flytja út þennan lista (CSV)",
+  "files.menu.space": "Hvað tekur mest pláss",
   "files.move.done": {
     "one": "{count} atriði fært.",
     "other": "{count} atriði færð."
@@ -186,6 +232,10 @@
   "files.newFolder.title": "Ný mappa",
   "files.open": "Opna {name}",
   "files.openFolder": "Opna möppuna {name}",
+  "files.paste.capture": "Skjámynd {date}",
+  "files.paste.empty": "Enginn afritaður texti til að líma.",
+  "files.paste.text": "Líma texta sem skrá",
+  "files.pin": "Festa í valmyndina",
   "files.refresh": "Uppfæra",
   "files.rename.conflict": "Það er þegar atriði sem heitir „{name}“ í þessari möppu.",
   "files.rename.cta": "Endurnefna",
@@ -194,12 +244,56 @@
   "files.rename.fileTitle": "Endurnefna skrá",
   "files.rename.folderTitle": "Endurnefna möppu",
   "files.rename.label": "Nýtt heiti",
+  "files.renameMany.blocked": "Lagaðu merktu nöfnin til að endurnefna.",
+  "files.renameMany.done": {
+    "one": "{count} atriði endurnefnt.",
+    "other": "{count} atriði endurnefnd."
+  },
+  "files.renameMany.find": "Finna",
+  "files.renameMany.from": "Byrja á",
+  "files.renameMany.invalid": "Ógilt nafn",
+  "files.renameMany.mode": "Hvað á að gera við nöfnin",
+  "files.renameMany.number": "Númera",
+  "files.renameMany.prefix": "Bæta framan við",
+  "files.renameMany.preview": "Ný nöfn",
+  "files.renameMany.replace": "Skipta út",
+  "files.renameMany.same": "Engin breyting",
+  "files.renameMany.taken": "Annað atriði heitir þetta nú þegar",
+  "files.renameMany.text": "Texti",
+  "files.renameMany.title": {
+    "one": "Endurnefna {count} atriði",
+    "other": "Endurnefna {count} atriði"
+  },
+  "files.renameMany.with": "Skipta út fyrir",
+  "files.repeated.all": {
+    "one": "Gera það sama við hina ({count})",
+    "other": "Gera það sama við hinar {count}"
+  },
+  "files.repeated.body": "Í möppunni er þegar skrá með þessu nafni. Sem ný útgáfa er sú fyrri áfram í sögunni.",
+  "files.repeated.both": "Halda báðum",
+  "files.repeated.existing": "Þegar til: {info}",
+  "files.repeated.incoming": "Þú hleður upp: {info}",
+  "files.repeated.skip": "Ekki hlaða upp",
+  "files.repeated.title": "„{name}“ er þegar til",
+  "files.repeated.version": "Hlaða upp sem nýrri útgáfu",
   "files.retry": "Reyna aftur",
   "files.search": "Leita í Drive",
   "files.search.clear": "Hreinsa leit",
+  "files.search.clearFilters": "Hreinsa síur",
+  "files.search.date": "Dagsetning",
+  "files.search.date.any": "Hvaða dagsetning sem er",
+  "files.search.date.month": "Síðustu 30 dagar",
+  "files.search.date.week": "Síðustu 7 dagar",
+  "files.search.date.year": "Á þessu ári",
   "files.search.emptyBody": "Leitin skoðar heiti í öllu drifinu, ekki bara í þessari möppu.",
   "files.search.emptyTitle": "Engin skrá passar við „{query}“",
   "files.search.errorTitle": "Ekki tókst að ljúka leitinni",
+  "files.search.filteredEmpty": "Ekkert passar við þessar síur",
+  "files.search.here": "Aðeins í þessari möppu",
+  "files.search.size.any": "Hvaða stærð sem er",
+  "files.search.size.large": "Yfir 100 MB",
+  "files.search.size.medium": "1 til 100 MB",
+  "files.search.size.small": "Undir 1 MB",
   "files.searchAria": "Leita að skrám í Sytue Drive eftir heiti",
   "files.select": "Velja {name}",
   "files.selectAll": "Velja allt",
@@ -210,12 +304,23 @@
   },
   "files.selection.download": "Sækja",
   "files.selection.move": "Færa",
+  "files.selection.newFolder": "Ný mappa með því valda",
+  "files.selection.newFolderDone": {
+    "one": "{count} atriði fært í „{name}“.",
+    "other": "{count} atriði færð í „{name}“."
+  },
   "files.selection.region": "Aðgerðir fyrir val",
   "files.selection.trash": "Rusl",
   "files.sort.asc": "Hækkandi",
   "files.sort.by": "Raða eftir {column}",
   "files.sort.desc": "Lækkandi",
   "files.sort.label": "Raða",
+  "files.space.byType": "Eftir tegund",
+  "files.space.empty": "Engar skrár enn",
+  "files.space.failed": "Ekki tókst að fara yfir skrárnar þínar.",
+  "files.space.largest": "Stærstu skrárnar",
+  "files.space.loading": "Fer yfir skrárnar þínar…",
+  "files.space.total": "{size} alls",
   "files.star.add": "Bæta „{name}“ við eftirlæti",
   "files.star.remove": "Fjarlægja „{name}“ úr eftirlætum",
   "files.thumbnailAlt": "Smámynd: {name}",
@@ -226,8 +331,22 @@
   "files.type.images": "Myndir",
   "files.type.label": "Sía eftir tegund",
   "files.type.media": "Myndskeið og hljóð",
+  "files.type.other": "Annað",
   "files.type.pdf": "PDF",
+  "files.undo.done": {
+    "one": "{count} breyting var afturkölluð.",
+    "other": "{count} breytingar voru afturkallaðar."
+  },
+  "files.undo.partial": {
+    "one": "{count} atriði helst eins og það er: það breyttist síðar eða plássið er upptekið.",
+    "other": "{count} atriði haldast eins og þau eru: þau breyttust síðar eða plássið er upptekið."
+  },
+  "files.unpin": "Losa úr valmyndinni",
   "files.upload": "Hlaða upp",
+  "files.upload.canceled": {
+    "one": "Hætt við upphleðslu. {count} skrá var hlaðið upp.",
+    "other": "Hætt við upphleðslu. {count} skrám var hlaðið upp."
+  },
   "files.upload.done": {
     "one": "{count} skrá hlaðið upp.",
     "other": "{count} skrám hlaðið upp."
@@ -269,6 +388,7 @@
   "nav.favorites": "Stjörnumerkt",
   "nav.locations": "Staðsetningar",
   "nav.myDrive": "Drifið mitt",
+  "nav.pinned": "Fest",
   "nav.recent": "Nýlegt",
   "nav.sharedWithMe": "Deilt með mér",
   "nav.teamDrives": "Teymisdrif",
@@ -356,15 +476,25 @@
   "pdf.working": "Raðar…",
   "preview.close": "Loka",
   "preview.failed": "Ekki tókst að hlaða forskoðuninni.",
+  "preview.fit": "Laga að glugga",
+  "preview.formatted": "Með sniði",
   "preview.loading": "Hleður forskoðun…",
   "preview.next": "Næsta",
   "preview.pdf.encrypted": "Þessi PDF-skrá þarf aðgangsorð til að opnast.",
   "preview.pdf.more": "Fyrstu síðurnar eru sýndar.",
   "preview.pdf.open": "Opna í Sytue PDF",
   "preview.pdf.page": "Síða {n} í {name}",
+  "preview.plain": "Texti",
   "preview.position": "{current} af {total}",
   "preview.prev": "Fyrri",
+  "preview.rotate": "Snúa",
+  "preview.slideshow": "Skyggnusýning",
+  "preview.slideshowStop": "Stöðva skyggnusýningu",
+  "preview.tableCut": "Aðeins upphaf töflunnar er sýnt.",
+  "preview.tooLarge": "Þetta er of stórt til að skoða hér. Sæktu það til að opna það.",
   "preview.unsupported": "Engin forskoðun er í boði fyrir þessa skráartegund.",
+  "preview.zoomIn": "Stækka",
+  "preview.zoomOut": "Minnka",
   "purge.days": {
     "one": "Eytt endanlega eftir {count} dag ({date})",
     "other": "Eytt endanlega eftir {count} daga ({date})"
@@ -649,6 +779,21 @@
     "other": "{count} skrám hlaðið upp."
   },
   "team.upload.partial": "{uploaded} af {count} hlaðið upp.",
+  "text.conflict": "Þessi skrá breyttist á meðan þú varst að breyta henni. Engu var skrifað yfir: vistaðu textann þinn sem afrit eða lokaðu honum til að sjá þann nýja.",
+  "text.content": "Innihald",
+  "text.defaultName": "Ónefnt.txt",
+  "text.discard": "Henda",
+  "text.discardBody": "Það sem þú skrifaðir er ekki vistað og glatast.",
+  "text.discardTitle": "Henda breytingunum?",
+  "text.edit": "Breyta",
+  "text.failed": "Ekki tókst að vista. Það sem þú skrifaðir er hér enn.",
+  "text.keep": "Halda áfram að breyta",
+  "text.name": "Skráarheiti",
+  "text.new": "Ný textaskrá",
+  "text.openFailed": "Ekki tókst að opna þessa skrá til að breyta henni.",
+  "text.save": "Vista",
+  "text.saveCopy": "Vista sem afrit",
+  "text.saved": "„{name}“ var vistað.",
   "trash.emptiedAll": "Ruslið var tæmt.",
   "trash.emptyAll": "Tæma ruslið",
   "trash.emptyAllBody": {
@@ -676,10 +821,17 @@
   "trash.restoreConflict": "Það er þegar atriði sem heitir „{name}“ í möppunni þess.",
   "trash.restoreFailed": "Ekki tókst að endurheimta.",
   "trash.restored": "„{name}“ var endurheimt.",
+  "trash.search": "Leita í ruslinu",
   "trash.subtitle": "Það sem þú eyðir verður eftir hér svo þú getir endurheimt það.",
   "trash.title": "Rusl",
   "versions.cancel": "Hætta við",
   "versions.close": "Loka",
+  "versions.compare": "Bera saman",
+  "versions.compareAria": "Bera útgáfu {version} saman við þá núverandi",
+  "versions.compareBack": "Til baka í útgáfur",
+  "versions.compareFailed": "Ekki tókst að bera útgáfurnar saman.",
+  "versions.compareSame": "Textinn er eins í báðum.",
+  "versions.compareTitle": "Frá útgáfu {version} til þeirrar núverandi",
   "versions.confirm": "„{name}“ fær efni útgáfu {version}.",
   "versions.confirmCta": "Endurheimta þessa útgáfu",
   "versions.confirmDated": "„{name}“ fær efni útgáfu {version} ({date}).",
@@ -692,6 +844,8 @@
   "versions.emptyTitle": "Það er aðeins ein útgáfa",
   "versions.helpBody": "Í hvert sinn sem einhver hleður upp nýju efni yfir þessa skrá verður fyrra eintakið eftir hér. Öll eru geymd og ekkert rennur út: þau hverfa aðeins ef þú eyðir skránni endanlega úr ruslinu.",
   "versions.helpTitle": "Hvað þessi saga geymir",
+  "versions.lineAdded": "Bætt við",
+  "versions.lineRemoved": "Fjarlægt",
   "versions.loadError": "Ekki tókst að hlaða söguna.",
   "versions.loadMore": "Hlaða fleiri",
   "versions.loadMoreError": "Ekki tókst að hlaða fleiri útgáfum.",
@@ -702,5 +856,18 @@
   "versions.restored": "„{name}“ er aftur með efni útgáfu {version}.",
   "versions.retry": "Reyna aftur",
   "versions.title": "Útgáfusaga — {name}",
-  "versions.version": "Útgáfa {version}"
+  "versions.version": "Útgáfa {version}",
+  "zip.count": {
+    "one": "{count} skrá inni í",
+    "other": "{count} skrár inni í"
+  },
+  "zip.empty": "Þessi ZIP-skrá er tóm",
+  "zip.encrypted": "Varin með aðgangsorði",
+  "zip.extractAll": "Taka allt út",
+  "zip.failed": "Ekki er hægt að lesa þessa ZIP-skrá.",
+  "zip.skipped": {
+    "one": "Ekki tókst að taka út {count} skrá.",
+    "other": "Ekki tókst að taka út {count} skrár."
+  },
+  "zip.tooLarge": "Innihaldið er of stórt til að taka það út hér."
 }

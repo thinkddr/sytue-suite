@@ -7,6 +7,7 @@ import DashboardLayout from '../layouts/DashboardLayout.astro';
 import DemoBanner from '../components/DemoBanner';
 import UsageCostTable from '../components/UsageCostTable';
 import UsageByProjectTable from '../components/UsageByProjectTable';
+import AccionesDocumento from '../components/AccionesDocumento';
 import {
   Card,
   CardBody,
@@ -29,9 +30,12 @@ import {
   loadBillingPricing,
   firstSourceError,
 } from '../lib/cloud.js';
-import { estimateCost, describeIncluded } from '../lib/pricing.js';
-import { formatEur } from '../lib/format.js';
-import { useT } from '../i18n/index.js';
+import { describeIncluded, estimateCost, metricUnit } from '../lib/pricing.js';
+import { consumoEnCsv } from '../lib/descargas.js';
+import { formatEur, formatNumber } from '../lib/format.js';
+import { preverMes } from '../lib/prevision.js';
+import { r } from '../lib/rutas';
+import { metricLabel, useT } from '../i18n/index.js';
 
 export const prerender = false;
 
@@ -64,7 +68,7 @@ const [
 
 // El reparto por proyecto necesita los proyectos para poner nombre a cada UUID, así
 // que va después y no dentro del Promise.all.
-const { data: usageByProject } = await loadUsageByProject(
+const { data: usageByProject, parcial } = await loadUsageByProject(
   guard.session,
   projects,
   t('usage.byProject.org'),
@@ -90,6 +94,15 @@ const costInput = usage.flatMap((m) =>
   m.metric && typeof m.quantity === 'number' ? [{ metric: m.metric, total: m.quantity }] : [],
 );
 const cost = estimateCost(costInput);
+
+// A dónde llega el mes si sigue igual, con el plan y las tarifas que factura el
+// control-plane. Sin plan conocido no hay cuota ni incluido que contar: no se prevé.
+const planDeLaCuenta = pricing.plans.find((p) => p.id === account.plan);
+const prevision = planDeLaCuenta
+  ? preverMes(costInput, planDeLaCuenta, pricing.metrics, new Date())
+  : null;
+const tope = account.spendLimitEur ?? 0;
+const mes = new Date().toISOString().slice(0, 7);
 
 /*
  * El plan se describe con lo que FACTURA el control-plane (GET /billing/pricing),
@@ -168,8 +181,75 @@ const planMeta = {
 
     <Card class="mt-4">
       <CardHeader>
-        <CardTitle as="h2">{t('usage.byProject')}</CardTitle>
+        <CardTitle as="h2">{t('usage.forecast')}</CardTitle>
         <Badge tone="neutral">{t('usage.estimate')}</Badge>
+      </CardHeader>
+      <CardBody>
+        {prevision ? (
+          <>
+            <div class="flex flex-wrap items-center gap-3">
+              <p class="sytue-h3 text-text tabular-nums">{formatEur(locale, prevision.total)}</p>
+              {tope > 0 ? (
+                prevision.total > tope ? (
+                  <Badge tone="danger">
+                    {t('usage.forecast.over', { limit: formatEur(locale, tope) })}
+                  </Badge>
+                ) : (
+                  <Badge tone="success">
+                    {t('usage.forecast.within', { limit: formatEur(locale, tope) })}
+                  </Badge>
+                )
+              ) : (
+                <a href={r('/billing')} class="text-primary-text rounded-sm text-sm font-medium">
+                  {t('usage.forecast.noLimit')}
+                </a>
+              )}
+            </div>
+            <dl class="divide-border mt-3 divide-y text-sm">
+              <div class="flex items-baseline justify-between gap-4 py-2">
+                <dt class="text-text">{t('invoice.planFee')}</dt>
+                <dd class="text-text tabular-nums">{formatEur(locale, prevision.baseEur)}</dd>
+              </div>
+              {prevision.lineas.map((l) => (
+                <div class="flex items-baseline justify-between gap-4 py-2">
+                  <dt class="text-text">
+                    {metricLabel(t, l.metric)}
+                    <span class="text-text-muted block">
+                      {t('usage.forecast.line', {
+                        amount: formatNumber(locale, l.previsto),
+                        unit: metricUnit(t, l.metric),
+                        included: formatNumber(locale, l.incluido),
+                      })}
+                    </span>
+                  </dt>
+                  <dd class="text-text tabular-nums">{formatEur(locale, l.coste)}</dd>
+                </div>
+              ))}
+            </dl>
+            <p class="text-text-subtle mt-3 text-xs">
+              {t('usage.forecast.note', { days: prevision.dias, total: prevision.diasDelMes })}
+            </p>
+          </>
+        ) : (
+          <p class="text-text-muted text-sm">{t('usage.forecast.soon')}</p>
+        )}
+      </CardBody>
+    </Card>
+
+    <Card class="mt-4">
+      <CardHeader class="flex-wrap">
+        <CardTitle as="h2">{t('usage.byProject')}</CardTitle>
+        <div class="flex flex-wrap items-center gap-2">
+          <Badge tone="neutral">{t('usage.estimate')}</Badge>
+          {usageByProject.length > 0 ? (
+            <AccionesDocumento
+              client:idle
+              nombre={`consumo-${mes}`}
+              csv={consumoEnCsv(t, usageByProject)}
+              locale={locale}
+            />
+          ) : null}
+        </div>
       </CardHeader>
       <CardBody>
         {usageByProject.length === 0 ? (
@@ -178,6 +258,9 @@ const planMeta = {
           <>
             <UsageByProjectTable usage={usageByProject} locale={locale} />
             <p class="text-text-subtle mt-3 text-xs">{t('usage.byProject.note')}</p>
+            {parcial ? (
+              <p class="text-warning-text mt-1 text-xs">{t('usage.byProject.partial')}</p>
+            ) : null}
           </>
         )}
       </CardBody>

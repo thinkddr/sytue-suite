@@ -8,30 +8,30 @@ export const hr: Catalog = {
   'matrix.reset': 'Nemam drugi uređaj',
   'matrix.resetAction': 'Poništi šifriranje',
   'matrix.resetBody':
-    'Šifriranje tvog računa bit će poništeno. Starije šifrirane poruke moći će se čitati samo na uređajima koji ih već imaju, a svoje druge uređaje i kontakte morat ćeš ponovno potvrditi.',
+    'Šifriranje vašeg računa bit će poništeno. Starije šifrirane poruke moći će se čitati samo na uređajima koji ih već imaju, a svoje druge uređaje i kontakte morat ćete ponovno potvrditi.',
   'matrix.resetUnderstood': 'Razumijem da mogu izgubiti pristup starijim šifriranim porukama',
   'matrix.unknownKey':
-    'Ovaj je račun šifriran prije nego što je Sytue zaštitio njegov ključ tvojom prijavom. Potvrdi ovaj uređaj s drugog na kojem si već prijavljen.',
-  'matrix.unlocking': 'Otključavanje tvojih šifriranih podataka…',
+    'Ovaj je račun šifriran prije nego što je Sytue zaštitio njegov ključ vašom prijavom. Potvrdite ovaj uređaj s drugog na kojem je vaša prijava već aktivna.',
+  'matrix.unlocking': 'Otključavanje vaših šifriranih podataka…',
   'vault.working': 'Još radi: pročitano stavki: {read}, spremljeno: {written}.',
   'matrix.signIn': 'Prijavi se u Sytue ID',
   'matrix.signInBody':
-    'Prijava u Sytue ID otključava tvoje šifrirane podatke na ovom uređaju. Ponovno se prijavi lozinkom ili pristupnim ključem da ih ovdje otvoriš.',
+    'Prijava u Sytue ID otključava vaše šifrirane podatke na ovom uređaju. Ponovno se prijavite lozinkom ili pristupnim ključem da ih ovdje otvorite.',
   // Device verification and recovery shared by the suite.
   'matrix.allowStorageTitle': 'Dopusti obradu šifriranih podataka',
   'matrix.allowStorageBody':
-    'Dopusti ovom potvrđenom uređaju obradu novih šifriranih podataka ove aplikacije.',
+    'Dopustite ovom potvrđenom uređaju obradu novih šifriranih podataka ove aplikacije.',
   'matrix.allowStorageAction': 'Dopusti ovaj uređaj',
   'matrix.choosePerson': 'Odaberite nekoga iz ovog kanala',
   'matrix.notices': 'Licence trećih strana',
   'action.cancel': 'Odustani',
   'action.done': 'Gotovo',
-  'matrix.auth': 'Potvrdi svoj identitet',
+  'matrix.auth': 'Potvrdite svoj identitet',
   'matrix.authContinue': 'Prijava je dovršena',
-  'matrix.compare': 'Usporedi ove emotikone na oba uređaja.',
+  'matrix.compare': 'Usporedite ove emotikone na oba uređaja.',
   'matrix.connect': 'Postavi ovaj uređaj',
-  'matrix.devices': 'Tvoji uređaji',
-  'matrix.failed': 'Nije moguće postaviti šifriranje. Pokušaj ponovno.',
+  'matrix.devices': 'Vaši uređaji',
+  'matrix.failed': 'Nije moguće postaviti šifriranje. Pokušajte ponovno.',
   'vault.wrongKey':
     'Šifrirani podaci ove aplikacije zaključani su drugim ključem za otključavanje Sytue ID-a od onoga u ovom pregledniku. Ponovno se prijavite u Sytue ID kako biste ovamo donijeli trenutačni ključ. Ako je raniji ključ izgubljen, možete isprazniti šifrirane podatke ove aplikacije i početi ispočetka.',
   'vault.wrongKeyDevice':
@@ -88,6 +88,11 @@ export const hr: Catalog = {
     'Šifrirana pošta ove aplikacije bit će izbrisana iz Sytuea i bit će stvoren novi ključ. Mail ponovno počinje od kopije koju je poslužitelj sačuvao kada je vaša pošta prešla na šifriranje; ako je bila šifrirana od početka, počinje prazan. Gubi se ono što je samo u trezoru: pošta primljena otkad je u njemu, kopija poslanog i promjene (mape, skice, potpisi i filtri). Zakazana slanja koja još nisu otišla neće otići. Postavke ovog uređaja i ostatak vašeg računa ostaju netaknuti. To se ne može poništiti.',
   'vault.emptyMailUnderstood':
     'Razumijem da će primljena pošta i promjene u Mailu otkad je u trezoru biti izbrisane',
+  'vault.emptyMailLostBody':
+    'Šifrirana pošta ove aplikacije bit će izbrisana iz Sytuea i bit će stvoren novi ključ. Poslužitelj više ne čuva nijednu kopiju vaših poruka: one u trezoru trajno se gube, zajedno sa skicama, potpisima i onime što ste promijenili u mapama i filtrima. Zakazana slanja koja još nisu otišla neće otići. Postavke ovog uređaja i ostatak vašeg računa ostaju netaknuti. To se ne može poništiti.',
+  'vault.emptyMailLostUnderstood': 'Razumijem da se sva moja pošta trajno gubi',
+  'vault.mailClientsUnavailable':
+    'Klijenti e-pošte (IMAP i SMTP) nisu dostupni: vaša je pošta u trezoru i otvara se samo u Sytue Mailu.',
   'vault.failed':
     'Šifrirane podatke nije bilo moguće otvoriti. Pokušajte ponovno ili se ponovno prijavite u Sytue ID. Ako je ključ izgubljen, možete isprazniti šifrirane podatke ove aplikacije.',
   'vault.failedMail':
@@ -95,14 +100,15 @@ export const hr: Catalog = {
   'vault.accessDenied':
     'Vaš račun trenutačno nema pristup svojim šifriranim podacima u ovoj organizaciji. Ako mislite da je riječ o pogrešci, obratite se upravi svoje organizacije.',
   'vault.moreInfo': 'Više informacija',
-  'vault.attention': 'Tvoji šifrirani podaci trebaju pažnju',
+  'vault.attention': 'Vaši šifrirani podaci trebaju pažnju',
   'matrix.incoming': 'Potvrdi ovaj uređaj',
   'matrix.match': 'Podudaraju se',
   'matrix.mismatch': 'Ne podudaraju se',
   'matrix.revoke': 'Odjavi uređaj',
   'matrix.subtitle':
-    'Poruke i datoteke šifriraju se na tvojim uređajima. Samo ih potvrđeni uređaji mogu čitati.',
-  'matrix.tab': 'Rooms je otvoren u drugoj kartici. Zatvori je da bi ovdje koristio ovaj uređaj.',
+    'Poruke i datoteke šifriraju se na vašim uređajima. Samo ih potvrđeni uređaji mogu čitati.',
+  'matrix.tab':
+    'Rooms je otvoren u drugoj kartici. Zatvorite je kako bi se ovaj uređaj mogao koristiti ovdje.',
   'matrix.title': 'Šifriranje s kraja na kraj',
   'matrix.trusted': 'Uređaj je potvrđen',
   'matrix.verify': 'Potvrdi drugim uređajem',
@@ -178,9 +184,9 @@ export const hr: Catalog = {
   'shell.lock.toggle': 'Traži {metodo} pri otvaranju',
   'shell.lock.devicePassword': 'lozinku računala',
   'shell.lock.reason': 'otključati vašu Sytue sesiju',
-  'shell.lock.signInTitle': 'Prijavi se svojim Sytue računom',
+  'shell.lock.signInTitle': 'Prijavite se svojim Sytue računom',
   'shell.lock.signInBody':
-    'Ovaj uređaj ne može otiskom prsta, licem ni lozinkom potvrditi da si to ti. Da bi otvorio aplikaciju s uključenim zaključavanjem, prijavi se svojim Sytue računom.',
+    'Ovaj uređaj ne može otiskom prsta, licem ni lozinkom potvrditi da ste to vi. Za otvaranje aplikacije s uključenim zaključavanjem prijavite se svojim Sytue računom.',
   'shell.lock.rememberNotebook': 'Zapamti pomoću {metodo} na ovom uređaju',
   'shell.documentsProvider.openApp': 'Otvorite Sytue Drive da biste ovdje vidjeli svoje datoteke.',
   'shell.crash.notice': 'Prošli put se aplikacija {app} zatvorila zbog pogreške.',
@@ -196,7 +202,7 @@ export const hr: Catalog = {
     'Sytue sprema fotografije koje preuzmete u vašu biblioteku fotografija.',
   'shell.widgets.wake': 'Ažuriraj widgete dok je aplikacija zatvorena',
   'shell.widgets.wakeHelp':
-    'Kad se nešto tvoje promijeni, Sytue budi aplikaciju praznom Appleovom obavijesti kako bi osvježila svoj widget. Apple vidi koju aplikaciju i kada, nikad ono što se promijenilo.',
+    'Kad se nešto vaše promijeni, Sytue budi aplikaciju praznom Appleovom obavijesti kako bi osvježila svoj widget. Apple vidi koju aplikaciju i kada, nikad ono što se promijenilo.',
   'shell.call.microphoneUsage':
     'Sytue Rooms koristi mikrofon samo tijekom poziva i samo kada ga uključite.',
   'shell.call.cameraUsage':
@@ -217,6 +223,16 @@ export const hr: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Prijavite se ponovno',
+  'session.signInNewTab': 'Prijavite se u novoj kartici',
+  'session.ended': 'Vaša je sesija istekla. Prijavite se ponovno za nastavak.',
+  'session.endedKeepWork':
+    'Vaša je sesija istekla. Prijavite se u novoj kartici, zatim se vratite ovamo i pokušajte ponovno. Napisani tekst ostaje ovdje.',
+  'session.endedNative':
+    'Vaša je sesija istekla. Ponovnom prijavom ova se stranica ponovno učitava i gubi se sve što nije spremljeno: ako vam treba, najprije to kopirajte.',
+  'session.otherAccount':
+    'Ponovno ste se prijavili drugim računom ili u drugu organizaciju. Ova stranica pripada prethodnoj prijavi pa ništa nije poslano: kopirajte ono što vam treba i ponovno učitajte stranicu ili se ponovno prijavite kao prije.',
+  'session.reload': 'Ponovno učitaj stranicu',
 
   'notFound.overline': 'Pogreška 404',
   'notFound.title': 'Ova stranica nije pronađena',
@@ -254,6 +270,7 @@ export const hr: Catalog = {
   'suitePalette.input': 'Traži ili idi na',
   'suitePalette.placeholder': 'Pretraži Sytue One ili idi na…',
   'suitePalette.typeToSearch': 'Počnite tipkati za pretraživanje cijelog Sytue One',
+  'suitePalette.calculator': 'Kalkulator',
   'suitePalette.hint.move': 'pomakni',
   'suitePalette.hint.open': 'otvori',
   'suitePalette.hint.close': 'zatvori',
@@ -346,6 +363,16 @@ export const hr: Catalog = {
   'account.presence': 'Prisutnost',
   'account.presenceActive': ' (aktivno)',
   'account.presenceFailed': 'Vašu prisutnost nije bilo moguće promijeniti',
+  'account.status': 'Prilagođeni status',
+  'account.status.placeholder': 'Čime se bavite?',
+  'account.status.clearAfter': 'Očisti nakon',
+  'account.status.clear': 'Očisti',
+  'account.status.expiry.never': 'Ne čisti',
+  'account.status.expiry.30m': '30 minuta',
+  'account.status.expiry.1h': '1 sat',
+  'account.status.expiry.today': 'Danas',
+  'account.status.expiry.week': 'Ovaj tjedan',
+  'account.status.until': 'Do {when}',
   'account.appearance': 'Izgled',
   'account.appearance.system': 'Sustav',
   'account.appearance.light': 'Svijetlo',
@@ -395,10 +422,10 @@ export const hr: Catalog = {
   'presence.dnd': 'Ne ometaj',
   'presence.offline': 'Izvan mreže',
   'app.one.description': 'Portal i pokretač paketa',
-  'app.mail.description': 'E-pošta',
+  'app.mail.description': 'E-pošta, oznake i filtri',
   'app.drive.description': 'Datoteke i suradnja',
-  'app.calendar.description': 'Kalendar',
-  'app.contacts.description': 'Kontakti',
+  'app.calendar.description': 'Događaji, podsjetnici i pozivnice',
+  'app.contacts.description': 'Osobe, grupe i adresari',
   'app.docs.description': 'Tekstualni dokumenti',
   'app.notes.description': 'Bilješke, bilježnice i ideje',
   'app.photos.description': 'Fotografije, albumi i uređivanje',
@@ -458,6 +485,7 @@ export const hr: Catalog = {
   'dataflow.item.files': 'Datoteke',
   'dataflow.item.events': 'Kalendar',
   'dataflow.item.contacts': 'Kontakti',
+  'dataflow.item.notes': 'Bilješke',
   'dataflow.item.messages': 'Poruke',
   'dataflow.item.records': 'Podaci aplikacije',
   'dataflow.item.documents': 'Dokumenti',
@@ -538,6 +566,7 @@ export const hr: Catalog = {
   'widgets.episodes': 'Epizode',
   'widgets.apps': 'Aplikacije',
   'widgets.compose': 'Napiši',
+  'widgets.complete': 'Dovrši',
   'widgets.storage': 'Pohrana',
   'widgets.create': 'Stvori događaj',
   'widgets.newNote': 'Nova bilješka',
@@ -586,4 +615,10 @@ export const hr: Catalog = {
   'action.back': 'Natrag',
   'action.close': 'Zatvori',
   'action.copy': 'Kopiraj',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Sakrij',
+  'vault.driveUploadsPending': 'Još nije preneseno na Drive: {names}',
+  'vault.driveUploadFailed': 'Prijenos na Drive nije uspio.',
+  'vault.driveEarlierUploadFailed':
+    'Raniji prijenos na Drive s ovog uređaja nije dovršen: može se ponoviti iz Drivea.',
 };

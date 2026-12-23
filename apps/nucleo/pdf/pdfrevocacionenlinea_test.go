@@ -66,14 +66,18 @@ func (e *enLinea) atender(w http.ResponseWriter, r *http.Request) {
 	e.pedidas = append(e.pedidas, r.Method+" "+r.URL.Path)
 	ocspF, crlF := e.ocsp, e.crl
 	e.mu.Unlock()
+	// La ruta se lee CODIFICADA: la petición OCSP por GET va en base64, que trae «/»,
+	// y decodificada, http.Redirect le pasaba path.Clean y un «//» suyo llegaba como
+	// «/» (TestLasRedireccionesDeLaPruebaNoTocanLaPeticion).
+	ruta := r.URL.EscapedPath()
 	// /vedado/<ruta> contesta como <ruta>: existe, pero la barrera de la prueba lo veda.
-	if resto, ok := strings.CutPrefix(r.URL.Path, "/vedado"); ok {
-		r.URL.Path = resto
+	if resto, ok := strings.CutPrefix(ruta, "/vedado"); ok {
+		ruta = resto
 	}
 	switch {
-	case strings.HasPrefix(r.URL.Path, "/salto/"):
+	case strings.HasPrefix(ruta, "/salto/"):
 		// /salto/N/<resto>: redirige a /salto/N-1/<resto>; /salto/0/<resto> es /ocsp/<resto>.
-		partes := strings.SplitN(strings.TrimPrefix(r.URL.Path, "/salto/"), "/", 2)
+		partes := strings.SplitN(strings.TrimPrefix(ruta, "/salto/"), "/", 2)
 		n, _ := strconv.Atoi(partes[0])
 		resto := ""
 		if len(partes) == 2 {
@@ -84,12 +88,12 @@ func (e *enLinea) atender(w http.ResponseWriter, r *http.Request) {
 			destino = "/ocsp/" + resto
 		}
 		http.Redirect(w, r, destino, http.StatusFound)
-	case strings.HasPrefix(r.URL.Path, "/ocsp") && ocspF != nil:
+	case strings.HasPrefix(ruta, "/ocsp") && ocspF != nil:
 		var der []byte
 		if r.Method == http.MethodPost {
 			der, _ = io.ReadAll(r.Body)
 		} else {
-			cod, _ := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/ocsp/"))
+			cod, _ := url.PathUnescape(strings.TrimPrefix(ruta, "/ocsp/"))
 			der, _ = base64.StdEncoding.DecodeString(cod)
 		}
 		pet, err := ocsp.ParseRequest(der)
@@ -98,7 +102,7 @@ func (e *enLinea) atender(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ocspF(w, r, pet)
-	case r.URL.Path == "/crl" && crlF != nil:
+	case ruta == "/crl" && crlF != nil:
 		crlF(w, r)
 	default:
 		http.NotFound(w, r)
@@ -592,6 +596,26 @@ func TestDireccionesQueNoSeTocan(t *testing.T) {
 	}
 }
 
+// TestLasRedireccionesDeLaPruebaNoTocanLaPeticion: la petición OCSP por GET viaja
+// en base64 dentro de la ruta, y el base64 trae «/». El respondedor de la prueba la
+// decodificaba antes de redirigir, y http.Redirect limpia la ruta (path.Clean): un
+// «//» del base64 se quedaba en «/», la petición llegaba rota y el GET acababa en
+// «sin_respuesta». Pasaba según las claves que tocaran: 3 de cada 400 ejecuciones de
+// «dos saltos valen», y una en ci-desktop. VISTO EN ROJO con el respondedor de antes:
+// llegaba «GET /ocsp/QUJD/REVG+SA==».
+func TestLasRedireccionesDeLaPruebaNoTocanLaPeticion(t *testing.T) {
+	e := nuevoEnLinea(t)
+	const cod = "QUJD//REVG+SA=="
+	resp, err := e.srv.Client().Get(e.srv.URL + "/salto/2/" + url.QueryEscape(cod))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if v := e.vistas(); len(v) != 3 || v[2] != "GET /ocsp/"+cod {
+		t.Fatalf("pedidas=%q; la última tenía que ser «GET /ocsp/%s»", v, cod)
+	}
+}
+
 // TestRedirecciones: dos saltos como mucho, y cada uno pasa por la barrera y por
 // las reglas del motor.
 func TestRedirecciones(t *testing.T) {
@@ -637,7 +661,7 @@ func TestRedirecciones(t *testing.T) {
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				http.Redirect(w, r, c.destino+strings.TrimPrefix(r.URL.Path, "/ocsp"), http.StatusFound)
+				http.Redirect(w, r, c.destino+strings.TrimPrefix(r.URL.EscapedPath(), "/ocsp"), http.StatusFound)
 			}))
 			defer srv.Close()
 			u, _ := url.Parse(srv.URL)

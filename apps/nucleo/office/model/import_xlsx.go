@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -45,6 +46,13 @@ func importXlsxComentarios(data []byte, p *presupuesto) (Kind, string, []Importe
 	return KindSpreadsheet, marshalSheetModel(model), comentariosDeHojas(model), nil
 }
 
+// refHojaXlsx es un `<sheet>` del libro: su nombre, su parte y si está oculta.
+type refHojaXlsx struct {
+	Name  string `xml:"name,attr"`
+	State string `xml:"state,attr"`
+	RID   string `xml:"id,attr"`
+}
+
 // libroXlsx es lo que se lee una vez de un .xlsx: sus partes, la tabla de cadenas, los estilos
 // y la lista de hojas. modelo lo convierte, y recortarLibro lo convierte varias veces, con
 // distinto tope de filas, sin volver a leer nada de esto.
@@ -56,11 +64,8 @@ type libroXlsx struct {
 	rels      map[string]string
 	personas  map[string]string // autores de los comentarios en hilo (sheet_notas.go)
 	wb        struct {
-		Sheets []struct {
-			Name string `xml:"name,attr"`
-			RID  string `xml:"id,attr"`
-		} `xml:"sheets>sheet"`
-		Names []xlsxDefinedName `xml:"definedNames>definedName"`
+		Sheets []refHojaXlsx     `xml:"sheets>sheet"`
+		Names  []xlsxDefinedName `xml:"definedNames>definedName"`
 	}
 }
 
@@ -86,18 +91,12 @@ func abrirLibroXlsx(files map[string][]byte, p *presupuesto) (*libroXlsx, error)
 		// xl/worksheets/sheetN.xml; si tampoco hay ninguna hoja, no es un libro.
 		for _, id := range relHojas {
 			if len(files[destinoRel(principal, l.rels[id])]) > 0 {
-				l.wb.Sheets = append(l.wb.Sheets, struct {
-					Name string `xml:"name,attr"`
-					RID  string `xml:"id,attr"`
-				}{RID: id})
+				l.wb.Sheets = append(l.wb.Sheets, refHojaXlsx{RID: id})
 			}
 		}
 		if len(l.wb.Sheets) == 0 {
 			for i := 1; len(files["xl/worksheets/sheet"+strconv.Itoa(i)+".xml"]) > 0; i++ {
-				l.wb.Sheets = append(l.wb.Sheets, struct {
-					Name string `xml:"name,attr"`
-					RID  string `xml:"id,attr"`
-				}{})
+				l.wb.Sheets = append(l.wb.Sheets, refHojaXlsx{})
 			}
 		}
 		if len(l.wb.Sheets) == 0 {
@@ -135,6 +134,7 @@ func (l *libroXlsx) modelo(p *presupuesto) *sheetModel {
 		}
 		objetosDeHojaXlsx(l.files, parte, &sd, objetos) // tablas, gráficos, minigráficos…
 		sd.notas = notasDeHojaXlsx(l.files, parte, l.personas)
+		sd.Hidden = sh.State == "hidden" || sh.State == "veryHidden"
 		model.Sheets = append(model.Sheets, sd)
 	}
 	if len(model.Sheets) == 0 {
@@ -144,8 +144,9 @@ func (l *libroXlsx) modelo(p *presupuesto) *sheetModel {
 	for i, sd := range model.Sheets {
 		hojas[i] = sd.Name
 	}
-	resolverListas(model)
 	model.Names = nombresDeXlsx(sinNombresDeSegmentador(l.wb.Names), hojas) // localSheetId = índice en <sheets>
+	resolverListas(model)
+	model.mostrarAlguna()
 	if bloqueado, h := lockDeXlsx(l.files[l.principal]); bloqueado {
 		model.Protect = protectConClave(map[string]any{}, h)
 	}
@@ -221,6 +222,11 @@ type hojaXlsx struct {
 	Escenarios    *xlsxEscenarios         `xml:"-"`
 	Condicionales []formatoCondXlsx       `xml:"-"`
 	Proteccion    *xlsxSheetProtection    `xml:"-"`
+	// Vista es la primera vista de la hoja: si enseña la cuadrícula y los encabezados.
+	Vista []struct {
+		Rejilla     string `xml:"showGridLines,attr"`
+		Encabezados string `xml:"showRowColHeaders,attr"`
+	} `xml:"sheetView"`
 }
 
 // objetosLeidosXlsx son los elementos de una hoja que apuntan a otras partes (el dibujo, las
@@ -387,7 +393,8 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 			}
 		}
 	}
-	dec := p.decodificador(raw)
+	fuente := raw
+	dec := p.decodificador(fuente)
 	nivel := 0 // 1 = hijos de <worksheet>
 	for {
 		tok, err := dec.Token()
@@ -420,7 +427,8 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 						// tanto como importarlas, en cada intento del recorte.
 						sd.recortada = true
 						if fin := finDeDatos(raw); fin > 0 {
-							dec = p.decodificador(raw[fin:])
+							fuente = raw[fin:]
+							dec = p.decodificador(fuente)
 						} else {
 							_ = dec.Skip() // la fila
 							_ = dec.Skip() // y el resto de sheetData
@@ -436,15 +444,17 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 		case "drawing":
 			objetos.Drawing.ID = attrLocal(t, "id")
 			_ = dec.Skip()
-		case "tableParts", "extLst", "hyperlinks":
+		case "tableParts", "hyperlinks":
 			_ = dec.DecodeElement(&objetos, &t)
+		case "extLst":
+			_ = xml.Unmarshal(slices.Concat([]byte("<x>"), p.crudo(dec, fuente), []byte("</x>")), &objetos)
 		case "autoFilter":
 			objetos.AutoFilter = &xlsxAutoFilter{}
 			_ = dec.DecodeElement(objetos.AutoFilter, &t)
 		case "sheetProtection":
 			ws.Proteccion = &xlsxSheetProtection{}
 			_ = dec.DecodeElement(ws.Proteccion, &t)
-		case "cols", "mergeCells", "sheetPr", "dataValidations":
+		case "cols", "mergeCells", "sheetPr", "dataValidations", "sheetViews":
 			_ = dec.DecodeElement(&ws, &t) // cada uno rellena sus campos de hojaXlsx
 		case "scenarios":
 			ws.Escenarios = &xlsxEscenarios{}
@@ -494,6 +504,9 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 		sd.Formats = formats
 	}
 	sd.Scenarios = escenariosDeXlsx(ws.Escenarios)
+	if len(ws.Vista) > 0 {
+		sd.HideGrid, sd.HideHeadings = !verdad(ws.Vista[0].Rejilla, true), !verdad(ws.Vista[0].Encabezados, true)
+	}
 	if ws.Pestana != nil {
 		sd.TabColor = estilos.resolver(*ws.Pestana) // con o sin hoja de estilos: tema e indexados
 	}

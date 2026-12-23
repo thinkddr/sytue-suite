@@ -11,6 +11,8 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, expect, test } from 'bun:test';
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
+import { respuestaSinSesion } from '@sytue/auth/server';
+import { catalogs } from '@sytue/i18n';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -21,12 +23,17 @@ const {
   MAX_TANDA,
 } = await import('./InviteUserWizard.js');
 const { useT: traductor } = await import('../i18n/index.js');
+const { olvidarSesionDeLaPagina } = await import('@sytue/shell/sesion');
 const t = traductor('es');
 
 let llamadas: { url: string; method: string; body: Record<string, unknown> }[] = [];
 function respuestas(...rs: Response[]) {
   llamadas = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    // Después de una caída, antes de mandar se pregunta quién es la sesión: aquí, la de
+    // siempre (la página no ha publicado otra con la que compararla).
+    if (url.endsWith('/auth/session'))
+      return json(200, { authenticated: true, user: { id: 'ana', tenant: 'acme' } });
     llamadas.push({
       url,
       method: init?.method ?? 'GET',
@@ -40,6 +47,7 @@ const json = (status: number, body: unknown) =>
 
 let host: HTMLElement | null = null;
 afterEach(async () => {
+  olvidarSesionDeLaPagina();
   if (host) await act(async () => render(null, host!));
   host = null;
   document.body.innerHTML = '';
@@ -317,4 +325,67 @@ test('más de 25 no deja continuar y lo dice en la pista; un 429 se queda en el 
   expect(enFoco()).toContain(t('users.inviteWizard.review.heading'));
   expect(texto()).toContain(t('users.inviteWizard.many.rateLimited'));
   expect(invitadas).toBe(0);
+});
+
+// VISTO EN ROJO (2026-12-14): con el código anterior, la sesión caída al invitar en tanda
+// decía «No se pudo invitar. Reintenta en unos segundos.» y no ofrecía volver a entrar.
+test('con la sesión caída, la tanda pide entrar en otra pestaña y la lista se queda', async () => {
+  const comun = catalogs.es;
+  await montar();
+  await elegir(t('users.inviteWizard.mode.many'));
+  await escribir('invite-emails', 'ana@acme.es\nluis@acme.es');
+  await pulsar(sigue());
+  await elegir(t('role.billing'));
+  await pulsar(sigue());
+  respuestas(respuestaSinSesion());
+  await pulsar(t('users.inviteWizard.many.submit', { count: 2 }));
+  expect(texto()).toContain(comun['session.endedKeepWork']);
+  expect(texto()).not.toContain(t('users.toast.inviteFailed'));
+  const enlace = [...document.querySelectorAll('a')].find(
+    (a) => a.textContent?.trim() === comun['session.signInNewTab'],
+  );
+  expect(enlace?.getAttribute('target')).toBe('_blank');
+  // Nada se pierde: la lista sigue en el repaso y se puede volver a enviar.
+  expect(texto()).toContain('ana@acme.es, luis@acme.es');
+  expect(invitadas).toBe(0);
+  respuestas(
+    json(200, {
+      sent: 2,
+      results: [
+        { email: 'ana@acme.es', status: 'sent', expires_at: '2026-11-17T10:00:00Z' },
+        { email: 'luis@acme.es', status: 'sent', expires_at: '2026-11-17T10:00:00Z' },
+      ],
+    }),
+  );
+  await pulsar(t('users.inviteWizard.many.submit', { count: 2 }));
+  expect(invitadas).toBe(1);
+  expect(texto()).not.toContain(comun['session.endedKeepWork']);
+});
+
+// VISTO EN ROJO (2026-12-14): con `enviar()` sin la sesión caída, el alta de una sola
+// persona decía «No se pudo invitar» y no ofrecía volver a entrar sin perder lo escrito.
+test('con la sesión caída, el alta de una persona pide entrar en otra pestaña y no pierde nada', async () => {
+  const comun = catalogs.es;
+  await montar();
+  await escribir('invite-email', 'ana@fuera.com');
+  await escribir('invite-mailbox', 'ana.ruiz');
+  await pulsar(sigue());
+  await elegir(t('role.admin'));
+  await pulsar(sigue());
+  respuestas(respuestaSinSesion());
+  await pulsar(t('users.inviteSubmit'));
+  expect(texto()).toContain(comun['session.endedKeepWork']);
+  expect(texto()).not.toContain(t('users.toast.inviteFailed'));
+  expect(invitadas).toBe(0);
+  // Sigue en el repaso con lo escrito; con la sesión de vuelta, invitar basta.
+  expect(texto()).toContain('ana.ruiz@acme.es');
+  respuestas(
+    json(201, { email: 'ana@fuera.com', role: 'admin', expires_at: '2026-11-17T10:00:00Z' }),
+  );
+  await pulsar(t('users.inviteSubmit'));
+  expect(invitadas).toBe(1);
+  expect(llamadas.map((l) => l.body)).toEqual([
+    { email: 'ana@fuera.com', role: 'admin', mailbox_local: 'ana.ruiz' },
+  ]);
+  expect(texto()).not.toContain(comun['session.endedKeepWork']);
 });

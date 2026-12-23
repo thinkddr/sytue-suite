@@ -16,13 +16,13 @@ import type {
   MailFilterInput as SharedMailFilterInput,
 } from '@sytue/api-clients/mail';
 /*
- * `withBase` en la vuelta al login: la app se sirve bajo su prefijo en el dominio
- * de organización (`<org>.sytue.eu/mail`, `/calendar`…), y ahí `/auth/login` a pelo
- * es la raíz del host, que devuelve el 404 de Traefik. O sea: al caducar la sesión
- * se acababa en una página de error en vez de en el formulario. El shim de `fetch`
+ * `withBase` en lo que acaba en un `href`: la app se sirve bajo su prefijo en el
+ * dominio de organización (`<org>.sytue.eu/mail`), y ahí una ruta a pelo es la raíz
+ * del host, que devuelve el 404 de Traefik. El shim de `fetch`
  * (packages/ui/src/basePath.ts) no llega hasta aquí porque esto no es un fetch.
  */
 import { withBase } from '@sytue/ui';
+import { login } from '@sytue/auth/client';
 import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { esFuenteRetenida } from '@sytue/config/matrix';
 import { dominioDeLogo } from '../lib/dominioRemitente.js';
@@ -30,6 +30,11 @@ import { dominioDeLogo } from '../lib/dominioRemitente.js';
 export type { Mailbox, EmailSummary, EmailAddress };
 export interface MessageBody extends SharedMessageBody {
   attachments?: AttachmentMeta[];
+  /**
+   * Cómo darse de baja, leído del propio mensaje en la bóveda (`List-Unsubscribe`). Sin
+   * ella lo sabe el servicio (`getUnsubscribe`), que no lee un buzón cifrado.
+   */
+  baja?: { url?: string; mailto?: string; subject?: string };
   release?: () => void;
 }
 export interface MailFilter extends SharedMailFilter {
@@ -63,12 +68,9 @@ export interface AttachmentMeta {
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { credentials: 'include', headers: { accept: 'application/json' } });
   if (res.status === 401) {
-    window.location.assign(
-      withBase(
-        import.meta.env.BASE_URL,
-        `/auth/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`,
-      ),
-    );
+    // `login()` es la única pieza que escribe la ruta del login, con el prefijo que
+    // publica el servidor (D25): aquí estaba escrita a mano con `withBase`.
+    login();
     throw new Error('No autenticado');
   }
   if (!res.ok) throw new Error(`Error ${res.status}`);
@@ -294,8 +296,29 @@ export function markMailboxRead(mailboxId: string): Promise<{ updated: number }>
  * libera el espacio que ocupaban. Sin vuelta atrás: quien llame ha de haberlo
  * confirmado antes.
  */
-export function purgeEmails(ids: string[]): Promise<{ deleted: number }> {
+export function purgeEmails(ids: string[]): Promise<PurgeResult> {
   return postJson('/api/purge', { ids });
+}
+
+/** Lo que se eliminó y, en la bóveda, lo que no se pudo y sigue donde estaba. */
+export interface PurgeResult {
+  deleted: number;
+  failed?: number;
+}
+
+/** Vacía una carpeta DEFINITIVAMENTE, también lo que la lista no tiene cargado. */
+export async function emptyMailbox(mailboxId: string): Promise<PurgeResult> {
+  let borrados = 0;
+  // Sin cursor: cada pasada pide la primera página, que ya no es la misma
+  // porque la anterior se borró. Se para al vaciarse o al no avanzar.
+  for (let vueltas = 0; vueltas < 200; vueltas++) {
+    const { emails: pagina } = await listEmails(mailboxId, { limit: 100 });
+    if (pagina.length === 0) break;
+    const { deleted } = await purgeEmails(pagina.map((e) => e.id));
+    borrados += deleted;
+    if (deleted === 0) throw new Error('purge: sin avance');
+  }
+  return { deleted: borrados };
 }
 
 /** Un cambio del delta incremental: el sobre + su carpeta (para ubicarlo en la vista). */

@@ -46,41 +46,10 @@ import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
 import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { PRESETS, validSchedule, type PresetId } from '../lib/programacion.js';
 import DemoBanner from './DemoBanner.js';
+import EditarServicio from './EditarServicio.js';
 import ServiceLogsModal from './ServiceLogsModal.js';
-
-/**
- * Frecuencias ofrecidas. Cubren lo que pide casi todo el mundo; `custom` abre el
- * campo libre para quien sepa escribir cron, que no tiene por qué ser la mayoría.
- */
-const PRESETS = [
-  { id: '@hourly', expr: '@hourly' },
-  { id: '@daily', expr: '@daily' },
-  { id: '@weekly', expr: '@weekly' },
-  { id: '@monthly', expr: '@monthly' },
-  { id: 'every15', expr: '*/15 * * * *' },
-  { id: 'every5', expr: '*/5 * * * *' },
-  { id: 'custom', expr: '' },
-] as const;
-
-type PresetId = (typeof PRESETS)[number]['id'];
-
-/**
- * Mismo criterio que `domain.ValidCronSchedule`: macro conocida, `@every <algo>`
- * o cinco campos. Es una comprobación superficial a propósito —el parser de
- * verdad es el API server de Kubernetes— y sirve para no mandar un formulario que
- * va a volver con un 400.
- */
-const MACROS = ['@hourly', '@daily', '@midnight', '@weekly', '@monthly', '@yearly', '@annually'];
-function validSchedule(raw: string): boolean {
-  const s = raw.trim();
-  if (!s) return false;
-  if (s.startsWith('@')) {
-    if (MACROS.includes(s)) return true;
-    return s.startsWith('@every ') && s.slice('@every '.length).trim() !== '';
-  }
-  return s.split(/\s+/).length === 5;
-}
 
 /** Nombre de servicio: se usa como nombre de objeto en Kubernetes. */
 const TASK_NAME = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -148,6 +117,7 @@ function Inner({ project, crons, jobs, workers, images, live, locale, error }: P
   const [workerItems, setWorkerItems] = useState<ManagedService[]>(workers);
   const [pendingDelete, setPendingDelete] = useState<ManagedService | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState<ManagedService | null>(null);
 
   async function confirmDelete() {
     const target = pendingDelete;
@@ -193,6 +163,7 @@ function Inner({ project, crons, jobs, workers, images, live, locale, error }: P
           toast={toast}
           onCreated={(s) => setCronItems((prev) => [...prev, s])}
           onDelete={setPendingDelete}
+          onEdit={setEditing}
           deleting={deleting}
         />
         <JobSection
@@ -215,9 +186,27 @@ function Inner({ project, crons, jobs, workers, images, live, locale, error }: P
           toast={toast}
           onCreated={(s) => setWorkerItems((prev) => [...prev, s])}
           onDelete={setPendingDelete}
+          onEdit={setEditing}
           deleting={deleting}
         />
       </div>
+
+      {editing ? (
+        <EditarServicio
+          key={editing.id}
+          service={editing}
+          images={images}
+          t={t}
+          onClose={() => setEditing(null)}
+          onSaved={(next) => {
+            const cambiar = (prev: ManagedService[]) =>
+              prev.map((s) => (s.id === next.id ? next : s));
+            setCronItems(cambiar);
+            setWorkerItems(cambiar);
+            setEditing(null);
+          }}
+        />
+      ) : null}
 
       <Modal
         open={pendingDelete !== null}
@@ -255,6 +244,11 @@ interface SectionProps {
   toast: Toast;
   onCreated: (s: ManagedService) => void;
   onDelete: (s: ManagedService) => void;
+  /**
+   * Los trabajos puntuales no lo llevan: su objeto no se puede cambiar en el clúster, así que
+   * guardar no haría nada o, si el anterior ya se recogió, lo lanzaría otra vez.
+   */
+  onEdit?: ((s: ManagedService) => void) | undefined;
   deleting: boolean;
 }
 
@@ -269,6 +263,7 @@ function CronSection({
   toast,
   onCreated,
   onDelete,
+  onEdit,
   deleting,
 }: SectionProps) {
   const [name, setName] = useState('');
@@ -496,6 +491,7 @@ function CronSection({
         emptyTitle={t('tasks.cron.empty.title')}
         emptyDesc={t('tasks.cron.empty.desc')}
         onDelete={onDelete}
+        onEdit={onEdit}
         deleting={deleting}
       />
     </section>
@@ -729,6 +725,7 @@ function TaskList({
   emptyTitle,
   emptyDesc,
   onDelete,
+  onEdit,
   deleting,
 }: {
   items: ManagedService[];
@@ -737,6 +734,7 @@ function TaskList({
   emptyTitle: string;
   emptyDesc: string;
   onDelete: (s: ManagedService) => void;
+  onEdit?: ((s: ManagedService) => void) | undefined;
   deleting: boolean;
 }) {
   if (items.length === 0) {
@@ -779,13 +777,23 @@ function TaskList({
                     {s.targetUrl ?? s.image ?? t('tasks.target.unknown')}
                   </p>
                 </div>
-                <div class="ml-auto flex shrink-0 items-center gap-2">
+                <div class="ml-auto flex flex-wrap items-center gap-2">
                   <Badge tone={statusTone(s.status)}>{statusLabel(t, s.status)}</Badge>
                   {/* Una tarea que falla cada noche solo se puede depurar leyendo
                       lo que escribió, y eso no estaba en ninguna pantalla. */}
                   {s.id ? <RunNowButton service={s.id} name={s.name} t={t} /> : null}
                   {s.id ? (
                     <ServiceLogsModal serviceId={s.id} serviceName={s.name} locale={locale} />
+                  ) : null}
+                  {s.id && onEdit ? (
+                    <Button
+                      variant="ghost"
+                      class="text-sm"
+                      aria-label={t('env.editVar', { key: s.name })}
+                      onClick={() => onEdit(s)}
+                    >
+                      {t('common.edit')}
+                    </Button>
                   ) : null}
                   {s.id ? (
                     <Button
@@ -825,6 +833,7 @@ function WorkerSection({
   toast,
   onCreated,
   onDelete,
+  onEdit,
   deleting,
 }: SectionProps) {
   const [name, setName] = useState('');
@@ -999,6 +1008,7 @@ function WorkerSection({
         emptyTitle={t('tasks.worker.empty.title')}
         emptyDesc={t('tasks.worker.empty.desc')}
         onDelete={onDelete}
+        onEdit={onEdit}
         deleting={deleting}
       />
     </section>

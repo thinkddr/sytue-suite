@@ -86,6 +86,7 @@ func main() {
 	p := certipdf.NuevaPantalla(tr.T)
 	p.Idioma = string(tr.Locale())
 	p.Autor = persona.Nombre
+	p.Almacen, p.SitioPorRuta = l.Personal(), true
 	p.Barra().SinPedirFirma = true
 	// La ruta de un reciente es la del disco: FileByPath la resuelve sin copiar nada.
 	p.RutaDeReciente = func(f api.File) string { return f.Path }
@@ -126,6 +127,7 @@ func main() {
 			go func() { _ = c.abrirRuta(context.Background(), r) }()
 		}
 	}
+	p.AlTitulo = c.titular
 	p.AlCrear = func() { go c.crear() }
 	p.AlElegir = c.elegir
 	p.AlAbrirLocal = func(ruta string) { go func() { _ = c.abrirRuta(context.Background(), ruta) }() }

@@ -48,11 +48,11 @@ type Gesto struct {
 
 // esTrazo, esLinea y marcaTexto son los tres grupos de herramientas de `Hoja`: las que
 // siguen la mano, las de dos puntos y las que marcan texto seleccionado.
-func esTrazo(h Herramienta) bool { return h == Lapiz }
+func esTrazo(h Herramienta) bool { return h == Lapiz || h == Goma }
 
-func esLinea(h Herramienta) bool { return h == Linea || h == Flecha || h == Medida }
+func esLinea(h Herramienta) bool { return h == Linea || h == Flecha || h == Medida || h == Llamada }
 
-func marcaTexto(h Herramienta) bool { return h == Resaltar || h == Subrayar || h == Tachar }
+func marcaTexto(h Herramienta) bool { _, ok := marcaDeTexto[h]; return ok }
 
 // seleccionaTexto son las herramientas con las que arrastrar sobre la hoja selecciona su
 // texto: las de marcar y, en el escritorio, la mano, que en la web deja seleccionar y
@@ -73,7 +73,7 @@ func (h *Hoja) PonerHerramienta(hm Herramienta, tinta color.NRGBA, grosor float6
 	cambia := h.herramienta != hm
 	h.herramienta, h.tinta, h.grosor = hm, tinta, grosor
 	if cambia {
-		h.gesto = nil
+		h.gesto, h.sinPrevia = nil, false
 	}
 	h.mu.Unlock()
 	if cambia {
@@ -122,10 +122,10 @@ func (h *Hoja) Arrastrar(pos fyne.Position, delta fyne.Delta) {
 	}
 	g := copiaGesto(h.gesto)
 	h.mu.Unlock()
-	h.refrescarPrevia()
 	if h.AlGesto != nil {
 		h.AlGesto(h, g, false)
 	}
+	h.refrescarPrevia() // después, que es quien dice si se dibuja algo
 }
 
 // Soltar acaba el gesto y se lo entrega a quien decide qué hacer con él.
@@ -140,6 +140,15 @@ func (h *Hoja) Soltar() {
 	}
 }
 
+// ajustado es el gesto con sus dos esquinas en las guías y en la cuadrícula, si pasan cerca. A
+// mano alzada, o seleccionando texto, tal cual.
+func (h *Hoja) ajustado(g Gesto) Gesto {
+	if !esTrazo(h.herramienta) && !seleccionaTexto(h.herramienta) {
+		g.Desde, g.Hasta = h.iman.en(h.zoom, g.Desde), h.iman.en(h.zoom, g.Hasta)
+	}
+	return g
+}
+
 func copiaGesto(g *Gesto) Gesto {
 	c := *g
 	c.Trazo = append([][2]float64(nil), g.Trazo...)
@@ -152,7 +161,7 @@ func copiaGesto(g *Gesto) Gesto {
 func cajaPrevia(g Gesto, hm Herramienta, grosor float64) (x, y, w, h float64) {
 	minX, minY := math.Min(g.Desde[0], g.Hasta[0]), math.Min(g.Desde[1], g.Hasta[1])
 	maxX, maxY := math.Max(g.Desde[0], g.Hasta[0]), math.Max(g.Desde[1], g.Hasta[1])
-	if esTrazo(hm) {
+	if esTrazo(hm) || vaPorPuntos(hm) {
 		for _, p := range g.Trazo {
 			minX, minY = math.Min(minX, p[0]), math.Min(minY, p[1])
 			maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
@@ -169,12 +178,21 @@ func pintarPrevia(g Gesto, hm Herramienta, tinta color.NRGBA, grosor float64, w,
 	p := nuevoPincel(w, h, float64(w)/bw, ox, oy)
 	x, y, cw, ch := cajaDe(g.Desde[0], g.Desde[1], g.Hasta[0], g.Hasta[1])
 	switch {
-	case esTrazo(hm):
+	case esMarca(hm):
+		p.pintarMarca(hm, g, tinta, grosor)
+	case hm == Goma:
+		p.linea(g.Trazo, tinta, grosor)
+		p.elipse(g.Hasta[0]-grosor/2, g.Hasta[1]-grosor/2, grosor, grosor, colorCensura, bw/float64(w))
+	case esTrazo(hm) || vaPorPuntos(hm):
 		p.linea(g.Trazo, tinta, grosor)
 	case esLinea(hm):
 		p.linea([][2]float64{g.Desde, g.Hasta}, tinta, grosor)
 	case hm == Elipse:
 		p.elipse(x, y, cw, ch, tinta, grosor)
+	case hm == EditarObjetos || hm == MarcarArticulo:
+		tenue := tinta
+		tenue.A = 26
+		p.caja(x, y, cw, ch, tenue, tinta, 1.5*bw/float64(w), nil)
 	case hm == Censura:
 		// `fill="#111111"` y el contorno igual: se ve tal y como quedará.
 		p.caja(x, y, cw, ch, colorCensura, colorCensura, grosor, nil)
@@ -201,10 +219,20 @@ func (h *Hoja) refrescarPrevia() {
 func (h *Hoja) generarPrevia(w, alto int) image.Image {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.gesto == nil || seleccionaTexto(h.herramienta) || w <= 0 || alto <= 0 {
+	g := h.enCurso()
+	if g == nil || seleccionaTexto(h.herramienta) || w <= 0 || alto <= 0 {
 		return image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	}
-	return pintarPrevia(*h.gesto, h.herramienta, h.tinta, h.grosor, w, alto)
+	tinta := h.tinta
+	switch h.herramienta {
+	case EditarObjetos, MarcarArticulo:
+		tinta = h.papel.acento() // es un recuadro para elegir, no algo que se dibuje
+	case Goma:
+		tinta = h.papel.color() // por donde pasa deja ver el papel, y algo de lo que quita
+		tinta.A = 200
+	default:
+	}
+	return pintarPrevia(*g, h.herramienta, tinta, h.grosor, w, alto)
 }
 
 // tapaHoja es la capa que recoge el puntero cuando hay una herramienta: el `<svg>` con
@@ -214,21 +242,33 @@ type tapaHoja struct {
 	widget.BaseWidget
 	h         *Hoja
 	cancelado bool
+	// tocando: el dedo se ha movido al poner una esquina, y ya está puesta.
+	tocando bool
 	// doble es cuándo y dónde fue el último doble clic: un clic justo después, en el
 	// mismo sitio, es el triple.
 	doble      time.Time
 	dondeDoble fyne.Position
 }
 
+// tapaDoble es la de las herramientas en las que cuenta el doble clic. Fyne espera su plazo
+// antes de dar el suelto, y para elegir algo es tarde: puede que ni Mayúsculas siga pulsada.
+type tapaDoble struct{ tapaHoja }
+
 var (
 	_ fyne.Draggable      = (*tapaHoja)(nil)
 	_ fyne.Tappable       = (*tapaHoja)(nil)
-	_ fyne.DoubleTappable = (*tapaHoja)(nil)
+	_ fyne.DoubleTappable = (*tapaDoble)(nil)
 	_ desktop.Cursorable  = (*tapaHoja)(nil)
 )
 
 func nuevaTapa(h *Hoja) *tapaHoja {
 	t := &tapaHoja{h: h}
+	t.ExtendBaseWidget(t)
+	return t
+}
+
+func nuevaTapaDoble(h *Hoja) *tapaDoble {
+	t := &tapaDoble{tapaHoja{h: h}}
 	t.ExtendBaseWidget(t)
 	return t
 }
@@ -242,19 +282,32 @@ func (t *tapaHoja) CreateRenderer() fyne.WidgetRenderer {
 //
 // ponytail: con la mano la web solo lo pone encima del texto; aquí, en toda la hoja.
 func (t *tapaHoja) Cursor() desktop.Cursor {
-	if seleccionaTexto(t.h.Herramienta()) {
+	switch hm := t.h.Herramienta(); {
+	case seleccionaTexto(hm) || hm == EditarTexto:
 		return desktop.TextCursor
+	case hm != EditarObjetos:
+		return desktop.CrosshairCursor
+	case t.h.objetos != nil && t.h.objetos.coge:
+		return desktop.PointerCursor
 	}
-	return desktop.CrosshairCursor
+	return desktop.DefaultCursor
 }
 
 func (t *tapaHoja) Dragged(e *fyne.DragEvent) {
+	if vaPorPuntos(t.h.Herramienta()) {
+		if ui.EsTactil() && !t.tocando {
+			t.tocando = true
+			t.esquina(e.Position.SubtractXY(e.Dragged.DX, e.Dragged.DY))
+		}
+		return
+	}
 	if !t.cancelado {
 		t.h.Arrastrar(e.Position, e.Dragged)
 	}
 }
 
 func (t *tapaHoja) DragEnd() {
+	t.tocando = false
 	if t.cancelado {
 		t.cancelado = false
 		return
@@ -272,14 +325,20 @@ func (t *tapaHoja) CancelarArrastre() {
 	if activo {
 		t.cancelado = true
 		t.h.refrescarPrevia()
+		if t.h.marco != nil {
+			t.h.marco.dejar()
+		}
 	}
 }
 
 // Tapped es un clic sin arrastrar: un gesto de un punto, que con la mano quita la
 // selección, como un clic en el texto del navegador. Las demás no hacen nada con él.
 func (t *tapaHoja) Tapped(e *fyne.PointEvent) {
+	if ui.EsTactil() {
+		t.esquina(e.Position) // con ratón ya la puso [tapaHoja.MouseDown]
+	}
 	clics := 0
-	if d := e.Position.Subtract(t.dondeDoble); time.Since(t.doble) < plazoTriple && d.X*d.X+d.Y*d.Y < 16 {
+	if esTriple(t.doble, t.dondeDoble, e.Position) {
 		clics = 3
 	}
 	t.doble = time.Time{}
@@ -290,7 +349,11 @@ func (t *tapaHoja) Tapped(e *fyne.PointEvent) {
 //
 // ponytail: con el doble clic atendido, Fyne espera su plazo antes de dar el clic suelto,
 // así que quitar la selección con un clic tarda ese rato en verse.
-func (t *tapaHoja) DoubleTapped(e *fyne.PointEvent) {
+func (t *tapaDoble) DoubleTapped(e *fyne.PointEvent) {
+	if ui.EsTactil() {
+		t.esquina(e.Position)
+		t.esquina(e.Position)
+	}
 	t.doble, t.dondeDoble = time.Now(), e.Position
 	t.clic(e.Position, 2)
 }
@@ -299,8 +362,14 @@ func (t *tapaHoja) DoubleTapped(e *fyne.PointEvent) {
 // del doble.
 const plazoTriple = 800 * time.Millisecond
 
+// esTriple dice si un clic suelto en ese punto es el tercero tras el último doble.
+func esTriple(doble time.Time, donde, en fyne.Position) bool {
+	d := en.Subtract(donde)
+	return time.Since(doble) < plazoTriple && d.X*d.X+d.Y*d.Y < 16
+}
+
 func (t *tapaHoja) clic(pos fyne.Position, clics int) {
-	if z := t.h.zoom; z > 0 && t.h.AlGesto != nil {
+	if z := t.h.zoom; z > 0 && t.h.AlGesto != nil && !vaPorPuntos(t.h.Herramienta()) {
 		q := [2]float64{float64(pos.X) / z, float64(pos.Y) / z}
 		t.h.AlGesto(t.h, Gesto{Desde: q, Hasta: q, Clics: clics}, true)
 	}

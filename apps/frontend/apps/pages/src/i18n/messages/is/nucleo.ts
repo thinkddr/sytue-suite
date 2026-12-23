@@ -412,4 +412,36 @@ export const nucleo = {
   'seo.site_noindex': 'Allur vefurinn er falinn fyrir leitarvélum (noindex).',
   'seo.share_image_missing':
     'Vefurinn hefur enga deilimynd: tenglar í skilaboðum og samfélagsmiðlum birtast án myndar.',
+  'releases.title': 'Birtingar',
+  'releases.intro':
+    'Allt sem hefur verið birt hingað til. Að fara til baka breytir vefsvæðinu, ekki drögunum.',
+  'releases.load_error': 'Ekki tókst að sækja birtingarnar',
+  'releases.empty': 'Ekkert hefur verið birt enn.',
+  'releases.number': 'Birting {numero}',
+  'releases.live': 'Á vefnum',
+  'releases.restore': 'Fara aftur í þessa',
+  'releases.restore_named': 'Fara aftur í birtingu {numero}',
+  'releases.confirm_title': 'Fara aftur í birtingu {numero}?',
+  'releases.confirm': 'Á {direccion} birtist vefsvæðið eins og það var birt {fecha}.',
+  'releases.confirm_extra':
+    'Það á líka við um lagatexta og vörur þess tíma. Drögin í ritlinum breytast ekki.',
+  'releases.done': 'Birting {numero} er á vefnum.',
+  'releases.error': 'Ekki tókst að fara aftur í þessa birtingu. Reyndu aftur.',
+  'settings.unpublish': 'Taka vefsvæðið niður',
+  'settings.unpublish_desc': 'Vefsvæðið hættir að sjást. Engu er eytt.',
+  'settings.unpublish_confirm':
+    '{direccion} hættir að sýna vefsvæðið: þar stendur þá að það sé ekki til. Forskoðanir hætta líka að virka. Drögin, pantanirnar og svörin haldast og þú getur birt það aftur hvenær sem er.',
+  'settings.unpublished': 'Vefsvæðið sést ekki lengur. Þú getur birt það aftur hvenær sem er.',
+  'settings.unpublish_error': 'Ekki tókst að taka vefsvæðið niður. Reyndu aftur.',
+  'settings.unpublish_pending':
+    'Vefsvæðið gæti enn verið sýnilegt. Reyndu aftur til að ljúka verkinu.',
+  'analytics.period': 'Tímabil',
+  'analytics.days': { one: '{count} dagur', other: '{count} dagar' },
+  'analytics.top_pages': 'Mest skoðaðar síður',
+  'analytics.sources': 'Hvaðan heimsóknir koma',
+  'analytics.sources_help':
+    'Vefir með tengli sem einhver hefur fylgt. Beinar heimsóknir eru ekki taldar upp.',
+  'analytics.no_data': 'Ekkert á þessu tímabili.',
+  'analytics.other': 'Aðrar',
+  'analytics.old_service': 'Í bili eru aðeins til heildartölur síðustu 30 daga.',
 };

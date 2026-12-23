@@ -77,7 +77,13 @@ export function ChannelApp({
             ) : (
               <div class={REJILLA}>
                 {datos.videos.map((v) => (
-                  <VideoCard key={v.id} t={t} locale={locale} video={v} />
+                  <VideoCard
+                    key={v.id}
+                    t={t}
+                    locale={locale}
+                    video={v}
+                    persona={user?.id ?? null}
+                  />
                 ))}
               </div>
             )}

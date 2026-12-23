@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./matrix": "./src/matrix/index.ts",
     "./vault": "./src/vault.ts",
+    "./sesion": "./src/sesionDeLaPagina.ts",
     "./matrix/fixture": "./src/matrix/MatrixStorageFixture.tsx"
   },
   "files": [

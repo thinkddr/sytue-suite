@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	contract "git.sytue.eu/sytue/one/apps/nucleo/storage/ingress"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/ingress/keyring"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 	"git.sytue.eu/sytue/one/apps/nucleo/webport"
 )
 
@@ -48,6 +49,7 @@ func init() {
 	fallo.Conocido(privateMail.ErrClosed, "cerrado")
 	fallo.Conocido(privateMail.ErrNotFound, "no_encontrado")
 	fallo.Conocido(storage.ErrRecord, "registro")
+	fallo.Conocido(pqvault.ErrChanged, "boveda_cambiada")
 	fallo.Conocido(offline.ErrWorkPaused, "trabajo_pausado")
 	fallo.Conocido(offline.ErrWorkClosed, "trabajo_cerrado")
 	fallo.Conocido(offline.ErrWorkLease, "sin_arrendamiento")

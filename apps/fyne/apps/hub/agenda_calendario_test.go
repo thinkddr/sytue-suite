@@ -55,7 +55,7 @@ func TestLaAgendaDeOneEsLaDelCalendarioQueAbre(t *testing.T) {
 
 	corto, parar := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer parar()
-	if _, err := a.Hoy(corto, desde, hasta); !errors.Is(err, ErrSinCalendario) {
+	if _, err := a.Dias(corto, desde, hasta, 6); !errors.Is(err, ErrSinCalendario) {
 		t.Fatalf("sin calendario: %v", err)
 	}
 
@@ -64,7 +64,7 @@ func TestLaAgendaDeOneEsLaDelCalendarioQueAbre(t *testing.T) {
 	go func() {
 		ctx, parar := context.WithTimeout(context.Background(), 2*time.Second)
 		defer parar()
-		hoy, _ := a.Hoy(ctx, desde, hasta)
+		hoy, _ := a.Dias(ctx, desde, hasta, 6)
 		listo <- hoy
 	}()
 	time.Sleep(20 * time.Millisecond)
@@ -83,13 +83,13 @@ func TestLaAgendaDeOneEsLaDelCalendarioQueAbre(t *testing.T) {
 	quitar()
 	breve, pararBreve := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer pararBreve()
-	if hoy, err := a.Hoy(breve, desde, hasta); err != nil || len(hoy.Eventos) != 1 || hoy.Eventos[0].Resumen != "Otra cuenta" {
+	if hoy, err := a.Dias(breve, desde, hasta, 6); err != nil || len(hoy.Eventos) != 1 || hoy.Eventos[0].Resumen != "Otra cuenta" {
 		t.Fatalf("tras cambiar de cuenta: %+v, %v", hoy, err)
 	}
 	quitarOtro()
 	corto2, parar2 := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer parar2()
-	if _, err := a.Hoy(corto2, desde, hasta); !errors.Is(err, ErrSinCalendario) {
+	if _, err := a.Dias(corto2, desde, hasta, 6); !errors.Is(err, ErrSinCalendario) {
 		t.Fatalf("cerrado el calendario: %v", err)
 	}
 }

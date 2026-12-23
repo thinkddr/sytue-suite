@@ -4,9 +4,10 @@
  * (logout SSO vía BFF). docs/CONVENTIONS.md §11, docs/design.md §8.
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
   Avatar,
+  Button,
   Dropdown,
   Icon,
   LanguageSelect,
@@ -22,14 +23,32 @@ import {
   useToast,
   claseBotonCircular,
 } from '@sytue/ui';
-import { login, logout } from '@sytue/auth/client';
+import { cambiarDeOrganizacion, logout } from '@sytue/auth/client';
 import { appDomains } from '@sytue/config';
-import { useT } from '@sytue/i18n/preact';
+import { formatDateTime, formatTime } from '@sytue/i18n';
+import { useI18n } from '@sytue/i18n/preact';
 import type { PresenceState } from '@sytue/api-clients';
 import { useShell } from './context.js';
+import {
+  anunciarEstado,
+  decidirEstado,
+  EVENTO_ESTADO,
+  EXPIRY_OPTIONS,
+  expiryAt,
+  guardarEstado,
+  leerEstado,
+  recortarEstado,
+  type CambioDeEstado,
+  type EstadoAnunciado,
+  type StatusExpiry,
+} from './estado.js';
 
 /** Orden de presentacion; la etiqueta sale del catalogo (`presence.<estado>`). */
 const PRESENCE_OPTIONS: PresenceState[] = ['online', 'away', 'dnd', 'offline'];
+
+/** Cada cuánto se renueva la presencia mientras hay un mensaje puesto: el Hub la suelta a
+ *  los 45 s. Sin mensaje no se late, como hasta ahora. */
+const LATIDO_MS = 22_000;
 
 /** Una de MIS organizaciones, tal y como la sirve `/auth/organizations`. */
 interface MyOrg {
@@ -125,25 +144,226 @@ function SegmentadoDeEje<T extends string>({
   );
 }
 
+/**
+ * La presencia propia con su mensaje: qué se publica al abrir la app, cuándo se renueva y
+ * cómo se quita al caducar. La regla de quién manda es `decidirEstado`.
+ */
+function useEstadoPropio(
+  presence: PresenceState,
+  setPresence: (p: PresenceState) => void,
+): {
+  mensaje: string;
+  caduca: number | null;
+  ponerMensaje: (texto: string, caduca: number | null) => Promise<boolean>;
+  publicar: (state: PresenceState, texto: string) => Promise<boolean>;
+} {
+  const { user, hub, currentApp } = useShell();
+  const [estado, setEstado] = useState<{ texto: string; caduca: number | null }>({
+    texto: '',
+    caduca: null,
+  });
+  const previo = useRef<EstadoAnunciado | null>(null);
+  const presencia = useRef(presence);
+  presencia.current = presence;
+  const enRooms = currentApp === 'rooms';
+
+  /** Un latido: mira lo que hay, decide y publica. */
+  const latir = useCallback(async () => {
+    const vivo = await hub.miPresencia().catch(() => null);
+    const viva = vivo !== null && vivo.state !== 'offline';
+    const propio = leerEstado(user.id);
+    const nuevo = decidirEstado(vivo && { viva, mensaje: vivo.message }, propio, previo.current);
+    // Al abrir se respeta lo elegido en otra app: antes cada página volvía a «En línea».
+    const state = previo.current === null && viva ? vivo.state : presencia.current;
+    if (nuevo.olvidar) guardarEstado(user.id, null);
+    setPresence(state);
+    setEstado({
+      texto: nuevo.texto,
+      caduca: propio && !nuevo.olvidar && !nuevo.adoptado ? propio.caduca : null,
+    });
+    // En Rooms late Rooms; aquí se enseña lo que hay y no se publica dos veces.
+    if (enRooms) return;
+    previo.current = nuevo;
+    await hub.setPresence(state, nuevo.texto).catch(() => undefined);
+  }, [hub, user.id, enRooms, setPresence]);
+
+  useEffect(() => {
+    void latir();
+  }, [latir]);
+
+  // Con un mensaje puesto aquí se renueva; al llegar su hora, `leerEstado` ya no lo da y
+  // ese mismo latido publica el vacío.
+  const renovar = estado.texto !== '' && !enRooms;
+  const caduca = estado.caduca;
+  useEffect(() => {
+    if (!renovar) return;
+    const cada = setInterval(() => void latir(), LATIDO_MS);
+    // `setTimeout` no pasa de 2^31 ms; con plazos más largos basta el latido.
+    const falta = caduca === null ? Infinity : caduca - Date.now();
+    const alCaducar =
+      falta < LATIDO_MS * 100 ? setTimeout(() => void latir(), Math.max(0, falta)) : undefined;
+    return () => {
+      clearInterval(cada);
+      clearTimeout(alCaducar);
+    };
+  }, [renovar, caduca, latir]);
+
+  // Lo que se cambie en la cabecera de Rooms se ve también aquí.
+  useEffect(() => {
+    const alCambiar = (e: Event): void => {
+      const { presencia: p, texto } = (e as CustomEvent<CambioDeEstado>).detail;
+      setPresence(p);
+      setEstado({ texto, caduca: leerEstado(user.id)?.caduca ?? null });
+    };
+    document.addEventListener(EVENTO_ESTADO, alCambiar);
+    return () => document.removeEventListener(EVENTO_ESTADO, alCambiar);
+  }, [user.id, setPresence]);
+
+  const publicar = async (state: PresenceState, texto: string): Promise<boolean> => {
+    // En Rooms publica su propio latido, que se entera por el evento.
+    if (enRooms) {
+      anunciarEstado({ presencia: state, texto });
+      return true;
+    }
+    try {
+      await hub.setPresence(state, texto);
+      previo.current = { texto, adoptado: previo.current?.adoptado === true && texto !== '' };
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const ponerMensaje = async (escrito: string, hasta: number | null): Promise<boolean> => {
+    const texto = recortarEstado(escrito);
+    // Elegir «Desconectado» y dejar un mensaje no casan: nadie lo vería.
+    const state = presencia.current === 'offline' ? 'online' : presencia.current;
+    if (!(await publicar(state, texto))) return false;
+    previo.current = { texto, adoptado: false };
+    guardarEstado(user.id, texto ? { texto, caduca: hasta } : null);
+    setPresence(state);
+    setEstado({ texto, caduca: texto ? hasta : null });
+    return true;
+  };
+
+  return { mensaje: estado.texto, caduca, ponerMensaje, publicar };
+}
+
+/** «Estado personalizado» del menú: el texto y cuándo se quita solo. */
+function MensajeDeEstado({
+  mensaje,
+  hasta,
+  guardar,
+}: {
+  mensaje: string;
+  /** «Hasta 18:30», ya escrito; vacío si no caduca. */
+  hasta: string;
+  guardar: (texto: string, plazo: StatusExpiry) => Promise<boolean>;
+}): JSX.Element {
+  const { t } = useI18n();
+  const [borrador, setBorrador] = useState(mensaje);
+  const [plazo, setPlazo] = useState<StatusExpiry>('never');
+  const [guardando, setGuardando] = useState(false);
+  // Plegado: desplegado siempre, «Cerrar sesión» se iba de la vista a 1280×800.
+  const [abierto, setAbierto] = useState(false);
+  // El mensaje puede llegar con el menú ya abierto (la consulta al Hub).
+  useEffect(() => setBorrador(mensaje), [mensaje]);
+
+  const enviar = async (texto: string): Promise<void> => {
+    setGuardando(true);
+    if (await guardar(texto, plazo)) setAbierto(false);
+    setGuardando(false);
+  };
+  const campo =
+    'border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-2 py-1.5 text-sm outline-none pointer-coarse:min-h-[max(44px,2.75rem)]';
+
+  return (
+    <>
+      <MenuItem
+        icon={<Icon name="pen" size={18} />}
+        aria-expanded={abierto}
+        onClick={() => setAbierto((v) => !v)}
+      >
+        <span class="min-w-0 flex-1">
+          <span class="block truncate">{mensaje || t('account.status')}</span>
+          {hasta ? <span class="sytue-meta block truncate">{hasta}</span> : null}
+        </span>
+        <Icon name="chevronDown" size={16} class={abierto ? 'rotate-180' : undefined} />
+      </MenuItem>
+      {abierto ? (
+        <form
+          class="px-3 pt-1.5 pb-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enviar(borrador);
+          }}
+        >
+          <label class="sytue-label mb-1 block font-medium" for="sytue-estado-texto">
+            {t('account.status')}
+          </label>
+          <input
+            id="sytue-estado-texto"
+            type="text"
+            value={borrador}
+            maxLength={100}
+            autocomplete="off"
+            placeholder={t('account.status.placeholder')}
+            onInput={(e) => setBorrador(e.currentTarget.value)}
+            class={campo}
+          />
+          <label class="sytue-label mt-2 mb-1 block font-medium" for="sytue-estado-plazo">
+            {t('account.status.clearAfter')}
+          </label>
+          <select
+            id="sytue-estado-plazo"
+            value={plazo}
+            onChange={(e) => setPlazo(e.currentTarget.value as StatusExpiry)}
+            class={campo}
+          >
+            {EXPIRY_OPTIONS.map((o) => (
+              <option key={o} value={o}>
+                {t(`account.status.expiry.${o}`)}
+              </option>
+            ))}
+          </select>
+          <div class="mt-2 flex items-center justify-end gap-2">
+            {mensaje ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={guardando}
+                onClick={() => void enviar('')}
+              >
+                {t('account.status.clear')}
+              </Button>
+            ) : null}
+            <Button size="sm" type="submit" disabled={guardando || !borrador.trim()}>
+              {t('ui.save')}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </>
+  );
+}
+
 export function AccountMenu({ circular = false }: { circular?: boolean } = {}): JSX.Element {
-  const { user, hub } = useShell();
+  const { user, hub, currentApp } = useShell();
   const { mode, setMode, colorChoice, orgColor, setColor, formaChoice, orgForma, setForma } =
     useTheme();
   // Una cuenta personal no tiene organización que fije nada: no se le ofrece seguirla.
   const conOrg = user.orgKind !== 'personal';
   const { notify } = useToast();
-  const t = useT();
+  const { t, locale } = useI18n();
   const [presence, setPresence] = useState<PresenceState>('online');
+  // En Rooms el mensaje se pone en su cabecera y es Rooms quien late: aquí solo se lee.
+  const enRooms = currentApp === 'rooms';
+  const { mensaje, caduca, ponerMensaje, publicar } = useEstadoPropio(presence, setPresence);
   // Las organizaciones de esta persona. `null` = todavía no se sabe; con una
   // sola o con ninguna no se pinta selector, porque un desplegable con una
   // opción es una pregunta sin respuesta alternativa.
   const [orgs, setOrgs] = useState<MyOrg[] | null>(null);
   const [cambiandoOrg, setCambiandoOrg] = useState('');
-
-  // Publica presencia "online" al montar la shell.
-  useEffect(() => {
-    void hub.setPresence('online').catch(() => undefined);
-  }, [hub]);
 
   // Desconexión al cerrar la pestaña o el navegador. `pagehide` y no
   // `beforeunload`: este último no dispara en iOS Safari al cerrar pestaña (solo
@@ -182,36 +402,22 @@ export function AccountMenu({ circular = false }: { circular?: boolean } = {}): 
   const cambiarOrg = async (org: MyOrg) => {
     if (org.active || cambiandoOrg) return;
     setCambiandoOrg(org.id);
-    try {
-      const res = await fetch('/auth/organizations', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ org_id: org.id }),
-      });
-      if (!res.ok) throw new Error('http');
-      // `login()` y no `/auth/login` a pelo: la shell vive en TODAS las apps y en
-      // el dominio de organización cada una va bajo su prefijo (`/mail/auth/login`),
-      // así que la ruta desnuda es la raíz del HOST —un 404 de Traefik tras el PUT,
-      // medido: las cinco apps lo daban—. El helper compone con el base publicado
-      // por el servidor (`window.__sytueBase`), igual que hace `logout()` abajo.
-      login(window.location.pathname);
-    } catch {
-      setCambiandoOrg('');
-      notify({
-        tone: 'danger',
-        title: t('account.switchOrgFailed'),
-        description: t('error.connection'),
-      });
-    }
+    // `cambiarDeOrganizacion` rehace el login con el prefijo de la app: la shell vive en
+    // todas, y en el dominio de organización `/auth/login` a pelo era un 404 de Traefik.
+    if (await cambiarDeOrganizacion(org.id)) return;
+    setCambiandoOrg('');
+    notify({
+      tone: 'danger',
+      title: t('account.switchOrgFailed'),
+      description: t('error.connection'),
+    });
   };
 
   // Cambio optimista; si el Hub falla, revierte y avisa.
   const changePresence = async (state: PresenceState) => {
     const previous = presence;
     setPresence(state);
-    try {
-      await hub.setPresence(state);
-    } catch {
+    if (!(await publicar(state, mensaje))) {
       setPresence(previous);
       notify({
         tone: 'danger',
@@ -219,6 +425,19 @@ export function AccountMenu({ circular = false }: { circular?: boolean } = {}): 
         description: t('error.connection'),
       });
     }
+  };
+
+  /** Pone el mensaje (vacío, lo quita). Si el Hub falla, el campo conserva lo escrito. */
+  const guardarMensaje = async (texto: string, plazo: StatusExpiry): Promise<boolean> => {
+    const ok = await ponerMensaje(texto, expiryAt(plazo));
+    if (!ok) {
+      notify({
+        tone: 'danger',
+        title: t('account.presenceFailed'),
+        description: t('error.connection'),
+      });
+    }
+    return ok;
   };
 
   return (
@@ -346,6 +565,22 @@ export function AccountMenu({ circular = false }: { circular?: boolean } = {}): 
             {presence === state ? <Icon name="check" size={16} /> : null}
           </MenuItem>
         ))}
+        {enRooms ? null : (
+          <MensajeDeEstado
+            mensaje={mensaje}
+            hasta={
+              caduca === null
+                ? ''
+                : t('account.status.until', {
+                    when:
+                      new Date(caduca).toDateString() === new Date().toDateString()
+                        ? formatTime(locale, caduca)
+                        : formatDateTime(locale, caduca),
+                  })
+            }
+            guardar={guardarMensaje}
+          />
+        )}
         <MenuSeparator />
         {/* Preferencias de la sesión: apariencia e idioma juntos, que es donde el
             usuario los busca. El idioma se guarda para toda la suite. */}

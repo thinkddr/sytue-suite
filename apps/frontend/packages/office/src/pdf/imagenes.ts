@@ -111,9 +111,13 @@ function cargarSVG(svg: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.onload = () => resolver(img);
     img.onerror = () => rechazar(new Error('svg_ilegible'));
-    img.src = 'data:image/svg+xml;base64,' + aBase64(asegurarNamespace(svg));
+    img.src = svgComoURL(svg);
   });
 }
+
+/** El SVG de una página como la dirección de una imagen. */
+export const svgComoURL = (svg: string): string =>
+  'data:image/svg+xml;base64,' + aBase64(asegurarNamespace(svg));
 
 /**
  * `btoa` solo acepta bytes latin-1, así que una página con un solo acento lo

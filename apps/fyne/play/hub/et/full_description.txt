@@ -4,7 +4,7 @@ Kogu Sytue One ühe klõpsu kaugusel, sama ukse kaudu.
 • Tänane päevakava ja lugemata e-kirjad avalehel, kõrval komplekti hiljutised tegevused ja teie teavitused.
 • Ühendage oma seadmed ja laadige alla natiivsed rakendused.
 • Käivitaja komplekti rakenduste ja kolmandate osapoolte rakendustega, mille teie organisatsioon ühendab.
-• Kiirtoimingud: kirjuta e-kiri, uus dokument, laadi üles Drive’i, loo sündmus.
+• Kiirtoimingud: e-kirja kirjutamine, uus dokument, Drive’i üleslaadimine, sündmuse loomine.
 • Hiljutised kogu komplektis: viimased asjad Drive’ist, Docusest, Mailist või Roomsist.
 • Teavituskeskus ja kohalolek, mis on kogu komplektis ühised.
 • Seadmete ühendamine: profiil iPhone’ile ja Macile, Androidile ja arvutile, kahe sammuga.

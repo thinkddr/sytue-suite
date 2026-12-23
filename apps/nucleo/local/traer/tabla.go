@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/validation"
 )
 
 // # Las tablas de «Tus datos»
@@ -116,19 +118,11 @@ func tablaCSV(datos []byte) ([]fila, error) {
 		f := fila{}
 		for i, c := range cabecera {
 			if i < len(celdas) {
-				f[c] = valor{texto: sinApostrofo(celdas[i])}
+				f[c] = valor{texto: validation.CSVUnsafe(celdas[i])}
 			}
 		}
 		out = append(out, f)
 	}
-}
-
-// sinApostrofo deshace la neutralización de un texto que empezaba como una fórmula.
-func sinApostrofo(s string) string {
-	if len(s) > 1 && s[0] == '\'' && strings.ContainsRune("=+-@\t\r", rune(s[1])) {
-		return s[1:]
-	}
-	return s
 }
 
 func tablaXML(datos []byte) ([]fila, error) {

@@ -87,6 +87,11 @@ export const it: Catalog = {
     'La posta cifrata di questa app verrà eliminata da Sytue e verrà creata una nuova chiave. Mail riparte dalla copia che il server ha conservato quando la tua posta è passata alla cifratura; se è nata cifrata, riparte vuota. Si perde ciò che si trova solo nella cassaforte: la posta che hai ricevuto da quando è lì, la copia di ciò che hai inviato e ciò che hai modificato (cartelle, bozze, firme e filtri). Gli invii programmati non ancora partiti non partiranno. Le impostazioni di questo dispositivo e il resto del tuo account non vengono toccati. L’operazione non può essere annullata.',
   'vault.emptyMailUnderstood':
     'Ho capito che verranno eliminati la posta ricevuta e ciò che ho fatto in Mail da quando è nella cassaforte',
+  'vault.emptyMailLostBody':
+    'La posta cifrata di questa app verrà eliminata da Sytue e verrà creata una nuova chiave. Il server non conserva più nessuna copia dei tuoi messaggi: quelli nella cassaforte si perdono per sempre, insieme a bozze, firme e ciò che hai modificato in cartelle e filtri. Gli invii programmati non ancora partiti non partiranno. Le impostazioni di questo dispositivo e il resto del tuo account non vengono toccati. L’operazione non può essere annullata.',
+  'vault.emptyMailLostUnderstood': 'Ho capito che tutta la mia posta andrà persa per sempre',
+  'vault.mailClientsUnavailable':
+    'I client di posta (IMAP e SMTP) non sono disponibili: la tua posta è nella cassaforte e si apre solo in Sytue Mail.',
   'vault.failed':
     'Impossibile aprire i dati cifrati. Riprova o accedi di nuovo a Sytue ID. Se la chiave è andata persa, puoi svuotare i dati cifrati di questa app.',
   'vault.failedMail':
@@ -224,6 +229,16 @@ export const it: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Accedi di nuovo',
+  'session.signInNewTab': 'Accedi in una nuova scheda',
+  'session.ended': 'La sessione è terminata. Accedi di nuovo per continuare.',
+  'session.endedKeepWork':
+    'La sessione è terminata. Accedi in una nuova scheda, poi torna qui e riprova: il testo scritto è ancora qui.',
+  'session.endedNative':
+    'La sessione è terminata. Accedendo di nuovo, questa pagina si ricarica e ciò che non è salvato va perso: copialo prima, se ti serve.',
+  'session.otherAccount':
+    'Hai effettuato di nuovo l’accesso con un altro account o un’altra organizzazione. Questa pagina appartiene a quella precedente, quindi non è stato inviato nulla: copia ciò che ti serve e ricarica la pagina, oppure accedi di nuovo con quella precedente.',
+  'session.reload': 'Ricarica la pagina',
 
   'notFound.overline': 'Errore 404',
   'notFound.title': 'Non abbiamo trovato questa pagina',
@@ -258,6 +273,7 @@ export const it: Catalog = {
   'suitePalette.input': 'Cerca o vai a',
   'suitePalette.placeholder': 'Cerca in Sytue One o vai a…',
   'suitePalette.typeToSearch': 'Scrivi per cercare in tutto Sytue One',
+  'suitePalette.calculator': 'Calcolatrice',
   'suitePalette.hint.move': 'sposta',
   'suitePalette.hint.open': 'apri',
   'suitePalette.hint.close': 'chiudi',
@@ -345,6 +361,16 @@ export const it: Catalog = {
   'account.presence': 'Presenza',
   'account.presenceActive': ' (attiva)',
   'account.presenceFailed': 'Non è stato possibile cambiare la presenza',
+  'account.status': 'Stato personalizzato',
+  'account.status.placeholder': 'A cosa stai lavorando?',
+  'account.status.clearAfter': 'Rimuovi tra',
+  'account.status.clear': 'Rimuovi',
+  'account.status.expiry.never': 'Non rimuovere',
+  'account.status.expiry.30m': '30 minuti',
+  'account.status.expiry.1h': '1 ora',
+  'account.status.expiry.today': 'Oggi',
+  'account.status.expiry.week': 'Questa settimana',
+  'account.status.until': 'Fino a {when}',
   'account.appearance': 'Aspetto',
   'account.appearance.system': 'Sistema',
   'account.appearance.light': 'Chiaro',
@@ -394,10 +420,10 @@ export const it: Catalog = {
   'presence.offline': 'Non in linea',
 
   'app.one.description': 'Portale e launcher della suite',
-  'app.mail.description': 'Posta elettronica',
+  'app.mail.description': 'Email, etichette e filtri',
   'app.drive.description': 'File e collaborazione',
-  'app.calendar.description': 'Calendario',
-  'app.contacts.description': 'Contatti',
+  'app.calendar.description': 'Eventi, promemoria e inviti',
+  'app.contacts.description': 'Persone, gruppi e rubriche',
   'app.docs.description': 'Documenti di testo',
   'app.notes.description': 'Note, taccuini e idee',
   'app.photos.description': 'Foto, album e modifica',
@@ -460,6 +486,7 @@ export const it: Catalog = {
   'dataflow.item.files': 'File',
   'dataflow.item.events': 'Calendario',
   'dataflow.item.contacts': 'Contatti',
+  'dataflow.item.notes': 'Note',
   'dataflow.item.messages': 'Messaggi',
   'dataflow.item.records': 'Dati dell’app',
   'dataflow.item.documents': 'Documenti',
@@ -540,6 +567,7 @@ export const it: Catalog = {
   'widgets.episodes': 'Episodi',
   'widgets.apps': 'App',
   'widgets.compose': 'Scrivi',
+  'widgets.complete': 'Completa',
   'widgets.storage': 'Spazio di archiviazione',
   'widgets.create': 'Crea evento',
   'widgets.newNote': 'Nuova nota',
@@ -589,4 +617,10 @@ export const it: Catalog = {
   'action.back': 'Indietro',
   'action.close': 'Chiudi',
   'action.copy': 'Copia',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Nascondi',
+  'vault.driveUploadsPending': 'Ancora da caricare su Drive: {names}',
+  'vault.driveUploadFailed': 'Impossibile caricare su Drive.',
+  'vault.driveEarlierUploadFailed':
+    'Un caricamento precedente su Drive da questo dispositivo non è terminato: si può riprovare da Drive.',
 };

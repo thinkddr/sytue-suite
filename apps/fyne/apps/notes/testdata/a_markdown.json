@@ -1,0 +1,67 @@
+[
+  {
+    "nombre": "títulos, párrafos y formato",
+    "html": "<h2>Plan</h2><p>Hola <b>mundo</b> y <i>más</i> <s>no</s></p>",
+    "md": "## Plan\n\nHola **mundo** y *más* ~~no~~"
+  },
+  {
+    "nombre": "los blancos quedan fuera de la marca",
+    "html": "<p>a<b> b </b>c</p>",
+    "md": "a **b** c"
+  },
+  {
+    "nombre": "tareas seguidas, en líneas",
+    "html": "<p>Compra</p><div class=\"task-row\"><input type=\"checkbox\" checked> <span>Pan</span></div><div class=\"task-row\"><input type=\"checkbox\"> <span>Ajo</span></div>",
+    "md": "Compra\n\n- [x] Pan\n- [ ] Ajo"
+  },
+  {
+    "nombre": "listas con sublistas",
+    "html": "<ul><li>uno<ol><li>a</li><li>b</li></ol></li><li>dos</li></ul>",
+    "md": "- uno\n  1. a\n  2. b\n- dos"
+  },
+  {
+    "nombre": "cita y panel",
+    "html": "<blockquote>una<br>dos</blockquote><div data-panel=\"info\"><p>Ojo</p></div>",
+    "md": "> una\n> dos\n\n> Ojo"
+  },
+  {
+    "nombre": "código con su lenguaje",
+    "html": "<pre><code data-lenguaje=\"go\">a := 1\nb</code></pre><p>usa <code>x_y</code></p>",
+    "md": "```go\na := 1\nb\n```\n\nusa `x_y`"
+  },
+  {
+    "nombre": "una tabla con barras",
+    "html": "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1|2</td><td><br></td></tr></tbody></table>",
+    "md": "| A | B |\n| --- | --- |\n| 1\\|2 |  |"
+  },
+  {
+    "nombre": "una barra que ya lleva la invertida delante no parte la celda",
+    "html": "<table><tbody><tr><td><code>grep a\\|b</code></td><td>x\\|y</td></tr></tbody></table>",
+    "md": "| `grep a\\\\\\|b` | x\\\\\\|y |\n| --- | --- |"
+  },
+  {
+    "nombre": "enlaces: los de la web se quedan, los adjuntos no",
+    "html": "<p><a href=\"https://sytue.eu\">Sytue</a> y <a href=\"adjunto:1-a\">acta.pdf</a></p>",
+    "md": "[Sytue](https://sytue.eu) y acta.pdf"
+  },
+  {
+    "nombre": "una imagen de la nota deja su texto",
+    "html": "<p><img src=\"adjunto:1-a\" alt=\"Plano\"></p>",
+    "md": "\\[Plano\\]"
+  },
+  {
+    "nombre": "sección que se pliega y regla",
+    "html": "<details data-expandir=\"\"><summary>Más</summary><p>dentro</p></details><hr>",
+    "md": "**Más**\n\ndentro\n\n---"
+  },
+  {
+    "nombre": "lo que se leería como marca va escapado",
+    "html": "<p># no es título</p><p>1. tampoco</p><p>2*3 y _x_ y snake_case</p>",
+    "md": "\\# no es título\n\n1\\. tampoco\n\n2\\*3 y \\_x\\_ y snake_case"
+  },
+  {
+    "nombre": "una nota vacía",
+    "html": "",
+    "md": ""
+  }
+]

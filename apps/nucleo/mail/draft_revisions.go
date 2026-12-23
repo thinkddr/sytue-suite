@@ -55,7 +55,7 @@ func (r *Repository) validDraftAttempt(value api.MailDraftAttempt) bool {
 }
 
 func (r *Repository) validateDraftRevision(work draftRevisionIntent) error {
-	if work.Version != 1 || !r.validDraftAttempt(work.Attempt) || work.Epoch != r.cfg.MigrationState.Epoch || work.Size <= 0 || work.Size > r.messageLimit() || len(work.Parents) > 1 {
+	if work.Version != 1 || !r.validDraftAttempt(work.Attempt) || work.Epoch != r.cfg.MigrationState.Epoch || work.Size <= 0 || work.Size > r.messageLimit() || len(work.Parents) > maxPadres {
 		return ErrRecord
 	}
 	row := storage.StreamSourceRow{Kind: "mime_message", ID: work.Attempt.ID, Size: work.Size, SHA256: work.SHA256}
@@ -150,7 +150,7 @@ func (r *Repository) loadDraftRevision(ctx context.Context, s storage.AtomicCata
 		return work, err
 	}
 	defer clear(prepared.envelope)
-	parents, err := versionReferences(s, objectID("message", attempt.ID))
+	parents, err := r.versionReferences(s, objectID("message", attempt.ID))
 	if err != nil {
 		return work, err
 	}
@@ -202,17 +202,27 @@ func (r *Repository) commitDraftRevisionLocked(ctx context.Context, s storage.At
 		return api.MailMessage{}, err
 	}
 	if work.Result == nil {
-		if err := r.commitDraftRevision(ctx, s, owner, &work); err != nil {
+		err := r.commitDraftRevision(ctx, s, owner, &work)
+		if errors.Is(err, errEliminado) {
+			// Eliminaron el borrador del todo entre preparar y guardar, y eliminado gana.
+			// Esta captura no se puede guardar nunca: se suelta, y quien siga escribiendo lo
+			// guarda otra vez con lo que tiene delante.
+			return api.MailMessage{}, errors.Join(err, r.soltarRevision(owner, work))
+		}
+		if err != nil {
 			return api.MailMessage{}, err
 		}
 	}
-	result := *work.Result
+	return *work.Result, r.soltarRevision(owner, work)
+}
+
+func (r *Repository) soltarRevision(owner string, work draftRevisionIntent) error {
 	if work.Source != nil {
 		if err := r.cfg.Journal.DeleteStagedFile(owner, storage.MailDraftRevisionStagingNamespace, *work.Source); err != nil {
-			return result, err
+			return err
 		}
 	}
-	return result, r.cfg.Journal.Delete(owner, storage.MailDraftRevisionNamespace, attempt.Editor)
+	return r.cfg.Journal.Delete(owner, storage.MailDraftRevisionNamespace, work.Attempt.Editor)
 }
 
 func (r *Repository) commitDraftRevision(ctx context.Context, s storage.AtomicCatalogSnapshot, owner string, work *draftRevisionIntent) error {
@@ -221,11 +231,14 @@ func (r *Repository) commitDraftRevision(ctx context.Context, s storage.AtomicCa
 		return err
 	}
 	if !found {
-		current, err := versionReferences(s, objectID("message", work.Attempt.ID))
+		current, err := r.versionReferences(s, objectID("message", work.Attempt.ID))
 		if err != nil {
 			return err
 		}
 		if !slices.Equal(current, work.Parents) {
+			if eliminado(s, objectID("message", work.Attempt.ID)) {
+				return errEliminado
+			}
 			return ErrConflict
 		}
 		if work.Source == nil {
@@ -281,6 +294,10 @@ func (r *Repository) resumeCapturedDraft(ctx context.Context, s storage.AtomicCa
 func (r *Repository) findDraftRevision(ctx context.Context, s storage.AtomicCatalogSnapshot, attempt api.MailDraftAttempt, expected *draftRevisionIntent) (api.MailMessage, bool, error) {
 	var result api.MailMessage
 	found := false
+	if eliminado(s, objectID("message", attempt.ID)) {
+		return result, false, nil // eliminado gana: aunque esa revisión llegara a escribirse, no está guardada
+	}
+	faltan := sinContenido(s, objectID("message", attempt.ID))
 	for _, version := range s.History {
 		h, err := decodeHeader(version)
 		if errors.Is(err, errTipoDesconocido) {
@@ -292,32 +309,13 @@ func (r *Repository) findDraftRevision(ctx context.Context, s storage.AtomicCata
 		if h.Type != "message" || h.ID != attempt.ID || version.Commit.State != "live" {
 			continue
 		}
-		raw, err := r.readDocument(ctx, version)
+		if faltan[version.Reference] {
+			continue // es de antes de que se eliminara: ya no se lee
+		}
+		message, matching, err := r.readDraftRevision(ctx, s, version, attempt, expected)
 		if err != nil {
 			return result, false, err
 		}
-		message, doc, err := decodeMessage(raw, attempt.ID)
-		clear(raw)
-		if err != nil {
-			clear(doc.Envelope)
-			return result, false, err
-		}
-		matching := doc.Operation == draftRevisionOperation(attempt)
-		if matching && expected != nil {
-			if !bytes.Equal(doc.Envelope, expected.Envelope) {
-				clear(doc.Envelope)
-				return result, false, ErrConflict
-			}
-			equal, err := r.sameDraftMIME(ctx, s, doc, expected.SHA256, attempt.ID)
-			if err != nil || !equal {
-				clear(doc.Envelope)
-				if err != nil {
-					return result, false, err
-				}
-				return result, false, ErrRecord
-			}
-		}
-		clear(doc.Envelope)
 		if !matching {
 			continue
 		}
@@ -327,6 +325,32 @@ func (r *Repository) findDraftRevision(ctx context.Context, s storage.AtomicCata
 		result, found = message, true
 	}
 	return result, found, nil
+}
+
+// readDraftRevision lee una versión del borrador y dice si es la de attempt; con expected,
+// comprueba además que guardó exactamente eso.
+func (r *Repository) readDraftRevision(ctx context.Context, s storage.AtomicCatalogSnapshot, version storage.ObjectVersion, attempt api.MailDraftAttempt, expected *draftRevisionIntent) (api.MailMessage, bool, error) {
+	raw, err := r.readDocument(ctx, version)
+	if err != nil {
+		return api.MailMessage{}, false, err
+	}
+	message, doc, err := decodeMessage(raw, attempt.ID)
+	clear(raw)
+	defer clear(doc.Envelope)
+	if err != nil || doc.Operation != draftRevisionOperation(attempt) {
+		return api.MailMessage{}, false, err
+	}
+	if expected == nil {
+		return message, true, nil
+	}
+	if !bytes.Equal(doc.Envelope, expected.Envelope) {
+		return api.MailMessage{}, false, ErrConflict
+	}
+	equal, err := r.sameDraftMIME(ctx, s, doc, expected.SHA256, attempt.ID)
+	if err == nil && !equal {
+		err = ErrRecord
+	}
+	return message, err == nil, err
 }
 
 // PendingDraftRevisions lists local admitted revisions without requiring the

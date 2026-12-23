@@ -82,6 +82,9 @@ type BotonIcono struct {
 	// SIGUE en el tabulador y con su pista, para que quien navega con el teclado oiga por
 	// qué no hace nada («Es la portada del álbum»). Un `disabled` de verdad se salta.
 	Apagado bool
+	// Sobre es el token de lo que hay detrás del botón, contra lo que se compone el glifo
+	// al 40 % de Inerte y Apagado. Vacío es `surface` (ver `Boton.Sobre`).
+	Sobre string
 	// Rotulo es el nombre accesible, YA traducido. Obligatorio: un icono no dice nada
 	// a quien no lo ve. Y es también la PISTA que el botón enseña al pasar el puntero o
 	// al enfocarlo, como el `showTitle` de IconButton.tsx, que viene encendido: un icono
@@ -233,7 +236,7 @@ func (b *BotonIcono) colores(v tema.Variante) (fondo, trazo color.NRGBA) {
 	trazo = tema.Color(b.Trazo, v)
 	if b.Inerte || b.Apagado {
 		// `disabled:` congela el reposo y baja la opacidad; no hay hover ni pulsado.
-		return color.NRGBA{}, atenuarCon(trazo, 0.4)
+		return color.NRGBA{}, atenuarCon(trazo, 0.4, FondoDe(b.Sobre, v))
 	}
 	if b.encima && b.TrazoEncima != "" {
 		trazo = tema.Color(b.TrazoEncima, v)

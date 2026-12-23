@@ -14,12 +14,28 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
-import { Avatar, Button, Textarea, useConfirm, useToast, EmptyState } from '@sytue/ui';
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  Icon,
+  Input,
+  Select,
+  Textarea,
+  useConfirm,
+  useToast,
+} from '@sytue/ui';
 import { formatTimeAgo, translate, type Locale } from '@sytue/i18n';
 import type { T } from '../i18n/index.js';
 import { borrarComentario, comentar, comentarios } from '../client/castApi.js';
-import { enHilos } from '../lib/comentarios.js';
+import {
+  ORDENES_DE_COMENTARIOS,
+  enHilos,
+  ordenarHilos,
+  type OrdenDeComentarios,
+} from '../lib/comentarios.js';
 import { FalloDelServicio } from '../lib/fallo.js';
+import { duracion } from '../lib/formato.js';
 import type { Comentario } from '../lib/tipos.js';
 import type { Moderacion } from './Moderacion.js';
 import { ConMarcas } from './ConMarcas.js';
@@ -37,7 +53,12 @@ export interface CommentsProps {
   moderacion: Moderacion;
   /** Lleva el vídeo a una marca de tiempo de un comentario («en el 3:15…»). */
   saltar?: ((segundos: number) => void) | undefined;
+  /** Por dónde va el vídeo: con él se ofrece «Añadir el minuto» al escribir. */
+  segundo?: (() => number) | undefined;
 }
+
+/** Páginas que se traen solas para ordenar o buscar; pasado esto se dice que faltan. */
+const MAX_PAGINAS = 20;
 
 export function Comments({
   t,
@@ -49,11 +70,15 @@ export function Comments({
   miSub,
   moderacion,
   saltar,
+  segundo,
 }: CommentsProps): JSX.Element {
   const [filas, setFilas] = useState<Comentario[] | null>(null);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [fallo, setFallo] = useState(false);
   const [respondiendo, setRespondiendo] = useState<string | null>(null);
+  const [orden, setOrden] = useState<OrdenDeComentarios>('antiguos');
+  const [busqueda, setBusqueda] = useState('');
+  const [paginas, setPaginas] = useState(0);
   const toast = useToast();
   const { confirmar, dialogo } = useConfirm();
 
@@ -63,6 +88,7 @@ export function Comments({
       const r = await comentarios(videoId, conSesion, desde);
       setFilas((prev) => (desde && prev ? [...prev, ...r.comments] : r.comments));
       setCursor(r.next_cursor || undefined);
+      setPaginas((n) => (desde ? n + 1 : 1));
     } catch {
       setFallo(true);
     }
@@ -71,6 +97,14 @@ export function Comments({
     void cargar();
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, conSesion]);
+
+  // Ordenar o buscar sobre una parte engaña: se trae el resto, página a página.
+  const todos = orden !== 'antiguos' || busqueda.trim() !== '';
+  const trayendo = todos && cursor !== undefined && !fallo && paginas < MAX_PAGINAS;
+  useEffect(() => {
+    if (trayendo) void cargar(cursor);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [trayendo, cursor]);
 
   const publicar = async (cuerpo: string, replyTo?: string): Promise<boolean> => {
     try {
@@ -119,8 +153,8 @@ export function Comments({
           respuestas: h.respuestas.filter((r) => !moderacion.bloqueados.has(r.author.sub)),
         }))
     : [];
-  const hilos = visibles;
-  const total = hilos.reduce(
+  const hilos = ordenarHilos(visibles, orden, busqueda);
+  const total = visibles.reduce(
     (n, h) => n + (h.raiz.deleted ? 0 : 1) + h.respuestas.filter((r) => !r.deleted).length,
     0,
   );
@@ -151,6 +185,7 @@ export function Comments({
           locale={locale}
           placeholder={t('comments.placeholder')}
           enviar={(c) => publicar(c)}
+          segundo={segundo}
         />
       ) : (
         <div class="border-border flex flex-wrap items-center justify-between gap-3 rounded-md border px-4 py-3">
@@ -161,6 +196,37 @@ export function Comments({
         </div>
       )}
 
+      {visibles.length > 1 ? (
+        <div class="flex flex-wrap items-center gap-2">
+          <Input
+            type="search"
+            value={busqueda}
+            aria-label={t('comments.search')}
+            placeholder={t('comments.search')}
+            leadingIcon={<Icon name="search" size={16} />}
+            onInput={(e) => setBusqueda(e.currentTarget.value)}
+            class="min-w-0 flex-1 max-sm:basis-full"
+          />
+          <Select
+            aria-label={t('sort.label')}
+            value={orden}
+            onChange={(e) => setOrden(e.currentTarget.value as OrdenDeComentarios)}
+            class="max-sm:w-full"
+          >
+            {ORDENES_DE_COMENTARIOS.map((o) => (
+              <option key={o} value={o}>
+                {t(`sort.${o}`)}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : null}
+      {todos && cursor ? (
+        <p class="text-text-muted text-xs" role="status">
+          {t('comments.partial')}
+        </p>
+      ) : null}
+
       {fallo ? (
         <div class="flex items-center gap-3">
           <p class="text-danger-text text-sm" role="alert">
@@ -170,8 +236,13 @@ export function Comments({
             {t('errors.retry')}
           </Button>
         </div>
-      ) : filas === null ? null : hilos.length === 0 && activos ? (
+      ) : null}
+      {filas === null || (fallo && filas.length === 0) ? null : visibles.length === 0 && activos ? (
         <EmptyState compact title={t('comments.empty')} />
+      ) : hilos.length === 0 && busqueda.trim() ? (
+        trayendo ? null : (
+          <EmptyState compact title={t('comments.noMatch', { query: busqueda.trim() })} />
+        )
       ) : (
         <ol class="flex flex-col gap-5">
           {hilos.map((h) => (
@@ -198,6 +269,7 @@ export function Comments({
                         enfocar
                         placeholder={t('comments.replyPlaceholder', { name: h.raiz.author.name })}
                         enviar={(c) => publicar(c, h.raiz.id)}
+                        segundo={segundo}
                         cancelar={() => setRespondiendo(null)}
                       />
                     </li>
@@ -293,6 +365,7 @@ function Redactor({
   enviar,
   cancelar,
   enfocar = false,
+  segundo,
 }: {
   t: T;
   locale: Locale;
@@ -301,6 +374,7 @@ function Redactor({
   cancelar?: () => void;
   /** Se abre al pulsar «Responder»: el foco va al campo, que es lo que se pidió. */
   enfocar?: boolean;
+  segundo?: (() => number) | undefined;
 }): JSX.Element {
   const id = useId();
   const campoRef = useRef<HTMLTextAreaElement>(null);
@@ -336,7 +410,36 @@ function Redactor({
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) void alEnviar(e);
         }}
       />
-      <div class="flex justify-end gap-2">
+      <div class="flex flex-wrap justify-end gap-2">
+        {segundo ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="mr-auto"
+            leadingIcon={<Icon name="clock" size={16} />}
+            onClick={() => {
+              const campo = campoRef.current;
+              const minuto = duracion(segundo() * 1000);
+              // Donde esté el cursor, con un espacio a cada lado si no lo hay: pegada a
+              // una palabra no sería una marca.
+              const i = campo?.selectionStart ?? texto.length;
+              const j = campo?.selectionEnd ?? i;
+              const antes = texto.slice(0, i);
+              const nuevo = `${antes}${antes && !/\s$/.test(antes) ? ' ' : ''}${minuto} `;
+              const todo = nuevo + texto.slice(j).replace(/^ /, '');
+              if (todo.length > MAX_CUERPO) return;
+              setTexto(todo);
+              // Tras pintarlo: el cursor queda detrás del minuto, para seguir escribiendo.
+              requestAnimationFrame(() => {
+                campo?.focus();
+                campo?.setSelectionRange(nuevo.length, nuevo.length);
+              });
+            }}
+          >
+            {t('comments.addTime')}
+          </Button>
+        ) : null}
         {cancelar ? (
           <Button type="button" variant="ghost" size="sm" onClick={cancelar}>
             {translate(locale, 'ui.cancel')}

@@ -148,10 +148,10 @@ func TestEmpaquetarOfficeEnIOSSoloSuAppGroup(t *testing.T) {
 // de la rama de cmd-local.
 func TestEmpaquetarOfficeEnAndroidSinLaSesionDeLaSuite(t *testing.T) {
 	d := empaquetarDirs(t)
-	dex := strings.Join(empaquetarLineas(empaquetarLeer(d.guion), `android-sesion\.py" java|prueba_sesion`), "\n")
+	dex := strings.Join(empaquetarLineas(empaquetarLeer(d.guion), `herramienta_go android-sesion java|prueba_sesion`), "\n")
 	for _, l := range []string{
-		`android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --edicion local`,
-		`android-sesion.py" java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java"`,
+		`herramienta_go android-sesion java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --fyne "$FYNE" --edicion local`,
+		`herramienta_go android-sesion java "$dex_tmp/generated/eu/sytue/nativo/SesionFirmas.java" --fyne "$FYNE"`,
 		`if [ "$ARBOL" = cmd-local ]; then prueba_sesion=SesionLocalPrueba; fi`,
 	} {
 		if !empaquetarHay(dex, regexp.QuoteMeta(l)+`$`) {

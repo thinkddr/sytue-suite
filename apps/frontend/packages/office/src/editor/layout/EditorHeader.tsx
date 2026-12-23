@@ -199,6 +199,9 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       window.clearInterval(timer);
     };
   }, [docId, offline]);
+  const etiquetaLlamada = llamada.active
+    ? `${t('call.join')} (${llamada.participants.length})`
+    : t('call.start');
   const llamar = (): void => {
     // La ventana se abre desde el clic (un bloqueador la corta si no) y se rellena después.
     const v = window.open('about:blank', 'sytue-llamada-doc', 'popup=yes,width=420,height=340');
@@ -475,8 +478,25 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       )}
 
       {llamada.available && (
-        <Button variant="ghost" size="sm" class="max-md:hidden" disabled={offline} onClick={llamar}>
-          {llamada.active ? `${t('call.join')} (${llamada.participants.length})` : t('call.start')}
+        <Button
+          variant="ghost"
+          size="sm"
+          class="max-md:hidden"
+          title={etiquetaLlamada}
+          leadingIcon={<EditorIcon name="video" />}
+          disabled={offline}
+          onClick={llamar}
+        >
+          {/* Entre 768 y 1023 px, solo el icono (y cuántos hay dentro si la llamada
+              está en curso), como Descargar: «Aus dem Dokument anrufen» son ~200 px y
+              con ellos la cabecera seguía saliéndose 21 px en un iPad mini y 10 px en
+              un Galaxy S24 apaisado (barrido de producción del 21-12-2026). */}
+          <span class="max-lg:sr-only">{etiquetaLlamada}</span>
+          {llamada.active && (
+            <span class="tabular-nums lg:hidden" aria-hidden="true">
+              {llamada.participants.length}
+            </span>
+          )}
         </Button>
       )}
 

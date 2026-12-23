@@ -33,8 +33,10 @@ const (
 	// HuecoIconos es el `gap-2` de la rejilla y RellenoIconos su `p-1`.
 	HuecoIconos   = 2 * 0.25 * tema.Rem
 	RellenoIconos = 1 * 0.25 * tema.Rem
-	// PCeldaIcono es el `p-3` de cada botón, y HuecoCeldaIcono su `gap-1.5`.
+	// PCeldaIcono es el `py-3` de cada botón, PXCeldaIcono su `px-1.5` (el rótulo se
+	// queda casi todo el ancho de la casilla) y HuecoCeldaIcono su `gap-1.5`.
 	PCeldaIcono     = 3 * 0.25 * tema.Rem
+	PXCeldaIcono    = 1.5 * 0.25 * tema.Rem
 	HuecoCeldaIcono = 1.5 * 0.25 * tema.Rem
 	// GlifoIcono es el `size={22}`.
 	GlifoIcono = 22
@@ -103,11 +105,9 @@ func (p *Pantalla) dialogoIcono(n Nota) {
 			p.lanzar(func() error { return p.ponerIcono(n.ID, id) })
 		}, v))
 	}
-	columnas := 3 // `grid-cols-3 sm:grid-cols-4`, y `sm:` mide la VENTANA
-	if p.anchoVentana() >= ui.CorteSM {
-		columnas = 4
-	}
-	rejilla := container.New(ui.Rejilla{Fijas: columnas, Hueco: HuecoIconos}, celdas...)
+	// `grid-cols-3` en todos los anchos: con cuatro, el diálogo `sm` dejaba 56 px al
+	// rótulo y «Destacada» salía «Destac…».
+	rejilla := container.New(ui.Rejilla{Fijas: 3, Hueco: HuecoIconos}, celdas...)
 	cuerpo := container.New(ui.Margen{Izq: RellenoIconos, Arr: RellenoIconos, Der: RellenoIconos, Abj: RellenoIconos}, rejilla)
 	d = ui.NuevoDialogo(t("note.setIcon", nil), cuerpo).Con(ui.DialogoSM, nil)
 	p.mostrar(d)
@@ -127,12 +127,14 @@ func (p *Pantalla) celdaIcono(id string, elegido bool, alPulsar func(), v tema.V
 	if d := GlifoPorNombre(id); d != "" {
 		dibujo = Glifo(d, GlifoIcono, tinta, v)
 	} else {
-		dibujo = lineaTok("—", tema.TextoXS, ui.Normal, "text-muted", v)
+		// En la caja de un glifo de 22 (`flex h-[22px] items-center`): con su línea de
+		// `text-xs`, el rótulo de «Sin icono» quedaba 3 px más alto que los de al lado.
+		dibujo = container.New(&altoGlifo{}, lineaTok("—", tema.TextoXS, ui.Normal, "text-muted", v))
 	}
 	texto := linea(rotulo, tema.TextoSM, peso, tema.Color(tinta, v))
 	contenido := container.New(&pilaCentrada{hueco: HuecoCeldaIcono}, dibujo, texto)
 	o := NuevaOpcion(rotulo, contenido, alPulsar)
-	o.Radio, o.PX, o.PY, o.Borde, o.Superficie = tema.RadioLG, PCeldaIcono, PCeldaIcono, true, "surface"
+	o.Radio, o.PX, o.PY, o.Borde, o.Superficie = tema.RadioLG, PXCeldaIcono, PCeldaIcono, true, "surface"
 	if !elegido {
 		return o
 	}
@@ -182,4 +184,19 @@ func (conAnillo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(fyne.NewSize(t.Width+1, t.Height+1))
 	objs[1].Move(fyne.NewPos(0, 0))
 	objs[1].Resize(t)
+}
+
+// altoGlifo da a su hijo la altura de un glifo de 22 y lo centra en ella: la raya de
+// «Sin icono» ocupa lo que los dibujos de las otras casillas.
+type altoGlifo struct{}
+
+func (altoGlifo) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	m := objs[0].MinSize()
+	return fyne.NewSize(m.Width, max(m.Height, GlifoIcono))
+}
+
+func (altoGlifo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	m := objs[0].MinSize()
+	objs[0].Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
+	objs[0].Resize(m)
 }

@@ -170,6 +170,7 @@ func NewRouter(d Deps) http.Handler {
 		api.With(httpx.MaxBodyBytes(4<<10)).Put("/pq-vault/{product}/copy", h.PutPQVaultCopy)
 		api.Delete("/pq-vault/{product}/copy", h.DeletePQVaultCopy)
 		api.With(httpx.MaxBodyBytes(service.MaxPQVaultRecordBytes+2048)).Post("/pq-vault/{product}/records", h.AppendPQVaultRecord)
+		api.With(httpx.MaxBodyBytes(service.MaxPQVaultEraseBytes)).Post("/pq-vault/{product}/erase", h.ErasePQVault)
 		api.Get("/pq-vault/{product}/records", h.ListPQVaultRecords)
 		api.Get("/pq-vault/{product}/records/{event_id}", h.GetPQVaultRecord)
 		api.Get("/folders/root", h.GetRoot)
@@ -395,6 +396,8 @@ func NewRouter(d Deps) http.Handler {
 	// Rooms comprueba el recibo de un ACK del correo que vive en la bóveda (ADR 0087).
 	// Con el secreto que Drive y Rooms ya comparten; sin él no pasa nadie.
 	r.With(httpx.SoloDesdeDentro(d.Cfg.RoomsInternalSecret)).Post(RutaReciboBoveda, reciboBoveda(d.Service))
+	// Mail pregunta por la bóveda del correo antes de retirar su copia antigua (ADR 0097).
+	r.With(httpx.SoloDesdeDentro(d.Cfg.HubInternalSecret)).Post(RutaEstadoBoveda, estadoBoveda(d.Service))
 	// Docs tira, restaura o purga el fichero de un documento cuando la persona lo
 	// hace desde Docs (docs_internas.go). Misma frontera que la de Photos, con un
 	// secreto PROPIO de Docs y Drive: esta puerta borra.

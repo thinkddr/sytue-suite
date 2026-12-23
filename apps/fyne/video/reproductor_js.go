@@ -38,6 +38,7 @@ func (r *Reproductor) Reproducir()                                   {}
 func (r *Reproductor) Pausar()                                       {}
 func (r *Reproductor) Alternar()                                     {}
 func (r *Reproductor) Buscar(time.Duration)                          {}
+func (r *Reproductor) Paso(int)                                      {}
 func (r *Reproductor) Volumen(float64)                               {}
 func (r *Reproductor) Silenciar(bool)                                {}
 func (r *Reproductor) Silenciado() bool                              { return false }

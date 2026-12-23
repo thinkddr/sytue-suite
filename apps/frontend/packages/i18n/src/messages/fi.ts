@@ -88,6 +88,11 @@ export const fi: Catalog = {
     'Sovelluksen salattu posti poistetaan Sytuesta ja uusi avain luodaan. Mail aloittaa alusta kopiosta, jonka palvelin säilytti, kun postisi siirtyi salaukseen; jos se oli salattu alusta asti, se alkaa tyhjänä. Menetetään se, mikä on vain holvissa: posti, jonka olet saanut sen jälkeen, kun se siirtyi sinne, kopio lähettämästäsi ja tekemäsi muutokset (kansiot, luonnokset, allekirjoitukset ja suodattimet). Ajastetut lähetykset, joita ei ole vielä lähetetty, eivät lähde. Tämän laitteen asetukset ja muu tilisi eivät muutu. Toimintoa ei voi kumota.',
   'vault.emptyMailUnderstood':
     'Ymmärrän, että vastaanotettu posti ja Mailissa tehty siitä lähtien, kun se on holvissa, poistetaan',
+  'vault.emptyMailLostBody':
+    'Sovelluksen salattu posti poistetaan Sytuesta ja uusi avain luodaan. Palvelin ei enää säilytä viesteistäsi mitään kopiota: holvissa olevat viestit menetetään lopullisesti, samoin luonnokset, allekirjoitukset ja kansioihin ja suodattimiin tekemäsi muutokset. Ajastetut lähetykset, joita ei ole vielä lähetetty, eivät lähde. Tämän laitteen asetukset ja muu tilisi eivät muutu. Toimintoa ei voi kumota.',
+  'vault.emptyMailLostUnderstood': 'Ymmärrän, että menetän kaiken postini lopullisesti',
+  'vault.mailClientsUnavailable':
+    'Sähköpostiohjelmat (IMAP ja SMTP) eivät ole käytettävissä: postisi on holvissa ja avautuu vain Sytue Mailissa.',
   'vault.failed':
     'Salattuja tietoja ei voitu avata. Yritä uudelleen tai kirjaudu uudelleen Sytue ID:hen. Jos avain on kadonnut, voit tyhjentää sovelluksen salatut tiedot.',
   'vault.failedMail':
@@ -216,6 +221,16 @@ export const fi: Catalog = {
   'forbidden.org_only.body':
     'This app is for organisations, and you are signed in with a personal account. Create an organisation to use it.',
   'forbidden.org_only.action': 'Create an organisation',
+  'session.signInAgain': 'Kirjaudu uudelleen',
+  'session.signInNewTab': 'Kirjaudu uudessa välilehdessä',
+  'session.ended': 'Istuntosi on päättynyt. Jatka kirjautumalla uudelleen.',
+  'session.endedKeepWork':
+    'Istuntosi on päättynyt. Kirjaudu sisään uudessa välilehdessä, palaa sitten tänne ja yritä uudelleen. Kirjoittamasi teksti säilyy.',
+  'session.endedNative':
+    'Istuntosi on päättynyt. Kun kirjaudut uudelleen, sivu ladataan uudelleen ja tallentamaton katoaa: kopioi se ensin, jos tarvitset sitä.',
+  'session.otherAccount':
+    'Kirjauduit uudelleen eri tilillä tai eri organisaatioon. Tämä sivu kuuluu edelliselle kirjautumiselle, joten mitään ei lähetetty: kopioi tarvitsemasi ja lataa sivu uudelleen tai kirjaudu uudelleen kuten aiemmin.',
+  'session.reload': 'Lataa sivu uudelleen',
 
   'notFound.overline': 'Virhe 404',
   'notFound.title': 'Tätä sivua ei löytynyt',
@@ -249,6 +264,7 @@ export const fi: Catalog = {
   'suitePalette.input': 'Hae tai siirry',
   'suitePalette.placeholder': 'Hae Sytue Onesta tai siirry…',
   'suitePalette.typeToSearch': 'Kirjoita hakeaksesi koko Sytue Onesta',
+  'suitePalette.calculator': 'Laskin',
   'suitePalette.hint.move': 'siirrä',
   'suitePalette.hint.open': 'avaa',
   'suitePalette.hint.close': 'sulje',
@@ -341,6 +357,16 @@ export const fi: Catalog = {
   'account.presence': 'Läsnäolo',
   'account.presenceActive': ' (aktiivinen)',
   'account.presenceFailed': 'Läsnäoloasi ei voitu muuttaa',
+  'account.status': 'Mukautettu tila',
+  'account.status.placeholder': 'Mitä puuhaat?',
+  'account.status.clearAfter': 'Tyhjennä tila',
+  'account.status.clear': 'Tyhjennä',
+  'account.status.expiry.never': 'Älä tyhjennä',
+  'account.status.expiry.30m': '30 minuutin kuluttua',
+  'account.status.expiry.1h': '1 tunnin kuluttua',
+  'account.status.expiry.today': 'Tänään',
+  'account.status.expiry.week': 'Tällä viikolla',
+  'account.status.until': 'Päättyy {when}',
   'account.appearance': 'Ulkoasu',
   'account.appearance.system': 'Järjestelmä',
   'account.appearance.light': 'Vaalea',
@@ -389,10 +415,10 @@ export const fi: Catalog = {
   'presence.dnd': 'Älä häiritse',
   'presence.offline': 'Offline',
   'app.one.description': 'Paketin portaali ja käynnistin',
-  'app.mail.description': 'Sähköposti',
+  'app.mail.description': 'Sähköposti, tunnisteet ja suodattimet',
   'app.drive.description': 'Tiedostot ja yhteistyö',
-  'app.calendar.description': 'Kalenteri',
-  'app.contacts.description': 'Yhteystiedot',
+  'app.calendar.description': 'Tapahtumat, muistutukset ja kutsut',
+  'app.contacts.description': 'Henkilöt, ryhmät ja osoitekirjat',
   'app.docs.description': 'Tekstiasiakirjat',
   'app.notes.description': 'Muistiinpanot, muistikirjat ja ideat',
   'app.photos.description': 'Kuvat, albumit ja muokkaus',
@@ -454,6 +480,7 @@ export const fi: Catalog = {
   'dataflow.item.files': 'Tiedostot',
   'dataflow.item.events': 'Kalenteri',
   'dataflow.item.contacts': 'Yhteystiedot',
+  'dataflow.item.notes': 'Muistiinpanot',
   'dataflow.item.messages': 'Viestit',
   'dataflow.item.records': 'Sovelluksen tiedot',
   'dataflow.item.documents': 'Asiakirjat',
@@ -537,6 +564,7 @@ export const fi: Catalog = {
   'widgets.episodes': 'Jaksot',
   'widgets.apps': 'Sovellukset',
   'widgets.compose': 'Kirjoita',
+  'widgets.complete': 'Valmis',
   'widgets.storage': 'Tallennustila',
   'widgets.create': 'Luo tapahtuma',
   'widgets.newNote': 'Uusi muistiinpano',
@@ -585,4 +613,10 @@ export const fi: Catalog = {
   'action.back': 'Takaisin',
   'action.close': 'Sulje',
   'action.copy': 'Kopioi',
+  // Lo que el diario de Drive no ha subido todavía (FranjaDelDiario de @sytue/shell/vault).
+  'action.hide': 'Piilota',
+  'vault.driveUploadsPending': 'Lataamatta Driveen: {names}',
+  'vault.driveUploadFailed': 'Lataus Driveen epäonnistui.',
+  'vault.driveEarlierUploadFailed':
+    'Aiempi lataus Driveen tältä laitteelta ei valmistunut: sen voi yrittää uudelleen Drivesta.',
 };

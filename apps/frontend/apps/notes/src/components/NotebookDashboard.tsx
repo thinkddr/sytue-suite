@@ -15,6 +15,7 @@ import {
   IconButton,
   Input,
   MenuItem,
+  MenuSeparator,
   cx,
   useAtajo,
   useUltimo,
@@ -39,6 +40,7 @@ import {
   type Enfoque,
 } from '../client/diario.js';
 import { PLANTILLAS, contenidoPlantilla, type Plantilla } from '../client/plantillas.js';
+import type { Reciente } from '../client/recuerdos.js';
 import { dailyRange } from '../client/notesApi.js';
 import { AgendaDia, VISTAS_DIARIO, zonaDeDia, type VistaDiario } from './DiasVista.js';
 import type { CapturaPendiente } from '../client/cola.js';
@@ -68,6 +70,9 @@ interface Props {
   onCarry: () => void;
   onCapture: (input: NoteInput) => Promise<boolean>;
   onTemplate: (p: Plantilla) => Promise<boolean>;
+  /** Las plantillas propias («Guardar como plantilla»), de cualquier cuaderno. */
+  plantillas?: readonly Reciente[];
+  onPlantillaPropia?: (p: Reciente) => Promise<boolean>;
   /** Día, Semana o Días (solo en un diario). */
   vista?: VistaDiario;
   onVista?: (v: VistaDiario) => void;
@@ -159,6 +164,8 @@ export function NotebookDashboard({
   onCarry,
   onCapture,
   onTemplate,
+  plantillas = [],
+  onPlantillaPropia,
   vista = 'day',
   onVista,
   onMoverADia,
@@ -288,11 +295,11 @@ export function NotebookDashboard({
       pegarRef.current = null;
     };
   }, [pegarRef, pegarFuera]);
-  const template = async (p: Plantilla) => {
+  const template = async (crear: () => Promise<boolean>) => {
     if (saving || disabled) return;
     setSaving(true);
     try {
-      if ((await onTemplate(p)) && mountedRef.current) onEnfoque('all');
+      if ((await crear()) && mountedRef.current) onEnfoque('all');
     } finally {
       setSaving(false);
     }
@@ -563,10 +570,31 @@ export function NotebookDashboard({
               )}
             >
               {PLANTILLAS.map((p) => (
-                <MenuItem key={p} disabled={disabled || saving} onSelect={() => void template(p)}>
+                <MenuItem
+                  key={p}
+                  disabled={disabled || saving}
+                  onClick={() => void template(() => onTemplate(p))}
+                >
                   {t(`template.${p}`)}
                 </MenuItem>
               ))}
+              {onPlantillaPropia && plantillas.length > 0 ? (
+                <>
+                  <MenuSeparator />
+                  <p class="sytue-meta px-2.5 pt-1 pb-0.5" aria-hidden="true">
+                    {t('template.own')}
+                  </p>
+                  {plantillas.map((p) => (
+                    <MenuItem
+                      key={p.nota}
+                      disabled={disabled || saving}
+                      onClick={() => void template(() => onPlantillaPropia(p))}
+                    >
+                      <span class="max-w-64 truncate">{p.titulo || t('note.untitled')}</span>
+                    </MenuItem>
+                  ))}
+                </>
+              ) : null}
             </Dropdown>
             <IconButton
               type="submit"

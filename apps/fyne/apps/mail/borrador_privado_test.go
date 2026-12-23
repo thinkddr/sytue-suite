@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -12,6 +13,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	privateMail "git.sytue.eu/sytue/one/apps/nucleo/mail"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -28,6 +30,7 @@ type draftRevisionUIProbe struct {
 	inputs       []api.MailDraftRevision
 	commits      []api.MailDraftAttempt
 	lose         int
+	deleted      int // compromisos que contestan que el borrador se eliminó en otro sitio
 	beforeCommit func()
 }
 
@@ -43,6 +46,10 @@ func (p *draftRevisionUIProbe) CommitDraftRevision(_ context.Context, attempt ap
 		fn := p.beforeCommit
 		p.beforeCommit = nil
 		fn()
+	}
+	if p.deleted > 0 {
+		p.deleted--
+		return api.MailMessage{}, fmt.Errorf("eliminado: %w", privateMail.ErrNotFound)
 	}
 	if p.lose > 0 {
 		p.lose--
@@ -88,6 +95,41 @@ func TestPrivateDraftSaveButtonRetriesOriginalBeforeAdmittingLaterEdits(t *testi
 	}
 	if base.pidio("SaveDraft") != 0 || base.pidio("Send") != 0 {
 		t.Fatal("private revision fell through to a legacy write", base.llamadas)
+	}
+}
+
+// Otro dispositivo eliminó el borrador que está abierto: esa revisión no se podrá guardar
+// nunca, así que lo escrito se vuelve a preparar, una vez. Descartar no lo resucita.
+func TestUnBorradorEliminadoEnOtroSitioNoPierdeLoEscrito(t *testing.T) {
+	abrir := func(probe *draftRevisionUIProbe) (*Buzon, *redaccion) {
+		b, _, _ := buzonConVentana(t, &privateDraftService{servicioFalso: servicioConTodas(), port: probe}, fyne.NewSize(1280, 744))
+		b.abrirRedactor(Borrador{ID: "borrador", Asunto: "Lo escrito", Cuerpo: "Cuerpo"})
+		return b, b.redaccion
+	}
+	probe := &draftRevisionUIProbe{deleted: 1}
+	b, rd := abrir(probe)
+	b.cerrarGuardando(rd)
+	if b.redaccion != nil || len(probe.inputs) != 2 || len(probe.commits) != 2 || probe.inputs[0].Revision == probe.inputs[1].Revision {
+		t.Fatalf("lo escrito no se guardó: %d preparados, %d guardados", len(probe.inputs), len(probe.commits))
+	}
+	if escrito, err := eml.Leer(bytes.NewReader(probe.inputs[1].MIME)); err != nil || escrito.Asunto != "Lo escrito" {
+		t.Error("se guardó otra cosa:", escrito.Asunto, err)
+	}
+
+	probe = &draftRevisionUIProbe{deleted: 3}
+	b, rd = abrir(probe)
+	b.cerrarGuardando(rd)
+	if b.redaccion != rd || rd.privado.pending != nil || len(probe.commits) != 2 {
+		t.Fatalf("no se quedó abierto con lo escrito, o insistió: %d guardados", len(probe.commits))
+	}
+
+	probe = &draftRevisionUIProbe{lose: 1}
+	b, rd = abrir(probe)
+	test.Tap(rd.guardar)
+	probe.deleted = 1
+	b.descartar(rd)
+	if b.redaccion != nil || len(probe.inputs) != 1 {
+		t.Fatalf("descartar volvió a guardar lo eliminado: %d preparados", len(probe.inputs))
 	}
 }
 

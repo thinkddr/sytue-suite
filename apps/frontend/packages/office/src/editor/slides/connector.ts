@@ -7,6 +7,7 @@
  * común y vive en `@sytue/escena`; se reexporta aquí para no tocar a quien lo
  * importaba (SlidesCanvas, pruebas).
  */
+import { trazoDeConector } from './estilo';
 import type { ConnectorAnchor, ConnectorEnd, ConnectorKind, SlideConnector } from '../types';
 
 export { anchorPoint, arrowHead, connectorRoute, rayExit } from '@sytue/escena';
@@ -60,6 +61,7 @@ export function sanitizeConnectors(raw: unknown, validIds: Set<string>): SlideCo
     if (o['startArrow'] === true) c.startArrow = true;
     if (o['endArrow'] === true) c.endArrow = true;
     if (typeof o['stroke'] === 'string' && HEX.test(o['stroke'])) c.stroke = o['stroke'];
+    Object.assign(c, trazoDeConector(o));
     out.push(c);
   });
   return out;

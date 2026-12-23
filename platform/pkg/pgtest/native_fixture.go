@@ -20,6 +20,8 @@ import (
 // NativeFixture keeps native SDK/keyring dependencies out of the service module.
 // Env contains synthetic routing only; database and provider credentials are not
 // inherited. Child output is bounded and never printed, including on failure.
+// Timeout also covers compiling the package with -race: more than a minute for
+// ./api with a cold cache.
 type NativeFixture struct {
 	Module, Package, Test, Marker string
 	Timeout                       time.Duration

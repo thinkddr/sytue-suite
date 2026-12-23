@@ -66,6 +66,12 @@ regexes = [
   # o/0). Se acota al valor exacto: cualquier otra cadena de 32 caracteres sigue
   # rompiendo el gate.
   '''^abcdefghijkmnpqrstuvwxyz23456789$''',
+  # SHA-256 públicos de JSONTokener e IntraCoreApi de AOSP android-16.0.0_r1,
+  # comprobados contra sus fuentes antes de compilar en tools/android-contexto-trabajo.
+  # Los nombres Token/Api disparan generic-api-key. Sólo se permiten estos valores
+  # exactos: el archivo y las demás credenciales permanecen dentro del escaneo.
+  '''^744c9ffb50c2472d7269c8d64a7d8331ea1a1691fb6536619ac9590e9ebbbd4b$''',
+  '''^038ffa562831ecffb5a354294b852e01a7a87023d3df7f7505bc33480178ed1a$''',
   # Nombres de fichero de certificados de prueba en apps/nucleo/brainpool/testdata/generar.sh
   # (tras "f256.key") y clave de catálogo i18n en services/id/internal/http/desbloqueo_test.go
   # (tras "e2e.add_passkey_body"): falsos positivos de generic-api-key; valores exactos.

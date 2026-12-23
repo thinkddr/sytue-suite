@@ -216,8 +216,8 @@ func (a *panelImprenta) elegirPerfil() {
 
 // pedirPerfil lo elige en el equipo; hecho recibe el fichero o por qué no se ha podido leer.
 func pedirPerfil(t func(string, i18n.Vars) string, hecho func(f ficheroElegido, fallo string)) {
-	titulo := t("pdf.press.paper.profile", nil)
-	leerElegido(func() ([]string, error) { return elegirPerfilICC(titulo) }, func(nombre string, datos []byte, err error) {
+	titulo, elegir := t("pdf.press.paper.profile", nil), elegirPerfilICC
+	leerElegido(func() ([]string, error) { return elegir(titulo) }, func(nombre string, datos []byte, err error) {
 		fallo := ""
 		if err != nil {
 			fallo = mensajeDeAdjunto(t, nombre, err)

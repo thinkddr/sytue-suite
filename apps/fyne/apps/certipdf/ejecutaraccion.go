@@ -68,8 +68,9 @@ func (x *porDonde) campos(ancho float32) []fyne.CanvasObject {
 var elegirVariosPDF = func(titulo string) ([]string, error) { return ficheros.ElegirConTipos(titulo, "pdf") }
 
 func (x *porDonde) elegir() {
+	titulo, pedir := x.de.t("pdf.data.gather.device"), elegirVariosPDF
 	go func() {
-		rutas, err := elegirVariosPDF(x.de.t("pdf.data.gather.device"))
+		rutas, err := pedir(titulo)
 		if err != nil || len(rutas) == 0 {
 			return
 		}

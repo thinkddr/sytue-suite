@@ -231,8 +231,9 @@ func (d *dialogoComparar) firmadas(ancho float32) (out []fyne.CanvasObject) {
 }
 
 func (d *dialogoComparar) elegir() {
+	titulo, pedir := d.a.t("pdf.open.pick"), elegirVariosPDF
 	go func() {
-		rutas, err := elegirVariosPDF(d.a.t("pdf.open.pick"))
+		rutas, err := pedir(titulo)
 		if err != nil || len(rutas) == 0 {
 			return
 		}

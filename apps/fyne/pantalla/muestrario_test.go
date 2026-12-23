@@ -262,6 +262,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevoLateral":                   "lateral entero de una app; sale en las capturas de cada app",
 	"NuevoMesFecha":                  "calendario del selector de fecha, con su idioma y su zona; sale en Calendar",
 	"NuevoParrafoConTinta":           "variante de NuevoParrafo con un color suelto en vez de un token",
+	"NuevoSeparador":                 "barra que reparte el sitio entre dos partes de una ventana; sola no tiene qué mover",
 	"NuevoTextoTabular":              "texto de cifras tabulares, pieza interna de tablas y contadores",
 	"NuevoVelo":                      "el velo de detrás del diálogo, que sale en «dialogo»",
 	"NuevoVersal":                    "texto en versalitas, pieza interna de cabeceras y rótulos",

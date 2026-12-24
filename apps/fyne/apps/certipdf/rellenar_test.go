@@ -222,7 +222,7 @@ func enFoco(p *Pantalla) string {
 // esperarQue atiende las respuestas del motor hasta que pasa lo que se espera.
 func esperarQue(t *testing.T, listo <-chan struct{}, que string, hecho func() bool) {
 	t.Helper()
-	plazo := time.Now().Add(20 * time.Second)
+	plazo := time.Now().Add(plazoDeEspera)
 	for !hecho() {
 		if time.Now().After(plazo) {
 			t.Fatalf("no llega a %s", que)

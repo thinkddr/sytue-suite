@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -67,8 +66,9 @@ func (m *motorDeColumna) dibujar(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		m.dibujos = append(m.dibujos, fmt.Sprintf("%d a %.2f", n, escala))
 		m.mu.Unlock()
-		img := image.NewNRGBA(image.Rect(0, 0, int(600*escala), int(800*escala)))
-		draw.Draw(img, img.Bounds(), image.NewUniform(colorDe(n)), image.Point{}, draw.Src)
+		// Con paleta: es lisa, y en RGBA el detector de carreras tardaba más de dos segundos
+		// en pintar y codificar cada una a zoom 3.
+		img := image.NewPaletted(image.Rect(0, 0, int(600*escala), int(800*escala)), color.Palette{colorDe(n)})
 		var buf bytes.Buffer
 		_ = png.Encode(&buf, img)
 		out[strconv.Itoa(n)] = buf.Bytes()

@@ -607,10 +607,15 @@ func TestLosAtajosSonLosDeLaWeb(t *testing.T) {
 		if got != "acta.pdf %PDF-1.7" {
 			t.Errorf("Ctrl+P ha mandado a imprimir %q", got)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(plazoDeEspera):
 		t.Error("Ctrl+P no ha mandado nada a imprimir")
 	}
 }
+
+// plazoDeEspera es cuánto se espera a algo que tiene que llegar. No mide lo que tarda: es para
+// que la prueba caiga aquí, y no por el tiempo de todo el paquete, si no llega nunca. Con el
+// detector de carreras y el runner ocupado, 10 y 20 segundos no bastaban (v4.1.3).
+const plazoDeEspera = 2 * time.Minute
 
 // esperarRed espera a que la pantalla termine de atender una respuesta del motor
 // (`trasRed`). La respuesta se pinta con `fyne.Do`, y el driver de pruebas del fork lo
@@ -642,7 +647,7 @@ func TestOtroDocumentoEmpiezaDeCero(t *testing.T) {
 
 func esperarRed(t *testing.T, listo <-chan struct{}) {
 	t.Helper()
-	plazo := time.Now().Add(10 * time.Second)
+	plazo := time.Now().Add(plazoDeEspera)
 	for {
 		fyne.DoAndWait(func() {})
 		select {

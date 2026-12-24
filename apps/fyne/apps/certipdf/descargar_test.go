@@ -114,7 +114,7 @@ func TestImprimirDesdeLaCintaRespetaElPermiso(t *testing.T) {
 		if got != "a.pdf %PDF-" {
 			t.Errorf("«Imprimir» ha mandado %q", got)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(plazoDeEspera):
 		t.Fatal("«Imprimir» no ha mandado nada a imprimir")
 	}
 

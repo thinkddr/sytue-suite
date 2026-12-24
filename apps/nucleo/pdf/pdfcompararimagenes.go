@@ -22,9 +22,10 @@ const (
 	escalaDeImagenes = 1.5
 	// muchoCambia: con tanto cambiado, es otra imagen y no la misma retocada.
 	muchoCambia = 0.4
-	// plazoDeImagenes: pasado, las que no son la misma se dan por cambiadas sin mirarlas.
-	plazoDeImagenes = 8 * time.Second
 )
+
+// plazoDeImagenes: pasado, las que no son la misma se dan por cambiadas sin mirarlas.
+var plazoDeImagenes = 8 * time.Second
 
 func (d *PDFDoc) imagenesQueSeComparan(i int) (out []imagenComparada) {
 	p, err := d.Pagina(i)

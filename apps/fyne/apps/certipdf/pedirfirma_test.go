@@ -72,7 +72,7 @@ func (s *servicioDeFirmas) vio(peticion string) bool {
 // segundos que había, y la prueba caía por lenta sin que fallara nada.
 func hasta(t *testing.T, cond func() bool) {
 	t.Helper()
-	for plazo := time.Now().Add(30 * time.Second); time.Now().Before(plazo); {
+	for plazo := time.Now().Add(plazoDeEspera); time.Now().Before(plazo); {
 		ok := false
 		fyne.DoAndWait(func() { ok = cond() })
 		if ok {

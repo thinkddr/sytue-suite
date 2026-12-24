@@ -80,7 +80,7 @@ func TestElFirmadoVuelveSolo(t *testing.T) {
 		if r != firmado {
 			t.Errorf("ha vuelto %q y el firmado es %q", r, firmado)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(plazoDeEspera):
 		t.Fatal("el firmado no ha vuelto")
 	}
 }

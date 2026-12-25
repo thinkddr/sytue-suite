@@ -320,22 +320,7 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 			comp.Rotulo = p.t("share.open")
 			der = append(der, comp)
 		}
-		der = append(der, p.menuMas(p.t("actions.more")+" · "+nombre, func() []fyne.CanvasObject {
-			borrar := ui.NuevoElementoMenu(p.t("base.delete"), iconos.Papelera, p.borrarBase)
-			borrar.Peligro = true
-			menu := []fyne.CanvasObject{
-				ui.NuevoElementoMenu(p.t("base.rename"), iconos.Lapiz, p.renombrarBase),
-				ui.NuevoElementoMenu(p.t("base.editDescription"), iconos.Texto, p.editarDescripcion),
-			}
-			if !p.SinServidor || p.ActividadLocal {
-				menu = append(menu, ui.NuevoElementoMenu(p.t("activity.open"), iconos.Reloj, func() { p.abrirActividad() }))
-			}
-			menu = append(menu, ui.NuevoElementoMenu(p.t("table.add"), iconos.Mas, p.nuevaTabla))
-			if p.Elegir != nil {
-				menu = append(menu, ui.NuevoElementoMenu(p.t("import.open"), iconos.Subir, p.importarCSV))
-			}
-			return append(menu, ui.NuevoSeparadorMenu(), borrar)
-		}))
+		der = append(der, p.menuMas(p.t("actions.more")+" · "+nombre, p.menuDeBase))
 	}
 
 	huecoCab := tema.Espacio(3)
@@ -364,12 +349,7 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 		hijos = append(hijos, alerta(b.Fallo, v))
 	}
 	if b.Aviso != "" {
-		cerrar := ui.NuevoBotonIcono(iconos.Cerrar, p.t("common.close"), func() { b.Aviso = ""; p.Repintar() })
-		cerrar.Lado = ui.SueloTactil(ui.LadoIconoSM)
-		ancho := p.anchoContenido() - 2*(tema.Espacio(2)+tema.Borde) - cerrar.MinSize().Width - tema.Espacio(2)
-		hijos = append(hijos, caja(tema.Color("bg-subtle", v), tema.RadioMD, tema.Espacio(2), v,
-			container.New(extremos{Hueco: tema.Espacio(2), Centro: true},
-				ui.NuevoParrafo(b.Aviso, tema.TextoSM, ui.Normal, "text", v).A(ancho), cerrar)))
+		hijos = append(hijos, p.avisoDeBase(b, v))
 	}
 	hijos = append(hijos, p.objetoEnVivo(b, v)...)
 	// Arriba, con el fallo: al pie de una rejilla de cien filas no lo vería nadie.
@@ -402,6 +382,34 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 	}
 	return container.New(acotado{Margen: p.margenPagina()},
 		container.New(ui.Columna{Hueco: huecoPagina}, hijos...))
+}
+
+// menuDeBase son las acciones del «⋯» de la base abierta.
+func (p *Pantalla) menuDeBase() []fyne.CanvasObject {
+	borrar := ui.NuevoElementoMenu(p.t("base.delete"), iconos.Papelera, p.borrarBase)
+	borrar.Peligro = true
+	menu := []fyne.CanvasObject{
+		ui.NuevoElementoMenu(p.t("base.rename"), iconos.Lapiz, p.renombrarBase),
+		ui.NuevoElementoMenu(p.t("base.editDescription"), iconos.Texto, p.editarDescripcion),
+	}
+	if !p.SinServidor || p.ActividadLocal {
+		menu = append(menu, ui.NuevoElementoMenu(p.t("activity.open"), iconos.Reloj, func() { p.abrirActividad() }))
+	}
+	menu = append(menu, ui.NuevoElementoMenu(p.t("table.add"), iconos.Mas, p.nuevaTabla))
+	if p.Elegir != nil {
+		menu = append(menu, ui.NuevoElementoMenu(p.t("import.open"), iconos.Subir, p.importarCSV))
+	}
+	return append(menu, ui.NuevoSeparadorMenu(), borrar)
+}
+
+// avisoDeBase es el aviso de la base abierta, con su aspa para cerrarlo.
+func (p *Pantalla) avisoDeBase(b *Base, v tema.Variante) fyne.CanvasObject {
+	cerrar := ui.NuevoBotonIcono(iconos.Cerrar, p.t("common.close"), func() { b.Aviso = ""; p.Repintar() })
+	cerrar.Lado = ui.SueloTactil(ui.LadoIconoSM)
+	ancho := p.anchoContenido() - 2*(tema.Espacio(2)+tema.Borde) - cerrar.MinSize().Width - tema.Espacio(2)
+	return caja(tema.Color("bg-subtle", v), tema.RadioMD, tema.Espacio(2), v,
+		container.New(extremos{Hueco: tema.Espacio(2), Centro: true},
+			ui.NuevoParrafo(b.Aviso, tema.TextoSM, ui.Normal, "text", v).A(ancho), cerrar))
 }
 
 // iconoCabeceraBase es el `CardIcon size="md"` (`h-9 w-9 rounded-lg`) de BaseApp.tsx.

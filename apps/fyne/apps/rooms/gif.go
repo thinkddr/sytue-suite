@@ -164,7 +164,8 @@ func (s *SelectorGif) AltoPara(ancho float32) float32 {
 
 type selectorGifRenderer struct{ s *SelectorGif }
 
-func (r *selectorGifRenderer) MinSize() fyne.Size           { return minimoA(r.s.columna, r.s.Size().Width) }
+func (r *selectorGifRenderer) MinSize() fyne.Size { return minimoA(r.s.columna, r.s.Size().Width) }
+
 func (r *selectorGifRenderer) Objects() []fyne.CanvasObject { return []fyne.CanvasObject{r.s.columna} }
 func (r *selectorGifRenderer) Destroy()                     {}
 func (r *selectorGifRenderer) Layout(t fyne.Size)           { r.s.columna.Resize(t) }

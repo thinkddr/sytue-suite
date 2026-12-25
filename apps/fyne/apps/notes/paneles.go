@@ -365,7 +365,7 @@ func (b *Busqueda) Objeto(v tema.Variante) fyne.CanvasObject {
 		celdaFila(Icono(iconos.Buscar, 16, "text-subtle", v)), b.Campo(), boton)
 	piezas := []fyne.CanvasObject{
 		container.New(&subrayado{py: tema.Espacio(1)}, canvas.NewRectangle(tema.Color("border-subtle", v)), fila),
-		container.New(ui.FilaAuto{Hueco: tema.Espacio(4), Derecha: 1, Partir: true, SaltoFila: tema.Espacio(1)},
+		container.New(ui.FilaAuto{Hueco: tema.Espacio(4), Derecha: 1, Entre: true, Partir: true, SaltoFila: tema.Espacio(1)},
 			b.casillaArchivados(),
 			lineaTok(t("search.hint", nil), tema.TextoXS, ui.Normal, "text-subtle", v)), // `sytue-meta`
 	}

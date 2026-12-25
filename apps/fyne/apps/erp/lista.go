@@ -573,13 +573,13 @@ const (
 // Tirar lo ya tirado no hacía nada, y el «Deshacer» de su aviso sacaba de la papelera
 // lo que ya estaba en ella (lib/papelera.ts `aplicarLote`).
 func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
-	n := 0
+	var ids []string
 	for _, r := range l.registros() {
 		if l.Marcadas[r.ID] {
-			n++
+			ids = append(ids, r.ID)
 		}
 	}
-	if n == 0 {
+	if len(ids) == 0 {
 		return nil, 0
 	}
 	b := &barraLote{
@@ -588,7 +588,7 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 	}
 	hijos := []fyne.CanvasObject{b.sombra.Objeto()}
 	hijos = append(hijos, b.caja.Objetos()...)
-	cuenta := l.t("list.selectedCount", i18n.Vars{"n": strconv.Itoa(n)})
+	cuenta := l.t("list.selectedCount", i18n.Vars{"n": strconv.Itoa(len(ids))})
 	b.izq = append(b.izq, piezaDe(ui.NuevaInsignia(cuenta, ui.InsigniaInfo), ui.MedidaInsignia(cuenta)))
 	quitar := ui.NuevoBoton(l.t("list.deselect"), l.AlDesmarcar).Con(ui.Fantasma, ui.TallaXS)
 	b.izq = append(b.izq, piezaDe(quitar, quitar.MinSize()))
@@ -617,12 +617,6 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 		}
 		b.der = append(b.der, piezaDe(sel, sel.MinSize()))
 		b.juntos = 2 // rótulo y selector van en su propio `gap-1`
-	}
-	var ids []string
-	for _, r := range l.registros() {
-		if l.Marcadas[r.ID] {
-			ids = append(ids, r.ID)
-		}
 	}
 	exportar := ui.NuevoBoton(l.t("list.exportCsv"), l.exportar(ids)).Con(ui.Secundario, ui.TallaXS)
 	exportar.ConIcono(iconos.Descargar, 12)

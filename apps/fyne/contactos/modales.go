@@ -433,7 +433,7 @@ func (x *papelera) fila(it api.TrashItem, v tema.Variante) fyne.CanvasObject {
 		// derecha (la pregunta, a la izquierda). En una fila, «Restaurar» y «Eliminar»
 		// dejaban el nombre en 102 y la confirmación lo hacía desaparecer.
 		// La pregunta parte de línea antes que quedar debajo de sus botones.
-		var pregunta fyne.CanvasObject = layout.NewSpacer()
+		pregunta := layout.NewSpacer()
 		if rotulo != nil {
 			pregunta = ui.NuevoParrafo(p.t("trash.confirmPurge", nil), tema.TextoXS, ui.Normal, "text-muted", v)
 		}

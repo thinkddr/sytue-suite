@@ -756,6 +756,20 @@ func (f *Ficha) barraEstado(v tema.Variante) (fyne.CanvasObject, float32) {
 	return container.New(b, objs...), b.alto
 }
 
+// barraEstado coloca la franja: `flex flex-wrap items-center justify-between gap-3`.
+type barraEstado struct {
+	fondo            *ui.Caja
+	arriba, abajo    *canvas.Rectangle
+	etapa            *ui.Versal
+	acciones, etapas []pieza
+	posA, posE       []fyne.Position
+	tamA, tamE       fyne.Size
+	dxE, dyE, dyA    float32
+	alto             float32
+	// unaFila es que las acciones y las etapas caben en la misma línea.
+	unaFila bool
+}
+
 // enTira es la franja del teléfono con el dedo: las acciones y las etapas en una fila que
 // se corre de lado (`FILA_UNICA_EN_MOVIL`), empezando por el paso siguiente.
 func (b *barraEstado) enTira() (fyne.CanvasObject, float32) {
@@ -776,20 +790,6 @@ func (b *barraEstado) enTira() (fyne.CanvasObject, float32) {
 	tira.Relleno = fyne.NewSize(FichaPX, BarraEstadoPY)
 	l := &cajaConTira{fondo: b.pintarFondo, tira: tira}
 	return container.New(l, append(b.fondo.Objetos(), b.arriba, b.abajo, tira)...), l.MinSize(nil).Height
-}
-
-// barraEstado coloca la franja: `flex flex-wrap items-center justify-between gap-3`.
-type barraEstado struct {
-	fondo            *ui.Caja
-	arriba, abajo    *canvas.Rectangle
-	etapa            *ui.Versal
-	acciones, etapas []pieza
-	posA, posE       []fyne.Position
-	tamA, tamE       fyne.Size
-	dxE, dyE, dyA    float32
-	alto             float32
-	// unaFila es que las acciones y las etapas caben en la misma línea.
-	unaFila bool
 }
 
 func (b *barraEstado) colocar(util float32) {

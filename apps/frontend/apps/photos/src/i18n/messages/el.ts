@@ -55,7 +55,6 @@ export const el: AppCatalog<typeof en> = {
     'Δεν βρέθηκαν σαφείς ομάδες. Όσο περισσότερες φωτογραφίες έχουν εξεταστεί, τόσο καλύτερες γίνονται οι προτάσεις.',
   'albums.suggestionSave': 'Αποθήκευση ως άλμπουμ',
   'albums.suggestionSee': 'Προβολή όλων',
-  'albums.count': '{count} φωτογραφίες',
   'albums.sort.label': 'Ταξινόμηση κατά',
   'albums.sort.recent': 'Πρόσφατα τροποποιημένα',
   'albums.sort.title': 'Όνομα',
@@ -91,7 +90,6 @@ export const el: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Επαναφορά',
   'editor.crop': 'Περικοπή',
-  'editor.cropHint': 'Σύρετε πάνω στη φωτογραφία για να επιλέξετε την περιοχή και μετά εφαρμόστε.',
   'editor.cropRatio': 'Αναλογία',
   'editor.cropFree': 'Ελεύθερη',
   'editor.cropApply': 'Εφαρμογή περικοπής',
@@ -207,7 +205,6 @@ export const el: AppCatalog<typeof en> = {
   'trash.purge': 'Οριστική διαγραφή',
   'trash.purgeConfirm':
     'Οριστική διαγραφή αυτής της φωτογραφίας; Το αρχείο παραμένει στο Sytue Drive.',
-  'trash.purged': '{count} φωτογραφίες διαγράφηκαν οριστικά',
   'trash.purgesIn': {
     one: 'Διαγράφεται σε 1 ημέρα',
     other: 'Διαγράφεται σε {count} ημέρες',
@@ -217,7 +214,6 @@ export const el: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Προβολή σε χάρτη',
   'viewer.infoPlaceNearby': 'Φωτογραφίες από εδώ γύρω',
   'nearby.title': 'Φωτογραφίες από εδώ γύρω',
-  'nearby.count': '{count} φωτογραφίες σε ακτίνα 2 km',
   'nearby.empty.title': 'Τίποτα άλλο εδώ γύρω',
   'nearby.empty.description':
     'Είτε αυτή η φωτογραφία δεν καταγράφει πού τραβήχτηκε, είτε δεν υπάρχουν άλλες σε ακτίνα δύο χιλιομέτρων.',
@@ -231,7 +227,6 @@ export const el: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Διακοπή κοινοποίησης αυτού του άλμπουμ; Οι σύνδεσμοι που έχουν ήδη σταλεί θα πάψουν να λειτουργούν.',
   'public.title': 'Κοινόχρηστο άλμπουμ',
-  'public.count': '{count} φωτογραφίες',
   'public.notFound': 'Αυτός ο σύνδεσμος δεν ισχύει πλέον.',
   'public.by': 'Κοινοποιήθηκε με το Sytue Fotos',
   'viewer.describe': 'Περιγραφή με το Sytue AI',
@@ -265,7 +260,6 @@ export const el: AppCatalog<typeof en> = {
   'similar.empty.title': 'Δεν έχει συγκριθεί ακόμη',
   'similar.empty.description':
     'Αυτή η φωτογραφία δεν έχει περάσει ακόμη από την εβδομαδιαία επεξεργασία, οπότε δεν υπάρχει ακόμη τίποτα για σύγκριση.',
-  'similar.count': '{count} παρόμοιες φωτογραφίες',
   'nav.duplicates': 'Διπλότυπα',
   'dup.title': 'Φωτογραφίες που επαναλαμβάνονται',
   'dup.count': '{count} ομάδες',
@@ -274,7 +268,6 @@ export const el: AppCatalog<typeof en> = {
     'Δεν βρέθηκαν ριπές ή επαναλήψεις της ίδιας στιγμής ανάμεσα στις φωτογραφίες που έχουν ήδη συγκριθεί.',
   'dup.keep': 'Διατήρηση αυτής',
   'dup.trashRest': 'Τα υπόλοιπα πηγαίνουν στον κάδο: {count}',
-  'dup.done': '{count} φωτογραφίες μετακινήθηκαν στον κάδο',
   'dup.explain':
     'Φωτογραφίες που τραβήχτηκαν με διαφορά λίγων λεπτών και είναι σχεδόν πανομοιότυπες. Επιλέξτε αυτή που θα κρατήσετε· οι υπόλοιπες πηγαίνουν στον κάδο, από όπου μπορείτε ακόμη να τις ανακτήσετε.',
   'gallery.describeSelected': 'Περιγραφή με το Sytue AI',

@@ -231,18 +231,22 @@ func destinoIcono(l *Lateral, v tema.Variante, i iconos.Icono, vista Vista, clav
 
 // ramas arma el árbol de cuadernos, y debajo de cada uno abierto sus notas.
 func (l *Lateral) ramas(v tema.Variante) []fyne.CanvasObject {
+	var filas []fyne.CanvasObject
+	// Con cuadernos ya puestos se quedan —mientras se releen y si falla, bajo su aviso—: quitarlos
+	// se llevaría lo plegado y el foco.
 	switch l.Fase {
 	case Cargando:
-		// Filas grises con la altura de un cuaderno (`EsqueletoCuadernos` de la web):
-		// al llegar el árbol no empuja hacia abajo lo que hay debajo.
-		return []fyne.CanvasObject{esqueletoCuadernos()}
+		if len(l.Cuadernos) == 0 {
+			// Filas grises con la altura de un cuaderno (`EsqueletoCuadernos` de la web):
+			// al llegar el árbol no empuja hacia abajo lo que hay debajo.
+			return []fyne.CanvasObject{esqueletoCuadernos()}
+		}
 	case SinConexion:
-		return []fyne.CanvasObject{l.falloDelArbol("offline.status", v)}
+		filas = append(filas, l.falloDelArbol("offline.status", v))
 	case Fallo, SinSesion, Prohibida:
-		return []fyne.CanvasObject{l.falloDelArbol("error.loadFailed", v)}
+		filas = append(filas, l.falloDelArbol("error.loadFailed", v))
 	case Exito, Vacia:
 	}
-	var filas []fyne.CanvasObject
 	var bajar func(padre string, nivel int)
 	arbol := cuadernosDelArbol(l.Cuadernos, l.EsMio)
 	bajar = func(padre string, nivel int) {
@@ -498,7 +502,7 @@ func (c colaArbol) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // decía 1 y la lista de al lado, 7. `note_count` era un número aparte que había que
 // acordarse de subir al crear, bajar al borrar y otra vez al deshacer cada uno.
 func (l *Lateral) cuantas(c Cuaderno) int {
-	if c.ID == l.Activo && l.Fase == Exito {
+	if c.ID == l.Activo && l.Fase != Cargando {
 		return len(l.Notas)
 	}
 	return c.Notas

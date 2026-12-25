@@ -55,7 +55,6 @@ export const lv: AppCatalog<typeof en> = {
     'Skaidras grupas netika atrastas. Jo vairāk fotoattēlu ir aplūkots, jo labāki kļūst ieteikumi.',
   'albums.suggestionSave': 'Saglabāt kā albumu',
   'albums.suggestionSee': 'Skatīt visus',
-  'albums.count': '{count} fotoattēli',
   'albums.sort.label': 'Kārtot pēc',
   'albums.sort.recent': 'Nesen mainītie',
   'albums.sort.title': 'Nosaukums',
@@ -94,7 +93,6 @@ export const lv: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Atjaunot',
   'editor.crop': 'Apgriezt',
-  'editor.cropHint': 'Velciet pāri fotoattēlam, lai izvēlētos apgabalu, un tad lietojiet.',
   'editor.cropRatio': 'Attiecība',
   'editor.cropFree': 'Brīva',
   'editor.cropApply': 'Lietot apgriešanu',
@@ -222,7 +220,6 @@ export const lv: AppCatalog<typeof en> = {
     'Uz visiem laikiem dzēst {count} fotoattēlus atkritnē? Faili paliek Sytue Drive.',
   'trash.purge': 'Dzēst uz visiem laikiem',
   'trash.purgeConfirm': 'Uz visiem laikiem dzēst šo fotoattēlu? Fails paliek Sytue Drive.',
-  'trash.purged': '{count} fotoattēli dzēsti uz visiem laikiem',
   'trash.purgesIn': {
     zero: 'Tiks dzēsts pēc {count} dienām',
     one: 'Tiks dzēsts pēc {count} dienas',
@@ -233,7 +230,6 @@ export const lv: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Skatīt kartē',
   'viewer.infoPlaceNearby': 'Fotoattēli no šīs apkārtnes',
   'nearby.title': 'Fotoattēli no šīs apkārtnes',
-  'nearby.count': '{count} fotoattēli 2 km rādiusā',
   'nearby.empty.title': 'Nekā cita šajā apkārtnē',
   'nearby.empty.description':
     'Vai nu šis fotoattēls nefiksē, kur tas uzņemts, vai arī divu kilometru rādiusā citu nav.',
@@ -246,7 +242,6 @@ export const lv: AppCatalog<typeof en> = {
   'album.unshare': 'Pārtraukt kopīgošanu',
   'album.unshareConfirm': 'Pārtraukt šī albuma kopīgošanu? Jau nosūtītās saites pārstās darboties.',
   'public.title': 'Kopīgots albums',
-  'public.count': '{count} fotoattēli',
   'public.notFound': 'Šī saite vairs nav derīga.',
   'public.by': 'Kopīgots ar Sytue Fotos',
   'viewer.describe': 'Aprakstīt ar Sytue AI',
@@ -280,7 +275,6 @@ export const lv: AppCatalog<typeof en> = {
   'similar.empty.title': 'Vēl nav salīdzināts',
   'similar.empty.description':
     'Šis fotoattēls vēl nav izgājis iknedēļas apstrādi, tāpēc pagaidām nav ar ko to salīdzināt.',
-  'similar.count': '{count} līdzīgi fotoattēli',
   'nav.duplicates': 'Dublikāti',
   'dup.title': 'Fotoattēli, kas atkārtojas',
   'dup.count': '{count} grupas',
@@ -289,7 +283,6 @@ export const lv: AppCatalog<typeof en> = {
     'Starp jau salīdzinātajiem fotoattēliem netika atrastas sērijas vai viena un tā paša mirkļa atkārtojumi.',
   'dup.keep': 'Paturēt šo',
   'dup.trashRest': 'Pārējais nonāk atkritnē: {count}',
-  'dup.done': '{count} fotoattēli pārvietoti uz atkritni',
   'dup.explain':
     'Fotoattēli, kas uzņemti dažu minūšu laikā un ir gandrīz identiski. Izvēlieties, kuru paturēt; pārējie nonāk atkritnē, no kuras tos vēl var atgūt.',
   'gallery.describeSelected': 'Aprakstīt ar Sytue AI',

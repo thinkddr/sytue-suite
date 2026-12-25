@@ -55,7 +55,6 @@ export const hr: AppCatalog<typeof en> = {
     'Nisu pronađene jasne grupe. Što je više fotografija pregledano, to su prijedlozi bolji.',
   'albums.suggestionSave': 'Spremi kao album',
   'albums.suggestionSee': 'Prikaži sve',
-  'albums.count': '{count} fotografija',
   'albums.sort.label': 'Poredaj po',
   'albums.sort.recent': 'Nedavno izmijenjeni',
   'albums.sort.title': 'Naziv',
@@ -94,7 +93,6 @@ export const hr: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Vrati',
   'editor.crop': 'Obreži',
-  'editor.cropHint': 'Povucite preko fotografije da odaberete područje, zatim primijenite.',
   'editor.cropRatio': 'Omjer',
   'editor.cropFree': 'Slobodno',
   'editor.cropApply': 'Primijeni obrezivanje',
@@ -220,7 +218,6 @@ export const hr: AppCatalog<typeof en> = {
     'Zauvijek izbrisati {count} fotografija iz smeća? Datoteke ostaju u Sytue Driveu.',
   'trash.purge': 'Izbriši zauvijek',
   'trash.purgeConfirm': 'Zauvijek izbrisati ovu fotografiju? Datoteka ostaje u Sytue Driveu.',
-  'trash.purged': '{count} fotografija zauvijek izbrisano',
   'trash.purgesIn': {
     one: 'Briše se za {count} dan',
     few: 'Briše se za {count} dana',
@@ -231,7 +228,6 @@ export const hr: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Prikaži na karti',
   'viewer.infoPlaceNearby': 'Fotografije iz okolice',
   'nearby.title': 'Fotografije iz okolice',
-  'nearby.count': '{count} fotografija unutar 2 km',
   'nearby.empty.title': 'Ništa drugo u blizini',
   'nearby.empty.description':
     'Ili ova fotografija ne bilježi gdje je snimljena, ili nema drugih unutar dva kilometra.',
@@ -244,7 +240,6 @@ export const hr: AppCatalog<typeof en> = {
   'album.unshare': 'Prestani dijeliti',
   'album.unshareConfirm': 'Prestati dijeliti ovaj album? Već poslane poveznice prestat će raditi.',
   'public.title': 'Podijeljeni album',
-  'public.count': '{count} fotografija',
   'public.notFound': 'Ova poveznica više ne vrijedi.',
   'public.by': 'Podijeljeno pomoću Sytue Fotosa',
   'viewer.describe': 'Opiši sa Sytue AI',
@@ -278,7 +273,6 @@ export const hr: AppCatalog<typeof en> = {
   'similar.empty.title': 'Još nije uspoređena',
   'similar.empty.description':
     'Ova fotografija još nije prošla tjednu obradu, pa je zasad nema s čime usporediti.',
-  'similar.count': '{count} sličnih fotografija',
   'nav.duplicates': 'Duplikati',
   'dup.title': 'Fotografije koje se ponavljaju',
   'dup.count': '{count} grupa',
@@ -287,7 +281,6 @@ export const hr: AppCatalog<typeof en> = {
     'Među već uspoređenim fotografijama nisu pronađene serije ni ponovljene snimke istog trenutka.',
   'dup.keep': 'Zadrži ovu',
   'dup.trashRest': 'Ostatak ide u smeće: {count}',
-  'dup.done': '{count} fotografija premješteno u smeće',
   'dup.explain':
     'Fotografije snimljene u razmaku od nekoliko minuta i gotovo identične. Odaberite onu koju želite zadržati; ostale idu u smeće, odakle ih još možete vratiti.',
   'gallery.describeSelected': 'Opiši sa Sytue AI',

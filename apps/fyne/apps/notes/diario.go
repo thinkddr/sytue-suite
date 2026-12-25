@@ -7,6 +7,7 @@ package notes
 // pantalla que ya porta notes.go; no es una pantalla aparte del inventario.
 
 import (
+	"cmp"
 	"errors"
 	"html"
 	"image/color"
@@ -738,10 +739,7 @@ func (p *Pantalla) enfoquesDiarios(v tema.Variante, interior float32) []ui.Bloqu
 	// Los filtros hablan de tareas y de fijadas: en un día, en cuanto hay algo; en un
 	// cuaderno corriente, solo si tiene tareas (o hay un enfoque puesto: un filtro que no
 	// se ve esconde notas).
-	enfoque := p.enfoque
-	if enfoque == "" {
-		enfoque = "all"
-	}
+	enfoque := cmp.Or(p.enfoque, "all")
 	if esDia && len(p.notas) == 0 || !esDia && total == 0 && enfoque == "all" {
 		return bloques
 	}

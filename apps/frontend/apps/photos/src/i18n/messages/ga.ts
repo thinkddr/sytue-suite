@@ -57,7 +57,6 @@ export const ga: AppCatalog<typeof en> = {
     'Níor aimsíodh aon ghrúpaí soiléire. Dá mhéad grianghraf a bhféachtar orthu, is amhlaidh is fearr a éiríonn siad seo.',
   'albums.suggestionSave': 'Sábháil mar albam',
   'albums.suggestionSee': 'Féach ar gach ceann',
-  'albums.count': '{count} grianghraf',
   'albums.sort.label': 'Sórtáil de réir',
   'albums.sort.recent': 'Athraithe le déanaí',
   'albums.sort.title': 'Ainm',
@@ -101,8 +100,6 @@ export const ga: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Athchóirigh',
   'editor.crop': 'Bearr',
-  'editor.cropHint':
-    'Tarraing thar an ngrianghraf chun an limistéar a roghnú, ansin cuir i bhfeidhm.',
   'editor.cropRatio': 'Cóimheas',
   'editor.cropFree': 'Saor',
   'editor.cropApply': 'Cuir an bearradh i bhfeidhm',
@@ -249,7 +246,6 @@ export const ga: AppCatalog<typeof en> = {
     'Scrios na {count} grianghraf sa bhruscar go deo? Fanann na comhaid in Sytue Drive.',
   'trash.purge': 'Scrios go deo',
   'trash.purgeConfirm': 'Scrios an grianghraf seo go deo? Fanann an comhad in Sytue Drive.',
-  'trash.purged': 'Scriosadh {count} grianghraf go deo',
   'trash.purgesIn': {
     one: 'Scriosfar i gceann 1 lá',
     two: 'Scriosfar i gceann {count} lá',
@@ -262,7 +258,6 @@ export const ga: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Féach ar léarscáil',
   'viewer.infoPlaceNearby': 'Grianghraif ón gceantar seo',
   'nearby.title': 'Grianghraif ón gceantar seo',
-  'nearby.count': '{count} grianghraf laistigh de 2 km',
   'nearby.empty.title': 'Níl aon rud eile sa cheantar seo',
   'nearby.empty.description':
     'Ní thaifeadann an grianghraf seo cár tógadh é, nó níl aon cheann eile laistigh de dhá chiliméadar.',
@@ -276,7 +271,6 @@ export const ga: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Stop de chomhroinnt an albaim seo? Stopfaidh na naisc a seoladh cheana ag obair.',
   'public.title': 'Albam comhroinnte',
-  'public.count': '{count} grianghraf',
   'public.notFound': 'Níl an nasc seo bailí a thuilleadh.',
   'public.by': 'Comhroinnte le Sytue Fotos',
   'viewer.describe': 'Déan cur síos le Sytue AI',
@@ -310,7 +304,6 @@ export const ga: AppCatalog<typeof en> = {
   'similar.empty.title': 'Níor cuireadh i gcomparáid fós',
   'similar.empty.description':
     'Ní dheachaigh an grianghraf seo tríd an mbaisc sheachtainiúil fós, mar sin níl aon rud le cur i gcomparáid leis go fóill.',
-  'similar.count': '{count} grianghraf cosúil',
   'nav.duplicates': 'Dúbailtí',
   'dup.title': 'Grianghraif a dhéantar arís',
   'dup.count': '{count} grúpa',
@@ -319,7 +312,6 @@ export const ga: AppCatalog<typeof en> = {
     'Níor aimsíodh aon rúisc ná athghlacadh den nóiméad céanna i measc na ngrianghraf a cuireadh i gcomparáid cheana.',
   'dup.keep': 'Coinnigh an ceann seo',
   'dup.trashRest': 'Téann an chuid eile go dtí an bruscar: {count}',
-  'dup.done': 'Bogadh {count} grianghraf go dtí an bruscar',
   'dup.explain':
     'Grianghraif a tógadh laistigh de nóiméid dá chéile agus atá beagnach mar a chéile. Roghnaigh an ceann le coinneáil; téann an chuid eile go dtí an bruscar, áit ar féidir leat iad a fháil ar ais fós.',
   'gallery.describeSelected': 'Déan cur síos le Sytue AI',

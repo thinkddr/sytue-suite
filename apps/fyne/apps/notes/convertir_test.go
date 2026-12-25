@@ -4,11 +4,14 @@
 package notes
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
@@ -173,6 +176,51 @@ func TestUnaConversionQueFallaVuelveEntera(t *testing.T) {
 	esperar(t, func() bool { return len(p.avisos.Avisos()) > 0 })
 	if n, _ := p.nota("n"); n.Tipo != "todo" || n.Titulo != "Pan" || !n.Marcada {
 		t.Errorf("tras el fallo la nota es %+v", n)
+	}
+}
+
+// TestConvertirLoQueSeEscribeNoDejaBorrador: convertir una nota en la que se está escribiendo
+// guarda antes lo escrito, y la conversión parte de esa versión. Si no, su borrador se queda
+// con el tipo y la versión de antes: vuelve al abrir la nota y choca al vaciar la cola.
+func TestConvertirLoQueSeEscribeNoDejaBorrador(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		envios  []api.NoteInput
+		version = time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		var in api.NoteInput
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		mu.Lock()
+		envios = append(envios, in)
+		n := api.Note{ID: "n", NotebookID: "c1", Kind: in.Kind, Title: in.Title, Content: in.Content, UpdatedAt: version.Add(time.Duration(len(envios)) * time.Minute)}
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(n)
+	}))
+	defer srv.Close()
+	p, _ := pantallaConServicio(t, nil, api.Note{ID: "n", NotebookID: "c1", Kind: "text", Content: "<p>Llamar a Ana</p>", UpdatedAt: version})
+	p.svc = api.NewNotes(srv.URL, nil, nil)
+	p.Almacen = almacenDePrueba(t)
+	n, _ := p.nota("n")
+	p.abrirEditor(n)
+	teclear(p.edicion.editor.zona, " mañana")
+	p.convertir("n")
+	esperar(t, func() bool {
+		n, _ := p.nota("n")
+		return n.Tipo == "todo" && n.Crudo.UpdatedAt.After(version)
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if ultimo := envios[len(envios)-1]; ultimo.Kind != "todo" || ultimo.Title != "Llamar a Ana mañana" {
+		t.Errorf("la conversión viaja como %q %q", ultimo.Kind, ultimo.Title)
+	}
+	filas, err := p.Almacen.List(p.claveAlmacen(), espacioBorradores)
+	if err != nil || len(filas) != 0 {
+		t.Errorf("quedan %d borradores de una nota ya guardada (%v)", len(filas), err)
 	}
 }
 

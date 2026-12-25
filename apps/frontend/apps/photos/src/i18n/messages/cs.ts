@@ -56,7 +56,6 @@ export const cs: AppCatalog<typeof en> = {
     'Nenašly se žádné zřetelné skupiny. Čím více fotek bylo prohlédnuto, tím jsou návrhy lepší.',
   'albums.suggestionSave': 'Uložit jako album',
   'albums.suggestionSee': 'Zobrazit vše',
-  'albums.count': 'Fotky: {count}',
   'albums.sort.label': 'Řadit podle',
   'albums.sort.recent': 'Naposledy upravené',
   'albums.sort.title': 'Název',
@@ -95,7 +94,6 @@ export const cs: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Obnovit',
   'editor.crop': 'Oříznout',
-  'editor.cropHint': 'Tažením po fotce vyberte oblast a poté ji použijte.',
   'editor.cropRatio': 'Poměr',
   'editor.cropFree': 'Volný',
   'editor.cropApply': 'Použít oříznutí',
@@ -231,7 +229,6 @@ export const cs: AppCatalog<typeof en> = {
   'trash.emptyConfirm': 'Navždy smazat {count} fotek v koši? Soubory zůstanou v Sytue Drive.',
   'trash.purge': 'Smazat navždy',
   'trash.purgeConfirm': 'Navždy smazat tuto fotku? Soubor zůstane v Sytue Drive.',
-  'trash.purged': 'Navždy smazáno fotek: {count}',
   'trash.purgesIn': {
     one: 'Smaže se za 1 den',
     few: 'Smaže se za {count} dny',
@@ -243,7 +240,6 @@ export const cs: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Zobrazit na mapě',
   'viewer.infoPlaceNearby': 'Fotky z okolí',
   'nearby.title': 'Fotky z okolí',
-  'nearby.count': '{count} fotek do 2 km',
   'nearby.empty.title': 'V okolí nic dalšího',
   'nearby.empty.description':
     'Buď tato fotka nezaznamenává, kde byla pořízena, nebo do dvou kilometrů žádné další nejsou.',
@@ -256,7 +252,6 @@ export const cs: AppCatalog<typeof en> = {
   'album.unshare': 'Přestat sdílet',
   'album.unshareConfirm': 'Přestat sdílet toto album? Již odeslané odkazy přestanou fungovat.',
   'public.title': 'Sdílené album',
-  'public.count': 'Fotky: {count}',
   'public.notFound': 'Tento odkaz už není platný.',
   'public.by': 'Sdíleno přes Sytue Fotos',
   'viewer.describe': 'Popsat pomocí Sytue AI',
@@ -290,7 +285,6 @@ export const cs: AppCatalog<typeof en> = {
   'similar.empty.title': 'Zatím neporovnáno',
   'similar.empty.description':
     'Tato fotka ještě neprošla týdenní dávkou, takže zatím není s čím ji porovnat.',
-  'similar.count': '{count} podobných fotek',
   'nav.duplicates': 'Duplicity',
   'dup.title': 'Opakující se fotky',
   'dup.count': '{count} skupin',
@@ -299,7 +293,6 @@ export const cs: AppCatalog<typeof en> = {
     'Mezi již porovnanými fotkami se nenašly žádné série ani opakované záběry stejného okamžiku.',
   'dup.keep': 'Ponechat tuto',
   'dup.trashRest': 'Zbytek půjde do koše: {count}',
-  'dup.done': 'Do koše přesunuto fotek: {count}',
   'dup.explain':
     'Fotky pořízené během několika minut a téměř totožné. Vyberte tu, kterou chcete ponechat; ostatní půjdou do koše, odkud je stále můžete získat zpět.',
   'gallery.describeSelected': 'Popsat pomocí Sytue AI',

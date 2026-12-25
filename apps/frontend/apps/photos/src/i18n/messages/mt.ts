@@ -56,7 +56,6 @@ export const mt: AppCatalog<typeof en> = {
     'Ma nstab l-ebda grupp ċar. Iktar ma jkunu ġew eżaminati ritratti, iktar dawn jitjiebu.',
   'albums.suggestionSave': 'Issejvja bħala album',
   'albums.suggestionSee': 'Ara kollox',
-  'albums.count': '{count} ritratti',
   'albums.sort.label': 'Issortja skont',
   'albums.sort.recent': 'Mibdula reċentement',
   'albums.sort.title': 'Isem',
@@ -97,7 +96,6 @@ export const mt: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Irrestawra',
   'editor.crop': "Qatta'",
-  'editor.cropHint': 'Kaxkar fuq ir-ritratt biex tagħżel iż-żona, imbagħad applika.',
   'editor.cropRatio': 'Proporzjon',
   'editor.cropFree': 'Ħieles',
   'editor.cropApply': 'Applika l-qtugħ',
@@ -233,7 +231,6 @@ export const mt: AppCatalog<typeof en> = {
     "Tħassar għal dejjem il-{count} ritratti fl-iskart? Il-fajls jibqgħu f'Sytue Drive.",
   'trash.purge': 'Ħassar għal dejjem',
   'trash.purgeConfirm': "Tħassar dan ir-ritratt għal dejjem? Il-fajl jibqa' f'Sytue Drive.",
-  'trash.purged': '{count} ritratti mħassra għal dejjem',
   'trash.purgesIn': {
     one: 'Jitħassar fi ġurnata',
     few: 'Jitħassar fi {count} ijiem',
@@ -245,7 +242,6 @@ export const mt: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Ara fuq mappa',
   'viewer.infoPlaceNearby': 'Ritratti minn hawn madwar',
   'nearby.title': 'Ritratti minn hawn madwar',
-  'nearby.count': "{count} ritratti f'raġġ ta' 2 km",
   'nearby.empty.title': 'Xejn iktar hawn madwar',
   'nearby.empty.description':
     "Jew dan ir-ritratt ma jirreġistrax fejn ittieħed, jew m'hemm l-ebda ieħor f'raġġ ta' żewġ kilometri.",
@@ -258,7 +254,6 @@ export const mt: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Tieqaf taqsam dan l-album? Il-links li diġà ntbagħtu ma jibqgħux jaħdmu.',
   'public.title': 'Album maqsum',
-  'public.count': '{count} ritratti',
   'public.notFound': "Dan il-link m'għadux validu.",
   'public.by': "Maqsum b'Sytue Fotos",
   'viewer.describe': "Iddeskrivi b'Sytue AI",
@@ -292,7 +287,6 @@ export const mt: AppCatalog<typeof en> = {
   'similar.empty.title': 'Għadu ma tqabbilx',
   'similar.empty.description':
     "Dan ir-ritratt għadu ma għaddiex mill-ipproċessar ta' kull ġimgħa, għalhekk għad m'hemm xejn ma' xiex jitqabbel.",
-  'similar.count': '{count} ritratti simili',
   'nav.duplicates': 'Duplikati',
   'dup.title': 'Ritratti li jirrepetu',
   'dup.count': '{count} gruppi',
@@ -301,7 +295,6 @@ export const mt: AppCatalog<typeof en> = {
     'Ma nstabu l-ebda sekwenzi jew ripetizzjonijiet tal-istess mument fost ir-ritratti li diġà tqabblu.',
   'dup.keep': 'Żomm dan',
   'dup.trashRest': 'Il-bqija jmorru fl-iskart: {count}',
-  'dup.done': '{count} ritratti mċaqilqa għall-iskart',
   'dup.explain':
     "Ritratti meħuda fi ftit minuti minn xulxin u kważi identiċi. Agħżel liema tżomm; il-bqija jmorru fl-iskart, minn fejn xorta tista' ġġibhom lura.",
   'gallery.describeSelected': "Iddeskrivi b'Sytue AI",

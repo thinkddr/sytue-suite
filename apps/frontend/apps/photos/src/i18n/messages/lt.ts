@@ -56,7 +56,6 @@ export const lt: AppCatalog<typeof en> = {
     'Aiškių grupių nerasta. Kuo daugiau nuotraukų peržiūrėta, tuo geresni pasiūlymai.',
   'albums.suggestionSave': 'Išsaugoti kaip albumą',
   'albums.suggestionSee': 'Žiūrėti visas',
-  'albums.count': 'Nuotraukų: {count}',
   'albums.sort.label': 'Rikiuoti pagal',
   'albums.sort.recent': 'Neseniai pakeisti',
   'albums.sort.title': 'Pavadinimas',
@@ -97,7 +96,6 @@ export const lt: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Atkurti',
   'editor.crop': 'Apkirpti',
-  'editor.cropHint': 'Vilkite per nuotrauką, kad pasirinktumėte sritį, tada pritaikykite.',
   'editor.cropRatio': 'Santykis',
   'editor.cropFree': 'Laisvas',
   'editor.cropApply': 'Pritaikyti apkirpimą',
@@ -235,7 +233,6 @@ export const lt: AppCatalog<typeof en> = {
     'Visam laikui ištrinti {count} šiukšlinėje esančių nuotraukų? Failai lieka Sytue Drive.',
   'trash.purge': 'Ištrinti visam laikui',
   'trash.purgeConfirm': 'Visam laikui ištrinti šią nuotrauką? Failas lieka Sytue Drive.',
-  'trash.purged': 'Visam laikui ištrinta nuotraukų: {count}',
   'trash.purgesIn': {
     one: 'Bus ištrinta po {count} dienos',
     few: 'Bus ištrinta po {count} dienų',
@@ -247,7 +244,6 @@ export const lt: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Žiūrėti žemėlapyje',
   'viewer.infoPlaceNearby': 'Nuotraukos iš šių apylinkių',
   'nearby.title': 'Nuotraukos iš šių apylinkių',
-  'nearby.count': '{count} nuotraukų 2 km spinduliu',
   'nearby.empty.title': 'Daugiau nieko šiose apylinkėse',
   'nearby.empty.description':
     'Arba šioje nuotraukoje neužfiksuota, kur ji padaryta, arba dviejų kilometrų spinduliu kitų nėra.',
@@ -260,7 +256,6 @@ export const lt: AppCatalog<typeof en> = {
   'album.unshare': 'Nustoti bendrinti',
   'album.unshareConfirm': 'Nustoti bendrinti šį albumą? Jau išsiųstos nuorodos nustos veikti.',
   'public.title': 'Bendrinamas albumas',
-  'public.count': 'Nuotraukų: {count}',
   'public.notFound': 'Ši nuoroda nebegalioja.',
   'public.by': 'Bendrinama per Sytue Fotos',
   'viewer.describe': 'Aprašyti su Sytue AI',
@@ -294,7 +289,6 @@ export const lt: AppCatalog<typeof en> = {
   'similar.empty.title': 'Dar nepalyginta',
   'similar.empty.description':
     'Ši nuotrauka dar nepraėjo savaitinio apdorojimo, todėl kol kas nėra su kuo jos lyginti.',
-  'similar.count': '{count} panašių nuotraukų',
   'nav.duplicates': 'Dublikatai',
   'dup.title': 'Pasikartojančios nuotraukos',
   'dup.count': '{count} grupių',
@@ -303,7 +297,6 @@ export const lt: AppCatalog<typeof en> = {
     'Tarp jau palygintų nuotraukų nerasta serijų ar to paties momento pakartojimų.',
   'dup.keep': 'Palikti šią',
   'dup.trashRest': 'Visa kita keliauja į šiukšlinę: {count}',
-  'dup.done': 'Į šiukšlinę perkelta nuotraukų: {count}',
   'dup.explain':
     'Per kelias minutes padarytos ir beveik identiškos nuotraukos. Pasirinkite, kurią palikti; kitos keliauja į šiukšlinę, iš kurios jas dar galima susigrąžinti.',
   'gallery.describeSelected': 'Aprašyti su Sytue AI',

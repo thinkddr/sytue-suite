@@ -1071,12 +1071,13 @@ func (p *Pantalla) Arrancar() {
 	p.vigilarCola()
 }
 
-//nolint:gocognit // la carga, su vigencia por época y el cuaderno que se reabre van juntos para no pintar uno de otra sesión.
+//nolint:gocognit,gocyclo // la carga, su vigencia por época y el cuaderno que se reabre van juntos para no pintar uno de otra sesión.
 func (p *Pantalla) cargarCuadernos() {
 	var generacion string
 	p.enHiloEsperar(func() { generacion = p.generacionCrypto() })
 	p.enHilo(func() {
-		if !p.lateral.Reintentando { // la frase del fallo se queda, con su botón ocupado
+		// Con algo que enseñar no hay esqueleto, y la frase del fallo se queda con su botón ocupado.
+		if !p.lateral.Reintentando && len(p.cuadernos) == 0 {
 			p.lateral.Fase = Cargando
 		}
 		p.Repintar()
@@ -1095,7 +1096,9 @@ func (p *Pantalla) cargarCuadernos() {
 		if p.generacionCrypto() != generacion {
 			return
 		}
-		p.cuadernos = cuadernos
+		if err == nil {
+			p.cuadernos = cuadernos // si falla, siguen los que se veían
+		}
 		p.lateral.Fase = FaseDe(err, p.hayRed(), len(cuadernos))
 		// El abierto se queda, con sus datos frescos: es el `lista.find(n => n.id ===
 		// prev.id) ?? prev` de la web, que es lo que hace que renombrarlo se vea.

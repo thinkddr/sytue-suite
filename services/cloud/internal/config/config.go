@@ -371,7 +371,7 @@ func Load(defaultPort string) (Config, error) {
 
 		// Pinneadas por tag (no :latest); en prod, re-pinnear por digest tras
 		// verificar con un build vivo (como KANIKO_IMAGE).
-		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.719@sha256:33cd3c9b301e48716252130a92ba0f047a95b971f203f47f54292517bee27495"),
+		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.720@sha256:531c8becc2d21832af60577c990ccd51916e604f287b6f8fd675b54a751f2015"),
 		CNBGitImage:     l.GetDefault("CNB_GIT_IMAGE", "alpine/git:2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5"),
 		CNBRunImage:     l.Get("CNB_RUN_IMAGE"),
 

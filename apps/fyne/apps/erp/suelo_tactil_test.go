@@ -25,7 +25,7 @@ func montados(o *fyne.Container, t fyne.Size) []string {
 		p     fyne.Position
 		s     fyne.Size
 	}
-	var ms []mando
+	ms := make([]mando, 0, len(o.Objects))
 	var mal []string
 	for _, x := range o.Objects {
 		m := mando{p: x.Position(), s: x.Size()}

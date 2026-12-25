@@ -51,7 +51,6 @@ export const bg: AppCatalog<typeof en> = {
     'Не са открити ясни групи. Колкото повече снимки са прегледани, толкова по-добри стават предложенията.',
   'albums.suggestionSave': 'Запазване като албум',
   'albums.suggestionSee': 'Вижте всички',
-  'albums.count': '{count} снимки',
   'albums.sort.label': 'Подреждане по',
   'albums.sort.recent': 'Последно променени',
   'albums.sort.title': 'Име',
@@ -85,7 +84,6 @@ export const bg: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Възстановяване',
   'editor.crop': 'Изрязване',
-  'editor.cropHint': 'Плъзнете върху снимката, за да изберете областта, след което приложете.',
   'editor.cropRatio': 'Съотношение',
   'editor.cropFree': 'Свободно',
   'editor.cropApply': 'Прилагане на изрязването',
@@ -200,7 +198,6 @@ export const bg: AppCatalog<typeof en> = {
     'Да се изтрият ли завинаги {count} снимки от кошчето? Файловете остават в Sytue Drive.',
   'trash.purge': 'Изтриване завинаги',
   'trash.purgeConfirm': 'Да се изтрие ли тази снимка завинаги? Файлът остава в Sytue Drive.',
-  'trash.purged': '{count} снимки са изтрити завинаги',
   'trash.purgesIn': {
     one: 'Изтрива се след 1 ден',
     other: 'Изтрива се след {count} дни',
@@ -210,7 +207,6 @@ export const bg: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Преглед на карта',
   'viewer.infoPlaceNearby': 'Снимки от околността',
   'nearby.title': 'Снимки от околността',
-  'nearby.count': '{count} снимки в радиус от 2 км',
   'nearby.empty.title': 'Нищо друго наоколо',
   'nearby.empty.description':
     'Или тази снимка не записва къде е заснета, или няма други в радиус от два километра.',
@@ -224,7 +220,6 @@ export const bg: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Да се спре ли споделянето на този албум? Вече изпратените връзки ще спрат да работят.',
   'public.title': 'Споделен албум',
-  'public.count': '{count} снимки',
   'public.notFound': 'Тази връзка вече не е валидна.',
   'public.by': 'Споделено със Sytue Fotos',
   'viewer.describe': 'Описание със Sytue AI',
@@ -258,7 +253,6 @@ export const bg: AppCatalog<typeof en> = {
   'similar.empty.title': 'Още не е сравнена',
   'similar.empty.description':
     'Тази снимка още не е минала през седмичната обработка, така че засега няма с какво да бъде сравнена.',
-  'similar.count': '{count} подобни снимки',
   'nav.duplicates': 'Дубликати',
   'dup.title': 'Повтарящи се снимки',
   'dup.count': '{count} групи',
@@ -267,7 +261,6 @@ export const bg: AppCatalog<typeof en> = {
     'Сред вече сравнените снимки не са открити серии или повторни кадри на един и същ момент.',
   'dup.keep': 'Запазване на тази',
   'dup.trashRest': 'Останалото отива в кошчето: {count}',
-  'dup.done': '{count} снимки са преместени в кошчето',
   'dup.explain':
     'Снимки, направени в рамките на минути една от друга и почти еднакви. Изберете тази, която да остане; останалите отиват в кошчето, откъдето все още можете да ги върнете.',
   'gallery.describeSelected': 'Описание със Sytue AI',

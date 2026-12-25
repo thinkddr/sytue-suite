@@ -330,6 +330,7 @@ func conectarCarpetaDriveWindows(ctx context.Context, s *Suite, e estadoDriveSis
 	return conectar(ctx, dir, s.autorizacionDriveSistema(e.identidad))
 }
 
+//nolint:unused // en Apple no la llama nadie: es de drive_sistema_abrir_noapple.go y de su prueba.
 func prepararCarpetaDriveWindows(ctx context.Context, s *Suite, i auth.IdentitySnapshot) (string, error) {
 	if _, err := s.autorizacionDriveSistema(i).AccessToken(ctx); err != nil {
 		return "", err

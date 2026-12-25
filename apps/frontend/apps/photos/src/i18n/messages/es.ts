@@ -53,7 +53,6 @@ export const es: AppCatalog<typeof en> = {
     'No hemos encontrado montones claros. Cuantas más fotos haya miradas, mejor salen.',
   'albums.suggestionSave': 'Guardar como álbum',
   'albums.suggestionSee': 'Ver todas',
-  'albums.count': '{count} fotos',
   'albums.sort.label': 'Ordenar por',
   'albums.sort.recent': 'Modificados recientemente',
   'albums.sort.title': 'Nombre',
@@ -87,7 +86,6 @@ export const es: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Restaurar',
   'editor.crop': 'Recortar',
-  'editor.cropHint': 'Arrastra sobre la foto para elegir el área y aplica.',
   'editor.cropRatio': 'Proporción',
   'editor.cropFree': 'Libre',
   'editor.cropApply': 'Aplicar el recorte',
@@ -198,7 +196,6 @@ export const es: AppCatalog<typeof en> = {
     '¿Borrar para siempre las {count} fotos de la papelera? Los ficheros se quedan en Sytue Drive.',
   'trash.purge': 'Borrar para siempre',
   'trash.purgeConfirm': '¿Borrar esta foto para siempre? El fichero se queda en Sytue Drive.',
-  'trash.purged': '{count} fotos borradas para siempre',
   'trash.purgesIn': {
     one: 'Se borrará en 1 día',
     other: 'Se borrará en {count} días',
@@ -208,7 +205,6 @@ export const es: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Ver en un mapa',
   'viewer.infoPlaceNearby': 'Fotos de por aquí',
   'nearby.title': 'Fotos de por aquí',
-  'nearby.count': '{count} fotos a menos de 2 km',
   'nearby.empty.title': 'Ninguna más por aquí',
   'nearby.empty.description':
     'O esta foto no guarda dónde se hizo, o no hay otras a menos de dos kilómetros.',
@@ -222,7 +218,6 @@ export const es: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     '¿Dejar de compartir este álbum? Los enlaces que ya mandaste dejarán de funcionar.',
   'public.title': 'Álbum compartido',
-  'public.count': '{count} fotos',
   'public.notFound': 'Este enlace ya no vale.',
   'public.by': 'Compartido con Sytue Fotos',
   'viewer.describe': 'Describir con Sytue AI',
@@ -256,7 +251,6 @@ export const es: AppCatalog<typeof en> = {
   'similar.empty.title': 'Todavía sin comparar',
   'similar.empty.description':
     'Esta foto no ha pasado por el lote semanal, así que aún no hay con qué compararla.',
-  'similar.count': '{count} fotos parecidas',
   'nav.duplicates': 'Repetidas',
   'dup.title': 'Fotos que se repiten',
   'dup.count': '{count} grupos',
@@ -265,7 +259,6 @@ export const es: AppCatalog<typeof en> = {
     'Entre las fotos ya comparadas no se han encontrado ráfagas ni reintentos del mismo momento.',
   'dup.keep': 'Quedarme con esta',
   'dup.trashRest': 'El resto, a la papelera: {count}',
-  'dup.done': '{count} fotos a la papelera',
   'dup.explain':
     'Fotos tomadas con minutos de diferencia y casi idénticas. Elige con cuál te quedas; el resto va a la papelera, de donde todavía se pueden recuperar.',
   'gallery.describeSelected': 'Describir con Sytue AI',

@@ -214,7 +214,7 @@ func TestLosEmojiVanConSuCara(t *testing.T) {
 func TestLasCeldasDeEmojiMiden44EnUnTelefonoDe360(t *testing.T) {
 	test.NewTempApp(t)
 	t.Cleanup(ui.TactilDePrueba(true))
-	var celdas []fyne.CanvasObject
+	celdas := make([]fyne.CanvasObject, 0, 2*ColumnasEmojiDedo)
 	for range 2 * ColumnasEmojiDedo {
 		celdas = append(celdas, canvas.NewRectangle(nil))
 	}

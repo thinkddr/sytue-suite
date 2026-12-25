@@ -54,7 +54,6 @@ export const hu: AppCatalog<typeof en> = {
     'Nem találtunk egyértelmű csoportokat. Minél több fotót néztünk át, annál jobbak lesznek a javaslatok.',
   'albums.suggestionSave': 'Mentés albumként',
   'albums.suggestionSee': 'Összes megtekintése',
-  'albums.count': '{count} fotó',
   'albums.sort.label': 'Rendezés',
   'albums.sort.recent': 'Legutóbb módosított',
   'albums.sort.title': 'Név',
@@ -86,7 +85,6 @@ export const hu: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Visszaállítás',
   'editor.crop': 'Vágás',
-  'editor.cropHint': 'Húzza az egeret a fotón a terület kijelöléséhez, majd alkalmazza.',
   'editor.cropRatio': 'Arány',
   'editor.cropFree': 'Szabad',
   'editor.cropApply': 'Vágás alkalmazása',
@@ -194,7 +192,6 @@ export const hu: AppCatalog<typeof en> = {
     'Véglegesen törli a kukában lévő {count} fotót? A fájlok a Sytue Drive-ban maradnak.',
   'trash.purge': 'Végleges törlés',
   'trash.purgeConfirm': 'Véglegesen törli ezt a fotót? A fájl a Sytue Drive-ban marad.',
-  'trash.purged': '{count} fotó véglegesen törölve',
   'trash.purgesIn': {
     one: '1 nap múlva törlődik',
     other: '{count} nap múlva törlődik',
@@ -204,7 +201,6 @@ export const hu: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Megtekintés térképen',
   'viewer.infoPlaceNearby': 'Fotók a környékről',
   'nearby.title': 'Fotók a környékről',
-  'nearby.count': '{count} fotó 2 km-en belül',
   'nearby.empty.title': 'Nincs más a környéken',
   'nearby.empty.description':
     'Vagy ez a fotó nem rögzíti, hol készült, vagy nincs másik két kilométeren belül.',
@@ -218,7 +214,6 @@ export const hu: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Leállítja az album megosztását? A már elküldött hivatkozások nem fognak működni.',
   'public.title': 'Megosztott album',
-  'public.count': '{count} fotó',
   'public.notFound': 'Ez a hivatkozás már nem érvényes.',
   'public.by': 'Megosztva a Sytue Fotos segítségével',
   'viewer.describe': 'Leírás a Sytue AI-jal',
@@ -252,7 +247,6 @@ export const hu: AppCatalog<typeof en> = {
   'similar.empty.title': 'Még nincs összehasonlítva',
   'similar.empty.description':
     'Ez a fotó még nem ment át a heti kötegelt feldolgozáson, így még nincs mivel összehasonlítani.',
-  'similar.count': '{count} hasonló fotó',
   'nav.duplicates': 'Duplikátumok',
   'dup.title': 'Ismétlődő fotók',
   'dup.count': '{count} csoport',
@@ -261,7 +255,6 @@ export const hu: AppCatalog<typeof en> = {
     'A már összehasonlított fotók között nem találtunk sorozatokat vagy ugyanannak a pillanatnak az ismétléseit.',
   'dup.keep': 'Ezt megtartom',
   'dup.trashRest': 'A többi a kukába kerül: {count}',
-  'dup.done': '{count} fotó a kukába helyezve',
   'dup.explain':
     'Néhány percen belül készült, szinte azonos fotók. Válassza ki a megtartandót; a többi a kukába kerül, ahonnan még visszahozhatók.',
   'gallery.describeSelected': 'Leírás a Sytue AI-jal',

@@ -55,7 +55,6 @@ export const ro: AppCatalog<typeof en> = {
     'Nu s-au găsit grupuri clare. Cu cât mai multe fotografii au fost analizate, cu atât sugestiile sunt mai bune.',
   'albums.suggestionSave': 'Salvează ca album',
   'albums.suggestionSee': 'Vezi toate',
-  'albums.count': '{count} fotografii',
   'albums.sort.label': 'Sortează după',
   'albums.sort.recent': 'Modificate recent',
   'albums.sort.title': 'Nume',
@@ -93,7 +92,6 @@ export const ro: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Restaurează',
   'editor.crop': 'Decupează',
-  'editor.cropHint': 'Trageți peste fotografie pentru a alege zona, apoi aplicați.',
   'editor.cropRatio': 'Raport',
   'editor.cropFree': 'Liber',
   'editor.cropApply': 'Aplică decuparea',
@@ -220,7 +218,6 @@ export const ro: AppCatalog<typeof en> = {
     'Ștergeți definitiv cele {count} fotografii din coș? Fișierele rămân în Sytue Drive.',
   'trash.purge': 'Șterge definitiv',
   'trash.purgeConfirm': 'Ștergeți definitiv această fotografie? Fișierul rămâne în Sytue Drive.',
-  'trash.purged': '{count} fotografii șterse definitiv',
   'trash.purgesIn': {
     one: 'Se șterge în 1 zi',
     few: 'Se șterge în {count} zile',
@@ -231,7 +228,6 @@ export const ro: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Vezi pe hartă',
   'viewer.infoPlaceNearby': 'Fotografii din zonă',
   'nearby.title': 'Fotografii din zonă',
-  'nearby.count': '{count} fotografii pe o rază de 2 km',
   'nearby.empty.title': 'Nimic altceva prin zonă',
   'nearby.empty.description':
     'Fie această fotografie nu înregistrează unde a fost făcută, fie nu există altele pe o rază de doi kilometri.',
@@ -245,7 +241,6 @@ export const ro: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Opriți partajarea acestui album? Linkurile deja trimise nu vor mai funcționa.',
   'public.title': 'Album partajat',
-  'public.count': '{count} fotografii',
   'public.notFound': 'Acest link nu mai este valid.',
   'public.by': 'Partajat cu Sytue Fotos',
   'viewer.describe': 'Descrie cu Sytue AI',
@@ -279,7 +274,6 @@ export const ro: AppCatalog<typeof en> = {
   'similar.empty.title': 'Încă necomparată',
   'similar.empty.description':
     'Această fotografie nu a trecut încă prin procesarea săptămânală, așa că nu există încă nimic cu care să fie comparată.',
-  'similar.count': '{count} fotografii similare',
   'nav.duplicates': 'Duplicate',
   'dup.title': 'Fotografii care se repetă',
   'dup.count': '{count} grupuri',
@@ -288,7 +282,6 @@ export const ro: AppCatalog<typeof en> = {
     'Nu s-au găsit rafale sau reluări ale aceluiași moment printre fotografiile deja comparate.',
   'dup.keep': 'Păstrează aceasta',
   'dup.trashRest': 'Restul merge la coș: {count}',
-  'dup.done': '{count} fotografii mutate la coș',
   'dup.explain':
     'Fotografii făcute la câteva minute distanță și aproape identice. Alegeți-o pe cea de păstrat; restul merg la coș, de unde le puteți recupera.',
   'gallery.describeSelected': 'Descrie cu Sytue AI',

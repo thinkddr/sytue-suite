@@ -149,8 +149,10 @@ type CompartidoAbierto struct {
 // lectura», en el `flex flex-wrap items-center gap-2` de la web— y las mismas filas
 // justificadas que la galería.
 func PantallaCompartido(v Vista, d CompartidoAbierto) *fyne.Container {
-	piezas := []fyne.CanvasObject{botonVolver(v, "sharedWithMe.title", d.AlVolver),
-		textoTruncable(v, d.Titulo, tema.TextoLG, ui.SemiNegrita, "text")}
+	piezas := []fyne.CanvasObject{
+		botonVolver(v, "sharedWithMe.title", d.AlVolver),
+		textoTruncable(v, d.Titulo, tema.TextoLG, ui.SemiNegrita, "text"),
+	}
 	alFinal := len(piezas)
 	if d.Fotos != nil {
 		insignia := "sharedWithMe.readOnly"

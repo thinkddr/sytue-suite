@@ -51,7 +51,6 @@ export const nb: AppCatalog<typeof en> = {
     'Fant ingen tydelige grupper. Jo flere bilder som er sett på, desto bedre blir forslagene.',
   'albums.suggestionSave': 'Lagre som album',
   'albums.suggestionSee': 'Se alle',
-  'albums.count': '{count} bilder',
   'albums.sort.label': 'Sorter etter',
   'albums.sort.recent': 'Nylig endret',
   'albums.sort.title': 'Navn',
@@ -84,7 +83,6 @@ export const nb: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Gjenopprett',
   'editor.crop': 'Beskjær',
-  'editor.cropHint': 'Dra over bildet for å velge området, og bruk deretter.',
   'editor.cropRatio': 'Forhold',
   'editor.cropFree': 'Fritt',
   'editor.cropApply': 'Bruk beskjæring',
@@ -195,7 +193,6 @@ export const nb: AppCatalog<typeof en> = {
     'Slette de {count} bildene i papirkurven for alltid? Filene blir i Sytue Drive.',
   'trash.purge': 'Slett for alltid',
   'trash.purgeConfirm': 'Slette dette bildet for alltid? Filen blir i Sytue Drive.',
-  'trash.purged': '{count} bilder slettet for alltid',
   'trash.purgesIn': {
     one: 'Slettes om 1 dag',
     other: 'Slettes om {count} dager',
@@ -205,7 +202,6 @@ export const nb: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Vis på kart',
   'viewer.infoPlaceNearby': 'Bilder fra området',
   'nearby.title': 'Bilder fra området',
-  'nearby.count': '{count} bilder innenfor 2 km',
   'nearby.empty.title': 'Ingenting annet i nærheten',
   'nearby.empty.description':
     'Enten registrerer ikke dette bildet hvor det ble tatt, eller så finnes det ingen andre innenfor to kilometer.',
@@ -219,7 +215,6 @@ export const nb: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Slutte å dele dette albumet? Lenkene som allerede er sendt, slutter å virke.',
   'public.title': 'Delt album',
-  'public.count': '{count} bilder',
   'public.notFound': 'Denne lenken er ikke gyldig lenger.',
   'public.by': 'Delt med Sytue Fotos',
   'viewer.describe': 'Beskriv med Sytue AI',
@@ -252,7 +247,6 @@ export const nb: AppCatalog<typeof en> = {
   'similar.empty.title': 'Ikke sammenlignet ennå',
   'similar.empty.description':
     'Dette bildet har ikke vært gjennom den ukentlige kjøringen ennå, så det er ingenting å sammenligne det med.',
-  'similar.count': '{count} lignende bilder',
   'nav.duplicates': 'Duplikater',
   'dup.title': 'Bilder som gjentar seg',
   'dup.count': '{count} grupper',
@@ -261,7 +255,6 @@ export const nb: AppCatalog<typeof en> = {
     'Fant ingen serier eller gjentak av samme øyeblikk blant bildene som allerede er sammenlignet.',
   'dup.keep': 'Behold dette',
   'dup.trashRest': 'Resten går i papirkurven: {count}',
-  'dup.done': '{count} bilder flyttet til papirkurven',
   'dup.explain':
     'Bilder tatt med få minutters mellomrom og nesten identiske. Velg det du vil beholde; resten går i papirkurven, der du fortsatt kan hente dem tilbake.',
   'gallery.describeSelected': 'Beskriv med Sytue AI',

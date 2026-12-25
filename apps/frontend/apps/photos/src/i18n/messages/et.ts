@@ -54,7 +54,6 @@ export const et: AppCatalog<typeof en> = {
     'Selgeid rühmi ei leitud. Mida rohkem fotosid on vaadatud, seda paremaks soovitused muutuvad.',
   'albums.suggestionSave': 'Salvesta albumina',
   'albums.suggestionSee': 'Vaata kõiki',
-  'albums.count': '{count} fotot',
   'albums.sort.label': 'Sordi',
   'albums.sort.recent': 'Viimati muudetud',
   'albums.sort.title': 'Nimi',
@@ -86,7 +85,6 @@ export const et: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Taasta',
   'editor.crop': 'Kärbi',
-  'editor.cropHint': 'Lohistage üle foto, et valida ala, ja seejärel rakendage.',
   'editor.cropRatio': 'Kuvasuhe',
   'editor.cropFree': 'Vaba',
   'editor.cropApply': 'Rakenda kärpimine',
@@ -200,7 +198,6 @@ export const et: AppCatalog<typeof en> = {
     "Kas kustutada prügikastis olevad {count} fotot jäädavalt? Failid jäävad Sytue Drive'i.",
   'trash.purge': 'Kustuta jäädavalt',
   'trash.purgeConfirm': "Kas kustutada see foto jäädavalt? Fail jääb Sytue Drive'i.",
-  'trash.purged': '{count} fotot jäädavalt kustutatud',
   'trash.purgesIn': {
     one: 'Kustutatakse 1 päeva pärast',
     other: 'Kustutatakse {count} päeva pärast',
@@ -210,7 +207,6 @@ export const et: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Vaata kaardil',
   'viewer.infoPlaceNearby': 'Fotod siitkandist',
   'nearby.title': 'Fotod siitkandist',
-  'nearby.count': '{count} fotot 2 km raadiuses',
   'nearby.empty.title': 'Siinkandis pole midagi muud',
   'nearby.empty.description':
     'Kas see foto ei salvesta pildistamiskohta või pole kahe kilomeetri raadiuses teisi.',
@@ -224,7 +220,6 @@ export const et: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Kas lõpetada selle albumi jagamine? Juba saadetud lingid lakkavad töötamast.',
   'public.title': 'Jagatud album',
-  'public.count': '{count} fotot',
   'public.notFound': 'See link ei kehti enam.',
   'public.by': 'Jagatud Sytue Fotosiga',
   'viewer.describe': 'Kirjelda Sytue AI-ga',
@@ -258,7 +253,6 @@ export const et: AppCatalog<typeof en> = {
   'similar.empty.title': 'Pole veel võrreldud',
   'similar.empty.description':
     'See foto pole veel iganädalast töötlust läbinud, seega pole seda veel millegagi võrrelda.',
-  'similar.count': '{count} sarnast fotot',
   'nav.duplicates': 'Duplikaadid',
   'dup.title': 'Korduvad fotod',
   'dup.count': '{count} rühma',
@@ -267,7 +261,6 @@ export const et: AppCatalog<typeof en> = {
     'Juba võrreldud fotode seast ei leitud sarivõtteid ega sama hetke kordusvõtteid.',
   'dup.keep': 'Jäta see alles',
   'dup.trashRest': 'Ülejäänu läheb prügikasti: {count}',
-  'dup.done': '{count} fotot teisaldatud prügikasti',
   'dup.explain':
     'Mõne minuti jooksul tehtud ja peaaegu identsed fotod. Valige, milline alles jätta; ülejäänud lähevad prügikasti, kust need saab veel tagasi tuua.',
   'gallery.describeSelected': 'Kirjelda Sytue AI-ga',

@@ -396,6 +396,7 @@ func conError(v Vista, bloques []ui.Bloque, texto string) []ui.Bloque {
 	switch v.Estado {
 	case Error, SinConexion, SinPermiso, SinSesion:
 		return bloques
+	case Exito, Cargando, Vacia:
 	}
 	if texto == "" {
 		return bloques

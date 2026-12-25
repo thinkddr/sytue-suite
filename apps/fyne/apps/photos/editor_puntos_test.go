@@ -123,6 +123,21 @@ func TestElAjusteAutomaticoEsUnSoloCambio(t *testing.T) {
 	}
 }
 
+// TestElFocoSigueEnSuMando: cada cambio rehace el editor, y con el teclado se sigue en el mismo
+// mando: si no, después de cada Intro hay que volver a recorrerlo entero.
+func TestElFocoSigueEnSuMando(t *testing.T) {
+	a, _, w, _ := editorEnVentana(t)
+	ponerFoto(a, degradada(10, 90))
+	for _, clave := range []string{"editor.auto", "editor.flipH", "editor.histogram"} {
+		antes := mandoDelEditor(t, a, clave)
+		w.Canvas().Focus(antes.(fyne.Focusable))
+		antes.Tapped(&fyne.PointEvent{})
+		if ahora := mandoDelEditor(t, a, clave); any(w.Canvas().Focused()) != any(ahora) {
+			t.Errorf("tras %q el foco está en %T", clave, w.Canvas().Focused())
+		}
+	}
+}
+
 // TestElHistogramaCuentaLoQueSeVe: cerrado de entrada, dice qué tanto por ciento se ha
 // quedado sin detalle CON los ajustes, y sin ellos al comparar con el original.
 func TestElHistogramaCuentaLoQueSeVe(t *testing.T) {

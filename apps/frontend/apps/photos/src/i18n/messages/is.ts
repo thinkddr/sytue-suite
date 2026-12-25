@@ -53,7 +53,6 @@ export const is: AppCatalog<typeof en> = {
     'Engir skýrir hópar fundust. Því fleiri myndir sem hafa verið skoðaðar, því betri verða tillögurnar.',
   'albums.suggestionSave': 'Vista sem albúm',
   'albums.suggestionSee': 'Sjá allar',
-  'albums.count': '{count} myndir',
   'albums.sort.label': 'Raða eftir',
   'albums.sort.recent': 'Nýlega breytt',
   'albums.sort.title': 'Nafn',
@@ -87,7 +86,6 @@ export const is: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Endurheimta',
   'editor.crop': 'Skera',
-  'editor.cropHint': 'Dragðu yfir myndina til að velja svæðið og staðfestu svo.',
   'editor.cropRatio': 'Hlutfall',
   'editor.cropFree': 'Frjálst',
   'editor.cropApply': 'Beita skurði',
@@ -194,7 +192,6 @@ export const is: AppCatalog<typeof en> = {
     'Eyða {count} myndum í ruslinu fyrir fullt og allt? Skrárnar verða áfram í Sytue Drive.',
   'trash.purge': 'Eyða fyrir fullt og allt',
   'trash.purgeConfirm': 'Eyða þessari mynd fyrir fullt og allt? Skráin verður áfram í Sytue Drive.',
-  'trash.purged': '{count} myndum eytt fyrir fullt og allt',
   'trash.purgesIn': {
     one: 'Eytt eftir {count} dag',
     other: 'Eytt eftir {count} daga',
@@ -204,7 +201,6 @@ export const is: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Skoða á korti',
   'viewer.infoPlaceNearby': 'Myndir héðan úr nágrenninu',
   'nearby.title': 'Myndir héðan úr nágrenninu',
-  'nearby.count': '{count} myndir innan 2 km',
   'nearby.empty.title': 'Ekkert annað hér í kring',
   'nearby.empty.description':
     'Annaðhvort skráir þessi mynd ekki hvar hún var tekin eða engar aðrar eru innan tveggja kílómetra.',
@@ -218,7 +214,6 @@ export const is: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Hætta að deila þessu albúmi? Tenglar sem þegar hafa verið sendir hætta að virka.',
   'public.title': 'Deilt albúm',
-  'public.count': '{count} myndir',
   'public.notFound': 'Þessi tengill er ekki lengur gildur.',
   'public.by': 'Deilt með Sytue Fotos',
   'viewer.describe': 'Lýsa með Sytue AI',
@@ -251,7 +246,6 @@ export const is: AppCatalog<typeof en> = {
   'similar.empty.title': 'Ekki borin saman enn',
   'similar.empty.description':
     'Þessi mynd hefur ekki enn farið í gegnum vikulegu keyrsluna, svo ekkert er til að bera hana saman við enn.',
-  'similar.count': '{count} svipaðar myndir',
   'nav.duplicates': 'Tvítök',
   'dup.title': 'Myndir sem endurtaka sig',
   'dup.count': '{count} hópar',
@@ -260,7 +254,6 @@ export const is: AppCatalog<typeof en> = {
     'Engar raðmyndir eða endurtökur af sama augnabliki fundust meðal myndanna sem þegar hafa verið bornar saman.',
   'dup.keep': 'Halda þessari',
   'dup.trashRest': 'Afgangurinn fer í ruslið: {count}',
-  'dup.done': '{count} myndir færðar í ruslið',
   'dup.explain':
     'Myndir teknar með nokkurra mínútna millibili og næstum eins. Veldu þá sem á að halda; hinar fara í ruslið, þaðan sem enn er hægt að endurheimta þær.',
   'gallery.describeSelected': 'Lýsa með Sytue AI',

@@ -242,20 +242,18 @@ func (p *Pantalla) puedeConvertir(n Nota) bool {
 }
 
 // convertir hace tarea una línea de texto, o texto una tarea (`convertir` de
-// NoteCard.tsx). Si se está escribiendo en ella, lo escrito es lo que se convierte: el
-// editor se cierra sin volver a mandarlo, que ya va en la conversión.
+// NoteCard.tsx). Si se está escribiendo en ella, lo escrito es lo que se convierte: antes se
+// guarda, para partir de esa versión y no dejar atrás un borrador con el tipo de antes.
 func (p *Pantalla) convertir(id string) {
 	n, ok := p.nota(id)
 	if !ok || !p.puedeConvertir(n) {
 		return
 	}
-	contenido := n.Contenido
 	if s := p.edicion; s != nil && s.nota == id && !s.compartida {
-		contenido = s.editor.HTML()
-		s.html, s.guardado = contenido, contenido
-		p.cerrarEditor()
+		p.trasGuardar(func() error { p.enHilo(func() { p.convertir(id) }); return nil })
+		return
 	}
-	c := convertirNota(n.Tipo, n.Titulo, contenido)
+	c := convertirNota(n.Tipo, n.Titulo, n.Contenido)
 	pa := Parche{Tipo: &c.tipo, Titulo: &c.titulo, Contenido: &c.contenido}
 	if c.desmarcar {
 		pa.Marcada, pa.Cancelada = new(false), new(false)

@@ -51,7 +51,6 @@ export const fi: AppCatalog<typeof en> = {
     'Selkeitä ryhmiä ei löytynyt. Mitä useampia kuvia on katsottu, sitä parempia ehdotukset ovat.',
   'albums.suggestionSave': 'Tallenna albumiksi',
   'albums.suggestionSee': 'Näytä kaikki',
-  'albums.count': '{count} kuvaa',
   'albums.sort.label': 'Lajitteluperuste',
   'albums.sort.recent': 'Viimeksi muokatut',
   'albums.sort.title': 'Nimi',
@@ -84,7 +83,6 @@ export const fi: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Palauta',
   'editor.crop': 'Rajaa',
-  'editor.cropHint': 'Vedä kuvan päällä valitaksesi alueen ja käytä sitten rajausta.',
   'editor.cropRatio': 'Kuvasuhde',
   'editor.cropFree': 'Vapaa',
   'editor.cropApply': 'Käytä rajausta',
@@ -194,7 +192,6 @@ export const fi: AppCatalog<typeof en> = {
     'Poistetaanko roskakorin {count} kuvaa lopullisesti? Tiedostot säilyvät Sytue Drivessa.',
   'trash.purge': 'Poista lopullisesti',
   'trash.purgeConfirm': 'Poistetaanko tämä kuva lopullisesti? Tiedosto säilyy Sytue Drivessa.',
-  'trash.purged': '{count} kuvaa poistettu lopullisesti',
   'trash.purgesIn': {
     one: 'Poistetaan 1 päivän kuluttua',
     other: 'Poistetaan {count} päivän kuluttua',
@@ -204,7 +201,6 @@ export const fi: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Näytä kartalla',
   'viewer.infoPlaceNearby': 'Kuvia näiltä main',
   'nearby.title': 'Kuvia näiltä main',
-  'nearby.count': '{count} kuvaa 2 km:n säteellä',
   'nearby.empty.title': 'Ei muuta täällä päin',
   'nearby.empty.description':
     'Joko tähän kuvaan ei ole tallennettu kuvauspaikkaa tai kahden kilometrin säteellä ei ole muita kuvia.',
@@ -218,7 +214,6 @@ export const fi: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Lopetetaanko tämän albumin jakaminen? Jo lähetetyt linkit lakkaavat toimimasta.',
   'public.title': 'Jaettu albumi',
-  'public.count': '{count} kuvaa',
   'public.notFound': 'Tämä linkki ei ole enää voimassa.',
   'public.by': 'Jaettu Sytue Fotosilla',
   'viewer.describe': 'Kuvaile Sytue AI:lla',
@@ -252,7 +247,6 @@ export const fi: AppCatalog<typeof en> = {
   'similar.empty.title': 'Ei vielä vertailtu',
   'similar.empty.description':
     'Tämä kuva ei ole vielä käynyt läpi viikoittaista eräajoa, joten sitä ei ole vielä mihin verrata.',
-  'similar.count': '{count} samankaltaista kuvaa',
   'nav.duplicates': 'Kaksoiskappaleet',
   'dup.title': 'Toistuvat kuvat',
   'dup.count': '{count} ryhmää',
@@ -261,7 +255,6 @@ export const fi: AppCatalog<typeof en> = {
     'Jo vertailluista kuvista ei löytynyt sarjoja tai saman hetken uusintaotoksia.',
   'dup.keep': 'Säilytä tämä',
   'dup.trashRest': 'Loput roskakoriin: {count}',
-  'dup.done': '{count} kuvaa siirretty roskakoriin',
   'dup.explain':
     'Muutaman minuutin sisällä otettuja, lähes identtisiä kuvia. Valitse säilytettävä; loput siirtyvät roskakoriin, josta ne voi vielä palauttaa.',
   'gallery.describeSelected': 'Kuvaile Sytue AI:lla',

@@ -56,7 +56,6 @@ export const sk: AppCatalog<typeof en> = {
     'Nenašli sa žiadne zreteľné skupiny. Čím viac fotiek bolo prezretých, tým lepšie sú návrhy.',
   'albums.suggestionSave': 'Uložiť ako album',
   'albums.suggestionSee': 'Zobraziť všetko',
-  'albums.count': 'Fotky: {count}',
   'albums.sort.label': 'Zoradiť podľa',
   'albums.sort.recent': 'Naposledy upravené',
   'albums.sort.title': 'Názov',
@@ -95,7 +94,6 @@ export const sk: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Obnoviť',
   'editor.crop': 'Orezať',
-  'editor.cropHint': 'Ťahaním po fotke vyberte oblasť a potom ju použite.',
   'editor.cropRatio': 'Pomer',
   'editor.cropFree': 'Voľný',
   'editor.cropApply': 'Použiť orezanie',
@@ -231,7 +229,6 @@ export const sk: AppCatalog<typeof en> = {
   'trash.emptyConfirm': 'Navždy odstrániť {count} fotiek v koši? Súbory zostanú v Sytue Drive.',
   'trash.purge': 'Odstrániť navždy',
   'trash.purgeConfirm': 'Navždy odstrániť túto fotku? Súbor zostane v Sytue Drive.',
-  'trash.purged': 'Navždy odstránených fotiek: {count}',
   'trash.purgesIn': {
     one: 'Vymaže sa o 1 deň',
     few: 'Vymaže sa o {count} dni',
@@ -243,7 +240,6 @@ export const sk: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Zobraziť na mape',
   'viewer.infoPlaceNearby': 'Fotky z okolia',
   'nearby.title': 'Fotky z okolia',
-  'nearby.count': '{count} fotiek do 2 km',
   'nearby.empty.title': 'V okolí nič ďalšie',
   'nearby.empty.description':
     'Buď táto fotka nezaznamenáva, kde bola nasnímaná, alebo do dvoch kilometrov nie sú žiadne ďalšie.',
@@ -256,7 +252,6 @@ export const sk: AppCatalog<typeof en> = {
   'album.unshare': 'Prestať zdieľať',
   'album.unshareConfirm': 'Prestať zdieľať tento album? Už odoslané odkazy prestanú fungovať.',
   'public.title': 'Zdieľaný album',
-  'public.count': 'Fotky: {count}',
   'public.notFound': 'Tento odkaz už nie je platný.',
   'public.by': 'Zdieľané cez Sytue Fotos',
   'viewer.describe': 'Opísať pomocou Sytue AI',
@@ -290,7 +285,6 @@ export const sk: AppCatalog<typeof en> = {
   'similar.empty.title': 'Zatiaľ neporovnané',
   'similar.empty.description':
     'Táto fotka ešte neprešla týždennou dávkou, takže zatiaľ nie je s čím ju porovnať.',
-  'similar.count': '{count} podobných fotiek',
   'nav.duplicates': 'Duplicity',
   'dup.title': 'Opakujúce sa fotky',
   'dup.count': '{count} skupín',
@@ -299,7 +293,6 @@ export const sk: AppCatalog<typeof en> = {
     'Medzi už porovnanými fotkami sa nenašli žiadne série ani opakované zábery toho istého okamihu.',
   'dup.keep': 'Ponechať túto',
   'dup.trashRest': 'Zvyšok pôjde do koša: {count}',
-  'dup.done': 'Do koša presunutých fotiek: {count}',
   'dup.explain':
     'Fotky nasnímané v priebehu niekoľkých minút a takmer totožné. Vyberte tú, ktorú chcete ponechať; ostatné pôjdu do koša, odkiaľ ich stále môžete získať späť.',
   'gallery.describeSelected': 'Opísať pomocou Sytue AI',

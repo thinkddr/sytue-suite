@@ -50,7 +50,6 @@ export const en = {
     'No clear groups found. The more photos have been looked at, the better these get.',
   'albums.suggestionSave': 'Save as album',
   'albums.suggestionSee': 'See all',
-  'albums.count': '{count} photos',
   'albums.sort.label': 'Sort by',
   'albums.sort.recent': 'Recently updated',
   'albums.sort.title': 'Name',
@@ -83,7 +82,6 @@ export const en = {
   },
   'trash.restore': 'Restore',
   'editor.crop': 'Crop',
-  'editor.cropHint': 'Drag over the photo to choose the area, then apply.',
   'editor.cropRatio': 'Ratio',
   'editor.cropFree': 'Free',
   'editor.cropApply': 'Apply crop',
@@ -197,7 +195,6 @@ export const en = {
     'Delete the {count} photos in the trash for ever? The files stay in Sytue Drive.',
   'trash.purge': 'Delete for ever',
   'trash.purgeConfirm': 'Delete this photo for ever? The file stays in Sytue Drive.',
-  'trash.purged': '{count} photos deleted for ever',
   'trash.purgesIn': {
     one: 'Deleted in 1 day',
     other: 'Deleted in {count} days',
@@ -207,7 +204,6 @@ export const en = {
   'viewer.infoPlaceMap': 'View on a map',
   'viewer.infoPlaceNearby': 'Photos from around here',
   'nearby.title': 'Photos from around here',
-  'nearby.count': '{count} photos within 2 km',
   'nearby.empty.title': 'Nothing else around here',
   'nearby.empty.description':
     'Either this photo does not record where it was taken, or there are no others within two kilometres.',
@@ -220,7 +216,6 @@ export const en = {
   'album.unshare': 'Stop sharing',
   'album.unshareConfirm': 'Stop sharing this album? The links already sent will stop working.',
   'public.title': 'Shared album',
-  'public.count': '{count} photos',
   'public.notFound': 'This link is no longer valid.',
   'public.by': 'Shared with Sytue Photos',
   'viewer.describe': 'Describe with Sytue AI',
@@ -253,7 +248,6 @@ export const en = {
   'similar.empty.title': 'Not compared yet',
   'similar.empty.description':
     'This photo has not been through the weekly batch, so there is nothing to compare it with yet.',
-  'similar.count': '{count} similar photos',
   'nav.duplicates': 'Duplicates',
   'dup.title': 'Photos that repeat',
   'dup.count': '{count} groups',
@@ -262,7 +256,6 @@ export const en = {
     'No bursts or retakes of the same moment were found among the photos already compared.',
   'dup.keep': 'Keep this one',
   'dup.trashRest': 'The rest go to the trash: {count}',
-  'dup.done': '{count} photos moved to the trash',
   'dup.explain':
     'Photos taken within minutes of each other and almost identical. Choose the one to keep; the rest go to the trash, where you can still get them back.',
   'gallery.describeSelected': 'Describe with Sytue AI',

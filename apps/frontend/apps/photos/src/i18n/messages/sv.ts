@@ -54,7 +54,6 @@ export const sv: AppCatalog<typeof en> = {
     'Inga tydliga grupper hittades. Ju fler foton som har tittats på, desto bättre blir förslagen.',
   'albums.suggestionSave': 'Spara som album',
   'albums.suggestionSee': 'Visa alla',
-  'albums.count': '{count} foton',
   'albums.sort.label': 'Sortera efter',
   'albums.sort.recent': 'Senast ändrade',
   'albums.sort.title': 'Namn',
@@ -88,7 +87,6 @@ export const sv: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Återställ',
   'editor.crop': 'Beskär',
-  'editor.cropHint': 'Dra över fotot för att välja området och tillämpa sedan.',
   'editor.cropRatio': 'Förhållande',
   'editor.cropFree': 'Fritt',
   'editor.cropApply': 'Tillämpa beskärning',
@@ -199,7 +197,6 @@ export const sv: AppCatalog<typeof en> = {
     'Ta bort de {count} fotona i papperskorgen för alltid? Filerna finns kvar i Sytue Drive.',
   'trash.purge': 'Ta bort för alltid',
   'trash.purgeConfirm': 'Ta bort det här fotot för alltid? Filen finns kvar i Sytue Drive.',
-  'trash.purged': '{count} foton borttagna för alltid',
   'trash.purgesIn': {
     one: 'Raderas om 1 dag',
     other: 'Raderas om {count} dagar',
@@ -209,7 +206,6 @@ export const sv: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Visa på karta',
   'viewer.infoPlaceNearby': 'Foton härifrån',
   'nearby.title': 'Foton härifrån',
-  'nearby.count': '{count} foton inom 2 km',
   'nearby.empty.title': 'Inget mer i närheten',
   'nearby.empty.description':
     'Antingen anger det här fotot inte var det togs, eller så finns det inga andra inom två kilometer.',
@@ -222,7 +218,6 @@ export const sv: AppCatalog<typeof en> = {
   'album.unshare': 'Sluta dela',
   'album.unshareConfirm': 'Sluta dela det här albumet? Länkar som redan skickats slutar fungera.',
   'public.title': 'Delat album',
-  'public.count': '{count} foton',
   'public.notFound': 'Den här länken är inte längre giltig.',
   'public.by': 'Delat med Sytue Fotos',
   'viewer.describe': 'Beskriv med Sytue AI',
@@ -255,7 +250,6 @@ export const sv: AppCatalog<typeof en> = {
   'similar.empty.title': 'Inte jämfört ännu',
   'similar.empty.description':
     'Det här fotot har inte gått igenom veckokörningen ännu, så det finns inget att jämföra det med.',
-  'similar.count': '{count} liknande foton',
   'nav.duplicates': 'Dubbletter',
   'dup.title': 'Foton som upprepas',
   'dup.count': '{count} grupper',
@@ -264,7 +258,6 @@ export const sv: AppCatalog<typeof en> = {
     'Inga serier eller omtagningar av samma ögonblick hittades bland de foton som redan jämförts.',
   'dup.keep': 'Behåll det här',
   'dup.trashRest': 'Resten hamnar i papperskorgen: {count}',
-  'dup.done': '{count} foton flyttade till papperskorgen',
   'dup.explain':
     'Foton tagna inom några minuter från varandra och nästan identiska. Välj det du vill behålla; resten hamnar i papperskorgen, där du fortfarande kan få tillbaka dem.',
   'gallery.describeSelected': 'Beskriv med Sytue AI',

@@ -51,7 +51,6 @@ export const nl: AppCatalog<typeof en> = {
     "Geen duidelijke groepen gevonden. Hoe meer foto's zijn bekeken, hoe beter dit wordt.",
   'albums.suggestionSave': 'Opslaan als album',
   'albums.suggestionSee': 'Alles bekijken',
-  'albums.count': "{count} foto's",
   'albums.sort.label': 'Sorteren op',
   'albums.sort.recent': 'Recent gewijzigd',
   'albums.sort.title': 'Naam',
@@ -86,7 +85,6 @@ export const nl: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Herstellen',
   'editor.crop': 'Bijsnijden',
-  'editor.cropHint': 'Sleep over de foto om het gebied te kiezen en pas het dan toe.',
   'editor.cropRatio': 'Verhouding',
   'editor.cropFree': 'Vrij',
   'editor.cropApply': 'Bijsnijden toepassen',
@@ -198,7 +196,6 @@ export const nl: AppCatalog<typeof en> = {
     "De {count} foto's in de prullenbak voorgoed verwijderen? De bestanden blijven in Sytue Drive.",
   'trash.purge': 'Voorgoed verwijderen',
   'trash.purgeConfirm': 'Deze foto voorgoed verwijderen? Het bestand blijft in Sytue Drive.',
-  'trash.purged': "{count} foto's voorgoed verwijderd",
   'trash.purgesIn': {
     one: 'Wordt over 1 dag verwijderd',
     other: 'Wordt over {count} dagen verwijderd',
@@ -208,7 +205,6 @@ export const nl: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Op een kaart bekijken',
   'viewer.infoPlaceNearby': "Foto's uit de buurt",
   'nearby.title': "Foto's uit de buurt",
-  'nearby.count': "{count} foto's binnen 2 km",
   'nearby.empty.title': 'Niets anders in de buurt',
   'nearby.empty.description':
     'Of deze foto legt niet vast waar hij is gemaakt, of er zijn geen andere binnen twee kilometer.',
@@ -222,7 +218,6 @@ export const nl: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Stoppen met het delen van dit album? De al verstuurde links werken dan niet meer.',
   'public.title': 'Gedeeld album',
-  'public.count': "{count} foto's",
   'public.notFound': 'Deze link is niet meer geldig.',
   'public.by': 'Gedeeld met Sytue Fotos',
   'viewer.describe': 'Beschrijven met Sytue AI',
@@ -256,7 +251,6 @@ export const nl: AppCatalog<typeof en> = {
   'similar.empty.title': 'Nog niet vergeleken',
   'similar.empty.description':
     'Deze foto is nog niet door de wekelijkse batch gegaan, dus er is nog niets om mee te vergelijken.',
-  'similar.count': "{count} vergelijkbare foto's",
   'nav.duplicates': 'Duplicaten',
   'dup.title': "Foto's die zich herhalen",
   'dup.count': '{count} groepen',
@@ -265,7 +259,6 @@ export const nl: AppCatalog<typeof en> = {
     "Er zijn geen reeksen of herhaalde opnames van hetzelfde moment gevonden tussen de al vergeleken foto's.",
   'dup.keep': 'Deze houden',
   'dup.trashRest': 'De rest gaat naar de prullenbak: {count}',
-  'dup.done': "{count} foto's naar de prullenbak verplaatst",
   'dup.explain':
     "Foto's die binnen enkele minuten van elkaar zijn gemaakt en vrijwel identiek zijn. Kies welke je houdt; de rest gaat naar de prullenbak, waar je ze nog kunt terughalen.",
   'gallery.describeSelected': 'Beschrijven met Sytue AI',

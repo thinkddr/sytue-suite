@@ -53,7 +53,6 @@ export const fr: AppCatalog<typeof en> = {
     'Aucun groupe net trouvé. Plus il y a de photos analysées, meilleur est le résultat.',
   'albums.suggestionSave': 'Enregistrer comme album',
   'albums.suggestionSee': 'Tout voir',
-  'albums.count': '{count} photos',
   'albums.sort.label': 'Trier par',
   'albums.sort.recent': 'Modifiés récemment',
   'albums.sort.title': 'Nom',
@@ -87,7 +86,6 @@ export const fr: AppCatalog<typeof en> = {
   },
   'trash.restore': 'Restaurer',
   'editor.crop': 'Recadrer',
-  'editor.cropHint': 'Faites glisser sur la photo pour choisir la zone, puis appliquez.',
   'editor.cropRatio': 'Proportion',
   'editor.cropFree': 'Libre',
   'editor.cropApply': 'Appliquer le recadrage',
@@ -204,7 +202,6 @@ export const fr: AppCatalog<typeof en> = {
     'Supprimer définitivement les {count} photos de la corbeille ? Les fichiers restent dans Sytue Drive.',
   'trash.purge': 'Supprimer définitivement',
   'trash.purgeConfirm': 'Supprimer définitivement cette photo ? Le fichier reste dans Sytue Drive.',
-  'trash.purged': '{count} photos supprimées définitivement',
   'trash.purgesIn': {
     one: 'Supprimée dans {count} jour',
     other: 'Supprimée dans {count} jours',
@@ -214,7 +211,6 @@ export const fr: AppCatalog<typeof en> = {
   'viewer.infoPlaceMap': 'Voir sur une carte',
   'viewer.infoPlaceNearby': 'Photos des environs',
   'nearby.title': 'Photos des environs',
-  'nearby.count': '{count} photos à moins de 2 km',
   'nearby.empty.title': 'Rien d’autre dans les environs',
   'nearby.empty.description':
     'Soit cette photo n’enregistre pas où elle a été prise, soit il n’y en a pas d’autres à moins de deux kilomètres.',
@@ -228,7 +224,6 @@ export const fr: AppCatalog<typeof en> = {
   'album.unshareConfirm':
     'Arrêter de partager cet album ? Les liens déjà envoyés cesseront de fonctionner.',
   'public.title': 'Album partagé',
-  'public.count': '{count} photos',
   'public.notFound': 'Ce lien n’est plus valide.',
   'public.by': 'Partagé avec Sytue Fotos',
   'viewer.describe': 'Décrire avec Sytue AI',
@@ -262,7 +257,6 @@ export const fr: AppCatalog<typeof en> = {
   'similar.empty.title': 'Pas encore comparée',
   'similar.empty.description':
     'Cette photo n’est pas passée par le traitement hebdomadaire, il n’y a donc rien à comparer pour l’instant.',
-  'similar.count': '{count} photos similaires',
   'nav.duplicates': 'Doublons',
   'dup.title': 'Photos qui se répètent',
   'dup.count': '{count} groupes',
@@ -271,7 +265,6 @@ export const fr: AppCatalog<typeof en> = {
     'Parmi les photos déjà comparées, aucune rafale ni reprise du même moment n’a été trouvée.',
   'dup.keep': 'Garder celle-ci',
   'dup.trashRest': 'Le reste va à la corbeille : {count}',
-  'dup.done': '{count} photos à la corbeille',
   'dup.explain':
     'Photos prises à quelques minutes d’intervalle et presque identiques. Choisissez celle à garder ; le reste va à la corbeille, d’où vous pouvez encore les récupérer.',
   'gallery.describeSelected': 'Décrire avec Sytue AI',

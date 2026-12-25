@@ -958,8 +958,13 @@ func nuevaCapaVisor(alCerrar func()) *capaVisor {
 func (c *capaVisor) Descartar() { c.alCerrar() }
 
 func (c *capaVisor) poner(o fyne.CanvasObject) {
+	var foco ui.MarcaFoco
+	if c.dentro != nil {
+		foco = ui.RecordarFoco(c, []fyne.CanvasObject{c.dentro})
+	}
 	c.dentro = o
 	c.Refresh()
+	foco.Devolver([]fyne.CanvasObject{o})
 }
 
 // mostrar respeta desde la apertura el área que el driver usa al recolocar las

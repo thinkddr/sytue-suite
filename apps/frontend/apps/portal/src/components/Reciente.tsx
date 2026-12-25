@@ -143,8 +143,8 @@ export function Reciente({
             href={r('/actividad')}
             // `py-1 -my-1`: 26 px de diana (WCAG 2.5.8 pide 24) sin mover un píxel la
             // cabecera. No le vale la excepción de enlace en línea porque va suelto, no
-            // dentro de un párrafo.
-            class="text-primary-text sytue-focus-ring -my-1 inline-flex items-center gap-1 rounded-sm py-1 text-sm font-semibold hover:underline"
+            // dentro de un párrafo. Con el dedo, 44, también sin mover la cabecera.
+            class="text-primary-text sytue-focus-ring -my-1 inline-flex items-center gap-1 rounded-sm py-1 text-sm font-semibold hover:underline pointer-coarse:-my-2.5 pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             {t('recent.viewAll')}
             <span aria-hidden="true">→</span>
@@ -227,7 +227,7 @@ export function Reciente({
             ) : null}
             {/* Lo quitado se puede recuperar siempre, no solo mientras dura el aviso. */}
             {v.quitados > 0 ? (
-              <p class="border-border border-t px-4 py-2">
+              <p class="border-border border-t px-4 py-2 pointer-coarse:py-0">
                 <button
                   type="button"
                   onClick={() => poner({ ...mios, quitados: [] })}
@@ -306,7 +306,7 @@ function Fila({
         align="end"
         label={rotulo}
         trigger={(p) => (
-          <span class="marco:mt-1.5 mt-2.5 mr-2">
+          <span class="marco:mt-1.5 mt-2.5 mr-2 pointer-coarse:mr-0">
             <IconButton {...p} size="sm" label={rotulo}>
               <Icon name="ellipsis" />
             </IconButton>

@@ -38,7 +38,7 @@ func (p *Portada) hallazgos(consulta string) []escritorio.Hallazgo {
 		if m, ok := iconos.ProductoDe(e.Producto); ok {
 			detalle = strings.TrimSuffix(m.NombreCorto()+" · "+detalle, " · ")
 		}
-		hs = append(hs, escritorio.Hallazgo{Titulo: cmpOr(e.Titulo, "—"), Detalle: detalle, URL: e.Enlace()})
+		hs = append(hs, escritorio.Hallazgo{Titulo: tituloO(e.Titulo), Detalle: detalle, URL: e.Enlace()})
 	}
 	return hs
 }

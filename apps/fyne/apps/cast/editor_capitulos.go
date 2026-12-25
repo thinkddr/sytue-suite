@@ -115,7 +115,7 @@ func (a *App) datosCapitulos() *EditorCapitulos {
 // campoCapitulo es el título de la fila i. Se escribe en la descripción al salir de él o
 // con Intro, no a cada letra: a medias dejaría un capítulo sin título.
 func (a *App) campoCapitulo(i int) *ui.Entrada {
-	e := ui.NuevaEntrada("").Con(ui.CampoSM)
+	e := ui.NuevaEntrada("").Con(tallaCampo())
 	dejar := func() {
 		if a.ruta != RutaGestionar || i >= len(a.ges.capitulos) {
 			return

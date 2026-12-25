@@ -165,7 +165,7 @@ export function CalendarioRegistros({
                   {suyos.length > POR_DIA ? (
                     <button
                       type="button"
-                      class="sytue-focus-ring text-text-muted hover:text-text min-h-[24px] px-1 text-xs underline"
+                      class="sytue-focus-ring text-text-muted hover:text-text min-h-[24px] px-1 text-xs underline pointer-coarse:min-h-[max(44px,2.75rem)]"
                       onClick={() => setAbierto(d)}
                     >
                       {t('calendar.more', { n: suyos.length - POR_DIA })}

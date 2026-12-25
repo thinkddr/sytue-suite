@@ -332,6 +332,19 @@ type Barra struct {
 	Ancho float32
 	// grupos son los de la última banda compuesta, para saber cuánto mide.
 	grupos []*editor.Grupo
+
+	// tiraBanda y tiraPestanas son las dos tiras de la última cinta compuesta, y abierta, el
+	// botón de su pestaña. La banda es la de bandaDe.
+	tiraBanda, tiraPestanas *ui.DesplazaLado
+	abierta                 *pestanaBarra
+	bandaDe                 PestanaCinta
+	// xBanda y xPestanas son lo que estaban deslizadas antes de rehacerla, y traida, la
+	// pestaña que ya se trajo a la vista y en qué ancho (trasComponer).
+	xBanda, xPestanas float32
+	traida            struct {
+		pestana PestanaCinta
+		ancho   float32
+	}
 }
 
 // md es el `md:` de Tailwind medido con la raíz de 16: 768 px de ventana.
@@ -438,6 +451,7 @@ func NuevaBarra(t Traductor) *Barra {
 // herramienta.
 func (b *Barra) reiniciar() {
 	b.activa, b.Herramienta, b.trazos, b.suelta = PestInicio, Mano, trazos{}, false
+	b.tiraBanda, b.tiraPestanas, b.xBanda, b.xPestanas = nil, nil, 0, 0
 	if b.pant != nil {
 		b.trazos = leerTrazos(b.pant.leerGuardado(claveTrazos))
 		b.suelta = b.pant.leerGuardado(claveSeguir) == sinSeguir
@@ -465,14 +479,44 @@ func (b *Barra) Activa() PestanaCinta { return b.activa }
 // resueltos aquí, la cinta y la tira de pestañas se quedaban en el tema en que se
 // compusieron al cambiarlo en caliente.
 func (b *Barra) Objeto() fyne.CanvasObject {
+	// Una tira que no llegó a colocarse (la cinta oculta del modo lectura) no sabe dónde
+	// estaba: vale lo de la anterior.
+	if s := b.tiraBanda; s != nil && s.Size().Width > 0 {
+		b.xBanda = s.X()
+	}
+	if s := b.tiraPestanas; s != nil && s.Size().Width > 0 {
+		b.xPestanas = s.X()
+	}
+	if b.bandaDe != b.activa {
+		b.xBanda = 0
+	}
 	banda := ui.NuevoLiso("bg-subtle")
 	grupos, s := deslizableCon(b.bandaDeGrupos())
+	b.tiraBanda, b.bandaDe = s, b.activa
 	// La banda es el `<Toolbar>` que la web enmascara entero —fondo incluido— sobre el
 	// `bg-surface` de la cinta.
 	cinta := conMascara(container.New(ui.Margen{Izq: margenFila, Arr: rellenoCintaY, Der: margenFila, Abj: rellenoCintaY}, grupos), s, "surface")
 	return container.New(pilaBarra{b: b},
 		ui.NuevoLiso("surface"), ui.NuevoLiso("border"), banda,
 		b.fila(), cinta)
+}
+
+// trasComponer deja las dos tiras de la cinta como estaban. La cinta se rehace entera con
+// cada cambio, y elegir un color o una herramienta en un teléfono devolvía las dos al
+// principio: lo que se acababa de pulsar y la pestaña abierta quedaban fuera de la vista. La
+// banda de otra pestaña sí empieza por el principio, y la pestaña recién abierta se trae
+// entera a la vista. Se llama con la cinta ya colocada.
+func (b *Barra) trasComponer() {
+	if b.tiraBanda == nil || b.tiraPestanas == nil || b.tiraPestanas.Size().Width <= 0 {
+		return
+	}
+	b.tiraBanda.Mostrar(b.xBanda, b.tiraBanda.Size().Width)
+	ancho := b.tiraPestanas.Size().Width
+	b.tiraPestanas.Mostrar(b.xPestanas, ancho)
+	if b.abierta != nil && (b.traida.pestana != b.activa || b.traida.ancho != ancho) {
+		b.tiraPestanas.Mostrar(b.abierta.Position().X-ui.AnchoDifuminado, b.abierta.Size().Width+2*ui.AnchoDifuminado)
+		b.traida.pestana, b.traida.ancho = b.activa, ancho
+	}
 }
 
 // pilaBarra coloca [fondo, línea, banda, fila, cinta]: la fila arriba con su alto, la
@@ -515,11 +559,16 @@ func (b *Barra) fila() fyne.CanvasObject {
 	pestanas := make([]fyne.CanvasObject, 0, 6)
 	for p := PestInicio; p <= PestVer; p++ {
 		q := p
-		pestanas = append(pestanas, nuevaPestanaBarra(b.t(rotuloPestana[p]), p == b.activa, func() { b.Elegir(q) }))
+		x := nuevaPestanaBarra(b.t(rotuloPestana[p]), p == b.activa, func() { b.Elegir(q) })
+		if p == b.activa {
+			b.abierta = x
+		}
+		pestanas = append(pestanas, x)
 	}
 	// Con su aviso, como la banda: a 390 la fila acababa justo en el hueco entre
 	// «Organizar» y «Firmar», y nada decía que seguían dos pestañas más.
 	desliza, s := deslizableCon(container.New(ui.Fila{Hueco: tema.Espacio(0.5)}, pestanas...))
+	b.tiraPestanas = s
 	tira := conMascara(desliza, s, "surface")
 	var rueda fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
 	var progreso fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
@@ -1047,6 +1096,9 @@ type dianaMuestra struct {
 	muestra *ui.MuestraColor
 	// sin es por qué no enseña uno.
 	sin sinMuestra
+	// junta es la de una paleta que no se separa con el dedo (`SelectorDeColor`): el blanco
+	// se reparte el hueco en vez de llegar a 44.
+	junta bool
 }
 
 // sinMuestra es por qué una muestra no enseña un color: no lo lleva, y va tachada, o no es uno
@@ -1077,6 +1129,9 @@ func MedidaDianaMuestra() fyne.Size {
 
 func (d *dianaMuestra) MinSize() fyne.Size {
 	d.ExtendBaseWidget(d)
+	if d.junta && ui.EsTactil() {
+		return fyne.NewSquareSize(ladoMuestraBarra + HuecoPaleta)
+	}
 	return MedidaDianaMuestra()
 }
 
@@ -1092,7 +1147,7 @@ type dianaMuestraRenderer struct {
 	raya *canvas.Line
 }
 
-func (r *dianaMuestraRenderer) MinSize() fyne.Size { return MedidaDianaMuestra() }
+func (r *dianaMuestraRenderer) MinSize() fyne.Size { return r.d.MinSize() }
 func (r *dianaMuestraRenderer) Destroy()           {}
 func (r *dianaMuestraRenderer) Objects() []fyne.CanvasObject {
 	return []fyne.CanvasObject{r.d.muestra, r.raya}

@@ -222,7 +222,7 @@ func (t *Tabla) CreateRenderer() fyne.WidgetRenderer {
 	lista.HideSeparators = true
 	r.lista = lista
 	// El tema sin relleno: ver el comentario del tipo.
-	r.cuerpo = container.NewThemeOverride(lista, temaSinRelleno{})
+	r.cuerpo = container.NewThemeOverride(lista, TemaDeLista{})
 	r.objetos = append(r.caja.Objetos(), r.cabecera, r.cuerpo, r.vacia)
 	if t.Resumen != nil {
 		r.pie = nuevaPieTabla(t)
@@ -240,18 +240,29 @@ func (t *Tabla) CreateRenderer() fyne.WidgetRenderer {
 // devuelve lo que hay que colocar. Lo vigila `TestLaListaNoMeteHuecoEntreFilas`.
 func EnvolverLista(l *widget.List) fyne.CanvasObject {
 	l.HideSeparators = true
-	return container.NewThemeOverride(l, temaSinRelleno{})
+	return container.NewThemeOverride(l, TemaDeLista{})
 }
 
-// temaSinRelleno es el tema de la suite con `SizeNamePadding` a cero.
+// TemaDeLista es el tema de la suite para un `widget.List`: `SizeNamePadding` a cero, que
+// es lo que la lista usa como separación entre filas —con los 7 px del tema cada fila
+// saldría 7 px más abajo que en la web, acumulando—, y sin su velo con el dedo.
 //
-// Solo lo usa el cuerpo de la tabla y la lista de Drive: `widget.List` usa ESE tamaño
-// como separación entre filas, y con los 7 px del tema de la suite cada fila saldría
-// 7 px más abajo que en la web, acumulando.
-type temaSinRelleno struct{ tema.Sytue }
+// El velo es el que pinta la lista DETRÁS de la fila tocada. Las filas de la suite llevan
+// el suyo, así que solo se veía en las transparentes: la última, que en el teléfono es el
+// hueco de los botones flotantes, se quedaba gris al tocarla. Con teclado se conserva,
+// porque es lo que enseña por dónde va el foco.
+type TemaDeLista struct{ tema.Sytue }
+
+// Color quita el velo de la lista con el dedo y deja lo demás como en la suite.
+func (s TemaDeLista) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	if EsTactil() && (n == temafyne.ColorNameHover || n == temafyne.ColorNameSelection) {
+		return color.Transparent
+	}
+	return s.Sytue.Color(n, v)
+}
 
 // Size devuelve 0 para el relleno y lo del tema de la suite para todo lo demás.
-func (s temaSinRelleno) Size(n fyne.ThemeSizeName) float32 {
+func (s TemaDeLista) Size(n fyne.ThemeSizeName) float32 {
 	if n == temafyne.SizeNamePadding {
 		return 0
 	}

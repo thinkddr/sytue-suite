@@ -353,7 +353,15 @@ import {
 import type { FormulaRef, StructuredResolver } from './formula-edit';
 import { lookupSignature, splitSignature } from './formula-catalog';
 import { escribirHtml, escribirTexto, htmlDeEdicion, textoDeEdicion } from './edicion';
-import { leerPegado, type Pegado } from './tablaAjena';
+import {
+  attrHtml,
+  elementosHtml,
+  leerPegado,
+  parsearHtml,
+  textoHtml,
+  type ElementoHtml,
+  type Pegado,
+} from './tablaAjena';
 import { cargarRegion, regionHoja } from './numfmt-mask';
 import { SheetChart, type ParcheGrafico } from './Chart';
 import { SheetSlicer } from './SlicerPanel';
@@ -1287,32 +1295,34 @@ function numeroDe(texto: string | null): number | null {
 }
 
 /** HTML del portapapeles → ClipPayload si es nuestra tabla de alta fidelidad; null si no. */
-function parseSytueHtml(html: string): ClipPayload | null {
-  if (typeof DOMParser === 'undefined' || !html.includes('data-sytue-sheet')) return null;
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const table = doc.querySelector('table[data-sytue-sheet]');
+async function parseSytueHtml(html: string): Promise<ClipPayload | null> {
+  if (!html.includes('data-sytue-sheet')) return null;
+  const doc = await parsearHtml(html);
+  const table = elementosHtml(doc, new Set(['table'])).find(
+    (el) => attrHtml(el, 'data-sytue-sheet') !== null,
+  );
   if (!table) return null;
-  const indice = (el: Element, attr: string): number =>
-    Math.max(0, Math.trunc(Number(el.getAttribute(attr)) || 0));
+  const indice = (el: ElementoHtml, attr: string): number =>
+    Math.max(0, Math.trunc(Number(attrHtml(el, attr)) || 0));
   const filas: number[] = [];
   const celdas: CeldaCopiada[][] = [];
-  for (const tr of table.querySelectorAll('tr')) {
-    const row = Array.from(tr.querySelectorAll('td'), (td) => ({
-      raw: td.getAttribute('data-raw') ?? '',
-      fmt: sanitizeNumFmt(safeJson(td.getAttribute('data-fmt'))),
-      style: sanitizeCellStyle(safeJson(td.getAttribute('data-style'))),
-      valor: td.getAttribute('data-valor') ?? td.textContent ?? '',
-      num: numeroDe(td.getAttribute('data-v')),
+  for (const tr of elementosHtml(table, new Set(['tr']))) {
+    const row = elementosHtml(tr, new Set(['td'])).map((td) => ({
+      raw: attrHtml(td, 'data-raw') ?? '',
+      fmt: sanitizeNumFmt(safeJson(attrHtml(td, 'data-fmt'))),
+      style: sanitizeCellStyle(safeJson(attrHtml(td, 'data-style'))),
+      valor: attrHtml(td, 'data-valor') ?? textoHtml(td),
+      num: numeroDe(attrHtml(td, 'data-v')),
     }));
     if (row.length === 0) continue;
     filas.push(indice(tr, 'data-r'));
     celdas.push(row);
   }
   if (celdas.length === 0) return null;
-  const merges = (table.getAttribute('data-merges') ?? '').split(' ').filter(parseRangeRef);
+  const merges = (attrHtml(table, 'data-merges') ?? '').split(' ').filter(parseRangeRef);
   return {
     kind: 'sytue',
-    id: table.getAttribute('data-id') ?? '',
+    id: attrHtml(table, 'data-id') ?? '',
     bloque: { c0: indice(table, 'data-c0'), filas, celdas, merges },
   };
 }
@@ -1337,9 +1347,11 @@ async function writeClipboard(tsv: string, html: string): Promise<void> {
 }
 
 /** Lo copiado: nuestra tabla, si la trae, o su texto; null si no hay nada que pegar. */
-const leerCopiado = (html: string, texto: string): ClipPayload | null =>
-  parseSytueHtml(html) ??
-  (texto === '' ? null : { kind: 'ajeno', pegado: leerPegado(parseTsv(texto), html) });
+async function leerCopiado(html: string, texto: string): Promise<ClipPayload | null> {
+  const propio = await parseSytueHtml(html);
+  if (propio) return propio;
+  return texto === '' ? null : { kind: 'ajeno', pegado: await leerPegado(parseTsv(texto), html) };
+}
 
 /** Lee el portapapeles: prioriza nuestra tabla (fidelidad), si no TSV de texto. */
 async function readClipboard(): Promise<ClipPayload | null> {
@@ -1349,7 +1361,7 @@ async function readClipboard(): Promise<ClipPayload | null> {
       const de = async (it: ClipboardItem, tipo: string): Promise<string> =>
         it.types.includes(tipo) ? (await it.getType(tipo)).text() : '';
       for (const it of await nav.read()) {
-        const copiado = leerCopiado(await de(it, 'text/html'), await de(it, 'text/plain'));
+        const copiado = await leerCopiado(await de(it, 'text/html'), await de(it, 'text/plain'));
         if (copiado) return copiado;
       }
     } catch {
@@ -3173,13 +3185,18 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       );
       return;
     }
-    const copiado = leerCopiado(datos.getData('text/html'), datos.getData('text/plain'));
+    const html = datos.getData('text/html');
+    const texto = datos.getData('text/plain');
     e.preventDefault();
-    if (!copiado) return;
-    // Por el mando, que es quien mira los permisos.
-    pegadoRef.current = copiado;
-    dispatchSheetCommand('paste');
-    pegadoRef.current = null;
+    void leerCopiado(html, texto)
+      .then((copiado) => {
+        if (!copiado || !gridRef.current?.isConnected) return;
+        // Por el mando, que es quien mira los permisos.
+        pegadoRef.current = copiado;
+        dispatchSheetCommand('paste');
+        pegadoRef.current = null;
+      })
+      .catch(() => {});
   };
   const onPasteRef = useUltimo(onPaste);
   useEffect(() => {
@@ -7927,7 +7944,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                   type="button"
                   role="option"
                   aria-selected={textoLiteral(selRaw) === val}
-                  class={`text-text hover:bg-bg-subtle aria-selected:bg-selected block w-full px-2 py-0.5 text-left text-sm ${FOCUS_RING}`}
+                  class={`text-text hover:bg-bg-subtle aria-selected:bg-selected block w-full px-2 py-0.5 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)] ${FOCUS_RING}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pickValue(val)}
                 >
@@ -8376,7 +8393,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     <ul
       role="listbox"
       aria-label={t('sheet.suggestions')}
-      class="sytue-menu-surface border-border max-h-56 w-max max-w-[380px] min-w-[240px] overflow-auto rounded-lg border py-1 shadow-[var(--shadow-md)]"
+      class="sytue-menu-surface border-border max-h-56 w-max max-w-[380px] min-w-[240px] overflow-auto rounded-lg border py-1 shadow-[var(--shadow-md)] max-md:max-w-[calc(100vw-8rem)]"
     >
       {(ac?.items ?? []).map((item, i) => {
         const sig =
@@ -8395,7 +8412,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
               type="button"
               role="option"
               aria-selected={i === acIdx}
-              class={`flex w-full items-baseline gap-2 px-2 py-0.5 text-left text-sm ${
+              class={`flex w-full items-baseline gap-2 px-2 py-0.5 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:items-center ${
                 i === acIdx ? 'bg-selected text-text' : 'text-text hover:bg-bg-subtle'
               } ${FOCUS_RING}`}
               onMouseDown={(e) => {
@@ -8415,14 +8432,15 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     </ul>
   );
 
-  /** Tooltip de firma con el argumento actual resaltado (del catálogo). */
+  /** Tooltip de firma con el argumento actual resaltado (del catálogo). En el teléfono, él y
+   *  la lista no pasan del ancho que queda a la derecha de la «fx»: se salían de la pantalla. */
   const hintContent =
     argHint && argSig
       ? (() => {
           const sp = splitSignature(argSig.args);
           const active = Math.min(argHint.argIndex, Math.max(0, sp.params.length - 1));
           return (
-            <div class="sytue-popover-surface border-border w-max max-w-[400px] rounded-lg border px-2 py-1 text-xs shadow-[var(--shadow-md)]">
+            <div class="sytue-popover-surface border-border w-max max-w-[400px] rounded-lg border px-2 py-1 text-xs shadow-[var(--shadow-md)] max-md:max-w-[calc(100vw-8rem)]">
               <div class="text-text">
                 <span class="font-medium">{nombreLocal(sp.name, regionHoja())}</span>
                 <span>(</span>
@@ -8575,11 +8593,13 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     <div class="flex h-full min-h-0 flex-1 flex-col">
       {/* Barra de fórmulas (§7.1): referencia + fx; Enter escribe y baja una fila.
        *  Recogida enseña una línea, y desplegada, tres, con lo largo repartido en vez de
-       *  corrido de lado. Enter escribe en las dos; Alt+Enter abre otra línea. */}
+       *  corrido de lado. Enter escribe en las dos; Alt+Enter abre otra línea.
+       *  Con el dedo sus botones miden 44: la primera fila es la de la barra plegada y ellos
+       *  suben al borde, que si no caían 10 px por debajo del cuadro de nombres. */}
       <div
         class={
           fxDesplegada
-            ? 'border-border bg-surface flex shrink-0 items-start gap-2 border-b px-2 py-1'
+            ? 'border-border bg-surface flex shrink-0 items-start gap-2 border-b px-2 py-1 pointer-coarse:pt-[10px]'
             : 'border-border bg-surface flex h-8 shrink-0 items-center gap-2 border-b px-2 max-md:h-auto max-md:min-h-[max(44px,2.75rem)] pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)]'
         }
       >
@@ -8658,7 +8678,9 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           ) : null}
         </div>
         {(fxFocused || fxEdit?.surface === 'bar') && canEditSel ? (
-          <div class="flex shrink-0 items-center gap-0.5">
+          <div
+            class={`flex shrink-0 items-center gap-0.5 ${fxDesplegada ? 'pointer-coarse:-mt-[10px]' : ''}`}
+          >
             <button
               type="button"
               class={`${BOTON_DE_BARRA} text-text-muted hover:text-danger shrink-0`}
@@ -8685,7 +8707,7 @@ export function SheetCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
          *  `aria-pressed`: lo que hace es enseñar más del campo al que apunta. */}
         <button
           type="button"
-          class={`${BOTON_DE_BARRA} shrink-0`}
+          class={`${BOTON_DE_BARRA} shrink-0 ${fxDesplegada ? 'pointer-coarse:-mt-[10px]' : ''}`}
           aria-label={t(fxDesplegada ? 'sheet.formulaBar.collapse' : 'sheet.formulaBar.expand')}
           title={t(fxDesplegada ? 'sheet.formulaBar.collapse' : 'sheet.formulaBar.expand')}
           aria-expanded={fxDesplegada}

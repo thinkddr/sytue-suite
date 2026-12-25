@@ -358,7 +358,7 @@ func (x *AsistenteFacturas) Cuerpo(v tema.Variante, ancho float32) fyne.CanvasOb
 	if x.Paso < PasoFacturaAdjuntar && !x.Ocupado && !x.creada() {
 		pasos.AlElegir = x.IrA
 	}
-	add(pasos, ui.AltoPasos)
+	add(pasos, ui.AltoPasos())
 
 	titulo := ui.NuevoParrafo(x.Titulos()[x.Paso], ui.EscalonTitulo(3), ui.PesoTitulo(3), "text", v).A(ancho)
 	alto := ui.AltoParrafo(titulo, ancho)

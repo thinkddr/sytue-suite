@@ -43,10 +43,13 @@ afterEach(() => {
 });
 
 async function esperar(): Promise<void> {
-  for (let i = 0; i < 8; i++)
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+  for (let i = 0; i < 8; i++) await turno();
+}
+
+async function turno(): Promise<void> {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 }
 
 function boton(etiqueta: string): HTMLButtonElement | undefined {
@@ -81,6 +84,8 @@ async function redactar(opciones: {
   // El primero del proceso tarda más que unas vueltas de reloj en pintarse.
   for (let i = 0; i < 50 && !document.querySelector('[role="dialog"]'); i++) await esperar();
   await esperar();
+  // La primera vez, con el equipo cargado, ocho turnos no bastan para que se pinte el pie.
+  for (let i = 0; i < 200 && !boton(en['compose.send']); i++) await turno();
 }
 
 test('«Enviar y archivar» envía y, después, archiva la conversación contestada', async () => {

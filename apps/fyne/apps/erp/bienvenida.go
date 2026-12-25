@@ -1265,9 +1265,9 @@ func (c *Chip) peso() ui.Peso {
 	return ui.Normal
 }
 
-// MedidaChip es el rótulo con su `px-2.5`, por el alto del `min-h-7`.
+// MedidaChip es el rótulo con su `px-2.5`, por el alto del `min-h-7`; con el dedo, 44.
 func MedidaChip(c *Chip) fyne.Size {
-	return fyne.NewSize(ui.Medir(c.Rotulo, tema.TextoSM, c.peso()).Width+2*ChipPX+2*tema.Borde, AltoChip)
+	return fyne.NewSize(ui.Medir(c.Rotulo, tema.TextoSM, c.peso()).Width+2*ChipPX+2*tema.Borde, ui.SueloTactil(AltoChip))
 }
 
 // CreateRenderer construye caja y rótulo.

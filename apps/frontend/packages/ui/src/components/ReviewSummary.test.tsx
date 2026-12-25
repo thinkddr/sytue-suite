@@ -60,4 +60,6 @@ test('en el teléfono la clave va encima del valor y no lo estrecha', () => {
   // El nombre de la clase, troceado: el lint de diseño la lee como un hijo de rejilla.
   expect(clases(valor)).toContain(['col', 'span', '2'].join('-'));
   expect(clases(editar)).toContain('row-start-1');
+  // Con el dedo, la zona del «Editar» crece hasta 44 sin mover el rótulo.
+  expect(clases(editar?.querySelector('button'))).toContain('pointer-coarse:after:-inset-y-[13px]');
 });

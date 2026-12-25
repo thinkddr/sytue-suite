@@ -35,6 +35,7 @@ import {
   BARRA_FLOTANTE,
   type ContextoDelMenu,
 } from './AccionesDeMensaje.js';
+import { DIANA_DE_ENLACE, TIRA_BAJO_EL_TEXTO } from '../lib/dianas.js';
 import { revelaPorToque } from '../lib/popover.js';
 
 /** Acciones sobre un mensaje del hilo: las mismas que ofrece el canal, salvo las que
@@ -308,7 +309,7 @@ function MessageRow({
             el canal. */}
         {m.failed ? <AvisoDeEnvioFallido m={m} onResend={onResend} t={t} /> : null}
         {(m.reactions?.length ?? 0) > 0 ? (
-          <div class="mt-1 flex flex-wrap items-center gap-1">
+          <div class={TIRA_BAJO_EL_TEXTO}>
             <FilaDeReacciones
               m={m}
               onReact={vivo ? onReact : undefined}
@@ -413,7 +414,7 @@ export function ThreadPanel({
               title={following ? t('thread.followingHint') : t('thread.followHint')}
               onClick={onToggleFollow}
               class={cx(
-                'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 shrink-0 items-center gap-1.5 px-2.5 text-sm font-medium transition-colors duration-150',
+                'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 shrink-0 items-center gap-1.5 px-2.5 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
                 following && 'bg-chrome-active',
               )}
             >
@@ -449,7 +450,10 @@ export function ThreadPanel({
               {onRetry ? (
                 <button
                   type="button"
-                  class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+                  class={cx(
+                    'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+                    DIANA_DE_ENLACE,
+                  )}
                   onClick={onRetry}
                 >
                   {t('action.retry')}

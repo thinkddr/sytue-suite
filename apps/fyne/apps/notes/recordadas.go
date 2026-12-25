@@ -176,7 +176,7 @@ func (p *Pantalla) filaRecordada(r api.NoteReminder, v tema.Variante) fyne.Canva
 	boton := NuevoBotonTitulo(titulo, "text", titulo, func() {
 		p.abrirResultado(api.NoteHit{ID: r.NoteID, NotebookID: r.NotebookID})
 	}).ConLetra(tema.TextoBase, ui.Normal)
-	texto := []fyne.CanvasObject{boton}
+	texto := []fyne.CanvasObject{container.New(tituloDeFila{}, boton)}
 	if i := slices.IndexFunc(p.cuadernos, func(c Cuaderno) bool { return c.ID == r.NotebookID }); i >= 0 {
 		var de []fyne.CanvasObject
 		if c, ok := p.colorDeCuaderno(r.NotebookID); ok {

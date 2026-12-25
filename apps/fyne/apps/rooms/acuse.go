@@ -147,7 +147,8 @@ func (f *FilaMensaje) montarAcuse() {
 	case !DisponibleConCifrado(AccionConfirmarAcuse, f.Cifrado):
 		// El acuse lo suma el servicio, que no ve el mensaje cifrado: sin el botón, y
 		// diciendo por qué en vez de fallar al pulsarlo.
-		f.acuse = append(f.acuse, ui.NuevoRotulo(t.T("matrix.unsupported", nil), escalonMeta, ui.Normal, "text-subtle"))
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		f.acuse = append(f.acuse, ui.NuevoParrafo(t.T("matrix.unsupported", nil), escalonMeta, ui.Normal, "text-subtle", v))
 	case f.AlAcusar != nil:
 		f.acuse = append(f.acuse, ui.NuevoBoton(t.T("ack.confirm", nil), func() { f.AlAcusar(f.Mensaje) }).
 			Con(ui.Secundario, ui.TallaSM))
@@ -158,16 +159,13 @@ func (f *FilaMensaje) montarAcuse() {
 	f.objetos = append(f.objetos, f.acuse...)
 }
 
-// altoAcuse es lo que suma la fila del acuse, con su `mt-1.5`, o cero.
-func (f *FilaMensaje) altoAcuse() float32 {
+// altoAcuse es lo que suma la fila del acuse a ese ancho, con su `mt-1.5` y los renglones
+// en los que parta (`flex-wrap`), o cero.
+func (f *FilaMensaje) altoAcuse(ancho float32) float32 {
 	if len(f.acuse) == 0 {
 		return 0
 	}
-	alto := float32(0)
-	for _, o := range f.acuse {
-		alto = max(alto, o.MinSize().Height)
-	}
-	return AireAcuse + alto
+	return AireAcuse + colocarEnvuelto(f.acuse, 0, 0, f.cabe(ancho), HuecoAcuse, false)
 }
 
 // altoPrioridad es lo que suma la píldora de la prioridad sobre el texto, o cero.

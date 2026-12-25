@@ -19,7 +19,7 @@ import { I18nProvider } from '@sytue/i18n/preact';
 import { ToastProvider } from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
 import type { Contact } from '../client/contactsApi.js';
-import { ContactsApp, CONTACT_LIST_ID } from './ContactsApp.js';
+import { ContactsApp, CONTACT_LIST_ID, CONTACT_SEARCH_ID } from './ContactsApp.js';
 
 const ORIGEN = 'https://sytue.test/contacts';
 if (typeof document === 'undefined') GlobalRegistrator.register({ url: ORIGEN });
@@ -149,6 +149,16 @@ test('en el teléfono no hay casilla en cada fila hasta entrar en el modo de sel
     b.textContent?.includes('Importar / Exportar'),
   );
   expect(io?.closest('.max-md\\:hidden')).not.toBeNull();
+});
+
+test('en el teléfono el «…» va en la fila del buscador, no en una franja para él', async () => {
+  const host = await montar();
+  const fila = host.querySelector(`#${CONTACT_SEARCH_ID}`)!.closest('.max-md\\:grid');
+  expect(fila).not.toBeNull();
+  const mas = fila!.querySelector('button[aria-label="Más acciones"]');
+  expect(mas?.closest('.max-md\\:col-start-2.max-md\\:row-start-1')).not.toBeNull();
+  // El título sigue siendo el h1, solo para el lector de pantalla.
+  expect(fila!.querySelector('h1')?.parentElement?.className).toContain('max-md:sr-only');
 });
 
 test('el «…» trae «Seleccionar», los duplicados, los filtros y lo de importar y exportar', async () => {

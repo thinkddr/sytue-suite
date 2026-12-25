@@ -14,6 +14,7 @@ import { ToastProvider } from '@sytue/ui';
 import { valorDe } from '../editor/ajustes.js';
 import type { Receta } from '../editor/receta.js';
 import { MAX_FILTROS } from '../lib/personal.js';
+import { RUTA } from '../lib/ruta.js';
 import { Cortina, MandosDeComparar, useComparacion } from './Comparacion.js';
 import { Editor } from './Editor.js';
 import {
@@ -320,7 +321,7 @@ const editor = async (mas: { album?: string; volverA?: string } = {}) => {
 
 test('el editor vuelve al álbum del que se vino, con la foto que se editaba', async () => {
   await editor({ album: 'al-1' });
-  expect(mando(t('editor.backToAlbum')).getAttribute('href')).toBe('/album?id=al-1&foto=f1');
+  expect(mando(t('editor.backToAlbum')).getAttribute('href')).toBe(`${RUTA}album?id=al-1&foto=f1`);
 });
 
 test('si se vino de Drive, la vuelta es a Drive aunque haya álbum', async () => {

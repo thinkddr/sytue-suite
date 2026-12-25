@@ -545,6 +545,8 @@ func (p *Pantalla) capturaDiaria(v tema.Variante, desactivado bool) fyne.CanvasO
 		}
 		marca, p.lineaCaptura = r, r
 	}
+	// En el cuadrado de la casilla: suelta, la raya es más estrecha y el botón cambiaba de
+	// ancho al pulsarlo.
 	tarea := NuevaOpcion(t("note.newTodo", nil), container.New(&celdaGlifo{lado: LadoCasillaMenor}, marca), func() {
 		if p.tipoCaptura == "todo" {
 			p.tipoCaptura = "text"
@@ -553,7 +555,7 @@ func (p *Pantalla) capturaDiaria(v tema.Variante, desactivado bool) fyne.CanvasO
 		}
 		p.Repintar()
 	})
-	tarea.PX, tarea.PY = (ui.LadoIconoMD-LadoCasillaMenor)/2, (ui.LadoIconoMD-LadoCasillaMenor)/2
+	tarea.PX, tarea.PY = (ui.SueloTactil(ui.LadoIconoMD)-LadoCasillaMenor)/2, (ui.LadoIconoMD-LadoCasillaMenor)/2
 	tarea.Fila = true
 	filaDePagina(tarea).Superficie = "surface" // el papel de la barra
 	tarea.Activa, tarea.FondoActivo = p.tipoCaptura == "todo", color.NRGBA{}
@@ -679,6 +681,30 @@ func (s *subrayado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Resize(fyne.NewSize(t.Width, t.Height-2*s.py-tema.Borde))
 }
 
+// focosDiario son los filtros del día y del cuaderno, en su orden.
+var focosDiario = []string{"all", "pending", "done", "pinned"}
+
+// tiraFiltros es `.notes-day-filters .notes-seg` por debajo de `sm`: los filtros en una
+// línea que se desplaza, con el elegido a la vista y el borde por el que siguen fundido.
+func (p *Pantalla) tiraFiltros(filtros []fyne.CanvasObject, elegido int) *ui.TiraDeslizable {
+	tira := ui.NuevaTiraDeslizable(AltoSegmento, HuecoSegmento, filtros...)
+	tira.AnchoPropio, tira.Difuminar = true, ui.FondoHojaEn(p.variante())
+	if elegido >= 0 {
+		tira.Elegido = filtros[elegido]
+	}
+	tira.AlDesplazarV = func(e *fyne.ScrollEvent) {
+		if p.desplazador != nil {
+			p.desplazador.Scrolled(e)
+		}
+	}
+	for _, o := range filtros {
+		if s, ok := o.(*Opcion); ok {
+			s.AlEnfocar = func() { tira.Mostrar(s) }
+		}
+	}
+	return tira
+}
+
 //nolint:gocyclo // un bloque por sección opcional del diario.
 func (p *Pantalla) enfoquesDiarios(v tema.Variante, interior float32) []ui.Bloque {
 	t := p.tr.T
@@ -721,7 +747,7 @@ func (p *Pantalla) enfoquesDiarios(v tema.Variante, interior float32) []ui.Bloqu
 	}
 	claves := map[string]string{"all": "filter.all", "pending": "filter.unchecked", "done": "filter.checked", "pinned": "focus.pinned"}
 	items := make([]fyne.CanvasObject, 0, 6)
-	for _, foco := range []string{"all", "pending", "done", "pinned"} {
+	for _, foco := range focosDiario {
 		items = append(items, segmento(t(claves[foco], nil), strconv.Itoa(cuentas[foco]), enfoque == foco, v,
 			func() {
 				p.cerrarEditor()
@@ -757,7 +783,15 @@ func (p *Pantalla) enfoquesDiarios(v tema.Variante, interior float32) []ui.Bloqu
 		}
 		items = append(items, ocultar)
 	}
-	fila := container.New(ui.FilaAuto{Hueco: HuecoSegmento, Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(1)}, items...)
+	reparto := ui.FilaAuto{Hueco: HuecoSegmento, Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(1)}
+	if p.anchoVentana() < ui.CorteSM {
+		// En el teléfono, una sola línea: los filtros se desplazan de lado y el ojo se queda
+		// a su derecha. Partida, el ojo bajaba solo a una fila para él.
+		tira := p.tiraFiltros(items[:derecha], slices.Index(focosDiario, enfoque))
+		items = append([]fyne.CanvasObject{tira}, items[derecha:]...)
+		reparto.Derecha, reparto.Elastico = 1, 1
+	}
+	fila := container.New(reparto, items...)
 	// Sin `-mx-2`: las palabras ya no llevan relleno y la primera cae bajo el título.
 	return append(bloques, ui.Bloque{Obj: ui.AlAnchoFluido(interior, fila)})
 }

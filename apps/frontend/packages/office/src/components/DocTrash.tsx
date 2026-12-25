@@ -176,7 +176,7 @@ export function DocTrash({ locale, kind = '', org }: DocTrashProps) {
         <div class="min-w-0 flex-1">
           <a
             href={volver}
-            class="sytue-focus-ring text-text-muted hover:text-text mb-2 inline-flex items-center gap-1 rounded text-sm"
+            class="sytue-focus-ring text-text-muted hover:text-text relative mb-2 inline-flex items-center gap-1 rounded text-sm pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-[13px] pointer-coarse:after:content-['']"
           >
             <Icon name="chevronLeft" size={16} />
             {t('trash.back')}

@@ -7,6 +7,7 @@
  */
 import { expect, test } from 'bun:test';
 import type { Foto } from '../client/photosApi.js';
+import { RUTA } from '../lib/ruta.js';
 import {
   calma,
   enPantalla,
@@ -182,7 +183,7 @@ test('en Favoritas, quitar el corazón pasa a la siguiente y se deshace en su si
 test('Favoritas vacía manda a Fotos, no a subir', async () => {
   con([]);
   await galeria(true);
-  expect(mando(t('favorites.browse')).getAttribute('href')).toBe('/');
+  expect(mando(t('favorites.browse')).getAttribute('href')).toBe(RUTA);
 });
 
 test('comparar admite de dos a diez', async () => {

@@ -515,7 +515,7 @@ export function MesCompacto({
           onPointerCancel={asa.onPointerCancel}
           onLostPointerCapture={asa.onLostPointerCapture}
           data-gesto-en-curso={agarrada ? '' : undefined}
-          class="sytue-focus-ring flex h-8 w-full cursor-grab touch-none items-center justify-center select-none focus-visible:outline-none active:cursor-grabbing"
+          class="sytue-focus-ring flex h-8 w-full cursor-grab touch-none items-center justify-center select-none focus-visible:outline-none active:cursor-grabbing pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           <span aria-hidden="true" class="bg-border-strong rounded-pill h-1 w-9" />
         </div>

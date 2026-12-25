@@ -118,7 +118,7 @@ const etiquetaDia = (day: string, at: Date): string => {
           href={conFiltros({})}
           aria-current={source ? undefined : 'page'}
           class={
-            'sytue-focus-ring rounded-control border px-3 py-1.5 text-sm font-medium transition-colors ' +
+            'sytue-focus-ring inline-flex items-center rounded-control border px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] ' +
             (source
               ? 'border-border text-text-muted hover:border-text-subtle hover:text-text'
               : 'border-primary bg-primary text-[var(--sytue-on-primary)]')
@@ -134,7 +134,7 @@ const etiquetaDia = (day: string, at: Date): string => {
               href={conFiltros({ source: key })}
               aria-current={activo ? 'page' : undefined}
               class={
-                'sytue-focus-ring inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors ' +
+                'sytue-focus-ring inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] ' +
                 (activo
                   ? 'border-primary bg-primary text-[var(--sytue-on-primary)]'
                   : 'border-border text-text-muted hover:border-text-subtle hover:text-text')
@@ -203,7 +203,7 @@ const etiquetaDia = (day: string, at: Date): string => {
         <p class="text-text-muted text-sm">{t('activity.failedBody')}</p>
         <a
           href={Astro.url.pathname + Astro.url.search}
-          class="text-primary-text sytue-focus-ring mt-2 rounded text-sm font-semibold hover:underline"
+          class="text-primary-text sytue-focus-ring mt-2 inline-flex items-center rounded text-sm font-semibold hover:underline pointer-coarse:mt-0 pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           {t('activity.retry')}
         </a>

@@ -42,7 +42,9 @@ type MuestraColor struct {
 	// Color es el relleno, tal cual: NO es un token, es el color que la app va a
 	// escribir (en CertiPDF, dentro del PDF).
 	Color color.NRGBA
-	// Lado es el tamaño declarado en píxeles. Cero conserva el `h-5` compartido.
+	// Lado es el tamaño declarado en píxeles. Cero conserva el `h-5` compartido, y entonces
+	// con el dedo la muestra ocupa 44 con el mismo disco centrado; quien declara el suyo la
+	// mete en su propia diana (las paletas de CertiPDF).
 	Lado float32
 	// Elegida es `aria-pressed`: borde de `text` y un 10 % más grande. El color solo no
 	// comunica estado (WCAG 1.4.1); el borde oscuro es lo que lo dice.
@@ -77,10 +79,14 @@ func (m *MuestraColor) lado() float32 {
 	return LadoMuestraColor
 }
 
-// MinSize conserva el lado declarado, aunque la muestra esté elegida.
+// MinSize conserva el lado declarado, aunque la muestra esté elegida; sin declararlo, con el
+// suelo del dedo.
 func (m *MuestraColor) MinSize() fyne.Size {
 	m.ExtendBaseWidget(m)
 	lado := m.lado()
+	if m.Lado == 0 {
+		lado = SueloTactil(lado)
+	}
 	return fyne.NewSize(lado, lado)
 }
 
@@ -143,9 +149,10 @@ func (r *muestraColorRenderer) MinSize() fyne.Size           { return r.m.MinSiz
 func (r *muestraColorRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *muestraColorRenderer) Destroy()                     {}
 
-// Layout escala alrededor del CENTRO, que es el `transform-origin` por defecto.
+// Layout escala alrededor del CENTRO, que es el `transform-origin` por defecto. El disco no
+// pasa de su lado: lo que sobra es la diana del dedo.
 func (r *muestraColorRenderer) Layout(t fyne.Size) {
-	lado := min(t.Width, t.Height)
+	lado := min(t.Width, t.Height, r.m.lado())
 	if r.m.Elegida {
 		lado *= EscalaMuestraElegida
 	}

@@ -632,7 +632,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	for i, ch := range r.chipsCat {
 		catObjs[i] = ch
 	}
-	r.tiraCategorias = ui.NuevaTiraDeslizable(AltoChipCategoria, huecoChipsCategoria, catObjs...)
+	r.tiraCategorias = ui.NuevaTiraDeslizable(altoChipCategoria(), huecoChipsCategoria, catObjs...)
 	r.tiraCategorias.AnchoPropio = true
 	r.tiraCategorias.Difuminar = "surface"
 	r.tiraCategorias.Hide()
@@ -683,7 +683,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	r.lista = lista
 	// Una fila vacía al final en el teléfono: «Redactar» flotante tapaba la última.
 	r.reserva = ui.ReservarEnLista(&lista.List)
-	r.cuerpo = container.NewThemeOverride(lista, temaSinRellenoLista{})
+	r.cuerpo = container.NewThemeOverride(lista, ui.TemaDeLista{})
 
 	r.esqueleto = nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta)
 	r.compacta = b.Compacta
@@ -837,6 +837,7 @@ type bandejaRenderer struct {
 	tiraFiltros                 *ui.TiraDeslizable
 	chipsCat                    []*chipCategoria
 	tiraCategorias              *ui.TiraDeslizable
+	chipActivo                  *chipCategoria // el que la tira trajo a la vista
 	alcance                     [2]*botonFiltro
 	tiraAlcance                 *ui.TiraDeslizable
 	leerTodoMovil, vaciarMovil  *ui.BotonIcono
@@ -1074,13 +1075,13 @@ func (r *bandejaRenderer) layoutMovil(t fyne.Size) {
 		for _, a := range []*ui.BotonIcono{r.vaciarMovil, r.leerTodoMovil} {
 			if a.Visible() {
 				fin -= ladoAccionMovil
-				a.Move(fyne.NewPos(fin, y+4+(AltoChipCategoria-ladoAccionMovil)/2))
+				a.Move(fyne.NewPos(fin, y+4+(altoChipCategoria()-ladoAccionMovil)/2))
 				a.Resize(fyne.NewSize(ladoAccionMovil, ladoAccionMovil))
 			}
 		}
 		r.tiraCategorias.Move(fyne.NewPos(MargenBusqueda, y+4))
-		r.tiraCategorias.Resize(fyne.NewSize(max(fin-MargenBusqueda, 0), AltoChipCategoria))
-		y += 4 + AltoChipCategoria + 10
+		r.tiraCategorias.Resize(fyne.NewSize(max(fin-MargenBusqueda, 0), altoChipCategoria()))
+		y += 4 + altoChipCategoria() + 10
 	}
 	if r.seleccion.Visible() {
 		altoSel := AltoBarraSeleccionActual()
@@ -1127,6 +1128,15 @@ func (r *bandejaRenderer) pintarCategoriasMovil() {
 		verlo(ch, f != FiltroImportantes || b.ConImportantes)
 		ch.Activo = b.Filtro == f
 		ch.Refresh()
+	}
+	// El elegido, a la vista: «Boletines» filtraba la lista desde detrás del difuminado y
+	// nada decía por qué faltaban conversaciones. Solo al cambiar: si no, cada refresco
+	// desharía lo que la persona ha corrido.
+	for _, ch := range r.chipsCat {
+		if ch.Activo && ch != r.chipActivo {
+			r.chipActivo, r.tiraCategorias.Elegido = ch, ch
+			r.tiraCategorias.Refresh()
+		}
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -25,7 +26,9 @@ import (
 //
 // La rueda VERTICAL no es suya: sobre una tira de una fila de lista, el navegador sigue
 // desplazando la lista. Con AlDesplazarV se la pasa a quien la tenga; sin él, la usa
-// para ir de lado, que es lo que hacen las tiras que no están dentro de nada.
+// para ir de lado, que es lo que hacen las tiras que no están dentro de nada. El
+// arrastre vertical con el dedo, en cambio, es SIEMPRE de la página: sin AlDesplazarV,
+// del desplazamiento que haya bajo él.
 //
 // Los hijos son cuadrados de `Lado`; con AnchoPropio, cada uno mide el ancho que pide
 // (la barra de formato de Mail, con desplegables entre los botones) y `Lado` es el alto
@@ -61,7 +64,8 @@ type TiraDeslizable struct {
 	// entera y aparta a los hijos como el `padding` de la web; vacío, nada cambia.
 	Relleno fyne.Size
 
-	desX float32
+	desX         float32
+	paginaDebajo // lo que desplaza el arrastre vertical en curso
 }
 
 // AnchoDifuminado es lo que mide el difuminado de cada lado de una tira que no cabe.
@@ -185,15 +189,73 @@ func (t *TiraDeslizable) Scrolled(e *fyne.ScrollEvent) {
 // es desplazar la lista que la contiene, igual que la rueda.
 func (t *TiraDeslizable) Dragged(e *fyne.DragEvent) {
 	dx, dy := e.Dragged.DX, e.Dragged.DY
-	if t.AlDesplazarV != nil && dy*dy > dx*dx {
-		t.AlDesplazarV(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: e.Dragged})
-		return
+	if dy*dy > dx*dx {
+		if t.AlDesplazarV != nil {
+			t.AlDesplazarV(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: e.Dragged})
+			return
+		}
+		if t.ceder(lienzoDe(t), e) {
+			return
+		}
 	}
 	t.mover(t.desX - dx)
 }
 
-// DragEnd no hace nada: la tira se queda donde se soltó.
-func (t *TiraDeslizable) DragEnd() {}
+// DragEnd olvida la página: la tira se queda donde se soltó.
+func (t *TiraDeslizable) DragEnd() { t.soltar() }
+
+// paginaDebajo es la página que hay bajo una tira, para cederle el arrastre vertical. El
+// driver móvil le da el arrastre entero al objeto más interior que se arrastra: sin
+// pasárselo, la página no se movía si el dedo empezaba en una tira de filtros.
+type paginaDebajo struct {
+	pagina  *container.Scroll
+	buscada bool // una vez por gesto: el dedo sale de la tira y la página es la misma
+}
+
+// ceder mueve la página con ese arrastre; dice si había alguna.
+func (p *paginaDebajo) ceder(c fyne.Canvas, e *fyne.DragEvent) bool {
+	if !p.buscada {
+		p.pagina, p.buscada = desplazadorBajo(c, e.AbsolutePosition), true
+	}
+	if p.pagina == nil {
+		return false
+	}
+	p.pagina.Scrolled(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: fyne.Delta{DY: e.Dragged.DY}})
+	return true
+}
+
+func (p *paginaDebajo) soltar() { p.pagina, p.buscada = nil, false }
+
+// desplazadorBajo es el desplazamiento vertical más interior que hay en `pos`, o nil. Baja
+// por donde baja el filtro de gestos (hijosDirectosGestos): no ve dentro de un widget.
+func desplazadorBajo(c fyne.Canvas, pos fyne.Position) *container.Scroll {
+	if c == nil {
+		return nil
+	}
+	raiz := c.Content()
+	if encima := c.Overlays().Top(); encima != nil {
+		raiz = encima
+	}
+	d, fin := fyne.CurrentApp().Driver(), fyne.NewPos(c.Size().Width, c.Size().Height)
+	var bajar func(fyne.CanvasObject) *container.Scroll
+	bajar = func(o fyne.CanvasObject) *container.Scroll {
+		if !puntoEnObjeto(d, o, pos, fyne.Position{}, fin) {
+			return nil
+		}
+		s, _ := o.(*container.Scroll)
+		if s != nil && s.Direction != container.ScrollBoth && s.Direction != container.ScrollVerticalOnly {
+			s = nil
+		}
+		hijos, _ := hijosDirectosGestos(o)
+		for _, h := range hijos {
+			if x := bajar(h); x != nil {
+				s = x
+			}
+		}
+		return s
+	}
+	return bajar(raiz)
+}
 
 // Mostrar desplaza lo justo para que o se vea entero, que es lo que hace el navegador
 // al enfocar un botón recortado. Con Relleno trae también el de su lado, que es donde

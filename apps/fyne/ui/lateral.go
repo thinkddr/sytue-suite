@@ -799,7 +799,9 @@ func (r *seccionRenderer) Layout(t fyne.Size) {
 			// cabecera mide lo mismo que antes (web, PR #836).
 			// Y `items-center`: la caja de 14 que deja el margen negativo se centra en
 			// la línea, que con acciones mide 24.
-			alto := max(m.Height, LadoIconoSM)
+			// Con el dedo la zona es de 44 y sigue saliéndose por igual: la cabecera no
+			// crece (`pointer-coarse:min-h` con su `-my-[15px]`).
+			alto := max(m.Height, SueloTactil(LadoIconoSM))
 			px := max(inicio-tema.Espacio(1), 0)
 			if s.Delantero != nil {
 				px = inicio
@@ -1128,6 +1130,9 @@ func (f *FilaLateral) metrica() metricaFila {
 	}
 	if f.conAccion() {
 		m.pxDer = tema.Espacio(9) // `action && !collapsed && 'pr-9'`
+		if EsTactil() {
+			m.pxDer = MargenAccionFila + SueloTactil(LadoAccionLateral) // `pointer-coarse:pr-12`
+		}
 	}
 	return m
 }
@@ -1632,9 +1637,12 @@ func NuevaAccionLateral(nombre string, icono fyne.CanvasObject, alPulsar func())
 	return a
 }
 
-// MedidaAccionLateral es el cuadrado de 24 de SIDEBAR_ACTION_CLASS.
+// MedidaAccionLateral es el cuadrado de 24 de SIDEBAR_ACTION_CLASS, y de 44 con el dedo
+// (`pointer-coarse:min-h/min-w-[max(44px,2.75rem)]`). El encabezado de la sección no crece
+// con él: su línea sigue en [LadoAccionLateral] y el botón sobresale lo mismo por arriba
+// que por abajo (el `pointer-coarse:-my-2.5` de la hoja).
 func MedidaAccionLateral() fyne.Size {
-	return fyne.NewSize(LadoAccionLateral, LadoAccionLateral)
+	return fyne.NewSquareSize(SueloTactil(LadoAccionLateral))
 }
 
 // CreateRenderer construye el botón: fondo, anillo y el icono centrado.

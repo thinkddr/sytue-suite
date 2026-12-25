@@ -162,6 +162,7 @@ func NuevoBuscador(bs Buscable, t func(string, i18n.Vars) string) *Buscador {
 		return true
 	}
 	b.contador = ui.NuevoRotulo("", tema.TextoXS, ui.Normal, "text-muted")
+	b.contador.Truncar = true // con el dedo sus vecinos miden 44 y el texto se les montaba encima
 	b.mayus = nuevaOpcionBuscar("Aa", b.tr("find.matchCase"), func() { b.buscar() })
 	b.palabra = nuevaOpcionBuscar("«ab»", b.tr("find.wholeWord"), func() { b.buscar() })
 	b.anterior = ui.NuevoBotonIcono(iconos.ChevronArriba, b.tr("find.previous"), func() { b.ir(-1) })
@@ -593,14 +594,14 @@ func (b *BotonPequeno) AccessibilityLabel() string { return b.Texto }
 // AccessibilityRole lo anuncia como botón.
 func (b *BotonPequeno) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
-// MinSize es el alto (`h-7` si no se dice) y el rótulo con `px-2`.
+// MinSize es el alto (`h-7` si no se dice, 44 con el dedo) y el rótulo con `px-2`.
 func (b *BotonPequeno) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
 	alto := b.Alto
 	if alto == 0 {
 		alto = tema.Espacio(7)
 	}
-	return fyne.NewSize(b.anchoContenido()+2*tema.Espacio(2), alto)
+	return fyne.NewSize(b.anchoContenido()+2*tema.Espacio(2), ui.SueloTactil(alto))
 }
 
 // CreateRenderer pinta la caja con borde, el rótulo y el anillo.

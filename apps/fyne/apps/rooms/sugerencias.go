@@ -352,8 +352,9 @@ func (l *ListaSugerencias) Mover(paso int) {
 	}
 }
 
-// AltoFilaSugerencia es una entrada: `py-1.5` y la caja de línea de `text-sm`.
-func AltoFilaSugerencia() float32 { return 2*RellenoSugerencia + tema.TextoSM.Linea }
+// AltoFilaSugerencia es una entrada: `py-1.5` y la caja de línea de `text-sm`, y 44 con el
+// dedo.
+func AltoFilaSugerencia() float32 { return ui.SueloTactil(2*RellenoSugerencia + tema.TextoSM.Linea) }
 
 // MedidaListaSugerencias es el alto de la lista con `n` entradas, con su `py-1`, su
 // borde y el tope de `max-h-56`.
@@ -533,7 +534,8 @@ func (r *filaSugerenciaRenderer) Refresh() {
 		marca("@", "warning-bg", "warning-text", ui.Negrita)
 		pista := f.l.T.T(s.Pista, nil)
 		anchoPista := ui.Medir(pista, tema.TextoXS, ui.Normal).Width
-		x += texto("@"+s.Nombre, tema.TextoSM, ui.Medio, tinta, derecha-x-anchoPista-HuecoSugerencia) + HuecoSugerencia
+		// La pista es la que cede: en neerlandés, a 360, dejaba «@channel» en «@ch…».
+		x += texto("@"+s.Nombre, tema.TextoSM, ui.Medio, tinta, derecha-x) + HuecoSugerencia
 		x = max(x, derecha-anchoPista) // `ml-auto`
 		texto(pista, tema.TextoXS, ui.Normal, "text-subtle", derecha-x)
 	case SugiereCanal:

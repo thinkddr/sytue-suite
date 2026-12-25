@@ -165,8 +165,11 @@ const decimalesDe = (s: string): number => /\.(\d*)/.exec(s)?.[1]!.length ?? 0;
 /** Los que se enseñan: ninguno o, como en Excel, dos; más, si se han escrito más. */
 const enseñados = (s: string): number => (decimalesDe(s) === 0 ? 0 : Math.max(2, decimalesDe(s)));
 
+const MONEDAS = new Set(['€', '$', '£']);
+
 function numero(texto: string, r: RegionHoja): Entrada | undefined {
   let s = texto;
+  if (s.includes('\n') || s.includes('\r')) return undefined;
   let negativo = false;
   if (/^\(.*\)$/.test(s)) {
     negativo = true;
@@ -175,10 +178,15 @@ function numero(texto: string, r: RegionHoja): Entrada | undefined {
   const pct = s.endsWith('%');
   if (pct) s = s.slice(0, -1).trim();
   let moneda = '';
-  const m = /^([-+]?)\s*([€$£])\s*(.*)$/.exec(s) ?? /^([-+]?)(.*?)\s*()([€$£])$/.exec(s);
-  if (m) {
-    moneda = m[4] ?? m[2]!;
-    s = m[1]! + (m[4] ? m[2]! : m[3]!);
+  const signo = s.startsWith('+') || s.startsWith('-') ? s[0]! : '';
+  const trasSigno = signo ? s.slice(1) : s;
+  const trasEspacio = trasSigno.trimStart();
+  if (trasEspacio.length > 0 && MONEDAS.has(trasEspacio[0]!)) {
+    moneda = trasEspacio[0]!;
+    s = signo + trasEspacio.slice(1).trimStart();
+  } else if (trasSigno.length > 0 && MONEDAS.has(trasSigno[trasSigno.length - 1]!)) {
+    moneda = trasSigno[trasSigno.length - 1]!;
+    s = signo + trasSigno.slice(0, -1).trimEnd();
   }
   if ((negativo && /^[-+]/.test(s)) || (pct && moneda !== '')) return undefined;
   const c = cifrasLimpias(s, r);

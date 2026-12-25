@@ -134,12 +134,12 @@ const t = useT(Astro.locals.locale);
           autofocus={!q}
           placeholder={t('search.placeholder')}
           aria-label={t('search.aria')}
-          class="border-border-strong bg-surface text-text placeholder:text-text-subtle hover:border-text-subtle sytue-focus-ring marco:border-border-subtle marco:hover:border-text-subtle marco:bg-surface-raised h-10 w-full rounded-md border pr-3 pl-10 text-base"
+          class="border-border-strong bg-surface text-text placeholder:text-text-subtle hover:border-text-subtle sytue-focus-ring marco:border-border-subtle marco:hover:border-text-subtle marco:bg-surface-raised h-10 w-full rounded-md border pr-3 pl-10 text-base pointer-coarse:min-h-[max(44px,2.75rem)]"
         />
       </div>
       <button
         type="submit"
-        class="bg-primary sytue-focus-ring-inset rounded-control inline-flex h-10 shrink-0 items-center px-5 font-semibold text-[var(--sytue-on-primary)] transition-colors hover:bg-[var(--sytue-primary-hover)] focus-visible:outline-none active:bg-[var(--sytue-primary-active)]"
+        class="bg-primary sytue-focus-ring-inset rounded-control inline-flex h-10 shrink-0 items-center px-5 font-semibold text-[var(--sytue-on-primary)] transition-colors hover:bg-[var(--sytue-primary-hover)] focus-visible:outline-none active:bg-[var(--sytue-primary-active)] pointer-coarse:min-h-[max(44px,2.75rem)]"
       >
         {t('search.submit')}
       </button>
@@ -169,7 +169,7 @@ const t = useT(Astro.locals.locale);
         {q && conFiltros ? (
           <a
             href={r(`/buscar?${new URLSearchParams({ q })}`, Astro.locals.org)}
-            class="text-primary-text sytue-focus-ring rounded-sm px-1 text-sm font-medium hover:underline"
+            class="text-primary-text sytue-focus-ring inline-flex items-center rounded-sm px-1 text-sm font-medium hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             {t('search.clearFilters')}
           </a>
@@ -199,7 +199,7 @@ const t = useT(Astro.locals.locale);
               URL —misma consulta— igual que en la actividad reciente. */}
         <a
           href={Astro.url.pathname + Astro.url.search}
-          class="text-primary-text sytue-focus-ring mt-2 rounded text-sm font-semibold hover:underline"
+          class="text-primary-text sytue-focus-ring mt-2 inline-flex items-center rounded text-sm font-semibold hover:underline pointer-coarse:mt-0 pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           {t('search.retry')}
         </a>
@@ -255,7 +255,7 @@ const t = useT(Astro.locals.locale);
                         </span>
                       ) : null}
                     </a>
-                    <span class="shrink-0 pr-2">
+                    <span class="shrink-0 pr-2 pointer-coarse:pr-0">
                       <IconButton
                         hidden
                         data-copiar={item.url}

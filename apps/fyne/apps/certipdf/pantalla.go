@@ -377,6 +377,7 @@ func (p *Pantalla) recomponer() {
 			p.raiz.Objects = []fyne.CanvasObject{p.marco, p.barritaDeLectura(), p.portal}
 		}
 		p.marco.Refresh()
+		b.trasComponer()
 		if p.enCajon() {
 			p.abrirCajon()
 		}

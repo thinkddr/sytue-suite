@@ -312,7 +312,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
       class={TILE_BTN}
     >
       <EditorIcon name={icon} />
-      <span class="truncate">{t(label)}</span>
+      <span class="line-clamp-2 break-words">{t(label)}</span>
     </button>
   );
 
@@ -330,7 +330,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
       class={TILE_BTN}
     >
       <EditorIcon name={icon} />
-      <span class="truncate">{t(label)}</span>
+      <span class="line-clamp-2 break-words">{t(label)}</span>
     </button>
   );
 
@@ -987,7 +987,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="merge" />
-                    <span class="truncate">{t('sheet.merge.center')}</span>
+                    <span class="line-clamp-2 break-words">{t('sheet.merge.center')}</span>
                   </button>
                   <button
                     type="button"
@@ -997,7 +997,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="splitCells" />
-                    <span class="truncate">{t('sheet.unmerge')}</span>
+                    <span class="line-clamp-2 break-words">{t('sheet.unmerge')}</span>
                   </button>
                 </div>
               </div>
@@ -1133,7 +1133,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="rowBelow" />
-                      <span class="truncate">{t('table.rowBelow')}</span>
+                      <span class="line-clamp-2 break-words">{t('table.rowBelow')}</span>
                     </button>
                     <button
                       type="button"
@@ -1143,7 +1143,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="colRight" />
-                      <span class="truncate">{t('table.colRight')}</span>
+                      <span class="line-clamp-2 break-words">{t('table.colRight')}</span>
                     </button>
                     <button
                       type="button"
@@ -1153,7 +1153,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="trash" />
-                      <span class="truncate">{t('table.deleteRows')}</span>
+                      <span class="line-clamp-2 break-words">{t('table.deleteRows')}</span>
                     </button>
                     <button
                       type="button"
@@ -1163,7 +1163,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="trash" />
-                      <span class="truncate">{t('table.delete')}</span>
+                      <span class="line-clamp-2 break-words">{t('table.delete')}</span>
                     </button>
                     {mosaico('sortAsc', 'table.sortBy', 'ordenar')}
                     {mosaico('tableText', 'table.toText', 'tablaATexto')}
@@ -1211,7 +1211,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   class={TILE_BTN}
                 >
                   <EditorIcon name="decimalLess" />
-                  <span class="truncate">{t('sheet.decimals.decrease')}</span>
+                  <span class="line-clamp-2 break-words">{t('sheet.decimals.decrease')}</span>
                 </button>
                 <button
                   type="button"
@@ -1221,7 +1221,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                   class={TILE_BTN}
                 >
                   <EditorIcon name="decimalMore" />
-                  <span class="truncate">{t('sheet.decimals.increase')}</span>
+                  <span class="line-clamp-2 break-words">{t('sheet.decimals.increase')}</span>
                 </button>
               </div>
 
@@ -1236,7 +1236,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="sortAsc" />
-                    <span class="truncate">{t('data.sortAsc')}</span>
+                    <span class="line-clamp-2 break-words">{t('data.sortAsc')}</span>
                   </button>
                   <button
                     type="button"
@@ -1246,7 +1246,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="sortDesc" />
-                    <span class="truncate">{t('data.sortDesc')}</span>
+                    <span class="line-clamp-2 break-words">{t('data.sortDesc')}</span>
                   </button>
                   <button
                     type="button"
@@ -1256,7 +1256,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="filter" />
-                    <span class="truncate">{t('data.autofilter')}</span>
+                    <span class="line-clamp-2 break-words">{t('data.autofilter')}</span>
                   </button>
                   <button
                     type="button"
@@ -1266,7 +1266,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="freeze" />
-                    <span class="truncate">{t('data.freezePanes')}</span>
+                    <span class="line-clamp-2 break-words">{t('data.freezePanes')}</span>
                   </button>
                 </div>
               </div>
@@ -1308,7 +1308,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         class={TILE_BTN}
                       >
                         <EditorIcon name={it.icon} />
-                        <span class="truncate">{t(it.key)}</span>
+                        <span class="line-clamp-2 break-words">{t(it.key)}</span>
                       </button>
                     ))}
                   </div>
@@ -1330,7 +1330,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         'border-border bg-bg-subtle text-text hover:bg-selected text-center',
                       )}
                     >
-                      <span class="truncate">{t(l.labelKey)}</span>
+                      <span class="line-clamp-2 break-words">{t(l.labelKey)}</span>
                     </button>
                   ))}
                 </div>
@@ -1549,7 +1549,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         class={TILE_BTN}
                       >
                         <EditorIcon name={item.icon} />
-                        <span class="truncate">{item.label}</span>
+                        <span class="line-clamp-2 break-words">{item.label}</span>
                       </button>
                     ))}
                   </div>
@@ -1621,7 +1621,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name={item.icon} />
-                      <span class="truncate">{item.label}</span>
+                      <span class="line-clamp-2 break-words">{item.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1641,7 +1641,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="slideAdd" />
-                      <span class="truncate">{t('slides.new')}</span>
+                      <span class="line-clamp-2 break-words">{t('slides.new')}</span>
                     </button>
                     <button
                       type="button"
@@ -1654,7 +1654,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="copy" />
-                      <span class="truncate">{t('slides.duplicate')}</span>
+                      <span class="line-clamp-2 break-words">{t('slides.duplicate')}</span>
                     </button>
                     <button
                       type="button"
@@ -1667,7 +1667,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="textBox" />
-                      <span class="truncate">{t('slides.textBox')}</span>
+                      <span class="line-clamp-2 break-words">{t('slides.textBox')}</span>
                     </button>
                     <button
                       type="button"
@@ -1677,7 +1677,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="image" />
-                      <span class="truncate">{t('insert.image')}</span>
+                      <span class="line-clamp-2 break-words">{t('insert.image')}</span>
                     </button>
                     <button
                       type="button"
@@ -1690,7 +1690,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="chart" />
-                      <span class="truncate">{t('data.chart.insert')}</span>
+                      <span class="line-clamp-2 break-words">{t('data.chart.insert')}</span>
                     </button>
                     <button
                       type="button"
@@ -1700,7 +1700,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="commentAdd" />
-                      <span class="truncate">{t('insert.comment')}</span>
+                      <span class="line-clamp-2 break-words">{t('insert.comment')}</span>
                     </button>
                   </div>
 
@@ -1743,7 +1743,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                           class={TILE_BTN}
                         >
                           <EditorIcon name={sm.icon} />
-                          <span class="truncate">{t(sm.labelKey)}</span>
+                          <span class="line-clamp-2 break-words">{t(sm.labelKey)}</span>
                         </button>
                       ))}
                     </div>
@@ -1843,7 +1843,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={`${TILE_BTN} col-span-2 min-w-0`}
                     >
                       <EditorIcon name="present" />
-                      <span class="truncate">{t('slides.present.fromHere')}</span>
+                      <span class="line-clamp-2 break-words">{t('slides.present.fromHere')}</span>
                     </button>
                     <button
                       type="button"
@@ -1854,7 +1854,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={`${TILE_BTN} col-span-2 min-w-0`}
                     >
                       <EditorIcon name="presentStart" />
-                      <span class="truncate">{t('slides.present.fromStart')}</span>
+                      <span class="line-clamp-2 break-words">{t('slides.present.fromStart')}</span>
                     </button>
                     <button
                       type="button"
@@ -1865,7 +1865,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="timer" />
-                      <span class="truncate">{t('slides.rehearse')}</span>
+                      <span class="line-clamp-2 break-words">{t('slides.rehearse')}</span>
                     </button>
                     <button
                       type="button"
@@ -1877,7 +1877,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="trash" />
-                      <span class="truncate">{t('slides.delete')}</span>
+                      <span class="line-clamp-2 break-words">{t('slides.delete')}</span>
                     </button>
                   </div>
                 </div>
@@ -1891,19 +1891,19 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 <div class="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => openPanel('buscar')} class={TILE_BTN}>
                     <EditorIcon name="search" />
-                    <span class="truncate">{t('rail.search.title')}</span>
+                    <span class="line-clamp-2 break-words">{t('rail.search.title')}</span>
                   </button>
                   <button type="button" onClick={() => openPanel('esquema')} class={TILE_BTN}>
                     <EditorIcon name="outline" />
-                    <span class="truncate">{t('rail.outline.title')}</span>
+                    <span class="line-clamp-2 break-words">{t('rail.outline.title')}</span>
                   </button>
                   <button type="button" onClick={() => openPanel('comentarios')} class={TILE_BTN}>
                     <EditorIcon name="commentList" />
-                    <span class="truncate">{t('rail.comments.title')}</span>
+                    <span class="line-clamp-2 break-words">{t('rail.comments.title')}</span>
                   </button>
                   <button type="button" onClick={() => openPanel('revision')} class={TILE_BTN}>
                     <EditorIcon name="trackChanges" />
-                    <span class="truncate">{t('rail.review.title')}</span>
+                    <span class="line-clamp-2 break-words">{t('rail.review.title')}</span>
                   </button>
                   {isDoc && (
                     <button
@@ -1912,13 +1912,13 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="accessibility" />
-                      <span class="truncate">{t('accessibility.title')}</span>
+                      <span class="line-clamp-2 break-words">{t('accessibility.title')}</span>
                     </button>
                   )}
                   {ctx.aiEnabled && (
                     <button type="button" onClick={() => openPanel('ia')} class={TILE_BTN}>
                       <EditorIcon name="sparkles" />
-                      <span class="truncate">{t('rail.ai.title')}</span>
+                      <span class="line-clamp-2 break-words">{t('rail.ai.title')}</span>
                     </button>
                   )}
                   <button
@@ -1930,7 +1930,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="settings" />
-                    <span class="truncate">{t('view.settingsPanel')}</span>
+                    <span class="line-clamp-2 break-words">{t('view.settingsPanel')}</span>
                   </button>
                 </div>
               </div>
@@ -1950,7 +1950,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         class={TILE_BTN}
                       >
                         <EditorIcon name="share" />
-                        <span class="truncate">{t('header.share')}</span>
+                        <span class="line-clamp-2 break-words">{t('header.share')}</span>
                       </button>
                     )}
                   />
@@ -1965,7 +1965,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <Icon name="cloud" size={18} />
-                      <span class="truncate">{t('file.saveToDrive')}</span>
+                      <span class="line-clamp-2 break-words">{t('file.saveToDrive')}</span>
                     </button>
                   )}
                   <button
@@ -1978,7 +1978,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                     class={TILE_BTN}
                   >
                     <EditorIcon name="history" />
-                    <span class="truncate">{t('file.saveVersion')}</span>
+                    <span class="line-clamp-2 break-words">{t('file.saveVersion')}</span>
                   </button>
                   {ctx.makeCopy && (
                     <button
@@ -1991,7 +1991,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                       class={TILE_BTN}
                     >
                       <EditorIcon name="copy" />
-                      <span class="truncate">{t('copy.action')}</span>
+                      <span class="line-clamp-2 break-words">{t('copy.action')}</span>
                     </button>
                   )}
                   {isDoc && (
@@ -2002,7 +2002,7 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                         class={TILE_BTN}
                       >
                         <EditorIcon name="book" />
-                        <span class="truncate">{t('wordcount.title')}</span>
+                        <span class="line-clamp-2 break-words">{t('wordcount.title')}</span>
                       </button>
                       {mosaico('autocorrect', 'autocorrect.title', 'autocorreccion')}
                       {mosaico('citation', 'bib.style', 'citas')}

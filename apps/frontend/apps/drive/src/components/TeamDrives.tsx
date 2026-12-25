@@ -390,7 +390,7 @@ export function TeamDrivesView() {
               {drives!.map((d) => (
                 <li
                   key={d.id}
-                  class="group hover:bg-bg-subtle flex items-center gap-3 px-3 py-2.5 transition-colors duration-150"
+                  class="group hover:bg-bg-subtle relative flex items-center gap-3 px-3 py-2.5 transition-colors duration-150"
                 >
                   <span class="text-text-muted grid h-9 w-9 shrink-0 place-items-center">
                     <Glyph name="users" size={22} />
@@ -400,7 +400,7 @@ export function TeamDrivesView() {
                       type="button"
                       onClick={() => setOpen(d)}
                       title={t('team.openTitle', { name: d.name })}
-                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                     >
                       {d.name}
                     </button>
@@ -416,7 +416,7 @@ export function TeamDrivesView() {
                     {d.archived_at ? <ArchivedBadge t={t} /> : null}
                     <RoleBadge role={d.role} t={t} />
                   </span>
-                  <Button variant="ghost" size="sm" onClick={() => setOpen(d)}>
+                  <Button variant="ghost" size="sm" class="relative" onClick={() => setOpen(d)}>
                     {t('team.open')}
                   </Button>
                 </li>
@@ -700,7 +700,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         <button
           type="button"
           onClick={onBack}
-          class="text-text/80 hover:bg-surface-sunken hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1 px-2 py-1 text-sm font-medium transition-colors duration-150"
+          class="text-text/80 hover:bg-surface-sunken hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1 px-2 py-1 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           <Icon name="chevronLeft" size={14} />
           {t('team.back')}
@@ -834,11 +834,11 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
           </div>
         ) : (
           <>
-            <ul class="px-3 pb-2">
+            <ul class="px-3 pb-2 max-sm:px-1">
               {items!.map((node) => (
                 <li
                   key={node.id}
-                  class="group border-border/60 hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
+                  class="group border-border/60 hover:bg-bg-subtle relative flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
                 >
                   <span
                     class={cx(
@@ -855,7 +855,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                       title={t(node.isDirectory ? 'team.item.open' : 'team.item.preview', {
                         name: node.name,
                       })}
-                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                      class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                     >
                       {node.name}
                     </button>
@@ -869,7 +869,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                       onClick={() => onDownload(node)}
                       title={t('team.item.download', { name: node.name })}
                       aria-label={t('team.item.download', { name: node.name })}
-                      class="text-text-muted hover:bg-bg hover:text-text sytue-focus-ring rounded-control p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                      class="text-text-muted hover:bg-bg hover:text-text sytue-focus-ring rounded-control relative grid shrink-0 place-items-center p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:opacity-100"
                     >
                       <Glyph name="download" size={18} />
                     </button>
@@ -881,7 +881,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                       disabled={busy}
                       title={t('team.item.delete', { name: node.name })}
                       aria-label={t('team.item.delete', { name: node.name })}
-                      class="text-text-muted hover:bg-danger-bg hover:text-danger-text sytue-focus-ring rounded-control p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:enabled:opacity-100"
+                      class="text-text-muted hover:bg-danger-bg hover:text-danger-text sytue-focus-ring rounded-control relative grid shrink-0 place-items-center p-1.5 opacity-0 transition-[opacity,color] duration-150 group-hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:enabled:opacity-100"
                     >
                       <Glyph name="trash" size={18} />
                     </button>
@@ -1209,7 +1209,7 @@ function MembersDialog({
           <FieldGroup
             label={t('team.member.subjectLabel')}
             htmlFor="member-subject"
-            class="min-w-40 flex-1"
+            class="min-w-40 flex-1 max-sm:basis-full"
           >
             <Input
               id="member-subject"
@@ -1221,7 +1221,11 @@ function MembersDialog({
               }}
             />
           </FieldGroup>
-          <FieldGroup label={t('team.member.roleLabel')} htmlFor="member-role" class="w-40">
+          <FieldGroup
+            label={t('team.member.roleLabel')}
+            htmlFor="member-role"
+            class="w-40 max-sm:w-full"
+          >
             <Select
               id="member-role"
               value={role}
@@ -1235,7 +1239,12 @@ function MembersDialog({
               ))}
             </Select>
           </FieldGroup>
-          <Button onClick={() => void onAdd()} loading={busy} disabled={!subject.trim()}>
+          <Button
+            class="max-sm:w-full"
+            onClick={() => void onAdd()}
+            loading={busy}
+            disabled={!subject.trim()}
+          >
             {t('team.member.add')}
           </Button>
           <FieldHint id="member-role-hint" class="basis-full">
@@ -1260,14 +1269,18 @@ function MembersDialog({
         ) : (
           <ul class="divide-border border-border divide-y overflow-hidden rounded-lg border">
             {members!.map((m) => (
-              <li key={m.subject} class="flex items-center gap-3 px-3 py-2">
+              <li
+                key={m.subject}
+                class="flex items-center gap-3 px-3 py-2 max-sm:flex-wrap max-sm:gap-y-1"
+              >
                 <span
-                  class="text-text min-w-0 flex-1 truncate text-sm font-medium"
+                  class="text-text min-w-0 flex-1 truncate text-sm font-medium max-sm:basis-full"
                   title={m.subject}
                 >
                   {m.subject}
                 </span>
                 <Select
+                  class="max-sm:flex-1"
                   aria-label={t('team.member.roleAria', { subject: m.subject })}
                   value={m.role}
                   onChange={(e) => void onChangeRole(m, e.currentTarget.value as Role)}
@@ -1307,7 +1320,7 @@ function TeamDriveListSkeleton() {
   const { t } = useTeamT();
   return (
     <SkeletonRows
-      class="px-3"
+      class="px-3 max-sm:px-1"
       rows={6}
       lead="tile"
       label={t('team.loading')}

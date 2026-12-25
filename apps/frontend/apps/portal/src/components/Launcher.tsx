@@ -168,8 +168,11 @@ const ACCIONES_EN_MAS = [
   'quick.data',
 ];
 /** La píldora secundaria: superficie blanca con borde, del radio de control. */
-const PILDORA =
-  'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]';
+const PILDORA = cx(
+  'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]',
+  // En el teléfono, de dos en dos: a su ancho natural «Más» caía sola en una tercera línea.
+  'justify-center whitespace-nowrap max-sm:grow max-sm:basis-2/5',
+);
 
 type Momento = 'morning' | 'afternoon' | 'evening';
 /** De 5 a 12, mañana; de 12 a 20, tarde; lo demás, noche. */
@@ -410,7 +413,7 @@ function Portada({
           theme.css). En «Carril», la portada de siempre. En «Marco», «Bienvenida y
           tablero»: saludo, las acciones del día en píldoras, las apps en teselas
           compactas a dos tercios del ancho y, al lado, «Hoy» y «Reciente». */}
-      <header class="marco:mb-3 mb-8">
+      <header class="marco:lg:mb-3 mb-8">
         <p class="sytue-overline text-text-subtle">{todayLabel(locale)}</p>
         {/* El texto más grande de la portada ORIENTA: dice dónde estás. Antes saludaba
             por hora del día («Buenas tardes, Ana»), que es cordial pero no informa de
@@ -429,7 +432,13 @@ function Portada({
         >
           {delDia.map((qa, i) =>
             i === 0 ? (
-              <Button key={qa.clave} href={qa.href} size="sm" leadingIcon={qa.icon()}>
+              <Button
+                key={qa.clave}
+                href={qa.href}
+                size="sm"
+                leadingIcon={qa.icon()}
+                class="max-sm:w-full"
+              >
                 {qa.label}
               </Button>
             ) : (
@@ -445,6 +454,7 @@ function Portada({
             <Dropdown
               label={t('launcher.more')}
               align="start"
+              class="grow max-sm:basis-2/5 sm:grow-0"
               trigger={(p) => (
                 <button type="button" {...p} class={PILDORA}>
                   {t('launcher.more')}
@@ -515,7 +525,7 @@ function Portada({
               <button
                 type="button"
                 onClick={() => setPersonalizando(true)}
-                class="text-primary-text sytue-focus-ring -my-1 rounded-sm py-1 text-sm font-medium hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+                class="text-primary-text sytue-focus-ring -my-1 rounded-sm py-1 text-sm font-medium hover:underline pointer-coarse:-my-3.25 pointer-coarse:min-h-[max(44px,2.75rem)]"
               >
                 {ocultas > 0
                   ? t('launcher.customizeHidden', { count: ocultas })

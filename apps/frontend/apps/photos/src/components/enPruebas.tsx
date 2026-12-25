@@ -72,13 +72,16 @@ export function pantallaDePrueba() {
       );
     }) as unknown as typeof fetch;
   });
-  afterEach(() => {
+  const desmontar = () => {
     if (host) {
       const h = host;
       void act(() => render(null, h));
       h.remove();
     }
     host = null;
+  };
+  afterEach(() => {
+    desmontar();
     servicio.pedidos = [];
     localStorage.clear();
     sessionStorage.clear();
@@ -98,11 +101,17 @@ export function pantallaDePrueba() {
         // La presencia es de la Sytue Shell.
         .filter((ruta) => ruta !== '/presence'),
     montar: async (nodo: ComponentChild) => {
+      desmontar();
       host = document.createElement('div');
       document.body.appendChild(host);
       const h = host;
       void act(() => render(nodo, h));
       await calma();
+      // Bajo carga en el runner, el fetch de prueba y el segundo pintado pueden pasar de
+      // 15 ms: esperar a que se retire el esqueleto antes de seguir con las comprobaciones.
+      for (let i = 0; i < 200 && h.querySelector('[data-esqueleto]'); i++) {
+        await calma(10);
+      }
     },
   };
 }

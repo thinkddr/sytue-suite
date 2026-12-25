@@ -126,7 +126,7 @@ func (b *Libro) cabecera(clave string, ancho float32) (fyne.CanvasObject, float3
 	sel := b.selPeriodo
 	sel.Opciones, sel.AlElegir = opciones, func(i int) { b.AlPeriodo(Periodos[i]) }
 	sel.Elegida = max(slices.Index(Periodos, b.periodo()), 0)
-	sel.Propio = selectorPropio(CampoLote, AltoSelectLote)
+	sel.Propio = selectorPropio(CampoLote, ui.SueloTactil(AltoSelectLote))
 	sel.Ancho = AnchoSelectLote(opciones)
 	sel.Rotulo = b.tr.T("ledger.period", nil)
 	sel.Refresh()
@@ -228,7 +228,7 @@ func (b *Libro) ObjetoLibro(v tema.Variante) fyne.CanvasObject {
 	if len(p.bloques) > antes {
 		p.bloques[antes].arriba = TituloLibroMB
 	}
-	if b.pendiente(p, b.Asientos == nil, v) {
+	if b.pendiente(p, b.Asientos == nil, ancho, v) {
 		o, alto := p.objeto()
 		return enPagina(o, alto, AnchoContenidoLista)
 	}
@@ -290,15 +290,11 @@ var AltoCargandoLibro = 22 + 2*VacioLibroPY
 // text-sm`) o la rueda mientras carga, y dice si puso alguna. La cabecera con el
 // selector va SIEMPRE: pintar solo la rueda o solo el fallo quitaba el selector a cada
 // cambio de período, y con un período que fallaba no había forma de volver a «Todo».
-func (b *Libro) pendiente(p *pila, cargando bool, v tema.Variante) bool {
+func (b *Libro) pendiente(p *pila, cargando bool, ancho float32, v tema.Variante) bool {
 	switch {
 	case b.Fallo != "":
-		bnd := &banda{
-			caja:     ui.NuevaCaja(tema.Color("danger-bg", v), sinColor, tema.RadioMD),
-			texto:    ui.Texto(b.Fallo, tema.TextoSM, ui.Normal, tema.Color("danger-text", v)),
-			completo: b.Fallo,
-		}
-		p.add(container.New(bnd, append(bnd.caja.Objetos(), bnd.texto)...), AltoBandaAviso, TituloLibroMB)
+		o, alto := bandaRoja(v, b.Fallo, ancho)
+		p.add(o, alto, TituloLibroMB)
 	case cargando:
 		p.add(centrado(ui.NuevaRueda(22, "text-muted", v), AltoCargandoLibro), AltoCargandoLibro, TituloLibroMB)
 	default:
@@ -338,7 +334,7 @@ func (b *Libro) ObjetoBalance(v tema.Variante) fyne.CanvasObject {
 	ancho := anchoUtilDe(b.Ventana, AnchoBalance)
 	cab, altoCab := b.cabecera("nav.balance", ancho)
 	p.add(cab, altoCab, 0)
-	if b.pendiente(p, b.Balance == nil, v) {
+	if b.pendiente(p, b.Balance == nil, ancho, v) {
 		o, alto := p.objeto()
 		return enPagina(o, alto, AnchoBalance)
 	}

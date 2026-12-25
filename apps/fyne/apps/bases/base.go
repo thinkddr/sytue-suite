@@ -325,7 +325,7 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 			borrar.Peligro = true
 			menu := []fyne.CanvasObject{
 				ui.NuevoElementoMenu(p.t("base.rename"), iconos.Lapiz, p.renombrarBase),
-				ui.NuevoElementoMenu(p.t("base.editDescription"), iconos.Ninguno, p.editarDescripcion),
+				ui.NuevoElementoMenu(p.t("base.editDescription"), iconos.Texto, p.editarDescripcion),
 			}
 			if !p.SinServidor || p.ActividadLocal {
 				menu = append(menu, ui.NuevoElementoMenu(p.t("activity.open"), iconos.Reloj, func() { p.abrirActividad() }))
@@ -379,6 +379,8 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 	switch {
 	case b.Cargando:
 		hijos = append(hijos, ui.NuevoEsqueleto(0, 12*tema.Rem))
+	case b.Fallo != "" && b.Datos.ID == "":
+		// No ha llegado: ya lo dice el fallo de arriba, y no se sabe si tiene tablas.
 	case len(b.Tablas) == 0:
 		// Sin tablas, añadir la primera (o importarla) es lo único que hay que hacer: va
 		// a la vista, y no solo en el menú.

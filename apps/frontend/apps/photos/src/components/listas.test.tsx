@@ -7,6 +7,7 @@
  */
 import { expect, test } from 'bun:test';
 import type { Album } from '../client/photosApi.js';
+import { RUTA } from '../lib/ruta.js';
 import { AlbumView } from './AlbumView.js';
 import { Albums } from './Albums.js';
 import { Cerca } from './Cerca.js';
@@ -119,12 +120,12 @@ test('«Por aquí»: corazón, papelera con la siguiente a la vista y «Deshacer
 
 test('un álbum compartido sin fotos lo dice, con la vuelta', async () => {
   servicio.contesta = (_, ruta) =>
-    ruta.startsWith('/api/shared')
+    ruta.includes('/api/shared')
       ? { album: { id: 'al', title: 'Playa', count: 0, permission: 'read' }, items: [] }
       : {};
   await montar(<Compartidos {...suyo} album="al" />);
   expect(enPantalla()).toContain(t('album.empty'));
-  expect(mando(/Compartid/).getAttribute('href')).toBe('/shared');
+  expect(mando(/Compartid/).getAttribute('href')).toBe(`${RUTA}shared`);
 });
 
 const album = (id: string, title: string, count = 1) => ({ id, title, count }) as Album;

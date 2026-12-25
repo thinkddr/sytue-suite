@@ -587,6 +587,11 @@ func (g *rejilla) Tapped(ev *fyne.PointEvent) {
 		g.AlPlegar(g.Grupos[grupo].valor)
 		return
 	}
+	// El número de una fila es parte de su casilla, como el `<label>` de la web.
+	if fila, _ := g.enY(ev.Position.Y); fila >= 0 && g.AlMarcar != nil && g.r != nil && ev.Position.X < g.r.ancho0 {
+		g.AlMarcar(fila, g.mayus())
+		return
+	}
 	extender := g.mayus()
 	otraVez := ok && g.enfocada && c == g.foco && !editaba && !extender
 	g.pedirFoco()

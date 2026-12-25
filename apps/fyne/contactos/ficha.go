@@ -395,6 +395,8 @@ func (p *Pantalla) elementosMas(c api.Contact, correo string) []fyne.CanvasObjec
 // los hay, apodo, dirección, sitio web, cumpleaños, aniversario, relaciones y nota; y siempre las etiquetas. Una ficha con tres
 // guiones de más no informa de nada, que es por lo que la web tampoco los pinta.
 func (p *Pantalla) tarjetaDatos(c api.Contact, v tema.Variante) fyne.CanvasObject {
+	// parrafo es un valor que se reparte al ancho de su columna.
+	parrafo := func(s string, e tema.Escalon, token string) fyne.CanvasObject { return p.partido(s, e, token, v) }
 	campos := []fyne.CanvasObject{
 		p.campo(p.t("field.email", nil),
 			p.valoresTipados(correosTipados(c), "primary-text", "mailto:", "detail.emailCopied"), v, true),
@@ -408,8 +410,8 @@ func (p *Pantalla) tarjetaDatos(c api.Contact, v tema.Variante) fyne.CanvasObjec
 	if len(c.Addresses) > 0 {
 		// El primer renglón de una dirección es su etiqueta (`text-xs`), centrada con el
 		// botón de copiar.
-		base := (ui.LadoIconoSM-tema.TextoXS.Linea)/2 + lineaBase(tema.TextoXS)
-		campos = append(campos, p.campoCon(p.t("field.address", nil), p.direcciones(c.Addresses), v, false, base))
+		base := (ui.SueloTactil(ui.LadoIconoSM)-tema.TextoXS.Linea)/2 + lineaBase(tema.TextoXS)
+		campos = append(campos, p.campoCon(p.t("field.address", nil), p.direcciones(c.Addresses, v), v, false, base))
 	}
 	if webs := sitiosTipados(c); len(webs) > 0 {
 		campos = append(campos, p.campo(p.t("field.website", nil),
@@ -417,18 +419,23 @@ func (p *Pantalla) tarjetaDatos(c api.Contact, v tema.Variante) fyne.CanvasObjec
 	}
 	if cumple := p.cumpleDeLaFicha(c); cumple != "" {
 		campos = append(campos, p.campo(p.t("field.birthday", nil), ui.EnColumna(0,
-			ui.NuevoRotulo(cumple, tema.TextoBase, ui.Normal, "text"),
-			ui.NuevoRotulo(p.textoDelProximo(c), tema.TextoXS, ui.Normal, "text-subtle")), v, false))
+			parrafo(cumple, tema.TextoBase, "text"),
+			parrafo(p.textoDelProximo(c), tema.TextoXS, "text-subtle")), v, false))
 	}
 	if c.Anniversary != nil {
 		campos = append(campos, p.campo(p.t("field.anniversary", nil),
-			ui.NuevoRotulo(i18n.FormatDateLong(p.locale(), *c.Anniversary), tema.TextoBase, ui.Normal, "text"), v, false))
+			parrafo(i18n.FormatDateLong(p.locale(), *c.Anniversary), tema.TextoBase, "text"), v, false))
 	}
 	if len(c.Related) > 0 {
-		campos = append(campos, p.campo(p.t("field.related", nil), p.relacionados(c.Related), v, false))
+		campos = append(campos, p.campo(p.t("field.related", nil), p.relacionados(c.Related, v), v, false))
 	}
 	if strings.TrimSpace(c.Note) != "" || (p.AlNota != nil && p.escribe()) {
-		campos = append(campos, p.campo(p.t("field.note", nil), p.campoNota(c, v), v, false))
+		base := lineaBase(tema.TextoBase)
+		if strings.TrimSpace(c.Note) == "" && !p.escribiendoNota(c) {
+			// Sin nota, su primer renglón es el del botón «Añadir una nota».
+			base = (ui.MedidaBoton("", ui.TallaSM, 0).Height-tema.TextoSM.Linea)/2 + lineaBase(tema.TextoSM)
+		}
+		campos = append(campos, p.campoCon(p.t("field.note", nil), p.campoNota(c, v), v, false, base))
 	}
 	etiquetas := p.etiquetasDe(c)
 	campos = append(campos, p.campoCon(p.t("field.labels", nil), etiquetas, v, false, baseDeEtiquetas(etiquetas, p.anchoValor())))
@@ -613,7 +620,13 @@ func (p *Pantalla) valoresTipados(vs []valorTipado, token, esquema, copiado stri
 			f.Refresh()
 		}
 	})
-	return ui.EnColumna(HuecoValores, filas...)
+	return ui.EnColumna(huecoValores(), filas...)
+}
+
+// huecoValores es el `gap-1` entre dos valores. Con el dedo es lo que separa sus dianas
+// de 44: juntas se pisaban, y tocar el primer correo por abajo abría o copiaba el segundo.
+func huecoValores() float32 {
+	return max(HuecoValores, ui.SueloTactil(tema.TextoBase.Linea)-tema.TextoBase.Linea)
 }
 
 // claveDeRelacion es la clave de catálogo de cada tipo de relación que ofrece el editor.
@@ -635,27 +648,41 @@ func (p *Pantalla) rotuloDeRelacion(tipo string) string {
 // relacionados son las personas relacionadas: el nombre y, a su lado, qué es del
 // contacto («Cónyuge»), en la misma línea base que los correos. Si tiene ficha en la
 // libreta, su nombre la abre.
-func (p *Pantalla) relacionados(rs []api.ContactRelated) fyne.CanvasObject {
+func (p *Pantalla) relacionados(rs []api.ContactRelated, v tema.Variante) fyne.CanvasObject {
+	ancho := p.anchoValor()
 	filas := make([]fyne.CanvasObject, 0, len(rs))
+	tipadas := make([]*fyne.Container, 0, len(rs))
 	for _, r := range rs {
-		var nombre fyne.CanvasObject = ui.NuevoRotulo(r.Name, tema.TextoBase, ui.Normal, "text")
-		if x := contactoPorNombre(r.Name, p.Libreta); x != nil && p.AlElegirContacto != nil {
-			nombre = ui.NuevoEnlace(r.Name, tema.TextoBase, ui.Normal, "primary-text", func() { p.AlElegirContacto(*x) })
+		cabe := ui.Medir(r.Name, tema.TextoBase, ui.Normal).Width <= ancho
+		var nombre fyne.CanvasObject
+		x := contactoPorNombre(r.Name, p.Libreta)
+		abrir := func() { p.AlElegirContacto(*x) }
+		switch enlaza := x != nil && p.AlElegirContacto != nil; {
+		case enlaza && cabe:
+			nombre = ui.NuevoEnlace(r.Name, tema.TextoBase, ui.Normal, "primary-text", abrir)
+		case enlaza:
+			nombre = nuevoEnlacePartido(r.Name, "primary-text", abrir)
+		case cabe:
+			nombre = ui.NuevoRotulo(r.Name, tema.TextoBase, ui.Normal, "text")
+		default:
+			nombre = p.partido(r.Name, tema.TextoBase, "text", v)
 		}
-		rotulo := p.rotuloDeRelacion(r.Type)
-		if rotulo == "" {
-			filas = append(filas, nombre)
-			continue
-		}
-		filas = append(filas, container.New(&filaTipada{},
-			nombre, ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle")))
+		fila := container.New(&filaTipada{Ancho: ancho},
+			nombre, ui.NuevoRotulo(p.rotuloDeRelacion(r.Type), tema.TextoXS, ui.Normal, "text-subtle"))
+		filas, tipadas = append(filas, fila), append(tipadas, fila)
 	}
-	return ui.EnColumna(HuecoValores, filas...)
+	p.alAnchoFicha = append(p.alAnchoFicha, func(ancho float32) {
+		for _, f := range tipadas {
+			f.Layout = &filaTipada{Ancho: ancho}
+			f.Refresh()
+		}
+	})
+	return ui.EnColumna(huecoValores(), filas...)
 }
 
 // direcciones son las postales, cada una con su etiqueta encima y en líneas al estilo
 // postal: calle / CP y ciudad / región / país (`addressLines` de la web).
-func (p *Pantalla) direcciones(ds []api.ContactAddress) fyne.CanvasObject {
+func (p *Pantalla) direcciones(ds []api.ContactAddress, v tema.Variante) fyne.CanvasObject {
 	bloques := make([]fyne.CanvasObject, 0, len(ds))
 	for _, d := range ds {
 		postales := lineasPostales(d)
@@ -668,7 +695,8 @@ func (p *Pantalla) direcciones(ds []api.ContactAddress) fyne.CanvasObject {
 			ui.NuevoRotulo(p.rotuloDeTipo(d.Type, true), tema.TextoXS, ui.Normal, "text-subtle"),
 			p.botonCopiar(primera, strings.Join(postales, "\n"), "detail.addressCopied")))
 		for _, l := range postales {
-			lineas = append(lineas, ui.NuevoRotulo(l, tema.TextoBase, ui.Normal, "text"))
+			// `block` en la web: una calle larga se parte en su columna.
+			lineas = append(lineas, p.partido(l, tema.TextoBase, "text", v))
 		}
 		bloques = append(bloques, ui.EnColumna(0, lineas...))
 	}
@@ -881,7 +909,13 @@ func (p *Pantalla) textoPartidoORaya(s string, v tema.Variante) fyne.CanvasObjec
 	if s == "" {
 		return textoORaya("")
 	}
-	par := ui.NuevoParrafo(s, tema.TextoBase, ui.Normal, "text", v).A(p.anchoValor())
+	return p.partido(s, tema.TextoBase, "text", v)
+}
+
+// partido es un texto que se reparte al ancho de la columna del valor y lo sigue al
+// cambiar la ventana.
+func (p *Pantalla) partido(s string, e tema.Escalon, token string, v tema.Variante) fyne.CanvasObject {
+	par := ui.NuevoParrafo(s, e, ui.Normal, token, v).A(p.anchoValor())
 	par.PartirPalabras = true
 	p.alAnchoFicha = append(p.alAnchoFicha, func(ancho float32) { par.A(ancho).Refresh() })
 	return par
@@ -962,8 +996,7 @@ func (f *filaCampo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // botón se queda en el primero, pegado al borde de la columna: es lo que hace el
 // `flex-wrap` de la web.
 type filaTipada struct {
-	// Ancho es el de la columna `1fr`. Con 0 no se parte nada (las personas
-	// relacionadas, que no llevan botón).
+	// Ancho es el de la columna `1fr`. Con 0 no se parte nada.
 	Ancho float32
 }
 
@@ -1048,8 +1081,14 @@ func (f *filaTipada) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
 		e.Ancho = r.valor.Width
 		e.Refresh()
 	}
-	objs[0].Move(fyne.NewPos(0, 0))
-	objs[0].Resize(r.valor)
+	alto := r.valor.Height
+	if _, es := objs[0].(*ui.Enlace); es {
+		// Con el dedo, la diana del enlace crece arriba y abajo hasta los 44 sin mover el
+		// texto (`pointer-coarse:after:-inset-y-[11px]`), como la del botón de copiar.
+		alto = ui.SueloTactil(alto)
+	}
+	objs[0].Move(fyne.NewPos(0, (r.valor.Height-alto)/2))
+	objs[0].Resize(fyne.NewSize(r.valor.Width, alto))
 	objs[1].Move(r.posEtiqueta)
 	objs[1].Resize(r.etiqueta)
 	if len(objs) > 2 {

@@ -165,9 +165,9 @@ export function AvatarPicker({
         )}
       >
         {(close) => (
-          <div class="flex w-56 flex-col gap-2 p-2.5">
+          <div class="flex w-56 flex-col gap-2 p-2.5 max-md:w-full">
             <p class="text-text-muted px-0.5 text-xs font-medium">{labels.presets}</p>
-            <div class="grid grid-cols-6 gap-1.5">
+            <div class="grid grid-cols-6 gap-1.5 max-md:flex">
               {PRESET_AVATAR_COLORS.map((color) => (
                 <button
                   key={color}
@@ -175,7 +175,7 @@ export function AvatarPicker({
                   disabled={isBusy}
                   aria-label={labels.presets}
                   onClick={() => void fromPreset(color, close)}
-                  class="sytue-focus-ring h-7 w-7 rounded-full ring-1 ring-[var(--sytue-border)] ring-inset disabled:opacity-50"
+                  class="sytue-focus-ring h-7 w-7 rounded-full ring-1 ring-[var(--sytue-border)] ring-inset disabled:opacity-50 max-md:h-11 max-md:w-11"
                   style={{ backgroundColor: color }}
                 />
               ))}
@@ -185,7 +185,7 @@ export function AvatarPicker({
               type="button"
               disabled={isBusy}
               onClick={() => fileRef.current?.click()}
-              class="hover:bg-bg-subtle sytue-focus-ring rounded-control px-2 py-1.5 text-left text-sm disabled:opacity-50"
+              class="hover:bg-bg-subtle sytue-focus-ring rounded-control px-2 py-1.5 text-left text-sm disabled:opacity-50 pointer-coarse:min-h-[max(44px,2.75rem)]"
             >
               {labels.upload}
             </button>
@@ -197,7 +197,7 @@ export function AvatarPicker({
                   close();
                   void onRemove();
                 }}
-                class="hover:bg-danger-bg sytue-focus-ring text-danger-text rounded-control px-2 py-1.5 text-left text-sm disabled:opacity-50"
+                class="hover:bg-danger-bg sytue-focus-ring text-danger-text rounded-control px-2 py-1.5 text-left text-sm disabled:opacity-50 pointer-coarse:min-h-[max(44px,2.75rem)]"
               >
                 {labels.remove}
               </button>

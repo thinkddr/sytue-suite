@@ -25,13 +25,13 @@
  * veces.
  */
 import type { JSX } from 'preact';
-import { useContext, useState } from 'preact/hooks';
+import { useContext, useEffect, useState } from 'preact/hooks';
 import { appUrl, driveFolderUrl } from '@sytue/config';
 import { abrirPaleta } from '@sytue/shell';
 import { Glifo, Icon, Spinner, Toolbar, cx, useAtajo, useTablist, type IconName } from '@sytue/ui';
 import { EditorIcon } from '../editor/icons';
 import { RibbonGroup } from '../editor/ribbon/primitives';
-import { FlechasTira, mascaraScrollX, useScrollRestante } from '@sytue/ui';
+import { FlechasTira, mascaraScrollX, revelarEnTira, useScrollRestante } from '@sytue/ui';
 import type { DocsKey, DocsT, docsT } from '../i18n';
 import { puedeAnotar, puedeCopiar, puedeImprimir, type Permisos } from './api';
 import { COLORES } from './comentarios';
@@ -329,6 +329,15 @@ export function BarraHerramientas(p: PropsDeCinta) {
   // Y la fila de pestañas, que no lo llevaba: en el teléfono acababa en «Organizar»,
   // justo en el hueco antes de «Firmar», y nada decía que seguían dos más.
   const tira = useScrollRestante<HTMLDivElement>();
+  const refPestanas = tira.ref;
+  // La pestaña que se abre se ve entera y su banda empieza por el principio: en el teléfono,
+  // pulsar la mitad que asomaba de «Vista» la dejaba cortada, con los botones de la anterior
+  // corridos. En Fyne, `Barra.trasComponer`.
+  useEffect(() => {
+    const suya = refPestanas.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (refPestanas.current && suya) revelarEnTira(refPestanas.current, suya);
+    if (ref.current) ref.current.scrollLeft = 0;
+  }, [pestana, ref, refPestanas]);
   const atajoFunciones = useAtajo('Ctrl K');
   const anotable = puedeAnotar(p.permisos);
   const sinDialogo = (d: Dialogo) => p.noDisponible?.dialogos.includes(d) ?? false;

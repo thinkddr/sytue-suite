@@ -45,9 +45,14 @@ func (p *Pantalla) campoNota(c api.Contact, v tema.Variante) fyne.CanvasObject {
 	return ui.EnColumna(tema.Espacio(2), hijos...)
 }
 
+// escribiendoNota dice si el cuadro de la nota rápida de esa ficha está abierto.
+func (p *Pantalla) escribiendoNota(c api.Contact) bool {
+	return p.notaRapida != nil && p.notaRapida.id == c.ID
+}
+
 func (p *Pantalla) anadirNota(c api.Contact) fyne.CanvasObject {
 	n := p.notaRapida
-	if n == nil || n.id != c.ID {
+	if !p.escribiendoNota(c) {
 		p.notaRapida = nil
 		abrir := ui.NuevoBoton(p.t("detail.addNote", nil), func() {
 			p.notaRapida = p.nuevaNotaRapida(c.ID)
@@ -56,8 +61,8 @@ func (p *Pantalla) anadirNota(c api.Contact) fyne.CanvasObject {
 				l.Focus(p.notaRapida.area)
 			}
 		}).Con(ui.Fantasma, ui.TallaSM)
-		// `-ml-2`: el botón fantasma arrima su texto a la columna.
-		return conRelleno(ui.Margen{Izq: -tema.Espacio(2)}, container.New(ui.Fila{}, abrir))
+		// `-ml-3`: el relleno del botón fantasma, para que su texto caiga en la columna.
+		return conRelleno(ui.Margen{Izq: -tema.Espacio(3)}, container.New(ui.Fila{}, abrir))
 	}
 	anadir := ui.NuevoBoton(p.t("common.add", nil), nil).Con(ui.Primario, ui.TallaSM)
 	cancelar := ui.NuevoBoton(p.t("common.cancel", nil), func() {

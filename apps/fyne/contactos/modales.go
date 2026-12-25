@@ -75,10 +75,10 @@ func (p *Pantalla) cuando(dias int) string {
 func (p *Pantalla) dialogoCumples(lienzo fyne.Canvas, cs []Cumpleanos, abrir func(api.Contact), exportar func()) *ui.Dialogo {
 	var d *ui.Dialogo
 	var cuerpo fyne.CanvasObject
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if len(cs) == 0 {
-		cuerpo = ui.NuevoRotulo(p.t("birthdays.empty", nil), tema.TextoSM, ui.Normal, "text-muted")
+		cuerpo = ui.NuevoParrafo(p.t("birthdays.empty", nil), tema.TextoSM, ui.Normal, "text-muted", v)
 	} else {
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 		filas := make([]fyne.CanvasObject, 0, 2*len(cs))
 		for i, c := range cs {
 			if i > 0 {
@@ -346,10 +346,12 @@ func (x *papelera) quitar(id string) {
 	}
 }
 
-// avisoCentrado es el `<p class="py-6 text-center text-sm text-muted">`.
-func avisoCentrado(texto string) fyne.CanvasObject {
-	return container.New(ui.Margen{Arr: RellenoAvisoDialogo, Abj: RellenoAvisoDialogo},
-		container.NewCenter(ui.NuevoRotulo(texto, tema.TextoSM, ui.Normal, "text-muted")))
+// avisoCentrado es el `<p class="py-6 text-center text-sm text-muted">`, que parte de
+// línea: en la hoja del teléfono casi ninguna de estas frases cabe en una.
+func avisoCentrado(texto string, v tema.Variante) fyne.CanvasObject {
+	p := ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text-muted", v)
+	p.Alineacion = fyne.TextAlignCenter
+	return container.New(ui.Margen{Arr: RellenoAvisoDialogo, Abj: RellenoAvisoDialogo}, p)
 }
 
 func (x *papelera) pintar() {
@@ -365,9 +367,9 @@ func (x *papelera) pintar() {
 		hijos = []fyne.CanvasObject{container.New(ui.Margen{Arr: RellenoRuedaDialogo, Abj: RellenoRuedaDialogo},
 			container.NewCenter(rueda))}
 	case x.fallo:
-		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.loadFailed", nil))}
+		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.loadFailed", nil), v)}
 	case len(x.elementos) == 0:
-		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.empty", nil))}
+		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.empty", nil), v)}
 	default:
 		visibles := x.visibles()
 		filas := make([]fyne.CanvasObject, 0, len(visibles))
@@ -375,7 +377,7 @@ func (x *papelera) pintar() {
 			filas = append(filas, x.fila(it, v))
 		}
 		if len(filas) == 0 {
-			filas = []fyne.CanvasObject{avisoCentrado(p.t("merge.noMatches", nil))}
+			filas = []fyne.CanvasObject{avisoCentrado(p.t("merge.noMatches", nil), v)}
 		}
 		hijos = []fyne.CanvasObject{
 			// Parte de línea como el `<p>` de la web: en la hoja de 390 se salía del panel.
@@ -430,10 +432,13 @@ func (x *papelera) fila(it api.TrashItem, v tema.Variante) fyne.CanvasObject {
 		// `max-md:flex-wrap`: la persona entera arriba y las acciones debajo, a la
 		// derecha (la pregunta, a la izquierda). En una fila, «Restaurar» y «Eliminar»
 		// dejaban el nombre en 102 y la confirmación lo hacía desaparecer.
-		if rotulo == nil {
-			rotulo = layout.NewSpacer()
+		// La pregunta parte de línea antes que quedar debajo de sus botones.
+		var pregunta fyne.CanvasObject = layout.NewSpacer()
+		if rotulo != nil {
+			pregunta = ui.NuevoParrafo(p.t("trash.confirmPurge", nil), tema.TextoXS, ui.Normal, "text-muted", v)
 		}
-		abajo := container.New(filaEntre{}, rotulo, container.New(filaCentradaHueco{Hueco: hueco}, acciones...))
+		abajo := container.New(ui.FilaAuto{Hueco: hueco, Partir: true, Elastico: 1}, pregunta,
+			container.New(filaCentradaHueco{Hueco: hueco}, acciones...))
 		return enCajaConBorde(container.New(ui.Columna{Hueco: tema.Espacio(2)}, persona, abajo), RellenoCajaPapelera, v)
 	}
 	if rotulo != nil {

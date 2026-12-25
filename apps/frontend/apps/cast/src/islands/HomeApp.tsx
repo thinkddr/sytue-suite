@@ -323,7 +323,7 @@ function HomeAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
                     onChange={(e) =>
                       setFiltro({ ...filtro, orden: e.currentTarget.value as Filtro['orden'] })
                     }
-                    class="min-w-0 max-sm:flex-1"
+                    class="min-w-0 max-sm:flex-[1_1_9rem]"
                   >
                     {ORDENES.map((o) => (
                       <option key={o} value={o}>
@@ -337,7 +337,7 @@ function HomeAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
                     onChange={(e) =>
                       setFiltro({ ...filtro, estado: e.currentTarget.value as Filtro['estado'] })
                     }
-                    class="min-w-0 max-sm:flex-1"
+                    class="min-w-0 max-sm:flex-[1_1_9rem]"
                   >
                     <option value="">{t('filter.anyStatus')}</option>
                     {/* Solo los que hay: ofrecer «Con error» sin ninguno es un callejón. */}
@@ -361,7 +361,7 @@ function HomeAppBody({ locale, user, hubBaseUrl }: Props): JSX.Element {
                         visibilidad: e.currentTarget.value as Filtro['visibilidad'],
                       })
                     }
-                    class="min-w-0 max-sm:flex-1"
+                    class="min-w-0 max-sm:flex-[1_1_9rem]"
                   >
                     <option value="">{t('filter.anyVisibility')}</option>
                     {VISIBILIDADES.map((v) => (

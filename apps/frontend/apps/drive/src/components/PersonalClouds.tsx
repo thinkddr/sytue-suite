@@ -268,11 +268,11 @@ export function CloudView({ cloud, onDisconnected }: { cloud: Cloud; onDisconnec
 
   return (
     <div class="flex h-full flex-col">
-      <header class="flex flex-wrap items-center gap-2 px-6 pt-5 pb-3">
+      <header class="flex flex-wrap items-center gap-2 px-4 pt-5 pb-3 sm:px-6">
         <nav class="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm" aria-label={name}>
           <button
             type="button"
-            class="text-text sytue-focus-ring rounded font-semibold hover:underline"
+            class="text-text sytue-focus-ring rounded font-semibold hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
             onClick={() => setPath([])}
           >
             {name}
@@ -282,7 +282,7 @@ export function CloudView({ cloud, onDisconnected }: { cloud: Cloud; onDisconnec
               <span class="text-text-muted">/</span>
               <button
                 type="button"
-                class="text-text sytue-focus-ring max-w-48 truncate rounded hover:underline"
+                class="text-text sytue-focus-ring max-w-48 truncate rounded hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
                 onClick={() => setPath(path.slice(0, i + 1))}
               >
                 {p.name}
@@ -305,7 +305,7 @@ export function CloudView({ cloud, onDisconnected }: { cloud: Cloud; onDisconnec
         </Button>
       </header>
       {cloud.provider === 'google-drive' ? (
-        <div class="px-6 pb-2">
+        <div class="px-4 pb-2 sm:px-6">
           <InlineHelp>{t('cloud.googleNote')}</InlineHelp>
         </div>
       ) : null}
@@ -325,11 +325,11 @@ export function CloudView({ cloud, onDisconnected }: { cloud: Cloud; onDisconnec
           <EmptyState title={t('team.folder.emptyTitle')} />
         </div>
       ) : (
-        <ul class="px-3 pb-2">
+        <ul class="px-3 pb-2 max-sm:px-1">
           {(items ?? []).map((it) => (
             <li
               key={it.id}
-              class="border-border/60 hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2"
+              class="border-border/60 hover:bg-bg-subtle relative flex items-center gap-3 border-b px-3 py-2"
             >
               <span class={it.folder ? 'text-primary-text' : 'text-text-muted'}>
                 <Glyph name={it.folder ? 'folder' : 'file'} size={22} />
@@ -338,14 +338,14 @@ export function CloudView({ cloud, onDisconnected }: { cloud: Cloud; onDisconnec
                 {it.folder ? (
                   <button
                     type="button"
-                    class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                    class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                     onClick={() => setPath([...path, it])}
                   >
                     {it.name}
                   </button>
                 ) : (
                   <a
-                    class="text-text sytue-focus-ring block max-w-full truncate rounded font-medium hover:underline"
+                    class="text-text sytue-focus-ring block max-w-full truncate rounded font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                     href={`${base}/content?${new URLSearchParams({ item: it.id })}`}
                     download={it.name}
                   >

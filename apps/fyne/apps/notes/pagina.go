@@ -85,9 +85,11 @@ func segmento(rotulo, cuenta string, elegido bool, v tema.Variante, accion func(
 }
 
 // filaDePagina deja una Opcion como una fila de una página (`.notes-row`): sobre el
-// papel y, al pasar, con el velo de tinta.
+// papel y, al pasar, con el velo de tinta. La fila guarda el NOMBRE del color y lo busca en
+// cada repintado, también al cambiar de Marco a Carril: por eso `FondoHojaEn`.
 func filaDePagina(o *Opcion) *Opcion {
-	o.Superficie, o.VeloEncima = ui.FondoHoja(), true
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	o.Superficie, o.VeloEncima = ui.FondoHojaEn(v), true
 	return o
 }
 
@@ -309,14 +311,9 @@ func anchoApp() float32 {
 // `px-4 sm:px-6`, `pt-8 max-sm:pt-5` y `pb-10`.
 type columnaPagina struct{}
 
-func (columnaPagina) margenX(ancho float32) float32 {
-	if ancho >= ui.CorteSM-tema.AnchoLateral {
-		return tema.Espacio(6)
-	}
-	return tema.Espacio(4)
-}
-
-func (columnaPagina) margenArriba(objs []fyne.CanvasObject) float32 {
+// ancho es el de la ventana: por él van los cortes `sm:` de los dos márgenes, y no por el
+// del panel, con el que un teléfono de 393 se llevaba los 24 del escritorio.
+func (columnaPagina) ancho(objs []fyne.CanvasObject) float32 {
 	ancho := anchoApp()
 	for _, o := range objs {
 		if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
@@ -328,7 +325,18 @@ func (columnaPagina) margenArriba(objs []fyne.CanvasObject) float32 {
 			break
 		}
 	}
-	if ancho < ui.CorteSM {
+	return ancho
+}
+
+func (c columnaPagina) margenX(objs []fyne.CanvasObject) float32 {
+	if c.ancho(objs) >= ui.CorteSM {
+		return tema.Espacio(6)
+	}
+	return tema.Espacio(4)
+}
+
+func (c columnaPagina) margenArriba(objs []fyne.CanvasObject) float32 {
+	if c.ancho(objs) < ui.CorteSM {
 		return tema.Espacio(5) // `max-sm:pt-5` (20px)
 	}
 	return tema.Espacio(8) // `pt-8` (32px)
@@ -341,7 +349,7 @@ func (c columnaPagina) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (c columnaPagina) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	ancho := min(t.Width, AnchoLectura+2*tema.Espacio(6))
-	mx, arr := c.margenX(t.Width), c.margenArriba(objs)
+	mx, arr := c.margenX(objs), c.margenArriba(objs)
 	objs[0].Move(fyne.NewPos((t.Width-ancho)/2+mx, arr))
 	objs[0].Resize(fyne.NewSize(max(ancho-2*mx, 1), max(t.Height-arr, 0)))
 }

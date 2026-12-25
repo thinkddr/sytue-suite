@@ -312,13 +312,20 @@ func filaOColumna(fila bool) fn {
 		if ini == fin {
 			return float64(ini + 1)
 		}
-		out := make(Matrix, 0, fin-ini+1)
-		vector := make([]Value, 0, fin-ini+1)
-		for i := ini; i <= fin; i++ {
-			out, vector = append(out, []Value{float64(i + 1)}), append(vector, float64(i+1))
+		n, ok := dimensionRango(ini, fin, maxCeldasRango)
+		if !ok {
+			return ErrRef
 		}
 		if fila {
+			out := make(Matrix, 0, n)
+			for i := range n {
+				out = append(out, []Value{float64(ini + i + 1)})
+			}
 			return out
+		}
+		vector := make([]Value, 0, n)
+		for i := range n {
+			vector = append(vector, float64(ini+i+1))
 		}
 		return Matrix{vector}
 	}

@@ -48,7 +48,7 @@ func (b *Libro) ObjetoResultados(v tema.Variante) fyne.CanvasObject {
 	p.add(cab, alto, 0)
 	poner(avisoEn(b.tr.T("results.notice", nil), ui.AyudaInfo, ancho), TituloLibroMB)
 	switch {
-	case b.pendiente(p, b.Resultados == nil || b.Situacion == nil, v):
+	case b.pendiente(p, b.Resultados == nil || b.Situacion == nil, ancho, v):
 	case !b.HayCuentas:
 		o, alto := vacioLibro(b.tr, b.claveVacio(), v)
 		p.add(o, alto, TituloLibroMB)

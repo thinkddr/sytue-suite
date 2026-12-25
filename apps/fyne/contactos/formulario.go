@@ -739,7 +739,7 @@ func (f *formulario) listaValores(leyenda string, lista *[]*filaValor, principal
 			piezas = append(piezas, radio)
 		}
 		piezas = append(piezas, botonQuitar(f.p.t(r.quitar, vars), func() { f.quitarFila(lista, indice, principal) }))
-		hijos = append(hijos, container.New(&filaFlexible{Hueco: HuecoFieldset, Crece: 1, Base: BaseValor}, piezas...))
+		hijos = append(hijos, container.New(&filaFlexible{Hueco: HuecoFieldset, Crece: 1, Base: BaseValor, lienzo: f.lienzo}, piezas...))
 	}
 	if err != "" {
 		hijos = append(hijos, ui.LineaError(err))
@@ -1008,16 +1008,55 @@ var HuecoEntre = tema.Espacio(3)
 
 // filaFlexible es `flex flex-wrap items-center gap-*` con UN hijo que crece (`grow
 // basis-*`): los hijos se reparten en líneas sin pasarse del ancho —el de crecer cuenta
-// con su base— y el que crece se lleva lo que sobre en la suya. En el móvil (un diálogo
-// de 332) el aspa de un correo baja a la línea de abajo, como en la web.
+// con su base— y el que crece se lleva lo que sobre en la suya.
+//
+// Con el lienzo por debajo de `sm:` va apilada: el que crece, debajo y a todo el ancho
+// (`max-sm:order-last max-sm:basis-full`), y el último, el aspa, a la derecha de la
+// primera línea (`max-sm:ml-auto`). En la hoja del teléfono no cabían los tres y el aspa
+// caía sola a otra línea.
 //
 // Mide su alto CON el ancho que le dieron en el último reparto: como el párrafo, una
 // fila que envuelve no sabe lo que mide hasta que sabe lo que tiene.
 type filaFlexible struct {
-	Hueco float32
-	Crece int
-	Base  float32
-	ancho float32
+	Hueco  float32
+	Crece  int
+	Base   float32
+	ancho  float32
+	lienzo fyne.Canvas
+}
+
+func (f *filaFlexible) apilada() bool {
+	return f.lienzo != nil && !(&parResponsive{lienzo: f.lienzo}).enDos()
+}
+
+// altoControles es el de la primera línea apilada: todo menos el que crece.
+func (f *filaFlexible) altoControles(objs []fyne.CanvasObject) float32 {
+	var alto float32
+	for i, o := range objs {
+		if i != f.Crece {
+			alto = max(alto, o.MinSize().Height)
+		}
+	}
+	return alto
+}
+
+func (f *filaFlexible) colocarApilada(objs []fyne.CanvasObject, t fyne.Size) {
+	alto := f.altoControles(objs)
+	var x float32
+	for i, o := range objs {
+		m := o.MinSize()
+		if i == f.Crece {
+			o.Move(fyne.NewPos(0, alto+f.Hueco))
+			o.Resize(fyne.NewSize(t.Width, m.Height))
+			continue
+		}
+		if i == len(objs)-1 {
+			x = max(t.Width-m.Width, x)
+		}
+		o.Move(fyne.NewPos(x, (alto-m.Height)/2))
+		o.Resize(m)
+		x += m.Width + f.Hueco
+	}
 }
 
 func (f *filaFlexible) base(i int, o fyne.CanvasObject) float32 {
@@ -1058,6 +1097,9 @@ func (f *filaFlexible) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	for i, o := range objs {
 		ancho = max(ancho, f.base(i, o))
 	}
+	if f.apilada() {
+		return fyne.NewSize(ancho, f.altoControles(objs)+f.Hueco+objs[f.Crece].MinSize().Height)
+	}
 	for n, l := range f.lineas(objs, f.ancho) {
 		if n > 0 {
 			alto += f.Hueco
@@ -1069,6 +1111,10 @@ func (f *filaFlexible) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (f *filaFlexible) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	f.ancho = t.Width
+	if f.apilada() {
+		f.colocarApilada(objs, t)
+		return
+	}
 	var y float32
 	for _, l := range f.lineas(objs, t.Width) {
 		alto := f.altoLinea(objs, l)

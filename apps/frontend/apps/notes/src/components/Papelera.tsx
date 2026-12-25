@@ -168,7 +168,9 @@ export function PanelPapelera({
       ) : null}
       <ul class="notes-rows" ref={lista}>
         {visibles.map((n, i) => (
-          <li key={n.id} class="notes-row items-center">
+          // En el teléfono los dos botones van debajo, con su rótulo donde empieza el texto:
+          // al lado dejaban al nombre de la nota 120 px en español y 45 en alemán.
+          <li key={n.id} class="notes-row items-center max-sm:flex-wrap max-sm:gap-y-0">
             <span class="notes-stream-glyph mt-0!">
               {n.kind === 'todo' ? (
                 <Glyph name="todo" size={18} />
@@ -186,7 +188,9 @@ export function PanelPapelera({
               <span class="text-text block truncate text-base">{rotulo(t, n)}</span>
               <span class="sytue-meta block truncate">{metaPapelera(t, n, ahora)}</span>
             </button>
-            <span class="notes-row-actions">{acciones(n, i, 'xs')}</span>
+            <span class="notes-row-actions max-sm:w-full max-sm:pl-[1.625rem]">
+              {acciones(n, i, 'xs')}
+            </span>
           </li>
         ))}
       </ul>

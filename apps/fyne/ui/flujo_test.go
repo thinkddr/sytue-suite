@@ -50,6 +50,34 @@ func TestFlujoConAnchoDeclaraElAltoPartido(t *testing.T) {
 	}
 }
 
+// TestAltoASabeElAltoDeUnFlujoYDeUnaRejillaPorPuntero: una pila le pregunta a lo que
+// lleva dentro cuánto mide a su ancho. El flujo y `&Rejilla{}` contestaban con el mínimo
+// —una línea, una columna—, y lo que iba detrás se montaba encima o quedaba lejos.
+//
+// EN ROJO, deducido leyendo y sin ejecutar: sin `Flujo.AltoCon` da 20 y no 44, y sin el
+// caso del puntero la rejilla da lo que mide a una columna.
+func TestAltoASabeElAltoDeUnFlujoYDeUnaRejillaPorPuntero(t *testing.T) {
+	f := container.New(Flujo{Hueco: 4}, bloque(40, 20), bloque(40, 20), bloque(40, 20))
+	if h := AltoA(f, 90); h != 44 {
+		t.Errorf("a 90 el flujo mide %v y son dos líneas con su hueco, 44", h)
+	}
+	if h := AltoA(f, 0); h != 20 {
+		t.Errorf("sin ancho el flujo mide %v y es el de una línea, 20", h)
+	}
+	if h := AltoA(PilaBloques(Bloque{Obj: f, Margen: 8}), 90); h != 52 {
+		t.Errorf("la pila mide %v y son las dos líneas más su margen, 52", h)
+	}
+	l := Rejilla{Min: 40, Hueco: 4}
+	hijos := []fyne.CanvasObject{bloque(40, 20), bloque(40, 20), bloque(40, 20), bloque(40, 20)}
+	valor, puntero := AltoA(container.New(l, hijos...), 90), AltoA(container.New(&l, hijos...), 90)
+	if valor != puntero {
+		t.Errorf("la rejilla por puntero mide %v y por valor %v: es el mismo layout", puntero, valor)
+	}
+	if una := l.MinSize(hijos).Height; puntero >= una {
+		t.Fatalf("a 90 la rejilla mide %v y a una columna %v: la prueba no mira nada", puntero, una)
+	}
+}
+
 // TestFlujoIgnoraLosOcultosYCentraCadaLinea: un hijo oculto no ocupa sitio ni hueco, y
 // en cada línea los bajos se centran sobre el más alto (`items-center`).
 func TestFlujoIgnoraLosOcultosYCentraCadaLinea(t *testing.T) {

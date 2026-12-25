@@ -214,7 +214,7 @@ func TestPerderElRolCierraLaTerminal(t *testing.T) {
 			t.Fatal("se cierra a quien sí puede")
 		}
 		synctest.Wait()
-		f.effRole = domain.RoleMember
+		f.setEffRole(domain.RoleMember)
 		time.Sleep(61 * time.Second)
 		if ctx.Err() == nil {
 			t.Error("sigue abierta")

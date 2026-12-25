@@ -118,10 +118,16 @@ func (s *SelectorAvatar) Tapped(e *fyne.PointEvent) {
 func (s *SelectorAvatar) abrir() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	var m *Menu
+	// En el teléfono el menú es una hoja: a todo su ancho y con las muestras de 44
+	// (`max-md:w-full`, `max-md:h-11`).
+	ancho, ladoMuestra := anchoMenuAvatar, LadoBotonCamara
+	if hoja := anchoEnHoja(s); hoja > 0 {
+		ancho, ladoMuestra = hoja, SueloTactilBarra
+	}
 	colores := make([]fyne.CanvasObject, 0, len(ColoresAvatar))
 	for _, token := range ColoresAvatar {
 		tok := token
-		c := &muestraAvatar{Token: tok}
+		c := &muestraAvatar{Token: tok, Lado: ladoMuestra}
 		c.Nombre = s.RotuloColores
 		c.AlPulsar = func() {
 			m.Cerrar()
@@ -147,7 +153,7 @@ func (s *SelectorAvatar) abrir() {
 		hijos = append(hijos, quitar)
 	}
 	dentro := container.New(Margen{Izq: rellenoMenuAvatar, Arr: rellenoMenuAvatar, Der: rellenoMenuAvatar, Abj: rellenoMenuAvatar},
-		container.New(&anchoFijo{Ancho: anchoMenuAvatar - 2*rellenoMenuAvatar}, container.New(Columna{Hueco: huecoMenuAvatar}, hijos...)))
+		container.New(&anchoFijo{Ancho: ancho - 2*rellenoMenuAvatar}, container.New(Columna{Hueco: huecoMenuAvatar}, hijos...)))
 	m = NuevoMenu(dentro)
 	for _, h := range hijos {
 		if e, es := h.(*ElementoMenu); es {
@@ -254,6 +260,7 @@ func (r *selectorAvatarRenderer) Refresh() {
 type muestraAvatar struct {
 	Pulsable
 	Token string
+	Lado  float32
 }
 
 func (m *muestraAvatar) CreateRenderer() fyne.WidgetRenderer {
@@ -262,7 +269,7 @@ func (m *muestraAvatar) CreateRenderer() fyne.WidgetRenderer {
 		m:       m,
 		anillo:  canvas.NewCircle(tema.Color("border", v)),
 		relleno: canvas.NewCircle(tema.Color(m.Token, v)),
-		aro:     NuevoAro(LadoBotonCamara/2, SinHueco, v),
+		aro:     NuevoAro(m.Lado/2, SinHueco, v),
 	}
 	r.Refresh()
 	return r
@@ -274,9 +281,7 @@ type muestraRenderer struct {
 	aro             *Aro
 }
 
-func (r *muestraRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(LadoBotonCamara, LadoBotonCamara)
-}
+func (r *muestraRenderer) MinSize() fyne.Size { return fyne.NewSquareSize(r.m.Lado) }
 
 func (r *muestraRenderer) Objects() []fyne.CanvasObject {
 	return r.aro.Antes(r.relleno, r.anillo)

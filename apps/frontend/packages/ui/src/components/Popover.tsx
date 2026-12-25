@@ -104,8 +104,13 @@ export function Popover({
   // cambia de antepasados en toda su vida— y no leyendo la ref en el render, donde en
   // el primer pase aún está vacía.
   const [dialogo, setDialogo] = useState<HTMLDialogElement | null>(null);
+  // El panel sale del árbol y con ello de la zona `data-suelo-tactil` de su disparador
+  // (styles.css): los controles de un popover de la cinta de un editor volvían a medir 25 px
+  // con el dedo. Se busca a la vez y por lo mismo que el diálogo.
+  const [sueloTactil, setSueloTactil] = useState(false);
   useLayoutEffect(() => {
     setDialogo(triggerRef.current?.closest('dialog') ?? null);
+    setSueloTactil(!!triggerRef.current?.closest('[data-suelo-tactil]'));
   }, []);
 
   useLayoutEffect(() => {
@@ -228,6 +233,7 @@ export function Popover({
       ref={panelRef}
       role="dialog"
       aria-label={label}
+      data-suelo-tactil={sueloTactil ? '' : undefined}
       tabIndex={-1}
       class={cx(
         // Elevación nivel 2 (popover): superficie elevada, hairline 1px, sombra

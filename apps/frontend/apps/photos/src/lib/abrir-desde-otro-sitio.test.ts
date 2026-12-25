@@ -6,10 +6,11 @@
  * enlace. La cookie de sesión es SameSite=Lax y viaja en esa navegación aunque el enlace
  * esté en otra web: desde otro sitio no se hace nada.
  */
-import { afterEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { APIContext } from 'astro';
 
 // `import.meta.env` es `process.env` en bun; Astro pondría el prefijo de la app.
+const baseAntes = process.env['BASE_URL'];
 process.env['BASE_URL'] = '/photos/';
 
 mock.module('./bff.js', () => ({
@@ -25,6 +26,10 @@ const { GET } = await import('../pages/abrir.js');
 const fetchReal = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = fetchReal;
+});
+afterAll(() => {
+  if (baseAntes === undefined) delete process.env['BASE_URL'];
+  else process.env['BASE_URL'] = baseAntes;
 });
 
 async function abrir(sitio: string): Promise<{ status: number; llamadas: number }> {

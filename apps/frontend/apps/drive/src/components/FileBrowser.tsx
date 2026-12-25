@@ -769,7 +769,7 @@ export const MovimientoDrive = createContext<{
   haMovido: () => boolean;
 } | null>(null);
 
-function AsaMoverDrive({ item }: { item: DriveResource }) {
+function AsaMoverDrive({ item, class: cls }: { item: DriveResource; class?: string }) {
   const movimiento = useContext(MovimientoDrive);
   const { t } = useDriveT();
   if (!movimiento) return null;
@@ -783,7 +783,10 @@ function AsaMoverDrive({ item }: { item: DriveResource }) {
       leadingIcon={<Icon name="grip" size={16} />}
       // Con ratón se arrastra la fila entera: el asa es para quien puede tocar la pantalla,
       // como en la app de escritorio.
-      class="shrink-0 cursor-grab touch-none select-none [-webkit-user-select:none] not-any-pointer-coarse:hidden active:cursor-grabbing"
+      class={cx(
+        'shrink-0 cursor-grab touch-none select-none [-webkit-user-select:none] not-any-pointer-coarse:hidden active:cursor-grabbing',
+        cls,
+      )}
       onPointerDown={(e) => movimiento.iniciar(e, item)}
       onPointerMove={movimiento.gesto.onPointerMove}
       onPointerUp={movimiento.gesto.onPointerUp}
@@ -2023,7 +2026,9 @@ export function FileBrowser() {
             ...crumbs.map((c) => ({ clave: c.path, nombre: c.name, onIr: () => goTo(c.path) })),
           ]}
           // En móvil cede la segunda columna al selector «Ordenar» cuando lo hay.
-          class={cx('grow', searchMode && 'min-w-0 max-md:col-span-2')}
+          // El `-ml-2` pone el texto de la primera miga, y no su relleno, en el margen del
+          // buscador de debajo.
+          class={cx('grow max-md:-ml-2', searchMode && 'min-w-0 max-md:col-span-2')}
         />
 
         {/* En móvil no pinta caja (`contents`): sus hijos son celdas de la rejilla de
@@ -2360,7 +2365,7 @@ export function FileBrowser() {
             {partes.carpetas.length > 0 ? (
               // Con muchas carpetas la franja desplaza por dentro: la lista conserva
               // siempre más de la mitad del alto.
-              <div class="max-h-[45%] shrink-0 overflow-y-auto px-6 pt-4 pb-1">
+              <div class="max-h-[45%] shrink-0 overflow-y-auto px-4 pt-4 pb-1 sm:px-6">
                 {rejilla(partes.carpetas, true)}
               </div>
             ) : null}
@@ -2414,7 +2419,7 @@ export function FileBrowser() {
             />
           </>
         ) : (
-          <div class="px-6 py-4">
+          <div class="px-4 py-4 sm:px-6">
             {rejilla(shown!)}
             {/* La rejilla no se virtualiza (columnas fluidas por breakpoint):
                 se pagina con un «Cargar más» explícito. La lista sí virtualiza
@@ -3437,7 +3442,7 @@ export function MoveDialog({
       {/* Breadcrumb del destino: mismo idioma que el explorador, sobre superficie clara. */}
       <nav
         aria-label={t('move.destinationNav')}
-        class="mb-2 flex flex-wrap items-center gap-0.5 text-base"
+        class="mb-2 -ml-2 flex flex-wrap items-center gap-0.5 text-base"
       >
         <button
           type="button"
@@ -5106,8 +5111,10 @@ export function FileList({
       {/* El fondo de la hoja (no bg-surface ni bg-bg): se funde con ella también donde
           la hoja no es el lienzo —el traslúcido con el cromo de color (ADR 0092)—. Los
           rótulos de columna ordenan (botones con aria-sort) salvo en búsqueda; la casilla «seleccionar
-          todo» es un control real (fuera del aria-hidden). */}
-      <div class="sytue-overline text-text-subtle mx-3 flex shrink-0 items-center gap-3 bg-[var(--sytue-sheet-bg)] px-3 py-2.5 font-semibold shadow-[inset_0_-1px_0_var(--sytue-border)]">
+          todo» es un control real (fuera del aria-hidden).
+          En el teléfono, 4 px por fuera y no 12: con los 12 de cada fila, la lista empieza
+          en los 16 del buscador y de los filtros, y no en 24. */}
+      <div class="sytue-overline text-text-subtle mx-3 flex shrink-0 items-center gap-3 bg-[var(--sytue-sheet-bg)] px-3 py-2.5 font-semibold shadow-[inset_0_-1px_0_var(--sytue-border)] max-sm:mx-1 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:py-0">
         {onToggleAll ? (
           <SelectAllCheckbox
             checked={!!allSelected}
@@ -5145,7 +5152,7 @@ export function FileList({
         handleRef={handle}
         aria-label={t('files.list.aria')}
         // El hueco del «+» flotante al final: la última fila se puede bajar por encima.
-        class="sytue-reserva-flotante min-h-0 flex-1 px-3 pb-6 text-base"
+        class="sytue-reserva-flotante min-h-0 flex-1 px-3 pb-6 text-base max-sm:px-1"
         onScroll={(e) => {
           const el = e.currentTarget;
           if (hasMore && el.scrollTop + el.clientHeight >= el.scrollHeight - 600) onLoadMore();
@@ -5249,7 +5256,7 @@ function FileRow({
       }
       onContextMenu={abrirMenuDeFila}
       class={cx(
-        'group border-border/60 hover:bg-bg-subtle focus-within:bg-bg-subtle sytue-focus-ring marco:max-md:border-border-subtle marco:max-md:px-4 marco:max-md:py-3 flex cursor-pointer items-center gap-3 border-b px-3 py-2 transition-colors duration-150',
+        'group border-border/60 hover:bg-bg-subtle focus-within:bg-bg-subtle sytue-focus-ring marco:max-md:border-border-subtle marco:max-md:py-3 flex cursor-pointer items-center gap-3 border-b px-3 py-2 transition-colors duration-150',
         checked && 'bg-selected hover:bg-selected sytue-drive-row-selected',
         encima && 'bg-selected ring-primary ring-2 ring-inset',
         movimiento?.destino === item.path && 'bg-selected ring-primary ring-2 ring-inset',
@@ -5273,7 +5280,9 @@ function FileRow({
         />
       ) : null}
       <FileIcon resource={item} size={36} />
-      {onMove ? <AsaMoverDrive item={item} /> : null}
+      {/* Sin los dos `gap-3`: el asa ya mide 44 con el dedo y su glifo, 16. Con ellos había
+          68 px en blanco entre el icono y el nombre. */}
+      {onMove ? <AsaMoverDrive item={item} class="pointer-coarse:-mx-3" /> : null}
       <span class="min-w-0 flex-1">
         {/* La fila entera es el control «Abrir» (mismo patrón que la rejilla); el nombre solo muestra el tooltip. */}
         <span class="flex min-w-0 items-center gap-1.5">
@@ -5342,7 +5351,7 @@ function FileRow({
 function FileGridSkeleton() {
   const { t } = useDriveT();
   return (
-    <div class="px-6 py-4" aria-busy="true">
+    <div class="px-4 py-4 sm:px-6" aria-busy="true">
       <span class="sr-only" role="status">
         {t('files.loading')}
       </span>
@@ -5368,7 +5377,7 @@ export function FileListSkeleton() {
   const { t } = useDriveT();
   return (
     <SkeletonRows
-      class="px-3"
+      class="px-3 max-sm:px-1"
       rows={9}
       lead="tile"
       label={t('files.loading')}
@@ -5512,9 +5521,10 @@ export function FileGrid({
                 <div
                   class={cx(
                     // En la franja la esquina izquierda es del icono: la casilla va a
-                    // la derecha, junto al menú.
-                    'absolute top-1.5 z-10 transition-opacity duration-150',
-                    franja ? 'right-10' : 'left-1.5',
+                    // la derecha, junto al menú. Con el dedo el menú mide 44: la casilla
+                    // baja a su altura y se aparta, que se metía debajo.
+                    'absolute top-1.5 z-10 transition-opacity duration-150 pointer-coarse:top-4',
+                    franja ? 'right-10 pointer-coarse:right-16' : 'left-1.5 pointer-coarse:left-4',
                     checked || selectionActive
                       ? 'opacity-100'
                       : // pointer-coarse: en el móvil no hay hover, y sin esto la
@@ -5570,26 +5580,31 @@ export function FileGrid({
               ) : (
                 <GridPreview item={item} t={t} />
               )}
-              {/* Pie: nombre + meta (tamaño/fecha). */}
-              <div class={cx('min-w-0 px-3 py-2', !franja && 'border-border border-t')}>
-                <div class="flex min-w-0 items-center gap-2">
-                  <p
-                    class="text-text min-w-0 flex-1 truncate text-base font-medium"
-                    title={item.name}
-                  >
+              {/* Pie: nombre + meta (tamaño/fecha) y, frente a las dos líneas, el asa: en
+                  la misma columna que el menú y sin estirar el pie. */}
+              <div
+                class={cx(
+                  'flex min-w-0 items-center gap-2 px-3 py-2',
+                  !franja && 'border-border border-t',
+                )}
+              >
+                <div class="min-w-0 flex-1">
+                  <p class="text-text truncate text-base font-medium" title={item.name}>
                     {item.name}
                   </p>
-                  {onMove ? <AsaMoverDrive item={item} /> : null}
+                  <p class="sytue-meta mt-0.5 truncate tabular-nums">
+                    {item.isDirectory ? t('files.folder') : formatSize(locale, item.size)}
+                    {!item.isDirectory && item.modifiedAt
+                      ? ` · ${formatDate(locale, item.modifiedAt)}`
+                      : ''}
+                    {/* En búsqueda, la carpeta donde vive: los resultados vienen de
+                        todo el árbol y el nombre solo no basta para reconocerlo. */}
+                    {showLocation ? ` · ${locationOf(t, item.path)}` : ''}
+                  </p>
                 </div>
-                <p class="sytue-meta mt-0.5 truncate tabular-nums">
-                  {item.isDirectory ? t('files.folder') : formatSize(locale, item.size)}
-                  {!item.isDirectory && item.modifiedAt
-                    ? ` · ${formatDate(locale, item.modifiedAt)}`
-                    : ''}
-                  {/* En búsqueda, la carpeta donde vive: los resultados vienen de
-                      todo el árbol y el nombre solo no basta para reconocerlo. */}
-                  {showLocation ? ` · ${locationOf(t, item.path)}` : ''}
-                </p>
+                {onMove ? (
+                  <AsaMoverDrive item={item} class="-my-2 -mr-1.5 pointer-coarse:-ml-2" />
+                ) : null}
               </div>
             </div>
           </li>
@@ -5924,7 +5939,7 @@ export function TrashView() {
             />
           </div>
         ) : (
-          <ul class="px-3 pb-6">
+          <ul class="px-3 pb-6 max-sm:px-1">
             <li class="px-3 pt-2 pb-1">
               <Checkbox
                 label={t('files.selectAll')}
@@ -5961,19 +5976,21 @@ export function TrashView() {
                   key={item.id}
                   class="border-border/60 flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2"
                 >
-                  <Checkbox
-                    aria-label={t('files.select', { name: item.name })}
-                    checked={marcados.has(item.id)}
-                    disabled={busy || offline}
-                    class="border-border-strong accent-primary h-4 w-4 shrink-0 cursor-pointer rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
-                    onChange={() =>
-                      setMarcados((antes) => {
-                        const next = new Set(antes);
-                        if (!next.delete(item.id)) next.add(item.id);
-                        return next;
-                      })
-                    }
-                  />
+                  <label class="grid shrink-0 cursor-pointer place-items-center pointer-coarse:-m-2.5 pointer-coarse:p-2.5">
+                    <Checkbox
+                      aria-label={t('files.select', { name: item.name })}
+                      checked={marcados.has(item.id)}
+                      disabled={busy || offline}
+                      class="border-border-strong accent-primary h-4 w-4 shrink-0 cursor-pointer rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
+                      onChange={() =>
+                        setMarcados((antes) => {
+                          const next = new Set(antes);
+                          if (!next.delete(item.id)) next.add(item.id);
+                          return next;
+                        })
+                      }
+                    />
+                  </label>
                   <FileIcon resource={trashAsResource(item)} size={36} />
                   <span class="min-w-0 flex-1 basis-40">
                     <span class="text-text block truncate font-medium" title={item.name}>
@@ -6267,7 +6284,7 @@ export function ResourceListView({
       <li
         key={`${item.path}·${item.id ?? ''}`}
         onContextMenu={abrirMenuDeFila}
-        class="group border-border/60 hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
+        class="group border-border/60 hover:bg-bg-subtle relative flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
       >
         <FileIcon resource={item} size={36} />
         <span class="min-w-0 flex-1">
@@ -6283,7 +6300,7 @@ export function ResourceListView({
               title={t(item.isDirectory ? 'files.openFolder' : 'files.open', {
                 name: item.name,
               })}
-              class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+              class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
             >
               {item.name}
             </button>
@@ -6303,7 +6320,7 @@ export function ResourceListView({
             name: item.name,
           })}
           title={t(starred ? 'action.removeFavorite' : 'action.addFavorite')}
-          class="hover:bg-bg-subtle sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50"
+          class="hover:bg-bg-subtle sytue-focus-ring rounded-control relative flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
         >
           {/* Favorito = estado seleccionado → latón (el acento de acción
               de la casa), no `warning`: el amarillo semántico significa
@@ -6317,7 +6334,7 @@ export function ResourceListView({
             class={starred ? 'text-primary-text' : 'text-text-subtle'}
           />
         </button>
-        <span class="shrink-0">
+        <span class="relative shrink-0">
           <ActionsMenu
             item={item}
             onDownload={onDownload}
@@ -6371,7 +6388,7 @@ export function ResourceListView({
             />
           </div>
         ) : (
-          <div class="px-3 pb-6">
+          <div class="px-3 pb-6 max-sm:px-1">
             {/* «Recientes» va en tramos («Hoy», «Ayer», «Esta semana», «Antes»), cada
                 uno con su rótulo de nivel 2 bajo la cabecera de la sección; «Favoritos»
                 no tiene orden de fecha que partir y va en una sola lista sin rótulo. */}
@@ -6646,7 +6663,7 @@ export function SharedWithMeView() {
               setSubpath('');
               setFolder(null);
             }}
-            class="text-text-muted hover:bg-bg hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1 px-2 py-1 text-sm font-medium transition-colors duration-150"
+            class="text-text-muted hover:bg-bg hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1 px-2 py-1 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             <Icon name="chevronLeft" size={14} />
             {t('shared.title')}
@@ -6662,7 +6679,7 @@ export function SharedWithMeView() {
               aria-current={subpath === '' ? 'page' : undefined}
               title={current.rootName}
               class={cx(
-                'hover:bg-bg sytue-focus-ring rounded-control max-w-[40vw] truncate px-2 py-1 transition-colors duration-150',
+                'hover:bg-bg sytue-focus-ring rounded-control max-w-[40vw] truncate px-2 py-1 transition-colors duration-150 pointer-coarse:-my-2 pointer-coarse:min-h-[max(44px,2.75rem)]',
                 subpath === ''
                   ? 'text-text font-semibold'
                   : 'text-text-muted hover:text-text font-medium',
@@ -6682,7 +6699,7 @@ export function SharedWithMeView() {
                     aria-current={last ? 'page' : undefined}
                     title={name}
                     class={cx(
-                      'hover:bg-bg sytue-focus-ring rounded-control max-w-[40vw] truncate px-2 py-1 transition-colors duration-150',
+                      'hover:bg-bg sytue-focus-ring rounded-control max-w-[40vw] truncate px-2 py-1 transition-colors duration-150 pointer-coarse:-my-2 pointer-coarse:min-h-[max(44px,2.75rem)]',
                       last
                         ? 'text-text font-semibold'
                         : 'text-text-muted hover:text-text font-medium',
@@ -6694,7 +6711,7 @@ export function SharedWithMeView() {
               );
             })}
           </nav>
-          <div class="ml-auto flex shrink-0 items-center gap-2">
+          <div class="ml-auto flex flex-wrap items-center gap-2">
             <SelectorOrden orden={orden} onOrdenar={ordenarPor} t={t} />
             <PermBadge permission={permission} t={t} />
             {canEdit ? (
@@ -6704,7 +6721,7 @@ export function SharedWithMeView() {
                   onClick={() => fileInput.current?.click()}
                   disabled={uploading}
                   aria-busy={uploading ? 'true' : undefined}
-                  class="border-border text-text hover:bg-bg active:bg-surface-sunken sytue-focus-ring rounded-control inline-flex h-8 items-center gap-2 border px-3 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-60"
+                  class="border-border text-text hover:bg-bg active:bg-surface-sunken sytue-focus-ring rounded-control inline-flex h-8 items-center gap-2 border px-3 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-60 pointer-coarse:min-h-[max(44px,2.75rem)]"
                 >
                   {uploading ? <Spinner size={16} /> : <Glyph name="upload" size={16} />}
                   {t('shared.uploadHere')}
@@ -6778,11 +6795,11 @@ export function SharedWithMeView() {
             />
           </div>
         ) : (
-          <ul class="px-3 pb-6">
+          <ul class="px-3 pb-6 max-sm:px-1">
             {roots!.map((r) => (
               <li
                 key={`${r.id ?? r.path}`}
-                class="group border-border/60 hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
+                class="group border-border/60 hover:bg-bg-subtle relative flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
               >
                 <FileIcon resource={r} size={36} />
                 <span class="min-w-0 flex-1">
@@ -6790,7 +6807,7 @@ export function SharedWithMeView() {
                     type="button"
                     onClick={() => openRoot(r)}
                     title={t(r.isDirectory ? 'files.openFolder' : 'files.open', { name: r.name })}
-                    class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                    class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
                   >
                     {r.name}
                   </button>
@@ -6806,7 +6823,7 @@ export function SharedWithMeView() {
                     onClick={() => downloadShared(r.id!, '', r.name)}
                     aria-label={t('action.downloadName', { name: r.name })}
                     title={t('action.download')}
-                    class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150"
+                    class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control relative flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                   >
                     <Glyph name="download" size={16} />
                   </button>
@@ -6883,11 +6900,11 @@ export function SharedWithMeView() {
       );
     }
     return (
-      <ul class="px-3 pb-6">
+      <ul class="px-3 pb-6 max-sm:px-1">
         {visibles.map((item) => (
           <li
             key={item.path}
-            class="group border-border/60 hover:bg-bg-subtle flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
+            class="group border-border/60 hover:bg-bg-subtle relative flex items-center gap-3 border-b px-3 py-2 transition-colors duration-150"
           >
             <FileIcon resource={item} size={36} />
             <span class="min-w-0 flex-1">
@@ -6897,7 +6914,7 @@ export function SharedWithMeView() {
                 title={t(item.isDirectory ? 'files.openFolder' : 'files.open', {
                   name: item.name,
                 })}
-                class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline"
+                class="text-text sytue-focus-ring block max-w-full truncate rounded text-left font-medium hover:underline pointer-coarse:after:absolute pointer-coarse:after:inset-0 pointer-coarse:after:content-['']"
               >
                 {item.name}
               </button>
@@ -6912,7 +6929,7 @@ export function SharedWithMeView() {
                 onClick={() => downloadShared(current.rootId, item.path, item.name)}
                 aria-label={t('action.downloadName', { name: item.name })}
                 title={t('action.download')}
-                class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150"
+                class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control relative flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
               >
                 <Glyph name="download" size={16} />
               </button>
@@ -7008,14 +7025,16 @@ function SelectAllCheckbox({
   t: T;
 }) {
   return (
-    <Checkbox
-      indeterminate={indeterminate && !checked}
-      checked={checked}
-      aria-label={t('files.selectAll')}
-      onClick={onToggle}
-      onChange={() => {}}
-      class="border-border-strong accent-primary h-4 w-4 shrink-0 cursor-pointer rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
-    />
+    <label class="grid shrink-0 cursor-pointer place-items-center pointer-coarse:-m-2.5 pointer-coarse:p-2.5">
+      <Checkbox
+        indeterminate={indeterminate && !checked}
+        checked={checked}
+        aria-label={t('files.selectAll')}
+        onClick={onToggle}
+        onChange={() => {}}
+        class="border-border-strong accent-primary h-4 w-4 shrink-0 cursor-pointer rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
+      />
+    </label>
   );
 }
 
@@ -7122,7 +7141,7 @@ function BatchMoveDialog({
     >
       <nav
         aria-label={t('move.destinationNav')}
-        class="mb-2 flex flex-wrap items-center gap-0.5 text-base"
+        class="mb-2 -ml-2 flex flex-wrap items-center gap-0.5 text-base"
       >
         {/* `crumb` y no `t`: ese nombre es el de la traducción y ensombrecerlo aquí
             dejaría el diálogo sin traducir sin que el compilador dijera nada. */}

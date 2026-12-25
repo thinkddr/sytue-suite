@@ -150,7 +150,7 @@ func panelEmision(v Vista, e Emision) fyne.CanvasObject {
 			if e.AlVisibilidad != nil {
 				e.AlVisibilidad(api.CastVisibilidades[i])
 			}
-		}).Con(ui.CampoSM)
+		}).Con(tallaCampo())
 		sel.Elegida, sel.Rotulo = elegida, v.Traduce("visibility.label")
 		if !quieto {
 			sel.Inerte(true)
@@ -277,9 +277,10 @@ func NuevaPrevia(v Vista) *Previa {
 	p.imagen.FillMode = canvas.ImageFillContain
 	p.imagen.ScaleMode = canvas.ImageScaleSmooth
 	blanco := color.NRGBA{R: 255, G: 255, B: 255, A: 255}
+	sinFuente := ui.NuevoParrafoConTinta(v.Traduce("studio.browser.noSource"), tema.TextoSM, ui.Normal, blanco)
+	sinFuente.Alineacion = fyne.TextAlignCenter // en el teléfono son dos líneas
 	p.vacio = container.New(&vacioPrevia{},
-		iconos.TrazoConTinta(iconos.Camara, 28, blanco).Objeto(),
-		ui.NuevoParrafoConTinta(v.Traduce("studio.browser.noSource"), tema.TextoSM, ui.Normal, blanco))
+		iconos.TrazoConTinta(iconos.Camara, 28, blanco).Objeto(), sinFuente)
 	p.marca = ui.NuevaInsignia(v.Traduce("studio.browser.live"), ui.InsigniaPeligro)
 	p.marca.Hide()
 	p.raiz = container.New(&previaLayout{}, fondo, p.imagen, p.vacio, p.marca)
@@ -438,7 +439,8 @@ func campoCopiable(v Vista, rotulo, valor string, extra *ui.BotonIcono, alCopiar
 	return ui.GrupoCampo(rotulo, false, fila, "", "")
 }
 
-// cajaValor es el `<code>` del valor: `h-8 px-3`, truncado si no cabe.
+// cajaValor es el `<code>` del valor: `h-8 px-3`, truncado si no cabe. Con el dedo, del alto
+// de «Copiar».
 type cajaValor struct {
 	caja     *ui.Caja
 	texto    *canvas.Text
@@ -446,7 +448,7 @@ type cajaValor struct {
 }
 
 func (c *cajaValor) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(6*tema.Rem, tema.Espacio(8))
+	return fyne.NewSize(6*tema.Rem, ui.SueloTactil(tema.Espacio(8)))
 }
 
 func (c *cajaValor) Layout(_ []fyne.CanvasObject, t fyne.Size) {

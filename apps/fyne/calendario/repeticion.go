@@ -150,6 +150,9 @@ func (f *formulario) construirDuraciones() {
 	for _, m := range DuracionesRapidas {
 		b := ui.NuevoBoton(f.p.etiquetaDuracion(m), func() { f.ponerDuracion(m) }).Con(ui.Secundario, ui.TallaXS)
 		b.Rotulo = f.p.t("event.duration", nil) + ": " + b.Texto
+		if w := b.MinSize().Width; ui.EsTactil() && w < ui.SueloTactilBarra {
+			b.Ancho = ui.SueloTactilBarra // «1 h» medía 33 (`pointer-coarse:min-w-…`)
+		}
 		f.duraciones = append(f.duraciones, b)
 	}
 	f.marcarDuracion()
@@ -171,11 +174,13 @@ func (f *formulario) marcarDuracion() {
 func (f *formulario) bloqueDuracion() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	hijos := make([]fyne.CanvasObject, 0, 1+len(f.duraciones))
-	hijos = append(hijos, alto(ui.Texto(f.p.t("event.duration", nil), tema.TextoXS, ui.Normal, tema.Color("text-muted", v)), f.duraciones[0].MinSize().Height))
+	rotulo := alto(ui.Texto(f.p.t("event.duration", nil), tema.TextoXS, ui.Normal, tema.Color("text-muted", v)), f.duraciones[0].MinSize().Height)
+	hijos = append(hijos, container.New(ui.Margen{Der: espacio1}, rotulo)) // `mr-1`
 	for _, b := range f.duraciones {
 		hijos = append(hijos, b)
 	}
-	return container.New(ui.Flujo{Hueco: espacio1p5}, hijos...)
+	// `flex flex-wrap gap-1` de EventModal.tsx.
+	return container.New(ui.Flujo{Hueco: espacio1}, hijos...)
 }
 
 // ponerDuracion deja el fin a `minutos` del inicio.

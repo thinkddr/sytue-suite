@@ -49,7 +49,8 @@ var (
 	CajaIconoFila float32 = 1.5 * tema.Rem
 	// GlifoFila es el `size={16}` del icono dentro de esa caja. MEDIDO.
 	GlifoFila = iconos.TallaSM
-	// AltoIrACanal es el `h-8` del botón de «Ir a un canal…». HOJA.
+	// AltoIrACanal es el `h-8` del botón de «Ir a un canal…». HOJA. Con el dedo,
+	// altoIrACanal.
 	AltoIrACanal = tema.Espacio(8)
 	// MargenIrACanal es su `mx-2.5`, y AireIrACanal su `mb-2`. HOJA.
 	MargenIrACanal = tema.Espacio(2.5)
@@ -251,9 +252,7 @@ func (l *Lateral) Construir() *ui.Lateral {
 // 2026-09-09). En nativo la marca está en el título de la ventana, que es donde el
 // sistema la enseña.
 //
-// El disparador va con el `px-2.5` de su `div` delante: se monta en una fila con un
-// hueco transparente de 8,75, que es lo que cabe en `ui.Lateral.Cabecera` sin tocar
-// la pieza de las seis apps.
+// El disparador va con el `px-2.5` de su `div` delante (sitioEstado).
 func (l *Lateral) cabecera() fyne.CanvasObject {
 	t := l.T
 	p := l.Presencia
@@ -266,15 +265,25 @@ func (l *Lateral) cabecera() fyne.CanvasObject {
 		texto = l.EstadoPersonal
 		nombre = t.T("status.yoursWithCustom", i18n.Vars{"state": estado, "status": l.EstadoPersonal})
 	}
-	hueco := canvas.NewRectangle(color.NRGBA{})
-	hueco.SetMinSize(fyne.NewSize(SangriaEstado, 0))
 	var disparador *EstadoPropio
 	disparador = NuevoEstadoPropio(p, texto, nombre, func() {
 		if l.AlCambiarEstado != nil {
 			l.AlCambiarEstado(disparador)
 		}
 	})
-	return container.New(ui.Fila{}, hueco, disparador)
+	return container.New(sitioEstado{}, disparador)
+}
+
+// sitioEstado pone tu estado tras su `px-2.5`. Con el dedo la diana es de 44 a costa del
+// `py-3` de la cabecera, que sigue en 48: el `pointer-coarse:-my-2.5` de la web.
+type sitioEstado struct{}
+
+func (sitioEstado) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return objs[0].MinSize().AddWidthHeight(SangriaEstado, 0)
+}
+
+func (sitioEstado) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
+	ui.ColocarDiana(objs[0], fyne.NewPos(SangriaEstado, 0), objs[0].MinSize())
 }
 
 // clavePresencia es la etiqueta de tu estado, con las claves de `presence.*`.
@@ -299,7 +308,7 @@ func (l *Lateral) irACanal() fyne.CanvasObject {
 	b := NuevoBotonIrACanal(rotulo, rotulo+" ("+ui.AtajoDelSistema("Ctrl+G")+")", l.AlIrACanal)
 	fila := []fyne.CanvasObject{b}
 	if l.AlSoloSinLeer != nil {
-		b.Cede = AltoIrACanal + HuecoFiltroCarril
+		b.Cede = altoIrACanal() + HuecoFiltroCarril
 		fila = append(fila, l.botonSoloSinLeer())
 	}
 	izq := canvas.NewRectangle(color.NRGBA{})
@@ -317,6 +326,10 @@ const glifoFiltro = `<path d="M4 6h16M7 12h10M10 18h4" />`
 
 // glifoArroba es el de «Menciones» en el carril.
 const glifoArroba = `<path d="M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1" />`
+
+// altoIrACanal es lo que miden de alto «Ir a un canal…» y el filtro de su lado: su `h-8`,
+// y `pointer-coarse:h-11` con el dedo.
+func altoIrACanal() float32 { return ui.SueloTactil(AltoIrACanal) }
 
 // botonSoloSinLeer conmuta «Solo sin leer», con el mismo filete que la caja de al lado.
 func (l *Lateral) botonSoloSinLeer() fyne.CanvasObject {
@@ -566,7 +579,7 @@ func (l *Lateral) seccion(s Seccion, v tema.Variante) (*ui.SeccionLateral, fyne.
 			ui.NuevoRotulo(t.T("sidebar.noChannelsYet", nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted"))
 	case len(s.Canales) == 0 && s.Categoria != nil:
 		sec.Filas = append(sec.Filas,
-			ui.NuevoRotulo(t.T("sidebar.dropHint", nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted"))
+			ui.NuevoParrafo(t.T("sidebar.dropHint", nil), tema.TextoXS, ui.Normal, "sidebar-fg-muted", v).A(ui.AnchoUtilMenu))
 	}
 	switch s.Clave {
 	case ClaveCanales:

@@ -74,7 +74,7 @@ func selectorAparato(v Vista, rotulo string, lista []camara.Dispositivo, elegido
 		} else {
 			al(lista[i-1].ID)
 		}
-	}).Con(ui.CampoSM)
+	}).Con(tallaCampo())
 	sel.Elegida, sel.Rotulo = cual, rotulo
 	if len(lista) == 0 {
 		sel.Inerte(true)

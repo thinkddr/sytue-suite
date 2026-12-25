@@ -13,13 +13,14 @@
  * paginación keyset); si crecieran a miles, portar a <VirtualList> como el feed.
  */
 import type { JSX } from 'preact';
-import { Avatar, Button, Icon, Skeleton, IconButton } from '@sytue/ui';
+import { Avatar, Button, Icon, Skeleton, IconButton, cx } from '@sytue/ui';
 import { useToastConSesion } from '../lib/toastConSesion.js';
 import type { Locale } from '@sytue/i18n';
 import { whenLabel } from '../lib/fechas.js';
 import { messageLink, type ChatMessage } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
 import { copyToClipboard } from '../lib/clipboard.js';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import { MessageBody } from './MessageBody.js';
 import { Attachments } from './Attachments.js';
 import { LinkGlyph } from './glyphs.js';
@@ -115,7 +116,10 @@ export function MessageListPanel({
               {onRetry ? (
                 <button
                   type="button"
-                  class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+                  class={cx(
+                    'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+                    DIANA_DE_ENLACE,
+                  )}
                   onClick={onRetry}
                 >
                   {t('action.retry')}
@@ -198,13 +202,13 @@ export function MessageListPanel({
                 </div>
                 {/* Acciones de la fila, hermanas del botón de salto: copiar el enlace
                     del mensaje y retirarlo de la lista (desfijar / quitar). */}
-                <div class="relative flex shrink-0 items-center gap-1 py-2 pr-2">
+                <div class="relative flex shrink-0 items-center gap-1 py-2 pr-2 pointer-coarse:gap-0 pointer-coarse:py-0">
                   <button
                     type="button"
                     aria-label={t('message.copyLinkLong')}
                     title={t('message.copyLink')}
                     onClick={() => void copyLink(m)}
-                    class="text-text-subtle hover:bg-surface hover:text-text sytue-focus-ring h-7 w-7 shrink-0 rounded opacity-0 transition-colors duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                    class="text-text-subtle hover:bg-surface hover:text-text sytue-focus-ring h-7 w-7 shrink-0 rounded opacity-0 transition-colors duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)] pointer-coarse:opacity-100"
                   >
                     <span class="grid h-full w-full place-items-center">
                       <LinkGlyph size={16} />
@@ -216,7 +220,7 @@ export function MessageListPanel({
                       aria-label={removeLabel}
                       title={removeLabel}
                       onClick={() => onRemove(m)}
-                      class="text-text-subtle hover:bg-surface hover:text-text sytue-focus-ring h-7 w-7 shrink-0 rounded opacity-0 transition-colors duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                      class="text-text-subtle hover:bg-surface hover:text-text sytue-focus-ring h-7 w-7 shrink-0 rounded opacity-0 transition-colors duration-150 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)] pointer-coarse:opacity-100"
                     >
                       <span class="grid h-full w-full place-items-center">
                         <Icon name="close" size={16} />

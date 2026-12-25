@@ -122,7 +122,7 @@ func citarHojas(f string) string {
 			continue
 		}
 		ini, a1 := r.Inicio-1, r.Texto[strings.LastIndexByte(r.Texto, '!'):]
-		f = f[:ini] + "'" + r.Hoja + "'" + a1 + f[r.Fin-1:]
+		f = f[:ini] + "'" + strings.ReplaceAll(r.Hoja, "'", "''") + "'" + a1 + f[r.Fin-1:]
 	}
 	return f
 }

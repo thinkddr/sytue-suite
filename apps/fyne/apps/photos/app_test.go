@@ -355,6 +355,16 @@ func TestLaPapeleraRestauraYVacia(t *testing.T) {
 	}
 }
 
+// botonConfirmar es el último botón del pie de una Confirmacion: el del verbo.
+func botonConfirmar(d *ui.Dialogo) *ui.Boton {
+	pie, ok := d.Pie.(*fyne.Container)
+	if !ok || len(pie.Objects) == 0 {
+		return nil
+	}
+	b, _ := pie.Objects[len(pie.Objects)-1].(*ui.Boton)
+	return b
+}
+
 // pulsarConfirmar pulsa el botón del verbo del diálogo de arriba.
 func pulsarConfirmar(t *testing.T, w fyne.Window) {
 	t.Helper()
@@ -646,7 +656,7 @@ func TestElAsaDeLaFichaSeMueveConLasFlechas(t *testing.T) {
 
 // TestElMesSePegaArribaAlDesplazarse: con el primer mes ya pasado por arriba, su
 // cabecera va pegada en lo alto de la vista (`sticky top-0`); con la selección puesta
-// la barra se pega en 0 y el mes debajo, en `top-[3.25rem]`.
+// la barra se pega en 0 y el mes justo debajo.
 func TestElMesSePegaArribaAlDesplazarse(t *testing.T) {
 	s := &servicioFalso{fotos: fotosDelServicio(40), porPagina: 100}
 	a, w := appDePrueba(t, s)
@@ -681,8 +691,8 @@ func TestElMesSePegaArribaAlDesplazarse(t *testing.T) {
 	if n := len(a.peg.capa.Objects); n != 2 {
 		t.Fatalf("con la selección se pegan %d cosas y tocan la barra y el mes", n)
 	}
-	if mes, barra := a.peg.capa.Objects[0], a.peg.capa.Objects[1]; barra.Position().Y != 0 || mes.Position().Y != TopeBajoBarra {
-		t.Errorf("la barra va en %v (toca 0) y el mes en %v (toca %v)", barra.Position().Y, mes.Position().Y, TopeBajoBarra)
+	if mes, barra := a.peg.capa.Objects[0], a.peg.capa.Objects[1]; barra.Position().Y != 0 || mes.Position().Y != barra.Size().Height {
+		t.Errorf("la barra va en %v (toca 0) y el mes en %v (toca %v)", barra.Position().Y, mes.Position().Y, barra.Size().Height)
 	}
 }
 
@@ -841,7 +851,7 @@ func TestArrastrarEnciendeSueltaParaAnyadir(t *testing.T) {
 			switch x := o.(type) {
 			case *ui.BordeDiscontinuo:
 				borde = true
-			case *ui.Rotulo:
+			case *ui.Parrafo:
 				aviso = aviso || x.Texto == "otro aviso"
 			case *fyne.Container:
 				for _, h := range x.Objects {
@@ -952,6 +962,8 @@ func contieneTextoApp(o fyne.CanvasObject, quiero string) bool {
 	switch x := o.(type) {
 	case *canvas.Text:
 		return x.Text == quiero
+	case *ui.Parrafo:
+		return x.Texto == quiero
 	case *ui.Insignia:
 		return x.Texto == quiero
 	case *ui.Boton:
@@ -1316,14 +1328,14 @@ func TestUnaBusquedaSinAciertosEsUnEstadoVacio(t *testing.T) {
 		t.Fatalf("una búsqueda sin aciertos no dice qué se buscó: %+v", e)
 	}
 	if botonDeLaPantalla(e.Accion, a.v.Traduce("gallery.clearSearch")) == nil ||
-		botonDeLaPantalla(e.Accion, a.v.Traduce("gallery.searchWider")) == nil {
+		botonDeLaPantalla(e.AccionSecundaria, a.v.Traduce("gallery.searchWider")) == nil {
 		t.Error("el vacío de la búsqueda no ofrece «Borrar búsqueda» y ampliar")
 	}
 
 	a.ampliarBusqueda()
 	e = vacioDeLaPantalla(a.pantallaGaleria())
 	if e == nil || e.Descripcion != a.v.Traduce("gallery.noResults.description") ||
-		botonDeLaPantalla(e.Accion, a.v.Traduce("gallery.searchWider")) != nil {
+		e.AccionSecundaria != nil {
 		t.Errorf("ya ampliada, el vacío sigue ofreciendo ampliar o no está: %+v", e)
 	}
 

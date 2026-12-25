@@ -1583,7 +1583,9 @@ function BarraLateral({
         <span aria-hidden="true">{t('palette.placeholder')}</span>
         {/* La tecla es decoración: se lee en el `aria-label` de arriba, donde
             además se nombra sin depender de que se entienda el símbolo. */}
-        <Kbd tone="chrome">{atajoPaleta}</Kbd>
+        <Kbd tone="chrome" class="pointer-coarse:hidden">
+          {atajoPaleta}
+        </Kbd>
       </button>
 
       {/* Sytue AI arriba y en TODAS las pantallas: se entiende sobre lo que haya
@@ -1713,7 +1715,7 @@ function BarraLateral({
           class="group/modulo mb-1"
           open={modulo.modelos.some((m) => m.clave === modeloActivo?.clave)}
         >
-          <summary class="sytue-overline text-sidebar-fg-muted hover:text-sidebar-fg sytue-focus-ring-chrome flex cursor-pointer list-none items-center justify-between rounded-sm px-3 py-1.5 select-none focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+          <summary class="sytue-overline text-sidebar-fg-muted hover:text-sidebar-fg sytue-focus-ring-chrome flex cursor-pointer list-none items-center justify-between rounded-sm px-3 py-1.5 select-none focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)] [&::-webkit-details-marker]:hidden">
             {modulo.etiqueta}
             <span
               aria-hidden="true"
@@ -1753,11 +1755,12 @@ function FiltroEstado({
       onClick={onClick}
       aria-pressed={activo}
       // `min-h-[24px]`: con `py-1` y texto de 10,5 las pastillas medían 21 de alto en
-      // producción (2026-09-21), y van en fila con `gap-1`.
+      // producción (2026-09-21), y van en fila con `gap-1`. En el teléfono siguen a 24 con
+      // el dedo: a 44 no caben todos los estados a la vista.
       class={
         activo
-          ? 'sytue-focus-ring bg-selected text-text rounded-control min-h-[24px] px-3 py-1 text-xs font-semibold'
-          : 'sytue-focus-ring text-text-muted hover:bg-bg-subtle hover:text-text rounded-control min-h-[24px] px-3 py-1 text-xs font-medium transition-colors'
+          ? 'sytue-focus-ring bg-selected text-text rounded-control min-h-[24px] px-3 py-1 text-xs font-semibold pointer-coarse:md:min-h-[max(44px,2.75rem)]'
+          : 'sytue-focus-ring text-text-muted hover:bg-bg-subtle hover:text-text rounded-control min-h-[24px] px-3 py-1 text-xs font-medium transition-colors pointer-coarse:md:min-h-[max(44px,2.75rem)]'
       }
     >
       {children}
@@ -2263,7 +2266,7 @@ export function Lista({
               <div class="flex items-center gap-1">
                 <span class="text-text-subtle text-xs">{t('list.batchState')}:</span>
                 <select
-                  class="sytue-focus-ring border-border bg-surface text-text rounded px-2 py-1 text-xs"
+                  class="sytue-focus-ring border-border bg-surface text-text rounded px-2 py-1 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]"
                   onChange={(e) => {
                     const target = (e.target as HTMLSelectElement).value;
                     if (target) {
@@ -3343,7 +3346,7 @@ export function Ficha({
               negro de la fila. */}
           {registro && modelo.clave === 'factura_venta' ? (
             <a
-              class="sytue-focus-ring text-primary-text hover:bg-selected rounded-control inline-flex items-center px-2 py-1.5"
+              class="sytue-focus-ring text-primary-text hover:bg-selected rounded-control inline-flex items-center justify-center px-2 py-1.5 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
               title={t('form.print')}
               aria-label={t('form.print')}
               href={withBase(baseDeLaApp(), `/api/${modelo.clave}/${registro.id}/imprimir`)}
@@ -3574,7 +3577,7 @@ export function Ficha({
                     disabled={guardando}
                     onClick={() => void cambiarEstadoFicha(st.valor)}
                     class={cx(
-                      'rounded-control cursor-pointer px-2.5 py-1 text-xs font-medium transition-colors',
+                      'rounded-control cursor-pointer px-2.5 py-1 text-xs font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]',
                       // El texto de un relleno `bg-primary` es `--sytue-on-primary`, como en
                       // `Button`: `text-primary-text` es el azul para PAPEL, y sobre la tinta
                       // medía 1,87:1 (2,46 en oscuro). El estado activo no se leía.
@@ -4730,7 +4733,7 @@ export function Bienvenida({
                             type="button"
                             onClick={() => void abrirModeloDeArea(m, encendido, x)}
                             class={cx(
-                              'sytue-focus-ring rounded-control min-h-7 border px-2.5 py-1 text-sm transition-colors',
+                              'sytue-focus-ring rounded-control min-h-7 border px-2.5 py-1 text-sm transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]',
                               encendido
                                 ? 'border-border bg-bg hover:bg-bg-subtle text-text hover:border-border-strong font-medium'
                                 : 'border-border-subtle bg-bg/50 text-text-muted hover:text-text',

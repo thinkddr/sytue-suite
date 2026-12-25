@@ -111,6 +111,7 @@ func (a *Archivo) Objeto(v tema.Variante) fyne.CanvasObject {
 		nombre := NuevaOpcion(c.Titulo, lineaTok(c.Titulo, tema.TextoBase, ui.Normal, "text", v),
 			func() { llamar1(a.AlAbrir, c) })
 		filaDePagina(nombre).Radio = tema.RadioSM
+		nombre.Fila = true // la fila ya mide 44 con el dedo por «Desarchivar»
 		fila := []fyne.CanvasObject{
 			celdaFila(Glifo(CuadernoD, GlifoLista, "text-subtle", v)),
 			nombre,

@@ -298,7 +298,7 @@ func TestCambiarTextosEnlazados(t *testing.T) {
 		pinta2 = "220,650-422 H:sigue en la segunda, que es algo mas\n220,636-412 H:ancha y no la acaba hasta que llega\n220,622-333 H:al final de ella, donde\n"
 		pinta3 = "440,700-580 T:la tercera, la de la derecha, la\n440,684-593 T:mas estrecha de las tres que hay\n440,668-490 T:en la hoja."
 	)
-	d := enlazados(t)
+	base := enlazados(t).buf
 	for _, c := range []struct {
 		nombre string
 		lugar  int
@@ -392,7 +392,7 @@ func TestCambiarTextosEnlazados(t *testing.T) {
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
 			t.Parallel()
-			e := cambiadoEnCadena(t, d, c.lugar, c.cambio)
+			e := cambiadoEnCadena(t, reabrir(t, base), c.lugar, c.cambio)
 			if hay := cadenasDe(t, e); !slices.Equal(hay, c.textos) {
 				t.Errorf("la cadena es %q", hay)
 			}

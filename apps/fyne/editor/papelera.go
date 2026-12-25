@@ -486,8 +486,7 @@ func (m *marcoPapelera) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		cabe = max(ancho-b.Width-tema.Espacio(3), 0)
 	}
 	v := m.volver.MinSize()
-	m.volver.Move(fyne.NewPos(x, y))
-	m.volver.Resize(v)
+	ui.ColocarDiana(m.volver, fyne.NewPos(x, y), v)
 	y += v.Height + BajoVuelta
 	ui.ColocarTexto(m.titulo, ui.EscalonTitulo(2), x, y)
 	y += ui.EscalonTitulo(2).Linea + BajoLema

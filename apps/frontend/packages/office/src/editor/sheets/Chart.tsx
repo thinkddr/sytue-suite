@@ -1250,6 +1250,12 @@ const TENDENCIA_KEY: Record<ChartTrend, DocsKey> = {
 /** Lo que cambia en un gráfico; una clave a `undefined` se quita del modelo. */
 export type ParcheGrafico = { [K in keyof ChartSpec]?: ChartSpec[K] | undefined };
 
+/** La tarjeta vive dentro del lienzo (`data-sin-tactil`), así que sus controles traen aquí su
+ *  suelo táctil. Una casilla suelta mide 16 y la fila lleva dos: con el dedo, cada una tiene
+ *  su caja de 44. */
+const DIANA_DE_MARCA =
+  'grid place-items-center pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)]';
+
 /** Editor del gráfico: datos (tipo, rango, filas/columnas), título y ejes, leyenda,
  *  etiquetas, retícula, apilado y, por serie, color, línea (combinado) y eje 2º.
  *  Ocupa el cuerpo de la tarjeta al pulsar el ajuste. */
@@ -1317,7 +1323,7 @@ function ChartEditor({
     </label>
   );
   const check = (key: DocsKey, value: boolean, set: (v: boolean) => void): JSX.Element => (
-    <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
+    <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]">
       <Checkbox checked={value} onChange={() => set(!value)} />
       {t(key)}
     </label>
@@ -1443,7 +1449,7 @@ function ChartEditor({
               <div key={k} class="text-text flex items-center justify-between gap-2 text-xs">
                 <span class="flex min-w-0 flex-1 items-center gap-1.5">
                   <select
-                    class={`h-5 w-9 shrink-0 rounded-sm border border-[var(--sytue-border)] bg-transparent text-xs ${FOCUS_RING}`}
+                    class={`h-5 w-9 shrink-0 rounded-sm border border-[var(--sytue-border)] bg-transparent text-xs pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:w-11 ${FOCUS_RING}`}
                     style={{ color: seriesColor({ colors }, k) }}
                     aria-label={t('chart.series.color', { name })}
                     value={colors[k] ?? ''}
@@ -1468,20 +1474,24 @@ function ChartEditor({
                 {showAxisSeries && (
                   <span class="flex items-center gap-2">
                     {type === 'combo' && (
-                      <Checkbox
-                        class="accent-primary"
-                        aria-label={t('chart.series.line.label', { name })}
-                        checked={lineSeries.includes(k)}
-                        onChange={() => toggle(lineSeries, setLineSeries, k)}
-                      />
+                      <label class={DIANA_DE_MARCA}>
+                        <Checkbox
+                          class="accent-primary"
+                          aria-label={t('chart.series.line.label', { name })}
+                          checked={lineSeries.includes(k)}
+                          onChange={() => toggle(lineSeries, setLineSeries, k)}
+                        />
+                      </label>
                     )}
                     {!stacked && (
-                      <Checkbox
-                        class="accent-primary"
-                        aria-label={t('chart.series.secondaryAxis.label', { name })}
-                        checked={secondaryAxis.includes(k)}
-                        onChange={() => toggle(secondaryAxis, setSecondaryAxis, k)}
-                      />
+                      <label class={DIANA_DE_MARCA}>
+                        <Checkbox
+                          class="accent-primary"
+                          aria-label={t('chart.series.secondaryAxis.label', { name })}
+                          checked={secondaryAxis.includes(k)}
+                          onChange={() => toggle(secondaryAxis, setSecondaryAxis, k)}
+                        />
+                      </label>
                     )}
                   </span>
                 )}
@@ -1493,7 +1503,7 @@ function ChartEditor({
       <div class="flex gap-1.5">
         <button
           type="button"
-          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs disabled:pointer-events-none disabled:opacity-40 ${FOCUS_RING}`}
+          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs disabled:pointer-events-none disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] ${FOCUS_RING}`}
           disabled={!validRange}
           onClick={apply}
         >
@@ -1501,7 +1511,7 @@ function ChartEditor({
         </button>
         <button
           type="button"
-          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs ${FOCUS_RING}`}
+          class={`border-border bg-surface text-text hover:bg-bg-subtle h-6 flex-1 rounded-sm border px-2 text-xs pointer-coarse:min-h-[max(44px,2.75rem)] ${FOCUS_RING}`}
           onClick={onCancel}
         >
           {t('action.cancel')}

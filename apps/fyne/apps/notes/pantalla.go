@@ -464,13 +464,19 @@ func (p *Pantalla) barraMovil(conPanel, detalle bool) *ui.BarraMovil {
 		p.lienzo.Seleccionada = ""
 		p.Repintar()
 	}
-	// El título va solo en la vista de un cuaderno que no es un día ni una página en lista
-	// (`NotesApp.tsx:2770`): en Buscar, Tareas, Fijadas, Archivo, Papelera o Compartidas no
-	// debe arrastrarse el del cuaderno anterior.
-	if p.vista == VistaCuaderno && p.activo.ID != "" && p.activo.Crudo.DailyDate == "" && !enPagina(p.activo) {
-		b.Titulo = p.activo.Titulo
-	}
+	b.Titulo = p.tituloMovil()
 	return b
+}
+
+// tituloMovil es el que lleva la barra móvil, o "". Va solo en la vista de un cuaderno que
+// no es un día ni una página en lista (`!enDia` de NotesApp.tsx) —mirado como tablero sí:
+// entonces no hay página que lo escriba—: en Buscar, Tareas, Fijadas, Archivo, Papelera o
+// Compartidas no debe arrastrarse el del cuaderno anterior.
+func (p *Pantalla) tituloMovil() string {
+	if p.vista != VistaCuaderno || p.activo.ID == "" || p.activo.Crudo.DailyDate != "" || enPagina(p.activo) && !p.enTablero() {
+		return ""
+	}
+	return p.activo.Titulo
 }
 
 // contenido es el panel principal de la vista activa, con su barra si la lleva.
@@ -789,9 +795,9 @@ func (p *Pantalla) sincronizar() {
 	p.barra.Bloqueado, p.barra.SinRed = p.bloqueado, !p.hayRed()
 	p.barra.Deshacer, p.barra.Rehacer = p.hist.SiguienteDeshacer(), p.hist.SiguienteRehacer()
 	p.barra.Estrecha = p.anchoVentana() < ui.CorteSM
-	// En la web `useBarraUnica()` es falso (`NotesApp.tsx:3556,3764-3771`): la franja del
-	// cuaderno conserva su título y su emoji también por debajo de `ui.Estrecho`.
-	p.barra.RepiteLaBarra = false
+	// Por debajo de `ui.Estrecho` el nombre ya lo dice la barra de la suite (`repiteLaBarra`
+	// de NotesApp.tsx, encendido desde que la cabecera móvil es la limpia).
+	p.barra.RepiteLaBarra = p.anchoVentana() < ui.Estrecho && p.tituloMovil() != ""
 	// «Compartir con personas» del cuaderno: solo su dueño, con red y con directorio.
 	p.barra.AlCompartir = nil
 	if p.Directorio != nil && p.svc != nil && p.hayRed() && p.esMio(p.activo.Crudo.OwnerSub) {

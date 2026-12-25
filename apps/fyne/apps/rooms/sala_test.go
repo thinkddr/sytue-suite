@@ -1968,7 +1968,7 @@ func TestSeguirUnMensaje(t *testing.T) {
 		test.WidgetRenderer(f)
 		return f
 	}
-	if f := fila(); !h.Mensajes[0].Siguiendo || f.altoTira() != AltoEnlaceHilo || f.siguiendo == nil || f.siguiendo.Text != "Siguiendo" {
+	if f := fila(); !h.Mensajes[0].Siguiendo || f.altoTira(600) != AltoEnlaceHilo || f.siguiendo == nil || f.siguiendo.Text != "Siguiendo" {
 		t.Fatalf("un hilo de «Hilos» no sale seguido: %+v", h.Mensajes[0])
 	}
 	elemento := func() *ui.ElementoMenu { return h.Menu(h.Mensajes[0])[2].(*ui.ElementoMenu) }

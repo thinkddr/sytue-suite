@@ -846,7 +846,9 @@ function ValueList({
               ))}
             </Select>
           </div>
-          <div class="min-w-0 grow basis-48">
+          {/* En el teléfono los tres no caben en una línea y el aspa caía sola a otra: el
+              valor va debajo, a todo el ancho, y el aspa a la derecha de su etiqueta. */}
+          <div class="min-w-0 grow basis-48 max-sm:order-last max-sm:basis-full">
             <Input
               id={`${idPrefix}-${i}`}
               type={inputType}
@@ -871,7 +873,7 @@ function ValueList({
             variant="ghost"
             size="sm"
             iconOnly
-            class="shrink-0"
+            class="shrink-0 max-sm:ml-auto"
             aria-label={t(removeLabelKey, { index: i + 1 })}
             leadingIcon={<Icon name="close" size={16} />}
             onClick={() => remove(i)}

@@ -335,7 +335,7 @@ export function BarraDeBloque({
                     aria-label={c ? t(NOMBRE_DE_COLOR[c]) : t('editor.noBackground')}
                     title={c ? t(NOMBRE_DE_COLOR[c]) : t('editor.noBackground')}
                     aria-pressed={fondo === c}
-                    class="sytue-focus-ring hover:bg-bg-subtle aria-pressed:bg-selected grid h-8 w-8 place-items-center rounded-md"
+                    class="sytue-focus-ring hover:bg-bg-subtle aria-pressed:bg-selected grid h-8 w-8 place-items-center rounded-md pointer-coarse:size-11"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       a.fondo(c);

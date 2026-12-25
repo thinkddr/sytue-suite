@@ -254,7 +254,7 @@ func comprobarFilasConUnBoton(t *testing.T, pap *VistaPapelera, ventana float32)
 		b := f.botones[0]
 		alto, debajo := MedidaFilaPapelera(), f.envuelve(o.Size().Width)
 		if debajo {
-			alto += BajoNombrePapelera + b.MinSize().Height
+			alto += altoTextoPapelera - ui.TeselaDrive + BajoNombrePapelera + b.MinSize().Height
 		}
 		if debajo != (ventana < 400) {
 			t.Errorf("a %v el botón de la fila %d baja de renglón=%v", ventana, i, debajo)

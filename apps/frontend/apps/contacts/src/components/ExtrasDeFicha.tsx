@@ -106,7 +106,7 @@ export function NotaRapida({
 
   if (!abierta)
     return (
-      <Button variant="ghost" size="sm" class="-ml-2" onClick={() => setAbierta(true)}>
+      <Button variant="ghost" size="sm" class="-ml-3" onClick={() => setAbierta(true)}>
         {t('detail.addNote')}
       </Button>
     );

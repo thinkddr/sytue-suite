@@ -141,6 +141,32 @@ func TestElMenuApagadoSeComponeSobreSuPanel(t *testing.T) {
 	}
 }
 
+// TestElGlifoPropioDeUnMenuInerteTambienSeApaga: el `disabled:opacity-50` de MenuItem es
+// del ítem entero, también del dibujo que trae quien llama (los del menú de una pestaña de
+// Sheets). Volver a abrir el menú no lo apaga dos veces y dejar de ser inerte lo repone.
+//
+// EN ROJO, deducido leyendo y sin ejecutar: antes el Refresh se saltaba el `Glifo` y la
+// papelera de «Eliminar» seguía a plena tinta con su rótulo al 50 %.
+func TestElGlifoPropioDeUnMenuInerteTambienSeApaga(t *testing.T) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	plena := tema.Color("danger-text", v)
+	e := NuevoElementoMenu("Eliminar", iconos.Ninguno, nil)
+	e.Glifo = iconos.Trazo(iconos.Papelera, 16, "danger-text", v)
+	e.Inerte = true
+	quiero := atenuar(plena, true, tema.Color("menu-surface", v))
+	for vez := range 2 {
+		e.CreateRenderer().Refresh()
+		if got := e.Glifo.Tinta(); got != quiero {
+			t.Errorf("apertura %d: el glifo inerte va en %v y al 50 %% es %v", vez+1, got, quiero)
+		}
+	}
+	e.Inerte = false
+	e.CreateRenderer().Refresh()
+	if got := e.Glifo.Tinta(); got != plena {
+		t.Errorf("el glifo que vuelve a valer va en %v y su tinta es %v", got, plena)
+	}
+}
+
 // TestElPieDelDialogoSeComponeSobreElPanel: el pie de Modal.tsx no lleva fondo, así que
 // sus botones apagados se componen sobre el panel, `panel-surface`. Se pinta un diálogo
 // entero con un secundario y un primario apagados en el pie, y se lee el relleno a 4 px

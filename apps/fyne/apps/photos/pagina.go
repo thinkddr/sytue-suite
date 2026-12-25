@@ -226,7 +226,7 @@ func Nav(v Vista, activa Seccion, alIr func(Seccion)) *fyne.Container {
 	}
 	tira := ui.NuevaTiraDeslizable(ui.SueloTactil(AltoPestanaNav), HuecoNav, hijos...)
 	tira.AnchoPropio = true
-	tira.Difuminar = "bg"
+	tira.Difuminar = ui.FondoHojaEn(v.Variante)
 	for _, o := range hijos {
 		if p, ok := o.(*PestanaNav); ok {
 			p.AlEnfocar = func() { tira.Mostrar(p) }

@@ -144,6 +144,15 @@ func Fila(hijos ...fyne.CanvasObject) *fyne.Container {
 	return container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: len(hijos), Partir: true, SaltoFila: HuecoFila}, hijos...)
 }
 
+// tallaCampo es la talla de los campos de Cast: con el dedo, la `md` de la web, con su
+// letra y su relleno; con el ratón, `sm`.
+func tallaCampo() ui.TallaCampo {
+	if ui.EsTactil() {
+		return ui.CampoMD
+	}
+	return ui.CampoSM
+}
+
 // Recuadro es el `<Card class="flex flex-col gap-3 p-5">` de las islas de Cast, con
 // su `<h2 class="text-base font-semibold">` arriba si lleva título: el contenedor de
 // los formularios y paneles de Subir, Gestionar y Emitir. Las tarjetas con otro

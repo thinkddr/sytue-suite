@@ -404,9 +404,11 @@ func nuevoEnlaceOriginal(texto, pista string, alPulsar func()) *enlaceOriginal {
 	return e
 }
 
-// MedidaEnlaceOriginal es `px-3`, la flecha, el `gap-2` y el rótulo.
+// MedidaEnlaceOriginal es `px-3`, la flecha, el `gap-2` y el rótulo; con el dedo, 44 de
+// alto, como los botones que lleva al lado.
 func MedidaEnlaceOriginal(texto string) fyne.Size {
-	return fyne.NewSize(2*margenXEnlace+tallaFlecha+huecoOriginal+ui.Medir(texto, tema.TextoSM, ui.Normal).Width, AltoOriginal)
+	return fyne.NewSize(2*margenXEnlace+tallaFlecha+huecoOriginal+ui.Medir(texto, tema.TextoSM, ui.Normal).Width,
+		ui.SueloTactil(AltoOriginal))
 }
 
 func (e *enlaceOriginal) CreateRenderer() fyne.WidgetRenderer {

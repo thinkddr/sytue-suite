@@ -51,7 +51,7 @@ export function BarraFlotanteMovil({
           <span
             class={cx(
               'inline-flex h-7 min-w-[2.25rem] items-center justify-center rounded-full px-2.5 text-[13px] leading-none font-semibold tabular-nums',
-              unreadActive ? 'bg-on-primary/20 text-on-primary' : 'bg-primary text-on-primary',
+              unreadActive ? 'bg-on-primary text-primary' : 'bg-primary text-on-primary',
             )}
           >
             <span aria-hidden="true">{badge}</span>

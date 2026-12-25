@@ -119,7 +119,7 @@ func (q *VistaNube) cabecera(v tema.Variante) fyne.CanvasObject {
 func (q *VistaNube) cuerpo(v tema.Variante) fyne.CanvasObject {
 	switch q.Fase {
 	case Cargando:
-		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"))))
+		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"), canalonLista(q.Ventana))))
 	case Vacia:
 		x := ui.NuevoVacio(q.t("team.folder.emptyTitle"), "")
 		x.Ilustracion = ilustracion(iconos.VacioDrive, v)
@@ -138,7 +138,7 @@ func (q *VistaNube) cuerpo(v tema.Variante) fyne.CanvasObject {
 	for _, el := range q.Elementos {
 		filas = append(filas, q.fila(el, v))
 	}
-	var contenido fyne.CanvasObject = container.New(&listaEquipo{}, filas...)
+	var contenido fyne.CanvasObject = container.New(&listaEquipo{ventana: q.Ventana}, filas...)
 	if q.Cursor != "" {
 		contenido = container.New(Pila{Elastico: -1}, contenido, pieCargarMas(q.tr, q.CargandoMas, q.AlCargarMas, v))
 	}

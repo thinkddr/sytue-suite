@@ -211,12 +211,15 @@ func (b *Barra) Objeto(v tema.Variante) fyne.CanvasObject {
 	}
 	fondo := canvas.NewRectangle(tema.Color("surface", v))
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v))
-	px := float32(MargenBarraAncha)
+	px, py := float32(MargenBarraAncha), float32(RellenoBarra)
 	if b.Estrecha {
 		px = MargenBarra
 	}
+	if b.RepiteLaBarra {
+		py = tema.Espacio(2) // `max-md:py-2`: sin título, solo quedan las acciones
+	}
 	flex := &barraFlex{
-		entera: entera, px: px, py: RellenoBarra, hueco: HuecoBarra,
+		entera: entera, px: px, py: py, hueco: HuecoBarra,
 		minAlto: AltoBarra, auto: true,
 	}
 	return container.New(flex, append([]fyne.CanvasObject{fondo, filete}, items...)...)

@@ -194,6 +194,7 @@ func NuevoCuerpoIntegraciones(t *i18n.Translator) *CuerpoIntegraciones {
 	c := &CuerpoIntegraciones{T: t, Cargando: true, Tipo: "bot", Dialecto: "sytue", campos: map[string]*ui.Entrada{}}
 	c.ExtendBaseWidget(c)
 	c.pestanas = ui.NuevasPestanas([]string{t.T("integrations.tab.apps", nil), t.T("integrations.tab.developers", nil)}, nil)
+	c.pestanas.Fondo = "surface" // el del diálogo
 	c.pestanas.AlCambiar = func(int) { c.Refresh() }
 	// Un juego de campos para los cuatro tipos, como el formulario único de la web.
 	for _, clave := range []string{"name", "url", "words", "desc"} {

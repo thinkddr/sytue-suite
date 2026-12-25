@@ -191,7 +191,13 @@ func (f *formulario) filaRecurso(id string, porID map[string]api.Resource) fyne.
 	}
 	fila := container.New(filaElastica{Hueco: espacio2, Elastico: 1}, icono, texto, insignia, quitar)
 	caja := ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border", v), tema.RadioMD)
-	return container.New(&conCaja{caja: caja, X: espacio2p5, Y: espacio2}, append(caja.Objetos(), fila)...)
+	py := espacio2
+	if ui.EsTactil() {
+		// El botón mide 44 y entra en el relleno de la fila, que no crece con él
+		// (`pointer-coarse:-my-2 pointer-coarse:-mr-2`).
+		py, fila = 0, container.New(ui.Margen{Der: -espacio2}, fila)
+	}
+	return container.New(&conCaja{caja: caja, X: espacio2p5, Y: py}, append(caja.Objetos(), fila)...)
 }
 
 // construirRecursos arma la sección si la App sabe listar recursos.

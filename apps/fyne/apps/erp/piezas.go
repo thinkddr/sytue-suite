@@ -34,6 +34,9 @@ type Pildora struct {
 	// Ligera es la de los ámbitos de Obligaciones: `px-2.5`, peso normal en reposo y,
 	// al pasar, solo la tinta (`hover:text-text`), sin fondo.
 	Ligera bool
+	// Baja se queda en 24 también con el dedo: los estados de la lista en el teléfono, que
+	// a 44 no caben todos a la vista.
+	Baja bool
 }
 
 var _ fyne.Widget = (*Pildora)(nil)
@@ -66,9 +69,14 @@ func (p *Pildora) px() float32 {
 	return PildoraPX
 }
 
-// MedidaPildora es el rótulo con su `px-3`, por los 21 de alto.
+// MedidaPildora es el rótulo con su `px-3`, por los 24 de alto; con el dedo, 44, salvo
+// si es Baja.
 func MedidaPildora(p *Pildora) fyne.Size {
-	return fyne.NewSize(ui.Medir(p.Rotulo, tema.TextoXS, p.peso()).Width+2*p.px(), AltoPildora)
+	alto := AltoPildora
+	if !p.Baja {
+		alto = ui.SueloTactil(alto)
+	}
+	return fyne.NewSize(ui.Medir(p.Rotulo, tema.TextoXS, p.peso()).Width+2*p.px(), alto)
 }
 
 // CreateRenderer construye fondo y rótulo.
@@ -197,12 +205,7 @@ func medidasDe(ps []pieza) (anchos, altos []float32) {
 // colocarPiezas pone las piezas en (x0, y0) + su posición.
 func colocarPiezas(ps []pieza, pos []fyne.Position, x0, y0 float32) {
 	for i, p := range ps {
-		if t, ok := p.obj.(*canvas.Text); ok && p.texto {
-			ui.ColocarTexto(t, escalonDe(t), x0+pos[i].X, y0+pos[i].Y)
-			continue
-		}
-		p.obj.Resize(fyne.NewSize(p.ancho, p.alto))
-		p.obj.Move(fyne.NewPos(x0+pos[i].X, y0+pos[i].Y))
+		colocarPieza(p, x0+pos[i].X, y0+pos[i].Y)
 	}
 }
 
@@ -220,8 +223,9 @@ func escalonDe(t *canvas.Text) tema.Escalon {
 // del `max-w-5xl` centrado de `main`; la banda de aviso va fuera de él, con su `mx-6
 // mt-4` sobre `main`.
 type pagina struct {
-	banda   fyne.CanvasObject
-	bloques []bloque
+	banda     fyne.CanvasObject
+	altoBanda float32
+	bloques   []bloque
 }
 
 var _ fyne.Layout = (*pagina)(nil)
@@ -235,7 +239,7 @@ func (p *pagina) reparto(ancho float32) (izq, util float32) {
 func (p *pagina) alto() float32 {
 	alto := 2 * MargenLista
 	if p.banda != nil {
-		alto += AvisoMT + AltoBandaAviso
+		alto += AvisoMT + p.altoBanda
 	}
 	for i, b := range p.bloques {
 		alto += b.alto
@@ -257,8 +261,8 @@ func (p *pagina) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	y := float32(0)
 	if p.banda != nil {
 		p.banda.Move(fyne.NewPos(MargenLista, AvisoMT))
-		p.banda.Resize(fyne.NewSize(max(t.Width-2*MargenLista, 0), AltoBandaAviso))
-		y = AvisoMT + AltoBandaAviso
+		p.banda.Resize(fyne.NewSize(max(t.Width-2*MargenLista, 0), p.altoBanda))
+		y = AvisoMT + p.altoBanda
 	}
 	y += MargenLista
 	for i, b := range p.bloques {
@@ -288,6 +292,47 @@ func (b *banda) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	b.caja.Redimensionar(t)
 	ui.Truncar(b.texto, b.completo, tema.TextoSM, ui.Normal, t.Width-2*AvisoPX)
 	ui.ColocarTexto(b.texto, tema.TextoSM, AvisoPX, (t.Height-tema.TextoSM.Linea)/2)
+}
+
+// bandaRoja es la banda y su alto a ese ancho: lo que no cabe en una línea se parte en
+// las que haga falta, como el `<p>` de la web. En el teléfono, un fallo de dos frases se
+// quedaba en «No se ha podido guardar porque…».
+func bandaRoja(v tema.Variante, texto string, ancho float32) (fyne.CanvasObject, float32) {
+	caja := ui.NuevaCaja(tema.Color("danger-bg", v), sinColor, tema.RadioMD)
+	if ui.Medir(texto, tema.TextoSM, ui.Normal).Width <= ancho-2*AvisoPX {
+		b := &banda{
+			caja: caja, texto: ui.Texto(texto, tema.TextoSM, ui.Normal, tema.Color("danger-text", v)), completo: texto,
+		}
+		return container.New(b, append(caja.Objetos(), b.texto)...), AltoBandaAviso
+	}
+	p := ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "danger-text", v)
+	return ui.DentroDeCaja(caja, ui.MargenXY(AvisoPX, AvisoPY), p), ui.AltoParrafo(p, ancho-2*AvisoPX) + 2*AvisoPY
+}
+
+// enTira pone las piezas en UNA fila que se corre de lado, en vez de envolverlas: es el
+// `FILA_UNICA_EN_MOVIL` de la web. Con el dedo cada píldora mide 44, y envueltas se
+// llevaban media pantalla del teléfono. `fondo` es el token de lo que hay detrás.
+func enTira(ps []pieza, fondo string, hueco func(anterior, actual fyne.CanvasObject) float32) *ui.TiraDeslizable {
+	t := ui.NuevaTiraDeslizable(0, 0, objetosDe(ps)...)
+	t.AnchoPropio, t.Difuminar, t.HuecoEntre = true, fondo, hueco
+	return t
+}
+
+// cajaConTira es una barra con caja cuya fila va en una tira: `fondo` coloca la caja, y la
+// tira ocupa lo de dentro del borde, para que el recorte no la muerda.
+type cajaConTira struct {
+	fondo func(fyne.Size)
+	tira  *ui.TiraDeslizable
+}
+
+func (c *cajaConTira) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(0, c.tira.MinSize().Height+2*tema.Borde)
+}
+
+func (c *cajaConTira) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	c.fondo(t)
+	c.tira.Move(fyne.NewPos(tema.Borde, tema.Borde))
+	c.tira.Resize(fyne.NewSize(max(t.Width-2*tema.Borde, 0), max(t.Height-2*tema.Borde, 0)))
 }
 
 // cabeceraLista coloca el título con sus insignias (`izq`) y la barra (`der`): en una
@@ -388,11 +433,34 @@ func (b *barraLote) colocar(ancho float32) {
 	b.alto = b.dyD + b.tamD.Height + 2*LotePY + 2*tema.Borde
 }
 
+// enTira es la barra del teléfono con el dedo: todo en una fila que se corre de lado.
+func (b *barraLote) enTira() (fyne.CanvasObject, float32) {
+	tira := enTira(append(slices.Clone(b.izq), b.der...), "surface-raised", func(_, actual fyne.CanvasObject) float32 {
+		switch actual {
+		case b.der[0].obj:
+			return HuecoCabeceraFila
+		case b.der[min(1, len(b.der)-1)].obj:
+			if b.juntos == 2 {
+				return HuecoLoteJunto
+			}
+		}
+		return HuecoCabecera
+	})
+	tira.Relleno = fyne.NewSize(LotePX, LotePY)
+	l := &cajaConTira{fondo: b.pintarFondo, tira: tira}
+	objs := append([]fyne.CanvasObject{b.sombra.Objeto()}, b.caja.Objetos()...)
+	return container.New(l, append(objs, tira)...), l.MinSize(nil).Height
+}
+
+func (b *barraLote) pintarFondo(t fyne.Size) {
+	b.sombra.Ajustar(fyne.NewPos(0, 0), t, b.v)
+	b.caja.Redimensionar(t)
+}
+
 func (b *barraLote) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, b.alto) }
 
 func (b *barraLote) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	b.sombra.Ajustar(fyne.NewPos(0, 0), t, b.v)
-	b.caja.Redimensionar(t)
+	b.pintarFondo(t)
 	x0, y0 := tema.Borde+LotePX, tema.Borde+LotePY
 	colocarPiezas(b.izq, b.posI, x0, y0+b.dyI)
 	colocarPiezas(b.der, b.posD, x0+b.dxD, y0+b.dyD)
@@ -554,9 +622,21 @@ func (l *lienzo) Layout([]fyne.CanvasObject, fyne.Size) {
 			ui.ColocarTexto(p.texto, escalonDe(p.texto), p.x, p.y)
 			continue
 		}
-		p.o.Resize(fyne.NewSize(p.w, p.h))
-		p.o.Move(fyne.NewPos(p.x, p.y))
+		h := altoDiana(p.o, p.h)
+		p.o.Resize(fyne.NewSize(p.w, h))
+		p.o.Move(fyne.NewPos(p.x, p.y-(h-p.h)/2))
 	}
+}
+
+// altoDiana es el alto de un texto pulsable puesto en un renglón de `alto`: con el dedo
+// crece hasta 44 por arriba y por abajo, con el rótulo centrado, y el renglón no se abre.
+// Lo demás —un botón, un campo— trae ya el suyo.
+func altoDiana(o fyne.CanvasObject, alto float32) float32 {
+	switch o.(type) {
+	case *ui.Enlace, *Pulsador:
+		return ui.SueloTactil(alto)
+	}
+	return alto
 }
 
 // Marca es el triángulo de un `<summary>`.
@@ -709,7 +789,7 @@ func (r *pulsadorRenderer) Layout(t fyne.Size) {
 	x, e := p.PX, p.Escalon
 	alto := t.Height - 2*p.PY
 	if r.marca != nil {
-		r.marca.Colocar(x, p.PY+(e.Linea-e.Tam)/2, e.Tam)
+		r.marca.Colocar(x, p.PY+(alto-e.Tam)/2, e.Tam)
 		x += p.anchoMarca()
 	}
 	if r.texto != nil {

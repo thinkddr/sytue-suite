@@ -273,7 +273,7 @@ func (c *CabeceraArea) AccessibilityLabel() string { return c.Rotulo }
 func MedidaCabeceraArea(c *CabeceraArea) fyne.Size {
 	ancho := ui.MedirVersal(c.Rotulo, tema.TextoXS, ui.SemiNegrita) + 2*EntradaPX +
 		tema.Espacio(2) + LadoGalonArea
-	return fyne.NewSize(ancho, AltoCabeceraArea)
+	return fyne.NewSize(ancho, ui.SueloTactil(AltoCabeceraArea)) // se pulsa: con el dedo, 44
 }
 
 // CreateRenderer construye fondo, versalitas y galón.
@@ -416,12 +416,17 @@ func (m *Menu) Objeto(v tema.Variante) fyne.CanvasObject {
 	// derecha. Dentro del carril el fantasma pinta con sus tokens (`primary-text` y
 	// `selected` reasignados por `bg-sidebar`).
 	cerrar := ui.NuevoBotonIcono(iconos.Cerrar, m.RotuloCerrar, m.AlCerrar)
-	cerrar.Lado, cerrar.TamIcono, cerrar.Radio = AnchoCerrarCajon, 20, tema.Forma("radius-control")
+	ladoCerrar := ui.SueloTactil(AnchoCerrarCajon)
+	cerrar.Lado, cerrar.TamIcono, cerrar.Radio = ladoCerrar, 20, tema.Forma("radius-control")
 	cerrar.Trazo, cerrar.TrazoEncima, cerrar.TokenAro = "sidebar-fg", "sidebar-fg", "sidebar-focus"
 	cerrar.FondoEncima, cerrar.FondoActivo, cerrar.FondoPulsado = "sidebar-active-bg", "sidebar-active-bg", ""
-	l.arriba = append(l.arriba, bloque{container.New(aLaDerecha{AnchoCerrarCajon}, cerrar), AltoMinimoCajon, CerrarCajonMB})
+	l.arriba = append(l.arriba, bloque{container.New(aLaDerecha{ladoCerrar}, cerrar), AltoMinimoCajon, CerrarCajonMB})
 
-	paleta := NuevoBotonPaleta(m.RotuloPaleta, m.AtajoPaleta, m.NombrePaleta, m.AlPaleta)
+	atajo := m.AtajoPaleta
+	if ui.EsTactil() { // sin teclado, «Ctrl K» no dice nada (`pointer-coarse:hidden`)
+		atajo = ""
+	}
+	paleta := NuevoBotonPaleta(m.RotuloPaleta, atajo, m.NombrePaleta, m.AlPaleta)
 	l.arriba = append(l.arriba, bloque{paleta, AltoBotonPaleta, tema.Espacio(4)})
 	ia := NuevoBotonIA(m.RotuloIA, m.AlIA)
 	l.arriba = append(l.arriba, bloque{ia, AltoBotonIA, tema.Espacio(4)})
@@ -451,7 +456,7 @@ func (m *Menu) Objeto(v tema.Variante) fyne.CanvasObject {
 				m.AlPlegar(area.Clave)
 			}
 		})
-		l.arriba = append(l.arriba, bloque{cab, AltoCabeceraArea, 0})
+		l.arriba = append(l.arriba, bloque{cab, MedidaCabeceraArea(cab).Height, 0})
 		if !abierta {
 			// `mb-1` entre áreas cerradas.
 			l.arriba[len(l.arriba)-1].abajo = tema.Espacio(1)

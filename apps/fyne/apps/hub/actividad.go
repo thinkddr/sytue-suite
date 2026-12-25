@@ -511,10 +511,11 @@ const (
 	LadoMarcaPildora float32 = 14
 )
 
-// MedidaPildora es lo que ocupa una píldora con ese rótulo (sin marca).
+// MedidaPildora es lo que ocupa una píldora con ese rótulo (sin marca); con el dedo, 44 de
+// alto.
 func MedidaPildora(rotulo string) fyne.Size {
 	ancho := ui.Medir(rotulo, tema.TextoSM, ui.Medio).Width + 2*MargenPildora + 2*tema.Borde
-	return fyne.NewSize(ancho, 2*AltoPildora+tema.TextoSM.Linea+2*tema.Borde)
+	return fyne.NewSize(ancho, ui.SueloTactil(2*AltoPildora+tema.TextoSM.Linea+2*tema.Borde))
 }
 
 // Pildora es un filtro por producto de la pantalla de actividad.

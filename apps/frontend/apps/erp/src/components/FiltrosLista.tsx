@@ -326,7 +326,7 @@ export function FiltroPuesto({
   return (
     <button
       type="button"
-      class="sytue-focus-ring bg-selected text-text rounded-control inline-flex min-h-[24px] max-w-full items-center gap-1 px-3 py-1 text-xs font-semibold"
+      class="sytue-focus-ring bg-selected text-text rounded-control inline-flex min-h-[24px] max-w-full items-center gap-1 px-3 py-1 text-xs font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]"
       aria-label={t('list.filterRemove', { name: nombre })}
       title={t('list.filterRemove', { name: nombre })}
       onClick={() => onFiltro(SIN_FILTRO)}

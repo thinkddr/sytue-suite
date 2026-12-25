@@ -68,9 +68,35 @@ export function escapeHtml(text: string): string {
 
 /** Texto plano de una celda (para la barra de fórmulas y el formato numérico). */
 export function stripHtml(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, '\n') // un salto dentro de la celda, como en TextoCelda de Go
-    .replace(/<[^>]*>/g, '')
+  let out = '';
+  let i = 0;
+  while (i < html.length) {
+    const ini = html.indexOf('<', i);
+    if (ini === -1) {
+      out += html.slice(i);
+      break;
+    }
+    out += html.slice(i, ini);
+    const fin = html.indexOf('>', ini + 1);
+    if (fin === -1) {
+      out += html.slice(ini);
+      break;
+    }
+    const otro = html.indexOf('<', ini + 1);
+    if (otro !== -1 && otro < fin) {
+      out += html.slice(ini, otro);
+      i = otro;
+      continue;
+    }
+    const tag = html
+      .slice(ini + 1, fin)
+      .trim()
+      .toLowerCase();
+    const sinBarra = tag.endsWith('/') ? tag.slice(0, -1).trimEnd() : tag;
+    if (sinBarra === 'br') out += '\n';
+    i = fin + 1;
+  }
+  return out
     .replace(/&nbsp;/g, ' ')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')

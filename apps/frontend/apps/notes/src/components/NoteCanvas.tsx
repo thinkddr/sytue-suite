@@ -764,7 +764,12 @@ export function NoteCanvas({
     >
       {flotante}
       {Array.from({ length: COLUMNAS }, (_, i) => (
-        <div key={i} data-note-column={i} class="grid min-h-32 content-start gap-2.5">
+        // En el teléfono van una debajo de otra: una vacía reserva solo lo que coge el dedo.
+        <div
+          key={i}
+          data-note-column={i}
+          class="grid min-h-32 content-start gap-2.5 max-md:min-h-11"
+        >
           {notes
             .filter((n) => Math.min(Math.max(n.col, 0), COLUMNAS - 1) === i)
             .map((note) => tarjeta(note))}

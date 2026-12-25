@@ -77,6 +77,8 @@ func AltoA(o fyne.CanvasObject, ancho float32) float32 {
 			return l.AltoCon(x.Objects, ancho)
 		case Rejilla:
 			return l.MinSizeCon(x.Objects, ancho).Height
+		case *Rejilla: // por puntero también vale como layout, y caía en su mínimo: una columna
+			return l.MinSizeCon(x.Objects, ancho).Height
 		}
 	}
 	return o.MinSize().Height

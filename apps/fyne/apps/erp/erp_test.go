@@ -131,7 +131,7 @@ func TestLaListaMideLoDeLaWeb(t *testing.T) {
 		got, quiero float32
 	}{
 		{"la cabecera, que salta de fila", altoCab, cabeceraMedida},
-		{"AltoBuscador", AltoBuscador, buscadorMedido},
+		{"el buscador", CampoBuscadorLista.Alto(), buscadorMedido},
 		{"AnchoBuscador", AnchoBuscador, anchoBuscador},
 		{"AltoPildora", AltoPildora, pildoraMedida},
 		{"AnchoContenidoLista − px-6", AnchoContenidoLista - 2*MargenLista, anchoContenido},
@@ -301,7 +301,7 @@ func TestElPermisoDenegadoNoSeLeeComoVacio(t *testing.T) {
 	if contiene(textos, vacio) {
 		t.Errorf("con un 403 se sigue diciendo «%s»", vacio)
 	}
-	if l.bandaAviso(tema.Claro) != nil {
+	if a, _ := l.bandaAviso(tema.Claro); a != nil {
 		t.Error("con un 403 sigue la banda roja encima del estado vacío")
 	}
 }

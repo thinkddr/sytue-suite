@@ -18,9 +18,12 @@ import { act } from 'preact/test-utils';
 
 // El DOM falso solo mientras corre ESTE fichero (ver miniatura-seleccion.test.tsx): si
 // se queda, las pruebas que corren después sin él (`localStorage`, la URL) fallan.
+const baseAntes = process.env.BASE_URL;
 const registrado = typeof document === 'undefined';
 if (registrado) GlobalRegistrator.register();
 afterAll(async () => {
+  if (baseAntes === undefined) delete process.env.BASE_URL;
+  else process.env.BASE_URL = baseAntes;
   if (registrado) await GlobalRegistrator.unregister();
 });
 process.env.BASE_URL ??= '/photos/';

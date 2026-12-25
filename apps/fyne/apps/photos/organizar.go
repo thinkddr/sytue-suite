@@ -702,6 +702,6 @@ func vistaPreviaOrganizar(v Vista, d *OrganizarIA) []ui.Bloque {
 	crear.Inerte, crear.Cargando = !algo || d.Creando, d.Creando
 	descartar := ui.NuevoBoton(v.Traduce("albums.organize.discard"), d.AlDescartar).Con(ui.Fantasma, ui.TallaSM)
 	descartar.Inerte = d.Creando
-	bloques = append(bloques, ui.Bloque{Obj: container.New(ui.Fila{Hueco: tema.Espacio(2)}, crear, descartar)})
+	bloques = append(bloques, ui.Bloque{Obj: enFlujo(tema.Espacio(2), crear, descartar)})
 	return bloques
 }

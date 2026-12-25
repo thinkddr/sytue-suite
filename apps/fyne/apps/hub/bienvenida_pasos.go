@@ -927,7 +927,7 @@ func (r *bienvenidaRenderer) cuerpoRoles(v tema.Variante) bloque {
 				b.permisos[clave] = !b.permisos[clave]
 				b.mu.Unlock()
 				b.Refresh()
-			})
+			}).ConDiana()
 			ver.Boton = true
 			c.permisos[rol.Key] = ver
 		}

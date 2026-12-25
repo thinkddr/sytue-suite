@@ -94,6 +94,9 @@ var (
 	// la lista.
 	RellenoTarjetaReunion = tema.Espacio(3)
 	HuecoReuniones        = tema.Espacio(2)
+	// HuecoAccionesReunion separa «Copiar enlace», «Compartir»…: el `px-1.5` de los dos
+	// vecinos más el `gap-1`. Con el `gap-1` solo, los rótulos se leían seguidos.
+	HuecoAccionesReunion = 2*tema.Espacio(1.5) + tema.Espacio(1)
 )
 
 // HojaReuniones es el `<aside>` del panel.
@@ -305,7 +308,7 @@ func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 		b.Inerte = p.Buscando || p.Ocupado != "" || len(p.Invitados) >= MaxInvitados
 		nueva = append(nueva, bloqueReunion{o: b, arriba: tema.Espacio(1)})
 		if p.ErrorBuscar != "" {
-			nueva = append(nueva, bloqueReunion{o: ui.NuevoRotulo(p.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text"), arriba: tema.Espacio(1)})
+			nueva = append(nueva, bloqueReunion{o: ui.NuevoParrafo(p.ErrorBuscar, tema.TextoSM, ui.Normal, "danger-text", v), arriba: tema.Espacio(1)})
 		}
 	}
 	if len(p.Invitados) > 0 {
@@ -376,7 +379,7 @@ func (p *HojaReuniones) construirCuerpo(v tema.Variante) fyne.CanvasObject {
 func (p *HojaReuniones) tarjeta(m api.RoomsMeeting, v tema.Variante) fyne.CanvasObject {
 	t := p.T
 	boton := func(s, token string, f func()) fyne.CanvasObject {
-		return ui.NuevoEnlace(s, escalonMeta, ui.Normal, token, f)
+		return ui.NuevoEnlace(s, escalonMeta, ui.Normal, token, f).ConDiana()
 	}
 	copiar := t.T("meetings.copyLink", nil)
 	if p.Copiado == m.ID {
@@ -429,7 +432,7 @@ func (p *HojaReuniones) tarjeta(m api.RoomsMeeting, v tema.Variante) fyne.Canvas
 			ui.NuevoRotulo(m.Titulo(), tema.TextoSM, ui.Medio, "text"),
 			ui.NuevoRotulo(cuando, escalonMeta, ui.Normal, "text-muted")),
 		unirse)
-	partes := []fyne.CanvasObject{cabeza, container.New(&filaEnvuelta{hueco: tema.Espacio(1)}, acciones...)}
+	partes := []fyne.CanvasObject{cabeza, container.New(&filaEnvuelta{hueco: HuecoAccionesReunion}, acciones...)}
 	if p.DetalleDe == m.ID {
 		partes = append(partes, p.detalle(m, v))
 	}
@@ -534,10 +537,9 @@ type columnaReuniones struct {
 }
 
 func (c *columnaReuniones) altoDe(o fyne.CanvasObject, ancho float32) float32 {
-	if pa, ok := o.(*ui.Parrafo); ok {
-		return ui.AltoParrafo(pa, ancho)
-	}
-	return o.MinSize().Height
+	// Al ancho de la columna: una tarjeta nueva, medida sin él, reservaba una línea por
+	// cada acción y dejaba el hueco debajo.
+	return ui.AltoA(o, ancho)
 }
 
 func (c *columnaReuniones) colocar(ancho float32, mover bool) float32 {

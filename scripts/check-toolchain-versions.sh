@@ -133,8 +133,10 @@ done < <(git ls-files 'services/**/Dockerfile*')
 
 search_q "^FROM oven/bun:${BUN_VERSION}-alpine@sha256:[0-9a-f]{64} AS base$" \
   apps/frontend/Dockerfile || fail "el Dockerfile frontend no fija Bun ${BUN_VERSION} por digest"
-search_q "FROM oven/bun:${BUN_VERSION}@sha256:[0-9a-f]{64} AS build" \
-  services/cloud/internal/builder/detect.go || fail "Sytue DevX no genera builds con Bun ${BUN_VERSION}"
+(search_q "bunImage = \"oven/bun:${BUN_VERSION}@sha256:[0-9a-f]{64}\"" \
+  services/cloud/internal/builder/detect.go \
+  && search_q '"FROM " \+ bunImage \+ " AS build\\n"' services/cloud/internal/builder/detect.go) \
+  || fail "Sytue DevX no genera builds con Bun ${BUN_VERSION}"
 search_q "FROM golang:${GO_VERSION}@sha256:[0-9a-f]{64} AS build" \
   services/cloud/internal/builder/detect.go || fail "Sytue DevX no genera builds con Go ${GO_VERSION}"
 

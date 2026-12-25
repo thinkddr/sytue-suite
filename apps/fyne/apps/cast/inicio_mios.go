@@ -47,7 +47,7 @@ func (b barraMios) objeto(v Vista) fyne.CanvasObject {
 			f := b.Filtro
 			poner(&f, valores[i])
 			b.AlFiltrar(f)
-		}).Con(ui.CampoSM)
+		}).Con(tallaCampo())
 		s.Elegida, s.Rotulo = max(slices.Index(valores, elegido), 0), v.Traduce(rotulo)
 		return s
 	}
@@ -75,7 +75,78 @@ func (b barraMios) objeto(v Vista) fyne.CanvasObject {
 	if b.AlElegir != nil {
 		hijos = append(hijos, ui.NuevoBoton(v.Traduce("select.start"), b.AlElegir).Con(ui.Secundario, ui.TallaSM))
 	}
+	if v.Ventana > 0 && v.Ventana < ui.CorteSM {
+		return container.New(filtrosEnMovil{selectores: izquierda}, hijos...)
+	}
 	return container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: izquierda, Partir: true, SaltoFila: HuecoFila}, hijos...)
+}
+
+// filtrosEnMovil es la barra en el teléfono: los selectores se reparten cada fila desde 9rem
+// (`max-sm:flex-[1_1_9rem]`) y el botón lleva su ancho. A 360, dos y dos, a sangre.
+type filtrosEnMovil struct{ selectores int }
+
+// filas devuelve lo que mide cada hijo, repartido, y cuántos van en cada fila.
+func (f filtrosEnMovil) filas(objs []fyne.CanvasObject, ancho float32) (anchos []float32, filas []int) {
+	desde, usado := 0, float32(0)
+	cerrar := func(hasta int) {
+		if elasticos := min(hasta, f.selectores) - desde; elasticos > 0 {
+			for i := desde; i < desde+elasticos; i++ {
+				anchos[i] += max(ancho-usado, 0) / float32(elasticos)
+			}
+		}
+		filas, desde, usado = append(filas, hasta-desde), hasta, 0
+	}
+	for i, o := range objs {
+		w := float32(9 * tema.Rem)
+		if i >= f.selectores {
+			w = o.MinSize().Width
+		}
+		if i > desde && usado+HuecoFila+w > ancho {
+			cerrar(i)
+		}
+		if i > desde {
+			usado += HuecoFila
+		}
+		usado += w
+		anchos = append(anchos, w)
+	}
+	cerrar(len(objs))
+	return anchos, filas
+}
+
+func (f filtrosEnMovil) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(9*tema.Rem, f.fila(objs))
+}
+
+// fila es el alto de una: el del hijo más alto.
+func (filtrosEnMovil) fila(objs []fyne.CanvasObject) float32 {
+	alto := float32(0)
+	for _, o := range objs {
+		alto = max(alto, o.MinSize().Height)
+	}
+	return alto
+}
+
+// AltoCon es el de todas las filas a ese ancho.
+func (f filtrosEnMovil) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	_, filas := f.filas(objs, ancho)
+	return float32(len(filas))*(f.fila(objs)+HuecoFila) - HuecoFila
+}
+
+func (f filtrosEnMovil) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	anchos, filas := f.filas(objs, t.Width)
+	alto, y, i := f.fila(objs), float32(0), 0
+	for _, n := range filas {
+		x := float32(0)
+		for ; n > 0; n-- {
+			h := objs[i].MinSize().Height
+			objs[i].Move(fyne.NewPos(x, y+(alto-h)/2))
+			objs[i].Resize(fyne.NewSize(anchos[i], h))
+			x += anchos[i] + HuecoFila
+			i++
+		}
+		y += alto + HuecoFila
+	}
 }
 
 // seccionMios es la sección «Mis vídeos»: su barra y su rejilla, o por qué no sale ninguno.

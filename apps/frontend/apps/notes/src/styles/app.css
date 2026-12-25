@@ -1008,6 +1008,15 @@
     [aria-haspopup='menu'] {
     opacity: 0;
   }
+  /* La raya que se pulsa: 40×44, hasta donde empiezan el asa y el texto. */
+  .notes-stream-bullet-btn {
+    position: relative;
+  }
+  .notes-stream-bullet-btn::after {
+    position: absolute;
+    inset: -10px -8px;
+    content: '';
+  }
 }
 /* En el teléfono el aro del progreso se cae: «Hechas 1» ya lo dice y los filtros caben
    en una línea. */

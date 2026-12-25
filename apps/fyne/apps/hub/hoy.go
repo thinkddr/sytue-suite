@@ -321,9 +321,9 @@ func altoPieCorreo() float32 {
 	return AltoPieCorreo
 }
 
-// MedidaCorreo es el alto del pie, su filete incluido.
+// MedidaCorreo es el alto del pie, su filete incluido; con el dedo, 44.
 func MedidaCorreo() float32 {
-	return tema.Borde + 2*altoPieCorreo() + max(iconos.MarcaXS, tema.TextoSM.Linea)
+	return ui.SueloTactil(tema.Borde + 2*altoPieCorreo() + max(iconos.MarcaXS, tema.TextoSM.Linea))
 }
 
 // FilaCorreo es una línea del pie de «Hoy»: la marca de un producto y un texto. Es la

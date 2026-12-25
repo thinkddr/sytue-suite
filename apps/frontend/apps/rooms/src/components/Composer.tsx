@@ -280,11 +280,11 @@ const MARCAS_DE_BARRA: ReadonlyArray<readonly [MarcaFormato, IconName, MessageKe
 
 /** Entrada de un popover del composer (atajo de programación / fecha personalizada). */
 const POPOVER_ITEM =
-  'flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm text-text transition-colors duration-150 hover:bg-bg-subtle focus-visible:bg-bg-subtle focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50';
+  'flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-sm text-text transition-colors duration-150 hover:bg-bg-subtle focus-visible:bg-bg-subtle focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-[max(44px,2.75rem)]';
 
 /** Fila de opción con control nativo dentro de un popover (radio / casilla). */
 const POPOVER_OPTION =
-  'flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-sm text-text transition-colors duration-150 hover:bg-bg-subtle';
+  'flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1.5 text-sm text-text transition-colors duration-150 hover:bg-bg-subtle pointer-coarse:min-h-[max(44px,2.75rem)]';
 
 /** Rótulo de sección dentro de un popover del composer. */
 const POPOVER_LABEL = 'mb-1 px-1.5 sytue-overline text-text-muted';
@@ -436,7 +436,9 @@ function OptionChip({
         aria-label={clearLabel}
         title={clearLabel}
         onClick={onClear}
-        class="sytue-focus-ring grid min-h-[24px] min-w-[24px] place-items-center rounded transition-opacity duration-150 hover:opacity-70 disabled:cursor-not-allowed"
+        // Con el dedo la zona es de 44 sin ensanchar la ficha: las tres juntas apenas caben
+        // en el compositor de un teléfono de 360.
+        class="sytue-focus-ring relative grid min-h-[24px] min-w-[24px] place-items-center rounded transition-opacity duration-150 hover:opacity-70 disabled:cursor-not-allowed pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-['']"
       >
         <Icon name="close" size={12} />
       </button>
@@ -1008,7 +1010,7 @@ export function Composer({
                 }}
                 onMouseEnter={() => setIndex(i)}
                 class={cx(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors duration-150',
+                  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
                   i === sel ? 'bg-selected text-primary-text' : 'text-text hover:bg-bg-subtle',
                 )}
               >
@@ -1025,8 +1027,8 @@ export function Composer({
                     >
                       @
                     </span>
-                    <span class="min-w-0 truncate font-medium">@{s.token}</span>
-                    <span class="sytue-meta ml-auto shrink-0 truncate">{t(s.hint)}</span>
+                    <span class="shrink-0 font-medium">@{s.token}</span>
+                    <span class="sytue-meta ml-auto min-w-0 truncate">{t(s.hint)}</span>
                   </>
                 ) : s.kind === 'channel' ? (
                   <>

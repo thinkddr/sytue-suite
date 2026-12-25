@@ -73,6 +73,18 @@ func TestGestoListaNoCambiaElContenidoDeEscritorioNiInterceptaControles(t *testi
 	}
 }
 
+// TestLaListaActualizableEmpiezaEnSuOrigen: el envoltorio da tamaño y no sitio, así que
+// una lista conservada entre repintados traía el desplazamiento de donde colgaba antes.
+func TestLaListaActualizableEmpiezaEnSuOrigen(t *testing.T) {
+	t.Cleanup(MovilDePrueba(true))
+	lista := widget.NewLabel("fila")
+	lista.Move(fyne.NewPos(0, 70))
+	RefrescarAlTirar(lista, nil)
+	if p := lista.Position(); !p.IsZero() {
+		t.Errorf("la lista queda corrida en %v", p)
+	}
+}
+
 func TestGestoRaizConservaElArmazonParaAtrasYMarco(t *testing.T) {
 	previous := esMovil
 	esMovil = func() bool { return true }
@@ -374,6 +386,10 @@ func TestBuscadorBarraLimpiarYAlturaMovil(t *testing.T) {
 	b.buscador.verAtajo()
 	if !b.buscador.limpiar.Visible() || b.buscador.campo.MargenDerecho <= 0 {
 		t.Fatal("escribir en el buscador no enseña el botón de vaciar ni reserva su margen")
+	}
+	// Con el dedo el aspa va pegada al borde: el texto le deja sus 44, no 44 y un margen.
+	if got := b.buscador.campo.MargenDerecho; got != SueloTactilBarra {
+		t.Fatalf("el texto le deja %g al aspa y mide %g", got, SueloTactilBarra)
 	}
 
 	filas := make([]fyne.CanvasObject, 0, 8)

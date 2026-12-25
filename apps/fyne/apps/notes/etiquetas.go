@@ -315,7 +315,8 @@ func (p *Pantalla) filaEstado(b *borradorEtiqueta, i int, repintar, alEscribir f
 		m.Activa = tonoO(s.Color, color.NRGBA{}) == c.NRGBA()
 		muestras = append(muestras, m)
 	}
-	hm := conCeldaTactil(muestras, 1*0.25*tema.Rem)
+	// Con el dedo, el paso del `sm` de SelectorDeColor.tsx: 24 y su `gap-1.5`.
+	hm := conCeldaTactil(muestras, 1*0.25*tema.Rem, 7.5*0.25*tema.Rem)
 	colores := container.New(ui.FilaAuto{Hueco: hm, Derecha: len(muestras), Partir: true, SaltoFila: hm}, muestras...)
 	piezas := []fyne.CanvasObject{emoji, nombre, atajo}
 	if len(b.estados) > 1 {

@@ -731,8 +731,10 @@ func (t *Tarjeta) glifosCabecera(v tema.Variante) (izq []pieza) {
 	case t.nota.Icono != "" && GlifoPorNombre(t.nota.Icono) != "":
 		izq = append(izq, pieza{Glifo(GlifoPorNombre(t.nota.Icono), GlifoTarjeta, "primary-text", v), bajaGlifoTarjeta})
 	case t.nota.Tipo == "todo":
-		c := ui.NuevaCasilla("", func(marcada bool) { llamar1(t.AlMarcar, marcada) })
-		c.Marcada, c.Lado = t.nota.Marcada, LadoCasilla
+		c := ui.NuevaCasilla(cmp.Or(t.nota.Titulo, t.tr.T("note.newTodo", nil)),
+			func(marcada bool) { llamar1(t.AlMarcar, marcada) })
+		// El título ya va al lado: solo se anuncia.
+		c.SinEtiqueta, c.Marcada, c.Lado = true, t.nota.Marcada, LadoCasilla
 		if t.Diario {
 			// Hecha, se apaga con su texto: lo terminado se retira, no se celebra
 			// (`accent-color: var(--sytue-text-subtle)` en `.notes-stream-glyph`).
@@ -1203,16 +1205,12 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	altoC := r.t.altoCabeceraCon(piezasTarjeta{izq: r.izq, titulo: r.titulo, der: r.der}, interior)
 	x, der := margen, t.Width-margen
 	for _, p := range r.izq {
-		m := p.o.MinSize()
-		p.o.Move(fyne.NewPos(x, y+p.baja))
-		p.o.Resize(m)
-		x += m.Width + hueco
+		r.colocarPieza(p, x, y)
+		x += p.o.MinSize().Width + hueco
 	}
 	for _, p := range slices.Backward(r.der) {
-		m := p.o.MinSize()
-		der -= m.Width
-		p.o.Move(fyne.NewPos(der, y+p.baja))
-		p.o.Resize(m)
+		der -= p.o.MinSize().Width
+		r.colocarPieza(p, der, y)
 		der -= hueco
 	}
 	r.colocarTitulo(x, y, max(der-x, 0))
@@ -1255,6 +1253,31 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	}
 }
 
+// colocarPieza pone en x una pieza de la cabecera que empieza en y. Con el ratón baja lo
+// suyo. Con el dedo, las que se pulsan miden 44 y todas van centradas con la primera línea
+// del título: sobresalen de la cabecera por igual sin estirarla (`pointer-coarse:-my-2.5`).
+// Puestas arriba, como con el ratón, la casilla caía 9 px por debajo de su texto y el asa,
+// la chincheta y el «…» iban cada uno a su altura.
+func (r *tarjetaRenderer) colocarPieza(p pieza, x, y float32) {
+	m := p.o.MinSize()
+	if ui.EsTactil() {
+		e, _ := r.t.letraTitulo()
+		linea := e.Linea
+		if r.t.Renombrar != nil {
+			linea = AltoCampoEnLinea(PYCampoTarjeta)
+		}
+		y += (linea - m.Height) / 2
+	} else {
+		y += p.baja
+	}
+	if _, ok := p.o.(*ui.Eleccion); ok {
+		ui.ColocarDiana(p.o, fyne.NewPos(x, y), m) // la casilla mide 16 de ancho
+		return
+	}
+	p.o.Move(fyne.NewPos(x, y))
+	p.o.Resize(m)
+}
+
 // colocarTitulo pone el título en su hueco de la cabecera.
 //
 // En la libreta el botón del título PARTE en líneas, como la web, y la cabecera crece;
@@ -1279,8 +1302,7 @@ func (r *tarjetaRenderer) colocarTitulo(x, y, cabe float32) {
 		o.Resize(fyne.NewSize(cabe, o.AltoPara(cabe)))
 	case *BotonTitulo:
 		w := min(o.MinSize().Width, cabe)
-		o.Move(fyne.NewPos(x, y))
-		o.Resize(fyne.NewSize(w, o.AltoPara(w)))
+		o.colocar(x, y, w, o.AltoPara(w), cabe)
 	default:
 		m := o.MinSize()
 		o.Move(fyne.NewPos(x, y))
@@ -1659,7 +1681,12 @@ func (c *celdaGlifo) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSiz
 func (c *celdaGlifo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	for _, o := range objs {
 		m := o.MinSize()
+		pos := fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2)
+		if _, ok := o.(fyne.Tappable); ok {
+			ui.ColocarDiana(o, pos, m) // la casilla o la raya que se pulsa
+			continue
+		}
 		o.Resize(m)
-		o.Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
+		o.Move(pos)
 	}
 }

@@ -902,7 +902,7 @@ func AltoFilaMensaje(agrupada bool) float32 {
 // en líneas y su tira de reacciones.
 func MedidaFilaMensaje(f *FilaMensaje, ancho float32) fyne.Size {
 	arriba, abajo, _ := f.aires()
-	alto := arriba + abajo
+	alto := float32(0)
 	if !f.Agrupada {
 		alto += tema.TextoSM.Linea
 		if !f.EnHilo {
@@ -918,10 +918,16 @@ func MedidaFilaMensaje(f *FilaMensaje, ancho float32) fyne.Size {
 		}
 		alto += f.altoEnlaceCuerpo() + f.altoAdjuntos(ancho) + f.altoTarjeta(ancho) + f.altoEnlaces(ancho)
 	}
-	if t := f.altoTira(); t > 0 {
-		alto += AireReacciones + t
+	if t := f.altoTira(ancho); t > 0 {
+		alto += aireTira() + t
 	}
-	return fyne.NewSize(ancho, alto+f.altoAcuse()+f.altoBarraEnLinea(ancho))
+	alto += f.altoAcuse(ancho)
+	if !f.Agrupada {
+		// La columna del avatar también cuenta: un mensaje sin texto —un hilo cuya raíz ya
+		// no se puede leer— es más bajo que su cara, y el filete de debajo la cortaba.
+		alto = max(alto, AireAvatar+ui.MedidaAvatar(ui.AvatarSM).Height)
+	}
+	return fyne.NewSize(ancho, arriba+alto+abajo+f.altoBarraEnLinea(ancho))
 }
 
 // FilaMensaje es una fila del historial. No es `ui.FilaLista`, y la diferencia es de
@@ -1179,22 +1185,70 @@ func (f *FilaMensaje) conSiguiendo() bool { return !f.EnHilo && f.Mensaje.Siguie
 // LadoGlifoSiguiendo es el `size={12}` del icono de «Siguiendo».
 const LadoGlifoSiguiendo float32 = 12
 
-// altoTira es el alto de la tira de debajo del texto —reacciones, «N respuestas» y
-// «Siguiendo», `mt-1 flex flex-wrap items-center gap-1`—, o cero si no hay tira.
-func (f *FilaMensaje) altoTira() float32 {
-	alto := float32(0)
-	if len(f.Mensaje.Reacciones) > 0 {
-		alto = altoReaccionActual()
-		if f.AlEmojis != nil {
-			alto = altoMasReaccionActual()
+// medidasTira son las piezas de la tira de debajo del texto, en su orden: las reacciones,
+// su «+», «N respuestas» y «Siguiendo». Salen de los datos y no de los objetos porque el
+// alto de una fila se pide antes de montarla.
+func (f *FilaMensaje) medidasTira(cabe float32) []fyne.Size {
+	ms := make([]fyne.Size, 0, len(f.Mensaje.Reacciones)+3)
+	for _, r := range f.Mensaje.Reacciones {
+		ms = append(ms, MedidaReaccion(r))
+	}
+	if len(ms) > 0 && f.AlEmojis != nil {
+		ms = append(ms, MedidaMasReaccion())
+	}
+	if f.conEnlaceHilo() {
+		e := f.enlaceHilo
+		if e == nil {
+			e = &EnlaceHilo{
+				Rotulo:   f.T.T("thread.replyCountInThread", i18n.Vars{"count": f.Mensaje.Respuestas}),
+				Avatares: f.Mensaje.Participantes, Ultima: f.rotuloUltimaRespuesta(),
+			}
 		}
+		m := e.Medida()
+		ms = append(ms, fyne.NewSize(min(m.Width, cabe), m.Height))
 	}
-	if f.conEnlaceHilo() || f.conSiguiendo() {
-		alto = max(alto, AltoEnlaceHilo) // «Siguiendo» lleva el mismo `px-1.5 py-0.5 text-xs`
+	if f.conSiguiendo() {
+		ms = append(ms, fyne.NewSize(2*tema.Espacio(1.5)+LadoGlifoSiguiendo+tema.Espacio(1)+
+			ui.Medir(f.T.T("thread.following", nil), escalonMeta, ui.Medio).Width, AltoEnlaceHilo))
 	}
-	if f.conEnlaceHilo() && len(f.Mensaje.Participantes) > 0 {
-		alto = max(alto, AltoEnlaceHiloCaras) // los avatares del indicador lo agrandan
+	return ms
+}
+
+// repartirTira es el `flex flex-wrap items-center gap-1` de la tira: dónde va cada pieza y
+// cuánto ocupan todos sus renglones. Con el dedo cada renglón mide 44 y no lleva hueco
+// entre ellos: el aire ya lo ponen las dianas (`pointer-coarse:gap-y-2`).
+func repartirTira(ms []fyne.Size, cabe float32) (sitios []fyne.Position, alto float32) {
+	for i := 0; i < len(ms); {
+		if i > 0 && !ui.EsTactil() {
+			alto += HuecoReacciones
+		}
+		fin, ancho, renglon := i, float32(0), ui.SueloTactil(0)
+		for fin < len(ms) && (fin == i || ancho+ms[fin].Width <= cabe) {
+			ancho += ms[fin].Width + HuecoReacciones
+			renglon = max(renglon, ms[fin].Height)
+			fin++
+		}
+		for x := float32(0); i < fin; i++ {
+			sitios = append(sitios, fyne.NewPos(x, alto+(renglon-ms[i].Height)/2))
+			x += ms[i].Width + HuecoReacciones
+		}
+		alto += renglon
 	}
+	return sitios, alto
+}
+
+// aireTira es el `mt-1` de la tira; con el dedo va dentro de su primer renglón.
+func aireTira() float32 {
+	if ui.EsTactil() {
+		return 0
+	}
+	return AireReacciones
+}
+
+// altoTira es lo que ocupa la tira en una fila de ese ancho, o cero si no hay.
+func (f *FilaMensaje) altoTira(ancho float32) float32 {
+	cabe := f.cabe(ancho)
+	_, alto := repartirTira(f.medidasTira(cabe), cabe)
 	return alto
 }
 
@@ -1599,35 +1653,29 @@ func (r *filaMensajeRenderer) colocarAcuse(x, y float32) {
 // acaba.
 func (r *filaMensajeRenderer) colocarTira(x, y float32) float32 {
 	f := r.f
-	alto := f.altoTira()
-	if alto == 0 {
+	cabe := f.cabe(f.ancho)
+	ms := f.medidasTira(cabe)
+	if len(ms) == 0 {
 		return y
 	}
-	y += AireReacciones
-	rx := x
-	for _, p := range f.reacciones {
-		m := p.MinSize()
-		p.Move(fyne.NewPos(rx, y+(alto-m.Height)/2))
-		p.Resize(m)
-		rx += m.Width + HuecoReacciones
-	}
+	sitios, alto := repartirTira(ms, cabe)
+	y += aireTira()
+	piezas := slices.Clone(f.reacciones)
 	if f.masReaccion != nil {
-		m := MedidaMasReaccion()
-		f.masReaccion.Move(fyne.NewPos(rx, y+(alto-m.Height)/2))
-		f.masReaccion.Resize(m)
-		rx += m.Width + HuecoReacciones
+		piezas = append(piezas, f.masReaccion)
 	}
 	if f.enlaceHilo != nil {
-		m := f.enlaceHilo.MinSize()
-		f.enlaceHilo.Move(fyne.NewPos(rx, y+(alto-m.Height)/2))
-		f.enlaceHilo.Resize(m)
-		rx += m.Width + HuecoReacciones
+		piezas = append(piezas, f.enlaceHilo)
+	}
+	for i, p := range piezas[:min(len(piezas), len(ms))] {
+		p.Move(sitios[i].AddXY(x, y))
+		p.Resize(ms[i])
 	}
 	if f.siguiendo != nil {
-		gx := rx + tema.Espacio(1.5) // `px-1.5`, y `gap-1` entre el icono y el texto
-		f.glifoSiguiendo.Move(fyne.NewPos(gx, y+(alto-LadoGlifoSiguiendo)/2))
+		s, m := sitios[len(ms)-1].AddXY(x+tema.Espacio(1.5), y), ms[len(ms)-1] // `px-1.5`, y `gap-1` tras el icono
+		f.glifoSiguiendo.Move(s.AddXY(0, (m.Height-LadoGlifoSiguiendo)/2))
 		f.glifoSiguiendo.Resize(fyne.NewSize(LadoGlifoSiguiendo, LadoGlifoSiguiendo))
-		ui.ColocarTexto(f.siguiendo, escalonMeta, gx+LadoGlifoSiguiendo+tema.Espacio(1), y+(alto-escalonMeta.Linea)/2)
+		ui.ColocarTexto(f.siguiendo, escalonMeta, s.X+LadoGlifoSiguiendo+tema.Espacio(1), s.Y+(m.Height-escalonMeta.Linea)/2)
 	}
 	return y + alto
 }

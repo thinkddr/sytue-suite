@@ -60,12 +60,16 @@ func nuevosRangos() rangos {
 }
 
 func sitiosDe(rr RefRange) []sitio {
-	if rr.C2-rr.C1 >= maxColumnasRango {
+	n, ok := dimensionRango(rr.C1, rr.C2, maxColumnasRango)
+	if !ok {
+		if rr.C2 < rr.C1 {
+			return nil
+		}
 		return []sitio{{rr.Sheet, -1}}
 	}
-	out := make([]sitio, 0, rr.C2-rr.C1+1)
-	for c := rr.C1; c <= rr.C2; c++ {
-		out = append(out, sitio{rr.Sheet, c})
+	out := make([]sitio, 0, n)
+	for i := range n {
+		out = append(out, sitio{rr.Sheet, rr.C1 + i})
 	}
 	return out
 }

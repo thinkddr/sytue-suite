@@ -21,7 +21,9 @@ import (
 // con el nombre en la letra raíz (16/22, `font-semibold`), la descripción en `text-sm`
 // hasta dos líneas (`line-clamp-2`) y el detalle, a `gap-1`. Medida en Chromium sin
 // hinting el 2026-11-29 (BasesApp.tsx real): 78 sin descripción, 100 con una línea y 118
-// con dos. VISTO EN ROJO con la tarjeta `p-3` de una línea de descripción (64 y 82).
+// con dos. A 360 de pantalla el detalle no cabe junto a la insignia y el corazón y sigue en
+// otra línea (18 más), como en la web. ROJO DEDUCIDO con la tarjeta `p-3` de una línea de
+// descripción (64 y 82) y con el detalle recortado en «…» (118).
 func TestLaTarjetaDeBaseMideLoDeLaWeb(t *testing.T) {
 	larga := "Una fila por persona candidata, con la fase del proceso, quién la entrevista y las notas de cada ronda"
 	sin := &tarjetaBase{Nombre: "Clientes", Detalle: "Actualizada el 2 oct 2026", Rol: "Propietario"}
@@ -34,7 +36,7 @@ func TestLaTarjetaDeBaseMideLoDeLaWeb(t *testing.T) {
 	}{
 		{"sin descripción, a 1280", sin, 848, 78},
 		{"con la descripción en una línea, a 1280", con, 848, 100},
-		{"con la descripción en dos líneas, a 360", con, 328, 118},
+		{"con la descripción y el detalle en dos líneas, a 360", con, 328, 136},
 	} {
 		if got := c.x.AltoPara(c.ancho); got != c.quiero {
 			t.Errorf("la tarjeta %s mide %g; la web, %g", c.que, got, c.quiero)

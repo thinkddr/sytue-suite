@@ -218,7 +218,7 @@ function CompartidoConmigo({
                   href={`${RUTA}shared?album=${encodeURIComponent(al.id)}`}
                   class="sytue-focus-ring block rounded-sm"
                 >
-                  <div class="bg-bg-subtle aspect-square overflow-hidden rounded-sm">
+                  <div class="bg-bg-subtle flex aspect-square items-center justify-center overflow-hidden rounded-sm">
                     {al.coverAssetId ? (
                       <img
                         src={urlDeVarianteCompartida(al.id, al.coverAssetId, 'miniatura')}
@@ -227,7 +227,9 @@ function CompartidoConmigo({
                         decoding="async"
                         class="h-full w-full object-cover"
                       />
-                    ) : null}
+                    ) : (
+                      <Icon name="album" size={32} class="text-text-subtle" />
+                    )}
                   </div>
                   <div class="mt-1 truncate text-sm font-medium">{al.title}</div>
                   <div class="text-text-muted truncate text-xs">

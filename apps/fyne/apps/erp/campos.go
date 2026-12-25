@@ -256,9 +256,9 @@ func nuevoControl(c Campo, valor string, f *Ficha) *Control {
 			}
 			cambio(v)
 		})
-		s.Propio = selectorPropio(CampoFicha, AltoSelectNativo)
+		s.Propio = selectorPropio(CampoFicha, ui.SueloTactil(AltoSelectNativo))
 		s.Elegida = elegida
-		k.selector, k.obj, k.alto = s, s, AltoSelectNativo
+		k.selector, k.obj, k.alto = s, s, ui.SueloTactil(AltoSelectNativo)
 	case api.ERPBooleano:
 		cs := ui.NuevaCasilla(c.Etiqueta, func(si bool) { cambio(strconv.FormatBool(si)) })
 		cs.SinEtiqueta, cs.Marcada = true, valor == "true"
@@ -302,6 +302,7 @@ var (
 	// CampoFicha es el de los campos de la ficha: 31,75 de alto, medido.
 	CampoFicha = ui.CampoPropio{
 		MargenX: tema.Espacio(3), MargenY: tema.Espacio(2), Texto: tema.TextoSM, Borde: "border", Relleno: "bg",
+		Tactil: true,
 	}
 	// CampoBuscadorLista es el buscador de la lista: `bg-surface px-3 py-1.5`, 28,25.
 	CampoBuscadorLista = ui.CampoPropio{
@@ -317,6 +318,7 @@ var (
 	// CampoTarea es el del editor de tareas y la nota del historial: `px-2 py-1.5`, 28,25.
 	CampoTarea = ui.CampoPropio{
 		MargenX: tema.Espacio(2), MargenY: tema.Espacio(1.5), Texto: tema.TextoSM, Borde: "border", Relleno: "bg",
+		Tactil: true,
 	}
 )
 
@@ -452,12 +454,13 @@ func (c *campoFicha) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		ui.ColocarTexto(c.asterisco, tema.TextoXS, c.anchoRotulo+AsteriscoML, 0)
 	}
 	y := tema.TextoXS.Linea + RotuloCampoMB
-	ancho := t.Width
 	if _, casilla := c.control.(*ui.Eleccion); casilla {
-		ancho = ui.LadoEleccion
+		// El cuadradito se queda bajo su rótulo; con el dedo, lo que crece es la diana.
+		ui.ColocarDiana(c.control, fyne.NewPos(0, y), fyne.NewSize(ui.LadoEleccion, c.altoControl))
+	} else {
+		c.control.Resize(fyne.NewSize(t.Width, c.altoControl))
+		c.control.Move(fyne.NewPos(0, y))
 	}
-	c.control.Resize(fyne.NewSize(ancho, c.altoControl))
-	c.control.Move(fyne.NewPos(0, y))
 	if c.error != nil {
 		c.error.Resize(fyne.NewSize(t.Width, c.altoError))
 		c.error.Move(fyne.NewPos(0, y+c.altoControl+ErrorCampoMT))

@@ -19,6 +19,7 @@ import {
   ListItem,
   FlechasTira,
   mascaraScrollX,
+  revelarEnTira,
   MenuItem,
   Skeleton,
   Spinner,
@@ -474,6 +475,14 @@ export function MessageList({
     const el = document.getElementById(SEARCH_INPUT_ID);
     if (el instanceof HTMLInputElement) el.focus();
   }, [mobileSearchOpen]);
+  // La categoría elegida, a la vista: quedaba detrás del difuminado y nada decía por qué
+  // faltaban conversaciones. En Fyne, `ui.TiraDeslizable.Elegido`.
+  const { ref: tiraCategorias } = barraCategorias;
+  useEffect(() => {
+    const tira = tiraCategorias.current;
+    const elegida = tira?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (tira && elegida) revelarEnTira(tira, elegida);
+  }, [tiraCategorias, categoria, filtro]);
   useEffect(() => {
     const root = scrollRef.current;
     const target = sentinelRef.current;
@@ -836,13 +845,15 @@ export function MessageList({
             reposo). Trae «seleccionar todo» (indeterminate) + las acciones. */}
         {selectionActive ? (
           <div class="border-border bg-bg-subtle flex items-center gap-2 border-b px-4 py-1.5">
-            <Checkbox
-              indeterminate={someSelected}
-              checked={allSelected}
-              onChange={onToggleSelectAll}
-              aria-label={t('list.selectAll')}
-              class="border-border-strong accent-primary h-4 w-4 shrink-0 rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
-            />
+            <label class="grid shrink-0 cursor-pointer place-items-center pointer-coarse:-my-2.5 pointer-coarse:-ml-4 pointer-coarse:py-2.5 pointer-coarse:pl-4">
+              <Checkbox
+                indeterminate={someSelected}
+                checked={allSelected}
+                onChange={onToggleSelectAll}
+                aria-label={t('list.selectAll')}
+                class="border-border-strong accent-primary h-4 w-4 shrink-0 rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
+              />
+            </label>
             <Dropdown
               label={t('select.menu')}
               trigger={(p) => (
@@ -1134,7 +1145,7 @@ export function MessageList({
                                 e.stopPropagation();
                                 if (!readOnly) onToggleSelect(conv.threadId, index, e.shiftKey);
                               }}
-                              class="sytue-focus-ring relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[26%] md:hidden"
+                              class="sytue-focus-ring relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[26%] md:hidden pointer-coarse:after:absolute pointer-coarse:after:-inset-0.5 pointer-coarse:after:content-['']"
                             >
                               {marcada ? (
                                 <span class="bg-primary text-on-primary flex h-10 w-10 items-center justify-center rounded-[26%]">
@@ -1397,7 +1408,7 @@ export function MessageList({
                                     onToggleFlag(conv);
                                   }}
                                   class={cx(
-                                    'sytue-focus-ring -my-1.5 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors md:hidden pointer-coarse:-my-3 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
+                                    'sytue-focus-ring -my-1.5 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors md:hidden pointer-coarse:-my-3 pointer-coarse:-mr-3 pointer-coarse:-ml-1.5 pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)]',
                                     conv.flagged
                                       ? 'text-warning-text'
                                       : 'text-text-subtle hover:text-text-muted',

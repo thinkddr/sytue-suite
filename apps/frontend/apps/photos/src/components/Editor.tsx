@@ -387,7 +387,7 @@ function EditorDeFoto({ locale, id, persona, volverA, album }: Props): JSX.Eleme
           data-scroll-x
           ref={cabecera.ref}
           class={cx(
-            'border-border flex items-center gap-2 overflow-x-auto border-b px-3 py-2 [&>*]:shrink-0',
+            'border-border relative flex items-center gap-2 overflow-x-auto border-b px-3 py-2 [&>*]:shrink-0',
             mascaraScrollX(cabecera.antes, cabecera.queda),
           )}
         >
@@ -644,7 +644,7 @@ function EditorDeFoto({ locale, id, persona, volverA, album }: Props): JSX.Eleme
               {/* Tarjeta de resultado con explicación de la IA */}
               {aiResultado ? (
                 <div class="bg-bg-subtle border-border flex flex-col gap-2 rounded-sm border p-3 text-xs">
-                  <div class="text-text flex items-center justify-between font-medium">
+                  <div class="text-text flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                     <span class="flex items-center gap-1">
                       <Icon name="ai" size={12} />
                       <span>{t('editor.aiResultTitle')}</span>
@@ -652,7 +652,10 @@ function EditorDeFoto({ locale, id, persona, volverA, album }: Props): JSX.Eleme
                     <button
                       type="button"
                       onClick={() => setPestana('ajustes')}
-                      class={cx(CAMPO_TACTIL, 'sytue-focus-ring text-primary hover:underline')}
+                      class={cx(
+                        CAMPO_TACTIL,
+                        'sytue-focus-ring text-primary ml-auto hover:underline pointer-coarse:px-2',
+                      )}
                     >
                       {t('editor.aiViewManual')} →
                     </button>

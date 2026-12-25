@@ -237,10 +237,11 @@ func (g *gestorFuentes) pintar() {
 				titulo = c.Traducir("bib.source.untitled")
 			}
 			tipo := map[string]string{"libro": "bib.type.book", "articulo": "bib.type.article", "web": "bib.type.web"}[fu.Tipo]
-			editar := nuevaFilaDoble(titulo, muestraDeCita(fu, estilo)+" · "+c.Traducir(tipo), ancho-tema.Espacio(1.5)-ui.LadoIconoSM,
-				c.Traducir("bib.source.edit", i18n.Vars{"name": nombreFuente(fu)}), func() { g.borrador = fu; g.pintar() })
 			papelera := ui.NuevoBotonIcono(iconos.Ninguno, c.Traducir("bib.source.delete", i18n.Vars{"name": nombreFuente(fu)}), func() { g.borrar(fu.ID) })
 			papelera.Glifo, papelera.Lado, papelera.TamIcono, papelera.TrazoEncima = iconos.TrazoEd(iconos.EdPapelera, 16, "text-muted", v), ui.LadoIconoSM, 16, "danger-text"
+			// La papelera mide 44 con el dedo: descontando 24, se salía del panel.
+			editar := nuevaFilaDoble(titulo, muestraDeCita(fu, estilo)+" · "+c.Traducir(tipo), ancho-tema.Espacio(1.5)-papelera.MinSize().Width,
+				c.Traducir("bib.source.edit", i18n.Vars{"name": nombreFuente(fu)}), func() { g.borrador = fu; g.pintar() })
 			filas = append(filas, container.New(filaCentro{hueco: tema.Espacio(1.5)}, editar, papelera))
 		}
 		raya := canvas.NewRectangle(tema.Color("border", v))
@@ -390,13 +391,17 @@ func (f *filaDoble) TypedKey(e *fyne.KeyEvent) {
 func (f *filaDoble) AccessibilityLabel() string             { return f.rotulo }
 func (f *filaDoble) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
 
+// altoTexto es el de su línea o sus dos líneas.
+func (f *filaDoble) altoTexto() float32 {
+	if f.abajo == "" {
+		return tema.TextoXS.Linea
+	}
+	return tema.TextoXS.Linea + tema.Texto2XS.Linea
+}
+
 func (f *filaDoble) MinSize() fyne.Size {
 	f.ExtendBaseWidget(f)
-	alto := tema.TextoXS.Linea + 2*tema.Espacio(1)
-	if f.abajo != "" {
-		alto += tema.Texto2XS.Linea
-	}
-	return fyne.NewSize(f.ancho, alto)
+	return fyne.NewSize(f.ancho, ui.SueloTactil(f.altoTexto()+2*tema.Espacio(1)))
 }
 
 func (f *filaDoble) CreateRenderer() fyne.WidgetRenderer {
@@ -426,6 +431,9 @@ func (r *filaDobleRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	r.aro.Colocar(t)
 	x, y := tema.Espacio(2), tema.Espacio(1)
+	if ui.EsTactil() { // el alto es el suelo: lo escrito, en medio
+		y = (t.Height - r.f.altoTexto()) / 2
+	}
 	ui.Truncar(r.arriba, r.f.arriba, tema.TextoXS, ui.Normal, max(t.Width-2*x, 0))
 	ui.ColocarTexto(r.arriba, tema.TextoXS, x, y)
 	ui.Truncar(r.abajo, r.f.abajo, tema.Texto2XS, ui.Normal, max(t.Width-2*x, 0))

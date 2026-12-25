@@ -540,14 +540,18 @@ export function NoteCard({
         class="text-primary-text mt-0.5 shrink-0"
       />
     ) : note.kind === 'todo' ? (
-      <Checkbox
-        ringClass="mt-0.5"
-        checked={note.checked}
-        disabled={soloLectura || bloqueado}
-        aria-label={titulo || t('note.newTodo')}
-        onChange={(e) => onChange({ checked: (e.target as HTMLInputElement).checked })}
-        class="border-border size-5 shrink-0 rounded accent-[var(--sytue-primary)]"
-      />
+      // El <label> lleva la diana a 44 con el dedo sin mover la casilla: a los lados, lo que
+      // la separa del asa y del título.
+      <label class="grid shrink-0 cursor-pointer place-items-center pointer-coarse:-m-3 pointer-coarse:p-3">
+        <Checkbox
+          ringClass="mt-0.5"
+          checked={note.checked}
+          disabled={soloLectura || bloqueado}
+          aria-label={titulo || t('note.newTodo')}
+          onChange={(e) => onChange({ checked: (e.target as HTMLInputElement).checked })}
+          class="border-border size-5 shrink-0 rounded accent-[var(--sytue-primary)]"
+        />
+      </label>
     ) : GLIFO[note.kind] ? (
       <Glyph name={GLIFO[note.kind]!} size={20} class="text-text-subtle mt-0.5 shrink-0" />
     ) : null;
@@ -783,6 +787,8 @@ export function NoteCard({
                 title={t('note.rename')}
                 class={cx(
                   'sytue-focus-ring -mx-1 max-w-full truncate rounded-sm px-1 text-left hover:bg-[var(--sytue-bg-subtle)]',
+                  // 44 con el dedo sin que la línea crezca, como el asa y el «…».
+                  'pointer-coarse:-my-[11px] pointer-coarse:min-w-[max(44px,2.75rem)] pointer-coarse:py-[11px]',
                   // El `line-through` del `<h3>` no llega a un botón (inline-block).
                   terminada(note) && 'text-text-muted line-through',
                 )}
@@ -842,7 +848,7 @@ export function NoteCard({
             aria-pressed={ancha}
             title={ancha ? t('note.narrow') : t('note.widen')}
             aria-label={ancha ? t('note.narrow') : t('note.widen')}
-            class="text-text-muted hover:text-text hover:bg-bg-subtle sytue-focus-ring rounded-control flex h-7 w-7 shrink-0 items-center justify-center"
+            class="text-text-muted hover:text-text hover:bg-bg-subtle sytue-focus-ring rounded-control flex h-7 w-7 shrink-0 items-center justify-center pointer-coarse:-my-2 pointer-coarse:size-11"
           >
             <Glyph name={ancha ? 'outdent' : 'indent'} size={16} />
           </button>
@@ -1655,7 +1661,10 @@ export function RecordatorioEnFila({
       onClick={onClick}
       title={rotulo}
       aria-label={rotulo}
-      class={cx(clases, 'sytue-focus-ring hover:bg-bg-subtle')}
+      class={cx(
+        clases,
+        'sytue-focus-ring hover:bg-bg-subtle pointer-coarse:-my-3.5 pointer-coarse:min-h-[max(44px,2.75rem)]',
+      )}
     >
       {dentro}
     </button>

@@ -198,7 +198,9 @@ func (c *CabeceraVista) colocarRejilla(ancho float32) {
 		x -= HuecoAcciones + w
 		centrarEnLinea(c.Orden, x, y, w, hArriba)
 	}
-	centrarEnLinea(c.Ruta, canalon, y, min(c.Ruta.MinSize().Width, max(x-HuecoAcciones-canalon, 0)), hArriba)
+	// `max-md:-ml-2`: el texto de la primera miga, y no su relleno, en el margen del buscador.
+	ruta := canalon - tema.Espacio(2)
+	centrarEnLinea(c.Ruta, ruta, y, min(c.Ruta.MinSize().Width, max(x-HuecoAcciones-ruta, 0)), hArriba)
 
 	// Abajo, el buscador de canalón a canalón, con el «⋯» a su derecha.
 	y += hArriba + HuecoAcciones
@@ -366,6 +368,11 @@ func (c *CabeceraVista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // empieza en y (`items-center`).
 func centrarEnLinea(o fyne.CanvasObject, x, y, ancho, altoLinea float32) {
 	alto := o.MinSize().Height
+	if _, campo := o.(*ui.Entrada); campo {
+		// `pointer-coarse:min-h-[max(44px,2.75rem)]` del buscador: la talla del cromo se
+		// queda en 32 al lado de controles de 44.
+		alto = ui.SueloTactil(alto)
+	}
 	o.Move(fyne.NewPos(x, y+(altoLinea-alto)/2))
 	o.Resize(fyne.NewSize(ancho, alto))
 }

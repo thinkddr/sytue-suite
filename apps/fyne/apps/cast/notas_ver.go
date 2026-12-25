@@ -92,10 +92,7 @@ func enlaceMinuto(v Vista, en time.Duration, ir func(time.Duration)) fyne.Canvas
 	e := ui.NuevoEnlace(Duracion(en), tema.TextoSM, ui.SemiNegrita, "primary-text", func() { ir(en) })
 	e.Boton = true
 	e.Nombre = v.Traduce("watch.jumpTo", i18n.Vars{"time": Duracion(en)})
-	if extra := (ui.SueloTactil(tema.TextoSM.Linea) - tema.TextoSM.Linea) / 2; extra > 0 {
-		e.Sangria = extra
-	}
-	return e
+	return e.ConDiana()
 }
 
 // ---- En la app ----

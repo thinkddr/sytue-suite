@@ -403,9 +403,9 @@ func nuevaFilaDrive(glifo *iconos.Dibujo, nombre string, peso ui.Peso, cola fyne
 	return f
 }
 
-// MinSize: `py-2` y la caja de línea de `text-base`, más el filete de abajo.
+// MinSize: `py-2` y la caja de línea de `text-base` (44 con el dedo), más el filete de abajo.
 func (f *filaDrive) MinSize() fyne.Size {
-	return fyne.NewSize(0, 2*margenYFilaDrv+tema.TextoBase.Linea+tema.Borde)
+	return fyne.NewSize(0, ui.SueloTactil(2*margenYFilaDrv+tema.TextoBase.Linea)+tema.Borde)
 }
 
 func (f *filaDrive) CreateRenderer() fyne.WidgetRenderer {

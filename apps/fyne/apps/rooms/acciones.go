@@ -421,7 +421,9 @@ func (b *botonMensaje) CreateRenderer() fyne.WidgetRenderer {
 	if b.glifo != nil {
 		objetos = append(objetos, b.glifo.Objeto())
 	} else {
-		b.texto = ui.Texto(b.emoji, tema.TextoSM, ui.Normal, tema.Color("text", v))
+		// Con la cara de emoji, como la píldora: la del texto no los trae y en el teléfono
+		// salían partidos o en negro.
+		b.texto = ui.TextoConCara(b.emoji, tema.TextoSM, caraEmojiReaccion(b.emoji), tema.Color("text", v))
 		objetos = append(objetos, b.texto)
 	}
 	r := &botonMensajeRenderer{b: b, objetos: objetos}
@@ -448,7 +450,7 @@ func (r *botonMensajeRenderer) Layout(t fyne.Size) {
 		b.glifo.Colocar((t.Width-GlifoBarraMensaje)/2, (t.Height-GlifoBarraMensaje)/2, GlifoBarraMensaje)
 		return
 	}
-	ancho := ui.Medir(b.emoji, tema.TextoSM, ui.Normal).Width
+	ancho := ui.MedirConCara(b.emoji, tema.TextoSM, b.texto.FontSource).Width
 	ui.ColocarTexto(b.texto, tema.TextoSM, (t.Width-ancho)/2, (t.Height-tema.TextoSM.Linea)/2)
 }
 

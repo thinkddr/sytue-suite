@@ -39,7 +39,7 @@ export function CampoDeFormulario({
 }): JSX.Element {
   const id = `${prefijo}-${campo.clave}`;
   const comun =
-    'sytue-focus-ring border-border bg-bg text-text w-full rounded-md border px-3 py-2 text-sm';
+    'sytue-focus-ring border-border bg-bg text-text w-full rounded-md border px-3 py-2 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]';
 
   const control = (): JSX.Element => {
     switch (campo.tipo) {

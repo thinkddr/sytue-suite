@@ -309,7 +309,8 @@ func (p *Pantalla) cuerpoAjustes(c *Cuaderno, emoji, titulo *ui.Entrada, f *form
 		m.Activa = tonoO(f.color, color.NRGBA{}) == c.NRGBA()
 		muestras = append(muestras, m)
 	}
-	hm := conCeldaTactil(muestras, HuecoMuestras)
+	// Con el dedo no se separan: el blanco se reparte el hueco (SelectorDeColor.tsx).
+	hm := conCeldaTactil(muestras, HuecoMuestras, LadoMuestra+HuecoMuestras)
 	paleta := leyenda(t("notebook.color", nil), container.New(ui.FilaAuto{Hueco: hm, Derecha: len(muestras), Partir: true, SaltoFila: hm}, muestras...), v)
 
 	// Disposición: dos por fila en móvil, tres desde sm, como la web.

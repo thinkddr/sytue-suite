@@ -173,7 +173,8 @@ func (r *pildoraDiaRenderer) Layout(t fyne.Size) {
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, r.v)
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	x := tema.Borde + PildoraDiaPX
+	// `justify-center`: en el teléfono la píldora es más ancha que su rótulo.
+	x := (t.Width-r.p.MinSize().Width)/2 + tema.Borde + PildoraDiaPX
 	if r.glifo != nil {
 		r.glifo.Colocar(x, (t.Height-LadoGlifo)/2, LadoGlifo)
 		x += LadoGlifo + HuecoGalonPildora
@@ -229,12 +230,12 @@ func accionDe(acciones []accion, clave string) (accion, bool) {
 func (r *lanzadorRenderer) pildorasDe(v tema.Variante) []fyne.CanvasObject {
 	t, acciones := r.l.T, r.acciones()
 	var out []fyne.CanvasObject
-	for i, clave := range AccionesDelDia {
+	for _, clave := range AccionesDelDia {
 		a, ok := accionDe(acciones, clave)
 		if !ok {
 			continue
 		}
-		if i > 0 {
+		if len(out) > 0 {
 			p := NuevaPildoraDia(t.T(clave, nil), a.pulsar)
 			p.Glifo = a.glifo
 			out = append(out, p)
@@ -252,16 +253,46 @@ func (r *lanzadorRenderer) pildorasDe(v tema.Variante) []fyne.CanvasObject {
 }
 
 // repartirPildoras las pone en líneas de `ancho` (`flex flex-wrap gap-2`) y devuelve el
-// grupo y lo que ocupa.
-func repartirPildoras(pildoras []fyne.CanvasObject, ancho float32) (fyne.CanvasObject, float32) {
+// grupo y lo que ocupa. Por debajo de `sm` van de dos en dos (`max-sm:`).
+func repartirPildoras(pildoras []fyne.CanvasObject, ancho float32, deDos bool) (fyne.CanvasObject, float32) {
+	anchos := make([]float32, len(pildoras))
+	for i, p := range pildoras {
+		anchos[i] = p.MinSize().Width
+	}
+	if deDos {
+		anchos = deDosEnDos(anchos, ancho)
+		ancho += 0.01 // una pareja mide justo la línea: que el redondeo no la parta
+	}
 	piezas := make([]ui.PiezaFlujo, 0, len(pildoras))
 	var linea float32
-	for _, p := range pildoras {
-		m := p.MinSize()
-		linea = max(linea, m.Height)
-		piezas = append(piezas, ui.PiezaFlujo{O: p, Ancho: m.Width, Alto: m.Height, Sep: HuecoPildoras})
+	for i, p := range pildoras {
+		alto := p.MinSize().Height
+		linea = max(linea, alto)
+		piezas = append(piezas, ui.PiezaFlujo{O: p, Ancho: anchos[i], Alto: alto, Sep: HuecoPildoras})
 	}
 	return ui.Fluir(piezas, ancho, linea, HuecoPildoras)
+}
+
+// deDosEnDos es el reparto del teléfono: la principal a lo ancho y las demás por parejas
+// que llenan la línea, a mitades salvo que un rótulo pida más. La que no cabe con la
+// siguiente ocupa la suya entera. A su ancho natural, «Más» caía sola en una tercera línea.
+// Es el `max-sm:grow max-sm:basis-2/5` de la web.
+func deDosEnDos(anchos []float32, ancho float32) []float32 {
+	libre := ancho - HuecoPildoras
+	out := make([]float32, len(anchos))
+	for i := range out {
+		out[i] = ancho
+	}
+	for i := 1; i+1 < len(anchos); i++ {
+		a, b := anchos[i], anchos[i+1]
+		if max(a, ancho*2/5)+max(b, ancho*2/5) > libre {
+			continue
+		}
+		out[i] = min(max(a, libre/2), libre-b)
+		out[i+1] = libre - out[i]
+		i++
+	}
+	return out
 }
 
 // menuMas despliega lo que queda bajo «Más», alineado con su borde izquierdo

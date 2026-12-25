@@ -222,11 +222,7 @@ func PantallaGaleria(v Vista, d Galeria) *fyne.Container {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
 		return Envolver(v, true, ui.PilaBloques(bloques...))
 	}
-	if d.Error != "" {
-		bloques = append(bloques, ui.Bloque{
-			Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque,
-		})
-	}
+	bloques = conError(v, bloques, d.Error)
 	if d.Recuerdos != nil {
 		bloques = append(bloques, ui.Bloque{Obj: d.Recuerdos, Margen: SeparacionSeccion})
 	}
@@ -348,16 +344,12 @@ func vacioDeBusqueda(v Vista, d Galeria) *ui.Vacio {
 	}
 	e := ui.NuevoVacio(v.T.T("gallery.noResults.title", i18n.Vars{"query": d.SinResultados}), v.Traduce(descripcion))
 	e.Ilustracion = iconos.Pintar(iconos.VacioBusqueda, v.Variante).A(AnchoIlustracion).Objeto()
-	mandos := []fyne.CanvasObject{
-		ui.NuevoBoton(v.Traduce("gallery.clearSearch"), d.AlBorrarBusqueda).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Cerrar, 0),
-	}
+	e.Accion = ui.NuevoBoton(v.Traduce("gallery.clearSearch"), d.AlBorrarBusqueda).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Cerrar, 0)
 	if d.Ampliar {
 		b := ui.NuevoBoton(v.Traduce("gallery.searchWider"), d.AlAmpliar).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Buscar, 0)
 		b.Inerte = d.Ampliando
-		mandos = append(mandos, b)
+		e.AccionSecundaria = b
 	}
-	// `flex items-center justify-center gap-2`: el estado vacío centra su acción.
-	e.Accion = container.New(ui.Fila{Hueco: tema.Espacio(2)}, mandos...)
 	return e
 }
 
@@ -392,10 +384,32 @@ func botonCopia(v Vista, d Galeria) *ui.Boton {
 }
 
 // estadoSubida es el `<p role="status" class="mb-4 rounded-md px-3 py-2 text-sm
-// text-text-muted">` de la subida y de las acciones en lote. El texto es un `ui.Rotulo`,
-// que ocupa su caja de línea de CSS: medido en la web, el `<p>` mide 29,8 de alto.
+// text-text-muted">` de la subida y de las acciones en lote, que en un teléfono se reparte
+// en las líneas que haga falta.
 func estadoSubida(v Vista, texto string) fyne.CanvasObject {
-	return recuadro(v, "", "", tema.RadioMD, margenEstado, ui.NuevoRotulo(texto, tema.TextoSM, ui.Normal, "text-muted"))
+	return recuadro(v, "", "", tema.RadioMD, margenEstado, ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text-muted", v.Variante))
+}
+
+// conError añade la línea roja de una acción que falló. Si lo que falló es la CARGA, lo
+// cuenta el cuerpo con su «Reintentar» y aquí no se repite.
+func conError(v Vista, bloques []ui.Bloque, texto string) []ui.Bloque {
+	switch v.Estado {
+	case Error, SinConexion, SinPermiso, SinSesion:
+		return bloques
+	}
+	if texto == "" {
+		return bloques
+	}
+	return append(bloques, bloqueLargo(ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "danger-text", v.Variante), SeparacionBloque))
+}
+
+// bloqueAviso es el `<p role="status" class="min-h-5">`: reserva su línea aunque esté
+// vacío y, con un aviso largo, crece.
+func bloqueAviso(v Vista, texto string) ui.Bloque {
+	b := bloqueLargo(ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text-muted", v.Variante), 0)
+	alto := b.Alto
+	b.Alto = func(ancho float32) float32 { return max(alto(ancho), 5*0.25*tema.Rem) }
+	return b
 }
 
 // ProgresoSubida es una subida en marcha: por cuál va, qué parte y cómo se para.
@@ -474,6 +488,13 @@ func centinela(v Vista, cargando bool) fyne.CanvasObject {
 func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 	titulo := ui.NuevoParrafo(g.Titulo, tema.TextoSM, ui.SemiNegrita, "text", v.Variante)
 	hijos, piezas := []fyne.CanvasObject{titulo}, []PiezaFlex{sinPartir(PiezaParrafo(titulo))}
+	telefono := v.Ventana > 0 && v.Ventana < ui.CorteSM
+	// Con el dedo, los 44 del botón se comen el `py-2` (`pointer-coarse:-my-2`): la
+	// cabecera, que va pegada arriba, crece 8 y no 24.
+	relleno, sale := tema.Espacio(2), float32(0)
+	if d.EnSeleccion && ui.EsTactil() {
+		sale = relleno
+	}
 	var recuentos []string
 	if g.Cuantas > 0 {
 		recuentos = append(recuentos, Recuento(v, "gallery.photoCount", g.Cuantas))
@@ -497,16 +518,17 @@ func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 			}
 		})
 		hijos, piezas = append(hijos, b), append(piezas, sinPartir(b.Pieza()))
-		if recuento != nil && v.Ventana > 0 && v.Ventana < ui.CorteSM {
+		if recuento != nil && telefono {
 			// En el teléfono: el mes y el botón arriba, cada uno en su extremo, y el
 			// recuento debajo, a todo el ancho.
 			extremos := FilaEncoge{Hueco: tema.Espacio(3), Separar: true, Piezas: []PiezaFlex{piezas[0], piezas[2]}}
 			arriba := container.New(extremos, titulo, b)
-			fila = container.New(DosRenglones{Hueco: tema.Espacio(0.5), RellenoY: tema.Espacio(2)}, arriba, recuento)
+			fila = container.New(DosRenglones{Hueco: tema.Espacio(0.5), RellenoY: relleno, Sale: sale}, arriba, recuento)
 		}
 	}
 	if fila == nil {
-		fila = container.New(FilaEncoge{Hueco: tema.Espacio(3), RellenoY: tema.Espacio(2), Piezas: piezas}, hijos...)
+		// En el teléfono el botón va al final de la línea del mes (`max-sm:ml-auto`).
+		fila = container.New(FilaEncoge{Hueco: tema.Espacio(3), RellenoY: relleno - sale, Piezas: piezas, Separar: telefono && d.EnSeleccion}, hijos...)
 	}
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v.Variante))
 	return container.New(conFondo{}, canvas.NewRectangle(tema.Color(fondoCabeceraMes(), v.Variante)), fila, filete)
@@ -752,16 +774,18 @@ func PantallaAlbumes(v Vista, d Albumes) *fyne.Container {
 		}
 	}).Con(ui.Primario, ui.TallaMD).ConIcono(iconos.Mas, 0)
 	alta.Cargando, alta.Inerte = d.Creando, d.Creando
-	crear := container.New(filaConCampoElastico{Hueco: tema.Espacio(2), MaxCampo: tema.Espacio(64)}, campo, alta)
+	// `min-w-0 flex-1 sm:w-64 sm:flex-none`: en un teléfono el campo llena la fila y
+	// «Crear» acaba en el margen, como lo de debajo.
+	tope := tema.Espacio(64)
+	if v.Ventana > 0 && v.Ventana < ui.CorteSM {
+		tope = 0
+	}
+	crear := container.New(filaConCampoElastico{Hueco: tema.Espacio(2), MaxCampo: tope}, campo, alta)
 	bloques := []ui.Bloque{
 		{Obj: Nav(v, SecAlbumes, d.AlIr), Margen: SeparacionBloque},
 		{Obj: crear, Margen: SeparacionSeccion},
 	}
-	if d.Error != "" {
-		bloques = append(bloques, ui.Bloque{
-			Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque,
-		})
-	}
+	bloques = conError(v, bloques, d.Error)
 	if seccion := seccionSugerencias(v, d); len(seccion) > 0 {
 		seccion[len(seccion)-1].Margen = 0
 		bloques = append(bloques, ui.Bloque{Obj: ui.PilaBloques(seccion...), Margen: SeparacionSeccion})
@@ -841,15 +865,12 @@ func seccionSugerencias(v Vista, d Albumes) []ui.Bloque {
 		})
 	}
 	if d.ExcluidaLoteIA {
-		bloques = append(bloques, ui.Bloque{
-			Obj:    ParrafoEn(v.Traduce("aiBatch.excludedHint"), tema.TextoXS, ui.Normal, "text-muted", v.Variante),
-			Margen: tema.Espacio(2),
-		})
+		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(v.Traduce("aiBatch.excludedHint"),
+			tema.TextoXS, ui.Normal, "text-muted", v.Variante), tema.Espacio(2)))
 	}
 	if d.Montones != nil && len(d.Montones) == 0 {
-		bloques = append(bloques, ui.Bloque{
-			Obj: ParrafoEn(v.Traduce("albums.suggestionsNone"), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
-		})
+		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(v.Traduce("albums.suggestionsNone"),
+			tema.TextoSM, ui.Normal, "text-muted", v.Variante), 0))
 	}
 	for _, m := range d.Montones {
 		bloques = append(bloques, ui.Bloque{Obj: filaMonton(v, m, d), Margen: tema.Espacio(3)})
@@ -912,7 +933,7 @@ func filaMonton(v Vista, fotos []api.Photo, d Albumes) fyne.CanvasObject {
 	hijos = append(hijos, ParrafoEn(Recuento(v, "gallery.photoCount", len(fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 	derecha := len(hijos)
 	// «Ver todas» y «Guardar como álbum»: dos botones de fantasma con su icono, en un
-	// grupo con `gap-1`. Eran un enlace subrayado y un botón relleno.
+	// grupo con `gap-1` que también se parte: en alemán no caben juntos en un teléfono.
 	ver := ui.NuevoBoton(v.Traduce("albums.suggestionSee"), func() {
 		if d.AlVer != nil {
 			d.AlVer(fotos)
@@ -923,7 +944,7 @@ func filaMonton(v Vista, fotos []api.Photo, d Albumes) fyne.CanvasObject {
 			d.AlGuardar(fotos)
 		}
 	}).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Album, 0)
-	hijos = append(hijos, container.New(ui.Fila{Hueco: tema.Espacio(1)}, ver, guardar))
+	hijos = append(hijos, enFlujo(tema.Espacio(1), ver, guardar))
 	fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(2)}, hijos...)
 	return recuadro(v, "", "border", tema.RadioMD,
 		ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(2), Abj: tema.Espacio(2)}, fila)
@@ -983,9 +1004,7 @@ func PantallaAlbum(v Vista, d AlbumAbierto) *fyne.Container {
 		{Obj: Nav(v, SecAlbumes, d.AlIr), Margen: SeparacionBloque},
 		{Obj: cabecera, Margen: SeparacionBloque},
 	}
-	if d.Error != "" {
-		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
-	}
+	bloques = conError(v, bloques, d.Error)
 	if aviso := avisoGaleria(v, Galeria{Subida: d.Subida, Arrastrando: d.Arrastrando}); aviso != nil {
 		bloques = append(bloques, ui.Bloque{Obj: aviso, Margen: SeparacionBloque})
 	}
@@ -1300,22 +1319,39 @@ func tarjetaAlbum(v Vista, a api.Album, o opcionesTarjeta) fyne.CanvasObject {
 // sobre la portada y se pinta encima porque va detrás en la lista: la insignia en su
 // esquina (`absolute start-2 top-2`), la chincheta enfrente, el «⋯» abajo a la derecha,
 // como el de la papelera, y el borde de la que está abierta. nil es que no lo lleva.
+//
+// Con cuadrada es la de «Compartido conmigo»: portada `aspect-square`, `mt-1` y el título
+// en `font-medium`. pie es la segunda línea entera, para recortarla (`truncate`); "", no
+// se toca.
 type tarjetaAlbumLayout struct {
-	id, titulo                        string
+	id, titulo, pie                   string
+	cuadrada                          bool
 	insignia, chincheta, mando, borde fyne.CanvasObject
 }
 
 var _ fyne.Layout = tarjetaAlbumLayout{}
 
-const margenPieAlbum = 2 * 0.25 * tema.Rem // `mt-2`
+const (
+	margenPieAlbum      = 2 * 0.25 * tema.Rem // `mt-2`
+	margenPieCompartida = 0.25 * tema.Rem     // `mt-1`
+)
 
-func (tarjetaAlbumLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	lado := float32(11 * tema.Rem) // `minmax(11rem,1fr)`
-	return fyne.NewSize(lado, (tarjetaAlbumLayout{}).AltoCon(objs, lado))
+// portada es el alto de la portada a ese ancho y lo que hay de ella al título.
+func (l tarjetaAlbumLayout) portada(ancho float32) (alto, margen float32) {
+	if l.cuadrada {
+		return ancho, margenPieCompartida
+	}
+	return ancho * 3 / 4, margenPieAlbum
 }
 
-func (tarjetaAlbumLayout) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
-	return ancho*3/4 + margenPieAlbum + tema.TextoSM.Linea + tema.TextoXS.Linea
+func (l tarjetaAlbumLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	lado := float32(11 * tema.Rem) // `minmax(11rem,1fr)`
+	return fyne.NewSize(lado, l.AltoCon(objs, lado))
+}
+
+func (l tarjetaAlbumLayout) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
+	alto, margen := l.portada(ancho)
+	return alto + margen + tema.TextoSM.Linea + tema.TextoXS.Linea
 }
 
 func (l tarjetaAlbumLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -1323,11 +1359,18 @@ func (l tarjetaAlbumLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		return
 	}
 	objs[0].Move(fyne.NewPos(0, 0))
-	alto := t.Width * 3 / 4
+	alto, margen := l.portada(t.Width)
 	objs[0].Resize(fyne.NewSize(t.Width, alto))
-	y := alto + margenPieAlbum
+	y := alto + margen
 	if titulo, ok := objs[1].(*canvas.Text); ok {
-		ui.Truncar(titulo, l.titulo, tema.TextoSM, ui.SemiNegrita, t.Width)
+		peso := ui.SemiNegrita
+		if l.cuadrada {
+			peso = ui.Medio
+		}
+		ui.Truncar(titulo, l.titulo, tema.TextoSM, peso, t.Width)
+	}
+	if pie, ok := objs[2].(*canvas.Text); ok && l.pie != "" {
+		ui.Truncar(pie, l.pie, tema.TextoXS, ui.Normal, t.Width)
 	}
 	objs[1].Move(fyne.NewPos(0, y))
 	objs[1].Resize(fyne.NewSize(t.Width, tema.TextoSM.Linea))
@@ -1383,28 +1426,29 @@ type Papelera struct {
 func PantallaPapelera(v Vista, d Papelera) *fyne.Container {
 	arriba := []fyne.CanvasObject{Nav(v, SecPapelera, d.AlIr)}
 	if len(d.Fotos) > 0 {
+		var mandos []fyne.CanvasObject
 		if d.Teselas.AlSeleccionar != nil {
 			alternar := d.Teselas.AlSeleccionar
 			if d.Teselas.EnSeleccion {
 				alternar = d.Teselas.AlSalir
 			}
-			arriba = append(arriba, ui.NuevoBoton(v.Traduce("gallery.select"), alternar).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Tic, 0))
+			mandos = append(mandos, ui.NuevoBoton(v.Traduce("gallery.select"), alternar).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Tic, 0))
 		}
 		if d.AlRestaurarTodo != nil {
-			arriba = append(arriba,
+			mandos = append(mandos,
 				ui.NuevoBoton(v.Traduce("trash.restoreAll"), d.AlRestaurarTodo).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Deshacer, 0))
 		}
-		arriba = append(arriba,
+		mandos = append(mandos,
 			ui.NuevoBoton(v.Traduce("trash.empty"), d.AlVaciar).Con(ui.Peligro, ui.TallaSM).ConIcono(iconos.Papelera, 0))
+		// Los dos van juntos (`ml-auto flex flex-wrap gap-2`): sueltos, «Restaurar todo» se
+		// quedaba pegado a la nav y solo «Vaciar» iba a la derecha.
+		arriba = append(arriba, enFlujo(tema.Espacio(2), mandos...))
 	}
 	bloques := []ui.Bloque{
 		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1, Partir: true, SaltoFila: SeparacionBloque + tema.Espacio(2)}, arriba...), Margen: SeparacionBloque},
-		// `min-h-5`: el aviso reserva su línea aunque esté vacío.
-		{Obj: ParrafoEn(d.Aviso, tema.TextoSM, ui.Normal, "text-muted", v.Variante), Alto: func(float32) float32 { return max(5*0.25*tema.Rem, tema.TextoSM.Linea) }},
+		bloqueAviso(v, d.Aviso),
 	}
-	if d.Error != "" {
-		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
-	}
+	bloques = conError(v, bloques, d.Error)
 	vacio := EstadoVacio(v, "trash.empty.title", "trash.empty.description", nil)
 	if d.Retencion > 0 {
 		vacio = ui.NuevoVacio(v.Traduce("trash.empty.title"), v.T.T("trash.retention", i18n.Vars{"count": d.Retencion}))
@@ -1568,20 +1612,18 @@ func PantallaRepetidas(v Vista, d Repetidas) *fyne.Container {
 	}
 	bloques := []ui.Bloque{
 		{Obj: Nav(v, SecRepetidas, d.AlIr), Margen: SeparacionBloque},
-		{Obj: titulo},
+		{Obj: titulo, Margen: tema.Espacio(1)},
 		// `max-w-2xl`: el párrafo no pasa de 42rem aunque haya sitio.
 		{Obj: container.New(anchoMaximo(42*tema.Rem), ui.NuevoParrafo(v.Traduce("dup.explain"),
 			tema.TextoSM, ui.Normal, "text-muted", v.Variante)), Margen: SeparacionBloque},
 	}
 	if d.ExcluidaLoteIA {
-		bloques = append(bloques, ui.Bloque{
-			Obj:    ParrafoEn(v.Traduce("aiBatch.excludedHint"), tema.TextoXS, ui.Normal, "text-muted", v.Variante),
-			Margen: SeparacionBloque,
-		})
+		// El `mb-4` es de la cabecera entera: esta línea va a `mt-1` de la explicación.
+		bloques[len(bloques)-1].Margen = tema.Espacio(1)
+		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(v.Traduce("aiBatch.excludedHint"),
+			tema.TextoXS, ui.Normal, "text-muted", v.Variante), SeparacionBloque))
 	}
-	if d.Error != "" {
-		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
-	}
+	bloques = conError(v, bloques, d.Error)
 	vacio := EstadoVacio(v, "dup.empty.title", "dup.empty.description", nil)
 	if cuerpo := CuerpoConEsqueleto(v, vacio, func() *ui.BloquesEsqueleto { return EsqueletoRepetidas(v, GruposEsqueletoRepetidas) }); cuerpo != nil {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo, Margen: tema.Espacio(6)})
@@ -1820,7 +1862,7 @@ func PantallaEncontradas(v Vista, d Encontradas) *fyne.Container {
 			hijos = append(hijos, anchoFijo(m, ladoReferencia))
 		}
 	}
-	hijos = append(hijos, ParrafoEn(v.Traduce(titulo), tema.TextoLG, ui.SemiNegrita, "text", v.Variante))
+	hijos = append(hijos, textoTruncable(v, v.Traduce(titulo), tema.TextoLG, ui.SemiNegrita, "text"))
 	if d.Coordenadas != "" {
 		hijos = append(hijos, ParrafoEn(d.Coordenadas, tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 	}
@@ -1837,19 +1879,18 @@ func PantallaEncontradas(v Vista, d Encontradas) *fyne.Container {
 
 	bloques := []ui.Bloque{
 		{Obj: Nav(v, SecFotos, d.AlIr), Margen: SeparacionBloque},
-		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: derecha}, hijos...), Margen: SeparacionBloque},
+		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(3)}, hijos...), Margen: SeparacionBloque},
 	}
 	if d.NotaCifradas {
-		nota := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2},
+		nota := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2, Partir: true, Elastico: 2},
 			iconos.Trazo(iconos.Candado, iconos.TallaSM, "text-muted", v.Variante).Objeto(),
 			ui.NuevoParrafo(v.Traduce("gallery.encrypted.note"), tema.TextoXS, ui.Normal, "text-muted", v.Variante))
 		bloques = append(bloques, ui.Bloque{Obj: nota, Margen: SeparacionBloque})
 	}
-	for _, p := range [...]struct{ texto, token string }{{d.Aviso, "text-muted"}, {d.Error, "danger-text"}} {
-		if p.texto != "" {
-			bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(p.texto, tema.TextoSM, ui.Normal, p.token, v.Variante), Margen: SeparacionBloque})
-		}
+	if d.Aviso != "" {
+		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(d.Aviso, tema.TextoSM, ui.Normal, "text-muted", v.Variante), SeparacionBloque))
 	}
+	bloques = conError(v, bloques, d.Error)
 	vacio := EstadoVacio(v, vacioTitulo, vacioTexto, nil)
 	if cuerpo := CuerpoConEsqueleto(v, vacio, esqueletoDeFilas(v)); cuerpo != nil {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
@@ -1866,7 +1907,7 @@ func PantallaEncontradas(v Vista, d Encontradas) *fyne.Container {
 // App.AbrirPublico). `alAbrir` es el `<a href={img(f.id, 'grande')}>` de cada tesela.
 func PantallaPublica(v Vista, titulo string, cuantas int, fotos []api.Photo, alAbrir func(api.Photo)) *fyne.Container {
 	bloques := []ui.Bloque{
-		{Obj: ParrafoEn(titulo, tema.Texto2XL, ui.SemiNegrita, "text", v.Variante)},
+		bloqueLargo(ui.NuevoParrafo(titulo, tema.Texto2XL, ui.SemiNegrita, "text", v.Variante), 0),
 		{
 			Obj:    ParrafoEn(Recuento(v, "gallery.photoCount", cuantas), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
 			Margen: SeparacionSeccion,
@@ -1982,10 +2023,10 @@ func NuevoBotonMes(texto string, todas bool, al func()) *BotonMes {
 	return b
 }
 
-// MedidaBotonMes es el rótulo con `px-2 py-0.5`.
+// MedidaBotonMes es el rótulo con `px-2 py-0.5`, y con el dedo sus 44 de alto.
 func MedidaBotonMes(texto string) fyne.Size {
 	m := ui.Medir(texto, tema.TextoXS, ui.Medio)
-	return fyne.NewSize(m.Width+2*tema.Espacio(2), tema.TextoXS.Linea+2*tema.Espacio(0.5))
+	return fyne.NewSize(m.Width+2*tema.Espacio(2), ui.SueloTactil(tema.TextoXS.Linea+2*tema.Espacio(0.5)))
 }
 
 // lineasBotonMes es el rótulo partido a lo que queda dentro del `px-2`.
@@ -2002,7 +2043,7 @@ func (b *BotonMes) Pieza() PiezaFlex {
 		RellenoX: 2 * tema.Espacio(2),
 		Min:      palabraMasLarga(b.Texto, medir) + 2*tema.Espacio(2),
 		Alto: func(ancho float32) float32 {
-			return float32(max(len(lineasBotonMes(b.Texto, ancho)), 1))*tema.TextoXS.Linea + 2*tema.Espacio(0.5)
+			return ui.SueloTactil(float32(max(len(lineasBotonMes(b.Texto, ancho)), 1))*tema.TextoXS.Linea + 2*tema.Espacio(0.5))
 		},
 	}
 }

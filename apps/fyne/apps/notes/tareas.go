@@ -289,7 +289,8 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 	n := DeNota(x.Note)
 	// Por valor, como en verTareas: las escrituras no heredan el contexto del repintado.
 	cambiar, posponer := p.cambiarTarea, p.posponer
-	casilla := ui.NuevaCasilla("", func(m bool) {
+	titulo := cmp.Or(n.Titulo, t("note.untitled", nil))
+	casilla := ui.NuevaCasilla(titulo, func(m bool) {
 		{
 			notaFuncion := cambiar
 			notaArgumento0 := x
@@ -297,18 +298,14 @@ func (p *Pantalla) filaTarea(x api.Tarea, v tema.Variante) fyne.CanvasObject {
 			p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
 		}
 	})
-	casilla.Marcada, casilla.Lado = x.Checked, LadoCasilla
-	titulo := n.Titulo
-	if titulo == "" {
-		titulo = t("note.untitled", nil)
-	}
+	casilla.SinEtiqueta, casilla.Marcada, casilla.Lado = true, x.Checked, LadoCasilla
 	tinta := "text"
 	if n.Terminada() {
 		tinta = "text-muted"
 	}
 	boton := NuevoBotonTitulo(titulo, tinta, t("tasks.openNotebook", nil), func() { p.abrirTarea(x) }).ConLetra(tema.TextoBase, ui.Normal)
 	boton.Tachada = n.Terminada()
-	piezas := []fyne.CanvasObject{celdaFila(casilla), boton}
+	piezas := []fyne.CanvasObject{celdaFila(casilla), container.New(tituloDeFila{}, boton)}
 	if n.Traslados > 0 && !n.Terminada() && p.anchoVentana() >= ui.CorteSM {
 		piezas = append(piezas, lineaTok(t("task.carried", i18n.Vars{"count": n.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v))
 	}

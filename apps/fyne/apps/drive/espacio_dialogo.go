@@ -196,7 +196,7 @@ func (de *dialogoEspacio) repetidos(v tema.Variante) fyne.CanvasObject {
 				de.marcados[el.ID] = si
 				de.contar()
 			})
-			c.SinEtiqueta, c.Marcada = true, de.marcados[el.ID]
+			c.SinEtiqueta, c.Marcada, c.LadoDedo = true, de.marcados[el.ID], ui.LadoEleccionDedo
 			de.casillas[el.ID] = c
 			filas = append(filas, de.fila(el, c, j > 0, v))
 		}

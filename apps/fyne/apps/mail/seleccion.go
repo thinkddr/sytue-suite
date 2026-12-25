@@ -86,7 +86,7 @@ func nuevaCasillaSeleccion(rotulo string, alCambiar func(bool)) *casillaSeleccio
 
 func (c *casillaSeleccion) MinSize() fyne.Size {
 	l := ladoCasillaSeleccion()
-	return fyne.NewSize(l, ui.SueloTactil(l))
+	return fyne.NewSquareSize(ui.SueloTactil(l))
 }
 
 func (c *casillaSeleccion) CreateRenderer() fyne.WidgetRenderer {
@@ -279,11 +279,9 @@ func (r *barraSeleccionRenderer) Layout(t fyne.Size) {
 	centro := func(alto float32) float32 { return (contenido - alto) / 2 }
 	lado := ui.MedidaBoton("", ui.TallaSM, 1).Height
 	ladoCas := ladoCasillaSeleccion()
-	altoCas := min(ui.SueloTactil(ladoCas), contenido)
 
 	x := MargenBarraSeleccion
-	r.casilla.Move(fyne.NewPos(x, centro(altoCas)))
-	r.casilla.Resize(fyne.NewSize(ladoCas, altoCas))
+	ui.ColocarDiana(r.casilla, fyne.NewPos(x, centro(ladoCas)), fyne.NewSquareSize(ladoCas))
 	x += ladoCas
 	r.elegir.Move(fyne.NewPos(x, centro(lado)))
 	r.elegir.Resize(fyne.NewSize(lado, lado))

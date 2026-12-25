@@ -588,7 +588,7 @@ var _ desktop.Hoverable = (*casillaFila)(nil)
 
 func nuevaCasillaFila(f *FilaConversacion) *casillaFila {
 	c := &casillaFila{fila: f}
-	c.SinEtiqueta = true
+	c.SinEtiqueta, c.LadoDedo = true, tema.Espacio(5) // `pointer-coarse:h-5 pointer-coarse:w-5`
 	c.AlCambiar = func(bool) {
 		if f.AlMarcar != nil {
 			f.AlMarcar()
@@ -704,7 +704,7 @@ func (b *botonEstrellaFila) Tapped(*fyne.PointEvent) {
 
 func (b *botonEstrellaFila) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
-	return fyne.NewSize(ladoBotonEstrella, ladoBotonEstrella)
+	return fyne.NewSquareSize(ui.SueloTactil(ladoBotonEstrella))
 }
 
 func (b *botonEstrellaFila) CreateRenderer() fyne.WidgetRenderer {
@@ -1158,8 +1158,7 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 		anchoAsunto = max(disponible-tallaEstrellaMovil-10, 0)
 		ex := derecha - ladoBotonEstrella + (ladoBotonEstrella-tallaEstrellaMovil)/2
 		ey := y + (tallaAsuntoMovil.Linea-ladoBotonEstrella)/2
-		r.btnEstrella.Move(fyne.NewPos(ex, ey))
-		r.btnEstrella.Resize(fyne.NewSize(ladoBotonEstrella, ladoBotonEstrella))
+		ui.ColocarDiana(r.btnEstrella, fyne.NewPos(ex, ey), fyne.NewSquareSize(ladoBotonEstrella))
 	}
 	ui.Truncar(r.asunto, f.Asunto, tallaAsuntoMovil, ui.Normal, anchoAsunto)
 	ui.ColocarTexto(r.asunto, tallaAsuntoMovil, x, y)

@@ -44,22 +44,24 @@ const (
 // lista es el `<section aria-label="Lista de contactos">`: cabecera, buscador con su
 // recuento y la lista virtualizada.
 func (p *Pantalla) lista() fyne.CanvasObject {
-	cabecera := ui.NuevaCabeceraApp(p.t("list.title", nil), p.accionesDeLista()...)
-	// «Contactos» ya lo dice la barra única del teléfono: ahí quedan las acciones.
-	cabecera.RepiteLaBarra = true
-	// La cabecera hace `flex-wrap`: en el panel de 279 las acciones bajan a una segunda
-	// línea y mide 76,25, como en producción. Su alto depende del ancho del panel.
-	cabecera.Ancho = p.anchoLista()
-	buscador := p.bloqueBuscador()
-
-	altos := []float32{ui.MedidaCabeceraApp(cabecera).Height, AltoBloqueBuscadorCon(p.hayRecuento(), p.mostrarCancelarSeleccion())}
-	hijos := []fyne.CanvasObject{cabecera, buscador}
+	var altos []float32
+	var hijos []fyne.CanvasObject
+	if !p.menuEnBuscador() {
+		cabecera := ui.NuevaCabeceraApp(p.t("list.title", nil), p.accionesDeLista()...)
+		// La cabecera hace `flex-wrap`: en el panel de 279 las acciones bajan a una segunda
+		// línea y mide 76,25, como en producción. Su alto depende del ancho del panel.
+		cabecera.Ancho = p.anchoLista()
+		altos = append(altos, ui.MedidaCabeceraApp(cabecera).Height)
+		hijos = append(hijos, cabecera)
+	}
+	altos = append(altos, AltoBloqueBuscadorCon(p.hayRecuento(), p.mostrarCancelarSeleccion()))
+	hijos = append(hijos, p.bloqueBuscador())
 	// Una libreta de solo lectura en su cuenta lo dice antes de la lista (Sytue Office).
 	// Un bloque de ayuda y no una franja de una línea: la frase entera cabe en el panel.
 	if aviso := p.avisoSoloLectura(); aviso != "" {
 		ayuda := ui.NuevaAyudaEnLinea(aviso).ConTono(ui.AyudaInfo)
-		altos = append(altos, ui.AltoAyudaEnLinea(ayuda, p.anchoLista()-2*RellenoBuscador)+RellenoBuscador)
-		hijos = append(hijos, container.New(layout.NewCustomPaddedLayout(0, RellenoBuscador, RellenoBuscador, RellenoBuscador), ayuda))
+		altos = append(altos, ui.AltoAyudaEnLinea(ayuda, p.anchoLista()-2*margenFila(p.enHoja()))+RellenoBuscador)
+		hijos = append(hijos, container.New(layout.NewCustomPaddedLayout(0, RellenoBuscador, margenFila(p.enHoja()), margenFila(p.enHoja())), ayuda))
 	}
 	// La barra de lote sale con algo marcado y red, entre el buscador y la lista.
 	if lote := p.barraLote(); lote != nil {
@@ -76,11 +78,15 @@ func (p *Pantalla) lista() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo := canvas.NewRectangle(tema.Color("surface", v))
 	filete := canvas.NewRectangle(tema.Color("border", v))
-	return container.New(&panelConFilete{}, fondo, franja, filete)
+	return container.New(&panelConFilete{sinFilete: p.enHoja()}, fondo, franja, filete)
 }
 
 // enHoja dice si la lista va en hoja única de teléfono (`< 768 px`, `max-md:`).
 func (p *Pantalla) enHoja() bool { return p.Ventana > 0 && p.Ventana < ui.Estrecho }
+
+// menuEnBuscador dice si el «…» de la lista va en la fila del buscador: en el teléfono
+// «Contactos» ya lo dice la barra única, y una cabecera solo para él era una franja vacía.
+func (p *Pantalla) menuEnBuscador() bool { return p.enHoja() && ui.EnBarraUnica() }
 
 // enSeleccion dice si la lista está en modo de selección múltiple (con algo marcado o
 // activado desde «Seleccionar» en móvil).
@@ -121,14 +127,14 @@ func (p *Pantalla) accionesDeLista() []fyne.CanvasObject {
 var HuecoAccionesLista = tema.Espacio(1.5)
 
 // anchoLista es lo que mide el `<section>` de la lista: el panel sin su `border-r`, o
-// la ventana en el teléfono (`max-md:w-full`, y el `border-r` sigue).
+// la ventana entera en el teléfono, donde no hay panel que separar de nada.
 func (p *Pantalla) anchoLista() float32 {
 	ventana := p.Ventana
 	if ventana == 0 {
 		ventana = ui.CorteXL
 	}
 	if ventana < ui.Estrecho {
-		return ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0) - tema.Borde
+		return ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0)
 	}
 	return ui.AcotarAnchoPanel(ui.AnchoPanel(ventana), ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0)) - tema.Borde
 }
@@ -245,6 +251,9 @@ func (p *Pantalla) buscadorVivo() *ui.Entrada {
 func (p *Pantalla) bloqueBuscador() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	hijos := []fyne.CanvasObject{p.buscadorVivo()}
+	if p.menuEnBuscador() {
+		hijos[0] = container.New(filaBuscador{}, p.buscadorVivo(), p.botonMasLista())
+	}
 	if p.hayRecuento() {
 		conCasilla := !p.enHoja() || p.enSeleccion()
 		conCancelar := p.mostrarCancelarSeleccion()
@@ -267,15 +276,43 @@ func (p *Pantalla) bloqueBuscador() fyne.CanvasObject {
 			piezas = append(piezas, ui.NuevoBoton(p.t("common.cancel", nil), p.AlSoltarMarcados).Con(ui.Fantasma, ui.TallaSM))
 		}
 		fila := container.New(filaRecuento{sinCasilla: !conCasilla, conCancelar: conCancelar}, piezas...)
+		// `marco:max-md:px-0`: en el teléfono el buscador ya va al margen de las filas.
+		var sangria float32 = SangriaRecuento
+		if p.enHoja() && tema.EsMarco() {
+			sangria = 0
+		}
 		hijos = append(hijos, ui.Espaciador(MargenRecuento),
-			conRelleno(ui.Margen{Izq: SangriaRecuento, Der: SangriaRecuento}, fila))
+			conRelleno(ui.Margen{Izq: sangria, Der: sangria}, fila))
 	}
 	bloque := ui.EnColumna(0, hijos...)
 	// El filete de abajo es del bloque, no del campo.
 	filete := canvas.NewRectangle(tema.Color("border", v))
 	return container.New(&conFilete{}, conRelleno(ui.Margen{
-		Izq: RellenoBuscador, Arr: RellenoBuscador, Der: RellenoBuscador, Abj: RellenoBuscador,
+		Izq: margenFila(p.enHoja()), Arr: RellenoBuscador, Der: margenFila(p.enHoja()), Abj: RellenoBuscador,
 	}, bloque), filete)
+}
+
+// HuecoBuscador es el `max-md:gap-x-2` entre el buscador y el «…».
+var HuecoBuscador = tema.Espacio(2)
+
+// filaBuscador es la fila del teléfono: el buscador y, a la derecha, el «…» a su ancho.
+// El buscador se queda con lo que sobre, que importando es menos: el «…» lleva la cuenta.
+type filaBuscador struct{}
+
+var _ fyne.Layout = filaBuscador{}
+
+func (filaBuscador) MinSize(o []fyne.CanvasObject) fyne.Size {
+	campo, mas := o[0].MinSize(), o[1].MinSize()
+	return fyne.NewSize(campo.Width+HuecoBuscador+mas.Width, max(campo.Height, mas.Height))
+}
+
+func (filaBuscador) Layout(o []fyne.CanvasObject, t fyne.Size) {
+	mas := o[1].MinSize()
+	campo := fyne.NewSize(max(t.Width-mas.Width-HuecoBuscador, 0), o[0].MinSize().Height)
+	o[0].Resize(campo)
+	o[0].Move(fyne.NewPos(0, (t.Height-campo.Height)/2))
+	o[1].Resize(mas)
+	o[1].Move(fyne.NewPos(t.Width-mas.Width, (t.Height-mas.Height)/2))
 }
 
 // AltoBloqueBuscador es el `border-b p-3` entero: el campo (31,5), el `p-3` arriba y
@@ -337,8 +374,7 @@ func (f filaRecuento) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	idx := 0
 	var x float32
 	if !f.sinCasilla && idx < len(objs) {
-		objs[idx].Move(fyne.NewPos(0, (t.Height-ui.LadoEleccion)/2))
-		objs[idx].Resize(fyne.NewSize(ui.LadoEleccion, ui.LadoEleccion))
+		ui.ColocarDiana(objs[idx], fyne.NewPos(0, (t.Height-ui.LadoEleccion)/2), fyne.NewSquareSize(ui.LadoEleccion))
 		x = ui.LadoEleccion + HuecoRecuento
 		idx++
 	}
@@ -451,7 +487,7 @@ func (p *Pantalla) listaViva() fyne.CanvasObject {
 	for i, fila := range p.filasLista {
 		alto := AltoCabeceraLista
 		if fila.cabecera == "" {
-			alto = MedidaFilaContacto(subtituloDe(p.Contactos[fila.contacto]) != "")
+			alto = MedidaFilaContacto(subtituloDe(p.Contactos[fila.contacto]) != "") + 2*aireFila(p.enHoja())
 		}
 		p.virtual.SetItemHeight(i, alto)
 	}
@@ -523,7 +559,7 @@ func porInicial(lista []api.Contact, l i18n.Locale, porApellido bool) []api.Cont
 // mapa de `filas`: no enseña ningún contacto y el teclado no debe encontrarla.
 func (p *Pantalla) ponerCabecera(f *FilaContacto, inicial string) {
 	delete(p.filas, f)
-	f.Cabecera = inicial
+	f.Cabecera, f.EnHoja = inicial, p.enHoja()
 	f.EsCursor = false
 	f.Nombre, f.Subtitulo, f.Foto = "", "", nil
 	f.Abierta, f.Marcada, f.Destacado = false, false, false
@@ -552,6 +588,7 @@ func (p *Pantalla) rellenarFila(f *FilaContacto, c api.Contact) {
 	f.Marcada = p.Marcados[c.ID]
 	enHoja := p.enHoja()
 	enSel := p.enSeleccion()
+	f.EnHoja = enHoja
 	f.OcultarCasilla = enHoja && !enSel
 	f.MarcaAlTocar = enHoja && enSel
 	f.RotuloCasilla = p.t("list.select", i18n.Vars{"name": f.Nombre})
@@ -718,8 +755,8 @@ func subtituloDe(c api.Contact) string {
 func (p *Pantalla) esqueletoLista() fyne.CanvasObject {
 	return ui.NuevasFilasEsqueleto(6, ui.DelanteroAvatar, 2).ConReceta(ui.RecetaEsqueleto{
 		Alto:           AltoFilaEsqueleto,
-		Izq:            ui.MargenFila,
-		Der:            ui.MargenFila,
+		Izq:            margenFila(p.enHoja()),
+		Der:            margenFila(p.enHoja()),
 		Delantero:      fyne.NewSize(LadoEsqueleto, LadoEsqueleto),
 		HuecoDelantero: ui.HuecoFila,
 		Rayas: []ui.RayaEsqueleto{
@@ -851,27 +888,35 @@ func (conFilete) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 }
 
 // panelConFilete pinta el fondo del panel, su contenido y el `border-r` de la derecha:
-// el contenido ocupa 279 de los 280, que es lo que mide el `<section>` en el volcado.
-type panelConFilete struct{}
+// el contenido ocupa 279 de los 280, que es lo que mide el `<section>` en el volcado. En
+// el teléfono no hay ficha al lado: sin filete, que ahí era una raya en el canto.
+type panelConFilete struct{ sinFilete bool }
 
 var _ fyne.Layout = panelConFilete{}
 
-func (panelConFilete) MinSize(objs []fyne.CanvasObject) fyne.Size {
+func (p panelConFilete) grosor() float32 {
+	if p.sinFilete {
+		return 0
+	}
+	return tema.Borde
+}
+
+func (p panelConFilete) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	if len(objs) < 2 {
 		return fyne.Size{}
 	}
 	m := objs[1].MinSize()
-	return fyne.NewSize(m.Width+tema.Borde, m.Height)
+	return fyne.NewSize(m.Width+p.grosor(), m.Height)
 }
 
-func (panelConFilete) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+func (p panelConFilete) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if len(objs) < 3 {
 		return
 	}
 	objs[0].Resize(t)
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[1].Move(fyne.NewPos(0, 0))
-	objs[1].Resize(fyne.NewSize(max(t.Width-tema.Borde, 0), t.Height))
-	objs[2].Move(fyne.NewPos(t.Width-tema.Borde, 0))
-	objs[2].Resize(fyne.NewSize(tema.Borde, t.Height))
+	objs[1].Resize(fyne.NewSize(max(t.Width-p.grosor(), 0), t.Height))
+	objs[2].Move(fyne.NewPos(t.Width-p.grosor(), 0))
+	objs[2].Resize(fyne.NewSize(p.grosor(), t.Height))
 }

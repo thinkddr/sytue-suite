@@ -136,26 +136,21 @@ func (g *gestorAlias) pintar() {
 		rueda := ui.NuevaRueda(16, "text-subtle", v)
 		rueda.Rotulo = t.T("aliases.loading", nil)
 		tuyas = container.New(ui.Margen{Arr: tema.Espacio(4), Abj: tema.Espacio(4)},
-			container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+			container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
 				ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle")))
 	case Error:
-		icono := iconos.Trazo(iconos.Aviso, 16, "text", v)
-		tuyas = container.New(ui.Margen{Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
-			container.New(ui.Columna{Hueco: tema.Espacio(2)},
-				container.New(ui.Fila{Hueco: tema.Espacio(2)}, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, icono.Objeto()),
-					ui.NuevoRotulo(t.T("aliases.loadError", nil), tema.TextoSM, ui.Normal, "text")),
-				container.New(ui.Fila{}, ui.NuevoBoton(t.T("common.retry", nil), g.cargar).Con(ui.Secundario, ui.TallaSM))))
+		tuyas = errorConReintento(t.T("aliases.loadError", nil), t.T("common.retry", nil), g.cargar, tema.Espacio(2), g.ancho, v)
 	default:
 		var filas []fyne.CanvasObject
 		if g.principal != "" {
-			filas = append(filas, filaAlias(ui.NuevoRotulo(g.principal, tema.TextoSM, ui.Medio, "text"),
+			filas = append(filas, filaAlias(textoRecortado(g.principal, tema.TextoSM, ui.Medio, "text", v),
 				ui.NuevaInsignia(t.T("aliases.primary", nil), ui.InsigniaNeutra)))
 		}
 		for _, a := range g.alias {
 			x := ui.NuevoBoton(t.T("aliases.deleteAlias", i18n.Vars{"address": a.Address}), func() { g.borrar(a) }).
 				Con(ui.Fantasma, ui.TallaSM)
 			x.SoloIcono, x.Icono, x.TamIcono = true, iconos.Cerrar, 16
-			filas = append(filas, filaAlias(ui.NuevoRotulo(a.Address, tema.TextoSM, ui.Normal, "text"), x))
+			filas = append(filas, filaAlias(textoRecortado(a.Address, tema.TextoSM, ui.Normal, "text", v), x))
 		}
 		if len(g.alias) == 0 {
 			vacio := ui.NuevoVacio(t.T("aliases.emptyTitle", nil), t.T("aliases.emptyDescription", nil))

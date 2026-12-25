@@ -6,6 +6,7 @@ package escritorio
 import (
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -36,9 +37,12 @@ func TestQueSeBuscaDesdeElEscritorio(t *testing.T) {
 // VISTO EN ROJO (24-12-2026) sin turno: se hacían las tres a la vez.
 func TestUnaBusquedaLentaNoSeEspera(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
+		var mu sync.Mutex
 		var hechas []string
 		b := nuevoBuscador(Busqueda{Buscar: func(q string) []Hallazgo {
+			mu.Lock()
 			hechas = append(hechas, q)
+			mu.Unlock()
 			time.Sleep(time.Second)
 			return []Hallazgo{{Titulo: q}}
 		}})
@@ -52,8 +56,12 @@ func TestUnaBusquedaLentaNoSeEspera(t *testing.T) {
 			t.Errorf("el escritorio ha esperado %v", d)
 		}
 		time.Sleep(5 * time.Second)
-		if !slices.Equal(hechas, []string{"ac"}) {
-			t.Errorf("se han hecho %q", hechas)
+		synctest.Wait()
+		mu.Lock()
+		got := slices.Clone(hechas)
+		mu.Unlock()
+		if !slices.Equal(got, []string{"ac"}) {
+			t.Errorf("se han hecho %q", got)
 		}
 	})
 }

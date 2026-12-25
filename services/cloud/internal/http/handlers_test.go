@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -163,6 +164,7 @@ type fakeSvc struct {
 	addMemberSub  string
 	addMemberRole domain.Role
 	rmMemberErr   error
+	effMu         sync.Mutex
 	effRole       domain.Role
 	effFromMember bool
 	effErr        error
@@ -543,7 +545,15 @@ func (f *fakeSvc) AcceptPendingMember(_ context.Context, sub, email string) (boo
 	return f.acceptPending, f.acceptErr
 }
 
+func (f *fakeSvc) setEffRole(r domain.Role) {
+	f.effMu.Lock()
+	f.effRole = r
+	f.effMu.Unlock()
+}
+
 func (f *fakeSvc) EffectiveRole(_ context.Context, sub string) (domain.Role, bool, error) {
+	f.effMu.Lock()
+	defer f.effMu.Unlock()
 	if r, ok := f.rolesBySub[sub]; ok {
 		return r, true, f.effErr
 	}

@@ -2046,7 +2046,9 @@ export function PdfApp({
             error ? 'bg-danger-bg text-danger-text' : 'bg-success-bg text-success-text'
           }`}
         >
-          <span>{error || aviso}</span>
+          {/* Se reparte al lado de sus acciones: en un teléfono, «Cerrar» en su propia línea eran
+              50 px más de franja tapando la hoja. */}
+          <span class="max-w-max flex-1 basis-40">{error || aviso}</span>
           <span class="flex items-center gap-3">
             {/* Junto al aviso del cambio que se desharía, no de cualquier otro. */}
             {!error && vistaPdf.cambio?.aviso === aviso && (

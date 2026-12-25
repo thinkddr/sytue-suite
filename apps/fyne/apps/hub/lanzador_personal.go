@@ -64,9 +64,8 @@ func (r *lanzadorRenderer) enlaceDePersonalizar(ocultas int) *ui.Enlace {
 	if ocultas > 0 {
 		texto = t.T("launcher.customizeHidden", i18n.Vars{"count": ocultas})
 	}
-	e := enlace(texto, ui.Medio, r.l.personalizar)
+	e := enlace(texto, ui.Medio, r.l.personalizar).ConDiana()
 	e.Boton = true
-	e.Sangria = max(SangriaEnlace, (ui.SueloTactil(0)-tema.TextoSM.Linea)/2)
 	return e
 }
 
@@ -676,7 +675,7 @@ func (r *lanzadorRenderer) filaConMenu(h api.HubHit, fijado bool) fyne.CanvasObj
 		}
 		ui.NuevoMenu(opciones...).Mostrar(b)
 	}
-	return container.New(conAlLado{margen: huecoFilaPanel, arriba: altoReciente() - 2}, f, b)
+	return container.New(conAlLado{margen: margenMenu(huecoFilaPanel), arriba: altoReciente() - 2}, f, b)
 }
 
 func (l *Lanzador) ponerRecientes(v RecientesMios) {

@@ -1636,6 +1636,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                       <>
                         {tabla ? (
                           <MenuItem
+                            icon={<Icon name="link" size={16} />}
                             onClick={() => {
                               cerrar();
                               setDialogo({ tipo: 'conexiones' });
@@ -1646,6 +1647,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         ) : null}
                         <MenuSeparator />
                         <MenuItem
+                          icon={<Icon name="pen" size={16} />}
                           onClick={() => {
                             cerrar();
                             void renombrarBase();
@@ -1654,6 +1656,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           {t('base.rename')}
                         </MenuItem>
                         <MenuItem
+                          icon={<Icon name="text" size={16} />}
                           onClick={() => {
                             cerrar();
                             setErrorDialogo('');
@@ -1673,6 +1676,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         </MenuItem>
                         <MenuItem
                           danger
+                          icon={<Icon name="trash" size={16} />}
                           onClick={() => {
                             cerrar();
                             void borrarBase();
@@ -1729,9 +1733,10 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
           </ul>
         ) : null}
 
+        {/* Sin `base` no ha llegado nada: lo dice el error de arriba, y no se sabe si hay tablas. */}
         {cargando ? (
           <Skeleton height="12rem" />
-        ) : tablas.length === 0 ? (
+        ) : !base ? null : tablas.length === 0 ? (
           <VacioGuiado
             t={t}
             vacio={vacioDe('sinTablas', { esquema: esPropietario, escribir: puedeEditar })}
@@ -1805,6 +1810,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                               <>
                                 <MenuSeparator />
                                 <MenuItem
+                                  icon={<Icon name="plus" size={16} />}
                                   onClick={() => {
                                     cerrar();
                                     setDialogo({ tipo: 'vista' });
@@ -1814,6 +1820,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                                 </MenuItem>
                                 {vista ? (
                                   <MenuItem
+                                    icon={<Icon name="settings" size={16} />}
                                     onClick={() => {
                                       cerrar();
                                       setErrorDialogo('');
@@ -1837,6 +1844,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                                 {vista ? (
                                   <MenuItem
                                     danger
+                                    icon={<Icon name="trash" size={16} />}
                                     onClick={() => {
                                       cerrar();
                                       void borrarVista(vista);
@@ -1913,6 +1921,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                                   {t('field.add')}
                                 </MenuItem>
                                 <MenuItem
+                                  icon={<Icon name="pen" size={16} />}
                                   onClick={() => {
                                     cerrar();
                                     void renombrarTabla();
@@ -1931,6 +1940,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                                 </MenuItem>
                                 <MenuItem
                                   danger
+                                  icon={<Icon name="trash" size={16} />}
                                   onClick={() => {
                                     cerrar();
                                     void borrarTabla();
@@ -2028,6 +2038,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                               <>
                                 <MenuSeparator />
                                 <MenuItem
+                                  icon={<Icon name="plus" size={16} />}
                                   onClick={() => {
                                     cerrar();
                                     void nuevaTabla();
@@ -2036,6 +2047,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                                   {t('table.add')}
                                 </MenuItem>
                                 <MenuItem
+                                  icon={<Icon name="upload" size={16} />}
                                   onClick={() => {
                                     cerrar();
                                     setDialogo({ tipo: 'importar' });

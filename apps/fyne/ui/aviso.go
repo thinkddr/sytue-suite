@@ -90,7 +90,7 @@ var (
 	margenYAviso    = tema.Espacio(3)   // py-3 del icono y del bloque de texto
 	margenDerAviso  = tema.Espacio(3)   // pr-3
 	ladoCerrarAviso = tema.Espacio(7)   // h-7 w-7 del aspa: 28
-	arribaCerrar    = tema.Espacio(1)   // mt-1 del aspa
+	arribaCerrar    = tema.Espacio(1)   // mt-1 del aspa; con el dedo, arribaAspaAviso
 	sepDescripcion  = tema.Espacio(0.5) // mt-0.5
 	sepAccion       = tema.Espacio(1.5) // mt-1.5
 )
@@ -167,8 +167,23 @@ func NuevoAviso(t TonoAviso, titulo, descripcion string) *Aviso {
 
 // anchoTextoAviso es la columna `flex-1` del texto con la tarjeta a `ancho`: lo que
 // dejan los bordes, la banda, el glifo, el aspa, el `pr-3` y los tres `gap-3`.
+//
+// El aspa cuenta sus 28 también con el dedo: su diana de 44 crece hacia los `gap-3` y el
+// `pr-3` (`pointer-coarse:-mx-2`), sin quitarle sitio al texto.
 func anchoTextoAviso(ancho float32) float32 {
 	return max(ancho-2*tema.Borde-anchoBarraAviso-3*huecoAviso-iconos.TallaMD-ladoCerrarAviso-margenDerAviso, 0)
+}
+
+// ladoAspaAviso es la diana del aspa: 28, y 44 con el dedo. arribaAspaAviso es su
+// `mt-1`, que con el dedo se quita (`pointer-coarse:mt-0`): los 44 ya la centran con el
+// glifo del tono, y con él la tarjeta de un solo título crecería seis píxeles por nada.
+func ladoAspaAviso() float32 { return SueloTactil(ladoCerrarAviso) }
+
+func arribaAspaAviso() float32 {
+	if EsTactil() {
+		return 0
+	}
+	return arribaCerrar
 }
 
 // Los dos párrafos del aviso: el título en `text-base font-semibold` y la descripción
@@ -203,7 +218,7 @@ func AltoBloqueTextoAviso(a *Aviso, ancho float32) float32 {
 // mide lo que su pieza más alta, más sus dos bordes. Las tres piezas que compiten son
 // la columna de texto, el icono con su `py-3` (39) y el aspa con su `mt-1` (28).
 func MedidaAviso(a *Aviso, ancho float32) fyne.Size {
-	alto := max(AltoBloqueTextoAviso(a, ancho), 2*margenYAviso+iconos.TallaMD, arribaCerrar+ladoCerrarAviso)
+	alto := max(AltoBloqueTextoAviso(a, ancho), 2*margenYAviso+iconos.TallaMD, arribaAspaAviso()+ladoAspaAviso())
 	return fyne.NewSize(ancho, alto+2*tema.Borde)
 }
 
@@ -357,12 +372,16 @@ func (r *avisoRenderer) Layout(t fyne.Size) {
 	}
 	if r.accion != nil {
 		y += sepAccion
-		r.accion.Move(fyne.NewPos(x, y))
+		// Con el dedo la zona crece a 44 sin mover el texto: «Deshacer» dura diez
+		// segundos y no puede exigir puntería.
+		r.accion.Sangria = (SueloTactil(tema.TextoSM.Linea) - tema.TextoSM.Linea) / 2
+		r.accion.Move(fyne.NewPos(x, y-r.accion.Sangria))
 		r.accion.Resize(MedidaEnlace(r.accion))
 	}
 
-	r.a.aspa.Resize(fyne.NewSize(ladoCerrarAviso, ladoCerrarAviso))
-	r.a.aspa.Move(fyne.NewPos(t.Width-b-margenDerAviso-ladoCerrarAviso, b+arribaCerrar))
+	lado := ladoAspaAviso()
+	r.a.aspa.Resize(fyne.NewSquareSize(lado))
+	r.a.aspa.Move(fyne.NewPos(t.Width-b-margenDerAviso-(lado+ladoCerrarAviso)/2, b+arribaAspaAviso()))
 }
 
 func (r *avisoRenderer) Refresh() {
@@ -644,6 +663,12 @@ func (p *PilaAvisos) instantanea() []*Aviso {
 	defer p.mu.Unlock()
 	return slices.Clone(p.avisos)
 }
+
+// Visible es falso sin avisos. La pila ocupa la ventana entera y va la última: vacía pero
+// «a la vista», la ruta de cada toque que da el driver móvil (`touchPath`, el último
+// objeto que cubre el punto) acababa en ella y no en el botón pulsado, que se quedaba sin
+// su fondo de pulsado.
+func (p *PilaAvisos) Visible() bool { return p.BaseWidget.Visible() && len(p.instantanea()) > 0 }
 
 // CreateRenderer construye la pila. No pinta fondo: es un hueco transparente del
 // tamaño de la ventana con los avisos colocados en su esquina.

@@ -750,7 +750,32 @@ func (f *Ficha) barraEstado(v tema.Variante) (fyne.CanvasObject, float32) {
 		}
 	}
 	b.colocar(f.anchoCampos())
+	if !b.unaFila && ui.EsTactil() && f.Movil {
+		return b.enTira()
+	}
 	return container.New(b, objs...), b.alto
+}
+
+// enTira es la franja del teléfono con el dedo: las acciones y las etapas en una fila que
+// se corre de lado (`FILA_UNICA_EN_MOVIL`), empezando por el paso siguiente.
+func (b *barraEstado) enTira() (fyne.CanvasObject, float32) {
+	rotulo := b.etapa.Objeto()
+	ps := append(slices.Clone(b.acciones), piezaDe(rotulo, rotulo.MinSize()))
+	ps = append(ps, b.etapas[1:]...)
+	tira := enTira(ps, "surface-sunken", func(anterior, actual fyne.CanvasObject) float32 {
+		switch _, etapa := actual.(*Etapa); {
+		case actual == rotulo:
+			return HuecoBarraEstado
+		case anterior == rotulo:
+			return HuecoEtapas + MargenRotuloFil
+		case etapa:
+			return HuecoEtapas
+		}
+		return HuecoAccionesEstado
+	})
+	tira.Relleno = fyne.NewSize(FichaPX, BarraEstadoPY)
+	l := &cajaConTira{fondo: b.pintarFondo, tira: tira}
+	return container.New(l, append(b.fondo.Objetos(), b.arriba, b.abajo, tira)...), l.MinSize(nil).Height
 }
 
 // barraEstado coloca la franja: `flex flex-wrap items-center justify-between gap-3`.
@@ -763,6 +788,8 @@ type barraEstado struct {
 	tamA, tamE       fyne.Size
 	dxE, dyE, dyA    float32
 	alto             float32
+	// unaFila es que las acciones y las etapas caben en la misma línea.
+	unaFila bool
 }
 
 func (b *barraEstado) colocar(util float32) {
@@ -772,23 +799,31 @@ func (b *barraEstado) colocar(util float32) {
 	b.posE, b.tamE = EnvolverConRotulo(ae, he, HuecoEtapas, HuecoEtapas, util)
 	// Un grupo vacío no ocupa: `justify-between` con un hijo sin nada dentro sigue
 	// siendo un hijo, pero de ancho cero.
-	if b.tamA.Width+HuecoBarraEstado+b.tamE.Width <= util {
+	b.unaFila = b.tamA.Width+HuecoBarraEstado+b.tamE.Width <= util
+	if b.unaFila {
 		fila := max(b.tamA.Height, b.tamE.Height)
 		b.dyA, b.dxE, b.dyE = (fila-b.tamA.Height)/2, util-b.tamE.Width, (fila-b.tamE.Height)/2
 		b.alto = fila + 2*BarraEstadoPY + 2*tema.Borde
 		return
 	}
-	b.dyA, b.dxE, b.dyE = 0, 0, b.tamA.Height+HuecoBarraEstado
+	b.dyA, b.dxE, b.dyE = 0, 0, 0
+	if len(b.acciones) > 0 { // sin acciones no hay fila de arriba ni hueco que dejar
+		b.dyE = b.tamA.Height + HuecoBarraEstado
+	}
 	b.alto = b.dyE + b.tamE.Height + 2*BarraEstadoPY + 2*tema.Borde
 }
 
 func (b *barraEstado) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, b.alto) }
 
-func (b *barraEstado) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+func (b *barraEstado) pintarFondo(t fyne.Size) {
 	b.fondo.Redimensionar(t)
 	b.arriba.Resize(fyne.NewSize(t.Width, tema.Borde))
 	b.abajo.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	b.abajo.Resize(fyne.NewSize(t.Width, tema.Borde))
+}
+
+func (b *barraEstado) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	b.pintarFondo(t)
 	x0, y0 := FichaPX, tema.Borde+BarraEstadoPY
 	colocarPiezas(b.acciones, b.posA, x0, y0+b.dyA)
 	for i, p := range b.etapas {
@@ -835,7 +870,7 @@ func (e *Etapa) MinSize() fyne.Size {
 		borde = 0
 	}
 	return fyne.NewSize(ui.Medir(e.Rotulo, tema.TextoXS, e.peso()).Width+2*EtapaPX+borde,
-		tema.TextoXS.Linea+2*EtapaPY+borde)
+		ui.SueloTactil(tema.TextoXS.Linea+2*EtapaPY+borde))
 }
 
 // CreateRenderer construye la píldora.
@@ -1052,7 +1087,7 @@ func NuevoEnlaceIcono(i iconos.Icono, nombre string, alPulsar func()) *EnlaceIco
 // MinSize es el icono con su relleno.
 func (e *EnlaceIcono) MinSize() fyne.Size {
 	e.ExtendBaseWidget(e)
-	return fyne.NewSize(14+2*ImprimirPX, 14+2*ImprimirPY)
+	return fyne.NewSize(ui.SueloTactil(14+2*ImprimirPX), ui.SueloTactil(14+2*ImprimirPY))
 }
 
 // CreateRenderer construye el fondo y el icono.
@@ -1085,7 +1120,7 @@ func (r *enlaceIconoRenderer) Destroy() {}
 func (r *enlaceIconoRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	r.icono.Colocar(ImprimirPX, ImprimirPY, 14)
+	r.icono.Colocar((t.Width-14)/2, (t.Height-14)/2, 14)
 }
 
 func (r *enlaceIconoRenderer) Refresh() {

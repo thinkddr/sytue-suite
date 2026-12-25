@@ -121,7 +121,7 @@ func conExtension(ruta string, extensiones []string) string {
 // guionGuardarWindows es el SaveFileDialog: el cuadro «Guardar como» del Explorador, que
 // pregunta él si pisa un fichero que ya existe. Título, nombre y filtro van en Base64
 // ([cadenaPowerShell], FYS-12).
-func guionGuardarWindows(titulo, nombre string, extensiones []string) string {
+func guionGuardarWindows(titulo, nombre string, extensiones []string) string { //nolint:unused // solo en guardarcomo_windows.go y en su prueba, que corre en Linux
 	patrones := make([]string, len(extensiones))
 	for i, e := range extensiones {
 		patrones[i] = titulo + " (*." + e + ")|*." + e

@@ -26,6 +26,7 @@ import { parseEmote } from '../lib/commands.js';
 import { customEmojiMap, customEmojiSrc } from '../lib/customEmoji.js';
 
 import { copyToClipboard } from '../lib/clipboard.js';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import type { T } from '../i18n/index.js';
 
 interface Props {
@@ -623,7 +624,7 @@ function renderNode(node: MdNode, key: number | string, ctx: RenderCtx): JSX.Ele
             <span class="sytue-meta">{node.lang || ctx.t?.('message.code') || 'código'}</span>
             <button
               type="button"
-              class="text-text-muted hover:text-text sytue-focus-ring rounded px-1 text-xs"
+              class={`text-text-muted hover:text-text sytue-focus-ring rounded px-1 text-xs ${DIANA_DE_ENLACE}`}
               onClick={() => void copyToClipboard(node.text)}
             >
               {ctx.t?.('action.copy') ?? ''}

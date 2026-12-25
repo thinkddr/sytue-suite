@@ -11,7 +11,8 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Modal, Radio, Skeleton, Textarea, EmptyState } from '@sytue/ui';
+import { Button, Modal, Radio, Skeleton, Textarea, EmptyState, cx } from '@sytue/ui';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import { useToastConSesion } from '../lib/toastConSesion.js';
 import {
   ChatHttpError,
@@ -47,7 +48,10 @@ export function BlockedFold({ t, onShow }: { t: T; onShow: () => void }): JSX.El
       {t('block.folded')}{' '}
       <button
         type="button"
-        class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2"
+        class={cx(
+          'hover:text-text sytue-focus-ring shrink-0 rounded-sm font-semibold underline underline-offset-2',
+          DIANA_DE_ENLACE,
+        )}
         onClick={onShow}
       >
         {t('block.show')}

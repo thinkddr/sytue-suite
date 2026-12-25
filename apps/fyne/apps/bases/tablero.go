@@ -47,6 +47,21 @@ func (a anchoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(fyne.NewSize(a.Ancho, t.Height))
 }
 
+// sinCrecer deja a su hijo con sus 44 de dedo sin que crezca la línea que lo lleva, que se
+// queda en Alto: lo que sobra cae a partes iguales en el relleno de arriba y en el hueco de
+// abajo (`pointer-coarse:-my-2.5` en la web).
+type sinCrecer struct{ Alto float32 }
+
+func (s sinCrecer) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(objs[0].MinSize().Width, s.Alto)
+}
+
+func (s sinCrecer) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	alto := objs[0].MinSize().Height
+	objs[0].Move(fyne.NewPos(0, (t.Height-alto)/2))
+	objs[0].Resize(fyne.NewSize(t.Width, alto))
+}
+
 // objetoTablero es Tablero.tsx: una columna por opción del campo de selección y una
 // tarjeta por registro. Mover es escribir ese campo en el registro: lo decide y lo valida
 // el servicio, como en la rejilla.
@@ -90,7 +105,8 @@ func (p *Pantalla) objetoTablero(v tema.Variante, agrupar api.BasesField, puedeE
 		hijos := make([]fyne.CanvasObject, 0, 1+len(col.registros))
 		hijos = append(hijos, container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 1},
 			ui.NuevaInsignia(nombres[i], tonoDeOpcion(agrupar, col.valor)),
-			contadorColumnaTablero(len(col.registros), v), p.botonPlegarColumna(col.valor, nombres[i], plegada)))
+			contadorColumnaTablero(len(col.registros), v),
+			container.New(sinCrecer{Alto: ui.LadoIconoSM}, p.botonPlegarColumna(col.valor, nombres[i], plegada))))
 		if plegada {
 			// Sigue siendo una columna: se puede soltar una tarjeta en ella. La web la deja en
 			// una tira con el nombre en vertical; Fyne no gira el texto, así que se queda en

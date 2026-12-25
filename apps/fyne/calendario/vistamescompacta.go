@@ -59,11 +59,15 @@ const (
 	LadoPastillaSemana float32 = 22 // h-5.5 w-5.5, la pastilla del número de semana
 	LadoPuntoCompacto  float32 = 5  // h-1.25 w-1.25, cada punto
 	HuecoPuntos        float32 = 3  // gap-[3px]
-	AltoAsaMes         float32 = 32 // h-8, el botón del asa
+	AltoAsaMes         float32 = 32 // h-8, el botón del asa (con el dedo, medidaAsaMes)
 	AnchoBarritaAsa    float32 = 36 // w-9
 	AltoBarritaAsa     float32 = 4  // h-1
 	LadoPuntoFila      float32 = 10 // h-2.5 w-2.5, el punto de una fila de la lista
 )
+
+// medidaAsaMes es el alto del asa: los 44 del dedo (`pointer-coarse:h-…`), que es con lo
+// que se arrastra.
+func medidaAsaMes() float32 { return ui.SueloTactil(AltoAsaMes) }
 
 // DuracionHoja es el `duration-200 ease-out` con que la hoja llega a su posición.
 const DuracionHoja = 200 * time.Millisecond
@@ -621,7 +625,7 @@ func (p *Pantalla) moverCompacto(paso int) {
 
 // MinSize es la geometría de la posición (o del dedo): no depende de los datos.
 func (m *mesCompacto) MinSize() fyne.Size {
-	return fyne.NewSize(AnchoColSemana, m.alto()+AltoAsaMes)
+	return fyne.NewSize(AnchoColSemana, m.alto()+medidaAsaMes())
 }
 
 func (m *mesCompacto) CreateRenderer() fyne.WidgetRenderer {
@@ -711,9 +715,9 @@ func (r *mesCompactoRenderer) Layout(t fyne.Size) {
 		}
 	}
 	r.fondoAsa.Move(fyne.NewPos(0, h))
-	r.fondoAsa.Resize(fyne.NewSize(t.Width, AltoAsaMes))
+	r.fondoAsa.Resize(fyne.NewSize(t.Width, medidaAsaMes()))
 	m.asa.Move(fyne.NewPos(0, h))
-	m.asa.Resize(fyne.NewSize(t.Width, AltoAsaMes))
+	m.asa.Resize(fyne.NewSize(t.Width, medidaAsaMes()))
 }
 
 // mostrar enseña o esconde sin repintar si ya estaba así.
@@ -1110,7 +1114,7 @@ type asaRenderer struct {
 	barrita *canvas.Rectangle
 }
 
-func (r *asaRenderer) MinSize() fyne.Size { return fyne.NewSize(AnchoBarritaAsa, AltoAsaMes) }
+func (r *asaRenderer) MinSize() fyne.Size { return fyne.NewSize(AnchoBarritaAsa, medidaAsaMes()) }
 func (r *asaRenderer) Objects() []fyne.CanvasObject {
 	return r.aro.Antes(r.barrita)
 }

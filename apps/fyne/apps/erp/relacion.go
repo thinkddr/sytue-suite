@@ -41,6 +41,9 @@ const (
 	OpcionRelacionPY float32 = 2 * 0.25 * tema.Rem
 	// ListaRelacionPY es el `py-1` de la lista.
 	ListaRelacionPY float32 = 1 * 0.25 * tema.Rem
+	// MaxListaRelacion es el `max-h-56` de la lista, con su `py-1` dentro. Solo manda con
+	// el dedo: ocho opciones de 44 se metían debajo del teclado del teléfono.
+	MaxListaRelacion float32 = 56 * 0.25 * tema.Rem
 	// QuitarPX es el `px-1` del quitar, y LadoQuitar su icono de cerrar (`size={16}`).
 	QuitarPX   float32 = 1 * 0.25 * tema.Rem
 	LadoQuitar float32 = 16
@@ -50,11 +53,14 @@ const (
 	EsperaRelacion = 180 * time.Millisecond
 )
 
-// AltoOpcionRelacion es una opción: `py-2` sobre la caja de `text-sm`.
-var AltoOpcionRelacion = tema.TextoSM.Linea + 2*OpcionRelacionPY
+// AltoOpcionRelacion es una opción: `py-2` sobre la caja de `text-sm`; con el dedo, 44.
+func AltoOpcionRelacion() float32 { return ui.SueloTactil(tema.TextoSM.Linea + 2*OpcionRelacionPY) }
 
-// AltoBuscadorRelacion es el buscador del panel: `py-2` sobre `text-sm` y el filete.
-var AltoBuscadorRelacion = tema.TextoSM.Linea + 2*OpcionRelacionPY - tema.Borde
+// AltoBuscadorRelacion es el buscador del panel: `py-2` sobre `text-sm` y el filete; con
+// el dedo, 44.
+func AltoBuscadorRelacion() float32 {
+	return ui.SueloTactil(tema.TextoSM.Linea + 2*OpcionRelacionPY - tema.Borde)
+}
 
 // SelectorRelacion es el control de un campo de relación.
 type SelectorRelacion struct {
@@ -112,7 +118,7 @@ func (s *SelectorRelacion) Tapped(e *fyne.PointEvent) {
 	if s.Inerte {
 		return
 	}
-	if s.Valor != "" && e.Position.X >= s.Size().Width-tema.Borde-OpcionRelacionPX-anchoQuitar() {
+	if s.Valor != "" && e.Position.X >= s.Size().Width-ui.SueloTactil(tema.Borde+OpcionRelacionPX+anchoQuitar()) {
 		s.quitar()
 		return
 	}
@@ -328,14 +334,18 @@ func (p *panelRelacion) altoLista() float32 {
 		}
 		return tema.TextoSM.Linea + 2*3*0.25*tema.Rem
 	}
-	return float32(len(s.opciones)) * AltoOpcionRelacion
+	alto := float32(len(s.opciones)) * AltoOpcionRelacion()
+	if ui.EsTactil() {
+		alto = min(alto, MaxListaRelacion-2*ListaRelacionPY)
+	}
+	return alto
 }
 
 // MinSize es el buscador, su filete y la lista con su `py-1`, dentro del borde. Medido
 // sin coincidencias: 76,5.
 func (p *panelRelacion) MinSize() fyne.Size {
 	p.ExtendBaseWidget(p)
-	return fyne.NewSize(0, 2*tema.Borde+AltoBuscadorRelacion+tema.Borde+2*ListaRelacionPY+p.altoLista())
+	return fyne.NewSize(0, 2*tema.Borde+AltoBuscadorRelacion()+tema.Borde+2*ListaRelacionPY+p.altoLista())
 }
 
 func (p *panelRelacion) CreateRenderer() fyne.WidgetRenderer {
@@ -349,7 +359,7 @@ type panelRelacionRenderer struct {
 	caja    *ui.Caja
 	sombra  *ui.Sombra
 	filete  *canvas.Rectangle
-	lista   *fyne.Container
+	lista   fyne.CanvasObject
 	objetos []fyne.CanvasObject
 }
 
@@ -381,7 +391,10 @@ func (r *panelRelacionRenderer) rehacer() {
 			filas = append(filas, f)
 		}
 	}
-	r.lista = container.New(&apilado{alto: AltoOpcionRelacion}, filas...)
+	r.lista = container.New(&apilado{alto: AltoOpcionRelacion()}, filas...)
+	if ui.EsTactil() && float32(len(s.opciones))*AltoOpcionRelacion() > r.p.altoLista() {
+		r.lista = container.NewVScroll(r.lista)
+	}
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
 	r.objetos = append(r.objetos, s.buscador.Objeto(), r.filete, r.lista)
 }
@@ -395,9 +408,11 @@ func (r *panelRelacionRenderer) Layout(t fyne.Size) {
 	r.sombra.Ajustar(fyne.NewPos(0, 0), t, v)
 	r.caja.Redimensionar(t)
 	dentro := t.Width - 2*tema.Borde
-	r.p.s.buscador.Colocar(fyne.NewPos(tema.Borde+OpcionRelacionPX, tema.Borde),
-		fyne.NewSize(dentro-2*OpcionRelacionPX, AltoBuscadorRelacion))
-	y := tema.Borde + AltoBuscadorRelacion
+	// El editor pinta su línea arriba de la caja que le den: se centra a mano en el `py-2`.
+	alto, fuente := AltoBuscadorRelacion(), r.p.s.buscador.AltoFuente()
+	r.p.s.buscador.Colocar(fyne.NewPos(tema.Borde+OpcionRelacionPX, tema.Borde+(alto-fuente)/2),
+		fyne.NewSize(dentro-2*OpcionRelacionPX, fuente))
+	y := tema.Borde + alto
 	r.filete.Move(fyne.NewPos(tema.Borde, y))
 	r.filete.Resize(fyne.NewSize(dentro, tema.Borde))
 	y += tema.Borde + ListaRelacionPY

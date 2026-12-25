@@ -718,7 +718,9 @@ function Details({
 }): JSX.Element {
   return (
     <details class="border-border bg-bg-subtle rounded-md border">
-      <summary class="text-text cursor-pointer px-3 py-2 text-sm font-medium">{summary}</summary>
+      <summary class="text-text cursor-pointer px-3 py-2 text-sm font-medium pointer-coarse:py-3.25">
+        {summary}
+      </summary>
       <div class="px-3 pt-1 pb-3">{children}</div>
     </details>
   );

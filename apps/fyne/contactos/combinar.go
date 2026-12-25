@@ -12,7 +12,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/layout"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
@@ -130,7 +129,7 @@ func (f *fusion) pintarEleccion() {
 		if len(f.candidatos) == 0 {
 			clave = "merge.noCandidates"
 		}
-		lista = avisoCentrado(p.t(clave, nil))
+		lista = avisoCentrado(p.t(clave, nil), v)
 	} else {
 		filas := make([]fyne.CanvasObject, 0, len(ops))
 		for _, c := range ops {
@@ -226,7 +225,7 @@ func (p *Pantalla) dialogoDuplicados(lienzo fyne.Canvas, grupos [][]api.Contact,
 	var pintar func()
 	pintar = func() {
 		if len(grupos) == 0 {
-			cuerpo.Objects = []fyne.CanvasObject{avisoCentrado(p.t("duplicates.empty", nil))}
+			cuerpo.Objects = []fyne.CanvasObject{avisoCentrado(p.t("duplicates.empty", nil), v)}
 			cuerpo.Refresh()
 			recolocar(lienzo, d)
 			return
@@ -252,7 +251,8 @@ func (p *Pantalla) dialogoDuplicados(lienzo fyne.Canvas, grupos [][]api.Contact,
 				alElegir(grupo)
 			}).Con(ui.Secundario, ui.TallaSM)
 			personas := grupoDePersonas(g, strings.Join(nombres, ", "), meta, v)
-			acciones := container.New(filaCentradaHueco{Hueco: tema.Espacio(1.5)},
+			// `flex-wrap justify-end`: a 360 los dos rótulos en alemán no caben en una línea.
+			acciones := container.New(ui.FilaAuto{Hueco: tema.Espacio(1.5), SaltoFila: tema.Espacio(1.5), Partir: true, AlFinal: true},
 				ui.NuevoBoton(p.t("duplicates.notSame", nil), func() {
 					grupos = slices.DeleteFunc(slices.Clone(grupos), func(x []api.Contact) bool {
 						return claveDeGrupo(x) == claveDeGrupo(grupo)
@@ -262,8 +262,7 @@ func (p *Pantalla) dialogoDuplicados(lienzo fyne.Canvas, grupos [][]api.Contact,
 				}).Con(ui.Fantasma, ui.TallaSM), combinar)
 			// Los nombres, a lo ancho y encima de las acciones: son lo que hay que leer para
 			// decidir, y en la misma línea se quedaban en dos sílabas.
-			fila := container.New(ui.Columna{Hueco: tema.Espacio(2)}, personas,
-				container.New(filaEntre{}, layout.NewSpacer(), acciones))
+			fila := container.New(ui.Columna{Hueco: tema.Espacio(2)}, personas, acciones)
 			cajas = append(cajas, enCajaConBorde(fila, RellenoCajaPapelera, v))
 		}
 		cuerpo.Objects = []fyne.CanvasObject{container.New(ui.Columna{Hueco: HuecoCombinar1},

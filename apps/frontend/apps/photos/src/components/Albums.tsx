@@ -345,7 +345,7 @@ function Albumes({
                 <span class="text-text-muted text-sm">
                   {t('gallery.photoCount', { count: grupo.length })}
                 </span>
-                <span class="ml-auto flex gap-1">
+                <span class="ml-auto flex flex-wrap gap-1">
                   <Button
                     href={`${RUTA}similar?ids=${encodeURIComponent(
                       grupo

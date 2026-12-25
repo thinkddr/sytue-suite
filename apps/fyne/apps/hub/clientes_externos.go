@@ -675,7 +675,7 @@ func (r *clientesExternosRenderer) colocar(ventana float32, mover bool) float32 
 		}
 		return y + r.cuerpo.alto(ancho) + MargenAjustesY
 	}
-	y = ponerObjeto(r.pasos, x, y, fyne.NewSize(ancho, ui.AltoPasos), mover) + HuecoAsistente
+	y = ponerObjeto(r.pasos, x, y, fyne.NewSize(ancho, ui.AltoPasos()), mover) + HuecoAsistente
 	y = ponerParrafo(r.encabezado, x, y, ancho, mover) + MargenEntradaAjustes
 	y = ponerParrafo(r.frase, x, y, min(ancho, AnchoIntro), mover) + HuecoAsistente
 	if mover {

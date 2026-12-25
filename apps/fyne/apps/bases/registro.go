@@ -322,7 +322,8 @@ func (f *fichaRegistro) rehacer() {
 		ant := ui.NuevoBotonIcono(iconos.ChevronArriba, p.t("record.previous"), func() { f.ir(-1) })
 		sig := ui.NuevoBotonIcono(iconos.ChevronAbajo, p.t("record.next"), func() { f.ir(1) })
 		ant.Inerte, sig.Inerte = i <= 0, i < 0 || i >= len(f.b.vent.registros())-1
-		hijos = append(hijos, container.New(ui.Fila{Hueco: tema.Espacio(1)}, ant, sig))
+		hijos = append(hijos, container.New(ui.Margen{Arr: -tema.Espacio(2)},
+			container.New(ui.FilaAuto{Hueco: tema.Espacio(1), AlFinal: true}, ant, sig)))
 	}
 	for _, c := range f.campos {
 		hijos = append(hijos, f.grupo(c, v, ancho))

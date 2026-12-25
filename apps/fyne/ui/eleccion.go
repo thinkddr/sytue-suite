@@ -15,6 +15,10 @@ import (
 // LadoEleccion es el `h-4 w-4` de la casilla y del radio: 1rem, 16 px.
 var LadoEleccion = tema.Espacio(4)
 
+// LadoEleccionDedo es el `pointer-coarse:h-6 pointer-coarse:w-6` de las casillas de las
+// listas de Drive: 24 px con el dedo (ver Eleccion.LadoDedo).
+var LadoEleccionDedo = tema.Espacio(6)
+
 // HuecoEleccion es el `gap-2` entre el control y su etiqueta.
 var HuecoEleccion = tema.Espacio(2)
 
@@ -61,6 +65,10 @@ type Eleccion struct {
 	// SinEtiqueta pinta el control SOLO: la etiqueta se anuncia pero no se escribe. Es
 	// el de marcar una fila de una lista, donde el texto ya está en la fila.
 	SinEtiqueta bool
+	// LadoDedo es lo que mide el cuadradito con el dedo cuando va solo (el
+	// `pointer-coarse:h-6` de las listas de Drive, el `pointer-coarse:h-5` de Mail). Cero:
+	// 16 siempre, que es lo que hace Form.tsx.
+	LadoDedo float32
 	// AnchoEtiqueta limita la etiqueta y permite repartirla en líneas. Cero conserva
 	// la medida natural de las casillas existentes. Lo usa un formulario estrecho.
 	AnchoEtiqueta float32
@@ -129,12 +137,16 @@ func (e *Eleccion) MinSize() fyne.Size {
 	return m
 }
 
-// lado es el del cuadradito: el pedido, o el de serie.
+// lado es el del cuadradito: LadoDedo si va solo y se pulsa con el dedo, o el pedido, o el de
+// serie.
 func (e *Eleccion) lado() float32 {
-	if e.Lado == 0 {
-		return LadoEleccion
+	switch {
+	case e.SinEtiqueta && e.LadoDedo > 0 && EsTactil():
+		return e.LadoDedo
+	case e.Lado > 0:
+		return e.Lado
 	}
-	return e.Lado
+	return LadoEleccion
 }
 
 // medida es MedidaEleccionEn con el lado de esta casilla.

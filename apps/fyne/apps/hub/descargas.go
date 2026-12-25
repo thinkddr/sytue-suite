@@ -238,7 +238,8 @@ type filaDescarga struct {
 	nombre, meta *canvas.Text
 	completo     string
 	enlace       *ui.Boton
-	// huella es «Copiar la huella», a la izquierda del enlace; nil sin huella.
+	// huella es «Copiar la huella», a la izquierda del enlace y en el teléfono debajo; nil
+	// sin huella.
 	huella *ui.Enlace
 }
 
@@ -294,7 +295,7 @@ func (r *descargasRenderer) huella(i api.Instalador) *ui.Enlace {
 	}
 	e := ui.NuevoEnlace(d.T.T("downloads.copyChecksum", nil), tema.TextoXS, ui.Normal, "text-muted", func() {
 		d.AlCopiarHuella(i)
-	})
+	}).ConDiana()
 	e.Liso = true
 	// Con el producto delante: en la lista serían diez «Copiar la huella» iguales.
 	e.Nombre = d.T.T("downloads.copyChecksum", nil) + " — " + ProductoDeFichero(i.Fichero) + " (" + MetaInstalador(d.T.Locale(), i) + ")"
@@ -546,8 +547,20 @@ func bajadaDeBase(padre, hijo tema.Escalon) float32 {
 	return (padre.Linea-hijo.Linea)/2 + 0.35*(padre.Tam-hijo.Tam)
 }
 
+// altoDe es el de una fila: en el teléfono la huella va en su línea (`basis-full`), que
+// junto al botón dejaba el nombre en tres letras.
+func (f filaDescarga) altoDe(ancho float32) float32 {
+	if f.huella != nil && ancho < ui.CorteSM {
+		return altoFilaDescarga + ui.MedidaEnlace(f.huella).Height
+	}
+	return altoFilaDescarga
+}
+
 func (r *descargasRenderer) colocarLista(x, y, ancho float32, mover bool) float32 {
-	alto := 2*tema.Borde + float32(len(r.filas))*altoFilaDescarga + float32(len(r.divisores))*tema.Borde
+	alto := 2*tema.Borde + float32(len(r.divisores))*tema.Borde
+	for _, f := range r.filas {
+		alto += f.altoDe(ancho)
+	}
 	if !mover {
 		return y + alto
 	}
@@ -562,7 +575,11 @@ func (r *descargasRenderer) colocarLista(x, y, ancho float32, mover bool) float3
 		m := ui.MedidaBotonDe(f.enlace)
 		// `min-w-0` a la izquierda y `shrink-0` a la derecha: el nombre se recorta.
 		cabe := max(dentro-m.Width-HuecoFilaDescarga, 0)
-		if f.huella != nil {
+		switch {
+		case f.huella == nil:
+		case f.altoDe(ancho) > altoFilaDescarga:
+			ponerObjeto(f.huella, fx+RellenoFilaDescargaX, fy+altoFilaDescarga-RellenoFilaDescargaY, ui.MedidaEnlace(f.huella), true)
+		default:
 			mh := ui.MedidaEnlace(f.huella)
 			cabe = max(cabe-mh.Width-HuecoHuellaFila, 0)
 			ponerObjeto(f.huella, fx+RellenoFilaDescargaX+dentro-m.Width-HuecoHuellaFila-mh.Width,
@@ -574,7 +591,7 @@ func (r *descargasRenderer) colocarLista(x, y, ancho float32, mover bool) float3
 		ui.ColocarTexto(f.meta, tema.TextoXS, cx, cy+tema.TextoRaiz.Linea+bajadaDeBase(tema.TextoRaiz, tema.TextoXS))
 		// `items-center`: el botón, centrado en la fila.
 		ponerObjeto(f.enlace, fx+RellenoFilaDescargaX+dentro-m.Width, fy+(altoFilaDescarga-m.Height)/2, m, true)
-		fy += altoFilaDescarga
+		fy += f.altoDe(ancho)
 	}
 	return y + alto
 }

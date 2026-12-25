@@ -233,8 +233,9 @@ func RequisitosDeFactura(tr *i18n.Translator, r *api.ERPRequisitosFactura, abier
 	s.Marca, s.Radio = marcaDe(abierto), tema.RadioSM
 	x0 := tema.Borde + CalculoPX
 	y := tema.Borde + CalculoPY
-	l.poner(s, x0, y, dentro, tema.TextoXS.Linea)
-	y += tema.TextoXS.Linea
+	fila := ui.SueloTactil(tema.TextoXS.Linea+2*CalculoPY) - 2*CalculoPY
+	l.poner(s, x0, y, dentro, fila)
+	y += fila
 	if abierto {
 		y += HuecoDos
 		primero := true

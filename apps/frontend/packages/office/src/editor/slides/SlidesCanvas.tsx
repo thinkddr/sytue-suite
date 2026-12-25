@@ -7245,44 +7245,47 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 <span class="text-text text-xs font-semibold">{t('slides.chartData')}</span>
                 <span class="sytue-meta-dense">{t('slides.chart.hint')}</span>
               </div>
-              <AspectoDelGrafico
-                chart={selChart.chart!}
-                onChange={(patch) => patchChart(selChart.id, patch)}
-              />
-              <div class="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-2">
-                <table class="border-collapse">
-                  <tbody>
-                    {(() => {
-                      const grid = selChart.chart!.grid;
-                      const cols = Math.max(
-                        2,
-                        grid.reduce((m, r) => Math.max(m, r.length), 0),
-                      );
-                      return grid.map((row, r) => (
-                        <tr key={r}>
-                          {Array.from({ length: cols }, (_, c) => (
-                            <td key={c} class="p-0.5">
-                              <input
-                                class={`border-border bg-surface text-text h-6 min-h-[24px] w-20 rounded-sm border px-1 text-xs ${FOCUS_RING} ${r === 0 || c === 0 ? 'font-medium' : ''}`}
-                                value={row[c] ?? ''}
-                                aria-label={t('table.cellAt', { row: r + 1, col: c + 1 })}
-                                onInput={(e) =>
-                                  setChartCell(
-                                    selChart.chart!,
-                                    selChart.id,
-                                    r,
-                                    c,
-                                    e.currentTarget.value,
-                                  )
-                                }
-                              />
-                            </td>
-                          ))}
-                        </tr>
-                      ));
-                    })()}
-                  </tbody>
-                </table>
+              {/* Con el dedo el aspecto son dos filas de 44 px y no dejaba ver la tabla: corren juntos. */}
+              <div class="flex min-h-0 flex-1 flex-col pointer-coarse:overflow-y-auto">
+                <AspectoDelGrafico
+                  chart={selChart.chart!}
+                  onChange={(patch) => patchChart(selChart.id, patch)}
+                />
+                <div class="min-h-0 flex-1 overflow-auto px-3 pt-1 pb-2 pointer-coarse:flex-none">
+                  <table class="border-collapse">
+                    <tbody>
+                      {(() => {
+                        const grid = selChart.chart!.grid;
+                        const cols = Math.max(
+                          2,
+                          grid.reduce((m, r) => Math.max(m, r.length), 0),
+                        );
+                        return grid.map((row, r) => (
+                          <tr key={r}>
+                            {Array.from({ length: cols }, (_, c) => (
+                              <td key={c} class="p-0.5">
+                                <input
+                                  class={`border-border bg-surface text-text h-6 min-h-[24px] w-20 rounded-sm border px-1 text-xs ${FOCUS_RING} ${r === 0 || c === 0 ? 'font-medium' : ''}`}
+                                  value={row[c] ?? ''}
+                                  aria-label={t('table.cellAt', { row: r + 1, col: c + 1 })}
+                                  onInput={(e) =>
+                                    setChartCell(
+                                      selChart.chart!,
+                                      selChart.id,
+                                      r,
+                                      c,
+                                      e.currentTarget.value,
+                                    )
+                                  }
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        ));
+                      })()}
+                    </tbody>
+                  </table>
+                </div>
               </div>
               {/* Los cuatro botones se llaman «Fila»/«Columna» en pantalla: sin
                   aria-label, un lector de pantalla anunciaba dos «Fila» iguales y

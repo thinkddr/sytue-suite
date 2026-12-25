@@ -194,6 +194,16 @@ type conAlLado struct {
 	margen, arriba float32
 }
 
+// margenMenu es lo que deja a su derecha un botón de icono: con el dedo, nada, que a los 44
+// ya les sobra aire alrededor del glifo y con él queda donde con el ratón
+// (`mr-2 pointer-coarse:mr-0`).
+func margenMenu(raton float32) float32 {
+	if ui.EsTactil() {
+		return 0
+	}
+	return raton
+}
+
 func (c conAlLado) MinSize(o []fyne.CanvasObject) fyne.Size {
 	f, a := o[0].MinSize(), o[1].MinSize()
 	return fyne.NewSize(f.Width+a.Width+c.margen, max(f.Height, a.Height))

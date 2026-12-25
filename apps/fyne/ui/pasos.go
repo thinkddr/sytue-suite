@@ -53,14 +53,19 @@ const (
 	MargenMarcaY    float32 = 0.5 * 0.25 * tema.Rem
 	// HuecoPasos es el `gap-2` de la lista, de cada paso y de la marca.
 	HuecoPasos float32 = 2 * 0.25 * tema.Rem
-	// MinFilete es el `min-w-4` del filete.
-	MinFilete float32 = 4 * 0.25 * tema.Rem
+	// MinFilete es el `min-w-4` del filete, y MinFileteEstrecho su `max-sm:min-w-2`: con
+	// cinco pasos y sus blancos de 44, los de 16 sacaban la barra del diálogo.
+	MinFilete         float32 = 4 * 0.25 * tema.Rem
+	MinFileteEstrecho float32 = 2 * 0.25 * tema.Rem
 	// TicPaso es el `<Icon name="check" size={14}>` de un paso hecho.
 	TicPaso float32 = 14
 )
 
-// AltoPasos es el alto de la barra: el círculo con el `py-0.5` de la marca.
-var AltoPasos = LadoCirculoPaso + 2*MargenMarcaY
+// AltoPasos es el alto de la barra: el círculo con el `py-0.5` de la marca, y 44 con el
+// dedo, que es la diana de «Volver al paso N». Los 44 van desde el PRIMER paso (el
+// `pointer-coarse:min-h` del `<ol>`), aunque aún no haya ninguno al que volver: si no, la
+// barra crecía al pasar al segundo y empujaba el formulario entero.
+func AltoPasos() float32 { return SueloTactil(LadoCirculoPaso + 2*MargenMarcaY) }
 
 // NuevosPasos crea el progreso.
 func NuevosPasos(titulos ...string) *Pasos {
@@ -72,11 +77,18 @@ func NuevosPasos(titulos ...string) *Pasos {
 // MinSize: la barra no declara ancho —ocupa el de su columna— y mide 24,5 de alto.
 func (p *Pasos) MinSize() fyne.Size {
 	p.ExtendBaseWidget(p)
-	return fyne.NewSize(0, AltoPasos)
+	return fyne.NewSize(0, AltoPasos())
 }
 
 // estrecha es el `sm:` de la ventana.
 func (p *Pasos) estrecha() bool { return p.Ventana > 0 && p.Ventana < CorteSM }
+
+func (p *Pasos) minFilete() float32 {
+	if p.estrecha() {
+		return MinFileteEstrecho
+	}
+	return MinFilete
+}
 
 // conRotulo dice si el paso i enseña su rótulo: todos desde `sm:` y ninguno por debajo.
 // El del actual también se esconde (`max-sm:sr-only` en la web): tenía 45,5 de sitio y
@@ -84,11 +96,21 @@ func (p *Pasos) estrecha() bool { return p.Ventana > 0 && p.Ventana < CorteSM }
 func (p *Pasos) conRotulo(int) bool { return !p.estrecha() }
 
 // AnchoMarca es lo que ocupa la marca del paso i: el círculo y, si lo lleva, el rótulo,
-// con el `px-1` a cada lado.
+// con el `px-1` a cada lado. La de un paso hecho es un botón: con el dedo no baja de 44.
 func (p *Pasos) AnchoMarca(i int) float32 {
 	w := 2*MargenMarcaX + LadoCirculoPaso
 	if p.conRotulo(i) {
 		w += HuecoPasos + Medir(p.Titulos[i], tema.TextoSM, p.pesoRotulo(i)).Width
+	}
+	return max(w, p.minimoMarca(i))
+}
+
+// minimoMarca es lo menos a lo que cede la marca del paso i cuando no cabe: su círculo, o
+// la diana de 44 si se puede pulsar.
+func (p *Pasos) minimoMarca(i int) float32 {
+	w := 2*MargenMarcaX + LadoCirculoPaso
+	if i < p.Actual && p.AlElegir != nil {
+		return SueloTactil(w)
 	}
 	return w
 }
@@ -149,15 +171,15 @@ func (r *pasosRenderer) Layout(t fyne.Size) {
 		if i < len(xs)-1 {
 			// `min-w-0` en la marca y `min-w-4` en el filete: sin sitio, cede la marca
 			// y su rótulo se recorta (`truncate`), no el filete.
-			wm = max(min(wm, ws[i]-HuecoPasos-MinFilete), 2*MargenMarcaX+LadoCirculoPaso)
+			wm = max(min(wm, ws[i]-HuecoPasos-p.minFilete()), p.minimoMarca(i))
 		}
-		m.Move(fyne.NewPos(xs[i], (t.Height-AltoPasos)/2))
-		m.Resize(fyne.NewSize(wm, AltoPasos))
+		m.Move(fyne.NewPos(xs[i], (t.Height-AltoPasos())/2))
+		m.Resize(fyne.NewSize(wm, AltoPasos()))
 		if i < len(r.filetes) {
 			// `h-px flex-1`, centrado en el paso (`items-center`).
 			inicio := xs[i] + wm + HuecoPasos
 			r.filetes[i].Move(fyne.NewPos(inicio, (t.Height-tema.Borde)/2))
-			r.filetes[i].Resize(fyne.NewSize(max(xs[i]+ws[i]-inicio, MinFilete), tema.Borde))
+			r.filetes[i].Resize(fyne.NewSize(max(xs[i]+ws[i]-inicio, p.minFilete()), tema.Borde))
 		}
 	}
 }
@@ -279,7 +301,7 @@ type marcaRenderer struct {
 }
 
 func (r *marcaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(r.m.p.AnchoMarca(r.m.i), AltoPasos)
+	return fyne.NewSize(r.m.p.AnchoMarca(r.m.i), AltoPasos())
 }
 func (r *marcaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *marcaRenderer) Destroy()                     {}
@@ -298,7 +320,10 @@ func (r *marcaRenderer) grosor() float32 {
 
 func (r *marcaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
-	x, y := MargenMarcaX, MargenMarcaY
+	x, y := MargenMarcaX, (t.Height-LadoCirculoPaso)/2
+	if r.m.p.estrecha() {
+		x = (t.Width - LadoCirculoPaso) / 2 // `justify-center`: el círculo va solo en su diana
+	}
 	r.fondo.Move(fyne.NewPos(x, y))
 	r.fondo.Resize(fyne.NewSize(LadoCirculoPaso, LadoCirculoPaso))
 	g := r.grosor()
@@ -308,7 +333,7 @@ func (r *marcaRenderer) Layout(t fyne.Size) {
 	w := Medir(r.numero.Text, tema.TextoXS, SemiNegrita).Width
 	ColocarTexto(r.numero, tema.TextoXS, x+(LadoCirculoPaso-w)/2, y+(LadoCirculoPaso-tema.TextoXS.Linea)/2)
 	r.tic.Colocar(x+(LadoCirculoPaso-TicPaso)/2, y+(LadoCirculoPaso-TicPaso)/2, TicPaso)
-	cabe := t.Width - 2*MargenMarcaX - LadoCirculoPaso - HuecoPasos
+	cabe := t.Width - x - MargenMarcaX - LadoCirculoPaso - HuecoPasos
 	Truncar(r.rotulo, r.m.p.Titulos[r.m.i], tema.TextoSM, r.m.p.pesoRotulo(r.m.i), cabe)
 	ColocarTexto(r.rotulo, tema.TextoSM, x+LadoCirculoPaso+HuecoPasos, (t.Height-tema.TextoSM.Linea)/2)
 }

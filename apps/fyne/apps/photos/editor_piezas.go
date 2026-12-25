@@ -65,7 +65,7 @@ func (b *BotonEditor) Enable() { b.Inerte = false; b.Refresh() }
 // Disable lo apaga.
 func (b *BotonEditor) Disable() { b.Inerte = true; b.Refresh() }
 
-// MinSize es el rótulo (y el glifo) con su relleno y el borde.
+// MinSize es el rótulo (y el glifo) con su relleno y el borde, y con el dedo 44 de alto.
 func (b *BotonEditor) MinSize() fyne.Size {
 	m := ui.Medir(b.Rotulo, b.Escalon, b.Peso)
 	ancho := m.Width + 2*(b.MargenX+tema.Borde)
@@ -190,7 +190,7 @@ type pestanaEditorRenderer struct {
 }
 
 func (r *pestanaEditorRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ui.Medir(r.p.Rotulo, tema.TextoXS, r.p.peso()).Width, ui.SueloTactil(AltoPestanaEditor))
+	return fyne.NewSize(ui.Medir(r.p.Rotulo, tema.TextoXS, r.p.peso()).Width, altoPestanaEditor())
 }
 func (r *pestanaEditorRenderer) Objects() []fyne.CanvasObject { return r.objs }
 func (r *pestanaEditorRenderer) Destroy()                     {}

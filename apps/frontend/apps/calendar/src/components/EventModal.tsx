@@ -905,7 +905,7 @@ export function EventModal({
                     size="xs"
                     variant={puesta ? 'primary' : 'secondary'}
                     aria-pressed={puesta}
-                    class="tabular-nums"
+                    class="tabular-nums pointer-coarse:min-w-[max(44px,2.75rem)]"
                     onClick={() => changeDuration(m)}
                   >
                     {etiquetaDuracion(t, m)}

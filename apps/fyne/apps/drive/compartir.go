@@ -453,10 +453,13 @@ func (c *dialogoCompartir) pintar() {
 		apilada: c.enTelefono(), conSuAncho: true,
 	}.objeto())
 	crear := []fyne.CanvasObject{c.crear}
-	if c.bloqueaEtiqueta() {
+	if c.bloqueaEtiqueta() && !c.enTelefono() {
 		crear = append(crear, ui.Texto(c.t("share.labelBlocksHint"), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)))
 	}
 	add(tema.Espacio(3), container.New(ui.Fila{Hueco: tema.Espacio(2)}, crear...))
+	if c.bloqueaEtiqueta() && c.enTelefono() { // el `flex-wrap`: al lado del botón se cortaba
+		add(tema.Espacio(2), notaMeta(c.t("share.labelBlocksHint"), v))
+	}
 
 	if c.creado != "" {
 		add(tema.Espacio(4), c.panelCreado(v))
@@ -514,9 +517,8 @@ func (c *dialogoCompartir) panelCreado(v tema.Variante) fyne.CanvasObject {
 		fila = container.New(ui.Columna{Hueco: tema.Espacio(2)}, campo, copiar)
 	}
 	texto := ui.NuevoParrafo(resumen, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text-muted", v)
-	nota := ui.Texto(c.t("share.copyNow"), tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
 	dentro := container.New(&pilaSeparada{separas: []float32{0, tema.Espacio(2), tema.Espacio(2), tema.Espacio(1.5)}, ancho: &c.anchoPanel},
-		titulo, fila, texto, lineaTexto(nota, tema.TextoXS))
+		titulo, fila, texto, notaMeta(c.t("share.copyNow"), v))
 	caja := ui.NuevaCaja(tema.Color("success-bg", v), tema.Color("success", v), tema.RadioMD)
 	return ui.DentroDeCaja(caja, ui.MargenXY(tema.Espacio(3)+tema.Borde, tema.Espacio(3)+tema.Borde), dentro)
 }
@@ -531,21 +533,27 @@ func (c *dialogoCompartir) lista(v tema.Variante) fyne.CanvasObject {
 		return ui.DentroDeCaja(borde, ui.Margen{}, container.New(ui.AltoFijo(tema.Espacio(16)), container.NewCenter(r)))
 	case c.falloLista:
 		fondo := ui.NuevaCaja(tema.Color("bg-subtle", v), tema.Color("border", v), tema.RadioMD)
-		texto := lineaTexto(ui.Texto(c.t("share.loadFailed"), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
 		reintentar := ui.NuevoBoton(c.t("files.retry"), func() { c.p.enSegundoPlano(func() { c.recargar() }) }).Con(ui.Secundario, ui.TallaSM)
-		return ui.DentroDeCaja(fondo, ui.MargenXY(tema.Espacio(3), tema.Espacio(2)), container.NewBorder(nil, nil, texto, reintentar))
+		return ui.DentroDeCaja(fondo, ui.MargenXY(tema.Espacio(3), tema.Espacio(2)), falloConBoton(c.t("share.loadFailed"), reintentar, v))
 	case len(c.comparticiones) == 0:
 		clave := "share.emptyFile"
 		if c.el.Carpeta {
 			clave = "share.emptyFolder"
 		}
-		return lineaTexto(ui.Texto(c.t(clave), tema.TextoSM, ui.Normal, tema.Color("text-muted", v)), tema.TextoSM)
+		return ui.NuevoParrafo(c.t(clave), tema.TextoSM, ui.Normal, "text-muted", v)
 	}
 	filas := make([]fyne.CanvasObject, 0, len(c.comparticiones))
 	for i, s := range c.comparticiones {
 		filas = append(filas, c.filaCompartida(s, i > 0, v))
 	}
 	return ui.DentroDeCaja(borde, ui.MargenXY(tema.Borde, tema.Borde), container.New(ui.Columna{}, filas...))
+}
+
+// falloConBoton es el `flex items-center justify-between gap-3` de una lista que no cargó:
+// el texto se reparte en el hueco que deja el botón, que en el teléfono lo pisaba.
+func falloConBoton(texto string, boton *ui.Boton, v tema.Variante) fyne.CanvasObject {
+	return container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: 1, Partir: true, Elastico: 1},
+		ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text-muted", v), boton)
 }
 
 // filaCompartida es una compartición viva: `px-3 py-2 gap-3`, el glifo, a quién o qué
@@ -659,6 +667,8 @@ type filaForm struct {
 	anchos []float32
 	boton  fyne.CanvasObject
 	hueco  float32
+	// minimo es el `min-w` del campo que crece; con 0, el del correo.
+	minimo float32
 	// apilada es el teléfono (por debajo de `md`): cada campo y el botón a todo el
 	// ancho, uno debajo de otro (`max-md:w-full max-md:mt-0` de la web). En una fila,
 	// el acceso de 176 cortaba «Solo mirar y descargar».
@@ -675,6 +685,9 @@ func (f filaForm) objeto() fyne.CanvasObject {
 	}
 	if f.hueco == 0 {
 		f.hueco = tema.Espacio(2)
+	}
+	if f.minimo == 0 {
+		f.minimo = MinCorreoCompartir
 	}
 	return container.New(&f, hijos...)
 }
@@ -696,7 +709,7 @@ func (f *filaForm) MinSize(objs []fyne.CanvasObject) fyne.Size {
 		m := c.MinSize()
 		w := f.anchos[i]
 		if w == 0 {
-			w = MinCorreoCompartir
+			w = f.minimo
 		}
 		ancho += w + f.hueco
 		alto = max(alto, m.Height)
@@ -760,7 +773,7 @@ func (f *filaForm) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	}
 	libre := float32(0)
 	if flexibles > 0 {
-		libre = max((t.Width-fijo-huecos)/float32(flexibles), MinCorreoCompartir)
+		libre = max((t.Width-fijo-huecos)/float32(flexibles), f.minimo)
 	}
 	x := float32(0)
 	for i, c := range f.campos {

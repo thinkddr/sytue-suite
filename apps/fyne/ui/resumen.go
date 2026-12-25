@@ -262,8 +262,15 @@ func (x *resumenRenderer) Layout(t fyne.Size) {
 		r.valores[i].Resize(fyne.NewSize(valor, AltoParrafo(r.valores[i], valor)))
 		if r.Filas[i].AlEditar != nil {
 			m := MedidaEnlace(r.editar[i])
-			r.editar[i].Move(fyne.NewPos(t.Width-tema.Borde-MargenResumenX-m.Width, y))
-			r.editar[i].Resize(m)
+			// Con el dedo la zona es de 44 y el rótulo no se mueve
+			// (`pointer-coarse:after:-inset-*`): crece hacia el aire de la fila y, por la
+			// derecha, hasta el borde de la caja.
+			x, alto := t.Width-tema.Borde-MargenResumenX-m.Width, SueloTactil(m.Height)
+			r.editar[i].Move(fyne.NewPos(x, y-(alto-m.Height)/2))
+			if EsTactil() {
+				m.Width = t.Width - tema.Borde - x
+			}
+			r.editar[i].Resize(fyne.NewSize(m.Width, alto))
 		}
 		fy += r.altoFila(i, t.Width)
 	}

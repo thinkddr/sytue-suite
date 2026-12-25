@@ -130,7 +130,7 @@ export function Tareas({
                 aria-pressed={mias === valor}
                 onClick={() => setMias(valor)}
                 class={cx(
-                  'sytue-focus-ring px-3 py-1 text-sm',
+                  'sytue-focus-ring px-3 py-1 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]',
                   mias === valor
                     ? 'bg-selected text-text font-semibold'
                     : 'text-text-muted hover:text-text',
@@ -196,7 +196,7 @@ export function Tareas({
               {g.filas.map((a) => (
                 <li
                   key={a.id}
-                  class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between pointer-coarse:max-sm:has-[p_button]:gap-[14px]"
                 >
                   <div class="min-w-0">
                     <p class="text-text text-sm font-medium">{a.resumen}</p>
@@ -208,7 +208,7 @@ export function Tareas({
                           <button
                             type="button"
                             onClick={() => onAbrir(a.modelo, a.registro)}
-                            class="sytue-focus-ring hover:text-text rounded-sm underline"
+                            class="sytue-focus-ring hover:text-text rounded-sm underline pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-[14px] pointer-coarse:after:content-['']"
                           >
                             {a.registro_etiqueta || t('tasks.open')}
                           </button>

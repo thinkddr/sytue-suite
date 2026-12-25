@@ -12,10 +12,14 @@ import { dispatchSheetCommand } from '../src/editor/sheets/mando';
 import { conEstructura } from '../src/editor/sheets/anclas';
 import { cargarRegion } from '../src/editor/sheets/numfmt-mask';
 import { escribirHtml, htmlDeEdicion, textoDeEdicion } from '../src/editor/sheets/edicion';
+import { stripHtml } from '../src/editor/sheets/format';
 import type { SheetData, SheetModel } from '../src/editor/types';
 
 let l: Lienzo | null = null;
-beforeAll(() => cargarRegion());
+beforeAll(async () => {
+  await cargarRegion();
+  await import('parse5');
+});
 afterEach(() => {
   l?.cerrar();
   l = null;
@@ -278,7 +282,7 @@ const manda = async (cmd: 'copy' | 'paste' | 'text2cols', valor?: string): Promi
   await act(async () => {
     dispatchSheetCommand(cmd, valor);
     for (let i = 0; i < 20; i++) await Promise.resolve();
-    await new Promise((r) => setTimeout(r, 5)); // un Blob se lee aparte
+    await new Promise((r) => setTimeout(r, 15)); // un Blob se lee aparte
   });
 };
 
@@ -393,7 +397,7 @@ for (const [origen, html] of Object.entries(ORIGENES)) {
     const s = l.guardado()!.sheets[0]!;
     const cells: Record<string, string> = {
       ...s.cells,
-      A3: s.cells['A3']!.replace(/<[^>]*>/g, ''),
+      A3: stripHtml(s.cells['A3']!),
     };
     expect(cells).toEqual({
       A1: '<b>Código</b>',

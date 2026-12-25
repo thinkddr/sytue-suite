@@ -331,7 +331,7 @@ function Fila({
         <p class="text-text mt-0.5 text-sm break-words whitespace-pre-wrap">
           <ConMarcas t={t} texto={c.body} saltar={saltar} />
         </p>
-        <div class="mt-1 flex gap-1">
+        <div class="mt-1 flex flex-wrap gap-1">
           {responder ? (
             <Button size="xs" variant="ghost" onClick={responder}>
               {t('comments.reply')}

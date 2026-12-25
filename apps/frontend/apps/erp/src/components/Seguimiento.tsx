@@ -94,7 +94,7 @@ export function RequisitosDeFactura({
     ) : null;
   return (
     <details class="border-border rounded-md border px-3 py-2">
-      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium">
+      <summary class="sytue-focus-ring text-text-muted hover:text-text cursor-pointer rounded-sm text-xs font-medium pointer-coarse:-my-2 pointer-coarse:py-[14px]">
         {t('docs.invoiceValid')}
       </summary>
       <div class="text-text-muted mt-2 space-y-2 text-xs">
@@ -220,12 +220,15 @@ export function DocumentosRegistro({
       ) : (
         <ul class="border-border divide-border divide-y rounded-md border">
           {lista.map((a) => (
-            <li key={a.id} class="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+            <li
+              key={a.id}
+              class="flex items-center justify-between gap-2 px-3 py-2 text-sm pointer-coarse:py-0"
+            >
               <a
                 href={withBase(baseDeLaApp(), `/api/adjuntos/${a.id}?ver=1`)}
                 target="_blank"
                 rel="noopener"
-                class="sytue-focus-ring text-text hover:text-text-muted min-w-0 truncate rounded-sm underline"
+                class="sytue-focus-ring text-text hover:text-text-muted min-w-0 truncate rounded-sm underline pointer-coarse:py-[12px]"
               >
                 {a.nombre}
               </a>
@@ -363,7 +366,7 @@ export function FormularioTarea({
               tipo: (e.target as HTMLSelectElement).value as Actividad['tipo'],
             })
           }
-          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
+          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           {TIPOS.map((x) => (
             <option key={x} value={x}>
@@ -380,7 +383,7 @@ export function FormularioTarea({
           value={nueva.resumen}
           maxLength={300}
           onInput={(e) => setNueva({ ...nueva, resumen: (e.target as HTMLInputElement).value })}
-          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
+          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
         />
       </label>
       <label class="text-text-muted flex flex-col gap-1 text-xs">
@@ -390,7 +393,7 @@ export function FormularioTarea({
           onKeyDown={alIntro}
           value={nueva.vence}
           onInput={(e) => setNueva({ ...nueva, vence: (e.target as HTMLInputElement).value })}
-          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
+          class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
         />
       </label>
       {equipo.length > 0 ? (
@@ -401,7 +404,7 @@ export function FormularioTarea({
             onChange={(e) =>
               setNueva({ ...nueva, responsable: (e.target as HTMLSelectElement).value })
             }
-            class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm"
+            class="sytue-focus-ring border-border bg-bg text-text rounded-md border px-2 py-1.5 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             <option value="">
               {mio

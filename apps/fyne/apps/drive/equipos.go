@@ -5,7 +5,6 @@ package drive
 
 import (
 	"image/color"
-	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -194,7 +193,7 @@ func (c conAncho) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 func (q *VistaEquipos) contenidoLista(v tema.Variante, ancho *float32) fyne.CanvasObject {
 	switch q.Fase {
 	case Cargando:
-		return esqueletoFilas(q.t("team.loading"))
+		return esqueletoFilas(q.t("team.loading"), CanalonLista)
 	case Vacia:
 		x := ui.NuevoVacio(q.t("team.empty.title"), q.t("team.empty.body"))
 		x.Ilustracion = ilustracion(iconos.VacioDrive, v)
@@ -261,10 +260,11 @@ func (q *VistaEquipos) contenidoLista(v tema.Variante, ancho *float32) fyne.Canv
 const FilasEsqueletoEquipos = 6
 
 // esqueletoFilas es el `TeamDriveListSkeleton`: las filas comunes de carga con la tesela
-// de 36, la raya del nombre y la de 60 × `1.1rem` de la insignia, dentro de un `px-3`.
-func esqueletoFilas(rotulo string) fyne.CanvasObject {
+// de 36, la raya del nombre y la de 60 × `1.1rem` de la insignia, dentro del margen de la
+// lista a la que sustituyen.
+func esqueletoFilas(rotulo string, canalon float32) fyne.CanvasObject {
 	filas := ui.NuevasFilasEsqueleto(FilasEsqueletoEquipos, ui.DelanteroTesela, 1)
-	filas.Margen, filas.Rotulo = CanalonLista, rotulo
+	filas.Margen, filas.Rotulo = canalon, rotulo
 	filas.Meta = []ui.MetaEsqueleto{{Ancho: 60, Alto: 1.1 * tema.Rem}}
 	return filas
 }
@@ -304,7 +304,7 @@ func (q *VistaEquipos) cabeceraDetalle(v tema.Variante) fyne.CanvasObject {
 	u := q.Abierta
 	volver := ui.EsAtras(nuevoBotonTexto(q.t("team.back"), tema.TextoSM, ui.Medio, q.AlVolver))
 	volver.icono, volver.ladoIcono, volver.hueco = iconos.ChevronIzquierda, 14, tema.Espacio(1)
-	volver.margenX, volver.alto = tema.Espacio(2), tema.TextoSM.Linea+2*tema.Espacio(1)
+	volver.margenX, volver.alto = tema.Espacio(2), ui.SueloTactil(tema.TextoSM.Linea+2*tema.Espacio(1))
 	volver.tinta, volver.fondoEncima = "text", "surface-sunken"
 	galon := iconos.TrazoConTinta(iconos.ChevronDerecha, ui.LadoGalonMiga, medioTexto(v))
 
@@ -349,11 +349,10 @@ func (q *VistaEquipos) cabeceraDetalle(v tema.Variante) fyne.CanvasObject {
 			acciones = append(acciones, b)
 		}
 	}
-	c := &cabeceraEquipo{volver: volver, galon: galon, migas: migas, acciones: acciones, ventana: q.Ventana}
-	hijos := make([]fyne.CanvasObject, 0, 5+len(acciones))
-	hijos = append(hijos, canvas.NewRectangle(tema.Color("surface", v)), canvas.NewRectangle(tema.Color("border", v)),
-		volver, galon.Objeto(), migas)
-	return container.New(c, append(hijos, acciones...)...)
+	return (&cabeceraRuta{
+		volver: volver, galon: galon, migas: migas, ventana: q.Ventana,
+		rellenoY: RellenoYCabecera, hueco: HuecoCabecera, alto: AltoControlCromo(),
+	}).objeto(tema.Color("surface", v), v, acciones)
 }
 
 // medioTexto es el `text-text/50` del galón.
@@ -363,57 +362,16 @@ func medioTexto(v tema.Variante) color.NRGBA {
 	return c
 }
 
-// cabeceraEquipo coloca la cabecera del detalle en una línea de 28.
-//
-// ponytail: sin `flex-wrap`, como la del explorador: en un móvil la ruta se estrecha.
-type cabeceraEquipo struct {
-	volver   *botonTexto
-	galon    *iconos.Dibujo
-	migas    *ui.Migas
-	acciones []fyne.CanvasObject
-	ventana  float32
-}
-
-// AltoCabeceraEquipo es `py-2.5` a cada lado de la línea de control y el `border-b`.
+// AltoCabeceraEquipo es `py-2.5` a cada lado de la línea de control y el `border-b`,
+// cuando las acciones caben en ella (cabeceraRuta).
 func AltoCabeceraEquipo() float32 { return 2*RellenoYCabecera + AltoControlCromo() + tema.Borde }
-
-func (c *cabeceraEquipo) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, AltoCabeceraEquipo())
-}
-
-func (c *cabeceraEquipo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(0, 0))
-	objs[0].Resize(t)
-	objs[1].Move(fyne.NewPos(0, t.Height-tema.Borde))
-	objs[1].Resize(fyne.NewSize(t.Width, tema.Borde))
-	canalon := CanalonCabecera(c.ventana)
-	linea := AltoControlCromo()
-	poner := func(o fyne.CanvasObject, x, ancho float32) {
-		h := o.MinSize().Height
-		o.Move(fyne.NewPos(x, RellenoYCabecera+(linea-h)/2))
-		o.Resize(fyne.NewSize(ancho, h))
-	}
-	derecha := t.Width - canalon
-	for _, v := range slices.Backward(c.acciones) {
-		m := v.MinSize()
-		poner(v, derecha-m.Width, m.Width)
-		derecha -= m.Width + HuecoAcciones
-	}
-	x := canalon
-	mv := c.volver.MinSize()
-	poner(c.volver, x, mv.Width)
-	x += mv.Width + HuecoCabecera
-	c.galon.Colocar(x, RellenoYCabecera+(linea-ui.LadoGalonMiga)/2, ui.LadoGalonMiga)
-	x += ui.LadoGalonMiga + 0.5*0.25*tema.Rem
-	poner(c.migas, x, min(c.migas.MinSize().Width, max(derecha-HuecoCabecera+HuecoAcciones-x, 0)))
-}
 
 // cuerpoDetalle es lo de la carpeta, o su estado.
 func (q *VistaEquipos) cuerpoDetalle(v tema.Variante) fyne.CanvasObject {
 	escribe := q.Abierta.PuedeEscribir() && !q.SinRed()
 	switch {
 	case q.FaseDetalle == Cargando:
-		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"))))
+		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"), canalonLista(q.Ventana))))
 	case q.Denegada:
 		x := ui.NuevoVacio(q.t("team.detail.deniedTitle"), q.t("team.detail.deniedBody"))
 		x.Ilustracion = iconos.Trazo(iconos.Aviso, 40, "danger-text", v).Objeto()
@@ -442,7 +400,7 @@ func (q *VistaEquipos) cuerpoDetalle(v tema.Variante) fyne.CanvasObject {
 	for _, el := range q.Contenido {
 		filas = append(filas, q.filaContenido(el, escribe, v))
 	}
-	lista := container.New(&listaEquipo{}, filas...)
+	lista := container.New(&listaEquipo{ventana: q.Ventana}, filas...)
 	var contenido fyne.CanvasObject = lista
 	if q.HayMas {
 		mas := ui.NuevoBoton(q.t("team.loadMore"), q.AlCargarMas).Con(ui.Secundario, ui.TallaSM)
@@ -500,8 +458,8 @@ func (q *VistaEquipos) filaContenido(el Elemento, escribe bool, v tema.Variante)
 	return f
 }
 
-// listaEquipo es el `px-3 pb-2` de la lista de una unidad.
-type listaEquipo struct{}
+// listaEquipo es el `px-3 pb-2 max-sm:px-1` de la lista de una unidad.
+type listaEquipo struct{ ventana float32 }
 
 func (listaEquipo) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	alto := tema.Espacio(2)
@@ -511,4 +469,6 @@ func (listaEquipo) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, alto)
 }
 
-func (listaEquipo) Layout(objs []fyne.CanvasObject, t fyne.Size) { listaPlana{}.Layout(objs, t) }
+func (l listaEquipo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	listaPlana(l).Layout(objs, t)
+}

@@ -166,7 +166,7 @@ func (b *busqueda) alDia() bool {
 // IrACoincidencia selecciona la celda de la i-ésima y la lleva a la vista. La celda que
 // estuviera abierta se guarda antes, como al pulsar fuera de ella en la web (`blur`).
 func (b *busqueda) IrACoincidencia(i int) {
-	b.lz.Rejilla.guardarEdicion()
+	b.lz.guardarEdicion()
 	b.alDia()
 	n := len(b.hallazgos)
 	if n == 0 {
@@ -198,7 +198,7 @@ func reemplazado(rs []rune, desde, hasta int, por string) []rune {
 // celda no deja escribir, lo dice y pasa igual a la siguiente, para no quedarse parado.
 func (b *busqueda) Reemplazar(por, q string, mayus, palabra bool) {
 	rj := b.lz.Rejilla
-	rj.guardarEdicion()
+	b.lz.guardarEdicion()
 	if !b.Editable() || !b.alDia() || len(b.hallazgos) == 0 {
 		return
 	}
@@ -224,7 +224,7 @@ func (b *busqueda) Reemplazar(por, q string, mayus, palabra bool) {
 // que se saltó.
 func (b *busqueda) ReemplazarTodo(por, q string, mayus, palabra bool) {
 	lz, rj := b.lz, b.lz.Rejilla
-	rj.guardarEdicion()
+	lz.guardarEdicion()
 	if !b.Editable() || !b.alDia() || len(b.hallazgos) == 0 {
 		return
 	}

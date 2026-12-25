@@ -125,6 +125,8 @@ type CampoDirecciones struct {
 	activa      int
 	panel       fyne.CanvasObject
 	filasSug    []*filaSugerencia
+	// tocandoLista es que el dedo acaba de bajar sobre una sugerencia (filaSugerencia.TouchDown).
+	tocandoLista bool
 }
 
 var _ fyne.Widget = (*CampoDirecciones)(nil)
@@ -135,6 +137,13 @@ func NuevoCampoDirecciones(marca string) *CampoDirecciones {
 	// El campo ocupa solo lo que dejan el rótulo y CC/CCO: incluso su placeholder
 	// debe quedar recortado dentro, como el input de una línea de la web.
 	c.editor = ui.NuevoEditorPlanoDesplazable(tema.TextoBase, func(f bool) {
+		if c.tocandoLista {
+			// Se va por pulsar una sugerencia: vuelve enseguida y la lista sigue abierta.
+			if !f {
+				fyne.Do(c.recuperarFoco)
+			}
+			return
+		}
 		c.enfocado = f
 		if !f {
 			c.cerrarSugerencias()
@@ -191,6 +200,13 @@ func (c *CampoDirecciones) anadir(nuevas []string, resto string) {
 
 // Foco es lo que hay que enfocar para escribir aquí.
 func (c *CampoDirecciones) Foco() fyne.Focusable { return c.editor }
+
+func (c *CampoDirecciones) recuperarFoco() {
+	if l := fyne.CurrentApp().Driver().CanvasForObject(c); l != nil {
+		l.Focus(c.editor)
+	}
+	c.tocandoLista = false
+}
 
 // Poner fija el valor desde fuera (abrir un borrador, elegir de la libreta).
 //
@@ -375,10 +391,21 @@ func nuevaFichaDireccion(c *CampoDirecciones, i int) *fichaDireccion {
 	f := &fichaDireccion{campo: c, indice: i}
 	f.aspa = ui.NuevoBotonIcono(iconos.Cerrar, "", func() { c.quitar(f.indice) })
 	// `hover:bg-border`, redonda entera, y la tinta de la ficha.
-	f.aspa.Lado, f.aspa.TamIcono, f.aspa.Radio = aspaFicha, glifoAspaFicha, tema.Forma("radius-control")
+	f.aspa.Lado, f.aspa.TamIcono, f.aspa.Radio = ladoAspaFicha(), glifoAspaFicha, tema.Forma("radius-control")
+	f.aspa.SinSuelo = true // no es un IconButton: con el dedo, su `pointer-coarse:h-7`
 	f.aspa.Trazo, f.aspa.TrazoEncima, f.aspa.FondoEncima = "text", "", "border"
 	f.ExtendBaseWidget(f)
 	return f
+}
+
+// ladoAspaFicha es el `h-5 w-5` del aspa, y `pointer-coarse:h-7` con el dedo: el alto de la
+// ficha. No llega a 44 a propósito: las filas de fichas van a 32 una de otra y las dianas
+// se pisarían; retroceso también las quita.
+func ladoAspaFicha() float32 {
+	if ui.EsTactil() {
+		return altoFicha
+	}
+	return aspaFicha
 }
 
 func (f *fichaDireccion) valida() bool {
@@ -404,7 +431,7 @@ func (f *fichaDireccion) rotulo() string {
 // MinSize es el texto con sus márgenes y el aspa, sin el tope (lo pone quien reparte).
 func (f *fichaDireccion) MinSize() fyne.Size {
 	return fyne.NewSize(2*tema.Borde+margenIzqFicha+ui.Medir(f.rotulo(), tema.TextoSM, ui.Normal).Width+
-		huecoFicha+aspaFicha+margenDerFicha, altoFicha)
+		huecoFicha+ladoAspaFicha()+margenDerFicha, altoFicha)
 }
 
 func (f *fichaDireccion) CreateRenderer() fyne.WidgetRenderer {
@@ -432,11 +459,12 @@ func (r *fichaRenderer) Destroy()                     {}
 func (r *fichaRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	x := tema.Borde + margenIzqFicha
-	fin := t.Width - tema.Borde - margenDerFicha - aspaFicha
+	lado := ladoAspaFicha()
+	fin := t.Width - tema.Borde - margenDerFicha - lado
 	ui.Truncar(r.texto, r.f.rotulo(), tema.TextoSM, ui.Normal, max(fin-huecoFicha-x, 0))
 	ui.ColocarTexto(r.texto, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
-	r.f.aspa.Move(fyne.NewPos(fin, (t.Height-aspaFicha)/2))
-	r.f.aspa.Resize(fyne.NewSize(aspaFicha, aspaFicha))
+	r.f.aspa.Move(fyne.NewPos(fin, (t.Height-lado)/2))
+	r.f.aspa.Resize(fyne.NewSquareSize(lado))
 }
 
 func (r *fichaRenderer) Refresh() {

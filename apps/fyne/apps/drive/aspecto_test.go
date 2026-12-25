@@ -75,7 +75,7 @@ func TestLaPapeleraNoEscondeElNombreEnElTelefono(t *testing.T) {
 		p.Elementos = []Elemento{{ID: "f1", Nombre: "Notas de la reunión.md", Tamano: 4096, Modificado: hoy}}
 		caja := p.fila(tema.Claro, p.Elementos[0]).(*fyne.Container)
 		f := caja.Layout.(*filaPapelera)
-		ancho := ui.AnchoHoja(c.ventana, ui.AnchoMenu(false), 0) - 2*CanalonLista
+		ancho := ui.AnchoHoja(c.ventana, ui.AnchoMenu(false), 0) - 2*canalonLista(c.ventana)
 		if got := f.envuelve(ancho); got != c.debajo {
 			t.Fatalf("a %v los botones bajan=%v y tocaba %v", c.ventana, got, c.debajo)
 		}

@@ -157,7 +157,8 @@ test('el aro de la casilla y el radio lo lleva un envoltorio con su forma', () =
 
 test('con el dedo, campos, selectores, casillas e interruptores miden 44 como un botón', () => {
   // Las clases responsivas se resuelven por CSS (medido con Playwright en 390×844 táctil:
-  // de 36 y 22 a 44); este test fija el contrato. `sm` es cromo denso y no lo lleva.
+  // de 36 y 22 a 44); este test fija el contrato. `sm` también lo lleva: conserva la letra
+  // y el relleno, no el alto.
   const SUELO = 'pointer-coarse:min-h-[max(44px,2.75rem)]';
   const host = montar(
     <>
@@ -170,11 +171,15 @@ test('con el dedo, campos, selectores, casillas e interruptores miden 44 como un
       <Radio label="Solo este" name="r" />
       <Switch label="Avisarme" />
       <Input id="d" size="sm" />
+      <Input id="e" size="sm" leadingIcon={<span />} />
+      <Select id="f" size="sm">
+        <option>Uno</option>
+      </Select>
     </>,
   );
-  for (const sel of ['#a', '#b', '#c']) expect(host.querySelector(sel)!.className).toContain(SUELO);
+  for (const sel of ['#a', '#b', '#c', '#d', '#e', '#f'])
+    expect(host.querySelector(sel)!.className).toContain(SUELO);
   for (const l of host.querySelectorAll('label')) expect(l.className).toContain(SUELO);
-  expect(host.querySelector('#d')!.className).not.toContain(SUELO);
   render(null, host);
 });
 

@@ -476,7 +476,7 @@ func MedidaBotonInvitaciones(rotulo string, n int) fyne.Size {
 	if n > 0 {
 		ancho += espacio1p5 + tema.Espacio(1) + ui.NuevoContador(contar(n)).MinSize().Width
 	}
-	return fyne.NewSize(ancho, AltoBotonCabecera)
+	return fyne.NewSize(ancho, ui.SueloTactil(AltoBotonCabecera))
 }
 
 func (b *botonInvitaciones) MinSize() fyne.Size {

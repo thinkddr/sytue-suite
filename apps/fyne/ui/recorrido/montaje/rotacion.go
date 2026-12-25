@@ -41,5 +41,6 @@ func ComprobarRotacion(t testing.TB, w fyne.Window, nombre string, producto icon
 	}()
 	w.SetPadded(false) // todos los cmd/<app> montan el cromo hasta el borde
 	w.SetContent(barra.Montar(contenido))
+	recorrido.AlRetratar(vestirDeTelefono(tr, producto))
 	recorrido.ComprobarRotacion(t, w, nombre, ui.TactilDePrueba, capturar, preparacion...)
 }

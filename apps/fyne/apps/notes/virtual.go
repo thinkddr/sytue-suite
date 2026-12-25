@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2/layout"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
 // # Solo se montan las tarjetas que se ven
@@ -111,9 +112,19 @@ func (cv *columnaVirtual) MinSize([]fyne.CanvasObject) fyne.Size {
 		ancho = max(ancho, m.Width)
 	}
 	if cv.destino {
-		alto = max(alto, tema.Espacio(16))
+		alto = max(alto, cv.altoVacia())
 	}
 	return fyne.NewSize(ancho, alto)
+}
+
+// altoVacia es lo que se reserva a una columna para soltar en ella. En el teléfono van una
+// debajo de otra y, con un filtro que vacía las dos primeras, la única nota salía a media
+// pantalla: basta con lo que coge el dedo (`max-md:min-h-11`).
+func (cv *columnaVirtual) altoVacia() float32 {
+	if w := cv.l.AnchoVentana; w > 0 && w < ui.Estrecho {
+		return tema.Espacio(11)
+	}
+	return tema.Espacio(16)
 }
 
 // AltoCon es el alto de la columna entera A ESE ANCHO, sin esperar a su Layout: lo que
@@ -131,7 +142,7 @@ func (cv *columnaVirtual) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 
 		alto += altoDe(t, w)
 	}
 	if cv.destino {
-		alto = max(alto, tema.Espacio(16))
+		alto = max(alto, cv.altoVacia())
 	}
 	return alto
 }

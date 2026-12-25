@@ -148,12 +148,13 @@ func indicadorRecordatorio(tr *i18n.Translator, r api.NoteReminder, alPulsar fun
 		piezas = append(piezas, Icono(iconos.Rotar, GlifoAccion, tinta, v))
 		rotulo += " · " + tr.T("reminder.repeats", nil)
 	}
-	fila := container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem}, piezas...)
+	fila := container.New(filaCentro{hueco: 1 * 0.25 * tema.Rem}, piezas...)
 	if alPulsar == nil {
 		return fila
 	}
 	o := NuevaOpcion(rotulo, fila, alPulsar)
 	o.Radio, o.PX, o.SinFondo = tema.RadioSM, 1*0.25*tema.Rem, true
+	o.Fila = true // 44 de alto con el dedo
 	return o
 }
 

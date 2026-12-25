@@ -29,10 +29,6 @@ import (
 	"strings"
 	"time"
 
-	"fyne.io/fyne/v2"
-	temafyne "fyne.io/fyne/v2/theme"
-
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -200,22 +196,3 @@ func Fecha(l i18n.Locale, t time.Time) string {
 // había una segunda versión —horizontal— dentro de `apps/photos`. El nombre se queda
 // aquí como alias para no tocar las llamadas ni los guardianes de este paquete.
 type Pila = ui.Pila
-
-// SinRelleno es el tema de la suite con el relleno del TEMA a cero.
-//
-// Existe por una trampa medida: `widget.List` separa sus filas con
-// `theme.Size(SizeNamePadding)` —7 px con este tema— y lo hace TAMBIÉN con
-// `HideSeparators`. En una lista de 5.000 ficheros son 35.000 px de desvío. El cuerpo va
-// envuelto en un `container.ThemeOverride` con esto, que es la vía que Fyne ofrece para
-// cambiarle el tema a una rama del árbol sin tocar el de la aplicación.
-type SinRelleno struct{ tema.Sytue }
-
-var _ fyne.Theme = SinRelleno{}
-
-// Size devuelve 0 para el relleno y lo de la suite para todo lo demás.
-func (s SinRelleno) Size(n fyne.ThemeSizeName) float32 {
-	if n == temafyne.SizeNamePadding {
-		return 0
-	}
-	return s.Sytue.Size(n)
-}

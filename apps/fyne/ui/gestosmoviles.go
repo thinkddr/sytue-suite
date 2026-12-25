@@ -57,6 +57,10 @@ func RefrescarAlTirar(content fyne.CanvasObject, options *RefrescoLista) fyne.Ca
 	if !esMovil() {
 		return content
 	}
+	// The wrapper sizes its content but never places it. A list kept between repaints
+	// still had the offset of its previous parent: an empty strip above it and its last
+	// rows behind whatever comes below.
+	content.Move(fyne.Position{})
 	w := &listaActualizable{content: content, options: options}
 	w.ExtendBaseWidget(w)
 	return w

@@ -173,11 +173,12 @@ func (a *Archivados) construir(v tema.Variante) fyne.CanvasObject {
 		return container.NewCenter(container.New(ui.Columna{},
 			hueco(AireCargaExplorar), ui.NuevaRueda(LadoRuedaExplorar, "text-subtle", v), hueco(AireCargaExplorar)))
 	case Error:
-		return container.NewCenter(container.New(ui.Columna{Hueco: tema.Espacio(2)},
-			hueco(AireErrorExplorar-tema.Espacio(2)),
-			container.NewCenter(ui.NuevoRotulo(t.T("archived.loadFailed", nil), tema.TextoSM, ui.Normal, "text-muted")),
+		aviso := ui.NuevoParrafo(t.T("archived.loadFailed", nil), tema.TextoSM, ui.Normal, "text-muted", v)
+		aviso.Alineacion = fyne.TextAlignCenter
+		return container.New(ui.Columna{Hueco: tema.Espacio(2)},
+			hueco(AireErrorExplorar-tema.Espacio(2)), aviso,
 			container.NewCenter(ui.NuevoBoton(t.T("action.retry", nil), a.AlReintentar).Con(ui.Secundario, ui.TallaSM)),
-			hueco(AireErrorExplorar-tema.Espacio(2))))
+			hueco(AireErrorExplorar-tema.Espacio(2)))
 	case Listo, Vacio, SinConexion, SinPermiso:
 	}
 	if len(a.Canales) == 0 {
@@ -293,13 +294,21 @@ func (a *Archivados) CreateRenderer() fyne.WidgetRenderer {
 
 type archivadosRenderer struct{ a *Archivados }
 
-func (r *archivadosRenderer) MinSize() fyne.Size           { return r.a.cuerpo.MinSize() }
+// AltoPara es lo que ocupa a ese ancho: el aviso y el vacío parten en líneas.
+func (a *Archivados) AltoPara(ancho float32) float32 {
+	if a.cuerpo == nil {
+		a.MinSize() // monta el cuerpo
+	}
+	return ui.AltoA(a.cuerpo, ancho)
+}
+
+func (r *archivadosRenderer) MinSize() fyne.Size           { return minimoA(r.a.cuerpo, r.a.Size().Width) }
 func (r *archivadosRenderer) Objects() []fyne.CanvasObject { return r.a.objetos }
 func (r *archivadosRenderer) Destroy()                     {}
 
 func (r *archivadosRenderer) Layout(t fyne.Size) {
 	r.a.cuerpo.Move(fyne.NewPos(0, 0))
-	r.a.cuerpo.Resize(fyne.NewSize(t.Width, max(t.Height, r.a.cuerpo.MinSize().Height)))
+	r.a.cuerpo.Resize(fyne.NewSize(t.Width, max(t.Height, ui.AltoA(r.a.cuerpo, t.Width))))
 }
 
 func (r *archivadosRenderer) Refresh() {

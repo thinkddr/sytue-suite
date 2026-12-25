@@ -1058,14 +1058,16 @@ func (r *avisosRenderer) Layout(t fyne.Size) {
 		derecha := x + ancho
 		if m := r.menus[i]; m != nil {
 			// `mt-2`, lo último de la fila.
-			derecha -= ui.LadoIconoSM
-			m.Move(fyne.NewPos(derecha, fy+SangriaMenuAviso))
-			m.Resize(fyne.NewSize(ui.LadoIconoSM, ui.LadoIconoSM))
+			lado := ladoMenuAviso()
+			derecha -= lado
+			m.Move(fyne.NewPos(derecha, fy+sangriaMandoAviso(SangriaMenuAviso)))
+			m.Resize(fyne.NewSquareSize(lado))
 		}
 		if b := r.leidos[i]; b != nil {
 			// `mt-3`, a la derecha de la fila (y a la izquierda del menú).
-			b.Move(fyne.NewPos(derecha-LadoBotonLeido, fy+MargenYAviso))
-			b.Resize(fyne.NewSize(LadoBotonLeido, LadoBotonLeido))
+			lado := ladoBotonLeido()
+			b.Move(fyne.NewPos(derecha-lado, fy+sangriaMandoAviso(MargenYAviso)))
+			b.Resize(fyne.NewSquareSize(lado))
 		}
 		fy = siguiente
 	}
@@ -1294,14 +1296,31 @@ func (f *FilaAviso) peso() ui.Peso {
 	return ui.Medio
 }
 
+// ladoBotonLeido y ladoMenuAviso son lo que miden el punto y el «…» de un aviso: 24, y 44
+// con el dedo.
+func ladoBotonLeido() float32 { return ui.SueloTactil(LadoBotonLeido) }
+func ladoMenuAviso() float32  { return ui.SueloTactil(ui.LadoIconoSM) }
+
+// sangriaMandoAviso es el margen de arriba de los dos: el suyo con el ratón y, con el
+// dedo, el `pointer-coarse:mt-0.5` que deja el centro de la diana donde estaba el punto.
+func sangriaMandoAviso(suya float32) float32 {
+	if ui.EsTactil() {
+		return 0.5 * 0.25 * tema.Rem
+	}
+	return suya
+}
+
 // anchoFilaAviso es lo que ocupa la fila en una lista de ese ancho: `flex-1`, menos el
 // botón del punto si está sin leer.
 func anchoFilaAviso(f *FilaAviso, ancho float32) float32 {
 	if f.SinLeer {
-		ancho -= LadoBotonLeido
+		ancho -= ladoBotonLeido()
+		if ui.EsTactil() {
+			ancho += MargenXAviso // `pointer-coarse:-ml-3`: se come el `px-3` de la fila
+		}
 	}
 	if f.ConMenu {
-		ancho -= ui.LadoIconoSM
+		ancho -= ladoMenuAviso()
 	}
 	return max(ancho, 1)
 }
@@ -1323,10 +1342,10 @@ func AltoFilaAviso(f *FilaAviso, ancho float32) float32 {
 	texto += SangriaMetaAviso + tema.TextoXS.Linea
 	alto := 2*MargenYAviso + max(texto, SangriaMarca+LadoMarcaAviso)
 	if f.SinLeer {
-		alto = max(alto, MargenYAviso+LadoBotonLeido)
+		alto = max(alto, sangriaMandoAviso(MargenYAviso)+ladoBotonLeido())
 	}
 	if f.ConMenu {
-		alto = max(alto, SangriaMenuAviso+ui.LadoIconoSM)
+		alto = max(alto, sangriaMandoAviso(SangriaMenuAviso)+ladoMenuAviso())
 	}
 	return alto
 }
@@ -1446,7 +1465,7 @@ func (b *BotonLeido) CreateRenderer() fyne.WidgetRenderer {
 	r := &botonLeidoRenderer{
 		b:     b,
 		fondo: canvas.NewCircle(color.NRGBA{}),
-		aro:   ui.NuevoAro(LadoBotonLeido/2, ui.SinHueco, v),
+		aro:   ui.NuevoAro(ladoBotonLeido()/2, ui.SinHueco, v),
 		punto: canvas.NewCircle(tema.Color("primary", v)),
 	}
 	r.objetos = append(r.aro.Objetos(), r.fondo, r.punto)
@@ -1462,7 +1481,7 @@ type botonLeidoRenderer struct {
 }
 
 func (r *botonLeidoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(LadoBotonLeido, LadoBotonLeido)
+	return fyne.NewSquareSize(ladoBotonLeido())
 }
 func (r *botonLeidoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *botonLeidoRenderer) Destroy()                     {}

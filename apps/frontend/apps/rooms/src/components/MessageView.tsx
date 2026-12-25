@@ -31,6 +31,7 @@ import { dayLabel } from '../lib/fechas.js';
 import { messageReaders, type ChatMessage, type MessageReader } from '../client/chatApi.js';
 import type { T } from '../i18n/index.js';
 import { callEndedSeconds, formatCallDuration } from '../lib/call.js';
+import { TIRA_BAJO_EL_TEXTO } from '../lib/dianas.js';
 import { revelaPorToque } from '../lib/popover.js';
 import { ThreadsGlyph } from './glyphs.js';
 import { PersonCard, type TarjetaContexto } from './PersonCard.js';
@@ -955,7 +956,7 @@ export function MessageView({
             {(m.reactions && m.reactions.length > 0) ||
             (m.replyCount ?? 0) > 0 ||
             followedIds?.has(m.id) ? (
-              <div class="mt-1 flex flex-wrap items-center gap-1">
+              <div class={TIRA_BAJO_EL_TEXTO}>
                 <FilaDeReacciones
                   m={m}
                   onReact={onReact}

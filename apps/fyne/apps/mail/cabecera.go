@@ -133,11 +133,29 @@ func (f filaDock) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	if f.derecha >= 0 && f.derecha < len(objs) {
 		o := objs[f.derecha]
+		rotularSiCabe(o, t.Width-x)
 		m := o.MinSize()
 		w := m.Width
 		rx := max(t.Width-w, x)
 		o.Move(fyne.NewPos(rx, (t.Height-alto)/2))
 		o.Resize(fyne.NewSize(min(w, max(t.Width-rx, 0)), alto))
+	}
+}
+
+// rotularSiCabe deja en su glifo el botón principal del muelle cuando su rótulo no cabe
+// (`max-[26rem]:sr-only`): con los cinco iconos, a 360 de ancho se leía «Respo…».
+func rotularSiCabe(o fyne.CanvasObject, libre float32) {
+	b, ok := o.(*ui.Boton)
+	if !ok {
+		return
+	}
+	antes := b.Texto
+	b.Texto = b.Rotulo // el nombre accesible, que no cambia
+	if b.MinSize().Width > libre {
+		b.Texto = ""
+	}
+	if b.Texto != antes {
+		b.Refresh()
 	}
 }
 

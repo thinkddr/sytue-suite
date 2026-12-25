@@ -1779,8 +1779,9 @@ function BotonDelGrupo({
       variant="ghost"
       size="xs"
       aria-pressed={todas}
-      // `max-sm:ml-auto`: en el teléfono va al final de la línea del mes.
-      class="tracking-normal whitespace-nowrap normal-case max-sm:ml-auto"
+      // `max-sm:ml-auto`: en el teléfono va al final de la línea del mes. Con el dedo,
+      // sus 44 se comen el `py-2` de la cabecera, que va pegada arriba, y no la agrandan.
+      class="tracking-normal whitespace-nowrap normal-case max-sm:ml-auto pointer-coarse:relative pointer-coarse:-my-2"
       onClick={() => onToggle(ids)}
     >
       {t(rotulo)}

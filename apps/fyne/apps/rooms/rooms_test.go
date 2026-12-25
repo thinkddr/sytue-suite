@@ -849,7 +849,7 @@ func TestLaTiraLlevaNRespuestasYElEditado(t *testing.T) {
 	h := NuevaFilaMensaje(tr, "es", m, false, nil)
 	h.EnHilo = true
 	h.AlAbrirHilo = f.AlAbrirHilo
-	if h.conEnlaceHilo() || h.altoTira() != 0 {
+	if h.conEnlaceHilo() || h.altoTira(300) != 0 {
 		t.Error("dentro del hilo la fila no lleva tira de respuestas")
 	}
 	// `py-2` arriba y abajo, sin el `mt-2` ni el `mt-0.5` de la del canal.

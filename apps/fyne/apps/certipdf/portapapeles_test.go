@@ -11,6 +11,7 @@ import (
 	"image/color"
 	"image/png"
 	"strings"
+	"sync"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -40,12 +41,20 @@ func TestPegarDelPortapapeles(t *testing.T) {
 	pega := func() { s := &fyne.ShortcutPaste{}; c.atajos[s.ShortcutName()](s) }
 	p.AlPegar = nil
 	pega() // sin quien lo haga, no pasa nada
+	var abiertosMu sync.Mutex
 	var abiertos []string
+	nombresAbiertos := func() []string {
+		abiertosMu.Lock()
+		defer abiertosMu.Unlock()
+		return append([]string(nil), abiertos...)
+	}
 	pegados := 0
 	p.AlPegar = func() {
 		pegados++
 		p.Pegar(pdf, func(ctx context.Context, f api.File) {
+			abiertosMu.Lock()
 			abiertos = append(abiertos, f.Name)
+			abiertosMu.Unlock()
 			doc, err := AbrirDocumento(ctx, pdf, "/PDF/"+f.Name)
 			if err != nil {
 				t.Error(err)
@@ -91,8 +100,11 @@ func TestPegarDelPortapapeles(t *testing.T) {
 	noSale("", nil, nil, "pdf.open.clipboardEmpty")
 	noSale("مرحبا", nil, nil, "pdf.error.letterUnavailable")
 	noSale("", []byte("no es una imagen"), nil, "pdf.open.clipboardFailed")
-	if len(abiertos) != 0 || len(d.contenido) != 0 {
-		t.Fatalf("ha guardado %v", abiertos)
+	d.mu.Lock()
+	guardados := len(d.contenido)
+	d.mu.Unlock()
+	if got := nombresAbiertos(); len(got) != 0 || guardados != 0 {
+		t.Fatalf("ha guardado %v", got)
 	}
 
 	copia("Hola 🎉", foto.Bytes(), nil)
@@ -103,7 +115,7 @@ func TestPegarDelPortapapeles(t *testing.T) {
 		w.Canvas().Overlays().Remove(delante)
 		p.MostrarPortada(nil, "es")
 	})
-	if len(abiertos) != 0 || p.Portada.Abriendo {
+	if len(nombresAbiertos()) != 0 || p.Portada.Abriendo {
 		t.Error("pega con un diálogo delante")
 	}
 	boton := accionDe(t, w.Content(), p.t("pdf.open.clipboard"))
@@ -115,12 +127,12 @@ func TestPegarDelPortapapeles(t *testing.T) {
 	}
 	fyne.DoAndWait(pega) // con un documento abierto no es para la portada
 	fyne.DoAndWait(func() { p.MostrarPortada(nil, "es"); copia("", foto.Bytes(), nil); pega() })
-	hasta(t, func() bool { return len(abiertos) == 2 })
+	hasta(t, func() bool { return len(nombresAbiertos()) == 2 })
 	abierto(t, p)
 	if h := p.Contenido.Paginas[0]; h.Ancho/h.Alto != 3 || p.Aviso != "" {
 		t.Errorf("de la imagen sale %+v, y dice %q", h, p.Aviso)
 	}
-	if strings.Join(abiertos, " ") != "portapapeles.pdf portapapeles (2).pdf" {
-		t.Errorf("se llaman %q", abiertos)
+	if got := nombresAbiertos(); strings.Join(got, " ") != "portapapeles.pdf portapapeles (2).pdf" {
+		t.Errorf("se llaman %q", got)
 	}
 }

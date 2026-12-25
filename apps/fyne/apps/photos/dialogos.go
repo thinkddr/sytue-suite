@@ -40,57 +40,19 @@ func (a *App) confirmar(titulo, mensaje, verbo string, alAceptar func()) {
 	d.Mostrar(a.w.Canvas())
 }
 
-// preguntar es `usePrompt()`: el mismo diálogo con un campo, su etiqueta con el
-// asterisco de obligatorio y el botón de confirmar apagado mientras esté vacío.
+// preguntar es `usePrompt()`: la pregunta del kit, con la etiqueta partida si no cabe en
+// una línea y lo escrito ya sin espacios a los lados.
 func (a *App) preguntar(titulo, mensaje, verbo, valor string, alAceptar func(string)) {
 	if a.w == nil {
 		alAceptar(valor)
 		return
 	}
-	campo := ui.NuevaEntrada("")
-	campo.PonerTexto(valor)
-	var d *ui.Dialogo
-	aceptar := func() {
-		if t := strings.TrimSpace(campo.Texto()); t != "" {
-			d.Cerrar()
-			alAceptar(t)
-		}
-	}
-	etiqueta := container.New(ui.Fila{Hueco: tema.Espacio(0.5)},
-		ParrafoEn(mensaje, tema.TextoSM, ui.SemiNegrita, "text", a.v.Variante),
-		ParrafoEn("*", tema.TextoSM, ui.SemiNegrita, "danger-text", a.v.Variante))
-	cuerpo := ui.PilaBloques(ui.Bloque{Obj: etiqueta, Margen: tema.Espacio(1.5)}, ui.Bloque{Obj: campo})
-	d = ui.Confirmacion(titulo, a.v.Traduce("ui.cancel"), verbo, false, ui.AlAncho(anchoCuerpoDialogo(a), cuerpo),
-		func() { d.Cerrar() }, aceptar)
+	lienzo := a.w.Canvas()
+	d := ui.PreguntaCon(mensaje, valor, a.v.Traduce("ui.cancel"), verbo, a.v.Traduce("ui.required"),
+		ui.OpcionesPregunta{Titulo: titulo, Lienzo: lienzo.Size()},
+		func(s string) { alAceptar(strings.TrimSpace(s)) })
 	d.RotuloCerrar = a.v.Traduce("ui.close")
-	d.Foco = campo
-	confirmar := botonConfirmar(d)
-	sincronizar := func(s string) {
-		if confirmar != nil {
-			confirmar.Inerte = strings.TrimSpace(s) == ""
-			confirmar.Refresh()
-		}
-	}
-	campo.AlCambiar(sincronizar)
-	sincronizar(valor)
-	campo.AlTeclear = func(e *fyne.KeyEvent) bool {
-		if e.Name == fyne.KeyReturn || e.Name == fyne.KeyEnter {
-			aceptar()
-			return true
-		}
-		return false
-	}
-	d.Mostrar(a.w.Canvas())
-}
-
-// botonConfirmar es el último botón del pie de una Confirmacion: el del verbo.
-func botonConfirmar(d *ui.Dialogo) *ui.Boton {
-	pie, ok := d.Pie.(*fyne.Container)
-	if !ok || len(pie.Objects) == 0 {
-		return nil
-	}
-	b, _ := pie.Objects[len(pie.Objects)-1].(*ui.Boton)
-	return b
+	d.Mostrar(lienzo)
 }
 
 // anchoCuerpoDialogo es lo que le queda al cuerpo de un diálogo `sm` en esta ventana:

@@ -212,18 +212,18 @@ func (d *dialogoProteger) vistaDestinatarios(ancho float32) fyne.CanvasObject {
 		partes = append(partes, ui.NuevoParrafo(a.p.tv("pdf.dialog.proteger.notCertificate", i18n.Vars{"v": d.noEsCertificado}),
 			tema.Texto2XS, ui.Normal, "danger-text", v).A(ancho))
 	}
-	// Cada uno en `border-border rounded-md border px-2 py-1 text-xs`, con su aspa.
+	// Cada uno en `border-border rounded-md border px-2 py-1 text-xs`, con su aspa y el nombre
+	// en `truncate`: entero se metía por debajo de ella.
+	margen := ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(1), Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)}
 	for _, x := range d.destinatarios {
 		huella := x.pem
 		quitar := ui.NuevoBotonIcono(iconos.Cerrar, a.p.tv("pdf.dialog.proteger.removeRecipient", i18n.Vars{"v": x.nombre}),
 			func() { d.quitarDestinatario(huella) })
 		quitar.Lado, quitar.TamIcono, quitar.Radio = tema.Espacio(7), 14, tema.RadioSM
 		quitar.Trazo, quitar.TrazoEncima, quitar.FondoEncima = "text-muted", "text", ""
-		borde := canvas.NewRectangle(color.Transparent)
-		borde.StrokeColor, borde.StrokeWidth, borde.CornerRadius = tema.Color("border", v), 1, tema.RadioMD
-		dentro := container.New(ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(1), Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)},
-			container.New(aLosLados{}, ui.NuevoRotulo(x.nombre, tema.TextoXS, ui.Normal, "text"), quitar))
-		partes = append(partes, container.NewStack(borde, dentro))
+		cabe := ancho - margen.Izq - margen.Der - quitar.MinSize().Width - tema.Espacio(2)
+		partes = append(partes, ui.DentroDeCaja(ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo(), margen,
+			container.New(aLosLados{}, rotuloRecortado(x.nombre, tema.TextoXS, ui.Normal, "text", cabe), quitar)))
 	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, partes...)
 }

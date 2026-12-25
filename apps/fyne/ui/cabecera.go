@@ -89,12 +89,53 @@ func (c *CabeceraApp) px() float32 {
 	return cabeceraPX
 }
 
-// tituloVisible es el título que se pinta: en la web (`SytueShell.tsx` con
-// `BarraUnicaContext = null`), `SectionHeader` siempre muestra su título por debajo de
-// 768 px porque `BarraMovil` no sustituye a la cabecera de lista.
+// tituloVisible es el título que se pinta: ninguno si lo dice ya la barra única del
+// teléfono (`repiteLaBarra && useBarraUnica()` de SectionHeader.tsx).
 func (c *CabeceraApp) tituloVisible() string {
+	if c.RepiteLaBarra {
+		l := lienzoDe(c)
+		if !conBarraUnica(l) {
+			// Aún sin montar: quien reparte la columna la mide ANTES de colgarla (Contacts
+			// guarda su alto en `franjas`), y sin lienzo no se sabe dónde va. Se mira la
+			// ventana de la app con la barra de la suite, que es donde va a ir: con el título
+			// contado, la franja reservaba la línea vacía aunque luego no se pintara.
+			l = lienzoConBarraUnica()
+		}
+		if l != nil && l.Size().Width < Estrecho {
+			return ""
+		}
+	}
 	return c.Titulo
 }
+
+// conBarraUnica dice si ese lienzo lleva la barra de la suite que en el teléfono acoge a
+// la de la app (`BarraUnicaContext`).
+func conBarraUnica(l fyne.Canvas) bool {
+	if l == nil {
+		return false
+	}
+	b := barraSuiteDe(l)
+	return b != nil && b.cabeceraMovilLimpia
+}
+
+// lienzoConBarraUnica es el de la primera ventana de la app montada bajo esa barra, o nil.
+func lienzoConBarraUnica() fyne.Canvas {
+	a := fyne.CurrentApp()
+	if a == nil {
+		return nil
+	}
+	for _, w := range a.Driver().AllWindows() {
+		if conBarraUnica(w.Canvas()) {
+			return w.Canvas()
+		}
+	}
+	return nil
+}
+
+// EnBarraUnica dice si la app va bajo esa barra, aunque la pieza que pregunta aún no esté
+// colgada: el `useBarraUnica()` de la web. Que la ventana sea de teléfono lo mira quien
+// pregunta.
+func EnBarraUnica() bool { return lienzoConBarraUnica() != nil }
 
 var _ fyne.Widget = (*CabeceraApp)(nil)
 

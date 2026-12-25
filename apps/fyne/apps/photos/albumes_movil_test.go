@@ -17,25 +17,30 @@ import (
 )
 
 // El campo de Albums.tsx puede encoger: fijarlo a w-64 sin flex-shrink dejaba
-// Crear fuera del teléfono. Se mide la pantalla real antes de capturarla, también
-// con un botón alto y al volver de escritorio a móvil.
+// Crear fuera del teléfono. Y en el teléfono llena la fila (`flex-1 sm:w-64`): con el
+// tope de w-64 en todos los anchos, a 390 Crear acababa antes que lo de debajo. Se mide
+// la pantalla real antes de capturarla, también con un botón alto.
 func TestCrearAlbumCabeEnMovil(t *testing.T) {
 	for _, talla := range []ui.Talla{ui.TallaMD, ui.TallaLG} {
 		t.Run(fmt.Sprintf("talla-%d", talla), func(t *testing.T) {
 			v := vistaDePrueba(t, nil)
-			v.Ventana = 320
 			campo := ui.NuevaEntrada(v.Traduce("albums.title"))
 			campo.PonerTexto("Viaje")
 			creado := ""
-			p := PantallaAlbumes(v, Albumes{Titulo: campo, AlCrear: func(titulo string) { creado = titulo }})
-			bloques := p.Objects[1].(*fyne.Container)
-			form := bloques.Objects[1].(*fyne.Container)
-			crear := form.Objects[1].(*ui.Boton)
-			crear.Talla = talla
+			var crear *ui.Boton
 			for _, ancho := range []float32{320, 360, 375, 390, 1280, 320} {
+				v.Ventana = ancho
+				p := PantallaAlbumes(v, Albumes{Titulo: campo, AlCrear: func(titulo string) { creado = titulo }})
+				bloques := p.Objects[1].(*fyne.Container)
+				form := bloques.Objects[1].(*fyne.Container)
+				crear = form.Objects[1].(*ui.Boton)
+				crear.Talla = talla
 				p.Resize(fyne.NewSize(ancho, 740))
 				m := crear.MinSize()
-				want := min(tema.Espacio(64), max(form.Size().Width-tema.Espacio(2)-m.Width, 0))
+				want := max(form.Size().Width-tema.Espacio(2)-m.Width, 0)
+				if ancho >= ui.CorteSM {
+					want = min(tema.Espacio(64), want)
+				}
 				if got := campo.Size().Width; math.Abs(float64(got-want)) > .01 {
 					t.Errorf("a%g el campo mide%g; debe encoger a%g reservando Crear", ancho, got, want)
 				}

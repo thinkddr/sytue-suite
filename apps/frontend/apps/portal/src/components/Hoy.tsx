@@ -65,6 +65,7 @@ const FILA = 'hover:bg-bg-subtle focus-visible:bg-bg-subtle transition-colors du
 const PIE = cx(
   FILA,
   'border-border text-text marco:py-2 flex items-center gap-3 border-t px-4 py-2.5 text-sm',
+  'pointer-coarse:min-h-[max(44px,2.75rem)]',
 );
 /** Rooms, para decir su nombre en vez de una dirección. */
 const HOST_DE_ROOMS = new URL(appUrl('rooms', '/')).host;
@@ -143,7 +144,7 @@ export function Hoy({
           actions={
             <a
               href={hrefCalendario}
-              class="text-primary-text sytue-focus-ring -my-1 rounded-sm py-1 text-sm font-medium hover:underline"
+              class="text-primary-text sytue-focus-ring -my-1 inline-flex items-center rounded-sm py-1 text-sm font-medium hover:underline pointer-coarse:-my-2.5 pointer-coarse:min-h-[max(44px,2.75rem)]"
             >
               {t('today.openCalendar')}
             </a>
@@ -306,6 +307,7 @@ function FilaDeEvento({
         class={cx(
           FILA,
           'grid grid-cols-subgrid items-baseline gap-x-3 px-4 py-2 focus-visible:outline-none',
+          'pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:content-center',
           reunion ? 'col-span-3 min-w-0 sm:col-span-2' : 'col-span-3 min-w-0',
         )}
       >

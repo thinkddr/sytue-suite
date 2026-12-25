@@ -124,7 +124,7 @@ func TestLasClasesDeLaRejillaSiguenSiendoLasMismas(t *testing.T) {
 		{"block w-full min-w-0 resize-none rounded-sm bg-transparent px-1 text-sm leading-5", "el campo de la fórmula: `px-1`, `text-sm` y `leading-5`"},
 		{"'h-5 overflow-hidden whitespace-pre'", "recogido mide `h-5` y no reparte"},
 		{"'h-15 [scrollbar-gutter:stable] overflow-y-auto break-all'", "desplegado mide `h-15` y reparte"},
-		{"class={`${BOTON_DE_BARRA} shrink-0`}", "el ▾ que despliega la barra es el botón de la cinta"},
+		{"class={`${BOTON_DE_BARRA} shrink-0 ${fxDesplegada ?", "el ▾ que despliega la barra es el botón de la cinta"},
 		{"inset 0 0 0 2px", "el marco de la celda ancla son 2 px por dentro"},
 		{"color-mix(in srgb, ${ACCENT} 12%", "el rango mezcla editor-select al 12 %"},
 	} {

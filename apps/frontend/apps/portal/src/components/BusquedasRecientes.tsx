@@ -54,10 +54,10 @@ export function BusquedasRecientes({
       </div>
       <ul class="divide-border border-border bg-surface divide-y overflow-hidden rounded-lg border">
         {lista.map((q) => (
-          <li key={q} class="flex items-center pr-2">
+          <li key={q} class="flex items-center pr-2 pointer-coarse:pr-0">
             <a
               href={r(`/buscar?${new URLSearchParams({ q })}`, org)}
-              class="hover:bg-bg-subtle focus-visible:bg-bg-subtle text-text flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-sm transition-colors focus-visible:outline-none"
+              class="hover:bg-bg-subtle focus-visible:bg-bg-subtle text-text flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-sm transition-colors focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
             >
               <Icon name="clock" size={16} class="text-text-subtle shrink-0" />
               <span class="truncate" title={q}>

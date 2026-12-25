@@ -949,7 +949,7 @@ func (e *Explorador) lista(v tema.Variante) fyne.CanvasObject {
 	e.llevarAVista()
 
 	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja(), v))
-	col := &columnaLista{cab: cab, filas: e.filasObj}
+	col := &columnaLista{cab: cab, filas: e.filasObj, ventana: e.Ventana}
 	hijos := []fyne.CanvasObject{fondo, cab, e.filasObj}
 	e.tarjetas = e.tarjetas[:0]
 	if len(carpetas) > 0 {
@@ -1014,7 +1014,7 @@ func (e *Explorador) prepararFilas(conCasilla bool, lineas int, v tema.Variante)
 	// El `widget.List` separa sus filas con el relleno del TEMA —7 px con el de la
 	// suite, y también con HideSeparators—: 35.000 px de desvío en 5.000 filas.
 	// Con esto van pegadas, que es lo que hace la web.
-	e.filasObj = ui.RefrescarAlTirar(container.NewThemeOverride(e.filas, SinRelleno{}), &e.Refresco)
+	e.filasObj = ui.RefrescarAlTirar(container.NewThemeOverride(e.filas, ui.TemaDeLista{}), &e.Refresco)
 	e.filasCasilla, e.filasLineas = conCasilla, lineas
 }
 
@@ -1234,6 +1234,8 @@ type columnaLista struct {
 	compacta   bool
 	ancho      float32
 	altoFilas  float32
+	// ventana es el ancho de la ventana: decide el canalón (canalonLista).
+	ventana float32
 	// reserva es el hueco del «+» flotante al final del desplazamiento de la franja
 	// compacta (ui.ReservaFlotante): la lista de dos filas queda encima del botón al
 	// bajar del todo. Sin compactar, la reserva va en la lista. altoVista
@@ -1243,18 +1245,27 @@ type columnaLista struct {
 
 var _ fyne.Layout = (*columnaLista)(nil)
 
+// canalonLista es el `px-3 max-sm:px-1` de las listas de Drive (con ventana a 0, el del
+// escritorio): lo que falta, con los 12 de cada fila, para que lo de dentro empiece donde
+// el resto de la pantalla (CanalonCabecera). En el teléfono la lista empezaba en 24, y el
+// buscador y los filtros, en 16.
+func canalonLista(ventana float32) float32 { return CanalonCabecera(ventana) - ui.MargenFila }
+
+// altoCabeceraLista es el de la cabecera de columnas: con el dedo, 44, que ordena y marca.
+func altoCabeceraLista() float32 { return ui.SueloTactil(ui.AltoCabeceraDrive) }
+
 // PieLista es el `pb-6` de debajo del listado.
 const PieLista float32 = 6 * 0.25 * tema.Rem
 
 func (c *columnaLista) MinSize([]fyne.CanvasObject) fyne.Size {
 	if c.compacta {
-		alto := c.altoFranja(c.ancho) + ui.AltoCabeceraDrive + c.altoFilas + c.pieCompacta()
+		alto := c.altoFranja(c.ancho) + altoCabeceraLista() + c.altoFilas + c.pieCompacta()
 		if c.pie != nil {
 			alto += AltoPieCargando
 		}
 		return fyne.NewSize(0, alto)
 	}
-	return fyne.NewSize(0, ui.AltoCabeceraDrive)
+	return fyne.NewSize(0, altoCabeceraLista())
 }
 
 func (c *columnaLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -1274,9 +1285,10 @@ func (c *columnaLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		c.franja.Move(fyne.NewPos(0, 0))
 		c.franja.Resize(fyne.NewSize(t.Width, arriba))
 	}
-	ancho := max(t.Width-2*CanalonLista, 0)
-	c.cab.Move(fyne.NewPos(CanalonLista, arriba))
-	c.cab.Resize(fyne.NewSize(ancho, ui.AltoCabeceraDrive))
+	canalon := canalonLista(c.ventana)
+	ancho := max(t.Width-2*canalon, 0)
+	c.cab.Move(fyne.NewPos(canalon, arriba))
+	c.cab.Resize(fyne.NewSize(ancho, altoCabeceraLista()))
 	abajo, debajo := t.Height, PieLista
 	if c.compacta {
 		debajo = c.pieCompacta()
@@ -1288,8 +1300,8 @@ func (c *columnaLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		c.pie.Move(fyne.NewPos(0, abajo))
 		c.pie.Resize(fyne.NewSize(t.Width, AltoPieCargando))
 	}
-	c.filas.Move(fyne.NewPos(CanalonLista, arriba+ui.AltoCabeceraDrive))
-	c.filas.Resize(fyne.NewSize(ancho, max(abajo-arriba-ui.AltoCabeceraDrive-debajo, 0)))
+	c.filas.Move(fyne.NewPos(canalon, arriba+altoCabeceraLista()))
+	c.filas.Resize(fyne.NewSize(ancho, max(abajo-arriba-altoCabeceraLista()-debajo, 0)))
 }
 
 // pieCompacta es lo que queda debajo de la lista de la franja compacta: el `pb-6` o, en
@@ -1323,7 +1335,7 @@ func franjaCompacta(alto float32) bool {
 }
 
 func (*viewportListaCarpetas) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, ui.AltoCabeceraDrive)
+	return fyne.NewSize(0, altoCabeceraLista())
 }
 
 func (v *viewportListaCarpetas) preparar(t fyne.Size) {
@@ -1350,11 +1362,10 @@ func (v *viewportListaCarpetas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 // ---- La franja de carpetas ----
 
 // La franja de teselas de carpetas sobre la lista (forma Marco): `max-h-[45%] shrink-0
-// overflow-y-auto px-6 pt-4 pb-1` con la rejilla de `FileGrid` en `gap-2.5`.
+// overflow-y-auto px-4 pt-4 pb-1 sm:px-6` con la rejilla de `FileGrid` en `gap-2.5`.
 const (
 	TopeFranja         float32 = 0.45
 	HuecoFranja        float32 = 2.5 * 0.25 * tema.Rem
-	CanalonFranja      float32 = 6 * 0.25 * tema.Rem
 	RellenoFranja      float32 = 4 * 0.25 * tema.Rem
 	RellenoFranjaAbajo float32 = 1 * 0.25 * tema.Rem
 )
@@ -1375,7 +1386,8 @@ func (e *Explorador) franja(carpetas []Elemento) (fyne.CanvasObject, func(ancho 
 	// dos columnas también en el teléfono, sin bajarlas a una.
 	rej := ui.RejillaTarjetas(e.Ventana, HuecoFranja, CortesRejillaDrive)
 	alto := func(float32) float32 { return AltoTeselaFranja }
-	interior := container.New(&marcoFranja{}, container.New(&rejillaDrive{rej: rej, ancho: &e.anchoFranja, alto: alto}, teselas...))
+	canalon := CanalonCabecera(e.Ventana)
+	interior := container.New(&marcoFranja{canalon: canalon}, container.New(&rejillaDrive{rej: rej, ancho: &e.anchoFranja, alto: alto}, teselas...))
 	// El desplazable es el MISMO de un pintado a otro: marcar una casilla repinta, y con
 	// uno nuevo la franja volvía arriba.
 	if e.franjaScroll == nil {
@@ -1388,7 +1400,7 @@ func (e *Explorador) franja(carpetas []Elemento) (fyne.CanvasObject, func(ancho 
 	refresco := e.Refresco
 	refresco.Arriba = func() bool { return e.franjaScroll.Offset.Y <= 0.5 }
 	return ui.RefrescarAlTirar(e.franjaScroll, &refresco), func(ancho float32) float32 {
-		cols := rej.Columnas(max(ancho-2*CanalonFranja, 0))
+		cols := rej.Columnas(max(ancho-2*canalon, 0))
 		filas := float32((n + cols - 1) / cols)
 		return RellenoFranja + filas*AltoTeselaFranja + (filas-1)*HuecoFranja + RellenoFranjaAbajo
 	}
@@ -1407,8 +1419,8 @@ func franjaEnFilas(tope float32) float32 {
 	return RellenoFranja + float32(filas)*AltoTeselaFranja + float32(filas-1)*HuecoFranja + RellenoFranjaAbajo
 }
 
-// marcoFranja es el relleno de la franja: `px-6 pt-4 pb-1`.
-type marcoFranja struct{}
+// marcoFranja es el relleno de la franja: `px-4 pt-4 pb-1 sm:px-6`.
+type marcoFranja struct{ canalon float32 }
 
 var _ fyne.Layout = marcoFranja{}
 
@@ -1416,9 +1428,9 @@ func (marcoFranja) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, RellenoFranja+objs[0].MinSize().Height+RellenoFranjaAbajo)
 }
 
-func (marcoFranja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(CanalonFranja, RellenoFranja))
-	objs[0].Resize(fyne.NewSize(max(t.Width-2*CanalonFranja, 0), max(t.Height-RellenoFranja-RellenoFranjaAbajo, 0)))
+func (m marcoFranja) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Move(fyne.NewPos(m.canalon, RellenoFranja))
+	objs[0].Resize(fyne.NewSize(max(t.Width-2*m.canalon, 0), max(t.Height-RellenoFranja-RellenoFranjaAbajo, 0)))
 }
 
 // ---- El esqueleto de carga ----
@@ -1440,7 +1452,7 @@ func (e *Explorador) esqueletoCuerpo(v tema.Variante) fyne.CanvasObject {
 	haySM := e.Ventana == 0 || e.Ventana >= ui.CorteSM
 	hayMD := e.Ventana == 0 || e.Ventana >= ui.CorteMD
 	filas := ui.NuevasFilasEsqueleto(FilasEsqueleto, ui.DelanteroTesela, 1)
-	filas.Margen = CanalonLista
+	filas.Margen = canalonLista(e.Ventana)
 	filas.Rotulo = e.t("files.loading")
 	filas.Meta = []ui.MetaEsqueleto{{Ancho: 44, Oculta: !haySM}, {Ancho: 76, Oculta: !hayMD}}
 	// La cabecera (el `header` de la web): tres rayas de `0.6rem` donde van los tres
@@ -2335,7 +2347,7 @@ func cajaMasTactil(t fyne.Size) (fyne.Position, fyne.Size) {
 func medidaCasillaTactil() fyne.Size {
 	m := ui.MedidaEleccion("")
 	if ui.EsTactil() {
-		lado := tema.Espacio(6)
+		lado := ui.LadoEleccionDedo
 		return fyne.NewSize(max(m.Width, lado), max(m.Height, lado))
 	}
 	return m
@@ -2428,6 +2440,7 @@ func (a *filaTactilDrive) CreateRenderer() fyne.WidgetRenderer {
 			}
 		})
 		r.casilla.SinEtiqueta, r.casilla.Marcada, r.casilla.SubeTeclas = true, f.Seleccionada, true
+		r.casilla.LadoDedo = ui.LadoEleccionDedo
 		r.objetos = append(r.objetos, r.casilla)
 	}
 	r.objetos = append(r.objetos, r.tesela.Objetos()...)
@@ -2464,7 +2477,7 @@ type filaTactilRenderer struct {
 const separaMetaFilaTactil float32 = 0.5 * 0.25 * tema.Rem
 
 func (r *filaTactilRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(2*ui.MargenFila+ui.TeselaDrive+ui.HuecoFila+r.a.asa.MinSize().Width, ui.AltoFilaDriveCon(r.a.fila.Lineas()))
+	return fyne.NewSize(2*ui.MargenFila+ui.TeselaDrive+r.a.asa.MinSize().Width, ui.AltoFilaDriveCon(r.a.fila.Lineas()))
 }
 
 func (r *filaTactilRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -2490,17 +2503,18 @@ func (r *filaTactilRenderer) Layout(t fyne.Size) {
 	x := ui.MargenFila
 	if r.casilla != nil {
 		m := medidaCasillaTactil()
-		r.casilla.Resize(m)
-		r.casilla.Move(fyne.NewPos(x, centro(m.Height)))
+		ui.ColocarDiana(r.casilla, fyne.NewPos(x, centro(m.Height)), m)
 		x += m.Width + ui.HuecoFila
 	}
 	r.tesela.Colocar(x, centro(ui.TeselaDrive))
-	x += ui.TeselaDrive + ui.HuecoFila
+	x += ui.TeselaDrive
 
+	// Sin hueco a los lados (`pointer-coarse:-mx-3`): el asa mide 44 y su glifo, 16. Con
+	// ellos había 68 px en blanco entre el icono y el nombre.
 	ma := r.a.asa.MinSize()
 	r.a.asa.Resize(ma)
 	r.a.asa.Move(fyne.NewPos(x, centro(ma.Height)))
-	x += ma.Width + ui.HuecoFila
+	x += ma.Width
 
 	derecha := t.Width - ui.MargenFila
 	o, m := cajaMasTactil(t)

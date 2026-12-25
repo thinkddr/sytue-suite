@@ -343,10 +343,10 @@ func (g *dialogoCompartidos) pintar() {
 		rueda := ui.NuevaRueda(16, "text-subtle", v)
 		rueda.Rotulo = t.T("common.loading", nil)
 		dentro = container.New(ui.Margen{Arr: tema.Espacio(8), Abj: tema.Espacio(8)},
-			container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+			container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
 				ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle")))
 	case g.estado == Error:
-		dentro = errorConReintento(t.T("shared.loadError", nil), t.T("common.retry", nil), g.cargar, tema.Espacio(4), v)
+		dentro = errorConReintento(t.T("shared.loadError", nil), t.T("common.retry", nil), g.cargar, tema.Espacio(4), g.ancho, v)
 	case g.editando != nil:
 		dentro = g.vistaACL(v)
 	default:
@@ -360,13 +360,14 @@ func (g *dialogoCompartidos) pintar() {
 }
 
 // errorConReintento es el `role="alert"` de la web: el icono de aviso, la frase y
-// «Reintentar» pequeño debajo, con `py-*` alrededor.
-func errorConReintento(texto, reintentar string, alReintentar func(), py float32, v tema.Variante) fyne.CanvasObject {
+// «Reintentar» pequeño debajo, con `py-*` alrededor. La frase parte de línea al `ancho` del
+// cuerpo: en una sola, en el teléfono se salía del diálogo.
+func errorConReintento(texto, reintentar string, alReintentar func(), py, ancho float32, v tema.Variante) fyne.CanvasObject {
 	icono := iconos.Trazo(iconos.Aviso, 16, "text", v)
 	return container.New(ui.Margen{Arr: py, Abj: py},
 		container.New(ui.Columna{Hueco: tema.Espacio(2)},
 			container.New(ui.Fila{Hueco: tema.Espacio(2)}, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, icono.Objeto()),
-				ui.NuevoRotulo(texto, tema.TextoSM, ui.Normal, "text")),
+				ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text", v).A(ancho-16-tema.Espacio(2))),
 			container.New(ui.Fila{}, ui.NuevoBoton(reintentar, alReintentar).Con(ui.Secundario, ui.TallaSM))))
 }
 
@@ -411,13 +412,18 @@ func botonDerecha(texto string, alPulsar func(), cargando, inerte bool) fyne.Can
 }
 
 // filaAcceso es una persona con acceso: su dirección, el permiso en `sytue-meta` y el
-// aspa de retirar.
-func filaAcceso(g api.MailGrant, rotulo, quitar string, alQuitar func(), v tema.Variante) fyne.CanvasObject {
+// aspa de retirar. En el teléfono el permiso va debajo de la dirección (`max-md:flex-col`):
+// al lado, «In meinem Namen senden» la dejaba en once letras.
+func filaAcceso(g api.MailGrant, rotulo, quitar string, alQuitar func(), telefono bool, v tema.Variante) fyne.CanvasObject {
 	x := ui.NuevoBoton(quitar, alQuitar).Con(ui.Fantasma, ui.TallaSM)
 	x.SoloIcono, x.Icono, x.TamIcono = true, iconos.Cerrar, 16
+	quien := textoRecortado(g.Grantee, tema.TextoSM, ui.Normal, "text", v)
+	puede := ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle")
+	if telefono {
+		return filaAlias(container.New(ui.Columna{}, quien, puede), x)
+	}
 	// `flex shrink-0 items-center gap-2`: el permiso centrado con el aspa.
-	derecha := container.New(extremosIzq{hueco: tema.Espacio(2)}, ui.NuevoRotulo(rotulo, tema.TextoXS, ui.Normal, "text-subtle"), x)
-	return filaAlias(textoRecortado(g.Grantee, tema.TextoSM, ui.Normal, "text", v), derecha)
+	return filaAlias(quien, container.New(extremosIzq{hueco: tema.Espacio(2)}, puede, x))
 }
 
 // seccionDelegar es `DelegationSection`.
@@ -428,7 +434,7 @@ func (g *dialogoCompartidos) seccionDelegar(v tema.Variante) fyne.CanvasObject {
 		filas := make([]fyne.CanvasObject, 0, len(g.delegados))
 		for _, d := range g.delegados {
 			filas = append(filas, filaAcceso(d, RotuloPermiso(t, d.Permission, true),
-				t.T("shared.revokeDelegate", i18n.Vars{"person": d.Grantee}), func() { g.retirarDelegacion(d) }, v))
+				t.T("shared.revokeDelegate", i18n.Vars{"person": d.Grantee}), func() { g.retirarDelegacion(d) }, enTelefono(g.b), v))
 		}
 		lista = enCajaConFiletes(filas)
 	} else {
@@ -612,10 +618,10 @@ func (g *dialogoCompartidos) vistaACL(v tema.Variante) fyne.CanvasObject {
 		rueda := ui.NuevaRueda(16, "text-subtle", v)
 		rueda.Rotulo = t.T("shared.aclLoading", nil)
 		lista = container.New(ui.Margen{Arr: tema.Espacio(4), Abj: tema.Espacio(4)},
-			container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+			container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
 				ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle")))
 	case g.estadoACL == Error:
-		lista = errorConReintento(t.T("shared.aclLoadError", nil), t.T("common.retry", nil), g.cargarACL, tema.Espacio(2), v)
+		lista = errorConReintento(t.T("shared.aclLoadError", nil), t.T("common.retry", nil), g.cargarACL, tema.Espacio(2), g.ancho, v)
 	case len(g.accesos) == 0:
 		vacio := ui.NuevoVacio(t.T("shared.aclEmptyTitle", nil), t.T("shared.aclEmptyDescription", nil))
 		vacio.Ilustracion = iconos.Trazo(iconos.Usuarios, 32, "text-subtle", v).Objeto()
@@ -624,7 +630,7 @@ func (g *dialogoCompartidos) vistaACL(v tema.Variante) fyne.CanvasObject {
 		filas := make([]fyne.CanvasObject, 0, len(g.accesos))
 		for _, a := range g.accesos {
 			filas = append(filas, filaAcceso(a, RotuloPermiso(t, a.Permission, false),
-				t.T("shared.revokeAccess", i18n.Vars{"person": a.Grantee}), func() { g.quitarAcceso(a) }, v))
+				t.T("shared.revokeAccess", i18n.Vars{"person": a.Grantee}), func() { g.quitarAcceso(a) }, enTelefono(g.b), v))
 		}
 		lista = enCajaConFiletes(filas)
 	}

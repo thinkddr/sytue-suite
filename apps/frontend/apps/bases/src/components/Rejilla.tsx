@@ -606,6 +606,9 @@ export function Rejilla(p: RejillaProps): JSX.Element {
         onBlur: (e: FocusEvent) => {
           if (!(e.currentTarget as HTMLElement).dataset.resuelto) void confirmar();
         },
+        // Con el dedo el campo mide 44, y lo que crece lo devuelve en margen: al abrirlo,
+        // la fila se queda en su alto, como en Fyne, que lo pone encima de la celda.
+        class: 'pointer-coarse:-my-2.5',
       };
       if (campo.kind === 'select') {
         return (
@@ -762,7 +765,8 @@ export function Rejilla(p: RejillaProps): JSX.Element {
     const etiqueta = t('field.actions', { name: c.name });
     return (
       <Dropdown
-        class="shrink-0"
+        // La diana de 44 del dedo ocupa el relleno de la cabecera, sin hacerla más alta.
+        class="shrink-0 pointer-coarse:-my-2.5"
         align={esNumerico(c) ? 'end' : 'start'}
         label={etiqueta}
         trigger={(props) => (
@@ -1228,7 +1232,13 @@ export function Rejilla(p: RejillaProps): JSX.Element {
               ))}
               {p.onNuevoCampo ? (
                 <th scope="col" class="border-border w-12 border-b px-2 py-2 text-start">
-                  <IconButton size="sm" label={t('field.add')} showTitle onClick={p.onNuevoCampo}>
+                  <IconButton
+                    size="sm"
+                    class="pointer-coarse:-my-2.5"
+                    label={t('field.add')}
+                    showTitle
+                    onClick={p.onNuevoCampo}
+                  >
                     <Icon name="plus" size={14} />
                   </IconButton>
                 </th>

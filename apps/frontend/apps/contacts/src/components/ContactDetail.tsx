@@ -168,7 +168,15 @@ interface Props {
    salía de la tarjeta en el teléfono en vez de partirse. */
 const linkClass =
   'min-w-0 break-words rounded-sm underline-offset-2 hover:underline focus-visible:outline-none ' +
-  'sytue-focus-ring-inset';
+  'sytue-focus-ring-inset ' +
+  // Con el dedo la diana crece hasta los 44 sin mover el texto: el renglón mide 22.
+  "pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-[11px] pointer-coarse:after:content-['']";
+
+/**
+ * El `gap-1` entre dos valores. Con el dedo separa sus dianas de 44: juntas se pisaban, y
+ * tocar el primer correo por abajo abría o copiaba el segundo.
+ */
+const valuesClass = 'flex flex-col gap-1 pointer-coarse:gap-[max(4px,calc(44px-1lh))]';
 
 export function ContactDetail({
   t,
@@ -491,7 +499,7 @@ export function ContactDetail({
         <dl class="divide-border divide-y">
           <Field label={t('field.email')}>
             {emails.length ? (
-              <div class="flex flex-col gap-1">
+              <div class={valuesClass}>
                 {emails.map((e, i) => (
                   <TypedRow
                     key={`${e.value}-${i}`}
@@ -511,7 +519,7 @@ export function ContactDetail({
           </Field>
           <Field label={t('field.phone')}>
             {phones.length ? (
-              <div class="flex flex-col gap-1">
+              <div class={valuesClass}>
                 {phones.map((p, i) => (
                   <TypedRow
                     key={`${p.value}-${i}`}
@@ -571,7 +579,7 @@ export function ContactDetail({
           ) : null}
           {details.urls.length ? (
             <Field label={t('field.website')}>
-              <div class="flex flex-col gap-1">
+              <div class={valuesClass}>
                 {details.urls.map((u, i) => (
                   <TypedRow
                     key={`${u.value}-${i}`}
@@ -610,7 +618,7 @@ export function ContactDetail({
           ) : null}
           {details.related.length ? (
             <Field label={t('field.related')}>
-              <ul class="flex flex-col gap-1">
+              <ul class={valuesClass}>
                 {details.related.map((r, i) => (
                   <li key={`${r.value}-${i}`} class="flex flex-wrap items-baseline gap-x-2">
                     <Relacion

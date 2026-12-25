@@ -241,7 +241,7 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	if e.Ventana > 0 && e.Ventana < ui.CorteSM {
 		tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaXS, 0).Height, HuecoFiltros, botones...)
 		tira.AnchoPropio = true
-		tira.Difuminar = fondoDifuminado()
+		tira.Difuminar = ui.FondoHojaEn(v)
 		// La franja se rehace al filtrar, con una tira nueva: sin esto, «Vídeo y audio»
 		// desaparecía detrás del difuminado justo al elegirlo.
 		tira.Elegido = elegido
@@ -256,18 +256,6 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	}
 	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja(), v))
 	return container.New(&filaFiltros{ventana: e.Ventana, contenido: contenido}, fondo, contenido)
-}
-
-// fondoDifuminado es el token en que se funde el borde de la tira: el color de la hoja
-// (ui.FondoHoja), pero con un nombre que exista en las DOS formas. La tira lo busca en
-// cada colocación, también después de cambiar de Marco a Carril y antes de repintar, y
-// `sheet-bg` no existe en Carril: el recorrido de rotación entraba en pánico. En Marco
-// la hoja es `bg` en claro y oscuro, y `surface` con el cromo «papel».
-func fondoDifuminado() string {
-	if tema.EsMarco() && tema.EsPapel() {
-		return "surface"
-	}
-	return "bg"
 }
 
 // HuecoFiltros es el `gap-1` entre los botones, MargenFiltros el `px-4` y AbajoFiltros el

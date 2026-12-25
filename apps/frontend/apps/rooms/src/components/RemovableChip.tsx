@@ -26,7 +26,7 @@ export function RemovableChip({
       onClick={onRemove}
       aria-label={ariaLabel}
       class={cx(
-        'rounded-control border-border bg-bg-subtle text-text hover:bg-selected sytue-focus-ring inline-flex items-center gap-1.5 border py-1 pr-2 text-sm font-medium transition-colors duration-150',
+        'rounded-control border-border bg-bg-subtle text-text hover:bg-selected sytue-focus-ring inline-flex items-center gap-1.5 border py-1 pr-2 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]',
         leading ? 'pl-1.5' : 'pl-2.5',
       )}
     >

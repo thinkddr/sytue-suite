@@ -407,7 +407,7 @@ export function Attachments({
       <div ref={encryptedRef} class="mt-2">
         <button
           type="button"
-          class="text-text-muted text-sm"
+          class="text-text-muted text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
           onClick={() => {
             setVisible(true);
             setDecryptTick((value) => value + 1);
@@ -502,7 +502,7 @@ export function Attachments({
             <a
               href={attachmentUrl(a, { download: true, channelId })}
               download={a.name}
-              class="sytue-focus-ring text-text-muted hover:text-text flex min-w-0 flex-1 items-center gap-1.5 rounded text-xs"
+              class="sytue-focus-ring text-text-muted hover:text-text flex min-w-0 flex-1 items-center gap-1.5 rounded text-xs pointer-coarse:min-h-[max(44px,2.75rem)]"
             >
               <DownloadGlyph size={12} />
               <span class="truncate" title={a.name}>
@@ -561,7 +561,7 @@ export function Attachments({
               rel="noopener noreferrer"
               aria-label={t('attachment.open', { name: a.name })}
               title={t('action.open')}
-              class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150"
+              class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
             >
               <Icon name="arrowUpRight" size={16} />
             </a>

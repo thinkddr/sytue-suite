@@ -1792,3 +1792,14 @@ test('lo seleccionado al abrir el recuento va en su columna, sin páginas', asyn
     ['Palabras', '2', '9'],
   ]);
 });
+
+// ROJO DEDUCIDO: el `Modal` cuelga del `body`, fuera del `data-suelo-tactil` de PdfApp, y con el
+// dedo quitar un certificado de «Proteger» medía 24.
+test('el cuerpo de los diálogos lleva su propia zona táctil', async () => {
+  montar(<ConVista dialogo="organizar" c={contenido(5)} />);
+  await act(() => Promise.resolve());
+  expect(document.querySelector('form')!.closest('[data-suelo-tactil]')).not.toBeNull();
+  act(() => render(null, host));
+  montar(<OrganizadorDePaginas {...comunes(contenido(4))} svgs={{}} onPedir={() => undefined} />);
+  expect(document.querySelector('form')!.closest('[data-suelo-tactil]')).not.toBeNull();
+});

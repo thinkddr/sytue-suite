@@ -445,43 +445,43 @@ func Nueva(cli *api.Cast, v Vista, w fyne.Window) *App {
 		gen := a.gen
 		a.esperaBusqueda = time.AfterFunc(250*time.Millisecond, func() { a.hilo(gen, a.pedirInicio) })
 	})
-	a.tituloSubida = ui.NuevaEntrada(v.Traduce("upload.titleField")).Con(ui.CampoSM)
-	a.tituloDirecto = ui.NuevaEntrada("").Con(ui.CampoSM)
+	a.tituloSubida = ui.NuevaEntrada(v.Traduce("upload.titleField")).Con(tallaCampo())
+	a.tituloDirecto = ui.NuevaEntrada("").Con(tallaCampo())
 	a.tituloDirecto.AlCambiar(alVaciarse(a.pintarSiEmitir))
 	a.descDirecto = ui.NuevaAreaTexto("")
-	a.descDirecto.Con(ui.CampoSM)
-	a.tituloAhora = ui.NuevaEntrada("").Con(ui.CampoSM)
-	a.tituloDrive = ui.NuevaEntrada("").Con(ui.CampoSM)
+	a.descDirecto.Con(tallaCampo())
+	a.tituloAhora = ui.NuevaEntrada("").Con(tallaCampo())
+	a.tituloDrive = ui.NuevaEntrada("").Con(tallaCampo())
 	a.tituloDrive.AlCambiar(alVaciarse(func() {
 		if a.ruta == RutaDesdeDrive {
 			a.pintar()
 		}
 	}))
 	a.tituloAhora.AlCambiar(alVaciarse(a.pintarSiEmitir))
-	a.comentario = ui.NuevaEntrada(v.Traduce("comments.placeholder")).Con(ui.CampoSM)
+	a.comentario = ui.NuevaEntrada(v.Traduce("comments.placeholder")).Con(tallaCampo())
 	a.comentario.AlTeclear = alIntro(a.comentar)
-	a.busca = ui.NuevoBuscador(v.Traduce("comments.search")).Con(ui.CampoSM)
+	a.busca = ui.NuevoBuscador(v.Traduce("comments.search")).Con(tallaCampo())
 	a.busca.AlCambiar(func(string) { a.filtrarComentarios() })
 	a.nota = ui.NuevaAreaTexto(v.Traduce("notes.placeholder"))
 	a.nota.Filas = 2
-	a.nota.Con(ui.CampoSM)
+	a.nota.Con(tallaCampo())
 	a.nota.AlCambiar(a.notaEscrita)
-	a.mensaje = ui.NuevaEntrada(v.Traduce("chat.placeholder")).Con(ui.CampoSM)
+	a.mensaje = ui.NuevaEntrada(v.Traduce("chat.placeholder")).Con(tallaCampo())
 	a.mensaje.AlTeclear = alIntro(a.enviarChat)
 	a.chatLista = container.NewVScroll(container.NewStack())
-	a.gTitulo = ui.NuevaEntrada("").Con(ui.CampoSM)
+	a.gTitulo = ui.NuevaEntrada("").Con(tallaCampo())
 	a.gTitulo.AlCambiar(func(string) { a.pintarSiGestionar() })
 	a.gDescripcion = ui.NuevaAreaTexto("")
-	a.gDescripcion.Con(ui.CampoSM)
+	a.gDescripcion.Con(tallaCampo())
 	a.gDescripcion.AlCambiar(a.descripcionTecleada)
-	a.gCapitulo = ui.NuevaEntrada(v.Traduce("chapters.new")).Con(ui.CampoSM)
+	a.gCapitulo = ui.NuevaEntrada(v.Traduce("chapters.new")).Con(tallaCampo())
 	a.gCapitulo.AlCambiar(alVaciarse(func() {
 		if a.ruta == RutaGestionar {
 			a.pintar()
 		}
 	}))
 	a.gCapitulo.AlTeclear = alIntro(a.anadirCapitulo)
-	a.gPersona = ui.NuevaEntrada(v.Traduce("manage.people.placeholder")).Con(ui.CampoSM)
+	a.gPersona = ui.NuevaEntrada(v.Traduce("manage.people.placeholder")).Con(tallaCampo())
 	a.gPersona.AlTeclear = alIntro(a.anadirPersona)
 	a.sub.visibilidad = api.CastOrg
 	a.sub.cancelar = map[int]context.CancelFunc{}

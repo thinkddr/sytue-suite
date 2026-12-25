@@ -39,9 +39,11 @@ import (
 
 // Medidas comunes de los paneles (con el rem de 16).
 var (
-	// Los topes de alto: `max-h-44` el del gráfico, `max-h-52` los otros dos.
-	altoMaxGrafico = tema.Espacio(44)
-	altoMaxPanel   = tema.Espacio(52)
+	// Los topes de alto: `max-h-44` el del gráfico (con el dedo el `max-h-60` de la web, que
+	// sus controles ya miden 44), `max-h-52` los otros dos.
+	altoMaxGrafico       = tema.Espacio(44)
+	altoMaxGraficoTactil = tema.Espacio(60)
+	altoMaxPanel         = tema.Espacio(52)
 	// La celda de la tabla: `h-6 min-h-[24px] w-20 px-1 text-xs`, con `p-0.5` alrededor.
 	anchoCelda    = tema.Espacio(20)
 	altoCelda     = float32(24)
@@ -221,7 +223,7 @@ func nuevaCabeceraPanel(titulo, pista string, arriba float32, v tema.Variante) *
 type filaPie struct{ divisor fyne.CanvasObject }
 
 func (filaPie) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, tema.Borde+2*tema.Espacio(1)+botonPanelXS)
+	return fyne.NewSize(0, tema.Borde+2*tema.Espacio(1)+ui.SueloTactil(botonPanelXS))
 }
 
 func (f filaPie) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -300,7 +302,7 @@ func (e *Editor) panelGrafico() fyne.CanvasObject {
 			if c < len(fila) {
 				valor = fila[c]
 			}
-			campo := ui.NuevaEntrada("").ConPropia(campoCelda(altoCelda, tema.Espacio(1)))
+			campo := ui.NuevaEntrada("").ConPropia(campoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
 			campo.Ancho, campo.Radio = anchoCelda, tema.RadioSM
 			campo.PonerTexto(valor)
 			campo.SoloLectura(ro)
@@ -314,9 +316,21 @@ func (e *Editor) panelGrafico() fyne.CanvasObject {
 		}
 	}
 	tabla := container.New(&rejillaCeldas{cols: cols}, celdas...)
-	cuerpo := container.NewScroll(container.New(&rellenoCuerpo{
+	datos := container.New(&rellenoCuerpo{
 		arriba: tema.Espacio(1), abajo: tema.Espacio(2), lados: tema.Espacio(3),
-	}, tabla))
+	}, tabla)
+	tope := altoMaxGrafico
+	var cuerpo fyne.CanvasObject
+	if ui.EsTactil() {
+		// En el teléfono el aspecto son dos filas de 44: fijo, llenaba él solo el panel y de la
+		// tabla no se veía ni una celda. Con el dedo corren juntos.
+		s := container.NewVScroll(nil)
+		s.Content = container.New(&envuelto{}, container.New(pilaPanel{}, e.aspectoDelGrafico(*p),
+			ui.NuevoDesplazaLado(datos, 0, func() fyne.Scrollable { return s })))
+		tope, cuerpo = altoMaxGraficoTactil, s
+	} else {
+		cuerpo = container.New(pilaPanel{}, e.aspectoDelGrafico(*p), container.NewScroll(datos))
+	}
 	filas := len(p.Grafico.Rejilla)
 	boton := func(i iconos.Ed, texto, rotulo string, inerte bool, f func()) *botonPanel {
 		b := nuevoBotonPanel(i, texto, e.t(rotulo), func() { e.cambiar(f, true) })
@@ -330,8 +344,7 @@ func (e *Editor) panelGrafico() fyne.CanvasObject {
 		boton(iconos.EdMenos, e.t("common.row"), "slides.chart.removeRow", filas <= 2, func() { e.m.QuitarFila(e.objetivo(), id) }),
 		boton(iconos.EdMenos, e.t("common.column"), "slides.chart.removeCol", cols <= 2, func() { e.m.QuitarColumna(e.objetivo(), id) }),
 	)
-	return e.armazon(altoMaxGrafico, e.t("slides.chartData"), e.t("slides.chart.hint"),
-		container.New(pilaPanel{}, e.aspectoDelGrafico(*p), cuerpo), pie)
+	return e.armazon(tope, e.t("slides.chartData"), e.t("slides.chart.hint"), cuerpo, pie)
 }
 
 // anchoTituloGrafico es el `w-40` del campo del título.
@@ -429,14 +442,15 @@ type rejillaCeldas struct{ cols int }
 
 func (r *rejillaCeldas) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	filas := (len(objs) + r.cols - 1) / max(r.cols, 1)
-	return fyne.NewSize(float32(r.cols)*(anchoCelda+2*margenCelda), float32(filas)*(altoCelda+2*margenCelda))
+	return fyne.NewSize(float32(r.cols)*(anchoCelda+2*margenCelda), float32(filas)*(ui.SueloTactil(altoCelda)+2*margenCelda))
 }
 
 func (r *rejillaCeldas) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
+	alto := ui.SueloTactil(altoCelda)
 	for i, o := range objs {
 		f, c := i/r.cols, i%r.cols
-		o.Move(fyne.NewPos(float32(c)*(anchoCelda+2*margenCelda)+margenCelda, float32(f)*(altoCelda+2*margenCelda)+margenCelda))
-		o.Resize(fyne.NewSize(anchoCelda, altoCelda))
+		o.Move(fyne.NewPos(float32(c)*(anchoCelda+2*margenCelda)+margenCelda, float32(f)*(alto+2*margenCelda)+margenCelda))
+		o.Resize(fyne.NewSize(anchoCelda, alto))
 	}
 }
 
@@ -502,7 +516,7 @@ func (e *Editor) panelSmart() fyne.CanvasObject {
 			)
 			sangria = float32(nivel) * 14 // `marginLeft: level * 14px`
 		}
-		campo := ui.NuevaEntrada(e.t("slides.smartart.itemText")).ConPropia(campoCelda(tema.Espacio(7), tema.Espacio(1.5)))
+		campo := ui.NuevaEntrada(e.t("slides.smartart.itemText")).ConPropia(campoCelda(ui.SueloTactil(tema.Espacio(7)), tema.Espacio(1.5)))
 		campo.Radio = tema.RadioSM
 		campo.PonerTexto(el.Texto)
 		campo.SoloLectura(ro)
@@ -539,7 +553,7 @@ type filaElemento struct {
 }
 
 func (f *filaElemento) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, tema.Espacio(7)+2*tema.Espacio(0.5))
+	return fyne.NewSize(0, ui.SueloTactil(tema.Espacio(7))+2*tema.Espacio(0.5))
 }
 
 func (f *filaElemento) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -753,8 +767,13 @@ func (e *Editor) panelAnim() fyne.CanvasObject {
 		}
 		id := p.ID
 		añadir := append([]editor.Opcion{{Valor: "", Rotulo: e.t("slides.effect.add")}}, e.efectosDe(e.catAnim)...)
-		partes = append(partes, container.New(&filaAñadir{},
-			ui.NuevoRotulo(e.ctx.Traducir("slides.anim.addTo", i18n.Vars{"label": e.rotuloCaja(*p)}), tema.Texto2XS, ui.Normal, "text-muted"),
+		para := e.ctx.Traducir("slides.anim.addTo", i18n.Vars{"label": e.rotuloCaja(*p)})
+		// `flex flex-wrap items-center gap-1.5 px-3 py-1`: en una sola fila, en el teléfono el
+		// desplegable del efecto quedaba fuera de la pantalla.
+		partes = append(partes, container.New(ui.Margen{
+			Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(1), Abj: tema.Espacio(1),
+		}, container.New(ui.FilaAuto{Hueco: tema.Espacio(1.5), SaltoFila: tema.Espacio(1.5), Partir: true, Derecha: 3},
+			ui.NuevoParrafo(para, tema.Texto2XS, ui.Normal, "text-muted", e.variante()).A(ui.Medir(para, tema.Texto2XS, ui.Normal).Width),
 			e.selectorPanel(e.t("slides.effect.categoryAdd"), anchoNativo(cats), cats, strconv.Itoa(int(e.catAnim)), false,
 				func(s string) {
 					if n, err := strconv.Atoi(s); err == nil && n >= 0 && n < len(clavesCategoria) {
@@ -768,7 +787,7 @@ func (e *Editor) panelAnim() fyne.CanvasObject {
 						e.cambiar(func() { e.m.AñadirAnim(e.activa, id, s) }, true)
 					}
 				}),
-		))
+		)))
 	} else {
 		partes = append(partes, container.New(&rellenoCuerpo{arriba: tema.Espacio(1), abajo: tema.Espacio(1), lados: tema.Espacio(3)},
 			ui.NuevoRotulo(e.t("slides.anim.pickBox"), tema.Texto2XS, ui.Normal, "text-subtle")))
@@ -829,23 +848,6 @@ func (pilaPanel) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Move(fyne.NewPos(0, y))
 		o.Resize(fyne.NewSize(t.Width, h))
 		y += h
-	}
-}
-
-// filaAñadir es `flex flex-wrap items-center gap-1.5 px-3 py-1`.
-type filaAñadir struct{}
-
-func (filaAñadir) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, ui.SueloTactil(altoSelectPanel)+2*tema.Espacio(1))
-}
-
-func (filaAñadir) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	x := tema.Espacio(3)
-	for _, o := range objs {
-		m := o.MinSize()
-		o.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
-		o.Resize(m)
-		x += m.Width + tema.Espacio(1.5)
 	}
 }
 
@@ -1117,17 +1119,17 @@ func (b *botonPanel) lado() float32 {
 }
 
 // MinSize: con texto, `px-2`, el icono, `gap-1` y el rótulo a 24 de alto; solo icono,
-// el `h-6 w-6` (21).
+// el `h-6 w-6`. Con el dedo, 44: lo pone `data-suelo-tactil` en la web.
 func (b *botonPanel) MinSize() fyne.Size {
 	b.ExtendBaseWidget(b)
 	if b.Texto == "" {
-		return fyne.NewSize(ladoBotonFila, ladoBotonFila)
+		return fyne.NewSquareSize(ui.SueloTactil(ladoBotonFila))
 	}
 	ancho := 2*tema.Espacio(2) + b.lado() + tema.Espacio(1) + ui.Medir(b.Texto, tema.TextoXS, ui.Normal).Width
 	if b.Contorno {
-		return fyne.NewSize(ancho+2*tema.Borde, tema.Espacio(6))
+		return fyne.NewSize(ui.SueloTactil(ancho+2*tema.Borde), ui.SueloTactil(tema.Espacio(6)))
 	}
-	return fyne.NewSize(ancho, botonPanelXS)
+	return fyne.NewSize(ui.SueloTactil(ancho), ui.SueloTactil(botonPanelXS))
 }
 
 func (b *botonPanel) Tapped(*fyne.PointEvent) {

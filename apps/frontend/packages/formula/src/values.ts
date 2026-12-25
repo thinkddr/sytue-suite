@@ -136,10 +136,15 @@ export function numeroDeTexto(texto: string): number | undefined {
     cien *= 100;
     s = s.slice(0, -1).trim();
   }
-  s = s
-    .replace(/^([-+]?)\s*[$€£¥]\s*/, '$1')
-    .replace(/\s*[$€£¥]$/, '')
-    .trim();
+  const signoMoneda = s.startsWith('+') || s.startsWith('-') ? s[0]! : '';
+  const trasSigno = (signoMoneda ? s.slice(1) : s).trimStart();
+  if (trasSigno.length > 0 && '$€£¥'.includes(trasSigno[0]!)) {
+    s = signoMoneda + trasSigno.slice(1).trimStart();
+  }
+  if (s.length > 0 && '$€£¥'.includes(s[s.length - 1]!)) {
+    s = s.slice(0, -1).trimEnd();
+  }
+  s = s.trim();
   const f = FRACCION_RE.exec(s);
   if (f && Number(f[4]) !== 0) {
     signo *= f[1] === '-' ? -1 : 1;
@@ -249,7 +254,7 @@ function literalSinForzar(raw: string): CellValue {
     pct = true;
     s = s.slice(0, -1).trim();
   }
-  if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) {
+  if (NUM_RE.test(s)) {
     const n = Number(s);
     return pct ? n / 100 : n;
   }

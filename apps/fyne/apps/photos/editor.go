@@ -36,6 +36,17 @@ const (
 // AltoPestanaEditor es py-2.5 text-xs border-b-2: la línea compartida y sus bordes.
 var AltoPestanaEditor = 2*tema.Espacio(2.5) + tema.TextoXS.Linea + 2*tema.Borde
 
+// altoPestanaEditor es ese alto, y con el dedo los 44 de la web.
+func altoPestanaEditor() float32 { return ui.SueloTactil(AltoPestanaEditor) }
+
+// margenOpcion es el `px-2 pointer-coarse:px-3` de un filtro o una proporción.
+func margenOpcion() float32 {
+	if ui.EsTactil() {
+		return tema.Espacio(3)
+	}
+	return tema.Espacio(2)
+}
+
 // Editor son los datos del espacio de trabajo de edición.
 type Editor struct {
 	Foto api.Photo
@@ -268,11 +279,12 @@ func panelEditor(v Vista, d Editor) fyne.CanvasObject {
 		b.Margen += HuecoPanel
 		bloques = append(bloques, dentro(b))
 	}
-	// `min-h-5`: el aviso ocupa su renglón aunque esté vacío.
+	// `min-h-5`: el aviso ocupa su renglón aunque esté vacío, y uno largo, los suyos.
+	aviso := ui.NuevoParrafo(d.Aviso, tema.TextoXS, ui.Normal, "text-muted", v.Variante)
 	bloques = append(bloques,
 		dentro(ui.Bloque{
-			Obj:  ParrafoEn(d.Aviso, tema.TextoXS, ui.Normal, "text-muted", v.Variante),
-			Alto: func(float32) float32 { return 5 * 0.25 * tema.Rem }, Margen: HuecoPanel,
+			Obj:  aviso,
+			Alto: func(ancho float32) float32 { return max(ui.AltoParrafo(aviso, ancho), 5*0.25*tema.Rem) }, Margen: HuecoPanel,
 		}),
 		dentro(bloqueLargo(ui.NuevoParrafo(ui.AtajoDelSistema(v.Traduce("editor.shortcuts")), tema.TextoXS, ui.Normal, "text-muted", v.Variante), RellenoPanel)),
 	)
@@ -312,11 +324,11 @@ func pestanasEditor(v Vista, d Editor) fyne.CanvasObject {
 type tiraEditor struct{}
 
 func (tiraEditor) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, ui.SueloTactil(AltoPestanaEditor)+tema.Borde)
+	return fyne.NewSize(0, altoPestanaEditor()+tema.Borde)
 }
 
 func (tiraEditor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	alto := ui.SueloTactil(AltoPestanaEditor)
+	alto := altoPestanaEditor()
 	objs[0].Move(fyne.NewPos(0, alto))
 	objs[0].Resize(fyne.NewSize(t.Width, tema.Borde))
 	mitad := t.Width / 2
@@ -353,7 +365,7 @@ func pestanaAjustes(v Vista, d Editor) []ui.Bloque {
 	restablecer.Inerte = apagado || len(d.Receta.Pasos) == 0
 	herramientas = append(herramientas, restablecer)
 	bloques = append(bloques,
-		ui.Bloque{Obj: container.New(ui.Fila{Hueco: tema.Espacio(2)}, herramientas...)},
+		ui.Bloque{Obj: enFlujo(tema.Espacio(2), herramientas...)},
 		ui.Bloque{Obj: selectorFondo(v, d)},
 	)
 	return bloques
@@ -466,8 +478,8 @@ func cajaRecorte(v Vista, d Editor) fyne.CanvasObject {
 		ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
 		ui.PilaBloques(
 			bloqueLargo(ui.NuevoParrafo(v.Traduce("editor.cropKeys"), tema.TextoXS, ui.Normal, "text-muted", v.Variante), tema.Espacio(2)),
-			ui.Bloque{Obj: container.New(ui.Flujo{Hueco: tema.Espacio(1), Ancho: anchoPanel(v) - 2*RellenoPanel - 2*tema.Espacio(2)}, proporciones...), Margen: tema.Espacio(2)},
-			ui.Bloque{Obj: container.New(ui.Fila{Hueco: tema.Espacio(2)}, aplicar,
+			ui.Bloque{Obj: enFlujo(tema.Espacio(1), proporciones...), Margen: tema.Espacio(2)},
+			ui.Bloque{Obj: enFlujo(tema.Espacio(2), aplicar,
 				ui.NuevoBoton(v.Traduce("editor.cropCancel"), d.AlCancelarRecorte).Con(ui.Fantasma, ui.TallaSM))},
 		))
 }
@@ -800,7 +812,7 @@ func tarjetaResultadoIA(v Vista, d Editor) fyne.CanvasObject {
 	})
 	// Hereda el `text-xs` de la tarjeta, con `hover:underline`.
 	ver.Con(tema.TextoXS, ui.Normal)
-	ver.Tinta, ver.SubrayadoEncima = "primary", true
+	ver.Tinta, ver.SubrayadoEncima, ver.Tactil = "primary", true, true
 	// `italic`, con la Figtree Italic de verdad (ui.Cursiva), la misma que carga la web
 	// desde `@sytue/ui/styles.css`.
 	explicacion := ui.NuevoParrafo("«"+r.Explicacion+"»", tema.Escalon{Tam: tema.TextoXS.Tam, Linea: 1.625 * tema.TextoXS.Tam}, ui.Cursiva, "text-muted", v.Variante)
@@ -819,7 +831,7 @@ func tarjetaResultadoIA(v Vista, d Editor) fyne.CanvasObject {
 		{Obj: explicacion, Alto: func(a float32) float32 { return ui.AltoParrafo(explicacion, a) }, Margen: tema.Espacio(2)},
 	}
 	if len(pildoras) > 0 {
-		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.Margen{Arr: tema.Espacio(1)}, container.New(ui.Flujo{Hueco: tema.Espacio(1), Ancho: anchoPanel(v) - 2*RellenoPanel - 2*tema.Espacio(3)}, pildoras...))})
+		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.Margen{Arr: tema.Espacio(1)}, enFlujo(tema.Espacio(1), pildoras...))})
 	}
 	return recuadro(v, "bg-subtle", "border", tema.RadioSM,
 		ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(3), Abj: tema.Espacio(3)}, ui.PilaBloques(bloques...))

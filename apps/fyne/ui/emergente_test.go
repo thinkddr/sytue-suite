@@ -317,3 +317,26 @@ func TestLaEntradaFundeElPanelEnteroYLoEscala(t *testing.T) {
 		t.Error("al acabar el panel no vuelve, o no vuelve a su sitio")
 	}
 }
+
+// TestElFaldonDeUnaHojaLlevaElFondoDeSuPanel: el faldón prolonga la hoja bajo la zona
+// segura, así que es del color del panel: `menu-surface` en una lista y el que diga Fondo
+// en las demás (la hoja de los editores es `surface`).
+//
+// EN ROJO, deducido leyendo y sin ejecutar: antes era siempre `menu-surface` y en oscuro
+// quedaba una banda más clara bajo la hoja de los editores.
+func TestElFaldonDeUnaHojaLlevaElFondoDeSuPanel(t *testing.T) {
+	w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))
+	w.Resize(fyne.NewSize(390, 844))
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	for fondo, quiero := range map[string]string{"": "menu-surface", "surface": "surface"} {
+		f := NuevoFlotante(fcanvas.NewRectangle(tema.Color("surface", v)), w.Canvas())
+		f.Fondo = fondo
+		f.MostrarEnHoja(func(tam fyne.Size) (fyne.Position, fyne.Size) {
+			return fyne.NewPos(0, tam.Height-200), fyne.NewSize(tam.Width, 200)
+		})
+		if got := f.capa.faldon.FillColor; got != tema.Color(quiero, v) {
+			t.Errorf("con Fondo %q el faldón es %v y va en %q", fondo, got, quiero)
+		}
+		f.Hide()
+	}
+}

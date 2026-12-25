@@ -1393,8 +1393,10 @@ function EncryptedVideoRoom({
                         aria-pressed={fijado === tile.id}
                         title={fijado === tile.id ? t('meet.unpin') : t('meet.pin')}
                         aria-label={`${fijado === tile.id ? t('meet.unpin') : t('meet.pin')}: ${tile.name}`}
-                        class={`sytue-focus-ring bg-neutral-1000/70 text-neutral-0 rounded-control absolute top-2 right-2 z-20 px-2 py-1 text-xs font-medium ${
-                          fijado === tile.id ? 'flex' : 'hidden group-hover:flex focus-visible:flex'
+                        class={`sytue-focus-ring bg-neutral-1000/70 text-neutral-0 rounded-control absolute top-2 right-2 z-20 px-2 py-1 text-xs font-medium pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 pointer-coarse:after:content-[''] ${
+                          fijado === tile.id
+                            ? 'flex'
+                            : 'hidden group-hover:flex focus-visible:flex pointer-coarse:flex'
                         }`}
                       >
                         {fijado === tile.id ? t('meet.unpin') : t('meet.pin')}
@@ -1618,7 +1620,7 @@ function EncryptedVideoRoom({
                   type="button"
                   // Con caja: `px-1` sin alto dejaba la diana en ~18px, por debajo
                   // del suelo de 24×24 de WCAG 2.5.8.
-                  class="sytue-focus-ring rounded-control grid h-7 w-7 place-items-center text-lg leading-none"
+                  class="sytue-focus-ring rounded-control grid h-7 w-7 place-items-center text-lg leading-none pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                   onClick={() => void reaccionar(emoji)}
                   aria-label={emoji}
                 >
@@ -1866,11 +1868,17 @@ function EncryptedVideoRoom({
               </p>
               <ul class="flex flex-col gap-1">
                 {cola.map((k) => (
-                  <li key={k.identity} class="flex items-center justify-between gap-2">
-                    <span class="truncate text-sm text-neutral-200" title={k.name || k.identity}>
+                  <li
+                    key={k.identity}
+                    class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
+                  >
+                    <span
+                      class="min-w-24 flex-1 truncate text-sm text-neutral-200"
+                      title={k.name || k.identity}
+                    >
                       {k.name || k.identity}
                     </span>
-                    <span class="flex shrink-0 gap-1">
+                    <span class="flex flex-wrap gap-1">
                       <Button
                         size="sm"
                         onClick={() => void responderPuerta(k.identity, true)}
@@ -1892,14 +1900,14 @@ function EncryptedVideoRoom({
               </ul>
             </div>
           ) : null}
-          <div class="mb-2 flex items-center justify-between gap-2">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-neutral-0 text-sm font-semibold">
               {t('meet.participants')} ({tiles.length})
             </h2>
             {/* Solo con alguien más dentro: «silenciar a todos» en una sala de uno
                 no hace nada y ocupa sitio. */}
             {canModerate ? (
-              <span class="flex shrink-0 gap-1">
+              <span class="flex flex-wrap gap-1">
                 {tiles.length > 1 ? (
                   <Button
                     size="sm"
@@ -1923,8 +1931,11 @@ function EncryptedVideoRoom({
           </div>
           <ul class="flex flex-col gap-1">
             {tiles.map((tile) => (
-              <li key={tile.id} class="flex items-center justify-between gap-2 py-1">
-                <span class="truncate text-sm text-neutral-200" title={tile.name}>
+              <li
+                key={tile.id}
+                class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1"
+              >
+                <span class="min-w-24 flex-1 truncate text-sm text-neutral-200" title={tile.name}>
                   {/* El NÚMERO de turno, no un icono: con cinco manos alzadas lo
                       que el anfitrión necesita saber es a quién le toca. */}
                   {manos.includes(tile.id) ? (
@@ -1942,7 +1953,7 @@ function EncryptedVideoRoom({
                   ) : null}
                 </span>
                 {!tile.isLocal && canModerate ? (
-                  <span class="flex shrink-0 gap-1">
+                  <span class="flex flex-wrap gap-1">
                     <Button
                       size="sm"
                       variant="secondary"

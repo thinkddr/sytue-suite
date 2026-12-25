@@ -61,6 +61,7 @@ import { roomsT } from '../i18n/index.js';
 import { duenaDeLocal, leerLocal, useLocal } from '../lib/local.js';
 import { CanalesCitados, patronDeCanales } from '../lib/canalesCitados.js';
 import { cuerpoCitado } from '../lib/citar.js';
+import { DIANA_DE_CABECERA, DIANA_DE_ENLACE } from '../lib/dianas.js';
 import { borradosPendientes } from '../lib/borradoPendiente.js';
 import { buscarFecha } from '../lib/irAFecha.js';
 import type { Recordatorio } from '../lib/recordatorios.js';
@@ -4398,7 +4399,9 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         >
           <Icon name="search" size={14} />
           <span class="min-w-0 flex-1 truncate text-left">{t('switcher.open')}</span>
-          <Kbd tone="chrome">{atajoIrACanal}</Kbd>
+          <Kbd tone="chrome" class="pointer-coarse:hidden">
+            {atajoIrACanal}
+          </Kbd>
         </button>
         <button
           type="button"
@@ -4606,7 +4609,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
             <span>{t('sidebar.loadFailed')}</span>
             <button
               type="button"
-              class="text-sidebar-fg hover:text-sidebar-active-fg sytue-focus-ring-chrome rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150 focus-visible:outline-none"
+              class={cx(
+                'text-sidebar-fg hover:text-sidebar-active-fg sytue-focus-ring-chrome rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150 focus-visible:outline-none',
+                DIANA_DE_ENLACE,
+              )}
               onClick={() => setChannelsTick((n) => n + 1)}
             >
               {t('action.retry')}
@@ -4691,7 +4697,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setBrowseOpen(true)}
-                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none"
+                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       <span class="grid h-6 w-6 shrink-0 place-items-center">
                         <Icon name="search" size={16} />
@@ -4705,7 +4711,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setNewDmOpen(true)}
-                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none"
+                      class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
                     >
                       <span class="grid h-6 w-6 shrink-0 place-items-center">
                         <Icon name="plus" size={16} />
@@ -4735,7 +4741,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
           <button
             type="button"
             onClick={() => void createNewCategory()}
-            class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav mb-4 flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none"
+            class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-nav mb-4 flex w-full items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-left text-base font-medium transition-colors duration-150 focus-visible:outline-none pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             <span class="grid h-6 w-6 shrink-0 place-items-center">
               <Icon name="plus" size={16} />
@@ -4778,7 +4784,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         aria-label={t('channel.summarize')}
         disabled={resumiendo}
         onClick={() => void ponmeAlDia()}
-        class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center disabled:opacity-50"
+        class={cx(
+          'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control flex h-8 w-8 shrink-0 items-center justify-center disabled:opacity-50',
+          DIANA_DE_CABECERA,
+        )}
       >
         <Icon name="info" size={16} />
       </button>
@@ -4804,6 +4813,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         onClick={toggleSearchPanel}
         class={cx(
           'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150',
+          DIANA_DE_CABECERA,
           rhsView === 'search' && 'bg-chrome-active',
         )}
       >
@@ -4889,7 +4899,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
               <button
                 id={menuBtnId}
                 type="button"
-                class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control -ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 md:hidden"
+                class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control -ml-1 inline-flex h-8 w-8 shrink-0 items-center justify-center transition-colors duration-150 md:hidden pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                 aria-label={t('sidebar.openChannels')}
                 aria-expanded={drawerOpen}
                 aria-controls={drawerId}
@@ -5047,6 +5057,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   onClick={toggleMembersPanel}
                   class={cx(
                     'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 items-center gap-1.5 px-2 transition-colors duration-150 max-md:hidden',
+                    DIANA_DE_CABECERA,
                     rhsView === 'members' && 'bg-chrome-active',
                   )}
                 >
@@ -5084,6 +5095,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 onClick={togglePinnedPanel}
                 class={cx(
                   'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 items-center gap-1 px-2 transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
                   rhsView === 'pinned' && 'bg-chrome-active',
                 )}
               >
@@ -5097,7 +5109,10 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 aria-label={t('channel.files')}
                 title={t('channel.files')}
                 onClick={openChannelFiles}
-                class="text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden"
+                class={cx(
+                  'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
+                )}
               >
                 <ClipGlyph size={16} />
               </button>
@@ -5109,6 +5124,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 onClick={toggleSavedPanel}
                 class={cx(
                   'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
                   rhsView === 'saved' && 'bg-chrome-active',
                 )}
               >
@@ -5122,6 +5138,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 onClick={toggleScheduledPanel}
                 class={cx(
                   'text-header-fg hover:bg-chrome-hover sytue-focus-ring rounded-control inline-flex h-8 w-8 items-center justify-center transition-colors duration-150 max-md:hidden',
+                  DIANA_DE_CABECERA,
                   rhsView === 'scheduled' && 'bg-chrome-active',
                 )}
               >
@@ -5317,7 +5334,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
           <button
             type="button"
             onClick={jumpToPresent}
-            class="text-primary-text hover:bg-selected sytue-focus-ring rounded-control flex w-full items-center justify-center gap-1.5 py-1 text-sm font-medium transition-colors duration-150"
+            class="text-primary-text hover:bg-selected sytue-focus-ring rounded-control flex w-full items-center justify-center gap-1.5 py-1 text-sm font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
           >
             <Glifo d="M12 5v14M6 13l6 6 6-6" size={14} />
             {t('message.goToRecent')}

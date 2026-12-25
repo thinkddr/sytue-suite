@@ -554,13 +554,22 @@ func nuevaFranja(ayuda *ui.AyudaEnLinea, boton *ui.Boton) *fyne.Container {
 	return container.New(franjaLayout{}, ayuda, boton)
 }
 
-// franjaLayout es el `flex items-center gap-2` de la franja: el aviso es `min-w-0
-// flex-1` (base 0, así que el botón no salta de línea: el aviso se estrecha y reparte
-// su texto) y el botón conserva su ancho, centrado en el alto del aviso.
+// baseAvisoFranja es el `basis-64` del aviso: con menos sitio al lado del botón, el botón
+// baja a su línea. En un teléfono, «Remettre dans la boîte de réception» le dejaba 61 px y
+// el aviso se leía a palabra por renglón.
+const baseAvisoFranja float32 = 64 * 0.25 * tema.Rem
+
+// franjaLayout es el `flex flex-wrap items-center gap-2` de la franja: el aviso es
+// `min-w-0 flex-1 basis-64` y el botón conserva su ancho, centrado en el alto del aviso o,
+// si no caben los dos, debajo.
 type franjaLayout struct{}
 
-func (franjaLayout) anchoAyuda(objs []fyne.CanvasObject, ancho float32) float32 {
-	if len(objs) > 1 {
+func (franjaLayout) apilada(objs []fyne.CanvasObject, ancho float32) bool {
+	return len(objs) > 1 && ancho-objs[1].MinSize().Width-HuecoAcciones < baseAvisoFranja
+}
+
+func (l franjaLayout) anchoAyuda(objs []fyne.CanvasObject, ancho float32) float32 {
+	if len(objs) > 1 && !l.apilada(objs, ancho) {
 		return max(ancho-objs[1].MinSize().Width-HuecoAcciones, 0)
 	}
 	return ancho
@@ -573,6 +582,9 @@ func (l franjaLayout) alto(objs []fyne.CanvasObject, ancho float32) float32 {
 		return 0
 	}
 	alto := ui.AltoAyudaEnLinea(a, l.anchoAyuda(objs, ancho))
+	if l.apilada(objs, ancho) {
+		return alto + HuecoAcciones + objs[1].MinSize().Height
+	}
 	if len(objs) > 1 {
 		alto = max(alto, objs[1].MinSize().Height)
 	}
@@ -595,6 +607,12 @@ func (l franjaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	ha := ui.AltoAyudaEnLinea(a, wa)
 	objs[0].Resize(fyne.NewSize(wa, ha))
+	if l.apilada(objs, t.Width) {
+		objs[0].Move(fyne.NewPos(0, 0))
+		objs[1].Resize(objs[1].MinSize())
+		objs[1].Move(fyne.NewPos(0, ha+HuecoAcciones))
+		return
+	}
 	objs[0].Move(fyne.NewPos(0, (t.Height-ha)/2))
 	if len(objs) > 1 {
 		m := objs[1].MinSize()

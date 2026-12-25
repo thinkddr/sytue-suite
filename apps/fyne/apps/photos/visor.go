@@ -1288,7 +1288,7 @@ func preguntaFicha(v Vista, d Visor) []ui.Bloque {
 		// `space-y` es un margen de ABAJO del hermano de arriba, y los dos márgenes se
 		// funden. Medido contra la web: 13,5 del final de la rejilla al filete.
 		{Obj: filete, Margen: tema.Espacio(4), Alto: func(float32) float32 { return tema.Borde }},
-		{Obj: ParrafoEn(v.Traduce("viewer.ask"), tema.TextoSM, ui.Normal, "text-muted", v.Variante), Margen: tema.Espacio(1)},
+		bloqueLargo(ui.NuevoParrafo(v.Traduce("viewer.ask"), tema.TextoSM, ui.Normal, "text-muted", v.Variante), tema.Espacio(1)),
 		{Obj: container.New(filaConCampoElastico{Hueco: tema.Espacio(2)}, campo, enviar), Margen: tema.Espacio(2)},
 	}
 	// El `<p role="status">` vacío no ocupa nada y sus márgenes `mt-2` se funden con el

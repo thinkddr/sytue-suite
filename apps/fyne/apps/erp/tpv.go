@@ -595,13 +595,9 @@ func (t *TPV) Objeto(v tema.Variante) fyne.CanvasObject {
 	p.add(cab, hc, 0)
 	yDisp := hc
 	if t.Fallo != "" {
-		bnd := &banda{
-			caja:     ui.NuevaCaja(tema.Color("danger-bg", v), sinColor, tema.RadioMD),
-			texto:    ui.Texto(t.Fallo, tema.TextoSM, ui.Normal, tema.Color("danger-text", v)),
-			completo: t.Fallo,
-		}
-		p.add(container.New(bnd, append(bnd.caja.Objetos(), bnd.texto)...), AltoBandaAviso, HuecoDos)
-		yDisp += HuecoDos + AltoBandaAviso
+		o, alto := bandaRoja(v, t.Fallo, ancho)
+		p.add(o, alto, HuecoDos)
+		yDisp += HuecoDos + alto
 	}
 	yDisp += 1.5 * tema.Rem
 	o, alto, yTicketRel := t.disposicion(v, ancho)
@@ -628,8 +624,8 @@ func (t *TPV) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, float
 	l := &lienzo{}
 	sobre := ui.NuevoVersal("Sytue ERP", tema.TextoXS, ui.SemiNegrita, tema.Color("text-muted", v))
 	l.poner(sobre.Objeto(), 0, 0, ancho, tema.TextoXS.Linea)
-	l.texto(ui.Texto(t.t("pos.title"), titulo, ui.SemiNegrita, tema.Color("text", v)), 0, tema.TextoXS.Linea)
-	izq := tema.TextoXS.Linea + titulo.Linea
+	l.texto(ui.Texto(t.t("pos.title"), titulo, ui.SemiNegrita, tema.Color("text", v)), 0, tema.TextoXS.Linea+HuecoUno)
+	izq := tema.TextoXS.Linea + HuecoUno + titulo.Linea
 	var ps []pieza
 	if t.PuedeCrearProducto && t.AlNuevoProducto != nil {
 		b := ui.NuevoBoton(t.t("pos.newProduct"), t.AlNuevoProducto).Con(ui.Secundario, ui.TallaMD)
@@ -876,7 +872,8 @@ func (t *TPV) enCurso(v tema.Variante, ancho float32) (fyne.CanvasObject, float3
 	tf := ui.Texto(fecha, escalonFinoTPV, ui.Normal, tema.Color("text-muted", v))
 	l.texto(tit, 0, 0)
 	wf := ui.Medir(fecha, escalonFinoTPV, ui.Normal).Width
-	l.texto(tf, ancho-wf, escalonTicketTPV.Linea-escalonFinoTPV.Linea)
+	// `align-items: baseline`: con dos letras distintas, por la base y no por la caja.
+	l.texto(tf, ancho-wf, ui.LineaBase(escalonTicketTPV, ui.SemiNegrita)-ui.LineaBase(escalonFinoTPV, ui.Normal))
 	y := escalonTicketTPV.Linea + 1*tema.Rem
 	l.poner(canvas.NewRectangle(tema.Color("border", v)), 0, y, ancho, tema.Borde)
 	y += tema.Borde + 1*tema.Rem
@@ -992,9 +989,11 @@ func (t *TPV) lineas(v tema.Variante, ancho float32) (fyne.CanvasObject, float32
 		l.poner(imp, ancho-wi, y+(TactilTPV-tema.TextoBase.Linea)/2, wi, tema.TextoBase.Linea)
 		y += TactilTPV
 	}
-	// `max-height: 16rem; overflow-y: auto`: una cesta larga no empuja el cobro fuera.
+	// `max-height: 16rem; overflow-y: auto`: una cesta larga no empuja el cobro fuera. Solo
+	// con el ticket al lado: debajo del catálogo ya corre la página, y otra tira dentro
+	// atrapaba el dedo y dejaba ver dos líneas de la cesta.
 	o, alto := l.objeto(y)
-	if tope := float32(16 * tema.Rem); alto > tope {
+	if tope := float32(16 * tema.Rem); t.ancho() && alto > tope {
 		d := container.NewVScroll(o)
 		lc := &lienzo{}
 		lc.poner(d, 0, 0, ancho, tope)
@@ -1045,8 +1044,9 @@ func (t *TPV) pago(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) 
 		q.Subrayado, q.Token, q.TokenEncima, q.Radio = true, "text-muted", "text", tema.RadioSM
 		q.Inerte = !editable
 		mq := q.MinSize()
-		l.poner(q, 0, y, mq.Width, mq.Height)
-		y += mq.Height + HuecoUno
+		hq := ui.SueloTactil(mq.Height) // en su sitio: si creciera hacia arriba pisaría el selector
+		l.poner(q, 0, y, mq.Width, hq)
+		y += hq + HuecoUno
 	}
 	pista := ui.NuevoParrafo(t.t("pos.customerHint"), tema.TextoXS, ui.Normal, "text-muted", v)
 	hp := ui.AltoParrafo(pista, ancho)
@@ -1074,8 +1074,8 @@ func (t *TPV) pago(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) 
 		if !editable {
 			r.Disable()
 		}
-		mr := r.MinSize()
-		l.poner(r, x+0.75*tema.Rem, y+(alto-mr.Height)/2, min(mr.Width, wm-1.5*tema.Rem), mr.Height)
+		// La caja entera es el `<label>`: se cobra pulsando en cualquier punto de ella.
+		l.poner(r, x+0.75*tema.Rem, y, wm-0.75*tema.Rem, alto)
 		if i == 1 {
 			y += alto + 1*tema.Rem
 		}
@@ -1401,9 +1401,11 @@ func (r *teselaTPVRenderer) colocarAbajo(x, baseAbajo, w float32) {
 		yPrecio := baseAbajo - (hp + HuecoDos + LadoCuentaTPV)
 		r.precio.Move(fyne.NewPos(x, yPrecio))
 		r.precio.Resize(fyne.NewSize(w, hp))
-		yCuenta := baseAbajo - LadoCuentaTPV
-		ui.MoverCaja(r.cuenta, fyne.NewPos(x, yCuenta), fyne.NewSize(LadoCuentaTPV, LadoCuentaTPV))
-		ui.ColocarTexto(r.cifra, escalonCuentaTPV, x+(LadoCuentaTPV-wc)/2, yCuenta+(LadoCuentaTPV-escalonCuentaTPV.Linea)/2)
+		// A la derecha también en su renglón: en la rejilla, el «+» de una tesela y el de la
+		// de al lado caían en lados distintos según lo largo del precio.
+		xCuenta, yCuenta := x+w-LadoCuentaTPV, baseAbajo-LadoCuentaTPV
+		ui.MoverCaja(r.cuenta, fyne.NewPos(xCuenta, yCuenta), fyne.NewSize(LadoCuentaTPV, LadoCuentaTPV))
+		ui.ColocarTexto(r.cifra, escalonCuentaTPV, xCuenta+(LadoCuentaTPV-wc)/2, yCuenta+(LadoCuentaTPV-escalonCuentaTPV.Linea)/2)
 		return
 	}
 	abajo := baseAbajo - LadoCuentaTPV

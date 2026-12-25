@@ -522,7 +522,7 @@ export function ReminderCenter({
         title={t('reminders.title')}
         onClick={() => setOpen((v) => !v)}
         class={cx(
-          'border-chrome-border text-header-fg rounded-control relative inline-flex h-8 w-8 items-center justify-center border',
+          'border-chrome-border text-header-fg rounded-control relative inline-flex h-8 w-8 items-center justify-center border pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
           // La campana vive en la banda de cabecera: hover/active son los velos del
           // cromo (bg-chrome-*), como el resto de controles de esa banda. Un velo de
           // superficie (bg-bg-subtle) dejaba el icono casi ilegible sobre la de tinta.

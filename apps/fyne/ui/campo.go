@@ -147,11 +147,13 @@ func (c CampoPropio) Alto() float32 {
 // AltoCampo es el alto de un campo de esa talla, que es el número de `h-9`/`h-6` de la
 // hoja. Lo usan el selector y el campo de fecha, que son el mismo alto.
 //
-// Con el dedo, `md` mide 44 (`pointer-coarse:min-h-[max(44px,2.75rem)]` de Form.tsx), el
-// mismo suelo que el botón: en el barrido de diálogos (2026-10-16) los campos se quedaban
-// en 36 al lado de botones de 44. `sm` es cromo denso y se queda como está.
+// Con el dedo, `md` y `sm` miden 44 (`pointer-coarse:min-h-[max(44px,2.75rem)]` de
+// Form.tsx), el mismo suelo que el botón: en el barrido de diálogos (2026-10-16) los `md`
+// se quedaban en 36 al lado de botones de 44, y los `sm`, hasta el 2026-12-24, en 24. De la
+// talla densa el dedo conserva la letra y el relleno, no el alto. Las otras dos tallas
+// están escritas a mano en la web y no llevan suelo.
 func AltoCampo(t TallaCampo) float32 {
-	if t == CampoMD {
+	if t == CampoMD || t == CampoSM {
 		return sueloTactil(medidasCampo[t].alto)
 	}
 	return medidasCampo[t].alto

@@ -12,6 +12,7 @@ import { useState } from 'preact/hooks';
 import { EXPIRY_OPTIONS, expiryAt, type StatusExpiry } from '@sytue/shell';
 import { Dropdown, MenuItem, MenuSeparator, Button, Icon, cx } from '@sytue/ui';
 import { SELECTABLE_STATES, STATE_KEY, type PresenceState } from '../client/presenceApi.js';
+import { DIANA_DE_ENLACE } from '../lib/dianas.js';
 import { DURACIONES_PAUSA, type DuracionPausa } from '../lib/pausa.js';
 import type { T } from '../i18n/index.js';
 
@@ -110,7 +111,7 @@ export function StatusMenu({
               ? t('status.yoursWithCustom', { state: t(STATE_KEY[state]), status })
               : t('status.yoursIs', { state: t(STATE_KEY[state]) })
           }
-          class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-control inline-flex min-h-[24px] max-w-[9rem] items-center gap-1.5 px-1.5 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none"
+          class="text-sidebar-fg-muted hover:bg-sidebar-hover hover:text-sidebar-fg sytue-focus-ring-chrome rounded-control inline-flex min-h-[24px] max-w-[9rem] items-center gap-1.5 px-1.5 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none pointer-coarse:-my-2.5 pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           {/* Con aro, solo aquí: este punto va sobre el carril (los del menú, sobre
               superficie), y «en línea» sobre un carril verde no se veía. */}
@@ -189,7 +190,10 @@ export function StatusMenu({
             <button
               type="button"
               onClick={() => onChange(state, '', null)}
-              class="sytue-meta hover:text-text sytue-focus-ring rounded-sm underline underline-offset-2"
+              class={cx(
+                'sytue-meta hover:text-text sytue-focus-ring rounded-sm underline underline-offset-2',
+                DIANA_DE_ENLACE,
+              )}
             >
               {t('action.clear')}
             </button>

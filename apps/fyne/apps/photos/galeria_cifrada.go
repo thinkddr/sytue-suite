@@ -593,7 +593,7 @@ func bloquesCifradas(v Vista, titulo string, d DatosCifradas, extra fyne.CanvasO
 		cabecera = append(cabecera, extra)
 	}
 	bloques := []ui.Bloque{
-		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2}, cabecera...), Margen: tema.Espacio(1)},
+		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2, Partir: true, SaltoFila: tema.Espacio(2)}, cabecera...), Margen: tema.Espacio(1)},
 	}
 	if !d.SinNota {
 		bloques = append(bloques, ui.Bloque{Obj: ui.NuevoParrafo(v.Traduce("gallery.encrypted.note"), tema.TextoXS, ui.Normal, "text-muted", v.Variante)})
@@ -911,7 +911,7 @@ func SeccionAlbumesCifrados(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 
 // cabeceraAlbumCifrado es el título del álbum abierto con seleccionar, renombrar y borrar.
 func cabeceraAlbumCifrado(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
-	hijos := []fyne.CanvasObject{ui.NuevoParrafo(d.Elegido.Title, tema.TextoSM, ui.SemiNegrita, "text", v.Variante)}
+	hijos := []fyne.CanvasObject{textoTruncable(v, d.Elegido.Title, tema.TextoSM, ui.SemiNegrita, "text")}
 	boton := func(clave string, ic iconos.Icono, al func()) {
 		if al == nil {
 			return
@@ -932,7 +932,7 @@ func cabeceraAlbumCifrado(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 		borrar.FondoEncima, borrar.TrazoEncima = "bg-subtle", "danger-text"
 		hijos = append(hijos, borrar)
 	}
-	return container.New(filaCabeceraCifrada{ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 1}}, hijos...)
+	return container.New(filaCabeceraCifrada{ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 1, Partir: true, SaltoFila: tema.Espacio(1)}}, hijos...)
 }
 
 // filaCabeceraCifrada es una fila normal con nombre propio: así se la encuentra al abrir el

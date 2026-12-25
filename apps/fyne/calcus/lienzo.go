@@ -197,6 +197,7 @@ func (c *Lienzo) engancharFx() {
 		c.devolverFoco()
 	}
 	c.Rejilla.AlCerrarEdicion = c.terminarFx
+	c.Rejilla.AlDejarBarra = c.Barra.guardar
 	c.Rejilla.AlBotonValores = func() {
 		c.valAbierto = !c.valAbierto
 		c.Refresh()
@@ -356,6 +357,9 @@ func (r *lienzoRenderer) colocarSugerencias() {
 		rj := c.Rejilla
 		vw := rj.vista()
 		pos = fyne.NewPos(vw.x(rj.sel.C), c.Barra.Alto()+vw.y(rj.sel.F)+vw.alto(rj.sel.F))
+	}
+	if ui.EsTactil() { // en el teléfono, desde la segunda columna la lista se salía por la derecha
+		pos.X = max(min(pos.X, c.Size().Width-tam.Width-MargenFilaAC), 0)
 	}
 	c.sug.Move(pos)
 	c.sug.Resize(tam)

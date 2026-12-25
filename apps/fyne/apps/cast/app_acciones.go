@@ -133,7 +133,7 @@ func (a *App) encolar(rutas []string, calidades []int) {
 		a.sub.siguiente++
 		clave := a.sub.siguiente
 		nombre, tam := filepath.Base(ruta), a.pesa(ruta)
-		campo := ui.NuevaEntrada(a.v.Traduce("upload.titleField")).Con(ui.CampoSM)
+		campo := ui.NuevaEntrada(a.v.Traduce("upload.titleField")).Con(tallaCampo())
 		campo.PonerTexto(tituloDe(nombre))
 		campo.AlTeclear = alIntro(func() { a.guardarTitulo(clave) })
 		e := Envio{Clave: clave, Ruta: ruta, Nombre: nombre, Tamano: tam, Titulo: campo, visibilidad: a.sub.visibilidad, calidades: calidades}

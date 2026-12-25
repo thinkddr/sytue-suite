@@ -193,8 +193,7 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 	if v.Ventana < ui.CorteSM {
 		// `flex-col sm:flex-row`: por debajo de sm, el autor en su fila y los mandos
 		// debajo, a la izquierda.
-		autorFila := container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: len(izquierda), Partir: true, SaltoFila: tema.Espacio(1)}, izquierda...)
-		bloques = append(bloques, ui.Bloque{Obj: autorFila, Margen: tema.Espacio(3)}, ui.Bloque{Obj: Fila(mandos...), Margen: tema.Espacio(4)})
+		bloques = append(bloques, ui.Bloque{Obj: autorEnMovil(v, d), Margen: tema.Espacio(3)}, ui.Bloque{Obj: Fila(mandos...), Margen: tema.Espacio(4)})
 	} else {
 		hijos := slices.Concat(izquierda, mandos)
 		fila := container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: len(izquierda), Partir: true, SaltoFila: tema.Espacio(3)}, hijos...)
@@ -219,10 +218,7 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 			}
 			mas := ui.NuevoEnlace(v.Traduce(clave), tema.TextoSM, ui.SemiNegrita, "text", d.AlAlternarDescripcion)
 			mas.Boton = true
-			if extra := (ui.SueloTactil(tema.TextoSM.Linea) - tema.TextoSM.Linea) / 2; extra > 0 {
-				mas.Sangria = extra
-			}
-			cuerpo = ui.PilaBloques(ui.Bloque{Obj: p, Margen: tema.Espacio(1)}, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, mas)})
+			cuerpo = ui.PilaBloques(ui.Bloque{Obj: p, Margen: tema.Espacio(1)}, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, mas.ConDiana())})
 		}
 		// Los capítulos (Capitulos de ConMarcas.tsx): solo con reproductor, que es a
 		// quien llevan.
@@ -237,6 +233,55 @@ func fichaVideo(v Vista, d Ver) []ui.Bloque {
 		bloques[len(bloques)-1].Margen = HuecoSeccion
 	}
 	return bloques
+}
+
+// autorEnMovil es la línea del autor en el teléfono, como en la web: el avatar `md` y, a su
+// lado, el nombre con los datos debajo. Partida en dos filas, los datos caían bajo el avatar.
+func autorEnMovil(v Vista, d Ver) fyne.CanvasObject {
+	vid := d.Video
+	rotulo := ui.NuevoRotulo(vid.Owner.Name, tema.TextoSM, ui.SemiNegrita, "text")
+	rotulo.Truncar = true
+	var nombre fyne.CanvasObject = rotulo
+	if d.AlCanal != nil {
+		nombre = ui.NuevoEnlace(vid.Owner.Name, tema.TextoSM, ui.SemiNegrita, "text", d.AlCanal)
+	}
+	return container.New(filaAutor{}, ui.NuevoAvatar(vid.Owner.Name).Con(ui.AvatarMD), nombre,
+		Parrafo(v, Metadatos(v, vid), tema.TextoXS, ui.Normal, "text-muted"))
+}
+
+// filaAutor coloca el avatar y, a su derecha, el nombre y los datos (`flex items-center
+// gap-3`). El nombre lleva al canal: con el dedo su diana crece sobre los datos, que no se
+// pulsan, y no abre la línea.
+type filaAutor struct{}
+
+func (filaAutor) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	a := objs[0].MinSize()
+	return fyne.NewSize(a.Width+HuecoTitulo, max(a.Height, tema.TextoSM.Linea+tema.TextoXS.Linea))
+}
+
+// AltoCon es el del avatar o el de sus dos renglones a ese ancho.
+func (filaAutor) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	a := objs[0].MinSize()
+	return max(a.Height, tema.TextoSM.Linea+ui.AltoA(objs[2], ancho-a.Width-HuecoTitulo))
+}
+
+func (filaAutor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	a := objs[0].MinSize()
+	objs[0].Move(fyne.NewPos(0, (t.Height-a.Height)/2))
+	objs[0].Resize(a)
+	x := a.Width + HuecoTitulo
+	w := max(t.Width-x, 0)
+	datos := ui.AltoA(objs[2], w)
+	y := (t.Height - tema.TextoSM.Linea - datos) / 2
+	if _, enlace := objs[1].(*ui.Enlace); enlace {
+		ancho := min(max(objs[1].MinSize().Width, ui.SueloTactil(0)), w)
+		ui.ColocarDiana(objs[1], fyne.NewPos(x, y), fyne.NewSize(ancho, tema.TextoSM.Linea))
+	} else {
+		objs[1].Move(fyne.NewPos(x, y))
+		objs[1].Resize(fyne.NewSize(w, tema.TextoSM.Linea))
+	}
+	objs[2].Move(fyne.NewPos(x, y+tema.TextoSM.Linea))
+	objs[2].Resize(fyne.NewSize(w, datos))
 }
 
 // botonDespues lo mete en «Ver después» o lo quita; el tic dice que ya está.
@@ -422,7 +467,7 @@ func opcionesDeInsercion(v Vista, d Compartir) fyne.CanvasObject {
 	for i, w := range AnchosInsercion {
 		tamanos[i] = strconv.Itoa(w) + " × " + strconv.Itoa(int(math.Round(float64(w*alto)/float64(ancho))))
 	}
-	tamano := ui.NuevoSelector(tamanos, func(i int) { o.Ancho = AnchosInsercion[i]; d.AlInsertar(o) }).Con(ui.CampoSM)
+	tamano := ui.NuevoSelector(tamanos, func(i int) { o.Ancho = AnchosInsercion[i]; d.AlInsertar(o) }).Con(tallaCampo())
 	tamano.Elegida = max(slices.Index(AnchosInsercion, o.Ancho), 0)
 	tamano.Rotulo = v.Traduce("share.embedSize")
 	return ui.PilaBloques(
@@ -487,7 +532,7 @@ func barraComentarios(v Vista, d Comentarios) fyne.CanvasObject {
 			o = ""
 		}
 		d.AlOrdenar(o)
-	}).Con(ui.CampoSM)
+	}).Con(tallaCampo())
 	orden.Elegida = max(slices.Index(ordenesDeComentarios, d.Orden), 0)
 	orden.Rotulo = v.Traduce("sort.label")
 	if v.Ventana > 0 && v.Ventana < ui.CorteSM {
@@ -515,7 +560,7 @@ func PanelComentarios(v Vista, vid api.CastVideo, d Comentarios) fyne.CanvasObje
 		return ui.PilaBloques(bloques...)
 	case !d.ConSesion:
 		entrar := ui.NuevoEnlace(v.Traduce("comments.signIn"), tema.TextoSM, ui.Medio, "primary-text", d.AlEntrar)
-		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, entrar), Margen: tema.Espacio(5)})
+		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1}, entrar.ConDiana()), Margen: tema.Espacio(5)})
 	case d.Campo != nil:
 		bloques = append(bloques, ui.Bloque{Obj: redactor(v, d), Margen: tema.Espacio(5)})
 	}
@@ -587,9 +632,9 @@ func redactor(v Vista, d Comentarios) fyne.CanvasObject {
 	}
 	aviso := ui.Texto(v.Traduce("comments.replyPlaceholder", i18n.Vars{"name": d.RespondiendoA.Author.Name}),
 		tema.TextoXS, ui.Normal, tema.Color("text-muted", v.Variante))
-	cancelar := ui.NuevoEnlace(v.Traduce("ui.cancel"), tema.TextoXS, ui.Medio, "primary-text", d.AlCancelarRespuesta)
+	cancelar := ui.NuevoEnlace(v.Traduce("ui.cancel"), tema.TextoXS, ui.Medio, "primary-text", d.AlCancelarRespuesta).ConDiana()
 	return ui.PilaBloques(
-		ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: 2}, aviso, cancelar), Margen: tema.Espacio(2)},
+		ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: HuecoFila, Derecha: 2}, aviso, cancelar), Margen: max(tema.Espacio(2)-cancelar.Sangria, 0)},
 		ui.Bloque{Obj: fila},
 	)
 }
@@ -609,24 +654,30 @@ func filaComentario(v Vista, c api.CastComment, d Comentarios, respuesta bool) f
 		{Obj: Parrafo(v, c.Body, tema.TextoSM, ui.Normal, "text")},
 	}
 	var acciones []fyne.CanvasObject
+	accion := func(texto, token string, al func()) {
+		acciones = append(acciones, ui.NuevoEnlace(texto, tema.TextoXS, ui.Medio, token, al).ConDiana())
+	}
 	if en, hay := MinutoDe(c.Body); hay && d.AlIr != nil {
 		// El minuto del que habla, pulsable: en la web lo es dentro del texto.
-		acciones = append(acciones, ui.NuevoEnlace(v.Traduce("watch.jumpTo", i18n.Vars{"time": Duracion(en)}), tema.TextoXS, ui.Medio, "primary-text", func() { d.AlIr(en) }))
+		accion(v.Traduce("watch.jumpTo", i18n.Vars{"time": Duracion(en)}), "primary-text", func() { d.AlIr(en) })
 	}
 	if d.ConSesion && !respuesta && d.AlResponder != nil {
-		acciones = append(acciones, ui.NuevoEnlace(v.Traduce("comments.reply"), tema.TextoXS, ui.Medio, "text-muted", func() { d.AlResponder(c) }))
+		accion(v.Traduce("comments.reply"), "text-muted", func() { d.AlResponder(c) })
 	}
 	if c.Can.Delete && d.AlBorrar != nil {
-		acciones = append(acciones, ui.NuevoEnlace(v.Traduce("comments.delete"), tema.TextoXS, ui.Medio, "text-muted", func() { d.AlBorrar(c) }))
+		accion(v.Traduce("comments.delete"), "text-muted", func() { d.AlBorrar(c) })
 	}
 	if c.Author.Sub != d.MiSub && d.AlDenunciar != nil {
-		acciones = append(acciones, ui.NuevoEnlace(v.Traduce("report.action"), tema.TextoXS, ui.Medio, "text-muted", func() { d.AlDenunciar(c) }))
+		accion(v.Traduce("report.action"), "text-muted", func() { d.AlDenunciar(c) })
 	}
 	if c.Author.Sub != d.MiSub && d.ConSesion && d.AlBloquear != nil {
-		acciones = append(acciones, ui.NuevoEnlace(v.Traduce("block.action", i18n.Vars{"name": c.Author.Name}), tema.TextoXS, ui.Medio, "text-muted", func() { d.AlBloquear(c) }))
+		accion(v.Traduce("block.action", i18n.Vars{"name": c.Author.Name}), "text-muted", func() { d.AlBloquear(c) })
 	}
 	if len(acciones) > 0 {
 		derecha[1].Margen = tema.Espacio(1.5)
+		if ui.EsTactil() {
+			derecha[1].Margen = 0 // la fila de 44 ya lo separa
+		}
 		derecha = append(derecha, ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: len(acciones), Partir: true, SaltoFila: tema.Espacio(1)}, acciones...)})
 	}
 	return container.New(&sangria{izq: sangriaDe(respuesta)},
@@ -696,7 +747,7 @@ func PanelChat(v Vista, d Chat) fyne.CanvasObject {
 	switch {
 	case !d.Activo:
 	case !d.ConSesion:
-		pie = container.New(ui.FilaAuto{Derecha: 1}, ui.NuevoEnlace(v.Traduce("chat.signIn"), tema.TextoSM, ui.Medio, "primary-text", d.AlEntrar))
+		pie = container.New(ui.FilaAuto{Derecha: 1}, ui.NuevoEnlace(v.Traduce("chat.signIn"), tema.TextoSM, ui.Medio, "primary-text", d.AlEntrar).ConDiana())
 	case d.Campo != nil:
 		enviar := ui.NuevoBoton(v.Traduce("chat.send"), d.AlEnviar).Con(ui.Primario, ui.TallaSM)
 		enviar.Inerte = !d.Conectado

@@ -211,7 +211,7 @@ func (v *VistaLlamada) AlternarMicro() {
 // reacciones en vuelo. El panel va encima del aviso: abierto, tapa lo que se le cruce,
 // como en la web.
 func (v *VistaLlamada) componerExtras(vr tema.Variante) {
-	v.panelObj, v.grabObj, v.flotObj = v.panel(vr), v.grabacion(vr), v.flotantes()
+	v.panelObj, v.grabObj, v.flotObj = v.panel(vr), v.grabacion(vr), v.flotantes(vr)
 	v.avisoObj = v.avisoSala(vr)
 	v.mudoObj = v.componerMudo(vr)
 	v.tiraReacObj = v.tiraReacciones(vr)
@@ -771,8 +771,7 @@ func (r *teselaLlamadaRenderer) Layout(t fyne.Size) {
 	ui.ColocarTexto(ts.hablaT, tema.Texto2XS, tema.Espacio(2)+px, tema.Espacio(2)+py)
 	if ts.fijar != nil {
 		m := ts.fijar.MinSize()
-		ts.fijar.Move(fyne.NewPos(t.Width-tema.Espacio(2)-m.Width, tema.Espacio(2)))
-		ts.fijar.Resize(m)
+		ui.ColocarDiana(ts.fijar, fyne.NewPos(t.Width-tema.Espacio(2)-m.Width, tema.Espacio(2)), m)
 	}
 }
 

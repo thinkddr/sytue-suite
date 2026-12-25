@@ -90,7 +90,7 @@ func filaDeSaltos(v Vista, hijos []fyne.CanvasObject, elegido int) fyne.CanvasOb
 	}
 	tira := ui.NuevaTiraDeslizable(alto, tema.Espacio(1), hijos...)
 	tira.AnchoPropio = true
-	tira.Difuminar = "bg"
+	tira.Difuminar = ui.FondoHojaEn(v.Variante)
 	return container.New(&tiraConElegido{tira: tira, elegido: hijos[elegido]}, tira)
 }
 

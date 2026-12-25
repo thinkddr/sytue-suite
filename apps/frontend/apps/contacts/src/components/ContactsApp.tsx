@@ -34,6 +34,7 @@ import {
   SectionHeader,
   cx,
   describedBy,
+  useBarraUnica,
   useConfirm,
   useToast,
   useLongPress,
@@ -138,7 +139,8 @@ interface Props {
    Apple, 44). El margen negativo compensa el relleno para no mover nada de sitio,
    y el envoltorio es un <label> de verdad: es el navegador quien reenvía a la
    casilla lo que se toca en el margen, sin manejadores de más. */
-const CHECKBOX_HIT = '-m-2.5 grid shrink-0 cursor-pointer place-items-center p-2.5';
+const CHECKBOX_HIT =
+  '-m-2.5 grid shrink-0 cursor-pointer place-items-center p-2.5 pointer-coarse:-m-3.5 pointer-coarse:p-3.5';
 const CHECKBOX_CLASS = 'border-border h-4 w-4 cursor-pointer accent-[var(--sytue-primary)]';
 
 /** La lista y el buscador, para que el teclado los encuentre (`/`, foco de la fila). */
@@ -1171,114 +1173,141 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
   const listPanel = (
     <section class="flex h-full flex-col" aria-label={t('list.region')}>
       {/* Cabecera de lista en BLANCO (SectionHeader, estilo Mattermost): el color
-          del producto vive en la topbar y el menú lateral, no sobre el contenido. */}
-      <SectionHeader
-        // Titula la vista entera: es el h1 de la pagina (la ficha va en h2).
-        level={1}
-        title={t('list.title')}
-        // «Contactos» ya lo dice la barra del teléfono: ahí quedan solo las acciones.
-        repiteLaBarra
-        actions={
-          <div class="flex shrink-0 items-center gap-1.5">
-            {/* Renombrar y eliminar la etiqueta, junto a la vista que filtra por
+          del producto vive en la topbar y el menú lateral, no sobre el contenido.
+
+          En el teléfono la barra ya dice «Contactos» y de la cabecera solo queda el «…»:
+          va en la fila del buscador, que le cede lo que pida —importando se ensancha con
+          la cuenta—, y no en una franja vacía para él. En Fyne, `filaBuscador`. */}
+      <ConBarraUnica>
+        {(unica) => (
+          <div
+            class={cx(
+              unica &&
+                'border-border marco:max-md:px-4 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-2 max-md:border-b max-md:p-3',
+            )}
+          >
+            <SectionHeader
+              class={cx(
+                unica && 'max-md:col-start-2 max-md:row-start-1 max-md:border-b-0 max-md:p-0',
+              )}
+              // Titula la vista entera: es el h1 de la pagina (la ficha va en h2).
+              level={1}
+              title={t('list.title')}
+              // «Contactos» ya lo dice la barra del teléfono: ahí quedan solo las acciones.
+              repiteLaBarra
+              actions={
+                <div class="flex shrink-0 items-center gap-1.5">
+                  {/* Renombrar y eliminar la etiqueta, junto a la vista que filtra por
                 ella: el servicio y el BFF lo servían desde el primer día y la
                 interfaz solo sabía crearlas. En el teléfono, las dos van en el «…»:
                 tres botones de icono juntos no dejaban ver cuál era cuál. */}
-            <BotonDeAcciones
-              acciones={accionesEtiqueta}
-              class="max-md:hidden"
-              // A 16, como el `user` de la libreta que va al lado.
-              icono={<TagGlyph size={16} />}
-            />
-            <BotonDeAcciones
-              acciones={accionesLibreta}
-              class="max-md:hidden"
-              icono={<Icon name="user" size={16} />}
-            />
-            {/* En el teléfono «Revisar duplicados» va dentro de «…». */}
-            {!offline && duplicateGroups.length > 0 ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                class="max-md:hidden"
-                onClick={() => setReviewingDups(true)}
-              >
-                {t('list.reviewDuplicates', { count: duplicateGroups.length })}
-              </Button>
-            ) : null}
-            <VcardToolbar
-              t={t}
-              contacts={contacts}
-              orden={orden}
-              onCambiarOrden={(otro) => {
-                setOrden(otro);
-                guardarOrden(user.id, otro);
-              }}
-              onFiltrar={setQuery}
-              addressBookUrl={activeBook?.url ?? null}
-              addressBookId={activeBook?.id ?? null}
-              onImported={reload}
-              offline={offline}
-              onSeleccionar={
-                !offline && !enSeleccion && contacts.length > 0
-                  ? () => setSeleccionando(true)
-                  : undefined
-              }
-              onDuplicados={
-                !offline && duplicateGroups.length > 0
-                  ? {
-                      count: duplicateGroups.length,
-                      abrir: () => setReviewingDups(true),
+                  <BotonDeAcciones
+                    acciones={accionesEtiqueta}
+                    class="max-md:hidden"
+                    // A 16, como el `user` de la libreta que va al lado.
+                    icono={<TagGlyph size={16} />}
+                  />
+                  <BotonDeAcciones
+                    acciones={accionesLibreta}
+                    class="max-md:hidden"
+                    icono={<Icon name="user" size={16} />}
+                  />
+                  {/* En el teléfono «Revisar duplicados» va dentro de «…». */}
+                  {!offline && duplicateGroups.length > 0 ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      class="max-md:hidden"
+                      onClick={() => setReviewingDups(true)}
+                    >
+                      {t('list.reviewDuplicates', { count: duplicateGroups.length })}
+                    </Button>
+                  ) : null}
+                  <VcardToolbar
+                    t={t}
+                    contacts={contacts}
+                    orden={orden}
+                    onCambiarOrden={(otro) => {
+                      setOrden(otro);
+                      guardarOrden(user.id, otro);
+                    }}
+                    onFiltrar={setQuery}
+                    addressBookUrl={activeBook?.url ?? null}
+                    addressBookId={activeBook?.id ?? null}
+                    onImported={reload}
+                    offline={offline}
+                    onSeleccionar={
+                      !offline && !enSeleccion && contacts.length > 0
+                        ? () => setSeleccionando(true)
+                        : undefined
                     }
-                  : undefined
+                    onDuplicados={
+                      !offline && duplicateGroups.length > 0
+                        ? {
+                            count: duplicateGroups.length,
+                            abrir: () => setReviewingDups(true),
+                          }
+                        : undefined
+                    }
+                    grupos={[accionesEtiqueta, accionesLibreta].filter(
+                      (a): a is AccionesDeMenu => a !== null,
+                    )}
+                  />
+                </div>
               }
-              grupos={[accionesEtiqueta, accionesLibreta].filter(
-                (a): a is AccionesDeMenu => a !== null,
-              )}
             />
-          </div>
-        }
-      />
-      <div class="border-border border-b p-3">
-        <Input
-          id={CONTACT_SEARCH_ID}
-          type="search"
-          placeholder={t('list.search')}
-          aria-label={t('list.search')}
-          leadingIcon={<Icon name="search" size={16} />}
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
-        {!loadingContacts && contacts.length > 0 ? (
-          // mt-3 y no mt-2: la zona de toque de la casilla se estira 10 px hacia
-          // arriba y con 8 px de hueco pisaba el borde del buscador.
-          <div class="mt-3 flex items-center gap-2.5 px-0.5">
-            <label class={cx(CHECKBOX_HIT, !enSeleccion && 'max-md:hidden')}>
-              <Checkbox
-                class={CHECKBOX_CLASS}
-                aria-label={t('list.selectAll')}
-                checked={allFilteredSelected}
-                indeterminate={someFilteredSelected}
-                onChange={toggleSelectAll}
+            {/* En el teléfono con Marco, al margen del título y de las filas (16). */}
+            <div
+              class={cx('border-border marco:max-md:px-4 border-b p-3', unica && 'max-md:contents')}
+            >
+              <Input
+                id={CONTACT_SEARCH_ID}
+                type="search"
+                placeholder={t('list.search')}
+                aria-label={t('list.search')}
+                leadingIcon={<Icon name="search" size={16} />}
+                value={query}
+                onInput={(e) => setQuery(e.currentTarget.value)}
               />
-            </label>
-            {/* role=status: al escribir en el buscador, quien usa lector de
+              {!loadingContacts && contacts.length > 0 ? (
+                // mt-3 y no mt-2: la zona de toque de la casilla se estira 10 px hacia
+                // arriba y con 8 px de hueco pisaba el borde del buscador. (Con el dedo, 14:
+                // muerde 2 de los 44 del campo, que no se notan.)
+                <div class="marco:max-md:px-0 mt-3 flex min-w-0 items-center gap-2.5 px-0.5 max-md:col-span-2">
+                  <label class={cx(CHECKBOX_HIT, !enSeleccion && 'max-md:hidden')}>
+                    <Checkbox
+                      class={CHECKBOX_CLASS}
+                      aria-label={t('list.selectAll')}
+                      checked={allFilteredSelected}
+                      indeterminate={someFilteredSelected}
+                      onChange={toggleSelectAll}
+                    />
+                  </label>
+                  {/* role=status: al escribir en el buscador, quien usa lector de
                 pantalla no tenía forma de saber cuántos quedaban. */}
-            <p class="sytue-meta tabular-nums" role="status">
-              {activeGroup
-                ? t('list.countWithLabel', { summary: countSummary, label: activeGroup.name })
-                : countSummary}
-            </p>
-            {/* La salida del modo de selección mientras no hay nada marcado: con algo
+                  <p class="sytue-meta tabular-nums" role="status">
+                    {activeGroup
+                      ? t('list.countWithLabel', { summary: countSummary, label: activeGroup.name })
+                      : countSummary}
+                  </p>
+                  {/* La salida del modo de selección mientras no hay nada marcado: con algo
                 marcado sale la barra del lote, que trae su aspa (y Escape). */}
-            {seleccionando && selection.size === 0 ? (
-              <Button variant="ghost" size="sm" class="ml-auto md:hidden" onClick={clearSelection}>
-                {t('common.cancel')}
-              </Button>
-            ) : null}
+                  {seleccionando && selection.size === 0 ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="ml-auto md:hidden"
+                      onClick={clearSelection}
+                    >
+                      {t('common.cancel')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
-        ) : null}
-      </div>
+        )}
+      </ConBarraUnica>
       {!offline && selectedContacts.length > 0 ? (
         <BatchBar
           t={t}
@@ -1383,7 +1412,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 // Alineada con la casilla: el `border-l-2 px-3` de las filas, con banda
                 // sutil de 28 px para separar visualmente cada sección alfabética.
                 return (
-                  <div class="sytue-overline sytue-contacts-letter flex h-7 items-center border-l-2 border-l-transparent px-3">
+                  <div class="sytue-overline sytue-contacts-letter marco:max-md:border-l-0 marco:max-md:px-4 flex h-7 items-center border-l-2 border-l-transparent px-3">
                     <span class="truncate">{fila.inicial}</span>
                   </div>
                 );
@@ -1658,6 +1687,14 @@ const FILTROS_INCOMPLETOS = [
   ['-has:phone', 'list.withoutPhone'],
   ['-has:label', 'list.withoutLabel'],
 ] as const;
+
+/**
+ * Lo que cambia bajo la barra única del teléfono. Es un componente porque la barra la pone
+ * `SytueShell`, que `ContactsAppBody` monta: llamado allí, el hook diría siempre que no.
+ */
+function ConBarraUnica({ children }: { children: (unica: boolean) => JSX.Element }): JSX.Element {
+  return children(useBarraUnica());
+}
 
 function VcardToolbar({
   t,
@@ -2682,7 +2719,7 @@ function DuplicatesModal({
                     </p>
                   </div>
                 </div>
-                <div class="flex items-center justify-end gap-1.5">
+                <div class="flex flex-wrap items-center justify-end gap-1.5">
                   <Button variant="ghost" size="sm" onClick={() => onDistintos(group)}>
                     {t('duplicates.notSame')}
                   </Button>

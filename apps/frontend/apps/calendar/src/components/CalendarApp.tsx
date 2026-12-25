@@ -192,7 +192,7 @@ function rangeFor(mode: ViewMode, cursor: Date, compacto = false): { start: stri
 // anillo de foco global (--sytue-focus-ring).
 const HEADER_FOCUS = 'sytue-focus-ring';
 const HEADER_ICON_BTN =
-  'grid h-8 w-8 place-items-center rounded-control text-text transition-colors duration-150 hover:bg-surface-sunken active:bg-surface-sunken';
+  'grid h-8 w-8 place-items-center rounded-control text-text transition-colors duration-150 hover:bg-surface-sunken active:bg-surface-sunken pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]';
 
 /**
  * Kebab (tres puntos) — no existe en el set de @sytue/ui; SVG local. Es el
@@ -1327,7 +1327,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 key={c.url}
                 class="group hover:bg-sidebar-hover flex items-center gap-1 rounded-md pr-1 transition-colors duration-150"
               >
-                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium">
+                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
                   <Checkbox
                     ringClass="sytue-focus-ring-chrome"
                     checked={visible.has(c.url)}
@@ -1372,7 +1372,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                         aria-label={t('nav.calendarOptions', { name: c.displayName })}
                         title={t('cal.options')}
                         class={cx(
-                          'text-sidebar-fg-muted rounded-control grid h-6 w-6 shrink-0 place-items-center',
+                          'text-sidebar-fg-muted rounded-control grid h-6 w-6 shrink-0 place-items-center pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]',
                           'transition-[color,background-color,opacity] duration-150',
                           'hover:bg-sidebar-hover hover:text-sidebar-fg',
                           'sytue-focus-ring-chrome',
@@ -1470,7 +1470,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 key={c.url}
                 class="hover:bg-sidebar-hover flex items-center gap-1 rounded-md pr-2 transition-colors duration-150"
               >
-                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium">
+                <label class="text-sidebar-fg flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pl-2.5 text-base font-medium pointer-coarse:min-h-[max(44px,2.75rem)]">
                   <Checkbox
                     ringClass="sytue-focus-ring-chrome"
                     checked={visible.has(c.url)}
@@ -1684,7 +1684,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                   type="button"
                   onClick={() => setInvitesOpen(true)}
                   class={cx(
-                    'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold',
+                    'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
                     'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
                     HEADER_FOCUS,
                   )}
@@ -2128,6 +2128,8 @@ export function MiniMonth({
           </span>
         ))}
       </div>
+      {/* Las semanas van juntas también con el dedo: separarlas hasta los 44 deshacía el
+          bloque del mes. */}
       <div class="relative grid grid-cols-7" key={hydrated ? 'local' : 'ssr'}>
         {/* La banda va fuera de la rejilla (absoluta) y antes que los días: los botones,
             `relative`, se pintan encima. Las columnas son `1fr`, así que cinco días son

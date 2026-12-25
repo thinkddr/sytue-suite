@@ -5,21 +5,16 @@ package photos
 
 import (
 	"fyne.io/fyne/v2"
-
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
 
 // # Lo que se pega arriba (`position: sticky`)
 //
 // En la galería, la barra de la selección (`sticky top-0 z-20`) y la cabecera de cada mes
-// (`sticky top-0`, o `top-[3.25rem]` bajo la barra) se quedan arriba mientras se recorre:
+// (`sticky top-0`, o justo debajo de la barra) se quedan arriba mientras se recorre:
 // «es lo que permite saber dónde estás en una galería de miles». Fyne no tiene `sticky`,
 // así que la app pone una COPIA en una capa encima del desplazamiento cuando el original
 // ha salido por arriba, y la quita cuando vuelve. La copia de un mes la empuja hacia
 // arriba el final de su sección, como hace el navegador con el borde de su contenedor.
-
-// TopeBajoBarra es el `top-[3.25rem]` del mes con la barra de selección puesta.
-const TopeBajoBarra = 3.25 * tema.Rem
 
 // pegable es un mes de la galería tal y como quedó en la pantalla.
 type pegable struct {
@@ -89,7 +84,8 @@ func (a *App) pegar() {
 		} else {
 			p.copiaBarra = nil
 		}
-		tope = TopeBajoBarra
+		// Lo que mida la barra, que con el dedo es más alta (`pointer-coarse:top-*`).
+		tope = b.Size().Height
 	}
 	cual, y := -1, float32(0)
 	for i, m := range p.meses {

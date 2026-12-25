@@ -163,7 +163,7 @@ func anchoPanel(v Vista) float32 {
 // opcionDelEditor es un botón que se queda pulsado: un filtro, una proporción.
 func opcionDelEditor(rotulo string, elegida, inerte bool, al func()) *BotonEditor {
 	b := NuevoBotonEditor(rotulo, al)
-	b.MargenX, b.MargenY, b.Radio, b.Elegido, b.Inerte = tema.Espacio(2), tema.Espacio(0.5), tema.RadioSM, elegida, inerte
+	b.MargenX, b.MargenY, b.Radio, b.Elegido, b.Inerte = margenOpcion(), tema.Espacio(0.5), tema.RadioSM, elegida, inerte
 	return b
 }
 

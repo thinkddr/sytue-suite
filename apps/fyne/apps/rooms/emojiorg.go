@@ -416,7 +416,7 @@ type botonSubirRenderer struct {
 func (r *botonSubirRenderer) linea() float32 { return max(tema.TextoXS.Linea, tema.TextoSM.Tam) }
 
 func (r *botonSubirRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, r.linea()+2*tema.Espacio(1))
+	return fyne.NewSize(0, ui.SueloTactil(r.linea()+2*tema.Espacio(1)))
 }
 func (r *botonSubirRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *botonSubirRenderer) Destroy()                     {}

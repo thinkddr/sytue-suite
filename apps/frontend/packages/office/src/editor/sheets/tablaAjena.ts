@@ -10,6 +10,7 @@
  * Todo es de fuera: el HTML se analiza sin ejecutarse, y de él solo salen números, textos y
  * estilos por su saneado.
  */
+import type { DefaultTreeAdapterMap } from 'parse5';
 import { numToCol, textoForzado, valorLiteral } from '@sytue/formula/motor';
 import type { CellStyle, NumFmt } from '../types';
 import { escribirTexto } from './edicion';
@@ -24,6 +25,47 @@ import {
 } from './format';
 import type { CeldaCopiada } from './operaciones';
 
+type NodoHtml = DefaultTreeAdapterMap['childNode'];
+export type ElementoHtml = DefaultTreeAdapterMap['element'];
+type PadreHtml = { childNodes: NodoHtml[] };
+
+/** Analiza HTML sin tocar el DOM (ni ejecutar scripts ni pedir imágenes). */
+export async function parsearHtml(html: string): Promise<DefaultTreeAdapterMap['document']> {
+  const { parse } = await import('parse5');
+  return parse(html);
+}
+
+export const attrHtml = (el: ElementoHtml, nombre: string): string | null =>
+  el.attrs.find((a) => a.name === nombre)?.value ?? null;
+
+export function textoHtml(el: ElementoHtml): string {
+  const pendientes: NodoHtml[] = [...el.childNodes].reverse();
+  let out = '';
+  while (pendientes.length > 0) {
+    const n = pendientes.pop()!;
+    if ('value' in n) out += n.value;
+    else if ('tagName' in n) {
+      for (let i = n.childNodes.length - 1; i >= 0; i--) pendientes.push(n.childNodes[i]!);
+    }
+  }
+  return out;
+}
+
+export function elementosHtml(raiz: PadreHtml, nombres: ReadonlySet<string>): ElementoHtml[] {
+  const out: ElementoHtml[] = [];
+  const pendientes: NodoHtml[] = [...raiz.childNodes].reverse();
+  while (pendientes.length > 0) {
+    const n = pendientes.pop()!;
+    if (!('tagName' in n)) continue;
+    if (nombres.has(n.tagName)) out.push(n);
+    for (let i = n.childNodes.length - 1; i >= 0; i--) pendientes.push(n.childNodes[i]!);
+  }
+  return out;
+}
+
+const primerHijoHtml = (el: ElementoHtml): ElementoHtml | undefined =>
+  el.childNodes.find((n): n is ElementoHtml => 'tagName' in n);
+
 export interface Pegado {
   celdas: CeldaCopiada[][];
   /** Las combinadas, contadas desde su esquina. */
@@ -35,7 +77,7 @@ export interface Pegado {
 type Estilo = Map<string, string>;
 
 interface Ajena {
-  td: Element;
+  td: ElementoHtml;
   /** Lo que dice de la celda su clase y su `style`, y lo que envuelve a todo su texto. */
   propio: Estilo;
   marcas: Set<string>;
@@ -86,10 +128,12 @@ function declaraciones(css: string, en: Estilo): void {
 }
 
 /** Las reglas de su `<style>`, por clase, y las de todas las celdas (`td`). */
-function reglasDe(doc: Document): (selector: string, en: Estilo) => void {
+function reglasDe(doc: PadreHtml): (selector: string, en: Estilo) => void {
   const reglas = new Map<string, string>();
-  for (const st of doc.querySelectorAll('style')) {
-    const css = (st.textContent ?? '').replace(/<!--|-->/g, '');
+  for (const st of elementosHtml(doc, new Set(['style']))) {
+    let css = textoHtml(st).trim();
+    if (css.startsWith('<!--')) css = css.slice(4);
+    if (css.endsWith('-->')) css = css.slice(0, -3);
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       for (const s of m[1]!.split(',')) {
         reglas.set(s.trim(), `${reglas.get(s.trim()) ?? ''};${m[2]!}`);
@@ -100,44 +144,48 @@ function reglasDe(doc: Document): (selector: string, en: Estilo) => void {
 }
 
 const ETIQUETAS: Record<string, string> = {
-  B: 'b',
-  STRONG: 'b',
-  I: 'i',
-  EM: 'i',
-  U: 'u',
-  S: 's',
-  STRIKE: 's',
-  DEL: 's',
+  b: 'b',
+  strong: 'b',
+  i: 'i',
+  em: 'i',
+  u: 'u',
+  s: 's',
+  strike: 's',
+  del: 's',
 };
 
 /** La tabla, con cada celda en su columna, y lo que hay que buscar en su `<style>`. */
-function leerTabla(html: string): { filas: (Ajena | undefined)[][]; merges: string[] } | null {
-  if (typeof DOMParser === 'undefined' || !DE_HOJA.test(html)) return null;
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  const tablas = doc.querySelectorAll('table');
+async function leerTabla(
+  html: string,
+): Promise<{ filas: (Ajena | undefined)[][]; merges: string[] } | null> {
+  if (!DE_HOJA.test(html)) return null;
+  const doc = await parsearHtml(html);
+  const tablas = elementosHtml(doc, new Set(['table']));
   if (tablas.length !== 1) return null;
   const regla = reglasDe(doc);
   const filas: (Ajena | undefined)[][] = [];
   const merges: string[] = [];
   const ocupada = new Set<string>();
-  const cuantas = (td: Element, attr: string): number =>
-    Math.min(1000, Math.max(1, Math.trunc(Number(td.getAttribute(attr))) || 1));
-  tablas[0]!.querySelectorAll('tr').forEach((tr, r) => {
+  const cuantas = (td: ElementoHtml, attr: string): number =>
+    Math.min(1000, Math.max(1, Math.trunc(Number(attrHtml(td, attr))) || 1));
+  elementosHtml(tablas[0]!, new Set(['tr'])).forEach((tr, r) => {
     const fila: (Ajena | undefined)[] = [];
     let c = 0;
-    for (const td of tr.querySelectorAll('td,th')) {
+    for (const td of elementosHtml(tr, new Set(['td', 'th']))) {
       while (ocupada.has(`${r},${c}`)) c += 1;
       const propio: Estilo = new Map();
-      for (const clase of td.classList) regla(`.${clase}`, propio);
-      declaraciones(td.getAttribute('style') ?? '', propio);
+      const clases = (attrHtml(td, 'class') ?? '').trim();
+      if (clases) for (const clase of clases.split(/\s+/)) regla(`.${clase}`, propio);
+      declaraciones(attrHtml(td, 'style') ?? '', propio);
       const marcas = new Set<string>();
-      for (let el = td.firstElementChild; el; el = el.firstElementChild) {
-        if (el.textContent !== td.textContent) break; // solo un trozo del texto
+      const textoTd = textoHtml(td);
+      for (let el = primerHijoHtml(td); el; el = primerHijoHtml(el)) {
+        if (textoHtml(el) !== textoTd) break; // solo un trozo del texto
         const marca = ETIQUETAS[el.tagName];
         if (marca) marcas.add(marca);
-        const tinta = el.getAttribute('color');
+        const tinta = attrHtml(el, 'color');
         if (tinta) propio.set('color', tinta);
-        declaraciones(el.getAttribute('style') ?? '', propio);
+        declaraciones(attrHtml(el, 'style') ?? '', propio);
       }
       fila[c] = { td, propio, marcas };
       const [ancho, alto] = [cuantas(td, 'colspan'), cuantas(td, 'rowspan')];
@@ -154,9 +202,9 @@ function leerTabla(html: string): { filas: (Ajena | undefined)[][]; merges: stri
 }
 
 /** Lo que Google Sheets dice de una celda: 2 es un texto, 3 un número y 4 un booleano. */
-function deSheets(td: Element, attr: string): Record<string, unknown> {
+function deSheets(td: ElementoHtml, attr: string): Record<string, unknown> {
   try {
-    const v: unknown = JSON.parse(td.getAttribute(attr) ?? 'null');
+    const v: unknown = JSON.parse(attrHtml(td, attr) ?? 'null');
     return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -164,8 +212,8 @@ function deSheets(td: Element, attr: string): Record<string, unknown> {
 }
 
 /** El número de la celda entero, y no como se ve. */
-function numeroDe(td: Element): number | undefined {
-  const escrito = td.getAttribute('sdval') ?? td.getAttribute('x:num') ?? '';
+function numeroDe(td: ElementoHtml): number | undefined {
+  const escrito = attrHtml(td, 'sdval') ?? attrHtml(td, 'x:num') ?? '';
   const n = escrito === '' ? deSheets(td, 'data-sheets-value')['3'] : Number(escrito);
   return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
 }
@@ -200,10 +248,10 @@ function bordeDe(e: Estilo): Record<string, unknown> {
 function estiloDe({ td, propio, marcas }: Ajena): CellStyle | null {
   const tinta = color(propio.get('color'));
   const fondo = color(
-    propio.get('background-color') ?? propio.get('background') ?? td.getAttribute('bgcolor') ?? '',
+    propio.get('background-color') ?? propio.get('background') ?? attrHtml(td, 'bgcolor') ?? '',
   );
   const raya = propio.get('text-decoration') ?? '';
-  const alto = propio.get('vertical-align') ?? td.getAttribute('valign') ?? '';
+  const alto = propio.get('vertical-align') ?? attrHtml(td, 'valign') ?? '';
   return sanitizeCellStyle({
     ...(tinta && tinta !== '#000000' ? { color: tinta } : {}),
     ...(fondo && fondo !== '#ffffff' ? { fill: fondo } : {}),
@@ -218,7 +266,7 @@ function estiloDe({ td, propio, marcas }: Ajena): CellStyle | null {
 /** Con qué va envuelto el texto de la celda. */
 function envoltorio(a: Ajena, esNumero: boolean): Omit<CellParts, 'inner'> {
   const peso = a.propio.get('font-weight') ?? '';
-  const lado = a.propio.get('text-align') ?? a.td.getAttribute('align') ?? '';
+  const lado = a.propio.get('text-align') ?? attrHtml(a.td, 'align') ?? '';
   return {
     b: a.marcas.has('b') || peso === 'bold' || Number(peso) >= 600,
     i: a.marcas.has('i') || a.propio.get('font-style') === 'italic',
@@ -263,8 +311,11 @@ function celdaDe(texto: string, a: Ajena | undefined, deLibre: boolean): CeldaCo
 }
 
 /** Las celdas que hay que pegar: `grid` es el texto copiado y `html`, su tabla si la trae. */
-export function leerPegado(grid: readonly (readonly string[])[], html: string): Pegado {
-  const tabla = leerTabla(html);
+export async function leerPegado(
+  grid: readonly (readonly string[])[],
+  html: string,
+): Promise<Pegado> {
+  const tabla = await leerTabla(html);
   const ancho = Math.max(0, ...grid.map((f) => f.length));
   // Si no casan —filas escondidas, dos zonas a la vez—, el texto es el que manda.
   const casan = tabla?.filas.length === grid.length && tabla.filas.every((f) => f.length <= ancho);

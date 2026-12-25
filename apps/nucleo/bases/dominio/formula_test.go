@@ -130,6 +130,21 @@ func TestEvaluarFormulas(t *testing.T) {
 			t.Errorf("%s: %s, esperado %s", c.nombre, got, c.quiero)
 		}
 	}
+	// Sin registros enlazados (o al borrar el último), la hoja auxiliar existe pero está
+	// vacía: SUM y COUNT dan 0, no #REF!.
+	for _, c := range []struct {
+		nombre, expr, quiero string
+	}{
+		{"suma sin enlaces", `SUM(` + ref(fEnlace, fImp) + `)`, `0`},
+		{"suma sin enlaces con enlace en fórmula", `SUM(` + ref(fEnlace, fImp) + `) + 0 * ` + ref(fEnlace), `0`},
+		{"cuenta sin enlaces", `COUNT(` + ref(fEnlace, fImp) + `)`, `0`},
+	} {
+		campos := camposDePrueba(Campo{ID: fA, Kind: TipoFormula, Formula: c.expr, Result: TipoNumero})
+		got := EvaluarFormulas(campos, data, nil, nil)[fA]
+		if string(got) != c.quiero {
+			t.Errorf("%s: %q, esperado %s", c.nombre, got, c.quiero)
+		}
+	}
 }
 
 // Una fórmula puede usar otra del mismo registro; dos que se usan la una a la otra

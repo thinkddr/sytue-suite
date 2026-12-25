@@ -3193,7 +3193,9 @@ function DialogoAbierto({
         : {})}
     >
       <PieDeHerramienta.Provider value={conPie ? pie : null}>
-        <div class="text-sm">
+        {/* `Modal` se monta en el `body`, fuera de la zona táctil de PdfApp: sin la suya, quitar un
+            certificado seguía midiendo 24 con el dedo. */}
+        <div data-suelo-tactil class="text-sm">
           {paso?.guardar && (
             <p class="text-text-muted mb-3 text-xs">{t('pdf.actions.step.note')}</p>
           )}

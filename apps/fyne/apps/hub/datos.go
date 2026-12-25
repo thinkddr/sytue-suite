@@ -181,7 +181,7 @@ func (d *Datos) CreateRenderer() fyne.WidgetRenderer {
 		if d.AlMigrar != nil {
 			d.AlMigrar()
 		}
-	})
+	}).ConDiana()
 	r.rehacer()
 	return r
 }

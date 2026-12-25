@@ -115,7 +115,7 @@ export function QualityPicker({
                 <label
                   for={`${id}-${o.quality}`}
                   class={cx(
-                    'flex items-center gap-3 rounded-md px-2 py-1.5',
+                    'flex items-center gap-3 rounded-md px-2 py-1.5 pointer-coarse:min-h-[max(44px,2.75rem)]',
                     o.allowed && !deshabilitado
                       ? 'hover:bg-surface-sunken cursor-pointer'
                       : 'cursor-not-allowed opacity-60',

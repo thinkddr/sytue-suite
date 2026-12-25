@@ -56,10 +56,11 @@ func MedidaAsaPestana() fyne.Size {
 }
 
 // MedidaPestanaHoja es lo que ocupa una pestaña: su nombre en `text-xs` (seminegrita
-// media si es la activa) con `px-2`, hasta el tope de `max-w-[12rem]`.
+// media si es la activa) con `px-2`, hasta el tope de `max-w-[12rem]`. Con el dedo, no menos
+// de 44: una hoja «Q1» medía 30.
 func MedidaPestanaHoja(nombre string, activa bool) fyne.Size {
 	ancho := ui.Medir(nombre, EscalonPestanas, pesoPestana(activa)).Width + 2*MargenPestana
-	return fyne.NewSize(min(ancho, AnchoMaxPestana), altoContenidoTira)
+	return fyne.NewSize(ui.SueloTactil(min(ancho, AnchoMaxPestana)), altoContenidoTira)
 }
 
 func pesoPestana(activa bool) ui.Peso {
@@ -161,8 +162,13 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 
 	alto := t.Height - tema.Borde
 	der := t.Width - MargenPestanas
+	enMovil := t.Width > 0 && t.Width < ui.CorteMD
 	if res := r.p.resumen; res.texto != "" {
 		tam := res.MinSize()
+		if enMovil {
+			// `max-md:max-w-[45%]`: con tres medidas se comía las hojas y echaba el «+» fuera.
+			tam.Width = min(tam.Width, 0.45*t.Width)
+		}
 		der -= tam.Width
 		res.Move(fyne.NewPos(der, tema.Borde+(alto-tam.Height)/2))
 		res.Resize(tam)
@@ -175,7 +181,6 @@ func (r *pestanasRenderer) Layout(t fyne.Size) {
 	if ui.EsTactil() && alto >= ui.SueloTactil(editor.LadoBotonCinta) {
 		lado = ui.SueloTactil(editor.LadoBotonCinta)
 	}
-	enMovil := t.Width > 0 && t.Width < ui.CorteMD
 	botones := []*editor.BotonCinta{r.p.teclado, r.p.borrar, r.p.copiar, r.p.mas}
 	if enMovil {
 		r.p.teclado.Hide()
@@ -325,9 +330,10 @@ const (
 // las dos en cualquier sistema.
 var barraClasica = runtime.GOOS == "linux" || runtime.GOOS == "windows"
 
-// clasica dice si la tira lleva ahora la barra clásica: la del sistema y que no quepa.
+// clasica dice si la tira lleva ahora la barra clásica: la del sistema y que no quepa. Con el
+// dedo, nunca: la tira se arrastra, y la barra dejaba las pestañas en 34 px y descentradas.
 func (t *tiraHojas) clasica() bool {
-	return barraClasica && t.Size().Width > 0 && t.anchoContenido() > t.Size().Width
+	return barraClasica && !ui.EsTactil() && t.Size().Width > 0 && t.anchoContenido() > t.Size().Width
 }
 
 // FraccionPagina es lo que corre un clic en la pista de la barra clásica, sobre lo que
@@ -951,8 +957,12 @@ func (r *pestanaHojaRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
 	peso := pesoPestana(r.ph.activa)
-	ui.Truncar(r.texto, r.ph.nombre, EscalonPestanas, peso, t.Width-2*MargenPestana)
-	ui.ColocarTexto(r.texto, EscalonPestanas, MargenPestana, (t.Height-EscalonPestanas.Linea)/2)
+	ancho := ui.Truncar(r.texto, r.ph.nombre, EscalonPestanas, peso, t.Width-2*MargenPestana)
+	x := MargenPestana
+	if ui.EsTactil() { // con el suelo de 44, un nombre corto va centrado, como en su `<button>`
+		x = max(x, (t.Width-ancho)/2)
+	}
+	ui.ColocarTexto(r.texto, EscalonPestanas, x, (t.Height-EscalonPestanas.Linea)/2)
 	r.indicador.Move(fyne.NewPos(0, 0))
 	r.indicador.Resize(fyne.NewSize(t.Width, GrosorIndicador))
 	r.banda.Move(fyne.NewPos(SangriaIndicador, t.Height-GrosorBandaColor))

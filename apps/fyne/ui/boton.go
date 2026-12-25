@@ -161,6 +161,19 @@ func SueloTactil(v float32) float32 {
 
 func sueloTactil(v float32) float32 { return SueloTactil(v) }
 
+// ColocarDiana pone `o` en la caja `pos`×`tam` y, con el dedo, le da una diana de al
+// menos 44 por lado que crece lo mismo hacia fuera por los cuatro: lo pintado —un glifo
+// centrado— no se mueve ni lo de alrededor cede sitio. Es el `pointer-coarse:after:-inset-*`
+// de la web, para lo que va tan justo que no puede ensancharse (el aspa de una ficha).
+//
+// Dos dianas vecinas no deben pisarse: si sus centros están a menos de 44, lo que toca es
+// separarlas, que es ensanchar la pieza con [SueloTactil].
+func ColocarDiana(o fyne.CanvasObject, pos fyne.Position, tam fyne.Size) {
+	d := fyne.NewSize(SueloTactil(tam.Width), SueloTactil(tam.Height))
+	o.Move(pos.SubtractXY((d.Width-tam.Width)/2, (d.Height-tam.Height)/2))
+	o.Resize(d)
+}
+
 // MedidaBotonCon es MedidaBoton contando los glifos: el `leadingIcon`/`trailingIcon` y
 // el `iconOnly` de Button.tsx.
 //

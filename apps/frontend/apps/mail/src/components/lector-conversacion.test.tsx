@@ -254,11 +254,13 @@ test('marcar a quien escribe y recordar la conversación salen del menú', async
   expect(marcados).toEqual(['ana@acme.eu']);
   await pulsar(t('reader.moreActions'));
   await pulsar(t('remind.action'));
-  // Cada opción dice también su día y su hora.
-  await hasta(() => dice(t('remind.body')), 'preguntar cuándo');
-  [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')]
-    .find((b) => b.textContent?.startsWith(t('snooze.tomorrow')))
-    ?.click();
+  // Cada opción dice también su día y su hora; el diálogo las calcula en un efecto al abrirse.
+  const manana = (): HTMLElement | undefined =>
+    [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) =>
+      b.textContent?.startsWith(t('snooze.tomorrow')),
+    );
+  await hasta(() => dice(t('remind.body')) && Boolean(manana()), 'preguntar cuándo');
+  manana()!.click();
   await hasta(() => recordado instanceof Date, 'recordarlo');
   expect(recordado!.getTime()).toBeGreaterThan(Date.now());
 });

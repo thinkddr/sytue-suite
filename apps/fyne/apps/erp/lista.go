@@ -71,10 +71,6 @@ const (
 // `min-h-[24px]` que la web le puso en el PR #841: 24.
 var AltoPildora = max(tema.TextoXS.Linea+2*PildoraPY, ui.LadoIconoSM)
 
-// AltoBuscador es 28,25: `py-1.5` sobre la caja de `text-sm`, con el borde por dentro.
-// Medido.
-var AltoBuscador = CampoBuscadorLista.Alto()
-
 // AltoCabeceraLista es la cabecera en UNA fila: la pieza más alta (el grupo de vista,
 // 29,5), el `pb-3` y el filete. Era 39,75 en producción el 22-09, con los botones de
 // vista a 21 de alto antes del PR #841.
@@ -361,8 +357,8 @@ func (l *Lista) Objeto(v tema.Variante) fyne.CanvasObject {
 	ancho := l.anchoUtil()
 	p := &pagina{}
 	hijos := []fyne.CanvasObject{canvas.NewRectangle(color.NRGBA{})}
-	if a := l.bandaAviso(v); a != nil {
-		p.banda = a
+	if a, alto := l.bandaAviso(v); a != nil {
+		p.banda, p.altoBanda = a, alto
 		hijos = append(hijos, a)
 	}
 	cab, altoCab := l.cabecera(v, ancho)
@@ -418,25 +414,20 @@ func (c *conAsistente) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 // Va SOBRE el cuerpo y no en su lugar: es lo que hace la web, y es correcto —con la
 // lista ya pintada, un fallo al refrescar no debería borrar lo que sigue siendo cierto
 // hasta hace un momento—. Con nil, no hay nada que avisar.
-func (l *Lista) bandaAviso(v tema.Variante) fyne.CanvasObject {
+func (l *Lista) bandaAviso(v tema.Variante) (fyne.CanvasObject, float32) {
 	texto := l.Aviso
 	if texto == "" {
 		if l.Fase == Prohibida {
 			// Sin banda: el estado vacío de debajo ya lo dice, y la banda repetía el
 			// respaldo en inglés del servicio (web, PR #840).
-			return nil
+			return nil, 0
 		}
 		texto = textoDeFase(l.Fase, l.tr)
 	}
 	if texto == "" {
-		return nil
+		return nil, 0
 	}
-	b := &banda{
-		caja:     ui.NuevaCaja(tema.Color("danger-bg", v), color.NRGBA{}, tema.RadioMD),
-		texto:    ui.Texto(texto, tema.TextoSM, ui.Normal, tema.Color("danger-text", v)),
-		completo: texto,
-	}
-	return container.New(b, append(b.caja.Objetos(), b.texto)...)
+	return bandaRoja(v, texto, l.anchoMain()-2*MargenLista)
 }
 
 // FaseDeLista es la fase de una lista con el 403 de la web (`esSinPermiso`): solo el
@@ -491,7 +482,7 @@ func (l *Lista) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObject, flo
 		hijos = append(hijos, c.izq[len(c.izq)-1].obj)
 	}
 
-	c.der = append(c.der, pieza{l.buscador, AnchoBuscador, AltoBuscador, false})
+	c.der = append(c.der, pieza{l.buscador, AnchoBuscador, CampoBuscadorLista.Alto(), false})
 	hijos = append(hijos, l.buscador)
 	if g := l.grupoVista(); g != nil {
 		c.der = append(c.der, piezaDe(g, g.MinSize()))
@@ -619,7 +610,7 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 		// El `<select>` escrito a mano de la web: `bg-surface rounded px-2 py-1 text-xs`
 		// y SIN `border` (la clase `border-border` solo pone el color), con la flecha del
 		// navegador. Medido: 90×22.
-		sel.Propio = selectorPropio(CampoLote, AltoSelectLote)
+		sel.Propio = selectorPropio(CampoLote, ui.SueloTactil(AltoSelectLote))
 		sel.Ancho = AnchoSelectLote(opciones)
 		if l.EnLote {
 			sel.Inerte(true)
@@ -656,6 +647,9 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 	}).Con(estilo, ui.TallaXS)
 	borrar.Inerte = l.EnLote
 	b.der = append(b.der, piezaDe(borrar, borrar.MinSize()))
+	if ui.EsTactil() && l.esMovil() {
+		return b.enTira()
+	}
 	for _, p := range append(slices.Clone(b.izq), b.der...) {
 		hijos = append(hijos, p.obj)
 	}
@@ -670,6 +664,10 @@ func (l *Lista) barraLote(v tema.Variante, ancho float32) (fyne.CanvasObject, fl
 // cuando no cabe (`flex-wrap`), que en móvil es lo normal.
 func (l *Lista) filtros(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
 	f := &filaFiltros{}
+	piezaPildora := func(p *Pildora) pieza {
+		p.Baja = l.esMovil()
+		return piezaDe(p, MedidaPildora(p))
+	}
 	// El tablero ya enseña todas las etapas, cada una en su columna.
 	if len(l.Modelo.Estados) > 0 && l.modo() != ModoTablero {
 		rot := l.t("list.filterByStatus") + ":"
@@ -710,8 +708,6 @@ func (l *Lista) filtros(v tema.Variante, ancho float32) (fyne.CanvasObject, floa
 	f.colocar(ancho)
 	return container.New(f, hijos...), f.alto
 }
-
-func piezaPildora(p *Pildora) pieza { return piezaDe(p, MedidaPildora(p)) }
 
 func (l *Lista) estado(e string) {
 	if l.AlEstado != nil {

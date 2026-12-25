@@ -109,7 +109,7 @@ type claveBarra struct {
 	emoji, titulo, dia, filtrado          string
 	alaVista, total                       int
 	cifrado, bloqueado, sinRed, conFiltro bool
-	estrecha                              bool
+	estrecha, repite                      bool
 }
 
 // barraConservada es la barra del último repintado si su clave no ha cambiado.
@@ -118,7 +118,7 @@ func (p *Pantalla) barraConservada(v tema.Variante) fyne.CanvasObject {
 	k := claveBarra{
 		v: v, tr: b.tr, emoji: b.Cuaderno.Emoji, titulo: b.Cuaderno.Titulo, dia: b.Cuaderno.Crudo.DailyDate,
 		cifrado: b.Cuaderno.Cifrado, bloqueado: b.Bloqueado, sinRed: b.SinRed,
-		conFiltro: b.Filtrando || b.Filtro != "", estrecha: b.Estrecha,
+		conFiltro: b.Filtrando || b.Filtro != "", estrecha: b.Estrecha, repite: b.RepiteLaBarra,
 	}
 	if strings.TrimSpace(b.Filtro) != "" || b.FiltroEstado != "" {
 		k.filtrado, k.alaVista, k.total = b.FiltroEstado+b.nombreFiltrado(), b.AlaVista, b.Total

@@ -39,7 +39,9 @@ func nuevoCampoCuando(t time.Time) *campoCuando {
 	c := &campoCuando{fecha: ui.CampoFecha(ui.CampoMD), hora: ui.CampoHora(ui.CampoMD)}
 	c.fecha.PonerTexto(ui.EscribirFecha(t))
 	c.hora.PonerTexto(ui.EscribirHora(t))
-	c.fecha.Ancho, c.hora.Ancho = 8*ui.AltoCampo(ui.CampoMD)/2, 5*ui.AltoCampo(ui.CampoMD)/2
+	// `w-36` y `w-22.5`, sin contar el suelo táctil del alto: con él pedían 294 y al
+	// reprogramar, en un teléfono de 360, la hora se salía de la caja.
+	c.fecha.Ancho, c.hora.Ancho = tema.Espacio(36), tema.Espacio(22.5)
 	c.fila = container.New(ui.Fila{Hueco: huecoFilaCab}, c.fecha, c.hora)
 	return c
 }
@@ -201,12 +203,11 @@ func (l *listaProgramados) pintar(e Estado) {
 		rueda := ui.NuevaRueda(16, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 		rueda.Rotulo = t.T("scheduled.loading", nil)
 		objs = append(objs, container.New(ui.Margen{Arr: tema.Espacio(6), Abj: tema.Espacio(6)},
-			container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+			container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
 				ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle"))))
 	case e == Error:
-		objs = append(objs, container.New(ui.Columna{Hueco: tema.Espacio(2)},
-			ui.NuevoRotulo(t.T("scheduled.loadError", nil), tema.TextoSM, ui.Normal, "text"),
-			ui.NuevoBoton(t.T("common.retry", nil), l.cargar).Con(ui.Secundario, ui.TallaSM)))
+		objs = append(objs, errorConReintento(t.T("scheduled.loadError", nil), t.T("common.retry", nil), l.cargar,
+			tema.Espacio(2), l.ancho, tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
 	case len(l.items) == 0:
 		objs = append(objs, container.New(ui.Margen{Arr: tema.Espacio(6), Abj: tema.Espacio(6)},
 			ui.NuevoParrafo(t.T("scheduled.empty", nil), tema.TextoSM, ui.Normal, "text-subtle",

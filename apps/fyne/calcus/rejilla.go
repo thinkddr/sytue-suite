@@ -98,6 +98,8 @@ type Rejilla struct {
 	AlSeñalar func()
 	// AlCerrarEdicion avisa de que la celda abierta se ha confirmado o cancelado.
 	AlCerrarEdicion func()
+	// AlDejarBarra guarda lo que quede a medias en la barra de fórmulas (ver guardarBarra).
+	AlDejarBarra func()
 	// AlRechazar avisa de que una validación estricta no ha admitido lo escrito, con su
 	// mensaje.
 	AlRechazar func(mensaje string)
@@ -294,6 +296,7 @@ func (r *Rejilla) Editar(inicial string) {
 	if r.SoloLectura || r.protegida(r.sel) {
 		return
 	}
+	r.guardarBarra()
 	texto := r.L.Edicion(r.sel.C, r.sel.F)
 	if inicial != "" {
 		texto = inicial
@@ -314,6 +317,14 @@ func (r *Rejilla) Editar(inicial string) {
 		c.Focus(r.ed)
 	}
 	r.Refresh()
+}
+
+// guardarBarra pasa a su celda lo que quede a medias en la barra de fórmulas: es su `blur`, que
+// con el dedo no lo da el foco (ver Barra.aMedias).
+func (r *Rejilla) guardarBarra() {
+	if r.AlDejarBarra != nil {
+		r.AlDejarBarra()
+	}
 }
 
 // Confirmar guarda lo escrito y mueve la selección (dc, df).
@@ -686,10 +697,18 @@ func (r *Rejilla) señalado() bool {
 func (r *Rejilla) Tapped(e *fyne.PointEvent) {
 	ctrl := r.ctrlRaton
 	defer func() { r.mayRaton, r.ctrlRaton = false, false }()
+	zona, c := r.zonaEn(e.Position)
+	// Con el dedo no hay MouseDown que señale: tocar una celda con «=» a medias daba la
+	// fórmula por acabada en vez de escribir su referencia.
+	if esMovil() && !r.señalando && r.Señalar != nil {
+		r.señalando = r.Señalar(zona, c, señalarPulsar)
+	}
+	if !r.señalando {
+		r.guardarBarra()
+	}
 	if r.sinArrastrar(e.Position) {
 		return
 	}
-	zona, c := r.zonaEn(e.Position)
 	if zona == zonaValores {
 		if r.AlBotonValores != nil {
 			r.AlBotonValores()

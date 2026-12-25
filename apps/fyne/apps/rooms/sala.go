@@ -3536,6 +3536,7 @@ func (sa *Sala) AbrirCrearCanal() {
 				f.Ocupado = false
 				f.ErrorNombre, f.Fallo = errorDeCrear(t, err)
 				f.Refresh()
+				d.Recolocar() // el error suma líneas
 				return
 			}
 			// `addInitialMembers`: el canal ya existe; cada persona entra (o se la
@@ -3631,6 +3632,7 @@ func (sa *Sala) AbrirExplorar() {
 	// elegirla, como el panel de la web, que solo se monta activo.
 	pest := ui.NuevasPestanas([]string{t.T("browse.tabChannels", nil), t.T("archived.tab", nil)},
 		[]fyne.CanvasObject{e, a})
+	pest.Fondo = "surface" // el del diálogo
 	pest.AlCambiar = func(i int) {
 		if i == 1 {
 			sa.cargarArchivados(a)
@@ -3817,6 +3819,7 @@ func (sa *Sala) AbrirNuevoDirecto() {
 			if err != nil {
 				nd.Fallo, nd.FalloFuera = true, CerradoAFuera(err)
 				nd.Refresh()
+				d.Recolocar() // el error suma líneas
 				return
 			}
 			canal.Name, canal.Peers = strings.Join(nombres, ", "), nombres

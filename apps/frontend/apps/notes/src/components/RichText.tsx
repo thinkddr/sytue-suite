@@ -2097,10 +2097,10 @@ export function RichText({
   };
 
   const muestrasDeColor = () => (
-    <div class="grid grid-cols-4 gap-1.5 p-2">
+    <div class="grid grid-cols-4 gap-1.5 p-2 pointer-coarse:gap-0">
       <button
         type="button"
-        class="border-border sytue-focus-ring rounded-control hover:bg-bg-subtle col-span-4 min-w-0 border px-2 py-1 text-sm"
+        class="border-border sytue-focus-ring rounded-control hover:bg-bg-subtle col-span-4 min-w-0 border px-2 py-1 text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           aplicar('foreColor', 'inherit');
@@ -2117,14 +2117,19 @@ export function RichText({
           // del tono (no un radiogroup, que elegiría al moverse con flechas).
           aria-label={nombreDeColor(t, c)}
           title={nombreDeColor(t, c)}
-          style={{ background: c }}
-          class="sytue-focus-ring border-border h-7 w-7 rounded-full border transition-transform duration-150 hover:scale-110"
+          class="sytue-focus-ring grid size-7 place-items-center rounded-full transition-transform duration-150 hover:scale-110 pointer-coarse:size-11"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             aplicar('foreColor', c);
             trasElegir(() => setColorAbierto(false));
           }}
-        />
+        >
+          <span
+            aria-hidden="true"
+            class="border-border size-7 rounded-full border"
+            style={{ background: c }}
+          />
+        </button>
       ))}
     </div>
   );

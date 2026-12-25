@@ -140,9 +140,10 @@ export function parseDateTimeText(raw: string): number | undefined {
   const s = raw.trim();
   const tOnly = parseTime(s);
   if (tOnly !== undefined) return tOnly;
-  const m = /^(\S.*?)(?:[Tt]|\s+)(\d{1,2}:.*)$/.exec(s);
-  const d = parseDate(m ? m[1]! : s);
+  const m = /^(\S.*?)([Tt]|\s)(\d{1,2}:.*)$/.exec(s);
+  // Entre la fecha y la hora puede haber varios espacios, pero no antes de una «T».
+  const d = parseDate(!m ? s : /t/i.test(m[2]!) ? m[1]! : m[1]!.trimEnd());
   if (d === undefined || !m) return d;
-  const t = parseTime(m[2]!);
+  const t = parseTime(m[3]!);
   return t === undefined || t >= 1 ? undefined : d + t;
 }

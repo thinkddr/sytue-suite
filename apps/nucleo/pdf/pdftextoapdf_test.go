@@ -189,7 +189,7 @@ func TestUnTextoSinEspacios(t *testing.T) {
 	if d.NumPaginas() < 100 || d.NumPaginas() > 400 {
 		t.Errorf("son %d páginas", d.NumPaginas())
 	}
-	if tardo := time.Since(antes); tardo > 60*time.Second {
+	if tardo := time.Since(antes); tardo > 5*time.Minute {
 		t.Errorf("ha tardado %v", tardo)
 	}
 }

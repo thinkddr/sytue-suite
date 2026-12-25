@@ -204,7 +204,7 @@ export function PanelArchivo({
             </span>
             <button
               type="button"
-              class="text-text sytue-focus-ring min-w-0 flex-1 truncate rounded-sm text-left text-base"
+              class="text-text sytue-focus-ring min-w-0 flex-1 truncate rounded-sm text-left text-base pointer-coarse:min-h-[max(44px,2.75rem)]"
               onClick={() => onAbrir(nb)}
             >
               {nb.title}

@@ -1707,7 +1707,7 @@ export function MessageReader({
             recuerda dónde se deshacía. */}
         {snoozedUntil ? (
           <div class="mt-3 flex flex-wrap items-center gap-2">
-            <InlineHelp tone="info" class="min-w-0 flex-1">
+            <InlineHelp tone="info" class="min-w-0 flex-1 basis-64">
               {t('snooze.banner', { date: fullDate(locale, snoozedUntil) })}
             </InlineHelp>
             {onUnsnooze ? (
@@ -1719,7 +1719,7 @@ export function MessageReader({
         ) : null}
         {muted ? (
           <div class="mt-3 flex flex-wrap items-center gap-2">
-            <InlineHelp tone="info" class="min-w-0 flex-1">
+            <InlineHelp tone="info" class="min-w-0 flex-1 basis-64">
               {t('mute.banner')}
             </InlineHelp>
             {onMute ? (
@@ -1732,7 +1732,7 @@ export function MessageReader({
 
         {seguimiento?.dias ? (
           <div class="mt-3 flex flex-wrap items-center gap-2">
-            <InlineHelp tone="info" class="min-w-0 flex-1">
+            <InlineHelp tone="info" class="min-w-0 flex-1 basis-64">
               {t('followUp.banner', {
                 date: fullDate(locale, fechaDeAviso(seguimiento.desde, seguimiento.dias)),
               })}
@@ -2908,7 +2908,7 @@ function ThreadMessage({
                         )
                     : undefined
                 }
-                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1.5 px-2.5 py-1 text-xs transition-colors duration-150"
+                class="text-text-subtle hover:bg-bg-subtle hover:text-text sytue-focus-ring rounded-control inline-flex items-center gap-1.5 px-2.5 py-1 text-xs transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
                 title={t('reader.downloadOriginalHint')}
               >
                 <Glyph name="download" size={14} />

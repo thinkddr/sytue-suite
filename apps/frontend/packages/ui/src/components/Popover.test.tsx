@@ -119,3 +119,20 @@ test('el render-prop recibe `close` para cerrarse desde dentro', async () => {
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   cleanup();
 });
+
+test('el panel hereda la zona de suelo táctil de su disparador, y solo si la hay', async () => {
+  for (const zona of [true, false]) {
+    const { cleanup } = mount(
+      <div {...(zona ? { 'data-suelo-tactil': '' } : {})}>
+        <Popover open label="Color" trigger={(t) => <button {...t}>Abrir</button>}>
+          <button>Rojo</button>
+        </Popover>
+      </div>,
+    );
+    await flush();
+    const panel = document.querySelector('[role="dialog"]');
+    expect(panel).not.toBeNull();
+    expect(panel!.hasAttribute('data-suelo-tactil')).toBe(zona);
+    cleanup();
+  }
+});

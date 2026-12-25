@@ -8,6 +8,8 @@
 import type { JSX } from 'preact';
 import { cx } from '@sytue/ui';
 
+// Su rótulo va en `line-clamp-2` y no en `truncate`: en media pantalla, «Insertar columna a la
+// izquierda» y «…a la derecha» se cortaban las dos en «Insertar colum…».
 export const TILE_BTN =
   'flex items-center gap-2.5 rounded-lg border border-border bg-bg-subtle ' +
   'min-h-[max(44px,2.75rem)] px-3 py-2 text-left text-sm font-medium text-text ' +

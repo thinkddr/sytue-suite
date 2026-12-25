@@ -764,7 +764,7 @@ func TestLaCabeceraDelMesNoSeParteEnTresEnUnTelefono(t *testing.T) {
 		`sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-[var(--sytue-sheet-bg)] py-2 text-sm font-semibold',`,
 		`<span class="whitespace-nowrap">{grupo.titulo}</span>`,
 		`seleccion !== null && 'max-sm:order-last max-sm:basis-full',`,
-		`class="tracking-normal whitespace-nowrap normal-case max-sm:ml-auto"`,
+		`class="tracking-normal whitespace-nowrap normal-case max-sm:ml-auto pointer-coarse:relative pointer-coarse:-my-2"`,
 	} {
 		if !strings.Contains(web, trozo) {
 			t.Errorf("la web ya no dice %q: la cabecera del mes de aquí ha dejado de ser la suya", trozo)
@@ -1181,7 +1181,7 @@ func TestLasPestanasDelEditorMiden38(t *testing.T) {
 
 // TestEnElTelefonoLaBarraDeSeleccionEsUnaFila: por debajo de `md` la barra no se parte
 // (`FILA_UNICA_EN_MOVIL` de PhotosApp.tsx): se desplaza de lado y mide lo mismo que en el
-// escritorio, que es lo que cuenta TopeBajoBarra para pegar el mes debajo.
+// escritorio: el mes se pega justo debajo.
 //
 // VISTO EN ROJO (2026-11-06): a 393 px la barra se partía en dos filas y el mes pegado
 // quedaba tapado por la segunda.

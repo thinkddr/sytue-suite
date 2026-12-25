@@ -138,7 +138,8 @@ func (d *driveMemoria) servidor(t *testing.T) *httptest.Server {
 		if err != nil {
 			return // se cortó la subida: no queda nada
 		}
-		if d.falla != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/files") {
+		// `falla`, lo último: la prueba la cambia entre subidas, mientras la lista se recarga.
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/files") && d.falla != nil {
 			if estado := d.falla(r.URL.Query().Get("name")); estado > 0 {
 				w.WriteHeader(estado)
 				return

@@ -467,7 +467,7 @@ function MasDeUnMarcador({
           <Icon name="italic" size={14} />
         </IconButton>
       </div>
-      {/* Trae sus propios blancos de 44 sin agrandar los círculos. */}
+      {/* Trae sus propios blancos: el suelo de 44 separaría los círculos. */}
       <div data-sin-tactil>
         <SelectorDeColor
           tamano="sm"

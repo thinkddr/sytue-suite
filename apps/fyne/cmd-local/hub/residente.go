@@ -73,7 +73,7 @@ func MenuBandeja(l i18n.Locale, nombre string, h indice.Hoy, apps []Instalada, a
 			break
 		}
 		e := f.Elemento
-		rotulo := recortarRotulo(cmpOr(e.Titulo, "—"))
+		rotulo := recortarRotulo(tituloO(e.Titulo))
 		if f.Cuando != "" && e.Producto != "mail" {
 			rotulo = f.Cuando + "  " + rotulo
 		}

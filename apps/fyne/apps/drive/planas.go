@@ -32,11 +32,12 @@ import (
 // lo mantiene. Aquí la fila sabe en qué zona está el puntero y pinta las dos cosas.
 //
 // En la web solo el NOMBRE abre (es un `<button>` con `hover:underline`), y una carpeta
-// de «Recientes» o «Destacados» no se abre desde ahí: su nombre es texto. Se respeta.
+// de «Recientes» o «Destacados» no se abre desde ahí: su nombre es texto. Se respeta. Con
+// el dedo la diana del nombre es la fila (`pointer-coarse:after:inset-0`).
 
 // Medidas de la fila plana.
 const (
-	// LadoBotonFila es el `h-8 w-8` de los botones del final.
+	// LadoBotonFila es el `h-8 w-8` de los botones del final; con el dedo, 44 (medida).
 	LadoBotonFila float32 = 8 * 0.25 * tema.Rem
 	// HuecoFilaPlana es el `gap-3` entre las piezas de la fila.
 	HuecoFilaPlana float32 = 3 * 0.25 * tema.Rem
@@ -90,12 +91,13 @@ func (b BotonFila) ladoGlifo() float32 {
 	return LadoGlifoBotonFila
 }
 
-// medida es lo que ocupa la zona.
+// medida es lo que ocupa la zona: con el dedo, al menos 44 por lado.
 func (b BotonFila) medida() fyne.Size {
 	if b.Texto != "" {
-		return fyne.NewSize(ui.Medir(b.Texto, tema.TextoSM, ui.SemiNegrita).Width+2*tema.Espacio(3), LadoBotonFila)
+		ancho := ui.Medir(b.Texto, tema.TextoSM, ui.SemiNegrita).Width + 2*tema.Espacio(3)
+		return fyne.NewSize(ui.SueloTactil(ancho), ui.SueloTactil(LadoBotonFila))
 	}
-	return fyne.NewSize(b.lado(), b.lado())
+	return fyne.NewSquareSize(ui.SueloTactil(b.lado()))
 }
 
 // Insignia es un distintivo de píldora: `rounded-full border px-2 py-0.5 text-xs
@@ -331,6 +333,9 @@ func (f *FilaPlana) zonaEn(p fyne.Position) int {
 		}
 	}
 	n := f.r.nombreCaja
+	if f.AlAbrir != nil && ui.EsTactil() {
+		return 0 // con el dedo abre la fila entera: el nombre solo mide 24 de alto
+	}
 	if f.AlAbrir != nil && p.X >= n.Position.X && p.X < n.Position.X+n.Size.Width &&
 		p.Y >= n.Position.Y && p.Y < n.Position.Y+n.Size.Height {
 		return 0
@@ -597,7 +602,7 @@ func (r *filaPlanaRenderer) Layout(t fyne.Size) {
 		if g := r.glifos[i]; g != nil {
 			g.Colocar(o.X+(m.Width-b.ladoGlifo())/2, o.Y+(m.Height-b.ladoGlifo())/2, b.ladoGlifo())
 		} else {
-			ui.ColocarTexto(r.rotulos[i], tema.TextoSM, o.X+tema.Espacio(3), o.Y+(m.Height-tema.TextoSM.Linea)/2)
+			ui.ColocarTexto(r.rotulos[i], tema.TextoSM, o.X+(m.Width-ui.Medir(b.Texto, tema.TextoSM, ui.SemiNegrita).Width)/2, o.Y+(m.Height-tema.TextoSM.Linea)/2)
 		}
 		derecha -= m.Width + HuecoFilaPlana
 	}

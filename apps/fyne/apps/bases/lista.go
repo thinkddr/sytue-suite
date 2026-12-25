@@ -332,6 +332,22 @@ func (x *tarjetaBase) parrafoDescripcion(tinta color.NRGBA) *ui.Parrafo {
 	return p
 }
 
+// parrafoDetalle es la fecha y la organización, repartidas y sin tope: en la web el detalle no
+// lleva `truncate`, y en un teléfono con «…» se perdía justo de qué organización es la base.
+func (x *tarjetaBase) parrafoDetalle(tinta color.NRGBA) *ui.Parrafo {
+	p := ui.NuevoParrafoConTinta(x.Detalle, tema.TextoSM, ui.Normal, tinta)
+	p.PartirPalabras = true
+	return p
+}
+
+// lineasDetalle son las líneas del detalle a ese ancho de tarjeta; una mientras no se sabe.
+func (x *tarjetaBase) lineasDetalle(ancho float32) int {
+	if ancho <= 0 {
+		return 1
+	}
+	return max(len(ui.LineasDe(x.parrafoDetalle(color.NRGBA{}), x.anchoTexto(ancho))), 1)
+}
+
 // lineasDe son las líneas que ocupa la descripción a ese ancho de tarjeta. Sin ancho
 // todavía (el mínimo que se pide antes de colocarla) cuenta las dos: si se quedara
 // corta, la columna declararía menos alto del que luego ocupa y el desplazamiento no
@@ -353,7 +369,7 @@ func (x *tarjetaBase) AltoPara(ancho float32) float32 { return x.altoA(ancho) }
 // altoTexto es lo que ocupan las líneas de texto a ese ancho: nombre, descripción si la
 // hay y detalle, con su `gap-1`.
 func (x *tarjetaBase) altoTexto(ancho float32) float32 {
-	alto := tema.TextoRaiz.Linea + huecoLineas + tema.TextoSM.Linea
+	alto := tema.TextoRaiz.Linea + huecoLineas + float32(x.lineasDetalle(ancho))*tema.TextoSM.Linea
 	if n := x.lineasDe(ancho); n > 0 {
 		alto += float32(n)*tema.TextoSM.Linea + huecoLineas
 	}
@@ -408,7 +424,7 @@ func (x *tarjetaBase) CreateRenderer() fyne.WidgetRenderer {
 		aro:      ui.NuevoAro(tema.RadioLG, ui.ConHueco, v),
 		caja:     ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG),
 		nombre:   ui.Texto(x.Nombre, tema.TextoRaiz, ui.SemiNegrita, tema.Color("text", v)),
-		detalle:  ui.Texto(x.Detalle, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
+		detalle:  x.parrafoDetalle(tema.Color("text-muted", v)),
 		descr:    x.parrafoDescripcion(tema.Color("text-muted", v)),
 		insignia: ui.NuevaInsignia(x.Rol, x.Tono),
 		icono:    canvas.NewRectangle(color.Transparent),
@@ -424,15 +440,15 @@ func (x *tarjetaBase) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type tarjetaRenderer struct {
-	x               *tarjetaBase
-	aro             *ui.Aro
-	caja            *ui.Caja
-	nombre, detalle *canvas.Text
-	descr           *ui.Parrafo
-	insignia        *ui.Insignia
-	icono           *canvas.Rectangle
-	glifo           *iconos.Dibujo
-	objetos         []fyne.CanvasObject
+	x              *tarjetaBase
+	aro            *ui.Aro
+	caja           *ui.Caja
+	nombre         *canvas.Text
+	descr, detalle *ui.Parrafo
+	insignia       *ui.Insignia
+	icono          *canvas.Rectangle
+	glifo          *iconos.Dibujo
+	objetos        []fyne.CanvasObject
 }
 
 func (r *tarjetaRenderer) Destroy()                     {}
@@ -452,7 +468,6 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	xTexto := margenTarjeta + ladoIconoBase + huecoTarjeta
 	cabe := r.x.anchoTexto(t.Width)
 	ui.Truncar(r.nombre, r.x.Nombre, tema.TextoRaiz, ui.SemiNegrita, cabe)
-	ui.Truncar(r.detalle, r.x.Detalle, tema.TextoSM, ui.Normal, cabe)
 	y := (t.Height - r.x.altoTexto(t.Width)) / 2
 	ui.ColocarTexto(r.nombre, tema.TextoRaiz, xTexto, y)
 	y += tema.TextoRaiz.Linea + huecoLineas
@@ -467,7 +482,10 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 		r.descr.Refresh()
 		y += m.Height + huecoLineas
 	}
-	ui.ColocarTexto(r.detalle, tema.TextoSM, xTexto, y)
+	r.detalle.Texto = r.x.Detalle
+	r.detalle.Move(fyne.NewPos(xTexto, y))
+	r.detalle.Resize(ui.MedidaParrafo(r.detalle, cabe))
+	r.detalle.Refresh()
 }
 
 func (r *tarjetaRenderer) Refresh() {
@@ -476,7 +494,7 @@ func (r *tarjetaRenderer) Refresh() {
 	r.icono.FillColor = relleno
 	r.glifo.TenirCon(tinta)
 	r.nombre.Color = tema.Color("text", v)
-	r.detalle.Color = tema.Color("text-muted", v)
+	r.detalle.Tinta = tema.Color("text-muted", v)
 	r.descr.Tinta = tema.Color("text-muted", v)
 	r.insignia.Refresh()
 	fondo := "surface"

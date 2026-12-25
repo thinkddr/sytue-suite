@@ -344,9 +344,11 @@ function Glyph({
   return <Glifo d={GLYPHS[name]} size={size} fill={filled ? 'currentColor' : undefined} />;
 }
 
-/** Botón de acción sobre el tile (aparece con hover/foco; en táctil, siempre). */
+/** Botón de acción sobre el tile (aparece con hover/foco; en táctil, siempre). Con el dedo
+ *  su zona llega a 44 px sin que crezca la caja: el botón ha de ir posicionado. */
 const tileActionBtn =
-  'flex h-7 w-7 items-center justify-center rounded-control border border-border bg-surface text-text-muted shadow-[var(--shadow-xs)] transition-colors duration-150 hover:bg-bg-subtle hover:text-text sytue-focus-ring-inset';
+  'flex h-7 w-7 items-center justify-center rounded-control border border-border bg-surface text-text-muted shadow-[var(--shadow-xs)] transition-colors duration-150 hover:bg-bg-subtle hover:text-text sytue-focus-ring-inset ' +
+  "pointer-coarse:after:absolute pointer-coarse:after:-inset-[10px] pointer-coarse:after:content-['']";
 
 /** La miniatura de un documento, servida por el BFF con su versión en la URL. */
 export function urlDeMiniatura(doc: DocumentMeta): string | null {
@@ -519,7 +521,7 @@ export function DocTile({
                 {...aria}
                 type="button"
                 onClick={onClick}
-                class={tileActionBtn}
+                class={cx(tileActionBtn, 'relative')}
                 aria-label={t('tile.more.label', { title: doc.title })}
                 title={t('tile.more')}
               >

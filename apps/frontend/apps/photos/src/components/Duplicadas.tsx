@@ -194,7 +194,7 @@ function Repetidas({
               />
             ) : null}
           </div>
-          <p class="text-text-muted max-w-2xl text-sm">{t('dup.explain')}</p>
+          <p class="text-text-muted mt-1 max-w-2xl text-sm">{t('dup.explain')}</p>
           {ajustes?.excludeAiBatch ? (
             <p class="text-text-muted mt-1 text-xs">{t('aiBatch.excludedHint')}</p>
           ) : null}

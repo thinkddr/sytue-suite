@@ -550,9 +550,9 @@ func cuerpoAjustes(c *Contexto) fyne.CanvasObject {
 	}
 	if prov, ok := c.Lienzo.(ProveedorMovil); ok {
 		if o := prov.PanelContextoMovil(c, func() {}); o != nil {
-			return container.NewVScroll(
-				container.New(layout.NewCustomPaddedLayout(MargenPanel, MargenPanel, MargenPanel, MargenPanel), o),
-			)
+			s := container.NewVScroll(nil)
+			s.Content = container.New(cuerpoHoja{ui.Margen{Izq: MargenPanel, Arr: MargenPanel, Der: MargenPanel, Abj: MargenPanel}, s}, o)
+			return s
 		}
 	}
 	f := c.formato()

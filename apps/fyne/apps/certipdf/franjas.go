@@ -26,6 +26,8 @@ y —cuando los hay— los campos y las zonas de censura marcados y sin aplicar.
 
 `flex-wrap` con `justify-between`: si el texto y las acciones no caben en una línea, las
 acciones bajan a la siguiente, pegadas a la izquierda, con `gap-3` entre las dos filas.
+La del aviso no espera a eso: su texto es `max-w-max flex-1 basis-40` y se reparte en
+renglones al lado de las acciones mientras le queden 10 rem y le quepa cada palabra.
 */
 
 // Las medidas de una franja.
@@ -33,6 +35,8 @@ var (
 	franjaPX    = tema.Espacio(4)
 	franjaPY    = tema.Espacio(2)
 	franjaHueco = tema.Espacio(3)
+	// franjaBase es el `basis-40` del texto que comparte su línea.
+	franjaBase = tema.Espacio(40)
 )
 
 // franja es una de las franjas: fondo y tinta por token, el texto y sus acciones.
@@ -46,6 +50,8 @@ type franja struct {
 	// entreAcciones es el `gap-*` del grupo de acciones: `gap-3` en la del aviso y
 	// `gap-2` en las de campos y censura. Cero es `gap-3`.
 	entreAcciones float32
+	// comparte reparte el texto junto a las acciones en vez de bajarlas de línea.
+	comparte bool
 	// ancho es el de la ventana, que decide si las acciones bajan de línea. Lo sabe la
 	// pantalla (el marco lo apunta al colocar), no la franja.
 	ancho func() float32
@@ -78,6 +84,10 @@ func (f *franja) reparto(ancho float32) (lineas []string, juntas bool, altoAccio
 	juntas = len(f.acciones) == 0 || texto+franjaHueco+acciones <= util
 	if juntas && len(f.acciones) > 0 {
 		return []string{f.texto}, true, altoAcciones
+	}
+	if resto := util - franjaHueco - acciones; f.comparte && !juntas &&
+		resto >= max(franjaBase, palabraMasLarga(f.texto, tema.TextoSM, ui.Normal)) {
+		return ui.Repartir(f.texto, tema.TextoSM, ui.Normal, resto), true, altoAcciones
 	}
 	return ui.Repartir(f.texto, tema.TextoSM, ui.Normal, util), juntas, altoAcciones
 }
@@ -245,7 +255,10 @@ func (p *Pantalla) franjaAviso() fyne.CanvasObject {
 		p.Error, p.Aviso, p.Copia = "", "", ""
 		p.Recomponer()
 	}))
-	return nuevaFranja(fondo, tinta, texto, p.anchoVentana, acciones...)
+	f := nuevaFranja(fondo, tinta, texto, p.anchoVentana, acciones...)
+	// En un teléfono «Cerrar aviso» en su propia línea eran 50 px más de franja tapando la hoja.
+	f.comparte = true
+	return f
 }
 
 // anchoVentana es el ancho con el que se colocó la pantalla la última vez.

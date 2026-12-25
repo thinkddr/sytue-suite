@@ -104,8 +104,7 @@ func (f *filaDialogo) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	x, derecha := rellenoXFila, t.Width-rellenoXFila
 	if f.casilla != nil {
 		m := f.casilla.MinSize()
-		f.casilla.Move(fyne.NewPos(x, centro(m.Height)))
-		f.casilla.Resize(m)
+		ui.ColocarDiana(f.casilla, fyne.NewPos(x, centro(m.Height)), m)
 		x += m.Width + huecoFila
 	}
 	if f.tesela != nil {

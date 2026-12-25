@@ -1352,13 +1352,16 @@ func (e *EditorNota) paletaColor(disparador fyne.CanvasObject) {
 		lineaTok(e.tr.T("editor.colorDefault", nil), tema.TextoSM, ui.Normal, "text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())),
 		func() { elegir("") })
 	defecto.PX, defecto.PY, defecto.Borde, defecto.Superficie = 2*0.25*tema.Rem, 1*0.25*tema.Rem, true, "surface"
+	defecto.Fila = true // 44 con el dedo, como las muestras
 	muestras := make([]fyne.CanvasObject, 0, len(ColoresTexto))
 	for _, c := range ColoresTexto {
 		muestras = append(muestras, NuevaMuestra(hexO(c, color.NRGBA{}), LadoBotonEd, 0, c, func() { elegir(c) }))
 	}
-	// `grid grid-cols-4 gap-1.5 p-2`: «por defecto» ocupa la fila y debajo los ocho.
+	hueco := conCeldaTactil(muestras, 1.5*0.25*tema.Rem, ui.SueloTactilBarra)
+	// `grid grid-cols-4 gap-1.5 p-2`: «por defecto» ocupa la fila y debajo los ocho. El
+	// ancho mínimo son las cuatro muestras: sin él, las encogía el rótulo de arriba.
 	contenido := container.New(ui.Columna{Hueco: 1.5 * 0.25 * tema.Rem}, defecto,
-		container.New(ui.Rejilla{Fijas: 4, Hueco: 1.5 * 0.25 * tema.Rem}, muestras...))
+		container.New(ui.Rejilla{Fijas: 4, Hueco: hueco, Min: 4*muestras[0].MinSize().Width + 3*hueco}, muestras...))
 	// Es un `<Popover>` de la web (RichText.tsx): `surface-raised`, `p-4` y a 6 del
 	// disparador, con la rejilla y su propio `p-2` dentro.
 	p2 := tema.Espacio(2)

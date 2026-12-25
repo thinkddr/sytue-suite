@@ -324,7 +324,7 @@ func (r *buscarRenderer) ponerFiltros() {
 	ponerPeriodo(r.periodo, b.Periodo)
 	r.quitar = nil
 	if b.Termino != "" && (b.App != "" || b.Periodo != "") {
-		r.quitar = enlace(t.T("search.clearFilters", nil), ui.Medio, func() { r.filtrar("", "") })
+		r.quitar = enlace(t.T("search.clearFilters", nil), ui.Medio, func() { r.filtrar("", "") }).ConDiana()
 		r.quitar.Boton = true
 	}
 }
@@ -521,7 +521,7 @@ func (r *buscarRenderer) grupoDe(v tema.Variante, g GrupoOrigen, rango map[strin
 			}
 		})
 		out.filas = append(out.filas, fila)
-		lista = append(lista, conCopiar(r.b.T, fila, h, huecoFiltros, r.b.AlCopiarEnlace))
+		lista = append(lista, conCopiar(r.b.T, fila, h, margenMenu(huecoFiltros), r.b.AlCopiarEnlace))
 		if i, ok := rango[claveHit(h)]; ok && i < len(r.porRango) {
 			r.porRango[i] = fila
 		}
@@ -541,10 +541,10 @@ func (r *buscarRenderer) buscadasAntes(v tema.Variante) bloque {
 			}
 		})
 		f.Icono = iconos.Reloj
-		filas = append(filas, conBotonAlLado(f, huecoFiltros, ui.NuevoBotonIcono(iconos.Cerrar,
+		filas = append(filas, conBotonAlLado(f, margenMenu(huecoFiltros), ui.NuevoBotonIcono(iconos.Cerrar,
 			t.T("search.recentRemove", i18n.Vars{"query": q}), func() { b.AlPonerRecientes(sin(b.Recientes, q)) })))
 	}
-	borrar := enlace(t.T("search.recentClear", nil), ui.Medio, func() { b.AlPonerRecientes(nil) })
+	borrar := enlace(t.T("search.recentClear", nil), ui.Medio, func() { b.AlPonerRecientes(nil) }).ConDiana()
 	borrar.Boton = true
 	return tope{AnchoParrafo, col(huecoFiltros,
 		filaConBoton{ui.NuevoParrafo(t.T("search.recent", nil), tema.TextoSM, ui.SemiNegrita, "text-muted", v), borrar},
@@ -623,11 +623,14 @@ func (r *buscarRenderer) devolverFoco() bool {
 	return true
 }
 
+// altoCampoBuscar es el `h-10` del campo y de su botón; con el dedo, 44.
+func altoCampoBuscar() float32 { return ui.SueloTactil(AltoCampoBuscar) }
+
 // alto es lo que ocupa la pantalla entera.
 func (r *buscarRenderer) alto(ventana float32) float32 {
 	_, ancho := CajaContenido(ventana)
 	y := MargenY + r.cabecera.alto(ancho) + MargenBusqueda
-	y += AltoCampoBuscar + huecoFiltros + r.barra().alto(ancho) + HuecoFormulario
+	y += altoCampoBuscar() + huecoFiltros + r.barra().alto(ancho) + HuecoFormulario
 	if r.previo != nil {
 		y += r.previo.alto(ancho)
 	}
@@ -665,10 +668,10 @@ func (r *buscarRenderer) Layout(t fyne.Size) {
 
 	mBoton := r.boton.MinSize()
 	r.boton.Move(fyne.NewPos(x+ancho-mBoton.Width, y))
-	r.boton.Resize(fyne.NewSize(mBoton.Width, AltoCampoBuscar))
+	r.boton.Resize(fyne.NewSize(mBoton.Width, altoCampoBuscar()))
 	r.campo.Move(fyne.NewPos(x, y))
-	r.campo.Resize(fyne.NewSize(ancho-mBoton.Width-HuecoCampoBoton, AltoCampoBuscar))
-	y += AltoCampoBuscar + huecoFiltros
+	r.campo.Resize(fyne.NewSize(ancho-mBoton.Width-HuecoCampoBoton, altoCampoBuscar()))
+	y += altoCampoBuscar() + huecoFiltros
 	r.barra().poner(x, y, ancho)
 	y += r.barra().alto(ancho) + HuecoFormulario
 

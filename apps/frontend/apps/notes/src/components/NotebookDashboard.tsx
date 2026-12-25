@@ -19,7 +19,9 @@ import {
   MenuSeparator,
   abrirSelectorDeDia,
   cx,
+  mascaraScrollX,
   useAtajo,
+  useScrollRestante,
   useUltimo,
 } from '@sytue/ui';
 import { appUrl, orgActual } from '@sytue/config';
@@ -317,6 +319,7 @@ export function NotebookDashboard({
   const conFiltros = date
     ? vista === 'day' && notes.length > 0
     : tasks.length > 0 || enfoque !== 'all';
+  const tira = useScrollRestante<HTMLDivElement>(conFiltros);
   /** Lo que abren las flechas de la cabecera: el día de al lado o, mirando el mes, el mes. */
   const alLado = (paso: -1 | 1) =>
     vista === 'month' ? desplazarMes(date!, paso) : desplazarDia(date!, paso);
@@ -684,8 +687,19 @@ export function NotebookDashboard({
         </div>
       ) : null}
       {conFiltros ? (
-        <div class="notes-day-filters">
-          <div class="notes-seg" role="group" aria-label={t('filter.placeholder')}>
+        // En el teléfono, una sola línea: los filtros se desplazan de lado y el ojo se queda
+        // a su derecha. Partida, el ojo bajaba solo a una fila para él.
+        <div class="notes-day-filters max-sm:flex-nowrap">
+          <div
+            ref={tira.ref}
+            data-scroll-x
+            class={cx(
+              'notes-seg max-sm:min-w-0 max-sm:flex-1 max-sm:[scrollbar-width:none] max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[&::-webkit-scrollbar]:hidden max-sm:[&>*]:shrink-0',
+              mascaraScrollX(tira.antes, tira.queda),
+            )}
+            role="group"
+            aria-label={t('filter.placeholder')}
+          >
             {ENFOQUES.map((f) => (
               <button
                 type="button"

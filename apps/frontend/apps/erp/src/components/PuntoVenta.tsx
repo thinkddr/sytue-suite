@@ -1018,7 +1018,7 @@ export function PuntoVenta({
                   {cliente ? (
                     <button
                       type="button"
-                      class="text-text-muted text-sm underline"
+                      class="text-text-muted text-sm underline pointer-coarse:min-h-[max(44px,2.75rem)]"
                       onClick={() => {
                         setCliente('');
                         setNombreCliente('');

@@ -416,7 +416,7 @@ func TestLaPortadaDeMarcoEsBienvenidaYTablero(t *testing.T) {
 		{hoja, `@custom-variant carril ([data-forma='carril'] &);`, "la variante `carril:`"},
 		{web, `hora >= 5 && hora < 12 ? 'morning' : hora >= 12 && hora < 20 ? 'afternoon' : 'evening';`, "los tramos del saludo"},
 		{web, `<div class="marco:py-5 mx-auto w-full max-w-[var(--container-content,1280px)] px-6 py-8">`, "el margen de la página"},
-		{web, `<header class="marco:mb-3 mb-8">`, "el margen de la cabecera"},
+		{web, `<header class="marco:lg:mb-3 mb-8">`, "el margen de la cabecera, 12 solo en dos columnas"},
 		{web, `<span class="carril:hidden">{saludo}</span>`, "el saludo, solo en Marco"},
 		{web, `<span class="marco:hidden">{t('launcher.heading')}</span>`, "«Tus aplicaciones», solo en Carril"},
 		{web, `marco:lg:grid-cols-[minmax(0,1.9fr)_minmax(260px,1fr)] marco:lg:items-start marco:lg:gap-4`, "las dos columnas del cuerpo y lo que las separa"},
@@ -483,7 +483,7 @@ func TestLaPortadaDeMarcoEsBienvenidaYTablero(t *testing.T) {
 		t.Errorf("«Hoy» está en %v con %v de ancho y «Reciente» en %v con %v; van a la derecha, en la columna de %v", hoy.Position(), hoy.Size().Width, rec.Position(), rec.Size().Width, lado)
 	}
 	// La página empieza a 20 (`marco:py-5`); bajo el saludo, a 8, los relojes; a 16, las
-	// píldoras de 32; y a 12 (`marco:mb-3`) el cuerpo, con las dos columnas arrancando a la
+	// píldoras de 32; y a 12 (`marco:lg:mb-3`) el cuerpo, con las dos columnas arrancando a la
 	// vez.
 	tira := 20 + r.cabecera.alto(ancho) + 8 + r.altoRelojes + 16
 	cuerpo := tira + 32 + 12
@@ -714,9 +714,11 @@ func TestLasAccionesDelDiaSonPildorasConMas(t *testing.T) {
 	for _, trozo := range []string{
 		`const ACCIONES_DEL_DIA = ['quick.compose', 'quick.newDoc', 'quick.upload', 'quick.newEvent'];`,
 		"const ACCIONES_EN_MAS = [\n  '" + strings.Join(AccionesEnMas, "',\n  '") + "',\n];",
-		`'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]';`,
+		`'rounded-control border-border bg-surface text-text hover:bg-bg-subtle hover:border-border-strong active:bg-border sytue-focus-ring inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold shadow-[var(--shadow-xs)] transition-colors pointer-coarse:min-h-[max(44px,2.75rem)]',`,
+		`'justify-center whitespace-nowrap max-sm:grow max-sm:basis-2/5',`,
+		`class="grow max-sm:basis-2/5 sm:grow-0"`,
 		`class="carril:hidden mt-4 flex flex-wrap gap-2"`,
-		`<Button key={qa.clave} href={qa.href} size="sm" leadingIcon={qa.icon()}>`,
+		"href={qa.href}\n                size=\"sm\"\n                leadingIcon={qa.icon()}\n                class=\"max-sm:w-full\"",
 		`label={t('launcher.more')}`,
 		`align="start"`,
 		`<Icon name="chevronDown" size={14} />`,

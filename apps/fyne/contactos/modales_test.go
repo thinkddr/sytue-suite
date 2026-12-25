@@ -69,7 +69,7 @@ func TestSinCumpleanosLoDice(t *testing.T) {
 	a := appDePrueba(t, &servicioFalso{contactos: []api.Contact{persona("ana", "Ana")}})
 	a.Cargar()
 	d := a.verCumples()
-	if r, es := d.Cuerpo.(*ui.Rotulo); !es || r.Texto != "Ningún contacto tiene guardado su cumpleaños." {
+	if r, es := d.Cuerpo.(*ui.Parrafo); !es || r.Texto != "Ningún contacto tiene guardado su cumpleaños." {
 		t.Errorf("el cuerpo es %#v", d.Cuerpo)
 	}
 }

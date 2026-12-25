@@ -332,7 +332,7 @@ func (a *Asistente) Objeto(v tema.Variante) fyne.CanvasObject {
 	if !terminal && !a.Ocupado {
 		pasos.AlElegir = func(i int) { a.Paso = i; a.cambio() }
 	}
-	p.add(pasos, ui.AltoPasos, HuecoCampos)
+	p.add(pasos, ui.AltoPasos(), HuecoCampos)
 	encabezados := []string{
 		"onboarding.country.heading", "onboarding.form.heading", "onboarding.details.heading",
 		"onboarding.situation.heading", "onboarding.review.heading", "onboarding.done.heading",

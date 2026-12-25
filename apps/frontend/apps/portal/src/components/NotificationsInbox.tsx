@@ -164,7 +164,7 @@ export function NotificationsInbox({
   }
 
   const chip = (activo: boolean): string =>
-    'sytue-focus-ring inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors ' +
+    'sytue-focus-ring inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-sm font-medium transition-colors pointer-coarse:min-h-[max(44px,2.75rem)] ' +
     (activo
       ? 'border-primary bg-primary text-[var(--sytue-on-primary)]'
       : 'border-border text-text-muted hover:border-text-subtle hover:text-text');
@@ -574,7 +574,7 @@ function FilaAviso({
           fuera de la fila (un botón dentro de un enlace no es HTML válido). */}
       {!n.read ? (
         <MarcarLeido
-          class="mt-3"
+          class="mt-3 pointer-coarse:mt-0.5 pointer-coarse:-ml-3"
           rotulo={t('inbox.markRead')}
           alMarcar={() => void avisos?.leer(n.id)}
         />
@@ -584,7 +584,7 @@ function FilaAviso({
           align="end"
           label={t('inbox.actionsOf', { title: tituloAviso(locale, n) })}
           trigger={(p) => (
-            <span class="mt-2">
+            <span class="mt-2 pointer-coarse:mt-0.5">
               <IconButton
                 {...p}
                 size="sm"

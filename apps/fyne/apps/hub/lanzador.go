@@ -76,7 +76,7 @@ const (
 // entre ellas; teselas de 62 de alto con 10 de separación; «Hoy» y «Reciente» a 10.
 const (
 	// MargenYMarco es el `marco:py-5` de la página y MargenCabeceraMarco el
-	// `marco:mb-3` de la cabecera.
+	// `marco:lg:mb-3` de la cabecera; en una columna, el `mb-8` de las secciones.
 	MargenYMarco        float32 = 5 * 0.25 * tema.Rem
 	MargenCabeceraMarco float32 = 3 * 0.25 * tema.Rem
 	// MargenPildoras es el `mt-4` de las píldoras bajo el saludo y HuecoPildoras su
@@ -472,7 +472,7 @@ func (r *lanzadorRenderer) rehacer() {
 	r.accesos, r.tAccesos, r.pildoras, r.tiraPildoras, r.altoPildoras = nil, nil, nil, nil, 0
 	if tema.EsMarco() {
 		r.pildoras = r.pildorasDe(v)
-		r.tiraPildoras, r.altoPildoras = repartirPildoras(r.pildoras, ancho)
+		r.tiraPildoras, r.altoPildoras = repartirPildoras(r.pildoras, ancho, l.Ancho() < ui.CorteSM)
 	} else {
 		r.accesos = r.accesosDe()
 		r.tAccesos = nuevaTarjeta(v, t.T("launcher.quickActions", nil), nil)
@@ -1103,7 +1103,7 @@ func (r *lanzadorRenderer) medirCabecerasTarjetas(ventana, ancho float32) {
 		ancho   float32
 	}{{r.hoy, hoy}, {r.tAccesos, accesos}, {r.recientes, reciente}} {
 		if c.tarjeta != nil {
-			c.tarjeta.cabecera.Ancho = max(c.ancho-2*tema.Borde, 0)
+			c.tarjeta.medirCabecera(c.ancho)
 		}
 	}
 	// Y al aviso de «Hoy», el suyo: va entero, y sus líneas cuentan para el alto.
@@ -1389,7 +1389,16 @@ func (r *lanzadorRenderer) altoCabeceraMarco(ancho float32) float32 {
 	if r.tiraPildoras != nil {
 		alto += MargenPildoras + r.altoPildoras
 	}
-	return alto + MargenCabeceraMarco
+	return alto + r.margenCabeceraMarco()
+}
+
+// margenCabeceraMarco es el `marco:lg:mb-3 mb-8`: en una columna la portada es una lista de
+// secciones, y la de las apps va tan separada de las píldoras como las demás entre sí.
+func (r *lanzadorRenderer) margenCabeceraMarco() float32 {
+	if r.l.dosColumnas() {
+		return MargenCabeceraMarco
+	}
+	return MargenSeccion
 }
 
 // colocarCabeceraMarco lo coloca y devuelve dónde empieza el cuerpo.
@@ -1401,7 +1410,7 @@ func (r *lanzadorRenderer) colocarCabeceraMarco(x, ancho float32) float32 {
 		r.tiraPildoras.Resize(fyne.NewSize(ancho, r.altoPildoras))
 		y += r.altoPildoras
 	}
-	return y + MargenCabeceraMarco
+	return y + r.margenCabeceraMarco()
 }
 
 // altoPrincipalMarco es lo que ocupa la columna de las apps a ese ancho: cada sección con

@@ -326,15 +326,10 @@ func (g *gestorReglas) vistaLista() fyne.CanvasObject {
 		rueda := ui.NuevaRueda(16, "text-subtle", v)
 		rueda.Rotulo = t.T("rules.loading", nil)
 		dentro = container.New(ui.Margen{Arr: tema.Espacio(4), Abj: tema.Espacio(4)},
-			container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+			container.New(extremosIzq{hueco: tema.Espacio(2)}, rueda,
 				ui.NuevoRotulo(t.T("common.loading", nil), tema.TextoSM, ui.Normal, "text-subtle")))
 	case g.estado == Error:
-		icono := iconos.Trazo(iconos.Aviso, 16, "text", v)
-		dentro = container.New(ui.Margen{Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
-			container.New(ui.Columna{Hueco: tema.Espacio(2)},
-				container.New(ui.Fila{Hueco: tema.Espacio(2)}, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, icono.Objeto()),
-					ui.NuevoRotulo(t.T("rules.loadError", nil), tema.TextoSM, ui.Normal, "text")),
-				container.New(ui.Fila{}, ui.NuevoBoton(t.T("common.retry", nil), g.cargar).Con(ui.Secundario, ui.TallaSM))))
+		dentro = errorConReintento(t.T("rules.loadError", nil), t.T("common.retry", nil), g.cargar, tema.Espacio(2), g.ancho, v)
 	case len(g.lista) == 0:
 		vacio := ui.NuevoVacio(t.T("rules.emptyTitle", nil), t.T("rules.emptyDescription", nil))
 		vacio.Ilustracion = iconos.Trazo(iconos.Ajustes, 32, "text-subtle", v).Objeto()

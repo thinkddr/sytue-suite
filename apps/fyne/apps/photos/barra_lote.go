@@ -196,7 +196,7 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 	hijos = append(hijos, filete(v), tirar)
 
 	// Por debajo de `md` es una fila que se desplaza de lado (`FILA_UNICA_EN_MOVIL`):
-	// partida en dos, la cabecera del mes pegada (TopeBajoBarra) quedaba debajo de la
+	// partida en dos, la cabecera del mes pegada quedaba debajo de la
 	// segunda.
 	movil := v.Ventana < ui.CorteMD
 	var cuerpo fyne.CanvasObject = container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: derecha, Partir: !movil, SaltoFila: tema.Espacio(1)}, hijos...)

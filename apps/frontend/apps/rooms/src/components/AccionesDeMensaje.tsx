@@ -19,6 +19,7 @@ import { messageLink, type ChatMessage } from '../client/chatApi.js';
 import { appUrl, orgActual } from '@sytue/config';
 import type { T } from '../i18n/index.js';
 import { copyToClipboard } from '../lib/clipboard.js';
+import { DIANA_DE_ENLACE, DIANA_DE_LA_TIRA } from '../lib/dianas.js';
 import { reactedByLabel } from '../lib/reactions.js';
 import {
   PinGlyph,
@@ -356,7 +357,8 @@ export function FilaDeReacciones({
             {...(who ? { title: who } : {})}
             onClick={() => onReact?.(m.id, r.emoji)}
             class={cx(
-              'rounded-control sytue-focus-ring inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors duration-150 pointer-coarse:min-h-[36px] pointer-coarse:px-2.5',
+              'rounded-control sytue-focus-ring inline-flex items-center gap-1 border px-2 py-0.5 text-xs font-medium tabular-nums transition-colors duration-150 pointer-coarse:px-2.5',
+              DIANA_DE_LA_TIRA,
               r.mine
                 ? // Texto coloreado con el rol -text (AA sobre su tinte, §1.6);
                   // el hover del borde tambien remapea bien en oscuro.
@@ -378,7 +380,10 @@ export function FilaDeReacciones({
           t={t}
           label={t('reaction.addOne')}
           title={t('reaction.addOne')}
-          triggerClass="inline-flex h-6 items-center justify-center rounded-control border border-border bg-surface px-2 text-text-muted transition-colors duration-150 hover:border-border-strong hover:bg-bg-subtle pointer-coarse:min-h-[36px] pointer-coarse:min-w-[36px] sytue-focus-ring"
+          triggerClass={cx(
+            'inline-flex h-6 items-center justify-center rounded-control border border-border bg-surface px-2 text-text-muted transition-colors duration-150 hover:border-border-strong hover:bg-bg-subtle pointer-coarse:min-w-[max(44px,2.75rem)] sytue-focus-ring',
+            DIANA_DE_LA_TIRA,
+          )}
         >
           <span class="text-sm leading-none font-semibold" aria-hidden="true">
             +
@@ -530,7 +535,10 @@ export function AvisoDeEnvioFallido({
       {onResend ? (
         <button
           type="button"
-          class="hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150"
+          class={cx(
+            'hover:text-text sytue-focus-ring rounded-sm font-semibold underline underline-offset-2 transition-colors duration-150',
+            DIANA_DE_ENLACE,
+          )}
           onClick={() => onResend(m)}
         >
           {t('action.retry')}

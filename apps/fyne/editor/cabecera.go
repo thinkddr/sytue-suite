@@ -83,6 +83,7 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 		// el margen 5 deja el texto en px-1.5=6; 18+2*4+2 da h-7=28.
 		MargenX: tema.Espacio(1.5) - tema.Borde, MargenY: 4,
 		Texto: tema.TextoSM, Peso: ui.SemiNegrita, Radio: tema.RadioSM, Plano: true, FondoActivo: "bg-subtle",
+		Tactil: true, // el `data-suelo-tactil` del editor de la web
 	})
 	c.titulo.Radio = tema.RadioSM
 	c.titulo.Ancho = AnchoTitulo

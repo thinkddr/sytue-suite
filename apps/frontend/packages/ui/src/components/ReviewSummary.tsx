@@ -64,6 +64,8 @@ export function ReviewSummary({ items, editLabel, class: cls }: ReviewSummaryPro
                   // Clase canónica: escrito a mano se perdía el contorno neutro, y
                   // el latón solo mide 2,81:1 sobre marfil (WCAG 1.4.11 pide 3:1).
                   'sytue-focus-ring-inset',
+                  // Con el dedo, 44 de zona sin mover el rótulo.
+                  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-[13px] pointer-coarse:after:content-['']",
                 )}
               >
                 {editar}

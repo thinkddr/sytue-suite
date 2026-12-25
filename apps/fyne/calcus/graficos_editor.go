@@ -308,17 +308,41 @@ func (ed *editorGrafico) listaSeries() fyne.CanvasObject {
 		if conEje && e.tipo == "combo" {
 			c := ui.NuevaCasilla(ed.lz.t("chart.series.line.label", i18n.Vars{"name": nombre}), alternar(&e.lineas, k))
 			c.Marcada, c.SinEtiqueta = slices.Contains(e.lineas, k), true
-			marcas = append(marcas, c)
+			marcas = append(marcas, container.New(enDiana{}, c))
 		}
 		if conEje && !e.apilado {
 			c := ui.NuevaCasilla(ed.lz.t("chart.series.secondaryAxis.label", i18n.Vars{"name": nombre}), alternar(&e.secundario, k))
 			c.Marcada, c.SinEtiqueta = slices.Contains(e.secundario, k), true
-			marcas = append(marcas, c)
+			marcas = append(marcas, container.New(enDiana{}, c))
 		}
 		lista = append(lista, container.New(fila{hueco: tema.Espacio(2), elastico: 0}, izq,
 			container.New(ui.Fila{Hueco: tema.Espacio(2)}, marcas...)))
 	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, lista...)
+}
+
+// enDiana le da 44 × 44 con el dedo a una casilla suelta, que mide 16: la fila lleva dos
+// seguidas y sus dianas no pueden salirse una encima de la otra. Con el ratón, su medida.
+type enDiana struct{}
+
+func (enDiana) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	m := objs[0].MinSize()
+	return fyne.NewSize(ui.SueloTactil(m.Width), ui.SueloTactil(m.Height))
+}
+
+func (enDiana) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Move(fyne.Position{})
+	objs[0].Resize(t)
+}
+
+// repartoColores es la fila de muestras del emergente. Con el dedo cada una ocupa 44 y las
+// ocho en fila no caben en un teléfono: van de cuatro en cuatro.
+func repartoColores() fyne.Layout {
+	hueco := tema.Espacio(1)
+	if ui.EsTactil() {
+		return ui.Flujo{Hueco: hueco, Ancho: 4*ui.SueloTactilBarra + 3*hueco}
+	}
+	return ui.Fila{Hueco: hueco}
 }
 
 // elegirColor abre las muestras de la paleta de series (y «automático») bajo la muestra.
@@ -342,5 +366,5 @@ func (ed *editorGrafico) elegirColor(k int, disparador fyne.CanvasObject) {
 		m.Elegida = k < len(ed.e.colores) && ed.e.colores[k] == hex
 		objs = append(objs, m)
 	}
-	em = ui.MostrarEmergente(disparador, container.New(ui.Fila{Hueco: tema.Espacio(1)}, objs...), rellenoPanel)
+	em = ui.MostrarEmergente(disparador, container.New(repartoColores(), objs...), rellenoPanel)
 }

@@ -97,7 +97,7 @@ export function useMenciones(
               elegir(p);
             }}
             onMouseEnter={() => setActiva(n)}
-            class={`flex w-full min-w-0 cursor-pointer flex-col items-start rounded-sm px-2 py-1 text-left ${n === i ? 'bg-bg-subtle' : ''}`}
+            class={`flex w-full min-w-0 cursor-pointer flex-col items-start rounded-sm px-2 py-1 text-left pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:justify-center ${n === i ? 'bg-bg-subtle' : ''}`}
           >
             <span class="text-text w-full truncate text-sm font-medium">{p.name ?? p.email}</span>
             {p.name ? <span class="text-text-muted w-full truncate text-xs">{p.email}</span> : null}

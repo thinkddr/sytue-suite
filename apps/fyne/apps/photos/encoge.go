@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -143,13 +145,14 @@ func sinPartir(p PiezaFlex) PiezaFlex {
 
 // DosRenglones apila dos hijos a todo el ancho, con Hueco entre ellos y RellenoY arriba
 // y abajo: la fila que se ha partido en dos con `flex-wrap` y un hijo en `basis-full`.
-type DosRenglones struct{ Hueco, RellenoY float32 }
+// Sale es lo que el primero se come del relleno de arriba y de lo de abajo (`-my-*`).
+type DosRenglones struct{ Hueco, RellenoY, Sale float32 }
 
 var _ fyne.Layout = DosRenglones{}
 
 // AltoCon es el alto a ese ancho: el de cada renglón repartido a él.
 func (d DosRenglones) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
-	return 2*d.RellenoY + ui.AltoA(objs[0], ancho) + d.Hueco + ui.AltoA(objs[1], ancho)
+	return 2*(d.RellenoY-d.Sale) + ui.AltoA(objs[0], ancho) + d.Hueco + ui.AltoA(objs[1], ancho)
 }
 
 // MinSize es el del renglón más ancho en su mínimo.
@@ -160,10 +163,44 @@ func (d DosRenglones) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (d DosRenglones) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	h := ui.AltoA(objs[0], t.Width)
-	objs[0].Move(fyne.NewPos(0, d.RellenoY))
+	objs[0].Move(fyne.NewPos(0, d.RellenoY-d.Sale))
 	objs[0].Resize(fyne.NewSize(t.Width, h))
-	objs[1].Move(fyne.NewPos(0, d.RellenoY+h+d.Hueco))
+	objs[1].Move(fyne.NewPos(0, d.RellenoY+h-2*d.Sale+d.Hueco))
 	objs[1].Resize(fyne.NewSize(t.Width, ui.AltoA(objs[1], t.Width)))
+}
+
+// enFlujo pone esos hijos en un `flex flex-wrap items-center gap-*`.
+func enFlujo(hueco float32, hijos ...fyne.CanvasObject) *fyne.Container {
+	return container.New(ui.Flujo{Hueco: hueco}, hijos...)
+}
+
+// unaLinea es `truncate` en una fila que se parte: el texto pide su ancho entero y solo
+// se recorta con «…» si ni en una fila para él solo cabe.
+type unaLinea struct {
+	completo string
+	escalon  tema.Escalon
+	peso     ui.Peso
+}
+
+var _ fyne.Layout = unaLinea{}
+
+func (u unaLinea) MinSize([]fyne.CanvasObject) fyne.Size {
+	return fyne.NewSize(ui.Medir(u.completo, u.escalon, u.peso).Width, u.escalon.Linea)
+}
+
+func (u unaLinea) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	for _, o := range objs {
+		if texto, ok := o.(*canvas.Text); ok {
+			ui.Truncar(texto, u.completo, u.escalon, u.peso, t.Width)
+		}
+		o.Move(fyne.NewPos(0, 0))
+		o.Resize(t)
+	}
+}
+
+// textoTruncable es ese texto ya puesto en su caja.
+func textoTruncable(v Vista, texto string, e tema.Escalon, p ui.Peso, token string) *fyne.Container {
+	return container.New(unaLinea{texto, e, p}, ParrafoEn(texto, e, p, token, v.Variante))
 }
 
 // PiezaParrafo es la pieza de un párrafo de una sola cara: su línea entera y su palabra

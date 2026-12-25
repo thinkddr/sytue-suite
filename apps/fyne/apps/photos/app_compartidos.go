@@ -109,18 +109,25 @@ func porDe(v Vista, nombre string) string {
 
 // TarjetaCompartida es la de «Álbumes» con «N fotos · Compartido por …» debajo.
 func TarjetaCompartida(v Vista, a api.AlbumCompartido, por string, alAbrir func(api.AlbumCompartido)) fyne.CanvasObject {
-	portada := api.Photo{Name: a.Title}
+	portada, teca := api.Photo{Name: a.Title}, v.Teca
 	if a.CoverID != nil {
 		portada.ID = *a.CoverID
+	} else {
+		teca = nil
 	}
-	m := NuevaMiniatura(portada, v.Teca)
+	m := NuevaMiniatura(portada, teca)
 	m.Rotulo, m.SinMarcas = a.Title, true
 	if alAbrir != nil {
 		m.AlPulsar = func() { alAbrir(a) }
 	}
-	titulo := ParrafoEn(a.Title, tema.TextoSM, ui.Medio, "text", v.Variante)
-	pie := ParrafoEn(Recuento(v, "gallery.photoCount", a.Count)+" · "+por, tema.TextoXS, ui.Normal, "text-muted", v.Variante)
-	return container.New(tarjetaAlbumLayout{}, m, titulo, pie)
+	var portadaObj fyne.CanvasObject = m
+	if a.CoverID == nil {
+		portadaObj = container.NewStack(m, container.NewCenter(iconos.Trazo(iconos.Album, 32, "text-subtle", v.Variante).Objeto()))
+	}
+	pie := Recuento(v, "gallery.photoCount", a.Count) + " · " + por
+	return container.New(tarjetaAlbumLayout{titulo: a.Title, pie: pie, cuadrada: true}, portadaObj,
+		ParrafoEn(a.Title, tema.TextoSM, ui.Medio, "text", v.Variante),
+		ParrafoEn(pie, tema.TextoXS, ui.Normal, "text-muted", v.Variante))
 }
 
 // CompartidoAbierto es un álbum compartido conmigo, abierto.
@@ -139,37 +146,38 @@ type CompartidoAbierto struct {
 }
 
 // PantallaCompartido es la cabecera —la vuelta, el título, el recuento, quién y «Solo
-// lectura»— y las mismas filas justificadas que la galería.
+// lectura», en el `flex flex-wrap items-center gap-2` de la web— y las mismas filas
+// justificadas que la galería.
 func PantallaCompartido(v Vista, d CompartidoAbierto) *fyne.Container {
-	titulo := ParrafoEn(d.Titulo, tema.TextoLG, ui.SemiNegrita, "text", v.Variante)
-	izquierda := []fyne.CanvasObject{botonVolver(v, "sharedWithMe.title", d.AlVolver), titulo}
-	var derecha []fyne.CanvasObject
+	piezas := []fyne.CanvasObject{botonVolver(v, "sharedWithMe.title", d.AlVolver),
+		textoTruncable(v, d.Titulo, tema.TextoLG, ui.SemiNegrita, "text")}
+	alFinal := len(piezas)
 	if d.Fotos != nil {
-		izquierda = append(izquierda,
-			ParrafoEn(Recuento(v, "gallery.photoCount", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
-			ParrafoEn(d.Por, tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 		insignia := "sharedWithMe.readOnly"
 		if d.Editable {
 			insignia = "sharePeople.write"
 		}
-		derecha = append(derecha, ui.NuevaInsignia(v.Traduce(insignia), ui.InsigniaNeutra))
+		piezas = append(piezas,
+			ParrafoEn(Recuento(v, "gallery.photoCount", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
+			textoTruncable(v, d.Por, tema.TextoSM, ui.Normal, "text-muted"),
+			ui.NuevaInsignia(v.Traduce(insignia), ui.InsigniaNeutra))
+		alFinal = len(piezas)
 		if d.Editable {
-			derecha = append(derecha, ui.NuevoBoton(v.Traduce("sharedAlbum.rename"), d.AlRenombrar).
+			piezas = append(piezas, ui.NuevoBoton(v.Traduce("sharedAlbum.rename"), d.AlRenombrar).
 				Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Lapiz, 0))
 		}
 	}
-	grupo := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(derecha), Partir: true, SaltoFila: tema.Espacio(2)}, derecha...)
-	cabecera := container.New(&cabeceraAlbum{titulo: titulo, completo: d.Titulo, derecha: grupo}, append(izquierda, grupo)...)
+	cabecera := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: alFinal, Partir: true, SaltoFila: tema.Espacio(2)}, piezas...)
 	bloques := []ui.Bloque{
 		{Obj: Nav(v, SecCompartidos, d.AlIr), Margen: SeparacionBloque},
 		{Obj: cabecera, Margen: SeparacionBloque},
 	}
 	if d.Editable && d.Fotos != nil {
 		pista := v.Traduce("sharedAlbum.addHint", i18n.Vars{"name": d.Duenya, "action": v.Traduce("albums.addTo")})
-		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(pista, tema.TextoSM, ui.Normal, "text-muted", v.Variante), Margen: SeparacionBloque})
+		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(pista, tema.TextoSM, ui.Normal, "text-muted", v.Variante), SeparacionBloque))
 	}
 	if d.Fallo != "" {
-		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Fallo, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
+		bloques = append(bloques, bloqueLargo(ui.NuevoParrafo(d.Fallo, tema.TextoSM, ui.Normal, "danger-text", v.Variante), SeparacionBloque))
 	}
 	if cuerpo := CuerpoConEsqueleto(v, EstadoVacio(v, "album.empty", "",
 		ui.NuevoBoton(v.Traduce("sharedWithMe.title"), d.AlVolver).Con(ui.Secundario, ui.TallaSM)), esqueletoDeFilas(v)); cuerpo != nil {
@@ -386,13 +394,17 @@ var (
 // álbum» si puedo editar y cerrar— sobre la foto sola, con las flechas del
 // visor a los lados. posicion es el contador ya escrito (`textoDePosicion`); "", no va.
 func VisorCompartido(v Vista, f api.Photo, posicion string, aTamanyoReal bool, alZoom, alAnterior, alSiguiente, alCerrar func(), alQuitar func(api.Photo)) fyne.CanvasObject {
-	var nombre fyne.CanvasObject = ParrafoEn(f.Name, tema.TextoSM, ui.Medio, "text", v.Variante)
+	// El nombre es `min-w-0 truncate`: uno largo se recorta antes de llegar a los mandos.
+	rotulo := FilaEncoge{Hueco: tema.Espacio(2), Piezas: []PiezaFlex{{Max: ui.Medir(f.Name, tema.TextoSM, ui.Medio).Width}}}
+	piezas := []fyne.CanvasObject{textoTruncable(v, f.Name, tema.TextoSM, ui.Medio, "text")}
 	if posicion != "" {
 		// El contador va pegado al nombre (`gap-2`), en el `text-xs text-text-muted` del
 		// visor de la galería, y no junto a los mandos: se lee «IMG_0042.jpg 5 / 30».
 		contador := ParrafoEn(posicion, tema.TextoXS, ui.Normal, "text-muted", v.Variante)
-		nombre = container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2}, nombre, contador)
+		rotulo.Piezas = append(rotulo.Piezas, sinPartir(PiezaFlex{Max: contador.MinSize().Width}))
+		piezas = append(piezas, contador)
 	}
+	nombre := container.New(rotulo, piezas...)
 	var mandos []fyne.CanvasObject
 	if alQuitar != nil {
 		mandos = append(mandos, botonQuitarDelAlbum(v, func() { alQuitar(f) }))

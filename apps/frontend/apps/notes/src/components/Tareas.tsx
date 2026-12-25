@@ -191,22 +191,26 @@ export function PanelTareas({
               </h3>
               <ul class="notes-rows">
                 {g.tareas.map((x) => (
-                  <li key={x.id} class="notes-row">
+                  // Con el dedo los botones de la derecha miden 44: la casilla y el título
+                  // van centrados con ellos, no pegados arriba.
+                  <li key={x.id} class="notes-row pointer-coarse:items-center">
                     <span class="notes-stream-glyph">
-                      <Checkbox
-                        checked={x.checked}
-                        aria-label={x.title || t('note.untitled')}
-                        onChange={(e) =>
-                          onCambio(x, { checked: (e.target as HTMLInputElement).checked })
-                        }
-                        class="border-border size-5 shrink-0 rounded accent-[var(--sytue-primary)]"
-                      />
+                      <label class="grid shrink-0 cursor-pointer place-items-center pointer-coarse:-m-3 pointer-coarse:p-3">
+                        <Checkbox
+                          checked={x.checked}
+                          aria-label={x.title || t('note.untitled')}
+                          onChange={(e) =>
+                            onCambio(x, { checked: (e.target as HTMLInputElement).checked })
+                          }
+                          class="border-border size-5 shrink-0 rounded accent-[var(--sytue-primary)]"
+                        />
+                      </label>
                     </span>
                     <button
                       type="button"
                       onClick={() => onAbrir(x)}
                       class={cx(
-                        'sytue-focus-ring text-text min-w-0 flex-1 truncate rounded-sm text-left text-base',
+                        'sytue-focus-ring text-text min-w-0 flex-1 truncate rounded-sm text-left text-base pointer-coarse:min-h-[max(44px,2.75rem)]',
                         terminada(x) && 'text-text-muted line-through',
                       )}
                     >

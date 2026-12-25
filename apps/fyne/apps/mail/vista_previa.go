@@ -600,7 +600,7 @@ func (e *textoLargo) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &textoLargoRenderer{
 		e: e, caja: ui.NuevaCaja(tema.Color("surface-sunken", v), tema.Color("border", v), tema.RadioMD),
-		lista: container.NewThemeOverride(e.lista, temaSinRellenoLista{}),
+		lista: container.NewThemeOverride(e.lista, ui.TemaDeLista{}),
 	}
 	return r
 }

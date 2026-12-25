@@ -54,7 +54,7 @@ func TestElRotuloQueNoCabeSeRecorta(t *testing.T) {
 	w := test.NewWindow(p)
 	defer w.Close()
 	w.Resize(fyne.NewSize(630, 40))
-	p.Resize(fyne.NewSize(630, AltoPasos))
+	p.Resize(fyne.NewSize(630, AltoPasos()))
 	xs, ws := p.Tramos(630)
 	for i, m := range p.marcas[:len(p.marcas)-1] {
 		if fin := m.Position().X + m.Size().Width; fin > xs[i]+ws[i]-HuecoPasos-MinFilete+0.01 {

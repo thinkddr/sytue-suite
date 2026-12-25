@@ -163,7 +163,7 @@ export function SidebarSection({
                 // botón (el «Ajustes» de Mail medía 69×14 en producción, 2026-09-21).
                 // Crece a los 24 de WCAG 2.5.8 y devuelve los 10 px con el margen, así
                 // que la cabecera de la sección mide lo mismo que antes.
-                'sytue-overline text-sidebar-fg-muted hover:text-sidebar-fg -my-[5px] -ml-1 inline-flex min-h-[24px] min-w-0 items-center gap-1 rounded-sm pl-1 transition-colors',
+                'sytue-overline text-sidebar-fg-muted hover:text-sidebar-fg -my-[5px] -ml-1 inline-flex min-h-[24px] min-w-0 items-center gap-1 rounded-sm pl-1 transition-colors pointer-coarse:-my-[15px] pointer-coarse:min-h-[max(44px,2.75rem)]',
                 'sytue-focus-ring-chrome focus-visible:outline-none',
               )}
             >
@@ -325,7 +325,7 @@ export function SidebarItem({
     collapsed && 'justify-center',
     // Con acción, el relleno derecho deja su hueco: si no, un rótulo largo pasa
     // por debajo del botón y el contador queda tapado. El triángulo aparte, igual.
-    (action || toggle) && !collapsed && 'pr-9',
+    (action || toggle) && !collapsed && 'pr-9 pointer-coarse:pr-12',
     disabled
       ? 'cursor-not-allowed font-medium opacity-50'
       : active
@@ -468,7 +468,7 @@ function ItemLabel({ label, middle }: { label: string; middle: boolean }): JSX.E
  * el mismo suelo en px que ya lleva `IconButton size="sm"`.
  */
 export const SIDEBAR_ACTION_CLASS =
-  'text-sidebar-fg-muted grid h-6 min-h-[24px] w-6 min-w-[24px] place-items-center rounded-sm transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg disabled:pointer-events-none disabled:opacity-50 sytue-focus-ring-chrome focus-visible:outline-none';
+  'text-sidebar-fg-muted grid h-6 min-h-[24px] w-6 min-w-[24px] place-items-center rounded-sm transition-colors hover:bg-sidebar-hover hover:text-sidebar-fg disabled:pointer-events-none disabled:opacity-50 sytue-focus-ring-chrome focus-visible:outline-none pointer-coarse:-my-2.5 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]';
 
 export interface SidebarActionProps {
   /** Nombre accesible y tooltip: el botón es solo icono. */

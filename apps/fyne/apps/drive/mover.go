@@ -489,8 +489,10 @@ func (c *columnaMover) MinSize([]fyne.CanvasObject) fyne.Size {
 }
 
 func (c *columnaMover) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	c.migas.Move(fyne.NewPos(0, 0))
-	c.migas.Resize(fyne.NewSize(min(c.migas.MinSize().Width, t.Width), ui.MigasEnDialogo.Alto()))
+	// `-ml-2`: el rótulo, y no su `px-2`, empieza en el margen de la caja y del título.
+	sangra := tema.Espacio(2)
+	c.migas.Move(fyne.NewPos(-sangra, 0))
+	c.migas.Resize(fyne.NewSize(min(c.migas.MinSize().Width, t.Width+sangra), ui.MigasEnDialogo.Alto()))
 	y := ui.MigasEnDialogo.Alto() + SeparaMover
 	c.caja.Move(fyne.NewPos(0, y))
 	c.caja.Resize(fyne.NewSize(t.Width, AltoCajaMover))

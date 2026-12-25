@@ -28,7 +28,10 @@ type rejillaRenderer struct {
 	g       *rejilla
 	version int
 
-	marco, cabeza, anillo, ancla *canvas.Rectangle
+	// marco es el borde de la tabla: con `StrokeWidth` salía un par de píxeles por dentro de
+	// la cabecera y de las filas.
+	marco                 *ui.Caja
+	cabeza, anillo, ancla *canvas.Rectangle
 	// resalte es el recuadro de «suelta aquí», encima de todo: las filas tapaban el borde.
 	resalte *canvas.Rectangle
 	// fondos[fila] es el fondo de la fila: alterno, bajo el puntero o con el foco.
@@ -92,8 +95,7 @@ func (r *rejillaRenderer) armar() {
 	r.variante = v
 	tinta, apagada := tema.Color("text", v), tema.Color("text-muted", v)
 
-	r.marco = canvas.NewRectangle(tema.Color("surface", v))
-	r.marco.CornerRadius, r.marco.StrokeWidth, r.marco.StrokeColor = tema.RadioLG, tema.Borde, tema.Color("border", v)
+	r.marco = ui.NuevaCaja(tema.Color("surface", v), tema.Color("border", v), tema.RadioLG)
 	r.cabeza = canvas.NewRectangle(tema.Color("bg-subtle", v))
 	// Solo arriba, con la esquina de dentro del marco: entera dejaba una muesca abajo.
 	r.cabeza.TopLeftCornerRadius, r.cabeza.TopRightCornerRadius = esquinaDentro, esquinaDentro
@@ -102,7 +104,7 @@ func (r *rejillaRenderer) armar() {
 	r.ancla = canvas.NewRectangle(color.Transparent)
 	r.resalte = canvas.NewRectangle(color.Transparent)
 	r.resalte.CornerRadius, r.resalte.StrokeWidth, r.resalte.StrokeColor = tema.RadioLG, tema.AnilloFoco, tema.Color("focus-ring", v)
-	r.objetos = []fyne.CanvasObject{r.marco, r.cabeza}
+	r.objetos = append(r.marco.Objetos(), r.cabeza)
 
 	muestra := ui.NuevoBoton("", nil).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Maximizar, 14)
 	muestra.SoloIcono = true
@@ -148,12 +150,9 @@ func (r *rejillaRenderer) armar() {
 			r.anchos[i] = float32(px)
 		}
 	}
-	r.ancho0 = 2*margenFila0 + anchoNumero
+	r.ancho0 = g.xNumero() + anchoNumero + margenFila0
 	if g.AlAbrir != nil {
 		r.ancho0 += tema.Espacio(1) + r.ladoBoton
-	}
-	if g.AlMarcar != nil {
-		r.ancho0 += ladoMarcar() + tema.Espacio(1)
 	}
 	r.ancho0 = max(r.ancho0, tema.Espacio(12))
 	r.objetos = append(r.objetos, r.ancla, r.anillo, r.resalte)
@@ -363,7 +362,7 @@ func (r *rejillaRenderer) colocarFondos(interior, cab float32) {
 	}
 	r.colocarRango()
 	if r.marcarTodas != nil {
-		r.marcarTodas.Move(fyne.NewPos(margenFila0, 0))
+		r.marcarTodas.Move(fyne.NewPos(xMarcar(), 0))
 		r.marcarTodas.Resize(fyne.NewSize(ladoMarcar(), cab))
 	}
 }
@@ -379,7 +378,7 @@ func (r *rejillaRenderer) Layout(t fyne.Size) {
 	}
 	interior := max(t.Width-2*tema.Borde, 0)
 	cab := g.altoCab()
-	r.marco.Resize(t)
+	r.marco.Redimensionar(t)
 	r.resalte.Resize(t)
 	r.resalte.Hidden = !g.resaltada
 	r.cabeza.Move(fyne.NewPos(tema.Borde, tema.Borde))
@@ -393,13 +392,11 @@ func (r *rejillaRenderer) Layout(t fyne.Size) {
 		r.fondos[fila].Resize(fyne.NewSize(interior, r.alto))
 		r.lineas[fila].Move(fyne.NewPos(tema.Borde, y))
 		r.lineas[fila].Resize(fyne.NewSize(interior, tema.Borde))
-		xNumero := margenFila0
 		if fila < len(r.marcar) {
-			r.marcar[fila].Move(fyne.NewPos(xNumero, y))
+			r.marcar[fila].Move(fyne.NewPos(xMarcar(), y))
 			r.marcar[fila].Resize(fyne.NewSize(ladoMarcar(), r.alto))
-			xNumero += ladoMarcar() + tema.Espacio(1)
 		}
-		ui.ColocarTexto(r.numeros[fila], tema.TextoXS, xNumero, y+(r.alto-tema.TextoXS.Linea)/2)
+		ui.ColocarTexto(r.numeros[fila], tema.TextoXS, g.xNumero(), y+(r.alto-tema.TextoXS.Linea)/2)
 		if fila < len(r.abrir) {
 			b := r.abrir[fila]
 			b.Move(fyne.NewPos(r.ancho0-margenFila0-r.ladoBoton, y+(r.alto-r.ladoBoton)/2))
@@ -485,8 +482,9 @@ func (r *rejillaRenderer) colocarCabeza(cab float32) {
 		xt := xg + conGlifo
 		ui.ColocarTexto(r.titulos[i], tema.TextoSM, xt, (cab-tema.TextoSM.Linea)/2)
 		if conMenu > 0 {
-			r.menus[i].Move(fyne.NewPos(xt+medido+huecoCabeza, (cab-ladoMenuCampo)/2))
-			r.menus[i].Resize(fyne.NewSquareSize(ladoMenuCampo))
+			// Los 44 del dedo crecen hacia fuera: por la izquierda, sobre el nombre, que abre el
+			// mismo menú; por la derecha caben en el relleno de la celda. La cabecera no crece.
+			ui.ColocarDiana(r.menus[i], fyne.NewPos(xt+medido+huecoCabeza, (cab-ladoMenuCampo)/2), fyne.NewSquareSize(ladoMenuCampo))
 		}
 		if i < len(r.tiradores) {
 			r.tiradores[i].Move(fyne.NewPos(x+ancho-anchoTirador, 0))
@@ -610,6 +608,20 @@ func (m *marcaPresente) colocar(x, y, ancho, alto float32) float32 {
 
 // ladoMarcar es lo que ocupa la casilla de una fila: 44 donde se pulsa con el dedo.
 func ladoMarcar() float32 { return ui.SueloTactil(ui.LadoEleccion) }
+
+// xMarcar es dónde empieza esa diana: en el relleno de la fila o, con el dedo, en el canto,
+// para que el cuadradito no se vaya hacia dentro.
+func xMarcar() float32 { return max(margenFila0-(ladoMarcar()-ui.LadoEleccion)/2, 0) }
+
+// xNumero es dónde empieza el número de una fila: a `gap-1` del CUADRADITO y no de su diana.
+// En la web los dos son una etiqueta de 44 en total; sumar la diana, el hueco y el número se
+// llevaba un tercio del ancho de un teléfono en la primera columna.
+func (g *rejilla) xNumero() float32 {
+	if g.AlMarcar == nil {
+		return margenFila0
+	}
+	return xMarcar() + (ladoMarcar()+ui.LadoEleccion)/2 + tema.Espacio(1)
+}
 
 // ajustada dice si alguna columna de las que se ven tiene el ancho puesto a mano.
 func (r *rejillaRenderer) ajustada() bool {

@@ -303,6 +303,7 @@ type TarjetaSegmentacion struct {
 	id string
 
 	moviendo  bool
+	corriendo bool // el dedo corre la lista
 	cancelado bool
 	desp      fyne.Delta
 	desY      float32 // el desplazamiento de la lista
@@ -491,14 +492,18 @@ func (t *TarjetaSegmentacion) Scrolled(e *fyne.ScrollEvent) {
 	t.Refresh()
 }
 
-// Dragged mueve la tarjeta desde su cabecera.
+// Dragged mueve la tarjeta desde su cabecera; con el dedo, en la lista la desplaza.
 func (t *TarjetaSegmentacion) Dragged(e *fyne.DragEvent) {
 	if t.cancelado {
 		return
 	}
 	z := t.lz.Rejilla.z()
 	if !t.moviendo {
-		if e.Position.Y-e.Dragged.DY >= (tema.Borde+altoCabeceraTarjeta)*z {
+		if t.corriendo || e.Position.Y-e.Dragged.DY >= (tema.Borde+altoCabeceraTarjeta)*z {
+			// El dedo no tiene rueda: sin esto, los valores que no caben no se alcanzaban.
+			if t.corriendo = ui.EsTactil(); t.corriendo {
+				t.Scrolled(&fyne.ScrollEvent{Scrolled: e.Dragged})
+			}
 			return
 		}
 		t.moviendo, t.desp = true, fyne.Delta{}
@@ -509,6 +514,7 @@ func (t *TarjetaSegmentacion) Dragged(e *fyne.DragEvent) {
 }
 
 func (t *TarjetaSegmentacion) DragEnd() {
+	t.corriendo = false
 	if t.cancelado {
 		t.cancelado = false
 		return

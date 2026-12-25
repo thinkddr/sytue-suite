@@ -636,9 +636,16 @@ func (p *Papelera) fila(n Nota, v tema.Variante) fyne.CanvasObject {
 	purgar := ui.NuevoBoton(p.tr.T("trash.purge", nil), func() { llamar1(p.AlPurgar, n) })
 	purgar.Variante, purgar.Talla = ui.Fantasma, ui.TallaXS
 	p.purgas[n.ID] = purgar
-	return container.New(ui.Margen{Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5), Izq: tema.Espacio(2), Der: tema.Espacio(2)},
-		container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1},
-			glifoDeHit(n.Tipo, v), textos, restaurar, purgar))
+	fila := container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1}, glifoDeHit(n.Tipo, v), textos, restaurar, purgar)
+	if anchoApp() < ui.CorteSM {
+		// En el teléfono los dos botones van debajo (`max-sm:flex-wrap`), con su rótulo
+		// donde empieza el texto: al lado dejaban al nombre de la nota 120 px en español y
+		// 45 en alemán. El relleno del botón se come el hueco del glifo.
+		fila = container.New(ui.Columna{},
+			container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1}, glifoDeHit(n.Tipo, v), textos),
+			container.New(ui.Margen{Izq: ColumnaGlifoFila}, container.New(ui.Fila{}, restaurar, purgar)))
+	}
+	return container.New(ui.Margen{Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5), Izq: tema.Espacio(2), Der: tema.Espacio(2)}, fila)
 }
 
 // meta es `metaPapelera` de Papelera.tsx: «Cuaderno · Se borra en N días».

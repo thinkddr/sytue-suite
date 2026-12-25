@@ -447,7 +447,7 @@ type filaRecordatorio struct {
 	reloj *ui.Boton
 	// unirse entra en la reunión del evento; nil si no tiene.
 	unirse      *ui.Boton
-	opciones    fyne.CanvasObject
+	opciones    *fyne.Container
 	filete      *canvas.Rectangle
 	fondo       *canvas.Rectangle
 	tituloTexto string
@@ -502,7 +502,8 @@ func (f *filaRecordatorio) ponerPosponer(p *Pantalla, r api.Reminder, abiertas b
 	for _, m := range PosponerMinutos {
 		hijos = append(hijos, ui.NuevoBoton(p.etiquetaDuracion(m), func() { p.posponerRec(r, m) }).Con(ui.Secundario, ui.TallaSM))
 	}
-	f.opciones = container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, hijos...)
+	// `flex-wrap`: en una fila, «1 h» se salía del panel de 320.
+	f.opciones = container.New(ui.Flujo{Hueco: tema.Espacio(1.5)}, hijos...)
 }
 
 // ponerUnirse añade el botón de la cámara, que entra en la reunión.
@@ -535,9 +536,17 @@ func (f *filaRecordatorio) MinSize() fyne.Size { return fyne.NewSize(0, f.AltoPa
 func (f *filaRecordatorio) AltoPara(ancho float32) float32 {
 	alto := 2*espacio2p5 + f.altoTexto(ancho)
 	if f.opciones != nil {
-		alto += espacio2 + f.opciones.MinSize().Height
+		alto += espacio2 + f.altoOpciones(ancho)
 	}
 	return alto
+}
+
+// altoOpciones es el de «Posponer» partido a ese ancho; sin ancho todavía, el de una fila.
+func (f *filaRecordatorio) altoOpciones(ancho float32) float32 {
+	if ancho <= 0 {
+		return f.opciones.MinSize().Height
+	}
+	return ui.AltoFlujo(f.opciones, max(ancho-2*espacio3, 0))
 }
 
 // cabe es el ancho del texto: lo que dejan el aspa y, si están, el reloj y «Unirse», cada
@@ -609,7 +618,7 @@ func (r *filaRecRenderer) Layout(t fyne.Size) {
 	if f.opciones != nil {
 		y := espacio2p5 + f.altoTexto(t.Width) + espacio2
 		f.opciones.Move(fyne.NewPos(espacio3, y))
-		f.opciones.Resize(fyne.NewSize(max(t.Width-2*espacio3, 0), f.opciones.MinSize().Height))
+		f.opciones.Resize(fyne.NewSize(max(t.Width-2*espacio3, 0), f.altoOpciones(t.Width)))
 	}
 	ui.Truncar(f.titulo, f.tituloTexto, tema.TextoSM, ui.Medio, cabe)
 	ui.ColocarTexto(f.titulo, tema.TextoSM, espacio3, espacio2p5)
@@ -670,7 +679,9 @@ func (b *botonCampana) MouseOut()                      { b.encima = false; b.Ref
 
 func (b *botonCampana) AccessibilityLabel() string             { return b.nombre }
 func (b *botonCampana) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
-func (b *botonCampana) MinSize() fyne.Size                     { return fyne.NewSize(LadoBotonIcono, LadoBotonIcono) }
+func (b *botonCampana) MinSize() fyne.Size {
+	return fyne.NewSquareSize(ui.SueloTactil(LadoBotonIcono))
+}
 
 func (b *botonCampana) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())

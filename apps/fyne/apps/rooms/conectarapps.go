@@ -647,7 +647,8 @@ func (c *conexionRooms) pintar() {
 	c.pasos.Actual, c.pasos.Ventana = c.paso, c.lienzo.Size().Width
 	hijos := []fyne.CanvasObject{c.pasos, ui.NuevoRotulo(titulos[c.paso], tema.TextoLG, ui.SemiNegrita, "text")}
 	if c.errorClave != "" {
-		hijos = append(hijos, ui.NuevoRotulo(t.T(c.errorClave, i18n.Vars{"provider": c.nombre()}), tema.TextoSM, ui.Normal, "danger-text"))
+		hijos = append(hijos, ui.NuevoParrafo(t.T(c.errorClave, i18n.Vars{"provider": c.nombre()}), tema.TextoSM, ui.Normal, "danger-text", v).
+			A(max(180, min(520, c.lienzo.Size().Width-48))))
 	}
 	switch {
 	case c.cargando:

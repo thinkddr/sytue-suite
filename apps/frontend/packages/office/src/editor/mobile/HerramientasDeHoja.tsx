@@ -49,7 +49,7 @@ export function HerramientasDeHoja({ parte, ctx, close }: HojaMovilProps): JSX.E
       }}
     >
       <EditorIcon name={icon} />
-      <span class="truncate">{t(COMANDOS[cmd].labelKey)}</span>
+      <span class="line-clamp-2 break-words">{t(COMANDOS[cmd].labelKey)}</span>
     </button>
   );
   const interruptor = (cmd: SheetCommand, puesto: boolean): JSX.Element => (

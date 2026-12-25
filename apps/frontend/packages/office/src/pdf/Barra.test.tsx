@@ -172,3 +172,23 @@ test('la fila de pestañas que no cabe se difumina y, con puntero, lleva su flec
   expect(flecha).not.toBeNull();
   expect(tira.contains(flecha)).toBe(false);
 });
+
+// ROJO DEDUCIDO: pulsar la pestaña que asomaba por el borde la dejaba cortada, y su banda se
+// abría corrida hasta donde se hubiera llevado la de la anterior.
+test('la pestaña que se abre se ve entera y su banda empieza por el principio', async () => {
+  let host!: HTMLElement;
+  act(() => {
+    host = montar();
+  });
+  const tira = host.querySelector<HTMLElement>('[role="tablist"]')!;
+  const banda = host.querySelector<HTMLElement>('[role="toolbar"]')!;
+  const suya = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].at(-1)!;
+  Object.defineProperty(tira, 'clientWidth', { configurable: true, get: () => 300 });
+  Object.defineProperty(tira, 'scrollWidth', { configurable: true, get: () => 420 });
+  tira.getBoundingClientRect = () => new DOMRect(0, 0, 300, 44);
+  suya.getBoundingClientRect = () => new DOMRect(270 - tira.scrollLeft, 0, 60, 44);
+  banda.scrollLeft = 200;
+  await act(async () => suya.click());
+  expect(suya.getBoundingClientRect().right).toBeLessThanOrEqual(300);
+  expect(banda.scrollLeft).toBe(0);
+});

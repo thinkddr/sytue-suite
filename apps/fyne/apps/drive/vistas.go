@@ -158,7 +158,7 @@ func (p *VistaPlana) cuerpo(v tema.Variante, m metaSeccion) fyne.CanvasObject {
 // lista mete las filas en el `px-3 pb-6` desplazable, y pide la página siguiente al
 // acercarse al final: el `IntersectionObserver` de la web con su `rootMargin: 200px`.
 func (p *VistaPlana) lista(v tema.Variante, filas []fyne.CanvasObject) fyne.CanvasObject {
-	contenido := container.New(listaPlana{}, filas...)
+	contenido := container.New(listaPlana{ventana: p.Ventana}, filas...)
 	if p.desplazable == nil {
 		p.desplazable = container.NewVScroll(contenido)
 		p.desplazable.OnScrolled = func(pos fyne.Position) {
@@ -290,8 +290,8 @@ func pieCargarMas(tr *i18n.Translator, cargando bool, alPulsar func(), v tema.Va
 		container.NewCenter(dentro))
 }
 
-// listaPlana apila las filas dentro del `px-3 pb-6` de la lista.
-type listaPlana struct{}
+// listaPlana apila las filas dentro del `px-3 pb-6 max-sm:px-1` de la lista.
+type listaPlana struct{ ventana float32 }
 
 var _ fyne.Layout = listaPlana{}
 
@@ -303,12 +303,13 @@ func (listaPlana) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, alto)
 }
 
-func (listaPlana) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+func (l listaPlana) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	y := float32(0)
-	ancho := max(t.Width-2*CanalonLista, 0)
+	canalon := canalonLista(l.ventana)
+	ancho := max(t.Width-2*canalon, 0)
 	for _, o := range objs {
 		h := o.MinSize().Height
-		o.Move(fyne.NewPos(CanalonLista, y))
+		o.Move(fyne.NewPos(canalon, y))
 		o.Resize(fyne.NewSize(ancho, h))
 		y += h
 	}
@@ -516,7 +517,7 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 		}
 		filas = append(filas, f)
 	}
-	contenido := container.New(listaPlana{}, filas...)
+	contenido := container.New(listaPlana{ventana: d.Ventana}, filas...)
 	if d.desplazable == nil {
 		d.desplazable = container.NewVScroll(contenido)
 	} else {
@@ -531,6 +532,6 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 // raya, con el filete de cada fila, dentro del `px-3` de la lista.
 func (d *VistaDocumentos) esqueleto(v tema.Variante) fyne.CanvasObject {
 	filas := ui.NuevasFilasEsqueleto(FilasEsqueletoDocs, ui.DelanteroTesela, 1)
-	filas.Margen, filas.Filete = CanalonLista, true
+	filas.Margen, filas.Filete = canalonLista(d.Ventana), true
 	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(filas))
 }

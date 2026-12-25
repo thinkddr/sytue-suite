@@ -136,6 +136,17 @@ test('el progreso deja volver a un paso ya completado', () => {
   render(null, host);
 });
 
+test('la barra de pasos mide sus 44 con el dedo desde el primer paso', () => {
+  // Solo los pasos hechos son botón, así que la barra saltaba de 28 a 44 al llegar al
+  // segundo y empujaba el formulario.
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  render(<Wizard steps={steps()} current={0} onCurrentChange={() => {}} />, host);
+  expect(host.querySelector('ol button')).toBeNull();
+  expect(host.querySelector('ol')!.className).toContain('pointer-coarse:min-h-[max(44px,2.75rem)]');
+  render(null, host);
+});
+
 // El paso que sigue a algo ya aplicado en el servidor (los códigos de recuperación
 // tras activar la verificación en dos pasos) aún pide algo, pero no deja volver: el
 // formulario anterior ya no tiene nada que enviar.

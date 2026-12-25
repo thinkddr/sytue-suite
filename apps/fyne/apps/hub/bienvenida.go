@@ -813,7 +813,7 @@ func (r *bienvenidaRenderer) asistente(v tema.Variante) bloque {
 		filete:  canvas.NewRectangle(tema.Color("border-subtle", v)),
 		botones: append(botones, r.c.siguiente),
 	}
-	partes := []bloque{fijoAncho{r.c.pasos, ui.AltoPasos}, cabeza, p.cuerpo, pie}
+	partes := []bloque{fijoAncho{r.c.pasos, ui.AltoPasos()}, cabeza, p.cuerpo, pie}
 	return col(HuecoAsistente, partes...)
 }
 

@@ -6,6 +6,7 @@ package hub
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -169,6 +170,7 @@ type tarjeta struct {
 	sombra   *ui.Sombra
 	caja     *ui.Caja
 	cabecera *ui.CabeceraApp
+	accion   *accionCabecera
 	cuerpo   fyne.CanvasObject
 	// margen es el relleno del cuerpo: 0 a sangre (ver arriba).
 	margen float32
@@ -177,6 +179,10 @@ type tarjeta struct {
 // nuevaTarjeta compone la tarjeta. `acciones` son los enlaces de la derecha de la
 // cabecera.
 func nuevaTarjeta(v tema.Variante, titulo string, cuerpo fyne.CanvasObject, acciones ...fyne.CanvasObject) *tarjeta {
+	accion := &accionCabecera{}
+	for i, a := range acciones {
+		acciones[i] = container.New(accion, a)
+	}
 	t := &tarjeta{
 		// `shadow-[var(--shadow-xs)]` de `Card`, la misma que `ui.Tarjeta`: medida en
 		// Chromium el 2026-12-13 sobre «Hoy» con la hoja del portal de este árbol,
@@ -185,11 +191,29 @@ func nuevaTarjeta(v tema.Variante, titulo string, cuerpo fyne.CanvasObject, acci
 		sombra:   ui.NuevaSombra(tema.SombraXS, RadioTarjeta()).SinInterior(),
 		caja:     ui.NuevaCaja(tema.Color("surface", v), ui.BordeSobre("border-subtle", "surface", v), RadioTarjeta()).ConTrazo(),
 		cabecera: ui.NuevaCabeceraApp(titulo, acciones...),
+		accion:   accion,
 		cuerpo:   cuerpo,
 	}
 	t.cabecera.RadioArriba = max(RadioTarjeta()-tema.Borde, 0)
 	t.ExtendBaseWidget(t)
 	return t
+}
+
+// accionCabecera es el sitio del enlace de una cabecera: con el dedo su diana llega a 44 sin
+// que la cabecera pase del `min-h-12` (`pointer-coarse:-my-2.5` en la web). Si no cabe junto
+// al título y baja a su línea, los 44 son de la línea, que recorta lo que sobresale.
+type accionCabecera struct{ enSuLinea bool }
+
+func (a *accionCabecera) MinSize(o []fyne.CanvasObject) fyne.Size {
+	m := o[0].MinSize()
+	if a.enSuLinea {
+		m.Height = ui.SueloTactil(m.Height)
+	}
+	return m
+}
+
+func (a *accionCabecera) Layout(o []fyne.CanvasObject, t fyne.Size) {
+	ui.ColocarDiana(o[0], fyne.Position{}, t)
 }
 
 // fondo es el de `Card`: la superficie blanca. Fue `.hub-section-card` —gris en reposo
@@ -213,6 +237,13 @@ func (r *tarjetaRenderer) Refresh() {
 
 // AltoCabecera es el `min-h-12` de SectionHeader, con su filete dentro.
 func (t *tarjeta) altoCabecera() float32 { return ui.MedidaCabeceraApp(t.cabecera).Height }
+
+// medirCabecera le da a la cabecera el ancho de la tarjeta y mira si el enlace baja de línea.
+func (t *tarjeta) medirCabecera(ancho float32) {
+	t.cabecera.Ancho = max(ancho-2*tema.Borde, 0)
+	t.accion.enSuLinea = false
+	t.accion.enSuLinea = t.altoCabecera() > ui.MinCabeceraApp
+}
 
 // alto es lo que ocupa la tarjeta con un cuerpo de ese alto interior.
 func (t *tarjeta) alto(interior float32) float32 {
@@ -246,7 +277,7 @@ func (t *tarjeta) objetos() []fyne.CanvasObject {
 func (t *tarjeta) colocar(x, y, ancho, interior float32) {
 	// Medir antes de pintar: una cabecera recién creada todavía tiene ancho cero
 	// y supone una fila. En móvil el enlace puede bajar a otra y necesita más papel.
-	t.cabecera.Ancho = max(ancho-2*tema.Borde, 0)
+	t.medirCabecera(ancho)
 	alto := t.alto(interior)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	t.sombra.Ajustar(fyne.NewPos(x, y), fyne.NewSize(ancho, alto), v)

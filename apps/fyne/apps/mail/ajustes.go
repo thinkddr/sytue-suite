@@ -484,8 +484,7 @@ func (f *filaAjuste) medir(ancho float32) float32 {
 	if !f.apilada {
 		f.anchoText = ancho - b.Width - tema.Espacio(4)
 	}
-	texto := max(f.titulo.MinSize().Height, f.altoInsignia()) +
-		tema.Espacio(0.5) + f.altoDesc()
+	texto := f.altoCabeza() + tema.Espacio(0.5) + f.altoDesc()
 	if f.detalle != nil {
 		texto += tema.Espacio(0.5) + ui.AltoParrafo(f.detalle, f.anchoText)
 	}
@@ -517,6 +516,21 @@ func (f *filaAjuste) altoInsignia() float32 {
 	return f.insignia.MinSize().Height
 }
 
+// insigniaAbajo dice si la insignia baja de línea porque no cabe tras el título
+// (`flex-wrap gap-2`): en el teléfono, «En este dispositivo» se salía de la tarjeta.
+func (f *filaAjuste) insigniaAbajo() bool {
+	return f.insignia != nil && f.titulo.MinSize().Width+tema.Espacio(2)+f.insignia.MinSize().Width > f.anchoText
+}
+
+// altoCabeza es el del título con su insignia, en una línea o en dos.
+func (f *filaAjuste) altoCabeza() float32 {
+	h := f.titulo.MinSize().Height
+	if f.insigniaAbajo() {
+		return h + tema.Espacio(2) + f.altoInsignia()
+	}
+	return max(h, f.altoInsignia())
+}
+
 // colocar pone la fila ya medida en su caja.
 func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 	b := f.medidaControl(ancho)
@@ -531,14 +545,22 @@ func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 		// `items-center`: el bloque de texto y el botón, centrados entre sí.
 		yt += (texto - f.altoTexto()) / 2
 	}
-	linea := max(f.titulo.MinSize().Height, f.altoInsignia())
+	linea := f.altoCabeza()
 	tt := f.titulo.MinSize()
-	f.titulo.Move(fyne.NewPos(x, yt+(linea-tt.Height)/2))
 	f.titulo.Resize(fyne.NewSize(min(tt.Width, f.anchoText), tt.Height))
-	if f.insignia != nil {
+	switch {
+	case f.insigniaAbajo():
+		f.titulo.Move(fyne.NewPos(x, yt))
 		is := f.insignia.MinSize()
-		f.insignia.Move(fyne.NewPos(x+min(tt.Width, f.anchoText)+tema.Espacio(2), yt+(linea-is.Height)/2))
+		f.insignia.Move(fyne.NewPos(x, yt+linea-is.Height))
 		f.insignia.Resize(is)
+	default:
+		f.titulo.Move(fyne.NewPos(x, yt+(linea-tt.Height)/2))
+		if f.insignia != nil {
+			is := f.insignia.MinSize()
+			f.insignia.Move(fyne.NewPos(x+min(tt.Width, f.anchoText)+tema.Espacio(2), yt+(linea-is.Height)/2))
+			f.insignia.Resize(is)
+		}
 	}
 	yd := yt + linea + tema.Espacio(0.5)
 	if f.desc != nil {
@@ -556,7 +578,7 @@ func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 }
 
 func (f *filaAjuste) altoTexto() float32 {
-	alto := max(f.titulo.MinSize().Height, f.altoInsignia()) + tema.Espacio(0.5) + f.altoDesc()
+	alto := f.altoCabeza() + tema.Espacio(0.5) + f.altoDesc()
 	if f.detalle != nil {
 		alto += tema.Espacio(0.5) + ui.AltoParrafo(f.detalle, f.anchoText)
 	}

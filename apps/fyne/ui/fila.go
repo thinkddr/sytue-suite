@@ -577,7 +577,7 @@ func ladoMasFila() float32 { return SueloTactil(LadoMasFila) }
 func medidaCasillaDrive() fyne.Size {
 	m := MedidaEleccion("")
 	if EsTactil() {
-		lado := tema.Espacio(6)
+		lado := LadoEleccionDedo
 		return fyne.NewSize(max(m.Width, lado), max(m.Height, lado))
 	}
 	return m
@@ -659,6 +659,7 @@ func (f *FilaDrive) CreateRenderer() fyne.WidgetRenderer {
 				f.AlMarcar()
 			}
 		})
+		r.casilla.LadoDedo = LadoEleccionDedo
 		r.casilla.SubeTeclas = true // los atajos de Drive (Supr, F2, Esc) tras marcar
 		r.objetos = append(r.objetos, r.casilla)
 	}
@@ -1049,6 +1050,7 @@ func (c *CabeceraDrive) CreateRenderer() fyne.WidgetRenderer {
 		// sí (`someSelected`). Aquí se pinta marcada o no; el tercer estado se cierra
 		// añadiendo un `Parcial bool` a `Eleccion`, que es de otro agente.
 		r.casilla = casillaDeFila(c.Todas, c.RotuloCasilla, c.AlMarcarTodas)
+		r.casilla.LadoDedo = LadoEleccionDedo
 		r.casilla.SubeTeclas = true // los atajos de Drive tras marcar todo con un clic
 		r.objetos = append(r.objetos, r.casilla)
 	}

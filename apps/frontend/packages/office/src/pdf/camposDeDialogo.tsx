@@ -307,6 +307,8 @@ export function DialogoDePaginas({
     >
       <form
         id={id}
+        // El `Modal` cuelga del `body`, fuera de la zona táctil de PdfApp.
+        data-suelo-tactil
         class="flex flex-col gap-3 text-sm"
         onSubmit={(e) => {
           e.preventDefault();

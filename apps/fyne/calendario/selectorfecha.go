@@ -34,10 +34,11 @@ const (
 	pasoHoras = 15
 	// anchoMiniSelector es el mini-mes: siete columnas de 32 y su `px-1`.
 	anchoMiniSelector = 7*32 + 2*RellenoMiniMes
-	// ladoIconoCampo es el botón del icono dentro del campo, y margenIconoCampo lo que
-	// lo separa del borde derecho (el `pr-3` del campo menos el aire del botón).
+	// ladoIconoCampo es el botón del icono dentro del campo, y centroIconoCampo lo que hay
+	// del centro del glifo de 16 al borde derecho (el `pr-3` y medio glifo). Se mide desde
+	// el centro porque el botón crece a 44 con el dedo y el icono no se mueve.
 	ladoIconoCampo   = ui.LadoIconoSM
-	margenIconoCampo = 3*0.25*tema.Rem - (ui.LadoIconoSM-16)/2
+	centroIconoCampo = 3*0.25*tema.Rem + 16/2
 )
 
 // conSelectorFecha envuelve un campo de fecha y hora con el icono que despliega el
@@ -149,7 +150,7 @@ func (l *iconoDentro) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(t)
 	lado := l.boton.MinSize()
-	l.boton.Move(fyne.NewPos(t.Width-tema.Borde-margenIconoCampo-lado.Width, (t.Height-lado.Height)/2))
+	l.boton.Move(fyne.NewPos(t.Width-tema.Borde-centroIconoCampo-lado.Width/2, (t.Height-lado.Height)/2))
 	l.boton.Resize(lado)
 }
 

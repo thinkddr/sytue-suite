@@ -293,14 +293,15 @@ func (v *VistaLlamada) tiraReacciones(vr tema.Variante) fyne.CanvasObject {
 	botones := make([]fyne.CanvasObject, 0, len(llamada.Reacciones))
 	for _, e := range llamada.Reacciones {
 		emoji := e
-		b := ui.NuevoBoton(emoji, func() {
+		// Botón de solo icono y el emoji encima con su cara: la del rótulo no los trae.
+		b := ui.NuevoBoton("", func() {
 			v.reaccionesAbierto = false
 			v.Reaccionar(emoji)
 		}).Con(ui.Fantasma, ui.TallaSM)
 		b.SobreCromo = true
-		b.Rotulo = emoji
+		b.Rotulo, b.SoloIcono = emoji, true
 		b.Ancho = lado
-		botones = append(botones, b)
+		botones = append(botones, container.NewStack(b, emojiSuelto(emoji, tema.TextoLG, vr)))
 	}
 	fondo := canvas.NewRectangle(tema.Color("neutral-900", vr))
 	fondo.CornerRadius = tema.RadioLG
@@ -410,7 +411,7 @@ func (v *VistaLlamada) panelChat(vr tema.Variante) fyne.CanvasObject {
 		v.entradaChat = ui.NuevaEntrada(t.T("meet.chatPlaceholder", nil))
 	}
 	enviar := ui.NuevoBoton(t.T("meet.chatSend", nil), v.EnviarChat).Con(ui.Primario, ui.TallaSM)
-	lista := container.NewVScroll(container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...))
+	lista := desplazaPanel(filas)
 	caja := container.NewBorder(nil, nil, nil, enviar, v.entradaChat)
 	return container.NewBorder(tituloPanel(t.T("meet.chat", nil)), caja, nil, nil, lista)
 }
@@ -437,7 +438,14 @@ func (v *VistaLlamada) panelParticipantes(vr tema.Variante) fyne.CanvasObject {
 	if v.Fallo != "" {
 		filas = append(filas, textoPanel(v.Fallo, "danger-text", vr))
 	}
-	return container.NewVScroll(container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...))
+	return desplazaPanel(filas)
+}
+
+// desplazaPanel es la lista de un panel, medida a su ancho: los párrafos sin colocar se
+// medían a un píxel y dejaban un hueco en blanco al final.
+func desplazaPanel(filas []fyne.CanvasObject) fyne.CanvasObject {
+	return container.NewVScroll(ui.AlAnchoFluido(AnchoPanelLlamada-tema.Borde-2*tema.Espacio(3),
+		container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...)))
 }
 
 // hayPuerta: alguien puede estar esperando a que le abran.
@@ -457,8 +465,9 @@ func (v *VistaLlamada) filasPuerta(vr tema.Variante) []fyne.CanvasObject {
 		}
 		admitir := ui.NuevoBoton(t.T("meet.admit", nil), v.responder(k.Identity, true)).Con(ui.Primario, ui.TallaXS)
 		negar := ui.NuevoBoton(t.T("meet.deny", nil), v.responder(k.Identity, false)).Con(ui.Secundario, ui.TallaXS)
-		filas = append(filas, container.NewBorder(nil, nil, nil,
-			container.New(ui.Fila{Hueco: tema.Espacio(1)}, admitir, negar), textoPanel(quien, "neutral-200", vr)))
+		// El nombre encima: al lado de los dos botones no le quedaba sitio ni para leerse.
+		filas = append(filas, container.New(ui.Columna{Hueco: tema.Espacio(1)}, textoPanel(quien, "neutral-200", vr),
+			container.New(&envuelta{hueco: tema.Espacio(1)}, admitir, negar)))
 	}
 	return filas
 }
@@ -497,7 +506,7 @@ func (v *VistaLlamada) filasParticipante(p llamada.Participante, turno int, vr t
 	expulsar.Rotulo = t.T("meet.removeParticipant", nil) + ": " + nombre
 	return []fyne.CanvasObject{
 		textoPanel(nombre, "neutral-200", vr),
-		container.New(ui.Fila{Hueco: tema.Espacio(1)}, silenciar, palabra, expulsar),
+		container.New(&envuelta{hueco: tema.Espacio(1)}, silenciar, palabra, expulsar),
 	}
 }
 
@@ -551,14 +560,34 @@ func (v *VistaLlamada) grabacion(vr tema.Variante) fyne.CanvasObject {
 	return container.NewStack(fondo, container.New(ui.Margen{Izq: m, Der: m, Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)}, rotulo))
 }
 
+// emojiSuelto pinta un emoji de la llamada con su cara, centrado en lo que le den.
+func emojiSuelto(e string, esc tema.Escalon, vr tema.Variante) fyne.CanvasObject {
+	tx := ui.TextoConCara(e, esc, tema.Emoji(), tema.Color("neutral-0", vr))
+	return container.New(centroEmoji{tx: tx, esc: esc}, tx)
+}
+
+type centroEmoji struct {
+	tx  *canvas.Text
+	esc tema.Escalon
+}
+
+func (c centroEmoji) MinSize([]fyne.CanvasObject) fyne.Size {
+	return ui.MedirConCara(c.tx.Text, c.esc, c.tx.FontSource)
+}
+
+func (c centroEmoji) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	m := c.MinSize(nil)
+	ui.ColocarTexto(c.tx, c.esc, (t.Width-m.Width)/2, (t.Height-m.Height)/2)
+}
+
 // flotantes son las reacciones en vuelo, centradas sobre la barra.
-func (v *VistaLlamada) flotantes() fyne.CanvasObject {
+func (v *VistaLlamada) flotantes(vr tema.Variante) fyne.CanvasObject {
 	if len(v.reacciones) == 0 {
 		return nil
 	}
 	objs := make([]fyne.CanvasObject, 0, len(v.reacciones))
 	for _, r := range v.reacciones {
-		objs = append(objs, ui.NuevoRotulo(r.emoji, tema.Texto2XL, ui.Normal, "neutral-0"))
+		objs = append(objs, emojiSuelto(r.emoji, tema.Texto2XL, vr))
 	}
 	return container.New(ui.Fila{Hueco: tema.Espacio(2)}, objs...)
 }

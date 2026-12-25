@@ -230,6 +230,11 @@ func (e *envuelta) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(0, colocarEnvuelto(objs, 0, 0, ancho, e.hueco, false))
 }
 
+// AltoCon es lo que ocupa a un ancho que aún no le han dado (`ui.AltoA`).
+func (e *envuelta) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return colocarEnvuelto(objs, 0, 0, ancho, e.hueco, false)
+}
+
 func (e *envuelta) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	e.ancho = t.Width
 	colocarEnvuelto(objs, 0, 0, t.Width, e.hueco, true)

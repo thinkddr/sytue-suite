@@ -336,7 +336,8 @@ export function DialogoFirmar({
         </>
       }
     >
-      <div class="flex flex-col gap-3">
+      {/* El `Modal` cuelga del `body`, fuera de la zona táctil del visor. */}
+      <div data-suelo-tactil class="flex flex-col gap-3">
         <p class="text-text min-w-0 truncate text-sm font-medium" title={pdf.ruta}>
           {pdf.nombre}
         </p>

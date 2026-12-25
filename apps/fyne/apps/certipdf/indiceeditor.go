@@ -453,7 +453,7 @@ func (x *panelIndice) colores(m Marcador, ancho float32) fyne.CanvasObject {
 			b := ui.NuevaMuestraColor(tinta, x.t(rotulo), func() { x.rehacer(clave, func(m *Marcador) { m.Color = c.Valor }) })
 			b.Lado = ladoMuestraBarra
 			d := nuevaDianaMuestra(b)
-			d.sin = sin
+			d.sin, d.junta = sin, true
 			return d
 		})
 		d.muestra.Elegida = suyo.ID == c.ID
@@ -465,7 +465,7 @@ func (x *panelIndice) colores(m Marcador, ancho float32) fyne.CanvasObject {
 	for _, c := range tokens.PaletaDeUsuario {
 		todas = append(todas, muestra(c, c.Clave(), conColor))
 	}
-	hueco := tema.Espacio(1.5)
+	hueco := HuecoPaleta
 	if ui.EsTactil() {
 		hueco = 0 // el aire lo pone la diana
 	}

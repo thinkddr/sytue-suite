@@ -285,21 +285,23 @@ function DelegationSection({
       {delegates.length > 0 ? (
         <ul class="divide-border border-border flex flex-col divide-y rounded-md border">
           {delegates.map((g) => (
-            <li key={g.grantee} class="flex items-center justify-between gap-3 px-3 py-2.5">
-              <span class="text-text truncate text-sm">{g.grantee}</span>
-              <div class="flex shrink-0 items-center gap-2">
-                <span class="sytue-meta">{permLabel(t, g.permission, true)}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  class="text-text-subtle hover:text-danger-text"
-                  aria-label={t('shared.revokeDelegate', { person: g.grantee })}
-                  onClick={() => handleRemove(g)}
-                >
-                  <Icon name="close" size={16} />
-                </Button>
+            <li key={g.grantee} class="flex items-center gap-2 px-3 py-2.5">
+              {/* En el teléfono el permiso va debajo: al lado, «In meinem Namen senden»
+                  dejaba la dirección en once letras. */}
+              <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:flex-col max-md:items-stretch max-md:gap-0">
+                <span class="text-text truncate text-sm">{g.grantee}</span>
+                <span class="sytue-meta shrink-0">{permLabel(t, g.permission, true)}</span>
               </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                class="text-text-subtle hover:text-danger-text shrink-0"
+                aria-label={t('shared.revokeDelegate', { person: g.grantee })}
+                onClick={() => handleRemove(g)}
+              >
+                <Icon name="close" size={16} />
+              </Button>
             </li>
           ))}
         </ul>
@@ -567,21 +569,23 @@ function AclEditor({
       ) : (
         <ul class="divide-border border-border flex flex-col divide-y rounded-md border">
           {grants.map((g) => (
-            <li key={g.grantee} class="flex items-center justify-between gap-3 px-3 py-2.5">
-              <span class="text-text truncate text-sm">{g.grantee}</span>
-              <div class="flex shrink-0 items-center gap-2">
-                <span class="sytue-meta">{permLabel(t, g.permission, false)}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  class="text-text-subtle hover:text-danger-text"
-                  aria-label={t('shared.revokeAccess', { person: g.grantee })}
-                  onClick={() => handleRemove(g)}
-                >
-                  <Icon name="close" size={16} />
-                </Button>
+            <li key={g.grantee} class="flex items-center gap-2 px-3 py-2.5">
+              {/* En el teléfono el permiso va debajo: al lado, «In meinem Namen senden»
+                  dejaba la dirección en once letras. */}
+              <div class="flex min-w-0 flex-1 items-center justify-between gap-3 max-md:flex-col max-md:items-stretch max-md:gap-0">
+                <span class="text-text truncate text-sm">{g.grantee}</span>
+                <span class="sytue-meta shrink-0">{permLabel(t, g.permission, false)}</span>
               </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                class="text-text-subtle hover:text-danger-text shrink-0"
+                aria-label={t('shared.revokeAccess', { person: g.grantee })}
+                onClick={() => handleRemove(g)}
+              >
+                <Icon name="close" size={16} />
+              </Button>
             </li>
           ))}
         </ul>

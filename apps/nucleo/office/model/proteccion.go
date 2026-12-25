@@ -913,7 +913,7 @@ func sinProteccion(s estilo) estilo {
 }
 
 func union[V any](a, b map[string]V) map[string]struct{} {
-	out := make(map[string]struct{}, len(a)+len(b))
+	out := make(map[string]struct{}, max(len(a), len(b)))
 	for k := range a {
 		out[k] = struct{}{}
 	}

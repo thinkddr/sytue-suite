@@ -91,7 +91,7 @@ func (p *Pantalla) ponerMarca(pag Pagina, hm Herramienta, g Gesto, rgb [3]float6
 			a.Trazos = append(a.Trazos, aPDF(t))
 		}
 	}
-	p.anotar([]AnotacionNueva{a})
+	p.comentar([]AnotacionNueva{a})
 }
 
 // gestoConMarca: sobre un comentario, lo elige y lo mueve; y con uno elegido, un clic fuera

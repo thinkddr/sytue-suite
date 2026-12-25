@@ -4,20 +4,32 @@
 package pdf
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
 
 // AccionDeBoton es lo que hace un botón al pulsarlo.
 type AccionDeBoton struct {
-	// Hace es "restablecer", "pagina" o "web"; vacío, nada. "otra" solo se lee: no es una de
-	// esas, o hace algo más.
+	// Hace es "restablecer", "pagina", "web", "ocultar", que enseña u oculta campos, "imagen",
+	// que deja elegir la suya (pdfformimagen.go), o una de accionesConNombre; vacío, nada. "otra"
+	// solo se lee: no es una de esas, o hace algo más.
 	Hace string `json:"hace"`
+	// Muestra y Oculta son los campos que enseña y los que oculta, también si es "otra" y es solo
+	// parte de lo que hace.
+	Muestra []string `json:"muestra,omitempty"`
+	Oculta  []string `json:"oculta,omitempty"`
 	AdondeLleva
 }
 
+// accionesConNombre son las órdenes del lector (/Named) que se entienden (§12.6.4.11).
+var accionesConNombre = map[string]pdfName{
+	"siguiente": "NextPage", "anterior": "PrevPage", "primera": "FirstPage", "ultima": "LastPage", "imprimir": "Print",
+}
+
 // accionDeBoton lee lo que hace un botón al pulsarlo o al soltarlo.
-func (d *PDFDoc) accionDeBoton(widget, campo pdfDict, porObjeto map[int]int) *AccionDeBoton {
+func (d *lectorDeCampos) accionDeBoton(widget, campo pdfDict) *AccionDeBoton {
 	var acciones []pdfDict
 	for _, dict := range []pdfDict{widget, campo} {
 		aa, _ := d.resolver(dict["AA"]).(pdfDict)
@@ -34,22 +46,125 @@ func (d *PDFDoc) accionDeBoton(widget, campo pdfDict, porObjeto map[int]int) *Ac
 		return nil
 	}
 	if len(acciones) == 1 && d.resolver(acciones[0]["Next"]) == nil {
-		if s, _ := d.resolver(acciones[0]["S"]).(pdfName); s == "ResetForm" {
+		switch s, _ := d.resolver(acciones[0]["S"]).(pdfName); s {
+		case "ResetForm":
 			return &AccionDeBoton{Hace: "restablecer"}
+		case "JavaScript":
+			if esGuionDeImagen(d.textoDeGuion(acciones[0]["JS"])) {
+				return &AccionDeBoton{Hace: "imagen"}
+			}
+		case "Named":
+			n, _ := d.resolver(acciones[0]["N"]).(pdfName)
+			for hace, orden := range accionesConNombre {
+				if n == orden {
+					return &AccionDeBoton{Hace: hace}
+				}
+			}
 		}
-		if a, ok := d.adondeLlevaLaAccion(acciones[0], porObjeto); ok && a.URL != "" {
+		if a, ok := d.adondeLlevaLaAccion(acciones[0], d.porObjeto); ok && a.URL != "" {
 			return &AccionDeBoton{Hace: "web", AdondeLleva: a}
 		} else if ok {
 			return &AccionDeBoton{Hace: "pagina", AdondeLleva: a}
 		}
 	}
-	return &AccionDeBoton{Hace: "otra"}
+	otra := cadenaDeBoton{accion: &AccionDeBoton{Hace: "otra"}}
+	for _, a := range acciones {
+		otra.cadena = append(otra.cadena, d.cadenaDeAcciones(a)...)
+	}
+	d.cadenas = append(d.cadenas, otra)
+	return otra.accion
 }
 
-// rotuloDeBoton es el texto de un botón. Nil si enseña una imagen: cambiarlo no se vería.
+// cadenaDeBoton es todo lo que hace un botón de los que hacen algo más que ir a un sitio.
+type cadenaDeBoton struct {
+	accion *AccionDeBoton
+	cadena []pdfDict
+}
+
+// maxNombresEnBotones corta los que caben entre todos los botones: mil que ocultan los mismos
+// cinco mil campos ocupan poco en el fichero y mucho aquí.
+const maxNombresEnBotones = 1 << 20
+
+// losQueOcultan dice qué campos enseña y cuáles oculta cada botón. Va al final, con los nombres
+// de todos: el de un grupo es el de cada uno de los suyos.
+func (d *lectorDeCampos) losQueOcultan(campos []CampoFormulario) {
+	if len(d.cadenas) == 0 {
+		return
+	}
+	deGrupo := map[string][]string{}
+	for _, c := range campos {
+		deGrupo[c.Nombre] = append(deGrupo[c.Nombre], c.Nombre)
+		for i, r := range c.Nombre {
+			if r == '.' {
+				deGrupo[c.Nombre[:i]] = append(deGrupo[c.Nombre[:i]], c.Nombre)
+			}
+		}
+	}
+	quedan := maxNombresEnBotones
+	for _, b := range d.cadenas {
+		ocultos, hace := map[string]bool{}, "ocultar"
+		for _, a := range b.cadena {
+			nombres, ok := d.losDeHide(a, deGrupo, &quedan)
+			if !ok {
+				hace = "otra"
+			}
+			h, si := d.resolver(a["H"]).(bool)
+			for _, n := range nombres {
+				ocultos[n] = h || !si // manda la última
+			}
+		}
+		if len(ocultos) > 0 {
+			b.accion.Hace = hace
+		}
+		for _, n := range slices.Sorted(maps.Keys(ocultos)) {
+			if ocultos[n] {
+				b.accion.Oculta = append(b.accion.Oculta, n)
+			} else {
+				b.accion.Muestra = append(b.accion.Muestra, n)
+			}
+		}
+	}
+}
+
+// losDeHide son los campos que nombra una acción /Hide (§12.6.4.10). Falso si no lo es, o si
+// nombra algo que no es un campo entero: un comentario, o uno solo de los sitios de un campo.
+func (d *lectorDeCampos) losDeHide(accion pdfDict, deGrupo map[string][]string, quedan *int) (nombres []string, ok bool) {
+	if s, _ := d.resolver(accion["S"]).(pdfName); s != "Hide" {
+		return nil, false
+	}
+	lista, esLista := d.resolver(accion["T"]).(pdfArray)
+	if !esLista {
+		lista = pdfArray{accion["T"]}
+	}
+	ok = true
+	for _, o := range lista {
+		suyos := deGrupo[d.nombreDeReferencia(o)] // ninguno, si ya se quitó
+		if !d.esCampoEntero(o) {
+			suyos, ok = nil, false
+		}
+		if *quedan -= len(suyos) + 1; *quedan < 0 {
+			return nil, false
+		}
+		nombres = append(nombres, suyos...)
+	}
+	return nombres, ok
+}
+
+func (d *lectorDeCampos) esCampoEntero(o pdfObj) bool {
+	w, ok := d.resolver(o).(pdfDict)
+	if !ok {
+		return true // su nombre
+	}
+	sub, _ := d.resolver(w["Subtype"]).(pdfName)
+	padre, _ := d.resolver(w["Parent"]).(pdfDict)
+	return (sub == "" || sub == "Widget") && (w["T"] != nil || len(d.widgetsDeCampo(padre)) == 1)
+}
+
+// rotuloDeBoton es el texto de un botón. Nil si enseña una imagen, o es solo para eso: cambiarlo
+// no se vería.
 func (l *lienzo) rotuloDeBoton(w pdfDict) *string {
 	campo, rotulo, ok := l.campoParaDibujar(w, l.atributosDeCampo(w), [4]float64{})
-	if !ok || campo.Tipo != CampoBoton || l.d.conImagen(w) {
+	if !ok || campo.Tipo != CampoBoton || l.d.conImagen(w) || l.d.soloIcono(w) {
 		return nil
 	}
 	return &rotulo
@@ -65,6 +180,12 @@ func (c *editorDeCampos) boton(campo CampoFormulario, x CampoCambiado) error {
 	}
 	var accion pdfDict
 	if x.Accion != nil {
+		campos := c.losCampos()
+		for _, n := range slices.Concat(x.Accion.Muestra, x.Accion.Oculta) {
+			if !slices.ContainsFunc(campos, func(f CampoFormulario) bool { return cuelgaDe(f.Nombre, n) }) {
+				return inputError(fmt.Sprintf("The form has no field called %q.", n))
+			}
+		}
 		var err error
 		if accion, err = x.Accion.diccionario(c.d); err != nil {
 			return err
@@ -92,6 +213,7 @@ func (c *editorDeCampos) boton(campo CampoFormulario, x CampoCambiado) error {
 		if accion != nil {
 			w["A"] = accion
 		}
+		c.paraImagen(num, w, x.Accion.Hace == "imagen")
 	}
 	return nil
 }
@@ -112,11 +234,31 @@ func (c *editorDeCampos) sinAccion(dict pdfDict) {
 
 // diccionario es la acción escrita; nil es ninguna.
 func (a AccionDeBoton) diccionario(doc *PDFDoc) (accion pdfDict, err error) {
+	if orden := accionesConNombre[a.Hace]; orden != "" {
+		return pdfDict{"S": pdfName("Named"), "N": orden}, nil
+	}
 	switch a.Hace {
 	case "":
 		return accion, nil
 	case "restablecer":
 		return pdfDict{"S": pdfName("ResetForm")}, nil
+	case "imagen":
+		return pdfDict{"S": pdfName("JavaScript"), "JS": pdfString(guionDeImagen)}, nil
+	case "ocultar":
+		if len(a.Muestra) > 0 {
+			accion = ocultarCampos(a.Muestra, false)
+		}
+		if len(a.Oculta) > 0 {
+			antes := ocultarCampos(a.Oculta, true)
+			if accion != nil {
+				antes["Next"] = accion
+			}
+			accion = antes
+		}
+		if accion == nil {
+			return nil, inputError("Choose the fields that the button shows or hides.")
+		}
+		return accion, nil
 	case "web":
 		if strings.TrimSpace(a.URL) == "" {
 			return nil, ErrEnlaceImposible
@@ -137,6 +279,14 @@ func (a AccionDeBoton) diccionario(doc *PDFDoc) (accion pdfDict, err error) {
 	return accion, nil
 }
 
+func ocultarCampos(nombres []string, oculta bool) pdfDict {
+	lista := make(pdfArray, len(nombres))
+	for i, n := range nombres {
+		lista[i] = cadenaDeTexto(n)
+	}
+	return pdfDict{"S": pdfName("Hide"), "T": lista, "H": oculta}
+}
+
 // porDefecto pone lo que «Restablecer» deja en un campo. Si enseñaba el de antes, pasa a
 // enseñar el nuevo.
 func (c *editorDeCampos) porDefecto(nombre string, x CampoCambiado) error {
@@ -145,7 +295,7 @@ func (c *editorDeCampos) porDefecto(nombre string, x CampoCambiado) error {
 	}
 	valor := *x.PorDefecto
 	// Con las opciones, el tope y el formato que acaban de cambiar.
-	campos := c.d.CamposDelFormulario()
+	campos := c.losCampos()
 	campo := campos[slices.IndexFunc(campos, func(f CampoFormulario) bool { return f.Nombre == nombre })]
 	dv, err := c.valorPorDefecto(campo, valor)
 	if err != nil {

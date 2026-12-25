@@ -46,7 +46,7 @@ func TestOcultarLosComentarios(t *testing.T) {
 
 	// Poner uno avisa, y desde el aviso se vuelven a ver.
 	c := p.Contenido
-	p.anotar([]AnotacionNueva{{Tipo: "tinta", Trazos: [][][2]float64{{{100, 100}, {200, 100}}}, Opacidad: 1, Grosor: 2}})
+	p.comentar([]AnotacionNueva{{Tipo: "tinta", Trazos: [][][2]float64{{{100, 100}, {200, 100}}}, Opacidad: 1, Grosor: 2}})
 	hasta(t, func() bool { return !p.Trabajando && p.Contenido != c })
 	if !strings.Contains(p.Aviso, "ocultos") || !p.sinComentarios || pintado() {
 		t.Fatalf("al poner uno dice %q", p.Aviso)

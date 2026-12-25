@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateERP "git.sytue.eu/sytue/one/apps/nucleo/erp"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -64,8 +65,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// la que se pintan sus guardianes (`apps/erp`). conjunto.Solo la acaba de abrir a
 	// 1280×800 y aún no se ve, así que suelta esto es lo mismo que hacía el `main`.
 	// Dentro de un conjunto el apoderado no pasa Resize a la ventana de verdad: allí
-	// manda el anfitrión.
-	w.Resize(fyne.NewSize(1280, 744))
+	// manda el anfitrión. Y donde la persona la haya dejado, manda ella.
+	ventana.PorDefecto(w, fyne.NewSize(1280, 744))
 
 	var current *erp.Pantalla
 	var pendingURL *url.URL

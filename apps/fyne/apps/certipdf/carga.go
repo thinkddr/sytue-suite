@@ -61,7 +61,8 @@ func (p *Pantalla) Abrir(doc *Documento) {
 	p.olvidarCertificado()
 	p.porEnfocar, p.sinResaltar = 0, false
 	p.PaginaActual, p.Ajuste = 1, AjusteAncho
-	p.zonas, p.camposNuevos, p.comentarios, p.campos, p.duplicando = nil, nil, nil, nil, false
+	p.soltarCensura()
+	p.camposNuevos, p.comentarios, p.campos, p.duplicando = nil, nil, nil, false
 	p.olvidarTramos()
 	p.olvidarArticulo()
 	p.peticion, p.sinEntregar, p.bloqueando = nil, "", false
@@ -108,17 +109,18 @@ func (p *Pantalla) cargar(clave string) {
 	}
 	p.Recomponer()
 	desde, hasta := p.lasQueSeVen()
-	escala, tanda, sin := p.escalaDe(desde), p.tanda, p.sinComentarios
+	escala, tanda, como := p.escalaDe(desde), p.tanda, p.comoSeVe()
+	vigente := p.pedirLectura()
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
 		doc.PonerClave(clave)
-		dibujadas := doc.vistasAparte(ctx, desde, hasta, escala, sin)
+		dibujadas := doc.vistasAparte(ctx, desde, hasta, escala, como)
 		c, err := doc.Contenido(ctx)
 		vistas := <-dibujadas
 		fyne.Do(func() {
 			defer p.avisarRed()
-			if p.doc != doc {
+			if !vigente() {
 				return
 			}
 			if err != nil {
@@ -157,6 +159,14 @@ func (p *Pantalla) cargar(clave string) {
 			}
 		})
 	}()
+}
+
+// pedirLectura da con qué saber, al llegar, si esa lectura sigue siendo la última que se ha pedido del
+// documento que se ve.
+func (p *Pantalla) pedirLectura() func() bool {
+	p.relectura++
+	doc, esta := p.doc, p.relectura
+	return func() bool { return p.doc == doc && p.relectura == esta }
 }
 
 // lasQueSeVen son la primera página que asoma y la última de las que se vuelven a dibujar de una vez
@@ -202,7 +212,7 @@ func (p *Pantalla) pedirLote(desde int) {
 	if p.escala == 0 {
 		p.escala = p.escalaDeDibujo()
 	}
-	escala, tanda, sin := p.escalaDe(faltan[0]), p.tanda, p.sinComentarios
+	escala, tanda, como := p.escalaDe(faltan[0]), p.tanda, p.comoSeVe()
 	if i := slices.IndexFunc(faltan, func(n int) bool { return p.escalaDe(n) != escala }); i > 0 {
 		faltan = faltan[:i]
 		defer p.pedirLote(desde)
@@ -213,7 +223,7 @@ func (p *Pantalla) pedirLote(desde int) {
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
-		imgs, err := doc.Vistas(ctx, faltan[0], faltan[len(faltan)-1], escala, sin)
+		imgs, err := doc.Vistas(ctx, faltan[0], faltan[len(faltan)-1], escala, como)
 		fyne.Do(func() {
 			defer p.avisarRed()
 			if p.doc != doc || p.tanda != tanda {
@@ -408,6 +418,9 @@ func (p *Pantalla) falloAlAplicar(err error, hecho func(bool)) {
 	if q := campoRechazado(err); q != nil && p.panel != nil && p.Contenido != nil {
 		p.panel.respuestas().rechazar(q)
 	}
+	if p.panel != nil {
+		p.panel.accionesP.trasFallar(err)
+	}
 	p.Recomponer()
 	if hecho != nil {
 		hecho(false)
@@ -439,6 +452,9 @@ func (p *Pantalla) avisoDe(op string, r api.PDFAplicado, mensaje string) string 
 	// zona que se quitaron enteras.
 	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Letras-Sustituidas")); n > 0 {
 		partes = append(partes, p.tv("pdf.saved.lettersSubstituted", i18n.Vars{"count": n}))
+	}
+	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Letras-Como-Texto")); n > 0 {
+		partes = append(partes, p.tv("pdf.saved.lettersKept", i18n.Vars{"count": n}))
 	}
 	if n, _ := strconv.Atoi(r.Cabecera.Get("X-Sytue-Imagenes-Quitadas")); n > 0 {
 		partes = append(partes, p.tv("pdf.saved.imagesRemoved", i18n.Vars{"count": n}))
@@ -552,15 +568,29 @@ var erroresPDF = map[string]string{
 	"pdf_signature_blocks_full":  "pdf.error.signatureRequest.blocksFull",
 	"pdf_unknown_letters":        "pdf.error.unknownLetters",
 	"pdf_comment_locked":         "pdf.error.commentLocked",
+	"pdf_property_name":          "pdf.error.propertyName",
 	"pdf_nothing_to_erase":       "pdf.error.nothingToErase",
+	"pdf_texts_apart":            "pdf.error.textsApart",
+	"pdf_text_not_split":         "pdf.error.textNotSplit",
+	"pdf_text_no_shapes":         "pdf.error.textNoShapes",
 	"pdf_pages_mismatch":         "pdf.error.pagesMismatch",
+	"pdf_no_comments":            "pdf.report.none",
+	"pdf_pages_none":             "pdf.error.pagesNone",
+	"pdf_outline_too_long":       "pdf.error.outlineLong",
+	"pdf_crop_none":              "pdf.error.cropNone",
 	"pdf_poster_too_big":         "pdf.error.posterTooBig",
 	"pdf_link_invalid":           "pdf.error.linkInvalid",
 	"pdf_links_none":             "pdf.error.linksNone",
 	"pdf_destination_name_taken": "pdf.error.destName",
 	"pdf_destination_missing":    "pdf.error.destMissing",
 	"pdf_article_missing":        "pdf.error.articleMissing",
-	"pdf_media_unknown":          "pdf.error.mediaUnknown",
+	// Quitar acciones: la lista ya no es la de ahora, o no hay ninguna de esas.
+	"pdf_actions_changed":  "pdf.error.actionsChanged",
+	"pdf_actions_none":     "pdf.error.actionsNone",
+	"pdf_media_unknown":    "pdf.error.mediaUnknown",
+	"pdf_export_empty":     "pdf.export.empty",
+	"pdf_images_too_big":   "pdf.export.tooBig",
+	"pdf_copy_not_allowed": "pdf.blocked.copy",
 	// La imagen o el PDF de una marca de agua o de un fondo.
 	"pdf_layer_file_unreadable": "pdf.error.layerFile.unreadable",
 	"pdf_layer_file_too_large":  "pdf.error.layerFile.tooLarge",
@@ -801,7 +831,7 @@ func (p *Pantalla) MostrarPortada(pdf *api.PDF, loc i18n.Locale) {
 			p.MostrarPortada(pdf, loc)
 		}
 	}
-	po.AlCrear, po.AlElegir, po.AlEscanear = p.AlCrear, p.AlElegir, p.AlEscanear
+	po.AlCrear, po.AlElegir, po.AlEscanear, po.AlPegar = p.AlCrear, p.AlElegir, p.AlEscanear, p.AlPegar
 	po.AlAbrir = func(f api.File) {
 		if p.AlAbrirRuta != nil {
 			ruta := "/" + api.PDFCarpeta + "/" + f.Name

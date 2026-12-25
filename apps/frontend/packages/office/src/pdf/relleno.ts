@@ -10,13 +10,55 @@
  * por tecla.
  */
 import { useLayoutEffect, useMemo, useReducer, useRef } from 'preact/hooks';
-import type { Campo, FormularioCalculado, Restablecimiento, SitioDeCampo } from './api';
-import { campoRechazado, restablecerCampos } from './campos';
+import type {
+  AccionDeBoton,
+  Campo,
+  FormularioCalculado,
+  Restablecimiento,
+  SitioDeCampo,
+} from './api';
+import { campoRechazado, conImagen, restablecerCampos } from './campos';
+import {
+  conLoEscrito,
+  guardarEntradas,
+  leerEntradas,
+  seRecuerda,
+  sugerencias,
+} from './entradasDeFormulario';
 import type { FuentePdf } from './fuente';
+import type { ImagenElegida } from './imagenElegida';
 
 type Valores = Record<string, string>;
 
+/** Sugerir no lo hace un desplegable: sin la flecha con la que los marca Chromium. */
+export const SIN_FLECHA = '[&::-webkit-calendar-picker-indicator]:hidden!';
+
 const NADA: Valores = {};
+
+type Imagenes = Record<string, ImagenElegida | null>;
+
+/** Lo escrito, los campos que ha ocultado (true) o enseñado un botón y las imágenes elegidas. */
+interface Pendiente {
+  valores: Valores;
+  ocultos: Record<string, boolean>;
+  imagenes: Imagenes;
+}
+const NADA_PENDIENTE: Pendiente = { valores: NADA, ocultos: {}, imagenes: {} };
+
+/** De lo que hay puesto, lo que no va en lo que se está guardando: también lo que va y ya se ha
+ *  deshecho. */
+function loQueQueda<T>(
+  ahora: Record<string, T>,
+  mandado: Record<string, T>,
+  deshecho: (v: T) => T,
+): Record<string, T> {
+  return Object.fromEntries(
+    Object.keys({ ...mandado, ...ahora })
+      .map((n) => [n, n in ahora ? ahora[n]! : deshecho(mandado[n]!)] as const)
+      .filter(([n, v]) => !(n in mandado) || mandado[n] !== v),
+  );
+}
+
 /** Las cuentas y con qué valores se echaron: las de antes no valen para lo de ahora. */
 type Totales = FormularioCalculado & { con: Valores };
 const SIN_TOTALES: Totales = { valores: {}, visibles: {}, con: {} };
@@ -30,12 +72,13 @@ export function valorDelDocumento(c: Campo): string {
   return v === 'Off' && (c.tipo === 'casilla' || c.tipo === 'opcion') ? '' : v;
 }
 
-/** Lo que hay que guardar: solo lo que es distinto de lo que trae el documento. */
-export function cambiosDe(campos: readonly Campo[], escrito: Valores): Valores {
+/** Lo que hay que guardar: solo lo que es distinto de lo que trae el documento, o de lo que ya se
+ *  ha guardado en él. */
+export function cambiosDe(campos: readonly Campo[], escrito: Valores, guardado = NADA): Valores {
   const out: Valores = {};
   for (const c of campos) {
     const v = c.calculado ? undefined : escrito[c.nombre];
-    if (v !== undefined && v !== valorDelDocumento(c)) out[c.nombre] = v;
+    if (v !== undefined && v !== (guardado[c.nombre] ?? valorDelDocumento(c))) out[c.nombre] = v;
   }
   return out;
 }
@@ -46,7 +89,8 @@ export function quedaMarcado(c: Campo, s: SitioDeCampo, valor: string): boolean 
   if (s.valor === valor) return true;
   if (c.tipo === 'casilla') return valor === 'si' && s.valor === c.estado_activado;
   // El panel elige por el nombre de la opción: si la tienen varios sitios, el primero.
-  return c.sitios?.find((x) => (x.opcion ?? x.valor) === valor) === s;
+  const todos = [...(c.sitios ?? []), ...(c.ocultos ?? [])];
+  return todos.find((x) => (x.opcion ?? x.valor) === valor) === s;
 }
 
 export interface Relleno {
@@ -59,13 +103,37 @@ export interface Relleno {
   /** Se ha terminado de escribir: toca echar las cuentas. */
   dejar: () => void;
   restablecer: (accion?: Restablecimiento) => void;
+  /** Enseña y oculta los campos que dice un botón. */
+  ocultar: (accion: Pick<AccionDeBoton, 'muestra' | 'oculta'>) => void;
+  /** Si uno de los sitios de un campo se ve ahora. */
+  seVe: (c: Campo, s: SitioDeCampo) => boolean;
+  /** Los campos que un botón ha ocultado (true) o enseñado, y el documento aún no. */
+  ocultos: () => Record<string, boolean>;
+  /** La elegida para un campo de imagen; `null` si se le quita la que trae el documento. */
+  imagen: (c: Campo) => ImagenElegida | null | undefined;
+  ponerImagen: (c: Campo, imagen: ImagenElegida | null) => void;
+  /** Las elegidas, en base64, y vacío en los que se quedan sin ella. */
+  imagenes: () => Valores;
   descartar: () => void;
-  /** Lo que se guardaría. */
+  /** Los valores que se guardarían. */
   cambios: () => Valores;
   hayCambios: () => boolean;
+  /** Dice qué se está guardando, con lo oculto y las imágenes de ahora: al volver a leer el documento, eso ya está
+   *  en él. Con `null`, que al final no se ha guardado. */
+  guardando: (datos: Valores | null) => void;
+  /** Lo que se ha hecho y no va en lo que se está guardando. */
+  pendiente: () => Pendiente;
   /** El campo que el motor no admite, con el aviso del propio impreso si lo tiene. */
   rechazo: () => { campo: string; aviso: string } | null;
   rechazar: (e: unknown) => void;
+  /** Lo que se ha elegido para ese campo no vale, y por qué. */
+  noVale: (c: Campo, aviso: string) => void;
+  /** Si aquí se puede recordar lo que se escribe: de un documento de la bóveda, nada. */
+  recuerda: boolean;
+  /** Lo de otras veces que empieza como lo escrito; `null` en un campo del que no se recuerda. */
+  sugerir: (c: Campo) => string[] | null;
+  /** Lo que se acaba de guardar, para otra vez. */
+  recordar: (datos: Valores) => void;
   /** Avisa de cada cambio, hasta que se llama a lo que devuelve. */
   suscribir: (f: () => void) => () => void;
 }
@@ -73,15 +141,38 @@ export interface Relleno {
 export function crearRelleno(
   campos: readonly Campo[],
   calcular: (datos: Valores) => Promise<FormularioCalculado>,
+  recuerda = false,
+  pendiente = NADA_PENDIENTE,
 ): Relleno {
   const conCuentas = campos.some((c) => c.calculado || c.formato);
   const oyentes = new Set<() => void>();
-  let escrito = NADA;
+  const porNombre = new Map(campos.map((c) => [c.nombre, c]));
+  let escrito = pendiente.valores;
+  let ocultos: Record<string, boolean> = {};
+  let mandado = NADA_PENDIENTE;
+  let imagenes: Imagenes = {};
   // Lo que ya se dejó de escribir, que es con lo que se echan las cuentas.
   let firme = NADA;
   let totales = SIN_TOTALES;
   let rechazo: ReturnType<Relleno['rechazo']> = null;
   let vuelta = 0;
+
+  const ponerOculto = (nombre: string, si: boolean) => {
+    const c = porNombre.get(nombre);
+    // Solo lo que es distinto de como está en el documento.
+    if ((si ? c?.sitios : c?.ocultos)?.length) ocultos[nombre] = si;
+    else delete ocultos[nombre];
+  };
+  for (const [n, si] of Object.entries(pendiente.ocultos)) ponerOculto(n, si);
+  const ponerImagen = (c: Campo, imagen: ImagenElegida | null) => {
+    imagenes = { ...imagenes };
+    if (imagen || conImagen(c)) imagenes[c.nombre] = imagen;
+    else delete imagenes[c.nombre];
+  };
+  for (const [n, i] of Object.entries(pendiente.imagenes)) {
+    const c = porNombre.get(n);
+    if (c) ponerImagen(c, i);
+  }
 
   const avisar = () => oyentes.forEach((f) => f());
   const valor = (c: Campo) =>
@@ -127,7 +218,7 @@ export function crearRelleno(
       (c.calculado || totales.con[c.nombre] === valor(c)
         ? totales.visibles[c.nombre]
         : undefined) ?? valor(c),
-    cambiado: (c) => valor(c) !== valorDelDocumento(c),
+    cambiado: (c) => valor(c) !== valorDelDocumento(c) || c.nombre in imagenes,
     poner: (c, v) => {
       escrito = { ...escrito, [c.nombre]: v };
       if (rechazo?.campo === c.nombre) rechazo = null;
@@ -143,13 +234,58 @@ export function crearRelleno(
       for (const c of campos) todos[c.nombre] = escrito[c.nombre] ?? valorDelDocumento(c);
       deUnaVez(restablecerCampos(campos, todos, accion));
     },
-    descartar: () => deUnaVez(NADA),
+    ocultar: ({ muestra = [], oculta = [] }) => {
+      ocultos = { ...ocultos };
+      for (const n of muestra) ponerOculto(n, false);
+      for (const n of oculta) ponerOculto(n, true);
+      avisar();
+    },
+    seVe: (c, s) => !(ocultos[c.nombre] ?? c.ocultos?.includes(s) ?? false),
+    ocultos: () => ocultos,
+    imagen: (c) => imagenes[c.nombre],
+    ponerImagen: (c, imagen) => {
+      ponerImagen(c, imagen);
+      if (rechazo?.campo === c.nombre) rechazo = null;
+      avisar();
+    },
+    imagenes: () =>
+      Object.fromEntries(
+        Object.entries(imagenes).map(([n, i]) => [n, i?.url.slice(i.url.indexOf(',') + 1) ?? '']),
+      ),
+    descartar: () => {
+      ocultos = {};
+      imagenes = {};
+      deUnaVez(NADA);
+    },
     cambios: () => cambiosDe(campos, escrito),
-    hayCambios: () => Object.keys(cambiosDe(campos, escrito)).length > 0,
+    hayCambios: () =>
+      Object.keys({ ...cambiosDe(campos, escrito), ...ocultos, ...imagenes }).length > 0,
+    guardando: (valores) => {
+      mandado = valores === null ? NADA_PENDIENTE : { valores, ocultos, imagenes };
+    },
+    pendiente: () => ({
+      valores: cambiosDe(campos, escrito, mandado.valores),
+      // Lo que se manda ocultar y ya se ha vuelto a enseñar, también: al leerlo estará oculto.
+      ocultos: loQueQueda(ocultos, mandado.ocultos, (si) => !si),
+      imagenes: loQueQueda<ImagenElegida | null>(imagenes, mandado.imagenes, () => null),
+    }),
     rechazo: () => rechazo,
     rechazar: (e) => {
       rechazo = campoRechazado(e);
       avisar();
+    },
+    noVale: (c, aviso) => {
+      rechazo = { campo: c.nombre, aviso };
+      avisar();
+    },
+    recuerda,
+    sugerir: (c) => {
+      const e = recuerda && seRecuerda(c) ? leerEntradas() : null;
+      return e && sugerencias(e, c, valor(c));
+    },
+    recordar: (datos) => {
+      const e = recuerda ? leerEntradas() : null;
+      if (e) guardarEntradas(conLoEscrito(e, campos, datos));
     },
     suscribir: (f) => {
       oyentes.add(f);
@@ -158,24 +294,35 @@ export function crearRelleno(
   };
 }
 
-/** Lo escrito en este documento. Con otra lectura empieza de cero: lo escrito ya está en
- *  él, o era de otro. */
+/** Lo escrito en este documento. Al volver a leerlo queda lo que se escribió mientras se
+ *  guardaba lo demás; si es otro, nada. */
 export function useRelleno(
   campos: readonly Campo[],
-  fuente: Pick<FuentePdf, 'calcular'>,
+  fuente: Pick<FuentePdf, 'calcular' | 'local'>,
   clave: string,
 ): Relleno {
   const con = useRef({ fuente, clave });
   con.current = { fuente, clave };
-  return useMemo(
-    () =>
-      crearRelleno(campos, (d) => con.current.fuente.calcular(d, con.current.clave || undefined)),
-    [campos],
-  );
+  const antes = useRef<{ relleno: Relleno; de: typeof fuente } | null>(null);
+  return useMemo(() => {
+    const { fuente: de } = con.current;
+    const relleno = crearRelleno(
+      campos,
+      (d) => con.current.fuente.calcular(d, con.current.clave || undefined),
+      !de.local,
+      antes.current?.de === de ? antes.current.relleno.pendiente() : undefined,
+    );
+    relleno.dejar();
+    antes.current = { relleno, de };
+    return relleno;
+  }, [campos]);
 }
 
 /** Lee algo del relleno y vuelve a dibujar el componente solo cuando eso cambia. */
-export function useDelRelleno<T extends string | boolean>(relleno: Relleno, lee: () => T): T {
+export function useDelRelleno<T extends string | boolean | ImagenElegida | null | undefined>(
+  relleno: Relleno,
+  lee: () => T,
+): T {
   const [, redibujar] = useReducer((n: number) => n + 1, 0);
   const leido = lee();
   const ultimo = useRef({ lee, leido });

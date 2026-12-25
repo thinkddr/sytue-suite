@@ -175,6 +175,17 @@ func (a *Avisos) Reprogramar(origen string, lista []Aviso, ahora time.Time) erro
 	return errors.Join(errs...)
 }
 
+// Reajustar vuelve a contar lo que falta para cada aviso, tras despertar el equipo. Solo hace
+// falta con un reloj del proceso, que se para mientras duerme; los del sistema van en hora.
+func (a *Avisos) Reajustar() {
+	if a == nil {
+		return
+	}
+	if r, ok := a.sis.(interface{ Reajustar() }); ok {
+		r.Reajustar()
+	}
+}
+
 // Programados son las claves y horas de lo programado de un origen, en orden.
 func (a *Avisos) Programados(origen string) []Aviso {
 	a.mu.Lock()
@@ -196,7 +207,20 @@ type Temporizador struct {
 	Avisar func(Aviso)
 
 	mu     sync.Mutex
-	relojs map[string]*time.Timer
+	relojs map[string]*reloj
+	// repaso pone los relojes en hora cada [cadaRepaso] mientras quede alguno.
+	repaso *time.Timer
+}
+
+// cadaRepaso es lo más tarde que suena un recordatorio que venció con el equipo dormido
+// donde nadie avisa de que ha despertado (un Linux sin logind), o si se cambia la hora. Es
+// variable para las pruebas.
+var cadaRepaso = time.Minute
+
+type reloj struct {
+	*time.Timer
+	// cuando va sin el reloj monótono, que es el que se para.
+	cuando time.Time
 }
 
 // Programar arranca un reloj.
@@ -204,12 +228,13 @@ func (t *Temporizador) Programar(etiqueta string, a Aviso) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.relojs == nil {
-		t.relojs = map[string]*time.Timer{}
+		t.relojs = map[string]*reloj{}
 	}
 	if r := t.relojs[etiqueta]; r != nil {
 		r.Stop()
 	}
-	t.relojs[etiqueta] = time.AfterFunc(time.Until(a.Cuando), func() {
+	cuando := a.Cuando.Round(0)
+	t.relojs[etiqueta] = &reloj{cuando: cuando, Timer: time.AfterFunc(time.Until(cuando), func() {
 		t.mu.Lock()
 		delete(t.relojs, etiqueta)
 		avisar := t.Avisar
@@ -217,8 +242,34 @@ func (t *Temporizador) Programar(etiqueta string, a Aviso) (string, error) {
 		if avisar != nil {
 			avisar(a)
 		}
-	})
+	})}
+	if t.repaso == nil {
+		t.repaso = time.AfterFunc(cadaRepaso, t.repasar)
+	}
 	return etiqueta, nil
+}
+
+func (t *Temporizador) repasar() {
+	t.Reajustar()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.relojs) == 0 {
+		t.repaso = nil // sin nada pendiente, el equipo puede dormirse tranquilo
+		return
+	}
+	t.repaso.Reset(cadaRepaso)
+}
+
+// Reajustar vuelve a poner cada reloj con la hora de pared. Lo que venció durmiendo avisa ya.
+func (t *Temporizador) Reajustar() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, r := range t.relojs {
+		// Uno que ya ha saltado y espera el cerrojo avisaría dos veces.
+		if r.Stop() {
+			r.Reset(time.Until(r.cuando))
+		}
+	}
 }
 
 // EnProceso: lo programado no sobrevive a cerrar la app.

@@ -20,11 +20,11 @@ func collectNumbers(args []*Arg) ([]float64, Error) {
 }
 
 // collectA es el criterio de las «A» (AVERAGEA, MAXA…): los booleanos cuentan siempre y
-// el texto no vacío cuenta como 0.
+// el texto cuenta como 0, también el vacío; una celda en blanco no.
 func collectA(args []*Arg) ([]float64, Error) {
 	out := []float64{}
 	for _, a := range args {
-		for _, fila := range a.Matrix() {
+		for _, fila := range a.cruda() {
 			for _, v := range fila {
 				switch x := v.(type) {
 				case Error:
@@ -34,9 +34,7 @@ func collectA(args []*Arg) ([]float64, Error) {
 				case bool:
 					out = append(out, b2f(x))
 				case string:
-					if x != "" {
-						out = append(out, 0)
-					}
+					out = append(out, 0)
 				}
 			}
 		}
@@ -191,7 +189,7 @@ func contar(cuenta func(v Value, a *Arg) bool) fn {
 	return func(_ *FnCtx, args []*Arg) any {
 		n := 0.0
 		for _, a := range args {
-			for _, fila := range a.Matrix() {
+			for _, fila := range a.cruda() {
 				for _, v := range fila {
 					if cuenta(v, a) {
 						n++
@@ -269,9 +267,9 @@ func esNumero(v Value, a *Arg) bool {
 	case float64:
 		return true
 	case bool:
-		return a.Ref() == nil
+		return a.suelto()
 	case string:
-		if a.Literal() {
+		if a.Literal() && a.suelto() {
 			_, err := numeroDeLiteral(x)
 			return err == ""
 		}
@@ -311,8 +309,8 @@ var funcionesEstadistica = map[string]fn{
 	"AVERAGE":    deNumeros(collectNumbers, media),
 	"AVERAGEA":   deNumeros(collectA, media),
 	"COUNT":      contar(esNumero),
-	"COUNTA":     contar(func(v Value, _ *Arg) bool { return v != "" }),
-	"COUNTBLANK": contar(func(v Value, _ *Arg) bool { return v == "" }),
+	"COUNTA":     contar(func(v Value, _ *Arg) bool { return !esVacia(v) }),
+	"COUNTBLANK": contar(func(v Value, _ *Arg) bool { return v == "" || esVacia(v) }),
 	"MAX":        maximoMinimo(collectNumbers, func(v, m float64) bool { return v > m }),
 	"MAXA":       maximoMinimo(collectA, func(v, m float64) bool { return v > m }),
 	"MIN":        maximoMinimo(collectNumbers, func(v, m float64) bool { return v < m }),

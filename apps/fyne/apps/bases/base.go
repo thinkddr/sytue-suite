@@ -295,7 +295,7 @@ func (p *Pantalla) objetoBase(v tema.Variante) fyne.CanvasObject {
 		nombre = p.t("nav.title")
 	}
 	estrecha := p.tam.Width > 0 && p.tam.Width < ui.CorteSM
-	volver := ui.NuevoBotonIcono(iconos.ChevronIzquierda, p.t("base.back"), p.volverALista)
+	volver := ui.EsAtras(ui.NuevoBotonIcono(iconos.ChevronIzquierda, p.t("base.back"), p.volverALista))
 	volver.Lado, volver.TamIcono = ui.SueloTactil(ui.LadoIconoLG), 18
 
 	izq := []fyne.CanvasObject{volver}

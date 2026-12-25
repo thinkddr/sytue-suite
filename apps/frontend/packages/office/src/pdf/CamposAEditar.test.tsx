@@ -602,6 +602,47 @@ test('un botón: su texto y lo que hace al pulsarlo', async () => {
   expect(cambios.pop()!.accion).toEqual({ hace: 'web', url: 'ana@example.org', destino: 0 });
 });
 
+test('un botón que muestra y oculta campos, o que pide algo al lector', async () => {
+  const marcas = (cual: 0 | 1) =>
+    [...document.querySelectorAll('form fieldset')][cual]!.querySelectorAll<HTMLInputElement>(
+      'input',
+    );
+  const nombres = [...new Set(campos.map((c) => c.nombre))];
+  abrirOtro({ tipo: 'boton' });
+  escribir('Al pulsarlo', 'ocultar');
+  // Sin ningún campo no hace nada: no se guarda.
+  expect(boton('Aplicar').disabled).toBe(true);
+  expect(marcas(0)).toHaveLength(marcas(1).length);
+  marcar(marcas(0)[0]!);
+  marcar(marcas(0)[1]!);
+  marcar(marcas(1)[0]!);
+  // El que se marca en una lista se quita de la otra.
+  expect([marcas(0)[0]!.checked, marcas(0)[1]!.checked, marcas(1)[0]!.checked]).toEqual([
+    false,
+    true,
+    true,
+  ]);
+  await aplicar();
+  expect(cambios.pop()!.accion).toEqual({
+    hace: 'ocultar',
+    destino: 0,
+    muestra: [nombres[1]!],
+    oculta: [nombres[0]!],
+  });
+  abrirOtro({ tipo: 'boton' });
+  expect(opcionesDe('Al pulsarlo')).toEqual(
+    expect.arrayContaining(['Página siguiente', 'Página anterior', 'Primera página']),
+  );
+  expect(opcionesDe('Al pulsarlo')).toEqual(expect.arrayContaining(['Última página', 'Imprimir']));
+  escribir('Al pulsarlo', 'imprimir');
+  await aplicar();
+  expect(cambios.pop()!.accion).toEqual({ hace: 'imprimir', destino: 0 });
+  abrirOtro({ tipo: 'boton' });
+  escribir('Al pulsarlo', 'imagen');
+  await aplicar();
+  expect(cambios.pop()!.accion).toEqual({ hace: 'imagen', destino: 0 });
+});
+
 const conMayus = (nombre: string, sitio = 0): void => {
   tecla(campo(nombre, sitio), 'Enter', { shiftKey: true });
   pintar();
@@ -733,6 +774,7 @@ test('alinear, igualar y repartir', async () => {
   conMayus('nif');
   act(() => boton('Alinear').click());
   expect(boton('Distribuir verticalmente').disabled).toBe(true); // con dos no hay nada en medio
+  expect(document.querySelectorAll('[role="separator"]')).toHaveLength(3); // entre los cuatro grupos
   act(() => boton('Alinear a la derecha').click());
   expect(cambios.map((c) => c.rect)).toEqual([
     [106, 150, 120, 164],
@@ -745,6 +787,7 @@ test('alinear, igualar y repartir', async () => {
   // El botón se inhabilita mientras se guarda; después, el teclado vuelve a ellos.
   trabajando = true;
   pintar();
+  expect(boton('Alinear').disabled).toBe(true);
   (document.activeElement as HTMLElement).blur();
   trabajando = false;
   pintar();

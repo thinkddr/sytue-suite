@@ -84,8 +84,7 @@ export const ro: AppCatalog<typeof en> = {
   'denied.title': 'Nu aveți permisiunea',
   'demo.denied':
     'Nu aveți permisiunea de a vedea aceste date. Cereți acces administrării organizației.',
-  'demo.loadError':
-    'Datele nu au putut fi încărcate ({error}). Încercați din nou peste câteva secunde.',
+  'demo.loadError': 'Datele nu au putut fi încărcate. {error}',
   'demo.banner':
     'Mod demonstrativ — acestea sunt date de exemplu. Modificările nu se salvează până nu este conectat planul de control.',
   'toast.demoMode.title': 'Mod demonstrativ',
@@ -140,7 +139,6 @@ export const ro: AppCatalog<typeof en> = {
   'service.managed.app': 'Aplicație open source',
   'service.status.running': 'rulează',
   'service.status.provisioning': 'în pregătire',
-  'service.status.paused': 'în pauză',
   'projects.subtitle':
     'Conectați un depozit și implementați în câteva secunde. Suveranitate 100% în UE.',
   'projects.searchLabel': 'Căutați un proiect',
@@ -213,9 +211,6 @@ export const ro: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Proiectul a fost creat',
   'projects.hook.ready.desc':
     'Se va implementa automat la fiecare push, după ce indicați furnizorului Git unde să le trimită.',
-  'projects.hook.once': 'Copiați secretul acum: nu îl mai putem afișa',
-  'projects.hook.once.desc':
-    'El dovedește că un push provine cu adevărat din depozitul dumneavoastră. Îl stocăm criptat și nu mai este afișat niciodată. Dacă îl pierdeți, puteți genera altul din setările proiectului.',
   'projects.hook.url': 'Adresa de notificare',
   'projects.hook.secret': 'Secret de semnare',
   'projects.hook.next': 'Ce urmează',
@@ -258,8 +253,6 @@ export const ro: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Fiecare push în {project} creează o previzualizare; publicați sau reveniți cu un clic.',
   'deployments.redeploy': 'Reimplementează',
   'deployments.tab.all': 'Toate ({count})',
   'deployments.tab.production': 'Producție ({count})',
@@ -342,7 +335,7 @@ export const ro: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} nu va mai deservi trafic în acest proiect, iar certificatul său TLS va fi revocat. Acțiunea nu poate fi anulată.',
   'env.subtitle':
-    'Sunt injectate în implementări; secretele sunt criptate în Secret Manager și nu ajung niciodată în depozit.',
+    'Sunt injectate în implementări; secretele sunt criptate și nu ajung niciodată în depozit.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -404,9 +397,8 @@ export const ro: AppCatalog<typeof en> = {
     'Doar previzualizările ramurilor o văd. Folosiți-o pentru a oferi codului neverificat credențiale separate în locul celor de producție.',
   'db.provision.title': 'Acest proiect nu are încă o bază de date',
   'db.provision.desc':
-    'Creăm un Postgres 16 gestionat, cu copii de rezervă automate și un API REST. Rămâne în UE și se conectează singur la aplicație.',
+    'Creăm un Postgres 18 gestionat, cu copii de rezervă automate și un API REST. Rămâne în UE și se conectează singur la aplicație.',
   'db.provision.cta': 'Creează baza de date',
-  'db.provision.started': 'Se creează baza de date…',
   'db.provision.fail': 'Baza de date nu a putut fi creată',
   'db.backup.download': 'Descarcă',
   'db.backup.download.aria': 'Descarcă copia de rezervă {backup}',
@@ -426,13 +418,10 @@ export const ro: AppCatalog<typeof en> = {
   'db.drop.title': 'Șterge această bază de date',
   'db.drop.desc':
     'Odată cu ea dispare și volumul: tabele, rânduri și copiile de rezervă deja făcute.',
-  'db.drop.action': 'Șterge baza de date',
   'db.drop.fail': 'Baza de date nu a putut fi ștearsă',
-  'db.drop.confirm.title': 'Ștergeți baza de date?',
   'db.drop.confirm.body':
     'Tot conținutul se pierde, iar orice aplicație care o folosește nu mai funcționează imediat. Nici restaurarea unei copii de rezervă nu va mai fi posibilă.',
-  'db.drop.confirm.action': 'Șterge definitiv',
-  'db.subtitle': 'Postgres 16 gestionat, cu API REST automat — date, SQL și credențiale.',
+  'db.subtitle': 'Postgres 18 gestionat, cu API REST automat — date, SQL și credențiale.',
   'db.tab.tables': 'Tabele',
   'db.tab.sql': 'Editor SQL',
   'db.tab.api': 'API și credențiale',
@@ -484,16 +473,12 @@ export const ro: AppCatalog<typeof en> = {
   'db.api.desc':
     'Fiecare tabel expus generează automat endpointuri REST. Credențialele sunt injectate în implementările proiectului fără configurare suplimentară.',
   'db.api.restUrl': 'URL-ul endpointului REST',
-  'db.api.anonKey': 'cheie anon (publică)',
-  'db.api.serviceKey': 'cheie service (pe server)',
   'db.api.reveal': 'Afișează',
   'db.api.reveal.fail': 'Șirul de conexiune nu a putut fi obținut.',
   'db.api.reveal.forbidden':
     'Parola este vizibilă doar cu drepturi de proprietate sau de administrare.',
   'db.api.connectionString': 'Șir de conexiune',
   'db.api.examples': 'Exemple de utilizare',
-  'db.api.secretsNote':
-    'Cheile reale se află în Variabile de mediu (Scaleway Secret Manager). Nu sunt stocate niciodată în depozit.',
   'db.restore.action': 'Restaurează',
   'db.restore.loadFail': 'Copiile de rezervă nu au putut fi încărcate',
   'db.restore.started': 'Restaurare în curs',
@@ -515,7 +500,6 @@ export const ro: AppCatalog<typeof en> = {
   'storage.access': 'Acces compatibil S3',
   'storage.injected': 'injectat în proiect',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Cheie de acces',
   'storage.empty.title': 'Bucket gol',
   'storage.empty.desc':
     'Încă nu există obiecte. Încărcați-le prin API-ul compatibil S3, cu endpointul și cheia de acces de mai sus.',
@@ -561,7 +545,6 @@ export const ro: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Una dintre imaginile deja compilate ale proiectului.',
   'functions.field.command': 'Comandă de pornire',
   'functions.field.command.hint': 'Opțional: doar dacă imaginea nu o pornește singură.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Încă nu s-a compilat nimic',
   'functions.noImages.desc':
     'O funcție rulează cod deja compilat. Implementați o dată acest proiect și imaginea lui va apărea aici.',
@@ -599,7 +582,6 @@ export const ro: AppCatalog<typeof en> = {
   'tasks.job.created': 'Sarcina {name} a pornit',
   'tasks.job.created.desc': 'Rulează o singură dată, apoi se oprește singură.',
   'tasks.run.action': 'Rulează acum',
-  'tasks.run.aria': 'Rulează acum {name}',
   'tasks.run.done': '{name} a pornit',
   'tasks.run.done.desc':
     'Rulează cu aceeași imagine și comandă ca execuția programată. Ieșirea se vede în „Jurnale”.',
@@ -651,8 +633,6 @@ export const ro: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Eliminați această sarcină?',
   'tasks.confirm.body':
     '{name} nu va mai rula de acum încolo. Nimic din ce a rulat deja nu se anulează.',
-  'copy.manage': 'Gestionează',
-  'copy.manageLabel': 'Gestionează {label} în Variabile de mediu',
   'copy.copy': 'Copiază',
   'billing.subtitle':
     'Planul, cheltuielile din această perioadă și facturile. Prețuri simple pe unitate, fără surprize.',
@@ -1204,7 +1184,6 @@ export const ro: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Portul pe care ascultă aplicația. Îl transmitem și în variabila PORT, deci dacă este respectată, nu trebuie schimbat nimic.',
-  'runtime.port.use': 'Folosește portul obișnuit pentru {framework} ({port})',
   'runtime.healthPath': 'Cale de verificare a stării',
   'runtime.healthPath.help':
     'Sondele readiness și liveness o apelează. Trebuie să răspundă 2xx fără autentificare.',
@@ -1743,8 +1722,6 @@ export const ro: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Expirare',
   'tokens.field.project.help': 'Dacă alegeți unul, tokenul nu poate atinge niciun alt proiect.',
   'tokens.onlyProject': 'doar {project}',
-  'usage.byProject.partial':
-    'Sunt mai multe înregistrări decât se pot citi deodată: această repartizare este incompletă.',
   'usage.csv.unit': 'Unitate',
   'usage.forecast': 'Prognoză la sfârșitul lunii',
   'usage.forecast.line': '{amount} {unit} estimate · {included} incluse',
@@ -1754,4 +1731,121 @@ export const ro: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Ar depăși limita de {limit}',
   'usage.forecast.soon': 'Încă nu sunt destule date pentru a prognoza luna.',
   'usage.forecast.within': 'În limita de {limit}',
+  'service.status.failed': 'cu probleme',
+  'service.status.deleting': 'se șterge',
+  'storage.truncated':
+    'Sunt mai multe de {count}: scrieți începutul numelui pentru a le găsi pe celelalte.',
+  'db.sql.truncated': 'Mai sunt rânduri: se afișează doar primele.',
+  'db.sql.timedOut': 'Interogarea a durat prea mult și a fost întreruptă.',
+  'error.invalid_state':
+    'Nu se poate în starea actuală. Reîncărcați pagina pentru a vedea ce s-a schimbat.',
+  'error.domain_taken': 'Acest domeniu este deja folosit de alt proiect.',
+  'error.public_rest_taken':
+    'Acest proiect publică deja altă bază de date la aceeași adresă. Mai întâi trebuie oprită publicarea ei.',
+  'error.deploy_frozen': 'Producția este înghețată. Dezghețați-o din „Implementări”.',
+  'env.scopeField.help.allSecret':
+    'Un secret pentru tot ajunge doar în producție. Ca să îl aibă și previzualizările, adăugați altul cu aceeași cheie, doar pentru ele.',
+  'person.apiToken': 'Token API',
+  'audit.action.deploy.create': 'Implementare',
+  'audit.action.deploy.rollback': 'Revenire la o versiune anterioară',
+  'audit.action.env.set': 'Salvare de variabilă',
+  'audit.action.env.delete': 'Ștergere de variabilă',
+  'audit.action.env.export': 'Descărcare a tuturor variabilelor',
+  'audit.action.exec.open': 'Deschidere de terminal în aplicație',
+  'audit.action.db.query': 'Executare de interogare SQL',
+  'audit.action.db.credentials.reveal': 'Vizualizare a parolei bazei de date',
+  'audit.action.service.provision': 'Creare de serviciu',
+  'audit.action.service.delete': 'Ștergere de serviciu împreună cu datele',
+  'audit.action.storage.delete': 'Ștergere de fișier',
+  'audit.action.project.update': 'Modificare a setărilor unui proiect',
+  'audit.action.domain.add': 'Adăugare de domeniu',
+  'audit.action.member.invite': 'Trimitere de invitație',
+  'audit.action.deploy.freeze': 'Înghețare a producției',
+  'storage.provision.title': 'Acest proiect nu are încă spațiu de stocare',
+  'storage.provision.desc':
+    'Creăm un bucket compatibil S3 pentru fișierele aplicației. Rămâne în UE și se conectează singur la ea.',
+  'storage.provision.cta': 'Creează spațiul de stocare',
+  'storage.provision.fail': 'Spațiul de stocare nu a putut fi creat',
+  'storage.drop.title': 'Șterge acest spațiu de stocare',
+  'storage.drop.desc': 'Se șterg bucketul și toate fișierele din el.',
+  'storage.drop.fail': 'Spațiul de stocare nu a putut fi șters',
+  'storage.drop.confirm.body':
+    'Toate fișierele se pierd, iar orice aplicație care le folosește nu le mai găsește imediat.',
+  'service.preparing': 'De obicei durează câteva minute. Pagina se actualizează singură.',
+  'db.noTables.title': 'Încă nu există tabele',
+  'db.noTables.desc': 'Creați-le din editorul SQL sau cu migrările aplicației.',
+  'members.tokensRevoked': 'Tokenurile API create de această persoană nu mai funcționează.',
+  'deployments.subtitle':
+    'Fiecare push pe ramura principală se publică, iar fiecare PR are previzualizarea lui.',
+  'audit.action.deploy.unfreeze': 'Dezghețare a producției',
+  'audit.action.deploy.cancel': 'Anulare de implementare',
+  'audit.action.deploy.promote_preview': 'Promovare de previzualizare în producție',
+  'audit.action.deploy.blocked_frozen': 'Implementare oprită: producția este înghețată',
+  'audit.action.app.restart': 'Repornire a aplicației',
+  'audit.action.alert.create': 'Creare de alertă',
+  'audit.action.alert.update': 'Modificare de alertă',
+  'audit.action.alert.delete': 'Ștergere de alertă',
+  'audit.action.uptime.create': 'Creare de verificare a disponibilității',
+  'audit.action.uptime.update': 'Modificare de verificare a disponibilității',
+  'audit.action.uptime.delete': 'Ștergere de verificare a disponibilității',
+  'audit.action.domain.verify': 'Verificare de domeniu',
+  'audit.action.db.explain': 'Analiză de interogare SQL',
+  'audit.action.exec.close': 'Închidere de terminal',
+  'audit.action.member.invitation.accept': 'Acceptare de invitație',
+  'audit.action.member.invitation.revoke': 'Retragere de invitație',
+  'audit.action.org.update': 'Modificare a setărilor organizației',
+  'audit.action.project.clone': 'Duplicare de proiect',
+  'audit.action.project.create_from_template': 'Creare de proiect dintr-un șablon',
+  'audit.action.project.preview_protection.enable': 'Protejare a previzualizărilor cu parolă',
+  'audit.action.project.preview_protection.disable': 'Eliminare a parolei previzualizărilor',
+  'audit.action.project.webhook_secret.rotate': 'Înlocuire a secretului de semnare al webhookului',
+  'audit.action.service.backup': 'Creare de copie de rezervă',
+  'audit.action.service.backup.download': 'Descărcare de copie de rezervă',
+  'audit.action.service.run': 'Pornire manuală a unei sarcini',
+  'audit.action.service.update': 'Modificare de serviciu',
+  'audit.action.storage.presign': 'Cerere de link către un fișier',
+  'spend.belowPlan':
+    'Trebuie să fie cel puțin cât taxa planului dumneavoastră ({base}): cu mai puțin nu s-ar putea implementa nimic.',
+  'projects.hook.once': 'Copiați secretul de semnare',
+  'projects.hook.once.desc':
+    'El dovedește că un push provine cu adevărat din depozitul dumneavoastră. Îl stocăm criptat, iar cine administrează organizația îl găsește și în setările proiectului.',
+  'db.api.signNote':
+    'Fără semnătură, acest API returnează doar ce publicați cu GRANT SELECT … TO web_anon. În aplicație nu trebuie să faceți nimic: @sytue/cloud semnează fiecare cerere cu cheia pe care aplicația o primește la implementare (PGRST_JWT).',
+  'db.api.internalNote': 'Această adresă răspunde doar implementărilor dvs., nu internetului.',
+  'source.github.title': 'Conexiunea cu GitHub',
+  'source.github.desc':
+    'Conectați-l pentru a clona un depozit privat și a lăsa linkul previzualizării în fiecare pull request. GitHub întreabă la ce depozite are acces Sytue DevX; codul lor este doar citit.',
+  'source.github.on':
+    'Conectat: codul se citește cu aplicația GitHub, iar fiecare pull request primește linkul previzualizării sale.',
+  'source.github.connect': 'Conectați GitHub',
+  'source.github.disconnect': 'Deconectați',
+  'source.github.off': 'GitHub deconectat',
+  'source.github.off.desc':
+    'Dacă depozitul este privat, următoarele implementări nu îl vor putea clona.',
+  'source.github.fail': 'Conexiunea cu GitHub nu a putut fi schimbată',
+  'source.github.pending':
+    'Cerere trimisă. După ce este aprobată în acea organizație GitHub, apăsați din nou „Conectați GitHub”.',
+  'source.github.denied': 'Nu s-a conectat nimic: nu ați dat permisiunea pe GitHub.',
+  'source.github.unreachable':
+    'Neconectat: contul dumneavoastră GitHub sau aplicația Sytue DevX nu ajunge la acest depozit.',
+  'source.github.failed':
+    'Neconectat: GitHub nu a răspuns sau autorizația a expirat. Încercați din nou.',
+  'source.github.again':
+    'Dacă tocmai ați dat acces la un depozit pe GitHub, apăsați din nou „Conectați GitHub” în setările proiectului său.',
+  'tplw.back.denied': 'Nu s-a creat nimic: nu ați dat permisiunea în Sytue Git.',
+  'tplw.back.failed':
+    'Proiectul nu a putut fi creat. Verificați dacă depozitul este deja în contul dumneavoastră Sytue Git: dacă este, începeți din nou cu acel cod.',
+  'db.public.open': 'Publicați pe internet',
+  'db.public.close': 'Nu mai publicați',
+  'db.public.on': 'Acest API răspunde oricui de pe internet',
+  'db.public.warn':
+    'Adresa va răspunde oricui o cunoaște, fără să treacă prin autentificarea organizației dvs.',
+  'db.public.read': 'Tabele pe care le poate citi oricine: {tables}',
+  'db.public.write': 'Tabele pe care le poate modifica oricine: {tables}',
+  'db.public.closed': 'Niciun tabel nu este deschis cererilor fără semnătură.',
+  'db.public.more':
+    'Se includ și vizualizările pe care le-ați deschis pentru web_anon și funcțiile din schema public, pe care Postgres lasă pe oricine să le apeleze dacă nu retrageți acest drept.',
+  'db.public.key':
+    'Cu cheia PGRST_JWT se poate citi și modifica totul: nu o puneți într-o pagină web sau într-o aplicație de descărcat.',
+  'db.public.fail': 'Accesul nu a putut fi modificat',
 };

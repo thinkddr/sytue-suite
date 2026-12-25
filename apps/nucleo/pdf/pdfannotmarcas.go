@@ -6,7 +6,6 @@ package pdf
 import (
 	"fmt"
 	"math"
-	"strconv"
 )
 
 /*
@@ -25,81 +24,6 @@ const (
 	AnotSustitucion TipoAnotacion = "sustitucion"
 )
 
-// mide dice si es una medición.
-func (t TipoAnotacion) mide() bool { return t == AnotMedida || t == AnotPerimetro || t == AnotArea }
-
-// Lo que mide un punto, que es 1/72 de pulgada, en milímetros.
-const mmPorPunto = 25.4 / 72
-
-// rotuloDeMedida es lo que se escribe sobre una medición: la longitud en milímetros o, si
-// pasa del metro, en metros; y el área, en centímetros o metros cuadrados. Con la escala del
-// plano, lo que mide de verdad: a 1:100, un centímetro del papel es un metro.
-func rotuloDeMedida(t TipoAnotacion, puntos [][2]float64, escala float64) string {
-	mm := mmPorPunto * escala
-	if t == AnotArea {
-		mm2 := areaDe(puntos) * mm * mm
-		if mm2 < 1e6 {
-			return strconv.FormatFloat(mm2/100, 'f', 1, 64) + " cm²"
-		}
-		return strconv.FormatFloat(mm2/1e6, 'f', 2, 64) + " m²"
-	}
-	largo := largoDe(puntos) * mm
-	if largo < 1000 {
-		return strconv.FormatFloat(largo, 'f', 1, 64) + " mm"
-	}
-	return strconv.FormatFloat(largo/1000, 'f', 2, 64) + " m"
-}
-
-// largoDe es lo que mide el camino que pasa por esos puntos.
-func largoDe(p [][2]float64) float64 {
-	largo := 0.0
-	for i := 1; i < len(p); i++ {
-		largo += math.Hypot(p[i][0]-p[i-1][0], p[i][1]-p[i-1][1])
-	}
-	return largo
-}
-
-// areaDe es la del polígono de esos vértices.
-func areaDe(p [][2]float64) float64 {
-	doble := 0.0
-	for i := range p {
-		q := p[(i+1)%len(p)]
-		doble += p[i][0]*q[1] - q[0]*p[i][1]
-	}
-	return math.Abs(doble) / 2
-}
-
-// centroDe es el centro de gravedad del polígono, o la media de sus puntos si no encierra
-// nada.
-func centroDe(p [][2]float64) [2]float64 {
-	var cx, cy, doble, mx, my float64
-	for i := range p {
-		q := p[(i+1)%len(p)]
-		c := p[i][0]*q[1] - q[0]*p[i][1]
-		cx, cy, doble = cx+(p[i][0]+q[0])*c, cy+(p[i][1]+q[1])*c, doble+c
-		mx, my = mx+p[i][0]/float64(len(p)), my+p[i][1]/float64(len(p))
-	}
-	if math.Abs(doble) < 1e-9 {
-		return [2]float64{mx, my}
-	}
-	return [2]float64{cx / (3 * doble), cy / (3 * doble)}
-}
-
-// medidaPDF es el /Measure (§12.9): con él, otro lector que cambia la medición la vuelve a
-// calcular en las mismas unidades y con la misma escala.
-func medidaPDF(escala float64) pdfDict {
-	formato := func(unidad string, factor float64, precision int64) pdfArray {
-		return pdfArray{pdfDict{"Type": pdfName("NumberFormat"), "U": cadenaDeTexto(unidad), "C": factor, "D": precision, "RT": pdfString("")}}
-	}
-	m := pdfDict{"Type": pdfName("Measure"), "Subtype": pdfName("RL"), "R": cadenaDeTexto("1:" + strconv.FormatFloat(escala, 'f', -1, 64))}
-	if escala == 1 {
-		m["X"], m["D"], m["A"] = formato("mm", mmPorPunto, 10), formato("mm", 1, 10), formato("cm²", 0.01, 10)
-		return m
-	}
-	m["X"], m["D"], m["A"] = formato("m", mmPorPunto*escala/1000, 100), formato("m", 1, 100), formato("m²", 1, 100)
-	return m
-}
-
 // conVertices añade lo propio de un polígono o una polilínea.
 func (a Anotacion) conVertices(dict pdfDict) {
 	pts := make(pdfArray, 0, 2*len(a.Puntos))
@@ -111,7 +35,10 @@ func (a Anotacion) conVertices(dict pdfDict) {
 	if a.Tipo == AnotNube {
 		dict["BE"] = pdfDict{"S": pdfName("C"), "I": int64(1)}
 	}
-	if it := map[TipoAnotacion]pdfName{AnotNube: "PolygonCloud", AnotArea: "PolygonDimension", AnotPerimetro: "PolyLineDimension"}[a.Tipo]; it != "" {
+	if it := map[TipoAnotacion]pdfName{
+		AnotNube: "PolygonCloud", AnotArea: "PolygonDimension", AnotPerimetro: "PolyLineDimension",
+		AnotAngulo: intencionAngulo, AnotArco: intencionArco, AnotVolumen: intencionVolumen,
+	}[a.Tipo]; it != "" {
 		dict["IT"] = it
 	}
 }
@@ -202,7 +129,7 @@ func (a Anotacion) conLlamada(dict pdfDict) {
 
 // comprobarPuntos dice si una marca que se dibuja por puntos los trae.
 func (a Anotacion) comprobarPuntos() error {
-	hacen := map[TipoAnotacion]int{AnotPolilinea: 2, AnotNube: 3, AnotPerimetro: 2, AnotArea: 3, AnotLlamada: 2, AnotInsercion: 1}[a.Tipo]
+	hacen := map[TipoAnotacion]int{AnotPolilinea: 2, AnotNube: 3, AnotPerimetro: 2, AnotArea: 3, AnotVolumen: 3, AnotLlamada: 2, AnotInsercion: 1}[a.Tipo]
 	if len(a.Puntos) < hacen || a.Tipo == AnotSustitucion && len(a.Cuadros) == 0 {
 		return inputError(fmt.Sprintf("A %q mark needs its points.", a.Tipo))
 	}
@@ -211,7 +138,7 @@ func (a Anotacion) comprobarPuntos() error {
 			return inputError("Those are not points of the page.")
 		}
 	}
-	return nil
+	return a.comprobarMedida()
 }
 
 // escribirAnotaciones escribe los objetos de una marca y devuelve los que van en la página.

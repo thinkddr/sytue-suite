@@ -15,26 +15,80 @@ import (
 // (`platform/pkg/httpx`). Es el TOPE_SIN_MARGENES de la web y de la app nativa.
 const MaxPaginasSinMargenes = 100
 
-// recortarDesdeCampos es `recortar`: los márgenes en puntos, o «auto» para quitar los
-// blancos de cada página, en `paginas` (vacío, todas).
+// cajasQueSePonen son las cajas de una página por su nombre en «caja». Sin decir cuál es la de
+// recorte, que es lo que se ve de ella; las otras las usan la imprenta (por dónde se corta y hasta
+// dónde sangra) y quien coloca la página dentro de otra (dónde está lo que importa).
+var cajasQueSePonen = map[string]pdfName{
+	"": "CropBox", "recorte": "CropBox", "corte": "TrimBox", "sangrado": "BleedBox", "arte": "ArtBox",
+}
+
+// recortarDesdeCampos es `recortar`: pone en `paginas` (vacío, todas) la `caja` que dejan los
+// márgenes en puntos, medidos desde lo que se ve; con «auto», la de lo que hay dibujado, y con
+// «quitar» se la quita.
 func recortarDesdeCampos(doc *PDFDoc, fields map[string]string) ([]byte, error) {
 	paginas, err := optionalPages(fields["paginas"], doc)
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(fields["margenes"]) == "auto" {
-		return QuitarMargenesBlancosPDF(doc, paginas)
+	caja, ok := cajasQueSePonen[strings.TrimSpace(fields["caja"])]
+	if !ok {
+		return nil, inputError(fmt.Sprintf("%q is not a page box. Use recorte, corte, sangrado or arte.", fields["caja"]))
+	}
+	switch strings.TrimSpace(fields["margenes"]) {
+	case "auto":
+		return quitarMargenesBlancos(doc, caja, paginas)
+	case "quitar":
+		return quitarCaja(doc, caja, paginas)
 	}
 	margenes, err := ParseMargins(fields["margenes"])
 	if err != nil {
 		return nil, err
 	}
-	return RecortarPDF(doc, margenes, paginas...)
+	return recortarConMargenes(doc, caja, margenes, paginas)
+}
+
+// quitarCaja deja las páginas sin esa caja: sin la de recorte vuelve a verse el papel entero.
+func quitarCaja(doc *PDFDoc, caja pdfName, paginas []int) ([]byte, error) {
+	quitar := map[int]bool{}
+	for _, i := range todasSiNada(doc, paginas) {
+		if _, tiene := doc.cajaPuesta(doc.paginas[i], caja); tiene {
+			quitar[i] = true
+		}
+	}
+	if len(quitar) == 0 {
+		return nil, &InputError{Code: "pdf_crop_none", Message: "Those pages do not have that box."}
+	}
+	e := NuevoEnsambladorPDF()
+	for i := range doc.NumPaginas() {
+		if err := e.AnadirPagina(doc, i, 0); err != nil {
+			return nil, err
+		}
+		if quitar[i] {
+			pp := e.ultimaPendiente()
+			delete(pp.dict, caja)
+			e.reserializarPendiente(pp)
+		}
+	}
+	return e.Bytes()
+}
+
+// cajaPuesta es esa caja de la página, sin lo que se salga del papel; falso si no la dice o es el
+// papel entero, que es como no decirla.
+func (d *PDFDoc) cajaPuesta(p PDFPagina, caja pdfName) ([4]float64, bool) {
+	c, ok := d.cajaDe(p.dict[caja])
+	if c = cajaComun(c, p.media); !ok || cajaVacia(c) || c == p.media {
+		return c, false
+	}
+	return c, true
 }
 
 // QuitarMargenesBlancosPDF recorta cada página a lo que tiene dibujado, con un poco de aire.
 // Una en blanco se queda como está. Las que no se piden no cambian.
 func QuitarMargenesBlancosPDF(doc *PDFDoc, paginas []int) ([]byte, error) {
+	return quitarMargenesBlancos(doc, "CropBox", paginas)
+}
+
+func quitarMargenesBlancos(doc *PDFDoc, caja pdfName, paginas []int) ([]byte, error) {
 	paginas = todasSiNada(doc, paginas)
 	if len(paginas) > MaxPaginasSinMargenes {
 		return nil, &InputError{
@@ -51,13 +105,11 @@ func QuitarMargenesBlancosPDF(doc *PDFDoc, paginas []int) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		caja, err := doc.cajaDeLoDibujado(i, p)
-		if err != nil {
+		if cajas[i], err = doc.cajaDeLoDibujado(i, p); err != nil {
 			return nil, err
 		}
-		cajas[i] = caja
 	}
-	return recortarPaginas(doc, func(i int, p PDFPagina) ([4]float64, bool) {
+	return recortarPaginas(doc, caja, func(i int, _ PDFPagina) ([4]float64, bool) {
 		c, ok := cajas[i]
 		return c, ok
 	})
@@ -103,8 +155,8 @@ func (d *PDFDoc) cajaDeLoDibujado(i int, p PDFPagina) ([4]float64, error) {
 	}, nil
 }
 
-// recortarPaginas fija la caja visible de las páginas para las que `caja` da una.
-func recortarPaginas(doc *PDFDoc, caja func(i int, p PDFPagina) ([4]float64, bool)) ([]byte, error) {
+// recortarPaginas pone esa caja en las páginas para las que `cual` da una.
+func recortarPaginas(doc *PDFDoc, caja pdfName, cual func(i int, p PDFPagina) ([4]float64, bool)) ([]byte, error) {
 	e := NuevoEnsambladorPDF()
 	for i := range doc.NumPaginas() {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
@@ -114,7 +166,7 @@ func recortarPaginas(doc *PDFDoc, caja func(i int, p PDFPagina) ([4]float64, boo
 		if err != nil {
 			return nil, err
 		}
-		c, toca := caja(i, p)
+		c, toca := cual(i, p)
 		if !toca {
 			continue
 		}
@@ -122,7 +174,7 @@ func recortarPaginas(doc *PDFDoc, caja func(i int, p PDFPagina) ([4]float64, boo
 			return nil, inputError(fmt.Sprintf("With those margins page %d is left without content.", i+1))
 		}
 		pp := e.ultimaPendiente()
-		pp.dict["CropBox"] = pdfArray{c[0], c[1], c[2], c[3]}
+		pp.dict[caja] = pdfArray{c[0], c[1], c[2], c[3]}
 		e.reserializarPendiente(pp)
 	}
 	return e.Bytes()

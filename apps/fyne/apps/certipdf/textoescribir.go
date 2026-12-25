@@ -16,15 +16,16 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
 
 /*
 Escribir en un texto de la página, en su sitio y con una letra como la suya.
 
-ponytail: el editor de Fyne tiene una sola letra y alinea a la izquierda, sin girar. Mientras se
-escribe, un texto centrado, justificado, girado o con varias letras se ve así; al guardarlo, el
-motor lo deja como estaba.
+ponytail: el editor de Fyne tiene una sola letra, sin separar, estirar ni subrayar, y alinea a la
+izquierda, sin girar ni sangrar. Mientras se escribe, un texto centrado, justificado, girado, espaciado,
+subrayado, en lista o con varias letras se ve así; al guardarlo, el motor lo deja como estaba.
 */
 
 // escritura es el texto que se está escribiendo sobre su hoja. Vive en la pantalla: guardar vuelve
@@ -39,14 +40,21 @@ type escritura struct {
 	tapa, caja *canvas.Rectangle
 	fondo      color.NRGBA
 	opciones   fyne.CanvasObject
-	// como va lo seleccionado, que es lo que dicen las opciones.
-	como letra
+	como       comoVa
 	// mandado es lo último que se guardó, y saliendo, que se cierra en cuanto se lea si no se ha
 	// tecleado más.
 	mandado  string
 	saliendo bool
 	// cola es lo que espera a que acabe lo que se está guardando.
 	cola []func(bien bool)
+}
+
+// comoVa es lo que dicen las opciones de lo seleccionado, o del párrafo del cursor si no hay nada.
+type comoVa struct {
+	letra
+	lista string
+	// parte: hay algo seleccionado.
+	parte bool
 }
 
 // escribirElElegido abre el texto elegido, con eso detrás.
@@ -151,7 +159,7 @@ func (e *escritura) asomar() {
 
 // alMoverElCursor pone las opciones al día de lo que se acaba de seleccionar.
 func (e *escritura) alMoverElCursor() {
-	if e.letraDeLoSeleccionado() != e.como {
+	if e.comoVaAhora() != e.como {
 		e.ponerOpciones()
 		if h := e.hoja(); h != nil {
 			h.Refresh()
@@ -162,14 +170,7 @@ func (e *escritura) alMoverElCursor() {
 // enLoGuardado es a qué runa de lo guardado corresponde una de lo escrito.
 func (e *escritura) enLoGuardado(i int) int {
 	antes, ahora := []rune(e.de.Texto), []rune(e.editor.Texto())
-	igual, corto := 0, min(len(antes), len(ahora))
-	for igual < corto && antes[igual] == ahora[igual] {
-		igual++
-	}
-	cola := 0
-	for cola < corto-igual && antes[len(antes)-1-cola] == ahora[len(ahora)-1-cola] {
-		cola++
-	}
+	igual, cola := loIgual(antes, ahora)
 	switch {
 	case i <= igual:
 		return i
@@ -179,37 +180,67 @@ func (e *escritura) enLoGuardado(i int) int {
 	return igual
 }
 
-func (e *escritura) letraDeLoSeleccionado() letra {
-	desde, hasta := e.editor.Seleccion()
-	if hasta <= desde {
-		return e.de.letraDe(0, math.MaxInt)
+// loIgual son las runas en las que empiezan igual, y en las que acaban.
+func loIgual(antes, ahora []rune) (igual, cola int) {
+	corto := min(len(antes), len(ahora))
+	for igual < corto && antes[igual] == ahora[igual] {
+		igual++
 	}
-	return e.de.letraDe(e.enLoGuardado(desde), e.enLoGuardado(hasta))
+	for cola < corto-igual && antes[len(antes)-1-cola] == ahora[len(ahora)-1-cola] {
+		cola++
+	}
+	return igual, cola
+}
+
+func (e *escritura) comoVaAhora() comoVa {
+	desde, hasta := e.editor.Seleccion()
+	out := comoVa{lista: pdf.ListaDelTexto(e.editor.Texto(), desde, max(hasta, desde+1)), parte: desde < hasta}
+	if out.parte {
+		out.letra = e.de.letraDe(e.enLoGuardado(desde), e.enLoGuardado(hasta))
+	} else {
+		out.letra = e.de.letraDe(0, math.MaxInt)
+	}
+	return out
 }
 
 func (e *escritura) ponerOpciones() {
-	e.como = e.letraDeLoSeleccionado()
+	e.como = e.comoVaAhora()
 	t := e.de
-	t.letra = e.como
-	e.opciones = e.p.opcionesDeTexto(t, func(cambio map[string]any) {
+	t.letra, t.Lista = e.como.letra, e.como.lista
+	e.opciones = e.p.opcionesDeTexto(t, []TextoPuesto{e.de}, func(cambio map[string]any) {
 		e.cambiar(cambio)
 		e.tomarFoco()
-	})
+	}, e.p.menuDeTextos(e.porElCursor, func(string) { e.partir() }))
 }
 
 // cambiar le cambia la letra a lo seleccionado, o a todo si no hay nada, y guarda a la vez lo que
 // se lleve escrito. Uno que aún no está en el documento solo se viste de otra manera.
 func (e *escritura) cambiar(cambio map[string]any) {
+	if lista, ok := cambio["lista"].(string); ok {
+		e.enLista(lista)
+		return
+	}
 	e.p.ultimaLetra().con(cambio)
 	desde, hasta := e.editor.Seleccion()
 	texto := e.editor.Texto()
-	parte := desde < hasta && hasta-desde < len([]rune(texto)) && cambio["alinear"] == nil
+	// Un índice lo es siempre de una parte, aunque sea todo lo que hay.
+	parte := desde < hasta && (hasta-desde < len([]rune(texto)) || cambio["posicion"] != nil) && cambio["alinear"] == nil
+	if parte {
+		entero, letras := porPartes(cambio)
+		if len(entero) > 0 && len(letras) > 0 {
+			e.cambiar(entero)
+			e.cambiar(letras)
+			return
+		}
+		parte = len(letras) > 0
+	}
 	switch {
 	case cambio["quitar"] == true:
 		e.editor.PonerTexto("")
 		e.salir(nil)
 	case e.de.ID == "" && (!parte || strings.TrimSpace(texto) == ""):
 		e.de.con(cambio)
+		e.de.espaciar(cambio)
 		e.ponerOpciones()
 		if h := e.hoja(); h != nil {
 			h.Refresh()
@@ -227,15 +258,19 @@ func (e *escritura) cambiar(cambio map[string]any) {
 }
 
 func (e *escritura) tecla(k *fyne.KeyEvent) bool {
-	if k.Name != fyne.KeyEscape {
+	switch k.Name {
+	case fyne.KeyReturn, fyne.KeyEnter:
+		return e.otroPunto()
+	case fyne.KeyEscape:
+		if e.ocupada() {
+			e.luego(e.cerrar, nil)
+		} else {
+			e.cerrar()
+		}
+		return true
+	default:
 		return false
 	}
-	if e.ocupada() {
-		e.luego(e.cerrar, nil)
-	} else {
-		e.cerrar()
-	}
-	return true
 }
 
 func (e *escritura) atajo(s fyne.Shortcut) bool {
@@ -250,6 +285,8 @@ func (e *escritura) atajo(s fyne.Shortcut) bool {
 		e.cambiar(map[string]any{"negrita": !e.como.Negrita})
 	case fyne.KeyI:
 		e.cambiar(map[string]any{"cursiva": !e.como.Cursiva})
+	case fyne.KeyU:
+		e.cambiar(map[string]any{"subrayado": !e.como.Subrayado})
 	case fyne.KeyHome, fyne.KeyEnd:
 		return false
 	default:
@@ -343,6 +380,13 @@ func (e *escritura) guardar(texto string, cambio map[string]any, salir bool, hec
 			"rect": e.de.Rect, "tamano": e.de.Tamano, "color": e.de.Color, "negrita": e.de.Negrita,
 			"cursiva": e.de.Cursiva, "fuente": fuente, "alinear": e.de.Alinear,
 		})
+		if e.de.Subrayado {
+			datos["subrayado"] = true
+		}
+		if e.de.Tachado {
+			datos["tachado"] = true
+		}
+		maps.Copy(datos, e.de.espaciado())
 	} else {
 		_, puestos := p.bloques.ahora(elegidos{e.de.Pagina, []string{e.de.ID}})
 		if len(puestos) == 1 {
@@ -426,7 +470,8 @@ func (t TextoPuesto) seReparte() bool {
 	if t.Interlineado <= 0 {
 		return false
 	}
-	return int(math.Round((t.Alto-1.15*t.Tamano)/t.Interlineado)) > strings.Count(t.Texto, "\n")
+	saltos := strings.Count(t.Texto, "\n")
+	return int(math.Round((t.Alto-1.15*t.Tamano-float64(saltos)*t.EntreParrafos)/t.Interlineado)) > saltos
 }
 
 // ocupa es dónde se escribe, en el SVG, sin contar lo que crezca hacia abajo: en su sitio o, si va

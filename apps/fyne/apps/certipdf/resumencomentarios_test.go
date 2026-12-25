@@ -6,11 +6,14 @@ package certipdf
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
@@ -73,6 +76,19 @@ func TestElResumenDeComentariosSaleEnOtroPDF(t *testing.T) {
 	if _, r = guardadoCon(t, p, d, 3); r.NumPaginas() != 2 || !strings.Contains(hojasDe(t, r), "1,2") {
 		t.Errorf("con las páginas: %d hojas", r.NumPaginas())
 	}
+	a = abrirElDeVista(t, p, DialogoResumen)
+	paginas := entradaDe(t, a, p.t("pdf.dialog.organizar.pages"))
+	paginas.PonerTexto("9")
+	pulsarDelPie(t, a)
+	if !a.abierto() {
+		t.Error("manda unas páginas que no hay")
+	}
+	paginas.PonerTexto("2")
+	pulsarDelPie(t, a)
+	_, r = guardadoCon(t, p, d, 4)
+	if texto, err = r.TextoPlano(0); err != nil || strings.Contains(texto, "Rectángulo") || !strings.Contains(texto, "Ana") {
+		t.Errorf("de la segunda sale %q %v", texto, err)
+	}
 }
 
 func TestSinComentariosNoHayResumen(t *testing.T) {
@@ -80,6 +96,34 @@ func TestSinComentariosNoHayResumen(t *testing.T) {
 	a := abrirElDeVista(t, p, DialogoResumen)
 	if !a.botonAplicar.Inerte || !strings.Contains(textoDe(a.cuerpo), p.t("pdf.comments.empty")) {
 		t.Error("deja pedir el resumen de nada")
+	}
+	selectorDe(t, a, p.t("pdf.report.what")).AlElegir(resumenHoja)
+	hasta(t, func() bool { return strings.Contains(textoDe(a.cuerpo), p.t("pdf.comments.empty")) })
+}
+
+// En una hoja, una respuesta va detrás de lo que contesta y dice que lo es.
+func TestLasRespuestasEnUnaHoja(t *testing.T) {
+	doc, err := motor.LeerPDF(paginasDeTexto(1, "texto"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	datos, err := motor.AnadirAnotacionesPDF(doc, []motor.Anotacion{{Tipo: motor.AnotNota, Rect: [4]float64{10, 170, 30, 190}, Texto: "Falta la fecha", Autor: "Ana"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc, err = motor.LeerPDF(datos); err != nil {
+		t.Fatal(err)
+	}
+	if datos, err = motor.ResponderAAnotacionPDF(doc, 0, "Ya está", "Luis"); err != nil {
+		t.Fatal(err)
+	}
+	p, _, _ := abrirDeVerdad(t, datos)
+	a := abrirElDeVista(t, p, DialogoResumen)
+	selectorDe(t, a, p.t("pdf.report.what")).AlElegir(resumenHoja)
+	hasta(t, func() bool { return !a.botonAplicar.Inerte })
+	lista, _ := primero[*ui.AreaTexto](objetosDe(a.cuerpo))
+	if filas := strings.Split(lista.Texto(), "\n"); len(filas) < 3 || !strings.HasPrefix(filas[1], "1;1;Comentario;Ana;") || !strings.HasPrefix(filas[2], "1;1;Respuesta;Luis;") {
+		t.Errorf("sale %q", filas)
 	}
 }
 
@@ -126,13 +170,44 @@ func TestElTextoMarcado(t *testing.T) {
 	if err != nil || !strings.HasSuffix(string(escrito), "Falta la fecha\n") || a.abierto() {
 		t.Errorf("no se guarda: %v %q %q", err, escrito, p.Error)
 	}
+
+	// Y todos los comentarios en una hoja, solo los de las páginas que se pidan.
+	antes := esperaAlEscribir
+	esperaAlEscribir = time.Millisecond
+	defer func() { esperaAlEscribir = antes }()
+	p.Aviso = ""
+	a = abrirElDeVista(t, p, DialogoResumen)
+	selectorDe(t, a, p.t("pdf.report.what")).AlElegir(resumenHoja)
+	hasta(t, func() bool { return !a.botonAplicar.Inerte })
+	hoy := time.Now().UTC().Format(time.DateOnly)
+	if s := regexp.MustCompile(` \d\d:\d\d;`).ReplaceAllString(copiado(), ";"); s != "\ufeffN.º;Página;Tipo;Autor;Fecha;Estado de revisión;Color;Texto marcado;Comentario\n1;2;Resaltado;Ana;"+hoy+";;Ámbar;Hoja 2 una linea de texto;Falta la fecha\n" {
+		t.Errorf("en una hoja: %q", s)
+	}
+	paginas := entradaDe(t, a, p.t("pdf.dialog.organizar.pages"))
+	paginas.PonerTexto("9")
+	for range 40 { // lo que tardaría en pedirse y en contestar
+		time.Sleep(10 * time.Millisecond)
+		fyne.DoAndWait(func() {})
+	}
+	if dice := textoDe(a.cuerpo); !a.botonAplicar.Inerte || a.fallo != "" || strings.Contains(dice, p.t("pdf.ai.working")) || strings.Contains(dice, p.t("pdf.report.none")) {
+		t.Error("pide unas páginas que no hay")
+	}
+	paginas.PonerTexto("1")
+	hasta(t, func() bool { return strings.Contains(textoDe(a.cuerpo), p.t("pdf.report.none")) })
+	paginas.PonerTexto("2")
+	hasta(t, func() bool { return !a.botonAplicar.Inerte })
+	pulsarDelPie(t, a)
+	hasta(t, func() bool { return p.Aviso != "" })
+	if _, err := os.Stat(filepath.Join(dir, "Contrato - Comentarios.csv")); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestSinPermisoDeCopiaNoHayTextoMarcado(t *testing.T) {
 	p, _, _ := abrirDeVerdad(t, paginasDeTexto(1, "texto"))
 	p.Contenido.Permisos.Copiar, p.Contenido.Permisos.SoloConClaveDeDueno = false, true
 	a := abrirElDeVista(t, p, DialogoResumen)
-	if n := len(selectorDe(t, a, p.t("pdf.report.what")).Opciones); n != 2 {
+	if n := len(selectorDe(t, a, p.t("pdf.report.what")).Opciones); n != 3 {
 		t.Errorf("%d opciones", n)
 	}
 	p.Contenido.Permisos.Copiar = true

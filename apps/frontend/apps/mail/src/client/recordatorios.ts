@@ -8,7 +8,13 @@
  */
 import type { EmailSummary } from '@sytue/api-clients';
 import type { EmailChange } from './mailApi.js';
-import { contestado, vencidos, type Seguimiento } from './enElDispositivo.js';
+import {
+  contestado,
+  recordatoriosVencidos,
+  vencidos,
+  type Recordatorio,
+  type Seguimiento,
+} from './enElDispositivo.js';
 
 type LeerHilo = (hilo: string) => Promise<{ emails: EmailChange[] }>;
 
@@ -64,6 +70,29 @@ export async function sinRespuesta(
     const [ultimo] = leido.emails;
     if (!ultimo || contestado(s, comoMensajes(leido.emails), propias)) sobran.push(s.hilo);
     else avisos.push({ ...s, asunto: ultimo.subject });
+  }
+  return { avisos, sobran };
+}
+
+/** Un recordatorio cuya fecha llegó, como se enseña. */
+export interface AvisoDeRecordatorio extends Recordatorio {
+  asunto: string;
+}
+
+/** Los recordatorios que ya tocan, y los de hilos que ya no existen, que se olvidan. */
+export async function recordatoriosPorVer(
+  recordatorios: readonly Recordatorio[],
+  ahora: number,
+  leer: LeerHilo,
+): Promise<{ avisos: AvisoDeRecordatorio[]; sobran: string[] }> {
+  const avisos: AvisoDeRecordatorio[] = [];
+  const sobran: string[] = [];
+  for (const r of recordatoriosVencidos(recordatorios, ahora)) {
+    const leido = await leer(r.hilo).catch(() => null);
+    if (!leido) continue;
+    const [ultimo] = leido.emails;
+    if (ultimo) avisos.push({ ...r, asunto: ultimo.subject });
+    else sobran.push(r.hilo);
   }
   return { avisos, sobran };
 }

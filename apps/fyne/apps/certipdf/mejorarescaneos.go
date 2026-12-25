@@ -29,17 +29,17 @@ type mejoraDeEscaneos struct {
 	paginas      *campoDePaginas
 }
 
-func nuevaMejoraDeEscaneos(total int, rehacer func()) *mejoraDeEscaneos {
-	m := &mejoraDeEscaneos{enderezar: true, papel: 2, motas: 1, paginas: nuevoCampoDePaginas(total, rehacer)}
-	if total > escaneosDeUnaVez {
-		m.paginas.entrada.PonerTexto(fmt.Sprintf("1-%d", escaneosDeUnaVez))
+func nuevaMejoraDeEscaneos(paginas *campoDePaginas) *mejoraDeEscaneos {
+	m := &mejoraDeEscaneos{enderezar: true, papel: 2, motas: 1, paginas: paginas}
+	if paginas.total > escaneosDeUnaVez {
+		m.paginas.poner(fmt.Sprintf("1-%d", escaneosDeUnaVez))
 	}
 	return m
 }
 
 // poner trae lo elegido antes, si es de esto.
 func (m *mejoraDeEscaneos) poner(c map[string]string) {
-	m.paginas.entrada.PonerTexto(c["paginas"])
+	m.paginas.poner(c["paginas"])
 	if c["papel"] == "" {
 		return
 	}
@@ -76,7 +76,8 @@ func (d *dialogoHerramientas) mejorar(ancho float32) fyne.CanvasObject {
 	hacer.Inerte = hacer.Inerte || !seEntiende || !m.enderezar && m.papel == 0 && m.motas == 0
 	return seccion(a.t("pdf.tools.scans"), true,
 		notaTenue(a.t("pdf.tools.scans.help"), "text-muted", ancho),
-		casillaDeDialogo(a.t("pdf.tools.scans.straighten"), m.enderezar, ancho, func(si bool) { m.enderezar = si; a.rehacer() }),
+		container.New(ui.Margen{Arr: tema.Espacio(1), Abj: tema.Espacio(1)}, // la `Casilla` de la web mide 24
+			casillaDeDialogo(a.t("pdf.tools.scans.straighten"), m.enderezar, ancho, func(si bool) { m.enderezar = si; a.rehacer() })),
 		container.New(ui.Fila{Hueco: hueco}, cuanto("pdf.tools.scans.paper", &m.papel, mitad), cuanto("pdf.tools.scans.specks", &m.motas, mitad)),
 		m.paginas.vista(a.p.tv, "", ancho),
 		container.New(alPrincipio{}, hacer))

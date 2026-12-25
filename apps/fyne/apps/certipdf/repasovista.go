@@ -108,9 +108,6 @@ func (r *panelRepaso) deLaPalabra() []fyne.CanvasObject {
 func (r *panelRepaso) campo() *ui.Entrada {
 	e := mandoDe(&r.mandos, "campo", func() *ui.Entrada {
 		e := nuevoCampoPanel("", tema.Espacio(1.5), tema.RadioMD, anchoUtil())
-		if ui.EsTactil() {
-			e.Propia.Tactil = true
-		}
 		e.Rotulo = r.t("pdf.ocr.review.word")
 		e.AlCambiar(func(t string) { r.escribir(e, t) })
 		e.AlTeclear = func(k *fyne.KeyEvent) bool {
@@ -215,11 +212,11 @@ func (r *panelRepaso) pedirDibujo(n int) {
 		return
 	}
 	r.dibujo.pidiendo = true
-	doc, escala, sin := p.doc, acotarEscala(escalaDeTrozo, pag), p.sinComentarios
+	doc, escala, como := p.doc, acotarEscala(escalaDeTrozo, pag), p.comoSeVe()
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
-		imgs, _ := doc.Vistas(ctx, n, n, escala, sin)
+		imgs, _ := doc.Vistas(ctx, n, n, escala, como)
 		fyne.Do(func() {
 			defer p.avisarRed()
 			if p.doc != doc {

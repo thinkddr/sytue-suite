@@ -84,8 +84,7 @@ export const hu: AppCatalog<typeof en> = {
   'denied.title': 'Nincs jogosultsága',
   'demo.denied':
     'Nincs jogosultsága ezen adatok megtekintéséhez. Kérjen hozzáférést a szervezete egyik adminisztrátorától.',
-  'demo.loadError':
-    'Nem sikerült betölteni az adatokat ({error}). Próbálja újra néhány másodperc múlva.',
+  'demo.loadError': 'Nem sikerült betölteni az adatokat. {error}',
   'demo.banner':
     'Bemutató mód — ezek mintaadatok. A módosítások nem maradnak meg, amíg a vezérlősík nincs csatlakoztatva.',
   'toast.demoMode.title': 'Bemutató mód',
@@ -138,7 +137,6 @@ export const hu: AppCatalog<typeof en> = {
   'service.managed.app': 'Nyílt forráskódú alkalmazás',
   'service.status.running': 'fut',
   'service.status.provisioning': 'előkészítés alatt',
-  'service.status.paused': 'szüneteltetve',
   'projects.subtitle':
     'Csatlakoztasson egy tárolót, és helyezze üzembe másodpercek alatt. 100%-os szuverenitás az EU-ban.',
   'projects.searchLabel': 'Projekt keresése',
@@ -212,9 +210,6 @@ export const hu: AppCatalog<typeof en> = {
   'projects.hook.ready': 'A projekt létrejött',
   'projects.hook.ready.desc':
     'Minden pushnál magától üzembe kerül, amint megadja a Git-szolgáltatójának, hová küldje az értesítéseket.',
-  'projects.hook.once': 'Másolja ki most a titkot: többé nem tudjuk megmutatni',
-  'projects.hook.once.desc':
-    'Ez bizonyítja, hogy a push valóban a tárolójából érkezik. Titkosítva tároljuk, és soha többé nem jelenik meg. Ha elveszíti, a projekt beállításaiban újat hozhat létre.',
   'projects.hook.url': 'Értesítendő cím',
   'projects.hook.secret': 'Aláírási titok',
   'projects.hook.next': 'Mi a teendő most',
@@ -256,8 +251,6 @@ export const hu: AppCatalog<typeof en> = {
   'duration.seconds': '{count} mp',
   'duration.minutes': '{count} perc',
   'duration.minutesSeconds': '{minutes} perc {seconds} mp',
-  'deployments.subtitle':
-    'Minden push előnézetet hoz létre ({project}); egy kattintással közzéteheti vagy visszaállíthatja.',
   'deployments.redeploy': 'Újbóli üzembe helyezés',
   'deployments.tab.all': 'Összes ({count})',
   'deployments.tab.production': 'Éles ({count})',
@@ -341,7 +334,7 @@ export const hu: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} nem szolgál ki többé forgalmat ebben a projektben, és a TLS-tanúsítványát visszavonjuk. Ez nem vonható vissza.',
   'env.subtitle':
-    'Az üzembe helyezésekbe kerülnek; a titkok titkosítva a Secret Managerben vannak, és soha nem kerülnek a tárolóba.',
+    'Az üzembe helyezésekbe kerülnek; a titkok titkosítva vannak, és soha nem kerülnek a tárolóba.',
   'env.scope.production': 'éles',
   'env.scope.preview': 'előnézet',
   'env.scope.development': 'fejlesztés',
@@ -399,9 +392,8 @@ export const hu: AppCatalog<typeof en> = {
     'Csak az ágak előnézetei látják. Arra való, hogy az át nem nézett kód az éles helyett külön hitelesítő adatot kapjon.',
   'db.provision.title': 'Ennek a projektnek még nincs adatbázisa',
   'db.provision.desc':
-    'Felügyelt Postgres 16-ot hozunk létre automatikus biztonsági mentésekkel és REST API-val. Az EU-ban marad, és magától csatlakozik az alkalmazásához.',
+    'Felügyelt Postgres 18-ot hozunk létre automatikus biztonsági mentésekkel és REST API-val. Az EU-ban marad, és magától csatlakozik az alkalmazásához.',
   'db.provision.cta': 'Adatbázis létrehozása',
-  'db.provision.started': 'Az adatbázis létrehozása…',
   'db.provision.fail': 'Nem sikerült létrehozni az adatbázist',
   'db.backup.download': 'Letöltés',
   'db.backup.download.aria': 'Biztonsági mentés letöltése: {backup}',
@@ -420,14 +412,11 @@ export const hu: AppCatalog<typeof en> = {
   'db.drop.title': 'Az adatbázis törlése',
   'db.drop.desc':
     'A kötet is vele együtt törlődik: táblák, sorok és a már elkészült biztonsági mentések.',
-  'db.drop.action': 'Adatbázis törlése',
   'db.drop.fail': 'Nem sikerült törölni az adatbázist',
-  'db.drop.confirm.title': 'Törli az adatbázist?',
   'db.drop.confirm.body':
     'Minden tartalma elvész, és minden rá mutató alkalmazás azonnal leáll. Biztonsági mentést sem lehet majd visszaállítani.',
-  'db.drop.confirm.action': 'Végleges törlés',
   'db.subtitle':
-    'Felügyelt Postgres 16 automatikus REST API-val — adatok, SQL és hitelesítő adatok.',
+    'Felügyelt Postgres 18 automatikus REST API-val — adatok, SQL és hitelesítő adatok.',
   'db.tab.tables': 'Táblák',
   'db.tab.sql': 'SQL-szerkesztő',
   'db.tab.api': 'API és hitelesítő adatok',
@@ -476,15 +465,11 @@ export const hu: AppCatalog<typeof en> = {
   'db.api.desc':
     'Minden közzétett tábla automatikusan REST-végpontokat hoz létre. A hitelesítő adatok további beállítás nélkül bekerülnek a projekt üzembe helyezéseibe.',
   'db.api.restUrl': 'A REST-végpont URL-je',
-  'db.api.anonKey': 'anon kulcs (nyilvános)',
-  'db.api.serviceKey': 'service kulcs (szerveroldali)',
   'db.api.reveal': 'Megjelenítés',
   'db.api.reveal.fail': 'Nem sikerült lekérni a kapcsolati karakterláncot.',
   'db.api.reveal.forbidden': 'A jelszót csak tulajdonosok és adminisztrátorok láthatják.',
   'db.api.connectionString': 'Kapcsolati karakterlánc',
   'db.api.examples': 'Használati példák',
-  'db.api.secretsNote':
-    'A valódi kulcsok a Környezeti változók között vannak (Scaleway Secret Manager). Soha nem kerülnek a tárolóba.',
   'db.restore.action': 'Visszaállítás',
   'db.restore.loadFail': 'Nem sikerült betölteni a biztonsági mentéseket',
   'db.restore.started': 'Visszaállítás folyamatban',
@@ -506,7 +491,6 @@ export const hu: AppCatalog<typeof en> = {
   'storage.access': 'S3-kompatibilis hozzáférés',
   'storage.injected': 'bekerül a projektbe',
   'storage.endpoint': 'Végpont',
-  'storage.accessKey': 'Hozzáférési kulcs',
   'storage.empty.title': 'Üres bucket',
   'storage.empty.desc':
     'Még nincsenek objektumok. Töltse fel őket az S3-kompatibilis API-val a fenti végpont és hozzáférési kulcs használatával.',
@@ -551,7 +535,6 @@ export const hu: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'A projekt által már összeállított konténerképek egyike.',
   'functions.field.command': 'Indítási parancs',
   'functions.field.command.hint': 'Nem kötelező: csak ha a konténerkép magától nem indítja el.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Még nincs összeállítva semmi',
   'functions.noImages.desc':
     'A függvény már összeállított kódot futtat. Helyezze üzembe egyszer ezt a projektet, és a konténerképe itt megjelenik.',
@@ -588,7 +571,6 @@ export const hu: AppCatalog<typeof en> = {
   'tasks.job.created': 'Egyszeri feladat elindítva: {name}',
   'tasks.job.created.desc': 'Egyszer fut, majd magától leáll.',
   'tasks.run.action': 'Futtatás most',
-  'tasks.run.aria': 'Futtatás most: {name}',
   'tasks.run.done': 'Elindítva: {name}',
   'tasks.run.done.desc':
     'Ugyanazzal a konténerképpel és paranccsal fut, mint az ütemezett futás. A kimenetet a „Naplók” alatt találja.',
@@ -638,8 +620,6 @@ export const hu: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Eltávolítja ezt a feladatot?',
   'tasks.confirm.body':
     'Mostantól nem fut többé: {name}. A már lefutottakat semmi sem vonja vissza.',
-  'copy.manage': 'Kezelés',
-  'copy.manageLabel': 'Kezelés a Környezeti változók között: {label}',
   'copy.copy': 'Másolás',
   'billing.subtitle':
     'Az Ön csomagja, az időszak költségei és a számlái. Egyszerű egységárak, meglepetések nélkül.',
@@ -1158,7 +1138,6 @@ export const hu: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Ahol az alkalmazás figyel. A PORT változóban is átadjuk, így ha azt használja, nincs mit módosítani.',
-  'runtime.port.use': 'A(z) {framework} szokásos portjának használata ({port})',
   'runtime.healthPath': 'Állapot-ellenőrzési útvonal',
   'runtime.healthPath.help':
     'A readiness és liveness próbák ezt hívják. Hitelesítés nélkül 2xx választ kell adnia.',
@@ -1687,8 +1666,6 @@ export const hu: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Lejárat',
   'tokens.field.project.help': 'Ha kiválaszt egyet, a token egyetlen másikhoz sem férhet hozzá.',
   'tokens.onlyProject': 'csak {project}',
-  'usage.byProject.partial':
-    'Több bejegyzés van, mint amennyi egyszerre beolvasható: ez a megoszlás hiányos.',
   'usage.csv.unit': 'Mértékegység',
   'usage.forecast': 'Hó végi előrejelzés',
   'usage.forecast.line': 'Várható: {amount} {unit} · benne foglalt: {included}',
@@ -1698,4 +1675,121 @@ export const hu: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Túllépné a {limit} korlátot',
   'usage.forecast.soon': 'Még nincs elég adat a hónap előrejelzéséhez.',
   'usage.forecast.within': 'A {limit} korláton belül',
+  'service.status.failed': 'problémás',
+  'service.status.deleting': 'törlés alatt',
+  'storage.truncated': 'Több mint {count} van: a többihez írja be a név elejét.',
+  'db.sql.truncated': 'További sorok is vannak: csak az elsők láthatók.',
+  'db.sql.timedOut': 'A lekérdezés túl sokáig tartott, ezért megszakadt.',
+  'error.invalid_state':
+    'Ez a jelenlegi állapotban nem lehetséges. Töltse újra az oldalt, hogy lássa, mi változott.',
+  'error.domain_taken': 'Ezt a tartományt már egy másik projekt használja.',
+  'error.public_rest_taken':
+    'Ez a projekt már közzétesz egy másik adatbázist ugyanazon a címen. Előbb annak a közzétételét kell leállítani.',
+  'error.deploy_frozen':
+    'Az éles környezet be van fagyasztva. A feloldás helye: „Üzembe helyezések”.',
+  'env.scopeField.help.allSecret':
+    'A mindenhová szánt titok csak az éles környezetbe jut el. Hogy az előnézetek is megkapják, adjon hozzá egy másikat ugyanazzal a kulccsal, csak nekik.',
+  'person.apiToken': 'API-token',
+  'audit.action.deploy.create': 'Telepítés',
+  'audit.action.deploy.rollback': 'Visszaállás egy korábbi verzióra',
+  'audit.action.env.set': 'Változó mentése',
+  'audit.action.env.delete': 'Változó törlése',
+  'audit.action.env.export': 'Az összes változó letöltése',
+  'audit.action.exec.open': 'Terminál megnyitása az alkalmazásban',
+  'audit.action.db.query': 'SQL-lekérdezés futtatása',
+  'audit.action.db.credentials.reveal': 'Az adatbázis jelszavának megtekintése',
+  'audit.action.service.provision': 'Szolgáltatás létrehozása',
+  'audit.action.service.delete': 'Szolgáltatás törlése az adataival együtt',
+  'audit.action.storage.delete': 'Fájl törlése',
+  'audit.action.project.update': 'Projektbeállítások módosítása',
+  'audit.action.domain.add': 'Domain hozzáadása',
+  'audit.action.member.invite': 'Meghívó küldése',
+  'audit.action.deploy.freeze': 'Az éles környezet befagyasztása',
+  'storage.provision.title': 'Ennek a projektnek még nincs tárhelye',
+  'storage.provision.desc':
+    'S3-kompatibilis tárolót hozunk létre az alkalmazása fájljainak. Az EU-ban marad, és magától csatlakozik hozzá.',
+  'storage.provision.cta': 'Tárhely létrehozása',
+  'storage.provision.fail': 'Nem sikerült létrehozni a tárhelyet',
+  'storage.drop.title': 'A tárhely törlése',
+  'storage.drop.desc': 'A tároló és az összes benne lévő fájl törlődik.',
+  'storage.drop.fail': 'Nem sikerült törölni a tárhelyet',
+  'storage.drop.confirm.body':
+    'Minden fájl elvész, és az őket használó alkalmazások azonnal nem találják meg őket.',
+  'service.preparing': 'Ez általában pár percet vesz igénybe. Az oldal magától frissül.',
+  'db.noTables.title': 'Még nincsenek táblák',
+  'db.noTables.desc': 'Hozza létre őket az SQL-szerkesztőben vagy az alkalmazása migrációival.',
+  'members.tokensRevoked': 'A személy által létrehozott API-tokenek nem működnek tovább.',
+  'deployments.subtitle': 'Minden push a fő ágra élesbe kerül, és minden PR saját előnézetet kap.',
+  'audit.action.deploy.unfreeze': 'Az éles környezet befagyasztásának feloldása',
+  'audit.action.deploy.cancel': 'Üzembe helyezés megszakítása',
+  'audit.action.deploy.promote_preview': 'Előnézet előléptetése élesbe',
+  'audit.action.deploy.blocked_frozen':
+    'Visszatartott üzembe helyezés: az éles környezet be van fagyasztva',
+  'audit.action.app.restart': 'Az alkalmazás újraindítása',
+  'audit.action.alert.create': 'Riasztás létrehozása',
+  'audit.action.alert.update': 'Riasztás módosítása',
+  'audit.action.alert.delete': 'Riasztás törlése',
+  'audit.action.uptime.create': 'Elérhetőségi ellenőrzés létrehozása',
+  'audit.action.uptime.update': 'Elérhetőségi ellenőrzés módosítása',
+  'audit.action.uptime.delete': 'Elérhetőségi ellenőrzés törlése',
+  'audit.action.domain.verify': 'Domain ellenőrzése',
+  'audit.action.db.explain': 'SQL-lekérdezés elemzése',
+  'audit.action.exec.close': 'Terminál bezárása',
+  'audit.action.member.invitation.accept': 'Meghívó elfogadása',
+  'audit.action.member.invitation.revoke': 'Meghívó visszavonása',
+  'audit.action.org.update': 'A szervezet beállításainak módosítása',
+  'audit.action.project.clone': 'Projekt megkettőzése',
+  'audit.action.project.create_from_template': 'Projekt létrehozása sablonból',
+  'audit.action.project.preview_protection.enable': 'Előnézetek védelme jelszóval',
+  'audit.action.project.preview_protection.disable': 'Az előnézetek jelszavának eltávolítása',
+  'audit.action.project.webhook_secret.rotate': 'A webhook aláírási titkának cseréje',
+  'audit.action.service.backup': 'Biztonsági mentés készítése',
+  'audit.action.service.backup.download': 'Biztonsági mentés letöltése',
+  'audit.action.service.run': 'Feladat kézi indítása',
+  'audit.action.service.update': 'Szolgáltatás módosítása',
+  'audit.action.storage.presign': 'Fájlhoz tartozó hivatkozás kérése',
+  'spend.belowPlan':
+    'Legalább a csomagja alapdíja legyen ({base}): ennél kevesebbel semmit sem lehetne üzembe helyezni.',
+  'projects.hook.once': 'Másolja ki az aláírási titkot',
+  'projects.hook.once.desc':
+    'Ez bizonyítja, hogy egy push valóban az Ön tárolójából érkezik. Titkosítva tároljuk, és a szervezet adminisztrátorai a projekt beállításaiban is megtalálják.',
+  'db.api.signNote':
+    'Aláírás nélkül ez az API csak azt adja vissza, amit a GRANT SELECT … TO web_anon paranccsal közzétesz. Az alkalmazásában nincs teendő: a @sytue/cloud minden kérést aláír azzal a kulccsal, amelyet az alkalmazás üzembe helyezéskor kap (PGRST_JWT).',
+  'db.api.internalNote':
+    'Ez a cím csak az üzembe helyezéseinek válaszol, az internetről nem érhető el.',
+  'source.github.title': 'Kapcsolat a GitHubbal',
+  'source.github.desc':
+    'Csatlakoztassa, hogy privát tárolót lehessen klónozni, és minden pull requestbe bekerüljön az előnézet hivatkozása. A GitHub megkérdezi, mely tárolókhoz fér hozzá a Sytue DevX; ezek kódját csak olvassa.',
+  'source.github.on':
+    'Csatlakoztatva: a kódot a GitHub-alkalmazás olvassa, és minden pull request megkapja az előnézete hivatkozását.',
+  'source.github.connect': 'GitHub csatlakoztatása',
+  'source.github.disconnect': 'Leválasztás',
+  'source.github.off': 'GitHub leválasztva',
+  'source.github.off.desc':
+    'Ha a tároló privát, a következő üzembe helyezések nem tudják klónozni.',
+  'source.github.fail': 'Nem sikerült módosítani a GitHub-kapcsolatot',
+  'source.github.pending':
+    'Kérés elküldve. Ha abban a GitHub-szervezetben jóváhagyták, kattintson újra a „GitHub csatlakoztatása” gombra.',
+  'source.github.denied': 'Nem történt csatlakoztatás: a GitHubon nem adott engedélyt.',
+  'source.github.unreachable':
+    'Nincs csatlakoztatva: a GitHub-fiókja vagy a Sytue DevX alkalmazása nem éri el ezt a tárolót.',
+  'source.github.failed':
+    'Nincs csatlakoztatva: a GitHub nem válaszolt, vagy lejárt az engedély. Próbálja újra.',
+  'source.github.again':
+    'Ha épp most adott hozzáférést egy tárolóhoz a GitHubon, kattintson újra a „GitHub csatlakoztatása” gombra a projektje beállításaiban.',
+  'tplw.back.denied': 'Semmi sem jött létre: a Sytue Gitben nem adott engedélyt.',
+  'tplw.back.failed':
+    'Nem sikerült létrehozni a projektet. Nézze meg, hogy a tároló már szerepel-e a Sytue Git-fiókjában: ha igen, kezdje újra azzal a kóddal.',
+  'db.public.open': 'Közzététel az interneten',
+  'db.public.close': 'Közzététel leállítása',
+  'db.public.on': 'Ez az API bárkinek válaszol az interneten',
+  'db.public.warn': 'A cím bárkinek válaszol, aki ismeri, a szervezete bejelentkezése nélkül.',
+  'db.public.read': 'Bárki által olvasható táblák: {tables}',
+  'db.public.write': 'Bárki által módosítható táblák: {tables}',
+  'db.public.closed': 'Egyetlen tábla sem nyitott az aláírás nélküli kérések előtt.',
+  'db.public.more':
+    'Ide tartoznak a web_anon számára megnyitott nézetek és a public séma függvényei is, amelyeket a Postgres bárkinek enged meghívni, amíg ezt meg nem vonja.',
+  'db.public.key':
+    'A PGRST_JWT kulccsal minden olvasható és módosítható: ne tegye weboldalra vagy letölthető alkalmazásba.',
+  'db.public.fail': 'A hozzáférést nem sikerült módosítani',
 };

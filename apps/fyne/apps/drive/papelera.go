@@ -350,7 +350,9 @@ func (p *VistaPapelera) fila(v tema.Variante, e Elemento) fyne.CanvasObject {
 		// Tres días o menos: a partir de ahí, no restaurarlo ES perderlo.
 		tintaMeta = "danger-text"
 	}
-	f.meta = ui.Texto(p.meta(e), tema.TextoXS, ui.Normal, tema.Color(tintaMeta, v))
+	for range maxLineasMeta {
+		f.meta = append(f.meta, ui.Texto("", tema.TextoXS, ui.Normal, tema.Color(tintaMeta, v)))
+	}
 	f.botones = []*ui.Boton{ui.NuevoBoton(p.t("trash.restore"), func() {
 		if p.AlRestaurar != nil {
 			p.AlRestaurar(el)
@@ -377,9 +379,12 @@ func (p *VistaPapelera) fila(v tema.Variante, e Elemento) fyne.CanvasObject {
 		f.casilla.Disable()
 	}
 
-	f.completo, f.metaCompleta = e.Nombre, f.meta.Text
+	f.completo, f.metaCompleta = e.Nombre, p.meta(e)
 	hijos := append([]fyne.CanvasObject{f.casilla}, f.tesela.Objetos()...)
-	hijos = append(hijos, f.nombre, f.meta)
+	hijos = append(hijos, f.nombre)
+	for _, t := range f.meta {
+		hijos = append(hijos, t)
+	}
 	for _, b := range f.botones {
 		b.Inerte = inerte
 		hijos = append(hijos, b)
@@ -394,10 +399,14 @@ func (p *VistaPapelera) fila(v tema.Variante, e Elemento) fyne.CanvasObject {
 // derecha, y el nombre se queda con el ancho entero. En línea siempre, en el teléfono
 // «Restaurar» y «Eliminar definitivamente» se comían la fila y el nombre se quedaba en
 // cero: no se sabía qué se estaba restaurando.
+//
+// Con los botones debajo, la meta ocupa los renglones que necesite: cortada, se perdía
+// justo lo que dice, hasta cuándo se guarda cada cosa.
 type filaPapelera struct {
-	casilla      *ui.Eleccion
-	tesela       *ui.TeselaTipo
-	nombre, meta *canvas.Text
+	casilla *ui.Eleccion
+	tesela  *ui.TeselaTipo
+	nombre  *canvas.Text
+	meta    []*canvas.Text
 	// botones, de izquierda a derecha: «Restaurar» y, donde se puede, «Eliminar
 	// definitivamente».
 	botones []*ui.Boton
@@ -405,7 +414,15 @@ type filaPapelera struct {
 	// completo y metaCompleta son los textos sin truncar: `Truncar` parte siempre de
 	// ellos, o al ensanchar la ventana se quedaría con lo ya recortado.
 	completo, metaCompleta string
+	// renglones son los de la meta a `anchoRenglones`: el alto y el pintado los piden a la
+	// vez, y medir texto es lo caro de una lista larga.
+	renglones      []string
+	anchoRenglones float32
 }
+
+// maxLineasMeta es lo que ocupa como mucho la meta: la frase más larga de los catálogos,
+// en el teléfono más estrecho, cabe en tres.
+const maxLineasMeta = 3
 
 var _ fyne.Layout = (*filaPapelera)(nil)
 
@@ -435,11 +452,33 @@ func (f *filaPapelera) envuelve(ancho float32) bool {
 	return f.inicio()+ui.TeselaDrive+ui.HuecoFila+BaseNombrePapelera+ui.HuecoFila+f.medidaBotones().Width+ui.MargenFila > ancho
 }
 
+// lineasMeta son los renglones de la meta a ese ancho: uno, que se trunca, con los botones
+// al lado; los que hagan falta, con los botones debajo.
+func (f *filaPapelera) lineasMeta(ancho float32) []string {
+	if !f.envuelve(ancho) {
+		return []string{f.metaCompleta}
+	}
+	if f.renglones == nil || f.anchoRenglones != ancho {
+		cabe := ancho - ui.MargenFila - f.inicio() - ui.TeselaDrive - ui.HuecoFila
+		l := ui.Repartir(f.metaCompleta, tema.TextoXS, ui.Normal, cabe)
+		if len(l) > len(f.meta) {
+			l = append(l[:len(f.meta)-1:len(f.meta)-1], strings.Join(l[len(f.meta)-1:], " "))
+		}
+		f.renglones, f.anchoRenglones = l, ancho
+	}
+	return f.renglones
+}
+
+// deMas es lo que crece el primer renglón de la fila cuando la meta ocupa varios suyos.
+func (f *filaPapelera) deMas(ancho float32) float32 {
+	return float32(len(f.lineasMeta(ancho))-1) * tema.TextoXS.Linea
+}
+
 // alto es lo que mide la fila a ese ancho: la única cuenta, la del mínimo, la de la
 // lista y la del guardián.
 func (f *filaPapelera) alto(ancho float32) float32 {
 	if f.envuelve(ancho) {
-		return MedidaFilaPapelera() + BajoNombrePapelera + f.medidaBotones().Height
+		return MedidaFilaPapelera() + f.deMas(ancho) + BajoNombrePapelera + f.medidaBotones().Height
 	}
 	return MedidaFilaPapelera()
 }
@@ -453,8 +492,9 @@ func (f *filaPapelera) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	f.linea.Move(fyne.NewPos(0, contenido))
 	f.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 
-	// El primer renglón mide lo que la tesela; si los botones bajan, van debajo.
-	renglon := ui.TeselaDrive
+	// El primer renglón mide lo que la tesela, y más si la meta ocupa varios; si los
+	// botones bajan, van debajo.
+	renglon := ui.TeselaDrive + f.deMas(t.Width)
 	arriba := ui.AltoFila
 	centro := func(alto float32) float32 { return arriba + (renglon-alto)/2 }
 	m := f.casilla.MinSize()
@@ -483,12 +523,19 @@ func (f *filaPapelera) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 
 	cabe := max(finNombre-x, 0)
 	// Nombre y meta apilados y centrados juntos, como el `flex-col` de la web.
-	alto := tema.TextoBase.Linea + SeparaMeta + tema.TextoXS.Linea
-	y := centro(alto)
+	y := centro(tema.TextoBase.Linea + SeparaMeta + tema.TextoXS.Linea + f.deMas(t.Width))
 	ui.Truncar(f.nombre, f.completo, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(f.nombre, tema.TextoBase, x, y)
-	ui.Truncar(f.meta, f.metaCompleta, tema.TextoXS, ui.Normal, cabe)
-	ui.ColocarTexto(f.meta, tema.TextoXS, x, y+tema.TextoBase.Linea+SeparaMeta)
+	y += tema.TextoBase.Linea + SeparaMeta
+	lineas := f.lineasMeta(t.Width)
+	for i, texto := range f.meta {
+		linea := ""
+		if i < len(lineas) {
+			linea = lineas[i]
+		}
+		ui.Truncar(texto, linea, tema.TextoXS, ui.Normal, cabe)
+		ui.ColocarTexto(texto, tema.TextoXS, x, y+float32(i)*tema.TextoXS.Linea)
+	}
 }
 
 // parrafo reparte un texto en líneas de `text-base` y las devuelve como un objeto que
@@ -544,11 +591,15 @@ func (p *VistaPapelera) meta(e Elemento) string {
 // frasePurga es el `purgePhrase` de la web: la cuenta atrás en llano, no una fecha que
 // haya que restar mentalmente.
 //
-// Sin fecha de purga la auto-purga está desactivada y se DICE («no se borra solo»); sin
-// nada de nada no se afirma nada, que es lo contrario de escribir «caduca pronto» sobre
-// un dato que no se tiene. El plural lo decide el catálogo, no un `== 1`.
+// Sin retención la auto-purga está desactivada y se DICE («no se borra solo»), salvo donde
+// no se puede eliminar del todo: ahí «hasta que lo elimines» no sería verdad. Sin nada de
+// nada no se afirma nada, que es lo contrario de escribir «caduca pronto» sobre un dato
+// que no se tiene. El plural lo decide el catálogo, no un `== 1`.
 func (p *VistaPapelera) frasePurga(e Elemento) string {
 	if e.Purga.IsZero() {
+		if e.SeQueda && !p.SinPurga {
+			return p.t("purge.never")
+		}
 		return ""
 	}
 	switch d := DiasHasta(p.Ahora, e.Purga); {

@@ -5,6 +5,7 @@ package mail
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -55,12 +56,18 @@ var gruposAjustes = []grupoAjustes{
 		{"signature", "nav.signature", "settings.signatureDescription", "settings.edit"},
 		{"vacation", "nav.vacation", "settings.vacationDescription", "settings.edit"},
 		{"undo-send", "settings.undoSendTitle", "settings.undoSendDescription", ""},
+		{"reply", "settings.replyTitle", "settings.replyDescription", ""},
+		{"self-copy", "settings.selfCopyTitle", "settings.selfCopyDescription", ""},
 	}},
-	// Los gestos y los remitentes de confianza de la web aún no están en Fyne (deuda
-	// `mail-lectura` en paridad.ts): de «Lectura» solo van la densidad y el auto-avance.
 	{titulo: "settings.readingTitle", filas: []entradaAjuste{
 		{"density", "settings.densityTitle", "settings.densityDescription", ""},
+		{"text-size", "settings.textSizeTitle", "settings.textSizeDescription", ""},
+		{"mark-read", "settings.markReadTitle", "settings.markReadDescription", ""},
 		{"auto-advance", "settings.autoAdvanceTitle", "settings.autoAdvanceDescription", ""},
+		{"swipe-right", "settings.swipeRightTitle", "settings.swipeDescription", ""},
+		{"swipe-left", "settings.swipeLeftTitle", "settings.swipeDescription", ""},
+		{"trusted-senders", "settings.trustedSendersTitle", "settings.trustedSendersDescription", ""},
+		{"important-senders", "vip.title", "vip.description", ""},
 	}},
 	{titulo: "settings.addressesTitle", filas: []entradaAjuste{
 		{"aliases", "nav.aliases", "settings.aliasesDescription", "settings.manage"},
@@ -68,6 +75,7 @@ var gruposAjustes = []grupoAjustes{
 	}},
 	{titulo: "settings.sortingTitle", filas: []entradaAjuste{
 		{"rules", "nav.rules", "settings.rulesDescription", "settings.manage"},
+		{"largest", "largest.title", "largest.body", "scheduled.skippedView"},
 	}},
 	{titulo: "settings.securityTitle", descripcion: "settings.securityDescription", filas: []entradaAjuste{
 		{"smime-anchor", "nav.smimeAnchor", "settings.anchorDescription", "settings.download"},
@@ -75,6 +83,7 @@ var gruposAjustes = []grupoAjustes{
 	}},
 	{titulo: "settings.clientsTitle", filas: []entradaAjuste{
 		{"mail-clients", "nav.mailClients", "settings.mailClientsDescription", "settings.openId"},
+		{"mail-links", "shell.os.mailLinks", "", ""},
 	}},
 }
 
@@ -110,15 +119,29 @@ type PaginaAjustes struct {
 	// Densidad es la de la lista. Es siempre de este dispositivo: depende de su pantalla.
 	Densidad          string
 	AlCambiarDensidad func(densidad string)
-	// EnEsteDispositivo pone «En este dispositivo» en esas dos filas: con el correo en
-	// la bóveda se guardan aquí y no en la cuenta, y en otro equipo se eligen otra vez.
+	// Elegidas son los valores de las demás filas que se eligen de una lista (elecciones),
+	// por su clave, y AlElegir guarda el nuevo.
+	Elegidas map[string]string
+	AlElegir func(clave, valor string)
+	// Direcciones son las de las filas que las enumeran (listasDeDirecciones), por su
+	// clave, y AlQuitarDireccion quita una.
+	Direcciones       map[string][]string
+	AlQuitarDireccion func(clave, direccion string)
+	// EnEsteDispositivo pone «En este dispositivo» en las filas de «Deshacer el envío» y de
+	// lectura que en la web son de la cuenta: con el correo en la bóveda se guardan aquí, y
+	// en otro equipo se eligen otra vez.
 	EnEsteDispositivo bool
+	// EnlacesDeCorreo dice si los enlaces de correo del equipo los abre ya esta app, y
+	// AlPedirEnlaces los pide. Nil: aquí no se puede cambiar, y la fila no sale.
+	EnlacesDeCorreo *bool
+	AlPedirEnlaces  func()
 
 	// desplaza dura lo que la página: rehacerla con cada dato no la devuelve arriba.
 	desplaza *container.Scroll
 	// Botones y selectores por clave, para las pruebas y para el foco.
 	botones    map[string]*ui.Boton
 	selectores map[string]*ui.Selector
+	enlaces    *ui.Eleccion
 }
 
 // estado es la insignia de una fila, o nil si esa fila no tiene.
@@ -131,11 +154,11 @@ func (p *PaginaAjustes) estado(clave string) *EstadoAjuste {
 		return &EstadoAjuste{Tono: ui.InsigniaNeutra, Rotulo: p.T.T("settings.signatureOff", nil)}
 	case "vacation":
 		return p.Vacaciones
-	case "undo-send", "auto-advance":
+	case "undo-send", "auto-advance", "swipe-right", "swipe-left", "trusted-senders":
 		if p.EnEsteDispositivo {
 			return &EstadoAjuste{Tono: ui.InsigniaNeutra, Rotulo: p.T.T("settings.onThisDevice", nil)}
 		}
-	case "density":
+	case "density", "text-size", "mark-read", "reply", "self-copy", "important-senders":
 		return &EstadoAjuste{Tono: ui.InsigniaNeutra, Rotulo: p.T.T("settings.onThisDevice", nil)}
 	}
 	return nil
@@ -146,6 +169,89 @@ const (
 	anchoSelectorDeshacer float32 = 28 * 0.25 * tema.Rem
 	anchoSelectorAvance   float32 = 56 * 0.25 * tema.Rem
 )
+
+// eleccionAjuste es una fila que se elige de una lista de pocos: sus valores y la clave del
+// texto de cada uno. Sin claves, el rótulo se escribe con el idioma (los porcentajes).
+type eleccionAjuste struct {
+	titulo  string
+	valores []string
+	claves  []string
+}
+
+var elecciones = map[string]eleccionAjuste{
+	"reply":       {"settings.replyTitle", []string{RespondeAUna, RespondeATodo}, []string{"reader.reply", "reader.replyAll"}},
+	"self-copy":   {"settings.selfCopyTitle", []string{SinCopiaParaMi, CopiaEnCC, CopiaEnCCO}, []string{"settings.selfCopyOff", "compose.cc", "compose.bcc"}},
+	"text-size":   {"settings.textSizeTitle", valoresDeTamano(), nil},
+	"mark-read":   {"settings.markReadTitle", ModosMarcarLeido, []string{"settings.markReadNow", "settings.markReadDelay", "settings.markReadManual"}},
+	"swipe-right": {"settings.swipeRightTitle", accionesDeslizar, clavesDeslizar},
+	"swipe-left":  {"settings.swipeLeftTitle", accionesDeslizar, clavesDeslizar},
+}
+
+var clavesDeslizar = []string{"settings.swipeArchive", "settings.swipeTrash", "settings.swipeRead", "settings.swipeNone"}
+
+func valoresDeTamano() []string {
+	out := make([]string, 0, len(TamanosTexto))
+	for _, n := range TamanosTexto {
+		out = append(out, strconv.Itoa(n))
+	}
+	return out
+}
+
+// eleccion es el selector de una fila de `elecciones`.
+func (p *PaginaAjustes) eleccion(clave string, e eleccionAjuste) *ui.Selector {
+	rotulos := make([]string, len(e.valores))
+	for i, v := range e.valores {
+		if e.claves != nil {
+			rotulos[i] = p.T.T(e.claves[i], nil)
+			continue
+		}
+		n, _ := strconv.Atoi(v)
+		rotulos[i] = i18n.FormatPercent(p.T.Locale(), float64(n)/100)
+	}
+	s := ui.NuevoSelector(rotulos, func(i int) {
+		if p.Elegidas == nil {
+			p.Elegidas = map[string]string{}
+		}
+		p.Elegidas[clave] = e.valores[i]
+		if p.AlElegir != nil {
+			p.AlElegir(clave, e.valores[i])
+		}
+	})
+	s.Elegida = max(slices.Index(e.valores, p.Elegidas[clave]), 0)
+	s.Ancho, s.Rotulo = max(anchoSelectorAvance, s.MinSize().Width), p.T.T(e.titulo, nil)
+	return s
+}
+
+// listaDeDirecciones es una fila que enumera direcciones con su «Quitar».
+type listaDeDirecciones struct{ vacia, quitarA string }
+
+var listasDeDirecciones = map[string]listaDeDirecciones{
+	"trusted-senders":   {"settings.trustedSendersEmpty", "settings.trustedSendersRemoveFor"},
+	"important-senders": {"vip.empty", "vip.removeNamed"},
+}
+
+// lista es el cuerpo de una de esas filas: la frase de que no hay ninguna o la caja con una
+// línea por dirección. Va debajo del texto, a todo el ancho.
+func (p *PaginaAjustes) lista(clave string, l listaDeDirecciones, v tema.Variante) fyne.CanvasObject {
+	t := p.T
+	if len(p.Direcciones[clave]) == 0 {
+		return ui.NuevoParrafo(t.T(l.vacia, nil), tema.TextoSM, ui.Normal, "text-subtle", v)
+	}
+	filas := make([]fyne.CanvasObject, 0, len(p.Direcciones[clave]))
+	for _, d := range p.Direcciones[clave] {
+		quitar := ui.NuevoBoton(t.T("settings.trustedSendersRemove", nil), func() {
+			if p.AlQuitarDireccion != nil {
+				p.AlQuitarDireccion(clave, d)
+			}
+		}).Con(ui.Fantasma, ui.TallaSM)
+		quitar.Rotulo = t.T(l.quitarA, i18n.Vars{"address": d})
+		p.botones[clave+" "+d] = quitar
+		filas = append(filas, container.New(
+			ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(1), Arr: tema.Espacio(1), Abj: tema.Espacio(1)},
+			container.New(filaConCola{}, ui.NuevoParrafo(d, tema.TextoSM, ui.Normal, "text", v).Recortado(1), quitar)))
+	}
+	return enCajaConFiletes(filas)
+}
 
 // selector es el control de una fila que se elige en ella misma (ver entradaAjuste), o
 // nil si esa fila abre un editor. Lo elegido se guarda al momento, sin diálogo.
@@ -198,9 +304,22 @@ func (p *PaginaAjustes) selector(clave string) *ui.Selector {
 		s.Elegida, s.Ancho = max(slices.Index(densidades, p.Densidad), 0), anchoSelectorAvance
 		s.Rotulo = t.T("settings.densityTitle", nil)
 	default:
+		if e, hay := elecciones[clave]; hay {
+			return p.eleccion(clave, e)
+		}
 		return nil
 	}
 	return s
+}
+
+// filasDe son las filas de un grupo que se ofrecen: sin las ocultas ni las listas de
+// direcciones que nadie sabe leer aquí.
+func (p *PaginaAjustes) filasDe(g grupoAjustes) []entradaAjuste {
+	return slices.DeleteFunc(slices.Clone(g.filas), func(e entradaAjuste) bool {
+		_, esLista := listasDeDirecciones[e.clave]
+		return p.Ocultas[e.clave] || esLista && p.Direcciones[e.clave] == nil ||
+			e.clave == "mail-links" && p.EnlacesDeCorreo == nil
+	})
 }
 
 // Objeto monta la página sobre el fondo de la hoja: el `SettingsShell` de la suite con
@@ -217,17 +336,9 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 	for _, g := range gruposAjustes {
 		lista := &listaAjustes{}
 		var objetos []fyne.CanvasObject
-		filas := g.filas
-		if len(p.Ocultas) > 0 {
-			filas = nil
-			for _, e := range g.filas {
-				if !p.Ocultas[e.clave] {
-					filas = append(filas, e)
-				}
-			}
-			if len(filas) == 0 {
-				continue
-			}
+		filas := p.filasDe(g)
+		if len(filas) == 0 {
+			continue
 		}
 		for i, e := range filas {
 			f := &filaAjuste{clave: e.clave}
@@ -237,8 +348,11 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 				objetos = append(objetos, f.linea)
 			}
 			f.titulo = ui.NuevoRotulo(t.T(e.titulo, nil), tema.TextoSM, ui.SemiNegrita, "text")
-			f.desc = ui.NuevoParrafo(t.T(e.descripcion, nil), snug, ui.Normal, "text-muted", v)
-			objetos = append(objetos, f.titulo, f.desc)
+			objetos = append(objetos, f.titulo)
+			if e.descripcion != "" {
+				f.desc = ui.NuevoParrafo(t.T(e.descripcion, nil), snug, ui.Normal, "text-muted", v)
+				objetos = append(objetos, f.desc)
+			}
 			if st := p.estado(e.clave); st != nil {
 				f.insignia = ui.NuevaInsignia(st.Rotulo, st.Tono)
 				objetos = append(objetos, f.insignia)
@@ -250,6 +364,19 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 				}
 			}
 			clave := e.clave
+			if l, hay := listasDeDirecciones[clave]; hay {
+				f.control, f.debajo = p.lista(clave, l, v), true
+				objetos = append(objetos, f.control)
+				lista.filas = append(lista.filas, f)
+				continue
+			}
+			if clave == "mail-links" {
+				p.enlaces = p.casillaDeEnlaces(t.T(e.titulo, nil))
+				f.control = p.enlaces
+				objetos = append(objetos, f.control)
+				lista.filas = append(lista.filas, f)
+				continue
+			}
 			if sel := p.selector(clave); sel != nil {
 				p.selectores[clave] = sel
 				f.control = sel
@@ -306,13 +433,14 @@ type filaAjuste struct {
 	linea    *canvas.Rectangle
 	titulo   *ui.Rotulo
 	insignia *ui.Insignia
-	desc     *ui.Parrafo
+	desc     *ui.Parrafo // nil si el título ya lo dice todo
 	detalle  *ui.Parrafo
 	boton    *ui.Boton
 	// control es lo que va a la derecha de la fila: su botón o, en las que se eligen
 	// ahí mismo, su selector.
 	control   fyne.CanvasObject
 	apilada   bool // el control bajó a su línea: no cabía al lado del texto
+	debajo    bool // el control es una lista: siempre en su línea y a todo el ancho
 	anchoText float32
 }
 
@@ -350,14 +478,14 @@ func (l *listaAjustes) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 
 // altoFila mide una fila a ese ancho interior y decide si el botón va al lado.
 func (f *filaAjuste) medir(ancho float32) float32 {
-	b := f.control.MinSize()
-	f.apilada = ancho-b.Width-tema.Espacio(4) < BaseTextoFilaAjuste
+	b := f.medidaControl(ancho)
+	f.apilada = f.debajo || ancho-b.Width-tema.Espacio(4) < BaseTextoFilaAjuste
 	f.anchoText = ancho
 	if !f.apilada {
 		f.anchoText = ancho - b.Width - tema.Espacio(4)
 	}
 	texto := max(f.titulo.MinSize().Height, f.altoInsignia()) +
-		tema.Espacio(0.5) + ui.AltoParrafo(f.desc, f.anchoText)
+		tema.Espacio(0.5) + f.altoDesc()
 	if f.detalle != nil {
 		texto += tema.Espacio(0.5) + ui.AltoParrafo(f.detalle, f.anchoText)
 	}
@@ -365,6 +493,21 @@ func (f *filaAjuste) medir(ancho float32) float32 {
 		return 2*tema.Espacio(3) + texto + tema.Espacio(2) + b.Height
 	}
 	return 2*tema.Espacio(3) + max(texto, b.Height)
+}
+
+// medidaControl es lo que pide el control; una lista, todo el ancho y el alto que le salga.
+func (f *filaAjuste) medidaControl(ancho float32) fyne.Size {
+	if f.debajo {
+		return fyne.NewSize(ancho, ui.AltoA(f.control, ancho))
+	}
+	return f.control.MinSize()
+}
+
+func (f *filaAjuste) altoDesc() float32 {
+	if f.desc == nil {
+		return 0
+	}
+	return ui.AltoParrafo(f.desc, f.anchoText)
 }
 
 func (f *filaAjuste) altoInsignia() float32 {
@@ -376,7 +519,7 @@ func (f *filaAjuste) altoInsignia() float32 {
 
 // colocar pone la fila ya medida en su caja.
 func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
-	b := f.control.MinSize()
+	b := f.medidaControl(ancho)
 	// Apilado, un selector no pasa del ancho de la fila (el `max-w-full` de la web).
 	b.Width = min(b.Width, ancho)
 	texto := alto - 2*tema.Espacio(3)
@@ -398,9 +541,11 @@ func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 		f.insignia.Resize(is)
 	}
 	yd := yt + linea + tema.Espacio(0.5)
-	ponerParrafo(f.desc, x, yd, f.anchoText)
+	if f.desc != nil {
+		ponerParrafo(f.desc, x, yd, f.anchoText)
+	}
 	if f.detalle != nil {
-		ponerParrafo(f.detalle, x, yd+ui.AltoParrafo(f.desc, f.anchoText)+tema.Espacio(0.5), f.anchoText)
+		ponerParrafo(f.detalle, x, yd+f.altoDesc()+tema.Espacio(0.5), f.anchoText)
 	}
 	if f.apilada {
 		f.control.Move(fyne.NewPos(x, y+alto-tema.Espacio(3)-b.Height))
@@ -411,7 +556,7 @@ func (f *filaAjuste) colocar(x, y, ancho, alto float32) {
 }
 
 func (f *filaAjuste) altoTexto() float32 {
-	alto := max(f.titulo.MinSize().Height, f.altoInsignia()) + tema.Espacio(0.5) + ui.AltoParrafo(f.desc, f.anchoText)
+	alto := max(f.titulo.MinSize().Height, f.altoInsignia()) + tema.Espacio(0.5) + f.altoDesc()
 	if f.detalle != nil {
 		alto += tema.Espacio(0.5) + ui.AltoParrafo(f.detalle, f.anchoText)
 	}
@@ -433,8 +578,11 @@ func (b *Buzon) verAjustes() {
 			T: b.P.T, AlAbrir: b.abrirAjuste,
 			AlCambiarDeshacer: b.cambiarVentanaDeshacer, AlCambiarAvance: b.cambiarModoAvance,
 			AlCambiarDensidad: b.cambiarDensidad,
+			AlElegir:          b.elegirAjuste, AlQuitarDireccion: b.quitarDireccion,
+			AlPedirEnlaces: b.pedirEnlaces,
 		}
 	}
+	b.ponerAjustesDelDispositivo()
 	b.P.Ajustes.Ocultas = b.ajustesOcultos()
 	b.P.Ajustes.Deshacer, b.P.Ajustes.Avance = b.ventanaDeshacer(), b.modoAvance()
 	b.P.Ajustes.Densidad = normalizarDensidad(b.guardado(ClaveDensidad))
@@ -460,6 +608,62 @@ func (b *Buzon) cambiarModoAvance(modo string) {
 	b.avisar(ui.AvisoExito, "settings.readingSaved", nil)
 }
 
+// ponerAjustesDelDispositivo lleva a la página lo guardado de las filas de `elecciones` y las
+// listas de direcciones.
+func (b *Buzon) ponerAjustesDelDispositivo() {
+	p, l := b.P.Ajustes, b.lectura()
+	p.Elegidas = map[string]string{
+		"reply":       normalizarRespuesta(b.guardado(ClaveRespuesta)),
+		"self-copy":   b.copiaParaMi(),
+		"text-size":   strconv.Itoa(b.tamanoTexto()),
+		"mark-read":   b.marcarLeido(),
+		"swipe-right": l.SwipeRight,
+		"swipe-left":  l.SwipeLeft,
+	}
+	p.Direcciones = map[string][]string{"important-senders": b.importantes()}
+	if c := b.confianza(); c != nil {
+		p.Direcciones["trusted-senders"] = c.Confiados()
+	}
+}
+
+// elegirAjuste guarda el valor de una fila de `elecciones` y, si se ve ya, lo aplica.
+func (b *Buzon) elegirAjuste(clave, valor string) {
+	switch clave {
+	case "reply":
+		b.guardarAqui(ClaveRespuesta, valor)
+		b.ponerRespuestaPorDefecto()
+		return
+	case "self-copy":
+		b.guardarAqui(ClaveCopiaParaMi, valor)
+		return
+	case "text-size":
+		n, _ := strconv.Atoi(valor)
+		b.ponerTamanoTexto(n)
+	case "mark-read":
+		b.guardarAqui(ClaveMarcarLeido, valor)
+	case "swipe-right", "swipe-left":
+		b.ponerGesto(clave == "swipe-right", valor)
+	}
+	b.avisar(ui.AvisoExito, "settings.readingSaved", nil)
+}
+
+// quitarDireccion es el «Quitar» de una lista de direcciones.
+func (b *Buzon) quitarDireccion(clave, direccion string) {
+	if clave == "important-senders" {
+		b.marcarImportante(direccion, false)
+	} else if c := b.confianza(); c != nil {
+		if c.DejarDeConfiar(direccion) != nil {
+			b.avisar(ui.AvisoPeligro, "error.trustedSender", nil)
+			return
+		}
+		b.olvidarConfiado(direccion)
+	}
+	if b.P.Ajustes != nil {
+		b.ponerAjustesDelDispositivo()
+		b.P.Refrescar()
+	}
+}
+
 // dejarAjustes cierra la página: elegir una carpeta, una etiqueta o un buzón en el
 // lateral es navegación, como cualquier otra entrada del menú. Repinta quien llama.
 func (b *Buzon) dejarAjustes() { b.P.Ajustes = nil }
@@ -475,6 +679,7 @@ func (b *Buzon) leerEstadoAjustes() {
 		b.P.Refrescar()
 		return
 	}
+	b.leerEnlaces(false)
 	// La respuesta automática por cuenta, en el servidor de cada una (la edición local,
 	// M-10): se pregunta a cada servidor ahora, que la persona está mirando los Ajustes.
 	if rs, ok := b.S.(api.MailRespuestas); ok {

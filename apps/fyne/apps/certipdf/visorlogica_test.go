@@ -7,18 +7,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"math"
 	"os"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"fyne.io/fyne/v2"
 )
 
 type casosDelVisor struct {
 	Paginas []struct {
 		Escritas string
 		Total    int
+		Son      []int
+	}
+	Pedidas []struct {
+		Texto    string
+		Total    int
+		SinHojas bool
 		Son      []int
 	}
 	Rangos []struct {
@@ -39,8 +48,8 @@ type casosDelVisor struct {
 		Que              string
 		Mostradas, Total int
 		Pasos            []struct {
-			Mover, Duplicar, Quitar, Girar []int
-			Hasta, Grados                  int
+			Mover, Duplicar, Invertir, Quitar, Girar []int
+			Hasta, Grados                            int
 		}
 		Cambia bool
 		Campos map[string]any
@@ -61,25 +70,47 @@ type casosDelVisor struct {
 		Texto string
 		Son   []string
 	}
+	SellosGuardados []struct {
+		De  json.RawMessage
+		Son []selloPropio
+	}
 	Sellos []struct {
 		Lista  []string
 		Nuevo  string
 		Quedan []string
 	}
 	TextoDeSello []struct {
-		Partes []string
-		Es     string
+		Texto            string
+		Pregunta, Debajo []string
+		Datos            map[string]string
+		Es               string
 	}
 	Margenes []struct {
-		Caja, Zona [4]float64
+		Caja, Zona Rect
+		Rotacion   int
 		Son        string
+	}
+	Recuadros []struct {
+		Zoom  float64
+		De, A [2]float32
+		Es    [4]float32
+		Queda float64
 	}
 	Constantes struct {
 		Bajada  []float32
 		Voz     []float64
 		PorHoja []int
 		Papeles [][2]float64
+		Zooms   []int
+		Paso    float64
 	}
+	Anchos []struct {
+		Caja   [4]float64
+		Pagina [2]float64
+		Giro   int
+		Va     [2]float64
+	}
+	Zooms  []struct{ PorCiento, Zoom, Acotado float64 }
 	Poster []struct {
 		Pagina, Papel  [2]float64
 		Escala, Solape float64
@@ -104,6 +135,28 @@ type casosDelVisor struct {
 		Desde, Primero int
 	}
 	Tintas []struct{ Papel, Color, Es string }
+	Indice struct {
+		Cambios []struct {
+			Hacer, Lista string
+			I            int
+			Queda        *string
+			Va           int
+		}
+		Soltar []struct {
+			Lista, Parte string
+			I, En, Nivel int
+			Queda        *string
+			Va           int
+		}
+		SeVen []struct {
+			Lista string
+			Son   []int
+		}
+		Pagina []struct {
+			Lista      string
+			Pagina, Es int
+		}
+	}
 }
 
 func leerCasosDelVisor(t *testing.T) casosDelVisor {
@@ -118,6 +171,27 @@ func leerCasosDelVisor(t *testing.T) casosDelVisor {
 	}
 	return c
 }
+
+// Lo que ocupa de ancho lo que tiene una página girada, y el tanto por ciento de un zoom.
+func TestElZoomSeCuentaComoEnLaWeb(t *testing.T) {
+	c := leerCasosDelVisor(t)
+	for _, x := range c.Anchos {
+		k := x.Caja
+		if a, b := aLoAncho(CajaSVG{X: k[0], Y: k[1], Ancho: k[2], Alto: k[3]}, Pagina{Ancho: x.Pagina[0], Alto: x.Pagina[1]}, x.Giro); [2]float64{a, b} != x.Va {
+			t.Errorf("%v con giro %d va de %v a %v; quería %v", k, x.Giro, a, b, x.Va)
+		}
+	}
+	for _, x := range c.Zooms {
+		if z := zoomDe(x.PorCiento); math.Abs(z-x.Zoom) > 1e-6 || porCiento(x.Zoom) != int(x.PorCiento) || math.Abs(acotarZoom(z)-x.Acotado) > 1e-6 {
+			t.Errorf("al %v %% el zoom es %v, y acotado, %v; %v es el %d %%", x.PorCiento, z, acotarZoom(z), x.Zoom, porCiento(x.Zoom))
+		}
+	}
+	if len(c.Anchos) < 4 || len(c.Zooms) < 4 || !slices.Equal(zoomsOfrecidos, c.Constantes.Zooms) || math.Abs(porCientoDe(pasoZoom)-c.Constantes.Paso) > 1e-9 {
+		t.Errorf("se ofrecen %v, de %v en %v", zoomsOfrecidos, porCientoDe(pasoZoom), c.Constantes)
+	}
+}
+
+func porCientoDe(zoom float64) float64 { return zoom / zoomDe(1) }
 
 func deEstas(ids []int) elegidas {
 	out := elegidas{}
@@ -139,6 +213,19 @@ func TestLoQueCalculaElVisorEsLoDeLaWeb(t *testing.T) {
 	for _, x := range c.Paginas {
 		igual("páginas "+x.Escritas, paginasEscritas(x.Escritas, x.Total), x.Son)
 	}
+	// La segunda y la tercera están apaisadas, y la última es cuadrada.
+	hojas := []Pagina{{Ancho: 1, Alto: 2}, {Ancho: 2, Alto: 1}, {Ancho: 2, Alto: 1}, {Ancho: 1, Alto: 2}, {Ancho: 1, Alto: 1}}
+	for _, x := range c.Pedidas {
+		suyas := hojas
+		if x.SinHojas {
+			suyas = nil
+		}
+		salen := paginasPedidas(x.Texto, x.Total, suyas)
+		igual("pedidas "+x.Texto, salen, x.Son)
+		if (salen == nil) != (x.Son == nil) {
+			t.Errorf("pedidas %q: %#v; quería %#v", x.Texto, salen, x.Son)
+		}
+	}
 	for _, x := range c.Rangos {
 		igual("rangos", comoRangos(x.Paginas), x.Son)
 	}
@@ -155,6 +242,7 @@ func TestLoQueCalculaElVisorEsLoDeLaWeb(t *testing.T) {
 		for _, p := range x.Pasos {
 			cartas = moverCartas(cartas, deEstas(p.Mover), p.Hasta)
 			cartas = duplicarCartas(cartas, deEstas(p.Duplicar))
+			cartas = invertirCartas(cartas, deEstas(p.Invertir))
 			cartas = quitarCartas(cartas, deEstas(p.Quitar))
 			cartas = girarCartas(cartas, deEstas(p.Girar), p.Grados)
 		}
@@ -191,14 +279,39 @@ func TestLoQueCalculaElVisorEsLoDeLaWeb(t *testing.T) {
 	for _, x := range c.Frases {
 		igual("frases", frasesDe(x.Texto), x.Son)
 	}
+	for _, x := range c.SellosGuardados {
+		igual("sellos guardados", append([]selloPropio{}, sellosGuardados(string(x.De))...), x.Son)
+	}
 	for _, x := range c.Sellos {
-		igual("sellos", guardarSello(x.Lista, x.Nuevo), x.Quedan)
+		lista := make([]selloPropio, 0, len(x.Lista))
+		for _, s := range x.Lista {
+			lista = append(lista, selloPropio{Texto: s, Hora: true})
+		}
+		var quedan []string
+		for _, s := range guardarSello(lista, selloPropio{Texto: x.Nuevo, Fecha: true}) {
+			quedan = append(quedan, s.Texto)
+			if s.Fecha == s.Hora || s.Fecha != (s.Texto == renglonesDeSello(x.Nuevo)) {
+				t.Errorf("%q se guarda como %+v", x.Nuevo, s)
+			}
+		}
+		igual("sellos", quedan, x.Quedan)
 	}
 	for _, x := range c.TextoDeSello {
-		igual("sello", textoDeSello(x.Partes...), x.Es)
+		igual("lo que pregunta un sello", huecosDeSello(x.Texto), x.Pregunta)
+		igual("sello", textoDeSello(x.Texto, x.Datos, x.Debajo...), x.Es)
 	}
 	for _, x := range c.Margenes {
-		igual("márgenes", margenesDe(x.Caja, x.Zona), x.Son)
+		p := Pagina{Caja: x.Caja, Rotacion: x.Rotacion, Ancho: x.Caja[2] - x.Caja[0], Alto: x.Caja[3] - x.Caja[1]}
+		if x.Rotacion%180 != 0 {
+			p.Ancho, p.Alto = p.Alto, p.Ancho
+		}
+		igual("márgenes", margenesDe(p, x.Zona), x.Son)
+	}
+	for _, x := range c.Recuadros {
+		ve := fyne.NewSize(800, 600)
+		r := recuadroEntre(ve, fyne.NewPos(x.De[0], x.De[1]), fyne.NewPos(x.A[0], x.A[1]))
+		igual("recuadro", [4]float32{r.en.X, r.en.Y, r.mide.Width, r.mide.Height}, x.Es)
+		igual("zoom del recuadro", r.zoom(x.Zoom, ve), x.Queda)
 	}
 	igual("bajada", velocidadesDeBajada, c.Constantes.Bajada)
 	igual("voz", velocidadesDeVoz, c.Constantes.Voz)
@@ -235,10 +348,10 @@ func TestLoGuardadoDelVisorTieneTope(t *testing.T) {
 	if n := len(recordarSitio(lista, lista[149])); n != topeDeSitios {
 		t.Errorf("se recuerdan %d sitios", n)
 	}
-	if n := len(guardarSello(slices.Repeat([]string{"a", "b"}, 20), "x")); n != topeDeSellos {
+	if n := len(guardarSello(slices.Repeat([]selloPropio{{Texto: "a"}, {Texto: "b"}}, 20), selloPropio{Texto: "x"})); n != topeDeSellos {
 		t.Errorf("se guardan %d sellos", n)
 	}
-	if n := len([]rune(guardarSello(nil, strings.Repeat("ñ", 500))[0])); n != largoDeSello {
+	if n := len([]rune(guardarSello(nil, selloPropio{Texto: strings.Repeat("ñ", 500)})[0].Texto)); n != largoDeSello {
 		t.Errorf("un sello de %d letras", n)
 	}
 	for _, malo := range []string{"", "nada", `[{"documento":"/a.pdf"}]`, `[{"documento":"/a.pdf","pagina":2,"ajuste":"ancho","zoom":1e9}]`} {

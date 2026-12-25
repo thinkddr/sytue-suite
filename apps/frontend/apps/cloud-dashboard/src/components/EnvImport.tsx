@@ -39,64 +39,17 @@ import {
 } from '@sytue/ui';
 import type { EnvScope as ApiEnvScope } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
-import { postBff, notifyDemoIfNeeded } from '../lib/bff-client.js';
-
-/** Misma regla que el BFF y que el alta de una sola variable. */
-const KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-export interface ParsedVar {
-  key: string;
-  value: string;
-}
-
-/**
- * Analiza el contenido de un `.env`.
- *
- * Admite lo que traen los ficheros de verdad: comentarios, líneas en blanco,
- * `export ` delante, y valores entre comillas simples o dobles. Lo que NO hace es
- * expandir variables (`$OTRA`) ni interpretar escapes: el valor viaja tal cual al
- * control-plane, que es lo que la app va a recibir. Interpretarlo aquí sería
- * decidir por el usuario qué significa su fichero.
- */
-export function parseDotenv(text: string): { vars: ParsedVar[]; skipped: number } {
-  const vars: ParsedVar[] = [];
-  let skipped = 0;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const sinExport = line.startsWith('export ') ? line.slice('export '.length).trim() : line;
-    const eq = sinExport.indexOf('=');
-    if (eq <= 0) {
-      skipped++;
-      continue;
-    }
-    const key = sinExport.slice(0, eq).trim();
-    let value = sinExport.slice(eq + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
-      (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
-    ) {
-      value = value.slice(1, -1);
-    }
-    if (!KEY_RE.test(key) || value === '') {
-      skipped++;
-      continue;
-    }
-    // La última repetida gana, como hace cualquier cargador de .env.
-    const prev = vars.findIndex((v) => v.key === key);
-    if (prev >= 0) vars.splice(prev, 1);
-    vars.push({ key, value });
-  }
-  return { vars, skipped };
-}
+import { motivoDelFallo, postBff, notifyDemoIfNeeded } from '../lib/bff-client.js';
+import { ambitoApi, parseDotenv, pistaDeAmbito, vistaDeAmbito } from '../lib/variables.js';
+import type { EnvVar } from '../lib/types.js';
 
 interface Props {
   project: string;
   t: T;
-  /** Claves que YA existen: sirven para avisar de cuáles se van a pisar. */
-  existing: string[];
-  /** Se llama con las variables importadas para que la tabla las recoja. */
-  onImported: (vars: ParsedVar[], secret: boolean, scope: ApiEnvScope) => void;
+  /** Las que YA hay: sirven para avisar de cuáles se van a pisar. */
+  existing: EnvVar[];
+  /** Se llama con las variables guardadas para que la tabla las recoja. */
+  onImported: (vars: EnvVar[]) => void;
 }
 
 export default function EnvImport({ project, t, existing, onImported }: Props) {
@@ -109,7 +62,8 @@ export default function EnvImport({ project, t, existing, onImported }: Props) {
   const [done, setDone] = useState(0);
 
   const { vars, skipped } = parseDotenv(text);
-  const yaExisten = new Set(existing);
+  // Solo se pisa la del MISMO ámbito: la de previews y la de producción son dos.
+  const yaExisten = new Set(existing.filter((v) => ambitoApi(v) === scope).map((v) => v.key));
   const pisadas = vars.filter((v) => yaExisten.has(v.key)).length;
 
   async function importAll() {
@@ -117,10 +71,10 @@ export default function EnvImport({ project, t, existing, onImported }: Props) {
     setBusy(true);
     setDone(0);
     let live = true;
-    const hechas: ParsedVar[] = [];
+    const hechas: EnvVar[] = [];
     try {
       for (const v of vars) {
-        const res = await postBff<{ ok: boolean; live: boolean }>('/api/env', {
+        const res = await postBff<{ ok: boolean; live: boolean; variable?: EnvVar }>('/api/env', {
           project,
           key: v.key,
           value: v.value,
@@ -128,21 +82,22 @@ export default function EnvImport({ project, t, existing, onImported }: Props) {
           scope,
         });
         live = live && res.live;
-        hechas.push(v);
+        hechas.push(res.variable ?? vistaDeAmbito(v.key, v.value, secret, scope));
         setDone(hechas.length);
       }
-      onImported(hechas, secret, scope);
+      onImported(hechas);
       setText('');
       setOpen(false);
       notifyDemoIfNeeded(t, toast, live);
       toast.notify({ tone: 'success', title: t('env.import.done', { count: hechas.length }) });
-    } catch {
+    } catch (err) {
       // Lo ya guardado SE QUEDA guardado: se dice cuántas entraron, en vez de
       // dejar al usuario sin saber por dónde se cortó.
-      onImported(hechas, secret, scope);
+      onImported(hechas);
       toast.notify({
         tone: 'danger',
         title: t('env.import.partial', { done: hechas.length, total: vars.length }),
+        description: motivoDelFallo(t, err),
       });
     } finally {
       setBusy(false);
@@ -205,6 +160,7 @@ export default function EnvImport({ project, t, existing, onImported }: Props) {
             onChange={(e) => setSecret(e.currentTarget.checked)}
           />
         </div>
+        <p class="text-text-muted text-sm">{pistaDeAmbito(t, scope, secret)}</p>
 
         {/* Lo que va a pasar, antes de que pase. */}
         {vars.length > 0 ? (

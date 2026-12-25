@@ -178,7 +178,7 @@ func TestCabeceraGaleriaVisorYEditorEnMovil(t *testing.T) {
 		t.Errorf("el deslizador del editor en táctil mide %v (< %v)", h, ui.SueloTactilBarra)
 	}
 	v.Ventana = 320
-	cabE := cabeceraEditor(v, Editor{Foto: fotosDePrueba(1)[0], Sucia: true})
+	cabE := cabeceraEditor(v, Editor{Foto: fotosDePrueba(1)[0], Sucia: true, Cifrada: true}) // «Guardar como versión nueva»
 	if tira, ok := cabE.(*ui.TiraDeslizable); !ok || tira.Difuminar != "bg" {
 		t.Errorf("cabeceraEditor en retrato debe usar TiraDeslizable con Difuminar=\"bg\", no %T", cabE)
 	}

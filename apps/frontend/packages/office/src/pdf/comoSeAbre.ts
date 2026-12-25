@@ -7,7 +7,7 @@
  * Fyne: `apertura.go`.
  */
 import type { PanelActivo } from './Paneles';
-import type { Ajuste } from './visor';
+import { acotarZoom, zoomDe, type Ajuste } from './visor';
 
 export interface VistaInicial {
   /** 0-based. */
@@ -45,5 +45,5 @@ export function comoSeAbre(v: VistaInicial | undefined, recordado: boolean): Com
   if (v.disposicion?.startsWith('dos')) out.dosPaginas = true;
   if (recordado || !v.zoom) return out;
   if (v.zoom === 'pagina' || v.zoom === 'ancho') return { ...out, ajuste: v.zoom };
-  return { ...out, ajuste: 'libre', zoom: Math.min(8, Math.max(0.15, Number(v.zoom) / 100)) };
+  return { ...out, ajuste: 'libre', zoom: acotarZoom(zoomDe(Number(v.zoom))) };
 }

@@ -82,7 +82,7 @@ function Inner({ project, name, live, locale }: Props) {
         <CardTitle as="h2">{t('name.title')}</CardTitle>
       </CardHeader>
       <CardBody>
-        <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void save(e)}>
+        <form class="cloud-fila" onSubmit={(e) => void save(e)}>
           <FieldGroup
             label={t('common.name')}
             htmlFor="project-name"

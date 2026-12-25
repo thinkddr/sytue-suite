@@ -1025,7 +1025,7 @@ func (r *Repository) importProjection(ctx context.Context, s storage.AtomicCatal
 		if iguales == len(versions) {
 			payload = nil
 		}
-		if err := r.unirCabezas(ctx, work.Target, versions, payload); err != nil {
+		if err := r.unirCabezas(ctx, work.Target, versions, union{payload: payload}); err != nil {
 			return s, false, fallo.En("contenido", fallo.En("unir", err))
 		}
 	default:

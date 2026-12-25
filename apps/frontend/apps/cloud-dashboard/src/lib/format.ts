@@ -16,7 +16,7 @@ import {
 } from '@sytue/i18n';
 import type { BadgeTone } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
-import type { DeployStatus } from './types.js';
+import type { Caras, DeployStatus } from './types.js';
 
 /** Fecha corta con hora: «28 Jul, 14:03» / «28 jul, 14:03» / «28.07., 14:03». */
 export function formatDate(locale: Locale, iso: string): string {
@@ -33,6 +33,17 @@ export function formatDay(locale: Locale, iso: string): string {
   return formatDateI18n(locale, iso, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/**
+ * Una imagen del proyecto, para elegirla en una lista: commit, rama y momento. Con la hora,
+ * porque dos del mismo commit el mismo día se leían igual; sin el commit si no lo tiene.
+ */
+export function nombreDeImagen(
+  locale: Locale,
+  img: { commit: string; gitRef: string; createdAt: string },
+): string {
+  return [img.commit, img.gitRef, formatDate(locale, img.createdAt)].filter(Boolean).join(' · ');
+}
+
 /** Número localizado con hasta 1 decimal — cantidades de uso. */
 export function formatNumber(locale: Locale, n: number): string {
   return formatNumberI18n(locale, n, { maximumFractionDigits: 1 });
@@ -43,9 +54,34 @@ export function formatEur(locale: Locale, n: number): string {
   return formatCurrency(locale, n);
 }
 
+/**
+ * Precio por unidad: hasta cuatro decimales. Con los dos de un importe, el minuto de
+ * compilación (0,005 €) salía a «0,01 €», el doble de lo que se cobra.
+ */
+export function formatPrecio(locale: Locale, n: number): string {
+  return formatCurrency(locale, n, 'EUR', { maximumFractionDigits: 4 });
+}
+
 /** Antigüedad legible («5 min ago», «hace 5 min», «vor 5 Min.»). */
 export function relativeTime(locale: Locale, iso: string, now = Date.now()): string {
   return formatTimeAgo(locale, iso, now);
+}
+
+/** Duración del build en texto compacto («1 min 20 s»), en el idioma de la página. */
+export function formatDuration(t: T, sec: number): string {
+  if (sec < 60) return t('duration.seconds', { count: sec });
+  const minutes = Math.floor(sec / 60);
+  const seconds = sec % 60;
+  return seconds
+    ? t('duration.minutesSeconds', { minutes, seconds })
+    : t('duration.minutes', { count: minutes });
+}
+
+/** Quién hizo algo, para leerlo: su nombre, o qué era si no fue una persona. */
+export function nombreDe(t: T, caras: Caras, sub: string): string {
+  if (/^deploy-?hook(:|$)/.test(sub)) return t('source.hook.url');
+  if (sub.startsWith('apitoken:')) return t('person.apiToken');
+  return caras[sub]?.name ?? sub;
 }
 
 /** Etiqueta traducida del estado de un despliegue. */

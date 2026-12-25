@@ -187,6 +187,10 @@ func (r *Repository) Initialize(parent context.Context) error {
 		if s, err = r.unirDuplicados(ctx, s); err != nil {
 			return fallo.En("duplicados", err)
 		}
+		// Y lo que dos dispositivos cambiaron a la vez (a_la_vez.go).
+		if s, err = r.unirCambios(ctx, s); err != nil {
+			return fallo.En("a_la_vez", err)
+		}
 		if err := r.materializeSettings(ctx, s, receipt); err != nil {
 			return err
 		}
@@ -433,6 +437,11 @@ func (r *Repository) runAdmitted(ctx context.Context, requireReady bool, fn func
 	if err := r.recoverAcceptedDocumentIntents(ctx, snapshot); err != nil {
 		return err
 	}
+	if r.ready {
+		if snapshot, err = r.unirCambios(ctx, snapshot); err != nil {
+			return err
+		}
+	}
 	return fn(ctx, snapshot)
 }
 
@@ -486,8 +495,8 @@ var tiposConocidos = []string{"mailbox", "message", "label", "signature", "templ
 // solo los que recorren todas las cabezas la saltan.
 var errTipoDesconocido = fmt.Errorf("%w: tipo de documento desconocido", ErrRecord)
 
-// decodeHeader distingue una cabecera mal formada (ErrRecord: no se sabe qué es,
-// y se falla cerrado) de un tipo desconocido bien formado (errTipoDesconocido). Un
+// decodeHeader distingue una cabecera mal formada (ErrRecord: no se sabe qué es; se aparta y
+// se cuenta, apartado.go) de un tipo desconocido bien formado (errTipoDesconocido). Un
 // tipo desconocido no se lee ni se descifra: nada de lo que viene después de la
 // cabecera llega a mirarse. Y `objectID` liga el tipo al objeto, así que no sirve
 // para esconder un documento conocido tras un tipo inventado.
@@ -576,42 +585,6 @@ func (r *Repository) document(ctx context.Context, s storage.AtomicCatalogSnapsh
 	}
 	data, err := r.readDocument(ctx, versions[0])
 	return data, err
-}
-
-func (r *Repository) list(ctx context.Context, s storage.AtomicCatalogSnapshot, typ string) (map[string][]byte, error) {
-	out := map[string][]byte{}
-	seen := map[string]bool{}
-	for _, version := range s.Heads {
-		h, err := decodeHeader(version)
-		if errors.Is(err, errTipoDesconocido) {
-			continue // de una versión más nueva: no se lee (ver tiposConocidos)
-		}
-		if err != nil {
-			return nil, err
-		}
-		if h.Type != typ {
-			continue
-		}
-		if seen[h.ID] {
-			return nil, ErrConflict
-		}
-		seen[h.ID] = true
-		if version.Commit.State == "deleted" {
-			continue
-		}
-		data, err := r.readDocument(ctx, version)
-		if err != nil {
-			return nil, err
-		}
-		out[h.ID] = data
-	}
-	return out, nil
-}
-
-func clearDocuments(documents map[string][]byte) {
-	for _, value := range documents {
-		clear(value)
-	}
 }
 
 type writeIntent struct {

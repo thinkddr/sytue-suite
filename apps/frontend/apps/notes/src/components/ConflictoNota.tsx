@@ -8,7 +8,9 @@
  * escrito sigue en pantalla y el próximo guardado vuelve a preguntar.
  */
 import type { JSX } from 'preact';
-import { Button, Modal } from '@sytue/ui';
+import { useState } from 'preact/hooks';
+import { Button, Modal, Switch } from '@sytue/ui';
+import { Cambios } from './Cambios.js';
 import { textoDeNota } from '../client/extracto.js';
 import type { T } from '../i18n/index.js';
 
@@ -59,6 +61,7 @@ export function ConflictoNota({
   onClose: () => void;
   t: T;
 }): JSX.Element {
+  const [conCambios, setConCambios] = useState(false);
   return (
     <Modal
       open
@@ -81,8 +84,25 @@ export function ConflictoNota({
     >
       <div class="grid gap-3">
         <p class="text-text-muted text-sm">{t('conflict.body')}</p>
-        <Version rotulo={t('conflict.mine')} v={mia} t={t} />
-        <Version rotulo={t('conflict.theirs')} v={otra} t={t} />
+        <Switch
+          label={t('versions.changes')}
+          checked={conCambios}
+          onChange={(e) => setConCambios((e.target as HTMLInputElement).checked)}
+        />
+        {conCambios ? (
+          <section class="border-border bg-bg-subtle grid gap-2 rounded-md border p-3">
+            {/* Qué es cada signo: lo quitado es de la otra, y lo añadido, de aquí. */}
+            <p class="sytue-meta font-semibold">
+              − {t('conflict.theirs')} · + {t('conflict.mine')}
+            </p>
+            <Cambios t={t} antes={otra} ahora={mia} />
+          </section>
+        ) : (
+          <>
+            <Version rotulo={t('conflict.mine')} v={mia} t={t} />
+            <Version rotulo={t('conflict.theirs')} v={otra} t={t} />
+          </>
+        )}
       </div>
     </Modal>
   );

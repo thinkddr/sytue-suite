@@ -7,7 +7,7 @@
  */
 import { expect, test } from 'bun:test';
 import { ErrorPDF } from './api';
-import { encadenar, type Hecho, type Paso } from './encadenar';
+import { convertidoDe, encadenar, type Hecho, type Paso } from './encadenar';
 
 /** Un documento es la lista de lo que se le ha hecho. */
 interface Pedido {
@@ -29,7 +29,7 @@ const op = (o: string, campos = {}): Paso => ({ op: o, campos });
 test('cada paso parte de lo que dejó el anterior', async () => {
   const { aplicar, pedidos } = motor(() => undefined);
   const pasos = [op('sanear'), op('comprimir', { nivel: 'fuerte' })];
-  const r = await encadenar({ datos: 'a', pasos, clave: '', aplicar });
+  const r = await encadenar({ datos: 'a', ruta: '/a.pdf', pasos, clave: '', aplicar });
   expect(r).toEqual({ datos: 'a+sanear+comprimir', hechos: 2, numeros: {}, avisos: {} });
   expect(pedidos.map((p) => p.paso.campos)).toEqual([{}, { nivel: 'fuerte' }]);
   // Los pasos son los de la acción: no se tocan.
@@ -40,7 +40,13 @@ test('la contraseña solo se pone a quien la pide, y sigue puesta', async () => 
   const { aplicar, pedidos } = motor(({ clave }) =>
     clave === 'abre' ? undefined : 'pdf_password_required',
   );
-  await encadenar({ datos: 'a', pasos: [op('sanear'), op('grises')], clave: 'abre', aplicar });
+  await encadenar({
+    datos: 'a',
+    ruta: '/a.pdf',
+    pasos: [op('sanear'), op('grises')],
+    clave: 'abre',
+    aplicar,
+  });
   expect(pedidos.map((p) => p.clave)).toEqual(['', 'abre', 'abre']);
 
   // Sin ninguna, o si no es esa, se dice; y no se prueba otra vez.
@@ -51,6 +57,7 @@ test('la contraseña solo se pone a quien la pide, y sigue puesta', async () => 
     const m = motor(() => 'pdf_password_required');
     const e = await encadenar({
       datos: 'a',
+      ruta: '/a.pdf',
       pasos: [op('sanear')],
       clave,
       aplicar: m.aplicar,
@@ -61,7 +68,9 @@ test('la contraseña solo se pone a quien la pide, y sigue puesta', async () => 
   // Ni se le quita la que se le acaba de poner para probar con la suya.
   const m = motor(({ paso }) => (paso.op === 'grises' ? 'pdf_password_required' : undefined));
   const pasos = [op('proteger', { usuario: 'nueva' }), op('grises')];
-  await encadenar({ datos: 'a', pasos, clave: 'abre', aplicar: m.aplicar }).catch(() => undefined);
+  await encadenar({ datos: 'a', ruta: '/a.pdf', pasos, clave: 'abre', aplicar: m.aplicar }).catch(
+    () => undefined,
+  );
   expect(m.pedidos.map((p) => p.clave)).toEqual(['', 'nueva']);
 });
 
@@ -76,7 +85,7 @@ test('proteger y quitar la protección cambian la contraseña de lo que sigue', 
     op('grises'),
   ];
   pasos[1]!.datos = { titulo: 'x' };
-  await encadenar({ datos: 'a', pasos, clave: '', aplicar });
+  await encadenar({ datos: 'a', ruta: '/a.pdf', pasos, clave: '', aplicar });
   expect(pedidos.map((p) => p.clave)).toEqual(['', 'u', 'u', '', '', 'd']);
 });
 
@@ -86,9 +95,16 @@ test('una numeración Bates sigue donde se dejó, cada paso la suya', async () =
   );
   const bates = (desde: string) => op('paginas', { op: 'bates', desde });
   const pasos = [bates('1'), op('grises'), bates('500')];
-  const uno = await encadenar({ datos: 'a', pasos, clave: '', aplicar });
+  const uno = await encadenar({ datos: 'a', ruta: '/a.pdf', pasos, clave: '', aplicar });
   expect(uno.numeros).toEqual({ 0: '4', 2: '503' });
-  const dos = await encadenar({ datos: 'b', pasos, clave: '', numeros: uno.numeros, aplicar });
+  const dos = await encadenar({
+    datos: 'b',
+    ruta: '/a.pdf',
+    pasos,
+    clave: '',
+    numeros: uno.numeros,
+    aplicar,
+  });
   expect(dos.numeros).toEqual({ 0: '7', 2: '506' });
   expect(uno.numeros).toEqual({ 0: '4', 2: '503' });
   expect(pedidos.map((p) => p.paso.campos?.desde)).toEqual([
@@ -106,7 +122,9 @@ test('un paso que falla para el documento y dice cuál es', async () => {
     paso.op === 'archivo' ? 'pdf_archive_not_possible' : undefined,
   );
   const pasos = [op('sanear'), op('archivo'), op('grises')];
-  const e = await encadenar({ datos: 'a', pasos, clave: '', aplicar }).catch((x: unknown) => x);
+  const e = await encadenar({ datos: 'a', ruta: '/a.pdf', pasos, clave: '', aplicar }).catch(
+    (x: unknown) => x,
+  );
   expect(e).toMatchObject({
     codigo: 'pdf_archive_not_possible',
     estado: 422,
@@ -117,6 +135,7 @@ test('un paso que falla para el documento y dice cuál es', async () => {
   // La red no es de ningún paso.
   const red = encadenar({
     datos: 'a',
+    ruta: '/a.pdf',
     pasos,
     clave: '',
     aplicar: () => Promise.reject(new TypeError('red')),
@@ -134,7 +153,9 @@ test('lo que no tiene nada que hacer se salta sin fallar', async () => {
           ? 'pdf_not_protected'
           : paso.op === 'tamano'
             ? 'pdf_size_same'
-            : undefined,
+            : paso.op === 'quitar-acciones'
+              ? 'pdf_actions_none'
+              : undefined,
   );
   const vacias = { op: 'metadatos', datos: {} };
   const pasos = [
@@ -142,11 +163,18 @@ test('lo que no tiene nada que hacer se salta sin fallar', async () => {
     op('paginas', { op: 'quitar-capas' }),
     op('desproteger'),
     op('tamano'),
+    op('quitar-acciones'),
     vacias,
   ];
-  const nada = await encadenar({ datos: 'a', pasos, clave: '', aplicar });
+  const nada = await encadenar({ datos: 'a', ruta: '/a.pdf', pasos, clave: '', aplicar });
   expect(nada).toMatchObject({ datos: 'a', hechos: 0 });
-  const algo = await encadenar({ datos: 'a', pasos: [...pasos, op('grises')], clave: '', aplicar });
+  const algo = await encadenar({
+    datos: 'a',
+    ruta: '/a.pdf',
+    pasos: [...pasos, op('grises')],
+    clave: '',
+    aplicar,
+  });
   expect(algo).toMatchObject({ datos: 'a+grises', hechos: 1 });
 });
 
@@ -163,7 +191,7 @@ test('reconocer texto va por tandas, y una en blanco no deja sin hacer las sigui
       : Promise.reject(new ErrorPDF('x', 'pdf_password_required'));
   };
   const pasos = [op('reconocer-texto', { idiomas: 'spa' })];
-  const o = { datos: 'a', pasos, clave: 'abre', aplicar: m.aplicar, sinTexto };
+  const o = { datos: 'a', ruta: '/a.pdf', pasos, clave: 'abre', aplicar: m.aplicar, sinTexto };
   const r = await encadenar(o);
   expect([r.hechos, claves]).toEqual([1, ['', 'abre']]);
   const pedidas = m.pedidos.map((p) => String(p.paso.campos?.paginas).split(','));
@@ -189,10 +217,11 @@ test('los avisos se juntan, y volver a ser PDF/A quita el de haberlo perdido', a
       paso.op === 'grises' ? { conColor: '2' } : paso.op === 'sanear' ? { pdfa: 'perdido' } : {},
   }));
   const pasos = [op('sanear'), op('grises')];
-  const r = await encadenar({ datos: 'a', pasos, clave: '', aplicar });
+  const r = await encadenar({ datos: 'a', ruta: '/a.pdf', pasos, clave: '', aplicar });
   expect(r.avisos).toEqual({ pdfa: 'perdido', conColor: '2' });
   const otra = await encadenar({
     datos: 'a',
+    ruta: '/a.pdf',
     pasos: [...pasos, op('archivo')],
     clave: '',
     aplicar,
@@ -204,8 +233,30 @@ test('un firmado solo se cambia si se ha dicho', async () => {
   const { aplicar, pedidos } = motor(({ paso }) =>
     paso.campos?.invalidar_firmas ? undefined : 'pdf_invalidates_signatures',
   );
-  const o = { datos: 'a', pasos: [op('sanear')], clave: '', aplicar };
+  const o = { datos: 'a', ruta: '/a.pdf', pasos: [op('sanear')], clave: '', aplicar };
   expect(await encadenar(o).catch((x: ErrorPDF) => x.codigo)).toBe('pdf_invalidates_signatures');
   expect((await encadenar({ ...o, firmados: true })).datos).toBe('a+sanear');
   expect(pedidos).toHaveLength(2);
+});
+
+test('exportarlo lleva el nombre de cada documento, y dice qué ha salido', async () => {
+  const { aplicar, pedidos } = motor(({ paso }) => ({
+    tipo: paso.op === 'exportar' ? 'text/html' : 'application/pdf',
+  }));
+  const nombres = { tabla: 'Tabla' };
+  const exportar: Paso = { op: 'exportar', datos: { formato: 'html', nombres } };
+  const o = { datos: 'a', clave: '', aplicar };
+  const r = await encadenar({ ...o, ruta: '/Casos/Acta 1.PDF', pasos: [op('sanear'), exportar] });
+  expect(r.convertido).toEqual({ extension: 'html', tipo: 'text/html' });
+  await encadenar({ ...o, ruta: 'suelto', pasos: [exportar] });
+  expect(pedidos.map((p) => p.paso.datos)).toEqual([
+    undefined,
+    { formato: 'html', nombres: { tabla: 'Tabla', documento: 'Acta 1' } },
+    { formato: 'html', nombres: { tabla: 'Tabla', documento: 'suelto' } },
+  ]);
+  expect(exportar.datos).toEqual({ formato: 'html', nombres });
+  // Una imagen por página va en un ZIP, y una sola página es la imagen.
+  const png = { formato: 'png' };
+  expect(convertidoDe('exportar', png, 'application/zip')?.extension).toBe('zip');
+  expect(convertidoDe('exportar', png, 'image/png')?.extension).toBe('png');
 });

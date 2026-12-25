@@ -127,7 +127,7 @@ func TestLosTitulosDeUnNivelDelArbolCaenEnLaMismaVertical(t *testing.T) {
 	}
 }
 
-// TestElTituloDelArbolVaTrasElHuecoDelGlifo: el glifo de 14 (tarea, enlace o el icono
+// TestElTituloDelArbolVaTrasElHuecoDelGlifo: el glifo de 18 (tarea, enlace o el icono
 // elegido) solo lo llevan algunas notas, y su hueco solo existía en ellas: una tarea de
 // primer nivel tenía el título 20 px más adentro que su hermana de texto, y más que una
 // hija, así que el árbol mentía sobre quién cuelga de quién. Ahora el hueco está en
@@ -150,7 +150,7 @@ func TestElTituloDelArbolVaTrasElHuecoDelGlifo(t *testing.T) {
 		t.Errorf("el título de la nota de texto empieza en x=%v y el de la tarea, en x=%v", xs[0], xs[1])
 	}
 	web := webref.Read(t, "apps/frontend/apps/notes/src/components/NoteTree.tsx")
-	if hueco := `<span data-hueco-glifo="" class="flex w-3.5 shrink-0 justify-center">`; !strings.Contains(web, hueco) {
+	if hueco := `<span data-hueco-glifo="" class="flex w-4.5 shrink-0 justify-center">`; !strings.Contains(web, hueco) {
 		t.Errorf("la web ya no dice %q", hueco)
 	}
 }

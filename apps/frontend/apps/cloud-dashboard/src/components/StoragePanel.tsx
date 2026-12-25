@@ -11,7 +11,7 @@
  *
  * Solo @sytue/ui. §14.
  */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   Card,
   CardBody,
@@ -25,7 +25,6 @@ import {
   Table,
   SectionHeader,
   EmptyState,
-  ToastProvider,
   useAvisoAlSalir,
   useToast,
   useConfirm,
@@ -35,6 +34,7 @@ import {
   Spinner,
   CopyField,
 } from '@sytue/ui';
+import Isla from './Isla.js';
 import type { TableColumn } from '@sytue/ui';
 import { contiene, type Locale } from '@sytue/i18n';
 import type { StorageView } from '../lib/cloud.js';
@@ -49,6 +49,7 @@ import {
 } from '../lib/bff-client.js';
 import {
   carpetaDe,
+  conHallados,
   conSubido,
   esCarpeta,
   nombreDe,
@@ -59,6 +60,8 @@ import {
   type Objeto,
 } from '../lib/explorador.js';
 import DemoBanner from './DemoBanner.js';
+import { AltaServicio, BajaServicio, EsperaServicio } from './ServicioUnico.js';
+import type { ManagedService } from '../lib/types.js';
 
 /** Mismo tope que el BFF (lib/cloud.ts MAX_UPLOAD_BYTES), para decirlo antes. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
@@ -75,7 +78,10 @@ interface NoSubido {
 
 interface Props {
   project: string;
-  storage: StorageView;
+  /** Lo que hay en el bucket; solo con el almacenamiento en marcha. */
+  storage?: StorageView;
+  /** El almacenamiento del proyecto, si lo tiene. */
+  service?: ManagedService;
   live: boolean;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
@@ -83,12 +89,44 @@ interface Props {
   error?: { status: number; code: string } | undefined;
 }
 
-export default function StoragePanel(props: Props) {
+export default function StoragePanel({ storage, service, ...props }: Props) {
+  const t = useT(props.locale);
+  const { project, error } = props;
   return (
-    <ToastProvider>
-      <Inner {...props} />
-    </ToastProvider>
+    <Isla locale={props.locale}>
+      <DemoBanner live={props.live} locale={props.locale} error={error} />
+      <SectionHeader
+        level={1}
+        icon={<Icon name="bucket" size={20} />}
+        title={t('nav.storage')}
+        {...(storage?.bucket
+          ? { subtitle: t('storage.subtitle', { bucket: storage.bucket, region: storage.region }) }
+          : {})}
+      />
+      <div class="cloud-content">
+        {storage ? (
+          <Inner {...props} storage={storage} />
+        ) : service && service.status !== 'running' ? (
+          <EsperaServicio project={project} service={service} t={t} />
+        ) : error ? null : (
+          <AltaServicio project={project} kind="storage" t={t} />
+        )}
+        {service ? <BajaServicio service={service} kind="storage" t={t} /> : null}
+      </div>
+    </Isla>
   );
+}
+
+/** Lo que empieza así, hasta el tope del servidor. */
+async function pedir(
+  project: string,
+  principio: string,
+): Promise<{ objects: Objeto[]; truncated?: boolean }> {
+  const res = await fetch(
+    `/api/storage?project=${encodeURIComponent(project)}&prefix=${encodeURIComponent(principio)}`,
+  );
+  if (!res.ok) throw new BffError(res.status, codigoDelBff(await res.json().catch(() => null)));
+  return (await res.json()) as { objects: Objeto[]; truncated?: boolean };
 }
 
 /** Código HTTP embebido por postBff en el mensaje del error (bff_<status>). */
@@ -97,11 +135,19 @@ function statusOf(e: unknown): number {
   return m ? Number(m[1]) : 0;
 }
 
-function Inner({ project, storage, live, locale, error }: Props) {
+function Inner({
+  project,
+  storage,
+  live,
+  locale,
+  error,
+}: Omit<Props, 'storage' | 'service'> & { storage: StorageView }) {
   const t = useT(locale);
   const toast = useToast();
   const { confirmar, dialogo } = useConfirm();
   const [niveles, setNiveles] = useState<Niveles>(error ? {} : { '': storage.objects });
+  /** Las carpetas de las que solo se ha traído el principio. */
+  const [cortadas, setCortadas] = useState<readonly string[]>(storage.truncated ? [''] : []);
   /** La carpeta abierta, acabada en `/`; '' es la raíz. */
   const [carpeta, setCarpeta] = useState('');
   /** La que se está pidiendo. */
@@ -121,16 +167,51 @@ function Inner({ project, storage, live, locale, error }: Props) {
   const visibles = busca.trim() ? objects.filter((o) => contiene(nombreDe(o.key), busca)) : objects;
 
   /** Lo que hay en una carpeta: lo ya visto, o lo que conteste el servidor. */
-  async function nivelDe(destino: string): Promise<Objeto[]> {
+  async function nivelDe(
+    destino: string,
+  ): Promise<{ objects: readonly Objeto[]; truncated: boolean }> {
     const visto = niveles[destino];
-    if (visto) return visto;
-    const res = await fetch(
-      `/api/storage?project=${encodeURIComponent(project)}&prefix=${encodeURIComponent(destino)}`,
-    );
-    if (!res.ok) throw new BffError(res.status, codigoDelBff(await res.json().catch(() => null)));
-    const { objects: lista } = (await res.json()) as { objects: Objeto[] };
+    if (visto) return { objects: visto, truncated: cortadas.includes(destino) };
+    const { objects: lista, truncated = false } = await pedir(project, destino);
     setNiveles((prev) => ({ ...prev, [destino]: lista }));
-    return lista;
+    if (truncated) setCortadas((prev) => [...prev, destino]);
+    return { objects: lista, truncated };
+  }
+
+  // Lo que no cupo en la carpeta se encuentra escribiendo cómo empieza.
+  const cortada = cortadas.includes(carpeta);
+  const principio = cortada ? busca.trim() : '';
+  useEffect(() => {
+    if (!principio) return;
+    let vigente = true;
+    const espera = setTimeout(() => {
+      pedir(project, carpeta + principio)
+        .then(({ objects: lista }) => {
+          if (vigente) setNiveles((prev) => conHallados(prev, carpeta, lista));
+        })
+        .catch(() => undefined); // se queda lo que ya se veía
+    }, 300);
+    return () => {
+      vigente = false;
+      clearTimeout(espera);
+    };
+  }, [project, carpeta, principio]);
+
+  /** Las claves de `files` que ya están en el bucket. */
+  async function yaEstan(files: File[]): Promise<Set<string>> {
+    const { objects: lista, truncated } = await nivelDe(carpetaDe(destinoDe('x')));
+    const hay = new Set(lista.map((o) => o.key));
+    if (!truncated) return hay;
+    const dudosas = files.map((f) => destinoDe(f.name)).filter((k) => !hay.has(k));
+    const { fallidos, errores } = await enTandas(
+      dudosas,
+      async (key) => {
+        if ((await pedir(project, key)).objects.some((o) => o.key === key)) hay.add(key);
+      },
+      SUBIDAS_A_LA_VEZ,
+    );
+    if (fallidos.length > 0) throw errores[0];
+    return hay;
   }
 
   async function abrir(destino: string) {
@@ -186,10 +267,18 @@ function Inner({ project, storage, live, locale, error }: Props) {
   async function upload(files: File[]) {
     if (files.length === 0 || subida) return;
     // La carpeta escrita a mano puede no haberse abierto: se mira, porque sustituir sin
-    // avisar es perder un fichero. Si no se puede mirar, la subida dirá qué falla.
-    const nivel = live ? await nivelDe(carpetaDe(destinoDe('x'))).catch(() => []) : [];
-    const yaEstan = new Set(nivel.map((o) => o.key));
-    const pisa = files.filter((f) => yaEstan.has(destinoDe(f.name)));
+    // avisar es perder un fichero. Si no se puede mirar, no se sube.
+    let hay = new Set<string>();
+    if (live) {
+      try {
+        hay = await yaEstan(files);
+      } catch (err) {
+        const motivo = motivoDelFallo(t, err);
+        setNoSubidos(files.map((file) => ({ file, motivo, repetible: true })));
+        return;
+      }
+    }
+    const pisa = files.filter((f) => hay.has(destinoDe(f.name)));
     // El bucket no guarda versiones: el que había se pierde.
     if (
       pisa.length > 0 &&
@@ -308,7 +397,7 @@ function Inner({ project, storage, live, locale, error }: Props) {
             {nombreDe(o.key)}
           </Button>
         ) : (
-          <span class="font-mono text-sm break-all" title={o.key}>
+          <span class="block min-w-[9rem] font-mono text-sm break-all" title={o.key}>
             {nombreDe(o.key)}
           </span>
         ),
@@ -346,14 +435,7 @@ function Inner({ project, storage, live, locale, error }: Props) {
 
   return (
     <>
-      <DemoBanner live={live} locale={locale} error={error} />
-      <SectionHeader
-        level={1}
-        icon={<Icon name="bucket" size={20} />}
-        title={t('nav.storage')}
-        subtitle={t('storage.subtitle', { bucket: storage.bucket, region: storage.region })}
-      />
-      <div class="cloud-content">
+      {storage.endpoint ? (
         <Card class="mb-4">
           <CardHeader>
             <CardTitle as="h2">{t('storage.access')}</CardTitle>
@@ -365,148 +447,154 @@ function Inner({ project, storage, live, locale, error }: Props) {
               label={t('storage.endpoint')}
               value={storage.endpoint}
             />
-            <CopyField
-              labelWidth="stacked"
-              label={t('storage.accessKey')}
-              value={storage.accessKey}
-            />
+            {/* Las claves no salen por aquí: se copiaba «SCW1••••». Las recibe la app. */}
+            <p class="text-text-muted text-sm">
+              {t('apps.injects')}{' '}
+              <code class="text-text font-mono break-words">
+                S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY
+              </code>
+            </p>
           </CardBody>
         </Card>
+      ) : null}
 
-        {/* Soltar es un atajo del campo de abajo, que hace lo mismo con el teclado. */}
-        <Card
-          class={`mb-4 ${encima ? 'border-primary ring-primary/20 ring-2' : ''}`}
-          onDragOver={(e: DragEvent) => {
-            if (!e.dataTransfer?.types.includes('Files')) return;
-            e.preventDefault();
-            setEncima(true);
-          }}
-          onDragLeave={() => setEncima(false)}
-          onDrop={(e: DragEvent) => {
-            if (!e.dataTransfer?.types.includes('Files')) return;
-            e.preventDefault();
-            setEncima(false);
-            void upload([...e.dataTransfer.files]);
-          }}
-        >
-          <CardHeader>
-            <CardTitle as="h2">{t('storage.upload.many')}</CardTitle>
-          </CardHeader>
-          <CardBody class="flex flex-wrap items-end gap-3">
-            <div class="w-56">
-              <label for="storage-prefix" class="text-text mb-1 block text-sm font-semibold">
-                {t('storage.upload.prefix')}
-              </label>
-              <Input
-                id="storage-prefix"
-                value={prefix}
-                placeholder="assets/img"
-                class="font-mono"
-                onInput={(e) => setPrefix(e.currentTarget.value)}
-              />
-            </div>
-            <div class="min-w-0 flex-1">
-              <label for="storage-file" class="text-text mb-1 block text-sm font-semibold">
-                {t('storage.upload.file')}
-              </label>
-              {/* Input nativo: el navegador ya sabe elegir ficheros, y envolverlo
+      {/* Soltar es un atajo del campo de abajo, que hace lo mismo con el teclado. */}
+      <Card
+        class={`mb-4 ${encima ? 'border-primary ring-primary/20 ring-2' : ''}`}
+        onDragOver={(e: DragEvent) => {
+          if (!e.dataTransfer?.types.includes('Files')) return;
+          e.preventDefault();
+          setEncima(true);
+        }}
+        onDragLeave={() => setEncima(false)}
+        onDrop={(e: DragEvent) => {
+          if (!e.dataTransfer?.types.includes('Files')) return;
+          e.preventDefault();
+          setEncima(false);
+          void upload([...e.dataTransfer.files]);
+        }}
+      >
+        <CardHeader>
+          <CardTitle as="h2">{t('storage.upload.many')}</CardTitle>
+        </CardHeader>
+        <CardBody class="cloud-fila">
+          <div class="w-56">
+            <label for="storage-prefix" class="text-text mb-1 block text-sm font-semibold">
+              {t('storage.upload.prefix')}
+            </label>
+            <Input
+              id="storage-prefix"
+              value={prefix}
+              placeholder="assets/img"
+              class="font-mono"
+              onInput={(e) => setPrefix(e.currentTarget.value)}
+            />
+          </div>
+          <div class="min-w-[15rem] flex-1">
+            <label for="storage-file" class="text-text mb-1 block text-sm font-semibold">
+              {t('storage.upload.file')}
+            </label>
+            {/* Input nativo: el navegador ya sabe elegir ficheros, y envolverlo
                   en un botón propio solo quita el teclado y el arrastrar-soltar
                   que trae de fábrica. */}
-              <input
-                id="storage-file"
-                type="file"
-                multiple
-                disabled={subida !== null}
-                class="text-text file:border-border file:bg-bg-subtle file:text-text hover:file:bg-bg-subtle block w-full text-sm file:mr-3 file:rounded-md file:border file:px-3 file:py-1.5 file:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sytue-focus-ring)]"
-                onChange={(e) => {
-                  const files = [...(e.currentTarget.files ?? [])];
-                  // Se limpia el input para poder volver a elegir EL MISMO
-                  // fichero: sin esto, corregir y reintentar no dispara el evento.
-                  e.currentTarget.value = '';
-                  void upload(files);
-                }}
-              />
-            </div>
-            <p class="text-text-subtle w-full text-sm">{t('storage.upload.limit')}</p>
-            <div class="w-full" aria-live="polite">
-              {subida ? (
-                <p class="text-text flex items-center gap-2 text-sm">
-                  <Spinner size={16} />
-                  {t('storage.upload.progress', { done: subida.van, total: subida.total })}
-                </p>
-              ) : null}
-              {noSubidos.length > 0 ? (
-                <div class="flex flex-col items-start gap-2">
-                  <p class="text-danger-text text-sm font-semibold">{t('storage.upload.failed')}</p>
-                  <ul class="text-sm">
-                    {noSubidos.map((n, i) => (
-                      <li key={`${n.file.name}-${i}`} class="text-text-muted">
-                        <span class="text-text font-mono break-all">{n.file.name}</span> ·{' '}
-                        {n.motivo}
-                      </li>
-                    ))}
-                  </ul>
-                  {noSubidos.some((n) => n.repetible) ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        void upload(noSubidos.filter((n) => n.repetible).map((n) => n.file))
-                      }
-                    >
-                      {t('common.tryAgain')}
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
+            <input
+              id="storage-file"
+              type="file"
+              multiple
+              disabled={subida !== null}
+              class="text-text file:border-border file:bg-bg-subtle file:text-text hover:file:bg-bg-subtle block w-full text-sm file:mr-3 file:rounded-md file:border file:px-3 file:py-1.5 file:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--sytue-focus-ring)]"
+              onChange={(e) => {
+                const files = [...(e.currentTarget.files ?? [])];
+                // Se limpia el input para poder volver a elegir EL MISMO
+                // fichero: sin esto, corregir y reintentar no dispara el evento.
+                e.currentTarget.value = '';
+                void upload(files);
+              }}
+            />
+          </div>
+          <p class="text-text-subtle w-full text-sm">{t('storage.upload.limit')}</p>
+          <div class="w-full" aria-live="polite">
+            {subida ? (
+              <p class="text-text flex items-center gap-2 text-sm">
+                <Spinner size={16} />
+                {t('storage.upload.progress', { done: subida.van, total: subida.total })}
+              </p>
+            ) : null}
+            {noSubidos.length > 0 ? (
+              <div class="flex flex-col items-start gap-2">
+                <p class="text-danger-text text-sm font-semibold">{t('storage.upload.failed')}</p>
+                <ul class="text-sm">
+                  {noSubidos.map((n, i) => (
+                    <li key={`${n.file.name}-${i}`} class="text-text-muted">
+                      <span class="text-text font-mono break-all">{n.file.name}</span> · {n.motivo}
+                    </li>
+                  ))}
+                </ul>
+                {noSubidos.some((n) => n.repetible) ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void upload(noSubidos.filter((n) => n.repetible).map((n) => n.file))
+                    }
+                  >
+                    {t('common.tryAgain')}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </CardBody>
+      </Card>
+
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <Migas
+          label={t('storage.path')}
+          class="min-w-0 flex-1"
+          migas={rutaDe(carpeta).map((c) => ({
+            clave: c || '/',
+            nombre: c ? nombreDe(c) : storage.bucket || t('nav.storage'),
+            onIr: () => void abrir(c),
+          }))}
+        />
+        {objects.length > 0 ? (
+          <Input
+            type="search"
+            value={busca}
+            class="w-full min-w-0 sm:w-64"
+            leadingIcon={<Icon name="search" size={16} />}
+            placeholder={t('storage.search')}
+            aria-label={t('storage.search')}
+            onInput={(e) => setBusca(e.currentTarget.value)}
+          />
+        ) : null}
+      </div>
+      {cortada ? (
+        <p class="text-text-muted mb-3 text-sm" role="status">
+          {t('storage.truncated', { count: niveles[carpeta]?.length ?? 0 })}
+        </p>
+      ) : null}
+      {/* Sin el nivel —el servicio contestó un error, y arriba se dice— no hay «vacío» que
+            enseñar: el bucket puede estar lleno. */}
+      {!niveles[carpeta] ? null : objects.length === 0 ? (
+        <Card>
+          <CardBody class="p-0">
+            <EmptyState
+              icon="bucket"
+              title={t(carpeta ? 'storage.folder.empty' : 'storage.empty.title')}
+              {...(carpeta ? {} : { description: t('storage.empty.desc') })}
+            />
           </CardBody>
         </Card>
-
-        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <Migas
-            label={t('storage.path')}
-            class="min-w-0 flex-1"
-            migas={rutaDe(carpeta).map((c) => ({
-              clave: c || '/',
-              nombre: c ? nombreDe(c) : storage.bucket,
-              onIr: () => void abrir(c),
-            }))}
-          />
-          {objects.length > 0 ? (
-            <Input
-              type="search"
-              value={busca}
-              class="w-full min-w-0 sm:w-64"
-              leadingIcon={<Icon name="search" size={16} />}
-              placeholder={t('storage.search')}
-              aria-label={t('storage.search')}
-              onInput={(e) => setBusca(e.currentTarget.value)}
-            />
-          ) : null}
-        </div>
-        {/* Sin el nivel —el servicio contestó un error, y arriba se dice— no hay «vacío» que
-            enseñar: el bucket puede estar lleno. */}
-        {!niveles[carpeta] ? null : objects.length === 0 ? (
-          <Card>
-            <CardBody class="p-0">
-              <EmptyState
-                icon="bucket"
-                title={t(carpeta ? 'storage.folder.empty' : 'storage.empty.title')}
-                {...(carpeta ? {} : { description: t('storage.empty.desc') })}
-              />
-            </CardBody>
-          </Card>
-        ) : (
-          <Table
-            columns={columns}
-            rows={visibles}
-            rowKey={(o) => o.key}
-            caption={t('storage.caption')}
-            emptyContent={t('storage.search.empty')}
-          />
-        )}
-      </div>
+      ) : (
+        <Table
+          columns={columns}
+          rows={visibles}
+          rowKey={(o) => o.key}
+          caption={t('storage.caption')}
+          emptyContent={t('storage.search.empty')}
+        />
+      )}
       {dialogo}
 
       <Modal

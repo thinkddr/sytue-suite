@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
@@ -29,13 +31,13 @@ func TestLosPasosSonLosDeLaWeb(t *testing.T) {
 	if bloque == nil {
 		t.Fatal("listaDeAcciones.ts ya no tiene TIPOS: ¿ha cambiado su forma?")
 	}
-	uno := regexp.MustCompile(`rotulo: '([^']+)',\s*(?:dialogo: '([a-z]+)',\s*)?paso: (?:dePaginas\('([a-z-]+)'(?:, \{ capas: '([a-z]+)' \})?\)|\{ op: '([a-z-]+)' \})`)
+	uno := regexp.MustCompile(`rotulo: '([^']+)',\s*(?:dialogo: '([a-z]+)',\s*)?paso: (?:dePaginas\('([a-z-]+)'(?:, \{ capas: '([a-z]+)' \})?\)|\{ op: '([a-z-]+)'(?:, datos: \{ tipos: \['JavaScript'\] \})? \})`)
 	leidos := uno.FindAllStringSubmatch(bloque[1], -1)
 	web, aqui := make([]string, len(leidos)), make([]string, 0, len(tiposDePaso))
 	for i, m := range leidos {
 		web[i] = strings.Join(m[1:], "|")
 	}
-	dialogos := map[Dialogo]string{DialogoHerramientas: "herramientas", DialogoOrganizar: "organizar", DialogoCapas: "capas", DialogoProteger: "proteger", DialogoCopiaDeImprenta: "imprenta"}
+	dialogos := map[Dialogo]string{DialogoHerramientas: "herramientas", DialogoOrganizar: "organizar", DialogoCapas: "capas", DialogoProteger: "proteger", DialogoCopiaDeImprenta: "imprenta", DialogoExportar: "exportar"}
 	for _, x := range tiposDePaso {
 		op, suelta := x.paso.Campos["op"], x.paso.Op
 		if op != "" {
@@ -228,7 +230,8 @@ func TestUnaAccionSeHaceSeCambiaYSeBorra(t *testing.T) {
 		{Op: "escaneos", Campos: map[string]string{"papel": "3", "motas": "0", "paginas": "400"}},
 		{Op: "archivo", Campos: map[string]string{"nivel": "2B", "idioma": "fr"}},
 		{Op: "paginas", Campos: map[string]string{"op": "rotar", "grados": "180", "paginas": "7"}},
-		{Op: "metadatos", Datos: map[string]string{"autor": "Ada"}},
+		{Op: "paginas", Campos: map[string]string{"op": "invertir", "paginas": "2-8:pares"}},
+		{Op: "metadatos", Datos: &motor.Metadatos{Autor: new("Ada"), Propias: []motor.Propiedad{{Nombre: "Expediente", Valor: "X-14"}}}},
 		{Op: "tamano", Campos: map[string]string{"papel": "612,792", "contenido": "ajustar"}},
 		{Op: "tamano", Campos: map[string]string{
 			"papel": "720,150.945", "orientacion": "vertical", "contenido": "igual", "posicion": "inferior-derecha", "margen": "36", "paginas": "40-60",
@@ -240,7 +243,7 @@ func TestUnaAccionSeHaceSeCambiaYSeBorra(t *testing.T) {
 		var sale *pasoDeAccion
 		p.elegirPaso(x, true, func(y *pasoDeAccion) { sale = y })
 		aplicarEl(t, p.dialogo)
-		if sale == nil || sale.Op != x.Op || !maps.Equal(sale.Campos, x.Campos) || !maps.Equal(sale.Datos, x.Datos) {
+		if sale == nil || sale.Op != x.Op || !maps.Equal(sale.Campos, x.Campos) || !reflect.DeepEqual(sale.Datos, x.Datos) {
 			t.Errorf("de %+v sale %+v", x, sale)
 		}
 	}
@@ -360,8 +363,14 @@ func aplicarEl(t *testing.T, a *dialogoAbierto) {
 		pulsarDelPie(t, a)
 		return
 	}
-	b, hay := primero[*Accion](objetosDe(a.cuerpo))
-	if !hay || b.Inerte {
+	var b *Accion
+	for _, o := range objetosDe(a.cuerpo) {
+		if x, es := o.(*Accion); es && x.Icono == iconos.Ninguno { // «Añadir» lleva el suyo
+			b = x
+			break
+		}
+	}
+	if b == nil || b.Inerte {
 		t.Fatalf("no hay qué pulsar en %q", a.dlg.Titulo)
 	}
 	b.AlPulsar()
@@ -405,6 +414,106 @@ func (d *driveDePrueba) datosDe(t *testing.T, nombre string) []byte {
 	}
 	t.Fatalf("no está %q", nombre)
 	return nil
+}
+
+// Exportarlo va siempre el último, y lo que sale es de su formato y no se abre aquí.
+func TestUnaAccionAcabaExportandolo(t *testing.T) {
+	dir := descargasDePrueba(t)
+	memoria := memoriaDePrueba{}
+	p, d, _ := abrirDeVerdad(t, paginasDeTexto(2, "x"), func(p *Pantalla) { p.Almacen = memoria })
+	d.meter("acta.pdf", paginasDeTexto(1, "Texto del acta"))
+	// Lo abre cualquiera, pero su autor no deja sacar lo que dice.
+	entero, err := motor.LeerPDF(paginasDeTexto(1, "Reservado"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reservado, err := motor.ProtegerPDF(entero, motor.OpcionesProteccion{ContrasenaDueno: "mando"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.meter("reservado.pdf", reservado)
+	suelto := filepath.Join(t.TempDir(), "suelto.pdf")
+	if err := os.WriteFile(suelto, paginasDeTexto(1, "Texto suelto"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.AlAbrirRuta = func(string) {}
+	a := abrirAcciones(t, p)
+	iconoDe(t, a, "Nueva acción").AlPulsar()
+	entradaDe(t, a, "Nombre").PonerTexto("En texto")
+	paso := anadirPaso(t, p, "Exportar a otro formato")
+	if paso == nil || paso.dlg.Titulo != "Exportar a otro formato" || !strings.Contains(enElDialogo(paso), "Esto se guarda como un paso") {
+		t.Fatal("no se elige cómo")
+	}
+	for _, o := range objetosDe(paso.cuerpo) {
+		if e, es := o.(*ui.Entrada); es {
+			t.Errorf("un paso pide %q", e.Rotulo)
+		}
+	}
+	elegirDe(t, paso, "Formato", "Excel (.xlsx)")
+	elegirDe(t, paso, "Hojas de cálculo", "Una por página")
+	marcarEn(t, paso, "Solo las tablas")
+	pulsarDelPie(t, paso)
+	const excel, grises, limpiar = "Exportar: Excel (.xlsx)", "Pasar a grises", "Quitar los metadatos"
+	if s := selectorDe(t, a, "Nuevo paso"); slices.Contains(s.Opciones, "Exportar a otro formato") {
+		t.Error("se ofrece exportarlo otra vez")
+	}
+	anadirPaso(t, p, grises)
+	anadirPaso(t, p, limpiar)
+	if dice := enElDialogo(a); !strings.Contains(dice, "1. "+grises) || !strings.Contains(dice, "2. "+limpiar) || !strings.Contains(dice, "3. "+excel) {
+		t.Errorf("los pasos son\n%s", dice)
+	}
+	for paso, quiero := range map[string][2]bool{grises: {true, false}, limpiar: {false, true}, excel: {true, true}} {
+		if subir, bajar := iconoDe(t, a, "Subir: "+paso).Inerte, iconoDe(t, a, "Bajar: "+paso).Inerte; subir != quiero[0] || bajar != quiero[1] {
+			t.Errorf("%s: subir apagado %v, bajar %v", paso, subir, bajar)
+		}
+	}
+	// Al cambiarlo sale con lo que tenía.
+	iconoDe(t, a, "Editar: "+excel).AlPulsar()
+	paso = p.dialogo
+	if s := selectorDe(t, paso, "Hojas de cálculo"); s.Opciones[s.Elegida] != "Una por página" || !casillasDe(objetosDe(paso.cuerpo))[0].marcada {
+		t.Error("no trae lo elegido")
+	}
+	pulsarDelPie(t, paso)
+	pulsarDelPie(t, a)
+	if !strings.Contains(memoria["pdfAcciones"], `{"op":"exportar","exportar":{"formato":"xlsx","hojas":"pagina","solo_tablas":true,"nombres":{"tabla":"Tabla","pagina":"Página {n}","texto":"Texto"}}}`) {
+		t.Errorf("se guarda %s", memoria["pdfAcciones"])
+	}
+	rutasDe(t, a).PonerTexto("/Nóminas/acta.pdf")
+	if informe := ejecutarHasta(t, a); !strings.Contains(informe, "acta.pdf\n"+excel+": No hay ninguna tabla en esas páginas.") {
+		t.Errorf("sin tablas dice\n%s", informe)
+	}
+
+	// En texto: junto al original, o en descargas si es del equipo.
+	botonesDe(objetosDe(a.pie))["Volver"].AlPulsar()
+	iconoDe(t, a, "Editar").AlPulsar()
+	iconoDe(t, a, "Editar: "+excel).AlPulsar()
+	elegirDe(t, p.dialogo, "Formato", "Texto (.txt)")
+	pulsarDelPie(t, p.dialogo)
+	pulsarDelPie(t, a)
+	elegirVariosPDF = func(string) ([]string, error) { return []string{suelto}, nil }
+	t.Cleanup(func() {
+		elegirVariosPDF = func(s string) ([]string, error) { return ficheros.ElegirConTipos(s, "pdf") }
+	})
+	accionQueEmpieza(t, a, "Añadir PDF de este equipo").AlPulsar()
+	hasta(t, func() bool { return accionQueEmpieza(t, a, "suelto.pdf") != nil })
+	rutasDe(t, a).PonerTexto("/Nóminas/acta.pdf\n/Nóminas/reservado.pdf")
+	informe := ejecutarHasta(t, a)
+	for _, frase := range []string{"Hechos: 2. Sin cambios: 0. Con fallo: 1.", "acta (En texto).txt", "suelto (En texto).txt", "reservado.pdf\nExportar: Texto (.txt): Este documento pide que no se copie su contenido."} {
+		if !strings.Contains(informe, frase) {
+			t.Errorf("no dice %q:\n%s", frase, informe)
+		}
+	}
+	for _, o := range objetosDe(a.cuerpo) {
+		if x, es := o.(*ui.Enlace); es {
+			t.Errorf("%q se abre como si fuera un PDF", x.Texto)
+		}
+	}
+	if texto := string(d.datosDe(t, "acta (En texto).txt")); !strings.Contains(texto, "Texto del acta") {
+		t.Errorf("sale %q", texto)
+	}
+	if texto, err := os.ReadFile(filepath.Join(dir, "suelto (En texto).txt")); err != nil || !strings.Contains(string(texto), "Texto suelto") {
+		t.Errorf("en descargas sale %q, %v", texto, err)
+	}
 }
 
 // El caso de verdad: el Bates sigue de un documento al siguiente, en el orden en que se leen,
@@ -518,6 +627,26 @@ func TestUnaAccionPasaPorVariosDocumentos(t *testing.T) {
 	copia.AlPulsar()
 	if abierta != "/Nóminas/"+copia.Texto || p.dialogo != nil {
 		t.Errorf("abre %q", abierta)
+	}
+}
+
+func TestQuitarElJavaScriptDeVariosDocumentos(t *testing.T) {
+	p, d, _ := abrirDeVerdad(t, conDeTodo(), func(p *Pantalla) {
+		p.Almacen = memoriaDePrueba{"pdfAcciones": `[{"nombre":"Limpios","pasos":[{"op":"quitar-acciones"}]}]`}
+	})
+	d.meter("sin nada.pdf", paginasDeTexto(1, "x"))
+	a := abrirAcciones(t, p)
+	rutasDe(t, a).PonerTexto("/Nóminas/")
+	pulsarDelPie(t, a)
+	if informe := esperarInforme(t, a); !strings.HasPrefix(informe, "Hechos: 1. Sin cambios: 1. Con fallo: 0.") {
+		t.Errorf("dice %q", informe)
+	}
+	doc, err := motor.LeerPDF(d.datosDe(t, "Contrato (Limpios).pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quedan := doc.AccionesPDF(); quedan.Total != 2 || doc.Huella().ConJS {
+		t.Errorf("quedan %+v", quedan.Acciones)
 	}
 }
 

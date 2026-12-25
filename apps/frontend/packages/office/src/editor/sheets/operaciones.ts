@@ -9,7 +9,7 @@
  * (`test/vectores/calcus-funciones.json`).
  */
 import type { CellValue } from '@sytue/formula/motor';
-import { formatNumber } from '@sytue/formula/ligero';
+import { formatNumber, textoForzado } from '@sytue/formula/ligero';
 import type { CellStyle, DataValidation, NumFmt, SheetData } from '../types';
 import {
   DEFINICION_ESTILO,
@@ -35,9 +35,16 @@ import {
   transposeRefs,
   type RangeRect,
 } from './format';
-import { parseFusiones } from './fusiones';
+import { fusionARango, parseFusiones, tocan } from './fusiones';
 import { operarCelda, transponer, type OrdenPegado } from './pegado';
-import { esSerieDeFechas, textosDeSerie, valoresDeSerie, type OrdenSerie } from './serie';
+import {
+  esFormatoDeFecha,
+  esSerieDeFechas,
+  serieArrastrada,
+  textosDeSerie,
+  valoresDeSerie,
+  type OrdenSerie,
+} from './serie';
 import { MAX_COLS, MAX_ROWS } from './rejilla';
 import { withText } from './search';
 
@@ -182,15 +189,15 @@ export function ponerBordes(s: SheetData, rc: RangeRect, o: OrdenBorde): SheetDa
 export interface CeldaCopiada {
   /** HTML de la celda tal y como está en la hoja. */
   raw: string;
-  /** Lo que se veía. */
-  display: string;
+  /** Lo que vale, como se guarda en una celda: el resultado, si es una fórmula. */
+  valor: string;
   /** Su resultado, si es un número. */
   num: number | null;
   fmt: NumFmt | null;
   style: CellStyle | null;
 }
 
-const HUECO: CeldaCopiada = { raw: '', display: '', num: null, fmt: null, style: null };
+const HUECO: CeldaCopiada = { raw: '', valor: '', num: null, fmt: null, style: null };
 
 export type ResultadoPegado =
   { hoja: SheetData; rect: RangeRect; saltadas: number } | { error: 'merged' | 'empty' };
@@ -250,7 +257,7 @@ export function pegarEspecial(
         : o.what === 'values' || isFormula(x.raw)
           ? x.num !== null
             ? formatNumber(x.num)
-            : x.display
+            : x.valor
           : rawText(x.raw);
       if (o.op) {
         const v = valor(c, r);
@@ -367,7 +374,10 @@ export function rellenarSerie(
     const fechas = esSerieDeFechas(o.type);
     let textos: string[] | null;
     if (o.type === 'text') {
-      textos = typeof v === 'string' ? textosDeSerie(v, o.step, puestos.length, listas) : null;
+      textos =
+        typeof v === 'string'
+          ? (textosDeSerie(v, o.step, puestos.length, listas)?.map(textoForzado) ?? null)
+          : null;
     } else {
       const n = typeof v === 'number' ? v : fechas && typeof v === 'string' ? parseEsDate(v) : null;
       textos = n === null ? null : valoresDeSerie(n, o, puestos.length).map(formatNumber);
@@ -439,4 +449,153 @@ export function alternarCasillas(
   const cells = { ...s.cells };
   for (const ref of refs) cells[ref] = withText(s.cells[ref] ?? '', nuevo);
   return cells;
+}
+
+/* ---------- Pegar ---------- */
+
+/** Lo que se pega: un bloque de celdas con el sitio del que sale cada una. */
+export interface Bloque {
+  /** Columna de la primera, y fila de cada una de sus filas: las que esconde un filtro no se
+   *  copian, así que no van seguidas. */
+  c0: number;
+  filas: readonly number[];
+  celdas: readonly (readonly CeldaCopiada[])[];
+  /** Las combinadas que caben enteras, contadas desde su esquina. */
+  merges?: readonly string[];
+}
+
+/**
+ * Pega el bloque en la selección, repetido si cabe en ella un número justo de veces: una
+ * celda copiada rellena todo lo elegido. `todo` trae también el formato, el estilo y las
+ * combinadas; sin él se quedan los de cada celda, salvo el de número que traiga lo pegado.
+ */
+export function pegarBloque(
+  s: SheetData,
+  b: Bloque,
+  elegido: RangeRect,
+  todo: boolean,
+): { hoja: SheetData; rect: RangeRect } {
+  const alto = b.celdas.length;
+  const ancho = b.celdas.reduce((n, f) => Math.max(n, f.length), 0);
+  const fusiones = parseFusiones(s.merges);
+  const una = (f: RangeRect): boolean => A1(f.c1, f.r1) === A1(elegido.c1, elegido.r1);
+  // Una combinada elegida es una sola celda.
+  const suelta = fusiones.some((f) => una(f) && f.c2 >= elegido.c2 && f.r2 >= elegido.r2);
+  const nc = suelta ? 1 : (elegido.c2 - elegido.c1 + 1) / ancho;
+  const nr = suelta ? 1 : (elegido.r2 - elegido.r1 + 1) / alto;
+  const cabe = (n: number, largo: number): boolean => Number.isInteger(n) || n * largo === 1;
+  const repite = cabe(nc, ancho) && cabe(nr, alto);
+  const vecesC = repite ? Math.max(1, nc) : 1;
+  const vecesR = repite ? Math.max(1, nr) : 1;
+  const rect = acotado({
+    c1: elegido.c1,
+    r1: elegido.r1,
+    c2: elegido.c1 + ancho * vecesC - 1,
+    r2: elegido.r1 + alto * vecesR - 1,
+  });
+  const x = borrador(s);
+  for (let r = rect.r1; r <= rect.r2; r++) {
+    const i = (r - rect.r1) % alto;
+    for (let c = rect.c1; c <= rect.c2; c++) {
+      const j = (c - rect.c1) % ancho;
+      const celda = b.celdas[i]![j];
+      if (!celda) continue; // una fila más corta que las otras: lo que haya, se queda
+      const ref = A1(c, r);
+      if (todo) {
+        x.celda(ref, shiftCellHtml(celda.raw, c - b.c0 - j, r - b.filas[i]!));
+        x.formato(ref, celda.fmt);
+        x.estilo(ref, celda.style);
+      } else {
+        x.celda(ref, celda.raw);
+        if (celda.fmt) x.formato(ref, celda.fmt);
+      }
+    }
+  }
+  const hoja = x.hoja();
+  // Lo que tapa una combinada no se ve: donde cae lo pegado solo quedan las que trae.
+  const unaEnSuAncla = alto * ancho * vecesC * vecesR === 1 && fusiones.some(una);
+  if (!unaEnSuAncla) {
+    const trae = (todo ? (b.merges ?? []) : []).flatMap((m) => {
+      const f = parseRangeRef(m)!;
+      const out: string[] = [];
+      for (let r = 0; r < vecesR; r++)
+        for (let c = 0; c < vecesC; c++) {
+          const dc = rect.c1 + c * ancho;
+          const dr = rect.r1 + r * alto;
+          if (f.c2 + dc <= rect.c2 && f.r2 + dr <= rect.r2)
+            out.push(fusionARango({ c1: f.c1 + dc, r1: f.r1 + dr, c2: f.c2 + dc, r2: f.r2 + dr }));
+        }
+      return out;
+    });
+    const merges = [
+      ...(s.merges ?? []).filter((m) => {
+        const f = parseRangeRef(m);
+        return !f || !tocan(f, rect);
+      }),
+      ...trae,
+    ];
+    if (merges.length > 0) hoja.merges = merges;
+    else delete hoja.merges;
+  }
+  return { hoja, rect };
+}
+
+/* ---------- Rellenar arrastrando ---------- */
+
+/**
+ * Lleva `origen` a `destino`, que está a uno de sus lados. En serie, como al arrastrar en
+ * Excel: dos números siguen su diferencia (con más, su recta), una fecha avanza un día, dos
+ * del mismo día del mes, los meses que las separan, y un día, un mes o un texto que acaba en
+ * número, el siguiente. Lo demás —un número suelto, las fórmulas, lo mezclado— y siempre sin
+ * `serie`, se copia en mosaico con sus referencias movidas. Las filas que no se ven ni se
+ * escriben ni gastan puesto.
+ */
+export function rellenarArrastrando(
+  s: SheetData,
+  origen: RangeRect,
+  destino: RangeRect,
+  serie: boolean,
+  valor: Valor,
+  listas: readonly (readonly string[])[],
+  filaOculta: Salta = nadie,
+): SheetData {
+  const b = borrador(s);
+  const enFilas = destino.r1 > origen.r2 || destino.r2 < origen.r1;
+  const atras = destino.r2 < origen.r1 || destino.c2 < origen.c1;
+  const [o1, o2] = enFilas ? [origen.r1, origen.r2] : [origen.c1, origen.c2];
+  const [d1, d2] = enFilas ? [destino.r1, destino.r2] : [destino.c1, destino.c2];
+  const [k1, k2] = enFilas ? [destino.c1, destino.c2] : [destino.r1, destino.r2];
+  const n = o2 - o1 + 1;
+  const puestos: number[] = [];
+  for (let i = d1; i <= d2; i++) if (!enFilas || !filaOculta(i)) puestos.push(i);
+  if (atras) puestos.reverse();
+  for (let k = k1; k <= k2; k++) {
+    if (!enFilas && filaOculta(k)) continue;
+    const ref = (i: number): string => (enFilas ? A1(k, i) : A1(i, k));
+    const vale = (i: number): CellValue => (enFilas ? valor(k, i) : valor(i, k));
+    const semillas = Array.from({ length: n }, (_, j) => (atras ? o2 - j : o1 + j));
+    const sale = serie
+      ? serieArrastrada(
+          semillas.map((i) => (isFormula(s.cells[ref(i)] ?? '') ? null : vale(i))),
+          esFormatoDeFecha(s.formats?.[ref(o1)]),
+          puestos.length,
+          atras,
+          listas,
+        )
+      : null;
+    puestos.forEach((i, j) => {
+      const desde = semillas[j % n]!;
+      const html = s.cells[ref(desde)] ?? '';
+      const texto = sale?.[j];
+      b.celda(
+        ref(i),
+        texto === undefined
+          ? shiftCellHtml(html, enFilas ? 0 : i - desde, enFilas ? i - desde : 0)
+          : withText(html, typeof vale(desde) === 'string' ? textoForzado(texto) : texto),
+      );
+      b.formato(ref(i), s.formats?.[ref(desde)]);
+      b.estilo(ref(i), s.styles?.[ref(desde)]);
+    });
+  }
+  return b.hoja();
 }

@@ -4,8 +4,6 @@
 package notes
 
 import (
-	"cmp"
-	"image"
 	"slices"
 	"strconv"
 
@@ -153,35 +151,6 @@ func (p *Prosa) botonImagen(n int, y float32, t Trozo) fyne.CanvasObject {
 // copiarCodigo es el botón de un bloque de código.
 func (p *Pantalla) copiarCodigo(codigo string) { p.copiarNota(codigo, "note.codeCopied") }
 
-// ampliarImagen enseña una imagen tan grande como quepa. Pulsarla la pone a su tamaño real,
-// para leer un plano o una captura, y otra vez la ajusta.
-func (p *Pantalla) ampliarImagen(img image.Image, alt string) {
-	if img == nil || p.win == nil {
-		return
-	}
-	t := img.Bounds().Size()
-	natural := fyne.NewSize(float32(t.X), float32(t.Y))
-	entera := false
-	cuerpo := container.New(&cajaVisor{natural: natural, tope: p.win.Canvas().Size().Height * parteVisor})
-	d := ui.NuevoDialogo(cmp.Or(alt, p.tr.T("note.imageView", nil)), cuerpo).Con(ui.DialogoXL, nil)
-	var pintar func()
-	pintar = func() {
-		im := canvas.NewImageFromImage(img)
-		im.FillMode, im.ScaleMode = canvas.ImageFillContain, canvas.ImageScaleSmooth
-		boton := NuevaOpcion(p.tr.T("note.imageRealSize", nil), im, func() { entera = !entera; pintar() })
-		boton.Radio = tema.RadioMD
-		cuerpo.Objects = []fyne.CanvasObject{boton}
-		if entera {
-			im.SetMinSize(natural)
-			cuerpo.Objects = []fyne.CanvasObject{container.NewScroll(boton)}
-		}
-		cuerpo.Refresh()
-		d.Refresh()
-	}
-	pintar()
-	p.mostrar(d)
-}
-
 // cajaVisor es el sitio de la imagen ampliada: lo que mida ajustada al ancho, sin agrandarla ni
 // pasar del tope, y centrada. A tamaño real, dentro va un desplazador en ese mismo sitio.
 type cajaVisor struct {
@@ -241,11 +210,11 @@ func (t *Tarjeta) resumen(v tema.Variante) fyne.CanvasObject {
 		if hechas == total {
 			tinta = "success-text"
 		}
-		piezas = append(piezas, dato("·"), container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, Icono(iconos.Tic, 12, tinta, v),
+		piezas = append(piezas, dato("·"), container.New(ui.Fila{Hueco: tema.Espacio(1.5)}, Icono(iconos.Tic, GlifoAccion, tinta, v),
 			lineaTok(strconv.Itoa(hechas)+"/"+strconv.Itoa(total), tema.TextoXS, ui.Medio, tinta, v)))
 	}
 	boton := func(icono iconos.Icono, rotulo string, f func()) *ui.Boton {
-		b := ui.NuevoBoton(rotulo, f).Con(ui.Fantasma, ui.TallaXS).ConIcono(icono, 12)
+		b := ui.NuevoBoton(rotulo, f).Con(ui.Fantasma, ui.TallaXS).ConIcono(icono, GlifoAccion)
 		b.Atenuado = true
 		return b
 	}
@@ -270,22 +239,6 @@ func (t *Tarjeta) resumen(v tema.Variante) fyne.CanvasObject {
 		bloques = append(bloques, t.indice(titulos, v))
 	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, bloques...)
-}
-
-// indice son los títulos de la hoja, sangrados por su nivel; pulsar uno lleva a él.
-func (t *Tarjeta) indice(titulos []titulo, v tema.Variante) fyne.CanvasObject {
-	filas := make([]fyne.CanvasObject, len(titulos))
-	for i, x := range titulos {
-		o := NuevaOpcion(x.texto, container.New(ui.Margen{Izq: float32(x.nivel-1) * tema.Espacio(3)},
-			container.New(&filaElastica{}, lineaTok(x.texto, tema.TextoXS, ui.Normal, "text-muted", v))),
-			func() { t.AlTitulo(x.slug) })
-		o.PX, o.PY, o.Radio, o.Fila, o.Superficie, o.VeloEncima = tema.Espacio(1.5), tema.Espacio(1), tema.RadioSM, true, "bg-subtle", true
-		filas[i] = o
-	}
-	caja := canvas.NewRectangle(tema.Color("bg-subtle", v))
-	caja.StrokeColor, caja.StrokeWidth, caja.CornerRadius = tema.Color("border-subtle", v), tema.Borde, tema.RadioLG
-	m := tema.Espacio(2.5)
-	return container.NewStack(caja, container.New(ui.Margen{Arr: m, Abj: m, Izq: m, Der: m}, container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, filas...)))
 }
 
 // casillas son las tareas del texto: hechas y en total.

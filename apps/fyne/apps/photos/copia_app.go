@@ -17,6 +17,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -118,6 +119,9 @@ func (a *App) rondaCopia() {
 		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		p, err := a.Copia.Ronda(vida, cuenta, d, func(p ProgresoCopia) {
+			if p.Total > 0 {
+				ventana.Progreso("photos-copia", float64(p.Hechas)/float64(p.Total))
+			}
 			fyne.Do(func() {
 				if a.identidad == cuenta && a.cop.progreso != nil {
 					*a.cop.progreso = p
@@ -125,6 +129,7 @@ func (a *App) rondaCopia() {
 				}
 			})
 		})
+		ventana.Progreso("photos-copia", -1)
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		fyne.Do(func() { a.finRondaCopia(cuenta, p, err) })
 	})
@@ -150,7 +155,7 @@ func (a *App) finRondaCopia(cuenta string, p ProgresoCopia, err error) {
 		a.avisar(ui.AvisoExito, a.v.T.T("backup.done", i18n.Vars{"count": p.Subidas}), "")
 		// Las nuevas caen donde les toque por fecha. Solo si no se está haciendo otra
 		// cosa con la galería, para no quitarle a nadie lo que mira.
-		if a.ruta == RutaFotos && a.g.subida == nil && a.g.seleccion == nil && a.vis == nil && a.ed == nil && a.g.texto == "" {
+		if a.ruta == RutaFotos && a.sub == nil && a.g.seleccion == nil && a.vis == nil && a.ed == nil && a.g.texto == "" {
 			a.gen++
 			a.g = estadoGaleria{}
 			a.cargarMas()
@@ -220,6 +225,8 @@ func (a *App) textoCopia() string {
 		return a.v.Traduce("backup.noPermission")
 	case errors.Is(a.cop.fallo, ErrCopiaEsperaWifi):
 		return a.v.Traduce("backup.waitingWifi")
+	case errors.Is(a.cop.fallo, ErrCopiaEsperaEnergia):
+		return a.v.Traduce("shell.os.waitingPower")
 	case a.cop.fallo != nil:
 		return a.v.Traduce("backup.paused")
 	case a.Galeria.Permiso() == carrete.Limitado:
@@ -476,20 +483,27 @@ func (d *destinoDrive) indexarCifrada(ctx context.Context, ruta string, fichero 
 
 // Indexar apunta en la galería lo subido. Un 400 es que syphotos no sabe medirlo.
 func (d *destinoDrive) Indexar(vida context.Context, id string) error {
+	_, err := d.apuntar(vida, id)
+	return err
+}
+
+// apuntar es Indexar, y da el id de la foto en la galería, que no es el del fichero: hace
+// falta para meter en un álbum lo que se acaba de subir.
+func (d *destinoDrive) apuntar(vida context.Context, id string) (string, error) {
 	if d.fotos != nil && d.fotos.CanImportPrivatePhotos() {
-		return nil
+		return id, nil // Subir ya devolvió el de la foto
 	}
 	if d.privado() {
 		// El id es del Drive privado: syphotos no puede leer el fichero.
-		return errors.Join(ErrNoIndexable, ErrEnBoveda)
+		return "", errors.Join(ErrNoIndexable, ErrEnBoveda)
 	}
 	c, fin := ctx(vida)
 	defer fin()
-	_, err := d.fotos.Indexar(c, id)
+	foto, err := d.fotos.Indexar(c, id)
 	if e := (*api.Error)(nil); errors.As(err, &e) && e.Status == http.StatusBadRequest {
-		return errors.Join(ErrNoIndexable, err)
+		return "", errors.Join(ErrNoIndexable, err)
 	}
-	return err
+	return foto.ID, err
 }
 
 // PlazoSubida es lo que se espera a una subida de `bytes`: diez minutos como poco, y a

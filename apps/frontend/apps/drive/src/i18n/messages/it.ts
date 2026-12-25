@@ -273,6 +273,9 @@ export const it: AppCatalog<typeof en> = {
   'files.loadMore': 'Carica altri',
   'files.loadMoreFailed': 'Non è stato possibile caricare altri file.',
   'files.retry': 'Riprova',
+  'files.waiting.network': 'Non caricato: la connessione non è riuscita.',
+  'files.waiting.space': 'Non caricato: lo spazio non basta.',
+  'files.waiting.failed': 'Questi elementi non sono stati caricati.',
   'files.waiting.hide': 'Nascondi',
   'files.refresh': 'Aggiorna',
   'files.cancel': 'Annulla',
@@ -322,11 +325,14 @@ export const it: AppCatalog<typeof en> = {
   'files.copy.noSpace': 'Non c’è spazio sufficiente per la copia.',
   'files.copy.failed': 'Non è stato possibile creare la copia.',
 
+  'files.upload.moved':
+    'Un altro dispositivo ha eliminato quella cartella. Quello che hai appena aggiunto è in «{folder}».',
   'files.upload.done': { one: 'Caricato 1 file.', other: 'Caricati {count} file.' },
   'files.upload.quota': 'Quota superata: caricati {uploaded} di {count}.',
   'files.upload.partial':
     'Caricati {uploaded} di {count}; {failed} non è stato possibile caricarli.',
 
+  'files.aside': 'Qualcosa nel tuo Drive non si può leggere e non compare qui. Il resto è a posto.',
   'files.favorite.failed': 'Non è stato possibile aggiornare i preferiti.',
   'files.star.add': 'Aggiungi «{name}» ai preferiti',
   'files.star.remove': 'Togli «{name}» dai preferiti',
@@ -602,6 +608,7 @@ export const it: AppCatalog<typeof en> = {
   'trash.restore': 'Ripristina',
   'trash.purge': 'Elimina definitivamente',
   'trash.restored': '«{name}» è stato ripristinato.',
+  'trash.restoredAs': 'Ripristinato come «{name}» in «{folder}».',
   'trash.restoreConflict': 'Nella sua cartella esiste già un elemento chiamato «{name}».',
   'trash.restoreFailed': 'Non è stato possibile ripristinare.',
   'trash.purged': '«{name}» è stato eliminato definitivamente.',
@@ -809,10 +816,15 @@ export const it: AppCatalog<typeof en> = {
   'details.contents': 'Contenuto',
   'details.files': { one: '1 file', other: '{count} file' },
   'details.folders': { one: '1 cartella', other: '{count} cartelle' },
+  'files.upload.queued': 'Verrà caricato appena termina l’operazione in corso.',
+  'files.upload.andMore': 'e altri {count}',
   'files.upload.canceled': {
     one: 'Caricamento annullato. È stato caricato 1 file.',
     other: 'Caricamento annullato. Sono stati caricati {count} file.',
   },
+  'files.download.progress': 'Download di {name}',
+  'files.download.tooLarge':
+    '{name} è troppo grande per il browser. Scaricalo con l’app per computer.',
   'files.copy.name': 'Copia di {name}',
   'files.copy.progress': 'Copia di {current}/{total}: {name}',
   'files.copy.canceled': 'Copia annullata.',

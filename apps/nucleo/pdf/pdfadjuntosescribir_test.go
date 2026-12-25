@@ -56,7 +56,7 @@ func TestAdjuntarFichero(t *testing.T) {
 		t.Fatalf("adjuntos = %+v, quería 1", lista)
 	}
 	a := lista[0]
-	if a.Nombre != "factura.xml" || a.Descripcion != "Facturaelectrónica" || a.Pagina != -1 {
+	if a.Nombre != "factura.xml" || a.Descripcion != "Factura electrónica" || a.Pagina != -1 {
 		t.Errorf("adjunto = %+v; quería factura.xml, sin la ruta, con su descripción y del documento", a)
 	}
 	if a.TamanoBytes != len(xml) || !strings.HasSuffix(a.Tipo, "/xml") {

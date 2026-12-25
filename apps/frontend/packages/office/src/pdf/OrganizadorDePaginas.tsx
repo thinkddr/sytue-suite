@@ -20,6 +20,7 @@ import {
   cartasDe,
   duplicarCartas,
   girarCartas,
+  invertirCartas,
   moverCartas,
   quitarCartas,
   type Carta,
@@ -74,9 +75,22 @@ export function OrganizadorDePaginas({
   const ninguna = elegidas.size === 0;
   const todas = !ninguna && elegidas.size === cartas.length;
 
-  const botones: { clave: DocsKey; icono: IconName; hacer: () => void; class?: string }[] = [
+  const botones: {
+    clave: DocsKey;
+    icono: IconName;
+    hacer: () => void;
+    class?: string;
+    /** Cuántas hay que elegir al menos; sin decirlo, una. */
+    desde?: number;
+  }[] = [
     { clave: 'pdf.organizer.left', icono: 'chevronLeft', hacer: () => correr(-1) },
     { clave: 'pdf.organizer.right', icono: 'chevronRight', hacer: () => correr(1) },
+    {
+      clave: elegidas.size > 2 ? 'pdf.op.invertir' : 'pdf.organizer.swap',
+      icono: 'swap',
+      hacer: () => setCartas(invertirCartas(cartas, elegidas)),
+      desde: 2,
+    },
     {
       clave: 'pdf.view.rotateLeft',
       icono: 'rotate',
@@ -149,7 +163,7 @@ export function OrganizadorDePaginas({
             type="button"
             title={t(b.clave)}
             aria-label={t(b.clave)}
-            disabled={ninguna}
+            disabled={elegidas.size < (b.desde ?? 1)}
             onClick={b.hacer}
             class={`sytue-focus-ring text-text rounded-control hover:bg-bg-subtle grid min-h-8 min-w-8 place-items-center disabled:opacity-40 ${TACTIL}`}
           >

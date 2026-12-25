@@ -963,6 +963,9 @@ func (m *marcoCaja) DragEnd() { m.capa.soltar() }
 
 func (m *marcoCaja) CancelarArrastre() { m.capa.CancelarArrastre() }
 
+// SinAtras: lo que se puede mover se mueve también si está pegado al borde.
+func (m *marcoCaja) SinAtras() bool { return !m.texto && !m.capa.e.ctx.SoloLectura }
+
 // AccessibilityLabel es el `aria-label` de una caja que no es de texto (`boxLabel`): una
 // imagen con texto alternativo se anuncia por él.
 func (m *marcoCaja) AccessibilityLabel() string {
@@ -1026,6 +1029,8 @@ func (a *asa) MouseDown(ev *desktop.MouseEvent) {
 func (a *asa) MouseUp(*desktop.MouseEvent) {}
 
 func (a *asa) CancelarArrastre() { a.capa.CancelarArrastre() }
+
+func (a *asa) SinAtras() bool { return true }
 
 // Cursor es `cursor-move` en la barra.
 func (a *asa) Cursor() desktop.Cursor {
@@ -1118,6 +1123,8 @@ func (a *asaRedonda) Dragged(ev *fyne.DragEvent) {
 func (a *asaRedonda) DragEnd() { a.alSoltar() }
 
 func (a *asaRedonda) CancelarArrastre() { a.capa.CancelarArrastre() }
+
+func (a *asaRedonda) SinAtras() bool { return true }
 
 // Cursor es `cursor: move`.
 func (a *asaRedonda) Cursor() desktop.Cursor { return desktop.PointerCursor }

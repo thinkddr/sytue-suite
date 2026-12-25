@@ -5,11 +5,7 @@ package controller
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/google/uuid"
-
-	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
 )
 
@@ -106,6 +102,9 @@ type Platform interface {
 	// crea el Job la primera vez y en las siguientes llamadas solo mira su estado,
 	// que es lo que el reconciliador necesita para esperar sin guardar nada.
 	RunRelease(ctx context.Context, spec AppSpec) (ReleaseState, error)
+	// AppServing dice si un deployment tiene en el clúster todas sus réplicas en
+	// marcha (o está en pausa, que no espera ninguna).
+	AppServing(ctx context.Context, namespace, deploymentID string) (bool, error)
 	// RetireApp elimina los objetos de un deployment (preview cerrado, rollback).
 	RetireApp(ctx context.Context, namespace, deploymentID string) error
 	// VerifyDomain comprueba el registro TXT de propiedad (lo que decide
@@ -140,68 +139,4 @@ type ServiceProvisioner interface {
 	// BackupPostgresNow dispara una copia inmediata clonando el CronJob diario.
 	BackupPostgresNow(ctx context.Context, svc domain.ManagedService) error
 	RunServiceNow(ctx context.Context, svc domain.ManagedService) error
-}
-
-// serviceGetter carga un servicio gestionado bajo RLS del tenant en contexto. Lo
-// satisface *store.Store; en tests, un fake. No se reutiliza storeAPI porque esa
-// interfaz no expone GetService.
-type serviceGetter interface {
-	GetService(ctx context.Context, id uuid.UUID) (domain.ManagedService, error)
-}
-
-// DispatchServiceRestore materializa un evento EventServiceRestore: carga el
-// servicio bajo el tenant del evento (RLS ⇒ un id de otro tenant da ErrNotFound,
-// nunca dispara sobre el servicio equivocado), exige kind postgres y dispara
-// RestorePostgres en la plataforma. La ejecución viva del Job la corre Kapsule;
-// aquí solo se cablea la llamada a través de la interfaz.
-func DispatchServiceRestore(ctx context.Context, getter serviceGetter, prov ServiceProvisioner, tenant string, serviceID uuid.UUID, backupName string) error {
-	t, err := tenancy.New(tenant)
-	if err != nil {
-		return err
-	}
-	ctx = tenancy.Into(ctx, t)
-	svc, err := getter.GetService(ctx, serviceID)
-	if err != nil {
-		return err
-	}
-	if svc.Kind != domain.ServicePostgres {
-		return fmt.Errorf("controller: restore solo aplica a postgres, no %s", svc.Kind)
-	}
-	return prov.RestorePostgres(ctx, svc, backupName)
-}
-
-// DispatchServiceBackup materializa un EventServiceBackup: mismas garantías que
-// el restore —el servicio se resuelve bajo el tenant DEL EVENTO, así que un id de
-// otra organización da ErrNotFound en vez de disparar sobre el servicio
-// equivocado— y solo aplica a postgres.
-func DispatchServiceBackup(ctx context.Context, getter serviceGetter, prov ServiceProvisioner, tenant string, serviceID uuid.UUID) error {
-	t, err := tenancy.New(tenant)
-	if err != nil {
-		return err
-	}
-	ctx = tenancy.Into(ctx, t)
-	svc, err := getter.GetService(ctx, serviceID)
-	if err != nil {
-		return err
-	}
-	if svc.Kind != domain.ServicePostgres {
-		return fmt.Errorf("controller: la copia solo aplica a postgres, no %s", svc.Kind)
-	}
-	return prov.BackupPostgresNow(ctx, svc)
-}
-
-// DispatchServiceRun materializa un EventServiceRun (ejecutar una tarea ahora).
-// El servicio se resuelve bajo el tenant DEL EVENTO, igual que sus hermanos; el
-// filtro por kind lo pone el provisioner, que es quien sabe qué objeto clonar.
-func DispatchServiceRun(ctx context.Context, getter serviceGetter, prov ServiceProvisioner, tenant string, serviceID uuid.UUID) error {
-	t, err := tenancy.New(tenant)
-	if err != nil {
-		return err
-	}
-	ctx = tenancy.Into(ctx, t)
-	svc, err := getter.GetService(ctx, serviceID)
-	if err != nil {
-		return err
-	}
-	return prov.RunServiceNow(ctx, svc)
 }

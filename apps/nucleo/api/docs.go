@@ -253,9 +253,17 @@ type Importado struct {
 	// crear el documento (ImportComments). El HTML lleva el ancla de cada uno con texto.
 	Comments []ImportadoComentario `json:"comments,omitempty"`
 	// Template: el fichero era una plantilla (.dotx, .xltx…). Truncated: un libro que no
-	// cabía entero y llega con las primeras filas. Ninguno de los dos se ancla al fichero.
-	Template  bool `json:"template,omitempty"`
-	Truncated bool `json:"truncated,omitempty"`
+	// cabía entero y llega con las primeras filas. Lost: lo que traía y aquí no se guarda
+	// (macros, imágenes, impresión).
+	Template  bool     `json:"template,omitempty"`
+	Truncated bool     `json:"truncated,omitempty"`
+	Lost      []string `json:"lost,omitempty"`
+}
+
+// CopiaAparte dice si el documento va por su cuenta, sin anclarse al fichero del que sale:
+// guardar encima de una plantilla, o de un original que no se ha traído entero, lo estropea.
+func (i Importado) CopiaAparte() bool {
+	return i.Template || i.Truncated || len(i.Lost) > 0
 }
 
 // ImportadoComentario es un comentario de un fichero importado (domain.ImportedComment).

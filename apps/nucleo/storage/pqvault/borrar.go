@@ -117,6 +117,18 @@ func notStored(err error) bool {
 	return errors.As(err, &response) && response.Status == http.StatusNotFound
 }
 
+// Unreadable dice si ese registro no se va a poder leer nunca: el servidor no lo tiene, o lo
+// que tiene no es lo que se selló. No poder ahora (sin red, sin entrar) no lo es, y quien
+// pregunta no puede dar por perdido nada por eso.
+func Unreadable(err error) bool {
+	for _, known := range []error{storage.ErrRecord, ErrIdentity, pqc.ErrEnvelope, pqc.ErrIdentity} {
+		if errors.Is(err, known) {
+			return true
+		}
+	}
+	return notStored(err)
+}
+
 // erasePiece es lo que se va con un objeto.
 type erasePiece struct {
 	commit         *api.PQVaultEraseCommit

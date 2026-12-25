@@ -141,7 +141,7 @@ func (x *listaPlegada) fila(f filaPlegada, ancho float32, quieto bool) fyne.Canv
 	// Sin soltar el foco: con el teclado, el menú lo devuelve aquí al cerrarse.
 	menu.AlPulsar = func() { x.menu(f, quieto).Mostrar(menu) }
 
-	ir := mandoDe(&x.mandos, "ir "+f.id, func() *filaIndice { return nuevaFilaIndice(Marcador{}, 0, "") })
+	ir := mandoDe(&x.mandos, "ir "+f.id, nuevaFilaIndice)
 	ir.m, ir.detalle = f.m, f.detalle
 	ir.ancho = ancho - menu.MinSize().Width - tema.Espacio(1)
 	ir.dedo, ir.Inerte = true, f.m.Pagina < 0

@@ -194,6 +194,7 @@ func TestDescartarBorraLaCopia(t *testing.T) {
 	}
 	b.Redactar()
 	b.descartar(b.redaccion)
+	confirmar(t, b, "compose.discardConfirm")
 	if cs := copiasDe(st); len(cs) != 0 {
 		t.Fatalf("descartar dejó %d copias", len(cs))
 	}

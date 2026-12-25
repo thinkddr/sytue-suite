@@ -132,6 +132,11 @@ type editorDeCampos struct {
 	e *PDFEnsamblador
 	// tocados son los objetos cambiados; fuera, los que se quitan.
 	tocados, fuera map[int]bool
+	// leidos son los campos como estaban antes de lo de recientes (losCampos), y lector, con
+	// lo que se leyeron; nil si hay que leerlos todos.
+	leidos    []CampoFormulario
+	recientes map[int]bool
+	lector    *lectorDeCampos
 	// dibujar son los widgets que hay que redibujar, y cuánto ha cambiado.
 	dibujar map[int]cambioDeDibujo
 	// padre lleva cada nodo del formulario al que lo tiene en sus /Kids; 0, el propio
@@ -139,6 +144,8 @@ type editorDeCampos struct {
 	padre map[int]int
 	// listas son las /Annots de cada página.
 	listas listasDeAnotaciones
+	// puestos son los widgets que antes no estaban.
+	puestos map[int]widgetSinEtiqueta
 	// recalcular es que ha cambiado una cuenta, y valores, lo que hay que rellenar al acabar
 	// en cada campo, por su objeto: puede cambiar de nombre.
 	recalcular bool
@@ -164,8 +171,8 @@ func anexarCamposCambiados(doc *PDFDoc, hacer func(*editorDeCampos) error) ([]by
 	}
 	c := &editorDeCampos{
 		d: d, l: &lienzo{d: d, fuentes: map[string]*fuentePDF{}}, e: e,
-		tocados: map[int]bool{}, fuera: map[int]bool{}, dibujar: map[int]cambioDeDibujo{}, padre: map[int]int{},
-		valores: map[int]string{}, listas: listasDeAnotaciones{doc: d, cambian: map[int]pdfArray{}},
+		tocados: map[int]bool{}, recientes: map[int]bool{}, fuera: map[int]bool{}, dibujar: map[int]cambioDeDibujo{}, padre: map[int]int{},
+		valores: map[int]string{}, puestos: map[int]widgetSinEtiqueta{}, listas: listasDeAnotaciones{doc: d, cambian: map[int]pdfArray{}},
 	}
 	for _, r := range d.raicesDeCampos() {
 		c.anotarPadres(r, 0, 0)
@@ -201,8 +208,8 @@ func anexarCamposCambiados(doc *PDFDoc, hacer func(*editorDeCampos) error) ([]by
 }
 
 func (c *editorDeCampos) cambiarTodos(cambios []CampoCambiado) error {
-	campos := c.d.CamposDelFormulario()
-	for i, x := range cambios {
+	for _, x := range cambios {
+		campos := c.losCampos()
 		k := slices.IndexFunc(campos, func(f CampoFormulario) bool { return f.Nombre == x.Nombre })
 		if k < 0 {
 			return inputError(fmt.Sprintf("The form has no field called %q.", x.Nombre))
@@ -210,11 +217,58 @@ func (c *editorDeCampos) cambiarTodos(cambios []CampoCambiado) error {
 		if err := c.cambiar(campos, k, x); err != nil {
 			return err
 		}
-		if i < len(cambios)-1 {
-			campos = c.d.CamposDelFormulario()
-		}
 	}
 	return nil
+}
+
+// losCampos son los del formulario como están ahora. Leerlos cuesta lo que mide el formulario
+// entero: tras un cambio solo se vuelven a leer los que ha tocado.
+func (c *editorDeCampos) losCampos() []CampoFormulario {
+	reciente := func(num int) bool { return c.recientes[num] }
+	switch {
+	case c.lector == nil:
+		c.lector = c.d.lectorDeCampos()
+		// Lo borrado sigue en su página hasta que se escribe.
+		c.leidos = slices.DeleteFunc(c.d.CamposDelFormulario(), func(f CampoFormulario) bool {
+			return !slices.ContainsFunc(f.objetos, func(num int) bool { return !c.fuera[num] })
+		})
+	case len(c.recientes) > 0:
+		antes := c.leidos
+		c.leidos = make([]CampoFormulario, 0, len(antes))
+		for _, campo := range antes {
+			if slices.ContainsFunc(campo.objetos, reciente) || slices.ContainsFunc(campo.Sitios, func(s SitioDeCampo) bool { return c.recientes[s.widget] }) {
+				c.leidos = append(c.leidos, c.releido(campo)...)
+			} else {
+				c.leidos = append(c.leidos, campo)
+			}
+		}
+	}
+	clear(c.recientes)
+	return c.leidos
+}
+
+// releido vuelve a leer un campo; si se ha borrado, no queda ninguno.
+func (c *editorDeCampos) releido(campo CampoFormulario) []CampoFormulario {
+	c.lector.campos, c.lector.vistos = nil, map[int]bool{}
+	for _, num := range campo.objetos {
+		if !c.fuera[num] {
+			prefijo, heredado := c.deArriba(num)
+			c.lector.recorrer(pdfRef{Num: num}, prefijo, heredado, 0)
+		}
+	}
+	return juntarPorNombre(c.lector.campos)
+}
+
+// deArriba es lo que un nodo del formulario saca de los que tiene encima: el principio de su
+// nombre y lo que hereda.
+func (c *editorDeCampos) deArriba(num int) (string, pdfDict) {
+	padre := c.padre[num]
+	if padre == 0 {
+		return "", pdfDict{}
+	}
+	prefijo, heredado := c.deArriba(padre)
+	dict, _ := c.d.resolver(pdfRef{Num: padre}).(pdfDict)
+	return c.d.nombreCompleto(prefijo, dict), conLoHeredado(heredado, dict)
 }
 
 func (c *editorDeCampos) anotarPadres(o pdfObj, padre, prof int) {
@@ -232,6 +286,7 @@ func (c *editorDeCampos) anotarPadres(o pdfObj, padre, prof int) {
 // dict es el diccionario de un objeto, ya para cambiarlo.
 func (c *editorDeCampos) dict(num int) pdfDict {
 	dict, _ := c.d.resolver(pdfRef{Num: num}).(pdfDict)
+	c.recientes[num] = true
 	if !c.tocados[num] {
 		dict = copiaLlana(dict)
 		c.d.objs[num] = dict
@@ -259,15 +314,17 @@ func (c *editorDeCampos) forma() pdfDict {
 }
 
 // widgetsDe son los objetos que se ven de un campo: sus hijos o él mismo.
-func (c *editorDeCampos) widgetsDe(campo CampoFormulario) []int {
+func (c *editorDeCampos) widgetsDe(campo CampoFormulario) []int { return c.d.widgetsDe(campo) }
+
+func (d *PDFDoc) widgetsDe(campo CampoFormulario) []int {
 	var out []int
 	for _, nodo := range campo.objetos {
-		dict, _ := c.d.resolver(pdfRef{Num: nodo}).(pdfDict)
-		if c.d.resolver(dict["Rect"]) != nil {
+		dict, _ := d.resolver(pdfRef{Num: nodo}).(pdfDict)
+		if d.resolver(dict["Rect"]) != nil {
 			out = append(out, nodo)
 		}
-		for _, h := range c.d.widgetsDeCampo(dict) {
-			if num := numDeRef(h); num > 0 && !c.d.esCampoHijo(h) {
+		for _, h := range d.widgetsDeCampo(dict) {
+			if num := numDeRef(h); num > 0 && !d.esCampoHijo(h) {
 				out = append(out, num)
 			}
 		}
@@ -360,6 +417,9 @@ func (c *editorDeCampos) borrar(campo CampoFormulario, sitio *int) bool {
 		for _, num := range append(widgets, campo.objetos...) {
 			c.quitar(num)
 		}
+		if campo.Tipo == CampoFirma {
+			c.lector = nil // sin firma se leen también los que no están en el formulario
+		}
 		return true
 	}
 	num := campo.Sitios[*sitio].widget
@@ -381,7 +441,7 @@ func (c *editorDeCampos) quitar(num int) {
 	if c.fuera[num] {
 		return
 	}
-	c.fuera[num] = true
+	c.fuera[num], c.recientes[num] = true, true
 	padre := c.padre[num]
 	if padre == 0 {
 		forma := c.forma()
@@ -389,8 +449,13 @@ func (c *editorDeCampos) quitar(num int) {
 		return
 	}
 	dict := c.dict(padre)
-	if quedan := sinElObjeto(arrayResuelto(c.d, dict["Kids"]), num); len(quedan) > 0 {
+	hijos := arrayResuelto(c.d, dict["Kids"])
+	tenia := c.d.hijosSonCampos(hijos)
+	if quedan := sinElObjeto(hijos, num); len(quedan) > 0 {
 		dict["Kids"] = quedan
+		if tenia && !c.d.hijosSonCampos(quedan) {
+			c.lector = nil // el campo es ahora él, y no sus hijos
+		}
 		return
 	}
 	delete(dict, "Kids")
@@ -718,6 +783,7 @@ func (c *editorDeCampos) sacarDelGrupo(num int) {
 	}
 	c.quitar(num)
 	delete(c.fuera, num)
+	c.lector = nil // ahora va el último
 	delete(dict, "Parent")
 	c.padre[num] = 0
 	forma := c.forma()
@@ -864,6 +930,12 @@ func (c *editorDeCampos) redibujar(num int, cambio cambioDeDibujo) {
 		return
 	}
 	campo, valor, ok := c.l.campoParaDibujar(w, at, rect)
+	if mk, _ := c.d.resolver(w["MK"]).(pdfDict); campo.Tipo == CampoBoton && cambio != otraEscala {
+		if icono := c.d.iconoDe(mk); icono != nil {
+			c.l.dibujarIcono(c.e, w, w, icono)
+			return
+		}
+	}
 	if !ok || campo.Tipo == CampoFirma || campo.Tipo == CampoBoton && c.d.conImagen(w) {
 		return
 	}
@@ -924,6 +996,9 @@ func (c *editorDeCampos) escribir() ([]byte, error) {
 		}
 	}
 	if err := c.listas.escribirEn(cambiados); err != nil {
+		return nil, err
+	}
+	if err := c.d.etiquetarWidgets(c.e, cambiados, c.puestos); err != nil {
 		return nil, err
 	}
 	return anexar(c.d, c.e, cambiados)

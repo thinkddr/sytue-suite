@@ -19,6 +19,8 @@ const (
 	// MaxPNGViewPages bounds the larger raster output and its working memory.
 	MaxPNGViewPages = 8
 	maxViewBytes    = 4 * MaxPDFBytes
+	// ThinLines, in «lineas», draws the page's strokes one pixel wide at any zoom.
+	ThinLines = "finas"
 )
 
 // ViewResult is a local rendering result, ready for either UI or HTTP transport.
@@ -77,8 +79,15 @@ func renderOptions(fields map[string]string) (OpcionesRender, string, error) {
 	if format != "" && format != "svg" && format != "png" {
 		return OpcionesRender{}, "", inputError(`The format must be "svg" or "png".`)
 	}
+	lines := fields["lineas"]
+	if lines != "" && lines != ThinLines {
+		return OpcionesRender{}, "", inputError(fmt.Sprintf("The lines must be %q or nothing.", ThinLines))
+	}
 	ver, err := leerQueSeImprime(fields["anotaciones"])
-	return OpcionesRender{Escala: scale, SinAnotaciones: fields["sin_anotaciones"] == "1", Ver: ver}, format, err
+	return OpcionesRender{
+		Escala: scale, SinAnotaciones: fields["sin_anotaciones"] == "1", Ver: ver,
+		LineasFinas: lines == ThinLines, Pintada: fields["pintada"] == "1",
+	}, format, err
 }
 
 // RenderView preserves the studio's SVG, PNG and JSON-batch formats without I/O.

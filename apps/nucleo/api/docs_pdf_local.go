@@ -113,7 +113,7 @@ func (p *PDF) localPages(ctx context.Context, operation, pages string, degrees i
 }
 
 // localPageOperation hace una operación de página; `insertion` son los campos de
-// insertar, reemplazar y las que recomponen (ApplyPageLayout).
+// combinar, insertar, reemplazar y las que recomponen (ApplyPageLayout).
 func (p *PDF) localPageOperation(ctx context.Context, operation, pages, rotation, clave string, insertion map[string]string, invalidateSignatures bool, docs ...PDFFichero) (PDFRespuesta, error) {
 	parsed, err := p.readLocalPDFs(ctx, clave, docs...)
 	if err != nil {
@@ -130,6 +130,8 @@ func (p *PDF) localPageOperation(ctx context.Context, operation, pages, rotation
 		out, err = localpdf.ApplyPageInsertion(operation, insertion, parsed...)
 	case localpdf.IsPageLayout(operation):
 		out, err = localpdf.ApplyPageLayout(operation, insertion, parsed...)
+	case operation == localpdf.PageCombination:
+		out, err = localpdf.ApplyPageCombination(insertion["marcadores"], parsed...)
 	default:
 		out, err = localpdf.ApplyPageOperation(operation, pages, rotation, parsed...)
 	}

@@ -55,6 +55,7 @@ type panelBuscar struct {
 	coincidencias []Coincidencia
 	revisadas     bool
 	censurar      censurarBuscando
+	marcar        marcarBuscando
 
 	vista *fyne.Container
 }
@@ -111,7 +112,9 @@ func (b *panelBuscar) rehacer() {
 	if l.sinCapaDeTexto() {
 		partes = append(partes, avisoAmbar(b.t("pdf.search.scanned"), anchoUtil()))
 	}
-	partes = append(partes, b.cajaReemplazar(), b.cajaCensurar())
+	partes = append(partes, b.cajaReemplazar())
+	partes = append(partes, b.cajaMarcar()...)
+	partes = append(partes, b.cajaCensurar())
 	partes = append(partes, b.resultados()...)
 	b.vista.Objects = partes
 	b.vista.Refresh()

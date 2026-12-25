@@ -75,7 +75,7 @@ export function FormularioDeVistaInicial({
         void onAplicar({ op: 'apertura', datos: v }, t('pdf.initial.saved'));
       }}
     >
-      <p class="text-text-muted text-xs">{t('pdf.initial.title')}</p>
+      <h3 class="text-text-muted text-xs">{t('pdf.initial.title')}</h3>
       {contenido.apertura?.otra_accion && (
         <InlineHelp tone="warning">{t('pdf.initial.other')}</InlineHelp>
       )}

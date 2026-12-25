@@ -40,7 +40,7 @@ func (p *Pantalla) sitioQuePide() sitio {
 	case v.Zoom == "pagina":
 		s.Ajuste = nombresDeAjuste[AjustePagina]
 	case err == nil:
-		s.Ajuste, s.Zoom = nombresDeAjuste[AjusteLibre], min(max(n/100, zoomMinimo), zoomMaximo)
+		s.Ajuste, s.Zoom = nombresDeAjuste[AjusteLibre], acotarZoom(zoomDe(n))
 	}
 	return s
 }

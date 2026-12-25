@@ -53,15 +53,27 @@ func MostrarCalendario(disparador fyne.CanvasObject, e *Entrada, l i18n.Locale, 
 	if !ok {
 		elegida = time.Time{}
 	}
+	return MostrarMes(disparador, l, elegida, zona, func(d time.Time) { e.PonerTexto(EscribirFecha(d)) })
+}
+
+// MostrarMes abre el calendario colgado de `disparador` en el mes de `elegida`, o en el de
+// hoy si es cero, con el foco en ese día. Es para el campo que escribe la fecha a su manera:
+// `alElegir` recibe el día.
+func MostrarMes(disparador fyne.CanvasObject, l i18n.Locale, elegida time.Time, zona *time.Location, alElegir func(time.Time)) *Emergente {
 	m := NuevoMesFecha(l, elegida, zona)
 	var pop *Emergente
 	m.AlElegir = func(d time.Time) {
-		e.PonerTexto(EscribirFecha(d))
+		alElegir(d)
 		if pop != nil {
 			pop.Cerrar()
 		}
 	}
 	pop = MostrarPopover(disparador, m.Objeto())
+	inicial := elegida
+	if inicial.IsZero() {
+		inicial = m.Hoy
+	}
+	m.enfocar(inicial)
 	return pop
 }
 
@@ -78,6 +90,7 @@ type MesFecha struct {
 	Hoy time.Time
 
 	caja *fyne.Container
+	dias []*diaFecha
 }
 
 // NuevoMesFecha enseña el mes de `elegida`, o el de hoy si es cero.
@@ -116,16 +129,35 @@ func (m *MesFecha) Dias() []time.Time {
 	return out
 }
 
+// enfocar da el foco a un día, en su mes.
+func (m *MesFecha) enfocar(d time.Time) {
+	if meses := (d.Year()-m.Mes.Year())*12 + int(d.Month()) - int(m.Mes.Month()); meses != 0 {
+		m.Desplazar(meses)
+	}
+	c := lienzoDe(m.caja)
+	if c == nil {
+		return
+	}
+	for _, x := range m.dias {
+		if mismaFecha(x.dia, d) {
+			c.Focus(x)
+		}
+	}
+}
+
+// otroMes es el mismo día de otro mes, o el último si no llega: del 31 de enero, al 28 de febrero.
+func otroMes(d time.Time, meses int) time.Time {
+	primero := d.AddDate(0, meses, 1-d.Day()) // sumarle meses al 31 se salta los cortos
+	return primero.AddDate(0, 0, min(d.Day(), primero.AddDate(0, 1, -1).Day())-1)
+}
+
 func mismaFecha(a, b time.Time) bool {
 	return !a.IsZero() && !b.IsZero() && a.Year() == b.Year() && a.Month() == b.Month() && a.Day() == b.Day()
 }
 
 func (m *MesFecha) pintar() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	ladoDia := float32(LadoDiaFecha)
-	if EsTactil() {
-		ladoDia = 40
-	}
+	ladoDia := SueloTactil(LadoDiaFecha)
 	ancho := 7 * ladoDia
 	titulo := Texto(i18n.FormatMonthYear(m.Locale, m.Mes), tema.TextoSM, SemiNegrita, tema.Color("text", v))
 	flecha := func(icono iconos.Icono, meses int) *Boton {
@@ -151,11 +183,12 @@ func (m *MesFecha) pintar() {
 		objs = append(objs, s.Objetos()...)
 	}
 	y += AltoInicialDia
+	m.dias = m.dias[:0]
 	for i, d := range m.Dias() {
-		dia := d
-		c := nuevoDiaFecha(m, dia)
+		c := nuevoDiaFecha(m, d)
 		c.Move(fyne.NewPos(float32(i%7)*ladoDia, y+float32(i/7)*ladoDia))
 		c.Resize(fyne.NewSize(ladoDia, ladoDia))
+		m.dias = append(m.dias, c)
 		objs = append(objs, c)
 	}
 	alto := y + 6*ladoDia
@@ -174,6 +207,26 @@ type diaFecha struct {
 	Pulsable
 	m   *MesFecha
 	dia time.Time
+}
+
+// diasDeTecla son los que se mueve el foco con cada flecha.
+var diasDeTecla = map[fyne.KeyName]int{fyne.KeyLeft: -1, fyne.KeyRight: 1, fyne.KeyUp: -7, fyne.KeyDown: 7}
+
+// TypedKey pasa de un día a otro con las flechas, y de un mes a otro al salirse o con las
+// teclas de página, como el calendario de un navegador.
+func (c *diaFecha) TypedKey(e *fyne.KeyEvent) {
+	switch dias := diasDeTecla[e.Name]; {
+	case c.semana:
+		c.Pulsable.TypedKey(e)
+	case dias != 0:
+		c.m.enfocar(c.dia.AddDate(0, 0, dias))
+	case e.Name == fyne.KeyPageUp:
+		c.m.enfocar(otroMes(c.dia, -1))
+	case e.Name == fyne.KeyPageDown:
+		c.m.enfocar(otroMes(c.dia, 1))
+	default:
+		c.Pulsable.TypedKey(e)
+	}
 }
 
 func nuevoDiaFecha(m *MesFecha, d time.Time) *diaFecha {

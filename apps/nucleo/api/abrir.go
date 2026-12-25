@@ -357,6 +357,16 @@ func AbrirURL(a Abridor, producto, direccion string) error {
 	return AbrirFuera(a, direccion)
 }
 
+// EnLaApp es la dirección de un aviso tal y como le llega a la app de `producto`, sin abrir
+// nada: para que la propia app la lea con sus funciones ([LeerHilo], [LeerCanal]…).
+func EnLaApp(producto, direccion string) (*url.URL, error) {
+	destino, err := url.Parse(direccion)
+	if err != nil {
+		return nil, err
+	}
+	return enlaceNativo(Esquema(producto), destino)
+}
+
 // enlaceNativo es la página `destino` de la web vista por el esquema de la app nativa:
 // `https://calcus.sytue.eu/calcus/edit?id=x` → `sytue-sheets:/calcus/edit?id=x`. La ruta va
 // CON el prefijo del producto, tal cual la trae la URL; los receptores lo quitan.
@@ -431,6 +441,7 @@ var abre = map[string]string{
 	"dotx":    "docs",
 	"ods":     "sheets",
 	"xlsx":    "sheets",
+	"xlsm":    "sheets",
 	"ots":     "sheets",
 	"xltx":    "sheets",
 	"odp":     "slides",

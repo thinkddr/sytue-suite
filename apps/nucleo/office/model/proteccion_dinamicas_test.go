@@ -109,7 +109,7 @@ func TestDinamicasSiguenALaHojaDeLaQueLeen(t *testing.T) {
 		{
 			"borrar todo su origen: desaparece", nil,
 			mj{},
-			mj{"A1": "=#¡REF!", "E1": "Zona", "F1": "Importe", "E2": "Norte", "F2": "10"},
+			mj{"A1": "=#REF!", "E1": "Zona", "F1": "Importe", "E2": "Norte", "F2": "10"},
 			[]any{td2T},
 		},
 	}

@@ -4,12 +4,19 @@ import { alternarPlegado, coincidenciasEn, liPlegable } from './en-nota.js';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
-test('buscar en la nota encuentra sin acentos y en cada nodo de texto', () => {
+test('buscar en la nota encuentra sin acentos', () => {
   const raiz = document.createElement('div');
   raiz.innerHTML = '<p>Reunión de equipo</p><ul><li>otra <b>reunion</b></li></ul>';
   const r = coincidenciasEn(raiz, 'reunion');
   expect(r.map((x) => x.toString())).toEqual(['Reunión', 'reunion']);
   expect(coincidenciasEn(raiz, '  ')).toEqual([]);
+});
+
+test('buscar en la nota encuentra lo partido por el formato, y no lo que va en otra línea', () => {
+  const raiz = document.createElement('div');
+  raiz.innerHTML =
+    '<p>reu<b>ni</b><i>ón</i>, reu<br>nión</p><ul><li>reu<ul><li>nión</li></ul></li></ul>';
+  expect(coincidenciasEn(raiz, 'reunion').map((x) => x.toString())).toEqual(['reunión']);
 });
 
 test('solo se pliega un elemento con sublista, dentro o justo detrás', () => {

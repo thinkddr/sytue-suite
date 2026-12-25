@@ -24,7 +24,8 @@ import {
   useToast,
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import type { BuildSettings } from '../lib/types.js';
+import { frameworkLabel } from '../lib/nuevo-proyecto.js';
+import { FRAMEWORKS, type BuildSettings } from '../lib/types.js';
 import { useT } from '../i18n/index.js';
 import {
   postBff,
@@ -33,14 +34,6 @@ import {
   motivoDelFallo,
   type BffOk,
 } from '../lib/bff-client.js';
-
-/** Los tipos que entiende el compilador; los nombres propios no se traducen. */
-const TIPOS: Record<string, string> = {
-  astro: 'Astro',
-  node: 'Node.js',
-  go: 'Go',
-  docker: 'Dockerfile',
-};
 
 /** Cada campo del formulario con el nombre que tiene en el control-plane. */
 const CLAVES = {
@@ -161,11 +154,9 @@ function Inner({ project, build, live, locale }: Props) {
                 value={draft.framework}
                 onChange={(e) => poner('framework', e.currentTarget.value)}
               >
-                <option value="auto">{t('framework.auto')}</option>
-                <option value="static">{t('framework.static')}</option>
-                {Object.entries(TIPOS).map(([valor, nombre]) => (
-                  <option key={valor} value={valor}>
-                    {nombre}
+                {FRAMEWORKS.map((f) => (
+                  <option key={f} value={f}>
+                    {f === 'auto' ? t('framework.auto') : frameworkLabel(t, f)}
                   </option>
                 ))}
               </Select>

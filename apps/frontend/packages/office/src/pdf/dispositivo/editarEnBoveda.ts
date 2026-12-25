@@ -16,6 +16,7 @@
  *   original.
  */
 import { freePrivateDriveName, privateDriveFolderEntries } from '@sytue/offline/vault/drive';
+import type { Convertido } from '../encadenar';
 import { ErrorPdf } from './pdfObjetos';
 import { bajarPdf, nombreFirmado, type RepositorioFirma } from './firmarEnBoveda';
 
@@ -43,6 +44,8 @@ export async function guardarPdfEnBoveda(options: {
   sufijo?: string | undefined;
   /** El de uno del equipo, que se deja en la carpeta de `id`. */
   nombre?: string | undefined;
+  /** Con él, lo que se guarda ya no es un PDF; siempre es un fichero nuevo. */
+  convertido?: Convertido | undefined;
   signal?: AbortSignal | undefined;
 }): Promise<GuardadoEnBoveda> {
   const { repositorio, id, signal } = options;
@@ -50,11 +53,12 @@ export async function guardarPdfEnBoveda(options: {
   const carpeta = texto(fila, 'folder_id');
   const nombreActual = options.nombre ?? texto(fila, 'name');
   if (!carpeta || !nombreActual) throw new ErrorPdf('ilegible', 'sin carpeta');
+  const { extension = 'pdf', tipo = 'application/pdf' } = options.convertido ?? {};
   let nombre = nombreActual;
   if (options.sufijo) {
     const { folders, files } = await privateDriveFolderEntries(repositorio, carpeta, signal);
     nombre = freePrivateDriveName(
-      nombreFirmado(nombreActual, options.sufijo),
+      nombreFirmado(nombreActual, options.sufijo, extension),
       new Set([...folders, ...files].map((f) => texto(f, 'name'))),
     );
   }
@@ -62,8 +66,8 @@ export async function guardarPdfEnBoveda(options: {
   const nueva = await repositorio.upload(
     carpeta,
     nombre,
-    'application/pdf',
-    new Blob([options.datos], { type: 'application/pdf' }),
+    tipo,
+    new Blob([options.datos], { type: tipo }),
     signal,
   );
   return {

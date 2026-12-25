@@ -16,7 +16,7 @@ import { EditorIcon } from '../icons';
 import type { NumFmt } from '../types';
 import { CLASES_ESPECIAL, type ClaseEspecial } from './especial';
 import type { EstadisticasColumna } from './estadisticas';
-import { formatCellValue, parseEsDate, parseEsNumberStrict } from './format';
+import { formatCellValue, verCelda, parseEsDate, parseEsNumberStrict } from './format';
 import type { SheetCommand } from './mando';
 import { MAX_CLAVES, type ClaveOrden } from './ordenar';
 import { OPERACIONES, QUE_PEGAR, type Operacion, type QuePegar } from './pegado';
@@ -373,7 +373,7 @@ function EstadisticasDeColumna({
   // Sin formato de número, la media de unos enteros salía con catorce cifras.
   const corto = (v: number): number =>
     Math.abs(v) >= 1 ? Math.round(v * 100) / 100 : Number(v.toPrecision(3));
-  const n = (v: number): string => formatCellValue(d.fmt ? v : corto(v), d.fmt);
+  const n = (v: number): string => verCelda(d.fmt ? v : corto(v), d.fmt);
   const filas: [string, string][] = [
     [t('group.cells'), String(e.total)],
     [t('sheet.special.blank'), String(e.vacias)],

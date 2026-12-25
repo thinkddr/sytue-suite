@@ -97,6 +97,7 @@ type rasterizador struct {
 	niveles      []nivelCapa
 	libres       []*image.RGBA
 	reservadas   int
+	sinSitio     bool // alguna no ha cabido
 	formasLibres []*image.Alpha
 
 	// reducidas guarda las imágenes ya promediadas por bloques para pintarlas
@@ -125,19 +126,31 @@ type rasterizador struct {
 }
 
 func nuevoRasterizador(anchoPt, altoPt, escala float64) (*rasterizador, error) {
-	w := int(math.Ceil(anchoPt * escala))
-	h := int(math.Ceil(altoPt * escala))
+	return rasterizadorDeTrozo(anchoPt, altoPt, escala, image.Rectangle{})
+}
+
+// pixelesDe son los que hacen falta para esos puntos: 792 a 300 por pulgada son 3300, aunque
+// multiplicando salga una billonésima más.
+func pixelesDe(puntos, escala float64) int { return int(math.Ceil(puntos*escala - 1e-6)) }
+
+// rasterizadorDeTrozo es el de esos píxeles de la página; de todos, si el trozo está vacío.
+func rasterizadorDeTrozo(anchoPt, altoPt, escala float64, trozo image.Rectangle) (*rasterizador, error) {
+	w, h := pixelesDe(anchoPt, escala), pixelesDe(altoPt, escala)
 	if w <= 0 || h <= 0 {
 		return nil, errors.New("la página no tiene tamaño")
-	}
-	if w*h > maxPixelesRaster {
-		return nil, errPaginaDemasiadoGrande
 	}
 	// La página se pinta sobre TRANSPARENTE y el papel blanco se pone al final
 	// (`sobrePapel`), como Acrobat y Poppler: un modo de fusión se funde con lo
 	// pintado debajo, no con el papel. Con «Diferencia» se ve: sobre el papel,
 	// una figura sale con su color y no invertida (`transparency_group.pdf`).
-	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	entera := image.Rect(0, 0, w, h)
+	if trozo = trozo.Intersect(entera); trozo.Empty() {
+		trozo = entera
+	}
+	if trozo.Dx()*trozo.Dy() > maxPixelesRaster {
+		return nil, errPaginaDemasiadoGrande
+	}
+	dst := image.NewRGBA(trozo)
 	return &rasterizador{
 		dst:     dst,
 		escala:  escala,
@@ -927,6 +940,14 @@ func poligonosDeTramo(s []punto, w float32, tapa, union int, limite float64) [][
 	}
 	if tramoDegenerado(s) {
 		return rematePuntoDegenerado(s[0], hw, tapa)
+	}
+	// Un punto repetido no tiene rumbo, y se quedaba sin su esquina: la del principio, cuando el
+	// contorno ya había vuelto a él antes de cerrarse.
+	for i := 1; i < len(s); i++ {
+		if s[i] == s[i-1] {
+			s = slices.Compact(slices.Clone(s))
+			break
+		}
 	}
 	var out [][]punto
 	cerrado := len(s) > 2 && s[0] == s[len(s)-1]

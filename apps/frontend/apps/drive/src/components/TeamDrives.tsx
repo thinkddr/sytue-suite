@@ -48,7 +48,8 @@ import { useI18n } from '@sytue/i18n/preact';
 import { useT, type T, type DriveMessageKey } from '../i18n';
 import { Glyph } from './glyphs';
 import { SelectorOrden, useOrdenRecordado } from './SelectorOrden';
-import { parametrosDeOrden, type Orden } from '../lib/orden';
+import { ordenarRecursos, parametrosDeOrden, type Orden } from '../lib/orden';
+import { primerosNombres } from '../lib/subida';
 import { formatBytes } from '@sytue/ui';
 import { PreviewDialog, previewKind } from './FileBrowser';
 import type { DriveResource } from '@sytue/api-clients';
@@ -148,6 +149,16 @@ const api = {
       { method: 'DELETE', headers: { 'content-type': 'application/octet-stream' } },
     );
   },
+  /** Lo que hay en la papelera de la unidad (solo para quien puede escribir en ella). */
+  papelera: (id: string) =>
+    bffJson<{ items: TeamNode[] }>(
+      `/api/team-drive-content?id=${encodeURIComponent(id)}&papelera=1`,
+    ).then((r) => r.items),
+  restaurar: (id: string, node: TeamNode) =>
+    bffJson<{ resource: TeamNode }>(
+      `/api/team-drive-content?id=${encodeURIComponent(id)}&restaurar=${encodeURIComponent(node.id)}${node.isDirectory ? '&carpeta=1' : ''}`,
+      { method: 'POST', headers: { 'content-type': 'application/octet-stream' } },
+    ).then((r) => r.resource),
   members: (id: string) =>
     bffJson<{ members: Member[] }>(`/api/team-drive-members?id=${encodeURIComponent(id)}`).then(
       (r) => r.members,
@@ -470,6 +481,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState(drive.name);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [papeleraAbierta, setPapeleraAbierta] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -490,7 +502,9 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
       try {
         const page = await api.children(drive.id, folder, undefined, orden);
         if (epochRef.current !== e) return;
-        setItems(page.items);
+        // El servicio pagina por `lower(name)`: «informe 10» antes que «informe 2» y la
+        // «Á» detrás de la «z». Si la carpeta ha llegado entera, se ordena como «Mi unidad».
+        setItems(page.nextCursor ? page.items : ordenarRecursos(page.items, orden, locale));
         setNextCursor(page.nextCursor ?? null);
       } catch (err) {
         if (epochRef.current !== e) return;
@@ -502,7 +516,7 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         );
       }
     },
-    [drive.id, orden],
+    [drive.id, orden, locale],
   );
 
   useEffect(() => {
@@ -578,14 +592,17 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
     input.value = '';
     if (files.length === 0) return;
     setUploading(true);
-    let failed = 0;
+    const fallidos: string[] = [];
+    let sinSitio = false;
     for (const file of files) {
       try {
         await api.upload(drive.id, currentFolder, file);
-      } catch {
-        failed += 1;
+      } catch (e) {
+        fallidos.push(file.name);
+        sinSitio ||= e instanceof BffError && e.status === 507;
       }
     }
+    const failed = fallidos.length;
     setUploading(false);
     // Plurales por `Intl.PluralRules` (formas del catálogo), no por `length === 1`.
     if (failed === 0) {
@@ -593,10 +610,11 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
     } else {
       toast.notify({
         tone: 'danger',
-        title: t('team.upload.partial', {
+        title: t(sinSitio ? 'files.upload.quota' : 'team.upload.partial', {
           uploaded: files.length - failed,
           count: files.length,
         }),
+        description: primerosNombres(fallidos, (count) => t('files.upload.andMore', { count })),
       });
     }
     await load(currentFolder);
@@ -606,13 +624,30 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
     setBusy(true);
     try {
       await api.trash(drive.id, node);
-      toast.notify({ tone: 'success', title: t('team.delete.done', { name: node.name }) });
+      toast.notify({
+        tone: 'success',
+        title: t('team.delete.done', { name: node.name }),
+        action: { label: t('files.delete.undo'), onClick: () => void restaurar(node) },
+      });
       await load(currentFolder);
     } catch {
       toast.notify({ tone: 'danger', title: t('team.delete.failed') });
     } finally {
       setBusy(false);
       setPendingDelete(null);
+    }
+  };
+
+  /** Lo saca de la papelera de la unidad; `true` si salió. */
+  const restaurar = async (node: TeamNode): Promise<boolean> => {
+    try {
+      const { name: como } = await api.restaurar(drive.id, node);
+      toast.notify({ tone: 'success', title: t('trash.restored', { name: como }) });
+      await load(currentFolder);
+      return true;
+    } catch {
+      toast.notify({ tone: 'danger', title: t('trash.restoreFailed') });
+      return false;
     }
   };
 
@@ -681,20 +716,22 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
           class="grow flex-wrap"
         />
 
-        <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+        {/* A todo el ancho en el teléfono, para que lo que no cabe baje a otra fila: con
+            `shrink-0` se salía por la derecha. */}
+        <div class="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full sm:shrink-0">
           <SelectorOrden orden={orden} onOrdenar={ordenarPor} t={t} />
           {archivedAt ? <ArchivedBadge t={t} /> : null}
           <RoleBadge role={role} t={t} />
           {writable ? (
             <>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setNewFolderOpen(true)}
                 disabled={busy}
-                class="text-text hover:bg-surface-sunken active:bg-surface-sunken border-border-strong sytue-focus-ring rounded-control inline-flex h-8 items-center border px-3 text-sm font-semibold transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50"
               >
                 {t('team.newFolder')}
-              </button>
+              </Button>
               <Button
                 variant="primary"
                 size="sm"
@@ -714,6 +751,9 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
                 aria-hidden="true"
                 tabIndex={-1}
               />
+              <Button variant="ghost" size="sm" onClick={() => setPapeleraAbierta(true)}>
+                {t('trash.title')}
+              </Button>
             </>
           ) : null}
           {isManager ? (
@@ -952,6 +992,14 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         </p>
       </Modal>
 
+      {papeleraAbierta ? (
+        <PapeleraDialog
+          driveId={drive.id}
+          restaurar={restaurar}
+          onClose={() => setPapeleraAbierta(false)}
+        />
+      ) : null}
+
       {/* Administración de miembros (solo gestor) */}
       {membersOpen ? (
         <MembersDialog driveId={drive.id} driveName={name} onClose={() => setMembersOpen(false)} />
@@ -974,6 +1022,93 @@ function TeamDriveDetail({ drive, onBack }: { drive: TeamDrive; onBack: () => vo
         />
       ) : null}
     </div>
+  );
+}
+
+// --- la papelera de la unidad --------------------------------------------
+
+/**
+ * Lo que se ha tirado en la unidad, para devolverlo. «Enviar a la papelera de la unidad»
+ * no tenía dónde mirar después: a los 30 días se borraba sin que nadie pudiera sacarlo.
+ */
+function PapeleraDialog({
+  driveId,
+  restaurar,
+  onClose,
+}: {
+  driveId: string;
+  restaurar: (node: TeamNode) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const { t, locale } = useTeamT();
+  const [items, setItems] = useState<TeamNode[] | null>(null);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setItems(null);
+    setError(false);
+    try {
+      setItems(await api.papelera(driveId));
+    } catch {
+      setError(true);
+    }
+  }, [driveId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const onRestaurar = async (node: TeamNode) => {
+    setBusy(true);
+    if (await restaurar(node)) setItems((prev) => (prev ?? []).filter((x) => x.id !== node.id));
+    setBusy(false);
+  };
+
+  return (
+    <Modal open onClose={onClose} title={t('trash.title')}>
+      {error ? (
+        <EmptyState
+          title={t('trash.errorTitle')}
+          description={t('team.error.network')}
+          tone="error"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void load()}>
+              {t('team.retry')}
+            </Button>
+          }
+        />
+      ) : items === null ? (
+        <TeamDriveListSkeleton />
+      ) : items.length === 0 ? (
+        <EmptyState title={t('trash.emptyTitle')} description={t('trash.emptyBody')} />
+      ) : (
+        <ul class="divide-border/60 divide-y" data-drive-papelera-unidad="">
+          {items.map((node) => (
+            <li key={node.id} class="flex items-center gap-3 py-2">
+              <span class="text-text-muted grid h-9 w-9 shrink-0 place-items-center">
+                <Glyph name={node.isDirectory ? 'folder' : 'file'} size={22} />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="text-text block truncate font-medium" title={node.name}>
+                  {node.name}
+                </span>
+                <span class="sytue-meta mt-0.5 block truncate tabular-nums">
+                  {node.isDirectory ? t('team.folder.label') : formatSize(locale, node.size)}
+                </span>
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => void onRestaurar(node)}
+              >
+                {t('trash.restore')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
   );
 }
 

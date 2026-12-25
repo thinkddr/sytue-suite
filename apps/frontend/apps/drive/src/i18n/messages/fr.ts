@@ -275,6 +275,9 @@ export const fr: AppCatalog<typeof en> = {
   'files.loadMore': 'Charger plus',
   'files.loadMoreFailed': 'Impossible de charger plus de fichiers.',
   'files.retry': 'Réessayer',
+  'files.waiting.network': 'Non envoyé : la connexion a échoué.',
+  'files.waiting.space': 'Non envoyé : l’espace est insuffisant.',
+  'files.waiting.failed': 'Ces éléments n’ont pas pu être envoyés.',
   'files.waiting.hide': 'Masquer',
   'files.refresh': 'Actualiser',
   'files.cancel': 'Annuler',
@@ -325,6 +328,8 @@ export const fr: AppCatalog<typeof en> = {
   'files.copy.noSpace': 'Il n’y a pas assez d’espace pour la copie.',
   'files.copy.failed': 'Impossible de créer la copie.',
 
+  'files.upload.moved':
+    'Un autre appareil a supprimé ce dossier. Ce que vous venez d’ajouter se trouve dans « {folder} ».',
   'files.upload.done': {
     one: '{count} fichier téléversé.',
     other: '{count} fichiers téléversés.',
@@ -333,6 +338,8 @@ export const fr: AppCatalog<typeof en> = {
   'files.upload.partial':
     '{uploaded} sur {count} téléversés ; {failed} n’ont pas pu être téléversés.',
 
+  'files.aside':
+    'Un élément de votre Drive ne peut pas être lu et n’apparaît pas ici. Le reste est intact.',
   'files.favorite.failed': 'Impossible de mettre à jour les favoris.',
   'files.star.add': 'Ajouter « {name} » aux favoris',
   'files.star.remove': 'Retirer « {name} » des favoris',
@@ -616,6 +623,7 @@ export const fr: AppCatalog<typeof en> = {
   'trash.restore': 'Restaurer',
   'trash.purge': 'Supprimer définitivement',
   'trash.restored': '« {name} » a été restauré.',
+  'trash.restoredAs': 'Restauré sous le nom « {name} » dans « {folder} ».',
   'trash.restoreConflict': 'Un élément nommé « {name} » existe déjà dans son dossier.',
   'trash.restoreFailed': 'Impossible de restaurer.',
   'trash.purged': '« {name} » a été supprimé définitivement.',
@@ -826,10 +834,15 @@ export const fr: AppCatalog<typeof en> = {
   'details.contents': 'Contenu',
   'details.files': { one: '{count} fichier', other: '{count} fichiers' },
   'details.folders': { one: '{count} dossier', other: '{count} dossiers' },
+  'files.upload.queued': 'L’envoi commencera dès la fin de l’opération en cours.',
+  'files.upload.andMore': 'et {count} de plus',
   'files.upload.canceled': {
     one: 'Envoi annulé. {count} fichier a été téléversé.',
     other: 'Envoi annulé. {count} fichiers ont été téléversés.',
   },
+  'files.download.progress': 'Téléchargement de {name}',
+  'files.download.tooLarge':
+    '{name} est trop volumineux pour le navigateur. Téléchargez-le avec l’application de bureau.',
   'files.copy.name': 'Copie de {name}',
   'files.copy.progress': 'Copie {current}/{total} : {name}',
   'files.copy.canceled': 'Copie annulée.',

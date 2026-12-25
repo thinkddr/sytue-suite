@@ -114,8 +114,11 @@ func (r *registryPurger) purge(ctx context.Context, slug string) error {
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&tags)
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || err != nil {
-		return fmt.Errorf("listar etiquetas: HTTP %d: %w", resp.StatusCode, err)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("listar etiquetas: HTTP %d", resp.StatusCode)
+	}
+	if err != nil {
+		return fmt.Errorf("listar etiquetas: %w", err)
 	}
 	const accept = "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, " +
 		"application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"

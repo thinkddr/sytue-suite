@@ -11,6 +11,7 @@ import { Button, confirmarEnEditor, Icon, IconButton, Modal, ProgressBar } from 
 import { r as enlace } from '../lib/rutas';
 import type { DocsT } from '../i18n';
 import {
+  esElUltimo,
   guardarAcciones,
   leerAcciones,
   nombreDePaso,
@@ -22,7 +23,7 @@ import {
   type Accion,
   type PasoDeAccion,
 } from './listaDeAcciones';
-import { ErrorPDF, type Contenido } from './api';
+import { ErrorPDF, type Contenido, type OpcionesDeExportar } from './api';
 import {
   CAMPO,
   Casilla,
@@ -34,6 +35,7 @@ import {
 import { nombreDe, turnosDe, useDocumentos } from './documentosDeTanda';
 import type { Numeros, Paso } from './encadenar';
 import { avisosDelCambio, mensajeDeError } from './errores';
+import { falloAlExportar, PasoDeExportar } from './ExportarA';
 import { useFuentePdf } from './fuente';
 import { limpiarSufijo } from './dispositivo/aplicarLocal';
 import { Dialogos } from './Paneles';
@@ -214,6 +216,8 @@ function useElegirPaso(p: AccionesProps): [Elegir, JSX.Element | null] {
     <PasoContext.Provider key={abierto.vez} value={enCurso}>
       {dialogo === 'imprenta' ? (
         <CopiaParaImprenta t={p.t} {...comun} />
+      ) : dialogo === 'exportar' ? (
+        <PasoDeExportar t={p.t} {...comun} />
       ) : (
         <Dialogos {...p} {...comun} dialogo={dialogo} onRestaurada={() => undefined} />
       )}
@@ -236,6 +240,7 @@ function CambiarAccion(p: {
   const [pasos, setPasos] = useState(() => p.accion.pasos.map((paso, id) => ({ id, paso })));
   const [tipo, setTipo] = useState(0);
   const nuevo = useRef<HTMLSelectElement>(null);
+  const exporta = esElUltimo(pasos.at(-1)?.paso);
 
   const cambiar = (id: number, paso: PasoDeAccion) =>
     setPasos((v) => v.map((x) => (x.id === id ? { id, paso } : x)));
@@ -276,13 +281,13 @@ function CambiarAccion(p: {
                 <Mando
                   icono="chevronUp"
                   rotulo={`${t('common.moveUp')}: ${rotulo}`}
-                  apagado={i === 0}
+                  apagado={i === 0 || esElUltimo(paso)}
                   onClick={(b) => mover(i, i - 1, b)}
                 />
                 <Mando
                   icono="chevronDown"
                   rotulo={`${t('common.moveDown')}: ${rotulo}`}
-                  apagado={i === pasos.length - 1}
+                  apagado={i >= pasos.length - (exporta ? 2 : 1)}
                   onClick={(b) => mover(i, i + 1, b)}
                 />
                 {tipoDe(paso)?.dialogo && (
@@ -330,7 +335,8 @@ function CambiarAccion(p: {
           >
             {TIPOS.map(
               (x, i) =>
-                (p.conServidor || !x.soloServidor) && (
+                (p.conServidor || !x.soloServidor) &&
+                !(exporta && esElUltimo(x.paso)) && (
                   <option key={i} value={i}>
                     {t(x.rotulo)}
                   </option>
@@ -344,7 +350,10 @@ function CambiarAccion(p: {
           disabled={pasos.length >= TOPE_DE_PASOS}
           onClick={() =>
             void p.elegir(TIPOS[tipo]!.paso, true).then((paso) => {
-              if (paso) setPasos((v) => [...v, { id: siguiente.current++, paso }]);
+              if (!paso) return;
+              const uno = { id: siguiente.current++, paso };
+              setPasos((v) => (exporta ? [...v.slice(0, -1), uno, ...v.slice(-1)] : [...v, uno]));
+              if (esElUltimo(paso)) setTipo(0);
             })
           }
         >
@@ -437,7 +446,10 @@ function EjecutarAccion(
         );
       } catch (e) {
         const paso = e instanceof ErrorPDF && pasos[Number(e.detalles?.paso)];
-        const porque = mensajeDeError(e, t, 'pdf.error.apply');
+        const porque =
+          paso && paso.op === 'exportar'
+            ? falloAlExportar(e, paso.datos as OpcionesDeExportar, t)
+            : mensajeDeError(e, t, 'pdf.error.apply');
         const dice = [paso ? `${nombreDePaso(paso, t)}: ${porque}` : porque];
         resultados.push({ nombre, mal: true, dice });
       }
@@ -566,38 +578,42 @@ function InformeDeAccion(p: {
         </div>
         {enMarcha && <ProgressBar label={p.titulo} value={van === undefined ? van : van / total} />}
         <ul class="flex flex-col gap-2 text-xs">
-          {resultados.map((r, i) => (
-            <li key={i} class="flex gap-2 [overflow-wrap:anywhere]">
-              <Icon
-                name={r.mal ? 'warning' : 'check'}
-                size={16}
-                class={`shrink-0 ${r.mal ? 'text-warning-text' : 'text-success-text'} ${r.copia && p.conEnlace ? 'pointer-coarse:my-3' : ''}`}
-              />
-              <div class="min-w-0">
-                <p class="text-text">
-                  {r.nombre}
-                  {r.copia && ' → '}
-                  {r.copia && p.conEnlace ? (
-                    <a
-                      href={enlace(`/pdf?path=${encodeURIComponent(r.copia)}`)}
-                      target="_blank"
-                      rel="noreferrer"
-                      class="sytue-focus-ring rounded underline pointer-coarse:inline-block pointer-coarse:py-3"
-                    >
-                      {nombreDe(r.copia)}
-                    </a>
-                  ) : (
-                    r.copia && nombreDe(r.copia)
-                  )}
-                </p>
-                {r.dice.map((x) => (
-                  <p key={x} class="text-text-muted">
-                    {x}
+          {resultados.map((r, i) => {
+            // Lo exportado ya no lo abre el visor.
+            const conEnlace = p.conEnlace && r.copia !== undefined && /\.pdf$/i.test(r.copia);
+            return (
+              <li key={i} class="flex gap-2 [overflow-wrap:anywhere]">
+                <Icon
+                  name={r.mal ? 'warning' : 'check'}
+                  size={16}
+                  class={`shrink-0 ${r.mal ? 'text-warning-text' : 'text-success-text'} ${conEnlace ? 'pointer-coarse:my-3' : ''}`}
+                />
+                <div class="min-w-0">
+                  <p class="text-text">
+                    {r.nombre}
+                    {r.copia && ' → '}
+                    {r.copia && conEnlace ? (
+                      <a
+                        href={enlace(`/pdf?path=${encodeURIComponent(r.copia)}`)}
+                        target="_blank"
+                        rel="noreferrer"
+                        class="sytue-focus-ring rounded underline pointer-coarse:inline-block pointer-coarse:py-3"
+                      >
+                        {nombreDe(r.copia)}
+                      </a>
+                    ) : (
+                      r.copia && nombreDe(r.copia)
+                    )}
                   </p>
-                ))}
-              </div>
-            </li>
-          ))}
+                  {r.dice.map((x) => (
+                    <p key={x} class="text-text-muted">
+                      {x}
+                    </p>
+                  ))}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       </div>
     </Modal>

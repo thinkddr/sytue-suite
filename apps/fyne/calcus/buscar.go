@@ -10,12 +10,13 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // «Buscar» con una hoja: el panel del carril es el de `editor` y lo que busca son las
 // celdas de la hoja ACTIVA —o de todas las que se ven, con «Buscar en todas las hojas»—, fila
-// a fila y de izquierda a derecha, en el texto crudo —el literal o la fórmula, lo que enseña
+// a fila y de izquierda a derecha, en el texto que se edita —el literal o la fórmula, lo que enseña
 // la barra de fórmulas—. La web hace lo mismo con
 // `sheets/search.ts`; antes buscaba solo en la celda enfocada.
 //
@@ -110,7 +111,7 @@ func (b *busqueda) buscarEnLaActiva(aguja []rune) {
 		if fila(k.F) || col(k.C) || !l.Seleccionable(k.C, k.F) || l.FormulaOculta(k.C, k.F) {
 			continue
 		}
-		for _, m := range editor.Casar([]rune(l.Crudo(k.C, k.F)), aguja, b.mayus, b.palabra) {
+		for _, m := range editor.Casar([]rune(l.Edicion(k.C, k.F)), aguja, b.mayus, b.palabra) {
 			if len(b.hallazgos) == editor.MaxCoincidencias {
 				return
 			}
@@ -205,7 +206,7 @@ func (b *busqueda) Reemplazar(por, q string, mayus, palabra bool) {
 	b.lz.CambiarHoja(h.hoja)
 	rj.Seleccionar(h.c, h.f, false)
 	sigue := hallazgo{h.c, h.f, h.hasta, 0, h.hoja}
-	if rj.Escribir(string(reemplazado([]rune(b.lz.Libro.Crudo(h.c, h.f)), h.desde, h.hasta, por))) {
+	if rj.Escribir(string(reemplazado([]rune(b.lz.Libro.Edicion(h.c, h.f)), h.desde, h.hasta, por))) {
 		sigue.desde = h.desde + len([]rune(por))
 	}
 	b.Buscar(q, mayus, palabra)
@@ -238,24 +239,24 @@ func (b *busqueda) ReemplazarTodo(por, q string, mayus, palabra bool) {
 		k := sitio{h.hoja, Celda{C: h.c, F: h.f}}
 		rs, ok := nuevos[k]
 		if !ok {
-			l.enHoja(h.hoja, func() { rs = []rune(l.Crudo(h.c, h.f)) })
+			l.enHoja(h.hoja, func() { rs = []rune(l.Edicion(h.c, h.f)) })
 			orden = append(orden, k)
 		}
 		nuevos[k] = reemplazado(rs, h.desde, h.hasta, por)
 	}
 	slices.Reverse(orden)
-	textos := map[int]map[Celda]string{}
+	textos := map[int]map[Celda]formula.Entrada{}
 	avisado := false
-	escribir := func(hoja int, k Celda, texto string) {
+	escribir := func(hoja int, k Celda, e formula.Entrada) {
 		switch {
-		case conTexto(l.HTML(k.C, k.F), texto) == l.HTML(k.C, k.F): // nada que escribir
+		case conTexto(l.HTML(k.C, k.F), e.Raw) == l.HTML(k.C, k.F): // nada que escribir
 		case !l.Editable(k.C, k.F):
 			if !avisado && rj.AlProtegida != nil {
 				rj.AlProtegida(k)
 			}
 			avisado = true
 		default:
-			if msg, no := l.rechaza(k.C, k.F, texto); no {
+			if msg, no := l.rechaza(k.C, k.F, e.Raw); no {
 				if !avisado && rj.AlRechazar != nil {
 					rj.AlRechazar(msg)
 				}
@@ -263,13 +264,13 @@ func (b *busqueda) ReemplazarTodo(por, q string, mayus, palabra bool) {
 				return
 			}
 			if textos[hoja] == nil {
-				textos[hoja] = map[Celda]string{}
+				textos[hoja] = map[Celda]formula.Entrada{}
 			}
-			textos[hoja][k] = texto
+			textos[hoja][k] = e
 		}
 	}
 	for _, s := range orden {
-		l.enHoja(s.hoja, func() { escribir(s.hoja, s.k, string(nuevos[s])) })
+		l.enHoja(s.hoja, func() { escribir(s.hoja, s.k, l.interpretar(s.k.C, s.k.F, string(nuevos[s]))) })
 	}
 	if l.escribirEnHojas(textos) {
 		if rj.AlEditar != nil {
@@ -295,17 +296,21 @@ func (l *Libro) celdasEnOrden() []Celda {
 // EscribirVarias pone el texto crudo de varias celdas de la hoja activa, cada una con su
 // formato, en UN paso de deshacer. Devuelve si cambió algo.
 func (l *Libro) EscribirVarias(textos map[Celda]string) bool {
-	return l.escribirEnHojas(map[int]map[Celda]string{l.f.activa: textos})
+	entradas := make(map[Celda]formula.Entrada, len(textos))
+	for k, t := range textos {
+		entradas[k] = formula.Entrada{Raw: t}
+	}
+	return l.escribirEnHojas(map[int]map[Celda]formula.Entrada{l.f.activa: entradas})
 }
 
 // escribirEnHojas es EscribirVarias en varias hojas a la vez, también en UN paso.
-func (l *Libro) escribirEnHojas(porHoja map[int]map[Celda]string) bool {
+func (l *Libro) escribirEnHojas(porHoja map[int]map[Celda]formula.Entrada) bool {
 	anotado := false
-	for hoja, textos := range porHoja {
-		for k, t := range textos {
+	for hoja, entradas := range porHoja {
+		for k, e := range entradas {
 			var antes string
 			l.enHoja(hoja, func() { antes = l.HTML(k.C, k.F) })
-			html := conTexto(antes, t)
+			html := conTexto(antes, e.Raw)
 			if html == antes {
 				continue
 			}
@@ -314,6 +319,9 @@ func (l *Libro) escribirEnHojas(porHoja map[int]map[Celda]string) bool {
 				anotado = true
 			}
 			l.poner(hoja, k.C, k.F, html)
+			if e.Formato != nil && html != "" {
+				l.f.hojas[hoja].formatos[k] = FormatoNum(*e.Formato)
+			}
 		}
 	}
 	return anotado

@@ -107,6 +107,19 @@ function escribir(texto: string): void {
   });
 }
 
+test('lo que se monta en otra isla de la página también sale en ⌘K', () => {
+  const m = montar(null);
+  const isla = document.body.appendChild(document.createElement('div'));
+  act(() => render(<Capa />, isla));
+  pulsarK();
+  expect(opciones()).toEqual(['FacturasVentas', 'ClientesCRM']);
+  // Con la paleta abierta, lo que se va deja de ofrecerse.
+  act(() => render(null, isla));
+  expect(opciones()).toEqual([]);
+  isla.remove();
+  m.quitar();
+});
+
 test('⌘K abre la paleta de la suite, con la capa de la app y el foco en su campo', () => {
   const m = montar(<Capa />);
   expect(dialogo()).toBeNull();

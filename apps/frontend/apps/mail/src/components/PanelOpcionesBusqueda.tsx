@@ -4,7 +4,7 @@
  * El servicio entiende `from:`, `to:`, `subject:`, `has:attachment`, `is:unread`,
  * `after:` y `before:`, pero solo lo decía un `title` en inglés técnico, que no llega ni
  * a la pantalla táctil ni al lector de pantalla. Este panel pregunta en lenguaje llano
- * (De, Para, Asunto, Contiene, Desde, Hasta, Con adjuntos, Sin leer), escribe la
+ * (De, Para, Asunto, Contiene, Desde, Hasta, Con adjuntos, Sin leer, Destacados), escribe la
  * consulta con `componerConsulta` y lanza la búsqueda. Al abrirse con una consulta ya
  * escrita la desmonta en campos (`desmontarConsulta`), así que se puede afinar lo que
  * ya se buscaba sin volver a teclearlo. Es `panelOpcionesBusqueda` de Fyne
@@ -34,7 +34,11 @@ interface Props {
   /** Lo buscado hace poco y lo guardado, en este dispositivo. */
   busquedas?: Busquedas | undefined;
   onBusquedas?: ((busquedas: Busquedas) => void) | undefined;
+  /** El nombre que lleva en el lateral cada guardada que lo tiene. */
+  nombres?: Readonly<Record<string, string>> | undefined;
 }
+
+const SIN_NOMBRES: Readonly<Record<string, string>> = {};
 
 export function PanelOpcionesBusqueda({
   locale,
@@ -42,6 +46,7 @@ export function PanelOpcionesBusqueda({
   onBuscar,
   busquedas,
   onBusquedas,
+  nombres = SIN_NOMBRES,
 }: Props): JSX.Element {
   const t = useT(locale);
   return (
@@ -75,6 +80,7 @@ export function PanelOpcionesBusqueda({
                 onBuscar={buscar}
                 busquedas={busquedas}
                 onBusquedas={onBusquedas}
+                nombres={nombres}
               />
             ) : null}
             <Formulario locale={locale} query={query} onBuscar={buscar} />
@@ -95,8 +101,10 @@ function BusquedasDeAntes({
   onBuscar,
   busquedas,
   onBusquedas,
+  nombres,
 }: Required<Pick<Props, 'locale' | 'query' | 'onBuscar'>> & {
   busquedas: Busquedas;
+  nombres: Readonly<Record<string, string>>;
   onBusquedas: (busquedas: Busquedas) => void;
 }): JSX.Element | null {
   const t = useT(locale);
@@ -142,7 +150,7 @@ function BusquedasDeAntes({
                   onClick={() => onBuscar(q)}
                   class="text-text hover:bg-bg-subtle sytue-focus-ring rounded-control min-w-0 flex-1 truncate px-2 py-1 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)]"
                 >
-                  {q}
+                  {nombres[q] ?? q}
                 </button>
                 <Button
                   type="button"
@@ -150,7 +158,7 @@ function BusquedasDeAntes({
                   size="xs"
                   iconOnly
                   class="shrink-0"
-                  aria-label={t('list.removeSearch', { query: q })}
+                  aria-label={t('list.removeSearch', { query: nombres[q] ?? q })}
                   leadingIcon={<Icon name="close" size={14} />}
                   onClick={() => onBusquedas(g.quitar(q))}
                 />
@@ -233,6 +241,11 @@ function Formulario({
           label={t('filter.unread')}
           checked={o.sinLeer}
           onChange={(e) => poner('sinLeer', e.currentTarget.checked)}
+        />
+        <Checkbox
+          label={t('filter.starred')}
+          checked={o.destacados}
+          onChange={(e) => poner('destacados', e.currentTarget.checked)}
         />
       </div>
       <div class="flex justify-end gap-2">

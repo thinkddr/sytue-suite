@@ -132,7 +132,9 @@ export function storageJSONBytes(
     return fail();
   }
   if (btoa(decoded) !== value) return fail();
-  const bytes = Uint8Array.from(decoded, (character) => character.charCodeAt(0));
+  // Con un bucle: `Uint8Array.from` con una función era más de la mitad de abrir Drive.
+  const bytes = new Uint8Array(decoded.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = decoded.charCodeAt(i);
   jsonBytes(bytes, maximum);
   return bytes;
 }
@@ -277,11 +279,14 @@ export function storageCatalogHeads(
   entries: readonly StorageRecordEntry[],
 ): StorageObjectVersion[] {
   storageScope(scope);
+  return storageHeads(entries.map((entry) => decodeStorageObject(entry, scope)));
+}
+/** Las cabezas de un historial completo y ya validado (`decodeStorageObject`). */
+export function storageHeads(history: readonly StorageObjectVersion[]): StorageObjectVersion[] {
   const versions = new Map<string, StorageObjectVersion>(),
     events = new Set<string>();
-  for (const entry of entries) {
-    const version = decodeStorageObject(entry, scope),
-      key = refKey(version.reference);
+  for (const version of history) {
+    const key = refKey(version.reference);
     if (events.has(version.reference.event_id)) return fail();
     events.add(version.reference.event_id);
     versions.set(key, version);

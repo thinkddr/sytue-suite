@@ -5,6 +5,7 @@ package certipdf
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -67,14 +68,15 @@ func TestCadaVentanaVaPorSuCuenta(t *testing.T) {
 	antes, zoom := una.desplazar.Offset, una.Zoom
 
 	test.Scroll(w.Canvas(), enMedioDe(otra), 0, -2500)
-	if p.activa != una || otra.PaginaActual < 5 || una.desplazar.Offset != antes || una.PaginaActual != 2 || p.barra.Pagina != 2 {
-		t.Fatalf("con la rueda en la otra: %d y %d; la cinta, %d", una.PaginaActual, otra.PaginaActual, p.barra.Pagina)
+	p.con(otra, p.Recomponer)
+	if p.activa != una || otra.PaginaActual < 5 || una.desplazar.Offset != antes || una.PaginaActual != 2 || p.barra.Pagina != 2 || p.panel.PaginaActual != 2 {
+		t.Fatalf("con la rueda en la otra: %d y %d; la cinta, %d, y el panel, %d", una.PaginaActual, otra.PaginaActual, p.barra.Pagina, p.panel.PaginaActual)
 	}
 	donde := otra.PaginaActual
 	hasta(t, func() bool { return otra.hojas[donde-1].estado == HojaDibujada })
 
 	test.TapCanvas(w.Canvas(), enMedioDe(otra))
-	if p.activa != otra || p.ventana != otra || p.barra.Pagina != donde || p.panel.PaginaActual != donde {
+	if p.activa != otra || p.ventana != otra || p.barra.Pagina != donde || !p.panel.miniaturas[donde].actual || p.panel.desplazador.Offset.Y == 0 {
 		t.Fatalf("al pulsar en ella: la cinta va por la %d y el panel, por la %d", p.barra.Pagina, p.panel.PaginaActual)
 	}
 	p.CambiarZoom(pasoZoom)
@@ -97,7 +99,7 @@ func TestLoQueSeHaceSeVeEnLasDosVentanas(t *testing.T) {
 	test.Scroll(w.Canvas(), enMedioDe(otra), 0, -2500)
 	ya, suya := una.desplazar.Offset.Y, otra.desplazar.Offset.Y
 	fyne.DoAndWait(func() {
-		p.anotar([]AnotacionNueva{{Pagina: 1, Tipo: "rectangulo", Rect: &Rect{50, 50, 200, 150}, Color: ColorARGB("#123456"), Grosor: 2}})
+		p.comentar([]AnotacionNueva{{Pagina: 1, Tipo: "rectangulo", Rect: &Rect{50, 50, 200, 150}, Color: ColorARGB("#123456"), Grosor: 2}})
 	})
 	hasta(t, func() bool { return len(p.Contenido.Anotaciones) == 1 && !p.Trabajando })
 	for i, v := range []*ventana{una, otra} {
@@ -113,6 +115,14 @@ func TestLoQueSeHaceSeVeEnLasDosVentanas(t *testing.T) {
 	if una.hojas[1].marco == nil || otra.hojas[1].marco != nil {
 		t.Error("lo elegido es solo de la activa")
 	}
+	// Al volver a leerlo, ninguna de las dos se queda en blanco mientras llega lo nuevo.
+	fyne.DoAndWait(func() {
+		c := *p.Contenido
+		p.PonerContenido(&c)
+		if una.hojas[1].imagen == nil || otra.hojas[1].imagen == nil || otra.hojas[1].marco != nil {
+			t.Error("al volver a leer el documento, la otra se queda sin dibujo, o con lo elegido")
+		}
+	})
 	p.activar(otra)
 	if una.hojas[1].marco != nil || len(p.comentarios) != 0 {
 		t.Error("al pasar a la otra sigue elegido")
@@ -138,6 +148,11 @@ func TestLosCamposEnDosVentanas(t *testing.T) {
 	if n := len(p.panel.rell.enPagina["nombre"]); n != 2*sitios {
 		t.Errorf("se avisa a %d sitios y son %d en cada una", n, sitios)
 	}
+	p.dividir(enCuatro)
+	p.dividir(ladoALado)
+	if n := len(p.panel.rell.enPagina["nombre"]); n != 2*sitios {
+		t.Errorf("de cuatro a dos se avisa a %d sitios y son %d en cada una", n, sitios)
+	}
 	p.dividir(sinDividir)
 	if n := len(p.panel.rell.enPagina["nombre"]); n != sitios {
 		t.Errorf("con una sola se avisa a %d sitios y son %d", n, sitios)
@@ -147,14 +162,14 @@ func TestLosCamposEnDosVentanas(t *testing.T) {
 // La barra se mueve con el teclado y con el puntero, sin dejar ninguna sin sitio.
 func TestLaBarraQueSeparaLasVentanas(t *testing.T) {
 	p, una, otra, _ := dividida(t, ladoALado)
-	s, medio := p.separador, una.desplazar.Size().Width
+	s, medio := p.separadores[0], una.desplazar.Size().Width
 	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
 	if a, b := una.desplazar.Size().Width, otra.desplazar.Size().Width; a <= medio || b >= medio || una.Zoom <= otra.Zoom {
 		t.Errorf("con la flecha miden %v y %v", a, b)
 	}
 	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyHome})
-	if p.parte != parteMinima {
-		t.Errorf("Inicio la deja en %v", p.parte)
+	if p.partes[0] != parteMinima {
+		t.Errorf("Inicio la deja en %v", p.partes[0])
 	}
 	antes := una.desplazar.Size().Width
 	s.Dragged(arrastre(0, 0, 100, 40))
@@ -163,8 +178,8 @@ func TestLaBarraQueSeparaLasVentanas(t *testing.T) {
 		t.Errorf("al arrastrarla cien, crece %v", a-antes)
 	}
 	s.DoubleTapped(nil)
-	if p.parte != 0.5 {
-		t.Errorf("el doble clic la deja en %v", p.parte)
+	if p.partes[0] != 0.5 {
+		t.Errorf("el doble clic la deja en %v", p.partes[0])
 	}
 }
 
@@ -181,7 +196,7 @@ func TestDondeNoSeDivideLaVista(t *testing.T) {
 	}
 	w.Resize(fyne.NewSize(600, 800))
 	hasta(t, func() bool { return p.division == sinDividir })
-	if n := len(p.barra.botonesDeLectura()); n != 6 {
+	if n := len(p.barra.botonesDeLectura()); n != 7 {
 		t.Errorf("en estrecho se ofrecen %d botones", n)
 	}
 	w.Resize(fyne.NewSize(1280, 800))
@@ -241,4 +256,66 @@ func TestMarcarUnArticuloConLaVistaDividida(t *testing.T) {
 	mira("al marcar", una, otra)
 	test.TapCanvas(w.Canvas(), enMedioDe(otra))
 	mira("al pasar a la otra", otra, una)
+}
+
+// En cuatro, las de una fila van a la misma altura, las de una columna al mismo ancho, y el zoom es
+// de todas.
+func TestLaVistaSeDivideEnCuatro(t *testing.T) {
+	p, _, w := abrirDeVerdad(t, paginasDeTexto(12, "texto"))
+	zoom := p.Zoom
+	p.dividir(enCuatro)
+	if len(p.ventanas) != 4 || p.Ajuste != AjusteLibre || p.Zoom != zoom {
+		t.Fatalf("hay %d ventanas, con el ajuste %d y al %v; iba al %v", len(p.ventanas), p.Ajuste, p.Zoom, zoom)
+	}
+	v := slices.Clone(p.ventanas)
+	en := func(i int) fyne.Position { return v[i].desplazar.Offset }
+	p.CambiarZoom(1.5)
+	for i := range v {
+		if v[i].Zoom != p.Zoom || v[i].hojas[0].Size() != v[0].hojas[0].Size() {
+			t.Fatalf("la %d va al %v y la activa, al %v", i, v[i].Zoom, p.Zoom)
+		}
+	}
+	test.Scroll(w.Canvas(), enMedioDe(v[3]), 0, -3000)
+	if a := en(3).Y; a == 0 || en(2).Y != a || en(0).Y != 0 || en(1).Y != 0 || p.activa != v[0] {
+		t.Errorf("a lo alto van por %v, %v, %v y %v", en(0), en(1), en(2), en(3))
+	}
+	if v[2].PaginaActual != v[3].PaginaActual || v[2].PaginaActual == v[0].PaginaActual {
+		t.Errorf("la que va con ella está en la %d, y ella, en la %d", v[2].PaginaActual, v[3].PaginaActual)
+	}
+	izquierda := en(0).X
+	test.Scroll(w.Canvas(), enMedioDe(v[1]), -120, 0)
+	if a := en(1).X; a == izquierda || en(3).X != a || en(0).X != izquierda || en(2).X != izquierda {
+		t.Errorf("a lo ancho van por %v, %v, %v y %v", en(0), en(1), en(2), en(3))
+	}
+	// Con las flechas no avisa el desplazador.
+	p.desplazarConTeclado(fyne.KeyRight)
+	if en(0).X == izquierda || en(2).X != en(0).X {
+		t.Errorf("con la flecha van por %v y %v", en(0), en(2))
+	}
+
+	antes := [2]float32{en(2).Y / v[2].rejilla.MinSize().Height, en(0).Y}
+	p.CambiarZoom(-0.5)
+	if a := en(2).Y / v[2].rejilla.MinSize().Height; en(3).Y != en(2).Y || math.Abs(float64(a-antes[0])) > 0.01 || en(0).Y != antes[1] {
+		t.Errorf("al cambiar el zoom, la de abajo pasa del %v al %v", antes[0], a)
+	}
+	p.PonerAjuste(AjusteAncho)
+	if quiero := float64(v[0].desplazar.Size().Width-margenAjuste) / p.Contenido.Paginas[0].Ancho; math.Abs(v[3].Zoom-quiero) > 0.01 || p.Ajuste != AjusteLibre || p.barra.Ajuste != AjusteLibre {
+		t.Errorf("ajustadas a la activa van al %v, y son %v", v[3].Zoom, quiero)
+	}
+	p.PonerAjuste(AjusteAncho)
+	if p.Ajuste != AjusteLibre {
+		t.Error("al pedirlo otra vez, la activa se queda ajustada y las demás no")
+	}
+
+	p.separadores[1].TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	if a, b := v[0].desplazar.Size(), v[2].desplazar.Size(); a.Height <= b.Height || a.Width != b.Width || a.Height != v[1].desplazar.Size().Height {
+		t.Errorf("la de arriba mide %v y la de abajo, %v", a, b)
+	}
+
+	// Al volver a dos queda la activa y la que iba por otro sitio.
+	p.activar(v[1])
+	p.dividir(ladoALado)
+	if len(p.ventanas) != 2 || p.ventanas[0] != v[1] || p.ventanas[1] != v[2] {
+		t.Errorf("quedan %d", len(p.ventanas))
+	}
 }

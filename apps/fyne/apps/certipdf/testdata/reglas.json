@@ -21,14 +21,14 @@
     { "que": "justo en la tolerancia, no", "valores": [94], "guias": [100], "paso": 0, "tolerancia": 6, "corre": 0 }
   ],
   "recordadas": [
-    { "guardado": null, "son": { "reglas": false, "cuadricula": false, "ajustar": true, "unidad": "cm" } },
+    { "guardado": null, "son": { "reglas": false, "cuadricula": false, "cajas": false, "finas": false, "ajustar": true, "unidad": "cm" } },
     {
-      "guardado": { "reglas": true, "cuadricula": true, "ajustar": false, "unidad": "in" },
-      "son": { "reglas": true, "cuadricula": true, "ajustar": false, "unidad": "in" }
+      "guardado": { "reglas": true, "cuadricula": true, "cajas": true, "finas": true, "ajustar": false, "unidad": "in" },
+      "son": { "reglas": true, "cuadricula": true, "cajas": true, "finas": true, "ajustar": false, "unidad": "in" }
     },
     {
       "guardado": { "reglas": true, "unidad": "varas" },
-      "son": { "reglas": true, "cuadricula": false, "ajustar": true, "unidad": "cm" }
+      "son": { "reglas": true, "cuadricula": false, "cajas": false, "finas": false, "ajustar": true, "unidad": "cm" }
     }
   ],
   "cuadricula": [

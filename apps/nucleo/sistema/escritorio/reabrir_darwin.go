@@ -8,6 +8,7 @@ package escritorio
 /*
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework AppKit -framework Foundation
+#include <stdint.h>
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 

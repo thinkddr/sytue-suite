@@ -73,8 +73,11 @@ type formatoCrudo struct {
 	Mascara   *string  `json:"mask"`
 }
 
+// maxMascara es lo que cabe en una máscara: lo que admite Excel en un código de formato.
+const maxMascara = 255
+
 // sanear es `sanitizeNumFmt`: false si no es un formato. `custom` exige una máscara no
-// vacía (hasta 200 caracteres) y los decimales se truncan a 0..8.
+// vacía y los decimales se truncan a 0..8.
 func (c formatoCrudo) sanear() (FormatoNum, bool) {
 	if !contiene(idsFormato, c.ID) {
 		return FormatoNum{}, false
@@ -83,7 +86,7 @@ func (c formatoCrudo) sanear() (FormatoNum, bool) {
 		if c.Mascara == nil || strings.TrimSpace(*c.Mascara) == "" {
 			return FormatoNum{}, false
 		}
-		return FormatoNum{ID: "custom", Mascara: cortarUTF16(*c.Mascara, 200)}, true
+		return FormatoNum{ID: "custom", Mascara: cortarUTF16(*c.Mascara, maxMascara)}, true
 	}
 	f := FormatoNum{ID: c.ID}
 	if c.Decimales != nil && !math.IsNaN(*c.Decimales) && !math.IsInf(*c.Decimales, 0) {
@@ -93,13 +96,13 @@ func (c formatoCrudo) sanear() (FormatoNum, bool) {
 	return f, true
 }
 
-// textoConFormato es `formatCellValue`: los números pasan por el formato (o por el
-// General del motor) y el resto —texto, booleano, error— sale tal cual. El color es el
-// de un `[Rojo]` de máscara, o "".
+// textoConFormato es `verCelda`: los números pasan por el formato (o por el General) y el
+// resto —texto, booleano, error— sale tal cual, todo como se lee en el idioma de la
+// interfaz. El color es el de un `[Rojo]` de máscara, o "".
 func textoConFormato(v formula.Value, f *FormatoNum) (texto, color string) {
 	n, ok := v.(float64)
 	if !ok || f == nil {
-		return formula.Display(v), ""
+		return verCelda(v), ""
 	}
 	return aplicarFormato(*f, n)
 }
@@ -108,14 +111,15 @@ func textoConFormato(v formula.Value, f *FormatoNum) (texto, color string) {
 // `apps/nucleo/numfmt` desde que el servicio exporta las hojas con sus valores: el mismo
 // número tiene que salir igual en la celda y en la descarga.
 func aplicarFormato(f FormatoNum, n float64) (texto, color string) {
-	return numfmt.Aplicar(f.ID, f.decimales(), f.Mascara, n)
+	return numfmt.AplicarEn(region, f.ID, f.decimales(), f.Mascara, n)
 }
 
-// Lo de las máscaras que el lienzo usa suelto.
-var (
-	conMascara  = numfmt.ConMascara
-	redondearJS = numfmt.RedondearJS
-)
+// conMascara es `applyNumMask`: un número con una máscara, y el color de un `[Rojo]`.
+func conMascara(mascara string, n float64) (texto, color string) {
+	return formula.ConMascara(mascara, n, region.Region)
+}
+
+var redondearJS = numfmt.RedondearJS
 
 // epocaFechas es el serial 0 del sistema de fechas 1900, el 31-12-1899: lo usa la
 // validación de fechas tecleadas.

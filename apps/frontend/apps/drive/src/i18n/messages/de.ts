@@ -278,6 +278,9 @@ export const de: AppCatalog<typeof en> = {
   'files.loadMore': 'Mehr laden',
   'files.loadMoreFailed': 'Es konnten keine weiteren Dateien geladen werden.',
   'files.retry': 'Erneut versuchen',
+  'files.waiting.network': 'Nicht hochgeladen: Die Verbindung ist fehlgeschlagen.',
+  'files.waiting.space': 'Nicht hochgeladen: Der Speicherplatz reicht nicht.',
+  'files.waiting.failed': 'Das konnte nicht hochgeladen werden.',
   'files.waiting.hide': 'Ausblenden',
   'files.refresh': 'Aktualisieren',
   'files.cancel': 'Abbrechen',
@@ -328,6 +331,8 @@ export const de: AppCatalog<typeof en> = {
   'files.copy.noSpace': 'Für die Kopie ist nicht genug Speicherplatz vorhanden.',
   'files.copy.failed': 'Die Kopie konnte nicht angelegt werden.',
 
+  'files.upload.moved':
+    'Ein anderes Gerät hat diesen Ordner gelöscht. Was Sie gerade hinzugefügt haben, liegt in „{folder}“.',
   'files.upload.done': {
     one: '1 Datei hochgeladen.',
     other: '{count} Dateien hochgeladen.',
@@ -336,6 +341,8 @@ export const de: AppCatalog<typeof en> = {
   'files.upload.partial':
     '{uploaded} von {count} hochgeladen; {failed} konnten nicht hochgeladen werden.',
 
+  'files.aside':
+    'Etwas in Ihrem Drive lässt sich nicht lesen und wird hier nicht angezeigt. Alles andere ist in Ordnung.',
   'files.favorite.failed': 'Die Favoriten konnten nicht aktualisiert werden.',
   'files.star.add': '„{name}“ zu Favoriten hinzufügen',
   'files.star.remove': '„{name}“ aus Favoriten entfernen',
@@ -618,6 +625,7 @@ export const de: AppCatalog<typeof en> = {
   'trash.restore': 'Wiederherstellen',
   'trash.purge': 'Endgültig löschen',
   'trash.restored': '„{name}“ wurde wiederhergestellt.',
+  'trash.restoredAs': 'Als „{name}“ in „{folder}“ wiederhergestellt.',
   'trash.restoreConflict': 'In seinem Ordner gibt es bereits ein Element namens „{name}“.',
   'trash.restoreFailed': 'Wiederherstellen nicht möglich.',
   'trash.purged': '„{name}“ wurde endgültig gelöscht.',
@@ -827,10 +835,15 @@ export const de: AppCatalog<typeof en> = {
   'details.contents': 'Inhalt',
   'details.files': { one: '1 Datei', other: '{count} Dateien' },
   'details.folders': { one: '1 Ordner', other: '{count} Ordner' },
+  'files.upload.queued': 'Wird hochgeladen, sobald der laufende Vorgang fertig ist.',
+  'files.upload.andMore': 'und {count} weitere',
   'files.upload.canceled': {
     one: 'Hochladen abgebrochen. 1 Datei wurde hochgeladen.',
     other: 'Hochladen abgebrochen. {count} Dateien wurden hochgeladen.',
   },
+  'files.download.progress': '{name} wird heruntergeladen',
+  'files.download.tooLarge':
+    '{name} ist zu groß für den Browser. Laden Sie die Datei mit der Desktop-App herunter.',
   'files.copy.name': 'Kopie von {name}',
   'files.copy.progress': '{current}/{total} wird kopiert: {name}',
   'files.copy.canceled': 'Kopieren abgebrochen.',

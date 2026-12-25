@@ -43,9 +43,33 @@
           "autor": "Luis",
           "respuesta_a": 0
         },
-        { "pagina": 1, "tipo": "Ink", "rect": [0, 0, 1, 1] }
+        { "pagina": 1, "tipo": "Ink", "rect": [0, 0, 1, 1] },
+        {
+          "pagina": 2,
+          "tipo": "Text",
+          "rect": [0, 0, 1, 1],
+          "texto": "Gracias",
+          "autor": "Ana",
+          "respuesta_a": 2
+        },
+        {
+          "pagina": 1,
+          "tipo": "Square",
+          "rect": [0, 0, 1, 1],
+          "texto": "Y esto",
+          "respuesta_a": 3,
+          "grupo": true
+        },
+        {
+          "pagina": 1,
+          "tipo": "Circle",
+          "rect": [0, 0, 1, 1],
+          "respuesta_a": 3,
+          "grupo": true
+        },
+        { "pagina": 0, "tipo": "Text", "rect": [0, 0, 1, 1], "texto": "Y otro" }
       ],
-      "sale": "Página 1\nHighlight · Anónimo: Importante\n\nPágina 3\nText · Ana: Revisar esta cifra\n  ↳ Text · Luis: Hecho\n"
+      "sale": "Página 1\nHighlight · Anónimo: Importante\nText · Anónimo: Y otro\n\nPágina 2\nInk · Anónimo\n  ↳ Square · Anónimo: Y esto\n\nPágina 3\nText · Ana: Revisar esta cifra\n  ↳ Text · Luis: Hecho\n  ↳ Text · Ana: Gracias\n"
     },
     { "anotaciones": [{ "pagina": 0, "tipo": "Ink", "rect": [0, 0, 1, 1] }], "sale": "" }
   ]

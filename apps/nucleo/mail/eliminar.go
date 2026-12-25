@@ -445,7 +445,9 @@ func (r *Repository) fuentesDeEliminados(ctx context.Context, s storage.AtomicCa
 		return nil
 	}
 	var out []pqvault.EraseObject
-	if quedan, err := r.messages(ctx, s); err == nil {
+	// Un mensaje que no se puede leer puede ser de cualquier hilo: entonces no se va ninguno.
+	apartados, err := r.ilegibles(ctx, s)
+	if quedan, mal := r.messages(ctx, s); err == nil && mal == nil && apartados == 0 {
 		hilos := map[string]bool{}
 		for _, mensaje := range quedan {
 			hilos[mensaje.ThreadID] = true

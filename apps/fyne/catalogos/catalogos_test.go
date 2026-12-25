@@ -30,7 +30,9 @@ import (
 // Hub carga Console antes de Portal para el catálogo OAuth nativo compartido.
 var catalogo = map[string][]string{
 	// El panel compartido carga Mail para cuentas y recibe el catálogo de su app.
-	"vinculados":   {"mail", "calendar", "contacts", "notes"},
+	"vinculados": {"mail", "calendar", "contacts", "notes"},
+	// Las acciones del icono de cada app: la de Drive y la de Rooms salen de su catálogo.
+	"ventana":      {"drive", "rooms"},
 	"apps/mail":    {"mail"},
 	"apps/hub":     {"console", "portal"},
 	"apps/drive":   {"drive"},
@@ -358,12 +360,19 @@ var literalesQueNoSonClaves = map[string]bool{
 	"sytue.drive.vista": true,
 	// Lo que Mail recuerda en el dispositivo (`apps/mail/en_el_dispositivo.go`), con las
 	// claves del `localStorage` de la web (`client/enElDispositivo.ts`).
-	"sytue.mail.densidad":    true,
-	"sytue.mail.fijadas":     true,
-	"sytue.mail.seguimiento": true,
-	"sytue.mail.busquedas":   true,
-	"sytue.mail.firmas":      true,
-	"sytue.mail.dominios":    true,
+	"sytue.mail.densidad":          true,
+	"sytue.mail.fijadas":           true,
+	"sytue.mail.seguimiento":       true,
+	"sytue.mail.busquedas":         true,
+	"sytue.mail.firmas":            true,
+	"sytue.mail.dominios":          true,
+	"sytue.mail.marcarLeido":       true,
+	"sytue.mail.tamanoTexto":       true,
+	"sytue.mail.respuesta":         true,
+	"sytue.mail.copiaParaMi":       true,
+	"sytue.mail.importantes":       true,
+	"sytue.mail.recordatorios":     true,
+	"sytue.mail.nombresDeBusqueda": true,
 	// El orden de la libreta de Contacts (`contactos/orden.go`), «ordenar por
 	// apellido», como el `localStorage` de la web (`client/orden.ts`).
 	"sytue.contacts.orden": true,
@@ -384,6 +393,9 @@ var literalesQueNoSonClaves = map[string]bool{
 	// se comparan con el `type`; el título sale de `notifications.kind.<tipo>`.
 	"one.update.available":  true,
 	"mail.message.received": true,
+	// Los que llevan botones en el aviso del sistema (`ui/accionesaviso.go`).
+	"calendar.reminder.due": true,
+	"rooms.mention":         true,
 	// El programa que abre la carpeta de Drive de Windows (`cmd/hub/nube.go`).
 	"explorer.exe": true,
 	// Acciones del flujo de cambios de Bases (`apps/bases/tiemporeal.go`): se comparan

@@ -174,6 +174,8 @@ func (e *ejecucion) dibujarGlifosType3(f *fuentePDF, codigos pdfString) bool {
 		return false
 	}
 
+	defer func(finas bool) { e.l.opts.LineasFinas = finas }(e.l.opts.LineasFinas)
+	e.l.opts.LineasFinas = false // sus trazos son la letra
 	for i, codigo := range codigos {
 		if i >= maxGlifosTipo3PorCadena {
 			break

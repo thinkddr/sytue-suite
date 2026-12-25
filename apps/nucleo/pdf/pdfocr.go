@@ -474,12 +474,15 @@ func (d *PDFDoc) escaneoTalCual(p PDFPagina, im ImagenColocada) (ImagenColocada,
 func aGris(img *image.RGBA) (gris *image.Gray, enBlanco bool) {
 	gris, enBlanco = image.NewGray(img.Rect), true
 	for i := range gris.Pix {
-		r, g, b := int(img.Pix[4*i]), int(img.Pix[4*i+1]), int(img.Pix[4*i+2])
-		v := (299*r + 587*g + 114*b) / 1000
-		gris.Pix[i] = uint8(v) //nolint:gosec // G115: media ponderada de tres bytes.
-		enBlanco = enBlanco && v >= 250
+		gris.Pix[i] = luz(img.Pix[4*i], img.Pix[4*i+1], img.Pix[4*i+2])
+		enBlanco = enBlanco && gris.Pix[i] >= 250
 	}
 	return gris, enBlanco
+}
+
+// luz es el gris de un color (Rec. 601).
+func luz(r, g, b byte) byte {
+	return byte((299*int(r) + 587*int(g) + 114*int(b)) / 1000) //nolint:gosec // G115: media ponderada de tres bytes.
 }
 
 // apuntarImagen registra una imagen con la CTM que la coloca, sin dibujarla.

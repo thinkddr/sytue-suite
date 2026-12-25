@@ -150,9 +150,14 @@ type Montada struct {
 	// Cerrar suelta lo que la sección tiene abierto (el almacenamiento privado, sus
 	// flujos) cuando la ventana se cierra: el `SetOnClosed` del `main`.
 	Cerrar func()
-	// Bucle, solo en [Solo], sustituye a `ShowAndRun`: Drive en Windows se queda en la
-	// bandeja (`cmd/drive/residente.go`), y el Hub arranca sin ventana al iniciar sesión.
-	// Se llama después de `Suite.Arrancar`, y nil es `ShowAndRun`. Un conjunto no lo usa.
+	// AlServicio atiende los servicios de macOS (`escritorio.AlServicio`) que su producto
+	// declara en `FyneApp.toml`, en el hilo de la interfaz, con la sección ya al frente. Puede
+	// llegar antes de que haya nadie dentro: la sección lo guarda como guarda un enlace.
+	AlServicio func(servicio, texto string, rutas []string)
+	// Bucle sustituye a `ShowAndRun`: Drive en Windows se queda en la bandeja
+	// (`cmd/drive/residente.go`), y el Hub arranca sin ventana al iniciar sesión. Se llama
+	// después de `Suite.Arrancar`, y nil es `ShowAndRun`. En un conjunto vale el de la
+	// principal.
 	Bucle func()
 }
 

@@ -51,7 +51,7 @@ func (r *domainResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 			"project_id":   schema.StringAttribute{Required: true, PlanModifiers: replace, Description: "Owning project UUID."},
 			"hostname":     schema.StringAttribute{Required: true, PlanModifiers: replace, Description: "Custom hostname, e.g. app.example.com."},
 			"status":       schema.StringAttribute{Computed: true, Description: "pending | verified | active | failed."},
-			"verify_token": schema.StringAttribute{Computed: true, Sensitive: true, Description: "DNS TXT verification token."},
+			"verify_token": schema.StringAttribute{Computed: true, Description: "Value of the DNS TXT record that proves you own the hostname. Public once published."},
 		},
 	}
 }
@@ -85,6 +85,10 @@ func (r *domainResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 	// No single GET: list the project's domains and match by id.
 	list, err := r.c.ListDomains(ctx, m.ProjectID.ValueString())
+	if isNotFound(err) { // the project is gone, and its domains with it
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read domain failed", err.Error())
 		return

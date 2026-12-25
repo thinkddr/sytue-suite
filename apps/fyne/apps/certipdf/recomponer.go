@@ -4,9 +4,12 @@
 package certipdf
 
 import (
+	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -27,34 +30,142 @@ type trozo struct{ paginas, titulo string }
 
 type dialogoDividir struct {
 	dialogoDePaginas
-	modos          []string // «cada», «capitulos» si los hay y «escritos»
-	modo           string
-	cada, escritos *ui.Entrada
-	capitulos      []tramo
-	van, de        int // cuál se está guardando, y de cuántos; 0 si ninguno
-	fallidos       []string
+	modos                 []string // los de rotulosDeDividir, en su orden; «capitulos», si los hay
+	modo                  string
+	cada, megas, escritos *ui.Entrada
+	capitulos             []tramo
+	van, de               int // cuál se está guardando, y de cuántos; 0 si ninguno
+	fallidos              []string
+
+	// Por tamaño y por las páginas en blanco, los trozos los dice el motor.
+	pedida      string // lo último que se le ha preguntado
+	propuesta   *motor.DivisionPropuesta
+	sinDivision string // por qué no ha podido decirlo
+	reloj       *time.Timer
 }
 
+const (
+	// unMega es un megabyte, como los cuenta ui.FormatBytes.
+	unMega = 1 << 20
+	// minimoPorFichero: por debajo no cabe ni una página vacía.
+	minimoPorFichero = 0.01
+	// esperaDeLaDivision es lo que se espera a que se acabe de escribir el tamaño.
+	esperaDeLaDivision = 600 * time.Millisecond
+)
+
 var rotulosDeDividir = map[string]string{
-	"cada": "pdf.split.every", "capitulos": "pdf.split.chapters", "escritos": "pdf.split.ranges",
+	"cada": "pdf.split.every", "tamano": "pdf.split.size", "blancas": "pdf.split.blank",
+	"capitulos": "pdf.split.chapters", "escritos": "pdf.split.ranges",
 }
 
 func nuevoDialogoDividir(a *dialogoAbierto) *dialogoDividir {
 	c := a.p.Contenido
 	d := &dialogoDividir{
-		dialogoDePaginas: dialogoDePaginas{a: a}, modos: []string{"cada", "escritos"}, modo: "cada",
-		cada: entradaDialogo("", 0), escritos: entradaDialogo("1-3, 4-10, 11", 0),
+		dialogoDePaginas: dialogoDePaginas{a: a}, modos: []string{"cada", "tamano", "blancas", "escritos"}, modo: "cada",
+		cada: entradaDialogo("", 0), megas: entradaDialogo("", 0), escritos: entradaDialogo("1-3, 4-10, 11", 0),
 		capitulos: tramosDelIndice(c.Indice, c.Total),
 	}
 	if len(d.capitulos) > 1 {
-		d.modos, d.modo = []string{"cada", "capitulos", "escritos"}, "capitulos"
+		d.modos, d.modo = slices.Insert(d.modos, 3, "capitulos"), "capitulos"
 	}
-	d.cada.Rotulo, d.escritos.Rotulo = a.t("pdf.split.pagesPerFile"), a.t("pdf.dialog.organizar.pages")
+	d.cada.Rotulo, d.megas.Rotulo, d.escritos.Rotulo = a.t("pdf.split.pagesPerFile"), a.t("pdf.split.maxSize"), a.t("pdf.dialog.organizar.pages")
 	d.cada.PonerTexto("10")
-	for _, e := range []*ui.Entrada{d.cada, d.escritos} {
-		e.AlCambiar(func(string) { a.rehacer() })
+	d.megas.PonerTexto("10")
+	for _, e := range []*ui.Entrada{d.cada, d.megas, d.escritos} {
+		e.AlCambiar(func(string) { d.preguntar(); a.rehacer() })
 	}
 	return d
+}
+
+func (d *dialogoDividir) loDiceElMotor() bool { return d.modo == "tamano" || d.modo == "blancas" }
+
+// maximo son los bytes escritos; 0 si no puede ser.
+func (d *dialogoDividir) maximo() int {
+	n := numeroEscrito(d.megas.Texto())
+	if n < minimoPorFichero || n > 1<<20 {
+		return 0
+	}
+	return int(n*unMega + 0.5)
+}
+
+// preguntar le pide al motor los trozos, si no son los que ya ha dicho.
+func (d *dialogoDividir) preguntar() {
+	que, espera := motor.DivisionPedida{Por: d.modo, Maximo: d.maximo()}, esperaDeLaDivision
+	pedida := ""
+	if d.modo == "blancas" {
+		que.Maximo, espera = 0, 0
+	}
+	if d.modo == "blancas" || d.modo == "tamano" && que.Maximo > 0 {
+		b, _ := json.Marshal(que)
+		pedida = string(b)
+	}
+	if pedida == d.pedida {
+		return
+	}
+	if d.reloj != nil {
+		d.reloj.Stop()
+	}
+	d.pedida, d.propuesta, d.sinDivision = pedida, nil, ""
+	if pedida == "" {
+		return
+	}
+	p, doc := d.a.p, d.a.p.doc
+	d.reloj = time.AfterFunc(espera, func() {
+		ctx, parar := context.WithTimeout(p.ctx, plazo)
+		defer parar()
+		var hay motor.DivisionPropuesta
+		err := doc.Leer(ctx, "/pdf/edit", map[string]string{"op": "proponer-division", "division": pedida}, &hay)
+		fyne.Do(func() {
+			defer p.avisarRed()
+			if !d.a.abierto() || d.pedida != pedida {
+				return
+			}
+			if err != nil {
+				d.sinDivision = p.mensajeDeError(err, "pdf.error.open")
+			} else {
+				d.propuesta = &hay
+			}
+			d.a.rehacer()
+		})
+	})
+}
+
+// noVale dice por qué no sirve lo que ha propuesto el motor; vacío si sirve.
+func (d *dialogoDividir) noVale() string {
+	switch {
+	case d.propuesta == nil:
+		return ""
+	case d.propuesta.HayMas:
+		return d.a.p.tv("pdf.split.tooMany", i18n.Vars{"max": topeDeTrozos})
+	case d.modo == "blancas" && len(d.propuesta.Blancas) == 0:
+		return d.a.t("pdf.split.noBlank")
+	}
+	return ""
+}
+
+// aparte es lo que hay que saber de lo propuesto: lo que no cabe y lo que se queda fuera.
+func (d *dialogoDividir) aparte(ancho float32) []fyne.CanvasObject {
+	if d.propuesta == nil || !d.loDiceElMotor() {
+		return nil
+	}
+	var out []fyne.CanvasObject
+	var grandes []string
+	for _, x := range d.propuesta.Partes {
+		if d.modo == "tamano" && x.Bytes > d.maximo() {
+			grandes = append(grandes, rango(x.Desde+1, x.Hasta+1))
+		}
+	}
+	if len(grandes) > 0 {
+		out = append(out, avisoDeColor(d.a.p.tv("pdf.split.over", i18n.Vars{"pages": strings.Join(grandes, ", ")}), "warning-text", "warning-bg", ancho))
+	}
+	if len(d.propuesta.Blancas) > 0 {
+		blancas := make([]int, len(d.propuesta.Blancas))
+		for i, n := range d.propuesta.Blancas {
+			blancas[i] = n + 1
+		}
+		out = append(out, textoDeDialogo(d.a.p.tv("pdf.split.skipped", i18n.Vars{"pages": strings.ReplaceAll(comoRangos(blancas), ",", ", ")}), ancho))
+	}
+	return out
 }
 
 // trozos son los ficheros que saldrían; ninguno si no puede ser.
@@ -73,6 +184,12 @@ func (d *dialogoDividir) trozos() []trozo {
 		return out
 	case "escritos":
 		paginas = trozosEscritos(d.escritos.Texto(), total)
+	case "tamano", "blancas":
+		if d.propuesta != nil && d.noVale() == "" {
+			for _, x := range d.propuesta.Partes {
+				paginas = append(paginas, rango(x.Desde+1, x.Hasta+1))
+			}
+		}
 	default:
 		n, _ := strconv.Atoi(strings.TrimSpace(d.cada.Texto()))
 		paginas = trozosCada(n, total)
@@ -91,6 +208,7 @@ func (d *dialogoDividir) vista(ancho float32) fyne.CanvasObject {
 	}
 	como := selectorDialogo(rotulos, slices.Index(d.modos, d.modo), ancho, func(i int) {
 		d.modo = d.modos[i]
+		d.preguntar()
 		a.rehacer()
 	})
 	como.Rotulo = a.t("pdf.split.how")
@@ -99,6 +217,9 @@ func (d *dialogoDividir) vista(ancho float32) fyne.CanvasObject {
 	case "cada":
 		d.cada.Ancho = ancho
 		partes = append(partes, etiquetado(d.cada.Rotulo, ancho, d.cada))
+	case "tamano":
+		d.megas.Ancho = ancho
+		partes = append(partes, etiquetado(d.megas.Rotulo, ancho, d.megas))
 	case "escritos":
 		d.escritos.Ancho = ancho
 		partes = append(partes, etiquetado(d.escritos.Rotulo, ancho, d.escritos, notaDialogo(a.t("pdf.split.rangesHint"), ancho)))
@@ -108,17 +229,25 @@ func (d *dialogoDividir) vista(ancho float32) fyne.CanvasObject {
 	switch {
 	case d.van > 0:
 		cuenta = p.tv("pdf.split.progress", i18n.Vars{"n": d.van, "total": d.de})
+	case len(trozos) == 0 && d.loDiceElMotor():
+		if cuenta = d.noVale(); cuenta == "" && d.pedida != "" && d.propuesta == nil && d.sinDivision == "" {
+			cuenta = a.t("pdf.working")
+		}
 	case len(trozos) == 0 && d.modo == "escritos" && strings.TrimSpace(d.escritos.Texto()) == "":
 		cuenta = ""
 	case len(trozos) == 0:
 		cuenta = p.tv("pdf.split.invalid", i18n.Vars{"total": p.Contenido.Total, "max": topeDeTrozos})
 	}
 	a.fallo = ""
+	if d.loDiceElMotor() {
+		a.fallo = d.sinDivision
+	}
 	if len(d.fallidos) > 0 && d.van == 0 {
 		a.fallo = p.tv("pdf.split.failed", i18n.Vars{"pages": strings.Join(d.fallidos, " · ")})
 	}
 	d.pie(a.t("pdf.apply"), d.van > 0 || len(trozos) == 0, d.dividir)
-	return d.montar(append(partes, textoDeDialogo(cuenta, ancho), notaDialogo(a.t("pdf.dialog.copyNote"), ancho))...)
+	partes = append(append(partes, textoDeDialogo(cuenta, ancho)), d.aparte(ancho)...)
+	return d.montar(append(partes, notaDialogo(a.t("pdf.dialog.copyNote"), ancho))...)
 }
 
 // dividir guarda un fichero por trozo, uno detrás de otro. Si está firmado se pregunta una
@@ -182,9 +311,13 @@ func (d *dialogoDividir) acabar(hechos int) {
 // recomposicion es lo que se puede hacer con las hojas.
 type recomposicion struct{ op, rotulo, nota, sufijo string }
 
+// trozosPorLado es en cuántas columnas, y en cuántas filas, se puede partir una página.
+const trozosPorLado = 10
+
 var recomposiciones = []recomposicion{
 	{"intercalar", "pdf.recompose.interleave", "pdf.recompose.interleave.note", "pdf.suffix.interleaved"},
 	{"partir", "pdf.recompose.split", "pdf.recompose.split.note", "pdf.suffix.halved"},
+	{"cuadricula", "pdf.recompose.grid", "pdf.recompose.grid.note", "pdf.suffix.halved"},
 	{"varias", "pdf.recompose.sheets", "", "pdf.suffix.sheets"},
 	{"folleto", "pdf.recompose.booklet", "pdf.recompose.booklet.note", "pdf.suffix.booklet"},
 	{motor.PagePoster, "pdf.recompose.poster", "pdf.recompose.poster.note", "pdf.suffix.poster"},
@@ -196,6 +329,7 @@ type dialogoRecomponer struct {
 	ruta              *ui.Entrada
 	invertir, derecha bool
 	corte, porHoja    int
+	columnas, filas   *ui.Entrada
 	paginas           *campoDePaginas
 	poster            *opcionesDePoster
 	que               queSeImprime
@@ -205,9 +339,13 @@ func nuevoDialogoRecomponer(a *dialogoAbierto) *dialogoRecomponer {
 	d := &dialogoRecomponer{
 		dialogoDePaginas: dialogoDePaginas{a: a}, corte: 50, porHoja: paginasPorHoja[0],
 		ruta: entradaDialogo("/Documentos/reversos.pdf", 0), paginas: nuevoCampoDePaginas(a.p.Contenido.Total, a.rehacer),
-		poster: nuevasOpcionesDePoster(a),
+		poster: nuevasOpcionesDePoster(a), columnas: entradaDialogo("", 0), filas: entradaDialogo("", 0),
 	}
-	d.ruta.Rotulo = a.t("pdf.recompose.backs")
+	d.ruta.Rotulo, d.columnas.Rotulo, d.filas.Rotulo = a.t("pdf.recompose.backs"), a.t("pdf.recompose.columns"), a.t("pdf.recompose.rows")
+	for _, e := range []*ui.Entrada{d.columnas, d.filas} {
+		e.PonerTexto("2")
+		e.AlCambiar(func(string) { a.rehacer() })
+	}
 	return d
 }
 
@@ -219,6 +357,13 @@ func (d *dialogoRecomponer) sinApaisadas() bool {
 	c := d.a.p.Contenido
 	return d.op() == "partir" && d.paginas.texto() == "" && c.Total == len(c.Paginas) &&
 		!slices.ContainsFunc(c.Paginas, func(p Pagina) bool { return p.Ancho > p.Alto })
+}
+
+// sinCuadricula dice que con esas columnas y filas no se parte nada, o son demasiadas.
+func (d *dialogoRecomponer) sinCuadricula() bool {
+	columnas, _ := strconv.Atoi(strings.TrimSpace(d.columnas.Texto()))
+	filas, _ := strconv.Atoi(strings.TrimSpace(d.filas.Texto()))
+	return d.op() == "cuadricula" && (min(columnas, filas) < 1 || max(columnas, filas) > trozosPorLado || columnas*filas < 2)
 }
 
 func (d *dialogoRecomponer) vista(ancho float32) fyne.CanvasObject {
@@ -233,7 +378,7 @@ func (d *dialogoRecomponer) vista(ancho float32) fyne.CanvasObject {
 	if que.nota != "" {
 		partes = append(partes, textoDeDialogo(a.t(que.nota), ancho))
 	}
-	vacio, bien, nada := "", true, d.sinApaisadas()
+	vacio, bien, nada := "", true, d.sinApaisadas() || d.sinCuadricula()
 	switch que.op {
 	case "intercalar":
 		d.ruta.Ancho = ancho
@@ -246,6 +391,12 @@ func (d *dialogoRecomponer) vista(ancho float32) fyne.CanvasObject {
 		if nada {
 			vacio = a.t("pdf.recompose.split.none")
 		}
+	case "cuadricula":
+		medio := (ancho - tema.Espacio(3)) / 2
+		d.columnas.Ancho, d.filas.Ancho = medio, medio
+		partes = append(partes, container.New(ui.Fila{Hueco: tema.Espacio(3)},
+			etiquetado(d.columnas.Rotulo, medio, d.columnas), etiquetado(d.filas.Rotulo, medio, d.filas)),
+			casillaDeDialogo(a.t("pdf.recompose.fromRight"), d.derecha, ancho, func(v bool) { d.derecha = v }))
 	case "varias":
 		cuantas := make([]string, len(paginasPorHoja))
 		for i, n := range paginasPorHoja {
@@ -309,6 +460,10 @@ func (d *dialogoRecomponer) cambio() api.PDFCambio {
 		return c
 	case "partir":
 		c.Campos["corte"] = strconv.Itoa(d.corte)
+		si("derecha", d.derecha)
+	case "cuadricula":
+		c.Campos["op"] = "partir"
+		c.Campos["columnas"], c.Campos["filas"] = strings.TrimSpace(d.columnas.Texto()), strings.TrimSpace(d.filas.Texto())
 		si("derecha", d.derecha)
 	case "varias":
 		c.Campos["porhoja"] = strconv.Itoa(d.porHoja)

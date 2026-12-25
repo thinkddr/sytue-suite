@@ -69,6 +69,8 @@ type Lienzo struct {
 	SinMenu bool
 	// Llenar es la vista de árbol: UNA nota a todo el panel.
 	Llenar bool
+	// Tamano es por cuánto se multiplica la letra del cuerpo (tamano_texto.go); 0, tal cual.
+	Tamano float32
 	// Renombrando es la nota cuyo título se está cambiando, y CampoTitulo su campo, que
 	// sobrevive a los repintados con el foco y lo escrito.
 	Renombrando string
@@ -110,6 +112,10 @@ type Lienzo struct {
 	AlCopiarCodigo func(codigo string)
 	AlTitulo       func(slug string)
 	Indice         string
+	// AlCopiarTitulo, AlEstado y FiltroEstado son los de Tarjeta.
+	AlCopiarTitulo func(Nota, string)
+	AlEstado       func(estado string)
+	FiltroEstado   string
 	AlIndice       func(id string)
 	AlAncho        func(Nota)
 	AlEnsanchar    func()
@@ -550,7 +556,7 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 	// una nota cuyo HTML no vuelve entero se abre en SOLO LECTURA, aunque haya red y
 	// el cuaderno esté abierto.
 	t.SoloLectura = !n.Editable(l.SoloLectura, l.Bloqueado)
-	t.Llenar = l.Llenar
+	t.Llenar, t.Tamano = l.Llenar, l.Tamano
 	t.SinAcciones = l.SoloLectura
 	t.SinMenu = l.SinMenu
 	t.AlSeleccionar = func() { llamar1(l.AlSeleccionar, n.ID) }
@@ -571,6 +577,10 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 		t.AlEditar = func() { l.AlEditar(n) }
 	}
 	t.AlEnlace, t.AlImagen, t.AlCopiarCodigo, t.AlTitulo = l.AlEnlace, l.AlImagen, l.AlCopiarCodigo, l.AlTitulo
+	if l.AlCopiarTitulo != nil {
+		t.AlCopiarTitulo = func(slug string) { l.AlCopiarTitulo(n, slug) }
+	}
+	t.AlEstado, t.FiltroEstado = l.AlEstado, l.FiltroEstado
 	t.Indice = l.Indice == n.ID
 	t.AlIndice = func() { llamar1(l.AlIndice, n.ID) }
 	if l.AlAncho != nil && !l.SoloLectura {
@@ -605,9 +615,11 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 type claveTarjeta struct {
 	v                                                        tema.Variante
 	diario, seleccionada, bloqueada, soloLectura, llenar     bool
-	indice                                                   bool
+	indice, copiarTitulo, conFiltroEstado                    bool
+	filtroEstado                                             string
 	sinAcciones, sinMenu, alConvertir, alEditar, alRenombrar bool
 	arrastre                                                 int
+	tamano                                                   float32
 	imagenLista, imagenFallo                                 bool
 	imagen                                                   image.Image
 	docListo, docFallo                                       bool
@@ -622,9 +634,13 @@ func (l *Lienzo) claveDe(n Nota, v tema.Variante) (claveTarjeta, bool) {
 		v: v, diario: l.filas(),
 		seleccionada: n.ID == l.Seleccionada, bloqueada: l.Bloqueado,
 		soloLectura: !n.Editable(l.SoloLectura, l.Bloqueado), llenar: l.Llenar,
-		indice:      l.Indice == n.ID,
-		sinAcciones: l.SoloLectura, sinMenu: l.SinMenu, alConvertir: l.AlConvertir != nil,
+		indice: l.Indice == n.ID, tamano: l.Tamano, copiarTitulo: l.AlCopiarTitulo != nil,
+		conFiltroEstado: l.AlEstado != nil,
+		sinAcciones:     l.SoloLectura, sinMenu: l.SinMenu, alConvertir: l.AlConvertir != nil,
 		alEditar: l.AlEditar != nil, alRenombrar: l.AlRenombrar != nil,
+	}
+	if len(n.Estados) > 0 {
+		c.filtroEstado = l.FiltroEstado
 	}
 	switch {
 	case l.Cuaderno.Vista == Libre && !l.SoloLectura && !l.Bloqueado:

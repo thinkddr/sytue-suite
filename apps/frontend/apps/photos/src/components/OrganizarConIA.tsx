@@ -402,7 +402,7 @@ function VistaPrevia({
               />
             ))}
             <span class="text-text-muted text-sm">
-              {t('albums.count', { count: a.fotos.length })}
+              {t('gallery.photoCount', { count: a.fotos.length })}
             </span>
             {existe(a.titulo) ? (
               <span class="text-text-muted text-xs">{t('albums.organize.existing')}</span>

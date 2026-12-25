@@ -720,8 +720,8 @@ func (b *botonBloque) CreateRenderer() fyne.WidgetRenderer {
 	r := &botonBloqueRenderer{
 		b:      b,
 		fondo:  canvas.NewRectangle(color.NRGBA{}),
-		glifo:  iconos.TrazoDeRuta(TituloD, 14, tema.Color("text-muted", v)),
-		flecha: iconos.Trazo(iconos.ChevronAbajo, 12, "text-muted", v),
+		glifo:  iconos.TrazoDeRuta(TituloD, GlifoEd, tema.Color("text-muted", v)),
+		flecha: iconos.Trazo(iconos.ChevronAbajo, GlifoEd, "text-muted", v),
 		texto:  ui.Texto(b.Texto, tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
 	}
 	r.fondo.CornerRadius = tema.RadioSM
@@ -745,7 +745,7 @@ func (r *botonBloqueRenderer) anchoTexto() float32 {
 
 func (r *botonBloqueRenderer) MinSize() fyne.Size {
 	hueco := float32(0.25 * tema.Rem)
-	ancho := 2*PXBarraEd + 14 + hueco + 12
+	ancho := 2*PXBarraEd + 2*GlifoEd + hueco
 	if t := r.anchoTexto(); t > 0 {
 		ancho += t + hueco
 	}
@@ -762,7 +762,7 @@ func (r *botonBloqueRenderer) Layout(t fyne.Size) {
 	alto := min(t.Height, LadoBotonEd)
 	r.fondo.Move(fyne.NewPos(0, (t.Height-alto)/2))
 	r.fondo.Resize(fyne.NewSize(t.Width, alto))
-	contenido := 14 + hueco + 12
+	contenido := 2*GlifoEd + hueco
 	if a := r.anchoTexto(); a > 0 {
 		contenido += a + hueco
 	}
@@ -770,15 +770,15 @@ func (r *botonBloqueRenderer) Layout(t fyne.Size) {
 	if !r.b.Compacto {
 		x = PXBarraEd
 	}
-	r.glifo.Colocar(x, (t.Height-14)/2, 14)
-	x += 14 + hueco
+	r.glifo.Colocar(x, (t.Height-GlifoEd)/2, GlifoEd)
+	x += GlifoEd + hueco
 	r.texto.Hidden = r.b.Compacto
 	if !r.b.Compacto {
 		ui.Truncar(r.texto, r.b.Texto, tema.TextoSM, ui.Normal, AnchoMaxBloqueEd)
 		ui.ColocarTexto(r.texto, tema.TextoSM, x, (t.Height-tema.TextoSM.Linea)/2)
 		x += r.anchoTexto() + hueco
 	}
-	r.flecha.Colocar(x, (t.Height-12)/2, 12)
+	r.flecha.Colocar(x, (t.Height-GlifoEd)/2, GlifoEd)
 }
 
 func (r *botonBloqueRenderer) Refresh() {

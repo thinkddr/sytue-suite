@@ -84,8 +84,7 @@ export const el: AppCatalog<typeof en> = {
   'denied.title': 'Δεν έχετε δικαίωμα πρόσβασης',
   'demo.denied':
     'Δεν έχετε δικαίωμα να δείτε αυτά τα δεδομένα. Ζητήστε πρόσβαση από τη διαχείριση του οργανισμού σας.',
-  'demo.loadError':
-    'Δεν ήταν δυνατή η φόρτωση των δεδομένων ({error}). Δοκιμάστε ξανά σε λίγα δευτερόλεπτα.',
+  'demo.loadError': 'Δεν ήταν δυνατή η φόρτωση των δεδομένων. {error}',
   'demo.banner':
     'Λειτουργία επίδειξης — αυτά είναι δεδομένα παραδείγματος. Οι αλλαγές δεν αποθηκεύονται μέχρι να συνδεθεί το επίπεδο ελέγχου.',
   'toast.demoMode.title': 'Λειτουργία επίδειξης',
@@ -140,7 +139,6 @@ export const el: AppCatalog<typeof en> = {
   'service.managed.app': 'Εφαρμογή ανοιχτού κώδικα',
   'service.status.running': 'σε λειτουργία',
   'service.status.provisioning': 'σε προετοιμασία',
-  'service.status.paused': 'σε παύση',
   'projects.subtitle':
     'Συνδέστε ένα αποθετήριο και κάντε ανάπτυξη σε δευτερόλεπτα. 100% κυριαρχία στην ΕΕ.',
   'projects.searchLabel': 'Αναζήτηση έργου',
@@ -214,9 +212,6 @@ export const el: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Το έργο σας δημιουργήθηκε',
   'projects.hook.ready.desc':
     'Θα αναπτύσσεται αυτόματα σε κάθε push μόλις πείτε στον πάροχο Git σας πού να τα στέλνει.',
-  'projects.hook.once': 'Αντιγράψτε το μυστικό τώρα: δεν μπορούμε να το ξαναδείξουμε',
-  'projects.hook.once.desc':
-    'Αυτό αποδεικνύει ότι ένα push προέρχεται πράγματι από το αποθετήριό σας. Το αποθηκεύουμε κρυπτογραφημένο και δεν εμφανίζεται ποτέ δεύτερη φορά. Αν το χάσετε, μπορείτε να δημιουργήσετε νέο από τις ρυθμίσεις του έργου.',
   'projects.hook.url': 'Διεύθυνση ειδοποίησης',
   'projects.hook.secret': 'Μυστικό υπογραφής',
   'projects.hook.next': 'Τι να κάνετε τώρα',
@@ -259,8 +254,6 @@ export const el: AppCatalog<typeof en> = {
   'duration.seconds': '{count} δευτ.',
   'duration.minutes': '{count} λεπ.',
   'duration.minutesSeconds': '{minutes} λεπ. {seconds} δευτ.',
-  'deployments.subtitle':
-    'Κάθε push στο {project} δημιουργεί μια προεπισκόπηση· δημοσιεύστε ή επαναφέρετε με ένα κλικ.',
   'deployments.redeploy': 'Επανάληψη ανάπτυξης',
   'deployments.tab.all': 'Όλες ({count})',
   'deployments.tab.production': 'Παραγωγή ({count})',
@@ -345,7 +338,7 @@ export const el: AppCatalog<typeof en> = {
   'domains.confirm.body':
     'Το {host} θα σταματήσει να εξυπηρετεί κίνηση σε αυτό το έργο και το πιστοποιητικό TLS του θα ανακληθεί. Αυτό δεν αναιρείται.',
   'env.subtitle':
-    'Εισάγονται στις αναπτύξεις· τα μυστικά κρυπτογραφούνται στο Secret Manager και δεν φτάνουν ποτέ στο αποθετήριο.',
+    'Εισάγονται στις αναπτύξεις· τα μυστικά κρυπτογραφούνται και δεν φτάνουν ποτέ στο αποθετήριο.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -403,9 +396,8 @@ export const el: AppCatalog<typeof en> = {
     'Τη βλέπουν μόνο οι προεπισκοπήσεις κλάδων. Χρησιμοποιήστε τη για να δώσετε σε μη ελεγμένο κώδικα ξεχωριστό διαπιστευτήριο αντί για αυτό της παραγωγής.',
   'db.provision.title': 'Αυτό το έργο δεν έχει ακόμη βάση δεδομένων',
   'db.provision.desc':
-    'Δημιουργούμε μια διαχειριζόμενη Postgres 16 με αυτόματα αντίγραφα ασφαλείας και REST API. Μένει στην ΕΕ και συνδέεται αυτόματα με την εφαρμογή σας.',
+    'Δημιουργούμε μια διαχειριζόμενη Postgres 18 με αυτόματα αντίγραφα ασφαλείας και REST API. Μένει στην ΕΕ και συνδέεται αυτόματα με την εφαρμογή σας.',
   'db.provision.cta': 'Δημιουργία βάσης δεδομένων',
-  'db.provision.started': 'Δημιουργία της βάσης δεδομένων…',
   'db.provision.fail': 'Δεν ήταν δυνατή η δημιουργία της βάσης δεδομένων',
   'db.backup.download': 'Λήψη',
   'db.backup.download.aria': 'Λήψη του αντιγράφου ασφαλείας {backup}',
@@ -425,14 +417,11 @@ export const el: AppCatalog<typeof en> = {
   'db.drop.title': 'Διαγραφή αυτής της βάσης δεδομένων',
   'db.drop.desc':
     'Ο τόμος χάνεται μαζί της: πίνακες, γραμμές και αντίγραφα ασφαλείας που έχουν ήδη ληφθεί.',
-  'db.drop.action': 'Διαγραφή βάσης δεδομένων',
   'db.drop.fail': 'Δεν ήταν δυνατή η διαγραφή της βάσης δεδομένων',
-  'db.drop.confirm.title': 'Διαγραφή της βάσης δεδομένων;',
   'db.drop.confirm.body':
     'Όλο το περιεχόμενο χάνεται και κάθε εφαρμογή που τη χρησιμοποιεί σταματά αμέσως να λειτουργεί. Ούτε η επαναφορά αντιγράφου ασφαλείας θα είναι δυνατή.',
-  'db.drop.confirm.action': 'Οριστική διαγραφή',
   'db.subtitle':
-    'Διαχειριζόμενη Postgres 16 με αυτόματο REST API — δεδομένα, SQL και διαπιστευτήρια.',
+    'Διαχειριζόμενη Postgres 18 με αυτόματο REST API — δεδομένα, SQL και διαπιστευτήρια.',
   'db.tab.tables': 'Πίνακες',
   'db.tab.sql': 'Επεξεργαστής SQL',
   'db.tab.api': 'API και διαπιστευτήρια',
@@ -481,16 +470,12 @@ export const el: AppCatalog<typeof en> = {
   'db.api.desc':
     'Κάθε εκτεθειμένος πίνακας δημιουργεί αυτόματα endpoints REST. Τα διαπιστευτήρια εισάγονται στις αναπτύξεις του έργου χωρίς επιπλέον ρύθμιση.',
   'db.api.restUrl': 'URL του endpoint REST',
-  'db.api.anonKey': 'κλειδί anon (δημόσιο)',
-  'db.api.serviceKey': 'κλειδί service (στον διακομιστή)',
   'db.api.reveal': 'Εμφάνιση',
   'db.api.reveal.fail': 'Δεν ήταν δυνατή η λήψη της συμβολοσειράς σύνδεσης.',
   'db.api.reveal.forbidden':
     'Ο κωδικός πρόσβασης φαίνεται μόνο με δικαιώματα κατόχου ή διαχείρισης.',
   'db.api.connectionString': 'Συμβολοσειρά σύνδεσης',
   'db.api.examples': 'Παραδείγματα χρήσης',
-  'db.api.secretsNote':
-    'Τα πραγματικά κλειδιά βρίσκονται στις Μεταβλητές περιβάλλοντος (Scaleway Secret Manager). Δεν αποθηκεύονται ποτέ στο αποθετήριο.',
   'db.restore.action': 'Επαναφορά',
   'db.restore.loadFail': 'Δεν ήταν δυνατή η φόρτωση των αντιγράφων ασφαλείας',
   'db.restore.started': 'Η επαναφορά βρίσκεται σε εξέλιξη',
@@ -512,7 +497,6 @@ export const el: AppCatalog<typeof en> = {
   'storage.access': 'Πρόσβαση συμβατή με S3',
   'storage.injected': 'εισάγεται στο έργο',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Κλειδί πρόσβασης',
   'storage.empty.title': 'Κενό bucket',
   'storage.empty.desc':
     'Δεν υπάρχουν ακόμη αντικείμενα. Μεταφορτώστε τα με το API συμβατό με S3, χρησιμοποιώντας το endpoint και το κλειδί πρόσβασης παραπάνω.',
@@ -558,7 +542,6 @@ export const el: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Μία από τις εικόνες που έχει ήδη κάνει build το έργο σας.',
   'functions.field.command': 'Εντολή εκκίνησης',
   'functions.field.command.hint': 'Προαιρετικά: μόνο αν η εικόνα δεν την ξεκινά μόνη της.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Δεν υπάρχει ακόμη build',
   'functions.noImages.desc':
     'Μια συνάρτηση εκτελεί κώδικα που έχει ήδη γίνει build. Αναπτύξτε αυτό το έργο μία φορά και η εικόνα του θα εμφανιστεί εδώ.',
@@ -596,7 +579,6 @@ export const el: AppCatalog<typeof en> = {
   'tasks.job.created': 'Η εργασία {name} ξεκίνησε',
   'tasks.job.created.desc': 'Εκτελείται μία φορά και μετά σταματά μόνη της.',
   'tasks.run.action': 'Εκτέλεση τώρα',
-  'tasks.run.aria': 'Εκτέλεση του {name} τώρα',
   'tasks.run.done': 'Το {name} ξεκίνησε',
   'tasks.run.done.desc':
     'Εκτελείται με την ίδια εικόνα και εντολή με την προγραμματισμένη εκτέλεση. Δείτε την έξοδο στα «Αρχεία καταγραφής».',
@@ -647,8 +629,6 @@ export const el: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Αφαίρεση αυτής της εργασίας;',
   'tasks.confirm.body':
     'Το {name} δεν θα εκτελείται πλέον από τώρα και στο εξής. Ό,τι έχει ήδη εκτελεστεί δεν αναιρείται.',
-  'copy.manage': 'Διαχείριση',
-  'copy.manageLabel': 'Διαχείριση του {label} στις Μεταβλητές περιβάλλοντος',
   'copy.copy': 'Αντιγραφή',
   'billing.subtitle':
     'Το πρόγραμμά σας, οι δαπάνες αυτής της περιόδου και τα τιμολόγιά σας. Απλές τιμές ανά μονάδα, χωρίς εκπλήξεις.',
@@ -1176,7 +1156,6 @@ export const el: AppCatalog<typeof en> = {
   'runtime.port': 'Θύρα',
   'runtime.port.help':
     'Πού ακούει η εφαρμογή σας. Τη μεταβιβάζουμε και στη μεταβλητή PORT, οπότε αν τη σέβεστε δεν χρειάζεται καμία αλλαγή.',
-  'runtime.port.use': 'Χρήση της τυπικής θύρας του {framework} ({port})',
   'runtime.healthPath': 'Διαδρομή υγείας',
   'runtime.healthPath.help':
     'Οι έλεγχοι readiness και liveness την καλούν. Πρέπει να απαντά 2xx χωρίς ταυτοποίηση.',
@@ -1717,8 +1696,6 @@ export const el: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Λήξη',
   'tokens.field.project.help': 'Αν επιλέξετε ένα, το token δεν μπορεί να αγγίξει κανένα άλλο.',
   'tokens.onlyProject': 'μόνο {project}',
-  'usage.byProject.partial':
-    'Υπάρχουν περισσότερες εγγραφές από όσες διαβάζονται με μία φορά: αυτή η κατανομή είναι ελλιπής.',
   'usage.csv.unit': 'Μονάδα',
   'usage.forecast': 'Πρόβλεψη για το τέλος του μήνα',
   'usage.forecast.line': 'Πρόβλεψη: {amount} {unit} · περιλαμβάνονται: {included}',
@@ -1728,4 +1705,121 @@ export const el: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Θα ξεπερνούσε το όριο των {limit}',
   'usage.forecast.soon': 'Δεν υπάρχουν ακόμη αρκετά δεδομένα για πρόβλεψη του μήνα.',
   'usage.forecast.within': 'Εντός του ορίου των {limit}',
+  'service.status.failed': 'με προβλήματα',
+  'service.status.deleting': 'διαγράφεται',
+  'storage.truncated':
+    'Υπάρχουν περισσότερα από {count}: πληκτρολογήστε την αρχή του ονόματος για να βρείτε τα υπόλοιπα.',
+  'db.sql.truncated': 'Υπάρχουν κι άλλες γραμμές: εμφανίζονται μόνο οι πρώτες.',
+  'db.sql.timedOut': 'Το ερώτημα διήρκεσε πολύ και διακόπηκε.',
+  'error.invalid_state':
+    'Αυτό δεν γίνεται στην τρέχουσα κατάσταση. Φορτώστε ξανά τη σελίδα για να δείτε τι άλλαξε.',
+  'error.domain_taken': 'Αυτός ο τομέας χρησιμοποιείται ήδη από άλλο έργο.',
+  'error.public_rest_taken':
+    'Αυτό το έργο δημοσιεύει ήδη άλλη βάση δεδομένων στην ίδια διεύθυνση. Πρέπει πρώτα να διακοπεί η δημοσίευση της άλλης.',
+  'error.deploy_frozen': 'Η παραγωγή είναι παγωμένη. Ξεπαγώστε την από «Αναπτύξεις».',
+  'env.scopeField.help.allSecret':
+    'Ένα μυστικό για όλα φτάνει μόνο στην παραγωγή. Για να το έχουν και οι προεπισκοπήσεις, προσθέστε άλλο με το ίδιο κλειδί μόνο για αυτές.',
+  'person.apiToken': 'Token API',
+  'audit.action.deploy.create': 'Ανάπτυξη',
+  'audit.action.deploy.rollback': 'Επαναφορά σε προηγούμενη έκδοση',
+  'audit.action.env.set': 'Αποθήκευση μεταβλητής',
+  'audit.action.env.delete': 'Διαγραφή μεταβλητής',
+  'audit.action.env.export': 'Λήψη όλων των μεταβλητών',
+  'audit.action.exec.open': 'Άνοιγμα τερματικού στην εφαρμογή',
+  'audit.action.db.query': 'Εκτέλεση ερωτήματος SQL',
+  'audit.action.db.credentials.reveal': 'Εμφάνιση κωδικού της βάσης δεδομένων',
+  'audit.action.service.provision': 'Δημιουργία υπηρεσίας',
+  'audit.action.service.delete': 'Διαγραφή υπηρεσίας με τα δεδομένα της',
+  'audit.action.storage.delete': 'Διαγραφή αρχείου',
+  'audit.action.project.update': 'Αλλαγή ρυθμίσεων έργου',
+  'audit.action.domain.add': 'Προσθήκη τομέα',
+  'audit.action.member.invite': 'Αποστολή πρόσκλησης',
+  'audit.action.deploy.freeze': 'Πάγωμα παραγωγής',
+  'storage.provision.title': 'Αυτό το έργο δεν έχει ακόμη αποθηκευτικό χώρο',
+  'storage.provision.desc':
+    'Δημιουργούμε ένα bucket συμβατό με S3 για τα αρχεία της εφαρμογής σας. Μένει στην ΕΕ και συνδέεται αυτόματα με αυτή.',
+  'storage.provision.cta': 'Δημιουργία αποθηκευτικού χώρου',
+  'storage.provision.fail': 'Δεν ήταν δυνατή η δημιουργία του αποθηκευτικού χώρου',
+  'storage.drop.title': 'Διαγραφή αυτού του αποθηκευτικού χώρου',
+  'storage.drop.desc': 'Διαγράφονται το bucket και όλα τα αρχεία του.',
+  'storage.drop.fail': 'Δεν ήταν δυνατή η διαγραφή του αποθηκευτικού χώρου',
+  'storage.drop.confirm.body':
+    'Όλα τα αρχεία χάνονται και κάθε εφαρμογή που τα χρησιμοποιεί παύει αμέσως να τα βρίσκει.',
+  'service.preparing': 'Συνήθως διαρκεί λίγα λεπτά. Η σελίδα ενημερώνεται μόνη της.',
+  'db.noTables.title': 'Δεν υπάρχουν ακόμη πίνακες',
+  'db.noTables.desc':
+    'Δημιουργούνται από τον επεξεργαστή SQL ή με τις μεταναστεύσεις της εφαρμογής σας.',
+  'members.tokensRevoked': 'Τα tokens API που δημιούργησε αυτό το άτομο παύουν να λειτουργούν.',
+  'deployments.subtitle':
+    'Κάθε push στον κύριο κλάδο δημοσιεύεται και κάθε PR έχει τη δική του προεπισκόπηση.',
+  'audit.action.deploy.unfreeze': 'Ξεπάγωμα παραγωγής',
+  'audit.action.deploy.cancel': 'Ακύρωση ανάπτυξης',
+  'audit.action.deploy.promote_preview': 'Προώθηση προεπισκόπησης στην παραγωγή',
+  'audit.action.deploy.blocked_frozen': 'Ανάπτυξη σε αναμονή: η παραγωγή είναι παγωμένη',
+  'audit.action.app.restart': 'Επανεκκίνηση εφαρμογής',
+  'audit.action.alert.create': 'Δημιουργία ειδοποίησης',
+  'audit.action.alert.update': 'Αλλαγή ειδοποίησης',
+  'audit.action.alert.delete': 'Διαγραφή ειδοποίησης',
+  'audit.action.uptime.create': 'Δημιουργία ελέγχου διαθεσιμότητας',
+  'audit.action.uptime.update': 'Αλλαγή ελέγχου διαθεσιμότητας',
+  'audit.action.uptime.delete': 'Διαγραφή ελέγχου διαθεσιμότητας',
+  'audit.action.domain.verify': 'Έλεγχος τομέα',
+  'audit.action.db.explain': 'Ανάλυση ερωτήματος SQL',
+  'audit.action.exec.close': 'Κλείσιμο τερματικού',
+  'audit.action.member.invitation.accept': 'Αποδοχή πρόσκλησης',
+  'audit.action.member.invitation.revoke': 'Απόσυρση πρόσκλησης',
+  'audit.action.org.update': 'Αλλαγή ρυθμίσεων οργανισμού',
+  'audit.action.project.clone': 'Αντιγραφή έργου',
+  'audit.action.project.create_from_template': 'Δημιουργία έργου από πρότυπο',
+  'audit.action.project.preview_protection.enable': 'Προστασία προεπισκοπήσεων με κωδικό',
+  'audit.action.project.preview_protection.disable': 'Αφαίρεση κωδικού από τις προεπισκοπήσεις',
+  'audit.action.project.webhook_secret.rotate': 'Ανανέωση μυστικού υπογραφής του webhook',
+  'audit.action.service.backup': 'Δημιουργία αντιγράφου ασφαλείας',
+  'audit.action.service.backup.download': 'Λήψη αντιγράφου ασφαλείας',
+  'audit.action.service.run': 'Μη αυτόματη εκτέλεση εργασίας',
+  'audit.action.service.update': 'Αλλαγή υπηρεσίας',
+  'audit.action.storage.presign': 'Αίτημα συνδέσμου για αρχείο',
+  'spend.belowPlan':
+    'Πρέπει να είναι τουλάχιστον όσο το πάγιο του πλάνου σας ({base}): με λιγότερο δεν θα ήταν δυνατή καμία ανάπτυξη.',
+  'projects.hook.once': 'Αντιγράψτε το μυστικό υπογραφής',
+  'projects.hook.once.desc':
+    'Αποδεικνύει ότι ένα push προέρχεται πράγματι από το αποθετήριό σας. Το φυλάσσουμε κρυπτογραφημένο, και όσοι διαχειρίζονται τον οργανισμό το βρίσκουν και στις ρυθμίσεις του έργου.',
+  'db.api.signNote':
+    'Χωρίς υπογραφή, αυτό το API επιστρέφει μόνο ό,τι δημοσιεύετε με GRANT SELECT … TO web_anon. Στην εφαρμογή σας δεν χρειάζεται να κάνετε τίποτα: το @sytue/cloud υπογράφει κάθε αίτημα με το κλειδί που λαμβάνει η εφαρμογή κατά την ανάπτυξη (PGRST_JWT).',
+  'db.api.internalNote': 'Αυτή η διεύθυνση απαντά μόνο στις αναπτύξεις σας, όχι στο διαδίκτυο.',
+  'source.github.title': 'Σύνδεση με το GitHub',
+  'source.github.desc':
+    'Συνδέστε το για να κλωνοποιείται ένα ιδιωτικό αποθετήριο και να μπαίνει ο σύνδεσμος της προεπισκόπησης σε κάθε pull request. Το GitHub ρωτά σε ποια αποθετήρια έχει πρόσβαση το Sytue DevX· ο κώδικάς τους μόνο διαβάζεται.',
+  'source.github.on':
+    'Συνδεδεμένο: ο κώδικας διαβάζεται με την εφαρμογή του GitHub και κάθε pull request παίρνει τον σύνδεσμο της προεπισκόπησής του.',
+  'source.github.connect': 'Σύνδεση του GitHub',
+  'source.github.disconnect': 'Αποσύνδεση',
+  'source.github.off': 'Το GitHub αποσυνδέθηκε',
+  'source.github.off.desc':
+    'Αν το αποθετήριο είναι ιδιωτικό, οι επόμενες αναπτύξεις δεν θα μπορούν να το κλωνοποιήσουν.',
+  'source.github.fail': 'Δεν ήταν δυνατή η αλλαγή της σύνδεσης με το GitHub',
+  'source.github.pending':
+    'Το αίτημα στάλθηκε. Όταν εγκριθεί σε εκείνον τον οργανισμό του GitHub, πατήστε ξανά «Σύνδεση του GitHub».',
+  'source.github.denied': 'Δεν συνδέθηκε τίποτα: δεν δώσατε άδεια στο GitHub.',
+  'source.github.unreachable':
+    'Δεν συνδέθηκε: ο λογαριασμός σας στο GitHub ή η εφαρμογή του Sytue DevX δεν έχει πρόσβαση σε αυτό το αποθετήριο.',
+  'source.github.failed': 'Δεν συνδέθηκε: το GitHub δεν απάντησε ή η άδεια έληξε. Δοκιμάστε ξανά.',
+  'source.github.again':
+    'Αν μόλις δώσατε πρόσβαση σε ένα αποθετήριο στο GitHub, πατήστε ξανά «Σύνδεση του GitHub» στις ρυθμίσεις του έργου του.',
+  'tplw.back.denied': 'Δεν δημιουργήθηκε τίποτα: δεν δώσατε άδεια στο Sytue Git.',
+  'tplw.back.failed':
+    'Δεν ήταν δυνατή η δημιουργία του έργου. Δείτε αν το αποθετήριο βρίσκεται ήδη στον λογαριασμό σας στο Sytue Git: αν ναι, ξεκινήστε ξανά με αυτόν τον κώδικα.',
+  'db.public.open': 'Δημοσίευση στο διαδίκτυο',
+  'db.public.close': 'Διακοπή δημοσίευσης',
+  'db.public.on': 'Αυτό το API απαντά σε οποιονδήποτε στο διαδίκτυο',
+  'db.public.warn':
+    'Η διεύθυνση θα απαντά σε οποιονδήποτε τη γνωρίζει, χωρίς τη σύνδεση του οργανισμού σας.',
+  'db.public.read': 'Πίνακες που μπορεί να διαβάσει οποιοσδήποτε: {tables}',
+  'db.public.write': 'Πίνακες που μπορεί να αλλάξει οποιοσδήποτε: {tables}',
+  'db.public.closed': 'Κανένας πίνακας δεν είναι ανοιχτός σε αιτήματα χωρίς υπογραφή.',
+  'db.public.more':
+    'Ισχύει και για τις προβολές που έχετε ανοίξει στον web_anon και για τις συναρτήσεις του σχήματος public, τις οποίες η Postgres αφήνει οποιονδήποτε να καλεί μέχρι να το αφαιρέσετε.',
+  'db.public.key':
+    'Με το κλειδί PGRST_JWT διαβάζονται και αλλάζουν τα πάντα: μην το βάζετε σε ιστοσελίδα ή σε εφαρμογή προς λήψη.',
+  'db.public.fail': 'Δεν ήταν δυνατή η αλλαγή της πρόσβασης',
 };

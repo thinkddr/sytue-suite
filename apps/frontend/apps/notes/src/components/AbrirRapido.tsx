@@ -6,13 +6,13 @@
  * nota, flechas e Intro, sin tocar el ratón. Es el «quick switcher» de
  * cualquier editor. Los cuadernos y las notas del cuaderno abierto salen al
  * instante; las de los demás, de la búsqueda del servicio (solo las indexables,
- * las mismas que encuentra el buscador).
+ * las mismas que encuentra el buscador). La última fila crea la nota con lo escrito.
  *
  * Su espejo en el escritorio es `abrir_rapido.go` de apps/fyne/apps/notes.
  */
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { Input, Modal, Resaltado, cx, EmptyState } from '@sytue/ui';
+import { Icon, Input, Modal, Resaltado, cx, EmptyState } from '@sytue/ui';
 import { contiene } from '@sytue/i18n';
 import type { Note, NoteHit, Notebook } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
@@ -136,6 +136,8 @@ export function AbrirRapido({
   buscar,
   recientes = [],
   aqui = { cuaderno: null, nota: null },
+  crearEn,
+  onCrear,
   onClose,
   onPick,
 }: {
@@ -149,12 +151,18 @@ export function AbrirRapido({
   recientes?: readonly Reciente[];
   /** Dónde se está: no se ofrece ir ahí. */
   aqui?: { cuaderno: string | null; nota: string | null };
+  /** El cuaderno en que caería una nota nueva; sin él (sin red) no se ofrece crearla. */
+  crearEn?: string | null;
+  /** `false` si no se ha podido, y ya se ha dicho: el diálogo se queda con lo escrito. */
+  onCrear?: (titulo: string) => Promise<boolean>;
   onClose: () => void;
   onPick: (o: OpcionIrA) => void;
 }): JSX.Element {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const [remotas, setRemotas] = useState<NoteHit[]>([]);
+  const [remoto, setRemoto] = useState<'listo' | 'buscando' | 'fallo'>('listo');
+  const [creando, setCreando] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -172,14 +180,24 @@ export function AbrirRapido({
     const consulta = q.trim();
     if (consulta.length < MINIMO_REMOTO) {
       setRemotas([]);
+      setRemoto('listo');
       return;
     }
+    setRemoto('buscando');
     // Lo que llega de una consulta ya pasada no se pinta.
     let vigente = true;
     const id = window.setTimeout(() => {
       buscar(consulta)
-        .then((r) => vigente && setRemotas(r))
-        .catch(() => vigente && setRemotas([]));
+        .then((r) => {
+          if (!vigente) return;
+          setRemotas(r);
+          setRemoto('listo');
+        })
+        .catch(() => {
+          if (!vigente) return;
+          setRemotas([]);
+          setRemoto('fallo');
+        });
     }, ESPERA);
     return () => {
       vigente = false;
@@ -198,10 +216,20 @@ export function AbrirRapido({
     const ya = new Set(ultimas.map((o) => o.id));
     return [...ultimas, ...todas.filter((o) => !ya.has(o.id))];
   }, [q, cuadernos, notas, remotas, t, recientes, cuadernoAqui, notaAqui]);
+  const titulo = q.trim();
+  const crear = Boolean(titulo && crearEn && onCrear);
+  const ultima = filas.length - (crear ? 0 : 1);
   const actual = filas[idx];
+  const enCrear = crear && idx === filas.length;
   const elegir = (o: OpcionIrA) => {
     onPick(o);
     onClose();
+  };
+  const crearla = async () => {
+    if (creando || !onCrear) return;
+    setCreando(true);
+    const hecha = await onCrear(titulo).finally(() => setCreando(false));
+    if (hecha) onClose();
   };
 
   return (
@@ -214,26 +242,37 @@ export function AbrirRapido({
           placeholder={t('quickOpen.placeholder')}
           aria-label={t('quickOpen.placeholder')}
           role="combobox"
-          aria-expanded={filas.length > 0}
+          aria-expanded={filas.length > 0 || crear}
           aria-controls="notes-ir-a-lista"
-          aria-activedescendant={actual ? `notes-ir-a-${actual.tipo}-${actual.id}` : undefined}
+          aria-activedescendant={
+            actual
+              ? `notes-ir-a-${actual.tipo}-${actual.id}`
+              : enCrear
+                ? 'notes-ir-a-crear'
+                : undefined
+          }
           autocomplete="off"
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
-              setIdx((i) => Math.min(i + 1, filas.length - 1));
+              setIdx((i) => Math.min(i + 1, ultima));
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setIdx((i) => Math.max(i - 1, 0));
             } else if (e.key === 'Enter' && actual) {
               e.preventDefault();
               elegir(actual);
+            } else if (e.key === 'Enter' && enCrear) {
+              e.preventDefault();
+              void crearla();
             }
           }}
         />
-        {filas.length === 0 ? (
-          <EmptyState compact icon="search" title={t('quickOpen.empty')} />
+        {filas.length === 0 && !crear ? (
+          remoto === 'listo' ? (
+            <EmptyState compact icon="search" title={t('quickOpen.empty')} />
+          ) : null
         ) : (
           <ul
             id="notes-ir-a-lista"
@@ -274,7 +313,7 @@ export function AbrirRapido({
                   >
                     <Glyph
                       name={o.tipo === 'cuaderno' ? 'notebook' : 'note'}
-                      size={15}
+                      size={18}
                       class="text-text-muted shrink-0"
                     />
                     <span class="min-w-0 flex-1 truncate">
@@ -287,8 +326,36 @@ export function AbrirRapido({
                 </li>
               );
             })}
+            {crear ? (
+              <li id="notes-ir-a-crear" role="option" aria-selected={enCrear}>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  disabled={creando}
+                  onMouseEnter={() => setIdx(filas.length)}
+                  onClick={() => void crearla()}
+                  class={cx(
+                    'text-text flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm pointer-coarse:min-h-[max(44px,2.75rem)]',
+                    enCrear ? 'bg-selected' : 'hover:bg-bg-subtle',
+                  )}
+                >
+                  <Icon name="plus" size={18} class="text-text-muted shrink-0" />
+                  <span class="min-w-0 flex-1 truncate">
+                    {t('quickOpen.create', { name: titulo })}
+                  </span>
+                  <span class="sytue-meta max-w-[40%] shrink-0 truncate">{crearEn}</span>
+                </button>
+              </li>
+            ) : null}
           </ul>
         )}
+        <p role="status" class="sytue-meta px-1 empty:sr-only">
+          {remoto === 'buscando'
+            ? t('search.searching')
+            : remoto === 'fallo'
+              ? t('search.failed')
+              : ''}
+        </p>
         <p class="sytue-meta px-1">{t('quickOpen.hint')}</p>
       </div>
     </Modal>

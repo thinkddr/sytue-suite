@@ -256,6 +256,9 @@ export const ro: AppCatalog<typeof en> = {
   'files.loadMore': 'Încărcați mai multe',
   'files.loadMoreFailed': 'Nu s-au putut încărca mai multe fișiere.',
   'files.retry': 'Încercați din nou',
+  'files.waiting.network': 'Nu s-a încărcat: conexiunea a eșuat.',
+  'files.waiting.space': 'Nu s-a încărcat: nu este suficient spațiu.',
+  'files.waiting.failed': 'Acestea nu au putut fi încărcate.',
   'files.waiting.hide': 'Ascunde',
   'files.refresh': 'Reîmprospătează',
   'files.cancel': 'Anulați',
@@ -300,6 +303,8 @@ export const ro: AppCatalog<typeof en> = {
   'files.copy.done': 'S-a creat o copie a „{name}”.',
   'files.copy.noSpace': 'Nu există suficient spațiu pentru copie.',
   'files.copy.failed': 'Copia nu a putut fi creată.',
+  'files.upload.moved':
+    'Alt dispozitiv a șters acest dosar. Ce ați adăugat acum se află în „{folder}”.',
   'files.upload.done': {
     one: '1 fișier încărcat.',
     few: '{count} fișiere încărcate.',
@@ -307,6 +312,8 @@ export const ro: AppCatalog<typeof en> = {
   },
   'files.upload.quota': 'Cotă depășită: {uploaded} din {count} încărcate.',
   'files.upload.partial': '{uploaded} din {count} încărcate; {failed} nu au putut fi încărcate.',
+  'files.aside':
+    'Ceva din Drive-ul dumneavoastră nu poate fi citit și nu apare aici. Restul este în regulă.',
   'files.favorite.failed': 'Favoritele nu au putut fi actualizate.',
   'files.star.add': 'Adăugați „{name}” la favorite',
   'files.star.remove': 'Eliminați „{name}” din favorite',
@@ -591,6 +598,7 @@ export const ro: AppCatalog<typeof en> = {
   'trash.restore': 'Restaurați',
   'trash.purge': 'Ștergeți definitiv',
   'trash.restored': '„{name}” a fost restaurat.',
+  'trash.restoredAs': 'Restaurat ca „{name}” în „{folder}”.',
   'trash.restoreConflict': 'Există deja un element numit „{name}” în dosarul său.',
   'trash.restoreFailed': 'Restaurarea nu a reușit.',
   'trash.purged': '„{name}” a fost șters definitiv.',
@@ -797,11 +805,16 @@ export const ro: AppCatalog<typeof en> = {
   'details.contents': 'Conținut',
   'details.files': { one: '1 fișier', few: '{count} fișiere', other: '{count} de fișiere' },
   'details.folders': { one: '1 dosar', few: '{count} dosare', other: '{count} de dosare' },
+  'files.upload.queued': 'Se va încărca imediat ce se termină operațiunea în curs.',
+  'files.upload.andMore': 'și încă {count}',
   'files.upload.canceled': {
     one: 'Încărcare anulată. A fost încărcat 1 fișier.',
     few: 'Încărcare anulată. Au fost încărcate {count} fișiere.',
     other: 'Încărcare anulată. Au fost încărcate {count} de fișiere.',
   },
+  'files.download.progress': 'Se descarcă {name}',
+  'files.download.tooLarge':
+    '{name} este prea mare pentru browser. Descărcați-l cu aplicația pentru computer.',
   'files.copy.name': 'Copie – {name}',
   'files.copy.progress': 'Se copiază {current}/{total}: {name}',
   'files.copy.canceled': 'Copiere anulată.',

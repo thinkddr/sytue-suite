@@ -72,12 +72,18 @@ type Pantalla struct {
 	Contenido *Contenido
 	// Aviso es la franja verde de «hecho»; Error, la roja. Los dos YA traducidos.
 	Aviso, Error string
+	// borrarCompartido quita la copia temporal de lo último que se compartió.
+	borrarCompartido func()
 	// noEstaba es el aviso de la última página escrita que no existe.
 	noEstaba string
 	// porEnfocar es el turno, más uno, del campo de la página que coge el foco en cuanto se
 	// dibuje: 0, ninguno. Y sinResaltar, que no se pinta de color lo que se puede rellenar.
 	porEnfocar  int
 	sinResaltar bool
+	// relectura cuenta las veces que se ha pedido el documento: una de antes puede llegar después.
+	relectura int
+	// seguirEn es el campo de la página en el que se estaba al volver a leer el documento.
+	seguirEn *campoHoja
 	// preguntandoRespuestas es que ya se pregunta qué hacer con lo no guardado.
 	preguntandoRespuestas bool
 	// Copia es la ruta de la copia que dejó la última operación, para abrirla.
@@ -98,12 +104,17 @@ type Pantalla struct {
 	AlTitulo func(nombre string)
 	// AlEntrar abre el inicio de sesión de Sytue ID (sin sesión). Nil: no se ofrece.
 	AlEntrar func()
-	// AlCrear crea un PDF en blanco, AlElegir abre uno del disco y AlEscanear convierte
-	// fotos en un PDF: la portada y el grupo «Archivo» de la cinta. Nil: no se ofrecen.
-	AlCrear, AlElegir, AlEscanear func()
+	// AlCrear crea un PDF en blanco y AlElegir abre uno del disco: la portada y el grupo
+	// «Archivo» de la cinta. AlEscanear convierte fotos en un PDF, y AlPegar, lo copiado: solo
+	// en la portada. Nil: no se ofrecen.
+	AlCrear, AlElegir, AlEscanear, AlPegar func()
 	// AlAbrirLocal abre un PDF de la máquina como «Abrir un archivo»: por aquí vuelve el
 	// firmado de la aplicación de firma. Nil: no vuelve solo.
 	AlAbrirLocal func(ruta string)
+
+	// paleta es en la que están sus funciones, y dejarPaleta las quita (funciones.go).
+	paleta      *ui.PaletaDeLaSuite
+	dejarPaleta func()
 
 	// Portada es lo que se ve sin documento; la monta PonerPortada.
 	Portada *Portada
@@ -163,7 +174,8 @@ type Pantalla struct {
 	textos     [][]Fragmento
 
 	// Lo marcado sobre las hojas y todavía sin aplicar, y el tipo del próximo campo.
-	zonas []ZonaCensura
+	zonas   []ZonaCensura
+	censura enCensura
 	// comentarios son los elegidos en una página, en el orden en que se eligieron.
 	comentarios []int
 	// medio es el vídeo o el sonido elegido con su herramienta, y medioNuevo, la página, más uno,
@@ -187,6 +199,10 @@ type Pantalla struct {
 	ultima  TextoPuesto
 	// marcoEnfocado: lo elegido tenía el teclado al volver a leer el documento.
 	marcoEnfocado bool
+	// propiedades es el panel abierto con cómo se ven los comentarios elegidos; nil, ninguno.
+	propiedades *propiedadesDeComentarios
+	// sugeridas es la lista de lo escrito en otros formularios (entradasdeformulario.go).
+	sugeridas ui.Sugerencias
 	// zonaEnfocada: lo tenía lo que se ha quitado, y le toca al que venía detrás.
 	zonaEnfocada bool
 	camposNuevos []CampoMarcado
@@ -246,6 +262,9 @@ type Pantalla struct {
 	atajos map[fyne.KeyName]func()
 	// dibujando es la hoja con algo a medio dibujar por puntos.
 	dibujando *Hoja
+	// altura es la del próximo volumen, como se escribe en campoAltura.
+	altura      string
+	campoAltura *ui.Entrada
 	// trasRed lo llama la pantalla al terminar de atender una respuesta del motor, ya en
 	// el hilo de la interfaz. Es para las pruebas: esperar a él ordena la memoria.
 	trasRed func()
@@ -266,7 +285,7 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 	}
 	p.barra.AlIrA, p.barra.AlNoEncontrar = p.irAEscrita, p.paginaDesconocida
 	p.barra.AlZoom = p.CambiarZoom
-	p.barra.AlAjuste = p.PonerAjuste
+	p.barra.AlAjuste, p.barra.AlPonerZoom = p.PonerAjuste, p.PonerZoom
 	p.barra.AlDosPaginas = func(v bool) { p.DosPaginas = v; p.encuadrar() }
 	p.barra.AlLeer = p.leer
 	p.barra.AlVolver = func() {
@@ -277,6 +296,9 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 	p.barra.AlPanel = func(v bool) { p.PanelAbierto = v; p.Recomponer() }
 	p.barra.AlPulsarDialogo = p.abrirDialogo
 	p.barra.AlDescargar, p.barra.AlImprimir = p.descargar, p.imprimir
+	if ui.PuedeCompartir() {
+		p.barra.AlCompartir = p.compartir
+	}
 	p.barra.AlDescargarTexto, p.barra.AlResumen, p.barra.AlCopiarPagina = p.descargarTexto, p.descargarResumen, p.copiarPagina
 	p.montarVista()
 	return p
@@ -302,6 +324,7 @@ func (p *Pantalla) Recomponer() {
 	if e := p.escribe; e != nil && !e.saliendo && p.barra.Herramienta != EditarTexto {
 		e.salir(nil)
 	}
+	p.pedirCensura()
 	p.con(p.activa, p.recomponer)
 	p.raiz.Refresh()
 }
@@ -316,6 +339,7 @@ func (p *Pantalla) recomponer() {
 	}
 	b.SinImpresion = sinImpresion()
 	p.alRecomponer()
+	p.lecturaAlDia()
 	b.Pagina, b.Zoom, b.Ajuste, b.DosPaginas = p.PaginaActual, p.Zoom, p.Ajuste, p.DosPaginas
 	b.EnColumna = p.enColumna() != nil
 	if b.EnColumna {
@@ -339,6 +363,7 @@ func (p *Pantalla) recomponer() {
 		p.sincronizarHojas()
 		p.etiquetasAlDia()
 		p.seguirTintas()
+		defer p.recogerFocoDeCensura()
 		defer p.recogerFocoDeArticulos()
 		// La cinta se acaba de rehacer: una pista que estuviera abierta es de un botón
 		// que ya no está y no recibirá nunca su MouseOut.
@@ -348,6 +373,9 @@ func (p *Pantalla) recomponer() {
 		}
 		p.marco.Objects = []fyne.CanvasObject{b.Objeto(), cuerpo}
 		p.raiz.Objects = []fyne.CanvasObject{p.marco, p.portal}
+		if p.soloLaHoja {
+			p.raiz.Objects = []fyne.CanvasObject{p.marco, p.barritaDeLectura(), p.portal}
+		}
 		p.marco.Refresh()
 		if p.enCajon() {
 			p.abrirCajon()
@@ -515,6 +543,7 @@ func (p *Pantalla) montarVisor() {
 		p.panel.rell.enPagina = map[string][]func(){} // los de las hojas de antes
 	}
 	p.articulos.numeros.empezar()
+	p.censura.pulsables.empezar()
 	p.enCada(p.montarHojas)
 	p.visor = container.NewStack()
 	// El panel se CONSERVA al volver a leer el documento tras un cambio: la pestaña
@@ -548,7 +577,7 @@ func (p *Pantalla) montarHojas() {
 		h.nombre = c.NombreDePagina(pag.Numero)
 		h.PonerEnlaces(p.enlacesDe(pag))
 		h.editables = p.enlacesEditables(pag)
-		h.numeros = p.numerosDeZonas(pag)
+		h.numeros, h.censuras = p.numerosDeZonas(pag), p.censurasPulsables(pag)
 		h.comentables = p.comentablesDe(pag)
 		h.puestos = p.camposPuestos(h)
 		h.medios = p.mediosDeLaHoja(pag)
@@ -614,6 +643,7 @@ func (p *Pantalla) PonerContenido(c *Contenido) {
 	}
 	p.Estado = editor.Listo
 	p.marcoEnfocado = p.marcoEnfocado || slices.ContainsFunc(p.hojas, func(h *Hoja) bool { return h.marco != nil && h.marco.enfocado })
+	p.seguirEn = p.campoEnfocado()
 	p.visor = nil
 	p.enCada(func() {
 		p.hojas = nil
@@ -644,6 +674,7 @@ func (p *Pantalla) PonerContenido(c *Contenido) {
 	} else {
 		p.volverAlSitio()
 	}
+	p.propiedades.releer()
 	p.pedirLote(1)
 	p.enCada(func() {
 		if p.PaginaActual > 1 {
@@ -679,6 +710,7 @@ func (p *Pantalla) ponerImagen(n int, img image.Image) {
 				h.PonerImagen(nil, p.t("pdf.page.failed"), "")
 			}
 		}
+		p.alLlegarElDibujo(n)
 	})
 	if p.panel != nil {
 		p.panel.RefrescarMiniatura(n)
@@ -690,18 +722,14 @@ func (p *Pantalla) ponerImagen(n int, img image.Image) {
 // páginas de las anotaciones desde 0 y las páginas desde 1.
 func (p *Pantalla) marcasDe(pag Pagina) []Marca {
 	out := p.halla.marcas(pag, func(z ZonaEncontrada) bool { return !p.sinComentarios || !p.enUnComentario(z) })
-	for _, z := range p.zonas {
-		if z.Pagina == pag.Numero-1 {
-			out = append(out, Marca{Rect: z.Rect, Clase: MarcaCensura})
-		}
-	}
+	out = append(out, p.marcasDeCensura(pag)...)
 	for _, c := range p.camposNuevos {
 		if c.Pagina == pag.Numero-1 {
 			out = append(out, Marca{Rect: c.Rect, Clase: MarcaCampo, Titulo: c.Nombre})
 		}
 	}
 	for _, a := range p.Contenido.Anotaciones {
-		if a.Pagina == pag.Numero-1 && (!p.sinComentarios || a.Tipo == "Redact") {
+		if a.Pagina == pag.Numero-1 && !esRespuesta(a) && (!p.sinComentarios || a.Tipo == "Redact") {
 			titulo := a.Texto
 			if titulo == "" {
 				titulo = a.Tipo
@@ -709,7 +737,7 @@ func (p *Pantalla) marcasDe(pag Pagina) []Marca {
 			out = append(out, Marca{Rect: a.Rect, Clase: MarcaAnotacion, Titulo: titulo})
 		}
 	}
-	return slices.Concat(out, p.marcasDeMultimedia(pag), p.marcasDeEtiquetas(pag), p.marcaDeImprenta(pag), p.marcasDeArticulo(pag))
+	return slices.Concat(out, p.marcasDeMultimedia(pag), p.marcasDeEtiquetas(pag), p.marcaDeSitio(pag), p.marcasDeArticulo(pag))
 }
 
 // enlacesDe son las zonas pulsables de esa página: un salto interno lleva a su página y
@@ -745,7 +773,7 @@ func (c *conPanel) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 func (c *conPanel) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	if t.Width < Estrecho {
+	if t.Width < Estrecho || c.p.soloLaHoja {
 		objs[0].Hide()
 		objs[1].Move(fyne.NewPos(0, 0))
 		objs[1].Resize(t)
@@ -776,12 +804,20 @@ var _ fyne.Layout = (*marcoPantalla)(nil)
 
 func (m *marcoPantalla) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	c := objs[1].MinSize()
-	return fyne.NewSize(max(objs[0].MinSize().Width, c.Width), m.p.barra.Alto()+c.Height)
+	return fyne.NewSize(max(objs[0].MinSize().Width, c.Width), m.alto()+c.Height)
+}
+
+// alto es lo que ocupa la cinta, que en el modo lectura no se ve.
+func (m *marcoPantalla) alto() float32 {
+	if m.p.soloLaHoja {
+		return 0
+	}
+	return m.p.barra.Alto()
 }
 
 // hayFranja dice si bajo la cinta hay alguna franja.
 func (p *Pantalla) hayFranja() bool {
-	return p.Error != "" || p.Aviso != "" || len(p.zonas) > 0 || p.conFranjaDeCampos() || p.conFranjaDeImagenes() || p.conFranjaDeMedios() || p.conFranjaDeObjetos() || p.conFranjaDeTextos() || p.hayEnElFormulario() || p.conMandos()
+	return p.Error != "" || p.Aviso != "" || p.conFranjaDeCensura() || p.conFranjaDeCampos() || p.conFranjaDeImagenes() || p.conFranjaDeMedios() || p.conFranjaDeObjetos() || p.conFranjaDeTextos() || p.hayEnElFormulario() || p.conMandos()
 }
 
 func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -803,7 +839,12 @@ func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 			fyne.Do(p.Recomponer)
 		}
 	}
-	alto := p.barra.Alto()
+	if p.soloLaHoja {
+		objs[0].Hide()
+	} else {
+		objs[0].Show()
+	}
+	alto := m.alto()
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(t.Width, alto))
 	objs[1].Move(fyne.NewPos(0, alto))

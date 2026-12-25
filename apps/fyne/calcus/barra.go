@@ -10,6 +10,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -48,6 +49,7 @@ type Barra struct {
 	boton     *editor.BotonCinta
 	cancelar  *editor.BotonCinta
 	confirmar *editor.BotonCinta
+	trayendo  bool // el texto que cambia lo pone Sincronizar, no quien escribe
 	enfocado  bool
 	// T traduce los rótulos del ▾; lo pone el lienzo, que es quien tiene el traductor.
 	T func(clave string) string
@@ -60,6 +62,12 @@ type Barra struct {
 	// campo es dónde está el campo, para colgar debajo la lista del autocompletado.
 	campo fyne.Position
 	rend  *barraRenderer
+
+	// pendiente es la celda de lo que se está escribiendo aquí y aún no se ha guardado: hasta
+	// entonces nada lo pisa, y al salir de la barra va a esa celda aunque la elegida ya sea otra.
+	pendiente *Celda
+	// guardada es la versión del libro que dejó lo último que se guardó al salir de la barra.
+	guardada uint64
 
 	// nombre es el editor del cuadro de nombres. Sin el foco escribe en tinta
 	// transparente y lo que se ve es el rótulo centrado (el `text-center` del `<input>`
@@ -85,6 +93,9 @@ func NuevaBarra(r *Rejilla) *Barra {
 				return
 			}
 			b.enfocado = f
+			if f {
+				b.guardada = 0 // el ✕ ya no se refiere a lo de antes
+			}
 			if b.AlEnfocar != nil {
 				b.AlEnfocar(f)
 			}
@@ -97,8 +108,8 @@ func NuevaBarra(r *Rejilla) *Barra {
 	b.eds[1] = ui.NuevoEditorPlanoMultilinea(EscalonFxDesplegada, alEnfocar(1))
 	for _, ed := range b.eds {
 		ed.Tecla = b.tecla
+		ed.Atajo = b.atajoDelCampo
 	}
-	b.eds[1].Atajo = b.atajoDesplegada
 	b.nombre = ui.NuevoEditorPlanoDesplazable(tema.TextoXS, b.alEnfocarNombre)
 	b.nombre.Tecla = b.teclaNombre
 	b.desplegada = fxDesplegadaRecordada()
@@ -194,11 +205,42 @@ func (b *Barra) t(clave string) string {
 	return b.T(clave)
 }
 
+// escrita apunta que lo que hay en el campo lo ha tecleado alguien.
+func (b *Barra) escrita() {
+	if b.enfocado && !b.trayendo && b.pendiente == nil {
+		s := b.R.Seleccion()
+		b.pendiente = &s
+	}
+}
+
+// guardar pasa a su celda lo escrito y sin guardar, si lo hay.
+func (b *Barra) guardar() {
+	p := b.pendiente
+	if p == nil {
+		return
+	}
+	b.pendiente = nil
+	antes := b.R.L.version
+	b.R.escribirEn(*p, b.ed.Texto())
+	if b.guardada = b.R.L.version; b.guardada == antes {
+		b.guardada = 0
+	}
+	b.Sincronizar()
+}
+
 // Sincronizar trae a la barra lo que hay en la celda ancla. La llama la rejilla cada
 // vez que la selección se mueve o el contenido cambia.
 func (b *Barra) Sincronizar() {
 	s := b.R.Seleccion()
-	texto := b.R.L.Crudo(s.C, s.F)
+	if p := b.pendiente; p != nil {
+		if *p != s {
+			b.guardar()
+		}
+		return
+	}
+	b.trayendo = true
+	defer func() { b.trayendo = false }()
+	texto := b.R.L.Edicion(s.C, s.F)
 	if b.R.L.FormulaOculta(s.C, s.F) {
 		texto = "" // la fórmula oculta de una hoja protegida no se enseña
 	}
@@ -273,7 +315,9 @@ func (b *Barra) Rotulo() string {
 // Confirmar aplica lo escrito en la barra a la celda activa y baja una fila (Intro / ✓).
 func (b *Barra) Confirmar() {
 	s := b.R.Seleccion()
+	b.pendiente = nil
 	if !b.R.Escribir(b.ed.Texto()) && !b.R.SoloLectura {
+		b.Sincronizar() // lo rechazado no se queda en la barra
 		return
 	}
 	b.R.Seleccionar(s.C, s.F+1, false)
@@ -281,7 +325,14 @@ func (b *Barra) Confirmar() {
 }
 
 // Cancelar descarta lo escrito en la barra y restaura el valor de la celda (Esc / ✕).
+//
+// Con el dedo, pulsar el botón ya le ha quitado el foco al campo, y lo escrito se guardó: se
+// deshace.
 func (b *Barra) Cancelar() {
+	if b.pendiente == nil && b.guardada != 0 && b.guardada == b.R.L.version && b.R.L.Deshacer() && b.R.AlEditar != nil {
+		b.R.AlEditar()
+	}
+	b.pendiente, b.guardada = nil, 0
 	b.Sincronizar()
 	b.R.recuperarFoco()
 }
@@ -293,6 +344,7 @@ func (b *Barra) tecla(k *fyne.KeyEvent) bool {
 		b.Confirmar()
 		return true
 	case fyne.KeyEscape:
+		b.pendiente = nil
 		b.Sincronizar()
 		return true
 	case fyne.KeyTab:
@@ -312,21 +364,13 @@ func (b *Barra) tecla(k *fyne.KeyEvent) bool {
 	}
 }
 
-// atajoDesplegada pega en el campo desplegado sin saltos de línea, que una celda no
-// tiene: el de varias líneas los dejaría pasar y el de una línea los cambia por
-// espacios, así que se hace lo mismo para que desplegar no cambie lo que se escribe.
-func (b *Barra) atajoDesplegada(s fyne.Shortcut) bool {
-	p, ok := s.(*fyne.ShortcutPaste)
-	if !ok || p.Clipboard == nil {
-		return false
+// atajoDelCampo: Alt+Intro abre otra línea, que solo se ve desplegada, y lo que se pega entra
+// como texto (el campo de una línea cambia sus saltos por espacios).
+func (b *Barra) atajoDelCampo(s fyne.Shortcut) bool {
+	if a, ok := s.(*desktop.CustomShortcut); ok && a.Modifier == fyne.KeyModifierAlt && a.KeyName == fyne.KeyReturn {
+		b.Desplegar(true)
 	}
-	texto := p.Clipboard.Content()
-	if !strings.ContainsAny(texto, "\r\n") {
-		return false
-	}
-	texto = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(texto)
-	b.ed.Entry.TypedShortcut(&fyne.ShortcutPaste{Clipboard: portapapelesFijo(texto)})
-	return true
+	return altIntro(s, b.ed) || pegarTexto(s, b.ed)
 }
 
 // portapapelesFijo es un portapapeles que solo da ese texto: el de verdad, ya sin

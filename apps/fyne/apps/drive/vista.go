@@ -215,6 +215,10 @@ func (p *Pantalla) enseñarVista(vp *vistaPrevia) *vistaPrevia {
 	if p.win == nil || vp.i < 0 || vp.i >= len(vp.lista) {
 		return nil
 	}
+	if vp.directaAlSistema() {
+		vp.enElSistema()
+		return nil
+	}
 	vp.v = p.variante()
 	vp.alto = p.win.Canvas().Size().Height * 0.65
 	vp.cuerpo = container.New(ui.Columna{})
@@ -429,6 +433,10 @@ func (vp *vistaPrevia) ficha(el Elemento) fyne.CanvasObject {
 	}
 	if abrir := vp.abrirFuera(el); abrir != nil {
 		b := ui.NuevoBoton(tr.T("action.openInApp", nil), abrir).Con(ui.Secundario, ui.TallaSM)
+		hijos = append(hijos, container.New(ui.Margen{Arr: tema.Espacio(2)}, container.NewCenter(b)))
+	}
+	if hayVistaRapida() {
+		b := ui.NuevoBoton(tr.T("shell.os.preview", nil), vp.enElSistema).Con(ui.Secundario, ui.TallaSM)
 		hijos = append(hijos, container.New(ui.Margen{Arr: tema.Espacio(2)}, container.NewCenter(b)))
 	}
 	// `py-6`, y el hueco de dos entre las líneas.

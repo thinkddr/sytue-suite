@@ -175,6 +175,39 @@ func TestElMensajeDeEstadoVuelveYCaduca(t *testing.T) {
 	}
 }
 
+// TestElMensajeNoDeshaceLaPresencia: guardar o quitar el mensaje deja la presencia recién elegida,
+// y con quien está desconectado lo vuelve a poner en línea.
+//
+// VISTO EN ROJO (2026-12-24): el menú mandaba la que él tenía, que aún no era la confirmada.
+func TestElMensajeNoDeshaceLaPresencia(t *testing.T) {
+	aparte(t)
+	hub := &hubDeUna{}
+	srv := httptest.NewServer(hub)
+	t.Cleanup(srv.Close)
+	s := Abrir(test.NewTempApp(t), "sytue.invalid")
+	s.Hub = api.NewHub(srv.URL, s.Sesion, nil)
+	s.Sesion.Adoptar(auth.Tokens{Access: "tok", Refresh: "r", Subject: "ada", Expiry: time.Now().Add(time.Hour)})
+	poner := func(texto string, quiere api.EstadoPresencia) {
+		t.Helper()
+		if err := s.PonerEstado(t.Context(), "", texto, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		if e := s.Estado(); e.Presencia != quiere || e.Mensaje != texto || hub.mensaje() != texto {
+			t.Errorf("con %q queda %q con %q", texto, e.Presencia, e.Mensaje)
+		}
+	}
+	poner("De feria", api.EnLinea)
+	for elegida, conMensaje := range map[api.EstadoPresencia]api.EstadoPresencia{
+		api.NoMolestar: api.NoMolestar, api.Desconectado: api.EnLinea,
+	} {
+		if err := s.PonerPresencia(t.Context(), elegida); err != nil {
+			t.Fatal(err)
+		}
+		poner("", elegida)
+		poner("De feria", conMensaje)
+	}
+}
+
 // TestElEstadoDeRoomsSeMuda: lo que Sytue Rooms guardaba con su clave pasa a la común.
 func TestElEstadoDeRoomsSeMuda(t *testing.T) {
 	aparte(t)

@@ -70,7 +70,7 @@ func servicioConForja(t *testing.T, f *forjaDeMentira) *Service {
 	restore := ssrfhttp.SetIPPolicyForTest(func(net.IP) bool { return false })
 	t.Cleanup(restore)
 
-	cl := forge.New(f.URL, "cloud", "secreto", "https://cloud.sytue.eu/api/forge/callback")
+	cl := forge.New(f.URL, "cloud", "secreto", "https://cloud.sytue.eu/cloud/api/forge/callback")
 	if cl == nil {
 		t.Fatal("el cliente de la forja no se construyó")
 	}

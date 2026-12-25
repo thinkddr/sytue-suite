@@ -56,7 +56,7 @@ import (
 // (`escritorio.Avisar`). En el resto sale el `SendNotification` de Fyne, que no lleva ni
 // callback ni URL, y el destino sigue a un clic de distancia en la campana.
 //
-// ponytail: tampoco hay ACCIONES en el aviso —«responder», «archivar»—.
+// Los botones del aviso —«Archivar», «Responder»— están en accionesaviso.go.
 
 // avisoDelSistema decide si un aviso del Hub tiene que salir al sistema operativo.
 //
@@ -170,11 +170,14 @@ func (a *avisosBarra) anunciar(n api.HubNotification) {
 	m := app.Metadata()
 	// El título, en el idioma de esta máquina (`params`); el cuerpo es el del emisor.
 	titulo, cuerpo := TituloAviso(a.t, n), CuerpoAviso(a.t.Locale(), n)
+	reunion := a.reunionDe(n)
 	if err := avisarSistema(escritorio.Aviso{
 		ID: m.ID, Nombre: m.Name, Esquema: m.Custom["esquema"], Titulo: titulo, Cuerpo: cuerpo,
 		// Con la app ya cerrada no hay `AlPulsar` que llamar: el aviso lleva su destino.
 		Destino:  escritorio.DestinoDe(n.ID, n.Source, n.URL),
 		AlPulsar: func() { fyne.Do(func() { a.pulsar(n) }) },
+		Acciones: a.accionesDe(n, reunion != ""),
+		AlActuar: func(id, texto string) { fyne.Do(func() { a.actuar(n, id, texto, reunion) }) },
 	}); err != nil {
 		avisoDeRespaldo(app, titulo, cuerpo)
 	}

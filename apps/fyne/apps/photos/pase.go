@@ -205,7 +205,7 @@ func (a *App) cambiarPase(cambio func(*AjustesPase)) {
 
 // paseDelAlbum abre el visor en la primera foto del álbum, ya pasando.
 func (a *App) paseDelAlbum() {
-	if len(a.uno.fotos) < 2 {
+	if len(a.visiblesDelAlbum()) < 2 {
 		return
 	}
 	a.abrirVisor(desdeAlbum, 0)
@@ -220,7 +220,21 @@ func (a *App) salirDelVisor() {
 		a.pintarVisor()
 		return
 	}
+	a.cerrarVisorYVolver()
+}
+
+// cerrarVisorYVolver cierra el visor y deja a la vista, y con el foco, la última foto que se
+// ha mirado: se abre la 10, se pasa hasta la 80 y la página está en la 80.
+func (a *App) cerrarVisorYVolver() {
+	if a.vis == nil {
+		return
+	}
+	f, hay := a.vis.foto()
+	enLaPagina := a.vis.origen != desdeSuelta // la suelta no sale de la página
 	a.cerrarVisor()
+	if hay && enLaPagina {
+		a.enfocarFoto(f.ID)
+	}
 }
 
 // mandoAjustesPase es cómo va el pase: segundos por foto, orden, bucle y pantalla

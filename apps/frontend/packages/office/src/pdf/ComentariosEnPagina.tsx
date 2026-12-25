@@ -8,14 +8,17 @@
  * Lo que se pulsa de una figura es su borde: dentro hay texto que se selecciona y enlaces
  * que se siguen.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { cx } from '@sytue/ui';
 import type { docsT } from '../i18n';
 import { acomodar, ACOMODOS_SIN_IGUALAR, envolvente, type Acomodo } from './acomodar';
 import { aSVG, aPDF, colorARGB, rectEnSVG, type AnotacionLeida, type Pagina } from './api';
 import {
+  alAgrupar,
+  alDesagrupar,
   COLORES,
   estirar,
+  gruposDe,
   mover,
   rectEnPDF,
   seEligeEnLaPagina,
@@ -33,7 +36,9 @@ import {
   useCajaMovil,
   type Arrastre,
 } from './cajaMovil';
+import { esTexto, llevaLinea } from './aspectoDeComentario';
 import { MenuDeAcomodo } from './MenuDeAcomodo';
+import { PropiedadesDeComentarios } from './PropiedadesDeComentarios';
 import { claveDeTipo } from './tipos';
 import { useVista } from './vista';
 
@@ -79,6 +84,11 @@ export function ComentariosEnPagina(p: Props) {
   };
   const varios = useVista()?.varios === true;
   const pulsado = useRef<number | null>(null);
+  const grupos = useMemo(() => {
+    const lista: ComentarioDePagina[] = [];
+    for (const a of p.comentarios) lista[a.cual] = a;
+    return gruposDe(lista).map((g) => g.map((n) => lista[n]!));
+  }, [p.comentarios]);
   const juntos = useCajaMovil({
     zoom,
     elegido: true,
@@ -118,6 +128,8 @@ export function ComentariosEnPagina(p: Props) {
               {...p}
               a={a}
               juntos={elegidos.includes(a.cual) ? enGrupo : null}
+              grupo={grupos[a.cual]!}
+              onCogerGrupo={juntos.llevarDesde}
               onEscribir={() => setEscribiendo(a.cual)}
             />
           ))}
@@ -127,6 +139,7 @@ export function ComentariosEnPagina(p: Props) {
           {...p}
           vistos={vistos}
           caja={todas}
+          grupo={grupos[vistos[0]!.cual]!}
           escribiendo={vistos.length === 1 && escribiendo === vistos[0]!.cual}
           onEscribir={(si) => setEscribiendo(si ? vistos[0]!.cual : null)}
           onAcomodar={(como) => void guardar(acomodar(pagina, cajas, como))}
@@ -140,7 +153,14 @@ export function ComentariosEnPagina(p: Props) {
 const noSeMueve = (a: ComentarioDePagina): boolean => a.bloqueado === true || vaConSuTexto(a);
 
 function Comentario(
-  p: Props & { a: ComentarioDePagina; juntos: Juntos | null; onEscribir: () => void },
+  p: Props & {
+    a: ComentarioDePagina;
+    juntos: Juntos | null;
+    /** Los que van con él, y él. */
+    grupo: readonly ComentarioDePagina[];
+    onCogerGrupo: (e: PointerEvent) => void;
+    onEscribir: () => void;
+  },
 ) {
   const { a, pagina, zoom, t, juntos } = p;
   const elegido = p.elegidos.includes(a.cual);
@@ -148,10 +168,12 @@ function Comentario(
   const puntos = (a.puntos ?? []).map(([x, y]) => aSVG(pagina, x, y));
   const tiradores = tiradoresDe(a);
   const conPuntos = puntos.length > 0 && tiradores !== 'esquinas';
-  const grupo = useRef<SVGGElement>(null);
-  // Elegido desde la lista, o recién vuelto a cargar: el teclado sigue en él.
+  const nodo = useRef<SVGGElement>(null);
+  // Elegido desde la lista, o recién vuelto a cargar: el teclado sigue en él, o en el que ya
+  // estaba si los han elegido a la vez.
   useEffect(() => {
-    if (elegido) grupo.current?.focus({ preventScroll: true });
+    if (elegido && !document.activeElement?.closest('[data-comentario][aria-pressed="true"]'))
+      nodo.current?.focus({ preventScroll: true });
   }, [elegido]);
   /** Cómo queda con lo arrastrado. */
   const conArrastre = (x: Arrastre | null): { caja: Caja; puntos: [number, number][] } => {
@@ -226,12 +248,20 @@ function Comentario(
     'pointer-events': soloBorde || conPuntos ? 'stroke' : 'all',
     ...agarre(-1),
     onPointerDown: (e: PointerEvent) => {
-      if (!e.shiftKey && (elegido || !varios)) {
+      const solo = !e.shiftKey && (elegido || !varios);
+      const conOtros = !elegido && p.grupo.length > 1;
+      if (solo && !conOtros) {
         agarre(-1).onPointerDown(e);
         return;
       }
       e.stopPropagation();
-      if (e.shiftKey) p.onElegir(a.cual, true);
+      if (!solo) {
+        if (e.shiftKey) p.onElegir(a.cual, true);
+        return;
+      }
+      p.onElegir(a.cual);
+      // Con el ratón se cogen a la primera, y se mueven todos.
+      if (e.pointerType !== 'touch' && !p.trabajando && !p.grupo.some(noSeMueve)) p.onCogerGrupo(e);
     },
     // Al soltar: arrastrar sigue desplazando el documento, o moviendo los elegidos.
     onClick: (e: MouseEvent) => varios && !e.shiftKey && !arrastre && p.onElegir(a.cual, true),
@@ -249,7 +279,7 @@ function Comentario(
         : esquinasDe(q.caja);
   return (
     <g
-      ref={grupo}
+      ref={nodo}
       role="button"
       // En minúsculas: en un SVG el atributo se escribe tal cual, y `tabIndex` no existe.
       tabindex={0}
@@ -282,6 +312,8 @@ function Comentario(
 function Opciones(
   p: Props & {
     vistos: readonly ComentarioDePagina[];
+    /** Con quién va el primero. */
+    grupo: readonly ComentarioDePagina[];
     /** La que los abarca a todos. */
     caja: Caja;
     escribiendo: boolean;
@@ -302,6 +334,12 @@ function Opciones(
     : undefined;
   const grosores = vistos.map((x) => x.grosor ?? 0);
   const grosor = grosores.every((g) => g === grosores[0]) ? grosores[0]! : '';
+  const agrupados =
+    p.grupo.length === vistos.length && vistos.every((x) => p.grupo.some((y) => y.cual === x.cual));
+  // El reemplazo de un texto ya son dos que van juntos.
+  const reemplaza = vistos.some(
+    (x) => x.tipo === 'Caret' && p.comentarios.some((y) => y.grupo && y.respuesta_a === x.cual),
+  );
   const botones = () => (
     <>
       {vistos.length === 1 && (
@@ -322,6 +360,16 @@ function Opciones(
           quieto={p.trabajando}
           onAcomodar={p.onAcomodar}
         />
+      )}
+      {vistos.length > 1 && (agrupados || !reemplaza) && (
+        <button
+          type="button"
+          disabled={fijo}
+          class={BOTON_EN_PAGINA}
+          onClick={() => void p.onCambiar(agrupados ? alDesagrupar(vistos) : alAgrupar(vistos))}
+        >
+          {t(agrupados ? 'slides.ungroup' : 'slides.group')}
+        </button>
       )}
       {!vistos.some((x) => x.tipo === 'Stamp') &&
         COLORES.map((x) => {
@@ -348,7 +396,7 @@ function Opciones(
             </button>
           );
         })}
-      {grosores.every((g) => g > 0) && (
+      {vistos.every((x) => llevaLinea(x) && !esTexto(x) && x.grosor) && (
         <select
           disabled={fijo}
           value={String(grosor)}
@@ -367,6 +415,12 @@ function Opciones(
             ))}
         </select>
       )}
+      <PropiedadesDeComentarios
+        t={t}
+        vistos={vistos}
+        trabajando={p.trabajando}
+        onCambiar={p.onCambiar}
+      />
       <ElegirVarios t={t} />
       <button
         type="button"

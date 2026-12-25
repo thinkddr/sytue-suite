@@ -38,6 +38,10 @@ type PDFFirmaOpciones struct {
 	// Campo firma dentro de un campo de firma vacío del documento: su página y su
 	// recuadro mandan sobre los de arriba.
 	Campo string `json:"Campo,omitempty"`
+	// TodasLasPaginas la pone en las de Paginas («1-3,7», «:pares»; vacío, todas): firma en la
+	// primera y repite su dibujo en las demás.
+	TodasLasPaginas bool   `json:"TodasLasPaginas,omitempty"`
+	Paginas         string `json:"Paginas,omitempty"`
 	// InvalidarFirmas es el sí de la persona a una firma que rompe la certificación
 	// del documento (el 409 pdf_invalidates_signatures): se anexa igual, y la firma
 	// de certificación dice después que se cambió el documento.

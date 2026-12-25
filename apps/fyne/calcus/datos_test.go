@@ -49,7 +49,7 @@ func TestOrdenarEsElDeLaWeb(t *testing.T) {
 
 // TestInsertarFilaMueveLasFormulas: la regla que más importa de la pestaña Datos. Una
 // fila insertada DENTRO del rango de una suma lo estira; borrar lo que señalaba una
-// fórmula da #¡REF!, no un cero.
+// fórmula da #REF!, no un cero.
 func TestInsertarFilaMueveLasFormulas(t *testing.T) {
 	c := lienzoDePrueba()
 	l := c.Libro
@@ -69,7 +69,7 @@ func TestInsertarFilaMueveLasFormulas(t *testing.T) {
 	l.Escribir(2, 0, "=A6*2")
 	c.Rejilla.Seleccionar(0, 5, false)
 	c.Mandar(CmdBorrarFilas, "")
-	if got := l.Crudo(2, 0); got != "=#¡REF!*2" {
+	if got := l.Crudo(2, 0); got != "=#REF!*2" {
 		t.Errorf("borrar la fila que señalaba una fórmula la deja %q", got)
 	}
 	// El FIN de un rango que cae en lo borrado se pega a la última fila que queda antes
@@ -114,7 +114,7 @@ func TestLaEstructuraMueveReglasEsquemaYCombinadas(t *testing.T) {
 	if h.altos["5"] != 30 || len(h.altos) != 1 || h.fusiones[0] != "A2:C2" || h.fusiones[1] != "B6:B7" {
 		t.Errorf("altos %v y combinadas %v no siguen a sus filas", h.altos, h.fusiones)
 	}
-	// Borrar su primera fila: la fórmula pasa a la nueva primera celda, no a #¡REF!.
+	// Borrar su primera fila: la fórmula pasa a la nueva primera celda, no a #REF!.
 	l.Estructura("delrow", "", 0, 2, 0, 2)
 	if c := l.h().condiciones[0]; c.Rango != "B3:B10" || c.Formula != "=B3>$D$2" {
 		t.Errorf("tras borrar su primera fila, la regla es %+v", c)
@@ -274,7 +274,7 @@ func TestLaEstructuraMueveLasFormulasDeLasOtrasHojas(t *testing.T) {
 	if f := r.validaciones[0].Formula; f != "=COUNTIF(Ventas!$A$1:$A$10,C1)>0" {
 		t.Errorf("la validación de «Resumen» es %q", f)
 	}
-	// Borrar la fila del total: quien la citaba pasa a #¡REF!, como en la propia hoja.
+	// Borrar la fila del total: quien la citaba pasa a #REF!, como en la propia hoja.
 	l.Estructura("delrow", "", 0, 4, 0, 4)
 	if got := celda(1, "A1"); got != "="+formula.RefRota {
 		t.Errorf("tras borrar la fila referida, Resumen!A1 es %q", got)
@@ -297,5 +297,29 @@ func TestLaEstructuraMueveLasFormulasDeLasOtrasHojas(t *testing.T) {
 	}
 	if got := celda(1, "A1"); got != "=Ventas!B4" {
 		t.Errorf("insertar en «Hoja 2» mueve lo que cita «Ventas»: %q", got)
+	}
+}
+
+// TestSeInsertanTantasComoElegidas: con dos filas elegidas entran dos, y con una columna
+// entera, una.
+func TestSeInsertanTantasComoElegidas(t *testing.T) {
+	c := lienzoDePrueba()
+	r := c.Rejilla
+	r.L.Escribir(0, 0, "a")
+	r.L.Escribir(0, 1, "b")
+	r.L.Escribir(1, 3, "=A1&A2")
+	r.Seleccionar(0, 0, false)
+	r.Seleccionar(0, 1, true)
+	c.Mandar(CmdInsFila, "below")
+	c.Mandar(CmdInsFila, "above")
+	if r.L.Crudo(0, 1) != "a" || r.L.Crudo(1, 6) != "=A2&A3" {
+		t.Errorf("queda A2 %q y B7 %q", r.L.Crudo(0, 1), r.L.Crudo(1, 6))
+	}
+	r.pulsar(zonaCabCol, Celda{C: 0})
+	c.Mandar(CmdInsFila, "above")
+	r.pulsar(zonaCabFila, Celda{F: 0})
+	c.Mandar(CmdInsCol, "left")
+	if got := r.L.Crudo(1, 2); got != "a" {
+		t.Errorf("con la columna entera elegida, B3 es %q", got)
 	}
 }

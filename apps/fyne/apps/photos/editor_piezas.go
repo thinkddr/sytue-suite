@@ -43,7 +43,10 @@ type BotonEditor struct {
 	aro   *ui.Aro
 }
 
-var _ fyne.Widget = (*BotonEditor)(nil)
+var (
+	_ fyne.Widget      = (*BotonEditor)(nil)
+	_ fyne.Disableable = (*BotonEditor)(nil)
+)
 
 // NuevoBotonEditor crea el botón con su rótulo en `text-xs`.
 func NuevoBotonEditor(rotulo string, al func()) *BotonEditor {
@@ -53,6 +56,15 @@ func NuevoBotonEditor(rotulo string, al func()) *BotonEditor {
 	return b
 }
 
+// Disabled, Enable y Disable son `disabled`: apagado, el tabulador se lo salta.
+func (b *BotonEditor) Disabled() bool { return b.Inerte }
+
+// Enable lo enciende.
+func (b *BotonEditor) Enable() { b.Inerte = false; b.Refresh() }
+
+// Disable lo apaga.
+func (b *BotonEditor) Disable() { b.Inerte = true; b.Refresh() }
+
 // MinSize es el rótulo (y el glifo) con su relleno y el borde.
 func (b *BotonEditor) MinSize() fyne.Size {
 	m := ui.Medir(b.Rotulo, b.Escalon, b.Peso)
@@ -60,7 +72,7 @@ func (b *BotonEditor) MinSize() fyne.Size {
 	if b.Glifo != nil {
 		ancho += b.LadoGlifo + b.Hueco
 	}
-	return fyne.NewSize(ancho, b.Escalon.Linea+2*(b.MargenY+tema.Borde))
+	return fyne.NewSize(ancho, ui.SueloTactil(b.Escalon.Linea+2*(b.MargenY+tema.Borde)))
 }
 
 // CreateRenderer: el aro de foco, la caja, el glifo y el rótulo.
@@ -178,7 +190,7 @@ type pestanaEditorRenderer struct {
 }
 
 func (r *pestanaEditorRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ui.Medir(r.p.Rotulo, tema.TextoXS, r.p.peso()).Width, AltoPestanaEditor)
+	return fyne.NewSize(ui.Medir(r.p.Rotulo, tema.TextoXS, r.p.peso()).Width, ui.SueloTactil(AltoPestanaEditor))
 }
 func (r *pestanaEditorRenderer) Objects() []fyne.CanvasObject { return r.objs }
 func (r *pestanaEditorRenderer) Destroy()                     {}
@@ -195,7 +207,7 @@ func (r *pestanaEditorRenderer) Layout(t fyne.Size) {
 		ancho += ladoIconoPestana + tema.Espacio(1.5)
 	}
 	x := (t.Width - ancho) / 2
-	arriba := tema.Espacio(2.5)
+	arriba := (t.Height - 2*tema.Borde - tema.TextoXS.Linea) / 2 // su `py-2.5`, o el centro de los 44
 	if p.glifo != nil {
 		p.glifo.Colocar(x, arriba+(tema.TextoXS.Linea-ladoIconoPestana)/2, ladoIconoPestana)
 		x += ladoIconoPestana + tema.Espacio(1.5)
@@ -271,8 +283,11 @@ func NuevaMuestraFondo(v Vista, f FondoLienzo, elegida bool, al func()) *Muestra
 	return m
 }
 
-// MinSize es el círculo.
-func (m *MuestraFondo) MinSize() fyne.Size { return fyne.NewSize(LadoMuestraFondo, LadoMuestraFondo) }
+// MinSize es el círculo, o los 44 del dedo con él en el centro.
+func (m *MuestraFondo) MinSize() fyne.Size {
+	lado := ui.SueloTactil(LadoMuestraFondo)
+	return fyne.NewSize(lado, lado)
+}
 
 // CreateRenderer: el anillo de la elegida (1 de hueco y 2 de primario), la muestra, el
 // velo del 80 %, el punto y el aro de foco.
@@ -301,7 +316,7 @@ func (r *muestraFondoRenderer) Destroy()                     {}
 func (r *muestraFondoRenderer) Layout(t fyne.Size) {
 	m := r.m
 	k := EscalaMuestra(m.Elegida, m.Encima())
-	c := fyne.NewSize(t.Width*k, t.Height*k)
+	c := fyne.NewSize(LadoMuestraFondo*k, LadoMuestraFondo*k)
 	o := fyne.NewPos((t.Width-c.Width)/2, (t.Height-c.Height)/2)
 	m.anillo.ColocarEn(o, c)
 	m.aro.ColocarEn(o, c)

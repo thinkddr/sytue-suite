@@ -4,15 +4,22 @@
 package photos
 
 import (
+	"image"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 func TestCancelarElRecorteRecuperaElMarcoAnterior(t *testing.T) {
+	test.NewTempApp(t)
 	for _, conMarco := range []bool{false, true} {
 		l := NuevoLienzoEditor()
-		l.Recortando, l.tamPx = true, fyne.NewSize(400, 300)
+		l.Recortando = true
+		l.Resize(fyne.NewSize(400, 300))
+		l.Poner(image.NewNRGBA(image.Rect(0, 0, 400, 300)), api.RecetaVacia(), FondoCrema)
 		anterior := Marco{X: 0.1, Y: 0.1, W: 0.5, H: 0.5}
 		if conMarco {
 			l.Marco = &anterior

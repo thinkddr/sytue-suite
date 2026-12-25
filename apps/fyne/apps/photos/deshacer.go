@@ -38,6 +38,10 @@ type tirada struct {
 	ruta Ruta
 	// identidad es la cuenta que la tiró: con otra, el «Deshacer» ya no es suyo.
 	identidad string
+	// anyo es el del recuerdo desde el que se tiró, y recuerdo sus fotos de entonces; 0, no
+	// se tiró desde ninguno.
+	anyo     int
+	recuerdo []api.Photo
 }
 
 // nuevaTirada guarda la tanda que acaba de ir a la papelera: solo las que el servicio
@@ -134,8 +138,22 @@ func (a *App) deshacerTirada(t tirada) {
 		// aviso lo tiene que decir igual. Solo el repintar la galería depende de ella.
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		fyne.Do(func() {
-			if len(hechas) > 0 && a.enGaleria(t) {
-				a.g.fotos = reponer(a.g.fotos, hechas, t.orden)
+			if len(hechas) > 0 && a.gen == t.gen && a.ruta == t.ruta {
+				a.cambiarLista(func() {
+					switch a.ruta { //nolint:exhaustive // solo se tira desde las que enseñan la biblioteca
+					case RutaFotos, RutaFavoritas:
+						a.ponerRecuerdo(t.anyo, reponer(a.fotosDelRecuerdo(t.anyo), hechas, idsDe(t.recuerdo)))
+						// Una de un recuerdo puede no estar entre lo cargado de la línea.
+						enLinea := slices.DeleteFunc(slices.Clone(hechas), func(f api.Photo) bool { return !slices.Contains(t.orden, f.ID) })
+						a.g.fotos = reponer(a.g.fotos, enLinea, t.orden)
+					case RutaAlbum:
+						a.uno.fotos = reponer(a.uno.fotos, hechas, t.orden)
+					case RutaRepetidas:
+						a.marcarTiradas(idsDe(hechas), false)
+					case RutaParecidas, RutaCerca:
+						a.enc.fotos = reponer(a.enc.fotos, hechas, t.orden)
+					}
+				})
 				a.pintar()
 			}
 			if len(fallidas) > 0 {

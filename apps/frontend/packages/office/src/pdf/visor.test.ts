@@ -6,6 +6,18 @@
  * (`apps/fyne/apps/certipdf/visorlogica_test.go`).
  */
 import { expect, test } from 'bun:test';
+import type { Marcador } from './api';
+import {
+  NIVELES,
+  anadirMarcador,
+  losQueSeVen,
+  marcadorDeLaPagina,
+  moverMarcador,
+  quitarMarcador,
+  sangrarMarcador,
+  soltarMarcador,
+  type ParteDeFila,
+} from './arbolDelIndice';
 import {
   camposDeCapa,
   camposDeCartas,
@@ -16,7 +28,9 @@ import {
   enPapel,
   frasesDe,
   girarCartas,
+  invertirCartas,
   guardarSello,
+  huecosDeSello,
   imagenesDelSvg,
   leerSitios,
   margenesDe,
@@ -25,14 +39,18 @@ import {
   PAGINAS_POR_HOJA,
   PAPELES,
   paginasEscritas,
+  paginasPedidas,
   posicionesDeCapa,
   primerHallazgo,
   quitarCartas,
   recordarSitio,
+  recuadroEntre,
   saltar,
   seguirRastro,
   SIN_RASTRO,
   sufijoDeTrozo,
+  sellosGuardados,
+  type SelloPropio,
   textoDeSello,
   TOPE_SIN_MARGENES,
   trozosCada,
@@ -41,15 +59,23 @@ import {
   type ModoDeLectura,
   VELOCIDADES_DE_BAJADA,
   VELOCIDADES_DE_VOZ,
+  zoomDeRecuadro,
   type Rastro,
   type Sitio,
+  acotarZoom,
+  PASO_DE_ZOOM,
+  porCiento,
+  zoomDe,
+  ZOOMS,
 } from './visor';
+import { aLoAncho } from './anclaZoom';
 
 type Cuatro = [number, number, number, number];
 interface Paso {
   mover?: number[];
   hasta?: number;
   duplicar?: number[];
+  invertir?: number[];
   quitar?: number[];
   girar?: number[];
   grados?: number;
@@ -58,6 +84,7 @@ const casos = (await Bun.file(
   new URL('../../../../../fyne/apps/certipdf/testdata/visor.json', import.meta.url),
 ).json()) as {
   paginas: { escritas: string; total: number; son: number[] | null }[];
+  pedidas: { texto: string; total: number; sinHojas?: boolean; son: number[] | null }[];
   rangos: { paginas: number[]; son: string }[];
   cada: { n: number; total: number; son: string[] | null }[];
   trozos: { escritos: string; total: number; son: string[] | null }[];
@@ -72,10 +99,33 @@ const casos = (await Bun.file(
   rastro: { que: string; pagina: number; pasos: string[]; van: (number | null)[] }[];
   sitios: { que: string; lista: Sitio[]; nuevo: Sitio; quedan: string[] }[];
   frases: { texto: string; son: string[] }[];
+  sellosGuardados: { de: unknown; son: SelloPropio[] }[];
   sellos: { lista: string[]; nuevo: string; quedan: string[] }[];
-  textoDeSello: { partes: string[]; es: string }[];
-  margenes: { caja: Cuatro; zona: Cuatro; son: string }[];
-  constantes: { bajada: number[]; voz: number[]; porHoja: number[]; papeles: number[][] };
+  textoDeSello: {
+    texto: string;
+    pregunta?: string[];
+    datos?: Record<string, string>;
+    debajo?: string[];
+    es: string;
+  }[];
+  margenes: { caja: Cuatro; rotacion?: number; zona: Cuatro; son: string }[];
+  recuadros: {
+    zoom: number;
+    de: [number, number];
+    a: [number, number];
+    es: Cuatro;
+    queda: number;
+  }[];
+  constantes: {
+    bajada: number[];
+    voz: number[];
+    porHoja: number[];
+    papeles: number[][];
+    zooms: number[];
+    paso: number;
+  };
+  anchos: { caja: Cuatro; pagina: [number, number]; giro: number; va: [number, number] }[];
+  zooms: { porCiento: number; zoom: number; acotado: number }[];
   poster: {
     pagina: [number, number];
     papel: [number, number];
@@ -94,10 +144,28 @@ const casos = (await Bun.file(
   sufijos: { n: number; total: number; titulo: string; es: string }[];
   hallazgos: { paginas: number[]; desde: number; primero: number }[];
   tintas: { papel: ModoDeLectura; color: string; es: string }[];
+  indice: {
+    cambios: { hacer: string; lista: string; i?: number; queda: string | null; va?: number }[];
+    soltar: {
+      lista: string;
+      i: number;
+      en: number;
+      parte: ParteDeFila;
+      nivel: number;
+      queda: string | null;
+      va?: number;
+    }[];
+    seVen: { lista: string; son: number[] }[];
+    pagina: { lista: string; pagina: number; es: number }[];
+  };
 };
 
 test('las páginas escritas, los rangos y los trozos son los de la nativa', () => {
   for (const c of casos.paginas) expect(paginasEscritas(c.escritas, c.total)).toEqual(c.son);
+  // La segunda y la tercera están apaisadas, y la última es cuadrada.
+  const hojas = [1, 2, 2, 1, 1].map((ancho, i) => ({ ancho, alto: i === 0 || i === 3 ? 2 : 1 }));
+  for (const c of casos.pedidas)
+    expect(paginasPedidas(c.texto, c.total, c.sinHojas ? undefined : hojas)).toEqual(c.son);
   for (const c of casos.rangos) expect(comoRangos(c.paginas)).toBe(c.son);
   for (const c of casos.cada) expect(trozosCada(c.n, c.total)).toEqual(c.son);
   for (const c of casos.trozos) expect(trozosEscritos(c.escritos, c.total)).toEqual(c.son);
@@ -116,6 +184,7 @@ test('el organizador pide lo que se ve en la cuadrícula', () => {
     for (const p of c.pasos) {
       if (p.mover) cartas = moverCartas(cartas, new Set(p.mover), p.hasta!);
       if (p.duplicar) cartas = duplicarCartas(cartas, new Set(p.duplicar));
+      if (p.invertir) cartas = invertirCartas(cartas, new Set(p.invertir));
       if (p.quitar) cartas = quitarCartas(cartas, new Set(p.quitar));
       if (p.girar) cartas = girarCartas(cartas, new Set(p.girar), p.grados!);
     }
@@ -153,9 +222,29 @@ test('los sitios, las frases, los sellos y los márgenes', () => {
       c.quedan,
     );
   for (const c of casos.frases) expect(frasesDe(c.texto)).toEqual(c.son);
-  for (const c of casos.sellos) expect(guardarSello(c.lista, c.nuevo)).toEqual(c.quedan);
-  for (const c of casos.textoDeSello) expect(textoDeSello(...c.partes)).toBe(c.es);
-  for (const c of casos.margenes) expect(margenesDe(c.caja, c.zona)).toBe(c.son);
+  for (const c of casos.sellosGuardados) expect(sellosGuardados(c.de)).toEqual(c.son);
+  for (const c of casos.sellos) {
+    const lista = c.lista.map((texto) => ({ texto, hora: true }));
+    const quedan = guardarSello(lista, { texto: c.nuevo, fecha: true });
+    expect(quedan.map((s) => s.texto)).toEqual(c.quedan);
+    if (c.quedan.length > 0 && c.nuevo.trim() !== '') expect(quedan[0]!.fecha).toBe(true);
+  }
+  for (const c of casos.textoDeSello) {
+    expect(huecosDeSello(c.texto)).toEqual(c.pregunta ?? []);
+    expect(textoDeSello(c.texto, new Map(Object.entries(c.datos ?? {})), ...(c.debajo ?? []))).toBe(
+      c.es,
+    );
+  }
+  for (const { caja, rotacion = 0, zona, son } of casos.margenes) {
+    const [ancho, alto] = [caja[2] - caja[0], caja[3] - caja[1]];
+    const mide = rotacion % 180 === 0 ? { ancho, alto } : { ancho: alto, alto: ancho };
+    expect(margenesDe({ numero: 1, caja, rotacion, ...mide }, zona)).toBe(son);
+  }
+  for (const { zoom, de, a, es, queda } of casos.recuadros) {
+    const ventana = { ancho: 800, alto: 600 };
+    expect(recuadroEntre(ventana, de, a)).toEqual(es);
+    expect(zoomDeRecuadro(zoom, ventana, es)).toBeCloseTo(queda, 9);
+  }
   for (const c of casos.tintas) expect(enPapel(c.color, c.papel)).toBe(c.es);
   for (const c of casos.hallazgos)
     expect(
@@ -182,6 +271,22 @@ test('las imágenes de una página, los nombres de los trozos y las velocidades'
   expect(hojasDePoster(50, 50, 1, [50, 50], 20)).toBe(Infinity);
 });
 
+test('lo que ocupa a lo ancho una página girada, y el tanto por ciento de un zoom', () => {
+  for (const { caja, pagina, giro, va } of casos.anchos) {
+    const [x, y, ancho, alto] = caja;
+    expect(aLoAncho({ x, y, ancho, alto }, { ancho: pagina[0], alto: pagina[1] }, giro)).toEqual(
+      va,
+    );
+  }
+  for (const c of casos.zooms) {
+    expect(zoomDe(c.porCiento)).toBeCloseTo(c.zoom, 6);
+    expect(porCiento(c.zoom)).toBe(c.porCiento);
+    expect(acotarZoom(c.zoom)).toBeCloseTo(c.acotado, 6);
+  }
+  expect<readonly number[]>(ZOOMS).toEqual(casos.constantes.zooms);
+  expect(PASO_DE_ZOOM).toBeCloseTo(zoomDe(casos.constantes.paso), 9);
+});
+
 test('lo que se guarda no crece sin fin, y lo que no se entiende no se lee', () => {
   const muchos = Array.from({ length: 150 }, (_, i) => ({
     documento: `/${i}.pdf`,
@@ -190,8 +295,9 @@ test('lo que se guarda no crece sin fin, y lo que no se entiende no se lee', () 
     zoom: 1,
   }));
   expect(recordarSitio(muchos, muchos[149]!)).toHaveLength(100);
-  expect(guardarSello(Array.from({ length: 30 }, String), 'x')).toHaveLength(12);
-  expect([...guardarSello([], 'ñ'.repeat(500))[0]!]).toHaveLength(60);
+  const treinta = Array.from({ length: 30 }, (_, i) => ({ texto: String(i) }));
+  expect(guardarSello(treinta, { texto: 'x' })).toHaveLength(12);
+  expect([...guardarSello([], { texto: 'ñ'.repeat(500) })[0]!.texto]).toHaveLength(160);
   expect(leerSitios('nada')).toEqual([]);
   expect(leerSitios([null, 3, { documento: '/a.pdf' }, { ...muchos[0], zoom: 1e9 }])).toEqual([]);
   expect(leerSitios(muchos.slice(0, 1))).toEqual(muchos.slice(0, 1));
@@ -202,4 +308,72 @@ test('lo que se avisa antes de quitar los márgenes blancos es lo que admite el 
     new URL('../../../../../nucleo/pdf/pdfrecorte.go', import.meta.url),
   ).text();
   expect(go).toContain(`const MaxPaginasSinMargenes = ${TOPE_SIN_MARGENES}\n`);
+});
+
+/** «.a+@3»: un punto por nivel, el nombre, + si está desplegado y @ con su página. */
+const comoIndice = (lista: string): Marcador[] =>
+  lista
+    .split(' ')
+    .filter(Boolean)
+    .map((x) => {
+      const [, puntos, titulo, mas, , pagina] = /^(\.*)(\w+)(\+?)(@(\d+))?$/.exec(x)!;
+      return {
+        titulo: titulo!,
+        nivel: puntos!.length,
+        abierto: mas === '+',
+        pagina: Number(pagina ?? 1) - 1,
+      };
+    });
+const comoLista = (ms: Marcador[], conPagina: boolean): string =>
+  ms
+    .map(
+      (m) =>
+        '.'.repeat(m.nivel) +
+        m.titulo +
+        (m.abierto ? '+' : '') +
+        (conPagina ? `@${m.pagina + 1}` : ''),
+    )
+    .join(' ');
+
+test('el índice, como en la nativa: mover, sangrar, quitar y añadir', () => {
+  const hacer = (que: string, ms: Marcador[], i: number) => {
+    if (que === 'subir') return moverMarcador(ms, i, -1);
+    if (que === 'bajar') return moverMarcador(ms, i, 1);
+    if (que === 'quitar') return { marcadores: quitarMarcador(ms, i), i };
+    if (que.startsWith('anadir')) {
+      const pagina = Number(que.slice('anadir '.length)) - 1;
+      return anadirMarcador(ms, { titulo: 'N', nivel: 0, pagina, abierto: false });
+    }
+    const marcadores = sangrarMarcador(ms, i, que === 'sangrar' ? 1 : -1);
+    return marcadores && { marcadores, i };
+  };
+  for (const c of casos.indice.cambios) {
+    const antes = comoIndice(c.lista);
+    const copia = structuredClone(antes);
+    const r = hacer(c.hacer, antes, c.i ?? -1);
+    const que = `${c.hacer} ${c.i ?? ''} en «${c.lista}»`;
+    const queda = r && comoLista(r.marcadores, c.hacer.startsWith('anadir'));
+    expect(`${que}: ${queda} ${r?.i}`).toBe(`${que}: ${c.queda} ${c.va}`);
+    expect(antes).toEqual(copia);
+  }
+  for (const { queda, va, ...c } of casos.indice.soltar) {
+    const antes = comoIndice(c.lista);
+    const copia = structuredClone(antes);
+    const r = soltarMarcador(antes, c.i, c.en, c.parte, c.nivel);
+    expect([c, r && comoLista(r.marcadores, false), r?.i]).toEqual([c, queda, va]);
+    expect(antes).toEqual(copia);
+  }
+  for (const c of casos.indice.seVen) {
+    const ms = comoIndice(c.lista);
+    expect(losQueSeVen(ms, (i) => ms[i]!.abierto === true)).toEqual(c.son);
+  }
+  for (const c of casos.indice.pagina)
+    expect([c, marcadorDeLaPagina(comoIndice(c.lista), c.pagina - 1)]).toEqual([c, c.es]);
+  // El motor no admite más.
+  const hondo = Array.from({ length: NIVELES }, (_, nivel) => ({ nivel }));
+  expect(sangrarMarcador([...hondo, { nivel: 1 }, { nivel: 1 }], NIVELES + 1, 1)).not.toBeNull();
+  expect(sangrarMarcador([...hondo, { nivel: NIVELES - 1 }], NIVELES, 1)).toBeNull();
+  const conUno = [...hondo, { nivel: 0 }];
+  expect(soltarMarcador(conUno, NIVELES, NIVELES - 1, 'dentro', 0)).toBeNull();
+  expect(soltarMarcador(conUno, NIVELES, NIVELES - 1, 'antes', 0)).not.toBeNull();
 });

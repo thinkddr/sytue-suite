@@ -21,6 +21,9 @@ import (
 	"math"
 )
 
+// ErrIndiceDemasiadoLargo: no se han leído todos los marcadores que tiene.
+var ErrIndiceDemasiadoLargo = &OperationFailure{Status: 422, Code: "pdf_outline_too_long", Message: "The document has more bookmarks than can be changed here."}
+
 // EscribirIndicePDF sustituye el índice del documento por el que se le pase.
 //
 // Una lista vacía QUITA el índice: es la forma de deshacerse del que trae un
@@ -53,10 +56,11 @@ func EscribirIndicePDF(doc *PDFDoc, marcadores []Marcador) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	limpios, err := marcadoresValidos(doc, marcadores)
-	if err != nil {
-		return nil, err
+	x := escritorDeIndice{d: doc, tablas: doc.tablasDeDestinos(), porObjeto: doc.paginaPorObjeto()}
+	if !doc.recorrerMarcadores(func(nodo pdfDict, _ int) { x.tenia = append(x.tenia, nodo) }) {
+		return nil, ErrIndiceDemasiadoLargo // guardar solo los que se dieron perdería los demás
 	}
+	limpios := x.validos(marcadores)
 
 	siguiente := doc.maxObjeto() + 1
 	reservar := func() int { n := siguiente; siguiente++; return n }
@@ -69,35 +73,48 @@ func EscribirIndicePDF(doc *PDFDoc, marcadores []Marcador) ([]byte, error) {
 		// lector enseña el panel vacío en el segundo caso—.
 		delete(catalogo, "Outlines")
 	} else {
-		numRaiz := reservar()
-		nodos, nums := construirArbol(doc, limpios, numRaiz, reservar)
+		arbol, nodos, err := x.arbol(limpios, reservar)
+		if err != nil {
+			return nil, err
+		}
 		maps.Copy(nuevos, nodos)
-		nuevos[numRaiz] = objetoSalida{valor: raizDelIndice(limpios, nums)}
-		catalogo["Outlines"] = pdfRef{Num: numRaiz}
+		catalogo["Outlines"] = arbol
 	}
 	nuevos[raizRef.Num] = objetoSalida{valor: catalogo}
 
 	return escribirAnexo(doc, nuevos, siguiente, raizRef, xrefAnterior, nil)
 }
 
-// marcadoresValidos limpia la lista de entrada.
-func marcadoresValidos(d *PDFDoc, ms []Marcador) ([]Marcador, error) {
+// escritorDeIndice lleva lo que hay que mirar del documento por cada marcador.
+type escritorDeIndice struct {
+	d         *PDFDoc
+	tablas    tablasDeDestinos
+	porObjeto map[int]int
+	tenia     []pdfDict // los del documento, en el orden en que se leen
+}
+
+// elQueEra es el del documento, como está escrito y como se lee; nil si es nuevo.
+func (x *escritorDeIndice) elQueEra(m Marcador) (pdfDict, Marcador) {
+	if m.Era <= 0 || m.Era > len(x.tenia) {
+		return nil, Marcador{}
+	}
+	suyo := x.tenia[m.Era-1]
+	antes := x.d.marcadorDe(suyo, x.porObjeto)
+	antes.Era = m.Era
+	return suyo, antes
+}
+
+// validos limpia la lista de entrada.
+func (x *escritorDeIndice) validos(ms []Marcador) []Marcador {
 	out := make([]Marcador, 0, len(ms))
 	for _, m := range ms {
-		titulo := recortarMetadato(m.Titulo)
-		if titulo == "" {
+		if _, antes := x.elQueEra(m); recortarMetadato(m.Titulo) == "" && (antes.Era == 0 || m.Titulo != antes.Titulo) {
 			// Un marcador sin título es una fila en blanco en el panel: no se
-			// escribe, pero tampoco tumba los demás.
+			// escribe, pero tampoco tumba los demás. El que ya venía así se queda, que
+			// puede llevar otros dentro.
 			continue
 		}
-		if m.Pagina < 0 || m.Pagina >= d.NumPaginas() {
-			return nil, fmt.Errorf("pdf: el marcador %q apunta a la página %d, que no existe",
-				titulo, m.Pagina+1)
-		}
-		nivel := max(m.Nivel, 0)
-		if nivel >= maxProfundidadIndice {
-			nivel = maxProfundidadIndice - 1
-		}
+		nivel := min(max(m.Nivel, 0), maxNivelDeMarcador-1)
 		// El primero no puede empezar sangrado: un hijo sin padre no tiene dónde
 		// colgar, y la especificación no lo admite.
 		if len(out) == 0 {
@@ -107,87 +124,152 @@ func marcadoresValidos(d *PDFDoc, ms []Marcador) ([]Marcador, error) {
 			// que sí existe en vez de rechazar la lista entera.
 			nivel = anterior + 1
 		}
-		out = append(out, Marcador{Titulo: titulo, Pagina: m.Pagina, Nivel: nivel, Abierto: m.Abierto, Altura: m.Altura, Nombrado: m.Nombrado})
+		m.Nivel = nivel
+		out = append(out, m)
 	}
-	return out, nil
+	return out
 }
 
-// construirArbol crea un objeto por marcador con todos sus enlaces.
-//
-// Se hace en dos pasadas —primero los números, después los enlaces— porque cada
-// nodo necesita saber el número de su hermano SIGUIENTE, que aún no existe
-// cuando se le llega.
-func construirArbol(d *PDFDoc, ms []Marcador, numRaiz int, reservar func() int) (map[int]objetoSalida, []int) {
-	nums := make([]int, len(ms))
-	for i := range ms {
-		nums[i] = reservar()
-	}
+// ramaDeIndice es de quién cuelga un marcador y quién cuelga de él; -1, nadie.
+type ramaDeIndice struct {
+	padre, antes, despues, primero, ultimo int
+	// seVen son los que quedan a la vista por debajo con él desplegado.
+	seVen int
+}
 
-	// padre[i] = índice del marcador padre, o -1 si cuelga de la raíz.
-	padre := make([]int, len(ms))
-	ultimoDeNivel := map[int]int{}
+// ramasDeIndice pone los enlaces de una lista ya válida. La última rama es la raíz.
+func ramasDeIndice(ms []Marcador) []ramaDeIndice {
+	raiz := len(ms)
+	ramas := make([]ramaDeIndice, raiz+1)
+	ramas[raiz] = ramaDeIndice{padre: -1, antes: -1, despues: -1, primero: -1, ultimo: -1}
+	camino := []int{raiz} // el último de cada nivel, que es de quien cuelga el siguiente
 	for i, m := range ms {
-		padre[i] = -1
-		if m.Nivel > 0 {
-			if p, ok := ultimoDeNivel[m.Nivel-1]; ok {
-				padre[i] = p
-			}
-		}
-		ultimoDeNivel[m.Nivel] = i
-		// Al bajar de nivel, los niveles más profundos dejan de ser válidos como
-		// padres: si no, un marcador de nivel 1 se colgaría de un nieto anterior.
-		for n := range ultimoDeNivel {
-			if n > m.Nivel {
-				delete(ultimoDeNivel, n)
-			}
-		}
-	}
-
-	conNombre := d.destinosDeMarcadores()
-	out := make(map[int]objetoSalida, len(ms))
-	for i, m := range ms {
-		dict := pdfDict{"Title": cadenaUTF16(m.Titulo), "Dest": conNombre(m)}
-		if padre[i] >= 0 {
-			dict["Parent"] = pdfRef{Num: nums[padre[i]]}
+		padre := camino[m.Nivel]
+		camino = append(camino[:m.Nivel+1], i)
+		ramas[i] = ramaDeIndice{padre: padre, antes: ramas[padre].ultimo, despues: -1, primero: -1, ultimo: -1}
+		if antes := ramas[padre].ultimo; antes >= 0 {
+			ramas[antes].despues = i
 		} else {
-			dict["Parent"] = pdfRef{Num: numRaiz}
+			ramas[padre].primero = i
 		}
-		if h := hermano(ms, padre, i, -1); h >= 0 {
-			dict["Prev"] = pdfRef{Num: nums[h]}
-		}
-		if h := hermano(ms, padre, i, +1); h >= 0 {
-			dict["Next"] = pdfRef{Num: nums[h]}
-		}
-		if pri, ult, n := hijos(ms, padre, i); n > 0 {
-			dict["First"] = pdfRef{Num: nums[pri]}
-			dict["Last"] = pdfRef{Num: nums[ult]}
-			// /Count positivo = abierto (los hijos se ven); negativo = cerrado.
-			if m.Abierto {
-				dict["Count"] = int64(n)
-			} else {
-				dict["Count"] = int64(-n)
-			}
-		}
-		out[nums[i]] = objetoSalida{valor: dict}
+		ramas[padre].ultimo = i
 	}
-	// Los números se DEVUELVEN y no se guardan en ningún sitio compartido: esto
-	// corre dentro de una petición HTTP y dos a la vez se pisarían.
-	return out, nums
+	for i := raiz - 1; i >= 0; i-- { // los hijos van siempre detrás
+		suma := 1
+		if ms[i].Abierto {
+			suma += ramas[i].seVen
+		}
+		ramas[ramas[i].padre].seVen += suma
+	}
+	return ramas
 }
 
-// destinosDeMarcadores escribe adónde lleva cada uno: por su nombre si tenía uno que sigue
-// llevando ahí, y si no, a su página.
-func (d *PDFDoc) destinosDeMarcadores() func(Marcador) pdfObj {
-	t, porObjeto := d.tablasDeDestinos(), d.paginaPorObjeto()
-	return func(m Marcador) pdfObj {
-		if m.Nombrado != "" {
-			dest := t.escrito(string(m.Nombrado))
-			if pagina, altura := d.sitioDeDestino(dest, porObjeto); pagina == m.Pagina && mismaAltura(altura, m.Altura) {
-				return dest
+// arbol escribe un objeto por marcador y, el último, la raíz.
+//
+// /Count dice cuántos se ven por debajo; negativo, que están plegados.
+func (x *escritorDeIndice) arbol(ms []Marcador, reservar func() int) (pdfRef, map[int]objetoSalida, error) {
+	ramas := ramasDeIndice(ms)
+	refs := make([]pdfRef, len(ramas))
+	for i := range refs {
+		refs[i] = pdfRef{Num: reservar()}
+	}
+	out := make(map[int]objetoSalida, len(ramas))
+	for i, r := range ramas {
+		dict := pdfDict{"Type": pdfName("Outlines"), "Count": int64(r.seVen)}
+		if i < len(ms) {
+			var err error
+			if dict, err = x.nodo(ms[i]); err != nil {
+				return pdfRef{}, nil, err
+			}
+			if r.seVen > 0 && ms[i].Abierto {
+				dict["Count"] = int64(r.seVen)
+			} else if r.seVen > 0 {
+				dict["Count"] = int64(-r.seVen)
 			}
 		}
-		return destinoA(d.paginas[m.Pagina], m.Altura)
+		for k, j := range map[pdfName]int{"Parent": r.padre, "Prev": r.antes, "Next": r.despues, "First": r.primero, "Last": r.ultimo} {
+			if j >= 0 {
+				dict[k] = refs[j]
+			}
+		}
+		out[refs[i].Num] = objetoSalida{valor: dict}
 	}
+	return refs[len(ms)], out, nil
+}
+
+// nodo escribe uno, sin sus enlaces con los demás.
+func (x *escritorDeIndice) nodo(m Marcador) (pdfDict, error) {
+	suyo, antes := x.elQueEra(m)
+	dict, err := comoSeEscribe(m, antes, suyo)
+	if err != nil {
+		return nil, err
+	}
+	if suyo != nil && m.Web == antes.Web && m.Pagina == antes.Pagina && mismaAltura(m.Altura, antes.Altura) {
+		// Lleva adonde llevaba: se queda como estaba escrito, con su encaje, su acción y lo
+		// que señala de las etiquetas.
+		for _, k := range []pdfName{"Dest", "A", "SE"} {
+			if v := suyo[k]; v != nil {
+				dict[k] = v
+			}
+		}
+		return dict, nil
+	}
+	if m.Web != "" {
+		url, ok := direccionDeEnlace(m.Web)
+		if !ok {
+			return nil, ErrEnlaceImposible
+		}
+		dict["A"] = pdfDict{"S": pdfName("URI"), "URI": pdfString(url)}
+		return dict, nil
+	}
+	if m.Pagina < 0 || m.Pagina >= x.d.NumPaginas() {
+		return nil, fmt.Errorf("pdf: el marcador %q apunta a la página %d, que no existe", m.Titulo, m.Pagina+1)
+	}
+	dict["Dest"] = x.destino(m)
+	return dict, nil
+}
+
+// comoSeEscribe es su título y cómo se ve. `suyo` es el que era, nil si es nuevo.
+func comoSeEscribe(m, antes Marcador, suyo pdfDict) (pdfDict, error) {
+	dict := pdfDict{}
+	if t := suyo["Title"]; t != nil && m.Titulo == antes.Titulo {
+		dict["Title"] = t // por largo que sea
+	} else {
+		dict["Title"] = cadenaUTF16(recortarMetadato(m.Titulo))
+	}
+	if m.Color == antes.Color {
+		if c := suyo["C"]; c != nil {
+			dict["C"] = c
+		}
+	} else if m.Color != "" {
+		c, ok := colorDeHex(m.Color)
+		if !ok {
+			return nil, inputError(fmt.Sprintf("%q is not a color: use #rrggbb.", m.Color))
+		}
+		dict["C"] = pdfArray{c[0], c[1], c[2]}
+	}
+	var letra int64
+	if m.Cursiva {
+		letra |= marcadorEnCursiva
+	}
+	if m.Negrita {
+		letra |= marcadorEnNegrita
+	}
+	if letra != 0 {
+		dict["F"] = letra
+	}
+	return dict, nil
+}
+
+// destino va por su nombre si tenía uno que sigue llevando ahí, y si no, a su página.
+func (x *escritorDeIndice) destino(m Marcador) pdfObj {
+	if m.Nombrado != "" {
+		dest := x.tablas.escrito(string(m.Nombrado))
+		if pagina, altura := x.d.sitioDeDestino(dest, x.porObjeto); pagina == m.Pagina && mismaAltura(altura, m.Altura) {
+			return dest
+		}
+	}
+	return destinoA(x.d.paginas[m.Pagina], m.Altura)
 }
 
 func mismaAltura(a, b *float64) bool {
@@ -207,61 +289,4 @@ func destinoA(p PDFPagina, altura *float64) pdfArray {
 		}
 	}
 	return pdfArray{pdfRef{Num: p.num}, pdfName("XYZ"), x, y, nil}
-}
-
-// raizDelIndice compone el nodo /Outlines.
-func raizDelIndice(ms []Marcador, nums []int) pdfDict {
-	dict := pdfDict{"Type": pdfName("Outlines")}
-	primero, ultimo, n := -1, -1, 0
-	for i, m := range ms {
-		if m.Nivel != 0 {
-			continue
-		}
-		if primero < 0 {
-			primero = i
-		}
-		ultimo = i
-		n++
-	}
-	if n == 0 {
-		return dict
-	}
-	dict["First"] = pdfRef{Num: nums[primero]}
-	dict["Last"] = pdfRef{Num: nums[ultimo]}
-	// El /Count de la raíz es el total de entradas VISIBLES al abrir.
-	dict["Count"] = int64(n)
-	return dict
-}
-
-// hermano devuelve el índice del hermano anterior (dir=-1) o siguiente (+1).
-func hermano(ms []Marcador, padre []int, i, dir int) int {
-	for j := i + dir; j >= 0 && j < len(ms); j += dir {
-		if padre[j] == padre[i] {
-			return j
-		}
-		// Al salir del subárbol del padre ya no hay hermanos por ese lado.
-		if ms[j].Nivel < ms[i].Nivel {
-			return -1
-		}
-	}
-	return -1
-}
-
-// hijos devuelve el primero, el último y cuántos hijos DIRECTOS tiene.
-func hijos(ms []Marcador, padre []int, i int) (primero, ultimo, n int) {
-	primero, ultimo = -1, -1
-	for j := i + 1; j < len(ms); j++ {
-		if ms[j].Nivel <= ms[i].Nivel {
-			break
-		}
-		if padre[j] != i {
-			continue
-		}
-		if primero < 0 {
-			primero = j
-		}
-		ultimo = j
-		n++
-	}
-	return primero, ultimo, n
 }

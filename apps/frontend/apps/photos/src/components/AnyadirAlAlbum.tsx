@@ -38,7 +38,8 @@ export function AnyadirAlAlbum({
   const [fotos, setFotos] = useState<Foto[]>([]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState('');
+  // Qué falló y cómo se repite: la página que no llegó, o el añadir. Lo marcado se queda.
+  const [error, setError] = useState<{ texto: string; repetir: () => void } | null>(null);
   const [texto, setTexto] = useState('');
   const [marcadas, setMarcadas] = useState<ReadonlySet<string>>(new Set());
   const [anyadiendo, setAnyadiendo] = useState(false);
@@ -49,14 +50,18 @@ export function AnyadirAlAlbum({
   const cargar = async (desdeElPrincipio: boolean, consulta: string) => {
     const mia = ++vuelta.current;
     setCargando(true);
-    setError('');
+    setError(null);
     try {
       const p = await lineaDeTiempo(desdeElPrincipio ? undefined : cursor, 100, consulta);
       if (mia !== vuelta.current) return;
       setFotos((l) => (desdeElPrincipio ? p.items : [...l, ...p.items]));
       setCursor(p.nextCursor);
     } catch (e) {
-      if (mia === vuelta.current) setError(textoDeFallo(locale, e));
+      if (mia === vuelta.current)
+        setError({
+          texto: textoDeFallo(locale, e),
+          repetir: () => void cargar(desdeElPrincipio, consulta),
+        });
     } finally {
       if (mia === vuelta.current) setCargando(false);
     }
@@ -74,10 +79,10 @@ export function AnyadirAlAlbum({
     setMarcadas(new Set([...r.marcadas].filter((id) => !dentro.has(id))));
   };
 
-  const anyadir = async () => {
+  const anyadir = async (cuales: readonly string[]) => {
     setAnyadiendo(true);
-    setError('');
-    const quedan = [...marcadas];
+    setError(null);
+    const quedan = [...cuales];
     let hechas = 0;
     try {
       while (quedan.length > 0) {
@@ -88,7 +93,7 @@ export function AnyadirAlAlbum({
       }
     } catch (e) {
       // Las que faltan se quedan marcadas: «Añadir» otra vez sigue por ellas.
-      setError(textoDeFallo(locale, e));
+      setError({ texto: textoDeFallo(locale, e), repetir: () => void anyadir([...quedan]) });
       setMarcadas(new Set(quedan));
     }
     setAnyadiendo(false);
@@ -111,7 +116,7 @@ export function AnyadirAlAlbum({
             variant="primary"
             disabled={marcadas.size === 0}
             loading={anyadiendo}
-            onClick={() => void anyadir()}
+            onClick={() => void anyadir([...marcadas])}
           >
             {t('album.addPhotosConfirm', { count: marcadas.size })}
           </Button>
@@ -130,12 +135,15 @@ export function AnyadirAlAlbum({
         />
         {error ? (
           <p role="alert" class="text-danger-text flex flex-wrap items-center gap-2 text-sm">
-            {error}
-            {fotos.length === 0 ? (
-              <Button variant="secondary" size="sm" onClick={() => void cargar(true, texto)}>
-                {translate(locale, 'action.retry')}
-              </Button>
-            ) : null}
+            {error.texto}
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={anyadiendo || cargando}
+              onClick={error.repetir}
+            >
+              {translate(locale, 'action.retry')}
+            </Button>
           </p>
         ) : null}
         {!cargando && !error && fotos.length === 0 ? (

@@ -32,6 +32,10 @@ export const PASO_DE_GUIA: Record<Unidad, number> = {
 export interface VistaDeReglas {
   reglas: boolean;
   cuadricula: boolean;
+  /** Las cajas de cada página: por dónde se corta, la sangre… */
+  cajas: boolean;
+  /** Los trazos de la página, a un píxel a cualquier zoom. */
+  finas: boolean;
   /** Lo que se dibuja o se mueve cae en las guías y en la cuadrícula. */
   ajustar: boolean;
   unidad: Unidad;
@@ -56,6 +60,8 @@ export function vistaDeReglas(guardada: unknown): VistaDeReglas {
   return {
     reglas: v.reglas === true,
     cuadricula: v.cuadricula === true,
+    cajas: v.cajas === true,
+    finas: v.finas === true,
     ajustar: v.ajustar !== false,
     unidad: UNIDADES.find((u) => u === v.unidad) ?? 'cm',
   };

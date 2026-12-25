@@ -119,14 +119,15 @@ func (s *Service) ListAPITokens(ctx context.Context) ([]domain.APIToken, error) 
 
 // RevokeAPIToken revoca (borra) un token del tenant.
 func (s *Service) RevokeAPIToken(ctx context.Context, id uuid.UUID) error {
-	if err := s.store.DeleteAPIToken(ctx, id); err != nil {
+	name, err := s.store.DeleteAPIToken(ctx, id)
+	if err != nil {
 		return err
 	}
 	// Fuera de la cache AHORA, no cuando venza el TTL. Revocar un token es la
 	// operación que se hace cuando se sospecha que está en malas manos: un minuto
 	// de gracia es justo lo que no se puede conceder ahí.
 	s.invalidarToken(ctx, id)
-	s.audit(ctx, "token.revoke", id.String(), nil)
+	s.audit(ctx, "token.revoke", id.String(), map[string]any{"name": name})
 	return nil
 }
 
@@ -146,6 +147,10 @@ func (s *Service) invalidarToken(ctx context.Context, id uuid.UUID) {
 // y lo resuelve a tenant+scope (no expirado) contra la BD. Devuelve ErrNotFound
 // si el token es desconocido/expirado (el llamante responde 401 sin distinguir
 // para no filtrar cuáles existen).
+//
+// Quien emitió el token puede haberse ido: si se le quitó del equipo, su token cayó con
+// él (store.DeleteMembership); si fue de la organización, lo revoca Sytue ID en su
+// siguiente pasada (services/id, BarrerTokensDeBajas). Aquí no se pregunta.
 func (s *Service) ResolveAPIToken(ctx context.Context, plaintext string) (store.ResolvedToken, error) {
 	// Comparación en tiempo constante del prefijo (defensa en profundidad; el
 	// prefijo no es secreto, pero mantiene el patrón uniforme).

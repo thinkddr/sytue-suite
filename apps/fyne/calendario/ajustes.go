@@ -317,11 +317,11 @@ func (p *Pantalla) paginaAjustes() fyne.CanvasObject {
 	})
 	c.rechazados.Encendido = aj.Rechazados
 
-	c.volver = ui.NuevoBoton(p.t("settings.back", nil), func() {
+	c.volver = ui.EsAtras(ui.NuevoBoton(p.t("settings.back", nil), func() {
 		if p.AlCerrarAjustes != nil {
 			p.AlCerrarAjustes()
 		}
-	}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.ChevronIzquierda, iconos.TallaSM)
+	}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.ChevronIzquierda, iconos.TallaSM))
 
 	campo := func(clave string, s *ui.Selector) fyne.CanvasObject {
 		return ui.EnColumna(tema.Espacio(1.5),

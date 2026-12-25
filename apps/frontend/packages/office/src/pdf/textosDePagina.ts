@@ -31,6 +31,12 @@ export interface Letra {
   ancho_fijo?: boolean;
   /** Los puntos que va por encima de su renglón: una llamada de nota, un exponente. */
   subida?: number;
+  /** Los puntos de más que hay detrás de cada letra. */
+  entre_letras?: number;
+  /** Lo ancha que va, en tanto por ciento; sin él, como es. */
+  ancho_letra?: number;
+  subrayado?: boolean;
+  tachado?: boolean;
 }
 
 /** Las de un trozo: desde donde acaba el anterior hasta `hasta`, en caracteres Unicode. */
@@ -50,11 +56,22 @@ export interface TextoDePagina extends DePagina, Letra {
   /** Grados como el reloj, según se ve la hoja. */
   giro?: number;
   interlineado: number;
+  /** Los puntos de más que hay entre dos párrafos, y en cada espacio. */
+  entre_parrafos?: number;
+  entre_palabras?: number;
   alinear: Alinear;
   /** Por qué no se puede reescribir. */
   solo_mover?: 'letras' | 'escritura';
   /** Si no va todo con la misma letra. */
   tramos?: readonly Tramo[];
+  /** Si todos sus párrafos son de una lista, su viñeta o el primero de sus números. */
+  lista?: string;
+  /**
+   * Los enlazados son un solo texto, que sigue de uno en otro: `cadena` es el `id` del
+   * primero, y `lugar`, cuál es este, desde 1.
+   */
+  cadena?: string;
+  lugar?: number;
 }
 
 export interface CambioDeLetra {
@@ -62,17 +79,39 @@ export interface CambioDeLetra {
   color?: string;
   negrita?: boolean;
   cursiva?: boolean;
+  subrayado?: boolean;
+  tachado?: boolean;
+  /** Solo de una parte: encima o debajo de su renglón y más pequeña, o como las demás. */
+  posicion?: 'superindice' | 'subindice' | 'normal';
   /** Otra letra, con remates o sin ellos. */
   fuente?: 'sans' | 'remate';
+  entre_letras?: number;
+  ancho_letra?: number;
 }
 
+/** Lo que separa sus letras, sus palabras, sus renglones y sus párrafos (`EspaciadoDeTexto`). */
+export interface Espaciado extends Pick<CambioDeLetra, 'entre_letras' | 'ancho_letra'> {
+  /** Lo que baja cada renglón, en veces el cuerpo de la letra. */
+  renglones?: number;
+  entre_parrafos?: number;
+  entre_palabras?: number;
+}
+
+/** Lo que se hace con los bloques enteros. */
+export type HacerConTextos = 'unir' | 'partir' | 'enlazar' | 'soltar' | 'trazar';
+
 /** Lo que se les hace a los elegidos (`CambioDeTextoPuesto` del motor). */
-export interface CambioDeTexto extends CambioDeLetra {
+export interface CambioDeTexto extends CambioDeLetra, Espaciado {
   /** Lo que se corren, en puntos del PDF. */
   mover?: [number, number];
   ancho?: number;
   alinear?: Alinear;
+  /** La viñeta o el primero de los números de cada párrafo; con «no», dejan de ser una lista. */
+  lista?: string;
   quitar?: boolean;
+  hacer?: HacerConTextos;
+  /** Por qué caracteres se parte; sin ellos, por párrafos o por renglones. */
+  en?: readonly number[];
 }
 
 /** Un texto y cómo va cada parte. */
@@ -102,6 +141,8 @@ export interface Textos {
   elegir: (e: Elegidos | null) => void;
   /** Cambia los elegidos o, escribiendo, el que está abierto; con `parte`, solo esos caracteres. */
   cambiar: (cambio: CambioDeTexto, parte?: readonly [number, number]) => Promise<boolean>;
+  /** Deja de escribir y parte ese texto por ahí. */
+  partir: (en: number) => Promise<boolean>;
   borrador: Borrador | null;
   escribir: (bloque: TextoDePagina, punto?: Borrador['punto']) => void;
   /**
@@ -129,6 +170,9 @@ export interface Textos {
 export const SOBRE_LA_BASE = 0.9;
 export const BAJO_LA_BASE = 0.25;
 const INTERLINEADO_NUEVO = 1.2;
+/** Y lo que encoge, sube y baja un índice (`encogeIndice`, `emSuperior` y `emInferior`). */
+const ENCOGE = 0.6;
+const SUBE = { superindice: 0.33, subindice: -0.15 };
 
 /** El texto como lo deja el motor (`limpiarTexto`): las cuentas de caracteres van sobre él. */
 export const limpio = (texto: string): string =>
@@ -149,18 +193,36 @@ export const tramosDe = (b: TextoDePagina): readonly Tramo[] =>
 
 function soloLetra(l: Letra): Letra {
   const { tamano, color, fuente, negrita, cursiva, remate, ancho_fijo } = l;
-  return { tamano, color, fuente, negrita, cursiva, remate, ancho_fijo } as Letra;
+  const { entre_letras, ancho_letra, subrayado, tachado } = l;
+  const forma = { tamano, color, fuente, negrita, cursiva, remate, ancho_fijo };
+  return { ...forma, entre_letras, ancho_letra, subrayado, tachado } as Letra;
 }
 
-/** Esa letra, cambiada. */
-export function conCambio<T extends Letra>(l: T, c: CambioDeLetra): T {
-  const { fuente, ...resto } = c;
+/** Esa letra, cambiada, en un texto de ese cuerpo. */
+export function conCambio<T extends Letra>(l: T, c: CambioDeLetra, em = l.tamano): T {
+  const { fuente, posicion, ...resto } = c;
+  if (posicion)
+    return enPosicion(conCambio(l, { ...resto, ...(fuente ? { fuente } : {}) }), posicion, em);
+  const crece = (c.tamano ?? l.tamano) / l.tamano;
   return {
     ...l,
+    ...(l.subida ? { subida: l.subida * crece } : {}),
+    ...(l.entre_letras ? { entre_letras: l.entre_letras * crece } : {}),
     ...resto,
-    ...(c.tamano && l.subida ? { subida: (l.subida * c.tamano) / l.tamano } : {}),
     ...(fuente ? { fuente: undefined, remate: fuente === 'remate', ancho_fijo: false } : {}),
   };
+}
+
+/** La que ya era un índice no encoge otra vez, y al dejar de serlo vuelve al cuerpo del texto. */
+function enPosicion<T extends Letra>(
+  l: T,
+  posicion: NonNullable<CambioDeLetra['posicion']>,
+  em: number,
+): T {
+  const { subida, ...resto } = l;
+  const era = Math.abs(subida ?? 0) > 0.05 * em;
+  if (posicion === 'normal') return { ...resto, tamano: era ? em : l.tamano } as T;
+  return { ...l, tamano: era ? l.tamano : ENCOGE * l.tamano, subida: SUBE[posicion] * em };
 }
 
 /** Los tramos con otra letra de un carácter a otro. */
@@ -169,6 +231,7 @@ export function tramosCon(
   desde: number,
   hasta: number,
   cambio: CambioDeLetra,
+  em?: number,
 ): Tramo[] {
   const out: Tramo[] = [];
   let ini = 0;
@@ -176,7 +239,7 @@ export function tramosCon(
     const a = Math.min(Math.max(desde, ini), tr.hasta);
     const b = Math.max(Math.min(hasta, tr.hasta), a);
     if (a > ini) out.push({ ...tr, hasta: a });
-    if (b > a) out.push({ ...conCambio(tr, cambio), hasta: b });
+    if (b > a) out.push({ ...conCambio(tr, cambio, em), hasta: b });
     if (tr.hasta > b) out.push(tr);
     ini = tr.hasta;
   }
@@ -194,7 +257,51 @@ export function letraComun(letras: readonly Letra[]): Partial<Letra> {
     color: igual('color'),
     negrita: letras.every((l) => l.negrita),
     cursiva: letras.every((l) => l.cursiva),
+    subrayado: letras.every((l) => l.subrayado),
+    tachado: letras.every((l) => l.tachado),
+    subida: letras.every((l) => Math.sign(l.subida ?? 0) === Math.sign(primera.subida ?? 0))
+      ? primera.subida
+      : undefined,
   } as Partial<Letra>;
+}
+
+const centesimas = (v: number): number => Math.round(v * 100) / 100;
+
+/** El espaciado de unos bloques y de esas letras suyas; en lo que no coinciden, sin definir. */
+export function espaciadoDe(
+  bloques: readonly TextoDePagina[],
+  letras: readonly Letra[],
+): { [k in keyof Espaciado]: number | undefined } {
+  const comun = <T>(xs: readonly T[], de: (x: T) => number): number | undefined => {
+    const [primero, ...resto] = xs.map((x) => centesimas(de(x)));
+    return resto.every((v) => v === primero) ? primero : undefined;
+  };
+  return {
+    renglones: comun(bloques, (b) => b.interlineado / b.tamano),
+    entre_parrafos: comun(bloques, (b) => b.entre_parrafos ?? 0),
+    entre_letras: comun(letras, (l) => l.entre_letras ?? 0),
+    entre_palabras: comun(bloques, (b) => b.entre_palabras ?? 0),
+    ancho_letra: comun(letras, (l) => l.ancho_letra ?? 100),
+  };
+}
+
+/** Lo que cambia es del texto entero, aunque solo haya una parte seleccionada. */
+export const esDeTodo = (c: CambioDeTexto): boolean =>
+  c.alinear !== undefined ||
+  c.renglones !== undefined ||
+  c.entre_parrafos !== undefined ||
+  c.entre_palabras !== undefined;
+
+/** El de un texto que se añade, si no es el de siempre. */
+function espaciadoNuevo(b: TextoDePagina): Espaciado {
+  const renglones = b.interlineado / b.tamano;
+  return {
+    ...(Math.abs(renglones - INTERLINEADO_NUEVO) > 1e-6 ? { renglones } : {}),
+    ...(b.entre_parrafos ? { entre_parrafos: b.entre_parrafos } : {}),
+    ...(b.entre_letras ? { entre_letras: b.entre_letras } : {}),
+    ...(b.entre_palabras ? { entre_palabras: b.entre_palabras } : {}),
+    ...(b.ancho_letra ? { ancho_letra: b.ancho_letra } : {}),
+  };
 }
 
 /** Las letras de esos caracteres; sin ninguno, las de donde está el cursor. */
@@ -207,11 +314,16 @@ export function letrasDe(tramos: readonly Tramo[], desde: number, hasta: number)
 
 /** Cómo queda un bloque entero con ese cambio, mientras el motor no lo dice. */
 function bloqueCon(b: TextoDePagina, c: CambioDeTexto): TextoDePagina {
-  const { mover: _, quitar: __, alinear, ancho, ...letra } = c;
+  const { mover: _, quitar: __, alinear, ancho, renglones, ...resto } = c;
+  const { entre_parrafos, entre_palabras, ...letra } = resto;
+  const tamano = c.tamano ?? b.tamano;
+  const crece = tamano / b.tamano;
   // Lo que ocupa se queda como está: es lo que dice dónde empieza.
   return {
     ...conCambio(b, letra),
-    interlineado: (b.interlineado * (c.tamano ?? b.tamano)) / b.tamano,
+    interlineado: renglones ? renglones * tamano : b.interlineado * crece,
+    entre_parrafos: entre_parrafos ?? (b.entre_parrafos ?? 0) * crece,
+    entre_palabras: entre_palabras ?? (b.entre_palabras ?? 0) * crece,
     ...(alinear ? { alinear } : {}),
     ...(ancho ? { ancho } : {}),
   };
@@ -245,10 +357,21 @@ export function reencontrar(
   return [...out];
 }
 
-/** Los ajustes de los textos nuevos: los últimos que se han puesto. */
-type Ajustes = Required<Pick<Letra, 'tamano' | 'color' | 'negrita' | 'cursiva' | 'remate'>> & {
-  alinear: Alinear;
+/** Los que no estaban igual antes: el que sale de unir varios, o los trozos de uno. */
+export const losNuevos = (
+  antes: readonly TextoDePagina[],
+  ahora: readonly TextoDePagina[],
+): TextoDePagina[] => {
+  const como = (x: TextoDePagina) => `${x.rect.map(Math.round).join()} ${x.texto}`;
+  const habia = new Set(antes.map(como));
+  return ahora.filter((x) => !habia.has(como(x)));
 };
+
+/** Los ajustes de los textos nuevos: los últimos que se han puesto. */
+type Ajustes = Required<Pick<Letra, 'tamano' | 'color' | 'negrita' | 'cursiva' | 'remate'>> &
+  Pick<Letra, 'subrayado' | 'tachado'> & {
+    alinear: Alinear;
+  };
 const DE_SERIE: Ajustes = {
   tamano: 12,
   color: '#000000',
@@ -357,6 +480,9 @@ export function useTextos(p: {
             cursiva: bloque.cursiva,
             fuente: bloque.remate ? 'remate' : 'sans',
             alinear: bloque.alinear,
+            ...(bloque.subrayado ? { subrayado: true } : {}),
+            ...(bloque.tachado ? { tachado: true } : {}),
+            ...espaciadoNuevo(bloque),
           };
       const quitado = texto.trim() === '';
       let suyo: TextoDePagina | undefined;
@@ -399,7 +525,7 @@ export function useTextos(p: {
       const [desde, hasta] = parte ?? [0, Infinity];
       escrito.current = {
         ...escrito.current,
-        tramos: tramosCon(antes.tramos, desde, hasta, cambio),
+        tramos: tramosCon(antes.tramos, desde, hasta, cambio, este.bloque.tamano),
       };
       abrir({
         ...este,
@@ -430,7 +556,8 @@ export function useTextos(p: {
 
     const cambiar = async (cambio: CambioDeTexto, parte?: readonly [number, number]) => {
       const { tamano, color, negrita, cursiva, fuente: letra, alinear } = cambio;
-      const nuevos = { tamano, color, negrita, cursiva, alinear };
+      const { subrayado, tachado } = cambio;
+      const nuevos = { tamano, color, negrita, cursiva, subrayado, tachado, alinear };
       ajustes.current = {
         ...ajustes.current,
         ...(Object.fromEntries(
@@ -442,16 +569,35 @@ export function useTextos(p: {
         return cambio.quitar ? cambiarAbierto(cambio) : enCola(() => cambiarAbierto(cambio, parte));
       }
       const { elegidos: estos } = vivo.current;
-      const antes = estos && alDia(estos.pagina);
+      return estos !== null && cambiarEstos(estos, cambio);
+    };
+
+    const cambiarEstos = async (estos: Elegidos, cambio: CambioDeTexto): Promise<boolean> => {
+      const antes = alDia(estos.pagina);
       if (!antes) return false;
       const bien = await vivo.current.guardar(
         { op: 'editar-bloque', datos: { ...estos, ...cambio } },
         t('pdf.saved.annotated'),
         estos.pagina,
-        (ahora) => (cambio.quitar ? [] : reencontrar(antes, estos.ids, ahora, cambio.mover)),
+        (ahora) => {
+          if (cambio.quitar || cambio.hacer === 'trazar') return [];
+          if (cambio.hacer === 'unir' || cambio.hacer === 'partir') return losNuevos(antes, ahora);
+          return reencontrar(antes, estos.ids, ahora, cambio.mover);
+        },
       );
       return bien !== null;
     };
+
+    const partir = (en: number) =>
+      enCola(async () => {
+        const { texto } = escrito.current;
+        if (hayCambios() && !(await guardarAbierto())) return false;
+        const suyo = abierto.current?.bloque;
+        // Lo que se haya tecleado mientras se guardaba sigue abierto.
+        if (!suyo?.id || escrito.current.texto !== texto) return false;
+        abrir(null);
+        return cambiarEstos({ pagina: suyo.pagina, ids: [suyo.id] }, { hacer: 'partir', en: [en] });
+      });
 
     const soltar = () => {
       if (abierto.current) void cerrar(null);
@@ -467,6 +613,7 @@ export function useTextos(p: {
 
     return {
       cambiar,
+      partir,
       cerrar,
       hayCambios,
       escribir: (bloque: TextoDePagina, punto?: Borrador['punto']) => {

@@ -100,6 +100,11 @@ const pintar = async (contenido = doc()) => {
   });
   await esperar();
 };
+/** El perfil elegido se lee antes de mandarlo, y eso tarda lo que tarde. */
+const hastaQueSeMande = async (veces: number) => {
+  for (let vez = 0; vez < 200 && mandado.length < veces; vez++) await esperar();
+  expect(mandado).toHaveLength(veces);
+};
 const estado = () => host.querySelector('[role="status"]')!.textContent;
 const boton = (rotulo: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent === rotulo)!;
@@ -257,12 +262,14 @@ test('el perfil de quien lo imprime va en la copia, y manda sobre el papel', asy
   await pulsar(t('pdf.press.copy'));
   expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Papel: prensa.icc');
   await pulsar(t('pdf.press.copy.run'));
+  await hastaQueSeMande(1);
   expect(mandado[0]!.campos).toMatchObject({ perfil: btoa('icc') });
   expect(mandado[0]!.campos).not.toHaveProperty('condicion');
   // Al elegir otro papel, el perfil ya no va.
   await poner(campoDe(PAPEL), 'fogra47');
   await pulsar(t('pdf.press.copy'));
   await pulsar(t('pdf.press.copy.run'));
+  await hastaQueSeMande(2);
   expect(mandado[1]!.campos).toMatchObject({ condicion: 'fogra47' });
   expect(mandado[1]!.campos).not.toHaveProperty('perfil');
 });

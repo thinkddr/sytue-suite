@@ -75,7 +75,7 @@ import { atajoMarkdown, queSePega } from '../client/markdown.js';
 import { normalizarSalida } from '../client/salida.js';
 import {
   htmlDeAdjunto,
-  MAX_ADJUNTO,
+  losQueCaben,
   pieDe,
   pintarAdjuntos,
   TIPOS_DE_IMAGEN,
@@ -83,7 +83,17 @@ import {
 import { useBarraEnTeclado } from './barra-teclado.js';
 import type { NoteAttachment } from './NoteCard.js';
 import { atajoEnLinea } from '../client/autoformato.js';
-import { estadisticas, textoDeNota } from '../client/extracto.js';
+import { estadisticas, textoDeNota, type Estadisticas } from '../client/extracto.js';
+import { calcular } from '../client/calculo.js';
+import { indiceEn, indiceHtml, titulosDe, urlDeNota } from '../client/enlaces.js';
+import {
+  consultaDeHashtag,
+  hashtagsDe,
+  sugerirHashtags,
+  unirEtiquetas,
+  type Etiqueta,
+} from '../client/hashtags.js';
+import { PieDelEditor } from './PieDelEditor.js';
 import { atajosDelEditor } from './atajos-editor.js';
 import {
   consultaDeBarra,
@@ -92,7 +102,7 @@ import {
   type Comando,
   type IdComando,
 } from '../client/comandos.js';
-import { coincidenciasEn, liPlegable, trozosDe } from '../client/en-nota.js';
+import { coincidenciasEn, hastaElCursor, liPlegable, trozosDe } from '../client/en-nota.js';
 import { acabaEnPalabra, cambiarCaja, type Caja } from '../client/caja.js';
 import { listaDe as listaDelBloque, ordenarLista, type AccionDeLista } from '../client/listas.js';
 import { csvDe, decimalDe, type OperacionDeTabla } from '../client/tabla-datos.js';
@@ -208,6 +218,15 @@ export interface RichTextProps {
     html: string;
     texto: string;
   }) => Promise<{ url: string; label: string } | null>;
+  /** El id de la nota: «Índice» enlaza a sus propios títulos. Sin él no se ofrece. */
+  nota?: string;
+  /** Es una plantilla propia: «/» ofrece los datos que se rellenan al usarla. */
+  plantilla?: boolean;
+  /** «Copiar enlace a este título», con su slug; sin él no se ofrece (cuaderno cifrado). */
+  onCopiarTitulo?: (slug: string) => void;
+  /** El objetivo de palabras de la nota, y cómo cambiarlo (`null` lo quita). */
+  objetivo?: number;
+  onObjetivo?: (palabras: number | null) => void;
 }
 
 /** Las tres cajas de «Más formato», en su orden. */
@@ -363,8 +382,8 @@ function imagenSeleccionada(raiz: HTMLElement): Contexto | null {
   return dentro.length === 1 ? { tipo: 'imagen', el: dentro[0]! } : null;
 }
 
-/** Los menús que se abren al teclear: un bloque, una nota que enlazar, alguien, un emoji. */
-type TipoMenu = 'cmd' | 'nota' | 'persona' | 'emoji';
+/** Los menús que se abren al teclear: un bloque, una nota, alguien, un emoji, un hashtag. */
+type TipoMenu = 'cmd' | 'nota' | 'persona' | 'emoji' | 'hashtag';
 
 /**
  * Lo que abre cada menú y cómo se lee lo escrito tras ello. `[[` va primero: el nombre
@@ -375,6 +394,7 @@ const DISPAROS: readonly (readonly [TipoMenu, string, (antes: string) => string 
   ['persona', '@', consultaMencion],
   ['cmd', '/', consultaDeBarra],
   ['emoji', ':', consultaDeEmoji],
+  ['hashtag', '#', consultaDeHashtag],
 ];
 
 const ROTULO_MENU = {
@@ -382,6 +402,7 @@ const ROTULO_MENU = {
   nota: 'editor.linkNote',
   persona: 'editor.mention',
   emoji: 'editor.emoji',
+  hashtag: 'search.hashtags',
 } as const;
 
 /** Una fila de cualquiera de los tres menús. */
@@ -482,6 +503,11 @@ export function RichText({
   adjuntos,
   onAdjuntar,
   onNotaNueva,
+  nota,
+  plantilla = false,
+  onCopiarTitulo,
+  objetivo,
+  onObjetivo,
 }: RichTextProps): JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
   const toast = useToast();
@@ -502,6 +528,10 @@ export function RichText({
   // (`estadisticas`, igual que Fyne). Se recalculan un momento después de escribir.
   const [cuentas, setCuentas] = useState(() => estadisticas(textoDeNota(initialHtml)));
   const recuento = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Las mismas cuentas de lo seleccionado, mientras haya algo seleccionado.
+  const [cuentasSel, setCuentasSel] = useState<Estadisticas | null>(null);
+  // Lo que se dice sin que nadie mueva el foco: el resultado de una cuenta.
+  const [anuncio, setAnuncio] = useState('');
   // La hoja de atajos (Ctrl/⌘+/).
   const [atajos, setAtajos] = useState(false);
   // El asa ⋮⋮ del bloque bajo el puntero o el del cursor (con el dedo, siempre a la
@@ -615,9 +645,27 @@ export function RichText({
   const [gente, setGente] = useState<readonly Persona[] | null>(null);
   const pidiendoGente = menu?.tipo === 'persona' && gente === null;
   const personas = enlaces?.personas;
+  // `#`: los de este cuaderno se sacan aquí al primer hashtag, y los demás se piden una vez.
+  const [etiquetas, setEtiquetas] = useState<readonly Etiqueta[] | null>(null);
+  const conEtiquetas = menu?.tipo === 'hashtag';
+  useEffect(() => {
+    if (!conEtiquetas || etiquetas !== null) return;
+    const deAqui = hashtagsDe(
+      (enlaces?.notas ?? []).map((n) => enlaces?.claro?.[n.id]?.content ?? n.content ?? ''),
+    );
+    setEtiquetas(deAqui);
+    // Sin red o con error quedan los de este cuaderno, y no hay nada que avisar.
+    enlaces?.hashtags?.().then(
+      (todas) => setEtiquetas(unirEtiquetas(todas, deAqui)),
+      () => undefined,
+    );
+  }, [conEtiquetas, etiquetas, enlaces]);
   /** Lo que aquí se puede insertar: sin cuaderno no hay notas que enlazar, ni sin gente a quién. */
   const disponible = (c: Comando) =>
     (c.id !== 'enlace' || enlaces !== undefined) &&
+    // Un enlace a un título lo lleva en claro en su URL: en un cuaderno cifrado, no.
+    (c.id !== 'indice' || (enlaces !== undefined && !enlaces.cifrado && nota !== undefined)) &&
+    (!c.id.startsWith('dato-') || plantilla) &&
     (c.id !== 'mencion' || personas !== undefined) &&
     ((c.id !== 'imagen' && c.id !== 'archivo') || onAdjuntar !== undefined);
   // Un adjunto que llega después (otra pestaña, la cola) se pinta en cuanto está.
@@ -634,7 +682,7 @@ export function RichText({
     if (menu?.tipo === 'cmd')
       return filtrarComandos(menu.q, rotuloCmd, descripcionCmd, disponible).map((c) => ({
         clave: c.id,
-        dibujo: <DibujoDeComando id={c.id} size={15} />,
+        dibujo: <DibujoDeComando id={c.id} size={16} />,
         rotulo: rotuloCmd(c),
         descripcion: descripcionCmd(c),
         ...(c.pista ? { detalle: c.pista } : {}),
@@ -653,7 +701,7 @@ export function RichText({
     if (menu?.tipo === 'nota')
       return notasMenu.opciones.map((o) => ({
         clave: o.clave,
-        dibujo: <Glyph name={o.titulo ? 'heading' : 'note'} size={15} />,
+        dibujo: <Glyph name={o.titulo ? 'heading' : 'note'} size={16} />,
         rotulo: o.nota,
         ...(o.titulo ? { dentro: o.titulo } : {}),
         ...(o.cuaderno ? { detalle: o.cuaderno } : {}),
@@ -664,10 +712,18 @@ export function RichText({
     if (menu?.tipo === 'persona' && menu.q)
       return candidatos(gente ?? [], menu.q).map((p) => ({
         clave: p.email,
-        dibujo: <Icon name="user" size={15} />,
+        dibujo: <Icon name="user" size={16} />,
         rotulo: p.name ?? p.email,
         ...(p.name ? { detalle: p.email } : {}),
         elegir: () => mencionar(p),
+      }));
+    if (menu?.tipo === 'hashtag')
+      return sugerirHashtags(etiquetas ?? [], menu.q).map((e) => ({
+        clave: e.tag,
+        dibujo: <Icon name="tag" size={16} />,
+        rotulo: `#${e.tag}`,
+        detalle: String(e.count),
+        elegir: () => ponerHashtag(e.tag),
       }));
     return [];
   })();
@@ -1066,6 +1122,29 @@ export function RichText({
       return false;
     }
     ultimoAuto.current = () => executeEditingCommand('undo');
+    return true;
+  };
+
+  /**
+   * «12*3=» se completa con su resultado (`client/calculo.ts`). Con `insertHTML` y no con
+   * `insertText`: Chromium junta el segundo con lo que se venía tecleando, y un Ctrl+Z se
+   * llevaba la operación entera en vez de dejar el «=».
+   */
+  const calcularAqui = (): boolean => {
+    const raiz = ref.current;
+    const sel = window.getSelection();
+    if (!raiz || !sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+    const { startContainer: nodo, startOffset } = sel.getRangeAt(0);
+    if (nodo.nodeType !== Node.TEXT_NODE || !raiz.contains(nodo)) return false;
+    if (nodo.parentElement?.closest('pre, code')) return false;
+    const antes = hastaElCursor(raiz, nodo as Text, startOffset);
+    const resultado = antes?.endsWith('=')
+      ? calcular(antes.slice(0, -1), decimalDe(documentLocale()))
+      : null;
+    if (resultado === null || !executeEditingCommand('insertHTML', escapar(resultado)))
+      return false;
+    ultimoAuto.current = () => executeEditingCommand('undo');
+    setAnuncio(t('editor.calculated', { result: resultado.trim() }));
     return true;
   };
 
@@ -1523,6 +1602,8 @@ export function RichText({
     for (const [tipo, marca, consulta] of DISPAROS) {
       // Sin cuaderno no hay notas que ofrecer, y sin gente (un cuaderno cifrado) a nadie.
       if ((tipo === 'nota' && !enlaces) || (tipo === 'persona' && !personas)) continue;
+      // En código o en un enlace, un `#` es parte de lo que hay (la regla de `hashtags.ts`).
+      if (tipo === 'hashtag' && nodo.parentElement?.closest('code, a')) continue;
       const q = consulta(texto);
       if (q === null) continue;
       // La consulta no lleva su marca dentro: la última es la que abre. Y tiene que
@@ -1593,6 +1674,14 @@ export function RichText({
     emitir();
   };
 
+  /** «#pro» se cambia por el hashtag entero y un espacio, que lo cierra. */
+  const ponerHashtag = (tag: string) => {
+    if (!tomarDisparo()) return;
+    executeEditingCommand('insertText', `#${tag} `);
+    refrescar();
+    emitir();
+  };
+
   /** «:son» se cambia por el emoji elegido. */
   const ponerEmoji = (emoji: string) => {
     if (!tomarDisparo()) return;
@@ -1608,6 +1697,48 @@ export function RichText({
     if (ref.current) entrarEnNuevo(ref.current);
     refrescar();
     emitir();
+  };
+
+  /**
+   * El índice de la nota: una lista con enlaces a sus títulos. Si ya tiene uno se rehace
+   * ahí, cambiando el CONTENIDO de su lista: con la lista entera seleccionada, Chromium
+   * metía el párrafo de detrás como un elemento más.
+   */
+  const insertarIndice = () => {
+    const raiz = ref.current;
+    if (!raiz || !enlaces || !nota) return;
+    const html = indiceHtml(
+      normalizarSalida(raiz),
+      urlDeNota(enlaces.publicBase, enlaces.notebookId, nota),
+    );
+    enfocarTexto();
+    if (!html) {
+      toast.notify({ tone: 'warning', title: t('editor.tocNone') });
+      return;
+    }
+    const viejo = indiceEn(raiz, enlaces.publicBase, nota);
+    if (viejo) {
+      const r = document.createRange();
+      r.selectNodeContents(viejo);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+    }
+    executeEditingCommand('insertHTML', html);
+    refrescar();
+    emitir();
+  };
+
+  /** El enlace a un título: su slug es el que le toca en el HTML que se guarda. */
+  const copiarTitulo = (titulo: HTMLElement) => {
+    const raiz = ref.current;
+    if (!raiz) return;
+    const con = [...raiz.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) =>
+      h.textContent?.trim(),
+    );
+    const slug = titulosDe(normalizarSalida(raiz))[con.indexOf(titulo)]?.slug;
+    if (slug) onCopiarTitulo?.(slug);
+    enfocarTexto();
   };
 
   /**
@@ -1672,6 +1803,17 @@ export function RichText({
         enfocarTexto();
         executeEditingCommand('insertText', '[[');
         return mirarMenu();
+      case 'indice':
+        return insertarIndice();
+      case 'dato-date':
+      case 'dato-time':
+      case 'dato-weekday':
+      case 'dato-notebook':
+        enfocarTexto();
+        executeEditingCommand('insertText', `{{${id.slice('dato-'.length)}}}`);
+        refrescar();
+        emitir();
+        return;
       case 'mencion':
         enfocarTexto();
         executeEditingCommand('insertText', '@');
@@ -1693,17 +1835,15 @@ export function RichText({
 
   /**
    * Guarda unos ficheros como adjuntos de la nota y los pone en el cursor: las imágenes
-   * dentro del texto y lo demás como enlace a su fichero. Uno que no cabe en la nota no
-   * se sube (y se dice).
+   * dentro del texto y lo demás como enlace a su fichero. Lo que no cabe en la nota no se
+   * sube (y se dice); el resto, sí.
    */
   const adjuntar = async (ficheros: File[]) => {
     if (!onAdjuntar || ficheros.length === 0) return;
-    if (ficheros.some((f) => f.size > MAX_ADJUNTO)) {
-      setAvisoAdjunto(true);
-      return;
-    }
-    setAvisoAdjunto(false);
-    const nuevos = await onAdjuntar(ficheros);
+    const caben = losQueCaben(adjuntos ?? [], ficheros);
+    setAvisoAdjunto(caben.length < ficheros.length);
+    if (caben.length === 0) return;
+    const nuevos = await onAdjuntar(caben);
     if (nuevos.length === 0) return;
     enfocarTexto();
     executeEditingCommand('insertHTML', nuevos.map(htmlDeAdjunto).join(''));
@@ -1722,10 +1862,30 @@ export function RichText({
   // La burbuja sigue a la selección: `selectionchange` es el único aviso que
   // llega igual con el ratón, con Mayús+flechas y con «seleccionar todo».
   useEffect(() => {
-    const mirar = () => {
+    let contar: ReturnType<typeof setTimeout> | undefined;
+    const contarSeleccion = () => {
+      const sel = window.getSelection();
+      const raiz = ref.current;
+      setCuentasSel(
+        raiz &&
+          sel &&
+          sel.rangeCount > 0 &&
+          !sel.isCollapsed &&
+          raiz.contains(sel.anchorNode) &&
+          raiz.contains(sel.focusNode)
+          ? estadisticas(textoDeNota(contenidoDe(sel.getRangeAt(0)).html))
+          : null,
+      );
+    };
+    const mirar = (e?: Event) => {
       if (document.activeElement === ref.current) guardarSeleccion();
       const raiz = ref.current;
       const sel = window.getSelection();
+      if (e?.type === 'selectionchange') {
+        // Arrastrando se avisa a cada letra, y contar es leer todo lo seleccionado.
+        clearTimeout(contar);
+        contar = setTimeout(contarSeleccion, 100);
+      }
       if (
         !raiz ||
         !sel ||
@@ -1756,6 +1916,7 @@ export function RichText({
     document.addEventListener('selectionchange', mirar);
     window.addEventListener('scroll', mirar, true);
     return () => {
+      clearTimeout(contar);
       document.removeEventListener('selectionchange', mirar);
       window.removeEventListener('scroll', mirar, true);
     };
@@ -2009,10 +2170,10 @@ export function RichText({
               <span class={cx('hidden truncate text-left sm:inline', extra.ancho)}>
                 {extra.texto}
               </span>
-              <Icon name="chevronDown" size={12} />
+              <Icon name="chevronDown" size={14} />
             </>
           ) : extra?.flecha ? (
-            <Icon name="chevronDown" size={12} />
+            <Icon name="chevronDown" size={14} />
           ) : null}
         </button>
       </Tooltip>
@@ -2046,7 +2207,7 @@ export function RichText({
           >
             <span class="min-w-0 flex-1">{a.label}</span>
             {(marcada ?? (a.conEstado && activos[a.cmd])) ? (
-              <Icon name="check" size={14} class="text-text-muted shrink-0" />
+              <Icon name="check" size={16} class="text-text-muted shrink-0" />
             ) : null}
             {a.atajo ? <span class="sytue-meta shrink-0">{atajoDelSistema(a.atajo)}</span> : null}
           </MenuItem>
@@ -2225,7 +2386,7 @@ export function RichText({
                 {t(`editor.${b.clave}` as never)}
               </span>
               {bloque === b.valor ? (
-                <Icon name="check" size={14} class="text-text-muted shrink-0" />
+                <Icon name="check" size={16} class="text-text-muted shrink-0" />
               ) : null}
               {ATAJO_BLOQUE[b.valor] ? (
                 <span class="sytue-meta shrink-0">{atajoDelSistema(ATAJO_BLOQUE[b.valor]!)}</span>
@@ -2739,6 +2900,8 @@ export function RichText({
           )}
           onInput={(e) => {
             const ev = e as unknown as InputEvent;
+            // Vaciarlo es lo que deja que el mismo resultado se vuelva a decir.
+            setAnuncio('');
             // DESPUÉS de que el navegador acabe la edición que avisa (una microtarea): una
             // orden de edición dentro del `input` de otra la rechaza Chromium, y la
             // selección de las marcas se quedaba puesta para que la siguiente tecla se
@@ -2746,6 +2909,13 @@ export function RichText({
             if (ev.inputType === 'insertText' && !ev.isComposing && /[*_`~]$/.test(ev.data ?? ''))
               queueMicrotask(() => {
                 if (!aplicarAtajoEnLinea()) return;
+                emitir();
+                refrescar();
+              });
+            // Solo al TECLEAR el «=»: pegado viene por `onPaste`, sin pasar por aquí.
+            if (ev.inputType === 'insertText' && !ev.isComposing && ev.data === '=')
+              queueMicrotask(() => {
+                if (!calcularAqui()) return;
                 emitir();
                 refrescar();
               });
@@ -3195,7 +3365,7 @@ export function RichText({
                     >
                       {notasMenu.buscando ? (
                         <>
-                          <Spinner size={14} /> {t('editor.linkSearching')}
+                          <Spinner size={16} /> {t('editor.linkSearching')}
                         </>
                       ) : (
                         t('editor.linkNoResults')
@@ -3341,7 +3511,7 @@ export function RichText({
           : null}
         {vacio && placeholder ? (
           <span
-            class="text-text-subtle pointer-events-none absolute top-2 left-8 text-base pointer-coarse:left-9"
+            class="text-text-subtle pointer-events-none absolute top-2 left-8 text-[calc(var(--text-base)*var(--notes-texto,1))] pointer-coarse:left-9"
             aria-hidden="true"
           >
             {placeholder}
@@ -3434,7 +3604,7 @@ export function RichText({
                 setSoltarEn(null);
               }}
             >
-              <Icon name="grip" size={14} />
+              <Icon name="grip" size={16} />
             </button>
           </Tooltip>
         ) : null}
@@ -3493,6 +3663,13 @@ export function RichText({
                             window.getSelection()?.addRange(r);
                           }),
                       )
+                    : null}
+                  {onCopiarTitulo &&
+                  /^H[1-6]$/.test(bloqueDelMenu.current?.tagName ?? '') &&
+                  bloqueDelMenu.current?.textContent?.trim()
+                    ? opcion(t('note.copyHeadingLink'), <Icon name="link" size={16} />, () => {
+                        if (bloqueDelMenu.current) copiarTitulo(bloqueDelMenu.current);
+                      })
                     : null}
                   {accionesDeLista(bloqueDelMenu.current).length > 0 ? <MenuSeparator /> : null}
                   {accionesDeLista(bloqueDelMenu.current).map(([accion, clave, dibujo]) => (
@@ -3630,17 +3807,16 @@ export function RichText({
           </Dropdown>
         ) : null}
       </div>
-      {/* El pie: palabras, caracteres y lectura, en voz baja y con altura fija (no
-          mueve nada al aparecer). No se anuncia: cambiaría con cada tecla. */}
-      <div class="text-text-subtle flex h-6 shrink-0 items-center justify-end gap-3 px-3 text-xs tabular-nums select-none">
-        <span>{t('editor.words', { count: cuentas.palabras })}</span>
-        <span class="max-sm:hidden">{t('editor.chars', { count: cuentas.caracteres })}</span>
-        <span>
-          {t('editor.readingTime', {
-            minutes: cuentas.palabras ? Math.max(1, cuentas.minutos) : 0,
-          })}
-        </span>
-      </div>
+      <span role="status" class="sr-only">
+        {anuncio}
+      </span>
+      <PieDelEditor
+        t={t}
+        cuentas={cuentas}
+        seleccion={cuentasSel}
+        {...(objetivo ? { objetivo } : {})}
+        {...(onObjetivo ? { onObjetivo } : {})}
+      />
       <ShortcutsModal
         open={atajos}
         title={t('editor.shortcuts')}

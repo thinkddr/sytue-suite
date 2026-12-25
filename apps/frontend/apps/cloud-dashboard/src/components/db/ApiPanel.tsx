@@ -1,8 +1,11 @@
 /**
  * ApiPanel — API auto-generada y credenciales de Sytue DB Studio. Muestra el
- * endpoint REST automático (PostgREST), claves (enmascaradas) y la cadena de
- * conexión Postgres, con ejemplos de uso (cURL / JS). Estilo Supabase con
- * diseño Sytue. Las claves reales se gestionan en Secrets — aquí solo previews.
+ * endpoint REST automático (PostgREST) y la cadena de conexión Postgres, con
+ * ejemplos de uso (cURL / JS). Estilo Supabase con diseño Sytue.
+ *
+ * No hay clave «anon» ni «service» que enseñar: enseñaba dos que no existen, con un
+ * enlace a unas variables donde no estaban y un cURL que la API rechazaba. Sin firmar se
+ * lee lo que el cliente publique, y la aplicación firma sola (packages/cloud/token.ts).
  * docs/CONVENTIONS.md §10, §14.
  */
 import { useState } from 'preact/hooks';
@@ -13,35 +16,42 @@ import {
   CardTitle,
   Badge,
   Button,
+  ConfirmDialog,
+  InlineHelp,
   useToast,
   CopyField,
   copiarAlPortapapeles,
 } from '@sytue/ui';
 import { descargarTexto } from '@sytue/ui/browser/descargar';
-import type { DbApiInfo, DbTable } from '../../lib/types.js';
+import type { DbApiInfo, DbTable, ManagedService } from '../../lib/types.js';
 import type { T } from '../../i18n/index.js';
-import { r } from '../../lib/rutas.js';
+import { motivoDelFallo, notifyDemoIfNeeded, postBff } from '../../lib/bff-client.js';
 import { tiposDelEsquema } from '../../lib/tiposDelEsquema.js';
 
 export default function ApiPanel({
   project,
   api,
-  tables,
+  service,
+  tables: leidas,
   t,
 }: {
   project: string;
   api: DbApiInfo;
-  tables: DbTable[];
+  service?: ManagedService | undefined;
+  /** Sin ellas, es que no se han podido pedir. */
+  tables?: DbTable[] | undefined;
   /** `t` ya atada al locale de la página (llega por props desde DbStudio). */
   t: T;
 }) {
+  const tables = leidas ?? [];
   // `tbl`, no `t`: `t` es la función de traducción y ensombrecerla en este filtro
   // es exactamente el fallo que deja un panel entero sin traducir sin avisar.
   const exposed = tables.filter((tbl) => tbl.apiExposed);
+  // Sin `public_rest` la dirección es la de dentro del clúster: desde fuera no contesta.
+  const interna = api.restUrl.includes('.svc.cluster.local');
   const [example] = useState(exposed[0]?.name ?? 'clientes');
-  const secretsHref = r(`/projects/${project}/env`);
 
-  const curl = `curl '${api.restUrl}/${example}?select=*&limit=10' \\\n  -H "apikey: <SYTUE_DB_ANON_KEY>" \\\n  -H "Authorization: Bearer <SYTUE_DB_ANON_KEY>"`;
+  const curl = `# ${t('db.tab.sql')}: GRANT SELECT ON "${example.replaceAll('"', '""')}" TO web_anon;\ncurl '${api.restUrl}/${encodeURIComponent(example)}?limit=10'`;
   // El ejemplo NO lleva URL ni clave a propósito: desde una app desplegada en
   // Sytue DevX no hacen falta —el control-plane ya las inyecta al desplegar—, y
   // enseñar aquí un `createClient(url, key)` empujaba a copiarlas a un fichero,
@@ -60,22 +70,8 @@ export default function ApiPanel({
         <CardBody class="flex flex-col gap-4">
           <p class="text-text-muted max-w-2xl text-base">{t('db.api.desc')}</p>
           <CopyField labelWidth="stacked" label={t('db.api.restUrl')} value={api.restUrl} />
-          <div class="grid gap-4 sm:grid-cols-2">
-            <CopyField
-              labelWidth="stacked"
-              label={t('db.api.anonKey')}
-              value={api.anonKeyPreview}
-              secret
-              action={<GestionarSecreto t={t} label={t('db.api.anonKey')} href={secretsHref} />}
-            />
-            <CopyField
-              labelWidth="stacked"
-              label={t('db.api.serviceKey')}
-              value={api.serviceKeyPreview}
-              secret
-              action={<GestionarSecreto t={t} label={t('db.api.serviceKey')} href={secretsHref} />}
-            />
-          </div>
+          {interna ? <p class="text-text-muted text-sm">{t('db.api.internalNote')}</p> : null}
+          {service?.id ? <AccesoDesdeInternet service={service} tables={leidas} t={t} /> : null}
           <ConnectionString project={project} masked={api.connectionString} t={t} />
         </CardBody>
       </Card>
@@ -99,9 +95,107 @@ export default function ApiPanel({
               <code>{js}</code>
             </pre>
           </div>
-          <p class="text-text-muted text-sm">{t('db.api.secretsNote')}</p>
+          <p class="text-text-muted text-sm">{t('db.api.signNote')}</p>
         </CardBody>
       </Card>
+    </div>
+  );
+}
+
+/** El control-plane introspecciona 200 tablas como mucho: con la lista llena puede faltar alguna. */
+const TOPE_DE_TABLAS = 200;
+
+/** Qué puede hacer con los datos quien llega a la API sin firmar, y qué quien tiene la clave. */
+function LoQueQuedaAbierto({ tables, t }: { tables: DbTable[] | undefined; t: T }) {
+  const nombres = (acceso: DbTable['publicAccess']) =>
+    (tables ?? [])
+      .filter((tbl) => tbl.publicAccess === acceso)
+      .map((tbl) => tbl.name)
+      .join(', ');
+  const [leer, cambiar] = [nombres('read'), nombres('write')];
+  const ninguna = tables && tables.length < TOPE_DE_TABLAS && !leer && !cambiar;
+  return (
+    <>
+      {cambiar ? <p>{t('db.public.write', { tables: cambiar })}</p> : null}
+      {leer ? <p>{t('db.public.read', { tables: leer })}</p> : null}
+      {ninguna ? <p>{t('db.public.closed')}</p> : null}
+      <p>{t('db.public.more')}</p>
+      <p>{t('db.public.key')}</p>
+    </>
+  );
+}
+
+/**
+ * Abrir la API a Internet, o volver a cerrarla. Se dice ANTES qué queda a la vista, y
+ * con los nombres de las tablas: un `GRANT … TO web_anon` de hace meses no se recuerda.
+ * Mientras esté abierta, se sigue diciendo.
+ */
+function AccesoDesdeInternet({
+  service,
+  tables,
+  t,
+}: {
+  service: ManagedService;
+  tables: DbTable[] | undefined;
+  t: T;
+}) {
+  const toast = useToast();
+  const [preguntando, setPreguntando] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function cambiar(abrir: boolean) {
+    setBusy(true);
+    try {
+      const res = await postBff<{ ok: boolean; live: boolean }>('/api/services/update', {
+        service: service.id,
+        config: { public_rest: String(abrir) },
+      });
+      notifyDemoIfNeeded(t, toast, res.live);
+      setPreguntando(false);
+      // La dirección cambia, y la pone el aprovisionamiento: la página espera a que acabe.
+      if (res.live) window.location.reload();
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title: t('db.public.fail'),
+        description: motivoDelFallo(t, err),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (service.publicRest) {
+    return (
+      <InlineHelp tone="warning" title={t('db.public.on')}>
+        <LoQueQuedaAbierto tables={tables} t={t} />
+        <div class="mt-3">
+          <Button variant="secondary" size="sm" loading={busy} onClick={() => void cambiar(false)}>
+            {t('db.public.close')}
+          </Button>
+        </div>
+      </InlineHelp>
+    );
+  }
+  return (
+    <div>
+      <Button variant="secondary" size="sm" onClick={() => setPreguntando(true)}>
+        {t('db.public.open')}
+      </Button>
+      <ConfirmDialog
+        open={preguntando}
+        onClose={() => (busy ? undefined : setPreguntando(false))}
+        onConfirm={() => void cambiar(true)}
+        title={t('db.public.open')}
+        confirmLabel={t('db.public.open')}
+        tone="danger"
+        busy={busy}
+      >
+        <div class="flex flex-col gap-3">
+          <p>{t('db.public.warn')}</p>
+          <LoQueQuedaAbierto tables={tables} t={t} />
+        </div>
+      </ConfirmDialog>
     </div>
   );
 }
@@ -209,21 +303,5 @@ function ConnectionString({ project, masked, t }: { project: string; masked: str
         </Button>
       }
     />
-  );
-}
-
-/**
- * El preview de una clave está enmascarado por diseño: en vez de copiarlo (sería una
- * clave rota) se lleva a «Variables y secretos», donde vive el valor real.
- */
-function GestionarSecreto({ t, label, href }: { t: T; label: string; href: string }) {
-  return (
-    <a
-      href={href}
-      class="text-primary-text sytue-focus-ring-inset shrink-0 rounded-sm text-sm font-semibold hover:underline"
-      aria-label={t('copy.manageLabel', { label })}
-    >
-      {t('copy.manage')}
-    </a>
   );
 }

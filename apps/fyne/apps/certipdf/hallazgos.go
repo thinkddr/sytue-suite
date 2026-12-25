@@ -323,6 +323,7 @@ func (p *Pantalla) verZona(pagina int, zona Rect, apuntar bool) {
 	}
 	if x < d.Offset.X || x+ancho > d.Offset.X+ve.Width {
 		d.ScrollToOffset(fyne.NewPos(max(x-ve.Width/3, 0), d.Offset.Y))
+		p.alDesplazar()
 	}
 	if y < d.Offset.Y+aire || y+alto > d.Offset.Y+ve.Height-aire {
 		tope := max(p.rejilla.MinSize().Height-ve.Height, 0)

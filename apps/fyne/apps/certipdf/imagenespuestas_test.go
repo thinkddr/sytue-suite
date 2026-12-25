@@ -460,9 +460,14 @@ func TestLasImagenesSePidenUnaVez(t *testing.T) {
 		t.Errorf("%+v", p.puestas.de)
 	}
 	m.falla.Store(true)
+	dicho, avisar := false, p.trasRed
+	p.trasRed = func() { // después, lo de las hojas, que aquí no se dibujan, pone otro error
+		dicho = dicho || p.puestas.de[4] != nil && p.Error == p.t("pdf.edit.failed")
+		avisar()
+	}
 	p.PaginaActual = 5
 	p.pedirLoPuesto()
-	esperarQue(t, listo, "decir que no", func() bool { return p.puestas.de[4] != nil && p.Error == p.t("pdf.edit.failed") })
+	esperarQue(t, listo, "decir que no", func() bool { return dicho })
 	p.pedirLoPuesto()
 	if got := m.lista(); !slices.Equal(got, []string{"1,2,3", "4,5,6,7"}) {
 		t.Errorf("pide %q", got)

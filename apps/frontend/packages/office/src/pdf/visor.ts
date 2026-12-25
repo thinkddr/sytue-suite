@@ -7,7 +7,8 @@
  * las frases de la lectura. La nativa hace lo mismo en `visorlogica.go`, y las dos pasan
  * los casos de `apps/fyne/apps/certipdf/testdata/visor.json`.
  */
-import { LETRA_MAXIMA, LETRA_MINIMA } from './columna';
+import { rectEnSVG, type Pagina } from './api';
+import { LETRA_MAXIMA, LETRA_MINIMA, PIXELES_POR_PUNTO } from './columna';
 
 /* --- Páginas escritas --------------------------------------------------- */
 
@@ -31,13 +32,61 @@ export function paginasEscritas(texto: string, total: number): number[] | null {
   return out.length > 0 ? out : null;
 }
 
+/** De las escritas, cuáles: lo que el motor lee tras los dos puntos (`PaginasDe` en Go). */
+export const CUALES = ['pares', 'impares', 'apaisadas', 'verticales'] as const;
+export type Cuales = (typeof CUALES)[number];
+
+/** «1-20:pares» en dos: lo escrito a mano, y cuáles de ellas (vacío, todas). */
+export function partesDePaginas(texto: string): [escritas: string, cuales: string] {
+  const en = texto.indexOf(':');
+  return en < 0 ? [texto, ''] : [texto.slice(0, en), texto.slice(en + 1).trim()];
+}
+
+/**
+ * Las páginas de «1-20:pares», o todas si no dice cuáles; `null` si no se entiende, y vacío si
+ * ninguna es así. Si hojas son menos que el total (en una acción no se sabe de qué documento
+ * será) no se sabe cuáles están apaisadas, y no se quita ninguna.
+ */
+export function paginasPedidas(
+  texto: string,
+  total: number,
+  hojas: readonly { ancho: number; alto: number }[] = [],
+): number[] | null {
+  const [escritas, cuales] = partesDePaginas(texto);
+  const paginas =
+    escritas.trim() === ''
+      ? Array.from({ length: total }, (_, i) => i + 1)
+      : paginasEscritas(escritas, total);
+  if (!paginas || !texto.includes(':')) return paginas;
+  const tumbada = (n: number, si: boolean): boolean => {
+    const hoja = hojas.length < total ? undefined : hojas[n - 1];
+    return !hoja || hoja.ancho > hoja.alto === si;
+  };
+  switch (cuales as Cuales) {
+    case 'pares':
+      return paginas.filter((n) => n % 2 === 0);
+    case 'impares':
+      return paginas.filter((n) => n % 2 === 1);
+    case 'apaisadas':
+      return paginas.filter((n) => tumbada(n, true));
+    case 'verticales':
+      return paginas.filter((n) => tumbada(n, false));
+    default:
+      return null;
+  }
+}
+
+/** Las páginas seguidas de una a otra, como las lee `paginasEscritas`. */
+export const rango = (desde: number, hasta: number): string =>
+  hasta > desde ? `${desde}-${hasta}` : `${desde}`;
+
 /** Los números, escritos como los lee `paginasEscritas`: lo seguido, en un rango. */
 export function comoRangos(paginas: readonly number[]): string {
   const out: string[] = [];
   for (let i = 0; i < paginas.length;) {
     let j = i;
     while (paginas[j + 1] === paginas[j]! + 1) j++;
-    out.push(j > i ? `${paginas[i]}-${paginas[j]}` : `${paginas[i]}`);
+    out.push(rango(paginas[i]!, paginas[j]!));
     i = j + 1;
   }
   return out.join(',');
@@ -56,8 +105,7 @@ export function trozosCada(n: number, total: number): string[] | null {
   if (!Number.isInteger(n) || n < 1 || Math.ceil(total / n) > TOPE_DE_TROZOS) return null;
   const out: string[] = [];
   for (let desde = 1; desde <= total; desde += n) {
-    const hasta = Math.min(desde + n - 1, total);
-    out.push(hasta > desde ? `${desde}-${hasta}` : `${desde}`);
+    out.push(rango(desde, Math.min(desde + n - 1, total)));
   }
   return conTope(out);
 }
@@ -95,6 +143,39 @@ export type QueSeImprime = '' | 'sin-comentarios' | 'solo-pagina';
 
 /** Lo que se dibuja: en pantalla, con los comentarios ocultos, sigue lo marcado para censurar. */
 export type QueSeDibuja = QueSeImprime | 'comentarios-ocultos';
+
+export interface ComoSeDibuja {
+  anotaciones?: QueSeDibuja;
+  /** Los trazos de la página, a un píxel, midan lo que midan y se amplíe lo que se amplíe. */
+  lineas?: 'finas';
+  /** Cada página como una sola imagen, para imprimirla así. */
+  pintada?: '1';
+}
+
+/** `x`, `y`, ancho y alto, en píxeles de la ventana. */
+export type Recuadro = [number, number, number, number];
+
+/** El que hay entre dos puntos, sin salirse de la ventana. */
+export function recuadroEntre(
+  ventana: { ancho: number; alto: number },
+  a: readonly [number, number],
+  b: readonly [number, number],
+): Recuadro {
+  const dentro = (n: number, largo: number) => Math.min(Math.max(n, 0), largo);
+  const [ax, bx] = [dentro(a[0], ventana.ancho), dentro(b[0], ventana.ancho)];
+  const [ay, by] = [dentro(a[1], ventana.alto), dentro(b[1], ventana.alto)];
+  return [Math.min(ax, bx), Math.min(ay, by), Math.abs(ax - bx), Math.abs(ay - by)];
+}
+
+/** El zoom con el que ese recuadro llena la ventana; si no se ha llegado a arrastrar, 0. */
+export function zoomDeRecuadro(
+  zoom: number,
+  ventana: { ancho: number; alto: number },
+  [, , ancho, alto]: Recuadro,
+): number {
+  if (Math.max(ancho, alto) < 4) return 0;
+  return Math.min(ZOOM_MAXIMO, zoom * Math.min(ventana.ancho / ancho, ventana.alto / alto));
+}
 
 export const PUNTOS_POR_MM = 72 / 25.4;
 
@@ -240,6 +321,12 @@ export function moverCartas(
   ];
 }
 
+/** Las elegidas en orden inverso, cada una en el sitio de otra: si son dos, se intercambian. */
+export function invertirCartas(cartas: readonly Carta[], cuales: ReadonlySet<number>): Carta[] {
+  const alReves = cartas.filter((c) => cuales.has(c.id));
+  return cartas.map((c) => (cuales.has(c.id) ? alReves.pop()! : c));
+}
+
 export const cartasCambiadas = (cartas: readonly Carta[], mostradas: number): boolean =>
   cartas.length !== mostradas || cartas.some((c, i) => c.pagina !== i + 1 || c.giro !== 0);
 
@@ -296,7 +383,21 @@ export function seguirRastro(
 
 /* --- Seguir donde se dejó ------------------------------------------------ */
 
-export type Ajuste = 'ancho' | 'pagina' | 'libre';
+/** `contenido`: al ancho de lo que tiene la página, sin sus márgenes. */
+export type Ajuste = 'ancho' | 'pagina' | 'contenido' | 'libre';
+
+/** El zoom va en píxeles por punto; al 100 %, los que tiene un punto a tamaño real. */
+export const porCiento = (zoom: number): number => Math.round((zoom / PIXELES_POR_PUNTO) * 100);
+export const zoomDe = (porCiento: number): number => (porCiento / 100) * PIXELES_POR_PUNTO;
+
+/** Una ventana puede quedar más estrecha que su margen. */
+export const ZOOM_MINIMO = 0.15;
+export const ZOOM_MAXIMO = 8;
+/** Lo que se acerca o se aleja de una vez. */
+export const PASO_DE_ZOOM = zoomDe(10);
+export const acotarZoom = (z: number): number => Math.min(ZOOM_MAXIMO, Math.max(ZOOM_MINIMO, z));
+/** Los que se ofrecen, en tanto por ciento. */
+export const ZOOMS = [50, 75, 100, 125, 150, 200, 400] as const;
 
 export interface Sitio {
   documento: string;
@@ -325,10 +426,10 @@ export function leerSitios(v: unknown): Sitio[] {
     (x: Partial<Sitio> | null): x is Sitio =>
       typeof x?.documento === 'string' &&
       Number.isInteger(x.pagina) &&
-      ['ancho', 'pagina', 'libre'].includes(x.ajuste ?? '') &&
+      ['ancho', 'pagina', 'contenido', 'libre'].includes(x.ajuste ?? '') &&
       typeof x.zoom === 'number' &&
-      x.zoom >= 0.15 &&
-      x.zoom <= 8 &&
+      x.zoom >= ZOOM_MINIMO &&
+      x.zoom <= ZOOM_MAXIMO &&
       (!x.columna ||
         (typeof x.letra === 'number' && x.letra >= LETRA_MINIMA && x.letra <= LETRA_MAXIMA)),
   );
@@ -365,17 +466,81 @@ export const VELOCIDADES_DE_VOZ = [0.75, 1, 1.25, 1.5, 2] as const;
 /* --- Sellos --------------------------------------------------------------- */
 
 export const TOPE_DE_SELLOS = 12;
-export const LARGO_DE_SELLO = 60;
+export const LARGO_DE_SELLO = 160;
+const RENGLONES_DE_SELLO = 5;
 
-/** El sello nuevo, delante de los que ya había. */
-export function guardarSello(lista: readonly string[], nuevo: string): string[] {
-  const texto = Array.from(nuevo.trim().replace(/\s+/g, ' ')).slice(0, LARGO_DE_SELLO).join('');
-  if (texto === '') return [...lista];
-  return [texto, ...lista.filter((s) => s !== texto)].slice(0, TOPE_DE_SELLOS);
+/** Uno propio, tal y como se guarda: con qué se pone y lo que se pregunta al ponerlo. */
+export interface SelloPropio {
+  /** Lo que va entre corchetes se pregunta cada vez. En uno que es una imagen, su nombre. */
+  texto: string;
+  /** Como `data:`, ya reducida. */
+  imagen?: string;
+  fecha?: boolean;
+  hora?: boolean;
+  nombre?: boolean;
 }
 
-export const textoDeSello = (...partes: string[]): string =>
-  partes.filter((x) => x !== '').join(' · ');
+/** Lo que se pone: su texto ya compuesto o, si es una imagen, ella y su nombre. */
+export type SelloPuesto = Pick<SelloPropio, 'texto' | 'imagen'>;
+
+/** Lo que ocupa como mucho la imagen de un sello, para que quepan todos en lo que guarda un navegador. */
+export const IMAGEN_DE_SELLO = { maxLado: 1200, maxBytes: 280 * 1024 };
+
+/** Los guardados; de antes eran solo su texto. */
+export const sellosGuardados = (v: unknown): SelloPropio[] =>
+  (Array.isArray(v) ? (v as unknown[]) : [])
+    .map((x) => (typeof x === 'string' ? { texto: x } : (x as SelloPropio | null)))
+    .filter((x): x is SelloPropio => typeof x?.texto === 'string' && x.texto !== '')
+    .filter((x) => x.imagen === undefined || /^data:image\/(png|jpeg);base64,/.test(x.imagen));
+
+/** Uno con letras y otro que es una imagen pueden llamarse igual. */
+export const mismoSello = (a: SelloPropio, b: SelloPropio): boolean =>
+  a.texto === b.texto && !a.imagen === !b.imagen;
+
+/** Sin renglones vacíos ni espacios de más. */
+export const renglonesDeSello = (texto: string): string =>
+  Array.from(
+    texto
+      .split('\n')
+      .map((x) => x.trim().replace(/\s+/g, ' '))
+      .filter((x) => x !== '')
+      .slice(0, RENGLONES_DE_SELLO)
+      .join('\n'),
+  )
+    .slice(0, LARGO_DE_SELLO)
+    .join('')
+    .trim();
+
+/** El sello nuevo, delante de los que ya había. */
+export function guardarSello(lista: readonly SelloPropio[], nuevo: SelloPropio): SelloPropio[] {
+  const texto = renglonesDeSello(nuevo.texto);
+  if (texto === '') return [...lista];
+  const este = { ...nuevo, texto };
+  return [este, ...lista.filter((s) => !mismoSello(s, este))].slice(0, TOPE_DE_SELLOS);
+}
+
+const HUECO = /\[([^[\]\n]*[^[\]\s][^[\]\n]*)\]/g;
+
+/** Lo que pregunta un sello, una vez cada cosa: «N.º de entrada» en «Recibido [N.º de entrada]». */
+export const huecosDeSello = (texto: string): string[] => [
+  ...new Set(Array.from(renglonesDeSello(texto).matchAll(HUECO), (m) => m[1]!.trim())),
+];
+
+/** Lo que se escribe en el PDF: los huecos contestados y, debajo, el nombre y la fecha. */
+export const textoDeSello = (
+  texto: string,
+  datos: ReadonlyMap<string, string>,
+  ...debajo: string[]
+): string =>
+  [
+    renglonesDeSello(texto).replace(
+      HUECO,
+      (todo, hueco: string) => (datos.get(hueco.trim()) ?? '').trim().replace(/\s+/g, ' ') || todo,
+    ),
+    debajo.filter((x) => x !== '').join(' · '),
+  ]
+    .filter((x) => x !== '')
+    .join('\n');
 
 /* --- Las imágenes de una página --------------------------------------------- */
 
@@ -401,16 +566,19 @@ export function imagenesDelSvg(svg: string): ImagenDePagina[] {
 
 /* --- Recortar -------------------------------------------------------------- */
 
-type Rect = readonly [number, number, number, number];
-
 /** Como `MaxPaginasSinMargenes` en Go: buscar lo blanco de más no cabe en el plazo. */
 export const TOPE_SIN_MARGENES = 100;
 
-/** Lo que hay que quitar por cada lado para quedarse con `zona`: «izq,abajo,der,arriba». */
-export const margenesDe = (caja: Rect, zona: Rect): string =>
-  [zona[0] - caja[0], zona[1] - caja[1], caja[2] - zona[2], caja[3] - zona[3]]
-    .map((x) => Math.round(Math.max(0, x) * 10) / 10)
+/**
+ * Lo que hay que quitar por cada lado de la página, como se ve, para quedarse con `zona`:
+ * «izq,abajo,der,arriba».
+ */
+export function margenesDe(pagina: Pagina, zona: [number, number, number, number]): string {
+  const { x, y, ancho, alto } = rectEnSVG(pagina, zona);
+  return [x, pagina.alto - y - alto, pagina.ancho - x - ancho, y]
+    .map((lado) => Math.round(Math.max(0, lado) * 10) / 10)
     .join(',');
+}
 
 /* --- Buscar ----------------------------------------------------------------- */
 

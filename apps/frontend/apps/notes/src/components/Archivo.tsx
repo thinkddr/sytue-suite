@@ -7,7 +7,8 @@
  * del árbol sin borrarse). La lista de resultados es la de la búsqueda.
  */
 import type { JSX } from 'preact';
-import { Button, Resaltado } from '@sytue/ui';
+import { useRef } from 'preact/hooks';
+import { Button, IconButton, Resaltado, cx } from '@sytue/ui';
 import type { Notebook, NoteHit } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import { Glyph } from './glyphs.js';
@@ -22,6 +23,7 @@ export function ListaDeHits({
   consulta = '',
   colorDe,
   onAbrir,
+  accion,
 }: {
   hits: readonly NoteHit[];
   consulta?: string;
@@ -33,19 +35,21 @@ export function ListaDeHits({
    * Ctrl, Mayús o la rueda el enlace se abre aparte, como cualquier enlace.
    */
   onAbrir?: (h: NoteHit) => boolean;
+  /** Lo que lleve cada fila al final, fuera del enlace. */
+  accion?: (h: NoteHit, i: number) => JSX.Element | null;
 }): JSX.Element {
   return (
     <ul class="notes-rows">
-      {hits.map((h) => {
+      {hits.map((h, i) => {
         // Una nota sin título es su propio texto, no el nombre de su cuaderno.
         const titulo = h.title || h.snippet.split('\n')[0]!.trim() || h.notebook;
         const fragmento = h.title ? h.snippet : '';
         const color = colorDe?.(h.notebook_id);
         return (
-          <li key={h.id}>
+          <li key={h.id} class={accion && 'flex items-start gap-1'}>
             <a
               href={`?notebook=${encodeURIComponent(h.notebook_id)}&note=${encodeURIComponent(h.id)}`}
-              class="notes-row sytue-focus-ring"
+              class={cx('notes-row sytue-focus-ring', accion && 'min-w-0 flex-1')}
               onClick={(e) => {
                 if (!onAbrir || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
                   return;
@@ -54,7 +58,7 @@ export function ListaDeHits({
             >
               <span class="notes-stream-glyph">
                 {h.kind === 'todo' || h.kind === 'link' ? (
-                  <Glyph name={h.kind} size={14} />
+                  <Glyph name={h.kind} size={18} />
                 ) : (
                   <span class="notes-stream-bullet" aria-hidden="true" />
                 )}
@@ -82,6 +86,7 @@ export function ListaDeHits({
                 </span>
               ) : null}
             </a>
+            {accion?.(h, i)}
           </li>
         );
       })}
@@ -101,6 +106,8 @@ export function PanelFijadas({
   onReintentar,
   colorDe,
   onAbrir,
+  puedeDesfijar = () => true,
+  onDesfijar,
 }: {
   t: T;
   /** null mientras carga. */
@@ -110,9 +117,13 @@ export function PanelFijadas({
   fallo?: boolean;
   onReintentar?: () => void;
   onAbrir?: (h: NoteHit) => boolean;
+  /** Si en su cuaderno se puede escribir. */
+  puedeDesfijar?: (h: NoteHit) => boolean;
+  onDesfijar?: (h: NoteHit) => void;
 }): JSX.Element {
+  const titulo = useRef<HTMLHeadingElement>(null);
   return (
-    <PaginaConTitulo titulo={t('focus.pinned')}>
+    <PaginaConTitulo titulo={t('focus.pinned')} tituloRef={titulo}>
       {fallo && onReintentar ? (
         <FalloDePagina t={t} onReintentar={onReintentar} />
       ) : hits === null ? (
@@ -128,6 +139,27 @@ export function PanelFijadas({
           hits={hits}
           {...(colorDe ? { colorDe } : {})}
           {...(onAbrir ? { onAbrir } : {})}
+          {...(onDesfijar
+            ? {
+                accion: (h: NoteHit, i: number) =>
+                  puedeDesfijar(h) ? (
+                    <IconButton
+                      data-desfijar
+                      label={`${t('note.unpin')}: ${h.title || h.snippet.split('\n')[0]!.trim() || h.notebook}`}
+                      onClick={() => {
+                        onDesfijar(h);
+                        // Su fila se va: el foco, a la que ocupa su sitio o al título.
+                        requestAnimationFrame(() => {
+                          const quedan = document.querySelectorAll<HTMLElement>('[data-desfijar]');
+                          (quedan[Math.min(i, quedan.length - 1)] ?? titulo.current)?.focus();
+                        });
+                      }}
+                    >
+                      <Glyph name="pin" size={16} class="text-primary-text" />
+                    </IconButton>
+                  ) : null,
+              }
+            : {})}
         />
       )}
     </PaginaConTitulo>
@@ -168,7 +200,7 @@ export function PanelArchivo({
         {cuadernos.map((nb) => (
           <li key={nb.id} class="notes-row items-center">
             <span class="notes-stream-glyph mt-0!">
-              <Glyph name="notebook" size={14} />
+              <Glyph name="notebook" size={18} />
             </span>
             <button
               type="button"

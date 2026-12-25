@@ -254,6 +254,9 @@ export const sk: AppCatalog<typeof en> = {
   'files.loadMore': 'Načítať ďalšie',
   'files.loadMoreFailed': 'Ďalšie súbory sa nepodarilo načítať.',
   'files.retry': 'Skúsiť znova',
+  'files.waiting.network': 'Nenahrané: spojenie zlyhalo.',
+  'files.waiting.space': 'Nenahrané: nestačí miesto.',
+  'files.waiting.failed': 'Toto sa nepodarilo nahrať.',
   'files.waiting.hide': 'Skryť',
   'files.refresh': 'Obnoviť',
   'files.cancel': 'Zrušiť',
@@ -300,6 +303,8 @@ export const sk: AppCatalog<typeof en> = {
   'files.copy.done': 'Bola vytvorená kópia „{name}“.',
   'files.copy.noSpace': 'Na kópiu nie je dosť miesta.',
   'files.copy.failed': 'Kópiu sa nepodarilo vytvoriť.',
+  'files.upload.moved':
+    'Tento priečinok medzitým odstránilo iné zariadenie. Čo ste práve pridali, je v „{folder}“.',
   'files.upload.done': {
     one: 'Nahraný 1 súbor.',
     few: 'Nahrané {count} súbory.',
@@ -308,6 +313,8 @@ export const sk: AppCatalog<typeof en> = {
   },
   'files.upload.quota': 'Kvóta prekročená: nahrané {uploaded} z {count}.',
   'files.upload.partial': 'Nahrané {uploaded} z {count}; {failed} sa nepodarilo nahrať.',
+  'files.aside':
+    'Niečo na vašom Drive sa nedá prečítať, preto to tu nevidno. Ostatné je v poriadku.',
   'files.favorite.failed': 'Obľúbené sa nepodarilo aktualizovať.',
   'files.star.add': 'Pridať „{name}“ do obľúbených',
   'files.star.remove': 'Odstrániť „{name}“ z obľúbených',
@@ -598,6 +605,7 @@ export const sk: AppCatalog<typeof en> = {
   'trash.restore': 'Obnoviť',
   'trash.purge': 'Odstrániť natrvalo',
   'trash.restored': '„{name}“ bolo obnovené.',
+  'trash.restoredAs': 'Obnovené ako „{name}“ v priečinku „{folder}“.',
   'trash.restoreConflict': 'V jej priečinku už existuje položka s názvom „{name}“.',
   'trash.restoreFailed': 'Obnovenie sa nepodarilo.',
   'trash.purged': '„{name}“ bolo natrvalo odstránené.',
@@ -813,12 +821,17 @@ export const sk: AppCatalog<typeof en> = {
     many: '{count} priečinka',
     other: '{count} priečinkov',
   },
+  'files.upload.queued': 'Nahrá sa hneď, ako sa skončí to, čo práve prebieha.',
+  'files.upload.andMore': 'a ďalšie: {count}',
   'files.upload.canceled': {
     one: 'Nahrávanie zrušené. Nahral sa 1 súbor.',
     few: 'Nahrávanie zrušené. Nahrali sa {count} súbory.',
     many: 'Nahrávanie zrušené. Nahralo sa {count} súboru.',
     other: 'Nahrávanie zrušené. Nahralo sa {count} súborov.',
   },
+  'files.download.progress': 'Sťahuje sa {name}',
+  'files.download.tooLarge':
+    'Súbor {name} je pre prehliadač príliš veľký. Stiahnite ho v aplikácii pre počítač.',
   'files.copy.name': 'Kópia – {name}',
   'files.copy.progress': 'Kopírovanie {current}/{total}: {name}',
   'files.copy.canceled': 'Kopírovanie zrušené.',

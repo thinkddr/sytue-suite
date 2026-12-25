@@ -274,7 +274,7 @@ func TestLosArticulosSeOlvidan(t *testing.T) {
 	if p.panel.articulosP != nil {
 		t.Error("la sección sale sin artículos")
 	}
-	fyne.DoAndWait(p.panel.editarIndice)
+	fyne.DoAndWait(func() { p.panel.editarIndice(p.Contenido.Indice, nil) })
 	if p.panel.articulosP == nil {
 		t.Error("no sale al editar el índice")
 	}

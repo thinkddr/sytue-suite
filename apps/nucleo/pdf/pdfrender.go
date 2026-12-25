@@ -82,11 +82,21 @@ type OpcionesRender struct {
 	SinAnotaciones bool
 	// Ver deja solo las que salen en el papel.
 	Ver QueSeImprime
+	// Pintada da el SVG como una sola imagen, sin texto encima: para «Imprimir como imagen».
+	Pintada bool
+	// LineasFinas pinta los trazos de la página a un píxel, midan lo que midan: en un plano
+	// apretado, las gruesas tapan lo de al lado. Ni las letras ni las anotaciones.
+	LineasFinas bool
 
-	// tintas, si no es nil, pinta esa tanda de planchas (SepararTintasPDF), y fuentes y
-	// mascaras son lo que las tandas comparten.
+	// trozo, si no está vacío, son los píxeles de la página que se quieren (RenderizarPaginaRGBA):
+	// los que saldrían pintándola entera —en un borde puede cambiar el redondeo—, sin pagar el resto.
+	trozo image.Rectangle
+
+	// fuentes, si no es nil, son las ya preparadas, para quien pinta varias veces el documento.
+	fuentes map[string]*fuentePDF
+	// tintas, si no es nil, pinta esa tanda de planchas (SepararTintasPDF), y mascaras es lo que
+	// las tandas comparten.
 	tintas   *pasadaDeTintas
-	fuentes  map[string]*fuentePDF
 	mascaras map[claveMascara]mascaraGuardada
 }
 
@@ -302,6 +312,8 @@ type estadoG struct {
 	// mascara es la máscara suave vigente (/SMask del estado gráfico), ya
 	// calculada en píxeles de la página; solo en PNG (`pdfraster_mascara.go`).
 	mascara *image.Alpha
+	// enmascarado dice que hay una, se haya calculado o no.
+	enmascarado bool
 	// transferencia es /TR o /TR2 ya en tablas; nil es la identidad. Solo en
 	// PNG (`pdfraster_transferencia.go`).
 	transferencia *tablaTransferencia
@@ -485,21 +497,25 @@ func (l *lienzo) defsEscribir(s string) {
 // RenderizarPaginaSVG dibuja la página i (0-based) como un documento SVG
 // completo, listo para incrustar en un `<img>`, un `srcdoc` o el DOM.
 func (d *PDFDoc) RenderizarPaginaSVG(i int, opts OpcionesRender) (string, error) {
+	var out strings.Builder
+	if opts.Pintada {
+		p, err := d.Pagina(i)
+		if err != nil {
+			return "", err
+		}
+		imagen, err := d.paginaPintada(i, p, opts)
+		if err != nil {
+			return "", err
+		}
+		abrirSVG(&out, p, opts.escala())
+		return out.String() + imagen + "</svg>", nil
+	}
 	l, p, err := d.recorrerPagina(i, opts, nil)
 	if err != nil {
 		return "", err
 	}
 
-	escala := opts.escala()
-	var out strings.Builder
-	fmt.Fprintf(&out,
-		`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" `+
-			`width="%s" height="%s" viewBox="0 0 %s %s" stroke-miterlimit="10" `+
-			// El fondo blanco es del PAPEL, no del visor: un PDF no declara fondo
-			// y sin esto una página se vería transparente sobre el tema oscuro.
-			// white-space:pre conserva secuencias de espacios dentro de HTML5 inline.
-			`style="background:#fff;white-space:pre">`+"\n",
-		num(p.Ancho*escala), num(p.Alto*escala), num(p.Ancho), num(p.Alto))
+	abrirSVG(&out, p, opts.escala())
 	dibujo := l.sb.String()
 	if l.mezclado {
 		// Se funde con lo pintado, no con el papel, como en el PNG.
@@ -514,6 +530,17 @@ func (d *PDFDoc) RenderizarPaginaSVG(i int, opts OpcionesRender) (string, error)
 	}
 	out.WriteString("<defs>" + l.letra.reglas(pintada) + l.defs.String() + "</defs>\n" + dibujo + d.capaDeSeleccion(p, l) + "</svg>")
 	return out.String(), nil
+}
+
+func abrirSVG(out *strings.Builder, p PDFPagina, escala float64) {
+	fmt.Fprintf(out,
+		`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" `+
+			`width="%s" height="%s" viewBox="0 0 %s %s" stroke-miterlimit="10" `+
+			// El fondo blanco es del PAPEL, no del visor: un PDF no declara fondo
+			// y sin esto una página se vería transparente sobre el tema oscuro.
+			// white-space:pre conserva secuencias de espacios dentro de HTML5 inline.
+			`style="background:#fff;white-space:pre">`+"\n",
+		num(p.Ancho*escala), num(p.Alto*escala), num(p.Ancho), num(p.Alto))
 }
 
 // recorrerPagina ejecuta el contenido de la página y sus anotaciones. Es el
@@ -535,7 +562,10 @@ func (d *PDFDoc) recorrerPagina(i int, opts OpcionesRender, r *rasterizador) (*l
 		ocgApagados: d.ocgApagados(), r: r, soloRaster: r != nil,
 	}
 	if opts.tintas != nil {
-		l.tintas, l.fuentes, l.mascaras, r.tintas = opts.tintas, opts.fuentes, opts.mascaras, opts.tintas
+		l.tintas, l.mascaras, r.tintas = opts.tintas, opts.mascaras, opts.tintas
+	}
+	if opts.fuentes != nil {
+		l.fuentes = opts.fuentes
 	}
 	if !l.soloRaster {
 		// clipPath, patrones y gradientes se resuelven por ID en TODO el DOM,
@@ -551,6 +581,7 @@ func (d *PDFDoc) recorrerPagina(i int, opts OpcionesRender, r *rasterizador) (*l
 	recursos, _ := d.resolver(p.dict["Resources"]).(pdfDict)
 
 	l.ejecutar(contenido, recursos, l.estadoNuevo(base))
+	l.opts.LineasFinas = false
 	if !opts.SinAnotaciones {
 		l.anotacionesDePagina(p, base)
 	}
@@ -589,15 +620,39 @@ func (d *PDFDoc) RenderizarPaginaRGBA(i int, opts OpcionesRender) (*image.RGBA, 
 	if err != nil {
 		return nil, err
 	}
-	r, err := nuevoRasterizador(p.Ancho, p.Alto, escalaQueCabe(p.Ancho, p.Alto, opts.escala()))
+	return d.pintarPagina(i, p, escalaQueCabe(p.Ancho, p.Alto, opts.escala()), opts)
+}
+
+// pintarPagina la pinta a esa escala; lo que tiene que caber en memoria es el trozo que se pida.
+func (d *PDFDoc) pintarPagina(i int, p PDFPagina, escala float64, opts OpcionesRender) (*image.RGBA, error) {
+	r, err := rasterizadorDeTrozo(p.Ancho, p.Alto, escala, opts.trozo)
 	if err != nil {
 		return nil, err
 	}
 	if _, _, err := d.recorrerPagina(i, opts, r); err != nil {
 		return nil, err
 	}
+	if r.sinSitio {
+		return d.pintarEnDos(i, p, escala, opts, r.dst.Rect)
+	}
 	r.sobrePapel()
 	return r.dst, nil
+}
+
+// pintarEnDos pinta esa zona por mitades, que necesitan la mitad de sitio para sus capas.
+func (d *PDFDoc) pintarEnDos(i int, p PDFPagina, escala float64, opts OpcionesRender, zona image.Rectangle) (*image.RGBA, error) {
+	out := image.NewRGBA(zona)
+	arriba, abajo := zona, zona
+	arriba.Max.Y = (zona.Min.Y + zona.Max.Y) / 2
+	abajo.Min.Y = arriba.Max.Y
+	for _, opts.trozo = range []image.Rectangle{arriba, abajo} {
+		mitad, err := d.pintarPagina(i, p, escala, opts)
+		if err != nil {
+			return nil, err
+		}
+		copy(out.Pix[out.PixOffset(zona.Min.X, opts.trozo.Min.Y):], mitad.Pix)
+	}
+	return out, nil
 }
 
 // matrizBase lleva del espacio de usuario del PDF (origen abajo-izquierda, Y
@@ -1412,6 +1467,10 @@ func (e *ejecucion) pintar(relleno, trazo, parImpar bool) {
 	e.hayCamino = false
 	pend := e.recortePe
 	e.recortePe = 0
+	if trazo && e.l.opts.LineasFinas {
+		defer func(g float64) { e.estado.grosor = g }(e.estado.grosor)
+		e.estado.grosor = 0 // la más fina que se sepa pintar, a cualquier ampliación (§8.4.3.2)
+	}
 	if e.l.r != nil {
 		libres, rellena, traza := e.dejaVerTrazado(relleno, trazo)
 		e.conMezcla(libres, func() { e.pintarRaster(hab, rellena, traza, parImpar, pend) })
@@ -1624,7 +1683,8 @@ func (e *ejecucion) aplicarExtGState(nombre pdfName) {
 	}
 	if v, ok := egs["SMask"]; ok {
 		e.estado.mascara = e.mascaraSuave(v)
-		if _, hay := e.l.d.resolver(v).(pdfDict); hay {
+		_, hay := e.l.d.resolver(v).(pdfDict)
+		if e.estado.enmascarado = hay; hay {
 			e.l.pedirMapa()
 		}
 	}
@@ -2181,7 +2241,7 @@ func (e *PDFEnsamblador) dibujarComentario(fuente *PDFDoc, ad, dict pdfDict, gir
 // veían ni salían en el texto de la página. Como en Poppler y PDFium, el cuadro
 // lleva de fondo el color de /C y el borde de /BS o /Border —1 pt si no dicen
 // nada— en el color del texto de /DA, que es donde Acrobat guarda el del borde;
-// y todo, con la opacidad de /CA.
+// y todo, con la opacidad de /CA. Uno sin texto es solo su cuadro, como en PDFium.
 //
 // Uno con línea de llamada (/CL) la dibuja con su punta (/LE), y el cuadro es lo que
 // deja /RD.
@@ -2215,7 +2275,7 @@ func (l *lienzo) dibujoDeTextoLibre(ad pdfDict, letra func(string) *letraAnot, g
 	}
 	contenido, _ := l.d.resolver(ad["Contents"]).(pdfString)
 	rect, ok := l.rectangulo(ad["Rect"])
-	if !ok || len(contenido) == 0 {
+	if !ok {
 		return dibujoAnot{}, false
 	}
 	da, _ := l.d.resolver(ad["DA"]).(pdfString)

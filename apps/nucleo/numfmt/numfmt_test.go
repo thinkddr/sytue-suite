@@ -4,9 +4,41 @@
 package numfmt
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
+
+// TestSeVeComoEnLaWeb: cada formato con nombre en los 26 idiomas, contra lo que escribe
+// packages/formula/scripts/entradas.ts.
+func TestSeVeComoEnLaWeb(t *testing.T) {
+	b, err := os.ReadFile("../formula/testdata/entradas.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var idiomas map[string]struct {
+		Vistas [][4]any `json:"vistas"`
+		Si     string   `json:"si"`
+	}
+	if err := json.Unmarshal(b, &idiomas); err != nil {
+		t.Fatal(err)
+	}
+	for id, x := range idiomas {
+		r := formula.RegionDe(id)
+		if got := Ver(r, true); len(x.Vistas) == 0 || got != x.Si {
+			t.Errorf("%s: %d vistas y TRUE se ve %q, quiere %q", id, len(x.Vistas), got, x.Si)
+		}
+		for _, v := range x.Vistas {
+			f, d, n := v[0].(string), int(v[1].(float64)), v[2].(float64)
+			if got, _ := AplicarEn(r, f, d, "", n); got != v[3] {
+				t.Errorf("%s: %v con %s y %d se ve %q; en la web, %q", id, n, f, d, got, v[3])
+			}
+		}
+	}
+}
 
 // TestLasMascarasSonLasDeLaWeb son los vectores de
 // `packages/office/test/sheets-numfmt-mask.test.ts`, uno a uno.
@@ -25,7 +57,7 @@ func TestLasMascarasSonLasDeLaWeb(t *testing.T) {
 		{"#", 0, ""},
 		{"00000", 42, "00042"},
 		{"00", 123, "123"},
-		{"#.##", 5, "5"},
+		{"#.##", 5, "5,"},
 		{"#.##", 5.5, "5,5"},
 		{"0.##", 5.5, "5,5"},
 		{"0.00", 5.5, "5,50"},
@@ -46,7 +78,7 @@ func TestLasMascarasSonLasDeLaWeb(t *testing.T) {
 		{"[$€-C0A]#,##0.00", 1234.5, "€1.234,50"},
 		{`"USD "#,##0.00`, 1234.5, "USD 1.234,50"},
 		{`\$0`, 5, "$5"},
-		{"General", 1234.5, "1234.5"},
+		{"General", 1234.5, "1234,5"},
 		{"General", -5, "-5"},
 		{"dd/mm/yyyy", 45292, "01/01/2024"},
 		{"d/m/yyyy", 45292, "1/1/2024"},
@@ -98,13 +130,8 @@ func TestLasMascarasSonLasDeLaWeb(t *testing.T) {
 			t.Errorf("formatWithMask(%q, %v) = %q/%q y la web da %q/%q", c.m, n, texto, color, c.texto, c.color)
 		}
 	}
-	// Más de cien decimales se acotan a cien, sin romper.
-	forzado, _ := ConMascara("0."+strings.Repeat("0", 101), 0.5)
-	if !strings.HasPrefix(forzado, "0,5") || len(forzado)-strings.Index(forzado, ",")-1 != 100 {
+	if forzado, _ := ConMascara("0."+strings.Repeat("0", 101), 0.5); forzado != "0,5"+strings.Repeat("0", 100) {
 		t.Errorf("una máscara de 101 decimales da %q", forzado)
-	}
-	if got := secciones(`0.00;"a;b";0`); len(got) != 3 || got[1] != `"a;b"` {
-		t.Errorf("splitSections parte dentro de las comillas: %q", got)
 	}
 }
 

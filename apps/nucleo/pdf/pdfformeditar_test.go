@@ -601,6 +601,117 @@ func TestVariosCambiosSeguidos(t *testing.T) {
 	}
 }
 
+// Lo que se vuelve a leer tras cada cambio es lo mismo que daría leerlo todo.
+func TestLosCamposTrasCadaCambio(t *testing.T) {
+	rect := [4]float64{150, 500, 190, 540}
+	cambios := []CampoCambiado{
+		{Nombre: "nombre", Sitio: ptr(1), Rect: &rect},
+		{Nombre: "calle", NuevoNombre: ptr("via"), Etiqueta: ptr("La calle")},
+		{Nombre: "via", Obligatorio: ptr(true), PorDefecto: ptr("Mayor")},
+		{Nombre: "sexo", Sitio: ptr(0), Borrar: true},
+		{Nombre: "sexo", Sitio: ptr(0), Opcion: ptr("X")},
+		{Nombre: "pago", SoloLectura: ptr(true)},
+		{Nombre: "suelto", Borrar: true},
+		{Nombre: "nombre", Cuenta: &CuentaDeCampo{Operacion: "suma", Campos: []string{"via", "oculto"}}},
+		{Nombre: "via", Borrar: true},
+		{Nombre: "nombre", NuevoNombre: ptr("datos.nombre")},
+		{Nombre: "datos.nombre", Fondo: ptr("#ffffff")},
+		{Nombre: "acepto", NuevoNombre: ptr("datos.acepto")},
+		{Nombre: "oculto", Borrar: true},
+		{Nombre: "ciudad", Borrar: true},
+	}
+	siguenIguales(t, formularioDeSitios(t), cambios)
+
+	// El que sale de su grupo se lee el último, y el que se queda hereda de él lo que es.
+	siguenIguales(t, abrir(t, pdfMinimo(t, `<< /Size 7 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [5 0 R 6 0 R] >>`,
+		`<< /FT /Tx /T (datos) /Kids [5 0 R 6 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 4 0 R /T (uno) /Rect [20 20 80 40] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 4 0 R /T (dos) /Rect [90 20 120 40] >>`,
+	})), []CampoCambiado{
+		{Nombre: "datos.dos", Obligatorio: ptr(true)},
+		{Nombre: "datos.uno", NuevoNombre: ptr("uno")},
+	})
+
+	// Al irse el único hijo con nombre, el campo es el de arriba; y sin la firma se leen también
+	// los que no están en el formulario.
+	siguenIguales(t, abrir(t, pdfMinimo(t, `<< /Size 10 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 5 0 R] >> >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] /Annots [4 0 R 6 0 R 7 0 R 8 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Sig /T (firma) /Rect [20 20 80 40] /V 9 0 R >>`,
+		`<< /FT /Btn /T (casilla) /Kids [6 0 R 7 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [90 20 120 40] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 5 0 R /T (otra) /Rect [130 20 150 40] >>`,
+		`<< /Type /Annot /Subtype /Widget /FT /Tx /T (suelto) /Rect [160 20 200 40] >>`,
+		`<< /Type /Sig /ByteRange [0 10 20 10] /Contents <00> >>`,
+	})), []CampoCambiado{
+		{Nombre: "casilla.otra", Borrar: true},
+		{Nombre: "casilla", Obligatorio: ptr(true)},
+		{Nombre: "firma", Borrar: true},
+		{Nombre: "suelto", Obligatorio: ptr(true)},
+	})
+}
+
+// siguenIguales comprueba que tras cada cambio losCampos da lo mismo que leerlos todos.
+func siguenIguales(t *testing.T, doc *PDFDoc, cambios []CampoCambiado) {
+	t.Helper()
+	_, err := anexarCamposCambiados(doc, func(c *editorDeCampos) error {
+		for i, x := range cambios {
+			if err := c.cambiarTodos([]CampoCambiado{x}); err != nil {
+				return fmt.Errorf("el cambio %d: %w", i, err)
+			}
+			hay, lector := c.losCampos(), c.lector
+			if x.Borrar && x.Sitio == nil && slices.ContainsFunc(hay, func(f CampoFormulario) bool { return f.Nombre == x.Nombre }) {
+				t.Errorf("tras el cambio %d sigue %q", i, x.Nombre)
+			}
+			c.lector = nil
+			if quiero := c.losCampos(); !reflect.DeepEqual(hay, quiero) {
+				t.Errorf("tras el cambio %d hay\n%+v\ny tenía que haber\n%+v", i, hay, quiero)
+			}
+			c.lector, c.leidos = lector, hay
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Cambiar muchos campos de un formulario grande no lo vuelve a leer entero cada vez.
+func TestCambiarMuchosCamposALaVez(t *testing.T) {
+	const cuantos = 300
+	nuevos := make([]CampoNuevo, cuantos)
+	for i := range nuevos {
+		nuevos[i] = CampoNuevo{Tipo: CampoTexto, Nombre: fmt.Sprint("c", i), Rect: [4]float64{20, 30 + 2*float64(i), 90, 40 + 2*float64(i)}}
+	}
+	out, err := AnadirCamposPDF(hojaDeTexto(t, "", "", ""), nuevos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := reabrir(t, out)
+	cuesta := func(n int, hacer func(i int) CampoCambiado) float64 {
+		cambios := make([]CampoCambiado, n)
+		for i := range cambios {
+			cambios[i] = hacer(i)
+		}
+		return testing.AllocsPerRun(1, func() { cambiarCampos(t, doc, cambios...) })
+	}
+	for nombre, hacer := range map[string]func(i int) CampoCambiado{
+		"obligatorio": func(i int) CampoCambiado {
+			return CampoCambiado{Nombre: fmt.Sprint("c", i), Obligatorio: ptr(true)}
+		},
+		"por defecto": func(i int) CampoCambiado { return CampoCambiado{Nombre: fmt.Sprint("c", i), PorDefecto: ptr("")} },
+		"borrar":      func(i int) CampoCambiado { return CampoCambiado{Nombre: fmt.Sprint("c", i), Borrar: true} },
+	} {
+		if uno, todos := cuesta(1, hacer), cuesta(200, hacer); todos > 4*uno {
+			t.Errorf("%s: 200 cuestan %.0f, y uno, %.0f", nombre, todos, uno)
+		}
+	}
+}
+
 // Un botón puede apuntar al campo en vez de nombrarlo: ni el nombre se busca dentro del campo
 // ni el campo acaba copiado en la acción.
 func TestRenombrarElCampoDeUnaAccion(t *testing.T) {

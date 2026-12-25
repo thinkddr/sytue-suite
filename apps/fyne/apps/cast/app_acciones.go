@@ -11,6 +11,7 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -220,7 +222,7 @@ func (a *App) enviar(c context.Context, clave int, ruta, titulo, vis string, cal
 	if err == nil {
 		var enviado atomic.Int64
 		parar := make(chan struct{})
-		go a.progreso(clave, &enviado, parar)
+		go a.progreso(clave, &enviado, tam, parar)
 		// El tipo sale de la extensión con el mapa de la web (api.CastTipoOriginal): el
 		// del sistema no sabe de .mts o .vob, y lo que no se sabe va como
 		// application/octet-stream, que el servicio acepta y mira él.
@@ -280,8 +282,11 @@ func (a *App) motivoDeFallo(c context.Context, err error) string {
 	return a.v.Traduce("upload.error.red")
 }
 
-// progreso pone al día la barra cuatro veces por segundo mientras se sube.
-func (a *App) progreso(clave int, enviado *atomic.Int64, parar chan struct{}) {
+// progreso pone al día la barra, y la del icono de la app, cuatro veces por segundo mientras
+// se sube.
+func (a *App) progreso(clave int, enviado *atomic.Int64, tam int64, parar chan struct{}) {
+	icono := "cast-" + strconv.Itoa(clave)
+	defer ventana.Progreso(icono, -1)
 	t := time.NewTicker(250 * time.Millisecond)
 	defer t.Stop()
 	for {
@@ -290,6 +295,7 @@ func (a *App) progreso(clave int, enviado *atomic.Int64, parar chan struct{}) {
 			return
 		case <-t.C:
 			n := enviado.Load()
+			ventana.Progreso(icono, float64(n)/float64(max(tam, 1)))
 			a.actualizarEnvio(clave, func(e *Envio) { e.Enviado = n })
 		}
 	}

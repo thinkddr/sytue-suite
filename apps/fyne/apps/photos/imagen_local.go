@@ -15,7 +15,6 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // Descargar reducida y copiar la imagen (`lib/imagenLocal.ts` de la web).
@@ -55,9 +54,8 @@ func (a *App) descargarReducida(f api.Photo, r reducida) {
 	if a.Guardar == nil || !fuente.disponible() {
 		return
 	}
-	gen, huella := a.gen, a.Huella(f.ID)
-	a.avisarVisor(a.v.T.T("gallery.downloadingNative", i18n.Vars{"count": 1}))
-	a.enSesion(func(vida context.Context) {
+	huella := a.Huella(f.ID)
+	a.bajarUna(func(vida context.Context) (string, error) {
 		c, fin := ctx(vida)
 		defer fin()
 		datos, err := fuente.reducida(c, f, huella, r)
@@ -65,14 +63,11 @@ func (a *App) descargarReducida(f api.Photo, r reducida) {
 		if err == nil {
 			err = vida.Err()
 		}
-		if err == nil {
-			_, err = a.Guardar(nombreReducido(f.Name, r.lado, datos), datos)
-		}
 		if err != nil {
-			//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
-			a.hilo(gen, func() { a.avisarVisor(a.v.Traduce("viewer.downloadReducedFailed")) })
+			return "", err
 		}
-	})
+		return a.Guardar(nombreReducido(f.Name, r.lado, datos), datos)
+	}, func(error) string { return a.v.Traduce("viewer.downloadReducedFailed") })
 }
 
 // ponerImagen es portapapeles.PonerImagenPNG; las pruebas no tocan el del sistema.

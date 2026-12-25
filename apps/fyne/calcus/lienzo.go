@@ -69,6 +69,10 @@ type Lienzo struct {
 	// AlAviso enseña un aviso —«Se han quitado 3 duplicados»—, que en la web es un
 	// `notify` de la pila de avisos, con su tono. Lo pone quien monta el lienzo.
 	AlAviso func(tono ui.TonoAviso, titulo, detalle string)
+	// tam es lo que ocupaba el libro tras el último cambio (siNoCabe), y perdidasDichas, que
+	// ya se ha avisado de lo que el fichero traía y no se guarda.
+	tam            int
+	perdidasDichas bool
 	// combinarPendiente es «Combinar» esperando a que se confirme que se vacían celdas
 	// escritas (nil si no se pregunta nada): es lo que hace el botón de confirmar.
 	combinarPendiente func()
@@ -169,11 +173,18 @@ func (c *Lienzo) engancharFx() {
 	eds := c.Barra.Editores()
 	for i, ed := range []*ui.EditorPlano{c.Rejilla.ed, eds[0], eds[1]} {
 		barra := i > 0
-		ed.AlCambiar(func(string) { c.sincronizarFx(barra) })
+		ed.AlCambiar(func(string) {
+			if barra {
+				c.Barra.escrita()
+			}
+			c.sincronizarFx(barra)
+		})
 		ed.OnCursorChanged = func() { c.sincronizarFx(barra) }
 		previa := ed.Tecla
 		ed.Tecla = func(k *fyne.KeyEvent) bool { return c.teclaFx(barra, k) || previa(k) }
 	}
+	atajos := c.Rejilla.ed.Atajo
+	c.Rejilla.ed.Atajo = func(s fyne.Shortcut) bool { return c.atajoFx(s) || atajos(s) }
 	c.Rejilla.Señalar = func(zona int, celda Celda, gesto int) bool {
 		if c.señalar(zona, celda, gesto) {
 			c.mantenerFx = true
@@ -194,6 +205,7 @@ func (c *Lienzo) engancharFx() {
 	c.Rejilla.AlBotonFiltro = c.abrirFiltro
 	c.Rejilla.AlEsquema = func(valor string) { c.Mandar(CmdEsquema, valor) }
 	c.Rejilla.AlProtegida = c.avisarProtegida
+	c.Rejilla.AlNoCaber = func() { c.advertir("sheet.msg.pasteFailed", "") }
 	c.Rejilla.AlMenu = c.abrirMenuContextual
 	c.Rejilla.AlRechazar = func(msg string) {
 		if c.AlAviso != nil {
@@ -205,16 +217,29 @@ func (c *Lienzo) engancharFx() {
 			c.sincronizarFx(true)
 			return
 		}
-		if !c.mantenerFx && c.fx != nil && c.fx.barra {
+		if c.mantenerFx {
+			return
+		}
+		if c.fx != nil && c.fx.barra {
 			c.terminarFx()
 		}
+		c.Barra.guardar()
 	}
+}
+
+// guardarEdicion pasa a su celda lo que se esté escribiendo, en ella o en la barra. Va antes
+// de todo lo que cambia el libro por otro lado —la cinta, otra hoja, salir—: es el `blur` de
+// la web.
+func (c *Lienzo) guardarEdicion() {
+	c.Rejilla.guardarEdicion()
+	c.Barra.guardar()
 }
 
 // Deshacer vuelve un paso atrás, o adelante con `rehacer`. La selección se queda donde
 // estaba, como en la web; lo que cambia es el libro, que puede tener otra hoja activa o
 // una hoja menos.
 func (c *Lienzo) Deshacer(rehacer bool) {
+	c.guardarEdicion()
 	var hecho bool
 	if rehacer {
 		hecho = c.Libro.Rehacer()
@@ -224,7 +249,6 @@ func (c *Lienzo) Deshacer(rehacer bool) {
 	if !hecho {
 		return
 	}
-	c.Rejilla.Cancelar()
 	c.sincronizar()
 	c.Rejilla.Refresh()
 	c.avisar()

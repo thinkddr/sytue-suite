@@ -23,20 +23,24 @@ type OpcionesResumen struct {
 	Agrupar string
 	// ConPaginas pone cada página con sus comentarios al lado.
 	ConPaginas bool
+	// Paginas son las que entran (0-based); vacía, todas.
+	Paginas []int
 	// Rotulos son las palabras del resumen en el idioma de quien lo pide: «titulo», «pagina»
 	// (con {n}), «anonimo», «sinfecha», «faltan», y cada tipo de anotación y cada estado por su
-	// nombre en el PDF (Highlight, Accepted…). TextoMarcadoPDF lleva además «sintexto», las
-	// columnas («columna-pagina»…) y los colores por su valor («#f9b923»). Lo que no esté sale
-	// en inglés.
+	// nombre en el PDF (Highlight, Accepted…). Las listas llevan además «sintexto», «respuesta»,
+	// las columnas («columna-pagina»…) y los colores por su valor («#f9b923»). Lo que no esté
+	// sale en inglés.
 	Rotulos map[string]string
 }
 
 var rotulosDelResumen = map[string]string{
 	"titulo": "Comments", "pagina": "Page {n}", "anonimo": "Anonymous", "sinfecha": "No date",
 	"faltan": "Characters shown as “?” could not be written here: they are in the original comment.",
-	// Los de TextoMarcadoPDF.
-	"sintexto": "No text", "columna-pagina": "Page", "columna-texto": "Marked text", "columna-tipo": "Type",
-	"columna-color": "Colour", "columna-autor": "Author", "columna-comentario": "Comment",
+	// Los de las listas (pdfmarcado.go).
+	"sintexto": "No text", "respuesta": "Reply",
+	"columna-numero": "No.", "columna-pagina": "Page", "columna-texto": "Marked text", "columna-tipo": "Type",
+	"columna-color": "Colour", "columna-autor": "Author", "columna-fecha": "Date", "columna-estado": "Status",
+	"columna-comentario": "Comment",
 	// Los de comparar.
 	"texto": "Text", "imagen": "Image", "campo": "Field", "comentario": "Comment", "dibujo": "Drawings and format",
 	"quitado": "Removed", "anadido": "Added", "cambiado": "Changed", "movido": "Moved",
@@ -44,6 +48,16 @@ var rotulosDelResumen = map[string]string{
 
 func (o OpcionesResumen) rotulo(clave string) string {
 	return cmp.Or(recortarMetadato(o.Rotulos[clave]), rotulosDelResumen[clave], clave)
+}
+
+// entra dice si se ha pedido esa página.
+func (o OpcionesResumen) entra(pagina int) bool {
+	return len(o.Paginas) == 0 || slices.Contains(o.Paginas, pagina)
+}
+
+// comentarios son los de las páginas pedidas, con el número que tienen en el documento.
+func (o OpcionesResumen) comentarios(doc *PDFDoc) []comentarioResumido {
+	return slices.DeleteFunc(doc.comentariosParaResumir(), func(c comentarioResumido) bool { return !o.entra(c.Pagina) })
 }
 
 // comentarioResumido es un comentario con lo que cuelga de él.
@@ -70,9 +84,9 @@ func ResumirComentariosPDF(doc *PDFDoc, o OpcionesResumen) ([]byte, error) {
 	default:
 		return nil, inputError(fmt.Sprintf("%q is not a way of grouping: use pagina, autor, fecha or tipo.", o.Agrupar))
 	}
-	comentarios := doc.comentariosParaResumir()
+	comentarios := o.comentarios(doc)
 	if len(comentarios) == 0 {
-		return nil, inputError("The document has no comments.")
+		return nil, &InputError{Code: "pdf_no_comments", Message: "There are no comments on those pages."}
 	}
 	r := &resumen{
 		OpcionesResumen: o, doc: doc, e: NuevoEnsambladorPDF(), letras: nuevoLetrero(), rotulos: doc.Rotulos(),
@@ -102,43 +116,35 @@ func (d *PDFDoc) comentariosParaResumir() []comentarioResumido {
 		}
 	}
 	marcados := d.textosMarcados(leidas)
-	visto := make([]bool, len(leidas))
+	var principal string // lo que dice el primero, que los de su grupo pueden repetir
 	var colgar func(c *comentarioResumido, de, hondo int)
 	colgar = func(c *comentarioResumido, de, hondo int) {
 		for _, i := range hijas[de] {
-			if visto[i] {
-				continue
-			}
-			visto[i] = true
-			if a := leidas[i]; a.Grupo { // es parte del comentario: el tachado de lo que se reemplaza
+			if a := leidas[i]; a.Grupo { // van juntos, como el tachado de lo que se reemplaza
 				c.marcado = cmp.Or(c.marcado, resumirMarcado(marcados[i]))
+				if a.Texto != "" && a.Texto != principal {
+					c.Texto = strings.TrimSpace(c.Texto + "\n" + a.Texto)
+				}
+				colgar(c, i, hondo)
 			} else {
 				c.respuestas = append(c.respuestas, respuestaResumida{a, hondo})
+				colgar(c, i, hondo+1)
 			}
-			colgar(c, i, hondo+1)
 		}
 	}
 	var out []comentarioResumido
-	poner := func(i int) {
-		if visto[i] {
-			return
+	for i, a := range leidas {
+		if a.RespuestaA != nil {
+			continue
 		}
-		visto[i] = true
-		c := comentarioResumido{AnotacionLeida: leidas[i], marcado: resumirMarcado(marcados[i])}
+		c := comentarioResumido{AnotacionLeida: a, marcado: resumirMarcado(marcados[i])}
 		c.fecha, _ = leerFechaPDF(c.Fecha)
 		if p, err := d.Pagina(c.Pagina); err == nil {
 			c.vista = rectEn(matrizBase(p), c.Rect)
 		}
+		principal = a.Texto
 		colgar(&c, i, 1)
 		out = append(out, c)
-	}
-	for i, a := range leidas {
-		if a.RespuestaA == nil {
-			poner(i)
-		}
-	}
-	for i := range leidas { // dos que se responden una a otra no cuelgan de ninguna
-		poner(i)
 	}
 	slices.SortStableFunc(out, func(a, b comentarioResumido) int {
 		return cmp.Or(a.Pagina-b.Pagina, cmp.Compare(a.vista[1], b.vista[1]), cmp.Compare(a.vista[0], b.vista[0]))

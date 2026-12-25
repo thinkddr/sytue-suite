@@ -96,7 +96,9 @@ test('[[ sin nada que case lo dice, y un corchete de cierre lo cierra', async ()
   // Busca en los demás cuadernos (con su retardo) y, sin nada, lo dice.
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(lista()).not.toBeNull();
-  expect(document.querySelector('[role="status"]')?.textContent).toBe('editor.linkNoResults');
+  expect(document.querySelector('[role="status"]:not(.sr-only)')?.textContent).toBe(
+    'editor.linkNoResults',
+  );
   desmontar();
   await escribir('<p>[[presu]] y sigo</p>', fuentes());
   expect(lista()).toBeNull();

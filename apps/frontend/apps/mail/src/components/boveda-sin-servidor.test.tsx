@@ -371,6 +371,45 @@ test('con la bóveda, lo que no saldrá se avisa al cargar y «Ver» abre «Prog
   }
 });
 
+// VISTO EN ROJO (2026-12-24), sin el efecto: «la condición no se cumplió a tiempo»
+// esperando el aviso; el buzón parecía estar entero.
+test('con la bóveda, se dice al cargar que hay algo que no se puede leer', async () => {
+  const mailApi = await import('../client/mailApi.js');
+  for (const [enBoveda, cuantos] of [
+    [true, 2],
+    [true, 0],
+    [false, 2],
+  ] as const) {
+    const api = { ...mailApi, countUnreadable: async () => cuantos } as unknown as PrivateMailApi;
+    pedidas = [];
+    const h = host();
+    render(
+      <I18nProvider locale="es">
+        <ToastProvider>
+          <CorreoEnBovedaContext.Provider value={enBoveda}>
+            <PrivateMailApiContext.Provider value={api}>
+              <MailApp
+                user={usuario}
+                hubBaseUrl="https://hub.example.eu"
+                idBaseUrl="https://id.example.eu"
+                locale="es"
+              />
+            </PrivateMailApiContext.Provider>
+          </CorreoEnBovedaContext.Provider>
+        </ToastProvider>
+      </I18nProvider>,
+      h,
+    );
+    await hasta(() => pedidas.includes('/api/emails'));
+    await asentar();
+    const aviso = () => document.body.textContent?.includes('Algo de tu correo no se puede leer');
+    if (enBoveda && cuantos) await hasta(() => aviso() ?? false);
+    else expect(aviso()).toBe(false);
+    render(null, h);
+    document.body.innerHTML = '';
+  }
+});
+
 // Lo que se quedó en el servidor al traspasar y nadie ha resuelto también se avisa al
 // cargar: si no, solo se veía abriendo «Programados». También lo que no les llegó (un
 // diferido): hay que escribirlo de nuevo o quitarlo. Lo que ya se pidió no avisa: no hay

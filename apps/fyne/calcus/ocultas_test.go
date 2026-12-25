@@ -51,7 +51,7 @@ func TestOcultarYMostrarComoEnLaWeb(t *testing.T) {
 	if f, _ := lz.Libro.TramosOcultos(); !reflect.DeepEqual(f, []analisis.Tramo{{Start: 2, End: 4}}) {
 		t.Fatalf("ocultar las filas 3 a 5 deja %v", f)
 	}
-	if oc := lz.Libro.FilasOcultas(); !oc[3] || oc[5] {
+	if oc := dentroDe(lz.Libro.FilasOcultas()); !oc(3) || oc(5) {
 		t.Error("las filas ocultas siguen a la vista")
 	}
 	lz.Mandar(CmdOcultar, `{"axis":"col","op":"hide"}`)

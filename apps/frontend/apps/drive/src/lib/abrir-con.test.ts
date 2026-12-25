@@ -32,6 +32,7 @@ describe('appQueAbre', () => {
     expect(appQueAbre('office', { ...nada, ext: 'docx' })).toBe('docs');
     expect(appQueAbre('office', { ...nada, ext: 'ods' })).toBe('sheets');
     expect(appQueAbre('office', { ...nada, ext: 'xlsx' })).toBe('sheets');
+    expect(appQueAbre('office', { ...nada, ext: 'xlsm' })).toBe('sheets');
     expect(appQueAbre('office', { ...nada, ext: 'odp' })).toBe('slides');
     expect(appQueAbre('office', { ...nada, ext: 'pptx' })).toBe('slides');
   });

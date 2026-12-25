@@ -9,13 +9,15 @@
  * Lo que no se ha tocado se ve como lo dibuja el documento: su control es transparente. En
  * cuanto se escribe en él, tapa el dibujo de antes hasta que se guarda.
  */
-import { cx } from '@sytue/ui';
+import { cx, Icon } from '@sytue/ui';
 import type { ComponentChildren, CSSProperties } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { docsT } from '../i18n';
-import { rectEnSVG, type Campo, type Pagina, type SitioDeCampo } from './api';
+import { rectEnSVG, type AccionConNombre, type Campo, type Pagina, type SitioDeCampo } from './api';
 import { elegidasDeLista } from './campos';
-import { quedaMarcado, useDelRelleno, type Relleno } from './relleno';
+import { useElegirDia } from './ElegirDia';
+import { ImagenPuesta, useImagenDeCampo } from './ImagenDeCampo';
+import { quedaMarcado, SIN_FLECHA, useDelRelleno, type Relleno } from './relleno';
 import { enPapel } from './visor';
 import { useVista } from './vista';
 
@@ -28,11 +30,14 @@ export interface CampoEnSitio {
 export const sitioDe = ({ campo, sitio }: CampoEnSitio): number =>
   campo.sitios?.indexOf(sitio) ?? 0;
 
-/** Los de cada página (desde 0), en el orden del tabulador. */
-export function camposPorPagina(campos: readonly Campo[]): Map<number, CampoEnSitio[]> {
+/** Los de cada página (desde 0), en el orden del tabulador. Los ocultos, solo si se piden. */
+export function camposPorPagina(
+  campos: readonly Campo[],
+  conOcultos = false,
+): Map<number, CampoEnSitio[]> {
   const out = new Map<number, CampoEnSitio[]>();
   for (const campo of campos)
-    for (const sitio of campo.sitios ?? []) {
+    for (const sitio of [...(campo.sitios ?? []), ...((conOcultos && campo.ocultos) || [])]) {
       const suyos = out.get(sitio.pagina);
       if (suyos) suyos.push({ campo, sitio });
       else out.set(sitio.pagina, [{ campo, sitio }]);
@@ -66,7 +71,7 @@ interface Props {
   relleno: Relleno;
   /** Pintar de color lo que se puede rellenar, para encontrarlo de un vistazo. */
   resaltar: boolean;
-  /** Mientras se guarda, o si el documento no se deja rellenar. */
+  /** Si el documento no se deja rellenar. */
   apagado: boolean;
   /** El sitio (`SitioDeCampo.orden`) que tiene que coger el foco en cuanto esté. */
   enfocar: number | null;
@@ -74,6 +79,8 @@ interface Props {
   onFirmar?: ((c: Campo) => void) | undefined;
   /** Ir a una página, desde 1. */
   onIrA: (pagina: number) => void;
+  /** Lo que un botón le pide al lector: otra página o imprimir. */
+  onPedir: (que: AccionConNombre) => void;
   /** Por qué no vale lo escrito en un campo, o vacío. */
   problema: (c: Campo) => string;
   t: ReturnType<typeof docsT>;
@@ -124,6 +131,10 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
   const fondo = enPapel(s.fondo ?? '#ffffff', modo);
   const tinta = enPapel(s.color ?? '#000000', modo);
 
+  const seVe = useDelRelleno(relleno, () => relleno.seVe(c, s));
+  // El dibujo del documento no lo trae: un botón lo acaba de enseñar.
+  const nuevo = seVe && (c.ocultos?.includes(s) ?? false);
+
   const etiqueta = c.etiqueta || s.rotulo || c.nombre;
   const valor = useDelRelleno(relleno, () => relleno.valor(c));
   const visible = useDelRelleno(relleno, () => relleno.visible(c));
@@ -151,7 +162,7 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
       !tapa && !p.resaltar && 'hover:bg-accent/10 bg-transparent',
     ),
   };
-  const texto = dentro ? valor : visible;
+  const texto = c.tipo === 'boton' ? (s.rotulo ?? '') : dentro ? valor : visible;
   const renglones = c.varias_lineas === true;
   const letra = (s.tamano || letraQueCabe(w, h, texto, renglones)) * zoom;
   const estilo: CSSProperties = {
@@ -162,11 +173,17 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
     fontSize: `${letra}px`,
     lineHeight: 1.15,
     textAlign: (['left', 'center', 'right'] as const)[c.alineacion ?? 0] ?? 'left',
-    color: tapa ? tinta : 'transparent',
+    color: tapa || nuevo ? tinta : 'transparent',
     ...(tapa ? { backgroundColor: fondo } : {}),
   };
+  const alElegirDia = (v: string) => {
+    relleno.poner(c, v);
+    if (!dentro) relleno.dejar(); // el calendario de un móvil se queda con el foco
+  };
+  const calendario = useElegirDia(c, valor, alElegirDia, t);
+  const imagen = useImagenDeCampo(c, relleno, t);
   const teclas = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || relleno.valor(c) === alEntrar.current) return;
+    if (calendario.tecla(e) || e.key !== 'Escape' || relleno.valor(c) === alEntrar.current) return;
     // Escape deshace lo escrito en este campo, antes que cerrar nada.
     e.stopPropagation();
     e.preventDefault();
@@ -174,28 +191,94 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
   };
 
   let control: ComponentChildren = null;
-  if (c.tipo === 'boton') {
-    if (c.solo_lectura) return null; // apagado: no contesta al pulsarlo
-    const { hace, url = '', destino } = s.accion ?? { hace: '', destino: 0 };
+  if (!seVe) {
+    if (c.ocultos?.includes(s)) return null;
+    control = (
+      <div
+        data-tapado={c.nombre}
+        class="absolute -inset-px" // el borde del dibujo cae entre dos píxeles
+        style={{ backgroundColor: enPapel('#ffffff', modo) }}
+      />
+    );
+  } else if (c.tipo === 'boton') {
+    const accion = s.accion ?? { hace: '' as const, destino: 0 };
+    const { url = '', destino, muestra, oculta } = accion;
+    const hace = c.solo_lectura ? '' : accion.hace; // apagado: no contesta al pulsarlo
     const { disabled: _, ...siempre } = comun; // ir a un sitio no cambia nada
-    if (hace === 'web')
-      control = (
-        <a
-          {...siempre}
-          href={url}
-          target="_blank"
-          // La página abierta no puede tocar esta: el documento es de cualquiera.
-          rel="noopener noreferrer nofollow"
-          title={url}
-          aria-label={`${etiqueta}: ${t('pdf.link.external', { url })}`}
-        />
-      );
-    else if (hace === 'pagina')
-      control = <button {...siempre} type="button" onClick={() => p.onIrA(destino + 1)} />;
-    else if (hace !== '' && c.restablece)
-      control = (
-        <button {...comun} type="button" onClick={() => relleno.restablecer(c.restablece)} />
-      );
+    switch (hace) {
+      case '':
+        break;
+      case 'web':
+        control = (
+          <a
+            {...siempre}
+            href={url}
+            target="_blank"
+            // La página abierta no puede tocar esta: el documento es de cualquiera.
+            rel="noopener noreferrer nofollow"
+            title={url}
+            aria-label={`${etiqueta}: ${t('pdf.link.external', { url })}`}
+          />
+        );
+        break;
+      case 'pagina':
+        control = <button {...siempre} type="button" onClick={() => p.onIrA(destino + 1)} />;
+        break;
+      case 'siguiente':
+      case 'anterior':
+      case 'primera':
+      case 'ultima':
+      case 'imprimir':
+        control = <button {...siempre} type="button" onClick={() => p.onPedir(hace)} />;
+        break;
+      case 'imagen':
+        control = (
+          <>
+            {s.imagen && imagen.puesta !== undefined && (
+              <ImagenPuesta
+                imagen={imagen.puesta}
+                hueco={s.imagen}
+                zoom={zoom}
+                // Tapa la que haya; sin fondo ni otra que tapar, se ve el papel.
+                fondo={s.fondo || s.imagen.hay ? fondo : 'transparent'}
+              />
+            )}
+            <button
+              {...comun}
+              type="button"
+              aria-label={`${etiqueta}: ${t('pdf.fields.pickImage')}`}
+              class={cx(comun.class, 'text-accent-text grid place-items-center')}
+              onClick={() => {
+                setDentro(true); // Safari no le da el foco a un botón al pulsarlo
+                imagen.elegir();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Delete' || e.key === 'Backspace') imagen.quitar();
+              }}
+            >
+              {!imagen.hay && p.resaltar && (
+                <Icon name="image" size={Math.min(24, Math.min(w, h) * 0.6) * zoom} />
+              )}
+            </button>
+            {imagen.entrada}
+          </>
+        );
+        break;
+      case 'restablecer':
+      case 'ocultar':
+      case 'otra': // de lo que hace, lo que se entiende
+        if (c.restablece || muestra || oculta)
+          control = (
+            <button
+              {...comun}
+              type="button"
+              onClick={() => {
+                if (c.restablece) relleno.restablecer(c.restablece);
+                relleno.ocultar(accion);
+              }}
+            />
+          );
+    }
   } else if (c.tipo === 'firma') {
     const { onFirmar } = p;
     if (onFirmar && c.firma && !c.firma.firmado && !c.solo_lectura)
@@ -213,7 +296,7 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
       );
   } else if (c.codigo) {
     // El de ahora no es ya el de los datos escritos: se dibuja otra vez al guardar.
-    if (cambiado)
+    if (cambiado || nuevo)
       control = <div class="absolute inset-0 opacity-80" style={{ backgroundColor: fondo }} />;
     else if (c.codigo.aviso === 'no-cabe')
       control = (
@@ -223,7 +306,7 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
       );
   } else if (c.solo_lectura || c.calculado) {
     // No se escribe en él, pero un total que cambia se ve cambiar.
-    if (cambiado)
+    if (cambiado || nuevo)
       control = (
         <output
           data-campo={c.nombre}
@@ -242,7 +325,7 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
     const lado = Math.min(w, h);
     control = (
       <>
-        {cambiado && (
+        {(cambiado || nuevo) && (
           <span
             aria-hidden="true"
             data-marca
@@ -308,8 +391,9 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
               style={
                 c.tipo === 'lista'
                   ? {
-                      backgroundColor: tapa && elegida ? enPapel('#003371', modo) : 'transparent',
-                      color: tapa && elegida ? enPapel('#ffffff', modo) : 'inherit',
+                      backgroundColor:
+                        (tapa || nuevo) && elegida ? enPapel('#003371', modo) : 'transparent',
+                      color: (tapa || nuevo) && elegida ? enPapel('#ffffff', modo) : 'inherit',
                     }
                   : undefined
               }
@@ -331,7 +415,10 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
       onInput: (e: Event) => relleno.poner(c, (e.target as HTMLInputElement).value),
       onKeyDown: teclas,
     };
-    const lista = c.tipo === 'desplegable' ? `${p.grupo}-${s.orden}-opciones` : undefined;
+    // Las suyas, o lo que se ha puesto otras veces en uno de texto.
+    const conFlecha = c.tipo === 'desplegable';
+    const opciones = conFlecha ? (c.opciones ?? []) : dentro ? relleno.sugerir(c) : null;
+    const lista = opciones ? `${p.grupo}-${s.orden}-opciones` : undefined;
     // Se reparten el campo sin su borde, como en el dibujo.
     const util = (w - 2) * zoom;
     const casillas = c.peine && c.max_longitud ? util / c.max_longitud : 0;
@@ -343,6 +430,7 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
           {...escribir}
           {...(lista ? { list: lista } : c.contrasena ? { type: 'password' } : { type: 'text' })}
           autoComplete="off"
+          class={cx(comun.class, !conFlecha && SIN_FLECHA)}
           style={
             casillas > 0
               ? {
@@ -359,9 +447,9 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
               : estilo
           }
         />
-        {lista && (
+        {opciones && (
           <datalist id={lista}>
-            {(c.opciones ?? []).map((o) => (
+            {opciones.map((o) => (
               <option key={o} value={o} />
             ))}
           </datalist>
@@ -369,8 +457,14 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
       </>
     );
   }
-  if (control === null) return null;
+  if (control === null && !nuevo) return null;
 
+  // Los botones de al lado: por fuera del campo, para no tapar lo escrito, si queda papel.
+  const cabeFuera = giro === 0 && pagina.ancho * zoom - (x + ancho) * zoom > 52;
+  const alLado = cx(
+    'absolute top-1/2 h-6 w-6 -translate-y-1/2 pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)]',
+    cabeFuera ? 'left-full ml-1' : 'right-0',
+  );
   return (
     <div
       ref={caja}
@@ -383,14 +477,57 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
         transform: `translate(-50%, -50%) rotate(${giro}deg)`,
         zIndex: problema ? 3 : dentro ? 2 : 1,
       }}
-      onFocusIn={() => {
-        alEntrar.current = relleno.valor(c);
+      onFocusIn={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          alEntrar.current = relleno.valor(c);
         setDentro(true);
       }}
-      onFocusOut={() => setDentro(false)}
+      onFocusOut={(e) => {
+        // De un campo a su botón se sigue dentro.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDentro(false);
+      }}
     >
+      {nuevo && (
+        <div
+          aria-hidden="true"
+          data-nuevo={c.nombre}
+          class="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden whitespace-pre"
+          style={{
+            ...estilo,
+            color: tinta,
+            backgroundColor: s.fondo ? fondo : 'transparent',
+            borderColor: s.borde ? enPapel(s.borde, modo) : 'transparent',
+            borderRadius: s.marca === 'circulo' ? '50%' : undefined,
+          }}
+        >
+          {c.tipo === 'boton' ? s.rotulo : ''}
+        </div>
+      )}
       {/* `clip` y no `hidden`: lo que solo está oculto se desplaza para enseñar el cursor. */}
       <div class={cx('absolute inset-0', c.peine && 'overflow-clip')}>{control}</div>
+      {seVe && calendario.entrada}
+      {dentro && seVe && calendario.boton(alLado, p.apagado)}
+      {dentro && seVe && imagen.hay && s.imagen && (
+        <button
+          type="button"
+          disabled={p.apagado}
+          title={t('image.remove')}
+          aria-label={t('image.remove')}
+          data-quitar-imagen={c.nombre}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            imagen.quitar();
+            // Este se va con ella.
+            caja.current?.querySelector<HTMLElement>('[data-campo]')?.focus();
+          }}
+          class={cx(
+            alLado,
+            'sytue-focus-ring text-text border-border bg-surface grid place-items-center rounded-md border',
+          )}
+        >
+          <Icon name="close" size={14} />
+        </button>
+      )}
       {problema && (
         <p
           id={idAyuda}

@@ -94,6 +94,12 @@ func edicion(edit pdf.DeviceEdit) any {
 	if edit.SubstitutedLetters > 0 {
 		out["letras_sustituidas"] = edit.SubstitutedLetters
 	}
+	if edit.LostLetters {
+		out["letras_perdidas"] = true
+	}
+	if edit.LettersAsText > 0 {
+		out["letras_como_texto"] = edit.LettersAsText
+	}
 	if edit.RemovedImages > 0 {
 		out["imagenes_quitadas"] = edit.RemovedImages
 	}
@@ -212,6 +218,57 @@ func (d *documentos) formularioJS(_ context.Context, req js.Value) (any, error) 
 	return edicion(edit), nil
 }
 
+// sueltos lee `ficheros`, los que no se han abierto como documento.
+func sueltos(req js.Value) ([]pdf.FicheroSuelto, error) {
+	lista := req.Get("ficheros")
+	if lista.Type() == js.TypeUndefined {
+		return nil, nil
+	}
+	if !lista.InstanceOf(js.Global().Get("Array")) {
+		return nil, rpc.ErrRejected
+	}
+	var ficheros []pdf.FicheroSuelto
+	quedan := pdf.MaxPDFBytes
+	for i := range lista.Length() {
+		f := lista.Index(i)
+		suyo, err := texto(f.Get("nombre"))
+		if err != nil {
+			return ficheros, err
+		}
+		datos, err := rpc.BytesArg(f.Get("datos"), quedan)
+		if err != nil {
+			return ficheros, err
+		}
+		quedan -= len(datos)
+		ficheros = append(ficheros, pdf.FicheroSuelto{Nombre: suyo, Datos: datos})
+	}
+	return ficheros, nil
+}
+
+func olvidar(ficheros []pdf.FicheroSuelto) {
+	for _, f := range ficheros {
+		clear(f.Datos)
+	}
+}
+
+// crearJS hace un PDF de lo copiado: unas imágenes o un texto (`ficheros`).
+func (d *documentos) crearJS(_ context.Context, req js.Value) (any, error) {
+	op, err := texto(req.Get("op"))
+	if err != nil {
+		return nil, err
+	}
+	ficheros, err := sueltos(req)
+	defer olvidar(ficheros)
+	if err != nil {
+		return nil, err
+	}
+	edit, err := d.session.Create(op, ficheros)
+	if err != nil {
+		return fallo(err), nil
+	}
+	return edicion(edit), nil
+}
+
 // hojaJS pasa los datos de varios formularios (`ficheros`, sin abrir) a una hoja, o los de una
 // hoja (`datos`) al documento abierto.
 func (d *documentos) hojaJS(ctx context.Context, req js.Value) (any, error) {
@@ -227,26 +284,10 @@ func (d *documentos) hojaJS(ctx context.Context, req js.Value) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var ficheros []pdf.FicheroSuelto
-	if lista := req.Get("ficheros"); lista.Type() != js.TypeUndefined {
-		if !lista.InstanceOf(js.Global().Get("Array")) {
-			return nil, rpc.ErrRejected
-		}
-		quedan := pdf.MaxPDFBytes
-		for i := range lista.Length() {
-			f := lista.Index(i)
-			suyo, err := texto(f.Get("nombre"))
-			if err != nil {
-				return nil, err
-			}
-			datos, err := rpc.BytesArg(f.Get("datos"), quedan)
-			if err != nil {
-				return nil, err
-			}
-			defer clear(datos)
-			quedan -= len(datos)
-			ficheros = append(ficheros, pdf.FicheroSuelto{Nombre: suyo, Datos: datos})
-		}
+	ficheros, err := sueltos(req)
+	defer olvidar(ficheros)
+	if err != nil {
+		return nil, err
 	}
 	var hoja []byte
 	if value := req.Get("datos"); value.Type() != js.TypeUndefined {

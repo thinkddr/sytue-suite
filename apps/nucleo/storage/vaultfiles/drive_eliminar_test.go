@@ -5,6 +5,7 @@ package vaultfiles
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,8 +29,14 @@ type aMedias struct {
 	// antesDePublicar corre una vez, antes de publicar el índice que lleve ese texto.
 	texto           string
 	antesDePublicar func()
-	// ilegible es un objeto cuyo contenido no se puede leer.
+	// sinAcuse: el índice que lleve ese texto se publica, y la respuesta se pierde.
+	sinAcuse bool
+	// corta es el nombre de un fichero cuya entrada no llega a publicarse.
+	corta string
+	// ilegible es un objeto cuyo contenido no se puede leer, y porque el motivo (sin red, si
+	// no se dice).
 	ilegible string
+	porque   error
 	// recorta deja fuera de la petición algunos objetos, como una versión anterior.
 	recorta func(pqvault.EraseObject) bool
 }
@@ -54,12 +61,19 @@ func (m *aMedias) PutStorageObjectAt(ctx context.Context, target storage.Publica
 		m.antesDePublicar = nil
 		f()
 	}
-	return m.Store.PutStorageObjectAt(ctx, target, transaction, object, revision, commit)
+	if m.corta != "" && bytes.Contains(commit.Metadata, []byte(`"name":"`+m.corta+`"`)) {
+		return storage.ObjectVersion{}, errors.New("sin red")
+	}
+	version, err := m.Store.PutStorageObjectAt(ctx, target, transaction, object, revision, commit)
+	if m.sinAcuse && err == nil && bytes.Contains(commit.Metadata, []byte(m.texto)) {
+		return storage.ObjectVersion{}, errors.New("sin red")
+	}
+	return version, err
 }
 
 func (m *aMedias) ReadStorageRecord(ctx context.Context, ref storage.Reference, object, role string) (storage.Record, error) {
 	if m.ilegible != "" && m.ilegible == object && role == "content" {
-		return storage.Record{}, errors.New("sin red")
+		return storage.Record{}, cmp.Or(m.porque, errors.New("sin red"))
 	}
 	return m.Store.ReadStorageRecord(ctx, ref, object, role)
 }

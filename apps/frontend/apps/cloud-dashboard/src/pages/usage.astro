@@ -68,7 +68,7 @@ const [
 
 // El reparto por proyecto necesita los proyectos para poner nombre a cada UUID, así
 // que va después y no dentro del Promise.all.
-const { data: usageByProject, parcial } = await loadUsageByProject(
+const { data: usageByProject } = await loadUsageByProject(
   guard.session,
   projects,
   t('usage.byProject.org'),
@@ -258,9 +258,6 @@ const planMeta = {
           <>
             <UsageByProjectTable usage={usageByProject} locale={locale} />
             <p class="text-text-subtle mt-3 text-xs">{t('usage.byProject.note')}</p>
-            {parcial ? (
-              <p class="text-warning-text mt-1 text-xs">{t('usage.byProject.partial')}</p>
-            ) : null}
           </>
         )}
       </CardBody>

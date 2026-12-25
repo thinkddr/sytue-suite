@@ -32,6 +32,7 @@ func (r *Repository) CopyFile(parent context.Context, id string) (api.File, erro
 		if err != nil {
 			return r.settle(ctx, objectID("file", id), err)
 		}
+		result = r.landedFile(ctx, result, result.FolderID)
 		return nil
 	})
 	return result, err
@@ -46,7 +47,7 @@ func (r *Repository) copyFile(ctx context.Context, id string) (api.File, error) 
 			clear(work.Creation.Raw)
 		}
 	}()
-	found, err := r.cfg.Journal.Read(r.owner(), migrationNamespace, key, &work)
+	found, err := r.retained(key, &work)
 	if err != nil {
 		return api.File{}, err
 	}

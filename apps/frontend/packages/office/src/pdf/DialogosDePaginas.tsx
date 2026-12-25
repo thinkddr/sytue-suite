@@ -3,14 +3,19 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Dos diálogos que cambian qué página va en qué hoja: «Dividir» deja un fichero por trozo,
- * y «Recomponer» intercala dos escaneos, parte las páginas dobles, pone varias por hoja o una
- * en varias.
+ * y «Recomponer» intercala dos escaneos, parte las páginas —las dobles, o en una cuadrícula—,
+ * pone varias por hoja o una en varias.
  * Los dos dejan copia. Fyne: `recomponer.go`.
  */
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { InlineHelp, confirmarEnEditor } from '@sytue/ui';
 import type { DocsKey, DocsT } from '../i18n';
-import { tramosDelIndice, type Contenido } from './api';
+import {
+  tramosDelIndice,
+  type Contenido,
+  type DivisionPedida,
+  type DivisionPropuesta,
+} from './api';
 import {
   CAMPO,
   CampoDePaginas,
@@ -20,11 +25,15 @@ import {
   Etiquetado,
   useAplicarYCerrar,
 } from './camposDeDialogo';
+import { mensajeDeError } from './errores';
+import type { FuentePdf } from './fuente';
 import { camposDelPoster, OpcionesDePoster, POSTER } from './OpcionesDePoster';
 import type { Aplicar } from './Paneles';
 import {
+  comoRangos,
   PAGINAS_POR_HOJA,
   paginasEscritas,
+  rango,
   sufijoDeTrozo,
   TOPE_DE_TROZOS,
   trozosCada,
@@ -40,16 +49,53 @@ interface Comunes {
   trabajando: boolean;
 }
 
-type ModoDividir = 'cada' | 'capitulos' | 'escritos';
+type ModoDividir = 'cada' | 'tamano' | 'blancas' | 'capitulos' | 'escritos';
+
+/** Un megabyte, como los cuenta `formatBytes`. */
+const MB = 1024 * 1024;
+/** Lo menos que puede pedirse por fichero: por debajo no cabe ni una página vacía. */
+const MINIMO = 0.01;
+/** Lo que se espera a que se acabe de escribir el tamaño. */
+const ESPERA = 600;
+
+const NADA: { de: string; fallo: string; propuesta?: DivisionPropuesta } = { de: '', fallo: '' };
+
+/** En qué ficheros quedaría, que lo dice el motor; nada mientras se calcula. */
+function useDivision(fuente: FuentePdf, clave: string, t: DocsT, pedida: DivisionPedida | null) {
+  const de = pedida ? JSON.stringify(pedida) : '';
+  const [hay, setHay] = useState(NADA);
+  useEffect(() => {
+    if (de === '') return;
+    let vivo = true;
+    const division = JSON.parse(de) as DivisionPedida;
+    const reloj = setTimeout(
+      () =>
+        void fuente.proponerDivision(division, clave || undefined).then(
+          (propuesta) => vivo && setHay({ de, fallo: '', propuesta }),
+          (e: unknown) => vivo && setHay({ de, fallo: mensajeDeError(e, t, 'pdf.error.open') }),
+        ),
+      division.por === 'tamano' ? ESPERA : 0,
+    );
+    return () => {
+      vivo = false;
+      clearTimeout(reloj);
+    };
+  }, [de, fuente, clave, t]);
+  return hay.de === de ? hay : NADA;
+}
 
 export function Dividir({
   t,
+  fuente,
+  clave,
   contenido,
   onAplicar,
   onCerrar,
   onHecho,
   trabajando,
 }: Comunes & {
+  fuente: FuentePdf;
+  clave: string;
   /** El resumen: cada trozo pone su aviso y, al final, solo se vería el último. */
   onHecho: (mensaje: string) => void;
 }) {
@@ -59,20 +105,48 @@ export function Dividir({
   const [modo, setModo] = useState<ModoDividir>(conCapitulos ? 'capitulos' : 'cada');
   const [cada, setCada] = useState('10');
   const [escritos, setEscritos] = useState('');
+  const [megas, setMegas] = useState('10');
   /** Cuál se está guardando; 0 si ninguno. */
   const [van, setVan] = useState(0);
   const [fallidos, setFallidos] = useState<string[]>([]);
 
   const conParte = (paginas: string[] | null) =>
     paginas?.map((p) => ({ paginas: p, titulo: t('pdf.suffix.part') })) ?? null;
+  const maximo = Number(megas) >= MINIMO ? Math.round(Number(megas) * MB) : 0;
+  const pedida: DivisionPedida | null =
+    modo === 'blancas'
+      ? { por: 'blancas' }
+      : modo === 'tamano' && maximo > 0
+        ? { por: 'tamano', maximo }
+        : null;
+  const { propuesta, fallo } = useDivision(fuente, clave, t, pedida);
+  /** Las páginas en blanco, que no van en ningún fichero. */
+  const blancas = comoRangos((propuesta?.blancas ?? []).map((i) => i + 1));
+  const partes = (propuesta?.partes ?? []).map((x) => ({
+    paginas: rango(x.desde + 1, x.hasta + 1),
+    grande: modo === 'tamano' && (x.bytes ?? 0) > maximo,
+  }));
+  const grandes = partes.filter((x) => x.grande).map((x) => x.paginas);
+  /** Lo propuesto no vale: son demasiados, o no hay por dónde dividir. */
+  const noVale = !propuesta
+    ? ''
+    : propuesta.hay_mas
+      ? t('pdf.split.tooMany', { max: TOPE_DE_TROZOS })
+      : modo === 'blancas' && blancas === ''
+        ? t('pdf.split.noBlank')
+        : '';
   const trozos =
     modo === 'cada'
       ? conParte(trozosCada(Number(cada), total))
       : modo === 'escritos'
         ? conParte(trozosEscritos(escritos, total))
-        : capitulos.length <= TOPE_DE_TROZOS
-          ? capitulos.map((c) => ({ paginas: c.rango, titulo: c.titulo }))
-          : null;
+        : modo === 'capitulos'
+          ? capitulos.length <= TOPE_DE_TROZOS
+            ? capitulos.map((c) => ({ paginas: c.rango, titulo: c.titulo }))
+            : null
+          : noVale === '' && partes.length > 0
+            ? conParte(partes.map((x) => x.paginas))
+            : null;
 
   const dividir = async () => {
     if (!trozos) return;
@@ -113,6 +187,8 @@ export function Dividir({
 
   const modos: [ModoDividir, DocsKey][] = [
     ['cada', 'pdf.split.every'],
+    ['tamano', 'pdf.split.size'],
+    ['blancas', 'pdf.split.blank'],
     ...(conCapitulos ? [['capitulos', 'pdf.split.chapters'] as [ModoDividir, DocsKey]] : []),
     ['escritos', 'pdf.split.ranges'],
   ];
@@ -121,9 +197,11 @@ export function Dividir({
       ? t('pdf.split.progress', { n: van, total: trozos.length })
       : trozos
         ? t('pdf.split.count', { n: trozos.length })
-        : modo === 'escritos' && escritos.trim() === ''
-          ? ''
-          : t('pdf.split.invalid', { total, max: TOPE_DE_TROZOS });
+        : modo === 'tamano' || modo === 'blancas'
+          ? noVale || (pedida && !propuesta && !fallo ? t('pdf.working') : '')
+          : modo === 'escritos' && escritos.trim() === ''
+            ? ''
+            : t('pdf.split.invalid', { total, max: TOPE_DE_TROZOS });
   return (
     <DialogoDePaginas
       t={t}
@@ -131,7 +209,7 @@ export function Dividir({
       apagado={trabajando || van > 0 || trozos === null}
       onEnviar={() => void dividir()}
       onCerrar={onCerrar}
-      fallo={fallidos.length > 0 ? t('pdf.split.failed', { pages: fallidos.join(' · ') }) : ''}
+      fallo={fallidos.length > 0 ? t('pdf.split.failed', { pages: fallidos.join(' · ') }) : fallo}
     >
       <Etiquetado rotulo={t('pdf.split.how')}>
         <select
@@ -159,6 +237,19 @@ export function Dividir({
           />
         </Etiquetado>
       )}
+      {modo === 'tamano' && (
+        <Etiquetado rotulo={t('pdf.split.maxSize')}>
+          <input
+            type="number"
+            required
+            min={MINIMO}
+            step="any"
+            value={megas}
+            onInput={(e) => setMegas(e.currentTarget.value)}
+            class={CAMPO}
+          />
+        </Etiquetado>
+      )}
       {modo === 'escritos' && (
         <Etiquetado rotulo={t('pdf.dialog.organizar.pages')}>
           <input
@@ -174,12 +265,23 @@ export function Dividir({
       <p class="text-text-muted min-h-4 text-xs" role="status">
         {cuenta}
       </p>
+      {grandes.length > 0 && (
+        <InlineHelp tone="warning">{t('pdf.split.over', { pages: grandes.join(', ') })}</InlineHelp>
+      )}
+      {modo === 'blancas' && blancas !== '' && (
+        <p class="text-text-muted text-xs">
+          {t('pdf.split.skipped', { pages: blancas.replaceAll(',', ', ') })}
+        </p>
+      )}
       <p class="text-text-subtle text-2xs">{t('pdf.dialog.copyNote')}</p>
     </DialogoDePaginas>
   );
 }
 
-type OpDeRecomponer = 'intercalar' | 'partir' | 'varias' | 'folleto' | 'poster';
+type OpDeRecomponer = 'intercalar' | 'partir' | 'cuadricula' | 'varias' | 'folleto' | 'poster';
+
+/** En cuántas columnas, y en cuántas filas, se puede partir una página (`pdfdisposicion.go`). */
+const TROZOS_POR_LADO = 10;
 
 const RECOMPONER: Record<OpDeRecomponer, { rotulo: DocsKey; nota?: DocsKey; sufijo: DocsKey }> = {
   intercalar: {
@@ -190,6 +292,11 @@ const RECOMPONER: Record<OpDeRecomponer, { rotulo: DocsKey; nota?: DocsKey; sufi
   partir: {
     rotulo: 'pdf.recompose.split',
     nota: 'pdf.recompose.split.note',
+    sufijo: 'pdf.suffix.halved',
+  },
+  cuadricula: {
+    rotulo: 'pdf.recompose.grid',
+    nota: 'pdf.recompose.grid.note',
     sufijo: 'pdf.suffix.halved',
   },
   varias: { rotulo: 'pdf.recompose.sheets', sufijo: 'pdf.suffix.sheets' },
@@ -221,6 +328,8 @@ export function Recomponer({
   const [invertir, setInvertir] = useState(false);
   const [corte, setCorte] = useState(50);
   const [derecha, setDerecha] = useState(false);
+  const [columnas, setColumnas] = useState('2');
+  const [filas, setFilas] = useState('2');
   const [porHoja, setPorHoja] = useState('2');
   const [paginas, setPaginas] = useState('');
   const [poster, setPoster] = useState(POSTER);
@@ -249,6 +358,13 @@ export function Recomponer({
         ...(derecha ? { derecha: '1' } : {}),
         ...suyas,
       },
+      cuadricula: {
+        op: 'partir',
+        columnas,
+        filas,
+        ...(derecha ? { derecha: '1' } : {}),
+        ...suyas,
+      },
       varias: { op: 'varias', porhoja: porHoja, ...enPapel },
       folleto: { op: 'varias', folleto: '1', ...enPapel },
       poster: { op: 'poster', ...camposDelPoster(poster, t, nombre), ...enPapel },
@@ -265,7 +381,9 @@ export function Recomponer({
     <DialogoDePaginas
       t={t}
       titulo={t('pdf.menu.recompose')}
-      apagado={trabajando || sinApaisadas}
+      apagado={
+        trabajando || sinApaisadas || (op === 'cuadricula' && Number(columnas) * Number(filas) < 2)
+      }
       fallo={fallo}
       onEnviar={enviar}
       onCerrar={onCerrar}
@@ -311,6 +429,31 @@ export function Recomponer({
             />
           </Etiquetado>
           <Casilla valor={derecha} onValor={setDerecha} rotulo={t('pdf.recompose.rightFirst')} />
+        </>
+      )}
+      {op === 'cuadricula' && (
+        <>
+          <div class="grid grid-cols-2 gap-3">
+            {(
+              [
+                ['pdf.recompose.columns', columnas, setColumnas],
+                ['pdf.recompose.rows', filas, setFilas],
+              ] as const
+            ).map(([rotulo, valor, poner]) => (
+              <Etiquetado key={rotulo} rotulo={t(rotulo)}>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={TROZOS_POR_LADO}
+                  value={valor}
+                  onInput={(e) => poner(e.currentTarget.value)}
+                  class={CAMPO}
+                />
+              </Etiquetado>
+            ))}
+          </div>
+          <Casilla valor={derecha} onValor={setDerecha} rotulo={t('pdf.recompose.fromRight')} />
         </>
       )}
       {op === 'varias' && (

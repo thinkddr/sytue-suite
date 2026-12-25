@@ -52,8 +52,16 @@ func (r *Repository) CreateFolder(parent context.Context, id, name string) (api.
 	var result api.Folder
 	err = r.writeReady(ctx, func(ctx context.Context) error {
 		var err error
-		result, err = r.createFolder(ctx, id, name)
-		return err
+		if result, err = r.createFolder(ctx, id, name); err != nil {
+			return err
+		}
+		raw := r.landed(ctx, "folder", result.ID, id)
+		defer clear(raw)
+		var moved api.Folder
+		if json.Unmarshal(raw, &moved) == nil {
+			result = moved
+		}
+		return nil
 	})
 	return result, err
 }
@@ -68,7 +76,7 @@ func (r *Repository) createFolder(ctx context.Context, parent, name string) (api
 			clear(work.Creation.Raw)
 		}
 	}()
-	found, err := r.cfg.Journal.Read(r.owner(), migrationNamespace, key, &work)
+	found, err := r.retained(key, &work)
 	if err != nil {
 		return api.Folder{}, err
 	}

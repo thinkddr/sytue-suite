@@ -53,7 +53,7 @@ const (
 	AnchoAtajoEstado  = 12 * 0.25 * tema.Rem
 	LadoMuestraEstado = 5 * 0.25 * tema.Rem
 	HuecoMuestraEst   = 1 * 0.25 * tema.Rem
-	GlifoQuitarEstado = 14
+	GlifoQuitarEstado = 16
 	PXFilaEtiqueta    = 2.5 * 0.25 * tema.Rem
 	PYFilaEtiqueta    = 2 * 0.25 * tema.Rem
 	PXPastilla        = 2 * 0.25 * tema.Rem
@@ -140,7 +140,7 @@ func (p *Pantalla) abrirEtiquetas(b *borradorEtiqueta) {
 		if editando == nil {
 			o, foco = p.listaEtiquetas(editar, pintar), nil
 		} else {
-			o, foco, pie = p.formEtiqueta(editando, ancho, pintar, func() { editar(nil) })
+			o, foco, pie = p.formEtiqueta(editando, ancho, pintar, d.Recolocar, func() { editar(nil) })
 		}
 		cuerpo.Objects = []fyne.CanvasObject{o}
 		cuerpo.Refresh()
@@ -218,22 +218,44 @@ func conBorde(dentro fyne.CanvasObject, px, py float32, fondo string, v tema.Var
 
 // formEtiqueta es la vista de edición: el nombre, un renglón por estado —icono, nombre,
 // atajo, color y quitar— y los botones de guardar y cancelar.
-func (p *Pantalla) formEtiqueta(b *borradorEtiqueta, ancho float32, repintar, cerrar func()) (forma fyne.CanvasObject, foco fyne.Focusable, pie fyne.CanvasObject) {
+func (p *Pantalla) formEtiqueta(b *borradorEtiqueta, ancho float32, repintar, recolocar, cerrar func()) (forma fyne.CanvasObject, foco fyne.Focusable, pie fyne.CanvasObject) {
 	v, t := p.variante(), p.tr.T
 	nombre := ui.NuevaEntrada(t("tags.name", nil))
 	nombre.Ancho = ancho
 	nombre.PonerTexto(b.nombre)
-	nombre.AlCambiar(func(s string) { b.nombre = s })
+	// Lo que falta se dice debajo de su campo, y se va al escribir en él.
+	faltaNombre, faltaEstado := ui.LineaErrorA(t("tags.nameNeeded", nil), ancho), ui.LineaErrorA(t("tags.stateNeeded", nil), ancho)
+	faltaNombre.Hide()
+	faltaEstado.Hide()
+	nombre.AlCambiar(func(s string) {
+		b.nombre = s
+		faltaNombre.Hide()
+	})
 
 	filas := make([]fyne.CanvasObject, 0, len(b.estados))
+	var primero *ui.Entrada
 	for i := range b.estados {
-		filas = append(filas, p.filaEstado(b, i, repintar))
+		fila, campo := p.filaEstado(b, i, repintar, func() { faltaEstado.Hide() })
+		if i == 0 {
+			primero = campo
+		}
+		filas = append(filas, fila)
 	}
 
 	guardar := ui.NuevoBoton(t("common.save", nil), nil)
 	guardar.AlPulsar = func() {
+		if guardar.Cargando {
+			return
+		}
 		in, ok := b.entrada()
-		if !ok || guardar.Cargando {
+		if !ok {
+			falta, campo := faltaEstado, primero
+			if strings.TrimSpace(b.nombre) == "" {
+				falta, campo = faltaNombre, nombre
+			}
+			falta.Show()
+			recolocar()
+			p.enfocar(campo)
 			return
 		}
 		guardar.Cargando = true
@@ -256,28 +278,33 @@ func (p *Pantalla) formEtiqueta(b *borradorEtiqueta, ancho float32, repintar, ce
 	estados := make([]fyne.CanvasObject, 0, len(filas)+3)
 	estados = append(estados, lineaTok(t("tags.states", nil), tema.TextoBase, ui.Medio, "text", v))
 	estados = append(estados, filas...)
-	estados = append(estados,
+	estados = append(estados, faltaEstado,
 		ui.NuevoParrafo(t("tags.shortcutHint", nil), tema.TextoXS, ui.Normal, "text-subtle", v).A(ancho),
 		añadir)
 
 	// «Cancelar» y «Guardar» van en el PIE del diálogo, como en la web.
 	pie = container.New(ui.Fila{Hueco: HuecoFilaDialogo}, cancelar, guardar)
 	forma = container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem},
-		nombre, container.New(ui.Columna{Hueco: 2 * 0.25 * tema.Rem}, estados...))
+		container.New(ui.Columna{Hueco: 1 * 0.25 * tema.Rem}, nombre, faltaNombre),
+		container.New(ui.Columna{Hueco: 2 * 0.25 * tema.Rem}, estados...))
 	return forma, nombre, pie
 }
 
-// filaEstado es un renglón del editor de estados.
+// filaEstado es un renglón del editor de estados, con el campo de su nombre; `alEscribir` avisa
+// de que se ha tocado.
 //
 // ponytail: `text-center` en el icono y el atajo no se hace —`widget.Entry` no alinea al
 // centro sin reescribirlo— y el texto va a la izquierda de su caja.
-func (p *Pantalla) filaEstado(b *borradorEtiqueta, i int, repintar func()) fyne.CanvasObject {
+func (p *Pantalla) filaEstado(b *borradorEtiqueta, i int, repintar, alEscribir func()) (fyne.CanvasObject, *ui.Entrada) {
 	t := p.tr.T
 	s := &b.estados[i]
 	emoji := campoCorto("", s.Emoji, 4, AnchoEmojiEstado, func(x string) { s.Emoji = x })
 	nombre := ui.NuevaEntrada(t("tags.stateName", nil))
 	nombre.PonerTexto(s.Name)
-	nombre.AlCambiar(func(x string) { s.Name = x })
+	nombre.AlCambiar(func(x string) {
+		s.Name = x
+		alEscribir()
+	})
 	atajo := campoCorto("", s.Shortcut, 1, AnchoAtajoEstado, func(x string) { s.Shortcut = x })
 
 	muestras := make([]fyne.CanvasObject, 0, len(tokens.PaletaDeUsuario))
@@ -307,7 +334,7 @@ func (p *Pantalla) filaEstado(b *borradorEtiqueta, i int, repintar func()) fyne.
 	// nombre del estado se quedaba en 28 en el teléfono, y con los doce tonos de la
 	// paleta de usuario, también en el diálogo de escritorio.
 	return container.New(ui.Columna{Hueco: HuecoFilaEstado}, fila,
-		container.New(ui.Margen{Izq: AnchoEmojiEstado + HuecoFilaEstado}, colores))
+		container.New(ui.Margen{Izq: AnchoEmojiEstado + HuecoFilaEstado}, colores)), nombre
 }
 
 // campoCorto es un `<Input maxLength>` de ancho fijo: el icono de un estado (4) y su
@@ -330,12 +357,13 @@ func campoCorto(marca, valor string, tope int, ancho float32, alCambiar func(str
 // que es lo que hace la web (`setTags(await api.listTags())`).
 func (p *Pantalla) guardarEtiqueta(id string, in api.TagInput) error {
 	if p.svc == nil || !p.hayRed() {
+		p.avisar(ui.AvisoPeligro, p.tr.T("common.offline", nil), "")
 		return errSinServicio
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	if _, err := p.svc.SaveTag(ctx, id, in); err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
+		p.avisar(ui.AvisoPeligro, p.tr.T("tags.saveFailed", nil), Motivo(err))
 		return err
 	}
 	p.releerEtiquetas(ctx)
@@ -345,12 +373,13 @@ func (p *Pantalla) guardarEtiqueta(id string, in api.TagInput) error {
 // borrarEtiqueta borra una etiqueta, sus estados y sus marcas en todas las notas.
 func (p *Pantalla) borrarEtiqueta(id string) error {
 	if p.svc == nil || !p.hayRed() {
+		p.avisar(ui.AvisoPeligro, p.tr.T("common.offline", nil), "")
 		return errSinServicio
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	if err := p.svc.DeleteTag(ctx, id); err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
+		p.avisar(ui.AvisoPeligro, p.tr.T("tags.deleteFailed", nil), Motivo(err))
 		return err
 	}
 	p.releerEtiquetas(ctx)

@@ -948,6 +948,9 @@ test('la papelera con lo que ya salió cierra sin guardar otra copia', async () 
     (b) => b.getAttribute('aria-label') === es['compose.discard'],
   );
   await act(async () => papelera?.click());
+  // La papelera pregunta lo mismo que la X.
+  await hasta(() => confirmarDescartar() !== undefined);
+  await act(async () => confirmarDescartar()?.click());
   await hasta(() => r.cerrado());
   expect(guardados).toBe(0);
   expect(copia.escrito()).toBeNull();

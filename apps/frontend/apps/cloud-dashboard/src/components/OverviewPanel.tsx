@@ -25,20 +25,16 @@ import type { Deployment, ManagedService, Project, UsageMetric } from '../lib/ty
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
 import { r } from '../lib/rutas.js';
-import { deployStatusLabel, deployStatusTone, relativeTime } from '../lib/format.js';
-import { postBff, notifyDemoIfNeeded } from '../lib/bff-client.js';
+import {
+  deployStatusLabel,
+  deployStatusTone,
+  formatDuration,
+  relativeTime,
+} from '../lib/format.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded } from '../lib/bff-client.js';
 import { servicesNotYetLive } from '../lib/servicios.js';
 import DemoBanner from './DemoBanner.js';
-
-/** Duración del build en texto compacto («1 min 20 s»), en el idioma de la página. */
-function formatDuration(t: T, sec: number): string {
-  if (sec < 60) return t('duration.seconds', { count: sec });
-  const minutes = Math.floor(sec / 60);
-  const seconds = sec % 60;
-  return seconds
-    ? t('duration.minutesSeconds', { minutes, seconds })
-    : t('duration.minutes', { count: minutes });
-}
+import EstadoServicio, { ProblemaServicio } from './EstadoServicio.js';
 
 function serviceLabel(t: T, kind: ManagedService['kind']): string {
   switch (kind) {
@@ -60,26 +56,6 @@ function serviceLabel(t: T, kind: ManagedService['kind']): string {
       return t('service.managed.auth');
     case 'app':
       return t('service.managed.app');
-  }
-}
-
-const serviceStatusTone: Record<
-  ManagedService['status'],
-  { tone: 'success' | 'info' | 'warning'; dot: string }
-> = {
-  running: { tone: 'success', dot: 'bg-success' },
-  provisioning: { tone: 'info', dot: 'bg-info' },
-  paused: { tone: 'warning', dot: 'bg-warning' },
-};
-
-function serviceStatusLabel(t: T, status: ManagedService['status']): string {
-  switch (status) {
-    case 'running':
-      return t('service.status.running');
-    case 'provisioning':
-      return t('service.status.provisioning');
-    case 'paused':
-      return t('service.status.paused');
   }
 }
 
@@ -140,7 +116,7 @@ function OverviewInner({
       commitSha: src?.commitSha ?? '',
       // `||`, no `??`: sin push el mensaje es la cadena VACÍA (ver DeploymentsPanel).
       commitMessage: src?.commitMessage || t('deploy.newDeployment'),
-      author: src?.author ?? t('deploy.you'),
+      author: t('deploy.you'),
       url: src?.url ?? project.productionUrl,
       createdAt: new Date().toISOString(),
     };
@@ -155,13 +131,13 @@ function OverviewInner({
         title: t('toast.deployQueued'),
         description: res.live ? t('overview.deployQueued.desc') : t('toast.demoNotDeployed'),
       });
-    } catch {
+    } catch (err) {
       // El encolado falló de verdad: retira la fila optimista.
       setRecentItems((prev) => prev.filter((d) => d.id !== optimistic.id));
       toast.notify({
         tone: 'danger',
         title: t('toast.deployFailed'),
-        description: t('common.retry'),
+        description: motivoDelFallo(t, err),
       });
     } finally {
       setRedeployBusy(false);
@@ -416,18 +392,17 @@ function OverviewInner({
                   </Button>
                 </InlineHelp>
               ) : null}
-              {services.map((s) => {
-                const st = serviceStatusTone[s.status];
-                return (
-                  <div key={s.kind} class="flex items-center justify-between gap-2">
-                    <span class="text-text flex min-w-0 items-center gap-2 truncate text-base">
-                      <span class={'h-2 w-2 shrink-0 rounded-full ' + st.dot} aria-hidden="true" />
+              {services.map((s) => (
+                <div key={s.id ?? s.name}>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-text min-w-0 truncate text-base" title={s.name}>
                       {serviceLabel(t, s.kind)}
                     </span>
-                    <Badge tone={st.tone}>{serviceStatusLabel(t, s.status)}</Badge>
+                    <EstadoServicio t={t} service={s} />
                   </div>
-                );
-              })}
+                  <ProblemaServicio service={s} />
+                </div>
+              ))}
             </CardBody>
           </Card>
         </div>

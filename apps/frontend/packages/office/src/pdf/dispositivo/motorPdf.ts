@@ -22,7 +22,7 @@
 import { informeDeDatos, type InformeDeDatos } from '../hojas';
 import { comentariosTraidos, type ComentariosTraidos } from '../intercambio';
 import { ErrorPDF, type Contenido, type EscaneosMejorados } from '../api';
-import type { QueSeDibuja } from '../visor';
+import type { ComoSeDibuja } from '../visor';
 import type { DibujarRecuadro } from './pades';
 
 /** Lo que una operación que cambia el documento devuelve. */
@@ -47,6 +47,10 @@ export interface EdicionLocal {
   reemplazos?: number | undefined;
   /** Editar: letras que salieron con la fuente de sustitución. */
   letrasSustituidas?: number | undefined;
+  /** De un texto pasado a PDF, si algún carácter no se ha podido escribir. */
+  letrasPerdidas?: boolean | undefined;
+  /** Convertir en trazados: las que siguen siendo texto. */
+  letrasComoTexto?: number | undefined;
   /** Censurar: imágenes quitadas enteras tras confirmarlo. */
   imagenesQuitadas?: number | undefined;
   /** Pasar a grises: las páginas donde queda algo en color. */
@@ -71,9 +75,8 @@ export interface MotorPdf {
     doc: string,
     paginas: string,
     escala: number,
-    ver?: QueSeDibuja,
-    /** Como estaba al firmarlo con esa firma, contada desde uno. */
-    firma?: number,
+    /** `firma`: como estaba al firmarlo con esa, contada desde uno. */
+    como?: ComoSeDibuja & { firma?: number },
   ) => Promise<Record<number, string>>;
   anotar: (doc: string, campos: Record<string, string>, autor: string) => Promise<EdicionLocal>;
   /** `datos` es el XFDF o el FDF de `importar-datos` o `importar-comentarios`. */
@@ -93,6 +96,8 @@ export interface MotorPdf {
     nombre: string,
     lleva: { ficheros?: { nombre: string; datos: Uint8Array }[]; datos?: Uint8Array },
   ) => Promise<EdicionLocal>;
+  /** Un PDF nuevo: `imagenes-a-pdf`, con una página por fichero, o `texto-a-pdf`. */
+  crear: (op: string, ficheros: Uint8Array[]) => Promise<EdicionLocal>;
   /**
    * `combinar` (varios, en su orden), `extraer` (o reordenar), `borrar`, `rotar` y las
    * capas de un documento (`marca-agua`, `fondo`, `numerar`, `bates`, `encabezado`, `pie`),
@@ -176,6 +181,8 @@ function edicion(r: Respuesta): EdicionLocal {
     xmp: r.xmp === true ? true : undefined,
     reemplazos: numero(r.reemplazos),
     letrasSustituidas: numero(r.letras_sustituidas),
+    letrasPerdidas: r.letras_perdidas === true ? true : undefined,
+    letrasComoTexto: numero(r.letras_como_texto),
     imagenesQuitadas: numero(r.imagenes_quitadas),
     conColor: typeof r.con_color === 'string' ? r.con_color : undefined,
     escaneos: r.escaneos ? (r.escaneos as EscaneosMejorados) : undefined,
@@ -224,14 +231,14 @@ export function motorSobre(ejecutor: EjecutorModulo): MotorPdf {
       if (typeof r.clave !== 'string' || r.clave === '') throw fallo('pdf_failed');
       return r.clave;
     },
-    async render(doc, paginas, escala, anotaciones = '', firma = 0) {
+    async render(doc, paginas, escala, { firma = 0, ...como } = {}) {
       const r = comprobar(
         await llamar('pdf.render', {
           doc,
           campos: codificar({
             paginas,
             escala: String(escala),
-            anotaciones,
+            ...como,
             ...(firma > 0 && { firma: String(firma) }),
           }),
         }),
@@ -257,6 +264,8 @@ export function motorSobre(ejecutor: EjecutorModulo): MotorPdf {
       ),
     hoja: async (doc, campos, nombre, lleva) =>
       edicion(await llamar('pdf.hoja', { doc, nombre, campos: codificar(campos), ...lleva })),
+    crear: async (op, ficheros) =>
+      edicion(await llamar('pdf.crear', { op, ficheros: ficheros.map((datos) => ({ datos })) })),
     paginas: async (docs, campos, fichero) =>
       edicion(
         await llamar('pdf.paginas', {

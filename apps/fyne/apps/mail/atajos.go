@@ -87,7 +87,7 @@ func (b *Buzon) Atajo(c fyne.Canvas, r rune) bool {
 		}
 		b.cerrarHilo()
 		b.P.Refrescar()
-	case 'r', 'a', 'f':
+	case 'r', 'a', 'f', 'F':
 		return b.atajoDeRespuesta(r, abierta, hay)
 	case 'x', 'l', 'v':
 		return b.atajoDeSeleccion(r, hay)
@@ -125,6 +125,11 @@ func (b *Buzon) atajoDeIr(r rune) (usada, era bool) {
 	ahora := time.Now()
 	pendiente := b.irPendiente
 	b.irPendiente = time.Time{}
+	// Antes que los atajos sueltos: la «l» sola abre «Etiquetar».
+	if r == 'l' && !pendiente.IsZero() && ahora.Sub(pendiente) <= VentanaIr {
+		b.verIrA()
+		return true, true
+	}
 	if rol, ok := RolDeIr[r]; ok && !pendiente.IsZero() && ahora.Sub(pendiente) <= VentanaIr {
 		c, hay := b.carpetaDeRol(rol)
 		if hay {
@@ -140,11 +145,16 @@ func (b *Buzon) atajoDeIr(r rune) (usada, era bool) {
 }
 
 // atajoDeSeleccion son «x» (marcar la del cursor), «l» (Etiquetar) y «v» (Mover a…).
-// Los dos menús son del hilo abierto y del buzón propio.
+// Los dos menús son de lo marcado y, sin nada marcado, del hilo abierto.
 func (b *Buzon) atajoDeSeleccion(r rune, hay bool) bool {
 	switch {
 	case r == 'x':
 		return b.marcarCursor()
+	case b.P.Bandeja.CuantasMarcadas() > 0 && b.P.Bandeja.r != nil && !b.P.Bandeja.SoloLectura:
+		if r == 'l' {
+			return b.P.Bandeja.r.seleccion.AbrirEtiquetar()
+		}
+		return b.P.Bandeja.r.seleccion.AbrirMover()
 	case !hay || b.P.Bandeja.SoloLectura:
 		return false
 	case r == 'l':
@@ -155,12 +165,15 @@ func (b *Buzon) atajoDeSeleccion(r rune, hay bool) bool {
 }
 
 // atajoDeRespuesta es «r», «a» y «f»: responder, responder a todos y reenviar el
-// último mensaje de la conversación abierta.
+// último mensaje de la conversación abierta. Y «F», buscar en ella.
 func (b *Buzon) atajoDeRespuesta(r rune, abierta Conversacion, hay bool) bool {
 	if !hay {
 		return false
 	}
-	modo := map[rune]Respuesta{'r': Responder, 'a': ResponderATodos, 'f': Reenviar}[r]
+	if r == 'F' {
+		return b.P.Lector.AbrirBusqueda()
+	}
+	modo := map[rune]Respuesta{'r': b.P.Lector.principal(), 'a': ResponderATodos, 'f': Reenviar}[r]
 	b.responder(abierta.Mensajes[0], modo)
 	return true
 }
@@ -348,6 +361,7 @@ func (b *Buzon) verAtajos() {
 			fila("u", "shortcuts.backToList"), fila("/", "shortcuts.search"),
 			ir("i", "shortcuts.goInbox"), ir("t", "shortcuts.goSent"),
 			ir("d", "shortcuts.goDrafts"), ir("a", "shortcuts.goArchive"),
+			ir("l", "goTo.title"), mayus("F", "find.action"),
 		}},
 		{t.T("shortcuts.group.write", nil), []filaAtajo{
 			fila("c", "shortcuts.compose"), fila("r", "shortcuts.reply"), fila("a", "shortcuts.replyAll"),

@@ -18,6 +18,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // # La copia de seguridad de la galería
@@ -146,6 +147,8 @@ var (
 	ErrCopiaSinRed = errors.New("photos: la copia de seguridad se ha parado por fallos seguidos")
 	// ErrCopiaEsperaWifi: la red es de pago y la copia no puede usarla (regla 5).
 	ErrCopiaEsperaWifi = errors.New("photos: la copia de seguridad espera a una red Wi-Fi")
+	// ErrCopiaEsperaEnergia: el equipo está en ahorro de energía, y la copia puede esperar.
+	ErrCopiaEsperaEnergia = errors.New("photos: la copia de seguridad espera a que acabe el ahorro de energía")
 	// ErrNoIndexable: syphotos no sabe medir ese fichero (contesta 400). Ya está en
 	// Drive, que es la copia; solo no sale en la galería.
 	ErrNoIndexable = errors.New("photos: la galería no sabe enseñar este fichero")
@@ -196,6 +199,8 @@ type Copia struct {
 	galeria GaleriaSistema
 	ruta    string
 	ahora   func() time.Time
+	// ahorro dice si el equipo está ahorrando energía; nil, no se mira.
+	ahorro func() bool
 
 	mu       sync.Mutex
 	f        *ficheroCopia
@@ -207,6 +212,9 @@ type Copia struct {
 func NuevaCopia(g GaleriaSistema, ruta string) *Copia {
 	return &Copia{galeria: g, ruta: ruta, ahora: time.Now}
 }
+
+// ahorroDeEnergia pregunta al sistema (`sistema.AhorroDeEnergia`).
+var ahorroDeEnergia = sistema.AhorroDeEnergia
 
 var (
 	copiasMu sync.Mutex
@@ -223,6 +231,7 @@ func CopiaDe(g GaleriaSistema, ruta string) *Copia {
 		return c
 	}
 	c := NuevaCopia(g, ruta)
+	c.ahorro = ahorroDeEnergia
 	copias[ruta] = c
 	return c
 }
@@ -395,13 +404,24 @@ func (c *Copia) EnMarcha() bool {
 	return c.enMarcha
 }
 
-// PuedeAhora dice si la red de ahora deja copiar: con Wi-Fi, o con datos si se permite.
-func (c *Copia) PuedeAhora() bool { return c.Ajustes().ConDatos || !c.galeria.RedMedida() }
+// espera dice por qué no se puede copiar ahora mismo: con datos móviles sin permitirlos, o
+// con el equipo ahorrando energía (en [CopiaDe]; importar de una carpeta lo pide la
+// persona y no espera). nil, se puede.
+func (c *Copia) espera() error {
+	switch {
+	case !c.Ajustes().ConDatos && c.galeria.RedMedida():
+		return ErrCopiaEsperaWifi
+	case c.ahorro != nil && c.ahorro():
+		return ErrCopiaEsperaEnergia
+	}
+	return nil
+}
 
 // Ronda sube lo que falte de la galería al destino, de lo más antiguo a lo más reciente,
 // y avisa del progreso tras cada elemento. BLOQUEA: corre en una goroutine. Sin permiso
 // para leer la galería, [carrete.ErrSinPermiso]; con otra ronda en marcha,
-// [ErrCopiaEnMarcha]; con datos móviles y sin permitirlos, [ErrCopiaEsperaWifi].
+// [ErrCopiaEnMarcha]; con datos móviles y sin permitirlos, [ErrCopiaEsperaWifi]; con el
+// equipo ahorrando energía, [ErrCopiaEsperaEnergia].
 func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar func(ProgresoCopia)) (ProgresoCopia, error) {
 	var p ProgresoCopia
 	c.mu.Lock()
@@ -439,8 +459,8 @@ func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar
 		if err := ctx.Err(); err != nil {
 			return p, err
 		}
-		if !c.PuedeAhora() {
-			return p, ErrCopiaEsperaWifi // se ha ido la Wi-Fi a media ronda
+		if err := c.espera(); err != nil {
+			return p, err // se ha ido la Wi-Fi a media ronda
 		}
 		subida, err := c.una(ctx, cuenta, e, d)
 		p.Hechas = i + 1
@@ -515,10 +535,8 @@ func (c *Copia) puedeEmpezar() error {
 		return carrete.ErrNoDisponible
 	case !c.galeria.Permiso().Lee():
 		return carrete.ErrSinPermiso
-	case !c.PuedeAhora():
-		return ErrCopiaEsperaWifi
 	}
-	return nil
+	return c.espera()
 }
 
 // leerDestinoSiToca apunta lo que hay en el destino la primera vez y una vez al día

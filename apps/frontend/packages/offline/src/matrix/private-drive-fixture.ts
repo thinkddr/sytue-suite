@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /** Synthetic Drive source models, shared by read and write contract tests. */
-import { storageWriteFixture } from './storage-write-fixture.js';
+import { storageWriteFixture, type ArtificialDevice } from './storage-write-fixture.js';
 import { StorageRepository, type StorageRecordTransport } from './storage-repository.js';
 import { PrivateDriveRepository } from './private-drive.js';
 import {
@@ -150,8 +150,12 @@ export async function privateDriveWriteFixture(raw = precise) {
   const device = storageWriteFixture(scope, { room_id: room, device_id: 'DEVICE' });
   for (const [event_id, record] of base.memory.records)
     device.seed({ reference: { room_id: room, event_id }, record });
-  const open = (target = { room_id: room, device_id: 'DEVICE' }, rooms?: string[]) =>
-    new PrivateDriveRepository(device.repository(target, rooms));
+  const open = (
+    target = { room_id: room, device_id: 'DEVICE' },
+    rooms?: string[],
+    own?: ArtificialDevice,
+    displaced?: () => void,
+  ) => new PrivateDriveRepository(device.repository(target, rooms, undefined, own), displaced);
   const addRow = async (
     kind: 'file' | 'folder' | 'favorite' | 'version',
     id: string,

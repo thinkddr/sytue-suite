@@ -25,6 +25,7 @@ export function ponerEscrito(
   e: Escrito,
   medidas: Medidas,
   tinta: (color: string) => string,
+  entreParrafos = 0,
 ): void {
   const letras = letrasEn(e.texto);
   let ini = 0;
@@ -33,26 +34,49 @@ export function ponerEscrito(
       const texto = letras.slice(ini, tr.hasta).join('');
       ini = tr.hasta;
       if (texto === '') return [];
-      const s = document.createElement('span');
-      s.dataset.letra = String(i);
       // El salto del final no se ve si no hay nada detrás.
-      s.textContent = ini >= letras.length && texto.endsWith('\n') ? `${texto}\n` : texto;
-      Object.assign(s.style, {
-        fontFamily: familiaDe(tr),
-        fontSize: `calc(var(--punto) * ${tr.tamano})`,
-        fontWeight: tr.negrita ? '700' : '400',
-        fontStyle: tr.cursiva ? 'italic' : 'normal',
-        letterSpacing: `calc(${medidas.separacion(tr).toFixed(4)}em + var(--junto, 0em))`,
-        // El alto del renglón es el del campo, sea cual sea la letra.
-        lineHeight: '0',
-        color: tinta(tr.color ?? '#000000'),
-        ...(tr.subida ? { position: 'relative', bottom: `calc(var(--punto) * ${tr.subida})` } : {}),
+      const visto = ini >= letras.length && texto.endsWith('\n') ? `${texto}\n` : texto;
+      const trozos = entreParrafos > 0 ? visto.split(/(\n)/).filter(Boolean) : [visto];
+      return trozos.map((trozo) => {
+        const s = document.createElement('span');
+        s.dataset.letra = String(i);
+        s.textContent = trozo;
+        Object.assign(s.style, {
+          fontFamily: familiaDe(tr),
+          fontSize: `calc(var(--punto) * ${tr.tamano})`,
+          fontWeight: tr.negrita ? '700' : '400',
+          fontStyle: tr.cursiva ? 'italic' : 'normal',
+          letterSpacing: `calc(${medidas.separacion(tr).toFixed(4)}em + var(--junto, 0em))`,
+          // El alto del renglón es el del campo, sea cual sea la letra.
+          lineHeight: '0',
+          color: tinta(tr.color ?? '#000000'),
+          // Donde las pone el motor, y de su grosor.
+          textDecorationLine: rayasDe(tr),
+          textDecorationThickness: '0.06em',
+          textUnderlineOffset: '0.1em',
+          textDecorationSkipInk: 'none',
+          ...(tr.subida
+            ? { position: 'relative', bottom: `calc(var(--punto) * ${tr.subida})` }
+            : {}),
+          // Lo que separa los párrafos es el salto, que estira su renglón solo hacia abajo.
+          ...(trozo === '\n'
+            ? {
+                fontFamily: 'inherit',
+                fontSize: 'inherit',
+                lineHeight: `calc(var(--renglon) + var(--punto) * ${entreParrafos})`,
+                verticalAlign: `calc(var(--punto) * ${-entreParrafos / 2})`,
+              }
+            : {}),
+        });
+        return s;
       });
-      return [s];
     }),
   );
   letrasDelCampo.set(el, e.tramos);
 }
+
+const rayasDe = (l: Letra): string =>
+  [l.subrayado && 'underline', l.tachado && 'line-through'].filter(Boolean).join(' ') || 'none';
 
 function trozosDe(el: HTMLElement, base: Letra): Trozo[] {
   const letras = letrasDelCampo.get(el) ?? [];
@@ -105,6 +129,10 @@ const LETRA: (keyof Letra)[] = [
   'remate',
   'ancho_fijo',
   'subida',
+  'entre_letras',
+  'ancho_letra',
+  'subrayado',
+  'tachado',
 ];
 const mismaLetra = (a: Letra, b: Letra): boolean =>
   LETRA.every((k) => (a[k] || undefined) === (b[k] || undefined));
@@ -137,12 +165,18 @@ function hasta(trozos: readonly Trozo[], nodo: Node, k: number): number {
 
 /** Selecciona de un carácter a otro; más allá del final, el final. */
 export function seleccionar(el: HTMLElement, desde: number, fin: number): void {
-  const trozos = trozosDe(el, { tamano: 1 }).filter((x) => x.nodo.nodeType === Node.TEXT_NODE);
+  const trozos = trozosDe(el, { tamano: 1 });
   const letras = letrasEn(trozos.map((x) => x.texto).join(''));
   const punto = (n: number): [Node, number] => {
     const en = letras.slice(0, n).join('').length;
-    const x = trozos.find((q) => en <= q.desde + q.texto.length);
-    return x ? [x.nodo, en - x.desde] : [el, 0];
+    const esta = (x: Trozo) => x.desde <= en && en <= x.desde + x.texto.length;
+    const suyo = trozos.find((x) => x.nodo.nodeType === Node.TEXT_NODE && esta(x));
+    if (suyo) return [suyo.nodo, en - suyo.desde];
+    // En un renglón vacío no hay más que su salto, o el bloque que hace de él.
+    const salto = trozos.findLast(esta)?.nodo;
+    if (salto?.nodeName === 'BR')
+      return [salto.parentNode!, [...salto.parentNode!.childNodes].indexOf(salto as ChildNode)];
+    return salto ? [salto, 0] : [el, 0];
   };
   document.getSelection()?.setBaseAndExtent(...punto(desde), ...punto(fin));
 }

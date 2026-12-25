@@ -34,22 +34,33 @@ import {
 } from '@sytue/ui';
 import type { BadgeTone } from '@sytue/ui';
 import { formatNumber, type Locale } from '@sytue/i18n';
-import type { DeployStatus, Deployment } from '../lib/types.js';
+import type { Caras, DeployStatus, Deployment } from '../lib/types.js';
 import type { DeployFreezeView } from '../lib/cloud.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
-import { deployStatusLabel, deployStatusTone, formatDate, relativeTime } from '../lib/format.js';
+import {
+  deployStatusLabel,
+  deployStatusTone,
+  formatDate,
+  formatDuration,
+  nombreDe,
+  relativeTime,
+} from '../lib/format.js';
 import {
   accionDisponible,
   commitValido,
+  enCurso,
   filtrarDespliegues,
   hayEnCurso,
+  masAlla,
   metricasDeEntrega,
   peticionDeReintento,
   recienTerminados,
   refValida,
+  TOPE_DESPLIEGUES,
+  unirHistorial,
 } from '../lib/despliegues.js';
-import { postBff, notifyDemoIfNeeded, BffError } from '../lib/bff-client.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded, BffError } from '../lib/bff-client.js';
 import { r } from '../lib/rutas.js';
 import CambiosProduccion from './CambiosProduccion.js';
 import DemoBanner from './DemoBanner.js';
@@ -124,18 +135,26 @@ function DeploymentRow({
           <Icon name={statusIcon(d.status)} size={16} />
         )}
       </span>
-      <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-2">
-          <span class="text-text truncate font-medium" title={titulo}>
+      {/* Con un mínimo: en el teléfono, los botones de la fila lo dejaban en una letra. */}
+      <div class="min-w-[10rem] flex-1">
+        <div class="flex flex-wrap items-center gap-x-2">
+          <span class="text-text max-w-full truncate font-medium" title={titulo}>
             {titulo}
           </span>
           {d.current ? <Badge tone="success">{t('deployments.production')}</Badge> : null}
           {d.target === 'preview' && d.pr ? <Badge tone="primary">PR #{d.pr}</Badge> : null}
         </div>
         <p class="text-text-muted truncate text-sm tabular-nums">
-          {d.branch} · <span class="text-text-subtle font-mono">{d.commitSha}</span> · {d.author} ·{' '}
-          {relativeTime(locale, d.createdAt)}
-          {d.durationSec ? ` · ${d.durationSec} s` : ''}
+          {d.branch}
+          {d.commitSha ? (
+            <>
+              {' · '}
+              <span class="text-text-subtle font-mono">{d.commitSha}</span>
+            </>
+          ) : null}
+          {d.author ? ` · ${d.author}` : ''}
+          {` · ${relativeTime(locale, d.createdAt)}`}
+          {d.durationSec ? ` · ${formatDuration(t, d.durationSec)}` : ''}
         </p>
         {/* El porqué del fallo, en la misma fila: antes la fila roja decía QUE
             falló y había que ir a los registros a adivinar de qué compilación. */}
@@ -172,7 +191,7 @@ function DeploymentRow({
         {/* Un despliegue atascado se quedaba girando para siempre: el control-plane
             sabía cancelar desde el principio y no había ningún botón. Solo aparece
             mientras hay algo que parar. */}
-        {d.status === 'building' ? (
+        {enCurso(d) ? (
           <Button variant="ghost" size="sm" loading={busy} onClick={() => onCancel(d)}>
             {t('deployments.cancel')}
           </Button>
@@ -266,7 +285,7 @@ function DeliveryStats({ items, t, locale }: { items: Deployment[]; t: T; locale
         />
         <Stat
           label={t('deployments.stats.duration')}
-          value={m.duracionMediana === null ? '—' : `${formatNumber(locale, m.duracionMediana)} s`}
+          value={m.duracionMediana === null ? '—' : formatDuration(t, m.duracionMediana)}
           hint={t('deployments.stats.duration.hint')}
         />
         <Stat
@@ -284,7 +303,11 @@ interface Props {
   /** Dirección del repositorio, para enlazar los commits. */
   repoUrl?: string | undefined;
   deployments: Deployment[];
+  /** Por dónde sigue el historial (vacío si no hay más). */
+  nextCursor?: string;
   live: boolean;
+  /** Quién es cada `author`, resuelto en el servidor. */
+  caras?: Caras;
   /** Si la producción está congelada (y por qué). */
   freeze: DeployFreezeView;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
@@ -321,14 +344,20 @@ function DeploymentsInner({
   project,
   repoUrl,
   deployments,
+  nextCursor = '',
   live: initialLive,
   freeze: initialFreeze,
+  caras = {},
   locale,
   error,
 }: Props) {
   const t = useT(locale);
   const toast = useToast();
   const [items, setItems] = useState<Deployment[]>(deployments);
+  const [cursor, setCursor] = useState(nextCursor);
+  const [quien, setQuien] = useState<Caras>(caras);
+  const [pidiendo, setPidiendo] = useState(false);
+  const [falloPagina, setFalloPagina] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [redeployBusy, setRedeployBusy] = useState(false);
   const [q, setQ] = useState('');
@@ -342,7 +371,15 @@ function DeploymentsInner({
   const [commitValue, setCommitValue] = useState('');
   const [refErrors, setRefErrors] = useState<{ ref?: string; commit?: string }>({});
 
-  const visibles = useMemo(() => filtrarDespliegues(items, { q, estado }), [items, q, estado]);
+  // Con el nombre puesto antes de filtrar: se busca por lo que se lee.
+  const visibles = useMemo(
+    () =>
+      filtrarDespliegues(
+        items.map((d) => ({ ...d, author: nombreDe(t, quien, d.author) })),
+        { q, estado },
+      ),
+    [t, items, quien, q, estado],
+  );
   const production = useMemo(() => visibles.filter((d) => d.target === 'production'), [visibles]);
   const previews = useMemo(() => visibles.filter((d) => d.target === 'preview'), [visibles]);
   const filtrando = q.trim() !== '' || estado !== '';
@@ -354,15 +391,45 @@ function DeploymentsInner({
   /** Si se pidió un aviso del navegador. En memoria: vale para esta espera, no para siempre. */
   const [avisar, setAvisar] = useState(false);
 
-  /** Trae el historial del servidor. Un fallo no borra lo que hay: lo dice y se repite. */
+  /** Una página del historial; sin `desde`, la primera. */
+  async function pagina(desde = '') {
+    const p = new URLSearchParams({ list: '1', project, ...(desde ? { cursor: desde } : {}) });
+    const res = await fetch(`/api/deployments?${p.toString()}`);
+    if (!res.ok) throw new Error(`bff_${res.status}`);
+    return (await res.json()) as {
+      live: boolean;
+      deployments: Deployment[];
+      nextCursor?: string;
+      caras?: Caras;
+    };
+  }
+
+  /** Añade los anteriores a los cargados. */
+  async function cargarAnteriores() {
+    setPidiendo(true);
+    setFalloPagina(false);
+    try {
+      const body = await pagina(cursor);
+      if (!body.live) throw new Error('sin control-plane');
+      setQuien((prev) => ({ ...prev, ...body.caras }));
+      setItems((prev) => unirHistorial(prev, body.deployments));
+      setCursor(body.nextCursor ?? '');
+    } catch {
+      setFalloPagina(true);
+    } finally {
+      setPidiendo(false);
+    }
+  }
+
+  /** Repite la primera página. Un fallo no borra lo que hay: lo dice y se repite. */
   async function refrescar(): Promise<void> {
     try {
-      const res = await fetch(`/api/deployments?list=1&project=${encodeURIComponent(project)}`);
-      if (!res.ok) throw new Error(`bff_${res.status}`);
-      const body = (await res.json()) as { live: boolean; deployments: Deployment[] };
+      const body = await pagina();
       if (!body.live) return;
       const acabados = recienTerminados(enPantalla.current, body.deployments);
-      setItems(body.deployments);
+      const cola = masAlla(enPantalla.current, body.deployments);
+      setItems(unirHistorial(body.deployments, cola));
+      if (cola.length === 0) setCursor(body.nextCursor ?? '');
       setSinNoticias(false);
       // Lo cancelado no se anuncia: quien lo canceló ya lo sabe, y no es un fallo.
       for (const d of acabados) if (d.status !== 'canceled') anunciar(d);
@@ -396,7 +463,8 @@ function DeploymentsInner({
     else toast.notify({ tone: 'danger', title: t('deployments.notify.denied') });
   }
 
-  const compilando = initialLive && hayEnCurso(items);
+  // Solo la primera página, que es la que se repite: lo de más atrás no cambiaría nunca.
+  const compilando = initialLive && hayEnCurso(items.slice(0, TOPE_DESPLIEGUES));
   // `useSondeo` se para solo con la pestaña oculta y consulta al volver.
   useSondeo(() => void refrescar(), SONDEO_MS, compilando);
 
@@ -410,7 +478,7 @@ function DeploymentsInner({
       });
       return;
     }
-    toast.notify({ tone: 'danger', title, description: t('common.retry') });
+    toast.notify({ tone: 'danger', title, description: motivoDelFallo(t, err) });
   }
 
   // Promover y revertir son la misma operación del control-plane: publicar un
@@ -433,8 +501,10 @@ function DeploymentsInner({
       );
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({ tone: 'success', title: t('deployments.canceled') });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('deployments.updateFail') });
+    } catch (err) {
+      failToast(err, t('deployments.updateFail'));
+      // Ya había terminado, o la canceló otra persona: que se vea cómo está de verdad.
+      if (statusOf(err) === 409) void refrescar();
     } finally {
       setBusyId(null);
     }
@@ -461,6 +531,8 @@ function DeploymentsInner({
           return d;
         }),
       );
+      // Publicar una vista previa crea OTRO despliegue: hasta que se pregunta, no se ve.
+      if (res.live) await refrescar();
       notifyDemoIfNeeded(t, toast, res.live);
       // En demostración no afirmamos un cambio de producción que no ocurrió: la
       // descripción se sincera (el toast info de notifyDemoIfNeeded ya avisa).
@@ -514,7 +586,7 @@ function DeploymentsInner({
       commitMessage: ref
         ? t('deploy.newDeployment')
         : src?.commitMessage || t('deploy.newDeployment'),
-      author: src?.author ?? t('deploy.you'),
+      author: t('deploy.you'),
       url: src?.url ?? '',
       createdAt: new Date().toISOString(),
     };
@@ -599,8 +671,9 @@ function DeploymentsInner({
     } catch (err) {
       toast.notify({
         tone: 'danger',
-        title:
-          statusOf(err) === 403 ? t('deployments.freeze.forbidden') : t('deployments.freeze.fail'),
+        title: t('deployments.freeze.fail'),
+        description:
+          statusOf(err) === 403 ? t('deployments.freeze.forbidden') : motivoDelFallo(t, err),
       });
     } finally {
       setFreezeBusy(false);
@@ -676,7 +749,7 @@ function DeploymentsInner({
         level={1}
         icon={<Icon name="rocket" size={20} />}
         title={t('nav.deployments')}
-        subtitle={t('deployments.subtitle', { project })}
+        subtitle={t('deployments.subtitle')}
         actions={
           <>
             <Button
@@ -703,7 +776,7 @@ function DeploymentsInner({
             <Button
               variant="secondary"
               class="shrink-0"
-              leadingIcon={<Icon name="plus" size={16} />}
+              leadingIcon={<Icon name="rotate" size={16} />}
               loading={redeployBusy}
               disabled={freeze.frozen}
               onClick={() => void redeploy()}
@@ -803,6 +876,18 @@ function DeploymentsInner({
             },
           ]}
         />
+        {cursor ? (
+          <div class="mt-3 flex flex-wrap items-center justify-center gap-3">
+            <Button variant="secondary" loading={pidiendo} onClick={() => void cargarAnteriores()}>
+              {t('audit.loadMore')}
+            </Button>
+            {falloPagina ? (
+              <span class="text-danger-text text-sm" role="alert">
+                {t('common.retry')}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* Congelar: el motivo es opcional, pero es lo que leerá quien se encuentre

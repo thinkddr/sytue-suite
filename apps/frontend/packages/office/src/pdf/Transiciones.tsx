@@ -136,7 +136,13 @@ export function Transiciones({
         )
       }
     >
-      <CampoDePaginas t={t} total={contenido.total} valor={cuales} onValor={setCuales} />
+      <CampoDePaginas
+        t={t}
+        total={contenido.total}
+        hojas={contenido.paginas}
+        valor={cuales}
+        onValor={setCuales}
+      />
       <Etiquetado rotulo={t('pdf.labels.style')}>
         <select
           value={estilo}

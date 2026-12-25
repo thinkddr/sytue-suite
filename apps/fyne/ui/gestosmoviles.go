@@ -106,12 +106,15 @@ func (w *raizGestos) CreateRenderer() fyne.WidgetRenderer {
 	disco.Hidden = true
 	glifo := iconos.Trazo(iconos.Rotar, iconoIndicadorRefresco, "text-muted", v)
 	glifo.Objeto().Hide()
+	atras := iconos.Trazo(iconos.ChevronIzquierda, iconoIndicadorRefresco, "text-muted", v)
+	atras.Objeto().Hide()
 	r := &rendererGestos{
 		WidgetRenderer: widget.NewSimpleRenderer(w.content),
 		root:           w,
 		sombra:         sombra,
 		disco:          disco,
 		glifo:          glifo,
+		atras:          atras,
 	}
 	w.gestos.alIndicador = r.colocarIndicador
 	return r
@@ -122,29 +125,42 @@ type rendererGestos struct {
 	root   *raizGestos
 	sombra *Sombra
 	disco  *canvas.Circle
-	glifo  *iconos.Dibujo
+	// glifo es el de tirar para refrescar; atras, el de volver desde el borde.
+	glifo, atras *iconos.Dibujo
 }
 
 func (r *rendererGestos) Objects() []fyne.CanvasObject {
-	return []fyne.CanvasObject{r.root.content, r.sombra.Objeto(), r.disco, r.glifo.Objeto()}
+	return []fyne.CanvasObject{r.root.content, r.sombra.Objeto(), r.disco, r.glifo.Objeto(), r.atras.Objeto()}
 }
 
+// colocarIndicador lleva el disco con el dedo: baja desde arriba al tirar para refrescar y
+// sale del borde izquierdo al volver.
 func (r *rendererGestos) colocarIndicador() {
-	w := r.root
-	mostrar := w.gestos.capturado && w.gestos.clase == gestoActualizar && w.gestos.arrastreY > 0
-	if !mostrar {
+	g := &r.root.gestos
+	refresca := g.capturado && g.clase == gestoActualizar && g.arrastreY > 0
+	vuelve := g.capturado && g.clase == gestoAtras && g.arrastreX > 0
+	if !refresca && !vuelve {
 		if r.disco.Visible() {
 			r.sombra.Objeto().Hide()
 			r.disco.Hide()
 			r.glifo.Objeto().Hide()
+			r.atras.Objeto().Hide()
 			canvas.Refresh(r.disco)
 		}
 		return
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	t := w.Size()
-	avance := float32(1-math.Exp(float64(-w.gestos.arrastreY/90))) * (recorridoIndicadorRefresco + ladoIndicadorRefresco)
-	pos := fyne.NewPos((t.Width-ladoIndicadorRefresco)/2, -ladoIndicadorRefresco+avance)
+	t := r.root.Size()
+	asoma := func(d float32) float32 {
+		return float32(1-math.Exp(float64(-d/90)))*(recorridoIndicadorRefresco+ladoIndicadorRefresco) - ladoIndicadorRefresco
+	}
+	glifo, otro := r.glifo, r.atras
+	pos, basta := fyne.NewPos((t.Width-ladoIndicadorRefresco)/2, asoma(g.arrastreY)), g.arrastreY >= actualizarListaMovil
+	if vuelve {
+		glifo, otro = r.atras, r.glifo
+		y := g.inicio.Y - r.arriba() - ladoIndicadorRefresco/2
+		pos, basta = fyne.NewPos(asoma(g.arrastreX), min(max(y, 0), t.Height-ladoIndicadorRefresco)), g.arrastreX >= abrirMenuMovil
+	}
 	tam := fyne.NewSize(ladoIndicadorRefresco, ladoIndicadorRefresco)
 	r.disco.FillColor = tema.Color("surface-raised", v)
 	r.disco.StrokeColor = tema.Color("border", v)
@@ -152,15 +168,26 @@ func (r *rendererGestos) colocarIndicador() {
 	r.disco.Resize(tam)
 	r.sombra.Ajustar(pos, tam, v)
 	tinta := "text-muted"
-	if w.gestos.arrastreY >= actualizarListaMovil {
+	if basta {
 		tinta = "primary-text"
 	}
-	r.glifo.Tenir(tinta, v)
-	r.glifo.Colocar(pos.X+(ladoIndicadorRefresco-iconoIndicadorRefresco)/2, pos.Y+(ladoIndicadorRefresco-iconoIndicadorRefresco)/2, iconoIndicadorRefresco)
+	glifo.Tenir(tinta, v)
+	glifo.Colocar(pos.X+(ladoIndicadorRefresco-iconoIndicadorRefresco)/2, pos.Y+(ladoIndicadorRefresco-iconoIndicadorRefresco)/2, iconoIndicadorRefresco)
 	r.sombra.Objeto().Show()
 	r.disco.Show()
-	r.glifo.Objeto().Show()
+	glifo.Objeto().Show()
+	otro.Objeto().Hide()
 	r.disco.Refresh()
+}
+
+// arriba es dónde empieza la raíz dentro del lienzo, que es donde se miden los toques.
+func (r *rendererGestos) arriba() float32 {
+	c := r.root.canvas
+	if c == nil {
+		return 0
+	}
+	margen, _ := c.InteractiveArea()
+	return fyne.CurrentApp().Driver().AbsolutePositionForObject(r.root).Y + margen.Y
 }
 
 func (r *rendererGestos) Layout(size fyne.Size) {
@@ -214,7 +241,8 @@ func sincronizarExclusionMenuMovil(c fyne.Canvas) {
 	}
 	if available {
 		a := armazonEn(root.content)
-		available = a != nil && menuPorGesto(a)
+		// Con un «atrás» a la vista el borde es del sistema, que ya sabe volver.
+		available = a != nil && menuPorGesto(a) && atrasVisible(c) == nil
 	}
 	actualizarExclusionGestos(c, available)
 }
@@ -226,6 +254,7 @@ const (
 	gestoMenu
 	gestoCerrarMenu
 	gestoActualizar
+	gestoAtras
 )
 
 type gestosMoviles struct {
@@ -235,9 +264,11 @@ type gestosMoviles struct {
 	hora              time.Time
 	menu              *Armazon
 	cierre            *Armazon
+	atras             *vuelta
 	lista             *listaActualizable
 	clase             claseGesto
 	revision          uint64
+	arrastreX         float32 // lo recorrido al volver, para el indicador
 	arrastreY         float32
 	alIndicador       func()
 	activo, capturado bool
@@ -336,11 +367,11 @@ func (g *gestosMoviles) cancelar() {
 		g.arrastre = nil
 	}
 	menu, cierre := g.menu, g.cierre
-	teniaIndicador := g.arrastreY > 0
+	teniaIndicador := g.arrastreY > 0 || g.arrastreX > 0
 	g.activo, g.capturado = false, false
-	g.menu, g.cierre, g.lista = nil, nil, nil
+	g.menu, g.cierre, g.lista, g.atras = nil, nil, nil, nil
 	g.clase = gestoPendiente
-	g.arrastreY = 0
+	g.arrastreX, g.arrastreY = 0, 0
 	if teniaIndicador && g.alIndicador != nil {
 		g.alIndicador()
 	}
@@ -375,19 +406,31 @@ func (g *gestosMoviles) filtrar(e mobile.FilterEvent) mobile.FilterResult {
 func (g *gestosMoviles) empezar(e mobile.FilterEvent) mobile.FilterResult {
 	sincronizarExclusionMenuMovil(g.canvas)
 	g.cancelar()
-	if !g.puedeEmpezar(e) {
+	if g.bloqueado() || e.Position.X < 0 || e.Position.Y < 0 {
 		return mobile.FilterPass
 	}
 	left := bordeIzquierdoLienzo(g.canvas)
-	edita, bloqueaLista := g.recolectarObjetivos(e, left)
+	g.buscarAtras(e, left)
+	edita, bloqueaLista := g.editando(), false
+	if !edita {
+		edita, bloqueaLista = g.recolectarObjetivos(e, left)
+	}
 	if edita {
+		// Escribiendo, el borde solo vuelve: ni menú ni refrescar.
+		atras := g.atras
 		g.cancelar()
-		return mobile.FilterPass
+		if atras == nil {
+			return mobile.FilterPass
+		}
+		g.atras = atras
 	}
 	if bloqueaLista {
 		g.lista = nil
 	}
-	if g.menu == nil && g.cierre == nil && g.lista == nil {
+	if g.atras != nil {
+		g.menu = nil
+	}
+	if g.menu == nil && g.cierre == nil && g.lista == nil && g.atras == nil {
 		return mobile.FilterPass
 	}
 	g.id, g.inicio, g.hora, g.activo = e.ID, e.Position, e.Time, true
@@ -630,16 +673,13 @@ func hijosDirectosGestos(o fyne.CanvasObject) ([]fyne.CanvasObject, bool) {
 	return nil, false
 }
 
-func (g *gestosMoviles) puedeEmpezar(e mobile.FilterEvent) bool {
-	if g.bloqueado() || e.Position.X < 0 || e.Position.Y < 0 {
+// editando dice si el teclado del teléfono está puesto.
+func (g *gestosMoviles) editando() bool {
+	if g.canvas == nil {
 		return false
 	}
-	if g.canvas != nil {
-		if _, editing := g.canvas.Focused().(mobile.Keyboardable); editing {
-			return false
-		}
-	}
-	return true
+	_, es := g.canvas.Focused().(mobile.Keyboardable)
+	return es
 }
 
 func bordeIzquierdoLienzo(c fyne.Canvas) float32 {
@@ -678,7 +718,8 @@ func (g *gestosMoviles) seguir(e mobile.FilterEvent) mobile.FilterResult {
 		g.cancelar()
 		return mobile.FilterClaim
 	}
-	if g.bloqueado() || (!g.hora.IsZero() && e.Time.Sub(g.hora) > 2*time.Second) {
+	// Volver puede ir despacio: el disco dice en todo momento qué pasará al soltar.
+	if g.bloqueado() || (g.clase != gestoAtras && !g.hora.IsZero() && e.Time.Sub(g.hora) > 2*time.Second) {
 		return g.terminarSinAccion()
 	}
 	if g.listaCambiada() {
@@ -718,6 +759,11 @@ func (g *gestosMoviles) aplicarArrastre(pos fyne.Position) {
 		} else {
 			g.actualizarIndicador(0)
 		}
+	case gestoAtras:
+		g.arrastreX = max(dx, 0)
+		if g.alIndicador != nil {
+			g.alIndicador()
+		}
 	default:
 	}
 }
@@ -751,12 +797,15 @@ func objetoVisibleEnArbol(o, buscado fyne.CanvasObject) bool {
 func (g *gestosMoviles) enLaMismaVista(path []fyne.CanvasObject) bool {
 	return (g.menu == nil || g.sigueEnVista(path, g.menu)) &&
 		(g.cierre == nil || g.sigueEnVista(path, g.cierre)) &&
+		(g.atras == nil || g.atras.vigente()) &&
 		(g.lista == nil || g.sigueEnVista(path, g.lista))
 }
 
 func (g *gestosMoviles) decidir(e mobile.FilterEvent) mobile.FilterResult {
 	dx, dy, x, y := g.distancias(e.Position)
 	switch {
+	case dx >= decidirGesto && x >= dominioGesto*y && g.atras != nil && g.atras.vigente():
+		g.clase, g.capturado = gestoAtras, true
 	case dx >= decidirGesto && x >= dominioGesto*y && g.menu != nil && menuPorGesto(g.menu):
 		g.clase, g.capturado = gestoMenu, true
 	case dx <= -decidirGesto && x >= dominioGesto*y && g.cierre != nil && cierreMenuPorGesto(g.cierre):
@@ -781,15 +830,15 @@ func (g *gestosMoviles) distancias(position fyne.Position) (dx, dy, x, y float32
 
 func (g *gestosMoviles) soltar(e mobile.FilterEvent) mobile.FilterResult {
 	dx, dy, x, y := g.distancias(e.Position)
-	menu, cierre, list, kind := g.menu, g.cierre, g.lista, g.clase
+	menu, cierre, list, atras, kind := g.menu, g.cierre, g.lista, g.atras, g.clase
 	sigueMenu := g.sigueEnVista(e.Path, menu)
 	sigueCierre := g.sigueEnVista(e.Path, cierre)
 	sigueLista := g.sigueEnVista(e.Path, list)
-	teniaIndicador := g.arrastreY > 0
+	teniaIndicador := g.arrastreY > 0 || g.arrastreX > 0
 	g.activo, g.capturado = false, false
-	g.menu, g.cierre, g.lista = nil, nil, nil
+	g.menu, g.cierre, g.lista, g.atras = nil, nil, nil, nil
 	g.clase = gestoPendiente
-	g.arrastreY = 0
+	g.arrastreX, g.arrastreY = 0, 0
 	if teniaIndicador && g.alIndicador != nil {
 		g.alIndicador()
 	}
@@ -802,6 +851,8 @@ func (g *gestosMoviles) soltar(e mobile.FilterEvent) mobile.FilterResult {
 		if dy >= actualizarListaMovil && y >= x && sigueLista && list.disponible() {
 			list.options.Actualizar()
 		}
+	case gestoAtras:
+		g.soltarAtras(atras, dx, x, y)
 	default:
 	}
 	return mobile.FilterClaim

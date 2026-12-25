@@ -33,8 +33,14 @@ func DuplicarCamposPDF(doc *PDFDoc, pedidos []CampoDuplicado) ([]byte, error) {
 	}
 	return editarCampos(doc, func(c *editorDeCampos) error {
 		nuevos := 0
+		var campos []CampoFormulario
+		var nombres, otros map[string]bool // otros son los que ya no son como se leyeron
 		for _, x := range pedidos {
-			campos := c.d.CamposDelFormulario()
+			if campos == nil || otros[x.Nombre] {
+				campos = c.d.CamposDelFormulario()
+				nombres, otros = nombresDe(campos), map[string]bool{}
+			}
+			otros[x.Nombre] = true
 			campo, err := x.de(campos)
 			if err != nil {
 				return err
@@ -50,7 +56,9 @@ func DuplicarCamposPDF(doc *PDFDoc, pedidos []CampoDuplicado) ([]byte, error) {
 			case campo.Tipo == CampoOpcion && len(x.Sitios) < len(campo.Sitios):
 				c.otrasOpciones(campo, x.Sitios)
 			default:
-				c.duplicar(campo, x.Sitios, otroNombre(campo.Nombre, nombresDe(campos)))
+				nombre := otroNombre(campo.Nombre, nombres)
+				nombres[nombre], otros[nombre] = true, true
+				c.duplicar(campo, x.Sitios, nombre)
 			}
 		}
 		return nil
@@ -128,6 +136,7 @@ func (c *editorDeCampos) enLaPagina(pagina, num int) {
 	dict := copiaLlana(c.d.paginas[pagina].dict)
 	dict["Annots"] = lista
 	c.d.paginas[pagina].dict = dict
+	c.puestos[num] = widgetSinEtiqueta{pagina: pagina, dict: c.dict(num)}
 }
 
 // nodoDe es el campo del que cuelga un widget, o él mismo si va todo en uno.

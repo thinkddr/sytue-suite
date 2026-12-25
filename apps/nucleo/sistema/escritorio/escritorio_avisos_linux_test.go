@@ -24,7 +24,11 @@ type servidorAvisos struct {
 	mu       sync.Mutex
 	acciones []string
 	hints    map[string]dbus.Variant
+	// capacidades es lo que dice saber hacer; sin nada, solo enseñar texto.
+	capacidades []string
 }
+
+func (s *servidorAvisos) GetCapabilities() ([]string, *dbus.Error) { return s.capacidades, nil }
 
 func (s *servidorAvisos) Notify(_ string, _ uint32, _, _, _ string, acciones []string,
 	hints map[string]dbus.Variant, _ int32,
@@ -62,7 +66,11 @@ func TestPulsarElAvisoLlevaADondeDice(t *testing.T) {
 	defer app.Close()
 
 	pulsado := make(chan struct{}, 2)
-	if err := avisarEn(app, "eu.sytue.mail", "Sytue Mail", "Correo nuevo", "De Ada", func() { pulsado <- struct{}{} }); err != nil {
+	aviso := Aviso{
+		ID: "eu.sytue.mail", Nombre: "Sytue Mail", Titulo: "Correo nuevo", Cuerpo: "De Ada",
+		AlPulsar: func() { pulsado <- struct{}{} },
+	}
+	if err := avisarEn(app, aviso); err != nil {
 		t.Fatal(err)
 	}
 	acciones, hints := falso.pedido()
@@ -84,7 +92,7 @@ func TestPulsarElAvisoLlevaADondeDice(t *testing.T) {
 	}
 
 	// Otro, y esta vez se pulsa.
-	if err := avisarEn(app, "eu.sytue.mail", "Sytue Mail", "Correo nuevo", "De Ada", func() { pulsado <- struct{}{} }); err != nil {
+	if err := avisarEn(app, aviso); err != nil {
 		t.Fatal(err)
 	}
 	if err := servidor.Emit(avisosRuta, avisosNombre+".ActionInvoked", uint32(7), "default"); err != nil {
@@ -94,5 +102,70 @@ func TestPulsarElAvisoLlevaADondeDice(t *testing.T) {
 	case <-pulsado:
 	case <-time.After(2 * time.Second):
 		t.Fatal("pulsar el aviso no ha llevado a ninguna parte")
+	}
+}
+
+// TestContestarEnElAvisoDePlasma: con `inline-reply`, el mensaje se contesta en el aviso y
+// lo escrito llega tal cual; el otro botón llega con su nombre. Otro programa del bus que
+// mande la misma señal con el número acertado no contesta por nadie. Lo que
+// se decide sin bus está en avisos_freedesktop_test.go.
+func TestContestarEnElAvisoDePlasma(t *testing.T) {
+	servidor := busPropio(t)
+	falso := &servidorAvisos{capacidades: []string{"body", "actions", "inline-reply"}}
+	if err := servidor.Export(falso, avisosRuta, avisosNombre); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := servidor.RequestName(avisosNombre, 0); err != nil {
+		t.Fatal(err)
+	}
+	app, err := dbus.Connect(os.Getenv("DBUS_SESSION_BUS_ADDRESS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if botones, texto := capacidades(app); !botones || !texto {
+		t.Fatalf("capacidades: botones %v, texto %v", botones, texto)
+	}
+
+	hecho := make(chan [2]string, 4)
+	aviso := Aviso{
+		ID: "eu.sytue.rooms", Nombre: "Sytue Rooms", Esquema: "sytue-rooms", Titulo: "Ada", Cuerpo: "¿Vienes?",
+		Acciones: []Accion{{ID: "responder", Titulo: "Responder", Texto: true, Sugerencia: "Escribe"}, {ID: "leida", Titulo: "Leída"}},
+		AlActuar: func(id, texto string) { hecho <- [2]string{id, texto} },
+		AlPulsar: func() { hecho <- [2]string{"clic"} },
+	}
+	if err := avisarPor(app, aviso); err != nil {
+		t.Fatal(err)
+	}
+	acciones, pistas := falso.pedido()
+	if want := []string{"default", "Sytue Rooms", "inline-reply", "Responder", "leida", "Leída"}; !slices.Equal(acciones, want) {
+		t.Fatalf("se piden %q", acciones)
+	}
+	if p, _ := pistas["x-kde-reply-placeholder-text"].Value().(string); p != "Escribe" {
+		t.Errorf("la pista del campo es %q", p)
+	}
+
+	// Un tercero con el número acertado, y la ficha que Plasma manda antes del clic.
+	otro, err := dbus.Connect(os.Getenv("DBUS_SESSION_BUS_ADDRESS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otro.Close()
+	_ = otro.Emit(avisosRuta, avisosNombre+".NotificationReplied", uint32(7), "no lo he escrito yo")
+	_ = servidor.Emit(avisosRuta, avisosNombre+".ActivationToken", uint32(7), "ficha")
+	if got, ok := espera(hecho); ok {
+		t.Fatalf("se ha hecho %q", got)
+	}
+	_ = servidor.Emit(avisosRuta, avisosNombre+".NotificationReplied", uint32(7), "Voy 🚲")
+	if got, _ := espera(hecho); got != [2]string{"responder", "Voy 🚲"} {
+		t.Fatalf("la respuesta ha llegado como %q", got)
+	}
+
+	if err := avisarPor(app, aviso); err != nil {
+		t.Fatal(err)
+	}
+	_ = servidor.Emit(avisosRuta, avisosNombre+".ActionInvoked", uint32(7), "leida")
+	if got, _ := espera(hecho); got != [2]string{"leida", ""} {
+		t.Fatalf("el botón ha hecho %q", got)
 	}
 }

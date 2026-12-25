@@ -26,8 +26,12 @@ export type MotivoPdf =
   | 'bloqueado'
   /** La firma visible no cabe donde se pidió: la página no existe o el recuadro se sale. */
   | 'pagina'
+  /** Se pidió firmar solo en las pares, en las apaisadas…, y ninguna de las elegidas lo es. */
+  | 'ninguna'
   /** Se pidió certificar (/DocMDP) un documento que ya lleva firmas: solo la primera puede. */
-  | 'certificarFirmado';
+  | 'certificarFirmado'
+  /** Ya lleva firmas, y lo que se pide poner además de la nueva las daría por cambiadas. */
+  | 'invalidaFirmas';
 
 export class ErrorPdf extends Error {
   constructor(

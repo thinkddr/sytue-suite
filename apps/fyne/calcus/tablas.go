@@ -378,7 +378,7 @@ func (l *Libro) tablasResolubles() []tablaResoluble {
 	if l.resolubles.lista == nil || l.resolubles.version != l.version {
 		l.resolubles.version = l.version
 		l.resolubles.lista = tablasResolubles(l.f.hojas, func(hoja, c, f int) string {
-			return textoPlano(l.f.hojas[hoja].celdas[Celda{C: c, F: f}])
+			return textoLiteral(l.f.hojas[hoja].celdas[Celda{C: c, F: f}])
 		})
 		if l.resolubles.lista == nil {
 			l.resolubles.lista = []tablaResoluble{}
@@ -489,7 +489,7 @@ func (l *Libro) CrearTabla(rango string, cabeceras bool, estilo string) (TablaFm
 	if cabeceras {
 		crudos := make([]string, c2-r.C1+1)
 		for i := range crudos {
-			crudos[i] = textoPlano(h.celdas[Celda{C: r.C1 + i, F: r.R1}])
+			crudos[i] = textoLiteral(h.celdas[Celda{C: r.C1 + i, F: r.R1}])
 		}
 		for i, n := range nombresCabecera(crudos) {
 			k := Celda{C: r.C1 + i, F: r.R1}

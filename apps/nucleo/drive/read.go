@@ -7,12 +7,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
 func (r *Repository) version(ctx context.Context, kind, id string) (storage.ObjectVersion, error) {
@@ -95,16 +97,54 @@ func (r *Repository) Root(parent context.Context) (api.Folder, error) {
 	if len(versions) != 1 {
 		return api.Folder{}, ErrConflict
 	}
-	_, _, raw, err := r.readEntry(ctx, versions[0])
+	return r.folderRow(ctx, versions[0])
+}
+
+// fileRow es la fila de un fichero. Si su contenido no se va a poder leer nunca, lo que
+// dice de él su versión del catálogo, que se validó entera: sigue en su sitio y con su
+// nombre, y es al abrirlo cuando falla. Antes, uno así no dejaba abrir su carpeta.
+func (r *Repository) fileRow(ctx context.Context, version storage.ObjectVersion) (api.File, error) {
+	item, _, raw, err := r.readEntry(ctx, version)
 	defer clear(raw)
-	if err != nil {
+	if err == nil {
+		var file api.File
+		if file, err = fileView(raw, item.SourceID); err == nil {
+			return file, nil
+		}
+	}
+	if item, err = catalogRow(ctx, version, err); err != nil {
+		return api.File{}, err
+	}
+	return api.File{ID: item.SourceID, FolderID: item.ParentID, OwnerSub: r.cfg.Scope.Subject, Name: item.Name, SizeBytes: item.SizeBytes, ContentType: item.ContentType, Checksum: item.Checksum, Version: item.Version, UpdatedAt: item.UpdatedAt, DeletedAt: item.DeletedAt}, nil
+}
+
+func (r *Repository) folderRow(ctx context.Context, version storage.ObjectVersion) (api.Folder, error) {
+	item, _, raw, err := r.readEntry(ctx, version)
+	defer clear(raw)
+	if err == nil {
+		var folder api.Folder
+		if json.Unmarshal(raw, &folder) == nil && folder.ID == item.SourceID {
+			return folder, nil
+		}
+		err = ErrSource
+	}
+	if item, err = catalogRow(ctx, version, err); err != nil {
 		return api.Folder{}, err
 	}
-	var folder api.Folder
-	if json.Unmarshal(raw, &folder) != nil || !folder.IsRoot {
-		return api.Folder{}, ErrSource
+	folder := api.Folder{ID: item.SourceID, OwnerSub: r.cfg.Scope.Subject, Name: item.Name, IsRoot: item.IsRoot, UpdatedAt: item.UpdatedAt, DeletedAt: item.DeletedAt}
+	if item.ParentID != "" {
+		folder.ParentID = &item.ParentID
 	}
 	return folder, nil
+}
+
+// catalogRow es la ficha del catálogo de algo cuyo contenido no se deja leer; con otro
+// fallo —sin red, sin entrar, cerrándose—, ese fallo.
+func catalogRow(ctx context.Context, version storage.ObjectVersion, err error) (summary, error) {
+	if ctx.Err() != nil || !errors.Is(err, ErrSource) && !pqvault.Unreadable(err) {
+		return summary{}, err
+	}
+	return decodeSummary(version)
 }
 
 func (r *Repository) Folder(parent context.Context, id string) (api.Folder, error) {
@@ -113,14 +153,13 @@ func (r *Repository) Folder(parent context.Context, id string) (api.Folder, erro
 		return api.Folder{}, err
 	}
 	defer done()
-	raw, err := r.readRaw(ctx, "folder", id)
-	defer clear(raw)
+	version, err := r.version(ctx, "folder", id)
 	if err != nil {
 		return api.Folder{}, err
 	}
-	var folder api.Folder
-	if json.Unmarshal(raw, &folder) != nil || folder.ID != id {
-		return api.Folder{}, ErrSource
+	folder, err := r.folderRow(ctx, version)
+	if err != nil {
+		return api.Folder{}, err
 	}
 	if err := r.liveFolder(ctx, id, ""); err != nil {
 		return api.Folder{}, err
@@ -162,15 +201,9 @@ func (r *Repository) Children(parent context.Context, id, cursor string) (api.Ch
 	if err != nil {
 		return api.Children{}, err
 	}
-	_, _, raw, err := r.readEntry(ctx, version)
+	folder, err := r.folderRow(ctx, version)
 	if err != nil {
 		return api.Children{}, err
-	}
-	var folder api.Folder
-	err = json.Unmarshal(raw, &folder)
-	clear(raw)
-	if err != nil || folder.ID != id {
-		return api.Children{}, ErrSource
 	}
 	if folder.DeletedAt != nil {
 		return api.Children{}, ErrNotFound
@@ -314,24 +347,19 @@ func (r *Repository) readChildren(ctx context.Context, id, after string, candida
 }
 
 func (r *Repository) appendChild(ctx context.Context, output *api.Children, version storage.ObjectVersion, kind string) error {
-	item, _, raw, err := r.readEntry(ctx, version)
-	if err != nil {
-		return err
-	}
-	defer clear(raw)
 	if kind == "folder" {
-		var child api.Folder
-		if json.Unmarshal(raw, &child) != nil {
-			return ErrSource
-		}
-		output.Folders = append(output.Folders, child)
-	} else {
-		file, err := fileView(raw, item.SourceID)
+		child, err := r.folderRow(ctx, version)
 		if err != nil {
 			return err
 		}
-		output.Files = append(output.Files, file)
+		output.Folders = append(output.Folders, child)
+		return nil
 	}
+	file, err := r.fileRow(ctx, version)
+	if err != nil {
+		return err
+	}
+	output.Files = append(output.Files, file)
 	return nil
 }
 

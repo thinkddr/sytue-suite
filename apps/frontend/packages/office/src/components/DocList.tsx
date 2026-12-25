@@ -1245,7 +1245,7 @@ export function DocList({ locale, userId, kind: kindDeProps }: DocListProps) {
               ref={fileRef}
               type="file"
               class="hidden"
-              accept=".docx,.xlsx,.pptx,.dotx,.xltx,.potx,.csv,.ods,.odt,.odp,.ott,.ots,.otp,.txt,.md,.markdown,.html,.htm,.pages,.numbers,.key"
+              accept=".docx,.xlsx,.xlsm,.pptx,.dotx,.xltx,.potx,.csv,.tsv,.ods,.odt,.odp,.ott,.ots,.otp,.txt,.md,.markdown,.html,.htm,.pages,.numbers,.key"
               onChange={(e) => void onImportPick(e)}
             />
             <Button

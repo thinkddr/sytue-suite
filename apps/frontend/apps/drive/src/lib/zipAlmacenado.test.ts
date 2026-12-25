@@ -89,6 +89,18 @@ test('los nombres no escapan de la carpeta y los repetidos no se pisan', () => {
   // «Café» escrito de las dos formas de Unicode (é junta, y e + tilde suelta).
   expect(rutas.unica('', 'Caf\u00e9.txt')).toBe('Caf\u00e9.txt');
   expect(rutas.unica('', 'Cafe\u0301.txt')).toBe('Cafe\u0301 (2).txt');
+  // Lo que Windows no admite: su explorador se salta la entrada y el fichero falta sin más.
+  // VISTO EN ROJO (2026-12-24): salían tal cual.
+  for (const [nombre, sale] of [
+    ['¿Qué? <1>|"*.txt', '¿Qué_ _1____.txt'],
+    ['fin.', 'fin_'],
+    ['CON.txt', 'CON_.txt'],
+    ['nul', 'nul_'],
+    ['com1.tar.gz', 'com1_.tar.gz'],
+    ['console.txt', 'console.txt'],
+    ['com10', 'com10'],
+  ] as const)
+    expect(rutas.unica('', nombre)).toBe(sale);
   expect(nombreDelZip('Fotos de 2026')).toBe('Fotos de 2026.zip');
   expect(nombreDelZip('copia.zip')).toBe('copia.zip');
   expect(nombreDelZip()).toBe('sytue-drive.zip');

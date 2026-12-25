@@ -22,8 +22,16 @@
  * `FnCtx.rowHidden`); el editor le cuenta las filas ocultas con `setHiddenRows`.
  * Vectores compartidos con Go: apps/nucleo/formula/testdata/subtotal.json.
  */
-import type { Arg, FnCtx, FnImpl, FnTable } from '../registry.js';
-import { coerceNumber, ERR, isError, type CellValue, type FormulaError } from '../values.js';
+import { type Arg, type FnCtx, type FnImpl, type FnTable, matrizDe } from '../registry.js';
+import {
+  coerceNumber,
+  ERR,
+  type FormulaError,
+  isError,
+  sinVacias,
+  VACIA,
+  type Valor,
+} from '../values.js';
 import { funcs as math } from './math.js';
 import { funcs as stats } from './stats.js';
 
@@ -77,8 +85,8 @@ interface Salto {
 /** El argumento con lo saltado convertido en celdas vacías. Si no es una referencia, igual. */
 function sinSaltadas(ctx: FnCtx, a: Arg, s: Salto): Arg {
   const rr = a.ref;
-  const m = a.matrix();
-  const fuera = (v: CellValue, c: number, r: number): boolean => {
+  const m = matrizDe(a);
+  const fuera = (v: Valor, c: number, r: number): boolean => {
     if (s.errores && isError(v)) return true;
     if (!rr) return false;
     if (s.anidadas && ctx.subtotalCell?.(rr.sheet, c, r)) return true;
@@ -87,9 +95,10 @@ function sinSaltadas(ctx: FnCtx, a: Arg, s: Salto): Arg {
     return (h === 2 && s.ocultas >= 1) || (h === 1 && s.ocultas === 2);
   };
   const out = m.map((fila, i) =>
-    fila.map((v, j) => (fuera(v, (rr?.c1 ?? 0) + j, (rr?.r1 ?? 0) + i) ? '' : v)),
+    fila.map((v, j) => (fuera(v, (rr?.c1 ?? 0) + j, (rr?.r1 ?? 0) + i) ? VACIA : v)),
   );
-  return { value: () => out[0]?.[0] ?? '', matrix: () => out, ref: rr };
+  const limpia = sinVacias(out);
+  return { value: () => limpia[0]?.[0] ?? '', matrix: () => limpia, crudo: () => out, ref: rr };
 }
 
 /** El número de función: entero truncado, o el error que toque. */

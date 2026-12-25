@@ -5,6 +5,7 @@ package mail
 
 import (
 	"image/color"
+	"net/url"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -52,31 +53,31 @@ func (z zonaEnlace) contiene(p fyne.Position) bool {
 // pintarTramos ajusta los textos a los tramos de las líneas, con la tinta del cuerpo
 // y, en los enlaces, la de `primary-text` subrayada (`underline underline-offset-2`).
 // Dice dónde cae cada tramo y si ha cambiado el número de textos.
-func pintarTramos(l []*canvas.Text, lineas [][]htmltext.Tramo, tinta color.NRGBA, v tema.Variante) ([]*canvas.Text, []trozoPintado, bool) {
+func pintarTramos(l []*canvas.Text, lineas [][]htmltext.Tramo, letra tema.Escalon, tinta color.NRGBA, v tema.Variante) ([]*canvas.Text, []trozoPintado, bool) {
 	var trozos []trozoPintado
 	n := 0
 	for _, tr := range lineas {
 		n += len(tr)
 	}
-	l, cambio := textos(l, n, tema.TextoBase, tinta)
+	l, cambio := textos(l, n, letra, tinta)
 	i := 0
 	for li, tr := range lineas {
 		x := float32(0)
 		for j, tramo := range tr {
 			t := l[i]
-			t.Text, t.Color, t.TextStyle = tramo.Texto, tinta, fyne.TextStyle{}
+			t.Text, t.Color, t.TextStyle, t.TextSize = tramo.Texto, tinta, fyne.TextStyle{}, letra.Tam
 			ancho := float32(0)
 			if len(tr) > 1 {
 				// Solo se mide lo que hace falta: una línea de un solo tramo va en x = 0.
-				ancho = ui.Medir(tramo.Texto, tema.TextoBase, ui.Normal).Width
+				ancho = ui.Medir(tramo.Texto, letra, ui.Normal).Width
 				if j > 0 {
-					x = ui.Medir(textoHasta(tr, j), tema.TextoBase, ui.Normal).Width
+					x = ui.Medir(textoHasta(tr, j), letra, ui.Normal).Width
 				}
 			}
 			if tramo.Destino != "" {
 				t.Color, t.TextStyle = tema.Color("primary-text", v), fyne.TextStyle{Underline: true}
 				if ancho == 0 {
-					ancho = ui.Medir(tramo.Texto, tema.TextoBase, ui.Normal).Width
+					ancho = ui.Medir(tramo.Texto, letra, ui.Normal).Width
 				}
 			}
 			trozos = append(trozos, trozoPintado{linea: li, x: x, ancho: ancho, destino: tramo.Destino})
@@ -97,19 +98,18 @@ func textoHasta(tr []htmltext.Tramo, j int) string {
 
 // colocarTramos pone los textos de los tramos a partir de (x, y), apunta las dianas de
 // los enlaces y devuelve dónde acaba la última de `lineas` líneas.
-func colocarTramos(l []*canvas.Text, trozos []trozoPintado, lineas int, x, y float32, zonas []zonaEnlace) (float32, []zonaEnlace) {
-	e := tema.Escalon{Tam: tema.TextoBase.Tam, Linea: LineaCuerpo}
+func colocarTramos(l []*canvas.Text, trozos []trozoPintado, e tema.Escalon, lineas int, x, y float32, zonas []zonaEnlace) (float32, []zonaEnlace) {
 	for i, tp := range trozos {
 		if i >= len(l) {
 			break
 		}
-		ty := y + float32(tp.linea)*LineaCuerpo
+		ty := y + float32(tp.linea)*e.Linea
 		ui.ColocarTexto(l[i], e, x+tp.x, ty)
 		if tp.destino != "" {
-			zonas = append(zonas, zonaEnlace{pos: fyne.NewPos(x+tp.x, ty), tam: fyne.NewPos(tp.ancho, LineaCuerpo), destino: tp.destino})
+			zonas = append(zonas, zonaEnlace{pos: fyne.NewPos(x+tp.x, ty), tam: fyne.NewPos(tp.ancho, e.Linea), destino: tp.destino})
 		}
 	}
-	return y + float32(lineas)*LineaCuerpo, zonas
+	return y + float32(lineas)*e.Linea, zonas
 }
 
 // enlaceEn es el destino del enlace bajo `p`, o vacío.
@@ -144,9 +144,12 @@ func (t *TarjetaMensaje) leido() bool {
 // sistema por `api.AbrirFuera`, que no deja pasar más que http(s) con su máquina, y un
 // `mailto:` abre el redactor de Sytue con esa dirección en «Para», como «Redactar».
 func (b *Buzon) abrirEnlace(destino string) {
-	if len(destino) > 7 && strings.EqualFold(destino[:7], "mailto:") {
-		b.abrirRedactor(Borrador{De: b.deCompartido(), Para: destino[7:], Cuerpo: ConFirma("", b.firmaDe(b.deCompartido()), false)})
-		return
+	if u, err := url.Parse(destino); err == nil {
+		if r, ok := api.LeerMailto(u); ok {
+			de := b.deCompartido()
+			b.empezar(Borrador{De: de, Para: r.Para, Cc: r.Cc, Asunto: r.Asunto, Cuerpo: ConFirma(r.Cuerpo, b.firmaDe(de), false)})
+			return
+		}
 	}
 	if b.Abridor != nil {
 		_ = api.AbrirFuera(b.Abridor, destino)

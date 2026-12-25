@@ -123,7 +123,7 @@ export function describeIncluded(t: T, included: Record<string, number>): string
  * Precio por usuario y mes de la suscripción a la suite Sytue (EUR sin IVA).
  * Espejo de domain.SuiteSeatPriceEur; la API manda (GET /billing/pricing).
  */
-export const SUITE_SEAT_PRICE_EUR = 6;
+export const SUITE_SEAT_PRICE_EUR = 5;
 
 /** Productos que cubre un puesto de la suite. */
 export const SUITE_PRODUCTS = ['Mail', 'Drive', 'Docs', 'Rooms'];

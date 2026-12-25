@@ -414,7 +414,6 @@ func (c *Lienzo) mandarProteccion(cmd editor.Comando, valor string) bool {
 	switch cmd {
 	case CmdProteger:
 		l.Proteger(protegerDe(crudo), clave)
-		c.Rejilla.Cancelar() // cierra cualquier edición en curso
 	case CmdProtegerLibro:
 		l.ProtegerLibro(protegerLibroDe(crudo), clave)
 	case CmdDesproteger:
@@ -467,6 +466,7 @@ func (c *Lienzo) avisarProtegida(celda Celda) {
 
 // estructura es `guardStructure`: con el libro protegido, no, y se dice.
 func (c *Lienzo) estructura() bool {
+	c.guardarEdicion()
 	if c.Libro.ProteccionLibro() == nil {
 		return true
 	}

@@ -148,6 +148,9 @@ documentos-mac | registro-windows | mesa-windows) shift ;;
 # `empaquetar.sh esquemas <linux|android|apple|windows> <app>` imprime lo que esa app
 # registra de esquemas de más en ese sistema (`esquemas_extra_de`): el test lo mira.
 esquemas) shift ;;
+# `empaquetar.sh integracion <sistema> <app> …` corre las funciones de «LO QUE CADA APP PONE
+# EN EL SISTEMA» sin empaquetar nada: el test las mira sin un Mac ni NSIS.
+integracion) shift ;;
 # `empaquetar.sh paquetes` imprime los bundles de escritorio, uno por línea, con su
 # clave y sus apps; `empaquetar.sh publicables <plataforma>`, los instaladores que se
 # publican de ella. Los usan el test, los workflows y `traer-instaladores.sh`, para
@@ -206,6 +209,9 @@ xcode) shift ;;
   echo "     $0 registro-windows <app|directorio>" >&2
   echo "     $0 mesa-windows <carpeta>" >&2
   echo "     $0 esquemas <linux|android|apple|windows> <app|directorio>" >&2
+  echo "     $0 integracion windows <app|directorio>" >&2
+  echo "     $0 integracion linux <app|directorio> <.desktop> <carpeta share>" >&2
+  echo "     $0 integracion apple <app|directorio> <Info.plist> <carpeta de recursos>" >&2
   echo "     $0 paquetes" >&2
   echo "     $0 publicables {linux|windows|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
   echo "     $0 version-code <vX.Y.Z>" >&2
@@ -897,6 +903,7 @@ case "$p" in *[[:space:]]*)
   echo "instalar.sh: «$p» tiene espacios y el menú de aplicaciones no sabría abrir los programas" >&2
   exit 1 ;;
 esac
+datos="${XDG_DATA_HOME:-$HOME/.local/share}"
 # LAS APPS POR DEFECTO para sus documentos (decisión del dueño, 25/09/2026): Calcus para
 # .ods/.xlsx, Docus para .odt/.docx, Diapos para .odp/.pptx y CertiPDF para .pdf. Lo que
 # había antes se apunta y `--quitar` lo devuelve, pero solo si sigue siendo nuestro: si
@@ -967,12 +974,70 @@ done
 for d in "$aqui"/share/applications/*.desktop; do
   n=$(basename "$d" .desktop)
   if [ -n "$quitar" ]; then
-    rm -f "$p/share/applications/$n.desktop" "$p/share/pixmaps/$n.png"
+    # El último lo escribe la app al abrirse: sin ella, D-Bus arrancaría lo que ya no está.
+    rm -f "$p/share/applications/$n.desktop" "$p/share/pixmaps/$n.png" "$datos/dbus-1/services/$n.service"
   else
     install -D -m 0644 "$aqui/share/pixmaps/$n.png" "$p/share/pixmaps/$n.png"
     mkdir -p "$p/share/applications"
     sed -e "s|^Exec=|Exec=$p/bin/|" -e "s|^Icon=.*|Icon=$p/share/pixmaps/$n.png|" "$d" >"$p/share/applications/$n.desktop"
   fi
+done
+# «ENVIAR CON SYTUE MAIL» Y «SUBIR A SYTUE DRIVE» en el botón derecho del gestor de ficheros.
+# Dolphin lee el menú de servicio de los datos de la persona o de los del sistema. Archivos de
+# GNOME solo mira los guiones de la persona, así que con sudo no salen, y el nombre del fichero
+# es el que enseña: va en el idioma de quien instala. Se reconocen por su segunda línea, por si
+# ese idioma cambia entre instalar y quitar.
+guiones="$datos/nautilus/scripts"
+idioma=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
+idioma=${idioma%%[_.@]*}
+case "$idioma" in no | nn) idioma=nb ;; "" | *[!a-z]*) idioma=en ;; esac
+for m in "$aqui"/share/kio/servicemenus/*.desktop; do
+  [ -e "$m" ] || continue
+  n=$(basename "$m" .desktop)
+  for g in "$guiones"/*; do
+    [ "$p/share" = "$datos" ] || break
+    [ ! -f "$g" ] || [ "$(sed -n 2p "$g" | tr -d '\0')" != "# $n" ] || rm -f "$g"
+  done
+  if [ -n "$quitar" ]; then
+    rm -f "$p/share/kio/servicemenus/$n.desktop"
+    continue
+  fi
+  mkdir -p "$p/share/kio/servicemenus"
+  sed -e "s|^Exec=|Exec=$p/bin/|" -e "s|^Icon=.*|Icon=$p/share/pixmaps/$n.png|" "$m" >"$p/share/kio/servicemenus/$n.desktop"
+  chmod 0755 "$p/share/kio/servicemenus/$n.desktop" # KDE no ejecuta los de la persona sin esto
+  [ "$p/share" = "$datos" ] || continue
+  [ -d "$guiones" ] || command -v nautilus >/dev/null 2>&1 || continue
+  nombre=$(sed -n "s/^Name\[$idioma\]=//p" "$m" | head -1)
+  [ -n "$nombre" ] || nombre=$(sed -n 's/^Name=//p' "$m" | head -1)
+  mkdir -p "$guiones"
+  {
+    printf '#!/bin/sh\n# %s\nprograma="%s"\n' "$n" "$p/bin/$(sed -n 's/^Exec=\([^ ]*\) .*/\1/p' "$m")"
+    cat <<'GUION'
+# Lo pone y lo quita el instalar.sh de Sytue. Archivos lo llama desde la carpeta abierta y con
+# los nombres sueltos: con «./» delante, uno que se llame «algo:así» no se toma por un enlace.
+n=$#
+while [ "$n" -gt 0 ]; do
+  f=$1
+  shift
+  case "$f" in /*) ;; *) f=./$f ;; esac
+  [ ! -f "$f" ] || set -- "$@" "$f"
+  n=$((n - 1))
+done
+[ "$#" -eq 0 ] || exec "$programa" "$@"
+GUION
+  } >"$guiones/$nombre"
+  chmod 0755 "$guiones/$nombre"
+done
+# LA BÚSQUEDA DEL ESCRITORIO en Sytue Office. GNOME solo mira en las carpetas del sistema: lo
+# suyo se pone con sudo.
+for b in "$aqui"/share/krunner/dbusplugins/*.desktop "$aqui"/share/gnome-shell/search-providers/*.ini; do
+  [ -e "$b" ] || continue
+  d="$p/${b#"$aqui"/}"
+  rm -f "$d"
+  [ -z "$quitar" ] || continue
+  case "$b" in *.ini) [ "$p/share" != "$datos" ] || continue ;; esac
+  mkdir -p "$(dirname "$d")"
+  sed "s|^Icon=\(.*\)|Icon=$p/share/pixmaps/\1.png|" "$b" >"$d"
 done
 # Los tipos propios (los formatos nativos de Sytue Office), para que el escritorio los
 # reconozca por la extensión.
@@ -1111,6 +1176,7 @@ tipo_mime() { # <extensión> -> tipo MIME
   docx) printf 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ;;
   dotx) printf 'application/vnd.openxmlformats-officedocument.wordprocessingml.template' ;;
   xlsx) printf 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ;;
+  xlsm) printf 'application/vnd.ms-excel.sheet.macroEnabled.12' ;;
   xltx) printf 'application/vnd.openxmlformats-officedocument.spreadsheetml.template' ;;
   pptx) printf 'application/vnd.openxmlformats-officedocument.presentationml.presentation' ;;
   potx) printf 'application/vnd.openxmlformats-officedocument.presentationml.template' ;;
@@ -1168,6 +1234,7 @@ uti_de() { # <extensión> -> UTI
   docx) printf 'org.openxmlformats.wordprocessingml.document' ;;
   dotx) printf 'org.openxmlformats.wordprocessingml.template' ;;
   xlsx) printf 'org.openxmlformats.spreadsheetml.sheet' ;;
+  xlsm) printf 'org.openxmlformats.spreadsheetml.sheet.macroenabled' ;;
   xltx) printf 'org.openxmlformats.spreadsheetml.template' ;;
   pptx) printf 'org.openxmlformats.presentationml.presentation' ;;
   potx) printf 'org.openxmlformats.presentationml.template' ;;
@@ -1316,6 +1383,271 @@ nsis_quitar_esquemas_extra() { # <esquemas> <appid> <nombre>
   printf '  DeleteRegKey /ifempty HKCU "Software\\Sytue"\n'
 }
 
+# --- LO QUE CADA APP PONE EN EL SISTEMA -----------------------------------------
+#
+# Además de abrirse y de sus tipos de documento: los servicios de macOS, «Enviar a» y las
+# acciones de Windows, y las acciones y palabras clave del menú de Linux. Se llaman en el
+# empaquetado de cada sistema con la app ya construida; las que siguen vacías no ponen nada.
+# `empaquetar.sh integracion` las corre sueltas.
+
+# Los servicios que la app declara en su FyneApp.toml (`servicios = "correo,adjuntar"`) y, en
+# las tiendas de Apple, los de sus secciones: `<nombre> <clave del catálogo> <campo> <tipo>`,
+# uno por línea. El nombre es el del método que lo atiende
+# (apps/nucleo/sistema/escritorio/servicios_darwin.go).
+servicios_de() { # <dir de la app>
+  local ds d s valor
+  ds="$(con_secciones "$1")" || return 1
+  while IFS= read -r d; do
+    valor="$(metadato "$d" servicios)"
+    for s in ${valor//,/ }; do
+      case "$s" in
+      nota) echo "$s shell.os.serviceNote NSSendTypes public.utf8-plain-text" ;;
+      correo) echo "$s shell.os.serviceMail NSSendTypes public.utf8-plain-text" ;;
+      adjuntar) echo "$s shell.os.sendMail NSSendFileTypes public.data" ;;
+      subir) echo "$s shell.os.uploadDrive NSSendFileTypes public.data" ;;
+      *)
+        echo "::error::$d: «$s» no es un servicio (nota, correo, adjuntar, subir)" >&2
+        return 1
+        ;;
+      esac
+    done
+  done <<<"$ds"
+}
+
+# Los servicios de macOS (`NSServices`) en el Info.plist y sus nombres por idioma en
+# <recursos>/<idioma>.lproj/ServicesMenu.strings. Se puede repetir sobre el mismo plist.
+servicios_apple() { # <dir de la app> <Info.plist> <carpeta de recursos>
+  local servicios titulos nombre s clave campo tipo o i=0
+  local claves=()
+  servicios="$(servicios_de "$1")" || return 1
+  /usr/libexec/PlistBuddy -c "Delete :NSServices" "$2" >/dev/null 2>&1 || true
+  rm -f "$3"/*.lproj/ServicesMenu.strings
+  [ -n "$servicios" ] || return 0
+  nombre="$(nombre_apple "$1")" || return 1
+  while read -r s clave campo tipo; do claves+=("$clave"); done <<<"$servicios"
+  # Los nombres en inglés, uno por línea y en el mismo orden.
+  titulos="$(herramienta_go apple-guion cadenas-servicios "$RAIZ/apps/nucleo/i18n/locales" "$(ruta_absoluta "$3")" "${claves[@]}")" || return 1
+  /usr/libexec/PlistBuddy -c "Add :NSServices array" "$2" || return 1
+  while read -r s clave campo tipo; do
+    for o in " dict" ":NSMessage string $s" ":NSPortName string $nombre" ":NSMenuItem dict" \
+      ":NSMenuItem:default string $(sed -n "$((i + 1))p" <<<"$titulos")" ":$campo array" ":$campo:0 string $tipo"; do
+      /usr/libexec/PlistBuddy -c "Add :NSServices:$i$o" "$2" || return 1
+    done
+    i=$((i + 1))
+  done <<<"$servicios"
+}
+
+# Lo que el instalador y el desinstalador de Windows ponen y quitan, en líneas de NSIS por
+# la salida. Todo en HKCU: el instalador es por usuario.
+nsis_integracion() { # <dir de la app> <appid> <nombre> <ejecutable>
+  printf '  ; EL ICONO DE LOS AVISOS: Windows no lo saca del ejecutable, lo quiere en un fichero.\n'
+  printf '  File "/oname=%s.png" "%s"\n' "$4" "$(ruta_absoluta "$1/$(metadato "$1" Icon)")"
+  printf '  WriteRegStr HKCU "Software\\Classes\\AppUserModelId\\%s" "IconUri" "$INSTDIR\\%s.png"\n' "$2" "$4"
+  # «Enviar a» del Explorador: arranca la app con las rutas elegidas por argumentos.
+  [ "$(metadato "$1" enviar_a)" != si ] ||
+    printf '  CreateShortCut "$SENDTO\\%s.lnk" "$INSTDIR\\%s.exe"\n' "$3" "$4"
+}
+
+# El acceso de «Enviar a» se quita siempre, también si esta versión ya no lo pone. La clave
+# del identificador la borra entera quien llama.
+nsis_quitar_integracion() { # <dir de la app> <appid> <nombre> <ejecutable>
+  printf '  Delete "$INSTDIR\\%s.png"\n' "$4"
+  printf '  Delete "$SENDTO\\%s.lnk"\n' "$3"
+}
+
+# LINUX. Lo que la app añade a su entrada del menú, y en la carpeta share/ del bundle lo que
+# `instalar_sh` copia (y quita con --quitar) además de applications/ y pixmaps/.
+
+# Las palabras por las que se busca la app además de por su nombre, en inglés y en español.
+# En los demás idiomas van las de su descripción (`app.<producto>.description`).
+palabras_menu() { # <producto del esquema> <en|es>
+  case "$1.$2" in
+  mail.en) echo "email;e-mail;mail;message;inbox;" ;;
+  mail.es) echo "correo;email;e-mail;mensaje;" ;;
+  calendar.en) echo "calendar;event;appointment;meeting;agenda;" ;;
+  calendar.es) echo "calendario;evento;cita;reunión;agenda;" ;;
+  contacts.en) echo "contacts;people;address book;phone;" ;;
+  contacts.es) echo "contactos;personas;agenda;teléfono;" ;;
+  notes.en) echo "notes;notebook;memo;notepad;" ;;
+  notes.es) echo "notas;cuaderno;apuntes;bloc;" ;;
+  docs.en) echo "document;word processor;text;writer;docx;odt;" ;;
+  docs.es) echo "documento;procesador de textos;texto;carta;docx;odt;" ;;
+  sheets.en) echo "spreadsheet;calc;table;xlsx;ods;csv;" ;;
+  sheets.es) echo "hoja de cálculo;cálculo;tabla;xlsx;ods;csv;" ;;
+  slides.en) echo "presentation;slideshow;slides;pptx;odp;" ;;
+  slides.es) echo "presentación;diapositivas;transparencias;pptx;odp;" ;;
+  pdf.en) echo "pdf;reader;annotate;sign;signature;" ;;
+  pdf.es) echo "pdf;lector;anotar;firmar;firma;" ;;
+  drive.en) echo "files;cloud;storage;sync;folder;" ;;
+  drive.es) echo "archivos;nube;almacenamiento;sincronizar;carpeta;" ;;
+  photos.en) echo "photos;pictures;images;gallery;album;" ;;
+  photos.es) echo "fotos;imágenes;galería;álbum;" ;;
+  cast.en) echo "video;live;streaming;movie;" ;;
+  cast.es) echo "vídeo;directo;emisión;película;" ;;
+  rooms.en) echo "chat;messages;call;video call;meeting;channel;" ;;
+  rooms.es) echo "chat;mensajes;llamada;videollamada;reunión;canal;" ;;
+  bases.en) echo "database;table;records;" ;;
+  bases.es) echo "base de datos;tabla;registros;" ;;
+  erp.en) echo "invoice;customer;accounting;business;" ;;
+  erp.es) echo "factura;cliente;contabilidad;empresa;" ;;
+  one.en) echo "launcher;search;apps;suite;" ;;
+  one.es) echo "lanzador;buscar;aplicaciones;suite;" ;;
+  esac
+}
+
+# Un texto del catálogo en todos sus idiomas, uno por línea: `<idioma> <texto>`. Los catálogos
+# llevan una clave por línea; el de la suite manda y, si no la tiene, el de la app.
+textos_catalogo() { # <clave> <app>
+  local carpeta textos=""
+  for carpeta in "$RAIZ/apps/nucleo/i18n/locales" "$FYNE/catalogos/$2"; do
+    [ -z "$textos" ] && [ -d "$carpeta" ] || continue
+    textos="$(awk -v clave="  \"$1\": \"" '
+      index($0, clave) == 1 {
+        x = substr($0, length(clave) + 1)
+        sub(/",?$/, "", x)
+        n = split(FILENAME, r, "/")
+        sub(/\.json$/, "", r[n])
+        print r[n], x
+      }' "$carpeta"/*.json)"
+  done
+  # Con una barra (una comilla, un \u) habría que deshacer el JSON y escapar el .desktop.
+  if [ "$(grep -c . <<<"$textos")" != "$(find "$RAIZ/apps/nucleo/i18n/locales" -name '*.json' | grep -c .)" ] || [[ "$textos" == *\\* ]]; then
+    echo "::error::«$1» falta en algún idioma o lleva un escape: no puede ir al menú de Linux" >&2
+    return 1
+  fi
+  printf '%s\n' "$textos"
+}
+
+# Ese texto como clave de un .desktop: sin idioma el inglés, y cada idioma con el suyo.
+nombres_desktop() { # <clave del .desktop> <clave del catálogo> <app> [coletilla]
+  local textos
+  textos="$(textos_catalogo "$2" "$3")" || return 1
+  sed -n "s/^en \(.*\)/$1=\1${4:-}/p" <<<"$textos"
+  sed "s/^\([a-z]*\) \(.*\)/$1[\1]=\2${4:-}/" <<<"$textos"
+}
+
+# Las acciones del icono de la app, `<clave del catálogo> <ruta del enlace>` por línea: las
+# mismas que ponen el Dock y Windows, de su tabla (apps/fyne/ventana/accionesrapidas.go).
+acciones_menu() { # <accionesSuite|accionesOffice> <producto>
+  awk -v tabla="var $1 = " -v producto="\"$2\":" '
+    index($0, tabla) == 1 { dentro = 1; next }
+    /^}/ { dentro = 0 }
+    dentro && $1 == producto {
+      while (match($0, /[{]"[^"]*", "[^"]*"[}]/)) {
+        x = substr($0, RSTART + 2, RLENGTH - 4)
+        sub(/", "/, " ", x)
+        print x
+        $0 = substr($0, RSTART + RLENGTH)
+      }
+    }' "$FYNE/ventana/accionesrapidas.go"
+}
+
+# La búsqueda del Hub de Office en la de Plasma (KRunner) y en la de GNOME: dónde preguntarle.
+# Contesta escritorio.ServirBusqueda, y la ruta es la de `rutaDeBusqueda` (buscador_linux.go).
+buscador_linux() { # <identificador> <nombre> <carpeta share del bundle>
+  local ruta textos
+  ruta="/$(tr '.-' '/_' <<<"$1")/busqueda"
+  textos="$(nombres_desktop Comment app.one.description hub)" || return 1
+  mkdir -p "$3/krunner/dbusplugins" "$3/gnome-shell/search-providers"
+  cat >"$3/krunner/dbusplugins/$1.desktop" <<D
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=Plasma/Runner
+Name=$2
+$textos
+Icon=$1
+X-KDE-PluginInfo-Name=$1
+X-KDE-PluginInfo-Version=1.0
+X-KDE-PluginInfo-License=Apache-2.0
+X-KDE-PluginInfo-EnabledByDefault=true
+X-Plasma-API=DBus
+X-Plasma-DBusRunner-Service=$1
+X-Plasma-DBusRunner-Path=$ruta
+X-Plasma-Request-Actions-Once=true
+X-Plasma-Runner-Min-Letter-Count=2
+X-Plasma-Runner-Unique-Results=true
+D
+  cat >"$3/gnome-shell/search-providers/$1.ini" <<D
+[Shell Search Provider]
+DesktopId=$1.desktop
+BusName=$1
+ObjectPath=$ruta
+Version=2
+D
+}
+
+# El .desktop que deja `fyne package` ya trae Exec, MimeType y StartupWMClass, y se llama
+# como el identificador, que es el `app_id` de Wayland y el WM_CLASS que pone la app en X11.
+desktop_integracion() { # <dir de la app> <.desktop> <carpeta share del bundle>
+  local app esquema producto tabla=accionesSuite coletilla="" ejecutable id textos acciones clave ruta
+  local nombres="" grupos="" palabras=""
+  app="$(basename "$1")"
+  esquema="$(metadato "$1" esquema)"
+  producto="${esquema#*-}"
+  id="$(metadato "$1" ID)"
+  ejecutable="$(sed -n 's/^Exec=\([^ ]*\).*/\1/p' "$2" | head -1)"
+  # Con las dos ediciones instaladas, sus entradas del gestor de ficheros se distinguen.
+  case "$esquema" in sytueoffice-*) tabla=accionesOffice coletilla=" (Office)" ;; esac
+
+  if [ -n "$(palabras_menu "$producto" en)" ]; then
+    textos="$(textos_catalogo "app.$producto.description" "$app")" || return 1
+    palabras="Keywords=$(palabras_menu "$producto" en)
+Keywords[es]=$(palabras_menu "$producto" es)
+$(sed -n -e '/^e[ns] /d' -e 's/, /;/g' -e 's/^\([a-z]*\) \(.*\)/Keywords[\1]=\2;/p' <<<"$textos")"
+  fi
+  acciones="$(acciones_menu "$tabla" "$producto")"
+  while read -r clave ruta; do
+    [ -n "$clave" ] || continue
+    nombres="$nombres${clave##*.};"
+    textos="$(nombres_desktop Name "$clave" "$app")" || return 1
+    # Entre comillas: en Exec, «?» y «&» son caracteres reservados.
+    grupos="$grupos
+[Desktop Action ${clave##*.}]
+$textos
+Exec=$ejecutable \"$esquema:$ruta\"
+"
+  done <<<"$acciones"
+  # Todo lo de [Desktop Entry] va detrás de su cabecera; los grupos, al final.
+  # Por el entorno y no con -v: el awk de macOS no admite ahí un salto de línea.
+  PALABRAS="$palabras" NOMBRES="$nombres" awk '
+    BEGIN { palabras = ENVIRON["PALABRAS"]; nombres = ENVIRON["NOMBRES"] }
+    /^Keywords(\[|=)/ && palabras != "" { next }
+    /^(Actions|X-GNOME-UsesNotifications)=/ { next }
+    { print }
+    $0 == "[Desktop Entry]" {
+      if (palabras != "") print palabras
+      if (nombres != "") print "Actions=" nombres
+      print "X-GNOME-UsesNotifications=true"
+    }' "$2" >"$2.nuevo" && mv "$2.nuevo" "$2" || return 1
+  printf '%s' "$grupos" >>"$2"
+
+  # EL BOTÓN DERECHO DEL GESTOR DE FICHEROS. El menú de servicio de Dolphin; para Archivos de
+  # GNOME, `instalar_sh` hace de él un guion.
+  clave=""
+  case "$esquema" in
+  sytue-mail | sytueoffice-mail) clave=shell.os.sendMail ;;
+  sytue-drive) clave=shell.os.uploadDrive ;;
+  sytueoffice-one) buscador_linux "$id" "$(sed -n 's/^Name=//p' "$2" | head -1)" "$3" || return 1 ;;
+  esac
+  [ -n "$clave" ] || return 0
+  textos="$(nombres_desktop Name "$clave" "$app" "$coletilla")" || return 1
+  mkdir -p "$3/kio/servicemenus"
+  # `application/octet-stream` es cualquier fichero, y ninguna carpeta (KIO,
+  # kfileitemactions.cpp). KDE solo ejecuta los de la carpeta de la persona si son ejecutables.
+  cat >"$3/kio/servicemenus/$id.desktop" <<D
+[Desktop Entry]
+Type=Service
+MimeType=application/octet-stream;
+Actions=$ejecutable;
+
+[Desktop Action $ejecutable]
+$textos
+Icon=$id
+Exec=$ejecutable %F
+D
+  chmod 0755 "$3/kio/servicemenus/$id.desktop"
+}
+
 tipos_de() { # <dir de la app> -> un tipo MIME por línea
   local ext
   for ext in $(extensiones_de "$1"); do
@@ -1335,9 +1667,10 @@ plist_documentos() { # <dir de la app>
     uti="$(uti_de "$ext")" || return 1
     mime="$(tipo_mime "$ext")" || return 1
     # Los de iWork se abren convertidos y nunca se guardan en su formato: la app los LEE
-    # y no se queda con ellos en un Mac que tenga Pages, Numbers o Keynote.
+    # y no se queda con ellos en un Mac que tenga Pages, Numbers o Keynote. Los libros con
+    # macros, igual: se abren sin ellas y como copia aparte.
     case "$ext" in
-    pages | numbers | key) rol=Viewer rango=Alternate ;;
+    pages | numbers | key | xlsm) rol=Viewer rango=Alternate ;;
     *) rol=Editor rango=Owner ;;
     esac
     [ "$i" -gt 0 ] || printf 'Add :CFBundleDocumentTypes array\n'
@@ -1804,6 +2137,22 @@ if [ "$plataforma" = esquemas ]; then
     nsis_esquemas_extra "$extra" "$a" "$(metadato "$d" Name)" "${PREFIJO}$(basename "$d")"
     nsis_quitar_esquemas_extra "$extra" "$a" "$(metadato "$d" Name)"
     ;;
+  *) exit 2 ;;
+  esac
+  exit 0
+fi
+if [ "$plataforma" = integracion ]; then
+  so="${1:?uso: $0 integracion <windows|linux|apple> <app|directorio> …}"
+  d="${2:?uso: $0 integracion <windows|linux|apple> <app|directorio> …}"
+  [ -d "$d" ] || d="$FYNE/$ARBOL/$2"
+  case "$so" in
+  windows)
+    set -- "$d" "$(metadato "$d" ID)" "$(metadato "$d" Name)" "${PREFIJO}$(basename "$d")"
+    nsis_integracion "$@" || exit 1
+    nsis_quitar_integracion "$@" || exit 1
+    ;;
+  linux) desktop_integracion "$d" "${3:?falta el .desktop}" "${4:?falta la carpeta share}" || exit 1 ;;
+  apple) servicios_apple "$d" "${3:?falta el Info.plist}" "${4:?falta la carpeta de recursos}" || exit 1 ;;
   *) exit 2 ;;
   esac
   exit 0
@@ -2827,6 +3176,7 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
       while IFS= read -r o; do /usr/libexec/PlistBuddy -c "$o" "$plist"; done <<<"$refresco"
     fi
   fi
+  [ "$p" != macos ] || servicios_apple "$dir" "$plist" "$recursos" || return 1
   usos="$(usos_apple "$p" "$dir")" || return 1
   # Sin `read -a` de un `<(…)`: una clave por línea, a un array que el bash 3.2 del Mac lee.
   while IFS= read -r o; do [ -z "$o" ] || claves+=("$o"); done <<<"$usos"
@@ -3660,6 +4010,7 @@ XML
       mkdir -p "$caja/sytue-$b/share/mime/packages"
       mime_office >"$caja/sytue-$b/share/mime/packages/sytue-office.xml"
     fi
+    desktop_integracion "$dir" "$caja/sytue-$b/share/applications/$(basename "$entrada")" "$caja/sytue-$b/share"
     rm -rf "$reempaque"
     ;;
   macos | ios | iossimulator)
@@ -3896,6 +4247,7 @@ XML
   WriteRegStr HKCU "Software\\Classes\\$esquema\\shell\\open\\command" "" '"\$INSTDIR\\$ejecutable.exe" "%1"'
 $(nsis_abrir_con "$extensiones" "$appid" "$nombre" "$ejecutable")
 $(nsis_esquemas_extra "$esquemas_extra" "$appid" "$nombre" "$ejecutable")
+$(nsis_integracion "$dir" "$appid" "$nombre" "$ejecutable")
   ; LA AUMID: una app sin paquete no puede enseñar toasts con un identificador que
   ; Windows no conoce, y los avisos (los de Fyne y los que llevan clic en
   ; apps/nucleo/sistema/escritorio) usan el de la app. Es lo que registra también
@@ -3910,6 +4262,7 @@ NSI
   DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\$appid"
 $(nsis_quitar_abrir_con "$extensiones" "$appid" "$nombre")
 $(nsis_quitar_esquemas_extra "$esquemas_extra" "$appid" "$nombre")
+$(nsis_quitar_integracion "$dir" "$appid" "$nombre" "$ejecutable")
 NSI
   fi
 

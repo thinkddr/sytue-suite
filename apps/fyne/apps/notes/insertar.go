@@ -58,7 +58,7 @@ func (e *EditorNota) menuInsertar(disparador fyne.CanvasObject) {
 		activa = min(activa, max(len(visibles)-1, 0))
 		filas := make([]fyne.CanvasObject, 0, len(visibles)+1)
 		for i, c := range visibles {
-			s := sugerencia{glifo: c.glifo, icono: c.icono, rotulo: e.rotuloComando(c), detalle: pistaComando(c), elegir: func() { elegir(c) }}
+			s := sugerencia{glifo: c.glifo, icono: c.icono, rotulo: e.rotuloComando(c), detalle: pistaComando(c), desc: e.descComando(c), elegir: func() { elegir(c) }}
 			f := nuevaFilaSugerencia(e, s, i, i == activa, anchoMenuSug, v)
 			f.alEncima = func() {
 				if activa != i {

@@ -94,22 +94,41 @@ func (s *Store) ListMemberships(ctx context.Context) ([]domain.Membership, error
 func (s *Store) UpsertMembership(ctx context.Context, sub string, role domain.Role) (domain.Membership, error) {
 	t := tenancy.MustFrom(ctx)
 	var m domain.Membership
-	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		if err := guardLastOwner(ctx, tx, t.Slug, sub, role); err != nil {
-			return err
-		}
-		row := tx.QueryRow(ctx, `
-			INSERT INTO memberships (tenant, sub, role)
-			VALUES ($1, $2, $3)
-			ON CONFLICT (tenant, sub) DO UPDATE SET role = EXCLUDED.role
-			RETURNING tenant, sub, role, created_at`,
-			t.Slug, sub, string(role))
-		e := row.Scan(&m.Tenant, &m.Sub, &m.Role, &m.CreatedAt)
-		if checkViolation(e) {
-			return domain.ErrInvalidInput
-		}
+	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) (e error) {
+		m, e = ponerRol(ctx, tx, t.Slug, sub, role)
 		return e
 	})
+	return m, err
+}
+
+// ponerRol da a sub su rol en la transacción en curso: quien cambia un rol —el equipo o
+// una invitación aceptada— pasa por aquí. No deja la organización sin ningún owner.
+//
+// Dejar de administrar revoca los tokens de API que esa persona emitió, igual que la
+// baja: solo los emiten owner y admin, y uno con scope deploy publica en producción y
+// cambia lo que se ejecuta, que es justo lo que se le acaba de quitar.
+func ponerRol(ctx context.Context, tx pgx.Tx, tenant, sub string, role domain.Role) (domain.Membership, error) {
+	var m domain.Membership
+	if err := guardLastOwner(ctx, tx, tenant, sub, role); err != nil {
+		return m, err
+	}
+	if role != domain.RoleOwner && role != domain.RoleAdmin {
+		if _, err := tx.Exec(ctx, `
+			DELETE FROM api_tokens WHERE tenant=$1 AND created_by=$2 AND EXISTS (
+				SELECT 1 FROM memberships WHERE tenant=$1 AND sub=$2 AND role IN ('owner', 'admin'))`,
+			tenant, sub); err != nil {
+			return m, fmtErr("revocar tokens de quien deja de administrar", err)
+		}
+	}
+	err := tx.QueryRow(ctx, `
+		INSERT INTO memberships (tenant, sub, role)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (tenant, sub) DO UPDATE SET role = EXCLUDED.role
+		RETURNING tenant, sub, role, created_at`,
+		tenant, sub, string(role)).Scan(&m.Tenant, &m.Sub, &m.Role, &m.CreatedAt)
+	if checkViolation(err) {
+		return m, domain.ErrInvalidInput
+	}
 	return m, err
 }
 

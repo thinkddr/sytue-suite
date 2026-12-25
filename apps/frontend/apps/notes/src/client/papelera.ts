@@ -5,9 +5,22 @@
  * La papelera: qué dice cada fila de cuándo se vaciará. Es `caducidadPapelera` de
  * `paneles.go` en Fyne, con la misma regla.
  */
+import { contiene } from '@sytue/i18n';
 import type { TrashedNote } from '@sytue/api-clients';
+import { textoDeNota } from './extracto.js';
 
 const DIA_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * ¿Encuentra `q` esta nota? Mira el título, el texto y el cuaderno. De una cifrada, solo
+ * el cuaderno: lo demás no lo sabe nadie sin su clave.
+ */
+export function coincideEnPapelera(n: TrashedNote, q: string): boolean {
+  const donde = n.content_cipher
+    ? [n.notebook_title]
+    : [n.title, textoDeNota(n.content ?? ''), n.notebook_title];
+  return donde.some((s) => contiene(s ?? '', q));
+}
 
 /** Lo que pinta la fila: la clave del catálogo y, si la lleva, la cuenta de días. */
 export type Caducidad =

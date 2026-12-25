@@ -61,7 +61,7 @@ func crudoDe(m image.Image, nc int) string {
 	return b.String()
 }
 
-// pdfConImagenEn pone la imagen, el objeto 5, cubriendo la página de 200×200.
+// pdfConImagenEn pone la imagen, el objeto 5, a 200×200: su cuarto de abajo a la izquierda es la página.
 func pdfConImagenEn(t *testing.T, w, h int, extra, datos string, otros ...string) []byte {
 	t.Helper()
 	img := fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d %s /Length %d >>\nstream\n%s\nendstream",
@@ -119,7 +119,7 @@ func TestComprimirNoCambiaLosColoresDeLaImagen(t *testing.T) {
 				t.Errorf("%s: el JPEG no lleva %d componentes", c.nombre, c.comps)
 			}
 			despues := renderPagina(t, out)
-			for _, p := range [][2]int{{20, 20}, {100, 100}, {180, 40}, {60, 170}} {
+			for _, p := range [][2]int{{5, 5}, {50, 50}, {95, 20}, {30, 90}} {
 				a, b := rgbDe(antes, p[0], p[1]), rgbDe(despues, p[0], p[1])
 				for k := range 3 {
 					if d := a[k] - b[k]; d > 6 || d < -6 {
@@ -131,7 +131,8 @@ func TestComprimirNoCambiaLosColoresDeLaImagen(t *testing.T) {
 	}
 }
 
-// Lo que un JPEG estropearía se queda como está, byte a byte en sus muestras.
+// Lo que un JPEG estropearía se queda como está, byte a byte en sus muestras. Las tintas de una
+// foto de imprenta no: van a un JPEG de cuatro componentes.
 func TestComprimirNoPasaAJPEGLoQueNoDebe(t *testing.T) {
 	t.Parallel()
 	const w, h = 256, 256
@@ -150,7 +151,7 @@ func TestComprimirNoPasaAJPEGLoQueNoDebe(t *testing.T) {
 		w, h, tocadas        int
 		otros                []string
 	}{
-		{"CMYK", "/ColorSpace /DeviceCMYK /BitsPerComponent 8 /Filter /DCTDecode", cmyk, w, h, 0, nil},
+		{"CMYK, con sus cuatro tintas", "/ColorSpace /DeviceCMYK /BitsPerComponent 8 /Filter /DCTDecode", cmyk, w, h, 1, nil},
 		{"un icono", color8, crudoDe(fotoDePrueba(99, 99), 3), 99, 99, 0, nil},
 		{"en Lab", "/ColorSpace [/Lab << /WhitePoint [0.95 1 1.09] >>] /BitsPerComponent 8 /Filter /DCTDecode", jpg, w, h, 0, nil},
 		{"suelta de una tinta plana", "/ColorSpace " + azulDeTinta + " /BitsPerComponent 8", crudoDe(foto, 1), w, h, 0, nil},
@@ -189,16 +190,13 @@ func TestReducirPromedia(t *testing.T) {
 			g.Pix[i] = 255
 		}
 	}
-	r, ok := reducir(g, 100).(*image.Gray)
+	r, ok := reducir(g, 100, 75).(*image.Gray)
 	if !ok || r.Rect != image.Rect(0, 0, 100, 75) {
-		t.Fatalf("debería seguir en gris y medir 100×75: %T", reducir(g, 100))
+		t.Fatalf("debería seguir en gris y medir 100×75: %T", reducir(g, 100, 75))
 	}
 	for i, v := range r.Pix {
 		if v < 118 || v > 138 {
 			t.Fatalf("muestra %d: %d, quería el gris de la rejilla", i, v)
 		}
-	}
-	if reducir(g, 400) != image.Image(g) {
-		t.Error("la que ya cabe no se toca")
 	}
 }

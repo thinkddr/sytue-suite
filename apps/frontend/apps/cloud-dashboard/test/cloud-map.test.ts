@@ -25,10 +25,15 @@ const {
   mapProject,
   addDomain,
   servicesNotYetLive,
+  loadServices,
   loadUsage,
   loadBillingAccount,
   loadDbTables,
   loadDeployments,
+  loadDbApiInfo,
+  loadDbRows,
+  loadOrg,
+  loadService,
   loadStorage,
   loadUsageByProject,
 } = await import('../src/lib/cloud.js');
@@ -67,7 +72,7 @@ function stubFetch(addResponse: unknown): () => void {
   const real = globalThis.fetch;
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input instanceof Request ? input.url : input);
-    const body = url.includes('/domains') ? addResponse : { projects: [base] };
+    const body = /\/(domains|services)$/.test(url) ? addResponse : { projects: [base] };
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { 'content-type': 'application/json' },
@@ -254,15 +259,90 @@ test('un 403 al listar el bucket llega como error, no como bucket vacío', async
   expect(res.error?.status).toBe(403);
 });
 
-test('el reparto por proyecto pide el tope y dice cuándo no cabe entero', async () => {
-  const registro = { project_id: 'p1', metric: 'build_minutes', quantity: 1, unit: 'min' };
-  const proyecto = mapProject(base, []);
-  const pedir = (n: number) =>
-    con({ usage: Array(n).fill(registro), records: Array(n).fill(registro) }, 200, async (urls) => {
-      const r = await loadUsageByProject(session, [proyecto], 'sin proyecto');
-      expect(urls[0]).toContain('limit=1000');
-      return r;
-    });
-  expect((await pedir(3)).parcial).toBe(false);
-  expect((await pedir(1000)).parcial).toBe(true);
+test('ante un error no se inventan credenciales, filas ni plan', async () => {
+  // Se servían los de la demostración: una cadena de conexión y unas filas que no son de nadie.
+  const [bucket, api, filas, org] = await con({ error: 'internal' }, 500, () =>
+    Promise.all([
+      loadStorage(session, 'es', 'mi-app'),
+      loadDbApiInfo(session, 'mi-app'),
+      loadDbRows(session, 'mi-app', 'public', 'users'),
+      loadOrg({ ...session, user: { sub: 'ana', tenant: 'acme' } } as unknown as typeof session),
+    ]),
+  );
+  expect([bucket.data.endpoint, bucket.data.bucket, bucket.data.objects]).toEqual(['', '', []]);
+  expect(Object.values(api.data).join('')).toBe('');
+  expect(filas.data).toEqual({ columns: [], rows: [], totalRows: 0 });
+  expect(org.data.plan).toBe('free');
+  expect(org.data.name).toBe('acme');
+});
+
+test('de dos bases manda la que está en marcha, con su hora de copia', async () => {
+  const pg = (id: string, status: string, config = {}) => ({
+    id,
+    kind: 'postgres',
+    name: id,
+    status,
+    config,
+  });
+  const services = [pg('vieja', 'failed'), pg('buena', 'ready', { backup_schedule: '0 4 * * *' })];
+  const { data } = await con({ projects: [base], services }, 200, () =>
+    loadService(session, 'mi-app', 'postgres'),
+  );
+  expect([data?.id, data?.backupSchedule]).toEqual(['buena', '0 4 * * *']);
+});
+
+test('el reparto por proyecto lo hace el control-plane, con todo lo medido', async () => {
+  // Se sumaban aquí los registros sueltos, que paran en mil: tres días y medio de un proyecto.
+  const parte = (project_id: string | undefined, metric: string, total: number) => ({
+    project_id,
+    metric,
+    total,
+    unit: 'min',
+  });
+  const usage = [
+    parte('p1', 'a', 5),
+    parte('p1', 'b', 2),
+    parte('borrado', 'a', 1),
+    parte(undefined, 'a', 3),
+  ];
+  await con({ usage }, 200, async (urls) => {
+    const { data } = await loadUsageByProject(session, [mapProject(base, [])], 'sin proyecto');
+    expect(new URL(urls[0]!, 'http://x').searchParams.get('group_by')).toBe('project');
+    expect(data.map((p) => [p.name, p.metrics.map((m) => m.total)])).toEqual([
+      ['Mi app', [5, 2]],
+      ['borrado', [1]],
+      ['sin proyecto', [3]],
+    ]);
+  });
+});
+
+test('un servicio que no arranca lo dice, con su motivo', async () => {
+  // El control-plane lo deja en «provisioning» y apunta por qué: antes se veía
+  // «aprovisionando» para siempre. Y uno que se está borrando no se está creando.
+  const servicio = (extra: object) => ({ id: 's', kind: 'postgres', name: 'db', ...extra });
+  const restore = stubFetch({
+    services: [
+      servicio({ status: 'provisioning', last_error: 'cuota agotada' }),
+      servicio({ status: 'deleting' }),
+      servicio({ status: 'provisioning' }),
+    ],
+  });
+  try {
+    const { data } = await loadServices(session, 'mi-app');
+    expect(data.map((s) => [s.status, s.problem])).toEqual([
+      ['failed', 'cuota agotada'],
+      ['deleting', undefined],
+      ['provisioning', undefined],
+    ]);
+  } finally {
+    restore();
+  }
+});
+
+test('ningún tipo de servicio sale con su código', async () => {
+  const { nombreDeServicio } = await import('../src/lib/servicios.js');
+  const { useT } = await import('../src/i18n/index.js');
+  const t = useT('es');
+  for (const kind of ['postgres', 'storage', 'functions', 'cron', 'job', 'worker', 'app', 'auth'])
+    expect(nombreDeServicio(t, kind)).not.toBe(kind);
 });

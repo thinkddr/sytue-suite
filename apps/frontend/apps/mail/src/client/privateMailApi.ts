@@ -502,6 +502,8 @@ export function createPrivateMailApi(client: PrivateMailClient) {
     listMailboxes: async () => {
       return { mailboxes: ((await call<RawMailbox[] | null>('mailboxes')) ?? []).map(box) };
     },
+    // Cuánto hay en el buzón que no se puede leer, y por eso no sale (`Ilegibles` del núcleo).
+    countUnreadable: async (): Promise<number> => (await call<number | null>('unreadable')) ?? 0,
     listEmails: async (id: string, opts?: { limit?: number; cursor?: string }) => {
       const v = await call<{ messages: RawMessage[] | null; cursor: string }>('messages', {
         id,

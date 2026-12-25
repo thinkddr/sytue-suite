@@ -796,6 +796,18 @@ func (d *Documento) entre(a, b Pos) *Documento {
 	return c
 }
 
+// fragmentoHTML es `entre` para el portapapeles. Un trozo de un solo bloque va sin su `<p>`:
+// con él, pegarlo a media frase en otro programa la partiría en dos.
+func (d *Documento) fragmentoHTML(a, b Pos) string {
+	a, b = ordenar(a, b)
+	c := d.entre(a, b)
+	if a.B != b.B || (a.O <= inicioEditable(d.Bloques[a.B]) && b.O >= largo(d.Bloques[a.B])) || c.Bloques[0].Celda.Tabla != nil {
+		return c.ParaGuardar()
+	}
+	suelto := (&Documento{Bloques: []Bloque{{Tipo: Parrafo, Etiqueta: "p", Tramos: c.Bloques[0].Tramos}}}).ParaGuardar()
+	return strings.TrimSuffix(strings.TrimPrefix(suelto, "<p>"), "</p>")
+}
+
 // ParaGuardar es el HTML que se manda: el del modelo, con lo que el navegador pondría para
 // que la nota se vea igual al volver. Un bloque vacío lleva su `<br>` (un `<p></p>` no
 // ocupa ni una línea), y un salto al final de un bloque, otro (el último `<br>` de un

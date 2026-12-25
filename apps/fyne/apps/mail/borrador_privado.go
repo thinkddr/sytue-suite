@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -106,7 +107,7 @@ func (b *Buzon) guardarBorradorPrivado(rd *redaccion, silencioso, yCerrar bool) 
 	input := pending.input
 	input.MIME = bytes.Clone(input.MIME)
 	attempt, prepared := pending.attempt, pending.prepared
-	rd.guardando = true
+	rd.guardando, rd.auto = true, silencioso && !state.closeAfter
 	b.pintarBotonesRedactor(rd)
 	pedir(b, func(ctx context.Context) (privateDraftResult, error) {
 		result := privateDraftResult{attempt: attempt, prepared: prepared}
@@ -136,7 +137,12 @@ func (b *Buzon) resultadoBorradorPrivado(rd *redaccion, pending *privateDraftRev
 		clear(pending.input.MIME)
 		pending.input.MIME = nil
 	}
+	if err == nil && silencioso {
+		rd.guardadoA = time.Now()
+	}
 	b.pintarBotonesRedactor(rd)
+	// Lo que se pidió mientras tanto (enviar) va detrás, si no hay otra revisión en marcha.
+	defer b.guardadoAcabado(rd)
 	if err != nil {
 		// Otro dispositivo eliminó el borrador mientras se guardaba: esa revisión ya no se
 		// puede guardar nunca. Lo escrito sigue aquí y se vuelve a preparar entero.
@@ -152,7 +158,11 @@ func (b *Buzon) resultadoBorradorPrivado(rd *redaccion, pending *privateDraftRev
 				return
 			}
 		}
-		if !silencioso || state.closeAfter {
+		// Con esta revisión pendiente no se puede enviar: se dice, y no se insiste sola.
+		esperaba := rd.alAcabar != nil
+		rd.alAcabar = nil
+		b.pintarBotonesRedactor(rd)
+		if !silencioso || state.closeAfter || esperaba {
 			b.borradorNoGuardado(rd)
 		}
 		return
@@ -178,6 +188,9 @@ func (b *Buzon) terminarBorradorPrivado(rd *redaccion) {
 		b.avisar(ui.AvisoExito, "compose.draftSaved", nil)
 	}
 	next := state.next
+	if state.discardEdits {
+		b.borrarBorrador(rd.r.B.ID) // descartar es no querer lo escrito, tampoco lo ya guardado
+	}
 	b.cerrar(rd)
 	if next != nil {
 		b.abrirRedactor(*next)

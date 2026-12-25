@@ -7,18 +7,21 @@
  * (`apps/nucleo/pdf`, `page_operation_test.go` y `layer_operation_test.go`).
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { render, type ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { DialogosDelEditor } from '@sytue/ui';
 import { docsT } from '../i18n';
-import type { Campo, CamposDeLoMarcado, Contenido } from './api';
+import type { Campo, CamposDeLoMarcado, Contenido, DivisionPropuesta } from './api';
+import { PasoContext, type PasoEnCurso } from './camposDeDialogo';
 import { camposPorPagina } from './CamposEnPagina';
 import { DialogoDeSello } from './DialogoDeSello';
+import type { SelloPuesto } from './visor';
 import { Dividir, Recomponer } from './DialogosDePaginas';
 import { FuenteContext, type FuentePdf } from './fuente';
 import { ImagenesDelDocumento } from './ImagenesDelDocumento';
+import { ImprimirPaginas } from './ImprimirPaginas';
 import { OrdenDeCampos } from './OrdenDeCampos';
 import { RepetirCampos } from './RepetirCampos';
 import { OrganizadorDePaginas } from './OrganizadorDePaginas';
@@ -165,6 +168,28 @@ test('el organizador mueve, gira, duplica y quita, y lo manda todo de una vez', 
   expect(cerrado).toBe(1);
 });
 
+test('el organizador intercambia dos páginas, y con más las pone al revés', async () => {
+  montar(<OrganizadorDePaginas {...comunes(contenido(5))} svgs={{}} onPedir={() => undefined} />);
+  const cambiar = () => boton(t('pdf.organizer.swap'));
+  expect(cambiar().disabled).toBe(true);
+  expect(boton(t('pdf.view.rotateLeft')).disabled).toBe(true);
+  await act(async () => cartas()[1]!.click());
+  expect(cambiar().disabled).toBe(true);
+  expect(boton(t('pdf.view.rotateLeft')).disabled).toBe(false);
+  await act(async () => cartas()[4]!.click());
+  await act(async () => cambiar().click());
+  expect(orden()).toBe('1 5 3 4 2');
+  await act(async () => cartas()[2]!.click());
+  expect(() => cambiar()).toThrow();
+  await pulsar(t('pdf.op.invertir'));
+  expect(orden()).toBe('1 2 3 4 5');
+  await act(async () => cartas()[0]!.click());
+  await pulsar(t('pdf.op.invertir'));
+  expect(orden()).toBe('5 3 2 4 1');
+  await enviar();
+  expect((pedidos[0]!.campos as Record<string, string>).paginas).toBe('5,3,2,4,1');
+});
+
 test('el organizador no deja quedarse sin páginas, y si falla no se pierde lo ordenado', async () => {
   const c = contenido(2);
   montar(<OrganizadorDePaginas {...comunes(c)} svgs={{}} onPedir={() => undefined} />);
@@ -185,9 +210,119 @@ test('el organizador no deja quedarse sin páginas, y si falla no se pierde lo o
 
 /* --- Dividir --------------------------------------------------------------- */
 
+/** Lo que se le ha preguntado al motor, y su contraseña. */
+let preguntado: [unknown, string | undefined][];
+/** La fuente de «Dividir», que contesta lo que se le diga. */
+const deDivision = (contesta: () => Promise<DivisionPropuesta> = () => Promise.reject(Error())) => {
+  preguntado = [];
+  const proponerDivision = (que: unknown, clave?: string) => {
+    preguntado.push([que, clave]);
+    return contesta();
+  };
+  return { fuente: { proponerDivision } as unknown as FuentePdf, clave: 'abre' };
+};
+const pasa = (ms: number) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const como = (que: string) => escribir(t('pdf.split.how'), que);
+
+test('dividir por tamaño pregunta al motor al acabar de escribir, y avisa de lo que no cabe', async () => {
+  const partes = [
+    { desde: 0, hasta: 3, bytes: 900_000 },
+    { desde: 4, hasta: 4, bytes: 5_000_000 },
+    { desde: 5, hasta: 8, bytes: 1_572_864 },
+  ];
+  const de = deDivision(() => Promise.resolve({ partes }));
+  montar(<Dividir {...comunes(contenido(9))} {...de} onHecho={() => undefined} />);
+  await como('tamano');
+  expect(texto()).toContain(t('pdf.working'));
+  expect(boton(t('pdf.apply')).disabled).toBe(true);
+  await escribir(t('pdf.split.maxSize'), '1');
+  await pasa(50);
+  await escribir(t('pdf.split.maxSize'), '1.5');
+  await pasa(700);
+  // Una vez, y no una por tecla.
+  expect(preguntado).toEqual([[{ por: 'tamano', maximo: 1_572_864 }, 'abre']]);
+  expect(texto()).toContain(t('pdf.split.count', { n: 3 }));
+  // Lo que mide justo eso, cabe.
+  expect(texto()).toContain(t('pdf.split.over', { pages: '5' }));
+  expect(texto()).not.toContain('5, 6-9');
+  expect(texto()).not.toContain(t('pdf.working'));
+  await enviar();
+  expect(pedidos.map((p) => (p.campos as Record<string, string>).paginas)).toEqual([
+    '1-4',
+    '5',
+    '6-9',
+  ]);
+  expect(cerrado).toBe(1);
+});
+
+test('un tamaño que no puede ser ni se pregunta, y lo de otro tamaño no se aplica', async () => {
+  const de = deDivision(() => Promise.resolve({ partes: [{ desde: 0, hasta: 8, bytes: 1 }] }));
+  montar(<Dividir {...comunes(contenido(9))} {...de} onHecho={() => undefined} />);
+  await como('tamano');
+  await pasa(700);
+  expect(boton(t('pdf.apply')).disabled).toBe(false);
+  for (const mal of ['0.009', '', '-3']) {
+    await escribir(t('pdf.split.maxSize'), mal);
+    await pasa(700);
+    expect(boton(t('pdf.apply')).disabled).toBe(true);
+    expect(texto()).not.toContain(t('pdf.working'));
+  }
+  expect(preguntado).toHaveLength(1);
+});
+
+test('dividir por las páginas en blanco dice cuáles se quedan fuera', async () => {
+  let hay: DivisionPropuesta = {
+    partes: [
+      { desde: 1, hasta: 2 },
+      { desde: 5, hasta: 5 },
+    ],
+    blancas: [0, 3, 4, 6],
+  };
+  const de = deDivision(() => Promise.resolve(hay));
+  montar(<Dividir {...comunes(contenido(7))} {...de} onHecho={() => undefined} />);
+  await como('blancas');
+  await pasa(5);
+  expect(preguntado).toEqual([[{ por: 'blancas' }, 'abre']]);
+  expect(texto()).toContain(t('pdf.split.skipped', { pages: '1, 4-5, 7' }));
+  await enviar();
+  expect(pedidos.map((p) => (p.campos as Record<string, string>).paginas)).toEqual(['2-3', '6']);
+
+  const otra = async (que: DivisionPropuesta, dice: string) => {
+    hay = que;
+    await como('cada');
+    expect(boton(t('pdf.apply')).disabled).toBe(false);
+    act(() => render(null, host));
+    montar(<Dividir {...comunes(contenido(7))} {...de} onHecho={() => undefined} />);
+    await como('blancas');
+    await pasa(5);
+    expect(texto()).toContain(dice);
+    expect(boton(t('pdf.apply')).disabled).toBe(true);
+  };
+  await otra({ partes: [{ desde: 0, hasta: 6 }] }, t('pdf.split.noBlank'));
+  await otra(
+    { partes: [], blancas: [0, 1, 2, 3, 4, 5, 6] },
+    t('pdf.split.skipped', { pages: '1-7' }),
+  );
+  await otra(
+    { partes: [{ desde: 0, hasta: 0 }], blancas: [1], hay_mas: true },
+    t('pdf.split.tooMany', { max: 50 }),
+  );
+});
+
+test('si el motor no puede decir cómo se divide, se dice', async () => {
+  montar(<Dividir {...comunes(contenido(7))} {...deDivision()} onHecho={() => undefined} />);
+  await como('blancas');
+  await pasa(5);
+  expect(texto()).toContain(t('pdf.error.offline'));
+  expect(texto()).not.toContain(t('pdf.working'));
+  expect(boton(t('pdf.apply')).disabled).toBe(true);
+  await como('cada');
+  expect(texto()).not.toContain(t('pdf.error.offline'));
+});
+
 test('dividir cada tantas páginas: un extraer por trozo, con su número', async () => {
   let dicho = '';
-  montar(<Dividir {...comunes(contenido(7))} onHecho={(m) => (dicho = m)} />);
+  montar(<Dividir {...comunes(contenido(7))} {...deDivision()} onHecho={(m) => (dicho = m)} />);
   await escribir(t('pdf.split.pagesPerFile'), '3');
   expect(texto()).toContain(t('pdf.split.count', { n: 3 }));
   await enviar();
@@ -202,7 +337,7 @@ test('dividir cada tantas páginas: un extraer por trozo, con su número', async
 
 test('dividir dice qué trozos no se guardaron, y no admite más ficheros de los que caben', async () => {
   fallan = [2];
-  montar(<Dividir {...comunes(contenido(60))} onHecho={() => undefined} />);
+  montar(<Dividir {...comunes(contenido(60))} {...deDivision()} onHecho={() => undefined} />);
   await escribir(t('pdf.split.pagesPerFile'), '1');
   expect(boton(t('pdf.apply')).disabled).toBe(true); // sesenta ficheros
   await escribir(t('pdf.split.how'), 'escritos');
@@ -217,7 +352,7 @@ test('dividir un documento firmado pregunta una vez, no una por fichero', async 
   const c = contenido(4, { firmas: [{}] } as unknown as Partial<Contenido>);
   montar(
     <>
-      <Dividir {...comunes(c)} onHecho={() => undefined} />
+      <Dividir {...comunes(c)} {...deDivision()} onHecho={() => undefined} />
       <DialogosDelEditor />
     </>,
   );
@@ -276,6 +411,36 @@ test('intercalar, partir, varias por hoja y folleto mandan los campos del motor'
       op: 'paginas',
       campos: { op: 'varias', folleto: '1', anotaciones: 'solo-pagina' },
       sufijo: t('pdf.suffix.booklet'),
+    },
+  ]);
+});
+
+test('partir en una cuadrícula manda sus columnas y sus filas, y una sola casilla no parte', async () => {
+  montar(<Recomponer {...comunes(contenido(3))} nombre="Plano" />);
+  await escribir(t('pdf.recompose.what'), 'cuadricula');
+  expect(texto()).toContain(t('pdf.recompose.grid.note'));
+  await enviar();
+  await escribir(t('pdf.recompose.columns'), '1');
+  expect(boton(t('pdf.apply')).disabled).toBe(false);
+  await escribir(t('pdf.recompose.rows'), '1');
+  expect(boton(t('pdf.apply')).disabled).toBe(true);
+  await escribir(t('pdf.recompose.what'), 'varias');
+  expect(boton(t('pdf.apply')).disabled).toBe(false);
+  await escribir(t('pdf.recompose.what'), 'cuadricula');
+  await escribir(t('pdf.recompose.rows'), '4');
+  await marcar(t('pdf.recompose.fromRight'));
+  await escribir(t('pdf.dialog.organizar.pages'), '2-3');
+  await enviar();
+  expect(pedidos).toEqual([
+    {
+      op: 'paginas',
+      campos: { op: 'partir', columnas: '2', filas: '2' },
+      sufijo: t('pdf.suffix.halved'),
+    },
+    {
+      op: 'paginas',
+      campos: { op: 'partir', columnas: '1', filas: '4', derecha: '1', paginas: '2-3' },
+      sufijo: t('pdf.suffix.halved'),
     },
   ]);
 });
@@ -359,7 +524,11 @@ test('el resumen de comentarios va con sus palabras, y sin comentarios no se pid
   await escribir('Qué lleva', 'paginas');
   await escribir('Agrupar por', 'autor');
   await enviar();
+  await escribir(t('pdf.dialog.organizar.pages'), '2');
+  await enviar();
   const [lista, conPaginas] = pedidos as { campos: Record<string, string>; sufijo: string }[];
+  expect(conPaginas!.campos).not.toHaveProperty('paginas');
+  expect(pedidos[2]!.campos).toMatchObject({ conpaginas: '1', paginas: '2' });
   expect(lista).toMatchObject({ op: 'resumen-comentarios', sufijo: 'comentarios' });
   expect(lista!.campos).toEqual({ agrupar: 'pagina', rotulos: expect.any(String) as string });
   expect(conPaginas!.campos).toMatchObject({ agrupar: 'autor', conpaginas: '1' });
@@ -371,8 +540,12 @@ test('el resumen de comentarios va con sus palabras, y sin comentarios no se pid
     Highlight: 'Resaltado',
     DeOtroFabricante: 'Comentario',
     Accepted: 'Aceptado',
+    respuesta: 'Respuesta',
+    'columna-numero': 'N.º',
+    'columna-fecha': 'Fecha',
+    'columna-estado': 'Estado de revisión',
   });
-  expect(cerrado).toBe(2);
+  expect(cerrado).toBe(3);
 
   montar(<ResumenDeComentarios {...comunes(contenido(2))} {...deMarcado} nombre="Contrato" />);
   expect(boton(t('pdf.apply')).disabled).toBe(true);
@@ -434,6 +607,29 @@ test('el texto marcado se ve, se copia y se guarda en el formato que se elija', 
     expect(texto()).toContain(t('pdf.report.marked.none'));
     expect(boton(t('pdf.menu.download')).disabled).toBe(true);
     expect(boton(t('pdf.ai.copy')).disabled).toBe(true);
+
+    expect(leidos.at(-1)).not.toHaveProperty('lista');
+
+    // Todos en una hoja: sin formato que elegir, y solo los de esas páginas.
+    await escribir('Formato', 'md');
+    await escribir('Qué lleva', 'hoja');
+    expect(leidos.at(-1)).toMatchObject({ formato: 'csv', lista: 'comentarios' });
+    expect(leidos.at(-1)).not.toHaveProperty('paginas');
+    expect(texto()).not.toContain(t('pivot.format'));
+    expect(texto()).toContain(t('pdf.report.none'));
+    cuantos = 2;
+    const antes = leidos.length;
+    await escribir(t('pdf.dialog.organizar.pages'), '9');
+    await act(() => new Promise((ya) => setTimeout(ya, 350)));
+    expect(leidos).toHaveLength(antes);
+    expect(boton(t('pdf.menu.download')).disabled).toBe(true);
+    await escribir(t('pdf.dialog.organizar.pages'), '1');
+    await escribir(t('pdf.dialog.organizar.pages'), '2');
+    await act(() => new Promise((ya) => setTimeout(ya, 350)));
+    expect(leidos.slice(antes).map((x) => x.paginas)).toEqual(['2']);
+    expect(document.querySelector('pre')!.getAttribute('aria-label')).toBe('Comentarios');
+    await enviar();
+    expect(bajado.at(-1)).toBe('Contrato - Comentarios.csv');
 
     const permisos = { Copiar: false, SoloConClaveDeDueno: true } as Contenido['permisos'];
     abrir(contenido(2, { anotaciones, permisos }));
@@ -671,7 +867,15 @@ let puestas: () => Promise<{ capas: CapaPuesta[] | null }>;
 let conClave: (string | undefined)[];
 
 let vista: VistaPdf;
-function ConVista({ dialogo, c }: { dialogo: 'capas' | 'herramientas'; c: Contenido }) {
+function ConVista({
+  dialogo,
+  c,
+  paso = null,
+}: {
+  dialogo: 'capas' | 'herramientas' | 'organizar';
+  c: Contenido;
+  paso?: PasoEnCurso | null;
+}) {
   const v = useVistaPdf('ana', '');
   useEffect(() => {
     vista = v;
@@ -679,15 +883,17 @@ function ConVista({ dialogo, c }: { dialogo: 'capas' | 'herramientas'; c: Conten
   return (
     <FuenteContext.Provider value={fuenteConCapas}>
       <VistaContext.Provider value={v}>
-        <Dialogos
-          {...comunes(c)}
-          dialogo={dialogo}
-          path="/a.pdf"
-          clave="abre"
-          svgs={{}}
-          onRestaurada={() => undefined}
-          paginaActual={1}
-        />
+        <PasoContext.Provider value={paso}>
+          <Dialogos
+            {...comunes(c)}
+            dialogo={dialogo}
+            path="/a.pdf"
+            clave="abre"
+            svgs={{}}
+            onRestaurada={() => undefined}
+            paginaActual={1}
+          />
+        </PasoContext.Provider>
       </VistaContext.Provider>
     </FuenteContext.Provider>
   );
@@ -1040,6 +1246,201 @@ test('recortar: por páginas, sin lo blanco, y dibujando', async () => {
   ]);
 });
 
+/** La segunda y la cuarta, apaisadas; la tercera dice por dónde se corta. */
+const conCajas = (): Contenido => {
+  const c = contenido(5);
+  c.paginas.forEach((p, i) => {
+    if (i === 1 || i === 3) [p.ancho, p.alto] = [800, 600];
+  });
+  c.paginas[2]!.cajas = { corte: [10, 10, 590, 790] };
+  return c;
+};
+const invalidez = (rotulo: string): string => control(rotulo).validationMessage;
+
+test('recortar: las cajas de la imprenta, solo algunas páginas, y quitarlas', async () => {
+  montar(<ConVista dialogo="herramientas" c={conCajas()} />);
+  // De lo que se ve no hay nada que restablecer: ninguna está recortada.
+  expect(boton(t('pdf.fields.reset')).disabled).toBe(true);
+  expect(texto()).toContain(t('pdf.crop.notRedact'));
+  await escribir(t('pdf.crop.box'), 'corte');
+  expect(texto()).toContain(t('pdf.crop.box.help'));
+  expect(texto()).not.toContain(t('pdf.crop.notRedact'));
+  await escribir(t('pdf.tools.crop.margins'), '9,9,9,9');
+  await escribir(t('pdf.dialog.organizar.pages'), '1-4');
+  await escribir(t('pdf.pages.which'), 'pares');
+  await pulsar(t('pdf.tools.crop.run'));
+  await escribir(t('pdf.dialog.organizar.pages'), '');
+  await pulsar(t('pdf.crop.auto'));
+  await escribir(t('pdf.pages.which'), '');
+  await pulsar(t('pdf.fields.reset'));
+  expect(pedidos.map((x) => x.campos)).toEqual([
+    { margenes: '9,9,9,9', caja: 'corte', paginas: '1-4:pares' },
+    { margenes: 'auto', caja: 'corte', paginas: ':pares' },
+    { margenes: 'quitar', caja: 'corte' },
+  ]);
+  // La de siempre no se dice.
+  expect([...control<HTMLSelectElement>(t('pdf.crop.box')).options].map((o) => o.value)).toEqual([
+    '',
+    'corte',
+    'sangrado',
+    'arte',
+  ]);
+  await escribir(t('pdf.crop.box'), '');
+  expect(texto()).toContain(t('pdf.crop.notRedact'));
+  await escribir(t('pdf.crop.box'), 'sangrado');
+  expect(boton(t('pdf.fields.reset')).disabled).toBe(true);
+  // Al volver de dibujar la zona sigue todo elegido.
+  await escribir(t('pdf.pages.which'), 'apaisadas');
+  await pulsar(t('pdf.crop.draw'));
+  expect(vista.recorte).toEqual({ margenes: '9,9,9,9', caja: 'sangrado', paginas: ':apaisadas' });
+});
+
+test('si ninguna página es como se pide, se dice antes de mandarlo', async () => {
+  montar(<ConVista dialogo="herramientas" c={conCajas()} />);
+  await escribir(t('pdf.dialog.organizar.pages'), '1,3');
+  await escribir(t('pdf.pages.which'), 'apaisadas');
+  expect(texto()).toContain(t('pdf.error.pagesNone'));
+  expect(invalidez(t('pdf.dialog.organizar.pages'))).toBe(t('pdf.error.pagesNone'));
+  expect(control(t('pdf.dialog.organizar.pages')).getAttribute('aria-invalid')).toBe('true');
+  for (const b of ['pdf.tools.crop.run', 'pdf.crop.auto'] as const)
+    expect(boton(t(b)).disabled).toBe(true);
+  await escribir(t('pdf.pages.which'), 'verticales');
+  expect(texto()).not.toContain(t('pdf.error.pagesNone'));
+  expect(invalidez(t('pdf.dialog.organizar.pages'))).toBe('');
+  expect(boton(t('pdf.tools.crop.run')).disabled).toBe(false);
+  // Los dos puntos no se escriben: para eso está la lista.
+  await escribir(t('pdf.dialog.organizar.pages'), '2-3:');
+  expect(control(t('pdf.dialog.organizar.pages')).value).toBe('2-3');
+  expect(invalidez(t('pdf.dialog.organizar.pages'))).toBe('');
+  await escribir(t('pdf.dialog.organizar.pages'), '9');
+  expect(texto()).toContain(t('pdf.pages.invalid', { total: 5 }));
+});
+
+test('en una acción no se sabe cómo serán las páginas: se recortan o se giran las que se pidan', async () => {
+  const paso = (op: string, campos: Record<string, string>) => (
+    <ConVista
+      key={op}
+      dialogo={op === 'recortar' ? 'herramientas' : 'organizar'}
+      c={contenido(1)}
+      paso={{ op, titulo: 'Paso', guardar: true, campos }}
+    />
+  );
+  montar(paso('recortar', { margenes: 'quitar', caja: 'corte', paginas: ':pares' }));
+  expect(control(t('pdf.crop.box')).value).toBe('corte');
+  expect(control(t('pdf.pages.which')).value).toBe('pares');
+  // «quitar» no son márgenes: el campo vuelve con los de siempre.
+  expect(control(t('pdf.tools.crop.margins')).value).toBe('20,20,20,20');
+  expect(texto()).not.toContain(t('pdf.error.pagesNone'));
+  // Ni se dice que son demasiadas para buscar lo blanco: serán las que tenga cada uno.
+  expect(texto()).not.toContain(t('pdf.crop.auto.limit', { max: TOPE_SIN_MARGENES }));
+  for (const b of ['pdf.tools.crop.run', 'pdf.crop.auto', 'pdf.fields.reset'] as const)
+    expect(boton(t(b)).disabled).toBe(false);
+  await pulsar(t('pdf.fields.reset'));
+  montar(paso('rotar', { grados: '90', paginas: '2-8:apaisadas' }));
+  expect(control(t('pdf.pages.which')).value).toBe('apaisadas');
+  expect(control(t('pdf.dialog.organizar.pages')).value).toBe('2-8');
+  expect(control(t('pdf.dialog.organizar.pages')).getAttribute('aria-invalid')).toBe('false');
+  montar(paso('invertir', { op: 'invertir', paginas: '2-8' }));
+  await enviar();
+  expect(pedidos.map((x) => x.campos)).toEqual([
+    { margenes: 'quitar', caja: 'corte', paginas: ':pares' },
+    { op: 'invertir', paginas: '2-8' },
+  ]);
+});
+
+test('solo las pares también en el resto de lo que pregunta por páginas', async () => {
+  const cuales = () =>
+    [...document.querySelectorAll('label')]
+      .filter((l) => l.textContent!.startsWith(t('pdf.pages.which')))
+      .map((l) => l.querySelector('select')!);
+  const soloLasPares = (s: HTMLSelectElement) =>
+    act(() => {
+      s.value = 'pares';
+      s.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  montar(<ConVista key="a" dialogo="herramientas" c={conCajas()} />);
+  expect(cuales()).toHaveLength(3); // recortar, mejorar escaneos y tamaño
+  for (const s of cuales()) await soloLasPares(s);
+  await pulsar(t('pdf.tools.scans'));
+  await pulsar(t('pdf.tools.size.run'));
+  montar(<ConVista key="b" dialogo="capas" c={conCajas()} />);
+  expect(cuales()).toHaveLength(1);
+  await soloLasPares(cuales()[0]!);
+  await escribir(t('pdf.dialog.capas.text'), 'BORRADOR');
+  await enviar();
+  montar(<Transiciones {...comunes(conCajas())} paginaActual={1} />);
+  await soloLasPares(cuales()[0]!);
+  await enviar();
+  expect(pedidos.map((x) => [x.op, (x.campos as Record<string, string>).paginas])).toEqual([
+    ['escaneos', ':pares'],
+    ['tamano', ':pares'],
+    ['paginas', ':pares'],
+    ['transiciones', ':pares'],
+  ]);
+});
+
+test('girar o borrar solo las pares, sin contarlas a mano', async () => {
+  montar(<ConVista dialogo="organizar" c={conCajas()} />);
+  const elegir = (o: string) =>
+    act(async () =>
+      [...document.querySelectorAll('label')]
+        .find((l) => l.textContent === t(`pdf.op.${o}` as Parameters<typeof t>[0]))!
+        .querySelector('input')!
+        .click(),
+    );
+  await elegir('borrar');
+  // Borrar pide decir cuáles; las pares ya lo dice.
+  expect(control(t('pdf.dialog.organizar.pages')).required).toBe(true);
+  expect(texto()).not.toContain(t('pdf.insert.fromHint'));
+  await escribir(t('pdf.pages.which'), 'pares');
+  expect(control(t('pdf.dialog.organizar.pages')).required).toBe(false);
+  await enviar();
+  await elegir('rotar');
+  expect(texto()).toContain(t('pdf.insert.fromHint'));
+  await escribir(t('pdf.pages.which'), 'apaisadas');
+  await enviar();
+  await elegir('invertir');
+  await escribir(t('pdf.pages.which'), '');
+  // Sin decir cuáles son todas.
+  expect(control(t('pdf.dialog.organizar.pages')).required).toBe(false);
+  await escribir(t('pdf.pages.which'), 'pares');
+  expect(control(t('pdf.dialog.organizar.pages')).required).toBe(false);
+  expect(texto()).toContain(t('pdf.insert.fromHint'));
+  await enviar();
+  expect(pedidos.map((x) => x.campos)).toEqual([
+    { op: 'borrar', paginas: ':pares' },
+    { op: 'rotar', paginas: ':apaisadas', grados: 90 },
+    { op: 'invertir', paginas: ':pares' },
+  ]);
+  // Reemplazar va por su número: no hay pares que valgan, ni se quedan las de antes.
+  await escribir(t('pdf.dialog.organizar.pages'), '2-4');
+  await elegir('reemplazar');
+  expect(() => control(t('pdf.pages.which'))).toThrow();
+  expect(control(t('pdf.insert.replaced')).value).toBe('2-4');
+  expect(invalidez(t('pdf.insert.replaced'))).toBe('');
+});
+
+test('imprimir solo las impares, y luego las pares por el otro lado', async () => {
+  const salen: (number[] | undefined)[] = [];
+  montar(
+    <ImprimirPaginas
+      t={t}
+      hojas={conCajas().paginas}
+      actual={2}
+      onImprimir={(n) => salen.push(n)}
+      onCerrar={() => undefined}
+    />,
+  );
+  await enviar();
+  await escribir(t('pdf.dialog.organizar.pages'), '');
+  await enviar();
+  await escribir(t('pdf.pages.which'), 'impares');
+  await enviar();
+  await escribir(t('pdf.pages.which'), 'apaisadas');
+  await enviar();
+  expect(salen).toEqual([[2], undefined, [1, 3, 5], [2, 4]]);
+});
+
 test('pasar a grises es otra copia', async () => {
   montar(<ConVista dialogo="herramientas" c={contenido(5)} />);
   await pulsar(t('pdf.tools.gray.run'));
@@ -1061,30 +1462,195 @@ test('quitar lo blanco de más páginas de las que caben se dice antes de mandar
 
 /* --- Sellos ------------------------------------------------------------------ */
 
+const sellar = (puestos: (SelloPuesto | null)[]) =>
+  montar(
+    <DialogoDeSello
+      key={puestos.length}
+      t={t}
+      locale="es"
+      autor="Ana"
+      onSello={(s) => puestos.push(s)}
+    />,
+  );
+
 test('el sello lleva el nombre y la fecha, y el propio se recuerda y se olvida', async () => {
-  const puestos: (string | null)[] = [];
-  const abrir = () =>
-    montar(
-      <DialogoDeSello
-        key={puestos.length}
-        t={t}
-        locale="es"
-        autor="Ana"
-        onSello={(s) => puestos.push(s)}
-      />,
-    );
-  abrir();
+  const puestos: (SelloPuesto | null)[] = [];
+  sellar(puestos);
   await escribir(t('pdf.dialog.capas.text'), 'Visto bueno');
   await marcar(t('pdf.stamp.withName'));
   await marcar(t('pdf.stamp.remember'));
   await enviar();
-  expect(puestos).toEqual(['Visto bueno · Ana']);
-  abrir();
+  expect(puestos).toEqual([{ texto: 'Visto bueno\nAna' }]);
+  sellar(puestos);
   await pulsar('Visto bueno');
   await pulsar(t('pdf.stamp.forget', { name: 'Visto bueno' }));
   expect(() => boton('Visto bueno')).toThrow();
-  await enviar(); // sigue escrito aunque ya no se recuerde
-  expect(puestos.at(-1)).toBe('Visto bueno');
+  await enviar(); // sigue escrito aunque ya no se recuerde, y con el nombre con el que se guardó
+  expect(puestos.at(-1)).toEqual({ texto: 'Visto bueno\nAna' });
+  sellar(puestos); // y sin pedirlo no se recuerda otra vez
+  expect(() => boton('Visto bueno')).toThrow();
+});
+
+test('un sello que pregunta: no se pone sin contestar, y se guarda sin lo contestado', async () => {
+  const puestos: (SelloPuesto | null)[] = [];
+  sellar(puestos);
+  const area = document.querySelector('textarea')!;
+  expect(area.maxLength).toBe(160);
+  await escribir(t('pdf.dialog.capas.text'), 'Recibido\nN.º ');
+  area.setSelectionRange(area.value.length, area.value.length);
+  await pulsar(t('pdf.stamp.addField'));
+  const dato = t('pdf.stamp.fieldName');
+  expect(area.value).toBe(`Recibido\nN.º [${dato}]`);
+  expect(document.activeElement).toBe(area);
+  expect(area.value.slice(area.selectionStart, area.selectionEnd)).toBe(dato);
+  await marcar(t('pdf.stamp.withDate'));
+  await marcar(t('pdf.stamp.withTime'));
+  await marcar(t('pdf.stamp.remember'));
+  expect(boton(t('pdf.stamp.place')).disabled).toBe(true);
+  await enviar();
+  expect(puestos).toEqual([]);
+  await escribir(dato, '  ');
+  expect(boton(t('pdf.stamp.place')).disabled).toBe(true);
+  await escribir(dato, ' 1234 ');
+  expect(boton(t('pdf.stamp.place')).disabled).toBe(false);
+  await enviar();
+  expect(puestos[0]!.texto).toMatch(/^Recibido\nN\.º 1234\n\d+ \S+ \d{4} · \d+:\d\d$/);
+  sellar(puestos);
+  await pulsar(`Recibido\nN.º [${dato}]`);
+  const campo = document.querySelector<HTMLInputElement>('input[data-hueco]')!;
+  expect(campo.value).toBe('');
+  for (let i = 0; i < 200 && document.activeElement !== campo; i++)
+    await act(async () => new Promise((r) => setTimeout(r, 5)));
+  expect(document.activeElement).toBe(campo);
+  await escribir(dato, '77');
+  await enviar();
+  expect(puestos[1]!.texto).toMatch(/^Recibido\nN\.º 77\n\d+ \S+ \d{4} · /);
+  // De lo que se elige sale lo que se pregunta.
+  sellar(puestos);
+  await escribir(t('pdf.dialog.capas.text'), ' \n ');
+  expect(boton(t('pdf.stamp.place')).disabled).toBe(true);
+  await escribir(t('pdf.dialog.capas.text'), 'Entrada Servicio');
+  document.querySelector('textarea')!.setSelectionRange(8, 16);
+  await pulsar(t('pdf.stamp.addField'));
+  expect(document.querySelector('textarea')!.value).toBe('Entrada [Servicio]');
+});
+
+describe('un sello que es una imagen', () => {
+  const [bitmap, pinta, saca] = [
+    globalThis.createImageBitmap,
+    HTMLCanvasElement.prototype.getContext,
+    HTMLCanvasElement.prototype.toDataURL,
+  ];
+  const DATOS = 'data:image/png;base64,iVBORw==';
+  let medidas: number[][] = [];
+  let legible = true;
+  beforeEach(() => {
+    medidas = [];
+    legible = true;
+    globalThis.createImageBitmap = (() =>
+      Promise.resolve({
+        width: 4000,
+        height: 1000,
+        close: () => undefined,
+      })) as unknown as typeof createImageBitmap;
+    HTMLCanvasElement.prototype.getContext = (() =>
+      legible
+        ? {
+            drawImage: (_: unknown, ...n: number[]) => medidas.push(n),
+            getImageData: () => ({ data: [0, 0, 0, 0] }),
+          }
+        : null) as unknown as typeof pinta;
+    HTMLCanvasElement.prototype.toDataURL = () => DATOS;
+  });
+  afterEach(() => {
+    globalThis.createImageBitmap = bitmap;
+    HTMLCanvasElement.prototype.getContext = pinta;
+    HTMLCanvasElement.prototype.toDataURL = saca;
+  });
+  const muestra = () => document.querySelector<HTMLImageElement>('form > img');
+  const fallo = () => document.querySelector('[role="alert"]')?.textContent;
+  const elegirFichero = async (nombre: string) => {
+    const campo = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(campo, 'files', {
+      configurable: true,
+      value: [new File(['x'], nombre, { type: 'image/png' })],
+    });
+    await act(async () => {
+      campo.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  };
+
+  test('se encoge, se llama como su fichero y se recuerda', async () => {
+    const puestos: (SelloPuesto | null)[] = [];
+    sellar(puestos);
+    await elegirFichero('Cuño de la oficina.v2.png');
+    expect(medidas).toEqual([[0, 0, 1200, 300]]);
+    expect(muestra()!.src).toBe(DATOS);
+    // De una imagen no se pregunta nada, ni lleva fecha.
+    expect(document.querySelector('textarea')).toBeNull();
+    expect(texto()).not.toContain(t('pdf.stamp.withDate'));
+    await escribir(t('common.name'), '  ');
+    expect(boton(t('pdf.stamp.place')).disabled).toBe(true);
+    await escribir(t('common.name'), ' Cuño [2] ');
+    await marcar(t('pdf.stamp.remember'));
+    await enviar();
+    expect(puestos).toEqual([{ texto: 'Cuño [2]', imagen: DATOS }]);
+    sellar(puestos);
+    expect(muestra()).toBeNull();
+    await pulsar('Cuño [2]');
+    expect(muestra()!.src).toBe(DATOS);
+    expect(boton('Cuño [2]').getAttribute('aria-pressed')).toBe('true');
+    // Uno de los de siempre vuelve a ser de letras.
+    await pulsar(t('pdf.stamp.paid'));
+    expect(muestra()).toBeNull();
+    await enviar();
+    expect(puestos.at(-1)).toEqual({ texto: t('pdf.stamp.paid') });
+  });
+
+  test('puede llamarse como uno de letras, y olvidarse sin él', async () => {
+    const puestos: (SelloPuesto | null)[] = [];
+    sellar(puestos);
+    await escribir(t('pdf.dialog.capas.text'), 'Almacén');
+    await marcar(t('pdf.stamp.remember'));
+    await enviar();
+    sellar(puestos);
+    await elegirFichero('Almacén.png');
+    await marcar(t('pdf.stamp.remember'));
+    await enviar();
+    sellar(puestos);
+    // De cada uno, si es la imagen y si es el elegido.
+    const suyos = () =>
+      [...document.querySelectorAll('button[aria-pressed]')]
+        .filter((b) => b.textContent === 'Almacén')
+        .map((b) => [b.querySelector('img') !== null, b.getAttribute('aria-pressed')]);
+    expect(suyos()).toEqual([
+      [true, 'false'],
+      [false, 'false'],
+    ]);
+    await pulsar('Almacén');
+    expect(suyos()).toEqual([
+      [true, 'true'],
+      [false, 'false'],
+    ]);
+    await pulsar(t('pdf.stamp.forget', { name: 'Almacén' }));
+    expect(suyos()).toEqual([[false, 'false']]);
+  });
+
+  test('la que no se deja leer se dice, y se sigue con lo que había', async () => {
+    const puestos: (SelloPuesto | null)[] = [];
+    sellar(puestos);
+    legible = false;
+    await elegirFichero('rota.png');
+    expect(fallo()).toBe(t('watermark.image.readError'));
+    expect(muestra()).toBeNull();
+    await pulsar(t('pdf.stamp.draft'));
+    expect(fallo()).toBeUndefined();
+    legible = true;
+    await elegirFichero('.png');
+    await enviar();
+    expect(puestos).toEqual([{ texto: t('pdf.tool.stamp'), imagen: DATOS }]);
+  });
 });
 
 /* --- Imágenes ----------------------------------------------------------------- */

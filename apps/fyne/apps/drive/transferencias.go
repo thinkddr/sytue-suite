@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"mime"
 	"net/http"
 	"os"
@@ -23,6 +24,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // # Subir y bajar, con su progreso
@@ -147,6 +149,9 @@ type Entrada struct {
 	// («Sustituir» uno de los que se llaman igual en una unidad de la nube). Vacío: se
 	// sube por el nombre, como siempre.
 	Sustituye string
+
+	// SoloCarpeta es una carpeta sin nada dentro: se crea Dir y no hay fichero que subir.
+	SoloCarpeta bool
 }
 
 // Fluido es una entrada que llega como flujo, sin ruta.
@@ -163,15 +168,19 @@ func Rutas(rutas []string) []Entrada {
 	return out
 }
 
-// nombre es el que se queda el fichero en Drive.
+// nombre es el que se queda el fichero en Drive: el suyo, ajustado a lo que Drive admite
+// (`storage.FitDriveName`): la tilde en dos piezas de un Mac, controles o 255 bytes.
 func (e Entrada) nombre() string {
-	if e.Como != "" {
+	switch {
+	case e.Como != "":
 		return e.Como
+	case e.SoloCarpeta:
+		return path.Base(e.Dir)
+	case e.Flujo != nil:
+		return storage.FitDriveName(filepath.Base(e.Nombre))
+	default:
+		return storage.FitDriveName(filepath.Base(e.Ruta))
 	}
-	if e.Flujo != nil {
-		return filepath.Base(e.Nombre)
-	}
-	return filepath.Base(e.Ruta)
 }
 
 // abrir da el contenido y lo que mide (-1: no se sabe). Cerrarlo es de quien llama.
@@ -200,79 +209,131 @@ func cerrar(es []Entrada) {
 	}
 }
 
-// Subir sube los ficheros del equipo a una carpeta de Drive, uno detrás de otro.
-//
-// De uno en uno y no en paralelo a propósito: el progreso que la web enseña es «1 de 3»
-// con el nombre del que va, y con tres subidas a la vez ese texto no significa nada.
-// Además una subida en paralelo con una cuota casi llena falla por la mitad y deja al
-// usuario sin saber cuáles entraron.
-//
-// Devuelve cuántos subieron y el primer error, si lo hubo: la web tiene una clave para
-// la subida parcial (`files.upload.partial`) justamente porque esto puede pasar.
-func Subir(ctx context.Context, svc *api.Drive, carpeta string, rutas []string, p *Progreso) (int, error) {
-	return SubirArbol(ctx, svc, carpeta, Rutas(rutas), p)
+// Subida es cómo acabó una subida.
+type Subida struct {
+	// Subidos es cuántos ficheros llegaron, de Total.
+	Subidos, Total int
+	// Faltan son los que no, para reintentarlos sin volver a elegirlos; Perdidos, los
+	// nombres de los que hay que elegir otra vez (el flujo del móvil ya se leyó).
+	Faltan   []Entrada
+	Perdidos []string
+	// Err es por qué: el último motivo, que es el que paró la subida si se paró.
+	Err error
 }
 
-// SubirArbol es Subir con subcarpetas: lo que hace la web al soltar una CARPETA, que
-// recrea su árbol dentro de Drive. Las subcarpetas se crean antes, de las someras a las
-// profundas, y una que ya existe (409) se reutiliza: soltar dos veces lo mismo no es un
-// fallo. Si una no se puede crear, sus ficheros fallan y lo dice el resumen.
-func SubirArbol(ctx context.Context, svc *api.Drive, carpeta string, entradas []Entrada, p *Progreso) (int, error) {
+// seguidosSinRed es cuántos fallos de red seguidos paran una subida: con uno puede ser un
+// tropiezo; con dos, los que quedan van a fallar igual.
+const seguidosSinRed = 2
+
+// SubirArbol sube los ficheros del equipo a una carpeta de Drive, uno detrás de otro, y
+// recrea su árbol: las subcarpetas se crean antes, de las someras a las profundas, y una
+// que ya existe (409) se reutiliza.
+//
+// De uno en uno y no en paralelo a propósito: el progreso que se enseña es «1 de 3» con el
+// nombre del que va.
+//
+// Un fichero que falla no para los demás. Lo que falta sale en Faltan: sin red se para a
+// los dos fallos seguidos, y sin sitio se salta lo que ocupe tanto como lo que no cupo.
+func SubirArbol(ctx context.Context, svc *api.Drive, carpeta string, entradas []Entrada, p *Progreso) Subida {
+	total := 0
+	for _, e := range entradas {
+		if !e.SoloCarpeta {
+			total++
+		}
+	}
+	res := Subida{Total: total}
 	if carpeta == "" {
 		raiz, err := svc.Root(ctx)
 		if err != nil {
-			cerrar(entradas)
-			return 0, err
+			res.Faltan, res.Err = entradas, err
+			return res
 		}
 		carpeta = raiz.ID
 	}
-	ids := map[string]string{"": carpeta}
-	var primero error
-	for _, dir := range Subcarpetas(entradas) {
-		padre, ok := ids[path.Dir(dir)]
-		if path.Dir(dir) == "." {
-			padre, ok = carpeta, true
-		}
-		if !ok {
-			continue
-		}
-		id, err := AsegurarCarpeta(ctx, svc, padre, path.Base(dir))
-		if err != nil {
-			if primero == nil {
-				primero = err
-			}
-			continue
-		}
-		ids[dir] = id
-	}
-	subidos := 0
+	ids, malas := crearSubcarpetas(ctx, svc, carpeta, entradas)
+	sinSitio, sinRed := int64(math.MaxInt64), 0
 	for i, e := range entradas {
 		if errors.Is(ctx.Err(), context.Canceled) {
 			// Cancelada: lo que ya subió se queda, y lo que falta ni se intenta.
 			cerrar(entradas[i:])
-			return subidos, context.Canceled
+			return Subida{Subidos: res.Subidos, Total: total, Err: context.Canceled}
 		}
-		p.Empezar(i, e.nombre())
-		destino, ok := ids[e.Dir]
-		err := primero
-		if ok {
-			err = subirUno(ctx, svc, destino, e, p) // cierra el flujo
-		} else if e.Flujo != nil {
-			_ = e.Flujo.Close()
-		}
-		p.Terminar()
-		if err != nil || !ok {
-			if primero == nil {
-				primero = err
-			}
+		if err := malas[e.Dir]; err != nil {
+			res.Faltan, res.Err = append(res.Faltan, e), err
 			continue
 		}
-		subidos++
+		if e.SoloCarpeta {
+			continue
+		}
+		p.Empezar(res.Subidos+len(res.Faltan)+len(res.Perdidos), e.nombre())
+		if sinRed >= seguidosSinRed || e.mide() >= sinSitio {
+			res.Faltan = append(res.Faltan, e)
+			continue
+		}
+		err := subirUno(ctx, svc, ids[e.Dir], e, p) // cierra el flujo
+		p.Terminar()
+		if err == nil {
+			res.Subidos++
+			sinRed = 0
+			continue
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			continue // lo recoge la vuelta siguiente, o el final
+		}
+		res.Err = err
+		switch motivoDe(err) {
+		case esperaRed:
+			sinRed++
+		case esperaSitio:
+			sinSitio = min(sinSitio, max(e.mide(), 0))
+		default:
+			sinRed = 0
+		}
+		if e.Flujo != nil {
+			res.Perdidos = append(res.Perdidos, e.nombre())
+			continue
+		}
+		res.Faltan = append(res.Faltan, e)
 	}
-	if subidos == len(entradas) {
-		return subidos, nil
+	if errors.Is(ctx.Err(), context.Canceled) && res.Subidos < total {
+		cerrar(res.Faltan)
+		return Subida{Subidos: res.Subidos, Total: total, Err: context.Canceled}
 	}
-	return subidos, primero
+	return res
+}
+
+// crearSubcarpetas deja hechas las carpetas de unas entradas y da el id de cada una, y el
+// motivo de las que no se pudieron crear (con las de dentro).
+func crearSubcarpetas(ctx context.Context, svc *api.Drive, carpeta string, entradas []Entrada) (ids map[string]string, malas map[string]error) {
+	ids, malas = map[string]string{"": carpeta}, map[string]error{}
+	for _, dir := range Subcarpetas(entradas) {
+		arriba := path.Dir(dir)
+		if arriba == "." {
+			arriba = ""
+		}
+		if malas[arriba] != nil {
+			malas[dir] = malas[arriba]
+			continue
+		}
+		id, err := AsegurarCarpeta(ctx, svc, ids[arriba], path.Base(dir))
+		if err != nil {
+			malas[dir] = err
+			continue
+		}
+		ids[dir] = id
+	}
+	return ids, malas
+}
+
+// mide es lo que ocupa una entrada; -1, no se sabe.
+func (e Entrada) mide() int64 {
+	if e.Flujo != nil {
+		return e.Tamano
+	}
+	if info, err := os.Stat(e.Ruta); err == nil {
+		return info.Size()
+	}
+	return -1
 }
 
 // Subcarpetas son las carpetas que hay que crear para unas entradas, con sus antecesoras
@@ -308,26 +369,31 @@ func AsegurarCarpeta(ctx context.Context, svc *api.Drive, padre, nombre string) 
 	if !errors.As(err, &e) || e.Status != http.StatusConflict {
 		return "", err
 	}
-	hijos, err := svc.Children(ctx, padre, "")
-	if err != nil {
-		return "", err
+	hijos, mal := svc.Children(ctx, padre, "")
+	if mal != nil {
+		return "", mal
 	}
 	for _, c := range hijos.Folders {
 		if c.Name == nombre {
 			return c.ID, nil
 		}
 	}
+	// Lo que hay con ese nombre no es una carpeta. Sin este error el id salía vacío, y los
+	// ficheros de dentro acababan en la raíz.
 	return "", err
 }
 
 // EntradasDe convierte lo soltado en la ventana en entradas: un fichero va a la carpeta
 // abierta, y una CARPETA se recorre entera y cada fichero lleva su subcarpeta, empezando
 // por el nombre de la carpeta soltada.
-func EntradasDe(rutas []string) []Entrada {
-	var out []Entrada
+//
+// Una subcarpeta vacía sale también (SoloCarpeta), y lo que no se deja leer se dice por su
+// ruta en ilegibles: no para el paseo, pero quien sube la carpeta tiene que saberlo.
+func EntradasDe(rutas []string) (out []Entrada, ilegibles []string) {
 	for _, r := range rutas {
 		info, err := os.Stat(r)
 		if err != nil {
+			ilegibles = append(ilegibles, filepath.Base(r))
 			continue
 		}
 		if !info.IsDir() {
@@ -335,21 +401,50 @@ func EntradasDe(rutas []string) []Entrada {
 			continue
 		}
 		base := filepath.Dir(r)
+		llenas := map[string]bool{}
+		var carpetas []string
 		_ = filepath.WalkDir(r, func(ruta string, d fs.DirEntry, err error) error {
-			// Lo que no se puede leer se salta sin parar el paseo: es lo que hace la
-			// web con las entradas que el navegador no deja abrir.
+			rel, e := filepath.Rel(base, ruta)
+			if e != nil {
+				return nil //nolint:nilerr // no pasa: ruta cuelga de base
+			}
+			rel = filepath.ToSlash(rel)
+			if err != nil {
+				ilegibles = append(ilegibles, rel)
+				return nil //nolint:nilerr // se dice en ilegibles y se sigue con lo demás
+			}
+			dir := ajustarRuta(rel)
+			if d.IsDir() {
+				carpetas = append(carpetas, dir)
+				llenas[path.Dir(dir)] = true
+				return nil
+			}
 			// Solo ficheros NORMALES: un enlace simbólico dentro de la carpeta no se
 			// sigue. «notas.txt -> ../../.ssh/id_ed25519» subía la clave privada con
 			// otro nombre (FYS-01). Es lo que hace Chrome desde CVE-2022-3656.
-			if err == nil && d.Type().IsRegular() {
-				if rel, e := filepath.Rel(base, filepath.Dir(ruta)); e == nil {
-					out = append(out, Entrada{Ruta: ruta, Dir: filepath.ToSlash(rel)})
-				}
+			if d.Type().IsRegular() {
+				dir = path.Dir(dir)
+				llenas[dir] = true
+				out = append(out, Entrada{Ruta: ruta, Dir: dir})
 			}
 			return nil
 		})
+		for _, c := range carpetas {
+			if !llenas[c] {
+				out = append(out, Entrada{Dir: c, SoloCarpeta: true})
+			}
+		}
 	}
-	return out
+	return out, ilegibles
+}
+
+// ajustarRuta es la ruta con cada nombre ajustado a lo que Drive admite.
+func ajustarRuta(ruta string) string {
+	partes := strings.Split(ruta, "/")
+	for i, n := range partes {
+		partes[i] = storage.FitDriveName(n)
+	}
+	return strings.Join(partes, "/")
 }
 
 func subirUno(ctx context.Context, svc *api.Drive, carpeta string, e Entrada, p *Progreso) error {
@@ -358,6 +453,9 @@ func subirUno(ctx context.Context, svc *api.Drive, carpeta string, e Entrada, p 
 		return err
 	}
 	defer func() { _ = r.Close() }()
+	padre := ctx
+	ctx, soltar := conPlazo(padre, tamano)
+	defer soltar()
 	// Sin tamaño no avisa: la barra se llena al terminar este fichero. Y un aviso por
 	// punto porcentual, no uno por bloque leído, que inundaba la rutina de la interfaz.
 	cuerpo := ficheros.ConProgreso(r, tamano, avanzar(p))
@@ -584,6 +682,8 @@ func subirACompartidaUno(ctx context.Context, svc *api.Drive, raiz, subcamino st
 		return err
 	}
 	defer func() { _ = r.Close() }()
+	ctx, soltar := conPlazo(ctx, tamano)
+	defer soltar()
 	nombre := e.nombre()
 	_, err = svc.SharedUpload(ctx, raiz, subcamino, nombre, TipoDe(nombre), r, tamano)
 	return err

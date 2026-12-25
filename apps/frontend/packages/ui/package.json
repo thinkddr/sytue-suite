@@ -20,6 +20,7 @@
     "./browser/portapapeles": "./src/browser/portapapeles.ts",
     "./browser/tabla": "./src/browser/tabla.ts",
     "./browser/zip": "./src/browser/zip.ts",
+    "./browser/zip-lectura": "./src/browser/zip-lectura.ts",
     "./browser/zoom": "./src/browser/zoom.ts",
     "./icons": "./src/assets/icons.ts",
     "./pagina-404.astro": "./src/astro/PaginaNoEncontrada.astro",

@@ -76,15 +76,15 @@ type tamanoDePaginas struct {
 	papeles []papelDePagina
 }
 
-func nuevoTamanoDePaginas(total int, rehacer func()) *tamanoDePaginas {
-	o := &tamanoDePaginas{paginas: nuevoCampoDePaginas(total, rehacer), papeles: papelesDePagina}
+func nuevoTamanoDePaginas(paginas *campoDePaginas) *tamanoDePaginas {
+	o := &tamanoDePaginas{paginas: paginas, papeles: papelesDePagina}
 	for _, x := range []struct {
 		en   **ui.Entrada
 		vale string
 	}{{&o.ancho, "210"}, {&o.alto, "297"}, {&o.margen, "0"}} {
 		e := entradaDialogo("", 0)
 		e.PonerTexto(x.vale)
-		e.AlCambiar(func(string) { rehacer() })
+		e.AlCambiar(func(string) { paginas.rehacer() })
 		*x.en = e
 	}
 	return o
@@ -94,7 +94,7 @@ func nuevoTamanoDePaginas(total int, rehacer func()) *tamanoDePaginas {
 // qué documento.
 func (o *tamanoDePaginas) poner(c map[string]string) {
 	o.papeles = slices.DeleteFunc(slices.Clone(papelesDePagina), func(x papelDePagina) bool { return x.clave == papelDeLaPrimera })
-	o.paginas.entrada.PonerTexto(c["paginas"])
+	o.paginas.poner(c["paginas"])
 	var h [2]float64
 	if n, _ := fmt.Sscanf(c["papel"], "%g,%g", &h[0], &h[1]); n < len(h) {
 		return

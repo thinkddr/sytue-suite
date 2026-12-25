@@ -4,7 +4,9 @@
 package certipdf
 
 import (
+	"cmp"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,7 +17,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -59,45 +60,35 @@ func cuantosComentarios(anots []AnotacionLeida) int {
 	return n
 }
 
-// HilosVisibles son los comentarios que abren hilo y se ven con ese filtro: los que casan
-// ellos mismos o por una de sus respuestas —buscar una palabra no puede esconder el hilo
-// donde se dijo—. Devuelve los índices REALES y cuántos hilos hay en total.
-func HilosVisibles(anots []AnotacionLeida, busqueda string, soloAbiertos bool) (visibles []int, hilos int) {
-	replicas := map[int][]int{}
+// hiloDe es el comentario que abre el hilo de ese: lo que contesta a una respuesta sigue en él.
+func hiloDe(anots []AnotacionLeida, i int) int {
+	for anots[i].RespuestaA != nil {
+		i = *anots[i].RespuestaA
+	}
+	return i
+}
+
+// dichoEnElHilo son las respuestas de cada hilo, y los agrupados con su comentario que dicen algo
+// distinto.
+func dichoEnElHilo(anots []AnotacionLeida) map[int][]int {
+	out := map[int][]int{}
 	for i, a := range anots {
-		if a.RespuestaA != nil && !a.Grupo {
-			replicas[*a.RespuestaA] = append(replicas[*a.RespuestaA], i)
+		if de := hiloDe(anots, i); de != i && (!a.Grupo || a.Texto != "" && a.Texto != anots[de].Texto) {
+			out[de] = append(out[de], i)
 		}
 	}
-	q := buscar.Plegar(strings.TrimSpace(busqueda))
-	casa := func(a AnotacionLeida) bool {
-		if soloAbiertos && (a.Estado == "Accepted" || a.Estado == "Completed") {
-			return false
-		}
-		return q == "" || strings.Contains(buscar.Plegar(a.Texto), q) || strings.Contains(buscar.Plegar(a.Autor), q)
-	}
-	for i, a := range anots {
-		if a.RespuestaA != nil {
-			continue
-		}
-		hilos++
-		ok := casa(a)
-		for _, j := range replicas[i] {
-			ok = ok || casa(anots[j])
-		}
-		if ok {
-			visibles = append(visibles, i)
-		}
-	}
-	return visibles, hilos
+	return out
 }
 
 // panelComentarios es el estado del panel.
 type panelComentarios struct {
-	l            *PanelLateral
-	filtro       *ui.Entrada
-	busqueda     string
-	soloAbiertos bool
+	l      *PanelLateral
+	filtro *ui.Entrada
+	// orden es el de ordenesDeComentarios, y elegido, lo que se pide ver.
+	orden        int
+	elegido      filtroDeComentarios
+	conFiltros   bool // desplegados
+	mandos       mandos
 	respondiendo int // -1: ninguno
 	replica      *ui.AreaTexto
 	// corrigiendo es el comentario o la respuesta cuyo texto se corrige, y correccion, el
@@ -113,10 +104,10 @@ func (l *PanelLateral) comentarios() fyne.CanvasObject {
 			(&panelComentarios{l: l}).intercambio(false))
 	}
 	if l.comentariosP == nil {
-		c := &panelComentarios{l: l, respondiendo: -1}
+		c := &panelComentarios{l: l, respondiendo: -1, elegido: filtroDeComentarios{de: map[string]string{}}}
 		c.filtro = nuevoCampoPanel(l.t("pdf.comments.filter", nil), tema.Espacio(1), 0.25*tema.Rem, anchoUtil())
 		c.filtro.Busqueda = true // `type="search"`
-		c.filtro.AlCambiar(func(s string) { c.busqueda = s; c.rehacer() })
+		c.filtro.AlCambiar(func(s string) { c.elegido.texto = s; c.rehacer() })
 		c.vista = container.New(ui.Columna{})
 		l.comentariosP = c
 	}
@@ -128,21 +119,28 @@ func (c *panelComentarios) t(clave string) string { return c.l.t(clave, nil) }
 
 func (c *panelComentarios) rehacer() {
 	l := c.l
-	anots := l.c.Anotaciones
-	visibles, hilos := HilosVisibles(anots, c.busqueda, c.soloAbiertos)
-	// `mb-1.5 flex flex-col gap-1`: el filtro, «solo sin resolver» y cuántos se ven.
-	cabeza := []fyne.CanvasObject{c.filtro, nuevaCasillaNativa(c.t("pdf.comments.onlyOpen"), c.soloAbiertos, func(v bool) {
-		c.soloAbiertos = v
-		c.rehacer()
-	})}
-	if len(visibles) != hilos {
-		cabeza = append(cabeza, ui.NuevoRotulo(l.t("pdf.comments.showing", i18n.Vars{
-			"n": strconv.Itoa(len(visibles)), "total": strconv.Itoa(hilos),
-		}), tema.Texto2XS, ui.Normal, "text-subtle"))
+	anots, hilos := l.c.Anotaciones, len(abrenHilo(l.c.Anotaciones))
+	c.mandos.empezar()
+	opciones := opcionesDeFiltro(anots, c.idioma(), c.t, c.yo())
+	filtro := c.elegido.queVale(opciones)
+	visibles := hilosVisibles(anots, filtro, c.yo())
+	// `mb-1.5 flex flex-col gap-1`: el filtro, el orden, «solo sin resolver» y cuántos se ven.
+	cabeza := []fyne.CanvasObject{c.filtro}
+	if hilos > 1 {
+		cabeza = append(cabeza, c.selectorDeOrden(), c.filtros(filtro, opciones))
 	}
-	fichas := make([]fyne.CanvasObject, 0, len(visibles))
-	for _, i := range visibles {
-		fichas = append(fichas, c.ficha(i))
+	cabeza = append(cabeza, c.soloAbiertos())
+	if len(visibles) != hilos {
+		cabeza = append(cabeza, c.cuantosSeVen(len(visibles), hilos))
+	}
+	var fichas []fyne.CanvasObject
+	for _, g := range agruparComentarios(anots, visibles, ordenesDeComentarios[c.orden].id, c.idioma(), c.t) {
+		if g.titulo != "" {
+			fichas = append(fichas, c.tituloDeGrupo(g))
+		}
+		for _, i := range g.de {
+			fichas = append(fichas, c.ficha(i))
+		}
 	}
 	aplanar := botonPanel(c.t("pdf.comments.flatten"), tema.TextoXS, tema.Espacio(1.5), c.aplanar)
 	aplanar.Inerte = l.trabajando()
@@ -153,6 +151,22 @@ func (c *panelComentarios) rehacer() {
 		c.intercambio(true),
 	}
 	c.vista.Refresh()
+	c.mandos.noPerderElFoco(c.vista, "orden")
+}
+
+func (c *panelComentarios) idioma() i18n.Locale {
+	if c.l.pant == nil {
+		return i18n.Default
+	}
+	return i18n.Locale(c.l.pant.Idioma)
+}
+
+// yo es quien mira: suya es la marca de visto. Vacío, no se ofrece.
+func (c *panelComentarios) yo() string {
+	if c.l.pant == nil {
+		return ""
+	}
+	return c.l.pant.Autor
 }
 
 // ficha es el `<li class="border-border rounded-md border p-2">` de un hilo.
@@ -163,16 +177,12 @@ func (c *panelComentarios) ficha(i int) fyne.CanvasObject {
 	dentro := anchoUtil() - 2*tema.Borde - 2*tema.Espacio(2)
 	texto := dentro - tema.Espacio(2.5) - tema.Espacio(2)
 
-	autor := a.Autor
-	if autor == "" {
-		autor = c.t("pdf.comments.anonymous")
-	}
 	cuerpo := a.Texto
 	if cuerpo == "" {
 		cuerpo = c.t(claveDeTipo(a.Tipo))
 	}
 	columna := []fyne.CanvasObject{
-		ui.NuevoParrafo(autor+" · "+l.t("pdf.page.n", i18n.Vars{"n": l.c.NombreDePagina(a.Pagina + 1)}), tema.Texto2XS, ui.Normal, "text-muted", v).A(texto),
+		ui.NuevoParrafo(c.quien(a, l.t("pdf.page.n", i18n.Vars{"n": l.c.NombreDePagina(a.Pagina + 1)})), tema.Texto2XS, ui.Normal, "text-muted", v).A(texto),
 	}
 	if c.corrigiendo == i && c.correccion != nil {
 		columna = append(columna, container.New(ui.Margen{Arr: tema.Espacio(0.5)}, c.formularioTexto(i, texto)))
@@ -219,15 +229,20 @@ func (c *panelComentarios) ficha(i int) fyne.CanvasObject {
 	acciones := container.New(filaAcciones{ancho: dentro}, ir, editar, borrar, responder, estado)
 
 	partes := []fyne.CanvasObject{cabeza, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, acciones)}
-	for j, r := range l.c.Anotaciones {
-		if r.RespuestaA == nil || r.Grupo || *r.RespuestaA != i {
-			continue
+	if c.yo() != "" {
+		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1)}, c.marcaDeVisto(a, idx, dentro)))
+	}
+	for _, j := range dichoEnElHilo(l.c.Anotaciones)[i] {
+		r := l.c.Anotaciones[j]
+		tipo := ""
+		if r.Grupo {
+			tipo = c.t(claveDeTipo(r.Tipo))
 		}
 		var cuerpo fyne.CanvasObject
 		if c.corrigiendo == j && c.correccion != nil {
 			cuerpo = c.formularioTexto(j, anchoDeRespuesta(dentro))
 		}
-		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, respuesta(c.nombreDe(r), r.Texto, dentro, cuerpo, c.botonEditar(j))))
+		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, respuesta(c.quien(r, tipo), r.Texto, dentro, cuerpo, c.botonEditar(j))))
 	}
 	if c.respondiendo == i {
 		partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1.5)}, c.formularioRespuesta(idx, dentro)))
@@ -235,11 +250,10 @@ func (c *panelComentarios) ficha(i int) fyne.CanvasObject {
 	return nuevoRecuadroDe(container.New(ui.Columna{}, partes...), anchoUtil())
 }
 
-func (c *panelComentarios) nombreDe(a AnotacionLeida) string {
-	if a.Autor != "" {
-		return a.Autor
-	}
-	return c.t("pdf.comments.anonymous")
+// quien es la línea de arriba: quién, lo que se diga y cuándo.
+func (c *panelComentarios) quien(a AnotacionLeida, dato string) string {
+	partes := []string{cmp.Or(a.Autor, c.t("pdf.comments.anonymous")), dato, fechaCorta(a.Cuando, c.idioma())}
+	return strings.Join(slices.DeleteFunc(partes, func(s string) bool { return s == "" }), " · ")
 }
 
 func (c *panelComentarios) botonEditar(idx int) *Accion {
@@ -320,7 +334,7 @@ func (c *panelComentarios) selectorEstado(a AnotacionLeida, idx int) fyne.Canvas
 			"indice": strconv.Itoa(idx + 1), "estado": estadosRevision[k],
 		}}, "pdf.saved.marked", nil)
 	})
-	s.Elegida, s.Propio = elegida, selectorPequeno()
+	s.Elegida, s.Propio, s.Rotulo = elegida, selectorPequeno(), c.t("pdf.comments.state.label")
 	s.Inerte(c.l.trabajando())
 	return s
 }
@@ -332,7 +346,7 @@ func selectorPequeno() *ui.SelectorPropio {
 			MargenX: tema.Espacio(1), MargenY: tema.Espacio(0.5), Texto: tema.Texto2XS,
 			Borde: "border", Radio: 0.25 * tema.Rem, Tinta: "text-muted",
 		},
-		Alto: ui.AltoSelectNativo2XS,
+		Alto: ui.SueloTactil(ui.AltoSelectNativo2XS),
 	}
 }
 
@@ -405,14 +419,17 @@ func (c *panelComentarios) aplicar(cambio api.PDFCambio, mensaje string, hecho f
 // puntoDeColor es el `mt-1 h-2.5 w-2.5 rounded-full` con el color de la anotación
 // (`rgbAColor`: ámbar si no trae ninguno).
 func puntoDeColor(c *[3]float64) fyne.CanvasObject {
-	tinta := color.NRGBA{R: 0xf9, G: 0xb9, B: 0x23, A: 255}
-	if c != nil {
-		v := func(x float64) uint8 { return uint8(min(max(x*255+0.5, 0), 255)) }
-		tinta = color.NRGBA{R: v(c[0]), G: v(c[1]), B: v(c[2]), A: 255}
-	}
-	circulo := canvas.NewCircle(tinta)
+	circulo := canvas.NewCircle(tintaDeComentario(c))
 	lado := tema.Espacio(2.5)
 	return container.New(cajaFija{tam: fyne.NewSize(lado, lado), arriba: tema.Espacio(1)}, circulo)
+}
+
+func tintaDeComentario(c *[3]float64) color.NRGBA {
+	if c == nil {
+		return color.NRGBA{R: 0xf9, G: 0xb9, B: 0x23, A: 255}
+	}
+	v := func(x float64) uint8 { return uint8(min(max(x*255+0.5, 0), 255)) }
+	return color.NRGBA{R: v(c[0]), G: v(c[1]), B: v(c[2]), A: 255}
 }
 
 // cajaFija da a su hijo un tamaño fijo, `arriba` más abajo del origen.

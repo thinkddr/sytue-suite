@@ -72,23 +72,50 @@ export function conFiltro(r: Receta, id: Filtro): Receta {
   return DESLIZADORES.reduce((x, d, i) => conValor(x, d, quitar ? 0 : (f?.valores[i] ?? 0)), r);
 }
 
-/** La receta que se edita y los pasos deshechos, que son los que se pueden rehacer. */
-export interface Historial {
-  receta: Receta;
-  deshechos: readonly Paso[];
+/** Los cuatro ajustes de color de un filtro propio. */
+export type ValoresDeColor = Readonly<Record<Deslizador, number>>;
+
+export const tieneValores = (r: Receta, v: ValoresDeColor): boolean =>
+  DESLIZADORES.every((d) => valorDe(r, d) === v[d]);
+
+/** Como `conFiltro`, con los valores de un filtro propio: 0 quita ese ajuste. */
+export function conValores(r: Receta, v: ValoresDeColor): Receta {
+  const quitar = tieneValores(r, v);
+  return DESLIZADORES.reduce((x, d) => conValor(x, d, quitar ? 0 : v[d]), r);
 }
 
-export const historialDe = (receta: Receta): Historial => ({ receta, deshechos: [] });
+/** La receta que se edita y lo deshecho, que es lo que se puede rehacer. */
+export interface Historial {
+  receta: Receta;
+  /** Un paso o, si se deshizo un cambio de varios a la vez, la receta que dejaba. */
+  deshechos: readonly (Paso | Receta)[];
+  /** Los cambios de varios pasos (un filtro, el ajuste automático): se deshacen de una vez. */
+  juntos: readonly { antes: Receta; despues: Receta }[];
+}
+
+export const historialDe = (receta: Receta): Historial => ({ receta, deshechos: [], juntos: [] });
 
 /** Un cambio nuevo: lo deshecho antes ya no se puede rehacer. */
-export const editar = (h: Historial, receta: Receta): Historial =>
-  receta === h.receta ? h : historialDe(receta);
+export function editar(h: Historial, receta: Receta): Historial {
+  if (receta === h.receta) return h;
+  const deMas = (a: Receta, b: Receta) => a.pasos.filter((p) => !b.pasos.includes(p)).length;
+  const varios = deMas(receta, h.receta) > 1 || deMas(h.receta, receta) > 1;
+  return {
+    receta,
+    deshechos: [],
+    juntos: varios ? [...h.juntos, { antes: h.receta, despues: receta }] : h.juntos,
+  };
+}
 
-/** Quita el último paso de la receta y lo guarda para rehacerlo. */
+/** Deshace lo último: un paso, o los de un cambio de varios. Lo guarda para rehacerlo. */
 export function deshacer(h: Historial): Historial {
+  const ahora = canonica(h.receta);
+  const junto = h.juntos.findLast((j) => canonica(j.despues) === ahora);
+  if (junto) return { ...h, receta: junto.antes, deshechos: [...h.deshechos, junto.despues] };
   const paso = h.receta.pasos.at(-1);
   if (!paso) return h;
   return {
+    ...h,
     receta: { ...h.receta, pasos: h.receta.pasos.slice(0, -1) },
     deshechos: [...h.deshechos, paso],
   };
@@ -98,13 +125,15 @@ export function rehacer(h: Historial): Historial {
   const paso = h.deshechos.at(-1);
   if (!paso) return h;
   return {
-    receta: { ...h.receta, pasos: [...h.receta.pasos, paso] },
+    ...h,
+    receta: 'pasos' in paso ? paso : { ...h.receta, pasos: [...h.receta.pasos, paso] },
     deshechos: h.deshechos.slice(0, -1),
   };
 }
 
 /** Quita todos los pasos: «Restablecer», que también se puede rehacer paso a paso. */
 export const restablecer = (h: Historial): Historial => ({
+  ...h,
   receta: recetaVacia(),
   deshechos: [...h.deshechos, ...h.receta.pasos.toReversed()],
 });

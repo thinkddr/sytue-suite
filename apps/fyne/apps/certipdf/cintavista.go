@@ -37,8 +37,8 @@ func (b *Barra) botonesDeRastro() []fyne.CanvasObject {
 	return []fyne.CanvasObject{b.conPista(atras), b.conPista(adelante)}
 }
 
-// botonesDeLectura son leer en una columna, girar la vista, bajar sola, presentar y el color del
-// papel.
+// botonesDeLectura son leer en una columna, girar la vista, bajar sola, el modo lectura, presentar
+// y el color del papel.
 func (b *Barra) botonesDeLectura() []fyne.CanvasObject {
 	p := b.pant
 	if p == nil {
@@ -50,6 +50,7 @@ func (b *Barra) botonesDeLectura() []fyne.CanvasObject {
 	girar.Inerte = b.EnColumna
 	bajar := botonSimple(iconos.ChevronAbajo, b.t("pdf.autoscroll"), p.alternarBajada)
 	bajar.FondoPulsado, bajar.Pulsado = "selected", p.bajada.activa
+	leer := botonSimple(iconos.Maximizar, b.t("pdf.view.read"), p.alternarLectura)
 	presentar := botonSimple(iconos.Reproducir, b.t("slides.present"), p.presentar)
 	icono, clave := iconos.Ojo, "comments.hide"
 	if p.sinComentarios {
@@ -62,9 +63,9 @@ func (b *Barra) botonesDeLectura() []fyne.CanvasObject {
 		rotulos[i] = b.t(k)
 	}
 	elegir := selectorDeFranja(b.t("pdf.view.paper"), rotulos, int(p.papel), func(i int) { p.ponerPapel(papel(i)) }) //nolint:gosec // G115: es una de las tres opciones
-	out := append(make([]fyne.CanvasObject, 0, 7),
+	out := append(make([]fyne.CanvasObject, 0, 8),
 		b.pista(columna, b.t("pdf.view.reflow")+". "+b.t("pdf.view.reflow.help")),
-		b.conPista(girar), b.conPista(bajar), b.conPista(presentar), b.conPista(comentarios),
+		b.conPista(girar), b.conPista(bajar), b.conPista(leer), b.conPista(presentar), b.conPista(comentarios),
 		b.pista(elegir, b.t("pdf.view.paper")+". "+b.t("pdf.view.paper.help")),
 	)
 	if b.Ancho > 0 && b.Ancho < md {
@@ -102,12 +103,7 @@ func (b *Barra) botonesDeSacar() []fyne.CanvasObject {
 	}
 	resumen := b.botonDialogo("pdf.comments.report", DialogoResumen)
 	contar := accionBarra(b.t("wordcount.title"), func() { p.abrirDialogo(DialogoRecuento) })
-	imagenes := accionBarra(b.t("pdf.menu.images"), func() { p.abrirDialogo(DialogoImagenes) })
-	var fotos fyne.CanvasObject = imagenes
-	if p.Contenido != nil && !puedeCopiar(p.Contenido.Permisos) {
-		imagenes.Inerte = true
-		fotos = b.pista(imagenes, b.t("pdf.blocked.copy"))
-	}
+	fotos := b.siSeCopia(accionBarra(b.t("pdf.menu.images"), func() { p.abrirDialogo(DialogoImagenes) }))
 	if b.SinImpresion {
 		return []fyne.CanvasObject{resumen, contar, fotos}
 	}
@@ -119,94 +115,96 @@ func (b *Barra) botonesDeSacar() []fyne.CanvasObject {
 	return []fyne.CanvasObject{resumen, contar, fotos, b.pista(algunas, b.t("pdf.blocked.print"))}
 }
 
+// siSeCopia apaga el botón, y dice por qué, en un documento que no se deja copiar.
+func (b *Barra) siSeCopia(boton *Accion) fyne.CanvasObject {
+	if c := b.pant.Contenido; c == nil || puedeCopiar(c.Permisos) {
+		return boton
+	}
+	boton.Inerte = true
+	return b.pista(boton, b.t("pdf.blocked.copy"))
+}
+
 // puedeCopiar es [puedeImprimir] con el permiso de copiar.
 func puedeCopiar(pm Permisos) bool { return pm.Copiar || !pm.SoloConClaveDeDueno }
 
 // ---- Con qué se dibuja ----
 
-// estiloDeTrazo es con qué opacidad se dibuja, en tanto por ciento, y de qué color se
-// rellena («» no). El resaltador deja leer lo de debajo: tiene la suya. color es el de
-// fuera de la paleta, también en `#rrggbb`; vacío, el de la muestra elegida; y deMarca, el
-// de las marcas de rellenar.
-type estiloDeTrazo struct {
-	color, deMarca  string
-	resaltar, resto int
-	relleno         string
-}
-
-var trazoDeSerie = estiloDeTrazo{resaltar: 40, resto: 100}
-
-// seRellenan son las formas cerradas, por su herramienta y por su tipo de anotación.
-var (
-	seRellenan     = []Herramienta{Rectangulo, Elipse, Poligono, Nube}
-	tiposConFondos = []string{"rectangulo", "elipse", "poligono", "nube"}
-)
-
-// conEstilo pone a lo que se va a dibujar la opacidad y el relleno elegidos.
-func (e estiloDeTrazo) conEstilo(a AnotacionNueva) AnotacionNueva {
-	a.Opacidad = float64(e.resto) / 100
-	if a.Tipo == "resaltado" {
-		a.Opacidad = float64(e.resaltar) / 100
-	}
-	if e.relleno != "" && a.ColorInterior == nil && slices.Contains(tiposConFondos, a.Tipo) {
-		rgb := ColorARGB(e.relleno)
-		a.ColorInterior = &rgb
-	}
-	return a
-}
-
-// trazoLibre es el color que se quiera, la opacidad y el relleno de lo próximo que se
-// dibuje.
+// trazoLibre es el color que se quiera, la opacidad, el relleno y cómo es la línea de lo que se
+// dibuje con la herramienta puesta, y si sigue puesta al acabar.
 func (b *Barra) trazoLibre() []fyne.CanvasObject {
 	p := b.pant
 	if p == nil {
 		return nil
 	}
+	e := b.trazo()
 	hex, tinta := p.tintaElegida()
-	_, propio := b.color()
-	otro := b.muestraQueAbre(tinta, *propio != "", "pdf.color.other", hex, func(c string) {
-		*propio = c
-		b.cambio()
+	deLaPaleta := slices.ContainsFunc(ColoresAnotacion, func(c ColorAnotacion) bool { return c.Hex == hex })
+	otro := b.muestraQueAbre(tinta, !deLaPaleta, "pdf.color.other", hex, func(c string) {
+		b.ponerTrazo(cambioDeTrazo{Color: &c})
 	})
 
-	de := &p.trazo.resto
-	if b.Herramienta == Resaltar {
-		de = &p.trazo.resaltar
-	}
 	campo := ui.NuevaEntrada("").ConPropia(ui.CampoPropio{
-		MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border",
+		MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border", Tactil: true,
 	})
 	campo.Ancho, campo.Rotulo = tema.Espacio(14), b.t("pdf.opacity")
-	campo.PonerTexto(strconv.Itoa(*de))
+	campo.PonerTexto(strconv.Itoa(e.opacidad))
 	campo.AlCambiar(func(s string) {
 		// Vacío o sin sentido, opaco; el campo enseña lo que ha quedado al salir de él.
 		n, _ := strconv.Atoi(strings.TrimSpace(s))
 		if n == 0 {
 			n = 100
 		}
-		*de = min(max(n, 1), 100)
+		// Sin rehacer la cinta, que se llevaría el campo en el que se escribe.
+		b.trazos.cambiar(b.Herramienta, cambioDeTrazo{Opacidad: new(min(max(n, 1), 100))})
+		b.guardarTrazos()
 	})
 	campo.AlEnfocar = func(dentro bool) {
 		if !dentro {
-			campo.PonerTexto(strconv.Itoa(*de))
+			campo.PonerTexto(strconv.Itoa(b.trazo().opacidad))
 		}
 	}
 	out := []fyne.CanvasObject{otro, b.conNombre("pdf.opacity", campo)}
 
 	if slices.Contains(seRellenan, b.Herramienta) {
 		fondo := color.NRGBA{R: 255, G: 255, B: 255, A: 255}
-		if c, ok := tokens.ParseColor(p.trazo.relleno); ok {
+		if c, ok := tokens.ParseColor(e.relleno); ok {
 			fondo = c
 		}
-		muestra := b.muestraQueAbre(fondo, p.trazo.relleno != "", "group.fill", hexDe(fondo), func(c string) {
-			p.trazo.relleno = c
-			b.cambio()
+		muestra := b.muestraQueAbre(fondo, e.relleno != "", "group.fill", hexDe(fondo), func(c string) {
+			b.ponerTrazo(cambioDeTrazo{Relleno: &c})
 		})
-		nada := botonSimple(iconos.Cerrar, b.t("pdf.fill.none"), func() { p.trazo.relleno = ""; b.cambio() })
-		nada.FondoPulsado, nada.Pulsado = "selected", p.trazo.relleno == ""
+		nada := botonSimple(iconos.Cerrar, b.t("pdf.fill.none"), func() { b.ponerTrazo(cambioDeTrazo{Relleno: new("")}) })
+		nada.FondoPulsado, nada.Pulsado = "selected", e.relleno == ""
 		out = append(out, b.conNombre("group.fill", muestra, b.conPista(nada)))
 	}
-	return out
+	if slices.Contains(conLinea, b.Herramienta) {
+		ofrecidas := lineasPara(slices.Contains(seRizan, b.Herramienta))
+		linea := p.selectorDeOpciones("border.style", ofrecidas, func(v string) { b.ponerTrazo(cambioDeTrazo{Linea: &v}) })
+		linea.Elegida = max(cualDe(ofrecidas, e.linea), 0)
+		out = append(out, container.New(ui.Margen{Izq: tema.Espacio(2)}, b.pista(linea, linea.Rotulo)))
+	}
+	return append(out, b.botonDeSeguir())
+}
+
+// lineasPara son las de una que se riza, o de una que no.
+func lineasPara(seRiza bool) []opcion {
+	if seRiza {
+		return estilosDeLinea
+	}
+	return estilosDeLinea[:cualDe(estilosDeLinea, enNube)]
+}
+
+// selectorDeOpciones da el valor de la que se elige.
+func (p *Pantalla) selectorDeOpciones(clave string, opciones []opcion, poner func(string)) *ui.Selector {
+	nombres := make([]string, len(opciones))
+	for i, o := range opciones {
+		nombres[i] = p.t(o.clave)
+	}
+	s := ui.NuevoSelector(nombres, func(i int) { poner(opciones[i].valor) })
+	s.Rotulo = p.t(clave)
+	s.Propio = &ui.SelectorPropio{Campo: campoPanel(tema.Espacio(1)), Alto: ui.SueloTactil(ui.AltoSelectNativoXS)}
+	s.Propio.Campo.Radio = tema.RadioMD
+	return s
 }
 
 // conNombre es el `<label class="ml-2 flex items-center gap-1 text-xs">` de la cinta.

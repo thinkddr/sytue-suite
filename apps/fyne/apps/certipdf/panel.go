@@ -52,6 +52,7 @@ const (
 	PanelAccesibilidad
 	PanelRepaso
 	PanelImprenta
+	PanelAcciones
 	PanelBuscar
 	PanelAsistente
 )
@@ -63,7 +64,7 @@ const (
 // que se quite vuelva a su lista de pendientes.
 var panelPortado = map[PanelActivo]bool{
 	PanelPaginas: true, PanelIndice: true, PanelAdjuntos: true, PanelComentarios: true, PanelCampos: true,
-	PanelFirmas: true, PanelEditar: true, PanelAccesibilidad: true, PanelRepaso: true, PanelImprenta: true, PanelBuscar: true, PanelAsistente: true,
+	PanelFirmas: true, PanelEditar: true, PanelAccesibilidad: true, PanelRepaso: true, PanelImprenta: true, PanelAcciones: true, PanelBuscar: true, PanelAsistente: true,
 }
 
 // pestanaDelPanel es una fila de `pestanas` en `PanelLateral`.
@@ -142,6 +143,7 @@ type PanelLateral struct {
 	buscarP      *panelBuscar
 	comentariosP *panelComentarios
 	indiceP      *panelIndice
+	arbolP       arbolDelIndice
 	titulosP     *indiceDeTitulos
 	destinosP    *panelDestinos
 	articulosP   *panelArticulos
@@ -153,6 +155,7 @@ type PanelLateral struct {
 	accesibleP *panelAccesible
 	repasoP    *panelRepaso
 	imprentaP  *panelImprenta
+	accionesP  *panelAcciones
 	asistenteP *panelAsistente
 	firmasP    *panelFirmas
 	// bajando es el adjunto que se está guardando, abriendo el que se está abriendo y
@@ -189,20 +192,27 @@ func (p *PanelLateral) rehacerConservando() {
 	if p.raiz == nil {
 		return
 	}
+	if p.pant != nil {
+		p.pant.sugeridas.Cerrar() // cuelga de un campo que se va a rehacer
+	}
 	var antes fyne.Position
 	if p.desplazador != nil {
 		antes = p.desplazador.Offset
 	}
+	foco := ui.RecordarFoco(p.raiz, p.raiz.Objects)
 	p.raiz.Objects = p.componer()
 	p.raiz.Refresh()
+	foco.Devolver(p.raiz.Objects)
 	if antes.Y > 0 {
 		p.desplazador.ScrollToOffset(antes)
 	}
 	p.verPestana()
 	p.seguirMiniaturaActual()
+	p.arbolP.trasComponer(p)
 	p.accesibleP.trasComponer()
 	p.repasoP.trasComponer()
 	p.imprentaP.trasComponer()
+	p.accionesP.trasComponer()
 }
 
 // verPestana trae a la vista la del panel abierto: la tira se monta de nuevo por el principio.
@@ -266,6 +276,10 @@ func (p *PanelLateral) RefrescarActual() {
 		}
 	}
 	p.seguirMiniaturaActual()
+	p.arbolP.alCambiarPagina(p)
+	if p.indiceP != nil {
+		p.indiceP.alCambiarPagina()
+	}
 }
 
 // seguirMiniaturaActual desplaza la lista de Páginas lo justo para que se vea la
@@ -284,10 +298,13 @@ func (p *PanelLateral) seguirMiniaturaActual() {
 		return // sin colocar todavía: no hay posición que perseguir
 	}
 	// La lista va dentro del `p-2` del cuerpo: la fila empieza un relleno más abajo.
-	arriba := f.Position().Y + rellenoPanel
-	abajo := arriba + f.Size().Height
-	alto := s.Size().Height
-	y := s.Offset.Y
+	p.queSeVea(f.Position().Y+rellenoPanel, f.Size().Height)
+}
+
+// queSeVea desplaza el panel lo justo para que se vea lo que hay ahí.
+func (p *PanelLateral) queSeVea(arriba, mide float32) {
+	s := p.desplazador
+	abajo, alto, y := arriba+mide, s.Size().Height, s.Offset.Y
 	switch {
 	case arriba < y:
 		y = arriba
@@ -297,6 +314,15 @@ func (p *PanelLateral) seguirMiniaturaActual() {
 		return
 	}
 	s.ScrollToOffset(fyne.NewPos(s.Offset.X, max(y, 0)))
+}
+
+// llevarALaVista es lo mismo con algo que está dentro de otras cosas.
+func (p *PanelLateral) llevarALaVista(o fyne.CanvasObject) {
+	if p.desplazador == nil || p.desplazador.Size().Height <= 0 || o.Size().Height <= 0 {
+		return
+	}
+	d := fyne.CurrentApp().Driver()
+	p.queSeVea(d.AbsolutePositionForObject(o).Y-d.AbsolutePositionForObject(p.desplazador.Content).Y, o.Size().Height)
 }
 
 // Abierto es el panel que se ve.
@@ -310,6 +336,9 @@ func (p *PanelLateral) Abrir(a PanelActivo) {
 	if p.on == PanelRepaso && a != PanelRepaso {
 		p.repasoP.guardar(nil)
 	}
+	if a != p.on {
+		p.arbolP.actual = -1
+	}
 	p.on = a
 	if a != PanelBuscar && p.pant != nil {
 		p.pant.quitarHallazgos()
@@ -318,7 +347,7 @@ func (p *PanelLateral) Abrir(a PanelActivo) {
 		p.pant.dejarTintas()
 		p.pant.Recomponer()
 	}
-	if p.pant != nil && (p.accesibleP != nil || p.imprentaP != nil) {
+	if p.pant != nil && (p.accesibleP != nil || p.imprentaP != nil || p.accionesP != nil) {
 		p.pant.refrescarEtiquetas()
 	}
 	if p.raiz != nil {
@@ -329,6 +358,7 @@ func (p *PanelLateral) Abrir(a PanelActivo) {
 		// `useEffect` de `Miniaturas` al montarse, se lleva a la vista la de la página
 		// que se lee.
 		p.seguirMiniaturaActual()
+		p.arbolP.trasComponer(p)
 		p.repasoP.trasComponer()
 	}
 }
@@ -344,11 +374,14 @@ func (p *PanelLateral) Objeto() fyne.CanvasObject {
 	return container.New(bordeDerecho{}, ui.NuevoLiso(fondoPanel), filetePanel(), p.raiz)
 }
 
-// tira es la del documento, con «Repaso» e «Imprenta» solo si se han pedido: la mayoría de los
-// documentos ni tienen nada que repasar ni van a una imprenta.
+// tira es la del documento, con «Repaso», «Imprenta» y «Acciones y guiones» solo si se han pedido:
+// la mayoría de los documentos ni tienen nada que repasar ni van a una imprenta.
 func (p *PanelLateral) tira() []pestanaDelPanel {
 	t := tiraDelPanel(p.c)
 	i := slices.IndexFunc(t, func(x pestanaDelPanel) bool { return x.id == PanelBuscar })
+	if p.accionesP != nil {
+		t = slices.Insert(t, i, pestanaDelPanel{PanelAcciones, "pdf.actions.doc.title", 0})
+	}
 	if p.imprentaP != nil {
 		t = slices.Insert(t, i, pestanaDelPanel{PanelImprenta, "pdf.press", 0})
 	}
@@ -385,6 +418,8 @@ func (p *PanelLateral) componer() []fyne.CanvasObject {
 		return []fyne.CanvasObject{tira, p.accesibleP.conPie(p.desplazador)}
 	case PanelImprenta:
 		return []fyne.CanvasObject{tira, p.imprentaP.conPie(p.desplazador)}
+	case PanelAcciones:
+		return []fyne.CanvasObject{tira, p.accionesP.conPie(p.desplazador)}
 	default:
 		return []fyne.CanvasObject{tira, p.desplazador}
 	}
@@ -416,65 +451,13 @@ func (p *PanelLateral) panel() fyne.CanvasObject {
 		return p.repaso()
 	case PanelImprenta:
 		return p.imprenta()
+	case PanelAcciones:
+		return p.acciones()
 	case PanelAsistente:
 		return p.asistente()
 	case PanelIndice:
 	}
 	return p.indice()
-}
-
-// ---- Índice ----
-
-// sangriaIndice es el `paddingInlineStart` de la web: `0.5rem` más `0.75rem` por nivel,
-// con el nivel topado en 6 para que un documento con cuarenta niveles no se salga.
-func sangriaIndice(nivel int) float32 {
-	return (0.5 + float32(min(max(nivel, 0), 6))*0.75) * tema.Rem
-}
-
-// indice es `Indice`: la lista en lectura con «Editar índice» o «Crear índice» debajo,
-// o el borrador en edición (ver [panelIndice]).
-func (p *PanelLateral) indice() fyne.CanvasObject {
-	if p.indiceP != nil && p.indiceP.borrador != nil {
-		return p.indiceP.edicion()
-	}
-	ancho := anchoUtil() - 2*tema.Espacio(1)
-	var lista fyne.CanvasObject
-	if len(p.c.Indice) == 0 {
-		lista = parrafoVacio(p.t("pdf.outline.empty", nil), ancho)
-	} else {
-		filas := make([]fyne.CanvasObject, 0, len(p.c.Indice))
-		for _, m := range p.c.Indice {
-			f := nuevaFilaIndice(m, ancho, p.t("pdf.outline.noTarget", nil))
-			if m.Pagina >= 0 {
-				f.AlPulsar = func() { p.irAlMarcador(m) }
-			}
-			filas = append(filas, f)
-		}
-		lista = container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, filas...)
-	}
-	clave := "pdf.outline.edit"
-	if len(p.c.Indice) == 0 {
-		clave = "pdf.outline.create"
-	}
-	editar := botonPanel(p.t(clave, nil), tema.TextoXS, tema.Espacio(1.5), p.editarIndice)
-	editar.Peso, editar.FondoEncima, editar.Ancho = ui.Medio, "bg-subtle", ancho
-	if p.titulosP == nil {
-		p.titulosP = &indiceDeTitulos{l: p}
-	}
-	partes := append([]fyne.CanvasObject{lista, container.New(ui.Margen{Arr: tema.Espacio(1)}, editar)}, p.titulosP.vista(ancho)...)
-	partes = append(partes, p.destinos(ancho)...)
-	partes = append(partes, p.articulos(ancho)...)
-	return container.New(ui.Margen{Izq: tema.Espacio(1), Arr: tema.Espacio(1), Der: tema.Espacio(1), Abj: tema.Espacio(1)},
-		container.New(ui.Columna{Hueco: tema.Espacio(1)}, partes...))
-}
-
-func (p *PanelLateral) irAlMarcador(m Marcador) {
-	if p.AlIrA != nil {
-		p.AlIrA(m.Pagina + 1)
-	}
-	if p.pant != nil && m.Altura != nil {
-		p.pant.bajarEnLaPagina(m.Pagina+1, *m.Altura)
-	}
 }
 
 // parrafoVacio es el `<p class="text-text-subtle p-2 text-xs">` de un panel sin nada.

@@ -8,6 +8,7 @@ package store_test
 import (
 	"context"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -34,7 +35,7 @@ func TestElAlmacenamientoSeCobraUnaVez(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.MarkServiceReady(fondo, "acme", m.ID, map[string]string{"bucket": nombre}, nil); err != nil {
+		if err := st.MarkServiceReady(fondo, "acme", m.ID, m.UpdatedAt, map[string]string{"bucket": nombre}, nil); err != nil {
 			t.Fatal(err)
 		}
 		return m.ID
@@ -114,7 +115,7 @@ func TestElAlmacenamientoSeCobraUnaVez(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if ts, err := st.ListTenantsToInvoice(fondo, enero, febrero, 0); err != nil || len(ts) != 0 {
-		t.Errorf("a facturar: %v, %v; quiero ninguna", ts, err)
+	if ts, err := st.ListTenantsToInvoice(fondo, enero, febrero, 0); err != nil || !slices.Equal(ts, []string{"acme"}) {
+		t.Errorf("a facturar: %v, %v; quiero solo acme, que sí ha almacenado", ts, err)
 	}
 }

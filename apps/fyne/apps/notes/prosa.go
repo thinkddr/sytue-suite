@@ -61,6 +61,27 @@ var escalonCuerpo = tema.Escalon{Tam: tema.TextoBase.Tam, Linea: tema.TextoBase.
 type Letra struct {
 	Escalon tema.Escalon
 	Tinta   string
+	// Factor es el tamaño del texto que ha elegido la persona (tamano_texto.go), que cuenta
+	// también en los títulos y el código. Cero es el de siempre.
+	Factor float32
+}
+
+// por es `e` al tamaño elegido.
+func (l Letra) por(e tema.Escalon) tema.Escalon {
+	if l.Factor == 0 {
+		return e
+	}
+	return tema.Escalon{Tam: e.Tam * l.Factor, Linea: e.Linea * l.Factor}
+}
+
+// a es la letra al tamaño elegido: `l` tal cual con 0 o con 1.
+func (l Letra) a(factor float32) Letra {
+	if factor == 0 || factor == 1 {
+		return l
+	}
+	l.Factor = factor
+	l.Escalon = l.por(l.Escalon)
+	return l
 }
 
 // letraCuerpo es la de siempre: `text-base leading-relaxed` en tinta.
@@ -99,8 +120,8 @@ const (
 	margenRegla    = 3 * 0.25 * tema.Rem
 	margenTarea    = 1 * 0.25 * tema.Rem
 	huecoTarea     = 2 * 0.25 * tema.Rem
-	// LadoCasillaNativa es la casilla de Chromium sin estilo: 13 × 13.
-	LadoCasillaNativa = 13
+	// LadoCasillaNativa es la casilla de una tarea dentro del cuerpo: 16 × 16.
+	LadoCasillaNativa = 16
 	pxCodigoLinea     = 1 * 0.25 * tema.Rem
 	pxResaltado       = 0.5 * 0.25 * tema.Rem
 )
@@ -147,6 +168,7 @@ type Trozo struct {
 // que se apoya en la línea base como en el navegador.
 type imagenLinea struct {
 	img    image.Image
+	src    string
 	alt    string
 	an, al float32
 	// pie es el texto de debajo, ya maquetado, y foto lo que mide la imagen sin él (la caja
@@ -289,7 +311,7 @@ func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
 	case Titulo:
 		esc := []tema.Escalon{tema.Texto2XL, tema.TextoXL, tema.TextoLG, tema.TextoBase, tema.TextoSM, tema.TextoSM}
 		n := min(max(b.Nivel, 1), 6)
-		e.escalon = tema.Escalon{Tam: esc[n-1].Tam, Linea: esc[n-1].Tam * 1.25}
+		e.escalon = l.por(tema.Escalon{Tam: esc[n-1].Tam, Linea: esc[n-1].Tam * 1.25})
 		e.peso, e.mt, e.mb = ui.SemiNegrita, margenTituloA, margenTituloB
 		if primero {
 			e.mt = 0 // `first:mt-0`
@@ -301,7 +323,7 @@ func estiloBloqueDe(b Bloque, primero bool, l Letra) estiloBloque {
 	case Cita:
 		e.tinta, e.mt, e.mb, e.x = "text-muted", margenCita, margenCita, filoCita+sangriaCita
 	case Codigo:
-		e.escalon = tema.TextoSM
+		e.escalon = l.por(tema.TextoSM)
 		e.mono, e.mt, e.mb, e.x, e.der, e.pyFondo = true, margenCodigo, margenCodigo, pxCodigo, pxCodigo, pyCodigo
 	case Vineta, Numerada:
 		e.mt, e.mb = margenElemento, margenElemento
@@ -988,7 +1010,7 @@ func (m *Maquetado) medirImagen(attrs []html.Attribute, cabe float32, v tema.Var
 	if al == 0 {
 		al = px(propiedad(st, "height"))
 	}
-	im := &imagenLinea{alt: strings.TrimSpace(attr(attrs, "alt")), an: an, al: al}
+	im := &imagenLinea{src: attr(attrs, "src"), alt: strings.TrimSpace(attr(attrs, "alt")), an: an, al: al}
 	if m.imagenes != nil {
 		im.img = m.imagenes(attr(attrs, "src"))
 	}
@@ -1519,7 +1541,7 @@ func pintarAdorno(a Adorno, v tema.Variante) []fyne.CanvasObject {
 	return nil
 }
 
-// casillaNativa es el `<input type=checkbox>` de Chromium con `accent-primary`, 13 × 13:
+// casillaNativa es el `<input type=checkbox>` de Chromium con `accent-primary`, 16 × 16:
 // la pieza de Chromium de `ui`, la misma que la del ERP y la de CertiPDF.
 func casillaNativa(a Adorno, v tema.Variante) []fyne.CanvasObject {
 	p := ui.NuevaPiezaCasilla(a.An, false, false, v)

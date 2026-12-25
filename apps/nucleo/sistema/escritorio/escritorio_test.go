@@ -80,7 +80,7 @@ func TestElToastLlevaSuEnlaceYNoRompeLasComillas(t *testing.T) {
 // clave más vieja se olvida al pasar del tope. VISTO EN ROJO sin el `delete` de `pulsar`.
 func TestElEnlaceDelAvisoLlegaASuFuncionUnaVez(t *testing.T) {
 	llega := make(chan struct{}, 2)
-	u, err := url.Parse(EnlaceDeAviso("sytue-mail", apuntar(func() { llega <- struct{}{} }), Destino{}))
+	u, err := url.Parse(EnlaceDeAviso("sytue-mail", apuntar(Aviso{AlPulsar: func() { llega <- struct{}{} }}), Destino{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,9 +104,9 @@ func TestElEnlaceDelAvisoLlegaASuFuncionUnaVez(t *testing.T) {
 		t.Error("un enlace de la app se ha tomado por un aviso")
 	}
 
-	primera := apuntar(func() {})
+	primera := apuntar(Aviso{})
 	for range maxClaves {
-		apuntar(func() {})
+		apuntar(Aviso{})
 	}
 	clavesMu.Lock()
 	_, sigue := claves[primera]

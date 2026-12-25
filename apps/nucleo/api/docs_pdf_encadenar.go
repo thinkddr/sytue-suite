@@ -10,9 +10,13 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+
+	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
 
 // PDFEncargo son los pasos de una acción y cómo se dan. Es `encadenar.ts` de la web.
@@ -30,9 +34,11 @@ type PDFEncargo struct {
 type PDFEncadenado struct {
 	Datos []byte
 	// Hechos son los pasos que han hecho algo; con 0 no hay nada que guardar.
-	Hechos   int
-	Numeros  map[int]string
-	Cabecera http.Header
+	Hechos int
+	// Extension es la de lo que sale: «pdf», o la de lo que da exportarlo en el último.
+	Extension string
+	Numeros   map[int]string
+	Cabecera  http.Header
 }
 
 // PDFPasoError dice qué paso no se ha podido hacer.
@@ -45,7 +51,7 @@ func (e *PDFPasoError) Error() string { return e.Err.Error() }
 func (e *PDFPasoError) Unwrap() error { return e.Err }
 
 // nadaQueHacer: el paso no hace falta en ese documento, y se sigue con el siguiente.
-var nadaQueHacer = []string{"pdf_already_has_text", "pdf_ocr_empty", "pdf_scans_none", "pdf_scans_fine", "pdf_layers_none", "pdf_not_protected", "pdf_size_same"}
+var nadaQueHacer = []string{"pdf_already_has_text", "pdf_ocr_empty", "pdf_scans_none", "pdf_scans_fine", "pdf_layers_none", "pdf_not_protected", "pdf_size_same", "pdf_actions_none", "pdf_pages_none", "pdf_crop_none"}
 
 func codigoDe(err error) string {
 	var e *Error
@@ -58,12 +64,12 @@ func codigoDe(err error) string {
 // Encadenar pasa el documento por los pasos, uno tras otro, y no guarda nada.
 func (p *PDF) Encadenar(ctx context.Context, doc PDFFichero, e PDFEncargo) (PDFEncadenado, error) {
 	c := cadena{pdf: p, nombre: doc.Nombre, suya: e.Clave}
-	c.Datos, c.Numeros, c.Cabecera = doc.Datos, maps.Clone(e.Numeros), http.Header{}
+	c.Datos, c.Extension, c.Numeros, c.Cabecera = doc.Datos, extensionPDF, maps.Clone(e.Numeros), http.Header{}
 	if c.Numeros == nil {
 		c.Numeros = map[int]string{}
 	}
 	for i, paso := range e.Pasos {
-		if escrito, es := paso.Datos.(map[string]string); es && len(escrito) == 0 {
+		if escrito, es := paso.Datos.(localpdf.Metadatos); es && reflect.ValueOf(escrito).IsZero() {
 			continue // unas propiedades en las que no se ha escrito nada
 		}
 		campos := maps.Clone(paso.Campos)
@@ -78,12 +84,17 @@ func (p *PDF) Encadenar(ctx context.Context, doc PDFFichero, e PDFEncargo) (PDFE
 			campos["invalidar_firmas"] = "1"
 		}
 		paso.Campos = campos
+		if o, es := paso.Datos.(pdfoficina.Opciones); es {
+			o.Nombres.Documento = sinExtensionPDF(doc.Nombre)
+			paso.Datos = o
+		}
 		hecho, err := c.dar(ctx, paso)
 		if err != nil {
 			return PDFEncadenado{}, &PDFPasoError{Paso: i, Err: err}
 		}
 		if hecho {
 			c.Hechos++
+			c.Extension = paso.extension(c.Cabecera)
 		}
 		switch {
 		case bates:

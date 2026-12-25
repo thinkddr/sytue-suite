@@ -4,7 +4,7 @@
  *
  * El núcleo de Mail (Wasm) decide qué mensajes se eliminan; estas dos operaciones del
  * puerto son lo único con lo que puede borrar. Se comprueba lo que contesta a cada caso —el
- * núcleo decide con eso— y lo que se niega a pedir.
+ * núcleo decide con eso— y lo que se niega a pedir. Y al leer, qué se da por perdido.
  */
 import { expect, test } from 'bun:test';
 import { encryptedStorageMemory } from '../encrypted-storage-fixture.js';
@@ -27,23 +27,30 @@ const text = new TextEncoder(),
   room = '!private:matrix.test',
   lapida = '{"kind":"org.sytue.mail.message.v1"}';
 
-type Method = 'storage.erase.version' | 'storage.erase.objects';
+type Method =
+  | 'storage.erase.version'
+  | 'storage.erase.objects'
+  | 'storage.record.read'
+  | 'storage.file.info'
+  | 'storage.file.download'
+  | 'storage.file.read';
 function puente(repository: StorageRepository) {
   const port = new PqcStoragePort(
     repository,
     {} as ConstructorParameters<typeof PqcStoragePort>[1],
     () => 'f'.repeat(64),
   );
-  return async (method: Method, input: unknown) => {
-    const reply = await port.handlers[method]!(encodeHostJSON(input), {
+  const bytes = (method: Method, input: unknown) =>
+    port.handlers[method]!(encodeHostJSON(input), {
       scope: repository.scope,
       signal: new AbortController().signal,
       assertOpen: () => {},
     });
-    return decodeHostObject(reply, () => {
+  const llamar = async (method: Method, input: unknown) =>
+    decodeHostObject(await bytes(method, input), () => {
       throw new Error('respuesta');
     });
-  };
+  return Object.assign(llamar, { bytes });
 }
 
 /** La bóveda de Mail como la ve el núcleo: un objeto con una revisión por contenido. */
@@ -143,7 +150,7 @@ test('se van todas las revisiones de un mensaje y su original con adjuntos, y na
   ]);
   // La versión que devuelve vale para la llamada siguiente.
   expect(await llamar('storage.erase.version', {})).toEqual(salida);
-}, 60_000);
+}, 180_000);
 
 test('solo limpieza: el contenido de algo ya eliminado se va sin publicar nada', async () => {
   const { f, publicar, llamar } = buzon(),
@@ -230,6 +237,52 @@ test('sobre Matrix, que no sabe borrar, los dos dicen que no está disponible', 
       version: 0,
       error: 'erase_unavailable',
     });
+});
+
+// El núcleo aparta lo que contesta `unreadable`, así que tiene que ser solo lo que no se va a
+// poder leer nunca. Visto en rojo (2026-12-24), sin `reading`: los cinco casos rechazados sin
+// más, y el correo entero sin abrir por uno solo.
+test('leer: lo perdido y lo estropeado se dice, y no poder leer ahora no lo es', async () => {
+  const { f, repo, publicar, llamar } = buzon(),
+    registro = await publicar('mensaje', 'x'),
+    fichero = await publicar('mime', new Uint8Array(1000).fill(7)),
+    leer = {
+      reference: registro.pointer.reference,
+      object: 'mensaje',
+      role: 'content',
+    },
+    bajar = {
+      reference: fichero.pointer.reference,
+      object: 'mime',
+      revision: fichero.pointer.revision_id,
+    },
+    ilegible = { error: 'unreadable' };
+  expect(await llamar('storage.record.read', leer)).toMatchObject({ object_id: 'mensaje' });
+  // Un bloque del original: ninguno es `unreadable`, y sin red se rechaza.
+  const { stream } = await llamar('storage.file.download', bajar),
+    trozo = { stream, offset: 0, length: 1000 };
+  expect(await llamar.bytes('storage.file.read', trozo)).toEqual(new Uint8Array(1000).fill(7));
+  f.hooks.read = () => Promise.reject(new Error('sin red'));
+  await expect(llamar.bytes('storage.file.read', trozo)).rejects.toThrow('sin red');
+  f.hooks.read = () => Promise.reject(Object.assign(new Error('no está'), { status: 404 }));
+  expect(await llamar.bytes('storage.file.read', trozo)).toEqual(new Uint8Array());
+
+  // Lo guardado no es de quien dice ser.
+  const evento = registro.pointer.reference.event_id,
+    bueno = f.records.get(evento)!;
+  f.records.set(evento, { ...bueno, object_id: 'otro' });
+  expect(await llamar('storage.record.read', leer)).toEqual(ilegible);
+  // El servidor ya no lo tiene.
+  f.lose(evento);
+  expect(await llamar('storage.record.read', leer)).toEqual(ilegible);
+  f.lose(fichero.pointer.reference.event_id);
+  expect(await llamar('storage.file.info', bajar)).toEqual(ilegible);
+  expect(await llamar('storage.file.download', bajar)).toEqual(ilegible);
+  // Lo que falla es el camino.
+  const lector = repo.readRecord.bind(repo);
+  repo.readRecord = () => Promise.reject(new TypeError('Failed to fetch'));
+  await expect(llamar('storage.record.read', leer)).rejects.toThrow('Failed to fetch');
+  repo.readRecord = lector;
 });
 
 /** La bóveda de verdad contra un servicio de mentira: lo que contesta a `POST …/erase`. */

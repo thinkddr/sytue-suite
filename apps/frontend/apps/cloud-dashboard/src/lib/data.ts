@@ -48,7 +48,7 @@ export const projects: Project[] = [
   {
     slug: 'panel-interno',
     name: 'panel-interno',
-    framework: 'preact',
+    framework: 'node',
     repo: 'acme/panel-interno',
     productionRef: 'main',
     productionUrl: 'https://panel-interno.apps.sytue.eu',
@@ -190,6 +190,7 @@ export const domains: Domain[] = [
 
 export const envVars: EnvVar[] = [
   {
+    id: 'DATABASE_URL',
     key: 'DATABASE_URL',
     preview: 'postgres://app:••••••@db.tienda-acme.sytue.eu:5432/app',
     secret: true,
@@ -198,6 +199,7 @@ export const envVars: EnvVar[] = [
     updatedAt: '2026-06-11T10:00:00Z',
   },
   {
+    id: 'SYTUE_STORAGE_BUCKET',
     key: 'SYTUE_STORAGE_BUCKET',
     preview: 'tienda-acme-assets',
     secret: false,
@@ -206,6 +208,7 @@ export const envVars: EnvVar[] = [
     updatedAt: '2026-06-11T10:00:00Z',
   },
   {
+    id: 'CACHE_URL',
     key: 'CACHE_URL',
     preview: 'postgres://••••••@db.tienda-acme.sytue.eu:5432/cache',
     secret: true,
@@ -214,6 +217,7 @@ export const envVars: EnvVar[] = [
     updatedAt: '2026-06-11T10:00:00Z',
   },
   {
+    id: 'PAYMENTS_ALT_KEY',
     key: 'PAYMENTS_ALT_KEY',
     preview: '••••••••••••',
     secret: true,
@@ -222,6 +226,7 @@ export const envVars: EnvVar[] = [
     updatedAt: '2026-06-20T16:42:00Z',
   },
   {
+    id: 'PUBLIC_SITE_URL',
     key: 'PUBLIC_SITE_URL',
     preview: 'https://www.tienda-acme.com',
     secret: false,
@@ -481,8 +486,6 @@ export function tableRows(schema: string, name: string): DbRows {
 
 export const dbApiInfo: DbApiInfo = {
   restUrl: 'https://db.tienda-acme.sytue.eu/rest/v1',
-  anonKeyPreview: 'eyJhbGciOiJIUzI1NiI…(anon)',
-  serviceKeyPreview: 'eyJhbGciOiJIUzI1NiI…(service)',
   connectionString: 'postgres://app:••••••@db.tienda-acme.sytue.eu:5432/app?sslmode=require',
 };
 

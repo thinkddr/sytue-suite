@@ -51,6 +51,10 @@ func TestAcomodar(t *testing.T) {
 	if q := acomodar(hoja, arriba, "centrar-v"); !slices.Equal(q, []CajaSVG{{0, 30, 60, 20}, {70, 60, 20, 10}}) {
 		t.Errorf("quedan en %v", q)
 	}
+	// Al repartir las que empiezan a la vez, la más estrecha va delante.
+	if q := acomodar(hoja, []CajaSVG{{10, 0, 40, 9}, {10, 0, 20, 9}, {100, 0, 20, 9}}, "repartir-h"); !slices.Equal(q, []CajaSVG{{45, 0, 40, 9}, {10, 0, 20, 9}, {100, 0, 20, 9}}) {
+		t.Errorf("empezando a la vez quedan en %v", q)
+	}
 	if e := envolvente(cajas); e != (CajaSVG{10, 10, 160, 80}) {
 		t.Errorf("las abarca %v", e)
 	}

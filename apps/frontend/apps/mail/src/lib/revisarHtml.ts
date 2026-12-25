@@ -26,7 +26,7 @@ export interface RevisionHtml {
 
 const TOPE_ENGANOSOS = 5;
 /** Un correo más largo se revisa hasta aquí: analizarlo entero pararía la página. */
-const TOPE_HTML = 2_000_000;
+export const TOPE_HTML = 2_000_000;
 
 /** Un texto que ES una dirección web, entera: con su esquema o sin él. */
 const DIRECCION_WEB = /^(https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?::\d{1,5})?(?:[/?#]\S*)?$/i;
@@ -54,7 +54,8 @@ function maquinaDelTexto(texto: string): string {
   return sinWww(maquina);
 }
 
-function maquinaDelDestino(href: string): string {
+/** La máquina a la que lleva una dirección web, sin `www.`, o '' si no lo es. */
+export function maquinaDelDestino(href: string): string {
   try {
     const u = new URL(href.trim());
     return u.protocol === 'https:' || u.protocol === 'http:' ? sinWww(u.hostname) : '';

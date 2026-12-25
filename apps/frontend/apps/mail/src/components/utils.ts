@@ -15,6 +15,7 @@ import { PALETA_DE_USUARIO, appUrl, colorDeUsuario } from '@sytue/config';
 import type { GlyphName } from './glyphs.js';
 import type { MailMessageKey, T } from '../i18n/index.js';
 import type { EmailAddress, EmailChange, EmailSummary } from '../client/mailApi.js';
+import { fichasDe, leerDireccion } from '../lib/direcciones.js';
 
 /** Fecha relativa compacta para la lista (hoy -> hora; este año -> dia/mes; resto -> con año). */
 export function shortDate(locale: Locale, iso: string): string {
@@ -159,15 +160,21 @@ export function quienDeLaFila(
 
 /** Dirección formateada para el campo Para/CC del compositor: "Nombre <a@b>" o "a@b". */
 export function addressToField(a: EmailAddress): string {
-  return a.name?.trim() ? `${a.name.trim()} <${a.email}>` : a.email;
+  const nombre = a.name?.trim();
+  if (!nombre) return a.email;
+  // «Pérez, Ana» va entre comillas, o la coma partiría la dirección en dos.
+  const seguro = /[,;]/.test(nombre) ? `"${nombre.replaceAll('"', '')}"` : nombre;
+  return `${seguro} <${a.email}>`;
 }
 
 /** Borrador que rellena el compositor (Responder/Reenviar o redacción nueva). */
 export interface ComposeDraft {
   to?: string;
   cc?: string;
-  /** CCO inicial: solo la trae un borrador reabierto (al responder no hay). */
+  /** CCO inicial: la trae un borrador reabierto, o «Copia para mí». */
   bcc?: string;
+  /** La dirección propia que puso «Copia para mí»: no cuenta como algo escrito. */
+  copiaPropia?: string;
   subject?: string;
   body?: string;
   /** Formato enriquecido del cuerpo, si el borrador reabierto lo traía. Sin él
@@ -346,9 +353,19 @@ export function origenesDeMovimiento(
   return origenes;
 }
 
-/** Filtros rápidos de la lista: todas, sin leer, destacadas o con adjuntos. */
-export const FILTROS_RAPIDOS = ['todas', 'noLeidas', 'destacadas', 'conAdjuntos'] as const;
+/** Filtros rápidos de la lista: todas, sin leer, destacadas, con adjuntos o de gente importante. */
+export const FILTROS_RAPIDOS = [
+  'todas',
+  'noLeidas',
+  'destacadas',
+  'conAdjuntos',
+  'importantes',
+] as const;
 export type FiltroRapido = (typeof FILTROS_RAPIDOS)[number];
+
+/** Si lo último de la conversación lo escribió un remitente importante. */
+export const esDeImportante = (c: Conversation, importantes: readonly string[]): boolean =>
+  importantes.includes((c.latest.from[0]?.email ?? '').trim().toLowerCase());
 
 /**
  * Las conversaciones que deja ver un filtro rápido. Se filtra lo YA cargado —la
@@ -362,10 +379,17 @@ export function filtrarConversaciones(
   convs: Conversation[],
   filtro: FiltroRapido,
   abierta: string | null,
+  importantes: readonly string[] = [],
 ): Conversation[] {
   if (filtro === 'todas') return convs;
   const cumple = (c: Conversation): boolean =>
-    filtro === 'noLeidas' ? c.unread : filtro === 'destacadas' ? c.flagged : c.hasAttachment;
+    filtro === 'noLeidas'
+      ? c.unread
+      : filtro === 'destacadas'
+        ? c.flagged
+        : filtro === 'conAdjuntos'
+          ? c.hasAttachment
+          : esDeImportante(c, importantes);
   return convs.filter((c) => c.threadId === abierta || cumple(c));
 }
 
@@ -407,6 +431,7 @@ export interface OpcionesBusqueda {
   contiene: string;
   conAdjuntos: boolean;
   sinLeer: boolean;
+  destacados: boolean;
   desde: string;
   hasta: string;
 }
@@ -418,6 +443,7 @@ export const OPCIONES_BUSQUEDA_VACIAS: OpcionesBusqueda = {
   contiene: '',
   conAdjuntos: false,
   sinLeer: false,
+  destacados: false,
   desde: '',
   hasta: '',
 };
@@ -472,6 +498,7 @@ export function componerConsulta(o: OpcionesBusqueda): string {
   }
   if (o.conAdjuntos) partes.push('has:attachment');
   if (o.sinLeer) partes.push('is:unread');
+  if (o.destacados) partes.push('is:starred');
   const desde = leerDia(o.desde);
   if (desde) partes.push(`after:${desde}`);
   const hasta = leerDia(o.hasta, 1);
@@ -516,7 +543,7 @@ function trocearConsulta(q: string): { texto: string; entrecomillado: boolean }[
  * Lo contrario de componerConsulta: al reabrir el panel con una consulta escrita,
  * cada operador vuelve a su campo. Lee como `ParseSearchQuery` —sin distinguir
  * mayúsculas en el operador, con sus sinónimos y ganando el último repetido— y lo que
- * el panel no tiene (`is:starred`, un operador que no existe, una fecha mal escrita)
+ * el panel no tiene (`is:read`, un operador que no existe, una fecha mal escrita)
  * se queda en «Contiene» tal cual, para que aplicar el panel no lo borre.
  */
 export function desmontarConsulta(q: string): OpcionesBusqueda {
@@ -538,8 +565,11 @@ export function desmontarConsulta(q: string): OpcionesBusqueda {
       entendido = /^attachments?$/i.test(val);
       o.conAdjuntos ||= entendido;
     } else if (op === 'is') {
-      entendido = /^(unread|unseen)$/i.test(val);
-      o.sinLeer ||= entendido;
+      const sinLeer = /^(unread|unseen)$/i.test(val);
+      const destacados = /^(starred|flagged)$/i.test(val);
+      entendido = sinLeer || destacados;
+      o.sinLeer ||= sinLeer;
+      o.destacados ||= destacados;
     } else if (op === 'after' || op === 'since') {
       const d = leerDia(val);
       entendido = d !== null;
@@ -913,21 +943,20 @@ export function buildReplyDraft(
   return draft;
 }
 
+/** ¿Hay a quién más contestar? Lo que «Responder a todos» añade al remitente y a uno mismo. */
+export function tieneMasDestinatarios(email: EmailSummary, propias: readonly string[]): boolean {
+  const sobran = new Set(
+    [...email.from.map((a) => a.email), ...propias].map((d) => d.toLowerCase()),
+  );
+  return [...email.to, ...email.cc].some((a) => !sobran.has(a.email.toLowerCase()));
+}
+
 /** Parsea una lista de direcciones "Nombre <a@b>, c@d" a EmailAddress[]. */
 export function parseAddresses(raw: string): EmailAddress[] {
-  return raw
-    .split(/[,;]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((token): EmailAddress => {
-      const match = token.match(/^(.*?)\s*<([^>]+)>$/);
-      if (match?.[2]) {
-        const name = (match[1] ?? '').trim();
-        const email = match[2].trim();
-        return name ? { name, email } : { email };
-      }
-      return { email: token };
-    });
+  return fichasDe(raw).map((ficha): EmailAddress => {
+    const { nombre, correo } = leerDireccion(ficha);
+    return nombre ? { name: nombre, email: correo } : { email: correo };
+  });
 }
 
 /**

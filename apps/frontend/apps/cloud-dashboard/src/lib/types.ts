@@ -10,7 +10,9 @@
  */
 export type DeployStatus = 'building' | 'ready' | 'error' | 'queued' | 'canceled' | 'retired';
 export type DeployTarget = 'production' | 'preview';
-export type Framework = 'astro' | 'next' | 'preact' | 'static' | 'node' | 'sveltekit';
+/** Los de `domain.Framework`: lo que entiende el constructor (lo fija test/nuevo-proyecto.test.ts). */
+export const FRAMEWORKS = ['auto', 'astro', 'static', 'node', 'go', 'docker'] as const;
+export type Framework = (typeof FRAMEWORKS)[number];
 export type Region = 'fr-par' | 'nl-ams';
 export type ServiceKind =
   | 'postgres'
@@ -66,6 +68,8 @@ export interface Project {
    * la contraseña en claro se enseña una vez al activarla y no se guarda.
    */
   previewProtected?: boolean;
+  /** Si el repositorio se lee con la aplicación de GitHub. */
+  githubConnected?: boolean;
   /**
    * Proyecto apagado sin borrar: cero réplicas y cero factura de cómputo. Todo lo
    * demás —dominio, TLS, variables, base de datos— sigue en su sitio.
@@ -202,6 +206,8 @@ export interface DomainCheckResult {
 }
 
 export interface EnvVar {
+  /** La misma clave puede estar una vez por ámbito: la identifica esto, no su nombre. */
+  id: string;
   key: string;
   /** Valor enmascarado (los secretos nunca se devuelven en claro). */
   preview: string;
@@ -253,7 +259,9 @@ export interface ManagedService {
   id?: string;
   kind: ServiceKind;
   name: string;
-  status: 'running' | 'provisioning' | 'paused';
+  /** `failed`: no se ha podido aprovisionar, y `problem` dice por qué. Se sigue intentando. */
+  status: 'running' | 'provisioning' | 'failed' | 'deleting';
+  problem?: string;
   /**
    * URL pública de una función gestionada (`https://<proyecto>-<fn>.fn.<dominio>`,
    * la compone el control-plane al aprovisionar). Es lo único que convierte una
@@ -262,6 +270,10 @@ export interface ManagedService {
   url?: string;
   /** Programación de un cron (expresión de 5 campos o macro `@daily`). */
   schedule?: string;
+  /** Cuándo se hace la copia diaria de una base. Sin ella, la hora por defecto (3:00). */
+  backupSchedule?: string;
+  /** Una base cuya API REST contesta desde Internet, y no solo a los despliegues. */
+  publicRest?: boolean;
   /** Imagen OCI con la que corre la función/cron/job (referencia por digest). */
   image?: string;
   /** URL que invoca un cron de tipo HTTP (el caso sin imagen). */
@@ -347,6 +359,8 @@ export interface DbTable {
   columns: DbColumn[];
   /** Si PostgREST expone la tabla en la API REST automatica. */
   apiExposed: boolean;
+  /** Lo que esa API deja hacer sin firmar (lo concedido a `web_anon`). Nada si falta. */
+  publicAccess?: 'read' | 'write';
 }
 
 export interface DbRows {
@@ -364,6 +378,10 @@ export interface SqlResult {
   elapsedMs: number;
   /** Mensaje (p.ej. "UPDATE 3") para sentencias sin filas. */
   notice?: string;
+  /** Hay más filas de las que devuelve el servidor de una vez. */
+  truncated?: boolean;
+  /** La cortó el límite de tiempo de la plataforma. */
+  timedOut?: boolean;
   error?: string;
 }
 
@@ -371,8 +389,9 @@ export interface DbApiInfo {
   /** Endpoint REST automatico (PostgREST). */
   restUrl: string;
   /** Cabeceras de ejemplo (clave anon enmascarada). */
-  anonKeyPreview: string;
-  serviceKeyPreview: string;
   /** Cadena de conexion Postgres con credenciales enmascaradas. */
   connectionString: string;
 }
+
+/** Nombre y correo por identificador (`sub`) de las personas que se enseñan en una pantalla. */
+export type Caras = Record<string, { name: string; email: string }>;

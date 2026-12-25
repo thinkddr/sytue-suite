@@ -161,7 +161,7 @@ func (l *lienzo) opacidadDeAnotacion(ad pdfDict) float64 {
 // trazo escribe color, grosor y guiones del borde. Devuelve el grosor que se
 // usará: cero si no hay color de trazo o el borde es nulo.
 func (m *marcado) trazo(trazo, relleno string) float64 {
-	grosor, estilo, guiones := m.l.bordeDeAnotacion(m.ad)
+	grosor, _, guiones := m.l.bordeDeAnotacion(m.ad)
 	if trazo == "" || grosor < 0 {
 		grosor = 0
 	}
@@ -172,7 +172,7 @@ func (m *marcado) trazo(trazo, relleno string) float64 {
 		m.b.WriteString(relleno + " rg ")
 	}
 	m.b.WriteString(numPDF(grosor) + " w")
-	if estilo == "D" && len(guiones) > 0 {
+	if len(guiones) > 0 {
 		m.b.WriteString(" [")
 		for i, g := range guiones {
 			if i > 0 {
@@ -215,24 +215,40 @@ func (m *marcado) figura(circulo bool) bool {
 	if grosor <= 0 && relleno == "" {
 		return false
 	}
-	if i := m.intensidadNube(); i > 0 {
-		return m.figuraNube(r, len(rd) == 4, circulo, radioNube(i, grosor), grosor, relleno)
+	if i := m.intensidadNube(); i > 0 && m.figuraNube(r, len(rd) == 4, circulo, radioNube(i, grosor), grosor, relleno) {
+		m.rotularFigura(r)
+		return true
 	}
-	d := grosor / 2
-	if r[2]-r[0] <= 2*d || r[3]-r[1] <= 2*d {
+	ancho, alto := r[2]-r[0], r[3]-r[1]
+	if ancho <= 0 || alto <= 0 {
 		return false
 	}
+	if grosor >= min(ancho, alto) {
+		// El borde la llena entera, y así la pinta PDFium.
+		m.b.WriteString(trazo + " rg\n")
+		grosor, relleno = 0, trazo
+	}
+	d := grosor / 2
 	if circulo {
 		dibujarElipse(&m.b, r, d)
 		m.b.WriteString("h ")
 	} else {
 		m.b.WriteString(numPDF(r[0]+d) + " " + numPDF(r[1]+d) + " " +
-			numPDF(r[2]-r[0]-grosor) + " " + numPDF(r[3]-r[1]-grosor) + " re ")
+			numPDF(ancho-grosor) + " " + numPDF(alto-grosor) + " re ")
 	}
 	m.pintar(grosor, relleno)
 	m.incluir(r[0], r[1], 0)
 	m.incluir(r[2], r[3], 0)
+	m.rotularFigura(r)
 	return true
+}
+
+// rotularFigura escribe en su centro lo medido, si lo lleva: el área de un círculo.
+func (m *marcado) rotularFigura(r [4]float64) {
+	if rot, ok := m.loRotulado(); ok {
+		d, _ := ejesVistos(m.giro)
+		m.escribirRotulo(rot, [2]float64{(r[0] + r[2]) / 2, (r[1] + r[3]) / 2}, d[0], d[1], -0.35*rot.tam)
+	}
 }
 
 // linea es /Line (§12.5.6.7): /L con sus terminaciones /LE y, si las hay, las
@@ -290,7 +306,13 @@ func (m *marcado) conRotulo(p0, p1 [2]float64, grosor float64) bool {
 	cx, cy := (p0[0]+p1[0])/2, (p0[1]+p1[1])/2
 	base := -0.35 * r.tam // a media altura de la línea
 	hueco := r.ancho/2 + 0.3*r.tam
-	if cp, _ := m.l.d.resolver(m.ad["CP"]).(pdfName); cp != "Top" && largo > 2*hueco+4*grosor {
+	puntas := 4 * grosor
+	for _, e := range m.terminaciones() {
+		if strings.HasSuffix(string(e), "Arrow") {
+			puntas = 6*grosor + 10 // y un poco de línea detrás de cada una
+		}
+	}
+	if cp, _ := m.l.d.resolver(m.ad["CP"]).(pdfName); cp != "Top" && largo > 2*hueco+puntas {
 		m.segmento(p0, [2]float64{cx - ux*hueco, cy - uy*hueco}, grosor)
 		m.segmento([2]float64{cx + ux*hueco, cy + uy*hueco}, p1, grosor)
 	} else {
@@ -474,7 +496,14 @@ func (m *marcado) poligono(cerrado bool) bool {
 	// /BE solo vale para el polígono (§12.5.6.9).
 	if i := m.intensidadNube(); i > 0 && cerrado {
 		radio := radioNube(i, grosor)
-		return m.nube(centrosPorLados(sentidoAntihorario(pts), 1.4*radio), radio, grosor, relleno)
+		if !m.nube(centrosPorLados(sentidoAntihorario(pts), 1.4*radio), radio, grosor, relleno) {
+			return false
+		}
+		m.rotularPoligono(pts, true, grosor)
+		return true
+	}
+	if !cerrado && m.medidaPropia(pts, grosor) {
+		return true
 	}
 	dibujarPolilinea(&m.b, pts, cerrado)
 	m.pintar(grosor, relleno)

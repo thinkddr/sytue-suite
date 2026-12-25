@@ -260,7 +260,7 @@ func ColocarParrafo(t *canvas.Text, e tema.Escalon, x, y float32) float32 {
 }
 
 // Recuento formatea «N fotos» y parecidos con el plural del idioma, que es lo que hace
-// `t('albums.count', { count })`.
+// `t('gallery.photoCount', { count })`.
 func Recuento(v Vista, clave string, n int) string {
 	return v.T.T(clave, i18n.Vars{"count": n})
 }

@@ -15,11 +15,13 @@ import {
   enlaceDeComparacion,
   filtrarDespliegues,
   marcarProduccionActual,
+  masAlla,
   metricasDeEntrega,
   peticionDeReintento,
   produccionesAnteriores,
   recienTerminados,
   refValida,
+  unirHistorial,
 } from '../src/lib/despliegues.js';
 import type { Deployment } from '../src/lib/types.js';
 
@@ -49,6 +51,28 @@ test('la producción viva es la producción lista, y solo una', () => {
     dep({ id: 'pr', status: 'ready', target: 'preview', pr: 4 }),
   ]);
   expect(lista.filter((d) => d.current).map((d) => d.id)).toEqual(['viva']);
+});
+
+test('al juntar páginas solo queda una producción viva, y nada se repite', () => {
+  const primera = [dep({ id: 'a', status: 'building' }), dep({ id: 'b', current: true })];
+  const segunda = [dep({ id: 'b', current: true }), dep({ id: 'c', current: true })];
+  const junta = unirHistorial(primera, segunda);
+  expect(junta.map((d) => d.id)).toEqual(['a', 'b', 'c']);
+  expect(junta.filter((d) => d.current).map((d) => d.id)).toEqual(['b']);
+  // Con la primera llena de vistas previas, la viva está en la siguiente.
+  expect(unirHistorial([dep({ id: 'pr', target: 'preview' })], segunda)[1]?.current).toBe(true);
+});
+
+test('al repetir la primera página, lo cargado más atrás se conserva si no queda un hueco', () => {
+  const cargados = ['optimista', 'c', 'b', 'a', 'z'].map((id) => dep({ id }));
+  const ids = (primera: string[]) =>
+    masAlla(
+      cargados,
+      primera.map((id) => dep({ id })),
+    ).map((d) => d.id);
+  expect(ids(['nueva', 'c', 'b'])).toEqual(['a', 'z']);
+  expect(ids(['x', 'y'])).toEqual([]);
+  expect(ids([])).toEqual([]);
 });
 
 test('cada fila ofrece su verbo: publicar una preview, volver a una producción anterior', () => {
@@ -106,12 +130,12 @@ test('las cifras de entrega no cuentan lo cancelado y no inventan frecuencia en 
   expect(m.duracionMediana).toBe(60);
   expect(m.ultimaProduccion).toBe(new Date(AHORA - DIA).toISOString());
 
-  // Todo hoy: la ventana mínima es un día, no «siete por semana» por dos despliegues.
+  // Todo hoy: uno es uno, no «siete por semana».
   const hoy = metricasDeEntrega(
     [dep({ id: 'x', createdAt: new Date(AHORA - 60_000).toISOString() })],
     AHORA,
   );
-  expect(hoy.produccionPorSemana).toBeCloseTo(7, 5);
+  expect(hoy.produccionPorSemana).toBeCloseTo(1, 5);
   expect(metricasDeEntrega([], AHORA).tasaExito).toBeNull();
 });
 

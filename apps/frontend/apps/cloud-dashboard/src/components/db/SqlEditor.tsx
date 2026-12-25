@@ -309,6 +309,9 @@ export default function SqlEditor({
                 <Badge tone="warning">{t('toast.demoMode.title')}</Badge>
               ) : null}
               {result.notice ? <span class="text-text-muted text-sm">{result.notice}</span> : null}
+              {result.truncated ? (
+                <span class="text-text-muted text-sm">{t('db.sql.truncated')}</span>
+              ) : null}
               {!result.error && result.rows.length > 0 ? (
                 <div class="ml-auto flex flex-wrap items-center gap-2">
                   <span class="text-text-muted text-sm">{t('db.sql.download.note')}</span>
@@ -343,13 +346,16 @@ export default function SqlEditor({
               // El error de la base de datos es monoespaciado (cita la consulta y la
               // columna): va por `children` en su color de error, sin forzar la caja.
               <InlineHelp tone="danger">
+                {result.timedOut ? <span class="block">{t('db.sql.timedOut')}</span> : null}
                 <span class="text-danger-text font-mono break-words">{result.error}</span>
               </InlineHelp>
             ) : result.columns.length > 0 ? (
               <Table
                 columns={resultColumns}
                 rows={result.rows}
-                rowKey={(r, i) => cellToString(r[result.columns[0]!]) || `row-${i}`}
+                // Por posición: la primera columna se puede repetir, y con la misma clave se mezclaban
+                // las celdas de dos filas.
+                rowKey={(_, i) => `row-${i}`}
                 caption={t('db.sql.caption')}
                 emptyContent={t('db.sql.noRows')}
               />

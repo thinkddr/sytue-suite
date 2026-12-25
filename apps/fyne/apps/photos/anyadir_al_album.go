@@ -42,6 +42,8 @@ type anyadirAlAlbum struct {
 	cursor   string
 	cargando bool
 	error    string
+	// deNuevo es «Reintentar»: repite lo que falló, la página o el añadir.
+	deNuevo  func()
 	marcadas map[string]bool
 	ancla    int
 	// vuelta distingue una página de la búsqueda de ahora de la de una anterior.
@@ -129,7 +131,7 @@ func (x *anyadirAlAlbum) cargar(desdeElPrincipio bool) {
 		x.cargando = false
 		switch {
 		case err != nil:
-			x.error = x.a.textoDeFallo(err)
+			x.error, x.deNuevo = x.a.textoDeFallo(err), func() { x.cargar(desdeElPrincipio) }
 		case desdeElPrincipio:
 			x.fotos, x.cursor, x.ancla = p.fotos, p.siguiente, -1
 		default:
@@ -145,11 +147,10 @@ func (x *anyadirAlAlbum) pintar() {
 	v.Desplaza = x.d.Desplazador()
 	var bloques []ui.Bloque
 	if x.error != "" {
-		bloques = append(bloques, ui.Bloque{Obj: ui.NuevoParrafo(x.error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: tema.Espacio(3)})
-		if len(x.fotos) == 0 {
-			bloques = append(bloques, ui.Bloque{Obj: container.New(ui.Fila{},
-				ui.NuevoBoton(v.Traduce("action.retry"), func() { x.cargar(true) }).Con(ui.Secundario, ui.TallaSM)), Margen: tema.Espacio(3)})
-		}
+		bloques = append(bloques,
+			ui.Bloque{Obj: ui.NuevoParrafo(x.error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: tema.Espacio(3)},
+			ui.Bloque{Obj: container.New(ui.Fila{},
+				ui.NuevoBoton(v.Traduce("action.retry"), x.deNuevo).Con(ui.Secundario, ui.TallaSM)), Margen: tema.Espacio(3)})
 	}
 	if !x.cargando && x.error == "" && len(x.fotos) == 0 {
 		titulo := v.Traduce("gallery.empty.title")
@@ -241,7 +242,7 @@ func (x *anyadirAlAlbum) confirmar() {
 			ids = append(ids, id)
 		}
 	}
-	x.anyadir.Cargando = true
+	x.anyadir.Cargando, x.error = true, ""
 	x.anyadir.Refresh()
 	a, album := x.a, x.album
 	type resultado struct {
@@ -249,14 +250,8 @@ func (x *anyadirAlAlbum) confirmar() {
 		fotos  []api.Photo
 	}
 	pedirAlbum(a, func(c context.Context, cli *api.Photos) (resultado, error) {
-		r := resultado{quedan: ids}
-		var err error
-		for len(r.quedan) > 0 && err == nil {
-			n := min(porLlamada, len(r.quedan))
-			if _, err = cli.AddToAlbum(c, album.ID, r.quedan[:n]); err == nil {
-				r.quedan = r.quedan[n:]
-			}
-		}
+		quedan, err := meterDeCienEnCien(c, cli, album.ID, ids)
+		r := resultado{quedan: quedan}
 		if len(r.quedan) < len(ids) {
 			// El álbum se vuelve a pedir, que es quien sabe el orden; si eso falla, lo
 			// añadido está añadido y sale al volver a entrar.
@@ -285,7 +280,7 @@ func (x *anyadirAlAlbum) confirmar() {
 			x.marcadas[id] = true
 			delete(x.dentro, id)
 		}
-		x.error = a.textoDeFallo(err)
+		x.error, x.deNuevo = a.textoDeFallo(err), x.confirmar
 		x.contar()
 	})
 }

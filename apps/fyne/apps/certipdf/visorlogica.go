@@ -4,7 +4,10 @@
 package certipdf
 
 import (
+	"cmp"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -13,6 +16,7 @@ import (
 	"strings"
 	"unicode"
 
+	"fyne.io/fyne/v2"
 	"golang.org/x/text/unicode/norm"
 
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
@@ -34,6 +38,32 @@ func paginasEscritas(texto string, total int) []int {
 		indices[i]++
 	}
 	return indices
+}
+
+// paginasPedidas son las de «1-20:pares», o todas si no dice cuáles; nil si no se entiende, y
+// vacío si ninguna es así. Sin `hojas` no se sabe cuáles están apaisadas, y no se quita ninguna.
+func paginasPedidas(texto string, total int, hojas []Pagina) []int {
+	var apaisada func(int) bool
+	if len(hojas) >= total {
+		apaisada = func(i int) bool { return hojas[i].Ancho > hojas[i].Alto }
+	}
+	indices, err := motor.PaginasDe(texto, total, apaisada)
+	if err != nil {
+		if e, ok := errors.AsType[*motor.InputError](err); ok && e.Code == "pdf_pages_none" {
+			return []int{}
+		}
+		return nil
+	}
+	for i := range indices {
+		indices[i]++
+	}
+	return indices
+}
+
+// partesDePaginas es «1-20:pares» en dos: lo escrito a mano, y cuáles de ellas (vacío, todas).
+func partesDePaginas(texto string) (escritas, cuales string) {
+	escritas, cuales, _ = strings.Cut(texto, ":")
+	return escritas, strings.TrimSpace(cuales)
 }
 
 // comoRangos son los números escritos como los lee paginasEscritas: lo seguido, en un rango.
@@ -234,6 +264,22 @@ func moverCartas(cartas []carta, cuales elegidas, hasta int) []carta {
 	return slices.Concat(antes, movidas, detras)
 }
 
+// invertirCartas pone las elegidas en orden inverso, cada una en el sitio de otra: si son dos, se
+// intercambian.
+func invertirCartas(cartas []carta, cuales elegidas) []carta {
+	var sitios []int
+	for i, c := range cartas {
+		if cuales[c.id] {
+			sitios = append(sitios, i)
+		}
+	}
+	out := slices.Clone(cartas)
+	for k, i := range sitios {
+		out[i] = cartas[sitios[len(sitios)-1-k]]
+	}
+	return out
+}
+
 func cartasCambiadas(cartas []carta, mostradas int) bool {
 	for i, c := range cartas {
 		if c.pagina != i+1 || c.giro != 0 {
@@ -311,7 +357,7 @@ type sitio struct {
 const topeDeSitios = 100
 
 // nombresDeAjuste son los [Ajuste] como se guardan, los mismos que en la web.
-var nombresDeAjuste = []string{AjusteAncho: "ancho", AjustePagina: "pagina", AjusteLibre: "libre"}
+var nombresDeAjuste = []string{AjusteAncho: "ancho", AjustePagina: "pagina", AjusteContenido: "contenido", AjusteLibre: "libre"}
 
 // recordarSitio pone el último delante. Por el principio y a lo ancho es como se abre: no
 // se apunta.
@@ -366,24 +412,100 @@ var velocidadesDeVoz = []float64{0.75, 1, 1.25, 1.5, 2}
 // --- Sellos -----------------------------------------------------------------------------
 
 const (
-	topeDeSellos = 12
-	largoDeSello = 60
+	topeDeSellos      = 12
+	largoDeSello      = 160
+	renglonesPorSello = 5
+	// Lo que ocupa como mucho la imagen de uno (`IMAGEN_DE_SELLO`).
+	ladoDeSello       = 1200
+	caracteresDeSello = 280 * 1024
 )
 
+// selloPropio es uno tal y como se guarda: con qué se pone y lo que se pregunta al ponerlo.
+type selloPropio struct {
+	Texto  string `json:"texto"` // lo que va entre corchetes se pregunta cada vez; en uno que es una imagen, su nombre
+	Fecha  bool   `json:"fecha,omitzero"`
+	Hora   bool   `json:"hora,omitzero"`
+	Nombre bool   `json:"nombre,omitzero"`
+	Imagen string `json:"imagen,omitzero"` // como `data:`, ya reducida
+}
+
+// mismo: uno con letras y otro que es una imagen pueden llamarse igual.
+func (s selloPropio) mismo(otro selloPropio) bool {
+	return s.Texto == otro.Texto && (s.Imagen == "") == (otro.Imagen == "")
+}
+
+var dataDeSello = regexp.MustCompile(`^data:image/(png|jpeg);base64,`)
+
+// ficheroDe son los bytes de su imagen; nil, sin ella o si no se deja leer.
+func (s selloPropio) ficheroDe() []byte {
+	_, datos, _ := strings.Cut(s.Imagen, ",")
+	b, _ := base64.StdEncoding.DecodeString(datos)
+	return b
+}
+
+// sellosGuardados son los que se dejan leer; de antes eran solo su texto.
+func sellosGuardados(guardado string) []selloPropio {
+	var crudos []json.RawMessage
+	_ = json.Unmarshal([]byte(guardado), &crudos)
+	var lista []selloPropio
+	for _, x := range crudos {
+		var s selloPropio
+		if json.Unmarshal(x, &s.Texto) != nil && json.Unmarshal(x, &s) != nil {
+			continue
+		}
+		if s.Texto != "" && (s.Imagen == "" || dataDeSello.MatchString(s.Imagen)) {
+			lista = append(lista, s)
+		}
+	}
+	return lista
+}
+
+// renglonesDeSello es su texto sin renglones vacíos ni espacios de más.
+func renglonesDeSello(texto string) string {
+	var out []string
+	for r := range strings.SplitSeq(texto, "\n") {
+		if r = strings.Join(strings.Fields(r), " "); r != "" && len(out) < renglonesPorSello {
+			out = append(out, r)
+		}
+	}
+	letras := []rune(strings.Join(out, "\n"))
+	return strings.TrimSpace(string(letras[:min(len(letras), largoDeSello)]))
+}
+
 // guardarSello pone el sello nuevo delante de los que ya había.
-func guardarSello(lista []string, nuevo string) []string {
-	letras := []rune(strings.Join(strings.Fields(nuevo), " "))
-	texto := string(letras[:min(len(letras), largoDeSello)])
-	if texto == "" {
+func guardarSello(lista []selloPropio, nuevo selloPropio) []selloPropio {
+	nuevo.Texto = renglonesDeSello(nuevo.Texto)
+	if nuevo.Texto == "" {
 		return slices.Clone(lista)
 	}
-	resto := slices.DeleteFunc(slices.Clone(lista), func(s string) bool { return s == texto })
-	out := append([]string{texto}, resto...)
+	resto := slices.DeleteFunc(slices.Clone(lista), nuevo.mismo)
+	out := append([]selloPropio{nuevo}, resto...)
 	return out[:min(len(out), topeDeSellos)]
 }
 
-func textoDeSello(partes ...string) string {
-	return strings.Join(slices.DeleteFunc(partes, func(s string) bool { return s == "" }), " · ")
+var huecoDeSello = regexp.MustCompile(`\[([^\[\]\n]*[^\[\]\s][^\[\]\n]*)\]`)
+
+// huecosDeSello es lo que pregunta un sello, una vez cada cosa: «N.º de entrada» en «Recibido
+// [N.º de entrada]».
+func huecosDeSello(texto string) []string {
+	var out []string
+	for _, m := range huecoDeSello.FindAllStringSubmatch(renglonesDeSello(texto), -1) {
+		if h := strings.TrimSpace(m[1]); !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// textoDeSello es lo que se escribe en el PDF: los huecos contestados y, debajo, el nombre y la
+// fecha.
+func textoDeSello(texto string, datos map[string]string, debajo ...string) string {
+	texto = huecoDeSello.ReplaceAllStringFunc(renglonesDeSello(texto), func(hueco string) string {
+		return cmp.Or(strings.Join(strings.Fields(datos[strings.TrimSpace(hueco[1:len(hueco)-1])]), " "), hueco)
+	})
+	vacio := func(s string) bool { return s == "" }
+	debajo = slices.DeleteFunc(slices.Clone(debajo), vacio)
+	return strings.Join(slices.DeleteFunc([]string{texto, strings.Join(debajo, " · ")}, vacio), "\n")
 }
 
 // --- Las imágenes de una página ---------------------------------------------------------------
@@ -420,10 +542,11 @@ func imagenesDelSVG(svg string) []imagenDePagina {
 
 // --- Recortar y buscar --------------------------------------------------------------------
 
-// margenesDe es lo que hay que quitar por cada lado para quedarse con `zona`:
-// «izq,abajo,der,arriba».
-func margenesDe(caja, zona [4]float64) string {
-	lados := []float64{zona[0] - caja[0], zona[1] - caja[1], caja[2] - zona[2], caja[3] - zona[3]}
+// margenesDe es lo que hay que quitar por cada lado de la página, como se ve, para quedarse con
+// `zona`: «izq,abajo,der,arriba».
+func margenesDe(p Pagina, zona Rect) string {
+	c := RectEnSVG(p, zona)
+	lados := []float64{c.X, p.Alto - c.Y - c.Alto, p.Ancho - c.X - c.Ancho, c.Y}
 	out := make([]string, len(lados))
 	for i, x := range lados {
 		out[i] = strconv.FormatFloat(math.Round(max(0, x)*10)/10, 'f', -1, 64)
@@ -435,4 +558,29 @@ func margenesDe(caja, zona [4]float64) string {
 // primero de todos.
 func primerHallazgo(paginas []int, actual int) int {
 	return max(0, slices.IndexFunc(paginas, func(p int) bool { return p+1 >= actual }))
+}
+
+// trozoDeVentana es un recuadro de ella, en sus píxeles.
+type trozoDeVentana struct {
+	en   fyne.Position
+	mide fyne.Size
+}
+
+// recuadroEntre es el que hay entre dos puntos, sin salirse de la ventana.
+func recuadroEntre(ventana fyne.Size, a, b fyne.Position) trozoDeVentana {
+	dentro := func(q fyne.Position) (x, y float32) {
+		return min(max(q.X, 0), ventana.Width), min(max(q.Y, 0), ventana.Height)
+	}
+	ax, ay := dentro(a)
+	bx, by := dentro(b)
+	return trozoDeVentana{fyne.NewPos(min(ax, bx), min(ay, by)), fyne.NewSize(max(ax, bx)-min(ax, bx), max(ay, by)-min(ay, by))}
+}
+
+// zoom es con el que llena la ventana, desde el que hay; si no se ha llegado a arrastrar, 0.
+func (r trozoDeVentana) zoom(hay float64, ventana fyne.Size) float64 {
+	if max(r.mide.Width, r.mide.Height) < 4 {
+		return 0
+	}
+	cabe := min(float64(ventana.Width)/float64(r.mide.Width), float64(ventana.Height)/float64(r.mide.Height))
+	return min(hay*cabe, zoomMaximo)
 }

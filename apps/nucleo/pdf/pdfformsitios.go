@@ -38,6 +38,8 @@ type SitioDeCampo struct {
 	// Rotulo es el texto de un botón, si enseña un texto, y Accion, lo que hace al pulsarlo.
 	Rotulo *string        `json:"rotulo,omitempty"`
 	Accion *AccionDeBoton `json:"accion,omitempty"`
+	// Imagen es dónde va la de un campo de imagen, un botón con la acción "imagen".
+	Imagen *HuecoDeImagen `json:"imagen,omitempty"`
 	// Giro son los grados que está girado respecto a la página, contra el reloj.
 	Giro int `json:"giro,omitempty"`
 
@@ -205,18 +207,23 @@ func (d *PDFDoc) esHijoDe(o pdfObj, padre pdfRef) bool {
 	return slices.ContainsFunc(hijos, func(h pdfObj) bool { return numDeRef(h) == numDeRef(o) })
 }
 
-// sitiosDeCampo son los sitios de un campo que se ven: él mismo o sus /Kids. Los que no
-// están en ninguna página, los ocultos y los que no ocupan nada no se pueden pulsar.
-func (d *PDFDoc) sitiosDeCampo(c CampoFormulario, ref pdfObj, dict, efectivo pdfDict, lugares map[int][]lugarDeWidget) []SitioDeCampo {
+// sitiosDeCampo son los sitios de un campo: él mismo o sus /Kids. Los ocultos van aparte, y los
+// que no están en ninguna página o no ocupan nada no se pueden pulsar.
+func (d *PDFDoc) sitiosDeCampo(c CampoFormulario, ref pdfObj, dict, efectivo pdfDict, lugares map[int][]lugarDeWidget) (out, ocultos []SitioDeCampo) {
 	hijos := d.widgetsDeCampo(dict)
 	if len(hijos) == 0 {
 		hijos = pdfArray{ref}
 	}
 	l := &lienzo{d: d}
-	var out []SitioDeCampo
 	for i, h := range hijos {
 		en := lugares[numDeRef(h)]
 		w, _ := d.resolver(h).(pdfDict)
+		f, _ := comoEntero(d.resolver(w["F"]))
+		oculto := f&marcaOculta != 0
+		if oculto {
+			w = copiaLlana(w)
+			w["F"] = f &^ marcaOculta // como quedaría al enseñarlo
+		}
 		rect, ok := l.rectangulo(w["Rect"])
 		if len(en) == 0 || !ok || rect[2]-rect[0] < 1 || rect[3]-rect[1] < 1 || l.anotacionOculta(w) {
 			continue
@@ -245,26 +252,34 @@ func (d *PDFDoc) sitiosDeCampo(c CampoFormulario, ref pdfObj, dict, efectivo pdf
 			s.Borde = colorHex(borde)
 		}
 		if c.Tipo == CampoCasilla || c.Tipo == CampoOpcion {
-			s.Valor = d.estadoActivado(w)
-			as, _ := d.resolver(w["AS"]).(pdfName)
-			s.Marcado = string(as) == s.Valor
-			// Dos opciones que valen lo mismo no se distinguen por lo que valen, sino por
-			// su estado.
-			if i < len(c.optCrudo) {
-				if slices.Contains(slices.Delete(slices.Clone(c.optCrudo), i, i+1), c.optCrudo[i]) {
-					s.Opcion = c.optCrudo[i]
-				} else {
-					s.Valor = c.optCrudo[i]
-				}
-			}
+			d.marcaDeSitio(&s, c, i, w)
 			s.Marca = marcasDeCasilla[simboloDeCasilla(d.resolver(mk["CA"]), c.Tipo == CampoOpcion)]
 		}
 		for _, lugar := range en {
-			s.Pagina, s.Orden = lugar.pagina, lugar.orden
-			out = append(out, s)
+			if s.Pagina, s.Orden = lugar.pagina, lugar.orden; oculto {
+				ocultos = append(ocultos, s)
+			} else {
+				out = append(out, s)
+			}
 		}
 	}
-	return out
+	return out, ocultos
+}
+
+// marcaDeSitio dice qué vale el sitio i de una casilla o una pregunta al marcarlo, y si lo está.
+func (d *PDFDoc) marcaDeSitio(s *SitioDeCampo, c CampoFormulario, i int, w pdfDict) {
+	s.Valor = d.estadoActivado(w)
+	as, _ := d.resolver(w["AS"]).(pdfName)
+	s.Marcado = string(as) == s.Valor
+	if i >= len(c.optCrudo) {
+		return
+	}
+	// Dos opciones que valen lo mismo no se distinguen por lo que valen, sino por su estado.
+	if slices.Contains(slices.Delete(slices.Clone(c.optCrudo), i, i+1), c.optCrudo[i]) {
+		s.Opcion = c.optCrudo[i]
+	} else {
+		s.Valor = c.optCrudo[i]
+	}
 }
 
 func colorHex(c [3]float64) string {

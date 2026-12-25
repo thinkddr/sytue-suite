@@ -255,7 +255,7 @@ type dialogoTransiciones struct {
 
 func nuevoDialogoTransiciones(a *dialogoAbierto) *dialogoTransiciones {
 	d := &dialogoTransiciones{
-		dialogoDePaginas: dialogoDePaginas{a: a}, paginas: nuevoCampoDePaginas(a.p.Contenido.Total, a.rehacer),
+		dialogoDePaginas: dialogoDePaginas{a: a}, paginas: a.campoConCuales(),
 		segundos: entradaDialogo("", 0), espera: entradaDialogo("", 0),
 	}
 	if n := a.p.PaginaActual; n >= 1 && n <= len(a.p.Contenido.Paginas) && a.p.Contenido.Paginas[n-1].Transicion != nil {

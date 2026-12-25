@@ -123,6 +123,13 @@ func TestLocalMotorWritesPageLayersOnDevice(t *testing.T) {
 		t.Fatal("insertar detrás de una página que no existe", err)
 	}
 	// Reemplazar pone la segunda del otro en el sitio de la primera, y si no casan lo dice.
+	une, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "combinar", "marcadores": `["","Anexo"]`}, nil, doc, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := localpdf.LeerPDF(une.Datos); err != nil || len(d.IndiceDelDocumento()) != 1 || d.IndiceDelDocumento()[0].Titulo != "Anexo" {
+		t.Errorf("al combinar no pone el marcador pedido: %v", err)
+	}
 	re, err := pdf.Motor(t.Context(), "/pdf/pages", map[string]string{"op": "reemplazar", "paginas": "1", "de": "2"}, nil, doc, doc)
 	if err != nil {
 		t.Fatal(err)
@@ -360,6 +367,36 @@ func TestLocalMotorSignsWithASystemCertificateInTwoSteps(t *testing.T) {
 	pdf.ConLocal(PDFLocal{Anclas: x509.NewCertPool})
 	if r, err = pdf.Motor(t.Context(), "/pdf/verify", nil, nil, PDFFichero{Nombre: "f.pdf", Datos: firmado}); err != nil || !strings.Contains(string(r.Datos), `"anclas":false`) {
 		t.Fatal("una carpeta sin certificados no es tener anclas", string(r.Datos), err)
+	}
+}
+
+// Las páginas elegidas llegan al motor por los tres caminos: una que no existe se dice.
+func TestLasPaginasDeLaFirmaLleganAlMotor(t *testing.T) {
+	pdf := motorLocal(t)
+	cert, clave := identidadDePrueba(t)
+	der, err := x509.MarshalPKCS8PrivateKey(clave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := PDFFichero{Nombre: "contrato.pdf", Datos: dosPaginas("Contrato", "Firmas")}
+	identidad := []PDFParte{
+		{Campo: "certificado", Datos: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})},
+		{Campo: "clave_priv", Datos: pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})},
+	}
+	for paginas, codigo := range map[string]string{"9": "pdf_page_missing", "2": ""} {
+		_, dibujada := pdf.Motor(t.Context(), "/pdf/sign", map[string]string{
+			"firma": `{"rect":[50,50,250,110],"trazos":[[[60,60],[90,90]]],"todas_las_paginas":true,"paginas":"` + paginas + `"}`,
+		}, nil, doc)
+		_, fichero := pdf.Motor(t.Context(), "/pdf/sign", map[string]string{
+			"op": "certificado", "firma": `{"Rect":[50,50,250,110],"TodasLasPaginas":true,"Paginas":"` + paginas + `"}`,
+		}, identidad, doc)
+		_, sistema := pdf.PrepararFirma(t.Context(), doc, "",
+			PDFFirmaOpciones{Rect: [4]float64{50, 50, 250, 110}, TodasLasPaginas: true, Paginas: paginas}, [][]byte{cert.Raw})
+		for que, err := range map[string]error{"dibujada": dibujada, "fichero": fichero, "sistema": sistema} {
+			if codigo == "" && err != nil || codigo != "" && !errorCon(err, codigo) {
+				t.Errorf("%s, en la página %s: %v", que, paginas, err)
+			}
+		}
 	}
 }
 

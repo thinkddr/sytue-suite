@@ -163,7 +163,7 @@ func (p *Pantalla) filaCompartida(n api.NotaCompartida, v tema.Variante) fyne.Ca
 // tarjeta.
 func (p *Pantalla) notaCompartida(n api.NotaCompartida, v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
-	volver := ui.NuevoBoton(t("sharedWithMe.title", nil), func() { p.abrirCompartida("") })
+	volver := ui.EsAtras(ui.NuevoBoton(t("sharedWithMe.title", nil), func() { p.abrirCompartida("") }))
 	volver.Variante, volver.Talla, volver.Icono = ui.Fantasma, ui.TallaSM, iconos.ChevronIzquierda
 	derecha := []fyne.CanvasObject{volver, lineaTok(p.porQuien(n), tema.TextoSM, ui.Normal, "text-muted", v)}
 	if n.Permiso != api.NivelEditar {
@@ -175,7 +175,7 @@ func (p *Pantalla) notaCompartida(n api.NotaCompartida, v tema.Variante) fyne.Ca
 	l.Cuaderno = Cuaderno{ID: n.NotebookID, Vista: Lista}
 	nota := p.notaCompartidaCacheada(n.Note)
 	l.Notas, l.Fase, l.Seleccionada = []Nota{nota}, Exito, n.ID
-	l.Llenar, l.SinMenu = true, true
+	l.Llenar, l.SinMenu, l.Tamano = true, true, factorTexto(p.recuerdos.texto)
 	l.SoloLectura = n.Permiso != api.NivelEditar || !p.hayRed()
 	d := container.NewVScroll(conMargen(container.New(&acotado{ancho: AnchoLectura},
 		container.New(ui.Columna{Hueco: 3 * 0.25 * tema.Rem}, cabecera, l.Objeto(v)))))

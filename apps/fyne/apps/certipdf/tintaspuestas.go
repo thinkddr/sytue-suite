@@ -111,7 +111,7 @@ func (p *Pantalla) dejarTintas() {
 // tintasAlDia la quita al coger otra herramienta o al leer en una columna: lo de la imprenta tapa
 // el dibujo, y para cambiarlo hay que verlo.
 func (p *Pantalla) tintasAlDia() {
-	if v := p.tintas(); v != nil && (p.barra.Herramienta != Mano || p.enColumna() != nil) {
+	if v := p.tintas(); v != nil && (p.herramientaDeHojas() != Mano || p.enColumna() != nil) {
 		p.dejarTintas()
 		v.a.l.Recomponer()
 	}
@@ -280,7 +280,6 @@ func (v *tintasPuestas) repintar() {
 	for n := range v.hojas {
 		v.pintar(n)
 	}
-	v.decir()
 	v.a.rehacer()
 }
 

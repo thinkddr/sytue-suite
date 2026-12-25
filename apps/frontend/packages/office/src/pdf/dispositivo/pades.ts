@@ -61,6 +61,7 @@ import { OID_SELLO, type PedirSello, comprobarSello, leerSello } from './sello';
 import {
   type Dict,
   type Obj,
+  type PaginaPdf,
   DocumentoPdf,
   ErrorPdf,
   Lector,
@@ -105,6 +106,13 @@ export interface OpcionesFirmaLocal {
   fecha?: Date;
   /** El recuadro visible; sin él, la firma es invisible (la opción por defecto). */
   visible?: FirmaVisible | undefined;
+  /**
+   * Dónde se repite su dibujo, en otras páginas. La firma es una sola: esto son sellos en la
+   * misma revisión, cubiertos por ella (`copiaDeFirma` en Go).
+   */
+  copias?: readonly FirmaVisible[] | undefined;
+  /** Repetirlo aunque el documento ya lleve firmas, que lo verán como un cambio. */
+  invalidarFirmas?: boolean | undefined;
   /** Quien dibuja el recuadro visible con la letra incrustada: el motor, si está. */
   dibujar?: DibujarRecuadro | undefined;
   /** Cómo pedir el sello de tiempo; sin él, la firma sale sin sello (B-B). */
@@ -154,6 +162,8 @@ interface DatosAnexo {
   lugar: string;
   fecha: Date;
   visible: FirmaVisible | undefined;
+  copias: readonly FirmaVisible[];
+  invalidarFirmas: boolean;
   dibujar: DibujarRecuadro | undefined;
   certificar: boolean;
 }
@@ -412,19 +422,18 @@ async function hayFirmas(doc: DocumentoPdf, acro: Dict | null): Promise<boolean>
   return false;
 }
 
-/** ¿El documento está certificado sin admitir cambios (/DocMDP con /P 1)? */
-async function bloqueado(doc: DocumentoPdf, catalogo: Dict): Promise<boolean> {
+/** Lo que admite la certificación (/DocMDP): 1, ningún cambio; 0, si no está certificado. */
+async function permisoDocMDP(doc: DocumentoPdf, catalogo: Dict): Promise<number> {
   const perms = await doc.resolver(catalogo.get('Perms'));
-  if (!esDict(perms) || !perms.has('DocMDP')) return false;
+  if (!esDict(perms) || !perms.has('DocMDP')) return 0;
   const sig = await doc.resolver(perms.get('DocMDP'));
   const refs = esDict(sig) ? await doc.resolver(sig.get('Reference')) : null;
   for (const r of Array.isArray(refs) ? refs : []) {
     const rd = await doc.resolver(r);
     const tp = esDict(rd) ? await doc.resolver(rd.get('TransformParams')) : null;
-    // Sin /P, el valor por defecto de DocMDP es 2; solo /P 1 lo cierra del todo.
-    if (esDict(tp) && entero(tp.get('P')) === 1) return true;
+    if (esDict(tp)) return entero(tp.get('P')) ?? 2; // el de por defecto
   }
-  return false;
+  return 2;
 }
 
 /** Copia del primer nivel: lo de debajo sigue apuntando a los objetos originales. */
@@ -468,34 +477,44 @@ function aLatin1(b: Uint8Array): string {
   return out;
 }
 
+const rectanguloPDF = (r: readonly number[]): Obj =>
+  r.map((v): Obj => ({ t: 'num', v: numPDF(v) }));
+
 async function anexarHueco(pdf: Uint8Array, opts: DatosAnexo): Promise<ConHueco> {
   const doc = await DocumentoPdf.abrir(pdf);
   const raizRef = doc.trailer.get('Root');
   if (!esRef(raizRef)) throw new ErrorPdf('ilegible', '/Root');
   const catalogo = await doc.resolver(raizRef);
   if (!esDict(catalogo)) throw new ErrorPdf('ilegible', 'catálogo');
-  if (await bloqueado(doc, catalogo)) throw new ErrorPdf('bloqueado');
-  let pagina: number;
-  let giro = 0;
-  if (opts.visible) {
-    const paginas = await doc.paginas();
-    const p = paginas[opts.visible.pagina - 1];
-    if (!p || !recuadroValido(opts.visible.rect, p.caja))
+  const permiso = await permisoDocMDP(doc, catalogo);
+  if (permiso === 1) throw new ErrorPdf('bloqueado');
+  const paginas = opts.visible ? await doc.paginas() : [];
+  const enSuPagina = (v: FirmaVisible): PaginaPdf => {
+    const p = paginas[v.pagina - 1];
+    if (!p || !recuadroValido(v.rect, p.caja))
       throw new ErrorPdf('pagina', 'el recuadro de la firma no cae en la página');
-    pagina = p.n;
-    giro = p.rotacion;
-  } else pagina = await doc.primeraPagina();
+    return p;
+  };
+  const { n: pagina, rotacion: giro } = opts.visible
+    ? enSuPagina(opts.visible)
+    : { n: await doc.primeraPagina(), rotacion: 0 };
   // El anexo reescribe la página y el catálogo con la generación 0: si alguno es de
   // otra, sus referencias «N 1 R» quedarían colgando (lo mismo que en Go).
-  if (raizRef.g !== 0 || doc.generacion(raizRef.n) !== 0 || doc.generacion(pagina) !== 0)
+  if (raizRef.g !== 0 || doc.generacion(raizRef.n) !== 0)
     throw new ErrorPdf('ilegible', 'generación distinta de 0');
-  const nodoPagina = await doc.objeto(pagina);
-  if (!esDict(nodoPagina)) throw new ErrorPdf('ilegible', 'página');
 
   const acroAntes = await doc.resolver(catalogo.get('AcroForm'));
   const acro: Dict = esDict(acroAntes) ? copia(acroAntes) : new Map();
   if (opts.certificar && (await hayFirmas(doc, esDict(acroAntes) ? acroAntes : null)))
     throw new ErrorPdf('certificarFirmado');
+  // Tras una certificación, un recuadro nuevo se juzga un cambio; y tras cualquier firma, las
+  // copias (`firmaAdmitida` en Go).
+  if (
+    !opts.invalidarFirmas &&
+    ((opts.visible && permiso > 1) ||
+      (opts.copias.length > 0 && (await hayFirmas(doc, esDict(acroAntes) ? acroAntes : null))))
+  )
+    throw new ErrorPdf('invalidaFirmas');
   const usados = await nombresDeCampos(doc, esDict(acroAntes) ? acroAntes : null);
   let k = 1;
   while (usados.has(`Sytue_Firma${k}`)) k++;
@@ -503,14 +522,33 @@ async function anexarHueco(pdf: Uint8Array, opts: DatosAnexo): Promise<ConHueco>
   let siguiente = doc.maxObjeto() + 1;
   const numSig = siguiente++;
   const numCampo = siguiente++;
-  const numAp = siguiente++;
-  const apariencia = opts.visible
-    ? await objetosDelRecuadro(opts, opts.visible, giro, numAp)
-    : // La apariencia de la firma invisible: no dibuja nada, pero PDF/A la exige.
-      [`<</Type /XObject /Subtype /Form /BBox [0 0 0 0] /Length 0>>\nstream\n\nendstream`];
-  siguiente += apariencia.length - 1;
-
   const objetos = new Map<number, string>();
+  // El dibujo, una vez por tamaño y giro: lleva la letra incrustada.
+  const dibujos = new Map<string, number>();
+  const dibujo = async (v: FirmaVisible | undefined, giro: number): Promise<number> => {
+    const [x0, y0, x1, y1] = v?.rect ?? [0, 0, 0, 0];
+    const como = [numPDF(x1 - x0), numPDF(y1 - y0), giro].join(' ');
+    const hecho = dibujos.get(como);
+    if (hecho !== undefined) return hecho;
+    const primero = siguiente;
+    const suyos = v
+      ? await objetosDelRecuadro(opts, v, giro, primero)
+      : // La apariencia de la firma invisible: no dibuja nada, pero PDF/A la exige.
+        [`<</Type /XObject /Subtype /Form /BBox [0 0 0 0] /Length 0>>\nstream\n\nendstream`];
+    suyos.forEach((o, i) => objetos.set(primero + i, o));
+    siguiente += suyos.length;
+    dibujos.set(como, primero);
+    return primero;
+  };
+  const ponerEn = async (n: number, anotacion: number): Promise<void> => {
+    if (doc.generacion(n) !== 0) throw new ErrorPdf('ilegible', 'generación distinta de 0');
+    const nodo = await doc.objeto(n);
+    if (!esDict(nodo)) throw new ErrorPdf('ilegible', 'página');
+    const nueva = copia(nodo);
+    const annots = await doc.resolver(nodo.get('Annots'));
+    nueva.set('Annots', [...(Array.isArray(annots) ? annots : []), ref(anotacion)]);
+    objetos.set(n, serializar(nueva));
+  };
   // La firma: el /ByteRange y el /Contents se rellenan después, sin cambiar su largo.
   const sig: string[] = [
     '<</Type /Sig /Filter /Adobe.PPKLite',
@@ -538,17 +576,33 @@ async function anexarHueco(pdf: Uint8Array, opts: DatosAnexo): Promise<ConHueco>
     ['V', ref(numSig)],
     ['F', num(4)],
     ['P', ref(pagina)],
-    ['Rect', (opts.visible?.rect ?? [0, 0, 0, 0]).map((v): Obj => ({ t: 'num', v: numPDF(v) }))],
-    ['AP', new Map<string, Obj>([['N', ref(numAp)]])],
+    ['Rect', rectanguloPDF(opts.visible?.rect ?? [0, 0, 0, 0])],
+    ['AP', new Map<string, Obj>([['N', ref(await dibujo(opts.visible, giro))]])],
   ]);
   if (giro) campo.set('MK', new Map<string, Obj>([['R', num(giro)]]));
   objetos.set(numCampo, serializar(campo));
-  apariencia.forEach((o, i) => objetos.set(numAp + i, o));
-
-  const nuevaPagina = copia(nodoPagina);
-  const annots = await doc.resolver(nodoPagina.get('Annots'));
-  nuevaPagina.set('Annots', [...(Array.isArray(annots) ? annots : []), ref(numCampo)]);
-  objetos.set(pagina, serializar(nuevaPagina));
+  await ponerEn(pagina, numCampo);
+  for (const v of opts.copias) {
+    const p = enSuPagina(v);
+    const numCopia = siguiente++;
+    const ap = await dibujo(v, p.rotacion);
+    objetos.set(
+      numCopia,
+      serializar(
+        new Map<string, Obj>([
+          ['Type', nombre('Annot')],
+          ['Subtype', nombre('Stamp')],
+          ['F', num(4 | 128 | 512)], // se imprime, y ni ella ni su texto se tocan
+          ['P', ref(p.n)],
+          ['Rect', rectanguloPDF(v.rect)],
+          ['M', textoPDF(fechaPDF(opts.fecha))],
+          ['Contents', textoPDF(`Copia de la firma Sytue_Firma${k}: Firmado por ${opts.nombre}`)],
+          ['AP', new Map<string, Obj>([['N', ref(ap)]])],
+        ]),
+      ),
+    );
+    await ponerEn(p.n, numCopia);
+  }
 
   const campos = await doc.resolver(acro.get('Fields'));
   acro.set('Fields', [...(Array.isArray(campos) ? campos : []), ref(numCampo)]);
@@ -666,6 +720,8 @@ export async function firmarPdfConDetalle(
     lugar: opciones.lugar?.trim() ?? '',
     fecha: opciones.fecha ?? new Date(),
     visible: opciones.visible,
+    copias: opciones.visible ? (opciones.copias ?? []) : [],
+    invalidarFirmas: opciones.invalidarFirmas === true,
     dibujar: opciones.dibujar,
     certificar: opciones.certificar === true,
   };

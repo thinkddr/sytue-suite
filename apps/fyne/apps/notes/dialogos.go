@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"image/color"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -16,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -44,6 +46,7 @@ func (p *Pantalla) mostrar(d *ui.Dialogo) {
 	}
 	d.RotuloCerrar = p.tr.T("common.close", nil)
 	d.Mostrar(p.win.Canvas())
+	p.dialogos = append(slices.DeleteFunc(p.dialogos, func(x *ui.Dialogo) bool { return !x.Abierto() }), d)
 }
 
 // listaConFiletes es `rounded-md border divide-y divide-border/60`: las filas una
@@ -127,6 +130,8 @@ func (p *Pantalla) dialogoMover(n Nota) {
 }
 
 // elegirDestino pregunta a qué cuaderno, y mueve.
+//
+//nolint:gocognit,gocyclo // la lista, su campo y las flechas comparten la fila activa: es un único diálogo.
 func (p *Pantalla) elegirDestino(mover func(Cuaderno) error) {
 	v, t := p.variante(), p.tr.T
 	var candidatos []Cuaderno
@@ -136,21 +141,115 @@ func (p *Pantalla) elegirDestino(mover func(Cuaderno) error) {
 		}
 	}
 	var d *ui.Dialogo
-	var cuerpo fyne.CanvasObject
 	if len(candidatos) == 0 {
-		cuerpo = lineaTok(t("move.noOther", nil), tema.TextoSM, ui.Normal, "text-muted", v)
-	} else {
-		filas := make([]fyne.CanvasObject, 0, len(candidatos))
-		for _, c := range candidatos {
-			filas = append(filas, p.filaMover(c, profundidad(c, candidatos), func() {
-				d.Cerrar()
-				p.lanzar(func() error { return mover(c) })
-			}, v))
+		d = ui.NuevoDialogo(t("move.title", nil), lineaTok(t("move.noOther", nil), tema.TextoSM, ui.Normal, "text-muted", v)).Con(ui.DialogoSM, nil)
+		p.mostrar(d)
+		return
+	}
+	elegir := func(c Cuaderno) {
+		d.Cerrar()
+		p.lanzar(func() error { return mover(c) })
+	}
+	// Con pocos, la lista y ya; con más de los que se ven de un vistazo, un campo encima: las
+	// flechas e Intro eligen sin salir de él, como en «Ir a».
+	conCampo := len(candidatos) > sinBuscadorMover
+	lista := container.NewStack()
+	q, activa := "", 0
+	vistos := func() []Cuaderno {
+		return slices.DeleteFunc(slices.Clone(candidatos), func(c Cuaderno) bool { return q != "" && !buscar.Contiene(c.Titulo, q) })
+	}
+	// Un cifrado se enseña apagado, con su motivo, y las flechas lo saltan.
+	pasar := func(cs []Cuaderno, desde, paso int) int {
+		for i := desde; i >= 0 && i < len(cs); i += paso {
+			if !cs[i].Cifrado {
+				return i
+			}
 		}
-		cuerpo = listaConFiletes(v, filas)
+		return -1
+	}
+	pintar := func() {
+		cs := vistos()
+		filas := make([]fyne.CanvasObject, 0, len(cs))
+		for i, c := range cs {
+			o := p.filaMover(c, profundidad(c, cs), func() { elegir(c) }, v)
+			if conCampo && i == activa && !c.Cifrado {
+				o.Activa, o.FondoActivo = true, tema.Color("selected", v)
+			}
+			filas = append(filas, o)
+		}
+		if len(filas) == 0 {
+			lista.Objects = []fyne.CanvasObject{lineaTok(t("quickOpen.empty", nil), tema.TextoSM, ui.Normal, "text-muted", v)}
+		} else {
+			lista.Objects = []fyne.CanvasObject{listaConFiletes(v, filas)}
+		}
+		lista.Refresh()
+		if d != nil {
+			d.Recolocar()
+			if activa >= 0 && activa < len(filas) {
+				asomar(d.Desplazador(), filas[activa])
+			}
+		}
+	}
+	activa = pasar(candidatos, 0, 1)
+	pintar()
+	cuerpo := fyne.CanvasObject(lista)
+	var campo *ui.Entrada
+	if conCampo {
+		campo = ui.NuevaEntrada(t("move.search", nil))
+		campo.Rotulo = t("move.search", nil)
+		campo.AlCambiar(func(s string) {
+			q = strings.TrimSpace(s)
+			activa = pasar(vistos(), 0, 1)
+			pintar()
+		})
+		campo.AlTeclear = func(k *fyne.KeyEvent) bool {
+			cs, paso := vistos(), 1
+			switch k.Name {
+			case fyne.KeyUp:
+				paso = -1
+			case fyne.KeyDown:
+			case fyne.KeyReturn, fyne.KeyEnter:
+				if activa >= 0 && activa < len(cs) {
+					elegir(cs[activa])
+				}
+				return true
+			default:
+				return false
+			}
+			if i := pasar(cs, activa+paso, paso); i >= 0 {
+				activa = i
+				pintar()
+			}
+			return true
+		}
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(2)}, campo, lista)
 	}
 	d = ui.NuevoDialogo(t("move.title", nil), cuerpo).Con(ui.DialogoSM, nil)
+	if campo != nil {
+		d.Foco = campo
+	}
 	p.mostrar(d)
+}
+
+// sinBuscadorMover es hasta cuántos cuadernos se ofrecen sin campo para buscarlos.
+const sinBuscadorMover = 8
+
+// asomar desplaza `s` lo justo para que se vea `o`, que está dentro.
+func asomar(s *container.Scroll, o fyne.CanvasObject) {
+	if s == nil || s.Content == nil {
+		return
+	}
+	drv := fyne.CurrentApp().Driver()
+	y := drv.AbsolutePositionForObject(o).Y - drv.AbsolutePositionForObject(s.Content).Y
+	switch {
+	case y < s.Offset.Y:
+		s.Offset.Y = y
+	case y+o.Size().Height > s.Offset.Y+s.Size().Height:
+		s.Offset.Y = y + o.Size().Height - s.Size().Height
+	default:
+		return
+	}
+	s.Refresh()
 }
 
 // filaMover es una fila de «mover a»: `px-3 py-2 text-sm`, sangrada 0,75 + nivel rem.
@@ -252,8 +351,9 @@ func (p *Pantalla) dialogoRetroenlaces(n Nota) {
 	cuerpo := container.NewStack()
 	d := ui.NuevoDialogo(t("backlinks.title", nil), cuerpo).Con(ui.DialogoSM, nil)
 	var pintar func(fase Fase, notas []api.Note)
+	var pedir func()
 	pintar = func(fase Fase, notas []api.Note) {
-		piezas := []fyne.CanvasObject{p.cuerpoRetroenlaces(n, fase, notas, d.Cerrar)}
+		piezas := []fyne.CanvasObject{p.cuerpoRetroenlaces(n, fase, notas, d.Cerrar, pedir)}
 		if s := p.sinEnlazar(n, d.Cerrar, func() { pintar(fase, notas) }); s != nil {
 			piezas = append(piezas, s)
 		}
@@ -261,21 +361,25 @@ func (p *Pantalla) dialogoRetroenlaces(n Nota) {
 		cuerpo.Refresh()
 		d.Refresh()
 	}
+	pedir = func() {
+		pintar(Cargando, nil)
+		if p.svc == nil {
+			return
+		}
+		p.iniciar(func() {
+			ctx, cancelar := p.ctx()
+			defer cancelar()
+			notas, err := p.svc.LinkedNotes(ctx, "note", n.ID, limiteRetroenlaces)
+			p.enHilo(func() { pintar(FaseDe(err, p.hayRed(), len(notas)), notas) })
+		})
+	}
 	pintar(Cargando, nil)
 	p.mostrar(d)
-	if p.svc == nil {
-		return
-	}
-	p.iniciar(func() {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		notas, err := p.svc.LinkedNotes(ctx, "note", n.ID, limiteRetroenlaces)
-		p.enHilo(func() { pintar(FaseDe(err, p.hayRed(), len(notas)), notas) })
-	})
+	pedir()
 }
 
 // cuerpoRetroenlaces es lo de dentro del panel en cada fase.
-func (p *Pantalla) cuerpoRetroenlaces(n Nota, fase Fase, notas []api.Note, cerrar func()) fyne.CanvasObject {
+func (p *Pantalla) cuerpoRetroenlaces(n Nota, fase Fase, notas []api.Note, cerrar, reintentar func()) fyne.CanvasObject {
 	v, t := p.variante(), p.tr.T
 	titulo := n.Titulo
 	if titulo == "" {
@@ -296,7 +400,7 @@ func (p *Pantalla) cuerpoRetroenlaces(n Nota, fase Fase, notas []api.Note, cerra
 				lineaTok(t("backlinks.empty", nil), tema.TextoBase, ui.Normal, "text", v),
 				lineaTok(t("backlinks.emptyHint", nil), tema.TextoXS, ui.Normal, "text-subtle", v))))
 	case Fallo, SinSesion, Prohibida, SinConexion:
-		piezas = append(piezas, lineaTok(t("error.loadFailed", nil), tema.TextoBase, ui.Normal, "danger-text", v))
+		piezas = append(piezas, falloConReintento(p.tr, "error.loadFailed", reintentar, v))
 	case Exito:
 		filas := make([]fyne.CanvasObject, 0, len(notas))
 		for _, x := range notas {
@@ -393,7 +497,7 @@ func (p *Pantalla) filaRetroenlace(x api.Note, cerrar func(), v tema.Variante) *
 		lineaTok(meta, tema.TextoXS, ui.Normal, "text-subtle", v))
 	// `mt-0.5` del glifo: arriba, con medio paso de aire.
 	glifo := container.New(&margenY{arriba: 0.5 * 0.25 * tema.Rem},
-		Glifo(EnlaceD, GlifoTarjeta, "text-subtle", v))
+		Glifo(EnlaceD, GlifoLista, "text-subtle", v))
 	o := NuevaOpcion(titulo, container.New(&filaElastica{hueco: HuecoFilaDialogo, elastico: 1, arriba: true},
 		glifo, texto), func() {
 		cerrar()
@@ -522,6 +626,34 @@ func (p *Pantalla) marcarEstado(nota, tag, estado string) {
 	if p.svc == nil || !p.hayRed() {
 		return
 	}
+	previo := ""
+	p.enHiloEsperar(func() {
+		if n, ok := p.nota(nota); ok {
+			previo = estadoPuesto(n, tag)
+		}
+	})
+	if err := p.ponerEstado(nota, tag, estado); err != nil {
+		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
+		return
+	}
+	if previo != estado {
+		// Sin aviso: se ve en la nota. Deshacer toca solo esta etiqueta.
+		p.registrarLote(nil, "history.tag", "",
+			func() error { return p.ponerEstado(nota, tag, previo) },
+			func() error { return p.ponerEstado(nota, tag, estado) })
+	}
+}
+
+// estadoPuesto es el estado que lleva la nota de esa etiqueta, o vacío.
+func estadoPuesto(n Nota, tag string) string {
+	i := slices.IndexFunc(n.Estados, func(s api.NoteState) bool { return s.TagID == tag })
+	if i < 0 {
+		return ""
+	}
+	return n.Estados[i].StateID
+}
+
+func (p *Pantalla) ponerEstado(nota, tag, estado string) error {
 	pintar := func(estados func(antes []api.NoteState) []api.NoteState) {
 		if n, ok := p.nota(nota); ok {
 			n.Estados = estados(n.Estados)
@@ -543,10 +675,10 @@ func (p *Pantalla) marcarEstado(nota, tag, estado string) {
 				pintar(func([]api.NoteState) []api.NoteState { return antes })
 			}
 		})
-		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), Motivo(err))
-		return
+		return err
 	}
 	p.releerNotas(ctx)
+	return nil
 }
 
 // releerNotas vuelve a pedir las notas del cuaderno abierto sin pasar por «cargando»:

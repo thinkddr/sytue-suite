@@ -173,7 +173,7 @@ func dibujarNube(b *strings.Builder, centros [][2]float64, radio float64) bool {
 // arcoBezier sigue un arco de circunferencia desde el ángulo a0 hasta a1, en
 // trozos de no más de un cuarto de vuelta.
 func arcoBezier(b *strings.Builder, c [2]float64, r, a0, a1 float64) {
-	trozos := max(1, int(math.Ceil((a1-a0)/(math.Pi/2))))
+	trozos := max(1, int(math.Ceil(math.Abs(a1-a0)/(math.Pi/2))))
 	paso := (a1 - a0) / float64(trozos)
 	k := 4.0 / 3.0 * math.Tan(paso/4) * r
 	for i := range trozos {
@@ -190,10 +190,11 @@ func arcoBezier(b *strings.Builder, c [2]float64, r, a0, a1 float64) {
 // nube dibuja con borde de nube la figura cuyos centros da `centros` (ya en
 // sentido antihorario) y ensancha la caja hasta donde llegan los arcos.
 func (m *marcado) nube(centros [][2]float64, radio, grosor float64, relleno string) bool {
-	m.b.WriteString("1 j\n")
-	if !dibujarNube(&m.b, centros, radio) {
+	var arcos strings.Builder
+	if !dibujarNube(&arcos, centros, radio) {
 		return false
 	}
+	m.b.WriteString("1 j\n" + arcos.String())
 	m.pintar(grosor, relleno)
 	for _, c := range centros {
 		m.incluir(c[0], c[1], radio+grosor/2)
@@ -203,7 +204,7 @@ func (m *marcado) nube(centros [][2]float64, radio, grosor float64, relleno stri
 
 // figuraNube es un cuadrado o un círculo con borde de nube. Con /RD, la nube
 // sale del rectángulo de dentro hacia el margen que aparta, que es como la
-// escriben Acrobat y Foxit; sin él, se mete entera en /Rect.
+// escriben Acrobat y Foxit; sin él, se mete entera en /Rect. Dice si cabe.
 func (m *marcado) figuraNube(r [4]float64, conRD, circulo bool, radio, grosor float64, relleno string) bool {
 	if !conRD {
 		e := radio + grosor/2

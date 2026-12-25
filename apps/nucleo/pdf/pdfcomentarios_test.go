@@ -533,6 +533,48 @@ func TestElEstadoQueValeEsElUltimo(t *testing.T) {
 	}
 }
 
+// La marca de visto es de cada uno: no quita la decisión de nadie ni la marca de otro. Y un estado
+// que no lo es no se cuenta.
+func TestLaMarcaDeVisto(t *testing.T) {
+	t.Parallel()
+	d := docConAnotaciones(t, `<< /Type /Annot /Subtype /Text /Rect [10 10 30 30] /Contents (Uno) /M (D:20260302101500+02'00') >>`,
+		`<< /Type /Annot /Subtype /Text /Rect [10 50 30 70] /Contents (Dos) /M (ayer) >>`)
+	visto := func(quiero string) {
+		t.Helper()
+		a := d.AnotacionesDelDocumento()
+		if hay := fmt.Sprintf("%d %s %v %s %v", len(a), a[0].Estado, a[0].VistoPor, a[1].Estado, a[1].VistoPor); hay != quiero {
+			t.Errorf("%s; quería %s", hay, quiero)
+		}
+	}
+	if a := d.AnotacionesDelDocumento(); a[0].Cuando != "2026-03-02T10:15:00+02:00" || a[1].Cuando != "" || a[1].Fecha != "ayer" {
+		t.Errorf("fechas: %+v", a)
+	}
+	for _, paso := range []struct{ quien, estado, queda string }{
+		{"Luis", "Marked", "2  [Luis]  []"},
+		{"Ana", "Accepted", "2 Accepted [Luis]  []"},
+		{"Ana", "Marked", "2 Accepted [Ana Luis]  []"},
+		{"Luis", "Unmarked", "2 Accepted [Ana]  []"},
+		{"Luis", "Marked", "2 Accepted [Ana Luis]  []"},
+		{"Ana", "None", "2 None [Ana Luis]  []"},
+	} {
+		out, err := MarcarComentarioPDF(d, 0, paso.estado, paso.quien)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d = reabrir(t, out)
+		visto(paso.queda)
+	}
+	if n := bytes.Count(d.buf, []byte("/StateModel (Marked)")); n != 4 {
+		t.Errorf("%d marcas de visto, quería 4", n)
+	}
+	d = reabrir(t, pdfConContenido(t, "q Q", `/Annots [5 0 R 6 0 R 7 0 R]`, `<< /Type /Annot /Subtype /Text /Rect [10 10 28 28] >>`,
+		`<< /Type /Annot /Subtype /Text /Rect [0 0 0 0] /IRT 5 0 R /State (Quizas) /StateModel (Review) >>`,
+		`<< /Type /Annot /Subtype /Text /Rect [0 0 0 0] /T (Ana) /IRT 9 0 R /State (Marked) /StateModel (Marked) >>`))
+	if a := d.AnotacionesDelDocumento(); len(a) != 1 || a[0].Estado != "" || a[0].VistoPor != nil {
+		t.Errorf("un estado inventado, o de otro comentario: %+v", a)
+	}
+}
+
 // Lo que un XFDF no puede llevar no lo rompe: un texto con formato mal escrito y un dibujo
 // que se incluye a sí mismo. Y una apariencia «filtered» viene ya descomprimida.
 func TestXFDFSiempreBienFormado(t *testing.T) {

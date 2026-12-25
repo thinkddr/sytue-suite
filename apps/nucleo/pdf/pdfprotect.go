@@ -329,12 +329,26 @@ type huellaDelDocumento struct {
 	ParaLaWeb bool
 	// Idioma es el que declara el catálogo («es-ES»), o nada.
 	Idioma string
+	// Propias son las que alguien le puso con su nombre (pdfpropias.go).
+	Propias []Propiedad
 }
 
 // Huella lee los metadatos del documento. Se usa para avisar antes de compartir:
 // un PDF exportado de Word lleva el nombre de quien lo escribió y la ruta de su
 // carpeta, y casi nadie lo sabe.
 func (d *PDFDoc) Huella() huellaDelDocumento {
+	h := d.huellaEntera()
+	h.Propias = h.Propias[:min(len(h.Propias), maxPropias)]
+	for i, p := range h.Propias {
+		if v := []rune(p.Valor); len(v) > maxLargoMetadato {
+			h.Propias[i].Valor = string(v[:maxLargoMetadato])
+		}
+	}
+	return h
+}
+
+// huellaEntera es Huella con todas las personalizadas, y enteras.
+func (d *PDFDoc) huellaEntera() huellaDelDocumento {
 	h := huellaDelDocumento{ParaLaWeb: d.seVeAntes()}
 	if info, ok := d.resolver(d.trailer["Info"]).(pdfDict); ok {
 		txt := func(k pdfName) string {
@@ -346,13 +360,15 @@ func (d *PDFDoc) Huella() huellaDelDocumento {
 		h.Creado, h.Modificado = txt("CreationDate"), txt("ModDate")
 	}
 	// Lo que el /Info no dice puede decirlo el XMP: en PDF 2.0 es donde va (§14.3.3).
-	if h.Titulo == "" || h.Autor == "" || h.Asunto == "" || h.Palabras == "" {
-		if x, _, err := d.xmp(); err == nil {
-			h.Titulo, h.Autor = cmp.Or(h.Titulo, x.texto(xmpTitulo)), cmp.Or(h.Autor, x.texto(xmpAutor))
-			h.Asunto = cmp.Or(h.Asunto, x.texto(xmpAsunto))
-			h.Palabras = cmp.Or(h.Palabras, x.texto(xmpPalabras), x.texto(xmpTemas))
-		}
+	x, _, err := d.xmp()
+	if err != nil {
+		x = &paqueteXMP{}
 	}
+	h.Titulo, h.Autor = cmp.Or(h.Titulo, x.texto(xmpTitulo)), cmp.Or(h.Autor, x.texto(xmpAutor))
+	h.Asunto = cmp.Or(h.Asunto, x.texto(xmpAsunto))
+	h.Palabras = cmp.Or(h.Palabras, x.texto(xmpPalabras), x.texto(xmpTemas))
+	h.Productor = cmp.Or(h.Productor, x.texto(xmpProductor))
+	h.Propias = d.propias(x)
 	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	if raiz == nil {
 		return h

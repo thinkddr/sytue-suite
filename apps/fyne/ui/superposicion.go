@@ -597,6 +597,11 @@ func ocultar(c fyne.Canvas, cp *capa, previo fyne.Focusable) {
 	}
 	c.Overlays().Remove(cp)
 	enfocar(c, previo)
+	trasQuitarla(c)
+}
+
+// trasQuitarla pone al día lo que depende de qué capa hay encima.
+func trasQuitarla(c fyne.Canvas) {
 	sincronizarExclusionMenuMovil(c)
 	if p := pilaDe(c); p != nil {
 		p.refrescar() // los avisos vuelven a la pila, o a la capa de debajo

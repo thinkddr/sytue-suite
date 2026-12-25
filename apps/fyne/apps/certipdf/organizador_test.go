@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfsimple"
 )
 
 // abrirElDeVista abre uno de los diálogos de esta tanda y espera a que se vea.
@@ -124,6 +126,42 @@ func TestElOrganizadorSacaLaCopiaComoSeHaDejado(t *testing.T) {
 	}
 }
 
+// Dos se intercambian, y más, al revés.
+func TestElOrganizadorInvierteLasElegidas(t *testing.T) {
+	p, d, _ := abrirDeVerdad(t, paginasDeTexto(5, "texto"))
+	p.montarDialogo("x", ui.DialogoXL, func(a *dialogoAbierto) pintaDialogo { return nuevoOrganizador(a).vista })
+	a := p.dialogo
+	o := nuevoOrganizador(a)
+	a.pintar = o.vista
+	a.rehacer()
+	cambiar := func() (hay *ui.BotonIcono) {
+		todos(a.cuerpo, func(x fyne.CanvasObject) {
+			if b, ok := x.(*ui.BotonIcono); ok && (b.Rotulo == p.t("pdf.organizer.swap") || b.Rotulo == p.t("pdf.op.invertir")) {
+				hay = b
+			}
+		})
+		return hay
+	}
+	for i, id := range []int{2, 5, 1} {
+		o.alternar(id)
+		quiero := "pdf.organizer.swap"
+		if i == 2 {
+			quiero = "pdf.op.invertir"
+		}
+		if b := cambiar(); b.Inerte != (i == 0) || b.Rotulo != p.t(quiero) {
+			t.Errorf("con %d elegidas, %q y apagado es %v", i+1, b.Rotulo, b.Inerte)
+		}
+	}
+	cambiar().AlPulsar()
+	o.alternar(1)
+	cambiar().AlPulsar()
+	pulsarDelPie(t, a)
+	// Al revés las tres, y luego se cambian la 2 y la 5.
+	if _, doc := guardadoCon(t, p, d, 2); hojasDe(t, doc) != "2,5,3,4,1" {
+		t.Errorf("queda %s", hojasDe(t, doc))
+	}
+}
+
 func TestElOrganizadorNoDejaElDocumentoSinPaginas(t *testing.T) {
 	p, _, _ := abrirDeVerdad(t, paginasDeTexto(2, "texto"))
 	a := abrirElDeVista(t, p, DialogoPaginas)
@@ -215,6 +253,36 @@ func TestRecomponerIntercalaParteYReparte(t *testing.T) {
 		t.Errorf("partir una de tres deja %d páginas", doc.NumPaginas())
 	}
 
+	// En cuadrícula se parten todas, y una sola casilla no parte nada.
+	a, r = abrir("cuadricula")
+	que := selectorDe(t, a, p.t("pdf.recompose.what"))
+	if que.Valor() != p.t("pdf.recompose.grid") {
+		t.Errorf("en cuadrícula, se ve elegido %q", que.Valor())
+	}
+	for _, x := range [][3]string{{"1", "1", "no"}, {"11", "1", "no"}, {"2", "0", "no"}, {"2", "", "no"}, {"-1", "-3", "no"}, {"1", "2", ""}, {"3", "2", ""}} {
+		r.columnas.PonerTexto(x[0])
+		r.filas.PonerTexto(x[1])
+		if a.botonAplicar.Inerte != (x[2] == "no") {
+			t.Errorf("con %s × %s, apagado es %v", x[0], x[1], a.botonAplicar.Inerte)
+		}
+	}
+	r.columnas.PonerTexto("0")
+	que.AlElegir(slices.Index(que.Opciones, p.t("pdf.recompose.booklet")))
+	if a.botonAplicar.Inerte {
+		t.Error("las columnas de la cuadrícula no dejan hacer un folleto")
+	}
+	que.AlElegir(slices.Index(que.Opciones, p.t("pdf.recompose.grid")))
+	r.columnas.PonerTexto("3")
+	r.derecha = true
+	r.paginas.entrada.PonerTexto("1-2")
+	if c := r.cambio().Campos; !maps.Equal(c, map[string]string{"op": "partir", "columnas": "3", "filas": "2", "derecha": "1", "paginas": "1-2"}) {
+		t.Errorf("se manda %v", c)
+	}
+	pulsarDelPie(t, a)
+	if _, doc = guardadoCon(t, p, d, 5); doc.NumPaginas() != 6+6+1 {
+		t.Errorf("partir dos en seis deja %d páginas", doc.NumPaginas())
+	}
+
 	for op, quiero := range map[string]string{"varias": "1+2,3", "folleto": "1,2+3"} {
 		a, _ = abrir(op)
 		if !strings.Contains(textoDe(a.cuerpo), p.t("pdf.recompose.flattens")) {
@@ -253,6 +321,144 @@ func TestDividirGuardaUnFicheroPorTrozo(t *testing.T) {
 	v.escritos.PonerTexto(strings.Repeat("1,", 51))
 	if len(v.trozos()) != 0 {
 		t.Error("se dejan hacer 51 ficheros")
+	}
+}
+
+// Con capítulos se empieza por ellos, y se ofrecen donde en la web.
+func TestDividirPorCapitulos(t *testing.T) {
+	p, _, _ := abrirDeVerdad(t, paginasDeTexto(5, "texto"))
+	p.Contenido.Indice = []Marcador{{Titulo: "Uno"}, {Titulo: "Dos", Pagina: 2}}
+	a := abrirElDeVista(t, p, DialogoDividir)
+	como := selectorDe(t, a, p.t("pdf.split.how"))
+	if como.Valor() != p.t("pdf.split.chapters") || como.Elegida != 3 || len(como.Opciones) != 5 || como.Opciones[4] != p.t("pdf.split.ranges") {
+		t.Errorf("de %q sale elegida la %d", como.Opciones, como.Elegida)
+	}
+	if !strings.Contains(textoDe(a.cuerpo), p.tv("pdf.split.count", i18n.Vars{"n": 2})) {
+		t.Errorf("dice %q", textoDe(a.cuerpo))
+	}
+}
+
+// Por tamaño y por las páginas en blanco lo dice el motor, y se ve lo que pesa de más y lo que se
+// queda fuera.
+func TestDividirPorTamanoYPorLasBlancas(t *testing.T) {
+	// En blanco, la 1, la 3, la 4 y la 7.
+	x := pdfsimple.Nuevo()
+	for i, n := range []string{"", "2", "", "", "5", "6", ""} {
+		if i > 0 {
+			x.NuevaPagina()
+		}
+		if n != "" {
+			x.Texto("Hoja "+n, "F1", 14)
+		}
+	}
+	p, d, _ := abrirDeVerdad(t, x.Bytes())
+	a := abrirElDeVista(t, p, DialogoDividir)
+	v := nuevoDialogoDividir(a)
+	a.pintar = v.vista
+	a.rehacer()
+	como := func(modo string) {
+		t.Helper()
+		s, _ := primero[*ui.Selector](objetosDe(a.cuerpo))
+		s.AlElegir(slices.Index(v.modos, modo))
+	}
+	dice := func(clave string, vars i18n.Vars) bool { return strings.Contains(textoDe(a.cuerpo), p.tv(clave, vars)) }
+
+	como("tamano")
+	if !dice("pdf.working", nil) || !a.botonAplicar.Inerte {
+		t.Errorf("mientras pregunta dice %q", textoDe(a.cuerpo))
+	}
+	antes := v.reloj
+	v.megas.PonerTexto("0,001")
+	if antes.Stop() {
+		t.Error("va a preguntar por un tamaño que ya no está escrito")
+	}
+	if v.pedida != "" || dice("pdf.working", nil) || !a.botonAplicar.Inerte {
+		t.Errorf("con un tamaño que no puede ser pregunta %q", v.pedida)
+	}
+	v.megas.PonerTexto("0,01")
+	hasta(t, func() bool { return v.propuesta != nil })
+	if v.pedida != `{"por":"tamano","maximo":10486}` || !dice("pdf.split.count", i18n.Vars{"n": len(v.propuesta.Partes)}) || a.botonAplicar.Inerte {
+		t.Errorf("a %s contesta %q", v.pedida, textoDe(a.cuerpo))
+	}
+	dicha := v.propuesta
+	v.megas.PonerTexto("0,010")
+	if v.propuesta != dicha {
+		t.Error("el mismo tamaño escrito de otra manera se vuelve a preguntar")
+	}
+	v.propuesta = &motor.DivisionPropuesta{Partes: []motor.ParteDeDivision{{Hasta: 1, Bytes: 10}, {Desde: 2, Hasta: 2, Bytes: 10487}, {Desde: 3, Hasta: 6, Bytes: 10486}}}
+	a.rehacer()
+	if !dice("pdf.split.over", i18n.Vars{"pages": "3"}) || dice("pdf.split.over", i18n.Vars{"pages": "3, 4-7"}) {
+		t.Errorf("no dice cuál pasa: %q", textoDe(a.cuerpo))
+	}
+	if x := v.trozos(); len(x) != 3 || x[0].paginas != "1-2" || x[1].paginas != "3" || x[2].paginas != "4-7" {
+		t.Errorf("saldrían %v", x)
+	}
+
+	como("cada")
+	if dice("pdf.split.over", i18n.Vars{"pages": "3"}) {
+		t.Error("cada tantas páginas sigue diciendo lo que pesa")
+	}
+	como("blancas")
+	hasta(t, func() bool { return v.propuesta != nil })
+	if v.pedida != `{"por":"blancas","maximo":0}` || !dice("pdf.split.skipped", i18n.Vars{"pages": "1, 3-4, 7"}) || !dice("pdf.split.count", i18n.Vars{"n": 2}) {
+		t.Errorf("por las que están en blanco dice %q", textoDe(a.cuerpo))
+	}
+	pulsarDelPie(t, a)
+	if _, doc := guardadoCon(t, p, d, 3); hojasDe(t, doc) != "5,6" {
+		t.Errorf("en el último queda %s", hojasDe(t, doc))
+	}
+}
+
+func TestDividirDiceQueElMotorNoPuede(t *testing.T) {
+	p, _, _ := abrirDeVerdad(t, paginasDeTexto(2, "texto"))
+	a := abrirElDeVista(t, p, DialogoDividir)
+	v := nuevoDialogoDividir(a)
+	a.pintar = v.vista
+	v.modo = "blancas"
+	for _, x := range []struct {
+		hay  motor.DivisionPropuesta
+		dice string
+	}{
+		{motor.DivisionPropuesta{Partes: []motor.ParteDeDivision{{Hasta: 1}}}, p.t("pdf.split.noBlank")},
+		{motor.DivisionPropuesta{Partes: []motor.ParteDeDivision{{}}, Blancas: []int{1}, HayMas: true}, p.tv("pdf.split.tooMany", i18n.Vars{"max": 50})},
+		{motor.DivisionPropuesta{Blancas: []int{0, 1}}, p.tv("pdf.split.skipped", i18n.Vars{"pages": "1-2"})},
+	} {
+		v.pedida, v.propuesta = "x", &x.hay
+		a.rehacer()
+		if !strings.Contains(textoDe(a.cuerpo), x.dice) || !a.botonAplicar.Inerte {
+			t.Errorf("no dice %q sino %q", x.dice, textoDe(a.cuerpo))
+		}
+	}
+	v.propuesta, v.sinDivision = nil, "No se puede"
+	a.rehacer()
+	if !strings.Contains(textoDe(a.dlg.Pie), "No se puede") || strings.Contains(textoDe(a.cuerpo), p.t("pdf.working")) {
+		t.Errorf("el pie dice %q", textoDe(a.dlg.Pie))
+	}
+	v.modo = "cada"
+	a.rehacer()
+	if strings.Contains(textoDe(a.dlg.Pie), "No se puede") {
+		t.Error("el fallo sigue al dividir de otra manera")
+	}
+
+	// Lo que contesta a algo que ya no se pregunta no vale, y si no puede abrirlo se dice.
+	listo := make(chan struct{}, 8)
+	fyne.DoAndWait(func() {
+		p.trasRed = func() { listo <- struct{}{} }
+		v.modo = "blancas"
+		v.preguntar()
+		v.pedida = "otra cosa"
+	})
+	esperarRed(t, listo)
+	if v.propuesta != nil {
+		t.Errorf("se queda con %+v", v.propuesta)
+	}
+	fyne.DoAndWait(func() {
+		p.doc = &Documento{pdf: p.doc.pdf, fichero: p.doc.fichero, datos: []byte("no es un PDF")}
+		v.preguntar()
+	})
+	esperarRed(t, listo)
+	if v.sinDivision == "" || !strings.Contains(textoDe(a.dlg.Pie), v.sinDivision) {
+		t.Errorf("el pie dice %q", textoDe(a.dlg.Pie))
 	}
 }
 
@@ -471,6 +677,33 @@ func TestImprimirUnasPaginasNoGuardaNada(t *testing.T) {
 	}
 	if len(d.nombres()) != 1 || d.versiones("opaco-1") != 1 {
 		t.Error("imprimir ha dejado algo en la unidad")
+	}
+}
+
+// Con la casilla, lo que va al papel son imágenes: nada que la impresora pueda cambiar.
+func TestImprimirComoImagen(t *testing.T) {
+	al := make(chan []byte, 1)
+	imprimirPDF = func(_ string, datos []byte) error { al <- datos; return nil }
+	antes := sinImpresion
+	sinImpresion = func() bool { return false }
+	defer func() { imprimirPDF, sinImpresion = ficheros.ImprimirDatos, antes }()
+	p, _, w := abrirDeVerdad(t, paginasDeTexto(3, "texto"))
+	for _, comoImagen := range []bool{false, true} {
+		p.pedirPaginasQueImprimir()
+		if comoImagen {
+			c := unoDe(t, w.Canvas().Overlays().Top(), func(c *casillaNativa) bool { return c.rotulo == p.t("pdf.print.asImage") })
+			c.AlCambiar(true)
+		}
+		pulsarElDe(t, w, p.t("pdf.menu.print"))
+		doc, err := motor.LeerPDF(<-al)
+		if err != nil {
+			t.Fatal(err)
+		}
+		txt, err := doc.TextoPlano(0)
+		if doc.NumPaginas() != 1 || err != nil || (strings.TrimSpace(txt) == "") != comoImagen {
+			t.Errorf("como imagen %v: %d hojas, con «%s»", comoImagen, doc.NumPaginas(), txt)
+		}
+		hasta(t, func() bool { return !p.Trabajando })
 	}
 }
 

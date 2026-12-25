@@ -46,7 +46,7 @@ func TestSeAbreComoPideElDocumento(t *testing.T) {
 		p.Almacen = a
 		p.AlTitulo = func(n string) { titulos = append(titulos, n) }
 	})
-	if p.PaginaActual != 4 || p.Ajuste != AjusteLibre || p.Zoom != 1.5 || !p.DosPaginas || p.panel.Abierto() != PanelIndice {
+	if p.PaginaActual != 4 || p.Ajuste != AjusteLibre || p.Zoom != zoomDe(150) || !p.DosPaginas || p.panel.Abierto() != PanelIndice {
 		t.Errorf("se abre en la %d, ajuste %v al %g, dos páginas %v, panel %v", p.PaginaActual, p.Ajuste, p.Zoom, p.DosPaginas, p.panel.Abierto())
 	}
 	if y := p.arriba(4) - margenIrA; p.desplazar.Offset.Y != y {
@@ -77,7 +77,7 @@ func TestLoQueSeEntiendeDeLaVistaInicial(t *testing.T) {
 		"":       {Ajuste: "ancho", Zoom: p.Zoom},
 		"ancho":  {Ajuste: "ancho", Zoom: p.Zoom},
 		"pagina": {Ajuste: "pagina", Zoom: p.Zoom},
-		"75":     {Ajuste: "libre", Zoom: 0.75},
+		"75":     {Ajuste: "libre", Zoom: 1},
 		"6400":   {Ajuste: "libre", Zoom: zoomMaximo},
 		"8":      {Ajuste: "libre", Zoom: zoomMinimo},
 	} {

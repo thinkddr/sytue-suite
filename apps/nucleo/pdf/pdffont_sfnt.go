@@ -1729,6 +1729,11 @@ func (t *tablasCrudasSfnt) buscarPorRunaEnNombres(uni rune, codigo byte) uint16 
 	if uni == 0 {
 		return 0
 	}
+	return t.porRunaDeNombre(uni)
+}
+
+// porRunaDeNombre es el glifo cuyo nombre dice ese carácter, o 0.
+func (t *tablasCrudasSfnt) porRunaDeNombre(uni rune) uint16 {
 	// Leer un nombre cuesta, y se pregunta por cada código que no sale por otro lado: los de la
 	// fuente se leen una vez. Si varios dicen el mismo carácter («increment» y «uni2206»), el
 	// primer glifo: el mapa se recorre cada vez en otro orden.

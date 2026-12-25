@@ -158,6 +158,7 @@ func (b *Buzon) reintentarEnvioPrivado(rd *redaccion) {
 		notice := ui.NuevoAviso(ui.AvisoExito, b.P.T.T("compose.sent", nil), "")
 		notice.RotuloCerrar = b.P.T.T("ui.dismissNotification", nil)
 		if value.status.Queued {
+			b.cargarProgramados()
 			notice.Descripcion = b.P.T.T("privateMail.queuedBody", nil)
 			notice.Duracion = time.Until(value.status.ReleaseAt)
 			notice.RotuloAccion = b.P.T.T("compose.undo", nil)

@@ -80,7 +80,7 @@ func (s *Service) PutCipherBlob(ctx context.Context, product, id string, size in
 		return domain.CipherBlob{}, err
 	}
 	// The name is opaque and the provider does not need the person's identity.
-	key, actual, digest, err := s.putBlobLimited(ctx, t, key, id, "application/octet-stream", "", limited, storage.MaxCipherBlockBytes)
+	key, actual, digest, err := s.putBlobLimited(ctx, t, key, "application/octet-stream", "", limited, storage.MaxCipherBlockBytes)
 	if err != nil {
 		return domain.CipherBlob{}, err
 	}

@@ -30,12 +30,12 @@ type unidad struct {
 }
 
 // unidades son los caracteres del bloque y dónde empieza y acaba cada renglón, sin contar
-// lo que lo une al siguiente.
+// lo que lo une al siguiente. El guion con que uno enlazado sigue en otro se lee en el suyo.
 func (b *bloqueDeTexto) unidades() (us []unidad, tramos [][2]int) {
 	for i, r := range b.renglones {
 		ini := len(us)
 		ls := r.letras
-		if r.sigue == saltoGuion {
+		if r.sigue == saltoGuion && i < len(b.renglones)-1 {
 			ls = ls[:len(ls)-1]
 		}
 		for j, l := range ls {
@@ -227,25 +227,38 @@ type renglonNuevo struct {
 	hasta   float64
 	// viene es el renglón de antes de su primera letra, o -1: en su sitio se escribe.
 	viene int
+	guion bool  // acaba en uno que no es del texto
+	sigue salto // cómo sigue en el siguiente
+	// caja es, en una cadena, en cuál de sus bloques queda, y enCaja, cuál de sus renglones es.
+	caja, enCaja int
 }
 
 // compositor reparte el texto nuevo de un bloque en renglones.
 type compositor struct {
 	b *bloqueDeTexto
 	c *contextoFuente
-	// cambio es el estilo que toman los caracteres de desde a hasta, y escala, lo que crece
-	// el bloque entero.
-	cambio       cambioDeEstilo
-	desde, hasta int
-	escala       float64
-	todo         bool // nada se queda como estaba
-	otroAncho    bool // ni se parte por donde se partía
+	// cambio es el estilo que toman los caracteres de esas zonas, y escala, lo que crece el
+	// bloque entero.
+	cambio    cambioDeEstilo
+	zonas     [][2]int
+	escala    float64
+	todo      bool // nada se queda como estaba
+	otroAncho bool // ni se parte por donde se partía
 	// izquierda y ancho son los de la columna, y cabe, lo que puede ocupar un renglón, que en
 	// un texto suelto llega hasta el borde de la hoja.
 	izquierda, ancho, cabe float64
 	suelto                 bool
 	alinear                string
 	resto                  float64 // lo que entran los renglones del párrafo, menos el primero
+	otraSangria            bool    // y ya no es lo que entraban
+	espaciado              espaciadoDeBloque
+	palabras               float64 // lo que tenía de más un espacio
+	entero                 bool    // el cambio es de todo el texto
+	desde                  int     // el primer renglón del párrafo
+	// cajas son los bloques de una cadena, que se compone entera, y abierta, en cuál se está
+	// (pdftextocadena.go).
+	cajas   []cajaDeCadena
+	abierta int
 
 	antes  []unidad
 	tramos [][2]int
@@ -270,8 +283,14 @@ func (c *compositor) componer() error {
 	inicio := 0
 	for i := 0; i <= len(c.nuevo); i++ {
 		if i == len(c.nuevo) || c.nuevo[i] == '\n' {
+			desde := len(c.out)
 			if err := c.parrafo(inicio, i); err != nil {
 				return err
+			}
+			for k := desde; k < len(c.out)-1; k++ {
+				if c.out[k].sigue = saltoSuave; c.out[k].guion {
+					c.out[k].sigue = saltoGuion
+				}
 			}
 			inicio = i + 1
 		}
@@ -281,28 +300,46 @@ func (c *compositor) componer() error {
 
 // sinIlegiblesNuevas quita las marcas de glifo ilegible que no son de ninguno de antes.
 func (c *compositor) sinIlegiblesNuevas() {
-	n := 0
-	for i, r := range c.nuevo {
+	n, quitadas := 0, 0
+	zonas := slices.Clone(c.zonas)
+	for i := range len(c.nuevo) + 1 {
+		for k, z := range c.zonas { // corren lo que se haya quitado delante
+			if z[0] == i {
+				zonas[k][0] -= quitadas
+			}
+			if z[1] == i {
+				zonas[k][1] -= quitadas
+			}
+		}
+		if i == len(c.nuevo) {
+			break
+		}
+		r := c.nuevo[i]
 		if string(r) == letraIlegible && c.viene[i] < 0 {
-			if i < c.desde {
-				c.desde--
-			}
-			if i < c.hasta {
-				c.hasta--
-			}
+			quitadas++
 			continue
 		}
 		c.nuevo[n], c.viene[n], c.estilo[n] = r, c.viene[i], c.estilo[i]
 		n++
 	}
-	c.nuevo, c.viene, c.estilo = c.nuevo[:n], c.viene[:n], c.estilo[:n]
+	c.nuevo, c.viene, c.estilo, c.zonas = c.nuevo[:n], c.viene[:n], c.estilo[:n], zonas
 }
 
 // sangrias es cuánto entran el primer renglón del párrafo que empieza en ese carácter y los
 // demás: como el suyo o, si es nuevo, como el anterior.
 func (c *compositor) sangrias(ini, fin int) (primero, resto float64) {
-	if len(c.b.renglones) == 0 || c.alinear != alinearIzquierda && c.alinear != justificado {
+	n := c.deQueRenglon(ini, fin)
+	if n < 0 || c.alinear != alinearIzquierda && c.alinear != justificado {
 		return 0, 0
+	}
+	primero, resto = c.b.sangrias(n)
+	return primero * c.escala, resto * c.escala
+}
+
+// deQueRenglon es el primero del párrafo de antes de donde sale ese, o el anterior; -1 si no había.
+func (c *compositor) deQueRenglon(ini, fin int) int {
+	if len(c.b.renglones) == 0 {
+		return -1
 	}
 	de := 0
 	if i := slices.IndexFunc(c.viene[ini:fin], func(u int) bool { return u >= 0 }); i >= 0 {
@@ -312,8 +349,11 @@ func (c *compositor) sangrias(ini, fin int) (primero, resto float64) {
 			de = max(0, c.viene[i])
 		}
 	}
-	primero, resto = c.b.sangrias(c.antes[de].renglon)
-	return primero * c.escala, resto * c.escala
+	n := c.antes[de].renglon
+	for n > 0 && c.b.renglones[n-1].sigue != saltoDuro {
+		n--
+	}
+	return n
 }
 
 // sangrias son las del párrafo de ese renglón.
@@ -339,9 +379,14 @@ func (b *bloqueDeTexto) sangrias(n int) (primero, resto float64) {
 }
 
 func (c *compositor) parrafo(ini, fin int) error {
+	c.desde = len(c.out)
+	c.abrirLaSiguiente(0)
 	primero, resto := c.sangrias(ini, fin)
+	antes := resto - primero
+	primero, resto = c.sangriaDeLista(ini, fin, primero, resto)
+	c.otraSangria = resto-primero != antes
 	c.resto = resto - primero
-	desde := len(c.out)
+	desde := c.desde
 	entra := func() float64 {
 		if len(c.out) == desde {
 			return primero
@@ -353,9 +398,9 @@ func (c *compositor) parrafo(ini, fin int) error {
 		return nil
 	}
 	for i := ini; i < fin; {
-		if n, sigue := c.seguido(i, fin); n >= 0 && c.intacto(i, n) {
+		if n, sigue := c.seguido(i, fin); n >= 0 && c.intacto(i, n) && c.vaIgual(n) {
 			r := c.b.renglones[n]
-			c.poner(renglonNuevo{deAntes: n, a: r.a, hasta: r.hasta, viene: n})
+			c.poner(renglonNuevo{deAntes: n, a: r.a, hasta: r.hasta, viene: n, guion: r.sigue == saltoGuion})
 			i = sigue
 			continue
 		}
@@ -379,7 +424,7 @@ func (c *compositor) parrafo(ini, fin int) error {
 // intacto dice si el renglón n, que viene entero desde ese carácter, se queda como estaba.
 func (c *compositor) intacto(i, n int) bool {
 	t := c.tramos[n]
-	return !c.todo && (!c.cambio.hay() || i >= c.hasta || i+t[1]-t[0] <= c.desde)
+	return !c.todo && !c.otraSangria && (!c.cambio.hay() || !slices.ContainsFunc(c.zonas, func(z [2]int) bool { return i < z[1] && i+t[1]-t[0] > z[0] }))
 }
 
 // seguido dice si desde ese carácter viene entero un renglón de antes, cuál, y dónde sigue el
@@ -419,6 +464,7 @@ func (c *compositor) cabeEnElDeAntes(i, fin int, elPrimero bool, primero, resto 
 	if ult.deAntes < 0 || c.suelto {
 		return 0, false
 	}
+	c.abrir(ult.caja)
 	t := c.tramos[ult.deAntes]
 	desde := i
 	for desde > 0 && c.viene[desde-1] >= t[0] {
@@ -508,30 +554,43 @@ func (c *compositor) guion(i int) *letraPuesta {
 		return &g
 	}
 	suya := c.cambio.conSuLetra(g.estilo)
-	if g = c.cambio.letra(g); suya {
+	if g = c.cambio.letra(g, false); suya {
 		return &g
 	}
 	nueva, err := c.c.letraNueva('-', g.estilo)
 	if err != nil {
 		return nil
 	}
-	nueva.base = g.base
+	nueva.base, nueva.rayas = g.base, g.rayas
 	return &nueva
 }
 
 // renglon compone uno desde ese carácter y dice dónde sigue. Con sube, no se parte por donde se
 // partía: le cabe algo del siguiente.
 func (c *compositor) renglon(i, fin int, entra float64, sube bool) (int, error) {
-	trozos, err := c.trozos(i, fin)
+	c.abrirLaSiguiente(0)
+	r, sigue, err := c.compuesto(i, fin, entra, sube)
+	if err == nil && c.abrirLaSiguiente(c.emDe(r)) { // con esa letra ya no cabe en su bloque
+		r, sigue, err = c.compuesto(i, fin, entra, sube)
+	}
 	if err != nil {
 		return 0, err
+	}
+	c.poner(r)
+	return sigue, nil
+}
+
+func (c *compositor) compuesto(i, fin int, entra float64, sube bool) (renglonNuevo, int, error) {
+	trozos, err := c.trozos(i, fin)
+	if err != nil {
+		return renglonNuevo{}, 0, err
 	}
 	cabe := c.cabe - entra
 	n, guion := hastaDonde(trozos, cabe, c.alinear == justificado)
 	alBorde := false
 	if k, r := c.comoAntes(i, fin, trozos); k > 0 && !sube {
 		n, guion = k, trozos[k-1].guion != nil
-		alBorde = c.b.derecha-r.hasta <= emMismoBorde*c.b.em // el párrafo sigue en otra parte
+		alBorde = c.derechaDe(r)-c.b.renglones[r].hasta <= emMismoBorde*c.b.em // el párrafo sigue en otra parte
 	}
 	if n == 0 { // ni la primera palabra: se parte por donde llegue
 		for trozos[n].espacio {
@@ -562,24 +621,23 @@ func (c *compositor) renglon(i, fin int, entra float64, sube bool) (int, error) 
 		}
 		ancho += l.ancho + l.tras
 	}
-	r := renglonNuevo{deAntes: -1, letras: ls, viene: c.renglonDe(i, sigue)}
+	r := renglonNuevo{deAntes: -1, letras: ls, viene: c.renglonDe(i, sigue), guion: guion}
 	c.colocar(&r, ancho, entra, sigue < fin || alBorde)
-	c.poner(r)
-	return sigue, nil
+	return r, sigue, nil
 }
 
 // comoAntes dice cuántos trozos hacen un renglón de antes que sigue entero, para partirlo
 // por donde estaba, y cuál es; cero si no es el caso.
-func (c *compositor) comoAntes(i, fin int, trozos []trozoDeRenglon) (int, *renglonDeTexto) {
-	if c.otroAncho {
-		return 0, nil
+func (c *compositor) comoAntes(i, fin int, trozos []trozoDeRenglon) (cuantos, renglon int) {
+	if c.otroAncho || c.otraSangria {
+		return 0, 0
 	}
 	n, _ := c.seguido(i, fin)
-	if n < 0 {
-		return 0, nil
+	if n < 0 || c.otraColumna(n) {
+		return 0, 0
 	}
 	acaba := i + c.tramos[n][1] - c.tramos[n][0]
-	return 1 + slices.IndexFunc(trozos, func(z trozoDeRenglon) bool { return z.fin == acaba }), c.b.renglones[n]
+	return 1 + slices.IndexFunc(trozos, func(z trozoDeRenglon) bool { return z.fin == acaba }), n
 }
 
 // Lo que puede encoger el espacio de un renglón justificado, y lo que le cuesta crecer, en
@@ -652,6 +710,55 @@ func (c *compositor) renglonDe(ini, fin int) int {
 	return -1
 }
 
+// marcaDeRenglon envuelve cada renglón compuesto y apunta lo que al leerlo otra vez no se sabría:
+// cómo se alinea, y cómo sigue en él el de antes (Viene) y él en el siguiente (Sigue).
+const marcaDeRenglon = "SytueTexto"
+
+// Un renglón solo que no va centrado ni a la derecha se lee como lo que es: no la lleva.
+func (c *compositor) marca(i int) string {
+	if c.b.bloque == 0 && len(c.out) == 1 && c.alinear != alinearCentro && c.alinear != alinearDerecha {
+		return ""
+	}
+	a := apunteDeRenglon{alinear: c.alinear, viene: sinSalto, sigue: sinSalto, bloque: c.b.bloque, renglon: int64(i)}
+	if i > 0 {
+		a.viene = int(c.out[i-1].sigue)
+	}
+	if i+1 < len(c.out) {
+		a.sigue = int(c.out[i].sigue)
+	}
+	a.espaciado, a.em = c.suyo(c.out[i]), c.emDe(c.out[i])
+	c.apuntarCaja(i, &a)
+	return a.marca()
+}
+
+// apuntado es lo de la marca del renglón, y qué operador la abre.
+func (r *renglonDeTexto) apuntado() (k int, props pdfDict) { return r.ops[0].apuntado() }
+
+func (x *textoMostrado) apuntado() (k int, props pdfDict) {
+	for _, m := range slices.Backward(x.marcas) {
+		if o := x.nivel.ops[m]; o.op == "BDC" && o.nombre(0) == marcaDeRenglon {
+			_, props = x.nivel.d.propiedadesDeMarca(x.nivel.recursos, o.operandos)
+			return m, props
+		}
+	}
+	return -1, nil
+}
+
+// apuntadoComoSigue es cómo sigue r en s, si está apuntado.
+func apuntadoComoSigue(r, s *renglonDeTexto) (salto, bool) {
+	_, deUno := r.apuntado()
+	n, hay := comoEntero(deUno["Sigue"])
+	if !hay {
+		_, delOtro := s.apuntado()
+		n, hay = comoEntero(delOtro["Viene"])
+	}
+	como := salto(n)
+	if como == saltoGuion && !acabaEnGuion(textoDeLetras(r.letras), textoDeLetras(s.letras)) {
+		como = saltoSuave
+	}
+	return como, hay && como >= saltoDuro && como <= saltoGuion
+}
+
 // colocar alinea un renglón de ese ancho. Partido, el justificado llega hasta el borde.
 func (c *compositor) colocar(r *renglonNuevo, ancho, entra float64, partido bool) {
 	r.a = c.izquierda + entra
@@ -681,6 +788,12 @@ func (c *compositor) poner(r renglonNuevo) {
 	n := len(c.out)
 	b := c.b
 	switch m := len(b.renglones); {
+	case c.cajas != nil:
+		r.caja, r.enCaja, r.b = c.siguiente(c.emDe(r))
+	case c.espaciado.entre != 0 && n > 0:
+		if r.b = c.out[n-1].b - c.espaciado.entre; n == c.desde {
+			r.b -= c.espaciado.parrafos
+		}
 	case m == 0:
 		r.b = -float64(n) * b.interlineado * c.escala
 	case n < m:
@@ -716,7 +829,7 @@ func (c *compositor) letrasDe(ini, fin int) ([]letraPuesta, error) {
 				desde := len(out)
 				out = c.conservar(out, ls, c.antes[u].letra, seguida)
 				for k := desde; k < len(out) && c.cambia(i); k++ {
-					out[k] = c.cambio.letra(out[k])
+					out[k] = c.cambiada(out[k], k+1 < len(out))
 				}
 				i += n
 				continue
@@ -726,15 +839,17 @@ func (c *compositor) letrasDe(ini, fin int) ([]letraPuesta, error) {
 		if u < 0 {
 			de = c.estilo[i]
 		}
-		estilo, base := c.estiloEn(de, c.cambia(i))
+		estilo, base, rayas := c.estiloEn(de, c.cambia(i))
 		l, err := c.c.letraNueva(c.nuevo[i], estilo)
 		if err != nil {
 			return nil, err
 		}
 		if l.esEspacio() {
-			l = c.espacio(l, estilo)
+			l = c.espacioNuevo(l, c.cambia(i))
+		} else {
+			l.tras += c.ajuste(estilo)
 		}
-		l.base = base
+		l.base, l.rayas = base, rayas
 		out = append(out, l)
 		i++
 	}
@@ -747,11 +862,11 @@ func (c *compositor) tabulador(i int) letraPuesta {
 	if u := c.viene[i]; u >= 0 && c.antes[u].letra >= 0 {
 		l := c.b.renglones[c.antes[u].renglon].letras[c.antes[u].letra]
 		if c.cambia(i) {
-			l = c.cambio.letra(l)
+			l = c.cambio.letra(l, false)
 		}
 		return l
 	}
-	e, _ := c.estiloEn(c.estilo[i], c.cambia(i))
+	e, _, _ := c.estiloEn(c.estilo[i], c.cambia(i))
 	return letraPuesta{texto: "\t", clase: letraHueco, ancho: 0.25 * e.em(), parada: c.resto, estilo: e}
 }
 
@@ -769,7 +884,7 @@ func (c *compositor) conservar(out, ls []letraPuesta, j int, seguida bool) []let
 		out = append(out, ls[k])
 	}
 	if ult := &out[len(out)-1]; !seguida || math.Abs(en+ult.tras-acaba) > emHuecoLinea*l.estilo.em() {
-		ult.tras = acaba - en
+		ult.tras = acaba - en + c.ajuste(ult.estilo)
 	}
 	return out
 }
@@ -778,6 +893,9 @@ func (c *compositor) conservar(out, ls []letraPuesta, j int, seguida bool) []let
 func (c *compositor) espacio(l letraPuesta, e *estiloDeTexto) letraPuesta {
 	if l.esTabulador() || c.alinear != justificado && c.b.alinear != justificado && l.ancho+l.tras > 0 {
 		return l
+	}
+	if c.palabras != 0 {
+		return c.espacioNuevo(l, false)
 	}
 	l.tras = 0
 	if l.clase != letraHueco {
@@ -788,23 +906,29 @@ func (c *compositor) espacio(l letraPuesta, e *estiloDeTexto) letraPuesta {
 	return l
 }
 
-func (c *compositor) cambia(i int) bool { return c.cambio.hay() && i >= c.desde && i < c.hasta }
+func (c *compositor) cambia(i int) bool {
+	return c.cambio.hay() && slices.ContainsFunc(c.zonas, func(z [2]int) bool { return i >= z[0] && i < z[1] })
+}
 
-// estiloEn es el de una unidad de antes, ya cambiado si hace falta, y lo que sube.
-func (c *compositor) estiloEn(u int, cambia bool) (*estiloDeTexto, float64) {
-	e, base := c.b.dominante, 0.0
+// estiloEn es el de una unidad de antes, ya cambiado si hace falta, lo que sube y sus rayas.
+func (c *compositor) estiloEn(u int, cambia bool) (e *estiloDeTexto, base float64, rayas []rayaDeLetra) {
+	e = c.b.dominante
 	if u >= 0 && u < len(c.antes) {
 		r := c.b.renglones[c.antes[u].renglon]
 		j := c.antes[u].letra
 		if j < 0 {
 			j = len(r.letras) - 1
 		}
-		e, base = r.letras[j].estilo, r.letras[j].base
+		e, base, rayas = r.letras[j].estilo, r.letras[j].base, r.letras[j].rayas
+		if c.antes[u].letra < 0 && u+1 < len(c.antes) && c.antes[u+1].letra >= 0 { // la raya llega al siguiente, o no llega
+			rayas = lasDeLosDos(rayas, c.b.renglones[c.antes[u+1].renglon].letras[c.antes[u+1].letra])
+		}
 	}
 	if !cambia {
-		return e, base
+		return e, base, rayas
 	}
-	return c.cambio.estilo(e), base * c.cambio.factor(e)
+	l := c.cambio.letra(letraPuesta{estilo: e, base: base, rayas: rayas, clase: letraHueco}, false)
+	return l.estilo, l.base, l.rayas
 }
 
 // --- Otro estilo ------------------------------------------------------------------
@@ -817,6 +941,20 @@ type cambioDeEstilo struct {
 	negrita *bool
 	cursiva *bool
 	familia string
+
+	subrayado, tachado *bool
+	// posicion es lo que se les hace a las letras, y base, lo que suben entonces las de esta copia
+	// (para). em es el cuerpo del bloque.
+	posicion string
+	base     *float64
+	solo     bool // no hay más texto que el que sube
+	em       float64
+	copias   [2]*cambioDeEstilo
+	// Lo que separa las letras y las palabras, en puntos, y lo anchas que van, en tanto por ciento.
+	letras, palabras *float64
+	ancho            float64
+	// ajustes es lo que las separaba ya el TJ, y ajustados, lo que las separa con el estilo nuevo.
+	ajustes, ajustados map[*estiloDeTexto]float64
 	// parecida da la fuente de la página que va con ese estilo, si tiene todas las letras.
 	parecida func(e *estiloDeTexto, negrita, cursiva bool) (pdfName, *fuentePDF)
 	hechos   map[*estiloDeTexto]*estiloDeTexto
@@ -828,7 +966,8 @@ const (
 )
 
 func (c *cambioDeEstilo) hay() bool {
-	return c.escala != 0 || c.tamano != 0 || c.color != nil || c.negrita != nil || c.cursiva != nil || c.familia != ""
+	return c.escala != 0 || c.tamano != 0 || c.color != nil || c.negrita != nil || c.cursiva != nil || c.familia != "" ||
+		c.letras != nil || c.palabras != nil || c.ancho != 0 || c.posicion != "" || c.deRayas()
 }
 
 func (c *cambioDeEstilo) factor(e *estiloDeTexto) float64 {
@@ -853,7 +992,10 @@ func (c *cambioDeEstilo) estilo(e *estiloDeTexto) *estiloDeTexto {
 	}
 	otro := *e
 	f := c.factor(e)
-	otro.tam, otro.tc, otro.ts = e.tam*f, e.tc*f, e.ts*f
+	if otro.tam, otro.ts = e.tam*f, e.ts*f; c.base != nil {
+		otro.ts = 0
+	}
+	c.separar(e, &otro)
 	if c.color != nil {
 		otro.ponerColor(*c.color)
 	}
@@ -908,11 +1050,25 @@ func (c *cambioDeEstilo) otraLetra(e *estiloDeTexto) {
 	e.aReserva(n)
 }
 
-// letra es la misma con el estilo cambiado, que sigue con su fuente.
-func (c *cambioDeEstilo) letra(l letraPuesta) letraPuesta {
-	f := c.factor(l.estilo)
-	l.estilo = c.estilo(l.estilo)
-	l.ancho, l.tras, l.base, l.parada = l.ancho*f, l.tras*f, l.base*f, l.parada*f
+// letra es la misma con el estilo cambiado, que sigue con su fuente. Con otra pegada detrás, lo que
+// se separan va detrás de la última.
+func (c *cambioDeEstilo) letra(l letraPuesta, conOtra bool) letraPuesta {
+	if c.posicion != "" {
+		return c.para(l).letra(l, conOtra)
+	}
+	e, f := l.estilo, c.factor(l.estilo)
+	a := f * c.estira(e)
+	l.rayas = c.rayas(l, f)
+	l.estilo = c.estilo(e)
+	if l.ancho, l.tras, l.base, l.parada = l.ancho*a, l.tras*a, l.base*f, l.parada*f; c.base != nil {
+		l.base = *c.base
+	}
+	if l.clase != letraHueco && (c.letras != nil || c.ancho != 0) {
+		mas := l.estilo.separacion() - e.separacion()*a
+		if l.ancho += mas; conOtra {
+			l.tras -= mas
+		}
+	}
 	return l
 }
 
@@ -1013,8 +1169,9 @@ func (ed *editorFuentes) deTipo3(e *estiloDeTexto) *estiloDeTexto {
 // matriz, que puede hasta darle la vuelta: vale lo que miden sus letras, derechas.
 func (e *estiloDeTexto) aReserva(n int) {
 	if e.reserva < 0 && e.fuente.type3 != nil {
-		e.tam, e.tc, e.ts = e.em(), e.tc*e.th*e.lin[0], e.ts*e.lin[3]
-		e.th, e.lin = 1, identidad
+		ancho := e.anchoDeLetra()
+		e.tam, e.tc, e.ts = e.em(), e.separacion()/ancho, e.ts*e.lin[3]
+		e.th, e.lin = ancho, identidad
 	}
 	e.reserva = n
 }
@@ -1102,7 +1259,7 @@ func (c *contextoFuente) conLaMisma(ls []letraPuesta) []letraPuesta {
 			continue
 		}
 		for _, r := range l.texto {
-			otra, err := c.letraDeReserva(letraPuesta{texto: string(r), estilo: l.estilo, base: l.base}, r)
+			otra, err := c.letraDeReserva(letraPuesta{texto: string(r), estilo: l.estilo, base: l.base, rayas: l.rayas}, r)
 			if err != nil {
 				return ls
 			}

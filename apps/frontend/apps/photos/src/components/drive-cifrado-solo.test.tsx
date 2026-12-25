@@ -42,7 +42,7 @@ const galeria = { abierta: false, indice: null, fallo: false } as unknown as Gal
 
 function Tarjeta(props: { deps: Deps }): JSX.Element {
   const cifrado = useDriveCifrado('ana', 'org', props.deps);
-  return <FotosCifradas locale="es" cifrado={cifrado} viva={galeria} />;
+  return <FotosCifradas locale="es" persona="u1" cifrado={cifrado} viva={galeria} />;
 }
 
 async function montar(deps: Deps): Promise<HTMLElement> {

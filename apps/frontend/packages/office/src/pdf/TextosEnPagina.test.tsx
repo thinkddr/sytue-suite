@@ -13,7 +13,6 @@ import { vistaConGuias } from '../../test/guias-de-prueba';
 import { docsT } from '../i18n';
 import type { Pagina } from './api';
 import type { Elegidos } from './dePagina';
-import { siguiente } from './EditorDeTexto';
 import {
   tramosDe,
   type Borrador,
@@ -49,6 +48,7 @@ const suyos: TextoDePagina[] = [
   bloque('c', { rect: [300, 300, 320, 400], giro: 90, tamano: 12, color: '#336699' }),
   bloque('d', { rect: [50, 100, 150, 120], solo_mover: 'escritura' }),
 ];
+let hay = suyos;
 let host: HTMLDivElement;
 let elegidos: Elegidos | null = null;
 let borrador: Borrador | null = null;
@@ -81,7 +81,7 @@ const pintar = (): void => {
             zoom={1}
             svg="<svg/>"
             textos={{
-              de: (n) => (n === 1 ? suyos : undefined),
+              de: (n) => (n === 1 ? hay : undefined),
               viejos,
               elegidos,
               elegir: (e) => void (elegidos = e),
@@ -89,6 +89,10 @@ const pintar = (): void => {
               cambiar: (cambio, parte) => {
                 cambios.push({ cambio, ...(parte ? { parte: [...parte] } : {}) });
                 return sale;
+              },
+              partir: (en) => {
+                hecho.push(`partir ${en}`);
+                return Promise.resolve(true);
               },
               escribir: (b, punto) =>
                 void hecho.push(`escribir ${b.id} ${punto ? 'ahí' : 'al final'}`),
@@ -183,12 +187,53 @@ const seleccionar = (desde: [Node, number], hasta: [Node, number]): void => {
   });
 };
 
+const opciones = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+const comoDice = (x: Element) => x.querySelector('span:not([aria-hidden])')!.textContent;
+/** Abre el menú de las listas, y lo que hay en él. */
+const deLista = (): [string, string | null][] => {
+  act(() => boton(t('pdf.block.list')).click());
+  return opciones().map((x) => [comoDice(x), x.getAttribute('aria-checked')]);
+};
+const enLista = (rotulo: string): void => {
+  if (opciones().length === 0) deLista();
+  act(() => {
+    opciones()
+      .find((x) => comoDice(x) === rotulo)!
+      .click();
+  });
+};
+/** Hace las órdenes del navegador de verdad sobre lo seleccionado, y las apunta. */
+const conOrdenes = (hacer: (mandado: [string, string | undefined][]) => void): void => {
+  const [antes, mandado] = [document.execCommand, [] as [string, string | undefined][]];
+  document.execCommand = (orden, _, valor) => {
+    mandado.push([orden, valor]);
+    const r = document.getSelection()!.getRangeAt(0);
+    let nodo = r.startContainer;
+    if (nodo.nodeType !== Node.TEXT_NODE) nodo = nodo.appendChild(document.createTextNode(''));
+    const [desde, hasta] = [r.startOffset, r.endContainer === nodo ? r.endOffset : r.startOffset];
+    nodo.nodeValue = nodo.nodeValue!.slice(0, desde) + (valor ?? '') + nodo.nodeValue!.slice(hasta);
+    const cursor = desde + (valor ?? '').length;
+    document.getSelection()!.setBaseAndExtent(nodo, cursor, nodo, cursor);
+    campo().dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  };
+  try {
+    hacer(mandado);
+  } finally {
+    document.execCommand = antes;
+  }
+};
+const cursor = (): [number, number] => {
+  const r = document.getSelection()!.getRangeAt(0);
+  return [r.startOffset, r.endOffset];
+};
+
 beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
   [elegidos, borrador, hecho, cambios] = [null, null, [], []];
   [sale, viejos, pagina] = [Promise.resolve(true), false, hoja];
-  [guias, varios] = [[], false];
+  [guias, varios, hay] = [[], false, suyos];
 });
 afterEach(() => {
   act(() => render(null, host));
@@ -207,6 +252,41 @@ describe('elegir', () => {
     expect(orden('[data-texto]', 'data-texto')).toEqual(['b', 'a', 'c', 'd']);
     // Y girado se coge por donde se ve.
     expect(conPuntero('c').getAttribute('transform')).toMatch(/^matrix\(\S* 1 -1 \S* 320 200\)$/);
+  });
+
+  test('los enlazados llevan su número, y se ve por dónde sigue el texto', () => {
+    hay = [
+      bloque('e', { cadena: 'b', lugar: 3, rect: [200, 280, 300, 300] }),
+      bloque('a', { cadena: 'b', lugar: 2, rect: [200, 480, 300, 500] }),
+      bloque('b', { cadena: 'b', lugar: 1 }),
+      bloque('c', { rect: [50, 300, 150, 320] }),
+      bloque('d', { cadena: 'd', lugar: 1, rect: [50, 200, 150, 220] }),
+    ];
+    pintar();
+    expect([...host.querySelectorAll('[data-lugar]')].map((x) => x.textContent)).toEqual([
+      '3',
+      '2',
+      '1',
+      '1',
+    ]);
+    const nombre = (id: string) => conFoco(id).getAttribute('aria-label');
+    expect([nombre('a'), nombre('b'), nombre('c')]).toEqual([
+      'Texto: texto a (2 de 3 de la cadena)',
+      'Texto: texto b (1 de 3 de la cadena)',
+      'Texto: texto c',
+    ]);
+    // De donde acaba el primero a donde empieza el segundo.
+    const lineas = [...host.querySelectorAll('[data-cadenas] line')].map((x) =>
+      ['x1', 'y1', 'x2', 'y2'].map((k) => Number(x.getAttribute(k))),
+    );
+    expect(lineas).toEqual([
+      [300, 120, 200, 300],
+      [150, 120, 200, 100],
+    ]);
+    // El número, fuera de la esquina, y sin quitarle el clic a nadie.
+    const chapa = host.querySelector('[data-cadenas] circle')!;
+    expect(['cx', 'cy'].map((k) => Number(chapa.getAttribute(k)))).toEqual([194.4, 294.4]);
+    expect(host.querySelector('[data-cadenas]')!.getAttribute('pointer-events')).toBe('none');
   });
 
   test('con «Elegir varios», cada toque suma o quita, y no se escribe', () => {
@@ -432,6 +512,76 @@ describe('la barra', () => {
     expect(pulsado.defaultPrevented).toBe(true);
   });
 
+  test('subrayar, tachar y hacer una lista', () => {
+    hay = [
+      bloque('a', { subrayado: true, lista: '1.' }),
+      bloque('b'),
+      bloque('c', { lista: '1.' }),
+    ];
+    con('a');
+    const puesto = (clave: Parameters<typeof t>[0]) => boton(t(clave)).getAttribute('aria-pressed');
+    expect([puesto('format.underline'), puesto('format.strike')]).toEqual(['true', 'false']);
+    act(() => boton(t('format.underline')).click());
+    act(() => boton(t('format.strike')).click());
+    // Solo de una parte, y eso es escribiendo.
+    expect(() => boton(t('format.superscript'))).toThrow();
+    expect(deLista()).toEqual([
+      ['Sin lista', 'false'],
+      ['Punto', 'false'],
+      ['Círculo', 'false'],
+      ['Cuadrado', 'false'],
+      ['Raya', 'false'],
+      ['1. 2. 3.', 'true'],
+      ['1) 2) 3)', 'false'],
+      ['(1) (2) (3)', 'false'],
+      ['a) b) c)', 'false'],
+      ['A. B. C.', 'false'],
+      ['i. ii. iii.', 'false'],
+      ['I. II. III.', 'false'],
+    ]);
+    enLista('Punto');
+    con('a', 'c');
+    deLista();
+    enLista('Sin lista');
+    expect(cambios.map((x) => x.cambio)).toEqual([
+      { subrayado: false },
+      { tachado: true },
+      { lista: '•' },
+      { lista: 'no' },
+    ]);
+    // Uno que no es ninguna, y varios que no van igual.
+    con('b');
+    expect(deLista().filter(([, x]) => x === 'true')).toEqual([['Sin lista', 'true']]);
+    enLista('Punto');
+    expect(opciones()).toEqual([]);
+    hay = [bloque('a', { tachado: true, lista: '•' })];
+    con('a');
+    act(() => boton(t('format.strike')).click());
+    expect(cambios.at(-1)!.cambio).toEqual({ tachado: false });
+    hay = [bloque('a', { lista: '1.' }), bloque('b')];
+    con('a', 'b');
+    expect(deLista().filter(([, x]) => x === 'true')).toEqual([]);
+  });
+
+  test('el botón de las listas dice la que es, no se lleva el foco y espera su turno', () => {
+    hay = [bloque('a'), bloque('b', { lista: '•' }), bloque('c', { lista: 'a)' })];
+    const lista = () => boton(t('pdf.block.list'));
+    const dibujo = (id: string) => {
+      con(id);
+      return [lista().querySelector('svg')!.innerHTML, lista().classList.contains('bg-bg-subtle')];
+    };
+    const [nada, punto, letra] = [dibujo('a'), dibujo('b'), dibujo('c')];
+    expect([nada![1], punto![1], letra![1]]).toEqual([false, true, true]);
+    expect(punto![0]).toBe(nada![0]);
+    expect(letra![0]).not.toBe(nada![0]);
+    const baja = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    act(() => void lista().dispatchEvent(baja));
+    expect([baja.defaultPrevented, lista().disabled]).toEqual([true, false]);
+    viejos = true;
+    pintar();
+    expect(lista().disabled).toBe(true);
+  });
+
   test('de varios, solo lo que comparten', () => {
     con('b', 'c');
     expect(entrada('font.size').value).toBe('');
@@ -441,13 +591,97 @@ describe('la barra', () => {
     expect(() => boton(t('pdf.comment.edit'))).toThrow();
   });
 
+  describe('el espaciado', () => {
+    const panel = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const abrirPanel = () => {
+      act(() => boton(t('pdf.block.spacing')).click());
+      return Object.fromEntries(
+        [...panel().querySelectorAll('input')].map((x) => [x.getAttribute('aria-label'), x.value]),
+      );
+    };
+    const casilla = (clave: Parameters<typeof t>[0]) =>
+      panel().querySelector<HTMLInputElement>(`input[aria-label="${t(clave)}"]`)!;
+
+    test('dice el que tiene y manda lo que cambia', () => {
+      con('a');
+      expect(abrirPanel()).toEqual({
+        [t('paragraph.lineHeight')]: '1.2',
+        [t('pdf.block.spacing.paragraphs')]: '0',
+        [t('pdf.block.spacing.letters')]: '0',
+        [t('pdf.block.spacing.words')]: '0',
+        [t('pdf.block.spacing.width')]: '100',
+      });
+      poner(casilla('paragraph.lineHeight'), '1.5');
+      poner(casilla('paragraph.lineHeight'), '0.4');
+      poner(casilla('pdf.block.spacing.paragraphs'), '6');
+      poner(casilla('pdf.block.spacing.paragraphs'), '-1');
+      poner(casilla('pdf.block.spacing.letters'), '-0.5');
+      poner(casilla('pdf.block.spacing.words'), '2');
+      poner(casilla('pdf.block.spacing.width'), '80');
+      poner(casilla('pdf.block.spacing.width'), '9');
+      poner(casilla('pdf.block.spacing.width'), '100'); // el que tiene
+      expect(cambios.map((x) => x.cambio)).toEqual([
+        { renglones: 1.5 },
+        { entre_parrafos: 6 },
+        { entre_letras: -0.5 },
+        { entre_palabras: 2 },
+        { ancho_letra: 80 },
+      ]);
+    });
+
+    test('de varios, lo que comparten', () => {
+      con('a', 'c'); // a 10 y a 12 con los renglones cada 12
+      const dice = abrirPanel();
+      expect(dice[t('paragraph.lineHeight')]).toBe('');
+      expect(dice[t('pdf.block.spacing.width')]).toBe('100');
+    });
+
+    test('al volver a leer la página se sigue en su casilla, que mientras no se toca', () => {
+      con('a');
+      abrirPanel();
+      const suya = casilla('pdf.block.spacing.letters');
+      suya.focus();
+      viejos = true;
+      pintar();
+      expect([suya.readOnly, suya.getAttribute('aria-disabled')]).toEqual([true, 'true']);
+      viejos = false;
+      const antes = hay;
+      hay = [bloque('z', { entre_letras: 2 })];
+      con('z');
+      hay = antes;
+      expect(document.activeElement).toBe(suya);
+      expect([suya.readOnly, suya.value]).toEqual([false, '2']);
+    });
+
+    test('escribiendo, el de las letras es de las seleccionadas y los demás, de todas', () => {
+      const tramos = [
+        { tamano: 10, entre_letras: 1, hasta: 4 },
+        { tamano: 10, hasta: 7 },
+      ];
+      abrir(bloque('a', { texto: 'uno dos', tramos }));
+      const dos = campo().children[1]!.firstChild!;
+      seleccionar([dos, 0], [dos, 3]);
+      const dice = abrirPanel();
+      expect(dice[t('pdf.block.spacing.letters')]).toBe('0');
+      expect(dice[t('paragraph.lineHeight')]).toBe('1.2');
+      poner(casilla('pdf.block.spacing.letters'), '3');
+      poner(casilla('pdf.block.spacing.words'), '4');
+      poner(casilla('paragraph.lineHeight'), '2');
+      expect(cambios).toEqual([
+        { cambio: { entre_letras: 3 }, parte: [4, 7] },
+        { cambio: { entre_palabras: 4 } },
+        { cambio: { renglones: 2 } },
+      ]);
+    });
+  });
+
   test('en el que no se puede escribir, lo que sí se puede y por qué', () => {
     con('d');
     const barra = el('[role="toolbar"]');
     expect(barra.textContent).toContain(t('pdf.block.script'));
     expect([entrada('font.size'), entrada('brand.ink')].every(Boolean)).toBe(true);
     expect(entrada('font.family')).toBeNull();
-    for (const c of ['format.bold', 'align.left', 'pdf.comment.edit'] as const)
+    for (const c of ['format.bold', 'align.left', 'pdf.block.spacing', 'pdf.comment.edit'] as const)
       expect(() => boton(t(c))).toThrow();
     boton(t('pdf.edit.imageRemove'));
     expect(host.querySelectorAll('[data-tirador]')).toHaveLength(0);
@@ -465,6 +699,72 @@ describe('la barra', () => {
     con('a');
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', antes);
     expect(lado()).not.toContain('-100%');
+  });
+
+  describe('«Más»', () => {
+    const puntos = (): Record<string, HTMLButtonElement> => {
+      const mas = boton(t('ribbon.more'));
+      if (mas.getAttribute('aria-expanded') !== 'true') act(() => mas.click());
+      const suyos = [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')];
+      return Object.fromEntries(suyos.map((x) => [x.textContent!, x]));
+    };
+    const activos = () =>
+      Object.entries(puntos())
+        .filter(([, x]) => !x.disabled)
+        .map(([nombre]) => nombre);
+    const TRAZADOS = t('pdf.block.outline');
+
+    test('ofrece lo que se puede hacer con los elegidos', () => {
+      hay = [
+        bloque('a', { alto: 11.5 }),
+        bloque('b', { alto: 23.5, cadena: 'c', lugar: 2 }),
+        bloque('c', { cadena: 'c', lugar: 1 }),
+        bloque('d', { solo_mover: 'letras' }),
+      ];
+      con('a');
+      expect(activos()).toEqual([TRAZADOS]);
+      con('b');
+      expect(activos()).toEqual([t('pdf.block.split'), t('pdf.block.unlink'), TRAZADOS]);
+      con('b', 'c'); // dos no se parten a la vez
+      const [unir, enlazar] = [t('pdf.block.join'), t('pdf.block.link')];
+      expect(activos()).toEqual([unir, enlazar, t('pdf.block.unlink'), TRAZADOS]);
+      con('a', 'd'); // uno que no se puede reescribir no sigue en otro
+      expect(activos()).toEqual([unir, TRAZADOS]);
+    });
+
+    test('y lo manda', () => {
+      con('a', 'b');
+      for (const c of ['join', 'link', 'outline'] as const) {
+        const punto = puntos()[t(`pdf.block.${c}`)]!;
+        act(() => punto.click());
+        expect(document.querySelector('[role=menuitem]')).toBeNull(); // se cierra
+      }
+      expect(cambios.map((x) => x.cambio)).toEqual([
+        { hacer: 'unir' },
+        { hacer: 'enlazar' },
+        { hacer: 'trazar' },
+      ]);
+    });
+
+    test('mientras se vuelve a leer, no se abre', () => {
+      viejos = true;
+      con('a');
+      expect(boton(t('ribbon.more')).disabled).toBe(true);
+    });
+
+    test('escribiendo, parte por el cursor', () => {
+      abrir(suyos[0]!);
+      const nodo = document.createTreeWalker(campo(), NodeFilter.SHOW_TEXT).nextNode()!;
+      const aqui = t('pdf.block.splitHere');
+      for (const en of [0, 7]) {
+        seleccionar([nodo, en], [nodo, en]);
+        expect(activos()).toEqual([]); // no deja nada a un lado
+      }
+      seleccionar([nodo, 5], [nodo, 6]);
+      expect(Object.keys(puntos())).toEqual([aqui]);
+      act(() => document.querySelector<HTMLElement>('[role=menuitem]')!.click());
+      expect(hecho.filter((x) => x.startsWith('partir'))).toEqual(['partir 5']);
+    });
   });
 
   test('Escape en el cuerpo suelta lo elegido', () => {
@@ -608,11 +908,90 @@ describe('escribir', () => {
     pintar();
     expect((campo().firstChild as HTMLElement).style.fontStyle).toBe('italic');
     expect(document.getSelection()!.toString()).toBe('uno');
+    expect(document.getSelection()!.anchorNode!.isConnected).toBe(true);
     // Desde la barra con el teclado, el foco se queda en ella.
     entrada('font.size').focus();
     borrador = { ...borrador, version: 2 };
     pintar();
     expect(document.activeElement).toBe(entrada('font.size'));
+  });
+
+  test('una casilla cambia al dejarla: el foco llega a la siguiente, y si no, vuelve', async () => {
+    abrir(conTramos);
+    const pasar = () => act(() => new Promise((r) => void setTimeout(r)));
+    const otraVersion = (version: number) => {
+      entrada('font.size').focus();
+      entrada('font.size').blur();
+      borrador = { ...borrador!, version };
+      pintar();
+      expect(document.activeElement).toBe(document.body);
+    };
+    otraVersion(1);
+    boton(t('format.bold')).focus();
+    await pasar();
+    expect(document.activeElement).toBe(boton(t('format.bold')));
+    otraVersion(2);
+    await pasar();
+    expect(document.activeElement).toBe(campo());
+  });
+
+  test('al abrirlo coge el foco aunque estuviera en la barra', () => {
+    con('a');
+    entrada('font.size').focus();
+    abrir(conTramos);
+    expect(document.activeElement).toBe(campo());
+  });
+
+  test('el espaciado se ve mientras se escribe', () => {
+    abrir(
+      bloque('a', {
+        texto: 'uno\ndos\n',
+        entre_letras: 1,
+        ancho_letra: 80,
+        entre_palabras: 3,
+        entre_parrafos: 6,
+      }),
+    );
+    expect(campo().style.wordSpacing).toBe('calc(3px + var(--hueco, 0em))');
+    const partes = [...campo().children] as HTMLElement[];
+    expect(partes.map((x) => x.textContent)).toEqual(['uno', '\n', 'dos', '\n', '\n']);
+    // Un punto en 10, menos la quinta parte de medio cuerpo.
+    expect(partes[0]!.style.letterSpacing).toBe('calc(0.0000em + var(--junto, 0em))');
+    expect(campo().style.getPropertyValue('--renglon')).toBe('12px');
+    expect(partes[1]!.style.lineHeight).toBe('calc(var(--renglon) + var(--punto) * 6)');
+    expect(partes[1]!.style.fontSize).toBe('inherit');
+    expect(partes[1]!.style.verticalAlign).toBe('calc(var(--punto) * -3)');
+    expect(partes[2]!.style.verticalAlign).toBe('');
+    act(() => void campo().dispatchEvent(new Event('input', { bubbles: true })));
+    expect(escrito.texto).toBe('uno\ndos\n');
+    expect(escrito.tramos).toHaveLength(1);
+    expect(escrito.tramos[0]).toMatchObject({ entre_letras: 1, ancho_letra: 80, hasta: 8 });
+    // Dos letras que solo se distinguen en eso no son la misma.
+    const tramos = [
+      { tamano: 10, entre_letras: 1, hasta: 1 },
+      { tamano: 10, entre_letras: 2, hasta: 2 },
+      { tamano: 10, entre_letras: 2, ancho_letra: 80, hasta: 3 },
+    ];
+    abrir(bloque('a', { texto: 'uno', tramos }), { clave: 2 });
+    act(() => void campo().dispatchEvent(new Event('input', { bubbles: true })));
+    expect(escrito.tramos.map((x) => x.hasta)).toEqual([1, 2, 3]);
+  });
+
+  test('lo que hay entre los párrafos no cuenta al cuadrar los renglones', () => {
+    // Tres renglones y dos párrafos: el navegador hace uno de más mientras no se aprieta.
+    const alto = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return (this.style.getPropertyValue('--hueco') ? 3 : 4) * 12 + 6;
+      },
+    });
+    try {
+      abrir(bloque('a', { texto: 'uno dos\ntres', alto: 11.5 + 2 * 12 + 6, entre_parrafos: 6 }));
+      expect(campo().style.getPropertyValue('--hueco')).toMatch(/^-/);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', alto);
+    }
   });
 
   test('un salto al final se ve, y no se cuenta dos veces', () => {
@@ -673,21 +1052,22 @@ describe('escribir', () => {
   });
 
   test('se pega solo el texto, y una lista sigue con Intro', () => {
-    const mandado: [string, string | undefined][] = [];
-    const antes = document.execCommand;
-    document.execCommand = (orden, _, valor) => {
-      mandado.push([orden, valor]);
-      return true;
-    };
-    const lista = (texto: string): InputEvent => {
-      abrir(bloque('a', { texto }), { clave: mandado.length + 1 });
+    let clave = 2;
+    /** Pulsa Intro de ahí a ahí, y dice cómo queda y dónde está el cursor; o nada si no lo hace. */
+    const intro = (
+      texto: string,
+      desde = texto.length,
+      hasta = desde,
+      inputType = 'insertParagraph',
+    ) => {
+      abrir(bloque('a', { texto }), { clave: clave++ });
       const nodo = campo().firstChild!.firstChild!;
-      seleccionar([nodo, texto.length], [nodo, texto.length]);
-      const e = new InputEvent('beforeinput', { inputType: 'insertParagraph', cancelable: true });
+      seleccionar([nodo, desde], [nodo, hasta]);
+      const e = new InputEvent('beforeinput', { inputType, cancelable: true });
       act(() => void campo().dispatchEvent(e));
-      return e;
+      return e.defaultPrevented ? [escrito.texto, cursor()] : null;
     };
-    try {
+    conOrdenes((mandado) => {
       abrir(suyos[0]!);
       const datos = new DataTransfer();
       datos.setData('text/plain', 'dos\r\nrenglones');
@@ -695,19 +1075,78 @@ describe('escribir', () => {
       const pegar = new ClipboardEvent('paste', { clipboardData: datos, cancelable: true });
       act(() => void campo().dispatchEvent(pegar));
       expect([pegar.defaultPrevented, mandado]).toEqual([true, [['insertText', 'dos\nrenglones']]]);
-      expect(lista('9.\tnueve').defaultPrevented).toBe(true);
-      expect(mandado.at(-1)).toEqual(['insertText', '\n10.\t']);
-      lista('•\tuno\n•\tdos');
-      expect(mandado.at(-1)).toEqual(['insertText', '\n•\t']);
+      expect(intro('9.\tnueve')).toEqual(['9.\tnueve\n10.\t', [13, 13]]);
+      // Los de detrás siguen la cuenta, y lo seleccionado se va.
+      expect(intro('a)\tuno y pico\nb)\tdos', 6, 13)).toEqual(['a)\tuno\nb)\t\nc)\tdos', [10, 10]]);
       // En un punto vacío, se acaba la lista.
-      lista('•\tuno\n•\t');
-      expect(mandado.at(-1)?.[0]).toBe('delete');
-      expect(document.getSelection()!.toString()).toBe('•\t');
-      expect(lista('un párrafo').defaultPrevented).toBe(false);
-      expect(mandado).toHaveLength(4);
-    } finally {
-      document.execCommand = antes;
-    }
-    expect(['1.2.', 'a)', '(3)'].map(siguiente)).toEqual(['1.3.', 'a)', '(4)']);
+      const antes = mandado.length;
+      expect(intro('•\tuno\n•\t')?.[0]).toBe('•\tuno');
+      expect(mandado.slice(antes)).toEqual([['delete', undefined]]);
+      expect(intro('un párrafo')).toBeNull();
+      expect(intro('•\tuno', 5, 5, 'insertLineBreak')).toEqual(['•\tuno\n•\t', [8, 8]]);
+      expect(intro('•\tuno', 5, 5, 'insertText')).toBeNull();
+    });
+  });
+
+  test('una lista, del párrafo en el que se está o de los elegidos, sin guardar aún', () => {
+    conOrdenes(() => {
+      abrir(bloque('a', { texto: 'uno\ndos\ntres' }));
+      const nodo = () => campo().firstChild!.firstChild!;
+      const sangria = () => [campo().style.paddingLeft, campo().style.textIndent].map(parseFloat);
+      seleccionar([nodo(), 5], [nodo(), 5]);
+      expect(deLista()[0]).toEqual(['Sin lista', 'true']);
+      enLista('Punto');
+      expect([escrito.texto, cursor()]).toEqual(['uno\n•\tdos\ntres', [7, 7]]);
+      expect(document.activeElement).toBe(campo());
+      expect(sangria()).toEqual([0, 0]); // no lo son todos
+      expect(deLista()[1]).toEqual(['Punto', 'true']);
+      enLista('Punto'); // ya lo es
+      expect([escrito.texto, cursor()]).toEqual(['uno\n•\tdos\ntres', [7, 7]]);
+      seleccionar([nodo(), 1], [nodo(), 12]);
+      enLista('a) b) c)');
+      expect([escrito.texto, cursor()]).toEqual(['a)\tuno\nb)\tdos\nc)\ttres', [4, 19]]);
+      expect(sangria()).toEqual([20, -20]);
+      expect(campo().style.tabSize).toBe('20px');
+      expect(deLista()[8]).toEqual(['a) b) c)', 'true']);
+      enLista('Sin lista');
+      expect([escrito.texto, cursor()]).toEqual(['uno\ndos\ntres', [1, 10]]);
+      expect(sangria()).toEqual([0, 0]);
+      // En uno nuevo, antes de escribir nada; uno centrado no cuelga de ningún sitio.
+      abrir({ ...bloque(''), texto: '', alinear: 'centro' }, { clave: 2 });
+      deLista();
+      enLista('1. 2. 3.');
+      expect([escrito.texto, ...sangria()]).toEqual(['1.\t', 0, 0]);
+      expect(cambios).toEqual([]);
+    });
+  });
+
+  test('las rayas se ven, y los índices son de lo seleccionado', () => {
+    const tramos = [
+      { tamano: 10, subrayado: true, tachado: true, hasta: 4 },
+      { tamano: 6, subida: 3.3, hasta: 7 },
+    ];
+    abrir(bloque('a', { texto: 'uno dos', tramos }));
+    const [uno, dos] = [...campo().children] as HTMLElement[];
+    const rayas = [uno, dos].map((x) => x!.style.textDecorationLine);
+    expect(rayas).toEqual(['underline line-through', 'none']);
+    const indices = () =>
+      (['format.superscript', 'format.subscript'] as const).map((k) => boton(t(k)));
+    expect(indices().map((x) => x.disabled)).toEqual([true, true]);
+    seleccionar([uno!.firstChild!, 0], [uno!.firstChild!, 2]);
+    expect(indices().map((x) => x.disabled)).toEqual([false, false]);
+    for (const x of indices()) act(() => x.click());
+    seleccionar([dos!.firstChild!, 0], [dos!.firstChild!, 2]);
+    expect(indices().map((x) => x.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    for (const x of indices()) act(() => x.click());
+    tecla(campo(), 'u', { ctrlKey: true });
+    act(() => void campo().dispatchEvent(new Event('input', { bubbles: true })));
+    expect(escrito.tramos).toEqual(tramos);
+    expect(cambios).toEqual([
+      { cambio: { posicion: 'superindice' }, parte: [0, 2] },
+      { cambio: { posicion: 'subindice' }, parte: [0, 2] },
+      { cambio: { posicion: 'normal' }, parte: [4, 6] },
+      { cambio: { posicion: 'subindice' }, parte: [4, 6] },
+      { cambio: { subrayado: true }, parte: [4, 6] },
+    ]);
   });
 });

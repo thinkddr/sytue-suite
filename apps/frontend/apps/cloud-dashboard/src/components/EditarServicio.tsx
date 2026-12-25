@@ -13,6 +13,7 @@
  */
 import { useState } from 'preact/hooks';
 import { Button, FieldGroup, Input, Modal, Select, useToast } from '@sytue/ui';
+import type { Locale } from '@sytue/i18n';
 import type { BuiltImage } from '../lib/cloud.js';
 import type { ManagedService } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
@@ -23,18 +24,21 @@ import {
   motivoDelFallo,
   type BffOk,
 } from '../lib/bff-client.js';
+import { nombreDeImagen } from '../lib/format.js';
 import { PRESETS, validSchedule, type PresetId } from '../lib/programacion.js';
 
 export default function EditarServicio({
   service,
   images,
   t,
+  locale,
   onClose,
   onSaved,
 }: {
   service: ManagedService;
   images: BuiltImage[];
   t: T;
+  locale: Locale;
   onClose: () => void;
   onSaved: (next: ManagedService) => void;
 }) {
@@ -213,11 +217,7 @@ export default function EditarServicio({
                 ) : null}
                 {images.map((img) => (
                   <option key={img.ref} value={img.ref}>
-                    {t('functions.image.option', {
-                      commit: img.commit,
-                      ref: img.gitRef,
-                      date: img.createdAt.slice(0, 10),
-                    })}
+                    {nombreDeImagen(locale, img)}
                   </option>
                 ))}
               </Select>

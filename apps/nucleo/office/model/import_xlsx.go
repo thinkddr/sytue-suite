@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,9 +64,16 @@ type libroXlsx struct {
 	estilos   *xlsxEstilos
 	rels      map[string]string
 	personas  map[string]string // autores de los comentarios en hilo (sheet_notas.go)
+	perdidas  []string          // lo que trae y no se guarda (sheet_vista.go)
 	wb        struct {
 		Sheets []refHojaXlsx     `xml:"sheets>sheet"`
 		Names  []xlsxDefinedName `xml:"definedNames>definedName"`
+		Pr     struct {
+			Desde1904 string `xml:"date1904,attr"`
+		} `xml:"workbookPr"`
+		Vistas []struct {
+			Activa int `xml:"activeTab,attr"`
+		} `xml:"bookViews>workbookView"`
 	}
 }
 
@@ -109,7 +117,11 @@ func abrirLibroXlsx(files map[string][]byte, p *presupuesto) (*libroXlsx, error)
 		return l, nil
 	}
 	l.estilos = parseXlsxStyles(files[partes["styles"]], files[partes["theme"]])
+	if l.estilos != nil {
+		l.estilos.desde1904 = verdad(l.wb.Pr.Desde1904, false)
+	}
 	l.personas = personasXlsx(files, principal)
+	l.perdidas = perdidasXlsx(files, l.wb.Names)
 	return l, nil
 }
 
@@ -135,6 +147,9 @@ func (l *libroXlsx) modelo(p *presupuesto) *sheetModel {
 		objetosDeHojaXlsx(l.files, parte, &sd, objetos) // tablas, gráficos, minigráficos…
 		sd.notas = notasDeHojaXlsx(l.files, parte, l.personas)
 		sd.Hidden = sh.State == "hidden" || sh.State == "veryHidden"
+		if len(l.wb.Vistas) > 0 && l.wb.Vistas[0].Activa == i {
+			model.Active = len(model.Sheets)
+		}
 		model.Sheets = append(model.Sheets, sd)
 	}
 	if len(model.Sheets) == 0 {
@@ -153,6 +168,8 @@ func (l *libroXlsx) modelo(p *presupuesto) *sheetModel {
 	attachXlsxPivots(l.files, model, parts)
 	attachXlsxSlicers(l.files, l.principal, model, parts) // segmentadores de Excel (x14/x15); tras las dinámicas
 	desgemelarHojas(model)                                // «Ventas» y «VENTAS»: la segunda, «VENTAS (2)»
+	ajustarMatrices(model)
+	model.Lost = l.perdidas
 	return model
 }
 
@@ -165,6 +182,7 @@ type celdaXlsx struct {
 		Texto string `xml:",chardata"`
 		Tipo  string `xml:"t,attr"`
 		Si    string `xml:"si,attr"`
+		Ref   string `xml:"ref,attr"` // las celdas que cubre, si es de matriz
 	} `xml:"f"`
 	V  string `xml:"v"`
 	Is struct {
@@ -175,30 +193,63 @@ type celdaXlsx struct {
 	} `xml:"is"`
 }
 
-// formulaDeCelda es la fórmula de una celda. Una compartida (`t="shared"`) lleva el texto solo
-// en la maestra; las demás la heredan con las referencias relativas desplazadas.
-func formulaDeCelda(c celdaXlsx, maestras map[string]celdaXlsx) string {
-	f := strings.TrimSpace(c.Formula.Texto)
+// formulaDeCelda es la fórmula de una celda, como la escribe el editor. Una compartida
+// (`t="shared"`) lleva el texto solo en la maestra; las demás la heredan con las referencias
+// relativas desplazadas.
+func formulaDeCelda(c celdaXlsx, maestras map[string]maestraXlsx) string {
+	f := c.Formula.Texto
+	if strings.TrimSpace(f) != "" {
+		f = formulaDeXlsx(f)
+	}
 	if c.Formula.Tipo != "shared" || c.Formula.Si == "" {
 		return f
 	}
+	r1, c1, ok := ParseA1(c.Ref)
 	if f != "" {
-		maestras[c.Formula.Si] = c
+		if ok {
+			maestras[c.Formula.Si] = maestraXlsx{f, r1, c1}
+		}
 		return f
 	}
-	m, ok := maestras[c.Formula.Si]
-	if !ok {
+	m, hay := maestras[c.Formula.Si]
+	if !ok || !hay {
 		return ""
 	}
-	r0, c0, ok0 := ParseA1(m.Ref)
-	r1, c1, ok1 := ParseA1(c.Ref)
-	if !ok0 || !ok1 {
-		return ""
+	return formula.ShiftRefs("="+m.formula, c1-m.col, r1-m.fila)[1:]
+}
+
+// maestraXlsx es la fórmula de una compartida y la celda en la que está escrita.
+type maestraXlsx struct {
+	formula   string
+	fila, col int
+}
+
+// matricesAbiertas son las matrices abiertas en la fila por la que va la lectura: de las celdas que
+// cubren, el valor lo pone la fórmula.
+type matricesAbiertas []rango
+
+// maxMatricesAbiertas acota las matrices que se cruzan en una fila: un fichero hostil no puede
+// hacer comparar cada celda con miles.
+const maxMatricesAbiertas = 1024
+
+func (m *matricesAbiertas) cubre(fila, col int) bool {
+	vivas := (*m)[:0]
+	dentro := false
+	for _, r := range *m {
+		if r.r2 >= fila {
+			vivas = append(vivas, r)
+			dentro = dentro || fila >= r.r1 && col >= r.c1 && col <= r.c2
+		}
 	}
-	if s := formula.ShiftRefs("="+strings.TrimSpace(m.Formula.Texto), c1-c0, r1-r0); strings.HasPrefix(s, "=") {
-		return s[1:]
+	*m = vivas
+	return dentro
+}
+
+func (m *matricesAbiertas) abrir(c celdaXlsx) {
+	r, ok := leerRango(c.Formula.Ref)
+	if c.Formula.Tipo == "array" && ok && (r.c1 != r.c2 || r.r1 != r.r2) && len(*m) < maxMatricesAbiertas {
+		*m = append(*m, r)
 	}
-	return "" // #REF!: la fórmula se sale de la hoja
 }
 
 // verdadero lee un booleano de OOXML («1», «true»).
@@ -222,10 +273,12 @@ type hojaXlsx struct {
 	Escenarios    *xlsxEscenarios         `xml:"-"`
 	Condicionales []formatoCondXlsx       `xml:"-"`
 	Proteccion    *xlsxSheetProtection    `xml:"-"`
-	// Vista es la primera vista de la hoja: si enseña la cuadrícula y los encabezados.
+	// Vista es la primera vista de la hoja: si enseña la cuadrícula y los encabezados, y lo
+	// inmovilizado.
 	Vista []struct {
-		Rejilla     string `xml:"showGridLines,attr"`
-		Encabezados string `xml:"showRowColHeaders,attr"`
+		Rejilla     string     `xml:"showGridLines,attr"`
+		Encabezados string     `xml:"showRowColHeaders,attr"`
+		Panel       *panelXlsx `xml:"pane"`
 	} `xml:"sheetView"`
 }
 
@@ -286,7 +339,8 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 	filaNivel, filaOculta := map[int]int{}, map[int]bool{}
 	filasOcultas := map[int]bool{} // todas las `hidden="1"`, con esquema o sin él
 	var formats map[string]numFmtSpec
-	compartidas := map[string]celdaXlsx{} // fórmulas compartidas: la celda maestra por `si`
+	compartidas := map[string]maestraXlsx{} // fórmulas compartidas: la maestra por `si`
+	var abiertas matricesAbiertas
 	colocar := func(c celdaXlsx) {
 		row, col, ok := ParseA1(c.Ref)
 		if !ok || row > maxFilasHoja || col > maxColumnasHoja {
@@ -304,8 +358,14 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 			}
 			isText = b.String()
 		}
-		text := xlsxCellText(c.Type, c.V, isText, formulaDeCelda(c, compartidas), shared)
+		fx := formulaDeCelda(c, compartidas)
+		text := xlsxCellText(c.Type, c.V, isText, fx, shared)
+		cubierta := fx == "" && abiertas.cubre(row, col)
+		abiertas.abrir(c)
 		xf, conEstilo := estilos.xf(c.Style)
+		if conEstilo && estilos.desde1904 && fx == "" && (c.Type == "" || c.Type == "n") {
+			text = xf.num.en1900(text)
+		}
 		if text == "" {
 			// Una celda vacía que solo lleva un relleno o un borde: el estilo se conserva.
 			if conEstilo && !xf.estilo.vacio() && len(sd.Styles) < maxEstilosHoja {
@@ -334,6 +394,13 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 		}
 		if _, repetida := sd.Cells[c.Ref]; !repetida {
 			p.gastar(len(c.Ref) + len(celda))
+		}
+		if cubierta {
+			sd.cubierta(c.Ref, celda)
+			return
+		}
+		if fx != "" && c.Formula.Tipo != "array" && c.V != "" {
+			sd.mirarSuelta(c.Ref, fx)
 		}
 		sd.Cells[c.Ref] = celda
 	}
@@ -506,6 +573,7 @@ func parseWorksheet(name string, raw []byte, shared []string, estilos *xlsxEstil
 	sd.Scenarios = escenariosDeXlsx(ws.Escenarios)
 	if len(ws.Vista) > 0 {
 		sd.HideGrid, sd.HideHeadings = !verdad(ws.Vista[0].Rejilla, true), !verdad(ws.Vista[0].Encabezados, true)
+		sd.Freeze = ws.Vista[0].Panel.inmovil()
 	}
 	if ws.Pestana != nil {
 		sd.TabColor = estilos.resolver(*ws.Pestana) // con o sin hoja de estilos: tema e indexados
@@ -531,19 +599,56 @@ func xlsxCellText(typ, v, isText, fx string, shared []string) string {
 	switch typ {
 	case "s":
 		if idx, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && idx >= 0 && idx < len(shared) {
-			return shared[idx]
+			return textoImportado(shared[idx])
 		}
 		return ""
 	case "inlineStr":
-		return isText
+		return textoImportado(sinEscapesOOXML(isText))
+	case "str": // el resultado de una fórmula que ya no está
+		return textoImportado(sinEscapesOOXML(v))
 	case "b":
 		if strings.TrimSpace(v) == "1" {
 			return "TRUE"
 		}
 		return "FALSE"
-	default: // "n" (número), "str" (resultado de fórmula) o vacío
+	case "e":
+		if formula.EsErrorLiteral(v) {
+			return "=" + v // un #N/A escrito a mano es un error, no un texto que lo dice
+		}
+		return textoImportado(v)
+	case "d": // una fecha ISO 8601, en vez de su número de serie
+		if n, ok := serialDeODS("date", strings.TrimSuffix(strings.TrimSpace(v), "Z")); ok {
+			return textoSerial(n)
+		}
+		return textoImportado(v)
+	default: // "n" (número) o vacío
 		return v
 	}
+}
+
+// textoImportado es el texto de una celda que en el fichero es de texto, como se guarda en la
+// del editor: con el apóstrofo que lo fuerza si se leería como un número o una fórmula («007»,
+// «1.5», «=nota»), y los saltos de línea como «\n».
+func textoImportado(t string) string {
+	return formula.TextoForzado(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(t))
+}
+
+var reEscapeOOXML = regexp.MustCompile(`_x([0-9A-Fa-f]{4})_`)
+
+// sinEscapesOOXML deshace el `_xHHHH_` con el que OOXML escribe lo que no cabe en un XML
+// (ECMA-376 §22.9.2.19): Excel escribe así el retorno de carro («_x000D_»), y un «_x0041_» de
+// verdad, como «_x005F_x0041_».
+func sinEscapesOOXML(s string) string {
+	if !strings.Contains(s, "_x") {
+		return s
+	}
+	return reEscapeOOXML.ReplaceAllStringFunc(s, func(m string) string {
+		n, _ := strconv.ParseInt(m[2:6], 16, 32)
+		if n < 0x20 && n != '\t' && n != '\n' && n != '\r' || n >= 0xD800 && n < 0xE000 {
+			return ""
+		}
+		return string(rune(n))
+	})
 }
 
 // parseSharedStrings lee xl/sharedStrings.xml a una tabla índice->texto. Concatena
@@ -594,9 +699,9 @@ func cadenaCompartida(dec *xml.Decoder) string {
 		}
 	}
 	if conRuns {
-		return runs.String()
+		return sinEscapesOOXML(runs.String())
 	}
-	return t.String()
+	return sinEscapesOOXML(t.String())
 }
 
 // textoDeRun es el texto de un <r> ya abierto de una cadena enriquecida.
@@ -620,80 +725,69 @@ func textoDeRun(dec *xml.Decoder) string {
 	}
 }
 
-// numFmtSpecFor deduce el preset del editor a partir del numFmtId estándar o del
-// formatCode personalizado. Reverso de ooxmlNumFmtCode (export_sheet.go).
+// codigosXlsx son los formatos que un .xlsx cita solo por su número (ECMA-376 §18.8.30). Los de
+// 5 a 8 y de 41 a 44 llevan la moneda de quien abre el libro: aquí, el euro.
+var codigosXlsx = map[string]string{
+	"1": "0", "2": "0.00", "3": "#,##0", "4": "#,##0.00", "9": "0%", "10": "0.00%",
+	"5": `#,##0 "€";-#,##0 "€"`, "6": `#,##0 "€";[Red]-#,##0 "€"`,
+	"7": `#,##0.00 "€";-#,##0.00 "€"`, "8": `#,##0.00 "€";[Red]-#,##0.00 "€"`,
+	"11": "0.00E+00", "12": "# ?/?", "13": "# ??/??", "14": "dd/mm/yyyy", "15": "d-mmm-yy", "16": "d-mmm",
+	"17": "mmm-yy", "18": "h:mm AM/PM", "19": "h:mm:ss AM/PM", "20": "h:mm", "21": "h:mm:ss",
+	"22": "dd/mm/yyyy h:mm", "37": "#,##0;-#,##0", "38": "#,##0;[Red]-#,##0",
+	"39": "#,##0.00;-#,##0.00", "40": "#,##0.00;[Red]-#,##0.00",
+	"41": `_-* #,##0_-;-* #,##0_-;_-* "-"_-;_-@_-`, "42": `_-* #,##0 "€"_-;-* #,##0 "€"_-;_-* "-" "€"_-;_-@_-`,
+	"43": `_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-`,
+	"44": `_-* #,##0.00 "€"_-;-* #,##0.00 "€"_-;_-* "-"?? "€"_-;_-@_-`,
+	"45": "mm:ss", "46": "[h]:mm:ss", "47": "mm:ss.0", "48": "##0.0E+0", "49": "@",
+}
+
+// numFmtSpecFor es el formato del editor de un numFmtId estándar o de su código. Reverso de
+// ooxmlNumFmtCode (export_sheet.go).
 func numFmtSpecFor(numFmtID, code string) *numFmtSpec {
-	// Estándar ECMA-376 (§18.8.30) de uso común.
-	switch numFmtID {
-	case "", "0":
-		return nil // General
-	case "1":
-		return &numFmtSpec{ID: "number", Decimals: new(0)}
-	case "2":
-		return &numFmtSpec{ID: "number", Decimals: new(2)}
-	case "3":
-		return &numFmtSpec{ID: "thousands", Decimals: new(0)}
-	case "4":
-		return &numFmtSpec{ID: "thousands", Decimals: new(2)}
-	case "9":
-		return &numFmtSpec{ID: "percent", Decimals: new(0)}
-	case "10":
-		return &numFmtSpec{ID: "percent", Decimals: new(2)}
-	case "14", "15", "16", "17", "22":
-		return &numFmtSpec{ID: "date"}
+	if code == "" { // un libro puede redefinir los estándar
+		code = codigosXlsx[numFmtID]
 	}
 	return codeToNumFmtSpec(code)
 }
 
-// codeToNumFmtSpec clasifica un formatCode arbitrario en un preset del editor.
+// maxMascara es lo que cabe en una máscara, que es lo que admite Excel.
+const maxMascara = 255
+
+var (
+	reFmtNumero = regexp.MustCompile(`^0(?:\.(0{1,8}))?$`)
+	reFmtMiles  = regexp.MustCompile(`^#,##0(?:\.(0{1,8}))?$`)
+	reFmtPct    = regexp.MustCompile(`^0(?:\.(0{1,8}))?%$`)
+	reFmtEuro   = regexp.MustCompile(`^#,##0(?:\.(0{1,8}))?[ \x{a0}]?€$`)
+	reFmtFecha  = regexp.MustCompile(`(?i)^d{1,2}/m{1,2}/yyyy$`)
+	// reLiteralFmt es un literal que dice lo mismo sin comillas ni barra.
+	reLiteralFmt = regexp.MustCompile(`"([^"0-9#?.,%/@;\p{L}]*)"|\\([^0-9#?.,%/@;\p{L}])`)
+	// reEuro es el símbolo con su idioma: «[$€-C0A]», «[$€]».
+	reEuro = regexp.MustCompile(`\[\$€(?:-[0-9A-Fa-f]+)?\]`)
+)
+
+// codeToNumFmtSpec es el formato del editor de un código de Excel: el del menú que dice lo
+// mismo o, si no lo hay, el propio código como formato personalizado. nil si es General.
 func codeToNumFmtSpec(code string) *numFmtSpec {
 	c := strings.TrimSpace(code)
-	if c == "" || strings.EqualFold(c, "general") {
+	if c == "" || strings.EqualFold(c, "general") || strings.EqualFold(c, "standard") {
 		return nil
 	}
-	lower := strings.ToLower(c)
-	switch {
-	case strings.Contains(c, "€") || strings.Contains(c, "$") || strings.Contains(lower, "usd") || strings.Contains(lower, "eur"):
-		return &numFmtSpec{ID: "currency", Decimals: new(decimalsInCode(c))}
-	case strings.Contains(c, "%"):
-		return &numFmtSpec{ID: "percent", Decimals: new(decimalsInCode(c))}
-	case strings.ContainsAny(lower, "dmy") && (strings.Contains(lower, "d") || strings.Contains(lower, "y")):
+	n := reEuro.ReplaceAllString(strings.TrimSuffix(c, ";@"), "€")
+	n = reLiteralFmt.ReplaceAllString(n, "$1$2")
+	// «#,##0.00 €;-#,##0.00 €»: la segunda sección no dice nada que no diga la primera.
+	if pos, neg, ok := strings.Cut(n, ";"); ok && neg == "-"+pos {
+		n = pos
+	}
+	for id, re := range map[string]*regexp.Regexp{"number": reFmtNumero, "thousands": reFmtMiles, "percent": reFmtPct, "currency": reFmtEuro} {
+		if m := re.FindStringSubmatch(n); m != nil {
+			return &numFmtSpec{ID: id, Decimals: new(len(m[1]))}
+		}
+	}
+	if reFmtFecha.MatchString(n) {
 		return &numFmtSpec{ID: "date"}
-	case strings.Contains(c, "#,##0") || strings.Contains(c, "#,###"):
-		return &numFmtSpec{ID: "thousands", Decimals: new(decimalsInCode(c))}
-	case strings.Contains(c, "0"):
-		return &numFmtSpec{ID: "number", Decimals: new(decimalsInCode(c))}
 	}
-	return nil
-}
-
-// decimalsInCode cuenta los dígitos '0'/'#' tras el primer punto decimal del
-// código (fuera de literales entrecomillados).
-func decimalsInCode(code string) int {
-	// Descarta literales entre comillas para no contar puntos de texto.
-	var b strings.Builder
-	inQuote := false
-	for i := 0; i < len(code); i++ {
-		if code[i] == '"' {
-			inQuote = !inQuote
-			continue
-		}
-		if !inQuote {
-			b.WriteByte(code[i])
-		}
+	if len([]rune(c)) > maxMascara {
+		return nil
 	}
-	c := b.String()
-	dot := strings.IndexByte(c, '.')
-	if dot < 0 {
-		return 0
-	}
-	n := 0
-	for i := dot + 1; i < len(c); i++ {
-		if c[i] == '0' || c[i] == '#' {
-			n++
-		} else {
-			break
-		}
-	}
-	return n
+	return &numFmtSpec{ID: "custom", Mask: c}
 }

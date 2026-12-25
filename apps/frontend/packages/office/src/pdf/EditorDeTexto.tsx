@@ -6,13 +6,15 @@
  * parecido como se pueda: el cuerpo, el interlineado, la alineación, el giro y por dónde se
  * parten los renglones.
  */
-import type { CSSProperties } from 'preact';
+import type { CSSProperties, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useUltimo } from '@sytue/ui';
 import { executeEditingCommand } from '@sytue/ui/browser/editing';
 import type { docsT } from '../i18n';
 import type { Pagina } from './api';
 import {
   baseDelRenglon,
+  entreSusParrafos,
   esconder,
   familiaDe,
   fondoPara,
@@ -23,14 +25,8 @@ import {
   sitioDe,
   vaSuelto,
 } from './letraDePagina';
-import {
-  cuantos,
-  letrasEn,
-  SOBRE_LA_BASE,
-  type Alinear,
-  type Borrador,
-  type Textos,
-} from './textosDePagina';
+import { conLista, conPuntos, listaDe, seguirLaLista, type PuntoCambiado } from './listasDeTexto';
+import { cuantos, SOBRE_LA_BASE, type Alinear, type Borrador, type Textos } from './textosDePagina';
 import { leerEscrito, ponerEscrito, seleccionar, seleccionDe } from './textoEscrito';
 import { useVista } from './vista';
 import { enPapel } from './visor';
@@ -41,6 +37,9 @@ const LADO: Record<Alinear, { texto: 'left' | 'center' | 'right' | 'justify'; ca
   derecha: { texto: 'right', caja: 'flex-end' },
   justificado: { texto: 'justify', caja: 'flex-start' },
 };
+
+/** Dónde empieza lo de detrás del punto en una lista nueva, en cuerpos (`emDeLista` del motor). */
+const EM_DE_LISTA = 2;
 
 /** La sangría de cada párrafo; donde no se sabe hacer, la del primero. */
 const CADA_PARRAFO =
@@ -54,8 +53,10 @@ export function EditorDeTexto(p: {
   borrador: Borrador;
   textos: Textos;
   onSeleccion: (parte: [number, number]) => void;
-  /** Negrita o cursiva, con el teclado. */
-  onAlternar: (cual: 'negrita' | 'cursiva') => void;
+  /** Negrita, cursiva o subrayado, con el teclado. */
+  onAlternar: (cual: 'negrita' | 'cursiva' | 'subrayado') => void;
+  /** Donde se deja cómo hacer una lista de los párrafos en los que se está. */
+  enLista: RefObject<((lista: string) => void) | null>;
   /** Lo que mide ahora, en puntos. */
   onMedir: (ancho: number, alto: number) => void;
   t: ReturnType<typeof docsT>;
@@ -95,13 +96,26 @@ export function EditorDeTexto(p: {
       setMedidas(suyas);
     }
     const escrito = textos.escrito();
-    ponerEscrito(el, escrito, suyas, (c) => enPapel(c, modo));
+    ponerEscrito(el, escrito, suyas, (c) => enPapel(c, modo), bloque.entre_parrafos);
     medir();
-    // Con el teclado en la barra se sigue en ella: puede venir otro cambio.
-    if (document.activeElement?.closest('[data-opciones-en-pagina]')) return;
-    el.focus({ preventScroll: bloque.id !== '' });
-    if (version > 0) seleccionar(el, ...ultima.current);
-    else if (!alPunto(el, borrador.punto)) seleccionar(el, Infinity, Infinity);
+    if (version === 0) {
+      el.focus({ preventScroll: bloque.id !== '' });
+      if (!alPunto(el, borrador.punto)) seleccionar(el, Infinity, Infinity);
+      return;
+    }
+    const seguir = () => {
+      // Con el teclado en la barra se sigue en ella: puede venir otro cambio.
+      if (document.activeElement?.closest('[data-opciones-en-pagina]')) return;
+      el.focus({ preventScroll: bloque.id !== '' });
+      seleccionar(el, ...ultima.current);
+    };
+    if (document.activeElement !== document.body) {
+      seguir();
+      return;
+    }
+    // Una casilla cambia al dejarla, cuando el foco aún va de camino a la siguiente.
+    const espera = setTimeout(seguir);
+    return () => clearTimeout(espera);
     // Al abrirlo y cada vez que cambia sin teclear: el texto es del campo, no de Preact, y
     // volver a ponerlo por otra cosa se llevaría lo que se está escribiendo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,7 +125,12 @@ export function EditorDeTexto(p: {
   // separa un poco hasta que son los mismos.
   useLayoutEffect(() => {
     if (version === 0 && bloque.id && !vaSuelto(bloque))
-      cuadrar(campo.current!, renglonesDe(bloque), bloque.interlineado * zoom);
+      cuadrar(
+        campo.current!,
+        renglonesDe(bloque),
+        bloque.interlineado * zoom,
+        entreSusParrafos(bloque) * zoom,
+      );
     medir();
     // Una vez, al abrirlo: después los renglones son los que salgan de lo que se escriba.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,21 +157,60 @@ export function EditorDeTexto(p: {
     executeEditingCommand('insertText', texto);
   };
 
+  /** Cambia esos puntos como si se teclearan, que así se deshacen: del último al primero. */
+  const ponerPuntos = (cambios: readonly PuntoCambiado[]) => {
+    for (const c of cambios.toReversed()) {
+      seleccionar(campo.current!, c.en, c.en + c.quita);
+      if (c.pone) insertar(c.pone);
+      else executeEditingCommand('delete');
+    }
+  };
+
   /** Intro en una lista empieza el siguiente punto; en uno vacío, la acaba. */
   const otroPunto = (e: InputEvent) => {
     if (e.inputType !== 'insertParagraph' && e.inputType !== 'insertLineBreak') return;
     const el = campo.current!;
-    const [desde] = seleccionDe(el) ?? [0];
-    const hasta = letrasEn(leerEscrito(el, bloque).texto).slice(0, desde).join('');
-    const parrafo = hasta.slice(hasta.lastIndexOf('\n') + 1);
-    const marca = /^(\S{1,6})\t/.exec(parrafo);
-    if (!marca) return;
+    const [desde, hasta] = seleccionDe(el) ?? [0, 0];
+    const { texto } = leerEscrito(el, bloque);
+    const sigue = seguirLaLista(
+      conPuntos(texto, [{ en: desde, quita: hasta - desde, pone: '' }]),
+      desde,
+    );
+    if (!sigue) return;
     e.preventDefault();
-    if (parrafo === marca[0]) {
-      seleccionar(el, desde - cuantos(parrafo), desde);
-      executeEditingCommand('delete');
-    } else insertar(`\n${siguiente(marca[1]!)}\t`);
+    if (hasta > desde) executeEditingCommand('delete');
+    ponerPuntos(sigue.cambios);
+    seleccionar(el, sigue.cursor, sigue.cursor);
   };
+
+  const enLista = useUltimo((lista: string) => {
+    const el = campo.current!;
+    const [desde, hasta] = ultima.current;
+    const { texto } = leerEscrito(el, bloque);
+    // Sin nada seleccionado, el párrafo del cursor.
+    const cambios = conLista(texto, lista, desde, Math.max(hasta, desde + 1));
+    el.focus({ preventScroll: true });
+    ponerPuntos(cambios);
+    const queda = (n: number) =>
+      n +
+      cambios.reduce(
+        (m, c) => m + (c.en <= n ? cuantos(c.pone) - Math.min(c.quita, n - c.en) : 0),
+        0,
+      );
+    seleccionar(el, queda(desde), queda(hasta));
+    // Lo que cuelga de su punto, como lo pondrá el motor (`sangriaDeLista`).
+    const esLista = listaDe(conPuntos(texto, cambios)) !== '';
+    if (esLista !== (listaDe(texto) !== '') && LADO[bloque.alinear].caja === 'flex-start')
+      setMedidas((m) => {
+        const primero = Math.min(m.primero, esLista ? m.resto : Infinity);
+        return { ...m, primero, resto: primero + (esLista ? EM_DE_LISTA * bloque.tamano : 0) };
+      });
+  });
+  const paraLaBarra = p.enLista;
+  useLayoutEffect(() => {
+    paraLaBarra.current = (lista) => enLista.current(lista);
+    return () => void (paraLaBarra.current = null);
+  }, [paraLaBarra, enLista]);
 
   // `onBeforeInput` de Preact solo vale donde el elemento tiene `onbeforeinput`.
   useLayoutEffect(() => {
@@ -168,6 +226,7 @@ export function EditorDeTexto(p: {
     else if (con && e.key === 'Enter') void textos.cerrar();
     else if (con && e.key.toLowerCase() === 'b') p.onAlternar('negrita');
     else if (con && e.key.toLowerCase() === 'i') p.onAlternar('cursiva');
+    else if (con && e.key.toLowerCase() === 'u') p.onAlternar('subrayado');
     else return;
     e.preventDefault();
     e.stopPropagation(); // Escape soltaría además la herramienta
@@ -185,6 +244,7 @@ export function EditorDeTexto(p: {
   const { primero, resto } = medidas;
   const deCampo: CSSProperties = {
     '--punto': px(1),
+    '--renglon': px(bloque.interlineado),
     marginTop: px(SOBRE_LA_BASE * bloque.tamano - baseDelRenglon(bloque, bloque.interlineado)),
     ...(suelto
       ? {
@@ -198,6 +258,7 @@ export function EditorDeTexto(p: {
     fontWeight: bloque.negrita ? 700 : 400,
     fontStyle: bloque.cursiva ? 'italic' : 'normal',
     lineHeight: px(bloque.interlineado),
+    wordSpacing: `calc(${px(bloque.entre_palabras ?? 0)} + var(--hueco, 0em))`,
     color: enPapel(bloque.color ?? '#000000', modo),
     textAlign: lado.texto,
     paddingLeft: px(resto),
@@ -257,14 +318,10 @@ function alPunto(el: HTMLElement, punto: Borrador['punto']): boolean {
   return true;
 }
 
-/** El punto que sigue a ese en una lista: «3.» tras «2.», y el mismo si no lleva número. */
-export const siguiente = (marca: string): string =>
-  marca.replace(/\d+(?=\D*$)/, (n) => String(Number(n) + 1));
-
-function cuadrar(el: HTMLElement, renglones: number, alto: number): void {
-  el.style.removeProperty('word-spacing');
+function cuadrar(el: HTMLElement, renglones: number, alto: number, deMas: number): void {
+  el.style.removeProperty('--hueco');
   el.style.removeProperty('--junto');
-  const salen = () => Math.round(el.offsetHeight / alto);
+  const salen = () => Math.round((el.offsetHeight - deMas) / alto);
   const sobran = salen() - renglones;
   if (sobran === 0 || el.offsetHeight === 0) return;
   const hacia = sobran > 0 ? -1 : 1;
@@ -277,10 +334,10 @@ function cuadrar(el: HTMLElement, renglones: number, alto: number): void {
     [0.08, 0.014],
     [0.08, 0.02],
   ] as const) {
-    el.style.wordSpacing = `${hacia * espacio}em`;
+    el.style.setProperty('--hueco', `${hacia * espacio}em`);
     el.style.setProperty('--junto', `${hacia * letra}em`);
     if (salen() === renglones) return;
   }
-  el.style.removeProperty('word-spacing');
+  el.style.removeProperty('--hueco');
   el.style.removeProperty('--junto');
 }

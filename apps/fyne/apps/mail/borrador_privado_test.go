@@ -128,6 +128,7 @@ func TestUnBorradorEliminadoEnOtroSitioNoPierdeLoEscrito(t *testing.T) {
 	test.Tap(rd.guardar)
 	probe.deleted = 1
 	b.descartar(rd)
+	confirmar(t, b, "compose.discardConfirm")
 	if b.redaccion != nil || len(probe.inputs) != 1 {
 		t.Fatalf("descartar volvió a guardar lo eliminado: %d preparados", len(probe.inputs))
 	}

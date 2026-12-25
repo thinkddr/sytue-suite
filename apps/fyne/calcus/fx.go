@@ -5,11 +5,13 @@ package calcus
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -104,28 +106,48 @@ type edicionFx struct {
 	cursor   int
 	refIns   *[2]int
 	ancla    *Celda
-	arrastre int // qué se está arrastrando al señalar: celdas, columnas o filas
+	foco     *Celda // la celda señalada: de ahí siguen las flechas
+	arrastre int    // qué se está arrastrando al señalar: celdas, columnas o filas
 	indice   int
 	cerrada  bool // `acDismissed`: Escape cierra la lista hasta la próxima tecla
 }
 
-// acFx es `AcState`: lo que casa con lo tecleado —funciones, nombres de tabla o
+// funcionesQueCasan son las que empiezan por `pref`, con el nombre de aquí y en su orden; quien
+// teclea el inglés también las encuentra, detrás.
+func funcionesQueCasan(pref string, tope int) []string {
+	var aqui, ingles []string
+	for _, n := range formula.FunctionNames() {
+		local := region.NombreLocal(n)
+		if strings.HasPrefix(local, pref) {
+			aqui = append(aqui, local)
+		} else if strings.HasPrefix(n, pref) {
+			ingles = append(ingles, local)
+		}
+	}
+	slices.Sort(aqui)
+	slices.Sort(ingles)
+	aqui = append(aqui, ingles...)
+	return aqui[:min(tope, len(aqui))]
+}
+
+// acFx es `AcState`: lo que casa con lo tecleado —funciones, nombres definidos, tablas o
 // columnas de una tabla—, con su clase en paralelo, y el tramo a sustituir.
 type acFx struct {
 	items       []string
-	clases      []string // "fn", "table" o "column"
+	clases      []string // "fn", "name", "table" o "column"
 	inicio, fin int
 }
 
 // Las clases de lo que ofrece el autocompletado (`AcItem.kind`).
 const (
 	acFuncion = "fn"
+	acNombre  = "name"
 	acTabla   = "table"
 	acColumna = "column"
 )
 
 // autocompletar es `acAt`: las columnas si el cursor teclea dentro de `Tabla[…`; si
-// no, hasta ocho funciones del motor y los nombres de tabla que empiecen por el
+// no, hasta cuatro nombres definidos y ocho funciones, y los nombres de tabla que empiecen por el
 // identificador bajo el cursor (doce en total). Nada si la única función que casa ya
 // está escrita entera. `l` da las tablas; sin libro, solo funciones.
 //
@@ -158,13 +180,16 @@ func autocompletar(texto string, cursor int, l *Libro, ancla Celda) (acFx, bool)
 	}
 	pref := strings.ToUpper(tok.Prefijo)
 	var out acFx
-	for _, n := range formula.FunctionNames() {
-		if strings.HasPrefix(n, pref) {
-			out.items, out.clases = append(out.items, n), append(out.clases, acFuncion)
-			if len(out.items) >= 8 {
-				break
+	if l != nil {
+		// Los nombres definidos van primero (son del libro, lo más probable) y como mucho 4.
+		for _, n := range l.nombresVisibles() {
+			if len(out.items) < 4 && strings.HasPrefix(strings.ToUpper(n), pref) {
+				out.items, out.clases = append(out.items, n), append(out.clases, acNombre)
 			}
 		}
+	}
+	for _, n := range funcionesQueCasan(pref, 8-len(out.items)) {
+		out.items, out.clases = append(out.items, n), append(out.clases, acFuncion)
 	}
 	if l != nil {
 		vistas := map[string]bool{}
@@ -178,7 +203,7 @@ func autocompletar(texto string, cursor int, l *Libro, ancla Celda) (acFx, bool)
 			}
 		}
 	}
-	if len(out.items) == 0 || (len(out.items) == 1 && out.clases[0] == acFuncion && out.items[0] == pref) {
+	if len(out.items) == 0 || (len(out.items) == 1 && out.clases[0] != acTabla && strings.EqualFold(out.items[0], pref)) {
 		return acFx{}, false
 	}
 	out.inicio, out.fin = tok.Inicio, tok.Fin
@@ -204,11 +229,11 @@ func (c *Lienzo) pista() (f firma, arg int, ok bool) {
 	if _, abierta := c.ac(); abierta {
 		return firma{}, 0, false
 	}
-	h, ok := formula.ArgHintAt(fe.texto, fe.cursor)
+	h, ok := formula.ArgHintAt(fe.texto, fe.cursor, region.Decimal == ",")
 	if !ok {
 		return firma{}, 0, false
 	}
-	f, ok = buscarFirma(h.Nombre)
+	f, ok = buscarFirma(region.NombreIngles(h.Nombre))
 	return f, h.Arg, ok
 }
 
@@ -360,6 +385,11 @@ func (c *Lienzo) teclaFx(barra bool, k *fyne.KeyEvent) bool {
 		fe.cerrada = true
 		c.refrescarFx()
 		return true
+	case !barra && k.Name == fyne.KeyF2:
+		fe.refIns = nil
+		return false
+	case !barra && esFlecha(k.Name):
+		return c.apuntarConFlecha(k.Name, c.Rejilla.mayus(), false)
 	case k.Name == fyne.KeyF4:
 		if texto, cursor, ok := formula.CycleRefAt(fe.texto, fe.cursor); ok {
 			fe.refIns = nil
@@ -368,6 +398,43 @@ func (c *Lienzo) teclaFx(barra bool, k *fyne.KeyEvent) bool {
 		return true
 	}
 	return false
+}
+
+// apuntarConFlecha es la otra mitad de señalar: con la fórmula esperando una referencia, la
+// flecha apunta a la celda de al lado de la que se escribe; con una recién señalada, a la
+// siguiente. Con Mayús la extiende a un rango y con `borde` (Ctrl) salta al de los datos. No,
+// si se está corrigiendo la celda (F2): ahí las flechas mueven el cursor.
+func (c *Lienzo) apuntarConFlecha(k fyne.KeyName, ext, borde bool) bool {
+	fe, r := c.fx, c.Rejilla
+	apuntando := fe.refIns != nil && fe.foco != nil
+	if !apuntando && (!r.introducir || !formula.ExpectsRef(fe.texto, fe.cursor)) {
+		return false
+	}
+	base := r.sel
+	if apuntando {
+		base = *fe.foco
+	}
+	dc, df := direccion(k)
+	a := Celda{C: clamp(base.C+dc, MaxColumnas-1), F: clamp(base.F+df, MaxFilas-1)}
+	if borde {
+		a = c.Libro.bordeDeDatos(base, k)
+	}
+	ancla := a
+	if ext && apuntando {
+		ancla = *fe.ancla
+	}
+	fe.ancla, fe.foco = &ancla, &a
+	r.aLaVista(a.C, a.F)
+	c.insertarRef(textoRango(ancla, a))
+	return true
+}
+
+// atajoFx es Ctrl+flecha señalando.
+func (c *Lienzo) atajoFx(s fyne.Shortcut) bool {
+	a, ok := s.(*desktop.CustomShortcut)
+	return ok && c.fx != nil && !c.fx.barra && esFlecha(a.KeyName) &&
+		a.Modifier&^fyne.KeyModifierShift == fyne.KeyModifierShortcutDefault &&
+		c.apuntarConFlecha(a.KeyName, a.Modifier&fyne.KeyModifierShift != 0, true)
 }
 
 // aceptarAC es `acceptAc` con el i-ésimo de la lista: una función se escribe «NOMBRE(»
@@ -387,6 +454,8 @@ func (c *Lienzo) aceptarAC(i int) {
 		siguiente = fe.texto[ac.fin]
 	}
 	switch ac.clases[i] {
+	case acNombre:
+		cuerpo, cursor = nombre, ac.inicio+len(nombre)
 	case acTabla:
 		cuerpo = nombre + "["
 		if siguiente == '[' {
@@ -440,6 +509,7 @@ func (c *Lienzo) señalar(zona int, celda Celda, gesto int) bool {
 		case zonaCabFila:
 			c.insertarRef(textoFilas(fe.ancla.F, celda.F))
 		default:
+			fe.foco = &celda
 			c.insertarRef(textoRango(*fe.ancla, celda))
 		}
 		return true
@@ -447,6 +517,7 @@ func (c *Lienzo) señalar(zona int, celda Celda, gesto int) bool {
 	if !fe.listoParaSeñalar() {
 		return false
 	}
+	fe.foco = nil
 	switch zona {
 	case zonaCelda:
 		if !fe.barra && celda == c.Rejilla.sel {
@@ -456,7 +527,7 @@ func (c *Lienzo) señalar(zona int, celda Celda, gesto int) bool {
 		if gesto == señalarExtender && fe.refIns != nil && fe.ancla != nil {
 			ancla = *fe.ancla
 		}
-		fe.ancla, fe.arrastre = &ancla, zonaCelda
+		fe.ancla, fe.foco, fe.arrastre = &ancla, &celda, zonaCelda
 		c.insertarRef(textoRango(ancla, celda))
 	case zonaCabCol:
 		fe.ancla, fe.arrastre = &Celda{C: celda.C, F: c.Rejilla.sel.F}, zonaCabCol

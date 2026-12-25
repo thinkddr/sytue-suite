@@ -7,7 +7,9 @@
  */
 import type { DocsKey, DocsT } from '../i18n';
 import { guardar, leer } from '../editor/recuerdos';
+import type { OpcionesDeExportar } from './api';
 import type { Paso } from './encadenar';
+import { nombreDeFormato } from './ExportarA';
 
 export interface PasoDeAccion extends Paso {
   /** Su diálogo se abre cada vez que se ejecuta la acción, con lo guardado ya puesto. */
@@ -22,7 +24,7 @@ export interface Accion {
 export interface TipoDePaso {
   rotulo: DocsKey;
   /** El de la operación suelta. Sin él, no tiene nada que elegir. */
-  dialogo?: 'herramientas' | 'organizar' | 'capas' | 'proteger' | 'imprenta';
+  dialogo?: 'herramientas' | 'organizar' | 'capas' | 'proteger' | 'imprenta' | 'exportar';
   paso: Paso;
   /** Necesita un servicio: con la bóveda no está. */
   soloServidor?: boolean;
@@ -34,6 +36,7 @@ const dePaginas = (op: string, campos = {}): Paso => ({ op: 'paginas', campos: {
 export const TIPOS: readonly TipoDePaso[] = [
   { rotulo: 'pdf.tools.compress', dialogo: 'herramientas', paso: { op: 'comprimir' } },
   { rotulo: 'pdf.op.rotar', dialogo: 'organizar', paso: dePaginas('rotar') },
+  { rotulo: 'pdf.op.invertir', dialogo: 'organizar', paso: dePaginas('invertir') },
   { rotulo: 'pdf.tools.crop', dialogo: 'herramientas', paso: { op: 'recortar' } },
   { rotulo: 'pdf.tools.size', dialogo: 'herramientas', paso: { op: 'tamano' } },
   { rotulo: 'pdf.op.watermark', dialogo: 'capas', paso: dePaginas('marca-agua') },
@@ -54,12 +57,20 @@ export const TIPOS: readonly TipoDePaso[] = [
   { rotulo: 'pdf.fields.flatten.title', paso: { op: 'aplanar-formulario' } },
   { rotulo: 'pdf.comments.flatten', paso: { op: 'aplanar-anotaciones' } },
   { rotulo: 'pdf.dialog.proteger.clean', paso: { op: 'sanear' } },
+  {
+    rotulo: 'pdf.actions.doc.removeJs',
+    paso: { op: 'quitar-acciones', datos: { tipos: ['JavaScript'] } },
+  },
   { rotulo: 'pdf.meta.editTitle', dialogo: 'proteger', paso: { op: 'metadatos' } },
   { rotulo: 'pdf.tools.archive.run', dialogo: 'herramientas', paso: { op: 'archivo' } },
   { rotulo: 'pdf.press.copy.title', dialogo: 'imprenta', paso: { op: 'imprenta' } },
   { rotulo: 'pdf.dialog.proteger.title', dialogo: 'proteger', paso: { op: 'proteger' } },
   { rotulo: 'pdf.dialog.proteger.remove', paso: { op: 'desproteger' } },
+  { rotulo: 'pdf.export.title', dialogo: 'exportar', paso: { op: 'exportar' } },
 ];
+
+/** Lo exportado ya no es un PDF: tras ese paso no va ninguno, y no hay dos. */
+export const esElUltimo = (paso: Paso | undefined): boolean => paso?.op === 'exportar';
 
 export const tipoDe = (paso: Paso): TipoDePaso | undefined =>
   TIPOS.find(
@@ -69,6 +80,9 @@ export const tipoDe = (paso: Paso): TipoDePaso | undefined =>
 
 /** Cómo se llama un paso en la lista y en el informe. */
 export const nombreDePaso = (paso: Paso, t: DocsT): string => {
+  const { formato } = (paso.datos ?? {}) as Partial<OpcionesDeExportar>;
+  if (paso.op === 'exportar' && formato)
+    return `${t('pdf.export.run')}: ${nombreDeFormato(formato, t)}`;
   const texto = paso.campos?.texto;
   const nombre = t(tipoDe(paso)?.rotulo ?? 'pdf.menu.tools');
   return typeof texto === 'string' && texto !== '' ? `${nombre}: ${texto}` : nombre;

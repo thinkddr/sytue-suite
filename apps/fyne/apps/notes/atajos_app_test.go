@@ -44,6 +44,7 @@ func TestLaHojaDeAtajosCuentaLosDeNotepads(t *testing.T) {
 		notas + " | Alt+Shift+→ = " + tr("nav.forward"),
 		notas + " | Alt+↑ Alt+↓ Alt+← Alt+→ = " + tr("shortcuts.moveNote"),
 		notas + " | Esc = " + tr("shortcuts.deselect"),
+		notas + " | " + k("Ctrl+Shift+F") + " = " + tr("note.focusMode"),
 		notas + " | " + k("Ctrl+Z") + " = " + tr("history.undo"),
 		notas + " | " + k("Ctrl+Y") + " = " + tr("history.redo"),
 		diario + " | " + k("Ctrl+D") + " = " + tr("daily.today"),

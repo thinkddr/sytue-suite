@@ -90,6 +90,12 @@ type DeviceEdit struct {
 	// documento no tenía y salieron con la de sustitución (el
 	// `X-Sytue-Letras-Sustituidas` del servicio).
 	SubstitutedLetters int
+	// LostLetters dice que un texto pasado a PDF tenía caracteres que no se han podido
+	// escribir (el `X-Sytue-Letras-Perdidas` del servicio).
+	LostLetters bool
+	// LettersAsText son las que siguen siendo texto al convertirlo en trazados (el
+	// `X-Sytue-Letras-Como-Texto` del servicio).
+	LettersAsText int
 	// RemovedImages son las imágenes que una censura quitó enteras tras la
 	// confirmación (el `X-Sytue-Imagenes-Quitadas` del servicio).
 	RemovedImages int
@@ -191,7 +197,7 @@ func (s *DeviceSession) target(id string, fields map[string]string) (*PDFDoc, er
 }
 
 // Render dibuja páginas con `RenderView` (los mismos campos que `/pdf/render`:
-// `paginas`, `pagina`, `escala`, `formato`, `sin_anotaciones`, `anotaciones`).
+// `paginas`, `pagina`, `escala`, `formato`, `sin_anotaciones`, `anotaciones`, `lineas`).
 func (s *DeviceSession) Render(ctx context.Context, id string, fields map[string]string) (ViewResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -199,7 +205,8 @@ func (s *DeviceSession) Render(ctx context.Context, id string, fields map[string
 	if err != nil {
 		return ViewResult{}, err
 	}
-	return RenderView(ctx, doc, onlyFields(fields, "paginas", "pagina", "escala", "formato", "sin_anotaciones", "anotaciones", "firma"))
+	return RenderView(ctx, doc, onlyFields(fields,
+		"paginas", "pagina", "escala", "formato", "sin_anotaciones", "anotaciones", "lineas", "pintada", "firma"))
 }
 
 // Annotate aplica `ApplyAnnotationOperation`. `author` lo pone el host (la persona
@@ -231,7 +238,7 @@ func (s *DeviceSession) Form(id string, fields map[string]string, filename strin
 		return DeviceEdit{}, err
 	}
 	result, err := ApplyFormOperation(doc, FormOperationInput{
-		Fields:       onlyFields(fields, "op", "pagina", "campos", "valores", "formato"),
+		Fields:       onlyFields(fields, FormFields...),
 		Filename:     filename,
 		Data:         data,
 		DataProvided: data != nil,
@@ -264,9 +271,36 @@ func (s *DeviceSession) FormSheet(ctx context.Context, id string, fields map[str
 	return DeviceEdit{Data: result.Data, ContentType: result.ContentType, Report: result.Report}, err
 }
 
+// Create hace un PDF nuevo de lo copiado: `imagenes-a-pdf`, con una página por fichero, o
+// `texto-a-pdf`, con el texto del primero. Son las de `/pdf/tools`.
+func (s *DeviceSession) Create(op string, files []FicheroSuelto) (DeviceEdit, error) {
+	edit := DeviceEdit{ContentType: "application/pdf"}
+	var err error
+	switch {
+	case len(files) == 0:
+		return DeviceEdit{}, inputError("Nothing to make a PDF of.")
+	case op == "imagenes-a-pdf":
+		imagenes := make([]ImagenAPagina, len(files))
+		for i, f := range files {
+			imagenes[i] = ImagenAPagina{Datos: f.Datos, Nombre: f.Nombre}
+		}
+		edit.Data, err = ImagenesAPDF(imagenes)
+	case op == "texto-a-pdf":
+		var completo bool
+		edit.Data, completo, err = TextoAPDF(string(files[0].Datos))
+		edit.LostLetters = !completo
+	default:
+		return DeviceEdit{}, inputError(fmt.Sprintf("Unknown op: %q.", op))
+	}
+	if err != nil {
+		return DeviceEdit{}, err
+	}
+	return edit, nil
+}
+
 // Pages aplica `ApplyPageOperation` (`combinar`, `extraer` —que, con otro orden, es
-// reordenar—, `borrar`, `rotar`) con los campos `op`, `paginas`, `grados` e
-// `invalidar_firmas`, e `insertar`, `reemplazar` e `indice` (`ApplyPageInsertion`, con los de
+// reordenar—, `borrar`, `rotar`) con los campos `op`, `paginas`, `grados`, `marcadores`
+// (`ApplyPageCombination`) e `invalidar_firmas`, e `insertar`, `reemplazar` e `indice` (`ApplyPageInsertion`, con los de
 // `PageInsertionFields`). Los que juntan reciben los documentos en su orden. `intercalar`,
 // `partir` y `varias` van por `ApplyPageLayout`, con `PageLayoutFields`. Las capas de
 // `/pdf/pages` (`marca-agua`, `fondo`, `numerar`, `bates`, `encabezado`, `pie`, con
@@ -308,7 +342,9 @@ func (s *DeviceSession) Pages(ids []string, fields map[string]string, file []byt
 		out, err = ApplyPageInsertion(op, onlyFields(fields, PageInsertionFields...), docs...)
 	case PageInterleave, PageSplit, PageSheets, PagePoster, PagePrint:
 		out, err = ApplyPageLayout(op, onlyFields(fields, PageLayoutFields...), docs...)
-	case "combinar", "extraer", "borrar", "rotar":
+	case PageCombination:
+		out, err = ApplyPageCombination(fields["marcadores"], docs...)
+	case "extraer", "borrar", "rotar", PageReversal:
 		out, err = ApplyPageOperation(op, fields["paginas"], fields["grados"], docs...)
 	default:
 		return DeviceEdit{}, inputError(fmt.Sprintf("Unknown op: %q.", op))
@@ -362,7 +398,7 @@ func (s *DeviceSession) Edit(id string, fields map[string]string, file []byte) (
 	}
 	edit := DeviceEdit{
 		Data: result.Data, ContentType: result.ContentType, Replacements: result.Replacements,
-		SubstitutedLetters: result.SubstitutedLetters,
+		SubstitutedLetters: result.SubstitutedLetters, LettersAsText: result.LettersAsText,
 	}
 	if result.ContentType == "application/pdf" {
 		edit.Archival = ArchivalChange(doc, result.Data)
@@ -431,7 +467,7 @@ func (s *DeviceSession) Attachment(id string, fields map[string]string) ([]byte,
 	return out, err
 }
 
-// Tool aplica `ApplyToolOperation` (`comprimir`, `recortar`, `grises`, `archivo`,
+// Tool aplica `ApplyToolOperation` (`comprimir`, `optimizable`, `recortar`, `grises`, `archivo`,
 // `comprobar-archivo`, `resumir-comentarios`, `texto-marcado`, `escaneos`, `imprenta`,
 // `comprobar-imprenta`).
 func (s *DeviceSession) Tool(id string, fields map[string]string) (DeviceEdit, error) {

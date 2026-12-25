@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // copiaDeArchivo es la copia PDF/A de una página de 200×200 (pdfDe200).
@@ -26,6 +27,30 @@ func archivado(t *testing.T, d *PDFDoc) *PDFDoc {
 		t.Fatal(err)
 	}
 	return reabrir(t, datos)
+}
+
+// Los metadatos dicen cuándo se hizo la copia y con qué; de lo que no se sabe, no dejan un hueco.
+func TestLoQueDicenLosMetadatosDelArchivo(t *testing.T) {
+	t.Parallel()
+	d := reabrir(t, bytesDePrueba(""))
+	datos, err := PrepararArchivoPDF(d, OpcionesArchivo{Titulo: "Acta", Fecha: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tituloDelXMP(t, datos) != "Acta" || bytes.Contains(datos, []byte("dc:creator")) {
+		t.Error("no dicen solo el título")
+	}
+	for _, s := range []string{"<xmp:CreateDate>2026-03-04T05:06:07Z<", "<xmp:ModifyDate>2026-03-04T05:06:07Z<", "<xmp:CreatorTool>Sytue PDF<"} {
+		if !bytes.Contains(datos, []byte(s)) {
+			t.Errorf("no está %s", s)
+		}
+	}
+	if datos, err = PrepararArchivoPDF(d, OpcionesArchivo{Autor: "Ana"}); err != nil || !bytes.Contains(datos, []byte("<rdf:li>Ana<")) || bytes.Contains(datos, []byte("dc:title")) {
+		t.Errorf("no dicen solo el autor: %v", err)
+	}
+	if datos, err = PrepararArchivoPDF(d, OpcionesArchivo{}); err != nil || bytes.Contains(datos, []byte("xmlns:dc")) {
+		t.Errorf("sin título ni autor dejan el hueco: %v", err)
+	}
 }
 
 // anotacionesDe son las de la primera página.

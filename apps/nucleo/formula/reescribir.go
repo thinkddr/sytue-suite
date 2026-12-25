@@ -17,15 +17,15 @@ import (
 // Las reglas son las de Excel, y es la web la que las fija:
 //
 //   - lo de ANTES del corte no se mueve; lo del corte en adelante, sí;
-//   - una celda borrada pasa a `#¡REF!` —mentir con un cero sería peor—;
-//   - un rango al que le borran un trozo se encoge, y si se lo borran entero, `#¡REF!`;
+//   - una celda borrada pasa a `#REF!` —mentir con un cero sería peor—;
+//   - un rango al que le borran un trozo se encoge, y si se lo borran entero, `#REF!`;
 //   - los `$` NO eximen: anclan al COPIAR, pero aquí el dato se ha movido de verdad.
 //
 // No es ShiftRefs (`desplazar.go`), que es la otra clase de desplazamiento —copiar y
 // autorrellenar—, donde el `$` sí exime. Son dos reglas para dos cosas distintas.
 
 // RefRota es lo que queda de una referencia que ha dejado de existir.
-const RefRota = "#¡REF!"
+const RefRota = "#REF!"
 
 // Desplazamiento es un tramo que se abre (Cantidad > 0) o se cierra (< 0) en un eje, a
 // partir de Desde (base cero). Tope es el tamaño de la rejilla en ese eje: lo que
@@ -238,6 +238,41 @@ func (d Desplazamiento) ReescribirFormulaEn(texto, base string) string {
 		}
 		if nuevo := d.MoverReferencia(r.Texto); nuevo != r.Texto {
 			out = out[:r.Inicio] + nuevo + out[r.Fin:]
+		}
+	}
+	return out
+}
+
+// RenombrarHoja es `renombrarHojaEnFormula` (sheets/nombres.ts): la fórmula tras renombrar
+// una hoja, con cada `Ventas!B4`, `'Ventas'!Total` y tramo `Ene:Ventas!B5` que la cita. La
+// del mismo nombre de OTRO libro (`[Libro.xlsx]Ventas!B4`) no es ella.
+func RenombrarHoja(texto, viejo, nuevo string) string {
+	toks := TokenizeFx(texto)
+	out := texto
+	for k := len(toks) - 1; k > 0; k-- {
+		h := toks[k-1]
+		if toks[k].T != FxBang || (h.T != FxWord && h.T != FxQSheet) {
+			continue
+		}
+		inicio, hojas := h.Inicio, []string{nombreHoja(h)}
+		if h.T == FxQSheet && !strings.EqualFold(hojas[0], viejo) {
+			hojas = strings.Split(hojas[0], ":")
+		}
+		if h.T == FxWord && k > 2 && toks[k-2].T == FxColon && toks[k-3].T == FxWord {
+			inicio, hojas = toks[k-3].Inicio, []string{toks[k-3].V, hojas[0]}
+		}
+		if inicio > 0 && texto[inicio-1] == ']' {
+			continue
+		}
+		cita := false
+		for i, x := range hojas {
+			if strings.EqualFold(x, viejo) {
+				hojas[i], cita = nuevo, true
+			}
+		}
+		if cita {
+			prefijo := PrefijoHoja(strings.Join(hojas, ":"))
+			out = out[:inicio] + strings.TrimSuffix(prefijo, "!") + out[h.Fin:]
 		}
 	}
 	return out

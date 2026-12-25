@@ -7,7 +7,7 @@
  * Lo que se fija: que quien no toca nada firma donde siempre (abajo a la
  * izquierda, [56 56 296 130] en un A4); que cada posición cae dentro del papel
  * en un A4, un A5, una apaisada, un tique y una MediaBox que no empieza en 0,0;
- * que «firmar en todas» se calcula sobre la zona común; y que lo que se ENVÍA al
+ * que en varias páginas se coloca en la primera de ellas; y que lo que se ENVÍA al
  * motor —las tres vías que dejan marca— lleva el recuadro elegido.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -22,12 +22,9 @@ import {
   ANCHO_MINIMO_FIRMA,
   POSICIONES_FIRMA,
   aFracciones,
-  cajaComun,
-  cajaParaFirmar,
   deFracciones,
   encajar,
   escalarRecuadro,
-  giroParaFirmar,
   moverRecuadro,
   recuadroArrastrado,
   rectElegido,
@@ -57,8 +54,6 @@ describe('en una página girada', () => {
     expect(rectFirma('abajoIzquierda', A4, 180)).toEqual([299, 712, 539, 786]);
     expect(rectFirma('abajoIzquierda', A4, 270)).toEqual([56, 546, 130, 786]);
     expect(rectFirma('abajoDerecha', A4, 270)).toEqual([56, 56, 130, 296]);
-    expect(giroParaFirmar([{ rotacion: 0 }, { rotacion: 90 }], 2)).toBe(90);
-    expect(giroParaFirmar([], 1)).toBe(0);
   });
 
   test('arrastrar, agrandar y las fracciones siguen a la pantalla', () => {
@@ -128,20 +123,6 @@ describe('rectFirma', () => {
   test('una MediaBox que no empieza en 0,0 se respeta', () => {
     expect(rectFirma('abajoIzquierda', DESPLAZADA)).toEqual([156, 256, 396, 330]);
     expect(rectFirma('arribaDerecha', DESPLAZADA)).toEqual([416, 862, 656, 936]);
-  });
-});
-
-describe('cajaParaFirmar', () => {
-  const paginas = [{ caja: A4 }, { caja: A5 }];
-  test('la de la página elegida, o la primera si no existe', () => {
-    expect(cajaParaFirmar(paginas, 2, false)).toEqual(A5);
-    expect(cajaParaFirmar(paginas, 9, false)).toEqual(A4);
-    expect(cajaParaFirmar([], 1, false)).toBeUndefined();
-  });
-  test('en todas, la zona que comparten: no se sale de la más pequeña', () => {
-    expect(cajaComun(paginas)).toEqual([0, 0, 420, 595]);
-    const r = rectFirma('arribaDerecha', cajaParaFirmar(paginas, 1, true));
-    expect(dentro(r, A5)).toBe(true);
   });
 });
 
@@ -295,14 +276,93 @@ test('la posición elegida viaja en el cuerpo, con el tamaño de la página', ()
   expect(cuerpo.datos.rect).toEqual([546, 465, 786, 539]);
 });
 
-test('con certificado, el mismo recuadro va en `Rect`', () => {
-  montar([pagina(1, A4)]);
+/** Marca «en varias páginas» y las escribe. */
+function enVarias(escritas: string, cuales = ''): void {
+  act(() => casillaDeVarias()!.click());
+  escribirPaginas(escritas);
+  const lista = [...host.querySelectorAll('select')].at(-1)!;
+  act(() => {
+    lista.value = cuales;
+    lista.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+const casillaDeVarias = () =>
+  [...host.querySelectorAll('label')]
+    .find((l) => l.textContent?.includes(t('pdf.dialog.firmar.somePages')))
+    ?.querySelector<HTMLInputElement>('input');
+const campoDePaginas = () => host.querySelector<HTMLInputElement>('input[placeholder="1,3,5-8"]');
+function escribirPaginas(texto: string): void {
+  act(() => {
+    campoDePaginas()!.value = texto;
+    campoDePaginas()!.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+function conCertificado(): void {
   const pestana = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
     b.textContent?.includes(t('pdf.dialog.firmar.modo.certificado')),
   )!;
-  act(() => {
-    pestana.click();
-  });
+  act(() => pestana.click());
+}
+const DISTINTAS: Pagina[] = [
+  pagina(1, A4),
+  { ...pagina(2, A4), ancho: 842, alto: 595, rotacion: 90 },
+  pagina(3, A4),
+  pagina(4, A5),
+];
+
+test('en varias páginas, se coloca en la primera y viajan las elegidas', () => {
+  montar(DISTINTAS, undefined, { 2: '<svg data-hoja="2"></svg>' });
+  dibujar();
+  expect(host.querySelector('input[type="number"]')).not.toBeNull();
+  enVarias('4,2-3', 'pares');
+  expect(host.textContent).not.toContain(t('pdf.dialog.firmar.somePagesCert'));
+  // El número de una sola página sobra, y se enseña la hoja en la que se coloca.
+  expect(host.querySelector('input[type="number"]')).toBeNull();
+  expect(host.querySelector('[data-hoja="2"]')).not.toBeNull();
+  const { datos } = enviar() as { datos: Record<string, unknown> };
+  expect(datos).toMatchObject({ pagina: 1, todas_las_paginas: true, paginas: '4,2-3:pares' });
+  expect(datos.rect).toEqual(rectFirma('abajoIzquierda', A4, 90));
+});
+
+test('con certificado también viajan, y se dice que es una sola firma', () => {
+  montar(DISTINTAS);
+  conCertificado();
+  expect(host.textContent).not.toContain(t('pdf.dialog.firmar.somePagesCert'));
+  enVarias('4,3');
+  expect(host.textContent).toContain(t('pdf.dialog.firmar.somePagesCert'));
+  const { datos } = enviar() as { datos: Record<string, unknown> };
+  expect(datos).toMatchObject({ Pagina: 2, TodasLasPaginas: true, Paginas: '4,3' });
+  expect(datos.Rect).toEqual(rectFirma('abajoIzquierda', A4));
+});
+
+test('unas páginas que no hay no se envían, y sin firma visible no se preguntan', () => {
+  montar(DISTINTAS);
+  dibujar();
+  enVarias('9');
+  expect(host.querySelector('form')!.checkValidity()).toBe(false);
+  escribirPaginas('');
+  expect(host.querySelector('form')!.checkValidity()).toBe(true);
+  act(() => host.querySelector<HTMLInputElement>('input[data-firma-visible]')!.click());
+  expect(campoDePaginas()).toBeNull();
+  expect(casillaDeVarias()).toBeUndefined();
+  const { datos } = enviar() as { datos: Record<string, unknown> };
+  expect(datos.todas_las_paginas).toBeUndefined();
+});
+
+test('dentro de un campo del documento no se eligen páginas', () => {
+  montar(DISTINTAS, {
+    nombre: 'firma',
+    tipo: 'Sig',
+    pagina: 0,
+    rect: [10, 10, 90, 40],
+    firma: {},
+  } as unknown as Campo);
+  expect(casillaDeVarias()).toBeUndefined();
+});
+
+test('con certificado, el mismo recuadro va en `Rect`', () => {
+  montar([pagina(1, A4)]);
+  conCertificado();
   elegir('abajoDerecha');
   // Sin certificado cargado «Aplicar» está desactivado; el formulario se envía
   // igualmente para mirar el cuerpo, que es lo que importa aquí.
@@ -361,6 +421,7 @@ test('con la aplicación oficial no se ofrece dónde poner la firma', () => {
     pestana.click();
   });
   expect(host.querySelector('input[name="posicion-firma"]')).toBeNull();
+  expect(casillaDeVarias()).toBeUndefined();
 });
 
 /** El área donde se dibuja, con el tamaño de la página en píxeles (1 px = 1 pt). */
@@ -437,12 +498,7 @@ test('el recuadro dibujado se queda al cambiar de pestaña y el certificado lo u
   act(() => {
     area.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 100 }));
   });
-  const pestana = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
-    b.textContent?.includes(t('pdf.dialog.firmar.modo.certificado')),
-  )!;
-  act(() => {
-    pestana.click();
-  });
+  conCertificado();
   const cuerpo = enviar() as { datos: { Rect: Rect } };
   expect(cuerpo.datos.Rect).toEqual(recuadroArrastrado(A4, [300, 742], [300, 742]));
 });
@@ -485,12 +541,7 @@ test('en un campo de firma, la firma va dentro y con lo que pide', () => {
 
 test('sin campo no viaja ninguno', () => {
   montar([pagina(1, A4)]);
-  const pestana = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
-    b.textContent?.includes(t('pdf.dialog.firmar.modo.certificado')),
-  )!;
-  act(() => {
-    pestana.click();
-  });
+  conCertificado();
   const cuerpo = enviar() as { datos: Record<string, unknown> };
   expect('Campo' in cuerpo.datos).toBe(false);
 });

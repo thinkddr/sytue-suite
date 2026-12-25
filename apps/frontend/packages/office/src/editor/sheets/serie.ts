@@ -9,6 +9,7 @@
  * (`test/vectores/calcus-funciones.json`).
  */
 import { formatNumber } from '@sytue/formula/ligero';
+import type { NumFmt } from '../types';
 import { diaDeSemana, fechaDeSerial, serialDeFecha } from './periodos';
 
 export const TIPOS_SERIE = ['linear', 'growth', 'day', 'weekday', 'month', 'year', 'text'] as const;
@@ -163,4 +164,70 @@ export function serieSugerida(
   if (x.d === y.d && meses !== 0)
     return meses % 12 === 0 ? { type: 'year', step: meses / 12 } : { type: 'month', step: meses };
   return { type: 'day', step: Math.round(b - a) };
+}
+
+/** ¿Pone fechas el formato? El propio, o una máscara con el día o el año. */
+export const esFormatoDeFecha = (f: NumFmt | undefined): boolean =>
+  f?.id === 'date' ||
+  (f?.id === 'custom' && /[dy]/i.test((f.mask ?? '').replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '')));
+
+/**
+ * Lo que escribe arrastrar unas celdas: `cuantas` textos detrás de las `semillas`, que van en
+ * el orden en que se arrastra (al subir o ir a la izquierda, `atras`, del revés). null si no
+ * hacen una serie, y entonces se copian.
+ */
+export function serieArrastrada(
+  semillas: readonly unknown[],
+  fecha: boolean,
+  cuantas: number,
+  atras: boolean,
+  listas: readonly (readonly string[])[],
+): string[] | null {
+  const n = semillas.length;
+  const uno = atras ? -1 : 1;
+  if (semillas.every((x) => typeof x === 'number')) {
+    let o: OrdenSerie | null = fecha ? { type: 'day', step: uno } : null;
+    if (n > 1) {
+      o = serieSugerida(semillas[0]!, semillas[1]!, fecha);
+      const sale = valoresDeSerie(semillas[0]!, o, n);
+      if (!semillas.every((x, i) => x === sale[i])) o = null;
+    }
+    if (o)
+      return valoresDeSerie(semillas[0]!, o, n + cuantas)
+        .slice(n)
+        .map(formatNumber);
+    return n > 1 && !fecha ? recta(semillas, cuantas) : null;
+  }
+  if (!semillas.every((x) => typeof x === 'string' && x !== '')) return null;
+  const [a, b] = semillas as string[];
+  const paso = n > 1 ? pasoDeTextos(a!, b!, listas) : uno;
+  const sale = paso === null ? null : textosDeSerie(a!, paso, n + cuantas, listas);
+  return sale && semillas.every((x, i) => x === sale[i]) ? sale.slice(n) : null;
+}
+
+/** Los puntos que siguen en la recta que mejor pasa por los que hay. */
+function recta(ys: readonly number[], cuantas: number): string[] {
+  const n = ys.length;
+  const mx = (n - 1) / 2;
+  const my = ys.reduce((s, y) => s + y, 0) / n;
+  let xy = 0;
+  let xx = 0;
+  ys.forEach((y, x) => {
+    xy += (x - mx) * (y - my);
+    xx += (x - mx) ** 2;
+  });
+  return Array.from({ length: cuantas }, (_, i) => formatNumber(my + (xy / xx) * (n + i - mx)));
+}
+
+/** De cuánto en cuánto va una serie que empieza por esos dos textos; null si no lo es. */
+function pasoDeTextos(a: string, b: string, listas: readonly (readonly string[])[]): number | null {
+  const [x, y] = [a.trim().toLowerCase(), b.trim().toLowerCase()];
+  for (const l of listas) {
+    const i = l.findIndex((t) => t.toLowerCase() === x);
+    const j = l.findIndex((t) => t.toLowerCase() === y);
+    if (i >= 0 && j >= 0) return j - i;
+  }
+  const numero = (t: string): RegExpExecArray | null => /^(.*?)(\d{1,15})$/s.exec(t);
+  const [m, o] = [numero(a), numero(b)];
+  return m && o && m[1] === o[1] ? Number(o[2]) - Number(m[2]) : null;
 }

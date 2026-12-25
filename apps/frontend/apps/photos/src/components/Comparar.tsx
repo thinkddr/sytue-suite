@@ -17,6 +17,9 @@ import { textoAlternativo, urlDeFoto, type Foto } from '../client/photosApi.js';
 import { ampliarEn, ENCAJADA, mover, type Encuadre } from '../lib/encuadre.js';
 import type { useT } from '../i18n/index.js';
 
+/** Cuántas se comparan de una vez: con más, son demasiadas vueltas para decidir algo. */
+export const MAX_COMPARAR = 10;
+
 const PASO_ZOOM = 1.5;
 const PASO_FLECHA = 0.1;
 
@@ -29,7 +32,7 @@ export function Comparar({
 }: {
   t: ReturnType<typeof useT>;
   locale: Locale;
-  /** Dos o más. */
+  /** De dos a `MAX_COMPARAR` (un grupo de repetidas puede traer más). */
   fotos: readonly Foto[];
   alCerrar: () => void;
   /** La elegida y las que sobran, que van a la papelera. */
@@ -89,9 +92,18 @@ export function Comparar({
         </span>
       }
       footer={
-        <Button variant="ghost" onClick={alCerrar}>
-          {t(fotos.length === 2 ? 'compare.keepBoth' : 'common.cancel')}
-        </Button>
+        <>
+          {/* Por cuál va: con seis fotos son cinco preguntas, y sin decirlo parece que no
+              acaba nunca. Se anuncia al cambiar. */}
+          {fotos.length > 2 ? (
+            <span role="status" class="text-text-muted mr-auto text-sm tabular-nums">
+              {t('compare.progress', { index: siguiente - 1, total: fotos.length - 1 })}
+            </span>
+          ) : null}
+          <Button variant="ghost" onClick={alCerrar}>
+            {t(fotos.length === 2 ? 'compare.keepBoth' : 'common.cancel')}
+          </Button>
+        </>
       }
     >
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- los botones son las paradas de Tab; aquí solo se recogen sus atajos */}

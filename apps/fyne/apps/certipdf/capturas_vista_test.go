@@ -94,6 +94,9 @@ func TestCapturasDeLaVista(t *testing.T) {
 			foto("ver-bajada-sepia")
 			correr("ver-lectura-fin")
 			p.pararBajada()
+			p.alternarLectura()
+			foto("ver-modo-lectura")
+			p.alternarLectura()
 			p.ponerPapel(papelNoche)
 			p.leer()
 			hasta(t, func() bool { return p.lee.enMarcha() && p.lee.conVoces })
@@ -105,8 +108,8 @@ func TestCapturasDeLaVista(t *testing.T) {
 			p.ponerGiro(0)
 
 			pestana(PestAnotar)
-			p.trazo.relleno, p.trazo.resto = "#ffd54a", 60
 			elegir(p, Rectangulo)
+			p.barra.ponerTrazo(cambioDeTrazo{Relleno: new("#ffd54a"), Opacidad: new(60)})
 			foto("anotar-trazo")
 			correr("anotar-trazo-fin")
 			p.elegirColor(p.t("pdf.color.other"), "#22c55e", func(string) {})
@@ -176,6 +179,14 @@ func TestCapturasDeLaVista(t *testing.T) {
 			}
 			p.montarDialogo(p.t("pdf.print.some"), ui.DialogoMD, func(a *dialogoAbierto) pintaDialogo { return nuevoDialogoImprimir(a).vista })
 			dialogo("imprimir", func(a *dialogoAbierto) pintaDialogo { return nuevoDialogoImprimir(a).vista })
+			for _, f := range formatosDeExportar[:2] {
+				p.abrirDialogo(DialogoExportar)
+				dialogo("exportar-"+string(f), func(a *dialogoAbierto) pintaDialogo {
+					d := nuevoDialogoExportar(a)
+					d.Formato = f
+					return d.vista
+				})
+			}
 			p.abrirDialogo(DialogoResumen)
 			dialogo("resumen", func(a *dialogoAbierto) pintaDialogo { return nuevoDialogoResumen(a).vista })
 			p.abrirDialogo(DialogoRotulos)
@@ -187,10 +198,11 @@ func TestCapturasDeLaVista(t *testing.T) {
 				d.revisarFilas()
 				return d.vista
 			})
-			p.pedirSello(func(string) {})
+			p.pedirSello(func(selloPropio) {})
 			dialogo("sello", func(a *dialogoAbierto) pintaDialogo {
-				d := &dialogoSello{dialogoDePaginas: dialogoDePaginas{a: a}, texto: entradaDialogo("", 0), ahora: time.Now(), conFecha: true, conNombre: true}
-				d.texto.PonerTexto("Recibido en ventanilla")
+				d := &dialogoSello{dialogoDePaginas: dialogoDePaginas{a: a}, ahora: time.Now(), con: selloPropio{Fecha: true, Hora: true, Nombre: true}}
+				d.preparar()
+				d.texto.PonerTexto("Recibido en ventanilla\n[N.º de entrada]")
 				return d.vista
 			})
 			p.abrirDialogo(DialogoImagenes)

@@ -9,13 +9,15 @@
 import { createPortal, type JSX, type RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
+  copiarAlPortapapeles,
+  useToast,
   Button,
-  Dropdown,
   Icon,
   IconButton,
   Input,
   MenuItem,
   MenuSeparator,
+  abrirSelectorDeDia,
   cx,
   useAtajo,
   useUltimo,
@@ -28,8 +30,8 @@ import type { T } from '../i18n/index.js';
 import {
   capturaRapida,
   diaLocal,
-  abrirSelectorDeDia,
   desplazarDia,
+  desplazarMes,
   diaElegido,
   diaRelativo,
   ENFOQUES,
@@ -43,6 +45,7 @@ import { PLANTILLAS, contenidoPlantilla, type Plantilla } from '../client/planti
 import type { Reciente } from '../client/recuerdos.js';
 import { dailyRange } from '../client/notesApi.js';
 import { AgendaDia, VISTAS_DIARIO, zonaDeDia, type VistaDiario } from './DiasVista.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 import type { CapturaPendiente } from '../client/cola.js';
 
 interface Props {
@@ -197,6 +200,7 @@ export function NotebookDashboard({
   const tasks = notes.filter((n) => n.kind === 'todo' && !n.cancelled_at);
   const done = tasks.filter((n) => n.checked).length;
   const date = notebook.daily_date;
+  const toast = useToast();
   const hoy = diaLocal();
   const tag = intlTag(locale);
   // Los puntos de la barra: qué días de la semana tienen notas y si queda algo
@@ -313,6 +317,17 @@ export function NotebookDashboard({
   const conFiltros = date
     ? vista === 'day' && notes.length > 0
     : tasks.length > 0 || enfoque !== 'all';
+  /** Lo que abren las flechas de la cabecera: el día de al lado o, mirando el mes, el mes. */
+  const alLado = (paso: -1 | 1) =>
+    vista === 'month' ? desplazarMes(date!, paso) : desplazarDia(date!, paso);
+  const copiarPendiente = async (texto: string) => {
+    const hecho = await copiarAlPortapapeles(texto);
+    toast.notify(
+      hecho
+        ? { tone: 'success', title: t('note.textCopied') }
+        : { tone: 'danger', title: t('note.copyFailed') },
+    );
+  };
   const colocarCaptura = (form: JSX.Element) =>
     captureContainer ? createPortal(form, captureContainer) : form;
   return (
@@ -337,9 +352,9 @@ export function NotebookDashboard({
               </h2>
               <div class="notes-day-nav">
                 <IconButton
-                  label={t('daily.previous')}
+                  label={t(vista === 'month' ? 'daily.previousMonth' : 'daily.previous')}
                   disabled={openingDay}
-                  onClick={() => onDay(desplazarDia(date, -1))}
+                  onClick={() => onDay(alLado(-1))}
                 >
                   <Icon name="chevronLeft" size={16} />
                 </IconButton>
@@ -376,9 +391,9 @@ export function NotebookDashboard({
                   }}
                 />
                 <IconButton
-                  label={t('daily.next')}
+                  label={t(vista === 'month' ? 'daily.nextMonth' : 'daily.next')}
                   disabled={openingDay}
-                  onClick={() => onDay(desplazarDia(date, 1))}
+                  onClick={() => onDay(alLado(1))}
                 >
                   <Icon name="chevronRight" size={16} />
                 </IconButton>
@@ -433,8 +448,8 @@ export function NotebookDashboard({
               ) : null}
             </div>
           </header>
-          {/* En «Semana» los siete días ya están debajo, con su cabecera: la tira sobraba. */}
-          {vista === 'week' ? null : (
+          {/* En «Semana» y «Mes» los días ya están debajo, con su cabecera: la tira sobraba. */}
+          {vista === 'week' || vista === 'month' ? null : (
             <div class="notes-week" role="group" aria-label={t('daily.label')}>
               {Array.from({ length: 7 }, (_, i) => desplazarDia(date, i - 3)).map((day) => {
                 const d = fecha(day);
@@ -560,7 +575,7 @@ export function NotebookDashboard({
                 }
               }}
             />
-            <Dropdown
+            <MenuDeAcciones
               label={t('template.label')}
               align="end"
               trigger={(props) => (
@@ -595,7 +610,7 @@ export function NotebookDashboard({
                   ))}
                 </>
               ) : null}
-            </Dropdown>
+            </MenuDeAcciones>
             <IconButton
               type="submit"
               label={saving ? t('note.saving') : t('capture.add')}
@@ -615,13 +630,31 @@ export function NotebookDashboard({
             <li key={c.client_id} class="notes-pending-item">
               <Icon
                 name={c.rechazada ? 'warning' : 'clock'}
-                size={14}
+                size={16}
                 class={c.rechazada ? 'text-danger-text' : 'text-text-subtle'}
               />
-              <span class="text-text-muted min-w-0 flex-1 truncate">{textoPendiente(c)}</span>
+              <span
+                class={cx(
+                  'text-text-muted min-w-0 flex-1',
+                  // Lo que no se pudo guardar se lee antes de decidir qué hacer con ello.
+                  c.rechazada ? 'line-clamp-3 break-words' : 'truncate',
+                )}
+              >
+                {textoPendiente(c)}
+              </span>
               <span class={cx('shrink-0', c.rechazada ? 'text-danger-text' : 'text-text-subtle')}>
                 {t(c.rechazada ? 'capture.rejected' : 'capture.pending')}
               </span>
+              {c.rechazada && textoPendiente(c) ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`${t('editor.copy')}: ${textoPendiente(c)}`}
+                  onClick={() => void copiarPendiente(textoPendiente(c))}
+                >
+                  {t('editor.copy')}
+                </Button>
+              ) : null}
               {c.rechazada && onDescartar ? (
                 <Button
                   variant="ghost"
@@ -643,7 +676,7 @@ export function NotebookDashboard({
             variant="ghost"
             size="xs"
             disabled={disabled || openingDay}
-            leadingIcon={<Icon name="chevronRight" size={14} />}
+            leadingIcon={<Icon name="chevronRight" size={16} />}
             onClick={onCarry}
           >
             {t('daily.carryToToday')}

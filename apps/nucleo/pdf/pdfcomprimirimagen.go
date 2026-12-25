@@ -12,10 +12,9 @@
 package pdf
 
 import (
-	"bytes"
 	"image"
-	"image/jpeg"
 
+	"golang.org/x/image/draw"
 	"golang.org/x/image/math/f64"
 )
 
@@ -26,47 +25,6 @@ const ahorroMinimoImagen = 9
 // minimoPixelesJPEG es el tamaño desde el que una imagen se pasa a JPEG: 100 ×
 // 100. En un icono el JPEG se ve, y lo que ahorra es un kilobyte.
 const minimoPixelesJPEG = 100 * 100
-
-// recodificarImagen baja la resolución y recomprime una imagen a JPEG. Devuelve
-// lo que cambia en su diccionario. false si se queda como está: porque no
-// baja, o porque un JPEG la estropearía (ver muestrasParaJPEG).
-func (a *ajustesCompresion) recodificarImagen(doc *PDFDoc, st *pdfStream) ([]byte, pdfDict, bool) {
-	if a.mascaras[st.Num] {
-		return nil, nil, false
-	}
-	l := &lienzo{d: doc, fuentes: map[string]*fuentePDF{}}
-	img, espacio, ok := l.muestrasParaJPEG(st)
-	if !ok {
-		return nil, nil, false
-	}
-	calidad := calidadEquilibrada
-	if a.nivel == CompresionFuerte {
-		calidad = calidadFuerte
-		// Una imagen no puede dibujarse más ancha que la página, así que todo lo
-		// que pase de ese ancho a 150 ppp está sobremuestreado con seguridad.
-		if maxPx := int(a.anchoMaxPuntos * resolucionObjetivo / 72); maxPx > 16 {
-			img = reducir(img, maxPx)
-		}
-	}
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: calidad}); err != nil {
-		return nil, nil, false
-	}
-	if buf.Len()*10 >= len(st.Raw)*ahorroMinimoImagen {
-		return nil, nil, false
-	}
-	b := img.Bounds()
-	cambios := pdfDict{
-		"Filter":           pdfName("DCTDecode"),
-		"BitsPerComponent": int64(8),
-		"Width":            int64(b.Dx()),
-		"Height":           int64(b.Dy()),
-	}
-	if espacio != "" {
-		cambios["ColorSpace"] = espacio
-	}
-	return buf.Bytes(), cambios, true
-}
 
 // muestrasParaJPEG da las muestras de una imagen como están guardadas, sin
 // /Decode ni pasar por su espacio de color: *image.Gray si es de una
@@ -206,19 +164,15 @@ func (l *lienzo) muestrasSueltas(st *pdfStream, datos []byte) (image.Image, bool
 	return c, true
 }
 
-// reducir escala la imagen a `maxAncho` si pasa de ahí, con el mismo filtro que
-// la reduce al pintarla. Tomar una muestra de cada tantas, como se hacía, deja
-// la letra de un escaneo a escalones.
-func reducir(src image.Image, maxAncho int) image.Image {
+// reducir escala la imagen a ese tamaño, en grises o en RGBA, con el mismo filtro que la reduce
+// al pintarla. Tomar una muestra de cada tantas, como se hacía, deja la letra de un escaneo a
+// escalones.
+func reducir(src image.Image, ancho, alto int) image.Image {
 	b := src.Bounds()
-	if b.Dx() <= maxAncho {
-		return src
-	}
-	alto := max(b.Dy()*maxAncho/b.Dx(), 1)
-	dst := image.NewRGBA(image.Rect(0, 0, maxAncho, alto))
-	s2d := f64.Aff3{float64(maxAncho) / float64(b.Dx()), 0, 0, 0, float64(alto) / float64(b.Dy()), 0}
+	dst := image.NewRGBA(image.Rect(0, 0, ancho, alto))
+	s2d := f64.Aff3{float64(ancho) / float64(b.Dx()), 0, 0, 0, float64(alto) / float64(b.Dy()), 0}
 	if !catmullRomAlineado(dst, s2d, src, b, nil) {
-		return src
+		draw.CatmullRom.Transform(dst, s2d, src, b, draw.Over, nil)
 	}
 	if _, gris := src.(*image.Gray); !gris {
 		return dst

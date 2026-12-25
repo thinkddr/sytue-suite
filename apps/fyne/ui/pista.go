@@ -593,6 +593,12 @@ func (r *pistaRenderer) Layout(t fyne.Size) {
 		// un control pegado EXACTAMENTE a la esquina, que se queda sin volteo.
 		if abs = d.AbsolutePositionForObject(r.p); !abs.IsZero() {
 			ventana = c.Size()
+			// Un emergente recorta lo que lleva: su pista tiene que caber en él.
+			if cp, es := c.Overlays().Top().(*capa); es {
+				if e, es := cp.panel.(*Emergente); es {
+					abs, ventana = abs.Subtract(d.AbsolutePositionForObject(e)), e.Size()
+				}
+			}
 		}
 	}
 	pos, lado, flecha := colocarPista(ancla, m, abs, ventana, r.p.preferido())

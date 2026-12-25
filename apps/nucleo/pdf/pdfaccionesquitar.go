@@ -53,6 +53,11 @@ type sitioCambiado struct {
 // QuitarAccionesPDF da el documento sin esas acciones. Lo que lanzaba una detrás se sigue
 // haciendo, en el mismo orden.
 func QuitarAccionesPDF(doc *PDFDoc, c CambioDeAcciones) ([]byte, error) {
+	return quitarAcciones(doc, c, false)
+}
+
+// quitarAcciones lo hace, y en claro si se va a volver a leer.
+func quitarAcciones(doc *PDFDoc, c CambioDeAcciones, enClaro bool) ([]byte, error) {
 	if len(c.IDs) == 0 && len(c.Tipos) == 0 {
 		return nil, inputError("Choose which actions to remove.")
 	}
@@ -60,6 +65,7 @@ func QuitarAccionesPDF(doc *PDFDoc, c CambioDeAcciones) ([]byte, error) {
 		d: doc, e: NuevoEnsambladorPDF(), donde: map[string]int{},
 		nuevos: map[uintptr]pdfDict{}, calculos: map[uintptr]bool{},
 	}
+	q.e.enClaro = enClaro
 	pedidas := map[string]bool{}
 	for _, id := range c.IDs {
 		pedidas[id] = true
@@ -284,7 +290,7 @@ func (d *PDFDoc) guionesXFA() (*paquetesXFA, []guionXFA) {
 			ruta = append(slices.Clip(ruta), nombre)
 		}
 		for _, h := range n.elementos("") {
-			cuando := ""
+			var cuando string
 			switch h.local() {
 			case "event":
 				if cuando = eventosXFA[h.attr("activity")]; cuando == "" {
@@ -324,7 +330,7 @@ func accionXFA(n *nodoXML) (AccionDelDocumento, bool) {
 		a.Codigo, a.Hace = guionParaLeer(crudo), loQuePide(a, crudo)
 		return a, a.Codigo != ""
 	case "submit":
-		a.Tipo, a.Adonde = "SubmitForm", recortarLetras(recortarMetadato(n.attr("target")), maxLetrasDeAdonde)
+		a.Tipo, a.Adonde = "SubmitForm", adondeParaLeer(n.attr("target"))
 		a.Hace = loQuePide(a, "")
 		return a, true
 	}

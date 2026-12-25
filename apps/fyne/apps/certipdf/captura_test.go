@@ -30,7 +30,7 @@ func TestCapturaDeLaCinta(t *testing.T) {
 	}
 	b := NuevaBarra(identidad)
 	b.Elegir(PestAnotar)
-	b.Color = 3
+	b.ponerTrazo(cambioDeTrazo{Color: &ColoresAnotacion[3].Hex})
 	w := ventanaSinRelleno(b.Objeto())
 	defer w.Close()
 	w.Resize(fyne.NewSize(680, AltoBarra()))
@@ -102,7 +102,7 @@ func TestCapturaDeLaHoja(t *testing.T) {
 	const zoom = 0.6
 	marcas := []Marca{
 		{Rect: Rect{60, 640, 300, 700}, Clase: MarcaAnotacion, Titulo: "anotación"},
-		{Rect: Rect{60, 500, 260, 540}, Clase: MarcaCensura, Titulo: "censura"},
+		{Rect: Rect{60, 500, 260, 540}, Clase: MarcaCensura, objeto: nuevaZonaCensurada(nil, 200, 40, 0)},
 		{Rect: Rect{60, 380, 340, 420}, Clase: MarcaCampo, Titulo: "campo"},
 	}
 	h := NuevaHoja(p, zoom, HojaSinDibujar,

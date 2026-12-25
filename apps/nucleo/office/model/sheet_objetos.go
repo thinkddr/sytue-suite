@@ -7,6 +7,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // Los OBJETOS de una hoja de Calcus —tablas con formato, minigráficos, gráficos y
@@ -178,7 +180,7 @@ func hojaCitada(h string) string {
 			simple = false
 		}
 	}
-	if simple && (h[0] < '0' || h[0] > '9') {
+	if simple && (h[0] < '0' || h[0] > '9') && !formula.HojaDudosa(h) {
 		return h
 	}
 	return "'" + strings.ReplaceAll(h, "'", "''") + "'"

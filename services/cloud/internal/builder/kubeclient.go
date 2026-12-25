@@ -4,11 +4,13 @@
 package builder
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"maps"
-	"strings"
+	"regexp"
+	"slices"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -85,7 +87,7 @@ func newKubeJobClientFor(cs kubernetes.Interface, cfg KubeJobConfig) *KubeJobCli
 	if crane == "" {
 		crane = "gcr.io/go-containerregistry/crane:v0.22.1@sha256:1f968817b95790bed063f71175aa6b8ff879fa17064020415f3e18bb6e6a36e1"
 	}
-	return &KubeJobClient{cs: cs, pollInterval: poll, buildkitImage: img, craneImage: crane, cacheVolumeSize: "2Gi"}
+	return &KubeJobClient{cs: cs, pollInterval: poll, buildkitImage: img, craneImage: crane, cacheVolumeSize: "6Gi"}
 }
 
 // restConfig deriva la configuración REST de Kubernetes: in-cluster si la ruta
@@ -124,6 +126,13 @@ func (c *KubeJobClient) Submit(ctx context.Context, spec JobSpec) (string, error
 			return "", fmt.Errorf("builder: crear ConfigMap del Dockerfile: %w", err)
 		}
 	}
+	if len(spec.BuildEnv) > 0 {
+		cm := ownedConfigMap(buildEnvName(spec.Name), spec, created, spec.BuildEnv)
+		if _, err := c.cs.CoreV1().ConfigMaps(spec.Namespace).Create(ctx, cm, metav1.CreateOptions{}); err != nil {
+			_ = c.Cleanup(context.WithoutCancel(ctx), spec.Namespace, created.Name)
+			return "", fmt.Errorf("builder: crear ConfigMap de variables: %w", err)
+		}
+	}
 	if spec.GitSSHKeyContent != "" {
 		sec := gitSSHSecret(spec, created)
 		if _, err := c.cs.CoreV1().Secrets(spec.Namespace).Create(ctx, sec, metav1.CreateOptions{}); err != nil {
@@ -145,37 +154,49 @@ func (c *KubeJobClient) Submit(ctx context.Context, spec JobSpec) (string, error
 // Wait bloquea hasta que el Job termina (éxito o fallo) o se cancela el
 // contexto, y devuelve el resultado junto con los logs del Pod. Implementa
 // JobClient.
-func (c *KubeJobClient) Wait(ctx context.Context, namespace, name string, isCanceled func() bool) (bool, []byte, error) {
+func (c *KubeJobClient) Wait(ctx context.Context, namespace, name string, isCanceled func() bool) (JobOutcome, error) {
 	ticker := time.NewTicker(c.pollInterval)
 	defer ticker.Stop()
 
+	fails := 0
 	for {
 		if isCanceled != nil && isCanceled() {
-			logs := c.collectLogs(context.WithoutCancel(ctx), namespace, name)
+			out := c.outcome(context.WithoutCancel(ctx), namespace, name)
 			_ = c.Cleanup(context.WithoutCancel(ctx), namespace, name)
-			return false, logs, fmt.Errorf("build cancelada")
+			return out, fmt.Errorf("build cancelada")
 		}
 		job, err := c.cs.BatchV1().Jobs(namespace).Get(ctx, name, metav1.GetOptions{})
 		if err != nil {
-			return false, nil, fmt.Errorf("builder: consultar Job %s: %w", name, err)
-		}
-		if done, ok := jobResult(job); ok {
-			logs := c.collectLogs(ctx, namespace, name)
-			digest := c.podTerminationDigest(ctx, namespace, name)
-			if digest != "" {
-				logs = append(logs, []byte("\n__digest__="+digest)...)
+			// El API server se reinicia, o un Get se pierde: dar la compilación por
+			// fallida a la primera tiraba veinte minutos de trabajo que seguía en marcha.
+			// Que el Job no exista sí es definitivo.
+			fails++
+			if apierrors.IsNotFound(err) || (fails > maxWaitFails && ctx.Err() == nil) {
+				return JobOutcome{}, fmt.Errorf("builder: consultar Job %s: %w", name, err)
 			}
-			return done, logs, nil
+		} else {
+			fails = 0
+			if done, ok := jobResult(job); ok {
+				out := c.outcome(ctx, namespace, name)
+				out.Succeeded = done
+				if done {
+					out.Reason = ""
+				}
+				return out, nil
+			}
 		}
 		select {
 		case <-ctx.Done():
 			// Intenta capturar logs parciales antes de rendirse.
-			logs := c.collectLogs(context.WithoutCancel(ctx), namespace, name)
-			return false, logs, ctx.Err()
+			return c.outcome(context.WithoutCancel(ctx), namespace, name), ctx.Err()
 		case <-ticker.C:
 		}
 	}
 }
+
+// maxWaitFails son los fallos seguidos al consultar un Job que se toleran: con el sondeo
+// de tres segundos, un minuto sin API server.
+const maxWaitFails = 20
 
 // Cleanup elimina el Job y sus Pods (propagación en segundo plano). Implementa
 // JobClient.
@@ -208,63 +229,135 @@ func jobResult(job *batchv1.Job) (succeeded, ok bool) {
 	return false, false
 }
 
-// collectLogs recupera los logs del Pod del Job (best-effort). Kaniko emite el
-// progreso y errores de la build por stdout.
-func (c *KubeJobClient) collectLogs(ctx context.Context, namespace, jobName string) []byte {
+// maxStepLog es lo que se guarda del registro de cada paso. De un registro largo interesa
+// el final, que es donde está el error.
+const maxStepLog = 4 << 20
+
+// outcome reúne lo que dejó el Pod de un Job: los registros de TODOS sus pasos, el digest
+// de la imagen publicada y, si alguno falló, cuál y cómo (best-effort).
+//
+// Compilar ocurre en los initContainers y el contenedor principal solo publica. Leer solo
+// el principal —lo que hace GetLogs sin decir cuál— dejaba sin registro justo a las
+// compilaciones que fallan, porque ese contenedor no llega a arrancar.
+func (c *KubeJobClient) outcome(ctx context.Context, namespace, jobName string) JobOutcome {
 	pods, err := c.cs.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
 		LabelSelector: "job-name=" + jobName,
 	})
 	if err != nil || len(pods.Items) == 0 {
-		return nil
+		return JobOutcome{Reason: "la compilación no llegó a empezar"}
 	}
-	// Usa el Pod más reciente del Job.
-	pod := pods.Items[len(pods.Items)-1]
-	rc, err := c.cs.CoreV1().Pods(namespace).GetLogs(pod.Name, &corev1.PodLogOptions{}).Stream(ctx)
-	if err != nil {
-		return nil
+	pod := pods.Items[len(pods.Items)-1] // backoffLimit 0: solo hay uno
+	st := make(map[string]corev1.ContainerStatus)
+	for _, cs := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		st[cs.Name] = cs
 	}
-	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, 8<<20)) // límite 8 MiB
-	if err != nil {
-		return data
+	var out JobOutcome
+	if pod.Status.Reason == "DeadlineExceeded" {
+		out.Reason = "la compilación ha superado el tiempo máximo"
 	}
-	return data
+	var logs bytes.Buffer
+	for _, ct := range slices.Concat(pod.Spec.InitContainers, pod.Spec.Containers) {
+		data := c.stepLog(ctx, namespace, pod.Name, ct.Name)
+		if len(data) > 0 {
+			fmt.Fprintf(&logs, "==> %s\n%s\n", ct.Name, bytes.TrimRight(data, "\n"))
+		}
+		end := st[ct.Name].State.Terminated
+		if end != nil && end.ExitCode != 0 && out.Reason == "" {
+			out.Reason = stepFailure(ct.Name, end)
+		}
+		// El digest lo dice el paso que publica: el exporter de CNB en su mensaje de
+		// terminación, y crane al final de su salida. El de clonar dice el commit, con el
+		// asunto que le puso su autor: de ahí no se saca nunca una imagen.
+		if m := commitRe.FindStringSubmatch(terminationMessage(end)); m != nil && ct.Name == gitCloneStep {
+			out.Commit, out.CommitMessage = m[1], m[2]
+		} else if ct.Name != gitCloneStep {
+			out.Digest = firstNonEmpty(digestRe.FindString(terminationMessage(end)), out.Digest)
+		}
+		if ct.Name == "push" {
+			if m := pushedRe.FindAllSubmatch(data, -1); len(m) > 0 {
+				out.Digest = string(m[len(m)-1][1])
+			}
+		}
+	}
+	out.Logs = logs.Bytes()
+	return out
 }
 
-// podTerminationDigest lee el digest que Kaniko escribe en termination-log.
-func (c *KubeJobClient) podTerminationDigest(ctx context.Context, namespace, jobName string) string {
-	pods, err := c.cs.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
-		LabelSelector: "job-name=" + jobName,
-	})
-	if err != nil || len(pods.Items) == 0 {
+func terminationMessage(end *corev1.ContainerStateTerminated) string {
+	if end == nil {
 		return ""
 	}
-	pod := pods.Items[len(pods.Items)-1]
-	// El digest lo escribe en /dev/termination-log quien construye la imagen:
-	// Kaniko como initContainer (path Dockerfile) o el exporter de CNB como
-	// contenedor principal (path buildpacks). Se recorren ambos y se toma el primer
-	// mensaje de terminación que contenga un sha256.
-	statuses := append(append([]corev1.ContainerStatus{}, pod.Status.InitContainerStatuses...), pod.Status.ContainerStatuses...)
-	for _, cs := range statuses {
-		if cs.State.Terminated == nil || cs.State.Terminated.Message == "" {
-			continue
-		}
-		if d := extractDigest(strings.TrimSpace(cs.State.Terminated.Message)); d != "" {
-			return d
-		}
-	}
-	return ""
+	return end.Message
 }
 
-func extractDigest(s string) string {
-	if i := strings.Index(s, "sha256:"); i >= 0 {
-		d := s[i:]
-		if j := strings.IndexAny(d, " \t\n\r"); j > 0 {
-			d = d[:j]
-		}
-		return d
+// gitCloneStep es el paso que clona el repositorio.
+const gitCloneStep = "git-clone"
+
+var (
+	commitRe = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64}) ?(.*)`)
+	digestRe = regexp.MustCompile(`sha256:[0-9a-f]{64}`)
+	// pushedRe es la referencia que crane imprime al acabar (`registro/app@sha256:…`).
+	// Antes escribe una línea por cada capa que sube, también con su sha256: quedarse con
+	// el primero que apareciera desplegaba el digest de una capa, que no es una imagen.
+	pushedRe = regexp.MustCompile(`@(sha256:[0-9a-f]{64})`)
+)
+
+// stepLog lee el final del registro de un contenedor del Pod.
+func (c *KubeJobClient) stepLog(ctx context.Context, namespace, pod, container string) []byte {
+	rc, err := c.cs.CoreV1().Pods(namespace).GetLogs(pod, &corev1.PodLogOptions{Container: container}).Stream(ctx)
+	if err != nil {
+		return nil // el paso no llegó a empezar
 	}
-	return ""
+	defer rc.Close()
+	return tail(rc, maxStepLog)
+}
+
+// tail lee r entero sin guardar más que sus últimos n bytes, desde un principio de línea.
+func tail(r io.Reader, n int) []byte {
+	buf := make([]byte, 0, 64<<10)
+	chunk := make([]byte, 32<<10)
+	cut := false
+	for {
+		k, err := r.Read(chunk)
+		buf = append(buf, chunk[:k]...)
+		if len(buf) > 2*n {
+			buf, cut = append(buf[:0], buf[len(buf)-n:]...), true
+		}
+		if err != nil {
+			break
+		}
+	}
+	if len(buf) > n {
+		buf, cut = buf[len(buf)-n:], true
+	}
+	if cut {
+		if i := bytes.IndexByte(buf, '\n'); i >= 0 {
+			buf = buf[i+1:]
+		}
+		buf = append([]byte("[… principio del registro recortado …]\n"), buf...)
+	}
+	return buf
+}
+
+// stepNames son los pasos de una compilación en palabras.
+var stepNames = map[string]string{
+	"git-clone":   "descargar el repositorio",
+	"build":       "construir la imagen",
+	"push":        "publicar la imagen",
+	"cnb-detect":  "reconocer el tipo de proyecto",
+	"cnb-build":   "construir la aplicación",
+	"cnb-export":  "montar la imagen",
+	"cnb-pull":    "publicar la imagen",
+	"cnb-analyze": "preparar la imagen",
+	"cnb-restore": "recuperar la caché",
+}
+
+func stepFailure(name string, end *corev1.ContainerStateTerminated) string {
+	step := firstNonEmpty(stepNames[name], name)
+	if end.Reason == "OOMKilled" {
+		return "la compilación se quedó sin memoria al " + step
+	}
+	return fmt.Sprintf("la compilación falló al %s (código %d)", step, end.ExitCode)
 }
 
 // jobFor elige la forma del Job según la estrategia del JobSpec: el lifecycle de
@@ -332,7 +425,7 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 	// Primer initContainer: clona con la credencial efímera y host key fijada.
 	// El builder que ejecuta código del tenant corre después sin credencial git.
 	gitClone := corev1.Container{
-		Name:            "git-clone",
+		Name:            gitCloneStep,
 		Image:           spec.GitImage,
 		Command:         []string{"/bin/sh", "-c", gitCloneScript},
 		SecurityContext: restrictedContainerSecurityContext(),
@@ -374,16 +467,19 @@ func (c *KubeJobClient) buildJob(spec JobSpec) *batchv1.Job {
 		Args:    spec.Args,
 		Env: []corev1.EnvVar{
 			{Name: "BUILDKITD_FLAGS", Value: "--oci-worker-no-process-sandbox"},
-			// XDG_RUNTIME_DIR y HOME en el emptyDir: buildkitd escribe ahí su
-			// estado y siendo non-root no tiene otro sitio escribible.
-			{Name: "XDG_RUNTIME_DIR", Value: "/workspace/.buildkit"},
-			{Name: "HOME", Value: "/workspace"},
+			// XDG_RUNTIME_DIR y HOME en su propio volumen: buildkitd guarda ahí todo su
+			// estado. En /workspace, que es el contexto, cada build se mandaba a sí misma
+			// las capas que iba creando.
+			{Name: "XDG_RUNTIME_DIR", Value: "/cache/run"},
+			{Name: "HOME", Value: "/cache"},
 		},
 		SecurityContext: restrictedContainerSecurityContext(),
 		Resources:       buildResourceRequirements(),
 		VolumeMounts: []corev1.VolumeMount{
 			{Name: "workspace", MountPath: "/workspace"},
 			{Name: "cache", MountPath: "/cache"},
+			// buildctl-daemonless.sh crea ahí sus ficheros y el rootfs es de solo lectura.
+			{Name: "tmp", MountPath: "/tmp"},
 		},
 	}
 
@@ -551,8 +647,16 @@ func configMapNameFor(jobName string) string { return jobName + "-dockerfile" }
 // en cascada cuando el Job desaparece (Cleanup o TTLSecondsAfterFinished), sin
 // dejar ConfigMaps huérfanos a escala.
 func dockerfileConfigMap(spec JobSpec, owner *batchv1.Job) *corev1.ConfigMap {
+	return ownedConfigMap(configMapNameFor(spec.Name), spec, owner,
+		map[string]string{generatedDockerfileName: spec.DockerfileContent})
+}
+
+// buildEnvName es el ConfigMap con las variables que ven los buildpacks.
+func buildEnvName(jobName string) string { return jobName + "-env" }
+
+func ownedConfigMap(name string, spec JobSpec, owner *batchv1.Job, data map[string]string) *corev1.ConfigMap {
 	return &corev1.ConfigMap{
-		Name:      configMapNameFor(spec.Name),
+		Name:      name,
 		Namespace: spec.Namespace,
 		Labels: map[string]string{
 			"app.kubernetes.io/managed-by": "sytue-cloud",
@@ -564,7 +668,7 @@ func dockerfileConfigMap(spec JobSpec, owner *batchv1.Job) *corev1.ConfigMap {
 			Name:       owner.Name,
 			UID:        owner.UID,
 		}},
-		Data: map[string]string{generatedDockerfileName: spec.DockerfileContent},
+		Data: data,
 	}
 }
 

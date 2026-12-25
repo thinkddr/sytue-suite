@@ -77,6 +77,8 @@ export interface ResultadoSubida {
   fotos: Foto[];
   /** Nombres de los ficheros que no se pudieron subir o indexar. */
   fallos: string[];
+  /** Se paró antes de acabar: lo que quedaba no se ha intentado. */
+  parada?: true;
   /** Nombres de las que quedaron cifradas en el Drive de la bóveda (no van al índice). */
   cifradas: string[];
   /**
@@ -106,6 +108,10 @@ export async function subirFotos(
   opciones: {
     /** Abre (una vez) el destino cifrado. Sin él, la bóveda cuenta como fallo. */
     cifrado?: () => Promise<DestinoCifrado>;
+    /** Se pregunta antes de cada una: con `false` acaba la que va y no empieza otra. */
+    seguir?: () => boolean;
+    /** Cada fichero que cuenta como fallo, para poder reintentar solo esos. */
+    alFallar?: (fichero: File) => void;
   } = {},
 ): Promise<ResultadoSubida> {
   const resultado: ResultadoSubida = { fotos: [], fallos: [], cifradas: [] };
@@ -115,6 +121,10 @@ export async function subirFotos(
   let destino: Promise<DestinoCifrado> | undefined;
   let hechas = 0;
   for (const [i, f] of ficheros.entries()) {
+    if (opciones.seguir?.() === false) {
+      resultado.parada = true;
+      break;
+    }
     try {
       if (modo === 'servidor') {
         try {
@@ -152,6 +162,7 @@ export async function subirFotos(
         break;
       }
       resultado.fallos.push(f.name);
+      opciones.alFallar?.(f);
     }
     onProgreso(++hechas, ficheros.length);
   }

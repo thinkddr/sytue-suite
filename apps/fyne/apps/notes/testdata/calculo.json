@@ -1,0 +1,212 @@
+[
+  {
+    "antes": "12*3",
+    "decimal": ",",
+    "quiere": "36"
+  },
+  {
+    "antes": "Total 12*3",
+    "decimal": ",",
+    "quiere": "36"
+  },
+  {
+    "antes": "3 + 4 ",
+    "decimal": ",",
+    "quiere": " 7"
+  },
+  {
+    "antes": "10/4",
+    "decimal": ",",
+    "quiere": "2,5"
+  },
+  {
+    "antes": "10/4",
+    "decimal": ".",
+    "quiere": "2.5"
+  },
+  {
+    "antes": "1.5 + 1 ",
+    "decimal": ",",
+    "quiere": " 2.5"
+  },
+  {
+    "antes": "1.234,50 + 1",
+    "decimal": ",",
+    "quiere": "1235,5"
+  },
+  {
+    "antes": "2+3*4",
+    "decimal": ",",
+    "quiere": "14"
+  },
+  {
+    "antes": "(2+3)×4",
+    "decimal": ",",
+    "quiere": "20"
+  },
+  {
+    "antes": "20 ÷ 8 ",
+    "decimal": ",",
+    "quiere": " 2,5"
+  },
+  {
+    "antes": "2^10",
+    "decimal": ",",
+    "quiere": "1024"
+  },
+  {
+    "antes": "-2^2 + 1",
+    "decimal": ",",
+    "quiere": "-3"
+  },
+  {
+    "antes": "5 * -3",
+    "decimal": ",",
+    "quiere": "-15"
+  },
+  {
+    "antes": "200 + 10%",
+    "decimal": ",",
+    "quiere": "220"
+  },
+  {
+    "antes": "200 - 10%",
+    "decimal": ",",
+    "quiere": "180"
+  },
+  {
+    "antes": "200 * 10%",
+    "decimal": ",",
+    "quiere": "20"
+  },
+  {
+    "antes": "0,1 + 0,2",
+    "decimal": ",",
+    "quiere": "0,3"
+  },
+  {
+    "antes": "1/3",
+    "decimal": ",",
+    "quiere": "0,333333333333"
+  },
+  {
+    "antes": "5 - 5",
+    "decimal": ",",
+    "quiere": "0"
+  },
+  {
+    "antes": "el 24 3+4",
+    "decimal": ",",
+    "quiere": "7"
+  },
+  {
+    "antes": "- 3 + 2",
+    "decimal": ",",
+    "quiere": "5"
+  },
+  {
+    "antes": "10%",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "42",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "1/0",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "2026-12-24",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "24/12/2026",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "casa2+2",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "3 + ",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "(2+3",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "3 4",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "a+b",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "10^20",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "1234567890123+1",
+    "decimal": ",",
+    "quiere": "1234567890124"
+  },
+  {
+    "antes": "100000000000000 + 0,25",
+    "decimal": ",",
+    "quiere": "100000000000000"
+  },
+  {
+    "antes": "x * 3 + 4",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "total - 3 + 2",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "(x + 3*2",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "+3 + 2",
+    "decimal": ",",
+    "quiere": "5"
+  },
+  {
+    "antes": "10/5-2000",
+    "decimal": ",",
+    "quiere": "-1998"
+  },
+  {
+    "antes": "(24/12/2026)",
+    "decimal": ",",
+    "quiere": null
+  },
+  {
+    "antes": "24-12-2026",
+    "decimal": ",",
+    "quiere": null
+  }
+]

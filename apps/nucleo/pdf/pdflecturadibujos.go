@@ -244,7 +244,8 @@ func casiDentro(fuera, dentro [4]float64) bool {
 	return !cajaVacia(c) && superficie(c) >= casiEntero*superficie(dentro)
 }
 
-func superficie(c [4]float64) float64 { return (c[2] - c[0]) * (c[3] - c[1]) }
+// superficie es la de una caja; la que comparten dos que no se tocan es 0.
+func superficie(c [4]float64) float64 { return max(0, c[2]-c[0]) * max(0, c[3]-c[1]) }
 
 // marco le suma el recuadro que lo lleva, con todo lo que hay en él.
 func (j *juntaDeDibujos) marco(x *dibujoDePagina) {

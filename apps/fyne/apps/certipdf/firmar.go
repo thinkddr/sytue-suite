@@ -67,7 +67,9 @@ type dialogoFirmar struct {
 	// El certificado: un .p12, o el certificado y la clave en PEM.
 	pkcs12, certificado, clavePrivada ficheroElegido
 	claveP12, motivo, lugar, pagina   *ui.Entrada
-	visible, todas, bloquear          bool
+	visible, varias, bloquear         bool
+	// cuales son las páginas, si se firma en varias.
+	cuales *campoDePaginas
 	// posicion es dónde cae la firma visible (firmaposicion.go); miniatura, la que se
 	// pinta ahora, para saber si escribir otra página la cambia.
 	posicion  PosicionFirma
@@ -138,12 +140,12 @@ type RubricaGuardada interface {
 }
 
 func nuevoDialogoFirmar(a *dialogoAbierto) *dialogoFirmar {
-	d := &dialogoFirmar{a: a, modo: "mano", visible: true, posicion: posicionesFirma[0]}
+	d := &dialogoFirmar{a: a, modo: "mano", visible: true, posicion: posicionesFirma[0], cuales: a.campoConCuales()}
 	d.lienzo = nuevoLienzoFirma(func() { a.rehacer() })
 	d.claveP12 = entradaDialogo("", 0)
 	d.claveP12.Contrasena(true)
 	d.motivo, d.lugar = entradaDialogo("", 0), entradaDialogo("", 0)
-	d.pagina = ui.NuevaEntrada("").ConPropia(ui.CampoPropio{MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border"})
+	d.pagina = ui.NuevaEntrada("").ConPropia(ui.CampoPropio{MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border", Tactil: true})
 	d.pagina.Radio, d.pagina.Ancho = tema.RadioMD, tema.Espacio(16)
 	d.pagina.PonerTexto("1")
 	if r := a.p.Rubrica; r != nil {
@@ -250,9 +252,15 @@ func (d *dialogoFirmar) vista(ancho float32) fyne.CanvasObject {
 	}
 	d.miniatura, d.dibujo = nil, nil
 	// En un campo, el sitio es el suyo: ni recuadro ni página que elegir.
-	if d.campo == nil {
+	if d.campo == nil && d.modo != "oficial" {
 		partes = append(partes, d.opciones(ancho))
-		if d.visible && d.modo != "oficial" {
+		if d.enVarias() {
+			partes = append(partes, d.cuales.vista(a.p.tv, "", ancho))
+			if d.modo == "certificado" {
+				partes = append(partes, notaDialogo(a.t("pdf.dialog.firmar.somePagesCert"), ancho))
+			}
+		}
+		if d.visible {
 			partes = append(partes, d.posicionDeFirma(ancho))
 		}
 	}
@@ -437,18 +445,18 @@ func casillaDeFirma(rotulo string, marcada bool, alCambiar func(bool)) *casillaN
 	return c
 }
 
-// opciones es la fila `flex items-center gap-4` del recuadro: enseñarlo, en todas las
-// páginas y en cuál. A lo estrecho (medido a 360) las tres `<label>` encogen como en CSS
+// opciones es la fila `flex items-center gap-4` del recuadro: enseñarlo, en varias
+// páginas o en cuál. A lo estrecho (medido a 360) las tres `<label>` encogen como en CSS
 // y sus rótulos se parten en renglones, con la casilla y el campo centrados en el alto.
 func (d *dialogoFirmar) opciones(ancho float32) fyne.CanvasObject {
 	a := d.a
 	casillas := []*casillaNativa{casillaDeFirma(a.t("pdf.dialog.firmar.visible"), d.visible, func(v bool) { d.visible = v; a.rehacer() })}
 	if d.visible {
-		casillas = append(casillas, casillaDeFirma(a.t("pdf.dialog.firmar.allPages"), d.todas, func(v bool) { d.todas = v; a.rehacer() }))
+		casillas = append(casillas, casillaDeFirma(a.t("pdf.dialog.firmar.somePages"), d.varias, func(v bool) { d.varias = v; a.rehacer() }))
 	}
 	e, hueco := tema.TextoXS, tema.Espacio(1.5)
 	pagina := a.t("pdf.dialog.firmar.page")
-	conPagina := d.visible && !d.todas
+	conPagina := d.visible && !d.varias
 	if a.estrecha() {
 		// Por debajo de `sm`, una debajo de otra: en fila, a 390, eran tres columnas con
 		// el rótulo partido en tres renglones (auditoría del 2026-11-24).
@@ -782,25 +790,35 @@ func vigilarFirmado(carpeta, original string, abrir func(string)) {
 
 // ---- firmar ----
 
-// numeroDePagina es la página escrita en «Página» (1-based); cero si no es un número.
+// numeroDePagina es la página en que se coloca (1-based); cero si no es un número. En varias,
+// la primera: es donde va la firma, y el motor la lleva a las demás.
 func (d *dialogoFirmar) numeroDePagina() int {
 	if d.campo != nil {
 		return d.campo.Pagina + 1
+	}
+	if d.enVarias() {
+		if elegidas := d.cuales.elegidas(); len(elegidas) > 0 {
+			return slices.Min(elegidas)
+		}
+		return 1
 	}
 	n, _ := strconv.Atoi(strings.TrimSpace(d.pagina.Texto()))
 	return n
 }
 
-// rectVisible es el recuadro de la posición elegida sobre la página donde se firma (o la
-// zona común, si se firma en todas). El MISMO para las tres vías que dejan marca —a
-// mano, imagen y certificado, también el del sistema—: elegir el sitio y que luego cada
-// una lo pusiera donde quisiera sería peor que no dejar elegir.
+// enVarias dice si se firma en las páginas de `cuales`: hace falta un dibujo que repetir.
+func (d *dialogoFirmar) enVarias() bool { return d.varias && d.visible && d.campo == nil }
+
+// rectVisible es el recuadro de la posición elegida sobre la página donde se firma. El
+// MISMO para las tres vías que dejan marca —a mano, imagen y certificado, también el del
+// sistema—: elegir el sitio y que luego cada una lo pusiera donde quisiera sería peor que
+// no dejar elegir.
 func (d *dialogoFirmar) rectVisible() Rect {
 	if d.campo != nil {
 		return d.campo.Rect // el motor pone el suyo: este es solo el que se enseña
 	}
 	paginas, n := d.paginas(), d.numeroDePagina()
-	return rectElegido(d.posicion, cajaParaFirmar(paginas, n, d.todas), d.recuadro, giroParaFirmar(paginas, n))
+	return rectElegido(d.posicion, cajaParaFirmar(paginas, n), d.recuadro, giroParaFirmar(paginas, n))
 }
 
 // paginas son las del documento abierto; ninguna si aún no se sabe.
@@ -846,6 +864,9 @@ func (d *dialogoFirmar) cambio() api.PDFCambio {
 		if d.campo != nil {
 			datos["Campo"] = d.campo.Nombre // la página y el recuadro los pone el motor: los suyos
 		}
+		if d.enVarias() {
+			datos["TodasLasPaginas"], datos["Paginas"] = true, d.cuales.texto()
+		}
 		c := api.PDFCambio{Op: "firmar-certificado", Sufijo: sufijo, Datos: datos}
 		if d.pkcs12.datos != nil {
 			c.Partes = []api.PDFParte{{Campo: "pkcs12", Nombre: "certificado.p12", Datos: d.pkcs12.datos}}
@@ -859,7 +880,10 @@ func (d *dialogoFirmar) cambio() api.PDFCambio {
 		return c
 	}
 	datos := map[string]any{
-		"pagina": pagina - 1, "rect": rect, "color": [3]float64{0.12, 0.16, 0.22}, "grosor": 1.6, "todas_las_paginas": d.todas,
+		"pagina": pagina - 1, "rect": rect, "color": [3]float64{0.12, 0.16, 0.22}, "grosor": 1.6,
+	}
+	if d.enVarias() {
+		datos["todas_las_paginas"], datos["paginas"] = true, d.cuales.texto()
 	}
 	c := api.PDFCambio{Op: "firmar", Datos: datos, Sufijo: sufijo}
 	switch d.modo {
@@ -872,7 +896,7 @@ func (d *dialogoFirmar) cambio() api.PDFCambio {
 }
 
 func (d *dialogoFirmar) firmar() {
-	if d.listo() {
+	if d.listo() && (!d.enVarias() || d.cuales.vale(false)) {
 		d.recordarRubrica()
 		d.a.aplicar(d.cambio())
 	}

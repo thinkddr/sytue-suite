@@ -8,19 +8,26 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 // conTinta es un PDF de tres hojas: en la primera, cian que se sobreimprime en el amarillo y un
-// bloque de cuatro tintas que se pasa; en la segunda, una tinta directa, y en la tercera, nada.
+// bloque de cuatro tintas que se pasa; en la segunda, una tinta directa, y en la tercera, solo un
+// comentario.
 func conTinta() []byte {
 	hojas := []string{
 		"0 0 1 0 k 100 600 200 100 re f\n/G gs 1 0 0 0 k 200 600 200 100 re f\n1 1 1 1 k 100 100 100 100 re f\n",
@@ -31,9 +38,13 @@ func conTinta() []byte {
 		"<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 0.5 1 0] /N 1 >>")
 	hijas := make([]string, len(hojas))
 	for i, h := range hojas {
+		notas := ""
+		if i == 2 {
+			notas = "/Annots [<< /Type /Annot /Subtype /Square /Rect [100 600 200 700] /C [1 0 0] /IC [1 0 0] >>]"
+		}
 		hijas[i] = fmt.Sprintf("%d 0 R", len(objs)+1)
 		objs = append(objs,
-			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents %d 0 R /Resources << /ExtGState << /G << /OP true /op true /OPM 1 >> >> /ColorSpace << /P [/Separation /Naranja /DeviceCMYK 3 0 R] >> >> >>", len(objs)+2),
+			fmt.Sprintf("<< /Type /Page "+notas+" /Parent 2 0 R /MediaBox [0 0 600 800] /Contents %d 0 R /Resources << /ExtGState << /G << /OP true /op true /OPM 1 >> >> /ColorSpace << /P [/Separation /Naranja /DeviceCMYK 3 0 R] >> >> >>", len(objs)+2),
 			fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(h), h))
 	}
 	objs[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", strings.Join(hijas, " "), len(hojas))
@@ -45,7 +56,13 @@ func enTintas(t *testing.T, antes ...func(*Pantalla)) (*Pantalla, *tintasPuestas
 	p, _, _ := abrirDeVerdad(t, conTinta(), antes...)
 	fyne.DoAndWait(p.abrirImprenta)
 	mirado(t, p)
-	fyne.DoAndWait(p.panel.imprentaP.mandos.puestos["ver"].(*casillaNativa).AlPulsar)
+	fyne.DoAndWait(func() {
+		p.panel.imprentaP.mandos.puestos["ver"].(*casillaNativa).AlPulsar()
+		// Con el equipo cargado pueden estar ya separadas al mirar, y entonces no toca decirlo.
+		if dice, v := diceElPanel(p, p.t("pdf.working")), p.tintas(); !dice && v != nil && v.enVuelo != 0 {
+			t.Error("mientras se separan no lo dice")
+		}
+	})
 	v := p.tintas()
 	if v == nil {
 		t.Fatal("no se pone")
@@ -130,6 +147,26 @@ func TestVerLaPaginaComoEnLaImprenta(t *testing.T) {
 	}
 }
 
+// El panel lleva cada tinta una vez, con su color lleno.
+func TestLasTintasEnElPanel(t *testing.T) {
+	_, v := enTintas(t)
+	if x := v.a.tintas(200); x != nil {
+		t.Errorf("las tintas del documento salen otra vez: %d", len(x))
+	}
+	for nombre, tono := range map[string][3]int{"cian": {0, 158, 226}, "negro": {29, 29, 27}} {
+		esta := false
+		todos(container.NewVBox(v.filas(200)...), func(o fyne.CanvasObject) {
+			if m, es := o.(*canvas.Rectangle); es {
+				c, _ := color.RGBAModel.Convert(m.FillColor).(color.RGBA)
+				esta = esta || mismoTono(c, tono[0], tono[1], tono[2]) && c.A == 255
+			}
+		})
+		if !esta {
+			t.Errorf("no está la muestra del %s", nombre)
+		}
+	}
+}
+
 func TestLasTintasDeCadaPaginaQueSeVe(t *testing.T) {
 	p, v := enTintas(t)
 	if len(v.filas(200)) != 5 || v.hojas[3] != nil {
@@ -191,6 +228,10 @@ func TestMarcarDondeHayDemasiadaTinta(t *testing.T) {
 	if c := seVe(h, 150, 150); mismoTono(c, 255, 0, 0) || diceElPanel(p, "Se pasa del límite en el 2,1\u00a0% de la página") {
 		t.Errorf("con 400 sigue marcado: %v", c)
 	}
+	_, _, parrafos := textosDelPanel(p)
+	if slices.ContainsFunc(parrafos, func(x *ui.Parrafo) bool { return strings.HasPrefix(x.Texto, "Se pasa del límite") }) {
+		t.Error("nada se pasa, y dice que sí")
+	}
 	v.a.escribir("tinta", "300")
 	mirado(t, p)
 	pulsarCasilla(p, "tinta Black")
@@ -227,6 +268,10 @@ func TestElPuntoQueSeMide(t *testing.T) {
 	if v.fijo.x != 0.25 {
 		t.Error("al arrastrar se mueve")
 	}
+	fyne.DoAndWait(func() { p.alGesto(h, Gesto{Desde: [2]float64{10, 10}, Hasta: [2]float64{10, 10}}, false) })
+	if v.fijo.x != 0.25 {
+		t.Error("al bajar el dedo ya se mueve")
+	}
 	// Con el teclado.
 	tecla := func(k fyne.KeyName) { fyne.DoAndWait(func() { h.mira.TypedKey(&fyne.KeyEvent{Name: k}) }) }
 	tecla(fyne.KeyRight)
@@ -239,12 +284,36 @@ func TestElPuntoQueSeMide(t *testing.T) {
 	if math.Abs(v.fijo.x-0.25) > 1e-9 || math.Abs(v.fijo.y-650.0/800) > 1e-9 {
 		t.Errorf("de vuelta está en %v", *v.fijo)
 	}
+	// Con Mayúsculas, diez veces más; y se lee lo de ella, aunque el puntero siga en otro sitio.
+	si := true
+	conMayusculas(t, &si)
+	fyne.DoAndWait(func() { p.pasarPor(h, [2]float64{150, 150}, true) })
+	tecla(fyne.KeyRight)
+	if x := (v.fijo.x - 0.25) * 600 * h.zoom; math.Abs(x-20) > 1e-6 || v.dice("") != "400\u00a0%" {
+		t.Errorf("con Mayúsculas se mueve %g, y dice %q", x, v.dice(""))
+	}
+	si = false
+	if h2 := p.hojas[1]; h2.mira != nil {
+		t.Error("la segunda hoja no se ve y tiene mira")
+	}
+	otra := &miraDeTintas{v: v, h: p.hojas[1]}
+	if q, puesto := otra.punto(); puesto || q.x != 0.5 || q.pagina != 2 {
+		t.Errorf("en la segunda página está en %v", q)
+	}
+	mira := h.mira
+	fyne.DoAndWait(func() { p.entintarPagina(1) })
+	if h.mira != mira {
+		t.Error("al repintar es otra, y el teclado se pierde")
+	}
 	for range 400 {
 		h.mira.TypedKey(&fyne.KeyEvent{Name: fyne.KeyLeft})
 	}
 	if v.fijo.x != 0 || v.dice("") == "" {
 		t.Error("se sale de la página")
 	}
+	// Las demás teclas son del documento.
+	tecla(fyne.KeyPageDown)
+	hasta(t, func() bool { return p.PaginaActual == 2 })
 }
 
 // En otra página, al llegar con el tabulador se pone en el centro.
@@ -279,6 +348,9 @@ func TestLasTintasConLaPaginaGirada(t *testing.T) {
 		// El bloque de cuatro tintas está en (150, 150) del PDF: abajo a la izquierda.
 		en := map[int][2]float64{90: {150, 150}, 180: {450, 150}, 270: {650, 450}}[giro]
 		tapa := h.mira.tapa
+		if !slices.Contains(test.WidgetRenderer(h).Objects(), fyne.CanvasObject(tapa)) {
+			t.Errorf("a %d, no hay por dónde pasar el puntero", giro)
+		}
 		fyne.DoAndWait(func() {
 			tapa.MouseMoved(&desktop.MouseEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(float32(en[0]*h.zoom), float32(en[1]*h.zoom))}})
 		})
@@ -325,6 +397,10 @@ func TestSeDejanDeVerAlCambiarAlgo(t *testing.T) {
 		t.Run(nombre, func(t *testing.T) {
 			p, _ := enTintas(t)
 			h := p.hojas[0]
+			fyne.DoAndWait(func() { p.panel.Abrir(PanelImprenta) })
+			if p.tintas() == nil {
+				t.Fatal("al abrir otra vez el mismo panel se dejan de ver")
+			}
 			franja := func() fyne.CanvasObject { return p.franjaTintas() }
 			if franja() == nil || !p.conMandos() {
 				t.Fatal("no lo dice la franja")
@@ -335,6 +411,14 @@ func TestSeDejanDeVerAlCambiarAlgo(t *testing.T) {
 			}
 			if nombre != "otro documento" && p.panel.on == PanelImprenta && p.panel.imprentaP.mandos.puestos["sobreimpresion"] != nil {
 				t.Error("el panel sigue como si se vieran")
+			}
+			enLaPantalla := false
+			todos(p.raiz, func(o fyne.CanvasObject) {
+				b, es := o.(*ui.BotonIcono)
+				enLaPantalla = enLaPantalla || es && b.Rotulo == p.t("pdf.press.view.stop")
+			})
+			if enLaPantalla && nombre != "otro documento" { // la lista se pone luego
+				t.Error("la franja se queda puesta")
 			}
 		})
 	}
@@ -365,6 +449,13 @@ func TestLasTintasConOtroPapelYOtroTamano(t *testing.T) {
 	if v.hojas[1] != s || p.hojas[0].entintada == nil {
 		t.Error("mientras llega la nueva, la de antes no se ve")
 	}
+	hasta(t, func() bool {
+		if p.hojas[0].entintada == nil {
+			t.Error("al llegar las planchas, la hoja vuelve al dibujo de siempre hasta que se juntan")
+			return true
+		}
+		return v.hojas[1] != s && v.hojas[1].pintando == 0
+	})
 	separadas(t, p)
 	if v.hojas[1] == s || v.hojas[1].tintas.Tope != 240 {
 		t.Errorf("en un periódico aguanta %g", v.hojas[1].tintas.Tope)
@@ -384,14 +475,64 @@ func TestLasTintasConOtroPapelYOtroTamano(t *testing.T) {
 	}
 }
 
+// Lo que llega tarde no se pone.
+func TestLasTintasQueYaNoSePiden(t *testing.T) {
+	p, v := enTintas(t)
+	s := v.hojas[1]
+	fyne.DoAndWait(func() { v.separar(1); v.olvidar() })
+	for range 30 {
+		time.Sleep(10 * time.Millisecond)
+		fyne.DoAndWait(func() {
+			if v.hojas[1] != s {
+				t.Fatalf("se pone lo que ya no se pedía: %q", v.hojas[1].fallo)
+			}
+		})
+	}
+	fyne.DoAndWait(func() { v.pintar(1); s.pintando, s.dibujo = -1, nil })
+	for range 30 {
+		time.Sleep(10 * time.Millisecond)
+		fyne.DoAndWait(func() {
+			if s.dibujo != nil {
+				t.Fatal("se pone un dibujo que no es el último")
+			}
+		})
+	}
+	// La de una pantalla que se deja, tampoco.
+	fyne.DoAndWait(func() { p.panel.imprentaP.verEnTintas(false) })
+	v.pintar(1)
+	if p.hojas[0].entintada != nil {
+		t.Error("vuelve")
+	}
+}
+
+// Se marca desde lo escrito o, sin nada, desde lo que aguanta el papel.
+func TestDesdeCuantaTintaSeMarca(t *testing.T) {
+	v := &tintasPuestas{a: &panelImprenta{limites: map[string]string{}}}
+	pg := &motor.PaginaEnTintas{Tope: 240}
+	for escrito, quiero := range map[string]float64{"": 240, "x": 240, "280": 280} {
+		v.a.limites[limiteDeTinta] = escrito
+		if n := v.tope(pg); n != quiero {
+			t.Errorf("con %q, desde %g", escrito, n)
+		}
+	}
+}
+
 // Con un perfil que no lo es, lo dice el motor y se puede volver a probar.
 func TestLasTintasQueNoSeSeparan(t *testing.T) {
+	antes := elegirPerfilICC
+	t.Cleanup(func() { elegirPerfilICC = antes })
+	ruta := filepath.Join(t.TempDir(), "x.icc")
+	if err := os.WriteFile(ruta, []byte("no lo es"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	elegirPerfilICC = func(string) ([]string, error) { return []string{ruta}, nil }
 	p, v := enTintas(t)
 	a := v.a
 	fyne.DoAndWait(func() {
-		a.perfil, a.papel = ficheroElegido{nombre: "x.icc", datos: []byte("no lo es")}, perfilAjeno
-		a.otroPapel()
+		papel := a.mandos.puestos["papel"].(*ui.Selector)
+		papel.AlElegir(len(papel.Opciones) - 1)
 	})
+	hasta(t, func() bool { return a.papel == perfilAjeno && v.hojas[1] != nil && v.hojas[1].tintas == nil })
 	separadas(t, p)
 	s := v.hojas[1]
 	if s.fallo == "" || !diceElPanel(p, s.fallo) || p.hojas[0].entintada != nil || p.hojas[0].mira != nil {
@@ -438,6 +579,13 @@ func TestLaLupaConLasTintas(t *testing.T) {
 	if c := img.RGBAAt(160, 100); !mismoTono(c, 0, 150, 60) {
 		t.Errorf("en la lupa se ve %v, y es verde", c)
 	}
+	// También cuando llega la nítida, que es la de siempre, y de noche.
+	hasta(t, func() bool { return p.lupa.nitida != nil })
+	fyne.DoAndWait(func() { p.ponerPapel(papelNoche) })
+	img = p.lupa.generar(320, 200).(*image.RGBA)
+	if c := img.RGBAAt(160, 100); !mismoTono(c, 0, 150, 60) {
+		t.Errorf("de noche, en la lupa se ve %v, y es verde", c)
+	}
 }
 
 // En la vista dividida se separan las de las dos ventanas.
@@ -469,6 +617,20 @@ func TestLasTintasConLaVistaDividida(t *testing.T) {
 	if v.hojas[1] == nil {
 		t.Error("la de la otra ventana se ha soltado")
 	}
+	if cuanto, suma := v.medir(&puntoDeTintas{3, 150.0 / 600, 150.0 / 800}); cuanto == nil || suma != 0 {
+		t.Errorf("el comentario cuenta como tinta: %v", cuanto)
+	}
+	fyne.DoAndWait(func() {
+		p.con(otra, func() {
+			p.desplazar.ScrollToOffset(fyne.NewPos(0, p.hojas[1].Position().Y))
+			p.alDesplazar()
+		})
+	})
+	hasta(t, func() bool { return v.hojas[2] != nil })
+	separadas(t, p)
+	if _, hay := v.planchas()["Naranja"]; !hay || v.a.mandos.puestos["tinta Naranja"] == nil {
+		t.Error("la tinta de la otra ventana no está en el panel")
+	}
 }
 
 // En el teléfono el panel está cerrado: lo que se mide lo dice la franja.
@@ -487,9 +649,8 @@ func TestLoQueSeMideEnElTelefono(t *testing.T) {
 	}
 	fyne.DoAndWait(func() {
 		w.Resize(fyne.NewSize(390, 844))
-		p.PanelAbierto = false
+		p.PanelAbierto, v.fijo = false, nil
 		p.Recomponer()
-		v.fijo = nil
 	})
 	if s := texto(); s != "Se ve como en la imprenta: Papel estucado (FOGRA39)" {
 		t.Errorf("sin punto la franja dice %q", s)

@@ -1330,11 +1330,11 @@ func (p *pagina) TypedShortcut(s fyne.Shortcut) {
 	switch s := s.(type) {
 	case *fyne.ShortcutCopy:
 		if f.haySeleccion() {
-			fyne.CurrentApp().Clipboard().SetContent(f.textoSeleccionado())
+			f.copiar() // con formato (copiar.go)
 		}
 	case *fyne.ShortcutCut:
 		if f.haySeleccion() && f.editable() {
-			fyne.CurrentApp().Clipboard().SetContent(f.textoSeleccionado())
+			f.copiar()
 			f.retroceso()
 		}
 	case *fyne.ShortcutPaste:

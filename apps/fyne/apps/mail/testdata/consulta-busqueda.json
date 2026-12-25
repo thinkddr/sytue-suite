@@ -37,6 +37,11 @@
       "consulta": "has:attachment is:unread"
     },
     {
+      "nombre": "destacados, detrás de sin leer",
+      "opciones": { "destacados": true, "sinLeer": true, "contiene": "factura" },
+      "consulta": "is:unread is:starred factura"
+    },
+    {
       "nombre": "Hasta es inclusivo: el servicio recibe el día siguiente",
       "opciones": { "desde": "2026-01-31", "hasta": "2026-02-28" },
       "consulta": "after:2026-01-31 before:2026-03-01"
@@ -110,7 +115,7 @@
     {
       "nombre": "lo que el panel no tiene se queda en Contiene",
       "consulta": "is:starred factura is:read",
-      "opciones": { "contiene": "is:starred factura is:read" }
+      "opciones": { "destacados": true, "contiene": "factura is:read" }
     },
     {
       "nombre": "operador desconocido, valor vacío y has: de otra cosa son texto",
@@ -146,6 +151,11 @@
       "nombre": "tabuladores y saltos separan como espacios",
       "consulta": "to:luis\tsubject:acta\nfactura",
       "opciones": { "para": "luis", "asunto": "acta", "contiene": "factura" }
+    },
+    {
+      "nombre": "destacados con su sinónimo",
+      "consulta": "is:flagged has:attachment",
+      "opciones": { "destacados": true, "conAdjuntos": true }
     }
   ]
 }

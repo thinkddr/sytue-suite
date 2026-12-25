@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -1400,7 +1401,12 @@ func Presentar(m *Modelo, desde int, moderador bool, idioma i18n.Locale,
 	} else {
 		p.AlCambiarModerador = ModeradorEnLaMisma(w, p, idioma)
 	}
+	// Explicar diez minutos la misma diapositiva no puede apagar el proyector.
+	// Clave por ventana: puede haber dos presentaciones a la vez.
+	clave := fmt.Sprintf("presentar-%p", p)
+	ventana.PantallaEncendida(a, clave, true)
 	w.SetOnClosed(func() {
+		ventana.PantallaEncendida(a, clave, false)
 		p.terminar()
 		if p.Moderador && HayModerador() {
 			p.AlCambiarModerador(false)

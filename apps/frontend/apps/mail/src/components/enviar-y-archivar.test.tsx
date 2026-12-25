@@ -78,6 +78,8 @@ async function redactar(opciones: {
       document.body,
     );
   });
+  // El primero del proceso tarda más que unas vueltas de reloj en pintarse.
+  for (let i = 0; i < 50 && !document.querySelector('[role="dialog"]'); i++) await esperar();
   await esperar();
 }
 
@@ -109,8 +111,12 @@ test('«Programar envío» ofrece «Mañana» y rellena el campo', async () => {
   await redactar({});
   await act(async () => boton(en['compose.schedule'])!.click());
   await esperar();
-  const manana = boton(en['snooze.tomorrow']);
+  const manana = [...document.querySelectorAll<HTMLButtonElement>('#compose-schedule button')].find(
+    (b) => b.textContent?.startsWith(en['snooze.tomorrow']),
+  );
   expect(manana).toBeDefined();
+  // El botón dice el día y la hora, sin tener que pulsarlo para verlos.
+  expect(manana!.textContent).toMatch(/ · \w{3},? .*8:00/);
   await act(async () => manana!.click());
   await esperar();
   const campo = document.getElementById('compose-schedule-at') as HTMLInputElement;

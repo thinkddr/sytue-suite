@@ -248,7 +248,9 @@ func newPurgeTree(snapshot storage.AtomicCatalogSnapshot) (*purgeTree, error) {
 		if known := tree.items[head.ObjectID]; known != nil {
 			known.conflict = true
 		} else {
-			tree.items[head.ObjectID] = &purgeNode{item: item, state: head.Commit.State}
+			// Lo que se cambió a la vez en otro sitio y no se pudo unir no se elimina.
+			forked := tree.heads[head.ObjectID] > 1 && head.Commit.State != "deleted"
+			tree.items[head.ObjectID] = &purgeNode{item: item, state: head.Commit.State, conflict: forked}
 		}
 		parent := "folder"
 		if item.SourceKind == "version" {

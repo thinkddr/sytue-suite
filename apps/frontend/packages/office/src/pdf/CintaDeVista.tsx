@@ -13,15 +13,25 @@ import { SelectorDeFranja } from './Franja';
 import { DIVISIONES, type Division } from './ventanas';
 import type { ModoDeLectura } from './visor';
 import { UNIDADES, type Unidad } from './reglas';
-import { AUMENTOS, MODOS_DE_LECTURA, SE_RELLENAN, useVista } from './vista';
+import { CAMPO_EN_PAGINA } from './cajaMovil';
+import {
+  CON_LINEA,
+  ESTILOS,
+  SE_RELLENAN,
+  SE_RIZAN,
+  type Estilo,
+  type Trazo,
+} from './trazoDeHerramienta';
+import { AUMENTOS, MODOS_DE_LECTURA, useVista, type VistaPdf } from './vista';
 
-const DIVISION: Record<Division, DocsKey> = {
+export const DIVISION: Record<Division, DocsKey> = {
   '': 'pdf.view.split.none',
   lados: 'pdf.view.split.sides',
   altos: 'pdf.view.split.rows',
+  cuatro: 'pdf.view.split.four',
 };
 
-const PAPEL: Record<ModoDeLectura, DocsKey> = {
+export const PAPEL: Record<ModoDeLectura, DocsKey> = {
   normal: 'pdf.view.paper.normal',
   sepia: 'pdf.view.paper.sepia',
   noche: 'pdf.view.paper.night',
@@ -71,13 +81,18 @@ export function BotonDeColumna({ t, class: cls }: { t: DocsT; class: string }) {
   );
 }
 
-export function BotonesDeLectura({
-  t,
-  onHerramienta,
-}: {
-  t: DocsT;
+interface ConHerramienta {
+  herramienta: Herramienta;
   onHerramienta: (h: Herramienta) => void;
-}) {
+}
+
+export function girarLaVista(vista: VistaPdf, p: ConHerramienta): void {
+  // Las herramientas miden sobre la hoja derecha; la de ampliar, no.
+  if (p.herramienta !== 'ampliar') p.onHerramienta('mano');
+  vista.girar((vista.giro + 90) % 360);
+}
+
+export function BotonesDeLectura({ t, ...conHerramienta }: { t: DocsT } & ConHerramienta) {
   const vista = useVista();
   if (!vista) return null;
   return (
@@ -85,11 +100,7 @@ export function BotonesDeLectura({
       <BotonDeColumna t={t} class="h-7 w-7 max-lg:hidden" />
       <BotonSimple
         titulo={t('pdf.view.rotate')}
-        onClick={() => {
-          // Las herramientas miden sobre la hoja derecha.
-          onHerramienta('mano');
-          vista.setGiro((vista.giro + 90) % 360);
-        }}
+        onClick={() => girarLaVista(vista, conHerramienta)}
         icono="rotate"
         deshabilitado={vista.columna}
       />
@@ -98,6 +109,11 @@ export function BotonesDeLectura({
         activo={vista.bajada !== null}
         onClick={() => vista.setBajada(vista.bajada === null ? 1 : null)}
         icono="chevronDown"
+      />
+      <BotonSimple
+        titulo={t('pdf.view.read')}
+        onClick={() => vista.hacer('soloLaHoja')}
+        icono="maximizar"
       />
       <BotonSimple
         titulo={t('slides.present')}
@@ -157,14 +173,14 @@ export function BotonesDeLupa({ t }: { t: DocsT }) {
   );
 }
 
-const UNIDAD: Record<Unidad, DocsKey> = {
+export const UNIDAD: Record<Unidad, DocsKey> = {
   mm: 'pdf.unit.mm',
   cm: 'pdf.unit.cm',
   in: 'pdf.unit.in',
   pt: 'pdf.unit.pt',
 };
 
-export function BotonesDeReglas({ t }: { t: DocsT }) {
+export function BotonesDeReglas({ t, conCajas }: { t: DocsT; conCajas: boolean }) {
   const vista = useVista();
   if (!vista) return null;
   const { reglas, ponerReglas } = vista;
@@ -182,6 +198,21 @@ export function BotonesDeReglas({ t }: { t: DocsT }) {
         activo={reglas.cuadricula && !vista.columna}
         onClick={() => ponerReglas({ cuadricula: !reglas.cuadricula })}
         icono="table"
+        deshabilitado={vista.columna}
+      />
+      <BotonSimple
+        titulo={t('pdf.view.boxes')}
+        activo={reglas.cajas && conCajas && !vista.columna}
+        onClick={() => ponerReglas({ cajas: !reglas.cajas })}
+        icono="cajas"
+        deshabilitado={vista.columna}
+        motivo={conCajas ? undefined : t('pdf.view.boxes.none')}
+      />
+      <BotonSimple
+        titulo={t('pdf.view.thinLines')}
+        activo={reglas.finas && !vista.columna}
+        onClick={() => ponerReglas({ finas: !reglas.finas })}
+        icono="lineasFinas"
         deshabilitado={vista.columna}
       />
       <BotonSimple
@@ -203,7 +234,45 @@ export function BotonesDeReglas({ t }: { t: DocsT }) {
   );
 }
 
-/** El color que se quiera, el relleno y la opacidad de lo próximo que se dibuje. */
+const NOMBRE_DE_ESTILO: Record<Estilo, DocsKey> = {
+  seguida: 'border.style.solid',
+  guiones: 'border.style.dashed',
+  puntos: 'border.style.dotted',
+  nube: 'pdf.tool.cloud',
+};
+
+/** Cómo es la línea de un comentario, puesto o por dibujar. */
+export function EstiloDeLinea(p: {
+  t: DocsT;
+  /** Sin definir, no es el mismo en todos. */
+  estilo: Estilo | undefined;
+  /** Su borde se puede rizar. */
+  rizada: boolean;
+  quieto?: boolean;
+  onEstilo: (estilo: Estilo) => void;
+  class?: string;
+}) {
+  return (
+    <select
+      value={p.estilo ?? ''}
+      disabled={p.quieto}
+      title={p.t('border.style')}
+      aria-label={p.t('border.style')}
+      onChange={(e) => p.onEstilo(e.currentTarget.value as Estilo)}
+      class={cx(CAMPO_EN_PAGINA, 'shrink-0', p.class)}
+    >
+      {p.estilo === undefined && <option value="" hidden />}
+      {ESTILOS.filter((x) => p.rizada || x !== 'nube').map((x) => (
+        <option key={x} value={x}>
+          {p.t(NOMBRE_DE_ESTILO[x])}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** El color que se quiera, el relleno, la opacidad y el estilo de lo que se dibuje con esa
+ * herramienta, y si sigue puesta al acabar. */
 export function TrazoLibre({
   t,
   herramienta,
@@ -217,8 +286,8 @@ export function TrazoLibre({
 }) {
   const vista = useVista();
   if (!vista) return null;
-  const { estilo, setEstilo } = vista;
-  const cual = herramienta === 'resaltar' ? 'resaltar' : 'resto';
+  const { opacidad, relleno, estilo } = vista.trazoDe(herramienta);
+  const poner = (cambio: Partial<Trazo>) => vista.ponerTrazo(herramienta, cambio);
   const muestra =
     'sytue-focus-ring border-border h-7 w-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5 pointer-coarse:h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)]';
   return (
@@ -237,10 +306,10 @@ export function TrazoLibre({
           type="number"
           min={1}
           max={100}
-          value={estilo[cual]}
+          value={opacidad}
           onChange={(e) => {
             const v = Math.round(Number(e.currentTarget.value));
-            setEstilo({ ...estilo, [cual]: Math.min(100, Math.max(1, v || 100)) });
+            poner({ opacidad: Math.min(100, Math.max(1, v || 100)) });
           }}
           class="border-border bg-surface text-text sytue-focus-ring w-14 rounded border px-1.5 py-1 text-xs tabular-nums"
         />
@@ -251,19 +320,34 @@ export function TrazoLibre({
             {t('group.fill')}
             <input
               type="color"
-              value={estilo.relleno || '#ffffff'}
-              onInput={(e) => setEstilo({ ...estilo, relleno: e.currentTarget.value })}
+              value={relleno || '#ffffff'}
+              onInput={(e) => poner({ relleno: e.currentTarget.value })}
               class={muestra}
             />
           </label>
           <BotonSimple
             titulo={t('pdf.fill.none')}
-            activo={estilo.relleno === ''}
-            onClick={() => setEstilo({ ...estilo, relleno: '' })}
+            activo={relleno === ''}
+            onClick={() => poner({ relleno: '' })}
             icono="close"
           />
         </span>
       )}
+      {CON_LINEA.includes(herramienta) && (
+        <EstiloDeLinea
+          t={t}
+          estilo={estilo}
+          rizada={SE_RIZAN.includes(herramienta)}
+          onEstilo={(nuevo) => poner({ estilo: nuevo })}
+          class="ml-2"
+        />
+      )}
+      <BotonSimple
+        titulo={t('pdf.tool.keep')}
+        activo={vista.seguir}
+        onClick={() => vista.ponerSeguir(!vista.seguir)}
+        icono="pin"
+      />
     </>
   );
 }

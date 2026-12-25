@@ -81,7 +81,7 @@ func TestMarcasDeRellenar(t *testing.T) {
 // El círculo rodea lo que hay debajo: el relleno elegido para las figuras lo taparía.
 func TestElCirculoNoSeRellena(t *testing.T) {
 	p, _, _ := abrirDeVerdad(t, paginasDeTexto(1, "x"))
-	p.trazo.relleno = "#ff0000"
+	p.barra.cambiarTrazo(Elipse, cambioDeTrazo{Relleno: new("#ff0000")})
 	for h, verde := range map[Herramienta]uint32{PonerAro: 255, Elipse: 0} {
 		elegir(p, h)
 		if se := slices.Contains(seRellenan, h); se != (h == Elipse) {
@@ -143,12 +143,13 @@ func TestLaMarcaPuestaSeCoge(t *testing.T) {
 func TestElColorDeLasMarcas(t *testing.T) {
 	b := NuevaBarra(identidad)
 	b.Herramienta = PonerAspa
-	if i, _ := b.color(); ColoresAnotacion[*i].Hex != "#111827" {
-		t.Errorf("nace de %s", ColoresAnotacion[*i].Hex)
+	if c := b.trazo().color; c != "#111827" {
+		t.Errorf("nace de %s", c)
 	}
 	sinPista(b.muestrasDeColor()[2]).(*ui.MuestraColor).Tapped(nil)
-	if i, _ := b.color(); *i != 2 || b.Color != 0 {
-		t.Errorf("elegir uno deja %d, y %d en lo demás", *i, b.Color)
+	azul := ColoresAnotacion[2].Hex
+	if c, otra, resto := b.trazo().color, b.trazos.de(PonerAro).color, b.trazos.de(Rectangulo).color; c != azul || otra != azul || resto != ColoresAnotacion[0].Hex {
+		t.Errorf("elegir uno deja %s, %s en otra marca y %s en lo demás", c, otra, resto)
 	}
 }
 

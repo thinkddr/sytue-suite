@@ -65,6 +65,18 @@ export function conSubido(niveles: Niveles, nuevo: Objeto): Niveles {
   return out;
 }
 
+/** El nivel con lo que el servidor ha encontrado de más, sin repetir lo que ya estaba. */
+export function conHallados(
+  niveles: Niveles,
+  carpeta: string,
+  hallados: readonly Objeto[],
+): Niveles {
+  const nivel = niveles[carpeta] ?? [];
+  const estan = new Set(nivel.map((o) => o.key));
+  const nuevos = hallados.filter((o) => !estan.has(o.key));
+  return nuevos.length ? { ...niveles, [carpeta]: [...nivel, ...nuevos] } : niveles;
+}
+
 export function sinBorrado(niveles: Niveles, key: string): Niveles {
   const nivel = niveles[carpetaDe(key)];
   return nivel ? { ...niveles, [carpetaDe(key)]: nivel.filter((o) => o.key !== key) } : niveles;

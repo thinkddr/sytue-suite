@@ -14,13 +14,20 @@
 // Cómo: cada función se convierte una vez en una tabla de 256 valores, y la
 // operación se pinta en una capa transparente (`pdfraster_mezcla.go`) cuyos
 // píxeles pasan por la tabla antes de componerse. Así vale lo mismo para un
-// relleno que para una imagen, un degradado o un patrón, sin tocar ninguno.
+// relleno que para un degradado o un patrón, sin tocar ninguno.
+//
+// Una imagen se transforma antes, muestra a muestra: hay quien guarda en ella el número de cada
+// color y pone los colores en la función (issue6931_reduced.pdf de pdf.js), y la media de dos
+// números, al reducirla, es otro color cualquiera.
 //
 // Solo en PNG, como las máscaras suaves: en SVG pediría un filtro por
 // operación, y ahí se sigue ignorando.
 package pdf
 
-import "image"
+import (
+	"image"
+	"image/draw"
+)
 
 // tablaTransferencia es la función de transferencia de cada canal (R, G, B)
 // convertida en tabla.
@@ -130,4 +137,33 @@ func transferirPixeles(capa *image.RGBA, zona image.Rectangle, t *tablaTransfere
 			}
 		}
 	}
+}
+
+// enImagen es la imagen con cada muestra pasada por la tabla.
+func (t *tablaTransferencia) enImagen(img image.Image) image.Image {
+	out := image.NewNRGBA(img.Bounds())
+	draw.Draw(out, out.Rect, img, out.Rect.Min, draw.Src)
+	for i := 0; i+3 < len(out.Pix); i += 4 {
+		out.Pix[i], out.Pix[i+1], out.Pix[i+2] = t[0][out.Pix[i]], t[1][out.Pix[i+1]], t[2][out.Pix[i+2]]
+	}
+	return out
+}
+
+// reparte dice si la tabla no sube ni baja de seguido: no corrige un tono, reparte colores a
+// números sueltos.
+func (t *tablaTransferencia) reparte() bool {
+	if t == nil {
+		return false
+	}
+	for k := range t {
+		sube, baja := false, false
+		for i := 1; i < 256; i++ {
+			sube = sube || t[k][i] > t[k][i-1]
+			baja = baja || t[k][i] < t[k][i-1]
+		}
+		if sube && baja {
+			return true
+		}
+	}
+	return false
 }

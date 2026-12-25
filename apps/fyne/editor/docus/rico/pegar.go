@@ -162,6 +162,11 @@ func (r *reductor) bloques(fuente, destino *html.Node, prof int, enCelda bool) {
 				etiqueta = "p"
 			}
 			p := conEstilo(elemento(etiqueta), h, true)
+			if x := h.FirstChild; h.DataAtom == atom.P && x != nil && x == h.LastChild && x.DataAtom == atom.Br {
+				p.AppendChild(elemento("br")) // un renglón en blanco; un `<p>` vacío no lo es
+				destino.AppendChild(p)
+				continue
+			}
 			r.enLinea(h, p, prof+1, h.DataAtom == atom.Pre, false)
 			if !sinContenido(p) {
 				destino.AppendChild(p)

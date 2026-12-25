@@ -6,7 +6,6 @@ package model
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
@@ -66,6 +65,10 @@ type ImportResult struct {
 	// delante (recortarLibro). Como una plantilla, abrirlo crea un documento aparte que NO se
 	// ancla al fichero: guardar no puede sobrescribir el original con la copia recortada.
 	Truncated bool `json:"truncated,omitempty"`
+	// Lost es lo que traía el fichero y el modelo no guarda (macros, imágenes, impresión:
+	// sheet_vista.go). También se abre como copia aparte, sin anclar: guardar encima del
+	// original lo borraría.
+	Lost []string `json:"lost,omitempty"`
 }
 
 // Import detecta el formato por extensión (con respaldo por firma/magic),
@@ -105,24 +108,31 @@ func importar(filename string, data []byte, comments bool, locale string) (*Impo
 		err = ErrDemasiadoGrande
 	}
 	var hashes map[string]ClaveWire
+	recortado := false
 	if err == nil {
 		if kind == KindSpreadsheet {
 			content, hashes = extraerClavesImportadas(content)
 		}
 		// Lo convertido se siembra con una sola operación: tiene que caber (ver
 		// import_presupuesto.go).
-		content, err = caberEnElDocumento(content)
+		if f == fmtPDF {
+			content, recortado, err = caberElPDF(content, locale)
+		} else {
+			content, err = caberEnElDocumento(content)
+		}
 	}
-	recortado := false
 	if errors.Is(err, ErrDemasiadoGrande) {
-		switch f { //nolint:exhaustive // solo los formatos de paquete que se recortan como copia aparte
-		case fmtXlsx, fmtOds:
+		switch f { //nolint:exhaustive // solo los formatos que se recortan como copia aparte
+		case fmtXlsx, fmtOds, fmtCSV:
 			// Un libro que no cabe se abre recortado, como copia aparte (recortarLibro).
 			kind, imported = KindSpreadsheet, nil
 			content, hashes, recortado, err = recortarLibro(f, data, locale)
 		case fmtDocx:
 			kind, imported = KindDocument, nil
 			content, recortado, err = recortarDocx(content, locale)
+		case fmtPDF:
+			kind = KindDocument
+			content, recortado, err = recortarPDF(content, locale)
 		case fmtPptx:
 			kind, imported = KindPresentation, nil
 			content, recortado, err = recortarPptx(content, locale)
@@ -134,6 +144,7 @@ func importar(filename string, data []byte, comments bool, locale string) (*Impo
 	return &ImportResult{
 		Kind: kind, Title: title, Content: content, Comments: imported,
 		Template: esPlantillaDeOficina(filename, data), Hashes: hashes, Truncated: recortado,
+		Lost: perdidasDelLibro(kind, content),
 	}, nil
 }
 
@@ -184,6 +195,13 @@ func convert(f srcFormat, data []byte, comments bool, locale string, p *presupue
 		}
 		return k, c, cm, err
 	}
+	if f == fmtCSV {
+		l, err := abrirCSV(data, locale)
+		if err != nil {
+			return "", "", nil, err
+		}
+		return KindSpreadsheet, marshalSheetModel(l.modelo(p)), nil, nil
+	}
 	k, c, err := convertPlano(f, data, p)
 	return k, c, nil, err
 }
@@ -195,12 +213,10 @@ func convertPlano(f srcFormat, data []byte, p *presupuesto) (Kind, string, error
 		return importXlsx(data, p)
 	case fmtOds:
 		return importOds(data, p)
-	case fmtCSV:
-		return KindSpreadsheet, importCSV(data), nil
 	case fmtPptx:
 		return importPptx(data, p)
 	case fmtPDF:
-		return importPDF(data)
+		return importPDF(data, p)
 	case fmtOdp:
 		return importOdp(data, p)
 	case fmtMarkdown:
@@ -260,7 +276,7 @@ func extFormat(filename string) srcFormat {
 	switch strings.ToLower(path.Ext(filename)) {
 	case ".docx":
 		return fmtDocx
-	case ".xlsx":
+	case ".xlsx", ".xlsm": // sin sus macros, y se dice (sheet_vista.go)
 		return fmtXlsx
 	case ".pptx":
 		return fmtPptx
@@ -445,46 +461,6 @@ func findNode(n *xhtml.Node, name string) *xhtml.Node {
 }
 
 // --- CSV -> doc:sheet ---
-
-// importCSV parsea un CSV/TSV a un SheetModel de una hoja. El separador se
-// autodetecta (coma/punto y coma/tabulador) sobre la primera línea con datos.
-func importCSV(data []byte) string {
-	text := strings.TrimPrefix(string(data), "\uFEFF") // BOM UTF-8
-	r := csv.NewReader(strings.NewReader(text))
-	r.Comma = detectDelimiter(text)
-	r.FieldsPerRecord = -1 // filas de ancho variable
-	r.LazyQuotes = true
-	rows, err := r.ReadAll()
-	if err != nil || len(rows) == 0 {
-		return marshalSheetModel(&sheetModel{Sheets: []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}})
-	}
-	cells := map[string]string{}
-	for ri, row := range rows {
-		for ci, val := range row {
-			if val == "" {
-				continue
-			}
-			cells[A1Ref(ri+1, ci+1)] = html.EscapeString(val)
-		}
-	}
-	return marshalSheetModel(&sheetModel{Sheets: []sheetData{{Name: "Hoja1", Cells: cells}}})
-}
-
-// detectDelimiter elige el separador más frecuente en la primera línea con
-// contenido entre coma, punto y coma y tabulador (coma por defecto).
-func detectDelimiter(text string) rune {
-	line := text
-	if before, _, ok := strings.Cut(text, "\n"); ok {
-		line = before
-	}
-	best, bestN := ',', -1
-	for _, d := range []rune{',', ';', '\t'} {
-		if n := strings.Count(line, string(d)); n > bestN {
-			best, bestN = d, n
-		}
-	}
-	return best
-}
 
 // marshalSheetModel serializa un SheetModel al valor del registro doc:sheet.
 func marshalSheetModel(m *sheetModel) string {

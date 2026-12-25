@@ -109,6 +109,11 @@ export function missingRecord(error: unknown): boolean {
   return error instanceof StorageRecordError && (error.check?.startsWith('get_404') ?? false);
 }
 
+/** Lo que hay en el servidor no es lo que se selló. No poder leerlo ahora no lo es. */
+export function unreadableRecord(error: unknown): boolean {
+  return error instanceof StorageRecordError && error.reason === 'invalid' && !error.check;
+}
+
 /** Lo mismo con cada uno, de `lanes` en `lanes` y en orden. */
 export async function* settled<T, R>(
   list: readonly T[],

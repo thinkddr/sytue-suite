@@ -306,6 +306,9 @@ func NewRouter(d Deps) http.Handler {
 		api.Get("/team-drives/{id}/files/{fileID}/content", h.DownloadTeamDriveFile)
 		api.Delete("/team-drives/{id}/folders/{folderID}", h.DeleteTeamDriveFolder)
 		api.Delete("/team-drives/{id}/files/{fileID}", h.DeleteTeamDriveFile)
+		api.Get("/team-drives/{id}/trash", h.ListTeamDriveTrash)
+		api.Post("/team-drives/{id}/files/{fileID}/restore", h.RestoreTeamDriveFile)
+		api.Post("/team-drives/{id}/folders/{folderID}/restore", h.RestoreTeamDriveFolder)
 
 		// Adjuntos de CANAL de Sytue Rooms: ficheros cuyo dueño es el canal, no «Mi
 		// unidad» (que es un espacio compartido del tenant). La RLS de la mig 0014 los
@@ -407,8 +410,10 @@ func NewRouter(d Deps) http.Handler {
 	// carpeta (listado navegable con migas). POST = envío de contraseña; /* =
 	// subruta dentro de un enlace a carpeta.
 	r.Get("/public/{token}", h.PublicEntry)
+	r.Head("/public/{token}", h.PublicEntry)
 	r.Post("/public/{token}", h.PublicUnlock)
 	r.Get("/public/{token}/*", h.PublicPath)
+	r.Head("/public/{token}/*", h.PublicPath)
 
 	// WebDAV (RFC 4918) bajo /dav, autenticado con el mismo JWT o, para los clientes
 	// del sistema, con Basic y una contraseña de aplicación canjeada por él.

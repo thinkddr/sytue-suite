@@ -30,14 +30,17 @@ import {
   formatBytes,
   FlechasTira,
   mascaraScrollX,
+  useDialogToasts,
   useMobileBack,
+  usePrompt,
   useScrollRestante,
+  useUltimo,
 } from '@sytue/ui';
-import { formatDateTime, type Locale } from '@sytue/i18n';
+import { formatDateTime, translate, type Locale } from '@sytue/i18n';
 import { driveFileUrl } from '@sytue/config';
 import {
-  albumesParaAnyadir,
   anyadirAlAlbum,
+  crearAlbum,
   describirFoto,
   foto as pedirFoto,
   guardarDescripcion,
@@ -47,7 +50,7 @@ import {
   textoAlternativo,
   urlDeExportacion,
   urlDeFoto,
-  type Album,
+  urlDelOriginal,
   type FormatoExportacion,
   type Foto,
 } from '../client/photosApi.js';
@@ -68,11 +71,13 @@ import {
   reducir,
   sabeCopiarImagen,
 } from '../lib/imagenLocal.js';
+import { megapixeles, tipoDeFoto, useToma } from '../lib/fichaDeFoto.js';
+import { textoDeToma } from '../lib/toma.js';
 import { ordenDelPase, siguienteDelPase } from '../lib/pase.js';
 import { RecetasEnLote, type RecetaCambiada } from '../lib/recetasEnLote.js';
 import { SEGUNDOS_PASE, useVista, type Pase } from '../lib/vista.js';
 import { CAMPO_TACTIL } from '../lib/tactil.js';
-import { RUTA } from '../lib/ruta.js';
+import { RUTA, rutaDelEditor } from '../lib/ruta.js';
 import { textoDeFallo } from '../lib/fallo.js';
 import type { useT } from '../i18n/index.js';
 import {
@@ -84,6 +89,7 @@ import {
 } from '../lib/fondoLienzo.js';
 import { MuestraFondo } from './MuestraFondo.js';
 import { ContadorVisor, EscenarioVisor } from './EscenarioVisor.js';
+import { EstadoDeAlbumes, useAlbumesDeMenu } from './Lote.js';
 
 /**
  * El visor: un `<dialog>` NATIVO a pantalla completa con la variante `grande`.
@@ -196,12 +202,17 @@ export interface FuentePrivada {
   url: string | undefined;
   /** El original, para descargarlo, reducirlo o copiarlo. */
   original: Blob | undefined;
+  /** Por qué se ve la miniatura y no la foto entera, si es que no va a llegar. */
+  sinOriginal?: { texto: string; alReintentar?: () => void } | undefined;
   onEditar: () => void;
   albumes: readonly { id: string; titulo: string; dentro: boolean }[];
   onAlbum: (id: string, dentro: boolean) => void;
   /** Recibe el visor: el diálogo que pregunte el nombre tiene que colgar de él. */
   onNuevoAlbum: (visor: Element | null) => void;
 }
+
+/** Cuánto se queda un aviso del visor («Foto girada»). */
+const DURACION_AVISO = 6000;
 
 const PUERTO_DE_RECETAS = { obtener: obtenerReceta, guardar: guardarReceta };
 
@@ -224,6 +235,8 @@ export function Visor({
   vecinas = [],
   posicion = null,
   onIr,
+  onVerEnGaleria,
+  album,
 }: {
   foto: Foto;
   /** De quién es la configuración del pase, que se recuerda por persona. */
@@ -264,6 +277,10 @@ export function Visor({
   onFavorite?: ((foto: Foto, valor: boolean) => void) | undefined;
   /** Guardar lo que Sytue AI vio en la foto; sin él, no se ofrece describir. */
   onDescribe?: ((foto: Foto, descripcion: string, etiquetas: string[]) => void) | undefined;
+  /** Ir a la foto en la galería; sin él (se abrió desde ella), ni enlace ni tecla G. */
+  onVerEnGaleria?: ((foto: Foto) => void) | undefined;
+  /** El álbum desde el que se mira, para que el editor vuelva a él. */
+  album?: string | undefined;
 }): JSX.Element {
   const ref = useRef<HTMLDialogElement>(null);
   useMobileBack(true, onClose);
@@ -278,8 +295,14 @@ export function Visor({
   }, [claveVecinas]); // eslint-disable-line react-hooks/exhaustive-deps
   // «Añadir a un álbum»: la lista se pide al abrir el selector, no al abrir
   // el visor, para no pagar una petición por cada foto que se mira.
-  const [lista, setLista] = useState<Album[] | null>(null);
+  const deMenu = useAlbumesDeMenu();
+  const { preguntar, dialogo: pregunta } = usePrompt();
+  // Los avisos de la app («Deshacer» tras tirar una foto) se pintan DENTRO del diálogo: en
+  // `body` quedan detrás de la capa superior e inertes, y el visor ya no se cierra al tirar.
+  const huecoDeAvisos = useDialogToasts();
   const [aviso, setAviso] = useState('');
+  // La foto de ahora, para lo que vuelve de la red cuando ya se está mirando otra.
+  const mirando = useUltimo(foto.id);
   // La ficha (fecha, cámara, dimensiones, peso) se queda abierta al pasar de
   // foto: quien la abre para una quiere compararla con la siguiente.
   const [conFicha, setConFicha] = useState(false);
@@ -288,13 +311,38 @@ export function Visor({
   const [editandoDesc, setEditandoDesc] = useState(false);
   const [textoEditado, setTextoEditado] = useState('');
   const [guardandoDesc, setGuardandoDesc] = useState(false);
+  // Lo escrito y sin guardar, por foto: pasar de foto no lo tira. Dura lo que el visor.
+  const borradores = useRef(new Map<string, string>());
+  const seccionDesc = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setDescripcion(foto.description ?? '');
     setEtiquetas(foto.tags ?? []);
-    setEditandoDesc(false);
-    setTextoEditado('');
   }, [foto.id, foto.description, foto.tags]);
+  useEffect(() => {
+    const suyo = borradores.current.get(foto.id);
+    setEditandoDesc(suyo !== undefined);
+    setTextoEditado(suyo ?? '');
+    // «Foto girada» era de la otra.
+    setAviso('');
+  }, [foto.id]);
+  const escribir = (texto: string) => {
+    setTextoEditado(texto);
+    if (texto === descripcion) borradores.current.delete(foto.id);
+    else borradores.current.set(foto.id, texto);
+  };
+  const abrirEdicionDesc = () => {
+    setTextoEditado(borradores.current.get(foto.id) ?? descripcion);
+    setEditandoDesc(true);
+    requestAnimationFrame(() => seccionDesc.current?.querySelector('textarea')?.focus());
+  };
+  /** El foco vuelve a lo que abrió la edición: se queda dentro de la ficha, no en el aire. */
+  const cerrarEdicionDesc = () => {
+    setEditandoDesc(false);
+    requestAnimationFrame(() =>
+      seccionDesc.current?.querySelector<HTMLElement>('[data-editar-descripcion]')?.focus(),
+    );
+  };
   // Su medida, recordada entre visitas. Se lee de forma perezosa: en el primer
   // render del servidor no hay `localStorage`, y leerlo fuera dejaría el valor
   // del servidor pegado hasta la siguiente interacción.
@@ -359,6 +407,7 @@ export function Visor({
     }
     setAviso(t('viewer.rotated'));
   };
+  const toma = useToma(foto, conFicha, privada !== undefined, privada?.original);
   const [tamanyoReal, setTamanyoReal] = useState(false);
   useEffect(() => setTamanyoReal(false), [foto.id]);
   /**
@@ -500,16 +549,9 @@ export function Visor({
     saltos: Boolean(posicion && onIr),
     papelera: Boolean(onDelete),
     favorita: Boolean(onFavorite),
+    galeria: Boolean(onVerEnGaleria),
   };
-  const cargarAlbumes = () => {
-    if (lista === null)
-      void albumesParaAnyadir()
-        .then(setLista)
-        .catch(() => setLista([]));
-  };
-  const anyadir = async (albumId: string) => {
-    const al = lista?.find((a) => a.id === albumId);
-    if (!al) return;
+  const anyadir = async (al: { id: string; title: string }) => {
     try {
       await anyadirAlAlbum(al.id, [foto.id]);
       setAviso(t('albums.added', { title: al.title }));
@@ -517,8 +559,31 @@ export function Visor({
       setAviso(textoDeFallo(locale, e));
     }
   };
+  /** El mismo diálogo que en la selección, colgado del visor: en `body` queda detrás. */
+  const anyadirAUnoNuevo = async () => {
+    const titulo = await preguntar({
+      titulo: t('gallery.newAlbum'),
+      mensaje: t('gallery.newAlbumPrompt', { count: 1 }),
+      confirmLabel: t('albums.create'),
+      container: ref.current,
+    });
+    if (!titulo) return;
+    try {
+      const nuevo = await crearAlbum(titulo);
+      deMenu.olvidar();
+      await anyadir(nuevo);
+    } catch (e) {
+      setAviso(textoDeFallo(locale, e));
+    }
+  };
   type Fila = [string, ComponentChildren];
   const [describiendo, setDescribiendo] = useState(false);
+  useEffect(() => {
+    // «Describiendo…» dura lo que tarde; los demás ya se han leído.
+    if (!aviso || describiendo) return;
+    const id = setTimeout(() => setAviso(''), DURACION_AVISO);
+    return () => clearTimeout(id);
+  }, [aviso, describiendo]);
   /**
    * Describir con Sytue AI. Se guarda EN CUANTO vuelve, sin pedir confirmación:
    * lo que devuelve es el texto alternativo de la foto, y una descripción que
@@ -534,12 +599,14 @@ export function Visor({
       const { description, tags } = await describirFoto(foto.id);
       const todas = conPropuestas((await pedirFoto(foto.id)).tags ?? [], tags);
       await guardarDescripcion(foto.id, description, todas);
+      onDescribe(foto, description, todas);
+      if (mirando.current !== foto.id) return;
       setDescripcion(description);
       setEtiquetas(todas);
-      onDescribe(foto, description, todas);
       setConFicha(true);
       setAviso(t('viewer.describedInInfo'));
     } catch (e) {
+      if (mirando.current !== foto.id) return;
       setAviso(
         String(e).includes('ai_not_configured')
           ? t('viewer.describeUnavailable')
@@ -555,6 +622,7 @@ export function Visor({
     setGuardandoDesc(true);
     try {
       const ahora = await pedirFoto(foto.id);
+      if (mirando.current !== foto.id) return;
       if ((ahora.description ?? '') !== descripcion) {
         // Alguien la ha cambiado desde que se abrió: se dice, lo escrito se queda en el
         // campo, y guardar otra vez ya es a sabiendas.
@@ -564,13 +632,16 @@ export function Visor({
       }
       const suyas = ahora.tags ?? [];
       await guardarDescripcion(foto.id, nueva, suyas);
+      borradores.current.delete(foto.id);
+      onDescribe?.(foto, nueva, suyas);
+      if (mirando.current !== foto.id) return;
       setDescripcion(nueva);
       setEtiquetas(suyas);
-      onDescribe?.(foto, nueva, suyas);
-      setEditandoDesc(false);
+      cerrarEdicionDesc();
       setAviso(t('viewer.describedInInfo'));
     } catch {
-      setAviso(t('viewer.describeFailed'));
+      // Lo escrito sigue en su campo, o en su borrador si ya se mira otra.
+      if (mirando.current === foto.id) setAviso(t('viewer.descriptionSaveFailed'));
     } finally {
       setGuardandoDesc(false);
     }
@@ -591,9 +662,10 @@ export function Visor({
       }
       if (!mismasEtiquetas(tags, suyas)) await guardarDescripcion(foto.id, suTexto, tags);
       const otros = suTexto !== descripcion || !mismasEtiquetas(suyas, etiquetas);
+      onDescribe?.(foto, suTexto, tags);
+      if (mirando.current !== foto.id) return true;
       setDescripcion(suTexto);
       setEtiquetas(tags);
-      onDescribe?.(foto, suTexto, tags);
       setAviso(t(otros ? 'viewer.tagsMerged' : 'viewer.tagsSaved'));
       return true;
     } catch {
@@ -606,16 +678,37 @@ export function Visor({
 
   const editar = () => {
     if (privada) privada.onEditar();
-    else window.location.href = `${RUTA}edit?id=${encodeURIComponent(foto.id)}`;
+    else window.location.href = rutaDelEditor(foto.id, album);
   };
 
+  const mp = megapixeles(lados[0], lados[1], locale);
+  const cuando = formatDateTime(locale, foto.takenAt, { dateStyle: 'long', timeStyle: 'short' });
   const ficha: Fila[] = [
+    // El nombre entero, en las líneas que haga falta: el de la cabecera se corta.
+    [
+      t('viewer.infoFile'),
+      [foto.name, tipoDeFoto(foto.contentType ?? '')].filter(Boolean).join(' · '),
+    ],
     [
       foto.takenAtFromExif ? t('viewer.infoTaken') : t('viewer.infoUploaded'),
-      formatDateTime(locale, foto.takenAt, { dateStyle: 'long', timeStyle: 'short' }),
+      onVerEnGaleria ? (
+        <>
+          {cuando}{' '}
+          <button
+            type="button"
+            class="sytue-focus-ring cursor-pointer rounded-sm underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+            onClick={() => onVerEnGaleria(foto)}
+          >
+            {t('viewer.showInGallery')}
+          </button>
+        </>
+      ) : (
+        cuando
+      ),
     ],
     ...(foto.camera ? [[t('viewer.infoCamera'), foto.camera] as Fila] : []),
     ...(foto.lens ? [[t('viewer.infoLens'), foto.lens] as Fila] : []),
+    ...(toma ? [[t('viewer.infoShot'), textoDeToma(toma, locale)] as Fila] : []),
     ...(foto.location
       ? [
           [
@@ -624,7 +717,10 @@ export function Visor({
           ] as Fila,
         ]
       : []),
-    [t('viewer.infoDimensions'), `${lados[0]} × ${lados[1]}`],
+    [
+      t('viewer.infoDimensions'),
+      `${lados[0]} × ${lados[1]}${mp ? ` · ${t('viewer.infoMegapixels', { count: mp })}` : ''}`,
+    ],
     [t('viewer.infoSize'), formatBytes(locale, foto.sizeBytes)],
   ];
   return (
@@ -684,6 +780,9 @@ export function Visor({
           case 'papelera':
             if (onDelete && !e.repeat) onDelete(foto, ref.current);
             return;
+          case 'verEnGaleria':
+            if (!e.repeat) onVerEnGaleria?.(foto);
+            return;
           case 'ayuda':
             e.preventDefault();
             if (soloFoto) return;
@@ -695,7 +794,7 @@ export function Visor({
       }}
       class="sytue-safe-fullscreen bg-bg text-text h-dvh max-h-none w-screen max-w-none p-0 backdrop:bg-black/80"
     >
-      <div ref={cuerpo} class="bg-bg flex h-full flex-col">
+      <div ref={cuerpo} class="bg-bg relative flex h-full flex-col">
         {/* La barra se separa de la foto con un hairline: sin él, los mandos
             flotaban sobre el lienzo negro y la cabecera no se leía como barra. */}
         {/* En <1024px la barra NO cabe en una línea (medido el 2026-09-15: sacaba
@@ -764,8 +863,8 @@ export function Visor({
                     {...props}
                     label={t('albums.addTo')}
                     size="lg"
-                    onMouseDown={privada ? undefined : cargarAlbumes}
-                    onFocus={privada ? undefined : cargarAlbumes}
+                    onMouseDown={privada ? undefined : deMenu.cargar}
+                    onFocus={privada ? undefined : deMenu.cargar}
                   >
                     <Icon name="album" />
                   </IconButton>
@@ -791,11 +890,28 @@ export function Visor({
                     ))}
                   </>
                 ) : (
-                  (lista ?? []).map((a) => (
-                    <MenuItem key={a.id} onClick={() => void anyadir(a.id)}>
-                      {a.compartidoPor ? `${a.title} · ${a.compartidoPor}` : a.title}
+                  <>
+                    <MenuItem
+                      icon={<Icon name="plus" size={16} />}
+                      onClick={() => void anyadirAUnoNuevo()}
+                    >
+                      {t('gallery.newAlbum')}
                     </MenuItem>
-                  ))
+                    {deMenu.estado || deMenu.albumes?.length ? <MenuSeparator /> : null}
+                    {deMenu.estado ? (
+                      <EstadoDeAlbumes
+                        t={t}
+                        locale={locale}
+                        estado={deMenu.estado}
+                        alReintentar={deMenu.cargar}
+                      />
+                    ) : null}
+                    {(deMenu.albumes ?? []).map((a) => (
+                      <MenuItem key={a.id} onClick={() => void anyadir(a)}>
+                        {a.compartidoPor ? `${a.title} · ${a.compartidoPor}` : a.title}
+                      </MenuItem>
+                    ))}
+                  </>
                 )}
               </Dropdown>
               {/* Descargar en el formato que haga falta: JPEG para compartir, PNG sin
@@ -815,17 +931,27 @@ export function Visor({
                     disabled={!privada.original}
                     onClick={() => privada.original && descargarBlob(privada.original, foto.name)}
                   >
-                    {t('viewer.download')}
+                    {t('viewer.downloadOriginal')}
                   </MenuItem>
                 ) : (
-                  (['jpeg', 'png'] as const).map((formato: FormatoExportacion) => (
-                    <MenuItem
-                      key={formato}
-                      onClick={() => descargar(urlDeExportacion(foto.id, formato))}
-                    >
-                      {t(formato === 'png' ? 'viewer.downloadPng' : 'viewer.downloadJpeg')}
-                    </MenuItem>
-                  ))
+                  <>
+                    {/* Tal como se subió, sin la edición. */}
+                    {foto.driveFileId ? (
+                      <MenuItem
+                        onClick={() => descargar(urlDelOriginal(foto.driveFileId), foto.name)}
+                      >
+                        {t('viewer.downloadOriginal')}
+                      </MenuItem>
+                    ) : null}
+                    {(['jpeg', 'png'] as const).map((formato: FormatoExportacion) => (
+                      <MenuItem
+                        key={formato}
+                        onClick={() => descargar(urlDeExportacion(foto.id, formato))}
+                      >
+                        {t(formato === 'png' ? 'viewer.downloadPng' : 'viewer.downloadJpeg')}
+                      </MenuItem>
+                    ))}
+                  </>
                 )}
                 {/* Reducida: para mandarla por correo o subirla a una web. Solo los tamaños
                   que son de verdad más pequeños que la foto. */}
@@ -977,7 +1103,7 @@ export function Visor({
               <Button
                 {...(privada
                   ? { onClick: privada.onEditar, disabled: !privada.original }
-                  : { href: `${RUTA}edit?id=${encodeURIComponent(foto.id)}` })}
+                  : { href: rutaDelEditor(foto.id, album) })}
                 variant="ghost"
                 size="sm"
                 leadingIcon={<Icon name="pen" />}
@@ -1039,6 +1165,23 @@ export function Visor({
                 )}
               />
             )}
+            {privada?.sinOriginal && !soloFoto ? (
+              <p
+                role="status"
+                class="absolute inset-x-4 bottom-4 z-10 mx-auto flex w-fit max-w-xl items-center gap-3 rounded-lg bg-black/85 px-4 py-2.5 text-sm text-white"
+              >
+                {privada.sinOriginal.texto}
+                {privada.sinOriginal.alReintentar ? (
+                  <button
+                    type="button"
+                    onClick={privada.sinOriginal.alReintentar}
+                    class="sytue-focus-ring shrink-0 cursor-pointer rounded-sm font-medium underline-offset-2 hover:underline pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2"
+                  >
+                    {translate(locale, 'action.retry')}
+                  </button>
+                ) : null}
+              </p>
+            ) : null}
             {descripcion && !soloFoto ? (
               <div
                 role="region"
@@ -1159,6 +1302,7 @@ export function Visor({
                 ) : null}
                 {/* Sección destacada: Descripción y etiquetas (Sytue AI) */}
                 <section
+                  ref={seccionDesc}
                   hidden={privada !== undefined}
                   class="bg-bg-subtle border-border rounded-lg border p-3"
                 >
@@ -1173,10 +1317,8 @@ export function Visor({
                           <IconButton
                             label={t('viewer.editDescription')}
                             size="sm"
-                            onClick={() => {
-                              setTextoEditado(descripcion);
-                              setEditandoDesc(true);
-                            }}
+                            data-editar-descripcion
+                            onClick={abrirEdicionDesc}
                           >
                             <Icon name="pen" size={14} />
                           </IconButton>
@@ -1206,7 +1348,19 @@ export function Visor({
                     <div class="space-y-2">
                       <textarea
                         value={textoEditado}
-                        onInput={(e) => setTextoEditado((e.target as HTMLTextAreaElement).value)}
+                        aria-label={t('viewer.infoDescriptionTitle')}
+                        onInput={(e) => escribir((e.target as HTMLTextAreaElement).value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            // Sin esto se cierra el visor entero. Lo escrito queda en su borrador.
+                            e.preventDefault();
+                            e.stopPropagation();
+                            cerrarEdicionDesc();
+                          } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                            e.preventDefault();
+                            if (!guardandoDesc) void guardarEdicionDesc();
+                          }
+                        }}
                         rows={3}
                         class="border-border bg-bg text-text w-full resize-none rounded-md border px-2.5 py-1.5 text-xs sm:text-sm"
                         placeholder={t('viewer.infoDescriptionEmpty')}
@@ -1215,7 +1369,10 @@ export function Visor({
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => setEditandoDesc(false)}
+                          onClick={() => {
+                            borradores.current.delete(foto.id);
+                            cerrarEdicionDesc();
+                          }}
                           disabled={guardandoDesc}
                         >
                           {t('common.cancel')}
@@ -1240,15 +1397,27 @@ export function Visor({
                     <div class="py-2 text-center">
                       <p class="text-text-muted mb-2 text-xs">{t('viewer.infoDescriptionEmpty')}</p>
                       {onDescribe ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          disabled={describiendo}
-                          onClick={() => void describir()}
-                          leadingIcon={<Icon name="text" />}
-                        >
-                          {describiendo ? t('viewer.describing') : t('viewer.describe')}
-                        </Button>
+                        <div class="flex flex-wrap justify-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={describiendo}
+                            onClick={() => void describir()}
+                            leadingIcon={<Icon name="text" />}
+                          >
+                            {describiendo ? t('viewer.describing') : t('viewer.describe')}
+                          </Button>
+                          {/* La primera también a mano: sin Sytue AI no había forma. */}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            leadingIcon={<Icon name="pen" />}
+                            data-editar-descripcion
+                            onClick={abrirEdicionDesc}
+                          >
+                            {t('viewer.writeDescription')}
+                          </Button>
+                        </div>
                       ) : null}
                     </div>
                   )}
@@ -1281,7 +1450,12 @@ export function Visor({
             </>
           ) : null}
         </div>
+        <div
+          ref={huecoDeAvisos}
+          class="pointer-events-none absolute right-0 bottom-0 z-20 w-full max-w-md"
+        />
       </div>
+      {pregunta}
       <ShortcutsModal
         open={hojaAbierta}
         title={t('shortcuts.title')}

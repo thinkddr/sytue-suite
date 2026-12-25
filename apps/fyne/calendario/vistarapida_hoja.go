@@ -111,7 +111,11 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	// «Descargar .ics» y «Eliminar» viven en el pie junto a Duplicar y Editar.
 	copiar := ui.NuevoBoton(p.t("popover.copyDetails", nil), func() { a.copiarDetalles(o) }).
 		Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Copias, 16)
-	hijos = append(hijos, container.New(ui.Flujo{Hueco: espacio2, Ancho: ancho}, copiar))
+	sacar := []fyne.CanvasObject{copiar}
+	if ui.PuedeCompartir() {
+		sacar = append(sacar, p.botonCompartir(ui.TallaMD, func() string { return p.textoDetalles(o) })...)
+	}
+	hijos = append(hijos, container.New(ui.Flujo{Hueco: espacio2, Ancho: ancho}, sacar...))
 	if b := a.plegadasHoja(o, ancho, func() { d.Cerrar() }, func() { d.Recolocar() }); b != nil {
 		hijos = append(hijos, b)
 	}

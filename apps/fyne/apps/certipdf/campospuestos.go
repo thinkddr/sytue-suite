@@ -226,11 +226,11 @@ func (p *Pantalla) marcoDeCampos(h *Hoja) *marcoMovil {
 // opcionesDeCampos es lo que se les puede hacer, junto a ellos.
 func (p *Pantalla) opcionesDeCampos(suyos []campoEnSitio, cuales []campoElegido, c cogible, colocar func(como string)) fyne.CanvasObject {
 	accion := func(clave, tinta string, f func()) *Accion {
-		return altoTactil(enlaceBoton(p.t(clave), tinta, func() {
+		return enlaceBoton(p.t(clave), tinta, func() {
 			if !p.Trabajando {
 				f()
 			}
-		}))
+		})
 	}
 	fila := []fyne.CanvasObject{
 		accion("drawing.properties", "primary-text", c.abrir),

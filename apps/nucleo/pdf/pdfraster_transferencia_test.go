@@ -3,7 +3,10 @@
 
 package pdf
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 const funcionNegativo = "<< /FunctionType 2 /Domain [0 1] /Range [0 1] /N 1 /C0 [1] /C1 [0] >>"
 
@@ -68,4 +71,48 @@ func TestFuncionDeTransferenciaIdentidadNoCrea(t *testing.T) {
 			t.Errorf("%s: hay tabla y no debería", nombre)
 		}
 	}
+}
+
+// Quien guarda en la imagen el número de cada color y pone los colores en la función: reducir la
+// imagen antes de aplicarla da la media de dos números, que es otro color cualquiera. Y comprimir
+// el documento no toca esas muestras.
+func TestFuncionDeTransferenciaQueReparteColores(t *testing.T) {
+	t.Parallel()
+	const w, h = 400, 400
+	muestras := make([]byte, 0, w*h)
+	for y := range h {
+		for x := range w {
+			muestras = append(muestras, byte(2+4*((x+y)%2))) // rojo, el 2 y el 6; el 4 sería azul
+		}
+	}
+	tabla := func(valores ...byte) string {
+		return fmt.Sprintf("<< /FunctionType 0 /Domain [0 1] /Range [0 1] /BitsPerSample 8 /Size [256] /Filter /ASCIIHexDecode /Length 515 >>\nstream\n%x>\nendstream",
+			append(valores, make([]byte, 256-len(valores))...))
+	}
+	img := fmt.Sprintf("<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Length %d >>\nstream\n%s\nendstream",
+		w, h, len(muestras), muestras)
+	orig := pdfConContenido(t, "/Colores gs q 200 0 0 200 0 0 cm /Im0 Do Q",
+		"/Resources << /XObject << /Im0 5 0 R >> /ExtGState << /Colores << /TR [6 0 R 7 0 R 8 0 R 7 0 R] >> >> >>",
+		img, tabla(0, 0, 255, 0, 0, 0, 255), tabla(0), tabla(0, 0, 0, 0, 255))
+	for nombre, datos := range map[string][]byte{"tal cual": orig, "comprimido": comprimido(t, orig, CompresionFuerte)} {
+		got := renderPagina(t, datos)
+		for _, p := range [][2]int{{10, 10}, {77, 43}, {90, 60}} {
+			if c := rgbDe(got, p[0], p[1]); c != [3]int{255, 0, 0} {
+				t.Errorf("%s: en %v sale %v, quería rojo", nombre, p, c)
+			}
+		}
+	}
+}
+
+func comprimido(t *testing.T, datos []byte, nivel NivelCompresion) []byte {
+	t.Helper()
+	doc, err := LeerPDF(datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := ComprimirPDF(doc, nivel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

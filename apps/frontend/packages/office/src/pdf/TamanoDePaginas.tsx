@@ -195,6 +195,7 @@ export function TamanoDePaginas({
       <CampoDePaginas
         t={t}
         total={suyos ? TOPE_DE_PAGINAS : paginas.length}
+        hojas={paginas}
         valor={o.paginas}
         onValor={(v) => poner({ paginas: v })}
       />

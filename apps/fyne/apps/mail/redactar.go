@@ -4,12 +4,11 @@
 package mail
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"io"
 	"mime"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -64,6 +64,15 @@ type redaccion struct {
 	minimizar           *ui.Boton
 	enviando, guardando bool
 	pararAuto           func()
+	// auto es que el guardado en marcha es el automático: no apaga «Enviar», que lo espera.
+	// alAcabar es lo que se pidió entretanto, y guardadoA, la hora del último.
+	auto      bool
+	alAcabar  func()
+	guardadoA time.Time
+	pie       *pieRedactor
+	cajaPie   *fyne.Container
+	// preparando son las tandas de ficheros que se están leyendo o reduciendo.
+	preparando int
 	// cambios cuenta las ediciones: un guardado que acaba solo borra la copia local si
 	// nada ha cambiado desde que salió.
 	cambios int
@@ -141,7 +150,19 @@ func (b *Buzon) Redactar() {
 	if b.redactarExterno() {
 		return
 	}
-	b.abrirRedactor(Borrador{De: b.deCompartido(), Cuerpo: ConFirma("", b.firmaDe(b.deCompartido()), false)})
+	b.empezar(Borrador{De: b.deCompartido(), Cuerpo: ConFirma("", b.firmaDe(b.deCompartido()), false)})
+}
+
+// empezar abre el redactor con un mensaje nuevo, una respuesta o un reenvío. Aquí entra
+// «Copia para mí», y solo aquí: un borrador, un envío deshecho o «usar como nuevo» ya traen
+// sus destinatarios.
+func (b *Buzon) empezar(br Borrador) {
+	propia := cmp.Or(br.De, b.principal)
+	cc, cco := ConCopiaParaMi(br.Para, br.Cc, br.Cco, propia, b.copiaParaMi())
+	if cc != br.Cc || cco != br.Cco {
+		br.Cc, br.Cco, br.CopiaPropia = cc, cco, propia
+	}
+	b.abrirRedactor(br)
 }
 
 // responder es `handleReply`: con el cuerpo COMPLETO si ya se leyó —si no, la cita
@@ -165,12 +186,12 @@ func (b *Buzon) responder(m Mensaje, modo Respuesta) {
 	if b.compartido != nil {
 		br.Responde = ""
 	}
-	b.abrirRedactor(br)
+	b.empezar(br)
 }
 
 // abrirBorrador es `openDraft`: en Borradores, abrir una fila reabre el redactor con
 // su contenido completo (del .eml: el sobre no lleva la copia oculta). Si el .eml no
-// baja, se abre con el sobre, que es mejor que no poder abrirlo.
+// baja, no se abre: con el extracto, el autoguardado escribiría encima del bueno.
 func (b *Buzon) abrirBorrador(m Mensaje) {
 	// El que está minimizado puede ser este mismo: abrirlo del servidor perdería lo último.
 	if rd := b.redaccion; rd != nil && rd.minimizada && rd.r.B.ID == m.ID {
@@ -179,13 +200,9 @@ func (b *Buzon) abrirBorrador(m Mensaje) {
 	}
 	pedir(b, func(ctx context.Context) (eml.Mensaje, error) { return b.leerMensaje(ctx, m.ID) }, func(x eml.Mensaje, err error) {
 		if err != nil && x.Asunto == "" && x.Texto == "" {
-			br := Borrador{ID: m.ID}
-			para := make([]string, 0, len(m.Para))
-			for _, d := range m.Para {
-				para = append(para, d.Correo)
-			}
-			br.Para, br.Asunto, br.Cuerpo = strings.Join(para, ", "), m.Asunto, m.Extracto
-			b.abrirRedactor(br)
+			t := b.P.T
+			b.avisarConAccion(ui.AvisoPeligro, t.T("compose.draftOpenFailed", nil), t.T("compose.draftOpenFailedBody", nil),
+				"common.retry", func() { b.abrirBorrador(m) })
 			return
 		}
 		br := borradorDe(x)
@@ -223,6 +240,8 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		}
 		b.cerrarGuardando(b.redaccion)
 	}
+	rutas := br.Rutas
+	br.Rutas = nil // una vez: reabierto, el borrador ya los trae adjuntos
 	t := b.P.T
 	ancho := AnchoCuerpoDialogo(ui.DialogoLG, lienzo.Size().Width)
 	rd := &redaccion{r: NuevoRedactorDe(t, b.P.Locale, br, b.remitentesDe(), ancho, lienzo.Size().Width), privado: privateDraftFor(b.S)}
@@ -288,8 +307,12 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		firmas.AlPulsar = func() { b.menuFirmas(rd).Mostrar(firmas) }
 		izquierda = slices.Insert(izquierda, 2, fyne.CanvasObject(firmas))
 	}
-	pie := &pieRedactor{ancho: ancho, izquierda: izquierda, derecha: derecha, estirar: estirar}
-	cajaPie := container.New(pie, slices.Concat(izquierda, derecha)...)
+	pie := &pieRedactor{
+		ancho: ancho, izquierda: izquierda, derecha: derecha, estirar: estirar,
+		estado: ui.NuevoRotulo("", tema.TextoXS, ui.Normal, "text-subtle"),
+	}
+	cajaPie := container.New(pie, append(slices.Concat(izquierda, derecha), pie.estado)...)
+	rd.pie, rd.cajaPie = pie, cajaPie
 	// Programar es de la cola de Sytue: desde una cuenta externa no se ofrece.
 	rd.reloj = reloj
 	ponerReloj := func() {
@@ -313,8 +336,17 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		Con(ui.DialogoLG, cajaPie)
 	rd.d.RotuloCerrar = t.T("ui.close", nil)
 	// Clic fuera y Escape GUARDAN y cierran; el aspa pregunta.
-	rd.d.AlCerrar = func() { b.cerrarGuardando(rd) }
-	rd.d.AlPulsarAspa = func() { b.aspaRedactor(rd) }
+	// Con un adjunto a medio leer no se cierra: se perdería sin decirlo, y es un momento.
+	rd.d.AlCerrar = func() {
+		if rd.preparando == 0 {
+			b.cerrarGuardando(rd)
+		}
+	}
+	rd.d.AlPulsarAspa = func() {
+		if rd.preparando == 0 {
+			b.aspaRedactor(rd)
+		}
+	}
 	rd.minimizar = ui.NuevoBoton(t.T("compose.minimize", nil), func() { b.minimizar(rd) }).Con(ui.Fantasma, ui.TallaSM)
 	rd.minimizar.Rotulo, rd.minimizar.SoloIcono, rd.minimizar.Icono, rd.minimizar.TamIcono =
 		rd.minimizar.Texto, true, iconos.Menos, iconos.TallaMD
@@ -330,6 +362,7 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 	// ⌘/Ctrl+Intro es «Enviar» a secas, aunque antes se probara «Enviar y archivar».
 	rd.r.AlEnviar = func() { rd.archivar = false; b.enviar(rd, avisosVistos{}) }
 	rd.r.AlPegar = func(texto string) { b.pegar(rd, texto) }
+	rd.r.Esperar = b.Esperar
 	if b.ElegirImagenes != nil {
 		rd.r.AlImagenDelEquipo = func() { b.imagenDelEquipo(rd) }
 	}
@@ -352,6 +385,7 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 	rd.r.AlCrecer = rd.d.Recolocar
 	b.redaccion = rd
 	rd.d.Mostrar(lienzo)
+	b.adjuntarRutas(rd, rutas)
 }
 
 // menuAdjuntar son las dos vías de adjuntar: del equipo y de Drive.
@@ -382,18 +416,12 @@ func (b *Buzon) adjuntarDelEquipo(rd *redaccion) {
 	if b.ElegirFicheros == nil {
 		return
 	}
-	pedir(b, func(context.Context) ([]eml.Adjunto, error) {
-		rutas, err := b.ElegirFicheros()
-		if err != nil {
-			return nil, err
-		}
-		return leerAdjuntos(rutas)
-	}, func(as []eml.Adjunto, err error) {
+	pedir(b, func(context.Context) ([]string, error) { return b.ElegirFicheros() }, func(rutas []string, err error) {
 		if err != nil {
 			b.avisar(ui.AvisoPeligro, "compose.attachFailed", nil)
 			return
 		}
-		rd.r.Adjuntar(as...)
+		b.adjuntarRutas(rd, rutas)
 	})
 }
 
@@ -404,17 +432,21 @@ func (b *Buzon) adjuntarDelEquipo(rd *redaccion) {
 // ponytail: sin el tope de `MAX_IMAGEN_EMBEBIDA`, que es el mismo de un adjunto (el
 // de `adjuntarDelEquipo`): lo dice el envío si se pasa.
 func (b *Buzon) imagenDelEquipo(rd *redaccion) {
+	var fuera []string
 	pedir(b, func(context.Context) ([]eml.Adjunto, error) {
 		rutas, err := b.ElegirImagenes()
 		if err != nil {
 			return nil, err
 		}
-		return leerAdjuntos(rutas)
+		var as []eml.Adjunto
+		as, fuera, _ = leerAdjuntos(rutas, false)
+		return as, nil
 	}, func(as []eml.Adjunto, err error) {
 		if err != nil {
 			b.avisar(ui.AvisoPeligro, "compose.attachFailed", nil)
 			return
 		}
+		b.avisarFuera(fuera)
 		if b.redaccion != rd {
 			return // el redactor se cerró mientras
 		}
@@ -424,40 +456,6 @@ func (b *Buzon) imagenDelEquipo(rd *redaccion) {
 			}
 		}
 	})
-}
-
-// leerAdjuntos lee cada ruta como `fileToAttachment`: su nombre, su tipo (por la
-// extensión; si no se sabe, `application/octet-stream`) y su contenido.
-func leerAdjuntos(rutas []string) ([]eml.Adjunto, error) { return leerAdjuntosConLimite(rutas, 0) }
-
-func leerAdjuntosConLimite(rutas []string, limite int64) ([]eml.Adjunto, error) {
-	as := make([]eml.Adjunto, 0, len(rutas))
-	for _, r := range rutas {
-		f, err := os.Open(r)
-		if err != nil {
-			return nil, err
-		}
-		var reader io.Reader = f
-		if limite > 0 {
-			reader = io.LimitReader(f, limite+1)
-		}
-		datos, err := io.ReadAll(reader)
-		_ = f.Close()
-		if limite > 0 && int64(len(datos)) > limite {
-			return nil, errors.New("attachment_size")
-		}
-		if limite > 0 {
-			limite -= int64(len(datos))
-			if limite == 0 && len(as)+1 < len(rutas) {
-				return nil, errors.New("attachment_size")
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
-		as = append(as, eml.Adjunto{Nombre: filepath.Base(r), Tipo: tipoPorExtension(r), Datos: datos})
-	}
-	return as, nil
 }
 
 // tipoPorExtension es el tipo de un fichero por su extensión; si no se sabe,
@@ -518,10 +516,16 @@ func (b *Buzon) aspaRedactor(rd *redaccion) {
 	if !b.redaccionVigente(rd) {
 		return
 	}
-	if rd.enviando || rd.guardando || !rd.r.B.ConContenido() {
+	if rd.enviando || (rd.guardando && !rd.auto) || !rd.r.B.ConContenido() {
 		b.cerrar(rd)
 		return
 	}
+	b.confirmarDescarte(rd)
+}
+
+// confirmarDescarte pregunta y quita lo escrito, el borrador que dejó el autoguardado y el
+// que ya hubiera. Es el mismo camino para el aspa y para la papelera del pie.
+func (b *Buzon) confirmarDescarte(rd *redaccion) {
 	t := b.P.T
 	lienzo := b.P.Lienzo()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -531,47 +535,74 @@ func (b *Buzon) aspaRedactor(rd *redaccion) {
 	d = ui.Confirmacion(t.T("compose.discardTitle", nil), t.T("common.cancel", nil), t.T("compose.discardConfirm", nil), true,
 		cuerpo, func() { d.Cerrar() }, func() {
 			d.Cerrar()
-			if !b.redaccionVigente(rd) {
-				return
-			}
-			// Autosave may have admitted this revision after the confirmation
-			// opened. Its original must finish ACK before this editor can close.
-			if rd.privado != nil && rd.privado.pending != nil {
-				b.descartar(rd)
-				return
-			}
-			b.borrarCopia(rd.r.B.Copia)
-			if id := rd.r.B.ID; id != "" {
-				ctx := b.ctx
-				b.Lanzar(func() {
-					if ctx.Err() == nil {
-						_ = b.S.Delete(ctx, id)
-					}
-				})
-			}
-			b.cerrar(rd)
+			b.tirarRedaccion(rd)
 		})
 	d.RotuloCerrar = t.T("ui.close", nil)
 	d.Mostrar(lienzo)
 }
 
-// descartar es la papelera del pie: cierra SIN guardar. El borrador que ya estuviera en
-// Borradores se queda (la web tampoco lo borra desde aquí).
-//
-// La copia local sí se borra: descartar es no querer lo escrito (`removeLocalDraft`).
-func (b *Buzon) descartar(rd *redaccion) {
-	if rd != nil && rd.privado != nil && rd.privado.outgoing != nil {
-		b.descartarEnvioPrivado(rd)
+// tirarRedaccion borra lo escrito, su copia local y su borrador, y cierra.
+func (b *Buzon) tirarRedaccion(rd *redaccion) {
+	if !b.redaccionVigente(rd) {
 		return
 	}
-	if rd != nil && rd.privado != nil && rd.privado.pending != nil {
+	// Autosave may have admitted this revision after the confirmation
+	// opened. Its original must finish ACK before this editor can close.
+	if rd.privado != nil && rd.privado.pending != nil {
 		b.cerrarBorradorPrivado(rd, true)
 		return
 	}
-	if b.redaccionVigente(rd) {
-		b.borrarCopia(rd.r.B.Copia)
+	if rd.guardando {
+		// Lo que se está guardando aún no tiene id: se espera para poder borrarlo.
+		b.trasGuardar(rd, func() { b.tirarRedaccion(rd) })
+		return
 	}
+	b.borrarCopia(rd.r.B.Copia)
+	b.borrarBorrador(rd.r.B.ID)
 	b.cerrar(rd)
+}
+
+// borrarBorrador quita de Borradores el que ya no hace falta.
+func (b *Buzon) borrarBorrador(id string) {
+	if id == "" {
+		return
+	}
+	pedir(b, func(ctx context.Context) (struct{}, error) { return struct{}{}, b.S.Delete(ctx, id) },
+		func(_ struct{}, err error) {
+			if err == nil {
+				b.alGuardarBorrador()
+			}
+		})
+}
+
+// trasGuardar deja algo para cuando acabe el guardado en marcha. Lo último que se pide es lo
+// que vale.
+func (b *Buzon) trasGuardar(rd *redaccion, f func()) {
+	rd.alAcabar = f
+	b.pintarBotonesRedactor(rd)
+}
+
+// guardadoAcabado hace lo que esperaba a que se guardara, una sola vez.
+func (b *Buzon) guardadoAcabado(rd *redaccion) {
+	if f := rd.alAcabar; f != nil && !rd.guardando {
+		rd.alAcabar = nil
+		b.pintarBotonesRedactor(rd)
+		f()
+	}
+}
+
+// descartar es la papelera del pie: la misma pregunta que el aspa. Vacío, cierra.
+func (b *Buzon) descartar(rd *redaccion) {
+	switch {
+	case rd != nil && rd.privado != nil && rd.privado.outgoing != nil:
+		b.descartarEnvioPrivado(rd)
+	case !b.redaccionVigente(rd) || rd.enviando || rd.preparando > 0:
+	case rd.r.B.ConContenido() || rd.r.B.ID != "" || rd.guardando:
+		b.confirmarDescarte(rd)
+	default:
+		b.borrarCopia(rd.r.B.Copia)
+		b.cerrar(rd)
+	}
 }
 
 // programarAutoguardado es el autoguardado en vivo: dos segundos sin tocar nada y el
@@ -672,7 +703,7 @@ func (b *Buzon) guardarBorrador(rd *redaccion, silencioso, yCerrar bool) {
 		}
 		return
 	}
-	rd.guardando = true
+	rd.guardando, rd.auto = true, silencioso
 	b.pintarBotonesRedactor(rd)
 	version := rd.cambios
 	b.copiaEnVuelo(br.Copia)
@@ -683,7 +714,12 @@ func (b *Buzon) guardarBorrador(rd *redaccion, silencioso, yCerrar bool) {
 		delete(b.copiasEnVuelo, br.Copia)
 		delete(b.copiasEnVuelo, rd.r.B.Copia)
 		rd.guardando = false
+		if err == nil && silencioso {
+			rd.guardadoA = time.Now()
+		}
 		b.pintarBotonesRedactor(rd)
+		// Lo que se pidió mientras tanto (enviar, tirar) va detrás, con el id ya puesto.
+		defer b.guardadoAcabado(rd)
 		if err != nil {
 			if b.guardadoSinRed(rd, err, silencioso, yCerrar) {
 				return
@@ -701,6 +737,9 @@ func (b *Buzon) guardarBorrador(rd *redaccion, silencioso, yCerrar bool) {
 			// que el servicio acaba de sustituir: recuperada tras un cierre forzado,
 			// guardarla iría contra un id que ya no existe y dejaría otro en Borradores.
 			b.guardarCopia(rd)
+		}
+		if rd.cambios != version && !yCerrar && rd.alAcabar == nil {
+			b.programarAutoguardado(rd) // si no, «Guardado a las…» no diría la verdad
 		}
 		b.alGuardarBorrador()
 		if yCerrar {
@@ -723,15 +762,41 @@ func (b *Buzon) alGuardarBorrador() {
 
 func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 	rd.guardar.Cargando, rd.guardar.Inerte = rd.guardando, rd.enviando
-	rd.enviar.Cargando, rd.enviar.Inerte = rd.enviando, rd.guardando
-	rd.descartar.Inerte = rd.enviando || rd.guardando
+	parado := (rd.guardando && !rd.auto) || rd.preparando > 0
+	rd.enviar.Cargando, rd.enviar.Inerte = rd.enviando || rd.alAcabar != nil, parado
+	rd.descartar.Inerte = rd.enviando || parado
+	b.pintarEstadoRedactor(rd)
 	rd.minimizar.Inerte = !rd.sePuedeMinimizar()
 	for _, x := range []*ui.Boton{rd.guardar, rd.enviar, rd.descartar, rd.minimizar} {
 		x.Refresh()
 	}
 	if x := rd.enviarArchivar; x != nil {
-		x.Inerte = rd.enviando || rd.guardando
+		x.Inerte = rd.enviando || rd.alAcabar != nil || parado
 		x.Refresh()
+	}
+	if x := rd.r.BotonProgramar; x != nil {
+		x.Inerte = parado
+		x.Refresh()
+	}
+}
+
+// pintarEstadoRedactor dice «Guardando…» y «Guardado a las…» en el pie. En el teléfono solo
+// lo segundo, que es lo que cabe y lo que importa.
+func (b *Buzon) pintarEstadoRedactor(rd *redaccion) {
+	if rd.pie == nil {
+		return
+	}
+	t, texto := b.P.T, ""
+	if !rd.guardadoA.IsZero() {
+		texto = t.T("compose.autosaved", i18n.Vars{"time": i18n.FormatTime(b.P.Locale, rd.guardadoA)})
+	}
+	if rd.guardando && rd.auto && !enTelefono(b) {
+		texto = t.T("compose.saving", nil)
+	}
+	if e := rd.pie.estado; e.Texto != texto {
+		e.Texto = texto
+		e.Refresh()
+		rd.cajaPie.Refresh()
 	}
 }
 
@@ -739,7 +804,7 @@ func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 // igual»): primero el asunto vacío, después el adjunto anunciado que no va. Cada una se
 // hace una vez por intento, y en ese orden, como en la web. La última, la de los dominios de
 // fuera, no necesita marca: al decir que sí quedan apuntados.
-type avisosVistos struct{ asunto, adjunto bool }
+type avisosVistos struct{ asunto, adjunto, muchas bool }
 
 // enviar es `handleSend`: valida «Para» en línea, pregunta si falta el asunto o si se
 // menciona un adjunto que no va, y envía con la ventana de deshacer.
@@ -750,11 +815,19 @@ func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 		b.reintentarEnvioPrivado(rd)
 		return
 	}
-	if rd != nil && rd.privado != nil && rd.privado.pending != nil {
+	if !b.redaccionVigente(rd) || rd.enviando || rd.preparando > 0 {
+		return
+	}
+	if rd.guardando && rd.auto {
+		// Espera a que acabe el autoguardado: a la vez, dejaría en Borradores lo que ya sale.
+		b.trasGuardar(rd, func() { b.enviar(rd, vistos) })
+		return
+	}
+	if rd.privado != nil && rd.privado.pending != nil {
 		b.guardarBorradorPrivado(rd, false, false)
 		return
 	}
-	if !b.redaccionVigente(rd) || rd.enviando || rd.guardando {
+	if rd.guardando {
 		return
 	}
 	t := b.P.T
@@ -812,14 +885,7 @@ func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 			return
 		}
 		b.borrarCopia(br.Copia)
-		if id := br.ID; id != "" { // el borrador reabierto ya no hace falta
-			ctx := b.ctx
-			b.Lanzar(func() {
-				if ctx.Err() == nil {
-					_ = b.S.Delete(ctx, id)
-				}
-			})
-		}
+		b.borrarBorrador(br.ID) // el borrador reabierto ya no hace falta
 		b.cerrar(rd)
 		b.alGuardarBorrador()
 		b.retenerRespuesta(env.ID, br.Responde, ventana)
@@ -905,14 +971,7 @@ func (b *Buzon) enviarPorCuenta(rd *redaccion, br Borrador) {
 			return
 		}
 		b.borrarCopia(br.Copia)
-		if id := br.ID; id != "" { // el borrador del autoguardado ya no hace falta
-			ctx := b.ctx
-			b.Lanzar(func() {
-				if ctx.Err() == nil {
-					_ = b.S.Delete(ctx, id)
-				}
-			})
-		}
+		b.borrarBorrador(br.ID) // el borrador del autoguardado ya no hace falta
 		b.cerrar(rd)
 		b.alGuardarBorrador()
 		if v.SentCopySaved != nil && !*v.SentCopySaved {
@@ -954,8 +1013,36 @@ func (b *Buzon) preguntoAntesDeEnviar(rd *redaccion, br Borrador, vistos avisosV
 		b.preguntarAntesDeEnviar("compose.noAttachmentTitle", t.T("compose.noAttachmentBody", nil), "compose.noAttachmentSend",
 			func() { b.enviar(rd, avisosVistos{asunto: true, adjunto: true}) })
 	default:
-		return b.preguntoPorFuera(rd, func() { b.enviar(rd, avisosVistos{asunto: true, adjunto: true}) })
+		todas := avisosVistos{asunto: true, adjunto: true, muchas: true}
+		return !vistos.muchas && b.preguntoPorMuchas(rd, func() { b.enviar(rd, todas) }) ||
+			b.preguntoPorFuera(rd, func() { b.enviar(rd, todas) })
 	}
+	return true
+}
+
+// preguntoPorMuchas avisa de que muchas personas se van a ver las direcciones unas a otras, y
+// dice si ha preguntado. «Pasar a CCO» no envía: vuelve al redactor para que se vea el cambio.
+func (b *Buzon) preguntoPorMuchas(rd *redaccion, sigue func()) bool {
+	n, lienzo := aLaVista(rd.r.B.Para, rd.r.B.Cc), b.P.Lienzo()
+	if n <= TopeALaVista || lienzo == nil {
+		return false
+	}
+	t := b.P.T
+	cuerpo := ui.NuevoParrafo(t.T("compose.manyBody", i18n.Vars{"count": n}), tema.TextoSM, ui.Normal, "text",
+		tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(AnchoCuerpoDialogo(ui.DialogoSM, lienzo.Size().Width))
+	var d *ui.Dialogo
+	pie := container.New(ui.PieAcciones{},
+		ui.NuevoBoton(t.T("common.cancel", nil), func() { d.Cerrar() }).Con(ui.Fantasma, ui.TallaMD),
+		ui.NuevoBoton(t.T("compose.noSubjectSend", nil), func() { d.Cerrar(); sigue() }).Con(ui.Secundario, ui.TallaMD),
+		ui.NuevoBoton(t.T("compose.manyMove", nil), func() {
+			d.Cerrar()
+			if b.redaccionVigente(rd) {
+				rd.r.PasarACco(cmp.Or(rd.r.B.De, b.principal))
+			}
+		}).Con(ui.Primario, ui.TallaMD))
+	d = ui.NuevoDialogo(t.T("compose.manyTitle", nil), cuerpo).Con(ui.DialogoSM, pie)
+	d.RotuloCerrar = t.T("ui.close", nil)
+	d.Mostrar(lienzo)
 	return true
 }
 
@@ -1123,6 +1210,8 @@ func (b *Buzon) abrirAjuste(clave string) {
 		b.verProgramados()
 	case "vacation":
 		b.verVacaciones()
+	case "largest":
+		b.verLoQueOcupa()
 	case "aliases":
 		b.verAlias()
 	case "rules":
@@ -1158,13 +1247,27 @@ func (b *Buzon) recordarFormato(si bool) {
 	}
 }
 
+// ficherosCopiados es [portapapeles.Ficheros]; las pruebas no leen el del sistema.
+var ficherosCopiados = portapapeles.Ficheros
+
 // pegar es `handlePaste`: el HTML del portapapeles del sistema, saneado, con su formato;
 // si no lo hay (o no se puede leer aquí), el texto. Se lee fuera del hilo de la interfaz:
 // en X11, si quien copió es esta misma ventana, su bucle tiene que poder contestar.
 func (b *Buzon) pegar(rd *redaccion, texto string) {
-	pedir(b, func(context.Context) (string, error) { return b.LeerHTML() }, func(h string, err error) {
+	var rutas []string
+	pedir(b, func(ctx context.Context) (string, error) {
+		// Unos ficheros copiados se adjuntan: su texto son solo los nombres.
+		if rutas = ficherosCopiados(ctx); len(rutas) > 0 {
+			return "", nil
+		}
+		return b.LeerHTML()
+	}, func(h string, err error) {
 		if b.redaccion != rd {
 			return // el redactor se cerró mientras
+		}
+		if len(rutas) > 0 {
+			b.adjuntarRutas(rd, rutas)
+			return
 		}
 		if err != nil {
 			rd.r.rico.PegarTexto(texto)

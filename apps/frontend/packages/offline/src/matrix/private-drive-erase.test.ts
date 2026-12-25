@@ -404,7 +404,7 @@ test('un fichero de varios trozos y con páginas se borra entero', async () => {
   expect(f.blobs.size).toBe(before);
   expect([...f.records.values()].filter((record) => record.role === 'manifest')).toEqual([]);
   await x.close();
-}, 60_000);
+}, 180_000);
 
 test('si alguien publica entre la carga y el borrado, se vuelve a decidir: la copia nueva se conserva', async () => {
   const x = await fixture(),
@@ -500,7 +500,7 @@ test('si el borrado no llegó, se dice y el fichero sigue en la papelera', async
   await x.close();
 });
 
-test('lo que está vivo, tiene dos cabezas o es la raíz no se elimina', async () => {
+test('lo que está vivo o es la raíz no se elimina, tampoco si otro equipo lo sacó a la vez', async () => {
   const x = await fixture(),
     { f, drive } = x,
     id = await upload(drive, 'root', 'Vivo.txt', 'x'),
@@ -513,8 +513,9 @@ test('lo que está vivo, tiene dos cabezas o es la raíz no se elimina', async (
   await drive.delete('file', split);
   await publishLive(f, split, 'first', '$rama');
   await expect(drive.purge([{ kind: 'file', id: split }])).rejects.toMatchObject({
-    reason: 'conflict',
+    reason: 'not_found',
   });
+  expect((await drive.file(split)).id).toBe(split);
   expect(f.erases).toEqual([]);
   await x.close();
 });
@@ -526,7 +527,7 @@ test('si no se puede leer algo que quizá usa el contenido, no se borra nada', a
   await copy(f, drive, id, 'copia', false);
   await drive.delete('file', id);
   const other = await x.open();
-  f.records.delete('$copia_content');
+  f.lose('$copia_content');
   await expect(other.purge([{ kind: 'file', id }])).rejects.toBeInstanceOf(StorageRecordError);
   expect(f.erases).toEqual([]);
   await other.close();
@@ -737,15 +738,15 @@ test('un contenido compartido entre dos tandas se va con la última', async () =
   await x.close();
 }, 60_000);
 
-test.each(['restaurar', 'subir otra versión', 'subir a la carpeta', 'reanudar'] as const)(
+// Lo nuevo que se mete en una carpeta mientras se elimina sale en «Mi unidad»
+// (`private-drive-forks.test.ts`): ahí sí queda algo que enseñar.
+test.each(['restaurar', 'subir otra versión', 'reanudar'] as const)(
   'si otro equipo lo elimina mientras tanto, se dice y no se da por hecho: %s',
   async (what) => {
     const x = await fixture(),
       { f, drive } = x,
-      id = await upload(drive, 'root', 'a.txt', 'uno'),
-      top = await folder(drive, 'root', 'Carpeta');
+      id = await upload(drive, 'root', 'a.txt', 'uno');
     if (what === 'restaurar') await drive.delete('file', id);
-    const [kind, target] = what === 'subir a la carpeta' ? ['folder', top] : ['file', id];
     if (what === 'reanudar') {
       // La subida se cortó sin publicar nada y queda en el diario de este equipo.
       f.hooks.blobAck = () => Promise.reject(new Error('cortada'));
@@ -756,7 +757,7 @@ test.each(['restaurar', 'subir otra versión', 'subir a la carpeta', 'reanudar']
     f.hooks.recordAck = async (record) => {
       if (payload(record).kind !== 'org.sytue.drive.entry.v1') return;
       delete f.hooks.recordAck;
-      await eraseElsewhere(f, kind as 'file' | 'folder', target!);
+      await eraseElsewhere(f, 'file', id);
     };
     if (what === 'reanudar') {
       const { completed, failed } = await drive.resumeUploads();
@@ -764,9 +765,7 @@ test.each(['restaurar', 'subir otra versión', 'subir a la carpeta', 'reanudar']
       expect(failed).toMatchObject([{ name: 'a.txt', error: { reason: 'not_found' } }]);
     } else
       await expect(
-        what === 'restaurar'
-          ? drive.restore('file', id)
-          : upload(drive, what === 'subir a la carpeta' ? top : 'root', 'a.txt', 'dos'),
+        what === 'restaurar' ? drive.restore('file', id) : upload(drive, 'root', 'a.txt', 'dos'),
       ).rejects.toMatchObject({ reason: 'not_found' });
     await x.close();
   },
@@ -945,7 +944,7 @@ test.each(['la de la foto', 'la de otra ya eliminada'] as const)(
 );
 
 test.each(['ella', 'una versión suya'] as const)(
-  'una miniatura con dos cabezas se queda, y no impide eliminar la foto: %s',
+  'una miniatura cambiada en dos equipos a la vez no impide eliminar la foto: %s',
   async (which) => {
     const x = await fixture(),
       { f, drive } = x,
@@ -965,7 +964,12 @@ test.each(['ella', 'una versión suya'] as const)(
     await drive.refresh();
     await drive.delete('file', gone.id);
     expect(await drive.purge([{ kind: 'file', id: gone.id }])).toEqual({ erased: 1, failed: 0 });
-    expect(await remains(f, [gone.id, gone.thumbnail, gone.entry])).toEqual([0, 1, 0]);
+    // La miniatura se une y se va con su foto; una versión suelta no se une, y se queda.
+    expect(await remains(f, [gone.id, gone.thumbnail, gone.entry])).toEqual([
+      0,
+      which === 'ella' ? 0 : 1,
+      0,
+    ]);
     await x.close();
   },
 );

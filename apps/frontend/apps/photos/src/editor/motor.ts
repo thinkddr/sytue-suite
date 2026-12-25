@@ -160,6 +160,24 @@ export function aplicarGeometria(
   return actual;
 }
 
+/** El lado de la muestra: con más píxeles el histograma sale igual y tarda más. */
+const LADO_MUESTRA = 256;
+
+/**
+ * Los píxeles de `fuente` reducida, con el color de la receta (o sin él). Se pinta en CPU y
+ * no se lee el lienzo de WebGL: leerlo de vuelta para la GPU en cada fotograma.
+ */
+export function muestraDe(fuente: HTMLCanvasElement, r?: Receta): Uint8ClampedArray | null {
+  const k = Math.min(1, LADO_MUESTRA / Math.max(1, fuente.width, fuente.height));
+  const c = lienzo(Math.round(fuente.width * k), Math.round(fuente.height * k));
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(fuente, 0, 0, c.width, c.height);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  if (r) aplicarColorCPU(img, r);
+  return img.data;
+}
+
 function lienzo(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = Math.max(1, w);

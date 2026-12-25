@@ -64,6 +64,40 @@ test('mantener selecciona el origen, no abre y no contamina el siguiente clic de
   }
 });
 
+test('sobre un editable solo se mantiene si se pide, y al soltar no hay clic', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const elegidos: string[] = [];
+  function Fixture({ editable }: { editable: boolean }) {
+    const hold = useLongPress<string>((data) => elegidos.push(data));
+    return (
+      <div onPointerDown={(e) => hold.iniciar(e, 'celda', editable)}>
+        <div contentEditable="true">1</div>
+      </div>
+    );
+  }
+  const soltar = (): boolean =>
+    celda().dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true }));
+  const celda = () => host.firstElementChild!.firstElementChild!;
+  try {
+    act(() => render(<Fixture editable={false} />, host));
+    celda().dispatchEvent(puntero('pointerdown'));
+    await esperar();
+    expect(elegidos).toEqual([]);
+    expect(soltar()).toBe(true);
+    act(() => render(<Fixture editable={true} />, host));
+    celda().dispatchEvent(puntero('pointerdown'));
+    await esperar();
+    expect(elegidos).toEqual(['celda']);
+    celda().dispatchEvent(puntero('pointerup'));
+    expect(soltar()).toBe(false); // el navegador no inventa un clic
+    expect(soltar()).toBe(true); // y el toque siguiente es suyo
+  } finally {
+    act(() => render(null, host));
+    host.remove();
+  }
+});
+
 test('desplazar, cancelar o apoyar un segundo dedo no selecciona', async () => {
   const host = document.createElement('div');
   document.body.append(host);

@@ -111,6 +111,8 @@ type Rejilla struct {
 	AlEsquema func(valor string)
 	// AlProtegida avisa de que la hoja protegida no deja escribir en esa celda.
 	AlProtegida func(Celda)
+	// AlNoCaber avisa de que lo cortado no cabe donde se ha querido pegar.
+	AlNoCaber func()
 	// Flotantes da los gráficos y las segmentaciones de la hoja ya colocados para esa
 	// vista. Los pone el lienzo, que es quien sabe hacerlos; la rejilla solo los pinta
 	// en su sitio de apilado y los recorta a su caja.
@@ -164,6 +166,10 @@ type Rejilla struct {
 	refsFx   []formula.Referencia
 	celdaFx  bool
 	editando bool
+	// introducir es el modo «Introducir» de Excel: se ha empezado tecleando, y las flechas
+	// salen de la celda o señalan una referencia. Con F2, Intro o dos clics se está
+	// corrigiendo lo que había, y mueven el cursor.
+	introducir bool
 	// boton es el «▾» que tiene el puntero encima (`hover:bg-selected`): 0 ninguno, −1 el
 	// de la validación de la celda ancla y c+1 el del autofiltro de la columna c.
 	boton   int
@@ -203,8 +209,9 @@ func NuevaRejilla(l *Libro) *Rejilla {
 	r := &Rejilla{L: l, Cols: MinColumnas, Fils: MinFilas, anclaMenu: nuevaAnclaMenu()}
 	r.pistaComentario = nuevaPistaComentario()
 	r.ExtendBaseWidget(r)
-	r.ed = ui.NuevoEditorPlano(EscalonCelda, nil)
+	r.ed = ui.NuevoEditorPlanoMultilinea(EscalonCelda, nil)
 	r.ed.Tecla = r.teclaEnEdicion
+	r.ed.Atajo = r.atajoEnEdicion
 	r.ed.Tabulador = true // el tabulador confirma y pasa a la derecha, no saca el foco
 	r.ed.Objeto().Hide()
 	return r
@@ -247,20 +254,18 @@ func (r *Rejilla) Seleccionar(c, f int, extender bool) {
 	r.Refresh()
 }
 
-// Escribir pone el texto crudo de la celda ancla. Es por donde entra la barra de
-// fórmulas.
+// Escribir pone en la celda ancla lo tecleado. Es por donde entra la barra de fórmulas.
 //
 // Devuelve false si no escribió: una validación ESTRICTA de la celda no admite ese
 // valor, y entonces se avisa con su mensaje (`sheet.msg.badValue`) y la celda se queda
 // como estaba.
-func (r *Rejilla) Escribir(texto string) bool {
-	if r.SoloLectura || r.protegida(r.sel) {
+func (r *Rejilla) Escribir(texto string) bool { return r.escribirEn(r.sel, texto) }
+
+func (r *Rejilla) escribirEn(k Celda, texto string) bool {
+	if r.SoloLectura || r.protegida(k) || r.rechazado(k, texto) {
 		return false
 	}
-	if r.rechazado(texto) {
-		return false
-	}
-	r.L.Escribir(r.sel.C, r.sel.F, texto)
+	r.L.Teclear(k.C, k.F, texto)
 	if r.AlEditar != nil {
 		r.AlEditar()
 	}
@@ -268,13 +273,14 @@ func (r *Rejilla) Escribir(texto string) bool {
 	return true
 }
 
-// rechazado mira la validación estricta de la celda ancla y avisa si no admite el texto.
+// rechazado mira la validación estricta de una celda y avisa si no admite el texto.
 // Lo que no cambia la celda no se valida, como en la web (`commitCell` sale antes).
-func (r *Rejilla) rechazado(texto string) bool {
-	if conTexto(r.L.HTML(r.sel.C, r.sel.F), texto) == r.L.HTML(r.sel.C, r.sel.F) {
+func (r *Rejilla) rechazado(k Celda, texto string) bool {
+	raw := r.L.interpretar(k.C, k.F, texto).Raw
+	if conTexto(r.L.HTML(k.C, k.F), raw) == r.L.HTML(k.C, k.F) {
 		return false
 	}
-	msg, no := r.L.rechaza(r.sel.C, r.sel.F, texto)
+	msg, no := r.L.rechaza(k.C, k.F, raw)
 	if no && r.AlRechazar != nil {
 		r.AlRechazar(msg)
 	}
@@ -288,14 +294,14 @@ func (r *Rejilla) Editar(inicial string) {
 	if r.SoloLectura || r.protegida(r.sel) {
 		return
 	}
-	texto := r.L.Crudo(r.sel.C, r.sel.F)
+	texto := r.L.Edicion(r.sel.C, r.sel.F)
 	if inicial != "" {
 		texto = inicial
 	}
-	r.editando = true
+	r.editando, r.introducir = true, inicial != ""
 	// La celda abierta es la MISMA caja con su letra: un 14 pt se escribe a 14 pt (la
 	// familia, la negrita y la cursiva las pone `colocarEditor`).
-	r.ed.Escalon(escalonCelda(r.L.Estilo(r.sel.C, r.sel.F), r.z()))
+	r.ed.Escalon(escalonEdicion(r.L.Estilo(r.sel.C, r.sel.F), r.z()))
 	r.ed.PonerTexto(texto)
 	// PonerTexto deja el cursor al final DESPUÉS de avisar del cambio, y colocar el
 	// cursor a mano no avisa: quien sigue el cursor (la edición de fórmulas) se
@@ -332,8 +338,8 @@ func (r *Rejilla) guardarEdicion() bool {
 	r.cerrarEdicion()
 	// Lo rechazado no se escribe y la celda vuelve a enseñar lo que tenía, pero la
 	// selección se mueve igual: es `finishEdit` tras un `commitCell` que no escribió.
-	if r.L.Editable(r.sel.C, r.sel.F) && !r.rechazado(r.ed.Texto()) {
-		r.L.Escribir(r.sel.C, r.sel.F, r.ed.Texto())
+	if r.L.Editable(r.sel.C, r.sel.F) && !r.rechazado(r.sel, r.ed.Texto()) {
+		r.L.Teclear(r.sel.C, r.sel.F, r.ed.Texto())
 		if r.AlEditar != nil {
 			r.AlEditar()
 		}
@@ -1034,13 +1040,19 @@ func (r *Rejilla) soltarAsa() {
 		r.Refresh()
 		return
 	}
-	r.L.Rellenar(o, *d)
+	r.rellenar(o, *d, !conCtrl()) // con Ctrl se copia, como en Excel
 	r.sel = Celda{C: min(o[0], d[0]), F: min(o[1], d[1])}
 	r.ext = &Celda{C: max(o[2], d[2]), F: max(o[3], d[3])}
 	if r.AlEditar != nil {
 		r.AlEditar()
 	}
 	r.Refresh()
+}
+
+// conCtrl dice si se está pulsando Ctrl (⌘ en el Mac): Fyne no lo dice al soltar.
+func conCtrl() bool {
+	d, ok := fyne.CurrentApp().Driver().(desktop.Driver)
+	return ok && d.CurrentKeyModifiers()&fyne.KeyModifierShortcutDefault != 0
 }
 
 // Cursor es la cruz de una hoja de cálculo (`cursor-cell`), salvo sobre el borde de una
@@ -1261,7 +1273,7 @@ func (r *Rejilla) TypedShortcut(s fyne.Shortcut) {
 	case *fyne.ShortcutRedo:
 		r.deshacer(true)
 	case *desktop.CustomShortcut:
-		if !r.atajoEnlace(a) {
+		if !r.atajoEnlace(a) && !r.insertarOEliminar(a.KeyName, a.Modifier) {
 			r.atajo(a)
 		}
 	}
@@ -1318,7 +1330,8 @@ func (r *Rejilla) atajo(a *desktop.CustomShortcut) {
 }
 
 func esFlecha(k fyne.KeyName) bool {
-	return k == fyne.KeyUp || k == fyne.KeyDown || k == fyne.KeyLeft || k == fyne.KeyRight
+	dc, df := direccion(k)
+	return dc != 0 || df != 0
 }
 
 // saltarADatos es `moveToData`: Ctrl+flecha con el criterio de Excel (`saltoADatos`)
@@ -1329,20 +1342,17 @@ func (r *Rejilla) saltarADatos(k fyne.KeyName, ext bool) {
 	if ext && r.ext != nil {
 		base = *r.ext
 	}
-	switch k {
-	case fyne.KeyUp, fyne.KeyDown:
-		paso := 1
-		if k == fyne.KeyUp {
-			paso = -1
-		}
-		r.mover(base, 0, saltoADatos(r.L.llenasEn(base.C, 0, true), base.F, paso, MaxFilas)-base.F, ext)
-	default:
-		paso := 1
-		if k == fyne.KeyLeft {
-			paso = -1
-		}
-		r.mover(base, saltoADatos(r.L.llenasEn(0, base.F, false), base.C, paso, MaxColumnas)-base.C, 0, ext)
+	a := r.L.bordeDeDatos(base, k)
+	r.mover(base, a.C-base.C, a.F-base.F, ext)
+}
+
+// bordeDeDatos es adónde llega Ctrl+flecha desde una celda.
+func (l *Libro) bordeDeDatos(k Celda, flecha fyne.KeyName) Celda {
+	dc, df := direccion(flecha)
+	if df != 0 {
+		return Celda{C: k.C, F: saltoADatos(l.llenasEn(k.C, 0, true), k.F, df, MaxFilas)}
 	}
+	return Celda{C: saltoADatos(l.llenasEn(0, k.F, false), k.C, dc, MaxColumnas), F: k.F}
 }
 
 // NegritaOCursiva conmuta la negrita (o la cursiva) del rango: el comando `bold` o
@@ -1368,19 +1378,21 @@ func (r *Rejilla) deshacer(rehacer bool) {
 // teclaEnEdicion son las cuatro teclas que la celda abierta NO le deja al editor.
 // Devuelve true si se la queda.
 //
-// Las flechas verticales confirman y mueven —el modo «Modificar» de Excel, que es lo
-// que hace la web— salvo si lo que se está escribiendo es una fórmula: ahí las flechas
-// sirven para señalar referencias en la rejilla, y comérselas rompería la otra mitad
-// del comportamiento de una hoja de cálculo.
-//
-// ponytail: señalar referencias con las flechas todavía no está; lo que se respeta hoy
-// es no confirmar a mitad de una fórmula, que es lo que destruiría lo escrito. Se
-// completa cuando entre el editor de fórmulas con sus marcos de colores.
+// Las flechas verticales confirman y mueven, y las horizontales también si se ha empezado
+// tecleando. En una fórmula no salen nunca: señalan una referencia (`apuntarConFlecha`) o
+// mueven el cursor. En una celda de varias líneas que se está corrigiendo, las verticales las
+// recorren.
 func (r *Rejilla) teclaEnEdicion(k *fyne.KeyEvent) bool {
-	enFormula := strings.HasPrefix(r.ed.Texto(), "=")
 	switch k.Name {
 	case fyne.KeyReturn, fyne.KeyEnter:
-		r.Confirmar(0, 1)
+		if r.mayus() { // Mayús+Intro sube
+			r.Confirmar(0, -1)
+		} else {
+			r.Confirmar(0, 1)
+		}
+		return true
+	case fyne.KeyF2:
+		r.introducir = !r.introducir
 		return true
 	case fyne.KeyTab:
 		// Mayús+Tab confirma y retrocede.
@@ -1393,19 +1405,60 @@ func (r *Rejilla) teclaEnEdicion(k *fyne.KeyEvent) bool {
 	case fyne.KeyEscape:
 		r.Cancelar()
 		return true
-	case fyne.KeyUp, fyne.KeyDown:
-		if enFormula {
-			return false
-		}
-		df := 1
-		if k.Name == fyne.KeyUp {
-			df = -1
-		}
-		r.Confirmar(0, df)
-		return true
-	default:
+	default: // lo demás, abajo
+	}
+	dc, df := direccion(k.Name)
+	if dc == 0 && df == 0 || r.mayus() || strings.HasPrefix(r.ed.Texto(), "=") {
 		return false
 	}
+	if !r.introducir && (dc != 0 || strings.Contains(r.ed.Texto(), "\n")) {
+		return false
+	}
+	r.Confirmar(dc, df)
+	return true
+}
+
+// direccion es hacia dónde va una flecha; (0, 0) si la tecla no lo es.
+func direccion(k fyne.KeyName) (dc, df int) {
+	switch k {
+	case fyne.KeyUp:
+		return 0, -1
+	case fyne.KeyDown:
+		return 0, 1
+	case fyne.KeyLeft:
+		return -1, 0
+	case fyne.KeyRight:
+		return 1, 0
+	default:
+		return 0, 0
+	}
+}
+
+// atajoEnEdicion son las combinaciones de la celda abierta: Alt+Intro abre otra línea, y lo
+// que se pega entra como texto, con sus saltos.
+func (r *Rejilla) atajoEnEdicion(s fyne.Shortcut) bool {
+	return altIntro(s, r.ed) || pegarTexto(s, r.ed)
+}
+
+func altIntro(s fyne.Shortcut, ed *ui.EditorPlano) bool {
+	a, ok := s.(*desktop.CustomShortcut)
+	if !ok || a.Modifier != fyne.KeyModifierAlt || a.KeyName != fyne.KeyReturn && a.KeyName != fyne.KeyEnter {
+		return false
+	}
+	ed.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	return true
+}
+
+// pegarTexto quita el salto final que añaden los portapapeles y el retorno de carro de
+// Windows, que en una celda no es nada.
+func pegarTexto(s fyne.Shortcut, ed *ui.EditorPlano) bool {
+	p, ok := s.(*fyne.ShortcutPaste)
+	if !ok || p.Clipboard == nil {
+		return false
+	}
+	texto := strings.TrimSuffix(saltosLF.Replace(p.Clipboard.Content()), "\n")
+	ed.Entry.TypedShortcut(&fyne.ShortcutPaste{Clipboard: portapapelesFijo(texto)})
+	return true
 }
 
 // ---- accesibilidad ----

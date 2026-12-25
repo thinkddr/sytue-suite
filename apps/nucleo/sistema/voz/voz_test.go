@@ -16,6 +16,7 @@ func TestLaVozEsLaDelIdioma(t *testing.T) {
 Eddy (Spanish (Mexico)) es_MX    # ¡Hola! Me llamo Eddy.
 Mónica              es_ES    # ¡Hola! Me llamo Mónica.
 Samantha            en_US    # Hello! My name is Samantha.
+Nora                nb_NO    # Hei! Jeg heter Nora.
 `
 	for _, c := range []struct{ idioma, quiero string }{
 		{"es-ES", "Mónica"},
@@ -24,6 +25,7 @@ Samantha            en_US    # Hello! My name is Samantha.
 		{"es_AR", "Eddy (Spanish (Mexico))"},
 		{"de-DE", ""},
 		{"en", "Samantha"},
+		{"no", "Nora"},
 	} {
 		if got := vozDe(lista, c.idioma); got != c.quiero {
 			t.Errorf("vozDe(%q) = %q; quiero %q", c.idioma, got, c.quiero)

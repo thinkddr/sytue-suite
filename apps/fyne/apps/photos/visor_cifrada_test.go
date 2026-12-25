@@ -184,7 +184,7 @@ func TestVisorDeCifradaSinLoDelServidor(t *testing.T) {
 		t.Fatal("la favorita no se apuntó")
 	}
 	var lista []api.Album
-	d.AlMenuAlbumes(func(l []api.Album) { lista = l })
+	d.AlMenuAlbumes(func(al albumesDelMenu) { lista = al.Lista })
 	if len(lista) != 1 || lista[0].ID != album.ID || d.EnAlbumes[album.ID] || d.AlNuevoAlbum == nil {
 		t.Fatalf("menú de álbumes = %+v, %v", lista, d.EnAlbumes)
 	}

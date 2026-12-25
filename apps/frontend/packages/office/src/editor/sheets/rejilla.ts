@@ -276,14 +276,53 @@ export function anchoAjustado(anchos: readonly number[], serie: number): number 
 /**
  * Alto de autoajuste de una fila a partir de los tamaños de letra (pt) de sus celdas: la
  * línea de la letra mayor (×4/3 a px, interlineado 1,3) más el aire; nunca por debajo de la
- * de serie. Sin tamaños propios vuelve a la de serie (no se mide el texto ajustado en
- * varias líneas: la rejilla no lo pinta así todavía).
+ * de serie. Sin tamaños propios vuelve a la de serie. Lo que piden los textos en varias
+ * líneas va aparte (`altoDeLineas`).
  */
 export function altoAjustado(tamanosPt: readonly number[], serie: number): number {
   let max = 0;
   for (const t of tamanosPt) if (Number.isFinite(t) && t > max) max = t;
   if (max <= 0) return serie;
   return Math.min(ALTO_MAX, Math.max(serie, Math.ceil(((max * 4) / 3) * 1.3 + 6)));
+}
+
+/** El interlineado de un texto ajustado, y el aire de arriba y de abajo. */
+export const INTERLINEADO = 1.25;
+export const AIRE_LINEAS = 3;
+
+/** Alto de una fila en la que una celda se lee en `lineas` líneas de `px` de letra. */
+export const altoDeLineas = (lineas: number, px: number): number =>
+  Math.min(ALTO_MAX, Math.ceil(lineas * px * INTERLINEADO + 2 * AIRE_LINEAS));
+
+/** En cuántas líneas se lee `texto` en `ancho` px: parte por los espacios, y una palabra que no
+ *  cabe entera, por donde toque. */
+export function lineasAjustadas(
+  texto: string,
+  ancho: number,
+  medir: (texto: string) => number,
+): number {
+  let lineas = 0;
+  for (const parrafo of texto.split('\n')) {
+    lineas++;
+    if (ancho <= 0 || medir(parrafo) <= ancho) continue;
+    let actual = '';
+    for (const palabra of parrafo.split(/(?<=\s)/)) {
+      if (medir((actual + palabra).trimEnd()) <= ancho) {
+        actual += palabra;
+        continue;
+      }
+      if (actual !== '') lineas++;
+      actual = '';
+      for (const letra of palabra) {
+        if (actual !== '' && medir((actual + letra).trimEnd()) > ancho) {
+          lineas++;
+          actual = '';
+        }
+        actual += letra;
+      }
+    }
+  }
+  return lineas;
 }
 
 /**

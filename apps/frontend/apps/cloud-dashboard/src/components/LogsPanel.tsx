@@ -27,7 +27,14 @@ import type { Locale } from '@sytue/i18n';
 import type { LogLevel, LogLine, UsageMetric } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
-import { appendCapped, runtimeLine, takeLines } from '../lib/logstream.js';
+import {
+  appendCapped,
+  esperaParaReconectar,
+  runtimeLine,
+  seReintenta,
+  takeLines,
+  yaVistas,
+} from '../lib/logstream.js';
 import { r } from '../lib/rutas.js';
 import { codigoDelBff } from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
@@ -46,6 +53,8 @@ const levelTone: Record<LogLevel, string> = {
 const MAX_LIVE_LINES = 5000;
 /** Cadencia de volcado del buffer a estado: agrupa ráfagas en un solo re-render. */
 const FLUSH_MS = 300;
+/** Una conexión que duró esto iba bien: si se corta, se vuelve enseguida. */
+const CONEXION_SANA_MS = 10_000;
 
 /**
  * Parte el mensaje en fragmentos resaltando cada coincidencia de `q`
@@ -185,10 +194,20 @@ function LiveLogs({
   // Evento SSE que la red partió entre dos lecturas (ver takeLines).
   const carryRef = useRef('');
   const pausedRef = useUltimo(paused);
+  const linesRef = useUltimo(lines);
+  // Cortes seguidos: cada uno espera más que el anterior (ver esperaParaReconectar).
+  const cortesRef = useRef(0);
 
   useEffect(() => {
     const ctrl = new AbortController();
     let cancelled = false;
+    let vuelta: ReturnType<typeof setTimeout> | undefined;
+    const volver = () => {
+      vuelta = setTimeout(
+        () => setAttempt((n) => n + 1),
+        esperaParaReconectar(cortesRef.current++),
+      );
+    };
     setStatus('connecting');
     setFailure(null);
 
@@ -204,10 +223,13 @@ function LiveLogs({
           if (!cancelled) {
             setFailure({ status: res.status, code });
             setStatus('error');
+            if (seReintenta(res.status)) volver();
           }
           return;
         }
         if (!cancelled) setStatus('streaming');
+        const abierto = Date.now();
+        const repetida = yaVistas([...linesRef.current, ...pendingRef.current]);
         const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
         carryRef.current = '';
         for (;;) {
@@ -215,27 +237,35 @@ function LiveLogs({
           if (done || cancelled) break;
           const cut = takeLines(carryRef.current, value);
           carryRef.current = cut.carry;
-          for (const raw of cut.lines) pendingRef.current.push(runtimeLine(raw));
+          for (const raw of cut.lines) {
+            if (!repetida(raw)) pendingRef.current.push(runtimeLine(raw));
+          }
           // También en pausa: el buffer no puede crecer sin límite.
           if (pendingRef.current.length > MAX_LIVE_LINES) {
             pendingRef.current.splice(0, pendingRef.current.length - MAX_LIVE_LINES);
           }
         }
-        if (!cancelled) setStatus('ended');
+        if (!cancelled) {
+          setStatus('ended');
+          if (Date.now() - abierto > CONEXION_SANA_MS) cortesRef.current = 0;
+          volver();
+        }
       } catch {
         // El abort del cleanup también entra aquí: no es un fallo que contar.
         if (!cancelled) {
           setFailure(null);
           setStatus('error');
+          volver();
         }
       }
     })();
 
     return () => {
       cancelled = true;
+      clearTimeout(vuelta);
       ctrl.abort();
     };
-  }, [project, deployment, attempt]);
+  }, [project, deployment, attempt, linesRef]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -264,8 +294,7 @@ function LiveLogs({
   );
 
   const reconnect = () => {
-    pendingRef.current = [];
-    setQueued(0);
+    cortesRef.current = 0;
     setAttempt((n) => n + 1);
   };
 

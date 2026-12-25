@@ -197,11 +197,11 @@ func TestDetectarCamposSeColocaComoEnLaWeb(t *testing.T) {
 func TestGuardarMandaSoloLoQueCambio(t *testing.T) {
 	campos := documentoConCampos().Campos
 	valores := map[string]string{"nif": "", "acepto": "Off", "provincia": "Sevilla", "notas": "Sin cambios", "firma1": ""}
-	if got := cambiosDe(campos, valores); !maps.Equal(got, map[string]string{"provincia": "Sevilla"}) {
+	if got := cambiosDe(campos, valores, nil); !maps.Equal(got, map[string]string{"provincia": "Sevilla"}) {
 		t.Errorf("se mandaría %v; solo cambió la provincia", got)
 	}
 	valores["provincia"] = ""
-	if got := cambiosDe(campos, valores); len(got) != 0 {
+	if got := cambiosDe(campos, valores, nil); len(got) != 0 {
 		t.Errorf("sin cambios se mandaría %v", got)
 	}
 }

@@ -297,6 +297,7 @@ export {
   encuadreEn,
   recorteDe,
 } from './lib/avatarImage.js';
+export { abrirSelectorDeDia } from './lib/selectorDeDia.js';
 export type {
   Encuadre,
   ImageErrorCode,
@@ -391,7 +392,9 @@ export type {
 } from './components/EmptyState.js';
 export { PaginaNoEncontrada } from './components/PaginaNoEncontrada.js';
 export type { PaginaNoEncontradaProps } from './components/PaginaNoEncontrada.js';
-export { DURACION_DESHACER, ToastProvider, useToast } from './components/Toast.js';
+// `useDialogToasts`: el hueco de los avisos dentro de un `<dialog>` propio (un visor a
+// pantalla completa); `Modal` ya lo pone en el suyo.
+export { DURACION_DESHACER, ToastProvider, useDialogToasts, useToast } from './components/Toast.js';
 export type { ToastInput, ToastTone } from './components/Toast.js';
 
 // Configuración guiada (asistentes paso a paso + páginas de ajustes).

@@ -37,6 +37,7 @@ import {
   crearRegistroDePaleta,
   esAtajoDePaleta,
   EVENTO_ABRIR_PALETA,
+  REGISTRO_DE_LA_PAGINA,
   type CapaDePaleta,
   type ComandoDeApp,
   type RegistroDePaleta,
@@ -64,15 +65,13 @@ export function usePaletaDeLaSuite(): EstadoDePaleta {
  * Registra lo que la app ofrece en ⌘K mientras el componente está montado.
  *
  * Se puede llamar con una capa nueva en cada render: el registro solo avisa a la
- * paleta, no a la app, así que no hay bucle. Fuera de la shell no hace nada (las
- * pruebas de una vista suelta no la montan).
+ * paleta, no a la app, así que no hay bucle. En una isla distinta de la de la shell va al
+ * registro de la página; sin shell que lo lea (una vista suelta en una prueba), a ninguna parte.
  */
 export function useCapaDePaleta(id: string, capa: CapaDePaleta): void {
-  const registro = useContext(RegistroContext);
-  useEffect(() => {
-    registro?.poner(id, capa);
-  }, [registro, id, capa]);
-  useEffect(() => () => registro?.quitar(id), [registro, id]);
+  const registro = useContext(RegistroContext) ?? REGISTRO_DE_LA_PAGINA;
+  useEffect(() => registro.poner(id, capa), [registro, id, capa]);
+  useEffect(() => () => registro.quitar(id), [registro, id]);
 }
 
 /** Una opción de la lista: el resultado de una cuenta, un comando de la app o un resultado del Hub. */
@@ -175,7 +174,11 @@ function PaletaDeLaSuite({
   // Las capas viven fuera del estado (ver `RegistroDePaleta`): aquí solo se cuenta que
   // han cambiado, para volver a pintar la lista.
   const [, setVersion] = useState(0);
-  useEffect(() => registro.suscribir(() => setVersion((v) => v + 1)), [registro]);
+  useEffect(() => {
+    const repintar = () => setVersion((v) => v + 1);
+    const dejar = [registro.suscribir(repintar), REGISTRO_DE_LA_PAGINA.suscribir(repintar)];
+    return () => dejar.forEach((f) => f());
+  }, [registro]);
 
   const [resultados, setResultados] = useState<SearchResult[]>([]);
   const [buscando, setBuscando] = useState(false);
@@ -250,7 +253,8 @@ function PaletaDeLaSuite({
         },
       ]
     : [];
-  const deApp: Opcion[] = comandosQueCasan(registro.capas(), consulta).map((c) => ({
+  const capas = [...registro.capas(), ...REGISTRO_DE_LA_PAGINA.capas()];
+  const deApp: Opcion[] = comandosQueCasan(capas, consulta).map((c) => ({
     id: `app:${c.id}`,
     rotulo: c.rotulo,
     grupo: c.grupo,
@@ -280,7 +284,7 @@ function PaletaDeLaSuite({
   const vacio = (): string => {
     if (!q) return t('suitePalette.typeToSearch');
     if (entendiendo) return t('search.ai.busy');
-    if (buscando || registro.capas().some((c) => c.buscando)) return t('search.busy');
+    if (buscando || capas.some((c) => c.buscando)) return t('search.busy');
     if (fallo) return t('search.failedShort');
     return t('search.emptyTitle', { query: q });
   };

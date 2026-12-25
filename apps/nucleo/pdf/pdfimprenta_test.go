@@ -115,6 +115,7 @@ func TestRevisarImprenta(t *testing.T) {
 		{"un recuadro fino con su borde", "0 G 1 w 50 50 40 0.1 re B", ""},
 		{"escalada", "q 0.1 0 0 0.1 0 0 cm 1 w 500 500 m 900 500 l S Q", "rayaFina(0.1)"},
 		{"un recuadro relleno que es una raya", "50 50 40 0.1 re f", "rayaFina(0.1)"},
+		{"y en blanco", "1 g 50 50 40 0.1 re f", ""},
 		{"una raya blanca", "1 G 0.1 w 50 50 m 90 50 l S", ""},
 
 		{"letra pequeña en tres tintas", letra("0.5 0.5 0.5 0 k", 8), "letraEnVariasTintas(8)"},
@@ -127,6 +128,7 @@ func TestRevisarImprenta(t *testing.T) {
 		{"solo para recortar", "BT 7 Tr 0 0 1 rg 0 0 1 RG /F1 8 Tf 100 100 Td (A) Tj ET", ""},
 		{"una fila de una vez", "BT /F1 10 Tf 22 100 Td [(A) -6000 (A) -6000 (A)] TJ ET", "cercaDelCorte"},
 		{"del todo transparente", "/Nada gs BT 0 0 1 rg /F1 8 Tf 100 100 Td (A) Tj ET", "transparencia"},
+		{"menos el borde", "/Nada gs BT 1 Tr 0 0 1 RG /F1 8 Tf 100 100 Td (A) Tj ET", "colorDePantalla(texto); transparencia"},
 		{"invisible", "BT 3 Tr 0 0 1 rg /F2 8 Tf 100 100 Td (A) Tj ET", ""},
 
 		{"blanco sobreimpreso", "/Sobre gs 0 0 0 0 k 50 50 20 20 re f", "blancoSobreimpreso(forma)"},
@@ -134,6 +136,8 @@ func TestRevisarImprenta(t *testing.T) {
 		{"en gris tapa", "/Sobre gs 1 g 50 50 20 20 re f", ""},
 		{"en cuatro con perfil tapa", "/Sobre gs /Cuatro cs 0 0 0 0 sc 50 50 20 20 re f", ""},
 		{"en una tinta plana", "/Sobre0 gs /Plana cs 0 scn 50 50 20 20 re f", "blancoSobreimpreso(forma)"},
+		{"en negro es lo normal", "/Sobre gs 0 0 0 1 k 50 50 20 20 re f", ""},
+		{"con otro estado que no lo quita", "/Sobre gs /Claro gs 0 0 0 0 k 50 50 20 20 re f", "blancoSobreimpreso(forma); transparencia"},
 		{"solo sobreimprime el trazo", "/Relleno gs 0 0 0 0 k 50 50 20 20 re f 0 0 0 0 K 50 50 20 20 re S", "blancoSobreimpreso(forma)"},
 		{"la letra", "/Sobre gs " + letra("0 0 0 0 k", 12), "blancoSobreimpreso(texto)"},
 
@@ -148,6 +152,7 @@ func TestRevisarImprenta(t *testing.T) {
 		{"en blanco", "1 g 20 20 200 300 re f", ""},
 		{"recortada", "11 50 40 20 re W n 0.5 g 0 0 240 340 re f", ""},
 		{"un degradado", "q 20 50 40 20 re W n /Sh sh Q", "sinSangre(degradado)"},
+		{"una raya", "1 w 20 50 m 90 50 l S", "sinSangre(forma)"},
 
 		{"letra pegada al corte", "BT /F1 10 Tf 22 100 Td (A) Tj ET", "cercaDelCorte"},
 		{"por la derecha", "BT /F1 10 Tf 208 100 Td (A) Tj ET", "cercaDelCorte"},
@@ -160,15 +165,17 @@ func TestRevisarImprenta(t *testing.T) {
 		{"en un motivo", "/Pattern cs /Trama scn 50 50 40 40 re f", "colorDePantalla(forma); letraParecida(Optima)"},
 		{"un motivo sin su color", "/ConTinta cs 1 1 1 1 /Hueca scn 50 50 40 40 re f", "tintaExcesiva×2(forma 400)"},
 		{"un motivo con el suyo", "/ConTinta cs 1 1 1 1 /Trama scn 50 50 40 40 re f", "colorDePantalla(forma); letraParecida(Optima)"},
+		{"un motivo sin color ninguno", "/Pattern cs /Hueca scn 50 50 40 40 re f", ""},
 		{"un motivo hasta el corte", "/Pattern cs /Trama scn 20 50 40 40 re f", "colorDePantalla(forma); letraParecida(Optima); sinSangre(forma)"},
 		{"un degradado de motivo", "/Pattern cs /Fundido scn 50 50 40 40 re f", "colorDePantalla(degradado)"},
 
 		{"transparencia", "/Claro gs 0.5 g 50 50 20 20 re f", "transparencia"},
+		{"y otra vez", "/Claro gs 0.5 g 50 50 20 20 re f /Mezcla gs", "transparencia×2"},
 		{"en el trazo", "/ClaroTrazo gs 0.5 g 50 50 20 20 re f", "transparencia"},
 		{"mezclar", "/Mezcla gs 0.5 g 50 50 20 20 re f", "transparencia"},
 		{"con una máscara", "/Mascara gs 0.5 g 50 50 20 20 re f", "transparencia"},
 		{"ni mezcla ni deja ver", "/Normal gs 0.5 g 50 50 20 20 re f", ""},
-		{"operadores a los que les falta algo", "Q gs cs Tr sh /Ninguno sh /Ninguno gs 0.5 g 50 50 20 20 re f", ""},
+		{"operadores a los que les falta algo", "Q gs cs Tr sh Do /Ninguno Do /Ninguno sh /Ninguno gs 0.5 g 50 50 20 20 re f", ""},
 		{"una capa que no se ve", "/OC /Oculta BDC 1 0 0 rg 50 50 20 20 re f BT /F2 10 Tf 100 100 Td (A) Tj ET EMC 0 0 1 rg", ""},
 		{"curvas de otra máquina", "/Curva gs 0.5 g 50 50 20 20 re f", "curvas"},
 		{"curvas que no cambian nada", "/Recta gs 0.5 g 50 50 20 20 re f", ""},
@@ -177,9 +184,11 @@ func TestRevisarImprenta(t *testing.T) {
 		{"imagen bien", "q 6 0 0 6 50 50 cm /Im Do Q", "tintaExcesiva(imagen 350)"},
 		{"imagen estirada", "q 6 0 0 60 50 50 cm /Im Do Q", "imagenBorrosa(24); tintaExcesiva(imagen 350)"},
 		{"en línea y de un bit", "q 4 0 0 4 50 50 cm BI /W 16 /H 16 /BPC 1 /CS /G /F /AHx ID " + strings.Repeat("00", 32) + "> EI Q", "imagenBorrosa(288)"},
+		{"un estarcido, que siempre es de un bit", "q 4 0 0 4 50 50 cm BI /W 16 /H 16 /IM true /F /AHx ID " + strings.Repeat("00", 32) + "> EI Q", "imagenBorrosa(288)"},
 		{"una imagen de un color", "q 60 0 0 60 50 50 cm BI /W 1 /H 1 /BPC 8 /CS /G /F /AHx ID 00> EI Q", ""},
 		{"imagen de pantalla", "q 1 0 0 1 50 50 cm BI /W 9 /H 9 /BPC 8 /CS /RGB /F /AHx ID " + strings.Repeat("00", 243) + "> EI Q", "colorDePantalla(imagen)"},
 		{"imagen hasta el corte", "q 6 0 0 6 20 50 cm /Im Do Q", "sinSangre(imagen); tintaExcesiva(imagen 350)"},
+		{"imagen de fuera del corte", "q 9 0 0 9 5 5 cm /Im Do Q", ""},
 	} {
 		if hay := comoSeImprime(RevisarImprentaPDF(deImprenta(t, c.contenido, corteDePrueba), OpcionesDeImprenta{})); hay != c.quiero {
 			t.Errorf("%s: %q", c.nombre, hay)
@@ -252,10 +261,16 @@ func TestRevisarImprentaDibujos(t *testing.T) {
 	if hay := comoSeImprime(RevisarImprentaPDF(enCuatro, OpcionesDeImprenta{Tinta: 250})); hay != "tintaExcesiva(imagen 282)" {
 		t.Errorf("JPEG 2000 en cuatro: %q", hay)
 	}
-	// Un espacio que se nombra a sí mismo no se sigue sin fin.
-	d := deImprenta(t, "/Suyo cs 0 sc 50 50 20 20 re f", corteDePrueba, "null", "<< /Type /OCG /Name (Oculta) >>", "[/Pattern 14 0 R]")
-	if hay := comoSeImprime(RevisarImprentaPDF(d, OpcionesDeImprenta{})); hay != "" {
-		t.Errorf("un espacio sin fin: %q", hay)
+	for suyo, quiero := range map[string]string{
+		"[/Pattern 14 0 R]":              "", // uno que se nombra a sí mismo no se sigue sin fin
+		"[/I /DeviceCMYK 0 <FFFFFFFF>]":  "tintaExcesiva(forma 400)",
+		"[/Indexed /DeviceCMYK 1]":       "colorDePantalla(forma)",
+		"[/Separation /Verde null null]": "",
+	} {
+		d := deImprenta(t, "/Suyo cs 0 sc 50 50 20 20 re f", corteDePrueba, "null", "<< /Type /OCG /Name (Oculta) >>", suyo)
+		if hay := comoSeImprime(RevisarImprentaPDF(d, OpcionesDeImprenta{})); hay != quiero {
+			t.Errorf("con %s: %q", suyo, hay)
+		}
 	}
 }
 
@@ -286,6 +301,12 @@ func TestRevisarImprentaSitios(t *testing.T) {
 	}
 	if inf.Paginas != 1 || !slices.Equal(hay, quiero) {
 		t.Errorf("%d páginas:\n%s", inf.Paginas, strings.Join(hay, "\n"))
+	}
+
+	// Lo de un dibujo repetido está donde se ve, sin salirse de la hoja.
+	inf = RevisarImprentaPDF(deImprenta(t, "/Pattern cs /Trama scn 200 60 90 40 re f", corteDePrueba), OpcionesDeImprenta{})
+	if r := inf.Problemas[0].Sitios[0].Rect; r == nil || *r != [4]float64{200, 60, 240, 100} {
+		t.Errorf("%s está en %v", inf.Problemas[0].Codigo, r)
 	}
 
 	protegido, err := ProtegerPDF(deImprenta(t, "", corteDePrueba), OpcionesProteccion{ContrasenaDueno: "x", Permitir: PermisosTodos()})
@@ -368,6 +389,7 @@ func TestRevisarImprentaTintas(t *testing.T) {
 	// Una imagen y un degradado son de todas las suyas; la que se llama /None no es ninguna.
 	for contenido, quiero := range map[string]int{
 		"q 6 0 0 6 50 50 cm /Im Do Q": 4, "/Sh sh": 4, "/Pattern cs /Fundido scn 50 50 9 9 re f": 0, "/Suyo cs 1 scn 50 50 9 9 re f": 0,
+		"/Dos cs 50 50 9 9 re f": 2, // sin decir cuánto, del todo
 	} {
 		d := deImprenta(t, contenido, corteDePrueba, "null", "<< /Type /OCG /Name (Oculta) >>", "[/Separation /None /DeviceCMYK << /FunctionType 2 /Domain [0 1] /C0 [0 0 0 0] /C1 [0 1 0 0] /N 1 >>]")
 		if x := RevisarImprentaPDF(d, OpcionesDeImprenta{}).Tintas; len(x) != quiero {

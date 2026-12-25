@@ -313,6 +313,9 @@ func (p *Pantalla) capturaDeshabilitada() bool {
 // anchoContenido usa los cortes del armazón, sin inventar una segunda rejilla.
 
 func (p *Pantalla) anchoContenido() float32 {
+	if p.concentrado {
+		return max(p.anchoVentana(), 1)
+	}
 	ancho := ui.AnchoHoja(p.anchoVentana(), ui.AnchoMenu(false), 0)
 	if p.anchoVentana() >= ui.Estrecho {
 		if p.activo.Vista == VistaArbol {
@@ -363,8 +366,8 @@ func (p *Pantalla) dashboard(v tema.Variante) fyne.CanvasObject {
 		heading, dia, inerte := p.cabeceraDiaria(v, interior, acciones)
 		bloques = append(bloques, conFiltro(ui.Bloque{Obj: heading, Margen: tema.Espacio(4)})...)
 		p.asegurarDiario(dia)
-		// En «Semana» los siete días ya están debajo, con su cabecera: la tira sobraba.
-		if p.vistaDiario() != VistaSem {
+		// En «Semana» y en «Mes» sus días ya están debajo: la tira sobraba.
+		if vista := p.vistaDiario(); vista != VistaSem && vista != VistaMes {
 			tira := p.nuevaTiraSemana(dia, inerte, v)
 			bloques = append(bloques, ui.Bloque{Obj: tira, Margen: tema.Espacio(4)})
 		}
@@ -470,7 +473,14 @@ func (p *Pantalla) cabeceraDiaria(v tema.Variante, interior float32, acciones []
 			lineaTok(t(clave, nil), tema.TextoSM, ui.Normal, "text-subtle", v))
 	}
 	inerte := p.abriendoDia || p.svc == nil || !p.hayRed() && p.Almacen == nil
-	anterior := ui.NuevoBotonIcono(iconos.ChevronIzquierda, t("daily.previous", nil), func() { llamar1(p.lateral.AlDia, dia.AddDate(0, 0, -1).Format(time.DateOnly)) })
+	// En «Mes» las flechas cambian de mes: el mismo día, o el último que haya.
+	antes, despues := dia.AddDate(0, 0, -1), dia.AddDate(0, 0, 1)
+	rotuloAntes, rotuloDespues := "daily.previous", "daily.next"
+	if p.vistaDiario() == VistaMes {
+		antes, despues = mesVecino(dia, -1), mesVecino(dia, 1)
+		rotuloAntes, rotuloDespues = "daily.previousMonth", "daily.nextMonth"
+	}
+	anterior := ui.NuevoBotonIcono(iconos.ChevronIzquierda, t(rotuloAntes, nil), func() { llamar1(p.lateral.AlDia, antes.Format(time.DateOnly)) })
 	hoy := botonDiario(t("daily.today", nil), ui.TallaSM, inerte, p.lateral.AlHoy)
 	// «Ir a…»: el calendario de un mes colgado del botón; elegir un día lo abre, como el
 	// selector de fecha de la web.
@@ -488,7 +498,7 @@ func (p *Pantalla) cabeceraDiaria(v tema.Variante, interior float32, acciones []
 		}
 		pop = ui.MostrarPopover(irA, m.Objeto())
 	})
-	siguiente := ui.NuevoBotonIcono(iconos.ChevronDerecha, t("daily.next", nil), func() { llamar1(p.lateral.AlDia, dia.AddDate(0, 0, 1).Format(time.DateOnly)) })
+	siguiente := ui.NuevoBotonIcono(iconos.ChevronDerecha, t(rotuloDespues, nil), func() { llamar1(p.lateral.AlDia, despues.Format(time.DateOnly)) })
 	anterior.Inerte, siguiente.Inerte = inerte, inerte
 	dias := []fyne.CanvasObject{enVozBaja(anterior), hoy, irA, enVozBaja(siguiente)}
 	if p.AbrirCalendar != nil {
@@ -529,13 +539,13 @@ func (p *Pantalla) capturaDiaria(v tema.Variante, desactivado bool) fyne.CanvasO
 	if p.tipoCaptura == "todo" {
 		marca = casillaVacia(v)
 	} else {
-		r := raya(v)
+		r := rayaMenor(v)
 		if p.capturaEnfocada {
 			r.FillColor = tema.Color("text-muted", v)
 		}
 		marca, p.lineaCaptura = r, r
 	}
-	tarea := NuevaOpcion(t("note.newTodo", nil), container.NewCenter(marca), func() {
+	tarea := NuevaOpcion(t("note.newTodo", nil), container.New(&celdaGlifo{lado: LadoCasillaMenor}, marca), func() {
 		if p.tipoCaptura == "todo" {
 			p.tipoCaptura = "text"
 		} else {
@@ -543,9 +553,9 @@ func (p *Pantalla) capturaDiaria(v tema.Variante, desactivado bool) fyne.CanvasO
 		}
 		p.Repintar()
 	})
-	tarea.PX, tarea.PY = (ui.LadoIconoMD-LadoCasilla)/2, (ui.LadoIconoMD-LadoCasilla)/2
+	tarea.PX, tarea.PY = (ui.LadoIconoMD-LadoCasillaMenor)/2, (ui.LadoIconoMD-LadoCasillaMenor)/2
 	tarea.Fila = true
-	filaDePagina(tarea)
+	filaDePagina(tarea).Superficie = "surface" // el papel de la barra
 	tarea.Activa, tarea.FondoActivo = p.tipoCaptura == "todo", color.NRGBA{}
 	tarea.Inerte = desactivado
 	var plantillas *ui.BotonIcono
@@ -737,9 +747,13 @@ func (p *Pantalla) enfoquesDiarios(v tema.Variante, interior float32) []ui.Bloqu
 			ocultar.Icono, ocultar.Pulsado = iconos.OjoTachado, true
 		}
 		enVozBaja(ocultar)
-		// `@media (max-width: 639px) { .notes-day-filters .notes-ring { display: none; } }`.
+		// Aquí se aparta a propósito de la web, que por debajo de 640 esconde el aro
+		// (`.notes-day-filters .notes-ring { display: none; }`): en el teléfono va sin el
+		// recuento, que es lo que no cabe, y lo dice en su nombre.
 		if p.anchoVentana() >= ui.CorteSM {
 			items = append(items, aroProgreso(hechas, total, v))
+		} else {
+			items = append(items, nuevoAroCompacto(trazoProgreso(hechas, total, v), t("daily.progress", i18n.Vars{"done": hechas, "total": total})))
 		}
 		items = append(items, ocultar)
 	}
@@ -849,7 +863,7 @@ func (p *Pantalla) nuevoCampoCaptura() *ui.Entrada {
 		}
 		// Con el campo enfocado, la raya de la marca sube a `text-muted`.
 		if p.lineaCaptura != nil {
-			p.lineaCaptura.FillColor = tema.Color(map[bool]string{true: "text-muted", false: "border-strong"}[f], p.variante())
+			p.lineaCaptura.FillColor = tema.Color(map[bool]string{true: "text-muted", false: "text-subtle"}[f], p.variante())
 			p.lineaCaptura.Refresh()
 		}
 		// La pista de la sintaxis aparece al entrar y se va al salir, sin repintar.

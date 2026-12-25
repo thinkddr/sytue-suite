@@ -76,12 +76,13 @@ func createDeploymentTx(
 		rec.Replicas = 1
 	}
 	if rec.Target == domain.TargetPreview && rec.PRNumber != nil {
-		if _, err := tx.Exec(ctx,
-			`UPDATE deployments SET status='retired', updated_at=now()
-			 WHERE tenant=$1 AND project_id=$2 AND target='preview' AND pr_number=$3
+		// Con dos empujones seguidos al mismo pull request, la compilación del primero
+		// ya no le sirve a nadie y los minutos se facturan: se para.
+		if _, err := closeWithBuilds(ctx, tx, "retired",
+			`tenant=$2 AND project_id=$3 AND target='preview' AND pr_number=$4
 			   AND status NOT IN ('retired','canceled','error')`,
-			tenant, rec.ProjectID, *rec.PRNumber); err != nil {
-			return domain.Deployment{}, fmtErr("retirar preview previo", err)
+			supersededMsg, tenant, rec.ProjectID, *rec.PRNumber); err != nil {
+			return domain.Deployment{}, err
 		}
 	}
 	row := tx.QueryRow(ctx, `
@@ -216,59 +217,162 @@ func (s *Store) GetActiveProduction(ctx context.Context, projectID uuid.UUID) (d
 	return d, err
 }
 
-// Promote marca un deployment de producción como activo (ready) y retira las
-// producciones anteriores del mismo proyecto. Sirve de rollback: promociona un
-// deployment 'ready' anterior. Devuelve el deployment promovido.
+// Promote vuelve a poner en producción una versión que YA estuvo en marcha (rollback) y
+// retira la que haya. Lo pide una persona.
+//
+// Solo vale una que llegó a estar lista: promover una que falló, que se canceló o que
+// sigue compilándose retiraba la buena y dejaba el proyecto sin nada que servir.
 func (s *Store) Promote(ctx context.Context, id uuid.UUID) (domain.Deployment, error) {
 	t := tenancy.MustFrom(ctx)
 	var d domain.Deployment
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		// Carga el deployment objetivo y comprueba que es producción.
-		row := tx.QueryRow(ctx, `SELECT `+deployCols+` FROM deployments WHERE tenant=$1 AND id=$2`, t.Slug, id)
-		target, e := scanDeployment(row, t.Slug)
-		if e != nil {
-			return normalizeNoRows(e, domain.ErrNotFound)
+		target, err := productionForUpdate(ctx, tx, t.Slug, id)
+		if err != nil {
+			return err
 		}
-		if target.Target != domain.TargetProduction {
+		if target.ReadyAt == nil || (target.Status != domain.DeployReady && target.Status != domain.DeployRetired) {
 			return domain.ErrInvalidState
 		}
-		// Retira las demás producciones ready del proyecto.
-		if _, err := tx.Exec(ctx,
-			`UPDATE deployments SET status='retired', updated_at=now()
-			 WHERE tenant=$1 AND project_id=$2 AND target='production' AND status='ready' AND id<>$3`,
-			t.Slug, target.ProjectID, id); err != nil {
-			return fmtErr("retirar producciones", err)
-		}
-		prow := tx.QueryRow(ctx, `
-			UPDATE deployments SET status='ready', ready_at=COALESCE(ready_at, now()), updated_at=now()
-			WHERE tenant=$1 AND id=$2
-			RETURNING `+deployCols, t.Slug, id)
-		d, e = scanDeployment(prow, t.Slug)
-		if e != nil {
-			return e
-		}
-		// Producción viva (deploy inicial ready o rollback): notifica ready por el
-		// bus, en la MISMA tx (outbox transaccional). El dedupe (deployment_id,
-		// status) del worker evita reenviar si se re-promociona el mismo deployment.
-		return publishDeployEvent(ctx, tx, t.Slug, id, EventDeployReady)
+		d, err = promoteTx(ctx, tx, t.Slug, target)
+		return err
 	})
 	return d, err
 }
 
-// CancelDeployment cancela un deployment vivo (lo retira el controller).
+// PromoteBuilt pone en producción la versión recién arrancada. La llama el controller
+// cuando sus réplicas están listas.
+//
+// Los despliegues no terminan en el orden en que se piden: con dos empujones seguidos,
+// la compilación del primero puede acabar después. Si ya hay en marcha una producción
+// pedida DESPUÉS de esta, manda ella: esta se retira sin llegar a servir y el
+// resultado lo dice con su estado. Y al revés: lo que se pidió antes que esta y sigue a
+// medias ya no va a ninguna parte, así que se retira y se para su compilación.
+//
+// Una que se canceló o se retiró mientras arrancaba da ErrInvalidState.
+func (s *Store) PromoteBuilt(ctx context.Context, id uuid.UUID) (domain.Deployment, error) {
+	t := tenancy.MustFrom(ctx)
+	var d domain.Deployment
+	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		target, err := productionForUpdate(ctx, tx, t.Slug, id)
+		if err != nil {
+			return err
+		}
+		if target.Status == domain.DeployRetired || target.Status == domain.DeployCanceled {
+			return domain.ErrInvalidState
+		}
+		var newer bool
+		if err := tx.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM deployments
+			  WHERE tenant=$1 AND project_id=$2 AND target='production' AND status='ready' AND id<>$3
+			    AND (created_at, id) > ($4, $3))`,
+			t.Slug, target.ProjectID, id, target.CreatedAt).Scan(&newer); err != nil {
+			return fmtErr("buscar una producción más nueva", err)
+		}
+		if newer {
+			row := tx.QueryRow(ctx, `UPDATE deployments SET status='retired', updated_at=now(), error_msg=$3
+				WHERE tenant=$1 AND id=$2 RETURNING `+deployCols, t.Slug, id, supersededMsg)
+			d, err = scanDeployment(row, t.Slug)
+			return err
+		}
+		if err := retireOlderPending(ctx, tx, t.Slug, target); err != nil {
+			return err
+		}
+		d, err = promoteTx(ctx, tx, t.Slug, target)
+		return err
+	})
+	return d, err
+}
+
+const supersededMsg = "sustituido por un despliegue más reciente"
+
+// productionForUpdate lee un deployment de producción con su PROYECTO bloqueado: dos
+// promociones del mismo proyecto a la vez dejarían dos producciones listas.
+func productionForUpdate(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID) (domain.Deployment, error) {
+	if _, err := tx.Exec(ctx,
+		`SELECT 1 FROM projects WHERE tenant=$1 AND id=(SELECT project_id FROM deployments WHERE tenant=$1 AND id=$2)
+		 FOR UPDATE`, tenant, id); err != nil {
+		return domain.Deployment{}, fmtErr("bloquear proyecto", err)
+	}
+	d, err := scanDeployment(tx.QueryRow(ctx,
+		`SELECT `+deployCols+` FROM deployments WHERE tenant=$1 AND id=$2 FOR UPDATE`, tenant, id), tenant)
+	if err != nil {
+		return domain.Deployment{}, normalizeNoRows(err, domain.ErrNotFound)
+	}
+	if d.Target != domain.TargetProduction {
+		return domain.Deployment{}, domain.ErrInvalidState
+	}
+	return d, nil
+}
+
+// retireOlderPending retira las producciones pedidas antes que `d` que siguen a medias y
+// cancela sus compilaciones (los minutos se facturan).
+func retireOlderPending(ctx context.Context, tx pgx.Tx, tenant string, d domain.Deployment) error {
+	_, err := closeWithBuilds(ctx, tx, "retired",
+		`tenant=$2 AND project_id=$3 AND target='production'
+		   AND status IN ('queued','building','deploying') AND (created_at, id) < ($4, $5)`,
+		supersededMsg, tenant, d.ProjectID, d.CreatedAt, d.ID)
+	return err
+}
+
+// closeWithBuilds pasa a `status` los deployments que cumplen `where` y cancela las
+// compilaciones suyas que sigan vivas. Devuelve cuántos cerró. `status` y `where` son
+// siempre literales nuestros; lo de fuera va en args, desde $2 ($1 es el motivo).
+func closeWithBuilds(ctx context.Context, tx pgx.Tx, status, where, reason string, args ...any) (int, error) {
+	var n int
+	err := tx.QueryRow(ctx, `
+		WITH cerrados AS (
+			UPDATE deployments SET status='`+status+`', updated_at=now(), error_msg=$1
+			WHERE `+where+` RETURNING build_id),
+		paradas AS (
+			UPDATE builds SET status='canceled', finished_at=now(), error_msg=$1
+			WHERE status IN ('queued','running') AND id IN (SELECT build_id FROM cerrados))
+		SELECT count(*) FROM cerrados`, append([]any{reason}, args...)...).Scan(&n)
+	if err != nil {
+		return 0, fmtErr("cerrar despliegues", err)
+	}
+	return n, nil
+}
+
+// promoteTx deja `d` como la única producción lista del proyecto.
+func promoteTx(ctx context.Context, tx pgx.Tx, tenant string, d domain.Deployment) (domain.Deployment, error) {
+	if _, err := tx.Exec(ctx,
+		`UPDATE deployments SET status='retired', updated_at=now()
+		 WHERE tenant=$1 AND project_id=$2 AND target='production' AND status='ready' AND id<>$3`,
+		tenant, d.ProjectID, d.ID); err != nil {
+		return domain.Deployment{}, fmtErr("retirar producciones", err)
+	}
+	// torn_down_at a NULL: una versión a la que se vuelve ya se desmontó una vez, y con
+	// la marca puesta nadie la desmontaría al retirarla de nuevo. Se quedaba en el
+	// clúster contestando en la dirección del proyecto, mezclada con la nueva.
+	//
+	// Y su cuenta empieza ahora: con la medición de la última vez que sirvió se cobraban
+	// las dos horas anteriores a volver, que ya se habían cobrado a la otra versión.
+	out, err := scanDeployment(tx.QueryRow(ctx, `
+		UPDATE deployments SET status='ready', ready_at=COALESCE(ready_at, now()), updated_at=now(),
+			metered_at=CASE WHEN status='ready' THEN metered_at ELSE now() END,
+			error_msg='', torn_down_at=NULL
+		WHERE tenant=$1 AND id=$2
+		RETURNING `+deployCols, tenant, d.ID), tenant)
+	if err != nil {
+		return domain.Deployment{}, err
+	}
+	// Producción viva (deploy inicial ready o rollback): notifica ready por el bus, en la
+	// MISMA tx (outbox transaccional). El dedupe (deployment_id, status) del worker evita
+	// reenviar si se re-promociona el mismo deployment.
+	return out, publishDeployEvent(ctx, tx, tenant, d.ID, EventDeployReady)
+}
+
+// CancelDeployment cancela un deployment vivo (lo retira el controller) y la
+// compilación que lo estaba produciendo.
 func (s *Store) CancelDeployment(ctx context.Context, id uuid.UUID) error {
 	t := tenancy.MustFrom(ctx)
 	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx,
-			`UPDATE deployments SET status='canceled', updated_at=now()
-			 WHERE tenant=$1 AND id=$2 AND status NOT IN ('retired','canceled')`, t.Slug, id)
-		if err != nil {
-			return fmtErr("cancelar deployment", err)
-		}
-		if tag.RowsAffected() == 0 {
+		n, err := closeWithBuilds(ctx, tx, "canceled",
+			`tenant=$2 AND id=$3 AND status NOT IN ('retired','canceled')`, "", t.Slug, id)
+		if err == nil && n == 0 {
 			return domain.ErrNotFound
 		}
-		return nil
+		return err
 	})
 }
 
@@ -284,6 +388,10 @@ type PendingDeployment struct {
 // cada deployment junto a su proyecto. Cross-tenant: corre bajo
 // pg.InMaintenanceTx (habilita las políticas PERMISSIVE de deployments y projects
 // que 0002/0003 usan para el reconciliador); con FORCE RLS sería deny-by-default.
+//
+// Se reparten por «el que lleva más sin mirarse» (checked_at), como los servicios y los
+// dominios: por updated_at, que un fallo no mueve, cincuenta que fallan siempre paraban
+// los despliegues de todas las organizaciones.
 func (s *Store) ListPendingDeployments(ctx context.Context, limit int) ([]PendingDeployment, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -291,13 +399,16 @@ func (s *Store) ListPendingDeployments(ctx context.Context, limit int) ([]Pendin
 	var out []PendingDeployment
 	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT `+prefixCols("d", deployCols)+`,
-			       `+prefixCols("p", projectCols)+`
-			FROM deployments d
-			JOIN projects p ON p.id = d.project_id AND p.tenant = d.tenant
-			WHERE d.status IN ('queued','building','deploying') AND p.deleted_at IS NULL
-			ORDER BY d.updated_at
-			LIMIT $1`, limit)
+			UPDATE deployments d SET checked_at = now()
+			FROM projects p
+			WHERE p.id = d.project_id AND p.tenant = d.tenant AND d.id IN (
+				SELECT q.id FROM deployments q
+				JOIN projects qp ON qp.id = q.project_id AND qp.tenant = q.tenant
+				WHERE q.status IN ('queued','building','deploying') AND qp.deleted_at IS NULL
+				ORDER BY q.checked_at NULLS FIRST, q.updated_at
+				LIMIT $1 FOR UPDATE OF q SKIP LOCKED)
+			RETURNING `+prefixCols("d", deployCols)+`,
+			       `+prefixCols("p", projectCols), limit)
 		if err != nil {
 			return fmtErr("listar deployments pendientes", err)
 		}
@@ -332,9 +443,12 @@ func scanPendingDeployment(rows pgx.Rows) (PendingDeployment, error) {
 // RetirableDeployment identifica un deployment terminado cuyos objetos en el
 // clúster deben eliminarse. El namespace se deriva del tenant (tenant-<slug>).
 type RetirableDeployment struct {
-	ID     uuid.UUID
-	Tenant string
-	Target domain.DeployTarget
+	ID        uuid.UUID
+	Tenant    string
+	ProjectID uuid.UUID
+	Target    domain.DeployTarget
+	Status    domain.DeployStatus
+	UpdatedAt time.Time
 }
 
 // ListRetirableDeployments devuelve los deployments terminados (canceled por
@@ -346,6 +460,15 @@ type RetirableDeployment struct {
 // controller fija torn_down_at tras RetireApp, así que cada deployment sale del
 // conjunto una vez desmontado: el LIMIT pagina el backlog (FIFO por updated_at)
 // sin dejar huérfanos aunque se terminen >LIMIT deployments dentro de una ventana.
+//
+// Entran también los que fallaron, pasada una hora: no sirven a nadie, pero sus pods
+// siguen reintentando y gastando cupo. La hora deja mirar por qué fallaron. Y una
+// producción sustituida espera medio minuto: es lo que tarda el enrutador en dejar de
+// mandarle peticiones, y desmontarla en el acto las cortaba.
+//
+// La vista previa anterior de un pull request aguanta mientras la nueva se compila o si
+// falló: antes, cada empujón dejaba la dirección del pull request sin nada que enseñar
+// durante toda la compilación.
 func (s *Store) ListRetirableDeployments(ctx context.Context, limit int) ([]RetirableDeployment, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -353,8 +476,16 @@ func (s *Store) ListRetirableDeployments(ctx context.Context, limit int) ([]Reti
 	var out []RetirableDeployment
 	err := s.pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id, tenant, target FROM deployments
-			WHERE status IN ('canceled','retired') AND torn_down_at IS NULL
+			SELECT id, tenant, project_id, target, status, updated_at FROM deployments d
+			WHERE torn_down_at IS NULL AND (
+				status = 'canceled'
+				OR (status = 'retired' AND target = 'production' AND updated_at < now() - interval '30 seconds')
+				OR (status = 'retired' AND target = 'preview' AND NOT EXISTS (
+					SELECT 1 FROM deployments n
+					WHERE n.tenant = d.tenant AND n.project_id = d.project_id AND n.target = 'preview'
+					  AND n.pr_number = d.pr_number AND n.created_at > d.created_at AND n.torn_down_at IS NULL
+					  AND n.status IN ('queued','building','deploying','error')))
+				OR (status = 'error' AND updated_at < now() - interval '1 hour'))
 			ORDER BY updated_at LIMIT $1`, limit)
 		if err != nil {
 			return fmtErr("listar deployments retirables", err)
@@ -362,7 +493,7 @@ func (s *Store) ListRetirableDeployments(ctx context.Context, limit int) ([]Reti
 		defer rows.Close()
 		for rows.Next() {
 			var r RetirableDeployment
-			if err := rows.Scan(&r.ID, &r.Tenant, &r.Target); err != nil {
+			if err := rows.Scan(&r.ID, &r.Tenant, &r.ProjectID, &r.Target, &r.Status, &r.UpdatedAt); err != nil {
 				return err
 			}
 			out = append(out, r)
@@ -416,6 +547,11 @@ func (s *Store) ListReadyProductions(ctx context.Context, since time.Time, limit
 
 // SetDeploymentStatus actualiza el estado de un deployment (cross-tenant, lo usa
 // el controller pasando el tenant). url/error son opcionales.
+//
+// De 'canceled' y 'retired' no se sale por aquí: el controller trabaja con lo que leyó
+// hace un rato, y sin esta condición un despliegue cancelado —o la vista previa de un
+// pull request ya cerrado— volvía a la vida al terminar de arrancar. Devuelve
+// ErrInvalidState.
 func (s *Store) SetDeploymentStatus(ctx context.Context, tenant string, id uuid.UUID, status domain.DeployStatus, url, errMsg string) error {
 	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
 		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
@@ -429,12 +565,13 @@ func (s *Store) SetDeploymentStatus(ctx context.Context, tenant string, id uuid.
 				error_msg = $5,
 				ready_at  = CASE WHEN $6 THEN COALESCE(ready_at, now()) ELSE ready_at END,
 				updated_at = now()
-			WHERE tenant=$1 AND id=$2`, tenant, id, string(status), url, errMsg, ready)
+			WHERE tenant=$1 AND id=$2 AND status NOT IN ('canceled','retired')`,
+			tenant, id, string(status), url, domain.TrimMessage(errMsg, domain.MaxErrorMsg), ready)
 		if err != nil {
 			return fmtErr("actualizar estado deployment", err)
 		}
 		if tag.RowsAffected() == 0 {
-			return domain.ErrNotFound
+			return domain.ErrInvalidState
 		}
 		// Notifica la transición terminal (ready de preview / error) por el bus,
 		// en la MISMA tx (outbox transaccional: el aviso solo viaja si el cambio
@@ -449,6 +586,21 @@ func (s *Store) SetDeploymentStatus(ctx context.Context, tenant string, id uuid.
 			// queued/building/deploying/retired/canceled: no notifican.
 			return nil
 		}
+	})
+}
+
+// TouchDeployment renueva updated_at de una producción que aún no sirve, para que el
+// controller la siga mirando (ListReadyProductions va por ventana).
+func (s *Store) TouchDeployment(ctx context.Context, tenant string, id uuid.UUID) error {
+	return s.pool.InTx(ctx, func(tx pgx.Tx) error {
+		if err := pg.SetTenant(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE deployments SET updated_at=now() WHERE tenant=$1 AND id=$2 AND status='ready'`, tenant, id); err != nil {
+			return fmtErr("renovar deployment", err)
+		}
+		return nil
 	})
 }
 

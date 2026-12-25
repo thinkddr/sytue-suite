@@ -203,6 +203,8 @@ func (p *PDF) localSignPrepare(ctx context.Context, fields map[string]string, pa
 		Trazos                  [][][2]float64
 		Bloquear                bool
 		Campo                   string
+		TodasLasPaginas         bool
+		Paginas                 string
 	}
 	if err := localpdf.DecodeOperationJSON(fields["firma"], "firma", &options); err != nil {
 		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(err))
@@ -215,7 +217,7 @@ func (p *PDF) localSignPrepare(ctx context.Context, fields map[string]string, pa
 		prepared, err = localpdf.PrepararFirmaPDF(doc, localpdf.OpcionesFirma{
 			Motivo: options.Motivo, Lugar: options.Lugar, Contacto: options.Contacto,
 			Pagina: options.Pagina, Rect: options.Rect, Trazos: options.Trazos, Bloquear: options.Bloquear,
-			Campo: options.Campo,
+			Campo: options.Campo, TodasLasPaginas: options.TodasLasPaginas, Paginas: options.Paginas,
 		}, chain)
 		// La respuesta es JSON: el preparado no se cuenta como PDF de salida.
 		return PDFRespuesta{Cabecera: http.Header{}}, err

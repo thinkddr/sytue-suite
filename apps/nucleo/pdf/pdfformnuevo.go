@@ -41,6 +41,8 @@ type CampoNuevo struct {
 	Opcion string `json:"opcion,omitempty"`
 	// Formato es el de uno de texto.
 	Formato *FormatoPuesto `json:"formato,omitempty"`
+	// Imagen hace de un botón un campo de imagen (pdfformimagen.go).
+	Imagen bool `json:"imagen,omitempty"`
 	// Codigo hace de uno de texto un código de barras. Puede llevar los que se crean con él.
 	Codigo *CodigoDeCampo `json:"codigo,omitempty"`
 }
@@ -101,9 +103,13 @@ func AnadirCamposPDF(doc *PDFDoc, campos []CampoNuevo) ([]byte, error) {
 	}
 	usados := nombresUsados(doc)
 
-	siguiente := doc.maxObjeto() + 1
-	reservar := func() int { n := siguiente; siguiente++; return n }
+	e, err := nuevoAnexo(doc)
+	if err != nil {
+		return nil, err
+	}
+	reservar := e.reservar
 	nuevos := map[int]objetoSalida{}
+	widgets := map[int]widgetSinEtiqueta{}
 	porPagina := map[int][]int{} // página → widgets nuevos
 	var refsCampos []pdfObj
 	grupos := map[string]*grupoDeOpciones{}
@@ -135,6 +141,7 @@ func AnadirCamposPDF(doc *PDFDoc, campos []CampoNuevo) ([]byte, error) {
 			grupo.dict["Kids"] = append(arrayResuelto(doc, grupo.dict["Kids"]), pdfRef{Num: num})
 			nuevos[num], nuevos[grupo.num] = objetoSalida{valor: widget}, objetoSalida{valor: grupo.dict}
 			porPagina[pag.num] = append(porPagina[pag.num], num)
+			widgets[num] = widgetSinEtiqueta{pagina: c.Pagina, dict: widget}
 			continue
 		}
 		// Dos campos con el mismo /T son el MISMO campo para un lector: escribir en
@@ -153,34 +160,64 @@ func AnadirCamposPDF(doc *PDFDoc, campos []CampoNuevo) ([]byte, error) {
 		nuevos[num] = objetoSalida{valor: dict}
 		refsCampos = append(refsCampos, pdfRef{Num: num})
 		porPagina[pag.num] = append(porPagina[pag.num], num)
+		widgets[num] = widgetSinEtiqueta{pagina: c.Pagina, dict: dict}
 	}
 
-	// Cada página tocada se reescribe una sola vez con TODOS sus widgets nuevos:
-	// hacerlo por campo dejaría varias versiones del mismo objeto en el anexo y
-	// solo valdría la última, perdiendo los demás campos de esa página.
-	for numPag, widgets := range porPagina {
-		nodo, ok := doc.resolver(pdfRef{Num: numPag}).(pdfDict)
-		if !ok {
-			return nil, fmt.Errorf("%w: la página %d no es un diccionario", ErrNoIncremental, numPag)
-		}
-		pagina := copiaLlana(nodo)
-		annots := arrayResuelto(doc, nodo["Annots"])
-		for _, w := range widgets {
-			annots = append(annots, pdfRef{Num: w})
-		}
-		pagina["Annots"] = annots
-		nuevos[numPag] = objetoSalida{valor: pagina}
+	// Antes que el catálogo: las letras de su /DR, que no se usan, no cuentan.
+	e.marcaPDFAEnAnexo(doc, nuevos)
+	if err := doc.enSusPaginas(porPagina, nuevos); err != nil {
+		return nil, err
 	}
 
 	catalogo := copiaLlana(raiz)
 	catalogo["AcroForm"] = acroFormConCampos(doc, raiz, refsCampos, sinLetra)
 	nuevos[raizRef.Num] = objetoSalida{valor: catalogo}
 
-	out, err := escribirAnexo(doc, nuevos, siguiente, raizRef, xrefAnterior, nil)
+	if err := doc.etiquetarNuevos(e, nuevos, widgets); err != nil {
+		return nil, err
+	}
+	out, err := escribirAnexo(doc, nuevos, len(e.cuerpos)+1, raizRef, xrefAnterior, nil)
 	if err != nil {
 		return nil, err
 	}
 	return doc.conCodigos(out, codigos)
+}
+
+// enSusPaginas pone los widgets nuevos de cada página en su /Annots.
+//
+// Cada página tocada se reescribe una sola vez con TODOS sus widgets nuevos:
+// hacerlo por campo dejaría varias versiones del mismo objeto en el anexo y
+// solo valdría la última, perdiendo los demás campos de esa página.
+func (d *PDFDoc) enSusPaginas(porPagina map[int][]int, nuevos map[int]objetoSalida) error {
+	for numPag, widgets := range porPagina {
+		nodo, ok := d.resolver(pdfRef{Num: numPag}).(pdfDict)
+		if !ok {
+			return fmt.Errorf("%w: la página %d no es un diccionario", ErrNoIncremental, numPag)
+		}
+		pagina := copiaLlana(nodo)
+		annots := arrayResuelto(d, nodo["Annots"])
+		for _, w := range widgets {
+			annots = append(annots, pdfRef{Num: w})
+		}
+		pagina["Annots"] = annots
+		nuevos[numPag] = objetoSalida{valor: pagina}
+	}
+	return nil
+}
+
+// etiquetarNuevos los mete en el árbol, y apunta en nuevos lo que eso añade.
+func (d *PDFDoc) etiquetarNuevos(e *PDFEnsamblador, nuevos map[int]objetoSalida, widgets map[int]widgetSinEtiqueta) error {
+	if d.conservaFirmas() { // el árbol lo cubre la firma
+		return nil
+	}
+	antes := len(e.cuerpos)
+	if err := d.etiquetarWidgets(e, nuevos, widgets); err != nil {
+		return err
+	}
+	for i := antes; i < len(e.cuerpos); i++ {
+		nuevos[i+1] = e.cuerpos[i]
+	}
+	return nil
 }
 
 // conCodigos pone los códigos en el documento ya con todos los campos.
@@ -257,6 +294,10 @@ func construirCampo(c CampoNuevo, numPag, giro int, letra *letraAnot) (pdfDict, 
 		// escribía como /Tx, una caja de texto que cualquiera podía rellenar.
 		dict["FT"] = pdfName("Btn")
 		dict["Ff"] = ff | ffPulsador
+		if c.Imagen {
+			(&PDFDoc{}).ensenarIcono(mk)
+			dict["A"] = pdfDict{"S": pdfName("JavaScript"), "JS": pdfString(guionDeImagen)}
+		}
 		rotulo := c.textoVisible()
 		if rotulo != "" {
 			mk["CA"] = cadenaUTF16(rotulo)
@@ -316,6 +357,9 @@ func (c CampoNuevo) conFormato(dict pdfDict) error {
 // textoVisible es lo que se lee en un campo recién puesto: su valor, las opciones de una
 // lista o el rótulo de un botón.
 func (c CampoNuevo) textoVisible() string {
+	if c.Tipo == CampoBoton && c.Imagen {
+		return ""
+	}
 	if c.Tipo == CampoBoton {
 		return cmp.Or(c.Etiqueta, c.Valor)
 	}

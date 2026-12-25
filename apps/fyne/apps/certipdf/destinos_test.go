@@ -63,7 +63,7 @@ func (x *panelDestinos) leido(t *testing.T, antes *Contenido) {
 func (x *listaPlegada) lista() (r []string) {
 	todos(x.vista, func(o fyne.CanvasObject) {
 		if f, es := o.(*filaIndice); es {
-			s := strings.TrimSpace(f.m.Titulo+" "+f.pagina()) + "|" + f.detalle
+			s := strings.TrimSpace(f.m.Titulo+" "+f.alFinal()) + "|" + f.detalle
 			if f.Inerte {
 				s = "-" + s
 			}
@@ -264,7 +264,7 @@ func TestLaSeccionDeDestinos(t *testing.T) {
 	if p.panel.destinosP != nil {
 		t.Error("sale sin destinos")
 	}
-	fyne.DoAndWait(p.panel.editarIndice)
+	fyne.DoAndWait(func() { p.panel.editarIndice(p.Contenido.Indice, nil) })
 	if x := p.panel.destinosP; x == nil || x.mandos.puestos["cabeza"].(*detalles).Nombre != "Destinos con nombre" {
 		t.Error("no sale al editar el índice")
 	}
@@ -399,7 +399,7 @@ func TestSiNoSeLeenLosDestinosSeDice(t *testing.T) {
 func TestGuardarElIndiceConservaElNombre(t *testing.T) {
 	p, _, d, _ := conPanelDeDestinos(t, conDestinosLlanos(tresDestinos))
 	fyne.DoAndWait(func() {
-		p.panel.editarIndice()
+		p.panel.editarIndice(p.Contenido.Indice, nil)
 		p.panel.indiceP.borrador[0].Titulo = "Otro"
 		p.panel.indiceP.guardar()
 	})

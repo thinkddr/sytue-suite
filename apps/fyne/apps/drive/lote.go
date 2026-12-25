@@ -177,22 +177,9 @@ var errCambiado = errors.New("drive: el elemento cambió después")
 
 // revertir lo deja como estaba, salvo que después lo haya cambiado alguien.
 func (p *Pantalla) revertir(ctx context.Context, c cambio) error {
-	var nombre, carpeta string
-	if c.el.Carpeta {
-		f, err := p.svc.Folder(ctx, c.el.ID)
-		if err != nil {
-			return err
-		}
-		nombre = f.Name
-		if f.ParentID != nil {
-			carpeta = *f.ParentID
-		}
-	} else {
-		f, err := p.svc.File(ctx, c.el.ID)
-		if err != nil {
-			return err
-		}
-		nombre, carpeta = f.Name, f.FolderID
+	nombre, carpeta, err := p.dondeEsta(ctx, c.el)
+	if err != nil {
+		return err
 	}
 	if (c.nombreA != "" && nombre != c.nombreA) || (c.carpetaA != "" && carpeta != c.carpetaA) {
 		return errCambiado
@@ -206,6 +193,19 @@ func (p *Pantalla) revertir(ctx context.Context, c cambio) error {
 		return p.svc.Move(ctx, claseDe(c.el), c.el.ID, c.carpetaDe)
 	}
 	return nil
+}
+
+// dondeEsta da el nombre y la carpeta que tiene un elemento ahora.
+func (p *Pantalla) dondeEsta(ctx context.Context, el Elemento) (nombre, carpeta string, err error) {
+	if !el.Carpeta {
+		f, err := p.svc.File(ctx, el.ID)
+		return f.Name, f.FolderID, err
+	}
+	f, err := p.svc.Folder(ctx, el.ID)
+	if f.ParentID != nil {
+		carpeta = *f.ParentID
+	}
+	return f.Name, carpeta, err
 }
 
 // alDeshacer es el «Deshacer» de unos cambios; nil si no hay ninguno que se pueda.

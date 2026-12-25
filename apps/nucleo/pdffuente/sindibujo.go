@@ -85,7 +85,7 @@ func programaSinDibujo() []byte {
 	ponerU32(maxp, 0, 0x00010000)
 	copy(maxp[4:], corto(1, 4, 1))
 	ponerU16(maxp, 14, 1) // maxZones
-	return ensamblar(map[string][]byte{
+	return Ensamblar(0x00010000, map[string][]byte{
 		"head": head, "hhea": hhea, "maxp": maxp, "hmtx": corto(500, 0), "loca": corto(0, len(glyf)/2), "glyf": glyf,
 	})
 }

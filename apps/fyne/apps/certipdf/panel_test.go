@@ -141,13 +141,13 @@ func TestLaPestanaAbiertaSeVe(t *testing.T) {
 	}
 }
 
-// TestLaSangriaDelIndiceEsLaDeLaWeb: `paddingInlineStart: 0.5 + min(nivel, 6) * 0.75
-// rem`. Los números van escritos a mano con el rem de 16 —8, 20, 80—: sacarlos de la
+// TestLaSangriaDelIndiceEsLaDeLaWeb: `paddingInlineStart: min(nivel, 6) * 0.75
+// rem`. Los números van escritos a mano con el rem de 16 —0, 12, 72—: sacarlos de la
 // función sería medirla contra sí misma. El tope en 6 es el caso que importa: sin él un
 // índice de cuarenta niveles se sale del panel.
 func TestLaSangriaDelIndiceEsLaDeLaWeb(t *testing.T) {
 	t.Parallel()
-	for nivel, quiero := range map[int]float32{0: 8, 1: 20, 6: 80, 9: 80, -1: 8} {
+	for nivel, quiero := range map[int]float32{0: 0, 1: 12, 6: 72, 9: 72, -1: 0} {
 		if got := sangriaIndice(nivel); got != quiero {
 			t.Errorf("nivel %d: sangría %g; la web da %g", nivel, got, quiero)
 		}

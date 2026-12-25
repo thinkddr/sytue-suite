@@ -64,20 +64,30 @@ func (s *Service) ProjectStorage(ctx context.Context, projectID uuid.UUID) (Stor
 // ListStorageObjects lista una carpeta del bucket del proyecto. Solo mira: lo que ocupa lo
 // mide el controlador (controller/metering_storage.go), y hasta el 2026-12-22 lo anotaba
 // esto, así que cada visita a la página se cobraba.
-func (s *Service) ListStorageObjects(ctx context.Context, projectID uuid.UUID, prefix string) ([]StorageObject, error) {
+//
+// Devuelve hasta maxStorageObjects, en el orden de S3 (el de la clave), y si hay más: una
+// carpeta con un millón de ficheros se traía entera a la memoria de la API.
+func (s *Service) ListStorageObjects(ctx context.Context, projectID uuid.UUID, prefix string) (out []StorageObject, more bool, err error) {
 	mc, bucket, err := s.storageClient(ctx, projectID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []StorageObject
-	for obj := range mc.ListObjects(ctx, bucket, minio.ListObjectsOptions{Prefix: prefix, MaxKeys: 200}) {
+	ctx, stop := context.WithCancel(ctx) // corta el listado al salir: MaxKeys es solo la página
+	defer stop()
+	for obj := range mc.ListObjects(ctx, bucket, minio.ListObjectsOptions{Prefix: prefix}) {
 		if obj.Err != nil {
-			return nil, obj.Err
+			return nil, false, obj.Err
+		}
+		if len(out) == maxStorageObjects {
+			return out, true, nil
 		}
 		out = append(out, StorageObject{Key: obj.Key, Size: obj.Size, LastModified: obj.LastModified})
 	}
-	return out, nil
+	return out, false, nil
 }
+
+// maxStorageObjects es lo que cabe en una pantalla de la carpeta (y en una página de S3).
+const maxStorageObjects = 1000
 
 // DeleteStorageObject borra un objeto del bucket del proyecto.
 //

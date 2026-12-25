@@ -231,7 +231,7 @@ func (dv *dialogoVersiones) restaurar(v api.DriveVersion) {
 // descargar baja una versión; la actual es el contenido de siempre.
 func (dv *dialogoVersiones) descargar(v api.DriveVersion) {
 	dv.p.enSegundoPlano(func() {
-		ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+		ctx, cancelar := conPlazo(context.Background(), v.SizeBytes)
 		defer cancelar()
 		ruta, err := DescargarVersion(ctx, dv.p.svc, dv.el, v)
 		if err != nil {

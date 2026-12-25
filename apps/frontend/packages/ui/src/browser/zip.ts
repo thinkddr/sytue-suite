@@ -137,9 +137,10 @@ export async function zipAlmacenado(entradas: EntradaZip[], comprobar?: () => vo
  *
  * Las reglas son las del ZIP que arma Fyne en el dispositivo (`DriveZipPath` y
  * `UniqueDriveZipNames` de `apps/nucleo/storage/drive_zip.go`): controles y «:» pasan a
- * «_», y dos nombres chocan si son iguales en NFC y sin mayúsculas, que es como los
- * juntan Windows y macOS al descomprimir. Aquí además «/» y «\» de un nombre pasan a «_»:
- * un nombre es un solo segmento, nunca una subcarpeta.
+ * «_», igual que lo demás que Windows no admite (su explorador se salta esas entradas al
+ * descomprimir, y el fichero falta sin más), y dos nombres chocan si son iguales en NFC y
+ * sin mayúsculas, que es como los juntan Windows y macOS al descomprimir. Aquí además «/» y
+ * «\» de un nombre pasan a «_»: un nombre es un solo segmento, nunca una subcarpeta.
  */
 export class RutasZip {
   private usadas = new Set<string>();
@@ -152,7 +153,7 @@ export class RutasZip {
 
   /** La ruta libre para `nombre` dentro de `padre` («» es la raíz; si no, acaba en «/»). */
   unica(padre: string, nombre: string): string {
-    const base = RutasZip.segmento(nombre);
+    const base = paraWindows(RutasZip.segmento(nombre));
     const punto = base.lastIndexOf('.');
     const [raiz, extension] = punto > 0 ? [base.slice(0, punto), base.slice(punto)] : [base, ''];
     for (let n = 1; ; n++) {
@@ -164,6 +165,17 @@ export class RutasZip {
       }
     }
   }
+}
+
+/**
+ * Un segmento que Windows puede guardar: lo que no admite y el punto final pasan a «_», y
+ * un nombre de dispositivo («CON.txt») lleva uno antes de la extensión.
+ */
+function paraWindows(segmento: string): string {
+  return segmento
+    .replace(/[<>"|?*]/g, '_')
+    .replace(/\.$/, '_')
+    .replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?= *(?:\.|$))/i, '$1_');
 }
 
 /** El nombre del ZIP: el de lo que empaqueta (una carpeta, el asunto) o `porDefecto`. */

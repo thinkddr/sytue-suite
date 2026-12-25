@@ -24,7 +24,7 @@ import { useRef, useState } from 'preact/hooks';
 import { numToCol } from '@sytue/formula/ligero';
 import { Input, Select, Checkbox } from '@sytue/ui';
 import type { CellValue, Engine } from '@sytue/formula/motor';
-import type { ChartLegend, ChartSpec, ChartTrend } from '../types';
+import type { ChartLegend, ChartSpec, ChartTrend, SheetData } from '../types';
 import { useT } from '../context';
 import type { DocsKey } from '../../i18n';
 import { EditorIcon } from '../icons';
@@ -34,8 +34,10 @@ import {
   CHART_SIZE_MAX,
   CHART_SIZE_MIN,
   formatCellValue,
+  verCelda,
   parseRangeRef,
 } from './format';
+import { regionHoja } from './numfmt-mask';
 import type { RangeRect } from './format';
 import { TENDENCIAS, admiteTendencia, tendencia } from './tendencia';
 import { MAX_COLS, MAX_ROWS } from './rejilla';
@@ -65,8 +67,11 @@ const GRID_LINE = HIGHLIGHT_PALETTE[6]; // #E2E8F0 hairlines de la retícula
 const FOCUS_RING = 'sytue-focus-ring';
 
 const NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-/** Número de un rótulo de eje o de dato: es-ES con hasta dos decimales. */
-export const fmtNum = (n: number): string => NUM.format(n);
+/** Número de un rótulo de eje o de dato: hasta dos decimales, con los separadores de aquí. */
+export const fmtNum = (n: number): string => {
+  const { decimal, miles } = regionHoja();
+  return NUM.format(n).replace(/[.,]/g, (x) => (x === ',' ? decimal : miles));
+};
 
 /* ---------- Medidas ---------- */
 
@@ -136,8 +141,10 @@ export function extractChartData(
   get0: (c: number, r: number) => CellValue,
   byRow = false,
   headerRow = false,
+  ver0: (c: number, r: number) => string = (c, r) => formatCellValue(get0(c, r)),
 ): ChartData {
   const { rect, get } = oriented(rect0, get0, byRow);
+  const ver = (c: number, r: number): string => (byRow ? ver0(r, c) : ver0(c, r));
   const name = (i: number): string => (byRow ? String(i + 1) : numToCol(i));
   const isText = (v: CellValue): boolean => typeof v === 'string' && v !== '';
   const hasLabelCol = rect.c2 > rect.c1;
@@ -149,9 +156,7 @@ export function extractChartData(
   const dataR1 = header ? rect.r1 + 1 : rect.r1;
   const labels: string[] = [];
   for (let r = dataR1; r <= rect.r2; r++) {
-    labels.push(
-      hasLabelCol ? formatCellValue(get(rect.c1, r)) : byRow ? numToCol(r) : String(r + 1),
-    );
+    labels.push(hasLabelCol ? ver(rect.c1, r) : byRow ? numToCol(r) : String(r + 1));
   }
   const series: ChartSeries[] = [];
   for (let c = dataC1; c <= rect.c2; c++) {
@@ -160,7 +165,7 @@ export function extractChartData(
       const v = get(c, r);
       values.push(typeof v === 'number' && Number.isFinite(v) ? v : 0);
     }
-    series.push({ name: (header && formatCellValue(get(c, rect.r1))) || name(c), values });
+    series.push({ name: (header && ver(c, rect.r1)) || name(c), values });
   }
   return { labels, series };
 }
@@ -1076,6 +1081,8 @@ export function chartView(
   get: (c: number, r: number) => CellValue,
   otherLabel: string,
   rotuloTendencia: RotuloTendencia = (serie) => serie,
+  /** Lo que se lee en una celda: una fecha de rótulo se ve como en la hoja. */
+  ver?: (c: number, r: number) => string,
 ): ChartView {
   const rect = parseRangeRef(spec.range);
   // Acotado a los límites de la hoja. Antes era A..Z × 1..100, y un gráfico sobre
@@ -1091,7 +1098,7 @@ export function chartView(
       }
     : null;
   const byRow = spec.byRow === true;
-  const data = clamped ? extractChartData(clamped, get, byRow) : null;
+  const data = clamped ? extractChartData(clamped, get, byRow, false, ver) : null;
   const isPie = spec.type === 'pie' || spec.type === 'donut';
   const parts = isPie && data ? pieParts(spec, data, otherLabel) : null;
   const legend: LegendItem[] =
@@ -1311,7 +1318,7 @@ function ChartEditor({
   );
   const check = (key: DocsKey, value: boolean, set: (v: boolean) => void): JSX.Element => (
     <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-      <Checkbox class="accent-primary" checked={value} onChange={() => set(!value)} />
+      <Checkbox checked={value} onChange={() => set(!value)} />
       {t(key)}
     </label>
   );
@@ -1508,6 +1515,8 @@ export interface SheetChartProps {
   spec: ChartSpec;
   engine: Engine;
   sheetName: string;
+  /** Los formatos de la hoja: los rótulos se leen como en sus celdas. */
+  formats?: SheetData['formats'] | undefined;
   /** Factor del zoom CSS de la rejilla (ctx.ui.zoom/100): corrige los deltas del puntero. */
   zoom: number;
   onMove: (x: number, y: number) => void;
@@ -1526,6 +1535,7 @@ export function SheetChart({
   spec,
   engine,
   sheetName,
+  formats,
   zoom,
   onMove,
   onRemove,
@@ -1605,7 +1615,15 @@ export function SheetChart({
   const shown: ChartSpec = size ? { ...spec, w: size.w, h: size.h } : spec;
   const get = (c: number, r: number): CellValue =>
     engine.getValue(sheetName, `${numToCol(c)}${r + 1}`);
-  const view = chartView(shown, get, t('chart.other'), (name) => t('chart.trend.of', { name }));
+  const ver = (c: number, r: number): string =>
+    verCelda(get(c, r), formats?.[`${numToCol(c)}${r + 1}`]);
+  const view = chartView(
+    shown,
+    get,
+    t('chart.other'),
+    (name) => t('chart.trend.of', { name }),
+    ver,
+  );
   const typeLabel = t(TYPE_KEY[spec.type]);
   const title = spec.title ?? t('chart.defaultTitle', { type: typeLabel, range: spec.range });
   const withLegend = legendVisible(shown, view.legend.length);

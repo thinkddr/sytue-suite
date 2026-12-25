@@ -258,7 +258,7 @@ test('sin los comentarios, tampoco los lleva la que se vuelve a pedir con más d
   const paginas = dialogo.querySelector('input')!;
   paginas.value = '2';
   paginas.dispatchEvent(new Event('input', { bubbles: true }));
-  const que = dialogo.querySelector('select')!;
+  const que = dialogo.querySelector<HTMLSelectElement>('select:has(option[value="solo-pagina"])')!;
   que.value = 'solo-pagina';
   que.dispatchEvent(new Event('change', { bubbles: true }));
   await tick();

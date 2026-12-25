@@ -28,7 +28,7 @@ import type { InstanceSize } from '@sytue/api-clients';
 import type { Locale } from '@sytue/i18n';
 import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
 import { useT } from '../i18n/index.js';
-import type { Framework, ProjectRuntime } from '../lib/types.js';
+import type { ProjectRuntime } from '../lib/types.js';
 import type { HealthProbeReport } from '../lib/cloud.js';
 import { formatEur } from '../lib/format.js';
 import {
@@ -38,7 +38,6 @@ import {
   humanResources,
   monthlyComputeEur,
   techoEfectivo,
-  typicalPortFor,
 } from '../lib/runtime.js';
 import { round2 } from '../lib/pricing.js';
 
@@ -47,8 +46,6 @@ export interface RuntimePanelProps {
   runtime: ProjectRuntime;
   sizes: InstanceSize[];
   maxCount: number;
-  /** Framework detectado: de ahí sale el puerto que se ofrece de un clic. */
-  framework: Framework;
   /** false = sin control-plane conectado (los cambios no salen de la pantalla). */
   live: boolean;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
@@ -63,7 +60,7 @@ export default function RuntimePanel(props: RuntimePanelProps) {
   );
 }
 
-function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: RuntimePanelProps) {
+function Inner({ project, runtime, sizes, maxCount, live, locale }: RuntimePanelProps) {
   const t = useT(locale);
 
   /** Nombre del tamaño en el idioma de la sesión. El `label` que manda el
@@ -118,11 +115,6 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
   // esa cifra, no el número de instancias.
   const techo = techoEfectivo(draft.instanceCount, draft.autoscaleMaxCount ?? 0);
   const costeDelTecho = monthlyComputeEur(memoryOf(draft.instanceSize), techo);
-
-  // Puerto típico del framework detectado: se ofrece de un clic en vez de dejar
-  // que se adivine, que es como una app acaba reiniciándose en bucle.
-  const suggestedPort = typicalPortFor(framework);
-  const showPortHint = suggestedPort !== undefined && draft.appPort !== suggestedPort;
 
   async function detectPath() {
     setProbing(true);
@@ -234,7 +226,7 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
                 <label
                   key={s.name}
                   class={
-                    'border-border flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 ' +
+                    'border-border flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 pointer-coarse:min-h-[max(44px,2.75rem)] ' +
                     (draft.instanceSize === s.name ? 'border-primary-600 bg-selected' : '')
                   }
                 >
@@ -414,18 +406,6 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
                 setDraft({ ...draft, appPort: Number((e.target as HTMLInputElement).value) })
               }
             />
-            {showPortHint ? (
-              <Button
-                type="button"
-                variant="ghost"
-                class="mt-1"
-                onClick={() => setDraft({ ...draft, appPort: suggestedPort })}
-              >
-                {/* El puerto va como CADENA: un número se formatearía por locale
-                    y 3000 saldría como «3.000», que no es un puerto. */}
-                {t('runtime.port.use', { framework, port: String(suggestedPort) })}
-              </Button>
-            ) : null}
           </FieldGroup>
           <FieldGroup
             label={t('runtime.healthPath')}
@@ -501,7 +481,7 @@ function Inner({ project, runtime, sizes, maxCount, framework, live, locale }: R
         ) : null}
       </Card>
 
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
         <Button type="submit" variant="primary" loading={busy} disabled={busy || !dirty}>
           {t('common.saveChanges')}
         </Button>

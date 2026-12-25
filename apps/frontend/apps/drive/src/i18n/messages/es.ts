@@ -269,6 +269,9 @@ export const es: AppCatalog<typeof en> = {
   'files.loadMore': 'Cargar más',
   'files.loadMoreFailed': 'No se pudieron cargar más archivos.',
   'files.retry': 'Reintentar',
+  'files.waiting.network': 'No se ha subido: falló la conexión.',
+  'files.waiting.space': 'No se ha subido: no queda sitio.',
+  'files.waiting.failed': 'Esto no se ha podido subir.',
   'files.waiting.hide': 'Ocultar',
   'files.refresh': 'Actualizar',
   'files.cancel': 'Cancelar',
@@ -318,10 +321,13 @@ export const es: AppCatalog<typeof en> = {
   'files.copy.noSpace': 'No hay espacio suficiente para la copia.',
   'files.copy.failed': 'No se pudo crear la copia.',
 
+  'files.upload.moved':
+    'Otro dispositivo eliminó esa carpeta. Lo que acabas de añadir está en «{folder}».',
   'files.upload.done': { one: 'Se subió 1 archivo.', other: 'Se subieron {count} archivos.' },
   'files.upload.quota': 'Cuota superada: {uploaded} de {count} subidos.',
   'files.upload.partial': '{uploaded} de {count} subidos; {failed} no se pudieron subir.',
 
+  'files.aside': 'Algo de tu Drive no se puede leer y no aparece aquí. Lo demás está bien.',
   'files.favorite.failed': 'No se pudo actualizar favoritos.',
   'files.star.add': 'Añadir «{name}» a favoritos',
   'files.star.remove': 'Quitar «{name}» de favoritos',
@@ -597,6 +603,7 @@ export const es: AppCatalog<typeof en> = {
   'trash.restore': 'Restaurar',
   'trash.purge': 'Eliminar definitivamente',
   'trash.restored': 'Se restauró «{name}».',
+  'trash.restoredAs': 'Se restauró como «{name}» en «{folder}».',
   'trash.restoreConflict': 'Ya hay un elemento llamado «{name}» en su carpeta.',
   'trash.restoreFailed': 'No se pudo restaurar.',
   'trash.purged': 'Se eliminó «{name}» definitivamente.',
@@ -801,10 +808,15 @@ export const es: AppCatalog<typeof en> = {
   'details.contents': 'Contenido',
   'details.files': { one: '1 archivo', other: '{count} archivos' },
   'details.folders': { one: '1 carpeta', other: '{count} carpetas' },
+  'files.upload.queued': 'Se subirá en cuanto termine lo que está en marcha.',
+  'files.upload.andMore': 'y {count} más',
   'files.upload.canceled': {
     one: 'Subida cancelada. Se subió 1 archivo.',
     other: 'Subida cancelada. Se subieron {count} archivos.',
   },
+  'files.download.progress': 'Descargando {name}',
+  'files.download.tooLarge':
+    '«{name}» pesa demasiado para el navegador. Descárgalo con la app de escritorio.',
   'files.copy.name': 'Copia de {name}',
   'files.copy.progress': 'Copiando {current}/{total}: {name}',
   'files.copy.canceled': 'Copia cancelada.',

@@ -6,12 +6,20 @@
  * cómo se termina. Con el dedo no hay tecla Intro, y el doble toque no lo adivina nadie: por
  * eso los botones.
  */
-import { useUltimo } from '@sytue/ui';
+import { enCampoDeTexto, useUltimo } from '@sytue/ui';
+import type { Ref } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { docsT } from '../i18n';
+import type { DocsKey, docsT } from '../i18n';
 import type { Pagina } from './api';
 import type { Herramienta } from './Barra';
-import { bastan, seCierra, type Punto } from './porPuntos';
+import { alturaDe, arcoPor, bastan, seCierra, type Punto } from './porPuntos';
+
+/** Cómo se dibuja, donde no es pulsar esquinas hasta cansarse. */
+const AYUDA: Partial<Record<Herramienta, DocsKey>> = {
+  angulo: 'pdf.points.help.angle',
+  arco: 'pdf.points.help.arc',
+  volumen: 'pdf.points.help.volume',
+};
 
 export function DibujoPorPuntos({
   pagina,
@@ -23,6 +31,9 @@ export function DibujoPorPuntos({
   donde,
   onPuntos,
   onTerminar,
+  altura,
+  onAltura,
+  campoAltura,
   t,
 }: {
   pagina: Pagina;
@@ -35,9 +46,14 @@ export function DibujoPorPuntos({
   donde: (e: PointerEvent) => Punto;
   onPuntos: (p: Punto[]) => void;
   onTerminar: () => void;
+  /** La de un volumen, como se escribe. */
+  altura: string;
+  onAltura: (a: string) => void;
+  campoAltura: Ref<HTMLInputElement>;
   t: ReturnType<typeof docsT>;
 }) {
   const dondeRef = useUltimo(donde);
+  const terminarRef = useUltimo(onTerminar);
   const [sigue, setSigue] = useState<Punto | null>(null);
   const hay = puntos.length > 0;
 
@@ -54,8 +70,8 @@ export function DibujoPorPuntos({
   useEffect(() => {
     if (!hay) return;
     const alPulsar = (e: KeyboardEvent) => {
-      if (e.key === 'Enter') onTerminar();
-      else if (e.key === 'Backspace') onPuntos(puntos.slice(0, -1));
+      if (e.key === 'Enter') terminarRef.current();
+      else if (e.key === 'Backspace' && !enCampoDeTexto(e.target)) onPuntos(puntos.slice(0, -1));
       // Escape deja el dibujo, no la herramienta.
       else if (e.key === 'Escape') onPuntos([]);
       else return;
@@ -64,10 +80,14 @@ export function DibujoPorPuntos({
     };
     document.addEventListener('keydown', alPulsar, true);
     return () => document.removeEventListener('keydown', alPulsar, true);
-  }, [hay, puntos, onPuntos, onTerminar]);
+  }, [hay, puntos, onPuntos, terminarRef]);
 
   if (!hay) return null;
-  const camino = [...puntos, ...(sigue ? [sigue] : [])].map((p) => p.join(',')).join(' ');
+  const todos = [...puntos, ...(sigue ? [sigue] : [])];
+  const camino = todos.map((p) => p.join(',')).join(' ');
+  const arco = herramienta === 'arco' ? arcoPor(todos) : null;
+  // Las de tres puntos acaban solas.
+  const soloTres = herramienta === 'angulo' || herramienta === 'arco';
   const trazo = {
     fill: 'none',
     stroke: color,
@@ -82,7 +102,9 @@ export function DibujoPorPuntos({
         aria-hidden="true"
         data-por-puntos
       >
-        {seCierra(herramienta) ? (
+        {arco ? (
+          <path d={arco} {...trazo} />
+        ) : seCierra(herramienta) ? (
           <polygon points={camino} {...trazo} />
         ) : (
           <polyline points={camino} {...trazo} />
@@ -93,16 +115,33 @@ export function DibujoPorPuntos({
       </svg>
       <div class="border-border bg-surface fixed inset-x-0 bottom-4 z-30 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 rounded-lg border p-2 text-xs shadow-lg">
         <span role="status" class="text-text-muted">
-          {t('pdf.points.help')}
+          {t(AYUDA[herramienta] ?? 'pdf.points.help')}
         </span>
-        <button
-          type="button"
-          disabled={!bastan(herramienta, puntos)}
-          onClick={onTerminar}
-          class="bg-primary sytue-focus-ring rounded px-2 py-1 font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
-        >
-          {t('pdf.points.finish')}
-        </button>
+        {herramienta === 'volumen' && (
+          <label class="text-text-muted flex items-center gap-1.5">
+            {t('pdf.measure.height')}
+            <input
+              ref={campoAltura}
+              type="text"
+              inputMode="decimal"
+              value={altura}
+              onInput={(e) => onAltura(e.currentTarget.value)}
+              class="border-border bg-surface text-text sytue-focus-ring h-7 w-16 rounded border px-1.5 tabular-nums pointer-coarse:h-[max(44px,2.75rem)]"
+            />
+          </label>
+        )}
+        {!soloTres && (
+          <button
+            type="button"
+            disabled={
+              !bastan(herramienta, puntos) || (herramienta === 'volumen' && !alturaDe(altura))
+            }
+            onClick={onTerminar}
+            class="bg-primary sytue-focus-ring rounded px-2 py-1 font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+          >
+            {t('pdf.points.finish')}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onPuntos([])}

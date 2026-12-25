@@ -279,6 +279,31 @@ func (e *editor) filaDe(runa int) (fila, inicio int) {
 	}
 }
 
+// Seleccionar deja seleccionadas esas runas, o el cursor ahí si no hay ninguna.
+func (e *editor) Seleccionar(desde, hasta int) {
+	e.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyHome}) // suelta lo que hubiera
+	e.PonerCursor(desde)
+	if desde < hasta {
+		mayus := &fyne.KeyEvent{Name: desktop.KeyShiftLeft}
+		e.Entry.KeyDown(mayus)
+		e.PonerCursor(hasta - 1)
+		e.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
+		e.KeyUp(mayus)
+	}
+	e.Refresh()
+}
+
+// Sustituir pone eso en lugar de esas runas, como si se escribiera encima: se puede deshacer.
+func (e *editor) Sustituir(desde, hasta int, por string) {
+	e.Seleccionar(desde, hasta)
+	switch {
+	case por != "":
+		e.Entry.TypedShortcut(&fyne.ShortcutPaste{Clipboard: textoAPegar(por)})
+	case desde < hasta:
+		e.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyBackspace})
+	}
+}
+
 // AltoTexto es lo que ocupa el texto, repartido en el ancho que tiene.
 func (p *EditorPlano) AltoTexto() float32 {
 	fila, columna := p.CursorRow, p.CursorColumn

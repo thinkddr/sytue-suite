@@ -17,16 +17,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/com"
 )
 
-// Las funciones de WinRT (combase.dll, Windows 8 y posteriores).
-var (
-	combase = windows.NewLazySystemDLL("combase.dll")
-
-	fRoGetActivationFactory = com.NuevaFuncion(combase, "RoGetActivationFactory")
-	fWindowsCreateString    = com.NuevaFuncion(combase, "WindowsCreateString")
-	fWindowsDeleteString    = com.NuevaFuncion(combase, "WindowsDeleteString")
-	fWindowsGetStringRaw    = com.NuevaFuncion(combase, "WindowsGetStringRawBuffer")
-)
-
 // Las clases que se activan.
 const (
 	claseOcrEngine      = "Windows.Media.Ocr.OcrEngine"
@@ -103,62 +93,13 @@ const (
 // rect es Windows.Foundation.Rect.
 type rect struct{ x, y, w, h float32 }
 
-// ----- HSTRING -----
-
-func crearHString(s string) (uintptr, error) {
-	u, err := windows.UTF16FromString(s)
-	if err != nil {
-		return 0, err
-	}
-	var h uintptr
-	r, err := fWindowsCreateString.Llamar(uintptr(unsafe.Pointer(&u[0])), uintptr(len(u)-1), uintptr(unsafe.Pointer(&h)))
-	if err != nil {
-		return 0, err
-	}
-	return h, com.HR(r, "WindowsCreateString")
-}
-
-func soltarHString(h uintptr) {
-	if h != 0 {
-		_, _ = fWindowsDeleteString.Llamar(h)
-	}
-}
-
-// leerHString copia el texto de un HSTRING (que sigue siendo de quien llama).
-func leerHString(h uintptr) string {
-	if h == 0 {
-		return ""
-	}
-	var n uint32
-	p, err := fWindowsGetStringRaw.Llamar(h, uintptr(unsafe.Pointer(&n)))
-	if err != nil || p == 0 || n == 0 {
-		return ""
-	}
-	// El puntero que devuelve la función, leído como *uint16 sin convertir un uintptr
-	// suelto (que `go vet` no admite): el HSTRING lo mantiene vivo mientras no se suelte.
-	ptr := *(**uint16)(unsafe.Pointer(&p))
-	return windows.UTF16ToString(unsafe.Slice(ptr, n))
-}
-
 // ----- Activación -----
 
 // fabrica activa la clase y pide su interfaz de estáticos.
 func fabrica(clase string, iid *windows.GUID) (*com.Objeto, error) {
-	h, err := crearHString(clase)
-	if err != nil {
-		return nil, err
-	}
-	defer soltarHString(h)
-	var f *com.Objeto
-	r, err := fRoGetActivationFactory.Llamar(h, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&f)))
+	f, err := com.Fabrica(clase, iid)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoDisponible, err)
-	}
-	if err := com.HR(r, "RoGetActivationFactory "+clase); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNoDisponible, err)
-	}
-	if f == nil {
-		return nil, ErrNoDisponible
 	}
 	return f, nil
 }
@@ -166,7 +107,7 @@ func fabrica(clase string, iid *windows.GUID) (*com.Objeto, error) {
 // enHilo hace f en un hilo propio con COM (y con él WinRT) iniciado en multihilo, y lo
 // cierra después.
 func enHilo(f func() error) error {
-	if !fRoGetActivationFactory.Esta() {
+	if !com.HayWinRT() {
 		return ErrNoDisponible
 	}
 	h, err := com.NuevoHilo(com.Multihilo)
@@ -181,7 +122,8 @@ func enHilo(f func() error) error {
 
 func tamano(v *com.Objeto) (uint32, error) {
 	var n uint32
-	return n, com.HR(v.Llamar(vistaGetSize, uintptr(unsafe.Pointer(&n))), "IVectorView.Size")
+	err := com.HR(v.Llamar(vistaGetSize, uintptr(unsafe.Pointer(&n))), "IVectorView.Size")
+	return n, err
 }
 
 func elemento(v *com.Objeto, i uint32) (*com.Objeto, error) {
@@ -220,8 +162,8 @@ func idiomasDe(est *com.Objeto, ve func(etiqueta string, idioma *com.Objeto) boo
 			idioma.Soltar()
 			return err
 		}
-		etiqueta := leerHString(h)
-		soltarHString(h)
+		etiqueta := com.LeerCadena(h)
+		com.SoltarCadena(h)
 		if !ve(etiqueta, idioma) {
 			idioma.Soltar()
 		}
@@ -466,8 +408,8 @@ func palabrasDeLinea(linea *com.Objeto) ([]palabraCruda, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, palabraCruda{texto: leerHString(h), x: r.x, y: r.y, w: r.w, h: r.h})
-		soltarHString(h)
+		out = append(out, palabraCruda{texto: com.LeerCadena(h), x: r.x, y: r.y, w: r.w, h: r.h})
+		com.SoltarCadena(h)
 	}
 	return out, nil
 }

@@ -54,8 +54,8 @@ func TestReponerDevuelveCadaFotoASuSitio(t *testing.T) {
 }
 
 // TestLaPapeleraDelVisorNoPreguntaYSeDeshace: Supr en el visor manda la foto a la
-// papelera AL MOMENTO —sin banda de confirmación—, cierra el visor y avisa 10 s con
-// «Deshacer», que la restaura y la devuelve a SU sitio de la galería.
+// papelera AL MOMENTO —sin banda de confirmación—, pasa a la siguiente y avisa 10 s con
+// «Deshacer», encima del visor, que la restaura y la devuelve a SU sitio de la galería.
 //
 // VISTO EN ROJO (2026-11-09): con la banda de antes, Supr no llega al servicio; y
 // reponiendo con `append`, la foto vuelve al final.
@@ -64,14 +64,17 @@ func TestLaPapeleraDelVisorNoPreguntaYSeDeshace(t *testing.T) {
 	a, _ := appDePrueba(t, s)
 	a.Arrancar()
 	antes := soloIDs(a.g.fotos)
-	f := a.g.fotos[1]
+	f, otra := a.g.fotos[1], a.g.fotos[2]
 	a.abrirEnGaleria(f.ID)
 	a.teclaSuelta(&fyne.KeyEvent{Name: fyne.KeyDelete})
 	if contar(s, "DELETE /api/v1/assets/"+f.ID) != 1 {
 		t.Fatalf("Suprimir no mandó la foto a la papelera al momento: %v", s.vistas())
 	}
-	if a.vis != nil || posicion(a.g.fotos, f.ID) >= 0 {
-		t.Fatal("tirar no cerró el visor ni sacó la foto de la galería")
+	if posicion(a.g.fotos, f.ID) >= 0 || a.vis == nil || !enLaFoto(a.vis, otra.ID) {
+		t.Fatal("tirar no sacó la foto de la galería o el visor no está en la siguiente")
+	}
+	if a.vis.capa.avisos != a.avisos {
+		t.Error("el «Deshacer» queda debajo del visor")
 	}
 	av := ultimoAviso(a)
 	if av.Titulo != a.v.T.T("gallery.trashed", i18n.Vars{"count": 1}) ||
@@ -85,6 +88,13 @@ func TestLaPapeleraDelVisorNoPreguntaYSeDeshace(t *testing.T) {
 	}
 	if got := soloIDs(a.g.fotos); !slices.Equal(got, antes) {
 		t.Errorf("tras deshacer la galería es %v y era %v", got, antes)
+	}
+	if a.vis == nil || !enLaFoto(a.vis, otra.ID) {
+		t.Error("al volver la foto a la lista, el visor se ha ido de la que enseñaba")
+	}
+	a.salirDelVisor()
+	if a.vis != nil || !slices.Contains(a.raiz.Objects, fyne.CanvasObject(a.avisos)) {
+		t.Error("al cerrar el visor los avisos no volvieron a la página")
 	}
 	if quiero := a.v.T.T("gallery.restored", i18n.Vars{"count": 1}); ultimoAviso(a).Titulo != quiero {
 		t.Errorf("tras deshacer se avisa «%s» y quiero «%s»", ultimoAviso(a).Titulo, quiero)
@@ -223,7 +233,7 @@ func TestTirarYBuscarEnSeguidaNoPierdeElDeshacer(t *testing.T) {
 	if av.AlPulsarAccion == nil || av.Titulo != a.v.T.T("gallery.trashed", i18n.Vars{"count": 1}) {
 		t.Fatalf("con la galería cambiada no salió el «Deshacer»: %+v", av)
 	}
-	if a.vis != nil {
+	if a.vis != nil && enLaFoto(a.vis, f.ID) {
 		t.Error("el visor sigue en la foto que se ha tirado")
 	}
 }

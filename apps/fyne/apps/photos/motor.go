@@ -233,7 +233,7 @@ func claveGeometria(r api.Receta) string {
 type Marco struct{ X, Y, W, H float64 }
 
 // Proporciones son las que ofrece el editor; 0 es libre.
-var Proporciones = [...]float64{0, 1, 4.0 / 3, 3.0 / 2, 16.0 / 9}
+var Proporciones = [...]float64{0, 1, 4.0 / 3, 3.0 / 2, 16.0 / 9, 3.0 / 4, 2.0 / 3, 9.0 / 16}
 
 // conProporcion es la de `editor/proporcion.ts`: ajusta el marco a la proporción EN
 // PÍXELES (el lienzo no es cuadrado) creciendo desde el ancla —donde empezó el

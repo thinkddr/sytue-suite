@@ -96,6 +96,8 @@ type CampoFormulario struct {
 	// Sitios son todos los lugares donde está el campo en las páginas, para
 	// rellenarlo ahí mismo (pdfformsitios.go). Pagina y Rect son los del primero.
 	Sitios []SitioDeCampo `json:"sitios,omitempty"`
+	// Ocultos son los que ahora no se ven y se verían si un botón los enseña.
+	Ocultos []SitioDeCampo `json:"ocultos,omitempty"`
 	// Alineacion es /Q (0 izquierda, 1 centro, 2 derecha) y Peine, la bandera
 	// Comb: cada letra en su casilla, MaxLongitud casillas.
 	Alineacion int  `json:"alineacion,omitempty"`
@@ -160,11 +162,12 @@ func (d *PDFDoc) CamposDelFormulario() []CampoFormulario {
 	if len(campos) == 0 {
 		return nil
 	}
-	lector := lectorDeCampos{PDFDoc: d, lugares: d.lugaresDeWidgets(), vistos: map[int]bool{}, porObjeto: d.paginaPorObjeto()}
+	lector := d.lectorDeCampos()
 	for _, c := range campos {
 		lector.recorrer(c, "", pdfDict{}, 0)
 	}
 	out := juntarPorNombre(lector.campos)
+	lector.losQueOcultan(out)
 	// Lo que bloqueó una firma ya hecha —con el /Lock de su campo o su FieldMDP—
 	// no se puede tocar sin romperla: Acrobat y Foxit lo dejan de solo lectura, y
 	// aquí se ofrecía para escribir y la firma pasaba a «modificada».
@@ -271,6 +274,11 @@ type lectorDeCampos struct {
 	campos  []CampoFormulario
 	// porObjeto lleva cada página a su número, para saber adónde va un botón.
 	porObjeto map[int]int
+	cadenas   []cadenaDeBoton
+}
+
+func (d *PDFDoc) lectorDeCampos() *lectorDeCampos {
+	return &lectorDeCampos{PDFDoc: d, lugares: d.lugaresDeWidgets(), vistos: map[int]bool{}, porObjeto: d.paginaPorObjeto()}
 }
 
 // juntarPorNombre deja en uno los campos que se llaman igual y son del mismo tipo: para
@@ -287,7 +295,7 @@ func juntarPorNombre(campos []CampoFormulario) []CampoFormulario {
 			continue
 		}
 		este := &out[i]
-		este.Sitios = append(este.Sitios, c.Sitios...)
+		este.Sitios, este.Ocultos = append(este.Sitios, c.Sitios...), append(este.Ocultos, c.Ocultos...)
 		este.objetos = append(este.objetos, c.objetos...)
 		if este.Tipo == CampoOpcion {
 			for _, o := range c.Opciones {
@@ -395,16 +403,24 @@ func (d *lectorDeCampos) recorrer(ref pdfObj, prefijo string, heredado pdfDict, 
 		c.EstadoActivado = d.estadoActivado(widget)
 	}
 	c.PorDefecto = d.valorPorDefecto(c, efectivo["DV"])
-	c.Sitios = d.sitiosDeCampo(c, ref, dict, efectivo, d.lugares)
+	c.Sitios, c.Ocultos = d.sitiosDeCampo(c, ref, dict, efectivo, d.lugares)
 	if c.Tipo == CampoBoton {
 		c.Restablece = d.accionRestablecer(widget, dict)
-		for i, s := range c.Sitios {
-			w, _ := d.resolver(pdfRef{Num: s.widget}).(pdfDict)
-			if s.widget <= 0 {
-				w = widget
+		l := &lienzo{d: d.PDFDoc}
+		for _, sitios := range [][]SitioDeCampo{c.Sitios, c.Ocultos} {
+			for i, s := range sitios {
+				w, _ := d.resolver(pdfRef{Num: s.widget}).(pdfDict)
+				if s.widget <= 0 {
+					w = widget
+				}
+				sitios[i].Rotulo = l.rotuloDeBoton(w)
+				sitios[i].Accion = d.accionDeBoton(w, dict)
+				if a := sitios[i].Accion; a != nil && a.Hace == "imagen" {
+					if b, ok := l.botonConIcono(w); ok {
+						sitios[i].Imagen = &b.hueco
+					}
+				}
 			}
-			c.Sitios[i].Rotulo = (&lienzo{d: d.PDFDoc}).rotuloDeBoton(w)
-			c.Sitios[i].Accion = d.accionDeBoton(w, dict, d.porObjeto)
 		}
 	}
 	d.campos = append(d.campos, c)
@@ -651,7 +667,22 @@ func conLosYaRellenos(campos []CampoFormulario, valores map[string]string) map[s
 // RellenarFormularioPDF escribe una copia con los campos indicados rellenos. Las
 // claves de `valores` son los nombres completos que devuelve CamposDelFormulario.
 func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, error) {
-	if len(valores) == 0 {
+	return rellenarTodo(doc, loRellenado{valores: valores})
+}
+
+// loRellenado es lo que se guarda de una vez.
+type loRellenado struct {
+	valores map[string]string
+	// ocultos son los campos que se ocultan (true) o se enseñan (false), como un botón con /Hide.
+	ocultos map[string]bool
+	// imagenes es el fichero de cada campo de imagen; vacío, se le quita la que tenga.
+	imagenes map[string][]byte
+}
+
+func (r loRellenado) vacio() bool { return len(r.valores)+len(r.ocultos)+len(r.imagenes) == 0 }
+
+func rellenarTodo(doc *PDFDoc, pide loRellenado) ([]byte, error) {
+	if pide.vacio() {
 		return nil, fmt.Errorf("pdf: no se ha indicado ningún valor")
 	}
 	campos := doc.CamposDelFormulario()
@@ -662,39 +693,46 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 	for _, c := range campos {
 		porNombre[c.Nombre] = c
 	}
-	for nombre := range valores {
+	for _, nombre := range slices.Concat(slices.Collect(maps.Keys(pide.valores)), slices.Collect(maps.Keys(pide.ocultos)), slices.Collect(maps.Keys(pide.imagenes))) {
 		if _, hay := porNombre[nombre]; !hay {
 			return nil, fmt.Errorf("pdf: el formulario no tiene ningún campo llamado %q", nombre)
 		}
 	}
 	// Lo que el propio formulario no admite —una fecha que no existe, letras en un
 	// importe, un porcentaje fuera de rango— no se escribe (pdfformreglas.go).
-	if err := comprobarValores(campos, valores); err != nil {
+	if err := comprobarValores(campos, pide.valores); err != nil {
 		return nil, err
 	}
 
+	if err := doc.dejaPonerImagenes(pide.imagenes, porNombre); err != nil {
+		return nil, err
+	}
 	if doc.FormularioXFA() == XFADinamico {
 		// Sus campos son los de la plantilla y sus valores van en el paquete de
 		// datos (pdfxfa.go); si la plantilla no se entiende, se dice.
-		return rellenarXFA(doc, valores)
+		return rellenarXFA(doc, pide.valores)
 	}
-	valores, bloqueos, err := doc.sinCamposBloqueados(valores, porNombre)
+	valores, bloqueos, err := doc.sinCamposBloqueados(pide.valores, porNombre)
 	if err != nil {
 		return nil, err
 	}
-	if len(valores) == 0 {
+	if err := doc.dejaOcultar(pide.ocultos, bloqueos, porNombre); err != nil {
+		return nil, err
+	}
+	pide.valores = valores
+	if pide.vacio() {
 		return nil, fmt.Errorf("pdf: no se ha indicado ningún valor")
 	}
 	// Los totales se ponen al día con lo que se acaba de escribir.
-	valores = doc.conCalculados(campos, valores)
-	for nombre := range valores {
+	pide.valores = doc.conCalculados(campos, pide.valores)
+	for nombre := range pide.valores {
 		if bloqueos.quien(nombre) != "" {
-			delete(valores, nombre)
+			delete(pide.valores, nombre)
 		}
 	}
 
 	if doc.conservaFirmas() || doc.anexaPorAdjuntos(anexoFormulario) {
-		return anexarRelleno(doc, valores, porNombre)
+		return anexarRelleno(doc, &rellenador{d: doc, loRellenado: pide, porNombre: porNombre})
 	}
 
 	// Con /NeedAppearances el lector tira las apariencias y redibuja cada campo
@@ -704,13 +742,15 @@ func RellenarFormularioPDF(doc *PDFDoc, valores map[string]string) ([]byte, erro
 	// acaban de rellenar, y la marca se quita si ya no queda nada por dibujar.
 	redibujar := doc.necesitaApariencias()
 	if redibujar {
-		valores = conLosYaRellenos(campos, valores)
+		pide.valores = conLosYaRellenos(campos, pide.valores)
 	}
 
 	e := NuevoEnsambladorPDF()
 	// Los parches se registran ANTES de copiar: el recorrido del grafo es quien
 	// los dispara, y registrarlos después no llegaría a tiempo.
-	(&rellenador{d: doc, e: e, valores: valores, porNombre: porNombre}).registrar()
+	if err := (&rellenador{d: doc, e: e, loRellenado: pide, porNombre: porNombre}).registrar(); err != nil {
+		return nil, err
+	}
 	for i := 0; i < doc.NumPaginas(); i++ {
 		if err := e.AnadirPagina(doc, i, 0); err != nil {
 			return nil, err
@@ -931,7 +971,7 @@ func (l *lienzo) campoParaDibujar(ad, at pdfDict, rect [4]float64) (CampoFormula
 			return campo, "", false
 		}
 		valor = ""
-		if ca, ok := l.d.resolver(mk["CA"]).(pdfString); ok {
+		if ca, ok := l.d.resolver(mk["CA"]).(pdfString); ok && tp != 1 { // 1 es sin rótulo
 			valor = decodificarTextoPDF(ca)
 		}
 	case CampoFirma:
@@ -1025,11 +1065,22 @@ func (doc *PDFDoc) sinCamposBloqueados(valores map[string]string, porNombre map[
 	return quedan, bloqueos, nil
 }
 
+// dejaOcultar se niega a ocultar o enseñar lo que bloqueó una firma, y también un campo de firma,
+// que no es rellenar: quien compruebe la que ya hay la da por rota.
+func (doc *PDFDoc) dejaOcultar(ocultos map[string]bool, bloqueos bloqueosDeFirmas, porNombre map[string]CampoFormulario) error {
+	for nombre := range ocultos {
+		if bloqueos.quien(nombre) != "" || porNombre[nombre].Tipo == CampoFirma && doc.conservaFirmas() {
+			return fmt.Errorf("%w: no deja ocultar ni enseñar el campo %q", ErrInvalidaFirmas, nombre)
+		}
+	}
+	return nil
+}
+
 // anexarRelleno escribe los campos rellenos en una actualización incremental: el
 // documento firmado no se reescribe y sus firmas siguen validando (pdfanexo.go).
 // Los mismos parches que el camino de siempre, aplicados al objeto ORIGINAL de
 // cada campo en vez de a su copia.
-func anexarRelleno(doc *PDFDoc, valores map[string]string, porNombre map[string]CampoFormulario) ([]byte, error) {
+func anexarRelleno(doc *PDFDoc, r *rellenador) ([]byte, error) {
 	if err := admiteAnexo(doc, anexoFormulario); err != nil {
 		return nil, err
 	}
@@ -1037,7 +1088,10 @@ func anexarRelleno(doc *PDFDoc, valores map[string]string, porNombre map[string]
 	if err != nil {
 		return nil, err
 	}
-	(&rellenador{d: doc, e: e, valores: valores, porNombre: porNombre}).registrar()
+	r.e = e
+	if err := r.registrar(); err != nil {
+		return nil, err
+	}
 	nums := make([]int, 0, len(e.parches))
 	for llave := range e.parches {
 		nums = append(nums, llave.num)
@@ -1081,21 +1135,21 @@ type rellenador struct {
 	d         *PDFDoc
 	e         *PDFEnsamblador
 	l         *lienzo // la misma para todos: recuerda las letras ya leídas
-	valores   map[string]string
 	porNombre map[string]CampoFormulario
+	loRellenado
 }
 
 // registrar localiza el objeto de cada campo a rellenar y anota qué hay que cambiarle.
-func (r *rellenador) registrar() {
+func (r *rellenador) registrar() error {
 	d := r.d
 	r.l = &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
 	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
 	if raiz == nil {
-		return
+		return nil
 	}
 	forma, _ := d.resolver(raiz["AcroForm"]).(pdfDict)
 	if forma == nil {
-		return
+		return nil
 	}
 	campos := d.raicesDeCampos()
 	da := ""
@@ -1105,6 +1159,30 @@ func (r *rellenador) registrar() {
 	for _, c := range campos {
 		r.rama(c, "", da, 0)
 	}
+	for nombre, oculto := range r.ocultos {
+		r.e.ocultaCampos = r.e.ocultaCampos || oculto
+		for _, num := range d.widgetsDe(r.porNombre[nombre]) {
+			r.ademas(num, func(_ *PDFEnsamblador, dst pdfDict) {
+				f, _ := comoEntero(d.resolver(dst["F"]))
+				if f &^= marcaOculta; oculto {
+					f |= marcaOculta
+				}
+				dst["F"] = f
+			})
+		}
+	}
+	return r.ponerImagenes()
+}
+
+// ademas añade otro cambio al objeto, tras los que ya tuviera.
+func (r *rellenador) ademas(num int, parche parcheObjeto) {
+	antes := r.e.parches[origenObj{doc: r.d, num: num}]
+	r.e.Parchear(r.d, num, func(e *PDFEnsamblador, dst pdfDict) {
+		if antes != nil {
+			antes(e, dst)
+		}
+		parche(e, dst)
+	})
 }
 
 // rama rellena un campo y los que cuelgan de él.
@@ -1903,7 +1981,7 @@ func (e *PDFEnsamblador) fundirWidgets(doc *PDFDoc, widgets []pdfDict) error {
 		if numXO == 0 {
 			continue // apariencia en línea: sin número no se puede referenciar
 		}
-		nombre := e.recursoLibre(pp, "XObject", pdfName(fmt.Sprintf("SytueApl%d_", i)))
+		nombre := e.recursoLibre(pp, pdfName(fmt.Sprintf("SytueApl%d_", i)))
 		xobjects[nombre] = pdfRef{Num: numXO}
 
 		// La apariencia se dibuja en su /BBox; hay que llevarla a /Rect, que es lo
@@ -2074,10 +2152,12 @@ type Firma struct {
 	Grosor    float64    `json:"grosor"`
 	// Pie es la línea de texto bajo la rúbrica: quién firma y cuándo.
 	Pie string `json:"pie,omitempty"`
-	// TodasLasPaginas repite la rúbrica en cada página, en el mismo sitio. Es lo
+	// TodasLasPaginas repite la rúbrica en las de Paginas, en el mismo sitio. Es lo
 	// que se pide en un contrato de varias hojas, donde firmar solo la última
 	// deja las demás sin marcar y cualquiera puede cambiarlas de sitio.
 	TodasLasPaginas bool `json:"todas_las_paginas,omitempty"`
+	// Paginas son «1-3,7», «:pares»… Vacío, todas.
+	Paginas string `json:"paginas,omitempty"`
 }
 
 // FirmarDibujadoPDF pone una rúbrica sobre el documento y lo aplana, para que no
@@ -2119,18 +2199,18 @@ func FirmarDibujadoPDF(doc *PDFDoc, f Firma) ([]byte, error) {
 		}
 	}
 
-	// En qué páginas cae la rúbrica: la misma, en el mismo sitio de cada hoja.
+	// En qué páginas cae la rúbrica: la misma, en el mismo sitio de cada hoja (sitioDeFirma).
 	paginas := []int{f.Pagina}
 	if f.TodasLasPaginas {
-		paginas = make([]int, doc.NumPaginas())
-		for i := range paginas {
-			paginas[i] = i
+		var err error
+		if paginas, err = doc.paginasDeFirma(f.Paginas); err != nil {
+			return nil, err
 		}
 	}
 	anots := make([]Anotacion, 0, len(paginas)*2)
 	for _, pg := range paginas {
 		p := doc.paginas[pg]
-		rect := mismoSitio(doc.paginas[f.Pagina], p, f.Rect)
+		rect := sitioDeFirma(doc.paginas[f.Pagina], p, f.Rect)
 		rubrica := Anotacion{
 			Pagina: pg,
 			Tipo:   AnotTinta,
@@ -2140,7 +2220,7 @@ func FirmarDibujadoPDF(doc *PDFDoc, f Firma) ([]byte, error) {
 			Grosor: f.Grosor,
 		}
 		if len(f.ImagenPNG) > 0 {
-			rubrica = Anotacion{Pagina: pg, Tipo: AnotSello, Rect: rect, Color: f.Color, imagen: f.ImagenPNG}
+			rubrica = Anotacion{Pagina: pg, Tipo: AnotSello, Rect: rect, Color: f.Color, Imagen: f.ImagenPNG}
 		}
 		anots = append(anots, rubrica)
 		if f.Pie != "" {

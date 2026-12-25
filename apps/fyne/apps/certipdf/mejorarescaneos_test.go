@@ -88,10 +88,10 @@ func TestMejorarEscaneos(t *testing.T) {
 }
 
 func TestDeUnoLargoSeMejoranLasPrimeras(t *testing.T) {
-	if s := nuevaMejoraDeEscaneos(300, func() {}).campos()["paginas"]; s != "" {
+	if s := nuevaMejoraDeEscaneos(nuevoCampoDePaginas(300, func() {})).campos()["paginas"]; s != "" {
 		t.Errorf("de 300 manda %q", s)
 	}
-	if s := nuevaMejoraDeEscaneos(301, func() {}).campos()["paginas"]; s != "1-300" {
+	if s := nuevaMejoraDeEscaneos(nuevoCampoDePaginas(301, func() {})).campos()["paginas"]; s != "1-300" {
 		t.Errorf("de 301 manda %q", s)
 	}
 	// Y el diálogo se abre con ellas puestas.

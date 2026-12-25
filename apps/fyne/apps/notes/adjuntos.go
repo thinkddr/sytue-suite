@@ -141,31 +141,88 @@ func (p *Pantalla) adjuntar(n Nota) {
 		if err != nil || len(rutas) == 0 {
 			return // cancelar el selector no es un error
 		}
-		nuevos := make([]Adjunto, 0, len(rutas))
-		for _, r := range rutas {
-			a, err := leerAdjunto(r, time.Now())
-			if err != nil {
-				p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), "")
-				return
-			}
-			nuevos = append(nuevos, a)
+		nuevos := p.leerLosQueCaben(n.ID, rutas)
+		if len(nuevos) == 0 {
+			return
 		}
 		_ = p.cambiarAdjuntos(n.ID, func(as []Adjunto) []Adjunto { return append(as, nuevos...) })
 	})
 }
 
-// quitarAdjunto es `eliminarAdjunto`.
+// leerLosQueCaben lee los elegidos que caben en la nota, contando lo que ya lleva, y dice si
+// alguno se ha quedado fuera. El tamaño se mira antes de leer nada. Fuera del hilo.
+func (p *Pantalla) leerLosQueCaben(id string, rutas []string) []Adjunto {
+	ocupado := int64(0)
+	p.enHiloEsperar(func() {
+		if n, ok := p.nota(id); ok {
+			ocupado = int64(len(n.Datos))
+		}
+	})
+	var out []Adjunto
+	grande, fallo := false, false
+	for _, r := range rutas {
+		info, err := os.Stat(r)
+		if err != nil {
+			fallo = true
+			continue
+		}
+		// En base64, cuatro letras por cada tres bytes; y el nombre, el tipo y las comillas.
+		ocupa := (info.Size()+2)/3*4 + 512
+		if ocupado+ocupa > MaxDatosNota {
+			grande = true
+			continue
+		}
+		a, err := leerAdjunto(r, time.Now())
+		if err != nil {
+			fallo = true
+			continue
+		}
+		ocupado += ocupa
+		out = append(out, a)
+	}
+	if grande {
+		p.avisar(ui.AvisoPeligro, p.tr.T("editor.attachTooLarge", nil), "")
+	}
+	if fallo {
+		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), "")
+	}
+	return out
+}
+
+// quitarAdjunto es `eliminarAdjunto`: se va al pulsar, y el aviso lo devuelve a su sitio de la
+// lista, aunque mientras tanto haya otros nuevos. Es un paso del historial.
 func (p *Pantalla) quitarAdjunto(n Nota, a Adjunto) {
-	p.lanzar(func() error {
-		return p.cambiarAdjuntos(n.ID, func(as []Adjunto) []Adjunto {
+	sitio := slices.IndexFunc(n.Adjuntos, func(x Adjunto) bool { return x.ID == a.ID })
+	if sitio < 0 {
+		return
+	}
+	guardar := func(pa Parche) error { return p.guardarNota(n.ID, pa) }
+	quitar := func() error {
+		return p.cambiarAdjuntosCon(n.ID, func(as []Adjunto) []Adjunto {
 			return slices.DeleteFunc(slices.Clone(as), func(x Adjunto) bool { return x.ID == a.ID })
-		})
+		}, guardar)
+	}
+	devolver := func() error {
+		return p.cambiarAdjuntosCon(n.ID, func(as []Adjunto) []Adjunto {
+			return slices.Insert(slices.Clone(as), min(sitio, len(as)), a)
+		}, guardar)
+	}
+	p.lanzar(func() error {
+		err := quitar()
+		if err == nil {
+			p.registrarLote(nil, "history.edit", p.tr.T("note.attachmentRemoved", i18n.Vars{"name": a.Name}), devolver, quitar)
+		}
+		return err
 	})
 }
 
 // cambiarAdjuntos reescribe la lista sobre el `data` que la nota tiene AHORA, no el de
 // cuando se abrió el selector: lo demás de `data` viaja entero, porque el PUT sustituye.
 func (p *Pantalla) cambiarAdjuntos(id string, f func([]Adjunto) []Adjunto) error {
+	return p.cambiarAdjuntosCon(id, f, func(pa Parche) error { return p.editar(id, pa, true) })
+}
+
+func (p *Pantalla) cambiarAdjuntosCon(id string, f func([]Adjunto) []Adjunto, guardar func(Parche) error) error {
 	var datos json.RawMessage
 	hay := false
 	p.enHiloEsperar(func() {
@@ -181,7 +238,9 @@ func (p *Pantalla) cambiarAdjuntos(id string, f func([]Adjunto) []Adjunto) error
 		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), "")
 		return err
 	}
-	return p.editar(id, Parche{Datos: nuevo}, true)
+	p.subiendo.Add(1)
+	defer p.subiendo.Add(-1)
+	return guardar(Parche{Datos: nuevo})
 }
 
 // descargarAdjunto es el `<a download>`: el fichero, a la carpeta de descargas.
@@ -203,8 +262,8 @@ const (
 	// LadoAccionAdjunto es el `h-6 w-6` de descargar y quitar: 21, sin el `min-h-[24px]`
 	// que sí lleva `IconButton`.
 	LadoAccionAdjunto = 6 * 0.25 * tema.Rem
-	// GlifoAdjunto es el `size={13}` de los tres glifos.
-	GlifoAdjunto = 13
+	// GlifoAdjunto es el `size={16}` de los tres glifos.
+	GlifoAdjunto = 16
 	// NombreAdjunto y NombreAdjuntoSM son `max-w-44 sm:max-w-64`.
 	NombreAdjunto   = 44 * 0.25 * tema.Rem
 	NombreAdjuntoSM = 64 * 0.25 * tema.Rem

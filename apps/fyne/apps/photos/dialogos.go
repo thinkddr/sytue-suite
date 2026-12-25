@@ -111,18 +111,29 @@ func anchoCuerpoDialogo(a *App) float32 {
 // `w-24` que recortaban la foto.
 const LadoRecuerdo = 24 * 0.25 * tema.Rem
 
+// accionesRecuerdos es lo que se hace con los recuerdos, por año: abrir una foto, verlas como
+// presentación, guardarlas como álbum, y ocultarlos hasta mañana.
+type accionesRecuerdos struct {
+	AlAbrir           func(anyo int, id string)
+	AlPase, AlGuardar func(anyo int)
+	AlOcultar         func()
+}
+
 // SeccionRecuerdos es Recuerdos.tsx: `border rounded-md p-4 mb-6`, la cabecera con el
 // reloj, «Un día como hoy» y «Ocultar», y una tira por año que se desplaza de lado
 // (`overflow-x-auto`) cuando no cabe, que en un teléfono es siempre.
-func SeccionRecuerdos(v Vista, lista []api.Memory, hoy time.Time, alAbrir func(id string), alOcultar func()) fyne.CanvasObject {
+func SeccionRecuerdos(v Vista, lista []api.Memory, hoy time.Time, al accionesRecuerdos) fyne.CanvasObject {
 	cabecera := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2},
 		iconos.Trazo(iconos.Reloj, iconos.TallaSM, "text", v.Variante).Objeto(),
 		ParrafoEn(v.Traduce("memories.title"), tema.TextoSM, ui.SemiNegrita, "text", v.Variante),
-		ui.NuevoBoton(v.Traduce("memories.hide"), alOcultar).Con(ui.Fantasma, ui.TallaXS),
+		ui.NuevoBoton(v.Traduce("memories.hide"), al.AlOcultar).Con(ui.Fantasma, ui.TallaXS),
 	)
 	bloques := make([]ui.Bloque, 0, 1+2*len(lista))
 	bloques = append(bloques, ui.Bloque{Obj: cabecera, Margen: tema.Espacio(3)})
 	for _, r := range lista {
+		if len(r.Items) == 0 {
+			continue // se han tirado todas
+		}
 		clave := v.T.T("memories.years", i18n.Vars{"count": hoy.Year() - r.Year})
 		if hoy.Year()-r.Year == 1 {
 			clave = v.Traduce("memories.oneYear")
@@ -133,14 +144,18 @@ func SeccionRecuerdos(v Vista, lista []api.Memory, hoy time.Time, alAbrir func(i
 			m.SinMarcas, m.Rotulo = true, textoAlternativo(f)
 			id := f.ID
 			m.AlPulsar = func() {
-				if alAbrir != nil {
-					alAbrir(id)
+				if al.AlAbrir != nil {
+					al.AlAbrir(r.Year, id)
 				}
 			}
 			fotos = append(fotos, container.New(fijo{ancho: LadoRecuerdo * Proporcion(f), alto: LadoRecuerdo}, m))
 		}
+		pase := ui.NuevoBoton(v.Traduce("memories.play"), func() { al.AlPase(r.Year) }).Con(ui.Fantasma, ui.TallaXS)
+		pase.Inerte = len(r.Items) < 2
+		guardar := ui.NuevoBoton(v.Traduce("similar.saveAlbum"), func() { al.AlGuardar(r.Year) }).Con(ui.Fantasma, ui.TallaXS)
 		bloques = append(bloques,
-			ui.Bloque{Obj: ParrafoEn(clave, tema.TextoXS, ui.Normal, "text-muted", v.Variante), Margen: tema.Espacio(1)},
+			ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1, Partir: true, SaltoFila: tema.Espacio(1)},
+				ParrafoEn(clave, tema.TextoXS, ui.Normal, "text-muted", v.Variante), pase, guardar), Margen: tema.Espacio(1)},
 			// `pb-1` de la tira y `mb-3` entre años (`last:mb-0`).
 			ui.Bloque{Obj: deslizable(container.New(ui.Fila{Hueco: tema.Espacio(2)}, fotos...)), Margen: tema.Espacio(1) + tema.Espacio(3)})
 	}

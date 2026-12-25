@@ -310,7 +310,12 @@ export interface FuncionParidad {
 // «diapos-presentar-ampliado» (veinte funciones de Diapos), en las mismas condiciones.
 // 2026-12-22: +3 en las dos por «certipdf-leer-comodo», «certipdf-recomponer-paginas» y
 // «certipdf-anotar-y-sacar» (veinte funciones de CertiPDF), en las mismas condiciones.
-export const TOPE_DEUDA = { escritorio: 126, movil: 151 } as const;
+// 2026-12-24: +9 en las dos por «mail-conversacion-a-fondo», «mail-orden-de-la-bandeja»,
+// «mail-redactor-con-red», «photos-subida-y-seleccion-ampliadas»,
+// «photos-albumes-papelera-y-repetidas-ampliados», «photos-editor-y-ficha-ampliados»,
+// «notes-varias-y-partes», «notes-editor-escritura» y «notes-encontrar-y-organizar» (veinte
+// funciones y cincuenta mejoras de Mail, Photos y Notepads), en las mismas condiciones.
+export const TOPE_DEUDA = { escritorio: 135, movil: 160 } as const;
 
 /**
  * DÓNDE SE CIERRA LA DEUDA. Una sola sección y no tres cadenas: las tres que
@@ -374,11 +379,25 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // (`PistasDeLaBarra.test.tsx`, `TestLaCuentaDeLaBarraDiceDeQuienEsYLoEnseñaEnSuPista`).
     // Y «atrás» pliega la suite desplegada antes de salir: `useMobileBack` en la web, y en
     // Fyne `Descartar` (Escape y el «atrás» de Android), que antes mandaba la app al fondo
-    // (`TestAtrasYEscapePleganLaSuiteDelTelefono`). El buscador, para el lector: en la web
+    // (`TestAtrasYEscapePleganLaSuiteDelTelefono`). 2026-12-24: en el teléfono, arrastrar
+    // desde el borde izquierdo pulsa el botón «atrás» que haya en pantalla, marcado con
+    // `ui.EsAtras`; sin él, abre el menú (`gestoatras_test.go`; sin teléfono real). El buscador, para el lector: en la web
     // el combobox es el campo (`GlobalSearch.test.tsx`) y en Fyne el campo se llama
     // «Búsqueda global» y cada resultado, título y detalle
     // (`TestElBuscadorDeLaBarraSeNombraComoEnLaWeb`). Tests en las dos; en Fyne sin
     // ventana real.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'integracion-escritorio-so',
+    nombre:
+      'Integración con el escritorio: botones en los avisos, progreso y acciones en el icono, recientes, teclas de reproducción y compartir',
+    producto: 'suite',
+    // La web no llega al sistema: no cuenta en TOPE_DEUDA. Lo común y lo de cada sistema está en
+    // `apps/nucleo/sistema/escritorio`; Windows y Linux solo se han compilado.
+    web: false,
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -940,6 +959,39 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     deuda: DEUDA_AMBAS,
   },
   {
+    id: 'photos-subida-y-seleccion-ampliadas',
+    nombre:
+      'Subir al álbum abierto, pegar una imagen, parar y reintentar la subida, búsquedas recientes, etiquetar varias, recuerdos como presentación o álbum, ver en la galería y comparar de 2 a 10 fotos',
+    producto: 'photos',
+    web: true,
+    // 2026-12-24. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'photos-albumes-papelera-y-repetidas-ampliados',
+    nombre:
+      'Buscar, ordenar y fijar álbumes, buscar y ordenar dentro de un álbum, seleccionar varias en la papelera, descartar repetidas, foto sugerida y deshacer al quitar, mover o restaurar',
+    producto: 'photos',
+    web: true,
+    // 2026-12-24: los fijados y las repetidas descartadas son de cada dispositivo. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'photos-editor-y-ficha-ampliados',
+    nombre:
+      'Histograma, ajuste automático, comparar con cortina, marco del recorte con asas y tercios, proporciones verticales, mis filtros, ajustes de la toma y descargar el original',
+    producto: 'photos',
+    web: true,
+    // 2026-12-24: los filtros propios son de cada dispositivo. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
     id: 'mail-redaccion-offline',
     nombre: 'Redacción en cola sin conexión',
     producto: 'mail',
@@ -1022,8 +1074,9 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // y «Deshacer el envío» con su ventana de 5 a 30 s (`preferencias_test.go`), y con el
     // correo en la bóveda las dos se guardan en el dispositivo, en la web y en Fyne,
     // porque el servicio las tiene congeladas. Los gestos y los remitentes de confianza
-    // siguen sin estar en Fyne (y los remitentes, con la bóveda, tampoco en la web): la
-    // fila sigue planificada.
+    // siguen sin estar en Fyne (y los remitentes, con la bóveda, tampoco en la web).
+    // 2026-12-24: los gestos de la lista y los remitentes de confianza ya están en Fyne, y
+    // se pueden quitar desde los ajustes. Solo falta verlo en una ventana real y un teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1209,6 +1262,40 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     producto: 'mail',
     web: true,
     // 2026-12-22: lo que se recuerda es de cada dispositivo. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'mail-conversacion-a-fondo',
+    nombre:
+      'Buscar en la conversación, copiarla como texto, ver todos sus adjuntos y los enlaces de un mensaje, plegar los mensajes de en medio, tamaño del texto, cuándo se marca como leído y aviso de primera vez',
+    producto: 'mail',
+    web: true,
+    // 2026-12-24: casos compartidos en `apps/fyne/apps/mail/testdata`. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'mail-orden-de-la-bandeja',
+    nombre:
+      'Mover y descargar una selección, ir a una carpeta por su nombre, buscar solo en la carpeta, búsquedas guardadas con nombre en el lateral, remitentes importantes, recordatorios, limpiar lo de un remitente y qué ocupa más',
+    producto: 'mail',
+    web: true,
+    // 2026-12-24: importantes, recordatorios y nombres son de cada dispositivo. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'mail-redactor-con-red',
+    nombre:
+      'Respuesta por defecto, copia para mí, pasar a CCO con muchas direcciones, reducir fotos, arrastrar ficheros, pegar listas de direcciones, hora del último guardado y enviar ahora un programado',
+    producto: 'mail',
+    web: true,
+    // 2026-12-24: una foto que no se puede reducir entra entera y se dice, porque puede llevar
+    // la ubicación. Sin ventana real ni teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1981,6 +2068,39 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     web: true,
     // 2026-12-22: de un cuaderno cifrado se copia el criptograma. Sin ventana real ni
     // teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'notes-varias-y-partes',
+    nombre:
+      'Juntar notas, dividir por títulos, casillas a tareas, reemplazar en el cuaderno, archivos del cuaderno y comparar versiones',
+    producto: 'notes',
+    web: true,
+    // 2026-12-24. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'notes-editor-escritura',
+    nombre:
+      'Concentración, tamaño del texto, cálculo al escribir =, índice y enlace a un título, objetivo de palabras, sugerencias de # y datos en plantillas',
+    producto: 'notes',
+    web: true,
+    // 2026-12-24: en un cuaderno cifrado no se ofrecen el índice ni el enlace a un título. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'notes-encontrar-y-organizar',
+    nombre:
+      'Búsquedas recientes y filtros, crear desde «Ir a», cuadernos favoritos, vista de mes y bloqueo por inactividad',
+    producto: 'notes',
+    web: true,
+    // 2026-12-24: favoritos y recientes son de cada dispositivo. Sin ventana real ni teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,

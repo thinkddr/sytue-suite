@@ -8,6 +8,8 @@
  *   GET    /api/team-drive-content?id=&folder=&cursor=   → navegar (subcarpetas+ficheros+rol)
  *          [&orden=nombre|modificado|tamano&sentido=asc|desc]  orden del servicio
  *   GET    /api/team-drive-content?id=&file=<id>         → descargar un fichero (blob)
+ *   GET    /api/team-drive-content?id=&papelera=1        → la papelera de la unidad (editor+)
+ *   POST   /api/team-drive-content?id=&restaurar=<id>[&carpeta=1] → sacarlo de ella (editor+)
  *   POST   /api/team-drive-content?id=  { parent_id?, name }  → crear subcarpeta (editor+)
  *   PUT    /api/team-drive-content?id=&folder=&name=&type=    → subir fichero (editor+)
  *   DELETE /api/team-drive-content?id=&file=<id> | &folder=<id> → enviar a papelera (editor+)
@@ -19,6 +21,7 @@ import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { driveFetch } from '../../lib/auth';
 import { ordenDeLaPeticion } from '../../lib/orden';
+import { cuerpoEnFlujo, respuestaDeContenido, tramoPedido } from '../../lib/respuesta-contenido';
 
 export const prerender = false;
 
@@ -86,41 +89,24 @@ export const GET: APIRoute = async (ctx) => {
     const res = await driveFetch(
       ctx,
       `/api/v1/team-drives/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/content`,
+      { headers: tramoPedido(ctx.request) },
     );
     if (!res) return respuestaSinSesion();
     if (!res.ok) return json({ error: 'download_failed' }, res.status >= 500 ? 502 : res.status);
-    const headers = new Headers({
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
+    const { status, headers } = respuestaDeContenido(res, {
+      inline: params.get('disposition') === 'inline',
     });
-    for (const h of ['content-type', 'content-length', 'content-disposition', 'etag']) {
-      const v = res.headers.get(h);
-      if (v) headers.set(h, v);
-    }
-    // VISTA PREVIA, con la misma política que /api/content y /api/shared-content.
-    // Sin esto una unidad de equipo solo sabía DESCARGAR, y por eso pulsar un
-    // fichero hacía ahí una cosa distinta que en el resto de Drive.
-    if (params.get('disposition') === 'inline') {
-      let type = headers.get('content-type') || 'application/octet-stream';
-      // Todo texto baja como text/plain: servir text/html en el origen de la app
-      // con cookies sería XSS almacenado.
-      if (type.startsWith('text/') || type === 'application/json') {
-        type = 'text/plain; charset=utf-8';
-      }
-      const seguro =
-        type.startsWith('image/') || type === 'application/pdf' || type.startsWith('text/plain');
-      headers.set('content-type', type);
-      // Se cambia SOLO el tipo de disposición y se conserva el `filename` que ya
-      // compuso el servicio: recomponerlo aquí obligaría a adivinar el nombre a
-      // partir del identificador, que no lo lleva.
-      const disp = headers.get('content-disposition') ?? 'attachment';
-      headers.set(
-        'content-disposition',
-        seguro ? disp.replace(/^attachment/i, 'inline') : disp.replace(/^inline/i, 'attachment'),
-      );
-      if (seguro) headers.set('content-security-policy', 'sandbox');
-    }
-    return new Response(res.body, { headers });
+    return new Response(res.body, { status, headers });
+  }
+
+  if (params.has('papelera')) {
+    const res = await driveFetch(ctx, `/api/v1/team-drives/${encodeURIComponent(id)}/trash`);
+    if (!res) return respuestaSinSesion();
+    if (!res.ok) return json({ error: 'trash_failed' }, res.status >= 500 ? 502 : res.status);
+    const body = (await res.json()) as { folders?: RawFolder[]; files?: RawFile[] };
+    return json({
+      items: [...(body.folders ?? []).map(folderNode), ...(body.files ?? []).map(fileNode)],
+    });
   }
 
   // Navegar una carpeta de la unidad (raíz si ?folder= ausente).
@@ -160,8 +146,22 @@ export const GET: APIRoute = async (ctx) => {
 };
 
 export const POST: APIRoute = async (ctx) => {
-  const id = query(ctx).get('id')?.trim() || '';
+  const params = query(ctx);
+  const id = params.get('id')?.trim() || '';
   if (!id) return json({ error: 'missing_id' }, 400);
+  const restaurar = params.get('restaurar')?.trim();
+  if (restaurar) {
+    const clase = params.has('carpeta') ? 'folders' : 'files';
+    const res = await driveFetch(
+      ctx,
+      `/api/v1/team-drives/${encodeURIComponent(id)}/${clase}/${encodeURIComponent(restaurar)}/restore`,
+      { method: 'POST' },
+    );
+    if (!res) return respuestaSinSesion();
+    if (!res.ok) return json({ error: 'restore_failed' }, res.status >= 500 ? 502 : res.status);
+    const r = (await res.json()) as RawFolder & RawFile;
+    return json({ resource: params.has('carpeta') ? folderNode(r) : fileNode(r) });
+  }
   let body: { parent_id?: unknown; name?: unknown };
   try {
     body = (await ctx.request.json()) as typeof body;
@@ -194,11 +194,10 @@ export const PUT: APIRoute = async (ctx) => {
   const goQs = new URLSearchParams();
   if (folder) goQs.set('folder', folder);
   goQs.set('name', name);
-  const data = await ctx.request.arrayBuffer();
   const res = await driveFetch(
     ctx,
     `/api/v1/team-drives/${encodeURIComponent(id)}/files?${goQs.toString()}`,
-    { method: 'POST', headers: { 'content-type': type }, body: data },
+    { method: 'POST', headers: { 'content-type': type }, ...cuerpoEnFlujo(ctx.request) },
   );
   if (!res) return respuestaSinSesion();
   // Preserva 4xx del servicio y el 507 de cuota (la UI de subida lo distingue).

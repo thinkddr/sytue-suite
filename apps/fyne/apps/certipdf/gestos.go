@@ -50,7 +50,14 @@ type Gesto struct {
 // siguen la mano, las de dos puntos y las que marcan texto seleccionado.
 func esTrazo(h Herramienta) bool { return h == Lapiz || h == Goma }
 
-func esLinea(h Herramienta) bool { return h == Linea || h == Flecha || h == Medida || h == Llamada }
+func esLinea(h Herramienta) bool {
+	switch h {
+	case Linea, Flecha, Medida, Llamada, Diametro, Radio, AreaDeCirculo:
+		return true
+	default:
+		return false
+	}
+}
 
 func marcaTexto(h Herramienta) bool { _, ok := marcaDeTexto[h]; return ok }
 
@@ -167,8 +174,28 @@ func cajaPrevia(g Gesto, hm Herramienta, grosor float64) (x, y, w, h float64) {
 			maxX, maxY = math.Max(maxX, p[0]), math.Max(maxY, p[1])
 		}
 	}
+	if c, radio, ok := circuloDe(hm, g); ok {
+		minX, minY = math.Min(minX, c[0]-radio), math.Min(minY, c[1]-radio)
+		maxX, maxY = math.Max(maxX, c[0]+radio), math.Max(maxY, c[1]+radio)
+	}
 	m := grosor/2 + 1
 	return minX - m, minY - m, maxX - minX + 2*m, maxY - minY + 2*m
+}
+
+// trazoFino es el de lo que solo acompaña a lo que se mide.
+const trazoFino = 0.5
+
+// circuloDe es el círculo del que se mide el diámetro, el radio o el área: se enseña mientras se arrastra.
+func circuloDe(hm Herramienta, g Gesto) (centro [2]float64, radio float64, ok bool) {
+	largo := math.Hypot(g.Hasta[0]-g.Desde[0], g.Hasta[1]-g.Desde[1])
+	switch hm {
+	case Diametro:
+		return [2]float64{(g.Desde[0] + g.Hasta[0]) / 2, (g.Desde[1] + g.Hasta[1]) / 2}, largo / 2, true
+	case Radio, AreaDeCirculo:
+		return g.Desde, largo, true
+	default:
+		return centro, 0, false
+	}
 }
 
 // pintarPrevia es `PrevisualizacionCaja` (y la `<polyline>` del lápiz): lo que se está
@@ -186,13 +213,24 @@ func pintarPrevia(g Gesto, hm Herramienta, tinta color.NRGBA, grosor float64, w,
 	case esTrazo(hm) || vaPorPuntos(hm):
 		p.linea(g.Trazo, tinta, grosor)
 	case esLinea(hm):
-		p.linea([][2]float64{g.Desde, g.Hasta}, tinta, grosor)
+		linea, circulo := grosor, trazoFino
+		if hm == AreaDeCirculo {
+			linea, circulo = trazoFino, grosor
+		}
+		if c, radio, ok := circuloDe(hm, g); ok {
+			p.elipse(c[0]-radio, c[1]-radio, 2*radio, 2*radio, tinta, circulo)
+		}
+		p.linea([][2]float64{g.Desde, g.Hasta}, tinta, linea)
 	case hm == Elipse:
 		p.elipse(x, y, cw, ch, tinta, grosor)
 	case hm == EditarObjetos || hm == MarcarArticulo:
 		tenue := tinta
 		tenue.A = 26
 		p.caja(x, y, cw, ch, tenue, tinta, 1.5*bw/float64(w), nil)
+	case hm == ResaltarZona:
+		tenue := tinta
+		tenue.A = 102 // como nace el resaltador: al 40 %
+		p.caja(x, y, cw, ch, tenue, tenue, 0, nil)
 	case hm == Censura:
 		// `fill="#111111"` y el contorno igual: se ve tal y como quedará.
 		p.caja(x, y, cw, ch, colorCensura, colorCensura, grosor, nil)
@@ -314,6 +352,9 @@ func (t *tapaHoja) DragEnd() {
 	}
 	t.h.Soltar()
 }
+
+// SinAtras: con una herramienta en la mano, desde el borde se dibuja.
+func (t *tapaHoja) SinAtras() bool { return true }
 
 // CancelarArrastre descarta la herramienta provisional: no entrega un gesto final
 // a la pantalla, que es donde se convierte en una anotación persistida.

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -69,7 +70,8 @@ type OpcionesDePDFX struct {
 	Condicion string
 	// Perfil es el ICC de quien lo va a imprimir, y manda sobre Condicion.
 	Perfil []byte
-	Titulo string
+	// Titulo es el de la copia. Vacío, el del documento, y si no tiene, Nombre: el del fichero.
+	Titulo, Nombre string
 	// Sangre es lo que se imprime más allá del corte, en milímetros.
 	Sangre float64
 	// Marcas dibuja las de corte y de registro, y una tira de color, fuera de la sangre.
@@ -214,12 +216,12 @@ func revisarImprentaDesdeCampos(doc *PDFDoc, fields map[string]string) (InformeD
 }
 
 // prepararImprentaDesdeCampos hace la copia para la imprenta: «condicion», o «perfil» con un
-// ICC en base64, «titulo», «sangre» en milímetros, «marcas» ("1") y «anotaciones»
-// (QueSeImprime).
+// ICC en base64, «titulo», «nombre», «sangre» en milímetros, «marcas» ("1") y
+// «anotaciones» (QueSeImprime).
 func prepararImprentaDesdeCampos(doc *PDFDoc, fields map[string]string) ([]byte, error) {
 	o := OpcionesDePDFX{
 		Condicion: strings.TrimSpace(fields["condicion"]),
-		Titulo:    strings.TrimSpace(fields["titulo"]), Marcas: fields["marcas"] == "1",
+		Titulo:    fields["titulo"], Nombre: fields["nombre"], Marcas: fields["marcas"] == "1",
 	}
 	var err error
 	if s := fields["perfil"]; s != "" {
@@ -285,10 +287,9 @@ func PrepararImprentaPDF(doc *PDFDoc, o OpcionesDePDFX) ([]byte, error) {
 		return nil, err
 	}
 	raiz, _ := doc.resolver(doc.trailer["Root"]).(pdfDict)
-	info, _ := doc.resolver(doc.trailer["Info"]).(pdfDict)
 	e.extrasCatalogo = pdfDict{
 		"OutputIntents": pdfArray{intencion},
-		"Metadata":      e.flujoXMP(xmpPDFX(cmp.Or(o.Titulo, textoDeObjeto(doc, info["Title"]), "PDF"), doc.huellaDeBytes(), o.Fecha)),
+		"Metadata":      e.flujoXMP(xmpPDFX(o.queTitulo(doc), doc.huellaDeBytes(), o.Fecha)),
 	}
 	praiz, _ := plano.resolver(plano.trailer["Root"]).(pdfDict)
 	if capas := e.capasDeArchivo(plano, praiz["OCProperties"]); capas != nil {
@@ -301,6 +302,17 @@ func PrepararImprentaPDF(doc *PDFDoc, o OpcionesDePDFX) ([]byte, error) {
 	}
 	e.conColorDeImprenta()
 	return e.Bytes()
+}
+
+// queTitulo es el de la copia, que la norma no deja vacío.
+func (o OpcionesDePDFX) queTitulo(doc *PDFDoc) string {
+	info, _ := doc.resolver(doc.trailer["Info"]).(pdfDict)
+	nombre := UploadedDocumentName(o.Nombre)
+	// Solo esa: la de «Contrato 1.2» no lo es.
+	if ext := path.Ext(nombre); strings.EqualFold(ext, ".pdf") {
+		nombre = strings.TrimSuffix(nombre, ext)
+	}
+	return cmp.Or(recortarMetadato(o.Titulo), recortarMetadato(textoDeObjeto(doc, info["Title"])), recortarMetadato(nombre), "PDF")
 }
 
 // listoParaImprenta falla si le falta alguna fuente que no se puede completar o hay algo que no se puede leer.

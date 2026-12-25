@@ -88,7 +88,7 @@ const (
 	FondoDamero FondoLienzo = "damero"
 	// fondoSuelta no es de los que se eligen: es el del navegador cuando enseña una
 	// imagen abierta sola (el documento de imagen de Chromium, `rgb(14, 14, 14)`), que es
-	// lo que se ve al pulsar una foto del álbum compartido (VisorPublico).
+	// lo que hay detrás de una foto de un álbum compartido (visorSuelto).
 	fondoSuelta FondoLienzo = "suelta"
 )
 
@@ -168,10 +168,18 @@ type Visor struct {
 	// no se ofrece, y la ficha lo dice con el candado.
 	Cifrada bool
 	// EnAlbumes son los álbumes del menú en los que ya está la foto: salen marcados, y
-	// elegirlos la saca (los cifrados). AlNuevoAlbum, si está, añade al menú «Nuevo
-	// álbum cifrado».
+	// elegirlos la saca (los cifrados). AlNuevoAlbum crea uno con ella: es lo primero del
+	// menú.
 	EnAlbumes    map[string]bool
 	AlNuevoAlbum func()
+	// Toma son los ajustes con los que se hizo («1/250 s · f/1,8…»); "", no se saben.
+	Toma string
+	// AlVerEnGaleria lleva a la foto en la galería; nil, ya se está en ella.
+	AlVerEnGaleria func()
+	// FalloOriginal es la clave de por qué no se ve a tamaño completo, que se dice sobre la
+	// foto; AlReintentarOriginal, si se puede volver a intentar.
+	FalloOriginal        string
+	AlReintentarOriginal func()
 	// Accion es el mando extra de la cabecera («Quitar del álbum»).
 	Accion fyne.CanvasObject
 
@@ -211,6 +219,11 @@ type Visor struct {
 	AlParecidas, AlEditar, AlCerca, AlMapa, AlVerIA func()
 	AlEditarDesc, AlCancelarDesc, AlGuardarDesc     func()
 	AlDescargar                                     func(formato string)
+	// AlCompartir lleva la foto al menú Compartir del sistema, colgado del botón que se le
+	// da. Nil: el sistema no lo tiene.
+	AlCompartir func(fyne.CanvasObject)
+	// AlOriginal descarga el fichero tal como se subió, sin la edición; nil, no se ofrece.
+	AlOriginal func()
 	// AlReducida la descarga a un tamaño menor y AlCopiarImagen la deja en el
 	// portapapeles; nil, no se ofrece.
 	AlReducida     func(reducida)
@@ -223,9 +236,10 @@ type Visor struct {
 	AlSistema    func()
 	ClaveSistema string
 	AlFondo      func(FondoLienzo)
-	// AlMenuAlbumes pide la lista de álbumes (la web la pide al abrir el selector, no
-	// al abrir el visor) y se la da a `mostrar` en el hilo de la interfaz.
-	AlMenuAlbumes func(mostrar func([]api.Album))
+	// AlMenuAlbumes le da a `mostrar`, en el hilo de la interfaz, los álbumes que ya se
+	// tengan, y otra vez al llegar si hubo que pedirlos (la web los pide al abrir el
+	// selector, no al abrir el visor).
+	AlMenuAlbumes func(mostrar func(albumesDelMenu))
 	AlAnyadirA    func(api.Album)
 	AlPreguntar   func(string)
 	// AlAnchoFicha recibe el ancho nuevo de la ficha al arrastrar el asa o moverla con
@@ -280,6 +294,9 @@ func PantallaVisor(v Vista, d Visor) *fyne.Container {
 	cuerpo := escenario(v, centro, d.TamanyoReal, anterior, siguiente, d.Desplazamiento, d.AlDesplazar)
 	if d.Medio != nil {
 		cuerpo = escenario(v, d.Medio, false, anterior, siguiente, fyne.Position{}, nil)
+	}
+	if d.FalloOriginal != "" {
+		cuerpo = container.NewStack(cuerpo, lineaDelOriginal(v, d))
 	}
 	fondo := canvas.NewRectangle(tema.Color("bg", v.Variante))
 	if d.SoloFoto {
@@ -490,40 +507,46 @@ func mandosMedio(v Vista, d Visor, hijos []fyne.CanvasObject) []fyne.CanvasObjec
 // álbumes cifrados con los que ya la tienen marcados (y «Nuevo álbum cifrado»).
 func mandoAlbumes(v Vista, d Visor) *ui.BotonIcono {
 	var album *ui.BotonIcono
-	tituloAlbumes := "albums.addTo"
+	tituloAlbumes, nuevo := "albums.addTo", "gallery.newAlbum"
 	if d.Cifrada {
-		tituloAlbumes = "gallery.encrypted.albums"
+		tituloAlbumes, nuevo = "gallery.encrypted.albums", "gallery.encrypted.newAlbum"
 	}
 	album = mandoVisor(v, iconos.Album, tituloAlbumes, func() {
 		if d.AlMenuAlbumes == nil {
 			return
 		}
-		d.AlMenuAlbumes(func(lista []api.Album) {
-			elems := make([]fyne.CanvasObject, 0, len(lista)+1)
-			for _, a := range lista {
+		abrirMenuDeAlbumes(v.Traduce(tituloAlbumes), album, d.AlMenuAlbumes, func(al albumesDelMenu, reintentar func()) []fyne.CanvasObject {
+			filas := filasDeAlbumes(v, al, reintentar, func(a api.Album) *ui.ElementoMenu {
 				e := ui.NuevoElementoMenu(a.Rotulo(), iconos.Ninguno, func() {
 					if d.AlAnyadirA != nil {
 						d.AlAnyadirA(a)
 					}
 				})
 				e.Marcada = d.EnAlbumes[a.ID]
-				elems = append(elems, e)
+				return e
+			})
+			if d.AlNuevoAlbum == nil {
+				return filas
 			}
-			if d.AlNuevoAlbum != nil {
-				elems = append(elems, ui.NuevoElementoMenu(v.Traduce("gallery.encrypted.newAlbum"), iconos.Mas, d.AlNuevoAlbum))
+			elems := []fyne.CanvasObject{ui.NuevoElementoMenu(v.Traduce(nuevo), iconos.Mas, d.AlNuevoAlbum)}
+			if len(filas) > 0 {
+				elems = append(elems, ui.NuevoSeparadorMenu())
 			}
-			mostrarMenu(v.Traduce(tituloAlbumes), album, elems)
+			return append(elems, filas...)
 		})
 	})
 	return album
 }
 
-// mandoDescargar es el desplegable de descargar: JPEG para compartir, PNG sin pérdida
-// para seguir editando fuera, reducida para mandarla, y copiarla.
+// mandoDescargar es el desplegable de descargar: el original tal como se subió, JPEG para
+// compartir, PNG sin pérdida para seguir editando fuera, reducida para mandarla, y copiarla.
 func mandoDescargar(v Vista, d Visor) *ui.BotonIcono {
 	var descargar *ui.BotonIcono
 	descargar = mandoVisor(v, iconos.Descargar, "viewer.download", func() {
-		elems := make([]fyne.CanvasObject, 0, 2)
+		elems := make([]fyne.CanvasObject, 0, 3)
+		if d.AlOriginal != nil {
+			elems = append(elems, ui.NuevoElementoMenu(v.Traduce("viewer.downloadOriginal"), iconos.Ninguno, d.AlOriginal))
+		}
 		for _, f := range [...]struct{ formato, clave string }{{"jpeg", "viewer.downloadJpeg"}, {"png", "viewer.downloadPng"}} {
 			elems = append(elems, ui.NuevoElementoMenu(v.Traduce(f.clave), iconos.Ninguno, func() {
 				if d.AlDescargar != nil {
@@ -535,6 +558,9 @@ func mandoDescargar(v Vista, d Visor) *ui.BotonIcono {
 			for _, r := range reducidasDe(d.Foto) {
 				elems = append(elems, ui.NuevoElementoMenu(v.T.T("viewer.downloadReduced", i18n.Vars{"px": r.lado}), iconos.Ninguno, func() { d.AlReducida(r) }))
 			}
+		}
+		if d.AlCompartir != nil {
+			elems = append(elems, ui.NuevoElementoMenu(v.Traduce("shell.os.share"), iconos.Ninguno, func() { d.AlCompartir(descargar) }))
 		}
 		if d.AlSistema != nil {
 			elems = append(elems, ui.NuevoElementoMenu(v.Traduce(d.ClaveSistema), iconos.Ninguno, d.AlSistema))
@@ -588,10 +614,11 @@ func mandoVisor(v Vista, ic iconos.Icono, clave string, al func()) *ui.BotonIcon
 }
 
 // mostrarMenu cuelga un `Dropdown align="end"` del disparador.
-func mostrarMenu(rotulo string, disparador fyne.CanvasObject, elems []fyne.CanvasObject) {
+func mostrarMenu(rotulo string, disparador fyne.CanvasObject, elems []fyne.CanvasObject) *ui.Menu {
 	m := ui.NuevoMenu(elems...)
 	m.Rotulo = rotulo
 	m.Mostrar(disparador)
+	return m
 }
 
 func claveFavorita(f api.Photo) string {
@@ -1099,7 +1126,9 @@ func seccionDescripcion(v Vista, d Visor) fyne.CanvasObject {
 			}
 			b := ui.NuevoBoton(v.Traduce(clave), d.AlDescribir).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Texto, 0)
 			b.Inerte = d.Describiendo
-			vacio = append(vacio, ui.Bloque{Obj: b})
+			// La primera también a mano: sin Sytue AI no había forma.
+			mano := ui.NuevoBoton(v.Traduce("viewer.writeDescription"), d.AlEditarDesc).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Lapiz, 0)
+			vacio = append(vacio, ui.Bloque{Obj: b, Margen: tema.Espacio(1)}, ui.Bloque{Obj: mano})
 		}
 		// `py-2 text-center`.
 		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.Margen{Arr: tema.Espacio(2), Abj: tema.Espacio(2)},
@@ -1134,8 +1163,8 @@ func rotuloFicha(s string, p ui.Peso, token string, v Vista, arriba float32) fyn
 	return c.contenedor()
 }
 
-// fichaTecnica son las filas del `<dl>`: fecha, cámara, objetivo, lugar, dimensiones y
-// peso, en el orden de la web y saltándose las que la foto no tiene.
+// fichaTecnica son las filas del `<dl>`: archivo, fecha, cámara, objetivo, ajustes de la
+// toma, lugar, dimensiones y peso, en el orden de la web y saltándose las que la foto no tiene.
 func fichaTecnica(v Vista, d Visor) []fyne.CanvasObject {
 	clave := "viewer.infoUploaded"
 	if d.Foto.TakenFromEXIF {
@@ -1152,12 +1181,25 @@ func fichaTecnica(v Vista, d Visor) []fyne.CanvasObject {
 	}
 	// `dateStyle: 'long', timeStyle: 'short'` y en la hora de ESTE equipo, como
 	// `toLocaleString` en el navegador.
-	filas := []fila{{v.Traduce(clave), valor(i18n.FormatDateTimeLong(v.T.Locale(), d.Foto.TakenAt.Local()))}}
+	fecha := valor(i18n.FormatDateTimeLong(v.T.Locale(), d.Foto.TakenAt.Local()))
+	if d.AlVerEnGaleria != nil {
+		ver := NuevoEnlace(v.Traduce("viewer.showInGallery"), d.AlVerEnGaleria)
+		ver.Subrayado, ver.Tinta, ver.Tactil = true, "text", true
+		fecha = ui.PilaBloques(ui.Bloque{Obj: fecha}, ui.Bloque{Obj: container.New(ui.Fila{}, ver)})
+	}
+	filas := []fila{
+		// El nombre entero, en las líneas que haga falta: el de la cabecera se corta.
+		{v.Traduce("viewer.infoFile"), valor(lineaArchivo(d.Foto))},
+		{v.Traduce(clave), fecha},
+	}
 	if d.Foto.Camera != "" {
 		filas = append(filas, fila{v.Traduce("viewer.infoCamera"), valor(d.Foto.Camera)})
 	}
 	if d.Foto.Lens != "" {
 		filas = append(filas, fila{v.Traduce("viewer.infoLens"), valor(d.Foto.Lens)})
+	}
+	if d.Toma != "" {
+		filas = append(filas, fila{v.Traduce("viewer.infoShot"), valor(d.Toma)})
 	}
 	if l := d.Foto.Location; l != nil {
 		mapa := NuevoEnlace(v.Traduce("viewer.infoPlaceMap"), d.AlMapa)
@@ -1167,7 +1209,7 @@ func fichaTecnica(v Vista, d Visor) []fyne.CanvasObject {
 			ParrafoEn(Coordenadas(v, *l), tema.TextoSM, ui.Normal, "text", v.Variante), mapa, cerca)})
 	}
 	filas = append(filas,
-		fila{v.Traduce("viewer.infoDimensions"), valor(fmtLados(d.Foto.Width, d.Foto.Height))},
+		fila{v.Traduce("viewer.infoDimensions"), valor(lineaDimensiones(v, d.Foto))},
 		fila{v.Traduce("viewer.infoSize"), valor(i18n.FormatBytes(v.T.Locale(), float64(d.Foto.SizeBytes)))},
 	)
 	// Una REJILLA y no filas sueltas: la columna de las claves mide lo que la más ancha
@@ -1382,6 +1424,39 @@ func rotuloDescripcion(v Vista, d Visor) (rotulo *fyne.Container, natural float3
 	natural = 2*tema.Espacio(4) + 16 + tema.Espacio(2.5) + max(anchoCabecera, anchoTexto)
 	return recuadroCon(color.NRGBA{A: 217}, color.NRGBA{}, tema.RadioLG,
 		ui.Margen{Izq: tema.Espacio(4), Der: tema.Espacio(4), Arr: tema.Espacio(2.5), Abj: tema.Espacio(2.5)}, fila), natural
+}
+
+// lineaDelOriginal dice sobre la foto, abajo, que a tamaño completo no se puede ver, con
+// «Reintentar» si vale de algo. Es la caja del rótulo de la descripción.
+func lineaDelOriginal(v Vista, d Visor) fyne.CanvasObject {
+	aviso := v.Traduce(d.FalloOriginal)
+	texto := ui.NuevoParrafo(aviso, tema.TextoSM, ui.Normal, "text", v.Variante)
+	texto.Tinta = color.NRGBA{R: 255, G: 255, B: 255, A: 242}
+	cuerpo := []fyne.CanvasObject{texto}
+	natural := 2*tema.Espacio(4) + ui.Medir(aviso, tema.TextoSM, ui.Normal).Width
+	if d.AlReintentarOriginal != nil {
+		otra := NuevoEnlace(v.Traduce("action.retry"), d.AlReintentarOriginal).Con(tema.TextoSM, ui.Medio)
+		otra.SobreFoto, otra.Subrayado, otra.Tactil = true, true, true
+		cuerpo = append(cuerpo, container.New(ui.Fila{}, otra))
+	}
+	bloques := make([]ui.Bloque, len(cuerpo))
+	for i, o := range cuerpo {
+		bloques[i] = ui.Bloque{Obj: o}
+	}
+	return container.New(alPieDeLaFoto{ancho: natural}, recuadroCon(color.NRGBA{A: 217}, color.NRGBA{}, tema.RadioLG,
+		ui.MargenXY(tema.Espacio(4), tema.Espacio(2.5)), ui.PilaBloques(bloques...)))
+}
+
+// alPieDeLaFoto pone su único hijo donde va el rótulo de la descripción: `bottom-4`, centrado.
+type alPieDeLaFoto struct{ ancho float32 }
+
+func (alPieDeLaFoto) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
+
+func (p alPieDeLaFoto) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	ancho := AnchoDelRotulo(p.ancho, t.Width)
+	alto := ui.AltoA(objs[0], ancho)
+	objs[0].Move(fyne.NewPos((t.Width-ancho)/2, t.Height-tema.Espacio(4)-alto))
+	objs[0].Resize(fyne.NewSize(ancho, alto))
 }
 
 // escalon10 es el `text-[10px]` del título del rótulo; la línea la hereda.

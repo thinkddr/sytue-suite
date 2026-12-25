@@ -357,7 +357,7 @@ func TestDeshacerVuelveALaVersionDeAntesYNoPisaLoDeOtro(t *testing.T) {
 	}
 	poner := func() {
 		n, antes := d.versiones(id), p.Contenido
-		p.anotar([]AnotacionNueva{{Tipo: "rectangulo", Rect: &Rect{10, 10, 60, 60}, Grosor: 1}})
+		p.comentar([]AnotacionNueva{{Tipo: "rectangulo", Rect: &Rect{10, 10, 60, 60}, Grosor: 1}})
 		hasta(t, func() bool {
 			return d.versiones(id) == n+1 && p.vuelta.previa > 0 && !p.Trabajando && p.Contenido != antes
 		})

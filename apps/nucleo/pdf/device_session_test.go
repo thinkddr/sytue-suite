@@ -53,6 +53,9 @@ func TestDeviceSessionRendersAndEditsWithTheSharedEngine(t *testing.T) {
 	if json.Unmarshal(vista.Data, &lote) != nil || lote.Total != 3 || !strings.Contains(lote.Paginas["1"], "<svg") || lote.Paginas["3"] != "" {
 		t.Fatalf("lote = %+v", lote)
 	}
+	if _, err := s.Render(context.Background(), id, map[string]string{"lineas": "otras"}); err == nil {
+		t.Error("no se mira cómo se piden las líneas")
+	}
 
 	// Reordenar es extraer en otro orden.
 	orden, err := s.Pages([]string{id}, map[string]string{"op": "extraer", "paginas": "3,1,2"}, nil)
@@ -70,6 +73,9 @@ func TestDeviceSessionRendersAndEditsWithTheSharedEngine(t *testing.T) {
 		t.Fatal("rotada ilegible")
 	} else if p, _ := d.Pagina(1); p.Rotacion != 90 {
 		t.Fatalf("rotación = %d", p.Rotacion)
+	}
+	if x, err := s.Pages([]string{id}, map[string]string{"op": "invertir"}, nil); err != nil || strings.Join(textos(t, x.Data), "|") != "tres|dos|uno" {
+		t.Errorf("invertir: %v", err)
 	}
 	if _, err := s.Pages([]string{id}, map[string]string{"op": "borrar", "paginas": "1-3"}, nil); err == nil {
 		t.Fatal("borró todas las páginas")
@@ -112,7 +118,9 @@ func TestDeviceSessionFillsForms(t *testing.T) {
 	if campos, _ := resumen["campos"].([]CampoFormulario); len(campos) != 2 {
 		t.Fatalf("campos = %v", resumen["campos"])
 	}
-	relleno, err := s.Form(id, map[string]string{"op": "rellenar", "valores": `{"nombre":"Ana Pérez","acepto":"Marcado"}`}, "acta.pdf", nil)
+	relleno, err := s.Form(id, map[string]string{
+		"op": "rellenar", "valores": `{"nombre":"Ana Pérez","acepto":"Marcado"}`, "ocultar": `{"acepto":true}`,
+	}, "acta.pdf", nil)
 	if err != nil {
 		t.Fatalf("rellenar: %v", err)
 	}
@@ -121,8 +129,52 @@ func TestDeviceSessionFillsForms(t *testing.T) {
 		t.Fatal(err)
 	}
 	campos := d.CamposDelFormulario()
-	if campos[0].Valor != "Ana Pérez" || campos[1].Valor != "Marcado" {
+	if campos[0].Valor != "Ana Pérez" || campos[1].Valor != "Marcado" || len(campos[0].Ocultos) != 0 || len(campos[1].Ocultos) != 1 {
 		t.Fatalf("campos = %+v", campos)
+	}
+	// Y el botón que restablece solo un campo deja los demás.
+	id, _ = abrirEnSesion(t, s, relleno.Data)
+	limpio, err := s.Form(id, map[string]string{"op": "restablecer", "restablecer": `{"campos":["acepto"]}`}, "acta.pdf", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err = LeerPDF(limpio.Data); err != nil {
+		t.Fatal(err)
+	}
+	if campos = d.CamposDelFormulario(); campos[0].Valor != "Ana Pérez" || campos[1].Valor == "Marcado" {
+		t.Fatalf("campos = %+v", campos)
+	}
+}
+
+// Lo copiado se hace PDF aquí: la bóveda no puede pedírselo al servidor. Y se combina con el
+// abierto, cada uno con su marcador.
+func TestDeviceSessionMakesAPDFOfWhatWasCopied(t *testing.T) {
+	s := NewDeviceSession()
+	texto, err := s.Create("texto-a-pdf", []FicheroSuelto{{Datos: []byte("Acta de la reunión")}})
+	if err != nil || texto.LostLetters || texto.ContentType != "application/pdf" {
+		t.Fatalf("texto: %v %+v", err, texto)
+	}
+	if raro, err := s.Create("texto-a-pdf", []FicheroSuelto{{Datos: []byte("Acta de la reunión 🐘")}}); err != nil || !raro.LostLetters {
+		t.Fatalf("con un emoji: %v, perdidas %v", err, raro.LostLetters)
+	}
+	foto := pngDePrueba(t, 30, 20, false)
+	fotos, err := s.Create("imagenes-a-pdf", []FicheroSuelto{{Datos: foto}, {Datos: foto}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	uno, _ := abrirEnSesion(t, s, texto.Data)
+	dos, _ := abrirEnSesion(t, s, fotos.Data)
+	juntos, err := s.Pages([]string{uno, dos}, map[string]string{"op": "combinar", "marcadores": `["Acta","Fotos"]`}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := indiceEscrito(reabrir(t, juntos.Data)); got != "Acta:0 Fotos:1" {
+		t.Errorf("marcadores: %q", got)
+	}
+	for op, ficheros := range map[string][]FicheroSuelto{"texto-a-pdf": nil, "imagenes-a-pdf": {{Datos: []byte("no es una foto")}}, "otra": {{Datos: foto}}} {
+		if edit, err := s.Create(op, ficheros); err == nil || edit.Data != nil {
+			t.Errorf("%s con %d ficheros pasó", op, len(ficheros))
+		}
 	}
 }
 

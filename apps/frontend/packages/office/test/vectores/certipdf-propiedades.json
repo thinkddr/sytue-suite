@@ -1,0 +1,234 @@
+[
+  {
+    "dice": "sin tocar nada",
+    "antes": [
+      {
+        "nombre": "Company",
+        "valor": "ACME"
+      },
+      {
+        "nombre": " raro ",
+        "valor": "1"
+      }
+    ],
+    "filas": [
+      {
+        "nombre": "Company",
+        "valor": "ACME"
+      },
+      {
+        "nombre": " raro ",
+        "valor": "1"
+      }
+    ],
+    "van": []
+  },
+  {
+    "dice": "otro valor",
+    "antes": [
+      {
+        "nombre": "Company",
+        "valor": "ACME"
+      },
+      {
+        "nombre": "Copias",
+        "valor": "3"
+      }
+    ],
+    "filas": [
+      {
+        "nombre": "Company",
+        "valor": "Otra"
+      },
+      {
+        "nombre": "Copias",
+        "valor": "3"
+      }
+    ],
+    "van": [
+      {
+        "nombre": "Company",
+        "valor": "Otra"
+      }
+    ]
+  },
+  {
+    "dice": "quitarla y vaciarla",
+    "antes": [
+      {
+        "nombre": "A",
+        "valor": "1"
+      },
+      {
+        "nombre": "B",
+        "valor": "2"
+      }
+    ],
+    "filas": [
+      {
+        "nombre": "B",
+        "valor": ""
+      }
+    ],
+    "van": [
+      {
+        "nombre": "A",
+        "valor": ""
+      },
+      {
+        "nombre": "B",
+        "valor": ""
+      }
+    ]
+  },
+  {
+    "dice": "una que ya estaba vacía",
+    "antes": [
+      {
+        "nombre": "Comments",
+        "valor": ""
+      }
+    ],
+    "filas": [
+      {
+        "nombre": "Comments",
+        "valor": ""
+      }
+    ],
+    "van": []
+  },
+  {
+    "dice": "otro nombre",
+    "antes": [
+      {
+        "nombre": "A",
+        "valor": "1"
+      }
+    ],
+    "filas": [
+      {
+        "nombre": "B",
+        "valor": "1"
+      }
+    ],
+    "van": [
+      {
+        "nombre": "A",
+        "valor": ""
+      },
+      {
+        "nombre": "B",
+        "valor": "1"
+      }
+    ]
+  },
+  {
+    "dice": "una nueva, sin sus espacios",
+    "antes": [],
+    "filas": [
+      {
+        "nombre": " Nº ",
+        "valor": " 7 "
+      }
+    ],
+    "van": [
+      {
+        "nombre": "Nº",
+        "valor": " 7 "
+      }
+    ]
+  },
+  {
+    "dice": "una fila en blanco, o sin valor",
+    "antes": [],
+    "filas": [
+      {
+        "nombre": "",
+        "valor": " "
+      },
+      {
+        "nombre": "A",
+        "valor": ""
+      }
+    ],
+    "van": []
+  },
+  {
+    "dice": "un valor sin nombre va, para que se diga",
+    "antes": [],
+    "filas": [
+      {
+        "nombre": " ",
+        "valor": "1"
+      }
+    ],
+    "van": [
+      {
+        "nombre": "",
+        "valor": "1"
+      }
+    ]
+  },
+  {
+    "dice": "dos con el mismo nombre van las dos",
+    "antes": [
+      {
+        "nombre": "A",
+        "valor": "1"
+      }
+    ],
+    "filas": [
+      {
+        "nombre": "A",
+        "valor": "1"
+      },
+      {
+        "nombre": "A ",
+        "valor": "2"
+      }
+    ],
+    "van": [
+      {
+        "nombre": "A",
+        "valor": "1"
+      },
+      {
+        "nombre": "A",
+        "valor": "2"
+      }
+    ]
+  },
+  {
+    "dice": "cambiar los nombres entre sí",
+    "antes": [
+      {
+        "nombre": "A",
+        "valor": "1"
+      },
+      {
+        "nombre": "B",
+        "valor": "2"
+      }
+    ],
+    "filas": [
+      {
+        "nombre": "B",
+        "valor": "1"
+      },
+      {
+        "nombre": "A",
+        "valor": "2"
+      }
+    ],
+    "van": [
+      {
+        "nombre": "B",
+        "valor": "1"
+      },
+      {
+        "nombre": "A",
+        "valor": "2"
+      }
+    ]
+  }
+]

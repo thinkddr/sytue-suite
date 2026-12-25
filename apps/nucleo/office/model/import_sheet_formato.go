@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // Importación del formato de una hoja OOXML (ver sheet_formato.go): el reverso de
@@ -84,6 +86,8 @@ type xlsxEstilos struct {
 	dxfFill, dxfTinta []string
 	tema              []string
 	indices           []string
+	// desde1904: el libro cuenta los días desde 1904, como los de Excel para Mac de antes.
+	desde1904 bool
 }
 
 // paleta por defecto de los colores indexados (ECMA-376 §18.8.27).
@@ -552,7 +556,7 @@ func reglasDeXlsx(cf []formatoCondXlsx, e *xlsxEstilos) []condRule {
 				if len(out) >= maxReglasHoja {
 					break
 				}
-				if r, ok := reglaDeXlsx(rx, rg, pinta, e); ok {
+				if r, ok := reglaDeXlsx(rx, rg, pinta, e, rangos[0]); ok {
 					out = append(out, conPrio{rx.Prioridad, r})
 				}
 			}
@@ -567,11 +571,12 @@ func reglasDeXlsx(cf []formatoCondXlsx, e *xlsxEstilos) []condRule {
 }
 
 //nolint:gocognit,gocyclo // traductor de un formato a otro: un caso por tipo, y trocearlo reparte la tabla sin simplificarla
-func reglaDeXlsx(rx reglaXlsxEntrada, rg rango, pinta condRule, e *xlsxEstilos) (condRule, bool) {
+func reglaDeXlsx(rx reglaXlsxEntrada, rg rango, pinta condRule, e *xlsxEstilos, base rango) (condRule, bool) {
 	r := condRule{Range: rg.a1()}
 	f := func(i int) string {
 		if i < len(rx.Formulas) {
-			return strings.TrimSpace(rx.Formulas[i])
+			// Las referencias relativas cuentan desde la primera celda del primer tramo.
+			return correrFormula(formulaDeXlsx(rx.Formulas[i]), rg.c1-base.c1, rg.r1-base.r1)
 		}
 		return ""
 	}
@@ -688,7 +693,7 @@ func reglaDeXlsx(rx reglaXlsxEntrada, rg rango, pinta condRule, e *xlsxEstilos) 
 // mediaDeXlsx es la clase (o la fórmula) de una regla `aboveAverage`: «por encima» y «por
 // debajo» son del editor; con la media incluida o a n desviaciones, que no lo son, la regla
 // queda como la fórmula que hace lo mismo.
-func mediaDeXlsx(rx reglaXlsxEntrada, rg rango, celda string) (clase, formula string) {
+func mediaDeXlsx(rx reglaXlsxEntrada, rg rango, celda string) (clase, f string) {
 	encima := verdad(rx.Encima, true)
 	desv := atoiDefault(rx.Desv, 0)
 	if desv <= 0 && !verdadero(rx.Igual) {
@@ -755,13 +760,14 @@ func (v dataValidation) casilla() dataValidation {
 func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 	var out []dataValidation
 	for _, vx := range dv {
-		for _, rg := range partesSqref(vx.Sqref) {
+		partes := partesSqref(vx.Sqref)
+		for _, rg := range partes {
 			if len(out) >= maxValidacionesHoja {
 				return out
 			}
-			v := dataValidation{Range: rg.a1(), Error: strings.TrimSpace(vx.Error), PromptTitle: strings.TrimSpace(vx.Titulo), Prompt: strings.TrimSpace(vx.Mensaje)}
+			v := dataValidation{Range: rg.a1(), Error: strings.TrimSpace(vx.Error), PromptTitle: strings.TrimSpace(vx.Titulo), Prompt: strings.TrimSpace(vx.Mensaje), base: [2]int{partes[0].c1 - 1, partes[0].r1 - 1}}
 			v.Strict = (vx.ErrorStyle == "" || vx.ErrorStyle == "stop") && vx.ShowError != "0" && vx.ShowError != "false"
-			f1 := strings.TrimSpace(vx.F1)
+			f1 := formulaDeXlsx(vx.F1)
 			op := vx.Operador
 			if op == "" {
 				op = "between"
@@ -781,7 +787,7 @@ func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 					continue
 				}
 				v.Type, v.Formula = "formula", "="+f1
-			case "whole", "decimal", "date", "textLength":
+			case "whole", "decimal", "date", "time", "textLength":
 				v.Type = map[string]string{"whole": "number", "decimal": "number", "date": "date", "textLength": "textLength"}[vx.Tipo]
 				v.Integer = vx.Tipo == "whole"
 				var ok bool
@@ -795,13 +801,17 @@ func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 				if ok && (v.Op == "between" || v.Op == "notBetween") {
 					v.B, ok = operandoDeValidacion(v.Type, strings.TrimSpace(vx.F2))
 				}
-				if !ok || v.Op == "" {
+				if !ok || vx.Tipo == "time" {
+					if v, ok = v.calculada(f1, formulaDeXlsx(vx.F2)); !ok {
+						continue
+					}
+				} else if v.Op == "" {
 					continue
 				}
 			default:
 				continue
 			}
-			out = append(out, v.casilla())
+			out = append(out, v.en(rg.c1-1, rg.r1-1).casilla())
 		}
 	}
 	return out
@@ -842,11 +852,10 @@ func resolverListas(m *sheetModel) {
 		for _, v := range sd.Validations {
 			if v.listaDe != "" {
 				ref, conocida := origenDeLista(m, sd, v.listaDe)
-				if !conocida {
-					continue
+				v.Formula, v.listaDe = "="+v.listaDe, ""
+				if conocida { // si no, sale de una fórmula (=INDIRECT($A2)): la calcula el editor
+					v.Values = valoresDeRango(m, sd, ref)
 				}
-				v.Formula, v.Values = "="+v.listaDe, valoresDeRango(m, sd, ref)
-				v.listaDe = ""
 			}
 			ok = append(ok, v)
 		}
@@ -878,7 +887,7 @@ func origenDeLista(m *sheetModel, aqui *sheetData, origen string) (string, bool)
 func valoresDeRango(m *sheetModel, aqui *sheetData, ref string) []string {
 	hoja := aqui
 	if i := strings.LastIndexByte(ref, '!'); i >= 0 {
-		nombre := strings.Trim(ref[:i], "'")
+		nombre := strings.ReplaceAll(strings.Trim(ref[:i], "'"), "''", "'")
 		hoja = nil
 		for j := range m.Sheets {
 			if strings.EqualFold(m.Sheets[j].Name, nombre) {
@@ -897,7 +906,7 @@ func valoresDeRango(m *sheetModel, aqui *sheetData, ref string) []string {
 	var out []string
 	for r := rg.r1; r <= rg.r2 && len(out) < 500; r++ {
 		for c := rg.c1; c <= rg.c2 && len(out) < 500; c++ {
-			if t := strings.ReplaceAll(strings.TrimSpace(cellRaw(hoja.Cells[A1Ref(r, c)])), ",", ";"); t != "" && !slices.Contains(out, t) {
+			if t := strings.TrimSpace(formula.TextoDeLiteral(cellRaw(hoja.Cells[A1Ref(r, c)]))); t != "" && !slices.Contains(out, t) {
 				out = append(out, t)
 			}
 		}

@@ -140,6 +140,24 @@ func TestSinSelloDeTiempoSeLanzaTalCual(t *testing.T) {
 	}
 }
 
+// Con procesos de verdad: los dobles de `capturar` devolvían la ruta del perfil y la
+// orden real, siempre vacío, así que ningún widget se pudo firmar (v4.1.5).
+func TestCapturarDevuelveLaSalidaDeLaOrden(t *testing.T) {
+	var salida, errores bytes.Buffer
+	s := nuevoSistema(&salida, &errores)
+	texto, err := s.capturar([]string{"sh", "-c", "echo /perfiles/hub.mobileprovision; echo aviso >&2"})
+	if err != nil || texto != "/perfiles/hub.mobileprovision\n" {
+		t.Fatalf("capturó %q, error %v", texto, err)
+	}
+	if errores.String() != "aviso\n" || salida.Len() != 0 {
+		t.Fatalf("stderr %q, stdout %q", errores.String(), salida.String())
+	}
+	var fallo *errorOrden
+	if texto, err = s.capturar([]string{"sh", "-c", "echo a medias; exit 3"}); !errors.As(err, &fallo) || fallo.codigo != 3 || texto != "a medias\n" {
+		t.Fatalf("capturó %q, error %v", texto, err)
+	}
+}
+
 func TestReprComoPython(t *testing.T) {
 	for entrada, quiero := range map[string]string{
 		"a":                      "'a'",

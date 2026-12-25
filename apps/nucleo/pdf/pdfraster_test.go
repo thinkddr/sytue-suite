@@ -267,6 +267,26 @@ func TestTrazoConCTMDeformadaDeformaElGrosor(t *testing.T) {
 	}
 }
 
+// Un contorno que ya ha vuelto a donde empezó cuando se cierra tiene la esquina del final como
+// las demás: el punto repetido no la deja sin unir.
+func TestElTrazoQueVuelveAlPrincipioTieneSusCuatroEsquinas(t *testing.T) {
+	for nombre, contenido := range map[string]string{
+		"vuelve y se cierra": "0 0 0 RG 6 w 80 20 m 80 80 l 20 80 l 20 20 l 80 20 l h S",
+		"se cierra":          "0 0 0 RG 6 w 80 20 m 80 80 l 20 80 l 20 20 l h S",
+		"con uno repetido":   "0 0 0 RG 6 w 80 20 m 80 80 l 80 80 l 20 80 l 20 20 l 20 20 l h S",
+	} {
+		img, err := png.Decode(bytes.NewReader(rasterizar(t, pdfConContenido(t, contenido, ""), OpcionesRender{})))
+		if err != nil {
+			t.Fatalf("el PNG no se decodifica: %v", err)
+		}
+		for _, p := range [][2]int{{81, 81}, {18, 81}, {18, 18}, {81, 18}} {
+			if r, _, _, _ := img.At(p[0], p[1]).RGBA(); r > 0x4000 {
+				t.Errorf("%s: la esquina %v no está pintada (%#x)", nombre, p, r)
+			}
+		}
+	}
+}
+
 // Lo trasladado a −3,4·10³⁸ queda fuera de la página y no se ve. El punto ya
 // en píxeles no cabía en un float32 ni en un int, la caja de lo que había que
 // pintar daba la vuelta y el rectángulo llenaba la página entera

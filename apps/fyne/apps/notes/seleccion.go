@@ -139,7 +139,7 @@ func (p *Pantalla) filaLote(i int, n Nota, v tema.Variante) (*Opcion, *ui.Elecci
 		p.pintarLote()
 	}
 	casilla := ui.NuevaCasilla(titulo, func(bool) { marcar() })
-	casilla.SinEtiqueta = true
+	casilla.SinEtiqueta, casilla.Lado = true, LadoCasilla
 	casilla.EnElRecorrido(false) // la parada del tabulador es la fila
 	texto := ui.NuevoParrafo(titulo, tema.TextoBase, ui.Normal, "text", v).Recortado(1)
 	if n.Terminada() {
@@ -150,10 +150,10 @@ func (p *Pantalla) filaLote(i int, n Nota, v tema.Variante) (*Opcion, *ui.Elecci
 		piezas = append(piezas, punto(tema.Espacio(2), tonoO(s.Color, tema.Color("text-subtle", v))))
 	}
 	if n.Protegida() {
-		piezas = append(piezas, Icono(iconos.Candado, 14, "text-subtle", v))
+		piezas = append(piezas, Icono(iconos.Candado, GlifoFijada, "text-subtle", v))
 	}
 	if n.Fijada {
-		piezas = append(piezas, Glifo(FijarD, 14, "primary-text", v))
+		piezas = append(piezas, Glifo(FijarD, GlifoFijada, "primary-text", v))
 	}
 	o := filaDePagina(NuevaOpcion(titulo, container.New(&filaElastica{hueco: tema.Espacio(2.5), elastico: 1}, piezas...), marcar))
 	o.PX, o.PY, o.Radio, o.Fila, o.FondoActivo = tema.Espacio(2), tema.Espacio(2), tema.RadioMD, true, tema.Color("selected", v)
@@ -179,6 +179,13 @@ func (p *Pantalla) pintarLote() {
 	l.barra.Objects = nil
 	if n > 0 {
 		l.barra.Objects = []fyne.CanvasObject{p.barraLote(n)}
+		// Con dos elegidas o más, por qué «Juntar» sigue apagado no se ve en ellas.
+		if n > 1 && !sePuedenJuntar(l.elegidas()) {
+			v := p.variante()
+			l.barra.Objects = append(l.barra.Objects, container.New(
+				ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(1)},
+				ui.NuevoParrafo(p.tr.T("select.mergeHint", nil), tema.TextoXS, ui.Normal, "text-muted", v)))
+		}
 	}
 	l.barra.Refresh()
 	if l.pila != nil {
@@ -205,7 +212,16 @@ func (p *Pantalla) barraLote(n int) *ui.BarraDeLote {
 	if fijar {
 		claveFijar = "note.pin"
 	}
+	juntar := boton("select.merge", func() { p.iniciar(func() { p.juntarElegidas(l, elegidas) }) })
+	if !sePuedenJuntar(elegidas) {
+		juntar.Inerte, juntar.Rotulo = true, juntar.Texto+". "+t("select.mergeHint", nil)
+	}
+	if p.anchoVentana() < ui.Estrecho {
+		juntar.Icono, juntar.SoloIcono, juntar.TamIcono = iconos.DosPaginas, true, 16
+		juntar.Rotulo = cmp.Or(juntar.Rotulo, juntar.Texto)
+	}
 	acciones = append(acciones,
+		juntar,
 		boton("tags.apply", func() { p.etiquetarElegidas(l) }),
 		boton(claveFijar, func() { p.iniciar(func() { p.fijarElegidas(l, elegidas, fijar) }) }),
 		boton("common.delete", func() { p.iniciar(func() { p.borrarElegidas(l, elegidas) }) }),
@@ -250,7 +266,7 @@ func (p *Pantalla) registrarLote(l *loteNotas, etiqueta, aviso string, deshacer,
 	p.enHilo(func() {
 		paso := p.hist.Registrar(Accion{Etiqueta: p.tr.T(etiqueta, nil), Deshacer: deshacer, Rehacer: rehacer}, "")
 		if aviso != "" {
-			if p.lote == l {
+			if l != nil && p.lote == l {
 				p.lote, p.propia = nil, sitioPropio{}
 			}
 			p.avisarConDeshacer(aviso, paso)
@@ -370,10 +386,26 @@ func (p *Pantalla) fijarElegidas(l *loteNotas, elegidas []Nota, fijar bool) {
 func (p *Pantalla) etiquetarElegidas(l *loteNotas) {
 	p.dialogoPoner(func() Nota { return Nota{Estados: estadosComunes(l.elegidas())} },
 		func(tag, estado string) {
-			p.enLote(l, l.elegidas(), func(id string) error {
+			poner := func(id, estado string) error {
 				ctx, cancelar := p.ctx()
 				defer cancelar()
 				return p.svc.SetNoteState(ctx, id, tag, estado)
+			}
+			// `hechas` son como estaban antes: con el estado al que hay que volver.
+			hechas := p.enLote(l, l.elegidas(), func(id string) error { return poner(id, estado) })
+			if len(hechas) == 0 {
+				return
+			}
+			p.enHilo(func() {
+				// Sin salir de la elección: el diálogo sigue abierto para poner otra.
+				paso := p.hist.Registrar(Accion{
+					Etiqueta: p.tr.T("history.tag", nil),
+					Deshacer: func() error {
+						return p.repetir(hechas, func(n Nota) error { return poner(n.ID, estadoPuesto(n, tag)) })
+					},
+					Rehacer: func() error { return p.repetir(hechas, func(n Nota) error { return poner(n.ID, estado) }) },
+				}, "")
+				p.avisarConDeshacer(p.tr.T("select.tagged", i18n.Vars{"count": len(hechas)}), paso)
 			})
 		})
 }

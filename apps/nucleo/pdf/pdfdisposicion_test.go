@@ -157,6 +157,20 @@ func TestPartirConservaElDocumento(t *testing.T) {
 	}
 }
 
+// Una nota cuyo centro no cae en ningún trozo no se pierde: va con el último.
+func TestPartirNoPierdeLoQueCaeFuera(t *testing.T) {
+	t.Parallel()
+	d := disponer(t, PageSplit, nil, reabrir(t, pdfMinimo(t, "<< /Root 1 0 R >>", []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Annots [4 0 R] >>",
+		"<< /Type /Annot /Subtype /Text /P 3 0 R /Rect [-40 180 -20 200] /Contents (al margen) >>",
+	})))
+	if notas := d.AnotacionesDelDocumento(); len(notas) != 1 || notas[0].Pagina != 1 || notas[0].Texto != "al margen" {
+		t.Errorf("quedan %+v", notas)
+	}
+}
+
 func TestVariasPorHojaOrdenaYConservaLosEnlaces(t *testing.T) {
 	t.Parallel()
 	d := disponer(t, PageSheets, map[string]string{"porhoja": "2"}, libroDePrueba(t, "uno", "es"))
@@ -277,5 +291,78 @@ func TestExtraerConUnGiroPorPagina(t *testing.T) {
 	}
 	if _, err := ApplyPageOperation("extraer", "1-3", "90,0", libroDePrueba(t, "uno", "es")); err == nil {
 		t.Error("dos giros para tres páginas no dicen nada")
+	}
+}
+
+// En una cuadrícula los trozos van como se lee, y ninguno pisa a otro ni deja nada fuera: giradas o
+// no, juntos son la página.
+func TestPartirEnCuadricula(t *testing.T) {
+	t.Parallel()
+	for _, giro := range []int{0, 90, 180, 270} {
+		d := apaisadaDePrueba(t, giro)
+		entera, err := d.Pagina(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := matrizBase(entera)
+		for _, c := range []struct {
+			corte  CorteDePaginas
+			vistos string
+		}{
+			{CorteDePaginas{Columnas: 3, Filas: 2}, "0,0 133,0 267,0 0,100 133,100 267,100"},
+			{CorteDePaginas{Columnas: 3, Filas: 2, Derecha: true}, "267,0 133,0 0,0 267,100 133,100 0,100"},
+			{CorteDePaginas{Columnas: 1, Filas: 2, Corte: 0.25}, "0,0 0,50"},
+			{CorteDePaginas{Columnas: 2, Filas: 2, Corte: 0.25}, "0,0 100,0 0,50 100,50"},
+		} {
+			var vistos []string
+			superficie := 0.0
+			for _, caja := range c.corte.trozos(entera) {
+				x0, y0 := puntoEn(base, caja[0], caja[1])
+				x1, y1 := puntoEn(base, caja[2], caja[3])
+				vistos = append(vistos, fmt.Sprintf("%.0f,%.0f", min(x0, x1), min(y0, y1)))
+				superficie += (caja[2] - caja[0]) * (caja[3] - caja[1])
+			}
+			if got := strings.Join(vistos, " "); got != c.vistos {
+				t.Errorf("giro %d %+v: los trozos empiezan en %s; quería %s", giro, c.corte, got, c.vistos)
+			}
+			if math.Abs(superficie-400*200) > 0.01 {
+				t.Errorf("giro %d %+v: los trozos suman %g", giro, c.corte, superficie)
+			}
+		}
+		partida := disponer(t, PageSplit, map[string]string{"columnas": "4", "filas": "2"}, d)
+		if n := partida.NumPaginas(); n != 8 {
+			t.Fatalf("giro %d: %d páginas; quería 8", giro, n)
+		}
+		if n := len(partida.AnotacionesDelDocumento()); n != len(d.AnotacionesDelDocumento()) {
+			t.Errorf("giro %d: %d notas entre todos los trozos", giro, n)
+		}
+	}
+}
+
+// Sin decir cuáles, en una cuadrícula se parten todas: las apaisadas son cosa de los libros
+// escaneados a doble página.
+func TestPartirTodasEnFilas(t *testing.T) {
+	t.Parallel()
+	d := disponer(t, PageSplit, map[string]string{"columnas": "1", "filas": "2"}, libroDePrueba(t, "uno", "es"))
+	if d.NumPaginas() != 8 {
+		t.Errorf("%d páginas; quería 8", d.NumPaginas())
+	}
+	if d = disponer(t, PageSplit, map[string]string{"columnas": "2", "filas": "2"}, libroDePrueba(t, "uno", "es")); d.NumPaginas() != 16 {
+		t.Errorf("en cuatro, %d páginas; quería 16", d.NumPaginas())
+	}
+	for _, campos := range []map[string]string{
+		{"columnas": "1", "filas": "1"}, {"columnas": "11"}, {"filas": "0"}, {"filas": "dos"},
+	} {
+		if _, err := ApplyPageLayout(PageSplit, campos, libroDePrueba(t, "uno", "es")); err == nil {
+			t.Errorf("%v tenía que rechazarse", campos)
+		}
+	}
+	if _, err := PartirPaginasPDF(apaisadaDePrueba(t, 0), make([]int, 101), CorteDePaginas{Columnas: 10, Filas: 10}); err == nil {
+		t.Error("más de diez mil páginas tenían que rechazarse")
+	}
+	for _, corte := range []CorteDePaginas{{Columnas: 11, Filas: 1}, {Columnas: 1, Filas: 11}} {
+		if _, err := PartirPaginasPDF(apaisadaDePrueba(t, 0), nil, corte); err == nil {
+			t.Errorf("%+v tenía que rechazarse", corte)
+		}
 	}
 }

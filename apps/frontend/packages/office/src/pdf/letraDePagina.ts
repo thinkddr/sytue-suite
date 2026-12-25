@@ -77,11 +77,17 @@ export function hastaElBorde(pagina: Pagina, s: Sitio, tamano: number): number {
   return queda < 4 * tamano ? Infinity : queda;
 }
 
+/** Lo que hay de más entre todos sus párrafos, en puntos. */
+export const entreSusParrafos = (b: TextoDePagina): number =>
+  (b.entre_parrafos ?? 0) * (b.texto.split('\n').length - 1);
+
 /** Cuántos renglones tiene pintados. */
 export const renglonesDe = (b: TextoDePagina): number =>
   Math.max(
     1,
-    Math.round((b.alto - (SOBRE_LA_BASE + BAJO_LA_BASE) * b.tamano) / b.interlineado) + 1,
+    Math.round(
+      (b.alto - (SOBRE_LA_BASE + BAJO_LA_BASE) * b.tamano - entreSusParrafos(b)) / b.interlineado,
+    ) + 1,
   );
 
 /**
@@ -119,7 +125,8 @@ const conLetra = (l: Letra): CanvasRenderingContext2D | null => {
 
 /** Lo que mide un texto con esa letra, en cuerpos; sin dónde medir, nada. */
 export type Medir = (texto: string, l: Letra) => number;
-const medirEnLienzo: Medir = (texto, l) => (conLetra(l)?.measureText(texto).width ?? 0) / 100;
+export const medirEnLienzo: Medir = (texto, l) =>
+  (conLetra(l)?.measureText(texto).width ?? 0) / 100;
 
 /** A qué altura de su renglón pone el navegador la línea base, en puntos. */
 export function baseDelRenglon(l: Letra, interlineado: number): number {
@@ -188,7 +195,21 @@ export interface Medidas {
   separacion: (l: Letra) => number;
 }
 
-export const SIN_MEDIR: Medidas = { primero: 0, resto: 0, separacion: () => 0 };
+/** Las veces que va de ancha. */
+const estirada = (l: Letra): number => (l.ancho_letra ?? 100) / 100;
+
+/**
+ * Lo que separa cada letra lo que dice el bloque, en cuerpos. El navegador no las estira: lo que
+ * una letra es más ancha, que de media mide `media`, va detrás de ella.
+ */
+const separacionDicha = (l: Letra, media: number): number =>
+  (l.entre_letras ?? 0) / l.tamano + (estirada(l) - 1) * media;
+
+export const SIN_MEDIR: Medidas = {
+  primero: 0,
+  resto: 0,
+  separacion: (l) => separacionDicha(l, 0.5),
+};
 
 const visibles = (s: string): string[] => letrasEn(s.replace(/\s/g, ''));
 const claveDe = (l: Letra): string => [familiaDe(l), !!l.negrita, !!l.cursiva].join();
@@ -207,7 +228,7 @@ export function medidasDe(
   if (Math.abs(dichas - visibles(b.texto).length) > renglones.length) return SIN_MEDIR;
 
   const tramos = tramosDe(b);
-  const sumas = new Map<string, { real: number; suyo: number; letras: number }>();
+  const sumas = new Map<string, { sobra: number; suyo: number; dicha: number; letras: number }>();
   let i = 0;
   const saltarBlancos = () => {
     while (i < letras.length && !letras[i]!.trim()) i++;
@@ -235,9 +256,13 @@ export function medidasDe(
     const alAire = b.alinear !== 'justificado' || i >= letras.length || letras[i] === '\n';
     for (const { p, l } of suyos) {
       if (!alAire && /\s$/.test(p.texto)) continue;
-      const suma = sumas.get(claveDe(l)) ?? { real: 0, suyo: 0, letras: 0 };
-      suma.real += p.ancho / l.tamano;
-      suma.suyo += medir(p.texto, l);
+      const suma = sumas.get(claveDe(l)) ?? { sobra: 0, suyo: 0, dicha: 0, letras: 0 };
+      const natural = medir(p.texto, l);
+      const huecos = p.texto.split(/\s/).length - 1;
+      suma.sobra += (p.ancho - huecos * (b.entre_palabras ?? 0)) / l.tamano - natural;
+      suma.suyo += natural;
+      suma.dicha +=
+        cuantos(p.texto) * ((l.entre_letras ?? 0) / l.tamano) + (estirada(l) - 1) * natural;
       suma.letras += cuantos(p.texto);
       sumas.set(claveDe(l), suma);
     }
@@ -248,9 +273,10 @@ export function medidasDe(
     resto: alineado ? resto : 0,
     separacion: (l) => {
       const s = sumas.get(claveDe(l));
-      if (!s || s.suyo === 0) return 0;
+      if (!s || s.suyo === 0) return SIN_MEDIR.separacion(l);
       // Más no es que mida distinto: es que no es la misma letra ni de lejos.
-      return Math.min(0.12, Math.max(-0.12, (s.real - s.suyo) / s.letras));
+      const distinta = Math.min(0.12, Math.max(-0.12, (s.sobra - s.dicha) / s.letras));
+      return separacionDicha(l, s.suyo / s.letras) + distinta;
     },
   };
 }
@@ -298,6 +324,20 @@ export function esconder(
       });
     }
   }
+  // Sus rayas: las que van a lo largo de un renglón y dentro de él.
+  if (tramosDe(b).some((l) => l.subrayado || l.tachado))
+    for (const e of dibujo.querySelectorAll<SVGPathElement>('path[d]')) {
+      const puntos = puntosDeRaya(e.getAttribute('d')!).map((q) => enElBloque(s, ...q));
+      const bajan = puntos.map((q) => q[1]);
+      if (
+        puntos.length > 1 &&
+        Math.max(...bajan) - Math.min(...bajan) < 0.2 * b.tamano &&
+        puntos.every(
+          ([a, y]) => a > -0.1 * b.tamano && a < s.ancho + 0.1 * b.tamano && y > 0 && y < s.alto,
+        )
+      )
+        ocultar(e);
+    }
   for (const e of dibujo.querySelectorAll<SVGUseElement>('g[aria-hidden] > use')) {
     const m = matrizDe(e);
     if (!alRumbo(s, m[0], m[1]) || !dentro([m[4], m[5]])) continue;
@@ -308,6 +348,18 @@ export function esconder(
     bien: n >= visibles(b.texto).length / 2,
     volver: () => deshacer.forEach((f) => f()),
   };
+}
+
+/** Las esquinas de un trazado recto del motor (`M50 101H83V102Z`); nada si tiene curvas. */
+function puntosDeRaya(d: string): Punto[] {
+  if (/[^MLHVZ\d\s.,-]/.test(d)) return [];
+  const puntos: Punto[] = [];
+  for (const [, orden, cifras] of d.matchAll(/([MLHV])([^MLHVZ]*)/g)) {
+    const [a = 0, b = 0] = (cifras!.match(/-?[\d.]+/g) ?? []).map(Number);
+    const [x, y] = puntos.at(-1) ?? [0, 0];
+    puntos.push(orden === 'H' ? [a, y] : orden === 'V' ? [x, a] : [a, b]);
+  }
+  return puntos;
 }
 
 /** Dónde empieza cada letra: lo dice el motor o, si van seguidas, el navegador. */

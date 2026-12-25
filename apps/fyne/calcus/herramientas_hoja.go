@@ -388,15 +388,9 @@ func (c *Lienzo) pegarComo(o ordenPegado) {
 	origen := ancla
 	var copiado [][]celdaCopia
 	if cp := r.loCopiado(texto); cp != nil {
-		copiado, origen = cp.celdas, Celda{C: cp.c0, F: cp.f0}
+		copiado, origen = cp.celdas, Celda{C: cp.c0, F: cp.filas[0]}
 	} else {
-		copiado = mapa(leerTSV(texto), func(s string) celdaCopia {
-			x := celdaCopia{html: escaparHTML(s), visto: s}
-			if n, ok := numeroEstricto(s); ok {
-				x.valor = &n
-			}
-			return x
-		})
+		copiado = mapa(leerTSV(texto), tecleada)
 	}
 	b, pegado, saltadas, codigo := l.pegarEspecial(copiado, origen, ancla, o, c.filasQueNoSeVen())
 	switch {
@@ -480,7 +474,7 @@ func (c *Lienzo) serie(valor string) {
 		default:
 			b = semilla(l.Valor(rc.C1, rc.R1+1))
 		}
-		esFecha := l.FormatoNumero(rc.C1, rc.R1).ID == "date"
+		esFecha := esFormatoDeFecha(l.formatoDe(Celda{C: rc.C1, F: rc.R1}))
 		if s, ok := a.(string); ok {
 			_, tecleada := fechaTecleada(s)
 			esFecha = esFecha || tecleada
@@ -492,11 +486,7 @@ func (c *Lienzo) serie(valor string) {
 	if !ok {
 		return
 	}
-	var listas [][]string
-	for _, loc := range []i18n.Locale{c.idioma(), "es", "en"} {
-		listas = append(listas, listasDelIdioma(loc)...)
-	}
-	b, hecho, codigo := l.rellenarSerie(rc, o, listas, c.filasQueNoSeVen(), c.colsQueNoSeVen())
+	b, hecho, codigo := l.rellenarSerie(rc, o, r.listasDeSeries(), c.filasQueNoSeVen(), c.colsQueNoSeVen())
 	switch codigo {
 	case errCombinadas:
 		c.advertir("sheet.series", "sheet.msg.mergedCells")
@@ -529,14 +519,6 @@ func semilla(v formula.Value) any {
 		return x
 	}
 	return nil
-}
-
-// idioma es el de quien edita, o el español.
-func (c *Lienzo) idioma() i18n.Locale {
-	if ctx := c.Rejilla.Contexto; ctx != nil && ctx.Loc != "" {
-		return ctx.Loc
-	}
-	return "es"
 }
 
 // estadisticasDeColumna abre el resumen de una columna, o del trozo de ella que se haya
@@ -654,33 +636,49 @@ func (c *Lienzo) rastrear(deps bool) {
 	c.contar(titulo, "sheet.trace.count", i18n.Vars{"n": len(ra.aqui), "m": ra.fuera})
 }
 
-// crecerPorGiro da a las filas del rango el alto que piden sus textos girados, en el mismo
-// paso de deshacer que los giró: solo crece, y solo donde hay texto.
-func (l *Libro) crecerPorGiro(c1, f1, c2, f2 int) {
+// crecerPorTexto es `conAltoDeTexto`: da a las filas del rango el alto que piden sus textos
+// girados y los que ocupan varias líneas, en el mismo paso de deshacer que los puso: solo
+// crece, y solo donde hay texto.
+func (l *Libro) crecerPorTexto(c1, f1, c2, f2 int) {
 	h := l.h()
-	pide := map[int]float64{}
-	for k, html := range h.celdas {
-		giro := h.estilos[k].Giro
-		if html == "" || giro == 0 || k.C < c1 || k.C > c2 || k.F < f1 || k.F > f2 {
-			continue
-		}
-		ancho, ok := l.anchoDelTexto(k.C, k.F)
-		if !ok {
-			continue
-		}
-		tam := 10.5
-		if t := h.estilos[k].Tam; t > 0 {
-			tam = float64(t)
-		}
-		pide[k.F] = max(pide[k.F], altoGirado(float64(ancho), tam*4/3+4, giro)+6)
-	}
-	for f, alto := range pide {
-		if alto > float64(l.MedidaDe(false, f)) {
-			px := min(float64(AltoMax), alto)
+	for f, alto := range l.altosDeTexto(formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2}) {
+		if alto > l.MedidaDe(false, f) {
+			px := float64(min(AltoMax, alto))
 			h.altos = conMedidas(h.altos, []int{f}, &px, AltoCelda, AltoMax)
 			l.version++
 		}
 	}
+}
+
+// altosDeTexto es lo que piden de alto los textos girados y los de varias líneas de cada fila
+// del rango.
+func (l *Libro) altosDeTexto(rc formula.Rect) map[int]float32 {
+	h, pide := l.h(), map[int]float32{}
+	for k, html := range h.celdas {
+		if html == "" || k.C < rc.C1 || k.C > rc.C2 || k.F < rc.R1 || k.F > rc.R2 {
+			continue
+		}
+		e := h.estilos[k]
+		medir := l.medidorDe(k)
+		texto, _ := l.Pintura(k.C, k.F)
+		px := escalonCelda(e, 1).Tam
+		switch {
+		case texto == "":
+		case e.Giro != 0:
+			pide[k.F] = max(pide[k.F], float32(altoGirado(float64(medir(texto)), float64(px)+4, e.Giro)+6))
+		case e.Ajustar:
+			u, combinada := l.FusionEn(k.C, k.F)
+			if combinada && u.F1 != u.F2 {
+				continue
+			}
+			ancho := -AireAjuste - float32(e.Sangria)*pasoSangria
+			for c := k.C; c <= max(k.C, u.C2); c++ {
+				ancho += l.MedidaDe(true, c)
+			}
+			pide[k.F] = max(pide[k.F], altoDeLineas(len(lineasAjustadas(texto, ancho, medir)), px))
+		}
+	}
+	return pide
 }
 
 // filasPlegadas son las que no se ven por el esquema o a mano, sin las que esconde el filtro.

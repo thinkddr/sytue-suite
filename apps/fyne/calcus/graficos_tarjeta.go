@@ -135,7 +135,7 @@ func (t *TarjetaGrafico) mostrado() Grafico {
 func (t *TarjetaGrafico) vista(g Grafico) vistaGrafico {
 	l := t.lz.Libro
 	return verGrafico(g, func(c, f int) formula.Value { return l.Valor(c, f) }, t.lz.t("chart.other", nil),
-		func(serie string) string { return t.lz.t("chart.trend.of", i18n.Vars{"name": serie}) })
+		func(serie string) string { return t.lz.t("chart.trend.of", i18n.Vars{"name": serie}) }, l.Texto)
 }
 
 // area es el tamaño del área del gráfico en px de maqueta.

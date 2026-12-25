@@ -628,25 +628,34 @@ var funcionesFinancieras = map[string]fn{
 		if cost < 0 || salvage < 0 || life <= 0 || factor <= 0 || start < 0 || end < start || end > life {
 			return ErrNum
 		}
-		si := math.Floor(start)
-		if a[6] == 0 {
-			// Primero se deprecia hasta `start`, y el tramo va sobre lo que queda y con
-			// la VIDA RESTANTE.
-			restante := cost - vdbInter(cost, salvage, life, life, si, factor)
-			return finito(vdbInter(restante, salvage, life, life-si, end-si, factor))
-		}
-		dep := 0.0
-		if end > topePeriodos {
+		si, ei := math.Floor(start), math.Ceil(end)
+		if ei > topePeriodos {
 			return ErrNum
 		}
-		for p := si + 1; p <= math.Ceil(end); p++ {
-			d := ddbPeriodo(cost, salvage, life, p, factor)
-			if p-1 < start {
-				d *= math.Min(1, p-start)
-			} else if p > end {
-				d *= end + 1 - p
+		dep := 0.0
+		switch {
+		case a[6] != 0:
+			// Decreciente pura: la suma de los periodos del tramo; de los de los extremos, la
+			// parte que cae dentro.
+			for p := si + 1; p <= ei; p++ {
+				parte := math.Min(p, end) - math.Max(p-1, start)
+				dep += ddbPeriodo(cost, salvage, life, p, factor) * parte
 			}
-			dep += d
+		case ei > si:
+			// Con cambio a lineal: se deprecia hasta `desde`, y el tramo se calcula sobre lo
+			// que queda y con la VIDA RESTANTE. De los periodos enteros se descuenta la parte
+			// del primero y del último que queda fuera.
+			tramo := func(desde, hasta float64) float64 {
+				restante := cost - vdbInter(cost, salvage, life, life, desde, factor)
+				return vdbInter(restante, salvage, life, life-desde, hasta-desde, factor)
+			}
+			dep = tramo(si, ei)
+			if start > si {
+				dep -= (start - si) * tramo(si, si+1)
+			}
+			if end < ei {
+				dep -= (ei - end) * tramo(ei-1, ei)
+			}
 		}
 		return finito(dep)
 	}),

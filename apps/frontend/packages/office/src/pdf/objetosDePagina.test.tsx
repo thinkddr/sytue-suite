@@ -89,6 +89,10 @@ const pasar = (ms = 0) =>
   act(async () => {
     await new Promise((r) => setTimeout(r, ms));
   });
+/** Espera a que se cumpla, sin contar con lo que tarde la máquina. */
+const hasta = async (cumple: () => unknown): Promise<void> => {
+  for (let i = 0; i < 400 && !cumple(); i++) await pasar(5);
+};
 const pintar = async (mas: Partial<typeof estado> = {}, ms = 5): Promise<void> => {
   estado = { ...estado, ...mas };
   void act(() => render(<Sonda />, host));
@@ -166,6 +170,26 @@ test('«en todas» sigue puesto tras guardar, hasta elegir otra', async () => {
   expect(enTodas()).toBe(false);
 });
 
+test('se sigue recortando la misma tras guardar, hasta elegir otra', async () => {
+  const recortando = () => im.recortando;
+  elegir(0, 'b');
+  void act(() => im.setRecortando(true));
+  void im.cambiar({ recorte: [0, 0, 5, 5] });
+  await pasar();
+  motor[1] = ['a2', 'b2', 'c2'];
+  await pintar({ contenido: documento() });
+  expect([im.elegidos?.ids, recortando()]).toEqual([['b2'], true]);
+  expect(mandado.at(-1)!.datos).toMatchObject({ ids: ['b'], recorte: [0, 0, 5, 5] });
+  // De varias no: cada una tiene lo suyo.
+  elegir(0, 'b2', 'c2');
+  expect(recortando()).toBe(false);
+  void act(() => im.setRecortando(true));
+  expect(recortando()).toBe(false);
+  // Ni al volver a quedarse con una: se pide para esa.
+  elegir(0, 'b2');
+  expect(recortando()).toBe(false);
+});
+
 test('tras cambiarla se sigue con la misma, aunque ya no se llame igual', async () => {
   elegir(0, 'b');
   let acabo: boolean | null = null;
@@ -240,7 +264,7 @@ test('la que se pone llega al motor y queda elegida', async () => {
   void im.poner(0, [1, 2, 3, 4], f).then(() => {
     acabo = true;
   });
-  await pasar(20);
+  await hasta(() => mandado.length);
   expect(mandado).toEqual([
     {
       op: 'poner-imagen',
@@ -268,7 +292,7 @@ test('un fichero que no se puede leer se dice, y no se manda nada', async () => 
 test('sustituir y quitar dicen lo que han hecho', async () => {
   elegir(0, 'b', 'c');
   void im.cambiar({}, new File(['x'], 'x.png', { type: 'image/png' }));
-  await pasar(20);
+  await hasta(() => mandado.length);
   motor[1] = ['a', 'n'];
   await pintar({ contenido: documento() });
   expect(im.elegidos?.ids).toEqual(['n']);

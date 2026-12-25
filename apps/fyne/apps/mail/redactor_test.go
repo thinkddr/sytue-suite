@@ -327,8 +327,8 @@ func TestProgramarPideHoraFuturaYSaleConElla(t *testing.T) {
 	}
 }
 
-// TestProgramarConUnaFechaFija: el panel ofrece las fechas de posponer («Mañana»…) y
-// pulsar una rellena fecha y hora, que siguen siendo lo que se programa.
+// TestProgramarConUnaFechaFija: el panel ofrece las fechas de posponer («Mañana»…), cada
+// una con su día y su hora, y pulsar una rellena fecha y hora, que siguen siendo lo que se programa.
 func TestProgramarConUnaFechaFija(t *testing.T) {
 	s := servicioConTodas()
 	b, _, _ := buzonConVentana(t, s, fyne.NewSize(1280, 800))
@@ -338,7 +338,7 @@ func TestProgramarConUnaFechaFija(t *testing.T) {
 	manana := traductor(t).T("snooze.tomorrow", nil)
 	var boton *ui.Boton
 	for _, o := range rd.r.atajosProgramar.Objects {
-		if bt, ok := o.(*ui.Boton); ok && bt.Texto == manana {
+		if bt, ok := o.(*ui.Boton); ok && strings.HasPrefix(bt.Texto, manana+" · ") {
 			boton = bt
 		}
 	}
@@ -364,7 +364,7 @@ func TestLosProgramadosSeCancelanYSeReprograman(t *testing.T) {
 	s.programados = []api.MailScheduled{{ID: "p1", Subject: "Informe", Recipients: []string{"g@example.org"}, ReleaseAt: time.Now().Add(time.Hour)}}
 	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 800))
 	b.verProgramados()
-	if !hayDialogo(w.Canvas(), traductor(t).T("scheduled.title", nil)) || s.pidio("Scheduled") != 1 {
+	if !hayDialogo(w.Canvas(), traductor(t).T("scheduled.title", nil)) || s.pidio("Scheduled") != 2 { // al arrancar, para el número del lateral, y al abrir
 		t.Fatalf("programados: %v", s.llamadas)
 	}
 }

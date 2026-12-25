@@ -21,8 +21,8 @@ import (
 // escribe quien usa la cuenta, como la firma, así que viven cifradas junto a ella y
 // no en la tabla en claro del servicio. Un solo documento con la lista entera: el
 // tope (100) y el nombre único se comprueban sobre la misma instantánea que se
-// escribe, y dos dispositivos que escriben a la vez dejan dos cabezas que se leen
-// como ErrConflict, igual que la firma.
+// escribe, y lo que guardan dos dispositivos a la vez se une por plantilla
+// (a_la_vez.go).
 
 const (
 	// TemplateNameMax, TemplateBodyMaxBytes y TemplatesMax son los topes del servicio
@@ -97,18 +97,23 @@ func (r *Repository) templates(ctx context.Context, s storage.AtomicCatalogSnaps
 }
 
 func (r *Repository) writeTemplates(ctx context.Context, s storage.AtomicCatalogSnapshot, values []ReplyTemplate) error {
+	payload, err := plantillasOrdenadas(values)
+	if err != nil {
+		return err
+	}
+	defer clear(payload)
+	return r.writeDocument(ctx, s, "templates", "templates", payload, "live")
+}
+
+// plantillasOrdenadas es el documento de la lista, por nombre.
+func plantillasOrdenadas(values []ReplyTemplate) ([]byte, error) {
 	slices.SortFunc(values, func(a, b ReplyTemplate) int {
 		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
 			return c
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	payload, err := json.Marshal(values)
-	if err != nil {
-		return err
-	}
-	defer clear(payload)
-	return r.writeDocument(ctx, s, "templates", "templates", payload, "live")
+	return json.Marshal(values)
 }
 
 // Templates son las plantillas de la cuenta, por nombre.

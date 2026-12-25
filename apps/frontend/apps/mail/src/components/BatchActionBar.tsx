@@ -11,7 +11,6 @@ import {
   Dropdown,
   FlechasTira,
   mascaraScrollX,
-  MenuItem,
   Icon,
   Toolbar,
   cx,
@@ -19,9 +18,13 @@ import {
 } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { useT } from '../i18n/index.js';
-import type { Label } from '../client/mailApi.js';
-import { labelDot } from './utils.js';
+import type { Label, Mailbox } from '../client/mailApi.js';
 import { Glyph } from './glyphs.js';
+import { MenuDeCarpetas, MenuDeEtiquetas, type EstadoDeEtiqueta } from './MenusDeDestino.js';
+
+/** El selector del menú de la barra que abre un atajo con algo marcado («v» o «l»). */
+export const disparadorDelLote = (tecla: 'v' | 'l'): string =>
+  `[data-atajo-lote="${tecla === 'v' ? 'mover' : 'etiquetar'}"]`;
 
 interface Props {
   /** Idioma ya negociado en el servidor; llega por props desde la isla raíz. */
@@ -29,6 +32,9 @@ interface Props {
   count: number;
   onRead: () => void;
   onUnread: () => void;
+  /** Destaca todas o, si ya lo están todas (`destacadas`), les quita el destacado. */
+  onStar: () => void;
+  destacadas: boolean;
   /** null oculta la acción (no hay carpeta destino o ya estamos en ella). */
   onArchive: (() => void) | null;
   onTrash: (() => void) | null;
@@ -36,9 +42,17 @@ interface Props {
   /** Borrado definitivo (solo en papelera/spam): pide confirmación al padre. */
   onPurge: (() => void) | null;
   onClear: () => void;
+  /** Las carpetas a las que puede ir la selección; sin ninguna, no se ofrece mover. */
+  destinos: readonly Mailbox[];
+  onMove: (carpeta: Mailbox) => void;
   labels: Label[];
-  /** Añade la etiqueta a toda la selección. */
-  onLabel: (labelId: string) => void;
+  estadoDeEtiqueta: (labelId: string) => EstadoDeEtiqueta;
+  /** Pone la etiqueta en toda la selección, o la quita. */
+  onLabel: (labelId: string, poner: boolean) => void;
+  /** Un ZIP con los originales; null si de aquí no se pueden pedir. */
+  onDownload: (() => void) | null;
+  /** Por cuál va esa descarga: mientras dura, el aspa la cancela. */
+  descarga: { hechos: number; total: number } | null;
 }
 
 /** Botón de acción de la barra: icon-only, denso, con etiqueta accesible. */
@@ -69,13 +83,20 @@ export function BatchActionBar({
   count,
   onRead,
   onUnread,
+  onStar,
+  destacadas,
   onArchive,
   onTrash,
   onSpam,
   onPurge,
   onClear,
+  destinos,
+  onMove,
   labels,
+  estadoDeEtiqueta,
   onLabel,
+  onDownload,
+  descarga,
 }: Props): JSX.Element {
   const t = useT(locale);
   // NUNCA envuelve y nada se encoge: con nueve acciones y el recuento, en un
@@ -94,7 +115,9 @@ export function BatchActionBar({
         )}
       >
         <span class="text-text mr-1 text-sm font-medium tabular-nums" aria-live="polite">
-          {t('batch.selected', { count })}
+          {descarga
+            ? t('batch.downloading', { done: descarga.hechos, total: descarga.total })
+            : t('batch.selected', { count })}
         </span>
         <span class="bg-border mx-1 h-5 w-px shrink-0" aria-hidden="true" />
         <BarAction label={t('action.markRead')} onAct={onRead}>
@@ -102,6 +125,9 @@ export function BatchActionBar({
         </BarAction>
         <BarAction label={t('action.markUnread')} onAct={onUnread}>
           <Glyph name="unread" />
+        </BarAction>
+        <BarAction label={t(destacadas ? 'action.unstar' : 'action.star')} onAct={onStar}>
+          <Glyph name="star" filled={destacadas} />
         </BarAction>
         {onArchive ? (
           <BarAction label={t('action.archive')} onAct={onArchive}>
@@ -126,6 +152,35 @@ export function BatchActionBar({
             <Glyph name="trash" />
           </BarAction>
         ) : null}
+        {destinos.length > 0 ? (
+          <Dropdown
+            label={t('batch.moveSelection')}
+            align="end"
+            trigger={(p) => (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                aria-label={t('batch.moveSelection')}
+                title={t('batch.moveSelection')}
+                leadingIcon={<Glyph name="folder" />}
+                data-atajo-lote="mover"
+                {...p}
+              />
+            )}
+          >
+            {(cerrar) => (
+              <MenuDeCarpetas
+                t={t}
+                carpetas={destinos}
+                onElegir={(carpeta) => {
+                  cerrar();
+                  onMove(carpeta);
+                }}
+              />
+            )}
+          </Dropdown>
+        ) : null}
         {labels.length > 0 ? (
           <Dropdown
             label={t('batch.labelSelection')}
@@ -138,33 +193,44 @@ export function BatchActionBar({
                 aria-label={t('batch.labelSelection')}
                 title={t('action.label')}
                 leadingIcon={<Glyph name="tag" />}
+                data-atajo-lote="etiquetar"
                 {...p}
               />
             )}
           >
-            <div class="max-h-72 min-w-[220px] overflow-y-auto">
-              {labels.map((l) => (
-                <MenuItem key={l.id} onClick={() => onLabel(l.id)}>
-                  <span class="flex flex-1 items-center gap-2">
-                    <span
-                      class="h-2.5 w-2.5 shrink-0 rounded-full"
-                      style={{ background: labelDot(l.color) }}
-                      aria-hidden="true"
-                    />
-                    <span class="flex-1 truncate">{l.name}</span>
-                  </span>
-                </MenuItem>
-              ))}
-            </div>
+            {(cerrar) => (
+              <MenuDeEtiquetas
+                t={t}
+                etiquetas={labels}
+                estado={estadoDeEtiqueta}
+                onAlternar={(id, poner) => {
+                  cerrar();
+                  onLabel(id, poner);
+                }}
+              />
+            )}
           </Dropdown>
+        ) : null}
+        {onDownload ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            aria-label={t('batch.download')}
+            title={t('batch.download')}
+            leadingIcon={<Glyph name="download" />}
+            loading={descarga !== null}
+            disabled={descarga !== null}
+            onClick={onDownload}
+          />
         ) : null}
         <span class="flex-1" />
         <Button
           size="sm"
           variant="ghost"
           iconOnly
-          aria-label={t('batch.clear')}
-          title={t('batch.clear')}
+          aria-label={t(descarga ? 'common.cancel' : 'batch.clear')}
+          title={t(descarga ? 'common.cancel' : 'batch.clear')}
           leadingIcon={<Icon name="close" size={16} />}
           onClick={onClear}
         />

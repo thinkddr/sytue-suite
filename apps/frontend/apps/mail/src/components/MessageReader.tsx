@@ -6,8 +6,8 @@
  * (expandido); cada uno se expande/pliega y carga su cuerpo (extracto/HTML del
  * SDK) bajo demanda. Usa solo componentes de @sytue/ui. docs/CONVENTIONS.md §11.
  */
-import type { ComponentChildren, JSX } from 'preact';
-import { imagenesEnLinea, resolverCidsEnLinea } from '../lib/cid.js';
+import { createContext, type ComponentChildren, type JSX } from 'preact';
+import { imagenesEnLinea, partesALaVista, resolverCidsEnLinea } from '../lib/cid.js';
 import { neutralizarProxyEnCuerpo, reescribirImagenesRemotas } from '../lib/remoteImage.js';
 import {
   useCallback,
@@ -74,12 +74,13 @@ import {
   fechaLargaConHace,
   shortDate,
   formatBytes,
-  mailboxLabel,
   conversationLabels,
   hasRemoteContent,
   labelDot,
+  separarCita,
   textoParaRooms,
   abrirTrasPeticion,
+  tieneMasDestinatarios,
   type Conversation,
   type ReplyMode,
 } from './utils.js';
@@ -105,7 +106,7 @@ import { avisoDeFallo } from '@sytue/shell/vault';
 import { PosponerMenu } from './PosponerMenu.js';
 import { codigoVerificacion } from '../lib/codigoVerificacion.js';
 import { revisarHtml } from '../lib/revisarHtml.js';
-import { fechaDeAviso } from '../client/enElDispositivo.js';
+import { TAMANOS_TEXTO, fechaDeAviso, type TamanoTexto } from '../client/enElDispositivo.js';
 import {
   AvisoEnlaces,
   BotonCodigo,
@@ -117,7 +118,28 @@ import {
   seleccionEn,
   type AdjuntoLegible,
 } from './AccionesDelMensaje.js';
-import { DialogoBaja, DialogoSeguimiento, maquinaDeBaja, type Baja } from './DialogosDelLector.js';
+import {
+  DialogoBaja,
+  DialogoRecordatorio,
+  DialogoSeguimiento,
+  maquinaDeBaja,
+  type Baja,
+} from './DialogosDelLector.js';
+import { AdjuntosDelHilo } from './AdjuntosDelHilo.js';
+import { AvisoConReintento } from './AvisoConReintento.js';
+import { EnlacesDelMensaje } from './EnlacesDelMensaje.js';
+import { FragmentosEncontrados, FranjaDeBusqueda } from './BuscarEnHilo.js';
+import { MenuDeCarpetas, MenuDeEtiquetas } from './MenusDeDestino.js';
+import { useCopiar } from './useCopiar.js';
+import { buscarEnTexto, type Fragmento } from '../lib/buscarTexto.js';
+import {
+  TOPE_PRIMERA_VEZ,
+  conversacionComoTexto,
+  dondeAbrir,
+  esPrimeraVez,
+  intermedios,
+} from '../lib/conversacion.js';
+import { cargarRichText, htmlToText } from '../client/richtext.js';
 import {
   ConfianzaImagenes,
   SIN_CONFIANZA,
@@ -285,6 +307,25 @@ interface Props {
    */
   seguimiento?:
     { dias: number | null; desde: string; poner: (dias: number | null) => void } | null | undefined;
+  /** «Recordármelo»: la fecha puesta (null, ninguna) y cómo cambiarla o quitarla. */
+  recordatorio?: { cuando: string | null; poner: (cuando: Date | null) => void } | null | undefined;
+  /** El remitente está entre los importantes de este dispositivo. */
+  importante?: boolean;
+  /** Marcarlo o desmarcarlo. */
+  onImportante?: ((direccion: string) => void) | undefined;
+  /** «Limpiar lo de este remitente…»: abre el diálogo del padre. */
+  onLimpiar?: ((direccion: string) => void) | null | undefined;
+  /** Abre el diálogo de etiquetas para crear una. Sin conexión no se ofrece. */
+  onCrearEtiqueta?: (() => void) | undefined;
+  /** Con esta preferencia, el botón principal contesta a todos si hay a quién. */
+  aTodos?: boolean;
+  /** El cuerpo de los mensajes, en tanto por ciento, y cómo cambiarlo. */
+  tamanoTexto?: TamanoTexto;
+  onTamanoTexto?: ((tamano: TamanoTexto) => void) | undefined;
+  /** Lo que estaba sin leer al abrir el hilo: por ahí se empieza a leer. */
+  sinLeerAlAbrir?: ReadonlySet<string>;
+  /** Cambia con cada pulsación de Mayús+F: abre «Buscar en la conversación». */
+  buscarVez?: number;
   /**
    * Darse de baja escribiendo a la lista, con el buzón en la bóveda: desde qué dirección
    * se haría y el envío, que solo se llama tras confirmarlo la persona.
@@ -298,6 +339,33 @@ interface Props {
 }
 
 const SIN_PROPIAS: readonly string[] = [];
+const NADA_SIN_LEER: ReadonlySet<string> = new Set();
+
+/** El tamaño del cuerpo de los mensajes, como factor (1 = tal como llega). */
+const TamanoDeLectura = createContext(1);
+
+/**
+ * Si una dirección ya había escrito, mientras dure la sesión: lo encontrado del buzón, no la
+ * respuesta, que depende del hilo que se mire.
+ */
+const conocidos = new Map<string, Promise<Parameters<typeof esPrimeraVez>[0]>>();
+
+/** El texto de un mensaje leído, también si solo trae HTML. */
+const textoDelCuerpo = (cuerpo: MessageBody | null, extracto: string): string =>
+  cuerpo?.text?.trim() ? cuerpo.text : cuerpo?.html ? htmlToText(cuerpo.html) : extracto;
+
+/**
+ * Cómo se abre un hilo, decidido UNA vez: lo que se marca como leído un momento después no
+ * tiene que mover ni plegar nada bajo los ojos de quien lee.
+ */
+interface Apertura {
+  /** El mensaje que queda arriba. */
+  destino: string | null;
+  /** Los que se despliegan además del último. */
+  sinLeer: ReadonlySet<string>;
+  /** Los de en medio, que esperan tras un botón. */
+  ocultos: ReadonlySet<string>;
+}
 
 /** Los botones «Más reciente» / «Más antigua» de la cabecera (ver la prop). */
 export interface NavegacionDelLector {
@@ -345,9 +413,21 @@ export function MessageReader({
   onFijar = null,
   seguimiento = null,
   bajas,
+  recordatorio = null,
+  importante = false,
+  onImportante,
+  onLimpiar = null,
+  onCrearEtiqueta,
+  aTodos = false,
+  tamanoTexto = 100,
+  onTamanoTexto,
+  sinLeerAlAbrir = NADA_SIN_LEER,
+  buscarVez = 0,
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
+  const [copiando, setCopiando] = useState(false);
+  const copiar = useCopiar();
   const [creatingEvent, setCreatingEvent] = useState(false);
   const [sharingRooms, setSharingRooms] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -356,6 +436,8 @@ export function MessageReader({
   const [abiertos, setAbiertos] = useState<ReadonlySet<string>>(() => new Set());
   const [orden, setOrden] = useState<OrdenDelHilo | null>(null);
   const [abrirRapidaVez, setAbrirRapidaVez] = useState(0);
+  // «Deshacer» de «Descartar»: la caja se monta otra vez, con lo recuperado.
+  const [vezRapida, setVezRapida] = useState(0);
   const rapidaRef = useRef<HTMLDivElement>(null);
   const alExpandir = useCallback((id: string, abierto: boolean) => {
     setAbiertos((antes) => {
@@ -379,6 +461,193 @@ export function MessageReader({
   // último fuera tu propia respuesta desde Enviados.
   const latest = shown[0] ?? conversation?.latest ?? null;
   const latestId = latest?.id ?? null;
+  const hiloAbierto = conversation?.threadId ?? null;
+  // Se vuelve a decidir solo cuando llega el hilo completo, que trae los de otras carpetas.
+  const apertura = useMemo<Apertura>(
+    () => {
+      const antiguos = [...shown].reverse();
+      const leidos = antiguos.map((m) => Boolean(m.keywords.$seen) && !sinLeerAlAbrir.has(m.id));
+      const tramo = intermedios(leidos);
+      return {
+        destino: antiguos.length > 1 ? (antiguos[dondeAbrir(leidos)]?.id ?? null) : null,
+        sinLeer: new Set(antiguos.filter((_, i) => !leidos[i]).map((m) => m.id)),
+        ocultos: new Set(tramo ? antiguos.slice(tramo[0], tramo[1] + 1).map((m) => m.id) : []),
+      };
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez por hilo, ver Apertura
+    [hiloAbierto, threadMessages !== null],
+  );
+  // Los de en medio: plegados, a la vista, o a la vista y desplegados («Expandir todo»).
+  const [medio, setMedio] = useState<{ hilo: string | null; abiertos: boolean } | null>(null);
+  const hayOcultos = apertura.ocultos.size > 0 && medio?.hilo !== hiloAbierto;
+  const cajaRef = useRef<HTMLDivElement>(null);
+  const quietoRef = useRef(true);
+  // Al abrir, lo primero sin leer queda arriba. Mientras la persona no se desplace se
+  // mantiene ahí aunque los mensajes de debajo crezcan al llegar su contenido.
+  useLayoutEffect(() => {
+    const caja = cajaRef.current;
+    if (!caja) return;
+    quietoRef.current = true;
+    caja.scrollTop = 0;
+    if (!apertura.destino) return;
+    const { destino } = apertura;
+    const colocar = (): void => {
+      if (quietoRef.current) ponerArriba(caja, destino);
+    };
+    const parar = (): void => {
+      quietoRef.current = false;
+    };
+    colocar();
+    const gestos = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+    for (const g of gestos) caja.addEventListener(g, parar, { passive: true });
+    const obs = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(colocar);
+    if (caja.firstElementChild) obs?.observe(caja.firstElementChild);
+    return () => {
+      obs?.disconnect();
+      for (const g of gestos) caja.removeEventListener(g, parar);
+    };
+  }, [hiloAbierto, apertura]);
+
+  /** Despliega un mensaje, esté donde esté, y lo trae arriba. */
+  function irAlMensaje(id: string, enfocar = false): void {
+    quietoRef.current = false;
+    desplegar(new Set([id]));
+    // Tras pintarlo: si estaba entre los de en medio, aún no existe.
+    requestAnimationFrame(() => {
+      const el = cajaRef.current ? ponerArriba(cajaRef.current, id) : null;
+      if (enfocar) el?.querySelector('button')?.focus({ preventScroll: true });
+    });
+  }
+  function desplegar(solo: ReadonlySet<string>): void {
+    if (hayOcultos && [...solo].some((id) => apertura.ocultos.has(id)))
+      setMedio({ hilo: hiloAbierto, abiertos: false });
+    setOrden((antes) => ({ abrir: true, solo, vez: (antes?.vez ?? 0) + 1 }));
+  }
+
+  // «Agrandar el texto» sin perder el sitio: el mensaje que se lee cambia de alto, así que
+  // se apunta a qué altura de él se iba y se vuelve ahí cuando ha crecido.
+  function cambiarTamano(paso: 1 | -1): void {
+    const nuevo = TAMANOS_TEXTO[TAMANOS_TEXTO.indexOf(tamanoTexto) + paso];
+    const caja = cajaRef.current;
+    if (!nuevo || !onTamanoTexto || !caja) return;
+    quietoRef.current = false;
+    const arriba = caja.getBoundingClientRect().top;
+    const leyendo = [...caja.querySelectorAll<HTMLElement>('[data-mensaje]')].find(
+      (el) => el.getBoundingClientRect().bottom > arriba,
+    );
+    const r = leyendo?.getBoundingClientRect();
+    const altura = r && r.height > 0 ? (arriba - r.top) / r.height : 0;
+    onTamanoTexto(nuevo);
+    if (!leyendo || altura <= 0) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const ahora = leyendo.getBoundingClientRect();
+        caja.scrollTop += ahora.top + ahora.height * altura - caja.getBoundingClientRect().top;
+      }),
+    );
+  }
+
+  /** Un mensaje leído, también si solo trae HTML; lo pedido para esto se suelta aquí. */
+  async function leerMensaje<R>(
+    email: EmailSummary,
+    usar: (cuerpo: CuerpoLeido, texto: string) => R | Promise<R>,
+  ): Promise<R> {
+    const yaLeido = email.id === latestId ? latestBody : null;
+    const cuerpo =
+      yaLeido ?? (await leerCuerpo(email.id, cuerpoExternoRef.current, api.getMessageBody));
+    try {
+      if (!cuerpo.text?.trim() && cuerpo.html) await cargarRichText();
+      return await usar(cuerpo, textoDelCuerpo(cuerpo, email.preview));
+    } finally {
+      if (cuerpo !== yaLeido) cuerpo.release?.();
+    }
+  }
+
+  // «Buscar en la conversación»: null, cerrada. Se busca aquí mismo, en el texto de cada
+  // mensaje sin la cita, que repetiría lo encontrado en todas las respuestas.
+  const [busqueda, setBusqueda] = useState<string | null>(null);
+  const [textos, setTextos] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [leyendoTextos, setLeyendoTextos] = useState(false);
+  const [encontradoEn, setEncontradoEn] = useState<string | null>(null);
+  const buscando = busqueda !== null;
+  const buscarVistoRef = useRef(buscarVez);
+  useEffect(() => {
+    if (buscarVistoRef.current === buscarVez) return;
+    buscarVistoRef.current = buscarVez;
+    if (hiloAbierto) setBusqueda((b) => b ?? '');
+  }, [buscarVez, hiloAbierto]);
+  useEffect(() => {
+    setBusqueda(null);
+    setTextos(new Map());
+  }, [hiloAbierto]);
+  const leerRef = useRef(leerMensaje);
+  leerRef.current = leerMensaje;
+  const idsDelHilo = shown.map((m) => m.id).join(' ');
+  useEffect(() => {
+    if (!buscando) return;
+    let vigente = true;
+    setLeyendoTextos(true);
+    void Promise.all(
+      shown.map(async (m) => {
+        // El que no se pueda leer se busca por su extracto.
+        const texto = await leerRef.current(m, (_, leido) => leido).catch(() => m.preview);
+        return [m.id, separarCita(texto).cuerpo] as const;
+      }),
+    ).then((leidos) => {
+      if (!vigente) return;
+      setTextos(new Map(leidos));
+      setLeyendoTextos(false);
+    });
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `shown` cambia en cada pintada
+  }, [buscando, idsDelHilo]);
+  const encontrados = useMemo(() => {
+    const por = new Map<string, readonly Fragmento[]>();
+    let total = 0;
+    if (busqueda)
+      for (const [id, texto] of textos) {
+        const r = buscarEnTexto(texto, busqueda);
+        if (r.total > 0) por.set(id, r.fragmentos);
+        total += r.total;
+      }
+    return { por, total };
+  }, [busqueda, textos]);
+  const idsEncontrados = [...encontrados.por.keys()].join(' ');
+  const desplegarRef = useRef(desplegar);
+  desplegarRef.current = desplegar;
+  useEffect(() => {
+    setEncontradoEn(null);
+    if (!idsEncontrados) return;
+    // Un respiro: desplegarlos en cada tecla abriría mensajes que la siguiente descarta.
+    const vez = setTimeout(() => desplegarRef.current(new Set(idsEncontrados.split(' '))), 250);
+    return () => clearTimeout(vez);
+  }, [idsEncontrados]);
+  function pasarAlEncontrado(siguiente: boolean): void {
+    const ids = [...shown]
+      .reverse()
+      .map((m) => m.id)
+      .filter((id) => encontrados.por.has(id));
+    if (ids.length === 0) return;
+    const en = encontradoEn ? ids.indexOf(encontradoEn) : -1;
+    const a =
+      en < 0
+        ? siguiente
+          ? 0
+          : ids.length - 1
+        : (en + (siguiente ? 1 : -1) + ids.length) % ids.length;
+    setEncontradoEn(ids[a]!);
+    irAlMensaje(ids[a]!);
+  }
+  function cerrarBusqueda(): void {
+    setBusqueda(null);
+    // El «⋯» de la cabecera o el del muelle del teléfono: el que se vea.
+    [...document.querySelectorAll<HTMLElement>('[data-mas-acciones]')]
+      .find((el) => el.getClientRects().length > 0)
+      ?.focus();
+  }
+
   // Un mensaje de una cuenta externa: lo de Sytue (eventos, baja, Rooms, etiquetas)
   // no existe para él.
   const externo = latestId !== null && origenExterno(latestId) !== null;
@@ -408,6 +677,9 @@ export function MessageReader({
     };
   }, [remitente, ofreceContacto]);
   const [latestBody, setLatestBody] = useState<CuerpoLeido | null>(null);
+  // El fallo del último mensaje, y cada «Reintentar».
+  const [ultimoFallido, setUltimoFallido] = useState(false);
+  const [vezUltimo, setVezUltimo] = useState(0);
   // El lector externo por ref: MailApp lo crea en cada pintada, y como dependencia
   // volvería a pedir el cuerpo en cada una.
   const cuerpoExternoRef = useRef(cuerpoExterno);
@@ -417,6 +689,7 @@ export function MessageReader({
   const api = usePrivateMailApi();
   useEffect(() => {
     setLatestBody(null);
+    setUltimoFallido(false);
     if (!latestId) return;
     let vigente = true;
     let leido: CuerpoLeido | null = null;
@@ -428,14 +701,56 @@ export function MessageReader({
         } else b.release?.();
       })
       .catch(() => {
-        /* degrada al extracto */
+        // Se queda el extracto, y la tarjeta dice que falta el resto.
+        if (vigente) setUltimoFallido(true);
       });
     return () => {
       vigente = false;
       // Las imágenes que la bóveda descifró para este mensaje se sueltan al dejarlo.
       leido?.release?.();
     };
-  }, [latestId, api]);
+  }, [latestId, api, vezUltimo]);
+
+  // «Es la primera vez que te escribe». Se mira en el buzón abierto —con la bóveda, aquí
+  // mismo—, sin retrasar la lectura, y si no se puede saber se calla.
+  const direccionUltimo = latest?.from[0]?.email?.trim().toLowerCase() ?? '';
+  const preguntaPrimera =
+    !readOnly &&
+    !externo &&
+    !enSpam &&
+    hiloAbierto !== null &&
+    direccionUltimo !== '' &&
+    !propias.some((p) => p.trim().toLowerCase() === direccionUltimo);
+  const [primeraVez, setPrimeraVez] = useState<string | null>(null);
+  useEffect(() => {
+    if (!preguntaPrimera || !hiloAbierto) return;
+    let vigente = true;
+    let encontrados = conocidos.get(direccionUltimo);
+    if (!encontrados) {
+      const buscar = (op: string): Promise<{ emails: EmailSummary[] }> =>
+        api.searchEmails(`${op}:${direccionUltimo}`, { limit: TOPE_PRIMERA_VEZ });
+      encontrados = Promise.all([buscar('from'), buscar('to')]).then((r) =>
+        r
+          .flatMap((v) => v.emails)
+          .map((e) => ({
+            hilo: e.threadId,
+            de: e.from[0]?.email ?? '',
+            para: [...e.to, ...e.cc].map((a) => a.email),
+          })),
+      );
+      conocidos.set(direccionUltimo, encontrados);
+    }
+    encontrados.then(
+      (lista) => {
+        if (vigente && esPrimeraVez(lista, hiloAbierto, direccionUltimo))
+          setPrimeraVez(`${hiloAbierto} ${direccionUltimo}`);
+      },
+      () => conocidos.delete(direccionUltimo),
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [preguntaPrimera, hiloAbierto, direccionUltimo, api]);
 
   // ¿Ofrece el correo darse de baja? (List-Unsubscribe / RFC 8058). Solo booleanos:
   // la URL/dirección nunca llega al navegador; el POST la ejecuta por id en el server.
@@ -447,10 +762,17 @@ export function MessageReader({
   const [bajaAbierta, setBajaAbierta] = useState<Baja | null>(null);
   const [bajaHecha, setBajaHecha] = useState<string | null>(null);
   const [siguiendo, setSiguiendo] = useState(false);
+  const [recordando, setRecordando] = useState(false);
+  const [viendoAdjuntos, setViendoAdjuntos] = useState(false);
+  // En el teléfono, «Etiquetar» y «Mover a…» salen del «⋯» como hojas.
+  const [hojaMovil, setHojaMovil] = useState<'etiquetar' | 'mover' | null>(null);
   useEffect(() => {
     setUnsub(null);
     setBajaAbierta(null);
     setSiguiendo(false);
+    setRecordando(false);
+    setViendoAdjuntos(false);
+    setHojaMovil(null);
     if (!latestId || origenExterno(latestId) || enBoveda) return;
     let vigente = true;
     getUnsubscribe(latestId)
@@ -721,24 +1043,220 @@ export function MessageReader({
     }
   }
 
+  /** Los adjuntos de un mensaje que no se ven ya en su cuerpo. */
+  async function adjuntosDe(email: EmailSummary): Promise<AdjuntoLegible[]> {
+    const pedirCuerpo = (): Promise<CuerpoLeido> =>
+      leerCuerpo(email.id, cuerpoExternoRef.current, api.getMessageBody);
+    if (origenExterno(email.id) !== null) {
+      const c = await pedirCuerpo();
+      return legiblesExternos(adjuntosExternosVisibles(c.adjuntos, c.html));
+    }
+    const deBoveda = (api as Partial<PrivateMailApi>).attachmentBlob;
+    // La bóveda trae las partes con el cuerpo: pedirlas aparte lo descifraría dos veces.
+    let cuerpo = deBoveda ? await pedirCuerpo() : null;
+    try {
+      const partes = cuerpo?.attachments ?? (await api.listAttachments(email.id)).attachments;
+      if (!cuerpo && partes.some((p) => p.inline || p.cid)) cuerpo = await pedirCuerpo();
+      const vistas = partesALaVista(cuerpo?.html, partes);
+      return partes.flatMap((a, i) =>
+        vistas.has(i) || esFirmaDeSobre(a) ? [] : [adjuntoLegible(email.id, i, a, deBoveda)],
+      );
+    } finally {
+      cuerpo?.release?.();
+    }
+  }
+
+  // «Copiar la conversación como texto»: entera o nada. A medias, quien la pega no sabría
+  // que falta un mensaje.
+  async function copiarConversacion(asunto: string): Promise<void> {
+    if (copiando) return;
+    setCopiando(true);
+    try {
+      const mensajes = Promise.all(
+        ordered.map((m) =>
+          leerMensaje(m, async (cuerpo, texto) => {
+            const nombres = m.hasAttachment
+              ? origenExterno(m.id) !== null
+                ? adjuntosExternosVisibles(cuerpo.adjuntos, cuerpo.html).map((a) => a.name)
+                : (cuerpo.attachments ?? (await api.listAttachments(m.id)).attachments)
+                    .filter((a) => !esFirmaDeSobre(a))
+                    .map((a) => a.name)
+              : [];
+            return {
+              cabeceras: [
+                m.from[0]
+                  ? t('reader.from', { address: addressToField(m.from[0]) })
+                  : t('reader.unknownSender'),
+                ...(m.to.length ? [t('reader.to', { addresses: joinAddresses(m.to) })] : []),
+                ...(m.cc.length ? [t('reader.cc', { addresses: joinAddresses(m.cc) })] : []),
+                fullDate(locale, m.receivedAt),
+                ...(nombres.length ? [`${t('reader.attachments')}: ${nombres.join(', ')}`] : []),
+              ],
+              texto: texto.trimEnd(),
+            };
+          }),
+        ),
+      );
+      await copiar(mensajes.then((leidos) => conversacionComoTexto(asunto, leidos)));
+    } catch {
+      toast.notify({ tone: 'danger', title: t('reader.bodyFailed') });
+    } finally {
+      setCopiando(false);
+    }
+  }
+
   // Ya comprobados arriba; con nombre propio porque dentro de una función el tipo no
   // recuerda la comprobación.
   const conv = conversation;
   const ultimo = latest;
+  // «Responder a todos» por defecto (Ajustes), solo si hay a quién más contestar.
+  const principal: ReplyMode =
+    aTodos && tieneMasDestinatarios(latest, propias) ? 'replyAll' : 'reply';
+  const otroModo: ReplyMode = principal === 'reply' ? 'replyAll' : 'reply';
+  const esPropio = propias.some((p) => p.trim().toLowerCase() === remitente.toLowerCase());
+  const conAdjuntos = shown.filter((m) => m.hasAttachment);
+  const pasoDeTexto = TAMANOS_TEXTO.indexOf(tamanoTexto);
+  /** Lo que solo lee, y por eso se ofrece también en solo lectura. */
+  function elementosDeLectura(cerrar: () => void): JSX.Element {
+    return (
+      <>
+        <MenuItem
+          icon={<Icon name="lupa" size={16} />}
+          title={`${t('find.action')} (${atajoConMayus(t, 'F')})`}
+          onClick={() => {
+            cerrar();
+            setBusqueda((b) => b ?? '');
+          }}
+        >
+          {t('find.action')}
+        </MenuItem>
+        {conAdjuntos.length > 0 ? (
+          <MenuItem
+            icon={<Glyph name="paperclip" />}
+            onClick={() => {
+              cerrar();
+              setViendoAdjuntos(true);
+            }}
+          >
+            {t('reader.allAttachments')}
+          </MenuItem>
+        ) : null}
+        <MenuItem
+          icon={<Icon name="copies" size={16} />}
+          disabled={copiando}
+          onClick={() => {
+            cerrar();
+            void copiarConversacion(ultimo.subject || t('common.noSubject'));
+          }}
+        >
+          {t('reader.copyConversation')}
+        </MenuItem>
+        {/* El menú se queda abierto: suele hacer falta más de un paso. */}
+        {onTamanoTexto ? (
+          <>
+            <MenuItem
+              icon={<Icon name="plus" size={16} />}
+              disabled={pasoDeTexto >= TAMANOS_TEXTO.length - 1}
+              onClick={() => cambiarTamano(1)}
+            >
+              {t('reader.textLarger')}
+            </MenuItem>
+            <MenuItem
+              icon={<Icon name="minus" size={16} />}
+              disabled={pasoDeTexto <= 0}
+              onClick={() => cambiarTamano(-1)}
+            >
+              {t('reader.textSmaller')}
+            </MenuItem>
+          </>
+        ) : null}
+      </>
+    );
+  }
+  const menuDeEtiquetas = (cerrar: () => void): JSX.Element => (
+    <MenuDeEtiquetas
+      t={t}
+      etiquetas={labels}
+      estado={(id) => appliedIds.has(id)}
+      onAlternar={(id, poner) => onToggleLabel(conv, id, poner)}
+      onCrear={
+        onCrearEtiqueta
+          ? () => {
+              cerrar();
+              onCrearEtiqueta();
+            }
+          : undefined
+      }
+    />
+  );
+  const menuDeCarpetas = (cerrar: () => void): JSX.Element => (
+    <MenuDeCarpetas
+      t={t}
+      carpetas={moveTargets}
+      onElegir={(m) => {
+        cerrar();
+        onMove(conv, m);
+      }}
+    />
+  );
   /**
    * El menú «⋯» de la conversación, en la cabecera y en el muelle del teléfono. Allí lleva
    * además lo que en escritorio tiene botón propio y en el muelle no cabe.
    */
-  function elementosDelMenu(movil: boolean): JSX.Element {
+  function elementosDelMenu(movil: boolean, cerrar: () => void): JSX.Element {
     return (
       <>
         {movil ? (
-          <MenuItem
-            icon={<Glyph name="forward" />}
-            onClick={() => onReply(ultimo, 'forward', latestBody?.text)}
-          >
-            {t('reader.forward')}
-          </MenuItem>
+          <>
+            <MenuItem
+              icon={<Glyph name={otroModo} />}
+              onClick={() => onReply(ultimo, otroModo, latestBody?.text)}
+            >
+              {t(otroModo === 'reply' ? 'reader.reply' : 'reader.replyAll')}
+            </MenuItem>
+            <MenuItem
+              icon={<Glyph name="forward" />}
+              onClick={() => onReply(ultimo, 'forward', latestBody?.text)}
+            >
+              {t('reader.forward')}
+            </MenuItem>
+            {!externo ? (
+              <MenuItem
+                icon={<Glyph name="tag" />}
+                onClick={() => {
+                  cerrar();
+                  setHojaMovil('etiquetar');
+                }}
+              >
+                {t('action.label')}
+              </MenuItem>
+            ) : null}
+            {moveTargets.length > 0 ? (
+              <MenuItem
+                icon={<Glyph name="folder" />}
+                onClick={() => {
+                  cerrar();
+                  setHojaMovil('mover');
+                }}
+              >
+                {t('reader.moveToFolder')}
+              </MenuItem>
+            ) : null}
+            {onNotSpam ? (
+              <MenuItem icon={<Glyph name="spam" />} onClick={() => onNotSpam(conv)}>
+                {t('action.notSpam')}
+              </MenuItem>
+            ) : null}
+            {!externo ? (
+              <MenuItem
+                icon={<Icon name="calendar" size={16} />}
+                disabled={creatingEvent}
+                onClick={() => void handleCreateEvent()}
+              >
+                {t('reader.createEvent')}
+              </MenuItem>
+            ) : null}
+          </>
         ) : null}
         {movil && ofreceBaja ? (
           <MenuItem
@@ -764,6 +1282,7 @@ export function MessageReader({
         >
           {t('reader.print')}
         </MenuItem>
+        {elementosDeLectura(cerrar)}
         {!externo ? (
           <MenuItem
             icon={<Glyph name="forward" />}
@@ -788,6 +1307,18 @@ export function MessageReader({
             {t('followUp.action')}
           </MenuItem>
         ) : null}
+        {recordatorio ? (
+          <MenuItem
+            icon={<Icon name="bell" size={16} />}
+            onClick={() => {
+              cerrar();
+              if (recordatorio.cuando) recordatorio.poner(null);
+              else setRecordando(true);
+            }}
+          >
+            {t(recordatorio.cuando ? 'remind.remove' : 'remind.action')}
+          </MenuItem>
+        ) : null}
         {onMute ? (
           <MenuItem icon={<Glyph name="mute" />} onClick={() => onMute(conv, !muted)}>
             {muted ? t('mute.unmute') : t('mute.action')}
@@ -800,7 +1331,10 @@ export function MessageReader({
         {remitente ? (
           <MenuItem
             icon={<Icon name="copies" size={16} />}
-            onClick={() => void copiarDireccion(remitente)}
+            onClick={() => {
+              cerrar();
+              void copiarDireccion(remitente);
+            }}
           >
             {t('reader.copyAddress')}
           </MenuItem>
@@ -811,6 +1345,28 @@ export function MessageReader({
             onClick={() => onSearchSender(remitente)}
           >
             {t('reader.searchFromSender')}
+          </MenuItem>
+        ) : null}
+        {onImportante && remitente && !esPropio ? (
+          <MenuItem
+            icon={<Icon name="userCheck" size={16} />}
+            onClick={() => {
+              cerrar();
+              onImportante(remitente);
+            }}
+          >
+            {t(importante ? 'vip.remove' : 'vip.add')}
+          </MenuItem>
+        ) : null}
+        {onLimpiar && remitente && !externo && !esPropio ? (
+          <MenuItem
+            icon={<Glyph name="archive" />}
+            onClick={() => {
+              cerrar();
+              onLimpiar(remitente);
+            }}
+          >
+            {t('cleanup.action')}
           </MenuItem>
         ) : null}
         {/* Ni en Spam, ni a un no-reply, ni a uno mismo (ver contactoRemitente.ts). */}
@@ -862,6 +1418,9 @@ export function MessageReader({
 
   const count = ordered.length;
   const todasAbiertas = ordered.every((m) => abiertos.has(m.id));
+  const tramoOculto = hayOcultos ? ordered.filter((m) => apertura.ocultos.has(m.id)) : [];
+  const primerOculto = tramoOculto[0]?.id;
+  const cuantosOcultos = tramoOculto.length;
 
   // Etiquetas aplicadas al hilo (unión de las de sus mensajes) y su conjunto de
   // ids, para pintar los chips y marcar el estado en el menú «Etiquetar».
@@ -924,20 +1483,22 @@ export function MessageReader({
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => onReply(latest, 'reply', latestBody?.text)}
-            title={`${t('reader.reply')} (R)`}
-            leadingIcon={<Glyph name="reply" />}
+            onClick={() => onReply(latest, principal, latestBody?.text)}
+            title={`${t(principal === 'reply' ? 'reader.reply' : 'reader.replyAll')} (R)`}
+            leadingIcon={<Glyph name={principal} />}
           >
-            {t('reader.reply')}
+            {t(principal === 'reply' ? 'reader.reply' : 'reader.replyAll')}
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => onReply(latest, 'replyAll', latestBody?.text)}
-            title={`${t('reader.replyAll')} (A)`}
-            leadingIcon={<Glyph name="replyAll" />}
+            onClick={() => onReply(latest, otroModo, latestBody?.text)}
+            title={otroModo === 'replyAll' ? `${t('reader.replyAll')} (A)` : t('reader.reply')}
+            leadingIcon={<Glyph name={otroModo} />}
           >
-            <span class="max-md:sr-only">{t('reader.replyAll')}</span>
+            <span class="max-md:sr-only">
+              {t(otroModo === 'reply' ? 'reader.reply' : 'reader.replyAll')}
+            </span>
           </Button>
           <Button
             size="sm"
@@ -1056,12 +1617,13 @@ export function MessageReader({
                     iconOnly
                     aria-label={t('reader.moreActions')}
                     title={t('reader.moreActions')}
+                    data-mas-acciones
                     leadingIcon={<Icon name="ellipsis" size={16} />}
                     {...props}
                   />
                 )}
               >
-                {elementosDelMenu(false)}
+                {(cerrar) => elementosDelMenu(false, cerrar)}
               </Dropdown>
               {!externo ? (
                 <Dropdown
@@ -1080,37 +1642,7 @@ export function MessageReader({
                     </Button>
                   )}
                 >
-                  <div class="max-h-72 min-w-[220px] overflow-y-auto">
-                    {labels.length === 0 ? (
-                      <p class="text-text-subtle px-3 py-2 text-sm">{t('reader.noLabelsYet')}</p>
-                    ) : (
-                      labels.map((l) => {
-                        const on = appliedIds.has(l.id);
-                        return (
-                          <MenuItem
-                            key={l.id}
-                            aria-pressed={on}
-                            onClick={() => onToggleLabel(conversation, l.id, !on)}
-                          >
-                            <span class="flex flex-1 items-center gap-2">
-                              <span
-                                class="h-2.5 w-2.5 shrink-0 rounded-full"
-                                style={{ background: labelDot(l.color) }}
-                                aria-hidden="true"
-                              />
-                              <span class="flex-1 truncate">{l.name}</span>
-                              {on ? (
-                                <>
-                                  <span class="sr-only">{t('reader.labelApplied')}</span>
-                                  <Icon name="check" size={16} class="text-primary-text" />
-                                </>
-                              ) : null}
-                            </span>
-                          </MenuItem>
-                        );
-                      })
-                    )}
-                  </div>
+                  {menuDeEtiquetas}
                 </Dropdown>
               ) : null}
               {moveTargets.length > 0 ? (
@@ -1130,35 +1662,43 @@ export function MessageReader({
                     </Button>
                   )}
                 >
-                  {/* Acotado: puede haber muchas carpetas; el menú hace scroll. */}
-                  <div class="max-h-72 overflow-y-auto">
-                    {moveTargets.map((m) => (
-                      <MenuItem
-                        key={m.id}
-                        icon={<Glyph name="folder" />}
-                        onClick={() => onMove(conversation, m)}
-                      >
-                        {mailboxLabel(t, m.name, m.role)}
-                      </MenuItem>
-                    ))}
-                  </div>
+                  {menuDeCarpetas}
                 </Dropdown>
               ) : null}
             </span>
           ) : (
-            // En solo lectura no hay triaje ni menú «Más acciones», pero imprimir
-            // no cambia nada en el servidor: se sigue ofreciendo, a la derecha.
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              class="ms-auto"
-              aria-label={t('reader.print')}
-              title={t('reader.print')}
-              loading={printing}
-              leadingIcon={<Glyph name="print" />}
-              onClick={() => void handlePrint()}
-            />
+            // En solo lectura no hay triaje, pero imprimir, buscar o copiar no cambian
+            // nada en el servidor: se siguen ofreciendo, a la derecha.
+            <span class="ms-auto flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                aria-label={t('reader.print')}
+                title={t('reader.print')}
+                loading={printing}
+                leadingIcon={<Glyph name="print" />}
+                onClick={() => void handlePrint()}
+              />
+              <Dropdown
+                label={t('reader.moreActions')}
+                align="end"
+                trigger={(props) => (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    aria-label={t('reader.moreActions')}
+                    title={t('reader.moreActions')}
+                    data-mas-acciones
+                    leadingIcon={<Icon name="ellipsis" size={16} />}
+                    {...props}
+                  />
+                )}
+              >
+                {elementosDeLectura}
+              </Dropdown>
+            </span>
           )}
         </div>
 
@@ -1202,6 +1742,16 @@ export function MessageReader({
             </Button>
           </div>
         ) : null}
+        {recordatorio?.cuando ? (
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <InlineHelp tone="info" class="min-w-0 flex-1">
+              {t('remind.banner', { date: fullDate(locale, recordatorio.cuando) })}
+            </InlineHelp>
+            <Button size="sm" variant="secondary" onClick={() => recordatorio.poner(null)}>
+              {t('remind.remove')}
+            </Button>
+          </div>
+        ) : null}
 
         {appliedLabels.length > 0 ? (
           <div
@@ -1236,62 +1786,128 @@ export function MessageReader({
             )}
           </div>
         ) : null}
+        {busqueda !== null ? (
+          <FranjaDeBusqueda
+            t={t}
+            consulta={busqueda}
+            total={encontrados.total}
+            leyendo={leyendoTextos}
+            onConsulta={setBusqueda}
+            onPaso={pasarAlEncontrado}
+            onClose={cerrarBusqueda}
+          />
+        ) : null}
       </header>
 
       {/* Medida editorial dual: lienzo de hasta 56 rem (896 px) y prosa de texto plano a
           68 ch; en móvil (<640 px) hoja de borde a borde sin márgenes perdidos. */}
-      <div class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-0 py-3 sm:px-6 sm:py-6 xl:px-8 max-md:[body:has([data-minimizado])_&]:pb-24">
+      <div
+        ref={cajaRef}
+        class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-0 py-3 sm:px-6 sm:py-6 xl:px-8 max-md:[body:has([data-minimizado])_&]:pb-24"
+      >
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-0 sm:gap-2">
           {count > 1 ? (
             <div class="flex justify-end px-4 pb-1 sm:px-0">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() =>
-                  setOrden((antes) => ({ abrir: !todasAbiertas, vez: (antes?.vez ?? 0) + 1 }))
-                }
+                onClick={() => {
+                  if (!todasAbiertas) setMedio({ hilo: hiloAbierto, abiertos: true });
+                  setOrden((antes) => ({ abrir: !todasAbiertas, vez: (antes?.vez ?? 0) + 1 }));
+                }}
               >
                 {todasAbiertas ? t('reader.collapseAll') : t('reader.expandAll')}
               </Button>
             </div>
           ) : null}
           <ConfianzaImagenes.Provider value={confianza ?? SIN_CONFIANZA}>
-            {ordered.map((msg, idx) => (
-              <div key={msg.id} class="flex flex-col">
-                {idx > 0 ? (
-                  <div aria-hidden="true" class="bg-border-subtle ms-8 hidden h-3 w-0.5 sm:block" />
-                ) : null}
-                <ThreadMessage
-                  t={t}
-                  locale={locale}
-                  email={msg}
-                  defaultExpanded={msg.id === latest.id}
-                  isLatest={msg.id === latest.id && !readOnly}
-                  orden={orden}
-                  alExpandir={alExpandir}
-                  prefetchedBody={msg.id === latest.id ? latestBody : null}
-                  onReply={onReply}
-                  onWriteTo={onWriteTo}
-                  cuerpoExterno={cuerpoExterno}
-                  enSpam={enSpam}
-                  onReenviarAdjunto={readOnly ? undefined : onReenviarAdjunto}
-                  onUsarComoNuevo={
-                    !readOnly && propias.includes(msg.from[0]?.email ?? '')
-                      ? onUsarComoNuevo
-                      : undefined
-                  }
-                />
-              </div>
-            ))}
+            <TamanoDeLectura.Provider value={tamanoTexto / 100}>
+              {ordered.map((msg, idx) => {
+                const oculto = hayOcultos && apertura.ocultos.has(msg.id);
+                if (oculto && msg.id !== primerOculto) return null;
+                return (
+                  <div
+                    key={msg.id}
+                    data-mensaje={oculto ? undefined : msg.id}
+                    class="flex flex-col"
+                  >
+                    {idx > 0 ? (
+                      <div
+                        aria-hidden="true"
+                        class="bg-border-subtle ms-8 hidden h-3 w-0.5 sm:block"
+                      />
+                    ) : null}
+                    {oculto ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        class="mx-4 my-2 sm:mx-0 sm:my-0 pointer-coarse:min-h-[max(44px,2.75rem)]"
+                        trailingIcon={<Icon name="chevronDown" size={16} />}
+                        onClick={() => {
+                          quietoRef.current = false;
+                          setMedio({ hilo: hiloAbierto, abiertos: false });
+                        }}
+                      >
+                        {t('reader.showHidden', { count: cuantosOcultos })}
+                      </Button>
+                    ) : (
+                      <ThreadMessage
+                        t={t}
+                        locale={locale}
+                        email={msg}
+                        defaultExpanded={
+                          msg.id === latest.id ||
+                          apertura.sinLeer.has(msg.id) ||
+                          // Los que acaban de salir de en medio llegan ya con la orden dada.
+                          (apertura.ocultos.has(msg.id) &&
+                            Boolean(medio?.abiertos || orden?.solo?.has(msg.id)))
+                        }
+                        isLatest={msg.id === latest.id && !readOnly}
+                        orden={orden}
+                        alExpandir={alExpandir}
+                        prefetchedBody={msg.id === latest.id ? latestBody : null}
+                        precarga={
+                          msg.id === latest.id
+                            ? {
+                                fallida: ultimoFallido,
+                                repetir: () => setVezUltimo((n) => n + 1),
+                              }
+                            : undefined
+                        }
+                        fragmentos={encontrados.por.get(msg.id)}
+                        primeraVez={
+                          msg.id === latest.id &&
+                          preguntaPrimera &&
+                          primeraVez === `${hiloAbierto} ${direccionUltimo}`
+                        }
+                        onReply={onReply}
+                        onWriteTo={onWriteTo}
+                        cuerpoExterno={cuerpoExterno}
+                        enSpam={enSpam}
+                        onReenviarAdjunto={readOnly ? undefined : onReenviarAdjunto}
+                        onUsarComoNuevo={
+                          !readOnly && propias.includes(msg.from[0]?.email ?? '')
+                            ? onUsarComoNuevo
+                            : undefined
+                        }
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </TamanoDeLectura.Provider>
           </ConfianzaImagenes.Provider>
           {!readOnly ? (
             <div ref={rapidaRef} class="mt-3 px-3 sm:px-0">
               <QuickReplyBox
-                key={latest.id}
+                key={`${latest.id} ${vezRapida}`}
                 t={t}
                 email={latest}
+                propias={propias}
+                modoInicial={principal}
                 bodyText={latestBody?.text}
                 abrirVez={abrirRapidaVez}
+                alRecuperar={() => setVezRapida((n) => n + 1)}
                 onReply={onReply}
                 onQuickReply={onQuickReply}
               />
@@ -1356,25 +1972,38 @@ export function MessageReader({
                 iconOnly
                 class="min-h-11 min-w-11"
                 aria-label={t('reader.moreActions')}
+                data-mas-acciones
                 leadingIcon={<Icon name="ellipsis" size={18} />}
                 {...props}
               />
             )}
           >
-            {elementosDelMenu(true)}
+            {(cerrar) => elementosDelMenu(true, cerrar)}
           </Dropdown>
+          {(['etiquetar', 'mover'] as const).map((cual) => (
+            <Dropdown
+              key={cual}
+              label={t(cual === 'mover' ? 'reader.moveToFolder' : 'reader.labelConversation')}
+              abiertoEn={hojaMovil === cual ? { x: 0, y: window.innerHeight } : null}
+              onCerrar={() => setHojaMovil(null)}
+            >
+              {cual === 'mover' ? menuDeCarpetas : menuDeEtiquetas}
+            </Dropdown>
+          ))}
           <Button
             size="sm"
             variant="primary"
             class="ms-auto min-h-11 px-4"
-            leadingIcon={<Glyph name="reply" size={16} />}
+            leadingIcon={<Glyph name={principal} size={16} />}
             onClick={() => {
               setAbrirRapidaVez((n) => n + 1);
               rapidaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }}
           >
             {/* Con «Posponer» son cinco iconos: en un teléfono de 390 el rótulo ya no cabe. */}
-            <span class={onSnooze ? 'max-[26rem]:sr-only' : undefined}>{t('reader.reply')}</span>
+            <span class={onSnooze || principal === 'replyAll' ? 'max-[26rem]:sr-only' : undefined}>
+              {t(principal === 'reply' ? 'reader.reply' : 'reader.replyAll')}
+            </span>
           </Button>
         </Toolbar>
       ) : null}
@@ -1398,9 +2027,48 @@ export function MessageReader({
           onClose={() => setSiguiendo(false)}
         />
       ) : null}
+      {recordatorio ? (
+        <DialogoRecordatorio
+          t={t}
+          locale={locale}
+          open={recordando}
+          onGuardar={(cuando) => {
+            recordatorio.poner(cuando);
+            setRecordando(false);
+          }}
+          onClose={() => setRecordando(false)}
+        />
+      ) : null}
+      <AdjuntosDelHilo
+        t={t}
+        locale={locale}
+        open={viendoAdjuntos}
+        mensajes={conAdjuntos}
+        asunto={latest.subject || t('common.noSubject')}
+        leer={adjuntosDe}
+        onIrAlMensaje={(id) => {
+          setViendoAdjuntos(false);
+          irAlMensaje(id, true);
+        }}
+        onClose={() => setViendoAdjuntos(false)}
+      />
     </div>
   );
 }
+
+/** Trae arriba un mensaje del hilo, con un poco de aire, y lo devuelve. */
+function ponerArriba(caja: HTMLElement, id: string): HTMLElement | null {
+  const el = [...caja.querySelectorAll<HTMLElement>('[data-mensaje]')].find(
+    (m) => m.dataset.mensaje === id,
+  );
+  if (!el) return null;
+  caja.scrollTop += el.getBoundingClientRect().top - caja.getBoundingClientRect().top - 8;
+  return el;
+}
+
+/** Lo escrito en la respuesta rápida de cada hilo, mientras dure la sesión y solo aquí. */
+const respuestasAMedias = new Map<string, { texto: string; modo: ModoRapido }>();
+type ModoRapido = 'reply' | 'replyAll';
 
 /**
  * Respuesta rápida al pie del hilo: empieza como una barra de una línea que invita
@@ -1410,15 +2078,23 @@ export function MessageReader({
 function QuickReplyBox({
   t,
   email,
+  propias,
+  modoInicial,
   bodyText,
   abrirVez = 0,
+  alRecuperar,
   onReply,
   onQuickReply,
 }: {
   t: T;
   email: EmailSummary;
+  propias: readonly string[];
+  /** El de Ajustes → «Respuesta por defecto». */
+  modoInicial: ReplyMode;
   bodyText?: string | undefined;
   abrirVez?: number;
+  /** Tras «Deshacer» un «Descartar»: lo escrito ya está otra vez guardado. */
+  alRecuperar: () => void;
   onReply: (email: EmailSummary, mode: ReplyMode, bodyText?: string, prefix?: string) => void;
   onQuickReply?:
     | ((
@@ -1429,15 +2105,69 @@ function QuickReplyBox({
       ) => Promise<boolean>)
     | undefined;
 }): JSX.Element {
-  const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'reply' | 'replyAll'>('reply');
-  const [text, setText] = useState('');
+  const toast = useToast();
+  const hilo = email.threadId;
+  const [guardada] = useState(() => respuestasAMedias.get(hilo));
+  const [open, setOpen] = useState(guardada !== undefined);
+  // Lo recuperado se enseña, pero no se lleva el foco: nadie ha pedido escribir.
+  const [enfocar, setEnfocar] = useState(false);
+  const [mode, setMode] = useState<ModoRapido>(
+    guardada?.modo ?? (modoInicial === 'replyAll' ? 'replyAll' : 'reply'),
+  );
+  const [text, setText] = useState(guardada?.texto ?? '');
   const [sending, setSending] = useState(false);
+  function abrir(): void {
+    setEnfocar(true);
+    setOpen(true);
+  }
+  function guardar(texto: string, modo: ModoRapido): void {
+    if (texto.trim()) respuestasAMedias.set(hilo, { texto, modo });
+    else respuestasAMedias.delete(hilo);
+  }
+  function vaciar(): void {
+    respuestasAMedias.delete(hilo);
+    setText('');
+    setOpen(false);
+  }
+  function elegirModo(modo: ModoRapido): void {
+    setMode(modo);
+    guardar(text, modo);
+  }
+  function descartar(): void {
+    const antes = { texto: text, modo: mode };
+    vaciar();
+    if (!antes.texto.trim()) return;
+    toast.notify({
+      tone: 'info',
+      title: t('reader.replyDiscarded'),
+      action: {
+        label: t('compose.undo'),
+        onClick: () => {
+          respuestasAMedias.set(hilo, antes);
+          alRecuperar();
+        },
+      },
+    });
+  }
+  // Solo la orden NUEVA: la que ya estaba al montar era de otra conversación.
+  const abrirVistoRef = useRef(abrirVez);
   useEffect(() => {
-    if (abrirVez > 0) setOpen(true);
+    if (abrirVez === abrirVistoRef.current) return;
+    abrirVistoRef.current = abrirVez;
+    abrir();
   }, [abrirVez]);
   const nombre = displayName(t, email.from);
   const tieneTodos = email.to.length + email.cc.length > 1;
+  const aQuienes =
+    mode === 'replyAll'
+      ? joinAddresses(
+          [...email.from, ...email.to, ...email.cc].filter((a) => !propias.includes(a.email)),
+        )
+      : nombre;
+  const rotulo =
+    mode === 'replyAll'
+      ? t('reader.replyAll')
+      : t('reader.quickReplyPlaceholder', { name: nombre });
   const enviarAtajo = atajoDelSistema('Enter');
 
   async function enviar(): Promise<void> {
@@ -1445,17 +2175,13 @@ function QuickReplyBox({
     if (!limpio || sending) return;
     if (!onQuickReply) {
       onReply(email, mode, bodyText, limpio);
-      setOpen(false);
-      setText('');
+      vaciar();
       return;
     }
     setSending(true);
     try {
       const ok = await onQuickReply(email, mode, limpio, bodyText);
-      if (ok) {
-        setText('');
-        setOpen(false);
-      }
+      if (ok) vaciar();
     } finally {
       setSending(false);
     }
@@ -1466,11 +2192,11 @@ function QuickReplyBox({
       <div class="border-border bg-surface hover:border-border-strong flex items-center gap-2 rounded-xl border px-3.5 py-2.5 shadow-[var(--shadow-xs)] transition-colors duration-150">
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={abrir}
           class="text-text-subtle hover:text-text sytue-focus-ring flex min-h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md text-left text-sm transition-colors duration-150"
         >
-          <Glyph name="reply" size={16} class="shrink-0" />
-          <span class="truncate">{t('reader.quickReplyPlaceholder', { name: nombre })}</span>
+          <Glyph name={mode} size={16} class="shrink-0" />
+          <span class="truncate">{rotulo}</span>
         </button>
         <Button
           size="xs"
@@ -1479,7 +2205,7 @@ function QuickReplyBox({
           aria-label={t('reader.quickReplyExpand')}
           title={t('reader.quickReplyExpand')}
           leadingIcon={<Icon name="maximizar" size={14} />}
-          onClick={() => onReply(email, 'reply', bodyText)}
+          onClick={() => onReply(email, mode, bodyText)}
         />
       </div>
     );
@@ -1496,7 +2222,7 @@ function QuickReplyBox({
             <button
               type="button"
               aria-pressed={mode === 'reply'}
-              onClick={() => setMode('reply')}
+              onClick={() => elegirModo('reply')}
               class={cx(
                 'sytue-focus-ring rounded-[3px] px-2 py-1 text-xs font-medium transition-colors duration-150',
                 mode === 'reply'
@@ -1510,7 +2236,7 @@ function QuickReplyBox({
               <button
                 type="button"
                 aria-pressed={mode === 'replyAll'}
-                onClick={() => setMode('replyAll')}
+                onClick={() => elegirModo('replyAll')}
                 class={cx(
                   'sytue-focus-ring rounded-[3px] px-2 py-1 text-xs font-medium transition-colors duration-150',
                   mode === 'replyAll'
@@ -1522,8 +2248,8 @@ function QuickReplyBox({
               </button>
             ) : null}
           </span>
-          <span class="text-text-muted truncate text-xs" title={nombre}>
-            {t('reader.to', { addresses: nombre })}
+          <span class="text-text-muted truncate text-xs" title={aQuienes}>
+            {t('reader.to', { addresses: aQuienes })}
           </span>
         </div>
         <Button
@@ -1532,8 +2258,7 @@ function QuickReplyBox({
           leadingIcon={<Icon name="maximizar" size={14} />}
           onClick={() => {
             const borrador = text.trim();
-            setOpen(false);
-            setText('');
+            vaciar();
             onReply(email, mode, bodyText, borrador || undefined);
           }}
         >
@@ -1543,13 +2268,16 @@ function QuickReplyBox({
       <div class="px-4 pt-2.5 pb-3.5">
         <Textarea
           rows={3}
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- el usuario acaba de abrir la respuesta rápida
-          autoFocus
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- solo si se acaba de abrir a mano
+          autoFocus={enfocar}
           class="border-0! bg-transparent! px-0! shadow-none!"
           value={text}
-          placeholder={t('reader.quickReplyPlaceholder', { name: nombre })}
-          aria-label={t('reader.quickReplyPlaceholder', { name: nombre })}
-          onInput={(e) => setText(e.currentTarget.value)}
+          placeholder={rotulo}
+          aria-label={rotulo}
+          onInput={(e) => {
+            setText(e.currentTarget.value);
+            guardar(e.currentTarget.value, mode);
+          }}
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
               e.preventDefault();
@@ -1566,15 +2294,7 @@ function QuickReplyBox({
             <span>{t('compose.send')}</span>
           </span>
           <div class="ms-auto flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={sending}
-              onClick={() => {
-                setText('');
-                setOpen(false);
-              }}
-            >
+            <Button size="sm" variant="ghost" disabled={sending} onClick={descartar}>
               {t('compose.discard')}
             </Button>
             <Button
@@ -1597,6 +2317,8 @@ function QuickReplyBox({
 /** Una orden de «Expandir todo» (abrir) o «Plegar todo»; `vez` la distingue de la anterior. */
 interface OrdenDelHilo {
   abrir: boolean;
+  /** Solo para estos mensajes; sin ella, para todos. */
+  solo?: ReadonlySet<string>;
   vez: number;
 }
 
@@ -1614,6 +2336,9 @@ function ThreadMessage({
   orden,
   alExpandir,
   prefetchedBody,
+  precarga,
+  fragmentos,
+  primeraVez = false,
   onReply,
   onWriteTo,
   cuerpoExterno,
@@ -1632,6 +2357,12 @@ function ThreadMessage({
   /** Dice al lector si esta tarjeta está desplegada, para el rótulo de esa orden. */
   alExpandir: (id: string, abierto: boolean) => void;
   prefetchedBody: CuerpoLeido | null;
+  /** El último lo lee el lector, que también lo cita: si falló, y cómo pedirlo otra vez. */
+  precarga?: { fallida: boolean; repetir: () => void } | undefined;
+  /** Lo encontrado aquí al buscar en la conversación. */
+  fragmentos?: readonly Fragmento[] | undefined;
+  /** Quien lo manda no había escrito nunca. */
+  primeraVez?: boolean;
   onReply: (email: EmailSummary, mode: ReplyMode, bodyText?: string) => void;
   onWriteTo?: ((address: string) => void) | undefined;
   cuerpoExterno?: ((origen: OrigenExterno) => Promise<CuerpoExterno>) | undefined;
@@ -1654,15 +2385,25 @@ function ThreadMessage({
   useEffect(() => {
     if (!orden || orden.vez === ordenVistaRef.current) return;
     ordenVistaRef.current = orden.vez;
-    setExpanded(orden.abrir);
-  }, [orden]);
+    if (!orden.solo || orden.solo.has(email.id)) setExpanded(orden.abrir);
+  }, [orden, email.id]);
   useEffect(() => {
     alExpandir(email.id, expanded);
   }, [alExpandir, email.id, expanded]);
   useEffect(() => () => alExpandir(email.id, false), [alExpandir, email.id]);
   const [body, setBody] = useState<CuerpoLeido | null>(prefetchedBody);
-  const [cuerpoFallido, setCuerpoFallido] = useState(false);
+  const [falloPropio, setFalloPropio] = useState(false);
+  const [vezCuerpo, setVezCuerpo] = useState(0);
+  const loLeeElLector = precarga !== undefined;
+  const cuerpoFallido = !body && (precarga ? precarga.fallida : falloPropio);
+  function reintentarCuerpo(): void {
+    if (precarga) return precarga.repetir();
+    setFalloPropio(false);
+    setVezCuerpo((n) => n + 1);
+  }
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([]);
+  const [adjuntosFallidos, setAdjuntosFallidos] = useState(false);
+  const [vezAdjuntos, setVezAdjuntos] = useState(0);
   // Índice del adjunto que se está guardando en Drive (null = ninguno). El trasvase
   // lo hace el servidor y puede tardar con un adjunto grande: sin esto, la persona
   // vuelve a pulsar y lo guarda dos veces.
@@ -1732,7 +2473,7 @@ function ThreadMessage({
     if (prefetchedBody) setBody(prefetchedBody);
   }, [prefetchedBody]);
   useEffect(() => {
-    if (!expanded || body) return;
+    if (!expanded || body || loLeeElLector) return;
     let vigente = true;
     leerCuerpo(email.id, cuerpoExternoRef.current, api.getMessageBody)
       .then((b) => {
@@ -1740,13 +2481,13 @@ function ThreadMessage({
         else b.release?.();
       })
       .catch(() => {
-        /* degrada al extracto */
-        if (vigente) setCuerpoFallido(true);
+        // Se queda el extracto, con el aviso de que falta el resto.
+        if (vigente) setFalloPropio(true);
       });
     return () => {
       vigente = false;
     };
-  }, [expanded, body, email.id, api]);
+  }, [expanded, body, email.id, api, loLeeElLector, vezCuerpo]);
   // Lo que ESTE mensaje pidió se suelta al irse (el del último lo suelta el lector).
   useEffect(() => {
     if (!body || body === prefetchedBody) return;
@@ -1763,16 +2504,15 @@ function ThreadMessage({
     if (!expanded || (!email.hasAttachment && !tieneCid) || externo) return;
     if (body?.attachments || (!body && !cuerpoFallido)) return;
     let vigente = true;
+    setAdjuntosFallidos(false);
     api
       .listAttachments(email.id)
       .then((res) => vigente && setAttachments(res.attachments))
-      .catch(() => {
-        /* el bloque de adjuntos degrada a vacío */
-      });
+      .catch(() => vigente && setAdjuntosFallidos(true));
     return () => {
       vigente = false;
     };
-  }, [expanded, email.hasAttachment, email.id, externo, body, cuerpoFallido, api]);
+  }, [expanded, email.hasAttachment, email.id, externo, body, cuerpoFallido, api, vezAdjuntos]);
   const partes = useMemo(
     () => body?.attachments ?? (externo ? partesExternas(body?.adjuntos) : attachments),
     [body?.attachments, body?.adjuntos, externo, attachments],
@@ -1785,7 +2525,10 @@ function ThreadMessage({
   // mandar: ofrecer «signature.asc · 0,8 kB ⬇» invita a bajar algo que no se abre
   // con nada. Se conserva el índice ORIGINAL porque la descarga va por posición
   // dentro del mensaje, y renumerar aquí bajaría el adjunto equivocado.
-  const visibles = partes.map((a, i) => [a, i] as const).filter(([a]) => !esFirmaDeSobre(a));
+  const visibles = useMemo(
+    () => partes.map((a, i) => [a, i] as const).filter(([a]) => !esFirmaDeSobre(a)),
+    [partes],
+  );
   // Firmado y sin nada más: no hay bloque de adjuntos que enseñar. Sin esto se
   // caería al aviso «este mensaje trae adjuntos», que sería mentira.
   const soloFirmas = partes.length > 0 && visibles.length === 0;
@@ -1814,25 +2557,23 @@ function ThreadMessage({
     () => codigoVerificacion(email.subject, body?.text || email.preview),
     [email.subject, email.preview, body?.text],
   );
-  const externosVisibles = externo ? adjuntosExternosVisibles(body?.adjuntos, body?.html) : [];
-  const legibles: AdjuntoLegible[] = externo
-    ? externosVisibles
-        .filter((a) => a.content_base64)
-        .map((a) => ({
-          name: a.name,
-          type: a.type,
-          size: a.size ?? 0,
-          leer: () => Promise.resolve(blobExterno(a)),
-        }))
-    : visibles.map(([a, i]) => ({
-        name: a.name,
-        type: a.type,
-        size: a.size,
-        leer: () =>
-          adjuntoDeBoveda
-            ? adjuntoDeBoveda(email.id, i, a.type)
-            : pedirBlob(attachmentDownloadUrl(email.id, i)),
-      }));
+  const [viendoEnlaces, setViendoEnlaces] = useState(false);
+  const enlacesDe = useMemo(
+    () => (viendoEnlaces && body ? { html: body.html ?? '', texto: body.text ?? '' } : null),
+    [viendoEnlaces, body],
+  );
+  const externosVisibles = useMemo(
+    () => (externo ? adjuntosExternosVisibles(body?.adjuntos, body?.html) : []),
+    [externo, body?.adjuntos, body?.html],
+  );
+  // Siempre los mismos objetos: la vista previa busca entre ellos el que tiene delante.
+  const legibles = useMemo(
+    () =>
+      externo
+        ? legiblesExternos(externosVisibles)
+        : visibles.map(([a, i]) => adjuntoLegible(email.id, i, a, adjuntoDeBoveda)),
+    [externo, externosVisibles, visibles, email.id, adjuntoDeBoveda],
+  );
   function reenviarAdjunto(): void {
     leerOriginal().then(
       (eml) => onReenviarAdjunto?.(email, eml),
@@ -1868,7 +2609,7 @@ function ThreadMessage({
         type="button"
         class={cx(
           'hover:bg-bg-subtle sytue-focus-ring flex w-full items-start gap-3 px-4 text-left transition-colors duration-150 sm:px-5',
-          expanded ? 'pt-4 pb-2.5' : 'py-3',
+          expanded ? 'pt-4' : 'py-3',
         )}
         aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
@@ -1928,23 +2669,6 @@ function ThreadMessage({
                   </span>
                 ) : null}
               </span>
-              {(
-                [
-                  ['reader.to', email.to],
-                  ['reader.cc', email.cc],
-                  ['reader.bcc', email.bcc],
-                ] as const
-              ).map(([clave, lista]) =>
-                lista?.length ? (
-                  <span
-                    key={clave}
-                    class="text-text-subtle block truncate text-xs"
-                    title={t(clave, { addresses: joinAddresses(lista) })}
-                  >
-                    {t(clave, { addresses: joinAddresses(lista) })}
-                  </span>
-                ) : null,
-              )}
             </>
           ) : (
             <span class="text-text-subtle block truncate text-sm">
@@ -1958,9 +2682,16 @@ function ThreadMessage({
           class="text-text-subtle mt-1 shrink-0"
         />
       </button>
+      {expanded ? <Destinatarios t={t} email={email} /> : null}
+      {fragmentos?.length ? <FragmentosEncontrados fragmentos={fragmentos} /> : null}
 
       {expanded ? (
-        <div ref={cuerpoRef} class="px-4 pt-1 pb-5 sm:px-5">
+        <div ref={cuerpoRef} class="px-4 pt-3.5 pb-5 sm:px-5">
+          {primeraVez ? (
+            <InlineHelp tone="info" class="mb-3">
+              {t('firstTime.banner', { address: email.from[0]?.email ?? '' })}
+            </InlineHelp>
+          ) : null}
           {/* Detalle desplegable de verificación SPF/DKIM/DMARC y fecha completa,
               accesible por teclado y en pantalla táctil en vez de depender de `title`. */}
           {resumen === 'verificado' && email.senderAuth ? (
@@ -2011,6 +2742,7 @@ function ThreadMessage({
             t={t}
             rastreadores={revision.rastreadores}
             body={body}
+            alReintentar={cuerpoFallido ? reintentarCuerpo : null}
             preview={email.preview}
             emailId={email.id}
             adjuntos={partes}
@@ -2126,6 +2858,12 @@ function ThreadMessage({
                     );
                   })}
                 </ul>
+              ) : adjuntosFallidos ? (
+                <AvisoConReintento
+                  t={t}
+                  texto={t('reader.attachmentsFailed')}
+                  alReintentar={() => setVezAdjuntos((n) => n + 1)}
+                />
               ) : (
                 <span class="border-border bg-bg-subtle text-text-muted inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
                   <Icon name="info" size={16} class="shrink-0" />
@@ -2184,9 +2922,17 @@ function ThreadMessage({
               onReenviarAdjunto={onReenviarAdjunto && !externo ? reenviarAdjunto : null}
               onUsarComoNuevo={onUsarComoNuevo && !externo ? () => onUsarComoNuevo(email) : null}
               onVerOriginal={externo ? null : () => setViendoOriginal(true)}
+              onEnlaces={body ? () => setViendoEnlaces(true) : null}
             />
           </div>
-          <VistaPrevia t={t} adjunto={viendo} onClose={() => setViendo(null)} />
+          <EnlacesDelMensaje t={t} mensaje={enlacesDe} onClose={() => setViendoEnlaces(false)} />
+          <VistaPrevia
+            t={t}
+            adjunto={viendo}
+            todos={legibles}
+            onVer={setViendo}
+            onClose={() => setViendo(null)}
+          />
           <OriginalDelMensaje
             t={t}
             leer={viendoOriginal ? leerOriginal : null}
@@ -2198,8 +2944,98 @@ function ThreadMessage({
   );
 }
 
+/**
+ * Para, CC y CCO de un mensaje: una línea cada uno, y enteros al pulsar. Va fuera del botón
+ * de la cabecera para que se puedan seleccionar, que es para lo que se despliegan.
+ */
+function Destinatarios({ t, email }: { t: T; email: EmailSummary }): JSX.Element | null {
+  const [abiertos, setAbiertos] = useState(false);
+  const [noCaben, setNoCaben] = useState(false);
+  const caja = useRef<HTMLDivElement>(null);
+  const filas = (
+    [
+      ['reader.to', email.to],
+      ['reader.cc', email.cc],
+      ['reader.bcc', email.bcc],
+    ] as const
+  ).flatMap(([clave, lista]) =>
+    lista?.length ? [{ clave, texto: t(clave, { addresses: joinAddresses(lista) }) }] : [],
+  );
+  const cuantos = email.to.length + email.cc.length + (email.bcc?.length ?? 0);
+  useLayoutEffect(() => {
+    const el = caja.current;
+    if (!el || abiertos) return;
+    const mirar = (): void =>
+      setNoCaben([...el.children].some((fila) => fila.scrollWidth > fila.clientWidth));
+    mirar();
+    if (typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(mirar);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [abiertos, email.id]);
+  if (filas.length === 0) return null;
+  const rotulo = t(abiertos ? 'reader.hideRecipients' : 'reader.showRecipients');
+  return (
+    <div class="flex items-start gap-1 ps-[4.25rem] pe-4 sm:ps-[4.5rem] sm:pe-5">
+      <div ref={caja} class="min-w-0 flex-1">
+        {filas.map(({ clave, texto }) => (
+          <p
+            key={clave}
+            class={cx(
+              'text-text-subtle text-xs leading-5',
+              abiertos ? '[overflow-wrap:anywhere] select-text' : 'truncate',
+            )}
+            title={abiertos ? undefined : texto}
+          >
+            {texto}
+          </p>
+        ))}
+      </div>
+      {noCaben || cuantos > 3 ? (
+        <button
+          type="button"
+          aria-expanded={abiertos}
+          aria-label={rotulo}
+          title={rotulo}
+          onClick={() => setAbiertos((v) => !v)}
+          class="text-text-subtle hover:text-text sytue-focus-ring rounded-control -my-0.5 grid h-6 w-6 shrink-0 place-items-center pointer-coarse:-my-3 pointer-coarse:h-11 pointer-coarse:w-11"
+        >
+          <Icon name={abiertos ? 'chevronUp' : 'chevronDown'} size={14} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** El adjunto `i` de un mensaje de Sytue: de la bóveda, descifrado aquí; si no, del BFF. */
+function adjuntoLegible(
+  emailId: string,
+  i: number,
+  a: AttachmentMeta,
+  deBoveda: PrivateMailApi['attachmentBlob'] | undefined,
+): AdjuntoLegible {
+  return {
+    name: a.name,
+    type: a.type,
+    size: a.size,
+    leer: () =>
+      deBoveda ? deBoveda(emailId, i, a.type) : pedirBlob(attachmentDownloadUrl(emailId, i)),
+  };
+}
+
+/** Los de una cuenta externa, que ya vienen con sus bytes. */
+const legiblesExternos = (adjuntos: readonly ExternalMailAttachment[]): AdjuntoLegible[] =>
+  adjuntos
+    .filter((a) => a.content_base64)
+    .map((a) => ({
+      name: a.name,
+      type: a.type,
+      size: a.size ?? 0,
+      leer: () => Promise.resolve(blobExterno(a)),
+    }));
+
 /** Un fichero del BFF, entero. Un fallo es un fallo, no un fichero con el error dentro. */
-async function pedirBlob(url: string): Promise<Blob> {
+export async function pedirBlob(url: string): Promise<Blob> {
   const res = await fetch(url, { credentials: 'include' });
   if (!res.ok) throw new Error(String(res.status));
   return res.blob();
@@ -2417,9 +3253,12 @@ function MessageBodyView({
   contexto,
   onWriteTo,
   rastreadores,
+  alReintentar,
 }: {
   t: T;
   body: MessageBody | null;
+  /** El cuerpo no se ha podido leer: cómo pedirlo otra vez. */
+  alReintentar: (() => void) | null;
   preview: string;
   emailId: string;
   /** Partes del mensaje: de ahí salen las imágenes en línea que el cuerpo cita. */
@@ -2456,7 +3295,9 @@ function MessageBodyView({
   if (body?.text) {
     return (
       <>
-        <TextoConCita t={t} texto={body.text} alEscribirA={onWriteTo} />
+        <ConSuTamano>
+          <TextoConCita t={t} texto={body.text} alEscribirA={onWriteTo} />
+        </ConSuTamano>
         <ImagenesDelCuerpo t={t} emailId={emailId} adjuntos={adjuntos} />
       </>
     );
@@ -2464,10 +3305,19 @@ function MessageBodyView({
   if (preview) {
     return (
       <div>
-        <p class="text-text text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
-          {preview}
-        </p>
-        {body === null ? (
+        <ConSuTamano>
+          <p class="text-text text-base leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
+            {preview}
+          </p>
+        </ConSuTamano>
+        {alReintentar ? (
+          <AvisoConReintento
+            t={t}
+            class="mt-3"
+            texto={t('reader.bodyFailed')}
+            alReintentar={alReintentar}
+          />
+        ) : body === null ? (
           // Aún cargando el cuerpo completo: el extracto puede estar truncado.
           <div class="mt-3" aria-hidden="true">
             <Skeleton width="60%" height="0.9rem" />
@@ -2476,11 +3326,19 @@ function MessageBodyView({
       </div>
     );
   }
+  if (alReintentar)
+    return <AvisoConReintento t={t} texto={t('reader.bodyFailed')} alReintentar={alReintentar} />;
   return (
     <p class="text-text-subtle text-base leading-relaxed italic">
       {body === null ? t('reader.loadingBody') : t('reader.noTextContent')}
     </p>
   );
+}
+
+/** El texto plano de un mensaje, al tamaño de Ajustes → «Tamaño del texto al leer». */
+function ConSuTamano({ children }: { children: ComponentChildren }): JSX.Element {
+  const factor = useContext(TamanoDeLectura);
+  return <div style={factor === 1 ? undefined : { zoom: String(factor) }}>{children}</div>;
 }
 
 /**
@@ -2527,7 +3385,9 @@ function CuerpoConFormato({
         </div>
       ) : null}
       {plano && texto ? (
-        <TextoConCita t={t} texto={texto} alEscribirA={onWriteTo} />
+        <ConSuTamano>
+          <TextoConCita t={t} texto={texto} alEscribirA={onWriteTo} />
+        </ConSuTamano>
       ) : (
         <HtmlBody
           t={t}
@@ -2833,6 +3693,12 @@ export function HtmlBody({
 }): JSX.Element {
   const frame = useRef<HTMLIFrameElement>(null);
   const limpiarObsRef = useRef<(() => void) | null>(null);
+  const factor = useContext(TamanoDeLectura);
+  const factorRef = useRef(factor);
+  factorRef.current = factor;
+  const medirRef = useRef<(() => void) | null>(null);
+  // «Tamaño del texto al leer» no recarga el documento: solo se vuelve a encajar.
+  useLayoutEffect(() => medirRef.current?.(), [factor]);
   const [height, setHeight] = useState(240);
   const [permitidoAqui, setPermitidoAqui] = useState(false);
   const remote = hasRemoteContent(html);
@@ -2892,10 +3758,22 @@ export function HtmlBody({
     const d = el?.contentDocument;
     if (!el || !d?.body) return;
     const anchoOriginal = d.body.style.width;
-    let ultimo = { disponible: -1, ancho: -1, alto: -1 };
+    let ultimo = { disponible: -1, ancho: -1, alto: -1, factor: 1 };
+    // Desde que se agranda o se reduce, se mide solo el `body`: el documento nunca mide
+    // menos que su marco, así que al volver a un tamaño menor dejaría un hueco.
+    let soloBody = false;
     const medir = () => {
       const disponible = el.clientWidth;
+      const factor = factorRef.current;
+      if (factor !== 1 && !soloBody) {
+        soloBody = true;
+        for (const nodo of [d.documentElement, d.body]) {
+          nodo.style.setProperty('height', 'auto', 'important');
+          nodo.style.setProperty('min-height', '0', 'important');
+        }
+      }
       if (
+        factor === ultimo.factor &&
         disponible === ultimo.disponible &&
         d.body.scrollWidth === ultimo.ancho &&
         d.body.scrollHeight === ultimo.alto
@@ -2904,22 +3782,31 @@ export function HtmlBody({
       }
       d.body.style.transform = '';
       d.body.style.transformOrigin = '';
-      d.body.style.width = anchoOriginal;
-      const ancho = Math.max(d.body.scrollWidth ?? 0, d.documentElement?.scrollWidth ?? 0);
-      let alto = Math.max(d.body.scrollHeight ?? 0, d.documentElement?.scrollHeight ?? 0);
+      // A otro tamaño, el texto se reparte en el ancho que tendrá al escalarlo.
+      d.body.style.width =
+        factor === 1 || disponible <= 0 ? anchoOriginal : `${disponible / factor}px`;
+      const ancho = Math.max(
+        d.body.scrollWidth ?? 0,
+        factor === 1 ? (d.documentElement?.scrollWidth ?? 0) : disponible / factor,
+      );
+      let alto = Math.max(
+        d.body.scrollHeight ?? 0,
+        soloBody ? 0 : (d.documentElement?.scrollHeight ?? 0),
+      );
       // Los boletines con tablas fijas de 600–680 px se recortaban en pantallas estrechas
       // (teléfono o panel partido): si desbordan el marco, se ajustan al ancho disponible.
-      if (disponible > 0 && ancho > disponible + 2) {
-        const escala = Math.max(disponible / ancho, 0.35);
+      if (disponible > 0 && (factor !== 1 || ancho > disponible + 2)) {
+        const escala = Math.max(Math.min(factor, disponible / ancho), 0.35);
         d.body.style.width = `${ancho}px`;
         d.body.style.transformOrigin = 'top left';
         d.body.style.transform = `scale(${escala})`;
         alto = Math.ceil(Math.max(d.body.scrollHeight ?? 0, alto) * escala);
       }
-      ultimo = { disponible, ancho: d.body.scrollWidth, alto: d.body.scrollHeight };
+      ultimo = { disponible, ancho: d.body.scrollWidth, alto: d.body.scrollHeight, factor };
       setHeight(Math.min(Math.max(alto + 16, 80), 12000));
     };
     medir();
+    medirRef.current = medir;
     limpiarObsRef.current?.();
     const limpiezas: (() => void)[] = [];
     if (typeof ResizeObserver !== 'undefined') {

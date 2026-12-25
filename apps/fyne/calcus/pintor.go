@@ -55,8 +55,9 @@ func (r *Rejilla) CreateRenderer() fyne.WidgetRenderer {
 	rr := &rejillaRenderer{
 		r: r, fondo: canvas.NewRectangle(FondoLienzo(v)), esquina: nuevaCabecera(v),
 		asa: canvas.NewRectangle(tema.Color("primary-500", v)), asaBorde: canvas.NewRectangle(Papel), botonVal: nuevaCabecera(v),
-		tiradores: nuevosTiradores(),
+		tiradores: nuevosTiradores(), hojaEdicion: canvas.NewRectangle(Papel),
 	}
+	rr.hojaEdicion.StrokeColor, rr.hojaEdicion.StrokeWidth = tema.Color("primary-500", v), GrosorSeleccion
 	for i := range rr.marcoSel {
 		rr.marcoSel[i] = canvas.NewRectangle(tema.Color("primary-500", v))
 		rr.marcoFoco[i] = canvas.NewRectangle(tema.Color("focus-ring", v))
@@ -82,9 +83,9 @@ type celdaPintada struct {
 	senal *rasterSVG
 	giro  *textoGirado
 	texto *canvas.Text
-	// otra es la segunda línea de un texto ajustado que, centrado en alto, enseña la
-	// mitad de dos líneas; las dos van dentro de `caja`, que recorta a la celda.
-	otra *canvas.Text
+	// mas son las líneas siguientes de un texto ajustado, creadas según hacen falta; van con
+	// la primera dentro de `caja`, que recorta a la celda.
+	mas  []*canvas.Text
 	caja *recorte
 }
 
@@ -96,9 +97,9 @@ func nuevaCelda(rueda func(*fyne.ScrollEvent)) *celdaPintada {
 		der: canvas.NewRectangle(LineaRejillaAlfa), abajo: canvas.NewRectangle(LineaRejillaAlfa),
 		arriba: canvas.NewRectangle(color.NRGBA{}), izq: canvas.NewRectangle(color.NRGBA{}),
 		icono: &canvas.Image{FillMode: canvas.ImageFillStretch}, mini: nuevoRasterSVG(), marca: nuevaMarcaComentario(),
-		texto: ui.Texto("", EscalonCelda, ui.Normal, Tinta), otra: ui.Texto("", EscalonCelda, ui.Normal, Tinta),
+		texto: ui.Texto("", EscalonCelda, ui.Normal, Tinta),
 	}
-	cp.caja = nuevoRecorte(rueda, cp.texto, cp.otra)
+	cp.caja = nuevoRecorte(rueda, cp.texto)
 	return cp
 }
 
@@ -261,6 +262,7 @@ type rejillaRenderer struct {
 	cabCols, cabFilas []*cabeceraPintada
 	esquina           *cabeceraPintada
 	marcoSel          [4]*canvas.Rectangle
+	hojaEdicion       *canvas.Rectangle    // el papel de la celda abierta, que crece sobre las de al lado
 	marcoComentario   [4]*canvas.Rectangle // la celda del hilo con el puntero encima (comentarios.go)
 	marcoFoco         [4]*canvas.Rectangle
 	marcosFx          []*marcoFx
@@ -363,6 +365,7 @@ func (rr *rejillaRenderer) recomponer() {
 	for _, m := range rr.marcoFoco {
 		o = append(o, m)
 	}
+	o = append(o, rr.hojaEdicion)
 	o = append(o, rr.tinteCelda.objetos()...)
 	o = append(o, rr.r.anclaMenu, rr.r.pistaComentario)
 	rr.objetos = append(o, rr.r.ed.Objeto()) //nolint:gocritic // `o` es local y su único destino es este campo
@@ -1104,7 +1107,9 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	if aLaVista { // «Mostrar fórmulas»: tal cual, sin máscara ni iconos
 		texto, tintaMascara, icono, senal = cruda, "", "", ""
 	}
-	cp.otra.Hide()
+	for _, t := range cp.mas {
+		t.Hide()
+	}
 	if cp.giro != nil {
 		cp.giro.raster.Hide()
 	}
@@ -1128,7 +1133,7 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 			tinta = col
 		}
 	}
-	t.Color, cp.otra.Color = tinta, tinta
+	t.Color = tinta
 
 	margen := MargenCelda * z
 	contenido := anchoRelleno - 2*margen
@@ -1163,11 +1168,12 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	if contenido -= sangria; alinear != "right" {
 		margen += sangria
 	}
-	lineas := []string{texto}
+	lineas, aire := []string{texto}, float32(0)
 	if e.Ajustar {
-		lineas = partirLineas(cp.texto, texto, contenido-delante)
+		esc.Linea, aire = esc.Tam*interlineado, aireLineas*z
+		lineas = lineasAjustadas(texto, contenido-delante, func(s string) float32 { return medirCon(t, s) })
 	}
-	lx, ly := cp.colocarLineas(lineas, esc, e.Vertical, alinear, margen, contenido, delante, altoRelleno)
+	lx, ly := cp.colocarLineas(lineas, esc, e.Vertical, alinear, margen, contenido, delante, altoRelleno, aire)
 	px, py := x+lx, y+ly
 	if t.TextSize < esc.Tam {
 		// La letra reducida descansa en la línea base que tendría entera.
@@ -1200,7 +1206,6 @@ func (rr *rejillaRenderer) vestirTexto(cp *celdaPintada, c, f int, e Estilo, pap
 		t.FontSource = tema.DocSemiNegra
 	}
 	t.TextStyle.Underline, t.TextStyle.Strikethrough = e.Subraya, e.Tacha
-	cp.otra.TextSize, cp.otra.FontSource, cp.otra.TextStyle = t.TextSize, t.FontSource, t.TextStyle
 	return alinear
 }
 
@@ -1242,32 +1247,47 @@ func (rr *rejillaRenderer) pintarIconos(cp *celdaPintada, icono, senal string, p
 	cp.senal.raster.Show()
 }
 
-// colocarLineas pone las líneas del texto en la caja que las recorta (`texto` y, si se
-// ven dos, `otra`) y devuelve dónde empieza la primera que se ve, relativa a la caja.
+// linea es el texto de la i-ésima línea que se ve, con la letra de la primera.
+func (cp *celdaPintada) linea(i int) *canvas.Text {
+	if i == 0 {
+		return cp.texto
+	}
+	for len(cp.mas) < i {
+		t := ui.Texto("", EscalonCelda, ui.Normal, Tinta)
+		cp.mas = append(cp.mas, t)
+		cp.caja.objs = append(cp.caja.objs, t)
+	}
+	t, de := cp.mas[i-1], cp.texto
+	t.Color, t.TextSize, t.FontSource, t.TextStyle = de.Color, de.TextSize, de.FontSource, de.TextStyle
+	return t
+}
+
+// colocarLineas pone las líneas del texto en la caja que las recorta y devuelve dónde empieza
+// la primera que se ve, relativa a la caja.
 //
-// La caja de línea son 24 px (`leading-[24px]`) en una caja de contenido de 23 —la
-// línea de abajo va dentro—. Sin `valign` es un bloque y el texto empieza arriba; con
-// él es un `flex` columna y el bloque se reparte según `justify-content`, que con un
-// hijo MÁS alto que la caja lo saca por arriba o por los dos lados. Con dos líneas
-// centradas se ve la mitad de cada una.
+// La caja de línea de un texto que no se ajusta son 24 px (`leading-[24px]`) en una caja de
+// contenido de 23 —la línea de abajo va dentro—. Sin `valign` es un bloque y el texto empieza
+// arriba, tras el `aire`; con él es un `flex` columna y el bloque se reparte según
+// `justify-content`, que con un hijo MÁS alto que la caja lo saca por arriba o por los dos
+// lados. Con dos líneas centradas en una fila de serie se ve la mitad de cada una.
 func (cp *celdaPintada) colocarLineas(lineas []string, esc tema.Escalon, vertical, alinear string,
-	margen, contenido, delante, alto float32,
+	margen, contenido, delante, alto, aire float32,
 ) (px, py float32) {
 	bloque := float32(len(lineas)) * esc.Linea
-	arriba := float32(0)
+	arriba := aire
 	switch vertical {
 	case "middle":
 		arriba = (alto - bloque) / 2
 	case "bottom":
-		arriba = alto - bloque
+		arriba = alto - bloque - aire
 	}
 	pintadas := 0
 	for i, linea := range lineas {
 		ly := arriba + float32(i)*esc.Linea
-		if ly+esc.Linea <= 0 || ly >= alto || pintadas == 2 {
+		if ly+esc.Linea <= 0 || ly >= alto {
 			continue // fuera de la caja: no se ve
 		}
-		lt := []*canvas.Text{cp.texto, cp.otra}[pintadas]
+		lt := cp.linea(pintadas)
 		lt.Text = linea
 		lx := margen
 		// `text-align` solo mueve lo que cabe: una línea que desborda se alinea al
@@ -1295,32 +1315,20 @@ func (cp *celdaPintada) colocarLineas(lineas []string, esc tema.Escalon, vertica
 
 // escalonCelda es el escalón de la letra de una celda: `text-sm` (o el tamaño del estilo,
 // que va en pt) con la caja de línea fija de 24 px, todo por el zoom.
+func escalonEdicion(e Estilo, z float32) tema.Escalon {
+	esc := escalonCelda(e, z)
+	if e.Ajustar {
+		esc.Linea = esc.Tam * interlineado
+	}
+	return esc
+}
+
 func escalonCelda(e Estilo, z float32) tema.Escalon {
 	tam := EscalonCelda.Tam
 	if e.Tam > 0 {
 		tam = float32(e.Tam) * 4 / 3 // 1 pt = 4/3 px en CSS
 	}
 	return tema.Escalon{Tam: tam * z, Linea: AltoCelda * z}
-}
-
-// partirLineas es `wrap`: el texto repartido en líneas por palabras al ancho del
-// contenido. La celda no crece: enseña lo que cae en su caja (ver pintarTexto).
-func partirLineas(t *canvas.Text, texto string, ancho float32) []string {
-	var lineas []string
-	actual := ""
-	for palabra := range strings.FieldsSeq(texto) {
-		prueba := palabra
-		if actual != "" {
-			prueba = actual + " " + palabra
-		}
-		if actual != "" && medirCon(t, prueba) > ancho {
-			lineas = append(lineas, actual)
-			actual = palabra
-			continue
-		}
-		actual = prueba
-	}
-	return append(lineas, actual)
 }
 
 // pintarCabeceras coloca las bandas, con el tinte opaco y la arista azul de superficie-hoja.css.
@@ -1432,6 +1440,28 @@ func (rr *rejillaRenderer) pintarSeleccion(v tema.Variante, vw vista, t fyne.Siz
 	marco(rr.marcoFoco, tema.Color("focus-ring", v), fyne.NewPos(0, 0), t, GrosorSeleccion, 0, 0, r.enfocado)
 }
 
+// anchoEdicion es lo ancha que se abre la celda (`cajaDeEdicion`): crece sobre las de al lado
+// hasta que su texto se lee entero, y si va ajustado o está en una columna fija, solo hacia
+// abajo.
+func (rr *rejillaRenderer) anchoEdicion(vw vista, e Estilo, x, ancho float32) float32 {
+	r := rr.r
+	if fc, _ := r.fijas(); e.Ajustar || r.sel.C < fc {
+		return ancho
+	}
+	pide, medir := float32(0), r.L.medidorDe(r.sel)
+	for linea := range strings.SplitSeq(r.ed.Texto(), "\n") {
+		pide = max(pide, medir(linea)*vw.z)
+	}
+	return max(ancho, min(pide+(2*MargenCelda+anchoCursor)*vw.z, r.Size().Width-x-8, topeEdicion))
+}
+
+// topeEdicion es lo más que se ensancha la celda abierta, y anchoCursor, el sitio que se le
+// deja al cursor tras la última letra.
+const (
+	topeEdicion float32 = 560
+	anchoCursor float32 = 4
+)
+
 // colocarEditor pone la celda en edición encima de su casilla. El editor va por dentro
 // del marco de selección y con el mismo `px-1` que la celda, para que la letra no
 // salte al abrirlo.
@@ -1439,24 +1469,36 @@ func (rr *rejillaRenderer) colocarEditor(vw vista) {
 	r := rr.r
 	if !r.editando {
 		r.ed.Objeto().Hide()
+		rr.hojaEdicion.Hide()
 		rr.tinteCelda.pintar("", nil, nil, color.NRGBA{}, EscalonCelda, 0, 0, 0)
 		return
 	}
 	x, y := vw.x(r.sel.C), vw.y(r.sel.F)
 	ancho, altoCaja, _ := vw.caja(r.sel.C, r.sel.F) // una combinada se escribe a todo su ancho
-	alto := r.ed.AltoFuente()
 	m := MargenCelda * vw.z
+	est := r.L.Estilo(r.sel.C, r.sel.F)
+	esc := escalonEdicion(est, vw.z)
 	// En la primera caja de línea de la celda, que es donde la pinta (ver colocarLineas):
 	// en una fila alta, el texto no salta al abrirla.
-	linea := min(altoCaja, AltoCelda*vw.z)
-	r.ed.Colocar(fyne.NewPos(x+m, y+(linea-alto)/2), fyne.NewSize(ancho-2*m, alto))
+	linea, aire := min(altoCaja, AltoCelda*vw.z), float32(0)
+	if est.Ajustar {
+		linea, aire = esc.Linea, aireLineas*vw.z
+	}
+	caja := fyne.NewSize(rr.anchoEdicion(vw, est, x, ancho), altoCaja)
+	donde := fyne.NewPos(x+m, y+aire+(linea-r.ed.AltoFuente())/2)
+	r.ed.Colocar(donde, fyne.NewSize(caja.Width-2*m, altoCaja)) // el alto sale de cómo reparta en ese ancho
+	texto := r.ed.AltoTexto()
+	caja.Height = max(altoCaja, donde.Y-y+texto)
+	r.ed.Colocar(donde, fyne.NewSize(caja.Width-2*m, texto))
 	r.ed.Objeto().Show()
+	rr.hojaEdicion.Resize(caja)
+	rr.hojaEdicion.Move(fyne.NewPos(x, y))
+	rr.hojaEdicion.Show()
 
 	// Y con la letra de la celda, como la web, que edita la celda misma: su familia, y la
 	// negrita y la cursiva de su envoltorio. Una fórmula no las lleva: la web la abre con
 	// su texto crudo, sin el `<b>` (`showEditSource`). El tinte de la fórmula va con la
 	// misma letra, o sus trozos no caerían bajo el cursor.
-	est := r.L.Estilo(r.sel.C, r.sel.F)
 	negrita, cursiva, _ := r.L.Formato(r.sel.C, r.sel.F)
 	if r.celdaFx {
 		negrita, cursiva = false, false
@@ -1469,10 +1511,9 @@ func (rr *rejillaRenderer) colocarEditor(vw vista) {
 	// los dos temas—, y una fórmula, por trozos de colores con el texto del editor
 	// transparente encima.
 	pintado, crecio := false, false
-	if r.celdaFx {
-		esc := escalonCelda(r.L.Estilo(r.sel.C, r.sel.F), vw.z)
+	if r.celdaFx && !strings.Contains(r.ed.Texto(), "\n") {
 		pintado, crecio = rr.tinteCelda.pintar(r.ed.Texto(), formula.ExtractRefsCon(r.ed.Texto(), r.L.ResolverParaResaltar(r.sel)), ColorRef, Tinta,
-			esc, x+m, y, ancho-2*m)
+			esc, x+m, y+aire, caja.Width-2*m)
 	} else {
 		rr.tinteCelda.pintar("", nil, nil, color.NRGBA{}, EscalonCelda, 0, 0, 0)
 	}

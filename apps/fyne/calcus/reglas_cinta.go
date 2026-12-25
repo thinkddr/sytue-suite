@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -219,7 +220,7 @@ func previaRegla(r ReglaCond) string {
 func etiquetaRegla(c *editor.Contexto, r ReglaCond) string {
 	switch r.Clase {
 	case "formula":
-		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": r.Formula})
+		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": formula.AlEnsenar(r.Formula, region)})
 	case "top", "bottom":
 		clave := "sheet.condLabel." + r.Clase
 		if r.Porcien {
@@ -375,7 +376,7 @@ func (f *formCond) regla() (map[string]any, bool) {
 		if strings.TrimSpace(f.formula) == "" {
 			return nil, false
 		}
-		r["kind"], r["formula"], r["fill"] = f.clase, strings.TrimSpace(f.formula), f.relleno
+		r["kind"], r["formula"], r["fill"] = f.clase, formula.AlGuardar(strings.TrimSpace(f.formula), region), f.relleno
 	case "top", "bottom":
 		n, err := strconv.ParseFloat(strings.TrimSpace(f.puesto), 64)
 		if err != nil || n <= 0 {
@@ -687,8 +688,19 @@ func (lz *Lienzo) origenMal(origen string) bool {
 	if strings.TrimSpace(origen) == "" {
 		return false
 	}
+	return !lz.origenRango(origen) && !listaPorFormula(origen)
+}
+
+func (lz *Lienzo) origenRango(origen string) bool {
 	_, codigo := irA(origen, lz.Libro.Hojas(), lz.Libro.Activa(), lz.Libro.Nombres())
-	return codigo != ""
+	return codigo == ""
+}
+
+// listaPorFormula dice si el origen es una fórmula que da un rango: `=INDIRECTO(A2)`, la lista
+// que depende de otra.
+func listaPorFormula(origen string) bool {
+	origen = strings.TrimSpace(origen)
+	return strings.HasPrefix(origen, "=") && strings.Contains(origen, "(")
 }
 
 // cargaValidacion es la carga del formulario con lo que hay que mirar en el libro: la lista
@@ -705,8 +717,12 @@ func (lz *Lienzo) cargaValidacion(f *formValidacion, rango string) (map[string]a
 	l := lz.Libro
 	p := map[string]any{"range": rango}
 	f.comunes(p)
-	formula := "=" + NormalizarRefNombre(origen, l.Hoja())
-	p["formula"], p["values"] = formula, l.conListaViva(Validacion{Formula: formula}, l.Activa()).Valores
+	if !lz.origenRango(origen) {
+		p["formula"] = formula.AlGuardar(origen, region)
+		return p, true
+	}
+	ref := "=" + NormalizarRefNombre(origen, l.Hoja())
+	p["formula"], p["values"] = ref, l.conListaViva(Validacion{Formula: ref}, l.Activa()).Valores
 	return p, true
 }
 
@@ -737,7 +753,7 @@ func (f *formValidacion) carga(rango string) (map[string]any, bool) {
 		if strings.TrimSpace(f.formula) == "" {
 			return nil, false
 		}
-		p["type"], p["formula"] = "formula", strings.TrimSpace(f.formula)
+		p["type"], p["formula"] = "formula", formula.AlGuardar(strings.TrimSpace(f.formula), region)
 	default:
 		dos := f.op == "between" || f.op == "notBetween"
 		if _, ok := operando(f.tipo, f.a); !ok {
@@ -762,13 +778,13 @@ func etiquetaValidacion(c *editor.Contexto, v Validacion) string {
 	switch v.Tipo {
 	case "", "list":
 		if v.Formula != "" {
-			return strings.TrimPrefix(v.Formula, "=")
+			return strings.TrimPrefix(formula.AlEnsenar(v.Formula, region), "=")
 		}
 		return strings.Join(v.Valores, ", ")
 	case "checkbox":
 		return c.Traducir("sheet.checkbox")
 	case "formula":
-		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": v.Formula})
+		return c.Traducir("sheet.condLabel.formula", i18n.Vars{"formula": formula.AlEnsenar(v.Formula, region)})
 	}
 	op := map[string]string{"eq": "=", "ne": "≠", "gt": ">", "lt": "<", "ge": "≥", "le": "≤"}[v.Op]
 	operandos := v.A

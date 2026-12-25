@@ -28,6 +28,7 @@ import {
   FlechasTira,
   mascaraScrollX,
   useScrollRestante,
+  useAvisoAlSalir,
   useToast,
   useUltimo,
   type VirtualListHandle,
@@ -36,14 +37,20 @@ import { useI18n } from '@sytue/i18n/preact';
 import type { DriveResource } from '@sytue/api-clients';
 import { MatrixSecurityError, PrivateDriveError } from '@sytue/offline/matrix';
 import { fusionEnCurso } from '@sytue/offline/vault';
-import { freePrivateDriveName } from '@sytue/offline/vault/drive';
+import { fitPrivateDriveName, freePrivateDriveName } from '@sytue/offline/vault/drive';
 import {
   FranjaDelDiario,
   avisoDeFallo,
   lineasDelDiario,
   textosDelDiario,
 } from '@sytue/shell/vault';
-import { usePrivateDrive, ZipDemasiadoGrande, type Cambio } from '../client/private-browser.js';
+import {
+  MAX_DESCARGA_BOVEDA,
+  usePrivateDrive,
+  ZipDemasiadoGrande,
+  type Cambio,
+  type SubidaEnEspera,
+} from '../client/private-browser.js';
 import { useT, type DriveMessageKey } from '../i18n/index.js';
 import { accionDeEvento, gruposDeAtajos, type AccionAtajo } from '../lib/atajos.js';
 import {
@@ -73,7 +80,13 @@ import {
   ordenarRecursos,
   type Vista,
 } from '../lib/orden.js';
-import { admiteSubirCarpeta, entradasDeCarpeta } from '../lib/subir-carpeta.js';
+import { motivoDeFallo, primerosNombres, type MotivoEspera } from '../lib/subida.js';
+import {
+  admiteSubirCarpeta,
+  entradasDeCarpeta,
+  entradasDelArrastre,
+  type EntradaCarpeta,
+} from '../lib/subir-carpeta.js';
 import { FILTROS_TIPO, filtrarPorTipo, migasDe, vecinoDe, type FiltroTipo } from '../lib/tipos.js';
 import { DetailsDialog } from './DetailsDialog.js';
 import { EspacioDialog, type VistaEspacio } from './EspacioDialog.js';
@@ -89,14 +102,16 @@ import { SelectorOrden, useOrdenRecordado } from './SelectorOrden.js';
 import { TextoDialog } from './TextoDialog.js';
 import { VersionsDialog } from './VersionsDialog.js';
 import {
-  collectDropEntries,
   FileGrid,
   FileList,
   FileListSkeleton,
   MoveDialog,
+  MovimientoDrive,
+  NuevosDocumentos,
   RECENT_GROUP_TITLE,
   TrashView,
-  type UploadEntry,
+  useMoverArrastrando,
+  useNuevoDoc,
 } from './FileBrowser.js';
 
 /** Los atajos que esta vista atiende: los de crear y buscar, la hoja y, desde que la
@@ -188,11 +203,16 @@ const ROTULO_TAMANO: Record<TamanoBusqueda, DriveMessageKey> = {
 };
 
 /** Un fichero que subir y la carpeta en que se pidió (la abierta al elegirlo). */
-type Subida = { readonly base: string; readonly entry: UploadEntry };
+type Subida = SubidaEnEspera;
 /** El nombre de lo que no se subió, con su subcarpeta si venía de una carpeta. */
 const nombreDe = ({ entry }: Subida): string =>
-  (entry.dir ? entry.dir + '/' : '') + entry.file.name;
-const nombresDe = (lote: readonly Subida[]): string => lote.map(nombreDe).join(', ');
+  [entry.dir, entry.file?.name].filter(Boolean).join('/');
+/** Por qué sigue sin subirse lo que espera; lo de una fusión lo dice la puerta. */
+const ROTULO_ESPERA: Record<Exclude<MotivoEspera, 'fusion'>, DriveMessageKey> = {
+  red: 'files.waiting.network',
+  sitio: 'files.waiting.space',
+  fallo: 'files.waiting.failed',
+};
 const parent = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/';
 const join = (path: string, name: string) => (path === '/' ? '/' + name : path + '/' + name);
 function remember(item: DriveResource) {
@@ -374,8 +394,12 @@ function PrivateFilesContent({
   // los datos de la bóveda abierta (`subidasEnEspera`), que siguen al cambiar de sección;
   // el estado de aquí solo es para volver a pintar.
   const [enEspera, pintarEnEspera] = useState<readonly Subida[]>(() => data.subidasEnEspera);
-  const setEnEspera = (cambio: (antes: readonly Subida[]) => readonly Subida[]) =>
-    pintarEnEspera(data.cambiarSubidasEnEspera(cambio));
+  const setEnEspera = (
+    cambio: (antes: readonly Subida[]) => readonly Subida[],
+    motivo: MotivoEspera | null,
+  ) => pintarEnEspera(data.cambiarSubidasEnEspera(cambio, motivo));
+  const nombresDe = (nombres: readonly string[]) =>
+    primerosNombres(nombres, (count) => t('files.upload.andMore', { count }));
   // Y lo que sigue en el diario de la bóveda tras reanudarlo (`session.pendientes`): al
   // abrir Drive se reanuda solo, y lo que no terminaba se devolvía sin que nadie lo
   // mirara, así que la franja no decía nada de ello. Lo que paró la fusión espera con lo
@@ -386,7 +410,10 @@ function PrivateFilesContent({
   // La franja es la de `@sytue/shell/vault`, la misma que enseñan Photos y la ofimática
   // cuando reanudan este diario; aquí con los textos de Drive y lo que espera con su
   // fichero delante.
-  const lineasDelDiarioDeDrive = lineasDelDiario(data.session, enEspera.map(nombreDe));
+  const lineasDelDiarioDeDrive = lineasDelDiario(
+    data.session,
+    enEspera.length > 0 ? [nombresDe(enEspera.map(nombreDe))] : [],
+  );
   // `sytue:app-ready`: la carpeta ya enseña sus archivos (o por qué no).
   useEffect(() => {
     if (items !== null || failed) marcarAppLista();
@@ -402,6 +429,7 @@ function PrivateFilesContent({
     [name, setName] = useState('');
   const requestsRef = useRef<AbortSignal | null>(null);
   const fetchingRef = useRef(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null),
     carpetaRef = useRef<HTMLInputElement>(null);
   // «Subir carpeta», donde el navegador tiene selector de carpetas (en el servidor no hay
@@ -436,7 +464,7 @@ function PrivateFilesContent({
         setPath(item.isDirectory ? item.path : parent(item.path));
         if (!item.isDirectory) setPreview(item);
         else if (initial.get('preview'))
-          setPreview(await data.resolve(initial.get('preview')!, signal));
+          setPreview(await data.resolve(initial.get('preview')!, signal, 'file'));
         if (signal.aborted) return;
         remember(item);
         setInitialized(true);
@@ -460,6 +488,20 @@ function PrivateFilesContent({
     data.session.events.addEventListener('change', refresh);
     return () => data.session.events.removeEventListener('change', refresh);
   }, [data]);
+  useEffect(() => {
+    // Otro equipo quitó la carpeta justo mientras se ponía algo en ella (`landed`).
+    const movido = () =>
+      toast.notify({
+        tone: 'warning',
+        title: t('files.upload.moved', { folder: t('nav.myDrive') }),
+      });
+    data.session.events.addEventListener('displaced', movido);
+    data
+      .apartado()
+      .then((hay) => hay && toast.notify({ tone: 'warning', title: t('files.aside') }))
+      .catch(() => {});
+    return () => data.session.events.removeEventListener('displaced', movido);
+  }, [data, t, toast]);
   useEffect(() => {
     if (!initialized) return;
     const controller = new AbortController();
@@ -615,6 +657,15 @@ function PrivateFilesContent({
       return next;
     });
   };
+  /** El fichero o la carpeta que tiene el foco del teclado, si lo tiene uno. */
+  const conFoco = (): DriveResource | undefined => {
+    const el = document.activeElement?.closest<HTMLElement>('[data-drive-fila],[data-drive-item]');
+    if (!el || !panelRef.current?.contains(el)) return undefined;
+    const { driveItem, driveFila } = el.dataset;
+    return driveItem === undefined
+      ? visibles?.[Number(driveFila)]
+      : visibles?.find((it) => it.path === driveItem);
+  };
   const toggleSelectAll = () => {
     setSelected(todoMarcado ? new Set() : new Set(seleccionables));
     anclaRef.current = -1;
@@ -651,6 +702,10 @@ function PrivateFilesContent({
   // Un fichero se descifra y se entrega tal cual; una carpeta, o varios elegidos, en un
   // ZIP armado aquí (`data.zip`): el del servicio no ve los ficheros de la bóveda.
   const [zipando, setZipando] = useState(false);
+  // Las descargas grandes en curso, cada una con su barra y su «Cancelar».
+  const [descargas, setDescargas] = useState<
+    readonly { controller: AbortController; name: string; parte: number }[]
+  >([]);
   const descargarZip = (lote: DriveResource[]) => {
     if (!lote.length || zipando) return;
     setZipando(true);
@@ -669,9 +724,31 @@ function PrivateFilesContent({
       descargarZip([item]);
       return;
     }
+    if ((item.size ?? 0) > MAX_DESCARGA_BOVEDA) {
+      toast.notify({ tone: 'warning', title: t('files.download.tooLarge', { name: item.name }) });
+      return;
+    }
+    const controller = new AbortController(),
+      total = item.size ?? 0,
+      // Lo pequeño sale en un momento: la barra solo parpadearía.
+      seVe = total > 16 * 1024 * 1024;
+    const poner = (hecho: number) =>
+      setDescargas((antes) => [
+        ...antes.filter((d) => d.controller !== controller),
+        { controller, name: item.name, parte: hecho / total },
+      ]);
+    if (seVe) poner(0);
     void data
-      .download(item)
-      .catch(() => toast.notify({ tone: 'danger', title: t('preview.failed') }));
+      .download(item, controller.signal, undefined, seVe ? poner : undefined)
+      .catch(() => {
+        if (!controller.signal.aborted)
+          toast.notify({
+            tone: 'danger',
+            title: t('preview.failed'),
+            description: item.name,
+          });
+      })
+      .finally(() => setDescargas((antes) => antes.filter((d) => d.controller !== controller)));
   };
   const open = (item: DriveResource, marca?: string) => {
     if (item.isDirectory) {
@@ -945,8 +1022,8 @@ function PrivateFilesContent({
   const remove = (item: DriveResource) => {
     if (busy) return;
     setBusy(true);
-    void data.api
-      .remove(item.path)
+    void data
+      .tirar(item)
       .then(() => {
         reload();
         toast.notify({
@@ -989,15 +1066,19 @@ function PrivateFilesContent({
   const alPulsarAtajo = useUltimo((e: KeyboardEvent): void => {
     const puedeCrear = section === 'my' && initialized && !busy;
     const accion = accionDeEvento(e, { offline: false });
-    const una = seleccionados.length === 1 ? seleccionados[0] : undefined;
+    // Sin nada marcado, Supr y F2 son del que tiene el foco, como en cualquier explorador:
+    // con las flechas se llega a un fichero y la tecla no hacía nada.
+    const una = seleccionados.length > 1 ? undefined : (seleccionados[0] ?? conFoco());
     if (accion === 'help') setAtajosOpen(true);
     else if (accion === 'toggleView') cambiarVista(vista === 'list' ? 'grid' : 'list');
     else if (accion === 'selectAll' && seleccionables.length > 0)
       setSelected(new Set(seleccionables));
     else if (accion === 'trash' && !busy && seleccionados.length > 1)
       setLotePapelera(seleccionados);
-    else if (accion === 'trash' && !busy && una) remove(una);
-    else if (accion === 'rename' && !busy && una) {
+    else if (accion === 'trash' && !busy && una) {
+      // Mantener Supr no va tirando uno tras otro.
+      if (!e.repeat) remove(una);
+    } else if (accion === 'rename' && !busy && una) {
       setName(una.name);
       setEdit({ kind: 'rename', item: una });
     } else if (accion === 'rename' && !busy && seleccionados.length > 1)
@@ -1019,7 +1100,7 @@ function PrivateFilesContent({
   // Pegar: una captura o unos ficheros se suben a la carpeta abierta; un texto abre el
   // editor con él, para ponerle nombre antes de guardarlo.
   const alPegar = useUltimo((e: ClipboardEvent): void => {
-    if (section !== 'my' || !initialized || busy) return;
+    if (section !== 'my' || !initialized) return;
     if (enCampoDeTexto(e.target) || haySuperposicionAbierta()) return;
     const files = Array.from(e.clipboardData?.files ?? []);
     if (files.length > 0) {
@@ -1064,178 +1145,268 @@ function PrivateFilesContent({
   // Si se va de la sección con la pregunta abierta, lo que choca no se sube.
   const preguntaRef = useUltimo(pregunta);
   useEffect(() => () => preguntaRef.current?.decidir('omitir', true), [preguntaRef]);
-  /** Antes de subir: por cada fichero que se llama como otro de su carpeta se pregunta. Lo
-   *  que no se quiere subir sale de la lista. */
-  async function decidirRepetidos(
+  /**
+   * Con qué nombre va cada cosa, antes de subir: los del disco se ajustan a lo que admite
+   * Drive (`fitPrivateDriveName`), y por cada fichero que se llama como otro de su carpeta
+   * se pregunta. Lo que no se quiere subir sale de la lista. Dos del mismo lote nunca se
+   * pisan: el segundo lleva un nombre libre.
+   */
+  async function colocar(
     lote: readonly Subida[],
     signal: AbortSignal,
+    preguntar: boolean,
   ): Promise<readonly Subida[]> {
-    const carpetas = new Map<string, Map<string, DriveResource>>();
-    const ficherosDe = async (ruta: string) => {
-      let hay = carpetas.get(ruta);
-      if (!hay) {
-        hay = new Map();
+    type Carpeta = { hay: Map<string, DriveResource>; cogidos: Set<string>; puestos: Set<string> };
+    const carpetas = new Map<string, Carpeta>();
+    const carpetaDe = async (ruta: string): Promise<Carpeta> => {
+      let carpeta = carpetas.get(ruta);
+      if (!carpeta) {
+        const hay = new Map<string, DriveResource>();
         try {
           for (const it of await data.hijos(ruta, signal))
-            if (!it.isDirectory) hay.set(it.name, it);
+            if (!it.isDirectory) hay.set(it.name.normalize('NFC'), it);
         } catch (error) {
           // La carpeta que se sube todavía no existe: no hay con qué chocar.
           if (!(error instanceof PrivateDriveError) || error.reason !== 'not_found') throw error;
         }
-        carpetas.set(ruta, hay);
+        carpeta = { hay, cogidos: new Set(hay.keys()), puestos: new Set() };
+        carpetas.set(ruta, carpeta);
       }
-      return hay;
+      return carpeta;
     };
-    const casos: { subida: Subida; hay: Map<string, DriveResource>; choca: boolean }[] = [];
-    for (const subida of lote) {
-      const hay = await ficherosDe(
-        subida.entry.dir.split('/').filter(Boolean).reduce(join, subida.base),
-      );
-      casos.push({ subida, hay, choca: hay.has(subida.entry.file.name) });
+    const casos: { base: string; dir: string; file: File | null; nombre: string; en: Carpeta }[] =
+      [];
+    for (const { base, entry } of lote) {
+      const tramos = entry.dir.split('/').filter(Boolean).map(fitPrivateDriveName);
+      casos.push({
+        base,
+        dir: tramos.join('/'),
+        file: entry.file,
+        nombre: entry.file ? fitPrivateDriveName(entry.file.name) : '',
+        en: await carpetaDe(tramos.reduce(join, base)),
+      });
     }
-    let restantes = casos.filter((c) => c.choca).length,
+    const choca = ({ file, nombre, en }: (typeof casos)[number]) =>
+      preguntar && !!file && en.hay.has(nombre) && !en.puestos.has(nombre);
+    let restantes = casos.filter(choca).length,
       paraTodos: DecisionRepetido | null = null;
     const out: Subida[] = [];
-    for (const { subida, hay, choca } of casos) {
-      const { file, dir } = subida.entry;
-      if (!choca) {
-        out.push(subida);
+    for (const caso of casos) {
+      const { base, dir, file, en } = caso,
+        existente = en.hay.get(caso.nombre);
+      let nombre = caso.nombre,
+        que: DecisionRepetido = en.puestos.has(nombre) ? 'ambos' : 'version';
+      if (!file) {
+        out.push({ base, entry: { file, dir } });
         continue;
       }
-      restantes--;
-      const existente = hay.get(file.name)!;
-      const que: DecisionRepetido =
-        paraTodos ??
-        (await new Promise<DecisionRepetido>((resolve) =>
-          setPregunta({
-            file,
-            existente,
-            restantes,
-            decidir: (que, todos) => {
-              if (todos) paraTodos = que;
-              setPregunta(null);
-              resolve(que);
-            },
-          }),
-        ));
-      signal.throwIfAborted();
-      if (que === 'version') out.push(subida);
-      else if (que === 'ambos') {
-        const libre = freePrivateDriveName(file.name, new Set(hay.keys()));
-        hay.set(libre, existente);
-        out.push({
-          base: subida.base,
-          entry: {
-            dir,
-            file: new File([file], libre, { type: file.type, lastModified: file.lastModified }),
-          },
-        });
+      if (choca(caso)) {
+        restantes--;
+        que =
+          paraTodos ??
+          (await new Promise<DecisionRepetido>((resolve) =>
+            setPregunta({
+              file,
+              existente: existente!,
+              restantes,
+              decidir: (que, todos) => {
+                if (todos) paraTodos = que;
+                setPregunta(null);
+                resolve(que);
+              },
+            }),
+          ));
+        signal.throwIfAborted();
+        if (que === 'omitir') continue;
       }
+      if (que === 'ambos') nombre = freePrivateDriveName(nombre, en.cogidos);
+      en.cogidos.add(nombre);
+      en.puestos.add(nombre);
+      // Una versión nueva va con el nombre de lo que hay, que puede llevar la tilde en dos.
+      if (que === 'version' && existente) nombre = existente.name;
+      out.push({
+        base,
+        entry: {
+          dir,
+          file:
+            nombre === file.name
+              ? file
+              : new File([file], nombre, { type: file.type, lastModified: file.lastModified }),
+        },
+      });
     }
     return out;
   }
-  /**
-   * Sube `lote` en orden, cada fichero a su carpeta (`base`, la abierta al elegirlo). Si
-   * una fusión en curso lo para (`fusionEnCurso`), no es un fallo: lo que quedaba pasa a
-   * `enEspera` y se dice sin rojo. El que chocó, si ya está cifrado en el diario de la
-   * bóveda (lo normal), no espera aquí: es del diario, lo nombra la franja desde él y lo
-   * publica la próxima reanudación (ver el `catch`).
-   */
-  async function upload(
+  // Las subidas van de una en una: lo que se suelta mientras otra (o cualquier otra cosa)
+  // está en curso espera su turno. Antes se ignoraba sin decir nada.
+  const ocupadoRef = useUltimo(busy);
+  const alQuedarLibre = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (!busy) for (const seguir of alQuedarLibre.current.splice(0)) seguir();
+  }, [busy]);
+  // Al irse de la sección, lo que esperaba sigue.
+  useEffect(
+    () => () => {
+      ocupadoRef.current = false;
+      for (const seguir of alQuedarLibre.current.splice(0)) seguir();
+    },
+    [ocupadoRef],
+  );
+  useAvisoAlSalir(subida !== null && !subida.copia);
+  const turnoRef = useRef<Promise<unknown>>(Promise.resolve());
+  function upload(
     pedido: readonly Subida[],
     // Lo que se reintenta y lo que se extrae a una carpeta nueva ya está decidido.
-    { preguntar = true }: { preguntar?: boolean } = {},
+    { preguntar = true, ilegibles = [] }: { preguntar?: boolean; ilegibles?: string[] } = {},
   ): Promise<boolean> {
-    if (busy || !initialized || section !== 'my' || !pedido.length) return false;
+    if (!initialized || section !== 'my' || pedido.length + ilegibles.length === 0)
+      return Promise.resolve(false);
+    if (ocupadoRef.current)
+      toast.notify({ tone: 'info', title: t('files.upload.queued', { count: pedido.length }) });
+    const mia = turnoRef.current.then(async () => {
+      while (ocupadoRef.current)
+        await new Promise<void>((seguir) => alQuedarLibre.current.push(seguir));
+      return subirLote(pedido, preguntar, ilegibles);
+    });
+    turnoRef.current = mia;
+    return mia;
+  }
+  /** Un fichero a su carpeta, que se crea si falta. Devuelve su ruta en cuanto se sabe. */
+  async function subirUno(
+    { base, entry }: Subida,
+    creadas: Set<string>,
+    enRuta: (ruta: string) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let destino = base;
+    for (const tramo of entry.dir.split('/').filter(Boolean)) {
+      destino = join(destino, tramo);
+      if (creadas.has(destino)) continue;
+      // Existing folders are reused; a file or a conflict never becomes a guessed destination.
+      try {
+        await data.resolve(destino, signal, 'folder');
+      } catch (error) {
+        if (!(error instanceof PrivateDriveError) || error.reason !== 'not_found') throw error;
+        await data.api.createFolder(destino);
+      }
+      creadas.add(destino);
+    }
+    if (!entry.file) return;
+    const ruta = join(destino, entry.file.name);
+    enRuta(ruta);
+    await data.subir(ruta, entry.file, signal);
+  }
+  /**
+   * Sube `lote` en orden, cada fichero a su carpeta (`base`, la abierta al elegirlo). Un
+   * fichero que falla no deja sin subir los demás. Lo que no se subió, sea por lo que sea,
+   * pasa a `enEspera` y se dice por qué, con «Reintentar»: nadie tiene que volver a elegir
+   * lo que falta. Solo se para antes del final sin red (dos fallos seguidos) o con una
+   * fusión en curso (`fusionEnCurso`), que no es un fallo y se dice sin rojo.
+   */
+  async function subirLote(
+    pedido: readonly Subida[],
+    preguntar: boolean,
+    ilegibles: readonly string[],
+  ): Promise<boolean> {
     setBusy(true);
     const controller = new AbortController(),
       { signal } = controller;
     pararRef.current = controller;
-    let actual = 0,
-      lote = pedido,
-      // Dónde se estaba subiendo el fichero `actual` (vacío mientras se crean sus carpetas).
-      ruta = '';
+    let lote = pedido,
+      hechas = 0,
+      motivo: MotivoEspera | null = null,
+      // El menor que no cupo: los que ocupan lo mismo o más, tampoco.
+      noCabe = Infinity,
+      seguidos = 0,
+      chocada: { subida: Subida; ruta: string } | null = null;
+    const faltan: Subida[] = [];
+    const creadas = new Set<string>();
+    let i = 0;
     try {
-      if (preguntar) lote = await decidirRepetidos(pedido, signal);
-      if (lote.length === 0) return true;
-      const made = new Set<string>();
-      for (const [i, { base, entry }] of lote.entries()) {
+      lote = await colocar(pedido, signal, preguntar);
+      for (; i < lote.length; i++) {
         signal.throwIfAborted();
-        actual = i;
-        ruta = '';
-        setSubida({ current: i + 1, total: lote.length, name: entry.file.name });
-        let target = base;
-        for (const part of entry.dir.split('/').filter(Boolean)) {
-          if (part === '.' || part === '..') throw new MatrixSecurityError('reference');
-          target = join(target, part);
-          if (!made.has(target)) {
-            // Existing folders are reused; a file or a conflict never becomes a guessed destination.
-            try {
-              const found = await data.resolve(target);
-              if (!found.isDirectory) throw new MatrixSecurityError('reference');
-            } catch (error) {
-              if (!(error instanceof PrivateDriveError) || error.reason !== 'not_found')
-                throw error;
-              await data.api.createFolder(target);
-            }
-            made.add(target);
+        const subida = lote[i]!,
+          { file, dir } = subida.entry;
+        let ruta = '';
+        setSubida({ current: i + 1, total: lote.length, name: file?.name ?? dir });
+        if (file && file.size >= noCabe) {
+          faltan.push(subida);
+          continue;
+        }
+        try {
+          await subirUno(subida, creadas, (r) => (ruta = r), signal);
+          hechas++;
+          seguidos = 0;
+        } catch (error) {
+          signal.throwIfAborted();
+          faltan.push(subida);
+          if (fusionEnCurso(error)) {
+            motivo = 'fusion';
+            chocada = ruta ? { subida, ruta } : null;
+          } else if (motivo !== 'sitio') motivo = motivoDeFallo(error);
+          if (motivo === 'sitio' && file) noCabe = Math.min(noCabe, file.size);
+          seguidos = motivoDeFallo(error) === 'red' ? seguidos + 1 : 0;
+          if (motivo === 'fusion' || seguidos === 2) {
+            i++;
+            break;
           }
         }
-        ruta = join(target, entry.file.name);
-        await data.subir(ruta, entry.file, signal);
-        actual = i + 1;
       }
-      setEnEspera((antes) => antes.filter((x) => !pedido.includes(x)));
-      reload();
-      toast.notify({ tone: 'success', title: t('files.upload.done', { count: lote.length }) });
-      return true;
+      faltan.push(...lote.slice(i));
     } catch (error) {
-      // Lo que ya subió sale de la espera pase lo que pase: si se quedaba, cada
-      // «Reintentar» lo volvía a subir como una versión nueva del mismo fichero. Lo que
-      // falta solo espera si lo paró la fusión, sin repetir nada solo (puede durar, y lo
-      // reintenta la persona). Con otro fallo la franja diría algo falso: se dice el
-      // fallo, con lo que no se subió.
-      //
-      // Y la que chocó con la fusión no espera aquí si quedó a cargo del diario de la
-      // bóveda (lo normal: la intención y el fichero cifrado se guardan antes de publicar).
-      // La termina cualquier reanudación: «Reintentar» del rojo, otra pestaña o una app que
-      // consume el Drive (Photos, la ofimática). Si esperaba también aquí, la franja la
-      // volvía a subir después con su fichero, como una versión de más. Así cada subida
-      // está en un solo sitio, y se nombra desde él: lo del diario, por la reanudación que
-      // se hace al momento. En la duda (no se pudo mirar), espera aquí: una versión de más
-      // antes que una subida perdida.
-      const parada = signal.aborted;
-      const fusion = !parada && fusionEnCurso(error);
-      const faltan = lote.slice(actual);
-      const chocada = faltan[0];
-      const enDiario =
-        fusion && chocada && ruta
-          ? await data.subidaEnElDiario(ruta, chocada.entry.file).catch(() => false)
-          : false;
-      setEnEspera((antes) => [
-        ...antes.filter((x) => !pedido.includes(x)),
-        ...(fusion ? faltan.slice(enDiario ? 1 : 0) : []),
-      ]);
-      if (enDiario) await data.session.resume().catch(() => {});
-      // Cancelado no es un fallo: se dice hasta dónde llegó.
-      if (parada)
-        toast.notify({ tone: 'info', title: t('files.upload.canceled', { count: actual }) });
-      else if (!fusion)
-        toast.notify({
-          tone: 'danger',
-          title: t('shared.uploadFailed'),
-          description: nombresDe(faltan),
-        });
-      reload();
-      return false;
-    } finally {
-      pararRef.current = null;
-      setSubida(null);
-      setBusy(false);
+      // Cancelado, o ni siquiera se pudo mirar qué hay en la carpeta.
+      faltan.push(...lote.slice(i));
+      if (!signal.aborted) motivo = fusionEnCurso(error) ? 'fusion' : motivoDeFallo(error);
     }
+    // La que chocó con la fusión no espera aquí si quedó a cargo del diario de la bóveda
+    // (lo normal: la intención y el fichero cifrado se guardan antes de publicar). La
+    // termina cualquier reanudación: «Reintentar» del rojo, otra pestaña o una app que
+    // consume el Drive (Photos, la ofimática). Así cada subida está en un solo sitio, y se
+    // nombra desde él. En la duda (no se pudo mirar), espera aquí: volver a subir lo que ya
+    // está no deja otra versión.
+    const enDiario =
+      chocada &&
+      (await data.subidaEnElDiario(chocada.ruta, chocada.subida.entry.file!).catch(() => false));
+    const cancelado = signal.aborted;
+    const esperan = cancelado
+      ? []
+      : enDiario
+        ? faltan.filter((x) => x !== chocada!.subida)
+        : faltan;
+    setEnEspera((antes) => [...antes.filter((x) => !pedido.includes(x)), ...esperan], motivo);
+    if (enDiario) await data.session.resume().catch(() => {});
+    const total = lote.length + ilegibles.length,
+      malos = [...ilegibles, ...faltan.map(nombreDe)];
+    // Cancelado no es un fallo: se dice hasta dónde llegó.
+    if (cancelado)
+      toast.notify({ tone: 'info', title: t('files.upload.canceled', { count: hechas }) });
+    else if (malos.length > 0 && motivo !== 'fusion')
+      toast.notify({
+        tone: 'danger',
+        title:
+          motivo === 'sitio'
+            ? t('files.upload.quota', { uploaded: hechas, count: total })
+            : total === 1
+              ? t('shared.uploadFailed')
+              : t('files.upload.partial', {
+                  uploaded: hechas,
+                  count: total,
+                  failed: malos.length,
+                }),
+        description: nombresDe(malos),
+      });
+    else if (malos.length === 0 && lote.length > 0)
+      toast.notify({ tone: 'success', title: t('files.upload.done', { count: lote.length }) });
+    reload();
+    pararRef.current = null;
+    setSubida(null);
+    setBusy(false);
+    ocupadoRef.current = false;
+    return !cancelado && malos.length === 0;
   }
   /** Lo que se sacó de un ZIP, a una carpeta nueva con su nombre y junto a él. */
-  async function extraerZip(zip: DriveResource, ficheros: UploadEntry[]) {
+  async function extraerZip(zip: DriveResource, ficheros: EntradaCarpeta[]) {
     setPreview(null);
     try {
       const base = parent(zip.path),
@@ -1283,7 +1454,7 @@ function PrivateFilesContent({
     const lote = lotePapelera;
     if (busy || !lote?.length) return;
     setLotePapelera(null);
-    const r = await porLotes(lote, (it) => data.api.remove(it.path)),
+    const r = await porLotes(lote, (it) => data.tirar(it)),
       { hechos } = r;
     limpiarSeleccion();
     reload();
@@ -1390,6 +1561,31 @@ function PrivateFilesContent({
       .catch(() => toast.notify({ tone: 'danger', title: t('files.error.loadTitle') }))
       .finally(() => setBusy(false));
   };
+  const nuevoDoc = useNuevoDoc();
+  /** Lo arrastrado a una carpeta, con su «Deshacer». */
+  async function moverA(rutas: string[], destino: string) {
+    const van = (visibles ?? []).filter((it) => rutas.includes(it.path)),
+      cambios: Cambio[] = [];
+    const r = await porLotes(van, async (it) => {
+      cambios.push(await data.mover(it, destino));
+    });
+    limpiarSeleccion();
+    reload();
+    avisarLote(
+      r,
+      t('files.move.done', { count: r.hechos.length }),
+      t('files.batch.moveFailed'),
+      cambios,
+    );
+  }
+  const arrastre = useMoverArrastrando({
+    ruta: path,
+    panel: panelRef,
+    inactivo: busy || !initialized,
+    marcados: seleccionados,
+    mover: (rutas, destino) => void moverA(rutas, destino),
+    elegir: (item) => setMoviendo({ items: [item], cambios: [] }),
+  });
   const puedeSubir = section === 'my' && initialized;
   const conFicheros = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
   // La rejilla de la bóveda: sin miniaturas (no se descifra un fichero para pintar una
@@ -1420,6 +1616,8 @@ function PrivateFilesContent({
       selectedIds={selected}
       selectionActive={nSel > 0}
       onToggleSelect={(item, i, shift) => toggleSelect(item, desde + i, shift)}
+      onDragItem={arrastre.onDragItem}
+      onDropOnFolder={arrastre.onDropOnFolder}
     />
   );
   const selectorVista = (
@@ -1434,14 +1632,15 @@ function PrivateFilesContent({
       onChange={cambiarVista}
     />
   );
-  return (
+  const pantalla = (
     <div
+      ref={panelRef}
       class="relative flex h-full min-h-[60dvh] flex-col"
       onDragEnter={(event) => {
         if (!conFicheros(event) || !puedeSubir) return;
         event.preventDefault();
         profundidadRef.current += 1;
-        if (!busy) setArrastrando(true);
+        setArrastrando(true);
       }}
       onDragLeave={(event) => {
         if (!conFicheros(event)) return;
@@ -1459,8 +1658,13 @@ function PrivateFilesContent({
         setArrastrando(false);
         if (!event.dataTransfer?.types.includes('Files')) return;
         event.preventDefault();
-        void collectDropEntries(event.dataTransfer)
-          .then((entries) => upload(entries.map((entry) => ({ base: path, entry }))))
+        void entradasDelArrastre(event.dataTransfer)
+          .then(({ entradas, ilegibles }) =>
+            upload(
+              entradas.map((entry) => ({ base: path, entry })),
+              { ilegibles },
+            ),
+          )
           .catch(() => toast.notify({ tone: 'danger', title: t('shared.uploadFailed') }));
       }}
     >
@@ -1538,11 +1742,28 @@ function PrivateFilesContent({
             ) : null}
             {/* «Actualizar», no «Reintentar»: el botón está siempre en la barra, y con el rótulo
                 del reintento una carpeta sana parecía haber fallado. */}
-            <Button variant="secondary" size="sm" disabled={busy || !initialized} onClick={refresh}>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="max-sm:hidden"
+              disabled={busy || !initialized}
+              onClick={refresh}
+            >
               {t('files.refresh')}
             </Button>
+            {/* En el teléfono, solo su icono: con la palabra, en más de la mitad de los
+                idiomas el «⋮» caía él solo a otra fila. */}
+            <IconButton
+              label={t('files.refresh')}
+              class="sm:hidden"
+              disabled={busy || !initialized}
+              onClick={refresh}
+            >
+              <Icon name="rotate" size={18} />
+            </IconButton>
             {selectorVista}
             <Dropdown
+              cierraAlElegir
               label={t('action.more')}
               trigger={(aria) => (
                 <IconButton label={t('action.more')} disabled={!initialized} {...aria}>
@@ -1613,6 +1834,7 @@ function PrivateFilesContent({
               <MenuItem icon={<Icon name="clip" size={16} />} onClick={() => void pegarTexto()}>
                 {t('files.paste.text')}
               </MenuItem>
+              <NuevosDocumentos crear={(kind) => void nuevoDoc(kind)} />
             </>
           }
         />
@@ -1700,82 +1922,81 @@ function PrivateFilesContent({
           onClear={limpiarSeleccion}
           class="px-4"
         >
-          <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5 max-sm:w-full sm:gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Glyph name="folderMove" size={16} />}
-              disabled={busy}
-              onClick={() => setMoviendo({ items: seleccionados, cambios: [] })}
-            >
-              {t('files.selection.move')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Glyph name="download" size={16} />}
-              disabled={busy || zipando}
-              onClick={() => descargarZip(seleccionados)}
-            >
-              {t('files.selection.download')}
-            </Button>
-            <Dropdown
-              label={t('action.more')}
-              trigger={({ onClick, ...aria }) => (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={onClick}
-                  leadingIcon={<Glyph name="more" size={16} />}
-                  {...aria}
-                >
-                  {t('action.more')}
-                </Button>
-              )}
-            >
-              <MenuItem icon={<Glyph name="star" size={16} />} onClick={() => void favoritosLote()}>
-                {t(todosFavoritos ? 'action.removeFavorite' : 'action.addFavorite')}
-              </MenuItem>
-              <MenuItem
-                icon={<Glyph name="pencil" size={16} />}
-                onClick={() => {
-                  if (nSel > 1) void pedirRenombrarLote(seleccionados);
-                  else {
-                    setName(seleccionados[0]!.name);
-                    setEdit({ kind: 'rename', item: seleccionados[0]! });
-                  }
-                }}
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<Glyph name="folderMove" size={16} />}
+            disabled={busy}
+            onClick={() => setMoviendo({ items: seleccionados, cambios: [] })}
+          >
+            {t('files.selection.move')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<Glyph name="download" size={16} />}
+            disabled={busy || zipando}
+            onClick={() => descargarZip(seleccionados)}
+          >
+            {t('files.selection.download')}
+          </Button>
+          <Dropdown
+            cierraAlElegir
+            label={t('action.more')}
+            trigger={({ onClick, ...aria }) => (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={onClick}
+                leadingIcon={<Glyph name="more" size={16} />}
+                {...aria}
               >
-                {t('action.rename')}
-              </MenuItem>
-              {/* La carpeta nace en la que está abierta: desde Recientes o una búsqueda no
-                  se sabría dónde. */}
-              {section === 'my' && !search.trim() ? (
-                <MenuItem
-                  icon={<Glyph name="folder" size={16} />}
-                  onClick={() => {
-                    setName('');
-                    setEdit({ kind: 'create', dentro: seleccionados });
-                  }}
-                >
-                  {t('files.selection.newFolder')}
-                </MenuItem>
-              ) : null}
-            </Dropdown>
-            <Button
-              variant="danger"
-              size="sm"
-              leadingIcon={<Glyph name="trash" size={16} />}
-              disabled={busy}
+                {t('action.more')}
+              </Button>
+            )}
+          >
+            <MenuItem icon={<Glyph name="star" size={16} />} onClick={() => void favoritosLote()}>
+              {t(todosFavoritos ? 'action.removeFavorite' : 'action.addFavorite')}
+            </MenuItem>
+            <MenuItem
+              icon={<Glyph name="pencil" size={16} />}
               onClick={() => {
-                if (nSel === 1) remove(seleccionados[0]!);
-                else setLotePapelera(seleccionados);
+                if (nSel > 1) void pedirRenombrarLote(seleccionados);
+                else {
+                  setName(seleccionados[0]!.name);
+                  setEdit({ kind: 'rename', item: seleccionados[0]! });
+                }
               }}
             >
-              {t('files.selection.trash')}
-            </Button>
-          </div>
+              {t('action.rename')}
+            </MenuItem>
+            {/* La carpeta nace en la que está abierta: desde Recientes o una búsqueda no
+                  se sabría dónde. */}
+            {section === 'my' && !search.trim() ? (
+              <MenuItem
+                icon={<Glyph name="folder" size={16} />}
+                onClick={() => {
+                  setName('');
+                  setEdit({ kind: 'create', dentro: seleccionados });
+                }}
+              >
+                {t('files.selection.newFolder')}
+              </MenuItem>
+            ) : null}
+          </Dropdown>
+          <Button
+            variant="danger"
+            size="sm"
+            leadingIcon={<Glyph name="trash" size={16} />}
+            disabled={busy}
+            onClick={() => {
+              if (nSel === 1) remove(seleccionados[0]!);
+              else setLotePapelera(seleccionados);
+            }}
+          >
+            {t('files.selection.trash')}
+          </Button>
         </BulkActionBar>
       ) : null}
       {/* La subida, fichero a fichero: «Subiendo 2/5: acta.pdf» con su barra. Antes solo
@@ -1817,6 +2038,27 @@ function PrivateFilesContent({
           </Button>
         </div>
       ) : null}
+      {descargas.map((d) => (
+        <div
+          key={d.name}
+          class="border-border bg-bg-subtle flex items-center gap-3 border-b px-4 py-2"
+          data-drive-descarga
+        >
+          <div class="min-w-0 flex-1">
+            <p class="text-text truncate text-sm">
+              {t('files.download.progress', { name: d.name })}
+            </p>
+            <ProgressBar
+              class="mt-1.5"
+              label={t('files.download.progress', { name: d.name })}
+              value={d.parte}
+            />
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => d.controller.abort()}>
+            {t('files.cancel')}
+          </Button>
+        </div>
+      ))}
       {enLote && enLote.total > 1 ? (
         <div
           class="border-border bg-bg-subtle flex items-center gap-3 border-b px-4 py-2"
@@ -1875,6 +2117,9 @@ function PrivateFilesContent({
         alReintentarFallo={() => void reanudar()}
         textos={{
           ...textosDelDiario(t),
+          ...(data.motivoEnEspera === 'fusion' || data.session.pendientes.some((p) => p.fusion)
+            ? {}
+            : { fusion: t(ROTULO_ESPERA[data.motivoEnEspera]) }),
           reintentar: t('files.retry'),
           ocultar: t('files.waiting.hide'),
           fallo: t('shared.uploadFailed'),
@@ -1997,6 +2242,8 @@ function PrivateFilesContent({
           selectedIds={selected}
           selectionActive={nSel > 0}
           onToggleSelect={toggleSelect}
+          onDragItem={arrastre.onDragItem}
+          onDropOnFolder={arrastre.onDropOnFolder}
           allSelected={todoMarcado}
           someSelected={nSel > 0 && !todoMarcado}
           onToggleAll={toggleSelectAll}
@@ -2185,5 +2432,8 @@ function PrivateFilesContent({
         />
       ) : null}
     </div>
+  );
+  return (
+    <MovimientoDrive.Provider value={arrastre.movimiento}>{pantalla}</MovimientoDrive.Provider>
   );
 }

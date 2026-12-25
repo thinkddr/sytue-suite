@@ -73,7 +73,42 @@ func TestLaOperacionDelTextoMarcado(t *testing.T) {
 	if err != nil || r.ContentType != "application/json" || r.NewDocument || json.Unmarshal(r.Data, &m) != nil || !strings.Contains(m.Texto, ";Markiert;#ffcc00;") {
 		t.Errorf("%v %+v", err, m)
 	}
-	if _, err := ApplyToolOperation(d, map[string]string{"op": "texto-marcado", "rotulos": "{"}); err == nil {
-		t.Error("unos rótulos rotos no dan error")
+	for _, campos := range []map[string]string{{"rotulos": "{"}, {"paginas": "9"}, {"lista": "comentarios", "paginas": "x"}} {
+		campos["op"] = "texto-marcado"
+		if _, err := ApplyToolOperation(d, campos); err == nil {
+			t.Errorf("%v no da error", campos)
+		}
+	}
+	// Solo unas páginas, y la hoja de todos los comentarios.
+	for _, c := range []struct {
+		lista, paginas string
+		cuantos, filas int
+	}{{"", "", 2, 3}, {"", "2", 1, 2}, {"comentarios", "", 4, 7}, {"comentarios", "2", 2, 3}} {
+		r, err := ApplyToolOperation(d, map[string]string{"op": "texto-marcado", "formato": "csv", "lista": c.lista, "paginas": c.paginas, "idioma": "es"})
+		var m TextoMarcado
+		if err != nil || json.Unmarshal(r.Data, &m) != nil || m.Cuantos != c.cuantos || strings.Count(m.Texto, "\n") != c.filas {
+			t.Errorf("%+v: %v\n%+v", c, err, m)
+		}
+	}
+}
+
+// Una fila por comentario con el número del resumen, y debajo lo que le contestan.
+func TestLosComentariosEnUnaHoja(t *testing.T) {
+	t.Parallel()
+	d := revisadoEntreTres(t)
+	rotulos := map[string]string{"columna-numero": "N.º", "respuesta": "Respuesta", "Accepted": "Aceptado", "#ffcc00": "Ámbar"}
+	for pagina, quiero := range []string{
+		"1;i (1);Highlight;ana;2026-03-01 10:00;Aceptado;Ámbar;naturales;Son laborables\n" +
+			"1;i (1);Respuesta;Luis;2026-03-01 12:00;;;;Lo miro\n1;i (1);Respuesta;ana;;;;;Gracias\n" +
+			"2;i (1);Text;Luis;2026-03-02 09:15;;;;Falta la fecha\n",
+		"3;1 (2);Square;ana;2026-03-02 08:00;;;;\n4;1 (2);Caret;;;;;plazo;nuevo\n",
+	} {
+		m, err := ComentariosEnHojaPDF(d, "es", OpcionesResumen{Paginas: []int{pagina}, Rotulos: rotulos})
+		if quiero = "\ufeffN.º;Page;Type;Author;Date;Status;Colour;Marked text;Comment\n" + quiero; err != nil || m.Texto != quiero {
+			t.Errorf("%v\n%q", err, m.Texto)
+		}
+	}
+	if m, err := ComentariosEnHojaPDF(paginasDePrueba(t, 1), "es", OpcionesResumen{}); err != nil || m != (TextoMarcado{}) {
+		t.Errorf("sin comentarios: %+v %v", m, err)
 	}
 }

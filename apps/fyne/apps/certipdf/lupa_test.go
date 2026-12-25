@@ -19,6 +19,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // paginaConSitios es un dibujo en el que el color de cada punto dice dónde está: el rojo, a qué
@@ -375,7 +376,7 @@ func TestLaLupaNoEnsenaLaQueNoEs(t *testing.T) {
 	if !blanca(buena) {
 		t.Error("no enseña la nítida")
 	}
-	for i, de := range []dibujoDeLupa{{2, 0, 0, buena.version}, {1, 90, 0, buena.version}, {1, 0, 0, buena.version - 1}} {
+	for i, de := range []dibujoDeLupa{{pagina: 2, version: buena.version}, {pagina: 1, giro: 90, version: buena.version}, {pagina: 1, version: buena.version - 1}, {pagina: 1, version: buena.version, como: api.PDFComoSeVe{LineasFinas: true}}} {
 		if blanca(de) {
 			t.Errorf("%d: enseña la de %v", i, de)
 		}

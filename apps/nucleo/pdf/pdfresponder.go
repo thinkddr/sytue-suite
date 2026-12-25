@@ -18,12 +18,9 @@ package pdf
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
-
-// maxLargoRespuesta acota el texto de una réplica. Es un comentario, no un
-// documento adjunto.
-const maxLargoRespuesta = 8000
 
 // ResponderAAnotacionPDF añade una réplica a la anotación número `indice` de la
 // lista que devuelve AnotacionesDelDocumento.
@@ -42,14 +39,23 @@ var EstadosDeRevision = map[string]bool{
 	"Accepted": true, "Rejected": true, "Cancelled": true, "Completed": true, "None": true,
 }
 
-// MarcarComentarioPDF pone el estado de revisión de un comentario.
+// La marca de visto (tabla 171, /StateModel /Marked): la que cada uno se pone para saber cuáles ha
+// mirado ya.
+const (
+	modeloDeVisto = "Marked"
+	estadoVisto   = "Marked"
+	estadoSinVer  = "Unmarked"
+)
+
+// MarcarComentarioPDF pone el estado de revisión de un comentario, o le pone o quita a `autor` su
+// marca de visto.
 //
 // Es lo que hace usable una revisión de cuarenta comentarios: sin poder cerrar
 // los resueltos, la segunda vuelta obliga a releerlos todos para saber cuáles
 // quedan. La especificación lo guarda como una réplica que en vez de texto lleva
 // /State, así que es el mismo mecanismo que responder.
 func MarcarComentarioPDF(doc *PDFDoc, indice int, estado, autor string) ([]byte, error) {
-	if !EstadosDeRevision[estado] {
+	if !EstadosDeRevision[estado] && estado != estadoVisto && estado != estadoSinVer {
 		return nil, fmt.Errorf("pdf: %q no es un estado de revisión", estado)
 	}
 	return anadirReplica(doc, indice, "", autor, estado)
@@ -74,14 +80,14 @@ func anadirReplica(doc *PDFDoc, indice int, texto, autor, estado string) ([]byte
 			return nil, err
 		}
 	}
-	texto = recortarMetadato(texto)
+	texto = strings.TrimSpace(sinRetornos.Replace(texto))
 	// Una marca de estado no lleva texto —el estado ES el mensaje—, pero una
 	// respuesta sin nada escrito no dice nada y no se escribe.
 	if texto == "" && estado == "" {
 		return nil, fmt.Errorf("pdf: una respuesta sin texto no dice nada")
 	}
-	if len([]rune(texto)) > maxLargoRespuesta {
-		return nil, fmt.Errorf("pdf: la respuesta pasa de %d caracteres", maxLargoRespuesta)
+	if len(texto) > maxTextoDeComentario {
+		return nil, inputError("The text is too long.")
 	}
 
 	padreRef, padre, pagina, ok := doc.anotacionNumero(indice)
@@ -132,6 +138,9 @@ func anadirReplica(doc *PDFDoc, indice int, texto, autor, estado string) ([]byte
 		// «Completed» habla de la revisión o de si alguien la ha marcado.
 		respuesta["State"] = pdfString(estado)
 		respuesta["StateModel"] = pdfString("Review")
+		if !EstadosDeRevision[estado] {
+			respuesta["StateModel"] = pdfString(modeloDeVisto)
+		}
 	}
 
 	respuesta["NM"] = nombreNuevo(numRespuesta, respuesta)

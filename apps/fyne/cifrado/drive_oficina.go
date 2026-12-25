@@ -112,6 +112,7 @@ func NuevoDriveOficina(suite *sesion.Suite, _ fyne.App, _ fyne.Window, translate
 			return ApplicationView{Object: ui.NuevoVacio(translate("matrix.title"), ""), Detach: soltar}, nil
 		},
 		SinSoltar: true,
+		Franja:    true, // Envolver la pone encima del editor
 		AlRetener: d.alRetener,
 	})
 	return d

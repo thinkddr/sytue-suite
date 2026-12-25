@@ -5,8 +5,8 @@
  * El panel «Imprenta»: para qué papel, lo que puede salir mal y dónde está, y la copia que se le
  * manda. Solo lee; la copia deja el documento como estaba.
  */
-import { Button, cx, Icon, Spinner, useUltimo } from '@sytue/ui';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Button, cx, Icon, Spinner } from '@sytue/ui';
+import { useCallback, useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { DocsKey, DocsT } from '../i18n';
 import { leerBase64 } from '../lib/base64';
 import type { Contenido } from './api';
@@ -18,7 +18,6 @@ import {
   useAplicarYCerrar,
   usePaso,
 } from './camposDeDialogo';
-import { mensajeDeError } from './errores';
 import type { FuentePdf } from './fuente';
 import {
   claveDeProblema,
@@ -26,11 +25,11 @@ import {
   DE_PROCESO,
   detalleDe,
   LIMITES,
-  type InformeDeImprenta,
   type OpcionesDeImprenta,
   type ProblemaDeImprenta,
   type SitioDeImprenta,
 } from './imprenta';
+import { useDejarDeSenalar, useLeidoDelDocumento, type VerSitio } from './leidoDelDocumento';
 import type { Aplicar } from './Paneles';
 import { useNombreDePagina } from './rotulos';
 import { leerTintas } from './tintas';
@@ -58,8 +57,7 @@ interface Props {
   fuente: FuentePdf;
   clave: string;
   contenido: Contenido;
-  /** Enseña ese sitio en su página; sin nada, deja de señalarlo. */
-  onVer: (sitio: SitioDeImprenta | null) => void;
+  onVer: VerSitio;
   /** La página que se mira, y que se va a ver como saldrá impresa: hace falta la hoja, sin
    * nada a medio hacer encima. */
   pagina: number;
@@ -70,50 +68,22 @@ interface Props {
   t: DocsT;
 }
 
-function useInforme({ fuente, clave, contenido, t }: Props, opciones: OpcionesDeImprenta) {
-  const [estado, setEstado] = useState<{
-    informe: InformeDeImprenta | null;
-    leyendo: boolean;
-    fallo: string;
-  }>({ informe: null, leyendo: true, fallo: '' });
-  const [intento, setIntento] = useState(0);
-  const conT = useUltimo(t);
-  useEffect(() => {
-    let vale = true;
-    setEstado((e) => ({ ...e, leyendo: true, fallo: '' }));
-    fuente.comprobarImprenta(opciones, clave || undefined).then(
-      (informe) => {
-        if (vale) setEstado({ informe, leyendo: false, fallo: '' });
-      },
-      (e: unknown) => {
-        if (!vale) return;
-        const fallo = mensajeDeError(e, conT.current, 'pdf.error.open');
-        setEstado({ informe: null, leyendo: false, fallo });
-      },
-    );
-    return () => {
-      vale = false;
-    };
-  }, [fuente, clave, contenido, opciones, intento, conT]);
-  return { ...estado, otraVez: () => setIntento((n) => n + 1) };
-}
-
 export function PanelDeImprenta(p: Props) {
   const { t, locale } = p;
   const [opciones, setOpciones] = useState<OpcionesDeImprenta>({});
   const [perfil, setPerfil] = useState<File | null>(null);
   const [copiando, setCopiando] = useState(false);
   const [elegido, setElegido] = useState<SitioDeImprenta | null>(null);
-  const { informe, leyendo, fallo, otraVez } = useInforme(p, opciones);
   const [sueltas] = useState(crearTintas);
   const tintas = useVista()?.tintas ?? sueltas;
   const enTintas = useTintas(tintas, (e) => e.puesta);
-
-  // Lo señalado es de este informe y de este panel. Se quita antes de pintar el siguiente: después,
-  // borraría lo que ya se haya elegido en él.
-  const ver = useUltimo(p.onVer);
-  const dejarDeSenalar = useCallback(() => ver.current(null), [ver]);
-  useLayoutEffect(() => dejarDeSenalar, [informe, dejarDeSenalar]);
+  const { fuente, clave } = p;
+  const leer = useCallback(
+    () => fuente.comprobarImprenta(opciones, clave || undefined),
+    [fuente, clave, opciones],
+  );
+  const { leido: informe, leyendo, fallo, otraVez } = useLeidoDelDocumento(leer, p.contenido, t);
+  useDejarDeSenalar(p.onVer, informe);
 
   const numero = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   const suya = informe?.condicion;

@@ -83,7 +83,7 @@ func (s *sugerencias) poner() bool {
 	s.items, s.clases, s.pista, s.valores = nil, nil, firma{}, false
 	if v := s.lz.valoresAbiertos(); v != nil {
 		s.items, s.valores, s.elegido = v.Valores, true, -1
-		actual := strings.TrimSpace(s.lz.Libro.Crudo(s.lz.Rejilla.sel.C, s.lz.Rejilla.sel.F))
+		actual := strings.TrimSpace(s.lz.Libro.Edicion(s.lz.Rejilla.sel.C, s.lz.Rejilla.sel.F))
 		for i, x := range v.Valores {
 			if x == actual {
 				s.elegido = i // `aria-selected` del valor que ya tiene
@@ -118,7 +118,7 @@ func (s *sugerencias) descripcion(i int) string {
 			return s.lz.t("sheet.ac.column", nil)
 		}
 	}
-	f, _ := buscarFirma(s.items[i])
+	f, _ := buscarFirma(region.NombreIngles(s.items[i]))
 	return f.Resumen
 }
 

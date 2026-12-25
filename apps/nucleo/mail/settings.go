@@ -105,27 +105,21 @@ func (r *Repository) Filters(parent context.Context) ([]api.MailFilter, error) {
 // filters son las reglas en el orden en que se prueban, dentro de una operación ya
 // admitida: las usa también quien recibe el correo (reglas.go).
 func (r *Repository) filters(ctx context.Context, s storage.AtomicCatalogSnapshot) ([]api.MailFilter, error) {
-	values, err := r.list(ctx, s, "filter")
-	if err != nil {
-		return nil, err
-	}
-	defer clearDocuments(values)
 	out := []api.MailFilter{}
 	times := map[string]time.Time{}
-	for id, raw := range values {
-		var value api.MailFilter
-		var dates struct {
-			CreatedAt time.Time `json:"created_at"`
-		}
-		if json.Unmarshal(raw, &value) != nil || value.ID != id || json.Unmarshal(raw, &dates) != nil {
-			return nil, ErrRecord
-		}
-		value.PrivateRevision, err = settingRevision(s, "filter", id)
+	if _, err := r.recorrer(ctx, s, "filter", func(id string, raw []byte) error {
+		value, created, err := reglaDe(raw, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		times[id] = dates.CreatedAt
+		if value.PrivateRevision, err = settingRevision(s, "filter", id); err != nil {
+			return err
+		}
+		times[id] = created
 		out = append(out, value)
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	slices.SortFunc(out, func(a, b api.MailFilter) int {
 		if n := cmp.Compare(a.Priority, b.Priority); n != 0 {
@@ -137,6 +131,18 @@ func (r *Repository) filters(ctx context.Context, s storage.AtomicCatalogSnapsho
 		return cmp.Compare(a.ID, b.ID)
 	})
 	return out, nil
+}
+
+func reglaDe(raw []byte, id string) (api.MailFilter, time.Time, error) {
+	var value api.MailFilter
+	var dates struct {
+		CreatedAt time.Time `json:"created_at"`
+	}
+	err := propio(raw, id, &value)
+	if err == nil && json.Unmarshal(raw, &dates) != nil {
+		err = ErrRecord
+	}
+	return value, dates.CreatedAt, err
 }
 
 func (r *Repository) validateFilter(ctx context.Context, s storage.AtomicCatalogSnapshot, value api.MailFilter) error {

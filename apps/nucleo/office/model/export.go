@@ -359,9 +359,19 @@ func sortedBytesKeys(m map[string][]byte) []string {
 const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
 
 // xmlEscape escapa el texto para contenido XML.
-func xmlEscape(s string) string {
-	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;")
-	return r.Replace(s)
+func xmlEscape(s string) string { return escapadorXML.Replace(sinControlesXML(s)) }
+
+var escapadorXML = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;")
+
+// sinControlesXML quita lo que no puede ir en un XML ni escapado (XML 1.0 §2.2): un tabulador
+// vertical pegado de otro programa dejaba un fichero que Office da por dañado.
+func sinControlesXML(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // splitParagraphs divide el texto plano en párrafos por saltos de línea.

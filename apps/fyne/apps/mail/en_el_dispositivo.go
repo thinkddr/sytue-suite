@@ -6,6 +6,7 @@ package mail
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -33,6 +34,14 @@ const (
 	ClaveBusquedas   = "sytue.mail.busquedas"
 	ClaveFirmas      = "sytue.mail.firmas"
 	ClaveDominios    = "sytue.mail.dominios"
+
+	ClaveMarcarLeido       = "sytue.mail.marcarLeido"
+	ClaveTamanoTexto       = "sytue.mail.tamanoTexto"
+	ClaveRespuesta         = "sytue.mail.respuesta"
+	ClaveCopiaParaMi       = "sytue.mail.copiaParaMi"
+	ClaveImportantes       = "sytue.mail.importantes"
+	ClaveRecordatorios     = "sytue.mail.recordatorios"
+	ClaveNombresDeBusqueda = "sytue.mail.nombresDeBusqueda"
 )
 
 // Los topes, los de la web.
@@ -43,6 +52,39 @@ const (
 	TopeFirmas       = 10
 	TopeSeguimientos = 50
 	topeDominios     = 500
+
+	TopeImportantes   = 100
+	TopeRecordatorios = 50
+	// topeNombreBusqueda es lo que cabe del nombre de una búsqueda, en letras.
+	topeNombreBusqueda = 60
+)
+
+// Cuándo se marca como leído lo que se abre.
+const (
+	LeidoAlAbrir = "abrir"
+	LeidoEspera  = "espera"
+	LeidoAMano   = "mano"
+)
+
+// ModosMarcarLeido son los tres, en el orden del desplegable. El primero es el de siempre.
+var ModosMarcarLeido = []string{LeidoAlAbrir, LeidoEspera, LeidoAMano}
+
+// TamanosTexto son los del cuerpo de un mensaje, en tanto por ciento.
+var TamanosTexto = []int{90, 100, 115, 130, 150}
+
+const tamanoTextoNormal = 100
+
+// Lo que hacen el botón principal del lector y la tecla R.
+const (
+	RespondeAUna  = "una"
+	RespondeATodo = "todos"
+)
+
+// Dónde va la copia para uno mismo de lo que se empieza a escribir.
+const (
+	SinCopiaParaMi = "no"
+	CopiaEnCC      = "cc"
+	CopiaEnCCO     = "cco"
 )
 
 // DiasSeguimiento son los plazos que se ofrecen, en días.
@@ -76,6 +118,18 @@ type FirmaExtra struct {
 	Nombre string `json:"nombre"`
 	Texto  string `json:"texto"`
 	De     string `json:"de"`
+}
+
+// Recordatorio es «Recordármelo»: una conversación que se quiere volver a ver ese día. Como
+// el seguimiento, sin el asunto.
+type Recordatorio struct {
+	Hilo   string `json:"hilo"`
+	Cuando string `json:"cuando"` // ISO
+}
+
+func (r Recordatorio) fecha() (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339, r.Cuando)
+	return t, err == nil
 }
 
 // ---- Leer lo guardado ----
@@ -144,6 +198,66 @@ func normalizarFirmas(v any) []FirmaExtra {
 		}
 		if f.ID != "" && f.Nombre != "" && f.Texto != "" && len(out) < TopeFirmas {
 			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// unoDe es v si es una de las opciones, o la primera, que es la de siempre.
+func unoDe(v any, opciones ...string) string {
+	if s := comoTexto(v); slices.Contains(opciones, s) {
+		return s
+	}
+	return opciones[0]
+}
+
+func normalizarMarcarLeido(v any) string { return unoDe(v, ModosMarcarLeido...) }
+func normalizarRespuesta(v any) string   { return unoDe(v, RespondeAUna, RespondeATodo) }
+func normalizarCopiaParaMi(v any) string { return unoDe(v, SinCopiaParaMi, CopiaEnCC, CopiaEnCCO) }
+
+func normalizarTamanoTexto(v any) int {
+	// Se compara sin convertir: un 115,5 no es un 115.
+	if n, _ := v.(float64); slices.ContainsFunc(TamanosTexto, func(t int) bool { return float64(t) == n }) {
+		return int(n)
+	}
+	return tamanoTextoNormal
+}
+
+// mismaDireccion deja una dirección como se compara: sin espacios y en minúsculas.
+func mismaDireccion(d string) string { return strings.ToLower(strings.TrimSpace(d)) }
+
+func normalizarImportantes(v any) []string {
+	lista, _ := v.([]any)
+	out := []string{}
+	for _, x := range lista {
+		if d := mismaDireccion(comoTexto(x)); d != "" && !slices.Contains(out, d) && len(out) < TopeImportantes {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func normalizarRecordatorios(v any) []Recordatorio {
+	out := []Recordatorio{}
+	for _, m := range comoCampos(v) {
+		r := Recordatorio{Hilo: comoTexto(m["hilo"]), Cuando: comoTexto(m["cuando"])}
+		_, vale := r.fecha()
+		ya := slices.ContainsFunc(out, func(x Recordatorio) bool { return x.Hilo == r.Hilo })
+		if vale && r.Hilo != "" && !ya && len(out) < TopeRecordatorios {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// normalizarNombres son los nombres de las búsquedas guardadas, por su consulta.
+func normalizarNombres(v any) map[string]string {
+	m, _ := v.(map[string]any)
+	out := map[string]string{}
+	for _, consulta := range slices.Sorted(maps.Keys(m)) {
+		nombre := []rune(strings.TrimSpace(comoTexto(m[consulta])))
+		if consulta != "" && len(nombre) > 0 && len(out) < TopeGuardadas {
+			out[consulta] = string(nombre[:min(len(nombre), topeNombreBusqueda)])
 		}
 	}
 	return out
@@ -242,6 +356,22 @@ func vencidos(seguimientos []Seguimiento, ahora time.Time) []Seguimiento {
 	return out
 }
 
+// recordatoriosVencidos son los que ya tocan, el más antiguo primero.
+func recordatoriosVencidos(rs []Recordatorio, ahora time.Time) []Recordatorio {
+	out := []Recordatorio{}
+	for _, r := range rs {
+		if f, _ := r.fecha(); !f.After(ahora) {
+			out = append(out, r)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Recordatorio) int {
+		x, _ := a.fecha()
+		y, _ := b.fecha()
+		return x.Compare(y)
+	})
+	return out
+}
+
 // escrito es quién escribió un mensaje y cuándo.
 type escrito struct {
 	de    string
@@ -330,6 +460,22 @@ func (b *Buzon) firmasExtra() []FirmaExtra { return normalizarFirmas(b.guardado(
 
 func (b *Buzon) seguimientos() []Seguimiento {
 	return normalizarSeguimientos(b.guardado(ClaveSeguimiento))
+}
+
+func (b *Buzon) marcarLeido() string { return normalizarMarcarLeido(b.guardado(ClaveMarcarLeido)) }
+
+func (b *Buzon) tamanoTexto() int { return normalizarTamanoTexto(b.guardado(ClaveTamanoTexto)) }
+
+func (b *Buzon) copiaParaMi() string { return normalizarCopiaParaMi(b.guardado(ClaveCopiaParaMi)) }
+
+func (b *Buzon) importantes() []string { return normalizarImportantes(b.guardado(ClaveImportantes)) }
+
+func (b *Buzon) recordatorios() []Recordatorio {
+	return normalizarRecordatorios(b.guardado(ClaveRecordatorios))
+}
+
+func (b *Buzon) nombresDeBusqueda() map[string]string {
+	return normalizarNombres(b.guardado(ClaveNombresDeBusqueda))
 }
 
 func (b *Buzon) dominiosVistos() []string {

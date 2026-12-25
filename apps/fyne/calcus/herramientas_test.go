@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"reflect"
@@ -32,6 +33,7 @@ type vectoresHerramientas struct {
 	Formulas []struct{ Fn, Rango, Sale string }
 	Texto    []struct{ Modo, Entrada, Sale string }
 	CSV      []struct {
+		Sep   string
 		Filas [][]string
 		Sale  string
 	} `json:"csv"` //nolint:tagliatelle // el nombre lo fija la web
@@ -123,7 +125,7 @@ func TestLimpiarTextoConLosVectoresDeLaWeb(t *testing.T) {
 func TestCSVConLosVectoresDeLaWeb(t *testing.T) {
 	v := leerHerramientas(t)
 	for _, caso := range v.CSV {
-		if got := csvDeFilas(caso.Filas); got != caso.Sale {
+		if got := csvDeFilas(caso.Filas, cmp.Or(caso.Sep, ",")[0]); got != caso.Sale {
 			t.Errorf("%q: %q, quería %q", caso.Filas, got, caso.Sale)
 		}
 	}
@@ -145,7 +147,7 @@ func TestAutosumaEscribeYSeDeshaceDeUnaVez(t *testing.T) {
 	if !l.Autosuma("SUM", 0, 1, 1, 4) {
 		t.Fatal("con números en el rango tiene que haber plan")
 	}
-	if l.Crudo(0, 4) != "=SUM(A2:A4)" || l.Crudo(1, 4) != "=SUM(B2:B4)" || l.Texto(0, 4) != "42.5" {
+	if l.Crudo(0, 4) != "=SUM(A2:A4)" || l.Crudo(1, 4) != "=SUM(B2:B4)" || l.Texto(0, 4) != "42,5" {
 		t.Errorf("A5 %q B5 %q = %q", l.Crudo(0, 4), l.Crudo(1, 4), l.Texto(0, 4))
 	}
 	l.Deshacer()
@@ -186,7 +188,7 @@ func TestElCSVEsLaHojaComoSeVe(t *testing.T) {
 	l.Escribir(1, 1, "Año")
 	l.Escribir(2, 1, "=1+1")
 	l.Escribir(1, 2, "a,b")
-	if got := string(l.CSV()); got != BOMUTF8+",,\r\n,Año,2\r\n,\"a,b\",\r\n" {
+	if got := string(l.CSV()); got != BOMUTF8+";;\r\n;Año;2\r\n;a,b;\r\n" {
 		t.Errorf("CSV %q", got)
 	}
 	if got := string(NuevoLibro().CSV()); got != BOMUTF8 {

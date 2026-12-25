@@ -47,6 +47,12 @@ func (e *PDFEnsamblador) incumplePDFA(origen *PDFDoc, dec declaracionPDFA, catal
 	if dec.conformidad == "A" && catalogo["StructTreeRoot"] == nil {
 		dec.conformidad = "B"
 	}
+	if e.sinSusFuentes {
+		return dec, "fuentes a las que se ha quitado su fichero"
+	}
+	if e.ocultaCampos {
+		return dec, "campos que se ocultan"
+	}
 	// Reescribir un documento firmado (con permiso) deja sus firmas sin cubrir el
 	// fichero, y desde la parte 2 eso incumple (6.4.3).
 	if dec.parte != "1" && len(origen.camposDeFirma()) > 0 {
@@ -81,16 +87,15 @@ func (e *PDFEnsamblador) incumplenObjetos(objs map[int]objetoSalida, parte strin
 // firmado: pdfanexo.go). El catálogo no se toca —tocarlo rompería la firma—, así
 // que si lo anexado no cumple, la marca se quita reescribiendo SOLO el flujo de
 // metadatos, que es un cambio que admiten los validadores de firmas (y
-// cambiosTras). Devuelve el objeto que hay que anexar, o false si nada cambia.
-func (e *PDFEnsamblador) marcaPDFAEnAnexo(doc *PDFDoc, nuevos map[int]objetoSalida) (int, objetoSalida, bool) {
+// cambiosTras).
+func (e *PDFEnsamblador) marcaPDFAEnAnexo(doc *PDFDoc, nuevos map[int]objetoSalida) {
 	dec, ok := doc.declaraPDFA()
-	if !ok {
-		return 0, objetoSalida{}, false
+	if !ok || e.incumplenObjetos(nuevos, dec.parte, componentesIntencion(doc)) == "" {
+		return
 	}
-	if e.incumplenObjetos(nuevos, dec.parte, componentesIntencion(doc)) == "" {
-		return 0, objetoSalida{}, false
+	if num, xmp, quitar := doc.xmpSinDeclaracionPDFA(); quitar {
+		nuevos[num] = xmp
 	}
-	return doc.xmpSinDeclaracionPDFA()
 }
 
 // xmpSinDeclaracionPDFA es el flujo de metadatos del catálogo reescrito en su
@@ -176,9 +181,37 @@ func (e *PDFEnsamblador) incumpleObjeto(num int, o objetoSalida, parte string, c
 			return motivo
 		}
 	}
+	if campoConAccion(dict, parte) && !e.yaTeniaAccion(num, parte) {
+		return "un campo que hace algo"
+	}
 	// Los recursos de una apariencia suelen ir DIRECTOS dentro de ella (la
 	// fuente, el estado gráfico): se mira todo lo que cuelga del objeto.
 	return e.incumpleValor(dict, parte, 0)
+}
+
+// campoConAccion: un campo no lleva guiones ni, desde la parte 2, ninguna acción (6.4.1). En la 1
+// un botón puede llevar a un sitio, pero no restablecer ni ocultar (6.6.1).
+func campoConAccion(dict pdfDict, parte string) bool {
+	if sub, _ := dict["Subtype"].(pdfName); sub != "Widget" && dict["FT"] == nil {
+		return false
+	}
+	a, hay := dict["A"].(pdfDict)
+	tipo, _ := a["S"].(pdfName)
+	return dict["AA"] != nil || hay && (parte != "1" || tipo == "JavaScript" || tipo == "ResetForm" || tipo == "Hide")
+}
+
+// yaTeniaAccion: en lo que se anexa van también los campos que solo se rellenan. Del fichero, que
+// el documento abierto ya puede estar cambiado.
+func (e *PDFEnsamblador) yaTeniaAccion(num int, parte string) bool {
+	if e.origenAnexo == nil {
+		return false
+	}
+	antes, err := e.origenAnexo.releer(e.origenAnexo.buf)
+	if err != nil {
+		return false
+	}
+	dict, _ := antes.resolver(pdfRef{Num: num}).(pdfDict)
+	return campoConAccion(dict, parte)
 }
 
 // espaciosColorDeFlujo devuelve el diccionario /ColorSpace de los /Resources

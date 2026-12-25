@@ -265,6 +265,12 @@ func NuevaPaletaDeLaSuite(t *i18n.Translator) *PaletaDeLaSuite {
 // paleta guarda su estado pero no pinta nada (los guardianes de una app suelta).
 func (p *PaletaDeLaSuite) EnLienzo(c fyne.Canvas) { p.lienzo = c }
 
+// Marca cambia lo que el campo dice vacío y su nombre: en una ventana sin la suite no se busca
+// en Sytue One.
+func (p *PaletaDeLaSuite) Marca(texto string) {
+	p.campo.marca, p.campo.editor.PlaceHolder, p.campo.Rotulo = texto, texto, texto
+}
+
 // Campo es el buscador de la paleta: tiene el foco mientras está abierta.
 func (p *PaletaDeLaSuite) Campo() fyne.Focusable { return p.campo }
 

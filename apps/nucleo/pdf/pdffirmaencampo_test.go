@@ -228,7 +228,7 @@ func TestFirmarCamposEnCadena(t *testing.T) {
 	for _, c := range d.CamposDelFormulario() {
 		porNombre[c.Nombre] = c
 	}
-	relleno, err := anexarRelleno(d, map[string]string{"importe": "9000"}, porNombre)
+	relleno, err := anexarRelleno(d, &rellenador{d: d, loRellenado: loRellenado{valores: map[string]string{"importe": "9000"}}, porNombre: porNombre})
 	if err != nil {
 		t.Fatal(err)
 	}

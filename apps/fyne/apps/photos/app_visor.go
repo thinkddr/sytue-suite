@@ -7,9 +7,7 @@ import (
 	"context"
 	"image"
 	"net/url"
-	"path"
 	"strconv"
-	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -20,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // El visor vivo: `Visor()` de PhotosApp.tsx con el estado que allí guardan sus
@@ -49,6 +48,8 @@ const (
 	desdeSuelta
 	// desdeAlbumCifrado es el álbum cifrado abierto en «Álbumes» (ADR 0086).
 	desdeAlbumCifrado
+	// desdeRecuerdo son las fotos de un año de «Un día como hoy».
+	desdeRecuerdo
 )
 
 type estadoVisor struct {
@@ -64,6 +65,9 @@ type estadoVisor struct {
 	copiando, guardandoEtiqueta     bool
 	aviso, respuesta                string
 	campoDesc                       *AreaFicha
+	// borradores es lo escrito y sin guardar de cada foto: pasar a otra no lo tira. Dura lo
+	// que el visor.
+	borradores map[string]string
 	// campoEtiqueta es donde se escribe una etiqueta nueva: vive aquí por lo mismo que
 	// `pregunta`, para no perder lo escrito al repintar.
 	campoEtiqueta *ui.Entrada
@@ -73,11 +77,20 @@ type estadoVisor struct {
 
 	pregunta *ui.Entrada
 	capa     *capaVisor
+	// relojAviso borra `aviso` a los 6 s; avisoCon es el que cuenta.
+	relojAviso *time.Timer
+	avisoCon   string
 	// desplazamiento es por dónde va el recorrido a tamaño real.
 	desplazamiento fyne.Position
 	// original es la foto entera para el tamaño real, de `pidiendo` mientras llega.
 	original *fotoOriginal
 	pidiendo string
+	// falloOriginal es la clave de por qué no se ve a tamaño completo; "", nada que decir.
+	falloOriginal string
+	// leyendoToma es la foto cuyos ajustes de la toma se están leyendo, o no se pudieron
+	// leer; cancelarToma deja de leerlos.
+	leyendoToma  string
+	cancelarToma context.CancelFunc
 	// medio es el reproductor del vídeo `medioID` (App.Reproductor), y pararMedio lo para.
 	medio      fyne.CanvasObject
 	medioID    string
@@ -90,6 +103,14 @@ func (e *estadoVisor) soltarMedio() {
 		e.pararMedio()
 	}
 	e.medio, e.medioID, e.pararMedio = nil, "", nil
+}
+
+// soltarToma deja de leer los ajustes de la toma de una foto que ya no se mira.
+func (e *estadoVisor) soltarToma() {
+	if e.cancelarToma != nil {
+		e.cancelarToma()
+	}
+	e.leyendoToma, e.cancelarToma = "", nil
 }
 
 // fotoOriginal es la foto a su tamaño, decodificada, con la huella de la receta con la
@@ -108,9 +129,11 @@ func (e *estadoVisor) lista() []api.Photo {
 	case desdeAlbumCifrado:
 		return e.a.fotosAlbumCifrado()
 	case desdeAlbum:
-		return e.a.uno.fotos
+		return e.a.visiblesDelAlbum()
 	case desdeEncontradas:
 		return e.a.enc.fotos
+	case desdeRecuerdo:
+		return e.a.fotosDelRecuerdo(e.a.rec.abierto)
 	case desdeSuelta:
 	}
 	return e.suelta
@@ -148,20 +171,26 @@ func (e *estadoVisor) haySiguiente() bool {
 	return e.i < len(e.lista())-1 || (e.origen == desdeGaleria && !e.a.g.fin)
 }
 
-// nuevaFoto olvida lo que es de UNA foto: la confirmación de borrar, el tamaño real y
-// la pregunta. La ficha, el pase y el aviso se quedan, como en la web.
+// nuevaFoto olvida lo que es de UNA foto: el tamaño real, la pregunta y el aviso, que
+// hablaba de la anterior («Foto girada»). La ficha y el pase se quedan, como en la web.
 func (e *estadoVisor) nuevaFoto() {
 	if e.a != nil {
 		if g := e.a.v.TecaGrande; g != nil && g != e.a.v.Teca {
 			g.Cancelar()
 		}
 	}
-	e.tamanyoReal, e.respuesta, e.pensando = false, "", false
+	e.tamanyoReal, e.respuesta, e.pensando, e.aviso = false, "", false, ""
 	e.desplazamiento = fyne.Position{}
-	e.original, e.pidiendo = nil, "" // una foto de 48 Mpx son 72 MB decodificada
+	e.original, e.pidiendo, e.falloOriginal = nil, "", "" // una foto de 48 Mpx son 72 MB decodificada
+	e.soltarToma()
 	e.editandoDesc = false
 	e.pregunta.PonerTexto("")
 	e.campoEtiqueta.PonerTexto("")
+	if f, ok := e.fotoDelServidor(); ok && e.a != nil {
+		if _, amedias := e.borradores[f.ID]; amedias {
+			e.a.abrirDescripcion(f) // sin tomar el foco: las flechas siguen pasando de foto
+		}
+	}
 }
 
 // abrirVisor abre la foto `i` de esa lista.
@@ -172,7 +201,7 @@ func (a *App) abrirVisor(origen origenVisor, i int, suelta ...api.Photo) {
 		a.pintarVisor()
 		return
 	}
-	e := &estadoVisor{a: a, origen: origen, i: i, suelta: suelta, lados: map[string][2]int{}}
+	e := &estadoVisor{a: a, origen: origen, i: i, suelta: suelta, lados: map[string][2]int{}, borradores: map[string]string{}}
 	e.pregunta = ui.NuevaEntrada(a.v.Traduce("viewer.askPlaceholder"))
 	e.pregunta.AlTeclear = func(k *fyne.KeyEvent) bool {
 		if k.Name == fyne.KeyReturn || k.Name == fyne.KeyEnter {
@@ -191,6 +220,7 @@ func (a *App) abrirVisor(origen origenVisor, i int, suelta ...api.Photo) {
 	}
 	e.capa = nuevaCapaVisor(a.salirDelVisor)
 	a.vis = e
+	a.prestarAvisos(e.capa)
 	a.pintarVisor()
 	if a.w != nil {
 		c := a.w.Canvas()
@@ -221,10 +251,85 @@ func (a *App) cerrarVisor() {
 		g.Cancelar()
 	}
 	e.soltarMedio()
+	e.soltarToma()
+	if e.relojAviso != nil {
+		e.relojAviso.Stop()
+	}
 	a.vis = nil
+	a.recogerAvisos(e.capa)
 	if a.w != nil {
 		a.w.Canvas().Overlays().Remove(e.capa)
 	}
+}
+
+// prestarAvisos pone los avisos encima de una capa a pantalla completa, y recogerAvisos los
+// devuelve a la página: debajo de ella, el «Deshacer» no se vería.
+func (a *App) prestarAvisos(c *capaVisor) {
+	a.raiz.Remove(a.avisos)
+	c.avisos = a.avisos
+}
+
+func (a *App) recogerAvisos(c *capaVisor) {
+	if c.avisos != nil {
+		c.avisos = nil
+		a.raiz.Add(a.avisos)
+	}
+}
+
+// cambiarLista cambia la lista por la que pasa el visor y lo deja en la foto que enseñaba.
+// Si esa ha salido de ella, en la que ocupa su sitio, o en la anterior si era la última; se
+// cierra solo si no queda ninguna. No repinta: lo hace quien llama.
+func (a *App) cambiarLista(cambiar func()) {
+	e := a.vis
+	if e == nil {
+		cambiar()
+		return
+	}
+	f, hay := e.foto()
+	cambiar()
+	if !hay || a.vis != e {
+		return
+	}
+	l := e.lista()
+	if i := posicion(l, f.ID); i >= 0 {
+		e.i = i
+		return
+	}
+	if len(l) == 0 {
+		a.cerrarVisor()
+		return
+	}
+	a.pararPase()
+	e.i = min(e.i, len(l)-1)
+	e.nuevaFoto()
+}
+
+// duraAvisoVisor es lo que se queda el aviso de la cabecera del visor.
+const duraAvisoVisor = 6 * time.Second
+
+// contarAviso pone el reloj del aviso que acaba de salir. «Describiendo…» se queda lo que
+// dure: lo cambia el resultado.
+func (a *App) contarAviso() {
+	e := a.vis
+	if e.aviso == e.avisoCon || e.describiendo {
+		return
+	}
+	if e.relojAviso != nil {
+		e.relojAviso.Stop()
+	}
+	e.avisoCon = e.aviso
+	if e.aviso == "" {
+		return
+	}
+	suyo := e.aviso
+	e.relojAviso = time.AfterFunc(duraAvisoVisor, func() {
+		fyne.Do(func() {
+			if a.vis == e && e.aviso == suyo {
+				e.aviso = ""
+				a.pintarVisor()
+			}
+		})
+	})
 }
 
 // pintarVisor rehace el visor con su estado.
@@ -240,7 +345,9 @@ func (a *App) pintarVisor() {
 		return
 	}
 	e.capa.poner(PantallaVisor(a.v, a.datosVisor(e, f)))
+	a.contarAviso()
 	a.ponerTurno()
+	a.pedirToma(f)
 	if g := a.v.TecaGrande; g != nil {
 		l := e.lista()
 		for _, j := range [...]int{e.i - 1, e.i + 1} {
@@ -254,6 +361,9 @@ func (a *App) pintarVisor() {
 // datosVisor es lo que enseña el visor con la foto `f`: los mandos según de dónde salió
 // y de qué clase es (la cifrada, sin lo que pasa por el servidor; visorCifrada).
 func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
+	// Con la foto en la biblioteca se puede hacer lo mismo desde donde se la abra; dentro de
+	// un álbum, lo que la quita la saca del álbum y no la tira.
+	suya := e.origen == desdeGaleria || e.origen == desdeEncontradas || e.origen == desdeRecuerdo
 	d := Visor{
 		Foto: f, Descripcion: f.Description, Etiquetas: f.Tags,
 		ConFicha: e.conFicha, AnchoFicha: a.medidaFicha(prefAnchoFicha, AnchoFicha, AnchoFichaMin, AnchoFichaMax),
@@ -261,14 +371,15 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 		Pase: e.pase, TamanyoReal: e.tamanyoReal, Original: e.originalDe(f.ID, a.Huella(f.ID)), Aviso: e.aviso,
 		HayAnterior: e.i > 0, HaySiguiente: e.haySiguiente(), Posicion: a.textoPosicion(e),
 		Girando: e.girando, Describiendo: e.describiendo,
-		ConFavorita: e.origen == desdeGaleria, ConBorrar: e.origen == desdeGaleria,
-		ConDescribir: e.origen == desdeGaleria || e.origen == desdeAlbum,
+		ConFavorita: suya || e.origen == desdeAlbum, ConBorrar: suya,
+		ConDescribir: suya || e.origen == desdeAlbum,
 		Pregunta:     e.pregunta, Respuesta: e.respuesta, Pensando: e.pensando,
 		EditandoDesc: e.editandoDesc, GuardandoDesc: e.guardandoDesc, CampoDesc: e.campoDesc,
 		CampoEtiqueta: e.campoEtiqueta, GuardandoEtiqueta: e.guardandoEtiqueta,
 		SoloFoto: e.soloFoto, AjustesPase: a.comoSeVe().Pase, Copiando: e.copiando,
+		Toma: textoDeToma(a.tomas[f.ID], a.v.T.Locale()),
 
-		AlCerrar:       a.cerrarVisor,
+		AlCerrar:       a.salirDelVisor,
 		AlAnterior:     a.anterior,
 		AlSiguiente:    a.siguiente,
 		AlFavorita:     func() { a.cambiarFavorita(f, !f.Favorite) },
@@ -292,11 +403,12 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 		AlFondo:        a.ponerFondo,
 		AlMenuAlbumes:  a.conAlbumes,
 		AlAnyadirA:     func(al api.Album) { a.anyadirFotoA(f, al) },
+		AlNuevoAlbum:   func() { a.nuevoAlbumCon(f) },
 		AlPreguntar:    a.preguntarFoto,
 		AlAnchoFicha:   func(m float32, _ bool) { a.ponerMedidaFicha(prefAnchoFicha, m, AnchoFichaMin, AnchoFichaMax) },
 		AlAltoFicha:    func(m float32, _ bool) { a.ponerMedidaFicha(prefAltoFicha, m, AltoFichaMin, AltoFichaMax) },
 		AlEditarDesc:   a.editarDescripcion,
-		AlCancelarDesc: func() { e.editandoDesc = false; a.pintarVisor() },
+		AlCancelarDesc: a.cancelarDescripcion,
 		AlGuardarDesc:  a.guardarDescripcion,
 	}
 	d.PuedePasar = e.puedePasar(d.AjustesPase)
@@ -308,6 +420,18 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 	}
 	d.AlBuscarEtiqueta = a.buscarEtiqueta
 	d.AlEditar = func() { a.AbrirEditor(f, "") }
+	if a.fuenteDe(f).hayFichero(f) {
+		d.AlOriginal = func() { a.descargarOriginal(f) }
+	}
+	if e.tamanyoReal && e.falloOriginal != "" {
+		d.FalloOriginal = e.falloOriginal
+		if e.falloOriginal == "viewer.originalFailed" {
+			d.AlReintentarOriginal = func() { a.pedirOriginal(f); a.pintarVisor() }
+		}
+	}
+	if e.fueraDeLaLinea() {
+		d.AlVerEnGaleria = func() { a.verEnGaleria(f) }
+	}
 	// «Ver el original en Sytue Drive»: la foto ES un fichero de Drive, y desde aquí no
 	// había forma de llegar a él (su carpeta, compartirlo, sus versiones). Se abre en
 	// la app de Drive por su esquema, con la web de respaldo. Una cifrada no: su Drive
@@ -315,30 +439,13 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 	if f.DriveFileID != "" && a.AbrirApp != nil && !EsCifrada(f.ID) {
 		d.AlAbrirEnDrive = func() { a.AbrirApp("drive", "/files/"+url.PathEscape(f.DriveFileID)) }
 	}
+	d.AlCompartir = a.alCompartir(f)
 	if a.ofreceGaleria() {
 		d.ClaveSistema, _ = a.DestinoGaleria.claves()
 		d.AlSistema = func() { a.guardarEnSistema([]api.Photo{f}) }
 	}
-	if l := f.Location; l != nil && a.AbrirWeb != nil && !EsCifrada(f.ID) {
-		// El mapa es un ENLACE y no un mapa incrustado: así la posición de la foto
-		// solo sale de aquí si se pulsa.
-		lat, lon := strconv.FormatFloat(l.Lat, 'f', -1, 64), strconv.FormatFloat(l.Lon, 'f', -1, 64)
-		d.AlMapa = func() {
-			a.AbrirWeb("https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lon + "#map=15/" + lat + "/" + lon)
-		}
-	}
-	if f.EsVideo() && a.Reproductor != nil {
-		// Un vídeo (FO-09): su reproductor en vez de la foto; se monta una vez por vídeo
-		// y vive mientras se mira, aunque el visor se rehaga.
-		if e.medioID != f.ID {
-			e.soltarMedio()
-			e.medio, e.pararMedio = a.Reproductor(f)
-			e.medioID = f.ID
-		}
-		d.Medio = e.medio
-	} else if e.medioID != "" {
-		e.soltarMedio()
-	}
+	d.AlMapa = a.mapaDe(f)
+	d.Medio = a.medioDe(e, f)
 	if d.Aviso == "" && a.AvisoDeFoto != nil {
 		d.Aviso = a.AvisoDeFoto(f)
 	}
@@ -353,6 +460,43 @@ func (a *App) datosVisor(e *estadoVisor, f api.Photo) Visor {
 		a.visorCifrada(&d, f)
 	}
 	return d
+}
+
+// fueraDeLaLinea es que se mira la foto desde un sitio que no es la línea de tiempo entera
+// de la persona, y entonces se ofrece «Ver en la galería».
+func (e *estadoVisor) fueraDeLaLinea() bool {
+	return e.origen != desdeSuelta && (e.origen != desdeGaleria || e.a.g.texto != "")
+}
+
+// mapaDe abre el mapa en el sitio de la foto; nil, no se sabe dónde se hizo.
+func (a *App) mapaDe(f api.Photo) func() {
+	l := f.Location
+	if l == nil || a.AbrirWeb == nil || EsCifrada(f.ID) {
+		return nil
+	}
+	// El mapa es un ENLACE y no un mapa incrustado: así la posición de la foto
+	// solo sale de aquí si se pulsa.
+	lat, lon := strconv.FormatFloat(l.Lat, 'f', -1, 64), strconv.FormatFloat(l.Lon, 'f', -1, 64)
+	return func() {
+		a.AbrirWeb("https://www.openstreetmap.org/?mlat=" + lat + "&mlon=" + lon + "#map=15/" + lat + "/" + lon)
+	}
+}
+
+// medioDe es el reproductor de un vídeo (FO-09), que va en vez de la foto: se monta una vez
+// por vídeo y vive mientras se mira, aunque el visor se rehaga. nil, es una foto.
+func (a *App) medioDe(e *estadoVisor, f api.Photo) fyne.CanvasObject {
+	if !f.EsVideo() || a.Reproductor == nil {
+		if e.medioID != "" {
+			e.soltarMedio()
+		}
+		return nil
+	}
+	if e.medioID != f.ID {
+		e.soltarMedio()
+		e.medio, e.pararMedio = a.Reproductor(f)
+		e.medioID = f.ID
+	}
+	return e.medio
 }
 
 func (a *App) anterior() {
@@ -485,6 +629,10 @@ func (a *App) runaVisor(r rune) {
 		if f, ok := e.foto(); ok {
 			a.AbrirEditor(f, "")
 		}
+	case atajoVerEnGaleria:
+		if f, ok := e.foto(); ok && e.fueraDeLaLinea() {
+			a.verEnGaleria(f)
+		}
 	case atajoAyuda:
 		// Solo con el visor encima de todo: sobre un menú suyo, el teclado es del menú.
 		if a.w == nil || a.w.Canvas().Overlays().Top() == e.capa {
@@ -512,7 +660,7 @@ func (a *App) tamanyoRealEn(fx, fy float32, vista fyne.Position) {
 		}
 		e.desplazamiento = fyne.NewPos(max(fx*float32(f.Width)-vista.X, 0), max(fy*float32(f.Height)-vista.Y, 0))
 	}
-	e.tamanyoReal = !e.tamanyoReal
+	e.tamanyoReal, e.falloOriginal = !e.tamanyoReal, ""
 	a.pintarVisor()
 	if f, ok := e.foto(); ok && e.tamanyoReal {
 		a.pedirOriginal(f)
@@ -538,7 +686,7 @@ func (a *App) pedirOriginal(f api.Photo) {
 	if !fuente.disponible() || e.originalDe(f.ID, huella) != nil || e.pidiendo == f.ID {
 		return
 	}
-	e.pidiendo = f.ID
+	e.pidiendo, e.falloOriginal = f.ID, ""
 	gen := a.gen
 	a.enSesion(func(vida context.Context) {
 		c, fin := context.WithTimeout(vida, 2*time.Minute)
@@ -550,34 +698,52 @@ func (a *App) pedirOriginal(f api.Photo) {
 				return
 			}
 			e.pidiendo = ""
-			if err == nil {
+			switch {
+			case err == nil:
 				e.original = &fotoOriginal{id: f.ID, huella: huella, img: img}
-				a.pintarVisor()
+			case EsCifrada(f.ID) && f.SizeBytes > render.MaxOriginal:
+				e.falloOriginal = "viewer.originalTooBig" // otra vez daría lo mismo
+			default:
+				e.falloOriginal = "viewer.originalFailed"
 			}
+			a.pintarVisor()
 		})
 	})
 }
 
-// tirarDelVisor manda la foto a la papelera, cierra el visor y ofrece «Deshacer»
+// tirarDelVisor manda la foto a la papelera, enseña la siguiente y ofrece «Deshacer»
 // durante 10 s. No pregunta antes: es reversible (design §5.4).
 func (a *App) tirarDelVisor(f api.Photo) {
 	lista, gen, ruta := a.g.fotos, a.gen, a.ruta
+	if ruta == RutaParecidas || ruta == RutaCerca {
+		lista = a.enc.fotos
+	}
+	anyo := 0
+	if a.vis.origen == desdeRecuerdo {
+		anyo = a.rec.abierto
+	}
 	a.tirarSinRepetir([]string{f.ID}, func(_, hechas []string, fallo error, misma bool) {
 		switch {
 		case fallo != nil:
 			if misma {
-				a.g.error = a.textoDeFallo(fallo)
+				a.falloAqui(fallo)
+				a.avisarVisor(a.textoDeFallo(fallo))
 			}
 		default:
-			// Un refresco entretanto cambia la generación sin cerrar el visor: si sigue
-			// en la foto tirada, se cierra igual. Se mira ANTES de quitarla, que el visor
-			// lee la lista viva y luego ya estaría en otra.
-			cerrar := misma || a.vis != nil && enLaFoto(a.vis, f.ID)
-			a.g.fotos = quitarFoto(a.g.fotos, f.ID)
-			if cerrar {
-				a.cerrarVisor()
+			recuerdo := a.fotosDelRecuerdo(anyo)
+			a.cambiarLista(func() {
+				a.g.fotos = quitarFoto(a.g.fotos, f.ID)
+				if a.enc.fotos != nil {
+					a.enc.fotos = quitarFoto(a.enc.fotos, f.ID)
+				}
+				a.ponerRecuerdo(anyo, quitarFoto(recuerdo, f.ID))
+			})
+			t := a.nuevaTirada(lista, hechas, gen, ruta)
+			t.anyo, t.recuerdo = anyo, recuerdo
+			if anyo != 0 {
+				t.fotos = []api.Photo{f} // puede no estar entre lo cargado de la línea
 			}
-			a.avisarTirada(a.nuevaTirada(lista, hechas, gen, ruta))
+			a.avisarTirada(t)
 		}
 		a.pintar()
 	})
@@ -641,90 +807,11 @@ func (a *App) Huella(id string) string {
 	return s
 }
 
-// descargar exporta la foto con su receta aplicada y la deja en la carpeta de
-// descargas, que es lo que hace el navegador con `Content-Disposition: attachment`. La
-// de una cifrada se descifra en memoria y se escribe solo ahí (fuenteCifrada).
-func (a *App) descargar(f api.Photo, formato string) {
-	fuente := a.fuenteDe(f)
-	if a.Guardar == nil || !fuente.disponible() {
-		return
-	}
-	gen := a.gen
-	a.avisarVisor(a.v.T.T("gallery.downloadingNative", i18n.Vars{"count": 1}))
-	a.enSesion(func(vida context.Context) {
-		err := a.bajarDe(vida, fuente, f, formato)
-		if err != nil {
-			//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
-			a.hilo(gen, func() { a.avisarVisor(a.textoDeFallo(err)) })
-		}
-	})
-}
-
-// bajar trae una exportación del servidor y la guarda. Corre FUERA del hilo de la
-// interfaz.
-func (a *App) bajar(vida context.Context, f api.Photo, formato string) error {
-	return a.bajarDe(vida, fuenteServidor{cli: a.cli}, f, formato)
-}
-
-// bajarDe trae la exportación de `fuente` y la guarda con [App.Guardar], el único sitio
-// al que va: lo exportado de una cifrada está descifrado y no se deja en ningún otro.
-// Corre FUERA del hilo de la interfaz.
-func (a *App) bajarDe(vida context.Context, fuente fuenteVisor, f api.Photo, formato string) error {
-	c, fin := ctx(vida)
-	defer fin()
-	datos, err := fuente.exportar(c, f, formato)
-	defer clear(datos)
-	if err != nil {
-		return err
-	}
-	if err := vida.Err(); err != nil {
-		return err
-	}
-	_, err = a.Guardar(nombreDescarga(f.Name, formato), datos)
-	return err
-}
-
-// nombreDescarga es el nombre de la foto con la extensión del formato exportado.
-func nombreDescarga(nombre, formato string) string {
-	ext := ".jpg"
-	if formato == "png" {
-		ext = ".png"
-	}
-	return strings.TrimSuffix(nombre, path.Ext(nombre)) + ext
-}
-
 func (a *App) avisarVisor(s string) {
 	if a.vis != nil {
 		a.vis.aviso = s
 		a.pintarVisor()
 	}
-}
-
-// conAlbumes da la lista de álbumes a `mostrar`, pidiéndola si todavía no se tiene. La
-// web la pide al abrir el selector, no al abrir el visor, para no pagar una petición por
-// cada foto que se mira.
-func (a *App) conAlbumes(mostrar func([]api.Album)) {
-	if a.albumes != nil {
-		mostrar(a.albumes)
-		return
-	}
-	if a.cli == nil {
-		return
-	}
-	gen, dir := a.gen, a.Directorio
-	a.enSesion(func(vida context.Context) {
-		c, fin := ctx(vida)
-		defer fin()
-		lista, err := a.cli.Albums(c)
-		if err != nil {
-			lista = []api.Album{}
-		}
-		lista = append(lista, editablesConmigo(c, a.cli, dir)...)
-		a.hilo(gen, func() {
-			a.albumes = lista
-			mostrar(lista)
-		})
-	})
 }
 
 // editablesConmigo son los álbumes que otras personas me han compartido PARA EDITAR,
@@ -781,9 +868,10 @@ func (a *App) quitarDelAlbum(f api.Photo) {
 		a.hilo(gen, func() {
 			if err != nil {
 				a.uno.error = a.textoDeFallo(err)
+				a.avisarVisor(a.uno.error)
 			} else {
-				a.uno.fotos = quitarFoto(a.uno.fotos, f.ID)
-				a.cerrarVisor()
+				a.cambiarLista(func() { a.uno.fotos = quitarFoto(a.uno.fotos, f.ID) })
+				a.avisarDeshacer(a.v.T.T("album.removedCount", i18n.Vars{"count": 1}), func() { a.volverAMeter(album, []string{f.ID}) })
 			}
 			a.pintar()
 		})
@@ -851,6 +939,8 @@ type capaVisor struct {
 	widget.BaseWidget
 	dentro   fyne.CanvasObject
 	alCerrar func()
+	// avisos es la pila de avisos mientras la capa está abierta (prestarAvisos).
+	avisos *ui.PilaAvisos
 }
 
 var (
@@ -890,13 +980,20 @@ func (r *capaVisorRenderer) Objects() []fyne.CanvasObject {
 	if r.c.dentro == nil {
 		return nil
 	}
-	return []fyne.CanvasObject{r.c.dentro}
+	if r.c.avisos == nil {
+		return []fyne.CanvasObject{r.c.dentro}
+	}
+	return []fyne.CanvasObject{r.c.dentro, r.c.avisos}
 }
 func (r *capaVisorRenderer) Destroy() {}
 func (r *capaVisorRenderer) Layout(t fyne.Size) {
 	if r.c.dentro != nil {
 		r.c.dentro.Move(fyne.NewPos(0, 0))
 		r.c.dentro.Resize(t)
+	}
+	if r.c.avisos != nil {
+		r.c.avisos.Move(fyne.NewPos(0, 0))
+		r.c.avisos.Resize(t)
 	}
 }
 

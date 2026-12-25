@@ -36,10 +36,13 @@ import {
   conCasillas,
   formatoDe,
   moverFilas,
+  pegarBloque,
   pegarEspecial,
   pintarFormato,
+  rellenarArrastrando,
   rellenarSerie,
 } from '../src/editor/sheets/operaciones';
+import { moverRango } from '../src/editor/sheets/mover-rango';
 import { conForma } from '../src/editor/sheets/forma';
 import { filasOrdenadas, pareceCabecera, saneaOrden } from '../src/editor/sheets/ordenar';
 import { operarCelda, saneaPegado, type Operacion } from '../src/editor/sheets/pegado';
@@ -60,6 +63,7 @@ import type {
   ChartTrend,
   DataValidation,
   SheetData,
+  SheetModel,
 } from '../src/editor/types';
 import type { ClaseEspecial } from '../src/editor/sheets/especial';
 
@@ -282,7 +286,7 @@ describe('los cambios de la hoja, enteros', () => {
           const val = valor(de.c1 + j, de.r1 + i);
           return {
             raw: s.cells[ref] ?? '',
-            display: String(val),
+            valor: String(val),
             num: typeof val === 'number' ? val : null,
             fmt: s.formats?.[ref] ?? null,
             style: s.styles?.[ref] ?? null,
@@ -304,6 +308,70 @@ describe('los cambios de la hoja, enteros', () => {
         expect(comoRef(sale.rect)).toBe(x.rect!);
         expect(sale.saltadas).toBe(x.saltadas!);
       }
+    }
+  });
+
+  test('cortar y pegar es mover', () => {
+    for (const x of v.cortes) {
+      const libro = { active: 0, ...x.libro } as unknown as SheetModel;
+      const { c, r } = celda(x.ancla);
+      const sale = moverRango(libro, x.de, rango(x.rango), { hoja: x.a, c, r });
+      expect(sale as unknown, x.nota).toEqual(x.sale && { active: 0, ...x.sale });
+    }
+  });
+
+  test('pegar un bloque en lo elegido', () => {
+    for (const x of v.bloques) {
+      const s = { ...hojaDe(x.hoja), ...(x.hoja.merges ? { merges: x.hoja.merges } : {}) };
+      const de = rango(x.copiado);
+      const tapada = ocultas(x.filasOcultas ?? []);
+      const filas = Array.from({ length: de.r2 - de.r1 + 1 }, (_, i) => de.r1 + i).filter(
+        (r) => !tapada(r),
+      );
+      const celdas = filas.map((r) =>
+        Array.from({ length: de.c2 - de.c1 + 1 }, (_, j) => {
+          const ref = A1(de.c1 + j, r);
+          return {
+            raw: s.cells[ref] ?? '',
+            valor: '',
+            num: null,
+            fmt: s.formats?.[ref] ?? null,
+            style: s.styles?.[ref] ?? null,
+          };
+        }),
+      );
+      const merges = (x.hoja.merges ?? []).filter((m) => {
+        const f = rango(m);
+        return f.c1 >= de.c1 && f.r1 >= de.r1 && f.c2 <= de.c2 && f.r2 <= de.r2;
+      });
+      const sale = pegarBloque(s, { c0: de.c1, filas, celdas, merges }, rango(x.elegido), x.todo);
+      const { cells, styles, formats, merges: quedan } = sale.hoja;
+      expect(
+        { cells, styles, formats, ...(quedan ? { merges: quedan } : {}) } as unknown,
+        x.nota,
+      ).toEqual(x.sale);
+      expect(comoRef(sale.rect), x.nota).toBe(x.rango);
+    }
+  });
+
+  test('rellenar arrastrando', () => {
+    for (const x of v.arrastres) {
+      const s = hojaDe(x.hoja as HojaVector);
+      const destino = rango(x.destino);
+      const sale = rellenarArrastrando(
+        s,
+        rango(x.origen),
+        destino,
+        x.serie,
+        motorDe(s),
+        v.listas,
+        ocultas(x.filasOcultas ?? []),
+      );
+      const suyas = Object.entries(sale.cells).filter(([ref]) => {
+        const { c, r } = celda(ref);
+        return c >= destino.c1 && c <= destino.c2 && r >= destino.r1 && r <= destino.r2;
+      });
+      expect(Object.fromEntries(suyas) as unknown, x.nota).toEqual(x.sale);
     }
   });
 

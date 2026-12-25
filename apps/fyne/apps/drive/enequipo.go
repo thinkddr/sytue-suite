@@ -39,6 +39,9 @@ type EnEquipo struct {
 	CopiarA func(el Elemento, listo func(destino string, err error))
 	// MostrarEnCarpeta abre la carpeta del sistema con el elemento señalado (DR-08).
 	MostrarEnCarpeta func(el Elemento) error
+	// RutaEnDisco es dónde está el elemento si ya está en este disco, para arrastrarlo
+	// fuera de la app; vacía, hay que bajarlo (una unidad de la nube). No espera a la red.
+	RutaEnDisco func(el Elemento) string
 	// Texto da los rótulos propios de la edición, que no están en el catálogo de Drive:
 	// «copiarA», «mostrarCarpeta», «abrirCon», «noSeCopia», «noSeAbre», «nuevoFallo»;
 	// «etiquetas», «etiquetaNueva», «etiquetaAnadir», «etiquetasVacio» y «etiquetasFallo»

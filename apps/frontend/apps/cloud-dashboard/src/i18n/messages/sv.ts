@@ -84,8 +84,7 @@ export const sv: AppCatalog<typeof en> = {
   'denied.title': 'Du har inte behörighet',
   'demo.denied':
     'Du har inte behörighet att se de här uppgifterna. Be en administratör i din organisation om åtkomst.',
-  'demo.loadError':
-    'Det gick inte att läsa in uppgifterna ({error}). Försök igen om några sekunder.',
+  'demo.loadError': 'Det gick inte att läsa in uppgifterna. {error}',
   'demo.banner':
     'Demoläge — det här är exempeldata. Ändringar sparas inte förrän kontrollplanet är anslutet.',
   'toast.demoMode.title': 'Demoläge',
@@ -138,7 +137,6 @@ export const sv: AppCatalog<typeof en> = {
   'service.managed.app': 'App med öppen källkod',
   'service.status.running': 'körs',
   'service.status.provisioning': 'förbereds',
-  'service.status.paused': 'pausad',
   'projects.subtitle':
     'Anslut ett kodförråd och driftsätt på några sekunder. 100 % suveränitet i EU.',
   'projects.searchLabel': 'Sök projekt',
@@ -213,9 +211,6 @@ export const sv: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Ditt projekt har skapats',
   'projects.hook.ready.desc':
     'Det driftsätts automatiskt vid varje push när du har talat om för din Git-leverantör vart de ska skickas.',
-  'projects.hook.once': 'Kopiera hemligheten nu: vi kan inte visa den igen',
-  'projects.hook.once.desc':
-    'Den bevisar att en push verkligen kommer från ditt kodförråd. Vi lagrar den krypterad och den visas aldrig igen. Om du tappar bort den kan du skapa en ny i projektinställningarna.',
   'projects.hook.url': 'Adress att meddela',
   'projects.hook.secret': 'Signeringshemlighet',
   'projects.hook.next': 'Det här gör du nu',
@@ -258,8 +253,6 @@ export const sv: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Varje push till {project} skapar en förhandsgranskning; publicera eller återställ med ett klick.',
   'deployments.redeploy': 'Driftsätt igen',
   'deployments.tab.all': 'Alla ({count})',
   'deployments.tab.production': 'Produktion ({count})',
@@ -342,7 +335,7 @@ export const sv: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} slutar betjäna trafik i det här projektet och dess TLS-certifikat återkallas. Det går inte att ångra.',
   'env.subtitle':
-    'De injiceras i driftsättningarna; hemligheter krypteras i Secret Manager och hamnar aldrig i kodförrådet.',
+    'De injiceras i driftsättningarna; hemligheter krypteras och hamnar aldrig i kodförrådet.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -400,9 +393,8 @@ export const sv: AppCatalog<typeof en> = {
     'Endast förhandsgranskningar av grenar ser den. Använd den för att ge ogranskad kod separata inloggningsuppgifter i stället för produktionens.',
   'db.provision.title': 'Det här projektet har ingen databas ännu',
   'db.provision.desc':
-    'Vi skapar en hanterad Postgres 16 med automatiska säkerhetskopior och ett REST-API. Den stannar i EU och ansluter automatiskt till din app.',
+    'Vi skapar en hanterad Postgres 18 med automatiska säkerhetskopior och ett REST-API. Den stannar i EU och ansluter automatiskt till din app.',
   'db.provision.cta': 'Skapa databasen',
-  'db.provision.started': 'Skapar databasen…',
   'db.provision.fail': 'Det gick inte att skapa databasen',
   'db.backup.download': 'Ladda ned',
   'db.backup.download.aria': 'Ladda ned säkerhetskopian {backup}',
@@ -421,14 +413,11 @@ export const sv: AppCatalog<typeof en> = {
   'db.drop.title': 'Ta bort den här databasen',
   'db.drop.desc':
     'Volymen försvinner med den: tabeller, rader och säkerhetskopior som redan tagits.',
-  'db.drop.action': 'Ta bort databasen',
   'db.drop.fail': 'Det gick inte att ta bort databasen',
-  'db.drop.confirm.title': 'Ta bort databasen?',
   'db.drop.confirm.body':
     'Allt innehåll går förlorat och alla appar som pekar på den slutar fungera direkt. Det går inte heller att återställa en säkerhetskopia.',
-  'db.drop.confirm.action': 'Ta bort permanent',
   'db.subtitle':
-    'Hanterad Postgres 16 med automatiskt REST-API — data, SQL och inloggningsuppgifter.',
+    'Hanterad Postgres 18 med automatiskt REST-API — data, SQL och inloggningsuppgifter.',
   'db.tab.tables': 'Tabeller',
   'db.tab.sql': 'SQL-redigerare',
   'db.tab.api': 'API och inloggningsuppgifter',
@@ -476,15 +465,11 @@ export const sv: AppCatalog<typeof en> = {
   'db.api.desc':
     'Varje exponerad tabell genererar REST-slutpunkter automatiskt. Inloggningsuppgifterna injiceras i projektets driftsättningar utan extra konfiguration.',
   'db.api.restUrl': 'URL till REST-slutpunkten',
-  'db.api.anonKey': 'anon-nyckel (offentlig)',
-  'db.api.serviceKey': 'service-nyckel (på servern)',
   'db.api.reveal': 'Visa',
   'db.api.reveal.fail': 'Det gick inte att hämta anslutningssträngen.',
   'db.api.reveal.forbidden': 'Endast ägare och administratörer kan se lösenordet.',
   'db.api.connectionString': 'Anslutningssträng',
   'db.api.examples': 'Användningsexempel',
-  'db.api.secretsNote':
-    'De riktiga nycklarna finns under Miljövariabler (Scaleway Secret Manager). De lagras aldrig i kodförrådet.',
   'db.restore.action': 'Återställ',
   'db.restore.loadFail': 'Det gick inte att läsa in säkerhetskopiorna',
   'db.restore.started': 'Återställning pågår',
@@ -506,7 +491,6 @@ export const sv: AppCatalog<typeof en> = {
   'storage.access': 'S3-kompatibel åtkomst',
   'storage.injected': 'injicerad i projektet',
   'storage.endpoint': 'Slutpunkt',
-  'storage.accessKey': 'Åtkomstnyckel',
   'storage.empty.title': 'Tom bucket',
   'storage.empty.desc':
     'Inga objekt ännu. Ladda upp dem med det S3-kompatibla API:et med slutpunkten och åtkomstnyckeln ovan.',
@@ -551,7 +535,6 @@ export const sv: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'En av de images som ditt projekt redan har byggt.',
   'functions.field.command': 'Startkommando',
   'functions.field.command.hint': 'Valfritt: endast om imagen inte startar det själv.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Inget byggt ännu',
   'functions.noImages.desc':
     'En funktion kör kod som redan har byggts. Driftsätt projektet en gång så dyker dess image upp här.',
@@ -587,7 +570,6 @@ export const sv: AppCatalog<typeof en> = {
   'tasks.job.created': 'Jobbet {name} har startat',
   'tasks.job.created.desc': 'Det körs en gång och stannar sedan av sig självt.',
   'tasks.run.action': 'Kör nu',
-  'tasks.run.aria': 'Kör {name} nu',
   'tasks.run.done': '{name} har startat',
   'tasks.run.done.desc':
     'Körs med samma image och kommando som den schemalagda körningen. Se ”Loggar” för utdata.',
@@ -637,8 +619,6 @@ export const sv: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Ta bort den här uppgiften?',
   'tasks.confirm.body':
     '{name} körs inte längre från och med nu. Inget som redan har körts ångras.',
-  'copy.manage': 'Hantera',
-  'copy.manageLabel': 'Hantera {label} under Miljövariabler',
   'copy.copy': 'Kopiera',
   'billing.subtitle':
     'Din plan, kostnaderna för perioden och dina fakturor. Enkla priser per enhet, inga överraskningar.',
@@ -1158,7 +1138,6 @@ export const sv: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Där din app lyssnar. Vi skickar den även i variabeln PORT, så om du följer den finns inget att ändra.',
-  'runtime.port.use': 'Använd den vanliga porten för {framework} ({port})',
   'runtime.healthPath': 'Hälsosökväg',
   'runtime.healthPath.help':
     'Readiness- och liveness-kontroller anropar den. Den måste svara 2xx utan autentisering.',
@@ -1686,8 +1665,6 @@ export const sv: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Giltighetstid',
   'tokens.field.project.help': 'Om du väljer ett kan tokenen inte röra något annat projekt.',
   'tokens.onlyProject': 'endast {project}',
-  'usage.byProject.partial':
-    'Det finns fler poster än vad som kan läsas på en gång: den här fördelningen är ofullständig.',
   'usage.csv.unit': 'Enhet',
   'usage.forecast': 'Prognos för månadens slut',
   'usage.forecast.line': '{amount} {unit} väntas · {included} ingår',
@@ -1697,4 +1674,120 @@ export const sv: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Skulle överskrida gränsen på {limit}',
   'usage.forecast.soon': 'Det finns inte tillräckligt med data för att förutse månaden än.',
   'usage.forecast.within': 'Inom gränsen på {limit}',
+  'service.status.failed': 'med problem',
+  'service.status.deleting': 'tas bort',
+  'storage.truncated': 'Det finns fler än {count}: skriv hur namnet börjar för att hitta resten.',
+  'db.sql.truncated': 'Det finns fler rader: bara de första visas.',
+  'db.sql.timedOut': 'Frågan tog för lång tid och avbröts.',
+  'error.invalid_state':
+    'Det går inte i det nuvarande läget. Läs in sidan igen för att se vad som har ändrats.',
+  'error.domain_taken': 'Domänen används redan av ett annat projekt.',
+  'error.public_rest_taken':
+    'Projektet publicerar redan en annan databas på samma adress. Publiceringen av den måste upphöra först.',
+  'error.deploy_frozen': 'Produktion är fryst. Häv det under ”Driftsättningar”.',
+  'env.scopeField.help.allSecret':
+    'En hemlighet för allt når bara produktion. För att förhandsgranskningar ska få den lägger du till en till med samma nyckel bara för dem.',
+  'person.apiToken': 'API-token',
+  'audit.action.deploy.create': 'Driftsättning startad',
+  'audit.action.deploy.rollback': 'Återställd till en tidigare version',
+  'audit.action.env.set': 'Variabel sparad',
+  'audit.action.env.delete': 'Variabel borttagen',
+  'audit.action.env.export': 'Alla variabler hämtade',
+  'audit.action.exec.open': 'Terminal öppnad i appen',
+  'audit.action.db.query': 'SQL-fråga körd',
+  'audit.action.db.credentials.reveal': 'Databaslösenord visat',
+  'audit.action.service.provision': 'Tjänst skapad',
+  'audit.action.service.delete': 'Tjänst borttagen med data',
+  'audit.action.storage.delete': 'Fil borttagen',
+  'audit.action.project.update': 'Projektinställningar ändrade',
+  'audit.action.domain.add': 'Domän tillagd',
+  'audit.action.member.invite': 'Inbjudan skickad',
+  'audit.action.deploy.freeze': 'Produktion fryst',
+  'storage.provision.title': 'Det här projektet har ingen lagring ännu',
+  'storage.provision.desc':
+    'Vi skapar en S3-kompatibel bucket för appens filer. Den stannar i EU och ansluter automatiskt till appen.',
+  'storage.provision.cta': 'Skapa lagringen',
+  'storage.provision.fail': 'Det gick inte att skapa lagringen',
+  'storage.drop.title': 'Ta bort den här lagringen',
+  'storage.drop.desc': 'Bucketen och alla filer i den tas bort.',
+  'storage.drop.fail': 'Det gick inte att ta bort lagringen',
+  'storage.drop.confirm.body':
+    'Alla filer går förlorade och appar som använder dem hittar dem inte längre.',
+  'service.preparing': 'Det tar oftast ett par minuter. Sidan uppdateras av sig själv.',
+  'db.noTables.title': 'Inga tabeller ännu',
+  'db.noTables.desc': 'Skapa dem i SQL-redigeraren eller med appens migreringar.',
+  'members.tokensRevoked': 'API-token som personen har skapat slutar fungera.',
+  'deployments.subtitle':
+    'Varje push till huvudgrenen publiceras och varje PR får en egen förhandsgranskning.',
+  'audit.action.deploy.unfreeze': 'Produktion upptinad',
+  'audit.action.deploy.cancel': 'Driftsättning avbruten',
+  'audit.action.deploy.promote_preview': 'Förhandsvisning flyttad till produktion',
+  'audit.action.deploy.blocked_frozen': 'Driftsättning stoppad: produktionen är fryst',
+  'audit.action.app.restart': 'Appen omstartad',
+  'audit.action.alert.create': 'Avisering skapad',
+  'audit.action.alert.update': 'Avisering ändrad',
+  'audit.action.alert.delete': 'Avisering borttagen',
+  'audit.action.uptime.create': 'Tillgänglighetskontroll skapad',
+  'audit.action.uptime.update': 'Tillgänglighetskontroll ändrad',
+  'audit.action.uptime.delete': 'Tillgänglighetskontroll borttagen',
+  'audit.action.domain.verify': 'Domän kontrollerad',
+  'audit.action.db.explain': 'SQL-fråga analyserad',
+  'audit.action.exec.close': 'Terminal stängd',
+  'audit.action.member.invitation.accept': 'Inbjudan accepterad',
+  'audit.action.member.invitation.revoke': 'Inbjudan återkallad',
+  'audit.action.org.update': 'Organisationsinställningar ändrade',
+  'audit.action.project.clone': 'Projekt duplicerat',
+  'audit.action.project.create_from_template': 'Projekt skapat från mall',
+  'audit.action.project.preview_protection.enable': 'Förhandsvisningar skyddade med lösenord',
+  'audit.action.project.preview_protection.disable': 'Lösenord borttaget från förhandsvisningar',
+  'audit.action.project.webhook_secret.rotate': 'Webhookens signeringshemlighet bytt',
+  'audit.action.service.backup': 'Säkerhetskopia skapad',
+  'audit.action.service.backup.download': 'Säkerhetskopia nedladdad',
+  'audit.action.service.run': 'Uppgift körd för hand',
+  'audit.action.service.update': 'Tjänst ändrad',
+  'audit.action.storage.presign': 'Länk till en fil begärd',
+  'spend.belowPlan':
+    'Den måste minst motsvara avgiften för ditt abonnemang ({base}): under den går det inte att driftsätta något.',
+  'projects.hook.once': 'Kopiera signeringshemligheten',
+  'projects.hook.once.desc':
+    'Den bevisar att en push verkligen kommer från ditt repository. Vi lagrar den krypterad, och organisationens administratörer hittar den även i projektinställningarna.',
+  'db.api.signNote':
+    'Utan signatur returnerar det här API:et bara det du publicerar med GRANT SELECT … TO web_anon. I appen behöver du inte göra något: @sytue/cloud signerar varje begäran med nyckeln som appen får vid driftsättning (PGRST_JWT).',
+  'db.api.internalNote': 'Den här adressen svarar bara dina driftsättningar, inte internet.',
+  'source.github.title': 'Anslutning till GitHub',
+  'source.github.desc':
+    'Anslut för att klona ett privat kodförråd och lägga länken till förhandsgranskningen i varje pull request. GitHub frågar vilka kodförråd Sytue DevX ska nå; deras kod läses bara.',
+  'source.github.on':
+    'Ansluten: koden läses med GitHub-appen och varje pull request får länken till sin förhandsgranskning.',
+  'source.github.connect': 'Anslut GitHub',
+  'source.github.disconnect': 'Koppla från',
+  'source.github.off': 'GitHub är frånkopplat',
+  'source.github.off.desc':
+    'Om kodförrådet är privat kan de kommande driftsättningarna inte klona det.',
+  'source.github.fail': 'Det gick inte att ändra anslutningen till GitHub',
+  'source.github.pending':
+    'Begäran har skickats. När den har godkänts i den GitHub-organisationen trycker du på ”Anslut GitHub” igen.',
+  'source.github.denied': 'Inget anslöts: du gav inte tillåtelse på GitHub.',
+  'source.github.unreachable':
+    'Inte ansluten: ditt GitHub-konto eller Sytue DevX-appen når inte det här kodförrådet.',
+  'source.github.failed':
+    'Inte ansluten: GitHub svarade inte eller så har auktoriseringen gått ut. Försök igen.',
+  'source.github.again':
+    'Om du nyss har gett åtkomst till ett kodförråd på GitHub trycker du på ”Anslut GitHub” igen i projektets inställningar.',
+  'tplw.back.denied': 'Inget skapades: du gav inte tillåtelse i Sytue Git.',
+  'tplw.back.failed':
+    'Det gick inte att skapa projektet. Se om kodförrådet redan finns på ditt Sytue Git-konto: gör det det börjar du om med den koden.',
+  'db.public.open': 'Publicera på internet',
+  'db.public.close': 'Sluta publicera',
+  'db.public.on': 'Det här API:et svarar alla på internet',
+  'db.public.warn':
+    'Adressen svarar alla som känner till den, utan att gå via din organisations inloggning.',
+  'db.public.read': 'Tabeller som alla kan läsa: {tables}',
+  'db.public.write': 'Tabeller som alla kan ändra: {tables}',
+  'db.public.closed': 'Ingen tabell är öppen för begäranden utan signatur.',
+  'db.public.more':
+    'Det gäller även de vyer som du har öppnat för web_anon och funktionerna i schemat public, som Postgres låter alla anropa så länge du inte tar bort det.',
+  'db.public.key':
+    'Med nyckeln PGRST_JWT går det att läsa och ändra allt: lägg den inte på en webbsida eller i en app för nedladdning.',
+  'db.public.fail': 'Åtkomsten kunde inte ändras',
 };

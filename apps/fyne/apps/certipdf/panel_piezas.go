@@ -10,8 +10,10 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
 // pestanaPanel es un botón de la tira del panel: `text-2xs font-medium px-2.5 py-2
@@ -113,15 +115,20 @@ func (r *pestanaPanelRenderer) Refresh() {
 	r.Layout(r.p.Size())
 }
 
-// filaIndice es una entrada del índice en lectura: `rounded px-2 py-1 text-xs`, la
-// sangría del nivel a la izquierda, el título recortado y la página a la derecha en
-// `text-2xs`. Un marcador SIN destino se enseña igual, en `text-subtle` y sin página, y
-// no se puede pulsar: el documento dice que ahí hay un capítulo, y esconderlo dejaría
-// un índice con huecos que nadie sabría explicar.
+// filaIndice es una entrada del índice en lectura, o de lo que va plegado debajo: `rounded py-1
+// text-xs`, el título recortado y la página a la derecha en `text-2xs`. Un marcador SIN destino se
+// enseña igual, en `text-muted` y con lo que haría si se sabe, y no se puede pulsar: el documento
+// dice que ahí hay un capítulo, y esconderlo dejaría un índice con huecos que nadie sabría explicar.
 type filaIndice struct {
 	ui.Pulsable
 	m     Marcador
 	ancho float32
+	// px es su relleno a los lados, y actual, que es el de lo que se está viendo.
+	px     float32
+	actual bool
+	// nota es lo que hace el que no va a una página, y fuera, que abre una web.
+	nota  string
+	fuera bool
 	// detalle va debajo del título, en las líneas que ocupe, y dedo da a la fila el alto que pide.
 	detalle string
 	dedo    bool
@@ -131,16 +138,8 @@ type filaIndice struct {
 // y Tailwind deja en 0,25rem. 3,5 px, no los 4 de `rounded-sm`.
 var radioFila float32 = 0.25 * tema.Rem
 
-// nuevaFilaIndice monta la fila. `sinDestino` es el `title` que la web pone a un
-// marcador sin página; aquí va en el nombre accesible, que es donde lo oye quien no ve
-// el gris.
-func nuevaFilaIndice(m Marcador, ancho float32, sinDestino string) *filaIndice {
-	f := &filaIndice{m: m, ancho: ancho}
-	f.Nombre = m.Titulo
-	if m.Pagina < 0 {
-		f.Inerte = true
-		f.Nombre = m.Titulo + ". " + sinDestino
-	}
+func nuevaFilaIndice() *filaIndice {
+	f := &filaIndice{px: tema.Espacio(2)}
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -158,16 +157,36 @@ func (f *filaIndice) MinSize() fyne.Size {
 }
 
 func (f *filaIndice) altoDelDetalle(ancho float32) float32 {
-	return ui.AltoParrafo(&ui.Parrafo{Texto: f.detalle, Escalon: tema.Texto2XS}, ancho-sangriaIndice(f.m.Nivel)-tema.Espacio(2))
+	return ui.AltoParrafo(&ui.Parrafo{Texto: f.detalle, Escalon: tema.Texto2XS}, ancho-2*f.px)
 }
 
-// pagina es el número de la derecha; vacío en un marcador sin destino.
-func (f *filaIndice) pagina() string {
+// alFinal es lo que va a la derecha: su página o lo que haría.
+func (f *filaIndice) alFinal() string {
 	if f.m.Pagina < 0 {
-		return ""
+		return f.nota
 	}
 	return strconv.Itoa(f.m.Pagina + 1)
 }
+
+// letraDelMarcador es la que le puso su autor.
+func letraDelMarcador(m Marcador) ui.Peso {
+	switch {
+	case m.Negrita && m.Cursiva:
+		return ui.NegritaCursiva
+	case m.Cursiva:
+		return ui.Cursiva
+	case m.Negrita:
+		return ui.SemiNegrita
+	}
+	return ui.Normal
+}
+
+// El color de un marcador va en un punto (`h-2 w-2 mr-1.5`) y no en la letra, que con el tema
+// oscuro no se leería.
+var ladoDelPunto, huecoDelPunto = tema.Espacio(2), tema.Espacio(1.5)
+
+// tamFlecha es la de lo que se abre fuera.
+const tamFlecha float32 = 12
 
 func (f *filaIndice) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -176,10 +195,12 @@ func (f *filaIndice) CreateRenderer() fyne.WidgetRenderer {
 		aro:     ui.NuevoAro(radioFila, ui.SinHueco, v).Abierto(),
 		caja:    ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, radioFila),
 		titulo:  ui.Texto(f.m.Titulo, tema.TextoXS, ui.Normal, tema.Color("text", v)),
-		numero:  ui.Texto(f.pagina(), tema.Texto2XS, ui.Normal, tema.Color("text-subtle", v)),
+		numero:  ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
 		detalle: ui.NuevoParrafo(f.detalle, tema.Texto2XS, ui.Normal, "text-subtle", v),
+		punto:   canvas.NewCircle(color.Transparent),
+		flecha:  iconos.Trazo(iconos.FlechaArribaDerecha, tamFlecha, "text-muted", v),
 	}
-	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.titulo, r.numero, r.detalle)...)
+	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.punto, r.titulo, r.numero, r.flecha.Objeto(), r.detalle)...)
 	r.Refresh()
 	return r
 }
@@ -190,6 +211,8 @@ type filaIndiceRenderer struct {
 	caja           *ui.Caja
 	titulo, numero *canvas.Text
 	detalle        *ui.Parrafo
+	punto          *canvas.Circle
+	flecha         *iconos.Dibujo
 	objetos        []fyne.CanvasObject
 }
 
@@ -197,8 +220,8 @@ func (r *filaIndiceRenderer) MinSize() fyne.Size           { return r.f.MinSize(
 func (r *filaIndiceRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *filaIndiceRenderer) Destroy()                     {}
 
-// Layout: la página pegada al `px-2` de la derecha y el título en lo que queda, con el
-// `gap-2` entre los dos.
+// Layout: lo del final pegado al relleno de la derecha y, tras el punto de su color, el título en lo
+// que queda, con el `gap-2` entre los dos.
 //
 // ponytail: los dos textos van centrados en su caja de línea (de 16 px en los dos) y no
 // alineados por la línea base (`items-baseline`); con Figtree eso deja el número unas
@@ -206,37 +229,55 @@ func (r *filaIndiceRenderer) Destroy()                     {}
 func (r *filaIndiceRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	x, y, derecha := sangriaIndice(r.f.m.Nivel), tema.Espacio(1), t.Width-tema.Espacio(2)
+	x, y, derecha := r.f.px, tema.Espacio(1), t.Width-r.f.px
 	alto := r.f.altoDelDetalle(t.Width)
 	if r.f.dedo {
 		y = (t.Height - tema.TextoXS.Linea - alto) / 2
 	}
 	r.detalle.Move(fyne.NewPos(x, y+tema.TextoXS.Linea))
 	r.detalle.Resize(fyne.NewSize(derecha-x, alto))
-	if n := r.f.pagina(); n != "" {
+	if n := r.f.alFinal(); n != "" {
 		derecha -= ui.Medir(n, tema.Texto2XS, ui.Normal).Width
 		ui.ColocarTexto(r.numero, tema.Texto2XS, derecha, y)
 		derecha -= tema.Espacio(2)
+	} else if r.f.fuera {
+		derecha -= tamFlecha
+		r.flecha.Colocar(derecha, y+(tema.TextoXS.Linea-tamFlecha)/2, tamFlecha)
+		derecha -= tema.Espacio(2)
 	}
-	ui.Truncar(r.titulo, r.f.m.Titulo, tema.TextoXS, ui.Normal, max(derecha-x, 0))
+	if !r.punto.Hidden {
+		r.punto.Move(fyne.NewPos(x, y+(tema.TextoXS.Linea-ladoDelPunto)/2))
+		r.punto.Resize(fyne.NewSquareSize(ladoDelPunto))
+		x += ladoDelPunto + huecoDelPunto
+	}
+	ui.Truncar(r.titulo, r.f.m.Titulo, tema.TextoXS, letraDelMarcador(r.f.m), max(derecha-x, 0))
 	ui.ColocarTexto(r.titulo, tema.TextoXS, x, y)
 }
 
 func (r *filaIndiceRenderer) Refresh() {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	fondo := color.NRGBA{}
-	if r.f.Encima() && !r.f.Inerte {
+	v := varianteDeAhora()
+	fondo, tinta := color.NRGBA{}, tema.Color("text", v)
+	switch {
+	case r.f.actual:
+		fondo = tema.Color("selected", v)
+	case r.f.Encima() && !r.f.Inerte:
 		fondo = tema.Color("bg-subtle", v)
 	}
-	r.caja.Pintar(fondo, color.NRGBA{})
-	r.titulo.Color = tema.Color("text", v)
 	if r.f.Inerte {
-		r.titulo.Color = tema.Color("text-subtle", v)
+		tinta = tema.Color("text-muted", v)
 	}
+	r.caja.Pintar(fondo, color.NRGBA{})
+	r.titulo.Color, r.titulo.FontSource = tinta, letraDelMarcador(r.f.m).Cara()
 	r.titulo.Refresh()
-	r.numero.Text = r.f.pagina()
-	r.numero.Color = tema.Color("text-subtle", v)
+	tono, hay := tokens.TonoDeUsuario(r.f.m.Color)
+	if r.punto.Hidden = !hay; hay {
+		r.punto.FillColor = tono.NRGBA()
+	}
+	r.punto.Refresh()
+	r.numero.Text, r.numero.Color = r.f.alFinal(), tema.Color("text-muted", v)
 	r.numero.Refresh()
+	r.flecha.Ver(r.f.fuera)
+	r.flecha.Tenir("text-muted", v)
 	r.detalle.Texto = r.f.detalle
 	r.detalle.Refresh()
 	r.aro.Pintar(v)

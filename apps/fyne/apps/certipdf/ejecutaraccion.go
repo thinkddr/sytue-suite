@@ -265,13 +265,14 @@ func (t turno) pasar(ctx context.Context, pdf *api.PDF, e api.PDFEncargo, sufijo
 	if s.hecho, s.err = pdf.Encadenar(ctx, doc, e); s.err != nil || s.hecho.Hechos == 0 {
 		return s
 	}
+	extension := s.hecho.Extension
 	if t.local != "" {
 		nadie := func(string) bool { return false }
-		ruta, err := guardarEnDescargas(api.NombreLibre(t.nombre(), sufijo, nadie, time.Now()), s.hecho.Datos)
+		ruta, err := guardarEnDescargas(api.NombreLibre(t.nombre(), sufijo, extension, nadie, time.Now()), s.hecho.Datos)
 		s.copia = filepath.Base(ruta)
 		s.err = err
 	} else {
-		f, err := pdf.GuardarCopia(ctx, t.File, sufijo, s.hecho.Datos)
+		f, err := pdf.GuardarCopiaComo(ctx, t.File, sufijo, extension, s.hecho.Datos)
 		s.copia, s.ruta, s.err = f.Name, path.Join(path.Dir(t.ruta), f.Name), err
 	}
 	if s.err != nil {
@@ -305,7 +306,11 @@ func (d *dialogoAcciones) contar(t turno, s salida) {
 		porque := a.p.mensajeDeError(s.err, "pdf.error.apply")
 		var paso *api.PDFPasoError
 		if errors.As(s.err, &paso) {
-			porque = m.pasos[paso.Paso].nombre(a.t) + ": " + porque
+			cual := m.pasos[paso.Paso]
+			if cual.Exportar != nil {
+				porque = a.p.falloAlExportar(*cual.Exportar, s.err)
+			}
+			porque = cual.nombre(a.t) + ": " + porque
 		}
 		m.fila(iconos.Aviso, t.nombre(), "", nil, porque)
 	case s.copia == "":
@@ -314,7 +319,7 @@ func (d *dialogoAcciones) contar(t turno, s salida) {
 	default:
 		m.bien++
 		var abrir func()
-		if s.ruta != "" && a.p.AlAbrirRuta != nil {
+		if s.ruta != "" && s.hecho.Extension == "pdf" && a.p.AlAbrirRuta != nil {
 			abrir = func() { a.cerrar(); a.p.AlAbrirRuta(s.ruta) }
 		}
 		m.fila(iconos.Tic, t.nombre(), s.copia, abrir, dice...)

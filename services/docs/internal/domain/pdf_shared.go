@@ -72,6 +72,7 @@ var (
 	MayBeRewritten           = shared.MayBeRewritten
 	SiguienteBates           = shared.SiguienteBates
 	ToolFields               = shared.ToolFields
+	ApplyPageCombination     = shared.ApplyPageCombination
 	ApplyPageOperation       = shared.ApplyPageOperation
 	ApplyProtectionOperation = shared.ApplyProtectionOperation
 	ApplyToolOperation       = shared.ApplyToolOperation
@@ -288,6 +289,7 @@ var (
 	FormCommentsHeader       = shared.FormCommentsHeader
 	FormImportedFieldsHeader = shared.FormImportedFieldsHeader
 	FormReportHeader         = shared.FormReportHeader
+	FormFields               = shared.FormFields
 	FormSheetFields          = shared.FormSheetFields
 )
 
@@ -338,6 +340,7 @@ var (
 	ImagenesAPDF = shared.ImagenesAPDF
 	ImportarFDF  = shared.ImportarFDF
 	ImportarXFDF = shared.ImportarXFDF
+	TextoAPDF    = shared.TextoAPDF
 )
 
 type IncumplimientoArchivo = shared.IncumplimientoArchivo
@@ -588,6 +591,8 @@ const VisualCompareTimeout = shared.VisualCompareTimeout
 
 const (
 	PageInsertion   = shared.PageInsertion
+	PageCombination = shared.PageCombination
+	PageReversal    = shared.PageReversal
 	PageReplacement = shared.PageReplacement
 	PageOfContents  = shared.PageOfContents
 	PageInterleave  = shared.PageInterleave

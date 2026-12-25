@@ -44,6 +44,10 @@ const (
 	pasoFlecha = 0.1
 )
 
+// topeComparar es cuántas se pueden comparar de una vez: con más, la eliminatoria se hace
+// eterna.
+const topeComparar = 10
+
 type comparacion struct {
 	a *App
 	d *ui.Dialogo
@@ -54,8 +58,10 @@ type comparacion struct {
 	encuadre  Encuadre
 	lados     [2]*ladoComparado
 	// imagenes son las del duelo, ya decodificadas.
-	imagenes   map[string]image.Image
-	cuerpo     *fyne.Container
+	imagenes map[string]image.Image
+	cuerpo   *fyne.Container
+	// progreso es por cuál va, con más de dos.
+	progreso   *ui.Rotulo
 	alQuedarse func(elegida api.Photo, sobran []api.Photo)
 }
 
@@ -75,7 +81,12 @@ func (a *App) comparar(fotos []api.Photo, alQuedarse func(elegida api.Photo, sob
 	}
 	c.d = ui.NuevoDialogo(a.v.Traduce("compare.title"), c.cuerpo)
 	salir := ui.NuevoBoton(a.v.Traduce(clave), func() { c.d.Cerrar() }).Con(ui.Fantasma, ui.TallaMD)
-	c.d.Con(ui.DialogoXL, container.New(ui.PieAcciones{}, salir))
+	pie := container.New(ui.PieAcciones{}, salir)
+	if len(fotos) > 2 {
+		c.progreso = ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-muted")
+		pie = container.New(ui.PieAcciones{Izquierda: 1}, c.progreso, salir)
+	}
+	c.d.Con(ui.DialogoXL, pie)
 	c.d.RotuloCerrar = a.v.Traduce("ui.close")
 	c.pintar()
 	c.d.Foco = c.lados[0]
@@ -86,11 +97,11 @@ func (a *App) comparar(fotos []api.Photo, alQuedarse func(elegida api.Photo, sob
 	return c
 }
 
-// compararSeleccion compara las dos marcadas. La que no se elige va a la papelera de
-// Fotos, de donde se recupera desde el aviso.
+// compararSeleccion compara las marcadas del servidor, de dos a diez. Las que no se eligen
+// van a la papelera de Fotos, de donde se recuperan desde el aviso.
 func (a *App) compararSeleccion() {
 	fotos := a.seleccionadas()
-	if len(fotos) != 2 {
+	if len(fotos) < 2 || len(fotos) > topeComparar {
 		return
 	}
 	a.comparar(fotos, func(_ api.Photo, sobran []api.Photo) { a.tirarDelServidor(idsDe(sobran), nil) })
@@ -157,6 +168,10 @@ func (c *comparacion) traer() {
 
 func (c *comparacion) pintar() {
 	v := c.a.v
+	if c.progreso != nil {
+		c.progreso.Texto = v.T.T("compare.progress", i18n.Vars{"index": c.siguiente - 1, "total": len(c.fotos) - 1})
+		c.progreso.Refresh()
+	}
 	alto := altoComparado(c.a)
 	columnas := make([]fyne.CanvasObject, 2)
 	for i, f := range &c.duelo {

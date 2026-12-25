@@ -55,7 +55,7 @@ export type SheetCommand =
   | 'sort' // value: 'asc' | 'desc' (por la columna del ancla, con engine.getValue)
   | 'sortmulti' // value: JSON de OrdenFilas (ordenar.ts); sin él, abre el cuadro
   | 'autofilter' // conmuta el autofiltro sobre el rango/tabla del ancla
-  | 'filterset' // value: JSON.stringify({ col, value, hidden }) — excluye/incluye un valor
+  | 'filterset' // value: JSON.stringify({ col, value, hidden }) — excluye/incluye un valor, o varios (value: string[])
   | 'filtercond' // value: JSON.stringify({ col, cond }) — condición de la columna (cond null la quita)
   | 'filtersort' // value: JSON.stringify({ col, dir }) — ordena el cuerpo del autofiltro
   | 'dedupe' // quita filas duplicadas del rango seleccionado

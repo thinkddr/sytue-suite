@@ -163,6 +163,9 @@ type gestorReglas struct {
 	borrador  BorradorRegla
 	otra      bool // «Moverlo a otra carpeta»: el destino sale del desplegable
 	guardando bool
+	// borrando es la que espera el «Sí» de su fila; foco, su «No».
+	borrando string
+	foco     *ui.Boton
 	// editando es la regla que se cambia; nil, se crea una.
 	editando *api.MailFilter
 
@@ -301,6 +304,10 @@ func (g *gestorReglas) pintar() {
 	if g.d != nil {
 		g.d.Recolocar()
 	}
+	if c := g.b.P.Lienzo(); c != nil && g.foco != nil {
+		c.Focus(g.foco) // en lo que no borra nada
+		g.foco = nil
+	}
 }
 
 // ---- La lista ----
@@ -355,7 +362,7 @@ func (g *gestorReglas) fila(f api.MailFilter, t *i18n.Translator, l i18n.Locale,
 	}
 	sw := ui.NuevoConmutador(t.T("rules.enabled", nil), func(bool) { g.alternar(f) })
 	sw.Escalon, sw.Encendido = tema.TextoSM, f.Enabled
-	borrar := ui.NuevoBotonIcono(iconos.Cerrar, t.T("rules.deleteRule", i18n.Vars{"rule": nombre}), func() { g.borrar(f) })
+	borrar := ui.NuevoBotonIcono(iconos.Cerrar, t.T("rules.deleteRule", i18n.Vars{"rule": nombre}), func() { g.borrando = f.ID; g.pintar() })
 	borrar.Lado, borrar.TamIcono, borrar.Radio = ladoBorrarRegla, 16, tema.RadioSM
 	borrar.Trazo, borrar.TrazoEncima, borrar.FondoEncima = "text-subtle", "danger-text", "bg-subtle"
 	if ui.EsTactil() {
@@ -364,9 +371,8 @@ func (g *gestorReglas) fila(f api.MailFilter, t *i18n.Translator, l i18n.Locale,
 	editar := ui.NuevoBoton(t.T("settings.edit", nil), func() { g.editar(f) }).Con(ui.Fantasma, ui.TallaSM)
 	editar.Rotulo = t.T("rules.editRule", i18n.Vars{"rule": nombre})
 	acciones := container.New(extremos{hueco: tema.Espacio(1), centro: true}, editar, borrar)
-	// Solo con la bóveda, que es donde lo hace el dispositivo.
 	var aplicar *ui.Boton
-	if _, sabe := g.b.S.(AplicadorReglas); sabe && g.b.salidaPrivada() != nil {
+	if g.sePuedeAplicar() {
 		aplicar = ui.NuevoBoton(t.T("rules.apply", nil), func() { g.confirmarAplicar(f) }).Con(ui.Fantasma, ui.TallaSM)
 		aplicar.Rotulo = t.T("rules.applyRule", i18n.Vars{"rule": nombre})
 	}
@@ -379,6 +385,12 @@ func (g *gestorReglas) fila(f api.MailFilter, t *i18n.Translator, l i18n.Locale,
 		ui.NuevoParrafo(regla, tema.TextoXS, ui.Normal, "text-subtle", v),
 		container.New(extremos{centro: true}, sw, acciones))
 	switch {
+	case g.borrando == f.ID:
+		si := ui.NuevoBoton(t.T("common.yes", nil), func() { g.borrando = ""; g.borrar(f) }).Con(ui.Peligro, ui.TallaSM)
+		no := ui.NuevoBoton(t.T("common.no", nil), func() { g.borrando = ""; g.pintar() }).Con(ui.Secundario, ui.TallaSM)
+		g.foco = no
+		acciones.Objects = []fyne.CanvasObject{container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
+			preguntaEnFila(t.T("rules.confirmDelete", nil), tema.TextoXS), si, no)}
 	case aplicar == nil:
 	case enTelefono(g.b):
 		columna.Add(container.New(ui.Fila{}, aplicar)) // en su línea: al lado no cabe
@@ -416,6 +428,12 @@ func (g *gestorReglas) releer() {
 			g.pintar()
 		}
 	})
+}
+
+// sePuedeAplicar: solo con la bóveda, que es donde lo hace el dispositivo.
+func (g *gestorReglas) sePuedeAplicar() bool {
+	_, sabe := g.b.S.(AplicadorReglas)
+	return sabe && g.b.salidaPrivada() != nil
 }
 
 // confirmarAplicar pregunta antes de «Aplicar a lo que ya tengo»: mueve y marca correo que
@@ -727,7 +745,7 @@ func (g *gestorReglas) crear() {
 			return f, g.b.S.UpdateFilter(ctx, f)
 		}
 		return g.b.S.CreateFilter(ctx, f)
-	}, func(_ api.MailFilter, err error) {
+	}, func(hecha api.MailFilter, err error) {
 		g.guardando = false
 		if err != nil {
 			g.pintar()
@@ -735,7 +753,13 @@ func (g *gestorReglas) crear() {
 			return
 		}
 		t := g.b.P.T
-		g.b.P.Avisar(ui.AvisoExito, t.T(hecho, nil), t.T("rules.createdDescription", nil))
+		if f.ID == "" && hecha.ID != "" && g.sePuedeAplicar() {
+			// Vale para lo que llegue: lo que ya se tiene se ofrece aquí, y se pregunta.
+			g.b.avisarConAccion(ui.AvisoExito, t.T(hecho, nil), t.T("rules.createdDescription", nil), "rules.apply",
+				func() { g.confirmarAplicar(hecha) })
+		} else {
+			g.b.P.Avisar(ui.AvisoExito, t.T(hecho, nil), t.T("rules.createdDescription", nil))
+		}
 		g.borrador, g.otra, g.editando = BorradorRegla{}, false, nil
 		g.volver()
 		g.cargar()

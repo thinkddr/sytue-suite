@@ -175,7 +175,7 @@ export function ArticulosDelDocumento({
 
 /* ---- La franja ------------------------------------------------------------------- */
 
-const LLANO =
+export const LLANO =
   'sytue-focus-ring rounded px-2 py-1 text-xs underline aria-disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)]';
 const FUERTE =
   'bg-primary sytue-focus-ring rounded-control px-3 py-1 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40 aria-disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)]';

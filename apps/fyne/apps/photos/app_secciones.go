@@ -5,11 +5,13 @@ package photos
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -41,6 +43,7 @@ func pedirConPlazo[T any](a *App, llamada func(context.Context, *api.Photos) (T,
 		a.hilo(gen, func() {
 			listo(r, err)
 			a.pintar()
+			a.enfocarBuscada()
 		})
 	})
 }
@@ -85,8 +88,14 @@ func (a *App) cambiarExclusionLote(excluir bool) {
 }
 
 func (a *App) datosAlbumes() Albumes {
+	texto := strings.TrimSpace(a.campoBuscarAlbum.Texto())
 	return Albumes{
-		Lista: a.alb.lista, Titulo: a.campoAlbum, Montones: a.alb.montones,
+		Buscador: a.campoBuscarAlbum, Buscado: texto, AlLimpiar: a.limpiarBuscador(a.campoBuscarAlbum),
+		Total: a.cuantosAlbumes(), Fijados: a.fijados(),
+		AlFijar:     func(al api.Album) { a.alternarFijado(al.ID) },
+		AlRenombrar: a.renombrarEl, AlBorrar: a.borrarEl,
+		AlNuevo: func() { a.enfocar(a.campoAlbum); a.revelarFoco() },
+		Lista:   a.alb.lista, Titulo: a.campoAlbum, Montones: a.alb.montones,
 		Buscando: a.alb.buscando, Creando: a.alb.creando, Error: a.alb.error,
 		ExcluidaLoteIA: a.aj.ExcludeAIBatch, PuedeGestionarLoteIA: a.aj.CanManageAIBatch,
 		AlExcluirLoteIA: a.cambiarExclusionLote,
@@ -95,7 +104,7 @@ func (a *App) datosAlbumes() Albumes {
 		AlIr:    a.irSeccion, AlCrear: a.crearAlbum, AlBuscar: a.buscarMontones,
 		AlGuardar: a.guardarMonton,
 		AlVer:     func(fotos []api.Photo) { a.AbrirParecidas(idsDe(fotos)) },
-		Cifrados:  a.seccionAlbumesCifrados(),
+		Cifrados:  a.seccionAlbumesCifrados(texto),
 		Organizar: a.datosOrganizar(),
 	}
 }
@@ -151,9 +160,10 @@ func (a *App) crearAlbum(titulo string) {
 			a.alb.error = a.textoDeFallo(err)
 			return
 		}
-		a.alb.lista = append([]api.Album{al}, a.alb.lista...)
 		a.albumes = nil // la del selector se queda vieja
 		a.campoAlbum.PonerTexto("")
+		// Se abre: su estado vacío es el que ofrece llenarlo.
+		a.AbrirAlbum(al.ID)
 	})
 }
 
@@ -190,6 +200,7 @@ func (a *App) guardarMonton(fotos []api.Photo) {
 				}
 				al.Count = len(fotos)
 				a.alb.lista = append([]api.Album{al}, a.alb.lista...)
+				a.avisarAnyadidas(len(fotos), al)
 				for i, m := range a.alb.montones {
 					if len(m) > 0 && len(fotos) > 0 && m[0].ID == fotos[0].ID {
 						a.alb.montones = append(a.alb.montones[:i:i], a.alb.montones[i+1:]...)
@@ -222,6 +233,7 @@ func (a *App) crearCon(titulo string, ids []string, listo func(api.Album, error)
 func (a *App) AbrirAlbum(id string) {
 	a.Ir(RutaAlbum)
 	a.uno = estadoAlbum{id: id, cargando: true}
+	a.campoEnAlbum.PonerTexto("")
 	a.pintar()
 	type par struct {
 		al    api.Album
@@ -255,32 +267,45 @@ func (a *App) pantallaAlbum() fyne.CanvasObject {
 
 func (a *App) datosAlbum() AlbumAbierto {
 	u := a.uno
-	var conPersonas, anyadir func()
+	var conPersonas, anyadir, subir func()
 	if a.Directorio != nil && u.album.ID != "" {
 		conPersonas = a.compartirConPersonas
 	}
 	if u.fotos != nil {
 		anyadir = a.anyadirDesdeElAlbum
+		if a.Elegir != nil {
+			subir = a.elegirFicheros
+		}
 	}
 	teselas := a.teselasDe(func(f api.Photo) {
-		if i := posicion(a.uno.fotos, f.ID); i >= 0 {
+		if i := posicion(a.visiblesDelAlbum(), f.ID); i >= 0 {
 			a.abrirVisor(desdeAlbum, i)
 		}
 	})
+	teselas.AlFavorita = a.favoritaDeLinea
 	if teselas.EnSeleccion {
 		teselas.Lote = a.loteDelAlbum()
 	}
 	return AlbumAbierto{
 		AlCompartirConPersonas: conPersonas,
 		AlAnyadir:              anyadir,
+		AlSubir:                subir,
+		Subida:                 a.progresoSubida(),
+		Arrastrando:            a.arrastrando && a.admiteSubir(),
+		Visibles:               a.visiblesDelAlbum(),
+		Buscador:               a.campoEnAlbum,
+		Buscado:                strings.TrimSpace(a.campoEnAlbum.Texto()),
+		AlLimpiar:              a.limpiarBuscador(a.campoEnAlbum),
+		Orden:                  a.ordenDeFotos(u.id),
+		AlOrdenar:              a.ordenarEl(u.id),
 		AlPase:                 a.paseDelAlbum,
 		Teselas:                teselas,
 		Album:                  u.album, Fotos: u.fotos, Aviso: u.aviso, Error: u.error,
 		AlVolver:           func() { a.Ir(RutaAlbumes) },
 		AlCompartir:        a.compartirAlbum,
 		AlDejarDeCompartir: a.dejarDeCompartir,
-		AlBorrar:           a.borrarAlbum,
-		AlRenombrar:        a.renombrarAlbum,
+		AlBorrar:           func() { a.borrarEl(a.albumAbierto()) },
+		AlRenombrar:        func() { a.renombrarEl(a.albumAbierto()) },
 		AlDescargar:        a.descargarAlbum,
 		AlIr:               a.irSeccion,
 	}
@@ -301,33 +326,15 @@ func esPortada(al api.Album, foto string) bool {
 	return al.CoverAssetID != "" && al.CoverAssetID == foto
 }
 
-// renombrarAlbum es «Renombrar» de la cabecera: el diálogo con el título de ahora escrito.
-func (a *App) renombrarAlbum() {
-	if a.uno.album.ID == "" {
-		return
-	}
-	a.preguntar(a.v.Traduce("album.rename"), a.v.Traduce("album.renamePrompt"), a.v.Traduce("ui.save"),
-		a.uno.album.Title, a.renombrarAlbumA)
+// albumAbierto es el de la página de un álbum, con su id aunque aún no haya llegado.
+func (a *App) albumAbierto() api.Album {
+	al := a.uno.album
+	al.ID = a.uno.id
+	return al
 }
 
 // renombrarAlbumA le pone al álbum abierto lo escrito, si cambia algo.
-func (a *App) renombrarAlbumA(escrito string) {
-	id := a.uno.id
-	nuevo := tituloRenombrado(a.uno.album.Title, escrito)
-	if id == "" || nuevo == "" {
-		return
-	}
-	pedir(a, func(x context.Context, c *api.Photos) (struct{}, error) {
-		return struct{}{}, c.RenameAlbum(x, id, nuevo)
-	}, func(_ struct{}, err error) {
-		if err != nil {
-			a.uno.error = a.textoDeFallo(err)
-			return
-		}
-		a.uno.album.Title = nuevo
-		a.albumes = nil // la lista de «Añadir a un álbum…» lleva el título viejo
-	})
-}
+func (a *App) renombrarAlbumA(escrito string) { a.ponerTitulo(a.albumAbierto(), escrito) }
 
 // ponerPortada es «Usar como portada del álbum» del visor de un álbum: la foto que se
 // está mirando pasa a ser la que representa al álbum en «Álbumes».
@@ -404,21 +411,7 @@ func (a *App) dejarDeCompartir() {
 				return
 			}
 			a.uno.album.Shared, a.uno.aviso = false, ""
-		})
-	})
-}
-
-func (a *App) borrarAlbum() {
-	id := a.uno.id
-	a.confirmar(a.v.Traduce("albums.delete"), a.v.Traduce("albums.deleteConfirm"), a.v.Traduce("albums.delete"), func() {
-		pedir(a, func(x context.Context, c *api.Photos) (struct{}, error) { return struct{}{}, c.DeleteAlbum(x, id) }, func(_ struct{}, err error) {
-			if err != nil {
-				a.uno.error = a.textoDeFallo(err)
-				return
-			}
-			a.albumes = nil
-			// Fuera de este `listo`: Ir rehace la pantalla y cambia la generación.
-			defer a.Ir(RutaAlbumes)
+			a.avisar(ui.AvisoExito, a.v.Traduce("album.unshared"), "")
 		})
 	})
 }
@@ -439,9 +432,20 @@ func (a *App) pedirPapelera() {
 	})
 }
 
+func (a *App) pantallaPapelera() fyne.CanvasObject {
+	d := a.datosPapelera()
+	a.recoger(&d.Teselas)
+	return a.conPegado(PantallaPapelera(a.vistaDe(a.pap.estadoCarga, a.pap.fotos == nil, len(a.pap.fotos) == 0), d))
+}
+
 func (a *App) datosPapelera() Papelera {
+	teselas := a.teselasDe(nil)
+	if teselas.EnSeleccion {
+		teselas.Lote = a.loteDePapelera()
+	}
 	return Papelera{
 		Fotos: a.pap.fotos, Retencion: a.pap.retencion, Aviso: a.pap.aviso, Error: a.pap.error, AlIr: a.irSeccion,
+		Teselas:         teselas,
 		AlRestaurar:     a.restaurar,
 		AlRestaurarTodo: a.restaurarTodo,
 		AlPurgar: func(f api.Photo) {
@@ -461,8 +465,57 @@ func (a *App) restaurar(f api.Photo) {
 			a.pap.error = a.textoDeFallo(err)
 			return
 		}
-		a.pap.fotos = quitarFoto(a.pap.fotos, f.ID)
+		a.restauradas([]api.Photo{f}, true)
 	})
+}
+
+// restaurarSeleccion devuelve a la galería las marcadas. No pregunta: se deshace.
+func (a *App) restaurarSeleccion() {
+	a.enLote("restaurar", a.marcadas(), ui.EnParalelo, func(c context.Context, f api.Photo) error {
+		return a.cli.Restaurar(c, f.ID)
+	}, func(hechas, fallidas []api.Photo, _ error, misma bool) {
+		a.restauradas(hechas, misma)
+		a.quedanMarcadas(fallidas, misma)
+	})
+}
+
+// restauradas saca de la papelera las que han vuelto y ofrece mandarlas otra vez.
+func (a *App) restauradas(fotos []api.Photo, misma bool) {
+	if len(fotos) == 0 {
+		return
+	}
+	if misma {
+		a.pap.error, a.pap.fotos = "", sinFotos(a.pap.fotos, fotos)
+	}
+	ids, identidad := idsDe(fotos), a.identidad
+	a.avisarDeshacer(a.v.T.T("gallery.restored", i18n.Vars{"count": len(fotos)}), func() {
+		if a.identidad == identidad {
+			a.devolverALaPapelera(ids)
+		}
+	})
+}
+
+// devolverALaPapelera es el «Deshacer» de restaurar. La papelera se vuelve a pedir: el
+// plazo de cada una empieza otra vez, y el que tenía sería falso.
+func (a *App) devolverALaPapelera(ids []string) {
+	a.tirarSinRepetir(ids, func(nuevas, hechas []string, _ error, _ bool) {
+		if n := len(nuevas) - len(hechas); n > 0 {
+			a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.batchFailed", i18n.Vars{"count": n}), "")
+		}
+		if a.ruta == RutaPapelera {
+			a.pedirPapelera()
+		}
+	})
+}
+
+// quedanMarcadas deja marcadas las que no salieron, y lo dice.
+func (a *App) quedanMarcadas(fallidas []api.Photo, misma bool) {
+	if misma {
+		a.dejarMarcadas(idsDe(fallidas))
+	}
+	if len(fallidas) > 0 {
+		a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.batchFailed", i18n.Vars{"count": len(fallidas)}), "")
+	}
 }
 
 // restaurarTodo es «Restaurar todo»: una petición, y la papelera se queda vacía con el
@@ -473,7 +526,7 @@ func (a *App) restaurarTodo() {
 			a.pap.error = a.textoDeFallo(err)
 			return
 		}
-		a.pap.fotos, a.pap.error = []api.Photo{}, ""
+		a.pap.fotos, a.pap.error, a.pap.marcas = []api.Photo{}, "", marcas{}
 		a.pap.aviso = a.v.T.T("trash.restoredAll", i18n.Vars{"count": n})
 	})
 }
@@ -486,12 +539,40 @@ func (a *App) purgar(id string) {
 			return
 		}
 		if id == "" {
-			a.pap.fotos = []api.Photo{}
+			a.pap.fotos, a.pap.marcas = []api.Photo{}, marcas{}
 		} else {
 			a.pap.fotos, n = quitarFoto(a.pap.fotos, id), 1
 		}
-		a.pap.aviso = a.v.T.T("trash.purged", i18n.Vars{"count": n})
+		a.pap.aviso = a.v.T.T("trash.purgedCount", i18n.Vars{"count": n})
 	})
+}
+
+// purgarSeleccion borra para siempre las marcadas: no se deshace, así que pregunta siempre.
+func (a *App) purgarSeleccion() {
+	fotos := a.marcadas()
+	if len(fotos) == 0 {
+		return
+	}
+	a.confirmar(a.v.Traduce("trash.purge"), a.v.Traduce("trash.purgeSelectedConfirm", i18n.Vars{"count": len(fotos)}), a.v.Traduce("trash.purge"), func() {
+		a.enLote("purgar", fotos, ui.EnParalelo, func(c context.Context, f api.Photo) error {
+			_, err := a.cli.Purgar(c, f.ID)
+			return err
+		}, func(hechas, fallidas []api.Photo, _ error, misma bool) {
+			if misma {
+				a.pap.fotos = sinFotos(a.pap.fotos, hechas)
+			}
+			if len(hechas) > 0 {
+				a.avisar(ui.AvisoExito, a.v.T.T("trash.purgedCount", i18n.Vars{"count": len(hechas)}), "")
+			}
+			a.quedanMarcadas(fallidas, misma)
+		})
+	})
+}
+
+// sinFotos es la lista sin las de `fuera`.
+func sinFotos(lista, fuera []api.Photo) []api.Photo {
+	ids := idsDe(fuera)
+	return slices.DeleteFunc(slices.Clone(lista), func(f api.Photo) bool { return slices.Contains(ids, f.ID) })
 }
 
 // ---- Repetidas ----
@@ -506,56 +587,111 @@ func (a *App) pedirRepetidas() {
 		if g == nil {
 			g = [][]api.Photo{}
 		}
-		a.rep.grupos = g
+		a.rep.grupos, a.rep.tiradas = g, nil
 	})
 }
 
+// gruposRepetidos son los que se ven y, aparte, los que se han descartado en este
+// dispositivo. Sin las que ya se han tirado; con una sola, ya no se repite nada.
+func (a *App) gruposRepetidos() (ver, aparte [][]api.Photo) {
+	descartadas := a.listaPersonal(claveDescartadas)
+	for _, g := range a.rep.grupos {
+		quedan := slices.DeleteFunc(slices.Clone(g), func(f api.Photo) bool { return a.rep.tiradas[f.ID] })
+		switch {
+		case len(quedan) < 2:
+		case slices.Contains(descartadas, claveDeGrupo(idsDe(quedan))):
+			aparte = append(aparte, quedan)
+		default:
+			ver = append(ver, quedan)
+		}
+	}
+	return ver, aparte
+}
+
 func (a *App) datosRepetidas() Repetidas {
+	ver, aparte := a.gruposRepetidos()
 	return Repetidas{
-		Grupos: a.rep.grupos, Aviso: a.rep.aviso, Error: a.rep.error, Trabajando: a.rep.trabajando,
+		Grupos: ver, Descartados: aparte, ConDescartados: a.rep.conDescartados,
+		Error: a.rep.error, Trabajando: a.rep.trabajando,
 		ExcluidaLoteIA: a.aj.ExcludeAIBatch, PuedeGestionarLoteIA: a.aj.CanManageAIBatch,
 		AlExcluirLoteIA: a.cambiarExclusionLote,
 		AlIr:            a.irSeccion, AlQuedarse: a.quedarse, AlComparar: a.compararGrupo,
+		AlSugeridas: a.quedarseConLasSugeridas,
+		AlDescartar: a.descartarGrupo, AlProponer: a.volverAProponer,
+		AlVerDescartados: func() { a.rep.conDescartados = !a.rep.conDescartados; a.pintar() },
 	}
 }
 
 // compararGrupo pone las repetidas de un grupo lado a lado; la que gana se queda.
-func (a *App) compararGrupo(grupo int) {
-	if a.rep.trabajando || grupo >= len(a.rep.grupos) {
-		return
+func (a *App) compararGrupo(grupo []api.Photo) {
+	if !a.rep.trabajando {
+		a.comparar(grupo, func(_ api.Photo, sobran []api.Photo) { a.tirarRepetidas(sobran) })
 	}
-	a.comparar(a.rep.grupos[grupo], func(elegida api.Photo, _ []api.Photo) { a.quedarse(grupo, elegida) })
 }
 
 // quedarse manda a la papelera las OTRAS fotos del grupo. Se PROPONE y no se ejecuta
 // solo: quien decide cuál vale es quien mira.
-func (a *App) quedarse(grupo int, elegida api.Photo) {
-	if a.rep.trabajando || grupo >= len(a.rep.grupos) {
+func (a *App) quedarse(grupo []api.Photo, elegida api.Photo) {
+	a.tirarRepetidas(quitarFoto(grupo, elegida.ID))
+}
+
+// quedarseConLasSugeridas hace lo mismo en todos los grupos que se ven, y pregunta: son
+// muchas de golpe y nadie ha mirado cada una.
+func (a *App) quedarseConLasSugeridas() {
+	ver, _ := a.gruposRepetidos()
+	sobran := make([]api.Photo, 0, len(ver))
+	for _, g := range ver {
+		sobran = append(sobran, quitarFoto(g, mejorDeGrupo(g))...)
+	}
+	a.confirmar(a.v.Traduce("dup.keepAllBest"), a.v.T.T("dup.keepAllConfirm", i18n.Vars{"count": len(sobran)}),
+		a.v.Traduce("dup.keepAllBest"), func() { a.tirarRepetidas(sobran) })
+}
+
+// tirarRepetidas las manda a la papelera, con su «Deshacer». De los grupos salen solo las
+// que el servicio aceptó.
+func (a *App) tirarRepetidas(sobran []api.Photo) {
+	if a.rep.trabajando || len(sobran) == 0 || a.cli == nil {
 		return
 	}
-	sobran := quitarFoto(a.rep.grupos[grupo], elegida.ID)
-	a.rep.trabajando = true
+	a.rep.trabajando, a.rep.error = true, ""
 	a.pintar()
-	pedir(a, func(x context.Context, c *api.Photos) (int, error) { return tirarVarias(x, c, idsDe(sobran)), nil }, func(bien int, _ error) {
-		a.rep.trabajando = false
-		a.rep.grupos = append(a.rep.grupos[:grupo:grupo], a.rep.grupos[grupo+1:]...)
-		a.rep.aviso = a.v.T.T("dup.done", i18n.Vars{"count": bien})
-		if bien < len(sobran) {
-			a.rep.error = a.v.T.T("gallery.trashFailed", i18n.Vars{"count": len(sobran) - bien})
+	gen, ruta := a.gen, a.ruta
+	a.tirarSinRepetir(idsDe(sobran), func(nuevas, hechas []string, _ error, misma bool) {
+		if misma {
+			a.rep.trabajando = false
+			a.marcarTiradas(hechas, true)
+			if n := len(nuevas) - len(hechas); n > 0 {
+				a.rep.error = a.v.T.T("gallery.trashFailed", i18n.Vars{"count": n})
+			}
 		}
+		a.avisarTirada(a.nuevaTirada(sobran, hechas, gen, ruta))
+		a.pintar()
 	})
 }
 
-// tirarVarias manda esas fotos a la papelera y dice cuántas se fueron. El servicio no
-// tiene un «borrar varias», y para unas decenas no hace falta.
-func tirarVarias(x context.Context, c *api.Photos, ids []string) int {
-	bien := 0
-	for _, id := range ids {
-		if c.Trash(x, id) == nil {
-			bien++
-		}
+// marcarTiradas saca esas fotos de sus grupos, o las devuelve a ellos.
+func (a *App) marcarTiradas(ids []string, si bool) {
+	if a.rep.tiradas == nil {
+		a.rep.tiradas = map[string]bool{}
 	}
-	return bien
+	for _, id := range ids {
+		a.rep.tiradas[id] = si
+	}
+}
+
+// descartarGrupo es «No son repetidas»: no vuelve a proponerse en este dispositivo.
+func (a *App) descartarGrupo(grupo []api.Photo) {
+	clave := claveDeGrupo(idsDe(grupo))
+	l := append(slices.DeleteFunc(a.listaPersonal(claveDescartadas), func(x string) bool { return x == clave }), clave)
+	a.ponerJSON(claveDescartadas, l[max(len(l)-topeDescartadas, 0):])
+	a.avisarDeshacer(a.v.Traduce("dup.dismissed"), func() { a.volverAProponer(grupo) })
+	a.pintar()
+}
+
+func (a *App) volverAProponer(grupo []api.Photo) {
+	clave := claveDeGrupo(idsDe(grupo))
+	a.ponerJSON(claveDescartadas, slices.DeleteFunc(a.listaPersonal(claveDescartadas), func(x string) bool { return x == clave }))
+	a.pintar()
 }
 
 // ---- Parecidas y «por aquí» ----
@@ -644,6 +780,9 @@ func (a *App) datosEncontradas() Encontradas {
 			}
 		},
 	}
+	if a.cli != nil {
+		d.AlFavorita = func(f api.Photo) { a.cambiarFavorita(f, !f.Favorite) }
+	}
 	if a.ruta == RutaParecidas {
 		d.AlGuardar = a.guardarEncontradas
 	}
@@ -663,7 +802,7 @@ func (a *App) guardarEncontradas() {
 					a.enc.error = a.textoDeFallo(err)
 					return
 				}
-				a.enc.aviso = a.v.T.T("gallery.addedToAlbum", i18n.Vars{"count": len(fotos), "title": al.Title})
+				a.avisarAnyadidas(len(fotos), al)
 			})
 		})
 }

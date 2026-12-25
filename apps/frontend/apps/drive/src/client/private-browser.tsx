@@ -9,6 +9,8 @@ import type { DriveBrowserAPI } from '../components/FileBrowser.js';
 import { collectPrivateDriveFile, freePrivateDriveName } from '@sytue/offline/vault/drive';
 import type { Detalles } from '../lib/detalles.js';
 import type { Ocupante } from '../lib/espacio.js';
+import type { MotivoEspera } from '../lib/subida.js';
+import type { EntradaCarpeta } from '../lib/subir-carpeta.js';
 import { cerrarTexto, leerTexto, type FormaTexto } from '../lib/lectura.js';
 import type { PrivateDriveSession } from './private-drive.js';
 import { nombreDelZip, RutasZip, zipAlmacenado, type EntradaZip } from '@sytue/ui/browser/zip';
@@ -28,6 +30,12 @@ export const MAX_ZIP_BOVEDA = 512 * 1024 * 1024;
  */
 export const MAX_ENTRADAS_ZIP_BOVEDA = 5000;
 export const MAX_ELEGIDOS_ZIP_BOVEDA = 1000;
+
+/**
+ * Lo que se descarga desde la página: el navegador guarda en el disco los trozos ya
+ * descifrados de un `Blob` grande, así que el tope no es el de la memoria. Más, con la app.
+ */
+export const MAX_DESCARGA_BOVEDA = 4 * 1024 * 1024 * 1024;
 
 /** Lo que se edita como texto: el mismo tope que el visor. */
 export const MAX_TEXTO = 1_000_000;
@@ -108,7 +116,7 @@ function parts(path: string): string[] {
 /** Un fichero que una fusión dejó sin subir y la carpeta en que se pidió subirlo. */
 export type SubidaEnEspera = {
   readonly base: string;
-  readonly entry: { readonly file: File; readonly dir: string };
+  readonly entry: EntradaCarpeta;
 };
 export class PrivateDriveBrowser {
   readonly api: DriveBrowserAPI;
@@ -126,10 +134,24 @@ export class PrivateDriveBrowser {
   /** Cambia lo que espera y devuelve cómo queda (para volver a pintar la franja). */
   cambiarSubidasEnEspera(
     cambio: (antes: readonly SubidaEnEspera[]) => readonly SubidaEnEspera[],
+    motivo: MotivoEspera | null,
   ): readonly SubidaEnEspera[] {
     this.enEspera = cambio(this.enEspera);
+    if (motivo) this.motivo = motivo;
     return this.enEspera;
   }
+  /** Por qué espera lo último que se quedó sin subir. */
+  get motivoEnEspera(): MotivoEspera {
+    return this.motivo;
+  }
+  /** Si hay algo que esta versión no puede enseñar. Se dice una vez, no en cada pantalla. */
+  async apartado(): Promise<boolean> {
+    if (this.apartadoDicho) return false;
+    this.apartadoDicho = true;
+    return (await this.session.repository.setAside(this.scope())) > 0;
+  }
+  private apartadoDicho = false;
+  private motivo: MotivoEspera = 'fallo';
   private enEspera: readonly SubidaEnEspera[] = [];
   private readonly lifetime = new AbortController();
   private readonly urls = new Set<string>();
@@ -152,9 +174,9 @@ export class PrivateDriveBrowser {
         const names = parts(path),
           name = names.at(-1);
         if (!name) unavailable();
-        const parent = await this.resolve(parentPath(path));
+        const parent = await this.resolve(parentPath(path), undefined, 'folder');
         const row = await session.repository.createFolder(parent.id!, name, this.signal);
-        return { resource: resource(row, join(parent.path, text(row, 'name')), true) };
+        return { resource: resource(row, await this.ruta('folder', row, parent), true) };
       },
       rename: async (path, name) => {
         const item = await this.resolve(path);
@@ -264,8 +286,7 @@ export class PrivateDriveBrowser {
   ): Promise<{ parent: DriveResource; name: string; type: string }> {
     const name = parts(path).at(-1);
     if (!name) unavailable();
-    const parent = await this.resolve(parentPath(path), child);
-    if (!parent.isDirectory) unavailable();
+    const parent = await this.resolve(parentPath(path), child, 'folder');
     return { parent, name, type: file.type || 'application/octet-stream' };
   }
   /**
@@ -279,25 +300,41 @@ export class PrivateDriveBrowser {
     this.check();
     return this.session.repository.uploadRetained(parent.id!, name, type, file.size);
   }
-  async resolve(path: string, child?: AbortSignal): Promise<DriveResource> {
+  /**
+   * Lo que hay en esa ruta. Un fichero y una carpeta pueden llamarse igual: con `kind`, ese;
+   * sin él, la carpeta. Un nombre con la tilde en dos piezas (así las da un Mac) vale por el
+   * que se ve igual, si no hay otro exacto.
+   */
+  async resolve(
+    path: string,
+    child?: AbortSignal,
+    kind?: 'file' | 'folder',
+  ): Promise<DriveResource> {
     this.check();
     const signal = this.scope(child);
     const names = parts(path),
       root = await this.session.repository.root(signal);
     let current = resource(root, '/', true);
-    for (const name of names) {
-      if (!current.isDirectory) throw new MatrixSecurityError('reference');
-      let found: DriveResource | undefined, cursor: string | undefined;
+    for (const [i, name] of names.entries()) {
+      const wanted = i < names.length - 1 ? 'folder' : kind,
+        same: DriveResource[] = [],
+        alike: DriveResource[] = [],
+        shown = name.normalize('NFC');
+      let cursor: string | undefined;
       do {
         const page = await this.listChildren(current, cursor, signal);
-        for (const item of page.items)
-          if (item.name === name) {
-            if (found) throw new MatrixSecurityError('reference');
-            found = item;
-          }
+        for (const item of page.items) {
+          if (wanted && clase(item) !== wanted) continue;
+          if (item.name === name) same.push(item);
+          else if (item.name.normalize('NFC') === shown) alike.push(item);
+        }
         cursor = page.nextCursor;
       } while (cursor);
+      const all = same.length > 0 ? same : alike,
+        folders = all.filter((item) => item.isDirectory),
+        [found, other] = folders.length > 0 ? folders : all;
       if (!found) throw new PrivateDriveError('not_found');
+      if (other) throw new MatrixSecurityError('reference');
       current = found;
     }
     this.check();
@@ -345,7 +382,7 @@ export class PrivateDriveBrowser {
   }
   async list(path: string, cursor?: string, child?: AbortSignal) {
     const signal = this.scope(child);
-    return this.listChildren(await this.resolve(path, signal), cursor, signal);
+    return this.listChildren(await this.resolve(path, signal, 'folder'), cursor, signal);
   }
   isConflict(error: unknown): boolean {
     return error instanceof PrivateDriveError && error.reason === 'conflict';
@@ -363,6 +400,7 @@ export class PrivateDriveBrowser {
         isDirectory: item.isDirectory,
         ...(item.size === undefined ? {} : { size: item.size }),
         deletedAt: text(row, 'deleted_at'),
+        path: item.path,
       };
     });
   }
@@ -463,7 +501,8 @@ export class PrivateDriveBrowser {
   /** La carpeta entera, sin páginas. */
   async hijos(carpeta: string | DriveResource, child?: AbortSignal): Promise<DriveResource[]> {
     const signal = this.scope(child),
-      folder = typeof carpeta === 'string' ? await this.resolve(carpeta, signal) : carpeta,
+      folder =
+        typeof carpeta === 'string' ? await this.resolve(carpeta, signal, 'folder') : carpeta,
       out: DriveResource[] = [];
     let cursor: string | undefined;
     do {
@@ -548,7 +587,17 @@ export class PrivateDriveBrowser {
       if (!row) throw error;
     }
     this.check();
-    return { row, path: join(parent.path, text(row, 'name')) };
+    return { row, path: await this.ruta('file', row, parent) };
+  }
+  /** La ruta de lo que se acaba de poner en `parent`, o donde haya quedado (`displaced`). */
+  private async ruta(
+    kind: 'file' | 'folder',
+    row: Record<string, unknown>,
+    parent: DriveResource,
+  ): Promise<string> {
+    return carpetaDe(row, kind) === parent.id
+      ? join(parent.path, text(row, 'name'))
+      : (await this.byID(kind, text(row, 'id'), this.signal)).path;
   }
   async subir(path: string, file: File, child?: AbortSignal): Promise<DriveResource> {
     const { row, path: ruta } = await this.subirFila(path, file, child);
@@ -633,7 +682,7 @@ export class PrivateDriveBrowser {
     progreso?: (hechos: number, total: number, nombre: string) => void,
   ): Promise<DriveResource> {
     const signal = this.scope(child),
-      padre = await this.resolve(parentPath(item.path), signal),
+      padre = await this.resolve(parentPath(item.path), signal, 'folder'),
       nombres = new Set((await this.hijos(padre, signal)).map((x) => x.name)),
       destino = join(padre.path, freePrivateDriveName(nombre, nombres));
     const dentro: DriveResource[] = [];
@@ -669,12 +718,34 @@ export class PrivateDriveBrowser {
   /** Mueve y dice de dónde a dónde, para poder deshacerlo. */
   async mover(item: DriveResource, carpeta: string): Promise<Cambio> {
     const kind = clase(item),
-      actual = await this.resolve(item.path),
-      destino = await this.resolve(carpeta);
-    if (!actual.id || actual.id !== item.id || !destino.isDirectory) unavailable();
-    const row = await this.fila(kind, actual.id);
-    await this.session.repository.move(kind, actual.id, destino.id!, this.signal);
-    return { id: actual.id, kind, carpeta: { antes: carpetaDe(row, kind), ahora: destino.id! } };
+      destino = await this.resolve(carpeta, undefined, 'folder');
+    if (!item.id) unavailable();
+    const row = await this.fila(kind, item.id);
+    await this.session.repository.move(kind, item.id, destino.id!, this.signal);
+    return { id: item.id, kind, carpeta: { antes: carpetaDe(row, kind), ahora: destino.id! } };
+  }
+  /**
+   * Saca algo de la papelera. Si su carpeta ya no está o su nombre lo tiene otro, vuelve a
+   * otro sitio o con otro nombre: devuelve cuáles, para decirlo.
+   */
+  async restaurar(item: {
+    id: string;
+    isDirectory: boolean;
+    path?: string | undefined;
+  }): Promise<{ name: string; folder: string } | null> {
+    this.check();
+    const kind = item.isDirectory ? 'folder' : 'file';
+    await this.session.repository.restore(kind, item.id, this.signal);
+    const ahora = await this.byID(kind, item.id);
+    return item.path === undefined || ahora.path === item.path
+      ? null
+      : { name: ahora.name, folder: parentPath(ahora.path).split('/').pop() ?? '' };
+  }
+  /** A la papelera. Por id: la ruta puede ser ya la de otro. */
+  async tirar(item: DriveResource): Promise<void> {
+    this.check();
+    if (!item.id) unavailable();
+    await this.session.repository.delete(clase(item), item.id, this.signal);
   }
   /** Por id y no por ruta: al renombrar varios, la ruta de uno puede ser ya la de otro. */
   async renombrar(item: DriveResource, nombre: string): Promise<Cambio> {
@@ -715,6 +786,7 @@ export class PrivateDriveBrowser {
     maximum = 128 * 1024 * 1024,
     child?: AbortSignal,
     version?: number,
+    progress?: (bytes: number) => void,
   ): Promise<Blob> {
     this.check();
     const signal = this.scope(child);
@@ -731,6 +803,7 @@ export class PrivateDriveBrowser {
       maximum,
       type: safeAttachmentType(typeof file.content_type === 'string' ? file.content_type : ''),
       check: () => this.check(),
+      progress,
       run: (sink) =>
         version === undefined
           ? this.session.repository.download(item.id!, sink, signal)
@@ -744,11 +817,28 @@ export class PrivateDriveBrowser {
     maximum?: number,
     child?: AbortSignal,
     version?: number,
+    progress?: (bytes: number) => void,
   ): Promise<string> {
-    const blob = await this.blob(item, maximum, child, version);
+    const blob = await this.blob(item, maximum, child, version, progress);
     this.scope(child).throwIfAborted();
     this.check();
     const url = URL.createObjectURL(blob);
+    this.urls.add(url);
+    return url;
+  }
+  /**
+   * Un PDF para el visor del navegador. El visor no arranca dentro de un `sandbox`, así
+   * que lo que lo hace seguro es el TIPO, que se pone aquí y no sale del fichero: con
+   * `application/pdf` el navegador se lo da a su visor o no lo pinta, pero nunca lo lee
+   * como una página. Lo que no empieza como un PDF es un fichero dañado, y se dice.
+   */
+  async pdfURL(item: DriveResource, maximum?: number, child?: AbortSignal): Promise<string> {
+    const blob = await this.blob(item, maximum, child);
+    const inicio = new TextDecoder('latin1').decode(await blob.slice(0, 1024).arrayBuffer());
+    this.scope(child).throwIfAborted();
+    this.check();
+    if (!inicio.includes('%PDF-')) throw new Error('drive_pdf_invalid');
+    const url = URL.createObjectURL(blob.slice(0, blob.size, 'application/pdf'));
     this.urls.add(url);
     return url;
   }
@@ -756,8 +846,17 @@ export class PrivateDriveBrowser {
     URL.revokeObjectURL(url);
     this.urls.delete(url);
   }
-  async download(item: DriveResource, child?: AbortSignal, version?: number): Promise<void> {
-    this.entregar(await this.blobURL(item, undefined, child, version), item.name, child);
+  async download(
+    item: DriveResource,
+    child?: AbortSignal,
+    version?: number,
+    progress?: (bytes: number) => void,
+  ): Promise<void> {
+    this.entregar(
+      await this.blobURL(item, MAX_DESCARGA_BOVEDA, child, version, progress),
+      item.name,
+      child,
+    );
   }
   /**
    * Lo elegido (ficheros y carpetas enteras, con todo lo que llevan dentro) en un ZIP

@@ -12,6 +12,7 @@
  */
 import type { Note, NoteLink } from '@sytue/api-clients';
 import type { DefaultTreeAdapterMap } from 'parse5';
+import { escapar } from './captura.js';
 import { parseFragment } from './html.js';
 
 /** El slug de un título: lo que va en `h=` y en el `id` del encabezado. */
@@ -78,6 +79,54 @@ export function urlDeNota(
   return u.toString();
 }
 
+/**
+ * El índice de una nota: una lista con enlaces a sus títulos, sangrada por nivel. Un salto
+ * de nivel sangra una sola vez, y el primero, por hondo que sea, va en la raíz. Vacío si no
+ * hay títulos. Los enlaces son los absolutos de siempre (`urlDeNota`), no `#x`: eso Fyne lo
+ * lee como un hashtag. `url` es la de la nota; los mismos casos que Fyne (`indice.json`).
+ */
+export function indiceHtml(html: string, url: string): string {
+  const titulos = titulosDe(html);
+  if (titulos.length === 0) return '';
+  const niveles: number[] = [];
+  let out = '<ul>';
+  let primero = true;
+  for (const x of titulos) {
+    const antes = niveles.length;
+    while (niveles.length && niveles.at(-1)! >= x.nivel) niveles.pop();
+    niveles.push(x.nivel);
+    if (!primero) {
+      if (niveles.length > antes) out += '<ul>';
+      else out += '</li>' + '</ul></li>'.repeat(antes - niveles.length);
+    }
+    primero = false;
+    const u = new URL(url);
+    u.searchParams.set('h', x.slug);
+    out += `<li><a href="${escapar(u.toString())}">${escapar(x.texto)}</a>`;
+  }
+  return `${out}</li>${'</ul></li>'.repeat(niveles.length - 1)}</ul>`;
+}
+
+/**
+ * El índice que la nota ya lleva: la primera lista en la que todos los enlaces son a títulos
+ * de la propia nota, y no hay nada más escrito. Se rehace ahí en vez de poner otro.
+ */
+export function indiceEn(raiz: ParentNode, publicBase: string, nota: string): Element | null {
+  for (const lista of raiz.querySelectorAll('ul, ol')) {
+    if (lista.parentElement?.closest('ul, ol')) continue;
+    const enlaces = [...lista.querySelectorAll('a')];
+    const suyo = (a: Element) => {
+      const d = destinoInterno(a.getAttribute('href') ?? '', publicBase);
+      return d?.note === nota && Boolean(d.h);
+    };
+    const enlazado = enlaces.map((a) => a.textContent ?? '').join('');
+    const todo = (lista.textContent ?? '').replace(/\s+/g, '');
+    if (enlaces.length && enlaces.every(suyo) && enlazado.replace(/\s+/g, '') === todo)
+      return lista;
+  }
+  return null;
+}
+
 export interface DestinoInterno {
   notebook: string;
   note: string;
@@ -106,10 +155,13 @@ export function destinoInterno(href: string, publicBase: string): DestinoInterno
  * Los enlaces a otras notas que hay en el contenido, como `links[]` de la nota:
  * es lo que alimenta «qué apunta aquí». Se recalculan al guardar, así que un
  * enlace borrado del texto desaparece también del retroenlace.
+ *
+ * `propia` es la nota que se guarda: apuntarse a sí misma (su índice lo hace en cada
+ * línea) no es que algo apunte a ella.
  */
-export function enlacesDeNota(html: string, publicBase: string): NoteLink[] {
+export function enlacesDeNota(html: string, publicBase: string, propia?: string): NoteLink[] {
   const out: NoteLink[] = [];
-  const vistos = new Set<string>();
+  const vistos = new Set<string>(propia ? [propia] : []);
   for (const m of html.matchAll(/<a\s[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)) {
     const href = (m[1] ?? '').replace(/&amp;/g, '&');
     const d = destinoInterno(href, publicBase);
@@ -128,7 +180,7 @@ export function enlacesDeNota(html: string, publicBase: string): NoteLink[] {
 /** Une los enlaces del texto con los que la nota ya tenía de otros tipos. */
 export function sincronizarEnlaces(note: Note, html: string, publicBase: string): NoteLink[] {
   const otros = (note.links ?? []).filter((l) => l.target_kind !== 'note');
-  return [...otros, ...enlacesDeNota(html, publicBase)];
+  return [...otros, ...enlacesDeNota(html, publicBase, note.id)];
 }
 
 /**

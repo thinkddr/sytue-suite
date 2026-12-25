@@ -175,10 +175,38 @@ type vectoresFunciones struct {
 			Mark string `json:"mark"`
 		} `json:"sale"`
 	} `json:"condicionales"`
-	Pintar    []casoHoja `json:"pintar"`
-	Pegar     []casoHoja `json:"pegar"`
-	Rellenar  []casoHoja `json:"rellenar"`
-	Mover     []casoHoja `json:"mover"`
+	Pintar   []casoHoja `json:"pintar"`
+	Pegar    []casoHoja `json:"pegar"`
+	Rellenar []casoHoja `json:"rellenar"`
+	Mover    []casoHoja `json:"mover"`
+	Cortes   []struct {
+		Nota  string                     `json:"nota"`
+		Libro map[string]json.RawMessage `json:"libro"`
+		De    int                        `json:"de"`
+		Rango string                     `json:"rango"`
+		A     int                        `json:"a"`
+		Ancla string                     `json:"ancla"`
+		Sale  map[string]json.RawMessage `json:"sale"`
+	} `json:"cortes"`
+	Bloques []struct {
+		Nota         string          `json:"nota"`
+		Hoja         hojaVector      `json:"hoja"`
+		FilasOcultas []int           `json:"filasOcultas"`
+		Copiado      string          `json:"copiado"`
+		Elegido      string          `json:"elegido"`
+		Todo         bool            `json:"todo"`
+		Rango        string          `json:"rango"`
+		Sale         json.RawMessage `json:"sale"`
+	} `json:"bloques"`
+	Arrastres []struct {
+		Nota         string            `json:"nota"`
+		Hoja         hojaVector        `json:"hoja"`
+		FilasOcultas []int             `json:"filasOcultas"`
+		Origen       string            `json:"origen"`
+		Destino      string            `json:"destino"`
+		Serie        bool              `json:"serie"`
+		Sale         map[string]string `json:"sale"`
+	} `json:"arrastres"`
 	Ordenadas []struct {
 		Nota    string             `json:"nota"`
 		Hojas   []json.RawMessage  `json:"hojas"`
@@ -418,7 +446,7 @@ func TestFuncionesTendencia(t *testing.T) {
 			t.Fatalf("%s: el gráfico no vale", x.Nota)
 		}
 		trazos := []any{}
-		for _, m := range verGrafico(g, l.Valor, "Otros", func(s string) string { return "T " + s }).Escena.Marcas {
+		for _, m := range verGrafico(g, l.Valor, "Otros", func(s string) string { return "T " + s }, nil).Escena.Marcas {
 			if m.K != "path" {
 				continue
 			}
@@ -571,6 +599,121 @@ func TestFuncionesCambiosDeLaHoja(t *testing.T) {
 			t.Fatal(err)
 		}
 		hecho(l, x, l.moverFilas(rangoDe(t, x.Rango), orden, x.Destinos), formula.Rect{})
+	}
+}
+
+// libroCrudo carga un libro de los vectores, que no dice cuál es la hoja activa.
+func libroCrudo(t *testing.T, libro map[string]json.RawMessage) *Lienzo {
+	t.Helper()
+	libro["active"] = json.RawMessage("0")
+	doc, err := json.Marshal(libro)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lz := lienzoDePrueba()
+	if !lz.Cargar(string(doc)) {
+		t.Fatalf("el libro de los vectores no se entiende: %s", doc)
+	}
+	return lz
+}
+
+// sinIdentidades es lo que se guarda, sin las identidades de las hojas, que son al azar.
+func sinIdentidades(t *testing.T, lz *Lienzo) any {
+	t.Helper()
+	m, _ := crudoJSON(json.RawMessage(lz.Serializar())).(map[string]any)
+	hojas, _ := m["sheets"].([]any)
+	for _, h := range hojas {
+		if h, ok := h.(map[string]any); ok {
+			delete(h, "id")
+		}
+	}
+	return m
+}
+
+func TestFuncionesCortarYPegar(t *testing.T) {
+	for _, x := range leerFunciones(t).Cortes {
+		lz := libroCrudo(t, x.Libro)
+		lz.Libro.Activar(x.A)
+		antes := sinIdentidades(t, lz)
+		cabe := lz.Libro.MoverRango(x.De, rangoDe(t, x.Rango), una(t, x.Ancla))
+		if cabe != (x.Sale != nil) {
+			t.Errorf("%s: cabe %v", x.Nota, cabe)
+		}
+		quiere := antes
+		if cabe {
+			otro := libroCrudo(t, x.Sale)
+			otro.Libro.Activar(x.A)
+			quiere = sinIdentidades(t, otro)
+			motorComoLaHoja(t, x.Nota, lz.Libro)
+		}
+		if sale := sinIdentidades(t, lz); !reflect.DeepEqual(sale, quiere) {
+			t.Errorf("%s:\n  sale   %v\n  quiere %v", x.Nota, sale, quiere)
+		}
+		if lz.Libro.Deshacer() != cabe || !reflect.DeepEqual(sinIdentidades(t, lz), antes) {
+			t.Errorf("%s: no se deshace de una vez", x.Nota)
+		}
+	}
+}
+
+// motorComoLaHoja exige que lo que calcula el motor sea lo que hay escrito en las celdas.
+func motorComoLaHoja(t *testing.T, nota string, l *Libro) {
+	t.Helper()
+	otro := &Libro{}
+	otro.restaurar(l.copia())
+	otro.rehacerMotor()
+	for i := range l.f.hojas {
+		h := &l.f.hojas[i]
+		for k := range h.celdas {
+			if a, b := l.motor.ValueAt(h.nombre, k.C, k.F), otro.motor.ValueAt(h.nombre, k.C, k.F); a != b {
+				t.Errorf("%s: %s!%s vale %v y tiene que valer %v", nota, h.nombre, Ref(k.C, k.F), a, b)
+			}
+		}
+	}
+}
+
+func TestFuncionesPegarBloques(t *testing.T) {
+	for _, x := range leerFunciones(t).Bloques {
+		l := libroDeHoja(t, x.Hoja)
+		de := rangoDe(t, x.Copiado)
+		q := bloqueCopiado{c0: de.C1, filas: visiblesEntre(de.R1, de.R2, estaEn(x.FilasOcultas))}
+		q.celdas = l.copiarFilas(q.filas, de.C1, de.C2)
+		for _, u := range l.Fusiones() {
+			if u.C1 >= de.C1 && u.F1 >= de.R1 && u.C2 <= de.C2 && u.F2 <= de.R2 {
+				q.fusiones = append(q.fusiones, Fusion{C1: u.C1 - de.C1, F1: u.F1 - de.R1, C2: u.C2 - de.C1, F2: u.F2 - de.R1})
+			}
+		}
+		b, fusiones, rc := l.pegarBloque(q, rangoDe(t, x.Elegido), x.Todo)
+		l.aplicar(b)
+		if fusiones != nil {
+			l.h().fusiones = fusiones
+		}
+		sale := mapasDe(l)
+		if fs := l.h().fusiones; len(fs) > 0 {
+			sale["merges"] = fs
+		}
+		igualJSON(t, x.Nota, sale, x.Sale)
+		if comoRef(rc) != x.Rango {
+			t.Errorf("%s: queda elegido %s, quiere %s", x.Nota, comoRef(rc), x.Rango)
+		}
+		motorComoLaHoja(t, x.Nota, l)
+	}
+}
+
+func TestFuncionesArrastrar(t *testing.T) {
+	v := leerFunciones(t)
+	for _, x := range v.Arrastres {
+		l := libroDeHoja(t, x.Hoja)
+		destino := rangoDe(t, x.Destino)
+		l.aplicar(l.rellenarArrastrando(rangoDe(t, x.Origen), destino, x.Serie, v.Listas, estaEn(x.FilasOcultas)))
+		sale := map[string]string{}
+		rango(destino.C1, destino.R1, destino.C2, destino.R2, func(k Celda) {
+			if html := l.HTML(k.C, k.F); html != "" {
+				sale[Ref(k.C, k.F)] = html
+			}
+		})
+		if !reflect.DeepEqual(sale, x.Sale) {
+			t.Errorf("%s:\n  sale   %v\n  quiere %v", x.Nota, sale, x.Sale)
+		}
 	}
 }
 

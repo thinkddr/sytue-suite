@@ -123,6 +123,9 @@ type driveService interface {
 	TeamOpenFileContent(ctx context.Context, driveID uuid.UUID, subject string, fileID uuid.UUID) (domain.File, io.ReadCloser, error)
 	TeamDeleteFolder(ctx context.Context, driveID uuid.UUID, subject string, folderID uuid.UUID) error
 	TeamDeleteFile(ctx context.Context, driveID uuid.UUID, subject string, fileID uuid.UUID) error
+	TeamListTrash(ctx context.Context, driveID uuid.UUID, subject string) ([]domain.Folder, []domain.File, error)
+	TeamRestoreFile(ctx context.Context, driveID uuid.UUID, subject string, fileID uuid.UUID) (domain.File, error)
+	TeamRestoreFolder(ctx context.Context, driveID uuid.UUID, subject string, folderID uuid.UUID) (domain.Folder, error)
 
 	// Adjuntos de canal de Sytue Rooms (ámbito de canal, mig 0014). Verja
 	// deny-by-default por MEMBRESÍA del canal, resuelta contra services/rooms en cada
@@ -785,6 +788,15 @@ func (h *Handlers) DownloadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rc.Close()
 
+	servirContenido(w, r, f, rc)
+}
+
+// servirContenido contesta con el contenido de un fichero, siempre como descarga y sin
+// que el navegador adivine el tipo (nunca inline: un HTML o un SVG hostil correría en el
+// origen de Drive). Es lo mismo venga de «Mi unidad», de algo compartido, de una unidad
+// de equipo, de un canal, de una versión o de un enlace: por tramos si los piden, que es
+// lo que hace falta para saltar de minuto en un vídeo y para seguir una descarga cortada.
+func servirContenido(w http.ResponseWriter, r *http.Request, f domain.File, rc io.Reader) {
 	w.Header().Set("Content-Type", f.ContentType)
 	w.Header().Set("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+escapeFilename(f.Name))
@@ -1208,14 +1220,12 @@ func (h *Handlers) BatchZip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+escapeFilename(zipDownloadName(q.Get("name"))))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
-	// Un árbol vacío (carpeta vacía o nada accesible) produce un ZIP vacío válido
-	// (200): no distingue «vacío» de «sin acceso» sin más consultas, y un ZIP vacío
-	// no filtra nada (deny-by-default).
 	w.WriteHeader(http.StatusOK)
 	if err := h.svc.StreamZip(r.Context(), w, entries); err != nil {
-		// Cabeceras y parte del cuerpo ya enviadas: no se puede cambiar el estado.
-		// Registramos; el ZIP del cliente quedará truncado.
+		// El 200 ya salió. Cortar la conexión es lo único que hace que la descarga falle
+		// en el navegador; terminar bien le daría por buena una sin todo dentro.
 		log.From(r.Context()).Error("drive: stream zip", "error", err)
+		panic(http.ErrAbortHandler)
 	}
 }
 
@@ -1318,15 +1328,8 @@ func (h *Handlers) DownloadFileVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rc.Close()
 
-	w.Header().Set("Content-Type", v.ContentType)
-	w.Header().Set("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+escapeFilename(f.Name))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if v.Checksum != "" {
-		w.Header().Set("ETag", `"`+v.Checksum+`"`)
-	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, rc)
+	f.ContentType, f.SizeBytes, f.Checksum = v.ContentType, v.SizeBytes, v.Checksum
+	servirContenido(w, r, f, rc)
 }
 
 // RestoreFileVersion hace ACTUAL una versión archivada (no destructivo). Escritura
@@ -1374,6 +1377,11 @@ func (h *Handlers) ListTrash(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
+	h.darPapelera(w, r, folders, files)
+}
+
+// darPapelera responde con una papelera —la propia o la de una unidad— y cuánto se guarda.
+func (h *Handlers) darPapelera(w http.ResponseWriter, r *http.Request, folders []domain.Folder, files []domain.File) {
 	if folders == nil {
 		folders = []domain.Folder{}
 	}
@@ -1736,6 +1744,10 @@ func (h *Handlers) CreateShare(w http.ResponseWriter, r *http.Request) {
 			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("expires_at must be an RFC3339 date."))
 			return
 		}
+		if !ts.After(time.Now()) { // un enlace que ya nace caducado no abre a nadie
+			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("expires_at must be in the future."))
+			return
+		}
 		in.ExpiresAt = &ts
 	}
 
@@ -1933,15 +1945,7 @@ func (h *Handlers) SharedContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer node.Body.Close()
-	w.Header().Set("Content-Type", node.File.ContentType)
-	w.Header().Set("Content-Length", strconv.FormatInt(node.File.SizeBytes, 10))
-	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+escapeFilename(node.File.Name))
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if node.File.Checksum != "" {
-		w.Header().Set("ETag", `"`+node.File.Checksum+`"`)
-	}
-	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, node.Body)
+	servirContenido(w, r, node.File, node.Body)
 }
 
 // SharedUpload sube un fichero DENTRO de una carpeta compartida (editor):

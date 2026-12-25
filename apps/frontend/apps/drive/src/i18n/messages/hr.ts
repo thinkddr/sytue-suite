@@ -253,6 +253,9 @@ export const hr: AppCatalog<typeof en> = {
   'files.loadMore': 'Učitaj još',
   'files.loadMoreFailed': 'Nije moguće učitati više datoteka.',
   'files.retry': 'Pokušaj ponovno',
+  'files.waiting.network': 'Nije preneseno: veza je prekinuta.',
+  'files.waiting.space': 'Nije preneseno: nema dovoljno prostora.',
+  'files.waiting.failed': 'Ovo se nije moglo prenijeti.',
   'files.waiting.hide': 'Sakrij',
   'files.refresh': 'Osvježi',
   'files.cancel': 'Odustani',
@@ -297,6 +300,8 @@ export const hr: AppCatalog<typeof en> = {
   'files.copy.done': 'Izrađena je kopija „{name}”.',
   'files.copy.noSpace': 'Nema dovoljno prostora za kopiju.',
   'files.copy.failed': 'Kopiju nije moguće izraditi.',
+  'files.upload.moved':
+    'Drugi je uređaj izbrisao tu mapu. Ono što ste upravo dodali nalazi se u „{folder}”.',
   'files.upload.done': {
     one: 'Prenesena je {count} datoteka.',
     few: 'Prenesene su {count} datoteke.',
@@ -304,6 +309,8 @@ export const hr: AppCatalog<typeof en> = {
   },
   'files.upload.quota': 'Kvota je premašena: preneseno {uploaded} od {count}.',
   'files.upload.partial': 'Preneseno {uploaded} od {count}; {failed} nije moguće prenijeti.',
+  'files.aside':
+    'Nešto u vašem Driveu nije moguće pročitati i zato se ovdje ne prikazuje. Ostalo je u redu.',
   'files.favorite.failed': 'Favorite nije moguće ažurirati.',
   'files.star.add': 'Dodaj „{name}” u favorite',
   'files.star.remove': 'Ukloni „{name}” iz favorita',
@@ -587,6 +594,7 @@ export const hr: AppCatalog<typeof en> = {
   'trash.restore': 'Vrati',
   'trash.purge': 'Trajno izbriši',
   'trash.restored': '„{name}” je vraćeno.',
+  'trash.restoredAs': 'Vraćeno kao „{name}” u „{folder}”.',
   'trash.restoreConflict': 'U njezinoj mapi već postoji stavka naziva „{name}”.',
   'trash.restoreFailed': 'Vraćanje nije uspjelo.',
   'trash.purged': '„{name}” je trajno izbrisano.',
@@ -792,11 +800,16 @@ export const hr: AppCatalog<typeof en> = {
   'details.contents': 'Sadržaj',
   'details.files': { one: '{count} datoteka', few: '{count} datoteke', other: '{count} datoteka' },
   'details.folders': { one: '{count} mapa', few: '{count} mape', other: '{count} mapa' },
+  'files.upload.queued': 'Prijenos će početi čim završi trenutačna radnja.',
+  'files.upload.andMore': 'i još {count}',
   'files.upload.canceled': {
     one: 'Prijenos je otkazan. Prenesena je {count} datoteka.',
     few: 'Prijenos je otkazan. Prenesene su {count} datoteke.',
     other: 'Prijenos je otkazan. Preneseno je {count} datoteka.',
   },
+  'files.download.progress': 'Preuzimanje: {name}',
+  'files.download.tooLarge':
+    '{name} je prevelika za preglednik. Preuzmite je u aplikaciji za računalo.',
   'files.copy.name': 'Kopija – {name}',
   'files.copy.progress': 'Kopiranje {current}/{total}: {name}',
   'files.copy.canceled': 'Kopiranje je otkazano.',

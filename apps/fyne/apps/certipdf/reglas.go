@@ -112,6 +112,8 @@ func iman(valores, guias []float64, paso, tolerancia float64) float64 {
 type vistaDeReglas struct {
 	Reglas     bool   `json:"reglas"`
 	Cuadricula bool   `json:"cuadricula"`
+	Cajas      bool   `json:"cajas"`
+	Finas      bool   `json:"finas"` // los trazos de la página, a un píxel a cualquier zoom
 	Ajustar    bool   `json:"ajustar"`
 	Unidad     unidad `json:"unidad"`
 }

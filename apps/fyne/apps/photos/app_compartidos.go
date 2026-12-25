@@ -119,7 +119,7 @@ func TarjetaCompartida(v Vista, a api.AlbumCompartido, por string, alAbrir func(
 		m.AlPulsar = func() { alAbrir(a) }
 	}
 	titulo := ParrafoEn(a.Title, tema.TextoSM, ui.Medio, "text", v.Variante)
-	pie := ParrafoEn(Recuento(v, "albums.count", a.Count)+" · "+por, tema.TextoXS, ui.Normal, "text-muted", v.Variante)
+	pie := ParrafoEn(Recuento(v, "gallery.photoCount", a.Count)+" · "+por, tema.TextoXS, ui.Normal, "text-muted", v.Variante)
 	return container.New(tarjetaAlbumLayout{}, m, titulo, pie)
 }
 
@@ -146,7 +146,7 @@ func PantallaCompartido(v Vista, d CompartidoAbierto) *fyne.Container {
 	var derecha []fyne.CanvasObject
 	if d.Fotos != nil {
 		izquierda = append(izquierda,
-			ParrafoEn(Recuento(v, "albums.count", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
+			ParrafoEn(Recuento(v, "gallery.photoCount", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
 			ParrafoEn(d.Por, tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 		insignia := "sharedWithMe.readOnly"
 		if d.Editable {
@@ -171,7 +171,8 @@ func PantallaCompartido(v Vista, d CompartidoAbierto) *fyne.Container {
 	if d.Fallo != "" {
 		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Fallo, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
 	}
-	if cuerpo := CuerpoConEsqueleto(v, EstadoVacio(v, "sharedWithMe.empty", "", nil), esqueletoDeFilas(v)); cuerpo != nil {
+	if cuerpo := CuerpoConEsqueleto(v, EstadoVacio(v, "album.empty", "",
+		ui.NuevoBoton(v.Traduce("sharedWithMe.title"), d.AlVolver).Con(ui.Secundario, ui.TallaSM)), esqueletoDeFilas(v)); cuerpo != nil {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
 		return Envolver(v, false, ui.PilaBloques(bloques...))
 	}
@@ -380,9 +381,9 @@ var (
 	pyCabeceraVisor = tema.Espacio(2)
 )
 
-// VisorCompartido es la foto de un álbum compartido conmigo: la cabecera de
+// VisorCompartido es la foto de un álbum compartido, conmigo o por enlace: la cabecera de
 // `VisorCompartido` de la web —el nombre, el «5 / 30» si hay más de una, «Quitar del
-// álbum» si puedo editar y cerrar— sobre la foto sola del enlace, con las flechas del
+// álbum» si puedo editar y cerrar— sobre la foto sola, con las flechas del
 // visor a los lados. posicion es el contador ya escrito (`textoDePosicion`); "", no va.
 func VisorCompartido(v Vista, f api.Photo, posicion string, aTamanyoReal bool, alZoom, alAnterior, alSiguiente, alCerrar func(), alQuitar func(api.Photo)) fyne.CanvasObject {
 	var nombre fyne.CanvasObject = ParrafoEn(f.Name, tema.TextoSM, ui.Medio, "text", v.Variante)
@@ -410,9 +411,11 @@ func VisorCompartido(v Vista, f api.Photo, posicion string, aTamanyoReal bool, a
 	cabecera := container.NewStack(fondo, container.NewBorder(nil, filete, nil, nil,
 		container.New(ui.Margen{Izq: pxCabeceraVisor, Der: pxCabeceraVisor, Arr: pyCabeceraVisor, Abj: pyCabeceraVisor}, fila)))
 	// El escenario lleva el fondo del visor de la galería (`bg`), no el negro de la foto
-	// suelta del enlace: es un visor de la app, con su cabecera.
+	// suelta de un navegador: es un visor de la app, con su cabecera.
 	cuerpo := visorSuelto(v, f, tema.Color("bg", v.Variante), aTamanyoReal, alZoom, alAnterior, alSiguiente)
-	return container.NewBorder(cabecera, nil, nil, nil, cuerpo)
+	// El fondo va también debajo de todo: entre la cabecera y la foto queda un píxel por el
+	// que asomaba la página.
+	return container.NewStack(canvas.NewRectangle(tema.Color("bg", v.Variante)), container.NewBorder(cabecera, nil, nil, nil, cuerpo))
 }
 
 // compartirConPersonas abre el diálogo común sobre el álbum abierto: ver o editar.

@@ -567,6 +567,7 @@ func (e *Engine) evalAgrupar(nombre string, n *nodo, env *entorno) any {
 	if len(n.args) < nObl || len(n.args) > nMax {
 		return ErrValue
 	}
+	env = env.enMatriz()
 	l := &lectorArgs{e: e, a: n.args, env: env}
 	fnNodo := l.dado(nObl - 1)
 	filas := l.matriz(0)
@@ -579,7 +580,7 @@ func (e *Engine) evalAgrupar(nombre string, n *nodo, env *entorno) any {
 		if pideTodos {
 			args = append(args, todos)
 		}
-		return escalarDe(e.aplicarLambda(fnNodo, args, env))
+		return sinVacia(escalarDe(e.aplicarLambda(fnNodo, args, env)))
 	}
 	if esPivot {
 		cols, vals := l.matriz(1), l.matriz(2)

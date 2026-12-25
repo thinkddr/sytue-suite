@@ -36,6 +36,7 @@ export function capaDePrueba(
     zoom: 1,
     viejos: false,
     enTodas: false,
+    recortando: false,
     hayOtras: true,
     /** Las guías verticales de la página. */
     guias: [] as number[],
@@ -59,6 +60,10 @@ export function capaDePrueba(
                 enTodas: c.enTodas,
                 setEnTodas: (si) => {
                   c.enTodas = si;
+                },
+                recortando: c.recortando,
+                setRecortando: (si) => {
+                  c.recortando = si;
                 },
                 cambiar: (cambio, fichero) => {
                   c.cambios.push({
@@ -158,6 +163,7 @@ export function capaDePrueba(
       zoom: 1,
       viejos: false,
       enTodas: false,
+      recortando: false,
       hayOtras: true,
       guias: [],
       varios: false,

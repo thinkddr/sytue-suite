@@ -77,7 +77,7 @@ export default function InvoicesTable({
     },
     {
       key: 'detail',
-      header: '',
+      header: <span class="sr-only">{t('invoice.viewBreakdown')}</span>,
       align: 'end',
       cell: (i) => (
         <a

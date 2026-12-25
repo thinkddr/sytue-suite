@@ -353,6 +353,7 @@ func (a *App) reloj(gen int, parar <-chan struct{}) {
 					a.alAvanzar(r)
 					a.reevaluarAuto()
 				}
+				a.actualizarMedios()
 			})
 		}
 	}
@@ -695,6 +696,9 @@ func (a *App) datosCompartir() Compartir {
 		Video: vid, Enlace: a.enlace(), Copiado: a.ver.copiado,
 		AlCopiarEnlace: a.copiarEnlace, AlCopiarInsercion: a.copiarInsercion,
 		Momento: a.ver.momento, EnMomento: a.ver.enMomento,
+	}
+	if ui.PuedeCompartir() {
+		d.AlCompartir = a.enlaceCompartido
 	}
 	if vid.Visibility == api.CastPublic || vid.Visibility == api.CastUnlisted {
 		d.Insercion = a.codigoInsercion()

@@ -1,0 +1,92 @@
+[
+  {
+    "nombre": "sin mirar mayúsculas ni tildes",
+    "html": "<p>Reunión y reunion</p>",
+    "buscar": "reunion",
+    "por": "cita",
+    "mayus": false,
+    "veces": 2,
+    "quiere": "<p>cita y cita</p>"
+  },
+  {
+    "nombre": "con mayúsculas y tildes exactas",
+    "html": "<p>Reunión y reunion</p>",
+    "buscar": "reunion",
+    "por": "cita",
+    "mayus": true,
+    "veces": 1,
+    "quiere": "<p>Reunión y cita</p>"
+  },
+  {
+    "nombre": "los atributos no se tocan",
+    "html": "<p><a href=\"https://casa.es/\">casa</a></p>",
+    "buscar": "casa",
+    "por": "piso",
+    "mayus": false,
+    "veces": 1,
+    "quiere": "<p><a href=\"https://casa.es/\">piso</a></p>"
+  },
+  {
+    "nombre": "lo puesto se escapa",
+    "html": "<p>a y b</p>",
+    "buscar": "y",
+    "por": "&",
+    "mayus": false,
+    "veces": 1,
+    "quiere": "<p>a &amp; b</p>"
+  },
+  {
+    "nombre": "vacío borra",
+    "html": "<ul><li>uno dos</li></ul>",
+    "buscar": " dos",
+    "por": "",
+    "mayus": false,
+    "veces": 1,
+    "quiere": "<ul><li>uno</li></ul>"
+  },
+  {
+    "nombre": "sin coincidencias, el mismo HTML",
+    "html": "<p>a</p>",
+    "buscar": "z",
+    "por": "x",
+    "mayus": false,
+    "veces": 0,
+    "quiere": "<p>a</p>"
+  },
+  {
+    "nombre": "dentro del código también",
+    "html": "<pre><code>uno</code></pre>",
+    "buscar": "uno",
+    "por": "dos",
+    "mayus": false,
+    "veces": 1,
+    "quiere": "<pre><code>dos</code></pre>"
+  },
+  {
+    "nombre": "una palabra partida por el formato",
+    "html": "<p>una reu<b>nión</b> hoy</p>",
+    "buscar": "reunion",
+    "por": "cita",
+    "mayus": false,
+    "veces": 1,
+    "quiere": "<p>una cita hoy</p>"
+  },
+  {
+    "nombre": "lo puesto toma el formato de la primera letra",
+    "html": "<p><b>reu</b>nión hoy</p>",
+    "buscar": "reunion",
+    "por": "cita",
+    "mayus": false,
+    "veces": 1,
+    "quiere": "<p><b>cita</b> hoy</p>"
+  },
+  {
+    "nombre": "de un párrafo a otro no hay palabra",
+    "html": "<p>reu</p><p>nión</p>",
+    "buscar": "reunion",
+    "por": "cita",
+    "mayus": false,
+    "veces": 0,
+    "quiere": "<p>reu</p><p>nión</p>"
+  }
+]

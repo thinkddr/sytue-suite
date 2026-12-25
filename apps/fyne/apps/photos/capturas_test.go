@@ -15,6 +15,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/exif"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/galeriacifrada"
 )
 
@@ -94,6 +95,16 @@ func TestCapturasDeLoQueSeAnyadio(t *testing.T) {
 			}
 
 			a.Ir(RutaFotos)
+			a.sub = &subidaEnCurso{hechas: 3, total: 40}
+			a.rec.lista = []api.Memory{{Year: 2024, Items: s.fotos[8:13]}, {Year: 2019, Items: s.fotos[14:15]}}
+			a.pintar()
+			foto("galeria-subida-recuerdos")
+			a.sub, a.rec.lista = nil, nil
+			a.ponerJSON(claveBusquedas, []string{"playa", "cumpleaños de Ana", "barcas"})
+			a.pintar()
+			fyne.DoAndWait(func() { w.Canvas().Focus(a.buscador) })
+			foto("busquedas-recientes")
+			a.recientes.Cerrar()
 			a.saltarA("2025-08")
 			foto("galeria")
 			menu("gallery.viewOptions")
@@ -149,6 +160,7 @@ func TestCapturasDeLoQueSeAnyadio(t *testing.T) {
 			a.Ir(RutaFotos)
 			a.abrirEnGaleria(ids[0])
 			a.vis.conFicha = true
+			a.tomas = map[string]exif.Toma{ids[0]: {Tiempo: 1.0 / 250, Apertura: 1.7, ISO: 64, Focal: 6.9}}
 			a.pintarVisor()
 			foto("visor-ficha")
 			menu("viewer.slideshowSettings")
@@ -161,11 +173,67 @@ func TestCapturasDeLoQueSeAnyadio(t *testing.T) {
 
 			a.AbrirEditor(s.fotos[0], "")
 			fyne.DoAndWait(func() {})
+			a.ponerFiltros([]filtroGuardado{{Nombre: "Atardecer en la cala", Exposicion: 0.4, Temperatura: 0.5}, {Nombre: "Mate", Contraste: -0.3}})
 			a.cambiarReceta(conFiltro(a.ed.receta, Filtros[0]))
 			foto("editor-filtro")
 			a.moverAjuste(api.PasoEnderezar, 6)
 			foto("editor-enderezar")
+			a.moverAjuste(api.PasoEnderezar, 0)
+			a.ed.enderezando = false
+			a.cambiarReceta(conFiltro(a.ed.receta, filtroGuardado{Exposicion: 0.4, Temperatura: 0.5}.filtro()))
+			a.alternarHistograma()
+			a.alternarCortina()
+			foto("editor-cortina-histograma")
+			a.alternarRecorte()
+			foto("editor-recorte-entero")
+			marco := Marco{X: 0.2, Y: 0.15, W: 0.5, H: 0.6}
+			a.ed.lienzo.ponerMarco(&marco)
+			foto("editor-recorte")
+			a.cancelarRecorte()
+			a.salirDelEditor()
+			foto("editor-salir")
+			quitar()
+			mas, menos := 0.25, -0.4
+			a.ed.pestanaIA = true
+			a.ed.iaResultado = &api.EdicionIA{Explicacion: "Más luz y un tono más frío."}
+			a.ed.iaResultado.Ajustes.Exposicion, a.ed.iaResultado.Ajustes.Contraste = &mas, &mas
+			a.ed.iaResultado.Ajustes.Saturacion, a.ed.iaResultado.Ajustes.Temperatura = &menos, &menos
+			a.pintarEditor()
+			w.Resize(fyne.NewSize(m.w, 1500))
+			foto("editor-ia")
+			w.Resize(fyne.NewSize(m.w, m.h))
 			a.cerrarEditor()
+			s.niega["GET "+s.fotos[1].ID] = true
+			a.AbrirEditor(s.fotos[1], "")
+			foto("editor-fallo")
+			a.cerrarEditor()
+			delete(s.niega, "GET "+s.fotos[1].ID)
+
+			a.AbrirPublico("tok")
+			a.Arrancar()
+			a.pub.teca, a.pub.grande = a.v.Teca, a.v.TecaGrande
+			a.pub.album, a.pub.cargando, a.pub.fallo = api.PublicAlbum{Title: "Boda", Count: 6, Items: s.fotos[:6]}, false, nil
+			a.pintar()
+			a.verPublica(s.fotos[1])
+			foto("publico-foto")
+			a.cerrarPublicaYVolver()
+			foto("publico")
+
+			a.Ir(RutaAlbumes)
+			fyne.DoAndWait(func() {})
+			a.alb.lista = nil
+			for i, n := range []string{"Verano en Getaria", "Mar", "Cumpleaños de Ana", "Un viaje con un nombre bastante largo", "Obra", "Facturas"} {
+				a.alb.lista = append(a.alb.lista, api.Album{ID: "m" + string(rune('1'+i)), Title: n, Count: i, CoverAssetID: s.fotos[i].ID})
+			}
+			a.ponerJSON(claveAlbumesFijados, []string{"m2"})
+			a.pintar()
+			foto("albumes")
+			a.Ir(RutaPapelera)
+			a.pap.fotos = s.fotos[:7]
+			a.pintar()
+			marcar(a, idsDe(s.fotos[:2])...)
+			foto("papelera-seleccion")
+			a.salirDeSeleccion()
 		}
 		w.Close()
 	}

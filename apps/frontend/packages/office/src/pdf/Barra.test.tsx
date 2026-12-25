@@ -56,14 +56,17 @@ function montar(onDialogo: (d: Dialogo) => void = () => undefined): HTMLElement 
       zoom={1}
       ajuste="ancho"
       onZoom={nada}
+      onPonerZoom={nada}
       onAjuste={nada}
       dosPaginas={false}
       onDosPaginas={nada}
       leyendo={false}
       onLeer={nada}
+      onExportar={nada}
       onDescargarTexto={nada}
       onResumenComentarios={nada}
       onCopiarPagina={nada}
+      conCajas
       pagina={1}
       total={3}
       onIrA={nada}

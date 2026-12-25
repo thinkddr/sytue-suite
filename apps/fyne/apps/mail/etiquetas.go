@@ -182,10 +182,20 @@ type gestorEtiquetas struct {
 }
 
 // verEtiquetas abre «Etiquetas».
-func (b *Buzon) verEtiquetas() {
+func (b *Buzon) verEtiquetas() { b.abrirEtiquetas() }
+
+// crearEtiqueta es «Crear una etiqueta»: el mismo diálogo, con el cursor en el nombre.
+func (b *Buzon) crearEtiqueta() {
+	if g := b.abrirEtiquetas(); g != nil {
+		b.P.CerrarCajon()
+		b.P.Lienzo().Focus(g.nombre)
+	}
+}
+
+func (b *Buzon) abrirEtiquetas() *gestorEtiquetas {
 	lienzo := b.P.Lienzo()
 	if lienzo == nil {
-		return
+		return nil
 	}
 	t := b.P.T
 	g := &gestorEtiquetas{b: b, ancho: AnchoCuerpoDialogo(ui.DialogoLG, lienzo.Size().Width), color: colorNuevaEtiqueta}
@@ -206,6 +216,7 @@ func (b *Buzon) verEtiquetas() {
 	g.d.RotuloCerrar = t.T("ui.close", nil)
 	g.d.Mostrar(lienzo)
 	g.cargar()
+	return g
 }
 
 func (g *gestorEtiquetas) cargar() {

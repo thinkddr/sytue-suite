@@ -104,7 +104,7 @@ func (b *bancoRegistros) retenida() string {
 	if !ok || len(pila.Objects) != 1 {
 		return ""
 	}
-	if v, ok := pila.Objects[0].(*ui.Vacio); ok {
+	if v, ok := pila.Objects[0].(*ui.Desbloqueo); ok {
 		return v.Descripcion
 	}
 	return ""
@@ -736,7 +736,7 @@ func enseñaRetenida(app interface{ Objeto() fyne.CanvasObject }) bool {
 	if !ok || len(raiz.Objects) != 1 {
 		return false
 	}
-	_, ok = raiz.Objects[0].(*ui.Vacio)
+	_, ok = raiz.Objects[0].(*ui.Desbloqueo)
 	return ok
 }
 

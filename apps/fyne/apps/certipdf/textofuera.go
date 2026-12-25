@@ -50,18 +50,25 @@ func ResumenDeComentarios(anotaciones []AnotacionLeida, r RotulosResumen) string
 		if autor == "" {
 			autor = r.Anonimo
 		}
-		return r.Tipo(a.Tipo) + " · " + autor + ": " + blancoConSalto.ReplaceAllString(strings.TrimSpace(a.Texto), " ")
+		quien := r.Tipo(a.Tipo) + " · " + autor
+		if !conTexto(a) {
+			return quien
+		}
+		return quien + ": " + blancoConSalto.ReplaceAllString(strings.TrimSpace(a.Texto), " ")
 	}
 	porPagina := map[int][]string{}
 	for i, a := range anotaciones {
-		if a.RespuestaA != nil || !conTexto(a) {
+		if a.RespuestaA != nil {
 			continue
 		}
-		porPagina[a.Pagina] = append(porPagina[a.Pagina], linea(a))
-		for _, b := range anotaciones {
-			if b.RespuestaA != nil && *b.RespuestaA == i && conTexto(b) {
-				porPagina[a.Pagina] = append(porPagina[a.Pagina], "  ↳ "+linea(b))
+		lineas := []string{linea(a)}
+		for j, b := range anotaciones {
+			if j != i && conTexto(b) && hiloDe(anotaciones, j) == i {
+				lineas = append(lineas, "  ↳ "+linea(b))
 			}
+		}
+		if conTexto(a) || len(lineas) > 1 {
+			porPagina[a.Pagina] = append(porPagina[a.Pagina], lineas...)
 		}
 	}
 	paginas := make([]int, 0, len(porPagina))

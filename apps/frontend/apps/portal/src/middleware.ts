@@ -72,8 +72,7 @@ export const onRequest = sequence(
   defineMiddleware(async (context, next) => {
     const icono = ICONOS_DE_RAIZ[context.url.pathname];
     if (icono) return context.redirect(withBase(import.meta.env.BASE_URL, icono), 301);
-    negociarIdioma(context);
-    const response = await next();
+    const response = await negociarIdioma(context, next);
     applySecurityHeaders(response.headers, {}, cerrada());
     return response;
   }),

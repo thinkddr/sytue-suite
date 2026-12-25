@@ -94,6 +94,8 @@ type AreaRedaccion struct {
 	// Pagina es 0-based.
 	Pagina         int
 	X1, Y1, X2, Y2 float64
+	// Encima es lo que se ve en la zona ya censurada; nil, un recuadro negro.
+	Encima *EncimaRedaccion
 }
 
 // finitos dice si ningún número es NaN ni infinito.
@@ -233,6 +235,10 @@ func redactar(doc *PDFDoc, areas []AreaRedaccion, sesion *sesionCensura) ([]byte
 	}
 
 	e := NuevoEnsambladorPDF()
+	encima, err := e.nuevoEscritorEncima(areas)
+	if err != nil {
+		return nil, err
+	}
 	// El «0 g» de los recuadros lo cubre en un PDF/A sin intención de salida un
 	// /DefaultGray calibrado (§6.2.4.3). Solo ahí: /DefaultGray reinterpreta TODO
 	// el gris de dispositivo de la página, y en un documento cualquiera aclaraba
@@ -271,33 +277,10 @@ func redactar(doc *PDFDoc, areas []AreaRedaccion, sesion *sesionCensura) ([]byte
 		if err != nil {
 			return nil, err
 		}
-
-		contenido, err := doc.contenidoDePagina(p)
-		if err != nil {
-			return nil, fmt.Errorf("pdf: página %d: %w", i+1, err)
+		if err := e.anadirCensurada(doc, p, i, absolutas, sesion); err != nil {
+			return nil, err
 		}
-		limpio, nivel, err := doc.censurarPagina(p, i, contenido, absolutas, sesion)
-		if err != nil {
-			return nil, fmt.Errorf("pdf: página %d: %w", i+1, err)
-		}
-		recursos, cambian, err := e.recursosCensurados(doc, nivel)
-		if err != nil {
-			return nil, fmt.Errorf("pdf: página %d: %w", i+1, err)
-		}
-		if !cambian {
-			recursos = nil // la página copia los suyos
-		}
-		pagina := opcionesPagina{annots: doc.annotsFueraDeZonas(p, absolutas), recursos: recursos}
-		if abiertos, ok := doc.contenidoSeCierra(limpio); ok {
-			// El original va envuelto en q/Q para que lo que cambie no mueva los
-			// recuadros, y con un Q más por cada q que deje sin cerrar —pasa—,
-			// que el del envoltorio cerraría el suyo y no el nuestro.
-			cierre := "\n" + strings.Repeat("Q\n", abiertos+1)
-			pagina.contenido = append(append(append([]byte("q\n"), limpio...), cierre...), recuadrosNegros(absolutas)...)
-		} else {
-			pagina.contenido, pagina.recursos = e.envolverContenido(doc, p, limpio, nivel, recursos, absolutas)
-		}
-		if err := e.anadirPagina(doc, i, 0, pagina); err != nil {
+		if err := encima.ponerEnUltima(p, absolutas); err != nil {
 			return nil, err
 		}
 		if grisCalibrado {
@@ -305,12 +288,39 @@ func redactar(doc *PDFDoc, areas []AreaRedaccion, sesion *sesionCensura) ([]byte
 		}
 	}
 	if forma := e.formularioCensurado(doc, formulario); forma != nil {
-		if e.extrasCatalogo == nil {
-			e.extrasCatalogo = pdfDict{}
-		}
-		e.extrasCatalogo["AcroForm"] = forma
+		e.ponerEnCatalogo("AcroForm", forma)
 	}
 	return e.Bytes()
+}
+
+// anadirCensurada añade la página i sin lo que hay en las zonas, con un recuadro en cada una.
+func (e *PDFEnsamblador) anadirCensurada(doc *PDFDoc, p PDFPagina, i int, zonas []AreaRedaccion, sesion *sesionCensura) error {
+	contenido, err := doc.contenidoDePagina(p)
+	if err != nil {
+		return fmt.Errorf("pdf: página %d: %w", i+1, err)
+	}
+	limpio, nivel, err := doc.censurarPagina(p, i, contenido, zonas, sesion)
+	if err != nil {
+		return fmt.Errorf("pdf: página %d: %w", i+1, err)
+	}
+	recursos, cambian, err := e.recursosCensurados(doc, nivel)
+	if err != nil {
+		return fmt.Errorf("pdf: página %d: %w", i+1, err)
+	}
+	if !cambian {
+		recursos = nil // la página copia los suyos
+	}
+	pagina := opcionesPagina{annots: doc.annotsFueraDeZonas(p, zonas), recursos: recursos}
+	if abiertos, ok := doc.contenidoSeCierra(limpio); ok {
+		// El original va envuelto en q/Q para que lo que cambie no mueva los
+		// recuadros, y con un Q más por cada q que deje sin cerrar —pasa—,
+		// que el del envoltorio cerraría el suyo y no el nuestro.
+		cierre := "\n" + strings.Repeat("Q\n", abiertos+1)
+		pagina.contenido = append(append(append([]byte("q\n"), limpio...), cierre...), recuadrosNegros(zonas)...)
+	} else {
+		pagina.contenido, pagina.recursos = e.envolverContenido(doc, p, limpio, nivel, recursos, zonas)
+	}
+	return e.anadirPagina(doc, i, 0, pagina)
 }
 
 // zonasRedaccionPorPagina valida las áreas antes de modificar el documento.
@@ -631,10 +641,14 @@ func (d *PDFDoc) censurarPagina(p PDFPagina, i int, contenido []byte, zonas []Ar
 
 // recuadrosNegros pinta las zonas. En gris de dispositivo (0 g) y no en RGB: es
 // el mismo negro, y un PDF/A con intención de salida CMYK admite el gris pero no
-// el RGB (6.2.4.3), así que censurar ya no le quita la marca.
+// el RGB (6.2.4.3), así que censurar ya no le quita la marca. Los de otro color o
+// con texto son de escritorEncima.
 func recuadrosNegros(zonas []AreaRedaccion) []byte {
 	var out bytes.Buffer
 	for _, z := range zonas {
+		if z.Encima != nil {
+			continue
+		}
 		fmt.Fprintf(&out, "q 0 g %s %s %s %s re f Q\n",
 			ftoa(z.X1), ftoa(z.Y1), ftoa(z.X2-z.X1), ftoa(z.Y2-z.Y1))
 	}

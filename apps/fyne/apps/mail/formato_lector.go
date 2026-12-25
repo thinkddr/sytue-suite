@@ -52,6 +52,14 @@ type ImagenesRemotas interface {
 	ConfiarRemitente(ctx context.Context, direccion string) error
 }
 
+// RemitentesDeConfianza son los remitentes cuyas imágenes se enseñan siempre, para verlos y
+// quitarlos desde Ajustes. Va aparte de ImagenesRemotas: quien solo sabe confiar, la fila
+// no sale.
+type RemitentesDeConfianza interface {
+	Confiados() []string
+	DejarDeConfiar(direccion string) error
+}
+
 // ResumenInvitacion es lo que la tarjeta enseña de una invitación.
 type ResumenInvitacion struct {
 	Resumen, Lugar, Organizador, NombreOrganizador string
@@ -97,6 +105,22 @@ func (b *Buzon) proveedorImagenesRemotas() ImagenesRemotas {
 		return ri
 	}
 	return nil
+}
+
+// confianza es quien sabe leer y quitar los remitentes de confianza; nil, nadie.
+func (b *Buzon) confianza() RemitentesDeConfianza {
+	c, _ := b.proveedorImagenesRemotas().(RemitentesDeConfianza)
+	return c
+}
+
+// olvidarConfiado quita de lo sabido en esta ventana a quien ha dejado de ser de confianza:
+// sin ello, sus imágenes seguían saliendo hasta cerrar la app.
+func (b *Buzon) olvidarConfiado(direccion string) {
+	f, d := b.formato(), strings.ToLower(strings.TrimSpace(direccion))
+	delete(f.confiados, d)
+	delete(f.preguntados, d)
+	b.P.Lector.VersionImagenes++
+	b.P.Lector.Refresh()
 }
 
 // ConFormato enciende el lector con formato. Sin él, la tarjeta es de texto.
@@ -383,7 +407,7 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 		return nil
 	}
 	visibles := l.ImagenesVisibles != nil && l.ImagenesVisibles(t.Mensaje)
-	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino)
+	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino, l.Tamano)
 	if t.fmtc != nil && t.fmtc.clave == clave {
 		return t.fmtc
 	}
@@ -405,6 +429,10 @@ func (t *TarjetaMensaje) montarProsa(f *formatoTarjeta, c Cuerpo, visibles bool)
 	d := notes.Leer(c.HTML)
 	d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
 	f.prosa = notes.NuevaProsa(d)
+	if t.escala() != 1 {
+		// Los títulos y el código conservan su tamaño: es la letra del texto corrido.
+		f.prosa.Letra = &notes.Letra{Escalon: t.letra(), Tinta: "text"}
+	}
 	// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
 	f.prosa.Pagina = l.pagina
 	f.prosa.AlEnlace = func(h string) {
@@ -467,7 +495,7 @@ func (t *TarjetaMensaje) medidaFormato(f *formatoTarjeta, util float32) (aviso [
 	} else {
 		// Solo la invitación: el texto del correo va debajo, como siempre.
 		texto, _, _, _, _ := t.cuerpo()
-		alto += float32(len(repartirPre(texto, tema.TextoBase, ui.Normal, util))) * LineaCuerpo
+		alto += float32(len(repartirPre(texto, t.letra(), ui.Normal, util))) * t.letra().Linea
 	}
 	return aviso, alto
 }

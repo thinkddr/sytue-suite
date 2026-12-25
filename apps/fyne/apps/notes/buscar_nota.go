@@ -91,6 +91,14 @@ func rangosExactos(pajar []rune, q string) [][2]int {
 	return out
 }
 
+// rangosDe son los de q en las runas: con `mayus`, la letra exacta; sin él, la regla de la suite.
+func rangosDe(texto []rune, q string, mayus bool) [][2]int {
+	if mayus {
+		return rangosExactos(texto, q)
+	}
+	return buscar.Rangos(texto, q)
+}
+
 // coincidenciasDoc son las de q en el documento, en orden, bloque a bloque. Con `mayus`,
 // la letra exacta; sin él, la regla de la suite.
 func coincidenciasDoc(d *Documento, q string, mayus bool) [][2]Pos {
@@ -100,11 +108,7 @@ func coincidenciasDoc(d *Documento, q string, mayus bool) [][2]Pos {
 			continue
 		}
 		texto := []rune(b.Texto())
-		rangos := buscar.Rangos(texto, q)
-		if mayus {
-			rangos = rangosExactos(texto, q)
-		}
-		for _, r := range rangos {
+		for _, r := range rangosDe(texto, q, mayus) {
 			if r[0] < inicioEditable(b) {
 				continue // el hueco de la casilla de una tarea no es texto
 			}

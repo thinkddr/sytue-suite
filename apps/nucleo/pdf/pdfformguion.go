@@ -123,7 +123,8 @@ func blancoDeGuion(s string) int {
 	case s[0] == ' ' || s[0] == '\t' || s[0] == '\r' || s[0] == '\n':
 		return 1
 	case strings.HasPrefix(s, "//"):
-		if fin := strings.IndexByte(s, '\n'); fin >= 0 {
+		// Acrobat separa las líneas de un guion con \r.
+		if fin := strings.IndexAny(s, "\r\n\u2028\u2029"); fin >= 0 {
 			return fin
 		}
 		return len(s)

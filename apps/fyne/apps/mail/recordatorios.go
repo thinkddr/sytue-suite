@@ -74,12 +74,19 @@ func (b *Buzon) leerRecordatorios() {
 	if len(plazos) == 0 {
 		b.sinResponder = nil
 	}
-	if len(faltan) == 0 && len(plazos) == 0 {
+	llegados := recordatoriosVencidos(b.recordatorios(), b.P.Bandeja.ahora())
+	if len(llegados) == 0 {
+		b.recordados = nil
+	}
+	if len(faltan) == 0 && len(plazos) == 0 && len(llegados) == 0 {
 		return
 	}
 	hilos := slices.Clone(faltan)
 	for _, s := range plazos {
 		hilos = append(hilos, s.Hilo)
+	}
+	for _, r := range llegados {
+		hilos = append(hilos, r.Hilo)
 	}
 	vista := b.vista
 	pedir(b, func(ctx context.Context) (map[string][]api.MailMessage, error) {
@@ -97,6 +104,7 @@ func (b *Buzon) leerRecordatorios() {
 		}
 		b.traerFijadas(faltan, leidos)
 		b.ponerSinResponder(plazos, leidos)
+		b.ponerVencidos(llegados, leidos)
 		b.pintarLista()
 	})
 }
@@ -154,7 +162,7 @@ func (b *Buzon) ponerSinResponder(plazos []Seguimiento, leidos map[string][]api.
 func (b *Buzon) ponerRecordatorios() {
 	l := b.P.Bandeja
 	l.Compacta = normalizarDensidad(b.guardado(ClaveDensidad)) == DensidadCompacta
-	l.Fijadas, l.SinRespuesta = nil, nil
+	l.Fijadas, l.SinRespuesta, l.Recordatorios = nil, nil, nil
 	if !b.enRecibidos() {
 		return
 	}
@@ -172,6 +180,12 @@ func (b *Buzon) ponerRecordatorios() {
 			l.SinRespuesta = append(l.SinRespuesta, a)
 		}
 	}
+	puestos := b.recordatorios()
+	for _, r := range b.recordados {
+		if slices.Contains(puestos, r.Recordatorio) {
+			l.Recordatorios = append(l.Recordatorios, r)
+		}
+	}
 }
 
 func delanteSi(fijada bool) int {
@@ -186,11 +200,20 @@ func delanteSi(fijada bool) int {
 // mensaje es de uno mismo, que es el que espera respuesta.
 func (b *Buzon) ponerSeguimientoDelHilo() {
 	l := b.P.Lector
+	l.ATodos, l.Tamano = normalizarRespuesta(b.guardado(ClaveRespuesta)) == RespondeATodo, b.tamanoTexto()
 	l.AlFijar, l.AlSeguir, l.Fijada, l.AvisaEl = nil, nil, false, time.Time{}
+	l.AlRecordar, l.AlNoRecordar, l.RecordarEl = nil, nil, time.Time{}
 	c := l.Conversacion
 	if len(c.Mensajes) == 0 || l.SoloLectura || b.compartido != nil ||
 		strings.HasPrefix(c.HiloID, "msg:") || esExterno(c.Mensajes[0].ID) {
 		return
+	}
+	l.AlRecordar = func(cuando time.Time) { b.recordar(c.HiloID, cuando) }
+	l.AlNoRecordar = func() { b.quitarRecordatorio(c.HiloID) }
+	for _, r := range b.recordatorios() {
+		if r.Hilo == c.HiloID {
+			l.RecordarEl, _ = r.fecha()
+		}
 	}
 	entrada := b.entradaID()
 	l.Fijada = slices.Contains(b.fijadas(), c.HiloID)
@@ -233,8 +256,13 @@ func (b *Buzon) seguir(m Mensaje, dias int) {
 		return
 	}
 	if dias == 0 {
+		antes := b.seguimientos()
 		b.guardarAqui(ClaveSeguimiento, otros)
-		b.avisar(ui.AvisoExito, "followUp.removed", nil)
+		// Vuelve con su fecha y su plazo, y a su sitio: se guarda lo que había.
+		b.avisarConDeshacer(b.P.T.T("followUp.removed", nil), func() {
+			b.guardarAqui(ClaveSeguimiento, antes)
+			b.pintarLista()
+		})
 	} else {
 		s := Seguimiento{Hilo: m.HiloID, Desde: m.Recibido.UTC().Format(time.RFC3339Nano), Dias: dias}
 		b.guardarAqui(ClaveSeguimiento, append([]Seguimiento{s}, otros...))
@@ -290,33 +318,79 @@ func (b *Buzon) quitarAviso(hilo string) {
 
 // ---- «Sin respuesta», encima de Recibidos ----
 
-// avisosRespuesta es la franja con lo enviado que nadie ha contestado en su plazo. Va
+// filaDeAviso es una fila de las franjas de encima de Recibidos: el hilo, su asunto y la
+// fecha que se enseña.
+type filaDeAviso struct {
+	Hilo, Asunto string
+	Fecha        time.Time
+}
+
+func filasSinRespuesta(xs []AvisoDeRespuesta) []filaDeAviso {
+	out := make([]filaDeAviso, 0, len(xs))
+	for _, a := range xs {
+		desde, _ := a.enviado()
+		out = append(out, filaDeAviso{a.Hilo, a.Asunto, desde})
+	}
+	return out
+}
+
+func filasDeRecordatorio(xs []AvisoDeRecordatorio) []filaDeAviso {
+	out := make([]filaDeAviso, 0, len(xs))
+	for _, a := range xs {
+		cuando, _ := a.fecha()
+		out = append(out, filaDeAviso{a.Hilo, a.Asunto, cuando})
+	}
+	return out
+}
+
+// avisosRespuesta es la franja con lo enviado que nadie ha contestado en su plazo, y la de
+// los recordatorios que han llegado. Va
 // aparte de la lista porque lo suyo está en Enviados: mezclado con ella, archivar la fila
 // movería lo enviado. Enseña tres y el resto se desplaza, que la lista es de lo recibido.
 type avisosRespuesta struct {
 	widget.BaseWidget
 	b     *Bandeja
-	lista []AvisoDeRespuesta
+	lista []filaDeAviso
+	// titulo y quitar son las claves de su rótulo y del aspa de cada fila, y alQuitar lo que
+	// hace esta.
+	titulo, quitar string
+	alQuitar       func(hilo string)
 }
 
 const filasAvisoVisibles = 3
 
 func nuevosAvisosRespuesta(b *Bandeja) *avisosRespuesta {
-	a := &avisosRespuesta{b: b}
+	return nuevaFranjaDeAvisos(b, "followUp.groupTitle", "followUp.removeNamed", func(h string) {
+		if b.AlQuitarAviso != nil {
+			b.AlQuitarAviso(h)
+		}
+	})
+}
+
+func nuevosRecordatorios(b *Bandeja) *avisosRespuesta {
+	return nuevaFranjaDeAvisos(b, "remind.groupTitle", "remind.removeNamed", func(h string) {
+		if b.AlQuitarRecordatorio != nil {
+			b.AlQuitarRecordatorio(h)
+		}
+	})
+}
+
+func nuevaFranjaDeAvisos(b *Bandeja, titulo, quitar string, alQuitar func(string)) *avisosRespuesta {
+	a := &avisosRespuesta{b: b, titulo: titulo, quitar: quitar, alQuitar: alQuitar}
 	a.ExtendBaseWidget(a)
 	a.Hide()
 	return a
 }
 
 // AccessibilityLabel es el título de la franja.
-func (a *avisosRespuesta) AccessibilityLabel() string { return a.b.T.T("followUp.groupTitle", nil) }
+func (a *avisosRespuesta) AccessibilityLabel() string { return a.b.T.T(a.titulo, nil) }
 
 // AccessibilityRole implementa fyne.Accessible.
 func (a *avisosRespuesta) AccessibilityRole() fyne.AccessibleRole {
 	return fyne.AccessibleRoleContainer
 }
 
-func (a *avisosRespuesta) poner(lista []AvisoDeRespuesta) {
+func (a *avisosRespuesta) poner(lista []filaDeAviso) {
 	verlo(a, len(lista) > 0)
 	if !slices.Equal(lista, a.lista) {
 		a.lista = slices.Clone(lista)
@@ -358,7 +432,7 @@ func (r *avisosRespuestaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor, r.filete.FillColor = tema.Color("bg-subtle", v), tema.Color("border-subtle", v)
 	r.reloj = Glifo(RelojD, TallaClip, "text-subtle", v)
-	r.titulo = ui.NuevoEspaciado(ui.Versalitas(t.T("followUp.groupTitle", nil)), tema.Texto2XS, ui.SemiNegrita,
+	r.titulo = ui.NuevoEspaciado(ui.Versalitas(t.T(a.titulo, nil)), tema.Texto2XS, ui.SemiNegrita,
 		tema.Color("text-subtle", v), trackingGrupo)
 	filas := container.New(ui.Columna{})
 	for _, aviso := range a.lista {
@@ -366,20 +440,15 @@ func (r *avisosRespuestaRenderer) Refresh() {
 		if asunto == "" {
 			asunto = t.T("common.noSubject", nil)
 		}
-		desde, _ := aviso.enviado()
 		abrir := ui.NuevoBoton(asunto, func() {
 			if a.b.AlAbrirAviso != nil {
 				a.b.AlAbrirAviso(aviso.Hilo)
 			}
 		}).Con(ui.Fantasma, ui.TallaSM)
 		abrir.AlInicio = true
-		hace := i18n.FormatTimeAgo(a.b.Locale, desde, a.b.ahora())
+		hace := i18n.FormatTimeAgo(a.b.Locale, aviso.Fecha, a.b.ahora())
 		abrir.Rotulo = asunto + ". " + hace
-		quitar := botonQuitar(t.T("followUp.removeNamed", i18n.Vars{"subject": asunto}), func() {
-			if a.b.AlQuitarAviso != nil {
-				a.b.AlQuitarAviso(aviso.Hilo)
-			}
-		})
+		quitar := botonQuitar(t.T(a.quitar, i18n.Vars{"subject": asunto}), func() { a.alQuitar(aviso.Hilo) })
 		filas.Add(container.New(filaConCola{}, abrir,
 			ui.NuevoRotulo(hace, tema.TextoXS, ui.Normal, "text-subtle"), quitar))
 	}

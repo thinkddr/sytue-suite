@@ -57,6 +57,17 @@ type MailQuotaData interface {
 	Quota(context.Context) (MailQuota, error)
 }
 
+// Ilegibles es cuánto hay en el buzón que no se puede leer y por eso no sale. Con el buzón en
+// el servidor no hay nada así: lo que no se pudo guardar no se aceptó.
+func (m *Mail) Ilegibles(ctx context.Context) (int, error) {
+	if data, ok := m.data.(interface {
+		Ilegibles(context.Context) (int, error)
+	}); ok {
+		return data.Ilegibles(ctx)
+	}
+	return 0, nil
+}
+
 var ErrPrivateMailOperation = errors.New("mail: operation unavailable through private data")
 
 // deUnoEnUno aplica a varios mensajes del correo en la bóveda un cambio idempotente

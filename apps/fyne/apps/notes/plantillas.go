@@ -5,13 +5,17 @@ package notes
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
+	"time"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // PLANTILLAS PROPIAS: una nota marcada con «Guardar como plantilla» (marcas.go) se ofrece en el
@@ -88,10 +92,46 @@ func (p *Pantalla) usarPlantilla(r Reciente) {
 			p.enHilo(func() { p.fallo("note.saveFailed", err) })
 			return err
 		}
-		return p.crearEn(api.NoteInput{Kind: "text", Title: origen.Title, Content: origen.Content, Data: datos}, destino, func() {
+		var campos map[string]string
+		p.enHiloEsperar(func() { campos = p.datosDePlantilla(time.Now()) })
+		return p.crearEn(api.NoteInput{
+			Kind: "text", Title: rellenarPlantilla(origen.Title, campos, false),
+			Content: rellenarPlantilla(origen.Content, campos, true), Data: datos,
+		}, destino, func() {
 			if p.activo.ID == destino {
 				p.enfoque = "all"
 			}
 		})
 	})
+}
+
+// LOS DATOS QUE SE RELLENAN al usar una plantilla: `{{date}}`, `{{time}}`, `{{weekday}}` y
+// `{{notebook}}`, en el título y en el cuerpo. Los nombres no se traducen: la misma plantilla
+// sirve en la web, que tiene los mismos casos (`testdata/plantilla_datos.json`). Mientras es
+// plantilla, son texto.
+var reDatoPlantilla = regexp.MustCompile(`\{\{\s*([a-z]+)\s*\}\}`)
+
+// rellenarPlantilla cambia cada dato por su valor; uno que no se conoce se queda como está.
+// Con `cuerpo`, el valor va escapado.
+func rellenarPlantilla(texto string, datos map[string]string, cuerpo bool) string {
+	return reDatoPlantilla.ReplaceAllStringFunc(texto, func(s string) string {
+		v, ok := datos[reDatoPlantilla.FindStringSubmatch(s)[1]]
+		switch {
+		case !ok:
+			return s
+		case cuerpo:
+			return htmltext.Escape(v)
+		}
+		return v
+	})
+}
+
+// datosDePlantilla son los valores de ahora, en el cuaderno abierto.
+func (p *Pantalla) datosDePlantilla(ahora time.Time) map[string]string {
+	return map[string]string{
+		"date":     i18n.FormatDateLong(p.loc, ahora),
+		"time":     ahora.Format("15:04"),
+		"weekday":  i18n.WeekdaysLong(p.loc)[(int(ahora.Weekday())+6)%7],
+		"notebook": cmp.Or(p.activo.Titulo, p.tr.T("notebook.untitled", nil)),
+	}
 }

@@ -4,13 +4,17 @@
 package drive
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // TestLosGlifosDelPieDeDetallesSeVen: «Historial de versiones» y «Compartir» son
@@ -99,6 +103,63 @@ func TestLaPapeleraNoEscondeElNombreEnElTelefono(t *testing.T) {
 		}
 		if c.debajo && alto <= MedidaFilaPapelera() {
 			t.Errorf("a %v la fila mide %v y con los botones debajo pide más que %v", c.ventana, alto, MedidaFilaPapelera())
+		}
+	}
+}
+
+// TestLaPapeleraDiceEnteroHastaCuandoSeGuarda: lo borrado sin retención dice que no se borra
+// solo, como en la web, menos donde no se puede eliminar del todo; y en el teléfono, en
+// cualquier idioma, el plazo se lee entero en los renglones que haga falta.
+//
+// VISTO EN ROJO: la frase estaba en los catálogos y nadie la decía, y la cuenta atrás se
+// cortaba a 360.
+func TestLaPapeleraDiceEnteroHastaCuandoSeGuarda(t *testing.T) {
+	ahora := time.Date(2026, 9, 6, 9, 0, 0, 0, time.UTC)
+	borrado := ahora.Add(-time.Hour)
+	fichero := []api.File{{ID: "f1", Name: "Notas.md", SizeBytes: 1536, DeletedAt: &borrado}}
+	seQueda := DePapelera(api.DriveTrash{Files: fichero})[0]
+	conPlazo := DePapelera(api.DriveTrash{Files: fichero, RetentionSeconds: 30 * 24 * 3600})[0]
+	sinFecha := DePapelera(api.DriveTrash{Files: []api.File{{ID: "f1", Name: "Notas.md"}}})[0]
+	for _, locale := range i18n.Locales {
+		tr, err := i18n.New(locale, i18n.Common(), catalogos.Drive())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := NuevaVistaPapelera(tr)
+		p.Fase, p.Ahora = Exito, ahora
+		if f := p.frasePurga(seQueda); f != tr.T("purge.never", nil) {
+			t.Errorf("%s: sin retención dice %q", locale, f)
+		}
+		if f := p.frasePurga(sinFecha); f != "" {
+			t.Errorf("%s: sin saber cuándo se borró dice %q", locale, f)
+		}
+		p.SinPurga = true
+		if f := p.frasePurga(seQueda); f != "" {
+			t.Errorf("%s: donde no se puede eliminar dice %q", locale, f)
+		}
+		p.SinPurga = false
+		for _, e := range []Elemento{seQueda, conPlazo} {
+			for _, ventana := range []float32{320, 360, 1280} {
+				caja := p.fila(tema.Claro, e).(*fyne.Container)
+				f := caja.Layout.(*filaPapelera)
+				ancho := ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0) - 2*CanalonLista
+				caja.Resize(fyne.NewSize(ancho, f.alto(ancho)))
+				var dicho []string
+				fin := float32(0)
+				for _, l := range f.meta {
+					if l.Text == "" {
+						continue
+					}
+					dicho = append(dicho, l.Text)
+					fin = l.Position().Y + tema.TextoXS.Linea
+				}
+				if got := strings.Join(dicho, " "); got != p.meta(e) {
+					t.Errorf("%s a %v: se lee %q y es %q", locale, ventana, got, p.meta(e))
+				}
+				if b := f.botones[0].Position().Y; ventana < 400 && fin > b {
+					t.Errorf("%s a %v: la meta acaba en y = %v y los botones empiezan en %v", locale, ventana, fin, b)
+				}
+			}
 		}
 	}
 }

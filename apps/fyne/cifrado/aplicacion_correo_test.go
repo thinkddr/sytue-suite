@@ -534,19 +534,19 @@ func TestAnfitrionCorreoSinAccesoLoExplica(t *testing.T) {
 	b.elige = CorreoSinAcceso
 	b.host.adoptar()
 	b.esperar()
-	vacio, ok := b.enseña().(*ui.Vacio)
+	aviso, ok := b.enseña().(*ui.Desbloqueo)
 	if !ok {
 		t.Fatalf("sin acceso no se explica: %T", b.enseña())
 	}
-	if vacio.Titulo != "vault.accessDenied" || vacio.Accion == nil || vacio.AccionSecundaria != nil {
-		t.Fatalf("sin acceso: %q, %v, %v", vacio.Titulo, vacio.Accion, vacio.AccionSecundaria)
+	if aviso.Descripcion != "vault.accessDenied" || len(aviso.Acciones) == 0 || aviso.Discreta != nil {
+		t.Fatalf("sin acceso: %q, %v, %v", aviso.Descripcion, len(aviso.Acciones), aviso.Discreta)
 	}
 	if len(b.puertas) != 0 || len(b.matrix.arranco) != 0 || b.host.matrixPuedeEmpezar() || b.oferta != nil {
 		t.Fatal("sin acceso se abrió Matrix o la bóveda")
 	}
 	// «Reintentar» vuelve a preguntar.
 	b.elige = CorreoEnBoveda
-	vacio.Accion.(*ui.Boton).AlPulsar()
+	aviso.Acciones[0].(*ui.Boton).AlPulsar()
 	b.esperar()
 	if len(b.puertas) != 1 || b.ultimaPuerta().modo != puertaNormal {
 		t.Fatal("«Reintentar» no volvió a preguntar a Rooms")
@@ -572,11 +572,11 @@ func TestAnfitrionCorreoFalloAlArrancarDejaVaciarConConfirmacion(t *testing.T) {
 	b.esperar()
 	b.entregar(b.ultimaPuerta())
 	b.esperar()
-	vacio, ok := b.enseña().(*ui.Vacio)
-	if !ok || vacio.Accion == nil || vacio.AccionSecundaria == nil {
+	aviso, ok := b.enseña().(*ui.Desbloqueo)
+	if !ok || len(aviso.Acciones) == 0 || aviso.Discreta == nil {
 		t.Fatal("el fallo del correo no ofrece vaciar")
 	}
-	vaciar := vacio.AccionSecundaria.(*ui.Boton)
+	vaciar := aviso.Discreta.(*ui.Boton)
 	if vaciar.Texto != "vault.empty" {
 		t.Fatal("la salida no es vaciar:", vaciar.Texto)
 	}
@@ -589,11 +589,11 @@ func TestAnfitrionCorreoFalloAlArrancarDejaVaciarConConfirmacion(t *testing.T) {
 		t.Fatal("vació sin la casilla")
 	}
 	volver.AlPulsar()
-	if v, ok := b.enseña().(*ui.Vacio); !ok || v.AccionSecundaria == nil {
+	if v, ok := b.enseña().(*ui.Desbloqueo); !ok || v.Discreta == nil {
 		t.Fatal("«Volver» no vuelve al aviso con vaciar")
 	}
-	v, _ := b.enseña().(*ui.Vacio)
-	v.AccionSecundaria.(*ui.Boton).AlPulsar()
+	v, _ := b.enseña().(*ui.Desbloqueo)
+	v.Discreta.(*ui.Boton).AlPulsar()
 	b.esperar()
 	casilla, peligro, _ := confirmacionVaciarDe(t, b.enseña())
 	casilla.Marcada = true
@@ -637,8 +637,8 @@ func TestAnfitrionCorreoVaciarDiceLoQueSePierde(t *testing.T) {
 	b.esperar()
 	b.entregar(b.ultimaPuerta())
 	b.esperar()
-	vacio, ok := b.enseña().(*ui.Vacio)
-	if !ok || vacio.AccionSecundaria == nil {
+	aviso, ok := b.enseña().(*ui.Desbloqueo)
+	if !ok || aviso.Discreta == nil {
 		t.Fatal("el fallo del correo no ofrece vaciar")
 	}
 	for _, caso := range []struct {
@@ -646,7 +646,7 @@ func TestAnfitrionCorreoVaciarDiceLoQueSePierde(t *testing.T) {
 		cuerpo, casilla string
 	}{{false, "vault.emptyMailBody", "vault.emptyMailUnderstood"}, {true, "vault.emptyMailLostBody", "vault.emptyMailLostUnderstood"}} {
 		b.sinCopia = caso.sinCopia
-		b.enseña().(*ui.Vacio).AccionSecundaria.(*ui.Boton).AlPulsar()
+		b.enseña().(*ui.Desbloqueo).Discreta.(*ui.Boton).AlPulsar()
 		b.esperar()
 		if cuerpo, casilla := textosDeConfirmacion(t, b.enseña()); cuerpo != caso.cuerpo || casilla != caso.casilla {
 			t.Fatalf("con la copia retirada %v, vaciar el correo no dice lo que se pierde: cuerpo %q, casilla %q", caso.sinCopia, cuerpo, casilla)
@@ -654,15 +654,15 @@ func TestAnfitrionCorreoVaciarDiceLoQueSePierde(t *testing.T) {
 		_, _, volver := confirmacionVaciarDe(t, b.enseña())
 		volver.AlPulsar()
 	}
-	b.enseña().(*ui.Vacio).AccionSecundaria.(*ui.Boton).AlPulsar()
+	b.enseña().(*ui.Desbloqueo).Discreta.(*ui.Boton).AlPulsar()
 	b.host.reintentar()
 	puertas := len(b.puertas)
 	b.esperar()
 	b.esperar()
-	if _, sigue := b.enseña().(*ui.Vacio); sigue || len(b.puertas) != puertas+1 {
+	if d, ok := b.enseña().(*ui.Desbloqueo); ok && d.Estado != ui.DesbloqueoAbriendo || len(b.puertas) != puertas+1 {
 		t.Fatal("la pregunta de antes tapó el reintento")
 	}
-	if _, confirmando := b.enseña().(*fyne.Container); confirmando {
+	if d, ok := b.enseña().(*ui.Desbloqueo); ok && d.Estado == ui.DesbloqueoBorrado {
 		t.Fatal("la confirmación apareció encima del reintento")
 	}
 }
@@ -724,7 +724,7 @@ func (tokenFijo) Invalidate(string)                           {}
 // acceso», «plazo vencido», «trabajo en pausa», «sesión caducada» y «otro
 // dispositivo copiando».
 func TestAnfitrionCorreoFalloAjenoALoGuardadoNoOfreceVaciar(t *testing.T) {
-	falla := func(t *testing.T, err error) *ui.Vacio {
+	falla := func(t *testing.T, err error) *ui.Desbloqueo {
 		t.Helper()
 		b := nuevoBancoCorreo(t)
 		b.elige = CorreoEnBoveda
@@ -733,11 +733,11 @@ func TestAnfitrionCorreoFalloAjenoALoGuardadoNoOfreceVaciar(t *testing.T) {
 		b.esperar()
 		b.entregar(b.ultimaPuerta())
 		b.esperar()
-		vacio, ok := b.enseña().(*ui.Vacio)
-		if !ok || vacio.Accion == nil {
+		aviso, ok := b.enseña().(*ui.Desbloqueo)
+		if !ok || len(aviso.Acciones) == 0 {
 			t.Fatal("el fallo no deja reintentar")
 		}
-		return vacio
+		return aviso
 	}
 	ajenos := []struct {
 		nombre string
@@ -755,7 +755,7 @@ func TestAnfitrionCorreoFalloAjenoALoGuardadoNoOfreceVaciar(t *testing.T) {
 	}
 	for _, c := range ajenos {
 		t.Run(c.nombre, func(t *testing.T) {
-			if falla(t, c.err).AccionSecundaria != nil {
+			if falla(t, c.err).Discreta != nil {
 				t.Errorf("%s: un fallo que no está en lo guardado ofrece vaciar el correo de la bóveda", c.nombre)
 			}
 		})
@@ -770,7 +770,7 @@ func TestAnfitrionCorreoFalloAjenoALoGuardadoNoOfreceVaciar(t *testing.T) {
 	}
 	for _, c := range guardados {
 		t.Run(c.nombre, func(t *testing.T) {
-			if falla(t, c.err).AccionSecundaria == nil {
+			if falla(t, c.err).Discreta == nil {
 				t.Errorf("%s: lo que falla en lo guardado se queda sin vaciar", c.nombre)
 			}
 		})
@@ -780,24 +780,20 @@ func TestAnfitrionCorreoFalloAjenoALoGuardadoNoOfreceVaciar(t *testing.T) {
 // confirmacionVaciarDe busca la casilla, el botón de vaciar y «Volver».
 func confirmacionVaciarDe(t *testing.T, o fyne.CanvasObject) (*ui.Eleccion, *ui.Boton, *ui.Boton) {
 	t.Helper()
-	confirmacion, ok := o.(*fyne.Container)
-	if !ok {
+	confirmacion, ok := o.(*ui.Desbloqueo)
+	if !ok || confirmacion.Estado != ui.DesbloqueoBorrado {
 		t.Fatalf("vaciar no pidió confirmación: %T", o)
 	}
 	var casilla *ui.Eleccion
 	var peligro, volver *ui.Boton
-	for _, o := range confirmacion.Objects {
-		switch v := o.(type) {
-		case *ui.Eleccion:
-			casilla = v
-		case *fyne.Container:
-			for _, b := range v.Objects {
-				if boton, ok := b.(*ui.Boton); ok && boton.Variante == ui.Peligro {
-					peligro = boton
-				} else if ok {
-					volver = boton
-				}
-			}
+	for _, o := range confirmacion.Cuerpo {
+		casilla, _ = o.(*ui.Eleccion)
+	}
+	for _, o := range confirmacion.Acciones {
+		if boton, ok := o.(*ui.Boton); ok && boton.Variante == ui.Peligro {
+			peligro = boton
+		} else if ok {
+			volver = boton
 		}
 	}
 	if casilla == nil || peligro == nil || volver == nil || !peligro.Inerte {

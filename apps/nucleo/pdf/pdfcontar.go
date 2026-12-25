@@ -43,6 +43,7 @@ func (d *PDFDoc) ContarPalabras(paginas []int) Recuento {
 	var leidas []*lecturaDePagina
 	cuentas := map[*piezaDePagina]Recuento{}
 	total := Recuento{Paginas: len(pedidas)}
+	fuentes := map[string]*fuentePDF{}
 	for _, i := range d.conSusVecinas(paginas) {
 		if len(leidas) > 0 && !hasta.queda() {
 			if pedidas[i] {
@@ -50,7 +51,7 @@ func (d *PDFDoc) ContarPalabras(paginas []int) Recuento {
 			}
 			continue
 		}
-		l, err := d.leerPagina(i)
+		l, err := d.leerPagina(i, fuentes)
 		if err != nil {
 			continue
 		}

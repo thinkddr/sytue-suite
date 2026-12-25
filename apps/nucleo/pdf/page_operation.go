@@ -4,27 +4,20 @@
 package pdf
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
 
 // ApplyPageOperation applies the shared page editor without I/O or persistence.
 func ApplyPageOperation(op, pages, rotation string, docs ...*PDFDoc) ([]byte, error) {
-	if op == "combinar" {
-		if len(docs) < 2 {
-			return nil, inputError("Combining needs at least two files.")
-		}
-		if len(docs) > MaxInputFiles {
-			return nil, inputError(fmt.Sprintf("Too many files in a single request (maximum %d).", MaxInputFiles))
-		}
-		if err := pageSourcesMayBeRewritten(docs); err != nil {
-			return nil, err
-		}
-		return CombinarPDF(docs...)
+	if op == PageCombination {
+		return ApplyPageCombination("", docs...)
 	}
 	switch op {
-	case "extraer", "borrar", "rotar":
+	case "extraer", "borrar", "rotar", PageReversal:
 	default:
 		return nil, inputError(fmt.Sprintf("Unknown op: %q.", op))
 	}
@@ -35,17 +28,20 @@ func ApplyPageOperation(op, pages, rotation string, docs ...*PDFDoc) ([]byte, er
 		return nil, err
 	}
 	doc := docs[0]
-	if op == "rotar" && strings.TrimSpace(pages) == "" {
-		// Sin decir cuáles, todas: lo que se quiere al girar un fichero tras otro.
-		pages = fmt.Sprintf("1-%d", doc.NumPaginas())
+	if op != "rotar" && op != PageReversal && strings.TrimSpace(pages) == "" {
+		// Solo girar e invertir van sin decir cuáles, y son todas: lo que se quiere un fichero
+		// tras otro.
+		return nil, inputError(faltanLasPaginas)
 	}
-	indices, err := ParsePageSelection(pages, doc.NumPaginas())
+	indices, err := doc.PaginasPedidas(pages)
 	if err != nil {
 		return nil, err
 	}
 	switch op {
 	case "extraer":
 		return extractPages(doc, indices, rotation)
+	case PageReversal:
+		return ExtraerPaginasPDF(doc, alReves(doc.NumPaginas(), indices))
 	case "borrar":
 		selected := make(map[int]bool, len(indices))
 		for _, i := range indices {
@@ -68,7 +64,47 @@ func ApplyPageOperation(op, pages, rotation string, docs ...*PDFDoc) ([]byte, er
 	}
 }
 
+// ApplyPageCombination joins the documents in their order. names, if any, is a JSON list with the
+// bookmark each one comes in with, to its first page and with its own ones inside; an empty name
+// leaves the document without it.
+func ApplyPageCombination(names string, docs ...*PDFDoc) ([]byte, error) {
+	if len(docs) < 2 {
+		return nil, inputError("Combining needs at least two files.")
+	}
+	if len(docs) > MaxInputFiles {
+		return nil, inputError(fmt.Sprintf("Too many files in a single request (maximum %d).", MaxInputFiles))
+	}
+	var bookmarks []string
+	if names != "" {
+		if err := json.Unmarshal([]byte(names), &bookmarks); err != nil || len(bookmarks) != len(docs) {
+			return nil, inputError("Give the name of the bookmark of each file, or an empty one.")
+		}
+	}
+	if err := pageSourcesMayBeRewritten(docs); err != nil {
+		return nil, err
+	}
+	return CombinarPDFConNombres(bookmarks, docs...)
+}
+
+// alReves da las páginas del documento con las elegidas en orden inverso, cada una en el sitio de
+// otra de ellas. Las demás no se mueven.
+func alReves(total int, elegidas []int) []int {
+	sitios := slices.Compact(slices.Sorted(slices.Values(elegidas)))
+	orden := make([]int, total)
+	for i := range orden {
+		orden[i] = i
+	}
+	for k, i := range sitios {
+		orden[i] = sitios[len(sitios)-1-k]
+	}
+	return orden
+}
+
 const (
+	// PageCombination is the combinar operation. Its marcadores field is in ApplyPageCombination.
+	PageCombination = "combinar"
+	// PageReversal is the invertir operation: the chosen pages, or all of them, back to front.
+	PageReversal = "invertir"
 	// PageInsertion is the insertar operation: blank pages, copies of the document's own
 	// pages and pages of other documents, after a given page.
 	PageInsertion = "insertar"
@@ -143,12 +179,12 @@ func ApplyPageInsertion(op string, fields map[string]string, docs ...*PDFDoc) ([
 	return InsertarPaginasPDF(doc, ins)
 }
 
-// optionalPages is ParsePageSelection, with nil for an empty selection.
+// optionalPages is PaginasPedidas, with nil for an empty selection.
 func optionalPages(spec string, doc *PDFDoc) ([]int, error) {
 	if strings.TrimSpace(spec) == "" {
 		return nil, nil
 	}
-	return ParsePageSelection(spec, doc.NumPaginas())
+	return doc.PaginasPedidas(spec)
 }
 
 // Page assembly rewrites all object offsets; existing signatures cannot survive it.

@@ -4,9 +4,14 @@
 package notes
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 )
 
 // LOS #HASHTAGS DE UNA NOTA, PULSABLES AL PINTARLA: el espejo de `conHashtags` de la web
@@ -111,4 +116,80 @@ func partirHashtags(t Tramo) []Tramo {
 		out = append(out, despues)
 	}
 	return out
+}
+
+// hashtagsDe son los de unas notas, contados como el servicio: cuántas notas llevan cada uno, sin
+// distinguir mayúsculas ni tildes, y del más usado al menos. Lo de un bloque de código no cuenta.
+func hashtagsDe(notas []Nota) []api.Hashtag {
+	var out []api.Hashtag
+	donde := map[string]int{}
+	for _, n := range notas {
+		if n.Doc == nil {
+			continue
+		}
+		textos := []string{n.Titulo}
+		for _, b := range n.Doc.Bloques {
+			if b.Tipo != Codigo && b.Tipo != BloqueOpaco {
+				textos = append(textos, b.Texto())
+			}
+		}
+		vistos := map[string]bool{}
+		for _, tag := range model.Hashtags(strings.Join(textos, "\n")) {
+			k := buscar.Plegar(tag)
+			if vistos[k] {
+				continue
+			}
+			vistos[k] = true
+			if i, ya := donde[k]; ya {
+				out[i].Count++
+				continue
+			}
+			donde[k] = len(out)
+			out = append(out, api.Hashtag{Tag: tag, Count: 1})
+		}
+	}
+	porUso(out)
+	return out
+}
+
+func porUso(hs []api.Hashtag) {
+	slices.SortStableFunc(hs, func(a, b api.Hashtag) int {
+		return cmp.Or(cmp.Compare(b.Count, a.Count), strings.Compare(a.Tag, b.Tag))
+	})
+}
+
+// hashtagsDelEditor son los que ofrece «#» al escribir (comandos.go): los de este cuaderno, que
+// valen también sin red, y los de todos, que se piden una vez al abrir el editor. En uno cifrado,
+// solo los suyos: salen de lo descifrado y no se guardan en ninguna parte.
+func (p *Pantalla) hashtagsDelEditor() func(listo func()) []api.Hashtag {
+	todos := hashtagsDe(p.notas)
+	var avisar func()
+	if !p.activo.Cifrado && p.svc != nil && p.hayRed() {
+		p.iniciar(func() {
+			ctx, cancelar := p.ctx()
+			defer cancelar()
+			remotos, err := p.svc.Hashtags(ctx)
+			if err != nil {
+				return // quedan los del cuaderno
+			}
+			p.enHilo(func() {
+				tienen := map[string]bool{}
+				for _, h := range remotos {
+					tienen[buscar.Plegar(h.Tag)] = true
+				}
+				for _, h := range todos {
+					if !tienen[buscar.Plegar(h.Tag)] {
+						remotos = append(remotos, h)
+					}
+				}
+				porUso(remotos)
+				todos = remotos
+				llamar0(avisar)
+			})
+		})
+	}
+	return func(listo func()) []api.Hashtag {
+		avisar = listo
+		return todos
+	}
 }

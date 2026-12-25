@@ -9,6 +9,7 @@
  * espejo para PINTAR —la misma regla, los mismos casos en la prueba— y nada de
  * lo que hace se guarda: el contenido de la nota no cambia.
  */
+import { plegar } from '@sytue/i18n';
 
 // `#` que empieza palabra y va seguido de letra: ni `texto#ancla`, ni `/#ancla`,
 // ni `#1`, ni la entidad `&#39;`, ni el `##` de un título de Markdown.
@@ -19,6 +20,58 @@ function etiquetaDe(cruda: string): string | null {
   const tag = cruda.replace(/[-_]+$/, '');
   if (tag.length > 64 || (/^[0-9a-f]{6}$/i.test(tag) && /\d/.test(tag))) return null;
   return tag;
+}
+
+/** Un hashtag y en cuántas notas sale. */
+export interface Etiqueta {
+  tag: string;
+  count: number;
+}
+
+/**
+ * Si el texto antes del cursor acaba en un hashtag a medias (`#` que empieza palabra y al
+ * menos una letra), lo escrito tras el `#`; si no, null. `# ` es un título de Markdown.
+ */
+export function consultaDeHashtag(antes: string): string | null {
+  const m = /(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)$/u.exec(antes);
+  return m && m[1]!.length <= 64 ? m[1]! : null;
+}
+
+/** Los hashtags de unas notas, con en cuántas de ellas sale cada uno. */
+export function hashtagsDe(htmls: Iterable<string>): Etiqueta[] {
+  const cuentas = new Map<string, Etiqueta>();
+  for (const html of htmls) {
+    if (!html.includes('#')) continue;
+    const suyos = new Map<string, string>();
+    enTexto(html, (texto) => {
+      for (const m of texto.matchAll(HASHTAG)) {
+        const tag = etiquetaDe(m[2]!);
+        if (tag && !suyos.has(tag.toLowerCase())) suyos.set(tag.toLowerCase(), tag);
+      }
+      return '';
+    });
+    for (const [clave, tag] of suyos) {
+      const e = cuentas.get(clave);
+      if (e) e.count++;
+      else cuentas.set(clave, { tag, count: 1 });
+    }
+  }
+  return [...cuentas.values()];
+}
+
+/** Los de `todos` y, detrás, los de `mas` que allí no están (aún sin guardar, sin red). */
+export function unirEtiquetas(todos: readonly Etiqueta[], mas: readonly Etiqueta[]): Etiqueta[] {
+  const ya = new Set(todos.map((e) => e.tag.toLowerCase()));
+  return [...todos, ...mas.filter((e) => !ya.has(e.tag.toLowerCase()))];
+}
+
+/** Los que empiezan por `q`, del más usado al menos; diez, que es lo que se lee. */
+export function sugerirHashtags(etiquetas: readonly Etiqueta[], q: string): Etiqueta[] {
+  const pq = plegar(q);
+  return etiquetas
+    .filter((e) => plegar(e.tag).startsWith(pq))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+    .slice(0, 10);
 }
 
 /**

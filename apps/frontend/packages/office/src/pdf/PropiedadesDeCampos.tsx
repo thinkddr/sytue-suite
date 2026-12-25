@@ -71,7 +71,10 @@ export function PropiedadesDeCampos(p: {
 
   const sinCampos =
     (ahora.cuenta && conCampos(ahora.cuenta) && !ahora.cuenta.campos?.length) ||
-    ahora.codigo?.campos?.length === 0;
+    ahora.codigo?.campos?.length === 0 ||
+    (ahora.accion?.hace === 'ocultar' &&
+      !ahora.accion.muestra?.length &&
+      !ahora.accion.oculta?.length);
   const son = (...tipos: Campo['tipo'][]) => elegidos.every((c) => tipos.includes(c.campo.tipo));
   const texto = (clave: Clave<string>, rotulo: string, mas: { required?: boolean } = {}) => (
     <Fila id={`${id}${clave}`} rotulo={rotulo}>
@@ -258,6 +261,7 @@ export function PropiedadesDeCampos(p: {
             valor={ahora.accion}
             antes={antes.accion}
             total={p.total}
+            campos={[...new Set(p.todos.map((c) => c.nombre))].filter((n) => n !== '')}
             onValor={(accion) => poner({ accion })}
             t={t}
           />
@@ -480,6 +484,7 @@ function conLosQueSeCalcula(
 
 /** Cuáles de esos campos. */
 function ConCuales(p: {
+  rotulo?: string;
   campos: readonly string[];
   usa: readonly string[];
   onUsa: (campos: string[]) => void;
@@ -487,7 +492,7 @@ function ConCuales(p: {
 }) {
   return (
     <fieldset class="border-border flex max-h-32 flex-col gap-1.5 overflow-auto rounded border p-1.5">
-      <legend class="text-text-muted px-1 text-xs">{p.t('pdf.field.calc.with')}</legend>
+      <legend class="text-text-muted px-1 text-xs">{p.rotulo ?? p.t('pdf.field.calc.with')}</legend>
       {p.campos.map((nombre) => (
         <Marca
           key={nombre}
@@ -731,6 +736,13 @@ const ACCIONES: { valor: AccionDeBoton['hace']; clave: DocsKey }[] = [
   { valor: 'restablecer', clave: 'pdf.fields.reset' },
   { valor: 'pagina', clave: 'pdf.field.action.page' },
   { valor: 'web', clave: 'pdf.field.action.web' },
+  { valor: 'ocultar', clave: 'pdf.field.action.hide' },
+  { valor: 'imagen', clave: 'pdf.fields.pickImage' },
+  { valor: 'siguiente', clave: 'pdf.page.next' },
+  { valor: 'anterior', clave: 'pdf.page.prev' },
+  { valor: 'primera', clave: 'pdf.page.first' },
+  { valor: 'ultima', clave: 'pdf.page.last' },
+  { valor: 'imprimir', clave: 'pdf.menu.print' },
   { valor: 'otra', clave: 'pdf.field.action.other' },
 ];
 
@@ -740,12 +752,29 @@ function Accion(p: {
   valor: AccionDeBoton | undefined;
   antes: AccionDeBoton | undefined;
   total: number;
+  campos: readonly string[];
   onValor: (a: AccionDeBoton) => void;
   t: T;
 }) {
   const { t } = p;
   const a = p.valor ?? { hace: '', destino: 0 };
   const id = (que: string) => `${p.id}accion-${que}`;
+  /** Los de una lista; el que se marca en una se quita de la otra. */
+  const cuales = (esta: 'muestra' | 'oculta', laOtra: 'muestra' | 'oculta', clave: DocsKey) => (
+    <ConCuales
+      rotulo={t(clave)}
+      campos={p.campos}
+      usa={a[esta] ?? []}
+      onUsa={(suyos) =>
+        p.onValor({
+          ...a,
+          [esta]: suyos,
+          [laOtra]: (a[laOtra] ?? []).filter((n) => !suyos.includes(n)),
+        })
+      }
+      t={t}
+    />
+  );
   return (
     <>
       <Fila id={id('hace')} rotulo={t('pdf.field.action')}>
@@ -766,6 +795,12 @@ function Accion(p: {
         </select>
       </Fila>
       {a.hace === 'otra' && <Nota>{t('pdf.field.action.other.note')}</Nota>}
+      {a.hace === 'ocultar' && (
+        <>
+          {cuales('muestra', 'oculta', 'pdf.field.action.hide.shown')}
+          {cuales('oculta', 'muestra', 'pdf.field.action.hide.hidden')}
+        </>
+      )}
       {a.hace === 'pagina' && (
         <Fila id={id('pagina')} rotulo={t('pdf.outline.pageLabel')}>
           <input

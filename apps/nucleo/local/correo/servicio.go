@@ -1009,7 +1009,11 @@ func (b *Buzon) DeleteAlias(context.Context, string) error { return ErrNoDisponi
 
 func (b *Buzon) SmimeAnchor(context.Context) ([]byte, error) { return nil, ErrNoDisponible }
 
-func (b *Buzon) SetSmimeIdentity(context.Context, string) error            { return ErrNoDisponible }
+func (b *Buzon) SetSmimeIdentity(context.Context, string) error { return ErrNoDisponible }
+
+// Ilegibles: aquí no hay bóveda, y lo que no se puede traer de la cuenta ya se dice al traer.
+func (b *Buzon) Ilegibles(context.Context) (int, error) { return 0, nil }
+
 func (b *Buzon) SharedMailboxes(context.Context) ([]api.MailShared, error) { return nil, nil }
 func (b *Buzon) CreateSharedMailbox(context.Context, string, string) (api.MailShared, error) {
 	return api.MailShared{}, ErrNoDisponible

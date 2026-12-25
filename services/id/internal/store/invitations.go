@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -160,6 +161,28 @@ func (s *Store) MiembrosActivos(ctx context.Context, orgID string, subs []string
 		out = append(out, id)
 	}
 	return out, errf("MiembrosActivos.rows", rows.Err())
+}
+
+// QuienesSiguen son, de `subs`, las cuentas activas que hoy son miembros de la
+// organización `slug`, con el id de esta (vacío si no existe).
+//
+// Mientras una fusión no ha terminado cuentan también los miembros de la que se absorbe:
+// mueve primero los datos y al final la identidad, así que en medio sus filas ya llevan
+// el nombre del destino y ellos aún no son de él.
+func (s *Store) QuienesSiguen(ctx context.Context, slug string, subs []string) (orgID string, siguen []string, err error) {
+	err = s.DB().QueryRow(ctx, `
+		SELECT o.id::text, coalesce(array(
+			SELECT DISTINCT u.id::text FROM users u
+			JOIN memberships m ON m.user_id = u.id AND m.suspended_at IS NULL
+			WHERE u.id = ANY ($2::uuid[]) AND u.status = 'active' AND (m.org_id = o.id OR m.org_id IN (
+				SELECT source_org_id FROM org_merges
+				WHERE target_org_id = o.id AND status IN ('pending', 'running', 'failed')))
+		), '{}')
+		FROM organizations o WHERE o.slug = $1`, slug, subs).Scan(&orgID, &siguen)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, nil
+	}
+	return orgID, siguen, errf("QuienesSiguen", err)
 }
 
 // sinAmbiguas lee (dirección, sub) y descarta la dirección que sale con dos personas.

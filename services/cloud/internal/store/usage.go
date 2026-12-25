@@ -124,9 +124,11 @@ func (s *Store) ClaimComputeUsage(ctx context.Context, now time.Time, minWindow,
 
 // UsageAggregate es el total de una métrica de uso en el periodo consultado.
 type UsageAggregate struct {
-	Metric string  `json:"metric"`
-	Total  float64 `json:"total"`
-	Unit   string  `json:"unit"`
+	// ProjectID solo va en el reparto por proyecto; nil = consumo de la organización.
+	ProjectID *uuid.UUID `json:"project_id,omitempty"`
+	Metric    string     `json:"metric"`
+	Total     float64    `json:"total"`
+	Unit      string     `json:"unit"`
 }
 
 // SummarizeUsage agrega el uso del tenant por métrica en [from, to). Cada
@@ -135,21 +137,32 @@ type UsageAggregate struct {
 // exactamente en un periodo y no se pierde de ambos (evita fuga de ingresos en el
 // cambio de mes) ni se duplica entre meses adyacentes.
 func (s *Store) SummarizeUsage(ctx context.Context, from, to time.Time) ([]UsageAggregate, error) {
+	return s.summarizeUsage(ctx, "NULL::uuid", from, to)
+}
+
+// SummarizeUsageByProject es SummarizeUsage repartido por proyecto: las partes suman el
+// total. Sumarlo fuera no vale: con una medición cada cinco minutos, el detalle de un mes
+// no cabe en ninguna página.
+func (s *Store) SummarizeUsageByProject(ctx context.Context, from, to time.Time) ([]UsageAggregate, error) {
+	return s.summarizeUsage(ctx, "project_id", from, to)
+}
+
+func (s *Store) summarizeUsage(ctx context.Context, project string, from, to time.Time) ([]UsageAggregate, error) {
 	t := tenancy.MustFrom(ctx)
 	var out []UsageAggregate
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT metric, sum(quantity) AS total, coalesce(max(unit), '') AS unit
+			SELECT `+project+`, metric, sum(quantity) AS total, coalesce(max(unit), '') AS unit
 			FROM usage_records
 			WHERE tenant=$1 AND period_from >= $2 AND period_from < $3 AND `+sinVisitasSQL+`
-			GROUP BY metric ORDER BY metric`, t.Slug, from, to)
+			GROUP BY 1, metric ORDER BY 1, metric`, t.Slug, from, to)
 		if err != nil {
 			return fmtErr("agregar uso", err)
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var a UsageAggregate
-			if err := rows.Scan(&a.Metric, &a.Total, &a.Unit); err != nil {
+			if err := rows.Scan(&a.ProjectID, &a.Metric, &a.Total, &a.Unit); err != nil {
 				return err
 			}
 			out = append(out, a)

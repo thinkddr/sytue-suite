@@ -6,6 +6,7 @@ package notes
 import (
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,12 +16,19 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // LOS GUARDIANES DEL EDITOR: escribir de verdad (letras, teclas y atajos que llegan al
 // cuerpo como llegarían del teclado) y lo que se manda al servicio.
+
+// Las pruebas no tocan lo que tenga copiado quien las corre: el texto va al portapapeles de la
+// app de prueba.
+func init() {
+	copiarConFormato = func(string, string) error { return portapapeles.ErrNoSePuede }
+}
 
 func teclear(z *zonaEdicion, s string) {
 	for _, r := range s {
@@ -48,7 +56,7 @@ func TestEscribirUnaNotaLaGuardaAlSalir(t *testing.T) {
 		t.Fatalf("el editor tiene %q", got)
 	}
 	p.cerrarEditor()
-	for i := 0; i < 200 && len(falso.rutas()) == 0; i++ {
+	for i := 0; i < 200 && !slices.Contains(falso.rutas(), "PUT /notes/n1"); i++ {
 		fyne.DoAndWait(func() {}) // el guardado pinta antes de mandar: que el test lo deje pasar
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -57,6 +65,77 @@ func TestEscribirUnaNotaLaGuardaAlSalir(t *testing.T) {
 	}
 	if p.lienzo.Editor != nil {
 		t.Error("al salir la tarjeta sigue con el editor")
+	}
+}
+
+// TestLoQueNoSeGuardaSeReintentaAlSalir: si el autoguardado falla, salir lo vuelve a mandar
+// aunque no se haya escrito nada más.
+//
+// VISTO EN ROJO dando por guardado lo que falló: solo llega el primer PUT.
+func TestLoQueNoSeGuardaSeReintentaAlSalir(t *testing.T) {
+	p, falso := pantallaConServicio(t, map[string]string{"PUT /notes/n1": `{`},
+		api.Note{ID: "n1", NotebookID: "c1", Kind: "text", Content: "<p>hola</p>"})
+	n, _ := p.nota("n1")
+	p.abrirEditor(n)
+	s := p.edicion
+	teclear(s.editor.zona, " mundo")
+	// Los intentos que han llegado, dejando pasar a la interfaz mientras tanto.
+	llegan := func(tocan int) (n int) {
+		for range 200 {
+			fyne.DoAndWait(func() {})
+			n = 0
+			for _, r := range falso.rutas() {
+				if r == "PUT /notes/n1" {
+					n++
+				}
+			}
+			if n >= tocan && s.fallido.Load() {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return n
+	}
+	p.guardarEdicion(s)
+	if n := llegan(1); n != 1 || !s.fallido.Load() {
+		t.Fatalf("%d intentos y fallido=%v: una respuesta rota cuenta como guardado", n, s.fallido.Load())
+	}
+	fyne.DoAndWait(func() {}) // lo que el fallo deja para el hilo de la interfaz
+	p.cerrarEditor()
+	if n := llegan(2); n != 2 {
+		t.Errorf("han llegado %d intentos y tocan 2", n)
+	}
+}
+
+// TestCopiarLlevaElFormato: al lado del texto va el HTML de lo seleccionado; de un trozo de un
+// párrafo, sin su `<p>`, que partiría la frase donde se pegue.
+//
+// VISTO EN ROJO copiando solo el texto.
+func TestCopiarLlevaElFormato(t *testing.T) {
+	ed := NuevoEditorNota(trInterno(t), Leer("<p>uno <b>dos</b> tres</p><h2>Plan</h2>"), "")
+	var html, texto string
+	ed.PonerHTML = func(h, x string) error { html, texto = h, x; return nil }
+	c := test.NewClipboard()
+	for _, x := range []struct {
+		a, b        Pos
+		html, texto string
+	}{
+		{Pos{0, 4}, Pos{0, 8}, "<b>dos</b> ", "dos "},
+		{Pos{0, 0}, Pos{0, 12}, "<p>uno <b>dos</b> tres</p>", "uno dos tres"},
+		{Pos{0, 8}, Pos{1, 4}, "<p>tres</p><h2>Plan</h2>", "tres\nPlan"},
+		{Pos{1, 0}, Pos{1, 2}, "Pl", "Pl"},
+	} {
+		ed.ancla, ed.cur = x.a, x.b
+		if !ed.copiar(c) || html != x.html || texto != x.texto {
+			t.Errorf("de %v a %v se copia %q y %q", x.a, x.b, html, texto)
+		}
+	}
+	if c.Content() != "" {
+		t.Errorf("con el formato puesto, el portapapeles del atajo no se toca: %q", c.Content())
+	}
+	ed.PonerHTML = func(string, string) error { return portapapeles.ErrNoSePuede }
+	if !ed.copiar(c) || c.Content() != "Pl" {
+		t.Errorf("sin formato queda %q", c.Content())
 	}
 }
 

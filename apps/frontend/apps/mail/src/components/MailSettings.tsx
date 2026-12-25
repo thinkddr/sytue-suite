@@ -23,7 +23,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Badge, Button, Icon, Select, SettingsSection, SettingsShell } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
+import { formatPercent, type Locale } from '@sytue/i18n';
 import {
   AUTO_ADVANCE_OPTIONS,
   SWIPE_OPTIONS,
@@ -35,7 +35,14 @@ import {
   type Vacation,
 } from '../client/mailApi.js';
 import { useCorreoEnBoveda, usePrivateMailApi } from '../client/privateMailApi.js';
-import type { Densidad } from '../client/enElDispositivo.js';
+import {
+  TAMANOS_TEXTO,
+  type CopiaParaMi,
+  type Densidad,
+  type MarcarLeido,
+  type RespuestaPorDefecto,
+  type TamanoTexto,
+} from '../client/enElDispositivo.js';
 import type { MailMessageKey, T } from '../i18n/index.js';
 import { estadoVacaciones, type Status } from './VacationModal.js';
 
@@ -47,6 +54,7 @@ export type AjusteMail =
   | 'aliases'
   | 'shared'
   | 'rules'
+  | 'largest'
   | 'smime-anchor'
   | 'smime-identity'
   | 'mail-clients';
@@ -55,7 +63,40 @@ export type AjusteMail =
  * Filas que se ajustan en la propia página (un selector, una lista), sin diálogo
  * que abrir: no pasan por `onOpen`.
  */
-type AjusteEnLinea = 'density' | 'auto-advance' | 'swipe-right' | 'swipe-left' | 'trusted-senders';
+type AjusteEnLinea =
+  | 'reply'
+  | 'self-copy'
+  | 'density'
+  | 'text-size'
+  | 'mark-read'
+  | 'auto-advance'
+  | 'swipe-right'
+  | 'swipe-left'
+  | 'trusted-senders'
+  | 'important-senders';
+
+/** Cómo se lee y se responde, elegido en este dispositivo. */
+export interface LecturaDelDispositivo {
+  marcarLeido: MarcarLeido;
+  tamanoTexto: TamanoTexto;
+  respuesta: RespuestaPorDefecto;
+  copiaParaMi: CopiaParaMi;
+}
+
+const ROTULO_MARCAR = {
+  abrir: 'settings.markReadNow',
+  espera: 'settings.markReadDelay',
+  mano: 'settings.markReadManual',
+} as const satisfies Record<MarcarLeido, MailMessageKey>;
+const ROTULO_RESPUESTA = {
+  una: 'reader.reply',
+  todos: 'reader.replyAll',
+} as const satisfies Record<RespuestaPorDefecto, MailMessageKey>;
+const ROTULO_COPIA = {
+  no: 'settings.selfCopyOff',
+  cc: 'compose.cc',
+  cco: 'compose.bcc',
+} as const satisfies Record<CopiaParaMi, MailMessageKey>;
 
 /** El rótulo de cada opción de auto-avance y de gesto. */
 const ROTULO_AVANCE = {
@@ -93,6 +134,12 @@ interface Props {
   /** Lo apretada que va la lista, en este dispositivo. */
   densidad?: Densidad;
   onDensidadChange?: (densidad: Densidad) => void;
+  /** Lo demás que se elige en este dispositivo. Sin ello, esas filas no salen. */
+  dispositivo?: LecturaDelDispositivo;
+  onDispositivoChange?: (cambio: Partial<LecturaDelDispositivo>) => void;
+  /** Remitentes importantes, en este dispositivo. */
+  importantes?: readonly string[];
+  onQuitarImportante?: (direccion: string) => void;
   onOpen: (ajuste: AjusteMail) => void;
 }
 
@@ -122,6 +169,10 @@ export function MailSettings({
   onDejarDeConfiar,
   densidad = 'comoda',
   onDensidadChange,
+  dispositivo,
+  onDispositivoChange,
+  importantes = [],
+  onQuitarImportante,
   onOpen,
 }: Props): JSX.Element {
   // Se guarda la configuración y no la frase: la frase depende del idioma y del día,
@@ -191,33 +242,66 @@ export function MailSettings({
     );
   }
 
-  const listaConfianza = (
-    <div class="mt-2">
-      {confiados === null ? null : confiados.length === 0 ? (
-        <p class="text-text-subtle text-sm">{t('settings.trustedSendersEmpty')}</p>
-      ) : (
-        <ul class="border-border divide-border divide-y rounded-md border">
-          {confiados.map((direccion) => (
-            <li key={direccion} class="flex items-center gap-3 py-1 pr-1 pl-3">
-              <span class="text-text min-w-0 flex-1 truncate text-sm" title={direccion}>
-                {direccion}
-              </span>
-              <Button
-                size="sm"
-                variant="ghost"
-                class="shrink-0"
-                aria-label={t('settings.trustedSendersRemoveFor', { address: direccion })}
-                disabled={!onDejarDeConfiar}
-                onClick={() => onDejarDeConfiar?.(direccion)}
-              >
-                {t('settings.trustedSendersRemove')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+  // De este dispositivo siempre, también sin la bóveda.
+  const aqui: Status = { tone: 'neutral', label: t('settings.onThisDevice'), detail: '' };
+
+  function selectorDelDispositivo<K extends keyof LecturaDelDispositivo>(
+    clave: K,
+    titulo: MailMessageKey,
+    opciones: readonly LecturaDelDispositivo[K][],
+    rotulo: (o: LecturaDelDispositivo[K]) => string,
+  ): JSX.Element {
+    return (
+      <Select
+        size="md"
+        class="w-auto max-w-full min-w-56"
+        aria-label={t(titulo)}
+        value={String(dispositivo?.[clave])}
+        disabled={!onDispositivoChange}
+        onChange={(e: Event) => {
+          const { value } = e.currentTarget as HTMLSelectElement;
+          onDispositivoChange?.({ [clave]: opciones.find((o) => String(o) === value) });
+        }}
+      >
+        {opciones.map((o) => (
+          <option key={String(o)} value={String(o)}>
+            {rotulo(o)}
+          </option>
+        ))}
+      </Select>
+    );
+  }
+
+  /** Direcciones con su «Quitar»: las de confianza y las importantes. */
+  const listaDeDirecciones = (
+    direcciones: readonly string[],
+    vacia: MailMessageKey,
+    quitarA: 'settings.trustedSendersRemoveFor' | 'vip.removeNamed',
+    quitar: ((direccion: string) => void) | undefined,
+  ): JSX.Element =>
+    direcciones.length === 0 ? (
+      <p class="text-text-subtle text-sm">{t(vacia)}</p>
+    ) : (
+      <ul class="border-border divide-border divide-y rounded-md border">
+        {direcciones.map((direccion) => (
+          <li key={direccion} class="flex items-center gap-3 py-1 pr-1 pl-3">
+            <span class="text-text min-w-0 flex-1 truncate text-sm" title={direccion}>
+              {direccion}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              class="shrink-0"
+              aria-label={t(quitarA, { address: direccion })}
+              disabled={!quitar}
+              onClick={() => quitar?.(direccion)}
+            >
+              {t('settings.trustedSendersRemove')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    );
 
   const secciones: { titulo: MailMessageKey; descripcion?: MailMessageKey; filas: Fila[] }[] = [
     {
@@ -272,6 +356,34 @@ export function MailSettings({
             </Select>
           ),
         },
+        ...(dispositivo
+          ? ([
+              {
+                ajuste: 'reply',
+                titulo: 'settings.replyTitle',
+                descripcion: 'settings.replyDescription',
+                estado: aqui,
+                control: selectorDelDispositivo(
+                  'respuesta',
+                  'settings.replyTitle',
+                  ['una', 'todos'],
+                  (o) => t(ROTULO_RESPUESTA[o]),
+                ),
+              },
+              {
+                ajuste: 'self-copy',
+                titulo: 'settings.selfCopyTitle',
+                descripcion: 'settings.selfCopyDescription',
+                estado: aqui,
+                control: selectorDelDispositivo(
+                  'copiaParaMi',
+                  'settings.selfCopyTitle',
+                  ['no', 'cc', 'cco'],
+                  (o) => t(ROTULO_COPIA[o]),
+                ),
+              },
+            ] satisfies Fila[])
+          : []),
       ],
     },
     {
@@ -281,8 +393,8 @@ export function MailSettings({
           ajuste: 'density',
           titulo: 'settings.densityTitle',
           descripcion: 'settings.densityDescription',
-          // De este dispositivo siempre, también sin la bóveda: depende de su pantalla.
-          estado: { tone: 'neutral', label: t('settings.onThisDevice'), detail: '' },
+          // Depende de su pantalla.
+          estado: aqui,
           control: (
             <Select
               size="md"
@@ -299,6 +411,34 @@ export function MailSettings({
             </Select>
           ),
         },
+        ...(dispositivo
+          ? ([
+              {
+                ajuste: 'text-size',
+                titulo: 'settings.textSizeTitle',
+                descripcion: 'settings.textSizeDescription',
+                estado: aqui,
+                control: selectorDelDispositivo(
+                  'tamanoTexto',
+                  'settings.textSizeTitle',
+                  TAMANOS_TEXTO,
+                  (o) => formatPercent(locale, o / 100),
+                ),
+              },
+              {
+                ajuste: 'mark-read',
+                titulo: 'settings.markReadTitle',
+                descripcion: 'settings.markReadDescription',
+                estado: aqui,
+                control: selectorDelDispositivo(
+                  'marcarLeido',
+                  'settings.markReadTitle',
+                  ['abrir', 'espera', 'mano'],
+                  (o) => t(ROTULO_MARCAR[o]),
+                ),
+              },
+            ] satisfies Fila[])
+          : []),
         {
           ajuste: 'auto-advance',
           titulo: 'settings.autoAdvanceTitle',
@@ -339,8 +479,39 @@ export function MailSettings({
           ajuste: 'trusted-senders',
           titulo: 'settings.trustedSendersTitle',
           descripcion: 'settings.trustedSendersDescription',
-          extra: listaConfianza,
+          extra: (
+            <div class="mt-2">
+              {confiados === null
+                ? null
+                : listaDeDirecciones(
+                    confiados,
+                    'settings.trustedSendersEmpty',
+                    'settings.trustedSendersRemoveFor',
+                    onDejarDeConfiar,
+                  )}
+            </div>
+          ),
         },
+        ...(onQuitarImportante
+          ? ([
+              {
+                ajuste: 'important-senders',
+                titulo: 'vip.title',
+                descripcion: 'vip.description',
+                estado: aqui,
+                extra: (
+                  <div class="mt-2">
+                    {listaDeDirecciones(
+                      importantes,
+                      'vip.empty',
+                      'vip.removeNamed',
+                      onQuitarImportante,
+                    )}
+                  </div>
+                ),
+              },
+            ] satisfies Fila[])
+          : []),
       ],
     },
     {
@@ -368,6 +539,12 @@ export function MailSettings({
           titulo: 'nav.rules',
           descripcion: 'settings.rulesDescription',
           accion: 'settings.manage',
+        },
+        {
+          ajuste: 'largest',
+          titulo: 'largest.title',
+          descripcion: 'largest.body',
+          accion: 'scheduled.skippedView',
         },
       ],
     },

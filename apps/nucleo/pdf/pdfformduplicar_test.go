@@ -38,6 +38,10 @@ func TestDuplicarUnCampo(t *testing.T) {
 	if quedan := nombresDeCampos(con); quedan != nombresDeCampos(doc)+" nif_2 nif_3 nif_4" {
 		t.Errorf("quedan %s", quedan)
 	}
+	// También la copia que se acaba de hacer.
+	if quedan := nombresDeCampos(duplicarCampos(t, doc, CampoDuplicado{Nombre: "nif"}, CampoDuplicado{Nombre: "nif_2"})); quedan != nombresDeCampos(doc)+" nif_2 nif_3" {
+		t.Errorf("quedan %s", quedan)
+	}
 	otro := campoDe(t, con, "nif_2")
 	r := antes.Sitios[0].Rect
 	if len(otro.Sitios) != 1 || otro.Sitios[0].Rect != [4]float64{r[0] + 10, r[1] - 10, r[2] + 10, r[3] - 10} {

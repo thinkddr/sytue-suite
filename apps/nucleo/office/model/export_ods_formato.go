@@ -34,7 +34,7 @@ func (o *odsStyles) estiloDatos(spec numFmtSpec) string {
 	if spec.ID == "general" {
 		return ""
 	}
-	clave := spec.ID + ":" + strconv.Itoa(fmtDecimals(spec))
+	clave := spec.ID + ":" + strconv.Itoa(fmtDecimals(spec)) + ":" + spec.Mask
 	if n, ok := o.datos[clave]; ok {
 		return n
 	}

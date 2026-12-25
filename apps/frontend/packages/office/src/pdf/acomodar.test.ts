@@ -39,6 +39,11 @@ test('en la página se centran juntas', () => {
   expect(acomodar(hoja, [caja(0, 0, 60, 20)], 'centrar-h')).toEqual([caja(70, 0, 60, 20)]);
 });
 
+test('al repartir las que empiezan a la vez, la más estrecha va delante', () => {
+  const juntas = [caja(10, 0, 40, 9), caja(10, 0, 20, 9), caja(100, 0, 20, 9)];
+  expect(acomodar(hoja, juntas, 'repartir-h').map((c) => c.x)).toEqual([45, 10, 100]);
+});
+
 test('la que las abarca, y ninguna orden suelta', () => {
   expect(envolvente(cajas)).toEqual(caja(10, 10, 160, 80));
   expect(ACOMODOS.flatMap((g) => g.ops)).toHaveLength(13);

@@ -53,6 +53,7 @@ export function atajosDelEditor(t: T): GrupoDeAtajos[] {
         { teclas: ['[['], descripcion: t('editor.linkNote') },
         { teclas: ['@'], descripcion: t('editor.mention') },
         { teclas: [':'], descripcion: t('editor.emoji') },
+        { teclas: ['='], descripcion: t('editor.calculate') },
       ],
     },
     {

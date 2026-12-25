@@ -300,11 +300,8 @@ func (r *Repository) findDraftRevision(ctx context.Context, s storage.AtomicCata
 	faltan := sinContenido(s, objectID("message", attempt.ID))
 	for _, version := range s.History {
 		h, err := decodeHeader(version)
-		if errors.Is(err, errTipoDesconocido) {
-			continue // de una versión más nueva: no se lee (ver tiposConocidos)
-		}
 		if err != nil {
-			return result, false, err
+			continue // de una versión más nueva (tiposConocidos), o ilegible (apartado.go)
 		}
 		if h.Type != "message" || h.ID != attempt.ID || version.Commit.State != "live" {
 			continue

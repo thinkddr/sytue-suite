@@ -66,6 +66,7 @@ var secciones = []seccion{
 	{"insignia", "Insignias y contador", seccionInsignia},
 	{"avatar", "Avatar", seccionAvatar},
 	{"vacio", "Estado vacío", seccionVacio},
+	{"desbloqueo", "Desbloqueo de los datos cifrados", seccionDesbloqueo},
 	{"filas", "Tarjeta y filas", seccionFilas},
 	{"dialogo", "Diálogo", seccionDialogo},
 	{"menu", "Menú", seccionMenu},
@@ -474,6 +475,19 @@ func seccionVacio(v tema.Variante) (fyne.CanvasObject, func(fyne.Canvas)) {
 	fallo.Compacto = true
 	fallo.Accion = ui.NuevoBoton("Reintentar", nil).Con(ui.Secundario, ui.TallaSM)
 	return container.NewGridWithColumns(2, vacio, fallo), nil
+}
+
+// seccionDesbloqueo enseña el emblema en sus ocho estados y la pantalla en franja; en grande,
+// a pantalla entera, está en las capturas de `ui`.
+func seccionDesbloqueo(tema.Variante) (fyne.CanvasObject, func(fyne.Canvas)) {
+	emblemas := container.NewGridWithColumns(4)
+	for e := ui.DesbloqueoCerrado; e <= ui.DesbloqueoAbierto; e++ {
+		emblemas.Add(container.NewCenter(ui.NuevoEmblemaDesbloqueo(e, ui.LadoEmblema)))
+	}
+	franja := ui.NuevoDesbloqueo(ui.DesbloqueoLlave, "Desbloquea tus datos", "Vuelve a iniciar sesión en Sytue ID para abrirlos aquí.").
+		Con(ui.NuevoBoton("Iniciar sesión", nil), ui.NuevoBoton("Ahora no", nil).Con(ui.Secundario, ui.TallaMD))
+	franja.Franja = true
+	return container.NewVBox(emblemas, franja), nil
 }
 
 func seccionFilas(tema.Variante) (fyne.CanvasObject, func(fyne.Canvas)) {

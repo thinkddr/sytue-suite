@@ -452,11 +452,11 @@ func (p *Pantalla) seleccionar(h *Hoja, g Gesto, fin bool) {
 	if h.Herramienta() == Reemplazar {
 		p.preguntar(p.t("pdf.prompt.replaceText"), "", true, func(texto string) {
 			a.Texto = texto
-			p.anotar([]AnotacionNueva{a})
+			p.comentar([]AnotacionNueva{a})
 		})
 		return
 	}
-	p.anotar([]AnotacionNueva{a})
+	p.comentar([]AnotacionNueva{a})
 }
 
 // marcaDeTexto es `MARCA_DE_TEXTO`: las herramientas que marcan texto y la anotación que
@@ -471,7 +471,7 @@ func (p *Pantalla) marcaDe(h *Hoja) AnotacionNueva {
 	hex, _ := p.tintaElegida()
 	a := AnotacionNueva{
 		Pagina: h.pagina.Numero - 1, Tipo: marcaDeTexto[h.Herramienta()],
-		Color: ColorARGB(hex), Opacidad: 1, Grosor: float64(p.barra.Grosor),
+		Color: ColorARGB(hex), Opacidad: 1, Grosor: float64(p.barra.trazo().grosor),
 	}
 	if a.Tipo == "resaltado" {
 		a.Opacidad = 0.4
@@ -502,6 +502,6 @@ func (p *Pantalla) insertarTexto(h *Hoja, tramos []TramoTexto, en [2]float64) {
 	a.Puntos[0][0], a.Puntos[0][1] = APDF(h.pagina, q[0], q[1])
 	p.preguntar(p.t("pdf.prompt.insertText"), "", true, func(texto string) {
 		a.Texto = texto
-		p.anotar([]AnotacionNueva{a})
+		p.comentar([]AnotacionNueva{a})
 	})
 }

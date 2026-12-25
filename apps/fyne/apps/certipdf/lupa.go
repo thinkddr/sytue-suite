@@ -22,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 /*
@@ -74,6 +75,7 @@ type dibujoDeLupa struct {
 	escala       float64
 	// version es la del documento: al cambiarlo, el dibujo de antes ya no vale.
 	version int
+	como    api.PDFComoSeVe
 }
 
 var (
@@ -177,7 +179,7 @@ func (l *lupaDelVisor) pedirNitida() {
 	if doc == nil || h == nil {
 		return
 	}
-	quiere := dibujoDeLupa{h.Numero(), p.giro, p.escalaPara(h.pagina, h.zoom*float64(p.aumento)), p.versionTramos}
+	quiere := dibujoDeLupa{h.Numero(), p.giro, p.escalaPara(h.pagina, h.zoom*float64(p.aumento)), p.versionTramos, p.comoSeVe()}
 	if quiere == l.de || l.pidiendo != (dibujoDeLupa{}) {
 		return
 	}
@@ -185,7 +187,7 @@ func (l *lupaDelVisor) pedirNitida() {
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
-		imgs, err := doc.Imagenes(ctx, quiere.pagina, quiere.pagina, quiere.escala)
+		imgs, err := doc.Vistas(ctx, quiere.pagina, quiere.pagina, quiere.escala, quiere.como)
 		img := imgs[quiere.pagina]
 		if img != nil && quiere.giro != 0 {
 			img = girarImagen(img, quiere.giro)
@@ -216,7 +218,8 @@ func (l *lupaDelVisor) generar(w, alto int) image.Image {
 	entintada := h.entintada != nil
 	h.mu.Unlock()
 	src := l.nitida
-	if entintada || src == nil || l.de.pagina != h.Numero() || l.de.giro != l.p.giro || l.de.version != l.p.versionTramos {
+	esa := l.de.pagina == h.Numero() && l.de.giro == l.p.giro && l.de.version == l.p.versionTramos && l.de.como == l.p.comoSeVe()
+	if entintada || src == nil || !esa {
 		h.mu.Lock()
 		src = h.dibujoGirado()
 		h.mu.Unlock()

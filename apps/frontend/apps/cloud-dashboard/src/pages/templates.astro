@@ -15,7 +15,7 @@
 import DashboardLayout from '../layouts/DashboardLayout.astro';
 import DemoBanner from '../components/DemoBanner';
 import TemplateWizard from '../components/TemplateWizard';
-import { Card, Icon, SectionHeader, EmptyState } from '@sytue/ui';
+import { Card, Icon, InlineHelp, SectionHeader, EmptyState } from '@sytue/ui';
 import { requireSession } from '@sytue/auth/server';
 import { canonicaConOrg } from '@sytue/config';
 import { getBff, toBffContext } from '../server/bff.js';
@@ -38,6 +38,9 @@ if (canonica) return Astro.redirect(canonica);
 
 const { live, data: templates, error } = await loadTemplates(guard.session);
 
+// La vuelta de Sytue Git cuando no se ha creado el proyecto (`/api/forge/callback`).
+const vuelta = Astro.url.searchParams.get('forge');
+
 // Anchor con apariencia de botón primario (design-system): el CTA navega, así que
 // no puede ser el <button> de @sytue/ui. Tokens Graphite & Brass, foco doble anillo.
 const ctaClass =
@@ -58,6 +61,11 @@ import { r } from '../lib/rutas.js';
     <Icon slot="icon" name="grid" size={20} />
   </SectionHeader>
   <div class="cloud-content">
+    {vuelta === 'denied' || vuelta === 'failed' ? (
+      <InlineHelp tone="warning" class="mb-4">
+        {t(vuelta === 'denied' ? 'tplw.back.denied' : 'tplw.back.failed')}
+      </InlineHelp>
+    ) : null}
     {templates.length === 0 ? (
       <Card class="mt-2">
         <EmptyState

@@ -83,6 +83,8 @@ build/
 out/
 .output/
 .astro/
+# La configuración de paso de scripts/typecheck-astro.mjs, mientras corre.
+.tsconfig.astro-check.*.json
 .cache/
 coverage/
 *.tsbuildinfo

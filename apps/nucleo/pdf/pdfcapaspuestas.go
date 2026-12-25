@@ -438,7 +438,7 @@ type opDeContenido struct {
 }
 
 func (o opDeContenido) nombre(k int) pdfName {
-	if k >= len(o.operandos) {
+	if k < 0 || k >= len(o.operandos) {
 		return ""
 	}
 	n, _ := o.operandos[k].(pdfName)

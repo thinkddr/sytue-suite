@@ -11,12 +11,20 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/pdfsimple"
 )
 
-func TestPDFRenderLeeQueSeImprime(t *testing.T) {
-	for ver, quiere := range map[string]int{"solo-pagina": http.StatusOK, "otra-cosa": http.StatusBadRequest} {
+func TestPDFRenderLeeComoSeDibuja(t *testing.T) {
+	for _, c := range []struct {
+		campo, valor string
+		quiere       int
+	}{
+		{"anotaciones", "solo-pagina", http.StatusOK},
+		{"anotaciones", "otra-cosa", http.StatusBadRequest},
+		{"lineas", "finas", http.StatusOK},
+		{"lineas", "otra-cosa", http.StatusBadRequest},
+	} {
 		w := httptest.NewRecorder()
-		(&Handler{}).pdfRender(w, multipartFirma(t, "owner", "/api/v1/pdf/render", map[string]string{"anotaciones": ver}, pdfsimple.Nuevo().Bytes(), nil))
-		if w.Code != quiere {
-			t.Errorf("con %q responde %d: %s", ver, w.Code, w.Body)
+		(&Handler{}).pdfRender(w, multipartFirma(t, "owner", "/api/v1/pdf/render", map[string]string{c.campo: c.valor}, pdfsimple.Nuevo().Bytes(), nil))
+		if w.Code != c.quiere {
+			t.Errorf("con %s=%q responde %d: %s", c.campo, c.valor, w.Code, w.Body)
 		}
 	}
 }

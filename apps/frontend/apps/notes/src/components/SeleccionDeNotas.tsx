@@ -8,13 +8,14 @@
  * marca el tramo, como en Drive; Escape o el aspa de la barra salen.
  */
 import type { JSX } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useId, useRef } from 'preact/hooks';
 import { BulkActionBar, Button, Checkbox, Icon, cx, marcarConTramo } from '@sytue/ui';
 import { colorDeUsuario } from '@sytue/config';
 import type { Note } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import { resumenNota, terminada } from '../client/diario.js';
 import { estaProtegida } from '../client/marcas.js';
+import { sePuedenJuntar } from '../client/partes.js';
 import { VacioDePagina } from './EstadosPagina.js';
 import { Glyph } from './glyphs.js';
 
@@ -28,6 +29,7 @@ export function SeleccionDeNotas({
   ocupado,
   onMover,
   onEtiquetar,
+  onJuntar,
   onFijar,
   onEliminar,
 }: {
@@ -43,6 +45,8 @@ export function SeleccionDeNotas({
   /** Sin él (cuaderno cifrado, o único) no se ofrece mover. */
   onMover?: (() => void) | undefined;
   onEtiquetar: () => void;
+  /** «Juntar en una nota»: las marcadas, en el orden en que se ven. */
+  onJuntar: () => void;
   onFijar: (fijar: boolean) => void;
   onEliminar: () => void;
 }): JSX.Element {
@@ -50,6 +54,8 @@ export function SeleccionDeNotas({
   const elegidas = notas.filter((n) => marcadas.has(n.id));
   const todas = notas.length > 0 && elegidas.length === notas.length;
   const fijadas = elegidas.length > 0 && elegidas.every((n) => n.pinned);
+  const juntables = sePuedenJuntar(elegidas);
+  const ayudaJuntar = useId();
   return (
     <div class="flex min-h-full flex-col">
       <BulkActionBar
@@ -66,6 +72,23 @@ export function SeleccionDeNotas({
         <Button size="sm" variant="ghost" disabled={ocupado} onClick={onEtiquetar}>
           {t('tags.apply')}
         </Button>
+        {/* Inerte y no `disabled`: así se llega con el tabulador a saber por qué no se puede. */}
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={ocupado}
+          aria-disabled={!juntables}
+          aria-describedby={juntables ? undefined : ayudaJuntar}
+          title={juntables ? undefined : t('select.mergeHint')}
+          class={cx(!juntables && 'cursor-not-allowed opacity-60')}
+          leadingIcon={<Glyph name="combinar" size={16} />}
+          onClick={() => juntables && onJuntar()}
+        >
+          <span class="max-sm:sr-only">{t('select.merge')}</span>
+        </Button>
+        <span id={ayudaJuntar} class="sr-only">
+          {t('select.mergeHint')}
+        </span>
         <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => onFijar(!fijadas)}>
           {t(fijadas ? 'note.unpin' : 'note.pin')}
         </Button>
@@ -129,7 +152,7 @@ export function SeleccionDeNotas({
                     {estaProtegida(n.data) ? (
                       <Icon
                         name="lock"
-                        size={14}
+                        size={16}
                         class="text-text-subtle mt-0.5 shrink-0"
                         aria-label={t('note.protected')}
                       />
@@ -137,7 +160,7 @@ export function SeleccionDeNotas({
                     {n.pinned ? (
                       <Glyph
                         name="pin"
-                        size={14}
+                        size={16}
                         class="text-primary-text mt-0.5 shrink-0"
                         aria-label={t('focus.pinned')}
                       />

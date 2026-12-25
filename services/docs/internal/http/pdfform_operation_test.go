@@ -88,6 +88,12 @@ func TestPDFFormHTTPRoundTripPreservesSharedContract(t *testing.T) {
 	if err := json.Unmarshal(read.Body.Bytes(), &fields); err != nil || len(fields.Campos) != 1 || fields.Campos[0].Valor != "Ana & José" {
 		t.Fatal("HTTP form data lost", err)
 	}
+	hidden := run(created.Body.Bytes(), map[string]string{"op": "rellenar", "valores": `{}`, "ocultar": `{"Name":true}`}, nil)
+	read = run(hidden.Body.Bytes(), map[string]string{"op": "leer"}, nil)
+	fields.Campos = nil
+	if err := json.Unmarshal(read.Body.Bytes(), &fields); err != nil || len(fields.Campos) != 1 || len(fields.Campos[0].Ocultos) != 1 {
+		t.Fatal("the hidden field is still shown", err)
+	}
 	run(created.Body.Bytes(), map[string]string{"op": "detectar", "pagina": "1"}, nil)
 	fdf := run(filled.Body.Bytes(), map[string]string{"op": "exportar-datos", "formato": "fdf"}, nil)
 	if fdf.Header().Get("Content-Type") != "application/vnd.fdf" {

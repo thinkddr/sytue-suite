@@ -140,5 +140,856 @@
       "conocidos": [],
       "fuera": []
     }
+  ],
+  "marcarLeido": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": "abrir"
+    },
+    {
+      "nombre": "tras tres segundos",
+      "entra": "espera",
+      "sale": "espera"
+    },
+    {
+      "nombre": "a mano",
+      "entra": "mano",
+      "sale": "mano"
+    },
+    {
+      "nombre": "otra cosa",
+      "entra": 3,
+      "sale": "abrir"
+    },
+    {
+      "nombre": "un valor que no existe",
+      "entra": "nunca",
+      "sale": "abrir"
+    }
+  ],
+  "tamanoTexto": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": 100
+    },
+    {
+      "nombre": "el mayor",
+      "entra": 150,
+      "sale": 150
+    },
+    {
+      "nombre": "el menor",
+      "entra": 90,
+      "sale": 90
+    },
+    {
+      "nombre": "uno que no se ofrece",
+      "entra": 120,
+      "sale": 100
+    },
+    {
+      "nombre": "escrito como texto",
+      "entra": "130",
+      "sale": 100
+    }
+  ],
+  "respuesta": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": "una"
+    },
+    {
+      "nombre": "a todos",
+      "entra": "todos",
+      "sale": "todos"
+    },
+    {
+      "nombre": "otra cosa",
+      "entra": true,
+      "sale": "una"
+    }
+  ],
+  "copiaParaMi": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": "no"
+    },
+    {
+      "nombre": "en CC",
+      "entra": "cc",
+      "sale": "cc"
+    },
+    {
+      "nombre": "en CCO",
+      "entra": "cco",
+      "sale": "cco"
+    },
+    {
+      "nombre": "otra cosa",
+      "entra": "bcc",
+      "sale": "no"
+    }
+  ],
+  "importantes": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": []
+    },
+    {
+      "nombre": "en minúsculas, sin espacios y sin repetir",
+      "entra": [
+        " Ana@ACME.eu ",
+        "ana@acme.eu",
+        "luis@otra.eu",
+        "",
+        7
+      ],
+      "sale": [
+        "ana@acme.eu",
+        "luis@otra.eu"
+      ]
+    },
+    {
+      "nombre": "caben cien",
+      "entra": [
+        "p000@acme.eu",
+        "p001@acme.eu",
+        "p002@acme.eu",
+        "p003@acme.eu",
+        "p004@acme.eu",
+        "p005@acme.eu",
+        "p006@acme.eu",
+        "p007@acme.eu",
+        "p008@acme.eu",
+        "p009@acme.eu",
+        "p010@acme.eu",
+        "p011@acme.eu",
+        "p012@acme.eu",
+        "p013@acme.eu",
+        "p014@acme.eu",
+        "p015@acme.eu",
+        "p016@acme.eu",
+        "p017@acme.eu",
+        "p018@acme.eu",
+        "p019@acme.eu",
+        "p020@acme.eu",
+        "p021@acme.eu",
+        "p022@acme.eu",
+        "p023@acme.eu",
+        "p024@acme.eu",
+        "p025@acme.eu",
+        "p026@acme.eu",
+        "p027@acme.eu",
+        "p028@acme.eu",
+        "p029@acme.eu",
+        "p030@acme.eu",
+        "p031@acme.eu",
+        "p032@acme.eu",
+        "p033@acme.eu",
+        "p034@acme.eu",
+        "p035@acme.eu",
+        "p036@acme.eu",
+        "p037@acme.eu",
+        "p038@acme.eu",
+        "p039@acme.eu",
+        "p040@acme.eu",
+        "p041@acme.eu",
+        "p042@acme.eu",
+        "p043@acme.eu",
+        "p044@acme.eu",
+        "p045@acme.eu",
+        "p046@acme.eu",
+        "p047@acme.eu",
+        "p048@acme.eu",
+        "p049@acme.eu",
+        "p050@acme.eu",
+        "p051@acme.eu",
+        "p052@acme.eu",
+        "p053@acme.eu",
+        "p054@acme.eu",
+        "p055@acme.eu",
+        "p056@acme.eu",
+        "p057@acme.eu",
+        "p058@acme.eu",
+        "p059@acme.eu",
+        "p060@acme.eu",
+        "p061@acme.eu",
+        "p062@acme.eu",
+        "p063@acme.eu",
+        "p064@acme.eu",
+        "p065@acme.eu",
+        "p066@acme.eu",
+        "p067@acme.eu",
+        "p068@acme.eu",
+        "p069@acme.eu",
+        "p070@acme.eu",
+        "p071@acme.eu",
+        "p072@acme.eu",
+        "p073@acme.eu",
+        "p074@acme.eu",
+        "p075@acme.eu",
+        "p076@acme.eu",
+        "p077@acme.eu",
+        "p078@acme.eu",
+        "p079@acme.eu",
+        "p080@acme.eu",
+        "p081@acme.eu",
+        "p082@acme.eu",
+        "p083@acme.eu",
+        "p084@acme.eu",
+        "p085@acme.eu",
+        "p086@acme.eu",
+        "p087@acme.eu",
+        "p088@acme.eu",
+        "p089@acme.eu",
+        "p090@acme.eu",
+        "p091@acme.eu",
+        "p092@acme.eu",
+        "p093@acme.eu",
+        "p094@acme.eu",
+        "p095@acme.eu",
+        "p096@acme.eu",
+        "p097@acme.eu",
+        "p098@acme.eu",
+        "p099@acme.eu",
+        "p100@acme.eu"
+      ],
+      "sale": [
+        "p000@acme.eu",
+        "p001@acme.eu",
+        "p002@acme.eu",
+        "p003@acme.eu",
+        "p004@acme.eu",
+        "p005@acme.eu",
+        "p006@acme.eu",
+        "p007@acme.eu",
+        "p008@acme.eu",
+        "p009@acme.eu",
+        "p010@acme.eu",
+        "p011@acme.eu",
+        "p012@acme.eu",
+        "p013@acme.eu",
+        "p014@acme.eu",
+        "p015@acme.eu",
+        "p016@acme.eu",
+        "p017@acme.eu",
+        "p018@acme.eu",
+        "p019@acme.eu",
+        "p020@acme.eu",
+        "p021@acme.eu",
+        "p022@acme.eu",
+        "p023@acme.eu",
+        "p024@acme.eu",
+        "p025@acme.eu",
+        "p026@acme.eu",
+        "p027@acme.eu",
+        "p028@acme.eu",
+        "p029@acme.eu",
+        "p030@acme.eu",
+        "p031@acme.eu",
+        "p032@acme.eu",
+        "p033@acme.eu",
+        "p034@acme.eu",
+        "p035@acme.eu",
+        "p036@acme.eu",
+        "p037@acme.eu",
+        "p038@acme.eu",
+        "p039@acme.eu",
+        "p040@acme.eu",
+        "p041@acme.eu",
+        "p042@acme.eu",
+        "p043@acme.eu",
+        "p044@acme.eu",
+        "p045@acme.eu",
+        "p046@acme.eu",
+        "p047@acme.eu",
+        "p048@acme.eu",
+        "p049@acme.eu",
+        "p050@acme.eu",
+        "p051@acme.eu",
+        "p052@acme.eu",
+        "p053@acme.eu",
+        "p054@acme.eu",
+        "p055@acme.eu",
+        "p056@acme.eu",
+        "p057@acme.eu",
+        "p058@acme.eu",
+        "p059@acme.eu",
+        "p060@acme.eu",
+        "p061@acme.eu",
+        "p062@acme.eu",
+        "p063@acme.eu",
+        "p064@acme.eu",
+        "p065@acme.eu",
+        "p066@acme.eu",
+        "p067@acme.eu",
+        "p068@acme.eu",
+        "p069@acme.eu",
+        "p070@acme.eu",
+        "p071@acme.eu",
+        "p072@acme.eu",
+        "p073@acme.eu",
+        "p074@acme.eu",
+        "p075@acme.eu",
+        "p076@acme.eu",
+        "p077@acme.eu",
+        "p078@acme.eu",
+        "p079@acme.eu",
+        "p080@acme.eu",
+        "p081@acme.eu",
+        "p082@acme.eu",
+        "p083@acme.eu",
+        "p084@acme.eu",
+        "p085@acme.eu",
+        "p086@acme.eu",
+        "p087@acme.eu",
+        "p088@acme.eu",
+        "p089@acme.eu",
+        "p090@acme.eu",
+        "p091@acme.eu",
+        "p092@acme.eu",
+        "p093@acme.eu",
+        "p094@acme.eu",
+        "p095@acme.eu",
+        "p096@acme.eu",
+        "p097@acme.eu",
+        "p098@acme.eu",
+        "p099@acme.eu"
+      ]
+    }
+  ],
+  "recordatorios": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": []
+    },
+    {
+      "nombre": "uno por hilo, con hilo y con fecha",
+      "entra": [
+        {
+          "hilo": "T1",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T1",
+          "cuando": "2026-12-27T08:00:00.000Z"
+        },
+        {
+          "hilo": "",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T2",
+          "cuando": "mañana"
+        },
+        {
+          "hilo": "T3",
+          "cuando": "2026-12-28T08:00:00.000Z"
+        },
+        "x"
+      ],
+      "sale": [
+        {
+          "hilo": "T1",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T3",
+          "cuando": "2026-12-28T08:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "nombre": "caben cincuenta",
+      "entra": [
+        {
+          "hilo": "T0",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T1",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T2",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T3",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T4",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T5",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T6",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T7",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T8",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T9",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T10",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T11",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T12",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T13",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T14",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T15",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T16",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T17",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T18",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T19",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T20",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T21",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T22",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T23",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T24",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T25",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T26",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T27",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T28",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T29",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T30",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T31",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T32",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T33",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T34",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T35",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T36",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T37",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T38",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T39",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T40",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T41",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T42",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T43",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T44",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T45",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T46",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T47",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T48",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T49",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T50",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        }
+      ],
+      "sale": [
+        {
+          "hilo": "T0",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T1",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T2",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T3",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T4",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T5",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T6",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T7",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T8",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T9",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T10",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T11",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T12",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T13",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T14",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T15",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T16",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T17",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T18",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T19",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T20",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T21",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T22",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T23",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T24",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T25",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T26",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T27",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T28",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T29",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T30",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T31",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T32",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T33",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T34",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T35",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T36",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T37",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T38",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T39",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T40",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T41",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T42",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T43",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T44",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T45",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T46",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T47",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T48",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        },
+        {
+          "hilo": "T49",
+          "cuando": "2026-12-26T08:00:00.000Z"
+        }
+      ]
+    }
+  ],
+  "nombresDeBusqueda": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": {}
+    },
+    {
+      "nombre": "una lista no es un mapa",
+      "entra": [
+        "a"
+      ],
+      "sale": {}
+    },
+    {
+      "nombre": "el nombre se recorta y uno vacío no cuenta",
+      "entra": {
+        "from:ana@acme.eu is:unread": "  Pendiente de Ana ",
+        "factura": "   ",
+        "has:attachment": 5,
+        "informe": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "sale": {
+        "from:ana@acme.eu is:unread": "Pendiente de Ana",
+        "informe": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "nombre": "caben veinte",
+      "entra": {
+        "q00": "N",
+        "q01": "N",
+        "q02": "N",
+        "q03": "N",
+        "q04": "N",
+        "q05": "N",
+        "q06": "N",
+        "q07": "N",
+        "q08": "N",
+        "q09": "N",
+        "q10": "N",
+        "q11": "N",
+        "q12": "N",
+        "q13": "N",
+        "q14": "N",
+        "q15": "N",
+        "q16": "N",
+        "q17": "N",
+        "q18": "N",
+        "q19": "N",
+        "q20": "N"
+      },
+      "sale": {
+        "q00": "N",
+        "q01": "N",
+        "q02": "N",
+        "q03": "N",
+        "q04": "N",
+        "q05": "N",
+        "q06": "N",
+        "q07": "N",
+        "q08": "N",
+        "q09": "N",
+        "q10": "N",
+        "q11": "N",
+        "q12": "N",
+        "q13": "N",
+        "q14": "N",
+        "q15": "N",
+        "q16": "N",
+        "q17": "N",
+        "q18": "N",
+        "q19": "N"
+      }
+    }
   ]
 }

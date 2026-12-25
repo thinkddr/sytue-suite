@@ -89,12 +89,7 @@ func (r *Repository) queryView(ctx context.Context, tree privateTree, node resou
 	if !visible {
 		return api.Compartido{}, ErrNotFound
 	}
-	_, _, raw, err := r.readEntry(ctx, node.index)
-	defer clear(raw)
-	if err != nil {
-		return api.Compartido{}, err
-	}
-	file, err := fileView(raw, node.item.SourceID)
+	file, err := r.fileRow(ctx, node.index)
 	if err != nil {
 		return api.Compartido{}, err
 	}
@@ -205,6 +200,35 @@ func (r *Repository) Trash(parent context.Context) (api.DriveTrash, error) {
 		}
 	}
 	return result, nil
+}
+
+// SetAside cuenta lo que está en Drive y no se puede enseñar en ningún sitio: lo que esta
+// versión no entiende (strangeHead) y lo que cuelga de una carpeta que no se entiende.
+func (r *Repository) SetAside(parent context.Context) (int, error) {
+	ctx, done, err := r.start(parent)
+	if err != nil {
+		return 0, err
+	}
+	defer done()
+	tree, err := r.resourceTree(ctx)
+	if err != nil {
+		return 0, err
+	}
+	aside, known := 0, map[string]bool{}
+	for _, node := range tree.nodes {
+		known[node.index.ObjectID] = true
+		if node.index.Commit.State != "deleted" && !node.item.IsRoot && len(tree.folders[node.item.ParentID]) == 0 {
+			aside++
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for object, versions := range r.heads {
+		if !known[object] && slices.ContainsFunc(versions, strangeHead) {
+			aside++
+		}
+	}
+	return aside, nil
 }
 
 func (r *Repository) appendTrash(ctx context.Context, tree privateTree, result *api.DriveTrash, node resource) error {

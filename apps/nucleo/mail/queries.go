@@ -48,19 +48,19 @@ func (r *Repository) messages(ctx context.Context, s storage.AtomicCatalogSnapsh
 
 // mensajes es messages y, por id, el MIME de los que siguen con el sobre pelado.
 func (r *Repository) mensajes(ctx context.Context, s storage.AtomicCatalogSnapshot) ([]api.MailMessage, map[string]storage.Reference, error) {
-	values, err := r.list(ctx, s, "message")
+	carpetas, err := r.carpetasVivas(ctx, s)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer clearDocuments(values)
-	out := make([]api.MailMessage, 0, len(values))
+	out := []api.MailMessage{}
 	pelados := map[string]storage.Reference{}
-	for id, payload := range values {
+	if _, err := r.recorrer(ctx, s, "message", func(id string, payload []byte) error {
 		value, doc, err := decodeMessage(payload, id)
 		clear(doc.Envelope)
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
+		value.MailboxID = carpetas.donde(value.MailboxID)
 		if sobrePelado(value) {
 			if leido, ok := r.sobreLeido(doc.MIME); ok {
 				value = conSobre(value, leido)
@@ -72,6 +72,9 @@ func (r *Repository) mensajes(ctx context.Context, s storage.AtomicCatalogSnapsh
 			}
 		}
 		out = append(out, value)
+		return nil
+	}); err != nil {
+		return nil, nil, err
 	}
 	slices.SortFunc(out, func(a, b api.MailMessage) int {
 		if a.ReceivedAt.After(b.ReceivedAt) {
@@ -95,19 +98,14 @@ func (r *Repository) mensajes(ctx context.Context, s storage.AtomicCatalogSnapsh
 func (r *Repository) Mailboxes(parent context.Context) ([]api.Mailbox, error) {
 	var out []api.Mailbox
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.list(ctx, s, "mailbox")
-		if err != nil {
-			return err
-		}
-		defer clearDocuments(values)
 		messages, err := r.messages(ctx, s)
 		if err != nil {
 			return err
 		}
-		for id, data := range values {
+		if _, err := r.recorrer(ctx, s, "mailbox", func(id string, data []byte) error {
 			var box api.Mailbox
-			if json.Unmarshal(data, &box) != nil || box.ID != id {
-				return ErrRecord
+			if err := propio(data, id, &box); err != nil {
+				return err
 			}
 			box.TotalEmails, box.UnreadEmails = 0, 0
 			for _, message := range messages {
@@ -119,6 +117,9 @@ func (r *Repository) Mailboxes(parent context.Context) ([]api.Mailbox, error) {
 				}
 			}
 			out = append(out, box)
+			return nil
+		}); err != nil {
+			return err
 		}
 		slices.SortFunc(out, func(a, b api.Mailbox) int {
 			if n := strings.Compare(a.Name, b.Name); n != 0 {
@@ -251,19 +252,14 @@ func (r *Repository) Search(parent context.Context, query string, offset, limit 
 func (r *Repository) Labels(parent context.Context) ([]api.MailLabel, error) {
 	var out []api.MailLabel
 	err := r.run(parent, true, func(ctx context.Context, s storage.AtomicCatalogSnapshot) error {
-		values, err := r.list(ctx, s, "label")
-		if err != nil {
-			return err
-		}
-		defer clearDocuments(values)
 		messages, err := r.messages(ctx, s)
 		if err != nil {
 			return err
 		}
-		for id, data := range values {
+		if _, err := r.recorrer(ctx, s, "label", func(id string, data []byte) error {
 			var value api.MailLabel
-			if json.Unmarshal(data, &value) != nil || value.ID != id {
-				return ErrRecord
+			if err := propio(data, id, &value); err != nil {
+				return err
 			}
 			value.TotalEmails, value.UnreadEmails = 0, 0
 			for _, message := range messages {
@@ -275,6 +271,9 @@ func (r *Repository) Labels(parent context.Context) ([]api.MailLabel, error) {
 				}
 			}
 			out = append(out, value)
+			return nil
+		}); err != nil {
+			return err
 		}
 		slices.SortFunc(out, func(a, b api.MailLabel) int { return strings.Compare(a.ID, b.ID) })
 		return nil

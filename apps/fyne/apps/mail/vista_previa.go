@@ -21,6 +21,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/externo"
@@ -171,21 +172,117 @@ func paginasDePDF(ctx context.Context, datos []byte) (c contenidoVista, err erro
 func (b *Buzon) verAdjunto(m Mensaje, a AdjuntoVisible) {
 	t := b.P.T
 	nombre := nombreAdjunto(a.Adjunto)
-	clase := tipoDeVista(nombre, a.Tipo)
-	if clase == vistaNinguna {
+	if tipoDeVista(nombre, a.Tipo) == vistaNinguna {
+		if hayVistaRapida() {
+			b.verEnElSistema(a)
+		}
 		return
 	}
-	bajar := ui.NuevoBoton(t.T("settings.download", nil), func() { b.descargarAdjunto(m, a) }).Con(ui.Primario, ui.TallaMD)
+	p := &pasoDeAdjuntos{b: b}
+	for _, x := range adjuntosVistos(b.cuerpos[m.ID], b.fmto != nil) {
+		if tipoDeVista(nombreAdjunto(x.Adjunto), x.Tipo) == vistaNinguna {
+			continue
+		}
+		if x.Indice == a.Indice {
+			p.en = len(p.lista)
+		}
+		p.lista = append(p.lista, x)
+	}
+	if len(p.lista) == 0 {
+		p.lista = []AdjuntoVisible{a}
+	}
+	bajar := ui.NuevoBoton(t.T("settings.download", nil), func() { b.descargarAdjunto(m, p.lista[p.en]) }).Con(ui.Primario, ui.TallaMD)
 	bajar.Glifo, bajar.TamIcono = Glifo(DescargaD, TallaGlifoLector, "on-primary", tema.De(fyne.CurrentApp().Settings().ThemeVariant())), TallaGlifoLector
-	d := b.dialogoQueLee(nombre, bajar)
-	if d == nil {
+	p.d = b.dialogoQueLee(nombre, bajar)
+	if p.d == nil {
 		return
 	}
+	p.ponerFlechas()
+	p.leer()
+}
+
+// pasoDeAdjuntos es la vista previa de los adjuntos de un mensaje, uno detrás de otro.
+type pasoDeAdjuntos struct {
+	b     *Buzon
+	d     *ui.Dialogo
+	lista []AdjuntoVisible
+	en    int
+	// dejar corta la lectura del que se estaba viendo.
+	dejar       func()
+	antes, tras *ui.Boton
+	cuenta      *ui.Rotulo
+}
+
+// ponerFlechas añade al pie «anterior», «2 / 5» y «siguiente», si hay más de uno que ver.
+func (p *pasoDeAdjuntos) ponerFlechas() {
+	pie, es := p.d.Pie.(*fyne.Container)
+	if len(p.lista) < 2 || !es {
+		return
+	}
+	t := p.b.P.T
+	boton := func(clave string, i iconos.Icono, paso int) *ui.Boton {
+		x := ui.NuevoBoton(t.T(clave, nil), func() { p.pasar(paso) }).Con(ui.Fantasma, ui.TallaMD)
+		x.Rotulo, x.SoloIcono, x.Icono, x.TamIcono = x.Texto, true, i, TallaGlifoLector
+		return x
+	}
+	p.antes = boton("reader.previewPrevious", iconos.ChevronIzquierda, -1)
+	p.tras = boton("reader.previewNext", iconos.ChevronDerecha, 1)
+	p.cuenta = ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-muted")
+	// Las flechas del teclado, desde cualquier botón del pie. En un texto o en una hoja con
+	// desplazamiento son suyas.
+	for _, o := range append([]fyne.CanvasObject{p.antes, p.tras}, pie.Objects...) {
+		if x, es := o.(*ui.Boton); es {
+			x.AlMover = func(delta int, extremo bool) {
+				if !extremo {
+					p.pasar(delta)
+				}
+			}
+		}
+	}
+	p.contar()
+	pie.Objects = append([]fyne.CanvasObject{p.antes, p.cuenta, p.tras}, pie.Objects...)
+	p.d.CambiarPie(pie)
+	if c := p.b.P.Lienzo(); c != nil && !ui.EsTactil() {
+		if x := p.tras; x.Inerte {
+			c.Focus(p.antes)
+		} else {
+			c.Focus(x)
+		}
+	}
+}
+
+func (p *pasoDeAdjuntos) contar() {
+	p.cuenta.Texto = numero(p.en+1) + " / " + numero(len(p.lista))
+	p.antes.Inerte, p.tras.Inerte = p.en == 0, p.en == len(p.lista)-1
+	for _, o := range []fyne.CanvasObject{p.cuenta, p.antes, p.tras} {
+		o.Refresh()
+	}
+}
+
+func (p *pasoDeAdjuntos) pasar(paso int) {
+	en := p.en + paso
+	if p.antes == nil || en < 0 || en >= len(p.lista) {
+		return
+	}
+	p.en = en
+	p.contar()
+	p.leer()
+}
+
+func (p *pasoDeAdjuntos) leer() {
+	if p.dejar != nil {
+		p.dejar()
+	}
+	b, d, a := p.b, p.d, p.lista[p.en]
+	nombre := nombreAdjunto(a.Adjunto)
+	clase := tipoDeVista(nombre, a.Tipo)
+	d.Titulo = nombre
 	if len(a.Datos) > topeVista {
-		d.CambiarCuerpo(b.noSeVe(t.T("reader.previewTooBig", nil)))
+		d.CambiarCuerpo(b.noSeVe(b.P.T.T("reader.previewTooBig", nil)))
 		return
 	}
-	leerEn(b, d, func(ctx context.Context) (contenidoVista, error) {
+	d.CambiarCuerpo(b.esperando())
+	p.dejar = leerEn(b, d, func(ctx context.Context) (contenidoVista, error) {
 		return leerVista(ctx, clase, a.Datos)
 	}, func(c contenidoVista) fyne.CanvasObject {
 		if clase == vistaTexto {
@@ -208,7 +305,12 @@ func (b *Buzon) verOriginal(m Mensaje) {
 		return PartirOriginal(datos, topeOriginal), err
 	}, func(o Original) fyne.CanvasObject {
 		cabeceras := t.T("reader.sourceHeaders", nil)
-		columna := container.New(ui.Columna{Hueco: tema.Espacio(4)}, b.escritoConCorte(cabeceras, cabeceras, o.Cabeceras, false, d))
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		copiar := ui.NuevoBoton(t.T("reader.copyHeaders", nil), func() { b.copiar(o.Cabeceras) }).Con(ui.Fantasma, ui.TallaSM)
+		copiar.Icono, copiar.TamIcono = iconos.Copias, TallaGlifoLector
+		columna := container.New(ui.Columna{Hueco: tema.Espacio(4)}, container.New(ui.Columna{Hueco: tema.Espacio(1)},
+			container.New(extremos{centro: true}, tituloDeEscrito(cabeceras, v), copiar),
+			b.escritoConCorte("", cabeceras, o.Cabeceras, false, d)))
 		if o.Cuerpo != "" {
 			cuerpo := t.T("reader.sourceBody", nil)
 			columna.Add(b.escritoConCorte(cuerpo, cuerpo, o.Cuerpo, o.Cortado, d))
@@ -225,10 +327,7 @@ func (b *Buzon) dialogoQueLee(titulo string, accion *ui.Boton) *ui.Dialogo {
 		return nil
 	}
 	t := b.P.T
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	rueda := ui.NuevaRueda(24, "text-subtle", v)
-	rueda.Rotulo = t.T("common.loading", nil)
-	d := ui.NuevoDialogo(titulo, container.New(altoFijo(tema.Espacio(40)), container.NewCenter(rueda)))
+	d := ui.NuevoDialogo(titulo, b.esperando())
 	cerrar := ui.NuevoBoton(t.T("common.close", nil), func() { d.AlCerrar() }).Con(ui.Secundario, ui.TallaMD)
 	pie := []fyne.CanvasObject{cerrar}
 	if accion != nil {
@@ -241,22 +340,40 @@ func (b *Buzon) dialogoQueLee(titulo string, accion *ui.Boton) *ui.Dialogo {
 	return d
 }
 
-// leerEn lee lo que el diálogo va a enseñar y lo pone, o dice que no ha podido. Al cerrarlo
-// se deja de leer.
-func leerEn[T any](b *Buzon, d *ui.Dialogo, leer func(context.Context) (T, error), poner func(T) fyne.CanvasObject) {
+// esperando es la rueda de un diálogo que lee.
+func (b *Buzon) esperando() fyne.CanvasObject {
+	rueda := ui.NuevaRueda(24, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	rueda.Rotulo = b.P.T.T("common.loading", nil)
+	return container.New(altoFijo(tema.Espacio(40)), container.NewCenter(rueda))
+}
+
+// leerEn lee lo que el diálogo va a enseñar y lo pone, o dice que no ha podido y deja
+// repetirlo. Al cerrarlo, o con lo que devuelve, se deja de leer.
+func leerEn[T any](b *Buzon, d *ui.Dialogo, leer func(context.Context) (T, error), poner func(T) fyne.CanvasObject) func() {
+	return leerEnCon(b, d, "reader.previewFailed", leer, poner)
+}
+
+// leerEnCon es leerEn con la frase de cuando falla.
+func leerEnCon[T any](b *Buzon, d *ui.Dialogo, fallo string, leer func(context.Context) (T, error), poner func(T) fyne.CanvasObject) func() {
 	vida, soltar := context.WithCancel(b.ctx)
 	d.AlCerrar = func() { soltar(); d.Cerrar() }
 	//nolint:contextcheck // `vida` es la del buzón (b.ctx) recortada a lo que dure el diálogo.
 	pedir(b, func(context.Context) (T, error) { return leer(vida) }, func(v T, err error) {
-		if !d.Abierto() {
+		if !d.Abierto() || vida.Err() != nil {
 			return
 		}
 		if err != nil {
-			d.CambiarCuerpo(b.noSeVe(b.P.T.T("reader.previewFailed", nil)))
+			otra := ui.NuevoBoton(b.P.T.T("common.retry", nil), func() {
+				d.CambiarCuerpo(b.esperando())
+				leerEnCon(b, d, fallo, leer, poner)
+			}).Con(ui.Secundario, ui.TallaSM)
+			d.CambiarCuerpo(container.New(ui.Columna{}, b.noSeVe(b.P.T.T(fallo, nil)),
+				container.New(ui.Flujo{}, otra)))
 			return
 		}
 		d.CambiarCuerpo(poner(v))
 	})
+	return soltar
 }
 
 // noSeVe es la frase de cuando no se puede enseñar.
@@ -373,6 +490,10 @@ func (r *laminaRenderer) Layout(t fyne.Size) {
 
 // escritoConCorte es el cuadro de texto con su título (si lo tiene) y, si no está entero,
 // la frase que lo dice.
+func tituloDeEscrito(titulo string, v tema.Variante) fyne.CanvasObject {
+	return ui.NuevoParrafo(titulo, tema.TextoSM, ui.SemiNegrita, "text", v)
+}
+
 func (b *Buzon) escritoConCorte(titulo, rotulo, texto string, cortado bool, d *ui.Dialogo) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	columna := container.New(ui.Columna{Hueco: tema.Espacio(1.5)})

@@ -724,6 +724,9 @@ func (l *lienzo) fuente(nombre pdfName, recursos pdfDict) *fuentePDF {
 }
 
 func (l *lienzo) fuenteDeDict(fd pdfDict, clave string) *fuentePDF {
+	if l.opts.SinTexto { // no la va a usar nadie, y prepararla es de lo que más cuesta
+		return fuenteDeReserva()
+	}
 	if clave != "" {
 		if f, ok := l.fuentes[clave]; ok {
 			return f
@@ -1802,6 +1805,9 @@ var (
 		`nimbusrom|palladio|palatino|pagella|termes|schola|bonum|bookman|century|charter|utopia|libertin|stix|xits|caslon|baskerville|bodoni|didot`)
 	nombreDeAnchoFijo = regexp.MustCompile(`^(cm|sf|ec|tc)(tt|itt|sltt|tcsc|st|it)[0-9]+$|nimbusmon|typewriter|inconsolat|menlo`)
 	nombreEnNegrita   = regexp.MustCompile(`^(cm|sf|ec|tc)(bx|b|bi|bxti|bxsl|mib|ssbx)[0-9]+$|nimbus.*-medi|-(bd|blk|hv|sb|demi)|bold|black([-, ]|it|obl|$)|heavy|negr[ei]ta`)
+	// nombreConEstilo son las que ya dicen cómo van: una «VerdanaRegular» lo es, diga lo que diga
+	// por dentro.
+	nombreConEstilo = regexp.MustCompile(`regular|roman|book|normal|medium|light|thin|ital|obli`)
 	// nombreDePaloSeco son las que no tienen remate aunque su nombre lleve «Century», o un
 	// «Roman» o un «Book» que en ellas es el grueso.
 	nombreDePaloSeco = regexp.MustCompile(`sans|gothic|grotes[kq]|helvet|arial|futura|frutiger|univers|avenir|gotham|myriad|verdana|tahoma|calibri|segoe|optima`)
@@ -1823,6 +1829,31 @@ func (f *fuentePDF) comoSeLlama(nombre string, l *lienzo, desc pdfDict) {
 	}
 	// El /StemV no cuenta: Chrome pone 141 a una Regular, y otros, hasta 500 a una Helvetica.
 	f.negrita = nombreEnNegrita.MatchString(nombre) || comoReal(l.d.resolver(desc["FontWeight"])) >= 600
+	if !f.negrita && !f.italica && !nombreConEstilo.MatchString(nombre) {
+		f.negrita, f.italica = l.estiloDelPrograma(desc)
+	}
+}
+
+// estiloDelPrograma es lo que dice de sí misma una TrueType incrustada. Ghostscript da el mismo
+// nombre a la normal, la negrita y la cursiva («AAAAAA+TrebuchetMS»); solo cambia esto.
+func (l *lienzo) estiloDelPrograma(desc pdfDict) (negrita, italica bool) {
+	st, ok := l.d.resolver(desc["FontFile2"]).(*pdfStream)
+	if !ok {
+		return false, false
+	}
+	estilo, ok := l.d.macStyles[st]
+	if !ok {
+		if datos, err := l.d.datosDeFlujo(st); err == nil {
+			if head := datosTablaSfnt(datos, "head"); len(head) >= 46 {
+				estilo = head[45]
+			}
+		}
+		if l.d.macStyles == nil {
+			l.d.macStyles = map[*pdfStream]byte{}
+		}
+		l.d.macStyles[st] = estilo
+	}
+	return estilo&1 != 0, estilo&2 != 0
 }
 
 // familiaSustituta elige la familia genérica CSS que más se parece. Es el plan B

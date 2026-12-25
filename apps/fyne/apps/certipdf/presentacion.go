@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
@@ -87,6 +88,7 @@ func (p *Pantalla) presentar() {
 	x.w.SetContent(x)
 	x.w.Canvas().SetOnTypedKey(func(e *fyne.KeyEvent) { x.tecla(e.Name) })
 	ui.AlAtras(x.w.Canvas(), func() bool { x.salir(); return true })
+	ventanas.PantallaEncendida(fyne.CurrentApp(), "presentar-certipdf", true)
 	x.w.SetOnClosed(x.alCerrarse)
 	x.w.SetFullScreen(true)
 	x.w.Show()
@@ -100,7 +102,7 @@ func nuevaPresentacion(p *Pantalla) *presentacion {
 	}
 	x.ctx, x.parar = context.WithCancel(p.ctx)
 	mando := func(i iconos.Icono, clave string, f func()) *mandoDePase {
-		return nuevoMandoDePase(x, i, p.t(clave), f)
+		return nuevoMandoDePase(func(e *fyne.KeyEvent) { x.tecla(e.Name) }, i, p.t(clave), f)
 	}
 	x.mandos = [3]*mandoDePase{
 		mando(iconos.ChevronIzquierda, "pdf.page.prev", func() { x.ir(x.n - 1) }),
@@ -118,6 +120,7 @@ func nuevaPresentacion(p *Pantalla) *presentacion {
 func (x *presentacion) salir() { x.w.Close() }
 
 func (x *presentacion) alCerrarse() {
+	ventanas.PantallaEncendida(fyne.CurrentApp(), "presentar-certipdf", false)
 	x.parar()
 	x.dejarPaso()
 	x.contarEspera()
@@ -302,11 +305,11 @@ func (x *presentacion) pedir() {
 }
 
 func (x *presentacion) traer(n int) {
-	escala, sin := x.escalaDe(x.paginas[n-1]), x.p.sinComentarios
+	escala, como := x.escalaDe(x.paginas[n-1]), x.p.comoSeVe()
 	go func() {
 		ctx, parar := context.WithTimeout(x.ctx, plazo)
 		defer parar()
-		imgs, err := x.doc.Vistas(ctx, n, n, escala, sin)
+		imgs, err := x.doc.Vistas(ctx, n, n, escala, como)
 		fyne.Do(func() {
 			defer x.p.avisarRed()
 			if x.ctx.Err() != nil {
@@ -404,16 +407,15 @@ func (r *pintaPresentacion) Refresh() {
 }
 
 // mandoDePase es un botón de la pastilla: blanco sobre negro en los dos temas, y de 44
-// siempre, que se usa de lejos. Las teclas que no son suyas siguen siendo de la
-// presentación.
+// siempre, que se usa de lejos. Las teclas que no son suyas siguen siendo de lo que manda.
 type mandoDePase struct {
 	ui.Pulsable
-	x     *presentacion
-	icono iconos.Icono
+	icono  iconos.Icono
+	teclas func(*fyne.KeyEvent)
 }
 
-func nuevoMandoDePase(x *presentacion, i iconos.Icono, rotulo string, f func()) *mandoDePase {
-	m := &mandoDePase{x: x, icono: i}
+func nuevoMandoDePase(teclas func(*fyne.KeyEvent), i iconos.Icono, rotulo string, f func()) *mandoDePase {
+	m := &mandoDePase{teclas: teclas, icono: i}
 	m.Nombre, m.AlPulsar = rotulo, f
 	m.ExtendBaseWidget(m)
 	return m
@@ -427,7 +429,7 @@ func (m *mandoDePase) TypedKey(e *fyne.KeyEvent) {
 		m.Tapped(nil)
 		return
 	}
-	m.x.tecla(e.Name)
+	m.teclas(e)
 }
 
 func (m *mandoDePase) CreateRenderer() fyne.WidgetRenderer {

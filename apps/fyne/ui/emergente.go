@@ -53,7 +53,12 @@ type Emergente struct {
 	// dentro del panel. Los emergentes con colocación propia conservan su contrato.
 	desplazable bool
 	// aSangre es el panel de borde a borde de MostrarEmergenteASangre: sin esquinas.
-	aSangre     bool
+	aSangre bool
+	// disparador es de quien cuelga un popover; sitio y mide, dónde estaba la última vez que se
+	// le vio.
+	disparador  fyne.CanvasObject
+	sitio       fyne.Position
+	mide        fyne.Size
 	recortado   bool
 	desplaza    *container.Scroll
 	fluido      *fyne.Container
@@ -108,7 +113,7 @@ func ColocarPopover(disparador fyne.Position, tamDisparador, panel, ventana fyne
 
 // MostrarPopover despliega `contenido` como Popover.tsx. Ver el tipo.
 func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
-	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true}
+	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true, disparador: disparador, mide: disparador.Size()}
 	e.ExtendBaseWidget(e)
 	c := lienzoDe(disparador)
 	if c == nil {
@@ -122,8 +127,11 @@ func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 		tam.Width = max(min(tam.Width, disponible.Width-2*MargenVentana), 0)
 		interior := max(tam.Width-2*(tema.Borde+e.relleno), 0)
 		tam.Height = min(AltoA(contenido, interior)+2*(tema.Borde+e.relleno), max(disponible.Height-2*MargenVentana, 0))
-		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(disparador)
-		return ColocarPopover(abs, disparador.Size(), tam, disponible), tam
+		// El origen es también lo que se contesta de uno que no está en la ventana.
+		if abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(e.disparador); !abs.IsZero() {
+			e.sitio, e.mide = abs, e.disparador.Size()
+		}
+		return ColocarPopover(e.sitio, e.mide, tam, disponible), tam
 	})
 	e.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
 	e.capa.alDescartar = e.Cerrar
@@ -141,6 +149,15 @@ func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 	}
 	e.capa.entrar(c, DuracionPop, -DesplazamientoPop, EscalaEntrada, ancla)
 	return e
+}
+
+// Colgar cambia el disparador de un popover abierto: la pantalla de debajo se ha rehecho, y el suyo
+// ya no está. El panel se mueve con él la próxima vez que se coloque.
+func (e *Emergente) Colgar(disparador fyne.CanvasObject) {
+	if f, es := disparador.(fyne.Focusable); es && any(e.previo) == any(e.disparador) {
+		e.previo = f // a él vuelve el foco
+	}
+	e.disparador = disparador
 }
 
 // MostrarEmergenteEn es la misma capa para un panel que se coloca a su manera: `coloca`

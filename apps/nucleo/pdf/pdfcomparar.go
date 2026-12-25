@@ -237,7 +237,7 @@ func paginasEnComun(leidasA, hayA, leidasB, hayB int) int {
 func (l *ladoComparado) leer(hasta plazo) (out []*lecturaDePagina) {
 	n := min(l.d.NumPaginas(), maxPaginasComparadas)
 	l.paginas = make([]paginaComparada, n)
-	renglones := 0
+	renglones, letras := 0, map[string]*fuentePDF{}
 	for i := range n {
 		if i > 0 && !hasta.queda() {
 			break
@@ -246,11 +246,11 @@ func (l *ladoComparado) leer(hasta plazo) (out []*lecturaDePagina) {
 		if p, err := l.d.Pagina(i); err == nil {
 			l.paginas[i].dibujo = l.d.huellaDeDibujo(p)
 		}
-		if letras, err := l.d.letrasDePagina(i); err != nil || l.d.quedaTextoSinLeer(i, letras) {
+		if escritas, err := l.d.letrasDePagina(i); err != nil || l.d.quedaTextoSinLeer(i, escritas) {
 			l.sinTexto = append(l.sinTexto, i+1)
 		}
 		l.imagenes = append(l.imagenes, l.d.imagenesQueSeComparan(i)...)
-		p, err := l.d.leerPagina(i)
+		p, err := l.d.leerPagina(i, letras)
 		if err != nil {
 			continue
 		}

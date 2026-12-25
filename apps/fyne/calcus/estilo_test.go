@@ -71,7 +71,7 @@ func TestLosComandosDeFormatoSonLosDeLaWeb(t *testing.T) {
 	for c.Libro.PuedeDeshacer() && c.Libro.FormatoNumero(0, 0).ID != "general" {
 		c.Deshacer(false)
 	}
-	if got := c.Libro.Texto(0, 0); got != "1234.5" {
+	if got := c.Libro.Texto(0, 0); got != "1234,5" {
 		t.Errorf("deshecho todo el formato, A1 se ve %q", got)
 	}
 	if e := c.Libro.Estilo(1, 0); e != (Estilo{}) {
@@ -82,7 +82,7 @@ func TestLosComandosDeFormatoSonLosDeLaWeb(t *testing.T) {
 	r.Seleccionar(0, 0, false)
 	r.Seleccionar(1, 0, true)
 	c.Mandar(CmdCombinar, "content")
-	if got := c.Libro.Crudo(0, 0); got != "1234.5 x" || c.Libro.Crudo(1, 0) != "" {
+	if got := c.Libro.Crudo(0, 0); got != "1234,5 x" || c.Libro.Crudo(1, 0) != "" {
 		t.Errorf("combinar A1:B1 deja %q y %q", got, c.Libro.Crudo(1, 0))
 	}
 

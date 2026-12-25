@@ -131,6 +131,18 @@ func TestResumenDeComentarios(t *testing.T) {
 	if _, err := ResumirComentariosPDF(paginasDePrueba(t, 1), OpcionesResumen{}); err == nil {
 		t.Error("un documento sin comentarios no da error")
 	}
+	// Solo los de unas páginas, con el número que tienen en el documento.
+	for _, conPaginas := range []bool{false, true} {
+		dicho := dichoEn(t, resumido(t, d, OpcionesResumen{Paginas: []int{1}, ConPaginas: conPaginas, Rotulos: rotulos}), 0)
+		enOrden(t, dicho, "3 ana", "4 Sin firmar")
+		if strings.Contains(dicho, "Falta la fecha") {
+			t.Errorf("entra la otra página:\n%s", dicho)
+		}
+	}
+	suelto := docConAnotaciones(t, `<< /Type /Annot /Subtype /Text /Contents (Uno) >>`)
+	if _, err := ResumirComentariosPDF(suelto, OpcionesResumen{Paginas: []int{1}}); !strings.Contains(fmt.Sprintf("%#v", err), "pdf_no_comments") {
+		t.Errorf("sin comentarios en esas páginas: %#v", err)
+	}
 }
 
 // Dos respuestas que se contestan una a otra no cuelgan de ningún comentario: salen igual.
@@ -147,6 +159,25 @@ func TestElResumenNoPierdeUnHiloQueSeMuerdeLaCola(t *testing.T) {
 		`<< /Type /Annot /Subtype /Text /Rect [50 10 70 30] /Contents (izquierda) >>`,
 	)
 	enOrden(t, dichoEn(t, resumido(t, d, OpcionesResumen{}), 0), "izquierda", "derecha")
+}
+
+// Los agrupados son uno, con lo que dice cada uno, y lo que contestan a cualquiera va debajo.
+func TestElResumenDeUnGrupo(t *testing.T) {
+	t.Parallel()
+	d := docConAnotaciones(t,
+		`<< /Type /Annot /Subtype /Square /Rect [10 10 30 30] /T (Ada) /Contents (principal) >>`,
+		`<< /Type /Annot /Subtype /Text /Rect [50 50 70 70] /IRT 5 0 R /RT /Group /T (Luis) /Contents (del grupo) >>`,
+		`<< /Type /Annot /Subtype /Circle /Rect [50 10 70 30] /IRT 5 0 R /RT /Group >>`,
+		`<< /Type /Annot /Subtype /Circle /Rect [50 10 70 30] /IRT 5 0 R /RT /Group /Contents (principal) >>`,
+		`<< /Type /Annot /Subtype /Text /Rect [50 50 70 70] /IRT 6 0 R /T (Eva) /Contents (vale) >>`,
+		`<< /Type /Annot /Subtype /Square /Rect [90 10 99 30] /T (Leo) >>`,
+		`<< /Type /Annot /Subtype /Text /Rect [90 10 99 30] /IRT 10 0 R /RT /Group /Contents (aparte) >>`,
+	)
+	dicho := dichoEn(t, resumido(t, d, OpcionesResumen{}), 0)
+	enOrden(t, dicho, "1 Ada", "principal", "del grupo", "Eva", "vale", "2 Leo", "aparte", "1 / 1")
+	if strings.Count(dicho, "principal") != 1 || strings.Contains(dicho, "Luis") {
+		t.Errorf("se repite algo en\n%s", dicho)
+	}
 }
 
 // Cada letra con la suya: lo que no trae la incrustada lo pone el lector, y lo que no sabe

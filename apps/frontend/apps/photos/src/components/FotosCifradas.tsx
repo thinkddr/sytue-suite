@@ -56,6 +56,7 @@ import {
 import { TOPE_DESCARGA } from '../lib/descargaEnLote.js';
 import { estiloDeTesela } from '../lib/filas.js';
 import { useT } from '../i18n/index.js';
+import { apuntado, apuntar } from '../lib/personal.js';
 import { MarcaDeSeleccion } from './MarcaDeSeleccion.js';
 import { descargarBlob } from './Visor.js';
 
@@ -361,14 +362,20 @@ export function MotivoDeDriveCifrado({
  */
 export function FotosCifradas({
   locale,
+  persona,
   cifrado,
   viva,
 }: {
   locale: Locale;
+  /** De quién es el «Entendido» de la nota. */
+  persona: string;
   cifrado: DriveCifradoVivo;
   viva: GaleriaCifradaViva;
 }): JSX.Element | null {
   const t = useT(locale);
+  // Leída una vez, «Entendido» la quita de aquí para siempre en este dispositivo: sigue en
+  // la ficha de cada foto cifrada.
+  const [conNota, setConNota] = useState(() => apuntado('nota-cifradas', persona) !== '1');
   const { enBoveda, estado, abrir } = cifrado;
   if (!enBoveda && estado.fase === 'cerrado') return null;
   return (
@@ -380,7 +387,23 @@ export function FotosCifradas({
         <Icon name="lock" size={16} />
         <h2 class="text-sm font-semibold">{t('gallery.encrypted.title')}</h2>
       </header>
-      <p class="text-text-muted mt-1 text-xs">{t('gallery.encrypted.note')}</p>
+      {conNota ? (
+        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p class="text-text-muted min-w-0 flex-1 basis-64 text-xs">
+            {t('gallery.encrypted.note')}
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              apuntar('nota-cifradas', persona, '1');
+              setConNota(false);
+            }}
+          >
+            {t('gallery.encrypted.hideNote')}
+          </Button>
+        </div>
+      ) : null}
       {/* `cerrado` con el Drive en la bóveda es el instante antes de que se abra solo
           (`useDriveCifrado`): ya se está abriendo, no hay nada que pulsar. */}
       {estado.fase === 'abriendo' ||
@@ -451,7 +474,7 @@ export function MiniaturaCifrada({
     >
       <button
         type="button"
-        data-foto-tesela=""
+        data-foto-tesela={foto.id}
         class="sytue-focus-ring-inset block h-full w-full scroll-mt-24 overflow-hidden rounded-sm"
         title={nombre}
         aria-label={
@@ -595,7 +618,9 @@ export function useAccionesCifradas(viva: GaleriaCifradaViva, locale: Locale) {
       });
       if (!titulo?.trim() || titulo.trim() === album.titulo) return;
       const nuevo = await conAlbum((g) => g.renombrarAlbum(album.id, titulo));
-      if (nuevo) viva.ponerAlbum(nuevo);
+      if (!nuevo) return;
+      viva.ponerAlbum(nuevo);
+      toast.notify({ tone: 'success', title: t('album.renamed') });
     },
     /** Borra el álbum, nunca sus fotos: se dice al preguntar, y se puede deshacer. */
     borrarAlbum: async (album: AlbumCifrado): Promise<boolean> => {

@@ -75,7 +75,7 @@ export function PanelRecordatorios({
                 return (
                   <li key={r.note_id} class="notes-row">
                     <span class="notes-stream-glyph">
-                      <Icon name="bell" size={14} />
+                      <Icon name="bell" size={18} />
                     </span>
                     <a
                       href={`?notebook=${encodeURIComponent(r.notebook_id)}&note=${encodeURIComponent(r.note_id)}`}

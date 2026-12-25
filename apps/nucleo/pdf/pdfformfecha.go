@@ -461,3 +461,20 @@ func admiteFecha(patron string) string {
 	}
 	return fmt.Sprintf(`^\D*(?:\d+\D+){%d,%d}\d+\D*$`, menos-1, mas-1)
 }
+
+// EligeDia dice si lo que se escribe se puede elegir en un calendario. Lo mismo, con Dia y
+// ConDia, hace la web en fechaDeCampo.ts.
+func (f *FormatoCampo) EligeDia() bool {
+	return f != nil && f.Clase == "fecha" && slices.ContainsFunc(piezasDeFecha(f.Patron), func(p piezaFecha) bool {
+		return p.campo == 'd' || p.campo == 'm' || p.campo == 'N' || p.campo == 'y'
+	})
+}
+
+// Dia es la fecha que hay escrita.
+func (f *FormatoCampo) Dia(escrito string) (time.Time, bool) { return fechaGuardada(f.Patron, escrito) }
+
+// ConDia escribe ese día con el patrón. La hora sigue siendo la que hubiera.
+func (f *FormatoCampo) ConDia(escrito string, dia time.Time) string {
+	antes, _ := f.Dia(escrito)
+	return escribirFecha(f.Patron, time.Date(dia.Year(), dia.Month(), dia.Day(), antes.Hour(), antes.Minute(), antes.Second(), 0, time.UTC))
+}

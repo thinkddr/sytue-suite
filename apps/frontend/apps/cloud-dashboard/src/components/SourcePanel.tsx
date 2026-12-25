@@ -29,15 +29,15 @@ import {
   Input,
   FieldGroup,
   InlineHelp,
-  ToastProvider,
   useToast,
   CopyField,
 } from '@sytue/ui';
+import Isla from './Isla.js';
 import type { Locale } from '@sytue/i18n';
 import type { PushDeployInfo } from '../lib/cloud.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
-import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { postBff, notifyDemoIfNeeded, demoDesc, motivoDelFallo } from '../lib/bff-client.js';
 
 /** Nombre de rama/etiqueta: mismo criterio que el BFF (REF_RE). */
 const REF_RE = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\-/]{0,254}$/;
@@ -52,6 +52,10 @@ interface Props {
   /** Si las previews del proyecto ya piden contraseña. */
   previewProtected: boolean;
   push: PushDeployInfo;
+  /** Si el repositorio ya se lee con la aplicación de GitHub. */
+  githubConnected: boolean;
+  /** Cómo acabó la vuelta de GitHub, si se viene de allí (`?github=`). */
+  githubAviso?: string | null;
   live: boolean;
   /** Idioma ya negociado en el servidor (llega por props, nunca se detecta aquí). */
   locale: Locale;
@@ -59,11 +63,21 @@ interface Props {
 
 export default function SourcePanel(props: Props) {
   return (
-    <ToastProvider>
+    <Isla locale={props.locale}>
       <Inner {...props} />
-    </ToastProvider>
+    </Isla>
   );
 }
+
+const esDeGitHub = (repo: string) => /^(https:\/\/|git@)github\.com[/:]/i.test(repo.trim());
+
+/** Lo que se cuenta al volver de GitHub sin haber conectado. */
+const AVISO_DE_GITHUB = new Map<string, { tone: 'info' | 'warning'; texto: Parameters<T>[0] }>([
+  ['pending', { tone: 'info', texto: 'source.github.pending' }],
+  ['denied', { tone: 'warning', texto: 'source.github.denied' }],
+  ['unreachable', { tone: 'warning', texto: 'source.github.unreachable' }],
+  ['failed', { tone: 'warning', texto: 'source.github.failed' }],
+]);
 
 /** Código HTTP embebido por postBff en el mensaje del error (bff_<status>). */
 function statusOf(e: unknown): number {
@@ -82,6 +96,8 @@ function Inner({
   releaseCommand,
   previewProtected,
   push,
+  githubConnected,
+  githubAviso,
   live,
   locale,
 }: Props) {
@@ -104,6 +120,9 @@ function Inner({
   const [guarded, setGuarded] = useState(previewProtected);
   const [creds, setCreds] = useState<{ username: string; password: string } | null>(null);
   const [guarding, setGuarding] = useState(false);
+  const [github, setGithub] = useState(githubConnected);
+  const [conectando, setConectando] = useState(false);
+  const aviso = github ? undefined : AVISO_DE_GITHUB.get(githubAviso ?? '');
 
   const dirty =
     repoUrl.trim() !== saved.repo || ref.trim() !== saved.ref || release.trim() !== saved.release;
@@ -134,6 +153,8 @@ function Inner({
         // CAMBIA, no cuando tiene contenido.
         ...(release.trim() !== saved.release ? { release_command: release.trim() } : {}),
       });
+      // La conexión es con ese repositorio: cambiarlo la quita, y la API ya lo ha hecho.
+      if (nextRepo !== saved.repo) setGithub(false);
       setSaved({ repo: nextRepo, ref: nextRef, release: release.trim() });
       notifyDemoIfNeeded(t, toast, res.live);
       toast.notify({
@@ -174,6 +195,38 @@ function Inner({
     }
   }
 
+  /** Conectar sale del panel: GitHub pregunta en su página, y devuelve a esta. */
+  async function cambiarGitHub(disconnect: boolean) {
+    setConectando(true);
+    try {
+      const res = await postBff<{ ok: boolean; live: boolean; authorize_url?: string }>(
+        '/api/github',
+        { project, ...(disconnect ? { disconnect } : {}) },
+      );
+      notifyDemoIfNeeded(t, toast, res.live);
+      if (res.authorize_url) {
+        window.location.assign(res.authorize_url);
+        return;
+      }
+      if (disconnect && res.live) {
+        setGithub(false);
+        toast.notify({
+          tone: 'success',
+          title: t('source.github.off'),
+          description: t('source.github.off.desc'),
+        });
+      }
+    } catch (err) {
+      toast.notify({
+        tone: 'danger',
+        title: t('source.github.fail'),
+        description: motivoDelFallo(t, err),
+      });
+    } finally {
+      setConectando(false);
+    }
+  }
+
   async function togglePreviewGuard(disable: boolean) {
     setGuarding(true);
     try {
@@ -211,7 +264,7 @@ function Inner({
           <CardTitle as="h2">{t('source.title')}</CardTitle>
         </CardHeader>
         <CardBody>
-          <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void save(e)}>
+          <form class="cloud-fila" onSubmit={(e) => void save(e)}>
             <FieldGroup
               label={t('source.field.repo')}
               htmlFor="source-repo"
@@ -245,15 +298,6 @@ function Inner({
                 onInput={(e) => setRef(e.currentTarget.value)}
               />
             </FieldGroup>
-            <Button
-              type="submit"
-              variant="primary"
-              class="shrink-0"
-              loading={busy}
-              disabled={!dirty}
-            >
-              {t('common.save')}
-            </Button>
             {/* El paso de release va aquí y no en «Escala» porque forma parte de
                 QUÉ se despliega, no de cuánta máquina se le pone. En ancho
                 completo: un comando cabe mal en un tercio de fila. */}
@@ -271,10 +315,49 @@ function Inner({
                 onInput={(e) => setRelease(e.currentTarget.value)}
               />
             </FieldGroup>
+            <Button
+              type="submit"
+              variant="primary"
+              class="shrink-0"
+              loading={busy}
+              disabled={!dirty}
+            >
+              {t('common.save')}
+            </Button>
           </form>
           <p class="text-text-subtle mt-2 text-sm">{t('source.applyNote')}</p>
         </CardBody>
       </Card>
+
+      {esDeGitHub(saved.repo) && (push.githubAvailable || github) ? (
+        <Card class="mt-6">
+          <CardHeader>
+            <CardTitle as="h2">
+              <span id="github" class="flex items-center gap-2">
+                <Icon name="link" size={18} />
+                {t('source.github.title')}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardBody>
+            {aviso ? (
+              <InlineHelp tone={aviso.tone} class="mb-3">
+                {t(aviso.texto)}
+              </InlineHelp>
+            ) : null}
+            <p class="text-text-muted mb-3 text-sm">
+              {github ? t('source.github.on') : t('source.github.desc')}
+            </p>
+            <Button
+              variant={github ? 'danger-ghost' : 'primary'}
+              loading={conectando}
+              onClick={() => void cambiarGitHub(github)}
+            >
+              {github ? t('source.github.disconnect') : t('source.github.connect')}
+            </Button>
+          </CardBody>
+        </Card>
+      ) : null}
 
       <Card class="mt-6">
         <CardHeader>

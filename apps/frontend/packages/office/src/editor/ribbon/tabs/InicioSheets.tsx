@@ -56,7 +56,7 @@ import {
 } from '../../sheets/format';
 import { DEFINICION_ESTILO, ESTILOS_CELDA, type LadosBorde } from '../../sheets/formatoHoja';
 import { PERIODOS, type Periodo } from '../../sheets/periodos';
-import { formatWithMask } from '../../sheets/numfmt-mask';
+import { formatWithMask, formulaDeRegla } from '../../sheets/numfmt-mask';
 import type { DocsKey } from '../../../i18n';
 import { TemaGroup } from '../TemaGroup';
 
@@ -454,7 +454,6 @@ export function GiroYSangria({ style }: { style: CellStyle }): JSX.Element {
       <label class="text-text mt-1.5 flex cursor-pointer items-center gap-1.5 text-xs">
         <Checkbox
           checked={style.shrink ?? false}
-          class="accent-primary"
           onChange={(e) =>
             setStyle(e.currentTarget.checked ? { shrink: true, wrap: null } : { shrink: null })
           }
@@ -516,7 +515,6 @@ function CellFormatMenu({ style }: { style: CellStyle }): JSX.Element {
           <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
             <Checkbox
               checked={style.wrap ?? false}
-              class="accent-primary"
               onChange={(e) =>
                 setStyle(e.currentTarget.checked ? { wrap: true, shrink: null } : { wrap: null })
               }
@@ -902,7 +900,8 @@ function CondFormatMenu(): JSX.Element {
     const rng = range.trim().toUpperCase();
     let rule: Record<string, unknown> | null = null;
     if (kind === 'cell') rule = { range: rng, op, value: value.trim(), fill };
-    else if (kind === 'formula') rule = { range: rng, kind, formula: formula.trim(), fill };
+    else if (kind === 'formula')
+      rule = { range: rng, kind, formula: formulaDeRegla(formula), fill };
     else if (kind === 'top' || kind === 'bottom') {
       const n = Number(rank);
       if (!Number.isFinite(n) || n <= 0) return;
@@ -1061,7 +1060,6 @@ function CondFormatMenu(): JSX.Element {
                 <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
                   <Checkbox
                     checked={percent}
-                    class="accent-primary"
                     onChange={(e) => setPercent(e.currentTarget.checked)}
                   />
                   {t('sheet.mask.percent')}

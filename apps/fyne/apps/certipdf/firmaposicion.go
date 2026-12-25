@@ -145,20 +145,6 @@ func posicionFirma(caja Rect, p PosicionFirma, giro int) Rect {
 // negativo (una MediaBox puede empezar por debajo de cero); `math.Round` no.
 func redondearFirma(n float64) float64 { return math.Floor(n*2+0.5) / 2 }
 
-// cajaComun es la caja que tienen TODAS las páginas: «firmar en todas» pone el mismo
-// recuadro en cada una, así que se calcula sobre la zona común para que no se salga de
-// la más pequeña de un documento con hojas de varios tamaños.
-func cajaComun(paginas []Pagina) (Rect, bool) {
-	if len(paginas) == 0 {
-		return Rect{}, false
-	}
-	r := paginas[0].Caja
-	for _, p := range paginas[1:] {
-		r = Rect{math.Max(r[0], p.Caja[0]), math.Max(r[1], p.Caja[1]), math.Min(r[2], p.Caja[2]), math.Min(r[3], p.Caja[3])}
-	}
-	return r, true
-}
-
 // paginaParaFirmar es la página elegida (1-based) o, si no existe, la primera: el motor
 // la rechazaría con un error más claro que un recuadro raro.
 func paginaParaFirmar(paginas []Pagina, pagina int) (Pagina, bool) {
@@ -171,15 +157,8 @@ func paginaParaFirmar(paginas []Pagina, pagina int) (Pagina, bool) {
 	return Pagina{}, false
 }
 
-// cajaParaFirmar es la caja sobre la que se coloca la firma: la de la página elegida o,
-// si se firma en todas, la común. Sin páginas, la de un A4, como la web.
-func cajaParaFirmar(paginas []Pagina, pagina int, todas bool) Rect {
-	if todas {
-		if c, ok := cajaComun(paginas); ok {
-			return c
-		}
-		return cajaA4
-	}
+// cajaParaFirmar es la caja de la página donde se coloca. Sin páginas, la de un A4, como la web.
+func cajaParaFirmar(paginas []Pagina, pagina int) Rect {
 	if p, ok := paginaParaFirmar(paginas, pagina); ok {
 		return p.Caja
 	}
@@ -202,8 +181,8 @@ const proporcionFirma = anchoFirma / altoFirma
 const anchoMinimoFirma = 48.0
 
 // aFracciones pasa un recuadro a fracciones (0-1) de la hoja como se ve. Así se guarda el
-// dibujado: si cambia la página o se marca «firmar en todas», sigue en el mismo sitio
-// de la hoja en vez de quedarse fuera.
+// dibujado: si cambia la página, sigue en el mismo sitio de la hoja en vez de quedarse
+// fuera.
 func aFracciones(caja, r Rect, giro int) Rect {
 	c, v := hojaVista(caja, giro), aLaVista(caja, giro, r)
 	w, h := math.Max(1e-9, c[2]-c[0]), math.Max(1e-9, c[3]-c[1])
@@ -367,7 +346,7 @@ func (d *dialogoFirmar) dibujarRecuadro(pagina Pagina, ancho float32) fyne.Canva
 		n := pagina.Numero
 		imagen = func() image.Image { return a.p.imagenDe(n) }
 	}
-	caja := cajaParaFirmar(d.paginas(), d.numeroDePagina(), d.todas)
+	caja := cajaParaFirmar(d.paginas(), d.numeroDePagina())
 	d.dibujo = nuevoDibujoFirma(pagina, caja, d.rectVisible(), min(anchoDibujoFirma, ancho), imagen, func(r Rect) {
 		f := aFracciones(caja, r, pagina.Rotacion)
 		d.recuadro = &f

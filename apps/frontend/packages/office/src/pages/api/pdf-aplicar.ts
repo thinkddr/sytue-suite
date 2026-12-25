@@ -27,7 +27,15 @@
  * CSRF: POST con content-type application/json + cookie same-origin.
  */
 import { ErrorPDF } from '../../pdf/api';
-import { encadenar, type Hecho, type Numeros, type Paso } from '../../pdf/encadenar';
+import {
+  convertidoDe,
+  encadenar,
+  type Convertido,
+  type Hecho,
+  type Numeros,
+  type Paso,
+} from '../../pdf/encadenar';
+import { losDemas, marcadoresParaElMotor } from '../../pdf/losDemas';
 import { comentariosTraidos } from '../../pdf/intercambio';
 import type { APIRoute } from 'astro';
 import { respuestaSinSesion } from '@sytue/auth/server';
@@ -53,6 +61,7 @@ const OPERACIONES: Record<string, { ruta: string; motor?: string; siempreCopia?:
   enlaces: { ruta: '/pdf/annotate', motor: 'enlaces' },
   'cambiar-comentario': { ruta: '/pdf/annotate', motor: 'cambiar' },
   'borrar-trazos': { ruta: '/pdf/annotate', motor: 'goma' },
+  'guardar-censura': { ruta: '/pdf/annotate', motor: 'censura' },
   'crear-campos': { ruta: '/pdf/form', motor: 'crear', siempreCopia: true },
   'cambiar-campos': { ruta: '/pdf/form', motor: 'cambiar' },
   'ordenar-campos': { ruta: '/pdf/form', motor: 'ordenar' },
@@ -112,6 +121,8 @@ const OPERACIONES: Record<string, { ruta: string; motor?: string; siempreCopia?:
   'poner-multimedia': { ruta: '/pdf/edit', motor: 'poner-multimedia' },
   'cambiar-multimedia': { ruta: '/pdf/edit', motor: 'cambiar-multimedia' },
   'quitar-multimedia': { ruta: '/pdf/edit', motor: 'quitar-multimedia' },
+  // Lo que sale no es un PDF: la copia lleva la extensión de su formato.
+  exportar: { ruta: '/pdf/edit', motor: 'exportar', siempreCopia: true },
   'capa-de-texto': { ruta: '/pdf/ocr', motor: 'capa', siempreCopia: true },
   // Reconocer SIEMPRE deja copia: el original escaneado es la prueba, y una capa
   // de texto mal reconocida encima del único ejemplar no se deshace.
@@ -155,7 +166,8 @@ interface Cuerpo {
   /** Coincidencias marcadas; vacío = todas (op `reemplazar-texto`). */
   elegidas?: unknown;
   /**
-   * Rutas de Drive de lo que se añade DETRÁS del actual, para `combinar`.
+   * Rutas de Drive de lo que se añade DETRÁS del actual, para `combinar`, o
+   * `{pdf}` en base64 con lo que se ha pegado (`losDemas.ts`).
    * Acepta PDF e imágenes; las imágenes se convierten antes (ver abajo).
    *
    * El motor acepta varios ficheros en el mismo campo `file` desde que existe
@@ -164,6 +176,8 @@ interface Cuerpo {
    * estaba implementada de punta a punta y era inalcanzable desde la aplicación.
    */
   rutas?: unknown;
+  /** Con qué marcador entra cada fichero al combinar, el actual primero; vacío, sin él. */
+  marcadores?: unknown;
   /** La carpeta de cada una de `rutas` en una cartera, en paralelo; «» la raíz. */
   carpetas?: unknown;
   /** Varias operaciones seguidas, en vez de `op`. */
@@ -229,10 +243,13 @@ export const POST: APIRoute = async (ctx) => {
   try {
     if (pasos) return await seguidos(cuerpo, pasos, original, path, client, token);
     const op = texto(cuerpo.op);
-    const { datos, avisos } = await operar(cuerpo, op, original, path, client, token);
+    const { datos, tipo = '', avisos } = await operar(cuerpo, op, original, path, client, token);
+    const convertido = convertidoDe(op, cuerpo.datos, tipo);
     const enCopia = OPERACIONES[op]!.siempreCopia || texto(cuerpo.destino) === 'copia';
-    const destino = enCopia ? await destinoLibre(client, path, op, cuerpo.sufijo) : path;
-    const resource = await subir(client, destino, datos);
+    const destino = enCopia
+      ? await destinoLibre(client, path, op, cuerpo.sufijo, convertido)
+      : path;
+    const resource = await subir(client, destino, datos, convertido);
     return json({ resource, path: destino, copia: enCopia, ...avisos }, enCopia ? 201 : 200);
   } catch (e) {
     if (e instanceof Rechazo) return json(e.cuerpo, e.estado);
@@ -253,6 +270,7 @@ async function seguidos(
   try {
     r = await encadenar({
       datos: original,
+      ruta: path,
       pasos,
       clave: texto(cuerpo.clave),
       numeros: (cuerpo.numeros ?? {}) as Numeros,
@@ -266,16 +284,21 @@ async function seguidos(
     const { codigo: code, message, detalles: details } = e;
     return json({ error: 'pdf_failed', code, message, details }, e.estado);
   }
-  const { numeros, avisos } = r;
+  const { numeros, avisos, convertido } = r;
   if (r.hechos === 0) return json({ path, copia: false, numeros, ...avisos });
-  const destino = await destinoLibre(client, path, 'copia', cuerpo.sufijo);
-  await subir(client, destino, r.datos);
+  const destino = await destinoLibre(client, path, 'copia', cuerpo.sufijo, convertido);
+  await subir(client, destino, r.datos, convertido);
   return json({ path: destino, copia: true, numeros, ...avisos }, 201);
 }
 
-async function subir(client: DriveClient, destino: string, datos: Blob): Promise<unknown> {
+async function subir(
+  client: DriveClient,
+  destino: string,
+  datos: Blob,
+  convertido?: Convertido,
+): Promise<unknown> {
   try {
-    return await client.upload(destino, datos, 'application/pdf');
+    return await client.upload(destino, datos, convertido?.tipo ?? 'application/pdf');
   } catch {
     throw new Rechazo({ error: 'upload_failed' }, 502);
   }
@@ -311,62 +334,65 @@ async function operar(
   // memoria del frontal— para que el motor los rechazara después por pasarse del
   // cuerpo: quien tenga sesión puede tirar el proceso pidiendo una combinación
   // que nunca iba a caber.
-  // En una cartera cada ruta lleva su carpeta: se filtran JUNTAS, o la que se salta
-  // (el propio documento) dejaría a las demás con la carpeta de la anterior.
-  const carpetasPedidas = Array.isArray(cuerpo.carpetas) ? cuerpo.carpetas.map(texto) : [];
-  const carpetas: string[] = [''];
-  if (Array.isArray(cuerpo.rutas) && cuerpo.rutas.length > 0) {
-    const pares = cuerpo.rutas
-      .map((r, i) => [texto(r), carpetasPedidas[i] ?? ''] as const)
-      .filter(([p]) => p !== '' && p !== path);
-    if (pares.length > MAX_COMBINAR) throw new Rechazo({ error: 'too_many_files' }, 400);
-    for (const [extra, carpeta] of pares) {
-      let doc: Blob;
-      try {
-        doc = await client.download(extra);
-      } catch {
-        // Se nombra CUÁL falló: con cinco ficheros, «download_failed» a secas
-        // obliga a probarlos de uno en uno para saber a cuál se le ha perdido
-        // el permiso o lo han movido.
-        throw new Rechazo({ error: 'download_failed', path: extra }, 404);
-      }
-      total += doc.size;
-      if (total > MAX_BYTES) throw new Rechazo({ error: 'too_large', path: extra }, 413);
-      carpetas.push(carpeta);
-
-      // UNA IMAGEN TAMBIÉN VALE, y es la mitad del caso real: añadir la foto de
-      // un recibo al final del informe. El motor ya sabe hacerlo
-      // (`op=imagenes-a-pdf`, una página por imagen) pero es otro endpoint, así
-      // que se convierte aquí y lo que se combina es el PDF resultante.
-      //
-      // Una llamada POR IMAGEN, no una con todas: el orden que escribe el
-      // usuario mezcla PDF e imágenes, y agruparlas las sacaría de su sitio.
-      // Son como mucho `MAX_COMBINAR` y el motor ya las procesa de una en una.
-      if (op !== 'cartera' && IMAGENES.test(extra)) {
-        const conv = new FormData();
-        conv.append('file', doc, nombreDe(extra));
-        conv.append('op', 'imagenes-a-pdf');
-        let hecho: Response;
-        try {
-          hecho = await fetch(`${docsBaseUrl()}/api/v1/pdf/tools`, {
-            method: 'POST',
-            headers: { authorization: `Bearer ${token}` },
-            body: conv,
-          });
-        } catch {
-          throw new Rechazo({ error: 'docs_unreachable' }, 502);
-        }
-        if (!hecho.ok) throw new Rechazo({ error: 'image_failed', path: extra }, 400);
-        form.append('file', await hecho.blob(), `${nombreDe(extra)}.pdf`);
-        continue;
-      }
-
-      form.append('file', doc, nombreDe(extra));
+  const demas = losDemas(cuerpo, path);
+  if (demas.length > MAX_COMBINAR) throw new Rechazo({ error: 'too_many_files' }, 400);
+  for (const { de: extra } of demas) {
+    if (typeof extra !== 'string') {
+      // Lo que se ha pegado: ya es un PDF, y viene en el propio cuerpo.
+      const pegado = enBytes(extra.pdf);
+      total += pegado.size;
+      if (total > MAX_BYTES) throw new Rechazo({ error: 'too_large' }, 413);
+      form.append('file', pegado, 'portapapeles.pdf');
+      continue;
     }
+    let doc: Blob;
+    try {
+      doc = await client.download(extra);
+    } catch {
+      // Se nombra CUÁL falló: con cinco ficheros, «download_failed» a secas
+      // obliga a probarlos de uno en uno para saber a cuál se le ha perdido
+      // el permiso o lo han movido.
+      throw new Rechazo({ error: 'download_failed', path: extra }, 404);
+    }
+    total += doc.size;
+    if (total > MAX_BYTES) throw new Rechazo({ error: 'too_large', path: extra }, 413);
+
+    // UNA IMAGEN TAMBIÉN VALE, y es la mitad del caso real: añadir la foto de
+    // un recibo al final del informe. El motor ya sabe hacerlo
+    // (`op=imagenes-a-pdf`, una página por imagen) pero es otro endpoint, así
+    // que se convierte aquí y lo que se combina es el PDF resultante.
+    //
+    // Una llamada POR IMAGEN, no una con todas: el orden que escribe el
+    // usuario mezcla PDF e imágenes, y agruparlas las sacaría de su sitio.
+    // Son como mucho `MAX_COMBINAR` y el motor ya las procesa de una en una.
+    if (op !== 'cartera' && IMAGENES.test(extra)) {
+      const conv = new FormData();
+      conv.append('file', doc, nombreDe(extra));
+      conv.append('op', 'imagenes-a-pdf');
+      let hecho: Response;
+      try {
+        hecho = await fetch(`${docsBaseUrl()}/api/v1/pdf/tools`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}` },
+          body: conv,
+        });
+      } catch {
+        throw new Rechazo({ error: 'docs_unreachable' }, 502);
+      }
+      if (!hecho.ok) throw new Rechazo({ error: 'image_failed', path: extra }, 400);
+      form.append('file', await hecho.blob(), `${nombreDe(extra)}.pdf`);
+      continue;
+    }
+
+    form.append('file', doc, nombreDe(extra));
   }
 
   if (conf.motor) form.append('op', conf.motor);
-  if (op === 'cartera') form.append('carpetas', JSON.stringify(carpetas));
+  if (op === 'cartera') {
+    form.append('carpetas', JSON.stringify(['', ...demas.map((d) => d.carpeta)]));
+  }
+  const { marcadores } = marcadoresParaElMotor(cuerpo, demas);
+  if (marcadores) form.append('marcadores', marcadores);
   if (texto(cuerpo.clave) !== '') form.append('clave', texto(cuerpo.clave));
 
   // `datos` es el JSON de la operación (anotaciones, valores, áreas, firma). El
@@ -410,15 +436,10 @@ async function operar(
   const suelto = adjunta || op === 'paginas' ? texto(cuerpo[parte]) : '';
   if (adjunta && suelto === '') throw new Rechazo({ error: 'missing_data' }, 400);
   if (suelto !== '') {
-    let binario: Uint8Array;
-    try {
-      binario = base64ABytes(suelto);
-    } catch {
-      throw new Rechazo({ error: 'bad_attachment' }, 400);
-    }
-    total += binario.byteLength;
+    const adjunto = enBytes(suelto);
+    total += adjunto.size;
     if (total > MAX_BYTES) throw new Rechazo({ error: 'too_large' }, 413);
-    form.append(parte, new Blob([binario.buffer as ArrayBuffer]), parte);
+    form.append(parte, adjunto, parte);
   }
   // Los datos de formulario llegan como texto XFDF y se mandan como fichero: es
   // lo que espera el motor, y así el BFF sigue hablando JSON con la app.
@@ -463,7 +484,17 @@ async function operar(
 
   const res = await alMotor(conf.ruta, form, token);
   const siguiente = res.headers.get('x-sytue-siguiente') ?? undefined;
-  return { datos: await res.blob(), siguiente, avisos: avisosDe(res) };
+  const tipo = res.headers.get('content-type') ?? '';
+  return { datos: await res.blob(), siguiente, tipo, avisos: avisosDe(res) };
+}
+
+/** Un fichero que llega en base64 dentro del JSON. */
+function enBytes(b64: string): Blob {
+  try {
+    return new Blob([base64ABytes(b64)]);
+  } catch {
+    throw new Rechazo({ error: 'bad_attachment' }, 400);
+  }
 }
 
 /** Las páginas de `original` sin texto, por su número. */
@@ -533,6 +564,8 @@ function avisosDe(res: Response) {
   // Editar con letras que la fuente no tenía, y censurar quitando imágenes enteras:
   // las dos cosas cambian el documento más de lo pedido, y la pantalla lo dice.
   const letrasSustituidas = res.headers.get('x-sytue-letras-sustituidas');
+  // Las que no se han podido convertir en trazados.
+  const letrasComoTexto = res.headers.get('x-sytue-letras-como-texto');
   const imagenesQuitadas = res.headers.get('x-sytue-imagenes-quitadas');
   // Las páginas donde quedó algo en color al pasar a grises.
   const conColor = res.headers.get('x-sytue-con-color');
@@ -553,6 +586,7 @@ function avisosDe(res: Response) {
     ...(metadatosXmp !== null ? { metadatosXmp: true } : {}),
     ...(reemplazos !== null ? { reemplazos: Number(reemplazos) } : {}),
     ...(letrasSustituidas !== null ? { letrasSustituidas: Number(letrasSustituidas) } : {}),
+    ...(letrasComoTexto !== null ? { letrasComoTexto: Number(letrasComoTexto) } : {}),
     ...(imagenesQuitadas !== null ? { imagenesQuitadas: Number(imagenesQuitadas) } : {}),
     ...(conColor !== null ? { conColor } : {}),
     ...(enderezadas !== null
@@ -582,11 +616,13 @@ const CAMPO_DATOS: Record<string, string> = {
   enlaces: 'anotaciones',
   'cambiar-comentario': 'anotaciones',
   'borrar-trazos': 'anotaciones',
+  'guardar-censura': 'anotaciones',
   'crear-campos': 'campos',
   'cambiar-campos': 'campos',
   'ordenar-campos': 'campos',
   'duplicar-campos': 'campos',
   metadatos: 'metadatos',
+  comprimir: 'cambio',
   rellenar: 'valores',
   redactar: 'areas',
   firmar: 'firma',
@@ -608,6 +644,7 @@ const CAMPO_DATOS: Record<string, string> = {
   'quitar-acciones': 'cambio',
   transiciones: 'transicion',
   etiquetas: 'cambios',
+  exportar: 'exportar',
 };
 
 /**
@@ -623,13 +660,14 @@ async function destinoLibre(
   path: string,
   op: string,
   sufijo: unknown,
+  { extension = 'pdf' }: Partial<Convertido> = {},
 ): Promise<string> {
   const partes = path.split('/').filter(Boolean);
   const nombre = partes.pop() ?? 'documento.pdf';
   const base = nombre.replace(/\.pdf$/i, '');
   const etiqueta = limpiarSufijo(sufijo) || op;
   const ruta = (cola: string): string =>
-    '/' + [...partes, `${base} (${etiqueta}${cola}).pdf`].join('/');
+    '/' + [...partes, `${base} (${etiqueta}${cola}).${extension}`].join('/');
 
   for (let n = 1; n <= 10; n++) {
     const candidato = ruta(n === 1 ? '' : ` ${n}`);

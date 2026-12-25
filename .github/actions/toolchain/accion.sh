@@ -229,7 +229,10 @@ instalar_cosign() {
 # proveedor no es razón para bajar el listón.
 instalar_go() {
   local quiere="${GO_VERSION:?falta GO_VERSION en versions.env}"
-  if command -v go >/dev/null 2>&1 && [ "$(go env GOVERSION 2>/dev/null)" = "go$quiere" ]; then
+  # Con GOTOOLCHAIN=local: dentro del repositorio, un Go anterior se baja solo el que pide
+  # go.mod y contesta con ESA versión, y el build, que va con local, cae después
+  # («running go 1.27.3», Codemagic con la v4.1.5).
+  if command -v go >/dev/null 2>&1 && [ "$(GOTOOLCHAIN=local go env GOVERSION 2>/dev/null)" = "go$quiere" ]; then
     echo "go$quiere ya está en el runner: no se descarga"
     return 0
   fi

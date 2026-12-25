@@ -5,7 +5,13 @@
  * en el astro check/eslint/prettier de la app. Ejecutar: `bun test`.
  */
 import { expect, test } from 'bun:test';
-import { estimateCost, METRICS, describeIncluded } from '../src/lib/pricing.js';
+import { formatPrecio } from '../src/lib/format.js';
+import {
+  estimateCost,
+  METRICS,
+  describeIncluded,
+  SUITE_SEAT_PRICE_EUR,
+} from '../src/lib/pricing.js';
 import { appT } from '../src/i18n/index.js';
 
 test('subtotal = consumo × precio y total = suma, redondeados a céntimos', () => {
@@ -70,4 +76,19 @@ test('describeIncluded: una métrica desconocida se muestra tal cual, no se desc
   const txt = describeIncluded(t, { metrica_futura: 7 });
   expect(txt).toContain('7');
   expect(txt).toContain('metrica_futura');
+});
+
+test('un precio por unidad se enseña entero, no redondeado a céntimos', () => {
+  // 0,005 € el minuto salía como «0,01 €»: el doble de lo que se cobra.
+  expect(formatPrecio('es', 0.005)).toContain('0,005');
+  expect(formatPrecio('es', 0.02)).toContain('0,02');
+  expect(formatPrecio('es', 19)).toContain('19');
+});
+
+test('el asiento de la suite cuesta lo que factura el control-plane', async () => {
+  const go = await Bun.file(
+    new URL('../../../../../platform/pkg/commerce/subscription.go', import.meta.url),
+  ).text();
+  const cents = /\tProSeatPriceCents = (\d+)/.exec(go)?.[1];
+  expect(SUITE_SEAT_PRICE_EUR * 100).toBe(Number(cents));
 });

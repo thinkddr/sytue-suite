@@ -32,6 +32,7 @@ import (
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
 	tema.FormaDeLosGuardianes()
+	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	os.Exit(m.Run())
 }
 

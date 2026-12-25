@@ -19,6 +19,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -163,6 +164,10 @@ type EditorNota struct {
 	// estado es el pie con las palabras, las letras y el tiempo de lectura
 	// (estado_nota.go). Nil: sin pie (Mail).
 	estado *pieEstado
+	// AlObjetivo abre el objetivo de palabras de la nota (objetivo.go). Nil: el pie solo se lee.
+	AlObjetivo func()
+	// letra es la del cuerpo al tamaño que ha elegido la persona (tamano_texto.go).
+	letra Letra
 	// AutoformatoEnLinea convierte `**x**`, `*x*`, `_x_`, `` `x` `` y `~~x~~` en su
 	// formato al cerrar la marca (autoformato.go). Lo enciende Notepads; el redactor de
 	// Mail, que en la web no lo tiene, escribe las marcas tal cual.
@@ -208,6 +213,9 @@ type EditorNota struct {
 	// AlCopiar lleva un texto al portapapeles y lo confirma con el aviso de esa clave; sin él
 	// (Mail), se copia sin decirlo.
 	AlCopiar func(texto, hecho string)
+	// PonerHTML copia con formato y, al lado, el texto. Si falla, va solo el texto, al
+	// portapapeles del atajo.
+	PonerHTML func(html, texto string) error
 	// AlNotaNueva crea una nota con ese HTML y llama a `listo` con su enlace, o no lo llama si
 	// no ha podido (llevarANota). Sin él, «Llevar a una nota nueva» no se ofrece.
 	AlNotaNueva func(html string, listo func(url, rotulo string))
@@ -246,6 +254,8 @@ type EditorNota struct {
 	// AlIrA abre «Ir a» (Ctrl/⌘+P o +O): con el cuerpo enfocado, el atajo llega aquí y no
 	// al lienzo de la ventana.
 	AlIrA func()
+	// AlConcentrarse entra en el modo concentración o sale de él (Ctrl/⌘+Mayús+F).
+	AlConcentrarse func()
 	// AlAncho cambia la hoja del árbol entre todo el panel y el ancho de lectura, y
 	// AnchoCompleto dice cuál tiene ahora: con AlAncho, las herramientas ofrecen «Ancho
 	// completo», encendido o no, como el `onAncho` de RichText.tsx. Sin él (una tarjeta,
@@ -271,6 +281,20 @@ type EditorNota struct {
 	// pedido. Sin ella (un cuaderno cifrado, donde el servicio no lee a quién avisar;
 	// Mail), «@» es una arroba.
 	gente func(listo func()) []api.Miembro
+	// hashtags son los que ofrece «#», del más usado al menos; `listo` avisa cuando llegan los
+	// de los demás cuadernos. Sin ella (Mail), «#» es una almohadilla.
+	hashtags func(listo func()) []api.Hashtag
+	// URLPropia es el enlace a esta nota, y a un título suyo con su slug. Sin ella (un cuaderno
+	// cifrado, donde el título no puede salir en una URL; la edición local; Mail) no hay índice
+	// que insertar ni enlace a un título que copiar.
+	URLPropia func(slug string) string
+	// AlCopiarTitulo copia el enlace al título con ese slug, con lo escrito ya guardado.
+	AlCopiarTitulo func(slug string)
+	// EsPlantilla dice si la nota es una plantilla: entonces «/» ofrece los datos que se
+	// rellenan al usarla (plantillas.go).
+	EsPlantilla func() bool
+	// AlAvisar enseña un aviso corto.
+	AlAvisar func(texto string)
 	// portal es donde van el menú y la burbuja para que nada los tape (flotante.go); sin
 	// él (Mail, las pruebas), van con el editor.
 	portal *portal
@@ -285,9 +309,13 @@ type EditorNota struct {
 
 var _ fyne.Widget = (*EditorNota)(nil)
 
+// copiarConFormato es la puerta al portapapeles del sistema; las pruebas la cierran para no
+// tocar el de quien las corre.
+var copiarConFormato = portapapeles.CopiarConFormato
+
 // NuevoEditorNota prepara el editor de un documento. El cursor queda al final.
 func NuevoEditorNota(tr *i18n.Translator, d *Documento, marcaDeAgua string) *EditorNota {
-	e := &EditorNota{tr: tr, doc: d.ParaEditar(), marca: marcaDeAgua}
+	e := &EditorNota{tr: tr, doc: d.ParaEditar(), marca: marcaDeAgua, letra: letraCuerpo, PonerHTML: copiarConFormato}
 	e.doc.rotuloExpandir = tr.T("editor.expand", nil)
 	e.ExtendBaseWidget(e)
 	e.zona = &zonaEdicion{e: e, encima: -1, asaPulsada: -1, llevando: -1, soltar: -1}
@@ -1120,7 +1148,10 @@ func (e *EditorNota) copiar(c fyne.Clipboard) bool {
 		return false
 	}
 	a, b := e.seleccion()
-	c.SetContent(e.doc.TextoEntre(a, b))
+	texto := e.doc.TextoEntre(a, b)
+	if e.PonerHTML(e.doc.fragmentoHTML(a, b), texto) != nil {
+		c.SetContent(texto)
+	}
 	return true
 }
 
@@ -1137,6 +1168,7 @@ func (e *EditorNota) pegarSinFormato(x *desktop.CustomShortcut) bool {
 	return true
 }
 
+//nolint:gocyclo // un caso por tecla.
 func (e *EditorNota) atajoPropio(x *desktop.CustomShortcut) {
 	ctrl := x.Modifier&fyne.KeyModifierShortcutDefault != 0
 	if !ctrl {
@@ -1155,6 +1187,11 @@ func (e *EditorNota) atajoPropio(x *desktop.CustomShortcut) {
 	}
 	switch x.KeyName {
 	case fyne.KeyF:
+		// Con Mayús es el modo concentración, si quien lo monta lo tiene (Mail, no).
+		if e.AlConcentrarse != nil && x.Modifier&fyne.KeyModifierShift != 0 {
+			e.AlConcentrarse()
+			return
+		}
 		e.abrirBuscador()
 	case fyne.KeyPeriod:
 		e.alternarPlegado()
@@ -1375,6 +1412,11 @@ func (r *editorRenderer) Objects() []fyne.CanvasObject {
 func (r *editorRenderer) Destroy() {}
 
 func (r *editorRenderer) Layout(t fyne.Size) {
+	if t.Width <= 0 {
+		// Quien enseña solo la zona (el redactor de Mail) la coloca él: el editor no está en
+		// el árbol, y un Refresh suyo la dejaba con ancho 0 hasta la siguiente colocación.
+		return
+	}
 	var alto float32
 	for _, b := range r.e.barras() {
 		h := altoDe(b, t.Width)
@@ -1391,9 +1433,16 @@ func (r *editorRenderer) Layout(t fyne.Size) {
 	libre := r.e.tapadoAbajo()
 	r.e.zona.Move(fyne.NewPos(0, alto))
 	r.e.zona.Resize(fyne.NewSize(t.Width, max(t.Height-alto-pie-libre, r.e.zona.altoPara(t.Width))))
-	if r.e.estado != nil {
-		r.e.estado.Move(fyne.NewPos(0, alto+r.e.zona.Size().Height))
-		r.e.estado.Resize(fyne.NewSize(t.Width, pie))
+	if e := r.e.estado; e != nil {
+		// Con el dedo, el pie que se pulsa llega a los 44 px sin crecer a la vista: hacia
+		// arriba solo por el relleno del cuerpo, donde no hay texto.
+		sube, h := float32(0), pie
+		if ui.EsTactil() && r.e.AlObjetivo != nil && !r.e.enTeclado() {
+			sube, h = PYZonaEd, ui.SueloTactil(pie)
+		}
+		e.sube = sube
+		e.Move(fyne.NewPos(0, alto+r.e.zona.Size().Height-sube))
+		e.Resize(fyne.NewSize(t.Width, h))
 	}
 	if r.e.portal == nil {
 		r.e.colocarFlotantes(r.e.zona.Position(), t.Width, 0)
@@ -1503,7 +1552,7 @@ func (z *zonaEdicion) maquetar(ancho float32, v tema.Variante) *Maquetado {
 	if z.e.Imagenes != nil {
 		z.e.doc.Imagenes = z.e.Imagenes
 	}
-	return maquetarEn(z.e.doc, anchoUtilCon(ancho, z.pxIzq()), anchoLienzo(z), v)
+	return maquetarEn(z.e.doc, anchoUtilCon(ancho, z.pxIzq()), anchoLienzo(z), v, z.e.letra)
 }
 
 // maquetado es el de la última colocación, o uno nuevo al ancho que tenga.
@@ -1595,7 +1644,7 @@ func (z *zonaEdicion) comprobarSalidaMovil() {
 		return
 	}
 	f := c.Focused()
-	if f == fyne.Focusable(z) || len(c.Overlays().List()) > 0 {
+	if f == fyne.Focusable(z) || f != nil && f == fyne.Focusable(z.e.estado) || len(c.Overlays().List()) > 0 {
 		return
 	}
 	if f != nil && z.e.buscador != nil && z.e.buscador.conservaFoco(f) {
@@ -1617,7 +1666,7 @@ func (z *zonaEdicion) comprobarSalida() {
 	// Con una capa abierta (el menú de bloque, la paleta, la herramienta de enlaces)
 	// el foco está en ella y vuelve aquí al cerrarla: no es haberse ido.
 	f := c.Focused()
-	if f == nil || f == fyne.Focusable(z) || len(c.Overlays().List()) > 0 {
+	if f == nil || f == fyne.Focusable(z) || f == fyne.Focusable(z.e.estado) || len(c.Overlays().List()) > 0 {
 		return
 	}
 	// La caja de «Buscar en la nota» y las herramientas del cuaderno conservan la
@@ -1640,6 +1689,9 @@ func (z *zonaEdicion) TypedRune(r rune) {
 	z.e.escribir(string(r))
 	if esLetraDeMarca(r) {
 		z.e.autoformatoEnLinea()
+	}
+	if r == '=' {
+		z.e.calcularAqui()
 	}
 }
 
@@ -1916,8 +1968,8 @@ func (r *zonaRenderer) Layout(t fyne.Size) {
 	objs = append(objs, delante...)
 	if z.e.doc.Vacio() && z.e.marca != "" {
 		// La marca de agua (`top-2 left-8` con asa o `left-3`), mientras no hay nada escrito.
-		m := ui.Texto(z.e.marca, escalonCuerpo, ui.Normal, tema.Color("text-subtle", v))
-		ui.ColocarTexto(m, escalonCuerpo, pxIzq, PYZonaEd)
+		m := ui.Texto(z.e.marca, z.e.letra.Escalon, ui.Normal, tema.Color("text-subtle", v))
+		ui.ColocarTexto(m, z.e.letra.Escalon, pxIzq, PYZonaEd)
 		objs = append(objs, m)
 	}
 	z.raya = nil
@@ -1954,8 +2006,8 @@ func (r *zonaRenderer) cursor(v tema.Variante) *canvas.Rectangle {
 // su X, la Y de arriba y el alto de la letra que hay delante.
 func (z *zonaEdicion) cajaCursor() (x, arriba, alto float32) {
 	m := z.maquetado()
-	alto = altoFuenteDe(escalonCuerpo.Tam)
-	arriba = (escalonCuerpo.Linea - alto) / 2
+	alto = altoFuenteDe(z.e.letra.Escalon.Tam)
+	arriba = (z.e.letra.Escalon.Linea - alto) / 2
 	if i := z.e.lineaDe(m, z.e.cur); i >= 0 {
 		l := m.Lineas[i]
 		tam := l.tamEn(z.e.cur.O)
@@ -1991,7 +2043,7 @@ func (r *zonaRenderer) seleccion(v tema.Variante) []fyne.CanvasObject {
 		// Lo seleccionado que sigue en la línea siguiente o en otro bloque se ve con un
 		// hueco al final, como el salto que el navegador pinta seleccionado.
 		if (Pos{l.Bloque, l.Hasta}).antes(b) {
-			x1 += escalonCuerpo.Tam * 0.3
+			x1 += z.e.letra.Escalon.Tam * 0.3
 		}
 		out = append(out, r.deLado.de(l, rect(tinte, z.pxIzq()+x0, PYZonaEd+l.Y, max(x1-x0, 0), l.Alto, 0))...)
 	}

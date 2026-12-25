@@ -320,6 +320,9 @@ func TestPurgeExpired(t *testing.T) {
 	}
 	pr1, pr2, pr3 := 1, 2, 3
 	purgedPrev := mkDep(domain.TargetPreview, &pr1, domain.DeployRetired, old)
+	purgedCanceled := mkDep(domain.TargetPreview, &pr1, domain.DeployCanceled, old)
+	keptMounted := mkDep(domain.TargetPreview, &pr1, domain.DeployRetired, old) // sigue en el clúster
+	maintExec(t, h.Pool, `UPDATE deployments SET torn_down_at=now() WHERE id IN ($1, $2)`, purgedPrev, purgedCanceled)
 	keptPrevRecent := mkDep(domain.TargetPreview, &pr2, domain.DeployRetired, recent)
 	keptPrevReady := mkDep(domain.TargetPreview, &pr3, domain.DeployReady, old)
 	keptProdRetired := mkDep(domain.TargetProduction, nil, domain.DeployRetired, old)
@@ -345,7 +348,7 @@ func TestPurgeExpired(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PurgeExpired: %v", err)
 	}
-	want := store.PurgeStats{Builds: 9, Webhooks: 1, OutboxEvents: 1, Previews: 1, UsageDetail: 4, UsageRollups: 2}
+	want := store.PurgeStats{Builds: 9, Webhooks: 1, OutboxEvents: 1, Previews: 2, UsageDetail: 4, UsageRollups: 2}
 	if stats != want {
 		t.Fatalf("stats=%+v, quiero %+v", stats, want)
 	}
@@ -397,6 +400,8 @@ func TestPurgeExpired(t *testing.T) {
 		name string
 	}{
 		{purgedPrev, 0, "preview retirada vieja"},
+		{purgedCanceled, 0, "preview cancelada vieja"},
+		{keptMounted, 1, "preview retirada vieja sin desmontar"},
 		{keptPrevRecent, 1, "preview retirada reciente"},
 		{keptPrevReady, 1, "preview ready"},
 		{keptProdRetired, 1, "producción retirada"},

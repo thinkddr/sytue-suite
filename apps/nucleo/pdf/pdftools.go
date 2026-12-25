@@ -18,9 +18,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"maps"
 	"math"
 	"slices"
+	"strings"
 
 	_ "golang.org/x/image/bmp"  // «imágenes a PDF» acepta lo que Drive deja combinar
 	_ "golang.org/x/image/tiff" // y un TIFF de escáner, hoja a hoja (hojasTIFF)
@@ -44,6 +44,8 @@ const (
 	// CompresionFuerte reduce también la resolución de las imágenes a 150 ppp,
 	// que sigue imprimiéndose bien y suele partir el tamaño por cinco.
 	CompresionFuerte NivelCompresion = "fuerte"
+	// CompresionAMedida hace lo que digan unas OpcionesDeOptimizar.
+	CompresionAMedida NivelCompresion = "a-medida"
 )
 
 // ResultadoCompresion cuenta qué pasó, para poder enseñarlo en vez de un
@@ -53,6 +55,8 @@ type ResultadoCompresion struct {
 	Despues             int `json:"despues"`
 	ImagenesTocadas     int `json:"imagenes_tocadas"`
 	FlujosRecomprimidos int `json:"flujos_recomprimidos"`
+	// FuentesAligeradas son las que se han quedado con menos letras, o sin su fichero.
+	FuentesAligeradas int `json:"fuentes_aligeradas,omitempty"`
 }
 
 // Ahorro es el porcentaje que se quitó, redondeado. Negativo si engordó, que
@@ -64,16 +68,21 @@ func (r ResultadoCompresion) Ahorro() int {
 	return int(math.Round(float64(r.Antes-r.Despues) * 100 / float64(r.Antes)))
 }
 
-// resolucionObjetivo son los puntos por pulgada a los que se reduce cada nivel.
-// 150 ppp es el umbral clásico: por debajo se nota al imprimir.
-const resolucionObjetivo = 150.0
-
-// calidadJPEG por nivel. 82 es donde la pérdida deja de verse en una foto y el
+// Ajustes es lo que hace cada nivel con las imágenes. 150 ppp es el umbral clásico: por debajo
+// se nota al imprimir. Y 82 es la calidad a la que la pérdida deja de verse en una foto y el
 // fichero ya ha bajado de verdad.
-const (
-	calidadEquilibrada = 82
-	calidadFuerte      = 70
-)
+func (n NivelCompresion) Ajustes() OpcionesDeOptimizar {
+	switch n {
+	case CompresionEquilibrada:
+		foto := AjusteDeImagenes{Calidad: 82}
+		return OpcionesDeOptimizar{Color: foto, Gris: foto}
+	case CompresionFuerte:
+		foto := AjusteDeImagenes{PPP: 150, Desde: 165, Calidad: 70}
+		return OpcionesDeOptimizar{Color: foto, Gris: foto, Lineas: AjusteDeImagenes{PPP: 300}}
+	case CompresionSinPerdida, CompresionAMedida:
+	}
+	return OpcionesDeOptimizar{}
+}
 
 // ComprimirPDF devuelve una copia más pequeña del documento.
 func ComprimirPDF(doc *PDFDoc, nivel NivelCompresion) ([]byte, ResultadoCompresion, error) {
@@ -88,94 +97,29 @@ func ComprimirParaLaWebPDF(doc *PDFDoc, nivel NivelCompresion) ([]byte, Resultad
 }
 
 func comprimirPDF(doc *PDFDoc, nivel NivelCompresion, paraLaWeb bool) ([]byte, ResultadoCompresion, error) {
-	res := ResultadoCompresion{Antes: len(doc.buf)}
-
-	ancho := 0.0
-	for i := 0; i < doc.NumPaginas(); i++ {
-		if p, err := doc.Pagina(i); err == nil && p.Ancho > ancho {
-			ancho = p.Ancho
-		}
-	}
-
-	e := NuevoEnsambladorPDF()
-	e.lineal = paraLaWeb
-	e.comprimir = &ajustesCompresion{nivel: nivel, res: &res, anchoMaxPuntos: ancho}
-	if nivel != CompresionSinPerdida {
-		e.comprimir.mascaras = imagenesDeMascara(doc)
-	}
-	for i := 0; i < doc.NumPaginas(); i++ {
-		if err := e.AnadirPagina(doc, i, 0); err != nil {
-			return nil, res, err
-		}
-	}
-	e.ConservarFormulario(doc)
-	salida, err := e.Bytes()
-	if err != nil {
-		return nil, res, err
-	}
-	res.Despues = len(salida)
-
-	// Si el resultado es MAYOR se devuelve el original: comprimir y entregar algo
-	// más gordo es exactamente lo contrario de lo que pidió el usuario, y que la
-	// herramienta lo detecte vale más que un porcentaje negativo en la pantalla.
-	// Salvo si hubo que repararlo al abrirlo: el original es el fichero roto, y
-	// de 56 dañados que se devolvían así PDFium no abría ninguno. La copia es lo
-	// que se ve, como cuando se guarda (paraAnexar).
-	if res.Despues >= res.Antes && !doc.reparado && !paraLaWeb {
-		res.Despues = res.Antes
-		res.ImagenesTocadas, res.FlujosRecomprimidos = 0, 0
-		return append([]byte(nil), doc.buf...), res, nil
-	}
-	return salida, res, nil
+	o := nivel.Ajustes()
+	o.Web = paraLaWeb
+	return OptimizarPDF(doc, o)
 }
 
-// ajustesCompresion viaja con el ensamblador para que cada flujo copiado pase
-// por aquí.
-type ajustesCompresion struct {
-	nivel NivelCompresion
-	res   *ResultadoCompresion
-	// anchoMaxPuntos es lo ANCHO que puede llegar a dibujarse una imagen: el de
-	// la página más grande del documento.
-	//
-	// Es una cota deliberadamente generosa y no la medida exacta de cada imagen.
-	// Saber cuánto mide dibujada exigiría interpretar el flujo de contenido de
-	// cada página para leer la `cm` que la coloca, y equivocarse ahí reduciría
-	// una imagen que sí necesitaba su resolución. Con el ancho de página se
-	// recorta solo lo que está sobremuestreado SEGURO.
-	anchoMaxPuntos float64
-	// mascaras son las imágenes que otra usa de máscara, que no van a JPEG.
-	mascaras map[int]bool
-}
-
-// tratarFlujo decide qué hacer con un flujo al copiarlo: recomprimirlo,
-// recodificar su imagen o dejarlo como está.
-//
-// Devuelve los datos que hay que escribir y las claves de filtro resultantes.
-func (a *ajustesCompresion) tratarFlujo(doc *PDFDoc, st *pdfStream, dict pdfDict, datos []byte) []byte {
-	filtros := doc.listaDeNombres(st.Dict["Filter"])
-
-	// 1. Imágenes: es donde está el peso de un PDF real.
-	if sub, _ := doc.resolver(st.Dict["Subtype"]).(pdfName); sub == "Image" && a.nivel != CompresionSinPerdida {
-		if nuevos, nuevoDict, ok := a.recodificarImagen(doc, st); ok {
-			a.res.ImagenesTocadas++
-			maps.Copy(dict, nuevoDict)
-			for _, k := range []pdfName{"DecodeParms", "DP", "F"} {
-				delete(dict, k)
-			}
-			return nuevos
+// comprimirDesdeCampos lee el nivel de «nivel», si es para la web de «web», y las opciones de
+// CompresionAMedida, en JSON, de «cambio».
+func comprimirDesdeCampos(doc *PDFDoc, fields map[string]string) ([]byte, ResultadoCompresion, error) {
+	var o OpcionesDeOptimizar
+	switch nivel := NivelCompresion(strings.TrimSpace(fields["nivel"])); nivel {
+	case CompresionSinPerdida, CompresionEquilibrada, CompresionFuerte:
+		o = nivel.Ajustes()
+	case "":
+		o = CompresionEquilibrada.Ajustes()
+	case CompresionAMedida:
+		if err := DecodeOperationJSON(fields["cambio"], "cambio", &o); err != nil {
+			return nil, ResultadoCompresion{}, err
 		}
+	default:
+		return nil, ResultadoCompresion{}, inputError("The level must be sin-perdida, equilibrada, fuerte or a-medida.")
 	}
-
-	// 2. Flujos sin comprimir: se comprimen. Es gratis y es lo que más aparece en
-	// los PDF que genera un programa a mano.
-	if len(filtros) == 0 && len(datos) > 64 {
-		if z := comprimirFlateAlMaximo(datos); len(z) < len(datos) {
-			a.res.FlujosRecomprimidos++
-			dict["Filter"] = pdfName("FlateDecode")
-			return z
-		}
-	}
-	return datos
+	o.Web = fields["web"] == "1"
+	return OptimizarPDF(doc, o)
 }
 
 // --- Imágenes a PDF ----------------------------------------------------------
@@ -447,6 +391,12 @@ func (e *PDFEnsamblador) anadirPaginaDeImagen(im ImagenAPagina) error {
 	// cómo hay que girarla para verla derecha. La página la enseña así, girada
 	// con la matriz: el JPEG sigue viajando intacto.
 	m, ancho, alto := matrizDeOrientacion(im.Datos, ancho, alto)
+	e.paginaConImagen(numImg, m, ancho, alto)
+	return nil
+}
+
+// paginaConImagen añade una página de ancho×alto con esa imagen, ya escrita, puesta con m.
+func (e *PDFEnsamblador) paginaConImagen(numImg int, m matriz, ancho, alto float64) {
 	contenido := "q " + matrizCM(m) + " /Im0 Do Q"
 	numContenido := e.reservar()
 	e.cuerpos[numContenido-1] = objetoSalida{valor: pdfDict{}, flujo: []byte(contenido), esFlujo: true}
@@ -459,7 +409,6 @@ func (e *PDFEnsamblador) anadirPaginaDeImagen(im ImagenAPagina) error {
 		"Contents":  pdfRef{Num: numContenido},
 		"Resources": pdfDict{"XObject": pdfDict{"Im0": pdfRef{Num: numImg}}},
 	}}
-	return nil
 }
 
 // matrizDeOrientacion devuelve la matriz que pone una imagen de ancho×alto
@@ -583,19 +532,25 @@ func muestrasRGBDe(img image.Image) (rgb, alfa []byte) {
 // se enseña, y lo de fuera sigue ahí por si alguien se arrepiente.
 //
 // `margenes` son los puntos que se quitan por cada lado [izq, abajo, der, arriba]
-// de lo que ya se ve: recortar una página recortada recorta más, como en el
+// de lo que ya se ve, y como se ve, también si está girada: recortar una página recortada recorta más, como en el
 // visor, y no vuelve a enseñar lo que su /CropBox escondía. Sin `paginas` (desde 0) se
 // recortan todas.
 func RecortarPDF(doc *PDFDoc, margenes [4]float64, paginas ...int) ([]byte, error) {
+	return recortarConMargenes(doc, "CropBox", margenes, paginas)
+}
+
+func recortarConMargenes(doc *PDFDoc, caja pdfName, margenes [4]float64, paginas []int) ([]byte, error) {
 	for _, m := range margenes {
 		if m < 0 {
 			return nil, fmt.Errorf("pdf: un margen no puede ser negativo")
 		}
 	}
-	return recortarPaginas(doc, func(i int, p PDFPagina) ([4]float64, bool) {
+	return recortarPaginas(doc, caja, func(i int, p PDFPagina) ([4]float64, bool) {
+		// Con cada cuarto de vuelta, el lado que se ve a la izquierda es el siguiente del papel.
+		vuelta := p.Rotacion / 90
+		lado := func(k int) float64 { return margenes[(k-vuelta+4)%4] }
 		return [4]float64{
-			p.Caja[0] + margenes[0], p.Caja[1] + margenes[1],
-			p.Caja[2] - margenes[2], p.Caja[3] - margenes[3],
+			p.Caja[0] + lado(0), p.Caja[1] + lado(1), p.Caja[2] - lado(2), p.Caja[3] - lado(3),
 		}, len(paginas) == 0 || slices.Contains(paginas, i)
 	})
 }

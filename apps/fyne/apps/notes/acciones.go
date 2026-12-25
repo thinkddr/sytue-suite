@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -334,12 +335,12 @@ func (p *Pantalla) editar(id string, pa Parche, conHistorial bool) error {
 func (p *Pantalla) editarCon(id string, pa Parche, conHistorial bool, fusion string) error {
 	ctx, cancel := p.ctx()
 	defer cancel()
-	_, err := p.editarConEntrada(ctx, id, pa, conHistorial, fusion, nil)
+	_, err := p.editarConEntrada(ctx, id, pa, conHistorial, fusion)
 	return err
 }
 
-func (p *Pantalla) editarConEntrada(ctx context.Context, id string, pa Parche, conHistorial bool, fusion string, preparada *api.NoteInput) (api.Note, error) {
-	return p.editarConEntradaConfirmada(ctx, id, pa, conHistorial, fusion, preparada, nil)
+func (p *Pantalla) editarConEntrada(ctx context.Context, id string, pa Parche, conHistorial bool, fusion string) (api.Note, error) {
+	return p.editarConEntradaConfirmada(ctx, id, pa, conHistorial, fusion, nil, nil)
 }
 
 //nolint:gocognit,gocyclo // prepara, pinta, guarda sobre versión y confirma en un solo paso; partirlo separa la comprobación de época de lo que protege.
@@ -763,7 +764,7 @@ func (p *Pantalla) sacar(n Nota) error {
 // colgar, mover y el icono) y lo que sale de la nota al final (calendario, compartir,
 // exportar, adjuntar, información y copiar). Veinte entradas seguidas no se leían.
 //
-//nolint:gocyclo // Las entradas del menú en el orden de NoteCard.tsx y NoteTree.tsx, cada una con su condición.
+//nolint:gocognit,gocyclo // Las entradas del menú en el orden de NoteCard.tsx y NoteTree.tsx, cada una con su condición.
 func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	t := p.tr.T
 	var el []fyne.CanvasObject
@@ -822,6 +823,12 @@ func (p *Pantalla) menuNota(n Nota, enArbol bool) *ui.Menu {
 	}
 	if !enArbol {
 		p.entradasDeMarcas(n, entrada)
+	}
+	if p.puedeDividir(n) {
+		entrada("note.split", func() { p.dividir(n) })
+	}
+	if p.puedePasarCasillas(n) {
+		entrada("note.boxesToTasks", func() { p.pasarCasillas(n) })
 	}
 	cortar()
 
@@ -1039,7 +1046,19 @@ func (p *Pantalla) descargar(nombre string, cuerpo io.Reader) {
 		p.avisar(ui.AvisoPeligro, p.tr.T("error.loadFailed", nil), "")
 		return
 	}
-	p.avisar(ui.AvisoExito, filepath.Base(ruta), "")
+	if ui.EsMovil() { // en el teléfono se comparte, y no hay fichero que abrir
+		p.avisar(ui.AvisoExito, filepath.Base(ruta), "")
+		return
+	}
+	p.enHilo(func() {
+		p.avisarConAccion(p.tr.T("file.downloaded", i18n.Vars{"name": filepath.Base(ruta)}), "common.open", func() {
+			p.iniciar(func() {
+				if ficheros.Abrir(ruta) != nil {
+					p.avisar(ui.AvisoPeligro, p.tr.T("error.loadFailed", nil), "")
+				}
+			})
+		})
+	})
 }
 
 // guardarCuaderno es el `guardarCuaderno` de la web: crea (`id` vacío) o cambia, vuelve
@@ -1106,6 +1125,8 @@ func (p *Pantalla) borrarCuaderno(c Cuaderno) {
 		if p.activo.ID == c.ID {
 			p.activo, p.notas, p.lienzo.Seleccionada = Cuaderno{}, nil, ""
 		}
+		p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito,
+			p.tr.T("notebook.deleted", i18n.Vars{"title": cmp.Or(c.Titulo, p.tr.T("notebook.untitled", nil))}), ""))
 	})
 	p.cargarCuadernos()
 }
@@ -1118,11 +1139,16 @@ func (p *Pantalla) rehacer()  { p.historia(p.hist.Rehacer, "history.redone") }
 // historial (Historial.DeshacerEsta) y no el último: entre el aviso y la pulsación puede
 // haber pasado otra cosa.
 func (p *Pantalla) avisarConDeshacer(titulo string, paso uint64) {
-	a := ui.NuevoAviso(ui.AvisoExito, titulo, "")
-	a.RotuloAccion = p.tr.T("history.undo", nil)
-	a.AlPulsarAccion = func() {
+	p.avisarConAccion(titulo, "history.undo", func() {
 		go p.historia(func() (string, error) { return p.hist.DeshacerEsta(paso) }, "history.undone")
-	}
+	})
+}
+
+// avisarConAccion es un aviso de éxito con su botón: «Deshacer» de lo que no es del cuaderno
+// abierto —y por eso no entra en el historial—, o «Abrir» donde ha caído algo.
+func (p *Pantalla) avisarConAccion(titulo, rotulo string, f func()) {
+	a := ui.NuevoAviso(ui.AvisoExito, titulo, "")
+	a.RotuloAccion, a.AlPulsarAccion = p.tr.T(rotulo, nil), f
 	p.avisos.Notificar(a)
 }
 

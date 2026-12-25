@@ -130,15 +130,17 @@ test.each(['parent', 'newer'])(
       if (changed === 'parent') await drive.delete('folder', x.folder);
       else await drive.upload(x.folder, 'History.txt', 'text/plain', new Blob(['C']));
       const before = f.sends.length;
-      await expect(drive.restoreVersion(id, 1)).rejects.toThrow(
-        changed === 'parent' ? 'not_found' : 'conflict',
-      );
-      expect(f.sends).toHaveLength(before);
       if (changed === 'parent') {
+        await expect(drive.restoreVersion(id, 1)).rejects.toThrow('not_found');
+        expect(f.sends).toHaveLength(before);
         await drive.restore('folder', x.folder);
-        await drive.restoreVersion(id, 1);
-        expect(await content(drive, id)).toBe('A');
       }
+      // Sobre lo que hay ahora, no sobre lo de cuando se cortó: la C sigue en el historial.
+      await drive.restoreVersion(id, 1);
+      expect(await content(drive, id)).toBe('A');
+      expect((await drive.versions(id)).versions.map((v) => v.version)).toEqual(
+        changed === 'parent' ? [3, 2, 1] : [4, 3, 2, 1],
+      );
     } finally {
       await x.close();
     }
@@ -181,6 +183,13 @@ test.each(['raw', 'source', 'base', 'target'])(
       await f.cache.write(key, next);
       next.fill(0);
       const before = f.sends.length;
+      if (field === 'base') {
+        // No parte de lo que hay: se olvida entera y se hace de nuevo desde el catálogo.
+        await drive.restoreVersion(id, 1);
+        expect(await content(drive, id)).toBe('A');
+        expect((await f.cache.listIDs()).includes(key)).toBe(false);
+        return;
+      }
       await expect(drive.restoreVersion(id, 1)).rejects.toThrow();
       expect(f.sends).toHaveLength(before);
     } finally {

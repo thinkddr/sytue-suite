@@ -124,16 +124,17 @@ func TestLaCintaMideLoQueLaWeb(t *testing.T) {
 		t.Fatalf("la pestaña de Inicio tiene %d grupos; la web, Herramientas y Trazo", len(grupos))
 	}
 	// `RibbonGroup`: 6 + min-h-11 (44) + gap-0.5 (2) + leyenda leading-none (11)
-	// + pb-1 (4) = 67. Ocho `w-8` con gap-0.5 y px-1.5 suman 282 de ancho.
+	// + pb-1 (4) = 67. Nueve `w-8` con gap-0.5 y px-1.5 suman 316 de ancho
+	// (medido en Chromium el 2026-12-24).
 	g0, g1 := absoluta(grupos[0]), absoluta(grupos[1])
 	if !cerca32(g0.X, 4) || !cerca32(g0.Y, 42) || !cerca32(grupos[0].Size().Height, 67) {
 		t.Errorf("Herramientas está en %v y mide %v; la web: 4,42 y 67 de alto", g0, grupos[0].Size())
 	}
-	if !cerca32(grupos[0].Size().Width, 282) {
-		t.Errorf("Herramientas mide %g de ancho; la web, 282", grupos[0].Size().Width)
+	if !cerca32(grupos[0].Size().Width, 316) {
+		t.Errorf("Herramientas mide %g de ancho; la web, 316", grupos[0].Size().Width)
 	}
-	if !cerca32(g1.X, 290) {
-		t.Errorf("Trazo empieza en x=%g; la web, 290", g1.X)
+	if !cerca32(g1.X, 324) {
+		t.Errorf("Trazo empieza en x=%g; la web, 324", g1.X)
 	}
 }
 
@@ -385,7 +386,7 @@ func TestLaPantallaAbreYDibujaPorLotes(t *testing.T) {
 
 // TestLaCintaConservaLosGruposEnElMovil: Ribbon.tsx real en Chromium a 360×740,
 // CSS1Compat, Figtree cargada y raíz 16, medido de nuevo el 2026-10-16 con el
-// `RibbonGroup` de una fila: los grupos shrink-0 conservan 180 y 304,75 dentro del
+// `RibbonGroup` de una fila: los grupos shrink-0 conservan 316 y 304,75 dentro del
 // scroll horizontal, sin rótulo por debajo de md (52 de alto), y el quinto botón sigue
 // en 146,52, sin envolver. La cinta mide 97. El segundo medía 280,75 hasta el
 // 2026-11-29: son los 24 del aire de la paleta (`gap-1.5 px-0.5` en vez de los 2 px del
@@ -410,7 +411,7 @@ func TestLaCintaConservaLosGruposEnElMovil(t *testing.T) {
 	if len(grupos) != 2 {
 		t.Fatalf("hay %d grupos", len(grupos))
 	}
-	for i, quiero := range []float32{282, 304.391} {
+	for i, quiero := range []float32{316, 304.391} {
 		if got := grupos[i].Size().Width; math.Abs(float64(got-quiero)) > 0.05 {
 			t.Errorf("el grupo %d mide %g de ancho; la web, %g", i, got, quiero)
 		}
@@ -461,14 +462,14 @@ func TestLaCintaTactilSeDesplazaConElDedoSinEnvolver(t *testing.T) {
 	}
 	tira, banda := deslizadores[0], deslizadores[1]
 	// La tira de pestañas desborda a 360 y llega hasta «Ver» arrastrando con el dedo.
-	tira.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(-1000, 0)})
+	tira.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(-2000, 0)})
 	tira.DragEnd()
 	ultima := pestanas[len(pestanas)-1]
 	if p := absoluta(ultima); tira.X() == 0 || p.X+ultima.Size().Width > 360+0.5 {
 		t.Fatalf("el dedo no lleva la última pestaña a la vista: X=%g, pos=%v/%v", tira.X(), p, ultima.Size())
 	}
 	// La banda de «Anotar» desborda a 360 y llega hasta el control de grosor arrastrando.
-	banda.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(-1000, 0)})
+	banda.Dragged(&fyne.DragEvent{Dragged: fyne.NewDelta(-2000, 0)})
 	banda.DragEnd()
 	ultimoGrupo := b.grupos[len(b.grupos)-1]
 	if p := absoluta(ultimoGrupo); banda.X() == 0 || p.X+ultimoGrupo.Size().Width > 360+0.5 {
@@ -621,14 +622,13 @@ const plazoDeEspera = 2 * time.Minute
 // (`trasRed`). La respuesta se pinta con `fyne.Do`, y el driver de pruebas del fork lo
 // deja para la rutina del test: sin el `DoAndWait` de cada vuelta no llegaría nunca.
 // TestOtroDocumentoEmpiezaDeCero: abrir otro PDF es, en la web, cargar otra página. Ni la
-// herramienta, ni la pestaña de la cinta, ni el grosor, ni el panel con su pestaña pasan
-// al nuevo.
+// herramienta, ni la pestaña de la cinta, ni el panel con su pestaña pasan al nuevo.
 func TestOtroDocumentoEmpiezaDeCero(t *testing.T) {
 	p, _, listo, cerrar := abrirParaAnotar(t)
 	defer cerrar()
 	viejo := p.panel
 	fyne.DoAndWait(func() {
-		p.barra.Herramienta, p.barra.activa, p.barra.Grosor = Censura, PestFirmar, GrosorPorDefecto+3
+		p.barra.Herramienta, p.barra.activa = Censura, PestFirmar
 		p.panel.Abrir(PanelBuscar)
 		p.PanelAbierto, p.DosPaginas = true, true
 	})
@@ -637,8 +637,8 @@ func TestOtroDocumentoEmpiezaDeCero(t *testing.T) {
 	esperarRed(t, listo) // el contenido
 	esperarRed(t, listo) // el primer lote
 	b := p.barra
-	if b.Herramienta != Mano || b.activa != PestInicio || b.Grosor != GrosorPorDefecto {
-		t.Errorf("la cinta sigue con la herramienta %d en la pestaña %d y grosor %d", b.Herramienta, b.activa, b.Grosor)
+	if b.Herramienta != Mano || b.activa != PestInicio {
+		t.Errorf("la cinta sigue con la herramienta %d en la pestaña %d", b.Herramienta, b.activa)
 	}
 	if p.panel == viejo || p.panel.Abierto() != PanelPaginas || p.PanelAbierto || p.DosPaginas {
 		t.Errorf("el panel del documento anterior pasa al nuevo (en %d, abierto %v, dos páginas %v)", p.panel.Abierto(), p.PanelAbierto, p.DosPaginas)
@@ -683,7 +683,7 @@ func TestElGrosorLlevaElPrimarioDeLaSuite(t *testing.T) {
 		t.Fatal("el grosor tiene que ser el deslizador de la suite, no el rango de Chromium")
 	}
 	a := absoluta(d)
-	cerca(t, "el grosor x", a.X, 524.391)
+	cerca(t, "el grosor x", a.X, 558.375)
 	cerca(t, "el centro del grosor", a.Y+d.Size().Height/2, 62+8)
 	cerca(t, "el grosor ancho", d.Size().Width, 64)
 }

@@ -163,6 +163,12 @@ func TestCapasDelDocumento(t *testing.T) {
 	e.elegir(t, w, "Fondo", "Borrar con su contenido")
 	mira("al borrar", "«Plano»", "25 Cotas sí", "9 Capa sin nombre sí fija")
 	enfocada("Cotas")
+	e.elegir(t, w, "Cotas", "Juntar con «Capa sin nombre»")
+	mira("con una sola", "9 Capa sin nombre sí fija")
+	if _, dice := e.abrirMenu(t, w, "Capa sin nombre"); strings.Join(dice, " ") != "Renombrar -Subir -Bajar Borrar con su contenido" {
+		t.Errorf("de una sola se ofrece %q", dice)
+	}
+	fyne.DoAndWait(func() { w.Canvas().Focused().TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape}) })
 	fyne.DoAndWait(func() { accionDe(t, p.panel.raiz, "Aplanar las capas").AlPulsar() })
 	mira("al aplanar")
 	if w.Canvas().Focused() != nil {
@@ -170,6 +176,38 @@ func TestCapasDelDocumento(t *testing.T) {
 	}
 	if d.versiones(d.ficheros[0].ID) < 2 {
 		t.Error("no se guarda")
+	}
+}
+
+func TestAlBorrarLaUltimaCapaElFocoPasaALaDeAntes(t *testing.T) {
+	for _, repintar := range []bool{false, true} {
+		p, e, _, w := conPanelDeCapas(t, conCapas())
+		antes := p.Contenido
+		m, _ := e.abrirMenu(t, w, "Capa sin nombre")
+		fyne.DoAndWait(func() {
+			m["Borrar con su contenido"].TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+			if repintar { // mientras se borra
+				e.rehacer()
+			}
+		})
+		e.leido(t, antes)
+		if f := w.Canvas().Focused(); f != fyne.Focusable(e.deMenu(t, "Muros")) {
+			t.Errorf("repintando %v, tiene el foco %T", repintar, f)
+		}
+	}
+}
+
+// Si al final no se borra, el cambio siguiente no se lleva el foco a otra.
+func TestTrasNoPoderBorrarUnaCapaElFocoNoSeVa(t *testing.T) {
+	p, e, _, w := conPanelDeCapas(t, conCapas())
+	fyne.DoAndWait(func() { e.analisis.Capas[0].ID = 999 }) // el motor no la encuentra
+	e.elegir(t, w, "Fondo", "Borrar con su contenido")
+	hasta(t, func() bool { return p.Error != "" && !p.Trabajando })
+	antes := p.Contenido
+	e.elegir(t, w, "Muros", "Subir")
+	e.leido(t, antes)
+	if f := w.Canvas().Focused(); f != fyne.Focusable(e.deMenu(t, "Muros")) {
+		t.Errorf("tiene el foco %T", f)
 	}
 }
 
@@ -255,4 +293,26 @@ func TestLasCapasNoSeTocanMientrasSeLeen(t *testing.T) {
 			t.Errorf("de otro documento: %q", e.lista())
 		}
 	})
+}
+
+// Las capas de antes no se siguen viendo en otra página, ni si al volver a leer no se puede.
+func TestLasCapasDeAntesNoSeQuedan(t *testing.T) {
+	_, e, _, _ := conPanelDeCapas(t, conCapas())
+	antes := e.analisis
+	fyne.DoAndWait(func() {
+		e.l.PaginaActual = 2 // que no hay
+		e.alCambiarPagina()
+		if len(e.lista()) > 0 {
+			t.Errorf("en otra página: %q", e.lista())
+		}
+	})
+	hasta(t, func() bool { return !e.cargando })
+	fyne.DoAndWait(func() {
+		e.analisis = antes
+		e.analizar()
+	})
+	hasta(t, func() bool { return !e.cargando })
+	if hay := e.lista(); len(hay) > 0 || !strings.Contains(textoDe(e.vista), e.t("pdf.edit.failed")) {
+		t.Errorf("sin poder leer: %q", hay)
+	}
 }

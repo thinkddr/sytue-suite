@@ -449,7 +449,7 @@ func (c *CabeceraPanel) CreateRenderer() fyne.WidgetRenderer {
 	c.cerrar.Lado, c.cerrar.TamIcono = ui.LadoIconoLG, GlifoCerrarPanel
 	c.objetos = []fyne.CanvasObject{c.fondo, c.titulo, c.subtit, c.cerrar}
 	if c.Volver != nil {
-		c.volver = ui.NuevoBotonIcono(iconos.ChevronIzquierda, c.RotuloVolver, c.Volver).SobreBanda()
+		c.volver = ui.EsAtras(ui.NuevoBotonIcono(iconos.ChevronIzquierda, c.RotuloVolver, c.Volver).SobreBanda())
 		c.volver.Lado, c.volver.TamIcono = ui.LadoIconoLG, GlifoCerrarPanel
 		c.objetos = append(c.objetos, c.volver)
 	}

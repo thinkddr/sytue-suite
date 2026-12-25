@@ -162,7 +162,7 @@ test('el contador y las acciones comparten sitio con el ratón', () => {
 
 test('sin cuadernos dentro de otros no se reserva el hueco de la flecha', () => {
   const hueco = (h: HTMLElement, id: string) =>
-    fila(h, id).querySelector('span.w-\\[13px\\]') !== null;
+    fila(h, id).querySelector('span.w-4[aria-hidden]') !== null;
   const plano = arbol([cuaderno('a', 'Uno'), cuaderno('b', 'Dos')]);
   expect(hueco(plano, 'a')).toBe(false);
   render(null, plano);

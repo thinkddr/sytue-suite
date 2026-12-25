@@ -68,7 +68,7 @@ func Voces(idioma string) []string {
 func vocesDe(lista, idioma string) []string {
 	var out []string
 	for linea := range strings.SplitSeq(lista, "\n") {
-		if m := lineaDeVoz.FindStringSubmatch(linea); len(m) > 2 && m[2] == lengua(idioma) && !slices.Contains(out, m[1]) {
+		if m := lineaDeVoz.FindStringSubmatch(linea); len(m) > 2 && lengua(m[2]) == lengua(idioma) && !slices.Contains(out, m[1]) {
 			out = append(out, m[1])
 		}
 	}
@@ -109,10 +109,14 @@ func ritmoDeSAPI(velocidad float64) int {
 	return int(math.Round(min(max(10*math.Log(velocidad)/math.Log(3), -10), 10)))
 }
 
-// lengua es la parte del idioma que entienden las voces: «es» de «es-ES».
+// lengua es la parte del idioma que entienden las voces: «es» de «es-ES». El noruego se
+// declara con dos códigos, y las voces llevan el suyo.
 func lengua(idioma string) string {
 	l, _, _ := strings.Cut(strings.ReplaceAll(idioma, "_", "-"), "-")
-	return strings.ToLower(l)
+	if l = strings.ToLower(l); l == "no" {
+		return "nb"
+	}
+	return l
 }
 
 // lineaDeVoz es una línea de `say -v '?'`: el nombre (que puede llevar espacios y
@@ -128,7 +132,7 @@ func vozDe(lista, idioma string) string {
 	primera := ""
 	for linea := range strings.SplitSeq(lista, "\n") {
 		m := lineaDeVoz.FindStringSubmatch(linea)
-		if len(m) < 4 || m[2] != l {
+		if len(m) < 4 || lengua(m[2]) != l {
 			continue
 		}
 		if region != "" && strings.EqualFold(m[3], region) {

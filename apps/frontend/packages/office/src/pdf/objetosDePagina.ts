@@ -36,6 +36,10 @@ export interface ObjetoDePagina extends DePagina {
   trazo?: string;
   /** El de su línea, en puntos. */
   grosor?: number;
+  /** De 0 a 1; sin ella, no deja ver nada de lo de debajo. */
+  opacidad?: number;
+  /** La caja que tendría sin los recortes que le tapan una parte; sin ella, se ve entero. */
+  entera?: Rect;
 }
 
 /** Lo que se les hace a los elegidos (`CambioDeObjeto` del motor). */
@@ -53,6 +57,12 @@ export interface CambioDeObjeto {
   relleno?: string;
   trazo?: string;
   grosor?: number;
+  /** Mayor que 0 y hasta 1. */
+  opacidad?: number;
+  /** La caja de la página por la que se ve uno solo. */
+  recorte?: Rect;
+  /** Sin los recortes que les tapan una parte. */
+  sin_recorte?: boolean;
 }
 
 export interface Objetos {
@@ -67,6 +77,9 @@ export interface Objetos {
   /** Los cambios van a todas las páginas donde está en el mismo sitio, hasta elegir otro. */
   enTodas: boolean;
   setEnTodas: (si: boolean) => void;
+  /** Del elegido se mueve lo que se ve de él, y no él, hasta elegir otro. */
+  recortando: boolean;
+  setRecortando: (si: boolean) => void;
   cambiar: (cambio: CambioDeObjeto, fichero?: File) => Promise<boolean>;
   /** Pone una imagen nueva en esa caja y la deja elegida. */
   poner: (pagina: number, rect: Rect, fichero: File) => Promise<boolean>;
@@ -80,6 +93,10 @@ const esForma = (o: ObjetoDePagina): boolean => o.tipo === 'forma';
 /** El valor de todos, si es el mismo. */
 const comun = <T>(vs: readonly T[]): T | undefined =>
   vs.every((v) => v === vs[0]) ? vs[0] : undefined;
+
+/** La opacidad de los elegidos, en tanto por ciento; sin definir si no es la misma en todos. */
+export const opacidadDe = (elegidos: readonly ObjetoDePagina[]): number | undefined =>
+  comun(elegidos.map((o) => Math.round((o.opacidad ?? 1) * 100)));
 
 /** Cómo se pintan las formas elegidas: lo que enseñan y dejan hacer sus controles. */
 export interface Aspecto {
@@ -212,6 +229,7 @@ export function useObjetos(p: {
 }): Objetos {
   const { activa, conFormas, fuente, clave, contenido, paginaActual, aplicar, onError, t } = p;
   const [enTodas, setEnTodas] = useState(false);
+  const [recortando, setRecortando] = useState(false);
   const leer = useCallback(
     (paginas: string) =>
       conFormas
@@ -270,6 +288,7 @@ export function useObjetos(p: {
       const sigue =
         e?.pagina === elegidos?.pagina && e?.ids.some((id) => elegidos?.ids.includes(id));
       if (!sigue) setEnTodas(false);
+      setRecortando(false);
       fijar(e);
     },
     [elegidos, fijar],
@@ -329,6 +348,8 @@ export function useObjetos(p: {
     hayOtras: (contenido?.total ?? 0) > 1,
     enTodas,
     setEnTodas,
+    recortando: recortando && elegidos?.ids.length === 1,
+    setRecortando,
     cambiar,
     poner,
   };

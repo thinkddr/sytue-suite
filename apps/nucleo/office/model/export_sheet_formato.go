@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // Exportación a OOXML del formato de una hoja (ver sheet_formato.go): el registro de
@@ -43,6 +46,8 @@ type xlsxStyles struct {
 	dxfs    []string
 	idx     map[string]int // «f:<xml>», «r:<xml>», «b:<xml>», «d:<xml>» -> índice en su lista
 	xfIdx   map[xfKey]int
+	// dinamicas: alguna fórmula es una matriz dinámica, y el libro lleva sus metadatos.
+	dinamicas bool
 }
 
 const (
@@ -168,7 +173,8 @@ func (x *xlsxStyles) xfFor(c cellVal) int {
 		k.horiz = c.alinear
 	}
 	k.vert = map[string]string{"top": "top", "middle": "center", "bottom": "bottom"}[c.estilo.Valign]
-	k.ajustarTexto = c.estilo.Wrap
+	// Excel solo enseña el salto de línea de una celda si ajusta el texto.
+	k.ajustarTexto = c.estilo.Wrap || strings.Contains(c.raw, "\n") && !c.isForm
 	k.desbloqueada, k.oculta = c.estilo.desbloqueada(), c.estilo.Hidden
 	k.giro, k.reducir = giroXlsx(c.estilo.Rot), c.estilo.Shrink
 	if k.sangria = min(max(c.estilo.Indent, 0), maxSangria); k.sangria > 0 && k.horiz == "" {
@@ -302,13 +308,8 @@ func celdasConFormato(sd sheetData) []cellVal {
 		extra++
 		cells = append(cells, cellVal{ref: ref, row: row, col: col, estilo: st, soloFormato: true})
 	}
-	slices.SortFunc(cells, func(a, b cellVal) int {
-		if a.row != b.row {
-			return a.row - b.row
-		}
-		return a.col - b.col
-	})
-	return cells
+	slices.SortFunc(cells, porPosicion)
+	return sd.calculo.calcular(sd, cells)
 }
 
 // operadorCelda es el `operator` de un `cfRule` `cellIs` y el de una validación.
@@ -370,7 +371,7 @@ func reglaXlsx(r condRule, rg rango, prio int, st *xlsxStyles) string {
 		if !ok || f == "" {
 			return ""
 		}
-		return `<cfRule type="expression"` + d + p + `><formula>` + xmlEscape(f) + `</formula></cfRule>`
+		return `<cfRule type="expression"` + d + p + `><formula>` + xmlEscape(formulaXlsx(f, "")) + `</formula></cfRule>`
 	case "top", "bottom":
 		d, ok := conRelleno()
 		if !ok || r.Rank <= 0 {
@@ -468,29 +469,20 @@ func validacionXlsx(v dataValidation, rg rango) string {
 	case "", "list":
 		tipo = "list"
 		if f1 = strings.TrimPrefix(strings.TrimSpace(v.Formula), "="); f1 != "" {
+			f1 = formulaXlsx(f1, "")
 			break // la lista sale de un rango o de un nombre
 		}
-		lit := ""
-		for _, val := range v.Values {
-			val = strings.ReplaceAll(val, `"`, `""`)
-			if len(lit)+len(val)+1 > 253 { // el literal de Excel cabe en 255 caracteres
-				break
-			}
-			if lit != "" {
-				lit += ","
-			}
-			lit += val
-		}
-		if lit == "" {
+		if len(v.Values) == 0 {
 			return ""
 		}
-		f1 = `"` + lit + `"`
+		f1 = listaLiteral(v.Values)
 	case "formula":
 		tipo = "custom"
 		f1 = strings.TrimPrefix(strings.TrimSpace(v.Formula), "=")
 		if f1 == "" {
 			return ""
 		}
+		f1 = formulaXlsx(f1, "")
 	case "number", "date", "textLength":
 		tipo = map[string]string{"number": "decimal", "date": "date", "textLength": "textLength"}[v.Type]
 		if v.Type == "number" && v.Integer {
@@ -521,6 +513,51 @@ func validacionXlsx(v dataValidation, rg rango) string {
 		x += `<formula2>` + xmlEscape(f2) + `</formula2>`
 	}
 	return x + `</dataValidation>`
+}
+
+// listaLiteral es una lista escrita en la propia validación.
+func listaLiteral(valores []string) string {
+	return `"` + strings.ReplaceAll(strings.Join(valores, ","), `"`, `""`) + `"`
+}
+
+// listasAparte lleva a una hoja oculta las listas que Excel no admite escritas en la validación:
+// las de más de 255 caracteres y las que tienen una coma en un valor. Cortarlas rechazaría
+// valores que aquí valen.
+func (m *sheetModel) listasAparte() {
+	const maxLiteral = 255
+	aparte := sheetData{Hidden: true, Cells: map[string]string{}}
+	for i := 1; aparte.Name == "" || m.hojaLlamada(aparte.Name); i++ {
+		aparte.Name = "Listas" + strings.Repeat("_", i-1)
+	}
+	col := 0
+	for i := range m.Sheets {
+		for j := range m.Sheets[i].Validations {
+			v := &m.Sheets[i].Validations[j]
+			if v.Type != "" && v.Type != "list" || v.Formula != "" || len(v.Values) == 0 {
+				continue
+			}
+			conComa := slices.ContainsFunc(v.Values, func(s string) bool { return strings.Contains(s, ",") })
+			if !conComa && utf8.RuneCountInString(listaLiteral(v.Values)) <= maxLiteral {
+				continue
+			}
+			col++
+			for f, valor := range v.Values {
+				if strings.HasPrefix(valor, "=") || strings.HasPrefix(valor, "'") {
+					valor = formula.TextoForzado(valor)
+				}
+				aparte.Cells[A1Ref(f+1, col)] = escaparCelda(valor)
+			}
+			letra := strings.TrimRight(A1Ref(1, col), "1")
+			v.Formula = "=" + aparte.Name + "!$" + letra + "$1:$" + letra + "$" + strconv.Itoa(len(v.Values))
+		}
+	}
+	if col > 0 {
+		m.Sheets = append(m.Sheets, aparte)
+	}
+}
+
+func (m *sheetModel) hojaLlamada(n string) bool {
+	return slices.ContainsFunc(m.Sheets, func(s sheetData) bool { return strings.EqualFold(s.Name, n) })
 }
 
 // maxTituloMensaje es lo que admite Excel en el título de un mensaje de entrada.

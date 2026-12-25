@@ -38,7 +38,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -461,9 +460,9 @@ func (h *anfitrionCorreo) decidido(life context.Context, owner auth.IdentitySnap
 // enseñarSinAcceso explica que la cuenta no tiene acceso (Rooms, con Sytue ID en
 // vivo), con «Reintentar». Ni Matrix ni la bóveda: no abrirían.
 func (h *anfitrionCorreo) enseñarSinAcceso() {
-	vacio := ui.NuevoVacioError(h.translate("vault.accessDenied"), "") // DS-06: no es una lista vacía
-	vacio.Accion = ui.NuevoBoton(h.translate("action.retry"), h.reintentar)
-	h.enseñar(vacio)
+	aviso := ui.NuevoDesbloqueo(ui.DesbloqueoFallo, h.translate("vault.attention"), h.translate("vault.accessDenied"))
+	aviso.Marca = marcaDe("mail")
+	h.enseñar(aviso.Con(botonDesbloqueo(h.translate("action.retry"), ui.Primario, false, h.reintentar)))
 }
 
 // aprenderRetirada es lo que una respuesta clara de Rooms enseña de la retirada de
@@ -628,7 +627,7 @@ func (h *anfitrionCorreo) bovedaLista(life context.Context, owner auth.IdentityS
 //
 //nolint:contextcheck // Ver arriba.
 func (h *anfitrionCorreo) pedirIdentificacion() {
-	h.enseñar(nuevaVistaReidentificar(h.translate, func() { h.registrarFirma(true) }, func() { h.registrarFirma(false) }).raiz)
+	h.enseñar(pantallaReidentificar(h.translate, func() { h.registrarFirma(true) }, func() { h.registrarFirma(false) }))
 }
 
 // registrarFirma vuelve a entrar en Sytue ID (si `entrar`) y registra la clave de
@@ -743,8 +742,8 @@ func (h *anfitrionCorreo) fallarAbierta(err error) {
 	if falloAjenoALoGuardado(err) {
 		return
 	}
-	if vacio, ok := h.slot.Objects[0].(*ui.Vacio); ok {
-		conSalidaVaciar(vacio, h.translate, h.pedirVaciado)
+	if aviso, ok := h.slot.Objects[0].(*ui.Desbloqueo); ok {
+		conSalidaVaciar(aviso, h.translate, h.pedirVaciado)
 	}
 }
 
@@ -755,8 +754,8 @@ func (h *anfitrionCorreo) pedirVaciado() {
 		return
 	}
 	life, owner, aviso := h.life, h.owner, h.slot.Objects[0]
-	if vacio, ok := aviso.(*ui.Vacio); ok {
-		if boton, ok := vacio.AccionSecundaria.(*ui.Boton); ok {
+	if d, ok := aviso.(*ui.Desbloqueo); ok {
+		if boton, ok := d.Discreta.(*ui.Boton); ok {
 			boton.Cargando = true
 			boton.Refresh()
 		}
@@ -766,7 +765,7 @@ func (h *anfitrionCorreo) pedirVaciado() {
 		h.dispatch(func() {
 			// Si entretanto se reintentó o cambió la cuenta, la pregunta ya no viene a cuento.
 			if h.actual(life, owner) && !h.ocupado && h.slot.Objects[0] == aviso {
-				h.enseñar(confirmacionVaciar(h.translate, clavesVaciar("mail", sinCopia), h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+				h.enseñar(confirmacionVaciar(h.translate, "mail", sinCopia, h.vaciar, func() { h.fallarAbierta(h.fallo) }))
 			}
 		})
 	}()
@@ -792,10 +791,9 @@ func (h *anfitrionCorreo) fallar(err error) {
 	h.soltarBoveda()
 	// Con el código corto, como Drive y la puerta (CodigoFallo): sin él, en producción
 	// no había forma de saber qué contestó Sytue ID. Una fusión en curso no es un
-	// fallo: se dice sin rojo (vacioDeFallo).
-	vacio := vacioDeFallo(h.translate, "el correo de la bóveda", err)
-	vacio.Accion = ui.NuevoBoton(h.translate("action.retry"), h.reintentar)
-	h.enseñar(vacio)
+	// fallo: se dice sin rojo (PantallaDeFallo).
+	aviso := PantallaDeFallo(h.translate, "mail", "el correo de la bóveda", err)
+	h.enseñar(aviso.Con(botonDesbloqueo(h.translate("action.retry"), ui.Primario, false, h.reintentar)))
 	if h.estado != nil {
 		h.estado(ApplicationFailed, err)
 	}
@@ -853,7 +851,7 @@ func (h *anfitrionCorreo) cerrar() {
 }
 
 func (h *anfitrionCorreo) enseñarCargando() {
-	h.enseñar(container.NewBorder(nil, widget.NewProgressBarInfinite(), nil, nil, ui.NuevoVacio(h.translate("state.loading"), "")))
+	h.enseñar(PantallaAbriendo(h.translate, "mail"))
 }
 
 func (h *anfitrionCorreo) enseñar(object fyne.CanvasObject) {

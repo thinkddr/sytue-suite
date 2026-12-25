@@ -37,7 +37,8 @@ const (
 // lectorDeObjetos recorre una página y junta sus imágenes y, si se piden, sus formas.
 type lectorDeObjetos struct {
 	n        *nivelDeContenido
-	e        *ejecucion // el color y el grosor vigentes; nil si solo van las imágenes
+	e        *ejecucion // el color, el grosor y la opacidad vigentes
+	formas   bool
 	camino   []int
 	abiertos []*pdfStream
 	// juntos los comparten la página y sus formularios.
@@ -47,15 +48,19 @@ type lectorDeObjetos struct {
 type objetosJuntos struct {
 	todos            []ObjetoDePagina
 	imagenes, formas int
+	// alPintar, si no es nil, ve el trazado de cada forma: los operadores de desde hasta el k.
+	alPintar func(n *nivelDeContenido, desde, k int, st *estadoG, f ObjetoDePagina)
 }
 
 func (d *PDFDoc) objetosColocados(p PDFPagina, contenido []byte, pagina int, formas bool) []ObjetoDePagina {
-	l := &lienzo{d: d, ocgApagados: d.ocgApagados()}
-	if formas {
-		l.texto = &recolectorTexto{} // que no calcule máscaras ni pinte motivos
-	}
-	t := &lectorDeObjetos{juntos: &objetosJuntos{}}
-	t.leer(l.nivelDePagina(p, contenido), estadoInicial(identidad), formas)
+	return d.leerObjetos(p, contenido, pagina, formas, &objetosJuntos{})
+}
+
+func (d *PDFDoc) leerObjetos(p PDFPagina, contenido []byte, pagina int, formas bool, juntos *objetosJuntos) []ObjetoDePagina {
+	// Recogiendo texto, ni calcula máscaras ni pinta motivos.
+	l := &lienzo{d: d, ocgApagados: d.ocgApagados(), texto: &recolectorTexto{}}
+	t := &lectorDeObjetos{juntos: juntos, formas: formas}
+	t.leer(l.nivelDePagina(p, contenido), estadoInicial(identidad))
 	out := slices.DeleteFunc(t.juntos.todos, func(o ObjetoDePagina) bool { return cajaVacia(cajaComun(o.Rect, p.Caja)) })
 	for i := range out {
 		out[i].Pagina = pagina
@@ -66,12 +71,8 @@ func (d *PDFDoc) objetosColocados(p PDFPagina, contenido []byte, pagina int, for
 	return out
 }
 
-func (t *lectorDeObjetos) leer(n *nivelDeContenido, inicial estadoG, formas bool) {
+func (t *lectorDeObjetos) leer(n *nivelDeContenido, inicial estadoG) {
 	t.n = n
-	if !formas {
-		n.recorrer(t.dibujo)
-		return
-	}
 	inicial.ctm = n.base
 	t.e = n.l.nuevaEjecucion(n.recursos, inicial)
 	n.recorrerTodo(t.operador, t.dibujo)
@@ -86,6 +87,11 @@ var cambiaElColor = map[string]bool{
 func (t *lectorDeObjetos) operador(k int, r *lecturaDeNivel) {
 	op := t.n.ops[k].op
 	switch {
+	case !t.formas:
+		// De una imagen, además de su sitio, solo se dice la opacidad.
+		if op == "q" || op == "Q" || op == "gs" {
+			t.e.aplicar(op, t.n.operandosDe(t.n.ops[k]))
+		}
 	case op == "sh" || acabaTrazado[op] && op != "n" && r.trazado >= 0:
 		if len(r.ocultas) > 0 || t.juntos.formas >= maxFormasPorPagina {
 			return
@@ -93,6 +99,11 @@ func (t *lectorDeObjetos) operador(k int, r *lecturaDeNivel) {
 		if f, ok := t.forma(k, r); ok {
 			t.juntos.formas++
 			t.juntos.todos = append(t.juntos.todos, f)
+			if t.juntos.alPintar != nil && op != "sh" {
+				st := t.e.estado
+				st.ctm = r.estado().ctm
+				t.juntos.alPintar(t.n, r.trazado, k, &st, f)
+			}
 		}
 	case cambiaElColor[op]:
 		operandos := t.n.operandosDe(t.n.ops[k])
@@ -120,7 +131,7 @@ func (t *lectorDeObjetos) dibujo(k int, r *lecturaDeNivel) {
 	if im, ok := t.n.imagen(k, r.estado()); ok {
 		t.juntos.imagenes++
 		if t.juntos.imagenes <= maxImagenesPorPagina {
-			im.ID, im.Fija = textoDeCamino(suyo), !r.sePuedeRepetir()
+			im.ID, im.Fija, im.Opacidad = textoDeCamino(suyo), !r.sePuedeRepetir(), opacidadDe(t.e.estado.alfaRelleno)
 			t.juntos.todos = append(t.juntos.todos, im)
 		}
 		return
@@ -132,12 +143,21 @@ func (t *lectorDeObjetos) dibujo(k int, r *lecturaDeNivel) {
 	if f == nil || slices.Contains(t.abiertos, f.st) || t.n.l.ocOculto(f.st.Dict["OC"]) {
 		return
 	}
-	dentro := &lectorDeObjetos{camino: suyo, abiertos: append(slices.Clip(t.abiertos), f.st), juntos: t.juntos}
-	if t.e == nil {
-		dentro.leer(f, estadoG{}, false)
-	} else {
-		dentro.leer(f, t.e.estado, true)
+	dentro := &lectorDeObjetos{camino: suyo, abiertos: append(slices.Clip(t.abiertos), f.st), juntos: t.juntos, formas: t.formas}
+	inicial := t.e.estado
+	if grupo, _ := t.n.d.resolver(f.st.Dict["Group"]).(pdfDict); t.n.d.resolver(grupo["S"]) == pdfName("Transparency") {
+		inicial.alfaRelleno, inicial.alfaTrazo = 1, 1 // la suya es la del grupo entero (§11.6.6)
 	}
+	dentro.leer(f, inicial)
+}
+
+// opacidadDe es la que se dice de un objeto: ninguna, si no deja ver nada de lo de debajo.
+func opacidadDe(alfa float64) *float64 {
+	if alfa >= 1 {
+		return nil
+	}
+	alfa = math.Round(alfa*1000) / 1000
+	return &alfa
 }
 
 // forma es la que pinta el operador k; falso si no se ve nada de ella.
@@ -146,10 +166,14 @@ func (t *lectorDeObjetos) forma(k int, r *lecturaDeNivel) (ObjetoDePagina, bool)
 	f := ObjetoDePagina{ID: textoDeCamino(append(slices.Clip(t.camino), k)), Tipo: tipoDegradado, Fija: !r.sePuedeRepetir()}
 	o := t.n.ops[k]
 	caja, dibujo := s.recorte.caja, t.n.contenido[o.ini:o.fin]
+	st := &t.e.estado
+	f.Opacidad = opacidadDe(st.alfaRelleno)
 	if o.op != "sh" {
 		f.Tipo = tipoForma
 		pide := comoSePinta(o.op)
-		st := &t.e.estado
+		if !pide.relleno {
+			f.Opacidad = opacidadDe(st.alfaTrazo)
+		}
 		if pide.relleno {
 			f.Relleno = colorDeForma(st.relleno, st.patRelleno)
 		}
@@ -172,6 +196,9 @@ func (t *lectorDeObjetos) forma(k int, r *lecturaDeNivel) (ObjetoDePagina, bool)
 		return f, false
 	}
 	f.esquinas = puntasDeCaja(caja)
+	if o.op != "sh" { // un degradado llena su recorte: sin él no acaba en ningún sitio
+		f.destapada(s.recorte)
+	}
 	f.huella = sha256.Sum256(fmt.Appendf(slices.Clone(dibujo), " %s %s %g", f.Relleno, f.Trazo, f.Grosor))
 	return f, true
 }
@@ -454,6 +481,7 @@ func (ed *editorDeContenido) formaCambiada(n *nivelCambiado, k int, r *lecturaDe
 	}
 	p := dibujoNuevo{mover: c.mover, orden: c.orden}
 	p.aparte = c.orden != "" || c.mover != identidad && (o.op == "sh" || !r.deja(caja, comoSePinta(o.op).trazo, c.mover))
+	p.destapar(r, c, r.conSuLinea(caja, o.op != "sh" && comoSePinta(o.op).trazo))
 	// Un motivo no se mueve con lo que rellena, salvo dentro de un formulario que se mueve.
 	if c.mover != identidad && (!p.aparte || n.st == nil) {
 		estado = ed.motivosMovidos(n, r, c) + estado
@@ -467,23 +495,28 @@ func (ed *editorDeContenido) formaCambiada(n *nivelCambiado, k int, r *lecturaDe
 		aqui, _ := s.ctm.inversa()
 		estado += matrizCM(s.ctm.por(c.mover).por(aqui)) + " "
 	}
-	p.dibujo = "q " + estado + cuerpo + " Q"
+	p.dibujo = "q " + ed.velo(n, s, c) + estado + cuerpo + " Q"
 	return append([]dibujoNuevo{p}, recorte...), nil
 }
 
 // deja dice si lo que recorta no toca a la forma que se pinta en esa caja, con su línea si la lleva, ni
 // donde está ni donde va.
 func (r *lecturaDeNivel) deja(caja [4]float64, conLinea bool, mover matriz) bool {
-	s, medio := r.estado(), 0.0
-	if conLinea {
-		medio = r.grosor() / 2
-	}
-	esquinas := puntasDeCaja(ensanchada(caja, [2]float64{medio * math.Hypot(s.ctm[0], s.ctm[2]), medio * math.Hypot(s.ctm[1], s.ctm[3])}))
+	s, esquinas := r.estado(), puntasDeCaja(r.conSuLinea(caja, conLinea))
 	nuevas := esquinas
 	for i, q := range esquinas {
 		nuevas[i][0], nuevas[i][1] = puntoEn(mover, q[0], q[1])
 	}
 	return s.recorte.deja(esquinas) && s.recorte.deja(nuevas)
+}
+
+// conSuLinea es la caja con lo que sobresale la línea, si la lleva.
+func (r *lecturaDeNivel) conSuLinea(caja [4]float64, conLinea bool) [4]float64 {
+	s, medio := r.estado(), 0.0
+	if conLinea {
+		medio = r.grosor() / 2
+	}
+	return ensanchada(caja, [2]float64{medio * math.Hypot(s.ctm[0], s.ctm[2]), medio * math.Hypot(s.ctm[1], s.ctm[3])})
 }
 
 // trazadoSinRecorte son los operadores [desde, hasta) sin los que recortan.

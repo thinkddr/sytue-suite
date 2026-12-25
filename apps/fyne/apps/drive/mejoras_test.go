@@ -17,10 +17,20 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ia"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // casosMejoras son los casos comunes con la web (`src/lib/mejoras.test.ts`).
 type casosMejoras struct {
+	Ajustar []struct {
+		De       string `json:"de"`
+		Ajustado string `json:"ajustado"`
+	} `json:"ajustar"`
+	Libres []struct {
+		De      string   `json:"de"`
+		Cogidos []string `json:"cogidos"`
+		Libre   string   `json:"libre"`
+	} `json:"libres"`
 	Renombrar []struct {
 		Nota  string `json:"nota"`
 		Regla struct {
@@ -325,5 +335,26 @@ func TestUnZipPorDentroNoSeSaleNiRevienta(t *testing.T) {
 	}
 	if _, err := AbrirZip([]byte("no es un zip")); !errors.Is(err, errZipIlegible) {
 		t.Error("lo que no es un ZIP se abre", err)
+	}
+}
+
+func TestAjustarNombresYNombresLibres(t *testing.T) {
+	c := leerMejoras(t)
+	if len(c.Ajustar) == 0 || len(c.Libres) == 0 {
+		t.Fatal("sin casos")
+	}
+	for _, x := range c.Ajustar {
+		if n := storage.FitDriveName(x.De); n != x.Ajustado || !storage.ValidDriveName(n) {
+			t.Errorf("%q quedó en %q", x.De, n)
+		}
+	}
+	for _, x := range c.Libres {
+		cogidos := map[string]bool{}
+		for _, n := range x.Cogidos {
+			cogidos[n] = true
+		}
+		if n := nombreLibre(x.De, cogidos); n != x.Libre || !storage.ValidDriveName(n) {
+			t.Errorf("%q libre quedó en %q", x.De, n)
+		}
 	}
 }

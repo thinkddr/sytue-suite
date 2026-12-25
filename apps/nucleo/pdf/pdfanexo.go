@@ -202,9 +202,7 @@ func anexar(doc *PDFDoc, e *PDFEnsamblador, cambiados map[int]objetoSalida) ([]b
 	}
 	// Un PDF/A firmado al que se anexa algo que no cumple deja de declararlo
 	// (decisión del dueño: la marca solo si cumple).
-	if num, xmp, quitar := e.marcaPDFAEnAnexo(doc, nuevos); quitar {
-		nuevos[num] = xmp
-	}
+	e.marcaPDFAEnAnexo(doc, nuevos)
 	raiz, _ := doc.trailer["Root"].(pdfRef)
 	xrefAnterior, err := offsetDelUltimoXref(doc.buf)
 	if err != nil {

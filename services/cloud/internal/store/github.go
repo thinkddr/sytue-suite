@@ -18,13 +18,16 @@ import (
 // SetProjectInstallation fija (o limpia, con installationID=0) el id de la
 // instalación de la GitHub App del repo del proyecto. Tenant-scoped (RLS): lo
 // llama el handler de conectar/desconectar App bajo el tenant del usuario.
-func (s *Store) SetProjectInstallation(ctx context.Context, projectID uuid.UUID, installationID int64) error {
+//
+// Solo vale para `repoURL`, que es el que se comprobó: si entretanto lo han cambiado,
+// ErrNotFound. Y cambiarlo después la quita (UpdateProject).
+func (s *Store) SetProjectInstallation(ctx context.Context, projectID uuid.UUID, installationID int64, repoURL string) error {
 	t := tenancy.MustFrom(ctx)
 	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx,
 			`UPDATE projects SET github_installation_id=$3, updated_at=now()
-			 WHERE tenant=$1 AND id=$2 AND deleted_at IS NULL`,
-			t.Slug, projectID, installationID)
+			 WHERE tenant=$1 AND id=$2 AND deleted_at IS NULL AND ($3::bigint = 0 OR repo_url = $4)`,
+			t.Slug, projectID, installationID, repoURL)
 		if err != nil {
 			return fmtErr("fijar instalación de GitHub App", err)
 		}

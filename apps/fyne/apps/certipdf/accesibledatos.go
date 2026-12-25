@@ -272,6 +272,12 @@ func idiomasDeDocumento(suyo string) []idiomaDeDocumento {
 	return append([]idiomaDeDocumento{{suyo, nombre}}, todos...)
 }
 
+// nombreEnSuLengua es cómo se llama ese idioma: «Deutsch (de-DE)».
+func nombreEnSuLengua(codigo string) string {
+	todos := idiomasDeDocumento(codigo)
+	return todos[slices.IndexFunc(todos, func(x idiomaDeDocumento) bool { return x.codigo == codigo })].nombre
+}
+
 // nombreDeEtiqueta es cómo se llama ese tipo en la lengua de la pantalla.
 func nombreDeEtiqueta(tipo string, t func(string, i18n.Vars) string) string {
 	if clave := nombresDeEtiqueta[tipo]; clave != "" {

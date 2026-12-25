@@ -605,14 +605,14 @@ func (c *columna) pedirDibujos() {
 	}
 	escala, figuras := c.pideDibujo(n)
 	c.dibujos.pidiendo = true
-	p, vez, sin := c.p, c.vez, c.p.sinComentarios
+	p, vez, como := c.p, c.vez, c.p.comoSeVe()
 	entera, suEscala := p.imagenes[n], p.escalaDe(n)
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
 		if entera == nil || suEscala < 0.9*escala {
 			entera, suEscala = nil, escala
-			if imgs, err := doc.Vistas(ctx, n, n, escala, sin); err == nil {
+			if imgs, err := doc.Vistas(ctx, n, n, escala, como); err == nil {
 				entera = imgs[n]
 			}
 		}

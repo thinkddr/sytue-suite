@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
 
 func pasoDePaginas(campos ...string) PDFCambio {
@@ -57,7 +58,8 @@ func TestEncadenarPasaPorCadaPasoYCuentaPorDondeSigue(t *testing.T) {
 	if !bytes.Equal(doc.Datos, original) || e.Pasos[1].Campos["desde"] != "" {
 		t.Fatal("ni el documento ni los pasos se tocan")
 	}
-	e.Pasos = e.Pasos[:1]
+	sinGuiones := PDFCambio{Op: "quitar-acciones", Datos: map[string][]string{"tipos": {"JavaScript"}}}
+	e.Pasos = append(e.Pasos[:1], sinGuiones)
 	if nada, err := pdf.Encadenar(t.Context(), doc, e); err != nil || nada.Hechos != 0 {
 		t.Fatal("no había nada que hacer", nada.Hechos, err)
 	}
@@ -74,7 +76,7 @@ func TestEncadenarCambiaElPapelYHaceLaCopiaParaImprenta(t *testing.T) {
 		t.Fatal(err)
 	}
 	d, err := localpdf.LeerPDF(r.Datos)
-	if err != nil || r.Hechos != 2 || !bytes.Contains(r.Datos, []byte("GTS_PDFX")) {
+	if err != nil || r.Hechos != 2 || !bytes.Contains(r.Datos, []byte("GTS_PDFX")) || !bytes.Contains(r.Datos, []byte(">acta</rdf:li>")) {
 		t.Fatal(err, r.Hechos)
 	}
 	p, err := d.Pagina(1)
@@ -83,6 +85,39 @@ func TestEncadenarCambiaElPapelYHaceLaCopiaParaImprenta(t *testing.T) {
 	}
 	if ancho, alto := p.Caja[2]-p.Caja[0], p.Caja[3]-p.Caja[1]; math.Abs(ancho-612) > 0.01 || math.Abs(alto-792) > 0.01 {
 		t.Errorf("la hoja mide %g×%g", ancho, alto)
+	}
+}
+
+func TestEncadenarAcabaExportandolo(t *testing.T) {
+	pdf := motorLocal(t)
+	doc := PDFFichero{Nombre: "acta de mayo.PDF", Datos: dosPaginas("Primera", "Segunda")}
+	exportar := PDFCambio{Op: "exportar", Datos: pdfoficina.Opciones{Formato: pdfoficina.HTML, Nombres: pdfoficina.Nombres{Documento: "otro"}}}
+	bates := pasoDePaginas("op", "bates", "texto", "EXP-")
+	r, err := pdf.Encadenar(t.Context(), doc, PDFEncargo{Pasos: []PDFCambio{bates, exportar}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{"<title>acta de mayo</title>", "Segunda", "EXP-"} {
+		if !strings.Contains(string(r.Datos), x) {
+			t.Errorf("no lleva %q:\n%s", x, r.Datos)
+		}
+	}
+	if r.Extension != "html" || exportar.Datos.(pdfoficina.Opciones).Nombres.Documento != "otro" {
+		t.Errorf("sale un %q; el paso queda %+v", r.Extension, exportar.Datos)
+	}
+	if r, err = pdf.Encadenar(t.Context(), doc, PDFEncargo{Pasos: []PDFCambio{bates}}); err != nil || r.Extension != "pdf" {
+		t.Errorf("sin exportarlo sale un %q, %v", r.Extension, err)
+	}
+	// Varias imágenes salen en un ZIP; una, en su fichero.
+	for paginas, quiero := range map[string]string{"": "zip PK\x03\x04", "2": "png \x89PNG"} {
+		aImagen := PDFCambio{Op: "exportar", Campos: map[string]string{"paginas": paginas}, Datos: pdfoficina.Opciones{Formato: pdfoficina.PNG, PPP: 20}}
+		if r, err = pdf.Encadenar(t.Context(), doc, PDFEncargo{Pasos: []PDFCambio{bates, aImagen}}); err != nil || r.Extension+" "+string(r.Datos[:4]) != quiero {
+			t.Errorf("las páginas %q en imágenes salen en un %q, %v", paginas, r.Extension, err)
+		}
+	}
+	// Ya no es un PDF: nada que vaya detrás puede con ello.
+	if _, err = pdf.Encadenar(t.Context(), doc, PDFEncargo{Pasos: []PDFCambio{exportar, bates}}); err == nil {
+		t.Error("numera lo exportado")
 	}
 }
 
@@ -113,7 +148,7 @@ func TestEncadenarDiceQuePasoNoSeHaPodidoHacer(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := PDFFichero{Nombre: "firmado.pdf", Datos: firmado}
-	e := PDFEncargo{Pasos: []PDFCambio{{Op: "metadatos", Datos: map[string]string{}}, {Op: "grises"}}} // sin nada escrito, no cambia nada
+	e := PDFEncargo{Pasos: []PDFCambio{{Op: "metadatos", Datos: localpdf.Metadatos{}}, {Op: "grises"}}} // sin nada escrito, no cambia nada
 	_, err = pdf.Encadenar(t.Context(), doc, e)
 	var cual *PDFPasoError
 	if !errors.As(err, &cual) || cual.Paso != 1 || !errorCon(err, "pdf_invalidates_signatures") {

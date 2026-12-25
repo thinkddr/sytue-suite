@@ -19,9 +19,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/storage"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/mail"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -30,8 +32,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/lector"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/red"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
@@ -130,13 +134,7 @@ func main() {
 	buzon.AlLlegar = func(ls []correo.Llegada) {
 		gestor.AvisarLlegadas(ls, func(hilo string) { fyne.Do(func() { box.AbrirHilo(hilo) }) })
 	}
-	buzon.AlCambiar(func() {
-		go func() {
-			if cs, err := buzon.Mailboxes(context.Background()); err == nil {
-				_ = escritorio.Insignia(a.Metadata().ID, api.MailInboxUnread(cs))
-			}
-		}()
-	})
+	contarSinLeer(a, t, buzon)
 
 	marco := container.NewStack()
 	mostrar := func() {
@@ -153,8 +151,12 @@ func main() {
 		box.Arrancar(ctx)
 	}
 
-	// Un .eml del equipo («Abrir con», soltarlo en la ventana) se lee en «Importados».
+	// Un .eml del equipo («Abrir con», soltarlo en la ventana) se lee en «Importados», y
+	// cualquier otro fichero («Enviar con Sytue Mail») va adjunto a un correo nuevo.
 	l.AlAbrirFichero(func(ctx context.Context, ap api.Apertura) error {
+		if adjuntarLocal(box, ap.Local) { //nolint:contextcheck // el redactor vive lo que la ventana, no la apertura que trajo el fichero
+			return nil
+		}
 		_, datos, err := local.LeerLocal(ap.Local)
 		if err != nil {
 			return err
@@ -174,11 +176,12 @@ func main() {
 		})
 		return nil
 	}, func(err error) { l.Fallo(w, err) })
-	l.AceptarFicheros(w)
-	soltar.AlSoltar(w, func(x soltar.Soltado) { box.Soltar(x.ComoTexto(), x.Posicion) })
+	aceptarLoSoltado(w, l, box)
 
 	w.SetContent(l.Montar(w, iconos.Mail, marco))
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
+	ventana.PonerAccionesRapidas(a, "mail", true, t)
 	mostrar()
 	box.Atajos(w.Canvas())
 	// Una sola «sesión»: la de este equipo. Arranca la pantalla (carpetas, firma,
@@ -219,4 +222,40 @@ func main() {
 		}()
 	})
 	w.ShowAndRun()
+}
+
+// adjuntarLocal lleva a un correo nuevo un fichero del equipo que no sea un .eml.
+func adjuntarLocal(box *mail.Buzon, enlace string) bool {
+	uri, err := storage.ParseURI(enlace)
+	if err != nil || uri.Scheme() != "file" || strings.EqualFold(uri.Extension(), ".eml") {
+		return false
+	}
+	fyne.Do(func() { box.AdjuntarANuevo(uri.Path()) })
+	return true
+}
+
+// contarSinLeer mantiene en el icono de la app cuántos correos hay sin leer.
+func contarSinLeer(a fyne.App, t *i18n.Translator, buzon *correo.Buzon) {
+	escritorio.DescribirInsignia(func(n int) string { return t.T("notifications.mailUnread", i18n.Vars{"count": n}) })
+	buzon.AlCambiar(func() {
+		go func() {
+			if cs, err := buzon.Mailboxes(context.Background()); err == nil {
+				_ = escritorio.Insignia(a.Metadata().ID, api.MailInboxUnread(cs))
+			}
+		}()
+	})
+}
+
+// aceptarLoSoltado: con el redactor abierto, lo soltado se adjunta; si no, un .eml se importa.
+func aceptarLoSoltado(w fyne.Window, l *local.App, box *mail.Buzon) {
+	w.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
+		if box.SoltarFicheros(uris) {
+			return
+		}
+		for _, u := range uris {
+			l.AbrirLocal(u.Path())
+		}
+	})
+	soltar.AlArrastrar(w, box.Arrastrar)
+	soltar.AlSoltar(w, func(x soltar.Soltado) { box.Soltar(x.ComoTexto(), x.Posicion) })
 }

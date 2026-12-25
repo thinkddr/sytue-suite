@@ -98,6 +98,21 @@ func TestSeEscribeEnSuSitio(t *testing.T) {
 	}
 }
 
+// Al pasar a la otra ventana, lo que se escribía se guarda.
+func TestEscribirYPasarALaOtraVentana(t *testing.T) {
+	p, w, caja, listo := conHerramientaDeTexto(t)
+	p.dividir(ladoALado)
+	abrirTexto(t, p, elSuelto)
+	tecla(w, fyne.KeyEnd)
+	teclear(w, " de 2026")
+	otra := p.ventanas[1]
+	p.activar(otra)
+	trasGuardarTexto(t, p, caja, listo, 1)
+	if got := p.bloques.de[0][elSuelto].Texto; got != "Madrid, 3 de mayo de 2026" || p.escribe != nil || p.activa != otra {
+		t.Errorf("queda %q, y la otra es la activa: %v", got, p.activa == otra)
+	}
+}
+
 // Con doble clic, Intro o una letra se escribe; al pulsar fuera o con Ctrl+Intro se guarda, y
 // Escape lo deja como estaba.
 func TestEscribirEnUnTexto(t *testing.T) {
@@ -211,7 +226,12 @@ func TestEscribirEnUnaLista(t *testing.T) {
 		t.Errorf("al cambiarle el color se vuelve a escribir: %q", got)
 	}
 	e.editor.PonerTexto(e.editor.Texto())
+	// En uno vacío, Intro acaba la lista.
 	tecla(w, fyne.KeyReturn)
+	tecla(w, fyne.KeyReturn)
+	if got := e.editor.Texto(); got != "1.\tPrimero\n2.\tSegundo\n" {
+		t.Fatalf("la lista no se acaba: %q", got)
+	}
 	teclear(w, "3.")
 	if !e.editor.AcceptsTab() {
 		t.Fatal("el tabulador se sale")
@@ -854,7 +874,7 @@ func TestLasOpcionesDeUnTextoConElDedo(t *testing.T) {
 			}
 		}
 	})
-	if n != 10 {
+	if n != 15 {
 		t.Errorf("hay %d mandos", n)
 	}
 }

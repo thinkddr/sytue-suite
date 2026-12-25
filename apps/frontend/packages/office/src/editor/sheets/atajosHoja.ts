@@ -15,6 +15,7 @@ import { esMac, type GrupoDeAtajos } from '@sytue/ui';
 import type { DocsKey, DocsT } from '../../i18n';
 import { ATAJOS_DEL_MARCO, atajosDelRegistro, textoAtajo } from '../atajosAyuda';
 import { parseEsDate } from './format';
+import type { ZonaMenu } from './menuContextual';
 
 export interface RectHoja {
   c1: number;
@@ -81,6 +82,8 @@ export type AtajoHoja =
   | 'autosuma'
   | 'hojaSiguiente'
   | 'hojaAnterior'
+  | 'insertar'
+  | 'eliminar'
   | FormatoDeAtajo;
 
 /**
@@ -127,9 +130,11 @@ export interface PulsacionHoja {
  * el CARÁCTER y no por la tecla: en un teclado español «;» y «/» van con Mayúsculas, y lo
  * que la persona busca es el signo. Con Alt no hay atajo: AltGr es Ctrl+Alt en Windows y
  * escribe caracteres. Ctrl+G y F5 son «Ir a» de Excel: llevan al cuadro de nombres (y
- * quien los atiende les quita lo que hace el navegador, buscar y recargar).
+ * quien los atiende les quita lo que hace el navegador, buscar y recargar). Ctrl++ y Ctrl+-
+ * insertan y eliminan filas o columnas enteras (`zona`), como en Excel; con otra cosa
+ * elegida son el zoom del editor.
  */
-export function atajoDeHoja(e: PulsacionHoja): AtajoHoja | null {
+export function atajoDeHoja(e: PulsacionHoja, zona: ZonaMenu = 'celdas'): AtajoHoja | null {
   const ctrl = e.ctrlKey || e.metaKey;
   // Alt+= es la Σ de Excel. Por el carácter («=» va con Mayúsculas en un teclado
   // español: Alt+Mayús+0) o por la tecla, que en el Mac con Opción escribe «≠».
@@ -152,6 +157,8 @@ export function atajoDeHoja(e: PulsacionHoja): AtajoHoja | null {
     return null;
   }
   if (!ctrl) return null;
+  if (zona !== 'celdas' && e.key === '+') return 'insertar';
+  if (zona !== 'celdas' && e.key === '-') return 'eliminar';
   if (e.key === ';') return 'hoy';
   if (e.key === '/') return 'ayuda';
   if (e.shiftKey) return null;
@@ -215,6 +222,7 @@ export const GRUPOS_HOJA: { titulo: DocsKey; filas: FilaAtajo[] }[] = [
     filas: [
       { teclas: ['{enter}', 'F2'], descripcion: 'sheet.shortcuts.edit' },
       { teclas: ['{delete}'], descripcion: 'sheet.ctx.clear' },
+      { teclas: ['Ctrl++', 'Ctrl+-'], descripcion: 'sheet.shortcuts.insertDelete' },
       { teclas: ['Ctrl+D'], descripcion: 'sheet.shortcuts.fillDown' },
       { teclas: ['Ctrl+R'], descripcion: 'sheet.shortcuts.fillRight' },
       { teclas: ['Ctrl+;'], descripcion: 'sheet.shortcuts.today' },

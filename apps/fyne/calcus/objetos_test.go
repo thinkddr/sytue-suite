@@ -131,8 +131,8 @@ func TestLaTablaCreceYSeGestionaDesdeLosComandos(t *testing.T) {
 	}
 	// Y ocultar las vacías tampoco se lleva la fila de totales, que en la hoja está vacía.
 	c.Mandar(CmdFiltrar, `{"col":0,"value":"","hidden":true}`)
-	if o := l.FilasOcultas(); len(o) < 5 || !o[2] || o[3] || !o[4] {
-		t.Errorf("las filas ocultas son %v: la de Febrero y las vacías sí, y la de totales nunca", o)
+	if o := l.FilasOcultas(); len(o) < 3 || !o[2] || len(o) > 3 && (o[3] || o[len(o)-1]) {
+		t.Errorf("las filas ocultas son %v: solo la de Febrero; ni la de totales ni lo que hay debajo de los datos", o)
 	}
 	c.Mandar(CmdTablaQuitar, "")
 	if len(l.Tablas()) != 0 || l.Autofiltro() != nil {

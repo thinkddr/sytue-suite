@@ -84,7 +84,7 @@ export const sk: AppCatalog<typeof en> = {
   'denied.title': 'Nemáte oprávnenie',
   'demo.denied':
     'Nemáte oprávnenie zobraziť tieto údaje. Požiadajte o prístup správu svojej organizácie.',
-  'demo.loadError': 'Údaje sa nepodarilo načítať ({error}). Skúste to znova o niekoľko sekúnd.',
+  'demo.loadError': 'Údaje sa nepodarilo načítať. {error}',
   'demo.banner':
     'Demo režim — ide o ukážkové údaje. Zmeny sa neukladajú, kým nie je pripojená riadiaca vrstva.',
   'toast.demoMode.title': 'Demo režim',
@@ -137,7 +137,6 @@ export const sk: AppCatalog<typeof en> = {
   'service.managed.app': 'Aplikácia s otvoreným kódom',
   'service.status.running': 'beží',
   'service.status.provisioning': 'pripravuje sa',
-  'service.status.paused': 'pozastavené',
   'projects.subtitle': 'Pripojte repozitár a nasaďte za pár sekúnd. 100 % suverenita v EÚ.',
   'projects.searchLabel': 'Hľadať projekt',
   'projects.new': 'Nový projekt',
@@ -208,9 +207,6 @@ export const sk: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Váš projekt je vytvorený',
   'projects.hook.ready.desc':
     'Po každom pushi sa nasadí automaticky, len čo poskytovateľovi Gitu určíte, kam ich má posielať.',
-  'projects.hook.once': 'Skopírujte tajomstvo teraz: znova ho už nezobrazíme',
-  'projects.hook.once.desc':
-    'Práve ono dokazuje, že push naozaj pochádza z vášho repozitára. Ukladáme ho zašifrované a už sa nikdy nezobrazí. Ak ho stratíte, nové môžete vygenerovať v nastaveniach projektu.',
   'projects.hook.url': 'Adresa na upozornenia',
   'projects.hook.secret': 'Podpisové tajomstvo',
   'projects.hook.next': 'Čo teraz',
@@ -251,8 +247,6 @@ export const sk: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Každý push do {project} vytvorí náhľad; zverejnite ho alebo vráťte späť jedným kliknutím.',
   'deployments.redeploy': 'Znova nasadiť',
   'deployments.tab.all': 'Všetky ({count})',
   'deployments.tab.production': 'Produkcia ({count})',
@@ -335,7 +329,7 @@ export const sk: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} prestane v tomto projekte obsluhovať prevádzku a jej TLS certifikát bude odvolaný. Túto akciu nie je možné vrátiť.',
   'env.subtitle':
-    'Vkladajú sa do nasadení; tajomstvá sa šifrujú v Secret Manageri a nikdy sa nedostanú do repozitára.',
+    'Vkladajú sa do nasadení; tajomstvá sa šifrujú a nikdy sa nedostanú do repozitára.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -397,9 +391,8 @@ export const sk: AppCatalog<typeof en> = {
     'Vidia ju iba náhľady vetiev. Slúži na to, aby neskontrolovaný kód dostal samostatné prihlasovacie údaje namiesto produkčných.',
   'db.provision.title': 'Tento projekt zatiaľ nemá databázu',
   'db.provision.desc':
-    'Vytvoríme spravovaný Postgres 16 s automatickými zálohami a REST API. Zostáva v EÚ a sám sa pripojí k vašej aplikácii.',
+    'Vytvoríme spravovaný Postgres 18 s automatickými zálohami a REST API. Zostáva v EÚ a sám sa pripojí k vašej aplikácii.',
   'db.provision.cta': 'Vytvoriť databázu',
-  'db.provision.started': 'Vytvára sa databáza…',
   'db.provision.fail': 'Databázu sa nepodarilo vytvoriť',
   'db.backup.download': 'Stiahnuť',
   'db.backup.download.aria': 'Stiahnuť zálohu {backup}',
@@ -416,14 +409,11 @@ export const sk: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Plán sa nepodarilo uložiť',
   'db.drop.title': 'Odstrániť túto databázu',
   'db.drop.desc': 'Spolu s ňou zmizne aj zväzok: tabuľky, riadky a už vytvorené zálohy.',
-  'db.drop.action': 'Odstrániť databázu',
   'db.drop.fail': 'Databázu sa nepodarilo odstrániť',
-  'db.drop.confirm.title': 'Odstrániť databázu?',
   'db.drop.confirm.body':
     'Celý obsah sa stratí a každá aplikácia, ktorá ju používa, okamžite prestane fungovať. Obnovenie zo zálohy už tiež nebude možné.',
-  'db.drop.confirm.action': 'Odstrániť natrvalo',
   'db.subtitle':
-    'Spravovaný Postgres 16 s automatickým REST API — údaje, SQL a prihlasovacie údaje.',
+    'Spravovaný Postgres 18 s automatickým REST API — údaje, SQL a prihlasovacie údaje.',
   'db.tab.tables': 'Tabuľky',
   'db.tab.sql': 'SQL editor',
   'db.tab.api': 'API a prihlasovacie údaje',
@@ -481,15 +471,11 @@ export const sk: AppCatalog<typeof en> = {
   'db.api.desc':
     'Každá sprístupnená tabuľka automaticky vytvára REST endpointy. Prihlasovacie údaje sa vkladajú do nasadení projektu bez ďalšieho nastavovania.',
   'db.api.restUrl': 'URL REST endpointu',
-  'db.api.anonKey': 'kľúč anon (verejný)',
-  'db.api.serviceKey': 'kľúč service (na serveri)',
   'db.api.reveal': 'Zobraziť',
   'db.api.reveal.fail': 'Nepodarilo sa získať reťazec pripojenia.',
   'db.api.reveal.forbidden': 'Heslo sa dá zobraziť iba s vlastníckymi alebo správcovskými právami.',
   'db.api.connectionString': 'Reťazec pripojenia',
   'db.api.examples': 'Príklady použitia',
-  'db.api.secretsNote':
-    'Skutočné kľúče sú v Premenných prostredia (Scaleway Secret Manager). Nikdy sa neukladajú do repozitára.',
   'db.restore.action': 'Obnoviť',
   'db.restore.loadFail': 'Zálohy sa nepodarilo načítať',
   'db.restore.started': 'Prebieha obnovenie',
@@ -511,7 +497,6 @@ export const sk: AppCatalog<typeof en> = {
   'storage.access': 'Prístup kompatibilný s S3',
   'storage.injected': 'vložené do projektu',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Prístupový kľúč',
   'storage.empty.title': 'Prázdny bucket',
   'storage.empty.desc':
     'Zatiaľ žiadne objekty. Nahrajte ich cez API kompatibilné s S3 pomocou endpointu a prístupového kľúča uvedených vyššie.',
@@ -557,7 +542,6 @@ export const sk: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Jeden z obrazov už zostavených vaším projektom.',
   'functions.field.command': 'Spúšťací príkaz',
   'functions.field.command.hint': 'Nepovinné: iba ak ho obraz nespustí sám.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Zatiaľ nič nezostavené',
   'functions.noImages.desc':
     'Funkcia spúšťa už zostavený kód. Nasaďte tento projekt raz a jeho obraz sa zobrazí tu.',
@@ -594,7 +578,6 @@ export const sk: AppCatalog<typeof en> = {
   'tasks.job.created': 'Úloha {name} spustená',
   'tasks.job.created.desc': 'Spustí sa raz a potom sa sama zastaví.',
   'tasks.run.action': 'Spustiť teraz',
-  'tasks.run.aria': 'Spustiť teraz: {name}',
   'tasks.run.done': '{name} spustené',
   'tasks.run.done.desc':
     'Beží s rovnakým obrazom a príkazom ako naplánované spustenie. Výstup nájdete v „Logoch“.',
@@ -643,8 +626,6 @@ export const sk: AppCatalog<typeof en> = {
   'tasks.delete.fail': 'Odstránenie zlyhalo',
   'tasks.confirm.title': 'Odstrániť túto úlohu?',
   'tasks.confirm.body': '{name} sa odteraz už nebude spúšťať. Nič, čo už prebehlo, sa nevráti.',
-  'copy.manage': 'Spravovať',
-  'copy.manageLabel': 'Spravovať {label} v Premenných prostredia',
   'copy.copy': 'Kopírovať',
   'billing.subtitle':
     'Váš plán, výdavky za toto obdobie a vaše faktúry. Jednoduché ceny za jednotku, bez prekvapení.',
@@ -1201,7 +1182,6 @@ export const sk: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Port, na ktorom aplikácia počúva. Odovzdávame ho aj v premennej PORT, takže ak ju aplikácia rešpektuje, netreba nič meniť.',
-  'runtime.port.use': 'Použiť bežný port pre {framework} ({port})',
   'runtime.healthPath': 'Cesta kontroly stavu',
   'runtime.healthPath.help':
     'Volajú ju sondy readiness a liveness. Musí odpovedať 2xx bez overenia.',
@@ -1732,8 +1712,6 @@ export const sk: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Platnosť',
   'tokens.field.project.help': 'Ak niektorý vyberiete, token sa nedostane k žiadnemu inému.',
   'tokens.onlyProject': 'len {project}',
-  'usage.byProject.partial':
-    'Záznamov je viac, než sa dá načítať naraz: toto rozdelenie je neúplné.',
   'usage.csv.unit': 'Jednotka',
   'usage.forecast': 'Predpoveď na koniec mesiaca',
   'usage.forecast.line': 'Predpoklad: {amount} {unit} · v pláne: {included}',
@@ -1743,4 +1721,117 @@ export const sk: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Prekročilo by limit {limit}',
   'usage.forecast.soon': 'Na predpoveď mesiaca zatiaľ nie je dosť údajov.',
   'usage.forecast.within': 'V rámci limitu {limit}',
+  'service.status.failed': 's problémami',
+  'service.status.deleting': 'odstraňuje sa',
+  'storage.truncated': 'Je ich viac ako {count}: zadajte začiatok názvu a nájdete aj ostatné.',
+  'db.sql.truncated': 'Riadkov je viac: zobrazené sú len prvé.',
+  'db.sql.timedOut': 'Dopyt trval príliš dlho a bol prerušený.',
+  'error.invalid_state':
+    'V tomto stave to teraz nejde. Načítajte stránku znova a uvidíte, čo sa zmenilo.',
+  'error.domain_taken': 'Túto doménu už používa iný projekt.',
+  'error.public_rest_taken':
+    'Tento projekt už na rovnakej adrese zverejňuje inú databázu. Najprv ju treba prestať zverejňovať.',
+  'error.deploy_frozen': 'Produkcia je zmrazená. Rozmraziť ju môžete v časti „Nasadenia“.',
+  'env.scopeField.help.allSecret':
+    'Tajomstvo pre všetko sa dostane len do produkcie. Aby ho mali aj náhľady, pridajte ďalšie s rovnakým kľúčom len pre ne.',
+  'person.apiToken': 'API token',
+  'audit.action.deploy.create': 'Nasadenie',
+  'audit.action.deploy.rollback': 'Návrat k staršej verzii',
+  'audit.action.env.set': 'Uloženie premennej',
+  'audit.action.env.delete': 'Odstránenie premennej',
+  'audit.action.env.export': 'Stiahnutie všetkých premenných',
+  'audit.action.exec.open': 'Otvorenie terminálu v aplikácii',
+  'audit.action.db.query': 'Spustenie SQL dopytu',
+  'audit.action.db.credentials.reveal': 'Zobrazenie hesla k databáze',
+  'audit.action.service.provision': 'Vytvorenie služby',
+  'audit.action.service.delete': 'Odstránenie služby aj s údajmi',
+  'audit.action.storage.delete': 'Odstránenie súboru',
+  'audit.action.project.update': 'Zmena nastavení projektu',
+  'audit.action.domain.add': 'Pridanie domény',
+  'audit.action.member.invite': 'Odoslanie pozvánky',
+  'audit.action.deploy.freeze': 'Zmrazenie produkcie',
+  'storage.provision.title': 'Tento projekt zatiaľ nemá úložisko',
+  'storage.provision.desc':
+    'Vytvoríme bucket kompatibilný s S3 pre súbory vašej aplikácie. Zostáva v EÚ a sám sa k nej pripojí.',
+  'storage.provision.cta': 'Vytvoriť úložisko',
+  'storage.provision.fail': 'Úložisko sa nepodarilo vytvoriť',
+  'storage.drop.title': 'Odstrániť toto úložisko',
+  'storage.drop.desc': 'Odstráni sa bucket aj všetky jeho súbory.',
+  'storage.drop.fail': 'Úložisko sa nepodarilo odstrániť',
+  'storage.drop.confirm.body':
+    'Všetky súbory sa stratia a každá aplikácia, ktorá ich používa, ich okamžite prestane nachádzať.',
+  'service.preparing': 'Zvyčajne to trvá pár minút. Stránka sa aktualizuje sama.',
+  'db.noTables.title': 'Zatiaľ žiadne tabuľky',
+  'db.noTables.desc': 'Vytvoríte ich v SQL editore alebo migráciami svojej aplikácie.',
+  'members.tokensRevoked': 'API tokeny, ktoré táto osoba vytvorila, prestanú fungovať.',
+  'deployments.subtitle': 'Každý push do hlavnej vetvy sa zverejní a každý PR má svoj náhľad.',
+  'audit.action.deploy.unfreeze': 'Rozmrazenie produkcie',
+  'audit.action.deploy.cancel': 'Zrušenie nasadenia',
+  'audit.action.deploy.promote_preview': 'Presunutie náhľadu do produkcie',
+  'audit.action.deploy.blocked_frozen': 'Zadržané nasadenie: produkcia je zmrazená',
+  'audit.action.app.restart': 'Reštart aplikácie',
+  'audit.action.alert.create': 'Vytvorenie upozornenia',
+  'audit.action.alert.update': 'Zmena upozornenia',
+  'audit.action.alert.delete': 'Odstránenie upozornenia',
+  'audit.action.uptime.create': 'Vytvorenie kontroly dostupnosti',
+  'audit.action.uptime.update': 'Zmena kontroly dostupnosti',
+  'audit.action.uptime.delete': 'Odstránenie kontroly dostupnosti',
+  'audit.action.domain.verify': 'Kontrola domény',
+  'audit.action.db.explain': 'Analýza SQL dopytu',
+  'audit.action.exec.close': 'Zatvorenie terminálu',
+  'audit.action.member.invitation.accept': 'Prijatie pozvánky',
+  'audit.action.member.invitation.revoke': 'Stiahnutie pozvánky späť',
+  'audit.action.org.update': 'Zmena nastavení organizácie',
+  'audit.action.project.clone': 'Duplikovanie projektu',
+  'audit.action.project.create_from_template': 'Vytvorenie projektu zo šablóny',
+  'audit.action.project.preview_protection.enable': 'Ochrana náhľadov heslom',
+  'audit.action.project.preview_protection.disable': 'Odstránenie hesla z náhľadov',
+  'audit.action.project.webhook_secret.rotate': 'Výmena podpisového tajomstva webhooku',
+  'audit.action.service.backup': 'Vytvorenie zálohy',
+  'audit.action.service.backup.download': 'Stiahnutie zálohy',
+  'audit.action.service.run': 'Ručné spustenie úlohy',
+  'audit.action.service.update': 'Zmena služby',
+  'audit.action.storage.presign': 'Vyžiadanie odkazu na súbor',
+  'spend.belowPlan':
+    'Musí byť aspoň vo výške poplatku za váš plán ({base}): s nižším by sa nedalo nič nasadiť.',
+  'projects.hook.once': 'Skopírujte podpisové tajomstvo',
+  'projects.hook.once.desc':
+    'Dokazuje, že push naozaj pochádza z vášho repozitára. Ukladáme ho zašifrované a kto spravuje organizáciu, nájde ho aj v nastaveniach projektu.',
+  'db.api.signNote':
+    'Bez podpisu toto API vracia len to, čo zverejníte pomocou GRANT SELECT … TO web_anon. V aplikácii nemusíte nič robiť: @sytue/cloud podpisuje každú požiadavku kľúčom, ktorý aplikácia dostane pri nasadení (PGRST_JWT).',
+  'db.api.internalNote': 'Táto adresa odpovedá len vašim nasadeniam, nie internetu.',
+  'source.github.title': 'Pripojenie ku GitHubu',
+  'source.github.desc':
+    'Pripojte sa, aby sa dal klonovať súkromný repozitár a do každého pull requestu pridať odkaz na náhľad. GitHub sa opýta, ku ktorým repozitárom má Sytue DevX prístup; ich kód sa iba číta.',
+  'source.github.on':
+    'Pripojené: kód sa číta aplikáciou GitHubu a každý pull request dostane odkaz na svoj náhľad.',
+  'source.github.connect': 'Pripojiť GitHub',
+  'source.github.disconnect': 'Odpojiť',
+  'source.github.off': 'GitHub odpojený',
+  'source.github.off.desc': 'Ak je repozitár súkromný, ďalšie nasadenia ho nebudú môcť naklonovať.',
+  'source.github.fail': 'Pripojenie ku GitHubu sa nepodarilo zmeniť',
+  'source.github.pending':
+    'Žiadosť odoslaná. Keď ju v tejto organizácii na GitHube schvália, kliknite znova na „Pripojiť GitHub“.',
+  'source.github.denied': 'Nič sa nepripojilo: na GitHube ste neudelili povolenie.',
+  'source.github.unreachable':
+    'Nepripojené: váš účet na GitHube alebo aplikácia Sytue DevX nemá k tomuto repozitáru prístup.',
+  'source.github.failed':
+    'Nepripojené: GitHub neodpovedal alebo platnosť povolenia vypršala. Skúste to znova.',
+  'source.github.again':
+    'Ak ste práve na GitHube udelili prístup k repozitáru, kliknite v nastaveniach jeho projektu znova na „Pripojiť GitHub“.',
+  'tplw.back.denied': 'Nič sa nevytvorilo: v Sytue Git ste neudelili povolenie.',
+  'tplw.back.failed':
+    'Projekt sa nepodarilo vytvoriť. Pozrite sa, či už je repozitár vo vašom účte Sytue Git: ak áno, začnite znova s týmto kódom.',
+  'db.public.open': 'Zverejniť na internete',
+  'db.public.close': 'Prestať zverejňovať',
+  'db.public.on': 'Toto API odpovedá komukoľvek na internete',
+  'db.public.warn': 'Adresa odpovie komukoľvek, kto ju pozná, bez prihlásenia vašej organizácie.',
+  'db.public.read': 'Tabuľky, ktoré môže ktokoľvek čítať: {tables}',
+  'db.public.write': 'Tabuľky, ktoré môže ktokoľvek meniť: {tables}',
+  'db.public.closed': 'Žiadna tabuľka nie je otvorená požiadavkám bez podpisu.',
+  'db.public.more':
+    'Platí to aj pre pohľady, ktoré ste otvorili pre web_anon, a pre funkcie v schéme public, ktoré Postgres dovolí volať komukoľvek, kým to neodoberiete.',
+  'db.public.key':
+    'S kľúčom PGRST_JWT možno čítať a meniť všetko: nedávajte ho na webovú stránku ani do aplikácie na stiahnutie.',
+  'db.public.fail': 'Prístup sa nepodarilo zmeniť',
 };

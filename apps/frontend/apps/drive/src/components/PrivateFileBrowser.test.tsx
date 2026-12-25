@@ -28,8 +28,10 @@ const { privateDriveWriteFixture, room } =
 const navegador = await import('../client/private-browser.js');
 const { leerZip } = await import('../lib/zip-lector-fixture.js');
 const { PrivateFileBrowser } = await import('./PrivateFileBrowser');
+const { TrashView } = await import('./FileBrowser');
 const { PqVaultError, fusionEnCurso } = await import('@sytue/offline/vault');
 const { catalogs } = await import('@sytue/i18n');
+const { HttpError } = await import('@sytue/api-clients');
 // Cada prueba abre su repositorio cifrado y sube sus ficheros: más que los 5 s de serie.
 setDefaultTimeout(60_000);
 
@@ -38,6 +40,7 @@ const tick = (ms = 60): Promise<void> => new Promise((r) => setTimeout(r, ms));
 // Lo que estas pruebas tocan del entorno compartido (los ficheros de prueba corren en el
 // mismo proceso): se deja como estaba al terminar.
 const PROPIAS = [
+  'ondragstart',
   'ondragenter',
   'ondragleave',
   'ondragover',
@@ -66,7 +69,7 @@ beforeAll(() => {
     antes.props.set(prop, Object.getOwnPropertyDescriptor(HTMLElement.prototype, prop));
   // happy-dom no tiene `ondragenter` y compañía en los elementos, y sin ellos Preact
   // escucha «DragEnter» (con mayúsculas) en vez de «dragenter»: como en un navegador.
-  for (const prop of ['ondragenter', 'ondragleave', 'ondragover', 'ondrop'])
+  for (const prop of ['ondragstart', 'ondragenter', 'ondragleave', 'ondragover', 'ondrop'])
     if (!(prop in HTMLElement.prototype))
       Object.defineProperty(HTMLElement.prototype, prop, {
         configurable: true,
@@ -283,6 +286,173 @@ test('lista o cuadrícula, con el selector y con «v», sin descifrar miniaturas
   expect(JSON.stringify(localStorage)).toContain('grid');
   document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }));
   await hasta(() => filas(host).length === 2, 'de vuelta la lista');
+});
+
+/**
+ * VISTO EN ROJO (2026-12-24): dentro de un `sandbox` Chrome no arranca su visor de PDF y
+ * salía una cara triste con CUALQUIER PDF. Sin él, lo que protege es que el tipo lo pone
+ * la app: un fichero que dice ser otra cosa no llega nunca como página.
+ */
+test('un PDF se ve, siempre como PDF, y uno dañado lo dice', async () => {
+  const crear = spyOn(URL, 'createObjectURL');
+  const { host } = await montar({
+    ficheros: { '/a.pdf': '%PDF-1.4 x', '/b.pdf': '<script>alert(1)</script>' },
+  });
+  await hasta(() => filas(host).length === 2, 'los ficheros');
+  const fila = (n: string) => host.querySelector<HTMLElement>(`[aria-label="Abrir ${n}"]`)!;
+  fila('a.pdf').click();
+  await hasta(() => document.querySelector('iframe'), 'el visor');
+  expect(document.querySelector('iframe')!.hasAttribute('sandbox')).toBe(false);
+  expect((crear.mock.calls.at(-1)![0] as Blob).type).toBe('application/pdf');
+  const creadas = crear.mock.calls.length;
+  boton(document, 'Siguiente')!.click();
+  await hasta(
+    () => document.body.textContent?.includes('No se pudo cargar la vista previa.'),
+    'el aviso del dañado',
+  );
+  expect(document.querySelector('iframe')).toBeNull();
+  expect(crear.mock.calls.length).toBe(creadas);
+  crear.mockRestore();
+});
+
+test('una imagen dañada lo dice', async () => {
+  const { host } = await montar({ ficheros: { '/roto.png': 'esto no es una imagen' } });
+  await hasta(() => filas(host).length === 1, 'el fichero');
+  host.querySelector<HTMLElement>('[aria-label="Abrir roto.png"]')!.click();
+  await hasta(() => document.querySelector('[role=dialog] img[alt="roto.png"]'), 'la imagen');
+  // happy-dom no tiene `onerror` en las imágenes, y Preact escucha entonces «Error».
+  const img = document.querySelector('[role=dialog] img[alt="roto.png"]')!;
+  img.dispatchEvent(new Event('onerror' in img ? 'error' : 'Error'));
+  await hasta(
+    () => document.body.textContent?.includes('No se pudo cargar la vista previa.'),
+    'el aviso del dañado',
+  );
+});
+
+/**
+ * Con el dedo, lo que rodea a la casilla también marca (44 px): se abría el fichero.
+ * Los 44 los da `pointer-coarse:p-2.5` en el envoltorio, y pulsarlo a él vale igual.
+ */
+test('tocar junto a la casilla marca el fichero, no lo abre', async () => {
+  const { host } = await montar({ carpetas: ['/Fotos'] });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const zona = casilla('Fotos')!.closest<HTMLElement>('[role="presentation"]')!;
+  expect(zona.className).toContain('pointer-coarse:p-2.5');
+  zona.click();
+  await hasta(() => casilla('Fotos')?.checked, 'la marca');
+  expect(filas(host)).toEqual(['Fotos']);
+});
+
+const filaDe = (host: HTMLElement, nombre: string): HTMLElement =>
+  [...host.querySelectorAll<HTMLElement>('[data-drive-fila]')].find((el) =>
+    new RegExp(`^Abrir (la carpeta )?${nombre}$`).test(el.getAttribute('aria-label') ?? ''),
+  )!;
+const pulsar = (el: HTMLElement, key: string, shiftKey = false) =>
+  el.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }));
+
+/**
+ * VISTO EN ROJO (2026-12-24): en «Mi unidad» no se podía arrastrar nada a una carpeta (se
+ * seleccionaba el texto), y la app de escritorio sí. Viaja lo marcado entero, y se deshace.
+ */
+test('arrastrar a una carpeta mueve lo marcado, y se deshace', async () => {
+  const { host, pre } = await montar({
+    carpetas: ['/Fotos'],
+    ficheros: { '/a.txt': '1', '/b.txt': '2', '/c.txt': '3' },
+  });
+  await hasta(() => filas(host).length === 4, 'las filas');
+  casilla('a.txt')!.click();
+  await tick();
+  casilla('b.txt')!.click();
+  await hasta(() => host.textContent?.includes('2 seleccionados'), 'los dos marcados');
+  const datos = new Map<string, string>();
+  const llevado = {
+    setData: (tipo: string, valor: string) => datos.set(tipo, valor),
+    getData: (tipo: string) => datos.get(tipo) ?? '',
+    get types() {
+      return [...datos.keys()];
+    },
+  };
+  const arrastre = (tipo: string) =>
+    Object.assign(new Event(tipo, { bubbles: true, cancelable: true }), { dataTransfer: llevado });
+  expect(filaDe(host, 'a.txt').getAttribute('draggable')).toBe('true');
+  filaDe(host, 'a.txt').dispatchEvent(arrastre('dragstart'));
+  filaDe(host, 'Fotos').dispatchEvent(arrastre('dragover'));
+  filaDe(host, 'Fotos').dispatchEvent(arrastre('drop'));
+  await hasta(() => filas(host).join() === 'Fotos,c.txt', 'los dos fuera de la raíz');
+  const dentro = await pre.api.list('/Fotos');
+  expect(dentro.items.map((x) => x.name).sort((x, y) => x.localeCompare(y))).toEqual([
+    'a.txt',
+    'b.txt',
+  ]);
+  await hasta(() => boton(document, 'Deshacer'), 'el aviso');
+  boton(document, 'Deshacer')!.click();
+  await hasta(() => filas(host).join() === 'Fotos,a.txt,b.txt,c.txt', 'todo en su sitio');
+});
+
+/**
+ * VISTO EN ROJO (2026-12-24): al montar la bóveda se perdió «Nuevo → Documento, Hoja de
+ * cálculo y Presentación», que la app de escritorio sí tiene, y «Documentos» seguía
+ * diciendo que se creaban ahí.
+ */
+test('«Nuevo» crea un documento de la suite, lo abre y dice dónde queda', async () => {
+  const { host } = await montar();
+  const deVerdad = globalThis.fetch;
+  const abrir = spyOn(window, 'open').mockImplementation(() => null);
+  const pedidos: string[] = [];
+  globalThis.fetch = (async (u: RequestInfo | URL, init?: RequestInit) => {
+    pedidos.push(`${u as string} ${init?.body as string}`);
+    return new Response(
+      JSON.stringify({ id: 'd1', kind: 'spreadsheet', href: '/calcus/edit?id=d1' }),
+    );
+  }) as typeof fetch;
+  try {
+    await hasta(() => !(boton(host, 'Nuevo') as HTMLButtonElement | undefined)?.disabled, 'el «+»');
+    boton(host, 'Nuevo')!.click();
+    await hasta(() => boton(document, 'Hoja de cálculo'), 'las opciones');
+    expect(boton(document, 'Documento')).toBeTruthy();
+    expect(boton(document, 'Presentación')).toBeTruthy();
+    boton(document, 'Hoja de cálculo')!.click();
+    await hasta(() => abrir.mock.calls.length > 0, 'el editor');
+    expect(pedidos.at(-1)).toBe('/api/new-doc {"kind":"spreadsheet"}');
+    expect(abrir.mock.calls[0]![0]).toBe('/calcus/edit?id=d1');
+    await hasta(() => document.body.textContent?.includes('Documentos'), 'dónde quedó');
+  } finally {
+    globalThis.fetch = deVerdad;
+    abrir.mockRestore();
+  }
+});
+
+/**
+ * VISTO EN ROJO (2026-12-24): con las flechas se llega a un fichero, pero Mayús no
+ * ampliaba la selección, y F2 y Supr no hacían nada sin marcarlo antes con el ratón.
+ */
+test('con el teclado: Mayús y flecha marcan, F2 y Supr valen para el que tiene el foco', async () => {
+  const { host } = await montar({ ficheros: { '/a.txt': '1', '/b.txt': '2', '/c.txt': '3' } });
+  await hasta(() => filas(host).length === 3, 'las filas');
+  const marcados = () => ['a.txt', 'b.txt', 'c.txt'].filter((n) => casilla(n)?.checked).join();
+  filaDe(host, 'a.txt').focus();
+  pulsar(filaDe(host, 'a.txt'), 'ArrowDown', true);
+  await hasta(() => marcados() === 'a.txt,b.txt', 'los dos primeros');
+  await hasta(() => document.activeElement === filaDe(host, 'b.txt'), 'el foco en el segundo');
+  pulsar(filaDe(host, 'b.txt'), 'ArrowDown', true);
+  await hasta(() => marcados() === 'a.txt,b.txt,c.txt', 'los tres');
+  await hasta(() => document.activeElement === filaDe(host, 'c.txt'), 'el foco en el tercero');
+  pulsar(filaDe(host, 'c.txt'), 'ArrowUp', true);
+  await hasta(() => marcados() === 'a.txt,b.txt', 'al volver, el tercero suelto');
+  boton(host, 'Quitar la selección')!.click();
+  await hasta(() => marcados() === '', 'nada marcado');
+
+  filaDe(host, 'b.txt').focus();
+  pulsar(filaDe(host, 'b.txt'), 'F2');
+  await hasta(
+    () => document.querySelector<HTMLInputElement>('[role=dialog] input')?.value === 'b.txt',
+    'renombrar el del foco',
+  );
+  boton(document, 'Cancelar')!.click();
+  await hasta(() => !document.querySelector('[role=dialog]'), 'el diálogo cerrado');
+  filaDe(host, 'b.txt').focus();
+  pulsar(filaDe(host, 'b.txt'), 'Delete');
+  await hasta(() => filas(host).join() === 'a.txt,c.txt', 'el del foco en la papelera');
 });
 
 /**
@@ -798,6 +968,9 @@ test('un lote a medias por la fusión dice lo que se hizo', async () => {
  * cosa, la franja deja de decir la fusión: se dice el fallo con lo que no se subió, y lo
  * que sí subió no queda esperando para subirse otra vez como versión nueva.
  *
+ * (Desde 2026-12-24 lo que falla por otra cosa también espera, dicho como tal: antes había
+ * que volver a elegirlo.)
+ *
  * VISTO EN ROJO (2026-12-14), con la espera en el estado del explorador: al volver de
  * Recientes no llegaba «lo que espera, al volver». Con el `catch` anterior, el aviso
  * rojo era «No se pudo subir el archivo.» sin decir qué faltaba. Y sin sacar de la
@@ -842,10 +1015,14 @@ test('lo que espera a la fusión sigue al cambiar de sección, y otro fallo no s
   expect(fallo).toEqual([
     {
       tono: 'danger',
-      texto: expect.stringMatching(/No se pudo subir el archivo\..*dos\.txt, tres\.txt/u),
+      texto: expect.stringMatching(/1 de 3 subidos.*dos\.txt, tres\.txt/u),
     },
   ]);
-  expect(host.querySelector('[data-drive-en-espera]')).toBeNull();
+  // Siguen esperando, con su «Reintentar», y ya no dicen que sea la fusión.
+  await hasta(() => nombres() === 'dos.txt, tres.txt', 'lo que falta');
+  expect(host.querySelector('[data-drive-en-espera]')?.textContent).toContain(
+    'Esto no se ha podido subir.',
+  );
   expect(document.body.textContent).not.toContain(FUSION);
 });
 
@@ -1826,4 +2003,273 @@ test('«Subir carpeta» conserva las subcarpetas', async () => {
   entrada.dispatchEvent(new Event('change', { bubbles: true }));
   await avisado('Se subió 1 archivo.');
   expect(await contenidoDe(pre, '/Obra/planos/a.txt')).toBe('x');
+});
+
+/** Suelta esas entradas sobre el explorador, como el sistema. */
+function soltar(host: HTMLElement, entradas: unknown[]) {
+  const ev = new Event('drop', { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, 'dataTransfer', {
+    value: {
+      types: ['Files'],
+      items: entradas.map((e) => ({ webkitGetAsEntry: () => e })),
+      files: [],
+    },
+  });
+  host.querySelector('.min-h-\\[60dvh\\]')!.dispatchEvent(ev);
+}
+const suelto = (file: File) => ({
+  isFile: true,
+  isDirectory: false,
+  name: file.name,
+  file: (ok: (f: File) => void) => ok(file),
+});
+const enEspera = (host: HTMLElement) =>
+  host.querySelector('[data-drive-en-espera-nombres]')?.textContent ?? '';
+
+/**
+ * VISTO EN ROJO (2026-12-24): el primer fallo paraba el lote, «tres.txt» no se subía y nada
+ * quedaba esperando.
+ */
+test('un fichero que falla no deja sin subir los demás, y se puede reintentar', async () => {
+  const { host, pre } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const repo = pre.session.repository,
+    subir = repo.upload.bind(repo);
+  let roto = true;
+  (repo as { upload: unknown }).upload = (...a: Parameters<typeof subir>) =>
+    roto && a[1] === 'dos.txt'
+      ? Promise.reject(new DOMException('ya no está', 'NotReadableError'))
+      : subir(...a);
+  const avisos = await avisosDe(
+    () =>
+      soltar(
+        host,
+        ['uno.txt', 'dos.txt', 'tres.txt'].map((n) => suelto(new File([n], n))),
+      ),
+    () => enEspera(host) !== '',
+    'lo que falta',
+  );
+  expect(filas(host)).toEqual(['a.txt', 'tres.txt', 'uno.txt']);
+  expect(avisos).toEqual([
+    { tono: 'danger', texto: '2 de 3 subidos; 1 no se pudieron subir.dos.txt' },
+  ]);
+  roto = false;
+  boton(host.querySelector('[data-drive-en-espera]')!, 'Reintentar')!.click();
+  await hasta(() => filas(host).includes('dos.txt'), 'el reintento');
+  expect(host.querySelector('[data-drive-en-espera]')).toBeNull();
+});
+
+test('sin red se para a los dos fallos, lo dice, y reintentar no deja versiones de más', async () => {
+  const { host, pre, hooks } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  let pedidos = 0;
+  // El primero se publica, pero la respuesta se pierde.
+  hooks.recordAck = () => {
+    pedidos++;
+    return Promise.reject(new TypeError('Failed to fetch'));
+  };
+  const nombres = Array.from({ length: 40 }, (_, i) => `f${String(i).padStart(2, '0')}.txt`);
+  soltar(
+    host,
+    nombres.map((n) => suelto(new File([n], n))),
+  );
+  await hasta(() => enEspera(host) !== '', 'lo que espera');
+  expect(pedidos).toBeLessThan(8);
+  expect(enEspera(host)).toBe('f00.txt, f01.txt, f02.txt, f03.txt, f04.txt, y 35 más');
+  expect(host.querySelector('[data-drive-en-espera]')?.textContent).toContain('falló la conexión');
+  delete hooks.recordAck;
+  boton(host.querySelector('[data-drive-en-espera]')!, 'Reintentar')!.click();
+  await hasta(
+    () => !host.querySelector('[data-drive-en-espera]') && filas(host).length > 5,
+    'todo',
+  );
+  const hay = (await pre.hijos('/')).filter((x) => x.name.startsWith('f'));
+  expect(hay.map((x) => x.name).sort()).toEqual(nombres);
+  for (const x of hay.slice(0, 3))
+    expect((await pre.session.repository.file(x.id!)).version).toBe(1);
+});
+
+test('lo que no cabe espera y lo pequeño se sube', async () => {
+  const { host, pre } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const repo = pre.session.repository,
+    subir = repo.upload.bind(repo);
+  let intentos = 0;
+  (repo as { upload: unknown }).upload = (...a: Parameters<typeof subir>) => {
+    intentos++;
+    return (a[3] as Blob).size > 100
+      ? Promise.reject(new HttpError(507, '', '', '{"error":{"code":"quota_exceeded"}}'))
+      : subir(...a);
+  };
+  const avisos = await avisosDe(
+    () =>
+      soltar(host, [
+        suelto(new File(['x'.repeat(200)], 'grande.bin')),
+        suelto(new File(['x'.repeat(300)], 'mayor.bin')),
+        suelto(new File(['x'], 'pequeño.txt')),
+      ]),
+    () => enEspera(host) !== '',
+    'lo que espera',
+  );
+  expect(filas(host)).toEqual(['a.txt', 'pequeño.txt']);
+  expect(enEspera(host)).toBe('grande.bin, mayor.bin');
+  expect(host.querySelector('[data-drive-en-espera]')?.textContent).toContain('no queda sitio');
+  expect(avisos[0]?.texto).toStartWith('Cuota superada: 1 de 3 subidos.');
+  // El que ocupa más que uno que no cupo ni se intenta.
+  expect(intentos).toBe(2);
+});
+
+test('lo que se suelta con otra subida en curso espera su turno', async () => {
+  const { host, pre } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const repo = pre.session.repository,
+    subir = repo.upload.bind(repo);
+  let seguir!: () => void;
+  const puerta = new Promise<void>((ok) => (seguir = ok));
+  (repo as { upload: unknown }).upload = async (...a: Parameters<typeof subir>) => {
+    await puerta;
+    return subir(...a);
+  };
+  soltar(host, [suelto(new File(['1'], 'uno.txt'))]);
+  await hasta(() => host.textContent?.includes('Subiendo 1/1: uno.txt'), 'la primera subida');
+  soltar(host, [suelto(new File(['2'], 'dos.txt'))]);
+  await hasta(() => document.body.textContent?.includes('Se subirá en cuanto termine'), 'el aviso');
+  seguir();
+  await hasta(() => filas(host).length === 3, 'las dos');
+  expect(filas(host)).toEqual(['a.txt', 'dos.txt', 'uno.txt']);
+});
+
+test('soltar una carpeta guarda las vacías, dice lo que no se lee y ajusta los nombres', async () => {
+  const { host, pre } = await montar({ ficheros: { '/a.txt': '1' } });
+  await hasta(() => filas(host).length === 1, 'la fila');
+  const carpeta = (name: string, dentro: unknown[]) => ({
+    isFile: false,
+    isDirectory: true,
+    name,
+    createReader: () => ({ readEntries: (ok: (e: unknown[]) => void) => ok(dentro.splice(0)) }),
+  });
+  const largo = 'ñ'.repeat(140) + '.pdf',
+    roto = {
+      isFile: true,
+      isDirectory: false,
+      name: 'roto.lnk',
+      file: (_: unknown, mal: (e: unknown) => void) => mal(new DOMException('', 'NotFoundError')),
+    };
+  const avisos = await avisosDe(
+    () =>
+      soltar(host, [
+        carpeta('Obra', [
+          carpeta('Vacía', []),
+          roto,
+          suelto(new File(['1'], 'café.txt'.normalize('NFD'))),
+          suelto(new File(['2'], 'café.txt')),
+          suelto(new File(['3'], 'a\\b.txt')),
+          suelto(new File(['4'], largo)),
+        ]),
+      ]),
+    () => filas(host).includes('Obra'),
+    'la carpeta',
+  );
+  await hasta(() => !host.textContent?.includes('Subiendo'), 'el final');
+  const dentro = await pre.hijos('/Obra');
+  expect(new Set(dentro.map((x) => x.name + (x.isDirectory ? '/' : '')))).toEqual(
+    new Set(['Vacía/', 'a_b.txt', 'café.txt', 'café (2).txt', 'ñ'.repeat(125) + '.pdf']),
+  );
+  expect(avisos.at(-1)?.texto).toContain('Obra/roto.lnk');
+});
+
+test('subir un nombre con la tilde en dos piezas es otra versión del que se ve igual', async () => {
+  const { host, pre } = await montar({ ficheros: { '/a.txt': '1' } });
+  await pre.api.upload('/café.txt', new File(['uno'], 'x'));
+  await hasta(() => filas(host).length >= 1, 'la fila');
+  soltar(host, [suelto(new File(['dos'], 'café.txt'.normalize('NFD')))]);
+  await hasta(() => boton(document, /versión nueva/i), 'la pregunta');
+  boton(document, /versión nueva/i)!.click();
+  await hasta(() => document.body.textContent?.includes('Se subió 1 archivo.'), 'la subida');
+  const hay = (await pre.hijos('/')).filter((x) => x.name.startsWith('caf'));
+  expect(hay.map((x) => x.name)).toEqual(['café.txt']);
+  expect((await pre.session.repository.file(hay[0]!.id!)).version).toBe(2);
+});
+
+test('un fichero y una carpeta con el mismo nombre se abren, y se borra el que se pide', async () => {
+  const { host, pre } = await montar({
+    carpetas: ['/acta'],
+    ficheros: { '/acta/dentro.txt': '1' },
+  });
+  await pre.api.upload('/acta', new File(['soy fichero'], 'acta'));
+  expect((await pre.list('/acta')).items.map((x) => x.name)).toEqual(['dentro.txt']);
+  expect((await pre.resolve('/acta', undefined, 'file')).size).toBe(11);
+  await hasta(() => filas(host).length >= 1, 'la lista');
+  await pre.tirar(await pre.resolve('/acta', undefined, 'file'));
+  expect((await pre.list('/acta')).items).toHaveLength(1);
+});
+
+/** VISTO EN ROJO (2026-12-24): «Ya hay un elemento llamado…», y no había forma de sacarlo. */
+test('restaurar algo cuyo nombre tiene ya otro le pone uno libre, y lo dice', async () => {
+  const { host, pre } = await montar({
+    carpetas: ['/Viaje'],
+    ficheros: { '/Viaje/x.txt': 'el de antes' },
+    antes: async (pre) => {
+      await pre.tirar(await pre.resolve('/Viaje/x.txt'));
+      await pre.api.upload('/Viaje/x.txt', new File(['el nuevo'], 'x.txt'));
+      return '/drive';
+    },
+  });
+  await hasta(() => filas(host).length === 1, 'la lista');
+  const avisos = await avisosDe(
+    () =>
+      render(
+        <I18nProvider locale="es">
+          <ToastProvider>
+            <navegador.PrivateDriveProvider
+              session={pre.session}
+              baseURL="https://drive.example/drive"
+            >
+              <TrashView />
+            </navegador.PrivateDriveProvider>
+          </ToastProvider>
+        </I18nProvider>,
+        host,
+      ),
+    () => {
+      boton(host, /^Restaurar/)?.click();
+      return true;
+    },
+    'el aviso',
+  );
+  expect(avisos.map((a) => a.texto)).toEqual(['Se restauró como «x (2).txt» en «Viaje».']);
+  expect((await pre.hijos('/Viaje')).map((x) => x.name).sort()).toEqual(['x (2).txt', 'x.txt']);
+});
+
+/**
+ * Dos cosas que la bóveda tiene que decir sin que nadie se las pregunte: que algo quedó en
+ * otro sitio (otro equipo eliminó la carpeta mientras se subía) y que hay algo que no se
+ * puede leer. Esto último, una vez por bóveda abierta y no en cada pantalla.
+ */
+test('avisa de lo que quedó en «Mi unidad» y, una sola vez, de lo que no se puede leer', async () => {
+  const { host, pre, seccion } = await montar({
+    ficheros: { '/a.txt': 'x' },
+    antes: async (pre) => {
+      pre.session.repository.setAside = () => Promise.resolve(2);
+    },
+  });
+  const ilegible = 'Algo de tu Drive no se puede leer y no aparece aquí. Lo demás está bien.';
+  await hasta(() => avisos().length === 1 && filas(host).length === 1, 'el aviso y la lista');
+  expect(avisos()[0]!.textContent).toContain(ilegible);
+  const movido = await avisosDe(
+    () => pre.session.events.dispatchEvent(new Event('displaced')),
+    () => true,
+    'el aviso de lo movido',
+  );
+  expect(movido).toEqual([
+    {
+      tono: 'warning',
+      texto: 'Otro dispositivo eliminó esa carpeta. Lo que acabas de añadir está en «Mi unidad».',
+    },
+  ]);
+  for (const a of avisos()) boton(a, 'Descartar notificación')?.click();
+  await hasta(() => avisos().length === 0, 'sin avisos');
+  seccion('recent');
+  await tick(400);
+  expect(avisos()).toHaveLength(0);
 });

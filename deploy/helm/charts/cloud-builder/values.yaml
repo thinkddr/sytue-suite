@@ -53,7 +53,7 @@ crane:
 
 # Cloud Native Buildpacks (deploy sin Dockerfile). CNB_* en config.go; pinneadas por tag.
 cnb:
-  builderImage: paketobuildpacks/builder-jammy-base:0.4.718@sha256:b6d8418705d64b741a3053c34c445a75968c57ea2d097c38aabba6063c964ea8
+  builderImage: paketobuildpacks/builder-jammy-base:0.4.719@sha256:33cd3c9b301e48716252130a92ba0f047a95b971f203f47f54292517bee27495
   gitImage: alpine/git:2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5
   # Base de ejecución fijada junto con el builder, sin depender de latest.
   runImage: "paketobuildpacks/run-jammy-base:0.1.319@sha256:95806549218678af5070f0934c248b4b3018268ae1ca2205d714f600f42d2dfe"

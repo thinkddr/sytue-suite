@@ -84,8 +84,7 @@ export const fi: AppCatalog<typeof en> = {
   'denied.title': 'Sinulla ei ole oikeutta',
   'demo.denied':
     'Sinulla ei ole oikeutta nähdä näitä tietoja. Pyydä käyttöoikeutta organisaatiosi ylläpitäjältä.',
-  'demo.loadError':
-    'Tietoja ei voitu ladata ({error}). Yritä uudelleen muutaman sekunnin kuluttua.',
+  'demo.loadError': 'Tietoja ei voitu ladata. {error}',
   'demo.banner':
     'Esittelytila — nämä ovat esimerkkitietoja. Muutoksia ei tallenneta, ennen kuin hallintataso on yhdistetty.',
   'toast.demoMode.title': 'Esittelytila',
@@ -139,7 +138,6 @@ export const fi: AppCatalog<typeof en> = {
   'service.managed.app': 'Avoimen lähdekoodin sovellus',
   'service.status.running': 'käynnissä',
   'service.status.provisioning': 'valmistellaan',
-  'service.status.paused': 'keskeytetty',
   'projects.subtitle':
     'Yhdistä repositorio ja ota käyttöön sekunneissa. 100 % suvereniteetti EU:ssa.',
   'projects.searchLabel': 'Hae projektia',
@@ -212,9 +210,6 @@ export const fi: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Projektisi on luotu',
   'projects.hook.ready.desc':
     'Se otetaan käyttöön automaattisesti jokaisella pushilla, kun olet kertonut Git-palveluntarjoajallesi, minne ne lähetetään.',
-  'projects.hook.once': 'Kopioi salaisuus nyt: emme voi näyttää sitä uudelleen',
-  'projects.hook.once.desc':
-    'Se todistaa, että push tulee todella repositoriostasi. Tallennamme sen salattuna, eikä sitä näytetä toista kertaa. Jos se katoaa, voit luoda uuden projektin asetuksista.',
   'projects.hook.url': 'Ilmoitettava osoite',
   'projects.hook.secret': 'Allekirjoitussalaisuus',
   'projects.hook.next': 'Mitä tehdä nyt',
@@ -257,8 +252,6 @@ export const fi: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Jokainen push projektiin {project} luo esikatselun; julkaise tai palauta yhdellä napsautuksella.',
   'deployments.redeploy': 'Ota uudelleen käyttöön',
   'deployments.tab.all': 'Kaikki ({count})',
   'deployments.tab.production': 'Tuotanto ({count})',
@@ -341,7 +334,7 @@ export const fi: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} lakkaa palvelemasta liikennettä tässä projektissa, ja sen TLS-varmenne peruutetaan. Tätä ei voi kumota.',
   'env.subtitle':
-    'Ne syötetään käyttöönottoihin; salaisuudet salataan Secret Managerissa eivätkä ne koskaan päädy repositorioon.',
+    'Ne syötetään käyttöönottoihin; salaisuudet salataan eivätkä ne koskaan päädy repositorioon.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -399,9 +392,8 @@ export const fi: AppCatalog<typeof en> = {
     'Vain haarojen esikatselut näkevät sen. Käytä sitä antaaksesi tarkistamattomalle koodille erillisen tunnistetiedon tuotannon tunnistetiedon sijaan.',
   'db.provision.title': 'Tällä projektilla ei ole vielä tietokantaa',
   'db.provision.desc':
-    'Luomme hallinnoidun Postgres 16 -tietokannan automaattisilla varmuuskopioilla ja REST-rajapinnalla. Se pysyy EU:ssa ja yhdistyy sovellukseesi itsestään.',
+    'Luomme hallinnoidun Postgres 18 -tietokannan automaattisilla varmuuskopioilla ja REST-rajapinnalla. Se pysyy EU:ssa ja yhdistyy sovellukseesi itsestään.',
   'db.provision.cta': 'Luo tietokanta',
-  'db.provision.started': 'Luodaan tietokantaa…',
   'db.provision.fail': 'Tietokantaa ei voitu luoda',
   'db.backup.download': 'Lataa',
   'db.backup.download.aria': 'Lataa varmuuskopio {backup}',
@@ -419,14 +411,11 @@ export const fi: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Aikataulua ei voitu tallentaa',
   'db.drop.title': 'Poista tämä tietokanta',
   'db.drop.desc': 'Taltio katoaa sen mukana: taulut, rivit ja jo otetut varmuuskopiot.',
-  'db.drop.action': 'Poista tietokanta',
   'db.drop.fail': 'Tietokantaa ei voitu poistaa',
-  'db.drop.confirm.title': 'Poistetaanko tietokanta?',
   'db.drop.confirm.body':
     'Kaikki sisältö menetetään, ja jokainen sitä käyttävä sovellus lakkaa heti toimimasta. Myöskään varmuuskopion palauttaminen ei ole enää mahdollista.',
-  'db.drop.confirm.action': 'Poista pysyvästi',
   'db.subtitle':
-    'Hallinnoitu Postgres 16 automaattisella REST-rajapinnalla — tiedot, SQL ja tunnistetiedot.',
+    'Hallinnoitu Postgres 18 automaattisella REST-rajapinnalla — tiedot, SQL ja tunnistetiedot.',
   'db.tab.tables': 'Taulut',
   'db.tab.sql': 'SQL-editori',
   'db.tab.api': 'Rajapinta ja tunnistetiedot',
@@ -474,15 +463,11 @@ export const fi: AppCatalog<typeof en> = {
   'db.api.desc':
     'Jokainen julkaistu taulu luo REST-päätepisteet automaattisesti. Tunnistetiedot syötetään projektin käyttöönottoihin ilman lisämäärityksiä.',
   'db.api.restUrl': 'REST-päätepisteen URL',
-  'db.api.anonKey': 'anon-avain (julkinen)',
-  'db.api.serviceKey': 'service-avain (palvelimella)',
   'db.api.reveal': 'Näytä',
   'db.api.reveal.fail': 'Yhteysmerkkijonoa ei voitu hakea.',
   'db.api.reveal.forbidden': 'Vain omistajat ja ylläpitäjät näkevät salasanan.',
   'db.api.connectionString': 'Yhteysmerkkijono',
   'db.api.examples': 'Käyttöesimerkit',
-  'db.api.secretsNote':
-    'Oikeat avaimet ovat ympäristömuuttujissa (Scaleway Secret Manager). Niitä ei koskaan tallenneta repositorioon.',
   'db.restore.action': 'Palauta',
   'db.restore.loadFail': 'Varmuuskopioita ei voitu ladata',
   'db.restore.started': 'Palautus käynnissä',
@@ -504,7 +489,6 @@ export const fi: AppCatalog<typeof en> = {
   'storage.access': 'S3-yhteensopiva käyttö',
   'storage.injected': 'syötetty projektiin',
   'storage.endpoint': 'Päätepiste',
-  'storage.accessKey': 'Käyttöavain',
   'storage.empty.title': 'Tyhjä bucket',
   'storage.empty.desc':
     'Objekteja ei ole vielä. Lähetä niitä S3-yhteensopivalla rajapinnalla yllä olevan päätepisteen ja käyttöavaimen avulla.',
@@ -550,7 +534,6 @@ export const fi: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Jokin projektisi jo koostamista konttikuvista.',
   'functions.field.command': 'Käynnistyskomento',
   'functions.field.command.hint': 'Valinnainen: vain jos konttikuva ei käynnistä sitä itse.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Mitään ei ole vielä koottu',
   'functions.noImages.desc':
     'Funktio ajaa jo koottua koodia. Ota tämä projekti käyttöön kerran, niin sen konttikuva näkyy täällä.',
@@ -586,7 +569,6 @@ export const fi: AppCatalog<typeof en> = {
   'tasks.job.created': 'Työ {name} käynnistetty',
   'tasks.job.created.desc': 'Se suoritetaan kerran ja pysähtyy sitten itsestään.',
   'tasks.run.action': 'Suorita nyt',
-  'tasks.run.aria': 'Suorita nyt: {name}',
   'tasks.run.done': '{name} käynnistetty',
   'tasks.run.done.desc':
     'Se suoritetaan samalla konttikuvalla ja komennolla kuin ajastettu suoritus. Katso tuloste kohdasta ”Lokit”.',
@@ -636,8 +618,6 @@ export const fi: AppCatalog<typeof en> = {
   'tasks.delete.fail': 'Poisto epäonnistui',
   'tasks.confirm.title': 'Poistetaanko tämä tehtävä?',
   'tasks.confirm.body': '{name} ei enää suoriudu tästä eteenpäin. Jo suoritettua ei peruta.',
-  'copy.manage': 'Hallinnoi',
-  'copy.manageLabel': 'Hallinnoi ympäristömuuttujissa: {label}',
   'copy.copy': 'Kopioi',
   'billing.subtitle':
     'Pakettisi, tämän jakson kulut ja laskusi. Yksinkertaiset yksikköhinnat, ei yllätyksiä.',
@@ -1159,7 +1139,6 @@ export const fi: AppCatalog<typeof en> = {
   'runtime.port': 'Portti',
   'runtime.port.help':
     'Portti, jota sovelluksesi kuuntelee. Välitämme sen myös PORT-muuttujassa, joten jos noudatat sitä, mitään ei tarvitse muuttaa.',
-  'runtime.port.use': 'Käytä sovelluskehyksen {framework} tavallista porttia ({port})',
   'runtime.healthPath': 'Terveyspolku',
   'runtime.healthPath.help':
     'Readiness- ja liveness-tarkistukset kutsuvat sitä. Sen täytyy vastata 2xx ilman tunnistautumista.',
@@ -1689,8 +1668,6 @@ export const fi: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Voimassaolo',
   'tokens.field.project.help': 'Jos valitset projektin, tunnus ei pääse muihin.',
   'tokens.onlyProject': 'vain {project}',
-  'usage.byProject.partial':
-    'Tietueita on enemmän kuin kerralla voi lukea: tämä jako on puutteellinen.',
   'usage.csv.unit': 'Yksikkö',
   'usage.forecast': 'Ennuste kuukauden loppuun',
   'usage.forecast.line': '{amount} {unit} ennustettu · {included} sisältyy',
@@ -1700,4 +1677,120 @@ export const fi: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Ylittäisi rajan {limit}',
   'usage.forecast.soon': 'Kuukauden ennustamiseen ei ole vielä tarpeeksi tietoja.',
   'usage.forecast.within': 'Rajan {limit} sisällä',
+  'service.status.failed': 'ongelmia',
+  'service.status.deleting': 'poistetaan',
+  'storage.truncated': 'Niitä on yli {count}: kirjoita nimen alku, niin löydät loput.',
+  'db.sql.truncated': 'Rivejä on enemmän: vain ensimmäiset näytetään.',
+  'db.sql.timedOut': 'Kysely kesti liian kauan, ja se keskeytettiin.',
+  'error.invalid_state':
+    'Tätä ei voi tehdä nykyisessä tilassa. Lataa sivu uudelleen, niin näet, mikä on muuttunut.',
+  'error.domain_taken': 'Tämä verkkotunnus on jo toisen projektin käytössä.',
+  'error.public_rest_taken':
+    'Tämä projekti julkaisee jo toista tietokantaa samassa osoitteessa. Sen julkaiseminen on ensin lopetettava.',
+  'error.deploy_frozen': 'Tuotanto on jäädytetty. Vapauta se kohdassa ”Käyttöönotot”.',
+  'env.scopeField.help.allSecret':
+    'Kaikkialle tarkoitettu salaisuus päätyy vain tuotantoon. Jos esikatselut tarvitsevat sen, lisää niille oma samalla avaimella.',
+  'person.apiToken': 'API-tunnus',
+  'audit.action.deploy.create': 'Käyttöönotto',
+  'audit.action.deploy.rollback': 'Paluu aiempaan versioon',
+  'audit.action.env.set': 'Muuttujan tallennus',
+  'audit.action.env.delete': 'Muuttujan poisto',
+  'audit.action.env.export': 'Kaikkien muuttujien lataus',
+  'audit.action.exec.open': 'Päätteen avaus sovellukseen',
+  'audit.action.db.query': 'SQL-kyselyn suoritus',
+  'audit.action.db.credentials.reveal': 'Tietokannan salasanan katselu',
+  'audit.action.service.provision': 'Palvelun luonti',
+  'audit.action.service.delete': 'Palvelun ja sen tietojen poisto',
+  'audit.action.storage.delete': 'Tiedoston poisto',
+  'audit.action.project.update': 'Projektin asetusten muutos',
+  'audit.action.domain.add': 'Verkkotunnuksen lisäys',
+  'audit.action.member.invite': 'Kutsun lähetys',
+  'audit.action.deploy.freeze': 'Tuotannon jäädytys',
+  'storage.provision.title': 'Tällä projektilla ei ole vielä tallennustilaa',
+  'storage.provision.desc':
+    'Luomme S3-yhteensopivan säilön sovelluksesi tiedostoille. Se pysyy EU:ssa ja yhdistyy sovellukseen itsestään.',
+  'storage.provision.cta': 'Luo tallennustila',
+  'storage.provision.fail': 'Tallennustilaa ei voitu luoda',
+  'storage.drop.title': 'Poista tämä tallennustila',
+  'storage.drop.desc': 'Säilö ja kaikki sen tiedostot poistetaan.',
+  'storage.drop.fail': 'Tallennustilaa ei voitu poistaa',
+  'storage.drop.confirm.body':
+    'Kaikki tiedostot menetetään, eivätkä niitä käyttävät sovellukset enää löydä niitä.',
+  'service.preparing': 'Tämä kestää yleensä pari minuuttia. Sivu päivittyy itsestään.',
+  'db.noTables.title': 'Ei vielä tauluja',
+  'db.noTables.desc': 'Luo ne SQL-editorissa tai sovelluksesi migraatioilla.',
+  'members.tokensRevoked': 'Tämän henkilön luomat API-tunnukset lakkaavat toimimasta.',
+  'deployments.subtitle':
+    'Jokainen push päähaaraan julkaistaan, ja jokainen PR saa oman esikatselunsa.',
+  'audit.action.deploy.unfreeze': 'Tuotannon jäädytyksen purku',
+  'audit.action.deploy.cancel': 'Käyttöönoton peruminen',
+  'audit.action.deploy.promote_preview': 'Esikatselun ylennys tuotantoon',
+  'audit.action.deploy.blocked_frozen': 'Pysäytetty käyttöönotto: tuotanto on jäädytetty',
+  'audit.action.app.restart': 'Sovelluksen uudelleenkäynnistys',
+  'audit.action.alert.create': 'Hälytyksen luonti',
+  'audit.action.alert.update': 'Hälytyksen muutos',
+  'audit.action.alert.delete': 'Hälytyksen poisto',
+  'audit.action.uptime.create': 'Saatavuustarkistuksen luonti',
+  'audit.action.uptime.update': 'Saatavuustarkistuksen muutos',
+  'audit.action.uptime.delete': 'Saatavuustarkistuksen poisto',
+  'audit.action.domain.verify': 'Verkkotunnuksen tarkistus',
+  'audit.action.db.explain': 'SQL-kyselyn analyysi',
+  'audit.action.exec.close': 'Päätteen sulkeminen',
+  'audit.action.member.invitation.accept': 'Kutsun hyväksyntä',
+  'audit.action.member.invitation.revoke': 'Kutsun peruminen',
+  'audit.action.org.update': 'Organisaation asetusten muutos',
+  'audit.action.project.clone': 'Projektin kahdennus',
+  'audit.action.project.create_from_template': 'Projektin luonti mallipohjasta',
+  'audit.action.project.preview_protection.enable': 'Esikatselujen suojaus salasanalla',
+  'audit.action.project.preview_protection.disable': 'Salasanan poisto esikatseluista',
+  'audit.action.project.webhook_secret.rotate': 'Webhookin allekirjoitussalaisuuden vaihto',
+  'audit.action.service.backup': 'Varmuuskopion otto',
+  'audit.action.service.backup.download': 'Varmuuskopion lataus',
+  'audit.action.service.run': 'Tehtävän käynnistys käsin',
+  'audit.action.service.update': 'Palvelun muutos',
+  'audit.action.storage.presign': 'Linkin pyyntö tiedostoon',
+  'spend.belowPlan':
+    'Vähintään tilauksesi perusmaksu ({base}): sitä pienemmällä mitään ei voisi ottaa käyttöön.',
+  'projects.hook.once': 'Kopioi allekirjoitussalaisuus',
+  'projects.hook.once.desc':
+    'Se todistaa, että push tulee todella omasta tietovarastostasi. Tallennamme sen salattuna, ja organisaation ylläpitäjät löytävät sen myös projektin asetuksista.',
+  'db.api.signNote':
+    'Ilman allekirjoitusta tämä API palauttaa vain sen, minkä julkaiset komennolla GRANT SELECT … TO web_anon. Sovelluksessasi ei tarvitse tehdä mitään: @sytue/cloud allekirjoittaa jokaisen pyynnön avaimella, jonka sovellus saa käyttöönotossa (PGRST_JWT).',
+  'db.api.internalNote': 'Tämä osoite vastaa vain käyttöönotoillesi, ei internetistä.',
+  'source.github.title': 'Yhteys GitHubiin',
+  'source.github.desc':
+    'Yhdistä, niin yksityinen repositorio voidaan kloonata ja esikatselun linkki lisätään jokaiseen pull requestiin. GitHub kysyy, mihin repositorioihin Sytue DevX pääsee; niiden koodia vain luetaan.',
+  'source.github.on':
+    'Yhdistetty: koodi luetaan GitHub-sovelluksella ja jokainen pull request saa esikatselunsa linkin.',
+  'source.github.connect': 'Yhdistä GitHub',
+  'source.github.disconnect': 'Katkaise yhteys',
+  'source.github.off': 'GitHub-yhteys katkaistu',
+  'source.github.off.desc':
+    'Jos repositorio on yksityinen, seuraavat julkaisut eivät voi kloonata sitä.',
+  'source.github.fail': 'GitHub-yhteyttä ei voitu muuttaa',
+  'source.github.pending':
+    'Pyyntö lähetetty. Kun se on hyväksytty kyseisessä GitHub-organisaatiossa, valitse ”Yhdistä GitHub” uudelleen.',
+  'source.github.denied': 'Mitään ei yhdistetty: et antanut lupaa GitHubissa.',
+  'source.github.unreachable':
+    'Ei yhdistetty: GitHub-tilisi tai Sytue DevX -sovellus ei pääse tähän repositorioon.',
+  'source.github.failed':
+    'Ei yhdistetty: GitHub ei vastannut tai valtuutus vanheni. Yritä uudelleen.',
+  'source.github.again':
+    'Jos annoit juuri GitHubissa pääsyn repositorioon, valitse ”Yhdistä GitHub” uudelleen sen projektin asetuksissa.',
+  'tplw.back.denied': 'Mitään ei luotu: et antanut lupaa Sytue Gitissä.',
+  'tplw.back.failed':
+    'Projektia ei voitu luoda. Katso, onko repositorio jo Sytue Git -tililläsi: jos on, aloita alusta sillä koodilla.',
+  'db.public.open': 'Julkaise internetissä',
+  'db.public.close': 'Lopeta julkaiseminen',
+  'db.public.on': 'Tämä API vastaa kenelle tahansa internetissä',
+  'db.public.warn':
+    'Osoite vastaa kaikille, jotka tietävät sen, ilman organisaatiosi kirjautumista.',
+  'db.public.read': 'Taulut, joita kuka tahansa voi lukea: {tables}',
+  'db.public.write': 'Taulut, joita kuka tahansa voi muuttaa: {tables}',
+  'db.public.closed': 'Yksikään taulu ei ole avoinna allekirjoittamattomille pyynnöille.',
+  'db.public.more':
+    'Tämä koskee myös näkymiä, jotka olet avannut web_anon-roolille, ja public-skeeman funktioita, joita Postgres antaa kenen tahansa kutsua, ellet estä sitä.',
+  'db.public.key':
+    'PGRST_JWT-avaimella voi lukea ja muuttaa kaikkea: älä laita sitä verkkosivulle tai ladattavaan sovellukseen.',
+  'db.public.fail': 'Pääsyä ei voitu muuttaa',
 };

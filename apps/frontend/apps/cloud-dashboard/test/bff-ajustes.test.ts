@@ -24,9 +24,13 @@ const { POST: alertas } = await import('../src/pages/api/alerts.js');
 const { POST: explicar } = await import('../src/pages/api/db/explain.js');
 const { POST: consultar } = await import('../src/pages/api/db/query.js');
 const { POST: desplegar } = await import('../src/pages/api/deploy.js');
+const { POST: dominios } = await import('../src/pages/api/domains.js');
+const { POST: limite } = await import('../src/pages/api/billing/spend-limit.js');
 const { GET: variables } = await import('../src/pages/api/env.js');
 const { GET: objetos } = await import('../src/pages/api/storage.js');
 const { POST: tokens } = await import('../src/pages/api/tokens.js');
+const { POST: servicio } = await import('../src/pages/api/services/update.js');
+const { GET: despliegues } = await import('../src/pages/api/deployments.js');
 
 const fetchReal = globalThis.fetch;
 afterEach(() => {
@@ -84,6 +88,33 @@ test('sin sesión no se llama al control-plane', async () => {
   for (const r of [variables, objetos]) {
     expect((await llamar(r, '?project=web')).estado).toBe(401);
   }
+});
+
+test('el historial de despliegues va por páginas', async () => {
+  const datos = { deployments: [{ id: 'd1', env: 'production' }], next_cursor: 'dos' };
+  const { json, llamadas } = await llamar(
+    despliegues,
+    '?project=web&list=1&cursor=uno%26limit%3D1',
+    datos,
+  );
+  expect(llamadas.map((l) => l.ruta)).toEqual([
+    '/projects/P1/deployments?limit=30&cursor=uno%26limit%3D1',
+  ]);
+  expect(json).toMatchObject({ live: true, nextCursor: 'dos', deployments: [{ id: 'd1' }] });
+  // Un cursor que el control-plane no entiende es un error, no un historial vacío.
+  const mal = await llamar(despliegues, '?project=web&list=1&cursor=x', { error: 'invalid' }, 400);
+  expect(mal.estado).toBe(400);
+});
+
+test('de un servicio solo viaja lo que se edita, y abrir la base a Internet es una de esas', async () => {
+  const { estado, llamadas } = await llamar(servicio, {
+    service: 's1',
+    config: { public_rest: 'true', rest_url: 'https://otra.example' },
+  });
+  expect(estado).toBe(200);
+  expect(llamadas).toEqual([
+    { metodo: 'PATCH', ruta: '/services/s1', cuerpo: { config: { public_rest: 'true' } } },
+  ]);
 });
 
 describe('ajustes de un proyecto en marcha', () => {
@@ -175,6 +206,35 @@ describe('alertas', () => {
   });
 });
 
+test('quitar el límite de gasto llega como `null`; sin decir nada, no se toca', async () => {
+  const { estado, llamadas } = await llamar(limite, { spend_limit_eur: null });
+  expect(estado).toBe(200);
+  expect(llamadas).toEqual([
+    { metodo: 'PUT', ruta: '/billing/spend-limit', cuerpo: { spend_limit_eur: null } },
+  ]);
+  expect((await llamar(limite, {})).estado).toBe(400);
+});
+
+describe('dominios', () => {
+  test('el nombre lo juzga el control-plane: con acentos vale, y pegado con https también', async () => {
+    const creado = { domain: { id: 'D1', hostname: 'www.xn--jardn-0sa.example' }, dns: {} };
+    for (const hostname of ['www.jardín.example', ' https://www.jardín.example/contacto?a=1 ']) {
+      const { estado, json, llamadas } = await llamar(
+        dominios,
+        { project: 'web', hostname },
+        creado,
+      );
+      expect(estado).toBe(200);
+      expect(llamadas[0]).toEqual({
+        metodo: 'POST',
+        ruta: '/projects/P1/domains',
+        cuerpo: { hostname: 'www.jardín.example' },
+      });
+      expect(json.domain).toMatchObject({ host: 'www.xn--jardn-0sa.example' });
+    }
+  });
+});
+
 describe('SQL', () => {
   test('explicar va a su propia ruta: un servicio antiguo contesta 404 y no ejecuta', async () => {
     const { estado, llamadas } = await llamar(
@@ -230,9 +290,9 @@ test('una carpeta del bucket: pide ese nivel y no acepta salirse', async () => {
   });
   expect(estado).toBe(200);
   expect(llamadas[0]?.ruta).toContain('prefix=fotos%2F');
-  // Solo los objetos: ni la clave de acceso ni el extremo hacen falta para navegar.
-  expect(Object.keys(json)).toEqual(['objects']);
-  for (const p of ['../otro/', '/raiz/', 'sin-barra']) {
+  // Solo lo que hay: ni la clave de acceso ni el extremo hacen falta para navegar.
+  expect(Object.keys(json)).toEqual(['objects', 'truncated']);
+  for (const p of ['../otro/', '/raiz/']) {
     expect((await llamar(objetos, `?project=web&prefix=${encodeURIComponent(p)}`)).estado).toBe(
       400,
     );

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/ortografia"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -20,7 +20,8 @@ import (
 
 // Los mandos de «Leer en voz alta»: pausar y seguir, la velocidad, la voz, y el visor en la
 // página que se está oyendo. Es `lectura.tsx` de la web: se lee por frases, porque pausar es
-// callar y seguir es repetir la frase, que es lo único que saben hacer todas las voces.
+// callar y seguir es repetir la frase, que es lo único que saben hacer todas las voces. En el
+// idioma que declara el documento; si de ese no hay voz, con una de la interfaz, y se dice.
 
 // frase es un trozo que se dice de una vez, y de qué página (1-based) es.
 type frase struct {
@@ -44,9 +45,35 @@ type lectura struct {
 
 	velocidad float64
 	voz       string
-	// voces son las del idioma, y conVoces, que ya se han pedido.
-	voces    []string
+	quienLee
+}
+
+// quienLee es en qué idioma se lee y qué voces hay de él.
+type quienLee struct {
+	// idiomas son los que valen, el del documento delante; conVoces, que ya se sabe cuál.
+	idiomas  []string
 	conVoces bool
+	voces    []string
+	// falta es que del idioma del documento no hay ninguna.
+	falta bool
+}
+
+func (q *quienLee) idioma() string {
+	if q.falta {
+		return q.idiomas[1]
+	}
+	return q.idiomas[0]
+}
+
+// idiomasDeLectura son el que declara el documento, si declara uno, y el de la interfaz, si es
+// otro.
+func (p *Pantalla) idiomasDeLectura() []string {
+	if p.Contenido != nil {
+		if i := ortografia.Idiomas(p.Contenido.Huella.Idioma, p.Idioma); len(i) > 0 {
+			return i
+		}
+	}
+	return []string{p.Idioma}
 }
 
 func (l *lectura) enMarcha() bool { return len(l.frases) > 0 }
@@ -83,9 +110,16 @@ func (p *Pantalla) leerPorFrases(paginas [][]Fragmento, desde int, acabar func()
 			l.frases = append(l.frases, frase{texto: t, pagina: i + 1})
 		}
 	}
-	if l.voz != "" && !l.conVoces {
-		// La voz recordada puede no estar ya en el equipo, y entonces no sonaría nada.
-		p.pedirVoces(func() { p.decirOParar() })
+	if i := p.idiomasDeLectura(); !slices.Equal(i, l.idiomas) {
+		l.quienLee = quienLee{idiomas: i}
+	}
+	if !l.conVoces && (l.voz != "" || len(l.idiomas) > 1) {
+		// La voz recordada puede no estar ya en el equipo, y entonces no sonaría nada; y del
+		// idioma del documento puede no haber ninguna.
+		p.pedirVoces(func() {
+			p.decirOParar()
+			p.Recomponer()
+		})
 		return p.callarLectura, nil
 	}
 	if err := p.decir(); err != nil {
@@ -102,11 +136,20 @@ func (p *Pantalla) pedirVoces(luego func()) {
 		luego()
 		return
 	}
-	turno, idioma := p.lee.turno, p.Idioma
+	turno, sale := p.lee.turno, quienLee{idiomas: p.lee.idiomas, conVoces: true}
 	go func() {
-		voces := vocesDelSistema(idioma)
+		// Sin ninguna de ninguno no se sabe qué hay, y lee la que ponga el sistema.
+		for i, idioma := range sale.idiomas {
+			if sale.voces = vocesDelSistema(idioma); len(sale.voces) > 0 {
+				sale.falta = i > 0
+				break
+			}
+		}
 		fyne.Do(func() {
-			p.lee.voces, p.lee.conVoces = voces, true
+			if !slices.Equal(p.lee.idiomas, sale.idiomas) {
+				return // ya se está leyendo otro documento
+			}
+			p.lee.quienLee = sale
 			if p.lee.enMarcha() && (p.lee.callar != nil || p.lee.turno == turno) {
 				luego()
 			}
@@ -120,7 +163,7 @@ func (p *Pantalla) callarLectura() {
 	if l.callar != nil {
 		l.callar()
 	}
-	*l = lectura{turno: l.turno + 1, voces: l.voces, conVoces: l.conVoces}
+	*l = lectura{turno: l.turno + 1, quienLee: l.quienLee}
 }
 
 // decir dice la frase que toca y, cuando acabe, la siguiente.
@@ -143,9 +186,9 @@ func (p *Pantalla) decir() error {
 	var callar func()
 	var err error
 	if nombre == "" && l.velocidad == 1 {
-		callar, err = hablar(f.texto, p.Idioma, fin)
+		callar, err = hablar(f.texto, l.idioma(), fin)
 	} else {
-		callar, err = hablarCon(f.texto, p.Idioma, nombre, l.velocidad, fin)
+		callar, err = hablarCon(f.texto, l.idioma(), nombre, l.velocidad, fin)
 	}
 	if err != nil {
 		return err
@@ -246,13 +289,17 @@ func (p *Pantalla) franjaLectura() fyne.CanvasObject {
 				}
 			}))
 	}
-	texto, alternar := "pdf.speak.reading", p.mandoDeFranja(iconos.Pausa, "slides.presenter.pause", func() { p.pausarLectura(true) })
+	clave, alternar := "pdf.speak.reading", p.mandoDeFranja(iconos.Pausa, "slides.presenter.pause", func() { p.pausarLectura(true) })
 	if l.pausa {
-		texto, alternar = "pdf.speak.paused", p.mandoDeFranja(iconos.Reproducir, "slides.presenter.resume", func() { p.pausarLectura(false) })
+		clave, alternar = "pdf.speak.paused", p.mandoDeFranja(iconos.Reproducir, "slides.presenter.resume", func() { p.pausarLectura(false) })
 	}
 	mandos = append(mandos, p.barra.conPista(alternar),
 		p.barra.conPista(p.mandoDeFranja(iconos.Cerrar, "pdf.speak.stop", p.Callar)))
-	return p.franjaDeMandos(p.t(texto), mandos...)
+	texto := p.t(clave)
+	if l.falta {
+		texto += ". " + p.tv("pdf.speak.noVoice", i18n.Vars{"language": nombreEnSuLengua(l.idiomas[0])})
+	}
+	return p.franjaDeMandos(texto, mandos...)
 }
 
 // anchoSelectorFranja es el `max-w-40`.
@@ -265,12 +312,9 @@ func selectorDeFranja(rotulo string, opciones []string, elegida int, f func(int)
 	s.Elegida, s.Rotulo = max(elegida, 0), rotulo
 	campo := campoPanel(tema.Espacio(1))
 	campo.Radio = tema.RadioMD
-	s.Propio = &ui.SelectorPropio{Campo: campo, Alto: ui.AltoSelectNativoXS}
+	s.Propio = &ui.SelectorPropio{Campo: campo, Alto: ui.SueloTactil(ui.AltoSelectNativoXS)}
 	if s.MinSize().Width > anchoSelectorFranja {
 		s.Ancho = anchoSelectorFranja
-	}
-	if ui.EsTactil() {
-		return container.New(&centradoEnAlto{alto: ui.SueloTactilBarra}, s)
 	}
 	return s
 }

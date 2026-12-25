@@ -62,11 +62,22 @@ func (c *campoCuando) leer() (time.Time, bool) {
 // programar es `handleSchedule`: la hora tiene que ser futura, el mensaje tiene que
 // poder enviarse, y al programarse se cierra el redactor diciendo cuándo saldrá.
 func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
+	b.programarCon(rd, cuando, ok, false)
+}
+
+// programarCon es programar sabiendo si ya se contestó a lo de muchas direcciones a la vista.
+func (b *Buzon) programarCon(rd *redaccion, cuando time.Time, ok, muchas bool) {
 	if rd != nil && rd.privado != nil && rd.privado.outgoing != nil {
 		b.reintentarEnvioPrivado(rd)
 		return
 	}
-	if !b.redaccionVigente(rd) || rd.enviando || rd.guardando {
+	if !b.redaccionVigente(rd) || rd.enviando || rd.preparando > 0 {
+		return
+	}
+	if rd.guardando {
+		if rd.auto {
+			b.trasGuardar(rd, func() { b.programarCon(rd, cuando, ok, muchas) })
+		}
 		return
 	}
 	if !ok || !cuando.After(time.Now()) {
@@ -78,7 +89,8 @@ func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
 		rd.r.PonerError(b.P.T.T("compose.toRequired", nil))
 		return
 	}
-	if b.preguntoPorFuera(rd, func() { b.programar(rd, cuando, ok) }) {
+	sigue := func() { b.programarCon(rd, cuando, ok, true) }
+	if !muchas && b.preguntoPorMuchas(rd, sigue) || b.preguntoPorFuera(rd, sigue) {
 		return
 	}
 	de, s, crudo, err := b.componer(br, false)
@@ -111,16 +123,10 @@ func (b *Buzon) programar(rd *redaccion, cuando time.Time, ok bool) {
 			return
 		}
 		b.borrarCopia(br.Copia)
-		if id := br.ID; id != "" {
-			ctx := b.ctx
-			b.Lanzar(func() {
-				if ctx.Err() == nil {
-					_ = b.S.Delete(ctx, id)
-				}
-			})
-		}
+		b.borrarBorrador(br.ID)
 		b.cerrar(rd)
 		b.alGuardarBorrador()
+		b.cargarProgramados()
 		b.P.Avisar(ui.AvisoExito, b.P.T.T("compose.scheduled", nil), FechaLarga(b.P.Locale, cuando))
 	})
 }
@@ -156,7 +162,14 @@ type listaProgramados struct {
 	items    []api.MailScheduled
 	editando string
 	ocupado  string
+	// adelantando es el que se va a enviar ahora, mientras se confirma en su fila.
+	adelantando string
+	foco        *ui.Boton
 }
+
+// esperaEnviarAhora es lo que falta para la hora de un envío adelantado: el servicio solo
+// admite una que no haya pasado.
+const esperaEnviarAhora = 5 * time.Second
 
 func (l *listaProgramados) cargar() {
 	l.pintar(Cargando)
@@ -166,13 +179,21 @@ func (l *listaProgramados) cargar() {
 			return
 		}
 		l.items = xs
+		l.contar()
 		l.pintar(Listo)
 	})
+}
+
+// contar pone en el lateral los que quedan.
+func (l *listaProgramados) contar() {
+	l.b.P.Menu.Programados = len(l.items)
+	l.b.P.Refrescar()
 }
 
 // pintar rehace el cuerpo en el estado pedido y vuelve a medir el diálogo.
 func (l *listaProgramados) pintar(e Estado) {
 	t := l.b.P.T
+	l.foco = nil
 	var objs []fyne.CanvasObject
 	switch {
 	case e == Cargando:
@@ -202,6 +223,10 @@ func (l *listaProgramados) pintar(e Estado) {
 	if l.d != nil {
 		l.d.Recolocar() // el diálogo se vuelve a medir con su contenido nuevo
 	}
+	// Al preguntar, el foco va a lo que no envía nada.
+	if c := l.b.P.Lienzo(); c != nil && l.foco != nil && !l.foco.Inerte {
+		c.Focus(l.foco)
+	}
 }
 
 // fila es un programado: asunto, destinatarios y hora, con «Editar hora» y
@@ -223,13 +248,27 @@ func (l *listaProgramados) fila(x api.MailScheduled) fyne.CanvasObject {
 			ui.NuevoRotulo(FechaLarga(loc, x.ReleaseAt), tema.TextoXS, ui.Normal, "text-subtle")))
 	var cabeza []fyne.CanvasObject
 	cabeza = append(cabeza, texto)
-	if l.editando != x.ID {
+	sinRed := l.b.P.Bandeja.Estado == SinConexion
+	switch x.ID {
+	case l.editando:
+	case l.adelantando:
+		si := ui.NuevoBoton(t.T("scheduled.sendNow", nil), func() { l.enviarAhora(x.ID) }).Con(ui.Primario, ui.TallaSM)
+		si.Cargando, si.Inerte = l.ocupado == x.ID, sinRed
+		no := ui.NuevoBoton(t.T("common.no", nil), func() { l.adelantando = ""; l.pintar(Listo) }).Con(ui.Secundario, ui.TallaSM)
+		no.Inerte = l.ocupado == x.ID
+		l.foco = no
+		cabeza = append(cabeza, container.New(ui.Fila{Hueco: tema.Espacio(2)},
+			preguntaEnFila(t.T("scheduled.retainedConfirmNow", nil), tema.TextoSM), si, no))
+	default:
+		ahora := ui.NuevoBoton(t.T("scheduled.sendNow", nil), func() { l.adelantando = x.ID; l.pintar(Listo) }).
+			Con(ui.Fantasma, ui.TallaSM)
+		ahora.Inerte = sinRed || l.ocupado == x.ID
 		editar := ui.NuevoBoton(t.T("scheduled.editTime", nil), func() { l.editando = x.ID; l.pintar(Listo) }).
 			Con(ui.Fantasma, ui.TallaSM)
 		editar.Inerte = l.ocupado == x.ID
 		cancelar := ui.NuevoBoton(t.T("common.cancel", nil), func() { l.cancelar(x.ID) }).Con(ui.Fantasma, ui.TallaSM)
 		cancelar.Cargando = l.ocupado == x.ID
-		cabeza = append(cabeza, container.New(ui.Fila{Hueco: tema.Espacio(2)}, editar, cancelar))
+		cabeza = append(cabeza, container.New(ui.Fila{Hueco: tema.Espacio(2)}, ahora, editar, cancelar))
 	}
 	partes := []fyne.CanvasObject{container.New(&extremos{}, cabeza...)}
 	if enTelefono(l.b) && len(cabeza) == 2 {
@@ -271,8 +310,48 @@ func (l *listaProgramados) cancelar(id string) {
 				break
 			}
 		}
-		l.b.avisar(ui.AvisoExito, "scheduled.canceled", nil)
+		l.contar()
+		// El mensaje no se ha perdido: está entero en Borradores.
+		if borradores, hay := l.b.carpetaDeRol("drafts"); hay {
+			l.b.avisarConAccion(ui.AvisoExito, l.b.P.T.T("scheduled.canceled", nil), "", "shortcuts.goDrafts", func() {
+				l.d.Cerrar()
+				l.b.ElegirCarpeta(borradores)
+			})
+		} else {
+			l.b.avisar(ui.AvisoExito, "scheduled.canceled", nil)
+		}
 		l.pintar(Listo)
+	})
+}
+
+// preguntaEnFila es la pregunta que va delante de sus botones `sm`, centrada con ellos.
+func preguntaEnFila(texto string, letra tema.Escalon) fyne.CanvasObject {
+	arriba := (ui.MedidaBoton("", ui.TallaSM, 1).Height - letra.Linea) / 2
+	return container.New(ui.Margen{Arr: arriba}, ui.NuevoRotulo(texto, letra, ui.Normal, "text-muted"))
+}
+
+// enviarAhora adelanta un programado: le cambia la hora, no envía otro. Sale por el mismo
+// sitio que si se hubiera esperado, así que no puede salir dos veces.
+func (l *listaProgramados) enviarAhora(id string) {
+	l.ocupado = id
+	l.pintar(Listo)
+	pedir(l.b, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, l.b.S.Reschedule(ctx, id, time.Now().Add(esperaEnviarAhora))
+	}, func(_ struct{}, err error) {
+		l.ocupado, l.adelantando = "", ""
+		switch {
+		case err == nil:
+			l.items = slices.DeleteFunc(slices.Clone(l.items), func(x api.MailScheduled) bool { return x.ID == id })
+			l.contar()
+			l.b.avisar(ui.AvisoExito, "scheduled.retainedConfirmNow", nil)
+			l.pintar(Listo)
+		case estadoDe(err) == SinConexion:
+			l.b.avisar(ui.AvisoPeligro, "scheduled.retainedError", nil)
+			l.pintar(Listo)
+		default:
+			l.b.avisar(ui.AvisoPeligro, "scheduled.rescheduleGone", nil)
+			l.cargar()
+		}
 	})
 }
 

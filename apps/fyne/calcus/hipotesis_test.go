@@ -89,8 +89,8 @@ func TestLaTablaDeDatosYLosEscenarios(t *testing.T) {
 	}
 	l.CargarEn(0, 5, 0, "=B4") // F1
 	lz.Mandar(CmdTablaDatos, `{"range":"E1:F4","colInput":"B1"}`)
-	if l.Crudo(5, 2) != l.Texto(1, 3) {
-		t.Errorf("con el 0,004 de B1, la tabla da %q y la cuota es %q", l.Crudo(5, 2), l.Texto(1, 3))
+	if l.Texto(5, 2) != l.Texto(1, 3) {
+		t.Errorf("con el 0,004 de B1, la tabla da %q y la cuota es %q", l.Texto(5, 2), l.Texto(1, 3))
 	}
 	if l.Crudo(5, 1) == l.Crudo(5, 3) || l.Crudo(5, 1) == "" {
 		t.Errorf("la tabla no cambia con el interés: %q y %q", l.Crudo(5, 1), l.Crudo(5, 3))

@@ -461,6 +461,27 @@ echo añadido
 	}
 }
 
+// La clave de cada nombre es el inglés (así lo busca macOS), y es lo que se imprime para el
+// Info.plist. VISTO EN ROJO con la clave del catálogo en su lugar: el menú salía en inglés.
+func TestCadenasServicios(t *testing.T) {
+	dir := t.TempDir()
+	locales, recursos := filepath.Join(dir, "locales"), filepath.Join(dir, "recursos")
+	escribir(t, filepath.Join(locales, "en.json"), []byte(`{"nota": "New \"note\"", "subir": "Upload"}`))
+	escribir(t, filepath.Join(locales, "pt.json"), []byte(`{"nota": "Nova nota", "subir": "Enviar"}`))
+	comprobar(t, correrPrueba(t, "cadenas-servicios", locales, recursos, "nota", "subir"), resultado{0, "New \"note\"\nUpload\n", ""})
+	for carpeta, quiero := range map[string]string{
+		"en":    `"New \"note\"" = "New \"note\"";` + "\n" + `"Upload" = "Upload";` + "\n",
+		"pt-PT": `"New \"note\"" = "Nova nota";` + "\n" + `"Upload" = "Enviar";` + "\n",
+	} {
+		if got := leer(t, filepath.Join(recursos, carpeta+".lproj", "ServicesMenu.strings")); got != quiero {
+			t.Errorf("%s.lproj:\n%s", carpeta, got)
+		}
+	}
+	if r := correrPrueba(t, "cadenas-servicios", locales, recursos, "falta"); r.codigo != 1 {
+		t.Errorf("clave que falta: %#v", r)
+	}
+}
+
 func TestPerfilCandidato(t *testing.T) {
 	perfil := func(cambios map[string]any) string {
 		p := map[string]any{

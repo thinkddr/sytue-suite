@@ -6,6 +6,7 @@
  * SYTUE_OIDC_ISSUER al arrancar y la isla no llegaba a hidratarse
  * (Redesplegar y Reiniciar no hacían nada).
  */
+import type { T } from '../i18n/index.js';
 import type { Deployment, ManagedService } from './types.js';
 
 /**
@@ -40,4 +41,31 @@ export function servicesNotYetLive(
     const born = Date.parse(s.createdAt);
     return !Number.isNaN(born) && born > seen;
   });
+}
+
+/** El nombre corto de un tipo de servicio: el de la tarjeta de un proyecto y el asistente. */
+export function nombreDeServicio(t: T, kind: string): string {
+  switch (kind) {
+    case 'postgres':
+      return t('service.postgres');
+    case 'storage':
+      return t('service.storage');
+    case 'cache':
+      return t('service.cache');
+    case 'functions':
+      return t('service.functions');
+    case 'cron':
+      return t('service.cron');
+    case 'auth':
+      return t('service.auth');
+    // Estos tres salían con su código («job») en la lista de proyectos.
+    case 'job':
+      return t('tasks.job.heading');
+    case 'worker':
+      return t('tasks.worker.heading');
+    case 'app':
+      return t('nav.apps');
+    default:
+      return kind;
+  }
 }

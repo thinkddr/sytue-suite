@@ -1,7 +1,8 @@
 /*
  * POST /api/env
- *   { project, key, value, secret?, scope? } -> crea/actualiza (PUT en el control-plane)
- *   { project, key, delete: true }           -> elimina
+ *   { project, key, value, secret?, scope?, id? } -> crea/actualiza (PUT en el control-plane);
+ *                                                   `id`, la que se está editando
+ *   { id, delete: true }                          -> elimina
  *
  * `scope` (all|production|preview) es lo que permite que una rama sin revisar
  * corra con una credencial distinta de la de producción; se omitía, así que TODA
@@ -9,7 +10,7 @@
  *
  * BFF de variables y secretos del proyecto. El borrado tambien viaja por POST
  * porque el checkOrigin CSRF de Astro rechaza DELETE con 403 (mismo patron que
- * Mail /api/drafts). Devuelve { ok, live }: live=false cuando no hay backend
+ * Mail /api/drafts). Devuelve { ok, live, variable? }: live=false cuando no hay backend
  * vivo (dev/local) y el cambio queda en demostracion. NUNCA expone tokens.
  */
 import type { APIRoute } from 'astro';
@@ -47,6 +48,7 @@ export const POST: APIRoute = async (ctx) => {
 
   let body: {
     project?: unknown;
+    id?: unknown;
     key?: unknown;
     value?: unknown;
     secret?: unknown;
@@ -60,15 +62,16 @@ export const POST: APIRoute = async (ctx) => {
   }
 
   const project = typeof body.project === 'string' ? body.project.trim() : '';
+  const id = typeof body.id === 'string' ? body.id.trim() : '';
   const key = typeof body.key === 'string' ? body.key.trim() : '';
-  if (!project) return json({ error: 'missing_project' }, 400);
-  if (!KEY_RE.test(key)) return json({ error: 'invalid_key' }, 400);
 
   try {
     if (body.delete === true) {
-      const live = await deleteEnv(session, project, key);
-      return json({ ok: true, live });
+      if (!id) return json({ error: 'missing_id' }, 400);
+      return json({ ok: true, live: await deleteEnv(session, id) });
     }
+    if (!project) return json({ error: 'missing_project' }, 400);
+    if (!KEY_RE.test(key)) return json({ error: 'invalid_key' }, 400);
 
     const value = typeof body.value === 'string' ? body.value : '';
     if (!value.trim()) return json({ error: 'empty_value' }, 400);
@@ -79,13 +82,14 @@ export const POST: APIRoute = async (ctx) => {
     const scope = typeof body.scope === 'string' ? body.scope : '';
     if (scope && !SCOPES.includes(scope as EnvScope)) return json({ error: 'invalid_scope' }, 400);
 
-    const live = await saveEnv(session, project, {
+    const variable = await saveEnv(session, project, {
+      ...(id ? { id } : {}),
       key,
       value,
       secret: body.secret === true,
       ...(scope ? { scope: scope as EnvScope } : {}),
     });
-    return json({ ok: true, live });
+    return json({ ok: true, live: variable !== null, ...(variable ? { variable } : {}) });
   } catch (err) {
     // Error REAL del control-plane (quota_exceeded/forbidden/...): status real a la UI.
     const info = httpErrorInfo(err);

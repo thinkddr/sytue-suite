@@ -8,9 +8,9 @@
  * textos de sus páginas, con su herramienta.
  */
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { render } from 'preact';
-import { docsT } from '../i18n';
+import { docsT, type DocsKey } from '../i18n';
 import type {
   Contenido,
   Articulo,
@@ -20,7 +20,9 @@ import type {
 } from './api';
 import type { CambiosDeEtiquetas } from './accesibilidad';
 import { Arbol, nodo } from './etiquetasDePrueba';
+import { fuenteDelServidor, type FuentePdf } from './fuente';
 import { PdfApp } from './PdfApp';
+import { ESPERA_AL_ESCRIBIR } from './ResaltarHallazgos';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -129,6 +131,17 @@ beforeEach(() => {
     if (String(url).includes('pdf-aplicar')) {
       if (falla) return new Response('{}', { status: 500 });
       if (sinGuardarse) await sinGuardarse;
+      if (cuerpo.op === 'rellenar') {
+        // El motor puede dejar de otra manera lo que se le manda.
+        const datos = cuerpo.datos as Record<string, string>;
+        doc = {
+          ...doc,
+          campos: doc.campos!.map((c) => ({
+            ...c,
+            valor: datos[c.nombre]?.trim() ?? c.valor ?? '',
+          })),
+        };
+      }
       if (cuerpo.op === 'etiquetas') arbol.aplicar(cuerpo.datos as CambiosDeEtiquetas);
       versiones.unshift(versiones[0]! + 1);
       if (cuerpo.op === 'comprimir') return json({ path: '/a.pdf', ahorro, bytes: 2048 });
@@ -175,6 +188,8 @@ beforeEach(() => {
           },
         ],
       });
+    if (cuerpo.op === 'calcular')
+      return json({ valores: { dias: '14' }, visibles: { dias: '14 días' } });
     if (cuerpo.op === 'estado-ocr')
       return json({
         disponible: true,
@@ -206,6 +221,23 @@ beforeEach(() => {
             sitios: [{ pagina: 1, rect: [10, 20, 110, 90], valor: 96 }],
           },
         ],
+      });
+    if (cuerpo.op === 'acciones')
+      return json({
+        acciones: [
+          {
+            id: 'c1',
+            tipo: 'JavaScript',
+            donde: 'campo',
+            nombre: 'total',
+            evento: 'validar',
+            pagina: 1,
+            rect: [10, 20, 110, 90],
+            codigo: 'raro();',
+          },
+        ],
+        total: 1,
+        saltos: 0,
       });
     if (cuerpo.op === 'proponer-indice') return json(propuesta);
     if (cuerpo.op === 'verificar')
@@ -261,7 +293,9 @@ beforeEach(() => {
       const [a, b = a] = String(cuerpo.paginas).split('-').map(Number) as [number, number?];
       const paginas: Record<string, string> = {};
       const mapa = pintadas ? `<image data-mapa="${2 * Number(cuerpo.escala)}"/>` : '';
-      const ver = cuerpo.anotaciones ? ` data-ver="${String(cuerpo.anotaciones)}"` : '';
+      const ver =
+        (cuerpo.anotaciones ? ` data-ver="${String(cuerpo.anotaciones)}"` : '') +
+        (cuerpo.lineas ? ` data-lineas="${String(cuerpo.lineas)}"` : '');
       const v = versiones[0];
       for (let n = a; n <= b; n++)
         paginas[n] =
@@ -284,7 +318,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-async function abrir(mas: { repasar?: boolean } = {}): Promise<void> {
+async function abrir(mas: { repasar?: boolean; fuente?: FuentePdf } = {}): Promise<void> {
   montado = document.createElement('div');
   document.body.appendChild(montado);
   render(<PdfApp path="/a.pdf" locale="es" autor="Ana" persona="ana" {...mas} />, montado);
@@ -460,6 +494,56 @@ describe('la vista dividida', () => {
     expect(await pulsarEn('End')).toBe('85');
     expect(await pulsarEn('ArrowRight')).toBe('85');
     expect(await pulsarEn('Home')).toBe('15');
+  });
+
+  test('en cuatro, las filas van a lo alto y las columnas a lo ancho, con un zoom', async () => {
+    await abrir();
+    await dividir('cuatro');
+    const v = ventanas();
+    expect([
+      v.length,
+      activa(),
+      montado.querySelectorAll('[role="separator"][aria-valuenow]').length,
+    ]).toEqual([4, 0, 2]);
+    const mover = (i: number, arriba: number, izquierda: number) => {
+      [v[i]!.scrollTop, v[i]!.scrollLeft] = [arriba, izquierda];
+      v[i]!.dispatchEvent(new Event('scroll'));
+    };
+    const van = () => v.map((x) => [x.scrollTop, x.scrollLeft]);
+    mover(3, 700, 40);
+    expect(van()).toEqual([
+      [0, 0],
+      [0, 40],
+      [700, 0],
+      [700, 40],
+    ]);
+    // Lo que avisan las que se han movido con ella no la devuelve a donde estaba.
+    v[3]!.scrollTop = 760;
+    v[2]!.dispatchEvent(new Event('scroll'));
+    expect(v[3]!.scrollTop).toBe(760);
+    v[3]!.dispatchEvent(new Event('scroll'));
+    expect(v[2]!.scrollTop).toBe(760);
+    // Y volver a donde la dejó otra también se sigue.
+    mover(2, 500, 0);
+    mover(2, 760, 0);
+    expect(v[3]!.scrollTop).toBe(760);
+
+    const antes = zoom(v[0]!);
+    await pulsar(t('pdf.zoom.in'));
+    expect(zoom(v[0]!)).toBeGreaterThan(antes);
+    expect(new Set(v.map(zoom)).size).toBe(1);
+
+    // Al volver a dos queda la activa y la que iba por otro sitio.
+    await activar(v[1]!);
+    await dividir('altos');
+    expect([ventanas().length, ventanas()[0] === v[1], ventanas()[1] === v[2]]).toEqual([
+      2,
+      true,
+      true,
+    ]);
+    await activar(v[2]!);
+    await dividir('');
+    expect([ventanas().length, ventanas()[0] === v[2]]).toEqual([1, true]);
   });
 
   test('en una columna no la hay, y en un teléfono tampoco', async () => {
@@ -693,6 +777,68 @@ describe('ocultar los comentarios', () => {
   });
 });
 
+test('las líneas finas son de la pantalla: ni al papel ni a lo recortado llegan, y se recuerdan', async () => {
+  const FINAS = t('pdf.view.thinLines');
+  const comoSePide = () =>
+    pedidos
+      .filter((p) => p.cuerpo.op === 'render')
+      .map((p) => [p.cuerpo.lineas, p.cuerpo.anotaciones]);
+  const seVen = () => hay('[data-pagina="1"] svg[data-lineas="finas"]');
+  await abrir();
+  await pulsar(t('ribbon.tab.view'));
+  await pulsar(t('pdf.view.rotate'));
+  pedidos = [];
+  await pulsar(FINAS);
+  await hasta(seVen, 'la página con las líneas finas');
+  expect(new Set(comoSePide().map(String))).toEqual(new Set(['finas,']));
+  // Es solo cómo se dibuja: la vista sigue girada.
+  expect(hoja().style.transform).toBe('rotate(90deg)');
+  expect(boton(FINAS).getAttribute('aria-pressed')).toBe('true');
+  await pulsar(t('comments.hide'));
+  await hasta(
+    () => seVen() && hay('[data-pagina="1"] svg[data-ver="comentarios-ocultos"]'),
+    'las dos cosas',
+  );
+  await pulsar(t('comments.show'));
+
+  await tecla('p', { ctrlKey: true });
+  await hasta(() => impreso, 'la impresión');
+  expect(impreso).toContain('data-n="9"');
+  expect(impreso).not.toContain('data-lineas');
+
+  // Al llevarse un trozo como imagen, tampoco.
+  pedidos = [];
+  await pulsar(t('pdf.ribbon.tab.form'));
+  await pulsar(t('pdf.tool.snapshot'));
+  await hasta(seVen, 'la página');
+  const caja = { left: 0, top: 0, right: 600, bottom: 800, width: 600, height: 800, x: 0, y: 0 };
+  hoja().getBoundingClientRect = () => caja as DOMRect;
+  const capa = hoja().querySelector('svg.cursor-crosshair')!;
+  for (const [tipo, x] of [
+    ['down', 10],
+    ['move', 200],
+    ['up', 200],
+  ] as const) {
+    capa.dispatchEvent(
+      new PointerEvent(`pointer${tipo}`, { bubbles: true, pointerId: 1, clientX: x, clientY: x }),
+    );
+    await tick(20);
+  }
+  await hasta(() => comoSePide().length > 0, 'la página para recortarla');
+  expect(comoSePide()).toEqual([[undefined, undefined]]);
+  render(null, montado);
+
+  pedidos = [];
+  await abrir();
+  expect(seVen()).toBe(true);
+  await pulsar(t('ribbon.tab.view'));
+  await pulsar(FINAS);
+  await hasta(() => !seVen(), 'la página como es');
+  render(null, montado);
+  await abrir();
+  expect(seVen()).toBe(false);
+});
+
 describe('la lista de lo encontrado', () => {
   const filas = () => [...document.querySelectorAll<HTMLButtonElement>('[data-resultados] button')];
   /** Dónde está y lo que dice cada uno, con un asterisco en el que se mira. */
@@ -834,8 +980,12 @@ test('abierto desde la lista de varios, busca lo mismo y va al hallazgo que se p
     // El siguiente que se pulsa allí llega a esta misma pestaña.
     const buscadas = () => pedidos.filter((p) => p.cuerpo.op === 'buscar-zonas').length;
     const van = buscadas();
-    await llega(0); // sin la espera de quien escribe
-    expect(buscadas()).toBe(van + 1);
+    const relojes = spyOn(globalThis, 'setTimeout');
+    await llega(0);
+    await hasta(() => buscadas() > van, 'la segunda búsqueda');
+    const plazos = relojes.mock.calls.map(([, ms]) => ms);
+    relojes.mockRestore();
+    expect(plazos).not.toContain(ESPERA_AL_ESCRIBIR); // que es la de quien escribe
     await hasta(() => texto().includes(t('find.position', { index: 1, total: 3 })), 'el primero');
     expect(paginaActual()).toBe('1');
   } finally {
@@ -917,6 +1067,59 @@ test('las etiquetas de página: se ven, se va por ellas, y lo que no existe se d
   expect(document.querySelector('button[data-pagina="8"]')!.textContent).toBe('A-3 (8)');
 });
 
+test('el orden y los filtros de los comentarios siguen al volver a su panel', async () => {
+  const nota = (autor: string, texto: string) => ({
+    pagina: 0,
+    tipo: 'Text',
+    rect: [0, 0, 9, 9],
+    autor,
+    texto,
+  });
+  doc = contenido({
+    anotaciones: [nota('Ana', 'uno'), nota('Luis', 'dos'), nota('Luis', 'tres')],
+  } as Partial<Contenido>);
+  await abrir();
+  const panel = async (rotulo: string) => {
+    [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+      .find((x) => x.textContent?.startsWith(rotulo))!
+      .click();
+    await tick(20);
+  };
+  const lista = (rotulo: string) =>
+    [...document.querySelectorAll('aside label')]
+      .find((l) => l.textContent!.startsWith(rotulo))!
+      .querySelector('select')!;
+  const texto = () =>
+    document.querySelector<HTMLInputElement>(
+      `aside input[aria-label="${t('pdf.comments.filter')}"]`,
+    )!;
+  const como = () => [
+    lista(t('list.sort.label')).value,
+    lista(t('pdf.meta.field.author')).value,
+    texto().value,
+    document.querySelector<HTMLInputElement>('aside label input[type="checkbox"]')!.checked,
+    document.querySelectorAll('aside section li').length,
+  ];
+  await panel(t('pdf.panel.comments'));
+  expect(como()).toEqual(['pagina', '', '', false, 3]);
+  await escribir(lista(t('pdf.meta.field.author')), '=Luis');
+  await escribir(texto(), 't');
+  document.querySelector<HTMLInputElement>('aside label input[type="checkbox"]')!.click();
+  await tick(20);
+  await escribir(lista(t('list.sort.label')), 'color');
+  const elegido = ['color', '=Luis', 't', true, 1];
+  expect(como()).toEqual(elegido);
+  await panel(t('pdf.panel.outline'));
+  await panel(t('pdf.panel.comments'));
+  expect(como()).toEqual(elegido);
+
+  // Otro documento empieza de nuevo.
+  render(null, montado);
+  await abrir();
+  await panel(t('pdf.panel.comments'));
+  expect(como()).toEqual(['pagina', '', '', false, 3]);
+});
+
 test('sin etiquetas, o si no dicen nada, la caja es el número', async () => {
   const paginas = Array.from({ length: 9 }, (_, i) => String(i + 1));
   doc = contenido({ rotulos: { tramos: [], paginas } });
@@ -963,6 +1166,11 @@ test('tras un cambio se vuelve a dibujar la página que se mira, no solo las pri
 });
 
 describe('al guardar un cambio', () => {
+  // Que quepan las nueve: el dibujo de las que quedan lejos no está puesto.
+  const alto = window.innerHeight;
+  beforeEach(() => void (window.innerHeight = 4000));
+  afterEach(() => void (window.innerHeight = alto));
+
   /** De qué versión es el dibujo de esa página; nada, si está sin dibujar. */
   const version = (n: number) =>
     document.querySelector<HTMLElement>(`[data-pagina="${n}"] svg[data-n]`)?.dataset.v;
@@ -1096,6 +1304,227 @@ test('con respuestas del formulario sin guardar, deshacer lo dice y no se las ll
   expect(montado.querySelector<HTMLInputElement>('[data-orden="1"]')!.value).toBe('12345678Z');
 });
 
+test('lo que oculta un botón se guarda con lo escrito, y otro lleva a la última página', async () => {
+  doc = conCampos('nif', 'ocultar', 'final', 'pasaporte');
+  const [, ocultar, final, oculto] = doc.campos!;
+  oculto!.ocultos = oculto!.sitios!;
+  delete oculto!.sitios;
+  ocultar!.tipo = final!.tipo = 'boton';
+  ocultar!.sitios![0]!.accion = {
+    hace: 'ocultar',
+    destino: 0,
+    oculta: ['nif'],
+    muestra: ['pasaporte'],
+  };
+  final!.sitios![0]!.accion = { hace: 'ultima', destino: 0 };
+  await abrir();
+  await pulsar(t('ribbon.tab.view'));
+  await hasta(() => montado.querySelector('[data-orden="3"]'), 'los campos');
+  montado.querySelector<HTMLElement>('[data-orden="2"]')!.click();
+  await hasta(() => montado.querySelector('[data-tapado="nif"]'), 'el campo tapado');
+  expect(montado.querySelector('[data-orden="1"]')).toBeNull();
+  expect(montado.querySelector('[data-orden="4"]')).not.toBeNull();
+  await hasta(() => texto().includes(t('pdf.fill.pending')), 'lo que falta por guardar');
+  await tecla('s', { ctrlKey: true });
+  await hasta(() => pedidos.some((p) => p.url.includes('pdf-aplicar')), 'guardarlo');
+  expect(pedidos.filter((p) => p.url.includes('pdf-aplicar')).map((p) => p.cuerpo)).toMatchObject([
+    { op: 'rellenar', datos: {}, campos: { ocultar: '{"pasaporte":false,"nif":true}' } },
+  ]);
+  await hasta(() => montado.querySelector('[data-orden="1"]'), 'el documento releído');
+  montado.querySelector<HTMLElement>('[data-orden="3"]')!.click();
+  await hasta(() => paginaActual() === String(doc.total), 'la última página');
+});
+
+test('mientras se guarda el formulario se sigue escribiendo, en la página o en el panel', async () => {
+  doc = conCampos('nombre', 'nif');
+  await abrir();
+  await hasta(() => hay('[data-orden="2"]'), 'los campos');
+  [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+    .find((x) =>
+      (x.getAttribute('aria-label') ?? x.textContent)?.startsWith(t('pdf.panel.fields')),
+    )!
+    .click();
+  const enPanel = () => montado.querySelector<HTMLInputElement>('#campo-nif')!;
+  await hasta(enPanel, 'el panel');
+  const nombre = montado.querySelector<HTMLInputElement>('[data-orden="1"]')!;
+  const guardados = () =>
+    pedidos.filter((p) => p.cuerpo.op === 'rellenar').map((p) => p.cuerpo.datos);
+  const leidos = () => pedidos.filter((p) => p.cuerpo.op === 'contenido').length;
+  /** Lo guardado llega y se vuelve a leer, tantas veces. */
+  const dejarQueAcabe = async (soltar: () => void, veces: number) => {
+    const antes = leidos();
+    soltar();
+    await hasta(() => leidos() === antes + veces, 'la relectura');
+    await tick(30);
+  };
+  let soltar = (): void => {};
+  const parar = () => (sinGuardarse = new Promise((r) => (soltar = r)));
+
+  parar();
+  nombre.focus();
+  await escribir(nombre, 'Ana Prado');
+  await tecla('s', { ctrlKey: true });
+  await hasta(() => guardados().length === 1, 'el guardado');
+  expect(nombre.disabled).toBe(false);
+  await escribir(nombre, 'Ana Prado R');
+  await dejarQueAcabe(soltar, 1);
+  expect(montado.querySelector('[data-orden="1"]')).toBe(nombre);
+  expect(document.activeElement).toBe(nombre);
+  expect(nombre.value).toBe('Ana Prado R');
+  expect(texto()).toContain(t('pdf.fill.pending'));
+
+  // Si se pide otra vez antes de que acabe, lo nuevo se guarda detrás. Y no se vuelve al campo
+  // del que se ha salido.
+  parar();
+  await tecla('s', { ctrlKey: true });
+  await hasta(() => guardados().length === 2, 'el segundo');
+  await escribir(nombre, 'Ana Prado Ruiz');
+  enPanel().focus();
+  await escribir(enPanel(), '12');
+  await tecla('s', { ctrlKey: true });
+  await escribir(enPanel(), '123 ');
+  await dejarQueAcabe(soltar, 2);
+  expect(guardados()).toEqual([
+    { nombre: 'Ana Prado' },
+    { nombre: 'Ana Prado R' },
+    { nombre: 'Ana Prado Ruiz', nif: '123 ' },
+  ]);
+  expect([nombre.value, enPanel().value]).toEqual(['Ana Prado Ruiz', '123']);
+  expect(document.activeElement).toBe(enPanel());
+  expect(texto()).not.toContain(t('pdf.fill.pending'));
+});
+
+test('la imagen elegida para un campo se guarda con lo escrito', async () => {
+  doc = conCampos('foto');
+  const c = doc.campos![0]!;
+  c.tipo = 'boton';
+  Object.assign(c.sitios![0]!, {
+    accion: { hace: 'imagen', destino: 0 },
+    imagen: { en: [0, 0, 100, 20], cuando: 'A', x: 0.5, y: 0.5 },
+  });
+  const mapas = globalThis.createImageBitmap;
+  globalThis.createImageBitmap = (() =>
+    Promise.resolve({ width: 1, height: 1, close: () => undefined })) as never;
+  try {
+    await abrir();
+    await hasta(() => montado.querySelector('[data-imagen-de="foto"]'), 'el campo');
+    const entrada = montado.querySelector<HTMLInputElement>('[data-imagen-de="foto"]')!;
+    Object.defineProperty(entrada, 'files', { value: [new File(['hola'], 'a.png')] });
+    entrada.dispatchEvent(new Event('change', { bubbles: true }));
+    await hasta(() => texto().includes(t('pdf.fill.pending')), 'lo que falta por guardar');
+    await abrirCampos();
+    await hasta(() => hay('#campo-foto'), 'verla en el panel');
+    await tecla('s', { ctrlKey: true });
+    await hasta(() => pedidos.some((p) => p.url.includes('pdf-aplicar')), 'guardarlo');
+  } finally {
+    globalThis.createImageBitmap = mapas;
+  }
+  const { cuerpo } = pedidos.find((p) => p.url.includes('pdf-aplicar'))!;
+  expect(cuerpo).toMatchObject({
+    op: 'rellenar',
+    datos: {},
+    campos: { imagenes: `{"foto":"${btoa('hola')}"}` },
+  });
+  expect(cuerpo).not.toHaveProperty('campos.ocultar');
+});
+
+test('la fecha elegida en el panel echa las cuentas', async () => {
+  doc = conCampos('cita', 'dias');
+  Object.assign(doc.campos![0]!, { formato: { clase: 'fecha', patron: 'dd/mm/yyyy' } });
+  doc.campos![1]!.calculado = true;
+  await abrir();
+  await abrirCampos();
+  await hasta(() => hay('#campo-cita'), 'el campo');
+  const dia = montado.querySelector<HTMLInputElement>('#campo-cita ~ [data-dia-de="cita"]')!;
+  dia.value = '2027-01-07';
+  dia.dispatchEvent(new Event('change', { bubbles: true }));
+  await hasta(() => texto().includes('14 días'), 'el total');
+});
+
+test('«Exportar a…» guarda antes lo escrito en el formulario', async () => {
+  doc = conCampos('nif');
+  await abrir();
+  await hasta(() => montado.querySelector('[data-orden="1"]'), 'el campo');
+  const campo = montado.querySelector<HTMLInputElement>('[data-orden="1"]')!;
+  campo.value = '12345678Z';
+  campo.dispatchEvent(new Event('input', { bubbles: true }));
+  await hasta(() => texto().includes(t('pdf.fill.pending')), 'lo que falta por guardar');
+  await pulsar(t('pdf.menu.organize'));
+  await pulsar(t('pdf.export.menu'));
+  await hasta(() => hay('[role="dialog"]'), 'el diálogo');
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(t('pdf.export.title'));
+  expect(pedidos.filter((p) => p.url.includes('pdf-aplicar')).map((p) => p.cuerpo)).toMatchObject([
+    { op: 'rellenar', datos: { nif: '12345678Z' } },
+  ]);
+});
+
+test('sin permiso de copiar no se exporta', async () => {
+  const { permisos } = contenido();
+  doc = contenido({ permisos: { ...permisos, Copiar: false, SoloConClaveDeDueno: true } });
+  await abrir();
+  await pulsar(t('pdf.menu.organize'));
+  const b = boton(t('pdf.export.menu'));
+  expect([b.disabled, b.title]).toEqual([true, t('pdf.blocked.copy')]);
+});
+
+const abrirCampos = async (): Promise<void> => {
+  [...document.querySelectorAll<HTMLElement>('[role="tab"]')]
+    .find((x) =>
+      (x.getAttribute('aria-label') ?? x.textContent)?.startsWith(t('pdf.panel.fields')),
+    )!
+    .click();
+  await tick(20);
+};
+
+test('lo que se guarda de un formulario se ofrece en otro, si se ha pedido', async () => {
+  doc = conCampos('nombre');
+  await abrir();
+  await cambiar();
+  await hasta(() => hay('[data-orden="1"]'), 'el campo');
+  await abrirCampos();
+  const recordar = () =>
+    [...montado.querySelectorAll('label')]
+      .find((l) => l.textContent === t('pdf.fields.remember'))
+      ?.querySelector('input');
+  await hasta(recordar, 'la casilla de recordar');
+  recordar()!.click();
+  const recordado = () => localStorage.getItem('sytue.docs.ana.pdfEntradas') ?? '';
+  const guardarlo = async (valor: string) => {
+    await escribir(montado.querySelector<HTMLInputElement>('[data-orden="1"]')!, valor);
+    await hasta(() => texto().includes(t('pdf.fill.pending')), 'lo que falta por guardar');
+    await pulsar(t('pdf.fields.save'));
+  };
+  falla = true;
+  const antes = pedidos.length;
+  await guardarlo('Ana Prado');
+  await hasta(() => pedidos.length > antes, 'el intento');
+  await tick(20);
+  expect(recordado()).not.toContain('Ana Prado');
+  falla = false;
+  await guardarlo('Eva Soto');
+  await hasta(() => recordado().includes('Eva Soto'), 'lo recordado');
+
+  // En el panel, en cuanto se entra en el campo.
+  const enPanel = () => montado.querySelector<HTMLInputElement>('#campo-nombre')!;
+  expect(enPanel().getAttribute('list')).toBeNull();
+  enPanel().focus();
+  await escribir(enPanel(), 'ev');
+  await hasta(() => hay('datalist'), 'lo que se ofrece');
+  expect(
+    [...document.querySelectorAll<HTMLOptionElement>('datalist option')].map((o) => o.value),
+  ).toEqual(['Eva Soto']);
+});
+
+// Lo que se recuerda no va cifrado: de un documento de la bóveda no se apunta nada.
+test('en la bóveda no se ofrece recordar lo que se escribe', async () => {
+  doc = conCampos('nombre');
+  await abrir({ fuente: { ...fuenteDelServidor('/a.pdf'), local: true } });
+  await abrirCampos();
+  await hasta(() => hay('#campo-nombre'), 'los campos');
+  expect(texto()).toContain(t('pdf.fields.highlight'));
+  expect(texto()).not.toContain(t('pdf.fields.remember'));
+});
+
 test('los campos: con un menú abierto Escape y Fin son suyos, y lo duplicado queda elegido', async () => {
   doc = conCampos('nif', 'nombre');
   await abrir();
@@ -1165,7 +1594,7 @@ test('los campos: con un menú abierto Escape y Fin son suyos, y lo duplicado qu
 test('se abre donde se dejó, y volver al principio lo olvida', async () => {
   localStorage.setItem(
     'sytue.docs.ana.pdfSitios',
-    JSON.stringify([{ documento: '/a.pdf', pagina: 6, ajuste: 'libre', zoom: 1.5 }]),
+    JSON.stringify([{ documento: '/a.pdf', pagina: 6, ajuste: 'libre', zoom: 2 }]),
   );
   await abrir();
   await pulsar(t('ribbon.tab.view'));
@@ -1233,6 +1662,40 @@ test('bajar solo: nunca arranca por su cuenta, y Escape o la rueda lo paran', as
   cont.dispatchEvent(new Event('wheel', { bubbles: true }));
   await tick(20);
   expect(hay(`[aria-label="${t('pdf.autoscroll.stop')}"]`)).toBe(false);
+  // Y tocar la hoja, también con la herramienta que no deja que llegue a ella.
+  Object.defineProperty(cont, 'clientWidth', { value: 600 });
+  await pulsar(t('pdf.zoom.marquee'));
+  const parada = cont.scrollTop;
+  await pulsar(t('pdf.autoscroll'));
+  await hasta(() => cont.scrollTop > parada, 'que vuelva a bajar');
+  hoja().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+  await tick(20);
+  expect(hay(`[aria-label="${t('pdf.autoscroll.stop')}"]`)).toBe(false);
+});
+
+test('la de ampliar es solo mirar: ni endereza la vista ni suelta lo elegido', async () => {
+  doc = contenido({
+    anotaciones: [{ pagina: 0, tipo: 'Square', rect: [100, 600, 160, 650], texto: 'caja' }],
+  } as Partial<Contenido>);
+  await abrir();
+  const comentario = () => document.querySelector('[data-comentario="0"]')!;
+  const elegido = () => comentario().getAttribute('aria-pressed') === 'true';
+  comentario().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await tick(20);
+  await pulsar(t('ribbon.tab.view'));
+  await pulsar(t('pdf.zoom.marquee'));
+  await tick(60);
+  expect(elegido()).toBe(true);
+  // Escape la deja antes que al comentario.
+  await tecla('Escape');
+  expect([boton(t('pdf.zoom.marquee')).getAttribute('aria-pressed'), elegido()]).toEqual([
+    'false',
+    true,
+  ]);
+  await pulsar(t('pdf.view.rotate'));
+  await pulsar(t('pdf.zoom.marquee'));
+  await tick(60);
+  expect(hoja().style.transform).toBe('rotate(90deg)');
 });
 
 test('imprimir solo unas páginas: las escritas, y ninguna si no existen', async () => {
@@ -1262,7 +1725,9 @@ test('imprimir solo unas páginas: las escritas, y ninguna si no existen', async
 
   // Sin los comentarios no valen las de la pantalla: se piden todas, sin ellos.
   await escribir(campo(), '');
-  const que = document.querySelector<HTMLSelectElement>('[role="dialog"] select')!;
+  const que = document.querySelector<HTMLSelectElement>(
+    '[role="dialog"] select:has(option[value="sin-comentarios"])',
+  )!;
   que.value = 'sin-comentarios';
   que.dispatchEvent(new Event('change', { bubbles: true }));
   await tick(5);
@@ -1272,6 +1737,44 @@ test('imprimir solo unas páginas: las escritas, y ninguna si no existen', async
   expect([...impreso.matchAll(/data-hoja-impresa=/g)]).toHaveLength(9);
   expect(new Set(pedidos.map((p) => p.cuerpo.anotaciones))).toEqual(new Set(['sin-comentarios']));
   expect(pedidos.map((p) => p.cuerpo.paginas)).toEqual(['1-4', '5-8', '9-9']);
+});
+
+test('imprimir como imagen: se piden pintadas, con detalle de papel y una sola vez', async () => {
+  await abrir();
+  await pulsar(t('pdf.menu.organize'));
+  await pulsar(t('pdf.print.some'));
+  const campo = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  await escribir(campo, '1-2');
+  const comoImagen = () =>
+    [...document.querySelectorAll('[role="dialog"] label')]
+      .find((l) => l.textContent?.includes(t('pdf.print.asImage')))!
+      .querySelector<HTMLInputElement>('input')!;
+  comoImagen().click();
+  await tick(5);
+  pintadas = true;
+  pedidos = [];
+  campo.form!.requestSubmit();
+  await hasta(() => impreso, 'la impresión como imagen');
+  expect([...impreso.matchAll(/data-hoja-impresa=/g)]).toHaveLength(2);
+  expect(pedidos.map(({ cuerpo: c }) => [c.op, c.paginas, c.pintada, c.escala])).toEqual([
+    ['render', '1-2', '1', 2],
+  ]);
+
+  // Con respuestas sin guardar se guardan antes, y sigue siendo como imagen.
+  impreso = '';
+  doc = conCampos('nombre');
+  await cambiar();
+  await hasta(() => hay('[data-orden="1"]'), 'el campo');
+  await escribir(montado.querySelector<HTMLInputElement>('[data-orden="1"]')!, 'Eva');
+  await hasta(() => texto().includes(t('pdf.fill.pending')), 'lo que falta por guardar');
+  await pulsar(t('pdf.print.some'));
+  comoImagen().click();
+  await tick(5);
+  pedidos = [];
+  document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit();
+  await hasta(() => impreso, 'la impresión de lo guardado');
+  const papel = pedidos.findLast((p) => p.cuerpo.op === 'render')!.cuerpo;
+  expect([papel.pintada, papel.escala]).toEqual(['1', 2]);
 });
 
 test('presentar: pasa con el teclado y, al salir, el visor queda en esa página', async () => {
@@ -1289,6 +1792,86 @@ test('presentar: pasa con el teclado y, al salir, el visor queda en esa página'
   await en('Escape');
   expect(hay('[data-diapositiva]')).toBe(false);
   expect(paginaActual()).toBe('3');
+});
+
+test('el modo lectura: solo el documento y una barrita, hasta que se sale', async () => {
+  await abrir();
+  const barrita = () =>
+    document.querySelector<HTMLElement>(`[role="group"][aria-label="${t('pdf.view.read')}"]`);
+  const seVe = (e: Element | null) => e !== null && e.closest('.hidden') === null;
+  const cinta = () => document.querySelector('[role="tablist"]');
+  const enModo = () => [
+    barrita() !== null,
+    seVe(cinta()),
+    seVe(document.querySelector('#pdf-panel')),
+  ];
+  expect(enModo()).toEqual([false, true, true]);
+
+  await pulsar(t('ribbon.tab.view'));
+  const suyo = boton(t('pdf.view.read'));
+  suyo.focus();
+  await pulsar(t('pdf.view.read'));
+  expect(enModo()).toEqual([true, false, false]);
+  // El foco, en el documento: las flechas y AvPág siguen.
+  const region = document.querySelector<HTMLElement>('[role="region"][data-herramienta]')!;
+  await hasta(() => document.activeElement === region, 'el foco en el documento');
+
+  const enBarrita = (rotulo: string) =>
+    barrita()!.querySelector<HTMLButtonElement>(`button[aria-label="${rotulo}"]`)!;
+  expect(barrita()!.textContent).toBe('1 / 9');
+  expect(enBarrita(t('pdf.page.prev')).disabled).toBe(true);
+  enBarrita(t('pdf.page.next')).click();
+  await hasta(() => barrita()!.textContent === '2 / 9', 'la página 2');
+  enBarrita(t('pdf.page.next')).click();
+  await hasta(() => barrita()!.textContent === '3 / 9', 'la página 3');
+  enBarrita(t('pdf.page.prev')).click();
+  await hasta(() => barrita()!.textContent === '2 / 9', 'otra vez la 2');
+  await tecla('End');
+  await hasta(() => barrita()!.textContent === '9 / 9', 'la última página');
+  expect(enBarrita(t('pdf.page.next')).disabled).toBe(true);
+  const ancho = () => Number.parseFloat(hoja().style.width);
+  const antes = ancho();
+  enBarrita(t('pdf.zoom.in')).click();
+  await hasta(() => ancho() > antes, 'más grande');
+  enBarrita(t('pdf.zoom.out')).click();
+  await hasta(() => Math.abs(ancho() - antes) < 1, 'como estaba');
+
+  // Se sale con su botón, con Escape o con lo que pide el panel u otra herramienta.
+  enBarrita(t('pdf.view.read.leave')).click();
+  await hasta(() => barrita() === null, 'salir');
+  expect(enModo()).toEqual([false, true, true]);
+  await hasta(() => document.activeElement === suyo, 'el foco de vuelta');
+  await tecla('h', { ctrlKey: true });
+  expect(enModo()).toEqual([true, false, false]);
+  await tecla('Escape');
+  expect(enModo()).toEqual([false, true, true]);
+  await tecla('h', { ctrlKey: true });
+  await tecla('h', { ctrlKey: true });
+  expect(barrita()).toBeNull();
+  await tecla('h', { ctrlKey: true });
+  await tecla('f', { ctrlKey: true });
+  await hasta(() => barrita() === null, 'salir al buscar');
+  expect(enModo()).toEqual([false, true, true]);
+  // Una herramienta elegida en la paleta de funciones, que pulsa su botón.
+  await pulsar(t('ribbon.tab.home'));
+  await tecla('h', { ctrlKey: true });
+  expect(enModo()[0]).toBe(true);
+  await pulsar(t('pdf.tool.highlight'));
+  await hasta(() => barrita() === null, 'salir al coger una herramienta');
+});
+
+test('el modo lectura suelta la herramienta y el panel que hubiera', async () => {
+  await abrir();
+  await pulsar(t('pdf.tool.highlight'));
+  const region = document.querySelector('[role="region"][data-herramienta]')!;
+  expect(region.getAttribute('data-herramienta')).toBe('resaltar');
+  await tecla('f', { ctrlKey: true });
+  await tecla('h', { ctrlKey: true });
+  expect(region.getAttribute('data-herramienta')).toBe('mano');
+  expect(hay(`[role="group"][aria-label="${t('pdf.view.read')}"]`)).toBe(true);
+  // Al salir, el panel del teléfono no vuelve encima de la página.
+  await tecla('Escape');
+  expect(document.querySelector('#pdf-panel')!.classList.contains('max-lg:hidden')).toBe(true);
 });
 
 test('las imágenes: Escape y pulsar fuera las sueltan antes que la herramienta', async () => {
@@ -1389,8 +1972,9 @@ test('los objetos: con su herramienta, y lo que se escribe en la barra no se pie
   expect(montado.querySelector('[data-herramienta]') === visor).toBe(true);
 
   await tecla('Escape');
+  await hasta(() => !elegido(), 'que se suelte');
   await tecla('Escape');
-  expect(hay('[data-objeto]')).toBe(false);
+  await hasta(() => !hay('[data-objeto]'), 'que se deje la herramienta');
 });
 
 test('una página con más formas de las que se dan lo dice', async () => {
@@ -1433,6 +2017,7 @@ describe('lo que se mide en la pantalla', () => {
           pointerId: 1,
           isPrimary: true,
           bubbles: true,
+          cancelable: true,
         }),
       ),
     );
@@ -1487,6 +2072,8 @@ describe('lo que se mide en la pantalla', () => {
     expect(JSON.parse(localStorage.getItem('sytue.docs.ana.pdfReglas')!)).toEqual({
       reglas: true,
       cuadricula: true,
+      finas: false,
+      cajas: false,
       ajustar: true,
       unidad: 'pt',
     });
@@ -1521,24 +2108,24 @@ describe('lo que se mide en la pantalla', () => {
     seccion.dispatchEvent(new Event('toggle'));
     await hasta(() => seccion.querySelector('li button'), 'la lista');
     await pulsar(t('ribbon.tab.view'));
-    expect(texto()).toContain('50%');
+    expect(texto()).toMatch(/\D38%/);
     await pulsar(t('pdf.view.rotate'));
     const idas: unknown[] = [];
     const cont = document.querySelector<HTMLElement>('[role="region"][data-herramienta]')!;
     cont.scrollTo = ((x: ScrollToOptions) => idas.push(x.top)) as typeof cont.scrollTo;
     seccion.querySelector<HTMLElement>('li button')!.click();
     // 600 de ancho para una zona de 400.
-    await hasta(() => texto().includes('150%') && idas.length > 0, 'la primera zona');
+    await hasta(() => texto().includes('113%') && idas.length > 0, 'la primera zona');
     expect(hoja().getAttribute('style')).not.toContain('rotate');
     expect(document.querySelectorAll('[data-zona-de-articulo]')).toHaveLength(1);
     // Su borde de arriba está a 100 de el de la hoja, que empieza en 100.
     expect(idas).toHaveLength(1);
     await pulsar(t('nav.nextItem'));
-    expect([texto().includes('200%'), paginaActual()]).toEqual([true, '3']);
+    expect([texto().includes('150%'), paginaActual()]).toEqual([true, '3']);
     expect(hay('[data-pagina="3"] [data-zona-de-articulo]')).toBe(true);
     expect(idas).toHaveLength(2);
     await tecla('Escape');
-    expect([hay('[data-zona-de-articulo]'), /\D50%/.test(texto())]).toEqual([false, true]);
+    expect([hay('[data-zona-de-articulo]'), /\D38%/.test(texto())]).toEqual([false, true]);
   });
 
   test('las zonas de un artículo se marcan arrastrando, y Escape suelta solo la herramienta', async () => {
@@ -1823,6 +2410,322 @@ describe('lo que se mide en la pantalla', () => {
     });
   });
 
+  describe('con qué dibuja cada herramienta', () => {
+    const capa = () => document.querySelector('[data-pagina="1"] svg.cursor-crosshair')!;
+    /** Arrastra con la herramienta puesta y da lo que se ha pedido poner. */
+    const dibujar = async () => {
+      const van = anotado().length;
+      await arrastrar(capa(), [300, 300], [340, 350]);
+      await soltar(capa(), 340, 350);
+      await hasta(() => anotado().length > van, 'lo dibujado');
+      await tick(20);
+      return anotado()[van]!;
+    };
+    const como = (a: Record<string, unknown>) => [a.tipo, a.color, a.opacidad, a.grosor];
+    const numero = async (rotulo: string, valor: string, evento: string) => {
+      const c = [...document.querySelectorAll<HTMLInputElement>('input')].find(
+        (x) => (x.getAttribute('aria-label') ?? x.closest('label')?.textContent) === rotulo,
+      )!;
+      c.value = valor;
+      c.dispatchEvent(new Event(evento, { bubbles: true }));
+      await tick(20);
+    };
+    const coger = async (clave: Parameters<typeof t>[0]) => {
+      await pulsar(t('pdf.ribbon.tab.annotate'));
+      await pulsar(t(clave));
+    };
+    const [rojo, ambar] = [
+      [239 / 255, 68 / 255, 68 / 255],
+      [249 / 255, 185 / 255, 35 / 255],
+    ];
+
+    test('cada una guarda lo suyo, y sigue ahí al volver a abrir', async () => {
+      await abrir();
+      await coger('pdf.tool.rect');
+      await pulsar(t('pdf.color.red'));
+      await numero(t('pdf.thickness'), '6', 'input');
+      await numero(t('pdf.opacity'), '30', 'change');
+      expect(como(await dibujar())).toEqual(['rectangulo', rojo, 0.3, 6]);
+      await coger('pdf.tool.ellipse');
+      expect(como(await dibujar())).toEqual(['elipse', ambar, 1, 2]);
+      render(null, montado);
+      await abrir();
+      await coger('pdf.tool.rect');
+      expect(boton(t('pdf.color.red')).getAttribute('aria-pressed')).toBe('true');
+      expect(como(await dibujar())).toEqual(['rectangulo', rojo, 0.3, 6]);
+    });
+
+    test('las demás medidas salen de su menú, y cada una da al motor lo que necesita', async () => {
+      await abrir();
+      await pulsar(t('pdf.ribbon.tab.annotate'));
+      const menu = () =>
+        [...document.querySelectorAll('button[aria-haspopup="menu"]')].find((b) =>
+          MEDIDAS.some((c) => t(c) === b.getAttribute('aria-label')),
+        ) as HTMLButtonElement;
+      const MEDIDAS = [
+        'pdf.measure.more',
+        'pdf.tool.angle',
+        'pdf.tool.diameter',
+        'pdf.tool.radius',
+        'pdf.tool.arcRadius',
+        'pdf.tool.circleArea',
+        'pdf.tool.volume',
+      ] as const;
+      const medir = async (clave: (typeof MEDIDAS)[number]) => {
+        menu().click();
+        await hasta(() => hay('[role="menuitemradio"]'), 'el menú');
+        const filas = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+        expect(filas.map((f) => f.textContent)).toEqual(MEDIDAS.slice(1).map((c) => t(c)));
+        // Marcada está la que dice el botón, con su dibujo.
+        const puesta = filas.filter((f) => f.getAttribute('aria-checked') === 'true');
+        const dice = menu().getAttribute('aria-label')!;
+        expect(puesta.map((f) => f.textContent)).toEqual(
+          dice === t('pdf.measure.more') ? [] : [dice],
+        );
+        const dibujo = (de: Element) => de.querySelector('svg')!.innerHTML;
+        expect(dibujo(menu())).toBe(dibujo(puesta[0] ?? filas[0]!));
+        filas.find((f) => f.textContent === t(clave))!.click();
+        await hasta(() => menu().getAttribute('aria-label') === t(clave), 'la elegida');
+        await hasta(() => !!capa(), 'la capa');
+      };
+      expect(menu().getAttribute('aria-label')).toBe(t('pdf.measure.more'));
+      await numero(t('pdf.measure.scale'), '50', 'input');
+
+      await medir('pdf.tool.circleArea');
+      await arrastrar(capa(), [300, 300], [330, 340]);
+      const circulo = capa().querySelector('circle:last-of-type')!;
+      const linea = capa().querySelector('line:last-of-type')!;
+      const de = (el: Element, ...que: string[]) => que.map((q) => Number(el.getAttribute(q)));
+      const [cx, cy, r] = de(circulo, 'cx', 'cy', 'r');
+      expect([cx, cy]).toEqual(de(linea, 'x1', 'y1'));
+      const [x2, y2] = de(linea, 'x2', 'y2');
+      expect(r).toBeCloseTo(Math.hypot(x2! - cx!, y2! - cy!), 6);
+      expect(r).toBeGreaterThan(10);
+      expect(circulo.getAttribute('stroke-width')).toBe('2');
+      let van = anotado().length;
+      await soltar(capa(), 330, 340);
+      await hasta(() => anotado().length > van, 'el círculo');
+      expect(anotado()[van]).toMatchObject({ tipo: 'circulo', escala: 50 });
+      expect(anotado()[van]!.puntos).toHaveLength(2);
+      expect(anotado()[van]).not.toHaveProperty('altura');
+
+      await medir('pdf.tool.diameter');
+      await arrastrar(capa(), [300, 300], [330, 340]);
+      const [mx, my, mr] = de(capa().querySelector('circle:last-of-type')!, 'cx', 'cy', 'r');
+      expect(mr).toBeCloseTo(r! / 2, 6);
+      expect(capa().querySelector('circle:last-of-type')!.getAttribute('stroke-width')).toBe('0.5');
+      expect([mx, my].map((v) => v!.toFixed(3))).toEqual(
+        [(cx! + x2!) / 2, (cy! + y2!) / 2].map((v) => v.toFixed(3)),
+      );
+      await soltar(capa(), 330, 340);
+      await tick(20);
+
+      const esquina = async (x: number, y: number) => {
+        await arrastrar(capa(), [x, y]);
+        await soltar(capa(), x, y);
+      };
+      await medir('pdf.tool.angle');
+      van = anotado().length;
+      for (const [x, y] of [
+        [300, 300],
+        [360, 300],
+        [360, 380],
+      ] as const)
+        await esquina(x, y);
+      await hasta(() => anotado().length > van, 'el ángulo');
+      expect(anotado()[van]).toMatchObject({ tipo: 'angulo', escala: 50 });
+      expect(anotado()[van]!.puntos).toHaveLength(3);
+      expect(hay('[data-por-puntos]')).toBe(false);
+
+      // La base se cierra volviendo a su primera esquina, pero sin altura no hay volumen.
+      await medir('pdf.tool.volume');
+      van = anotado().length;
+      const base = [
+        [300, 300],
+        [360, 300],
+        [360, 380],
+        [300, 300],
+      ] as const;
+      const pasa: boolean[] = [];
+      const mirar = (e: Event) => void pasa.push(!e.defaultPrevented);
+      document.addEventListener('pointerdown', mirar);
+      for (const [x, y] of base) await esquina(x, y);
+      document.removeEventListener('pointerdown', mirar);
+      // La última no deja que el navegador se lleve el foco a la página.
+      expect(pasa).toEqual([true, true, true, false]);
+      const altura = () =>
+        [...document.querySelectorAll<HTMLInputElement>('label input')].find(
+          (x) => x.closest('label')!.textContent === t('pdf.measure.height'),
+        )!;
+      await hasta(() => document.activeElement === altura(), 'la altura');
+      expect(document.querySelectorAll('[data-por-puntos] circle')).toHaveLength(3);
+      await escribir(altura(), '2,5');
+      altura().dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await hasta(() => anotado().length > van, 'el volumen');
+      expect(anotado()[van]).toMatchObject({ tipo: 'volumen', escala: 50, altura: 2.5 });
+      expect(anotado()[van]!.puntos).toHaveLength(3);
+      // El siguiente ya la lleva.
+      for (const [x, y] of base) await esquina(x, y);
+      await hasta(() => anotado().length > van + 1, 'el segundo');
+      expect(anotado()[van + 1]).toMatchObject({ tipo: 'volumen', altura: 2.5 });
+    });
+
+    test('una zona se resalta como el texto: con lo suyo y dejando ver debajo', async () => {
+      await abrir();
+      await pulsar(t('pdf.tool.highlightArea'));
+      await arrastrar(capa(), [300, 300], [340, 350]);
+      const previa = capa().querySelector('rect:last-of-type')!;
+      expect(['fill', 'fill-opacity', 'stroke'].map((x) => previa.getAttribute(x))).toEqual([
+        '#f9b923',
+        '0.4',
+        null,
+      ]);
+      await soltar(capa(), 340, 350);
+      await hasta(() => anotado().length === 1, 'lo resaltado');
+      const [a] = anotado();
+      expect(como(a!)).toEqual(['resaltado', ambar, 0.4, 2]);
+      const [x0, y0, x1, y1] = a!.rect as number[];
+      expect([x1! - x0! > 0, y1! - y0! > 0]).toEqual([true, true]);
+      // Lo suyo no es lo del resaltador de texto.
+      await numero(t('pdf.opacity'), '70', 'change');
+      await pulsar(t('pdf.tool.highlight'));
+      const opacidad = [...document.querySelectorAll<HTMLInputElement>('input')].find(
+        (x) =>
+          (x.getAttribute('aria-label') ?? x.closest('label')?.textContent) === t('pdf.opacity'),
+      )!;
+      expect(opacidad.value).toBe('40');
+    });
+
+    test('un sello que es una imagen viaja con su nombre y sus bytes', async () => {
+      localStorage.setItem(
+        'sytue.docs.ana.pdfSellos',
+        '[{"texto":"Cuño","imagen":"data:image/png;base64,iVBORw=="}]',
+      );
+      await abrir();
+      await coger('pdf.tool.stamp');
+      await arrastrar(capa(), [300, 300], [340, 350]);
+      await soltar(capa(), 340, 350);
+      await hasta(() => hay('#pdf-sello'), 'el diálogo');
+      await pulsar('Cuño');
+      await pulsar(t('pdf.stamp.place'));
+      await hasta(() => anotado().length === 1, 'el sello');
+      const { tipo, texto: nombre, imagen, etiqueta } = anotado()[0]!;
+      expect([tipo, nombre, imagen, etiqueta]).toEqual(['sello', 'Cuño', 'iVBORw==', undefined]);
+    });
+
+    test('el relleno es de cada figura, y se quita', async () => {
+      const sinFondo = () => boton(t('pdf.fill.none')).getAttribute('aria-pressed') === 'true';
+      await abrir();
+      await coger('pdf.tool.ellipse');
+      expect(sinFondo()).toBe(true);
+      await numero(t('group.fill'), '#00ff00', 'input');
+      expect(sinFondo()).toBe(false);
+      expect((await dibujar()).color_interior).toEqual([0, 1, 0]);
+      await coger('pdf.tool.rect');
+      expect((await dibujar()).color_interior).toBeUndefined();
+      await coger('pdf.tool.ellipse');
+      await pulsar(t('pdf.fill.none'));
+      expect((await dibujar()).color_interior).toBeUndefined();
+      // Fuera de su sitio, la opacidad se queda en el tope más cercano.
+      await numero(t('pdf.opacity'), '900', 'change');
+      expect((await dibujar()).opacidad).toBe(1);
+      await numero(t('pdf.opacity'), '-3', 'change');
+      expect((await dibujar()).opacidad).toBe(0.01);
+    });
+
+    test('el estilo de la línea es de las que la llevan, y solo una forma se riza', async () => {
+      const estilo = () =>
+        [...document.querySelectorAll('select')].find(
+          (x) => x.getAttribute('aria-label') === t('border.style'),
+        );
+      const elegir = async (v: string) => {
+        estilo()!.value = v;
+        estilo()!.dispatchEvent(new Event('change', { bubbles: true }));
+        await tick(20);
+      };
+      await abrir();
+      await coger('pdf.tool.rect');
+      expect(estilo()!.value).toBe('seguida');
+      await elegir('guiones');
+      expect(estilo()!.value).toBe('guiones');
+      expect((await dibujar()).guiones).toEqual([8, 4]);
+      await elegir('nube');
+      expect((await dibujar()).nube).toBe(1);
+      await coger('pdf.tool.line');
+      expect([...estilo()!.options].map((o) => o.value)).toEqual(['seguida', 'guiones', 'puntos']);
+      await coger('pdf.tool.text');
+      expect(estilo()).toBeUndefined();
+    });
+
+    test('con la mano se elige para la que se coja', async () => {
+      await abrir();
+      await pulsar(t('pdf.ribbon.tab.annotate'));
+      await pulsar(t('pdf.color.red'));
+      await coger('pdf.tool.ellipse');
+      expect(como(await dibujar())).toEqual(['elipse', rojo, 1, 2]);
+      await coger('pdf.tool.rect');
+      expect(como(await dibujar())).toEqual(['rectangulo', ambar, 1, 2]);
+    });
+
+    test('sigue puesta tras dibujar; sin la chincheta se vuelve a la mano, y se recuerda', async () => {
+      const puesta = (clave: Parameters<typeof t>[0]) =>
+        boton(t(clave)).getAttribute('aria-pressed') === 'true';
+      await abrir();
+      await coger('pdf.tool.rect');
+      await dibujar();
+      expect([puesta('pdf.tool.keep'), puesta('pdf.tool.rect')]).toEqual([true, true]);
+      await pulsar(t('pdf.tool.keep'));
+      falla = true;
+      await dibujar();
+      expect(puesta('pdf.tool.rect')).toBe(true); // no se ha puesto nada
+      falla = false;
+      await dibujar();
+      await hasta(() => !puesta('pdf.tool.rect'), 'la mano');
+      render(null, montado);
+      await abrir();
+      // Con el lápiz se escribe.
+      await coger('pdf.tool.pen');
+      expect(puesta('pdf.tool.keep')).toBe(false);
+      expect((await dibujar()).tipo).toBe('tinta');
+      expect(puesta('pdf.tool.pen')).toBe(true);
+      await pulsar(t('pdf.tool.keep'));
+      expect(puesta('pdf.tool.keep')).toBe(true);
+    });
+
+    test('solo se suelta la que acaba de dibujar', async () => {
+      const puesta = () => boton(t('pdf.tool.ellipse')).getAttribute('aria-pressed') === 'true';
+      await abrir();
+      await coger('pdf.tool.rect');
+      await pulsar(t('pdf.tool.keep'));
+      // La que se coge mientras se guarda se queda.
+      let seguirGuardando = () => {};
+      sinGuardarse = new Promise((r) => (seguirGuardando = r));
+      await dibujar();
+      await pulsar(t('pdf.tool.ellipse'));
+      const van = versiones.length;
+      sinGuardarse = null;
+      seguirGuardando();
+      await hasta(() => versiones.length > van, 'lo guardado');
+      await tick(60);
+      expect(puesta()).toBe(true);
+      // Y lo que se marca desde el panel va con lo de su marca, y no suelta nada.
+      await tecla('f', { ctrlKey: true });
+      await escribir(document.querySelector<HTMLInputElement>('input[type="search"]')!, 'plazo');
+      await hasta(() => hay('[data-marcar-hallazgos]'), 'el panel');
+      const antes = anotado().length;
+      document
+        .querySelector<HTMLButtonElement>('[data-marcar-hallazgos] button.bg-primary')!
+        .click();
+      await hasta(() => anotado().length > antes, 'lo marcado');
+      expect(como(anotado()[antes]!)).toEqual(['resaltado', ambar, 0.4, 1]);
+      await hasta(() => versiones.length > van + 1, 'lo marcado, guardado');
+      await tick(60);
+      expect(puesta()).toBe(true);
+    });
+  });
+
   test('poner uno con los comentarios ocultos avisa, y deja mostrarlos', async () => {
     await abrir();
     await pulsar(t('ribbon.tab.view'));
@@ -1839,6 +2742,20 @@ describe('lo que se mide en la pantalla', () => {
     expect(texto()).not.toContain(t('comments.show'));
     await pulsar(t('ribbon.tab.view'));
     expect(boton(t('comments.hide')).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('se señala dónde hay un comentario, pero no sus respuestas, que no se pintan', async () => {
+    const nota = { pagina: 0, tipo: 'Text', rect: [100, 600, 120, 620] };
+    doc = contenido({
+      anotaciones: [
+        { ...nota, texto: 'uno' },
+        { ...nota, texto: 'respuesta', respuesta_a: 0 },
+        { ...nota, texto: 'del grupo', respuesta_a: 0, grupo: true },
+      ],
+    } as Partial<Contenido>);
+    await abrir();
+    const señalados = [...document.querySelectorAll('[data-pagina="1"] rect > title')];
+    expect(señalados.map((x) => x.textContent)).toEqual(['uno', 'del grupo']);
   });
 
   test('«Elegir varios» suma al tocar, no suelta al desplazar y se apaga sin nada elegido', async () => {
@@ -1950,6 +2867,90 @@ describe('lo que se mide en la pantalla', () => {
       true,
       true,
     ]);
+  });
+
+  test('la zona que se dibuja para recortar vuelve al diálogo hecha márgenes', async () => {
+    await abrir();
+    await pulsar(t('pdf.menu.organize'));
+    await pulsar(t('pdf.menu.tools'));
+    const deRecortar = (rotulo: DocsKey) =>
+      [...document.querySelectorAll('label')]
+        .find((x) => x.textContent!.startsWith(t(rotulo)))!
+        .querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+    await escribir(deRecortar('pdf.crop.box'), 'corte');
+    await pulsar(t('pdf.crop.draw'));
+    expect(hay('[role=dialog]')).toBe(false);
+    const lienzo = '[data-pagina="1"] svg.cursor-crosshair';
+    await hasta(() => hay(lienzo), 'dónde dibujar');
+    const capa = document.querySelector(lienzo)!;
+    // La hoja está en 200,100 y mide 600 × 800.
+    await arrastrar(capa, [210, 130], [400, 500], [780, 860]);
+    await soltar(capa, 780, 860);
+    await hasta(() => hay('[role=dialog]'), 'el diálogo');
+    expect(deRecortar('pdf.tools.crop.margins').value).toBe('10,40,20,30');
+    expect(deRecortar('pdf.crop.box').value).toBe('corte');
+  });
+
+  test('las cajas de cada página se ven con su nombre, y se recuerda', async () => {
+    const cajas = () => [...document.querySelectorAll<HTMLElement>('[data-cajas]')];
+    await abrir();
+    await pulsar(t('ribbon.tab.view'));
+    // Sin ninguna puesta no hay nada que ver, y se dice.
+    expect(boton(t('pdf.view.boxes')).disabled).toBe(true);
+    expect(boton(t('pdf.view.boxes')).title).toBe(t('pdf.view.boxes.none'));
+    render(null, montado);
+
+    // La sangre se sale de lo que se ve: su nombre, no.
+    doc.paginas[0]!.cajas = { corte: [30, 40, 570, 760], sangrado: [-9, -9, 609, 700] };
+    await abrir();
+    await pulsar(t('ribbon.tab.view'));
+    expect(cajas()).toHaveLength(0);
+    await pulsar(t('pdf.view.boxes'));
+    expect(boton(t('pdf.view.boxes')).getAttribute('aria-pressed')).toBe('true');
+    expect(cajas()).toHaveLength(1);
+    const pintadas = [...cajas()[0]!.querySelectorAll('rect')].map((r) => [
+      r.dataset.caja,
+      ...['x', 'y', 'width', 'height'].map((x) => Number(r.getAttribute(x))),
+    ]);
+    expect(pintadas).toEqual([
+      ['corte', 30, 40, 540, 720],
+      ['sangrado', -9, 100, 618, 709],
+    ]);
+    // Se distinguen sin el color: también por las rayas.
+    const rayas = [...cajas()[0]!.querySelectorAll('rect')].map((r) =>
+      r.getAttribute('stroke-dasharray'),
+    );
+    expect(new Set(rayas).size).toBe(2);
+    const nombres = [...cajas()[0]!.querySelectorAll('span')];
+    expect(nombres.map((x) => x.textContent)).toEqual([
+      t('pdf.crop.box.corte'),
+      t('pdf.crop.box.sangrado'),
+    ]);
+    // Cada nombre en su esquina, que si dos cajas casi coinciden no se tapen.
+    expect(
+      nombres.map((x) =>
+        ['top-0', 'right-0', 'bottom-0', 'left-0'].filter((c) => x.classList.contains(c)),
+      ),
+    ).toEqual([
+      ['top-0', 'right-0'],
+      ['bottom-0', 'left-0'],
+    ]);
+    const zoom = () => Number.parseFloat(hoja().style.width) / 600;
+    const de = (x: Element) => {
+      const { left, top, width, height } = x.parentElement!.style;
+      return [left, top, width, height].map((v) => Math.round(Number.parseFloat(v) / zoom()));
+    };
+    await pulsar(t('pdf.zoom.in'));
+    expect(zoom()).not.toBe(1);
+    expect(nombres.map(de)).toEqual([
+      [30, 40, 540, 720],
+      [0, 100, 600, 700],
+    ]);
+    expect(JSON.parse(localStorage.getItem('sytue.docs.ana.pdfReglas')!).cajas).toBe(true);
+    await pulsar(t('pdf.view.rotate'));
+    expect(cajas()).toHaveLength(0);
+    await pulsar(t('pdf.view.boxes'));
+    expect(hoja().getAttribute('style')).not.toContain('rotate');
   });
 
   describe('la lupa', () => {
@@ -2552,7 +3553,7 @@ test('los destinos con nombre, si hay alguno o al editar el índice; el nuevo, d
     [...document.querySelectorAll('details')].find((d) =>
       d.textContent!.startsWith(t('pdf.dest.title')),
     );
-  doc = contenido({ apertura: { pagina: 0, zoom: '200' } });
+  doc = contenido({ apertura: { pagina: 0, zoom: '150' } });
   await abrir();
   await abrirIndice();
   expect(seccion()).toBeUndefined();
@@ -2589,7 +3590,7 @@ test('la página de índice se pide donde se diga, y un marcador lleva a su altu
 
   doc = contenido({
     indice: [{ titulo: 'Uno', pagina: 0, nivel: 0, altura: 50 }],
-    apertura: { pagina: 0, zoom: '200' },
+    apertura: { pagina: 0, zoom: '150' },
   });
   await abrir();
   await abrirIndice();
@@ -2665,7 +3666,7 @@ test('lo que se dejó a medias gana: del documento, solo la disposición y el pa
   await pulsar(t('ribbon.tab.view'));
   await hasta(() => paginaActual() === '6', 'la página 6');
   expect(document.title).toBe('a.pdf'); // el título, solo si lo pide
-  expect(texto()).toContain('200%');
+  expect(texto()).toContain('150%');
   expect(pestana(t('pdf.panel.outline'))).toBe(true);
   expect(boton(t('pdf.view.twoUp')).getAttribute('aria-pressed')).toBe('true');
 });
@@ -2761,6 +3762,42 @@ test('comprobar para imprenta abre su pestaña, y lo que señala se ve en la pá
   // Al dejar el panel deja de señalarse, y la pestaña sigue ahí.
   await pulsar(t('pdf.panel.outline'));
   expect([!!marco(), pestana()]).toEqual([false, true]);
+});
+
+test('las acciones se abren desde Herramientas y desde el aviso de Proteger, y se quitan ahí', async () => {
+  doc.huella.ConJS = true;
+  await abrir();
+  const pestana = () =>
+    [...document.querySelectorAll('[role="tab"]')].find(
+      (x) => x.textContent === t('pdf.actions.doc.title'),
+    );
+  expect(pestana()).toBeUndefined();
+  await pulsar(t('pdf.menu.organize'));
+  await pulsar(t('pdf.menu.tools'));
+  await pulsar(t('pdf.actions.doc.open'));
+  expect([!!pestana(), hay('[role="dialog"]')]).toEqual([true, false]);
+  await hasta(() => hay('li pre'), 'el código');
+  await pulsar(
+    `${t('pdf.view.reflow.onPage')}: JavaScript · Campo · total · Página 2 · ${t('pdf.actions.doc.when.validate')}`,
+  );
+  expect(document.querySelectorAll('[data-pagina="2"] [data-senalado]')).toHaveLength(1);
+  await pulsar(t('pdf.panel.outline'));
+  expect([hay('[data-senalado]'), hay('li pre')]).toEqual([false, false]);
+  await pulsar(t('pdf.menu.sign'));
+  await pulsar(t('pdf.menu.protect'));
+  await pulsar(t('pdf.actions.doc.open'));
+  expect([hay('[role="dialog"]'), pestana()!.getAttribute('aria-selected')]).toEqual([
+    false,
+    'true',
+  ]);
+  await hasta(() => hay('li pre'), 'el código otra vez');
+  const leidas = () => pedidos.filter((p) => p.cuerpo.op === 'acciones').length;
+  const antes = leidas();
+  await pulsar(t('pdf.actions.doc.removeJs'));
+  await hasta(() => leidas() > antes, 'la lista de después');
+  expect(pedidos.findLast((p) => p.cuerpo.op === 'quitar-acciones')?.cuerpo).toMatchObject({
+    datos: { tipos: ['JavaScript'] },
+  });
 });
 
 describe('los escaneos', () => {

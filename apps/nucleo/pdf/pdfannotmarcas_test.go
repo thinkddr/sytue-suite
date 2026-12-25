@@ -112,7 +112,7 @@ func TestLasMedidas(t *testing.T) {
 		{AnotArea, 1, "6.5 cm²"},
 		{AnotArea, 100, "6.45 m²"},
 	} {
-		if got := rotuloDeMedida(c.tipo, cuadrado, c.escala); got != c.quiero {
+		if got := (Anotacion{Tipo: c.tipo, Puntos: cuadrado, Escala: c.escala}).loQueMide(); got != c.quiero {
 			t.Errorf("%s a 1:%v es %q; quería %q", c.tipo, c.escala, got, c.quiero)
 		}
 	}

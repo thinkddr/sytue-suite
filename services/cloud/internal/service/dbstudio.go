@@ -5,16 +5,20 @@ package service
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
@@ -95,6 +99,9 @@ type DbTable struct {
 	RowCount   int64      `json:"rowCount"`
 	Columns    []DbColumn `json:"columns"`
 	APIExposed bool       `json:"apiExposed"`
+	// PublicAccess es lo que la API deja hacer sin firmar, con los permisos que el
+	// cliente haya dado a web_anon: "read", "write" (cambiarla, la lea o no) o nada.
+	PublicAccess string `json:"publicAccess,omitempty"` //nolint:tagliatelle // como sus hermanos: ver DbColumn.
 }
 
 // DbRows son las primeras filas de una tabla.
@@ -111,8 +118,24 @@ type SQLResult struct {
 	Rows      []map[string]any `json:"rows"`
 	RowCount  int              `json:"rowCount"`
 	ElapsedMs int64            `json:"elapsedMs"`
-	Notice    string           `json:"notice,omitempty"`
-	Error     string           `json:"error,omitempty"`
+	// Notice es la etiqueta de las sentencias sin filas («UPDATE 3»).
+	Notice string `json:"notice,omitempty"`
+	// Truncated: hay más filas de las que caben en la respuesta.
+	Truncated bool   `json:"truncated,omitempty"`
+	Error     string `json:"error,omitempty"`
+	// TimedOut: la cortó el límite de la plataforma (dbStudioStatementTimeout).
+	TimedOut bool `json:"timedOut,omitempty"` //nolint:tagliatelle // como sus hermanos: ver DbColumn.
+}
+
+// sqlFailure es el resultado de una consulta que no ha ido bien. El texto del error de
+// Postgres es del propio cliente sobre su BD: no filtra nada de la plataforma.
+func sqlFailure(err error, elapsed time.Duration) SQLResult {
+	var pgErr *pgconn.PgError
+	return SQLResult{
+		Columns: []string{}, Rows: []map[string]any{}, ElapsedMs: elapsed.Milliseconds(),
+		Error:    err.Error(),
+		TimedOut: errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &pgErr) && pgErr.Code == "57014"),
+	}
 }
 
 // DbAPIInfo describe la API REST automática (PostgREST) del proyecto. Todas las
@@ -231,10 +254,21 @@ func dbStudioConnect(ctx context.Context, dsn string) (*pgx.Conn, error) {
 // tablesQuery lista tablas ordinarias y particionadas de los esquemas del
 // usuario. reltuples es la estimación del planificador (-1 = nunca analizada →
 // 0). Sin identificadores dinámicos: solo catálogo.
+//
+// El acceso de web_anon se pregunta con has_*_privilege y no mirando relacl: cuenta
+// también lo concedido a PUBLIC, que es suyo igual. Una base sin ese rol no abre nada.
 const tablesQuery = `
-SELECT n.nspname, c.relname, GREATEST(c.reltuples, 0)::bigint
+SELECT n.nspname, c.relname, GREATEST(c.reltuples, 0)::bigint,
+       CASE
+         WHEN anon.oid IS NULL OR n.nspname <> '` + dbStudioExposedSchema + `' THEN ''
+         WHEN has_table_privilege(anon.oid, c.oid, 'DELETE')
+           OR has_any_column_privilege(anon.oid, c.oid, 'INSERT, UPDATE') THEN 'write'
+         WHEN has_any_column_privilege(anon.oid, c.oid, 'SELECT') THEN 'read'
+         ELSE ''
+       END
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
+LEFT JOIN pg_roles anon ON anon.rolname = 'web_anon'
 WHERE c.relkind IN ('r', 'p')
   AND n.nspname NOT IN ('pg_catalog', 'information_schema')
   AND n.nspname NOT LIKE 'pg\_%'
@@ -294,7 +328,7 @@ func (s *Service) DbTables(ctx context.Context, projectID uuid.UUID) ([]DbTable,
 	}
 	for rows.Next() {
 		var t DbTable
-		if err := rows.Scan(&t.Schema, &t.Name, &t.RowCount); err != nil {
+		if err := rows.Scan(&t.Schema, &t.Name, &t.RowCount, &t.PublicAccess); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -371,12 +405,13 @@ func (s *Service) DbTableRows(ctx context.Context, projectID uuid.UUID, table st
 	}
 
 	ident := pgx.Identifier{schema, name}.Sanitize()
-	rows, err := conn.Query(ctx, "SELECT * FROM "+ident+" LIMIT $1", limit)
+	rows, err := conn.Query(ctx, "SELECT * FROM "+ident+" LIMIT $1", pgx.QueryResultFormats{pgx.TextFormatCode}, limit)
 	if err != nil {
 		return DbRows{}, fmt.Errorf("db studio: leer filas: %w", err)
 	}
-	cols, recs, err := collectRows(rows, limit)
-	if err != nil {
+	defer rows.Close()
+	cols, recs, _ := collectRows(rows.FieldDescriptions(), rows.Next, rows.RawValues, limit)
+	if err := rows.Err(); err != nil {
 		return DbRows{}, fmt.Errorf("db studio: leer filas: %w", err)
 	}
 
@@ -418,33 +453,42 @@ func (s *Service) RunDbQuery(ctx context.Context, projectID uuid.UUID, sql strin
 	// datos personales en un literal).
 	s.audit(ctx, "db.query", projectID.String(), map[string]any{"sql_len": len(sql)})
 
+	return runSQL(ctx, conn.PgConn(), sql), nil
+}
+
+// runSQL ejecuta el texto tal cual, con una sentencia o con varias: es lo que se pega en un
+// editor de SQL, una migración entera. Por el protocolo simple van en una transacción
+// —todas o ninguna— y Postgres manda los valores ya escritos, que es como se enseñan.
+// Devuelve las filas de la última que las tenga y la etiqueta de las que no.
+func runSQL(ctx context.Context, conn *pgconn.PgConn, sql string) SQLResult {
 	start := time.Now()
-	rows, err := conn.Query(ctx, sql)
-	if err != nil {
-		return SQLResult{
-			Columns: []string{}, Rows: []map[string]any{},
-			ElapsedMs: time.Since(start).Milliseconds(), Error: sqlErrorMessage(err),
-		}, nil
+	// `COPY … FROM STDIN` se queda esperando unos datos que aquí no llegan, y a eso no le
+	// alcanza el statement_timeout.
+	ctx, cancel := context.WithTimeout(ctx, dbStudioStatementTimeout+2*time.Second)
+	defer cancel()
+	res := SQLResult{Columns: []string{}, Rows: []map[string]any{}}
+	var tags []string
+	results := conn.Exec(ctx, sql)
+	for results.NextResult() {
+		r := results.ResultReader()
+		fds := r.FieldDescriptions()
+		if len(fds) > 0 {
+			res.Columns, res.Rows, res.Truncated = collectRows(fds, r.NextRow, r.Values, dbStudioMaxRows)
+			res.RowCount = len(res.Rows)
+		}
+		if tag, err := r.Close(); err == nil && len(fds) == 0 {
+			tags = append(tags, tag.String())
+			if len(res.Columns) == 0 {
+				res.RowCount = int(tag.RowsAffected())
+			}
+		}
 	}
-	cols, recs, cerr := collectRows(rows, dbStudioMaxRows)
-	elapsed := time.Since(start).Milliseconds()
-	if cerr != nil {
-		return SQLResult{
-			Columns: []string{}, Rows: []map[string]any{},
-			ElapsedMs: elapsed, Error: sqlErrorMessage(cerr),
-		}, nil
+	if err := results.Close(); err != nil {
+		return sqlFailure(err, time.Since(start))
 	}
-	res := SQLResult{Columns: cols, Rows: recs, RowCount: len(recs), ElapsedMs: elapsed}
-	// Sentencias sin filas (INSERT/UPDATE/DDL): la etiqueta de comando ("UPDATE
-	// 3") es la única respuesta útil. Solo está disponible tras cerrar rows.
-	if len(cols) == 0 {
-		tag := rows.CommandTag()
-		res.Notice = tag.String()
-		res.RowCount = int(tag.RowsAffected())
-	} else if len(recs) == dbStudioMaxRows {
-		res.Notice = fmt.Sprintf("Resultado truncado a %d filas.", dbStudioMaxRows)
-	}
-	return res, nil
+	res.Notice = strings.Join(tags, "; ")
+	res.ElapsedMs = time.Since(start).Milliseconds()
+	return res
 }
 
 // DbAPIInfo devuelve el endpoint REST automático y las credenciales SIEMPRE
@@ -454,11 +498,11 @@ func (s *Service) DbAPIInfo(ctx context.Context, projectID uuid.UUID) (DbAPIInfo
 	if err != nil {
 		return DbAPIInfo{}, err
 	}
-	// Las claves anon/service son JWT HS256 firmados con el secreto del proyecto
-	// (PGRST_JWT_SECRET). Firmarlas aquí y devolverlas por un GET sería repartir
+	// La aplicación firma sus propios JWT HS256 con el secreto del proyecto
+	// (PGRST_JWT_SECRET). Firmar uno aquí y devolverlo por un GET sería repartir
 	// credenciales de acceso total a los datos del cliente desde una pantalla de
-	// consulta: se muestra solo la máscara y el dashboard enlaza a Secrets, donde
-	// se gestionan de verdad.
+	// consulta. Los dos campos de clave se quedan por quien ya lea esta respuesta; el
+	// panel no los enseña.
 	return DbAPIInfo{
 		RestURL:           target.restURL,
 		AnonKeyPreview:    "JWT HS256 " + dbStudioMask,
@@ -508,119 +552,72 @@ func parseQualifiedTable(table string) (string, string, error) {
 	return schema, name, nil
 }
 
-// collectRows materializa un resultado con los topes de la plataforma: corta en
-// maxRows o al superar dbStudioMaxBytes aproximados, y cierra rows SIEMPRE.
-//
-// ponytail: al cortar antes de tiempo, pgx DRENA el resto del resultado en
-// Close() (no lo cancela). El techo lo pone el statement_timeout de la conexión,
-// que cubre también la transmisión, así que un `SELECT *` de una tabla enorme se
-// corta en 8 s server-side. Si algún día hiciera falta cortar antes: enviar un
-// CancelRequest a la conexión en vez de cerrar.
-// dbStudioMaxCellBytes acota el tamaño en bytes crudos de una celda individual
-// en DB Studio (64 KiB) antes de llamar a rows.Values(), evitando que una sola
-// fila con un valor enorme (p. ej. repeat('a', 500000000)) agote la memoria del
-// proceso de cloud-api antes de que el acumulador por fila entre en juego.
+// dbStudioMaxCellBytes acota una celda: se enseña cuánto ocupa, no los primeros 64 KiB, que
+// en un JSON o en un base64 a medias parecerían el valor.
 const dbStudioMaxCellBytes = 64 * 1024
 
-func collectRows(rows pgx.Rows, maxRows int) ([]string, []map[string]any, error) {
-	defer rows.Close()
-	fds := rows.FieldDescriptions()
-	cols := make([]string, 0, len(fds))
+// collectRows materializa un resultado EN TEXTO con los topes de la plataforma: corta en
+// maxRows o al superar dbStudioMaxBytes, y dice si ha cortado.
+//
+// En texto y no con los tipos de Go: pasados por ellos, un NaN o una fecha «infinity» no
+// caben en JSON y tiraban la respuesta entera, una fecha salía con hora, un intervalo como
+// {"Microseconds":…}, y un bigint redondeado por el navegador.
+//
+// ponytail: al cortar antes de tiempo, pgx DRENA el resto del resultado al cerrar (no lo
+// cancela). El techo lo pone el statement_timeout de la conexión, que cubre también la
+// transmisión. Si hiciera falta cortar antes: un CancelRequest en vez de cerrar.
+func collectRows(
+	fds []pgconn.FieldDescription, next func() bool, raw func() [][]byte, maxRows int,
+) (cols []string, rows []map[string]any, truncated bool) {
+	cols = make([]string, 0, len(fds))
 	for _, fd := range fds {
-		cols = append(cols, fd.Name)
-	}
-	out := make([]map[string]any, 0, 32)
-	size := 0
-	for len(out) < maxRows && size < dbStudioMaxBytes && rows.Next() {
-		rec, rowBytes, err := decodeRowBounded(rows.RawValues(), rows.Values, cols)
-		if err != nil {
-			return nil, nil, err
+		// `SELECT * FROM a JOIN b` trae dos `id`, y una fila es un mapa: el segundo borraba
+		// al primero.
+		name := fd.Name
+		for n := 2; slices.Contains(cols, name); n++ {
+			name = fmt.Sprintf("%s (%d)", fd.Name, n)
 		}
-		size += rowBytes
-		out = append(out, rec)
+		cols = append(cols, name)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, err
+	rows = make([]map[string]any, 0, 32)
+	size := 0
+	for next() {
+		if len(rows) == maxRows || size > dbStudioMaxBytes {
+			return cols, rows, true
+		}
+		row := make(map[string]any, len(cols))
+		for i, v := range raw() {
+			row[cols[i]] = cellValue(fds[i].DataTypeOID, v)
+			size += min(len(v), dbStudioMaxCellBytes)
+		}
+		rows = append(rows, row)
 	}
-	return cols, out, nil
+	return cols, rows, false
 }
 
-// decodeRowBounded inspecciona los bytes crudos de la fila antes de llamar a
-// decode() (rows.Values()) para acotar el tamaño de cada celda y de la fila.
-func decodeRowBounded(raw [][]byte, decode func() ([]any, error), cols []string) (map[string]any, int, error) {
-	hasOversized := false
-	wireBytes := 0
-	for _, b := range raw {
-		wireBytes += len(b)
-		if len(b) > dbStudioMaxCellBytes {
-			hasOversized = true
-		}
-	}
-	rec := make(map[string]any, len(cols))
-	if hasOversized {
-		for i, col := range cols {
-			if i >= len(raw) || raw[i] == nil {
-				rec[col] = nil
-				continue
-			}
-			if len(raw[i]) > dbStudioMaxCellBytes {
-				rec[col] = fmt.Sprintf("[truncado: %d bytes]", len(raw[i]))
-				continue
-			}
-			rec[col] = jsonSafeValue(raw[i])
-		}
-		return rec, wireBytes, nil
-	}
-	vals, err := decode()
-	if err != nil {
-		return nil, 0, err
-	}
-	size := 0
-	for i, v := range vals {
-		if i >= len(cols) {
-			break
-		}
-		rec[cols[i]] = jsonSafeValue(v)
-		size += approxValueSize(v)
-	}
-	if wireBytes > size {
-		size = wireBytes
-	}
-	return rec, size, nil
-}
-
-// jsonSafeValue normaliza los valores que pgx decodifica a formas que el
-// navegador entiende: uuid llega como [16]byte y bytea como []byte, y ambos se
-// serializarían como listas de números.
-func jsonSafeValue(v any) any {
-	switch t := v.(type) {
-	case nil:
+// cellValue es el valor de una celda tal como lo escribe Postgres. Lo que JSON sabe decir va
+// con su tipo; un número, solo si el navegador lo lee igual (hasta 2^53, y sin ceros finales
+// que se perderían: 10.50 es el importe, no 10.5).
+func cellValue(oid uint32, raw []byte) any {
+	if raw == nil {
 		return nil
-	case [16]byte:
-		return uuid.UUID(t).String()
-	case []byte:
-		if utf8.Valid(t) {
-			return string(t)
+	}
+	if len(raw) > dbStudioMaxCellBytes {
+		return fmt.Sprintf("[%d bytes]", len(raw))
+	}
+	text := string(raw) // copia: el búfer es de pgx y lo reutiliza
+	switch oid {
+	case pgtype.BoolOID:
+		return text == "t"
+	case pgtype.JSONOID, pgtype.JSONBOID:
+		return json.RawMessage(text)
+	case pgtype.Int2OID, pgtype.Int4OID, pgtype.Int8OID, pgtype.Float4OID, pgtype.Float8OID, pgtype.NumericOID:
+		f, err := strconv.ParseFloat(text, 64)
+		if err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && strconv.FormatFloat(f, 'f', -1, 64) == text {
+			return json.Number(text)
 		}
-		return `\x` + hex.EncodeToString(t)
-	default:
-		return v
 	}
-}
-
-// approxValueSize estima el peso de un valor para el tope de respuesta. Es
-// deliberadamente barato: solo tiene que impedir respuestas gigantes.
-func approxValueSize(v any) int {
-	switch t := v.(type) {
-	case string:
-		return len(t)
-	case []byte:
-		return len(t)
-	case nil:
-		return 1
-	default:
-		return 16
-	}
+	return text
 }
 
 // maskDSN devuelve la cadena de conexión con la contraseña sustituida por la
@@ -640,15 +637,4 @@ func maskDSN(dsn string) string {
 		out += "?" + u.RawQuery
 	}
 	return out
-}
-
-// sqlErrorMessage traduce a un mensaje para el editor. El texto del error de
-// Postgres es del propio cliente sobre su BD (no filtra nada de la plataforma),
-// salvo el caso del timeout, que se explica como límite de Sytue porque lo es.
-func sqlErrorMessage(err error) string {
-	msg := err.Error()
-	if strings.Contains(msg, "statement timeout") || strings.Contains(msg, "57014") {
-		return fmt.Sprintf("La consulta superó el límite de %s y se canceló.", dbStudioStatementTimeout)
-	}
-	return msg
 }

@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -42,6 +43,8 @@ type campoHoja struct {
 	r *relleno
 	x Campo
 	s SitioDeCampo
+	// nuevo: el documento no lo dibuja, un botón lo acaba de enseñar.
+	nuevo bool
 
 	// editor es el del texto mientras se escribe, y de, su entrada (que en un campo de
 	// varias líneas va dentro de un área, que es la que coge el foco). alEntrar es lo que
@@ -53,6 +56,8 @@ type campoHoja struct {
 	alEntrar string
 	// opciones es la lista de un desplegable.
 	opciones *ui.Selector
+	// boton es el que lleva al lado mientras se está en él (alLado).
+	boton *botonDeCampo
 }
 
 var (
@@ -67,32 +72,61 @@ func puedeRellenar(c *Contenido) bool {
 	return c != nil && (c.Permisos.RellenarCampos || !c.Permisos.SoloConClaveDeDueno) && c.XFA != "dinamico"
 }
 
-// camposDe son los campos de esa página, en el orden del tabulador.
-func (p *Pantalla) camposDe(h *Hoja) []*campoHoja {
+// camposDe son los campos de esa página, en el orden del tabulador, y las tapas de los que un
+// botón ha ocultado y el documento sigue dibujando.
+func (p *Pantalla) camposDe(h *Hoja) (out []*campoHoja, tapas []tapaDeCampo) {
 	if p.panel == nil || !puedeRellenar(p.Contenido) {
-		return nil
+		return nil, nil
 	}
 	r := p.panel.respuestas()
-	var out []*campoHoja
-	for _, c := range p.Contenido.camposPorPagina()[h.pagina.Numero-1] {
-		if !seOfrece(c.x, c.s) {
+	out = []*campoHoja{} // puestos, aunque no haya ninguno
+	todos := func(x Campo) []SitioDeCampo { return slices.Concat(x.Sitios, x.Ocultos) }
+	for _, c := range p.Contenido.camposEn(todos)[h.pagina.Numero-1] {
+		oculto := c.i >= len(c.x.Sitios)
+		seVe := r.seVe(c.x, oculto)
+		if !seVe && !oculto {
+			tapas = append(tapas, tapaDeCampo{canvas.NewRectangle(h.papel.tenir(ColorPapel)), c.s.Rect})
+		}
+		if !seVe || !oculto && !seOfrece(c.x, c.s) {
 			continue
 		}
-		z := &campoHoja{p: p, h: h, r: r, x: c.x, s: c.s}
+		z := &campoHoja{p: p, h: h, r: r, x: c.x, s: c.s, nuevo: oculto}
 		z.Nombre = nombreDeCampo(c.x, c.s)
 		z.AlPulsar = z.pulsar
 		z.ExtendBaseWidget(z)
 		r.enPagina[c.x.Nombre] = append(r.enPagina[c.x.Nombre], z.alDia)
 		out = append(out, z)
 	}
-	return out
+	return out, tapas
+}
+
+// tapaDeCampo tapa el dibujo de un campo que un botón ha ocultado, hasta que se guarda.
+type tapaDeCampo struct {
+	*canvas.Rectangle
+	rect Rect
+}
+
+// rehacerCampos vuelve a poner los de las hojas dibujadas: un botón ha ocultado o enseñado.
+func (p *Pantalla) rehacerCampos() {
+	p.panel.respuestas().enPagina = map[string][]func(){}
+	p.seguirEn = p.campoEnfocado()
+	p.enCada(func() {
+		for _, h := range p.hojas {
+			if h.campos != nil {
+				h.campos = nil
+				p.ponerCampos(h)
+			}
+		}
+	})
+	p.seguirEn = nil // el botón también se puede haber ocultado
 }
 
 // seOfrece dice si en un campo se puede hacer algo, o se le ve cambiar.
 func seOfrece(x Campo, s SitioDeCampo) bool {
 	switch x.Tipo {
 	case "boton":
-		return !x.SoloLectura && s.Accion != nil && (s.Accion.Hace != "otra" || x.Restablece != nil)
+		a := s.Accion
+		return !x.SoloLectura && a != nil && (a.Hace != "otra" || x.Restablece != nil || len(a.Muestra)+len(a.Oculta) > 0)
 	case "firma":
 		return x.Firma != nil && !x.Firma.Firmado && !x.SoloLectura
 	}
@@ -122,22 +156,24 @@ func (z *campoHoja) AccessibilityLabel() string {
 		return z.Nombre + ": " + z.p.t("pdf.fields.signHere")
 	case z.s.Accion != nil && z.s.Accion.Hace == "web":
 		return z.Nombre + ": " + z.p.tv("pdf.link.external", i18n.Vars{"url": z.s.Accion.URL})
+	case z.s.Imagen != nil:
+		return z.Nombre + ": " + z.p.t("pdf.fields.pickImage")
 	}
 	return z.Nombre
 }
 
 // Cursor es el de escribir sobre lo que se escribe.
 func (z *campoHoja) Cursor() desktop.Cursor {
-	if z.deTexto() && !z.inerte() {
+	if z.deTexto() && !z.Disabled() {
 		return desktop.TextCursor
 	}
 	return desktop.PointerCursor
 }
 
-func (z *campoHoja) inerte() bool { return z.x.Calculado || z.x.SoloLectura || z.p.Trabajando }
-
-// Disabled saca del tabulador lo que no se rellena.
-func (z *campoHoja) Disabled() bool { return z.x.Calculado || z.x.SoloLectura }
+// Disabled saca del tabulador lo que no se rellena. Mientras se guarda, lo demás se sigue rellenando.
+func (z *campoHoja) Disabled() bool {
+	return z.x.Calculado || z.x.SoloLectura || !seOfrece(z.x, z.s)
+}
 
 // Enable y Disable completan fyne.Disableable: aquí lo decide el campo.
 func (z *campoHoja) Enable() {}
@@ -147,7 +183,7 @@ func (z *campoHoja) Disable() {}
 
 // Tapped entra en el campo.
 func (z *campoHoja) Tapped(e *fyne.PointEvent) {
-	if z.inerte() {
+	if z.Disabled() {
 		return
 	}
 	if !z.deTexto() {
@@ -166,8 +202,11 @@ func (z *campoHoja) lienzo() fyne.Canvas { return fyne.CurrentApp().Driver().Can
 func (z *campoHoja) FocusGained() {
 	z.Pulsable.FocusGained()
 	z.p.asomar(z)
-	if z.deTexto() && !z.inerte() {
+	if z.deTexto() && !z.Disabled() {
 		z.editar(true)
+	}
+	if z.s.Imagen != nil {
+		z.h.ponerAvisos() // con su botón de quitarla
 	}
 }
 
@@ -175,6 +214,9 @@ func (z *campoHoja) FocusGained() {
 func (z *campoHoja) FocusLost() {
 	z.Pulsable.FocusLost()
 	z.r.dejar()
+	if z.s.Imagen != nil {
+		z.h.ponerAvisos()
+	}
 }
 
 // TypedKey mueve la elección con las flechas: en un desplegable, entre sus opciones, y en un
@@ -182,10 +224,12 @@ func (z *campoHoja) FocusLost() {
 func (z *campoHoja) TypedKey(e *fyne.KeyEvent) {
 	paso := map[fyne.KeyName]int{fyne.KeyUp: -1, fyne.KeyLeft: -1, fyne.KeyDown: 1, fyne.KeyRight: 1}[e.Name]
 	switch {
-	case paso != 0 && z.x.Tipo == "opcion" && !z.inerte():
+	case paso != 0 && z.x.Tipo == "opcion" && !z.Disabled():
 		z.otraOpcion(paso)
-	case paso != 0 && z.eligeUna() && !z.inerte():
+	case paso != 0 && z.eligeUna() && !z.Disabled():
 		z.lista().TypedKey(e)
+	case (e.Name == fyne.KeyDelete || e.Name == fyne.KeyBackspace) && z.s.Imagen != nil && !z.Disabled():
+		z.r.ponerImagen(z.x, nil)
 	default:
 		z.Pulsable.TypedKey(e)
 	}
@@ -213,18 +257,16 @@ func (z *campoHoja) eligeUna() bool {
 
 // pulsar es lo que hace el campo al pulsarlo, con el ratón o con el teclado.
 func (z *campoHoja) pulsar() {
-	if z.inerte() {
+	if z.Disabled() {
 		return
 	}
 	switch {
-	case z.x.Tipo == "boton" && z.s.Accion.Hace == "pagina":
-		z.p.IrA(z.s.Accion.Destino + 1)
-	case z.x.Tipo == "boton" && z.s.Accion.Hace == "web":
-		abrirFuera(z.s.Accion.URL)
 	case z.x.Tipo == "boton":
-		z.r.restablecer(*z.x.Restablece)
+		z.p.hacerAccion(z.x, *z.s.Accion)
 	case z.x.Tipo == "firma":
-		z.p.firmarEnCampo(z.x)
+		if !z.p.Trabajando {
+			z.p.firmarEnCampo(z.x)
+		}
 	case z.marcable():
 		z.marcar()
 	case z.eligeUna():
@@ -233,6 +275,36 @@ func (z *campoHoja) pulsar() {
 		z.elegirVarias()
 	default:
 		z.editar(false)
+	}
+}
+
+// hacerAccion es lo que hace un botón. De «otra», lo que se entiende.
+func (p *Pantalla) hacerAccion(x Campo, a motor.AccionDeBoton) {
+	switch a.Hace {
+	case "pagina":
+		p.IrA(a.Destino + 1)
+	case "web":
+		abrirFuera(a.URL)
+	case "siguiente":
+		p.IrA(p.PaginaActual + 1)
+	case "anterior":
+		p.IrA(p.PaginaActual - 1)
+	case "primera":
+		p.IrA(1)
+	case "ultima":
+		p.IrA(p.Contenido.Total)
+	case "imprimir":
+		p.imprimir()
+	case "imagen":
+		p.elegirImagenDe(x)
+	default:
+		r := p.panel.respuestas()
+		if x.Restablece != nil {
+			r.restablecer(*x.Restablece)
+		}
+		if len(a.Muestra)+len(a.Oculta) > 0 {
+			r.ocultar(a.Muestra, a.Oculta)
+		}
 	}
 }
 
@@ -315,11 +387,15 @@ func (z *campoHoja) editar(seleccionado bool) {
 		if z.x.Editable {
 			z.editor = conOpciones(z.de, z.x.Opciones)
 		}
+		if eligeDia(z.x) {
+			abrirConAlt(z.de, func() { z.p.panel.elegirDia(z, z.x) })
+		}
 	}
 	z.alEntrar = z.r.valor(z.x)
 	z.de.PonerTextoAlFinal(z.alEntrar)
 	z.abierto = true
 	z.Refresh()
+	z.h.ponerAvisos() // con su calendario
 	if c := z.lienzo(); c != nil {
 		c.Focus(z.foco)
 		if seleccionado && z.alEntrar != "" {
@@ -366,7 +442,13 @@ func alEscribirEn(e *ui.Entrada, x Campo, r *relleno) {
 			e.PonerTextoAlFinal(string(rs[:x.MaxLongitud]))
 			return
 		}
+		if r.valor(x) == v {
+			return // lo ha puesto el propio relleno
+		}
 		r.poner(x, v)
+		if r.alTeclear != nil {
+			r.alTeclear(x)
+		}
 	})
 	e.AlEnfocar = func(tiene bool) {
 		if !tiene {
@@ -402,17 +484,17 @@ func conOpciones(e *ui.Entrada, opciones []string) fyne.CanvasObject {
 		}
 		return antes != nil && antes(k)
 	}
-	return container.New(alFinal{}, e, f)
+	return container.New(alFinal{tema.Espacio(5)}, e, f)
 }
 
-// alFinal pone el segundo hijo, cuadrado, al final del primero.
-type alFinal struct{}
+// alFinal pone el segundo hijo, de ese ancho o cuadrado, al final del primero.
+type alFinal struct{ ancho float32 }
 
 func (alFinal) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
 
-func (alFinal) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+func (a alFinal) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Resize(t)
-	lado := min(tema.Espacio(5), t.Height)
+	lado := min(a.ancho, t.Height)
 	objs[1].Move(fyne.NewPos(t.Width-lado, 0))
 	objs[1].Resize(fyne.NewSize(lado, t.Height))
 }
@@ -553,10 +635,13 @@ func (r *campoHojaRenderer) Layout(t fyne.Size) {
 	z.editor.Resize(tam)
 }
 
+// seDibuja dice si lo que se ve ya no es el dibujo del documento.
+func (z *campoHoja) seDibuja() bool { return z.nuevo || z.cambiado() }
+
 func (r *campoHojaRenderer) Refresh() {
 	z := r.z
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cambiado := z.cambiado()
+	cambiado := z.seDibuja()
 	acento := tema.Color("accent", v)
 	r.marco.FillColor, r.marco.StrokeColor, r.marco.StrokeWidth = color.Transparent, color.Transparent, 0
 	switch {
@@ -580,13 +665,13 @@ func (r *campoHojaRenderer) Refresh() {
 	if z.abierto && z.de != nil {
 		r.vestirEditor()
 	}
-	if clave := fmt.Sprint(z.r.visible(z.x), "\x00", z.r.valor(z.x), "\x00", z.h.papel, z.h.giro); !cambiado || z.x.Codigo != nil {
+	if clave := fmt.Sprintf("%s\x00%s\x00%p %v %d", z.r.visible(z.x), z.r.valor(z.x), z.r.imagenes[z.x.Nombre], z.h.papel, z.h.giro); !cambiado || z.x.Codigo != nil {
 		r.dibujo, r.de = nil, ""
 	} else if r.dibujo == nil || r.de != clave || r.zoom != z.h.zoom {
 		r.dibujo, r.de, r.zoom = z.dibujar(), clave, z.h.zoom
 	}
-	if z.x.Tipo == "firma" && !z.p.sinResaltar {
-		r.dibujo = z.rotuloDeFirma(v)
+	if pide := z.loQuePide(v); pide != nil {
+		r.dibujo = pide
 	}
 	r.Layout(z.Size())
 	canvas.Refresh(z)
@@ -608,11 +693,15 @@ func (r *campoHojaRenderer) vestirEditor() {
 	z.de.Refresh()
 }
 
-// ponerAvisos enseña, encima de cada campo que no vale, por qué.
+// ponerAvisos enseña, encima de cada campo que no vale, por qué, y junto al que se rellena su
+// botón.
 func (h *Hoja) ponerAvisos() {
 	h.avisos = h.avisos[:0]
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	for _, z := range h.campos {
+		if b := z.alLado(); b != nil {
+			h.avisos = append(h.avisos, b)
+		}
 		problema := z.p.panel.problemaDeCampo(z.x)
 		if c := z.x.Codigo; c != nil && c.Aviso == "no-cabe" && !z.cambiado() {
 			problema = z.p.t("pdf.code.tooBig")
@@ -660,6 +749,7 @@ func (p *Pantalla) asomarCaja(en fyne.Position, tam fyne.Size) {
 	a := fyne.NewPos(mover(d.Offset.X, en.X, tam.Width, d.Size().Width), mover(d.Offset.Y, en.Y, tam.Height, d.Size().Height))
 	if a != d.Offset {
 		d.ScrollToOffset(a)
+		p.alDesplazar()
 	}
 }
 
@@ -671,22 +761,42 @@ func (p *Pantalla) ponerCampos(h *Hoja) {
 		h.marco.tomarFoco()
 	}
 	if h.campos == nil {
-		h.campos = p.camposDe(h)
+		h.campos, h.tapas = p.camposDe(h)
 		h.Refresh()
 		h.ponerAvisos()
 	}
 	if !p.enLaActiva() {
 		return
 	}
+	antes := p.seguirEn
 	for _, z := range h.campos {
-		if z.s.Orden == p.porEnfocar-1 {
+		c := z.lienzo()
+		switch {
+		case c == nil:
+		case z.s.Orden == p.porEnfocar-1:
 			p.porEnfocar = 0
-			if c := z.lienzo(); c != nil {
-				c.Focus(z)
-			}
+			c.Focus(z)
+			return
+		// Mientras llegaba el dibujo se ha podido ir a otro sitio.
+		case antes != nil && antes.seUsa() && z.s.Orden == antes.s.Orden && z.x.Nombre == antes.x.Nombre:
+			p.seguirEn = nil
+			z.seguir(antes)
 			return
 		}
 	}
+}
+
+func (z *campoHoja) seUsa() bool { return z.abierto || z.Enfocado() }
+
+// seguir vuelve al campo en el que se estaba. Si se escribía, con el cursor donde se dejó y sin
+// seleccionarlo todo, que la letra siguiente lo borraría: solo si ya lo estaba.
+func (z *campoHoja) seguir(antes *campoHoja) {
+	if !antes.abierto {
+		z.lienzo().Focus(z)
+		return
+	}
+	z.editar(antes.de.SelectedText() == antes.de.Texto())
+	z.de.PonerCursor(antes.de.PosicionDelCursor())
 }
 
 // enfocarCampo lleva el foco a un sitio de un campo: ahora, si su hoja está dibujada, o en
@@ -703,16 +813,16 @@ func (p *Pantalla) enfocarCampo(s SitioDeCampo) {
 	}
 }
 
-// sitioEnfocado es el turno, más uno, del campo de la página que tiene el foco.
-func (p *Pantalla) sitioEnfocado() int {
+// campoEnfocado es el campo de la página que tiene el foco, si lo tiene alguno.
+func (p *Pantalla) campoEnfocado() *campoHoja {
 	for _, h := range p.hojas {
 		for _, z := range h.campos {
-			if z.abierto || z.Enfocado() {
-				return z.s.Orden + 1
+			if z.seUsa() {
+				return z
 			}
 		}
 	}
-	return 0
+	return nil
 }
 
 // repintarCampos los repinta todos: ha cambiado si se resaltan.
@@ -726,10 +836,17 @@ func (h *Hoja) repintarCampos() {
 	for _, z := range h.campos {
 		z.Refresh()
 	}
+	for _, t := range h.tapas {
+		t.FillColor = h.papel.tenir(ColorPapel)
+		t.Refresh()
+	}
 }
 
 // conCampos añade a lo que se ve de la hoja sus campos y lo que se avisa de ellos.
 func (h *Hoja) conCampos(objs []fyne.CanvasObject) []fyne.CanvasObject {
+	for _, t := range h.tapas {
+		objs = append(objs, t.Rectangle)
+	}
 	for _, z := range h.campos {
 		objs = append(objs, z)
 	}

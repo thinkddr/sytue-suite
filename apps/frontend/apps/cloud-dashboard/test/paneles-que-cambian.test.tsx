@@ -23,11 +23,13 @@ import type { AlertPolicy, ManagedService } from '../src/lib/types.js';
 const { default: BuildPanel } = await import('../src/components/BuildPanel.js');
 const { default: NombreCard } = await import('../src/components/NombreCard.js');
 const { default: RuntimePanel } = await import('../src/components/RuntimePanel.js');
+const { default: SpendLimitForm } = await import('../src/components/SpendLimitForm.js');
 const { default: TasksPanel } = await import('../src/components/TasksPanel.js');
 const { default: FunctionsPanel } = await import('../src/components/FunctionsPanel.js');
 const { default: MonitoringPanel } = await import('../src/components/MonitoringPanel.js');
 const { default: TokensPanel } = await import('../src/components/TokensPanel.js');
 const { default: HttpRulesPanel } = await import('../src/components/HttpRulesPanel.js');
+const { default: SourcePanel } = await import('../src/components/SourcePanel.js');
 
 afterEach(desmontar);
 const base = { project: 'web', live: true, locale: 'en' } as const;
@@ -129,6 +131,36 @@ describe('límites del autoescalado', () => {
   });
 });
 
+describe('límite de gasto', () => {
+  const formulario = (
+    <SpendLimitForm currentSpendEur={19} spendLimitEur={25} planBaseEur={19} locale="en" />
+  );
+
+  test('vacío o a cero, se quita', async () => {
+    for (const valor of ['', '0']) {
+      const llamadas = bffFalso(() => ok);
+      montar(formulario);
+      expect(texto()).toContain('€25.00 monthly limit');
+      await poner('#spend-limit', valor);
+      enviar('#spend-limit');
+      await hasta(() => !texto().includes('€25.00 monthly limit'));
+      expect(llamadas).toEqual([
+        { ruta: '/api/billing/spend-limit', cuerpo: { spend_limit_eur: null } },
+      ]);
+      desmontar();
+    }
+  });
+
+  test('por debajo de la cuota del plan se dice, y no se manda', async () => {
+    const llamadas = bffFalso(() => ok);
+    montar(formulario);
+    await poner('#spend-limit', '18');
+    enviar('#spend-limit');
+    await hasta(() => texto().includes('It must be at least your plan’s fee (€19.00)'));
+    expect(llamadas).toEqual([]);
+  });
+});
+
 describe('editar tareas y funciones', () => {
   const tarea: ManagedService = {
     id: 's1',
@@ -170,6 +202,20 @@ describe('editar tareas y funciones', () => {
     enviar('#editar-expresion');
     await hasta(() => texto().includes('Could not save'));
     expect(campo('#editar-expresion').value).toBe('0 3 * * *');
+  });
+
+  test('dos imágenes del mismo día no se leen igual al elegir', () => {
+    const imagen = (h: string, commit = '49abcfb') => ({
+      ref: `r@sha256:${h}`,
+      commit,
+      gitRef: 'main',
+      createdAt: `2026-12-24T${h}:05:00Z`,
+    });
+    montar(panel({ crons: [], images: [imagen('09'), imagen('17'), imagen('18', '')] }));
+    const nombres = [...document.querySelectorAll('#job-image option')].map((o) => o.textContent);
+    expect(new Set(nombres).size).toBe(3);
+    expect(nombres[0]).toMatch(/^49abcfb · main · /);
+    expect(nombres[2]).toMatch(/^main · /);
   });
 
   test('de un trabajo puntual no se ofrece editar: el clúster no lo admite', () => {
@@ -311,5 +357,85 @@ describe('reglas HTTP', () => {
     const valores = [...document.querySelectorAll('input')].map((i) => i.value);
     expect(valores).toContain('DENY');
     expect(valores).not.toContain('SAMEORIGIN');
+  });
+});
+
+describe('la conexión con GitHub', () => {
+  const origen = {
+    ...base,
+    repo: 'https://github.com/acme/web.git',
+    productionRef: 'main',
+    releaseCommand: '',
+    previewProtected: false,
+    push: { githubAvailable: true },
+    githubConnected: false,
+  };
+  const conectar = () => [...document.querySelectorAll('button')].map((b) => b.textContent?.trim());
+
+  test('conectar sale a GitHub', async () => {
+    const donde = 'https://github.com/login/oauth/authorize?state=s1';
+    const llamadas = bffFalso(() => ({ ...ok, authorize_url: donde }));
+    const ir = window.location.assign;
+    const idas: string[] = [];
+    window.location.assign = (u) => void idas.push(String(u));
+    montar(<SourcePanel {...origen} />);
+    boton('Connect GitHub').click();
+    await hasta(() => idas.length > 0);
+    window.location.assign = ir;
+    expect(idas).toEqual([donde]);
+    expect(llamadas).toEqual([{ ruta: '/api/github', cuerpo: { project: 'web' } }]);
+  });
+
+  test('un «no» del servicio no saca de la página, y dice por qué', async () => {
+    bffFalso(() => no(403));
+    montar(<SourcePanel {...origen} />);
+    boton('Connect GitHub').click();
+    await hasta(() => texto().includes('The GitHub connection could not be changed'));
+    expect(boton('Connect GitHub').disabled).toBe(false);
+  });
+
+  test('desconectar deja otra vez el botón de conectar', async () => {
+    const llamadas = bffFalso(() => ok);
+    montar(<SourcePanel {...origen} githubConnected />);
+    boton('Disconnect').click();
+    await hasta(() => texto().includes('GitHub disconnected'));
+    expect(llamadas).toEqual([
+      { ruta: '/api/github', cuerpo: { project: 'web', disconnect: true } },
+    ]);
+    boton('Connect GitHub');
+  });
+
+  test('cambiar de repositorio la quita, que es lo que hace la API', async () => {
+    bffFalso(() => ok);
+    montar(<SourcePanel {...origen} githubConnected />);
+    await poner('#source-repo', 'https://github.com/acme/otro.git');
+    enviar('#source-repo');
+    await hasta(() => conectar().includes('Connect GitHub'));
+  });
+
+  test('solo se ofrece si se puede: con la aplicación puesta y un repositorio de GitHub', () => {
+    for (const props of [
+      { push: {} },
+      { repo: 'https://git.example.eu/acme/web.git' },
+      { repo: 'https://github.com.example.eu/acme/web.git' },
+    ]) {
+      montar(<SourcePanel {...origen} {...props} />);
+      expect(texto()).not.toContain('GitHub connection');
+    }
+  });
+
+  test('al volver cuenta lo que pasó, y no lo dice de algo ya conectado', () => {
+    montar(<SourcePanel {...origen} githubAviso="denied" />);
+    expect(texto()).toContain('you did not give permission on GitHub');
+    document.body.innerHTML = '';
+    montar(<SourcePanel {...origen} githubAviso="denied" githubConnected />);
+    expect(texto()).not.toContain('you did not give permission');
+    document.body.innerHTML = '';
+    // Lo que no se reconoce no se pinta: el código viene de la dirección.
+    const iconos = (aviso: string) => {
+      document.body.innerHTML = '';
+      return montar(<SourcePanel {...origen} githubAviso={aviso} />).querySelectorAll('svg').length;
+    };
+    expect(iconos('constructor')).toBe(iconos(''));
   });
 });

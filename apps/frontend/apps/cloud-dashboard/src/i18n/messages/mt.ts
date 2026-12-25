@@ -84,7 +84,7 @@ export const mt: AppCatalog<typeof en> = {
   'denied.title': "M'għandekx permess",
   'demo.denied':
     "M'għandekx permess tara din id-data. Itlob aċċess lill-amministrazzjoni tal-organizzazzjoni tiegħek.",
-  'demo.loadError': "Id-data ma setgħetx titgħabba ({error}). Erġa' pprova fi ftit sekondi.",
+  'demo.loadError': 'Id-data ma setgħetx titgħabba. {error}',
   'demo.banner':
     "Modalità demo — din hija data ta' eżempju. Il-bidliet ma jiġux issejvjati sakemm il-pjan tal-kontroll ma jkunx konness.",
   'toast.demoMode.title': 'Modalità demo',
@@ -137,7 +137,6 @@ export const mt: AppCatalog<typeof en> = {
   'service.managed.app': "App b'kodiċi miftuħ",
   'service.status.running': 'għaddej',
   'service.status.provisioning': 'qed jitħejja',
-  'service.status.paused': 'fuq pawża',
   'projects.subtitle': "Qabbad repożitorju u skjera f'sekondi. Sovranità 100% fl-UE.",
   'projects.searchLabel': 'Fittex proġett',
   'projects.new': 'Proġett ġdid',
@@ -208,9 +207,6 @@ export const mt: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Il-proġett tiegħek inħoloq',
   'projects.hook.ready.desc':
     "Jiġi skjerat waħdu ma' kull push hekk kif tgħid lill-fornitur Git tiegħek fejn għandu jibgħathom.",
-  'projects.hook.once': 'Ikkopja s-sigriet issa: ma nistgħux nerġgħu nurukhulek',
-  'projects.hook.once.desc':
-    "Huwa dak li jipprova li push verament ġej mir-repożitorju tiegħek. Nissejvjawh kriptat u qatt ma jerġa' jintwera. Jekk jintilef, tista' toħloq wieħed ġdid mill-issettjar tal-proġett.",
   'projects.hook.url': 'Indirizz għan-notifiki',
   'projects.hook.secret': 'Sigriet tal-iffirmar',
   'projects.hook.next': "X'għandek tagħmel issa",
@@ -252,8 +248,6 @@ export const mt: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    "Kull push lil {project} joħloq dehra minn qabel; ippubblika jew erġa' lura bi klikk wieħed.",
   'deployments.redeploy': 'Skjera mill-ġdid',
   'deployments.tab.all': 'Kollha ({count})',
   'deployments.tab.production': 'Produzzjoni ({count})',
@@ -336,7 +330,7 @@ export const mt: AppCatalog<typeof en> = {
   'domains.confirm.body':
     "{host} jieqaf iservi traffiku f'dan il-proġett u ċ-ċertifikat TLS tiegħu jiġi revokat. Dan ma jistax jitreġġa' lura.",
   'env.subtitle':
-    "Jiddaħħlu fl-iskjeramenti; is-sigrieti jiġu kriptati f'Secret Manager u qatt ma jmissu r-repożitorju.",
+    'Jiddaħħlu fl-iskjeramenti; is-sigrieti jiġu kriptati u qatt ma jmissu r-repożitorju.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -400,9 +394,8 @@ export const mt: AppCatalog<typeof en> = {
     'Jarawha biss id-dehriet minn qabel tal-fergħat. Użaha biex tagħti lill-kodiċi mhux rieżaminat kredenzjali separata minflok dik tal-produzzjoni.',
   'db.provision.title': "Dan il-proġett għad m'għandux database",
   'db.provision.desc':
-    "Noħolqu Postgres 16 ġestit b'kopji ta' riżerva awtomatiċi u REST API. Jibqa' fl-UE u jqabbad waħdu mal-app tiegħek.",
+    "Noħolqu Postgres 18 ġestit b'kopji ta' riżerva awtomatiċi u REST API. Jibqa' fl-UE u jqabbad waħdu mal-app tiegħek.",
   'db.provision.cta': 'Oħloq id-database',
-  'db.provision.started': 'Qed tinħoloq id-database…',
   'db.provision.fail': 'Id-database ma setgħetx tinħoloq',
   'db.backup.download': 'Niżżel',
   'db.backup.download.aria': "Niżżel il-kopja ta' riżerva {backup}",
@@ -419,13 +412,10 @@ export const mt: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'L-iskeda ma setgħetx tiġi ssejvjata',
   'db.drop.title': 'Ħassar din id-database',
   'db.drop.desc': "Il-volum imur magħha: tabelli, ringieli u kopji ta' riżerva diġà meħuda.",
-  'db.drop.action': 'Ħassar id-database',
   'db.drop.fail': 'Id-database ma setgħetx titħassar',
-  'db.drop.confirm.title': 'Tħassar id-database?',
   'db.drop.confirm.body':
     "Kull ma fiha jintilef, u kull app li tipponta lejha tieqaf taħdem minnufih. Lanqas ma jkun possibbli li tiġi rrestawrata kopja ta' riżerva.",
-  'db.drop.confirm.action': 'Ħassar għal kollox',
-  'db.subtitle': "Postgres 16 ġestit b'REST API awtomatiku — data, SQL u kredenzjali.",
+  'db.subtitle': "Postgres 18 ġestit b'REST API awtomatiku — data, SQL u kredenzjali.",
   'db.tab.tables': 'Tabelli',
   'db.tab.sql': 'Editur SQL',
   'db.tab.api': 'API u kredenzjali',
@@ -485,16 +475,12 @@ export const mt: AppCatalog<typeof en> = {
   'db.api.desc':
     'Kull tabella esposta toħloq endpoints REST awtomatikament. Il-kredenzjali jiddaħħlu fl-iskjeramenti tal-proġett mingħajr issettjar żejjed.',
   'db.api.restUrl': 'URL tal-endpoint REST',
-  'db.api.anonKey': 'ċavetta anon (pubblika)',
-  'db.api.serviceKey': 'ċavetta service (fuq is-server)',
   'db.api.reveal': 'Uri',
   'db.api.reveal.fail': 'Is-sekwenza tal-konnessjoni ma setgħetx tinġieb.',
   'db.api.reveal.forbidden':
     "Il-password tidher biss bi drittijiet ta' sid jew ta' amministrazzjoni.",
   'db.api.connectionString': 'Sekwenza tal-konnessjoni',
   'db.api.examples': "Eżempji ta' użu",
-  'db.api.secretsNote':
-    "Iċ-ċwievet veri jinsabu f'Varjabbli tal-ambjent (Scaleway Secret Manager). Qatt ma jiġu ssejvjati fir-repożitorju.",
   'db.restore.action': 'Irrestawra',
   'db.restore.loadFail': "Il-kopji ta' riżerva ma setgħux jitgħabbew",
   'db.restore.started': 'Ir-restawr għaddej',
@@ -516,7 +502,6 @@ export const mt: AppCatalog<typeof en> = {
   'storage.access': "Aċċess kompatibbli ma' S3",
   'storage.injected': 'imdaħħal fil-proġett',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Ċavetta tal-aċċess',
   'storage.empty.title': 'Bucket vojt',
   'storage.empty.desc':
     "Għad m'hemm l-ebda oġġett. Tellagħhom bl-API kompatibbli ma' S3 billi tuża l-endpoint u ċ-ċavetta tal-aċċess ta' hawn fuq.",
@@ -562,7 +547,6 @@ export const mt: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Waħda mill-immaġnijiet li l-proġett tiegħek diġà bena.',
   'functions.field.command': 'Kmand tal-bidu',
   'functions.field.command.hint': 'Mhux obbligatorju: biss jekk l-immaġni ma tibdihx waħedha.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Għad ma nbena xejn',
   'functions.noImages.desc':
     'Funzjoni tħaddem kodiċi diġà mibni. Skjera dan il-proġett darba u l-immaġni tiegħu tidher hawn.',
@@ -598,7 +582,6 @@ export const mt: AppCatalog<typeof en> = {
   'tasks.job.created': 'Ix-xogħol {name} beda',
   'tasks.job.created.desc': 'Jaħdem darba u mbagħad jieqaf waħdu.',
   'tasks.run.action': 'Ħaddem issa',
-  'tasks.run.aria': 'Ħaddem {name} issa',
   'tasks.run.done': '{name} beda',
   'tasks.run.done.desc':
     'Jaħdem bl-istess immaġni u kmand tat-tħaddim skedat. Ara “Reġistri” għall-output.',
@@ -649,8 +632,6 @@ export const mt: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Tneħħi dan il-kompitu?',
   'tasks.confirm.body':
     "{name} ma jibqax jitħaddem minn issa 'l quddiem. Xejn minn dak li diġà tħaddem ma jitreġġa' lura.",
-  'copy.manage': 'Immaniġġja',
-  'copy.manageLabel': "Immaniġġja {label} f'Varjabbli tal-ambjent",
   'copy.copy': 'Ikkopja',
   'billing.subtitle':
     "Il-pjan tiegħek, l-infiq ta' dan il-perjodu u l-fatturi tiegħek. Prezzijiet sempliċi għal kull unità, bla sorpriżi.",
@@ -1226,7 +1207,6 @@ export const mt: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     "Fejn tisma' l-app tiegħek. Ngħadduh ukoll fil-varjabbli PORT, għalhekk jekk tirrispettah m'hemm xejn x'tibdel.",
-  'runtime.port.use': "Uża l-port tipiku ta' {framework} ({port})",
   'runtime.healthPath': 'Path tas-saħħa',
   'runtime.healthPath.help':
     'Il-kontrolli readiness u liveness isejħulu. Irid iwieġeb 2xx mingħajr awtentikazzjoni.',
@@ -1768,8 +1748,6 @@ export const mt: AppCatalog<typeof en> = {
   'tokens.field.project.help':
     "Jekk tagħżel wieħed, it-token ma jista' jmiss lil ebda proġett ieħor.",
   'tokens.onlyProject': '{project} biss',
-  'usage.byProject.partial':
-    "Hemm aktar rekords milli jistgħu jinqraw f'daqqa: din it-tqassima mhix sħiħa.",
   'usage.csv.unit': 'Unità',
   'usage.forecast': 'Tbassir għal tmiem ix-xahar',
   'usage.forecast.line': 'Mistenni: {amount} {unit} · inkluż: {included}',
@@ -1779,4 +1757,121 @@ export const mt: AppCatalog<typeof en> = {
   'usage.forecast.over': "Jaqbeż il-limitu ta' {limit}",
   'usage.forecast.soon': "Għad m'hemmx biżżejjed data biex jitbassar ix-xahar.",
   'usage.forecast.within': "Fil-limitu ta' {limit}",
+  'service.status.failed': 'bi problemi',
+  'service.status.deleting': 'qed jitħassar',
+  'storage.truncated': 'Hemm aktar minn {count}: ikteb kif jibda l-isem biex issib il-bqija.',
+  'db.sql.truncated': 'Hemm aktar ringieli: qed jintwerew biss l-ewwel.',
+  'db.sql.timedOut': 'Il-mistoqsija damet wisq u twaqqfet.',
+  'error.invalid_state':
+    "Dan ma jistax isir fl-istat attwali. Erġa' tella' l-paġna biex tara x'inbidel.",
+  'error.domain_taken': 'Dak id-dominju diġà qed jintuża minn proġett ieħor.',
+  'error.public_rest_taken':
+    'Dan il-proġett diġà jippubblika database ieħor fl-istess indirizz. L-ewwel trid titwaqqaf il-pubblikazzjoni tiegħu.',
+  'error.deploy_frozen': "Il-produzzjoni hija ffriżata. Neħħi l-iffriżar f'“Skjeramenti”.",
+  'env.scopeField.help.allSecret':
+    'Sigriet għal kollox jasal biss fil-produzzjoni. Biex ikollhom ukoll id-dehriet minn qabel, żid ieħor bl-istess ċavetta għalihom biss.',
+  'person.apiToken': 'API token',
+  'audit.action.deploy.create': 'Skjerament',
+  'audit.action.deploy.rollback': 'Ritorn għal verżjoni preċedenti',
+  'audit.action.env.set': "Issejvjar ta' varjabbli",
+  'audit.action.env.delete': "Tħassir ta' varjabbli",
+  'audit.action.env.export': 'Tniżżil tal-varjabbli kollha',
+  'audit.action.exec.open': "Ftuħ ta' terminal fl-app",
+  'audit.action.db.query': "Eżekuzzjoni ta' query SQL",
+  'audit.action.db.credentials.reveal': 'Wiri tal-password tad-database',
+  'audit.action.service.provision': "Ħolqien ta' servizz",
+  'audit.action.service.delete': "Tħassir ta' servizz bid-data tiegħu",
+  'audit.action.storage.delete': "Tħassir ta' fajl",
+  'audit.action.project.update': "Bidla fis-settings ta' proġett",
+  'audit.action.domain.add': "Żieda ta' dominju",
+  'audit.action.member.invite': "Bgħit ta' stedina",
+  'audit.action.deploy.freeze': 'Iffriżar tal-produzzjoni',
+  'storage.provision.title': "Dan il-proġett għad m'għandux ħżin",
+  'storage.provision.desc':
+    "Noħolqu bucket kompatibbli ma' S3 għall-fajls tal-app tiegħek. Jibqa' fl-UE u jqabbad waħdu magħha.",
+  'storage.provision.cta': 'Oħloq il-ħżin',
+  'storage.provision.fail': 'Il-ħżin ma setax jinħoloq',
+  'storage.drop.title': 'Ħassar dan il-ħżin',
+  'storage.drop.desc': 'Jitħassru l-bucket u l-fajls kollha tiegħu.',
+  'storage.drop.fail': 'Il-ħżin ma setax jitħassar',
+  'storage.drop.confirm.body':
+    'Il-fajls kollha jintilfu, u kull app li tużahom ma ssibhomx aktar minnufih.',
+  'service.preparing': 'Normalment jieħu ftit minuti. Din il-paġna taġġorna ruħha.',
+  'db.noTables.title': 'Għad m’hemmx tabelli',
+  'db.noTables.desc': 'Oħloqhom fl-Editur SQL jew bil-migrazzjonijiet tal-app tiegħek.',
+  'members.tokensRevoked': 'L-API tokens li ħolqot din il-persuna jieqfu jaħdmu.',
+  'deployments.subtitle':
+    'Kull push lill-fergħa ewlenija jiġi ppubblikat, u kull PR ikollu d-dehra minn qabel tiegħu.',
+  'audit.action.deploy.unfreeze': 'Tneħħija tal-iffriżar tal-produzzjoni',
+  'audit.action.deploy.cancel': "Kanċellazzjoni ta' skjerament",
+  'audit.action.deploy.promote_preview': "Promozzjoni ta' dehra minn qabel għall-produzzjoni",
+  'audit.action.deploy.blocked_frozen': 'Skjerament miżmum: il-produzzjoni hija ffriżata',
+  'audit.action.app.restart': 'Startjar mill-ġdid tal-app',
+  'audit.action.alert.create': "Ħolqien ta' twissija",
+  'audit.action.alert.update': "Bidla ta' twissija",
+  'audit.action.alert.delete': "Tħassir ta' twissija",
+  'audit.action.uptime.create': "Ħolqien ta' kontroll tad-disponibbiltà",
+  'audit.action.uptime.update': "Bidla ta' kontroll tad-disponibbiltà",
+  'audit.action.uptime.delete': "Tħassir ta' kontroll tad-disponibbiltà",
+  'audit.action.domain.verify': "Kontroll ta' dominju",
+  'audit.action.db.explain': "Analiżi ta' query SQL",
+  'audit.action.exec.close': "Għeluq ta' terminal",
+  'audit.action.member.invitation.accept': "Aċċettazzjoni ta' stedina",
+  'audit.action.member.invitation.revoke': "Irtirar ta' stedina",
+  'audit.action.org.update': 'Bidla fis-settings tal-organizzazzjoni',
+  'audit.action.project.clone': "Duplikazzjoni ta' proġett",
+  'audit.action.project.create_from_template': "Ħolqien ta' proġett minn mudell",
+  'audit.action.project.preview_protection.enable': "Protezzjoni tad-dehriet minn qabel b'password",
+  'audit.action.project.preview_protection.disable': 'Tneħħija tal-password mid-dehriet minn qabel',
+  'audit.action.project.webhook_secret.rotate': 'Tibdil tas-sigriet tal-iffirmar tal-webhook',
+  'audit.action.service.backup': "Ħolqien ta' kopja ta' riżerva",
+  'audit.action.service.backup.download': "Tniżżil ta' kopja ta' riżerva",
+  'audit.action.service.run': "Tħaddim ta' kompitu bl-idejn",
+  'audit.action.service.update': "Bidla ta' servizz",
+  'audit.action.storage.presign': 'Talba għal link għal fajl',
+  'spend.belowPlan':
+    "Irid ikun mill-inqas daqs il-miżata tal-pjan tiegħek ({base}): b'inqas ma jkun jista' jiġi skjerat xejn.",
+  'projects.hook.once': 'Ikkopja s-sigriet tal-iffirmar',
+  'projects.hook.once.desc':
+    'Dan jagħti prova li push ġej tassew mir-repożitorju tiegħek. Naħżnuh ikkriptat, u min jamministra l-organizzazzjoni jsibu wkoll fis-settings tal-proġett.',
+  'db.api.signNote':
+    "Mingħajr firma, din l-API trodd biss dak li tippubblika b'GRANT SELECT … TO web_anon. Fl-applikazzjoni tiegħek m'hemm xejn x'tagħmel: @sytue/cloud jiffirma kull talba biċ-ċavetta li l-applikazzjoni tirċievi waqt l-iskjerament (PGRST_JWT).",
+  'db.api.internalNote':
+    'Dan l-indirizz iwieġeb biss lill-iskjeramenti tiegħek, mhux lill-internet.',
+  'source.github.title': "Konnessjoni ma' GitHub",
+  'source.github.desc':
+    "Ikkonnettjah biex tikklona repożitorju privat u tħalli l-ħolqa tad-dehra minn qabel f'kull pull request. GitHub jistaqsik liema repożitorji jista' jilħaq Sytue DevX; il-kodiċi tagħhom jinqara biss.",
+  'source.github.on':
+    "Konness: il-kodiċi jinqara bl-applikazzjoni ta' GitHub u kull pull request tirċievi l-ħolqa tad-dehra minn qabel tagħha.",
+  'source.github.connect': 'Ikkonnettja GitHub',
+  'source.github.disconnect': 'Skonnettja',
+  'source.github.off': 'GitHub skonnettjat',
+  'source.github.off.desc':
+    'Jekk ir-repożitorju huwa privat, l-iskjeramenti li jmiss ma jkunux jistgħu jikklonawh.',
+  'source.github.fail': "Il-konnessjoni ma' GitHub ma setgħetx tinbidel",
+  'source.github.pending':
+    "It-talba ntbagħtet. Meta tiġi approvata f'dik l-organizzazzjoni ta' GitHub, erġa' agħfas “Ikkonnettja GitHub”.",
+  'source.github.denied': 'Ma ġie konness xejn: ma tajtx permess fuq GitHub.',
+  'source.github.unreachable':
+    "Mhux konness: il-kont tiegħek ta' GitHub jew l-applikazzjoni ta' Sytue DevX ma tilħaqx dan ir-repożitorju.",
+  'source.github.failed':
+    "Mhux konness: GitHub ma weġibx jew l-awtorizzazzjoni skadiet. Erġa' pprova.",
+  'source.github.again':
+    "Jekk għadek kemm tajt aċċess għal repożitorju fuq GitHub, erġa' agħfas “Ikkonnettja GitHub” fl-issettjar tal-proġett tiegħu.",
+  'tplw.back.denied': "Ma nħoloq xejn: ma tajtx permess f'Sytue Git.",
+  'tplw.back.failed':
+    "Il-proġett ma setax jinħoloq. Ara jekk ir-repożitorju huwiex diġà fil-kont tiegħek ta' Sytue Git: jekk iva, erġa' ibda b'dak il-kodiċi.",
+  'db.public.open': 'Ippubblika fuq l-internet',
+  'db.public.close': 'Tibqax tippubblika',
+  'db.public.on': 'Din l-API twieġeb lil kulħadd fuq l-internet',
+  'db.public.warn':
+    'L-indirizz iwieġeb lil kull min ikun jafu, mingħajr ma jgħaddi mid-dħul tal-organizzazzjoni tiegħek.',
+  'db.public.read': 'Tabelli li jista’ jaqra kulħadd: {tables}',
+  'db.public.write': 'Tabelli li jista’ jibdel kulħadd: {tables}',
+  'db.public.closed': 'L-ebda tabella mhi miftuħa għal talbiet mingħajr firma.',
+  'db.public.more':
+    'Dan jgħodd ukoll għall-views li ftaħt għal web_anon u għall-funzjonijiet tal-iskema public, li Postgres iħalli lil kulħadd isejjaħ sakemm ma tneħħilux dan id-dritt.',
+  'db.public.key':
+    'Biċ-ċavetta PGRST_JWT jista’ jinqara u jinbidel kollox: tpoġġihiex f’paġna web jew f’applikazzjoni li titniżżel.',
+  'db.public.fail': 'L-aċċess ma setax jinbidel',
 };

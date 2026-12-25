@@ -45,6 +45,7 @@ const anchoFijo = (el: Element | null | undefined): string[] =>
   clases(el).filter((c) => /^w-\d/.test(c));
 
 const variable: EnvVar = {
+  id: '1',
   key: 'DATABASE_URL',
   preview: 'postgres://…',
   secret: true,

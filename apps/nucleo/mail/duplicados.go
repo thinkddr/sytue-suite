@@ -11,7 +11,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
 // LO MISMO PUBLICADO DOS VECES NO ES UN CONFLICTO.
@@ -31,7 +34,8 @@ import (
 // TODAS son la misma cosa —el mismo objeto, el mismo estado, la misma cabecera y el
 // mismo contenido, leído y comparado, o el mismo compromiso autenticado (tamaño y
 // SHA-256) si es un fichero—. Dos cabezas que difieren en algo siguen siendo lo que
-// eran: un conflicto de verdad, que aquí no se toca.
+// eran: un conflicto de verdad, que aquí no se toca (lo que cambió la persona en dos
+// dispositivos se une en a_la_vez.go).
 //
 // Los identificadores salen de las cabezas que se unen: dos dispositivos que reparen
 // a la vez publican el mismo commit y no vuelven a bifurcar.
@@ -66,7 +70,7 @@ func (r *Repository) unirDuplicados(ctx context.Context, s storage.AtomicCatalog
 		if !igual {
 			continue
 		}
-		if err := r.unirCabezas(ctx, s.Binding.Target, versions, nil); err != nil {
+		if err := r.unirCabezas(ctx, s.Binding.Target, versions, union{}); err != nil {
 			return s, err
 		}
 		unidas++
@@ -190,42 +194,35 @@ func (r *Repository) mismosFicheros(ctx context.Context, versions []storage.Obje
 // soloSiNoEsElDocumento: una cabeza ilegible o con otro contenido no es «la misma»
 // (nil: no se une y el conflicto sigue); cualquier otro fallo —red, sesión— se propaga.
 func soloSiNoEsElDocumento(err error) error {
-	if errors.Is(err, ErrRecord) || errors.Is(err, ErrNotFound) {
+	if errors.Is(err, ErrRecord) || errors.Is(err, ErrNotFound) || pqvault.Unreadable(err) {
 		return nil
 	}
 	return err
 }
 
-// unirCabezas publica el commit que deja una sola cabeza donde había varias. Con
-// payload nil conserva el contenido de la primera (todas son la misma); con payload,
-// publica ese contenido: las cabezas eran versiones equivalentes de él (ver
-// importProjection). El orden de los padres y los identificadores salen de las propias
+// unirCabezas publica el commit que deja una sola cabeza donde había varias, con lo que
+// diga queda: un contenido nuevo, el de la elegida o, sin nada, el de la primera (todas
+// son la misma). El orden de los padres y los identificadores salen de las propias
 // cabezas, así que quien repita la unión publica exactamente lo mismo.
-func (r *Repository) unirCabezas(ctx context.Context, target storage.PublicationTarget, versions []storage.ObjectVersion, payload []byte) error {
-	ordered, id, err := ordenDeUnion(versions, payload)
+func (r *Repository) unirCabezas(ctx context.Context, target storage.PublicationTarget, versions []storage.ObjectVersion, queda union) error {
+	ordered, id, err := ordenDeUnion(versions, queda)
 	if err != nil {
 		return err
 	}
 	object := ordered[0].ObjectID
 	revision := "union_" + id
+	if (writeIntent{Payload: queda.payload}).useFile() {
+		// Un fichero lleva su propia clave y no sale igual dos veces: cada dispositivo sube
+		// el suyo, y dos uniones con lo mismo se unen después (unirCambios).
+		revision += "_" + uuid.NewString()
+	}
 	parents := make([]storage.Reference, len(ordered))
 	for i, version := range ordered {
 		parents[i] = version.Reference
 	}
 	commit := storage.ObjectCommit{Kind: storage.ObjectKind, State: ordered[0].Commit.State, Metadata: bytes.Clone(ordered[0].Commit.Metadata), Parents: parents}
-	switch {
-	case payload != nil:
-		if commit.State != "live" {
-			return ErrRecord
-		}
-		ref, err := r.publicarContenidoUnido(ctx, target, object, revision, payload)
-		if err != nil {
-			return err
-		}
-		commit.Content = &storage.ContentPointer{Kind: "record", RevisionID: revision, Reference: ref}
-	case ordered[0].Commit.Content != nil:
-		pointer := *ordered[0].Commit.Content
-		commit.Content = &pointer
+	if commit.Content, err = r.contenidoUnido(ctx, target, ordered[0], revision, queda); err != nil {
+		return err
 	}
 	if !commit.Valid() {
 		return ErrRecord
@@ -239,12 +236,37 @@ func (r *Repository) unirCabezas(ctx context.Context, target storage.Publication
 	if index.ObjectID != object || index.RevisionID != revision+"_index" || !index.Reference.Valid() || index.Reference.RoomID != target.RoomID || !bytes.Equal(expected, actual) {
 		return ErrRecord
 	}
+	if commit.Content != nil && commit.Content.Kind == "file" && commit.Content.RevisionID == revision {
+		if err := r.cfg.Files.Acknowledge(ctx, "mail_"+revision, index.Reference); err != nil && !errors.Is(err, storage.ErrUploadMissing) {
+			return err
+		}
+	}
 	return nil
 }
 
+// contenidoUnido es el contenido de la unión: el nuevo, ya publicado, o el que ya tenía la
+// elegida o la primera.
+func (r *Repository) contenidoUnido(ctx context.Context, target storage.PublicationTarget, primera storage.ObjectVersion, revision string, queda union) (*storage.ContentPointer, error) {
+	if queda.payload != nil {
+		if primera.Commit.State != "live" {
+			return nil, ErrRecord
+		}
+		return r.publicarContenidoUnido(ctx, target, primera.ObjectID, revision, queda.payload)
+	}
+	contenido := primera.Commit.Content
+	if queda.elegida != nil {
+		contenido = queda.elegida.Commit.Content
+	}
+	if contenido != nil {
+		copia := *contenido
+		contenido = &copia
+	}
+	return contenido, nil
+}
+
 // ordenDeUnion: las cabezas en un orden que no depende de quién las mire y el
-// identificador de su unión, que sale de ellas (y del contenido nuevo, si lo hay).
-func ordenDeUnion(versions []storage.ObjectVersion, payload []byte) ([]storage.ObjectVersion, string, error) {
+// identificador de su unión, que sale de ellas (y del contenido nuevo o de la elegida).
+func ordenDeUnion(versions []storage.ObjectVersion, queda union) ([]storage.ObjectVersion, string, error) {
 	if len(versions) < 2 {
 		return nil, "", ErrRecord
 	}
@@ -267,18 +289,52 @@ func ordenDeUnion(versions []storage.ObjectVersion, payload []byte) ([]storage.O
 		}
 		seed = append(seed, version.Reference.RoomID+"\x00"+version.Reference.EventID)
 	}
-	if payload != nil {
-		seed = append(seed, digest(payload))
+	if queda.payload != nil {
+		seed = append(seed, digest(queda.payload))
+	}
+	if queda.elegida != nil {
+		seed = append(seed, "elegida\x00"+queda.elegida.Reference.EventID)
 	}
 	return ordered, digest([]byte(strings.Join(seed, "\x01"))), nil
 }
 
 // publicarContenidoUnido publica el contenido de una unión y lo relee, como cualquier
-// otra escritura de documento.
-func (r *Repository) publicarContenidoUnido(ctx context.Context, target storage.PublicationTarget, object, revision string, payload []byte) (storage.Reference, error) {
+// otra escritura de documento: en un registro o, si no cabe, en un fichero.
+func (r *Repository) publicarContenidoUnido(ctx context.Context, target storage.PublicationTarget, object, revision string, payload []byte) (*storage.ContentPointer, error) {
 	if !json.Valid(payload) || int64(len(payload)) > r.messageLimit() {
-		return storage.Reference{}, ErrRecord
+		return nil, ErrRecord
 	}
+	pointer := &storage.ContentPointer{Kind: "record", RevisionID: revision}
+	var err error
+	if (writeIntent{Payload: payload}).useFile() {
+		pointer.Kind = "file"
+		pointer.Reference, err = r.publicarFicheroUnido(ctx, target, object, revision, payload)
+	} else {
+		pointer.Reference, err = r.publicarRegistroUnido(ctx, target, object, revision, payload)
+	}
+	return pointer, err
+}
+
+func (r *Repository) publicarFicheroUnido(ctx context.Context, target storage.PublicationTarget, object, revision string, payload []byte) (storage.Reference, error) {
+	request := storage.FileRequest{ObjectID: object, RevisionID: revision, SizeBytes: int64(len(payload)), Metadata: []byte(`{"kind":"org.sytue.mail.document.v1"}`)}
+	ref, err := r.cfg.Files.Upload(ctx, "mail_"+revision, target, request, bytes.NewReader(payload))
+	if err != nil {
+		return ref, err
+	}
+	if !ref.Valid() || ref.RoomID != target.RoomID {
+		return ref, ErrRecord
+	}
+	info, suma, err := r.cfg.Files.Commitment(ctx, ref, object, revision)
+	if err != nil {
+		return ref, err
+	}
+	if info.Validate(r.cfg.Scope) != nil || info.ObjectID != object || info.RevisionID != revision || info.SizeBytes != request.SizeBytes || suma != digest(payload) {
+		return ref, ErrRecord
+	}
+	return ref, nil
+}
+
+func (r *Repository) publicarRegistroUnido(ctx context.Context, target storage.PublicationTarget, object, revision string, payload []byte) (storage.Reference, error) {
 	record := storage.Record{Version: 1, Scope: r.cfg.Scope, ObjectID: object, RevisionID: revision, Role: "content", Payload: bytes.Clone(payload)}
 	if record.Validate(r.cfg.Scope) != nil {
 		clear(record.Payload)

@@ -34,7 +34,7 @@ import {
   firstSourceError,
 } from '../lib/cloud.js';
 import { cuotaDeFactura, facturaEnCsv } from '../lib/descargas.js';
-import { formatDay, formatEur } from '../lib/format.js';
+import { formatDay, formatEur, formatPrecio } from '../lib/format.js';
 import { metricLabel, useT } from '../i18n/index.js';
 import { describeIncluded, metricUnit } from '../lib/pricing.js';
 
@@ -96,6 +96,7 @@ const currentPlanLabel = planLabel[account.plan] ?? account.plan;
         client:load
         currentSpendEur={account.currentSpendEur}
         spendLimitEur={account.spendLimitEur}
+        planBaseEur={pricing.plans.find((p) => p.id === account.plan)?.baseEur ?? 0}
         locale={locale}
       />
 
@@ -152,7 +153,7 @@ const currentPlanLabel = planLabel[account.plan] ?? account.plan;
               <div class="flex items-baseline justify-between py-2 first:pt-0 last:pb-0">
                 <dt class="text-text text-sm">{metricLabel(t, m.metric)}</dt>
                 <dd class="text-text text-sm tabular-nums">
-                  {formatEur(locale, m.priceEur)}
+                  {formatPrecio(locale, m.priceEur)}
                   <span class="text-text-subtle"> /{metricUnit(t, m.metric, m.unit)}</span>
                 </dd>
               </div>

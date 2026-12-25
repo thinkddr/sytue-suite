@@ -119,6 +119,8 @@ type filaCabecera struct {
 	campo  campoFila
 	extras []fyne.CanvasObject
 	Error  string
+	// Aviso es lo mismo que Error sin impedir nada («Esta dirección ya está puesta»).
+	Aviso string
 	// Enfocada es `focus-within`: el pelo pasa a `border-strong`.
 	Enfocada bool
 }
@@ -154,7 +156,7 @@ func (f *filaCabecera) fila(ancho float32) float32 {
 // si parte en fichas), el pelo y, con error, su renglón.
 func (f *filaCabecera) AltoFila(ancho float32) float32 {
 	alto := f.fila(ancho) + tema.Borde
-	if f.Error != "" {
+	if f.Error != "" || f.Aviso != "" {
 		alto += altoErrorFila
 	}
 	return alto
@@ -213,7 +215,7 @@ func (r *filaCabeceraRenderer) Layout(t fyne.Size) {
 	}
 	r.pelo.Move(fyne.NewPos(0, fila))
 	r.pelo.Resize(fyne.NewSize(t.Width, tema.Borde))
-	if f.Error != "" {
+	if f.Error != "" || f.Aviso != "" {
 		// `flex items-center gap-1 px-1 pb-1.5 text-xs` con el icono de 14.
 		y := fila + tema.Borde
 		r.iconoErr.Colocar(margenFila, y+(tema.TextoXS.Linea-iconoErrorFila)/2, iconoErrorFila)
@@ -233,10 +235,14 @@ func (r *filaCabeceraRenderer) Refresh() {
 		pelo = "border-strong"
 	}
 	r.pelo.FillColor = tema.Color(pelo, v)
-	r.error.Text, r.error.Color = f.Error, tema.Color("danger-text", v)
-	verlo(r.error, f.Error != "")
-	r.iconoErr.Tenir("danger-text", v)
-	r.iconoErr.Ver(f.Error != "")
+	texto, tinta := f.Error, "danger-text"
+	if texto == "" {
+		texto, tinta = f.Aviso, "warning-text"
+	}
+	r.error.Text, r.error.Color = texto, tema.Color(tinta, v)
+	verlo(r.error, texto != "")
+	r.iconoErr.Tenir(tinta, v)
+	r.iconoErr.Ver(texto != "")
 	for _, o := range r.objetos {
 		o.Refresh()
 	}
@@ -315,6 +321,8 @@ type fichaAdjunto struct {
 	widget.BaseWidget
 	nombre, tamano string
 	aspa           *ui.BotonIcono
+	// rueda, si la hay, sustituye al aspa: se está leyendo o reduciendo.
+	rueda *ui.Rueda
 }
 
 const (
@@ -336,6 +344,15 @@ func nuevaFichaAdjunto(nombre, tamano, rotulo string, alQuitar func()) *fichaAdj
 	return f
 }
 
+// nuevaFichaPreparando es la de un fichero que todavía se está leyendo.
+func nuevaFichaPreparando(nombre, rotulo string) *fichaAdjunto {
+	f := &fichaAdjunto{nombre: nombre, aspa: ui.NuevoBotonIcono(iconos.Cerrar, "", nil)}
+	f.rueda = ui.NuevaRueda(14, "text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	f.rueda.Rotulo = rotulo
+	f.ExtendBaseWidget(f)
+	return f
+}
+
 func (f *fichaAdjunto) MinSize() fyne.Size {
 	lado := ladoAspaAdjRed()
 	ancho := margenIzqAdjRed + ui.Medir(f.nombre, tema.TextoSM, ui.Normal).Width + huecoAdjRed + lado + margenDerAdjRed
@@ -353,7 +370,12 @@ func (f *fichaAdjunto) CreateRenderer() fyne.WidgetRenderer {
 		nombre: ui.Texto(f.nombre, tema.TextoSM, ui.Normal, tema.Color("text", v)),
 		tamano: ui.Texto(f.tamano, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
 	}
-	r.objetos = append(r.caja.Objetos(), r.nombre, r.tamano, f.aspa)
+	r.objetos = append(r.caja.Objetos(), r.nombre, r.tamano)
+	if f.rueda != nil {
+		r.objetos = append(r.objetos, f.rueda)
+	} else {
+		r.objetos = append(r.objetos, f.aspa)
+	}
 	r.Refresh()
 	return r
 }
@@ -376,6 +398,10 @@ func (r *fichaAdjuntoRenderer) Layout(t fyne.Size) {
 	fin := t.Width - margenDerAdjRed - lado
 	r.f.aspa.Move(fyne.NewPos(fin, (t.Height-lado)/2))
 	r.f.aspa.Resize(fyne.NewSize(lado, lado))
+	if r.f.rueda != nil {
+		r.f.rueda.Move(fyne.NewPos(fin+(lado-14)/2, (t.Height-14)/2))
+		r.f.rueda.Resize(fyne.NewSquareSize(14))
+	}
 	if r.f.tamano != "" {
 		fin -= huecoAdjRed + ui.Medir(r.f.tamano, tema.TextoSM, ui.Normal).Width
 		ui.ColocarTexto(r.tamano, tema.TextoSM, fin, y)
@@ -435,7 +461,14 @@ type Redactor struct {
 	// (`onInsertarImagen`): quien lo pone elige el fichero y lo mete con InsertarImagen.
 	// Sin él, el panel solo ofrece la dirección.
 	AlImagenDelEquipo func()
+	// Preparando son los ficheros que se están leyendo o reduciendo, por su nombre.
+	Preparando []string
+	// Soltando es que hay ficheros arrastrándose por encima: «Suelta para adjuntar».
+	Soltando bool
+	// Esperar quita un aviso pasado un rato. Nil, se queda.
+	Esperar func(d time.Duration, f func()) (parar func())
 
+	capaSoltar       *capaSoltar
 	ancho            float32 // el del cuerpo del diálogo; lo fija quien lo abre
 	filaDe, filaPara *filaCabecera
 	filaCc, filaCco  *filaCabecera
@@ -509,9 +542,10 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	direcciones := func(marca, valor string, poner func(string)) *CampoDirecciones {
 		c := NuevoCampoDirecciones(marca)
 		c.RotuloQuitar, c.AvisoNoValida = quitar, t.T("compose.invalidAddress", nil)
+		c.AvisoRepetida = t.T("compose.duplicateAddress", nil)
 		c.Poner(valor)
-		c.AlCambiar = func(s string) { poner(s); r.cambio() }
-		c.editor.Atajo = r.atajoEnviar
+		c.AlCambiar = func(s string) { poner(s); r.refrescarDirecciones(c); r.cambio() }
+		c.Atajo = r.atajoEnviar
 		c.Buscar = func(q string) {
 			if r.AlBuscar != nil {
 				r.AlBuscar(c, q)
@@ -577,8 +611,18 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 		f *filaCabecera
 		c *CampoDirecciones
 	}{{r.filaPara, r.para}, {r.filaCc, r.cc}, {r.filaCco, r.cco}} {
-		f := par.f
-		par.c.AlEnfocar = func(si bool) { f.Enfocada = si; f.Refresh() }
+		f, c := par.f, par.c
+		c.AlEnfocar = func(si bool) { f.Enfocada = si; f.Refresh() }
+		c.AlRepetida = func() { r.avisarRepetida(f) }
+		c.Otras = func() []string {
+			var otras []string
+			for _, x := range []*CampoDirecciones{r.para, r.cc, r.cco} {
+				if x != c {
+					otras = append(otras, fichasDe(x.Valor)...)
+				}
+			}
+			return otras
+		}
 	}
 	r.montarDe()
 	r.textoAdjuntos = ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v))
@@ -586,6 +630,62 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	r.montar()
 	r.ExtendBaseWidget(r)
 	return r
+}
+
+// esperaRepetida es lo que se queda a la vista el aviso de una dirección que ya estaba.
+const esperaRepetida = 4 * time.Second
+
+// avisarRepetida dice un momento, bajo su campo, que esa dirección ya estaba puesta.
+func (r *Redactor) avisarRepetida(f *filaCabecera) {
+	texto := r.T.T("compose.duplicateAddress", nil)
+	if f.Aviso == texto {
+		return
+	}
+	f.Aviso = texto
+	r.relayout()
+	if r.Esperar != nil {
+		r.Esperar(esperaRepetida, func() {
+			f.Aviso = ""
+			r.relayout()
+		})
+	}
+}
+
+// refrescarDirecciones repinta los otros campos: una ficha puede haber empezado, o dejado,
+// de estar repetida.
+func (r *Redactor) refrescarDirecciones(menos *CampoDirecciones) {
+	for _, c := range []*CampoDirecciones{r.para, r.cc, r.cco} {
+		if c != nil && c != menos {
+			c.Refresh()
+		}
+	}
+}
+
+// PasarACco mueve todas las direcciones a CCO y deja la propia en Para (F13).
+func (r *Redactor) PasarACco(propia string) {
+	para, cc, cco := PasarACco(r.B.Para, r.B.Cc, r.B.Cco, propia)
+	// Con el separador detrás, la última entra como ficha y no como texto a medio escribir.
+	cerrada := func(s string) string {
+		if s == "" {
+			return s
+		}
+		return s + ", "
+	}
+	r.B.Para, r.B.Cc, r.B.Cco = cerrada(para), cerrada(cc), cerrada(cco)
+	r.verCc = true
+	r.para.Poner(r.B.Para)
+	r.cc.Poner(r.B.Cc)
+	r.cco.Poner(r.B.Cco)
+	r.relayout()
+	r.cambio()
+}
+
+// Arrastrar enciende o apaga «Suelta para adjuntar».
+func (r *Redactor) Arrastrar(encima bool) {
+	if r.Soltando != encima {
+		r.Soltando = encima
+		r.relayout()
+	}
 }
 
 // cambio avisa de que se ha tocado algo: el autoguardado sale de aquí.
@@ -720,8 +820,12 @@ func (r *Redactor) montar() {
 	}
 	objs = append(objs, r.cuerpo)
 	r.fichas = r.fichas[:0]
-	if n := len(r.B.Adjuntos) + len(r.B.Drive); n > 0 {
+	if n := len(r.B.Adjuntos) + len(r.B.Drive) + len(r.Preparando); n > 0 {
 		r.textoAdjuntos.Text = r.T.T("compose.attachmentCount", i18n.Vars{"count": n})
+		// Los enlaces de Drive no pesan en el mensaje.
+		if len(r.B.Adjuntos) > 1 {
+			r.textoAdjuntos.Text += " · " + r.T.T("compose.attachmentTotal", i18n.Vars{"size": i18n.FormatBytes(r.Locale, float64(pesoDe(r.B.Adjuntos)))})
+		}
 		objs = append(objs, r.textoAdjuntos)
 		for i, a := range r.B.Adjuntos {
 			nombre := nombreAdjunto(a)
@@ -737,6 +841,11 @@ func (r *Redactor) montar() {
 			r.fichas = append(r.fichas, f)
 			objs = append(objs, f)
 		}
+		for _, nombre := range r.Preparando {
+			f := nuevaFichaPreparando(nombre, r.T.T("common.loading", nil))
+			r.fichas = append(r.fichas, f)
+			objs = append(objs, f)
+		}
 	}
 	if r.verProgramar {
 		r.montarProgramar()
@@ -746,6 +855,12 @@ func (r *Redactor) montar() {
 	// `absolute` de la web.
 	if r.sugerencias != nil {
 		objs = append(objs, r.sugerencias)
+	}
+	if r.Soltando {
+		if r.capaSoltar == nil {
+			r.capaSoltar = nuevaCapaSoltar(r.T.T("compose.dropHint", nil))
+		}
+		objs = append(objs, r.capaSoltar)
 	}
 	r.contenedor.Objects = objs
 }
@@ -764,7 +879,7 @@ func (r *Redactor) montarProgramar() {
 	// mandando. Se calculan al montar el panel, no en cada pintado.
 	var atajos []fyne.CanvasObject
 	for _, o := range OpcionesDePosponer(ahora) {
-		atajos = append(atajos, ui.NuevoBoton(r.T.T(o.Clave, nil), func() {
+		atajos = append(atajos, ui.NuevoBoton(r.T.T(o.Clave, nil)+" · "+FechaDeOpcion(r.Locale, o.Cuando), func() {
 			r.cuando.fecha.PonerTexto(ui.EscribirFecha(o.Cuando))
 			r.cuando.hora.PonerTexto(ui.EscribirHora(o.Cuando))
 		}).Con(ui.Secundario, ui.TallaSM))
@@ -1183,6 +1298,12 @@ func (c *columnaRedactor) repartir(ancho float32, poner bool) float32 {
 	y = c.panelProgramar(y, ancho, poner)
 	if poner {
 		c.colocarSugerencias()
+		if r.capaSoltar != nil {
+			// El marco del cuerpo sobresale de la columna: la capa lo tapa también.
+			sale := max(notes.PXZonaEd+anilloCuerpo-rellenoCuerpoX, 0)
+			r.capaSoltar.Move(fyne.NewPos(-sale, 0))
+			r.capaSoltar.Resize(fyne.NewSize(ancho+2*sale, y))
+		}
 	}
 	return y
 }
@@ -1349,6 +1470,9 @@ type pieRedactor struct {
 	ancho              float32
 	izquierda, derecha []fyne.CanvasObject
 	estirar            []fyne.CanvasObject
+	// estado es «Guardado a las…», detrás de las herramientas. Solo si cabe en su línea: no
+	// puede cambiar el alto del pie cada pocos segundos.
+	estado *ui.Rotulo
 }
 
 const (
@@ -1452,10 +1576,29 @@ func (p *pieRedactor) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	izq, der, envuelve := p.reparte(ancho)
 	if !envuelve {
 		colocarFilaSimplePie(izq, der, ancho, t.Height)
+		wDer, _ := medirFilaPie(der, huecoSalidas)
+		p.colocarEstado(izq, ancho-wDer, t.Height)
 		return
 	}
 	altoIzq := colocarLineasIzqPie(izq, ancho)
+	p.colocarEstado(izq, ancho+huecoGruposPie, altoIzq)
 	p.colocarLineasDerPie(der, ancho, altoIzq+huecoGruposPie)
+}
+
+// colocarEstado pone el texto detrás de las herramientas, dejando su hueco antes de `fin`.
+func (p *pieRedactor) colocarEstado(izq []fyne.CanvasObject, fin, alto float32) {
+	if p.estado == nil {
+		return
+	}
+	x, _ := medirFilaPie(izq, huecoHerrPie)
+	x += huecoGruposPie
+	m := p.estado.MinSize()
+	cabe := p.estado.Texto != "" && x+m.Width+huecoGruposPie <= fin
+	verlo(p.estado, cabe)
+	if cabe {
+		p.estado.Move(fyne.NewPos(x, (alto-m.Height)/2))
+		p.estado.Resize(m)
+	}
 }
 
 func colocarFilaSimplePie(izq, der []fyne.CanvasObject, ancho, alto float32) {
@@ -1545,3 +1688,11 @@ func (p *pieRedactor) medirLineaDerPie(der []fyne.CanvasObject, linea []int, mov
 // adjuntosDe copia los adjuntos para que quitar uno en el redactor no toque los del
 // mensaje del que salen.
 func adjuntosDe(as []eml.Adjunto) []eml.Adjunto { return append([]eml.Adjunto(nil), as...) }
+
+func pesoDe(as []eml.Adjunto) int {
+	n := 0
+	for _, a := range as {
+		n += len(a.Datos)
+	}
+	return n
+}

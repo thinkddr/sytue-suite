@@ -17,6 +17,7 @@ import {
   hastaElBorde,
   medidasDe,
   renglonesDe,
+  SIN_MEDIR,
   sitioDe,
   vaSuelto,
 } from './letraDePagina';
@@ -94,6 +95,9 @@ test('los renglones que tiene, y si se parten solos', () => {
   expect(vaSuelto(bloque('dos\nlíneas', 2))).toBe(true);
   expect(vaSuelto(bloque('un párrafo partido', 2))).toBe(false);
   expect(vaSuelto(bloque('una línea', 1, { alinear: 'justificado' }))).toBe(false);
+  // Lo que hay de más entre sus párrafos no son renglones.
+  const separados = bloque('uno\ndos\ntres', 6, { entre_parrafos: 18 });
+  expect(renglonesDe(separados)).toBe(3);
   // Uno nuevo: si se ha dicho la anchura, no.
   expect(vaSuelto(bloque('', 1, { id: '', ancho: 0 }))).toBe(true);
   expect(vaSuelto(bloque('', 1, { id: '' }))).toBe(false);
@@ -124,6 +128,26 @@ describe('cómo hay que escribir para que caiga encima', () => {
     expect([m.primero, m.resto]).toEqual([0, 0]);
     // De una letra que no hay en el bloque no se sabe nada.
     expect(m.separacion({ tamano: 10, negrita: true })).toBe(0);
+  });
+
+  test('lo que el bloque dice que las separa no es que midan distinto', () => {
+    // Siete letras a medio cuerpo, a la mitad de anchas, con 1 punto detrás de cada una, y 4 de
+    // más en el espacio; la que se pinta mide además un punto más por palabra.
+    const b = bloque('Buenos aires', 1, { entre_letras: 1, entre_palabras: 4, ancho_letra: 50 });
+    const m = medidasDe(
+      capa(renglon(109, [0, 17.5 + 7 + 4, 'Buenos '], [28.5, 12.5 + 5, 'aires'])),
+      hoja,
+      b,
+      medir,
+    );
+    // Lo que se ve menos de cada letra, medio cuerpo por la mitad, se quita de detrás.
+    expect(m.separacion(b)).toBeCloseTo(0.1 - 0.25);
+    expect(m.separacion({ ...b, entre_letras: 3 })).toBeCloseTo(0.3 - 0.25);
+    expect(m.separacion({ ...b, ancho_letra: 200 })).toBeCloseTo(0.1 + 0.5);
+    // Sin haberla medido, como si midieran medio cuerpo.
+    const otra = { tamano: 20, negrita: true, entre_letras: 1, ancho_letra: 80 };
+    expect(m.separacion(otra)).toBeCloseTo(0.05 - 0.1);
+    expect(SIN_MEDIR.separacion({ tamano: 10 })).toBe(0);
   });
 
   test('cada letra, la suya; y nunca un disparate', () => {
@@ -262,6 +286,35 @@ describe('lo pintado se esconde', () => {
     );
     expect(esconder(d, hoja, bloque('a')).bien).toBe(true);
     expect([...d.querySelectorAll('use')].map(oculto)).toEqual([true, false, false]);
+  });
+
+  test('y las rayas de su texto, sin tocar lo que no son', () => {
+    const d = dibujo(
+      letras('0 5', 109, 'ab') +
+        [
+          'M50 110.3H70', // la que lo subraya
+          'M50 105.9H60V106.5H50Z', // una hecha de un rectángulo
+          'M50 300H70', // en otro sitio
+          'M50 110.3H290', // una que va de lado a lado de la hoja
+          'M60 100.5V111', // de una tabla
+          'M50 110.3C55 110 60 110 70 110.3',
+        ]
+          .map((x) => `<path d="${x}"/>`)
+          .join(''),
+    );
+    const rayas = () => [...d.querySelectorAll('path')].map(oculto);
+    esconder(d, hoja, bloque('ab'));
+    expect(rayas()).not.toContain(true);
+    const tramos = [
+      { tamano: 10, hasta: 1 },
+      { tamano: 10, tachado: true, hasta: 2 },
+    ];
+    const { volver } = esconder(d, hoja, bloque('ab', 1, { tramos }));
+    expect(rayas()).toEqual([true, true, false, false, false, false]);
+    volver();
+    expect(rayas()).not.toContain(true);
+    esconder(d, hoja, bloque('ab', 1, { subrayado: true }));
+    expect(rayas()[0]).toBe(true);
   });
 
   test('si no están —la página viene como imagen—, se dice', () => {

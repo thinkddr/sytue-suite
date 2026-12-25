@@ -166,6 +166,9 @@ func (c *Compositor) atajo(s fyne.Shortcut) bool {
 		}
 		return true
 	}
+	if p, es := s.(*fyne.ShortcutPaste); es && p.Clipboard != nil && c.AlPegarFicheros != nil {
+		return c.AlPegarFicheros(p.Clipboard.Content(), func() { c.area.Entry.TypedShortcut(p) })
+	}
 	m, ok := MarcaDeAtajo(s)
 	if ok {
 		c.AplicarMarca(m)

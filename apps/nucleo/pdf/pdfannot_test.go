@@ -14,6 +14,9 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -914,5 +917,67 @@ func TestAparienciasSinteticasFueraDeLatin1(t *testing.T) {
 	}
 	if got, err := d.TextoPlano(0); err != nil || got != texto {
 		t.Errorf("campo: texto = %q (%v), quería %q", got, err, texto)
+	}
+}
+
+// Un sello de varios renglones: el primero es el grande, y todos van centrados, en orden y
+// dentro del marco.
+func TestSelloDeVariosRenglones(t *testing.T) {
+	t.Parallel()
+	doc, marco := paginaConTexto(t, ""), [4]float64{100, 100, 300, 180}
+	type renglon struct{ tam, x, y float64 }
+	poner := func(etiqueta string) (rs []renglon, texto string) {
+		out, err := AnadirAnotacionesPDF(doc, []Anotacion{{Tipo: AnotSello, Rect: marco, Etiqueta: etiqueta, Color: [3]float64{1, 0, 0}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := reabrir(t, out)
+		puesta, _ := d.resolver(arrayResuelto(d, d.paginas[0].dict["Annots"])[0]).(pdfDict)
+		ap, _ := d.resolver(puesta["AP"]).(pdfDict)
+		dibujo, _ := d.resolver(ap["N"]).(*pdfStream)
+		b, err := d.datosDeFlujo(dibujo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`Tf (\S+) (\S+) Td`).FindAllSubmatchIndex(b, -1) {
+			var r renglon
+			antes := strings.Fields(string(b[:m[0]]))
+			r.tam, _ = strconv.ParseFloat(antes[len(antes)-1], 64)
+			r.x, _ = strconv.ParseFloat(string(b[m[2]:m[3]]), 64)
+			r.y, _ = strconv.ParseFloat(string(b[m[4]:m[5]]), 64)
+			rs = append(rs, r)
+		}
+		texto, err = d.TextoPlano(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rs, strings.TrimSpace(texto)
+	}
+	uno, _ := poner("RECIBIDO")
+	lineas := []string{"RECIBIDO", "N.º de entrada 1234", "Un renglón que no cabe con la letra de los demás"}
+	varios, dicho := poner("RECIBIDO\n\n" + lineas[1] + "\n" + lineas[2])
+	if len(uno) != 1 || len(varios) != 3 || dicho != strings.Join(lineas, "\n") {
+		t.Fatalf("son %v y %v, y dice %q", uno, varios, dicho)
+	}
+	if varios[0].tam >= uno[0].tam || math.Abs(varios[1].tam-restoDeSello*varios[0].tam) > 0.01 || varios[2].tam >= varios[1].tam {
+		t.Errorf("miden %v y %v", uno, varios)
+	}
+	letra := nuevaLetraAnot()
+	for i, r := range varios {
+		ancho := letra.ancho(lineas[i], r.tam)
+		if math.Abs(r.x+ancho/2-200) > 0.1 || ancho > marco[2]-marco[0]-4 {
+			t.Errorf("%q va de %.1f a %.1f", lineas[i], r.x, r.x+ancho)
+		}
+		if i > 0 && varios[i-1].y-r.y < r.tam {
+			t.Errorf("%q pisa el de arriba", lineas[i])
+		}
+	}
+	// Lo que sobra arriba y abajo es lo mismo, y no se sale.
+	arriba, abajo := marco[3]-varios[0].y-0.7*varios[0].tam, varios[2].y-marco[1]
+	if arriba < 4 || math.Abs(arriba-abajo) > 6 {
+		t.Errorf("sobran %.1f arriba y %.1f abajo", arriba, abajo)
+	}
+	if rs, _ := poner("\n\n"); rs != nil {
+		t.Errorf("escribe los renglones vacíos: %v", rs)
 	}
 }

@@ -22,7 +22,7 @@
  * reconocer texto, el asistente, abrir con la aplicación oficial) no se ofrece.
  */
 import type { ZonasEncontradas } from './censurarBusqueda';
-import type { CapaPuesta, QueSeDibuja } from './visor';
+import type { CapaPuesta, ComoSeDibuja } from './visor';
 import { createContext } from 'preact';
 import { useContext, useMemo } from 'preact/hooks';
 import type { FileVersionPage } from '@sytue/api-clients';
@@ -43,8 +43,12 @@ import {
   type InformeArchivo,
   type Articulo,
   type DestinosDelDocumento,
+  type MarcaDeCensura,
+  type DivisionPedida,
+  type DivisionPropuesta,
   type MarcadoresPropuestos,
   type CamposDeLoMarcado,
+  type OpcionesDeExportar,
   type Recuento,
   type TextoMarcado,
   type PropuestaCampo,
@@ -53,6 +57,7 @@ import type { InformeDeAccesibilidad } from './accesibilidad';
 import type { ComparacionLado } from './comparado';
 import type { InformeDeImprenta, OpcionesDeImprenta } from './imprenta';
 import type { OpcionesDeTintas, TintasDeLaPagina } from './tintas';
+import type { LoOptimizable } from './optimizar';
 import type { PaginaRefluida } from './columna';
 import type { ObjetoDePagina } from './objetosDePagina';
 import type { TextoDePagina } from './textosDePagina';
@@ -60,6 +65,7 @@ import type { InformeVerificacion } from './verificacion';
 import type { Encargo, ResultadoDeEncargo } from './encadenar';
 import type { Turno } from './documentosDeTanda';
 import type { DatosDeFormularios, DocumentoOmitido, PeticionDeDatos } from './hojas';
+import { hacerPdf, type Copiado } from './portapapeles';
 import { r } from '../lib/rutas';
 
 /** Lo que contesta aplicar un cambio (el cuerpo de `/api/pdf-aplicar`). */
@@ -117,9 +123,11 @@ export interface FuentePdf {
     paginas: string,
     escala: number,
     clave?: string,
-    ver?: QueSeDibuja,
+    como?: ComoSeDibuja,
   ) => Promise<{ paginas: Record<string, string> }>;
   texto: (clave?: string) => Promise<{ paginas: (Fragmento[] | null)[] }>;
+  /** Un PDF de lo copiado, sin guardarlo; `incompleto`: con algún carácter que no se escribe. */
+  hacerPdf: (copiado: Copiado) => Promise<{ pdf: Blob; incompleto: boolean }>;
   /** El cuerpo de `/api/pdf-aplicar` sin `path`: dónde queda lo decide la fuente. */
   aplicar: (cuerpo: Record<string, unknown>) => Promise<ResultadoAplicar>;
   /** Pasa un documento de la misma fuente por varias operaciones, y lo deja en una copia. */
@@ -146,6 +154,7 @@ export interface FuentePdf {
   /** Las etiquetas del documento y lo que les falta. */
   accesibilidad: (clave?: string) => Promise<InformeDeAccesibilidad>;
   comprobarArchivo: (clave?: string) => Promise<InformeArchivo>;
+  optimizable: (clave?: string) => Promise<LoOptimizable>;
   comprobarImprenta: (campos: OpcionesDeImprenta, clave?: string) => Promise<InformeDeImprenta>;
   /** Una página separada en planchas. */
   tintas: (campos: OpcionesDeTintas, clave?: string) => Promise<TintasDeLaPagina>;
@@ -158,12 +167,17 @@ export interface FuentePdf {
   buscarEnOtro: (turno: Turno, busqueda: Record<string, unknown>) => Promise<ZonasEncontradas>;
   capasPuestas: (clave?: string) => Promise<{ capas: CapaPuesta[] | null }>;
   proponerIndice: (clave?: string) => Promise<MarcadoresPropuestos>;
+  /** En qué ficheros quedaría dividido por tamaño, o por sus páginas en blanco. */
+  proponerDivision: (division: DivisionPedida, clave?: string) => Promise<DivisionPropuesta>;
   destinos: (clave?: string) => Promise<DestinosDelDocumento>;
   acciones: (clave?: string) => Promise<AccionesDelDocumento>;
+  censuraPendiente: (clave?: string) => Promise<{ marcas: MarcaDeCensura[] }>;
   articulos: (clave?: string) => Promise<{ articulos: Articulo[] }>;
   espacio: (clave?: string) => Promise<EspacioDelDocumento>;
   /** Las fuentes que usa, y cuáles no van dentro. */
   fuentes: (clave?: string) => Promise<{ fuentes: FuenteDelDocumento[] }>;
+  /** Esas páginas (vacío, todas) en Word, Excel, PowerPoint, HTML o texto. No guarda nada. */
+  exportar: (paginas: string, opciones: OpcionesDeExportar, clave?: string) => Promise<Blob>;
   exportarDatos: (clave?: string) => Promise<Blob>;
   exportarComentarios: (clave?: string) => Promise<Blob>;
   /** Los datos de varios formularios a una hoja de cálculo, y al revés. No guarda nada. */
@@ -199,9 +213,9 @@ export function fuenteDelServidor(path: string): FuentePdf {
     contenido: (clave) => api.contenido(path, clave),
     certificado: async (pkcs12, clavePkcs12) =>
       (await api.certificado(path, pkcs12, clavePkcs12)).clave,
-    render: (paginas, escala, clave, ver) =>
-      api.render(path, paginas, escala, clave, ver ? { anotaciones: ver } : {}),
+    render: (paginas, escala, clave, como) => api.render(path, paginas, escala, clave, como),
     texto: (clave) => api.texto(path, clave),
+    hacerPdf,
     aplicar: (cuerpo) => api.aplicar({ path, ...cuerpo }),
     encadenar: (encargo) => api.encadenar(encargo),
     pdfsDe: (rutas) => api.pdfsDe(rutas),
@@ -215,6 +229,7 @@ export function fuenteDelServidor(path: string): FuentePdf {
     textoMarcado: (campos, clave) => api.textoMarcado(path, campos, clave),
     accesibilidad: (clave) => api.accesibilidad(path, clave),
     comprobarArchivo: (clave) => api.comprobarArchivo(path, clave),
+    optimizable: (clave) => api.optimizable(path, clave),
     comprobarImprenta: (campos, clave) => api.comprobarImprenta(path, campos, clave),
     tintas: (campos, clave) => api.tintas(path, campos, clave),
     buscarTexto: (busqueda, clave) => api.buscarTexto(path, busqueda, clave),
@@ -223,11 +238,14 @@ export function fuenteDelServidor(path: string): FuentePdf {
       api.buscarZonas(ruta, busqueda, undefined, fichero),
     capasPuestas: (clave) => api.capasPuestas(path, clave),
     proponerIndice: (clave) => api.proponerIndice(path, clave),
+    proponerDivision: (division, clave) => api.proponerDivision(path, division, clave),
     destinos: (clave) => api.destinos(path, clave),
     acciones: (clave) => api.acciones(path, clave),
+    censuraPendiente: (clave) => api.censuraPendiente(path, clave),
     articulos: (clave) => api.articulos(path, clave),
     espacio: (clave) => api.espacio(path, clave),
     fuentes: (clave) => api.fuentes(path, clave),
+    exportar: (paginas, opciones, clave) => api.exportar(path, paginas, opciones, clave),
     exportarDatos: (clave) => api.exportarDatos(path, clave),
     exportarComentarios: (clave) => api.exportarComentarios(path, clave),
     hojaDeDatos: (peticion, clave) => api.hojaDeDatos(path, peticion, clave),

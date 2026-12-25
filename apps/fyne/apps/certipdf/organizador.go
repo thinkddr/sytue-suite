@@ -163,14 +163,20 @@ func (o *organizador) barra(ancho float32) fyne.CanvasObject {
 		todas.Fondo, todas.FondoEncima = "selected", ""
 	}
 	objs := []fyne.CanvasObject{todas}
-	boton := func(i iconos.Icono, clave string, f func()) {
+	boton := func(i iconos.Icono, clave string, f func()) *ui.BotonIcono {
 		b := botonBarra(i, a.t(clave), lado, iconos.TallaSM, f)
 		b.Inerte = len(o.elegidas) == 0
 		objs = append(objs, b)
+		return b
 	}
 	girar := func(grados int) func() { return func() { o.poner(girarCartas(o.cartas, o.elegidas, grados)) } }
 	boton(iconos.ChevronIzquierda, "pdf.organizer.left", func() { o.correr(-1, o.elegidas) })
 	boton(iconos.ChevronDerecha, "pdf.organizer.right", func() { o.correr(1, o.elegidas) })
+	alReves := "pdf.organizer.swap"
+	if len(o.elegidas) > 2 {
+		alReves = "pdf.op.invertir"
+	}
+	boton(iconos.Intercambiar, alReves, func() { o.poner(invertirCartas(o.cartas, o.elegidas)) }).Inerte = len(o.elegidas) < 2
 	boton(iconos.Deshacer, "pdf.view.rotateLeft", girar(-90))
 	boton(iconos.Rotar, "pdf.view.rotateRight", girar(90))
 	boton(iconos.Copias, "slides.layout.duplicate", func() { o.poner(duplicarCartas(o.cartas, o.elegidas)) })

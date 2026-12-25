@@ -85,8 +85,7 @@ export const de: AppCatalog<typeof en> = {
   'denied.title': 'Keine Berechtigung',
   'demo.denied':
     'Sie haben keine Berechtigung, diese Daten zu sehen. Bitten Sie die Administration der Organisation um Zugriff.',
-  'demo.loadError':
-    'Die Daten konnten nicht geladen werden ({error}). Versuchen Sie es in ein paar Sekunden erneut.',
+  'demo.loadError': 'Die Daten konnten nicht geladen werden. {error}',
   'demo.banner':
     'Demomodus — die Daten sind Beispieldaten. Änderungen werden erst gespeichert, wenn die Control Plane verbunden ist.',
 
@@ -149,7 +148,6 @@ export const de: AppCatalog<typeof en> = {
   'service.managed.app': 'Quelloffene App',
   'service.status.running': 'läuft',
   'service.status.provisioning': 'wird bereitgestellt',
-  'service.status.paused': 'pausiert',
 
   'projects.subtitle': 'Repository verbinden und in Sekunden deployen. 100 % EU-Souveränität.',
   'projects.searchLabel': 'Projekt suchen',
@@ -222,9 +220,6 @@ export const de: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Ihr Projekt ist angelegt',
   'projects.hook.ready.desc':
     'Es wird bei jedem Push von allein deployt, sobald Sie Ihrem Git-Anbieter sagen, wohin er sie schicken soll.',
-  'projects.hook.once': 'Kopieren Sie das Secret jetzt: wir können es nicht noch einmal zeigen',
-  'projects.hook.once.desc':
-    'Damit wird nachgewiesen, dass ein Push wirklich aus Ihrem Repository kommt. Wir speichern es verschlüsselt und zeigen es kein zweites Mal. Wenn Sie es verlieren, können Sie in den Projekteinstellungen ein neues erzeugen.',
   'projects.hook.url': 'Adresse, die benachrichtigt wird',
   'projects.hook.secret': 'Signatur-Secret',
   'projects.hook.next': 'Was jetzt zu tun ist',
@@ -269,8 +264,6 @@ export const de: AppCatalog<typeof en> = {
   'duration.minutes': '{count} Min.',
   'duration.minutesSeconds': '{minutes} Min. {seconds} s',
 
-  'deployments.subtitle':
-    'Jeder Push auf {project} erzeugt eine Preview; veröffentlichen oder zurückrollen mit einem Klick.',
   'deployments.redeploy': 'Erneut deployen',
   'deployments.tab.all': 'Alle ({count})',
   'deployments.tab.production': 'Produktion ({count})',
@@ -356,7 +349,7 @@ export const de: AppCatalog<typeof en> = {
     '{host} bedient dann keinen Traffic mehr in diesem Projekt und das TLS-Zertifikat wird widerrufen. Das lässt sich nicht rückgängig machen.',
 
   'env.subtitle':
-    'Sie werden in die Deployments injiziert; Secrets werden im Secret Manager verschlüsselt und landen nie im Repository.',
+    'Sie werden in die Deployments injiziert; Secrets werden verschlüsselt und landen nie im Repository.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -416,9 +409,8 @@ export const de: AppCatalog<typeof en> = {
   // ---- Sytue DB Studio ----
   'db.provision.title': 'Dieses Projekt hat noch keine Datenbank',
   'db.provision.desc':
-    'Wir legen ein verwaltetes Postgres 16 mit automatischen Backups und REST-API an. Es bleibt in der EU und verbindet sich von allein mit Ihrer Anwendung.',
+    'Wir legen ein verwaltetes Postgres 18 mit automatischen Backups und REST-API an. Es bleibt in der EU und verbindet sich von allein mit Ihrer Anwendung.',
   'db.provision.cta': 'Datenbank anlegen',
-  'db.provision.started': 'Datenbank wird angelegt…',
   'db.provision.fail': 'Datenbank konnte nicht angelegt werden',
   'db.backup.download': 'Herunterladen',
   'db.backup.download.aria': 'Sicherung {backup} herunterladen',
@@ -437,13 +429,10 @@ export const de: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Der Zeitplan konnte nicht gespeichert werden',
   'db.drop.title': 'Diese Datenbank löschen',
   'db.drop.desc': 'Das Volume geht mit: Tabellen, Zeilen und bereits erstellte Backups.',
-  'db.drop.action': 'Datenbank löschen',
   'db.drop.fail': 'Die Datenbank konnte nicht gelöscht werden',
-  'db.drop.confirm.title': 'Datenbank löschen?',
   'db.drop.confirm.body':
     'Alles darin geht verloren, und jede App, die darauf zeigt, funktioniert sofort nicht mehr. Ein Backup wiederherzustellen ist danach auch nicht möglich.',
-  'db.drop.confirm.action': 'Endgültig löschen',
-  'db.subtitle': 'Managed Postgres 16 mit automatischer REST-API — Daten, SQL und Zugangsdaten.',
+  'db.subtitle': 'Managed Postgres 18 mit automatischer REST-API — Daten, SQL und Zugangsdaten.',
   'db.tab.tables': 'Tabellen',
   'db.tab.sql': 'SQL-Editor',
   'db.tab.api': 'API & Zugangsdaten',
@@ -495,16 +484,12 @@ export const de: AppCatalog<typeof en> = {
   'db.api.desc':
     'Jede exponierte Tabelle erzeugt automatisch REST-Endpunkte. Die Zugangsdaten werden ohne weitere Konfiguration in die Deployments des Projekts injiziert.',
   'db.api.restUrl': 'URL des REST-Endpunkts',
-  'db.api.anonKey': 'anon-Key (öffentlich)',
-  'db.api.serviceKey': 'service-Key (serverseitig)',
   'db.api.reveal': 'Anzeigen',
   'db.api.reveal.fail': 'Die Verbindungszeichenfolge konnte nicht geladen werden.',
   'db.api.reveal.forbidden':
     'Das Passwort ist nur mit Eigentums- oder Administrationsrechten sichtbar.',
   'db.api.connectionString': 'Verbindungszeichenfolge',
   'db.api.examples': 'Anwendungsbeispiele',
-  'db.api.secretsNote':
-    'Die echten Keys liegen in den Umgebungsvariablen (Scaleway Secret Manager). Sie landen nie im Repository.',
 
   'db.restore.action': 'Wiederherstellen',
   'db.restore.loadFail': 'Backups konnten nicht geladen werden',
@@ -528,7 +513,6 @@ export const de: AppCatalog<typeof en> = {
   'storage.access': 'S3-kompatibler Zugriff',
   'storage.injected': 'ins Projekt injiziert',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Access Key',
   'storage.empty.title': 'Leerer Bucket',
   'storage.empty.desc':
     'Noch keine Objekte. Laden Sie sie über die S3-kompatible API mit Endpoint und Access Key von oben hoch.',
@@ -577,7 +561,6 @@ export const de: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Eines der bereits gebauten Images Ihres Projekts.',
   'functions.field.command': 'Startbefehl',
   'functions.field.command.hint': 'Optional: nur wenn das Image nicht von selbst startet.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Noch nichts gebaut',
   'functions.noImages.desc':
     'Eine Function führt bereits gebauten Code aus. Deployen Sie dieses Projekt einmal, dann erscheint sein Image hier.',
@@ -616,7 +599,6 @@ export const de: AppCatalog<typeof en> = {
   'tasks.job.created': 'Job {name} gestartet',
   'tasks.job.created.desc': 'Er läuft einmal und beendet sich von selbst.',
   'tasks.run.action': 'Jetzt ausführen',
-  'tasks.run.aria': '{name} jetzt ausführen',
   'tasks.run.done': '{name} gestartet',
   'tasks.run.done.desc':
     'Läuft mit demselben Image und Befehl wie der geplante Lauf. Die Ausgabe steht unter „Protokoll“.',
@@ -669,8 +651,6 @@ export const de: AppCatalog<typeof en> = {
   'tasks.confirm.body':
     '{name} läuft ab sofort nicht mehr. Bereits Gelaufenes wird nicht rückgängig gemacht.',
 
-  'copy.manage': 'Verwalten',
-  'copy.manageLabel': '{label} unter Variablen und Secrets verwalten',
   'copy.copy': 'Kopieren',
 
   'billing.subtitle':
@@ -1219,7 +1199,6 @@ export const de: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Wo Ihre App lauscht. Wir geben ihn Ihnen auch in der Variable PORT — halten Sie sich daran, müssen Sie nichts anfassen.',
-  'runtime.port.use': 'Üblichen Port von {framework} nehmen ({port})',
   'runtime.healthPath': 'Health-Pfad',
   'runtime.healthPath.help':
     'Readiness und Liveness fragen ihn ab. Er muss ohne Authentifizierung 2xx liefern.',
@@ -1781,8 +1760,6 @@ export const de: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Ablauf',
   'tokens.field.project.help': 'Ist eines gewählt, kann das Token auf kein anderes zugreifen.',
   'tokens.onlyProject': 'nur {project}',
-  'usage.byProject.partial':
-    'Es gibt mehr Einträge, als auf einmal gelesen werden können: Diese Aufteilung ist unvollständig.',
   'usage.csv.unit': 'Einheit',
   'usage.forecast': 'Prognose zum Monatsende',
   'usage.forecast.line': '{amount} {unit} erwartet · {included} inklusive',
@@ -1792,4 +1769,123 @@ export const de: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Würde das Limit von {limit} überschreiten',
   'usage.forecast.soon': 'Für eine Prognose gibt es noch nicht genug Daten.',
   'usage.forecast.within': 'Innerhalb des Limits von {limit}',
+  'service.status.failed': 'mit Problemen',
+  'service.status.deleting': 'wird gelöscht',
+  'storage.truncated':
+    'Es sind mehr als {count}: Geben Sie den Anfang des Namens ein, um die übrigen zu finden.',
+  'db.sql.truncated': 'Es gibt weitere Zeilen: Nur die ersten werden angezeigt.',
+  'db.sql.timedOut': 'Die Abfrage hat zu lange gedauert und wurde abgebrochen.',
+  'error.invalid_state':
+    'Das ist im aktuellen Zustand nicht möglich. Laden Sie die Seite neu, um zu sehen, was sich geändert hat.',
+  'error.domain_taken': 'Diese Domain wird bereits von einem anderen Projekt verwendet.',
+  'error.public_rest_taken':
+    'Dieses Projekt veröffentlicht unter derselben Adresse bereits eine andere Datenbank. Deren Veröffentlichung muss zuerst beendet werden.',
+  'error.deploy_frozen': 'Die Produktion ist eingefroren. Heben Sie das unter „Deployments“ auf.',
+  'env.scopeField.help.allSecret':
+    'Ein Secret für alles erreicht nur die Produktion. Damit Previews es bekommen, fügen Sie ein weiteres mit demselben Schlüssel nur für sie hinzu.',
+  'person.apiToken': 'API-Token',
+  'audit.action.deploy.create': 'Bereitstellung gestartet',
+  'audit.action.deploy.rollback': 'Zu einer früheren Version zurückgekehrt',
+  'audit.action.env.set': 'Variable gespeichert',
+  'audit.action.env.delete': 'Variable gelöscht',
+  'audit.action.env.export': 'Alle Variablen heruntergeladen',
+  'audit.action.exec.open': 'Terminal in der App geöffnet',
+  'audit.action.db.query': 'SQL-Abfrage ausgeführt',
+  'audit.action.db.credentials.reveal': 'Datenbankpasswort angezeigt',
+  'audit.action.service.provision': 'Dienst angelegt',
+  'audit.action.service.delete': 'Dienst samt Daten gelöscht',
+  'audit.action.storage.delete': 'Datei gelöscht',
+  'audit.action.project.update': 'Projekteinstellungen geändert',
+  'audit.action.domain.add': 'Domain hinzugefügt',
+  'audit.action.member.invite': 'Einladung verschickt',
+  'audit.action.deploy.freeze': 'Produktion eingefroren',
+  'storage.provision.title': 'Dieses Projekt hat noch keinen Speicher',
+  'storage.provision.desc':
+    'Wir legen einen S3-kompatiblen Bucket für die Dateien Ihrer Anwendung an. Er bleibt in der EU und verbindet sich von allein mit ihr.',
+  'storage.provision.cta': 'Speicher anlegen',
+  'storage.provision.fail': 'Speicher konnte nicht angelegt werden',
+  'storage.drop.title': 'Diesen Speicher löschen',
+  'storage.drop.desc': 'Der Bucket und alle seine Dateien werden gelöscht.',
+  'storage.drop.fail': 'Der Speicher konnte nicht gelöscht werden',
+  'storage.drop.confirm.body':
+    'Alle Dateien gehen verloren, und jede App, die sie verwendet, findet sie sofort nicht mehr.',
+  'service.preparing': 'Das dauert meist ein paar Minuten. Die Seite aktualisiert sich von selbst.',
+  'db.noTables.title': 'Noch keine Tabellen',
+  'db.noTables.desc': 'Sie entstehen im SQL-Editor oder durch die Migrationen Ihrer Anwendung.',
+  'members.tokensRevoked': 'Die von dieser Person erstellten API-Tokens funktionieren nicht mehr.',
+  'deployments.subtitle':
+    'Jeder Push auf den Hauptbranch wird veröffentlicht, und jeder PR bekommt seine Preview.',
+  'audit.action.deploy.unfreeze': 'Produktion wieder freigegeben',
+  'audit.action.deploy.cancel': 'Deployment abgebrochen',
+  'audit.action.deploy.promote_preview': 'Preview in die Produktion übernommen',
+  'audit.action.deploy.blocked_frozen': 'Deployment angehalten: Produktion eingefroren',
+  'audit.action.app.restart': 'App neu gestartet',
+  'audit.action.alert.create': 'Alert angelegt',
+  'audit.action.alert.update': 'Alert geändert',
+  'audit.action.alert.delete': 'Alert gelöscht',
+  'audit.action.uptime.create': 'Uptime-Check angelegt',
+  'audit.action.uptime.update': 'Uptime-Check geändert',
+  'audit.action.uptime.delete': 'Uptime-Check gelöscht',
+  'audit.action.domain.verify': 'Domain geprüft',
+  'audit.action.db.explain': 'SQL-Abfrage analysiert',
+  'audit.action.exec.close': 'Terminal geschlossen',
+  'audit.action.member.invitation.accept': 'Einladung angenommen',
+  'audit.action.member.invitation.revoke': 'Einladung zurückgezogen',
+  'audit.action.org.update': 'Organisationseinstellungen geändert',
+  'audit.action.project.clone': 'Projekt dupliziert',
+  'audit.action.project.create_from_template': 'Projekt aus Vorlage angelegt',
+  'audit.action.project.preview_protection.enable': 'Previews mit Passwort geschützt',
+  'audit.action.project.preview_protection.disable': 'Passwortschutz der Previews aufgehoben',
+  'audit.action.project.webhook_secret.rotate': 'Signatur-Secret des Webhooks erneuert',
+  'audit.action.service.backup': 'Backup erstellt',
+  'audit.action.service.backup.download': 'Backup heruntergeladen',
+  'audit.action.service.run': 'Aufgabe von Hand gestartet',
+  'audit.action.service.update': 'Dienst geändert',
+  'audit.action.storage.presign': 'Link zu einer Datei angefordert',
+  'spend.belowPlan':
+    'Mindestens die Grundgebühr Ihres Plans ({base}): Darunter ließe sich nichts mehr bereitstellen.',
+  'projects.hook.once': 'Signatur-Secret kopieren',
+  'projects.hook.once.desc':
+    'Es belegt, dass ein Push wirklich aus Ihrem Repository kommt. Wir speichern es verschlüsselt; wer die Organisation verwaltet, findet es auch in den Projekteinstellungen.',
+  'db.api.signNote':
+    'Ohne Signatur liefert diese API nur, was Sie mit GRANT SELECT … TO web_anon freigeben. In Ihrer Anwendung ist nichts zu tun: @sytue/cloud signiert jede Anfrage mit dem Schlüssel, den die Anwendung beim Deployment erhält (PGRST_JWT).',
+  'db.api.internalNote': 'Diese Adresse antwortet nur Ihren Deployments, nicht dem Internet.',
+  'source.github.title': 'GitHub-Verbindung',
+  'source.github.desc':
+    'Verbinden Sie es, um ein privates Repository zu klonen und den Preview-Link in jeden Pull Request zu schreiben. GitHub fragt, auf welche Repositorys Sytue DevX zugreifen darf; deren Code wird nur gelesen.',
+  'source.github.on':
+    'Verbunden: Der Code wird über die GitHub-App gelesen, und jeder Pull Request erhält seinen Preview-Link.',
+  'source.github.connect': 'GitHub verbinden',
+  'source.github.disconnect': 'Trennen',
+  'source.github.off': 'GitHub getrennt',
+  'source.github.off.desc':
+    'Ist das Repository privat, können die nächsten Deployments es nicht mehr klonen.',
+  'source.github.fail': 'Die GitHub-Verbindung konnte nicht geändert werden',
+  'source.github.pending':
+    'Anfrage gesendet. Sobald sie in dieser GitHub-Organisation genehmigt ist, klicken Sie erneut auf „GitHub verbinden“.',
+  'source.github.denied':
+    'Nichts wurde verbunden: Sie haben auf GitHub keine Berechtigung erteilt.',
+  'source.github.unreachable':
+    'Nicht verbunden: Ihr GitHub-Konto oder die App von Sytue DevX erreicht dieses Repository nicht.',
+  'source.github.failed':
+    'Nicht verbunden: GitHub hat nicht geantwortet oder die Autorisierung ist abgelaufen. Versuchen Sie es erneut.',
+  'source.github.again':
+    'Wenn Sie auf GitHub gerade Zugriff auf ein Repository gegeben haben, klicken Sie in den Einstellungen des Projekts erneut auf „GitHub verbinden“.',
+  'tplw.back.denied':
+    'Es wurde nichts angelegt: Sie haben in Sytue Git keine Berechtigung erteilt.',
+  'tplw.back.failed':
+    'Das Projekt konnte nicht angelegt werden. Sehen Sie nach, ob das Repository schon in Ihrem Sytue-Git-Konto liegt: Falls ja, beginnen Sie mit diesem Code von vorn.',
+  'db.public.open': 'Im Internet veröffentlichen',
+  'db.public.close': 'Nicht mehr veröffentlichen',
+  'db.public.on': 'Diese API antwortet allen im Internet',
+  'db.public.warn':
+    'Die Adresse antwortet allen, die sie kennen, ohne die Anmeldung Ihrer Organisation.',
+  'db.public.read': 'Tabellen, die alle lesen können: {tables}',
+  'db.public.write': 'Tabellen, die alle ändern können: {tables}',
+  'db.public.closed': 'Keine Tabelle ist für Anfragen ohne Signatur offen.',
+  'db.public.more':
+    'Dazu gehören auch die Views, die Sie für web_anon freigegeben haben, und die Funktionen im Schema public: Postgres lässt sie alle aufrufen, solange Sie das nicht entziehen.',
+  'db.public.key':
+    'Mit dem Schlüssel PGRST_JWT lässt sich alles lesen und ändern: Er gehört weder in eine Webseite noch in eine App zum Herunterladen.',
+  'db.public.fail': 'Der Zugriff konnte nicht geändert werden',
 };

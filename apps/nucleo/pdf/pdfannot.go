@@ -22,6 +22,7 @@ package pdf
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -79,10 +80,16 @@ type Anotacion struct {
 	Autor  string  `json:"autor,omitempty"`
 	Tamano float64 `json:"tamano,omitempty"`
 	// Etiqueta es lo que se escribe sobre una medición («12,4 m») o en un sello
-	// («APROBADO»).
+	// («APROBADO»), que puede tener varios renglones: el primero es el grande.
 	Etiqueta string `json:"etiqueta,omitempty"`
+	// Imagen es el fichero (PNG o JPEG) de un sello que no se escribe, se dibuja: un logotipo,
+	// un cuño o la firma escaneada. Entra entero en su caja, sin deformarse.
+	Imagen []byte `json:"imagen,omitempty"`
 	// Escala es la del plano que se mide, 1:Escala; cero es la del papel, 1:1.
 	Escala float64 `json:"escala,omitempty"`
+	// Altura es la de un volumen, de verdad y en metros.
+	Altura float64 `json:"altura,omitempty"`
+	AspectoDeComentario
 	// Fecha, si es cero, la pone quien escribe.
 	Fecha time.Time `json:"fecha,omitzero"`
 	// letra, si no es nil, es la letra incrustada con la que se escribe el texto.
@@ -94,9 +101,6 @@ type Anotacion struct {
 	// ajena es un texto libre de otro lector que viene sin dibujo, y alineacion, su /Q.
 	ajena      bool
 	alineacion int
-	// imagen, si no es nil, es un fichero de imagen que la apariencia dibuja
-	// encajado en la caja: la firma escaneada.
-	imagen []byte
 }
 
 // maxAnotacionesPorDocumento acota lo que una sola llamada puede añadir. Sin
@@ -128,15 +132,13 @@ func AnadirAnotacionesPDF(doc *PDFDoc, anots []Anotacion) ([]byte, error) {
 		refs := make(pdfArray, 0, len(porPagina[i]))
 		hayTransp := false
 		for _, a := range porPagina[i] {
-			if an := a.normalizada(); an.Opacidad < 1 || an.Tipo == AnotResaltado {
-				hayTransp = true
-			}
+			hayTransp = hayTransp || a.normalizada().transparente()
 			a.giro = doc.paginas[i].Rotacion
 			refs = append(refs, e.escribirAnotaciones(a)...)
 		}
 		if hayTransp && pp.dict["Group"] == nil {
-			if dec, ok := doc.declaraPDFA(); ok && dec.parte != "1" && componentesIntencion(doc) == 0 {
-				pp.dict["Group"] = grupoTransparenciaRGB()
+			if grupo := doc.grupoDePDFA(); grupo != nil {
+				pp.dict["Group"] = grupo
 			}
 		}
 		// Se AÑADEN a las que ya había: perder las anteriores al comentar sería
@@ -168,7 +170,13 @@ func repartirAnotaciones(doc *PDFDoc, anots []Anotacion) (map[int][]Anotacion, e
 		if err := a.comprobarPuntos(); err != nil {
 			return nil, err
 		}
-		if (a.Tipo == AnotTextoLibre || a.Tipo == AnotLlamada) && !nuevaLetraAnot().escribe(a.Texto) {
+		if _, err := a.normalizada().diccionario(); err != nil {
+			return nil, err
+		}
+		if err := a.comprobarImagen(); err != nil {
+			return nil, err
+		}
+		if a.enTexto() && !nuevaLetraAnot().escribe(a.Texto) {
 			// Saldrían cuadros en lugar de letras, y sin dibujo no lo enseña ni PDFium.
 			return nil, ErrLetraSinSustituto
 		}
@@ -213,15 +221,13 @@ func anexarAnotaciones(doc *PDFDoc, porPagina map[int][]Anotacion, cambio cambio
 		annots := arrayResuelto(doc, nodo["Annots"])
 		hayTransp := false
 		for _, a := range porPagina[i] {
-			if an := a.normalizada(); an.Opacidad < 1 || an.Tipo == AnotResaltado {
-				hayTransp = true
-			}
+			hayTransp = hayTransp || a.normalizada().transparente()
 			a.giro = doc.paginas[i].Rotacion
 			annots = append(annots, e.escribirAnotaciones(a)...)
 		}
 		if hayTransp && pagina["Group"] == nil {
-			if dec, ok := doc.declaraPDFA(); ok && dec.parte != "1" && componentesIntencion(doc) == 0 {
-				pagina["Group"] = grupoTransparenciaRGB()
+			if grupo := doc.grupoDePDFA(); grupo != nil {
+				pagina["Group"] = grupo
 			}
 		}
 		pagina["Annots"] = annots
@@ -234,42 +240,17 @@ func anexarAnotaciones(doc *PDFDoc, porPagina map[int][]Anotacion, cambio cambio
 // devuelve el número del primero.
 func (e *PDFEnsamblador) escribirAnotacion(a Anotacion) int {
 	a = a.normalizada()
+	a.cenirALaImagen()
 	num := e.reservar()
-
-	dict := pdfDict{
-		"Type":    pdfName("Annot"),
-		"Subtype": pdfName(subtipoPDF(a.Tipo)),
-		"Rect":    rectPDF(a.Rect),
-		// Bit 3 (valor 4) = imprimir. Sin él, la anotación se ve en pantalla y
-		// DESAPARECE al imprimir, que es la queja clásica de quien revisa en papel.
-		"F": int64(4),
-		"M": pdfString(fechaPDF(a.Fecha)),
-	}
-	// El /C de un texto libre es su fondo: con el color de la letra, el lector que lo
-	// redibuja al editarlo lo deja en un bloque liso.
-	enTexto := a.Tipo == AnotTextoLibre || a.Tipo == AnotLlamada
-	if !enTexto {
-		dict["C"] = colorPDF(a.Color)
-	}
-	if a.Opacidad > 0 && a.Opacidad < 1 {
-		dict["CA"] = a.Opacidad
-	}
-	if a.Texto != "" {
-		dict["Contents"] = cadenaUTF16(a.Texto)
-	}
-	if a.Autor != "" {
-		dict["T"] = cadenaUTF16(a.Autor)
-	}
-	if a.ColorInterior != nil && enTexto {
-		dict["C"] = colorPDF(*a.ColorInterior)
-	} else if a.ColorInterior != nil {
-		dict["IC"] = colorPDF(*a.ColorInterior)
-	}
-	a.completarDiccionario(dict)
+	dict, _ := a.diccionario() // comprobado en repartirAnotaciones
 	dict["NM"] = nombreNuevo(num, dict)
-	if a.imagen == nil && a.Tipo != AnotSello {
+	if a.Imagen == nil && a.Tipo != AnotSello {
+		l := &lienzo{d: &PDFDoc{}}
+		if a.enTexto() {
+			l.crecerParaElTexto(dict, a.giro)
+		}
 		// El dibujo sale del diccionario, que es de donde lo sacará el lector que la edite.
-		e.dibujarComentario(&PDFDoc{}, dict, dict, a.giro)
+		e.dibujarComentario(l.d, dict, dict, a.giro)
 		e.cuerpos[num-1] = objetoSalida{valor: dict}
 		return num
 	}
@@ -277,7 +258,7 @@ func (e *PDFEnsamblador) escribirAnotacion(a Anotacion) int {
 		a.Rect, a.matriz = cajaDerecha(a.Rect, a.giro)
 	}
 
-	if a.imagen != nil {
+	if a.Imagen != nil {
 		contenido, recursos := e.aparienciaDeImagen(a)
 		if contenido != nil {
 			e.escribirApariencia(a, dict, contenido, recursos)
@@ -295,6 +276,43 @@ func (e *PDFEnsamblador) escribirAnotacion(a Anotacion) int {
 	e.escribirApariencia(a, dict, contenido, recursos)
 	e.cuerpos[num-1] = objetoSalida{valor: dict}
 	return num
+}
+
+// enTexto: lleva el texto escrito en la página.
+func (a Anotacion) enTexto() bool { return a.Tipo == AnotTextoLibre || a.Tipo == AnotLlamada }
+
+// diccionario es todo lo suyo menos el dibujo.
+func (a Anotacion) diccionario() (pdfDict, error) {
+	dict := pdfDict{
+		"Type":    pdfName("Annot"),
+		"Subtype": pdfName(subtipoPDF(a.Tipo)),
+		"Rect":    rectPDF(a.Rect),
+		// Bit 3 (valor 4) = imprimir. Sin él, la anotación se ve en pantalla y
+		// DESAPARECE al imprimir, que es la queja clásica de quien revisa en papel.
+		"F": int64(4),
+		"M": pdfString(fechaPDF(a.Fecha)),
+	}
+	// El /C de un texto libre es su fondo: con el color de la letra, el lector que lo
+	// redibuja al editarlo lo deja en un bloque liso.
+	if !a.enTexto() && a.Imagen == nil {
+		dict["C"] = colorPDF(a.Color)
+	}
+	if a.Opacidad > 0 && a.Opacidad < 1 {
+		dict["CA"] = a.Opacidad
+	}
+	if a.Texto != "" {
+		dict["Contents"] = cadenaUTF16(a.Texto)
+	}
+	if a.Autor != "" {
+		dict["T"] = cadenaUTF16(a.Autor)
+	}
+	if a.ColorInterior != nil && a.enTexto() {
+		dict["C"] = colorPDF(*a.ColorInterior)
+	} else if a.ColorInterior != nil {
+		dict["IC"] = colorPDF(*a.ColorInterior)
+	}
+	a.completarDiccionario(dict)
+	return dict, (&lienzo{d: &PDFDoc{}}).ponerAspecto(dict, pdfName(subtipoPDF(a.Tipo)), a.AspectoDeComentario)
 }
 
 // escribirLetra incrusta los glifos usados y los pone en los recursos.
@@ -330,26 +348,73 @@ func (e *PDFEnsamblador) escribirApariencia(a Anotacion, dict pdfDict, contenido
 	dict["AP"] = pdfDict{"N": pdfRef{Num: numAP}}
 }
 
-// aparienciaDeImagen dibuja la imagen de la anotación lo más grande que cabe en
-// su caja, sin deformarla y centrada: una firma escaneada estirada al rectángulo
-// que se marcó ya no es la rúbrica de nadie. Da nil si la imagen no se escribe.
+// transparente: lo suyo se mezcla con lo que tiene debajo. Una imagen puede llevar
+// partes que no tapan.
+func (a Anotacion) transparente() bool {
+	return a.Opacidad < 1 || a.Tipo == AnotResaltado || a.Imagen != nil
+}
+
+// comprobarImagen: solo un sello es una imagen, y ha de poder leerse. Sin mirarlo antes
+// quedaría puesto un sello sin dibujo.
+func (a Anotacion) comprobarImagen() error {
+	if a.Imagen == nil {
+		return nil
+	}
+	if a.Tipo != AnotSello {
+		return inputError("Only a stamp can be an image.")
+	}
+	_, _, _, err := NuevoEnsambladorPDF().escribirImagen(a.Imagen, "imagen")
+	return err
+}
+
+// cenirALaImagen deja la caja en lo que ocupa la imagen, lo más grande que cabe en la que se
+// marcó, sin deformarla y centrada: una firma escaneada estirada al rectángulo ya no es la
+// rúbrica de nadie, y en lo que sobrase se pulsaría un sello que ahí no está.
+func (a *Anotacion) cenirALaImagen() {
+	if a.Imagen == nil {
+		return
+	}
+	cfg, _, err := decodificarCabeceraImagen(a.Imagen)
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return
+	}
+	// Derecha según su EXIF, como la página de una foto: la rúbrica fotografiada con el móvil
+	// también viene tumbada. Y en una hoja girada, como se ve.
+	_, ancho, alto := matrizDeOrientacion(a.Imagen, float64(cfg.Width), float64(cfg.Height))
+	if a.giro%180 != 0 {
+		ancho, alto = alto, ancho
+	}
+	w, h := a.Rect[2]-a.Rect[0], a.Rect[3]-a.Rect[1]
+	esc := math.Min(w/ancho, h/alto)
+	dx, dy := (w-ancho*esc)/2, (h-alto*esc)/2
+	a.Rect = [4]float64{a.Rect[0] + dx, a.Rect[1] + dy, a.Rect[2] - dx, a.Rect[3] - dy}
+}
+
+// aparienciaDeImagen dibuja la imagen en su caja, que ya tiene su proporción
+// (cenirALaImagen). Da nil si la imagen no se escribe.
 func (e *PDFEnsamblador) aparienciaDeImagen(a Anotacion) ([]byte, pdfDict) {
-	num, ancho, alto, err := e.escribirImagen(a.imagen, "la firma")
+	num, _, _, err := e.escribirImagen(a.Imagen, "imagen")
 	if err != nil {
 		return nil, nil
 	}
-	// Derecha según su EXIF, como la página de una foto: la rúbrica fotografiada
-	// con el móvil también viene tumbada.
-	girada, ancho, alto := matrizDeOrientacion(a.imagen, ancho, alto)
 	w, h := a.Rect[2]-a.Rect[0], a.Rect[3]-a.Rect[1]
-	esc := math.Min(w/ancho, h/alto)
-	dw, dh := ancho*esc, alto*esc
-	m := girada.por(matriz{esc, 0, 0, esc, a.Rect[0] + (w-dw)/2, a.Rect[1] + (h-dh)/2})
-	contenido := "q " + matrizCM(m) + " /SytueImg Do Q\n"
-	return []byte(contenido), pdfDict{
+	m, _, _ := matrizDeOrientacion(a.Imagen, 1, 1)
+	m = m.por(matriz{w, 0, 0, h, a.Rect[0], a.Rect[1]})
+	recursos := pdfDict{
 		"ColorSpace": pdfDict{"DefaultRGB": calRGBDefecto()},
 		"XObject":    pdfDict{"SytueImg": pdfRef{Num: num}},
 	}
+	return []byte("q " + a.opaca(recursos) + matrizCM(m) + " /SytueImg Do Q\n"), recursos
+}
+
+// opaca pone en los recursos la opacidad de la marca y da el operador que la usa: en el color
+// de un PDF no existe, hace falta un /ExtGState.
+func (a Anotacion) opaca(recursos pdfDict) string {
+	if a.Opacidad >= 1 {
+		return ""
+	}
+	recursos["ExtGState"] = pdfDict{"SytueAnotGS": pdfDict{"Type": pdfName("ExtGState"), "ca": a.Opacidad, "CA": a.Opacidad}}
+	return "/SytueAnotGS gs\n"
 }
 
 // normalizada rellena los huecos: color por defecto y grosor mínimo.
@@ -367,13 +432,14 @@ func (a Anotacion) normalizada() Anotacion {
 		a.Escala = 1
 	}
 	if a.Tipo.mide() && a.Etiqueta == "" {
-		a.Etiqueta = rotuloDeMedida(a.Tipo, a.Puntos, a.Escala)
+		a.Etiqueta = a.loQueMide()
+	}
+	if a.Tipo == AnotCirculo && len(a.Puntos) == 2 {
+		c, r := a.Puntos[0], largoDe(a.Puntos)+a.Grosor/2 // el borde va por dentro de la caja
+		a.Rect = [4]float64{c[0] - r, c[1] - r, c[0] + r, c[1] + r}
 	}
 	if a.Fecha.IsZero() {
 		a.Fecha = time.Now().UTC()
-	}
-	if a.Color == [3]float64{} {
-		a.Color = [3]float64{0.98, 0.78, 0.19} // el ámbar de la casa
 	}
 	return a
 }
@@ -389,33 +455,25 @@ func (a Anotacion) completarDiccionario(dict pdfDict) {
 	case AnotTinta:
 		dict["InkList"] = trazosPDF(a.Trazos)
 		dict["BS"] = pdfDict{"W": a.Grosor, "S": pdfName("S")}
-	case AnotLinea, AnotFlecha, AnotMedida:
+	case AnotLinea, AnotFlecha, AnotMedida, AnotDiametro, AnotRadio:
 		if len(a.Puntos) >= 2 {
 			p0, p1 := a.Puntos[0], a.Puntos[len(a.Puntos)-1]
 			dict["L"] = pdfArray{p0[0], p0[1], p1[0], p1[1]}
 		}
 		dict["BS"] = pdfDict{"W": a.Grosor, "S": pdfName("S")}
-		if a.Tipo == AnotFlecha {
-			// Con /IC, que es lo que rellena la punta.
-			dict["LE"], dict["IC"] = pdfArray{pdfName("None"), pdfName("ClosedArrow")}, colorPDF(a.Color)
-		}
-		if a.Tipo == AnotMedida {
-			// /IT lo marca como cota: un lector que lo entienda ofrece medir con
-			// ella en vez de tratarla como una raya cualquiera.
-			// Con topes en los extremos: sin ellos una cota parece una raya y no se sabe
-			// dónde empieza y acaba lo medido.
-			dict["IT"] = pdfName("LineDimension")
-			dict["LE"] = pdfArray{pdfName("Butt"), pdfName("Butt")}
-		}
-	case AnotPoligono, AnotNube, AnotArea, AnotPolilinea, AnotPerimetro:
+		a.conExtremos(dict)
+	case AnotPoligono, AnotNube, AnotArea, AnotPolilinea, AnotPerimetro, AnotAngulo, AnotArco, AnotVolumen:
 		a.conVertices(dict)
 	case AnotInsercion:
 		dict["Rect"] = rectPDF(cajaDeInsercion(a.giro, a.Puntos[0]))
 	case AnotLlamada:
 		dict["DA"], dict["Q"] = a.letraYColor(), int64(0)
 		a.conLlamada(dict)
-	case AnotRectangulo, AnotElipse:
+	case AnotRectangulo, AnotElipse, AnotCirculo:
 		dict["BS"] = pdfDict{"W": a.Grosor, "S": pdfName("S")}
+		if a.Tipo == AnotCirculo {
+			dict["IT"] = pdfName(intencionCirculo)
+		}
 	case AnotTextoLibre:
 		dict["DA"] = a.letraYColor()
 		dict["Q"] = int64(0) // alineado a la izquierda
@@ -423,12 +481,38 @@ func (a Anotacion) completarDiccionario(dict pdfDict) {
 		dict["BS"] = pdfDict{"W": int64(0), "S": pdfName("S")}
 	case AnotSello:
 		dict["Name"] = pdfName("Draft")
+		if a.Imagen != nil {
+			dict["Name"] = pdfName("SytueImage")
+		}
 	case AnotSustitucion: // son dos: escribirAnotaciones
 	}
 	if a.Tipo.mide() {
 		// /Cap: lo medido va escrito en la página, no solo en su ventana.
 		dict["Cap"], dict["DA"], dict["Contents"] = true, a.letraYColor(), cadenaUTF16(a.Etiqueta)
 		dict["Measure"] = medidaPDF(a.Escala)
+	}
+}
+
+// conExtremos remata los de una línea. /IT marca la que mide: un lector que lo entienda ofrece
+// medir con ella en vez de tratarla como una raya cualquiera.
+func (a Anotacion) conExtremos(dict pdfDict) {
+	izquierdo, derecho := pdfName("None"), pdfName("ClosedArrow")
+	switch a.Tipo {
+	case AnotFlecha, AnotRadio:
+	case AnotMedida:
+		// Sin topes, una cota parece una raya y no se sabe dónde empieza y acaba lo medido.
+		izquierdo, derecho = "Butt", "Butt"
+	case AnotDiametro:
+		izquierdo = "ClosedArrow" // como en un plano: una a cada borde
+	default:
+		return
+	}
+	dict["LE"] = pdfArray{izquierdo, derecho}
+	if derecho == "ClosedArrow" {
+		dict["IC"] = colorPDF(a.Color) // es lo que rellena la punta
+	}
+	if a.Tipo.mide() {
+		dict["IT"] = pdfName("LineDimension")
 	}
 }
 
@@ -456,13 +540,13 @@ func subtipoPDF(t TipoAnotacion) string {
 		return "Ink"
 	case AnotRectangulo:
 		return "Square"
-	case AnotElipse:
+	case AnotElipse, AnotCirculo:
 		return "Circle"
-	case AnotLinea, AnotFlecha, AnotMedida:
+	case AnotLinea, AnotFlecha, AnotMedida, AnotDiametro, AnotRadio:
 		return "Line"
-	case AnotPoligono, AnotNube, AnotArea:
+	case AnotPoligono, AnotNube, AnotArea, AnotVolumen:
 		return "Polygon"
-	case AnotPolilinea, AnotPerimetro:
+	case AnotPolilinea, AnotPerimetro, AnotAngulo, AnotArco:
 		return "PolyLine"
 	case AnotInsercion:
 		return "Caret"
@@ -489,11 +573,7 @@ func (a Anotacion) cuadrosEfectivos() [][4]float64 {
 func (a Anotacion) apariencia() ([]byte, pdfDict) {
 	var b strings.Builder
 	recursos := pdfDict{"ColorSpace": pdfDict{"DefaultRGB": calRGBDefecto()}}
-	// La opacidad no existe en el color de un PDF: hace falta un /ExtGState.
-	if a.Opacidad < 1 {
-		recursos["ExtGState"] = pdfDict{"SytueAnotGS": pdfDict{"Type": pdfName("ExtGState"), "ca": a.Opacidad, "CA": a.Opacidad}}
-		b.WriteString("/SytueAnotGS gs\n")
-	}
+	b.WriteString(a.opaca(recursos))
 	r, g, bl := a.Color[0], a.Color[1], a.Color[2]
 	fmt.Fprintf(&b, "%s %s %s RG %s %s %s rg %s w 1 J 1 j\n",
 		numPDF(r), numPDF(g), numPDF(bl), numPDF(r), numPDF(g), numPDF(bl), numPDF(a.Grosor))
@@ -553,19 +633,34 @@ func (a Anotacion) dibujarSello(b *strings.Builder, recursos pdfDict) {
 	// su marco es peor que uno pequeño. Se mide con las métricas de la letra, no
 	// con un ancho medio: las mayúsculas de Helvetica pasan de 0,62 em, y
 	// «DRAFT» se salía del recuadro.
-	em := a.anchoEnEm(texto)
-	if em <= 0 {
+	lineas := slices.DeleteFunc(strings.Split(texto, "\n"), func(s string) bool { return a.anchoEnEm(s) <= 0 })
+	if len(lineas) == 0 {
 		return
 	}
-	tam := math.Min((y1-y0)*0.55, (x1-x0)*0.9/em)
+	cabe := func(s string) float64 { return (x1 - x0) * 0.9 / a.anchoEnEm(s) }
+	alto := 1 + pasoDeSello*restoDeSello*float64(len(lineas)-1) // en letras del primero
+	tam := math.Min(math.Min((y1-y0)*0.55, (y1-y0)*0.9/alto), cabe(lineas[0]))
 	if tam < 4 {
 		return
 	}
-	anchoTexto := em * tam
-	fmt.Fprintf(b, "BT /SytueAnotF %s Tf %s %s Td %s Tj ET\n",
-		numPDF(tam), numPDF((x0+x1)/2-anchoTexto/2), numPDF((y0+y1)/2-tam*0.35), a.tj(texto))
+	y := (y0+y1)/2 - tam*0.35 + tam*(alto-1)/2
+	for i, linea := range lineas {
+		suyo := tam
+		if i > 0 {
+			suyo = math.Min(tam*restoDeSello, cabe(linea))
+			y -= tam * restoDeSello * pasoDeSello
+		}
+		fmt.Fprintf(b, "BT /SytueAnotF %s Tf %s %s Td %s Tj ET\n",
+			numPDF(suyo), numPDF((x0+x1)/2-a.anchoEnEm(linea)*suyo/2), numPDF(y), a.tj(linea))
+	}
 	recursos["Font"] = pdfDict{"SytueAnotF": a.letra.fuente()}
 }
+
+// Los renglones de un sello después del primero: su letra, contra la de él, y lo que bajan.
+const (
+	restoDeSello = 0.6
+	pasoDeSello  = 1.25
+)
 
 // anchoEnEm mide el texto en em con la letra con la que se va a escribir: la
 // Liberation incrustada o, sin ella, la Helvetica del visor, que mide lo mismo.
@@ -598,17 +693,12 @@ func (a Anotacion) dibujarTextoLibre(b *strings.Builder, recursos pdfDict) {
 			numPDF(a.Rect[2]-a.Rect[0]), numPDF(a.Rect[3]-a.Rect[1]))
 		fmt.Fprintf(b, "%s %s %s rg\n", numPDF(a.Color[0]), numPDF(a.Color[1]), numPDF(a.Color[2]))
 	}
-	margen, base := 4.0, a.Tamano
-	if a.ajena {
-		margen, base = 2, 0.8*a.Tamano // más pegado al borde, como lo dibuja Acrobat
+	if a.Texto == "" {
+		return
 	}
+	lineas, margen, base := a.renglonesDeTexto()
 	ancho := a.Rect[2] - a.Rect[0] - 2*margen
 	mide := func(s string) float64 { return a.anchoEnEm(s) * a.Tamano }
-	corte := ancho
-	if a.ajena {
-		corte *= 1.1 // su lector lo midió con otra letra: mejor apretarlo que partirlo
-	}
-	lineas := partirEnLineas(a.Texto, corte, mide)
 	masLarga := 0.0
 	for _, l := range lineas {
 		masLarga = max(masLarga, mide(l))
@@ -623,10 +713,33 @@ func (a Anotacion) dibujarTextoLibre(b *strings.Builder, recursos pdfDict) {
 	for _, linea := range lineas {
 		donde := a.Rect[0] + margen + float64(a.alineacion)/2*(ancho-estrecha*mide(linea))
 		fmt.Fprintf(b, "%s %s Td %s Tj\n", numPDF(donde-x), numPDF(dy), a.tj(linea))
-		x, dy = donde, -1.25*a.Tamano
+		x, dy = donde, -saltoDeRenglon*a.Tamano
 	}
 	b.WriteString("ET\n")
 	recursos["Font"] = pdfDict{"SytueAnotF": a.letra.fuente()}
+}
+
+// saltoDeRenglon es lo que separa los de un texto libre, en cuerpos.
+const saltoDeRenglon = 1.25
+
+// renglonesDeTexto son los de un texto libre en su cuadro, el margen que dejan y lo que baja del
+// margen el primero.
+func (a Anotacion) renglonesDeTexto() (lineas []string, margen, base float64) {
+	margen, base = 4, a.Tamano
+	if a.ajena {
+		margen, base = 2, 0.8*a.Tamano // más pegado al borde, como lo dibuja Acrobat
+	}
+	corte := a.Rect[2] - a.Rect[0] - 2*margen
+	if a.ajena {
+		corte *= 1.1 // su lector lo midió con otra letra: mejor apretarlo que partirlo
+	}
+	return partirEnLineas(a.Texto, corte, func(s string) float64 { return a.anchoEnEm(s) * a.Tamano }), margen, base
+}
+
+// altoDelTexto es lo que ocupa un texto libre, con sus márgenes.
+func (a Anotacion) altoDelTexto() float64 {
+	lineas, margen, base := a.renglonesDeTexto()
+	return margen + base + (saltoDeRenglon*float64(len(lineas)-1)+0.25)*a.Tamano
 }
 
 // letraAnot es la Liberation Sans incrustada (SIL OFL 1.1) con la que se escribe
@@ -1165,12 +1278,14 @@ func escaparCadenaContenido(s string) string {
 // AnotacionLeida es una anotación tal y como está en el documento, para
 // enseñarla en el panel de comentarios.
 type AnotacionLeida struct {
-	Pagina int         `json:"pagina"`
-	Tipo   string      `json:"tipo"`
-	Rect   [4]float64  `json:"rect"`
-	Texto  string      `json:"texto,omitempty"`
-	Autor  string      `json:"autor,omitempty"`
-	Fecha  string      `json:"fecha,omitempty"`
+	Pagina int        `json:"pagina"`
+	Tipo   string     `json:"tipo"`
+	Rect   [4]float64 `json:"rect"`
+	Texto  string     `json:"texto,omitempty"`
+	Autor  string     `json:"autor,omitempty"`
+	Fecha  string     `json:"fecha,omitempty"`
+	// Cuando es Fecha en ISO 8601; vacía si no se entiende.
+	Cuando string      `json:"cuando,omitempty"`
 	Color  *[3]float64 `json:"color,omitempty"`
 	// Puntos son los de una línea, una polilínea o un polígono, y Grosor, el de su trazo:
 	// lo que hace falta para cambiarlos en la página.
@@ -1178,17 +1293,29 @@ type AnotacionLeida struct {
 	Grosor float64      `json:"grosor,omitempty"`
 	// Bloqueado: quien lo puso no deja moverlo ni cambiarle el aspecto (/F).
 	Bloqueado bool `json:"bloqueado,omitempty"`
+	// SoloLectura: ni siquiera se puede soltar.
+	SoloLectura bool `json:"solo_lectura,omitempty"`
+	// Lo demás que se le puede cambiar (PropiedadesDeComentario). Sin Opacidad, se ve entero.
+	Opacidad   float64     `json:"opacidad,omitempty"`
+	Relleno    *[3]float64 `json:"relleno,omitempty"`
+	Guiones    []float64   `json:"guiones,omitempty"`
+	Nube       float64     `json:"nube,omitempty"`
+	Puntas     *[2]string  `json:"puntas,omitempty"`
+	Tamano     float64     `json:"tamano,omitempty"`
+	Alineacion int         `json:"alineacion,omitempty"`
 	// RespuestaA es el índice, en esta misma lista, del comentario al que
 	// contesta (/IRT). Nulo si no contesta a ninguno. Con esto el panel pinta el
 	// hilo en vez de una fila suelta que no dice a qué responde.
 	RespuestaA *int `json:"respuesta_a,omitempty"`
-	// Grupo: no contesta a RespuestaA, es parte de él —el tachado de un texto que se
-	// reemplaza— y van juntos.
+	// Grupo: no contesta a RespuestaA, va con él. Son los que alguien ha agrupado, o el tachado de
+	// un texto que se reemplaza.
 	Grupo bool `json:"grupo,omitempty"`
 	// Estado de revisión (/State): «Accepted», «Rejected», «Completed»… Va en
 	// inglés porque es lo que lee Acrobat; traducirlo lo rompería fuera de aquí.
 	// Vacío mientras nadie lo haya revisado.
 	Estado string `json:"estado,omitempty"`
+	// VistoPor son los que le han puesto la marca de visto: es de cada uno, y no una decisión.
+	VistoPor []string `json:"visto_por,omitempty"`
 }
 
 // AnotacionesDelDocumento lista las anotaciones de todas las páginas. Es lo que
@@ -1211,20 +1338,18 @@ func (d *PDFDoc) leerAnotacion(ad pdfDict, pagina int, tipo string) AnotacionLei
 	}
 	if s, ok := d.resolver(ad["M"]).(pdfString); ok {
 		leida.Fecha = decodificarTextoPDF(s)
-	}
-	if arr, ok := d.resolver(ad["C"]).(pdfArray); ok && len(arr) >= 3 {
-		c := [3]float64{
-			comoReal(d.resolver(arr[0])),
-			comoReal(d.resolver(arr[1])),
-			comoReal(d.resolver(arr[2])),
+		if cuando, ok := leerFechaPDF(leida.Fecha); ok {
+			leida.Cuando = cuando.Format(time.RFC3339)
 		}
+	}
+	if c, ok := rgbDeMK(d.resolver(ad["C"])); ok {
 		leida.Color = &c
 	}
 	l := &lienzo{d: d}
 	if tipo == "FreeText" {
 		// Su /C es el fondo: el suyo es el de la letra.
-		_, c := l.estiloDelTexto(ad)
-		leida.Color = &c
+		tam, c := l.estiloDelTexto(ad)
+		leida.Tamano, leida.Color = tam, &c
 	}
 	geometria := l.reales(ad["Vertices"])
 	if tipo == "Line" {
@@ -1233,9 +1358,7 @@ func (d *PDFDoc) leerAnotacion(ad pdfDict, pagina int, tipo string) AnotacionLei
 	for i := 0; i+1 < len(geometria); i += 2 {
 		leida.Puntos = append(leida.Puntos, [2]float64{geometria[i], geometria[i+1]})
 	}
-	if slices.Contains(tiposConTrazo, pdfName(tipo)) {
-		leida.Grosor, _, _ = l.bordeDeAnotacion(ad)
-	}
+	l.propiedadesLeidas(ad, &leida)
 	rt, _ := d.resolver(ad["RT"]).(pdfName)
 	leida.Grupo = rt == "Group" && ad["IRT"] != nil
 	f, _ := comoEntero(d.resolver(ad["F"]))
@@ -1294,12 +1417,26 @@ func (d *PDFDoc) AnotacionesDelDocumento() []AnotacionLeida {
 			out[i].RespuestaA = &p
 		}
 	}
-	for num, estado := range estados.ultimos() {
-		if p, ok := posicion[num]; ok {
-			out[p].Estado = estado
+	cortarVueltas(out)
+	for i := range out {
+		out[i].Grupo = out[i].Grupo && out[i].RespuestaA != nil
+	}
+	estados.decir(out, posicion)
+	return out
+}
+
+// cortarVueltas: si se contestan en redondo, uno abre el hilo. Sin él no colgarían de ninguno y no
+// se verían.
+func cortarVueltas(leidas []AnotacionLeida) {
+	vuelta := make([]int, len(leidas)) // en cuál se ha pasado por cada uno
+	for i := range leidas {
+		for j := i; vuelta[j] == 0 && leidas[j].RespuestaA != nil; j = *leidas[j].RespuestaA {
+			vuelta[j] = i + 1
+			if de := *leidas[j].RespuestaA; vuelta[de] == i+1 {
+				leidas[de].RespuestaA = nil
+			}
 		}
 	}
-	return out
 }
 
 // estadosDeRevision son las marcas de estado del documento. Revisar dos veces deja dos y
@@ -1307,10 +1444,28 @@ func (d *PDFDoc) AnotacionesDelDocumento() []AnotacionLeida {
 // dicen, la última. Solo el orden no basta, que Acrobat las escribe al revés.
 type estadosDeRevision struct {
 	marcas []marcaDeEstado
-	padre  map[int]int // objeto de la marca → aquel al que responde
+	vistos map[string][]marcaDeEstado // las de visto, de cada persona
+	padre  map[int]int                // objeto de la marca → aquel al que responde
 	// sabidos son los comentarios ya buscados: sin ellos, una cadena de veinte mil
 	// marcas se recorría entera por cada una.
 	sabidos map[int][2]int
+}
+
+// decir le pone a cada comentario su estado y quién lo ha visto; posicion es dónde está el de cada
+// objeto.
+func (e *estadosDeRevision) decir(leidas []AnotacionLeida, posicion map[int]int) {
+	for num, estado := range e.ultimos(e.marcas) {
+		if p, ok := posicion[num]; ok {
+			leidas[p].Estado = estado
+		}
+	}
+	for _, quien := range slices.Sorted(maps.Keys(e.vistos)) {
+		for num, visto := range e.ultimos(e.vistos[quien]) {
+			if p, ok := posicion[num]; ok && visto == estadoVisto {
+				leidas[p].VistoPor = append(leidas[p].VistoPor, quien)
+			}
+		}
+	}
 }
 
 type marcaDeEstado struct {
@@ -1321,7 +1476,7 @@ type marcaDeEstado struct {
 
 // anotar apunta la marca que lleve esta anotación y dice si lo era —y entonces no se
 // enumera— o es un comentario de verdad. Las del modelo «Marked» son la señal de leído
-// que cada uno se pone en Acrobat, no una decisión: tapaban el «Accepted» de antes.
+// que cada uno se pone en Acrobat, no una decisión: van aparte.
 func (e *estadosDeRevision) anotar(d *PDFDoc, a pdfObj, ad pdfDict) bool {
 	st, ok := d.resolver(ad["State"]).(pdfString)
 	if !ok {
@@ -1334,20 +1489,28 @@ func (e *estadosDeRevision) anotar(d *PDFDoc, a pdfObj, ad pdfDict) bool {
 	if suya, ok := a.(pdfRef); ok {
 		e.padre[suya.Num] = r.Num
 	}
-	if d.textoDe(ad["StateModel"]) != "Marked" {
-		e.marcas = append(e.marcas, marcaDeEstado{de: r.Num, estado: decodificarTextoPDF(st), fecha: fmt.Sprintf("%.16s", d.textoDe(ad["M"]))})
+	m := marcaDeEstado{de: r.Num, estado: decodificarTextoPDF(st), fecha: fmt.Sprintf("%.16s", d.textoDe(ad["M"]))}
+	switch {
+	case d.textoDe(ad["StateModel"]) == modeloDeVisto:
+		if e.vistos == nil {
+			e.vistos = map[string][]marcaDeEstado{}
+		}
+		quien := d.textoDe(ad["T"])
+		e.vistos[quien] = append(e.vistos[quien], m)
+	case EstadosDeRevision[m.estado]:
+		e.marcas = append(e.marcas, m)
 	}
 	return true
 }
 
-// ultimos es el estado que vale de cada comentario.
-func (e *estadosDeRevision) ultimos() map[int]string {
+// ultimos es el estado que vale de cada comentario, de esas marcas.
+func (e *estadosDeRevision) ultimos(marcas []marcaDeEstado) map[int]string {
 	type vale struct {
 		marcaDeEstado
 		hondo int
 	}
 	mejor := map[int]vale{}
-	for _, m := range e.marcas {
+	for _, m := range marcas {
 		num, hondo := e.comentarioDe(m.de)
 		ya, hay := mejor[num]
 		orden := cmp.Compare(hondo, ya.hondo)
@@ -1466,21 +1629,11 @@ func (e *estadosDeRevision) cuelgaDe(d *PDFDoc, a pdfObj, borrado func(num int) 
 	return borrado(num)
 }
 
-// anexarSinComentarios quita los comentarios de la lista de su página, con lo que cuelga
-// de ellos.
-func anexarSinComentarios(doc *PDFDoc, indices []int) ([]byte, error) {
-	if doc.seReescribeAlAnexar() {
-		return nil, fmt.Errorf("%w: la tabla de referencias estaba rota", ErrInvalidaFirmas)
-	}
-	todos := doc.comentariosEnumerados()
+// quitar saca esos comentarios de la lista de su página, con lo que cuelga de ellos.
+func (l listasDeAnotaciones) quitar(quitados []comentarioPropio) {
 	fuera := map[int]map[int]bool{} // página → lugares
 	borrados := map[int]bool{}
-	var quitados []comentarioPropio
-	for _, i := range indices {
-		if i < 0 || i >= len(todos) {
-			return nil, inputError(fmt.Sprintf("There is no comment number %d.", i+1))
-		}
-		c := todos[i]
+	for _, c := range quitados {
 		if fuera[c.pagina] == nil {
 			fuera[c.pagina] = map[int]bool{}
 		}
@@ -1488,7 +1641,42 @@ func anexarSinComentarios(doc *PDFDoc, indices []int) ([]byte, error) {
 		if c.num != 0 {
 			borrados[c.num] = true
 		}
-		quitados = append(quitados, c)
+	}
+	estados := estadosDeRevision{padre: map[int]int{}}
+	for i := range l.doc.paginas {
+		for _, a := range arrayResuelto(l.doc, l.doc.paginas[i].dict["Annots"]) {
+			if ad, ok := l.doc.resolver(a).(pdfDict); ok {
+				estados.anotar(l.doc, a, ad)
+			}
+		}
+	}
+	for i := range l.doc.paginas {
+		de := arrayResuelto(l.doc, l.doc.paginas[i].dict["Annots"])
+		var quedan pdfArray
+		for k, a := range de {
+			if !fuera[i][k] && !estados.cuelgaDe(l.doc, a, func(num int) bool { return borrados[num] }) {
+				quedan = append(quedan, a)
+			}
+		}
+		if len(quedan) < len(de) {
+			l.poner(i, quedan)
+		}
+	}
+}
+
+// anexarSinComentarios quita los comentarios de la lista de su página, con lo que cuelga
+// de ellos.
+func anexarSinComentarios(doc *PDFDoc, indices []int) ([]byte, error) {
+	if doc.seReescribeAlAnexar() {
+		return nil, fmt.Errorf("%w: la tabla de referencias estaba rota", ErrInvalidaFirmas)
+	}
+	todos := doc.comentariosEnumerados()
+	var quitados []comentarioPropio
+	for _, i := range indices {
+		if i < 0 || i >= len(todos) {
+			return nil, inputError(fmt.Sprintf("There is no comment number %d.", i+1))
+		}
+		quitados = append(quitados, todos[i])
 	}
 	if err := doc.admiteTocarComentarios(quitados, false); err != nil {
 		return nil, err
@@ -1497,27 +1685,8 @@ func anexarSinComentarios(doc *PDFDoc, indices []int) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	estados := estadosDeRevision{padre: map[int]int{}}
-	for i := range doc.paginas {
-		for _, a := range arrayResuelto(doc, doc.paginas[i].dict["Annots"]) {
-			if ad, ok := doc.resolver(a).(pdfDict); ok {
-				estados.anotar(doc, a, ad)
-			}
-		}
-	}
 	listas := listasDeAnotaciones{doc: doc, cambian: map[int]pdfArray{}}
-	for i := range doc.paginas {
-		de := arrayResuelto(doc, doc.paginas[i].dict["Annots"])
-		var quedan pdfArray
-		for k, a := range de {
-			if !fuera[i][k] && !estados.cuelgaDe(doc, a, func(num int) bool { return borrados[num] }) {
-				quedan = append(quedan, a)
-			}
-		}
-		if len(quedan) < len(de) {
-			listas.poner(i, quedan)
-		}
-	}
+	listas.quitar(quitados)
 	cambiados := map[int]objetoSalida{}
 	if err := listas.escribirEn(cambiados); err != nil {
 		return nil, err

@@ -5,18 +5,21 @@ package certipdf
 
 import (
 	"math"
+	"slices"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 )
 
 /*
 DÓNDE VA LA FIRMA VISIBLE: los MISMOS casos que `firmaPosicion.test.tsx`. Que quien no
 toca nada firma donde siempre ([56 56 296 130] en un A4); que cada posición cae dentro
 del papel en un A4, un A5, una apaisada, un tique y una MediaBox que no empieza en 0,0;
-que «firmar en todas» se calcula sobre la zona común; y que lo que se ENVÍA —las tres
+que en varias páginas se coloca en la primera de ellas; y que lo que se ENVÍA —las tres
 vías que dejan marca y la del certificado del sistema— lleva el recuadro elegido.
 */
 
@@ -43,7 +46,7 @@ func TestPosicionFirmaPorDefectoEsLaDeSiempre(t *testing.T) {
 		}
 	}
 	// Sin saber aún cómo es la página, lo mismo que antes.
-	if got := posicionFirma(cajaParaFirmar(nil, 1, false), FirmaAbajoIzquierda, 0); got != siempre {
+	if got := posicionFirma(cajaParaFirmar(nil, 1), FirmaAbajoIzquierda, 0); got != siempre {
 		t.Errorf("sin páginas = %v", got)
 	}
 }
@@ -140,18 +143,11 @@ func TestNingunaPosicionSeSaleDelPapel(t *testing.T) {
 
 func TestCajaParaFirmar(t *testing.T) {
 	paginas := []Pagina{{Numero: 1, Caja: cajaA4}, {Numero: 2, Caja: cajaA5}}
-	if got := cajaParaFirmar(paginas, 2, false); got != cajaA5 {
+	if got := cajaParaFirmar(paginas, 2); got != cajaA5 {
 		t.Errorf("la de la página 2 = %v", got)
 	}
-	if got := cajaParaFirmar(paginas, 9, false); got != cajaA4 {
+	if got := cajaParaFirmar(paginas, 9); got != cajaA4 {
 		t.Errorf("una página que no existe cae en la primera: %v", got)
-	}
-	if got, _ := cajaComun(paginas); got != (Rect{0, 0, 420, 595}) {
-		t.Errorf("la zona común = %v", got)
-	}
-	// En todas, la zona que comparten: no se sale de la más pequeña.
-	if r := posicionFirma(cajaParaFirmar(paginas, 1, true), FirmaArribaDerecha, 0); !dentroDe(r, cajaA5) {
-		t.Errorf("en todas, arriba a la derecha = %v se sale del A5", r)
 	}
 }
 
@@ -275,6 +271,78 @@ func TestFirmarElegirPosicionMandaEseRect(t *testing.T) {
 	}
 	if datos, _ = d.cambio().Datos.(map[string]any); datos["rect"] != (Rect{}) {
 		t.Errorf("sin firma visible el recuadro es %v", datos["rect"])
+	}
+}
+
+// TestFirmarEnVariasPaginas: las elegidas viajan por los cuatro caminos, y el recuadro se
+// coloca en la primera. Sin firma visible o en un campo no hay dibujo que repetir.
+func TestFirmarEnVariasPaginas(t *testing.T) {
+	d, w, objetos := firmarDePrueba(t, fyne.NewSize(1280, 800))
+	defer w.Close()
+	d.a.p.Contenido.Paginas[1].Rotacion = 90
+	casilla := func() *casillaNativa {
+		for _, o := range objetos() {
+			if c, ok := o.(*casillaNativa); ok && c.rotulo == "Firmar en varias páginas" {
+				return c
+			}
+		}
+		return nil
+	}
+	pintado := func(o fyne.CanvasObject) bool { return slices.Contains(objetos(), o) }
+	if !pintado(d.pagina) || pintado(d.cuales.entrada) {
+		t.Fatal("de entrada se firma en una sola página")
+	}
+	fyne.DoAndWait(func() { casilla().AlCambiar(true) })
+	if pintado(d.pagina) || !pintado(d.cuales.entrada) {
+		t.Fatal("en varias se escriben las páginas, no el número de una")
+	}
+	fyne.DoAndWait(func() { d.cuales.poner("3,2"); d.a.rehacer() })
+	if m, _ := primero[*miniaturaFirma](objetos()); m.pagina.Numero != 2 {
+		t.Errorf("se enseña la página %d, y la firma va en la 2", m.pagina.Numero)
+	}
+
+	quiero := posicionFirma(cajaA4, FirmaAbajoIzquierda, 90)
+	datos, _ := d.cambio().Datos.(map[string]any)
+	if datos["pagina"] != 1 || datos["rect"] != quiero || datos["todas_las_paginas"] != true || datos["paginas"] != "3,2" {
+		t.Errorf("a mano se manda %v", datos)
+	}
+	d.modo = "certificado"
+	datos, _ = d.cambio().Datos.(map[string]any)
+	if datos["Pagina"] != 1 || datos["Rect"] != quiero || datos["TodasLasPaginas"] != true || datos["Paginas"] != "3,2" {
+		t.Errorf("con certificado se manda %v", datos)
+	}
+	if o := d.opcionesDeFirma(); o.Pagina != 1 || o.Rect != quiero || !o.TodasLasPaginas || o.Paginas != "3,2" {
+		t.Errorf("con el del sistema se manda %+v", o)
+	}
+	fyne.DoAndWait(d.a.rehacer)
+	if !strings.Contains(textoDe(w.Canvas().Overlays().Top()), "Es una sola firma") {
+		t.Error("con certificado se dice que es una sola firma")
+	}
+
+	// Unas páginas que no hay no se mandan: el foco va al campo, que dice por qué.
+	d.modo, d.lienzo.trazos = "mano", [][][2]float64{{{0, 0}, {480, 148}}}
+	fyne.DoAndWait(func() { d.cuales.poner("9"); d.a.rehacer(); d.firmar() })
+	if d.a.p.dialogo != d.a || w.Canvas().Focused() != d.cuales.entrada {
+		t.Error("se ha firmado en una página que no hay")
+	}
+	d.a.p.doc, d.sistema.certs = &Documento{}, make([]certificados.Certificado, 1)
+	fyne.DoAndWait(d.prepararSistema)
+	if d.sistema.trabajando {
+		t.Error("con el certificado del sistema se prepara una firma en una página que no hay")
+	}
+
+	fyne.DoAndWait(func() { d.visible = false; d.a.rehacer() })
+	if casilla() != nil || pintado(d.cuales.entrada) {
+		t.Error("sin firma visible no se eligen páginas")
+	}
+	if datos, _ = d.cambio().Datos.(map[string]any); datos["todas_las_paginas"] != nil {
+		t.Errorf("sin firma visible se manda %v", datos)
+	}
+	d.visible = true
+	d.enCampo(&Campo{Nombre: "firma"})
+	fyne.DoAndWait(d.a.rehacer)
+	if casilla() != nil || d.opcionesDeFirma().TodasLasPaginas {
+		t.Error("en un campo del documento no se eligen páginas")
 	}
 }
 

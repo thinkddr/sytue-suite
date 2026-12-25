@@ -19,8 +19,9 @@ import {
 } from './private-drive-codec.js';
 import {
   publishDriveEntry,
+  retainedDriveIntent,
   saveDriveWriteIntent,
-  type DriveEntryHost,
+  type DriveIntentHost,
   type DriveWriteIntent,
 } from './private-drive-metadata.js';
 interface FolderIntent extends DriveWriteIntent {
@@ -30,7 +31,7 @@ interface FolderIntent extends DriveWriteIntent {
   parent: string;
   name: string;
 }
-export interface DriveCreateHost extends DriveEntryHost {
+export interface DriveCreateHost extends DriveIntentHost {
   validate: (item: DriveSummary, revision: string, signal: AbortSignal) => Promise<void>;
 }
 const encoder = new TextEncoder();
@@ -131,7 +132,7 @@ export async function createDriveFolder(
       ),
     ),
     key = 'drive_create_folder_' + input;
-  let stored = await cache.read(key);
+  let stored = await retainedDriveIntent(host, cache, key);
   if (stored === null) {
     const id = crypto.randomUUID(),
       now = new Date().toISOString(),

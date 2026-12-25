@@ -44,6 +44,7 @@ import { PlantillaOrgItems } from './PlantillaOrgItems';
 import { baseDescarga, exportExt, fijarPdfAccesible, pdfAccesible } from '../exportName';
 import { readSheetForCsv } from '../sheets/mando';
 import { BOM_UTF8, csvDeFilas, nombreCsv } from '../sheets/csv';
+import { regionHoja } from '../sheets/numfmt-mask';
 import { descargarBlob } from '../../pdf/imagenes';
 import { textoDelDocumento, textoPlanoDeDescarga } from '../recuento';
 import { getDiapositivas } from '../slides/mando';
@@ -415,7 +416,7 @@ function ArchivoMenu({ ctx }: { ctx: EditorContext }): JSX.Element {
   const descargarCsv = (): void => {
     const hoja = readSheetForCsv();
     if (!hoja) return;
-    const csv = BOM_UTF8 + csvDeFilas(hoja.filas);
+    const csv = BOM_UTF8 + csvDeFilas(hoja.filas, regionHoja().separador);
     descargarBlob(
       new Blob([csv], { type: 'text/csv;charset=utf-8' }),
       nombreCsv(baseDescarga(ctx.title), hoja.hoja),

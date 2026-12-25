@@ -16,6 +16,11 @@ import {
 import { digest } from './storage-file-codec.js';
 import type { MatrixReference, MatrixStorageScope } from './types.js';
 import type { StorageBlobPort } from './storage-files.js';
+/** Lo que cada equipo tiene suyo: sin su propia cola, dos nunca escribirían a la vez. */
+export interface ArtificialDevice {
+  queue: StorageJobs;
+  cache: EncryptedOfflineValues;
+}
 /** Los ids no se repiten nunca: ni tras borrar registros, ni entre dos equipos de una prueba. */
 let sequence = 0;
 export function storageWriteFixture(
@@ -58,6 +63,7 @@ export function storageWriteFixture(
     publication = target,
     rooms = [target.room_id, '!rotated:matrix.test'],
     externalBlobs?: StorageBlobPort,
+    { queue, cache: journal }: ArtificialDevice = { queue: jobs, cache },
   ) =>
     new StorageRepository(
       scope,
@@ -67,8 +73,8 @@ export function storageWriteFixture(
         prepare: async () => {
           await hooks.prepare?.();
         },
-        run: (name, action, signal) => jobs.run(name, action, signal),
-        exclusive: (action, signal) => jobs.exclusive('catalog', action, signal),
+        run: (name, action, signal) => queue.run(name, action, signal),
+        exclusive: (action, signal) => queue.exclusive('catalog', action, signal),
         assertOpen: () => {
           if (!open) throw new Error('closed artificial device');
         },
@@ -162,7 +168,7 @@ export function storageWriteFixture(
           return { id, product: scope.product, size_bytes: data.length, sha256: hash };
         },
       },
-      cache,
+      journal,
     );
   const journal = async () => {
     const bytes = await cache.read('j_job');
@@ -195,6 +201,16 @@ export function storageWriteFixture(
     sends,
     jobs,
     hooks,
+    /** El servidor ya no tiene ese registro, ni lo lista. */
+    lose: (event: string) => {
+      records.delete(event);
+      references.delete(event);
+    },
+    /** Otro equipo de la misma persona, sobre la misma bóveda. */
+    device: (name: string): ArtificialDevice => ({
+      queue: new StorageJobs(),
+      cache: memory.create(name, 'uploads'),
+    }),
     repository,
     journal,
     close: () => {

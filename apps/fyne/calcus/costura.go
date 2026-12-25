@@ -34,6 +34,8 @@ type modelo struct {
 	Sheets  []hoja           `json:"sheets"`
 	Protect *ProteccionLibro `json:"protect,omitempty"`
 	Names   []Nombre         `json:"names,omitempty"`
+	// Lost es lo que traía el fichero del que salió y el libro no guarda (perdidas.go).
+	Lost []string `json:"lost,omitempty"`
 }
 
 // hoja es una `SheetData` tal y como se ESCRIBE: solo con los mapas que tienen algo,
@@ -122,7 +124,7 @@ type hojaLeida struct {
 // Las únicas claves que este lienzo sabe leer. Cualquier otra en el JSON significa que
 // el documento tiene algo que no sabemos volver a escribir.
 var (
-	clavesModelo = map[string]bool{"active": true, "sheets": true, "protect": true, "names": true}
+	clavesModelo = map[string]bool{"active": true, "sheets": true, "protect": true, "names": true, "lost": true}
 	clavesHoja   = map[string]bool{
 		"id": true, "rowIds": true, "rowBase": true, "colIds": true, "colBase": true,
 		"name": true, "tabColor": true, "hidden": true, "hideGrid": true, "hideHeadings": true, "cells": true, "formats": true, "styles": true, "freeze": true, "condFormats": true,
@@ -179,7 +181,9 @@ func (c *Lienzo) Cargar(contenido string) bool {
 		c.poner(*m)
 	}
 	c.SoloLectura(!entendido)
+	c.tam = c.Libro.tamaño()
 	c.avisar()
+	c.decirPerdidas()
 	return entendido
 }
 
@@ -194,11 +198,12 @@ func leer(contenido string) (*leido, bool) {
 		Sheets  []hojaLeida `json:"sheets"`
 		Protect any         `json:"protect"`
 		Names   any         `json:"names"`
+		Lost    any         `json:"lost"`
 	}
 	if err := json.Unmarshal([]byte(contenido), &m); err != nil || len(m.Sheets) == 0 {
 		return nil, false
 	}
-	return &leido{activa: m.Active, hojas: m.Sheets, proteccion: protegerLibroDe(m.Protect), nombres: sanearNombres(m.Names)}, entendido(contenido, m.Sheets)
+	return &leido{activa: m.Active, hojas: m.Sheets, proteccion: protegerLibroDe(m.Protect), nombres: sanearNombres(m.Names), perdidas: sanearPerdidas(m.Lost)}, entendido(contenido, m.Sheets)
 }
 
 // leido es el documento ya interpretado, antes de montarlo en el libro.
@@ -207,6 +212,7 @@ type leido struct {
 	hojas      []hojaLeida
 	proteccion *ProteccionLibro
 	nombres    []Nombre
+	perdidas   []string
 }
 
 // entendido son las comprobaciones de Cargar: ninguna clave desconocida ni forma más nueva,
@@ -264,6 +270,7 @@ func (c *Lienzo) poner(m leido) {
 	}
 	c.Libro.f.proteccion = m.proteccion
 	c.Libro.f.nombres = m.nombres
+	c.Libro.perdidas = m.perdidas
 	c.Libro.f.activaVisible()
 	// El motor de NuevoLibroCon resuelve las estructuradas contra el libro TEMPORAL que
 	// se acaba de copiar; se rehace sobre este, que ya tiene sus tablas.
@@ -438,7 +445,7 @@ func enteroJS(v any) int {
 // celdas no vacías»), y cada una con su HTML: la que no se ha tocado sale con los
 // mismos bytes con los que entró.
 func (c *Lienzo) Serializar() string {
-	m := modelo{Active: c.Libro.Activa(), Protect: c.Libro.f.proteccion, Names: c.Libro.f.nombres}
+	m := modelo{Active: c.Libro.Activa(), Protect: c.Libro.f.proteccion, Names: c.Libro.f.nombres, Lost: c.Libro.perdidas}
 	for _, h := range c.Libro.f.hojas {
 		m.Sheets = append(m.Sheets, h.serializar())
 	}

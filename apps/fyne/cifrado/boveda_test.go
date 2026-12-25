@@ -16,7 +16,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	fynetest "fyne.io/fyne/v2/test"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -120,13 +119,13 @@ func (b *bancoBoveda) sembrar(clave []byte) {
 func TestPuertaBovedaAbreYEntregaLaBoveda(t *testing.T) {
 	b := nuevoBancoBoveda(t)
 	b.puerta.Iniciar(t.Context())
-	if b.puerta.Estado() != BovedaAbriendo || !b.puerta.vista.progreso.Visible() {
+	if b.puerta.Estado() != BovedaAbriendo || !b.puerta.vista.abriendo() {
 		t.Fatal("mientras abre, lo dice")
 	}
 	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || b.listas[0] == nil {
 		t.Fatalf("la bóveda nueva se crea y se entrega: %v", got)
 	}
-	if b.puerta.vista.otraVez.Visible() || b.puerta.vista.vaciar.Visible() || b.puerta.vista.progreso.Visible() {
+	if b.puerta.vista.ofrece(b.puerta.vista.otraVez) || b.puerta.vista.ofrece(b.puerta.vista.vaciar) || b.puerta.vista.abriendo() {
 		t.Fatal("abierta, no ofrece salidas")
 	}
 }
@@ -135,7 +134,7 @@ func TestPuertaBovedaSinClavePideEntrarYLuegoAbre(t *testing.T) {
 	b := nuevoBancoBoveda(t)
 	b.clave = nil
 	b.puerta.Iniciar(t.Context())
-	if got := b.esperar(); got != BovedaEntrar || !b.puerta.vista.entrar.Visible() {
+	if got := b.esperar(); got != BovedaEntrar || !b.puerta.vista.ofrece(b.puerta.vista.entrar) {
 		t.Fatalf("sin la clave en el dispositivo hay que entrar en Sytue ID: %v", got)
 	}
 	b.entrar = func(context.Context) error {
@@ -181,7 +180,7 @@ func TestPuertaBovedaSinClaveVaSolaASytueIDUnaVez(t *testing.T) {
 			continue
 		}
 		// La clave que trae sigue sin abrir: el botón, sin volver a ir.
-		if got != BovedaNoAbre || !b.puerta.vista.otraVez.Visible() {
+		if got != BovedaNoAbre || !b.puerta.vista.ofrece(b.puerta.vista.otraVez) {
 			t.Fatalf("si a la vuelta sigue sin abrir, lo dice: %v", got)
 		}
 		select {
@@ -200,7 +199,7 @@ func TestPuertaBovedaClaveQueNoAbreOfreceEntrarOVaciar(t *testing.T) {
 		t.Fatalf("con datos, una clave que no abre no se da por buena: %v", got)
 	}
 	v := b.puerta.vista
-	if v.mensaje.Text != "vault.wrongKeyDevice" || !v.otraVez.Visible() || !v.vaciar.Visible() || !v.reintenta.Visible() || v.confirmar.Visible() {
+	if v.pantalla.Descripcion != "vault.wrongKeyDevice" || !v.ofrece(v.otraVez) || !v.ofrece(v.vaciar) || !v.ofrece(v.reintenta) || v.confirmando() {
 		t.Fatal("hay que ofrecer volver a entrar, vaciar y reintentar")
 	}
 	if b.fake.RecordCount() != 1 {
@@ -209,7 +208,7 @@ func TestPuertaBovedaClaveQueNoAbreOfreceEntrarOVaciar(t *testing.T) {
 	// Sin la confirmación, vaciar no hace nada.
 	b.puerta.Vaciar(true)
 	fynetest.Tap(v.vaciar)
-	if !v.confirmar.Visible() || !v.vaciarYa.Disabled() {
+	if !v.confirmando() || !v.vaciarYa.Disabled() {
 		t.Fatal("vaciar pide antes marcar la casilla")
 	}
 	fynetest.Tap(v.vaciarYa)
@@ -245,15 +244,15 @@ func TestPuertaBovedaSinVaciarNoOfreceNiVacia(t *testing.T) {
 		t.Fatalf("con datos, una clave que no abre no se da por buena: %v", got)
 	}
 	v := b.puerta.vista
-	if !v.otraVez.Visible() || !v.reintenta.Visible() {
+	if !v.ofrece(v.otraVez) || !v.ofrece(v.reintenta) {
 		t.Fatal("sin vaciar, sigue ofreciendo volver a entrar y reintentar")
 	}
-	if v.vaciar.Visible() {
+	if v.ofrece(v.vaciar) {
 		t.Fatal("la puerta del Drive de paso ofrece vaciar")
 	}
 	b.puerta.PedirVaciado()
 	b.puerta.Vaciar(true)
-	if v.confirmar.Visible() || b.puerta.Estado() != BovedaNoAbre || b.fake.RecordCount() != 1 {
+	if v.confirmando() || b.puerta.Estado() != BovedaNoAbre || b.fake.RecordCount() != 1 {
 		t.Fatal("la puerta del Drive de paso vació")
 	}
 }
@@ -280,19 +279,19 @@ func TestPuertaBovedaFalloOfreceReintentar(t *testing.T) {
 		return nil, errors.New("sin red")
 	}
 	b.puerta.Iniciar(t.Context())
-	if got := b.esperar(); got != BovedaFallo || !b.puerta.vista.reintenta.Visible() || !b.puerta.vista.otraVez.Visible() || !b.puerta.vista.vaciar.Visible() {
+	if got := b.esperar(); got != BovedaFallo || !b.puerta.vista.ofrece(b.puerta.vista.reintenta) || !b.puerta.vista.ofrece(b.puerta.vista.otraVez) || !b.puerta.vista.ofrece(b.puerta.vista.vaciar) {
 		t.Fatalf("ante cualquier otro fallo, las mismas salidas: %v", got)
 	}
 	// Con su código corto debajo, sin el texto del error.
-	if !b.puerta.vista.codigo.Visible() || b.puerta.vista.codigo.Text != "other" {
-		t.Fatalf("el fallo no lleva su código: %q", b.puerta.vista.codigo.Text)
+	if b.puerta.vista.pantalla.Codigo == "" || b.puerta.vista.pantalla.Codigo != "other" {
+		t.Fatalf("el fallo no lleva su código: %q", b.puerta.vista.pantalla.Codigo)
 	}
 	b.puerta.cfg.abrir = pqvault.Open
 	fynetest.Tap(b.puerta.vista.reintenta)
 	if got := b.esperar(); got != BovedaLista {
 		t.Fatalf("reintentar abre: %v", got)
 	}
-	if b.puerta.vista.codigo.Visible() {
+	if b.puerta.vista.pantalla.Codigo != "" {
 		t.Fatal("abierta, el código del fallo de antes sigue a la vista")
 	}
 }
@@ -345,10 +344,10 @@ func TestPuertaBovedaFalloPasajeroNoOfreceVaciar(t *testing.T) {
 				t.Fatalf("%s %s: estado %v", producto, CodigoFallo(c.err), got)
 			}
 			v := b.puerta.vista
-			if !v.reintenta.Visible() || !v.otraVez.Visible() {
+			if !v.ofrece(v.reintenta) || !v.ofrece(v.otraVez) {
 				t.Fatalf("%s %s: sin reintentar o volver a entrar", producto, CodigoFallo(c.err))
 			}
-			switch ofrece := v.vaciar.Visible(); {
+			switch ofrece := v.ofrece(v.vaciar); {
 			case ofrece && !c.ofrecer:
 				t.Errorf("la puerta de %s ofrece vaciar ante un fallo pasajero (%s)", producto, CodigoFallo(c.err))
 			case !ofrece && c.ofrecer:
@@ -359,8 +358,8 @@ func TestPuertaBovedaFalloPasajeroNoOfreceVaciar(t *testing.T) {
 			if !c.ofrecer {
 				aviso = "matrix.failed"
 			}
-			if v.mensaje.Text != aviso {
-				t.Errorf("la puerta de %s ante %s dice %q, quiero %q", producto, CodigoFallo(c.err), v.mensaje.Text, aviso)
+			if v.pantalla.Descripcion != aviso {
+				t.Errorf("la puerta de %s ante %s dice %q, quiero %q", producto, CodigoFallo(c.err), v.pantalla.Descripcion, aviso)
 			}
 			if c.ofrecer {
 				continue
@@ -368,7 +367,7 @@ func TestPuertaBovedaFalloPasajeroNoOfreceVaciar(t *testing.T) {
 			// Ni llamándolo a mano: sin la salida en pantalla, no hay confirmación ni vaciado.
 			b.puerta.PedirVaciado()
 			b.puerta.Vaciar(true)
-			if v.confirmar.Visible() || b.puerta.Estado() != BovedaFallo || vaciados != 0 {
+			if v.confirmando() || b.puerta.Estado() != BovedaFallo || vaciados != 0 {
 				t.Errorf("la puerta de %s vació ante un fallo pasajero (%s)", producto, CodigoFallo(c.err))
 			}
 		}
@@ -402,8 +401,8 @@ func TestPuertaBovedaVaciadoFallidoSigueOfreciendoVaciar(t *testing.T) {
 	if got := b.esperar(); got != BovedaFallo || b.fake.RecordCount() != 1 {
 		t.Fatalf("el fallo al soltar vació o no dejó la puerta en fallo: %v", got)
 	}
-	if !b.puerta.vista.vaciar.Visible() {
-		t.Fatalf("tras un vaciado que falló (%s) la puerta no ofrece repetirlo", b.puerta.vista.codigo.Text)
+	if !b.puerta.vista.ofrece(b.puerta.vista.vaciar) {
+		t.Fatalf("tras un vaciado que falló (%s) la puerta no ofrece repetirlo", b.puerta.vista.pantalla.Codigo)
 	}
 	b.puerta.PedirVaciado()
 	b.puerta.Vaciar(true)
@@ -449,7 +448,7 @@ func TestPuertaBovedaDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
 			t.Fatalf("la puerta de drive vacía con una sola casilla (suelta %v)", v.suelta)
 		}
 		// Ni pulsando a mano el botón de peligro.
-		b.puerta.Vaciar(v.entiendo.Checked && v.suelta.Checked)
+		b.puerta.Vaciar(v.entiendo.Marcada && v.suelta.Marcada)
 		if vaciados != 0 || b.puerta.Estado() != BovedaFallo {
 			t.Fatal("la puerta de drive vació sin la casilla de soltar")
 		}
@@ -463,7 +462,7 @@ func TestPuertaBovedaDriveVaciarPideLaCasillaDeSoltar(t *testing.T) {
 			t.Fatalf("con las dos casillas la puerta de drive no vació: %d", vaciados)
 		}
 		// La confirmación siguiente empieza con las dos sin marcar.
-		if v.entiendo.Checked || v.suelta.Checked {
+		if v.entiendo.Marcada || v.suelta.Marcada {
 			t.Fatal("la confirmación de antes deja marcada una casilla")
 		}
 	}
@@ -483,24 +482,21 @@ func textosVaciarPuerta(t *testing.T, producto string, sinCopia func(context.Con
 		t.Fatalf("%s: el fallo al abrir no deja la puerta en fallo: %v", producto, got)
 	}
 	v := b.puerta.vista
-	if !v.vaciar.Visible() || !v.reintenta.Visible() || !v.otraVez.Visible() {
+	if !v.ofrece(v.vaciar) || !v.ofrece(v.reintenta) || !v.ofrece(v.otraVez) {
 		t.Fatalf("%s: la puerta no ofrece vaciar, reintentar y volver a entrar", producto)
 	}
+	aviso = v.pantalla.Descripcion
 	fynetest.Tap(v.vaciar)
 	if sinCopia != nil {
-		if v.confirmar.Visible() || !v.vaciar.Disabled() {
+		if v.confirmando() || !v.vaciar.Disabled() {
 			t.Fatalf("%s: la confirmación no espera a saber qué se pierde", producto)
 		}
 		b.esperar()
 	}
-	if !v.confirmar.Visible() {
+	if !v.confirmando() {
 		t.Fatalf("%s: vaciar no pidió confirmación", producto)
 	}
-	etiqueta, ok := v.confirmar.Objects[1].(*widget.Label)
-	if !ok {
-		t.Fatalf("%s: la confirmación no empieza por su título y su cuerpo", producto)
-	}
-	return v.mensaje.Text, etiqueta.Text, v.entiendo.Text
+	return aviso, v.pantalla.Descripcion, v.entiendo.Etiqueta
 }
 
 // En la puerta de Mail, el aviso del fallo y la confirmación de vaciar dicen lo que se
@@ -595,7 +591,7 @@ func TestPuertaBovedaRenovacionesSinFinMismaCuentaOfrecenReintentar(t *testing.T
 	if got := b.esperar(); got != BovedaFallo {
 		t.Fatalf("con la misma cuenta en la sesión la puerta no se cierra: %v", got)
 	}
-	if !b.puerta.vista.reintenta.Visible() || b.puerta.ofreceVaciar() {
+	if !b.puerta.vista.ofrece(b.puerta.vista.reintenta) || b.puerta.ofreceVaciar() {
 		t.Fatal("un fallo de la sesión ofrece reintentar y no vaciar")
 	}
 	rotando = false
@@ -675,7 +671,7 @@ func TestPuertaBovedaVaciarSinClaveTerminaAlVolverAEntrar(t *testing.T) {
 	b.clave = nil
 	b.puerta.PedirVaciado()
 	b.puerta.Vaciar(true)
-	if got := b.esperar(); got != BovedaEntrar || !b.puerta.vista.entrar.Visible() {
+	if got := b.esperar(); got != BovedaEntrar || !b.puerta.vista.ofrece(b.puerta.vista.entrar) {
 		t.Fatalf("sin clave, vaciar pide entrar: %v", got)
 	}
 	if antes != 0 || b.fake.RecordCount() != 1 {
@@ -783,8 +779,8 @@ func TestPuertaBovedaVaciarSoloLoQueSeVio(t *testing.T) {
 	//
 	// VISTO EN ROJO (2026-12-06): con la confirmación sin cerrar al vaciar, «sin vaciar, la
 	// puerta se queda sin salida o con la confirmación de antes armada (visible true)».
-	if v := b.puerta.vista; v.confirmar.Visible() || !v.vaciar.Visible() || !v.reintenta.Visible() {
-		t.Fatalf("sin vaciar, la puerta se queda sin salida o con la confirmación de antes armada (visible %v)", v.confirmar.Visible())
+	if v := b.puerta.vista; v.confirmando() || !v.ofrece(v.vaciar) || !v.ofrece(v.reintenta) {
+		t.Fatalf("sin vaciar, la puerta se queda sin salida o con la confirmación de antes armada (visible %v)", v.confirmando())
 	}
 }
 
@@ -880,20 +876,20 @@ func TestPuertaBovedaLaConfirmacionDeVaciarValeUnIntento(t *testing.T) {
 			fynetest.Tap(v.vaciar)
 			fynetest.Tap(v.entiendo)
 			c.pulsar(v)
-			if got := b.esperar(); got != c.estado || b.fake.RecordCount() != c.registros || c.codigo != "" && v.codigo.Text != c.codigo {
-				t.Fatalf("tras el intento: estado %v, %d registros, código %q", got, b.fake.RecordCount(), v.codigo.Text)
+			if got := b.esperar(); got != c.estado || b.fake.RecordCount() != c.registros || c.codigo != "" && v.pantalla.Codigo != c.codigo {
+				t.Fatalf("tras el intento: estado %v, %d registros, código %q", got, b.fake.RecordCount(), v.pantalla.Codigo)
 			}
 			fynetest.Tap(v.vaciarYa)
 			if b.puerta.Estado() != c.estado {
 				got := b.esperar()
 				t.Fatalf("un clic más vació sin volver a confirmar: %d registros, estado %v", b.fake.RecordCount(), got)
 			}
-			if v.confirmar.Visible() || v.entiendo.Checked || !v.vaciarYa.Disabled() || !v.vaciar.Visible() || !v.reintenta.Visible() {
-				t.Fatalf("la confirmación de antes sigue armada (visible %v, casilla %v) o falta una salida", v.confirmar.Visible(), v.entiendo.Checked)
+			if v.confirmando() || v.entiendo.Marcada || !v.vaciarYa.Disabled() || !v.ofrece(v.vaciar) || !v.ofrece(v.reintenta) {
+				t.Fatalf("la confirmación de antes sigue armada (visible %v, casilla %v) o falta una salida", v.confirmando(), v.entiendo.Marcada)
 			}
 			// Confirmándolo otra vez, se vacía lo de ahora.
 			fynetest.Tap(v.vaciar)
-			if !v.confirmar.Visible() || v.entiendo.Checked || !v.vaciarYa.Disabled() {
+			if !v.confirmando() || v.entiendo.Marcada || !v.vaciarYa.Disabled() {
 				t.Fatal("la confirmación vuelve con la casilla marcada")
 			}
 			fynetest.Tap(v.entiendo)
@@ -1000,13 +996,13 @@ func TestPuertaBovedaVaciarDuranteUnaFusionLoDiceSinRepetir(t *testing.T) {
 	b.puerta.Vaciar(true)
 	b.esperar()
 	v := b.puerta.vista
-	if v.mensaje.Text != "vault.releaseMerging" {
-		t.Fatalf("durante una fusión dice %q", v.mensaje.Text)
+	if v.pantalla.Descripcion != "vault.releaseMerging" {
+		t.Fatalf("durante una fusión dice %q", v.pantalla.Descripcion)
 	}
-	if v.codigo.Visible() || v.otraVez.Visible() {
+	if v.pantalla.Codigo != "" || v.ofrece(v.otraVez) {
 		t.Fatal("la fusión sale como un fallo (con su código o con «Volver a entrar»)")
 	}
-	if !v.vaciar.Visible() || !v.reintenta.Visible() {
+	if !v.ofrece(v.vaciar) || !v.ofrece(v.reintenta) {
 		t.Fatal("no deja vaciar cuando acabe, o reintentar")
 	}
 	select {
@@ -1042,6 +1038,18 @@ func TestPuertaBovedaIniciarVaciando(t *testing.T) {
 	}
 }
 
+// ofrece dice si `accion` está entre lo que se puede pulsar ahora en la tarjeta.
+func (v *vistaBoveda) ofrece(accion *ui.Boton) bool {
+	if accion == v.vaciar {
+		return v.pantalla.Discreta == fyne.CanvasObject(accion) && accion.Visible()
+	}
+	return slices.Contains(v.pantalla.Acciones, fyne.CanvasObject(accion))
+}
+
+// confirmando dice si la tarjeta pide confirmar el vaciado, y abriendo, si trabaja sola.
+func (v *vistaBoveda) confirmando() bool { return v.pantalla.Estado == ui.DesbloqueoBorrado }
+func (v *vistaBoveda) abriendo() bool    { return v.pantalla.Estado == ui.DesbloqueoAbriendo }
+
 // descripcionRetenida es el texto de la vista de la fuente retenida que enseña la
 // puerta: dice si se suelta aquí o desde la app del producto.
 func descripcionRetenida(t *testing.T, v *vistaBoveda) string {
@@ -1053,11 +1061,11 @@ func descripcionRetenida(t *testing.T, v *vistaBoveda) string {
 	if !ok || len(raiz.Objects) != 1 {
 		t.Fatalf("la fuente retenida no es la vista común: %#v", v.retenida.Objects[0])
 	}
-	vacio, ok := raiz.Objects[0].(*ui.Vacio)
+	aviso, ok := raiz.Objects[0].(*ui.Desbloqueo)
 	if !ok {
 		t.Fatalf("la fuente retenida no es la vista común: %#v", raiz.Objects[0])
 	}
-	return vacio.Descripcion
+	return aviso.Descripcion
 }
 
 // La fuente retenida (Retenida): la bóveda abre pero no se entrega; se cierra y la
@@ -1091,7 +1099,7 @@ func TestPuertaBovedaFuenteRetenida(t *testing.T) {
 		t.Fatal("la bóveda que no se entrega quedó abierta")
 	}
 	v := b.puerta.vista
-	if v.puerta.Visible() || !v.retenida.Visible() {
+	if v.pantalla.Visible() || !v.retenida.Visible() {
 		t.Fatal("no se enseña la fuente retenida en lugar de la puerta")
 	}
 	if d := descripcionRetenida(t, v); d != "vault.retiredBody vault.releaseSignIn" {
@@ -1113,7 +1121,7 @@ func TestPuertaBovedaFuenteRetenida(t *testing.T) {
 	if got := b.esperar(); got != BovedaLista || len(b.listas) != 1 || b.fake.RecordCount() != 0 {
 		t.Fatalf("tras soltar no se vació y entregó la bóveda: %v, %d entregas, %d registros", got, len(b.listas), b.fake.RecordCount())
 	}
-	if !v.puerta.Visible() || v.retenida.Visible() {
+	if !v.pantalla.Visible() || v.retenida.Visible() {
 		t.Fatal("abierta, la fuente retenida sigue a la vista")
 	}
 }
@@ -1190,7 +1198,7 @@ func TestPuertaBovedaRetenidaFallaEsUnFallo(t *testing.T) {
 	if got := b.esperar(); got != BovedaFallo || len(b.listas) != 0 {
 		t.Fatalf("sin saber si está retenida se entregó la bóveda: %v", got)
 	}
-	if mirada == nil || !mirada.Closed() || avisos != 0 || !b.puerta.vista.reintenta.Visible() {
+	if mirada == nil || !mirada.Closed() || avisos != 0 || !b.puerta.vista.ofrece(b.puerta.vista.reintenta) {
 		t.Fatal("el fallo dejó la bóveda abierta, avisó de una fuente retenida o no ofrece reintentar")
 	}
 }

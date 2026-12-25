@@ -222,8 +222,15 @@ func TestQueSeImprime(t *testing.T) {
 		}
 		for op, campos := range map[string]map[string]string{
 			PagePrint: {"paginas": "1"}, PageSheets: {"porhoja": "2"}, PagePoster: {"escala": "50", "papel": "300,300"}, "folleto": {"folleto": "1"},
+			"imagen": {"imagen": "1"},
 		} {
 			campos["anotaciones"] = ver
+			if op == "imagen" {
+				if got := hay(pintada(t, disponer(t, PagePrint, campos, d), 0)); got != quiere {
+					t.Errorf("como imagen con %q: %s", ver, got)
+				}
+				continue
+			}
 			if op == "folleto" {
 				op = PageSheets
 			}

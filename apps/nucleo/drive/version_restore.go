@@ -45,7 +45,7 @@ func (r *Repository) restoreVersion(ctx context.Context, request restoreRequest)
 			clear(work.Creation.Raw)
 		}
 	}()
-	found, err := r.cfg.Journal.Read(r.owner(), migrationNamespace, key, &work)
+	found, err := r.retained(key, &work)
 	if err != nil {
 		return err
 	}
@@ -152,12 +152,14 @@ func (r *Repository) checkRestoreVersionIntent(ctx context.Context, work rowWork
 	if err != nil {
 		return err
 	}
+	// El número que ve la persona puede no ser el suyo, si dos dispositivos subieron a la
+	// vez (numbered): cuál es lo dice la referencia guardada.
 	source, data, raw, err := r.readEntry(ctx, index)
 	clear(raw)
 	if err != nil {
 		return err
 	}
-	if data.Binary == nil || source.Version != request.Version || !source.restorableFile(request.File) {
+	if data.Binary == nil || !source.restorableFile(request.File) {
 		return ErrSource
 	}
 	expected, sum, err := r.contentReference(ctx, data.observation, source, *data.Binary)

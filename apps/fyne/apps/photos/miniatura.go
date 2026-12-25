@@ -209,10 +209,16 @@ func (m *Miniatura) FocusLost()   { m.enfocado = false; m.Refrescar() }
 func (m *Miniatura) TypedRune(r rune) {
 	if r == ' ' {
 		m.Tapped(nil)
+		return
 	}
+	// Los atajos de una letra son de la app también con una foto enfocada, como en la web.
+	ui.SubirRuna(m.lienzo(), r)
 }
 
-// TypedKey activa con Intro; las flechas, Inicio y Fin van a otra tesela.
+func (m *Miniatura) lienzo() fyne.Canvas { return fyne.CurrentApp().Driver().CanvasForObject(m) }
+
+// TypedKey activa con Intro; las flechas, Inicio y Fin van a otra tesela, y lo demás sube
+// a la app.
 func (m *Miniatura) TypedKey(e *fyne.KeyEvent) {
 	if ui.SubirEscape(m, e) { // Escape y «atrás» son del diálogo de encima
 		return
@@ -221,9 +227,10 @@ func (m *Miniatura) TypedKey(e *fyne.KeyEvent) {
 		m.Tapped(nil)
 		return
 	}
-	if m.AlFlecha != nil {
-		m.AlFlecha(e.Name)
+	if m.AlFlecha != nil && m.AlFlecha(e.Name) {
+		return
 	}
+	ui.SubirTecla(m.lienzo(), e) // Supr con fotos marcadas, por ejemplo
 }
 
 // MedidaMiniatura es el mínimo de la tesela SUELTA (una portada, una referencia): un

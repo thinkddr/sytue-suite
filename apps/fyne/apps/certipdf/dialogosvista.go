@@ -5,7 +5,6 @@ package certipdf
 
 import (
 	"cmp"
-	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -14,6 +13,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
 
 // El armazón de los diálogos de páginas: el `camposDeDialogo.tsx` de la web. A diferencia
@@ -39,6 +40,17 @@ func (p *Pantalla) abrirDialogoDeVista(d Dialogo) bool {
 		p.montarDialogo(p.t("wordcount.title"), ui.DialogoMD, func(a *dialogoAbierto) pintaDialogo { return nuevoDialogoRecuento(a).vista })
 	case DialogoTransiciones:
 		p.montarDialogo(p.t("pdf.trans.title"), ui.DialogoMD, func(a *dialogoAbierto) pintaDialogo { return nuevoDialogoTransiciones(a).vista })
+	case DialogoExportar, DialogoEnImagenes:
+		// Lo escrito en el formulario también sale.
+		p.conLasRespuestas(func() {
+			p.montarDialogo(p.t("pdf.export.title"), ui.DialogoMD, func(a *dialogoAbierto) pintaDialogo {
+				e := nuevoDialogoExportar(a)
+				if d == DialogoEnImagenes {
+					e.Formato = pdfoficina.PNG
+				}
+				return e.vista
+			})
+		})
 	case DialogoAcciones:
 		// Por la acción pasa el fichero, con sus respuestas.
 		p.conLasRespuestas(func() {
@@ -168,25 +180,71 @@ type campoDePaginas struct {
 	entrada *ui.Entrada
 	total   int
 	rehacer func()
+	// rotulo es la clave del suyo; vacío, «Páginas».
+	rotulo string
+	// Con conCuales se eligen además solo las pares, las apaisadas…; hojas son las del
+	// documento abierto. Si son menos que el total, no se sabe de cuál será.
+	conCuales bool
+	hojas     []Pagina
+	cuales    string
 }
 
 func nuevoCampoDePaginas(total int, rehacer func()) *campoDePaginas {
 	c := &campoDePaginas{entrada: entradaDialogo("1,3,5-8", 0), total: total, rehacer: rehacer}
-	c.entrada.AlCambiar(func(string) { c.rehacer() })
+	c.entrada.AlCambiar(func(s string) {
+		if strings.Contains(s, ":") {
+			c.entrada.PonerTexto(strings.ReplaceAll(s, ":", "")) // cuáles se elige en su lista
+			return
+		}
+		c.rehacer()
+	})
 	return c
 }
 
-func (c *campoDePaginas) texto() string { return strings.TrimSpace(c.entrada.Texto()) }
-
-// elegidas son las páginas; ninguna si no se entiende.
-func (c *campoDePaginas) elegidas() []int {
-	return paginasEscritas(cmp.Or(c.texto(), "1-"+strconv.Itoa(c.total)), c.total)
+// campoConCuales es el que además elige solo las pares, las impares, las apaisadas o las verticales.
+func (a *dialogoAbierto) campoConCuales() *campoDePaginas {
+	c := nuevoCampoDePaginas(a.total(), a.rehacer)
+	c.conCuales, c.hojas = true, a.p.Contenido.Paginas
+	return c
 }
 
-// cuantas son las elegidas; false si no se entiende.
+// texto es lo que se manda: «1-20:pares».
+func (c *campoDePaginas) texto() string {
+	escritas := strings.TrimSpace(c.entrada.Texto())
+	if !c.conCuales || c.cuales == "" {
+		return escritas
+	}
+	return escritas + ":" + c.cuales
+}
+
+// poner es lo contrario de texto.
+func (c *campoDePaginas) poner(texto string) {
+	escritas, cuales := partesDePaginas(texto)
+	c.cuales = cuales
+	c.entrada.PonerTexto(escritas)
+}
+
+// elegidas son las páginas; nil si no se entiende, y vacío si ninguna es como se pide.
+func (c *campoDePaginas) elegidas() []int { return paginasPedidas(c.texto(), c.total, c.hojas) }
+
+// cuantas son las elegidas; false si no se entiende o no hay ninguna.
 func (c *campoDePaginas) cuantas() (int, bool) {
 	n := len(c.elegidas())
 	return n, n > 0
+}
+
+// vale es la validación al enviar: si no, el foco va al campo, que dice por qué.
+func (c *campoDePaginas) vale(obligado bool) bool {
+	if obligado && c.texto() == "" && !c.entrada.Requerida() {
+		return false
+	}
+	_, bien := c.cuantas()
+	if !bien {
+		if l := fyne.CurrentApp().Driver().CanvasForObject(c.entrada); l != nil {
+			ui.Enfocar(l, c.entrada)
+		}
+	}
+	return bien
 }
 
 // en pone el campo en los del cambio, si hay algo escrito.
@@ -199,15 +257,59 @@ func (c *campoDePaginas) en(campos map[string]string) map[string]string {
 
 // vista es el campo con su nota; `vacio` es qué pasa si se deja así, y sin él van todas.
 func (c *campoDePaginas) vista(t func(string, i18n.Vars) string, vacio string, ancho float32) fyne.CanvasObject {
-	c.entrada.Ancho = ancho
-	c.entrada.Rotulo = t("pdf.dialog.organizar.pages", nil)
 	if vacio == "" {
 		vacio = t("pdf.insert.fromHint", nil)
 	}
-	nota := notaDialogo(vacio, ancho)
-	if _, ok := c.cuantas(); !ok {
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		nota = ui.NuevoParrafo(t("pdf.pages.invalid", i18n.Vars{"total": c.total}), tema.Texto2XS, ui.Normal, "danger-text", v).A(ancho)
+	return c.vistaCon(t, vacio, ancho)
+}
+
+// vistaCon es la misma, y sin `vacio` no dice nada mientras valga.
+func (c *campoDePaginas) vistaCon(t func(string, i18n.Vars) string, vacio string, ancho float32) fyne.CanvasObject {
+	c.entrada.Rotulo = t(cmp.Or(c.rotulo, "pdf.dialog.organizar.pages"), nil)
+	hueco := tema.Espacio(2)
+	c.entrada.Ancho = ancho
+	if c.conCuales {
+		c.entrada.Ancho = (ancho - hueco) / 2
 	}
-	return etiquetado(c.entrada.Rotulo, ancho, c.entrada, nota)
+	campo := etiquetado(c.entrada.Rotulo, c.entrada.Ancho, c.entrada)
+	if c.conCuales {
+		// La lista es un píxel más alta, y las dos se apoyan abajo.
+		baja := max(altoSelectNativoSM-c.entrada.MinSize().Height, 0)
+		campo = container.New(ui.Rejilla{Fijas: 2, Hueco: hueco},
+			container.New(ui.Margen{Arr: baja}, campo), c.selectorDeCuales(t, c.entrada.Ancho))
+	}
+	partes := []fyne.CanvasObject{campo}
+	if elegidas := c.elegidas(); len(elegidas) == 0 {
+		mal := t("pdf.error.pagesNone", nil)
+		if elegidas == nil {
+			mal = t("pdf.pages.invalid", i18n.Vars{"total": c.total})
+		}
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		partes = append(partes, ui.NuevoParrafo(mal, tema.Texto2XS, ui.Normal, "danger-text", v).A(ancho))
+	} else if vacio != "" {
+		partes = append(partes, notaDialogo(vacio, ancho))
+	}
+	return container.New(ui.Columna{Hueco: tema.Espacio(1)}, partes...)
+}
+
+// cualesPaginas son las del motor, en el orden de la web, con su rótulo.
+var cualesPaginas = []struct{ cuales, clave string }{
+	{"", "pdf.pages.all"},
+	{motor.SoloPares, "pdf.pages.even"},
+	{motor.SoloImpares, "pdf.pages.odd"},
+	{motor.SoloApaisadas, "pdf.pages.landscape"},
+	{motor.SoloVerticales, "pdf.pages.portrait"},
+}
+
+func (c *campoDePaginas) selectorDeCuales(t func(string, i18n.Vars) string, ancho float32) fyne.CanvasObject {
+	nombres, elegida := make([]string, len(cualesPaginas)), 0
+	for i, x := range cualesPaginas {
+		nombres[i] = t(x.clave, nil)
+		if x.cuales == c.cuales {
+			elegida = i
+		}
+	}
+	s := selectorDialogo(nombres, elegida, ancho, func(i int) { c.cuales = cualesPaginas[i].cuales; c.rehacer() })
+	s.Rotulo = t("pdf.pages.which", nil)
+	return etiquetado(s.Rotulo, ancho, s)
 }

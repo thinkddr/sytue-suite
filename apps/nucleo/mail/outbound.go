@@ -371,17 +371,13 @@ func (r *Repository) EnviosSaltados(parent context.Context) ([]api.MailEnvioSalt
 			clear(work.Envelope)
 			out = append(out, api.MailEnvioSaltado{MailScheduled: programado(row.ID, work.Input, work.Message, work.ReleaseAt), Descartable: true})
 		}
-		ids, err := sharedOutboundIDs(s)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
+		for _, id := range sharedOutboundIDs(s) {
 			if aqui[id] || vale[id] {
 				continue
 			}
 			job, err := r.readSharedJob(ctx, s, id)
 			clear(job.Envelope)
-			if errors.Is(err, ErrRecord) {
+			if ilegible(ctx, err) {
 				out = append(out, api.MailEnvioSaltado{MailScheduled: programado(id, job.Input, job.Message, job.ReleaseAt)})
 			}
 		}
@@ -822,31 +818,32 @@ func yaSalio(err error) error {
 // Existing accounts may predate it (or Sent/Drafts); connecting a mailbox must
 // not require manual folder setup before the first private send.
 func (r *Repository) ensureOutboundMailboxes(ctx context.Context, s storage.AtomicCatalogSnapshot) (storage.AtomicCatalogSnapshot, error) {
-	documents, err := r.list(ctx, s, "mailbox")
+	hay, roles, repetido := map[string]bool{}, map[string]bool{}, false
+	apartadas, err := r.recorrer(ctx, s, "mailbox", func(id string, raw []byte) error {
+		var box api.Mailbox
+		if err := propio(raw, id, &box); err != nil {
+			return err
+		}
+		repetido = repetido || box.Role != "" && roles[box.Role]
+		hay[id], roles[box.Role] = true, true
+		return nil
+	})
 	if err != nil {
 		return s, err
 	}
-	defer clearDocuments(documents)
-	roles := map[string]bool{}
-	for _, raw := range documents {
-		var box api.Mailbox
-		if json.Unmarshal(raw, &box) != nil {
-			return s, ErrRecord
-		}
-		if box.Role != "" {
-			if roles[box.Role] {
-				return s, ErrConflict
-			}
-			roles[box.Role] = true
-		}
+	if repetido {
+		return s, ErrConflict
 	}
 	changed := false
 	for _, role := range []struct{ id, name string }{{"drafts", "Drafts"}, {"sent", "Sent"}, {"scheduled", "Scheduled"}} {
 		if roles[role.id] {
 			continue
 		}
+		if apartadas > 0 {
+			return s, ErrRecord // puede ser una de las que no se pueden leer: no se crea otra
+		}
 		id := "builtin_" + role.id
-		if _, exists := documents[id]; exists {
+		if hay[id] {
 			return s, ErrConflict
 		}
 		raw, err := json.Marshal(api.Mailbox{ID: id, Name: role.name, Role: role.id})

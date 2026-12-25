@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // El FORMATO de una hoja de Calcus —estilos de celda, formato condicional y validaciones
@@ -171,6 +173,58 @@ type dataValidation struct {
 	// listaDe es el origen de una lista que viene de un rango o de un nombre («$A$1:$A$9»);
 	// el importador lo resuelve con las celdas del libro (resolverListas) y pasa a Formula.
 	listaDe string
+	// base es la celda desde la que cuentan las referencias relativas de su fórmula (0-based).
+	base [2]int
+}
+
+// en es la validación para el tramo que empieza en (col, fila): con sus referencias relativas
+// contadas desde ahí.
+func (v dataValidation) en(col, fila int) dataValidation {
+	for _, f := range []*string{&v.Formula, &v.listaDe} {
+		if *f != "" {
+			*f = correrFormula(*f, col-v.base[0], fila-v.base[1])
+		}
+	}
+	v.base = [2]int{col, fila}
+	return v
+}
+
+// correrFormula mueve las referencias relativas de una fórmula, con «=» delante o sin él.
+func correrFormula(f string, cols, filas int) string {
+	if cols == 0 && filas == 0 {
+		return f
+	}
+	if sin, con := strings.CutPrefix(f, "="); con {
+		return formula.ShiftRefs("="+sin, cols, filas)
+	}
+	return formula.ShiftRefs("="+f, cols, filas)[1:]
+}
+
+// calculada es el criterio que compara con una celda o con una fórmula —o con una hora—, que el
+// editor solo tiene como fórmula: dice lo mismo. false si no hay con qué comparar.
+func (v dataValidation) calculada(a, b string) (dataValidation, bool) {
+	entre := v.Op == "between" || v.Op == "notBetween"
+	if a == "" || entre && b == "" || !entre && simboloOp[v.Op] == "" {
+		return v, false
+	}
+	celda := A1Ref(v.base[1]+1, v.base[0]+1)
+	x, antes := celda, "ISNUMBER("+celda+"),"
+	switch {
+	case v.Type == "textLength":
+		x, antes = "LEN("+celda+")", ""
+	case v.Integer:
+		antes += "INT(" + celda + ")=" + celda + ","
+	}
+	switch v.Op {
+	case "between":
+		v.Formula = "=AND(" + antes + x + ">=" + a + "," + x + "<=" + b + ")"
+	case "notBetween":
+		v.Formula = "=AND(" + antes + "OR(" + x + "<" + a + "," + x + ">" + b + "))"
+	default:
+		v.Formula = "=AND(" + antes + x + simboloOp[v.Op] + a + ")"
+	}
+	v.Type, v.Op, v.A, v.B, v.Integer = "formula", "", "", "", false
+	return v, true
 }
 
 var reColorHex = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -247,6 +301,22 @@ func serialDeFecha(y, m, d int) float64 {
 		dias-- // antes del 1-mar-1900 el sistema 1900 va un día por detrás
 	}
 	return dias
+}
+
+// diasDe1904 son los que hay entre las dos cuentas de los días de Excel.
+const diasDe1904 = 1462
+
+// en1900 es un número de un libro que cuenta desde 1904 en la cuenta de aquí, si la celda lo
+// enseña como una fecha. Una hora o una duración no dependen de la cuenta.
+func (f *numFmtSpec) en1900(raw string) string {
+	if f == nil || f.ID != "date" && !formula.EnsenaElDia(f.Mask) {
+		return raw
+	}
+	n, ok := formula.ValorLiteral(raw).(float64)
+	if !ok {
+		return raw
+	}
+	return formula.FormatNumber(n + diasDe1904)
 }
 
 // fechaDeSerial es el día de un número de serie.

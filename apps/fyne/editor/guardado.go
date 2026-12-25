@@ -32,14 +32,20 @@ type Autoguardado struct {
 	enVuelo sync.Mutex
 }
 
+// ReintentoMS es RETRY_MS de `useDocument.ts`: cuánto se espera tras un guardado fallido.
+const ReintentoMS = 5000
+
 // Cambio rearma el reloj.
-func (a *Autoguardado) Cambio() {
+func (a *Autoguardado) Cambio() { a.En(a.Espera) }
+
+// En rearma el reloj con esa espera: la de un reintento.
+func (a *Autoguardado) En(espera time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.reloj != nil {
 		a.reloj.Stop()
 	}
-	a.reloj = time.AfterFunc(a.Espera, func() { _ = a.disparar() })
+	a.reloj = time.AfterFunc(espera, func() { _ = a.disparar() })
 }
 
 // Parar desarma el reloj sin guardar: el documento se ha cerrado.

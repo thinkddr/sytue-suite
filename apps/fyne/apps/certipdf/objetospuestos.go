@@ -46,6 +46,10 @@ type ObjetoPuesto struct {
 	Relleno string  `json:"relleno"`
 	Trazo   string  `json:"trazo"`
 	Grosor  float64 `json:"grosor"`
+	// Opacidad, de 0 a 1; sin ella, no deja ver nada de lo de debajo.
+	Opacidad *float64 `json:"opacidad"`
+	// Entera es la caja que tendría sin los recortes que le tapan una parte; sin ella, se ve entero.
+	Entera *Rect `json:"entera"`
 }
 
 func (o ObjetoPuesto) enPagina() int { return o.Pagina }
@@ -67,6 +71,8 @@ type objetosDelVisor struct {
 	// enTodas: el cambio va a todas las páginas donde está igual. enTodasAlLeer, que seguía así
 	// al guardarlo.
 	enTodas, enTodasAlLeer bool
+	// recortando: del elegido se mueve lo que se ve de él, y no él, hasta elegir otro.
+	recortando, recortandoAlLeer bool
 	// foco es el último que tuvo el teclado, contado desde uno, en la página enFoco.
 	foco, enFoco int
 }
@@ -110,6 +116,9 @@ func (p *Pantalla) seguirConLosObjetos(v *objetosDelVisor) {
 	}
 	p.elegirObjetos(v, e)
 	v.enTodas = v.enTodasAlLeer && len(e.ids) > 0
+	if v.recortandoAlLeer && len(e.ids) == 1 {
+		p.recortarObjeto(v, true)
+	}
 	if len(e.ids) == 0 {
 		p.zonaEnfocada, p.marcoEnfocado = p.marcoEnfocado, false
 	}
@@ -126,10 +135,16 @@ func (p *Pantalla) elegirObjetos(v *objetosDelVisor, e elegidos) {
 		}
 	}
 	v.enTodas = v.enTodas && slices.ContainsFunc(e.ids, func(id string) bool { return antes[id] })
-	v.elegidas = e
+	v.elegidas, v.recortando = e, false
 	if _, puestos := v.ahora(e); len(puestos) > 0 {
 		v.foco, v.enFoco = slices.Min(puestos)+1, e.pagina
 	}
+	p.ponerMarcos()
+}
+
+// recortarObjeto empieza a recortar el elegido, o lo deja.
+func (p *Pantalla) recortarObjeto(v *objetosDelVisor, si bool) {
+	v.recortando = si
 	p.ponerMarcos()
 }
 
@@ -184,6 +199,10 @@ func (p *Pantalla) marcoDeObjetos(v *objetosDelVisor, h *Hoja) *marcoMovil {
 		borrar:  func() { p.cambiarObjetos(v, e, map[string]any{"quitar": true}, nil, nil) },
 		abrir:   func() {},
 		soltar: func() {
+			if v.recortando {
+				p.recortarObjeto(v, false)
+				return
+			}
 			p.elegirObjetos(v, elegidos{})
 			p.enfocarZona() // para seguir desde ahí
 		},
@@ -211,6 +230,13 @@ func (p *Pantalla) marcoDeObjetos(v *objetosDelVisor, h *Hoja) *marcoMovil {
 	}
 	c.quieto = slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Fija })
 	c.lados = !slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Torcida })
+	if v.recortando && len(suyos) == 1 && !c.quieto {
+		c.entera, c.lados, c.teclas = &suyos[0].Rect, true, p.t("pdf.crop.notRedact")
+		if suyos[0].Entera != nil {
+			c.entera = suyos[0].Entera
+		}
+		return p.nuevoMarco(h, c, p.opcionesAlRecortar(v, e, suyos))
+	}
 	return p.nuevoMarco(h, c, p.opcionesDeObjetos(v, e, suyos, c.quieto, func(como string) {
 		rects := make([]Rect, len(suyos))
 		for i, o := range suyos {
@@ -269,6 +295,51 @@ func aspectoDe(elegidos []ObjetoPuesto) (a aspecto, hay bool) {
 	return a, hay
 }
 
+// opacidadDeObjetos es la de los elegidos, en tanto por ciento; vacía si no es la misma en todos.
+func opacidadDeObjetos(elegidos []ObjetoPuesto) string {
+	hay := make([]float64, len(elegidos))
+	for i, o := range elegidos {
+		if hay[i] = 100; o.Opacidad != nil {
+			hay[i] = math.Round(*o.Opacidad * 100)
+		}
+	}
+	if hay = slices.Compact(hay); len(hay) != 1 {
+		return ""
+	}
+	return strconv.FormatFloat(hay[0], 'f', -1, 64)
+}
+
+// recorteDeObjetos son los botones de recortar uno solo y de quitar los recortes que tengan.
+func (p *Pantalla) recorteDeObjetos(v *objetosDelVisor, e elegidos, suyos []ObjetoPuesto) []fyne.CanvasObject {
+	var fila []fyne.CanvasObject
+	if len(suyos) == 1 {
+		b := NuevaAccion(p.t("image.crop"), func() {
+			if !p.Trabajando {
+				p.recortarObjeto(v, !v.recortando)
+			}
+		})
+		b.Escalon, b.Peso, b.Tinta = tema.Texto2XS, ui.Normal, "primary-text"
+		p.decirPuesto(b, v.recortando)
+		fila = append(fila, altoTactil(b))
+	}
+	if slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Entera != nil }) {
+		fila = append(fila, enlaceBoton(p.t("image.removeCrop"), "primary-text", func() {
+			if !p.Trabajando {
+				p.cambiarObjetos(v, e, map[string]any{"sin_recorte": true}, nil, nil)
+			}
+		}))
+	}
+	return fila
+}
+
+// opcionesAlRecortar: mientras se recorta no se le hace nada más. Dicen en qué se está y cómo salir.
+func (p *Pantalla) opcionesAlRecortar(v *objetosDelVisor, e elegidos, suyos []ObjetoPuesto) fyne.CanvasObject {
+	variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	return enCajaDeOpciones(container.New(ui.Columna{Hueco: tema.Espacio(1)},
+		p.enFlujo(tema.Espacio(2), p.recorteDeObjetos(v, e, suyos)),
+		ui.NuevoParrafo(p.t("pdf.crop.notRedact"), tema.Texto2XS, ui.Normal, "text-muted", variante).A(20*tema.Rem)))
+}
+
 // rutaRotarIzquierda es el icono de girar en un espejo.
 const rutaRotarIzquierda = "M4 12a8 8 0 1 0 2.3-5.7M4 4v4.5h4.5"
 
@@ -280,7 +351,7 @@ func (p *Pantalla) opcionesDeObjetos(v *objetosDelVisor, e elegidos, suyos []Obj
 		}
 	}
 	accion := func(clave, tinta string, f func()) fyne.CanvasObject {
-		return altoTactil(enlaceBoton(p.t(clave), tinta, f))
+		return enlaceBoton(p.t(clave), tinta, f)
 	}
 	conCambio := func(clave string, cambio map[string]any) fyne.CanvasObject {
 		return accion(clave, "primary-text", func() { cambiar(cambio) })
@@ -298,7 +369,10 @@ func (p *Pantalla) opcionesDeObjetos(v *objetosDelVisor, e elegidos, suyos []Obj
 		fila = append(append(fila, p.girosDeObjetos(cambiar)...),
 			conCambio("slides.order.front", map[string]any{"orden": "frente"}),
 			conCambio("slides.order.back", map[string]any{"orden": "fondo"}),
-			altoTactil(p.menuDeAcomodo(acomodosSinIgualar, len(suyos), acomodar)))
+			altoTactil(p.menuDeAcomodo(acomodosSinIgualar, len(suyos), acomodar)),
+			container.New(ui.Fila{Hueco: tema.Espacio(1)}, ui.NuevoRotulo(p.t("pdf.opacity"), tema.Texto2XS, ui.Normal, "text"),
+				p.numeroDeLoElegido("pdf.opacity", opacidadDeObjetos(suyos), 1, 100, func(n float64) { cambiar(map[string]any{"opacidad": n / 100}) })))
+		fila = append(fila, p.recorteDeObjetos(v, e, suyos)...)
 	}
 	if v == &p.puestas || len(suyos) == 1 && !conTipo {
 		fila = append(fila, accion("pdf.edit.imageReplace", "primary-text", func() {
@@ -365,29 +439,46 @@ func (p *Pantalla) pinturaDeObjetos(suyos []ObjetoPuesto, cambiar func(map[strin
 	return fila
 }
 
-// colorDeObjetos es la muestra que abre los colores. Si no hay uno, no se enseña ninguno y su
-// nombre dice por qué.
+// colorDeObjetos es la muestra que abre los colores.
 func (p *Pantalla) colorDeObjetos(hex, clave, ninguno string, poner func(string)) fyne.CanvasObject {
-	nombre, sin := p.t(clave), conColor
+	m := p.muestraDeLoElegido(clave, poner)
+	m.ensenar(hex, p.t(clave), p.t(ninguno), p.t("pdf.objects.mixed"))
+	return p.barra.pista(m, m.muestra.Nombre)
+}
+
+// muestraDeLoElegido abre los colores desde el que enseña.
+func (p *Pantalla) muestraDeLoElegido(clave string, poner func(string)) *dianaMuestra {
+	var d *dianaMuestra
+	d = nuevaDianaMuestra(ui.NuevaMuestraColor(color.NRGBA{}, "", func() {
+		if p.Trabajando {
+			return
+		}
+		hex := ""
+		if d.sin == conColor {
+			hex = hexDe(d.muestra.Color)
+		}
+		p.elegirColor(p.t(clave), hex, poner)
+	}))
+	d.muestra.Lado = ladoMuestraBarra
+	return d
+}
+
+// ensenar pone ese color. Si no hay uno, «no» o vacío si no es uno solo, no se enseña ninguno y su
+// nombre dice por qué.
+func (d *dianaMuestra) ensenar(hex, nombre, ninguno, varios string) {
 	tinta, uno := tokens.ParseColor(hex)
+	d.sin = conColor
 	switch {
 	case hex == "no":
-		sin, nombre = sinColor, nombre+": "+p.t(ninguno)
+		d.sin, nombre = sinColor, nombre+": "+ninguno
 	case !uno:
-		sin, nombre = variosColores, nombre+": "+p.t("pdf.objects.mixed")
+		d.sin, nombre = variosColores, nombre+": "+varios
 	}
 	if !uno {
-		tinta, hex = tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant())), ""
+		tinta = tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	}
-	muestra := ui.NuevaMuestraColor(tinta, nombre, func() {
-		if !p.Trabajando {
-			p.elegirColor(p.t(clave), hex, poner)
-		}
-	})
-	muestra.Lado = ladoMuestraBarra
-	diana := nuevaDianaMuestra(muestra)
-	diana.sin = sin
-	return p.barra.pista(diana, nombre)
+	d.muestra.Color, d.muestra.Nombre = tinta, nombre
+	d.Refresh()
 }
 
 // cambiarObjetos cambia esos, con el fichero si se sustituyen por él, y los deja elegidos como
@@ -422,10 +513,10 @@ func (p *Pantalla) cambiarObjetos(v *objetosDelVisor, e elegidos, cambio map[str
 }
 
 func (p *Pantalla) aplicarObjetos(v *objetosDelVisor, c api.PDFCambio, mensaje string, despues porElegir, hecho func(bool)) {
-	enTodas := c.Op == "editar-imagen" && v.enTodas
+	enTodas, recortando := c.Op == "editar-imagen" && v.enTodas, c.Op == "editar-imagen" && v.recortando
 	p.Aplicar(c, p.t(mensaje), func(bien bool) {
 		if bien {
-			v.alLeer, v.enTodasAlLeer = &despues, enTodas // el documento nuevo aún se está leyendo
+			v.alLeer, v.enTodasAlLeer, v.recortandoAlLeer = &despues, enTodas, recortando // el documento nuevo aún se está leyendo
 		}
 		if hecho != nil {
 			hecho(bien)

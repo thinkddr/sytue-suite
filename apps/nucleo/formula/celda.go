@@ -23,6 +23,7 @@ var (
 	reCursiva = regexp.MustCompile(`(?is)^<i>(.*)</i>$`)
 
 	reEtiqueta = regexp.MustCompile(`<[^>]*>`)
+	reSalto    = regexp.MustCompile(`(?i)<br\s*/?>`)
 
 	escapador = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 	// El orden es el de `stripHtml` y da igual que sea de una pasada: `&amp;` va el
@@ -33,10 +34,13 @@ var (
 // EscaparHTML es `escapeHtml` de `sheets/format.ts`.
 func EscaparHTML(s string) string { return escapador.Replace(s) }
 
-// TextoCelda es `stripHtml` (y `rawText`): quita las etiquetas y decodifica las cinco
-// entidades que escribe un `contenteditable`. Es el texto crudo de la celda: el literal
-// o la fórmula.
+// TextoCelda es `stripHtml` (y `rawText`): quita las etiquetas —un `<br>` es un salto de
+// línea— y decodifica las cinco entidades que escribe un `contenteditable`. Es el texto crudo
+// de la celda: el literal o la fórmula.
 func TextoCelda(html string) string {
+	if strings.Contains(html, "<") {
+		html = reSalto.ReplaceAllString(html, "\n")
+	}
 	return desescapador.Replace(reEtiqueta.ReplaceAllString(html, ""))
 }
 
@@ -65,6 +69,16 @@ func (p PartesCelda) HTML() string {
 // Calcus y la protección del servidor, que comprueba que una celda bloqueada reescrita
 // es exactamente esto (office/model/proteccion_ajenas.go).
 func (d Desplazamiento) ReescribirCeldaEn(html, base string) string {
+	return ReescribirCelda(html, func(f string) string { return d.ReescribirFormulaEn(f, base) })
+}
+
+// RenombrarHojaEnCelda es RenombrarHoja en el HTML de una celda.
+func RenombrarHojaEnCelda(html, viejo, nuevo string) string {
+	return ReescribirCelda(html, func(f string) string { return RenombrarHoja(f, viejo, nuevo) })
+}
+
+// ReescribirCelda cambia la fórmula de una celda con `f`, conservando el envoltorio.
+func ReescribirCelda(html string, f func(formula string) string) string {
 	if html == "" {
 		return html
 	}
@@ -72,7 +86,7 @@ func (d Desplazamiento) ReescribirCeldaEn(html, base string) string {
 	if !strings.HasPrefix(raw, "=") {
 		return html
 	}
-	nuevo := d.ReescribirFormulaEn(raw, base)
+	nuevo := f(raw)
 	if nuevo == raw {
 		return html
 	}

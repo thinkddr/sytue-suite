@@ -58,6 +58,8 @@ type Deslizador struct {
 	// `<output>` de la web pero sin localizar.
 	TextoValor string
 	AlCambiar  func(float64)
+	// Inerte es `disabled`: se ve al 40 %, no se mueve y no entra en el tabulador.
+	Inerte bool
 	// AlDobleClic es el `onDblClick` (el editor de Photos vuelve el ajuste a 0). Se
 	// detecta a mano en Tapped y no con fyne.DoubleTappable: con esa interfaz Fyne
 	// retrasa cada clic suelto hasta descartar el segundo, y el pulgar llegaría tarde.
@@ -89,6 +91,7 @@ var (
 	_ fyne.Tappable     = (*Deslizador)(nil)
 	_ fyne.Draggable    = (*Deslizador)(nil)
 	_ fyne.Accessible   = (*Deslizador)(nil)
+	_ fyne.Disableable  = (*Deslizador)(nil)
 	_ desktop.Hoverable = (*Deslizador)(nil)
 )
 
@@ -108,6 +111,15 @@ func (d *Deslizador) Con(rotulo string) *Deslizador {
 // AccessibilityRole: Fyne 2.8.1 tiene cuatro roles y ninguno es `slider`, así que se
 // anuncia como botón. Está en los techos del toolkit.
 func (d *Deslizador) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
+
+// Disabled es `disabled`: con él, Fyne lo salta al tabular.
+func (d *Deslizador) Disabled() bool { return d.Inerte }
+
+// Enable lo vuelve a encender.
+func (d *Deslizador) Enable() { d.Inerte = false; d.Refresh() }
+
+// Disable lo apaga.
+func (d *Deslizador) Disable() { d.Inerte = true; d.Refresh() }
 
 // AccessibilityLabel es el rótulo y el valor, que es lo que junta un lector de pantalla
 // con `aria-label` + `aria-valuetext`.
@@ -177,6 +189,9 @@ func (d *Deslizador) MouseOut() {}
 
 // Tapped salta al punto pulsado, como hace el navegador al hacer clic en el carril.
 func (d *Deslizador) Tapped(e *fyne.PointEvent) {
+	if d.Inerte {
+		return
+	}
 	d.aX(e.Position.X)
 	defer d.soltar()
 	if d.AlDobleClic == nil {
@@ -192,6 +207,9 @@ func (d *Deslizador) Tapped(e *fyne.PointEvent) {
 
 // Dragged arrastra el pulgar.
 func (d *Deslizador) Dragged(e *fyne.DragEvent) { d.aX(e.Position.X) }
+
+// SinAtras: en el mínimo, el pulgar puede caer en el borde de la pantalla.
+func (d *Deslizador) SinAtras() bool { return true }
 
 // DragEnd no cambia el valor, que ya se fue avisando durante el arrastre: es lo que hace
 // el `onInput` de la web (y no `onChange`).
@@ -212,7 +230,7 @@ func (d *Deslizador) aX(x float32) {
 // Poner fija el valor dentro de sus topes y avisa.
 func (d *Deslizador) Poner(valor float64) {
 	v := min(max(valor, d.Min), d.Max)
-	if v == d.Valor {
+	if v == d.Valor || d.Inerte {
 		return
 	}
 	d.Valor = v
@@ -353,9 +371,13 @@ func (r *deslizadorRenderer) Refresh() {
 		r.recorrido.Pintar(n.Acento, color.NRGBA{})
 		r.pulgar.Pintar(n.Acento, color.NRGBA{})
 	} else {
+		acento := tema.Color("primary", v)
+		if r.d.Inerte {
+			acento = AtenuarSobre(acento, 0.4, "bg", v)
+		}
 		r.carril.Pintar(tema.Color("border", v), color.NRGBA{})
-		r.recorrido.Pintar(tema.Color("primary", v), color.NRGBA{})
-		r.pulgar.Pintar(tema.Color("primary", v), color.NRGBA{})
+		r.recorrido.Pintar(acento, color.NRGBA{})
+		r.pulgar.Pintar(acento, color.NRGBA{})
 	}
 	r.aro.Pintar(v)
 	r.Layout(r.d.Size())

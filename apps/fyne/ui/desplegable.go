@@ -627,6 +627,9 @@ type ElementoMenu struct {
 	// Marcada pone un tic al final, que es el `{presence === state ? <Icon check/>}`
 	// de la web: el estado activo de una lista de opciones dentro de un menú.
 	Marcada bool
+	// Parcial, con Marcada, pone una raya en vez del tic: lo llevan algunos de los elegidos
+	// y no todos (`aria-checked="mixed"`).
+	Parcial bool
 	// Actual es `aria-current` con `bg-menu-selected`: la opción vigente marcada por el
 	// FONDO y no por un tic (la presencia elegida del menú de estado de Sytue Rooms).
 	Actual bool
@@ -793,7 +796,11 @@ func (e *ElementoMenu) CreateRenderer() fyne.WidgetRenderer {
 		r.objetos = append(r.objetos, r.punto)
 	}
 	if e.Marcada {
-		r.tic = iconos.TrazoConTinta(iconos.Tic, e.tamTic(), r.tintaTic(texto))
+		marca := iconos.Tic
+		if e.Parcial {
+			marca = iconos.Menos
+		}
+		r.tic = iconos.TrazoConTinta(marca, e.tamTic(), r.tintaTic(texto))
 		r.objetos = append(r.objetos, r.tic.Objeto())
 	}
 	r.objetos = append(r.objetos, r.rotulo)

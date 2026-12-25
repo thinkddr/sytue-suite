@@ -23,6 +23,10 @@ import {
   type StorageFileSink,
   type StorageRepository,
 } from '../matrix/index.js';
+import {
+  fitDriveName as fitPrivateDriveName,
+  freeDriveName as freePrivateDriveName,
+} from '../matrix/private-drive-codec.js';
 import { fusionEnCurso } from './failure-code.js';
 import { PqVault, PqVaultError, type PqVaultOpenOptions } from './pq-vault.js';
 
@@ -139,7 +143,9 @@ export function createPrivateDriveGate(options: {
         storage.scope.product !== 'drive'
       )
         throw new MatrixSecurityError('identity');
-      const repository = new PrivateDriveRepository(storage);
+      const repository = new PrivateDriveRepository(storage, () =>
+        value.events.dispatchEvent(new Event('displaced')),
+      );
       const value: PrivateDriveSession = {
         client: vault,
         vault,
@@ -237,10 +243,13 @@ export function createPrivateDriveGate(options: {
   return { host, current };
 }
 
+/** Cada cuánto pasa lo descifrado a un `Blob`, que el navegador puede tener en el disco. */
+const blobPartBytes = 8 << 20;
 /**
- * Junta en memoria un fichero de Drive descifrado, con el tamaño que dice su fila:
- * los bytes solo salen tras el compromiso autenticado completo y se borran al
- * terminar, salga bien o mal. `run` hace la descarga con el sumidero que recibe.
+ * Junta un fichero de Drive descifrado, con el tamaño que dice su fila: solo sale tras el
+ * compromiso autenticado completo, y lo que quedó en memoria se borra al terminar, salga
+ * bien o mal. `run` hace la descarga con el sumidero que recibe. Va pasando a trozos de
+ * `Blob`: con todo en memoria, un vídeo grande no se podía descargar desde la web.
  */
 export async function collectPrivateDriveFile(options: {
   size: unknown;
@@ -248,16 +257,23 @@ export async function collectPrivateDriveFile(options: {
   type: string;
   run: (sink: StorageFileSink) => Promise<unknown>;
   check?: (() => void) | undefined;
+  progress?: ((bytes: number) => void) | undefined;
 }): Promise<Blob> {
   const { size, maximum } = options;
   if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > maximum)
     throw new MatrixSecurityError('unsupported');
   const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const parts: Blob[] = [];
   let bytes = 0,
+    held = 0,
     committed = false;
   const clear = () => {
     for (const chunk of chunks) chunk.fill(0);
-    chunks.length = 0;
+    chunks.length = held = 0;
+  };
+  const flush = () => {
+    if (chunks.length) parts.push(new Blob(chunks));
+    clear();
   };
   try {
     const sink: StorageFileSink = {
@@ -266,6 +282,9 @@ export async function collectPrivateDriveFile(options: {
         if (bytes + chunk.byteLength > size) throw new MatrixSecurityError('unsupported');
         bytes += chunk.byteLength;
         chunks.push(chunk.slice());
+        held += chunk.byteLength;
+        if (held >= blobPartBytes) flush();
+        options.progress?.(bytes);
         return Promise.resolve();
       },
       commit: () => {
@@ -275,13 +294,15 @@ export async function collectPrivateDriveFile(options: {
       },
       abort: () => {
         clear();
+        parts.length = 0;
         return Promise.resolve();
       },
     };
     await options.run(sink);
     options.check?.();
     if (!committed) throw new MatrixSecurityError('reference');
-    return new Blob(chunks, { type: options.type });
+    flush();
+    return new Blob(parts, { type: options.type });
   } finally {
     clear();
   }
@@ -611,16 +632,7 @@ export function closeSharedConsumerPrivateDrives(): Promise<void> {
   return sharedConsumerPrivateDrives.closeAll();
 }
 
-/** `name`, o «name (2).ext» y siguientes si ya está cogido (como `nombreLibre` en Go). */
-export function freePrivateDriveName(name: string, taken: ReadonlySet<string>): string {
-  if (!taken.has(name)) return name;
-  const dot = name.lastIndexOf('.');
-  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
-  for (let n = 2; ; n++) {
-    const candidate = `${base} (${n})${ext}`;
-    if (!taken.has(candidate)) return candidate;
-  }
-}
+export { fitPrivateDriveName, freePrivateDriveName };
 
 /** Lo que los ayudantes de carpetas usan del repositorio. */
 export type PrivateDriveFolders = Pick<

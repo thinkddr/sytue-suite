@@ -33,6 +33,9 @@ export {
   coerceBoolean,
   compareValues,
   formatNumber,
+  textoDeLiteral,
+  textoForzado,
+  valorLiteral,
 } from './values.js';
 export type { CellValue, ErrorCode } from './values.js';
 

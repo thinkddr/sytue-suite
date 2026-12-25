@@ -100,11 +100,11 @@ func TestFormulasPropiasSiguenALaInsercion(t *testing.T) {
 			[2][]any{},
 		},
 		{
-			"borrar la fila 3, que una fórmula cita: #¡REF!",
+			"borrar la fila 3, que una fórmula cita: #REF!",
 			mj{"deleteRows": true},
 			mj{
 				"A1": "1", "A2": "2", "A3": "4", "A4": "5", "A9": "<b>=SUM(A1:A4)</b>",
-				"B1": "=#¡REF!*2", "B2": "=Datos!A3+$A$4", "C1": "libre", "D1": "=Ventas!B1",
+				"B1": "=#REF!*2", "B2": "=Datos!A3+$A$4", "C1": "libre", "D1": "=Ventas!B1",
 			},
 			nil,
 			mj{"A1": "=Datos!A9", "A2": "=Datos!A1"},

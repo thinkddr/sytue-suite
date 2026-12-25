@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
 	"strings"
@@ -57,8 +58,8 @@ func TestElAutofiltroEscondeFilasYLaRejillaLasSalta(t *testing.T) {
 	lz := lienzoDePrueba()
 	lz.Cargar(hojaConFiltro)
 	ocultas := lz.Libro.FilasOcultas()
-	if len(ocultas) < 6 || !ocultas[1] || ocultas[2] || !ocultas[3] || ocultas[4] || ocultas[0] {
-		t.Fatalf("se esconden %v y tienen que ser las filas 2 y 4 (las de «Norte»)", ocultas[:6])
+	if len(ocultas) < 5 || !ocultas[1] || ocultas[2] || !ocultas[3] || ocultas[4] || ocultas[0] {
+		t.Fatalf("se esconden %v y tienen que ser las filas 2 y 4 (las de «Norte»)", ocultas)
 	}
 	r := lz.Rejilla
 	vw := r.vista()
@@ -85,7 +86,7 @@ func TestElAutofiltroEscondeFilasYLaRejillaLasSalta(t *testing.T) {
 // una casilla esconde sus filas.
 func TestElDesplegableDelAutofiltroFiltra(t *testing.T) {
 	lz := lienzoDePrueba()
-	lz.Cargar(`{"active":0,"sheets":[{"name":"H","cells":{"A1":"N","A2":"10","A3":"2","A4":"Ñu","A5":"Oso","A6":"Nube"},` +
+	lz.Cargar(`{"active":0,"sheets":[{"name":"H","cells":{"A1":"N","A2":"10","A3":"2","A4":"Ñu","A5":"Oso","A6":"Nube","B7":"x"},` +
 		`"autofilter":{"row":0,"c1":0,"c2":0}}]}`)
 	entradas := lz.Libro.ValoresFiltro(0)
 	valores := make([]string, 0, len(entradas))
@@ -107,6 +108,16 @@ func TestElDesplegableDelAutofiltroFiltra(t *testing.T) {
 	if zona, c := r.zonaEn(centro); zona != zonaFiltro || c.C != 0 {
 		t.Fatalf("bajo el «▾» está la zona %d", zona)
 	}
+	rotulo := fyne.NewPos(pos.X-10, centro.Y)
+	if _, si := r.filtroEn(rotulo); si {
+		t.Error("con el ratón, el rótulo abre el filtro")
+	}
+	t.Run("con el dedo", func(t *testing.T) {
+		conDedo(t)
+		if _, si := r.filtroEn(rotulo); !si {
+			t.Error("hay que acertar en los 16 px del «▾»")
+		}
+	})
 	r.Tapped(&fyne.PointEvent{Position: centro})
 	capas := w.Canvas().Overlays().List()
 	if len(capas) != 1 {
@@ -122,11 +133,11 @@ func TestElDesplegableDelAutofiltroFiltra(t *testing.T) {
 		t.Errorf("el desplegable arranca en x=%v y la columna A en %v", x, r.vista().x(0))
 	}
 	filas := filasDe(capas[0])
-	if len(filas) != 6 || !filas[0].casilla.Marcada {
+	if len(filas) != 7 || !filas[0].casilla.Marcada || !filas[1].casilla.Marcada {
 		t.Fatalf("el desplegable tiene %d filas", len(filas))
 	}
-	filas[3].Tapped(nil) // «Ñu»
-	if filas[3].casilla.Marcada || !lz.Libro.FilasOcultas()[3] {
+	filas[4].Tapped(nil) // «Ñu», tras «(Seleccionar todo)»
+	if filas[4].casilla.Marcada || !lz.Libro.FilasOcultas()[3] {
 		t.Error("quitar la casilla de «Ñu» no esconde su fila")
 	}
 
@@ -156,6 +167,57 @@ func TestElDesplegableDelAutofiltroFiltra(t *testing.T) {
 	}
 	if !lz.Libro.FilasOcultas()[1] {
 		t.Error("«Ñu» ya no está oculta en su fila nueva")
+	}
+}
+
+// TestElFiltroSeLeeSeBuscaYSeMarcaEntero es «el filtro lee los valores como la hoja…» de
+// sheets-entrada.test.tsx.
+func TestElFiltroSeLeeSeBuscaYSeMarcaEntero(t *testing.T) {
+	lz := lienzoDePrueba()
+	const dias = 12
+	celdas, formatos := append(make([]string, 0, dias+1), `"A1":"Día"`), make([]string, 0, dias)
+	for i := range dias {
+		celdas = append(celdas, fmt.Sprintf(`"A%d":"%d"`, i+2, 45366+i*20)) // 15/3/2024…
+		formatos = append(formatos, fmt.Sprintf(`"A%d":{"id":"date"}`, i+2))
+	}
+	lz.Cargar(`{"active":0,"sheets":[{"name":"H","cells":{` + strings.Join(celdas, ",") + `},"formats":{` +
+		strings.Join(formatos, ",") + `},"autofilter":{"row":0,"c1":0,"c2":0}}]}`)
+	w := test.NewTempWindow(t, lz)
+	w.Resize(fyne.NewSize(560, 600))
+	lz.abrirFiltro(0)
+	capa := w.Canvas().Overlays().Top()
+	rotulos := func() string {
+		filas := filasDe(capa)
+		out := make([]string, 0, len(filas))
+		for _, f := range filas {
+			out = append(out, f.casilla.Etiqueta)
+		}
+		return strings.Join(out, "|")
+	}
+	ocultos := func() []string { return lz.Libro.Autofiltro().Excl["0"] }
+	if !strings.HasPrefix(rotulos(), "sheet.filter.all|15/3/2024|4/4/2024|") {
+		t.Errorf("los valores salen %q", rotulos())
+	}
+	filasDe(capa)[0].Tapped(nil)
+	if len(ocultos()) != 12 {
+		t.Errorf("quitar «todo» deja %v", ocultos())
+	}
+	filasDe(capa)[1].Tapped(nil)
+	if len(ocultos()) != 11 || slices.Contains(ocultos(), "45366") || !filasDe(capa)[0].casilla.Parcial {
+		t.Errorf("marcar uno deja %v", ocultos())
+	}
+	// Con algo buscado, «todo» es lo que sale.
+	for _, o := range todos(capa) {
+		if e, ok := o.(*ui.Entrada); ok {
+			e.PonerTexto("/4/")
+		}
+	}
+	if rotulos() != "sheet.filter.all|4/4/2024|24/4/2024" {
+		t.Errorf("buscando salen %q", rotulos())
+	}
+	filasDe(capa)[0].Tapped(nil)
+	if len(ocultos()) != 9 {
+		t.Errorf("marcar los que salen deja %v", ocultos())
 	}
 }
 

@@ -24,26 +24,13 @@ type Options struct {
 	ResolveTable TableResolver
 }
 
-// clave identifica una celda o, con tipo ≠ 0, la dependencia SINTÉTICA de una columna o
-// fila entera: quien referencia A:A la registra y SetCell la invalida al escribir en esa
-// columna, para que SUM(A:A) recalcule también cuando aparece contenido más abajo.
+// clave identifica una celda.
 type clave struct {
-	hoja string
-	tipo uint8 // 0 celda, 1 columna entera (col), 2 fila entera (fila), 3 rango grande (hoja)
-	col  int
-	fila int
+	hoja      string
+	col, fila int
 }
 
-func celdaK(hoja string, col, fila int) clave { return clave{hoja: hoja, col: col, fila: fila} }
-func colK(hoja string, col int) clave         { return clave{hoja: hoja, tipo: 1, col: col} }
-func filaK(hoja string, fila int) clave       { return clave{hoja: hoja, tipo: 2, fila: fila} }
-
-// grandeK es la dependencia sintética de «un rango demasiado grande para expandirlo»
-// (más de topeDeps celdas): quien lo lee la registra y cualquier escritura en la hoja la
-// invalida. Es grosera a propósito —no sabemos qué celdas caen dentro sin recorrerlas—,
-// pero correcta: sin ella el rango no tenía ninguna dependencia y su caché quedaba rancia
-// para siempre. Es la `grandeDepKey` de la web.
-func grandeK(hoja string) clave { return clave{hoja: hoja, tipo: 3} }
+func celdaK(hoja string, col, fila int) clave { return clave{hoja, col, fila} }
 
 // volatiles son las funciones VOLÁTILES: su valor puede cambiar sin que cambie ninguna
 // celda que lean. NOW/TODAY/RAND/RANDBETWEEN/RANDARRAY dependen del reloj o del azar;
@@ -66,21 +53,27 @@ type celda struct {
 	raw       string
 	ast       *nodo // nil si es un literal
 	rota      bool  // la fórmula no parsea: vale #NAME?
-	deps      []clave
-	matriz    bool // fórmula de matriz CSE `{=…}`: evalúa celda a celda
-	seq       int  // orden de inserción: el de un Map de JavaScript
+	dependencias
+	matriz bool // fórmula de matriz CSE `{=…}`: evalúa celda a celda
+	seq    int  // orden de inserción: el de un Map de JavaScript
 	// sub dice si lleva un SUBTOTAL o un AGGREGATE: 0 sin mirar, 1 sí, 2 no.
 	sub uint8
 	// volatil: llama a NOW, RAND, OFFSET… (ver volatiles): se reevalúa en cada edición.
 	volatil bool
+	// conMatriz: al calcularla, algo se hizo elemento a elemento (ver Extension).
+	conMatriz bool
 }
 
 type entorno struct {
-	hoja       string
-	col, fila  int
-	ctx        *FnCtx
-	locales    map[string]Matrix // variables de LET y parámetros de LAMBDA, en mayúsculas
-	modoMatriz bool
+	hoja      string
+	col, fila int
+	ctx       *FnCtx
+	locales   map[string]Matrix // variables de LET y parámetros de LAMBDA, en mayúsculas
+	// matricial: quien pide el valor quiere una matriz —una fórmula CSE o un argumento que se
+	// lee entero, `SUMPRODUCT(LEN(A:A))`—. Fuera de ahí, una columna entera es la celda de la
+	// fila de la fórmula: `=A:A*2` en la fila 5 es A5*2, que es lo que dicen los libros de
+	// toda la vida.
+	matricial bool
 	// omitidos son los parámetros del LAMBDA en curso que no recibieron argumento (ISOMITTED).
 	omitidos map[string]bool
 }
@@ -105,19 +98,30 @@ type nombreDef struct {
 
 type usado struct{ maxCol, maxFila int }
 
-// topeDeps es el tope de celdas al expandir un rango como dependencias.
-const topeDeps = 200_000
+// profundidad son las fórmulas a medias, una dentro de otra, a partir de las que se deja de
+// bajar por recursión y se calcula antes lo que falta (adelantar).
+const profundidad = 200
 
 // Engine mantiene el grid de una o varias hojas, parsea las celdas «=», resuelve
 // referencias y rangos, evalúa por recursión memorizada recalculando solo lo sucio, y
 // detecta ciclos (#CIRC!). No es seguro para uso concurrente: quien lo comparte entre
 // gorrutinas lo guarda con su cerrojo.
 type Engine struct {
-	cells         map[clave]*celda
-	cache         map[clave]Value
-	revDeps       map[clave]map[clave]struct{}
-	computing     map[clave]struct{}
-	names         []string
+	// elementos: la fórmula en curso ha hecho algo elemento a elemento (celda.conMatriz).
+	elementos bool
+	cells     map[clave]*celda
+	cache     map[clave]Value
+	revDeps   map[clave]map[clave]struct{}
+	// rangos son los que leen las fórmulas, con sus valores mientras nada los cambie.
+	rangos rangos
+	// cambios sube con cada invalidación, derrame o ciclo: lo que se leía entretanto no se
+	// guarda.
+	cambios   int
+	computing map[clave]struct{}
+	names     []string
+	// hojas es cada hoja por su nombre y por su nombre en minúsculas: `=ventas!B4` es
+	// «Ventas», como en Excel, salvo que haya otra que se llame exactamente así.
+	hojas         map[string]string
 	clock         func() time.Time
 	rng           func() float64
 	tableResolver TableResolver
@@ -135,12 +139,17 @@ type Engine struct {
 	// todas. volatilesSucias dice que hubo una edición desde la última lectura.
 	volatiles       map[clave]struct{}
 	volatilesSucias bool
+	// matricesSucias dice que hubo una edición con matrices en el libro: puede que ahora
+	// derramen en otro sitio.
+	matricesSucias bool
 	// evaluadas cuenta las fórmulas evaluadas de verdad (no las servidas de la caché): la
 	// medida de «una edición solo reevalúa a sus dependientes».
 	evaluadas int
 	// profundidadLambda cuenta las llamadas anidadas a LAMBDA: una con nombre puede
 	// llamarse a sí misma, y sin tope colgaría la pestaña.
 	profundidadLambda int
+	// adelantado es la profundidad a la que ya se está calculando por adelantado (adelantar).
+	adelantado int
 }
 
 // New crea un motor. Sin hojas, nace con «Hoja1».
@@ -149,8 +158,10 @@ func New(o Options) *Engine {
 		cells:         map[clave]*celda{},
 		cache:         map[clave]Value{},
 		revDeps:       map[clave]map[clave]struct{}{},
+		rangos:        nuevosRangos(),
 		computing:     map[clave]struct{}{},
 		names:         []string{"Hoja1"},
+		hojas:         map[string]string{},
 		clock:         time.Now,
 		rng:           rand.Float64,
 		tableResolver: o.ResolveTable,
@@ -165,6 +176,9 @@ func New(o Options) *Engine {
 	if len(o.Sheets) > 0 {
 		e.names = slices.Clone(o.Sheets)
 	}
+	for _, n := range e.names {
+		e.anotarHoja(n)
+	}
 	if o.Now != nil {
 		e.clock = o.Now
 	}
@@ -172,6 +186,13 @@ func New(o Options) *Engine {
 		e.rng = o.Random
 	}
 	return e
+}
+
+func (e *Engine) anotarHoja(n string) {
+	if baja := jsLower(n); e.hojas[baja] == "" {
+		e.hojas[baja] = n
+	}
+	e.hojas[n] = n
 }
 
 // SheetNames son los nombres de las hojas, en orden.
@@ -200,9 +221,7 @@ func (e *Engine) SetHiddenRows(sheet string, filtradas, manuales []int) {
 		}
 		e.ocultas[sheet] = m
 	}
-	clear(e.cache)
-	clear(e.spills)
-	clear(e.coverage)
+	e.vaciarCache()
 }
 
 func (e *Engine) siguiente() int {
@@ -223,14 +242,18 @@ func (e *Engine) SetCell(sheet, a1, raw string) error {
 
 // SetCellAt es SetCell por coordenadas 0-based.
 func (e *Engine) SetCellAt(sheet string, col, row int, raw string) {
-	if !slices.Contains(e.names, sheet) {
+	if e.hojas[sheet] != sheet {
 		e.names = append(e.names, sheet)
+		e.anotarHoja(sheet)
 	}
 	k := celdaK(sheet, col, row)
 	old := e.cells[k]
 	if old != nil {
-		for _, d := range old.deps {
+		for _, d := range old.sueltas {
 			delete(e.revDeps[d], k)
+		}
+		for _, r := range old.rangos {
+			e.rangos.soltar(r, k)
 		}
 	}
 	delete(e.volatiles, k)
@@ -248,34 +271,31 @@ func (e *Engine) SetCellAt(sheet string, col, row int, raw string) {
 		}
 		e.prepararFormula(c, k)
 		e.cells[k] = c
-		e.anotarDeps(k, c.deps)
+		e.anotarDeps(k, c.dependencias)
 	}
 	e.invalidate(k)
-	// Invalida a quien vigila la COLUMNA o la FILA entera de esta celda (A:A / 1:1).
-	e.invalidate(colK(sheet, col))
-	e.invalidate(filaK(sheet, row))
-	// Y a quien lee un rango demasiado grande para vigilarlo celda a celda.
-	e.invalidate(grandeK(sheet))
 	// Las volátiles se reevalúan en cada edición, aunque no lean nada de lo editado. Se
 	// invalidan al LEER, no aquí: cargar 100.000 celdas con 10.000 RAND() serían mil
 	// millones de invalidaciones.
 	if len(e.volatiles) > 0 {
 		e.volatilesSucias = true
 	}
+	e.matricesSucias = e.matricesSucias || len(e.arrayAnchors) > 0
 	switch {
 	case !hadArrays && len(e.arrayAnchors) > 0:
 		// Aparece el primer array: purga la caché por si algún "" vacío quedó cacheado y
 		// ahora un derrame lo cubrirá.
-		clear(e.cache)
-		clear(e.spills)
-		clear(e.coverage)
-	case len(e.arrayAnchors) > 0:
+		e.vaciarCache()
+	case len(e.cache) > 0 && len(e.arrayAnchors) > 0:
 		// Con arrays presentes, cualquier edición puede crear o romper una colisión de
 		// derrame: revalida las anclas.
 		// ponytail: revalida TODAS las anclas por edición; índice de solapamiento si algún
 		// día hay muchísimos arrays en una misma hoja.
 		for _, a := range e.anclasEnOrden() {
-			e.invalidate(celdaK(a.hoja, a.col, a.fila))
+			ak := celdaK(a.hoja, a.col, a.fila)
+			if _, ok := e.cache[ak]; ok {
+				e.invalidate(ak)
+			}
 		}
 	}
 }
@@ -292,7 +312,7 @@ func (e *Engine) prepararFormula(c *celda, k clave) {
 			c.rota = true
 		} else {
 			c.ast = ast
-			c.deps = e.collectDeps(ast, Here{c.hoja, c.col, c.fila})
+			c.dependencias = e.collectDeps(ast, Here{c.hoja, c.col, c.fila})
 			if c.volatil = e.esVolatil(ast, map[string]struct{}{}); c.volatil {
 				e.volatiles[k] = struct{}{}
 			}
@@ -303,8 +323,11 @@ func (e *Engine) prepararFormula(c *celda, k clave) {
 	}
 }
 
-func (e *Engine) anotarDeps(k clave, deps []clave) {
-	for _, d := range deps {
+func (e *Engine) anotarDeps(k clave, deps dependencias) {
+	for _, r := range deps.rangos {
+		r.lectoras[k] = struct{}{}
+	}
+	for _, d := range deps.sueltas {
 		s := e.revDeps[d]
 		if s == nil {
 			s = map[clave]struct{}{}
@@ -326,7 +349,7 @@ func (e *Engine) anclasEnOrden() []ancla {
 /* ---------- Nombres definidos ---------- */
 
 var (
-	reNombre  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
+	reNombre  = regexp.MustCompile(`^[\p{L}_][\p{L}\p{M}\p{Nd}_.]*$`)
 	reCeldoso = regexp.MustCompile(`^\$?[A-Za-z]{1,3}\$?\d+$`)
 )
 
@@ -438,26 +461,52 @@ func (e *Engine) GetValue(sheet, a1 string) (Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	e.refrescarVolatiles()
+	e.ponerAlDia()
 	return e.evalCell(sheet, r.Col, r.Row), nil
 }
 
 // ValueAt es GetValue por coordenadas.
 func (e *Engine) ValueAt(sheet string, col, row int) Value {
-	e.refrescarVolatiles()
+	e.ponerAlDia()
 	return e.evalCell(sheet, col, row)
 }
 
-// refrescarVolatiles, si hubo una edición desde la última lectura, descarta la caché de las
-// volátiles y de lo que depende de ellas. Dentro de una misma lectura son consistentes: se
-// calculan una vez y se cachean, como en un recálculo de Excel.
-func (e *Engine) refrescarVolatiles() {
-	if !e.volatilesSucias {
-		return
+// ponerAlDia, si hubo una edición desde la última lectura, descarta la caché de las volátiles
+// y de lo que depende de ellas. Dentro de una misma lectura son consistentes: se calculan una
+// vez y se cachean, como en un recálculo de Excel.
+func (e *Engine) ponerAlDia() {
+	if e.volatilesSucias {
+		e.volatilesSucias = false
+		for k := range e.volatiles {
+			e.invalidate(k)
+		}
 	}
-	e.volatilesSucias = false
-	for k := range e.volatiles {
-		e.invalidate(k)
+	// Las matrices, antes que nada: al derramar cambian celdas que otra fórmula ya leyó vacías.
+	if e.matricesSucias {
+		e.matricesSucias = false
+		for _, a := range e.anclasEnOrden() {
+			e.calcularAncla(a)
+		}
+	}
+}
+
+// calcularAncla calcula una fórmula que puede derramar, si no lo está ya.
+func (e *Engine) calcularAncla(a ancla) {
+	k := celdaK(a.hoja, a.col, a.fila)
+	_, derramada := e.spills[k]
+	_, calculando := e.computing[k]
+	if !derramada && !calculando {
+		e.evalCell(a.hoja, a.col, a.fila)
+	}
+}
+
+// calcularAnclas calcula las matrices que podrían derramar hasta una celda: las de arriba a la
+// izquierda en su hoja (memorizado: barato tras la primera vez).
+func (e *Engine) calcularAnclas(sheet string, col, row int) {
+	for a, hay := e.siguienteAncla(0); hay; a, hay = e.siguienteAncla(a.seq) {
+		if a.hoja == sheet && a.col <= col && a.fila <= row {
+			e.calcularAncla(a)
+		}
 	}
 }
 
@@ -525,8 +574,14 @@ func (e *Engine) esVolatil(n *nodo, vistos map[string]struct{}) bool {
 		}
 		vistos[up] = struct{}{}
 		return e.esVolatil(def.ast, vistos)
-	case nUnary, nPercent:
+	case nUnary, nPercent, nImplicito, nDerrame:
 		return e.esVolatil(n.izq, vistos)
+	case nRefOp:
+		// Un rango con un extremo calculado lee celdas que nadie puede saber de antemano.
+		if n.str == ":" && e.rectanguloFijo(n) == nil {
+			return true
+		}
+		return e.esVolatil(n.izq, vistos) || e.esVolatil(n.der, vistos)
 	case nBinary:
 		return e.esVolatil(n.izq, vistos) || e.esVolatil(n.der, vistos)
 	default:
@@ -536,7 +591,7 @@ func (e *Engine) esVolatil(n *nodo, vistos map[string]struct{}) bool {
 
 // Recalc fuerza el cálculo de todas las celdas de fórmula.
 func (e *Engine) Recalc() {
-	e.refrescarVolatiles()
+	e.ponerAlDia()
 	var fs []*celda
 	for _, c := range e.cells {
 		if c.ast != nil || c.rota {
@@ -551,8 +606,69 @@ func (e *Engine) Recalc() {
 
 /* ---------- Interno ---------- */
 
+// vaciarCache olvida todo lo calculado.
+func (e *Engine) vaciarCache() {
+	clear(e.cache)
+	clear(e.spills)
+	clear(e.coverage)
+	e.rangos.olvidarTodos()
+}
+
+// sinCalcular es la fórmula de k si está sin calcular, y nil si no.
+func (e *Engine) sinCalcular(k clave) *celda {
+	c := e.cells[k]
+	if c == nil || c.ast == nil {
+		return nil
+	}
+	_, calculada := e.cache[k]
+	_, calculando := e.computing[k]
+	if calculada || calculando {
+		return nil
+	}
+	return c
+}
+
+// desmontar quita el derrame de k, si lo hay, y da las celdas que cubría.
+func (e *Engine) desmontar(k clave) []clave {
+	sp := e.spills[k]
+	if sp == nil {
+		return nil
+	}
+	delete(e.spills, k)
+	var libres []clave
+	for _, ck := range celdasDe(RefRange{sp.hoja, sp.c1, sp.r1, sp.c2, sp.r2})[1:] {
+		if e.coverage[ck] == k {
+			delete(e.coverage, ck)
+			libres = append(libres, ck)
+		}
+	}
+	return libres
+}
+
+// lectorasDe son las fórmulas que leen la celda k, menos las de los rangos ya avisados.
+func (e *Engine) lectorasDe(k clave) []clave {
+	var out []clave
+	for d := range e.revDeps[k] {
+		out = append(out, d)
+	}
+	e.rangos.cada(k.hoja, k.col, k.fila, func(r *rangoLeido) {
+		if !r.avisado {
+			for d := range r.lectoras {
+				out = append(out, d)
+			}
+		}
+		r.avisado = true
+		e.rangos.olvidar(r)
+	})
+	return out
+}
+
 // invalidate borra la caché de k y, recursivamente, la de todo lo que dependa de él.
 func (e *Engine) invalidate(k clave) {
+	if len(e.cache) == 0 && len(e.spills) == 0 && e.rangos.guardadas == 0 {
+		return
+	}
+	e.cambios++
 	pila := []clave{k}
 	visto := map[clave]struct{}{}
 	for len(pila) > 0 {
@@ -562,24 +678,14 @@ func (e *Engine) invalidate(k clave) {
 			continue
 		}
 		visto[cur] = struct{}{}
+		// Si una fórmula está sin calcular, nada de lo que cuelga de ella está calculado: ya se
+		// avisó. Sin esto, insertar una fila en un saldo de 5.000 lo recorría 5.000 veces.
+		if cur != k && e.sinCalcular(cur) != nil {
+			continue
+		}
 		delete(e.cache, cur)
-		// Si cur era el ancla de un derrame, desmóntalo: libera sus celdas cubiertas y
-		// propágales la invalidación.
-		if sp := e.spills[cur]; sp != nil {
-			delete(e.spills, cur)
-			for r := sp.r1; r <= sp.r2; r++ {
-				for c := sp.c1; c <= sp.c2; c++ {
-					ck := celdaK(sp.hoja, c, r)
-					if cubre, ok := e.coverage[ck]; ok && cubre == cur && (r != sp.r1 || c != sp.c1) {
-						delete(e.coverage, ck)
-						pila = append(pila, ck)
-					}
-				}
-			}
-		}
-		for d := range e.revDeps[cur] {
-			pila = append(pila, d)
-		}
+		pila = append(pila, e.desmontar(cur)...)
+		pila = append(pila, e.lectorasDe(cur)...)
 	}
 }
 
@@ -588,20 +694,19 @@ func (e *Engine) invalidate(k clave) {
 func (e *Engine) rebuildAllDeps() {
 	clear(e.revDeps)
 	clear(e.volatiles)
+	e.rangos = nuevosRangos()
 	for k, c := range e.cells {
-		c.deps = nil
+		c.dependencias = dependencias{}
 		if c.ast != nil {
 			// Un nombre redefinido puede hacer volátil (o dejar de serlo) a quien lo usa.
 			if c.volatil = e.esVolatil(c.ast, map[string]struct{}{}); c.volatil {
 				e.volatiles[k] = struct{}{}
 			}
-			c.deps = e.collectDeps(c.ast, Here{c.hoja, c.col, c.fila})
-			e.anotarDeps(k, c.deps)
+			c.dependencias = e.collectDeps(c.ast, Here{c.hoja, c.col, c.fila})
+			e.anotarDeps(k, c.dependencias)
 		}
 	}
-	clear(e.cache)
-	clear(e.spills)
-	clear(e.coverage)
+	e.vaciarCache()
 }
 
 func (e *Engine) evalCell(sheet string, col, row int) Value {
@@ -610,7 +715,8 @@ func (e *Engine) evalCell(sheet string, col, row int) Value {
 		return hit
 	}
 	if _, ok := e.computing[k]; ok {
-		return ErrCirc // ciclo: no se cachea aquí
+		e.cambios++ // ciclo: no se cachea aquí, ni en el rango que se esté leyendo
+		return ErrCirc
 	}
 	c := e.cells[k]
 	switch {
@@ -626,8 +732,11 @@ func (e *Engine) evalCell(sheet string, col, row int) Value {
 		e.cache[k] = ErrName
 		return ErrName
 	case c.ast == nil:
-		v := parseLiteral(c.raw)
+		v := ValorLiteral(c.raw)
 		e.cache[k] = v
+		return v
+	}
+	if v, ok := e.sinBajar(k); ok {
 		return v
 	}
 	e.computing[k] = struct{}{}
@@ -635,7 +744,64 @@ func (e *Engine) evalCell(sheet string, col, row int) Value {
 	v := e.evaluar(c, k)
 	delete(e.computing, k)
 	e.cache[k] = v
+	for _, r := range c.rangos {
+		r.avisado = false
+	}
 	return v
+}
+
+// sinBajar, si ya hay muchas fórmulas a medias, calcula antes lo que k necesita. Da su valor
+// si con eso ha quedado calculada.
+func (e *Engine) sinBajar(k clave) (Value, bool) {
+	hondo := len(e.computing)
+	if hondo <= e.adelantado || hondo%profundidad != 0 {
+		return nil, false
+	}
+	antes := e.adelantado
+	e.adelantado = hondo
+	defer func() { e.adelantado = antes }()
+	e.adelantar(k)
+	v, ok := e.cache[k]
+	return v, ok
+}
+
+// adelantar calcula lo que k necesita de abajo arriba y sin recursión: en un saldo que se
+// arrastra 50.000 filas (`=C1+B2`), pedir la última celda se comía la pila. Se fía de las
+// dependencias escritas; lo que se decide al evaluar (OFFSET) se calculará a su hora.
+func (e *Engine) adelantar(k clave) {
+	pila := []clave{k}
+	vistas := map[clave]struct{}{}
+	vistos := map[*rangoLeido]struct{}{}
+	apilar := func(d clave) {
+		if _, vista := vistas[d]; !vista && e.sinCalcular(d) != nil {
+			pila = append(pila, d)
+		}
+	}
+	for len(pila) > 0 {
+		cur := pila[len(pila)-1]
+		c := e.sinCalcular(cur)
+		if _, vista := vistas[cur]; c == nil || vista {
+			pila = pila[:len(pila)-1]
+			if c != nil {
+				e.evalCell(c.hoja, c.col, c.fila)
+			}
+			continue
+		}
+		vistas[cur] = struct{}{}
+		for _, d := range c.sueltas {
+			apilar(d)
+		}
+		for _, r := range c.rangos {
+			if _, visto := vistos[r]; visto {
+				continue // lo suyo ya está calculado, o encima en la pila
+			}
+			vistos[r] = struct{}{}
+			maxCol, maxFila := e.UsedRange(r.Sheet)
+			for _, d := range celdasDe(RefRange{r.Sheet, r.C1, r.R1, min(r.C2, maxCol), min(r.R2, maxFila)}) {
+				apilar(d)
+			}
+		}
+	}
 }
 
 // sinRed hace que un pánico dentro de una función de librería se propague en vez de
@@ -654,8 +820,29 @@ func (e *Engine) evaluar(c *celda, k clave) (v Value) {
 			}
 		}()
 	}
-	env := &entorno{hoja: c.hoja, col: c.col, fila: c.fila, ctx: &FnCtx{e, Here{c.hoja, c.col, c.fila}}, modoMatriz: c.matriz}
+	env := &entorno{hoja: c.hoja, col: c.col, fila: c.fila, ctx: &FnCtx{e, Here{c.hoja, c.col, c.fila}}, matricial: c.matriz}
+	antes := e.elementos
+	e.elementos = false
+	defer func() { c.conMatriz, e.elementos = e.elementos, antes }()
 	return e.finishCell(c.hoja, c.col, c.fila, k, e.evalNodeMatrix(c.ast, env))
+}
+
+// EvaluarMatriz es `evaluateMatrix`: evalúa una fórmula SIN escribirla, como si estuviera en
+// (col, row) de la hoja, y da todos sus valores.
+func (e *Engine) EvaluarMatriz(sheet, f string, col, row int) (m Matrix) {
+	e.ponerAlDia()
+	ast, err := parseFormula(f)
+	if err != nil {
+		return Matrix{{ErrName}}
+	}
+	if !sinRed {
+		defer func() {
+			if recover() != nil {
+				m = Matrix{{ErrValue}}
+			}
+		}()
+	}
+	return sinVacias(e.evalNodeMatrix(ast, &entorno{hoja: sheet, col: col, fila: row, ctx: &FnCtx{e, Here{sheet, col, row}}}))
 }
 
 // finishCell da el resultado de nivel superior de una celda: un array 1×1 colapsa a su
@@ -671,36 +858,39 @@ func (e *Engine) finishCell(sheet string, col, row int, k clave, m Matrix) Value
 		if filas == 0 || cols == 0 {
 			return ""
 		}
-		return m[0][0]
+		return ceroSiVacia(m[0][0])
 	}
 	if _, ok := e.arrayAnchors[k]; !ok {
 		e.arrayAnchors[k] = ancla{sheet, col, row, e.siguiente()}
 	}
 	c2, r2 := col+cols-1, row+filas-1
-	for r := row; r <= r2; r++ {
-		for c := col; c <= c2; c++ {
-			if r == row && c == col {
-				continue // el ancla no cuenta como choque
-			}
-			tk := celdaK(sheet, c, r)
-			_, ocupada := e.cells[tk]
-			cubre, cubierta := e.coverage[tk]
-			_, derramada := e.spills[tk]
-			if ocupada || (cubierta && cubre != k) || derramada {
-				return ErrSpill
-			}
+	cubiertas := celdasDe(RefRange{sheet, col, row, c2, r2})[1:] // sin el ancla
+	for _, tk := range cubiertas {
+		_, ocupada := e.cells[tk]
+		cubre, cubierta := e.coverage[tk]
+		_, derramada := e.spills[tk]
+		if ocupada || (cubierta && cubre != k) || derramada {
+			return ErrSpill
 		}
 	}
+	for _, tk := range cubiertas {
+		e.invalidate(tk) // alguien pudo leerla vacía antes de saber que esta fórmula derrama
+	}
+	e.cambios++
 	e.spills[k] = &derrame{sheet, col, row, c2, r2, m}
 	e.growUsed(sheet, c2, r2) // el derrame ocupa celdas: cuenta como rango usado
-	for r := row; r <= r2; r++ {
-		for c := col; c <= c2; c++ {
-			if r != row || c != col {
-				e.coverage[celdaK(sheet, c, r)] = k
-			}
-		}
+	for _, tk := range cubiertas {
+		e.coverage[tk] = k
 	}
-	return m[0][0]
+	return ceroSiVacia(m[0][0])
+}
+
+// ceroSiVacia es lo que da una fórmula que devuelve una celda vacía: 0, como en Excel.
+func ceroSiVacia(v Value) Value {
+	if esVacia(v) {
+		return 0.0
+	}
+	return v
 }
 
 // siguienteAncla emula el iterador VIVO de un Map: la primera ancla con seq mayor que
@@ -721,25 +911,14 @@ func (e *Engine) siguienteAncla(tras int) (ancla, bool) {
 func (e *Engine) coveredValue(sheet string, col, row int, k clave) Value {
 	anchor, ok := e.coverage[k]
 	if !ok && len(e.arrayAnchors) > 0 {
-		// Puede que un array aún no evaluado derrame aquí: evalúa las candidatas de arriba
-		// a la izquierda de la misma hoja (memorizado: barato tras la primera vez).
-		for a, hay := e.siguienteAncla(0); hay; a, hay = e.siguienteAncla(a.seq) {
-			if a.hoja != sheet || a.col > col || a.fila > row {
-				continue
-			}
-			ak := celdaK(a.hoja, a.col, a.fila)
-			_, derramada := e.spills[ak]
-			_, calculando := e.computing[ak]
-			if ak != k && !derramada && !calculando {
-				e.evalCell(a.hoja, a.col, a.fila)
-			}
-		}
+		// Puede que un array aún no evaluado derrame aquí.
+		e.calcularAnclas(sheet, col, row)
 		anchor, ok = e.coverage[k]
 	}
 	if ok {
 		if sp := e.spills[anchor]; sp != nil {
 			if r, c := row-sp.r1, col-sp.c1; r >= 0 && r < len(sp.matriz) && c >= 0 && c < len(sp.matriz[r]) {
-				return sp.matriz[r][c]
+				return ceroSiVacia(sp.matriz[r][c])
 			}
 		}
 	}
@@ -760,34 +939,6 @@ func (e *Engine) resolveTableRef(n *nodo, here Here) (*RefRange, Error) {
 		return nil, ErrRef
 	}
 	return rr, ""
-}
-
-func (e *Engine) parseRefText(text, defSheet string) *RefRange {
-	n, err := parseFormula(text)
-	if err != nil {
-		return nil
-	}
-	switch n.clase {
-	case nRef:
-		rr := toRefRange(n.a, defSheet)
-		return &rr
-	case nRange:
-		rr := e.rangeToRefRange(n, defSheet)
-		return &rr
-	default: // lo demás no nombra un rango
-	}
-	return nil
-}
-
-func hojaDe(ref CellRef, defSheet string) string {
-	if ref.Sheet != "" {
-		return ref.Sheet
-	}
-	return defSheet
-}
-
-func toRefRange(ref CellRef, defSheet string) RefRange {
-	return RefRange{hojaDe(ref, defSheet), ref.Col, ref.Row, ref.Col, ref.Row}
 }
 
 // UsedRange es `usedRange` de la web: la última columna y la última fila usadas de una
@@ -819,11 +970,20 @@ func (e *Engine) growUsed(sheet string, col, row int) {
 // fila 0 a la última USADA de la hoja (JAMÁS 1.048.575: invariante de escala) y una fila
 // entera, igual con las columnas. En una hoja vacía el límite es -1: rango vacío.
 func (e *Engine) rangeToRefRange(n *nodo, defSheet string) RefRange {
-	s := hojaDe(n.a, defSheet)
+	s := e.hojaDe(n.a.Sheet, defSheet)
 	rr := RefRange{s, min(n.a.Col, n.z.Col), min(n.a.Row, n.z.Row), max(n.a.Col, n.z.Col), max(n.a.Row, n.z.Row)}
-	u := e.used[s]
-	if u == nil {
-		u = &usado{-1, -1}
+	if n.eje == ejeNinguno {
+		return rr
+	}
+	u := usado{-1, -1}
+	tramo, ok := e.tramoDeHojas(s)
+	if !ok {
+		tramo = []string{s}
+	}
+	for _, h := range tramo {
+		if x := e.used[h]; x != nil {
+			u = usado{max(u.maxCol, x.maxCol), max(u.maxFila, x.maxFila)}
+		}
 	}
 	switch n.eje {
 	case ejeCol:
@@ -864,109 +1024,184 @@ func dimensionesRango(rr RefRange, tope int) (filas, cols int, ok bool) {
 	return filas, cols, true
 }
 
+// leer es lo que hay en una celda, distinguiendo la que no tiene nada de la que tiene un
+// texto vacío.
+func (e *Engine) leer(sheet string, col, row int) Value {
+	v := e.evalCell(sheet, col, row)
+	if v != "" {
+		return v
+	}
+	k := celdaK(sheet, col, row)
+	if _, ok := e.cells[k]; ok {
+		return v
+	}
+	if _, ok := e.coverage[k]; ok {
+		return v
+	}
+	return Vacia{}
+}
+
+// resolveRange son los valores de un rango, con las celdas vacías como Vacia.
 func (e *Engine) resolveRange(rr RefRange) Matrix {
+	if e.hojas[rr.Sheet] == "" {
+		// Un tramo de hojas son sus valores uno debajo de otro: lo que suma `SUM(Ene:Dic!B5)`.
+		tramo, _ := e.tramoDeHojas(rr.Sheet)
+		if len(tramo) == 0 {
+			return uno(ErrRef)
+		}
+		var out Matrix
+		for _, h := range tramo {
+			una := rr
+			una.Sheet = h
+			out = append(out, e.resolveRange(una)...)
+		}
+		return out
+	}
 	if rr.R2 < rr.R1 || rr.C2 < rr.C1 {
 		return Matrix{}
 	}
 	filas, cols, ok := dimensionesRango(rr, maxCeldasRango)
 	if !ok {
+		// `A1:XFD1048576`: más allá de lo usado todo está vacío.
+		maxCol, maxFila := e.UsedRange(rr.Sheet)
+		rr.C2, rr.R2 = min(rr.C2, max(rr.C1, maxCol)), min(rr.R2, max(rr.R1, maxFila))
+		filas, cols, ok = dimensionesRango(rr, maxCeldasRango)
+	}
+	if !ok {
 		return Matrix{{ErrRef}}
 	}
+	// Lo que leen muchas fórmulas (la tabla de un BUSCARV) se lee una vez.
+	var comun *rangoLeido
+	if filas*cols > celdasSueltas {
+		comun = e.rangos.de(rr)
+		comun.lecturas++
+		if comun.valores != nil {
+			return comun.valores
+		}
+	}
+	antes := e.cambios
 	out := make(Matrix, 0, filas)
 	for ri := range filas {
 		r := rr.R1 + ri
 		fila := make([]Value, 0, cols)
 		for ci := range cols {
 			c := rr.C1 + ci
-			fila = append(fila, e.evalCell(rr.Sheet, c, r))
+			fila = append(fila, e.leer(rr.Sheet, c, r))
 		}
 		out = append(out, fila)
 	}
-	return out
-}
-
-func clavesDe(rr RefRange) []clave {
-	if rr.R2 < rr.R1 || rr.C2 < rr.C1 {
-		return nil
-	}
-	filas, cols, ok := dimensionesRango(rr, topeDeps)
-	if !ok {
-		// ponytail: se vigila la hoja entera, no el rectángulo; si importara, un índice de
-		// rectángulos en SetCellAt.
-		return []clave{grandeK(rr.Sheet)}
-	}
-	out := make([]clave, 0, min(filas*cols, topeDeps))
-	for ri := range filas {
-		r := rr.R1 + ri
-		for ci := range cols {
-			c := rr.C1 + ci
-			out = append(out, celdaK(rr.Sheet, c, r))
-		}
+	if comun != nil && antes == e.cambios {
+		e.rangos.guardar(comun, out)
 	}
 	return out
 }
 
-// collectDeps expande las referencias del AST a claves (para invalidar). Un nombre se
-// expande a las dependencias de su definición, anclada en su hoja y con guarda de ciclos.
-func (e *Engine) collectDeps(raiz *nodo, here Here) []clave {
-	var keys []clave
-	guarda := map[string]struct{}{}
-	var walk func(n *nodo, sheet string)
-	// caminarNombre recorre la definición de un nombre (una sola vez: los recursivos no se cuelgan),
-	// resuelto desde la hoja `sheet`: un nombre de hoja manda sobre el del libro.
-	caminarNombre := func(up, sheet string) {
-		if clave, def, ok := e.nombre(up, sheet); ok {
-			if _, visto := guarda[clave]; !visto {
-				guarda[clave] = struct{}{}
-				walk(def.ast, def.hoja)
-			}
+// dependencias son las celdas y los rangos que lee una fórmula (para invalidar).
+type dependencias struct {
+	sueltas []clave
+	rangos  []*rangoLeido
+}
+
+// collectDeps son las del AST. Un nombre son las de su definición, anclada en su hoja y con
+// guarda de ciclos.
+func (e *Engine) collectDeps(raiz *nodo, here Here) dependencias {
+	d := buscaDeps{e: e, here: here, vistos: map[string]struct{}{}}
+	d.andar(raiz, here.Sheet)
+	return d.dependencias
+}
+
+type buscaDeps struct {
+	dependencias
+	e      *Engine
+	here   Here
+	vistos map[string]struct{}
+}
+
+func (d *buscaDeps) rango(rr RefRange) {
+	_, _, ok := dimensionesRango(rr, celdasSueltas)
+	switch {
+	case rr.R2 < rr.R1 || rr.C2 < rr.C1:
+	case !ok:
+		if r := d.e.rangos.de(rr); !slices.Contains(d.rangos, r) {
+			d.rangos = append(d.rangos, r)
 		}
+	default:
+		d.sueltas = append(d.sueltas, celdasDe(rr)...)
 	}
-	walk = func(n *nodo, sheet string) {
-		switch n.clase {
-		case nRef:
-			keys = append(keys, celdaK(hojaDe(n.a, sheet), n.a.Col, n.a.Row))
-		case nRange:
-			rr := e.rangeToRefRange(n, sheet)
-			// Eje entero: se vigila por COLUMNA o FILA (clave sintética), no celda a celda.
-			switch n.eje {
-			case ejeCol:
-				for c := rr.C1; c <= rr.C2; c++ {
-					keys = append(keys, colK(rr.Sheet, c))
-				}
-			case ejeFila:
-				for r := rr.R1; r <= rr.R2; r++ {
-					keys = append(keys, filaK(rr.Sheet, r))
-				}
-			default:
-				keys = append(keys, clavesDe(rr)...)
-			}
-		case nStructured:
-			// ponytail: si la tabla se REDIMENSIONA sin editar esta fórmula, el editor
-			// (dueño del mapa) debe recalcular; el motor resuelve en cada evaluación.
-			if rr, err := e.resolveTableRef(n, Here{sheet, here.Col, here.Row}); err == "" {
-				keys = append(keys, clavesDe(*rr)...)
-			}
-		case nName:
-			caminarNombre(strings.ToUpper(n.str), sheet)
-		case nUnary, nPercent:
-			walk(n.izq, sheet)
-		case nBinary:
-			walk(n.izq, sheet)
-			walk(n.der, sheet)
-		case nCall:
-			for _, a := range n.args {
-				walk(a, sheet)
-			}
-			// Una LAMBDA con nombre llamada como función: lo que lee su cuerpo también cuenta.
-			if up := strings.ToUpper(n.str); registro[up] == nil {
-				caminarNombre(up, sheet)
-			}
-		default: // una hoja del árbol (número, texto, booleano) no depende de nada
+}
+
+// nombre recorre la definición de un nombre (una sola vez: los recursivos no se cuelgan),
+// resuelto desde la hoja `sheet`: un nombre de hoja manda sobre el del libro.
+func (d *buscaDeps) nombre(up, sheet string) {
+	clave, def, ok := d.e.nombre(up, sheet)
+	if _, visto := d.vistos[clave]; ok && !visto {
+		d.vistos[clave] = struct{}{}
+		d.andar(def.ast, def.hoja)
+	}
+}
+
+func (d *buscaDeps) andar(n *nodo, sheet string) {
+	switch n.clase {
+	case nRef, nRange:
+		// Un tramo de hojas depende de lo mismo en cada una de ellas.
+		hojas, ok := d.e.tramoDeHojas(n.a.Sheet)
+		if !ok {
+			d.celdas(n, sheet)
 		}
+		for _, h := range hojas {
+			una := *n
+			una.a.Sheet, una.z.Sheet = h, h
+			d.celdas(&una, sheet)
+		}
+	case nRefOp:
+		if fijo := d.e.rectanguloFijo(n); fijo != nil {
+			if fijo.Sheet == "" {
+				fijo.Sheet = sheet
+			}
+			d.rango(*fijo)
+		}
+		d.andar(n.izq, sheet)
+		d.andar(n.der, sheet)
+	case nStructured:
+		// ponytail: si la tabla se REDIMENSIONA sin editar esta fórmula, el editor
+		// (dueño del mapa) debe recalcular; el motor resuelve en cada evaluación.
+		if rr, err := d.e.resolveTableRef(n, Here{sheet, d.here.Col, d.here.Row}); err == "" {
+			d.rango(*rr)
+		}
+	case nName:
+		d.nombre(strings.ToUpper(n.str), d.e.hojaDe(n.hoja, sheet))
+	case nUnary, nPercent, nImplicito, nDerrame:
+		d.andar(n.izq, sheet)
+	case nBinary:
+		d.andar(n.izq, sheet)
+		d.andar(n.der, sheet)
+	case nCall:
+		for _, a := range n.args {
+			d.andar(a, sheet)
+		}
+		// Una LAMBDA con nombre llamada como función: lo que lee su cuerpo también cuenta.
+		if up := strings.ToUpper(n.str); registro[up] == nil {
+			d.nombre(up, sheet)
+		}
+	default: // una hoja del árbol (número, texto, booleano) no depende de nada
 	}
-	walk(raiz, here.Sheet)
-	return keys
+}
+
+// celdas son las claves de una celda o de un rango.
+func (d *buscaDeps) celdas(n *nodo, sheet string) {
+	if n.clase == nRef {
+		d.sueltas = append(d.sueltas, celdaK(d.e.hojaDe(n.a.Sheet, sheet), n.a.Col, n.a.Row))
+		return
+	}
+	rr := d.e.rangeToRefRange(n, sheet)
+	// Un eje entero no acaba en lo usado hoy: el contenido puede crecer.
+	switch n.eje {
+	case ejeCol:
+		rr.R2 = sinFin
+	case ejeFila:
+		rr.C2 = sinFin
+	}
+	d.rango(rr)
 }
 
 /* ---------- Evaluación del AST ---------- */
@@ -987,9 +1222,9 @@ func (e *Engine) evalNode(n *nodo, env *entorno) Value {
 			return ErrName
 		}
 		return collapse(m)
-	case nRef:
-		return e.evalCell(hojaDe(n.a, env.hoja), n.a.Col, n.a.Row)
-	case nRange, nStructured:
+	case nErr:
+		return n.err
+	case nRef, nRange, nStructured, nRefOp, nImplicito, nDerrame:
 		return collapse(e.evalNodeMatrix(n, env))
 	case nUnary, nPercent:
 		v, err := CoerceNumber(e.evalNode(n.izq, env))
@@ -1002,7 +1237,7 @@ func (e *Engine) evalNode(n *nodo, env *entorno) Value {
 	case nCall:
 		return aEscalar(e.evalCall(n, env))
 	case nVacio:
-		return "" // argumento omitido: en blanco
+		return Vacia{} // argumento omitido
 	}
 	return ErrValue
 }
@@ -1026,8 +1261,9 @@ func (e *Engine) evalBinaryMatrix(n *nodo, env *entorno) Matrix {
 	lr, lc := dims(izq)
 	rr, rc := dims(der)
 	if lr <= 1 && lc <= 1 && rr <= 1 && rc <= 1 {
-		return Matrix{{applyBinary(n.str, en(izq, 0, 0, ""), en(der, 0, 0, ""))}}
+		return Matrix{{applyBinary(n.str, en(izq, 0, 0, Vacia{}), en(der, 0, 0, Vacia{}))}}
 	}
+	e.elementos = true
 	filas, cols := max(lr, rr), max(lc, rc)
 	out := make(Matrix, filas)
 	for r := range out {
@@ -1109,7 +1345,7 @@ func (e *Engine) evalCall(n *nodo, env *entorno) any {
 			valores := make([]Matrix, len(n.args))
 			omitidos := make([]bool, len(n.args))
 			for i, a := range n.args {
-				valores[i] = e.evalNodeMatrix(a, env)
+				valores[i] = e.evalNodeMatrix(a, env.enMatriz())
 				omitidos[i] = a.clase == nVacio
 			}
 			limpio := *env
@@ -1118,11 +1354,34 @@ func (e *Engine) evalCall(n *nodo, env *entorno) any {
 		}
 		return ErrName
 	}
-	// En una fórmula de matriz CSE, las funciones escalares se difunden celda a celda.
-	if env.modoMatriz && elementwise[nombre] {
-		return e.vectorizeCall(f, n.args, env)
+	antes := e.elementos
+	r := llamar(f, env.ctx, e.makeArgs(n.args, env))
+	if leenMatrices[nombre] {
+		e.elementos = antes
 	}
-	return f(env.ctx, e.makeArgs(n.args, env))
+	return r
+}
+
+// leenMatrices son las que calculan elemento a elemento lo que se les pasa sin que nadie se lo
+// pida: `SUMPRODUCT(A1:A3*B1:B3)` no es una fórmula de matriz en ninguna hoja de cálculo.
+var leenMatrices = map[string]bool{
+	"SUMPRODUCT": true, "MMULT": true, "MDETERM": true, "MINVERSE": true, "LOOKUP": true, "SUMX2MY2": true, "SUMX2PY2": true, "SUMXMY2": true,
+}
+
+// Extension es cuántas columnas y filas ocupa el resultado de una fórmula, y si es una fórmula
+// de matriz: si derrama o si algo se calculó elemento a elemento, como `=SUM(A1:A3*B1:B3)`. A
+// un fichero de Excel hay que decírselo: si no, lee ahí una sola celda de cada rango.
+func (e *Engine) Extension(sheet string, col, row int) (cols, filas int, matriz bool) {
+	k := celdaK(e.hojaDe(sheet, sheet), col, row)
+	c := e.cells[k]
+	if c == nil || c.ast == nil {
+		return 1, 1, false
+	}
+	e.ValueAt(sheet, col, row)
+	if d := e.spills[k]; d != nil {
+		return d.c2 - d.c1 + 1, d.r2 - d.r1 + 1, true
+	}
+	return 1, 1, c.conMatriz || c.matriz
 }
 
 func (e *Engine) makeArgs(nodos []*nodo, env *entorno) []*Arg {
@@ -1133,35 +1392,87 @@ func (e *Engine) makeArgs(nodos []*nodo, env *entorno) []*Arg {
 	return args
 }
 
-// vectorizeCall difunde una función escalar sobre sus argumentos-array (semántica CSE).
-// Si ningún argumento es array, es una llamada normal.
-func (e *Engine) vectorizeCall(f fn, nodos []*nodo, env *entorno) any {
-	mats := make([]Matrix, len(nodos))
-	filas, cols := 1, 1
-	for i, a := range nodos {
-		mats[i] = e.evalNodeMatrix(a, env)
-		mr, mc := dims(mats[i])
-		filas, cols = max(filas, mr), max(cols, mc)
+// enMatriz es el mismo entorno para quien lee una matriz entera.
+func (env *entorno) enMatriz() *entorno {
+	if env.matricial {
+		return env
 	}
-	if filas <= 1 && cols <= 1 {
-		return f(env.ctx, e.makeArgs(nodos, env))
+	otro := *env
+	otro.matricial = true
+	return &otro
+}
+
+// llamar llama a una función de la librería. Si pidió un solo valor de un argumento que tiene
+// varios (`LEN(A1:A3)`, `COUNTIF(A1:A9,C1:C3)`), se repite una vez por elemento y el resultado
+// es una matriz: un vector fila o columna se estira y lo que falta es #N/A. Al ir por
+// elementos puede pedir otro argumento más, y entonces se vuelve a empezar.
+func llamar(f fn, ctx *FnCtx, args []*Arg) any {
+	solo := f(ctx, args)
+	elevados := elevadosDe(args)
+	if elevados == 0 {
+		return finitoDe(solo)
 	}
-	out := make(Matrix, filas)
-	for r := range out {
-		out[r] = make([]Value, cols)
-		for c := range out[r] {
-			args := make([]*Arg, len(mats))
-			for i, m := range mats {
-				mr, mc := dims(m)
-				if mr == 0 {
-					mc = 1 // `m[0]?.length ?? 1`: solo cae al 1 sin primera fila
-				}
-				args[i] = scalarArg(difundido(m, mr, mc, r, c))
-			}
-			out[r][c] = aEscalar(f(env.ctx, args))
+	ctx.e.elementos = true
+	for {
+		out := porElementos(f, ctx, args)
+		if n := elevadosDe(args); n != elevados {
+			elevados = n
+			continue
+		}
+		return out
+	}
+}
+
+func elevadosDe(args []*Arg) int {
+	n := 0
+	for _, a := range args {
+		if a.elevado {
+			n++
 		}
 	}
+	return n
+}
+
+// porElementos es una pasada de llamar: la función, una vez por elemento de los argumentos
+// elevados. Se corta en cuanto pide otro más.
+func porElementos(f fn, ctx *FnCtx, args []*Arg) Matrix {
+	mats := make([]Matrix, len(args))
+	filas, cols, antes := 1, 1, elevadosDe(args)
+	for i, a := range args {
+		if a.elevado {
+			mats[i] = a.cruda()
+			mr, mc := dims(mats[i])
+			filas, cols = max(filas, mr), max(cols, mc)
+		}
+	}
+	out := make(Matrix, 0, filas)
+	for r := 0; r < filas && elevadosDe(args) == antes; r++ {
+		fila := make([]Value, cols)
+		for c := range fila {
+			de := slices.Clone(args)
+			for i, m := range mats {
+				if m != nil {
+					mr, mc := dims(m)
+					de[i] = matrizArg(uno(difundido(m, mr, mc, r, c)))
+				}
+			}
+			x := f(ctx, de)
+			if m, ok := x.(Matrix); ok {
+				x = en(m, 0, 0, ErrValue)
+			}
+			fila[c] = finitoDe(x)
+		}
+		out = append(out, fila)
+	}
 	return out
+}
+
+// finitoDe: un número infinito o indeterminado que devuelve una función es #NUM!.
+func finitoDe(v any) any {
+	if n, ok := v.(float64); ok {
+		return finito(n)
+	}
+	return v
 }
 
 // aEscalar colapsa el resultado de una función a un valor.
@@ -1193,7 +1504,7 @@ func (e *Engine) evalLet(n *nodo, env *entorno) any {
 		if a[i].clase != nName {
 			return ErrValue // el nombre debe ser un identificador
 		}
-		hijo.locales[strings.ToUpper(a[i].str)] = e.evalNodeMatrix(a[i+1], &hijo)
+		hijo.locales[strings.ToUpper(a[i].str)] = e.evalNodeMatrix(a[i+1], hijo.enMatriz())
 	}
 	return e.evalNodeMatrix(a[len(a)-1], &hijo)
 }
@@ -1233,7 +1544,7 @@ func (e *Engine) aplicarPorNombre(nombre string, valores []Matrix, env *entorno)
 	for i, m := range valores {
 		args[i] = matrizArg(m)
 	}
-	r := f(env.ctx, args)
+	r := llamar(f, env.ctx, args)
 	if err, ok := r.(Error); ok {
 		return nil, err
 	}
@@ -1242,7 +1553,7 @@ func (e *Engine) aplicarPorNombre(nombre string, valores []Matrix, env *entorno)
 
 // matrizArg es una matriz de valores como Arg: llamar a una función de la librería por su nombre.
 func matrizArg(m Matrix) *Arg {
-	return &Arg{sv: collapse(m), svOK: true, mv: m, mvOK: true, refOK: true}
+	return &Arg{mv: m, mvOK: true, uv: m, uvOK: true, refOK: true}
 }
 
 // parametroLambda es un parámetro de LAMBDA: su nombre en mayúsculas y si es opcional (`[x]`).
@@ -1297,7 +1608,7 @@ func (e *Engine) ejecutarLambda(lam *nodo, valores []Matrix, omitidosPorPosicion
 		case falta && !p.opcional:
 			return nil, ErrValue
 		case falta:
-			hijo.locales[p.nombre] = uno("")
+			hijo.locales[p.nombre] = uno(Vacia{})
 			hijo.omitidos[p.nombre] = true
 		default:
 			hijo.locales[p.nombre] = valores[i]
@@ -1340,6 +1651,7 @@ func (e *Engine) evalOrdenSuperior(nombre string, n *nodo, env *entorno) any {
 	if len(a) != quiere {
 		return ErrValue
 	}
+	env = env.enMatriz()
 	switch nombre {
 	case "MAP":
 		m := e.evalNodeMatrix(a[0], env)
@@ -1434,20 +1746,37 @@ func (e *Engine) makeArray(a []*nodo, env *entorno) any {
 // evalNameNode resuelve un nombre a una matriz: primero variable local de LET, luego
 // nombre definido (evaluado anclado en su hoja base). nil si el nombre no existe.
 func (e *Engine) evalNameNode(n *nodo, env *entorno) Matrix {
-	up := strings.ToUpper(n.str)
-	if local, ok := env.locales[up]; ok {
-		return local
+	if n.hoja == "" {
+		if local, ok := env.locales[strings.ToUpper(n.str)]; ok {
+			return local
+		}
 	}
-	clave, def, ok := e.nombre(up, env.hoja)
+	var m Matrix
+	if err := e.conNombre(n, env, func(ast *nodo, env *entorno) { m = e.evalNodeMatrix(ast, env) }); err != "" {
+		return uno(err)
+	}
+	return m
+}
+
+// conNombre hace algo con la definición de un nombre, anclada en su hoja. No hace nada si no
+// existe (o si es una variable de LET), y es #CIRC! si se nombra a sí mismo.
+func (e *Engine) conNombre(n *nodo, env *entorno, hacer func(ast *nodo, env *entorno)) Error {
+	up := strings.ToUpper(n.str)
+	if _, local := env.locales[up]; local && n.hoja == "" {
+		return ""
+	}
+	// `Hoja2!Total` es el nombre visto desde Hoja2: el suyo, si lo tiene.
+	clave, def, ok := e.nombre(up, e.hojaDe(n.hoja, env.hoja))
 	if !ok {
-		return nil
+		return ""
 	}
 	if _, ok := e.resolving[clave]; ok {
-		return uno(ErrCirc) // nombre recursivo
+		return ErrCirc // nombre recursivo
 	}
 	e.resolving[clave] = struct{}{}
 	defer delete(e.resolving, clave)
-	return e.evalNodeMatrix(def.ast, &entorno{hoja: def.hoja, ctx: env.ctx})
+	hacer(def.ast, &entorno{hoja: def.hoja, col: env.col, fila: env.fila, ctx: env.ctx, matricial: env.matricial})
+	return ""
 }
 
 func (e *Engine) evalNodeMatrix(n *nodo, env *entorno) Matrix {
@@ -1459,6 +1788,9 @@ func (e *Engine) evalNodeMatrix(n *nodo, env *entorno) Matrix {
 		}
 		return out
 	case nRange:
+		if fila := ejeEnLaFila(n, env); fila != nil {
+			return e.evalNodeMatrix(fila, env)
+		}
 		return e.resolveRange(e.rangeToRefRange(n, env.hoja))
 	case nStructured:
 		rr, err := e.resolveTableRef(n, Here{env.hoja, env.col, env.fila})
@@ -1467,7 +1799,13 @@ func (e *Engine) evalNodeMatrix(n *nodo, env *entorno) Matrix {
 		}
 		return e.resolveRange(*rr)
 	case nRef:
-		return uno(e.evalCell(hojaDe(n.a, env.hoja), n.a.Col, n.a.Row))
+		rr := e.toRefRange(n.a, env.hoja)
+		if e.hojas[rr.Sheet] == "" {
+			return e.resolveRange(rr)
+		}
+		return uno(e.leer(rr.Sheet, rr.C1, rr.R1))
+	case nRefOp, nImplicito, nDerrame:
+		return e.evalNodoRef(n, env)
 	case nCall:
 		return aMatriz(e.evalCall(n, env))
 	case nName:
@@ -1526,18 +1864,24 @@ func applyBinary(op string, lv, rv Value) Value {
 		}
 		return map[string]bool{"=": cmp == 0, "<>": cmp != 0, "<": cmp < 0, ">": cmp > 0, "<=": cmp <= 0, ">=": cmp >= 0}[op]
 	}
-	l, err := CoerceNumber(lv)
+	l, err := operando(lv)
 	if err != "" {
 		return err
 	}
-	r, err := CoerceNumber(rv)
+	r, err := operando(rv)
 	if err != "" {
 		return err
 	}
 	switch op {
 	case "+":
+		if casiIguales(l, -r) {
+			return 0.0
+		}
 		return finito(l + r)
 	case "-":
+		if casiIguales(l, r) {
+			return 0.0
+		}
 		return finito(l - r)
 	case "*":
 		return finito(l * r)
@@ -1550,6 +1894,27 @@ func applyBinary(op string, lv, rv Value) Value {
 		return finito(jsPow(l, r))
 	}
 	return ErrValue
+}
+
+// operando es un lado de una cuenta: el texto vacío no es un número; una celda vacía sí, un 0.
+func operando(v Value) (float64, Error) {
+	if v == "" {
+		return 0, ErrValue
+	}
+	return CoerceNumber(v)
+}
+
+// casiIguales dice si la resta de los dos es solo el error de redondeo de haberlos calculado
+// (0,3−0,2−0,1). Los enteros son exactos: su resta siempre cuenta.
+func casiIguales(a, b float64) bool {
+	if a == b {
+		return true
+	}
+	const tope = 1.0 / (1 << 48)
+	if d := math.Abs(a - b); !(d < math.Abs(a)*tope && d < math.Abs(b)*tope) { //nolint:staticcheck // así NaN tampoco lo es
+		return false
+	}
+	return a != math.Trunc(a) || b != math.Trunc(b)
 }
 
 // mismoA15 dice si dos números coinciden en 15 cifras significativas (0,1+0,2 = 0,3), como
@@ -1582,36 +1947,73 @@ func collapse(m Matrix) Value {
 	return ErrValue
 }
 
-// parseLiteral interpreta el texto crudo de una celda literal: número si parsea limpio
-// (admite «%» final), TRUE/FALSE, o el texto tal cual.
-func parseLiteral(raw string) Value {
-	t := jsTrim(raw)
-	if t == "" {
-		return ""
+// ejeAncho dice si son varias columnas (o filas) enteras, `A:C`.
+func ejeAncho(n *nodo) bool {
+	if n.eje == ejeCol {
+		return n.a.Col != n.z.Col
 	}
-	switch jsUpper(t) {
-	case "TRUE":
-		return true
-	case "FALSE":
-		return false
-	}
-	if n, ok := numeroDeTexto(t); ok {
-		return n
-	}
-	return raw
+	return n.a.Row != n.z.Row
 }
 
-// mightSpill «ceba» el ancla de derrame antes de su primera evaluación, para poder
-// resolver referencias a celdas derramadas sin haber evaluado antes el ancla. Los falsos
-// positivos se limpian solos al evaluar.
+// ejeEnLaFila es `A:A` o `3:3` leídas donde se quiere un valor: la celda de la fila (o la
+// columna) de la fórmula. nil si el rango no es un eje, si es de varias columnas o filas, o
+// si se quiere entero.
+func ejeEnLaFila(n *nodo, env *entorno) *nodo {
+	if env.matricial || n.eje == ejeNinguno || ejeAncho(n) {
+		return nil
+	}
+	ref := n.a
+	if n.eje == ejeCol {
+		ref.Row = env.fila
+	} else {
+		ref.Col = env.col
+	}
+	return &nodo{clase: nRef, a: ref}
+}
+
+// llevaEje dice si hay en el nodo una columna o una fila entera, que se lee distinto según
+// quién pregunta.
+func llevaEje(n *nodo) bool {
+	if n == nil {
+		return false
+	}
+	switch n.clase {
+	case nRange:
+		return n.eje != ejeNinguno
+	case nName:
+		return true // puede serlo
+	default:
+	}
+	return llevaEje(n.izq) || llevaEje(n.der) || slices.ContainsFunc(n.args, llevaEje)
+}
+
+// mightSpill «ceba» el ancla de derrame antes de su primera evaluación, para poder resolver
+// referencias a celdas derramadas sin haber evaluado antes el ancla: dice si la fórmula puede
+// dar varias celdas, sin evaluarla. Los falsos positivos se limpian solos al evaluar, y a los
+// falsos negativos los cubre finishCell, que al derramar invalida lo que ya se hubiera leído.
 func mightSpill(n *nodo) bool {
 	switch n.clase {
-	case nRange, nName, nStructured:
+	case nRange:
+		return n.eje == ejeNinguno || ejeAncho(n)
+	case nName, nStructured, nRefOp, nDerrame:
 		return true
+	case nRef: // un tramo de hojas
+		return strings.Contains(n.a.Sheet, ":")
 	case nArray:
 		return len(n.matriz) > 1 || len(n.matriz[0]) > 1
+	case nBinary:
+		return mightSpill(n.izq) || mightSpill(n.der)
+	case nUnary, nPercent:
+		return mightSpill(n.izq)
 	case nCall:
-		return funcionesArray[strings.ToUpper(n.str)]
+		f := strings.ToUpper(n.str)
+		if funcionesArray[f] {
+			return true
+		}
+		if elementwise[f] {
+			return slices.ContainsFunc(n.args, mightSpill)
+		}
+		return slices.ContainsFunc(escalares[f], func(i int) bool { return i < len(n.args) && mightSpill(n.args[i]) })
 	default: // un escalar nunca derrama
 	}
 	return false
@@ -1626,12 +2028,26 @@ func conjunto(nombres string) map[string]bool {
 }
 
 var funcionesArray = conjunto(`SEQUENCE RANDARRAY FILTER SORT SORTBY UNIQUE TRANSPOSE XLOOKUP INDEX OFFSET
-	CHOOSE MMULT LET TEXTSPLIT INDIRECT MINVERSE MUNIT TREND`)
+	CHOOSE MMULT LET TEXTSPLIT INDIRECT MINVERSE MUNIT TREND GROWTH LINEST LOGEST FREQUENCY MODE.MULT HSTACK
+	VSTACK TOROW TOCOL WRAPROWS WRAPCOLS TAKE DROP EXPAND CHOOSEROWS CHOOSECOLS TRIMRANGE MAP SCAN MAKEARRAY
+	BYROW BYCOL GROUPBY PIVOTBY`)
 
-// elementwise son las funciones ESCALARES puras que, en una fórmula de matriz CSE, se
-// difunden celda a celda. Lista blanca deliberada: nunca una que agregue un rango.
+// elementwise son las funciones de un solo valor: con una matriz en cualquier argumento dan
+// otra matriz.
 var elementwise = conjunto(`IF IFS IFERROR IFNA NOT SWITCH ABS SIGN SQRT POWER MOD QUOTIENT INT TRUNC ROUND
 	ROUNDUP ROUNDDOWN MROUND CEILING FLOOR EXP LN LOG LOG10 FACT SIN COS TAN ASIN ACOS ATAN ATAN2 SINH COSH
 	TANH DEGREES RADIANS COMBIN PERMUT LEN LEFT RIGHT MID UPPER LOWER PROPER TRIM TEXT VALUE CHAR CODE
 	UNICHAR UNICODE EXACT CLEAN REPT SUBSTITUTE REPLACE FIND SEARCH NUMBERVALUE T N ISEVEN ISODD YEAR MONTH
-	DAY HOUR MINUTE SECOND WEEKDAY WEEKNUM DATE TIME EDATE EOMONTH DATEVALUE TIMEVALUE ISOWEEKNUM DATESTR`)
+	DAY HOUR MINUTE SECOND WEEKDAY WEEKNUM DATE TIME EDATE EOMONTH DATEVALUE TIMEVALUE ISOWEEKNUM DATESTR
+	ISNUMBER ISTEXT ISNONTEXT ISLOGICAL ISBLANK ISERROR ISERR ISNA GCD LCM DOLLAR FIXED BASE DECIMAL ROMAN
+	ARABIC NETWORKDAYS WORKDAY DATEDIF YEARFRAC DAYS EVEN ODD SEC CSC COT COMBINA GAMMALN LENB TEXTBEFORE
+	TEXTAFTER`)
+
+// escalares son las que leen matrices pero piden un solo valor en estos argumentos: una
+// matriz ahí da un resultado por elemento (`VLOOKUP(A1:A3,…)`, `SMALL(B:B,{1,2,3})`).
+var escalares = map[string][]int{
+	"VLOOKUP": {0, 2}, "HLOOKUP": {0, 2}, "LOOKUP": {0}, "MATCH": {0}, "XMATCH": {0},
+	"COUNTIF": {1}, "SUMIF": {1}, "AVERAGEIF": {1}, "COUNTIFS": {1, 3, 5, 7},
+	"SUMIFS": {2, 4, 6, 8}, "AVERAGEIFS": {2, 4, 6, 8}, "MAXIFS": {2, 4, 6, 8}, "MINIFS": {2, 4, 6, 8},
+	"LARGE": {1}, "SMALL": {1}, "PERCENTILE": {1}, "QUARTILE": {1}, "RANK": {0}, "RANK.EQ": {0},
+}

@@ -88,25 +88,15 @@ func servirEn(conn *dbus.Conn, id string) error {
 }
 
 // hayGtk dice si hay quien atienda `org.gtk.Notifications`.
-func hayGtk(conn *dbus.Conn) bool {
-	var tiene bool
-	err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, gtkNombre).Store(&tiene)
-	return err == nil && tiene
-}
+func hayGtk(conn *dbus.Conn) bool { return tieneDueno(conn, gtkNombre) }
 
-// avisarGtk pone el aviso en GNOME con la acción de seguirlo.
+// avisarGtk pone el aviso en GNOME con la acción de seguirlo y sus botones.
 func avisarGtk(conn *dbus.Conn, a Aviso) error {
 	if err := servirEn(conn, a.ID); err != nil {
 		return err
 	}
-	clave := apuntar(a.AlPulsar)
-	return conn.Object(gtkNombre, gtkRuta).Call(gtkNombre+".AddNotification", 0, a.ID, clave,
-		map[string]dbus.Variant{
-			"title":                 dbus.MakeVariant(a.Titulo),
-			"body":                  dbus.MakeVariant(a.Cuerpo),
-			"default-action":        dbus.MakeVariant("app." + accionAviso),
-			"default-action-target": dbus.MakeVariant(EnlaceDeAviso(a.Esquema, clave, a.Destino)),
-		}).Err
+	clave := apuntar(a)
+	return llamar(conn.Object(gtkNombre, gtkRuta), gtkNombre+".AddNotification", a.ID, clave, avisoGtk(a, clave)).Err
 }
 
 // recibirAvisos deja la app lista para que un aviso pulsado con ella cerrada la

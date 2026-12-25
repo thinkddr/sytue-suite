@@ -69,6 +69,13 @@ func (p pipAndroid) Preparar(ancho, alto int, reproduciendo bool) {
 	})
 }
 
+func boolAJava(si bool) int {
+	if si {
+		return 1
+	}
+	return 0
+}
+
 func (p pipAndroid) Entrar(reproduciendo bool) bool {
 	si := false
 	_ = p.llamar(func(env jni.Env, ctx jni.Object, cls jni.Class) error {

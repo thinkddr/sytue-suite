@@ -17,6 +17,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
 
 // Acciones: varias operaciones seguidas, con un nombre, para pasarlas de una vez por muchos
@@ -25,10 +27,15 @@ import (
 
 // pasoDeAccion es lo que manda el diálogo de una operación.
 type pasoDeAccion struct {
-	Op      string            `json:"op"`
-	Campos  map[string]string `json:"campos,omitempty"`
-	Datos   map[string]string `json:"datos,omitempty"`
-	Fichero []byte            `json:"fichero,omitempty"`
+	Op     string            `json:"op"`
+	Campos map[string]string `json:"campos,omitempty"`
+	// Datos son las propiedades que se le ponen al documento.
+	Datos   *motor.Metadatos `json:"datos,omitempty"`
+	Fichero []byte           `json:"fichero,omitempty"`
+	// Optimizar es lo elegido al comprimir a medida.
+	Optimizar *motor.OpcionesDeOptimizar `json:"optimizar,omitempty"`
+	// Exportar es lo elegido al exportarlo.
+	Exportar *pdfoficina.Opciones `json:"exportar,omitempty"`
 	// Preguntar: su diálogo se abre cada vez que se ejecuta, con lo guardado ya puesto.
 	Preguntar bool `json:"preguntar,omitempty"`
 }
@@ -53,6 +60,7 @@ func pasoDePaginas(op string) pasoDeAccion {
 var tiposDePaso = []tipoDePaso{
 	{"pdf.tools.compress", DialogoHerramientas, pasoDeAccion{Op: "comprimir"}},
 	{"pdf.op.rotar", DialogoOrganizar, pasoDePaginas("rotar")},
+	{"pdf.op.invertir", DialogoOrganizar, pasoDePaginas("invertir")},
 	{"pdf.tools.crop", DialogoHerramientas, pasoDeAccion{Op: "recortar"}},
 	{"pdf.tools.size", DialogoHerramientas, pasoDeAccion{Op: "tamano"}},
 	{"pdf.op.watermark", DialogoCapas, pasoDePaginas("marca-agua")},
@@ -68,12 +76,17 @@ var tiposDePaso = []tipoDePaso{
 	{"pdf.fields.flatten.title", SinDialogo, pasoDeAccion{Op: "aplanar-formulario"}},
 	{"pdf.comments.flatten", SinDialogo, pasoDeAccion{Op: "aplanar-anotaciones"}},
 	{"pdf.dialog.proteger.clean", SinDialogo, pasoDeAccion{Op: "sanear"}},
+	{"pdf.actions.doc.removeJs", SinDialogo, pasoDeAccion{Op: opQuitarAcciones}},
 	{"pdf.meta.editTitle", DialogoProteger, pasoDeAccion{Op: "metadatos"}},
 	{"pdf.tools.archive.run", DialogoHerramientas, pasoDeAccion{Op: "archivo"}},
 	{"pdf.press.copy.title", DialogoCopiaDeImprenta, pasoDeAccion{Op: "imprenta"}},
 	{"pdf.dialog.proteger.title", DialogoProteger, pasoDeAccion{Op: "proteger"}},
 	{"pdf.dialog.proteger.remove", SinDialogo, pasoDeAccion{Op: "desproteger"}},
+	{"pdf.export.title", DialogoExportar, pasoDeAccion{Op: opExportar}},
 }
+
+// esElUltimo: lo exportado ya no es un PDF, así que tras ese paso no va ninguno, y no hay dos.
+func (x pasoDeAccion) esElUltimo() bool { return x.Op == opExportar }
 
 func (x pasoDeAccion) tipo() (tipoDePaso, bool) {
 	i := slices.IndexFunc(tiposDePaso, func(t tipoDePaso) bool {
@@ -87,6 +100,9 @@ func (x pasoDeAccion) tipo() (tipoDePaso, bool) {
 
 // nombre es cómo se llama en la lista y en el informe.
 func (x pasoDeAccion) nombre(t func(string) string) string {
+	if x.Exportar != nil {
+		return t("pdf.export.run") + ": " + nombreDeFormato(x.Exportar.Formato, t)
+	}
 	tipo, _ := x.tipo()
 	if texto := x.Campos["texto"]; texto != "" {
 		return t(tipo.rotulo) + ": " + texto
@@ -99,8 +115,22 @@ func (x pasoDeAccion) sePregunta() bool { return x.Op == "proteger" || x.Pregunt
 
 func (x pasoDeAccion) cambio() api.PDFCambio {
 	c := api.PDFCambio{Op: x.Op, Campos: x.Campos}
-	if x.Op == "metadatos" {
-		c.Datos = x.Datos
+	switch x.Op {
+	case "metadatos":
+		c.Datos = motor.Metadatos{}
+		if x.Datos != nil {
+			c.Datos = *x.Datos
+		}
+	case opQuitarAcciones:
+		c.Datos = todoElJavaScript
+	case "comprimir":
+		if x.Optimizar != nil {
+			c.Datos = *x.Optimizar
+		}
+	case opExportar:
+		if x.Exportar != nil {
+			c.Datos = *x.Exportar
+		}
 	}
 	if x.Fichero != nil {
 		c.Partes = []api.PDFParte{{Campo: "fichero", Nombre: x.Campos["nombre"], Datos: x.Fichero}}
@@ -115,7 +145,14 @@ func pasoDe(c api.PDFCambio, paraGuardar bool) pasoDeAccion {
 		delete(x.Campos, "usuario")
 		delete(x.Campos, "dueno")
 	}
-	x.Datos, _ = c.Datos.(map[string]string)
+	switch datos := c.Datos.(type) {
+	case motor.Metadatos:
+		x.Datos = &datos
+	case motor.OpcionesDeOptimizar:
+		x.Optimizar = &datos
+	case pdfoficina.Opciones:
+		x.Exportar = &datos
+	}
 	for _, p := range c.Partes {
 		x.Fichero = p.Datos
 	}
@@ -340,6 +377,11 @@ func (d *dialogoAcciones) enLista(x pasoDeAccion) *pasoEnLista {
 	return l
 }
 
+// exporta dice si acaba exportándolo.
+func (c *cambioDeAccion) exporta() bool {
+	return len(c.pasos) > 0 && c.pasos[len(c.pasos)-1].esElUltimo()
+}
+
 func (c *cambioDeAccion) hecha() bool { return c.nombre.Texto() != "" && len(c.pasos) > 0 }
 
 func (d *dialogoAcciones) sePuedeGuardar() {
@@ -392,7 +434,14 @@ func (d *dialogoAcciones) pasoVista(i int, x *pasoEnLista, ancho float32) fyne.C
 	a, c := d.a, d.cambia
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	nombre := x.nombre(a.t)
-	x.enSitio(i, len(c.pasos))
+	switch {
+	case x.esElUltimo():
+		x.enSitio(0, 1)
+	case c.exporta():
+		x.enSitio(i, len(c.pasos)-1)
+	default:
+		x.enSitio(i, len(c.pasos))
+	}
 	mandos := []fyne.CanvasObject{x.subir, x.bajar}
 	tipo, _ := x.tipo()
 	if tipo.dialogo != SinDialogo {
@@ -434,7 +483,9 @@ func (d *dialogoAcciones) pasoVista(i int, x *pasoEnLista, ancho float32) fyne.C
 func (d *dialogoAcciones) anadirVista(ancho float32) fyne.CanvasObject {
 	a, c := d.a, d.cambia
 	elegido := 0
-	tipos := slices.DeleteFunc(slices.Clone(tiposDePaso), func(t tipoDePaso) bool { return t.paso.Op == "reconocer-texto" && !d.conOCR })
+	tipos := slices.DeleteFunc(slices.Clone(tiposDePaso), func(t tipoDePaso) bool {
+		return t.paso.Op == "reconocer-texto" && !d.conOCR || t.paso.esElUltimo() && c.exporta()
+	})
 	rotulos := make([]string, len(tipos))
 	for i, t := range tipos {
 		rotulos[i] = a.t(t.rotulo)
@@ -445,7 +496,11 @@ func (d *dialogoAcciones) anadirVista(ancho float32) fyne.CanvasObject {
 	anadir := ui.NuevoBoton(a.t("action.add"), func() {
 		a.p.elegirPaso(tipos[c.nuevo.Elegida].paso, true, func(x *pasoDeAccion) {
 			if x != nil {
-				c.pasos = append(c.pasos, d.enLista(*x))
+				en := len(c.pasos)
+				if c.exporta() {
+					en--
+				}
+				c.pasos = slices.Insert(c.pasos, en, d.enLista(*x))
 				a.rehacer()
 			}
 		})

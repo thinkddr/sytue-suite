@@ -138,7 +138,7 @@ func (p *Pantalla) notasSoloLectura(notas []Nota, v tema.Variante) fyne.CanvasOb
 		switch {
 		case n.Cifrada:
 			piezas = append(piezas, container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
-				Icono(iconos.Candado, 14, "text-subtle", v),
+				Icono(iconos.Candado, GlifoAccion, "text-subtle", v),
 				lineaTok(t("crypto.locked", nil), tema.TextoBase, ui.Normal, "text-subtle", v)))
 		case n.Tipo == "text" || n.Tipo == "todo":
 			piezas = append(piezas, NuevaProsa(n.Doc))

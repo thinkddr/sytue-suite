@@ -38,6 +38,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -131,7 +132,10 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 	l.prepararVuelta(raiz != "")
 	l.prepararCopia()
 	l.prepararAvisos()
+	l.seguirSuspension()
 	l.aplicarApariencia()
+	// El tamaño de texto del sistema se pone ya, antes de que nadie cree una ventana.
+	ventana.SeguirAjustes(a, l.aplicarApariencia)
 	// Las apps de la edición no usan SetOnStarted: es de la cáscara (alArrancar).
 	a.Lifecycle().SetOnStarted(l.alArrancar)
 	if runtime.GOOS == "ios" {
@@ -183,8 +187,9 @@ func (l *App) Traductor(catalogos ...fs.FS) (*i18n.Translator, error) {
 }
 
 func (l *App) aplicarApariencia() {
-	l.A.Settings().SetTheme(tema.Sytue{})
 	tema.Elegir(l.Espacio.Perfil.Tema)
+	tema.ElegirMasContraste(sistema.MasContraste())
+	l.A.Settings().SetTheme(tema.Sytue{})
 }
 
 // Biblioteca abre la biblioteca de documentos de un producto de la ofimática.
@@ -325,9 +330,23 @@ func (l *App) entregar(ap api.Apertura) {
 			if alFallar != nil {
 				fyne.Do(func() { alFallar(err) })
 			}
+			return
 		}
+		apuntarReciente(ap)
 	}()
 }
+
+// apuntarReciente deja un fichero del equipo que se ha abierto en los documentos recientes
+// del sistema. No pasa por aquí nada más: lo que la app guarda en su biblioteca se abre
+// desde ella.
+func apuntarReciente(ap api.Apertura) {
+	if uri, err := storage.ParseURI(ap.Local); err == nil && uri.Scheme() == "file" {
+		_ = alReciente(uri.Path(), uri.MimeType()) // sin sitio donde apuntarlo no pasa nada
+	}
+}
+
+// alReciente es la puerta al sistema, para que una prueba la sustituya.
+var alReciente = escritorio.ApuntarReciente
 
 // esquemasExtra son los esquemas de más que la app registra al empaquetarse
 // (`[Development] esquemas_extra` del FyneApp.toml, que llega como metadato); `mailto`

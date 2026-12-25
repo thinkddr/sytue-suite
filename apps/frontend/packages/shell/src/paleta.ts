@@ -34,7 +34,8 @@ export interface ComandoDeApp {
 
 /** Una capa: lo que registra una app (o una parte de ella) mientras está montada. */
 export interface CapaDePaleta {
-  comandos: readonly ComandoDeApp[];
+  /** Si dependen de lo que tenga la app en cada momento, una función: se llama al enseñarlos. */
+  comandos: readonly ComandoDeApp[] | (() => readonly ComandoDeApp[]);
   /** Cuántas opciones de esta capa caben como mucho (el ERP tiene cientos de modelos). */
   limite?: number;
   /**
@@ -52,7 +53,8 @@ export interface CapaDePaleta {
 export function comandosQueCasan(capas: readonly CapaDePaleta[], consulta: string): ComandoDeApp[] {
   const salida: ComandoDeApp[] = [];
   for (const capa of capas) {
-    const buscables = capa.comandos
+    const comandos = typeof capa.comandos === 'function' ? capa.comandos() : capa.comandos;
+    const buscables = comandos
       .filter((c) => !c.yaFiltrado)
       .map((c) => ({
         label: c.rotulo,
@@ -62,7 +64,7 @@ export function comandosQueCasan(capas: readonly CapaDePaleta[], consulta: strin
       }));
     const casan = [
       ...filterCommands(buscables, consulta).map((b) => b.c),
-      ...capa.comandos.filter((c) => c.yaFiltrado),
+      ...comandos.filter((c) => c.yaFiltrado),
     ];
     salida.push(...(capa.limite !== undefined ? casan.slice(0, capa.limite) : casan));
   }
@@ -102,6 +104,12 @@ export function crearRegistroDePaleta(): RegistroDePaleta {
     },
   };
 }
+
+/**
+ * El de la página, para lo que se monta en OTRA isla de Astro que la shell (los editores de
+ * la ofimática): hasta allí no llega el contexto, y sus capas no salían en ⌘K.
+ */
+export const REGISTRO_DE_LA_PAGINA = crearRegistroDePaleta();
 
 /** El evento con el que cualquier botón abre la paleta, esté o no dentro de la shell. */
 export const EVENTO_ABRIR_PALETA = 'sytue:abrir-paleta';

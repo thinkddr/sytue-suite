@@ -19,7 +19,9 @@ const { default: NewProjectWizard } = await import('../src/components/NewProject
 type Call = { url: string; body: Record<string, unknown> | null };
 
 /** BFF falso: responde por ruta y apunta cada llamada. */
-function mockBff(opts: { failEnvOnce?: string } = {}) {
+function mockBff(
+  opts: { failEnvOnce?: string; detections?: Record<string, Record<string, unknown>> } = {},
+) {
   const calls: Call[] = [];
   let envFailed = false;
   const json = (body: unknown, status = 200) =>
@@ -36,7 +38,11 @@ function mockBff(opts: { failEnvOnce?: string } = {}) {
         ok: true,
         live: true,
         detected: true,
-        detection: { framework: 'astro', confident: true, evidence: 'astro.config.mjs' },
+        detection: opts.detections?.[String(body?.root_dir)] ?? {
+          framework: 'astro',
+          confident: true,
+          evidence: 'astro.config.mjs',
+        },
       });
     if (url.startsWith('/api/check-slug')) return json({ ok: true, live: true, available: true });
     if (url.startsWith('/api/projects'))
@@ -138,7 +144,7 @@ async function fillAndCreate(h: HTMLElement) {
   button(h, 'Add variable').click();
   await sleep(0);
   type(h.querySelector('input[aria-label="Key of variable 1"]'), '1BAD');
-  type(h.querySelector('input[aria-label="Value of variable 1"]'), 'abc');
+  type(h.querySelector('textarea[aria-label="Value of variable 1"]'), 'abc');
   await sleep(0);
   expect(button(h, 'Continue').disabled).toBe(true);
   type(h.querySelector('input[aria-label="Key of variable 1"]'), 'API_KEY');
@@ -204,4 +210,45 @@ test('si una variable falla, el error sale en el despliegue y «Try again» sigu
   expect(calls.filter((c) => c.url === '/api/env')).toHaveLength(2);
   expect(calls.filter((c) => c.url === '/api/deploy')).toHaveLength(1);
   expect(h.textContent).not.toContain('Could not save API_KEY');
+});
+
+test('la carpeta de un monorepo cambia lo que se dedujo de la raíz, y no lo escrito a mano', async () => {
+  mockBff({
+    detections: {
+      '': {
+        framework: 'node',
+        install_command: 'npm ci',
+        build_command: 'npm run build',
+        confident: true,
+        evidence: 'package.json',
+      },
+      'apps/web': {
+        framework: 'astro',
+        build_command: 'bun run build',
+        output_dir: 'dist',
+        confident: true,
+        evidence: 'apps/web/package.json',
+      },
+    },
+  });
+  const h = (host = mount());
+  const valor = (id: string) => (h.querySelector(id) as HTMLInputElement).value;
+  const ajustes = () => ['#npw-fw', '#npw-install', '#npw-build', '#npw-output'].map(valor);
+  type(h.querySelector('#npw-repo'), 'https://git.sytue.eu/acme/tienda');
+  await waitFor(() => h.textContent?.includes('Node.js, from package.json') ?? false);
+  type(h.querySelector('#npw-root'), 'apps/web');
+  await waitFor(() => h.textContent?.includes('Astro, from apps/web/package.json') ?? false);
+  button(h, 'Continue').click();
+  await waitFor(() => h.querySelector('#npw-build') !== null);
+  expect(ajustes()).toEqual(['astro', '', 'bun run build', 'dist']);
+
+  // Lo que se pone a mano ya no lo toca otra detección.
+  type(h.querySelector('#npw-build'), 'make web');
+  button(h, 'Back').click();
+  await waitFor(() => h.querySelector('#npw-root') !== null);
+  type(h.querySelector('#npw-root'), '');
+  await waitFor(() => h.textContent?.includes('Node.js, from package.json') ?? false);
+  button(h, 'Continue').click();
+  await waitFor(() => h.querySelector('#npw-build') !== null);
+  expect(ajustes()).toEqual(['node', 'npm ci', 'make web', '']);
 });

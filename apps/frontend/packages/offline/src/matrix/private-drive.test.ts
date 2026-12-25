@@ -46,7 +46,7 @@ test('missing or conflicting completion, foreign scopes and a wrong product neve
   ).toThrow();
   await drive.close();
 });
-test('failed refresh retains its prior authenticated snapshot; divergent file heads stay conflicts', async () => {
+test('failed refresh retains its prior authenticated snapshot; divergent file heads stay readable', async () => {
   const { memory, drive, state } = await fixture();
   await drive.initialize(state);
   memory.failed = true;
@@ -59,7 +59,9 @@ test('failed refresh retains its prior authenticated snapshot; divergent file he
   changed.record.revision_id = 'branch';
   memory.indexes.push(changed);
   await drive.refresh();
-  await expect(drive.file('file')).rejects.toThrow('conflict');
+  // Sin poder publicar (este doble es de solo lectura), se enseña una de las dos.
+  expect((await drive.file('file')).id).toBe('file');
+  expect((await drive.children('root')).files).toHaveLength(1);
   expect((await drive.root()).id).toBe('root');
   await drive.close();
 });

@@ -44,6 +44,7 @@ type Herramienta uint8
 const (
 	Mano Herramienta = iota
 	Resaltar
+	ResaltarZona
 	Subrayar
 	Ondular
 	Tachar
@@ -62,6 +63,12 @@ const (
 	Medida
 	Perimetro
 	Area
+	Angulo
+	Diametro
+	Radio
+	RadioDeArco
+	AreaDeCirculo
+	Volumen
 	TextoLibre
 	Llamada
 	Sello
@@ -81,6 +88,8 @@ const (
 	Censura
 	// MarcarArticulo no va en la cinta: se coge desde la lista de artículos.
 	MarcarArticulo
+	// Ampliar no toca nada: su botón está con los del zoom.
+	Ampliar
 )
 
 // herramienta es la fila de la tabla `HERRAMIENTAS` de la web: su clave y su glifo.
@@ -94,6 +103,8 @@ type herramienta struct {
 var herramientas = []herramienta{
 	{Mano, "pdf.tool.hand", iconos.Mano},
 	{Resaltar, "pdf.tool.highlight", iconos.Rotulador},
+	// Lo que no es texto: un trozo de un plano, una foto, un escaneo.
+	{ResaltarZona, "pdf.tool.highlightArea", iconos.ResaltarZona},
 	{Subrayar, "pdf.tool.underline", iconos.Subrayado},
 	{Ondular, "pdf.tool.squiggle", iconos.Ondulado},
 	{Tachar, "pdf.tool.strike", iconos.Tachado},
@@ -112,6 +123,12 @@ var herramientas = []herramienta{
 	{Medida, "pdf.tool.measure", iconos.Regla},
 	{Perimetro, "pdf.tool.perimeter", iconos.Perimetro},
 	{Area, "pdf.tool.area", iconos.Area},
+	{Angulo, "pdf.tool.angle", iconos.Angulo},
+	{Diametro, "pdf.tool.diameter", iconos.Diametro},
+	{Radio, "pdf.tool.radius", iconos.Radio},
+	{RadioDeArco, "pdf.tool.arcRadius", iconos.RadioDeArco},
+	{AreaDeCirculo, "pdf.tool.circleArea", iconos.AreaDeCirculo},
+	{Volumen, "pdf.tool.volume", iconos.Volumen},
 	{TextoLibre, "pdf.tool.text", iconos.Texto},
 	{Llamada, "pdf.tool.callout", iconos.Llamada},
 	{Sello, "pdf.tool.stamp", iconos.Sello},
@@ -179,7 +196,7 @@ var rotuloPestana = map[PestanaCinta]string{
 // Censurar vive en Firmar, con la contraseña, y no junto al resaltador: es lo ÚNICO de la
 // cinta que DESTRUYE contenido.
 var enPestana = map[PestanaCinta][]Herramienta{
-	PestInicio:     {Mano, Resaltar, Subrayar, Ondular, Tachar, Reemplazar, Insertar, Nota},
+	PestInicio:     {Mano, Resaltar, ResaltarZona, Subrayar, Ondular, Tachar, Reemplazar, Insertar, Nota},
 	PestAnotar:     {Lapiz, Goma, Rectangulo, Elipse, Linea, Flecha, Polilinea, Poligono, Nube, TextoLibre, Llamada, Sello, AdjuntoEnPagina, Enlazar, PonerMultimedia},
 	PestFormulario: {CampoNuevo, Recorte},
 	// Lo que cambia el contenido de las páginas, con las marcas de agua y los encabezados.
@@ -188,8 +205,12 @@ var enPestana = map[PestanaCinta][]Herramienta{
 	PestVer:       nil,
 }
 
-// medir es `MEDIR`: las de medir, en su grupo de «Anotar» con la escala del plano.
-var medir = []Herramienta{Medida, Perimetro, Area}
+// medir y masMedidas son `MEDIR` y `MAS_MEDIDAS`: las de medir, en su grupo de «Anotar» con la escala
+// del plano, y las de su menú.
+var (
+	medir      = []Herramienta{Medida, Perimetro, Area}
+	masMedidas = []Herramienta{Angulo, Diametro, Radio, RadioDeArco, AreaDeCirculo, Volumen}
+)
 
 // ColorAnotacion es uno de los seis de la paleta de anotación (`COLORES`).
 type ColorAnotacion struct {
@@ -214,10 +235,12 @@ type Traductor func(clave string) string
 // Ajuste es cómo se calcula el zoom: al ancho, a la página o a mano.
 type Ajuste uint8
 
-// Los tres de `PdfApp.tsx`. El cero es «al ancho», que es con el que nace.
+// Los de `visor.ts`. El cero es «al ancho», que es con el que nace; AjusteContenido es al ancho de lo
+// que tiene la página, sin sus márgenes.
 const (
 	AjusteAncho Ajuste = iota
 	AjustePagina
+	AjusteContenido
 	AjusteLibre
 )
 
@@ -228,10 +251,9 @@ type Barra struct {
 	activa PestanaCinta
 	// Herramienta es la seleccionada.
 	Herramienta Herramienta
-	// Color es el índice en [ColoresAnotacion], y ColorDeMarca, el de las de rellenar.
-	Color, ColorDeMarca int
-	// Grosor es el del trazo, de [GrosorMin] a [GrosorMax].
-	Grosor int
+	// trazos es con qué dibuja cada herramienta, y suelta, que tras comentar se vuelve a la mano.
+	trazos trazos
+	suelta bool
 	// Escala es la del plano que se mide, 1:Escala, como se escribe.
 	Escala string
 	// PuedeAnotar sale de los permisos del documento.
@@ -277,14 +299,20 @@ type Barra struct {
 	AlPulsarDialogo func(d Dialogo)
 	AlIrA           func(n int)
 	AlZoom          func(delta float64)
+	AlPonerZoom     func(zoom float64)
 	AlAjuste        func(a Ajuste)
 	AlDosPaginas    func(bool)
 	AlLeer          func()
 	AlVolver        func()
 	AlPanel         func(abierto bool)
+	// AlBuscar es buscar una función por su nombre. Nil: no hay dónde, y el botón no sale.
+	AlBuscar func()
 	// AlDescargar y AlImprimir son «Descargar» e «Imprimir» del grupo «Documento». Nil:
 	// el botón no sale.
 	AlDescargar, AlImprimir func()
+	// AlCompartir lleva el documento al menú Compartir del sistema, colgado de su botón. Nil:
+	// el sistema no lo tiene, o no hay documento.
+	AlCompartir func(fyne.CanvasObject)
 	// AlDescargarTexto, AlResumen y AlCopiarPagina son el texto fuera del PDF: el del
 	// documento entero, el resumen de los comentarios y el de la página que se mira.
 	AlDescargarTexto, AlResumen, AlCopiarPagina func()
@@ -297,8 +325,8 @@ type Barra struct {
 	// en una cinta suelta, que no los tiene.
 	pant *Pantalla
 
-	// porciento es el rótulo del zoom, que el ajuste cambia sin rehacer la cinta.
-	porciento *ui.Rotulo
+	// porciento es el menú del zoom, que el ajuste cambia sin rehacer la cinta.
+	porciento *Accion
 	// Ancho es el de la ventana: por debajo de `md` los grupos no pintan rótulo y la
 	// banda es más baja (`max-md:py-1`). Lo pone la pantalla antes de componer.
 	Ancho float32
@@ -328,7 +356,7 @@ const (
 	// DialogoPaginas es el organizador (organizador.go); DialogoDividir y
 	// DialogoRecomponer, los de recomponer.go; DialogoRotulos, rotulos.go; y
 	// DialogoImagenes, imagenesdocumento.go; DialogoResumen, resumencomentarios.go; DialogoRecuento, recuento.go;
-	// DialogoTransiciones, transiciones.go.
+	// DialogoTransiciones, transiciones.go; DialogoExportar, exportara.go.
 	DialogoPaginas
 	DialogoDividir
 	DialogoRecomponer
@@ -337,6 +365,9 @@ const (
 	DialogoResumen
 	DialogoRecuento
 	DialogoTransiciones
+	DialogoExportar
+	// DialogoEnImagenes es el mismo, con PNG ya elegido.
+	DialogoEnImagenes
 	// DialogoAcciones es el de las acciones por lotes (acciones.go).
 	DialogoAcciones
 	// DialogoCopiaDeImprenta es el paso de una acción; suelta, sale del panel «Imprenta».
@@ -403,27 +434,14 @@ func NuevaBarra(t Traductor) *Barra {
 	return b
 }
 
-// reiniciar la deja como nace, para otro documento: Inicio, la mano, el primer color y
-// el grosor de siempre.
+// reiniciar la deja como nace, para otro documento: Inicio, la mano y lo que se recuerde de cada
+// herramienta.
 func (b *Barra) reiniciar() {
-	b.activa, b.Herramienta, b.Color, b.Grosor = PestInicio, Mano, 0, GrosorPorDefecto
-	b.ColorDeMarca = len(ColoresAnotacion) - 1 // tinta: se rellena como con bolígrafo
-}
-
-// color es lo elegido para lo que se dibuja con la herramienta puesta: la muestra y, si no
-// está vacío, el de fuera de la paleta.
-func (b *Barra) color() (muestra *int, otro *string) {
-	muestra, otro = &b.Color, new(string)
+	b.activa, b.Herramienta, b.trazos, b.suelta = PestInicio, Mano, trazos{}, false
 	if b.pant != nil {
-		otro = &b.pant.trazo.color
+		b.trazos = leerTrazos(b.pant.leerGuardado(claveTrazos))
+		b.suelta = b.pant.leerGuardado(claveSeguir) == sinSeguir
 	}
-	if esMarca(b.Herramienta) {
-		muestra = &b.ColorDeMarca
-		if b.pant != nil {
-			otro = &b.pant.trazo.deMarca
-		}
-	}
-	return muestra, otro
 }
 
 // Elegir abre una pestaña.
@@ -487,7 +505,7 @@ func (b *Barra) fila() fyne.CanvasObject {
 	if b.DesdeDrive {
 		rotulo = "pdf.backToDrive"
 	}
-	salida := botonBarra(iconos.ChevronIzquierda, b.t(rotulo), ladoSalida, 18, b.AlVolver)
+	salida := ui.EsAtras(botonBarra(iconos.ChevronIzquierda, b.t(rotulo), ladoSalida, 18, b.AlVolver))
 	cajon := botonBarra(iconos.Menu, b.t("pdf.panel.title"), ladoSalida, 18, func() {
 		if b.AlPanel != nil {
 			b.AlPanel(!b.PanelAbierto)
@@ -516,10 +534,16 @@ func (b *Barra) fila() fyne.CanvasObject {
 		}
 		rueda = r
 	}
-	return container.New(&filaBarra{b: b}, b.pista(salida, salida.Rotulo), b.pista(cajon, cajon.Rotulo), tira, rueda, progreso)
+	var buscar fyne.CanvasObject = canvas.NewRectangle(color.Transparent)
+	if b.AlBuscar != nil {
+		// «Dime qué quieres hacer» de Foxit: lo de todas las pestañas, por su nombre.
+		x := botonBarra(iconos.Buscar, b.t("pdf.functions.search"), ladoSalida, 18, b.AlBuscar)
+		buscar = b.pista(x, x.Rotulo+" · "+ui.AtajoDelSistema("Ctrl+K"))
+	}
+	return container.New(&filaBarra{b: b}, b.pista(salida, salida.Rotulo), b.pista(cajon, cajon.Rotulo), tira, rueda, progreso, buscar)
 }
 
-// filaBarra coloca [salida, cajón, tira, rueda, progreso]. El cajón es `lg:hidden`, y
+// filaBarra coloca [salida, cajón, tira, rueda, progreso, buscar]. El cajón es `lg:hidden`, y
 // `lg:` mide la VENTANA con el rem de 16: 1024. La fila ocupa la ventana entera de ancho,
 // así que su propio ancho es el de la ventana.
 type filaBarra struct{ b *Barra }
@@ -574,6 +598,12 @@ func (f *filaBarra) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	} else {
 		objs[4].Hide()
 	}
+	if _, es := objs[5].(*ui.Pista); es {
+		// Delante de la rueda, con el `gap-1` de la fila.
+		objs[5].Move(fyne.NewPos(t.Width-margenFila-rueda-lado, y))
+		objs[5].Resize(fyne.NewSize(lado, lado))
+		rueda += lado + margenFila
+	}
 	// `min-w-0` con `flex-1` detrás: la tira mide lo que sus pestañas y, si no caben, se
 	// desliza.
 	pestanas := contenidoDe(objs[2]).Width
@@ -613,7 +643,7 @@ func (b *Barra) bandaDeGrupos() fyne.CanvasObject {
 	if hs := enPestana[b.activa]; len(hs) > 0 {
 		grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.tools"), b.botonesDeHerramienta(hs)...))
 		if b.activa == PestAnotar {
-			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.measure"), append(b.botonesDeHerramienta(medir),
+			grupos = append(grupos, editor.NuevoGrupo(b.t("pdf.ribbon.group.measure"), append(b.botonesDeHerramienta(medir), b.menuDeMedidas(),
 				b.pista(container.New(filaCentrada{hueco: tema.Espacio(1)},
 					ui.NuevoRotulo("1 :", tema.TextoXS, ui.Normal, "text-muted"), b.campoDeEscala()), b.t("pdf.measure.scale")))...))
 		}
@@ -685,7 +715,7 @@ func (b *Barra) gruposDeVer() []fyne.CanvasObject {
 	// ponytail: sin las flechas que Chromium pinta en un `type="number"` al pasar por
 	// encima; se sube y se baja con los botones de al lado.
 	campo := ui.NuevaEntrada("").ConPropia(ui.CampoPropio{
-		MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border", Centrado: true,
+		MargenX: tema.Espacio(1.5), MargenY: tema.Espacio(1), Texto: tema.TextoXS, Borde: "border", Centrado: true, Tactil: true,
 	})
 	campo.Ancho = tema.Espacio(14)
 	actual, de := strconv.Itoa(b.Pagina), "/ "+strconv.Itoa(b.Total)
@@ -726,11 +756,6 @@ func (b *Barra) gruposDeVer() []fyne.CanvasObject {
 
 	menos := botonSimple(iconos.Menos, b.t("pdf.zoom.out"), func() { b.zoom(-pasoZoom) })
 	mas := botonSimple(iconos.Mas, b.t("pdf.zoom.in"), func() { b.zoom(pasoZoom) })
-	porciento := ui.NuevoRotulo(strconv.Itoa(int(math.Round(b.Zoom*100)))+"%", tema.TextoXS, ui.Normal, "text-muted")
-	b.porciento = porciento
-	// `w-12 shrink-0 text-center`.
-	caja := canvas.NewRectangle(color.Transparent)
-	caja.SetMinSize(fyne.NewSize(tema.Espacio(12), tema.TextoXS.Linea))
 	ancho := botonSimple(iconos.AjustarAncho, b.t("pdf.zoom.width"), func() { b.ajuste(AjusteAncho) })
 	ancho.FondoPulsado, ancho.Pulsado = "selected", b.Ajuste == AjusteAncho
 	pag := botonSimple(iconos.AjustarPagina, b.t("pdf.zoom.page"), func() { b.ajuste(AjustePagina) })
@@ -758,7 +783,7 @@ func (b *Barra) gruposDeVer() []fyne.CanvasObject {
 		editor.NuevoGrupo(b.t("pdf.ribbon.group.page"),
 			append([]fyne.CanvasObject{b.conPista(anterior), pagina, b.conPista(siguiente)}, b.botonesDeRastro()...)...),
 		editor.NuevoGrupo(b.t("pdf.ribbon.group.zoom"), append([]fyne.CanvasObject{
-			b.conPista(menos), container.New(centrado{}, caja, porciento), b.conPista(mas), b.conPista(ancho), b.conPista(pag),
+			b.conPista(menos), b.menuDeZoom(), b.conPista(mas), b.conPista(ancho), b.conPista(pag), b.botonDeRecuadro(),
 		}, b.botonesDeLupa()...)...),
 		editor.NuevoGrupo(b.t("pdf.ribbon.group.reading"), b.lectura(dos, voz)...),
 		editor.NuevoGrupo(b.t("pdf.ribbon.group.rulers"), b.botonesDeReglas()...),
@@ -802,18 +827,6 @@ func (b *Barra) ajuste(a Ajuste) {
 	}
 }
 
-// centrado coloca [caja, rótulo]: la caja fija el ancho y el rótulo va en su centro.
-type centrado struct{}
-
-func (centrado) MinSize(objs []fyne.CanvasObject) fyne.Size { return objs[0].MinSize() }
-
-func (centrado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Resize(t)
-	m := objs[1].MinSize()
-	objs[1].Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
-	objs[1].Resize(m)
-}
-
 // botonBarra es un botón de solo icono de `Barra.tsx`: `rounded-md text-text
 // hover:bg-bg-subtle`, `bg-selected` si está pulsado y al 40 % si está apagado.
 //
@@ -827,9 +840,7 @@ func (centrado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 func botonBarra(i iconos.Icono, rotulo string, lado, icono float32, alPulsar func()) *ui.BotonIcono {
 	var b *ui.BotonIcono
 	b = ui.NuevoBotonIcono(i, rotulo, func() {
-		if c := fyne.CurrentApp().Driver().CanvasForObject(b); c != nil && c.Focused() == b {
-			c.Unfocus()
-		}
+		soltarFoco(b)
 		if alPulsar != nil {
 			alPulsar()
 		}
@@ -838,6 +849,14 @@ func botonBarra(i iconos.Icono, rotulo string, lado, icono float32, alPulsar fun
 	b.Trazo, b.TrazoEncima = "text", "text"
 	b.FondoPulsado = ""
 	return b
+}
+
+// soltarFoco se lo quita a ese control, si lo tiene.
+func soltarFoco(o fyne.Focusable) {
+	x, _ := o.(fyne.CanvasObject)
+	if c := fyne.CurrentApp().Driver().CanvasForObject(x); c != nil && c.Focused() == o {
+		c.Unfocus()
+	}
 }
 
 // botonSimple es `BotonSimple`: `h-7 w-7` con el glifo a 15.
@@ -878,8 +897,7 @@ func (b *Barra) botonesDeHerramienta(hs []Herramienta) []fyne.CanvasObject {
 		// —NO `bg-accent`: en tema claro accent y accent-text son el mismo gris y la
 		// herramienta activa salía como un cuadrado negro sin icono—.
 		bot := botonBarra(h.icono, rotulo, ui.LadoIconoLG, iconos.TallaSM, func() {
-			b.Herramienta = id
-			b.cambio()
+			b.coger(id)
 		})
 		bot.Glifo = glifoPropio(h.id)
 		bot.FondoPulsado = "selected"
@@ -907,6 +925,14 @@ func (b *Barra) botonesDeDocumento() []fyne.CanvasObject {
 	)
 	if b.AlDescargar != nil {
 		objs = append(objs, b.botonAccion("pdf.menu.download", b.AlDescargar))
+	}
+	if b.AlCompartir != nil {
+		var o fyne.CanvasObject
+		o = b.botonAccion("shell.os.share", func() { b.AlCompartir(o) })
+		objs = append(objs, o)
+	}
+	if b.pant != nil {
+		objs = append(objs, b.siSeCopia(b.botonDialogo("pdf.export.menu", DialogoExportar)))
 	}
 	// Tras «Descargar», como en la web: el texto, para pegarlo donde no cabe un PDF, y el
 	// resumen de los comentarios, para mandarlo o archivarlo sin el documento.
@@ -948,7 +974,7 @@ func (b *Barra) botonAccion(clave string, f func()) fyne.CanvasObject {
 
 // botonDialogo es `BotonTexto`: `text-text hover:bg-bg-subtle rounded-md px-2 py-1.5
 // text-xs font-medium`, apagado mientras se trabaja.
-func (b *Barra) botonDialogo(clave string, d Dialogo) fyne.CanvasObject {
+func (b *Barra) botonDialogo(clave string, d Dialogo) *Accion {
 	a := accionBarra(b.t(clave), func() {
 		if b.AlPulsarDialogo != nil {
 			b.AlPulsarDialogo(d)
@@ -993,20 +1019,16 @@ func (b *Barra) paleta() fyne.CanvasObject {
 // muestrasDeColor son los seis botones redondos de la paleta.
 func (b *Barra) muestrasDeColor() []fyne.CanvasObject {
 	objs := make([]fyne.CanvasObject, 0, len(ColoresAnotacion))
-	elegida, otro := b.color()
-	for i, c := range ColoresAnotacion {
+	elegida := b.trazo().color
+	for _, c := range ColoresAnotacion {
 		tinta, ok := tokens.ParseColor(c.Hex)
 		if !ok {
 			continue
 		}
-		alElegir := func() {
-			*elegida, *otro = i, ""
-			b.cambio()
-		}
-		m := ui.NuevaMuestraColor(tinta, b.t(c.Clave), alElegir)
+		m := ui.NuevaMuestraColor(tinta, b.t(c.Clave), func() { b.ponerTrazo(cambioDeTrazo{Color: &c.Hex}) })
 		// `h-[24px] w-[24px]`: el lado de CertiPDF es fijo, independiente del rem. En
 		// táctil la muestra se queda en 24 centrada dentro de una diana de 44×44.
-		m.Lado, m.Elegida = ladoMuestraBarra, *elegida == i && *otro == ""
+		m.Lado, m.Elegida = ladoMuestraBarra, elegida == c.Hex
 		var obj fyne.CanvasObject = m
 		if ui.EsTactil() {
 			obj = nuevaDianaMuestra(m)
@@ -1105,9 +1127,8 @@ var (
 // deslizador de `w-16`.
 func (b *Barra) controlDeGrosor() fyne.CanvasObject {
 	rotulo := b.t("pdf.thickness")
-	d := ui.NuevoDeslizador(GrosorMin, GrosorMax, float64(b.Grosor), func(v float64) {
-		b.Grosor = int(math.Round(v))
-		b.cambio()
+	d := ui.NuevoDeslizador(GrosorMin, GrosorMax, float64(b.trazo().grosor), func(v float64) {
+		b.ponerTrazo(cambioDeTrazo{Grosor: new(int(math.Round(v)))})
 	}).Con(rotulo)
 	// El de la suite, con su primario: el `<input type="range">` sin estilo era el azul
 	// de Chromium (#0075ff), el único azul de la cinta (auditoría del 2026-11-24). La web
@@ -1122,8 +1143,8 @@ func (b *Barra) controlDeGrosor() fyne.CanvasObject {
 }
 
 // conTrazo dice si alguna de estas herramientas dibuja algo con color y grosor. La censura
-// no: su barra es negra y opaca SIEMPRE ([colorCensura]), y seis colores que no cambian
-// nada eran la mitad de la pestaña de firmar.
+// no: lo suyo está en su «Aspecto…», y seis colores que no cambian nada eran la mitad de la
+// pestaña de firmar.
 func conTrazo(hs []Herramienta) bool {
 	for _, h := range hs {
 		if h != Mano && h != PonerMultimedia && h != Recorte && h != EditarTexto && h != EditarImagenes && h != EditarObjetos && h != Censura {

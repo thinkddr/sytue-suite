@@ -122,6 +122,7 @@ func TestElLapizMandaSuTrazoEnCoordenadasDelPDF(t *testing.T) {
 	p, m, listo, cerrar := abrirParaAnotar(t)
 	defer cerrar()
 	elegir(p, Lapiz)
+	p.barra.ponerTrazo(cambioDeTrazo{Grosor: new(5)})
 	h := p.hojas[0]
 	if !contieneObjeto(test.WidgetRenderer(h).Objects(), h.r.tapa) {
 		t.Fatal("con el lápiz la hoja no lleva la tapa: arrastrar desplazaría el documento")
@@ -129,7 +130,7 @@ func TestElLapizMandaSuTrazoEnCoordenadasDelPDF(t *testing.T) {
 	z := h.zoom
 	h.Arrastrar(fyne.NewPos(100, 120), fyne.NewDelta(10, 10))
 	h.Arrastrar(fyne.NewPos(150, 160), fyne.NewDelta(50, 40))
-	if !h.r.previa.Visible() || h.r.previa.Size().Width <= 0 {
+	if !h.r.previa.Visible() || h.r.previa.Size().Width <= 0 || h.grosor != 5 {
 		t.Error("mientras se arrastra no se enseña el trazo")
 	}
 	h.Soltar()
@@ -145,7 +146,7 @@ func TestElLapizMandaSuTrazoEnCoordenadasDelPDF(t *testing.T) {
 			t.Errorf("punto %d = %v; en el PDF es %v", i, got, q)
 		}
 	}
-	if a[0].Color != ColorARGB("#f9b923") || a[0].Grosor != GrosorPorDefecto || a[0].Autor != "Ada Lovelace" || a[0].Opacidad != 1 {
+	if a[0].Color != ColorARGB("#f9b923") || a[0].Grosor != 5 || a[0].Autor != "Ada Lovelace" || a[0].Opacidad != 1 {
 		t.Errorf("color %v, grosor %v, autor %q, opacidad %v", a[0].Color, a[0].Grosor, a[0].Autor, a[0].Opacidad)
 	}
 	if h.r.previa.Visible() {
@@ -355,6 +356,7 @@ func TestResaltarMandaLosCuadrosDeLoSeleccionado(t *testing.T) {
 	defer cerrar()
 	elegir(p, Resaltar)
 	esperarRed(t, listo) // el SVG de la página, que se pide al elegir la herramienta
+	p.barra.ponerTrazo(cambioDeTrazo{Grosor: new(5)})
 	h := p.hojas[0]
 	z := float32(h.zoom)
 	h.Arrastrar(fyne.NewPos(150*z, 97*z), fyne.NewDelta(0, 0))
@@ -368,7 +370,7 @@ func TestResaltarMandaLosCuadrosDeLoSeleccionado(t *testing.T) {
 		t.Error("al soltar la selección se queda pintada")
 	}
 	a := anotacionesDe(t, m.llego("/api/v1/pdf/annotate"))
-	if len(a) != 1 || a[0].Tipo != "resaltado" || a[0].Opacidad != 0.4 || len(a[0].Cuadros) != 2 {
+	if len(a) != 1 || a[0].Tipo != "resaltado" || a[0].Opacidad != 0.4 || a[0].Grosor != 5 || len(a[0].Cuadros) != 2 {
 		t.Fatalf("llegó %+v", a)
 	}
 	// «mundo»: x de 150 a 200 y, en el PDF, de 842-(100+2,12) a 842-(100-9,05).
@@ -508,7 +510,8 @@ func contieneObjeto(objs []fyne.CanvasObject, o fyne.CanvasObject) bool {
 
 // TestLasFranjasDeLoMarcadoSonLasDeLaWeb usa Chromium remoto 2026-10-04,
 // PdfApp real con gestos de campo y censura, CSS1Compat, raíz16 y Figtree cargada.
-// Campos y censura miden 42 (el selector, vuelto a medir el 2026-12-23 con «Código de barras»); el select26 centra los botones24 y el peligro26.
+// Los campos miden 42 (el selector, vuelto a medir el 2026-12-23 con «Código de barras»); el select26 centra los botones24.
+// La censura, medida ese mismo día con su nota y sus cuatro mandos, 50; el peligro26.
 func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 	p, _, _, cerrar := abrirParaAnotar(t)
 	defer cerrar()
@@ -537,7 +540,7 @@ func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 	cerca(t, "la franja de campos y", absoluta(franjas[0]).Y, 112)
 	cerca(t, "su alto", franjas[0].Size().Height, 42)
 	cerca(t, "la de censura y", absoluta(franjas[1]).Y, 154)
-	cerca(t, "su alto", franjas[1].Size().Height, 42)
+	cerca(t, "su alto", franjas[1].Size().Height, 50)
 
 	casiTexto(t, "el selector x", absoluta(tipo).X, 890.14)
 	cerca(t, "el selector y", absoluta(tipo).Y, 120)
@@ -549,8 +552,10 @@ func TestLasFranjasDeLoMarcadoSonLasDeLaWeb(t *testing.T) {
 	}{
 		{acciones["Quitar las marcas"][0], 1027.094, 121, 110.031, 24},
 		{acciones["Crear los campos"][0], 1145.125, 121, 118.875, 24},
-		{acciones["Quitar las marcas"][1], 959.688, 163, 110.031, 24},
-		{acciones["Censurar y guardar una copia"][0], 1077.719, 162, 186.281, 26},
+		{acciones["Quitar las marcas"][1], 759.922, 167, 110.047, 24},
+		{acciones["Aspecto…"][0], 875.969, 167, 69.406, 24},
+		{acciones["Guardar las marcas"][0], 951.375, 167, 120.375, 24},
+		{acciones["Censurar y guardar una copia"][0], 1077.75, 166, 186.25, 26},
 	} {
 		casiTexto(t, b.a.Texto+" x", absoluta(b.a).X, b.x)
 		cerca(t, b.a.Texto+" y", absoluta(b.a).Y, b.y)

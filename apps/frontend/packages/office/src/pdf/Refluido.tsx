@@ -185,7 +185,7 @@ export function useColumna({
     entrada.current = vista.giro === 0 ? { top: cont.scrollTop, left: cont.scrollLeft } : null;
     onEntrar();
     vista.setBajada(null);
-    vista.setGiro(0);
+    vista.girar(0);
     vista.setColumna(true);
   };
   const dejar = (sitio?: EnLaPagina) => {

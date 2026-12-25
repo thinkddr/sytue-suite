@@ -35,6 +35,15 @@ type relleno struct {
 	rechazo *CampoRechazado
 	// mandado es lo que ya se ha guardado, mientras no se vuelve a leer el documento.
 	mandado map[string]string
+	// ocultos son los campos que un botón ha ocultado (true) o enseñado, y el documento aún no,
+	// y porNombre, todos, que también se ocultan los botones.
+	ocultos   map[string]bool
+	porNombre map[string]Campo
+	// sigue es el de después de volver a leer el documento. Un control de antes puede seguir a mano
+	// —una lista abierta, un campo de una página que aún no se dibuja— y lo que se ponga en él va ahí.
+	sigue *relleno
+	// imagenes son las elegidas para los campos de imagen; nil, quitarle la que trae.
+	imagenes map[string]*imagenDeCampo
 
 	conCuentas bool
 	vuelta     int
@@ -45,6 +54,10 @@ type relleno struct {
 	// alCambiar avisa de que hay algo que guardar o ha dejado de haberlo.
 	alCambiar func()
 	habia     bool
+	// alOcultar avisa de que se ven otros campos.
+	alOcultar func()
+	// alTeclear avisa de lo que escribe la persona en un campo.
+	alTeclear func(Campo)
 }
 
 // formularioCalculado es lo que contesta `op: calcular`: los totales y cómo se lee cada
@@ -55,8 +68,13 @@ type formularioCalculado struct {
 }
 
 func nuevoRelleno(campos []Campo) *relleno {
-	r := &relleno{escrito: map[string]string{}, firme: map[string]string{}, enPagina: map[string][]func(){}, enPanel: map[string][]func(){}}
+	r := &relleno{
+		escrito: map[string]string{}, firme: map[string]string{}, ocultos: map[string]bool{}, porNombre: map[string]Campo{},
+		imagenes: map[string]*imagenDeCampo{},
+		enPagina: map[string][]func(){}, enPanel: map[string][]func(){},
+	}
 	for _, x := range campos {
+		r.porNombre[x.Nombre] = x
 		if x.Tipo != "boton" {
 			r.campos = append(r.campos, x)
 			r.conCuentas = r.conCuentas || x.Calculado || x.Formato != nil
@@ -95,21 +113,76 @@ func (r *relleno) visible(x Campo) string {
 	return v
 }
 
-func (r *relleno) cambiado(x Campo) bool { return r.valor(x) != valorDelDocumento(x) }
+func (r *relleno) cambiado(x Campo) bool {
+	_, otraImagen := r.imagenes[x.Nombre]
+	return otraImagen || r.valor(x) != valorDelDocumento(x)
+}
 
 // cambios es lo que se guardaría.
 func (r *relleno) cambios() map[string]string {
-	out := cambiosDe(r.campos, r.escrito)
-	maps.DeleteFunc(out, func(nombre, v string) bool {
-		m, ok := r.mandado[nombre]
-		return ok && m == v
-	})
-	return out
+	return cambiosDe(r.campos, r.escrito, r.mandado)
 }
 
-func (r *relleno) hayCambios() bool { return len(r.cambios()) > 0 }
+func (r *relleno) hayCambios() bool { return len(r.ocultos)+len(r.imagenes)+len(r.cambios()) > 0 }
+
+// ocultar enseña y oculta los campos que dice un botón.
+func (r *relleno) ocultar(muestra, oculta []string) {
+	if r.sigue != nil {
+		r.sigue.ocultar(muestra, oculta)
+		return
+	}
+	for _, n := range muestra {
+		r.ponerOculto(n, false)
+	}
+	for _, n := range oculta {
+		r.ponerOculto(n, true)
+	}
+	r.avisarDeOcultos()
+}
+
+// ponerOculto apunta solo lo que es distinto de como está en el documento.
+func (r *relleno) ponerOculto(nombre string, si bool) {
+	sitios := r.porNombre[nombre].Ocultos
+	if si {
+		sitios = r.porNombre[nombre].Sitios
+	}
+	delete(r.ocultos, nombre)
+	if len(sitios) > 0 {
+		r.ocultos[nombre] = si
+	}
+}
+
+func (r *relleno) avisarDeOcultos() {
+	if r.alOcultar != nil {
+		r.alOcultar()
+	}
+	r.avisarSiHay()
+}
+
+// seVe dice si se ve un campo en uno de sus sitios, que en el documento está oculto o no.
+func (r *relleno) seVe(x Campo, oculto bool) bool {
+	if si, hay := r.ocultos[x.Nombre]; hay {
+		return !si
+	}
+	return !oculto
+}
+
+func (r *relleno) sitiosVistos(x Campo) []SitioDeCampo {
+	si, hay := r.ocultos[x.Nombre]
+	switch {
+	case !hay:
+		return x.Sitios
+	case si:
+		return nil
+	}
+	return slices.Concat(x.Sitios, x.Ocultos)
+}
 
 func (r *relleno) poner(x Campo, valor string) {
+	if r.sigue != nil {
+		r.sigue.poner(x, valor)
+		return
+	}
 	if r.valor(x) == valor {
 		return
 	}
@@ -189,7 +262,17 @@ func (r *relleno) restablecer(a Restablecimiento) {
 	r.cambiarTodo(restablecerCampos(r.campos, todos, a))
 }
 
-func (r *relleno) descartar() { r.cambiarTodo(map[string]string{}) }
+func (r *relleno) descartar() {
+	if len(r.ocultos) > 0 {
+		clear(r.ocultos)
+		r.avisarDeOcultos()
+	}
+	for n := range r.imagenes {
+		delete(r.imagenes, n)
+		r.avisar(n)
+	}
+	r.cambiarTodo(map[string]string{})
+}
 
 func (r *relleno) cambiarTodo(escrito map[string]string) {
 	r.escrito, r.rechazo = escrito, nil
@@ -204,6 +287,11 @@ func (r *relleno) avisar(nombre string) {
 	for _, f := range slices.Concat(r.enPagina[nombre], r.enPanel[nombre]) {
 		f()
 	}
+	r.avisarSiHay()
+}
+
+// avisarSiHay dice si hay algo que guardar o ha dejado de haberlo.
+func (r *relleno) avisarSiHay() {
 	if hay := r.hayCambios(); hay != r.habia {
 		r.habia = hay
 		if r.alCambiar != nil {
@@ -225,13 +313,14 @@ func quedaMarcado(x Campo, s SitioDeCampo, valor string) bool {
 		return valor == "si" && s.Valor == x.EstadoActivado
 	}
 	// El panel elige por el nombre de la opción: si la tienen varios sitios, el primero.
-	i := slices.IndexFunc(x.Sitios, func(q SitioDeCampo) bool {
+	todos := slices.Concat(x.Sitios, x.Ocultos)
+	i := slices.IndexFunc(todos, func(q SitioDeCampo) bool {
 		if q.Opcion != "" {
 			return q.Opcion == valor
 		}
 		return q.Valor == valor
 	})
-	return i >= 0 && x.Sitios[i].Orden == s.Orden
+	return i >= 0 && todos[i].Orden == s.Orden
 }
 
 // respuestas es el relleno del documento que se ve.
@@ -241,10 +330,19 @@ func (l *PanelLateral) respuestas() *relleno {
 		l.rell, l.rellDe = nuevoRelleno(l.c.Campos), l.c
 		if p := l.pant; p != nil {
 			l.rell.calcular, l.rell.alCambiar = p.calcular, p.Recomponer
+			l.rell.alOcultar, l.rell.alTeclear = p.rehacerCampos, p.sugerir
 		}
 		if antes != nil {
 			// Lo que se escribió mientras se guardaba sigue sin guardar.
-			l.rell.escrito = antes.cambios()
+			l.rell.escrito, antes.sigue = antes.cambios(), l.rell
+			for n, si := range antes.ocultos {
+				l.rell.ponerOculto(n, si)
+			}
+			for n, im := range antes.imagenes {
+				if x := l.rell.porNombre[n]; deImagen(x) {
+					l.rell.ponerImagen(x, im)
+				}
+			}
 			l.rell.habia = l.rell.hayCambios()
 			l.rell.dejar()
 		}
@@ -344,17 +442,51 @@ func (p *Pantalla) guardarFormulario(hecho func(bool)) {
 		return
 	}
 	r := p.panel.respuestas()
-	cambios := r.cambios()
-	// Al volver a leer el documento, se sigue en el campo en el que se estaba.
-	p.porEnfocar = p.sitioEnfocado()
-	p.Aplicar(api.PDFCambio{Op: "rellenar", Datos: cambios}, p.t("pdf.saved.filled"), func(ok bool) {
+	cambios, ocultos, imagenes := r.cambios(), maps.Clone(r.ocultos), maps.Clone(r.imagenes)
+	cambio := api.PDFCambio{Op: "rellenar", Datos: cambios, Campos: map[string]string{}}
+	if len(ocultos) > 0 {
+		cambio.Campos["ocultar"] = enJSON(ocultos)
+	}
+	if len(imagenes) > 0 {
+		ficheros := map[string][]byte{} // en JSON van en base64, y vacío es quitarla
+		for n, im := range imagenes {
+			ficheros[n] = []byte{}
+			if im != nil {
+				ficheros[n] = im.datos
+			}
+		}
+		cambio.Campos["imagenes"] = enJSON(ficheros)
+	}
+	p.Aplicar(cambio, p.t("pdf.saved.filled"), func(ok bool) {
 		if ok {
 			r.mandado = cambios
-		} else {
-			p.porEnfocar = 0
+			loQueQueda(r.ocultos, ocultos, func(si bool) bool { return !si })
+			loQueQueda(r.imagenes, imagenes, func(*imagenDeCampo) *imagenDeCampo { return nil })
+			p.recordar(r.campos, cambios)
 		}
 		responder(hecho, ok)
 	})
+}
+
+// loQueQueda deja por guardar lo que ha cambiado mientras se guardaba lo demás: también lo que se ha
+// guardado y ya se había deshecho.
+func loQueQueda[T comparable](ahora, guardado map[string]T, deshecho func(T) T) {
+	for n, v := range guardado {
+		switch a, hay := ahora[n]; {
+		case !hay:
+			ahora[n] = deshecho(v)
+		case a == v:
+			delete(ahora, n)
+		}
+	}
+}
+
+func enJSON(v any) string {
+	datos, err := json.Marshal(v)
+	if err != nil {
+		return ""
+	}
+	return string(datos)
 }
 
 func responder(hecho func(bool), ok bool) {

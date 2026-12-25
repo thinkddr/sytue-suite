@@ -37,6 +37,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 )
 
 func main() {
@@ -70,7 +71,9 @@ func main() {
 
 	w := a.NewWindow(t.T("page.title", nil))
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
+	ventana.PonerAccionesRapidas(a, "calendar", false, t)
 
 	var current *calendario.App
 	enlaces := &enlacesIdentidad{
@@ -170,7 +173,9 @@ func main() {
 	if err != nil {
 		w.SetContent(ui.NuevoVacioError(t.T("matrix.failed", nil), ""))
 	} else {
-		w.SetContent(ui.NuevaBarraSuite(t, s, iconos.Calendar).Montar(private.Objeto()))
+		barra := ui.NuevaBarraSuite(t, s, iconos.Calendar)
+		w.SetContent(barra.Montar(private.Objeto()))
+		barra.PonerMenu(w, "calendar", t)
 		// Sin vista montada (la bóveda cerrada) «?» es de la suite (`ui.RanuraDeRunas`).
 		ui.RanuraDeRunas(w.Canvas(), func(r rune) {
 			if len(w.Canvas().Overlays().List()) == 0 && current != nil {

@@ -285,6 +285,7 @@ func (a *App) orientacion(t fyne.Size) {
 // un vídeo que se reproduce, un directo que se mira o uno que se emite.
 func (a *App) actualizarEncendido() {
 	a.prepararPiPMovil()
+	a.actualizarMedios()
 	if a.PantallaEncendida == nil {
 		return
 	}

@@ -32,7 +32,14 @@ import {
   sparklineGeom,
 } from '../../src/editor/sheets/format';
 import { chartView } from '../../src/editor/sheets/Chart';
-import type { ChartSpec, SheetData, Sparkline, SheetTable } from '../../src/editor/types';
+import type {
+  ChartSpec,
+  SheetData,
+  SheetModel,
+  Sparkline,
+  SheetTable,
+} from '../../src/editor/types';
+import { renombrarHoja } from '../../src/editor/sheets/nombres';
 import {
   desplazarHojas,
   moverObjetos,
@@ -296,6 +303,7 @@ const cabecera = (hoja: string, c: number, r: number): string =>
 interface Consulta {
   table: string;
   column: string | undefined;
+  columnTo?: string;
   area: TableArea;
   thisRow: boolean;
 }
@@ -328,6 +336,12 @@ const RESOLVER: { q: Consulta; aqui: { sheet: string; col: number; row: number }
   { q: q('', 'Coste', 'data', true), aqui: { sheet: 'Hoja1', col: 9, row: 9 } },
   { q: q('SinCab', 'Columna2'), aqui: DENTRO },
   { q: q('SinCab', 'Columna1', 'headers'), aqui: DENTRO },
+  // Un tramo de columnas, escrito del derecho o del revés, y dos áreas a la vez.
+  { q: { ...q('Ventas', 'Ventas'), columnTo: 'Coste' }, aqui: DENTRO },
+  { q: { ...q('Ventas', 'Coste'), columnTo: 'Ventas' }, aqui: DENTRO },
+  { q: { ...q('Ventas', 'Ventas'), columnTo: 'NoExiste' }, aqui: DENTRO },
+  { q: q('Ventas', 'Ventas', 'headersData'), aqui: DENTRO },
+  { q: q('Ventas', undefined, 'dataTotals'), aqui: DENTRO },
 ];
 
 const CORCHETES: { texto: string; cursor: number }[] = [
@@ -351,10 +365,18 @@ const REFS: string[] = [
   '=B2:B5+Ventas[Ventas]*Hoja2!C3',
   '=Foo[Bar]+Ventas[Region]',
   '=Ventas[Coste',
+  '=SUM(Ventas[[Ventas]:[Coste]])+Ventas[[#Headers],[#Data],[Coste]]',
   // Las de otro libro llevan su libro en la hoja: no son la «Ventas» de este.
   '=[Libro.xlsx]Ventas!B4+Ventas!B4',
   "='[Libro.xlsx]Hoja2'!C3*2",
   '=SUM([1]Ventas!A1:B9)',
+  // Un tramo de hojas, un error escrito (con lo que Excel deja pegado) y los operadores de
+  // referencia; y las letras que no son inglesas, al final.
+  '=SUM(Ene:Dic!B5)+ENE:DIC',
+  "=SUM('Ene:Dic 2'!B5:C9)",
+  '=#REF!A1:B2+C3+Hoja2!#REF!+#N/A',
+  '=SUM(A1:B9 B2:C5,(A1,C1))+E1#+@A1:A9',
+  '=B2+España!A1*año2',
 ];
 
 const MINIS: { valores: number[]; tipo: Sparkline['type'] }[] = [
@@ -986,6 +1008,30 @@ const DESPLAZAMIENTOS_AJENOS: Desplazamiento[] = [
   { eje: 'fila', desde: 0, cantidad: 1, tope: 100, hoja: 'Resumen' },
 ];
 
+/* ---------- Renombrar una hoja: lo que la cita la sigue ---------- */
+
+const LIBRO_RENOMBRAR: SheetModel = {
+  active: 0,
+  names: [
+    { name: 'Total', ref: "SUM(Ventas!$A$1:$A$9)+'Hoja 2'!A1" },
+    { name: 'Suyo', ref: 'Ventas!$B$1', sheet: 'Ventas' },
+  ],
+  sheets: [
+    { id: 'v', name: 'Ventas', cells: { A1: '1', B1: '=Ventas!A1+A1' } },
+    ...HOJAS_AJENAS,
+    {
+      name: 'Mas',
+      cells: {
+        A1: "=SUM(Ventas:Mas!B5)+SUM('Mas:Ventas'!B5)",
+        A2: '=&quot;Ventas!A1&quot;&amp;Ventas!Suyo',
+        A3: '=Ventas+Ventas[Ventas]',
+        A4: '<b>=VENTAS!A1&gt;2</b>',
+      },
+    },
+  ],
+};
+const NOMBRES_NUEVOS = ['Ingresos', "D'Oro 2024", 'España'];
+
 /* ---------- Insertar o borrar en una hoja PROTEGIDA: sus propias fórmulas ---------- */
 
 /**
@@ -1170,6 +1216,13 @@ export function calcularVectores(): unknown {
         sale: desplazarHojas(LIBRO_PROPIA, 1, d).map(
           ({ rowIds: _f, rowBase: _fb, colIds: _c, colBase: _cb, ...h }) => h,
         ),
+      })),
+    },
+    renombrarHoja: {
+      libro: LIBRO_RENOMBRAR,
+      casos: NOMBRES_NUEVOS.map((nuevo) => ({
+        nuevo,
+        sale: renombrarHoja(LIBRO_RENOMBRAR, 0, nuevo),
       })),
     },
     funciones: { datos: DATOS_FUNCIONES, casos: evaluarFunciones() },

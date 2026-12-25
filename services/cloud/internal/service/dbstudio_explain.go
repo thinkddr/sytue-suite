@@ -56,12 +56,6 @@ func (s *Service) ExplainDbQuery(ctx context.Context, projectID uuid.UUID, sql s
 
 func explicar(ctx context.Context, conn *pgx.Conn, sentencia string) (SQLResult, error) {
 	start := time.Now()
-	fallo := func(err error) (SQLResult, error) {
-		return SQLResult{
-			Columns: []string{}, Rows: []map[string]any{},
-			ElapsedMs: time.Since(start).Milliseconds(), Error: sqlErrorMessage(err),
-		}, nil
-	}
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return SQLResult{}, fmt.Errorf("db studio: abrir la transacción de solo lectura: %w", err)
@@ -69,16 +63,17 @@ func explicar(ctx context.Context, conn *pgx.Conn, sentencia string) (SQLResult,
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	// El modo se escribe y no se hereda: con el protocolo simple, un `;` que se le escapara
 	// al analizador volvería a ser otra sentencia.
-	rows, err := tx.Query(ctx, explicarPrefijo+sentencia, pgx.QueryExecModeDescribeExec)
+	rows, err := tx.Query(ctx, explicarPrefijo+sentencia, pgx.QueryExecModeDescribeExec, pgx.QueryResultFormats{pgx.TextFormatCode})
 	if err != nil {
-		return fallo(err)
+		return sqlFailure(err, time.Since(start)), nil
 	}
-	cols, recs, err := collectRows(rows, dbStudioMaxRows)
-	if err != nil {
-		return fallo(err)
+	cols, recs, truncated := collectRows(rows.FieldDescriptions(), rows.Next, rows.RawValues, dbStudioMaxRows)
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return sqlFailure(err, time.Since(start)), nil
 	}
 	return SQLResult{
-		Columns: cols, Rows: recs, RowCount: len(recs),
+		Columns: cols, Rows: recs, RowCount: len(recs), Truncated: truncated,
 		ElapsedMs: time.Since(start).Milliseconds(),
 	}, nil
 }

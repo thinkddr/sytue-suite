@@ -71,6 +71,16 @@ func TestLocalPortsResolvePathsAndListWithoutTheService(t *testing.T) {
 	if got := plain.annotationAuthor(); got != "owner" {
 		t.Fatal("cambió el autor del puerto sin nombre", got)
 	}
+	// El nombre se sabe después de abrir: se pregunta cada vez.
+	nombre := ""
+	plain.ConLocal(PDFLocal{Autor: func() string { return nombre }})
+	if got := plain.annotationAuthor(); got != "owner" {
+		t.Fatal("sin nombre todavía firma", got)
+	}
+	nombre = "Luis"
+	if got := plain.annotationAuthor(); got != "Luis" {
+		t.Fatal("con nombre firma", got)
+	}
 }
 
 func dosPaginas(textos ...string) []byte {

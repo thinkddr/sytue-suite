@@ -12,7 +12,7 @@ import (
 // mayúsculas, y para eso la «ſ» larga es una «s»: escribir el texto daba «falſe».
 func TestElBooleanoDeODSEsSiempreElDeODF(t *testing.T) {
 	for texto, quiero := range map[string]string{"TRUE": "true", "true": "true", "FALSE": "false", "FALſE": "false"} {
-		got := odsCell(classifyCell("A1", texto, nil), newOdsStyles())
+		got := odsCell(sheetData{}, classifyCell("A1", texto, nil), newOdsStyles())
 		if !strings.Contains(got, `office:boolean-value="`+quiero+`"><text:p>`+strings.ToUpper(quiero)+`<`) {
 			t.Errorf("%q sale como %s", texto, got)
 		}

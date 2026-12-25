@@ -42,7 +42,7 @@ const topeDrive = 20
 // Mail) van al borrador como los del equipo; si el enlace pedía alguno que no se pudo
 // recoger, se dice (`compose.attachFailed`) y el redactor se abre con lo demás.
 func (b *Buzon) RedactarDesde(r api.Redactar) {
-	br := Borrador{Para: r.Para, Asunto: r.Asunto, Cuerpo: ConFirma(r.Cuerpo, b.firmaDe(""), false)}
+	br := Borrador{Para: r.Para, Cc: r.Cc, Asunto: r.Asunto, Cuerpo: ConFirma(r.Cuerpo, b.firmaDe(""), false)}
 	for _, a := range r.Adjuntos {
 		br.Adjuntos = append(br.Adjuntos, eml.Adjunto{Nombre: a.Nombre, Tipo: a.Tipo, Datos: a.Datos})
 	}
@@ -50,7 +50,7 @@ func (b *Buzon) RedactarDesde(r api.Redactar) {
 		b.avisar(ui.AvisoPeligro, "compose.attachFailed", nil)
 	}
 	if len(r.Drive) == 0 {
-		b.abrirRedactor(br)
+		b.empezar(br)
 		return
 	}
 	res, ok := b.Explorador.(Resolutor)
@@ -77,6 +77,6 @@ func (b *Buzon) RedactarDesde(r api.Redactar) {
 			return
 		}
 		br.Drive = ds
-		b.abrirRedactor(br)
+		b.empezar(br)
 	})
 }

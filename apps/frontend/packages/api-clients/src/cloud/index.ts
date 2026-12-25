@@ -152,6 +152,10 @@ export interface Project {
   release_command?: string;
   /** Si las previews del proyecto piden contraseña (el hash no sale de la API). */
   preview_protected?: boolean;
+  /** Si el repositorio se lee con la aplicación de GitHub. */
+  github_connected?: boolean;
+  /** Si se puede conectar con GitHub; solo se le dice a un humano admin/owner. */
+  github_available?: boolean;
   /** Proyecto apagado sin borrar: cero réplicas y cero factura de cómputo. */
   paused?: boolean;
   /** Redirecciones y cabeceras aplicadas en el borde, antes de llegar a la app. */
@@ -376,7 +380,9 @@ export interface ManagedService {
   project_id: string;
   kind: ManagedServiceKind;
   name: string;
-  status: 'provisioning' | 'ready' | 'error';
+  status: 'provisioning' | 'ready' | 'failed' | 'deleting';
+  /** Por qué no se ha podido aprovisionar todavía; se sigue intentando. */
+  last_error?: string;
   /** Configuración NO sensible (host, base de datos, bucket, rest_url). */
   config?: Record<string, string>;
   /**
@@ -397,6 +403,7 @@ export interface ManagedService {
 export type EnvScope = 'all' | 'production' | 'preview';
 
 export interface EnvVar {
+  id?: string;
   key: string;
   /** Valor enmascarado si es secreto (la API no devuelve secretos en claro). */
   value?: string;
@@ -404,6 +411,7 @@ export interface EnvVar {
   is_secret?: boolean;
   /** Despliegues en los que se inyecta. Ausente = `all`. */
   scope?: EnvScope;
+  updated_at?: string;
   /** @deprecated La API nunca lo ha enviado con este nombre. Usar is_secret. */
   secret?: boolean;
 }
@@ -468,27 +476,11 @@ export interface CloudOrganization {
 }
 
 export interface UsageAggregate {
+  /** Solo en el reparto por proyecto; sin él, es consumo de la propia organización. */
+  project_id?: string;
   metric: string;
   total: number;
   unit: string;
-}
-
-/**
- * Un registro de consumo SIN agregar. Lo que aporta frente a `UsageAggregate` es
- * `project_id`: el agregado dice cuánto se gastó, este dice QUIÉN lo gastó.
- *
- * Es opcional porque hay consumo que no es de ningún proyecto (el de la propia
- * organización); quien lo pinte tiene que contemplar ese caso en vez de esconderlo.
- */
-export interface UsageRecord {
-  id: string;
-  project_id?: string;
-  metric: string;
-  quantity: number;
-  unit: string;
-  period_from: string;
-  period_to: string;
-  created_at: string;
 }
 
 /** Estado del último sondeo de un uptime check. "" = aún sin sondear (baseline). */
@@ -817,34 +809,20 @@ export class CloudClient {
     return this.http.json<CloudOrganization>({ path: '/org' });
   }
 
-  /** Uso agregado del tenant en el periodo (?from=&to= ISO). */
-  async getUsage(options?: { from?: string; to?: string }): Promise<UsageAggregate[]> {
-    const res = await this.http.json<{ usage?: UsageAggregate[] }>({
-      path: '/usage',
-      query: { from: options?.from, to: options?.to },
-    });
-    return res.usage ?? [];
-  }
-
   /**
-   * Consumo del periodo registro a registro (?from=&to=&limit=), con el proyecto que
-   * lo generó. Es lo que permite responder «¿qué me está subiendo la factura?», que
-   * el agregado por métrica no puede contestar.
+   * Uso agregado del tenant en el periodo (?from=&to= ISO), entero o repartido por proyecto,
+   * que es lo que contesta «¿qué me está subiendo la factura?».
    */
-  async getUsageDetail(options?: {
+  async getUsage(options?: {
     from?: string;
     to?: string;
-    limit?: number;
-  }): Promise<UsageRecord[]> {
-    const res = await this.http.json<{ records?: UsageRecord[] }>({
-      path: '/usage/detail',
-      query: {
-        from: options?.from,
-        to: options?.to,
-        limit: options?.limit == null ? undefined : String(options.limit),
-      },
+    groupBy?: 'project';
+  }): Promise<UsageAggregate[]> {
+    const res = await this.http.json<{ usage?: UsageAggregate[] }>({
+      path: '/usage',
+      query: { from: options?.from, to: options?.to, group_by: options?.groupBy },
     });
-    return res.records ?? [];
+    return res.usage ?? [];
   }
 
   /** Dominios de un proyecto. */
@@ -907,6 +885,8 @@ export class CloudClient {
   ): Promise<{
     storage: { bucket: string; endpoint: string; access_key: string; region: string };
     objects: Array<{ key: string; size: number; last_modified: string }>;
+    /** Hay más de los que caben: con un `prefix` más largo se llega al resto. */
+    truncated?: boolean;
   }> {
     return this.http.json({
       path: `/projects/${encodeURIComponent(projectId)}/storage/objects`,
@@ -940,13 +920,10 @@ export class CloudClient {
       .then(() => undefined);
   }
 
-  /** Elimina una variable de entorno / secreto. */
-  deleteEnv(projectId: string, key: string): Promise<void> {
+  /** Elimina una variable por su id: la misma clave puede estar una vez por ámbito. */
+  deleteEnv(envId: string): Promise<void> {
     return this.http
-      .text({
-        method: 'DELETE',
-        path: `/projects/${encodeURIComponent(projectId)}/env/${encodeURIComponent(key)}`,
-      })
+      .text({ method: 'DELETE', path: `/env/${encodeURIComponent(envId)}` })
       .then(() => undefined);
   }
 
@@ -969,34 +946,48 @@ export class CloudClient {
     });
   }
 
-  /** Despliegues de un proyecto (mas recientes primero). */
-  async listDeployments(
+  /** Despliegues de un proyecto (mas recientes primero): la primera página. */
+  async listDeployments(projectId: string, options?: { limit?: number }): Promise<Deployment[]> {
+    return (await this.listDeploymentsPage(projectId, options)).deployments;
+  }
+
+  /** Una página del historial. `nextCursor` vacío = no hay más. */
+  async listDeploymentsPage(
     projectId: string,
-    options?: { env?: DeploymentEnv; limit?: number },
-  ): Promise<Deployment[]> {
-    // Sobre {"deployments":[...],"next_cursor":...}; devolvemos solo el array.
-    const res = await this.http.json<{ deployments?: Deployment[] }>({
+    options?: { limit?: number; cursor?: string },
+  ): Promise<{ deployments: Deployment[]; nextCursor: string }> {
+    const res = await this.http.json<{ deployments?: Deployment[]; next_cursor?: string }>({
       path: `/projects/${encodeURIComponent(projectId)}/deployments`,
-      query: { env: options?.env, limit: options?.limit ?? 20 },
+      query: {
+        limit: options?.limit ?? 20,
+        ...(options?.cursor ? { cursor: options.cursor } : {}),
+      },
     });
-    return res.deployments ?? [];
+    return { deployments: res.deployments ?? [], nextCursor: res.next_cursor ?? '' };
   }
 
   /** Dispara un despliegue manual (p.ej. promover un commit a produccion). */
   createDeployment(
     projectId: string,
-    input: { commitSha?: string; env?: DeploymentEnv },
+    input: { target: DeploymentEnv; gitRef?: string; commitSha?: string; prNumber?: number },
   ): Promise<Deployment> {
-    return this.http.postJson<Deployment>(
-      `/projects/${encodeURIComponent(projectId)}/deployments`,
-      input,
-    );
+    return this.http
+      .postJson<{ deployment: Deployment }>(
+        `/projects/${encodeURIComponent(projectId)}/deployments`,
+        {
+          target: input.target,
+          ...(input.gitRef ? { git_ref: input.gitRef } : {}),
+          ...(input.commitSha ? { commit_sha: input.commitSha } : {}),
+          ...(input.prNumber ? { pr_number: input.prNumber } : {}),
+        },
+      )
+      .then((r) => r.deployment);
   }
 
   /** Revierte (rollback) a un despliegue previo. */
-  rollback(projectId: string, deploymentId: string): Promise<Deployment> {
+  rollback(deploymentId: string): Promise<Deployment> {
     return this.http.postJson<Deployment>(
-      `/projects/${encodeURIComponent(projectId)}/deployments/${encodeURIComponent(deploymentId)}/rollback`,
+      `/deployments/${encodeURIComponent(deploymentId)}/rollback`,
       {},
     );
   }
@@ -1112,12 +1103,13 @@ export class CloudClient {
   setEnv(
     projectId: string,
     input: { key: string; value: string; secret?: boolean; scope?: EnvScope },
-  ): Promise<void> {
-    return this.http.json<void>({
+  ): Promise<EnvVar> {
+    return this.http.json<EnvVar>({
       method: 'PUT',
-      path: `/projects/${encodeURIComponent(projectId)}/env/${encodeURIComponent(input.key)}`,
+      path: `/projects/${encodeURIComponent(projectId)}/env`,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
+        key: input.key,
         value: input.value,
         is_secret: input.secret ?? false,
         ...(input.scope ? { scope: input.scope } : {}),

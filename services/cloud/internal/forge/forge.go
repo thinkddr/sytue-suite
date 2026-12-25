@@ -172,7 +172,7 @@ func (c *Client) GenerateFromTemplate(ctx context.Context, token, template, owne
 		"name":        name,
 		"private":     true,
 		"git_content": true,
-		"description": "Creado desde Sytue Cloud",
+		"description": "Creado desde Sytue DevX",
 	})
 	if err != nil {
 		return Repo{}, fmt.Errorf("forge: serializar la petición: %w", err)

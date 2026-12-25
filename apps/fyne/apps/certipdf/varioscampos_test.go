@@ -121,9 +121,27 @@ func TestAlinearCampos(t *testing.T) {
 	p, w, _, listo := conHerramientaDeCampos(t)
 	uno, dos := campoLeido(t, p, "nombre"), campoLeido(t, p, "precio")
 	p.elegirCampos([]campoElegido{{"nombre", 0}, {"precio", 0}})
+	p.Trabajando = true
+	menuAlinear(t, p, w)
+	if w.Canvas().Overlays().Top() != nil {
+		t.Error("se abre mientras se guarda")
+	}
+	p.Trabajando = false
 	menu := menuAlinear(t, p, w)
+	if m := deTipo[*ui.Menu](w.Canvas().Overlays().Top()); len(m) != 1 || m[0].Rotulo != "Alinear" {
+		t.Error("el menú no dice de qué es")
+	}
 	if len(menu) != 13 || menu["Mismo ancho"].Inerte || !menu["Distribuir verticalmente"].Inerte {
 		t.Fatalf("se ofrecen %d", len(menu))
+	}
+	rayas := 0
+	todos(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) {
+		if _, es := o.(*ui.SeparadorMenu); es {
+			rayas++
+		}
+	})
+	if rayas != 3 {
+		t.Errorf("sus cuatro grupos se separan con %d rayas", rayas)
 	}
 	w.Canvas().Unfocus()
 	menu["Alinear a la derecha"].Tapped(nil)
@@ -140,6 +158,10 @@ func TestAlinearCampos(t *testing.T) {
 	p.elegirCampos([]campoElegido{{"nombre", 0}, {"precio", 0}, {"nif", 0}})
 	if menuAlinear(t, p, w)["Distribuir verticalmente"].Inerte {
 		t.Error("tres no se reparten")
+	}
+	p.elegirCampos([]campoElegido{{"nombre", 0}})
+	if menu := menuAlinear(t, p, w); !menu["Alinear a la derecha"].Inerte || menu["Centrar en la página a lo alto"].Inerte {
+		t.Error("uno solo no se centra en la página, o se deja alinear")
 	}
 }
 

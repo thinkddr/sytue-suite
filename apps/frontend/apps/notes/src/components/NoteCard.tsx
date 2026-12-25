@@ -20,7 +20,6 @@ import { colorDeUsuario } from '@sytue/config';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   Badge,
-  Dropdown,
   IconButton,
   Icon,
   MenuItem,
@@ -37,18 +36,27 @@ import { documentLocale } from '@sytue/i18n';
 import type { Note, NoteLink, Reminder } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import { Glyph, type GlyphName } from './glyphs.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 import { conAnclas, destinoInterno, urlDeNota, type DestinoInterno } from '../client/enlaces.js';
 import { markdownParaCopiar, textoParaCopiar } from '../client/copiarNota.js';
 import { conHashtags, conMenciones } from '../client/hashtags.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
 import { RichText, type RichTextProps } from './RichText.js';
 import { numerarCodigo } from './bloques.js';
-import { adjuntosDe, leerAdjuntos, pieDe, pintarAdjuntos } from './adjuntos-texto.js';
+import {
+  adjuntosDe,
+  descargaDe,
+  leerAdjuntos,
+  losQueCaben,
+  pieDe,
+  pintarAdjuntos,
+} from './adjuntos-texto.js';
 import { convertirNota, resumenNota, terminada, vecesTrasladada } from '../client/diario.js';
 import { rotuloRecordatorio, yaPaso } from '../client/recordatorios.js';
 import { textoDeNota } from '../client/extracto.js';
 import { useVistaPreviaEnlaces, type VistaPrevia } from './VistaPreviaEnlace.js';
 import { alternarCasilla, alternarPlegado, liPlegable } from '../client/en-nota.js';
+import { MAX_CASILLAS, casillasATareas, nivelDeCorte } from '../client/partes.js';
 import {
   CLAVE_PLANTILLA,
   CLAVE_PROTEGIDA,
@@ -56,7 +64,8 @@ import {
   estaMarcada,
   estaProtegida,
 } from '../client/marcas.js';
-import { VisorDeImagen } from './VisorDeImagen.js';
+import { IndiceDeNota } from './IndiceDeNota.js';
+import { VisorDeImagen, type ImagenDelVisor } from './VisorDeImagen.js';
 
 /**
  * Lo que se espera a que pare el teclado antes de guardar solo.
@@ -176,6 +185,16 @@ interface Props {
   onCrearEvento?: (() => void) | undefined;
   /** «Llevar a una nota nueva» lo seleccionado en el editor (RichText.tsx). */
   onNotaNueva?: RichTextProps['onNotaNueva'];
+  /** «Dividir por sus títulos» y «Convertir las casillas en tareas» (useVariasNotas.ts). */
+  onDividir?: (() => void) | undefined;
+  onPasarCasillas?: (() => void) | undefined;
+  /** Quitar un adjunto con su «Deshacer»; sin él se quita y ya. */
+  onQuitarAdjunto?: ((a: NoteAttachment) => void) | undefined;
+  /** Recién creada desde «Ir a»: se abre ya escribiendo. */
+  escribir?: boolean | undefined;
+  /** El estado por el que se filtra el cuaderno; con `onFiltrarEstado`, las etiquetas filtran. */
+  estadoFiltrado?: string | null | undefined;
+  onFiltrarEstado?: ((stateId: string) => void) | undefined;
 }
 
 /** Icono de cada tipo de nota, para el rótulo de las que no son texto. */
@@ -200,6 +219,9 @@ function texto(data: Note['data'], clave: string): string {
 
 /** Clave de `note.data` que estrecha la hoja del árbol al ancho de lectura. */
 export const CLAVE_ANCHO_LECTURA = 'reading_width';
+
+/** Clave de `note.data` con las palabras que se quieren escribir en la nota. */
+export const CLAVE_OBJETIVO = 'objetivo_palabras';
 
 export function NoteCard({
   t,
@@ -236,6 +258,12 @@ export function NoteCard({
   onNavigate,
   onCrearEvento,
   onNotaNueva,
+  onDividir,
+  onPasarCasillas,
+  onQuitarAdjunto,
+  escribir = false,
+  estadoFiltrado,
+  onFiltrarEstado,
 }: Props): JSX.Element {
   const note = bloqueado
     ? { ...rawNote, title: '', content: '', data: {} }
@@ -274,13 +302,21 @@ export function NoteCard({
     const { [CLAVE_ANCHO_LECTURA]: _previo, ...resto } = note.data ?? {};
     onChange({ data: anchoLectura ? resto : { ...resto, [CLAVE_ANCHO_LECTURA]: true } });
   };
+  const objetivo = Number(note.data?.[CLAVE_OBJETIVO]);
+  const ponerObjetivo = (palabras: number | null) => {
+    const { [CLAVE_OBJETIVO]: _previo, ...resto } = note.data ?? {};
+    onChange({ data: palabras ? { ...resto, [CLAVE_OBJETIVO]: palabras } : resto });
+  };
 
   const adjuntos = adjuntosDe(note);
 
   const alSubirArchivos = (e: Event) => {
     const files = (e.target as HTMLInputElement).files;
     if (!files || files.length === 0) return;
-    void adjuntarArchivos(Array.from(files));
+    const caben = losQueCaben(adjuntos, Array.from(files));
+    if (caben.length < files.length)
+      toast.notify({ tone: 'danger', title: t('editor.attachTooLarge') });
+    if (caben.length > 0) void adjuntarArchivos(caben);
     (e.target as HTMLInputElement).value = '';
   };
 
@@ -298,12 +334,16 @@ export function NoteCard({
     return nuevos;
   };
 
-  const eliminarAdjunto = (id: string) => {
+  const eliminarAdjunto = (adj: NoteAttachment) => {
+    if (onQuitarAdjunto) {
+      onQuitarAdjunto(adj);
+      return;
+    }
     const dataActual = note.data ?? {};
     onChange({
       data: {
         ...dataActual,
-        attachments: adjuntos.filter((a) => a.id !== id),
+        attachments: adjuntos.filter((a) => a.id !== adj.id),
       },
     });
   };
@@ -352,11 +392,11 @@ export function NoteCard({
   // puede hacer con ella, y enseñarla en lectura dejaba un panel en blanco sin decir
   // dónde pulsar. Solo al llegar a la nota (su `id`), no cada vez que se queda vacía:
   // quien borra todo y se va a otra parte no quiere que el editor le robe el foco.
-  const abrirVacia = llenar && !diario && editable && !contenido;
+  const abrirVacia = ((llenar && !diario) || escribir) && editable && !contenido;
   const abrirVaciaRef = useUltimo({ abrirVacia, empezarAEditar });
   useEffect(() => {
     if (abrirVaciaRef.current.abrirVacia) abrirVaciaRef.current.empezarAEditar();
-  }, [note.id, abrirVaciaRef]);
+  }, [note.id, escribir, abrirVaciaRef]);
 
   const empezarARenombrar = () => {
     setTituloBorrador(titulo);
@@ -496,7 +536,7 @@ export function NoteCard({
     note.data?.icon && typeof note.data.icon === 'string' ? (
       <Glyph
         name={note.data.icon as GlyphName}
-        size={15}
+        size={20}
         class="text-primary-text mt-0.5 shrink-0"
       />
     ) : note.kind === 'todo' ? (
@@ -506,10 +546,10 @@ export function NoteCard({
         disabled={soloLectura || bloqueado}
         aria-label={titulo || t('note.newTodo')}
         onChange={(e) => onChange({ checked: (e.target as HTMLInputElement).checked })}
-        class="border-border h-4 w-4 shrink-0 rounded accent-[var(--sytue-primary)]"
+        class="border-border size-5 shrink-0 rounded accent-[var(--sytue-primary)]"
       />
     ) : GLIFO[note.kind] ? (
-      <Glyph name={GLIFO[note.kind]!} size={15} class="text-text-subtle mt-0.5 shrink-0" />
+      <Glyph name={GLIFO[note.kind]!} size={20} class="text-text-subtle mt-0.5 shrink-0" />
     ) : null;
   // En el diario un texto sin título es la fila entera: su cuerpo va en la línea del
   // glifo, sin el «Sin título» que se repetiría en cada captura.
@@ -526,6 +566,24 @@ export function NoteCard({
       ok ? { tone: 'success', title: t(hecho) } : { tone: 'danger', title: t('note.copyFailed') },
     );
   };
+  // El enlace a un título lleva su texto en la URL (`h=`): en un cuaderno cifrado no.
+  const copiarEnlaceATitulo =
+    enlaces && !enlaces.cifrado
+      ? (slug: string) => {
+          // El título al que apunta tiene que ser el guardado: lo pendiente sale ya.
+          if (editando && borrador !== contenido) {
+            if (temporizadorRef.current) clearTimeout(temporizadorRef.current);
+            temporizadorRef.current = null;
+            sucioDesdeRef.current = 0;
+            intentadoRef.current = borrador;
+            onChange({ content: borrador }, { fusion: sesionRef.current });
+          }
+          void copiar(
+            urlDeNota(enlaces.publicBase, enlaces.notebookId, note.id, slug),
+            'note.linkCopied',
+          );
+        }
+      : undefined;
   // En la hoja de un cuaderno en árbol, el lector tiene contexto inmediato: palabras,
   // tiempo de lectura, avance de tareas internas e índice clicable si hay varios títulos.
   const statsHoja = useMemo(
@@ -551,6 +609,11 @@ export function NoteCard({
       // Imágenes y ficheros dentro del texto: adjuntos de la nota (adjuntos-texto.ts).
       adjuntos={adjuntos}
       onAdjuntar={adjuntarArchivos}
+      nota={note.id}
+      plantilla={esPlantilla}
+      {...(copiarEnlaceATitulo ? { onCopiarTitulo: copiarEnlaceATitulo } : {})}
+      {...(objetivo > 0 ? { objetivo } : {})}
+      {...(sinMenu ? {} : { onObjetivo: ponerObjetivo })}
       {...(onNotaNueva ? { onNotaNueva } : {})}
       // La hoja del árbol elige su ancho también desde la barra del editor.
       {...(hoja ? { anchoCompleto: !anchoLectura, onAncho: alternarAnchoLectura } : {})}
@@ -639,7 +702,7 @@ export function NoteCard({
                 : '-mt-0.5 -ml-1 size-6',
             )}
           >
-            <Glyph name="drag" size={14} />
+            <Glyph name="drag" size={16} />
           </button>
         ) : null}
         {diario ? (
@@ -684,7 +747,7 @@ export function NoteCard({
           >
             {bloqueado ? (
               <span class="text-text-subtle inline-flex items-center gap-1">
-                <Icon name="lock" size={14} /> {t('crypto.locked')}
+                <Icon name="lock" size={16} /> {t('crypto.locked')}
               </span>
             ) : renombrando ? (
               <input
@@ -746,7 +809,7 @@ export function NoteCard({
         {note.pinned ? (
           <Glyph
             name="pin"
-            size={14}
+            size={16}
             class="text-primary-text mt-1 shrink-0"
             aria-label={t('note.pin')}
           />
@@ -755,7 +818,7 @@ export function NoteCard({
         {protegida ? (
           <Icon
             name="lock"
-            size={14}
+            size={16}
             class="text-text-subtle mt-1 shrink-0"
             aria-label={t('note.protected')}
           />
@@ -781,12 +844,12 @@ export function NoteCard({
             aria-label={ancha ? t('note.narrow') : t('note.widen')}
             class="text-text-muted hover:text-text hover:bg-bg-subtle sytue-focus-ring rounded-control flex h-7 w-7 shrink-0 items-center justify-center"
           >
-            <Glyph name={ancha ? 'outdent' : 'indent'} size={14} />
+            <Glyph name={ancha ? 'outdent' : 'indent'} size={16} />
           </button>
         ) : null}
 
         {!soloLectura && !sinMenu ? (
-          <Dropdown
+          <MenuDeAcciones
             label={t('common.more')}
             align="end"
             trigger={(props) => (
@@ -835,6 +898,15 @@ export function NoteCard({
             {onMoveTo ? <MenuItem onClick={onMoveTo}>{t('note.moveTo')}</MenuItem> : null}
             {onIcon && !protegida ? (
               <MenuItem onClick={onIcon}>{t('note.setIcon')}</MenuItem>
+            ) : null}
+            {editable ? (
+              <EnVariasNotas
+                t={t}
+                tipo={note.kind}
+                html={editando ? borrador : contenido}
+                onDividir={onDividir}
+                onPasarCasillas={onPasarCasillas}
+              />
             ) : null}
             {!bloqueado ? (
               <>
@@ -925,7 +997,7 @@ export function NoteCard({
             >
               {t('note.delete')}
             </MenuItem>
-          </Dropdown>
+          </MenuDeAcciones>
         ) : null}
       </header>
 
@@ -944,7 +1016,7 @@ export function NoteCard({
                     statsHoja.tareasHechas === statsHoja.tareasTotal && 'text-success-text',
                   )}
                 >
-                  <Icon name="check" size={12} aria-hidden="true" />
+                  <Icon name="check" size={14} aria-hidden="true" />
                   {statsHoja.tareasHechas}/{statsHoja.tareasTotal}
                 </span>
               </>
@@ -956,7 +1028,7 @@ export function NoteCard({
                 onClick={() => setIndiceAbierto((v) => !v)}
                 class="text-text-muted hover:bg-bg-subtle hover:text-text sytue-focus-ring inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:px-2.5"
               >
-                <Icon name="list" size={12} aria-hidden="true" />
+                <Icon name="list" size={14} aria-hidden="true" />
                 <span>{t('note.outline')}</span>
                 <span class="text-text-subtle">({statsHoja.encabezados.length})</span>
               </button>
@@ -969,7 +1041,7 @@ export function NoteCard({
               >
                 <Icon
                   name={anchoLectura ? 'maximizar' : 'minimizar'}
-                  size={12}
+                  size={14}
                   aria-hidden="true"
                 />
                 <span>{t(anchoLectura ? 'note.fullWidth' : 'note.readingWidth')}</span>
@@ -977,23 +1049,11 @@ export function NoteCard({
             ) : null}
           </div>
           {indiceAbierto && statsHoja.encabezados.length >= 2 ? (
-            <nav class="notes-sheet-outline" aria-label={t('note.outline')}>
-              {statsHoja.encabezados.map((h) => (
-                <button
-                  key={h.id}
-                  type="button"
-                  onClick={() =>
-                    document
-                      .getElementById(h.id)
-                      ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-                  }
-                  style={{ paddingLeft: `${Math.max(0, h.nivel - 1) * 0.75 + 0.375}rem` }}
-                  class="text-text-muted hover:bg-surface hover:text-text sytue-focus-ring flex w-full min-w-0 items-center truncate rounded-sm py-1 pr-2 text-left transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)]"
-                >
-                  <span class="truncate">{h.texto}</span>
-                </button>
-              ))}
-            </nav>
+            <IndiceDeNota
+              t={t}
+              encabezados={statsHoja.encabezados}
+              onCopiarEnlace={copiarEnlaceATitulo}
+            />
           ) : null}
         </div>
       ) : null}
@@ -1022,7 +1082,7 @@ export function NoteCard({
                 class="border-border bg-bg-subtle/50 flex items-center justify-between gap-2 rounded-md border px-2 py-1 text-xs"
               >
                 <div class="flex min-w-0 flex-1 items-center gap-1.5">
-                  <Glyph name="file" size={13} class="text-text-subtle shrink-0" />
+                  <Glyph name="file" size={16} class="text-text-subtle shrink-0" />
                   <span class="text-text min-w-0 truncate font-medium sm:max-w-64" title={adj.name}>
                     {adj.name}
                   </span>
@@ -1040,7 +1100,7 @@ export function NoteCard({
                       title={t('note.downloadAttachment')}
                       aria-label={t('note.downloadAttachment')}
                     >
-                      <Glyph name="download" size={13} />
+                      <Glyph name="download" size={16} />
                     </a>
                   ) : (
                     <span
@@ -1048,18 +1108,18 @@ export function NoteCard({
                       class="text-primary-text flex h-6 w-6 items-center justify-center rounded opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                       title={t('note.downloadAttachment')}
                     >
-                      <Glyph name="download" size={13} />
+                      <Glyph name="download" size={16} />
                     </span>
                   )}
                   {!soloLectura && !protegida ? (
                     <button
                       type="button"
-                      onClick={() => eliminarAdjunto(adj.id)}
+                      onClick={() => eliminarAdjunto(adj)}
                       class="text-text-muted hover:text-danger-text sytue-focus-ring flex h-6 w-6 items-center justify-center rounded pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
                       title={t('note.deleteAttachment')}
                       aria-label={t('note.deleteAttachment')}
                     >
-                      <Glyph name="trash" size={13} />
+                      <Glyph name="trash" size={16} />
                     </button>
                   ) : null}
                 </div>
@@ -1071,22 +1131,78 @@ export function NoteCard({
 
       {note.states && note.states.length > 0 ? (
         // En una fila, las etiquetas van bajo el texto, no bajo el glifo.
-        <footer class={cx('flex flex-wrap gap-1', diario && 'pl-7')}>
-          {note.states.map((s) => (
-            <Badge key={s.state_id} tone="neutral" class="gap-1">
-              <span
-                aria-hidden="true"
-                class="inline-block h-2 w-2 rounded-full"
-                style={{ background: colorDeUsuario(s.color) ?? s.color }}
-              />
-              {s.emoji ? <span aria-hidden="true">{s.emoji}</span> : null}
-              <span class="sr-only">{s.tag_name}: </span>
-              {s.name}
-            </Badge>
-          ))}
+        <footer class={cx('flex flex-wrap gap-1', diario && 'pl-8')}>
+          {note.states.map((s) => {
+            const puesto = estadoFiltrado === s.state_id;
+            const insignia = (
+              <Badge
+                key={s.state_id}
+                tone="neutral"
+                class={cx('gap-1', puesto && 'ring-primary ring-1')}
+              >
+                {puesto ? (
+                  <Icon name="check" size={14} />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    class="inline-block h-2 w-2 rounded-full"
+                    style={{ background: colorDeUsuario(s.color) ?? s.color }}
+                  />
+                )}
+                {s.emoji ? <span aria-hidden="true">{s.emoji}</span> : null}
+                <span class="sr-only">{s.tag_name}: </span>
+                {s.name}
+              </Badge>
+            );
+            return onFiltrarEstado ? (
+              <button
+                key={s.state_id}
+                type="button"
+                aria-pressed={puesto}
+                aria-label={`${t('tags.filterBy')}: ${s.tag_name}: ${s.name}`}
+                title={t('tags.filterBy')}
+                onClick={() => onFiltrarEstado(s.state_id)}
+                class="sytue-focus-ring inline-flex items-center rounded-full pointer-coarse:min-h-[max(44px,2.75rem)]"
+              >
+                {insignia}
+              </button>
+            ) : (
+              insignia
+            );
+          })}
         </footer>
       ) : null}
     </article>
+  );
+}
+
+/**
+ * Lo del menú que hace de una nota varias. Va en su componente para mirar el texto solo con
+ * el menú abierto, y no en cada pintado de cada nota.
+ */
+function EnVariasNotas({
+  t,
+  tipo,
+  html,
+  onDividir,
+  onPasarCasillas,
+}: {
+  t: T;
+  tipo: Note['kind'];
+  html: string;
+  onDividir: (() => void) | undefined;
+  onPasarCasillas: (() => void) | undefined;
+}): JSX.Element {
+  const casillas = onPasarCasillas ? casillasATareas(html).tareas.length : 0;
+  return (
+    <>
+      {onDividir && tipo === 'text' && nivelDeCorte(html) > 0 ? (
+        <MenuItem onClick={onDividir}>{t('note.split')}</MenuItem>
+      ) : null}
+      {onPasarCasillas && casillas > 0 && casillas <= MAX_CASILLAS ? (
+        <MenuItem onClick={onPasarCasillas}>{t('note.boxesToTasks')}</MenuItem>
+      ) : null}
+    </>
   );
 }
 
@@ -1117,7 +1233,12 @@ function Cuerpo({
   onNavigate?: (d: DestinoInterno) => void;
   onEdit?: () => void;
 }): JSX.Element | null {
-  const [ampliada, setAmpliada] = useState<{ src: string; alt: string } | null>(null);
+  const [ampliada, setAmpliada] = useState<{ imagenes: ImagenDelVisor[]; inicial: number } | null>(
+    null,
+  );
+  const visor = ampliada ? (
+    <VisorDeImagen t={t} {...ampliada} onCerrar={() => setAmpliada(null)} />
+  ) : null;
   switch (note.kind) {
     case 'color':
       return (
@@ -1136,7 +1257,12 @@ function Cuerpo({
             type="button"
             class="sytue-focus-ring block w-full cursor-zoom-in rounded-md"
             aria-label={`${t('note.openImage')}${note.title ? `: ${note.title}` : ''}`}
-            onClick={() => setAmpliada({ src: texto(note.data, 'url'), alt: note.title ?? '' })}
+            onClick={() =>
+              setAmpliada({
+                imagenes: [{ src: texto(note.data, 'url'), alt: note.title ?? '' }],
+                inicial: 0,
+              })
+            }
           >
             <img
               src={texto(note.data, 'url')}
@@ -1145,9 +1271,7 @@ function Cuerpo({
               class="border-border max-h-64 w-full rounded-md border object-contain"
             />
           </button>
-          {ampliada ? (
-            <VisorDeImagen t={t} {...ampliada} onCerrar={() => setAmpliada(null)} />
-          ) : null}
+          {visor}
         </>
       );
 
@@ -1263,7 +1387,18 @@ function Cuerpo({
         const ampliar = (e.target as HTMLElement | null)?.closest<HTMLElement>('.notes-ampliar');
         const img = ampliar?.querySelector('img');
         if (img) {
-          setAmpliada({ src: img.src, alt: img.alt });
+          const todas = [
+            ...(e.currentTarget as HTMLElement).querySelectorAll<HTMLImageElement>(
+              '.notes-ampliar img',
+            ),
+          ];
+          setAmpliada({
+            imagenes: todas.map((i) => {
+              const a = adjuntos.find((x) => x.id === i.dataset['adjunto']);
+              return { src: i.src, alt: i.alt, descarga: a ? descargaDe(a) : null };
+            }),
+            inicial: Math.max(0, todas.indexOf(img)),
+          });
           return true;
         }
         // Botón «Copiar código» inyectado en los bloques `<pre>` de lectura: copiar
@@ -1308,9 +1443,7 @@ function Cuerpo({
       return (
         <>
           {cuerpo}
-          {ampliada ? (
-            <VisorDeImagen t={t} {...ampliada} onCerrar={() => setAmpliada(null)} />
-          ) : null}
+          {visor}
         </>
       );
   }
@@ -1480,7 +1613,7 @@ function EnlaceExterno({
       rel="noopener noreferrer"
       class="text-primary-text sytue-focus-ring inline-flex items-center gap-1 rounded text-base hover:underline"
     >
-      <Icon name="arrowUpRight" size={14} />
+      <Icon name="arrowUpRight" size={16} />
       <span class="truncate">{etiqueta || url}</span>
       <span class="sr-only">{t('note.openIn', { app: 'Sytue' })}</span>
     </a>
@@ -1511,9 +1644,9 @@ export function RecordatorioEnFila({
   );
   const dentro = (
     <>
-      <Icon name="bell" size={12} />
+      <Icon name="bell" size={14} />
       <span>{cuando}</span>
-      {repite ? <Icon name="rotate" size={11} /> : null}
+      {repite ? <Icon name="rotate" size={14} /> : null}
     </>
   );
   return onClick ? (

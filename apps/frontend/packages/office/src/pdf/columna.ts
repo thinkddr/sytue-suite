@@ -52,6 +52,7 @@ export interface PaginaRefluida {
 /** Entre qué tamaños va la letra; 1 es la de la interfaz. */
 export const LETRA_MINIMA = 0.5;
 export const LETRA_MAXIMA = 4;
+export const PASO_DE_LETRA = 0.15;
 export const acotarLetra = (n: number): number =>
   Math.min(LETRA_MAXIMA, Math.max(LETRA_MINIMA, Math.round(n * 100) / 100));
 

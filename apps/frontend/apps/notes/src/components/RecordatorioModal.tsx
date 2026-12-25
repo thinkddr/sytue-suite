@@ -10,15 +10,19 @@
  * El aviso llega a la campana del Hub; no es una alarma del sistema y no se promete.
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, FieldGroup, Input, Modal, Select, Switch } from '@sytue/ui';
 import type { Note, Reminder, ReminderInput } from '@sytue/api-clients';
 import type { T } from '../i18n/index.js';
 import {
   REPETICIONES,
+  diaRapido,
+  enTresHoras,
   entradaRecordatorio,
+  esTarde,
   repeticionDe,
   valorLocal,
+  type DiaRapido,
   type Repeticion,
 } from '../client/recordatorios.js';
 
@@ -50,17 +54,22 @@ export function RecordatorioModal({
   const [valor, setValor] = useState('');
   const [rep, setRep] = useState<Repeticion>('none');
   const [dias, setDias] = useState(1);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'reminder.invalid' | 'reminder.past' | null>(null);
+  // La hora puesta a mano: la que llevan los botones de otro día.
+  const [hora, setHora] = useState('09:00');
+  const cuando = useRef<HTMLInputElement>(null);
 
   // Cada vez que se abre, desde lo guardado o desde mañana a las 9.
   useEffect(() => {
     if (!nota) return;
     const dia = actual?.all_day ?? false;
     setTodoElDia(dia);
-    setValor(valorLocal(actual?.due_at ?? mananaALas9(), dia));
+    const inicial = valorLocal(actual?.due_at ?? mananaALas9(), dia);
+    setValor(inicial);
+    setHora(inicial.slice(11) || '09:00');
     setRep(actual ? repeticionDe(actual) : 'none');
     setDias(actual?.after_days || 1);
-    setError(false);
+    setError(null);
   }, [nota, actual]);
 
   const tarea = nota?.kind === 'todo';
@@ -68,11 +77,17 @@ export function RecordatorioModal({
 
   const guardar = () => {
     const e = entradaRecordatorio(valor, todoElDia, rep, dias, actual?.rrule ?? '');
-    if (!e) {
-      setError(true);
+    if (!e || esTarde(valor, todoElDia, rep)) {
+      setError(e ? 'reminder.past' : 'reminder.invalid');
+      cuando.current?.focus();
       return;
     }
     onSave(e);
+  };
+
+  const ponerDia = (cual: DiaRapido) => {
+    setValor(diaRapido(cual) + (todoElDia ? '' : `T${hora}`));
+    setError(null);
   };
 
   return (
@@ -105,20 +120,47 @@ export function RecordatorioModal({
         <FieldGroup
           label={t('reminder.when')}
           htmlFor="rec-cuando"
-          {...(error ? { error: t('reminder.invalid') } : {})}
+          {...(error ? { error: t(error) } : {})}
         >
           <Input
             id="rec-cuando"
+            ref={cuando}
             type={todoElDia ? 'date' : 'datetime-local'}
             value={valor}
-            invalid={error}
+            invalid={error !== null}
+            {...(error ? { 'aria-describedby': 'rec-cuando-error' } : {})}
             required
             onInput={(e) => {
-              setValor(e.currentTarget.value);
-              setError(false);
+              const v = e.currentTarget.value;
+              setValor(v);
+              if (v.length > 11) setHora(v.slice(11, 16));
+              setError(null);
             }}
           />
         </FieldGroup>
+        {/* Rellenan el campo, no guardan: lo elegido se ve antes en él. */}
+        <div class="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setTodoElDia(false);
+              setValor(valorLocal(enTresHoras().toISOString(), false));
+              setError(null);
+            }}
+          >
+            {t('when.in3Hours')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => ponerDia('manana')}>
+            {t('task.tomorrow')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => ponerDia('lunes')}>
+            {t('when.nextMonday')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => ponerDia('semana')}>
+            {t('when.in1Week')}
+          </Button>
+        </div>
         <Switch
           label={t('reminder.allDay')}
           checked={todoElDia}
@@ -127,13 +169,17 @@ export function RecordatorioModal({
             // El mismo día, con o sin hora: el valor del control cambia de forma.
             setValor((v) => (dia ? v.slice(0, 10) : `${v.slice(0, 10)}T09:00`));
             setTodoElDia(dia);
+            setError(null);
           }}
         />
         <FieldGroup label={t('reminder.repeat')} htmlFor="rec-repetir">
           <Select
             id="rec-repetir"
             value={rep}
-            onChange={(e) => setRep(e.currentTarget.value as Repeticion)}
+            onChange={(e) => {
+              setRep(e.currentTarget.value as Repeticion);
+              setError(null);
+            }}
           >
             {opciones.map((r) => (
               <option key={r} value={r}>

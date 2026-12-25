@@ -7,11 +7,12 @@
  * conversión de coordenadas, que es lo único con miga de todo el fichero.
  */
 import type { ZonasEncontradas } from './censurarBusqueda';
-import type { CapaPuesta } from './visor';
+import type { CapaPuesta, ComoSeDibuja } from './visor';
 import type { InformeDeAccesibilidad } from './accesibilidad';
 import type { InformeDeImprenta, OpcionesDeImprenta } from './imprenta';
 import type { OpcionesDeTintas, TintasDeLaPagina } from './tintas';
 import type { PaginaRefluida } from './columna';
+import type { LoOptimizable } from './optimizar';
 import type { ObjetoDePagina } from './objetosDePagina';
 import type { TextoDePagina } from './textosDePagina';
 import type { Rotulos } from './rotulos';
@@ -30,6 +31,10 @@ import { codigoDeError, type FileVersionPage } from '@sytue/api-clients';
 import type { ComparacionLado } from './comparado';
 import type { InformeLTV, InformeVerificacion } from './verificacion';
 
+/** `CropBox`, `TrimBox`, `BleedBox` y `ArtBox`. */
+export const CAJAS_DE_PAGINA = ['recorte', 'corte', 'sangrado', 'arte'] as const;
+export type CajaDePagina = (typeof CAJAS_DE_PAGINA)[number];
+
 /** Página tal y como la describe el motor. */
 export interface Pagina {
   numero: number;
@@ -39,6 +44,9 @@ export interface Pagina {
   /** Lo que se ve de la página, ordenado [x0 y0 x1 y1]: la CropBox recortada a
    *  la MediaBox, o la MediaBox si no hay. Es lo que mide el render. */
   caja: [number, number, number, number];
+  /** Las que tiene puestas, cada una por su nombre en el motor, ordenadas como `caja`. Una
+   *  igual a la hoja no cuenta. */
+  cajas?: Partial<Record<CajaDePagina, [number, number, number, number]>>;
   /** Las primeras palabras, para reconocerla. Vacío: la página no tiene texto.
    *  Ausente: el motor no llegó a leerla (abrir no espera a leerlas todas). */
   extracto?: string;
@@ -62,6 +70,22 @@ export interface Transicion {
   espera?: number;
 }
 
+/** En qué empieza y en qué acaba una línea, con los nombres de la norma. */
+export type Puntas = [string, string];
+
+/** Cómo se ve un comentario, nuevo o ya puesto (Go: `AspectoDeComentario`). */
+export interface AspectoDeComentario {
+  guiones?: number[];
+  nube?: number;
+  puntas?: Puntas;
+  /** El grosor del de una forma cerrada o un texto, que puede no llevarlo: 0. */
+  borde?: number;
+  /** Vacío, ninguno. */
+  relleno?: number[];
+  /** De un texto: 0 izquierda, 1 centro, 2 derecha. */
+  alineacion?: number;
+}
+
 export interface AnotacionLeida {
   pagina: number;
   tipo: string;
@@ -69,18 +93,35 @@ export interface AnotacionLeida {
   texto?: string;
   autor?: string;
   fecha?: string;
+  /** La misma fecha en ISO 8601; sin ella, no se entiende. */
+  cuando?: string;
   color?: [number, number, number];
   /** Los de una línea, una polilínea o un polígono, y el grosor de su trazo. */
   puntos?: [number, number][];
   grosor?: number;
+  /** De 0 a 1; sin ella, no deja ver lo de debajo. */
+  opacidad?: number;
+  /** El de dentro, el de las puntas de una línea o el fondo de un texto. */
+  relleno?: [number, number, number];
+  guiones?: number[];
+  /** Lo que se riza el borde de una forma cerrada, hasta 2. */
+  nube?: number;
+  puntas?: Puntas;
+  /** De un cuadro de texto: el cuerpo de su letra y su alineación, izquierda si no se dice. */
+  tamano?: number;
+  alineacion?: number;
   /** Quien lo puso no deja moverlo ni cambiarle el aspecto. */
   bloqueado?: boolean;
+  /** Ni siquiera se puede soltar. */
+  solo_lectura?: boolean;
   /** Índice, en esta misma lista, del comentario al que contesta (/IRT). */
   respuesta_a?: number;
-  /** No le contesta: es su otra mitad, el tachado de un texto que se reemplaza. */
+  /** No le contesta: va con él. Los han agrupado, o es el tachado de un texto que se reemplaza. */
   grupo?: boolean;
   /** Estado de revisión (/State), en inglés porque es lo que lee Acrobat. */
   estado?: 'Accepted' | 'Rejected' | 'Cancelled' | 'Completed' | 'None';
+  /** Quiénes le han puesto la marca de visto: es de cada uno, y no una decisión. */
+  visto_por?: string[];
 }
 
 /** Uno de los sitios de un campo en las páginas (`pdfformsitios.go`). */
@@ -105,11 +146,34 @@ export interface SitioDeCampo {
   /** El texto de un botón, si no enseña una imagen, y lo que hace al pulsarlo. */
   rotulo?: string;
   accion?: AccionDeBoton;
+  /** Dónde va la de un campo de imagen, que es un botón que hace `imagen`. */
+  imagen?: HuecoDeImagen;
 }
+
+/** El sitio de la imagen en su botón, y cómo se encaja en él (`HuecoDeImagen` del motor). */
+export interface HuecoDeImagen {
+  /** Ya enseña una. */
+  hay?: boolean;
+  /** Su parte del botón, en puntos desde la esquina de abajo a la izquierda. */
+  en: [number, number, number, number];
+  /** Se cambia de tamaño siempre (`A`), si es más grande (`B`), más pequeña (`S`) o nunca. */
+  cuando: 'A' | 'B' | 'S' | 'N';
+  /** Llena el sitio aunque pierda las proporciones. */
+  deforma?: boolean;
+  /** Qué parte de lo que sobra queda a la izquierda y debajo. */
+  x: number;
+  y: number;
+}
+
+/** Lo que se le puede pedir al lector, con el nombre de su `AccionVisor`. */
+export type AccionConNombre = 'siguiente' | 'anterior' | 'primera' | 'ultima' | 'imprimir';
 
 export interface AccionDeBoton {
   /** Vacío, nada. `otra` no se puede poner: es de quien hizo el impreso. */
-  hace: '' | 'restablecer' | 'pagina' | 'web' | 'otra';
+  hace: '' | 'restablecer' | 'pagina' | 'web' | 'ocultar' | 'imagen' | AccionConNombre | 'otra';
+  /** Los campos que enseña y los que oculta, también si solo es parte de lo que hace. */
+  muestra?: string[];
+  oculta?: string[];
   url?: string;
   /** Su página, desde 0. */
   destino: number;
@@ -148,6 +212,8 @@ export interface Campo {
   estado_activado?: string;
   /** Dónde está en las páginas. */
   sitios?: SitioDeCampo[];
+  /** Dónde está sin que se vea, hasta que un botón lo enseñe. */
+  ocultos?: SitioDeCampo[];
   /** Lista que admite varias opciones: `valor` son las elegidas, una por línea. */
   multiple?: boolean;
   /** Su valor sale de otros campos (un total): el motor lo recalcula al rellenar. */
@@ -284,6 +350,15 @@ export interface Huella {
   ParaLaWeb: boolean;
   /** El que dice el documento («es-ES»), o nada. */
   Idioma: string;
+  /** Las que alguien le puso con su nombre, por orden alfabético. */
+  Propias?: Propiedad[];
+}
+
+/** Una propiedad personalizada del documento. */
+export interface Propiedad {
+  nombre: string;
+  /** Al cambiarla, vacío la quita. */
+  valor: string;
 }
 
 /** Una entrada del índice del documento (marcadores de /Outlines). */
@@ -296,7 +371,17 @@ export interface Marcador {
   /** A cuántos puntos del borde de arriba de la página, como se ve. */
   altura?: number | undefined;
   /** El `id` del destino con nombre por el que lleva, que así no lo pierde al guardar. */
-  nombrado?: string;
+  nombrado?: string | undefined;
+  /** El de su título, «#rrggbb»; sin él, el de siempre. */
+  color?: string | undefined;
+  negrita?: boolean;
+  cursiva?: boolean;
+  /** La dirección a la que lleva, YA filtrada (http, https y mailto). */
+  web?: string | undefined;
+  /** La acción que lleva cuando no es ninguna de las dos cosas: «Launch», «GoToR»… */
+  hace?: string | undefined;
+  /** Cuál es de los del documento, desde 1: lo que no se le cambia se queda como estaba. */
+  era?: number;
 }
 
 /** Un sitio del documento al que se llega por su nombre (`pdfdestinos.go`). */
@@ -319,6 +404,34 @@ export interface DestinosDelDocumento {
   destinos: DestinoConNombre[];
   /** Los que hay, que pueden ser más. */
   total: number;
+}
+
+/** Lo que se ve en una zona ya censurada; sin él, un recuadro negro (`pdfredactencima.go`). */
+export interface EncimaDeCensura {
+  /** «#rrggbb»; vacío, negro; «no», sin recuadro. */
+  relleno?: string;
+  texto?: string;
+  /** «#rrggbb»; vacío, blanco o negro según el relleno. */
+  color?: string;
+  /** En puntos; 0 o vacío, el que quepa. */
+  tamano?: number;
+  /** Vacío, centro. */
+  alineacion?: 'izquierda' | 'centro' | 'derecha';
+  /** Llena la zona con el texto. */
+  repetir?: boolean;
+  remates?: boolean;
+  negrita?: boolean;
+}
+
+/** Una zona marcada para censurar que viaja en el fichero (`pdfredactpendientes.go`). */
+export interface MarcaDeCensura {
+  /** El del comentario; las zonas de una misma marca llevan el mismo. Sin él, es nueva. */
+  indice?: number;
+  /** Desde 0. */
+  pagina: number;
+  rect: [number, number, number, number];
+  encima?: EncimaDeCensura;
+  autor?: string;
 }
 
 /** Algo que el documento hace solo o al pulsarlo en un lector que lo ejecute (`pdfacciones.go`). */
@@ -370,6 +483,18 @@ export interface SitioDeDestino {
   altura: number;
 }
 
+/** Cómo se divide: por lo que puede pesar cada fichero, o por las páginas en blanco. */
+export type DivisionPedida = { por: 'tamano'; maximo: number } | { por: 'blancas' };
+
+/** En qué ficheros quedaría (`pdfdividir.go`). Las páginas se cuentan desde cero. */
+export interface DivisionPropuesta {
+  partes: { desde: number; hasta: number; bytes?: number }[];
+  /** Las que no van en ninguno. */
+  blancas?: number[];
+  /** Saldrían más ficheros de los que se admiten: solo están los primeros. */
+  hay_mas?: boolean;
+}
+
 /** El índice que saldría de los títulos (`pdftitulosindice.go`). */
 export interface MarcadoresPropuestos {
   marcadores: Marcador[];
@@ -394,8 +519,34 @@ export interface Recuento {
   sin_leer?: number;
 }
 
+export interface OpcionesDeExportar {
+  formato: 'docx' | 'rtf' | 'xlsx' | 'pptx' | 'html' | 'txt' | 'png' | 'jpg' | 'tiff';
+  /** Word: cada cosa en su sitio de la hoja; sin él, el texto seguido. */
+  como_la_hoja?: boolean;
+  /** Excel: qué es cada hoja del libro. */
+  hojas?: 'tabla' | 'pagina' | 'una';
+  solo_tablas?: boolean;
+  sin_imagenes?: boolean;
+  /** Los de las hojas del libro y el título de la página web, si el PDF no los dice. */
+  nombres?: { tabla?: string; pagina?: string; texto?: string; documento?: string };
+  /** De una imagen, los píxeles por pulgada y, en JPEG, la calidad. */
+  ppp?: number;
+  calidad?: number;
+  /** Vacío, a todo color. */
+  color?: '' | 'gris' | 'bn';
+  /** Todas las páginas en la misma imagen, una debajo de otra. */
+  una?: boolean;
+  /** Un TIFF por partes: los bytes que lleva hecho, y si detrás va otra. */
+  desde?: number;
+  sigue?: boolean;
+}
+
 export interface CamposDeLoMarcado {
   formato: string;
+  /** Lo resaltado, subrayado y tachado, o todos los comentarios en una hoja (CSV). */
+  lista?: 'comentarios';
+  /** Solo las de esas páginas («2,5-8»); vacío, todas. */
+  paginas?: string;
   /** Decide con qué se separan las celdas del CSV. */
   idioma: string;
   /** En JSON (`rotulosDelInforme`). */
@@ -620,7 +771,7 @@ export interface ComparacionVisual {
 }
 
 /** Anotación que se ENVÍA. Coordenadas del PDF, origen abajo-izquierda. */
-export interface AnotacionNueva {
+export interface AnotacionNueva extends AspectoDeComentario {
   pagina: number;
   tipo: string;
   rect?: [number, number, number, number];
@@ -635,8 +786,12 @@ export interface AnotacionNueva {
   autor?: string;
   tamano?: number;
   etiqueta?: string;
+  /** El fichero de un sello que es una imagen, en base64; su nombre va en `texto`. */
+  imagen?: string;
   /** La del plano que se mide, 1:escala; el motor escribe la medida. */
   escala?: number;
+  /** La de un volumen, de verdad y en metros. */
+  altura?: number;
 }
 
 /** Error del BFF con el código estable del motor, cuando lo trae. */
@@ -680,6 +835,33 @@ export function pideCertificado(e: unknown): boolean {
   return e instanceof ErrorPDF && e.codigo === 'pdf_certificate_required';
 }
 
+/** Lo que contó el servicio de un fallo. */
+async function errorDe(res: Response): Promise<ErrorPDF> {
+  let mensaje = `HTTP ${res.status}`;
+  let codigo: string | undefined;
+  let detalles: Record<string, string> | undefined;
+  try {
+    const j = (await res.json()) as {
+      message?: string;
+      error?: string | { message?: string };
+      details?: Record<string, string>;
+    };
+    // `error` puede ser el texto del BFF o el sobre de httpx (el 401 sin sesión,
+    // `respuestaSinSesion`): un objeto aquí acababa como «[object Object]».
+    const delSobre = typeof j.error === 'object' ? j.error?.message : j.error;
+    mensaje = j.message ?? delSobre ?? mensaje;
+    detalles = j.details;
+    // `error` del BFF («download_failed», «too_large») también es un CÓDIGO, no
+    // un texto: sin recogerlo aquí acababa impreso tal cual en la pantalla del
+    // usuario, que es lo que hacía antes. Y del sobre, su `code`: sin él, la sesión
+    // caída no decía «vuelve a entrar» (`pdf.error.session`).
+    codigo = codigoDeError(j);
+  } catch {
+    // respuesta sin JSON: se queda el mensaje genérico
+  }
+  return new ErrorPDF(mensaje, codigo, res.status, detalles);
+}
+
 /** Un fichero del documento o sacado de él, en sus bytes. */
 async function pedirFichero(cuerpo: Record<string, unknown>): Promise<Blob> {
   const r = await fetch('/api/pdf', {
@@ -687,7 +869,7 @@ async function pedirFichero(cuerpo: Record<string, unknown>): Promise<Blob> {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(cuerpo),
   });
-  if (!r.ok) throw new ErrorPDF('pdf_failed', 'pdf_failed', r.status);
+  if (!r.ok) throw await errorDe(r);
   return await r.blob();
 }
 
@@ -698,31 +880,7 @@ async function pedir<T>(url: string, cuerpo: unknown): Promise<T> {
     body: JSON.stringify(cuerpo),
   });
   const tipo = res.headers.get('content-type') ?? '';
-  if (!res.ok) {
-    let mensaje = `HTTP ${res.status}`;
-    let codigo: string | undefined;
-    let detalles: Record<string, string> | undefined;
-    try {
-      const j = (await res.json()) as {
-        message?: string;
-        error?: string | { message?: string };
-        details?: Record<string, string>;
-      };
-      // `error` puede ser el texto del BFF o el sobre de httpx (el 401 sin sesión,
-      // `respuestaSinSesion`): un objeto aquí acababa como «[object Object]».
-      const delSobre = typeof j.error === 'object' ? j.error?.message : j.error;
-      mensaje = j.message ?? delSobre ?? mensaje;
-      detalles = j.details;
-      // `error` del BFF («download_failed», «too_large») también es un CÓDIGO, no
-      // un texto: sin recogerlo aquí acababa impreso tal cual en la pantalla del
-      // usuario, que es lo que hacía antes. Y del sobre, su `code`: sin él, la sesión
-      // caída no decía «vuelve a entrar» (`pdf.error.session`).
-      codigo = codigoDeError(j);
-    } catch {
-      // respuesta sin JSON: se queda el mensaje genérico
-    }
-    throw new ErrorPDF(mensaje, codigo, res.status, detalles);
-  }
+  if (!res.ok) throw await errorDe(res);
   if (tipo.includes('image/svg')) return (await res.text()) as T;
   if (tipo.includes('multipart/form-data')) return (await res.formData()) as T;
   return (await res.json()) as T;
@@ -1036,7 +1194,7 @@ export const api = {
     paginas: string,
     escala: number,
     clave?: string,
-    { anotaciones, firma }: { anotaciones?: string; firma?: number } = {},
+    { anotaciones, lineas, pintada, firma }: ComoSeDibuja & { firma?: number } = {},
   ) =>
     pedir<{ paginas: Record<string, string>; total: number }>('/api/pdf', {
       path,
@@ -1045,7 +1203,9 @@ export const api = {
       escala,
       clave,
       ...(anotaciones ? { anotaciones } : {}),
+      ...(lineas ? { lineas } : {}),
       ...(firma ? { firma } : {}),
+      ...(pintada ? { pintada } : {}),
     }),
 
   texto: (path: string, clave?: string) =>
@@ -1125,6 +1285,8 @@ export const api = {
   accesibilidad: (path: string, clave?: string) =>
     pedir<InformeDeAccesibilidad>('/api/pdf', { path, op: 'accesibilidad', clave }),
 
+  optimizable: (path: string, clave?: string) =>
+    pedir<LoOptimizable>('/api/pdf', { path, op: 'optimizable', clave }),
   comprobarArchivo: (path: string, clave?: string) =>
     pedir<InformeArchivo>('/api/pdf', { path, op: 'comprobar-archivo', clave }),
 
@@ -1179,9 +1341,17 @@ export const api = {
   proponerIndice: (path: string, clave?: string) =>
     pedir<MarcadoresPropuestos>('/api/pdf', { path, op: 'proponer-indice', clave }),
 
+  /** En qué ficheros quedaría. No cambia nada. */
+  proponerDivision: (path: string, division: DivisionPedida, clave?: string) =>
+    pedir<DivisionPropuesta>('/api/pdf', { path, op: 'proponer-division', division, clave }),
+
   /** Los destinos con nombre, y quién los usa. */
   destinos: (path: string, clave?: string) =>
     pedir<DestinosDelDocumento>('/api/pdf', { path, op: 'destinos', clave }),
+
+  /** Las zonas que alguien marcó para censurar y siguen sin taparse. */
+  censuraPendiente: (path: string, clave?: string) =>
+    pedir<{ marcas: MarcaDeCensura[] }>('/api/pdf', { path, op: 'censura-pendiente', clave }),
 
   /** Lo que el documento haría en un lector que ejecute sus acciones. */
   acciones: (path: string, clave?: string) =>
@@ -1196,6 +1366,10 @@ export const api = {
     pedir<EspacioDelDocumento>('/api/pdf', { path, op: 'espacio', clave }),
   fuentes: (path: string, clave?: string) =>
     pedir<{ fuentes: FuenteDelDocumento[] }>('/api/pdf', { path, op: 'fuentes', clave }),
+
+  /** Esas páginas (vacío, todas) en otro formato. */
+  exportar: (path: string, paginas: string, exportar: OpcionesDeExportar, clave?: string) =>
+    pedirFichero({ path, op: 'exportar', paginas, exportar, clave }),
 
   /** Los valores del formulario en XFDF, el formato de intercambio (ISO 19444-1). */
   exportarDatos: (path: string, clave?: string) =>
@@ -1259,6 +1433,8 @@ export const api = {
       reemplazos?: number;
       /** Letras del texto editado que salieron con la fuente de sustitución. */
       letrasSustituidas?: number;
+      /** Las que siguen siendo texto al convertirlo en trazados. */
+      letrasComoTexto?: number;
       /** Imágenes que una censura quitó enteras, tras confirmarlo. */
       imagenesQuitadas?: number;
       /** Las páginas («1-3,7») donde pasar a grises dejó algo en color. */
@@ -1445,6 +1621,14 @@ export interface RotulosResumen {
   anonimo: string;
 }
 
+/** De cada comentario, el que abre su hilo: lo que contesta a una respuesta sigue en él. */
+export const hilosDe = (anotaciones: readonly AnotacionLeida[]): number[] =>
+  anotaciones.map((a, i) => {
+    let de = i;
+    for (let x = a; x.respuesta_a !== undefined; x = anotaciones[de]!) de = x.respuesta_a;
+    return de;
+  });
+
 /**
  * «Resumen de comentarios» de Acrobat: por página, cada anotación con texto, su tipo y
  * su autor, y debajo sus respuestas sangradas. Lo que se ve en el panel, para mandarlo
@@ -1454,19 +1638,24 @@ export function resumenDeComentarios(
   anotaciones: readonly AnotacionLeida[],
   r: RotulosResumen,
 ): string {
+  const hilos = hilosDe(anotaciones);
   const linea = (a: AnotacionLeida) =>
-    `${r.tipo(a.tipo)} · ${a.autor?.trim() || r.anonimo}: ${(a.texto ?? '').trim().replace(/\s*\n\s*/g, ' ')}`;
+    `${r.tipo(a.tipo)} · ${a.autor?.trim() || r.anonimo}: ${(a.texto ?? '').trim().replace(/\s*\n\s*/g, ' ')}`.replace(
+      /: $/,
+      '',
+    );
   const conTexto = (a: AnotacionLeida) => (a.texto ?? '').trim() !== '';
   const porPagina = new Map<number, string[]>();
-  anotaciones.forEach((a, i) => {
-    if (a.respuesta_a !== undefined || !conTexto(a)) return;
-    const lineas = porPagina.get(a.pagina) ?? [];
-    lineas.push(linea(a));
-    anotaciones.forEach((b) => {
-      if (b.respuesta_a === i && conTexto(b)) lineas.push(`  ↳ ${linea(b)}`);
-    });
-    porPagina.set(a.pagina, lineas);
-  });
+  for (const [i, a] of anotaciones.entries()) {
+    if (a.respuesta_a !== undefined) continue;
+    const suyos = anotaciones.filter((b, j) => j !== i && conTexto(b) && hilos[j] === i);
+    if (suyos.length === 0 && !conTexto(a)) continue;
+    porPagina.set(a.pagina, [
+      ...(porPagina.get(a.pagina) ?? []),
+      linea(a),
+      ...suyos.map((b) => `  ↳ ${linea(b)}`),
+    ]);
+  }
   const bloques = [...porPagina.keys()]
     .sort((a, b) => a - b)
     .map((p) => [r.pagina(p + 1), ...porPagina.get(p)!].join('\n'));

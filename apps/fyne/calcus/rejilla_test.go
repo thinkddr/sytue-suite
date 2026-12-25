@@ -345,7 +345,7 @@ func TestEscribirUnaCeldaYQueLaFormulaLaEvalueElNucleo(t *testing.T) {
 		t.Errorf("A3 guarda %q y el texto crudo tiene que ser la fórmula", got)
 	}
 	c.Rejilla.Seleccionar(0, 2, false)
-	if got := c.Barra.ed.Texto(); got != "=SUM(A1:A2)" {
+	if got := c.Barra.ed.Texto(); got != "=SUMA(A1:A2)" {
 		t.Errorf("la barra de fórmulas enseña %q y debería enseñar la fórmula", got)
 	}
 	if got := c.Barra.Rotulo(); got != "A3" {
@@ -555,7 +555,7 @@ func TestLaRejillaSeAnunciaConSuCeldaActiva(t *testing.T) {
 // tamaño de la de relleno de la celda, que lo recorta.
 func TestElTextoQueNoCabeSeRecortaEnLaCaja(t *testing.T) {
 	r := rejillaDePrueba(400, 200)
-	largo := "1234567890123456789012345678901234567890"
+	largo := "Referencia 12345678901234567890123456789"
 	r.L.Escribir(0, 0, largo)
 	r.Refresh()
 
@@ -574,7 +574,7 @@ func TestElTextoQueNoCabeSeRecortaEnLaCaja(t *testing.T) {
 }
 
 // TestDosLineasCentradasEnsenanMediaCadaUna: con `wrap` y `valign: middle`, un texto de
-// dos líneas se centra en la celda (48 px de líneas en 23 de caja) y la web enseña la
+// dos líneas se centra en la celda (35 px de líneas en 23 de caja) y la web enseña la
 // mitad de abajo de la primera y la de arriba de la segunda.
 func TestDosLineasCentradasEnsenanMediaCadaUna(t *testing.T) {
 	c := lienzoDePrueba()
@@ -582,18 +582,15 @@ func TestDosLineasCentradasEnsenanMediaCadaUna(t *testing.T) {
 		`"styles":{"A1":{"wrap":true,"valign":"middle"}}}]}`)
 	pinta(t, 560, 300, c)
 	cp := c.Rejilla.r.celdas[0]
-	if n := len(partirLineas(cp.texto, "Presupuesto anual", AnchoCelda-tema.Borde-2*MargenCelda)); n != 2 {
-		t.Fatalf("el texto de prueba se parte en %d líneas y tiene que ser en dos", n)
-	}
-	if !cp.texto.Visible() || !cp.otra.Visible() {
-		t.Fatalf("se ven %v y %v: tienen que verse las dos líneas del medio", cp.texto.Visible(), cp.otra.Visible())
+	if len(cp.mas) != 1 || !cp.texto.Visible() || !cp.mas[0].Visible() {
+		t.Fatalf("se ven %v y %d líneas más: tienen que verse las dos del medio", cp.texto.Visible(), len(cp.mas))
 	}
 	alto := AltoCelda - tema.Borde
-	// La caja de línea de la primera empieza (23 − 48) / 2 = −12,5 por encima de la caja.
+	// La caja de línea de la primera empieza (23 − 35) / 2 = −6 por encima de la caja.
 	if y := cp.texto.Position().Y; y >= 0 {
 		t.Errorf("la primera línea no asoma por arriba de la caja: empieza en %v", y)
 	}
-	if y := cp.otra.Position().Y; y <= 0 || y >= alto {
+	if y := cp.mas[0].Position().Y; y <= 0 || y >= alto {
 		t.Errorf("la segunda línea empieza en %v, fuera de la caja de %v", y, alto)
 	}
 }

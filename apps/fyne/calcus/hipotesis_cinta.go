@@ -182,11 +182,11 @@ func (lz *Lienzo) abrirObjetivo(c *editor.Contexto, disparador *editor.BotonCint
 			}
 			bloque := []fyne.CanvasObject{
 				ui.NuevoParrafo(titulo, tema.Texto2XS, ui.Normal, "text", v),
-				ui.NuevoParrafo(celda+" = "+formula.Display(res.Valor), tema.TextoXS, ui.Medio, "text", v),
+				ui.NuevoParrafo(celda+" = "+verCelda(res.Valor), tema.TextoXS, ui.Medio, "text", v),
 			}
 			if !res.Resuelto {
 				bloque = append(bloque, meta(c.Traducir("data.goalSeek.residual", i18n.Vars{
-					"error": formula.Display(res.Error), "iterations": res.Iteraciones,
+					"error": verCelda(res.Error), "iterations": res.Iteraciones,
 				}), v))
 			}
 			valorHallado := res.Valor
@@ -393,7 +393,7 @@ func (lz *Lienzo) resultadoSolver(c *editor.Contexto, r analisis.ResultadoSolver
 	}
 	obj := "—"
 	if !math.IsNaN(r.Objetivo) {
-		obj = formula.Display(r.Objetivo)
+		obj = verCelda(r.Objetivo)
 	}
 	bloque := []fyne.CanvasObject{
 		ui.NuevoParrafo(titulo, tema.Texto2XS, ui.Normal, "text", v),
@@ -405,12 +405,12 @@ func (lz *Lienzo) resultadoSolver(c *editor.Contexto, r analisis.ResultadoSolver
 		if i < len(r.Valores) {
 			x = r.Valores[i]
 		}
-		lista = append(lista, container.NewBorder(nil, nil, meta(ref, v), ui.NuevoParrafo(formula.Display(x), tema.Texto2XS, ui.Normal, "text", v)))
+		lista = append(lista, container.NewBorder(nil, nil, meta(ref, v), ui.NuevoParrafo(verCelda(x), tema.Texto2XS, ui.Normal, "text", v)))
 	}
 	bloque = append(bloque, topeAlto(altoListaAnalisis, container.New(ui.Columna{}, lista...)))
 	if !r.Factible && r.Violacion > 0 && !math.IsInf(r.Violacion, 0) {
 		bloque = append(bloque, meta(c.Traducir("data.solver.violation", i18n.Vars{
-			"max": formula.Display(r.Violacion), "evaluations": r.Iteraciones,
+			"max": verCelda(r.Violacion), "evaluations": r.Iteraciones,
 		}), v))
 	}
 	bloque = append(bloque, conArriba(rejillaBotones(2,

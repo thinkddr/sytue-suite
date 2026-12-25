@@ -353,30 +353,35 @@ func rangoDePaginas(paginas []int) string {
 // fechaCorta es la fecha ISO del motor como fecha y hora legibles (`dateStyle: 'medium',
 // timeStyle: 'short'`, en la zona de quien mira); si no se puede leer, se deja tal cual.
 func fechaCorta(iso string, l i18n.Locale) string {
-	if iso == "" {
-		return ""
-	}
-	var t time.Time
-	var err error
-	for _, forma := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
-		if t, err = time.Parse(forma, iso); err == nil {
-			break
-		}
-	}
-	if err != nil {
+	t, ok := enSuZona(iso)
+	if !ok {
 		return iso
 	}
-	if !i18n.IsLocale(string(l)) {
-		l = i18n.Default
-	}
+	return i18n.FormatDateTime(idiomaDeFechas(l), t)
+}
+
+// enSuZona es una fecha ISO del motor en la zona de quien mira, si se puede leer.
+func enSuZona(iso string) (time.Time, bool) {
 	zona := zonaDeFechas
 	if zona == nil {
 		zona = time.Local
 	}
-	return i18n.FormatDateTime(l, t.In(zona))
+	for _, forma := range []string{time.RFC3339Nano, "2006-01-02T15:04:05", "2006-01-02"} {
+		if t, err := time.Parse(forma, iso); err == nil {
+			return t.In(zona), true
+		}
+	}
+	return time.Time{}, false
 }
 
-// zonaDeFechas fija la zona de fechaCorta en las pruebas; nil es la del equipo. Antes
+func idiomaDeFechas(l i18n.Locale) i18n.Locale {
+	if !i18n.IsLocale(string(l)) {
+		return i18n.Default
+	}
+	return l
+}
+
+// zonaDeFechas fija la zona de enSuZona en las pruebas; nil es la del equipo. Antes
 // la prueba reasignaba time.Local, y el detector de carreras lo pillaba contra el
 // time.Now() de las conexiones HTTP que otras pruebas dejaban vivas.
 var zonaDeFechas *time.Location

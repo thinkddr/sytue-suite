@@ -207,7 +207,7 @@ func (d *PDFDoc) describirAccion(s sitioDeAccion, i int, accion pdfDict) AccionD
 	a := s.donde
 	tipo, _ := d.resolver(accion["S"]).(pdfName)
 	a.Tipo = recortarMetadato(string(tipo))
-	a.Adonde = recortarLetras(recortarMetadato(d.adondeDeAccion(a.Tipo, accion)), maxLetrasDeAdonde)
+	a.Adonde = adondeParaLeer(d.adondeDeAccion(a.Tipo, accion))
 	crudo := d.textoDeGuion(accion["JS"])
 	a.Codigo = guionParaLeer(crudo)
 	a.Hace = loQuePide(a, crudo)
@@ -234,6 +234,11 @@ func recortarLetras(s string, n int) string {
 		return string(l[:n]) + "…"
 	}
 	return s
+}
+
+// adondeParaLeer: con una marca que le da la vuelta, «gpj.exe» se leería «exe.jpg».
+func adondeParaLeer(s string) string {
+	return recortarLetras(guionParaLeer(recortarMetadato(s)), maxLetrasDeAdonde)
 }
 
 // adondeDeAccion dice a qué se refiere: la dirección, el fichero, la orden, los campos.
@@ -630,6 +635,8 @@ func guionEntendido(evento, codigo string) bool {
 		return err == nil && strings.Contains(codigo, "event")
 	}
 	switch evento {
+	case "pulsar", "soltar", "apretar":
+		return esGuionDeImagen(codigo)
 	case "calcular":
 		return esCalculoConocido(codigo)
 	case "mostrar":

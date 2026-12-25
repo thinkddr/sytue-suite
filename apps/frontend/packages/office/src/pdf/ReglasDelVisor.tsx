@@ -10,7 +10,8 @@ import { documentLocale } from '@sytue/i18n';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DocsT } from '../i18n';
-import type { Pagina } from './api';
+import { CAJAS_DE_PAGINA, rectEnSVG, type CajaDePagina, type Pagina } from './api';
+import { ROTULO_DE_CAJA } from './RecorteAyudado';
 import {
   CUADRICULA,
   divisiones,
@@ -248,6 +249,77 @@ export function Cuadricula({ pagina }: { pagina: Pagina }) {
         />
       ))}
     </svg>
+  );
+}
+
+/** Cada una con su color, su trazo y la esquina de su nombre. */
+const COMO_SE_VE: Record<CajaDePagina, { color: string; rayas: string; esquina: string }> = {
+  recorte: { color: '#b26a00', rayas: '12 4 2 4', esquina: 'top-0 left-0' },
+  corte: { color: '#2e9e4f', rayas: '', esquina: 'top-0 right-0' },
+  sangrado: { color: '#2f7fe0', rayas: '8 4', esquina: 'bottom-0 left-0' },
+  arte: { color: '#d64545', rayas: '2 3', esquina: 'right-0 bottom-0' },
+};
+
+/** Las que tiene puestas la página. La sangre puede salirse de lo que se ve. */
+export function CajasDePagina({ pagina, zoom, t }: { pagina: Pagina; zoom: number; t: DocsT }) {
+  const vista = useVista();
+  const { ancho, alto, cajas } = pagina;
+  if (!cajas || !vista || vista.giro !== 0 || !vista.reglas.cajas) return null;
+  return (
+    <div class="pointer-events-none absolute inset-0" data-cajas>
+      <svg
+        class="absolute inset-0 h-full w-full overflow-visible"
+        viewBox={`0 0 ${ancho} ${alto}`}
+        aria-hidden="true"
+      >
+        {CAJAS_DE_PAGINA.map((x) => {
+          const suya = cajas[x];
+          if (!suya) return null;
+          const { ancho: width, alto: height, ...en } = rectEnSVG(pagina, suya);
+          return (
+            <rect
+              key={x}
+              data-caja={x}
+              {...{ ...en, width, height }}
+              fill="none"
+              stroke={COMO_SE_VE[x].color}
+              stroke-width={2}
+              stroke-dasharray={COMO_SE_VE[x].rayas}
+              vector-effect="non-scaling-stroke"
+            />
+          );
+        })}
+      </svg>
+      {CAJAS_DE_PAGINA.map((x) => {
+        const suya = cajas[x];
+        if (!suya) return null;
+        // El nombre, dentro de su caja y de lo que se ve.
+        const r = rectEnSVG(pagina, suya);
+        const [izq, arriba] = [Math.max(0, r.x), Math.max(0, r.y)];
+        return (
+          <div
+            key={x}
+            class="absolute"
+            style={{
+              left: `${izq * zoom}px`,
+              top: `${arriba * zoom}px`,
+              width: `${Math.max(0, Math.min(ancho, r.x + r.ancho) - izq) * zoom}px`,
+              height: `${Math.max(0, Math.min(alto, r.y + r.alto) - arriba) * zoom}px`,
+            }}
+          >
+            <span
+              class={cx(
+                'bg-surface text-text text-2xs absolute max-w-1/2 truncate border px-1',
+                COMO_SE_VE[x].esquina,
+              )}
+              style={{ borderColor: COMO_SE_VE[x].color }}
+            >
+              {t(ROTULO_DE_CAJA[x])}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

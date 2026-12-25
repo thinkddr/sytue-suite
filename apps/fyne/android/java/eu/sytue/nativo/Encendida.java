@@ -9,7 +9,7 @@ import android.view.WindowManager;
 
 /**
  * Que la pantalla no se apague mientras se ve un vídeo o se emite
- * (`sesion.PantallaEncendida`). En el hilo de la interfaz: el `SetDisableScreenBlanking`
+ * (`ventana.PantallaEncendida`). En el hilo de la interfaz: el `SetDisableScreenBlanking`
  * de Fyne llama a `Window.addFlags` desde el hilo de Go, Android lo rechaza con
  * CalledFromWrongThreadException y la excepción se queda colgada en JNI sin que nadie la
  * vea (medido en el emulador, 2026-09-28: el indicador nunca llegaba a la ventana).

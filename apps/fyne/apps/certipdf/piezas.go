@@ -33,7 +33,7 @@ func campoPanel(py float32) ui.CampoPropio {
 // nuevoCampoPanel es la entrada de un panel, al ancho que le den.
 func nuevoCampoPanel(marca string, py, radio, ancho float32) *ui.Entrada {
 	e := ui.NuevaEntrada(marca).ConPropia(campoPanel(py))
-	e.Radio, e.Ancho = radio, ancho
+	e.Radio, e.Ancho, e.Propia.Tactil = radio, ancho, true
 	return e
 }
 
@@ -43,6 +43,13 @@ func enlaceBoton(texto, tinta string, alPulsar func()) *Accion {
 	a := NuevaAccion(texto, alPulsar)
 	a.Escalon, a.Peso, a.PX, a.PY = tema.Texto2XS, ui.Normal, 0, 0
 	a.Radio, a.Tinta, a.FondoEncima, a.Subrayado = 0.25*tema.Rem, tinta, "", true
+	// Con el dedo, el `data-suelo-tactil` de la web: 44 × 44.
+	if ui.EsTactil() {
+		a.Alto = ui.SueloTactilBarra
+		if texto != "" {
+			a.PX = max(0, (ui.SueloTactilBarra-MedidaAccion(a).Width)/2)
+		}
+	}
 	return a
 }
 
@@ -165,11 +172,12 @@ type detalles struct {
 	AlCambiar func(abierto bool)
 	// peso es el del resumen: normal, o `font-medium` en el de la firma.
 	peso ui.Peso
+	esc  tema.Escalon
 }
 
 func nuevoDetalles(resumen string, abierto bool, alCambiar func(bool)) *detalles {
 	d := &detalles{
-		resumen: resumen, abierto: abierto, AlCambiar: alCambiar,
+		resumen: resumen, abierto: abierto, AlCambiar: alCambiar, esc: tema.TextoXS,
 		marca: &triangulo{abierto: abierto, tinta: "text"},
 	}
 	d.marca.ExtendBaseWidget(d.marca)
@@ -188,14 +196,14 @@ func nuevoDetalles(resumen string, abierto bool, alCambiar func(bool)) *detalles
 
 func (d *detalles) MinSize() fyne.Size {
 	d.ExtendBaseWidget(d)
-	return fyne.NewSize(d.marca.MinSize().Width+ui.Medir(d.resumen, tema.TextoXS, d.peso).Width, tema.TextoXS.Linea)
+	return fyne.NewSize(d.marca.MinSize().Width+ui.Medir(d.resumen, d.esc, d.peso).Width, ui.SueloTactil(d.esc.Linea))
 }
 
 func (d *detalles) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &detallesRenderer{
 		d: d, aro: ui.NuevoAro(0.25*tema.Rem, ui.SinHueco, v).Abierto(),
-		rotulo: ui.Texto(d.resumen, tema.TextoXS, d.peso, tema.Color("text", v)),
+		rotulo: ui.Texto(d.resumen, d.esc, d.peso, tema.Color(d.marca.tinta, v)),
 	}
 	r.Refresh()
 	return r
@@ -216,14 +224,14 @@ func (r *detallesRenderer) Objects() []fyne.CanvasObject {
 func (r *detallesRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	m := r.d.marca.MinSize()
-	r.d.marca.Move(fyne.NewPos(0, 0))
+	r.d.marca.Move(fyne.NewPos(0, (t.Height-m.Height)/2))
 	r.d.marca.Resize(m)
-	ui.ColocarTexto(r.rotulo, tema.TextoXS, m.Width, 0)
+	ui.ColocarTexto(r.rotulo, r.d.esc, m.Width, (t.Height-r.d.esc.Linea)/2)
 }
 
 func (r *detallesRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.rotulo.Color = tema.Color("text", v)
+	r.rotulo.Text, r.rotulo.Color = r.d.resumen, tema.Color(r.d.marca.tinta, v)
 	r.rotulo.Refresh()
 	r.d.marca.Refresh()
 	r.aro.Pintar(v)

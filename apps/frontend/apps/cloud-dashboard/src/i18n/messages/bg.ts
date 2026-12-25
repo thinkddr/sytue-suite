@@ -82,8 +82,7 @@ export const bg: AppCatalog<typeof en> = {
   'denied.title': 'Нямате разрешение',
   'demo.denied':
     'Нямате разрешение да виждате тези данни. Поискайте достъп от администрацията на организацията.',
-  'demo.loadError':
-    'Данните не можаха да се заредят ({error}). Опитайте отново след няколко секунди.',
+  'demo.loadError': 'Данните не можаха да се заредят. {error}',
   'demo.banner':
     'Демо режим — това са примерни данни. Промените не се запазват, докато не се свърже контролната равнина.',
   'toast.demoMode.title': 'Демо режим',
@@ -137,7 +136,6 @@ export const bg: AppCatalog<typeof en> = {
   'service.managed.app': 'Приложение с отворен код',
   'service.status.running': 'работи',
   'service.status.provisioning': 'подготвя се',
-  'service.status.paused': 'на пауза',
   'projects.subtitle': 'Свържете хранилище и внедрете за секунди. 100% суверенитет в ЕС.',
   'projects.searchLabel': 'Търсене на проект',
   'projects.new': 'Нов проект',
@@ -209,9 +207,6 @@ export const bg: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Проектът ви е създаден',
   'projects.hook.ready.desc':
     'Ще се внедрява автоматично при всеки push, след като укажете на Git доставчика къде да ги изпраща.',
-  'projects.hook.once': 'Копирайте тайната сега: не можем да я покажем отново',
-  'projects.hook.once.desc':
-    'Тя доказва, че един push наистина идва от хранилището ви. Съхраняваме я криптирана и никога не се показва втори път. Ако я загубите, можете да генерирате нова от настройките на проекта.',
   'projects.hook.url': 'Адрес за известяване',
   'projects.hook.secret': 'Тайна за подписване',
   'projects.hook.next': 'Какво да направите сега',
@@ -254,8 +249,6 @@ export const bg: AppCatalog<typeof en> = {
   'duration.seconds': '{count} с',
   'duration.minutes': '{count} мин',
   'duration.minutesSeconds': '{minutes} мин {seconds} с',
-  'deployments.subtitle':
-    'Всеки push в {project} създава преглед; публикувайте или върнете с едно щракване.',
   'deployments.redeploy': 'Повторно внедряване',
   'deployments.tab.all': 'Всички ({count})',
   'deployments.tab.production': 'Продукция ({count})',
@@ -338,7 +331,7 @@ export const bg: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} ще спре да обслужва трафик в този проект и TLS сертификатът му ще бъде отменен. Това не може да се отмени.',
   'env.subtitle':
-    'Инжектират се във внедряванията; тайните се криптират в Secret Manager и никога не попадат в хранилището.',
+    'Инжектират се във внедряванията; тайните се криптират и никога не попадат в хранилището.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -396,9 +389,8 @@ export const bg: AppCatalog<typeof en> = {
     'Виждат я само прегледите на клонове. Използвайте я, за да дадете на непрегледан код отделни идентификационни данни вместо тези за продукция.',
   'db.provision.title': 'Този проект все още няма база данни',
   'db.provision.desc':
-    'Създаваме управляван Postgres 16 с автоматични резервни копия и REST API. Остава в ЕС и се свързва с приложението ви автоматично.',
+    'Създаваме управляван Postgres 18 с автоматични резервни копия и REST API. Остава в ЕС и се свързва с приложението ви автоматично.',
   'db.provision.cta': 'Създаване на базата данни',
-  'db.provision.started': 'Базата данни се създава…',
   'db.provision.fail': 'Базата данни не можа да се създаде',
   'db.backup.download': 'Изтегляне',
   'db.backup.download.aria': 'Изтегляне на резервното копие {backup}',
@@ -417,14 +409,11 @@ export const bg: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Графикът не можа да се запази',
   'db.drop.title': 'Изтриване на тази база данни',
   'db.drop.desc': 'Томът се изтрива заедно с нея: таблици, редове и вече направени резервни копия.',
-  'db.drop.action': 'Изтриване на базата данни',
   'db.drop.fail': 'Базата данни не можа да се изтрие',
-  'db.drop.confirm.title': 'Изтриване на базата данни?',
   'db.drop.confirm.body':
     'Всичко в нея се губи и всяко приложение, което сочи към нея, спира да работи веднага. Възстановяване от резервно копие също няма да е възможно.',
-  'db.drop.confirm.action': 'Окончателно изтриване',
   'db.subtitle':
-    'Управляван Postgres 16 с автоматичен REST API — данни, SQL и идентификационни данни.',
+    'Управляван Postgres 18 с автоматичен REST API — данни, SQL и идентификационни данни.',
   'db.tab.tables': 'Таблици',
   'db.tab.sql': 'SQL редактор',
   'db.tab.api': 'API и идентификационни данни',
@@ -472,15 +461,11 @@ export const bg: AppCatalog<typeof en> = {
   'db.api.desc':
     'Всяка публикувана таблица генерира REST крайни точки автоматично. Идентификационните данни се инжектират във внедряванията на проекта без допълнителна настройка.',
   'db.api.restUrl': 'URL на REST крайната точка',
-  'db.api.anonKey': 'anon ключ (публичен)',
-  'db.api.serviceKey': 'service ключ (от страна на сървъра)',
   'db.api.reveal': 'Показване',
   'db.api.reveal.fail': 'Низът за връзка не можа да се получи.',
   'db.api.reveal.forbidden': 'Паролата се вижда само с права на собственост или администриране.',
   'db.api.connectionString': 'Низ за връзка',
   'db.api.examples': 'Примери за използване',
-  'db.api.secretsNote':
-    'Истинските ключове са в „Променливи на средата“ (Scaleway Secret Manager). Никога не се съхраняват в хранилището.',
   'db.restore.action': 'Възстановяване',
   'db.restore.loadFail': 'Резервните копия не можаха да се заредят',
   'db.restore.started': 'Възстановяването е в ход',
@@ -502,7 +487,6 @@ export const bg: AppCatalog<typeof en> = {
   'storage.access': 'Достъп, съвместим с S3',
   'storage.injected': 'инжектиран в проекта',
   'storage.endpoint': 'Крайна точка',
-  'storage.accessKey': 'Ключ за достъп',
   'storage.empty.title': 'Празен бъкет',
   'storage.empty.desc':
     'Все още няма обекти. Качете ги чрез API, съвместим с S3, като използвате крайната точка и ключа за достъп по-горе.',
@@ -549,7 +533,6 @@ export const bg: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Един от образите, вече компилирани от проекта ви.',
   'functions.field.command': 'Команда за стартиране',
   'functions.field.command.hint': 'По избор: само ако образът не се стартира сам.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Все още нищо не е компилирано',
   'functions.noImages.desc':
     'Функцията изпълнява вече компилиран код. Внедрете този проект веднъж и образът му ще се появи тук.',
@@ -585,7 +568,6 @@ export const bg: AppCatalog<typeof en> = {
   'tasks.job.created': 'Еднократната задача {name} е стартирана',
   'tasks.job.created.desc': 'Изпълнява се веднъж и след това спира сама.',
   'tasks.run.action': 'Изпълнение сега',
-  'tasks.run.aria': 'Изпълнение на {name} сега',
   'tasks.run.done': '{name} е стартирана',
   'tasks.run.done.desc':
     'Изпълнява се със същия образ и команда като при планираното изпълнение. Резултатът е в „Логове“.',
@@ -635,8 +617,6 @@ export const bg: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Премахване на тази задача?',
   'tasks.confirm.body':
     '{name} спира да се изпълнява отсега нататък. Вече изпълненото не се отменя.',
-  'copy.manage': 'Управление',
-  'copy.manageLabel': 'Управление на {label} в „Променливи на средата“',
   'copy.copy': 'Копиране',
   'billing.subtitle':
     'Планът ви, разходите за периода и фактурите ви. Прости цени на единица, без изненади.',
@@ -1156,7 +1136,6 @@ export const bg: AppCatalog<typeof en> = {
   'runtime.port': 'Порт',
   'runtime.port.help':
     'Където слуша приложението ви. Подаваме го и в променливата PORT, така че ако я спазвате, няма нищо за промяна.',
-  'runtime.port.use': 'Използване на обичайния порт за {framework} ({port})',
   'runtime.healthPath': 'Път за проверка на състоянието',
   'runtime.healthPath.help':
     'Проверките readiness и liveness го извикват. Трябва да отговаря с 2xx без удостоверяване.',
@@ -1688,8 +1667,6 @@ export const bg: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Валидност',
   'tokens.field.project.help': 'Ако изберете един, токенът няма достъп до никой друг.',
   'tokens.onlyProject': 'само {project}',
-  'usage.byProject.partial':
-    'Записите са повече, отколкото могат да се прочетат наведнъж: това разпределение е непълно.',
   'usage.csv.unit': 'Единица',
   'usage.forecast': 'Прогноза за края на месеца',
   'usage.forecast.line': 'Очаквано: {amount} {unit} · включено: {included}',
@@ -1699,4 +1676,121 @@ export const bg: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Би надхвърлило лимита от {limit}',
   'usage.forecast.soon': 'Още няма достатъчно данни за прогноза на месеца.',
   'usage.forecast.within': 'В рамките на лимита от {limit}',
+  'service.status.failed': 'с проблеми',
+  'service.status.deleting': 'изтрива се',
+  'storage.truncated':
+    'Има повече от {count}: въведете как започва името, за да намерите останалите.',
+  'db.sql.truncated': 'Има още редове: показани са само първите.',
+  'db.sql.timedOut': 'Заявката отне твърде много време и беше прекъсната.',
+  'error.invalid_state':
+    'Това не може да се направи в сегашното състояние. Презаредете страницата, за да видите какво се е променило.',
+  'error.domain_taken': 'Този домейн вече се използва от друг проект.',
+  'error.public_rest_taken':
+    'Този проект вече публикува друга база данни на същия адрес. Първо трябва да се спре публикуването на другата.',
+  'error.deploy_frozen': 'Продукцията е замразена. Размразете я в „Внедрявания“.',
+  'env.scopeField.help.allSecret':
+    'Тайна за всичко стига само до продукцията. За да я имат прегледите, добавете друга със същия ключ само за тях.',
+  'person.apiToken': 'API токен',
+  'audit.action.deploy.create': 'Внедряване',
+  'audit.action.deploy.rollback': 'Връщане към предишна версия',
+  'audit.action.env.set': 'Записване на променлива',
+  'audit.action.env.delete': 'Изтриване на променлива',
+  'audit.action.env.export': 'Изтегляне на всички променливи',
+  'audit.action.exec.open': 'Отваряне на терминал в приложението',
+  'audit.action.db.query': 'Изпълнение на SQL заявка',
+  'audit.action.db.credentials.reveal': 'Преглед на паролата на базата данни',
+  'audit.action.service.provision': 'Създаване на услуга',
+  'audit.action.service.delete': 'Изтриване на услуга с данните ѝ',
+  'audit.action.storage.delete': 'Изтриване на файл',
+  'audit.action.project.update': 'Промяна на настройките на проект',
+  'audit.action.domain.add': 'Добавяне на домейн',
+  'audit.action.member.invite': 'Изпращане на покана',
+  'audit.action.deploy.freeze': 'Замразяване на продукцията',
+  'storage.provision.title': 'Този проект все още няма хранилище',
+  'storage.provision.desc':
+    'Създаваме съвместима с S3 кофа за файловете на приложението ви. Остава в ЕС и се свързва с него автоматично.',
+  'storage.provision.cta': 'Създаване на хранилището',
+  'storage.provision.fail': 'Хранилището не можа да се създаде',
+  'storage.drop.title': 'Изтриване на това хранилище',
+  'storage.drop.desc': 'Изтриват се кофата и всички файлове в нея.',
+  'storage.drop.fail': 'Хранилището не можа да се изтрие',
+  'storage.drop.confirm.body':
+    'Всички файлове се губят и всяко приложение, което ги използва, веднага спира да ги намира.',
+  'service.preparing': 'Обикновено отнема няколко минути. Страницата се обновява сама.',
+  'db.noTables.title': 'Все още няма таблици',
+  'db.noTables.desc': 'Създават се от SQL редактора или от миграциите на приложението ви.',
+  'members.tokensRevoked': 'API токените, създадени от това лице, спират да работят.',
+  'deployments.subtitle':
+    'Всеки push в основния клон се публикува, а всеки PR получава свой преглед.',
+  'audit.action.deploy.unfreeze': 'Размразяване на продукцията',
+  'audit.action.deploy.cancel': 'Отмяна на внедряване',
+  'audit.action.deploy.promote_preview': 'Повишаване на преглед в продукция',
+  'audit.action.deploy.blocked_frozen': 'Спряно внедряване: продукцията е замразена',
+  'audit.action.app.restart': 'Рестартиране на приложението',
+  'audit.action.alert.create': 'Създаване на известие',
+  'audit.action.alert.update': 'Промяна на известие',
+  'audit.action.alert.delete': 'Изтриване на известие',
+  'audit.action.uptime.create': 'Създаване на проверка за достъпност',
+  'audit.action.uptime.update': 'Промяна на проверка за достъпност',
+  'audit.action.uptime.delete': 'Изтриване на проверка за достъпност',
+  'audit.action.domain.verify': 'Проверка на домейн',
+  'audit.action.db.explain': 'Анализ на SQL заявка',
+  'audit.action.exec.close': 'Затваряне на терминал',
+  'audit.action.member.invitation.accept': 'Приемане на покана',
+  'audit.action.member.invitation.revoke': 'Оттегляне на покана',
+  'audit.action.org.update': 'Промяна на настройките на организацията',
+  'audit.action.project.clone': 'Дублиране на проект',
+  'audit.action.project.create_from_template': 'Създаване на проект от шаблон',
+  'audit.action.project.preview_protection.enable': 'Защита на прегледите с парола',
+  'audit.action.project.preview_protection.disable': 'Премахване на паролата от прегледите',
+  'audit.action.project.webhook_secret.rotate': 'Смяна на тайната за подписване на webhook',
+  'audit.action.service.backup': 'Създаване на резервно копие',
+  'audit.action.service.backup.download': 'Изтегляне на резервно копие',
+  'audit.action.service.run': 'Ръчно стартиране на задача',
+  'audit.action.service.update': 'Промяна на услуга',
+  'audit.action.storage.presign': 'Заявка за връзка към файл',
+  'spend.belowPlan':
+    'Трябва да е поне таксата на вашия план ({base}): под нея нищо не може да се внедри.',
+  'projects.hook.once': 'Копирайте тайната за подписване',
+  'projects.hook.once.desc':
+    'Тя доказва, че даден push наистина идва от вашето хранилище. Пазим я криптирана, а хората, които управляват организацията, я намират и в настройките на проекта.',
+  'db.api.signNote':
+    'Без подпис този API връща само онова, което публикувате с GRANT SELECT … TO web_anon. Във вашето приложение не е нужно да правите нищо: @sytue/cloud подписва всяка заявка с ключа, който приложението получава при внедряване (PGRST_JWT).',
+  'db.api.internalNote': 'Този адрес отговаря само на вашите внедрявания, не и на интернет.',
+  'source.github.title': 'Връзка с GitHub',
+  'source.github.desc':
+    'Свържете го, за да се клонира частно хранилище и във всеки pull request да има връзка към прегледа. GitHub пита до кои хранилища има достъп Sytue DevX; кодът им само се чете.',
+  'source.github.on':
+    'Свързано: кодът се чете с приложението на GitHub и всеки pull request получава връзка към своя преглед.',
+  'source.github.connect': 'Свързване на GitHub',
+  'source.github.disconnect': 'Прекъсване на връзката',
+  'source.github.off': 'Връзката с GitHub е прекъсната',
+  'source.github.off.desc':
+    'Ако хранилището е частно, следващите внедрявания няма да могат да го клонират.',
+  'source.github.fail': 'Връзката с GitHub не можа да се промени',
+  'source.github.pending':
+    'Заявката е изпратена. Когато бъде одобрена в тази организация в GitHub, натиснете отново „Свързване на GitHub“.',
+  'source.github.denied': 'Нищо не е свързано: не дадохте разрешение в GitHub.',
+  'source.github.unreachable':
+    'Не е свързано: профилът ви в GitHub или приложението на Sytue DevX няма достъп до това хранилище.',
+  'source.github.failed':
+    'Не е свързано: GitHub не отговори или разрешението изтече. Опитайте отново.',
+  'source.github.again':
+    'Ако току-що сте дали достъп до хранилище в GitHub, натиснете отново „Свързване на GitHub“ в настройките на проекта му.',
+  'tplw.back.denied': 'Нищо не е създадено: не дадохте разрешение в Sytue Git.',
+  'tplw.back.failed':
+    'Проектът не можа да се създаде. Проверете дали хранилището вече е в профила ви в Sytue Git: ако е там, започнете отначало с този код.',
+  'db.public.open': 'Публикуване в интернет',
+  'db.public.close': 'Спиране на публикуването',
+  'db.public.on': 'Този API отговаря на всеки в интернет',
+  'db.public.warn':
+    'Адресът ще отговаря на всеки, който го знае, без да минава през входа на вашата организация.',
+  'db.public.read': 'Таблици, които всеки може да чете: {tables}',
+  'db.public.write': 'Таблици, които всеки може да променя: {tables}',
+  'db.public.closed': 'Нито една таблица не е отворена за заявки без подпис.',
+  'db.public.more':
+    'Това важи и за изгледите, които сте отворили за web_anon, и за функциите в схемата public, които Postgres позволява на всеки да извиква, докато не го отнемете.',
+  'db.public.key':
+    'С ключа PGRST_JWT може да се чете и променя всичко: не го поставяйте в уеб страница или в приложение за изтегляне.',
+  'db.public.fail': 'Достъпът не можа да бъде променен',
 };

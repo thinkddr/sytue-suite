@@ -2,14 +2,22 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Los dos diálogos del lector que preguntan antes de hacer algo: darse de baja de una
- * lista y avisar si no responden.
+ * Los diálogos del lector que preguntan antes de hacer algo: darse de baja de una lista,
+ * avisar si no responden y recordar la conversación otro día.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, ConfirmDialog, FieldGroup, Modal, Select } from '@sytue/ui';
+import { Button, ConfirmDialog, FieldGroup, Input, Modal, Select } from '@sytue/ui';
+import type { Locale } from '@sytue/i18n';
 import { DIAS_SEGUIMIENTO } from '../client/enElDispositivo.js';
 import type { T } from '../i18n/index.js';
+import {
+  ROTULOS,
+  esFechaDePosponer,
+  fechaCorta,
+  opcionesDePosponer,
+  valoresDelSelector,
+} from './PosponerMenu.js';
 
 /** Cómo se da de baja uno de esta lista, según el propio mensaje. */
 export interface Baja {
@@ -134,6 +142,97 @@ export function DialogoSeguimiento({
               </option>
             ))}
           </Select>
+        </FieldGroup>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * «Recordármelo»: qué día vuelve a verse la conversación. Las mismas fechas que «Posponer»,
+ * pero sin mover nada: por eso vale también en el buzón de la bóveda.
+ */
+export function DialogoRecordatorio({
+  t,
+  locale,
+  open,
+  onGuardar,
+  onClose,
+}: {
+  t: T;
+  locale: Locale;
+  open: boolean;
+  onGuardar: (cuando: Date) => void;
+  onClose: () => void;
+}): JSX.Element {
+  const [opciones, setOpciones] = useState<ReturnType<typeof opcionesDePosponer>>([]);
+  const [valor, setValor] = useState('');
+  const [minimo, setMinimo] = useState('');
+  const [invalida, setInvalida] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const { minimo: min, inicial } = valoresDelSelector();
+    setOpciones(opcionesDePosponer(new Date()));
+    setMinimo(min);
+    setValor(inicial);
+    setInvalida(false);
+  }, [open]);
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t('remind.action')}
+      size="sm"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              const cuando = new Date(valor);
+              if (esFechaDePosponer(cuando, Date.now())) onGuardar(cuando);
+              else setInvalida(true);
+            }}
+          >
+            {t('common.save')}
+          </Button>
+        </>
+      }
+    >
+      <div class="flex flex-col gap-4">
+        <p class="text-text-muted text-sm">{t('remind.body')}</p>
+        <ul class="flex flex-col gap-1.5">
+          {opciones.map(({ opcion, fecha }) => (
+            <li key={opcion}>
+              <Button variant="secondary" class="w-full" onClick={() => onGuardar(fecha)}>
+                <span class="flex flex-1 items-center justify-between gap-4">
+                  <span>{t(ROTULOS[opcion])}</span>
+                  <span class="text-text-subtle text-sm tabular-nums">
+                    {fechaCorta(locale, fecha)}
+                  </span>
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <FieldGroup
+          label={t('snooze.custom')}
+          htmlFor="recordatorio-fecha"
+          {...(invalida ? { error: t('snooze.invalid') } : {})}
+        >
+          <Input
+            id="recordatorio-fecha"
+            type="datetime-local"
+            value={valor}
+            min={minimo}
+            aria-invalid={invalida}
+            onInput={(e) => {
+              setValor(e.currentTarget.value);
+              setInvalida(false);
+            }}
+          />
         </FieldGroup>
       </div>
     </Modal>

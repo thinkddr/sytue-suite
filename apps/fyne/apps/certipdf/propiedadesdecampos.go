@@ -377,10 +377,12 @@ func (d *dialogoCampo) vista(ancho float32) fyne.CanvasObject {
 	return d.montar(partes...)
 }
 
-// sinCampos: una cuenta o un código que salen de otros campos, y no se ha elegido ninguno.
+// sinCampos: una cuenta, un código o un botón que van con otros campos, y no se ha elegido
+// ninguno.
 func (d *dialogoCampo) sinCampos() bool {
-	c, q := d.cuenta(), d.codigo()
-	return c.Operacion != "" && c.Operacion != "propio" && len(c.Campos) == 0 || q.Campos != nil && len(q.Campos) == 0
+	c, q, a := d.cuenta(), d.codigo(), d.accion()
+	return a.Hace == "ocultar" && len(a.Muestra)+len(a.Oculta) == 0 ||
+		c.Operacion != "" && c.Operacion != "propio" && len(c.Campos) == 0 || q.Campos != nil && len(q.Campos) == 0
 }
 
 // partesDelAspecto son la alineación, el tamaño y los colores.
@@ -442,6 +444,13 @@ var accionesDeBoton = []claveDe{
 	{"restablecer", "pdf.fields.reset"},
 	{"pagina", "pdf.field.action.page"},
 	{"web", "pdf.field.action.web"},
+	{"ocultar", "pdf.field.action.hide"},
+	{"imagen", "pdf.fields.pickImage"},
+	{"siguiente", "pdf.page.next"},
+	{"anterior", "pdf.page.prev"},
+	{"primera", "pdf.page.first"},
+	{"ultima", "pdf.page.last"},
+	{"imprimir", "pdf.menu.print"},
 	{"otra", "pdf.field.action.other"},
 }
 
@@ -720,10 +729,37 @@ func (d *dialogoCampo) partesDelBoton(ancho float32) []fyne.CanvasObject {
 		partes = append(partes, d.escrito(d.pagina, ancho))
 	case "web":
 		partes = append(partes, d.escrito(d.web, ancho))
+	case "ocultar":
+		partes = append(partes, d.losQueOculta(ancho)...)
 	case "otra":
 		partes = append(partes, d.nota("pdf.field.action.other.note", ancho))
 	}
 	return partes
+}
+
+// losQueOculta son los campos que enseña un botón y los que oculta: el que se marca en una
+// lista se quita de la otra.
+func (d *dialogoCampo) losQueOculta(ancho float32) []fyne.CanvasObject {
+	var nombres []string
+	for _, x := range d.a.p.Contenido.Campos {
+		if x.Nombre != "" && !slices.Contains(nombres, x.Nombre) {
+			nombres = append(nombres, x.Nombre)
+		}
+	}
+	sin := func(lista, quita []string) []string {
+		return slices.DeleteFunc(slices.Clone(lista), func(n string) bool { return slices.Contains(quita, n) })
+	}
+	a := d.accion()
+	return []fyne.CanvasObject{
+		d.varios("pdf.field.action.hide.shown", nombres, a.Muestra, ancho, func(e []string) {
+			a.Muestra, a.Oculta = e, sin(a.Oculta, e)
+			d.ahora["accion"] = a
+		}),
+		d.varios("pdf.field.action.hide.hidden", nombres, a.Oculta, ancho, func(e []string) {
+			a.Oculta, a.Muestra = e, sin(a.Muestra, e)
+			d.ahora["accion"] = a
+		}),
+	}
 }
 
 // conLosQueSeCalcula son los que valen para la cuenta; los grupos, solo si ya los usaba.

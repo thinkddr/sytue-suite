@@ -90,7 +90,7 @@ export function BarraDeAnyos({ t, locale, anyos, activo, onElegir }: BarraDeAnyo
             <Salto
               key={a.year}
               puesto={anyo === String(a.year)}
-              title={t('albums.count', { count: a.count })}
+              title={t('gallery.photoCount', { count: a.count })}
               alPulsar={() => onElegir(String(a.year))}
             >
               {String(a.year)}

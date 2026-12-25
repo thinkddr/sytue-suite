@@ -683,7 +683,7 @@ func vistaPreviaOrganizar(v Vista, d *OrganizarIA) []ui.Bloque {
 			m.SinMarcas, m.Rotulo = true, textoAlternativo(f)
 			hijos = append(hijos, anchoFijo(m, ladoMonton))
 		}
-		hijos = append(hijos, ParrafoEn(Recuento(v, "albums.count", len(p.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
+		hijos = append(hijos, ParrafoEn(Recuento(v, "gallery.photoCount", len(p.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 		if p.Existe {
 			hijos = append(hijos, ParrafoEn(v.Traduce("albums.organize.existing"), tema.TextoXS, ui.Normal, "text-muted", v.Variante))
 		}

@@ -35,6 +35,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -316,7 +317,21 @@ func main() {
 	sala.AvisarSistema = func(titulo, cuerpo string) {
 		go s.AvisarSistema(titulo, cuerpo, func() { fyne.Do(w.RequestFocus) })
 	}
+	sala.LlamarAtencion = func() { ventana.LlamarAtencion(w) }
+	// «Responder» y «Marcar como leída» en el propio aviso. Con la sala sin arrancar —la
+	// bóveda cerrada—, pulsar el botón abre el canal, como pulsar el aviso.
+	for _, tipo := range []string{"rooms.message", "rooms.mention"} {
+		barra.AlActuarEnAviso(tipo, func(n api.HubNotification, accion, texto string) bool {
+			u, err := api.EnLaApp("rooms", n.URL)
+			if err != nil || !arrancada {
+				return false
+			}
+			canal, _, ok := api.LeerCanal(u)
+			return ok && sala.DesdeAviso(canal, accion, texto, w.RequestFocus)
+		})
+	}
 	w.SetContent(barra.Montar(driveBoveda.Envolver(p.Objeto())))
+	barra.PonerMenu(w, "rooms", t)
 	sala.Atajos(w.Canvas())
 	// Soltar sobre la ventana, como el `onDrop` del compositor de la web: los ficheros se
 	// adjuntan al canal abierto y el texto o el enlace entra en la caja. Mientras hay
@@ -324,7 +339,9 @@ func main() {
 	w.SetOnDropped(sala.Soltado)
 	soltar.AlArrastrar(w, sala.Arrastrando)
 	soltar.AlSoltar(w, func(x soltar.Soltado) { sala.SoltarTexto(x.ComoTexto(), x.Posicion) })
-	w.Resize(fyne.NewSize(1280, 744))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 744))
+	ventana.Teclas(w)
+	ventana.PonerAccionesRapidas(a, "rooms", false, t)
 	s.Arrancar(ctx)
 	// Con interfaz: lanzada por iOS solo para el widget, ni sala, ni Matrix, ni el
 	// navegador para entrar.

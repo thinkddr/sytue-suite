@@ -478,8 +478,6 @@ func (a *App) cifradaDeLinea(id string) (galeriacifrada.Foto, bool) {
 
 // abrirDeLinea abre una foto de la línea en el visor a pantalla completa: la del
 // servidor y la cifrada, que el visor descifra en el dispositivo (visor_fuente.go).
-func (a *App) abrirDeLinea(f api.Photo) { a.abrirEnGaleria(f.ID) }
-
 // fotosAlbumCifrado son las fotos del álbum cifrado abierto en «Álbumes», como van en la
 // línea de tiempo: la lista por la que pasa el visor abierto desde ahí.
 func (a *App) fotosAlbumCifrado() []api.Photo {
@@ -491,7 +489,7 @@ func (a *App) fotosAlbumCifrado() []api.Photo {
 	for i, f := range fotos {
 		out[i] = FotoDeLinea(f)
 	}
-	return out
+	return a.comoSeVen(a.cif.album, out, a.campoEnCifrado)
 }
 
 // favoritaDeLinea es el corazón de una tesela de la línea: la cifrada, solo en la
@@ -520,7 +518,11 @@ func (a *App) seccionCifradas() fyne.CanvasObject {
 	if a.GaleriaCifrada == nil || !a.cif.enBoveda {
 		return nil
 	}
-	return SeccionCifradas(a.v, a.datosCifradas())
+	d := a.datosCifradas()
+	if d.callada() {
+		return nil // un título solo, encima de la galería, no dice nada
+	}
+	return SeccionCifradas(a.v, d)
 }
 
 func (a *App) datosCifradas() DatosCifradas {
@@ -532,6 +534,11 @@ func (a *App) datosCifradas() DatosCifradas {
 		AlAbrir: func() {
 			// Ya pedido, el botón se va y la sección dice «Descifrando…» mientras abre.
 			a.cargarCifradas(true)
+			a.pintar()
+		},
+		SinNota: a.leerPersonal(claveNotaCifradas) == "1",
+		AlCerrarNota: func() {
+			a.ponerPersonal(claveNotaCifradas, "1")
 			a.pintar()
 		},
 	}
@@ -547,11 +554,20 @@ type DatosCifradas struct {
 	Fallo string
 	// Vacia: el índice se leyó y no hay ninguna foto.
 	Vacia bool
+	// SinNota es que la nota de lo que no las incluye ya se cerró en este dispositivo;
+	// AlCerrarNota es «Entendido».
+	SinNota      bool
+	AlCerrarNota func()
 	// AlAbrir pide abrir el Drive de la bóveda y leer la galería cifrada. Se ofrece
 	// cuando hace falta pedirlo: «Reintentar» tras un fallo, y «Mostrar» si sigue cerrada
 	// sin haberlo pedido (sin la clave en el dispositivo no se abre solo). Mientras abre,
 	// nada.
 	AlAbrir func()
+}
+
+// callada es que no queda nada que decir: ni la nota, ni un estado, ni un botón.
+func (d DatosCifradas) callada() bool {
+	return d.SinNota && !d.Cerrada && !d.Cargando && d.Fallo == "" && !d.Vacia
 }
 
 // SeccionCifradas es «En tu Drive cifrado»: el estado de la galería cifrada
@@ -578,7 +594,14 @@ func bloquesCifradas(v Vista, titulo string, d DatosCifradas, extra fyne.CanvasO
 	}
 	bloques := []ui.Bloque{
 		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2}, cabecera...), Margen: tema.Espacio(1)},
-		{Obj: ui.NuevoParrafo(v.Traduce("gallery.encrypted.note"), tema.TextoXS, ui.Normal, "text-muted", v.Variante)},
+	}
+	if !d.SinNota {
+		bloques = append(bloques, ui.Bloque{Obj: ui.NuevoParrafo(v.Traduce("gallery.encrypted.note"), tema.TextoXS, ui.Normal, "text-muted", v.Variante)})
+		if d.AlCerrarNota != nil {
+			bloques[len(bloques)-1].Margen = tema.Espacio(1)
+			bloques = append(bloques, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1},
+				ui.NuevoBoton(v.Traduce("gallery.encrypted.hideNote"), d.AlCerrarNota).Con(ui.Fantasma, ui.TallaXS))})
+		}
 	}
 	var estado fyne.CanvasObject
 	switch {
@@ -633,7 +656,7 @@ func (a *App) escribirCifrada(escribir func(context.Context, *galeriacifrada.Gal
 			if err != nil {
 				a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
 			} else if f.Fichero.ID != "" {
-				a.cambiarCifrada(f)
+				a.cambiarLista(func() { a.cambiarCifrada(f) })
 			}
 			a.pintar()
 		})
@@ -722,15 +745,6 @@ func (a *App) quitarAlbumCifrado(id string) {
 	a.cif.indice.Albumes = slices.DeleteFunc(slices.Clone(a.cif.indice.Albumes), func(x galeriacifrada.Album) bool { return x.ID == id })
 }
 
-// albumCifradoAbierto es el álbum elegido en «Álbumes».
-func (a *App) albumCifradoAbierto() (galeriacifrada.Album, bool) {
-	i := slices.IndexFunc(a.cif.indice.Albumes, func(x galeriacifrada.Album) bool { return x.ID == a.cif.album })
-	if i < 0 {
-		return galeriacifrada.Album{}, false
-	}
-	return a.cif.indice.Albumes[i], true
-}
-
 // escribirAlbumCifrado corre un cambio de un álbum cifrado y, al volver, lo enseña con
 // `listo` o dice que no se pudo.
 func (a *App) escribirAlbumCifrado(escribir func(context.Context, *galeriacifrada.Galeria) error, listo func()) {
@@ -756,9 +770,18 @@ func (a *App) escribirAlbumCifrado(escribir func(context.Context, *galeriacifrad
 	})
 }
 
+// albumCifradoDe es el del índice con ese id.
+func (a *App) albumCifradoDe(id string) (galeriacifrada.Album, bool) {
+	i := slices.IndexFunc(a.cif.indice.Albumes, func(x galeriacifrada.Album) bool { return x.ID == id })
+	if i < 0 {
+		return galeriacifrada.Album{}, false
+	}
+	return a.cif.indice.Albumes[i], true
+}
+
 // renombrarAlbumCifrado pregunta el título y lo cambia en la bóveda.
-func (a *App) renombrarAlbumCifrado() {
-	al, hay := a.albumCifradoAbierto()
+func (a *App) renombrarAlbumCifrado(id string) {
+	al, hay := a.albumCifradoDe(id)
 	if !hay {
 		return
 	}
@@ -771,22 +794,27 @@ func (a *App) renombrarAlbumCifrado() {
 		a.escribirAlbumCifrado(func(c context.Context, g *galeriacifrada.Galeria) (err error) {
 			cambiado, err = g.RenombrarAlbum(c, al.ID, nuevo)
 			return err
-		}, func() { a.ponerAlbumCifrado(cambiado) })
+		}, func() {
+			a.ponerAlbumCifrado(cambiado)
+			a.avisar(ui.AvisoExito, a.v.Traduce("album.renamed"), "")
+		})
 	})
 }
 
 // borrarAlbumCifrado manda el álbum a la papelera de Drive. Sus fotos se quedan, y se
 // dice al preguntar; en qué álbumes está cada una lo guarda la foto, así que
 // recuperarlo lo devuelve lleno.
-func (a *App) borrarAlbumCifrado() {
-	al, hay := a.albumCifradoAbierto()
+func (a *App) borrarAlbumCifrado(id string) {
+	al, hay := a.albumCifradoDe(id)
 	if !hay {
 		return
 	}
 	a.confirmar(a.v.Traduce("albums.delete"), a.v.Traduce("albums.deleteConfirm"), a.v.Traduce("albums.delete"), func() {
 		a.escribirAlbumCifrado(func(c context.Context, g *galeriacifrada.Galeria) error { return g.BorrarAlbum(c, al.ID) }, func() {
 			a.quitarAlbumCifrado(al.ID)
-			a.cif.marcas, a.cif.album = marcas{}, ""
+			if a.cif.album == al.ID {
+				a.cif.marcas, a.cif.album = marcas{}, ""
+			}
 			a.avisarDeshacer(a.v.T.T("gallery.encrypted.albumDeleted", i18n.Vars{"title": al.Titulo}), func() {
 				a.escribirAlbumCifrado(func(c context.Context, g *galeriacifrada.Galeria) error { return g.RecuperarAlbum(c, al) },
 					func() { a.ponerAlbumCifrado(al) })
@@ -812,6 +840,17 @@ type DatosAlbumesCifrados struct {
 	Teselas Galeria
 	// AlRenombrar y AlBorrar cambian el álbum abierto; borrarlo no borra sus fotos.
 	AlRenombrar, AlBorrar func()
+	// Fijados van delante; Menu es el «⋯» de cada tarjeta.
+	Fijados []string
+	Menu    func(api.Album) func() []fyne.CanvasObject
+	// Todas son las que tiene el álbum abierto; Fotos, las que se ven: en el Orden elegido
+	// y con lo que se busca.
+	Todas     int
+	Buscador  *ui.Entrada
+	Buscado   string
+	AlLimpiar func()
+	Orden     ordenFotos
+	AlOrdenar func(ordenFotos)
 }
 
 // SeccionAlbumesCifrados es «Álbumes cifrados» en la página de álbumes, como la web
@@ -826,11 +865,19 @@ func SeccionAlbumesCifrados(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 	if len(d.Albumes) > 0 {
 		tarjetas := make([]fyne.CanvasObject, len(d.Albumes))
 		for i, al := range d.Albumes {
-			tarjetas[i] = TarjetaAlbum(v, al, func(al api.Album) {
-				if d.AlElegir != nil {
-					d.AlElegir(al.ID)
-				}
-			})
+			o := opcionesTarjeta{
+				AlAbrir: func(al api.Album) {
+					if d.AlElegir != nil {
+						d.AlElegir(al.ID)
+					}
+				},
+				Fijado:  slices.Contains(d.Fijados, al.ID),
+				Abierto: d.Elegido != nil && d.Elegido.ID == al.ID,
+			}
+			if d.Menu != nil {
+				o.Menu = d.Menu(al)
+			}
+			tarjetas[i] = tarjetaAlbum(v, al, o)
 		}
 		r := rejillaDeAlbumes(v.Ventana, HuecoAlbumes)
 		bloques[len(bloques)-1].Margen = tema.Espacio(4)
@@ -842,14 +889,20 @@ func SeccionAlbumesCifrados(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 	if d.Elegido != nil {
 		bloques[len(bloques)-1].Margen = tema.Espacio(6)
 		bloques = append(bloques, ui.Bloque{Obj: cabeceraAlbumCifrado(v, d), Margen: tema.Espacio(2)})
+		if d.Todas > 1 {
+			bloques = append(bloques, ui.Bloque{Obj: filaDeBusqueda(v, d.Buscador, selectorOrdenFotos(v, d.Orden, d.AlOrdenar)), Margen: tema.Espacio(3)})
+		}
 		if d.Teselas.EnSeleccion {
 			bloques = append(bloques, ui.Bloque{Obj: barraSeleccion(v, d.Teselas), Margen: tema.Espacio(3)})
 		}
-		if len(d.Fotos) == 0 {
+		switch {
+		case len(d.Fotos) == 0 && d.Buscado != "" && d.Todas > 0:
+			bloques = append(bloques, ui.Bloque{Obj: vacioDeFiltro(v, v.T.T("gallery.noResults.title", i18n.Vars{"query": d.Buscado}), d.AlLimpiar)})
+		case len(d.Fotos) == 0:
 			vacio := ui.NuevoVacio(v.Traduce("gallery.encrypted.albumEmpty"), "")
 			vacio.Compacto = true
 			bloques = append(bloques, ui.Bloque{Obj: vacio})
-		} else {
+		default:
 			bloques = append(bloques, ui.Bloque{Obj: rejillaDeFotos(v, d.Fotos, d.Teselas)})
 		}
 	}
@@ -879,17 +932,27 @@ func cabeceraAlbumCifrado(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 		borrar.FondoEncima, borrar.TrazoEncima = "bg-subtle", "danger-text"
 		hijos = append(hijos, borrar)
 	}
-	return container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 1}, hijos...)
+	return container.New(filaCabeceraCifrada{ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: 1}}, hijos...)
 }
 
-// seccionAlbumesCifrados es la sección de la página de álbumes; nil sin galería cifrada.
-func (a *App) seccionAlbumesCifrados() fyne.CanvasObject {
+// filaCabeceraCifrada es una fila normal con nombre propio: así se la encuentra al abrir el
+// álbum, para llevar la página hasta ella (elegirAlbumCifrado).
+type filaCabeceraCifrada struct{ ui.FilaAuto }
+
+// seccionAlbumesCifrados es la sección de la página de álbumes; nil sin galería cifrada, o
+// si lo que se busca no está en ninguno de los suyos.
+func (a *App) seccionAlbumesCifrados(texto string) fyne.CanvasObject {
 	if a.GaleriaCifrada == nil || !a.cif.enBoveda {
 		return nil
 	}
 	d := DatosAlbumesCifrados{
 		Estado:   a.datosCifradas(),
 		AlElegir: a.elegirAlbumCifrado,
+		Fijados:  a.fijados(),
+		Menu: func(al api.Album) func() []fyne.CanvasObject {
+			return menuDeAlbum(a.v, slices.Contains(a.fijados(), al.ID), func() { a.alternarFijado(al.ID) },
+				func() { a.renombrarAlbumCifrado(al.ID) }, func() { a.borrarAlbumCifrado(al.ID) })
+		},
 	}
 	// Sin fotos el estado lo dice la línea de tiempo: aquí basta con los álbumes.
 	d.Estado.Vacia = false
@@ -906,15 +969,32 @@ func (a *App) seccionAlbumesCifrados() fyne.CanvasObject {
 		}
 	}
 	for _, al := range a.cif.indice.Albumes {
+		if !coincide(texto, al.Titulo) {
+			continue
+		}
 		album := api.Album{ID: al.ID, Title: al.Titulo, Count: cuantas[al.ID], CoverAssetID: portadas[al.ID]}
 		d.Albumes = append(d.Albumes, album)
 		if al.ID == a.cif.album {
 			d.Elegido = &album
 		}
 	}
+	if texto != "" && len(d.Albumes) == 0 {
+		return nil
+	}
+	// Los cifrados no guardan cuándo se modificaron: con «Modificados recientemente» se
+	// quedan en el orden del índice.
+	if o := a.ordenAlbumes(); o != OrdenAlbumReciente {
+		d.Albumes = OrdenarAlbumes(d.Albumes, o, a.v.T.Locale())
+	}
+	d.Albumes = conFijados(d.Albumes, d.Fijados, idDeAlbum)
 	if d.Elegido != nil {
-		d.Fotos = a.fotosAlbumCifrado()
-		d.AlRenombrar, d.AlBorrar = a.renombrarAlbumCifrado, a.borrarAlbumCifrado
+		id := d.Elegido.ID
+		d.Fotos, d.Todas = a.fotosAlbumCifrado(), d.Elegido.Count
+		d.Buscador, d.Buscado = a.campoEnCifrado, strings.TrimSpace(a.campoEnCifrado.Texto())
+		d.AlLimpiar = a.limpiarBuscador(a.campoEnCifrado)
+		d.Orden, d.AlOrdenar = a.ordenDeFotos(id), a.ordenarEl(id)
+		d.AlRenombrar = func() { a.renombrarAlbumCifrado(id) }
+		d.AlBorrar = func() { a.borrarAlbumCifrado(id) }
 		d.Teselas = a.teselasDe(func(f api.Photo) {
 			if i := posicion(a.fotosAlbumCifrado(), f.ID); i >= 0 {
 				a.abrirVisor(desdeAlbumCifrado, i)
@@ -930,12 +1010,39 @@ func (a *App) seccionAlbumesCifrados() fyne.CanvasObject {
 
 // elegirAlbumCifrado abre un álbum cifrado o, si ya lo estaba, lo cierra. Lo marcado era
 // del otro.
+//
+// Se abre debajo de las tarjetas, casi siempre fuera de la vista: la página baja hasta su
+// título y el foco va a su primer mando. Al cerrarlo, vuelve a su tarjeta.
 func (a *App) elegirAlbumCifrado(id string) {
 	a.cif.marcas = marcas{}
-	if a.cif.album == id {
-		a.cif.album = ""
-	} else {
-		a.cif.album = id
+	cerrar := a.cif.album == id
+	a.cif.album = "" // vaciar el campo repinta: que no sea con las fotos del otro
+	a.campoEnCifrado.PonerTexto("")
+	if cerrar {
+		a.pintar()
+		a.enfocarTarjeta(id)
+		return
 	}
+	a.cif.album = id
 	a.pintar()
+	cabecera, _ := buscarObjeto(a.scroll.Content, func(o fyne.CanvasObject) bool {
+		c, ok := o.(*fyne.Container)
+		if !ok {
+			return false
+		}
+		_, es := c.Layout.(filaCabeceraCifrada)
+		return es
+	}).(*fyne.Container)
+	if cabecera == nil {
+		return
+	}
+	if f, ok := buscarObjeto(cabecera, esEnfocable).(fyne.Focusable); ok {
+		a.enfocar(f)
+	}
+	a.llevarA(cabecera)
+}
+
+func esEnfocable(o fyne.CanvasObject) bool {
+	_, ok := o.(fyne.Focusable)
+	return ok
 }

@@ -58,7 +58,7 @@ func (r *Rejilla) RellenarConAtajo(abajo bool) {
 	if !ok || r.bloqueado(d[0], d[1], d[2], d[3]) {
 		return
 	}
-	r.L.Rellenar(o, d)
+	r.rellenar(o, d, false)
 	if r.AlEditar != nil {
 		r.AlEditar()
 	}
@@ -73,7 +73,7 @@ func (r *Rejilla) EscribirHoy(ahora time.Time) {
 		return
 	}
 	texto := strconv.Itoa(formula.SerialDeFecha(ahora.Year(), int(ahora.Month()), ahora.Day()))
-	if r.rechazado(texto) {
+	if r.rechazado(r.sel, texto) {
 		return
 	}
 	r.L.PonerFecha(r.sel.C, r.sel.F, texto)
@@ -150,6 +150,29 @@ func (r *Rejilla) atajoDeHoja(k fyne.KeyName, mod fyne.KeyModifier) bool {
 		r.SeleccionarEnteras(false)
 	default:
 		return false
+	}
+	return true
+}
+
+// insertarOEliminar es Ctrl++ y Ctrl+-, que con filas o columnas enteras elegidas las insertan y
+// las eliminan, como en Excel; con otra cosa elegida son el zoom del editor.
+func (r *Rejilla) insertarOEliminar(k fyne.KeyName, mod fyne.KeyModifier) bool {
+	mayus := mod&fyne.KeyModifierShift != 0
+	mas, menos := k == fyne.KeyPlus || k == fyne.KeyEqual && mayus, k == fyne.KeyMinus && !mayus
+	zona := r.zonaDeSeleccion()
+	if mod&^fyne.KeyModifierShift != fyne.KeyModifierShortcutDefault || zona == menuCeldas || !mas && !menos {
+		return false
+	}
+	switch {
+	case r.SoloLectura:
+	case zona == menuFilas && mas:
+		r.mandar(CmdInsFila, "above")
+	case zona == menuFilas:
+		r.mandar(CmdBorrarFilas, "")
+	case mas:
+		r.mandar(CmdInsCol, "left")
+	default:
+		r.mandar(CmdBorrarCols, "")
 	}
 	return true
 }
@@ -232,6 +255,7 @@ var gruposHoja = []struct {
 	{"sheet.shortcuts.group.edit", []filaAtajo{
 		{[]string{"{enter}", "F2"}, "sheet.shortcuts.edit"},
 		{[]string{"{delete}"}, "sheet.ctx.clear"},
+		{[]string{"Ctrl++", "Ctrl+-"}, "sheet.shortcuts.insertDelete"},
 		{[]string{"Ctrl+D"}, "sheet.shortcuts.fillDown"},
 		{[]string{"Ctrl+R"}, "sheet.shortcuts.fillRight"},
 		{[]string{"Ctrl+;"}, "sheet.shortcuts.today"},

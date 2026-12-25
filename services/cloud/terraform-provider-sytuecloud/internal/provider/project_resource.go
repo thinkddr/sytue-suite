@@ -52,7 +52,10 @@ func (r *projectResource) Metadata(_ context.Context, req resource.MetadataReque
 func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	optComputed := func(desc string) schema.StringAttribute {
-		return schema.StringAttribute{Optional: true, Computed: true, Description: desc}
+		return schema.StringAttribute{
+			Optional: true, Computed: true, Description: desc,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		}
 	}
 	resp.Schema = schema.Schema{
 		Description: "A Sytue Cloud project (a git repo connected for build & deploy).",
@@ -68,9 +71,12 @@ func (r *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Description:   "Unique project slug (immutable).",
 			},
 			"git_provider": schema.StringAttribute{
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: replace,
+				Optional: true,
+				Computed: true,
+				// UseStateForUnknown has to come first: with only RequiresReplace, changing any
+				// other attribute left this one unknown, and unknown counts as a change. A new
+				// name destroyed the project and its databases.
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()},
 				Description:   "git | github | gitlab (immutable).",
 			},
 			"name":            optComputed("Human-readable name."),
@@ -105,6 +111,23 @@ func (m projectModel) toAPI() client.Project {
 		OutputDir:      m.OutputDir.ValueString(),
 		InstallCommand: m.InstallCommand.ValueString(),
 	}
+}
+
+// changes are the fields an update sends: the ones the plan knows, empty ones included. Left
+// out, a command cleared in the configuration stayed set and Terraform failed with
+// "inconsistent result after apply".
+func (m projectModel) changes() map[string]string {
+	out := map[string]string{}
+	for k, v := range map[string]types.String{
+		"name": m.Name, "repo_url": m.RepoURL, "production_ref": m.ProductionRef, "framework": m.Framework,
+		"build_strategy": m.BuildStrategy, "root_dir": m.RootDir, "build_command": m.BuildCommand,
+		"output_dir": m.OutputDir, "install_command": m.InstallCommand,
+	} {
+		if !v.IsUnknown() && !v.IsNull() {
+			out[k] = v.ValueString()
+		}
+	}
+	return out
 }
 
 func (m *projectModel) fromAPI(p *client.Project) {
@@ -162,7 +185,7 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	out, err := r.c.UpdateProject(ctx, m.ID.ValueString(), m.toAPI())
+	out, err := r.c.UpdateProject(ctx, m.ID.ValueString(), m.changes())
 	if err != nil {
 		resp.Diagnostics.AddError("Update project failed", err.Error())
 		return

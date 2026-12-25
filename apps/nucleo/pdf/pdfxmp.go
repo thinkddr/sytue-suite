@@ -34,6 +34,8 @@ var (
 	xmpAsunto   = xml.Name{Space: espacioDC, Local: "description"}
 	xmpTemas    = xml.Name{Space: espacioDC, Local: "subject"}
 	xmpPalabras = xml.Name{Space: espacioPDF, Local: "Keywords"}
+	// xmpProductor es el programa que escribió el fichero.
+	xmpProductor = xml.Name{Space: espacioPDF, Local: "Producer"}
 
 	errXMP = errors.New("pdf: el XMP no se entiende")
 )
@@ -264,7 +266,7 @@ func (p *paqueteXMP) texto(nombre xml.Name) string {
 }
 
 // con devuelve el paquete con los cambios de m, y con quién y cuándo lo escribió, igual que
-// el /Info (infoCon).
+// el /Info (infoCon). Sin fecha, no la dice: una copia reescrita da siempre los mismos bytes.
 func (p *paqueteXMP) con(m Metadatos, ahora time.Time) []byte {
 	var b strings.Builder
 	quitar := map[xml.Name]bool{}
@@ -319,9 +321,16 @@ func (p *paqueteXMP) con(m Metadatos, ahora time.Time) []byte {
 			lista(xmpTemas, "Bag", strings.FieldsFunc(palabras, func(r rune) bool { return r == ',' || r == ';' })...)
 		}
 	}
-	poner(xml.Name{Space: espacioPDF, Local: "Producer"}, "pdf", productorSytue)
-	for _, fecha := range []string{"ModifyDate", "MetadataDate"} {
-		poner(xml.Name{Space: espacioXMP, Local: fecha}, "xmp", ahora.UTC().Format(time.RFC3339))
+	p.ponerPropias(m.Propias, quitar, poner)
+	poner(xmpProductor, "pdf", productorSytue)
+	if !ahora.IsZero() {
+		for _, fecha := range []string{"ModifyDate", "MetadataDate"} {
+			poner(xml.Name{Space: espacioXMP, Local: fecha}, "xmp", ahora.UTC().Format(time.RFC3339))
+		}
+	}
+	propio := ""
+	if strings.Contains(b.String(), "<pdfx:") {
+		propio = `" xmlns:pdfx="` + espacioPDFX
 	}
 
 	var sale bytes.Buffer
@@ -332,7 +341,7 @@ func (p *paqueteXMP) con(m Metadatos, ahora time.Time) []byte {
 	}
 	sale.Write(p.datos[hasta:p.fin])
 	sale.WriteString(p.abre + `<rdf:Description xmlns:rdf="` + espacioRDF + `" rdf:about="` + escaparXML(p.sobre) + `" xmlns:dc="` + espacioDC +
-		`" xmlns:pdf="` + espacioPDF + `" xmlns:xmp="` + espacioXMP + "\">\n" + b.String() + "</rdf:Description>\n" + p.cierra)
+		`" xmlns:pdf="` + espacioPDF + `" xmlns:xmp="` + espacioXMP + propio + "\">\n" + b.String() + "</rdf:Description>\n" + p.cierra)
 	sale.Write(p.datos[p.sigue:])
 	return sale.Bytes()
 }

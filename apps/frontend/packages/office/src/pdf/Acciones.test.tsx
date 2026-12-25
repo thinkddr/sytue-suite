@@ -62,7 +62,14 @@ function montar(o: { local?: boolean; sinGuardar?: boolean } = {}): void {
           t={t}
           path="/Casos/a.pdf"
           clave="del abierto"
-          contenido={{ paginas: [], total: 2, permisos: {}, huella: {} } as unknown as Contenido}
+          contenido={
+            {
+              paginas: [],
+              total: 2,
+              permisos: {},
+              huella: { Autor: 'Otra' },
+            } as unknown as Contenido
+          }
           svgs={{}}
           paginaActual={1}
           sinGuardar={o.sinGuardar === true}
@@ -397,6 +404,36 @@ test('de unas propiedades solo van las escritas', async () => {
   expect(encargos[0]!.pasos).toEqual([{ op: 'metadatos', datos: { autor: 'Ada' } }]);
 });
 
+test('sin escribir ninguna propiedad, el paso no cambia nada y la acción sigue', async () => {
+  guardarAcciones([{ nombre: 'Autoría', pasos: [{ op: 'metadatos', preguntar: true }] }]);
+  montar();
+  await pulsar(t('scripts.run'));
+  await pulsar(t('pdf.meta.save'));
+  expect(encargos[0]!.pasos).toEqual([{ op: 'metadatos', datos: {} }]);
+});
+
+test('unas propiedades personalizadas guardadas salen puestas, y una sin valor no se toca', async () => {
+  const propias = [
+    { nombre: 'Expediente', valor: 'X-14' },
+    { nombre: 'Copias', valor: '3' },
+  ];
+  guardarAcciones([
+    {
+      nombre: 'Archivo',
+      pasos: [{ op: 'metadatos', preguntar: true, datos: { autor: 'Ada', propias } }],
+    },
+  ]);
+  montar();
+  await pulsar(t('scripts.run'));
+  expect(document.querySelector<HTMLInputElement>('[name="autor"]')!.value).toBe('Ada');
+  expect(document.body.textContent).toContain(t('pdf.actions.emptyKeeps'));
+  await poner('fieldset input:last-child', ''); // el valor de la última
+  await pulsar(t('pdf.meta.save'));
+  expect(encargos[0]!.pasos).toEqual([
+    { op: 'metadatos', datos: { autor: 'Ada', propias: [propias[0]!] } },
+  ]);
+});
+
 test('uno que falla no para a los demás, y los números siguen por el último que salió', async () => {
   guardarAcciones([bates]);
   montar();
@@ -462,6 +499,70 @@ test('parar espera al que está a medias y cuenta los que faltan', async () => {
   );
   await pulsar(t('pdf.close'));
   expect(cerrado).toBe(1);
+});
+
+test('exportar va siempre el último, y lo que sale no se abre en el visor', async () => {
+  contesta = (e) =>
+    e.ruta === '/b.pdf'
+      ? Promise.reject(new ErrorPDF('x', 'pdf_export_empty', 422, { paso: '1' }))
+      : { path: '/Casos/a (Hoja).xlsx' };
+  hay = { rutas: ['/Casos/a.pdf', '/b.pdf'], omitidos: [] };
+  montar();
+  await pulsar(t('pdf.actions.new'));
+  await poner('input', 'Hoja');
+  await poner('select', cual('pdf.export.title'));
+  await pulsar(t('action.add'));
+  expect(document.body.textContent).toContain(t('pdf.actions.step.note'));
+  // Las páginas son las de uno abierto: aquí salen todas.
+  expect(document.body.textContent).not.toContain(t('pdf.dialog.organizar.pages'));
+  await poner('select:has(option[value=xlsx])', 'xlsx');
+  act(() => campo('input[type=checkbox]').click());
+  await pulsar(t('pdf.apply'));
+  const excel = `${t('pdf.export.run')}: Excel (.xlsx)`;
+  expect(document.body.textContent).toContain(`1. ${excel}`);
+  // No hay dos, y los demás se ponen delante.
+  const pasos = () => [...document.querySelectorAll('ol li span.flex-1')].map((x) => x.textContent);
+  expect(campo('select').textContent).not.toContain(t('pdf.export.title'));
+  await pulsar(t('action.add'));
+  expect(boton(t('pdf.tools.compress.run'))).toBeDefined();
+  await pulsar('Close');
+  for (const rotulo of ['pdf.tools.gray.run', 'pdf.dialog.proteger.clean'] as const) {
+    await poner('select', cual(rotulo));
+    await pulsar(t('action.add'));
+  }
+  const [grises, limpiar] = [t('pdf.tools.gray.run'), t('pdf.dialog.proteger.clean')];
+  expect(pasos()).toEqual([`1. ${grises}`, `2. ${limpiar}`, `3. ${excel}`]);
+  const apagados = (mando: 'common.moveUp' | 'common.moveDown') =>
+    [grises, limpiar, excel].map((x) => boton(`${t(mando)}: ${x}`)!.disabled);
+  expect([apagados('common.moveUp'), apagados('common.moveDown')]).toEqual([
+    [true, false, true],
+    [false, true, true],
+  ]);
+  await pulsar(`${t('action.removeItem')}: ${limpiar}`);
+  // Al cambiarlo sale con lo que tenía.
+  await pulsar(`${t('action.edit')}: ${excel}`);
+  expect(campo<HTMLSelectElement>('select:has(option[value=xlsx])').value).toBe('xlsx');
+  expect(campo('input[type=checkbox]').checked).toBe(true);
+  await pulsar(t('pdf.apply'));
+  await pulsar(t('action.save'));
+  await pulsar(t('scripts.run'));
+  expect(encargos[0]!.pasos).toMatchObject([
+    { op: 'grises' },
+    {
+      op: 'exportar',
+      datos: {
+        formato: 'xlsx',
+        hojas: 'tabla',
+        solo_tablas: true,
+        nombres: { tabla: 'Tabla', pagina: 'Página {n}', texto: 'Texto' },
+      },
+    },
+  ]);
+  expect(informe()).toEqual([
+    'a.pdf → a (Hoja).xlsx',
+    `b.pdf${excel}: ${t('pdf.export.noTables')}`,
+  ]);
+  expect(document.querySelector('ul li a')).toBeNull();
 });
 
 test('los del equipo van junto al documento abierto, y con la bóveda no se enlazan', async () => {

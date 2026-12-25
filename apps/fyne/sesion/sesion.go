@@ -52,6 +52,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -144,6 +145,8 @@ type compartida struct {
 	alCambiar   []func(Estado)
 	// alVolver y alFondo son los apuntados a la vida de la app (primerplano.go).
 	alVolver, alFondo []func()
+	// alDormir y alDespertar, los de la vida del equipo (suspension.go).
+	alDormir, alDespertar []func()
 	// principal son los receptores del producto del binario, y secciones los de cada
 	// producto que un conjunto lleva dentro (secciones.go); `conjunto` es lo demás que
 	// declaró ConSecciones. Sin conjunto, todo es del principal, como siempre.
@@ -366,6 +369,11 @@ func Abrir(a fyne.App, apex string) *Suite {
 	// El color y la forma, ya con la sesión: lo que no eligió la persona lo dice su
 	// organización, y eso viene guardado con ella. Antes de que se pinte nada.
 	s.elegirApariencia(estado.Ajustes)
+	// El tamaño de texto del sistema se pone ya, antes de que nadie cree una ventana.
+	ventana.SeguirAjustes(a, func() {
+		s.elegirApariencia(ajustes.Leer().Ajustes)
+		a.Settings().SetTheme(tema.Sytue{})
+	})
 	s.Hub = api.NewHub(api.ServiceURL(apex, "hub"), s.Sesion, nil)
 	// El aviso del sistema pulsado cuando la app que lo puso ya no vivía llega aquí.
 	escritorio.AlSeguir(s.seguirAviso)
@@ -656,6 +664,7 @@ func (s *Suite) recibirURL(u *url.URL) { s.recibirURLPara(u, false) }
 // recibirURLPara es recibirURL. Con `aqui`, lo que llega es de ESTA suite (lo soltado
 // sobre su ventana: AceptarFicheros) y no se reparte por producto.
 func (s *Suite) recibirURLPara(u *url.URL, aqui bool) {
+	u = comoFichero(u)
 	// Mientras se pide Face ID al conectar la escena, nada llega a nadie (fondo.go).
 	s.mu.Lock()
 	if s.verificando {
@@ -1153,6 +1162,7 @@ func (s *Suite) Arrancar(ctx context.Context) {
 	// permisos ni escucha enlaces: todo eso espera a que haya interfaz (fondo.go).
 	s.CuandoHayaEscena(func() {
 		s.arranque.Go(func() { s.latir(ctx) })
+		s.seguirSuspension()
 		if s.Sesion.Subject() != "" {
 			s.prepararAvisos()
 		}

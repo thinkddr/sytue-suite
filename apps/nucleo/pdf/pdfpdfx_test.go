@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -183,6 +185,11 @@ func TestPrepararImprentaMarcas(t *testing.T) {
 			t.Error("el color de registro no es una plancha")
 		}
 	}
+	// Van en todas las planchas, y cada círculo empieza en su sitio.
+	contenido := contenidoDeLaPrimera(t, d)
+	if n := len(regexp.MustCompile(`(?m)^[\d.-]+ [\d.-]+ m [\d. -]+ c .* c S$`).FindAllString(contenido, -1)); n != 4 || !strings.Contains(contenido, "/SytueRegistro CS 1 SCN 0.250 w\n") {
+		t.Errorf("%d círculos en\n%s", n, contenido)
+	}
 }
 
 func TestPrepararImprentaCondicion(t *testing.T) {
@@ -198,6 +205,10 @@ func TestPrepararImprentaCondicion(t *testing.T) {
 		}
 		return reabrir(t, pdfMinimo(t, "<< /Size 5 /Root 1 0 R >>", objs))
 	}
+	otro, err := perfilDeCondicion("fogra47")
+	if err != nil {
+		t.Fatal(err)
+	}
 	srgb, _ := perfilesDeImprenta.ReadFile("datos/srgb.icc")
 	mio := bytes.Clone(ifra)
 	for _, c := range []struct {
@@ -209,9 +220,11 @@ func TestPrepararImprentaCondicion(t *testing.T) {
 		{"la primera", paraPDFX(t, "", ""), OpcionesDePDFX{}, "FOGRA39|Offset printing on coated paper (ISO 12647-2:2004)|FOGRA39L Coated"},
 		{"la elegida", paraPDFX(t, "", ""), OpcionesDePDFX{Condicion: "fogra47"}, "FOGRA47|Offset printing on uncoated paper (ISO 12647-2:2004)|FOGRA47L Uncoated"},
 		{"la suya", suya(ifra, "/OutputConditionIdentifier (IFRA26) /Info (La de siempre)"), OpcionesDePDFX{}, "IFRA26|La de siempre|IFRA26S 2004 Newsprint"},
+		{"la suya, sin decir más", suya(ifra, "/OutputConditionIdentifier (IFRA26)"), OpcionesDePDFX{}, "IFRA26|IFRA26S 2004 Newsprint|IFRA26S 2004 Newsprint"},
 		{"otra en vez de la suya", suya(ifra, "/OutputConditionIdentifier (IFRA26)"), OpcionesDePDFX{Condicion: "fogra39"}, "FOGRA39|Offset printing on coated paper (ISO 12647-2:2004)|FOGRA39L Coated"},
 		{"la suya no es de una prensa", suya(srgb, "/OutputConditionIdentifier (sRGB)"), OpcionesDePDFX{}, "FOGRA39|Offset printing on coated paper (ISO 12647-2:2004)|FOGRA39L Coated"},
 		{"un perfil", suya(ifra, "/OutputConditionIdentifier (IFRA26)"), OpcionesDePDFX{Perfil: mio, Condicion: "fogra39"}, "Custom|IFRA26S 2004 Newsprint|IFRA26S 2004 Newsprint"},
+		{"un perfil y nada más", suya(ifra, "/OutputConditionIdentifier (IFRA26)"), OpcionesDePDFX{Perfil: otro}, "Custom|FOGRA47L Uncoated|FOGRA47L Uncoated"},
 	} {
 		d, _ := imprentaDePrueba(t, c.d, c.o)
 		it := d.intencionDeImprenta()
@@ -292,6 +305,54 @@ func TestPrepararImprentaPorDefecto(t *testing.T) {
 	}
 }
 
+// tituloDelXMP es el que dicen los metadatos del fichero, que tienen que poder leerse.
+func tituloDelXMP(t *testing.T, pdf []byte) string {
+	t.Helper()
+	_, resto, _ := strings.Cut(string(pdf), "<?xpacket begin")
+	xmp, _, _ := strings.Cut(resto, "<?xpacket end")
+	_, xmp, _ = strings.Cut(xmp, "?>")
+	var m struct {
+		Titulos []string `xml:"RDF>Description>title>Alt>li"`
+	}
+	if err := xml.Unmarshal([]byte(xmp), &m); err != nil || len(m.Titulos) != 1 {
+		t.Fatal(m, err)
+	}
+	return m.Titulos[0]
+}
+
+// El escrito, el del documento, el nombre del fichero y, si no hay nada, «PDF».
+func TestElTituloDeLaCopiaParaImprenta(t *testing.T) {
+	con, sin := paraPDFX(t, "", corteDePrueba), deImprenta(t, "0 1 1 1 k 50 50 9 9 re f", corteDePrueba)
+	for _, c := range []struct {
+		d      *PDFDoc
+		campos map[string]string
+		quiero string
+	}{
+		{con, map[string]string{"titulo": " Cartel ", "nombre": "a.pdf"}, "Cartel"},
+		{con, map[string]string{"titulo": "\x01", "nombre": "a.pdf"}, "Un título & más"},
+		{sin, map[string]string{"nombre": `C:\Casos/Cartel <1> & 2.PDF`}, "Cartel <1> & 2"},
+		{sin, map[string]string{"nombre": "Contrato 1.2"}, "Contrato 1.2"},
+		{sin, map[string]string{"nombre": "a\x00b\uffff\x1f\xff.pdf"}, "ab\ufffd"},
+		{sin, map[string]string{"nombre": strings.Repeat("ñ", 2*maxLargoMetadato) + ".pdf"}, strings.Repeat("ñ", maxLargoMetadato)},
+		{sin, map[string]string{"nombre": ".pdf"}, "PDF"},
+		{sin, map[string]string{}, "PDF"},
+	} {
+		c.campos["op"] = "imprenta"
+		r, err := ApplyToolOperation(c.d, c.campos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hay := tituloDelXMP(t, r.Data); hay != c.quiero {
+			t.Errorf("%.60q: %.60q", c.campos, hay)
+		}
+	}
+	// El del PDF/A tampoco se rompe.
+	r, err := ApplyToolOperation(reabrir(t, bytesDePrueba("")), map[string]string{"op": "archivo", "idioma": "es", "titulo": "Un\x02o", "autor": "An\x03a"})
+	if err != nil || tituloDelXMP(t, r.Data) != "Uno" || !bytes.Contains(r.Data, []byte("<rdf:li>Ana<")) {
+		t.Error(err)
+	}
+}
+
 func TestImprentaPorLaOperacion(t *testing.T) {
 	d := deImprenta(t, "0 1 1 1 k 50 50 9 9 re f", corteDePrueba)
 	perfil, err := perfilDeCondicion("ifra26")
@@ -363,6 +424,15 @@ func TestPrepararImprentaCapas(t *testing.T) {
 	}
 }
 
+// A la letra que no iba dentro se le pone una parecida, y ya no falta ninguna.
+func TestPrepararImprentaLetras(t *testing.T) {
+	sin := deImprenta(t, "BT /F2 10 Tf 100 100 Td (A) Tj ET", corteDePrueba)
+	d, _ := imprentaDePrueba(t, sin, OpcionesDePDFX{})
+	if antes, hay := comoSeImprime(RevisarImprentaPDF(sin, OpcionesDeImprenta{})), comoSeImprime(RevisarImprentaPDF(d, OpcionesDeImprenta{})); antes != "letraParecida(Futura)" || hay != "" {
+		t.Errorf("antes %q, y en la copia %q", antes, hay)
+	}
+}
+
 // Lo que solo valía en pantalla o para una máquina se va también de lo que está anidado, y lo
 // que se recortaba para verse no recorta la hoja con marcas.
 func TestPrepararImprentaLoQueNoLleva(t *testing.T) {
@@ -370,6 +440,11 @@ func TestPrepararImprentaLoQueNoLleva(t *testing.T) {
 	d, b := imprentaDePrueba(t, paraPDFX(t, "", pagina), OpcionesDePDFX{Marcas: true})
 	if d.paginas[0].dict["CropBox"] != nil || bytes.Contains(b, []byte("/OPI")) {
 		t.Errorf("quedan %v", d.paginas[0].dict)
+	}
+	// Lo que ya se mezcla en tinta sigue así.
+	d, _ = imprentaDePrueba(t, deImprenta(t, "0 g 50 50 9 9 re f", corteDePrueba+" /Group << /S /Transparency /CS /DeviceCMYK >>"), OpcionesDePDFX{})
+	if g, _ := d.resolver(d.paginas[0].dict["Group"]).(pdfDict); d.resolver(g["CS"]) != pdfName("DeviceCMYK") {
+		t.Errorf("las transparencias se mezclan en %v", g)
 	}
 	// El color de pantalla que el documento ya define se respeta.
 	suyo := conRecurso(t, "ColorSpace", "/DefaultRGB [/CalRGB << /WhitePoint [0.95 1 1.09] >>]")

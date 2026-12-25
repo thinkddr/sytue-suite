@@ -3,7 +3,12 @@
 
 package service
 
-import "testing"
+import (
+	"errors"
+	"net/url"
+	"strings"
+	"testing"
+)
 
 // TestSafeDialControl ejercita la última barrera anti-SSRF del emisor de
 // webhooks: corre tras resolver DNS, con la IP concreta del destino, y debe
@@ -34,5 +39,16 @@ func TestSafeDialControl(t *testing.T) {
 		if err := safeDialControl("tcp", addr, nil); err != nil {
 			t.Errorf("safeDialControl(%q) = %v, want nil", addr, err)
 		}
+	}
+}
+
+// La URL de un webhook es su contraseña, y *url.Error la repite entera: lo que se registra
+// y se guarda en la fila del evento dice el host y la causa, nada más.
+func TestElErrorDeUnWebhookNoLlevaSuURL(t *testing.T) {
+	const hook = "https://hooks.ejemplo.eu/servicios/T0/clave-secreta?token=otra"
+	err := endpointErr(hook, &url.Error{Op: "Post", URL: hook, Err: errors.New("plazo agotado")})
+	if s := err.Error(); strings.Contains(s, "secreta") || strings.Contains(s, "otra") ||
+		!strings.Contains(s, "hooks.ejemplo.eu") || !strings.Contains(s, "plazo agotado") {
+		t.Errorf("%s", s)
 	}
 }

@@ -49,6 +49,11 @@ type fuenteVisor interface {
 	exportar(ctx context.Context, f api.Photo, formato string) ([]byte, error)
 	// reducida es la foto con su receta (`huella`) a un tamaño menor.
 	reducida(ctx context.Context, f api.Photo, huella string, r reducida) ([]byte, error)
+	// hayFichero: se puede leer el fichero tal como se subió. Sin Sytue Drive (la edición
+	// local) no.
+	hayFichero(f api.Photo) bool
+	// fichero es ese fichero: su principio, si basta con `cuanto` bytes, o entero con 0.
+	fichero(ctx context.Context, f api.Photo, cuanto int64) ([]byte, error)
 }
 
 // fuenteDe es la fuente de una foto del visor.
@@ -60,11 +65,14 @@ func (a *App) fuenteDe(f api.Photo) fuenteVisor {
 		}
 		return fuenteCifrada{g: a.cif.galeria, foto: c}
 	}
-	return fuenteServidor{cli: a.cli}
+	return fuenteServidor{cli: a.cli, drive: a.Drive}
 }
 
 // fuenteServidor es una foto de la galería del servidor.
-type fuenteServidor struct{ cli *api.Photos }
+type fuenteServidor struct {
+	cli   *api.Photos
+	drive *api.Drive
+}
 
 func (s fuenteServidor) disponible() bool { return s.cli != nil }
 func (fuenteServidor) delServidor() bool  { return true }
@@ -114,6 +122,23 @@ func (s fuenteServidor) reducida(ctx context.Context, f api.Photo, huella string
 	return io.ReadAll(cuerpo)
 }
 
+func (s fuenteServidor) hayFichero(f api.Photo) bool { return s.drive != nil && f.DriveFileID != "" }
+
+func (s fuenteServidor) fichero(ctx context.Context, f api.Photo, cuanto int64) ([]byte, error) {
+	if !s.hayFichero(f) {
+		return nil, errSinFuente
+	}
+	r, err := s.drive.Download(ctx, f.DriveFileID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = r.Close() }() // con el principio leído, lo demás no se baja
+	if cuanto > 0 {
+		return io.ReadAll(io.LimitReader(r, cuanto))
+	}
+	return io.ReadAll(r)
+}
+
 // fuenteCifrada es una foto de la galería cifrada, en «Fotos» del Drive de la bóveda.
 type fuenteCifrada struct {
 	g    *galeriacifrada.Galeria
@@ -148,6 +173,16 @@ func (c fuenteCifrada) reducida(ctx context.Context, _ api.Photo, _ string, r re
 	return c.g.Vista(ctx, c.foto.Fichero, r.lado)
 }
 
+func (c fuenteCifrada) hayFichero(api.Photo) bool { return c.disponible() }
+
+// fichero lo da entero: descifrarlo a medias no se puede.
+func (c fuenteCifrada) fichero(ctx context.Context, _ api.Photo, _ int64) ([]byte, error) {
+	if !c.disponible() {
+		return nil, errSinFuente
+	}
+	return c.g.LeerOriginal(ctx, c.foto.Fichero, 0)
+}
+
 // ---- Los álbumes de una foto cifrada en el visor ----
 
 // albumesCifradosDe son los álbumes cifrados como los enseña el menú del visor, y en
@@ -179,8 +214,8 @@ func (a *App) visorCifrada(d *Visor, f api.Photo) {
 	d.AlEtiqueta, d.AlQuitarEtiqueta, d.AlBuscarEtiqueta = nil, nil, nil
 	d.AlParecidas, d.AlCerca, d.AlMapa = nil, nil, nil
 	d.AlPreguntar, d.AlEditarDesc, d.AlGuardarDesc = nil, nil, nil
-	d.AlSistema, d.ClaveSistema = nil, ""
-	d.AlEditar, d.AlMenuAlbumes, d.AlAnyadirA, d.AlFavorita = nil, nil, nil, nil
+	d.AlSistema, d.ClaveSistema, d.AlCompartir = nil, "", nil // bajarDe: descifrada, solo donde la guarde la persona
+	d.AlEditar, d.AlMenuAlbumes, d.AlAnyadirA, d.AlNuevoAlbum, d.AlFavorita = nil, nil, nil, nil, nil
 	c, ok := a.cifradaDeLinea(f.ID)
 	d.ConFavorita, d.ConBorrar = ok, ok
 	if !ok || a.cif.galeria == nil {
@@ -191,19 +226,14 @@ func (a *App) visorCifrada(d *Visor, f api.Photo) {
 	d.AlEditar = func() { a.abrirEditorCifrado(c) }
 	lista, dentro := a.albumesCifradosDe(c)
 	d.EnAlbumes = dentro
-	d.AlMenuAlbumes = func(mostrar func([]api.Album)) { mostrar(lista) }
+	d.AlMenuAlbumes = func(mostrar func(albumesDelMenu)) { mostrar(albumesDelMenu{Lista: lista}) }
 	// Marcar es meterla; desmarcar, sacarla.
 	d.AlAnyadirA = func(al api.Album) { a.albumCifrado(c, al.ID, !dentro[al.ID]) }
 	d.AlNuevoAlbum = func() { a.nuevoAlbumCifrado(&c, nil) }
 }
 
-// tirarCifradaDelVisor manda la foto a la papelera de Drive, con su pregunta, y cierra el
-// visor: como la papelera de una del servidor, se deshace desde el aviso.
+// tirarCifradaDelVisor manda la foto a la papelera de Drive, con su pregunta, y enseña la
+// siguiente: como la papelera de una del servidor, se deshace desde el aviso.
 func (a *App) tirarCifradaDelVisor(f api.Photo) {
-	e := a.vis
-	a.tirarCifradas([]api.Photo{f}, func(fallidas []string, _ bool) {
-		if len(fallidas) == 0 && a.vis == e {
-			a.cerrarVisor()
-		}
-	})
+	a.tirarCifradas([]api.Photo{f}, func([]string, bool) {})
 }

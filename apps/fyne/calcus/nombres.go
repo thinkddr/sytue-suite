@@ -34,27 +34,32 @@ type Nombre struct {
 	Comment string `json:"comment,omitempty"`
 }
 
+// nombresVisibles son los que ve una fórmula de la hoja activa: los del libro y los de esa
+// hoja, sin repetir.
+func (l *Libro) nombresVisibles() []string {
+	var out []string
+	for _, n := range l.f.nombres {
+		if n.Sheet != "" && n.Sheet != l.Hoja() {
+			continue
+		}
+		if i := slices.IndexFunc(out, func(x string) bool { return strings.EqualFold(x, n.Name) }); i >= 0 {
+			out[i] = n.Name
+		} else {
+			out = append(out, n.Name)
+		}
+	}
+	return out
+}
+
 // maxNombre es el tope de Excel para la longitud de un nombre.
 const maxNombre = 255
 
-var (
-	// reR1C1 es la forma de referencia R1C1 («RC», «R2C3», «R4», «C7»): Excel no la admite.
-	reR1C1 = regexp.MustCompile(`(?i)^(R\d*C\d*|R\d+|C\d+)$`)
-	// reHojaSimple es el nombre de hoja que no pide comillas en un prefijo.
-	reHojaSimple = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
-)
+// reR1C1 es la forma de referencia R1C1 («RC», «R2C3», «R4», «C7»): Excel no la admite.
+var reR1C1 = regexp.MustCompile(`(?i)^(R\d*C\d*|R\d+|C\d+)$`)
 
 // claveAmbito: el mismo nombre puede existir una vez por ámbito (libro, o cada hoja).
 func claveAmbito(nombre, hoja string) string {
 	return hoja + "\x00" + strings.ToUpper(strings.TrimSpace(nombre))
-}
-
-// prefijoHoja es `sheetPrefix`: «Hoja1!» o «'Mi hoja'!».
-func prefijoHoja(hoja string) string {
-	if reHojaSimple.MatchString(hoja) {
-		return hoja + "!"
-	}
-	return "'" + strings.ReplaceAll(hoja, "'", "''") + "'!"
 }
 
 // sanearNombres es `sanitizeNames`: conserva todo nombre con forma mínima, aunque el motor
@@ -164,7 +169,7 @@ func NormalizarRefNombre(ref, hoja string) string {
 	if r.Hoja != "" {
 		hoja = r.Hoja
 	}
-	return prefijoHoja(hoja) + rango
+	return formula.PrefijoHoja(hoja) + rango
 }
 
 // ve dice si una fórmula de `hoja` resuelve `n`: uno de hoja solo allí; uno del libro,
@@ -233,7 +238,7 @@ func reescribirRefs(ref, hoja, base string, a func(string) string) string {
 
 // moverNombres: las definiciones siguen a sus celdas al insertar o borrar filas o columnas
 // en `hoja` (`primera` es la hoja base de los nombres del libro). Lo borrado entero pasa a
-// #¡REF!, como en las fórmulas.
+// #REF!, como en las fórmulas.
 func moverNombres(nombres []Nombre, hoja, primera string, d formula.Desplazamiento) []Nombre {
 	out := slices.Clone(nombres)
 	for i, n := range out {
@@ -251,10 +256,7 @@ func moverNombres(nombres []Nombre, hoja, primera string, d formula.Desplazamien
 func renombrarHojaEnNombres(nombres []Nombre, viejo, nuevo string) []Nombre {
 	out := slices.Clone(nombres)
 	for i, n := range out {
-		// Base imposible: solo se tocan las refs que nombran la hoja explícitamente.
-		out[i].Ref = reescribirRefs(n.Ref, viejo, "\x00", func(t string) string {
-			return prefijoHoja(nuevo) + t[strings.LastIndex(t, "!")+1:]
-		})
+		out[i].Ref = formula.RenombrarHoja("="+n.Ref, viejo, nuevo)[1:]
 		if n.Sheet == viejo {
 			out[i].Sheet = nuevo
 		}
@@ -263,7 +265,7 @@ func renombrarHojaEnNombres(nombres []Nombre, viejo, nuevo string) []Nombre {
 }
 
 // quitarHojaDeNombres: borrar una hoja se lleva sus nombres de hoja (como Excel). Los del
-// libro que la citaban se quedan, y dan #¡REF! al usarse.
+// libro que la citaban se quedan, y dan #REF! al usarse.
 func quitarHojaDeNombres(nombres []Nombre, hoja string) []Nombre {
 	return slices.DeleteFunc(slices.Clone(nombres), func(n Nombre) bool { return n.Sheet == hoja })
 }

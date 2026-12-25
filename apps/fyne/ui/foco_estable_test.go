@@ -4,12 +4,89 @@
 package ui
 
 import (
+	"reflect"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 )
+
+// TestAlRehacerUnCampoSeSigueEscribiendo: el cursor queda donde estaba, se entrara en él con el
+// teclado o pulsando en su letra, y también en un área.
+func TestAlRehacerUnCampoSeSigueEscribiendo(t *testing.T) {
+	uno := func(texto string) *Entrada {
+		e := NuevaEntrada("")
+		e.Rotulo = "Nombre"
+		e.PonerTexto(texto)
+		return e
+	}
+	area := func(texto string) *AreaTexto {
+		a := NuevaAreaTexto("")
+		a.Rotulo = "Notas"
+		a.PonerTexto(texto)
+		return a
+	}
+	largo := "Una nota que no cabe en un renglón y se reparte en unos cuantos"
+	for _, c := range []struct {
+		nombre       string
+		viejo, nuevo fyne.Focusable
+		conRaton     bool
+		cursor       int
+		quiero       string
+	}{
+		{"en medio", uno("Ana Prado"), uno("Ana Prado"), false, 3, "Ana! Prado"},
+		{"con el ratón", uno("Ana Prado"), uno("Ana Prado"), true, 3, "Ana! Prado"},
+		{"más corto que antes", uno("Ana Prado"), uno("Ana"), false, 9, "Ana!"},
+		{"un área", area(largo), area(largo), false, 30, largo[:30] + "!" + largo[30:]},
+		{"un área, con el ratón", area(largo), area(largo), true, 30, largo[:30] + "!" + largo[30:]},
+	} {
+		viejo, nuevo := CampoDe(c.viejo), CampoDe(c.nuevo)
+		caja := container.NewVBox(NuevaEntrada(""), c.viejo.(fyne.CanvasObject))
+		w := test.NewTempWindow(t, caja)
+		w.Resize(fyne.NewSize(180, 400))
+		foco := c.viejo
+		if c.conRaton {
+			foco = viejo.editor
+		}
+		w.Canvas().Focus(foco)
+		viejo.PonerCursor(c.cursor)
+
+		m := RecordarFoco(caja, caja.Objects)
+		if m.Devolver(caja.Objects) || w.Canvas().Focused() != foco {
+			t.Errorf("%s: sin rehacer nada mueve el foco", c.nombre)
+		}
+		caja.Objects = []fyne.CanvasObject{NuevaEntrada(""), c.nuevo.(fyne.CanvasObject)}
+		caja.Refresh()
+		if !m.Devolver(caja.Objects) || CampoDe(w.Canvas().Focused()) != nuevo {
+			t.Errorf("%s: el foco no pasa al nuevo", c.nombre)
+			continue
+		}
+		w.Canvas().Focused().TypedRune('!')
+		if nuevo.Texto() != c.quiero {
+			t.Errorf("%s: queda %q", c.nombre, nuevo.Texto())
+		}
+	}
+}
+
+// TestPonerElCursorSeVe: la raya se pinta donde se pone.
+func TestPonerElCursorSeVe(t *testing.T) {
+	e := NuevaEntrada("")
+	e.PonerTexto("Ana Prado")
+	w := test.NewTempWindow(t, e)
+	w.Resize(fyne.NewSize(200, 60))
+	w.Canvas().Focus(e)
+	e.PonerCursor(3)
+	antes := w.Canvas().Capture()
+	e.PonerCursor(9)
+	if reflect.DeepEqual(w.Canvas().Capture(), antes) {
+		t.Error("la raya sigue donde estaba")
+	}
+	e.PonerCursor(3)
+	if !reflect.DeepEqual(w.Canvas().Capture(), antes) {
+		t.Error("la raya no vuelve")
+	}
+}
 
 // TestElFocoPasaAlWidgetRehecho: una pantalla que se rehace entera devuelve el foco al
 // widget nuevo que ocupa el sitio del viejo. Por su nombre si sigue habiendo uno igual,

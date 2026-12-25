@@ -319,7 +319,7 @@ test('la letra crece con los botones del zoom, y no se pierde el sitio', async (
   await tecla('0', { ctrlKey: true });
   expect(letraDe()).toBe(1.6);
   await conmutar();
-  expect(texto()).toContain('100%');
+  expect(texto()).toContain('75%'); // un píxel por punto
 });
 
 test('lo que llega por encima no mueve lo que se lee, y las de lejos no se montan', async () => {

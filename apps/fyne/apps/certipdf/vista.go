@@ -36,10 +36,11 @@ type Almacen interface {
 
 // Lo que se recuerda por persona, con las claves de la web.
 const (
-	claveModo   = "pdfModo"
-	claveVoz    = "pdfVoz"
-	claveSellos = "pdfSellos"
-	claveSitios = "pdfSitios"
+	claveModo    = "pdfModo"
+	claveVoz     = "pdfVoz"
+	claveSellos  = "pdfSellos"
+	claveSitios  = "pdfSitios"
+	claveCensura = "pdfCensura"
 )
 
 // estadoVisor es lo que la pantalla lleva de la vista. Va empotrado en [Pantalla].
@@ -62,7 +63,6 @@ type estadoVisor struct {
 	relojSitio  *time.Timer
 
 	bajada bajada
-	trazo  estiloDeTrazo
 	// marcas es lo que mide la última de cada una, si se ha arrastrado.
 	marcas map[Herramienta][2]float64
 	lee    lectura
@@ -70,6 +70,7 @@ type estadoVisor struct {
 	// sinComentarios: están ocultos, y puestoOculto, que lo último que se ha hecho es poner uno.
 	sinComentarios, puestoOculto bool
 	vuelta                       vuelta
+	soloLaHoja                   bool // modolectura.go
 	// cortando: la zona que se dibuje es para recortar la página, y no para llevársela
 	// como imagen; con qué páginas y cómo, en recorte.
 	cortando bool
@@ -121,13 +122,15 @@ func (e *estadoVisor) guardarJSON(clave string, valor any, vacio bool) {
 // montarVista cablea lo de la vista al montar la pantalla.
 func (p *Pantalla) montarVista() {
 	p.barra.pant = p
-	p.trazo, p.medidas, p.aumento = trazoDeSerie, leerVistaDeReglas(""), aumentos[0]
+	p.medidas, p.aumento = leerVistaDeReglas(""), aumentos[0]
 }
 
 // dejarDocumento es lo que hay que cerrar ANTES de pasar a otro documento o de irse: se
 // apunta dónde se quedó este y nada suyo sigue en marcha sobre el siguiente.
 func (p *Pantalla) dejarDocumento() {
 	p.apuntarSitio()
+	p.propiedades.dejar()
+	p.sugeridas.Cerrar()
 	p.pararBajada()
 	p.quitarHallazgos()
 	p.dejarTintas()
@@ -143,7 +146,7 @@ func (p *Pantalla) dejarDocumento() {
 	p.cortando, p.recorte = false, recorteDePaginas{}
 	p.columna, p.letraDeColumna = nil, 0
 	p.puestas, p.objetos, p.bloques, p.escribe = objetosDelVisor{}, objetosDelVisor{}, puestosDelVisor[TextoPuesto]{}, nil
-	p.trazo, p.guias, p.marcas, p.sinComentarios = trazoDeSerie, nil, nil, false
+	p.guias, p.marcas, p.sinComentarios, p.soloLaHoja = nil, nil, false, false
 	p.leerPapel()
 	p.medidas = leerVistaDeReglas(p.leerGuardado(claveReglas))
 	p.lupa, p.aumento = nil, leerAumento(p.leerGuardado(claveLupa))
@@ -265,7 +268,7 @@ func (p *Pantalla) volverAlSitio() {
 		p.sitioPuesto = p.sitioDeAhora()
 		return
 	}
-	p.Ajuste = Ajuste(max(0, slices.Index(nombresDeAjuste, s.Ajuste))) //nolint:gosec // G115: es una de las tres posiciones de nombresDeAjuste
+	p.Ajuste = Ajuste(max(0, slices.Index(nombresDeAjuste, s.Ajuste))) //nolint:gosec // G115: es una posición de nombresDeAjuste
 	if p.Ajuste == AjusteLibre {
 		p.ponerZoom(s.Zoom)
 	}
@@ -428,7 +431,9 @@ func (p *Pantalla) girarVista() {
 	if p.Contenido == nil {
 		return
 	}
-	p.barra.Herramienta = Mano
+	if p.barra.Herramienta != Ampliar {
+		p.barra.Herramienta = Mano
+	}
 	p.dejarDibujo()
 	p.elegirComentario(-1)
 	p.ponerGiro((p.giro + 90) % 360)
@@ -470,7 +475,7 @@ func (p *Pantalla) alRecomponer() {
 
 // enderezar deja la vista derecha al coger una herramienta, y lo dice.
 func (p *Pantalla) enderezar() {
-	if p.giro == 0 || p.barra.Herramienta == Mano {
+	if p.giro == 0 || p.herramientaDeHojas() == Mano {
 		return
 	}
 	p.giro = 0
@@ -495,6 +500,12 @@ func (h *Hoja) ponerGiro(grados int) {
 	}
 	h.mu.Unlock()
 	if cambia {
+		for _, m := range h.marcas {
+			if z, es := m.objeto.(*zonaCensurada); es {
+				z.giro = grados
+				z.Refresh()
+			}
+		}
 		h.Refresh()
 		h.repintarCampos()
 		h.ponerAvisos()
@@ -707,8 +718,12 @@ func (p *Pantalla) mandoDeFranja(icono iconos.Icono, clave string, f func()) *ui
 // franjaDeMandos es una franja neutra con sus mandos. Si no caben junto al texto van
 // debajo, en las filas que hagan falta.
 func (p *Pantalla) franjaDeMandos(texto string, mandos ...fyne.CanvasObject) fyne.CanvasObject {
-	f := nuevaFranja("bg-subtle", "text", texto, p.anchoVentana, mandos...)
-	f.entreAcciones = tema.Espacio(1.5)
+	return p.franjaQueEnvuelve("bg-subtle", "text", texto, "", mandos...)
+}
+
+func (p *Pantalla) franjaQueEnvuelve(fondo, tinta, texto, nota string, mandos ...fyne.CanvasObject) fyne.CanvasObject {
+	f := nuevaFranja(fondo, tinta, texto, p.anchoVentana, mandos...)
+	f.nota, f.entreAcciones = nota, tema.Espacio(1.5)
 	if _, juntas, _ := f.reparto(p.anchoVentana()); !juntas {
 		caben := max(p.anchoVentana()-2*franjaPX, 0)
 		f.acciones = []fyne.CanvasObject{container.New(&filaQueEnvuelve{hueco: tema.Espacio(1.5), huecoY: tema.Espacio(1), ancho: caben}, mandos...)}
@@ -719,8 +734,12 @@ func (p *Pantalla) franjaDeMandos(texto string, mandos ...fyne.CanvasObject) fyn
 // escapeDeVista es lo que Escape, y «atrás» en el móvil, cierra de la vista antes que nada.
 func (p *Pantalla) escapeDeVista() bool {
 	switch {
+	case p.soloLaHoja:
+		p.soloLaHoja = false
 	case p.bajada.activa:
 		p.pararBajada()
+	case p.barra.Herramienta == Ampliar:
+		p.barra.Herramienta = Mano
 	case p.cortando:
 		p.dejarDeCortar()
 	case p.articulos.sigue != nil:

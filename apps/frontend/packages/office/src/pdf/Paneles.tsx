@@ -15,7 +15,7 @@
  * proteger cambia quién puede abrir el fichero: enterarse después no sirve.
  */
 import { createContext, createPortal, type ComponentChildren } from 'preact';
-import { useContext, useEffect, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
   EmptyState,
@@ -30,20 +30,22 @@ import {
   Checkbox,
   formatBytes,
 } from '@sytue/ui';
-import { contiene, documentLocale, type Locale } from '@sytue/i18n';
+import { documentLocale, type Locale } from '@sytue/i18n';
 import { bloquesDe, textoPlano, type Bloque } from '@sytue/ai';
 import type { DocsKey, docsT } from '../i18n';
-import { descargarBlob, nombreDePagina, paginaComoImagen, type FormatoImagen } from './imagenes';
+import { descargarBlob, paginaComoImagen } from './imagenes';
 import {
   aPDF,
   api,
   firmas,
   pendienteDe,
+  puedeAnotar,
   rubrica,
   rectEnSVG,
   rgbAColor,
   tramosDelIndice,
   type AnotacionLeida,
+  type AnotacionNueva,
   type AnalisisEdicion,
   type Campo,
   type Contenido,
@@ -59,25 +61,54 @@ import {
   type IncumplimientoArchivo,
   type InformeArchivo,
 } from './api';
-import { ArticulosDelDocumento, type EnArticulos } from './Articulos';
-import { DestinosConNombre } from './DestinosConNombre';
+import type { EnArticulos } from './Articulos';
+import { useElegirDia } from './ElegirDia';
+import { EntradasRecordadas } from './EntradasRecordadas';
 import { EspacioDelDocumento } from './EspacioDelDocumento';
+import { OptimizarAMedida } from './OptimizarAMedida';
+import { optimizacionDe } from './optimizar';
 import { FuentesDelDocumento } from './FuentesDelDocumento';
 import { CapasDelDocumento } from './CapasDelDocumento';
 import { PAGINAS_POR_OCR } from './encadenar';
 import { mensajeDeError } from './errores';
 import { useFuentePdf, type Comparador } from './fuente';
-import { CrearDesdeTitulos, enfocar, PonerPaginaDeIndice } from './IndiceDesdeTitulos';
+import { useImagenDeCampo } from './ImagenDeCampo';
+import { comoDataURL } from './imagenElegida';
+import { Indice } from './Indice';
 import { FormularioDeVistaInicial } from './VistaInicial';
 import { SIN_BUSQUEDA } from './busqueda';
+import {
+  abrenHilo,
+  agruparComentarios,
+  dichoEnElHilo,
+  ESTADOS,
+  hilosVisibles,
+} from './listaDeComentarios';
+import {
+  filtroQueVale,
+  opcionesDeFiltro,
+  OrdenDeComentarios,
+  type VistaDeComentarios,
+} from './OrdenDeComentarios';
 import { useVista } from './vista';
 import { ListaDeHallazgos, ResaltarHallazgos } from './ResaltarHallazgos';
+import { ElegirHallazgos, MarcarHallazgos } from './MarcarHallazgos';
 import { CapasPuestas } from './CapasPuestas';
+import { marcadoresDe, OtrosFicheros, rutasDe, SIN_OTROS } from './OtrosFicheros';
+import { PropiedadesDelDocumento } from './PropiedadesDelDocumento';
 import { FicheroDeCapa, type FicheroElegido } from './FicheroDeCapa';
 import { OpcionesDeCapa } from './OpcionesDeCapa';
-import { useAplicarYCerrar, usePaso } from './camposDeDialogo';
+import { CampoDePaginas, useAplicarYCerrar, usePaso } from './camposDeDialogo';
 import { RecorteAyudado } from './RecorteAyudado';
-import { admiteFichero, camposDeCapa, TOPE_DE_PAGINAS, type Capa, type CapaPuesta } from './visor';
+import {
+  admiteFichero,
+  camposDeCapa,
+  paginasPedidas,
+  partesDePaginas,
+  TOPE_DE_PAGINAS,
+  type Capa,
+  type CapaPuesta,
+} from './visor';
 import { subirPdf } from './crear';
 import {
   esInicial,
@@ -103,8 +134,6 @@ import { extractoLegible, sinCapaDeTexto as esEscaneo } from './extracto.js';
 import {
   POSICIONES_FIRMA,
   aFracciones,
-  giroParaFirmar,
-  cajaParaFirmar,
   escalarRecuadro,
   moverRecuadro,
   recuadroArrastrado,
@@ -135,8 +164,14 @@ import {
   type FirmaVerificada,
   type InformeVerificacion,
 } from './verificacion.js';
-import { conOpcionDeLista, elegidasDeLista, reparoDeValor, type Reparo } from './campos.js';
-import { useDelRelleno, type Relleno } from './relleno';
+import {
+  conOpcionDeLista,
+  deImagen,
+  elegidasDeLista,
+  reparoDeValor,
+  type Reparo,
+} from './campos.js';
+import { SIN_FLECHA, useDelRelleno, type Relleno } from './relleno';
 import { useNombreDePagina } from './rotulos';
 import {
   marcasDe,
@@ -166,7 +201,8 @@ import {
 import { TextoDeComentario } from './ComentariosEnPagina';
 import { ListaDeMultimedia } from './MultimediaEnPagina';
 import { PanelDeAccesibilidad, type AccesibilidadEnPantalla } from './PanelDeAccesibilidad';
-import type { SitioDeImprenta } from './imprenta';
+import type { VerSitio } from './leidoDelDocumento';
+import { PanelDeAcciones } from './PanelDeAcciones';
 import { PanelDeImprenta } from './PanelDeImprenta';
 import { PanelDeRepaso, type RepasoEnPantalla } from './PanelDeRepaso';
 import { MejorarEscaneos } from './MejorarEscaneos';
@@ -184,6 +220,7 @@ export type PanelActivo =
   | 'accesibilidad'
   | 'repaso'
   | 'imprenta'
+  | 'acciones'
   | 'buscar'
   | 'asistente';
 
@@ -549,276 +586,6 @@ function Adjuntos({
   );
 }
 
-/**
- * El índice del documento: lo que hace utilizable un informe de doscientas
- * páginas. La sangría por nivel es lo que lo distingue de una lista.
- *
- * Un marcador cuyo destino no se pudo resolver (`pagina < 0`) se ENSEÑA igual,
- * sin ser pulsable: el documento sí dice que ahí hay un capítulo, y esconderlo
- * dejaría un índice con huecos que nadie sabría explicar.
- */
-function Indice({
-  marcadores,
-  paginaActual,
-  total,
-  onIrA,
-  onAplicar,
-  trabajando,
-  path,
-  clave,
-  destinos,
-  articulos,
-  t,
-}: {
-  marcadores: Marcador[];
-  paginaActual: number;
-  total: number;
-  onIrA: (n: number, callado?: boolean, altura?: number) => void;
-  onAplicar: Aplicar;
-  trabajando: boolean;
-  path: string;
-  clave: string;
-  destinos: { documento: Contenido; total: number; sitio: () => SitioDeDestino };
-  articulos: EnArticulos;
-  t: ReturnType<typeof docsT>;
-}) {
-  // `null` = modo lectura. Editar arranca con una COPIA: cancelar tiene que
-  // dejar el índice como estaba sin haber tocado el documento.
-  const [borrador, setBorrador] = useState<Marcador[] | null>(null);
-  // Lo que hay que saber de un índice propuesto.
-  const [notas, setNotas] = useState<string[]>([]);
-
-  const cambiar = (i: number, parche: Partial<Marcador>): void =>
-    setBorrador((b) => b?.map((m, j) => (j === i ? { ...m, ...parche } : m)) ?? null);
-
-  // Una vez puestas se quedan: al quitar el último se puede poner otro.
-  const seVen = useRef({ destinos: false, articulos: false });
-  const { documento } = destinos;
-  seVen.current.destinos ||= destinos.total > 0 || borrador !== null;
-  seVen.current.articulos ||= (documento.articulos ?? 0) > 0 || borrador !== null;
-  // Con `key` son los mismos con el índice en edición o sin ella, y no se pliegan al cambiar.
-  const conNombre = seVen.current.destinos && (
-    <DestinosConNombre
-      key="destinos"
-      {...destinos}
-      {...{ t, path, clave, paginaActual, onIrA, onAplicar, trabajando }}
-    />
-  );
-  const losArticulos = seVen.current.articulos && (
-    <ArticulosDelDocumento
-      key="articulos"
-      total={documento.articulos ?? 0}
-      {...{ t, path, clave, documento, articulos, onAplicar, trabajando }}
-    />
-  );
-
-  if (borrador === null) {
-    // Un marcador sin destino (`pagina: -1`) no se puede escribir: se le pone la primera
-    // página en vez de dejarlo caer, que sería perderlo en silencio al guardar.
-    const editables = marcadores.map((m) => ({ ...m, pagina: Math.max(m.pagina, 0) }));
-    return (
-      <div class="flex flex-col gap-1 p-1">
-        {marcadores.length === 0 ? (
-          <p class="text-text-subtle p-2 text-xs">{t('pdf.outline.empty')}</p>
-        ) : (
-          <ul class="m-0 flex list-none flex-col gap-0.5 p-0">
-            {marcadores.map((m, i) => (
-              <li key={i}>
-                {m.pagina >= 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => onIrA(m.pagina + 1, false, m.altura)}
-                    // La sangría va en estilo y no en clase porque el nivel es un dato
-                    // del documento: una clase por nivel obligaría a inventar un tope.
-                    style={{ paddingInlineStart: `${0.5 + Math.min(m.nivel, 6) * 0.75}rem` }}
-                    class="text-text hover:bg-bg-subtle sytue-focus-ring flex w-full items-baseline justify-between gap-2 rounded px-2 py-1 text-left text-xs"
-                  >
-                    <span class="min-w-0 truncate">{m.titulo}</span>
-                    <span class="text-text-subtle text-2xs shrink-0 tabular-nums">
-                      {m.pagina + 1}
-                    </span>
-                  </button>
-                ) : (
-                  <span
-                    style={{ paddingInlineStart: `${0.5 + Math.min(m.nivel, 6) * 0.75}rem` }}
-                    class="text-text-subtle flex w-full px-2 py-1 text-xs"
-                    title={t('pdf.outline.noTarget')}
-                  >
-                    <span class="min-w-0 truncate">{m.titulo}</span>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            setBorrador(editables);
-            setNotas([]);
-          }}
-          class="border-border text-text hover:bg-bg-subtle sytue-focus-ring rounded-control mt-1 border px-2 py-1.5 text-xs font-medium"
-        >
-          {t(marcadores.length === 0 ? 'pdf.outline.create' : 'pdf.outline.edit')}
-        </button>
-        <CrearDesdeTitulos
-          t={t}
-          path={path}
-          clave={clave}
-          marcadores={editables}
-          total={total}
-          trabajando={trabajando}
-          onPropuesta={(p) => {
-            setBorrador(p.marcadores);
-            setNotas(p.notas);
-          }}
-        />
-        {marcadores.length > 0 && (
-          <PonerPaginaDeIndice t={t} total={total} trabajando={trabajando} onAplicar={onAplicar} />
-        )}
-        {conNombre}
-        {losArticulos}
-      </div>
-    );
-  }
-
-  return (
-    <div class="flex flex-col gap-1 p-1">
-      {notas.length > 0 && (
-        // El botón que lo ha pedido ya no está: el foco pasa a lo que se ha hallado.
-        <div
-          tabIndex={-1}
-          ref={enfocar}
-          class="text-text-muted sytue-focus-ring flex flex-col gap-1 rounded px-1 text-xs"
-        >
-          {notas.map((n) => (
-            <p key={n} class="m-0">
-              {n}
-            </p>
-          ))}
-        </div>
-      )}
-      <ul class="m-0 flex list-none flex-col gap-1 p-0">
-        {borrador.map((m, i) => (
-          <li
-            key={i}
-            style={{ paddingInlineStart: `${Math.min(m.nivel, 6) * 0.6}rem` }}
-            // En el móvil los botones miden 44 px y al título le quedaban cinco letras.
-            class="flex items-center gap-1 max-lg:flex-wrap"
-          >
-            <input
-              value={m.titulo}
-              title={m.titulo}
-              onInput={(e) => cambiar(i, { titulo: (e.target as HTMLInputElement).value })}
-              placeholder={t('pdf.outline.titlePlaceholder')}
-              aria-label={t('pdf.outline.titlePlaceholder')}
-              class="border-border bg-surface text-text sytue-focus-ring min-w-0 flex-1 rounded border px-1.5 py-1 text-xs max-lg:basis-full"
-            />
-            {/* La página es un número y se escribe: el que ordena un índice de
-                cien entradas no quiere navegar a cada una para fijarla. */}
-            <input
-              type="number"
-              min={1}
-              max={total}
-              value={m.pagina + 1}
-              onInput={(e) => {
-                const n = Number((e.target as HTMLInputElement).value);
-                // La altura era de la página de antes.
-                if (Number.isFinite(n))
-                  cambiar(i, { pagina: Math.min(Math.max(n, 1), total) - 1, altura: undefined });
-              }}
-              aria-label={t('pdf.outline.pageLabel')}
-              class="border-border bg-surface text-text sytue-focus-ring w-12 shrink-0 rounded border px-1 py-1 text-xs tabular-nums"
-            />
-            <button
-              type="button"
-              onClick={() => cambiar(i, { nivel: Math.max(m.nivel - 1, 0) })}
-              disabled={m.nivel === 0}
-              title={t('pdf.outline.outdent')}
-              aria-label={t('pdf.outline.outdent')}
-              class="text-text-muted hover:bg-bg-subtle sytue-focus-ring shrink-0 rounded px-1.5 py-1 text-xs disabled:opacity-30"
-            >
-              ⇤
-            </button>
-            <button
-              type="button"
-              // El primero no puede sangrarse: un hijo sin padre encima no existe
-              // en el árbol, y el motor lo corregiría por su cuenta. Sin fila
-              // anterior el nivel del padre es -1, que deja el botón apagado.
-              onClick={() =>
-                cambiar(i, { nivel: Math.min(m.nivel + 1, (borrador[i - 1]?.nivel ?? -1) + 1) })
-              }
-              disabled={i === 0 || m.nivel > (borrador[i - 1]?.nivel ?? -1)}
-              title={t('pdf.outline.indent')}
-              aria-label={t('pdf.outline.indent')}
-              class="text-text-muted hover:bg-bg-subtle sytue-focus-ring shrink-0 rounded px-1.5 py-1 text-xs disabled:opacity-30"
-            >
-              ⇥
-            </button>
-            <button
-              type="button"
-              onClick={() => setBorrador((b) => b?.filter((_, j) => j !== i) ?? null)}
-              title={t('pdf.outline.remove')}
-              aria-label={t('pdf.outline.remove')}
-              class="text-danger-text hover:bg-bg-subtle sytue-focus-ring shrink-0 rounded px-1.5 py-1 text-xs"
-            >
-              ✕
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <button
-        type="button"
-        onClick={() =>
-          setBorrador((b) => [
-            ...(b ?? []),
-            // El nuevo hereda el nivel del anterior: al listar los capítulos de
-            // una sección seguida, sangrar cada uno a mano sería el trabajo.
-            { titulo: '', pagina: paginaActual - 1, nivel: b?.[b.length - 1]?.nivel ?? 0 },
-          ])
-        }
-        class="border-border text-text hover:bg-bg-subtle sytue-focus-ring rounded-control border px-2 py-1.5 text-xs font-medium"
-      >
-        {t('pdf.outline.addHere', { n: String(paginaActual) })}
-      </button>
-
-      <div class="flex gap-1">
-        <button
-          type="button"
-          disabled={trabajando}
-          onClick={() => {
-            // Los sin título se caen aquí y no en el motor, para que lo que se
-            // guarda sea lo que se ve.
-            const limpio = borrador.filter((m) => m.titulo.trim() !== '');
-            void onAplicar(
-              { op: 'indice', datos: limpio, sufijo: t('pdf.suffix.outline') },
-              t('pdf.saved.outline'),
-            ).then((ok) => {
-              if (ok) setBorrador(null);
-            });
-          }}
-          class="bg-primary sytue-focus-ring rounded-control flex-1 px-2 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
-        >
-          {t('pdf.outline.save')}
-        </button>
-        <button
-          type="button"
-          onClick={() => setBorrador(null)}
-          class="border-border text-text hover:bg-bg-subtle sytue-focus-ring rounded-control border px-2 py-1.5 text-xs"
-        >
-          {t('pdf.outline.cancel')}
-        </button>
-      </div>
-      {/* Guardar deja copia: perder el índice que traía un documento ajeno no se
-          recupera de otra forma. Decirlo antes, no después. */}
-      <p class="text-text-subtle text-2xs px-1">{t('pdf.outline.savesCopy')}</p>
-      {conNombre}
-      {losArticulos}
-    </div>
-  );
-}
-
 /* ========================================================================== */
 /*  Panel lateral                                                             */
 /* ========================================================================== */
@@ -838,16 +605,20 @@ export function PanelLateral({
   trabajando,
   path,
   clave,
+  autor,
   abierto,
   onCerrar,
   onMarcar,
+  onAnotar,
   formulario,
+  vistaDeComentarios,
   onElegirComentario,
   onEditarEnPagina,
   accesibilidad,
   repaso,
   onVerSitio,
   onVerEnTintas,
+  onVerAccion,
   onComparado,
 }: {
   t: ReturnType<typeof docsT>;
@@ -855,6 +626,7 @@ export function PanelLateral({
   onPanel: (p: PanelActivo) => void;
   path: string;
   clave: string;
+  autor: string;
   contenido: Contenido;
   svgs: Record<number, string>;
   paginaActual: number;
@@ -870,19 +642,24 @@ export function PanelLateral({
   onCerrar: () => void;
   /** Marcas de censura que salen de buscar: se suman a las dibujadas. */
   onMarcar: (marcas: MarcaCensura[]) => void;
+  /** Pone esas marcas en el documento. */
+  onAnotar: (anots: AnotacionNueva[]) => void;
   /** Rellenar el formulario, lo mismo aquí que sobre la página. */
   formulario: FormularioEnPantalla;
+  vistaDeComentarios: EstadoDeVista;
   /** Elegirlo en su página, para moverlo o cambiarlo ahí. */
-  onElegirComentario: (cual: number) => void;
+  onElegirComentario: (cual: number, conOtros?: boolean) => void;
   /** Con la herramienta de imágenes, sobre la página. */
   onEditarEnPagina: (herramienta: 'bloque' | 'imagen' | 'objetos') => void;
   accesibilidad: AccesibilidadEnPantalla;
   /** Repasar lo dudoso del OCR, si se ha pedido. */
   repaso?: RepasoEnPantalla | undefined;
   /** Si se ha pedido comprobarlo para imprenta, enseña un sitio de los que señala. */
-  onVerSitio?: ((sitio: SitioDeImprenta | null) => void) | undefined;
+  onVerSitio?: VerSitio | undefined;
   /** Se van a ver las hojas como saldrán impresas. */
   onVerEnTintas: () => void;
+  /** Si se han pedido sus acciones, enseña dónde está una. */
+  onVerAccion?: VerSitio | undefined;
   /** Lo que sale de comparar lo que se firmó con lo que hay. */
   onComparado?: ((c: Comparado) => void) | undefined;
 }) {
@@ -921,6 +698,9 @@ export function PanelLateral({
     // Solo cuando se ha pedido: la mayoría de los documentos no tienen nada que repasar.
     ...(repaso ? [{ id: 'repaso' as const, clave: 'pdf.ocr.review.tab' as DocsKey, n: 0 }] : []),
     ...(onVerSitio ? [{ id: 'imprenta' as const, clave: 'pdf.press' as DocsKey, n: 0 }] : []),
+    ...(onVerAccion
+      ? [{ id: 'acciones' as const, clave: 'pdf.actions.doc.title' as DocsKey, n: 0 }]
+      : []),
     { id: 'buscar', clave: 'pdf.panel.search', n: 0 },
     // El asistente va EL ÚLTIMO. ANTES SE OCULTABA EN LOS ESCANEOS, porque sin
     // capa de texto no tenía de qué hablar; ahora es justo donde más sirve: la
@@ -1087,6 +867,8 @@ export function PanelLateral({
               contenido={contenido}
               path={path}
               clave={clave}
+              autor={autor}
+              vista={vistaDeComentarios}
               onIrA={onIrA}
               onElegir={onElegirComentario}
               onAplicar={onAplicar}
@@ -1162,6 +944,17 @@ export function PanelLateral({
               t={t}
             />
           )}
+          {panel === 'acciones' && onVerAccion && (
+            <PanelDeAcciones
+              fuente={fuente}
+              clave={clave}
+              contenido={contenido}
+              onVer={onVerAccion}
+              onAplicar={onAplicar}
+              trabajando={trabajando}
+              t={t}
+            />
+          )}
           {panel === 'asistente' && !local && (
             <Asistente
               onCargarTexto={onCargarTexto}
@@ -1181,6 +974,7 @@ export function PanelLateral({
               clave={clave}
               onAplicar={onAplicar}
               onMarcar={onMarcar}
+              onAnotar={onAnotar}
               trabajando={trabajando}
               paginaActual={paginaActual}
               t={t}
@@ -1276,10 +1070,45 @@ export function Miniaturas({
   );
 }
 
-function Comentarios({
+/**
+ * La casilla de quien mira. Enseña ya lo pulsado y no se apaga mientras se guarda: se repasa una
+ * lista marcando uno detrás de otro, y una casilla apagada pierde el foco. Los cambios van en fila.
+ */
+function MarcaDeVisto({
+  t,
+  puesta,
+  onPoner,
+}: {
+  t: ReturnType<typeof docsT>;
+  puesta: boolean;
+  onPoner: (si: boolean) => Promise<boolean>;
+}) {
+  const [pulsada, setPulsada] = useState<boolean>();
+  return (
+    <label class="flex items-center gap-1.5">
+      <Checkbox
+        checked={pulsada ?? puesta}
+        onChange={(e) => {
+          const si = (e.target as HTMLInputElement).checked;
+          setPulsada(si);
+          // La última pulsada manda: la anterior no la devuelve a como estaba.
+          const soltar = () => setPulsada((ahora) => (ahora === si ? undefined : ahora));
+          void onPoner(si).then(soltar, soltar);
+        }}
+      />
+      {t('pdf.comments.seen')}
+    </label>
+  );
+}
+
+type EstadoDeVista = [VistaDeComentarios, (v: VistaDeComentarios) => void];
+
+export function Comentarios({
   contenido,
   path,
   clave,
+  autor,
+  vista: [vista, setVista],
   onIrA,
   onElegir,
   onAplicar,
@@ -1289,8 +1118,11 @@ function Comentarios({
   contenido: Contenido;
   path: string;
   clave: string;
+  /** Quien mira: suya es la marca de visto. Vacío, no se ofrece. */
+  autor: string;
+  vista: EstadoDeVista;
   onIrA: (n: number) => void;
-  onElegir: (cual: number) => void;
+  onElegir: (cual: number, conOtros?: boolean) => void;
   onAplicar: Aplicar;
   t: ReturnType<typeof docsT>;
   trabajando: boolean;
@@ -1319,29 +1151,11 @@ function Comentarios({
       }
     />
   );
-  const [busqueda, setBusqueda] = useState('');
-  const [soloAbiertos, setSoloAbiertos] = useState(false);
+  const locale = documentLocale();
   // Las respuestas se pintan DENTRO de su comentario, no como filas sueltas: es
-  // lo que convierte una lista de notas en una conversación que se sigue.
-  const replicasDe = new Map<number, number[]>();
-  anots.forEach((a, i) => {
-    if (a.respuesta_a === undefined || a.grupo) return;
-    replicasDe.set(a.respuesta_a, [...(replicasDe.get(a.respuesta_a) ?? []), i]);
-  });
-  // Se filtra por lo que se ve —el texto y quién lo escribió—: con cuarenta
-  // comentarios, la segunda vuelta es buscar los que quedan, no leerlos todos.
-  // El índice `i` sigue siendo el REAL: filtrar la vista no puede cambiar a qué
-  // comentario apunta responder o borrar.
-  const visible = (a: AnotacionLeida): boolean => {
-    if (soloAbiertos && (a.estado === 'Accepted' || a.estado === 'Completed')) return false;
-    if (busqueda.trim() === '') return true;
-    const q = busqueda.trim().toLowerCase();
-    return contiene(a.texto ?? '', q) || contiene(a.autor ?? '', q);
-  };
-  // Un comentario cuya RÉPLICA casa con la búsqueda también sale: si no, buscar
-  // una palabra escondería el hilo entero donde se dijo.
-  const casaElHilo = (i: number): boolean =>
-    visible(anots[i]!) || (replicasDe.get(i) ?? []).some((j) => visible(anots[j]!));
+  // lo que convierte una lista de notas en una conversación que se sigue. Y lo que dicen los que
+  // van agrupados con él.
+  const replicasDe = dichoEnElHilo(anots);
 
   if (anots.length === 0) {
     return (
@@ -1351,211 +1165,237 @@ function Comentarios({
       </>
     );
   }
-  const hilos = anots.map((_, i) => i).filter((i) => anots[i]?.respuesta_a === undefined);
-  const mostrados = hilos.filter(casaElHilo);
+  const opciones = opcionesDeFiltro(anots, t, locale, autor);
+  const { orden } = vista;
+  const filtro = filtroQueVale(vista.filtro, opciones);
+  // El índice sigue siendo el REAL: ordenar o filtrar la vista no puede cambiar a qué
+  // comentario apunta responder o borrar.
+  const visibles = hilosVisibles(anots, filtro, autor);
+  const quien = (a: AnotacionLeida, ...mas: string[]) =>
+    [a.autor || t('pdf.comments.anonymous'), ...mas, fechaCorta(a.cuando, locale)]
+      .filter(Boolean)
+      .join(' · ');
+  const ficha = (i: number) => {
+    const a = anots[i]!;
+    const suya = a.visto_por?.includes(autor) ?? false;
+    const deOtros = (a.visto_por ?? []).filter((x) => x && x !== autor);
+    return (
+      <li key={i} class="border-border rounded-md border p-2">
+        <div class="flex items-start gap-2">
+          <span
+            class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: rgbAColor(a.color) }}
+            aria-hidden="true"
+          />
+          <div class="min-w-0 flex-1">
+            <p class="text-text-muted text-2xs">
+              {quien(a, t('pdf.page.n', { n: nombre(a.pagina + 1) }))}
+            </p>
+            {corrigiendo === i ? (
+              corregir(i)
+            ) : (
+              <p class="text-text mt-0.5 text-xs break-words whitespace-pre-wrap">
+                {a.texto || t(claveDeTipo(a.tipo))}
+              </p>
+            )}
+            {/* El estado va junto al comentario y no en un icono aparte: revisar cuarenta es
+                mirar cuáles quedan, y eso se hace de un barrido por la columna. */}
+            {a.estado !== undefined && a.estado !== 'None' && (
+              <span
+                class={`text-2xs mt-1 inline-block rounded px-1.5 py-0.5 ${
+                  a.estado === 'Accepted' || a.estado === 'Completed'
+                    ? 'bg-success-bg text-success-text'
+                    : 'bg-bg-subtle text-text-muted'
+                }`}
+              >
+                {t(`pdf.comments.state.${a.estado}`)}
+              </span>
+            )}
+          </div>
+        </div>
+        <div class="mt-1.5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="text-primary-text sytue-focus-ring text-2xs rounded underline"
+            onClick={(e) => {
+              onIrA(a.pagina + 1);
+              onElegir(i, e.shiftKey);
+            }}
+          >
+            {t('pdf.comments.goto')}
+          </button>
+          <button
+            type="button"
+            disabled={trabajando}
+            class="text-primary-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
+            onClick={() => setCorrigiendo(corrigiendo === i ? null : i)}
+          >
+            {t('pdf.comment.edit')}
+          </button>
+          <button
+            type="button"
+            disabled={trabajando}
+            class="text-danger-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
+            onClick={() =>
+              void onAplicar(
+                { op: 'borrar-anotacion', campos: { indices: String(i) } },
+                t('pdf.saved.annotated'),
+              )
+            }
+          >
+            {t('pdf.comments.delete')}
+          </button>
+          <button
+            type="button"
+            disabled={trabajando}
+            class="text-primary-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
+            onClick={() => {
+              setRespondiendo(respondiendo === i ? null : i);
+              setReplica('');
+            }}
+          >
+            {t('pdf.comments.reply')}
+          </button>
+          {/* Un `select` y no cuatro botones: son estados excluyentes y en un teléfono cuatro
+              no caben en la fila. */}
+          <select
+            disabled={trabajando}
+            value={a.estado ?? 'None'}
+            onChange={(e) => {
+              void onAplicar(
+                {
+                  op: 'marcar',
+                  campos: { indice: i + 1, estado: (e.target as HTMLSelectElement).value },
+                },
+                t('pdf.saved.marked'),
+              );
+            }}
+            aria-label={t('pdf.comments.state.label')}
+            class="border-border bg-surface text-text-muted sytue-focus-ring text-2xs ml-auto rounded border px-1 py-0.5 disabled:opacity-40"
+          >
+            {ESTADOS.map((e) => (
+              <option key={e} value={e}>
+                {t(`pdf.comments.state.${e}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {autor !== '' && (
+          <div class="text-text-muted text-2xs mt-1 flex flex-wrap items-center gap-x-3">
+            <MarcaDeVisto
+              t={t}
+              puesta={suya}
+              onPoner={(si) =>
+                onAplicar(
+                  {
+                    op: 'marcar',
+                    campos: { indice: i + 1, estado: si ? 'Marked' : 'Unmarked' },
+                  },
+                  t('pdf.saved.marked'),
+                )
+              }
+            />
+            {deOtros.length > 0 && (
+              <span>{t('pdf.comments.seenBy', { names: deOtros.join(', ') })}</span>
+            )}
+          </div>
+        )}
+
+        {(replicasDe.get(i) ?? []).map((j) => (
+          <div key={j} class="border-border mt-1.5 ml-3 border-l pl-2">
+            <p class="text-text-muted text-2xs">
+              {quien(anots[j]!, anots[j]!.grupo ? t(claveDeTipo(anots[j]!.tipo)) : '')}
+            </p>
+            {corrigiendo === j ? (
+              corregir(j)
+            ) : (
+              <p class="text-text mt-0.5 text-xs break-words whitespace-pre-wrap">
+                {anots[j]?.texto}
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={trabajando}
+              class="text-primary-text sytue-focus-ring text-2xs block rounded underline disabled:opacity-40"
+              onClick={() => setCorrigiendo(corrigiendo === j ? null : j)}
+            >
+              {t('pdf.comment.edit')}
+            </button>
+          </div>
+        ))}
+
+        {respondiendo === i && (
+          <form
+            class="mt-1.5 flex flex-col gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (replica.trim() === '') return;
+              void onAplicar(
+                // 1-based: es lo que el motor espera y lo que el usuario ve.
+                { op: 'responder', campos: { indice: i + 1, texto: replica.trim() } },
+                t('pdf.saved.replied'),
+              ).then((ok) => {
+                if (ok) {
+                  setRespondiendo(null);
+                  setReplica('');
+                }
+              });
+            }}
+          >
+            <textarea
+              required
+              rows={2}
+              autofocus
+              value={replica}
+              onInput={(e) => setReplica((e.target as HTMLTextAreaElement).value)}
+              placeholder={t('pdf.comments.replyPlaceholder')}
+              aria-label={t('pdf.comments.replyPlaceholder')}
+              class="border-border bg-surface text-text sytue-focus-ring rounded border px-1.5 py-1 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={trabajando || replica.trim() === ''}
+              class="bg-primary sytue-focus-ring text-2xs self-start rounded px-2 py-1 font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+            >
+              {t('pdf.comments.send')}
+            </button>
+          </form>
+        )}
+      </li>
+    );
+  };
   return (
     <>
-      <div class="mb-1.5 flex flex-col gap-1">
-        <input
-          type="search"
-          value={busqueda}
-          onInput={(e) => setBusqueda((e.target as HTMLInputElement).value)}
-          placeholder={t('pdf.comments.filter')}
-          aria-label={t('pdf.comments.filter')}
-          class="border-border bg-surface text-text sytue-focus-ring rounded border px-2 py-1 text-xs"
-        />
-        <label class="text-text-muted text-2xs flex items-center gap-1.5">
-          <Checkbox
-            checked={soloAbiertos}
-            onChange={(e) => setSoloAbiertos((e.target as HTMLInputElement).checked)}
-          />
-          {t('pdf.comments.onlyOpen')}
-        </label>
-        {/* Cuántos se están viendo de cuántos hay: sin esto, un filtro que deja
-            la lista corta se confunde con un documento con pocos comentarios. */}
-        {mostrados.length !== hilos.length && (
-          <span class="text-text-subtle text-2xs">
-            {t('pdf.comments.showing', {
-              n: String(mostrados.length),
-              total: String(hilos.length),
-            })}
-          </span>
-        )}
-      </div>
-      <ul class="flex flex-col gap-1.5">
-        {anots.map((a, i) =>
-          // Una respuesta ya sale bajo su comentario: repetirla arriba haría que
-          // cada réplica se leyera dos veces.
-          a.respuesta_a !== undefined || !casaElHilo(i) ? null : (
-            <li key={i} class="border-border rounded-md border p-2">
-              <div class="flex items-start gap-2">
-                <span
-                  class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: rgbAColor(a.color) }}
-                  aria-hidden="true"
-                />
-                <div class="min-w-0 flex-1">
-                  <p class="text-text-muted text-2xs">
-                    {a.autor || t('pdf.comments.anonymous')} ·{' '}
-                    {t('pdf.page.n', { n: nombre(a.pagina + 1) })}
-                  </p>
-                  {corrigiendo === i ? (
-                    corregir(i)
-                  ) : (
-                    <p class="text-text mt-0.5 text-xs break-words whitespace-pre-wrap">
-                      {a.texto || t(claveDeTipo(a.tipo))}
-                    </p>
-                  )}
-                  {/* El estado va junto al comentario y no en un icono aparte:
-                      revisar cuarenta es mirar cuáles quedan, y eso se hace de
-                      un barrido por la columna. */}
-                  {a.estado !== undefined && a.estado !== 'None' && (
-                    <span
-                      class={`text-2xs mt-1 inline-block rounded px-1.5 py-0.5 ${
-                        a.estado === 'Accepted' || a.estado === 'Completed'
-                          ? 'bg-success-bg text-success-text'
-                          : 'bg-bg-subtle text-text-muted'
-                      }`}
-                    >
-                      {t(`pdf.comments.state.${a.estado}`)}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div class="mt-1.5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  class="text-primary-text sytue-focus-ring text-2xs rounded underline"
-                  onClick={() => {
-                    onIrA(a.pagina + 1);
-                    onElegir(i);
-                  }}
-                >
-                  {t('pdf.comments.goto')}
-                </button>
-                <button
-                  type="button"
-                  disabled={trabajando}
-                  class="text-primary-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
-                  onClick={() => setCorrigiendo(corrigiendo === i ? null : i)}
-                >
-                  {t('pdf.comment.edit')}
-                </button>
-                <button
-                  type="button"
-                  disabled={trabajando}
-                  class="text-danger-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
-                  onClick={() =>
-                    void onAplicar(
-                      { op: 'borrar-anotacion', campos: { indices: String(i) } },
-                      t('pdf.saved.annotated'),
-                    )
-                  }
-                >
-                  {t('pdf.comments.delete')}
-                </button>
-                <button
-                  type="button"
-                  disabled={trabajando}
-                  class="text-primary-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
-                  onClick={() => {
-                    setRespondiendo(respondiendo === i ? null : i);
-                    setReplica('');
-                  }}
-                >
-                  {t('pdf.comments.reply')}
-                </button>
-                {/* Un `select` y no cuatro botones: son estados excluyentes y en
-                    un teléfono cuatro no caben en la fila. */}
-                <select
-                  disabled={trabajando}
-                  value={a.estado ?? 'None'}
-                  onChange={(e) => {
-                    void onAplicar(
-                      {
-                        op: 'marcar',
-                        campos: { indice: i + 1, estado: (e.target as HTMLSelectElement).value },
-                      },
-                      t('pdf.saved.marked'),
-                    );
-                  }}
-                  aria-label={t('pdf.comments.state.label')}
-                  class="border-border bg-surface text-text-muted sytue-focus-ring text-2xs ml-auto rounded border px-1 py-0.5 disabled:opacity-40"
-                >
-                  {(['None', 'Accepted', 'Rejected', 'Cancelled', 'Completed'] as const).map(
-                    (e) => (
-                      <option key={e} value={e}>
-                        {t(`pdf.comments.state.${e}`)}
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
-
-              {(replicasDe.get(i) ?? []).map((j) => (
-                <div key={j} class="border-border mt-1.5 ml-3 border-l pl-2">
-                  <p class="text-text-muted text-2xs">
-                    {anots[j]?.autor || t('pdf.comments.anonymous')}
-                  </p>
-                  {corrigiendo === j ? (
-                    corregir(j)
-                  ) : (
-                    <p class="text-text mt-0.5 text-xs break-words whitespace-pre-wrap">
-                      {anots[j]?.texto}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    disabled={trabajando}
-                    class="text-primary-text sytue-focus-ring text-2xs block rounded underline disabled:opacity-40"
-                    onClick={() => setCorrigiendo(corrigiendo === j ? null : j)}
-                  >
-                    {t('pdf.comment.edit')}
-                  </button>
-                </div>
-              ))}
-
-              {respondiendo === i && (
-                <form
-                  class="mt-1.5 flex flex-col gap-1"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (replica.trim() === '') return;
-                    void onAplicar(
-                      // 1-based: es lo que el motor espera y lo que el usuario ve.
-                      { op: 'responder', campos: { indice: i + 1, texto: replica.trim() } },
-                      t('pdf.saved.replied'),
-                    ).then((ok) => {
-                      if (ok) {
-                        setRespondiendo(null);
-                        setReplica('');
-                      }
-                    });
-                  }}
-                >
-                  <textarea
-                    required
-                    rows={2}
-                    autofocus
-                    value={replica}
-                    onInput={(e) => setReplica((e.target as HTMLTextAreaElement).value)}
-                    placeholder={t('pdf.comments.replyPlaceholder')}
-                    aria-label={t('pdf.comments.replyPlaceholder')}
-                    class="border-border bg-surface text-text sytue-focus-ring rounded border px-1.5 py-1 text-xs"
+      <OrdenDeComentarios
+        t={t}
+        orden={orden}
+        onOrden={(o) => setVista({ ...vista, orden: o })}
+        filtro={filtro}
+        onFiltro={(f) => setVista({ ...vista, filtro: f })}
+        opciones={opciones}
+        visibles={visibles.length}
+        total={abrenHilo(anots).length}
+      />
+      {agruparComentarios(anots, visibles, orden, t, locale).map((g) => (
+        <section key={g.clave} aria-label={g.titulo || undefined}>
+          {g.titulo !== '' && (
+            <h3 class="text-text-muted mt-2 mb-1 flex justify-between gap-2 text-xs font-medium">
+              <span class="flex min-w-0 items-center gap-1.5 break-words">
+                {orden === 'color' && (
+                  <span
+                    class="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: g.clave }}
+                    aria-hidden="true"
                   />
-                  <button
-                    type="submit"
-                    disabled={trabajando || replica.trim() === ''}
-                    class="bg-primary sytue-focus-ring text-2xs self-start rounded px-2 py-1 font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
-                  >
-                    {t('pdf.comments.send')}
-                  </button>
-                </form>
-              )}
-            </li>
-          ),
-        )}
-      </ul>
+                )}
+                {g.titulo}
+              </span>
+              <span class="text-text-subtle tabular-nums">{g.de.length}</span>
+            </h3>
+          )}
+          <ul class="flex flex-col gap-1.5">{g.de.map(ficha)}</ul>
+        </section>
+      ))}
       {/* Aplanar deja las anotaciones DIBUJADAS y ya no editables ni borrables.
           Es lo que se hace antes de mandar un documento fuera: quien lo reciba
           ve exactamente lo mismo aunque su visor no pinte anotaciones. */}
@@ -1692,7 +1532,7 @@ function Campos({
   t: ReturnType<typeof docsT>;
   trabajando: boolean;
 }) {
-  const campos = (contenido.campos ?? []).filter((c) => c.tipo !== 'boton');
+  const campos = (contenido.campos ?? []).filter((c) => c.tipo !== 'boton' || deImagen(c));
   // Los botones «Borrar» del propio impreso: su ResetForm hace lo que en Acrobat.
   const botonesRestablecer = (contenido.campos ?? []).filter(
     (c) => c.tipo === 'boton' && c.restablece,
@@ -1737,27 +1577,33 @@ function Campos({
         />
         {t('pdf.fields.highlight')}
       </label>
+      {relleno.recuerda && <EntradasRecordadas t={t} />}
       {campos.map((c, i) => {
         const repetido = nombres.has(c.nombre);
         nombres.add(c.nombre);
-        return (
+        const suyo = {
+          // Dos campos pueden llamarse igual: es el mismo valor en dos controles.
+          id: `campo-${c.nombre}${repetido ? `-${i}` : ''}`,
+          campo: c,
+          relleno,
+          onIrA: () => onIrA(c),
+          t,
+        };
+        return c.tipo === 'boton' ? (
+          <CampoConImagen key={i} {...suyo} />
+        ) : (
           <CampoVivo
             key={i}
-            // Dos campos pueden llamarse igual: es el mismo valor en dos controles.
-            id={`campo-${c.nombre}${repetido ? `-${i}` : ''}`}
-            campo={c}
-            relleno={relleno}
-            onIrA={() => onIrA(c)}
+            {...suyo}
             onFirmar={onFirmar && !trabajando ? () => onFirmar(c) : undefined}
-            t={t}
           />
         );
       })}
-      <div class="mt-1 flex gap-2">
+      <div class="mt-1 flex flex-wrap gap-2">
         <button
           type="submit"
           disabled={trabajando}
-          class="bg-primary sytue-focus-ring rounded-control flex-1 px-2 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+          class="bg-primary sytue-focus-ring rounded-control grow px-2 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
         >
           {t('pdf.fields.save')}
         </button>
@@ -1867,15 +1713,100 @@ function CampoVivo({
   ...p
 }: { relleno: Relleno } & Omit<
   Parameters<typeof CampoEditable>[0],
-  'valor' | 'onValor' | 'problema'
+  'valor' | 'onValor' | 'problema' | 'sugerencias'
 >) {
+  const [dentro, setDentro] = useState(false);
   return (
-    <CampoEditable
-      {...p}
-      valor={useDelRelleno(relleno, () => relleno.valor(p.campo))}
-      onValor={(v) => relleno.poner(p.campo, v)}
-      problema={useDelRelleno(relleno, () => problemaDeCampo(p.campo, relleno, p.t))}
-    />
+    <div onFocusIn={() => setDentro(true)} onFocusOut={() => setDentro(false)}>
+      <CampoEditable
+        {...p}
+        valor={useDelRelleno(relleno, () => relleno.valor(p.campo))}
+        onValor={(v) => {
+          relleno.poner(p.campo, v);
+          if (!dentro) relleno.dejar(); // elegido en un calendario que se queda con el foco
+        }}
+        problema={useDelRelleno(relleno, () => problemaDeCampo(p.campo, relleno, p.t))}
+        sugerencias={dentro ? relleno.sugerir(p.campo) : null}
+      />
+    </div>
+  );
+}
+
+/** El nombre de un campo del panel y la página en la que está. */
+function RotuloDeCampo({
+  id,
+  campo,
+  onIrA,
+  t,
+}: {
+  id: string;
+  campo: Campo;
+  onIrA: () => void;
+  t: ReturnType<typeof docsT>;
+}) {
+  const nombre = useNombreDePagina();
+  return (
+    <label for={id} class="text-text-muted text-2xs flex items-baseline justify-between gap-2">
+      <span class="truncate">
+        {campo.etiqueta || campo.nombre}
+        {campo.obligatorio && <span class="text-danger-text ml-0.5">*</span>}
+      </span>
+      <button
+        type="button"
+        class="text-primary-text sytue-focus-ring shrink-0 underline"
+        onClick={onIrA}
+      >
+        {t('pdf.page.n', { n: nombre(campo.pagina + 1) })}
+      </button>
+    </label>
+  );
+}
+
+/** Un campo de imagen en el panel. */
+export function CampoConImagen({
+  relleno,
+  ...p
+}: Parameters<typeof RotuloDeCampo>[0] & { relleno: Relleno }) {
+  const { campo, id, t } = p;
+  const { puesta, hay, elegir, quitar, entrada } = useImagenDeCampo(campo, relleno, t);
+  const problema = useDelRelleno(relleno, () => problemaDeCampo(campo, relleno, t));
+  const boton =
+    'border-border text-text sytue-focus-ring rounded-md border px-2 py-1 text-xs hover:bg-[var(--sytue-bg-subtle)] disabled:opacity-50 pointer-coarse:min-h-[max(44px,2.75rem)]';
+  return (
+    <div>
+      <RotuloDeCampo {...p} />
+      <div class="flex flex-wrap items-center gap-2">
+        {puesta && (
+          <img
+            src={puesta.url}
+            alt=""
+            class="border-border h-12 w-12 rounded border object-contain"
+          />
+        )}
+        <button
+          id={id}
+          type="button"
+          disabled={campo.solo_lectura}
+          aria-label={`${campo.etiqueta || campo.nombre}: ${t('pdf.fields.pickImage')}`}
+          aria-describedby={problema ? `${id}-ayuda` : undefined}
+          class={cx(boton, 'grow')}
+          onClick={elegir}
+        >
+          {t('pdf.fields.pickImage')}
+        </button>
+        {hay && !campo.solo_lectura && (
+          <button type="button" class={boton} onClick={quitar}>
+            {t('image.remove')}
+          </button>
+        )}
+      </div>
+      {entrada}
+      {problema && (
+        <p id={`${id}-ayuda`} role="alert" class="text-danger-text text-2xs mt-0.5">
+          {problema}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1886,6 +1817,7 @@ export function CampoEditable({
   onIrA,
   onFirmar,
   problema = '',
+  sugerencias = null,
   id = `campo-${campo.nombre}`,
   t,
 }: {
@@ -1898,10 +1830,12 @@ export function CampoEditable({
   onFirmar?: (() => void) | undefined;
   /** Por qué no vale lo escrito, o vacío (`problemaDeCampo`). */
   problema?: string;
+  /** Lo que se ha puesto otras veces, en uno de texto. */
+  sugerencias?: string[] | null;
   t: ReturnType<typeof docsT>;
 }) {
-  const nombre = useNombreDePagina();
   const etiqueta = campo.etiqueta || campo.nombre;
+  const calendario = useElegirDia(campo, valor, onValor, t);
   const pista = campo.formato?.ejemplo
     ? t('pdf.fields.hint', { example: campo.formato.ejemplo })
     : '';
@@ -1909,22 +1843,11 @@ export function CampoEditable({
   const comun =
     'border-border bg-surface text-text sytue-focus-ring w-full rounded-md border px-2 py-1 text-xs disabled:opacity-50' +
     (problema ? ' border-danger-text' : '');
+  const opciones = campo.editable ? (campo.opciones ?? []) : sugerencias;
 
   return (
     <div>
-      <label for={id} class="text-text-muted text-2xs flex items-baseline justify-between gap-2">
-        <span class="truncate">
-          {etiqueta}
-          {campo.obligatorio && <span class="text-danger-text ml-0.5">*</span>}
-        </span>
-        <button
-          type="button"
-          class="text-primary-text sytue-focus-ring shrink-0 underline"
-          onClick={onIrA}
-        >
-          {t('pdf.page.n', { n: nombre(campo.pagina + 1) })}
-        </button>
-      </label>
+      <RotuloDeCampo id={id} campo={campo} onIrA={onIrA} t={t} />
       {campo.tipo === 'firma' ? (
         // Un campo de firma no se escribe: se firma, como en Foxit al pulsarlo. Ya
         // firmado, se dice; vacío, se ofrece firmar en él.
@@ -2010,11 +1933,11 @@ export function CampoEditable({
           class={comun}
         />
       ) : (
-        <>
+        <div class="relative flex items-stretch gap-1">
           <input
             id={id}
             // Un desplegable en el que también se escribe.
-            {...(campo.editable
+            {...(opciones
               ? { list: `${id}-opciones` }
               : campo.contrasena
                 ? { type: 'password' }
@@ -2024,18 +1947,23 @@ export function CampoEditable({
             // Un campo calculado lo pone el motor al rellenar: escribir en él no sirve.
             disabled={campo.solo_lectura || campo.calculado}
             onInput={(e) => onValor((e.target as HTMLInputElement).value)}
+            onKeyDown={calendario.tecla}
             aria-invalid={problema ? true : undefined}
             aria-describedby={ayuda}
-            class={comun}
+            class={cx(comun, !campo.editable && SIN_FLECHA)}
           />
-          {campo.editable && (
+          {calendario.entrada}
+          {calendario.boton(
+            'w-8 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:w-[max(44px,2.75rem)]',
+          )}
+          {opciones && (
             <datalist id={`${id}-opciones`}>
-              {(campo.opciones ?? []).map((o) => (
+              {opciones.map((o) => (
                 <option key={o} value={o} />
               ))}
             </datalist>
           )}
-        </>
+        </div>
       )}
       {problema ? (
         <p id={ayuda} role="alert" class="text-danger-text text-2xs mt-0.5">
@@ -2735,9 +2663,6 @@ const INSTRUCCION_CLAVES =
 const INSTRUCCION_PREGUNTA =
   'Responde a la pregunta usando SOLO este documento, en el idioma de la pregunta. Cita la página entre paréntesis. Si el documento no lo dice, responde exactamente que el documento no lo dice: no lo deduzcas ni lo completes con lo que sueles saber.';
 
-/** Cuántas apariciones se enseñan en la lista; las demás se marcan igual. */
-const MAX_LISTA_CENSURA = 200;
-
 /**
  * «Buscar y censurar» de Foxit: el texto del buscador y los datos personales que se
  * marquen, en todo el documento. Lo encontrado se revisa en la lista —cada aparición con
@@ -2759,7 +2684,6 @@ function BuscarParaCensurar({
   trabajando: boolean;
   t: ReturnType<typeof docsT>;
 }) {
-  const nombre = useNombreDePagina();
   const [patrones, setPatrones] = useState<readonly PatronCensura[]>([]);
   const [entera, setEntera] = useState(false);
   const [buscando, setBuscando] = useState(false);
@@ -2839,36 +2763,13 @@ function BuscarParaCensurar({
         {hallado?.hay_mas && <InlineHelp tone="warning">{t('pdf.redactSearch.more')}</InlineHelp>}
         {encontradas.length > 0 && (
           <>
-            <ul class="m-0 max-h-40 list-none space-y-1 overflow-auto p-0">
-              {encontradas.slice(0, MAX_LISTA_CENSURA).map((c, i) => (
-                <li key={i} class="bg-bg-subtle flex items-center gap-1.5 rounded-sm px-2 py-1">
-                  <label class={`${alto} min-w-[24px]`}>
-                    <Checkbox
-                      checked={!descartadas.has(i)}
-                      aria-label={`${t('pdf.page.n', { n: nombre(c.pagina + 1) })}: ${c.texto}`}
-                      onChange={() =>
-                        setDescartadas((ya) => {
-                          const s = new Set(ya);
-                          if (!s.delete(i)) s.add(i);
-                          return s;
-                        })
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => onIrA(c.pagina + 1)}
-                    class="sytue-focus-ring text-primary-text text-2xs min-h-[24px] shrink-0 rounded underline"
-                  >
-                    {t('pdf.page.n', { n: nombre(c.pagina + 1) })}
-                  </button>
-                  <span class="text-text text-2xs min-w-0 truncate">{c.texto}</span>
-                </li>
-              ))}
-              {encontradas.length > MAX_LISTA_CENSURA && (
-                <li class="text-text-subtle text-2xs">+{encontradas.length - MAX_LISTA_CENSURA}</li>
-              )}
-            </ul>
+            <ElegirHallazgos
+              t={t}
+              encontradas={encontradas}
+              descartadas={descartadas}
+              onDescartadas={setDescartadas}
+              onIrA={onIrA}
+            />
             <button
               type="button"
               disabled={trabajando || descartadas.size === encontradas.length}
@@ -2894,6 +2795,7 @@ function Buscar({
   clave,
   onAplicar,
   onMarcar,
+  onAnotar,
   trabajando,
   paginaActual,
   contenido,
@@ -2905,6 +2807,7 @@ function Buscar({
   clave: string;
   onAplicar: Aplicar;
   onMarcar: (marcas: MarcaCensura[]) => void;
+  onAnotar: (anots: AnotacionNueva[]) => void;
   trabajando: boolean;
   paginaActual: number;
   contenido: Contenido;
@@ -2923,8 +2826,9 @@ function Buscar({
   const fuente = useFuentePdf(path);
 
   // El foco entra en el campo al abrir la pestaña. Es lo que hace que Ctrl+F
-  // sirva de algo: sin esto había que ir a buscar el recuadro con el ratón.
-  useEffect(() => campoRef.current?.focus(), []);
+  // sirva de algo: sin esto había que ir a buscar el recuadro con el ratón. Al montarse, y no
+  // después: se lo quitaría a lo que se ha pedido por su nombre (`llevarA`).
+  useLayoutEffect(() => campoRef.current?.focus(), []);
   useEffect(() => () => setBusqueda(SIN_BUSQUEDA), [setBusqueda]);
 
   /** Pide qué cambiaría, sin cambiar nada. */
@@ -3052,6 +2956,15 @@ function Buscar({
           )}
         </div>
       </details>
+      {puedeAnotar(contenido.permisos) && (
+        <MarcarHallazgos
+          t={t}
+          anotaciones={contenido.anotaciones ?? []}
+          onIrA={onIrA}
+          onAnotar={onAnotar}
+          trabajando={trabajando}
+        />
+      )}
       <BuscarParaCensurar
         consulta={consulta}
         buscar={(b) => fuente.buscarZonas(b, clave || undefined)}
@@ -3208,6 +3121,8 @@ interface PropsDeDialogos {
   onRepasar?: (() => void) | undefined;
   /** Comprobarlo para imprenta, en su panel. */
   onImprenta?: (() => void) | undefined;
+  /** Lo que haría solo o al pulsarlo, en su panel. */
+  onAcciones?: (() => void) | undefined;
   /** Lo que sale de compararlo con otro. */
   onComparado?: ((c: Comparado) => void) | undefined;
 }
@@ -3233,6 +3148,7 @@ function DialogoAbierto({
   paginaActual,
   onRepasar,
   onImprenta,
+  onAcciones,
   onComparado,
 }: PropsDeDialogos & { dialogo: NonNullable<Dialogo> }) {
   // El pie del diálogo, donde las herramientas con formulario ponen «Cancelar» y
@@ -3284,7 +3200,8 @@ function DialogoAbierto({
           {dialogo === 'organizar' && (
             <Organizar
               t={t}
-              total={contenido.total}
+              path={path}
+              hojas={contenido.paginas}
               actual={paginaActual}
               indice={contenido.indice ?? []}
               onAplicar={aplicar}
@@ -3300,7 +3217,7 @@ function DialogoAbierto({
               t={t}
               path={path}
               clave={clave}
-              total={contenido.total}
+              hojas={contenido.paginas}
               onAplicar={aplicar}
               onCerrar={onCerrar}
               trabajando={trabajando}
@@ -3314,6 +3231,7 @@ function DialogoAbierto({
               contenido={contenido}
               onAplicar={aplicar}
               onCerrar={onCerrar}
+              onAcciones={onAcciones}
               trabajando={trabajando}
             />
           )}
@@ -3351,9 +3269,9 @@ function DialogoAbierto({
               onCerrar={onCerrar}
               onRepasar={onRepasar}
               onImprenta={onImprenta}
+              onAcciones={onAcciones}
               trabajando={trabajando}
               paginas={contenido.paginas}
-              svgs={svgs}
             />
           )}
         </div>
@@ -3399,11 +3317,20 @@ function OpcionSegmento({
 }
 
 /** Las operaciones de «Organizar», en su orden. */
-const OPS_ORGANIZAR = ['extraer', 'borrar', 'rotar', 'combinar', 'insertar', 'reemplazar'] as const;
+const OPS_ORGANIZAR = [
+  'extraer',
+  'borrar',
+  'rotar',
+  'invertir',
+  'combinar',
+  'insertar',
+  'reemplazar',
+] as const;
 
 function Organizar({
   t,
-  total,
+  path,
+  hojas,
   actual,
   indice,
   onAplicar,
@@ -3411,36 +3338,63 @@ function Organizar({
   trabajando,
 }: {
   t: ReturnType<typeof docsT>;
-  total: number;
+  path: string;
+  hojas: readonly Pagina[];
   actual: number;
   indice: Marcador[];
   onAplicar: Aplicar;
   onCerrar: () => void;
   trabajando: boolean;
 }) {
-  // En una acción, lo que se hace con cualquier documento: girarlo.
+  // En una acción, lo que se hace con cualquier documento: girarlo o invertirlo.
   const paso = usePaso();
-  const [op, setOp] = useState<(typeof OPS_ORGANIZAR)[number]>(paso ? 'rotar' : 'extraer');
+  const total = hojas.length;
+  const [op, setOp] = useState<(typeof OPS_ORGANIZAR)[number]>(
+    paso ? (paso.campos.op === 'invertir' ? 'invertir' : 'rotar') : 'extraer',
+  );
   const [origen, setOrigen] = useState<OrigenInsertar>('blank');
   const [tras, setTras] = useState(String(actual));
   const [cuantas, setCuantas] = useState('1');
-  const [paginas, setPaginas] = useState(paso?.campos.paginas ?? '');
+  const [escritas, setPaginas] = useState(paso?.campos.paginas ?? '');
+  // Reemplazar y duplicar ponen otras donde estaban esas: van por su número, sin «solo las pares».
+  const conCuales = op !== 'reemplazar' && op !== 'insertar';
+  // Sin decir cuáles, son todas.
+  const todas = op === 'rotar' || op === 'invertir';
+  const paginas = conCuales ? escritas : partesDePaginas(escritas)[0];
   const [grados, setGrados] = useState(Number(paso?.campos.grados ?? 90));
   // Insertar de ficheros y reemplazar: cuáles de sus páginas; vacío, todas.
   const [de, setDe] = useState('');
   const [conservar, setConservar] = useState(false);
-  // Rutas de Drive de los PDF que se añaden DETRÁS del actual, una por línea.
-  // Combinar no usa `paginas`: no se elige qué páginas, van todas y en el orden
-  // en que se escriben, que es lo que hace predecible el resultado.
-  const [otros, setOtros] = useState('');
-  const rutas = otros
-    .split('\n')
-    .map((r) => r.trim())
-    .filter((r) => r !== '');
+  // Los PDF que se añaden DETRÁS del actual, uno por línea. Combinar no usa `paginas`:
+  // no se elige qué páginas, van todas y en el orden en que se escriben, que es lo que
+  // hace predecible el resultado.
+  const [otros, setOtros] = useState(SIN_OTROS);
   const tramos = tramosDelIndice(paso ? [] : indice, total);
   const conAlgunas = op === 'reemplazar' || (op === 'insertar' && origen === 'files');
   const conFicheros = op === 'combinar' || conAlgunas;
   const conPaginas = op === 'insertar' ? origen === 'copy' : op !== 'combinar';
+
+  const enviar = async () =>
+    onAplicar(
+      {
+        op: 'paginas',
+        campos: {
+          op,
+          ...(op === 'insertar'
+            ? camposDeInsertar(origen, tras, cuantas, paginas, de)
+            : op === 'reemplazar'
+              ? camposDeReemplazar(paginas, de, conservar)
+              : op === 'combinar'
+                ? {}
+                : { paginas }),
+          ...(op === 'rotar' ? { grados } : {}),
+        },
+        ...(conFicheros ? { rutas: await rutasDe(otros) } : {}),
+        ...(op === 'combinar' ? { marcadores: marcadoresDe(otros, path) } : {}),
+        sufijo: t(`pdf.suffix.${op}`),
+      },
+      '',
+    );
 
   return (
     <form
@@ -3448,25 +3402,7 @@ function Organizar({
       class="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        void onAplicar(
-          {
-            op: 'paginas',
-            campos: {
-              op,
-              ...(op === 'insertar'
-                ? camposDeInsertar(origen, tras, cuantas, paginas, de)
-                : op === 'reemplazar'
-                  ? camposDeReemplazar(paginas, de, conservar)
-                  : op === 'combinar'
-                    ? {}
-                    : { paginas }),
-              ...(op === 'rotar' ? { grados } : {}),
-            },
-            ...(conFicheros ? { rutas } : {}),
-            sufijo: t(`pdf.suffix.${op}`),
-          },
-          '',
-        );
+        void enviar();
       }}
     >
       {!paso && <p class="text-text-muted text-xs">{t('pdf.dialog.organizar.help', { total })}</p>}
@@ -3475,7 +3411,7 @@ function Organizar({
         quedaban unos 58 px por botón —menos de 45 para el texto— y «Combinar» en
         alemán es «Zusammenführen». El alemán es el idioma de palabras más largas
         de los cinco y el que rompe estas filas. Dos por línea en el móvil, cuatro
-        a partir de `sm`, e «Insertar» y «Reemplazar» en la fila de abajo.
+        a partir de `sm`, y las demás en la fila de abajo.
       */}
       <fieldset hidden={paso !== null} class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <legend class="sr-only">{t('pdf.dialog.organizar.op')}</legend>
@@ -3541,18 +3477,17 @@ function Organizar({
         </>
       )}
       {conPaginas && (
-        <label class="text-text-muted flex flex-col gap-1 text-xs">
-          {t(op === 'reemplazar' ? 'pdf.insert.replaced' : 'pdf.dialog.organizar.pages')}
-          <input
-            required={op !== 'rotar'}
-            value={paginas}
-            onInput={(e) => setPaginas((e.target as HTMLInputElement).value)}
-            placeholder="1,3,5-8"
-            class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
+        <>
+          <CampoDePaginas
+            t={t}
+            {...(op === 'reemplazar' ? { rotulo: t('pdf.insert.replaced') } : {})}
+            total={paso ? TOPE_DE_PAGINAS : total}
+            hojas={conCuales ? hojas : undefined}
+            valor={paginas}
+            onValor={setPaginas}
+            obligado={!todas}
+            vacio={todas ? undefined : ''}
           />
-          {op === 'rotar' && (
-            <span class="text-text-subtle text-2xs">{t('pdf.insert.fromHint')}</span>
-          )}
           {/* Partir un libro por capítulos es lo que se quiere el 90 % de las
               veces que se divide, y contar a mano dónde empieza cada uno en un
               documento de doscientas páginas es el trabajo entero. */}
@@ -3577,34 +3512,26 @@ function Organizar({
               </div>
             </div>
           )}
-        </label>
+        </>
       )}
       {conFicheros && (
         // Combinar no pregunta páginas: van todas. Lo que necesita son los OTROS
         // ficheros, y el orden lo da el propio texto —el actual va primero—, así
         // que reordenar es mover una línea.
-        <label class="text-text-muted flex flex-col gap-1 text-xs">
-          {t(
+        <OtrosFicheros
+          t={t}
+          path={path}
+          rotulo={t(
             op === 'insertar'
               ? 'pdf.insert.filesList'
               : op === 'reemplazar'
                 ? 'pdf.insert.newList'
                 : 'pdf.dialog.organizar.others',
           )}
-          <textarea
-            required
-            rows={3}
-            value={otros}
-            onInput={(e) => setOtros((e.target as HTMLTextAreaElement).value)}
-            placeholder={'/Documentos/anexo-1.pdf\n/Fotos/recibo.jpg'}
-            class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 font-mono text-sm"
-          />
-          {op === 'combinar' && (
-            <span class="text-text-subtle text-2xs">
-              {t('pdf.dialog.organizar.othersHint', { n: rutas.length })}
-            </span>
-          )}
-        </label>
+          combinar={op === 'combinar'}
+          otros={otros}
+          onOtros={setOtros}
+        />
       )}
       {conAlgunas && (
         <label class="text-text-muted flex flex-col gap-1 text-xs">
@@ -3718,7 +3645,7 @@ function Capas({
   t,
   path,
   clave,
-  total,
+  hojas,
   onAplicar,
   onCerrar,
   trabajando,
@@ -3727,7 +3654,7 @@ function Capas({
   onAplicar: Aplicar;
   onCerrar: () => void;
   trabajando: boolean;
-  total: number;
+  hojas: readonly Pagina[];
   path: string;
   clave: string;
 }) {
@@ -3870,7 +3797,8 @@ function Capas({
         op={op}
         conFichero={conFichero}
         // De qué documentos serán no se sabe.
-        total={paso ? TOPE_DE_PAGINAS : total}
+        total={paso ? TOPE_DE_PAGINAS : hojas.length}
+        hojas={hojas}
         campos={opciones}
         onOpciones={setOpciones}
       />
@@ -3968,6 +3896,7 @@ function Proteger({
   contenido,
   onAplicar,
   onCerrar,
+  onAcciones,
   trabajando,
 }: {
   t: ReturnType<typeof docsT>;
@@ -3976,6 +3905,7 @@ function Proteger({
   contenido: Contenido;
   onAplicar: Aplicar;
   onCerrar: () => void;
+  onAcciones?: (() => void) | undefined;
   trabajando: boolean;
 }) {
   const [modo, setModo] = useState<ModoProteger>('contrasena');
@@ -4015,6 +3945,7 @@ function Proteger({
       t={t}
       contenido={contenido}
       onAplicar={onAplicar}
+      onCerrar={onCerrar}
       trabajando={trabajando}
     />
   );
@@ -4186,7 +4117,20 @@ function Proteger({
             {contenido.huella.Creador && (
               <li>{t('pdf.meta.creator', { v: contenido.huella.Creador })}</li>
             )}
-            {contenido.huella.ConJS && <li class="text-warning-text">{t('pdf.meta.js')}</li>}
+            {contenido.huella.ConJS && (
+              <li class="text-warning-text">
+                {t('pdf.meta.js')}
+                {onAcciones && (
+                  <button
+                    type="button"
+                    class="sytue-focus-ring ml-1.5 min-h-[24px] rounded underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+                    onClick={onAcciones}
+                  >
+                    {t('pdf.actions.doc.open')}
+                  </button>
+                )}
+              </li>
+            )}
             {contenido.huella.ConAdjuntos && <li>{t('pdf.meta.attachments')}</li>}
             {contenido.huella.ParaLaWeb && <li>{t('pdf.meta.web')}</li>}
           </ul>
@@ -4212,80 +4156,6 @@ function Proteger({
         </div>
       )}
     </div>
-  );
-}
-
-/**
- * Título, autor, asunto y palabras clave. Corregir NO es lo mismo que borrar: un PDF que sale
- * de Word lleva «Documento1» y el nombre de quien lo escribió, y lo que hace falta la mayoría
- * de las veces es arreglarlo, no vaciarlo. En una acción, lo vacío no se toca: es para
- * documentos que no se están viendo.
- */
-function PropiedadesDelDocumento({
-  t,
-  contenido,
-  onAplicar,
-  trabajando,
-}: {
-  t: ReturnType<typeof docsT>;
-  contenido: Contenido;
-  onAplicar: Aplicar;
-  trabajando: boolean;
-}) {
-  const paso = usePaso();
-  const { Titulo, Autor, Asunto, Palabras } = contenido.huella;
-  const suyas = (paso?.datos ?? {}) as Record<string, string>;
-  return (
-    <form
-      class={cx('flex flex-col gap-1.5', !paso && 'mt-3')}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const f = e.currentTarget;
-        const v = (n: string): string =>
-          (f.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '';
-        void onAplicar(
-          {
-            op: 'metadatos',
-            datos: Object.fromEntries(
-              ['titulo', 'autor', 'asunto', 'palabras']
-                .map((n) => [n, v(n)])
-                .filter(([, escrito]) => !paso || escrito !== ''),
-            ),
-          },
-          t('pdf.meta.saved'),
-        );
-      }}
-    >
-      <p class="text-text-muted text-xs">{t('pdf.meta.editTitle')}</p>
-      {(
-        [
-          ['titulo', 'pdf.meta.field.title', Titulo],
-          ['autor', 'pdf.meta.field.author', Autor],
-          ['asunto', 'pdf.meta.field.subject', Asunto],
-          ['palabras', 'pdf.meta.field.keywords', Palabras],
-        ] as [string, DocsKey, string | undefined][]
-      ).map(([nombre, clave, valor]) => (
-        <label key={nombre} class="text-text-muted text-2xs flex flex-col gap-0.5">
-          {t(clave)}
-          <input
-            name={nombre}
-            type="text"
-            defaultValue={(paso ? suyas[nombre] : valor) ?? ''}
-            class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1 text-xs"
-          />
-        </label>
-      ))}
-      <p class="text-text-subtle text-2xs">
-        {t(paso ? 'pdf.actions.emptyKeeps' : 'pdf.meta.emptyClears')}
-      </p>
-      <button
-        type="submit"
-        disabled={trabajando}
-        class="border-border text-text sytue-focus-ring rounded-control self-start border px-2 py-1.5 text-xs disabled:opacity-40"
-      >
-        {t('pdf.meta.save')}
-      </button>
-    </form>
   );
 }
 
@@ -4772,14 +4642,15 @@ export function Firmar({
   const [lugar, setLugar] = useState('');
   const [pagina, setPagina] = useState(1);
   const [visible, setVisible] = useState(true);
-  const [todas, setTodas] = useState(false);
+  const [varias, setVarias] = useState(false);
+  const [cuales, setCuales] = useState('');
   const [bloquearElegido, setBloquear] = useState(false);
   // El campo decide si certifica (su /MDP): la casilla lo enseña y no se toca.
   const bloqueoDelCampo = semilla?.certifica === undefined ? undefined : semilla.certifica > 0;
   const bloquear = bloqueoDelCampo ?? bloquearElegido;
   const [posicion, setPosicion] = useState<EleccionFirma>(POSICIONES_FIRMA[0]!);
   // El recuadro dibujado, en fracciones de la caja: sigue en su sitio aunque se
-  // cambie de página o de «firmar en todas».
+  // cambie de página.
   const [dibujo, setDibujo] = useState<Fracciones | null>(null);
   // «Recordar mi firma»: si hay una guardada se pone sola en el lienzo y la casilla
   // sale marcada; desmarcarla y firmar la olvida. Nunca se guarda sin la casilla.
@@ -4801,8 +4672,15 @@ export function Firmar({
   // El mismo recuadro para las tres vías que dejan marca (mano, imagen y
   // certificado): elegir el sitio y que luego cada una lo pusiera donde quisiera
   // sería peor que no dejar elegir.
-  const cajaVisible = cajaParaFirmar(paginas, pagina, todas);
-  const giro = giroParaFirmar(paginas, pagina);
+  // En varias, se coloca en la primera: es donde va la firma, y el motor la lleva a las demás.
+  const conSitio = !campo && modo !== 'oficial' && visible;
+  const enVarias = conSitio && varias;
+  const [primera = 1] = enVarias
+    ? (paginasPedidas(cuales, paginas.length, paginas) ?? []).toSorted((a, b) => a - b)
+    : [pagina];
+  const hoja = paginas[primera - 1] ?? paginas[0];
+  const cajaVisible = hoja?.caja;
+  const giro = hoja?.rotacion ?? 0;
   const rectVisible = campo ? campo.rect : rectElegido(posicion, cajaVisible, dibujo, giro);
 
   const leerTexto = (f: File | undefined, set: (v: string) => void) => {
@@ -4847,8 +4725,9 @@ export function Firmar({
         const comun = {
           Motivo: motivo,
           Lugar: lugar,
-          Pagina: pagina - 1,
+          Pagina: primera - 1,
           Rect: rect,
+          ...(enVarias ? { TodasLasPaginas: true, Paginas: cuales } : {}),
           Bloquear: bloquear,
           // En el campo, la página y el recuadro los pone el motor: son los suyos.
           ...(campo ? { Campo: campo.nombre } : {}),
@@ -4876,11 +4755,11 @@ export function Firmar({
             op: 'firmar',
             ...(modo === 'imagen' ? { imagen } : {}),
             datos: {
-              pagina: pagina - 1,
+              pagina: primera - 1,
               rect,
+              ...(enVarias ? { todas_las_paginas: true, paginas: cuales } : {}),
               color: [0.12, 0.16, 0.22],
               grosor: 1.6,
-              todas_las_paginas: todas,
               ...(modo === 'mano' ? { trazos: trazosAPagina(trazos, 480, 148, rect) } : {}),
             },
             sufijo: t('pdf.suffix.signed'),
@@ -5063,7 +4942,7 @@ export function Firmar({
 
       {/* Por debajo de `sm`, una debajo de otra: en fila, a 360, eran tres columnas con
           el rótulo partido en tres renglones. En un campo, el sitio es el suyo. */}
-      {!campo && (
+      {!campo && modo !== 'oficial' && (
         <div class="flex items-start gap-2 max-sm:flex-col sm:items-center sm:gap-4">
           <label class="text-text flex items-center gap-1.5 text-xs">
             <Checkbox
@@ -5076,13 +4955,13 @@ export function Firmar({
           {visible && (
             <label class="text-text flex items-center gap-1.5 text-xs">
               <Checkbox
-                checked={todas}
-                onChange={(e) => setTodas((e.target as HTMLInputElement).checked)}
+                checked={varias}
+                onChange={(e) => setVarias((e.target as HTMLInputElement).checked)}
               />
-              {t('pdf.dialog.firmar.allPages')}
+              {t('pdf.dialog.firmar.somePages')}
             </label>
           )}
-          {visible && !todas && (
+          {visible && !varias && (
             <label class="text-text-muted flex items-center gap-1.5 text-xs">
               {t('pdf.dialog.firmar.page')}
               <input
@@ -5097,13 +4976,26 @@ export function Firmar({
         </div>
       )}
 
-      {!campo && visible && modo !== 'oficial' && (
+      {enVarias && (
+        <CampoDePaginas
+          t={t}
+          total={paginas.length}
+          hojas={paginas}
+          valor={cuales}
+          onValor={setCuales}
+        />
+      )}
+      {enVarias && modo === 'certificado' && (
+        <p class="text-text-muted text-2xs">{t('pdf.dialog.firmar.somePagesCert')}</p>
+      )}
+
+      {conSitio && (
         <PosicionDeFirma
           t={t}
           posicion={posicion}
           onCambio={setPosicion}
-          pagina={paginas[pagina - 1] ?? paginas[0]}
-          svg={svgs[(paginas[pagina - 1] ?? paginas[0])?.numero ?? 1]}
+          pagina={hoja}
+          svg={svgs[hoja?.numero ?? 1]}
           rect={rectVisible}
           caja={cajaVisible}
           onDibujo={(r) => {
@@ -5279,83 +5171,6 @@ function Reconocer({
 }
 
 /**
- * Exportar las páginas como imágenes (PNG o JPEG).
- *
- * Solo se ofrecen las páginas YA dibujadas: el visor las pide bajo demanda, así
- * que en un documento de trescientas solo están las vistas. Decirlo —«N de M»—
- * evita la sorpresa de descargar tres imágenes de un expediente entero, que es
- * lo que pasaría callándolo.
- */
-function ExportarImagenes({
-  t,
-  nombre,
-  paginas,
-  svgs,
-}: {
-  t: ReturnType<typeof docsT>;
-  nombre: string;
-  paginas: Pagina[];
-  svgs: Record<number, string>;
-}) {
-  const [formato, setFormato] = useState<FormatoImagen>('png');
-  const [yendo, setYendo] = useState(false);
-  const [error, setError] = useState(false);
-
-  const listas = paginas.filter((p) => typeof svgs[p.numero] === 'string');
-  if (listas.length === 0) return null;
-
-  const exportar = async () => {
-    setYendo(true);
-    setError(false);
-    try {
-      for (const p of listas) {
-        const svg = svgs[p.numero];
-        if (!svg) continue;
-        const blob = await paginaComoImagen(svg, p.ancho, p.alto, { formato });
-        descargarBlob(blob, nombreDePagina(nombre, p.numero, paginas.length, formato));
-      }
-    } catch {
-      setError(true);
-    } finally {
-      setYendo(false);
-    }
-  };
-
-  return (
-    <section class="border-border flex flex-col gap-2 border-t pt-4">
-      <h3 class="text-text text-sm font-medium">{t('pdf.tools.images')}</h3>
-      <p class="text-text-muted text-2xs">
-        {t('pdf.tools.images.help', { n: String(listas.length), total: String(paginas.length) })}
-      </p>
-      <select
-        value={formato}
-        onChange={(e) => setFormato((e.target as HTMLSelectElement).value as FormatoImagen)}
-        class="border-border bg-surface text-text sytue-focus-ring self-start rounded-md border px-2 py-1.5 text-sm"
-        aria-label={t('pdf.tools.images.format')}
-      >
-        <option value="png">PNG</option>
-        <option value="jpeg">JPEG</option>
-      </select>
-      <button
-        type="button"
-        disabled={yendo}
-        onClick={() => void exportar()}
-        class="border-border text-text sytue-focus-ring rounded-control self-start border px-3 py-1.5 text-xs disabled:opacity-40"
-      >
-        {t('pdf.tools.images.run')}
-      </button>
-      {error && <p class="text-danger-text text-xs">{t('pdf.tools.images.error')}</p>}
-    </section>
-  );
-}
-
-/** El nombre del fichero sin ruta ni extensión, que es la base de las imágenes. */
-function baseDeNombre(path: string): string {
-  const hoja = path.split('/').pop() ?? 'documento';
-  return hoja.replace(/\.pdf$/i, '') || 'documento';
-}
-
-/**
  * Comprimir, recortar y preparar para archivo.
  *
  * Comprimir enseña el AHORRO al terminar, no un «listo»: quien abre esto lo hace
@@ -5370,9 +5185,9 @@ function Herramientas({
   onCerrar,
   onRepasar,
   onImprenta,
+  onAcciones,
   trabajando,
   paginas,
-  svgs,
 }: {
   t: ReturnType<typeof docsT>;
   path: string;
@@ -5381,21 +5196,17 @@ function Herramientas({
   onCerrar: () => void;
   onRepasar?: (() => void) | undefined;
   onImprenta?: (() => void) | undefined;
+  onAcciones?: (() => void) | undefined;
   trabajando: boolean;
   paginas: Pagina[];
-  svgs: Record<number, string>;
 }) {
   const fuente = useFuentePdf(path);
-  const vista = useVista();
   const paso = usePaso();
   const [nivel, setNivel] = useState(paso?.campos.nivel ?? 'equilibrada');
+  const [aMedida, setAMedida] = useState(() => optimizacionDe(paso?.datos, 'equilibrada'));
   const [paraLaWeb, setParaLaWeb] = useState(paso?.campos.web === '1');
   // En una acción solo está lo del paso.
   const se = (que: string) => !paso || paso.op === que;
-  const suyos = paso?.campos.margenes ?? 'auto';
-  const [propios, setPropios] = useState(suyos === 'auto' ? '20,20,20,20' : suyos);
-  const [margenes, setMargenes] =
-    vista && !paso ? [vista.margenes, vista.setMargenes] : [propios, setPropios];
   const [informe, setInforme] = useState<InformeArchivo | null>(null);
   const [idioma, setIdioma] = useState(paso?.campos.idioma ?? 'es-ES');
 
@@ -5403,6 +5214,7 @@ function Herramientas({
     'sin-perdida': 'pdf.tools.level.lossless',
     equilibrada: 'pdf.tools.level.balanced',
     fuerte: 'pdf.tools.level.strong',
+    'a-medida': 'pdf.tools.level.custom',
   };
 
   const archivar = (
@@ -5442,18 +5254,35 @@ function Herramientas({
           <h3 class="text-text text-sm font-medium">{t('pdf.tools.compress')}</h3>
           <select
             value={nivel}
-            onChange={(e) => setNivel(e.currentTarget.value)}
+            onChange={(e) => {
+              const otro = e.currentTarget.value;
+              // Parte de lo que hacía el nivel que se deja.
+              if (otro === 'a-medida') setAMedida(optimizacionDe(undefined, nivel));
+              setNivel(otro);
+            }}
             class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
             aria-label={t('pdf.tools.level')}
           >
             <option value="sin-perdida">{t('pdf.tools.lossless')}</option>
             <option value="equilibrada">{t('pdf.tools.balanced')}</option>
             <option value="fuerte">{t('pdf.tools.strong')}</option>
+            <option value="a-medida">{t('pdf.tools.size.custom')}</option>
           </select>
           <p class="text-text-subtle text-2xs">
             {t(claveNivel[nivel] ?? 'pdf.tools.level.balanced')}
           </p>
-          <label class="text-text-muted flex items-center gap-2 text-xs">
+          {nivel === 'a-medida' && (
+            <OptimizarAMedida
+              t={t}
+              path={path}
+              clave={clave}
+              valor={aMedida}
+              onValor={setAMedida}
+            />
+          )}
+          <label
+            class={`text-text-muted flex items-center gap-2 text-xs ${nivel === 'a-medida' ? 'border-border border-t pt-2' : ''}`}
+          >
             <Checkbox
               checked={paraLaWeb}
               onChange={(e) => setParaLaWeb((e.target as HTMLInputElement).checked)}
@@ -5468,6 +5297,7 @@ function Herramientas({
                 {
                   op: 'comprimir',
                   campos: { nivel, ...(paraLaWeb && { web: '1' }) },
+                  ...(nivel === 'a-medida' && { datos: aMedida }),
                   sufijo: t('pdf.suffix.compressed'),
                 },
                 '',
@@ -5484,20 +5314,9 @@ function Herramientas({
       {se('recortar') && (
         <section class="border-border flex flex-col gap-2 border-t pt-4">
           <h3 class="text-text text-sm font-medium">{t('pdf.tools.crop')}</h3>
-          <label class="text-text-muted flex flex-col gap-1 text-xs">
-            {t('pdf.tools.crop.margins')}
-            <input
-              value={margenes}
-              onInput={(e) => setMargenes((e.target as HTMLInputElement).value)}
-              placeholder="20,20,20,20"
-              class="border-border bg-surface text-text sytue-focus-ring rounded-md border px-2 py-1.5 text-sm"
-            />
-            <span class="text-text-subtle text-2xs">{t('pdf.tools.crop.help')}</span>
-          </label>
           <RecorteAyudado
             t={t}
-            total={paginas.length}
-            margenes={margenes}
+            hojas={paginas}
             onAplicar={onAplicar}
             onCerrar={onCerrar}
             trabajando={trabajando}
@@ -5521,12 +5340,7 @@ function Herramientas({
       )}
 
       {se('escaneos') && (
-        <MejorarEscaneos
-          t={t}
-          total={paginas.length}
-          onAplicar={onAplicar}
-          trabajando={trabajando}
-        />
+        <MejorarEscaneos t={t} hojas={paginas} onAplicar={onAplicar} trabajando={trabajando} />
       )}
 
       {se('tamano') && (
@@ -5542,10 +5356,6 @@ function Herramientas({
           onRepasar={onRepasar}
           trabajando={trabajando}
         />
-      )}
-
-      {!paso && (
-        <ExportarImagenes t={t} nombre={baseDeNombre(path)} paginas={paginas} svgs={svgs} />
       )}
 
       {se('archivo') && (
@@ -5597,6 +5407,16 @@ function Herramientas({
           <p class="text-text-muted text-2xs">{t('pdf.press.help')}</p>
           <Button size="sm" variant="secondary" class="self-start" onClick={onImprenta}>
             {t('pdf.press.open')}
+          </Button>
+        </section>
+      )}
+
+      {onAcciones && (
+        <section class="border-border flex flex-col gap-2 border-t pt-4">
+          <h3 class="text-text text-sm font-medium">{t('pdf.actions.doc.title')}</h3>
+          <p class="text-text-muted text-2xs">{t('pdf.actions.doc.help')}</p>
+          <Button size="sm" variant="secondary" class="self-start" onClick={onAcciones}>
+            {t('pdf.actions.doc.open')}
           </Button>
         </section>
       )}
@@ -5669,17 +5489,4 @@ function BotonesDialogo({
     </div>
   );
   return pie ? createPortal(botones, pie) : botones;
-}
-
-/** El fichero como dataURL, para los binarios que viajan en un cuerpo JSON. */
-function comoDataURL(f: Blob): Promise<string> {
-  return new Promise((resolver, rechazar) => {
-    const lector = new FileReader();
-    lector.onload = () =>
-      typeof lector.result === 'string'
-        ? resolver(lector.result)
-        : rechazar(new Error('no se pudo leer el fichero'));
-    lector.onerror = () => rechazar(lector.error ?? new Error('no se pudo leer el fichero'));
-    lector.readAsDataURL(f);
-  });
 }

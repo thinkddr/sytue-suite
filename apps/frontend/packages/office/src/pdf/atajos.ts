@@ -8,7 +8,7 @@
  * la hoja no puede prometer una tecla que no hace nada, ni quedarse una sin explicar.
  * Fyne monta la misma hoja en `atajos.go` (`gruposDeAtajos`).
  */
-import { atajoDelSistema, type GrupoDeAtajos } from '@sytue/ui';
+import { atajoDelSistema, esMac, type GrupoDeAtajos } from '@sytue/ui';
 import type { DocsKey, DocsT } from '../i18n';
 
 /** Lo que hace el visor con una tecla. */
@@ -31,6 +31,8 @@ export type AccionVisor =
   | 'hallazgoAnterior'
   | 'buscarEnVarios'
   | 'deshacer'
+  | 'funciones'
+  | 'soloLaHoja'
   | 'ayuda';
 
 /** Una pulsación: `KeyboardEvent.key`, con Ctrl (⌘ en el Mac), Alt o Mayúsculas, o sin ellas. */
@@ -176,6 +178,22 @@ export const GRUPOS_VISOR: { titulo: DocsKey; atajos: AtajoVisor[] }[] = [
         descripcion: 'pdf.menu.print',
         combinaciones: [{ combinacion: ctrl('p'), accion: 'imprimir' }],
       },
+      {
+        // Ctrl+K lo abre la suite. Alt+Q es el de Foxit; en el Mac esas teclas escriben «œ».
+        teclas: () => [atajoDelSistema('Ctrl+K'), ...(esMac() ? [] : ['Alt+Q'])],
+        descripcion: 'pdf.functions.search',
+        combinaciones: [{ combinacion: { key: 'q', alt: true }, accion: 'funciones' }],
+      },
+      // En el Mac, ⌘H esconde la aplicación y no llega aquí.
+      ...(esMac()
+        ? []
+        : [
+            {
+              teclas: conCtrl('H'),
+              descripcion: 'pdf.view.read' as const,
+              combinaciones: [{ combinacion: ctrl('h'), accion: 'soloLaHoja' as const }],
+            },
+          ]),
       {
         teclas: (t) => [t('slides.present.key.esc')],
         descripcion: 'pdf.shortcuts.escape',

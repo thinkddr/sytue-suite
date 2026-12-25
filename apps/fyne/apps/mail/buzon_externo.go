@@ -288,9 +288,7 @@ func (b *Buzon) masExterna(v VistaExterna) {
 	if !v.Mezclada() && b.cursor == "" || v.Mezclada() && !quedanEnMezcla(b.mezcla) {
 		return
 	}
-	b.pidiendo = true
-	b.P.Bandeja.CargandoMas = true
-	b.P.Bandeja.Refresh()
+	b.pedirPagina()
 	vista, cursor, dirs := b.vista, b.cursor, b.direccionesDeCuentas()
 	fuentes, mezcla := b.fuentesDe(v), slices.Clone(b.mezcla)
 	pedir(b, func(ctx context.Context) (masPaginas, error) {
@@ -306,9 +304,7 @@ func (b *Buzon) masExterna(v VistaExterna) {
 		b.pidiendo = false
 		b.P.Bandeja.CargandoMas = false
 		if err != nil {
-			b.cursor = ""
-			b.P.Bandeja.Refresh()
-			b.seguirTrasPagina()
+			b.noVinoLaPagina()
 			return
 		}
 		b.mensajes = sinRepetir(b.mensajes, r.mensajes)
@@ -676,7 +672,7 @@ func (b *Buzon) ponerLector(externo bool) {
 
 // pedirCuerpoExterno lee un mensaje externo de su proveedor: su texto y sus adjuntos,
 // que llegan con sus bytes.
-func (b *Buzon) pedirCuerpoExterno(id string, o OrigenExterno) {
+func (b *Buzon) pedirCuerpoExterno(id string, o OrigenExterno, luego func()) {
 	dir := b.direccionesDeCuentas()[o.Cuenta]
 	var vistos Hallazgos
 	asunto := b.asuntoDe(id) // el proveedor manda el cuerpo sin él
@@ -694,6 +690,9 @@ func (b *Buzon) pedirCuerpoExterno(id string, o OrigenExterno) {
 		}
 		b.cuerpos[id] = c
 		b.P.Lector.Refresh()
+		if luego != nil {
+			luego()
+		}
 	})
 }
 
@@ -726,7 +725,7 @@ func CuerpoExterno(m api.ExternalMailMessage, err error) Cuerpo {
 	if conFormato {
 		return Cuerpo{Texto: htmltext.TextoConEnlaces(m.HTML), ConFormato: true, Adjuntos: adjuntos}
 	}
-	return Cuerpo{Fallo: err != nil, Adjuntos: adjuntos}
+	return Cuerpo{Fallo: err != nil, SinRed: err != nil && estadoDe(err) == SinConexion, Adjuntos: adjuntos}
 }
 
 // redactarExterno es «Redactar» con la carpeta de una cuenta a la vista: se escribe
@@ -741,7 +740,7 @@ func (b *Buzon) redactarExterno() bool {
 	if !ok || !a.Capabilities.Send {
 		return false
 	}
-	b.abrirRedactor(Borrador{De: a.Address, Cuenta: a.InstanceID, Cuerpo: ConFirma("", b.firmaDe(a.Address), false)})
+	b.empezar(Borrador{De: a.Address, Cuenta: a.InstanceID, Cuerpo: ConFirma("", b.firmaDe(a.Address), false)})
 	return true
 }
 
@@ -763,6 +762,6 @@ func (b *Buzon) responderExterno(m Mensaje, modo Respuesta) bool {
 	br := BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, a.Address, completo)
 	br.Cuerpo = ConFirma(br.Cuerpo, b.firmaDe(br.De), false)
 	br.De, br.Cuenta = a.Address, a.InstanceID
-	b.abrirRedactor(br)
+	b.empezar(br)
 	return true
 }

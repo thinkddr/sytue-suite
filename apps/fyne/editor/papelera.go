@@ -307,7 +307,7 @@ func (p *PapeleraDocs) construir() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	m := &marcoPapelera{
 		fondo:  canvas.NewRectangle(tema.Color("bg", v)),
-		volver: ui.NuevoEnlace(p.t("trash.back"), tema.TextoSM, ui.Normal, "text-muted", p.volver),
+		volver: ui.EsAtras(ui.NuevoEnlace(p.t("trash.back"), tema.TextoSM, ui.Normal, "text-muted", p.volver)),
 		titulo: ui.Texto(p.t("trash.title"), ui.EscalonTitulo(2), ui.PesoTitulo(2), tema.Color("text", v)),
 		lema:   ui.NuevoParrafo(p.t("trash.subtitle"), tema.TextoBase, ui.Normal, "text-muted", v),
 	}

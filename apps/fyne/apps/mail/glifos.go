@@ -58,9 +58,6 @@ const (
 	// BoletinD es `newsletter`, el periódico de la categoría «Boletines».
 	BoletinD = "M4 5.5a1.5 1.5 0 0 1 1.5-1.5h11A1.5 1.5 0 0 1 18 5.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM18 8h1.5A1.5 1.5 0 0 1 21 9.5V18a2 2 0 0 1-2 2h-3M8 8.5h6M8 12h6M8 15.5h4"
 
-	// ChinchetaD es `pin`: una conversación fijada arriba.
-	ChinchetaD = "M9 3h6l-1 6 3.5 3.5v2h-11v-2L10 9ZM12 14.5V21"
-
 	// La barra de formato del redactor (`RichTextEditor.tsx`): lo que no está en el común.
 	AlinearIzqD    = "M4 6h16M4 10h10M4 14h16M4 18h10"                            // `alignLeft`
 	CentrarD       = "M4 6h16M7 10h10M4 14h16M7 18h10"                            // `alignCenter`
@@ -102,6 +99,7 @@ var (
 	RehacerD   = iconos.Rehacer.Ruta()   // `redo`
 	TablaD     = iconos.Tabla.Ruta()     // `table`
 	ImagenD    = iconos.Imagen.Ruta()    // `image`
+	ChinchetaD = iconos.Chincheta.Ruta() // `pin`: una conversación fijada arriba
 )
 
 // glifosPropios es la tabla que el guardián compara contra `glyphs.tsx`, por la CLAVE
@@ -110,7 +108,7 @@ var glifosPropios = map[string]string{
 	"star": EstrellaD, "archive": ArchivarD,
 	"unread": SinLeerD, "read": LeidoD, "folder": CarpetaD, "spam": SpamD, "outbox": BandejaSalidaD,
 	"paperclip": ClipD, "reply": ResponderD, "replyAll": ResponderTodosD,
-	"forward": ReenviarD, "unsubscribe": BajaD, "filter": FiltroD, "mute": SilenciarD, "pin": ChinchetaD,
+	"forward": ReenviarD, "unsubscribe": BajaD, "filter": FiltroD, "mute": SilenciarD,
 	"compose": RedactarD, "inboxTray": BandejaEntradaD,
 	"megaphone": MegafonoD, "newsletter": BoletinD,
 	"alignLeft": AlinearIzqD, "alignCenter": CentrarD, "alignRight": AlinearDerD, "alignJustify": JustificarD, "bulletList": VinetasD, "numberList": NumerosD, "indent": SangrarD, "outdent": DesangrarD, "rule": ReglaD, "clearFormat": QuitarFormatoD,

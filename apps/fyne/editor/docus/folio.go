@@ -280,6 +280,9 @@ type Folio struct {
 	// rutina. Las pruebas cambian los dos.
 	LeerHTML func() (string, error)
 	Lanzar   func(func())
+	// PonerHTML copia con formato (`copiar.go`); nil, `portapapeles.CopiarConFormato`. Las
+	// pruebas lo cambian para no pisar lo que tenga copiado quien las corre.
+	PonerHTML func(html, texto string) error
 	// Programar corre f dentro de d en el hilo de la interfaz. Las pruebas lo cambian
 	// para no depender del reloj.
 	Programar        func(d time.Duration, f func())

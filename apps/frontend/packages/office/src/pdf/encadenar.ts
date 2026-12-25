@@ -7,7 +7,7 @@
  * (`/api/pdf-aplicar`) o, con la bóveda, en el dispositivo (`fuenteLocal.ts`). Fyne:
  * `PDF.Encadenar`.
  */
-import { ErrorPDF } from './api';
+import { ErrorPDF, type OpcionesDeExportar } from './api';
 import type { ResultadoAplicar } from './fuente';
 
 /** Lo que manda el diálogo de la operación: el cuerpo de `/api/pdf-aplicar`. */
@@ -48,6 +48,14 @@ export interface Hecho<D> {
   avisos?: Avisos;
   /** Tras una numeración Bates, el número que sigue. */
   siguiente?: string | undefined;
+  /** El de contenido de `datos`. */
+  tipo?: string;
+}
+
+/** Lo que sale cuando el último paso es exportarlo: la extensión y el tipo de contenido. */
+export interface Convertido {
+  extension: string;
+  tipo: string;
 }
 
 export interface Encadenado<D> {
@@ -56,6 +64,8 @@ export interface Encadenado<D> {
   hechos: number;
   numeros: Numeros;
   avisos: Avisos;
+  /** Sin él sigue siendo un PDF. */
+  convertido?: Convertido;
 }
 
 /** El paso no tiene nada que hacer en este documento: se sigue con el siguiente. */
@@ -67,6 +77,9 @@ const NADA_QUE_HACER = [
   'pdf_size_same',
   'pdf_layers_none',
   'pdf_not_protected',
+  'pdf_actions_none',
+  'pdf_pages_none',
+  'pdf_crop_none',
 ];
 /** Las que reconoce el servicio en una petición (`maxPaginasPorOCR`). */
 export const PAGINAS_POR_OCR = 25;
@@ -75,9 +88,24 @@ const PIDEN_CLAVE = ['pdf_password_required', 'pdf_certificate_required'];
 const codigoDe = (e: unknown): string => (e instanceof ErrorPDF && e.codigo) || '';
 const texto = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+/** `tipo` es el de contenido de lo que ha salido: varias imágenes van en un ZIP. */
+export const convertidoDe = (op: string, datos: unknown, tipo: string): Convertido | undefined =>
+  op === 'exportar'
+    ? {
+        extension: tipo === 'application/zip' ? 'zip' : (datos as OpcionesDeExportar).formato,
+        tipo,
+      }
+    : undefined;
+
+/** El de una ruta, sin carpetas ni «.pdf». */
+export const nombreSinPdf = (ruta: string): string =>
+  ruta.slice(ruta.lastIndexOf('/') + 1).replace(/\.pdf$/i, '');
+
 /** Falla con el `ErrorPDF` del paso que no se ha podido hacer y, en `detalles.paso`, cuál es. */
 export async function encadenar<D>(o: {
   datos: D;
+  /** Dónde está, para lo que lleva dentro el nombre del documento. */
+  ruta: string;
   pasos: readonly Paso[];
   /** A los que no la piden no se les pone. */
   clave: string;
@@ -124,6 +152,8 @@ export async function encadenar<D>(o: {
       hasta.datos = r.datos;
       if (r.siguiente) hasta.numeros[i] = r.siguiente;
       if (op === 'archivo') delete hasta.avisos.pdfa;
+      const convertido = convertidoDe(op, paso.datos, r.tipo ?? '');
+      if (convertido) hasta.convertido = convertido;
       Object.assign(hasta.avisos, r.avisos);
     }
     return hecho;
@@ -137,8 +167,13 @@ export async function encadenar<D>(o: {
       ...(desde ? { desde } : {}),
       ...(o.firmados ? { invalidar_firmas: '1' } : {}),
     };
+    let { datos } = paso;
+    if (paso.op === 'exportar') {
+      const opciones = datos as OpcionesDeExportar;
+      datos = { ...opciones, nombres: { ...opciones.nombres, documento: nombreSinPdf(o.ruta) } };
+    }
     try {
-      if (await dar({ ...paso, campos }, i)) hasta.hechos++;
+      if (await dar({ ...paso, campos, datos }, i)) hasta.hechos++;
     } catch (e) {
       if (!(e instanceof ErrorPDF)) throw e;
       throw new ErrorPDF(e.message, e.codigo, e.estado, { ...e.detalles, paso: String(i) });

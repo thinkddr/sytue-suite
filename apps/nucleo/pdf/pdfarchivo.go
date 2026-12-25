@@ -317,7 +317,8 @@ func PrepararArchivoPDF(doc *PDFDoc, opts OpcionesArchivo) ([]byte, error) {
 	e.letras = nuevasLetrasQueFaltan()
 	e.letras.queCasen = true
 	e.archivo = nuevoArchivador(e, doc)
-	if err := e.archivo.paginas(doc); err != nil {
+	err := e.archivo.paginas(doc)
+	if err != nil {
 		return nil, err
 	}
 	if faltan := slices.Sorted(maps.Keys(e.letras.faltan)); len(faltan) > 0 {
@@ -325,10 +326,16 @@ func PrepararArchivoPDF(doc *PDFDoc, opts OpcionesArchivo) ([]byte, error) {
 	}
 	e.conservarFormulario(doc, "XFA", "NeedAppearances", "SigFlags")
 
-	if e.extrasCatalogo == nil {
-		e.extrasCatalogo = pdfDict{}
+	xmp := xmpDeArchivo(opts)
+	if q := doc.quedan(); q.Productor != "" {
+		// Lo corregido en Propiedades también se archiva; lo que se pide aquí, manda.
+		q.Titulo, q.Autor = opts.Titulo, cmp.Or(opts.Autor, q.Autor)
+		if xmp, err = q.enXMP(xmp); err != nil {
+			return nil, err
+		}
+		e.propiedades = q
 	}
-	e.extrasCatalogo["Metadata"] = e.flujoXMP(xmpDeArchivo(opts))
+	e.ponerEnCatalogo("Metadata", e.flujoXMP(xmp))
 
 	if opts.Idioma != "" {
 		e.extrasCatalogo["Lang"] = cadenaUTF16(opts.Idioma)
@@ -523,11 +530,11 @@ func xmpPDFA(dec declaracionPDFA, opts OpcionesArchivo) string {
 		b.WriteString(`<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">` + "\n")
 		if opts.Titulo != "" {
 			b.WriteString(`<dc:title><rdf:Alt><rdf:li xml:lang="x-default">` +
-				escaparXML(opts.Titulo) + `</rdf:li></rdf:Alt></dc:title>` + "\n")
+				escaparXML(recortarMetadato(opts.Titulo)) + `</rdf:li></rdf:Alt></dc:title>` + "\n")
 		}
 		if opts.Autor != "" {
 			b.WriteString(`<dc:creator><rdf:Seq><rdf:li>` +
-				escaparXML(opts.Autor) + `</rdf:li></rdf:Seq></dc:creator>` + "\n")
+				escaparXML(recortarMetadato(opts.Autor)) + `</rdf:li></rdf:Seq></dc:creator>` + "\n")
 		}
 		b.WriteString(`</rdf:Description>` + "\n")
 	}

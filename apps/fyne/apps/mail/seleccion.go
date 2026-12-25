@@ -150,8 +150,25 @@ func (r *casillaSeleccionRenderer) Refresh() {
 type Lote struct {
 	Leer, NoLeer                     func()
 	Archivar, Papelera, Spam, Purgar func()
-	Etiquetar                        func(etiqueta string)
-	Etiquetas                        []Etiqueta
+	// Destacar pone la estrella a todas, o la quita si ya la llevan todas.
+	Destacar func()
+	// Etiquetar pone la etiqueta a la selección, o la quita si ya la llevan todas, y
+	// EstadoDeEtiqueta dice si la llevan todas o algunas. CrearEtiqueta abre el diálogo de
+	// etiquetas; nil, no se ofrece.
+	Etiquetar        func(etiqueta string)
+	EstadoDeEtiqueta func(etiqueta string) (todas, algunas bool)
+	Etiquetas        []Etiqueta
+	CrearEtiqueta    func()
+	// Mover lleva la selección a una de sus Destinos, que dependen de lo que esté marcado:
+	// las carpetas de una cuenta no son las de otra.
+	Mover    func(Carpeta)
+	Destinos func() []Carpeta
+	// Descargar baja los originales en un ZIP.
+	Descargar func()
+	// Elegir marca las visibles que cumplan algo, en vez de lo marcado, y Hay dice si alguna
+	// lo cumple.
+	Elegir func(cumple func(Conversacion) bool)
+	Hay    func(cumple func(Conversacion) bool) bool
 	// Todas es la casilla de «seleccionar todo» y Quitar, el aspa.
 	Todas, Quitar func()
 }
@@ -163,9 +180,35 @@ type BarraSeleccion struct {
 	// Cuantas son las marcadas de entre las visibles, y Todas si lo están todas.
 	Cuantas int
 	Todas   bool
-	Lote    *Lote
+	// TodasDestacadas dice que la estrella las quita en vez de ponerlas.
+	TodasDestacadas bool
+	// Preparando sustituye al recuento mientras se prepara una descarga: no se puede hacer
+	// nada más con la selección hasta que acabe o se cancele con el aspa.
+	Preparando string
+	Lote       *Lote
 
-	clave string
+	clave             string
+	mover, etiquetar  *ui.Boton
+	abrirMenuDeEtiq   func()
+	abrirMenuCarpetas func()
+}
+
+// AbrirMover abre «Mover la selección a…» (la tecla «v»); `false`, no se ofrece.
+func (b *BarraSeleccion) AbrirMover() bool {
+	if !b.Visible() || b.mover == nil || b.mover.Inerte {
+		return false
+	}
+	b.abrirMenuCarpetas()
+	return true
+}
+
+// AbrirEtiquetar abre el menú de etiquetas del lote (la tecla «l»).
+func (b *BarraSeleccion) AbrirEtiquetar() bool {
+	if !b.Visible() || b.etiquetar == nil || b.etiquetar.Inerte {
+		return false
+	}
+	b.abrirMenuDeEtiq()
+	return true
 }
 
 var _ fyne.Widget = (*BarraSeleccion)(nil)
@@ -198,6 +241,8 @@ func (b *BarraSeleccion) CreateRenderer() fyne.WidgetRenderer {
 			b.Lote.Todas()
 		}
 	})
+	r.elegir = ui.NuevoBoton(b.T.T("select.menu", nil), func() { r.menuElegir().Mostrar(r.elegir) }).Con(ui.Fantasma, ui.TallaSM)
+	r.elegir.Rotulo, r.elegir.SoloIcono, r.elegir.Icono, r.elegir.TamIcono = r.elegir.Texto, true, iconos.ChevronAbajo, 14
 	r.Refresh()
 	return r
 }
@@ -207,6 +252,7 @@ type barraSeleccionRenderer struct {
 	fondo, filete, divisor *canvas.Rectangle
 	cuenta                 *canvas.Text
 	casilla                *casillaSeleccion
+	elegir                 *ui.Boton
 	acciones               []*ui.Boton
 	tira                   *ui.TiraDeslizable
 	cerrar                 *ui.Boton
@@ -238,7 +284,10 @@ func (r *barraSeleccionRenderer) Layout(t fyne.Size) {
 	x := MargenBarraSeleccion
 	r.casilla.Move(fyne.NewPos(x, centro(altoCas)))
 	r.casilla.Resize(fyne.NewSize(ladoCas, altoCas))
-	x += ladoCas + ui.HuecoEleccion
+	x += ladoCas
+	r.elegir.Move(fyne.NewPos(x, centro(lado)))
+	r.elegir.Resize(fyne.NewSize(lado, lado))
+	x += lado + HuecoBarraSeleccion
 
 	ui.ColocarTexto(r.cuenta, tema.TextoSM, x, centro(tema.TextoSM.Linea))
 	x += ui.Medir(r.cuenta.Text, tema.TextoSM, ui.Medio).Width + margenCuentaLote + HuecoBarraSeleccion
@@ -256,10 +305,23 @@ func (r *barraSeleccionRenderer) Layout(t fyne.Size) {
 	r.tira.Resize(fyne.NewSize(max(min(tope-x, r.tira.AnchoContenido()), 0), lado))
 }
 
-// claveLote dice qué botones hay: si no cambia, no se rehacen.
-func claveLote(l *Lote) string {
-	return fmt.Sprintf("%v%v%v%v%v%v%d", l.Leer != nil, l.NoLeer != nil, l.Archivar != nil, l.Papelera != nil,
-		l.Spam != nil, l.Purgar != nil, len(l.Etiquetas))
+// claveBotones dice qué botones hay: si no cambia, no se rehacen.
+func (b *BarraSeleccion) claveBotones() string {
+	l := b.Lote
+	return fmt.Sprintf("%v%v%v%v%v%v%v%v%v%v%v%v", l.Leer != nil, l.NoLeer != nil, l.Archivar != nil, l.Papelera != nil,
+		l.Spam != nil, l.Purgar != nil, l.conEtiquetas(), l.Destacar != nil, b.TodasDestacadas,
+		len(l.destinos()) > 0, l.Descargar != nil, b.Preparando != "")
+}
+
+func (l *Lote) conEtiquetas() bool {
+	return l.Etiquetar != nil && (len(l.Etiquetas) > 0 || l.CrearEtiqueta != nil)
+}
+
+func (l *Lote) destinos() []Carpeta {
+	if l.Mover == nil || l.Destinos == nil {
+		return nil
+	}
+	return l.Destinos()
 }
 
 // botonLote es un `BarAction`: fantasma, `sm`, solo icono y el glifo de 16.
@@ -287,16 +349,39 @@ func (r *barraSeleccionRenderer) montar() {
 	}
 	poner(func(l *Lote) func() { return l.Leer }, "action.markRead", LeidoD)
 	poner(func(l *Lote) func() { return l.NoLeer }, "action.markUnread", SinLeerD)
+	if l.Destacar != nil {
+		clave, glifo := "action.star", Glifo
+		if r.b.TodasDestacadas {
+			clave, glifo = "action.unstar", GlifoRelleno
+		}
+		poner(func(l *Lote) func() { return l.Destacar }, clave, EstrellaD)
+		r.acciones[len(r.acciones)-1].Glifo = glifo(EstrellaD, TallaGlifoLector, "primary-text",
+			tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	}
 	poner(func(l *Lote) func() { return l.Archivar }, "action.archive", ArchivarD)
 	poner(func(l *Lote) func() { return l.Papelera }, "action.trash", PapeleraD)
 	poner(func(l *Lote) func() { return l.Spam }, "action.spam", SpamD)
 	// En la Papelera «mover a la papelera» no dice nada: lo que hace falta es borrar.
 	poner(func(l *Lote) func() { return l.Purgar }, "action.purge", PapeleraD)
-	if len(l.Etiquetas) > 0 && l.Etiquetar != nil {
-		var et *ui.Boton
-		et = botonLote(t.T("batch.labelSelection", nil), EtiquetaD, func() { r.menuEtiquetas().Mostrar(et) })
-		r.acciones = append(r.acciones, et)
+	r.b.mover, r.b.etiquetar = nil, nil
+	if len(l.destinos()) > 0 {
+		r.b.abrirMenuCarpetas = func() {
+			l := r.b.Lote
+			menuDeCarpetas(t, t.T("batch.moveSelection", nil), l.destinos(), func(c Carpeta) { l.Mover(c) }).Mostrar(r.b.mover)
+		}
+		r.b.mover = botonLote(t.T("batch.moveSelection", nil), CarpetaD, func() { r.b.abrirMenuCarpetas() })
+		r.acciones = append(r.acciones, r.b.mover)
 	}
+	if l.conEtiquetas() {
+		r.b.abrirMenuDeEtiq = func() { r.menuEtiquetas().Mostrar(r.b.etiquetar) }
+		r.b.etiquetar = botonLote(t.T("batch.labelSelection", nil), EtiquetaD, func() { r.b.abrirMenuDeEtiq() })
+		r.acciones = append(r.acciones, r.b.etiquetar)
+	}
+	poner(func(l *Lote) func() { return l.Descargar }, "batch.download", DescargaD)
+	for _, b := range r.acciones {
+		b.Inerte = r.b.Preparando != ""
+	}
+	r.elegir.Inerte = r.b.Preparando != ""
 	r.cerrar = ui.NuevoBoton(t.T("batch.clear", nil), func() {
 		if q := r.b.Lote.Quitar; q != nil {
 			q()
@@ -310,11 +395,44 @@ func (r *barraSeleccionRenderer) montar() {
 	}
 	r.tira = ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaSM, 1).Height, HuecoBarraSeleccion, botones...)
 	r.tira.Difuminar = "bg-subtle"
-	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.casilla, r.cuenta, r.divisor, r.tira, r.cerrar}
+	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.casilla, r.elegir, r.cuenta, r.divisor, r.tira, r.cerrar}
 }
 
-// menuEtiquetas es «Etiquetar la selección»: AÑADE la etiqueta a todo, que es el caso
-// común de la barra (quitar en masa es raro, y la web no lo ofrece aquí).
+// seleccionPorEstado son las filas de «Seleccionar…»: su clave y qué conversaciones marca.
+var seleccionPorEstado = []struct {
+	clave  string
+	cumple func(Conversacion) bool
+}{
+	{"select.all", func(Conversacion) bool { return true }},
+	{"select.none", nil},
+	{"select.read", func(c Conversacion) bool { return !c.SinLeer }},
+	{"filter.unread", func(c Conversacion) bool { return c.SinLeer }},
+	{"filter.starred", func(c Conversacion) bool { return c.Destacada }},
+}
+
+// menuElegir es «Seleccionar…»: sustituye lo marcado por lo que diga la fila, de lo cargado.
+func (r *barraSeleccionRenderer) menuElegir() *ui.Menu {
+	l, t := r.b.Lote, r.b.T
+	els := make([]fyne.CanvasObject, 0, len(seleccionPorEstado))
+	for _, s := range seleccionPorEstado {
+		it := ui.NuevoElementoMenu(t.T(s.clave, nil), iconos.Ninguno, func() {
+			switch {
+			case s.cumple == nil && l.Quitar != nil:
+				l.Quitar()
+			case s.cumple != nil && l.Elegir != nil:
+				l.Elegir(s.cumple)
+			}
+		})
+		it.Inerte = s.cumple != nil && l.Hay != nil && !l.Hay(s.cumple)
+		els = append(els, it)
+	}
+	m := ui.NuevoMenu(els...)
+	m.Rotulo = t.T("select.menu", nil)
+	return m
+}
+
+// menuEtiquetas es «Etiquetar la selección»: un tic en la que llevan todas, que pulsada se
+// quita, y una raya en la que llevan algunas, que se pone al resto.
 func (r *barraSeleccionRenderer) menuEtiquetas() *ui.Menu {
 	l := r.b.Lote
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -322,8 +440,15 @@ func (r *barraSeleccionRenderer) menuEtiquetas() *ui.Menu {
 	for _, e := range l.Etiquetas {
 		it := ui.NuevoElementoMenu(e.Nombre, iconos.Ninguno, func() { l.Etiquetar(e.ID) })
 		it.Glifo = iconos.TrazoDeRutaRelleno(circulo, puntoMenu, ColorEtiqueta(e.Color, v))
-		it.TamIcono = puntoMenu
+		it.TamIcono, it.TintaTic = puntoMenu, "primary-text"
+		if l.EstadoDeEtiqueta != nil {
+			todas, algunas := l.EstadoDeEtiqueta(e.ID)
+			it.Marcada, it.Parcial = todas || algunas, !todas
+		}
 		els = append(els, it)
+	}
+	if l.CrearEtiqueta != nil {
+		els = append(els, elementoCrearEtiqueta(r.b.T, l.CrearEtiqueta))
 	}
 	m := ui.NuevoMenu(els...)
 	m.Rotulo = r.b.T.T("batch.labelSelection", nil)
@@ -333,7 +458,7 @@ func (r *barraSeleccionRenderer) menuEtiquetas() *ui.Menu {
 func (r *barraSeleccionRenderer) Refresh() {
 	b := r.b
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	if k := claveLote(b.Lote); k != b.clave || r.objetos == nil {
+	if k := b.claveBotones(); k != b.clave || r.objetos == nil {
 		b.clave = k
 		r.montar()
 	}
@@ -341,6 +466,9 @@ func (r *barraSeleccionRenderer) Refresh() {
 	r.filete.FillColor = tema.Color("border", v)
 	r.divisor.FillColor = tema.Color("border", v)
 	r.cuenta.Text = b.T.T("batch.selected", i18n.Vars{"count": b.Cuantas})
+	if b.Preparando != "" {
+		r.cuenta.Text = b.Preparando
+	}
 	r.cuenta.Color = tema.Color("text", v)
 	r.casilla.Marcada, r.casilla.Parcial = b.Todas, b.Cuantas > 0 && !b.Todas
 	for _, o := range r.objetos {
@@ -418,13 +546,22 @@ func (b *Buzon) seleccionadas() []Conversacion {
 func (b *Buzon) ponerLote() {
 	l := b.P.Bandeja.Lote
 	a := b.P.Acciones
-	*l = Lote{Todas: b.marcarTodas, Quitar: b.quitarSeleccion}
+	*l = Lote{Todas: b.marcarTodas, Quitar: b.quitarSeleccion, Elegir: b.elegirPorEstado, Hay: func(f func(Conversacion) bool) bool {
+		return slices.ContainsFunc(b.P.Bandeja.Conversaciones, f)
+	}}
+	if b.bajada != nil {
+		l.Quitar = b.cancelarBajada
+	}
 	if b.P.Bandeja.SoloLectura {
 		return
 	}
 	l.Etiquetas = a.Etiquetas
-	l.Leer = func() { b.marcarConvs(b.seleccionadas(), api.MailFlagSeen, true, "error.seen"); b.quitarSeleccion() }
-	l.NoLeer = func() { b.marcarConvs(b.seleccionadas(), api.MailFlagSeen, false, "error.seen"); b.quitarSeleccion() }
+	l.Leer = func() { b.marcarSeleccion(api.MailFlagSeen, true, "error.seen") }
+	l.NoLeer = func() { b.marcarSeleccion(api.MailFlagSeen, false, "error.seen") }
+	l.Destacar = func() {
+		todas := !slices.ContainsFunc(b.seleccionadas(), func(c Conversacion) bool { return !c.Destacada })
+		b.marcarSeleccion(api.MailFlagFlagged, !todas, "error.star")
+	}
 	destino := func(h func(Conversacion), rol string) func() {
 		if h == nil {
 			return nil
@@ -444,30 +581,16 @@ func (b *Buzon) ponerLote() {
 	}
 	// Las etiquetas son de Sytue: una carpeta externa no las lleva.
 	if b.externa == nil || b.consulta != "" || b.externa.Mezclada() {
-		l.Etiquetar = b.etiquetarSeleccion
-	}
-}
-
-// etiquetarSeleccion es `onBatchLabel`: añade la etiqueta a toda la selección, suelta
-// la selección y refresca los contadores. Si el servidor dice que no, se avisa.
-func (b *Buzon) etiquetarSeleccion(etiqueta string) {
-	cs := b.seleccionadas()
-	// Lo de una cuenta externa se queda como está: las etiquetas son de Sytue.
-	ids := slices.DeleteFunc(idsDe(cs), esExterno)
-	if len(ids) == 0 {
-		return
-	}
-	b.marcar(ids, etiqueta, true)
-	b.quitarSeleccion()
-	pedir(b, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, b.S.ApplyLabel(ctx, etiqueta, ids, true)
-	}, func(_ struct{}, err error) {
-		if err != nil {
-			b.avisar(ui.AvisoPeligro, "error.label", nil)
-			return
+		l.Etiquetar, l.EstadoDeEtiqueta = b.etiquetarSeleccion, b.estadoDeEtiqueta
+		if !b.P.Menu.SinConexion {
+			l.CrearEtiqueta = b.crearEtiqueta
 		}
-		b.cargarEtiquetas()
-	})
+	}
+	l.Mover, l.Destinos = b.moverSeleccion, b.destinosDeSeleccion
+	// Los originales son los del buzón de Sytue.
+	if b.externa == nil {
+		l.Descargar = b.descargarSeleccion
+	}
 }
 
 // botonGlifo es un botón de la cabecera de la lista con glifo: un `Button` fantasma

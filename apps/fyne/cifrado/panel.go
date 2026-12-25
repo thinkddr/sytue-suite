@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -83,6 +84,7 @@ type Panel struct {
 	cancel               context.CancelFunc
 	generation           uint64
 	body, footer         *fyne.Container
+	emblema              *ui.EmblemaDesbloqueo
 	dialog               *ui.Dialogo
 	busy                 bool
 	status               mx.VerificationStatus
@@ -489,8 +491,10 @@ func (c *Panel) AbrirPanel() {
 		return
 	}
 	c.body = container.New(ui.Columna{Hueco: tema.Espacio(4)})
+	c.emblema = ui.NuevoEmblemaDesbloqueo(ui.DesbloqueoLlave, ui.LadoEmblemaDialogo)
 	c.footer = container.New(ui.Columna{Hueco: tema.Espacio(2)})
 	c.dialog = ui.NuevoDialogo(c.t("matrix.title"), c.body).Con(ui.DialogoMD, c.footer)
+	c.dialog.PieAncho = true // los botones van uno debajo de otro, a lo ancho
 	c.dialog.RotuloCerrar = c.t("action.close")
 	c.dialog.AlCerrar = func() {
 		if c.authWait != nil {
@@ -515,8 +519,30 @@ func (c *Panel) anchoTexto() float32 {
 	return width
 }
 
-func (c *Panel) parrafo(text string) fyne.CanvasObject {
+func (c *Panel) parrafo(text string) *ui.Parrafo {
 	return ui.NuevoParrafo(text, tema.TextoSM, ui.Normal, "text-muted", tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(c.anchoTexto())
+}
+
+// ponerCuerpo pone en el cuerpo el emblema del estado y, debajo, lo que toque. El emblema es
+// siempre el mismo: con uno nuevo en cada repintado, el arco volvería a empezar.
+func (c *Panel) ponerCuerpo(estado ui.EstadoDesbloqueo, piezas ...fyne.CanvasObject) {
+	c.emblema.Estado = estado
+	c.emblema.Refresh()
+	c.body.Objects = append([]fyne.CanvasObject{container.New(ui.Columna{Encaja: true}, c.emblema)}, piezas...)
+}
+
+// ponerTexto es ponerCuerpo con un solo texto, centrado debajo del emblema.
+func (c *Panel) ponerTexto(estado ui.EstadoDesbloqueo, key string) {
+	p := c.parrafo(c.t(key))
+	p.Alineacion = fyne.TextAlignCenter
+	c.ponerCuerpo(estado, p)
+}
+
+// botonDe es un botón con la variante que le toca: solo uno por pantalla es el principal.
+func (c *Panel) botonDe(key string, variante ui.Variante, fn func()) *ui.Boton {
+	b := c.boton(key, fn)
+	b.Variante = variante
+	return b
 }
 
 func (c *Panel) boton(key string, fn func()) *ui.Boton {
@@ -530,51 +556,55 @@ func (c *Panel) pintar() {
 		return
 	}
 	c.dialog.NoDescartable = false
-	c.body.Objects = []fyne.CanvasObject{c.parrafo(c.t("matrix.subtitle"))}
+	c.ponerTexto(ui.DesbloqueoCerrado, "matrix.subtitle")
 	c.footer.Objects = nil
 	switch {
 	case c.comparison != "":
-		c.body.Objects = []fyne.CanvasObject{c.parrafo(c.t("matrix.compare")), c.parrafo(c.comparison)}
-		c.footer.Add(c.boton("matrix.mismatch", func() {
-			c.comparison = ""
-			c.verificationWaiting = false
-			c.operar(func(ctx context.Context, client *mx.Client) error { return client.CancelVerification(ctx, c.txn, true) }, nil)
-		}))
+		c.ponerTexto(ui.DesbloqueoLlave, "matrix.compare")
+		c.body.Objects = append(c.body.Objects, c.emojis()...)
 		c.footer.Add(c.boton("matrix.match", func() {
 			c.comparison = ""
 			c.verificationWaiting = true
 			c.operar(func(ctx context.Context, client *mx.Client) error { return client.ConfirmSAS(ctx, c.txn) }, nil)
 		}))
+		c.footer.Add(c.botonDe("matrix.mismatch", ui.Peligro, func() {
+			c.comparison = ""
+			c.verificationWaiting = false
+			c.operar(func(ctx context.Context, client *mx.Client) error { return client.CancelVerification(ctx, c.txn, true) }, nil)
+		}))
 	case c.verificationWaiting:
-		c.body.Add(c.parrafo(c.t("matrix.waiting")))
-		c.footer.Add(c.boton("action.cancel", func() {
+		c.ponerTexto(ui.DesbloqueoAbriendo, "matrix.waiting")
+		c.footer.Add(c.botonDe("action.cancel", ui.Secundario, func() {
 			c.verificationWaiting = false
 			c.operar(func(ctx context.Context, client *mx.Client) error {
 				return client.CancelVerification(ctx, c.txn, false)
 			}, nil)
 		}))
 	case c.busy && c.client != nil && !c.status.Verified:
-		c.body.Add(c.parrafo(c.t("matrix.unlocking")))
+		c.ponerTexto(ui.DesbloqueoAbriendo, "matrix.unlocking")
 	case c.busy:
-		c.body.Add(c.parrafo(c.t("matrix.waiting")))
+		c.ponerTexto(ui.DesbloqueoAbriendo, "matrix.waiting")
 	case c.client != nil && c.diag.Paso == PasoIniciarSesion:
 		// Nada que teclear aquí: la clave se mete en Sytue ID, en el navegador.
-		c.body.Add(c.parrafo(c.t("matrix.signInBody")))
+		c.ponerTexto(ui.DesbloqueoLlave, "matrix.signInBody")
 		c.footer.Add(c.boton("matrix.signIn", c.iniciarSesion))
 	case c.status.Verified && !c.status.RecoverySetupPending:
-		c.body.Add(c.parrafo(c.t("matrix.trusted")))
-		c.footer.Add(c.boton("matrix.devices", c.dispositivos))
+		c.ponerTexto(ui.DesbloqueoAbierto, "matrix.subtitle")
+		estado := ui.NuevoParrafo(c.t("matrix.trusted"), tema.TextoBase, ui.SemiNegrita, "text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(c.anchoTexto())
+		estado.Alineacion = fyne.TextAlignCenter
+		c.body.Objects = slices.Insert(c.body.Objects, 1, fyne.CanvasObject(estado))
 		c.footer.Add(c.boton("matrix.verify", c.verificar))
 		if c.Personas != nil {
-			c.footer.Add(c.boton("matrix.verifyPerson", c.verificarPersona))
+			c.footer.Add(c.botonDe("matrix.verifyPerson", ui.Secundario, c.verificarPersona))
 		}
-		c.footer.Add(c.boton("matrix.notices", c.licencias))
+		c.footer.Add(c.botonDe("matrix.devices", ui.Secundario, c.dispositivos))
+		c.footer.Add(c.botonDe("matrix.notices", ui.Fantasma, c.licencias))
 		c.botonSoltarFuente()
 	case c.client == nil:
 		c.footer.Add(c.boton("matrix.connect", c.conectar))
 	case c.diag.Paso == PasoDesbloquear || c.diag.Paso == PasoCrear:
 		// Solo queda aquí si abrir o crear falló (red, servicio): se reintenta igual.
-		c.body.Add(c.parrafo(c.t("matrix.failed")))
+		c.ponerTexto(ui.DesbloqueoFallo, "matrix.failed")
 		c.footer.Add(c.boton("action.retry", c.Recuperar))
 		c.botonSoltarFuente()
 	default:
@@ -582,7 +612,7 @@ func (c *Panel) pintar() {
 		// este dispositivo, ni una cuenta a medias que rehacer (Diagnosticar ya lo
 		// intentó). En Rooms la salida principal es empezar de cero, tras su
 		// confirmación; verificar desde otro dispositivo queda de segunda, como en la web.
-		c.body.Add(c.parrafo(c.t("matrix.unknownKey")))
+		c.ponerTexto(ui.DesbloqueoEspera, "matrix.unknownKey")
 		if c.status.HasIdentity && !c.nativeRecovery && c.Base.Bootstrap.StorageProduct == "" {
 			c.footer.Add(c.boton("matrix.reset", c.Restablecer))
 		}
@@ -598,14 +628,22 @@ func (c *Panel) pintar() {
 // así dejarlo y pasar a la bóveda nueva sin abrirlo antes (ADR 0086, ADR 0087).
 func (c *Panel) botonSoltarFuente() {
 	if c.SoltarFuente != nil {
-		c.footer.Add(c.boton("vault.release", func() { c.ConfirmarSoltarFuente(nil) }))
+		c.footer.Add(c.botonDe("vault.release", ui.Fantasma, func() { c.ConfirmarSoltarFuente(nil) }))
 	}
 }
 
 func (c *Panel) botonVerificar() {
-	verify := c.boton("matrix.verify", c.verificar)
-	verify.Variante = ui.Secundario
-	c.footer.Add(verify)
+	c.footer.Add(c.botonDe("matrix.verify", ui.Secundario, c.verificar))
+}
+
+// emojis es lo que se compara: los siete dibujos, grandes y separados, y debajo las cifras.
+func (c *Panel) emojis() []fyne.CanvasObject {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	dibujos, cifras, _ := strings.Cut(c.comparison, "\n")
+	grandes := ui.NuevoParrafo(strings.Join(strings.Split(dibujos, ""), "  "), tema.Texto2XL, ui.Normal, "text", v).A(c.anchoTexto())
+	numeros := ui.NuevoParrafo(cifras, tema.TextoSM, ui.Medio, "text-muted", v).A(c.anchoTexto())
+	grandes.Alineacion, numeros.Alineacion = fyne.TextAlignCenter, fyne.TextAlignCenter
+	return []fyne.CanvasObject{grandes, numeros}
 }
 
 // custodiar corre una operación de la custodia y vuelve a decidir el paso.
@@ -787,10 +825,8 @@ func (c *Panel) Restablecer() {
 	accion.Inerte = true
 	understood.Escalon = tema.TextoSM
 	understood.AnchoEtiqueta = c.anchoTexto()
-	c.body.Objects = []fyne.CanvasObject{c.parrafo(c.t("matrix.resetBody")), understood}
-	back := c.boton("action.back", c.pintar)
-	back.Variante = ui.Secundario
-	c.footer.Objects = []fyne.CanvasObject{accion, back}
+	c.ponerCuerpo(ui.DesbloqueoBorrado, c.parrafo(c.t("matrix.resetBody")), understood)
+	c.footer.Objects = []fyne.CanvasObject{accion, c.botonDe("action.back", ui.Secundario, c.pintar)}
 	c.actualizar()
 }
 
@@ -838,7 +874,7 @@ func (c *Panel) ConfirmarSoltarFuente(fallo error) {
 	accion.Inerte = true
 	understood.Escalon = tema.TextoSM
 	understood.AnchoEtiqueta = c.anchoTexto()
-	c.body.Objects = []fyne.CanvasObject{c.parrafo(c.t("vault.releaseBody"))}
+	c.ponerCuerpo(ui.DesbloqueoBorrado, c.parrafo(c.t("vault.releaseBody")))
 	if !c.SoltarSinIdentificar {
 		c.body.Add(c.parrafo(c.t("vault.releaseSignIn")))
 	}
@@ -849,9 +885,7 @@ func (c *Panel) ConfirmarSoltarFuente(fallo error) {
 	case fallo != nil:
 		c.body.Add(c.parrafo(c.t("vault.releaseFailed")))
 	}
-	back := c.boton("action.back", c.pintar)
-	back.Variante = ui.Secundario
-	c.footer.Objects = []fyne.CanvasObject{accion, back}
+	c.footer.Objects = []fyne.CanvasObject{accion, c.botonDe("action.back", ui.Secundario, c.pintar)}
 	c.actualizar()
 }
 
@@ -892,7 +926,7 @@ func (c *Panel) verificarPersona() {
 		c.body.Add(c.parrafo(member.Name))
 		c.body.Add(ui.NuevoBoton(c.t("matrix.verify"), func() { c.verificarCon(user) }))
 	}
-	c.footer.Objects = []fyne.CanvasObject{c.boton("action.back", c.pintar)}
+	c.footer.Objects = []fyne.CanvasObject{c.botonDe("action.back", ui.Secundario, c.pintar)}
 	c.actualizar()
 }
 
@@ -909,7 +943,7 @@ func (c *Panel) uia(ctx context.Context, client *mx.Client) mautrix.UIACallback 
 			}
 			c.authWait = continued
 			c.AbrirPanel() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
-			c.body.Objects = []fyne.CanvasObject{c.parrafo(c.t("matrix.auth"))}
+			c.ponerTexto(ui.DesbloqueoNavegador, "matrix.auth")
 			b := ui.NuevoBoton(c.t("matrix.authContinue"), func() {
 				select {
 				case continued <- true:
@@ -963,19 +997,19 @@ func (c *Panel) dispositivos() {
 				label += " · " + d.ID
 				c.body.Add(c.parrafo(label))
 				if !d.Current {
-					c.body.Add(c.boton("matrix.revoke", func() { //nolint:contextcheck // Revoke is a future UI action using the retained panel lifetime.
-						c.body.Objects = []fyne.CanvasObject{c.parrafo(c.t("matrix.revoke") + " · " + label)}
-						c.footer.Objects = []fyne.CanvasObject{c.boton("action.cancel", c.pintar), c.boton("matrix.revoke", func() {
+					c.body.Add(c.botonDe("matrix.revoke", ui.Secundario, func() { //nolint:contextcheck // Revoke is a future UI action using the retained panel lifetime.
+						c.ponerCuerpo(ui.DesbloqueoBorrado, c.parrafo(c.t("matrix.revoke")+" · "+label))
+						c.footer.Objects = []fyne.CanvasObject{c.botonDe("matrix.revoke", ui.Peligro, func() {
 							c.operar(func(ctx context.Context, client *mx.Client) error {
 								return client.RevokeDevice(ctx, d.ID, c.uia(ctx, client))
 							}, nil)
-						})}
+						}), c.botonDe("action.cancel", ui.Secundario, c.pintar)}
 						c.body.Refresh()
 						c.footer.Refresh()
 					}))
 				}
 			}
-			c.footer.Objects = []fyne.CanvasObject{c.boton("action.close", func() { c.dialog.Cerrar(); c.dialog = nil })}
+			c.footer.Objects = []fyne.CanvasObject{c.botonDe("action.close", ui.Secundario, func() { c.dialog.Cerrar(); c.dialog = nil })}
 			c.actualizar()
 		})
 	})
@@ -1009,10 +1043,11 @@ func (c *Panel) VerificationRequested(ctx context.Context, txn id.VerificationTr
 			}
 			c.AbrirPanel() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 			c.txn = txn
-			c.body.Objects = []fyne.CanvasObject{c.parrafo(c.t("matrix.incoming")), c.parrafo(from.String() + " · " + device.String())}
-			c.footer.Objects = []fyne.CanvasObject{c.boton("action.cancel", func() { c.cancelVerification(ctx, txn, client); c.pintar() }), c.boton("matrix.verify", func() { //nolint:contextcheck // The accepted action inherits the active device lifecycle.
+			c.ponerTexto(ui.DesbloqueoLlave, "matrix.incoming")
+			c.body.Add(c.parrafo(from.String() + " · " + device.String()))
+			c.footer.Objects = []fyne.CanvasObject{c.boton("matrix.verify", func() { //nolint:contextcheck // The accepted action inherits the active device lifecycle.
 				c.operar(func(ctx context.Context, client *mx.Client) error { return client.AcceptVerification(ctx, txn) }, nil)
-			})}
+			}), c.botonDe("action.cancel", ui.Secundario, func() { c.cancelVerification(ctx, txn, client); c.pintar() })} //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 			c.actualizar()
 		})
 	})

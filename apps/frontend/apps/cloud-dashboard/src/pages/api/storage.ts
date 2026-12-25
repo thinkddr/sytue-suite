@@ -54,20 +54,21 @@ function formText(form: FormData, key: string): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
-/** GET /api/storage?project=<slug>&prefix=a/b/ -> { objects }: lo que hay en esa carpeta. */
+/**
+ * GET /api/storage?project=<slug>&prefix=a/b/ -> { objects, truncated }: lo que hay en esa
+ * carpeta. Sin la barra final, lo que empieza así. `truncated`: hay más de lo que cabe.
+ */
 export const GET: APIRoute = async (ctx) => {
   const session = await bff.getSession(toBffContext(ctx));
   if (!session) return respuestaSinSesion();
   const project = ctx.url.searchParams.get('project')?.trim() ?? '';
   const prefix = ctx.url.searchParams.get('prefix') ?? '';
   if (!project) return json({ error: 'missing_project' }, 400);
-  if (prefix && (!validKey(prefix) || !prefix.endsWith('/'))) {
-    return json({ error: 'invalid_prefix' }, 400);
-  }
+  if (prefix && !validKey(prefix)) return json({ error: 'invalid_prefix' }, 400);
   const { live, data, error } = await loadStorage(session, ctx.locals.locale, project, prefix);
   if (error) return json({ error: error.code }, error.status);
   if (!live) return json({ error: 'control_plane_unavailable' }, 503);
-  return json({ objects: data.objects });
+  return json({ objects: data.objects, truncated: data.truncated ?? false });
 };
 
 export const POST: APIRoute = async (ctx) => {

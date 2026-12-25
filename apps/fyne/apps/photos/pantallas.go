@@ -4,8 +4,10 @@
 package photos
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -41,17 +43,30 @@ type GrupoMes struct {
 	Titulo      string
 	Fotos       []api.Photo
 	Aproximadas int
+	// Cuantas son las que tiene el grupo entero; 0, no se sabe y no se dice.
+	Cuantas int
+}
+
+// corteDeGrupo es la parte de la fecha por la que se parte la línea.
+func corteDeGrupo(por string) string {
+	switch por {
+	case AgruparDia:
+		return time.DateOnly
+	case AgruparAnyo:
+		return "2006"
+	}
+	return "2006-01"
 }
 
 // Agrupar junta las fotos por día, mes o año, en el orden en que llegan. Se parte por la
 // fecha y no por el rótulo, que lo formatea el idioma.
 func Agrupar(fotos []api.Photo, por string, t *i18n.Translator) []GrupoMes {
-	corte, rotulo := "2006-01", i18n.FormatMonthYear
+	corte, rotulo := corteDeGrupo(por), i18n.FormatMonthYear
 	switch por {
 	case AgruparDia:
-		corte, rotulo = "2006-01-02", i18n.FormatDateLong
+		rotulo = i18n.FormatDateLong
 	case AgruparAnyo:
-		corte, rotulo = "2006", func(_ i18n.Locale, f time.Time) string { return f.Format("2006") }
+		rotulo = func(_ i18n.Locale, f time.Time) string { return f.Format("2006") }
 	}
 	var grupos []GrupoMes
 	clave := ""
@@ -101,6 +116,8 @@ type Galeria struct {
 	// Aviso es el `role="status"` de la subida y de las acciones en lote, y Error el
 	// `role="alert"` que la web pone encima de la cuadrícula.
 	Aviso, Error string
+	// Subida es la subida en marcha; nil, ninguna.
+	Subida *ProgresoSubida
 	// Recuerdos es la sección «Tal día como hoy», ya montada; nil, no hay.
 	Recuerdos fyne.CanvasObject
 	// Cifradas es la sección de la galería cifrada (ADR 0086), ya montada; nil, no hay.
@@ -188,7 +205,12 @@ func PantallaGaleria(v Vista, d Galeria) *fyne.Container {
 	if d.SoloFavoritas {
 		vacioTitulo, vacioTexto = "favorites.empty.title", "favorites.empty.description"
 	}
-	vacio := EstadoVacio(v, vacioTitulo, vacioTexto, botonAnyadir(v, d))
+	salida := botonAnyadir(v, d)
+	if d.SoloFavoritas {
+		// El texto dice que se marquen con el corazón, y para eso hay que ir a donde están.
+		salida = ui.NuevoBoton(v.Traduce("favorites.browse"), func() { d.AlIr(SecFotos) }).Con(ui.Primario, ui.TallaMD)
+	}
+	vacio := EstadoVacio(v, vacioTitulo, vacioTexto, salida)
 	if v.Estado == Cargando {
 		// La primera carga: la cabecera de arriba y, debajo, el esqueleto de un mes con
 		// sus filas al alto de fila de la galería (`<EsqueletoFilas mes>`). La rueda del
@@ -376,12 +398,32 @@ func estadoSubida(v Vista, texto string) fyne.CanvasObject {
 	return recuadro(v, "", "", tema.RadioMD, margenEstado, ui.NuevoRotulo(texto, tema.TextoSM, ui.Normal, "text-muted"))
 }
 
+// ProgresoSubida es una subida en marcha: por cuál va, qué parte y cómo se para.
+type ProgresoSubida struct {
+	Texto    string
+	Fraccion float64
+	// AlParar es «Parar»; nil, ya se ha pedido y falta acabar la foto en curso.
+	AlParar func()
+}
+
+// barraDeSubida es ese progreso: el texto con «Parar» al lado y, debajo, la barra.
+func barraDeSubida(v Vista, p *ProgresoSubida) fyne.CanvasObject {
+	parar := ui.NuevoBoton(v.Traduce("gallery.describeStop"), p.AlParar).Con(ui.Fantasma, ui.TallaSM)
+	parar.Inerte = p.AlParar == nil
+	fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1},
+		ui.NuevoRotulo(p.Texto, tema.TextoSM, ui.Normal, "text-muted"), parar)
+	return recuadro(v, "", "", tema.RadioMD, margenEstado, ui.PilaBloques(
+		ui.Bloque{Obj: fila, Margen: tema.Espacio(1)}, ui.Bloque{Obj: ui.NuevaBarraProgreso(p.Texto, p.Fraccion)}))
+}
+
 // avisoGaleria es el `{estadoSubida}` de la galería, o nil si no hay nada que decir:
 // «Suelta para añadir» manda sobre el progreso y el aviso, como en la web.
 func avisoGaleria(v Vista, d Galeria) fyne.CanvasObject {
 	switch {
 	case d.Arrastrando:
 		return estadoSoltar(v)
+	case d.Subida != nil:
+		return barraDeSubida(v, d.Subida)
 	case d.Aviso != "":
 		return estadoSubida(v, d.Aviso)
 	}
@@ -417,8 +459,8 @@ func centinela(v Vista, cargando bool) fyne.CanvasObject {
 }
 
 // cabeceraMes es el `<h2>` pegajoso del mes: `bg-bg text-sm font-semibold flex
-// items-center gap-3 py-2`, el mes con su capitalización original, cuántas fotos van por fecha de
-// subida si las hay y, seleccionando, «Seleccionar el mes».
+// items-center gap-3 py-2`, el mes con su capitalización original, cuántas fotos tiene y
+// cuántas van por fecha de subida si las hay y, seleccionando, «Seleccionar el mes».
 //
 // El mes y «Seleccionar el mes» no se parten (`whitespace-nowrap`); lo que encoge y
 // cae en líneas es el recuento. Y seleccionando en un teléfono (por debajo de `sm`)
@@ -432,10 +474,16 @@ func centinela(v Vista, cargando bool) fyne.CanvasObject {
 func cabeceraMes(v Vista, g GrupoMes, d Galeria) fyne.CanvasObject {
 	titulo := ui.NuevoParrafo(g.Titulo, tema.TextoSM, ui.SemiNegrita, "text", v.Variante)
 	hijos, piezas := []fyne.CanvasObject{titulo}, []PiezaFlex{sinPartir(PiezaParrafo(titulo))}
-	var recuento *ui.Parrafo
+	var recuentos []string
+	if g.Cuantas > 0 {
+		recuentos = append(recuentos, Recuento(v, "gallery.photoCount", g.Cuantas))
+	}
 	if g.Aproximadas > 0 {
-		recuento = ui.NuevoParrafo(v.T.T("gallery.approxCount", i18n.Vars{"count": g.Aproximadas}),
-			tema.TextoXS, ui.Normal, "text-muted", v.Variante)
+		recuentos = append(recuentos, Recuento(v, "gallery.approxCount", g.Aproximadas))
+	}
+	var recuento *ui.Parrafo
+	if len(recuentos) > 0 {
+		recuento = ui.NuevoParrafo(strings.Join(recuentos, " · "), tema.TextoXS, ui.Normal, "text-muted", v.Variante)
 		hijos, piezas = append(hijos, recuento), append(piezas, PiezaParrafo(recuento))
 	}
 	var fila fyne.CanvasObject
@@ -662,6 +710,20 @@ type Albumes struct {
 	Orden     OrdenAlbum
 	AlOrdenar func(OrdenAlbum)
 
+	// Buscador filtra las tarjetas por su título, las del servidor y las cifradas; lo
+	// escrito es Buscado, y AlLimpiar lo borra.
+	Buscador  *ui.Entrada
+	Buscado   string
+	AlLimpiar func()
+	// Total son los álbumes que hay contando los cifrados: con uno solo no hay nada que
+	// ordenar ni que buscar.
+	Total int
+	// Fijados van delante; AlFijar, AlRenombrar y AlBorrar son el «⋯» de cada tarjeta.
+	Fijados                        []string
+	AlFijar, AlRenombrar, AlBorrar func(api.Album)
+	// AlNuevo lleva a crear uno desde el estado vacío.
+	AlNuevo func()
+
 	AlAbrir   func(api.Album)
 	AlIr      func(Seccion)
 	AlCrear   func(titulo string)
@@ -691,27 +753,6 @@ func PantallaAlbumes(v Vista, d Albumes) *fyne.Container {
 	}).Con(ui.Primario, ui.TallaMD).ConIcono(iconos.Mas, 0)
 	alta.Cargando, alta.Inerte = d.Creando, d.Creando
 	crear := container.New(filaConCampoElastico{Hueco: tema.Espacio(2), MaxCampo: tema.Espacio(64)}, campo, alta)
-	claveBoton := "albums.suggestionsFind"
-	if d.Buscando {
-		claveBoton = "albums.suggestionsLoading"
-	}
-	// De fantasma: la acción principal de esta pantalla es crear un álbum.
-	buscar := ui.NuevoBoton(v.Traduce(claveBoton), d.AlBuscar).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Buscar, 0)
-	buscar.Inerte = d.Buscando
-	hijosSugerencias := []fyne.CanvasObject{
-		ParrafoEn(v.Traduce("albums.suggestions"), tema.TextoSM, ui.SemiNegrita, "text", v.Variante),
-		buscar,
-	}
-	if d.PuedeGestionarLoteIA {
-		casilla := ui.NuevaCasilla(v.Traduce("aiBatch.excludeOrg"), d.AlExcluirLoteIA)
-		casilla.Marcada = d.ExcluidaLoteIA
-		casilla.Escalon = tema.TextoXS
-		hijosSugerencias = append(hijosSugerencias, casilla)
-	}
-	sugerencias := container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2, Partir: true, SaltoFila: tema.Espacio(2)},
-		hijosSugerencias...,
-	)
-
 	bloques := []ui.Bloque{
 		{Obj: Nav(v, SecAlbumes, d.AlIr), Margen: SeparacionBloque},
 		{Obj: crear, Margen: SeparacionSeccion},
@@ -721,27 +762,7 @@ func PantallaAlbumes(v Vista, d Albumes) *fyne.Container {
 			Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque,
 		})
 	}
-	// La sección `mb-6`: su cabecera con `mb-2`, y debajo lo que haya. Sin servidor no
-	// hay sugerencias: los montones los calcula el servicio con vectores de imagen.
-	seccion := []ui.Bloque{{Obj: sugerencias, Margen: tema.Espacio(2)}}
-	if v.SinServidor {
-		seccion = nil
-	}
-	if d.ExcluidaLoteIA {
-		seccion = append(seccion, ui.Bloque{
-			Obj:    ParrafoEn(v.Traduce("aiBatch.excludedHint"), tema.TextoXS, ui.Normal, "text-muted", v.Variante),
-			Margen: tema.Espacio(2),
-		})
-	}
-	if d.Montones != nil && len(d.Montones) == 0 {
-		seccion = append(seccion, ui.Bloque{
-			Obj: ParrafoEn(v.Traduce("albums.suggestionsNone"), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
-		})
-	}
-	for _, m := range d.Montones {
-		seccion = append(seccion, ui.Bloque{Obj: filaMonton(v, m, d), Margen: tema.Espacio(3)})
-	}
-	if len(seccion) > 0 {
+	if seccion := seccionSugerencias(v, d); len(seccion) > 0 {
 		seccion[len(seccion)-1].Margen = 0
 		bloques = append(bloques, ui.Bloque{Obj: ui.PilaBloques(seccion...), Margen: SeparacionSeccion})
 	}
@@ -752,22 +773,36 @@ func PantallaAlbumes(v Vista, d Albumes) *fyne.Container {
 		bloques = append(bloques, ui.Bloque{Obj: SeccionOrganizar(v, d.Organizar), Margen: SeparacionSeccion})
 	}
 
-	vacio := EstadoVacio(v, "albums.empty.title", "albums.empty.description", nil)
+	// Con un solo álbum no hay nada que ordenar ni que buscar: solo sería ruido.
+	if max(d.Total, len(d.Lista)) > 1 && (v.Estado == Exito || v.Estado == Vacia) {
+		bloques = append(bloques, ui.Bloque{Obj: filaDeBusqueda(v, d.Buscador, SelectorOrdenAlbumes(v, d.Orden, d.AlOrdenar)), Margen: tema.Espacio(3)})
+	}
+	lista := conFijados(OrdenarAlbumes(albumesQueCoinciden(d.Lista, d.Buscado), d.Orden, v.T.Locale()), d.Fijados, idDeAlbum)
+	if d.Buscado != "" && len(lista) == 0 && v.Estado != Cargando {
+		// Una lista sin aciertos no se pinta; sin ninguno en las dos, se dice.
+		if d.Cifrados == nil {
+			bloques = append(bloques, ui.Bloque{Obj: vacioDeFiltro(v, v.T.T("albums.noResults", i18n.Vars{"query": d.Buscado}), d.AlLimpiar)})
+		}
+		return Envolver(v, false, ui.PilaBloques(conCifrados(bloques, d.Cifrados)...))
+	}
+	var nuevo fyne.CanvasObject
+	if d.AlNuevo != nil {
+		nuevo = ui.NuevoBoton(v.Traduce("albums.new"), d.AlNuevo).Con(ui.Primario, ui.TallaMD).ConIcono(iconos.Mas, 0)
+	}
+	vacio := EstadoVacio(v, "albums.empty.title", "albums.empty.description", nuevo)
 	if cuerpo := CuerpoConEsqueleto(v, vacio, func() *ui.BloquesEsqueleto {
 		return EsqueletoAlbumes(v, TarjetasEsqueleto, tema.Espacio(6))
 	}); cuerpo != nil {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
 		return Envolver(v, false, ui.PilaBloques(conCifrados(bloques, d.Cifrados)...))
 	}
-
-	lista := OrdenarAlbumes(d.Lista, d.Orden, v.T.Locale())
-	// Con un solo álbum no hay nada que ordenar: el selector solo sería ruido.
-	if len(lista) > 1 {
-		bloques = append(bloques, ui.Bloque{Obj: SelectorOrdenAlbumes(v, d.Orden, d.AlOrdenar), Margen: tema.Espacio(3)})
-	}
 	tarjetas := make([]fyne.CanvasObject, len(lista))
 	for i, a := range lista {
-		tarjetas[i] = TarjetaAlbum(v, a, d.AlAbrir)
+		o := opcionesTarjeta{AlAbrir: d.AlAbrir, Fijado: slices.Contains(d.Fijados, a.ID)}
+		if d.AlFijar != nil {
+			o.Menu = menuDeAlbum(v, o.Fijado, func() { d.AlFijar(a) }, func() { d.AlRenombrar(a) }, func() { d.AlBorrar(a) })
+		}
+		tarjetas[i] = tarjetaAlbum(v, a, o)
 	}
 	r := rejillaDeAlbumes(v.Ventana, HuecoAlbumes)
 	bloques = append(bloques, ui.Bloque{
@@ -775,6 +810,56 @@ func PantallaAlbumes(v Vista, d Albumes) *fyne.Container {
 		Alto: func(ancho float32) float32 { return r.MinSizeCon(tarjetas, ancho).Height },
 	})
 	return Envolver(v, false, ui.PilaBloques(conCifrados(bloques, d.Cifrados)...))
+}
+
+// seccionSugerencias es la sección `mb-6` de los álbumes que se proponen: su cabecera con
+// `mb-2`, y debajo lo que haya.
+func seccionSugerencias(v Vista, d Albumes) []ui.Bloque {
+	var bloques []ui.Bloque
+	// Sin servidor no hay sugerencias: los montones los calcula con vectores de imagen.
+	if !v.SinServidor {
+		claveBoton := "albums.suggestionsFind"
+		if d.Buscando {
+			claveBoton = "albums.suggestionsLoading"
+		}
+		// De fantasma: la acción principal de esta pantalla es crear un álbum.
+		buscar := ui.NuevoBoton(v.Traduce(claveBoton), d.AlBuscar).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Buscar, 0)
+		buscar.Inerte = d.Buscando
+		hijos := []fyne.CanvasObject{
+			ParrafoEn(v.Traduce("albums.suggestions"), tema.TextoSM, ui.SemiNegrita, "text", v.Variante),
+			buscar,
+		}
+		if d.PuedeGestionarLoteIA {
+			casilla := ui.NuevaCasilla(v.Traduce("aiBatch.excludeOrg"), d.AlExcluirLoteIA)
+			casilla.Marcada = d.ExcluidaLoteIA
+			casilla.Escalon = tema.TextoXS
+			hijos = append(hijos, casilla)
+		}
+		bloques = append(bloques, ui.Bloque{
+			Obj:    container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 2, Partir: true, SaltoFila: tema.Espacio(2)}, hijos...),
+			Margen: tema.Espacio(2),
+		})
+	}
+	if d.ExcluidaLoteIA {
+		bloques = append(bloques, ui.Bloque{
+			Obj:    ParrafoEn(v.Traduce("aiBatch.excludedHint"), tema.TextoXS, ui.Normal, "text-muted", v.Variante),
+			Margen: tema.Espacio(2),
+		})
+	}
+	if d.Montones != nil && len(d.Montones) == 0 {
+		bloques = append(bloques, ui.Bloque{
+			Obj: ParrafoEn(v.Traduce("albums.suggestionsNone"), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
+		})
+	}
+	for _, m := range d.Montones {
+		bloques = append(bloques, ui.Bloque{Obj: filaMonton(v, m, d), Margen: tema.Espacio(3)})
+	}
+	return bloques
+}
+
+// albumesQueCoinciden son los que tienen lo escrito en su título.
+func albumesQueCoinciden(lista []api.Album, texto string) []api.Album {
+	return slices.DeleteFunc(slices.Clone(lista), func(a api.Album) bool { return !coincide(texto, a.Title) })
 }
 
 // HuecoAlbumes es el `sm:gap-6` de la rejilla de «Álbumes» y de los álbumes cifrados, y
@@ -824,7 +909,7 @@ func filaMonton(v Vista, fotos []api.Photo, d Albumes) fyne.CanvasObject {
 		m.SinMarcas, m.Rotulo = true, f.Name
 		hijos = append(hijos, anchoFijo(m, ladoMonton))
 	}
-	hijos = append(hijos, ParrafoEn(Recuento(v, "albums.count", len(fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
+	hijos = append(hijos, ParrafoEn(Recuento(v, "gallery.photoCount", len(fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 	derecha := len(hijos)
 	// «Ver todas» y «Guardar como álbum»: dos botones de fantasma con su icono, en un
 	// grupo con `gap-1`. Eran un enlace subrayado y un botón relleno.
@@ -851,6 +936,21 @@ type AlbumAbierto struct {
 	Fotos        []api.Photo
 	Aviso, Error string
 
+	// Visibles son las que se ven: en el Orden elegido y con lo que se busca (Buscado).
+	// El recuento y «Descargar el álbum» siguen siendo los del álbum entero.
+	Visibles  []api.Photo
+	Buscador  *ui.Entrada
+	Buscado   string
+	AlLimpiar func()
+	Orden     ordenFotos
+	AlOrdenar func(ordenFotos)
+
+	// AlSubir elige fotos del equipo y las sube a este álbum; nil: no se ofrece. Subida es
+	// la que está en marcha, y Arrastrando, que se están arrastrando ficheros encima.
+	AlSubir     func()
+	Subida      *ProgresoSubida
+	Arrastrando bool
+
 	AlVolver, AlCompartir, AlDejarDeCompartir, AlBorrar func()
 	// AlAnyadir abre la galería para elegir las que entran; nil: no se ofrece.
 	AlAnyadir func()
@@ -869,12 +969,11 @@ type AlbumAbierto struct {
 
 // PantallaAlbum es un álbum: cabecera con la vuelta, el título, el recuento y los mandos
 // de compartir, renombrar y borrar, y debajo la cuadrícula.
-
 func PantallaAlbum(v Vista, d AlbumAbierto) *fyne.Container {
 	titulo := ParrafoEn(d.Album.Title, tema.TextoLG, ui.SemiNegrita, "text", v.Variante)
 	izquierda := []fyne.CanvasObject{botonVolver(v, "albums.back", d.AlVolver), titulo}
 	if d.Fotos != nil {
-		izquierda = append(izquierda, ParrafoEn(Recuento(v, "albums.count", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
+		izquierda = append(izquierda, ParrafoEn(Recuento(v, "gallery.photoCount", len(d.Fotos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 	}
 	// El grupo de la derecha es `ml-auto flex flex-wrap gap-1`: se parte en su hueco.
 	mandos := mandosAlbum(v, d)
@@ -887,6 +986,12 @@ func PantallaAlbum(v Vista, d AlbumAbierto) *fyne.Container {
 	if d.Error != "" {
 		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
 	}
+	if aviso := avisoGaleria(v, Galeria{Subida: d.Subida, Arrastrando: d.Arrastrando}); aviso != nil {
+		bloques = append(bloques, ui.Bloque{Obj: aviso, Margen: SeparacionBloque})
+	}
+	if len(d.Fotos) > 1 {
+		bloques = append(bloques, ui.Bloque{Obj: filaDeBusqueda(v, d.Buscador, selectorOrdenFotos(v, d.Orden, d.AlOrdenar)), Margen: SeparacionBloque})
+	}
 	if d.Teselas.EnSeleccion && len(d.Fotos) > 0 {
 		barra := barraSeleccion(v, d.Teselas)
 		if d.Teselas.AlBarra != nil {
@@ -894,19 +999,40 @@ func PantallaAlbum(v Vista, d AlbumAbierto) *fyne.Container {
 		}
 		bloques = append(bloques, ui.Bloque{Obj: barra, Margen: SeparacionBloque})
 	}
-	var accion fyne.CanvasObject
-	if d.AlAnyadir != nil {
-		accion = botonAnyadirFotos(v, d).Con(ui.Primario, ui.TallaMD)
-	}
 	vacio := ui.NuevoVacio(v.Traduce("album.empty"), "")
 	vacio.Ilustracion = iconos.Pintar(iconos.VacioFotos, v.Variante).A(AnchoIlustracion).Objeto()
-	vacio.Accion = accion
+	if acciones := accionesAlbumVacio(v, d); len(acciones) > 0 {
+		vacio.Accion = ui.PilaBloques(acciones...)
+	}
 	if cuerpo := CuerpoConEsqueleto(v, vacio, esqueletoDeFilas(v)); cuerpo != nil {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
 		return Envolver(v, false, ui.PilaBloques(bloques...))
 	}
-	bloques = append(bloques, ui.Bloque{Obj: rejillaDeFotos(v, d.Fotos, d.Teselas)})
+	if d.Buscado != "" && len(d.Visibles) == 0 {
+		bloques = append(bloques, ui.Bloque{Obj: vacioDeFiltro(v, v.T.T("gallery.noResults.title", i18n.Vars{"query": d.Buscado}), d.AlLimpiar)})
+		return Envolver(v, false, ui.PilaBloques(bloques...))
+	}
+	fotos := d.Visibles
+	if fotos == nil {
+		fotos = d.Fotos
+	}
+	bloques = append(bloques, ui.Bloque{Obj: rejillaDeFotos(v, fotos, d.Teselas)})
 	return Envolver(v, false, ui.PilaBloques(bloques...))
+}
+
+// accionesAlbumVacio son «Añadir fotos» y «Subir a este álbum», del mismo ancho y una
+// debajo de otra: en los idiomas largos no caben juntas en un teléfono.
+func accionesAlbumVacio(v Vista, d AlbumAbierto) []ui.Bloque {
+	var bloques []ui.Bloque
+	if d.AlAnyadir != nil {
+		bloques = append(bloques, ui.Bloque{Obj: botonAnyadirFotos(v, d).Con(ui.Primario, ui.TallaMD), Margen: tema.Espacio(2)})
+	}
+	if d.AlSubir != nil {
+		subir := ui.NuevoBoton(v.Traduce("album.upload"), d.AlSubir).Con(ui.Secundario, ui.TallaMD).ConIcono(iconos.Subir, 0)
+		subir.Inerte = d.Subida != nil
+		bloques = append(bloques, ui.Bloque{Obj: subir})
+	}
+	return bloques
 }
 
 func botonAnyadirFotos(v Vista, d AlbumAbierto) *ui.Boton {
@@ -921,6 +1047,11 @@ func mandosAlbum(v Vista, d AlbumAbierto) []fyne.CanvasObject {
 	}
 	if d.AlAnyadir != nil {
 		mandos = append(mandos, botonAnyadirFotos(v, d).Con(ui.Fantasma, ui.TallaSM))
+	}
+	if d.AlSubir != nil {
+		subir := mandoAlbum(v, "album.upload", iconos.Subir, d.AlSubir)
+		subir.Inerte = d.Subida != nil
+		mandos = append(mandos, subir)
 	}
 	if len(d.Fotos) > 0 && d.Teselas.AlSeleccionar != nil {
 		alternar := d.Teselas.AlSeleccionar
@@ -1064,7 +1195,7 @@ const huecoMandosAlbum = 1 * 0.25 * tema.Rem
 // botonVolver es la vuelta de una cabecera: `Button variant="ghost" size="sm"` con el
 // galón delante. Era un enlace de texto con una flecha escrita («← Volver»).
 func botonVolver(v Vista, clave string, al func()) *ui.Boton {
-	return ui.NuevoBoton(v.Traduce(clave), al).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.ChevronIzquierda, 0)
+	return ui.EsAtras(ui.NuevoBoton(v.Traduce(clave), al).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.ChevronIzquierda, 0))
 }
 
 // botonPortada es «Usar como portada del álbum» en el visor de un álbum: el mando de 32
@@ -1095,26 +1226,17 @@ func compartirO(a api.Album) string {
 	return "album.share"
 }
 
-// SelectorOrdenAlbumes es «Ordenar por» con su rótulo visible, empujado a la derecha:
-// la `<label>` con el `<Select size="sm">` de la web. El rótulo es también el nombre
-// accesible del selector, que si no anunciaría solo el valor elegido.
+// SelectorOrdenAlbumes es el «Ordenar por» de los álbumes.
 func SelectorOrdenAlbumes(v Vista, o OrdenAlbum, alOrdenar func(OrdenAlbum)) fyne.CanvasObject {
-	rotulo := v.Traduce("albums.sort.label")
-	opciones := make([]string, len(OrdenesAlbum))
+	claves := make([]string, len(OrdenesAlbum))
 	for i, x := range OrdenesAlbum {
-		opciones[i] = v.Traduce("albums.sort." + string(x))
+		claves[i] = "albums.sort." + string(x)
 	}
-	sel := ui.NuevoSelector(opciones, func(i int) {
+	return selectorDeOrden(v, claves, slices.Index(OrdenesAlbum, o), func(i int) {
 		if alOrdenar != nil {
 			alOrdenar(OrdenesAlbum[i])
 		}
-	}).Con(ui.CampoSM)
-	sel.Rotulo = rotulo
-	// El `CAMPO_TACTIL` de la web: con el dedo, 44 de alto.
-	sel.Alto = ui.SueloTactil(ui.MedidaSelector(ui.CampoSM, 0).Height)
-	sel.Elegida = max(slices.Index(OrdenesAlbum, o), 0)
-	return container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 0},
-		ParrafoEn(rotulo, tema.TextoXS, ui.Normal, "text-muted", v.Variante), sel)
+	})
 }
 
 // TarjetaAlbum es una portada 4:3, con el título y el recuento debajo. Si el álbum
@@ -1122,6 +1244,10 @@ func SelectorOrdenAlbumes(v Vista, o OrdenAlbum, alOrdenar func(OrdenAlbum)) fyn
 // enlace siga vivo es lo primero que hay que poder ver al repasar los álbumes. Va
 // encima de la portada y no en el pie para no cambiar el alto de la tarjeta.
 func TarjetaAlbum(v Vista, a api.Album, alAbrir func(api.Album)) fyne.CanvasObject {
+	return tarjetaAlbum(v, a, opcionesTarjeta{AlAbrir: alAbrir})
+}
+
+func tarjetaAlbum(v Vista, a api.Album, o opcionesTarjeta) fyne.CanvasObject {
 	teca := v.Teca
 	if a.CoverAssetID == "" {
 		teca = nil
@@ -1129,28 +1255,55 @@ func TarjetaAlbum(v Vista, a api.Album, alAbrir func(api.Album)) fyne.CanvasObje
 	portada := NuevaMiniatura(api.Photo{ID: a.CoverAssetID, Name: a.Title}, teca)
 	portada.Rotulo, portada.SinMarcas = a.Title, true
 	portada.Filete = true
-	if alAbrir != nil {
-		portada.AlPulsar = func() { alAbrir(a) }
+	if o.Fijado {
+		portada.Rotulo += ", " + v.Traduce("albums.pinned")
+	}
+	if o.AlAbrir != nil {
+		portada.AlPulsar = func() { o.AlAbrir(a) }
 	}
 	var cubierta fyne.CanvasObject = portada
 	if a.CoverAssetID == "" {
 		cubierta = container.NewStack(portada, container.NewCenter(iconos.Trazo(iconos.Album, 32, "text-subtle", v.Variante).Objeto()))
 	}
 	titulo := ParrafoEn(a.Title, tema.TextoSM, ui.SemiNegrita, "text", v.Variante)
-	cuenta := ParrafoEn(Recuento(v, "albums.count", a.Count), tema.TextoXS, ui.Normal, "text-muted", v.Variante)
+	cuenta := ParrafoEn(Recuento(v, "gallery.photoCount", a.Count), tema.TextoXS, ui.Normal, "text-muted", v.Variante)
 	objs := []fyne.CanvasObject{cubierta, titulo, cuenta}
 	// Tono `info` y no `primary`: el relleno de `primary` (`selected`) es translúcido
 	// y sobre una portada la insignia desaparecía; el de `info` es opaco en los dos temas.
-	if a.Shared {
-		objs = append(objs, ui.NuevaInsignia(v.Traduce("album.shared"), ui.InsigniaInfo))
+	l := tarjetaAlbumLayout{id: a.ID, titulo: a.Title}
+	if o.Abierto {
+		borde := canvas.NewRectangle(color.NRGBA{})
+		borde.StrokeColor, borde.StrokeWidth, borde.CornerRadius = tema.Color("primary", v.Variante), 2, radioTesela
+		l.borde = borde
+		objs = append(objs, borde)
 	}
-	return container.New(tarjetaAlbumLayout{titulo: a.Title}, objs...)
+	if a.Shared {
+		l.insignia = ui.NuevaInsignia(v.Traduce("album.shared"), ui.InsigniaInfo)
+		objs = append(objs, l.insignia)
+	}
+	if o.Fijado {
+		l.chincheta = chinchetaSobreFoto()
+		objs = append(objs, l.chincheta)
+	}
+	if o.Menu != nil {
+		var mando *MandoSobreFoto
+		mando = NuevoMandoSobreFoto(iconos.Puntos, v.Traduce("gallery.more")+": "+a.Title, ui.LadoIconoSM, iconos.TallaSM, func() {
+			mostrarMenu(a.Title, mando, o.Menu())
+		})
+		l.mando = mando
+		objs = append(objs, mando)
+	}
+	return container.New(l, objs...)
 }
 
-// tarjetaAlbumLayout: portada 4:3 a todo el ancho, `mt-2` y las dos líneas. Un cuarto
-// objeto, la insignia, va en la esquina de la portada (`absolute start-2 top-2`) y se
-// pinta encima porque va el último.
-type tarjetaAlbumLayout struct{ titulo string }
+// tarjetaAlbumLayout: portada 4:3 a todo el ancho, `mt-2` y las dos líneas. Lo demás va
+// sobre la portada y se pinta encima porque va detrás en la lista: la insignia en su
+// esquina (`absolute start-2 top-2`), la chincheta enfrente, el «⋯» abajo a la derecha,
+// como el de la papelera, y el borde de la que está abierta. nil es que no lo lleva.
+type tarjetaAlbumLayout struct {
+	id, titulo                        string
+	insignia, chincheta, mando, borde fyne.CanvasObject
+}
 
 var _ fyne.Layout = tarjetaAlbumLayout{}
 
@@ -1180,10 +1333,25 @@ func (l tarjetaAlbumLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Resize(fyne.NewSize(t.Width, tema.TextoSM.Linea))
 	objs[2].Move(fyne.NewPos(0, y+tema.TextoSM.Linea))
 	objs[2].Resize(fyne.NewSize(t.Width, tema.TextoXS.Linea))
-	if len(objs) > 3 {
-		m := objs[3].MinSize()
-		objs[3].Move(fyne.NewPos(margenInsigniaAlbum, margenInsigniaAlbum))
-		objs[3].Resize(fyne.NewSize(min(m.Width, t.Width-2*margenInsigniaAlbum), m.Height))
+	if l.borde != nil {
+		l.borde.Resize(fyne.NewSize(t.Width, alto))
+	}
+	libre := t.Width - 2*margenInsigniaAlbum
+	if l.chincheta != nil {
+		m := l.chincheta.MinSize()
+		l.chincheta.Move(fyne.NewPos(t.Width-margenInsigniaAlbum-m.Width, margenInsigniaAlbum))
+		l.chincheta.Resize(m)
+		libre -= m.Width + margenInsigniaAlbum
+	}
+	if l.insignia != nil {
+		m := l.insignia.MinSize()
+		l.insignia.Move(fyne.NewPos(margenInsigniaAlbum, margenInsigniaAlbum))
+		l.insignia.Resize(fyne.NewSize(min(m.Width, libre), m.Height))
+	}
+	if l.mando != nil {
+		m := l.mando.MinSize()
+		l.mando.Move(fyne.NewPos(t.Width-tema.Espacio(1)-m.Width, alto-tema.Espacio(1)-m.Height))
+		l.mando.Resize(m)
 	}
 }
 
@@ -1200,6 +1368,8 @@ type Papelera struct {
 	Retencion int
 	// Ahora es el instante desde el que se cuentan los días; cero, el reloj.
 	Ahora time.Time
+	// Teselas son los datos del modo selección, con su barra.
+	Teselas Galeria
 
 	AlIr                  func(Seccion)
 	AlVaciar              func()
@@ -1213,6 +1383,13 @@ type Papelera struct {
 func PantallaPapelera(v Vista, d Papelera) *fyne.Container {
 	arriba := []fyne.CanvasObject{Nav(v, SecPapelera, d.AlIr)}
 	if len(d.Fotos) > 0 {
+		if d.Teselas.AlSeleccionar != nil {
+			alternar := d.Teselas.AlSeleccionar
+			if d.Teselas.EnSeleccion {
+				alternar = d.Teselas.AlSalir
+			}
+			arriba = append(arriba, ui.NuevoBoton(v.Traduce("gallery.select"), alternar).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Tic, 0))
+		}
 		if d.AlRestaurarTodo != nil {
 			arriba = append(arriba,
 				ui.NuevoBoton(v.Traduce("trash.restoreAll"), d.AlRestaurarTodo).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Deshacer, 0))
@@ -1221,7 +1398,7 @@ func PantallaPapelera(v Vista, d Papelera) *fyne.Container {
 			ui.NuevoBoton(v.Traduce("trash.empty"), d.AlVaciar).Con(ui.Peligro, ui.TallaSM).ConIcono(iconos.Papelera, 0))
 	}
 	bloques := []ui.Bloque{
-		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(arriba) - 1, Partir: true, SaltoFila: SeparacionBloque + tema.Espacio(2)}, arriba...), Margen: SeparacionBloque},
+		{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1, Partir: true, SaltoFila: SeparacionBloque + tema.Espacio(2)}, arriba...), Margen: SeparacionBloque},
 		// `min-h-5`: el aviso reserva su línea aunque esté vacío.
 		{Obj: ParrafoEn(d.Aviso, tema.TextoSM, ui.Normal, "text-muted", v.Variante), Alto: func(float32) float32 { return max(5*0.25*tema.Rem, tema.TextoSM.Linea) }},
 	}
@@ -1243,6 +1420,13 @@ func PantallaPapelera(v Vista, d Papelera) *fyne.Container {
 		plazo := ui.NuevoParrafo(v.T.T("trash.retention", i18n.Vars{"count": d.Retencion}), tema.TextoSM, ui.Normal, "text-muted", v.Variante)
 		bloques = slices.Insert(bloques, 1, bloqueLargo(plazo, 0))
 	}
+	if d.Teselas.EnSeleccion && len(d.Fotos) > 0 {
+		barra := barraSeleccion(v, d.Teselas)
+		if d.Teselas.AlBarra != nil {
+			d.Teselas.AlBarra(barra)
+		}
+		bloques = append(bloques, ui.Bloque{Obj: barra, Margen: SeparacionBloque})
+	}
 	ahora := d.Ahora
 	if ahora.IsZero() {
 		ahora = time.Now()
@@ -1258,10 +1442,19 @@ func PantallaPapelera(v Vista, d Papelera) *fyne.Container {
 // teselaPapelera es la foto al 70 % con UN mando abajo a la derecha: el «⋯» sobre foto
 // (`IconButton tone="media" size="sm"`), que abre el menú con «Restaurar» y «Borrar para
 // siempre». Eran dos botones de icono en cada tesela, que con el dedo no caben en una
-// foto vertical. Su nombre es el de la foto: es el menú DE esa foto.
+// foto vertical. Su nombre es el de la foto: es el menú DE esa foto. Mantenerla pulsada
+// empieza a seleccionar y, seleccionando, se marca como en la galería.
 func teselaPapelera(v Vista, f api.Photo, d Papelera, ahora time.Time) fyne.CanvasObject {
+	if d.Teselas.EnSeleccion {
+		m := teselaDe(v, f, d.Teselas)
+		m.Atenuada, m.SinMarcas = true, true
+		return m
+	}
 	m := NuevaMiniatura(f, v.Teca)
 	m.Atenuada, m.SinMarcas, m.Filete, m.Rotulo = true, true, true, f.Name
+	if d.Teselas.AlMantener != nil {
+		m.AlMantener = func() { d.Teselas.AlMantener(f) }
+	}
 	var mando *MandoSobreFoto
 	mando = NuevoMandoSobreFoto(iconos.Puntos, f.Name, ui.LadoIconoSM, iconos.TallaSM, func() {
 		restaurar := ui.NuevoElementoMenu(v.Traduce("trash.restore"), iconos.Deshacer, func() {
@@ -1338,8 +1531,11 @@ func (esquinaAbajo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 
 // Repetidas son los grupos de fotos que se repiten.
 type Repetidas struct {
-	Grupos       [][]api.Photo
-	Aviso, Error string
+	// Grupos son los que se proponen y Descartados, los que no; estos se ven solo con
+	// ConDescartados.
+	Grupos, Descartados [][]api.Photo
+	ConDescartados      bool
+	Error               string
 	// Trabajando inertiza los «Quedarme con esta» mientras se mandan las otras a la
 	// papelera.
 	Trabajando bool
@@ -1349,9 +1545,14 @@ type Repetidas struct {
 	AlExcluirLoteIA      func(bool)
 
 	AlIr       func(Seccion)
-	AlQuedarse func(grupo int, f api.Photo)
+	AlQuedarse func(grupo []api.Photo, f api.Photo)
+	// AlSugeridas se queda con la sugerida de cada grupo.
+	AlSugeridas func()
 	// AlComparar pone las del grupo lado a lado; nil, no se ofrece.
-	AlComparar func(grupo int)
+	AlComparar func(grupo []api.Photo)
+	// AlDescartar es «No son repetidas» y AlProponer, deshacerlo.
+	AlDescartar, AlProponer func(grupo []api.Photo)
+	AlVerDescartados        func()
 }
 
 // PantallaRepetidas monta «Fotos que se repiten»: se PROPONE y no se ejecuta, así que
@@ -1378,26 +1579,45 @@ func PantallaRepetidas(v Vista, d Repetidas) *fyne.Container {
 			Margen: SeparacionBloque,
 		})
 	}
-	bloques = append(bloques, ui.Bloque{
-		Obj:  ParrafoEn(d.Aviso, tema.TextoSM, ui.Normal, "text-muted", v.Variante),
-		Alto: func(float32) float32 { return max(5*0.25*tema.Rem, tema.TextoSM.Linea) },
-	})
 	if d.Error != "" {
 		bloques = append(bloques, ui.Bloque{Obj: ParrafoEn(d.Error, tema.TextoSM, ui.Normal, "danger-text", v.Variante), Margen: SeparacionBloque})
 	}
 	vacio := EstadoVacio(v, "dup.empty.title", "dup.empty.description", nil)
 	if cuerpo := CuerpoConEsqueleto(v, vacio, func() *ui.BloquesEsqueleto { return EsqueletoRepetidas(v, GruposEsqueletoRepetidas) }); cuerpo != nil {
-		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
-		return Envolver(v, false, ui.PilaBloques(bloques...))
+		bloques = append(bloques, ui.Bloque{Obj: cuerpo, Margen: tema.Espacio(6)})
+		return Envolver(v, false, ui.PilaBloques(append(bloques, gruposDescartados(v, d)...)...))
 	}
-	bloques = append(bloques, ui.Bloque{
-		Obj:    ParrafoEn(Recuento(v, "dup.count", len(d.Grupos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
-		Margen: tema.Espacio(3),
-	})
-	for i, g := range d.Grupos {
-		bloques = append(bloques, ui.Bloque{Obj: grupoRepetido(v, i, g, d), Margen: tema.Espacio(6)})
+	var cuantos fyne.CanvasObject = ParrafoEn(Recuento(v, "dup.count", len(d.Grupos)), tema.TextoSM, ui.Normal, "text-muted", v.Variante)
+	if len(d.Grupos) > 1 && d.AlSugeridas != nil {
+		todas := ui.NuevoBoton(v.Traduce("dup.keepAllBest"), d.AlSugeridas).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Tic, 0)
+		todas.Inerte = d.Trabajando
+		cuantos = container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1, Partir: true, SaltoFila: tema.Espacio(2)}, cuantos, todas)
 	}
-	return Envolver(v, false, ui.PilaBloques(bloques...))
+	bloques = append(bloques, ui.Bloque{Obj: cuantos, Margen: tema.Espacio(3)})
+	for _, g := range d.Grupos {
+		bloques = append(bloques, ui.Bloque{Obj: grupoRepetido(v, g, d), Margen: tema.Espacio(6)})
+	}
+	return Envolver(v, false, ui.PilaBloques(append(bloques, gruposDescartados(v, d)...)...))
+}
+
+// gruposDescartados es el pie de «Repetidas»: cuántos se han descartado en este dispositivo
+// y, si se abre, ellos con «Volver a proponer».
+func gruposDescartados(v Vista, d Repetidas) []ui.Bloque {
+	if len(d.Descartados) == 0 || d.AlVerDescartados == nil {
+		return nil
+	}
+	rotulo := v.T.T("dup.showDismissed", i18n.Vars{"count": len(d.Descartados)})
+	if d.ConDescartados {
+		rotulo = v.Traduce("dup.hideDismissed")
+	}
+	ver := ui.NuevoBoton(rotulo, d.AlVerDescartados).Con(ui.Fantasma, ui.TallaSM)
+	bloques := []ui.Bloque{{Obj: container.New(ui.Fila{}, ver), Margen: tema.Espacio(4)}}
+	if d.ConDescartados {
+		for _, g := range d.Descartados {
+			bloques = append(bloques, ui.Bloque{Obj: grupoDescartado(v, g, d), Margen: tema.Espacio(6)})
+		}
+	}
+	return bloques
 }
 
 // anchoMaximo es un `max-w-*`: el hijo ocupa todo el ancho hasta ese tope.
@@ -1418,55 +1638,135 @@ func (a anchoMaximo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // ladoRepetida es el `h-40 w-40` de la miniatura de un grupo repetido.
 const ladoRepetida = 40 * 0.25 * tema.Rem
 
-// grupoRepetido es el `<li class="border rounded-md p-3">`: las fotos con su botón en
-// `flex-wrap gap-3` y, con `mt-2`, cuántas irían a la papelera.
-func grupoRepetido(v Vista, i int, g []api.Photo, d Repetidas) fyne.CanvasObject {
-	hijos := make([]fyne.CanvasObject, 0, len(g))
-	for _, f := range g {
+// grupoRepetido es el `<li class="border rounded-md p-3">`: las fotos, cada una con lo que
+// hace falta para decidir y su botón, en `flex-wrap gap-3` y, con `mt-2`, lo que se puede
+// hacer con el grupo.
+func grupoRepetido(v Vista, g []api.Photo, d Repetidas) fyne.CanvasObject {
+	mejor := mejorDeGrupo(g)
+	hijos := make([]fyne.CanvasObject, len(g))
+	for i, f := range g {
 		m := NuevaMiniatura(f, v.Teca)
 		m.Rotulo, m.SinMarcas = f.Name, true
+		if d.AlComparar != nil && !d.Trabajando {
+			m.Rotulo = v.Traduce("gallery.compare") + ": " + textoAlternativo(f)
+			m.AlPulsar = func() { d.AlComparar(g) }
+		}
+		variante := ui.Secundario
+		c := columnaRepetida{}
+		if f.ID == mejor {
+			variante = ui.Primario
+			c.insignia = ui.NuevaInsignia(v.Traduce("dup.best"), ui.InsigniaInfo)
+		}
 		quedarse := ui.NuevoBoton(v.Traduce("dup.keep"), func() {
 			if d.AlQuedarse != nil {
-				d.AlQuedarse(i, f)
+				d.AlQuedarse(g, f)
 			}
-		}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Tic, iconos.TallaSM)
+		}).Con(variante, ui.TallaSM) // sin icono: con él, el rótulo no cabe en la columna
 		quedarse.Ancho, quedarse.Inerte = ladoRepetida, d.Trabajando
-		hijos = append(hijos, container.New(columnaRepetida{}, m, quedarse))
+		hijos[i] = c.montar(m, datosDeRepetida(v, f), quedarse)
 	}
-	fila := container.New(ui.Fila{Hueco: tema.Espacio(3)}, hijos...)
-	var pie fyne.CanvasObject = ParrafoEn(Recuento(v, "dup.trashRest", len(g)-1), tema.TextoXS, ui.Normal, "text-subtle", v.Variante)
-	if d.AlComparar != nil {
-		comparar := ui.NuevoBoton(v.Traduce("gallery.compare"), func() { d.AlComparar(i) }).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.DosPaginas, 0)
-		comparar.Inerte = d.Trabajando
-		pie = container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1}, pie, comparar)
+	var pie []fyne.CanvasObject
+	mando := func(clave string, ic iconos.Icono, al func([]api.Photo)) {
+		if al != nil {
+			b := ui.NuevoBoton(v.Traduce(clave), func() { al(g) }).Con(ui.Fantasma, ui.TallaSM).ConIcono(ic, 0)
+			b.Inerte = d.Trabajando
+			pie = append(pie, b)
+		}
 	}
-	return recuadro(v, "", "border", tema.RadioMD,
-		ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(3), Abj: tema.Espacio(3)},
-		ui.PilaBloques(ui.Bloque{Obj: fila, Margen: tema.Espacio(2)}, ui.Bloque{Obj: pie}))
+	mando("gallery.compare", iconos.DosPaginas, d.AlComparar)
+	mando("dup.dismiss", iconos.Cerrar, d.AlDescartar)
+	pie = append(pie, ParrafoEn(Recuento(v, "dup.trashRest", len(g)-1), tema.TextoXS, ui.Normal, "text-subtle", v.Variante))
+	return cajaRepetidas(v, hijos, pie)
 }
 
-// columnaRepetida es la columna `w-40` de una foto repetida: la miniatura cuadrada y,
-// con `mt-2`, el botón a todo el ancho.
-type columnaRepetida struct{}
+// grupoDescartado son las mismas fotos sin nada que decidir: solo volver a proponerlas.
+func grupoDescartado(v Vista, g []api.Photo, d Repetidas) fyne.CanvasObject {
+	hijos := make([]fyne.CanvasObject, len(g))
+	for i, f := range g {
+		m := NuevaMiniatura(f, v.Teca)
+		m.Rotulo, m.SinMarcas = f.Name, true
+		hijos[i] = columnaRepetida{}.montar(m, datosDeRepetida(v, f))
+	}
+	proponer := ui.NuevoBoton(v.Traduce("dup.restoreGroup"), func() { d.AlProponer(g) }).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Deshacer, 0)
+	return cajaRepetidas(v, hijos, []fyne.CanvasObject{proponer})
+}
+
+func cajaRepetidas(v Vista, fotos, pie []fyne.CanvasObject) fyne.CanvasObject {
+	relleno := tema.Espacio(3)
+	return recuadro(v, "", "border", tema.RadioMD, ui.Margen{Izq: relleno, Der: relleno, Arr: relleno, Abj: relleno}, ui.PilaBloques(
+		ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: len(fotos), Partir: true, SaltoFila: tema.Espacio(3)}, fotos...), Margen: tema.Espacio(2)},
+		ui.Bloque{Obj: container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(pie), Partir: true, SaltoFila: tema.Espacio(2)}, pie...)}))
+}
+
+// datosDeRepetida son sus lados y su peso y, debajo, cuándo se hizo con los segundos: las
+// repetidas son de la misma ráfaga.
+func datosDeRepetida(v Vista, f api.Photo) [2]*ui.Parrafo {
+	l, fecha := v.T.Locale(), f.TakenAt.Local()
+	linea := func(s string) *ui.Parrafo {
+		return ui.NuevoParrafo(s, tema.TextoXS, ui.Normal, "text-muted", v.Variante).Recortado(1)
+	}
+	return [2]*ui.Parrafo{
+		linea(fmtLados(f.Width, f.Height) + " · " + i18n.FormatBytes(l, float64(f.SizeBytes))),
+		linea(i18n.FormatDate(l, fecha) + ", " + horaConSegundos(l, fecha)),
+	}
+}
+
+// horaConSegundos es la hora del idioma con los segundos detrás de los minutos y su mismo
+// separador: «18:03:22», «18.03.22», «06:03:22 μμ».
+func horaConSegundos(l i18n.Locale, t time.Time) string {
+	h := i18n.FormatTimeDigits(l, t)
+	i := strings.LastIndexAny(h, "0123456789") + 1
+	return h[:i] + h[i-3:i-2] + fmt.Sprintf("%02d", t.Second()) + h[i:]
+}
+
+// columnaRepetida es la columna `w-40` de una foto repetida: la miniatura cuadrada, sus dos
+// líneas y, con `mt-2`, el botón a todo el ancho. La insignia va en su esquina.
+type columnaRepetida struct{ insignia fyne.CanvasObject }
 
 var _ fyne.Layout = columnaRepetida{}
 
-func (columnaRepetida) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	alto := ladoRepetida + tema.Espacio(2)
-	if len(objs) > 1 {
-		alto += objs[1].MinSize().Height
+func (c columnaRepetida) montar(m *Miniatura, datos [2]*ui.Parrafo, mando ...fyne.CanvasObject) *fyne.Container {
+	objs := append([]fyne.CanvasObject{m, datos[0], datos[1]}, mando...)
+	if c.insignia != nil {
+		objs = append(objs, c.insignia)
+	}
+	return container.New(c, objs...)
+}
+
+func (c columnaRepetida) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	alto := ladoRepetida + tema.Espacio(1) + 2*tema.TextoXS.Linea
+	if b := c.boton(objs); b != nil {
+		alto += tema.Espacio(2) + b.MinSize().Height
 	}
 	return fyne.NewSize(ladoRepetida, alto)
 }
 
-func (columnaRepetida) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
-	if len(objs) < 2 {
-		return
+// boton es «Quedarme con esta»; un grupo descartado no lo lleva.
+func (columnaRepetida) boton(objs []fyne.CanvasObject) fyne.CanvasObject {
+	if len(objs) < 4 {
+		return nil
 	}
+	return objs[3]
+}
+
+func (c columnaRepetida) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(fyne.NewSize(ladoRepetida, ladoRepetida))
-	objs[1].Move(fyne.NewPos(0, ladoRepetida+tema.Espacio(2)))
-	objs[1].Resize(fyne.NewSize(ladoRepetida, objs[1].MinSize().Height))
+	y := ladoRepetida + tema.Espacio(1)
+	for _, o := range objs[1:3] {
+		o.Move(fyne.NewPos(0, y))
+		o.Resize(fyne.NewSize(ladoRepetida, tema.TextoXS.Linea))
+		y += tema.TextoXS.Linea
+	}
+	if b := c.boton(objs); b != nil {
+		b.Move(fyne.NewPos(0, y+tema.Espacio(2)))
+		b.Resize(fyne.NewSize(ladoRepetida, b.MinSize().Height))
+	}
+	if c.insignia != nil {
+		m := c.insignia.MinSize()
+		c.insignia.Move(fyne.NewPos(tema.Espacio(1), tema.Espacio(1)))
+		c.insignia.Resize(fyne.NewSize(min(m.Width, ladoRepetida-2*tema.Espacio(1)), m.Height))
+	}
 }
 
 // ---- Parecidas y «por aquí» ----
@@ -1492,6 +1792,8 @@ type Encontradas struct {
 	AlAbrir      func(api.Photo)
 	AlVolver     func()
 	AlGuardar    func()
+	// AlFavorita es el corazón de cada tesela.
+	AlFavorita func(api.Photo)
 }
 
 // ladoReferencia es el `h-12 w-12` de las miniaturas de la cabecera.
@@ -1501,11 +1803,11 @@ const ladoReferencia = 12 * 0.25 * tema.Rem
 func PantallaEncontradas(v Vista, d Encontradas) *fyne.Container {
 	// Las claves van LITERALES y no compuestas: una clave armada en tiempo de ejecución
 	// no la ve el guardián de i18n.
-	titulo, claveCuenta := "similar.title", "similar.count"
+	titulo := "similar.title"
 	vacioTitulo, vacioTexto := "similar.empty.title", "similar.empty.description"
 	switch {
 	case d.Cerca:
-		titulo, claveCuenta = "nearby.title", "nearby.count"
+		titulo = "nearby.title"
 		vacioTitulo, vacioTexto = "nearby.empty.title", "nearby.empty.description"
 	case d.Varias || len(d.Referencias) > 1:
 		titulo = "similar.titleMany"
@@ -1523,7 +1825,7 @@ func PantallaEncontradas(v Vista, d Encontradas) *fyne.Container {
 		hijos = append(hijos, ParrafoEn(d.Coordenadas, tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 	}
 	if d.Fotos != nil {
-		hijos = append(hijos, ParrafoEn(Recuento(v, claveCuenta, len(d.Fotos)),
+		hijos = append(hijos, ParrafoEn(Recuento(v, "gallery.photoCount", len(d.Fotos)),
 			tema.TextoSM, ui.Normal, "text-muted", v.Variante))
 	}
 	derecha := len(hijos)
@@ -1553,7 +1855,7 @@ func PantallaEncontradas(v Vista, d Encontradas) *fyne.Container {
 		bloques = append(bloques, ui.Bloque{Obj: cuerpo})
 		return Envolver(v, false, ui.PilaBloques(bloques...))
 	}
-	bloques = append(bloques, ui.Bloque{Obj: rejillaDeFotos(v, d.Fotos, Galeria{AlAbrir: d.AlAbrir})})
+	bloques = append(bloques, ui.Bloque{Obj: rejillaDeFotos(v, d.Fotos, Galeria{AlAbrir: d.AlAbrir, AlFavorita: d.AlFavorita})})
 	return Envolver(v, false, ui.PilaBloques(bloques...))
 }
 
@@ -1566,7 +1868,7 @@ func PantallaPublica(v Vista, titulo string, cuantas int, fotos []api.Photo, alA
 	bloques := []ui.Bloque{
 		{Obj: ParrafoEn(titulo, tema.Texto2XL, ui.SemiNegrita, "text", v.Variante)},
 		{
-			Obj:    ParrafoEn(Recuento(v, "public.count", cuantas), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
+			Obj:    ParrafoEn(Recuento(v, "gallery.photoCount", cuantas), tema.TextoSM, ui.Normal, "text-muted", v.Variante),
 			Margen: SeparacionSeccion,
 		},
 	}
@@ -1590,20 +1892,9 @@ func PantallaPublica(v Vista, titulo string, cuantas int, fotos []api.Photo, alA
 	return envolverSobre(v, "bg", false, ui.PilaBloques(bloques...))
 }
 
-// VisorPublico es esa foto abierta. En la web la tesela es un enlace a la variante
-// «grande», y el navegador la enseña a ventana entera, encajada y centrada, y un clic la
-// pasa a su tamaño; aquí es lo mismo con el lienzo y la zona del visor, sin cabecera, ni
-// mandos, ni ficha, que son de quien tiene sesión. Escape la cierra (App.teclaSuelta).
-//
-// El tamaño real es el de la variante (2048 de lado mayor como mucho), no el de la foto:
-// el navegador enseña a su tamaño la imagen que abre, y lo que abre es la «grande».
-func VisorPublico(v Vista, f api.Photo, aTamanyoReal bool, alZoom func()) fyne.CanvasObject {
-	return visorSuelto(v, f, fondoSuelta.colorFondo(), aTamanyoReal, alZoom, nil, nil)
-}
-
-// visorSuelto es la foto sola sobre fondo (el del navegador con una imagen abierta sola,
-// o el `bg` del visor en un álbum compartido conmigo), con las flechas y el
-// deslizamiento del visor si hay foto a los lados.
+// visorSuelto es la foto sola sobre fondo, con las flechas y el deslizamiento del visor si
+// hay foto a los lados. El tamaño real es el de la variante «grande» (2048 de lado mayor
+// como mucho), que es la que se pide, y no el de la foto.
 func visorSuelto(v Vista, f api.Photo, fondo color.Color, aTamanyoReal bool, alZoom, anterior, siguiente func()) fyne.CanvasObject {
 	if w, h := float32(f.Width), float32(f.Height); w > 0 && h > 0 {
 		k := min(1, 2048/max(w, h))

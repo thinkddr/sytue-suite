@@ -84,7 +84,7 @@ export const lv: AppCatalog<typeof en> = {
   'denied.title': 'Jums nav atļaujas',
   'demo.denied':
     'Jums nav atļaujas skatīt šos datus. Lūdziet piekļuvi savas organizācijas administrācijai.',
-  'demo.loadError': 'Datus neizdevās ielādēt ({error}). Mēģiniet vēlreiz pēc dažām sekundēm.',
+  'demo.loadError': 'Datus neizdevās ielādēt. {error}',
   'demo.banner':
     'Demonstrācijas režīms — šie ir parauga dati. Izmaiņas netiek saglabātas, kamēr nav pievienota vadības plakne.',
   'toast.demoMode.title': 'Demonstrācijas režīms',
@@ -138,7 +138,6 @@ export const lv: AppCatalog<typeof en> = {
   'service.managed.app': 'Atvērtā koda lietotne',
   'service.status.running': 'darbojas',
   'service.status.provisioning': 'tiek sagatavots',
-  'service.status.paused': 'apturēts',
   'projects.subtitle':
     'Savienojiet repozitoriju un izvietojiet dažās sekundēs. 100% suverenitāte ES.',
   'projects.searchLabel': 'Meklēt projektu',
@@ -211,9 +210,6 @@ export const lv: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Jūsu projekts ir izveidots',
   'projects.hook.ready.desc':
     'Tas tiks izvietots automātiski pēc katra push, tiklīdz norādīsiet savam Git pakalpojuma sniedzējam, kur tos sūtīt.',
-  'projects.hook.once': 'Nokopējiet noslēpumu tagad: mēs to vairs nevarēsim parādīt',
-  'projects.hook.once.desc':
-    'Tas pierāda, ka push tiešām nāk no jūsu repozitorija. Mēs to glabājam šifrētu, un tas nekad netiek rādīts atkārtoti. Ja tas pazūd, jaunu varat ģenerēt projekta iestatījumos.',
   'projects.hook.url': 'Paziņojumu adrese',
   'projects.hook.secret': 'Parakstīšanas noslēpums',
   'projects.hook.next': 'Ko darīt tagad',
@@ -256,8 +252,6 @@ export const lv: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Katrs push uz {project} izveido priekšskatījumu; publicējiet vai atgrieziet ar vienu klikšķi.',
   'deployments.redeploy': 'Izvietot atkārtoti',
   'deployments.tab.all': 'Visas ({count})',
   'deployments.tab.production': 'Produkcija ({count})',
@@ -340,7 +334,7 @@ export const lv: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} pārstās apkalpot datplūsmu šajā projektā, un tā TLS sertifikāts tiks atsaukts. Šo darbību nevar atsaukt.',
   'env.subtitle':
-    'Tie tiek ievietoti izvietošanās; noslēpumi tiek šifrēti Secret Manager un nekad nenonāk repozitorijā.',
+    'Tie tiek ievietoti izvietošanās; noslēpumi tiek šifrēti un nekad nenonāk repozitorijā.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -398,9 +392,8 @@ export const lv: AppCatalog<typeof en> = {
     'To redz tikai zaru priekšskatījumi. Izmantojiet to, lai nepārskatītam kodam piešķirtu atsevišķus akreditācijas datus, nevis produkcijas datus.',
   'db.provision.title': 'Šim projektam vēl nav datubāzes',
   'db.provision.desc':
-    'Mēs izveidojam pārvaldītu Postgres 16 ar automātiskām rezerves kopijām un REST API. Tā paliek ES un pati savienojas ar jūsu lietotni.',
+    'Mēs izveidojam pārvaldītu Postgres 18 ar automātiskām rezerves kopijām un REST API. Tā paliek ES un pati savienojas ar jūsu lietotni.',
   'db.provision.cta': 'Izveidot datubāzi',
-  'db.provision.started': 'Veido datubāzi…',
   'db.provision.fail': 'Datubāzi neizdevās izveidot',
   'db.backup.download': 'Lejupielādēt',
   'db.backup.download.aria': 'Lejupielādēt rezerves kopiju {backup}',
@@ -420,14 +413,11 @@ export const lv: AppCatalog<typeof en> = {
   'db.drop.title': 'Dzēst šo datubāzi',
   'db.drop.desc':
     'Kopā ar to pazūd arī sējums: tabulas, rindas un jau izveidotās rezerves kopijas.',
-  'db.drop.action': 'Dzēst datubāzi',
   'db.drop.fail': 'Datubāzi neizdevās izdzēst',
-  'db.drop.confirm.title': 'Dzēst datubāzi?',
   'db.drop.confirm.body':
     'Viss saturs tiks zaudēts, un katra lietotne, kas to izmanto, uzreiz pārstās darboties. Arī rezerves kopijas atjaunot vairs nebūs iespējams.',
-  'db.drop.confirm.action': 'Dzēst neatgriezeniski',
   'db.subtitle':
-    'Pārvaldīts Postgres 16 ar automātisku REST API — dati, SQL un akreditācijas dati.',
+    'Pārvaldīts Postgres 18 ar automātisku REST API — dati, SQL un akreditācijas dati.',
   'db.tab.tables': 'Tabulas',
   'db.tab.sql': 'SQL redaktors',
   'db.tab.api': 'API un akreditācijas dati',
@@ -479,15 +469,11 @@ export const lv: AppCatalog<typeof en> = {
   'db.api.desc':
     'Katra publiskotā tabula automātiski izveido REST galapunktus. Akreditācijas dati tiek ievietoti projekta izvietošanās bez papildu iestatīšanas.',
   'db.api.restUrl': 'REST galapunkta URL',
-  'db.api.anonKey': 'anon atslēga (publiska)',
-  'db.api.serviceKey': 'service atslēga (servera pusē)',
   'db.api.reveal': 'Rādīt',
   'db.api.reveal.fail': 'Neizdevās iegūt savienojuma virkni.',
   'db.api.reveal.forbidden': 'Paroli var redzēt tikai ar īpašnieka vai administrēšanas tiesībām.',
   'db.api.connectionString': 'Savienojuma virkne',
   'db.api.examples': 'Lietošanas piemēri',
-  'db.api.secretsNote':
-    'Īstās atslēgas atrodas sadaļā Vides mainīgie (Scaleway Secret Manager). Tās nekad netiek glabātas repozitorijā.',
   'db.restore.action': 'Atjaunot',
   'db.restore.loadFail': 'Rezerves kopijas neizdevās ielādēt',
   'db.restore.started': 'Notiek atjaunošana',
@@ -509,7 +495,6 @@ export const lv: AppCatalog<typeof en> = {
   'storage.access': 'Ar S3 saderīga piekļuve',
   'storage.injected': 'ievietots projektā',
   'storage.endpoint': 'Galapunkts',
-  'storage.accessKey': 'Piekļuves atslēga',
   'storage.empty.title': 'Tukšs spainis',
   'storage.empty.desc':
     'Objektu vēl nav. Augšupielādējiet tos ar S3 saderīgo API, izmantojot augstāk norādīto galapunktu un piekļuves atslēgu.',
@@ -554,7 +539,6 @@ export const lv: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Kāds no jūsu projekta jau uzbūvētajiem attēliem.',
   'functions.field.command': 'Palaišanas komanda',
   'functions.field.command.hint': 'Nav obligāta: tikai tad, ja attēls to nepalaiž pats.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Vēl nekas nav uzbūvēts',
   'functions.noImages.desc':
     'Funkcija izpilda jau uzbūvētu kodu. Izvietojiet šo projektu vienreiz, un tā attēls parādīsies šeit.',
@@ -591,7 +575,6 @@ export const lv: AppCatalog<typeof en> = {
   'tasks.job.created': 'Darbs {name} palaists',
   'tasks.job.created.desc': 'Tas izpildās vienreiz un pēc tam apstājas pats.',
   'tasks.run.action': 'Izpildīt tagad',
-  'tasks.run.aria': 'Izpildīt {name} tagad',
   'tasks.run.done': '{name} palaists',
   'tasks.run.done.desc':
     'Tas izpildās ar to pašu attēlu un komandu kā ieplānotā izpilde. Izvadi skatiet sadaļā “Žurnāli”.',
@@ -640,8 +623,6 @@ export const lv: AppCatalog<typeof en> = {
   'tasks.delete.fail': 'Neizdevās noņemt',
   'tasks.confirm.title': 'Noņemt šo uzdevumu?',
   'tasks.confirm.body': '{name} turpmāk vairs netiks izpildīts. Jau izpildītais netiek atsaukts.',
-  'copy.manage': 'Pārvaldīt',
-  'copy.manageLabel': 'Pārvaldīt {label} sadaļā Vides mainīgie',
   'copy.copy': 'Kopēt',
   'billing.subtitle':
     'Jūsu plāns, šī perioda izdevumi un rēķini. Vienkāršas cenas par vienību, bez pārsteigumiem.',
@@ -1188,7 +1169,6 @@ export const lv: AppCatalog<typeof en> = {
   'runtime.port': 'Ports',
   'runtime.port.help':
     'Kur jūsu lietotne klausās. To nododam arī mainīgajā PORT, tāpēc, ja lietotne to ievēro, nekas nav jāmaina.',
-  'runtime.port.use': 'Izmantot {framework} ierasto portu ({port})',
   'runtime.healthPath': 'Stāvokļa pārbaudes ceļš',
   'runtime.healthPath.help':
     'To izsauc readiness un liveness pārbaudes. Tam jāatbild ar 2xx bez autentifikācijas.',
@@ -1718,8 +1698,6 @@ export const lv: AppCatalog<typeof en> = {
   'tokens.field.project.help':
     'Ja kādu izvēlaties, pilnvara nevar piekļūt nevienam citam projektam.',
   'tokens.onlyProject': 'tikai {project}',
-  'usage.byProject.partial':
-    'Ierakstu ir vairāk, nekā var nolasīt vienā reizē: šis sadalījums ir nepilnīgs.',
   'usage.csv.unit': 'Mērvienība',
   'usage.forecast': 'Prognoze mēneša beigām',
   'usage.forecast.line': 'Paredzēts: {amount} {unit} · iekļauts: {included}',
@@ -1729,4 +1707,119 @@ export const lv: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Pārsniegtu limitu {limit}',
   'usage.forecast.soon': 'Vēl nav pietiekami daudz datu, lai prognozētu mēnesi.',
   'usage.forecast.within': 'Limita {limit} robežās',
+  'service.status.failed': 'ir problēmas',
+  'service.status.deleting': 'tiek dzēsts',
+  'storage.truncated':
+    'To ir vairāk nekā {count}: ierakstiet nosaukuma sākumu, lai atrastu pārējos.',
+  'db.sql.truncated': 'Ir vēl rindas: tiek rādītas tikai pirmās.',
+  'db.sql.timedOut': 'Vaicājums ilga pārāk ilgi un tika pārtraukts.',
+  'error.invalid_state':
+    'Pašreizējā stāvoklī to nevar izdarīt. Pārlādējiet lapu, lai redzētu, kas mainījies.',
+  'error.domain_taken': 'Šo domēnu jau izmanto cits projekts.',
+  'error.public_rest_taken':
+    'Šis projekts tajā pašā adresē jau publicē citu datubāzi. Vispirms jāpārtrauc tās publicēšana.',
+  'error.deploy_frozen': 'Produkcija ir iesaldēta. Atsaldējiet to sadaļā “Izvietošanas”.',
+  'env.scopeField.help.allSecret':
+    'Noslēpums visam nonāk tikai produkcijā. Lai tas būtu arī priekšskatījumiem, pievienojiet tiem atsevišķu ar to pašu atslēgu.',
+  'person.apiToken': 'API marķieris',
+  'audit.action.deploy.create': 'Izvietošana',
+  'audit.action.deploy.rollback': 'Atgriešanās pie iepriekšējas versijas',
+  'audit.action.env.set': 'Mainīgā saglabāšana',
+  'audit.action.env.delete': 'Mainīgā dzēšana',
+  'audit.action.env.export': 'Visu mainīgo lejupielāde',
+  'audit.action.exec.open': 'Termināļa atvēršana lietotnē',
+  'audit.action.db.query': 'SQL vaicājuma izpilde',
+  'audit.action.db.credentials.reveal': 'Datubāzes paroles skatīšana',
+  'audit.action.service.provision': 'Pakalpojuma izveide',
+  'audit.action.service.delete': 'Pakalpojuma dzēšana kopā ar datiem',
+  'audit.action.storage.delete': 'Faila dzēšana',
+  'audit.action.project.update': 'Projekta iestatījumu maiņa',
+  'audit.action.domain.add': 'Domēna pievienošana',
+  'audit.action.member.invite': 'Uzaicinājuma nosūtīšana',
+  'audit.action.deploy.freeze': 'Produkcijas iesaldēšana',
+  'storage.provision.title': 'Šim projektam vēl nav krātuves',
+  'storage.provision.desc':
+    'Mēs izveidojam ar S3 saderīgu krātuvi jūsu lietotnes failiem. Tā paliek ES un pati savienojas ar lietotni.',
+  'storage.provision.cta': 'Izveidot krātuvi',
+  'storage.provision.fail': 'Krātuvi neizdevās izveidot',
+  'storage.drop.title': 'Dzēst šo krātuvi',
+  'storage.drop.desc': 'Tiek dzēsta krātuve un visi tās faili.',
+  'storage.drop.fail': 'Krātuvi neizdevās izdzēst',
+  'storage.drop.confirm.body':
+    'Visi faili tiks zaudēti, un lietotnes, kas tos izmanto, tos uzreiz vairs neatradīs.',
+  'service.preparing': 'Parasti tas aizņem dažas minūtes. Lapa atjaunojas pati.',
+  'db.noTables.title': 'Tabulu vēl nav',
+  'db.noTables.desc': 'Izveidojiet tās SQL redaktorā vai ar savas lietotnes migrācijām.',
+  'members.tokensRevoked': 'Šīs personas izveidotie API marķieri pārstāj darboties.',
+  'deployments.subtitle':
+    'Katrs push uz galveno zaru tiek publicēts, un katram PR ir savs priekšskatījums.',
+  'audit.action.deploy.unfreeze': 'Produkcijas atsaldēšana',
+  'audit.action.deploy.cancel': 'Izvietošanas atcelšana',
+  'audit.action.deploy.promote_preview': 'Priekšskatījuma pārcelšana uz produkciju',
+  'audit.action.deploy.blocked_frozen': 'Aizturēta izvietošana: produkcija ir iesaldēta',
+  'audit.action.app.restart': 'Lietotnes restartēšana',
+  'audit.action.alert.create': 'Brīdinājuma izveide',
+  'audit.action.alert.update': 'Brīdinājuma maiņa',
+  'audit.action.alert.delete': 'Brīdinājuma dzēšana',
+  'audit.action.uptime.create': 'Pieejamības pārbaudes izveide',
+  'audit.action.uptime.update': 'Pieejamības pārbaudes maiņa',
+  'audit.action.uptime.delete': 'Pieejamības pārbaudes dzēšana',
+  'audit.action.domain.verify': 'Domēna pārbaude',
+  'audit.action.db.explain': 'SQL vaicājuma analīze',
+  'audit.action.exec.close': 'Termināļa aizvēršana',
+  'audit.action.member.invitation.accept': 'Uzaicinājuma pieņemšana',
+  'audit.action.member.invitation.revoke': 'Uzaicinājuma atsaukšana',
+  'audit.action.org.update': 'Organizācijas iestatījumu maiņa',
+  'audit.action.project.clone': 'Projekta dublēšana',
+  'audit.action.project.create_from_template': 'Projekta izveide no veidnes',
+  'audit.action.project.preview_protection.enable': 'Priekšskatījumu aizsardzība ar paroli',
+  'audit.action.project.preview_protection.disable': 'Priekšskatījumu paroles noņemšana',
+  'audit.action.project.webhook_secret.rotate': 'Webhook parakstīšanas noslēpuma nomaiņa',
+  'audit.action.service.backup': 'Rezerves kopijas izveide',
+  'audit.action.service.backup.download': 'Rezerves kopijas lejupielāde',
+  'audit.action.service.run': 'Uzdevuma manuāla palaišana',
+  'audit.action.service.update': 'Pakalpojuma maiņa',
+  'audit.action.storage.presign': 'Saites uz failu pieprasīšana',
+  'spend.belowPlan':
+    'Tam jābūt vismaz jūsu plāna maksai ({base}): ar mazāku neko nevarētu izvietot.',
+  'projects.hook.once': 'Nokopējiet parakstīšanas noslēpumu',
+  'projects.hook.once.desc':
+    'Tas pierāda, ka push tiešām nāk no jūsu repozitorija. Mēs to glabājam šifrētu, un organizācijas administratori to atradīs arī projekta iestatījumos.',
+  'db.api.signNote':
+    'Bez paraksta šī API atgriež tikai to, ko publicējat ar GRANT SELECT … TO web_anon. Lietotnē nekas nav jādara: @sytue/cloud paraksta katru pieprasījumu ar atslēgu, ko lietotne saņem izvietošanas brīdī (PGRST_JWT).',
+  'db.api.internalNote': 'Šī adrese atbild tikai jūsu izvietošanām, nevis internetam.',
+  'source.github.title': 'Savienojums ar GitHub',
+  'source.github.desc':
+    'Savienojiet, lai klonētu privātu repozitoriju un katrā pull request ievietotu priekšskatījuma saiti. GitHub jautā, kuriem repozitorijiem Sytue DevX piekļūst; to kods tiek tikai lasīts.',
+  'source.github.on':
+    'Savienots: kods tiek lasīts ar GitHub lietotni, un katrs pull request saņem sava priekšskatījuma saiti.',
+  'source.github.connect': 'Savienot GitHub',
+  'source.github.disconnect': 'Atvienot',
+  'source.github.off': 'GitHub atvienots',
+  'source.github.off.desc': 'Ja repozitorijs ir privāts, nākamās izvietošanas to nevarēs klonēt.',
+  'source.github.fail': 'Savienojumu ar GitHub neizdevās mainīt',
+  'source.github.pending':
+    'Pieprasījums nosūtīts. Kad to apstiprinās šajā GitHub organizācijā, vēlreiz nospiediet “Savienot GitHub”.',
+  'source.github.denied': 'Nekas nav savienots: jūs GitHub nedevāt atļauju.',
+  'source.github.unreachable':
+    'Nav savienots: jūsu GitHub konts vai Sytue DevX lietotne nepiekļūst šim repozitorijam.',
+  'source.github.failed':
+    'Nav savienots: GitHub neatbildēja vai atļaujai beidzās termiņš. Mēģiniet vēlreiz.',
+  'source.github.again':
+    'Ja tikko GitHub devāt piekļuvi repozitorijam, vēlreiz nospiediet “Savienot GitHub” tā projekta iestatījumos.',
+  'tplw.back.denied': 'Nekas nav izveidots: jūs Sytue Git nedevāt atļauju.',
+  'tplw.back.failed':
+    'Projektu neizdevās izveidot. Pārbaudiet, vai repozitorijs jau ir jūsu Sytue Git kontā: ja ir, sāciet no jauna ar šo kodu.',
+  'db.public.open': 'Publicēt internetā',
+  'db.public.close': 'Pārtraukt publicēšanu',
+  'db.public.on': 'Šī API atbild ikvienam internetā',
+  'db.public.warn': 'Adrese atbildēs ikvienam, kas to zina, bez jūsu organizācijas pieteikšanās.',
+  'db.public.read': 'Tabulas, ko var lasīt ikviens: {tables}',
+  'db.public.write': 'Tabulas, ko var mainīt ikviens: {tables}',
+  'db.public.closed': 'Neviena tabula nav atvērta neparakstītiem pieprasījumiem.',
+  'db.public.more':
+    'Tas attiecas arī uz skatiem, ko esat atvēruši lomai web_anon, un uz shēmas public funkcijām, ko Postgres ļauj izsaukt ikvienam, kamēr šīs tiesības neatņemat.',
+  'db.public.key':
+    'Ar atslēgu PGRST_JWT var lasīt un mainīt visu: nelieciet to tīmekļa lapā vai lejupielādējamā lietotnē.',
+  'db.public.fail': 'Piekļuvi neizdevās mainīt',
 };

@@ -113,7 +113,7 @@ func TestConIndicePuestoSePreguntaQueHacerConEl(t *testing.T) {
 		t.Error("cancelar no cancela")
 	}
 	for que, quiere := range map[string]string{
-		"Sustituirlo": "Primero:0* Segundo:1*", "Ponerlos detrás": "Viejo:0 Primero:0* Segundo:1*",
+		"Sustituirlo": "Primero:0* Segundo:1*", "Ponerlos detrás": "Viejo:-1 Primero:0* Segundo:1*",
 	} {
 		pedir(que)
 		hasta(t, func() bool { return p.panel.indiceP != nil })
@@ -124,7 +124,7 @@ func TestConIndicePuestoSePreguntaQueHacerConEl(t *testing.T) {
 		botones["Cancelar"][0].AlPulsar()
 	}
 	// A mano no hay nada que contar.
-	p.panel.editarIndice()
+	p.panel.editarIndice(p.Contenido.Indice, nil)
 	if _, dice := panelAbierto(p); dice(propuestos) {
 		t.Error("al editar a mano se habla de títulos")
 	}
@@ -148,7 +148,7 @@ func TestConMuchosMarcadoresSeVeLoQueSePregunta(t *testing.T) {
 	x := p.panel.titulosP
 	x.crear()
 	al("al preguntar", fondo())
-	x.leer(marcadoresEditables(p.Contenido.Indice))
+	x.leer(p.Contenido.Indice)
 	al("al leer", fondo())
 	hasta(t, func() bool { return !x.leyendo })
 	al("lo propuesto", 0)

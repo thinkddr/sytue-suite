@@ -80,8 +80,6 @@ const PATHS = {
   // Periódico: categoría «Boletines».
   newsletter:
     'M4 5.5a1.5 1.5 0 0 1 1.5-1.5h11A1.5 1.5 0 0 1 18 5.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2ZM18 8h1.5A1.5 1.5 0 0 1 21 9.5V18a2 2 0 0 1-2 2h-3M8 8.5h6M8 12h6M8 15.5h4',
-  // Chincheta: conversación fijada arriba en Recibidos.
-  pin: 'M9 3h6l-1 6 3.5 3.5v2h-11v-2L10 9ZM12 14.5V21',
 } as const;
 
 /** Los nombres de Mail que dibuja el catálogo común. */
@@ -102,6 +100,7 @@ const DEL_COMUN = [
   'tag',
   'users',
   'search',
+  'pin',
 ] as const satisfies readonly IconName[];
 
 type Propio = keyof typeof PATHS;

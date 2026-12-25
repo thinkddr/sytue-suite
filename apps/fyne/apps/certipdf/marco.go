@@ -92,6 +92,22 @@ func estirarCaja(c CajaSVG, esquina int, dx, dy float64, conProporcion bool) Caj
 	return out
 }
 
+// recortarCaja es lo que queda de un recorte que se mueve o se estira: no pasa de lo que hay que
+// ver (`recortar` de `comentarios.ts`).
+func recortarCaja(entera, c CajaSVG, tirador int, dx, dy float64) CajaSVG {
+	if tirador < 0 {
+		c.X = max(entera.X, min(entera.X+entera.Ancho-c.Ancho, c.X+dx))
+		c.Y = max(entera.Y, min(entera.Y+entera.Alto-c.Alto, c.Y+dy))
+		return c
+	}
+	q := estirarCaja(c, tirador, dx, dy, false)
+	x, y := max(q.X, entera.X), max(q.Y, entera.Y)
+	return CajaSVG{
+		X: x, Y: y,
+		Ancho: min(q.X+q.Ancho, entera.X+entera.Ancho) - x, Alto: min(q.Y+q.Alto, entera.Y+entera.Alto) - y,
+	}
+}
+
 // estirarColumna lleva uno de los dos lados de una caja que puede estar girada, dada por sus
 // cuatro esquinas desde donde empieza el texto, y deja quieto el otro.
 func estirarColumna(q [][2]float64, lado int, dx, dy float64) {
@@ -148,6 +164,9 @@ type cogible struct {
 	proporcion bool
 	// lados: se estira también por los lados, y entonces no la guarda.
 	lados bool
+	// entera, si se está recortando, es la caja que tendría sin recortes: lo que se mueve y se
+	// estira es lo que se ve de él, y no él.
+	entera *Rect
 	// nombre es cómo se anuncia y teclas, con cuáles se mueve.
 	nombre, teclas string
 
@@ -280,7 +299,9 @@ func (m *marcoMovil) comoQueda() (CajaSVG, [][2]float64) {
 		return caja, puntos
 	}
 	nueva := moverCaja(pag, caja, m.dx, m.dy)
-	if m.tirador >= 0 {
+	if m.entera != nil {
+		nueva = recortarCaja(RectEnSVG(pag, *m.entera), caja, m.tirador, m.dx, m.dy)
+	} else if m.tirador >= 0 {
 		nueva = estirarCaja(caja, m.tirador, m.dx, m.dy, m.proporcion && !m.esRaya())
 	}
 	for i := range puntos {
@@ -388,6 +409,9 @@ func (h *Hoja) colocarOpciones(opciones fyne.CanvasObject, c CajaSVG) {
 // donde se vean mientras se vea lo elegido, y sin salirse de la hoja.
 func (m *marcoMovil) opcionesALaVista() {
 	c, z, d := m.contorno(), m.h.zoom, m.p.desplazar
+	if m.entera != nil { // sin tapar lo que se puede destapar
+		c = RectEnSVG(m.h.pagina, *m.entera)
+	}
 	m.h.colocarOpciones(m.opciones, c)
 	arriba, abajo, alto := float32(c.Y*z), float32((c.Y+c.Alto)*z), m.opciones.Size().Height
 	if d == nil || abajo-arriba <= 3*alto {
@@ -496,6 +520,9 @@ func (m *marcoMovil) guardar(conTeclado bool) {
 func (m *marcoMovil) cambio() map[string]any {
 	caja, puntos := m.comoQueda()
 	pag := m.h.pagina
+	if m.entera != nil {
+		return map[string]any{"recorte": cajaEnPDF(pag, caja)}
+	}
 	if m.tirador < 0 || m.asas == porEsquinas {
 		return map[string]any{"rect": cajaEnPDF(pag, caja)}
 	}
@@ -529,6 +556,9 @@ func (m *marcoMovil) DragEnd() { m.guardar(false) }
 
 // CancelarArrastre lo deja donde estaba.
 func (m *marcoMovil) CancelarArrastre() { m.dejar() }
+
+// SinAtras: lo elegido se mueve también si está pegado al borde.
+func (m *marcoMovil) SinAtras() bool { return !m.fijo() }
 
 // tiradorEn es el que hay en ese punto del marco, el más cercano; -1, ninguno.
 func (m *marcoMovil) tiradorEn(pos fyne.Position) int {
@@ -670,6 +700,32 @@ func (m *marcoMovil) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
+// loRecortado es, a oscuras, lo que no se ve de lo que se está recortando.
+func (m *marcoMovil) loRecortado(en func([2]float64) fyne.Position) []fyne.CanvasObject {
+	if m.entera == nil {
+		return nil
+	}
+	e, c := RectEnSVG(m.h.pagina, *m.entera), m.contorno()
+	abajo, derecha := c.Y+c.Alto, c.X+c.Ancho
+	velo := tema.Color("overlay", sobreElPapel(m.h.papel, tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+	var out []fyne.CanvasObject
+	for _, s := range []CajaSVG{
+		{X: e.X, Y: e.Y, Ancho: e.Ancho, Alto: c.Y - e.Y},
+		{X: e.X, Y: abajo, Ancho: e.Ancho, Alto: e.Y + e.Alto - abajo},
+		{X: e.X, Y: c.Y, Ancho: c.X - e.X, Alto: c.Alto},
+		{X: derecha, Y: c.Y, Ancho: e.X + e.Ancho - derecha, Alto: c.Alto},
+	} {
+		if s.Ancho <= 0 || s.Alto <= 0 {
+			continue
+		}
+		q := canvas.NewRectangle(velo)
+		q.Move(en([2]float64{s.X, s.Y}))
+		q.Resize(fyne.NewSize(float32(s.Ancho*m.h.zoom), float32(s.Alto*m.h.zoom)))
+		out = append(out, q)
+	}
+	return out
+}
+
 type marcoRenderer struct {
 	m    *marcoMovil
 	objs []fyne.CanvasObject
@@ -709,6 +765,7 @@ func (r *marcoRenderer) rehacer() {
 		q.Resize(fyne.NewSize(float32(c.Ancho*z), float32(c.Alto*z)))
 		r.objs = append(r.objs, q)
 	}
+	r.objs = append(r.objs, m.loRecortado(en)...)
 	antes := RectEnSVG(m.h.pagina, m.rect)
 	for _, s := range m.partes {
 		q := canvas.NewRectangle(color.NRGBA{R: acento.R, G: acento.G, B: acento.B, A: 60})

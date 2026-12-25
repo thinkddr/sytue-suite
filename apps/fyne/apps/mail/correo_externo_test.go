@@ -220,17 +220,32 @@ func TestExternalReconnectWithoutConfigurationClearsPreviousServers(t *testing.T
 	}
 }
 
-func TestExternalAttachmentLimitIsAppliedBeforeReadingAllFiles(t *testing.T) {
+// TestAdjuntarLosQueSePueden (M45): uno que no se puede leer no deja fuera a los demás.
+func TestAdjuntarLosQueSePueden(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "fixture.txt")
-	if err := os.WriteFile(file, []byte("too large for configured limit"), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte("contenido"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := leerAdjuntosConLimite([]string{file}, 5); err == nil {
-		t.Fatal("oversized attachment accepted")
+	got, fuera, _ := leerAdjuntos([]string{filepath.Join(dir, "no-esta.pdf"), file}, false)
+	if len(got) != 1 || got[0].Nombre != "fixture.txt" || !slices.Equal(fuera, []string{"no-esta.pdf"}) {
+		t.Fatalf("entran %v y se quedan fuera %v", got, fuera)
 	}
-	if got, err := leerAdjuntosConLimite([]string{file}, 100); err != nil || len(got) != 1 {
-		t.Fatalf("valid attachment %v %v", got, err)
+}
+
+// TestLaFotoQueNoSeReduceSeNombra: entra entera, pero se había dicho que iría sin la
+// ubicación.
+func TestLaFotoQueNoSeReduceSeNombra(t *testing.T) {
+	foto := filepath.Join(t.TempDir(), "IMG_2041.jpg")
+	if err := os.WriteFile(foto, make([]byte, pesoFotoGrande+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, fuera, fotos := leerAdjuntos([]string{foto}, true)
+	if len(got) != 1 || len(got[0].Datos) != pesoFotoGrande+1 || len(fuera) != 0 || !slices.Equal(fotos.enteras, []string{"IMG_2041.jpg"}) {
+		t.Fatalf("entran %d, fuera %v, enteras %v", len(got), fuera, fotos.enteras)
+	}
+	if _, _, fotos = leerAdjuntos([]string{foto}, false); len(fotos.enteras) != 0 {
+		t.Fatal("si se dejan como están no hay nada que avisar")
 	}
 }
 

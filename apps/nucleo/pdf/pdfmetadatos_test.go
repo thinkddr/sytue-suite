@@ -112,7 +112,7 @@ func TestEditarMetadatosNoTocaLoAnterior(t *testing.T) {
 // TestMetadatosSeLimpian: un título con controles ensucia la barra de cualquier
 // visor que lo pinte tal cual.
 func TestMetadatosSeLimpian(t *testing.T) {
-	if got := recortarMetadato("  Informe\x00\x07 anual \r\n "); got != "Informe anual" {
+	if got := recortarMetadato("  Informe\x00\x07\r\nanual\tde\n\uffff20\x7f\ufffe26\rfirmado \r\n "); got != "Informe anual de 2026 firmado" {
 		t.Errorf("recortarMetadato = %q", got)
 	}
 	largo := strings.Repeat("a", maxLargoMetadato+50)
@@ -158,51 +158,118 @@ func TestLoNuevoNoPisaElFlujoDeXref(t *testing.T) {
 }
 
 // El título es el nombre del documento y sigue con él; el autor y lo demás de /Info son
-// historial. En otro documento, o al censurar, no viaja ni el título.
+// historial, salvo que se hayan corregido en Propiedades. En otro documento, o al censurar, no
+// viaja ni el título.
 func TestElTituloSigueConElDocumento(t *testing.T) {
 	t.Parallel()
 	const titulo = "Ελληνικά (acta) é"
-	datos, _, err := EditarMetadatosPDF(docDePrueba(t, "una", "dos"), Metadatos{Titulo: new(titulo), Autor: new("Ana")})
+	todas := Metadatos{
+		Titulo: new(titulo), Autor: new("Ana"), Asunto: new("Cuentas"), Palabras: new("uno, dos"),
+		Propias: []Propiedad{{Nombre: "Nº de expediente", Valor: "X-14 (é)"}},
+	}
+	datos, _, err := EditarMetadatosPDF(docDePrueba(t, "una", "dos"), todas)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := reabrir(t, datos)
+	corregido := reabrir(t, datos)
+	// El mismo, hecho por otro programa.
+	ajeno := reabrir(t, datos)
+	info, _ := ajeno.resolver(ajeno.trailer["Info"]).(pdfDict)
+	info["Producer"] = pdfString("Otro")
+	for _, d := range []*PDFDoc{corregido, ajeno} {
+		quiere := huellaDelDocumento{Titulo: titulo}
+		if d == corregido {
+			quiere = huellaDelDocumento{Titulo: titulo, Autor: "Ana", Asunto: "Cuentas", Palabras: "uno, dos", Productor: productorSytue, Propias: todas.Propias}
+		}
+		probarLoQueQueda(t, d, quiere)
+	}
+
+	// Entero, aunque en Propiedades no se pueda escribir tanto, y en una línea.
+	largo := strings.Repeat("ñ", maxLargoMetadato+1)
+	info, _ = corregido.resolver(corregido.trailer["Info"]).(pdfDict)
+	info["Subject"], info["Notas"], info["Vacia"] = cadenaUTF16("uno\r\n"+largo), cadenaUTF16(largo), pdfString("")
+	salida, err := BorrarPaginasPDF(corregido, []int{0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := reabrir(t, salida).huellaEntera(); h.Asunto != "uno "+largo || len(h.Propias) != 2 || h.Propias[0] != (Propiedad{Nombre: "Notas", Valor: largo}) {
+		t.Errorf("quedan %d bytes del asunto y %d propias", len(h.Asunto), len(h.Propias))
+	}
+}
+
+func probarLoQueQueda(t *testing.T, d *PDFDoc, queda huellaDelDocumento) {
+	t.Helper()
 	for _, c := range []struct {
 		nombre string
 		hacer  func() ([]byte, error)
-		quiere string
+		quiere huellaDelDocumento
 	}{
 		{"comentar", func() ([]byte, error) {
 			return AnadirAnotacionesPDF(d, []Anotacion{{Tipo: AnotNota, Rect: [4]float64{10, 10, 30, 30}, Texto: "x"}})
-		}, titulo},
+		}, queda},
 		{"comprimir", func() ([]byte, error) {
 			b, _, err := ComprimirPDF(d, CompresionSinPerdida)
 			return b, err
-		}, titulo},
-		{"borrar una página", func() ([]byte, error) { return BorrarPaginasPDF(d, []int{0}) }, titulo},
-		{"reordenar", func() ([]byte, error) { return ExtraerPaginasPDF(d, []int{1, 0}) }, titulo},
-		{"extraer una página", func() ([]byte, error) { return ExtraerPaginasPDF(d, []int{0}) }, ""},
-		{"combinar", func() ([]byte, error) { return CombinarPDF(d, docDePrueba(t, "otro")) }, ""},
+		}, queda},
+		{"borrar una página", func() ([]byte, error) { return BorrarPaginasPDF(d, []int{0}) }, queda},
+		{"reordenar", func() ([]byte, error) { return ExtraerPaginasPDF(d, []int{1, 0}) }, queda},
+		{"extraer una página", func() ([]byte, error) { return ExtraerPaginasPDF(d, []int{0}) }, huellaDelDocumento{}},
+		{"combinar", func() ([]byte, error) { return CombinarPDF(d, docDePrueba(t, "otro")) }, huellaDelDocumento{}},
 		{"censurar", func() ([]byte, error) {
 			return RedactarPDF(d, []AreaRedaccion{{X1: 10, Y1: 10, X2: 30, Y2: 30}})
-		}, ""},
-		{"limpiar los metadatos", func() ([]byte, error) { return SanearMetadatosPDF(d) }, ""},
+		}, huellaDelDocumento{}},
+		{"limpiar los metadatos", func() ([]byte, error) { return SanearMetadatosPDF(d) }, huellaDelDocumento{}},
 	} {
 		salida, err := c.hacer()
 		if err != nil {
 			t.Errorf("%s: %v", c.nombre, err)
 			continue
 		}
-		if h := reabrir(t, salida).Huella(); h.Titulo != c.quiere || h.Autor != "" || h.Productor != "" {
-			t.Errorf("%s: queda %+v, y el título era %q", c.nombre, h, c.quiere)
+		if h := reabrir(t, salida).Huella(); fmt.Sprintf("%+v", h) != fmt.Sprintf("%+v", c.quiere) {
+			t.Errorf("%s: queda %+v, quería %+v", c.nombre, h, c.quiere)
 		}
 	}
 	protegido, err := ProtegerPDF(d, OpcionesProteccion{ContrasenaUsuario: "x", Permitir: PermisosTodos()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if abierto, err := LeerPDFConClave(protegido, "x"); err != nil || abierto.Huella().Titulo != titulo || bytes.Contains(protegido, cadenaUTF16(titulo)) {
+	if abierto, err := LeerPDFConClave(protegido, "x"); err != nil || abierto.Huella().Titulo != queda.Titulo || bytes.Contains(protegido, cadenaUTF16(queda.Titulo)) {
 		t.Errorf("protegido: %v", err)
+	}
+}
+
+// Uno con una página puesta dos veces, o con una escrita dentro del árbol, sigue siendo él.
+func TestElTituloDeUnoConPaginasRepetidas(t *testing.T) {
+	t.Parallel()
+	const pagina = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>"
+	for _, hijas := range []string{"3 0 R 3 0 R", "3 0 R " + pagina} {
+		d := reabrir(t, pdfMinimo(t, "<< /Size 5 /Root 1 0 R /Info 4 0 R >>", []string{
+			"<< /Type /Catalog /Pages 2 0 R /Lang (el) >>", "<< /Type /Pages /Kids [" + hijas + "] /Count 2 >>", pagina, "<< /Title (Acta) >>",
+		}))
+		if d.NumPaginas() != 2 {
+			t.Fatalf("[%s]: %d páginas", hijas, d.NumPaginas())
+		}
+		for _, c := range []struct {
+			orden          []int
+			titulo, idioma string
+		}{{[]int{0, 1}, "Acta", "el"}, {[]int{1, 0}, "Acta", "el"}, {[]int{0, 0}, "", ""}, {[]int{1}, "", ""}} {
+			out, err := ExtraerPaginasPDF(d, c.orden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h := reabrir(t, out).Huella(); h.Titulo != c.titulo || c.titulo != "" && h.Idioma != c.idioma {
+				t.Errorf("[%s] %v: %+v", hijas, c.orden, h)
+			}
+		}
+	}
+	// Las mismas páginas, pero una de otro, es otro documento.
+	a, b := docDePrueba(t, "una", "dos"), docDePrueba(t, "una", "dos")
+	e := &PDFEnsamblador{pendientes: []paginaPendiente{{origen: a}, {origen: b, indice: 1}}}
+	if e.documentoEntero() != nil {
+		t.Error("dos medios documentos pasan por uno")
+	}
+	if e.pendientes[1].origen = a; e.documentoEntero() != a {
+		t.Error("uno con todas sus páginas no se reconoce")
 	}
 }
 

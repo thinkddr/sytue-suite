@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateBases "git.sytue.eu/sytue/one/apps/nucleo/bases"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
@@ -65,7 +66,8 @@ func main() {
 	}
 	w := a.NewWindow(nombre)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
 
 	// La primera vez con las bases del almacén de antes, se pasan a la base SQLite (§5.6,
 	// plan B) enseñando cómo va, como Calendar: con 20.000 registros son unos segundos

@@ -4,7 +4,7 @@
  *
  * Lo que Mail recuerda EN ESTE DISPOSITIVO, por persona y organización: la densidad de la
  * lista, las conversaciones fijadas, los avisos de respuesta, las búsquedas, las firmas de
- * más y los dominios de fuera a los que ya se ha dicho que sí.
+ * más, los dominios de fuera a los que ya se ha dicho que sí y cómo se lee y se responde.
  *
  * No va en la bóveda por lo mismo que la ventana de deshacer (`ajustesDelDispositivo.ts`):
  * un tipo de documento nuevo dejaría sin buzón a una app sin actualizar. Se pierde que
@@ -31,6 +31,25 @@ export interface Seguimiento {
   dias: number;
 }
 
+/**
+ * «Recordármelo»: la conversación vuelve a la vista ese día sin moverse de donde está. Sin
+ * el asunto, como el seguimiento: esto se guarda en claro.
+ */
+export interface Recordatorio {
+  hilo: string;
+  /** Cuándo toca (ISO). */
+  cuando: string;
+}
+
+/** Cuándo se marca como leído lo que se abre: al momento, tras un rato, o nunca solo. */
+export type MarcarLeido = 'abrir' | 'espera' | 'mano';
+/** A quién contesta el botón principal cuando el mensaje iba a más gente. */
+export type RespuestaPorDefecto = 'una' | 'todos';
+/** Dónde entra la dirección propia al empezar un mensaje. */
+export type CopiaParaMi = 'no' | 'cc' | 'cco';
+export const TAMANOS_TEXTO = [90, 100, 115, 130, 150] as const;
+export type TamanoTexto = (typeof TAMANOS_TEXTO)[number];
+
 export interface Busquedas {
   recientes: string[];
   guardadas: string[];
@@ -49,6 +68,9 @@ export const TOPE_RECIENTES = 6;
 export const TOPE_GUARDADAS = 20;
 export const TOPE_FIRMAS = 10;
 export const TOPE_SEGUIMIENTOS = 50;
+export const TOPE_IMPORTANTES = 100;
+export const TOPE_RECORDATORIOS = 50;
+const TOPE_NOMBRE_DE_BUSQUEDA = 60;
 /** Los plazos que se ofrecen, en días. */
 export const DIAS_SEGUIMIENTO = [3, 5, 7, 14] as const;
 
@@ -95,6 +117,91 @@ export function normalizarFirmas(v: unknown): Firma[] {
     }))
     .filter((f) => f.id && f.nombre && f.texto)
     .slice(0, TOPE_FIRMAS);
+}
+
+/** Uno de los valores que se ofrecen, o el de por defecto. */
+const unoDe =
+  <T>(valores: readonly T[], porDefecto: T) =>
+  (v: unknown): T =>
+    valores.includes(v as T) ? (v as T) : porDefecto;
+
+export const normalizarMarcarLeido = unoDe<MarcarLeido>(['abrir', 'espera', 'mano'], 'abrir');
+export const normalizarTamanoTexto = unoDe<TamanoTexto>(TAMANOS_TEXTO, 100);
+export const normalizarRespuesta = unoDe<RespuestaPorDefecto>(['una', 'todos'], 'una');
+export const normalizarCopiaParaMi = unoDe<CopiaParaMi>(['no', 'cc', 'cco'], 'no');
+
+const direccion = (v: unknown): string => texto(v).trim().toLowerCase();
+
+export const normalizarImportantes = (v: unknown): string[] =>
+  cadenas(lista(v).map(direccion), TOPE_IMPORTANTES);
+
+export function normalizarRecordatorios(v: unknown): Recordatorio[] {
+  const vistos = new Set<string>();
+  return lista(v)
+    .map(objeto)
+    .map((o) => ({ hilo: texto(o.hilo), cuando: texto(o.cuando) }))
+    .filter(({ hilo, cuando }) => {
+      // `Date.parse` acepta «2026» a secas; la app nativa solo entiende la fecha entera.
+      if (!hilo || vistos.has(hilo) || !/^\d{4}-\d\d-\d\dT/.test(cuando)) return false;
+      if (Number.isNaN(Date.parse(cuando))) return false;
+      vistos.add(hilo);
+      return true;
+    })
+    .slice(0, TOPE_RECORDATORIOS);
+}
+
+export function normalizarNombresDeBusqueda(v: unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(objeto(v))
+      .map(([q, n]) => [
+        q,
+        Array.from(texto(n).trim()).slice(0, TOPE_NOMBRE_DE_BUSQUEDA).join('').trim(),
+      ])
+      .filter(([q, n]) => q && n)
+      .slice(0, TOPE_GUARDADAS) as [string, string][],
+  );
+}
+
+/** Marca o desmarca a un remitente. `null` si ya no caben más. */
+export function alternarImportante(importantes: readonly string[], de: string): string[] | null {
+  const quien = direccion(de);
+  if (importantes.includes(quien)) return importantes.filter((i) => i !== quien);
+  return importantes.length >= TOPE_IMPORTANTES ? null : [quien, ...importantes];
+}
+
+/** Pone un recordatorio, en lugar del que tuviera ese hilo. `null` si ya no caben más. */
+export function ponerRecordatorio(
+  recordatorios: readonly Recordatorio[],
+  nuevo: Recordatorio,
+): Recordatorio[] | null {
+  const otros = recordatorios.filter((r) => r.hilo !== nuevo.hilo);
+  return otros.length >= TOPE_RECORDATORIOS ? null : [nuevo, ...otros];
+}
+
+/** Los recordatorios cuya fecha ya llegó, el más antiguo primero. */
+export function recordatoriosVencidos(
+  recordatorios: readonly Recordatorio[],
+  ahora: number,
+): Recordatorio[] {
+  return recordatorios
+    .filter((r) => Date.parse(r.cuando) <= ahora)
+    .sort((a, b) => Date.parse(a.cuando) - Date.parse(b.cuando));
+}
+
+/**
+ * Los nombres con `consulta` llamada `nombre` (vacío: vuelve a verse la consulta) y sin los
+ * de búsquedas que ya no están guardadas.
+ */
+export function nombrarBusqueda(
+  nombres: Readonly<Record<string, string>>,
+  guardadas: readonly string[],
+  consulta: string,
+  nombre: string,
+): Record<string, string> {
+  const nuevos = { ...nombres, [consulta]: nombre };
+  return normalizarNombresDeBusqueda(
+    Object.fromEntries(guardadas.filter((q) => nuevos[q]).map((q) => [q, nuevos[q]])),
+  );
 }
 
 /** Fija o suelta un hilo. `null` si ya no caben más: fijarlo todo es no fijar nada. */
@@ -199,6 +306,13 @@ export const CLAVES = {
   busquedas: 'sytue.mail.busquedas',
   firmas: 'sytue.mail.firmas',
   dominios: 'sytue.mail.dominios',
+  marcarLeido: 'sytue.mail.marcarLeido',
+  tamanoTexto: 'sytue.mail.tamanoTexto',
+  respuesta: 'sytue.mail.respuesta',
+  copiaParaMi: 'sytue.mail.copiaParaMi',
+  importantes: 'sytue.mail.importantes',
+  recordatorios: 'sytue.mail.recordatorios',
+  nombresDeBusqueda: 'sytue.mail.nombresDeBusqueda',
 } as const;
 
 export function leerDelDispositivo<T>(

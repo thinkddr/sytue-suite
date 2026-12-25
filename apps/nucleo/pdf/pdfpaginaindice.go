@@ -31,7 +31,7 @@ type PaginaDeIndice struct {
 // PonerPaginaDeIndicePDF la añade, o pone al día la que hay.
 func PonerPaginaDeIndicePDF(doc *PDFDoc, o PaginaDeIndice) ([]byte, error) {
 	total := doc.NumPaginas()
-	if len(doc.IndiceDelDocumento()) == 0 {
+	if len(doc.marcadoresConTitulo()) == 0 {
 		return nil, inputError("The document has no bookmarks to list.")
 	}
 	if o.Tras < 0 || o.Tras > total {
@@ -145,12 +145,16 @@ type indiceEnHojas struct {
 	hojas   [][]entradaDeIndice
 }
 
+func (d *PDFDoc) marcadoresConTitulo() []Marcador {
+	return slices.DeleteFunc(d.IndiceDelDocumento(), func(m Marcador) bool { return strings.TrimSpace(m.Titulo) == "" })
+}
+
 func nuevoIndiceEnHojas(d *PDFDoc, p PDFPagina, titulo string) *indiceEnHojas {
 	x := &indiceEnHojas{
 		d: d, p: p, letras: nuevoLetrero(), titulo: titulo, rotulos: d.Rotulos(),
 		escala: max(math.Sqrt(p.Ancho*p.Alto/(anchoPortada*altoPortada)), 0.1),
 	}
-	marcadores := d.IndiceDelDocumento()
+	marcadores := d.marcadoresConTitulo()
 	rtl, ltr := 0, 0
 	for _, m := range marcadores {
 		a, b := direcciones([]rune(m.Titulo))

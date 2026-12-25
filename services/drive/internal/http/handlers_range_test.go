@@ -1,14 +1,49 @@
 package drivehttp
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/services/drive/internal/domain"
+	"git.sytue.eu/sytue/one/services/drive/internal/service"
 )
+
+// TestTodoContenidoVaPorTramos: lo compartido, lo de una unidad, un enlace y una versión
+// anterior se bajan igual que lo propio. Sin tramos, un vídeo compartido no deja saltar
+// de minuto y una descarga cortada empieza de cero.
+func TestTodoContenidoVaPorTramos(t *testing.T) {
+	id := uuid.New()
+	f := domain.File{ID: id, Name: "v.mp4", ContentType: "video/mp4", SizeBytes: 10, Checksum: "abc"}
+	nodo := func() service.PublicNode {
+		return service.PublicNode{File: f, Body: io.NopCloser(strings.NewReader("0123456789"))}
+	}
+	svc := &fakeSvc{
+		openFile: f, openBody: "0123456789", teamOpenFile: f, teamOpenBody: "0123456789",
+		openVer: domain.FileVersion{ContentType: "video/mp4", SizeBytes: 10, Checksum: "abc"}, openVerBody: "0123456789",
+		pubShare: domain.Share{FileID: &id}, pubTenant: "acme",
+	}
+	h := newHandlers(svc)
+	for ruta, handler := range map[string]http.HandlerFunc{
+		"compartido": h.SharedContent, "unidad": h.DownloadTeamDriveFile, "enlace": h.PublicEntry, "versión": h.DownloadFileVersion,
+	} {
+		svc.sharedNode, svc.pubNode = nodo(), nodo()
+		req := mkReq(http.MethodGet, "/x", "", map[string]string{"id": id.String(), "fileID": id.String(), "version": "1", "token": "tok"})
+		req.Header.Set("Range", "bytes=2-5")
+		rec := httptest.NewRecorder()
+		handler(rec, req)
+		if rec.Code != http.StatusPartialContent || rec.Body.String() != "2345" || rec.Header().Get("Content-Range") != "bytes 2-5/10" {
+			t.Errorf("%s: %d %q %q", ruta, rec.Code, rec.Body.String(), rec.Header().Get("Content-Range"))
+		}
+		if rec.Header().Get("ETag") != `"abc"` || rec.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment;") {
+			t.Errorf("%s: cabeceras %v", ruta, rec.Header())
+		}
+	}
+}
 
 // TestDownloadFileRange guarda lo que necesita un <video>/<audio> para buscar: un
 // Range de un tramo contesta 206 con el trozo justo, y lo que no se sabe servir

@@ -279,6 +279,9 @@ export const en = {
   'files.loadMore': 'Load more',
   'files.loadMoreFailed': 'No more files could be loaded.',
   'files.retry': 'Try again',
+  'files.waiting.network': 'Not uploaded: the connection failed.',
+  'files.waiting.space': 'Not uploaded: there is not enough space.',
+  'files.waiting.failed': 'This could not be uploaded.',
   'files.waiting.hide': 'Hide',
   'files.refresh': 'Refresh',
   'files.cancel': 'Cancel',
@@ -329,10 +332,13 @@ export const en = {
   'files.copy.noSpace': 'There is not enough space for the copy.',
   'files.copy.failed': 'The copy could not be created.',
 
+  'files.upload.moved': 'Another device deleted that folder. What you just added is in “{folder}”.',
   'files.upload.done': { one: '1 file uploaded.', other: '{count} files uploaded.' },
   'files.upload.quota': 'Quota exceeded: {uploaded} of {count} uploaded.',
   'files.upload.partial': '{uploaded} of {count} uploaded; {failed} could not be uploaded.',
 
+  'files.aside':
+    'Something in your Drive can’t be read, so it isn’t shown here. Everything else is fine.',
   'files.favorite.failed': 'Favourites could not be updated.',
   'files.star.add': 'Add “{name}” to favourites',
   'files.star.remove': 'Remove “{name}” from favourites',
@@ -611,6 +617,7 @@ export const en = {
   'trash.restore': 'Restore',
   'trash.purge': 'Delete permanently',
   'trash.restored': '“{name}” was restored.',
+  'trash.restoredAs': 'Restored as “{name}” in “{folder}”.',
   'trash.restoreConflict': 'There is already an item called “{name}” in its folder.',
   'trash.restoreFailed': 'It could not be restored.',
   'trash.purged': '“{name}” was permanently deleted.',
@@ -817,10 +824,15 @@ export const en = {
   'details.contents': 'Contents',
   'details.files': { one: '1 file', other: '{count} files' },
   'details.folders': { one: '1 folder', other: '{count} folders' },
+  'files.upload.queued': 'It will upload as soon as the current task finishes.',
+  'files.upload.andMore': 'and {count} more',
   'files.upload.canceled': {
     one: 'Upload cancelled. 1 file was uploaded.',
     other: 'Upload cancelled. {count} files were uploaded.',
   },
+  'files.download.progress': 'Downloading {name}',
+  'files.download.tooLarge':
+    '{name} is too large for the browser. Download it with the desktop app.',
   'files.copy.name': 'Copy of {name}',
   'files.copy.progress': 'Copying {current}/{total}: {name}',
   'files.copy.canceled': 'Copy cancelled.',

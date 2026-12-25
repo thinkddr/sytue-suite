@@ -41,11 +41,11 @@ import {
   Input,
   CardHeader,
   CardTitle,
-  ToastProvider,
   useToast,
   CopyField,
   Stat,
 } from '@sytue/ui';
+import Isla from './Isla.js';
 import type { Locale } from '@sytue/i18n';
 import type { AnalyticsRow, AnalyticsSite, AnalyticsView } from '../lib/analytics.js';
 import { r } from '../lib/rutas.js';
@@ -63,9 +63,9 @@ interface Props {
 
 export default function AnalyticsPanel(props: Props) {
   return (
-    <ToastProvider>
+    <Isla locale={props.locale}>
       <Inner {...props} t={useT(props.locale)} />
-    </ToastProvider>
+    </Isla>
   );
 }
 
@@ -175,6 +175,7 @@ function Inner({ projectSlug, host, view, locale, t }: Props & { t: T }) {
           <EmptyState
             icon="chart"
             title={t('analytics.unavailable.title')}
+            headingLevel={2}
             description={t('analytics.unavailable.desc')}
           />
         </CardBody>

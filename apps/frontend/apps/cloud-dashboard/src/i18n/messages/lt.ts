@@ -84,7 +84,7 @@ export const lt: AppCatalog<typeof en> = {
   'denied.title': 'Neturite leidimo',
   'demo.denied':
     'Neturite leidimo peržiūrėti šių duomenų. Prieigos paprašykite savo organizacijos administravimo.',
-  'demo.loadError': 'Nepavyko įkelti duomenų ({error}). Bandykite dar kartą po kelių sekundžių.',
+  'demo.loadError': 'Nepavyko įkelti duomenų. {error}',
   'demo.banner':
     'Demonstracinis režimas — tai pavyzdiniai duomenys. Pakeitimai neišsaugomi, kol neprijungta valdymo plokštuma.',
   'toast.demoMode.title': 'Demonstracinis režimas',
@@ -137,7 +137,6 @@ export const lt: AppCatalog<typeof en> = {
   'service.managed.app': 'Atvirojo kodo programa',
   'service.status.running': 'veikia',
   'service.status.provisioning': 'ruošiama',
-  'service.status.paused': 'pristabdyta',
   'projects.subtitle':
     'Prijunkite repozitoriją ir įdiekite per kelias sekundes. 100 % suverenumas ES.',
   'projects.searchLabel': 'Ieškoti projekto',
@@ -210,9 +209,6 @@ export const lt: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Jūsų projektas sukurtas',
   'projects.hook.ready.desc':
     'Jis bus diegiamas automatiškai po kiekvieno push, kai tik nurodysite savo Git paslaugų teikėjui, kur juos siųsti.',
-  'projects.hook.once': 'Nukopijuokite paslaptį dabar: vėl jos parodyti negalėsime',
-  'projects.hook.once.desc':
-    'Ji įrodo, kad push tikrai ateina iš jūsų repozitorijos. Saugome ją užšifruotą, ir ji daugiau niekada nerodoma. Jei ją prarasite, naują galėsite sugeneruoti projekto nustatymuose.',
   'projects.hook.url': 'Pranešimų adresas',
   'projects.hook.secret': 'Pasirašymo paslaptis',
   'projects.hook.next': 'Ką daryti dabar',
@@ -255,8 +251,6 @@ export const lt: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min.',
   'duration.minutesSeconds': '{minutes} min. {seconds} s',
-  'deployments.subtitle':
-    'Kiekvienas push į {project} sukuria peržiūrą; paskelbkite arba grąžinkite vienu spustelėjimu.',
   'deployments.redeploy': 'Diegti iš naujo',
   'deployments.tab.all': 'Visi ({count})',
   'deployments.tab.production': 'Gamybinė aplinka ({count})',
@@ -339,7 +333,7 @@ export const lt: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} nustos aptarnauti srautą šiame projekte, o jo TLS sertifikatas bus atšauktas. Šio veiksmo anuliuoti negalima.',
   'env.subtitle':
-    'Jie įterpiami į diegimus; paslaptys šifruojamos Secret Manager ir niekada nepatenka į repozitoriją.',
+    'Jie įterpiami į diegimus; paslaptys šifruojamos ir niekada nepatenka į repozitoriją.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -401,9 +395,8 @@ export const lt: AppCatalog<typeof en> = {
     'Mato tik šakų peržiūros. Naudokite, kad neperžiūrėtas kodas gautų atskirą prisijungimo duomenį vietoj gamybinio.',
   'db.provision.title': 'Šis projektas dar neturi duomenų bazės',
   'db.provision.desc':
-    'Sukuriame valdomą Postgres 16 su automatinėmis atsarginėmis kopijomis ir REST API. Ji lieka ES ir pati prisijungia prie jūsų programos.',
+    'Sukuriame valdomą Postgres 18 su automatinėmis atsarginėmis kopijomis ir REST API. Ji lieka ES ir pati prisijungia prie jūsų programos.',
   'db.provision.cta': 'Sukurti duomenų bazę',
-  'db.provision.started': 'Kuriama duomenų bazė…',
   'db.provision.fail': 'Nepavyko sukurti duomenų bazės',
   'db.backup.download': 'Atsisiųsti',
   'db.backup.download.aria': 'Atsisiųsti atsarginę kopiją {backup}',
@@ -422,14 +415,11 @@ export const lt: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Nepavyko išsaugoti tvarkaraščio',
   'db.drop.title': 'Ištrinti šią duomenų bazę',
   'db.drop.desc': 'Kartu dingsta ir tomas: lentelės, eilutės ir jau sukurtos atsarginės kopijos.',
-  'db.drop.action': 'Ištrinti duomenų bazę',
   'db.drop.fail': 'Nepavyko ištrinti duomenų bazės',
-  'db.drop.confirm.title': 'Ištrinti duomenų bazę?',
   'db.drop.confirm.body':
     'Visas turinys bus prarastas, o bet kuri ją naudojanti programa iš karto nustos veikti. Atkurti atsarginės kopijos taip pat nebus galima.',
-  'db.drop.confirm.action': 'Ištrinti visam laikui',
   'db.subtitle':
-    'Valdomas Postgres 16 su automatiniu REST API — duomenys, SQL ir prisijungimo duomenys.',
+    'Valdomas Postgres 18 su automatiniu REST API — duomenys, SQL ir prisijungimo duomenys.',
   'db.tab.tables': 'Lentelės',
   'db.tab.sql': 'SQL redaktorius',
   'db.tab.api': 'API ir prisijungimo duomenys',
@@ -487,16 +477,12 @@ export const lt: AppCatalog<typeof en> = {
   'db.api.desc':
     'Kiekviena atverta lentelė automatiškai sukuria REST galinius taškus. Prisijungimo duomenys įterpiami į projekto diegimus be papildomos sąrankos.',
   'db.api.restUrl': 'REST galinio taško URL',
-  'db.api.anonKey': 'anon raktas (viešas)',
-  'db.api.serviceKey': 'service raktas (serverio pusėje)',
   'db.api.reveal': 'Rodyti',
   'db.api.reveal.fail': 'Nepavyko gauti prisijungimo eilutės.',
   'db.api.reveal.forbidden':
     'Slaptažodį matyti galima tik su savininko ar administravimo teisėmis.',
   'db.api.connectionString': 'Prisijungimo eilutė',
   'db.api.examples': 'Naudojimo pavyzdžiai',
-  'db.api.secretsNote':
-    'Tikrieji raktai saugomi skiltyje Aplinkos kintamieji (Scaleway Secret Manager). Jie niekada nesaugomi repozitorijoje.',
   'db.restore.action': 'Atkurti',
   'db.restore.loadFail': 'Nepavyko įkelti atsarginių kopijų',
   'db.restore.started': 'Atkūrimas vyksta',
@@ -518,7 +504,6 @@ export const lt: AppCatalog<typeof en> = {
   'storage.access': 'Su S3 suderinama prieiga',
   'storage.injected': 'įterpta į projektą',
   'storage.endpoint': 'Galinis taškas',
-  'storage.accessKey': 'Prieigos raktas',
   'storage.empty.title': 'Tuščias kibiras',
   'storage.empty.desc':
     'Objektų dar nėra. Įkelkite juos su S3 suderinamu API per viršuje nurodytą galinį tašką ir prieigos raktą.',
@@ -564,7 +549,6 @@ export const lt: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Vienas iš jūsų projekto jau surinktų atvaizdų.',
   'functions.field.command': 'Paleidimo komanda',
   'functions.field.command.hint': 'Neprivaloma: tik jei atvaizdas jos nepaleidžia pats.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Kol kas nieko nesurinkta',
   'functions.noImages.desc':
     'Funkcija vykdo jau surinktą kodą. Įdiekite šį projektą vieną kartą, ir jo atvaizdas pasirodys čia.',
@@ -601,7 +585,6 @@ export const lt: AppCatalog<typeof en> = {
   'tasks.job.created': 'Užduotis {name} paleista',
   'tasks.job.created.desc': 'Ji vykdoma vieną kartą ir sustoja savaime.',
   'tasks.run.action': 'Vykdyti dabar',
-  'tasks.run.aria': 'Vykdyti {name} dabar',
   'tasks.run.done': '{name} paleista',
   'tasks.run.done.desc':
     'Vykdoma su tuo pačiu atvaizdu ir komanda kaip suplanuotas vykdymas. Išvestį rasite skiltyje „Žurnalai“.',
@@ -650,8 +633,6 @@ export const lt: AppCatalog<typeof en> = {
   'tasks.delete.fail': 'Nepavyko pašalinti',
   'tasks.confirm.title': 'Pašalinti šią užduotį?',
   'tasks.confirm.body': '{name} nuo šiol nebebus vykdoma. Tai, kas jau įvykdyta, neanuliuojama.',
-  'copy.manage': 'Tvarkyti',
-  'copy.manageLabel': 'Tvarkyti {label} skiltyje Aplinkos kintamieji',
   'copy.copy': 'Kopijuoti',
   'billing.subtitle':
     'Jūsų planas, šio laikotarpio išlaidos ir sąskaitos. Paprastos kainos už vienetą, be staigmenų.',
@@ -1211,7 +1192,6 @@ export const lt: AppCatalog<typeof en> = {
   'runtime.port': 'Prievadas',
   'runtime.port.help':
     'Kur klausosi jūsų programa. Jį perduodame ir kintamajame PORT, tad jei jį naudojate, nieko keisti nereikia.',
-  'runtime.port.use': 'Naudoti įprastą {framework} prievadą ({port})',
   'runtime.healthPath': 'Būsenos patikros kelias',
   'runtime.healthPath.help':
     'Jį kviečia readiness ir liveness patikros. Jis turi atsakyti 2xx be autentifikavimo.',
@@ -1746,8 +1726,6 @@ export const lt: AppCatalog<typeof en> = {
   'tokens.field.project.help':
     'Pasirinkus vieną, prieigos raktas negali pasiekti jokio kito projekto.',
   'tokens.onlyProject': 'tik {project}',
-  'usage.byProject.partial':
-    'Įrašų yra daugiau, nei galima perskaityti vienu kartu: šis paskirstymas neišsamus.',
   'usage.csv.unit': 'Vienetas',
   'usage.forecast': 'Prognozė mėnesio pabaigai',
   'usage.forecast.line': 'Numatyta: {amount} {unit} · įskaičiuota: {included}',
@@ -1757,4 +1735,118 @@ export const lt: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Viršytų {limit} ribą',
   'usage.forecast.soon': 'Mėnesiui prognozuoti dar nepakanka duomenų.',
   'usage.forecast.within': 'Neviršija {limit} ribos',
+  'service.status.failed': 'yra problemų',
+  'service.status.deleting': 'šalinama',
+  'storage.truncated': 'Jų yra daugiau nei {count}: kitus rasite įvedę pavadinimo pradžią.',
+  'db.sql.truncated': 'Yra daugiau eilučių: rodomos tik pirmosios.',
+  'db.sql.timedOut': 'Užklausa truko per ilgai ir buvo nutraukta.',
+  'error.invalid_state':
+    'Dabartinės būsenos to padaryti negalima. Įkelkite puslapį iš naujo ir pamatysite, kas pasikeitė.',
+  'error.domain_taken': 'Šį domeną jau naudoja kitas projektas.',
+  'error.public_rest_taken':
+    'Šis projektas tuo pačiu adresu jau skelbia kitą duomenų bazę. Pirmiausia reikia nustoti ją skelbti.',
+  'error.deploy_frozen': 'Gamybinė aplinka įšaldyta. Atšaldykite ją skiltyje „Diegimai“.',
+  'env.scopeField.help.allSecret':
+    'Viskam skirta paslaptis pasiekia tik gamybinę aplinką. Kad ją turėtų ir peržiūros, pridėkite kitą su tuo pačiu raktu tik joms.',
+  'person.apiToken': 'API prieigos raktas',
+  'audit.action.deploy.create': 'Įdiegimas',
+  'audit.action.deploy.rollback': 'Grįžimas prie ankstesnės versijos',
+  'audit.action.env.set': 'Kintamojo įrašymas',
+  'audit.action.env.delete': 'Kintamojo ištrynimas',
+  'audit.action.env.export': 'Visų kintamųjų atsisiuntimas',
+  'audit.action.exec.open': 'Terminalo atidarymas programoje',
+  'audit.action.db.query': 'SQL užklausos vykdymas',
+  'audit.action.db.credentials.reveal': 'Duomenų bazės slaptažodžio peržiūra',
+  'audit.action.service.provision': 'Paslaugos sukūrimas',
+  'audit.action.service.delete': 'Paslaugos ištrynimas su duomenimis',
+  'audit.action.storage.delete': 'Failo ištrynimas',
+  'audit.action.project.update': 'Projekto nustatymų pakeitimas',
+  'audit.action.domain.add': 'Domeno pridėjimas',
+  'audit.action.member.invite': 'Kvietimo išsiuntimas',
+  'audit.action.deploy.freeze': 'Gamybinės aplinkos užšaldymas',
+  'storage.provision.title': 'Šis projektas dar neturi saugyklos',
+  'storage.provision.desc':
+    'Sukuriame su S3 suderinamą saugyklą jūsų programos failams. Ji lieka ES ir pati prisijungia prie programos.',
+  'storage.provision.cta': 'Sukurti saugyklą',
+  'storage.provision.fail': 'Nepavyko sukurti saugyklos',
+  'storage.drop.title': 'Ištrinti šią saugyklą',
+  'storage.drop.desc': 'Ištrinama saugykla ir visi joje esantys failai.',
+  'storage.drop.fail': 'Nepavyko ištrinti saugyklos',
+  'storage.drop.confirm.body':
+    'Visi failai bus prarasti, o juos naudojančios programos iš karto jų neberas.',
+  'service.preparing': 'Paprastai tai trunka kelias minutes. Puslapis atsinaujina pats.',
+  'db.noTables.title': 'Lentelių dar nėra',
+  'db.noTables.desc': 'Sukurkite jas SQL rengyklėje arba savo programos migracijomis.',
+  'members.tokensRevoked': 'Šio asmens sukurti API prieigos raktai nustoja veikti.',
+  'deployments.subtitle':
+    'Kiekvienas push į pagrindinę šaką paskelbiamas, o kiekvienas PR gauna savo peržiūrą.',
+  'audit.action.deploy.unfreeze': 'Gamybinės aplinkos atšildymas',
+  'audit.action.deploy.cancel': 'Diegimo atšaukimas',
+  'audit.action.deploy.promote_preview': 'Peržiūros perkėlimas į gamybinę aplinką',
+  'audit.action.deploy.blocked_frozen': 'Sulaikytas diegimas: gamybinė aplinka užšaldyta',
+  'audit.action.app.restart': 'Programos paleidimas iš naujo',
+  'audit.action.alert.create': 'Įspėjimo sukūrimas',
+  'audit.action.alert.update': 'Įspėjimo pakeitimas',
+  'audit.action.alert.delete': 'Įspėjimo ištrynimas',
+  'audit.action.uptime.create': 'Pasiekiamumo patikros sukūrimas',
+  'audit.action.uptime.update': 'Pasiekiamumo patikros pakeitimas',
+  'audit.action.uptime.delete': 'Pasiekiamumo patikros ištrynimas',
+  'audit.action.domain.verify': 'Domeno patikrinimas',
+  'audit.action.db.explain': 'SQL užklausos analizė',
+  'audit.action.exec.close': 'Terminalo uždarymas',
+  'audit.action.member.invitation.accept': 'Kvietimo priėmimas',
+  'audit.action.member.invitation.revoke': 'Kvietimo atšaukimas',
+  'audit.action.org.update': 'Organizacijos nustatymų pakeitimas',
+  'audit.action.project.clone': 'Projekto dubliavimas',
+  'audit.action.project.create_from_template': 'Projekto sukūrimas iš šablono',
+  'audit.action.project.preview_protection.enable': 'Peržiūrų apsaugojimas slaptažodžiu',
+  'audit.action.project.preview_protection.disable': 'Peržiūrų slaptažodžio pašalinimas',
+  'audit.action.project.webhook_secret.rotate': '„Webhook“ pasirašymo paslapties pakeitimas',
+  'audit.action.service.backup': 'Atsarginės kopijos sukūrimas',
+  'audit.action.service.backup.download': 'Atsarginės kopijos atsisiuntimas',
+  'audit.action.service.run': 'Užduoties paleidimas rankiniu būdu',
+  'audit.action.service.update': 'Paslaugos pakeitimas',
+  'audit.action.storage.presign': 'Nuorodos į failą užklausa',
+  'spend.belowPlan':
+    'Turi būti ne mažesnis už jūsų plano mokestį ({base}): su mažesniu nieko nebūtų galima įdiegti.',
+  'projects.hook.once': 'Nukopijuokite pasirašymo paslaptį',
+  'projects.hook.once.desc':
+    'Ji įrodo, kad „push“ tikrai ateina iš jūsų saugyklos. Saugome ją užšifruotą, o organizacijos administratoriai ją ras ir projekto nustatymuose.',
+  'db.api.signNote':
+    'Be parašo ši API grąžina tik tai, ką paskelbiate su GRANT SELECT … TO web_anon. Programoje nieko daryti nereikia: @sytue/cloud pasirašo kiekvieną užklausą raktu, kurį programa gauna diegiant (PGRST_JWT).',
+  'db.api.internalNote': 'Šis adresas atsako tik jūsų diegimams, ne internetui.',
+  'source.github.title': 'Ryšys su „GitHub“',
+  'source.github.desc':
+    'Prijunkite, kad galėtumėte klonuoti privačią repozitoriją ir kiekviename pull request palikti peržiūros nuorodą. „GitHub“ klausia, kurias repozitorijas pasiekia „Sytue DevX“; jų kodas tik skaitomas.',
+  'source.github.on':
+    'Prijungta: kodas skaitomas per „GitHub“ programą, o kiekvienas pull request gauna savo peržiūros nuorodą.',
+  'source.github.connect': 'Prijungti „GitHub“',
+  'source.github.disconnect': 'Atjungti',
+  'source.github.off': '„GitHub“ atjungta',
+  'source.github.off.desc': 'Jei repozitorija privati, kiti diegimai negalės jos klonuoti.',
+  'source.github.fail': 'Nepavyko pakeisti ryšio su „GitHub“',
+  'source.github.pending':
+    'Prašymas išsiųstas. Kai jį patvirtins toje „GitHub“ organizacijoje, dar kartą paspauskite „Prijungti GitHub“.',
+  'source.github.denied': 'Niekas neprijungta: „GitHub“ svetainėje nedavėte leidimo.',
+  'source.github.unreachable':
+    'Neprijungta: jūsų „GitHub“ paskyra arba „Sytue DevX“ programa nepasiekia šios repozitorijos.',
+  'source.github.failed':
+    'Neprijungta: „GitHub“ neatsakė arba baigėsi leidimo galiojimas. Bandykite dar kartą.',
+  'source.github.again':
+    'Jei ką tik „GitHub“ svetainėje suteikėte prieigą prie repozitorijos, jos projekto nustatymuose dar kartą paspauskite „Prijungti GitHub“.',
+  'tplw.back.denied': 'Niekas nesukurta: „Sytue Git“ nedavėte leidimo.',
+  'tplw.back.failed':
+    'Nepavyko sukurti projekto. Pažiūrėkite, ar repozitorija jau yra jūsų „Sytue Git“ paskyroje: jei yra, pradėkite iš naujo su tuo kodu.',
+  'db.public.open': 'Skelbti internete',
+  'db.public.close': 'Nebeskelbti',
+  'db.public.on': 'Ši API atsako visiem internete',
+  'db.public.warn': 'Adresas atsakys visiems, kas jį žino, be jūsų organizacijos prisijungimo.',
+  'db.public.read': 'Lentelės, kurias gali skaityti visi: {tables}',
+  'db.public.write': 'Lentelės, kurias gali keisti visi: {tables}',
+  'db.public.closed': 'Nė viena lentelė neatverta nepasirašytoms užklausoms.',
+  'db.public.more':
+    'Tai galioja ir rodiniams, kuriuos atvėrėte rolei web_anon, ir schemos public funkcijoms, kurias „Postgres“ leidžia kviesti visiems, kol šios teisės neatimate.',
+  'db.public.key':
+    'Su raktu PGRST_JWT galima skaityti ir keisti viską: nedėkite jo į tinklalapį ar atsisiunčiamą programą.',
+  'db.public.fail': 'Prieigos pakeisti nepavyko',
 };

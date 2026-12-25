@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 /*
@@ -50,10 +51,14 @@ type dialogoAbierto struct {
 	botonAplicar *ui.Boton
 	// fallo es por qué no se ha podido aplicar lo último que se pidió: va en el pie.
 	fallo string
+	// alPegar es Ctrl+V con el cuerpo pintado, sin estar escribiendo.
+	alPegar func()
 	// paso es el de una acción: lo elegido no se aplica, se le contesta. Y debajo, el
 	// diálogo desde el que se abrió.
 	paso   *pasoEnCurso
 	debajo *dialogoAbierto
+	// espera es lo que se ha pedido por su nombre y aún no está (funciones.go).
+	espera *sitioEsperado
 }
 
 // total son las páginas entre las que se elige: en una acción, de qué documentos serán no
@@ -118,7 +123,9 @@ func (p *Pantalla) mostrarDialogoDe(d Dialogo, campo *Campo, paso *pasoEnCurso) 
 		a.pintar = nuevoDialogoVersiones(a).vista
 	case DialogoCopiaDeImprenta:
 		a.pintar = nuevaCopiaParaImprenta(a, papelDeImprenta{}).vista
-	case SinDialogo, DialogoPaginas, DialogoDividir, DialogoRecomponer, DialogoRotulos, DialogoImagenes, DialogoResumen, DialogoRecuento, DialogoTransiciones, DialogoAcciones, DialogoComparar:
+	case DialogoExportar: // solo como paso: suelto lo abre abrirDialogoDeVista
+		a.pintar = nuevoDialogoExportar(a).vista
+	case SinDialogo, DialogoPaginas, DialogoDividir, DialogoRecomponer, DialogoRotulos, DialogoImagenes, DialogoResumen, DialogoRecuento, DialogoTransiciones, DialogoAcciones, DialogoComparar, DialogoEnImagenes:
 		return // los de la vista ya los ha abierto abrirDialogoDeVista
 	}
 	titulo := p.t("pdf.dialog." + nombreDialogo[d] + ".title")
@@ -157,7 +164,9 @@ func (a *dialogoAbierto) rehacer() {
 	if a.pintar == nil {
 		return // aún se está montando: un campo que ya trae algo avisa al ponérselo
 	}
-	a.enviar, a.pie, a.botonAplicar = nil, nil, nil
+	a.seguirEsperando()
+	foco := ui.RecordarFoco(a.cuerpo, a.cuerpo.Objects)
+	a.enviar, a.pie, a.botonAplicar, a.alPegar = nil, nil, nil, nil
 	cuerpo := a.pintar(a.ancho())
 	if a.paso != nil && a.paso.guardar {
 		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(3)}, textoDeDialogo(a.t("pdf.actions.step.note"), a.ancho()), cuerpo)
@@ -168,9 +177,11 @@ func (a *dialogoAbierto) rehacer() {
 	}
 	a.cuerpo.Objects = []fyne.CanvasObject{cuerpo}
 	a.cuerpo.Refresh()
+	foco.Devolver(a.cuerpo.Objects)
 	if a.dlg != nil {
 		a.dlg.CambiarPie(a.pieConFallo())
 	}
+	a.verLoEsperado()
 }
 
 // pieConFallo son los botones y, encima, por qué no se ha podido aplicar.
@@ -289,7 +300,7 @@ func conRotulo(rotulo string, controles ...fyne.CanvasObject) *fyne.Container {
 // campoDialogo es `border-border bg-surface text-text rounded-md border px-2 py-1.5
 // text-sm`: 32 px de alto (18 de línea, 12 de relleno y 2 de borde).
 func campoDialogo() ui.CampoPropio {
-	return ui.CampoPropio{MargenX: tema.Espacio(2), MargenY: tema.Espacio(1.5), Texto: tema.TextoSM, Borde: "border", MarcaDelTexto: true}
+	return ui.CampoPropio{MargenX: tema.Espacio(2), MargenY: tema.Espacio(1.5), Texto: tema.TextoSM, Borde: "border", MarcaDelTexto: true, Tactil: true}
 }
 
 // entradaDialogo es un `<input>` de los diálogos, a todo el ancho.
@@ -310,7 +321,7 @@ func selectorDialogo(opciones []string, elegida int, ancho float32, alElegir fun
 	s.Elegida = elegida
 	c := campoDialogo()
 	c.Radio = tema.RadioMD
-	s.Propio = &ui.SelectorPropio{Campo: c, Alto: altoSelectNativoSM}
+	s.Propio = &ui.SelectorPropio{Campo: c, Alto: ui.SueloTactil(altoSelectNativoSM)}
 	s.Ancho = ancho
 	return s
 }
@@ -378,7 +389,7 @@ func opcionesDeRadio(rotulos []string, elegida, columnas int, ancho float32, alE
 	for i, r := range rotulos {
 		k := i
 		o := NuevaAccion(r, func() { alElegir(k) }).ConBorde()
-		o.Peso, o.Ancho, o.FondoEncima, o.Tinta = ui.Normal, cada, "", "text-muted"
+		o.Peso, o.Ancho, o.FondoEncima, o.Tinta, o.Elige, o.Envuelto = ui.Normal, cada, "", "text-muted", true, true
 		if i == elegida {
 			o.Borde, o.Fondo, o.Tinta = "border-strong", "selected", "text"
 		}
@@ -406,8 +417,8 @@ type dialogoOrganizar struct {
 	a       *dialogoAbierto
 	op      string
 	grados  int
-	paginas *ui.Entrada
-	otros   *ui.AreaTexto
+	paginas *campoDePaginas
+	otros   *otrosFicheros
 	// Insertar: de dónde salen las páginas, detrás de cuál van y cuántas en blanco.
 	origen        string
 	tras, cuantas *ui.Entrada
@@ -418,11 +429,14 @@ type dialogoOrganizar struct {
 }
 
 func nuevoDialogoOrganizar(a *dialogoAbierto) *dialogoOrganizar {
-	o := &dialogoOrganizar{a: a, op: "extraer", grados: 90, origen: origenesInsertar[0]}
-	// En una acción, lo que se hace con cualquier documento: girarlo.
+	o := &dialogoOrganizar{a: a, op: "extraer", grados: 90, origen: origenesInsertar[0], paginas: a.campoConCuales(), otros: nuevosOtrosFicheros(a)}
+	// En una acción, lo que se hace con cualquier documento: girarlo o invertirlo.
 	if x := a.paso; x != nil {
-		o.op, o.paginas = "rotar", entradaDialogo("1,3,5-8", 0)
-		o.paginas.PonerTexto(x.Campos["paginas"])
+		o.op = "rotar"
+		if x.Campos["op"] == "invertir" {
+			o.op = "invertir"
+		}
+		o.paginas.poner(x.Campos["paginas"])
 		if g, err := strconv.Atoi(x.Campos["grados"]); err == nil {
 			o.grados = g
 		}
@@ -430,7 +444,10 @@ func nuevoDialogoOrganizar(a *dialogoAbierto) *dialogoOrganizar {
 	return o
 }
 
-var opsOrganizar = []string{"extraer", "borrar", "rotar", "combinar", "insertar", "reemplazar"}
+var opsOrganizar = []string{"extraer", "borrar", "rotar", "invertir", "combinar", "insertar", "reemplazar"}
+
+// conTodas: sin decir cuáles, son todas.
+func (o *dialogoOrganizar) conTodas() bool { return o.op == "rotar" || o.op == "invertir" }
 
 // origenesInsertar son `ORIGENES_INSERTAR` de la web (`insertar.ts`): el sufijo de su
 // rótulo.
@@ -510,49 +527,35 @@ func (o *dialogoOrganizar) vista(ancho float32) fyne.CanvasObject {
 // quitan, con los capítulos del índice para no contarlas.
 func (o *dialogoOrganizar) quePaginas(ancho float32) fyne.CanvasObject {
 	a, c := o.a, o.a.p.Contenido
-	if o.paginas == nil {
-		o.paginas = entradaDialogo("1,3,5-8", ancho)
+	// Reemplazar y duplicar ponen otras donde estaban esas: van por su número.
+	o.paginas.conCuales = o.op != "reemplazar" && o.op != "insertar"
+	vacio := ""
+	if o.conTodas() {
+		vacio = a.t("pdf.insert.fromHint")
 	}
-	o.paginas.Ancho = ancho
-	controles := []fyne.CanvasObject{o.paginas}
-	if o.op == "rotar" {
-		controles = append(controles, notaDialogo(a.t("pdf.insert.fromHint"), ancho))
-	}
-	if tramos := tramosDelIndice(c.Indice, c.Total); a.paso == nil && len(tramos) > 1 {
-		controles = append(controles, container.New(ui.Margen{Arr: tema.Espacio(1)}, container.New(ui.Columna{Hueco: tema.Espacio(1)},
-			ui.NuevoRotulo(a.t("pdf.split.byOutline"), tema.Texto2XS, ui.Normal, "text-subtle"),
-			o.botonesDeTramos(tramos, ancho))))
-	}
-	rotulo := "pdf.dialog.organizar.pages"
+	o.paginas.rotulo = ""
 	if o.op == "reemplazar" {
-		rotulo = "pdf.insert.replaced"
+		o.paginas.rotulo = "pdf.insert.replaced"
 	}
-	return conRotulo(a.t(rotulo), controles...)
+	campo := o.paginas.vistaCon(a.p.tv, vacio, ancho)
+	if tramos := tramosDelIndice(c.Indice, c.Total); a.paso == nil && len(tramos) > 1 {
+		campo = container.New(ui.Columna{Hueco: tema.Espacio(4)}, campo, container.New(ui.Columna{Hueco: tema.Espacio(1)},
+			ui.NuevoRotulo(a.t("pdf.split.byOutline"), tema.Texto2XS, ui.Normal, "text-subtle"),
+			o.botonesDeTramos(tramos, ancho)))
+	}
+	return campo
 }
 
-// queFicheros son las rutas de Drive de los que se combinan o de los que salen las
-// páginas nuevas.
+// queFicheros son los que se combinan o de los que salen las páginas nuevas.
 func (o *dialogoOrganizar) queFicheros(ancho float32) fyne.CanvasObject {
-	a := o.a
-	if o.otros == nil {
-		o.otros = ui.NuevaAreaTexto("/Documentos/anexo-1.pdf\n/Fotos/recibo.jpg")
-		o.otros.Filas = 3
-		o.otros.ConPropia(campoDialogo())
-		o.otros.Radio, o.otros.Ancho = tema.RadioMD, ancho
-	}
-	o.otros.AlCambiar(nil)
+	rotulo := "pdf.dialog.organizar.others"
 	switch o.op {
 	case "insertar":
-		return conRotulo(a.t("pdf.insert.filesList"), o.otros)
+		rotulo = "pdf.insert.filesList"
 	case "reemplazar":
-		return conRotulo(a.t("pdf.insert.newList"), o.otros)
+		rotulo = "pdf.insert.newList"
 	}
-	pista := notaDialogo(a.p.tv("pdf.dialog.organizar.othersHint", i18n.Vars{"n": len(o.rutasEscritas())}), ancho)
-	o.otros.AlCambiar(func(string) {
-		pista.Texto = a.p.tv("pdf.dialog.organizar.othersHint", i18n.Vars{"n": len(o.rutasEscritas())})
-		pista.Refresh()
-	})
-	return conRotulo(a.t("pdf.dialog.organizar.others"), o.otros, pista)
+	return o.otros.vista(rotulo, o.op == motor.PageCombination, ancho)
 }
 
 // queInsertar son los campos propios de insertar: qué, detrás de qué página —se propone
@@ -579,29 +582,14 @@ func (o *dialogoOrganizar) queInsertar(ancho float32) []fyne.CanvasObject {
 	return partes
 }
 
-// rutasEscritas son las líneas no vacías de «los demás»: el orden es el escrito.
-func (o *dialogoOrganizar) rutasEscritas() []string {
-	if o.otros == nil {
-		return nil
-	}
-	var r []string
-	for l := range strings.SplitSeq(o.otros.Texto(), "\n") {
-		if l = strings.TrimSpace(l); l != "" {
-			r = append(r, l)
-		}
-	}
-	return r
-}
-
 // botonesDeTramos son los capítulos del índice, cada uno con su rango: un clic lo pone
 // en el campo. `text-2xs rounded border px-1.5 py-1 max-w-[14rem] truncate`.
 func (o *dialogoOrganizar) botonesDeTramos(tramos []tramo, ancho float32) fyne.CanvasObject {
 	botones := make([]fyne.CanvasObject, len(tramos))
 	for i, tr := range tramos {
 		rango := tr.rango
-		b := nuevoBotonTramo(tr.titulo, rango, o.paginas.Texto() == rango, func() {
-			o.paginas.PonerTexto(rango)
-			o.a.rehacer()
+		b := nuevoBotonTramo(tr.titulo, rango, o.paginas.texto() == rango, func() {
+			o.paginas.poner(rango)
 		})
 		botones[i] = b
 	}
@@ -609,8 +597,8 @@ func (o *dialogoOrganizar) botonesDeTramos(tramos []tramo, ancho float32) fyne.C
 }
 
 func (o *dialogoOrganizar) aplicar() {
-	// El `required` de las páginas: vacías, se marca el campo en vez de no hacer nada.
-	if o.conPaginas() && o.op != "rotar" && o.paginas != nil && !o.paginas.Requerida() {
+	// Vacías o sin entenderse, se va al campo en vez de no hacer nada.
+	if o.conPaginas() && !o.paginas.vale(!o.conTodas()) {
 		return
 	}
 	if o.op == "insertar" && (!o.tras.Requerida() || (o.origen == "blank" && !o.cuantas.Requerida())) {
@@ -624,27 +612,20 @@ func (o *dialogoOrganizar) aplicar() {
 // cambio es lo que manda el formulario; sin lo `required`, nada.
 func (o *dialogoOrganizar) cambio() (api.PDFCambio, bool) {
 	campos := map[string]string{"op": o.op}
-	var rutas []string
+	c := api.PDFCambio{Op: "paginas", Campos: campos, Sufijo: o.a.t("pdf.suffix." + o.op)}
 	if o.op == "insertar" {
 		campos["tras"] = strings.TrimSpace(o.tras.Texto())
 		if o.origen == "blank" {
 			campos["blancas"] = strings.TrimSpace(o.cuantas.Texto())
 		}
 	}
-	if o.conFicheros() {
-		// Combinar no pregunta páginas: van todas, y el orden es el escrito.
-		if rutas = o.rutasEscritas(); len(rutas) == 0 {
-			return api.PDFCambio{}, false
-		}
+	// Combinar no pregunta páginas: van todas, y el orden es el escrito.
+	if o.conFicheros() && !o.otros.enElCambio(&c, o.op == motor.PageCombination) {
+		return api.PDFCambio{}, false
 	}
 	if o.conPaginas() {
-		p := ""
-		if o.paginas != nil {
-			p = o.paginas.Texto()
-		}
-		// La web no recorta: `required` solo mira que no esté vacío. Girar sin decir cuáles
-		// es girarlas todas.
-		if p == "" && o.op != "rotar" {
+		p := o.paginas.texto()
+		if p == "" && !o.conTodas() {
 			return api.PDFCambio{}, false
 		}
 		campos["paginas"] = p
@@ -660,7 +641,7 @@ func (o *dialogoOrganizar) cambio() (api.PDFCambio, bool) {
 	case o.op == "reemplazar" && o.conservar:
 		campos["conservar"] = "1"
 	}
-	return api.PDFCambio{Op: "paginas", Campos: campos, Rutas: rutas, Sufijo: o.a.t("pdf.suffix." + o.op)}, true
+	return c, true
 }
 
 // ---- Crear cartera ----

@@ -8,7 +8,7 @@ import { funcs } from './lookup.js';
 import { Engine } from '../engine.js';
 import { numToCol } from '../parser.js';
 import { ERR, isError, type CellValue } from '../values.js';
-import type { Arg, FnCtx } from '../registry.js';
+import type { Arg, FnCtx, FnResult } from '../registry.js';
 
 /** Hoja de trabajo compartida: tabla de datos para todas las búsquedas. */
 function grid(): Engine {
@@ -99,11 +99,14 @@ test('INDEX: celda, vector y errores', () => {
 });
 
 test('INDEX: fila/columna 0 devuelven la fila/columna entera (matriz)', () => {
-  const m = rng([
-    [1, 2],
-    [3, 4],
-    [5, 6],
-  ]);
+  const m: Arg = {
+    ...rng([
+      [1, 2],
+      [3, 4],
+      [5, 6],
+    ]),
+    ref: undefined, // una matriz de valores: con referencia lee solo lo que pide
+  };
   expect(call('INDEX', [m, arg(0), arg(2)])).toEqual([[2], [4], [6]]); // columna 2 entera
   expect(call('INDEX', [m, arg(2), arg(0)])).toEqual([[3, 4]]); // fila 2 entera
 });
@@ -267,8 +270,7 @@ function rng(m: CellValue[][]): Arg {
   };
 }
 
-const call = (name: keyof typeof funcs, args: Arg[]): CellValue | CellValue[][] =>
-  funcs[name]!(ctx, args);
+const call = (name: keyof typeof funcs, args: Arg[]): FnResult => funcs[name]!(ctx, args);
 
 test('sanidad: los errores son FormulaError, no strings', () => {
   const e = grid();

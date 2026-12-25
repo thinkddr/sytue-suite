@@ -28,19 +28,12 @@ import (
 
 /*
 Lo que se hace SOBRE LA HOJA con la herramienta de la cinta: el `onUp` de la `Hoja` de
-`PdfApp.tsx` y lo que llama —`anotar`, `censurar`, `marcarCampo`, `crearCampos` y
-`recortar`—, con las dos franjas de lo marcado y sin aplicar.
+`PdfApp.tsx` y lo que llama —`anotar`, `marcarCampo`, `crearCampos` y `recortar`—, con la
+franja de los campos marcados y sin aplicar. Censurar está en censura.go.
 
-Censurar y crear campos van en DOS pasos, como en la web: lo marcado se ve sobre el
-documento y solo al aplicar se escribe. Lo que se censura no vuelve.
+Crear campos va en DOS pasos, como en la web: lo marcado se ve sobre el documento y solo
+al aplicar se escribe.
 */
-
-// ZonaCensura es una zona marcada para censurar, en coordenadas del PDF. Pagina es
-// 0-based, como la del motor.
-type ZonaCensura struct {
-	Pagina int
-	Rect   Rect
-}
 
 // CampoMarcado es un campo de formulario dibujado y todavía sin crear.
 type CampoMarcado struct {
@@ -58,7 +51,7 @@ type CampoMarcado struct {
 }
 
 // tiposCampo es `TIPOS_CAMPO`: los que se pueden dibujar, firma incluida. Un número y una
-// fecha son un texto con su formato.
+// fecha son un texto con su formato, y una imagen, un botón que la pide.
 var tiposCampo = []struct{ valor, clave string }{
 	{"texto", "pdf.field.kind.text"},
 	{"numero", "valid.kind.number"},
@@ -68,20 +61,14 @@ var tiposCampo = []struct{ valor, clave string }{
 	{"desplegable", "pdf.field.kind.select"},
 	{"lista", "valid.kind.list"},
 	{"boton", "pdf.field.kind.button"},
+	{"imagen", "slides.box.image"},
 	{"firma", "pdf.field.kind.signature"},
 	{"codigo", "pdf.field.kind.code"},
 }
 
 // tintaElegida es el color de la cinta, en `#rrggbb` y ya leído.
 func (p *Pantalla) tintaElegida() (string, color.NRGBA) {
-	hex := ColoresAnotacion[0].Hex
-	muestra, otro := p.barra.color()
-	if i := *muestra; i >= 0 && i < len(ColoresAnotacion) {
-		hex = ColoresAnotacion[i].Hex
-	}
-	if *otro != "" {
-		hex = *otro
-	}
+	hex := p.barra.trazo().color
 	c, _ := tokens.ParseColor(hex)
 	return hex, c
 }
@@ -91,7 +78,7 @@ func (p *Pantalla) tintaElegida() (string, color.NRGBA) {
 // no haya cambiado.
 func (p *Pantalla) sincronizarHojas() {
 	_, tinta := p.tintaElegida()
-	hm := p.barra.Herramienta
+	hm := p.herramientaDeHojas()
 	if hm != Mano && !p.barra.PuedeAnotar {
 		hm = Mano
 	}
@@ -100,9 +87,9 @@ func (p *Pantalla) sincronizarHojas() {
 	}
 	for _, h := range p.hojas {
 		h.AlGesto, h.AlPulsar, h.AlPasar = p.alGesto, p.pulsarEn, p.pasarPor
-		grosor := float64(p.barra.Grosor)
+		grosor := float64(p.barra.trazo().grosor)
 		if hm == Goma {
-			grosor = 2 * radioDeGoma(p.barra.Grosor)
+			grosor = 2 * radioDeGoma(p.barra.trazo().grosor)
 		}
 		h.PonerHerramienta(hm, tinta, grosor)
 		h.PonerEscritura(p.escrituraDe(h))
@@ -147,9 +134,10 @@ func (p *Pantalla) soltarLoDeOtras(hm Herramienta) {
 // refrescarMarcas vuelve a poner sobre cada hoja lo que le cae encima.
 func (p *Pantalla) refrescarMarcas() {
 	p.articulos.numeros.empezar()
+	p.censura.pulsables.empezar()
 	p.enCada(func() {
 		for _, h := range p.hojas {
-			h.numeros = p.numerosDeZonas(h.pagina)
+			h.numeros, h.censuras = p.numerosDeZonas(h.pagina), p.censurasPulsables(h.pagina)
 			h.PonerMarcas(p.marcasDe(h.pagina))
 		}
 	})
@@ -185,7 +173,7 @@ func (p *Pantalla) trazar(pag Pagina, trazo [][2]float64, rgb [3]float64, grosor
 		x, y := APDF(pag, q[0], q[1])
 		puntos[i] = [2]float64{x, y}
 	}
-	p.anotar([]AnotacionNueva{{
+	p.comentar([]AnotacionNueva{{
 		Pagina: pag.Numero - 1, Tipo: "tinta", Trazos: [][][2]float64{puntos},
 		Color: rgb, Opacidad: 1, Grosor: grosor,
 	}})
@@ -199,7 +187,7 @@ const maxPuntosDeGoma = 2000
 
 // borrarTrazos quita de lo dibujado a mano lo que toca la goma.
 func (p *Pantalla) borrarTrazos(pag Pagina, g Gesto) {
-	radio := radioDeGoma(p.barra.Grosor)
+	radio := radioDeGoma(p.barra.trazo().grosor)
 	if len(g.Trazo) == 0 {
 		g.Trazo = [][2]float64{g.Desde} // un toque
 	}
@@ -249,7 +237,7 @@ func (p *Pantalla) alGesto(h *Hoja, g Gesto, fin bool) {
 	pag := h.pagina
 	hex, _ := p.tintaElegida()
 	rgb := ColorARGB(hex)
-	grosor := float64(p.barra.Grosor)
+	grosor := float64(p.barra.trazo().grosor)
 
 	if p.aMano(pag, hm, g, rgb, grosor) {
 		return
@@ -278,9 +266,7 @@ func (p *Pantalla) alGesto(h *Hoja, g Gesto, fin bool) {
 	}
 	switch hm {
 	case Censura:
-		p.zonas = append(p.zonas, ZonaCensura{Pagina: pag.Numero - 1, Rect: rect})
-		p.refrescarMarcas()
-		p.Recomponer()
+		p.marcarCensura([]ZonaCensura{{Pagina: pag.Numero - 1, Rect: rect}})
 	case MarcarArticulo:
 		p.ponerZona(pag.Numero-1, rect)
 	case Enlazar:
@@ -298,7 +284,7 @@ func (p *Pantalla) alGesto(h *Hoja, g Gesto, fin bool) {
 		}
 		p.recortar(pag.Numero, rect)
 	default:
-		p.anotacionDeCaja(hm, pag.Numero-1, rect, rgb, grosor, p.anotar)
+		p.anotacionDeCaja(hm, pag.Numero-1, rect, rgb, grosor, p.comentar)
 	}
 }
 
@@ -323,7 +309,9 @@ func (p *Pantalla) aMano(pag Pagina, hm Herramienta, g Gesto, rgb [3]float64, gr
 func (p *Pantalla) gestoSobreLoPuesto(h *Hoja, g Gesto, fin bool) bool {
 	switch h.Herramienta() {
 	case Mano:
-		return p.gestoSobreComentario(h, g, fin, p.sumando())
+		return p.tocarCensura(h, g, fin) || p.gestoSobreComentario(h, g, fin, p.sumando())
+	case Censura:
+		return p.tocarCensura(h, g, fin)
 	case PonerVisto, PonerAspa, PonerPunto, PonerAro, PonerRaya:
 		return p.gestoConMarca(h, g, fin)
 	case CampoNuevo:
@@ -354,35 +342,30 @@ func (p *Pantalla) ponerLinea(hm Herramienta, a AnotacionNueva) {
 		return
 	}
 	switch hm {
-	case Medida:
+	case Medida, Diametro, Radio, AreaDeCirculo:
 		// La medida la escribe el motor, a la escala del plano.
 		a.Escala = escalaEscrita(p.barra.Escala)
 	case Llamada:
 		// De lo que señala a donde va su texto.
 		p.preguntar(p.t("pdf.prompt.text"), "", true, func(texto string) {
 			a.Grosor, a.Tamano, a.Texto = 1, 11, texto
-			p.anotar([]AnotacionNueva{a})
+			p.comentar([]AnotacionNueva{a})
 		})
 		return
 	default:
 	}
-	p.anotar([]AnotacionNueva{a})
+	p.comentar([]AnotacionNueva{a})
 }
 
 // anotar es `anotar`: pone las anotaciones con quien las firma.
-func (p *Pantalla) anotar(anots []AnotacionNueva) {
+func (p *Pantalla) anotar(anots []AnotacionNueva, hecho func(bool)) {
 	if len(anots) == 0 {
 		return
 	}
-	estilo := p.trazo
-	if esMarca(p.barra.Herramienta) {
-		estilo.relleno = "" // el círculo taparía lo que rodea
-	}
 	for i := range anots {
-		anots[i] = estilo.conEstilo(anots[i])
 		anots[i].Autor = p.Autor
 	}
-	p.Aplicar(api.PDFCambio{Op: "anotar", Datos: anots}, p.t("pdf.saved.annotated"), nil)
+	p.Aplicar(api.PDFCambio{Op: "anotar", Datos: anots}, p.t("pdf.saved.annotated"), hecho)
 }
 
 // anotacionDeCaja es `anotacionDeCaja`: la herramienta de caja se traduce a la
@@ -405,10 +388,18 @@ func (p *Pantalla) anotacionDeCaja(hm Herramienta, pagina int, rect Rect, rgb [3
 	case TextoLibre:
 		pedir("pdf.prompt.text", "", func(a *AnotacionNueva, s string) { a.Tipo, a.Texto, a.Tamano = "texto", s, 11 })
 	case Sello:
-		p.pedirSello(func(s string) {
-			base.Tipo, base.Etiqueta = "sello", s
+		p.pedirSello(func(s selloPropio) {
+			base.Tipo = "sello"
+			if base.Imagen = s.ficheroDe(); base.Imagen != nil {
+				base.Texto = s.Texto
+			} else {
+				base.Etiqueta = s.Texto
+			}
 			listo([]AnotacionNueva{base})
 		})
+	case ResaltarZona:
+		base.Tipo = "resaltado"
+		listo([]AnotacionNueva{base})
 	case Elipse:
 		base.Tipo = "elipse"
 		listo([]AnotacionNueva{base})
@@ -429,28 +420,6 @@ func (p *Pantalla) preguntarCon(mensaje, valor string, o ui.OpcionesPregunta, si
 		o.Lienzo = c.Size()
 		ui.PreguntaCon(mensaje, valor, p.t("ui.cancel"), p.t("ui.save"), p.t("ui.required"), o, si).Mostrar(c)
 	}
-}
-
-// censurar es `censurar`: confirma (lo borrado no vuelve) y aplica. Las marcas solo se
-// sueltan si el servidor las aplicó: borrarlas tras un fallo obligaría a marcarlo todo
-// otra vez sin haber conseguido nada.
-func (p *Pantalla) censurar() {
-	if len(p.zonas) == 0 {
-		return
-	}
-	p.confirmar(p.t("pdf.redact.confirm"), p.t("pdf.redact.apply"), func() {
-		datos := make([]map[string]any, len(p.zonas))
-		for i, z := range p.zonas {
-			datos[i] = map[string]any{"pagina": z.Pagina, "x1": z.Rect[0], "y1": z.Rect[1], "x2": z.Rect[2], "y2": z.Rect[3]}
-		}
-		p.Aplicar(api.PDFCambio{Op: "redactar", Datos: datos, Sufijo: p.t("pdf.suffix.redacted")}, "", func(hecho bool) {
-			if hecho {
-				p.zonas = nil
-				p.refrescarMarcas()
-				p.Recomponer()
-			}
-		})
-	})
 }
 
 // marcarCampo es `marcarCampo`: pregunta cómo se llama (se puede dejar vacío para marcar
@@ -506,6 +475,9 @@ func (p *Pantalla) crearCampos() {
 		datos[i] = map[string]any{"tipo": c.Tipo, "nombre": nombre, "pagina": c.Pagina, "rect": c.Rect}
 		if c.Tipo == "numero" || c.Tipo == "fecha" {
 			datos[i]["tipo"], datos[i]["formato"] = "texto", formatoNuevo(c.Tipo, i18n.Locale(p.Idioma))
+		}
+		if c.Tipo == "imagen" {
+			datos[i]["tipo"], datos[i]["imagen"] = "boton", true
 		}
 		if len(c.Opciones) > 0 {
 			datos[i]["opciones"] = c.Opciones
@@ -635,7 +607,7 @@ func (p *Pantalla) franjaCampos() fyne.CanvasObject {
 	s.Elegida = elegida
 	campo := campoPanel(tema.Espacio(1))
 	campo.Radio = tema.RadioMD
-	s.Propio = &ui.SelectorPropio{Campo: campo, Alto: ui.AltoSelectNativoXS}
+	s.Propio = &ui.SelectorPropio{Campo: campo, Alto: ui.SueloTactil(ui.AltoSelectNativoXS)}
 	tipo := container.New(filaCentrada{hueco: tema.Espacio(1.5)},
 		ui.NuevoRotulo(p.t("pdf.field.type"), tema.TextoXS, ui.Normal, "text"), s)
 
@@ -660,30 +632,6 @@ func (p *Pantalla) franjaCampos() fyne.CanvasObject {
 		acciones = append([]fyne.CanvasObject{orden}, acciones...)
 	}
 	f := nuevaFranja("bg-subtle", "text", texto, p.anchoVentana, acciones...)
-	f.entreAcciones = tema.Espacio(2)
-	return f
-}
-
-// franjaCensura es la de las zonas marcadas: `bg-warning-bg text-warning-text`, el
-// número, «Quitar marcas» y «Censurar» con `bg-danger-bg text-danger-text
-// border-danger-text/30`.
-func (p *Pantalla) franjaCensura() fyne.CanvasObject {
-	if len(p.zonas) == 0 {
-		return nil
-	}
-	quitar := accionDeFranja(p.t("pdf.redact.clear"), "warning-text", false, func() {
-		p.zonas = nil
-		p.refrescarMarcas()
-		p.Recomponer()
-	})
-	quitar.PY = tema.Espacio(1)
-	aplicar := NuevaAccion(p.t("pdf.redact.apply"), p.censurar)
-	aplicar.PX, aplicar.PY = tema.Espacio(3), tema.Espacio(1)
-	aplicar.Fondo, aplicar.FondoEncima, aplicar.Tinta = "danger-bg", "danger-bg", "danger-text"
-	aplicar.Borde, aplicar.BordeAlfa = "danger-text", 0.3
-	aplicar.Inerte = p.Trabajando
-	f := nuevaFranja("warning-bg", "warning-text", p.tv("pdf.redact.pending", i18n.Vars{"count": len(p.zonas)}),
-		p.anchoVentana, quitar, aplicar)
 	f.entreAcciones = tema.Espacio(2)
 	return f
 }

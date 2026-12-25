@@ -142,6 +142,9 @@ type PDFDoc struct {
 	// espaciosICC son los /ICCBased ya leídos, por su flujo: el perfil de un
 	// CMYK de imprenta pesa medio mega y se pinta en todas las páginas.
 	espaciosICC map[*pdfStream]*espacioColor
+	// macStyles es lo que dice de su estilo cada TrueType incrustada: para dos bits hay que
+	// descomprimirla entera, y se usa en todas las páginas. Ver estiloDelPrograma.
+	macStyles map[*pdfStream]byte
 	// La vista de un XFA dinámico, con sus páginas maquetadas. Ver Vista.
 	vistaPDF
 }

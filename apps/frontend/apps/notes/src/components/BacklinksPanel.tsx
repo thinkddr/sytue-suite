@@ -28,6 +28,7 @@ export function BacklinksPanel({
   note,
   vecinas = [],
   onEnlazar,
+  onAbrir,
   onClose,
 }: {
   t: T;
@@ -37,8 +38,16 @@ export function BacklinksPanel({
   vecinas?: readonly Note[];
   /** Vuelve enlaces las menciones de `de`; sin él (solo lectura) no se ofrece. */
   onEnlazar?: ((de: Note) => void) | undefined;
+  /** Va a la nota dentro de la app: seguir el enlace recarga y cierra lo descifrado. */
+  onAbrir?: ((n: Note) => void) | undefined;
   onClose: () => void;
 }): JSX.Element {
+  const alPulsar = (n: Note) => (e: MouseEvent) => {
+    // Con Ctrl, ⌘, Mayús o la rueda es un enlace como otro cualquiera: otra pestaña.
+    if (!onAbrir || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onAbrir(n);
+  };
   const [estado, setEstado] = useState<'cargando' | 'listo' | 'error'>('cargando');
   const [notas, setNotas] = useState<Note[]>([]);
   // Sube con «Reintentar»: vuelve a pedir los retroenlaces sin cerrar el panel.
@@ -98,14 +107,15 @@ export function BacklinksPanel({
         <ul class="grid gap-1.5">
           {notas.map((n) => (
             <li key={n.id}>
-              {/* Un `<a>` de verdad y no un `onClick`: es la MISMA navegación que
+              {/* Un `<a>` de verdad y no un botón: es la MISMA navegación que
                   usan los resultados de búsqueda, así que se abre en otra pestaña
                   con el botón central y se copia con el derecho, gratis. */}
               <a
                 href={`?notebook=${encodeURIComponent(n.notebook_id)}&note=${encodeURIComponent(n.id)}`}
+                onClick={alPulsar(n)}
                 class="border-border hover:bg-bg-subtle sytue-focus-ring flex items-start gap-2 rounded-md border px-3 py-2"
               >
-                <Glyph name="link" size={15} class="text-text-subtle mt-0.5 shrink-0" />
+                <Glyph name="link" size={18} class="text-text-subtle mt-0.5 shrink-0" />
                 <span class="min-w-0">
                   <span class="text-text block text-base font-medium break-words">
                     {n.title || t('note.new')}
@@ -137,6 +147,7 @@ export function BacklinksPanel({
                 >
                   <a
                     href={`?notebook=${encodeURIComponent(n.notebook_id)}&note=${encodeURIComponent(n.id)}`}
+                    onClick={alPulsar(n)}
                     class="text-text sytue-focus-ring min-w-0 flex-1 truncate rounded-sm text-base hover:underline"
                   >
                     {nombre}

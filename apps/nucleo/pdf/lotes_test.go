@@ -106,6 +106,27 @@ func TestGirarSinDecirPaginasLasGiraTodas(t *testing.T) {
 	}
 }
 
+// Las elegidas, al revés entre ellas; las demás, en su sitio. Sin decir cuáles, todas.
+func TestInvertirElOrdenDeLasPaginas(t *testing.T) {
+	t.Parallel()
+	doc, err := LeerPDF(bytesDePrueba("1", "2", "3", "4", "5"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for spec, quiero := range map[string]string{"": "54321", ":pares": "14325", "5,1,2,2": "52341", "3": "12345"} {
+		out, err := ApplyPageOperation(PageReversal, spec, "", doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hay := strings.Join(textos(t, out), ""); hay != quiero {
+			t.Errorf("%q: %s; quería %s", spec, hay, quiero)
+		}
+	}
+	if _, err := ApplyPageOperation(PageReversal, "6", "", doc); DescribeOperationError(err).Code != "pdf_page_missing" {
+		t.Errorf("una página que no hay: %v", err)
+	}
+}
+
 func falloDe(_ []byte, err error) error { return err }
 
 // Todas estas escriben el documento entero: a uno firmado le rompían la firma sin decirlo.

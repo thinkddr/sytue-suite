@@ -279,6 +279,10 @@ export type FormatoExportacion = 'jpeg' | 'png';
 export const urlDeExportacion = (id: string, formato: FormatoExportacion = 'jpeg') =>
   base(`/api/v1/assets/${encodeURIComponent(id)}/export?formato=${formato}`);
 
+/** El fichero tal como se subió, sin la edición: lo sirve Drive y lo reenvía el BFF. */
+export const urlDelOriginal = (driveFileId: string) =>
+  base(`/api/original?file_id=${encodeURIComponent(driveFileId)}`);
+
 /** El ZIP de varias fotos, con sus originales, que arma Drive y reenvía el BFF. */
 export const urlDeZip = (ficheros: readonly string[], nombre: string) =>
   base(`/api/zip?${consultaDeZip(ficheros, nombre)}`);

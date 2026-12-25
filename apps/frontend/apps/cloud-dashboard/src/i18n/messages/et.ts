@@ -82,7 +82,7 @@ export const et: AppCatalog<typeof en> = {
   'denied.title': 'Teil pole õigust',
   'demo.denied':
     'Teil pole õigust neid andmeid vaadata. Küsige ligipääsu oma organisatsiooni administraatorilt.',
-  'demo.loadError': 'Andmeid ei õnnestunud laadida ({error}). Proovige mõne sekundi pärast uuesti.',
+  'demo.loadError': 'Andmeid ei õnnestunud laadida. {error}',
   'demo.banner':
     'Demorežiim — need on näidisandmed. Muudatusi ei salvestata enne, kui juhtimistasand on ühendatud.',
   'toast.demoMode.title': 'Demorežiim',
@@ -135,7 +135,6 @@ export const et: AppCatalog<typeof en> = {
   'service.managed.app': 'Avatud lähtekoodiga rakendus',
   'service.status.running': 'töötab',
   'service.status.provisioning': 'ettevalmistamisel',
-  'service.status.paused': 'peatatud',
   'projects.subtitle': 'Ühendage hoidla ja juurutage sekunditega. 100% suveräänsus ELis.',
   'projects.searchLabel': 'Otsi projekti',
   'projects.new': 'Uus projekt',
@@ -207,9 +206,6 @@ export const et: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Teie projekt on loodud',
   'projects.hook.ready.desc':
     "See juurutatakse iga push'i korral automaatselt, kui olete oma Giti teenusepakkujale öelnud, kuhu need saata.",
-  'projects.hook.once': 'Kopeerige saladus kohe: me ei saa seda uuesti näidata',
-  'projects.hook.once.desc':
-    'See tõendab, et push tuleb tõesti teie hoidlast. Salvestame selle krüpteeritult ja seda ei kuvata enam kunagi. Kui see kaob, saate projekti seadetes luua uue.',
   'projects.hook.url': 'Teavitatav aadress',
   'projects.hook.secret': 'Allkirjastamise saladus',
   'projects.hook.next': 'Mida nüüd teha',
@@ -251,8 +247,6 @@ export const et: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Iga push projekti {project} loob eelvaate; avaldage või pöörake tagasi ühe klõpsuga.',
   'deployments.redeploy': 'Juuruta uuesti',
   'deployments.tab.all': 'Kõik ({count})',
   'deployments.tab.production': 'Toodang ({count})',
@@ -335,7 +329,7 @@ export const et: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} lõpetab selles projektis liikluse teenindamise ja selle TLS-sertifikaat tühistatakse. Seda ei saa tagasi võtta.',
   'env.subtitle':
-    'Need lisatakse juurutustesse; saladused krüpteeritakse Secret Manageris ega jõua kunagi hoidlasse.',
+    'Need lisatakse juurutustesse; saladused krüpteeritakse ega jõua kunagi hoidlasse.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -392,9 +386,8 @@ export const et: AppCatalog<typeof en> = {
     'Seda näevad ainult harude eelvaated. Kasutage seda, et anda üle vaatamata koodile toodangu omast eraldi mandaat.',
   'db.provision.title': 'Sellel projektil pole veel andmebaasi',
   'db.provision.desc':
-    'Loome hallatud Postgres 16 automaatsete varukoopiate ja REST API-ga. See jääb ELi ja ühendub teie rakendusega automaatselt.',
+    'Loome hallatud Postgres 18 automaatsete varukoopiate ja REST API-ga. See jääb ELi ja ühendub teie rakendusega automaatselt.',
   'db.provision.cta': 'Loo andmebaas',
-  'db.provision.started': 'Andmebaasi luuakse…',
   'db.provision.fail': 'Andmebaasi ei õnnestunud luua',
   'db.backup.download': 'Laadi alla',
   'db.backup.download.aria': 'Laadi alla varukoopia {backup}',
@@ -412,13 +405,10 @@ export const et: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Ajakava ei õnnestunud salvestada',
   'db.drop.title': 'Kustuta see andmebaas',
   'db.drop.desc': 'Koos sellega kaob ka köide: tabelid, read ja juba tehtud varukoopiad.',
-  'db.drop.action': 'Kustuta andmebaas',
   'db.drop.fail': 'Andmebaasi ei õnnestunud kustutada',
-  'db.drop.confirm.title': 'Kas kustutada andmebaas?',
   'db.drop.confirm.body':
     'Kogu sisu läheb kaotsi ja iga sellele osutav rakendus lakkab kohe töötamast. Ka varukoopia taastamine pole enam võimalik.',
-  'db.drop.confirm.action': 'Kustuta jäädavalt',
-  'db.subtitle': 'Hallatud Postgres 16 automaatse REST API-ga — andmed, SQL ja mandaadid.',
+  'db.subtitle': 'Hallatud Postgres 18 automaatse REST API-ga — andmed, SQL ja mandaadid.',
   'db.tab.tables': 'Tabelid',
   'db.tab.sql': 'SQL-redaktor',
   'db.tab.api': 'API ja mandaadid',
@@ -466,15 +456,11 @@ export const et: AppCatalog<typeof en> = {
   'db.api.desc':
     'Iga avatud tabel loob automaatselt REST-lõpp-punktid. Mandaadid lisatakse projekti juurutustesse ilma lisaseadistuseta.',
   'db.api.restUrl': 'REST-lõpp-punkti URL',
-  'db.api.anonKey': 'anon-võti (avalik)',
-  'db.api.serviceKey': 'service-võti (serveris)',
   'db.api.reveal': 'Näita',
   'db.api.reveal.fail': 'Ühendusstringi ei õnnestunud hankida.',
   'db.api.reveal.forbidden': 'Parooli näevad ainult omanikud ja administraatorid.',
   'db.api.connectionString': 'Ühendusstring',
   'db.api.examples': 'Kasutusnäited',
-  'db.api.secretsNote':
-    'Päris võtmed asuvad keskkonnamuutujates (Scaleway Secret Manager). Neid ei salvestata kunagi hoidlasse.',
   'db.restore.action': 'Taasta',
   'db.restore.loadFail': 'Varukoopiaid ei õnnestunud laadida',
   'db.restore.started': 'Taastamine käib',
@@ -496,7 +482,6 @@ export const et: AppCatalog<typeof en> = {
   'storage.access': 'S3-ühilduv ligipääs',
   'storage.injected': 'lisatud projekti',
   'storage.endpoint': 'Lõpp-punkt',
-  'storage.accessKey': 'Ligipääsuvõti',
   'storage.empty.title': 'Tühi bucket',
   'storage.empty.desc':
     'Objekte veel pole. Laadige need üles S3-ühilduva API kaudu, kasutades ülalolevat lõpp-punkti ja ligipääsuvõtit.',
@@ -541,7 +526,6 @@ export const et: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Üks teie projekti juba ehitatud tõmmistest.',
   'functions.field.command': 'Käivituskäsk',
   'functions.field.command.hint': 'Valikuline: ainult siis, kui tõmmis seda ise ei käivita.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Midagi pole veel ehitatud',
   'functions.noImages.desc':
     'Funktsioon käitab juba ehitatud koodi. Juurutage see projekt üks kord ja selle tõmmis ilmub siia.',
@@ -578,7 +562,6 @@ export const et: AppCatalog<typeof en> = {
   'tasks.job.created': 'Töö {name} käivitatud',
   'tasks.job.created.desc': 'See käib üks kord ja peatub siis ise.',
   'tasks.run.action': 'Käivita kohe',
-  'tasks.run.aria': 'Käivita kohe: {name}',
   'tasks.run.done': '{name} käivitatud',
   'tasks.run.done.desc':
     'See käib sama tõmmise ja käsuga nagu ajastatud käivitus. Väljundit vaadake jaotisest „Logid“.',
@@ -627,8 +610,6 @@ export const et: AppCatalog<typeof en> = {
   'tasks.delete.fail': 'Eemaldamine ebaõnnestus',
   'tasks.confirm.title': 'Kas eemaldada see ülesanne?',
   'tasks.confirm.body': '{name} ei käivitu edaspidi enam. Juba käivitatut tagasi ei võeta.',
-  'copy.manage': 'Halda',
-  'copy.manageLabel': 'Halda keskkonnamuutujates: {label}',
   'copy.copy': 'Kopeeri',
   'billing.subtitle':
     'Teie pakett, selle perioodi kulud ja teie arved. Lihtsad ühikuhinnad, ilma üllatusteta.',
@@ -1139,7 +1120,6 @@ export const et: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Kus teie rakendus kuulab. Edastame selle ka muutujas PORT, nii et kui te seda arvestate, pole midagi vaja muuta.',
-  'runtime.port.use': 'Kasuta raamistiku {framework} tavalist porti ({port})',
   'runtime.healthPath': 'Tervisetee',
   'runtime.healthPath.help':
     'Readiness- ja liveness-kontrollid kutsuvad seda. See peab vastama 2xx ilma autentimiseta.',
@@ -1663,7 +1643,6 @@ export const et: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Aegumine',
   'tokens.field.project.help': 'Kui valite ühe, ei pääse tunnus ühelegi teisele projektile ligi.',
   'tokens.onlyProject': 'ainult {project}',
-  'usage.byProject.partial': 'Kirjeid on rohkem, kui korraga lugeda saab: see jaotus on puudulik.',
   'usage.csv.unit': 'Ühik',
   'usage.forecast': 'Prognoos kuu lõpuks',
   'usage.forecast.line': '{amount} {unit} prognoositud · {included} sisaldub',
@@ -1673,4 +1652,118 @@ export const et: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Ületaks limiidi {limit}',
   'usage.forecast.soon': 'Kuu prognoosimiseks pole veel piisavalt andmeid.',
   'usage.forecast.within': 'Limiidi {limit} piires',
+  'service.status.failed': 'probleemidega',
+  'service.status.deleting': 'kustutamisel',
+  'storage.truncated': 'Neid on üle {count}: ülejäänute leidmiseks kirjutage nime algus.',
+  'db.sql.truncated': 'Ridu on rohkem: näidatakse ainult esimesi.',
+  'db.sql.timedOut': 'Päring kestis liiga kaua ja katkestati.',
+  'error.invalid_state':
+    'Praeguses olekus seda teha ei saa. Laadige leht uuesti, et näha, mis on muutunud.',
+  'error.domain_taken': 'Seda domeeni kasutab juba teine projekt.',
+  'error.public_rest_taken':
+    'See projekt avaldab samal aadressil juba teist andmebaasi. Kõigepealt tuleb selle avaldamine lõpetada.',
+  'error.deploy_frozen': 'Toodang on külmutatud. Vabastage see jaotises „Juurutused“.',
+  'env.scopeField.help.allSecret':
+    'Kõigele mõeldud saladus jõuab ainult toodangusse. Et see oleks ka eelvaadetel, lisage neile sama võtmega eraldi saladus.',
+  'person.apiToken': 'API-token',
+  'audit.action.deploy.create': 'Juurutamine',
+  'audit.action.deploy.rollback': 'Naasmine varasemale versioonile',
+  'audit.action.env.set': 'Muutuja salvestamine',
+  'audit.action.env.delete': 'Muutuja kustutamine',
+  'audit.action.env.export': 'Kõigi muutujate allalaadimine',
+  'audit.action.exec.open': 'Terminali avamine rakenduses',
+  'audit.action.db.query': 'SQL-päringu käivitamine',
+  'audit.action.db.credentials.reveal': 'Andmebaasi parooli vaatamine',
+  'audit.action.service.provision': 'Teenuse loomine',
+  'audit.action.service.delete': 'Teenuse kustutamine koos andmetega',
+  'audit.action.storage.delete': 'Faili kustutamine',
+  'audit.action.project.update': 'Projekti seadete muutmine',
+  'audit.action.domain.add': 'Domeeni lisamine',
+  'audit.action.member.invite': 'Kutse saatmine',
+  'audit.action.deploy.freeze': 'Toodangu külmutamine',
+  'storage.provision.title': 'Sellel projektil pole veel salvestusruumi',
+  'storage.provision.desc':
+    'Loome S3-ga ühilduva ämbri teie rakenduse failide jaoks. See jääb ELi ja ühendub rakendusega automaatselt.',
+  'storage.provision.cta': 'Loo salvestusruum',
+  'storage.provision.fail': 'Salvestusruumi ei õnnestunud luua',
+  'storage.drop.title': 'Kustuta see salvestusruum',
+  'storage.drop.desc': 'Kustutatakse ämber ja kõik selle failid.',
+  'storage.drop.fail': 'Salvestusruumi ei õnnestunud kustutada',
+  'storage.drop.confirm.body':
+    'Kõik failid lähevad kaotsi ja ükski neid kasutav rakendus ei leia neid enam.',
+  'service.preparing': 'Tavaliselt võtab see paar minutit. Leht uueneb ise.',
+  'db.noTables.title': 'Tabeleid veel pole',
+  'db.noTables.desc': 'Looge need SQL-redaktoris või oma rakenduse migratsioonidega.',
+  'members.tokensRevoked': 'Selle inimese loodud API-tokenid lakkavad töötamast.',
+  'deployments.subtitle': 'Iga push põhiharusse avaldatakse ja iga PR saab oma eelvaate.',
+  'audit.action.deploy.unfreeze': 'Toodangu külmutuse lõpetamine',
+  'audit.action.deploy.cancel': 'Juurutuse tühistamine',
+  'audit.action.deploy.promote_preview': 'Eelvaate edendamine toodangusse',
+  'audit.action.deploy.blocked_frozen': 'Peatatud juurutus: toodang on külmutatud',
+  'audit.action.app.restart': 'Rakenduse taaskäivitamine',
+  'audit.action.alert.create': 'Hoiatuse loomine',
+  'audit.action.alert.update': 'Hoiatuse muutmine',
+  'audit.action.alert.delete': 'Hoiatuse kustutamine',
+  'audit.action.uptime.create': 'Saadavuse kontrolli loomine',
+  'audit.action.uptime.update': 'Saadavuse kontrolli muutmine',
+  'audit.action.uptime.delete': 'Saadavuse kontrolli kustutamine',
+  'audit.action.domain.verify': 'Domeeni kontrollimine',
+  'audit.action.db.explain': 'SQL-päringu analüüsimine',
+  'audit.action.exec.close': 'Terminali sulgemine',
+  'audit.action.member.invitation.accept': 'Kutse vastuvõtmine',
+  'audit.action.member.invitation.revoke': 'Kutse tagasivõtmine',
+  'audit.action.org.update': 'Organisatsiooni seadete muutmine',
+  'audit.action.project.clone': 'Projekti dubleerimine',
+  'audit.action.project.create_from_template': 'Projekti loomine malli põhjal',
+  'audit.action.project.preview_protection.enable': 'Eelvaadete kaitsmine parooliga',
+  'audit.action.project.preview_protection.disable': 'Eelvaadete parooli eemaldamine',
+  'audit.action.project.webhook_secret.rotate': 'Webhook’i allkirjastamise saladuse vahetamine',
+  'audit.action.service.backup': 'Varukoopia tegemine',
+  'audit.action.service.backup.download': 'Varukoopia allalaadimine',
+  'audit.action.service.run': 'Ülesande käsitsi käivitamine',
+  'audit.action.service.update': 'Teenuse muutmine',
+  'audit.action.storage.presign': 'Faili lingi küsimine',
+  'spend.belowPlan':
+    'Peab olema vähemalt teie paketi kuutasu ({base}): sellest väiksemaga ei saaks midagi juurutada.',
+  'projects.hook.once': 'Kopeerige allkirjastamise saladus',
+  'projects.hook.once.desc':
+    'See tõendab, et push tuleb tõesti teie hoidlast. Salvestame selle krüpteeritult ja organisatsiooni haldajad leiavad selle ka projekti seadetest.',
+  'db.api.signNote':
+    'Allkirjata tagastab see API ainult selle, mille te avaldate käsuga GRANT SELECT … TO web_anon. Rakenduses ei ole vaja midagi teha: @sytue/cloud allkirjastab iga päringu võtmega, mille rakendus saab juurutamisel (PGRST_JWT).',
+  'db.api.internalNote': 'See aadress vastab ainult teie juurutustele, mitte internetist.',
+  'source.github.title': 'Ühendus GitHubiga',
+  'source.github.desc':
+    'Ühendage, et kloonida privaatne hoidla ja lisada eelvaate link igale pull requestile. GitHub küsib, millistele hoidlatele Sytue DevX ligi pääseb; nende koodi ainult loetakse.',
+  'source.github.on':
+    'Ühendatud: koodi loetakse GitHubi rakendusega ja iga pull request saab oma eelvaate lingi.',
+  'source.github.connect': 'Ühenda GitHub',
+  'source.github.disconnect': 'Katkesta ühendus',
+  'source.github.off': 'GitHubi ühendus katkestatud',
+  'source.github.off.desc': 'Kui hoidla on privaatne, ei saa järgmised juurutused seda kloonida.',
+  'source.github.fail': 'GitHubi ühendust ei õnnestunud muuta',
+  'source.github.pending':
+    'Taotlus on saadetud. Kui see on selles GitHubi organisatsioonis heaks kiidetud, vajutage uuesti „Ühenda GitHub“.',
+  'source.github.denied': 'Midagi ei ühendatud: te ei andnud GitHubis luba.',
+  'source.github.unreachable':
+    'Ei ühendatud: teie GitHubi konto või Sytue DevX-i rakendus ei pääse sellele hoidlale ligi.',
+  'source.github.failed':
+    'Ei ühendatud: GitHub ei vastanud või volitus on aegunud. Proovige uuesti.',
+  'source.github.again':
+    'Kui andsite äsja GitHubis hoidlale juurdepääsu, vajutage selle projekti seadetes uuesti „Ühenda GitHub“.',
+  'tplw.back.denied': 'Midagi ei loodud: te ei andnud Sytue Gitis luba.',
+  'tplw.back.failed':
+    'Projekti ei õnnestunud luua. Vaadake, kas hoidla on juba teie Sytue Giti kontol: kui on, alustage selle koodiga uuesti.',
+  'db.public.open': 'Avalda internetis',
+  'db.public.close': 'Lõpeta avaldamine',
+  'db.public.on': 'See API vastab internetis kõigile',
+  'db.public.warn':
+    'Aadress vastab kõigile, kes seda teavad, ilma teie organisatsiooni sisselogimiseta.',
+  'db.public.read': 'Tabelid, mida saab igaüks lugeda: {tables}',
+  'db.public.write': 'Tabelid, mida saab igaüks muuta: {tables}',
+  'db.public.closed': 'Ükski tabel pole avatud allkirjata päringutele.',
+  'db.public.more':
+    'See hõlmab ka vaateid, mille olete rollile web_anon avanud, ja skeemi public funktsioone, mida Postgres lubab kõigil kutsuda, kuni te selle õiguse ära võtate.',
+  'db.public.key':
+    'Võtmega PGRST_JWT saab kõike lugeda ja muuta: ärge pange seda veebilehele ega allalaaditavasse rakendusse.',
+  'db.public.fail': 'Juurdepääsu ei õnnestunud muuta',
 };

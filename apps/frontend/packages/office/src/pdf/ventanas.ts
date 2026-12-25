@@ -4,7 +4,9 @@
  *
  * La vista dividida: el mismo documento en varias ventanas, cada una con su página y su zoom.
  * El documento, sus dibujos y lo que se le hace siguen siendo uno; aquí solo está por dónde se
- * mira. Una es la activa: a ella va lo que mandan la cinta, los paneles y el teclado.
+ * mira. Una es la activa: a ella va lo que mandan la cinta, los paneles y el teclado. En cuatro van
+ * como en una hoja de cálculo: las de una fila se desplazan juntas a lo alto, las de una columna a
+ * lo ancho, y el zoom es uno.
  * Fyne: `ventanas.go`.
  */
 import { useCallback, useRef, useState } from 'preact/hooks';
@@ -13,8 +15,8 @@ import type { Pagina } from './api';
 import type { Ajuste, Sitio } from './visor';
 
 /** Cómo se parte la vista; vacío, no se parte. */
-export type Division = '' | 'lados' | 'altos';
-export const DIVISIONES: readonly Division[] = ['', 'lados', 'altos'];
+export type Division = '' | 'lados' | 'altos' | 'cuatro';
+export const DIVISIONES: readonly Division[] = ['', 'lados', 'altos', 'cuatro'];
 
 /** Por dónde se mira el documento en una ventana. */
 export interface Ventana {
@@ -60,23 +62,24 @@ export function anclaEnLaPagina(cont: HTMLElement, pagina: number): Ancla | null
   return ancla && { ...ancla, hoja, seMira: true };
 }
 
-/** El menor zoom, al alejar y al ajustar: una ventana puede quedar más estrecha que su margen. */
-export const ZOOM_MINIMO = 0.15;
-
 const paginaDe = (n: Node | null): number => {
   const el = n instanceof Element ? n : n?.parentElement;
   return Number(el?.closest<HTMLElement>('[data-pagina]')?.dataset.pagina ?? 0);
 };
 
 /**
- * Las páginas con el dibujo puesto: las que caben en la ventana y unas pocas alrededor. Con un
- * libro de 285 puesto entero, el navegador llegaba a los 6 GB. Donde se escribe o hay texto
+ * Las páginas con el dibujo puesto: las que caben en la ventana y unas `vecinas` a cada lado. Con
+ * un libro de 285 puesto entero, el navegador llegaba a los 6 GB. Donde se escribe o hay texto
  * seleccionado no se quita. Los campos y lo hallado siguen en todas, para llegar a ellos.
  */
-export function lasPuestas(v: Ventana, paginas: readonly Pagina[]): (n: number) => boolean {
-  // La vista se puede girar: cuenta el lado corto.
+export function lasPuestas(
+  v: Ventana,
+  paginas: readonly Pagina[],
+  vecinas: number,
+): (n: number) => boolean {
+  // La vista se puede girar: cuenta el lado corto. Y la página de la ventana es la de en medio.
   const alto = Math.min(...paginas.map((p) => Math.min(p.ancho, p.alto))) * v.zoom;
-  const cerca = Math.ceil(window.innerHeight / alto) * (v.dosPaginas ? 2 : 1) + 4;
+  const cerca = Math.ceil(window.innerHeight / 2 / alto) * (v.dosPaginas ? 2 : 1) + vecinas;
   const s = document.getSelection();
   const cogidas = s && !s.isCollapsed ? [paginaDe(s.anchorNode), paginaDe(s.focusNode)] : [0, 0];
   const [desde, hasta] = [Math.min(...cogidas), Math.max(...cogidas)];
@@ -84,6 +87,10 @@ export function lasPuestas(v: Ventana, paginas: readonly Pagina[]): (n: number) 
   return (n) =>
     Math.abs(n - v.pagina) <= cerca || n === enfocada || (desde > 0 && n >= desde && n <= hasta);
 }
+
+type Eje = 'scrollTop' | 'scrollLeft';
+/** Lo que en cuatro es de todas. */
+const DE_TODAS = ['zoom', 'ajuste', 'encuadre', 'dosPaginas'] as const;
 
 type Cambio = Partial<Ventana> | ((v: Ventana) => Partial<Ventana>);
 
@@ -111,35 +118,92 @@ export function useVentanas(sitio: Sitio | undefined) {
   }));
   /** El desplazador de la activa. */
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Los de todas, por su `id`. */
+  const suyos = useRef(new Map<number, HTMLDivElement>()).current;
 
   /** Cambia la activa o, si se dice, otra. */
-  const cambiar = useCallback((cambio: Cambio, id?: number) => {
-    setEstado((e) => {
-      const v = e.lista.find((x) => x.id === (id ?? e.activa));
-      if (!v) return e;
-      const suyo = typeof cambio === 'function' ? cambio(v) : cambio;
-      // Lo mismo no vuelve a pintar el documento: al desplazarse llega en cada fotograma.
-      if (Object.entries(suyo).every(([k, x]) => v[k as keyof Ventana] === x)) return e;
-      return { ...e, lista: e.lista.map((x) => (x === v ? { ...v, ...suyo } : x)) };
-    });
-  }, []);
-  const activar = useCallback((id: number, cont: HTMLDivElement | null) => {
-    scrollRef.current = cont;
-    setEstado((e) => (e.activa === id ? e : { ...e, activa: id }));
-  }, []);
+  const cambiar = useCallback(
+    (cambio: Cambio, id?: number) => {
+      setEstado((e) => {
+        const v = e.lista.find((x) => x.id === (id ?? e.activa));
+        if (!v) return e;
+        const suyo = typeof cambio === 'function' ? cambio(v) : cambio;
+        // Lo mismo no vuelve a pintar el documento: al desplazarse llega en cada fotograma.
+        if (Object.entries(suyo).every(([k, x]) => v[k as keyof Ventana] === x)) return e;
+        const deTodas = Object.fromEntries(
+          DE_TODAS.filter((k) => e.division === 'cuatro' && k in suyo).map((k) => [k, suyo[k]]),
+        );
+        const conLaSuya = (x: Ventana) => {
+          const cont = suyos.get(x.id);
+          return 'zoom' in deTodas && cont ? { ancla: anclaEn(cont) } : {};
+        };
+        return {
+          ...e,
+          lista: e.lista.map((x) =>
+            x === v ? { ...v, ...suyo } : { ...x, ...deTodas, ...conLaSuya(x) },
+          ),
+        };
+      });
+    },
+    [suyos],
+  );
+  const activar = useCallback(
+    (id: number) => {
+      scrollRef.current = suyos.get(id) ?? null;
+      setEstado((e) => (e.activa === id ? e : { ...e, activa: id }));
+    },
+    [suyos],
+  );
   /** La que se abre empieza donde está la activa; al dejar de dividir se queda la activa. */
   const dividir = useCallback((como: Division) => {
     const cont = scrollRef.current;
     const ancla = cont && anclaEn(cont);
     setEstado((e) => {
       const esta = e.lista.find((v) => v.id === e.activa)!;
-      if (como === '') return { ...e, division: como, lista: [esta] };
       const id = Math.max(...e.lista.map((v) => v.id)) + 1;
-      const lista =
-        e.lista.length > 1 ? e.lista : [esta, { ...esta, id, ancla, desde: esta.pagina }];
+      const otra = (i: number): Ventana => ({ ...esta, id: id + i, ancla, desde: esta.pagina });
+      let { lista } = e;
+      if (como === '') lista = [esta];
+      else if (como === 'cuatro') {
+        // Ajustado a una no lo está a las demás, que miden otra cosa.
+        lista = [esta, otra(0), otra(1), otra(2)].map((v) => ({ ...v, ajuste: 'libre' }));
+      } else if (lista.length === 1) lista = [esta, otra(0)];
+      else if (lista.length === 4) {
+        const enfrente = lista[lista.indexOf(esta) ^ 3]; // la que no va con ella en nada
+        lista = lista.filter((v) => v === esta || v === enfrente);
+      }
       return { ...e, division: como, lista };
     });
   }, []);
+  /** Antes de lo que mueve las hojas en todas: cada una sigue en la que mira. */
+  const anclar = useCallback(() => {
+    setEstado((e) => ({
+      ...e,
+      lista: e.lista.map((v) => {
+        const cont = suyos.get(v.id);
+        return cont ? { ...v, ancla: anclaEnLaPagina(cont, v.pagina) } : v;
+      }),
+    }));
+  }, [suyos]);
+  // Lo que otra le ha puesto a cada una: su aviso de que se ha desplazado no se devuelve. Cortaría un
+  // desplazamiento animado, que ya va más allá.
+  const puesto = useRef(new Map<HTMLElement, Partial<Record<Eje, number>>>()).current;
+  /** En cuatro, al desplazarse una lleva a la de su fila a lo alto y a la de su columna a lo ancho. */
+  const llevar = (id: number) => {
+    if (division !== 'cuatro') return;
+    const i = lista.findIndex((v) => v.id === id);
+    const de = suyos.get(id);
+    for (const [k, eje] of [
+      [i ^ 1, 'scrollTop'],
+      [i ^ 2, 'scrollLeft'],
+    ] as const) {
+      const a = suyos.get(lista[k]!.id);
+      if (!de || !a || puesto.get(de)?.[eje] === de[eje]) continue;
+      a[eje] = de[eje];
+      puesto.set(de, { ...puesto.get(de), [eje]: undefined });
+      puesto.set(a, { ...puesto.get(a), [eje]: a[eje] });
+    }
+  };
   const ponerPagina = useCallback((pagina: number) => cambiar({ pagina }), [cambiar]);
 
   return {
@@ -149,8 +213,11 @@ export function useVentanas(sitio: Sitio | undefined) {
     activa: lista.find((v) => v.id === activa)!,
     activar,
     cambiar,
+    anclar,
     ponerPagina,
+    llevar,
     scrollRef,
+    suyos,
   };
 }
 export type Ventanas = ReturnType<typeof useVentanas>;

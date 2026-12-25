@@ -76,6 +76,18 @@ export function queAjusta(
   return { ancho: Math.max(ancho, otra?.ancho ?? 0), alto: Math.max(alto, otra?.alto ?? 0) };
 }
 
+/** De dónde a dónde va esa caja a lo ancho de la página, vista con ese giro. */
+export function aLoAncho(
+  c: { x: number; y: number; ancho: number; alto: number },
+  p: { ancho: number; alto: number },
+  giro: number,
+): [number, number] {
+  const deLado = giro % 180 !== 0;
+  const [en, mide, largo] = deLado ? [c.y, c.alto, p.alto] : [c.x, c.ancho, p.ancho];
+  const [desde, hasta] = [en, en + mide];
+  return giro === 90 || giro === 180 ? [largo - hasta, largo - desde] : [desde, hasta];
+}
+
 /** Desplaza la ventana para que ese punto vuelva a su sitio, con las hojas ya cambiadas. */
 export function volverAlAncla(v: Ventana, hojas: readonly Medida[], a: Ancla): void {
   const h = hojas[a.hoja];

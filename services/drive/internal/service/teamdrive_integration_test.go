@@ -206,3 +206,62 @@ func TestLaSenalDeUnaUnidadLlegaASusMiembros(t *testing.T) {
 	}
 	quiero("dar entrada a dani", avisados(), "alice", "bob", "carol", "dani")
 }
+
+// TestLaPapeleraDeUnaUnidadSeVeYSeRecupera: lo que un editor tira se puede devolver, y solo
+// lo ve quien puede devolverlo.
+//
+// VISTO EN ROJO (2026-12-24): «Enviar a la papelera de la unidad» no tenía vuelta atrás; no
+// había forma de ver esa papelera y, a los 30 días, se vaciaba sola.
+func TestLaPapeleraDeUnaUnidadSeVeYSeRecupera(t *testing.T) {
+	svc, ctx := newTeamService(t)
+	d, err := svc.CreateTeamDrive(ctx, "Obra", "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for sub, rol := range map[string]domain.TeamRole{"edu": domain.TeamEditor, "vera": domain.TeamViewer} {
+		if _, err := svc.PutTeamDriveMember(ctx, d.ID, "alice", sub, rol); err != nil {
+			t.Fatal(err)
+		}
+	}
+	planos, err := svc.TeamCreateFolder(ctx, d.ID, "edu", uuid.Nil, "Planos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dentro, err := svc.TeamCreateFolder(ctx, d.ID, "edu", planos.ID, "2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.TeamDeleteFolder(ctx, d.ID, "edu", planos.ID); err != nil {
+		t.Fatal(err)
+	}
+	carpetas, _, err := svc.TeamListTrash(ctx, d.ID, "edu")
+	if err != nil || len(carpetas) != 1 || carpetas[0].ID != planos.ID {
+		t.Fatalf("la papelera da %+v, %v", carpetas, err)
+	}
+	for sub, quiero := range map[string]error{"vera": domain.ErrPermission, "ajena": domain.ErrNotFound} {
+		if _, _, err := svc.TeamListTrash(ctx, d.ID, sub); !errors.Is(err, quiero) {
+			t.Errorf("%s ve la papelera: %v, quiero %v", sub, err, quiero)
+		}
+		if _, err := svc.TeamRestoreFolder(ctx, d.ID, sub, planos.ID); !errors.Is(err, quiero) {
+			t.Errorf("%s restaura: %v, quiero %v", sub, err, quiero)
+		}
+		if _, err := svc.TeamRestoreFile(ctx, d.ID, sub, uuid.New()); !errors.Is(err, quiero) {
+			t.Errorf("%s restaura un fichero: %v, quiero %v", sub, err, quiero)
+		}
+	}
+	// Otra unidad no alcanza lo de esta.
+	otra, err := svc.CreateTeamDrive(ctx, "Otra", "ajena")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.TeamRestoreFolder(ctx, otra.ID, "ajena", planos.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("se restaura desde otra unidad: %v", err)
+	}
+	if _, err := svc.TeamRestoreFolder(ctx, d.ID, "edu", planos.ID); err != nil {
+		t.Fatal(err)
+	}
+	hay, err := svc.TeamListChildren(ctx, d.ID, "vera", planos.ID, store.OrdenFicheros{}, "", 0)
+	if err != nil || len(hay.Subfolders) != 1 || hay.Subfolders[0].ID != dentro.ID {
+		t.Fatalf("tras restaurar hay %+v, %v", hay.Subfolders, err)
+	}
+}

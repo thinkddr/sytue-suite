@@ -35,6 +35,7 @@ import (
 type motorDeRelleno struct {
 	campos []Campo
 	idioma string
+	titulo func() string // lo que tarde en contestar
 
 	mu   sync.Mutex
 	hizo []string
@@ -45,8 +46,12 @@ func (m *motorDeRelleno) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseMultipartForm(1 << 20)
 	switch r.URL.Path {
 	case "/api/v1/pdf/content":
+		huella := Huella{Idioma: m.idioma}
+		if m.titulo != nil {
+			huella.Titulo = m.titulo()
+		}
 		_ = json.NewEncoder(w).Encode(Contenido{
-			Paginas: []Pagina{{Numero: 1, Ancho: 300, Alto: 400, Caja: Rect{0, 0, 300, 400}}}, Total: 1, Campos: m.campos, Huella: Huella{Idioma: m.idioma},
+			Paginas: []Pagina{{Numero: 1, Ancho: 300, Alto: 400, Caja: Rect{0, 0, 300, 400}}}, Total: 1, Campos: m.campos, Huella: huella,
 			Permisos: Permisos{RellenarCampos: true, Anotar: true, Imprimir: true},
 		})
 	case "/api/v1/pdf/form":
@@ -298,6 +303,267 @@ func TestSeRellenaSobreLaPagina(t *testing.T) {
 	}
 	if !franjaDe(w, "Hay respuestas sin guardar") {
 		t.Error("lo tecleado mientras se guardaba no consta como sin guardar")
+	}
+}
+
+// TestAlGuardarSeSigueEscribiendo: al volver a leer el documento, el campo en el que se está sigue
+// siendo el mismo, y el cursor, donde estaba. Lo que se teclea no borra ni desordena lo escrito.
+func TestAlGuardarSeSigueEscribiendo(t *testing.T) {
+	larga := "una nota que no cabe en un renglón del campo y se reparte en dos"
+	for _, c := range []struct {
+		nombre, campo, escribe string
+		atras                  int
+		mientras, despues      string
+		quiero                 string
+	}{
+		{"al final", "nombre", " Pérez", 0, "", "!?", "Ana Pérez!?"},
+		{"en medio", "nombre", " Pérez", 5, "", "de ", "Ana de Pérez"},
+		{"y mientras se guarda", "nombre", " Pérez", 5, "d", "e ", "Ana de Pérez"},
+		{"en varios renglones", "notas", larga, 4, "", "x", larga[:len(larga)-4] + "x" + larga[len(larga)-4:]},
+	} {
+		for _, donde := range []string{"en la página", "en el panel"} {
+			t.Run(c.nombre+" "+donde, func(t *testing.T) {
+				enPanel := donde == "en el panel"
+				p, w, caja, listo := abrirElFormulario(t)
+				p.abrirPanel(PanelCampos)
+				if enPanel {
+					w.Canvas().Focus(enElPanel(t, p, c.campo))
+					tecla(w, fyne.KeyPageDown)
+				} else {
+					test.Tap(zona(t, p, c.campo, 0))
+				}
+				teclear(w, c.escribe)
+				for range c.atras {
+					tecla(w, fyne.KeyLeft)
+				}
+				antes := p.hojas[0]
+				p.atajos[fyne.KeyS]()
+				teclear(w, c.mientras)
+				esperarQue(t, listo, "guardar y volver a leer", func() bool {
+					return caja.guardados.Load() == 1 && p.hojas[0] != antes && len(p.hojas[0].campos) > 0
+				})
+				teclear(w, c.despues)
+				x := zona(t, p, c.campo, 0).x
+				if v := p.panel.respuestas().valor(x); v != c.quiero {
+					t.Errorf("queda %q", v)
+				}
+				if dentro := enFoco(p) == c.campo; dentro == enPanel {
+					t.Errorf("en la página se está en %q", enFoco(p))
+				}
+			})
+		}
+	}
+}
+
+// enElPanel es donde se escribe ese campo en el panel: van en el mismo orden.
+func enElPanel(t *testing.T, p *Pantalla, nombre string) (f fyne.Focusable) {
+	t.Helper()
+	var enOrden []fyne.Focusable
+	todos(p.panel.camposP.vista, func(o fyne.CanvasObject) {
+		switch e := o.(type) {
+		case *ui.Entrada:
+			enOrden = append(enOrden, e)
+		case *ui.AreaTexto:
+			enOrden = append(enOrden, e)
+		}
+	})
+	for _, x := range p.Contenido.Campos {
+		if x.Tipo != "texto" && !x.Editable {
+			continue
+		}
+		if x.Nombre == nombre {
+			return enOrden[0]
+		}
+		enOrden = enOrden[1:]
+	}
+	t.Fatalf("el campo %q no está en el panel", nombre)
+	return nil
+}
+
+// TestAlGuardarSeSigueDondeSeEste, aunque mientras se haya pasado a otro sitio. Al que se llega
+// con el tabulador, con lo que hay seleccionado.
+func TestAlGuardarSeSigueDondeSeEste(t *testing.T) {
+	p, w, caja, listo := abrirElFormulario(t)
+	p.abrirPanel(PanelCampos)
+	guardar := func(luego func()) {
+		t.Helper()
+		van, antes := caja.guardados.Load(), p.hojas[0]
+		p.atajos[fyne.KeyS]()
+		luego()
+		esperarQue(t, listo, "guardar y volver a leer", func() bool {
+			return caja.guardados.Load() == van+1 && p.hojas[0] != antes && len(p.hojas[0].campos) > 0
+		})
+	}
+	test.Tap(zona(t, p, "nombre", 0))
+	teclear(w, " P")
+	guardar(func() { w.Canvas().Focus(zona(t, p, "precio", 0)) })
+	if z := zona(t, p, "precio", 0); enFoco(p) != "precio" || !z.abierto || z.de.SelectedText() != "10" {
+		t.Errorf("tras pasar a «precio» se está en %q", enFoco(p))
+	}
+	teclear(w, "2")
+	guardar(func() {
+		test.Tap(zona(t, p, "nif", 0))
+		teclear(w, "12")
+	})
+	teclear(w, "3")
+	if v := zona(t, p, "nif", 0).de; v == nil || v.Texto() != "123" {
+		t.Errorf("de lo que se escribe en otro mientras se guarda queda %v", p.panel.respuestas().cambios())
+	}
+	guardar(func() { test.Tap(zona(t, p, "sexo", 1)) })
+	if !zona(t, p, "sexo", 1).Enfocado() || p.panel.respuestas().cambios()["sexo"] == "" {
+		t.Errorf("de lo que se elige queda %v, y se está en %q", p.panel.respuestas().cambios(), enFoco(p))
+	}
+
+	test.Tap(zona(t, p, "nombre", 0))
+	teclear(w, "é")
+	guardar(func() { w.Canvas().Focus(enElPanel(t, p, "nombre")) })
+	if enFoco(p) != "" || ui.CampoDe(w.Canvas().Focused()) == nil {
+		t.Errorf("tras pasar al panel, el teclado vuelve a la página: %q", enFoco(p))
+	}
+
+	test.Tap(zona(t, p, "nombre", 0))
+	teclear(w, "r")
+	guardar(func() { w.Canvas().Unfocus() })
+	if w.Canvas().Focused() != nil {
+		t.Errorf("sin estar en ningún sitio, se acaba en %q", enFoco(p))
+	}
+}
+
+// TestDeshacerloMientrasSeGuardaTambienCuenta: vuelve a poner lo que traía el documento, que ya no es
+// lo que hay guardado.
+func TestDeshacerloMientrasSeGuardaTambienCuenta(t *testing.T) {
+	p, w, caja, listo := abrirElFormulario(t)
+	test.Tap(zona(t, p, "nombre", 0))
+	teclear(w, "!")
+	antes := p.hojas[0]
+	p.atajos[fyne.KeyS]()
+	tecla(w, fyne.KeyBackspace)
+	esperarQue(t, listo, "guardar y volver a leer", func() bool {
+		return caja.guardados.Load() == 1 && p.hojas[0] != antes && len(p.hojas[0].campos) > 0
+	})
+	if z := zona(t, p, "nombre", 0); z.x.Valor != "Ana!" || z.de.Texto() != "Ana" || !p.HayRespuestas() {
+		t.Errorf("guardado %q, queda %q; por guardar: %v", z.x.Valor, z.de.Texto(), p.panel.respuestas().cambios())
+	}
+}
+
+// TestLoQueSeDejaAbiertoAlGuardarSigueValiendo: la lista de un desplegable no se cierra al volver a
+// leer el documento, y es la del campo de antes.
+func TestLoQueSeDejaAbiertoAlGuardarSigueValiendo(t *testing.T) {
+	p, w, caja, listo := abrirElFormulario(t)
+	test.Tap(zona(t, p, "nombre", 0))
+	teclear(w, "bel")
+	antes := zona(t, p, "talla", 0)
+	for veces := range int32(2) { // y aunque se lea otra vez
+		test.Tap(zona(t, p, "acepto", 0))
+		hoja := p.hojas[0]
+		p.atajos[fyne.KeyS]()
+		if veces == 0 {
+			test.Tap(antes)
+		}
+		esperarQue(t, listo, "guardar y volver a leer", func() bool {
+			return caja.guardados.Load() == veces+1 && p.hojas[0] != hoja && len(p.hojas[0].campos) > 0
+		})
+	}
+	antes.lista().AlElegir(slices.Index(antes.x.Opciones, "Grande") + 1)
+	if v := p.panel.respuestas().cambios()["talla"]; v != "Grande" {
+		t.Errorf("queda %q", v)
+	}
+}
+
+// TestFirmarEnLaPaginaEsperaASuTurno: mientras se guarda se rellena, pero no se firma.
+func TestFirmarEnLaPaginaEsperaASuTurno(t *testing.T) {
+	p, _, _, _ := abrirElFormulario(t)
+	for _, trabajando := range []bool{true, false} {
+		p.Trabajando = trabajando
+		test.Tap(zona(t, p, "firma", 0))
+		if (p.dialogo == nil) != trabajando {
+			t.Errorf("trabajando es %v, y el diálogo se ha abierto: %v", trabajando, p.dialogo != nil)
+		}
+	}
+}
+
+// TestSiGuardarVaAntesDeOtraCosaSeSigue: el documento se vuelve a leer dos veces.
+func TestSiGuardarVaAntesDeOtraCosaSeSigue(t *testing.T) {
+	p, w, caja, listo := abrirElFormulario(t)
+	test.Tap(zona(t, p, "nombre", 0))
+	teclear(w, "bel")
+	tecla(w, fyne.KeyLeft)
+	p.Aplicar(api.PDFCambio{Op: "metadatos", Datos: map[string]string{"titulo": "Impreso"}}, "", nil)
+	esperarQue(t, listo, "guardar y cambiar el título", func() bool {
+		return p.Error != "" || caja.guardados.Load() == 2 && !p.Trabajando && p.Contenido.Huella.Titulo == "Impreso"
+	})
+	teclear(w, "e")
+	if z := zona(t, p, "nombre", 0); p.Error != "" || !z.abierto || z.de.Texto() != "Anabeel" {
+		t.Errorf("se sigue en %q (%s)", enFoco(p), p.Error)
+	}
+}
+
+// TestUnaLecturaAtrasadaNoVale: con dos cambios seguidos el documento se lee dos veces, y la primera
+// puede llegar la última. O cuando ya se ha dejado el documento.
+func TestUnaLecturaAtrasadaNoVale(t *testing.T) {
+	for _, seDeja := range []bool{false, true} {
+		var lecturas atomic.Int32
+		soltar := make(chan struct{})
+		p, _, listo := abrirFormulario(t, &motorDeRelleno{titulo: func() string {
+			if lecturas.Add(1) != 2 {
+				return "el de ahora"
+			}
+			<-soltar
+			return "el de antes"
+		}})
+		p.cargar("")
+		esperarQue(t, listo, "pedir la primera", func() bool { return lecturas.Load() == 2 })
+		if seDeja {
+			p.Cargar()
+		} else {
+			p.cargar("")
+			esperarRed(t, listo) // el contenido
+			esperarRed(t, listo) // sus hojas
+		}
+		close(soltar)
+		esperarRed(t, listo)
+		if seDeja != (p.Contenido == nil) || !seDeja && p.Contenido.Huella.Titulo != "el de ahora" {
+			t.Errorf("se deja: %v, y se ve %+v", seDeja, p.Contenido)
+		}
+	}
+}
+
+// TestSiElDibujoTardaNoSeQuitaElSitio: los campos llegan con el dibujo de su página. Se vuelve al
+// que se tenía si sigue ahí y entre tanto no se ha ido a otra parte.
+func TestSiElDibujoTardaNoSeQuitaElSitio(t *testing.T) {
+	for _, c := range []struct {
+		nombre, quiero string
+		cambia         func(*Contenido)
+		luego          func(p *Pantalla, w fyne.Window)
+	}{
+		{"sin más", "nombre", nil, nil},
+		{"si se ha ido", "", nil, func(p *Pantalla, w fyne.Window) { w.Canvas().Focus(enElPanel(t, p, "nif")) }},
+		{"si en su sitio hay otro", "", func(c *Contenido) {
+			c.Campos = slices.Clone(c.Campos)
+			c.Campos[slices.IndexFunc(c.Campos, func(x Campo) bool { return x.Nombre == "nombre" })].Nombre = "otro"
+		}, nil},
+	} {
+		p, w, _, _ := abrirElFormulario(t)
+		p.abrirPanel(PanelCampos)
+		test.Tap(zona(t, p, "nombre", 0))
+		girado := *p.Contenido
+		girado.Paginas = slices.Clone(girado.Paginas)
+		girado.Paginas[0].Rotacion = 90
+		if c.cambia != nil {
+			c.cambia(&girado)
+		}
+		dibujo := p.imagenes[1]
+		p.PonerContenido(&girado)
+		if n := len(p.hojas[0].campos); n > 0 || dibujo == nil {
+			t.Fatalf("ya están sus %d campos", n)
+		}
+		if c.luego != nil {
+			c.luego(p, w)
+		}
+		p.ponerImagen(1, dibujo)
+		if len(p.hojas[0].campos) == 0 || enFoco(p) != c.quiero {
+			t.Errorf("%s: se acaba en %q", c.nombre, enFoco(p))
+		}
 	}
 }
 
@@ -586,7 +852,7 @@ func TestAbrirOtroPreguntaPorLasRespuestas(t *testing.T) {
 }
 
 // tintaDe cuenta los píxeles de un color, con holgura, donde está un campo.
-func tintaDe(w fyne.Window, z *campoHoja, c color.NRGBA) (n int) {
+func tintaDe(w fyne.Window, z fyne.CanvasObject, c color.NRGBA) (n int) {
 	img, a := w.Canvas().Capture(), absoluta(z)
 	b := image.Rect(int(a.X), int(a.Y), int(a.X+z.Size().Width), int(a.Y+z.Size().Height)).Intersect(img.Bounds())
 	cerca := func(a, b uint8) bool { return max(a, b)-min(a, b) < 60 }

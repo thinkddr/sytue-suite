@@ -238,7 +238,7 @@ export function Presentacion({
   );
 }
 
-function Mando({
+export function Mando({
   rotulo,
   icono,
   apagado,

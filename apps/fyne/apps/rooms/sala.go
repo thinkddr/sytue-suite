@@ -222,6 +222,9 @@ type Sala struct {
 	// AvisarSistema saca el aviso del sistema operativo de una llamada entrante con la
 	// ventana sin foco (`escritorio.Avisar`); nil, no sale.
 	AvisarSistema func(titulo, cuerpo string)
+	// LlamarAtencion hace saltar o parpadear el icono cuando sale ese aviso
+	// (`ventana.LlamarAtencion`); nil, no lo hace.
+	LlamarAtencion func()
 	// PedirMicro pide el permiso del micrófono al abrir la antesala (Android); nil, no
 	// hace falta.
 	PedirMicro func() error
@@ -489,6 +492,7 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 	p.Canal.Compositor.AlComandoRemoto = sa.ComandoRemoto
 	p.Canal.Compositor.AlFormato = sa.guardarFormato
 	p.Canal.Compositor.AlMas = sa.MenuMas
+	p.Canal.Compositor.AlPegarFicheros = sa.pegarFicheros
 	p.Canal.Historial.AlEmojis = func(m Mensaje, d fyne.CanvasObject) {
 		sa.AbrirEmojis(d, func(e string) { sa.Reaccionar(m, e) })
 	}
@@ -570,6 +574,7 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 	sa.cargarComandos()
 	sa.cargarAvisosDirectos()
 	sa.cargarPausa()
+	noMolestar() // en Linux empieza a escuchar ahora, para saberlo cuando llegue la llamada
 	sa.cargarBloqueados()
 	sa.cargarEmojisOrg()
 	sa.arrancada = true
@@ -1691,14 +1696,22 @@ func (sa *Sala) enviar(canal, texto string) {
 			}
 			return
 		}
-		if canal != sa.abierto || slices.ContainsFunc(sa.mensajes, func(x api.RoomsMessage) bool { return x.ID == m.ID }) {
-			return
+		if canal == sa.abierto {
+			sa.anadirEnviado(m)
 		}
-		sa.mensajes = append(sa.mensajes, m)
-		sa.recortarAbajo()
-		sa.pintarMensajes()
-		sa.P.Canal.Historial.Refresh()
 	})
+}
+
+// anadirEnviado enseña en el canal abierto lo que el servicio acaba de confirmar, si no
+// llegó ya por el tiempo real.
+func (sa *Sala) anadirEnviado(m api.RoomsMessage) {
+	if slices.ContainsFunc(sa.mensajes, func(x api.RoomsMessage) bool { return x.ID == m.ID }) {
+		return
+	}
+	sa.mensajes = append(sa.mensajes, m)
+	sa.recortarAbajo()
+	sa.pintarMensajes()
+	sa.P.Canal.Historial.Refresh()
 }
 
 // recortarAbajo es `capAtBottom` de la web: deja los mensajes cargados en TopeHistorial

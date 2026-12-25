@@ -82,7 +82,7 @@ export const da: AppCatalog<typeof en> = {
   'denied.title': 'Du har ikke tilladelse',
   'demo.denied':
     'Du har ikke tilladelse til at se disse data. Bed en administrator i din organisation om adgang.',
-  'demo.loadError': 'Dataene kunne ikke indlæses ({error}). Prøv igen om et par sekunder.',
+  'demo.loadError': 'Dataene kunne ikke indlæses. {error}',
   'demo.banner':
     'Demotilstand — dette er eksempeldata. Ændringer gemmes ikke, før kontrolplanet er forbundet.',
   'toast.demoMode.title': 'Demotilstand',
@@ -134,7 +134,6 @@ export const da: AppCatalog<typeof en> = {
   'service.managed.app': 'Open source-app',
   'service.status.running': 'kører',
   'service.status.provisioning': 'klargøres',
-  'service.status.paused': 'sat på pause',
   'projects.subtitle': 'Forbind et repository, og udrul på få sekunder. 100 % suverænitet i EU.',
   'projects.searchLabel': 'Søg efter projekt',
   'projects.new': 'Nyt projekt',
@@ -205,9 +204,6 @@ export const da: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Dit projekt er oprettet',
   'projects.hook.ready.desc':
     'Det udrulles af sig selv ved hvert push, når du har fortalt din Git-udbyder, hvor de skal sendes hen.',
-  'projects.hook.once': 'Kopiér hemmeligheden nu: vi kan ikke vise den igen',
-  'projects.hook.once.desc':
-    'Den beviser, at et push virkelig kommer fra dit repository. Vi gemmer den krypteret, og den vises aldrig igen. Hvis du mister den, kan du generere en ny i projektets indstillinger.',
   'projects.hook.url': 'Adresse, der skal underrettes',
   'projects.hook.secret': 'Signeringshemmelighed',
   'projects.hook.next': 'Det skal du gøre nu',
@@ -250,8 +246,6 @@ export const da: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Hvert push til {project} opretter en forhåndsvisning; udgiv eller rul tilbage med ét klik.',
   'deployments.redeploy': 'Udrul igen',
   'deployments.tab.all': 'Alle ({count})',
   'deployments.tab.production': 'Produktion ({count})',
@@ -334,7 +328,7 @@ export const da: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} stopper med at betjene trafik i dette projekt, og dets TLS-certifikat tilbagekaldes. Det kan ikke fortrydes.',
   'env.subtitle':
-    'De indsættes i udrulningerne; hemmeligheder krypteres i Secret Manager og kommer aldrig i repositoryet.',
+    'De indsættes i udrulningerne; hemmeligheder krypteres og kommer aldrig i repositoryet.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -392,9 +386,8 @@ export const da: AppCatalog<typeof en> = {
     'Kun branch-forhåndsvisninger ser den. Brug den til at give ikke-gennemgået kode separate legitimationsoplysninger i stedet for produktionens.',
   'db.provision.title': 'Dette projekt har endnu ingen database',
   'db.provision.desc':
-    'Vi opretter en administreret Postgres 16 med automatiske backups og et REST API. Den bliver i EU og forbinder sig selv til din app.',
+    'Vi opretter en administreret Postgres 18 med automatiske backups og et REST API. Den bliver i EU og forbinder sig selv til din app.',
   'db.provision.cta': 'Opret databasen',
-  'db.provision.started': 'Opretter databasen…',
   'db.provision.fail': 'Databasen kunne ikke oprettes',
   'db.backup.download': 'Download',
   'db.backup.download.aria': 'Download backuppen {backup}',
@@ -412,14 +405,11 @@ export const da: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Planen kunne ikke gemmes',
   'db.drop.title': 'Slet denne database',
   'db.drop.desc': 'Volumen forsvinder med den: tabeller, rækker og allerede tagne backups.',
-  'db.drop.action': 'Slet database',
   'db.drop.fail': 'Databasen kunne ikke slettes',
-  'db.drop.confirm.title': 'Slet databasen?',
   'db.drop.confirm.body':
     'Alt indhold går tabt, og alle apps, der peger på den, holder straks op med at virke. Det bliver heller ikke muligt at gendanne en backup.',
-  'db.drop.confirm.action': 'Slet for altid',
   'db.subtitle':
-    'Administreret Postgres 16 med automatisk REST API — data, SQL og legitimationsoplysninger.',
+    'Administreret Postgres 18 med automatisk REST API — data, SQL og legitimationsoplysninger.',
   'db.tab.tables': 'Tabeller',
   'db.tab.sql': 'SQL-editor',
   'db.tab.api': 'API og legitimationsoplysninger',
@@ -467,15 +457,11 @@ export const da: AppCatalog<typeof en> = {
   'db.api.desc':
     'Hver eksponeret tabel genererer automatisk REST-endpoints. Legitimationsoplysningerne indsættes i projektets udrulninger uden ekstra opsætning.',
   'db.api.restUrl': 'REST-endpointets URL',
-  'db.api.anonKey': 'anon-nøgle (offentlig)',
-  'db.api.serviceKey': 'service-nøgle (på serveren)',
   'db.api.reveal': 'Vis',
   'db.api.reveal.fail': 'Forbindelsesstrengen kunne ikke hentes.',
   'db.api.reveal.forbidden': 'Kun ejere og administratorer kan se adgangskoden.',
   'db.api.connectionString': 'Forbindelsesstreng',
   'db.api.examples': 'Eksempler på brug',
-  'db.api.secretsNote':
-    'De rigtige nøgler ligger i Miljøvariabler (Scaleway Secret Manager). De gemmes aldrig i repositoryet.',
   'db.restore.action': 'Gendan',
   'db.restore.loadFail': 'Backupperne kunne ikke indlæses',
   'db.restore.started': 'Gendannelse i gang',
@@ -497,7 +483,6 @@ export const da: AppCatalog<typeof en> = {
   'storage.access': 'S3-kompatibel adgang',
   'storage.injected': 'indsat i projektet',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Adgangsnøgle',
   'storage.empty.title': 'Tom bucket',
   'storage.empty.desc':
     'Ingen objekter endnu. Upload dem med det S3-kompatible API ved hjælp af endpointet og adgangsnøglen ovenfor.',
@@ -542,7 +527,6 @@ export const da: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Et af de images, dit projekt allerede har bygget.',
   'functions.field.command': 'Startkommando',
   'functions.field.command.hint': 'Valgfrit: kun hvis imaget ikke starter den af sig selv.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Intet bygget endnu',
   'functions.noImages.desc':
     'En funktion kører kode, der allerede er bygget. Udrul dette projekt én gang, så dukker dets image op her.',
@@ -579,7 +563,6 @@ export const da: AppCatalog<typeof en> = {
   'tasks.job.created': 'Jobbet {name} er startet',
   'tasks.job.created.desc': 'Det kører én gang og stopper derefter af sig selv.',
   'tasks.run.action': 'Kør nu',
-  'tasks.run.aria': 'Kør {name} nu',
   'tasks.run.done': '{name} er startet',
   'tasks.run.done.desc':
     'Den kører med samme image og kommando som den planlagte kørsel. Se outputtet under “Logs”.',
@@ -629,8 +612,6 @@ export const da: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Fjern denne opgave?',
   'tasks.confirm.body':
     '{name} kører ikke længere fra nu af. Intet, der allerede er kørt, fortrydes.',
-  'copy.manage': 'Administrer',
-  'copy.manageLabel': 'Administrer {label} i Miljøvariabler',
   'copy.copy': 'Kopiér',
   'billing.subtitle':
     'Din plan, forbruget i denne periode og dine fakturaer. Enkle priser pr. enhed, ingen overraskelser.',
@@ -1150,7 +1131,6 @@ export const da: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Hvor din app lytter. Vi sender den også i variablen PORT, så hvis du respekterer den, er der intet at ændre.',
-  'runtime.port.use': 'Brug den typiske port for {framework} ({port})',
   'runtime.healthPath': 'Sundhedssti',
   'runtime.healthPath.help':
     'Readiness- og liveness-prober kalder den. Den skal svare 2xx uden godkendelse.',
@@ -1670,8 +1650,6 @@ export const da: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Udløb',
   'tokens.field.project.help': 'Vælger du et, kan tokenet ikke røre andre projekter.',
   'tokens.onlyProject': 'kun {project}',
-  'usage.byProject.partial':
-    'Der er flere poster, end der kan læses på én gang: denne fordeling er ufuldstændig.',
   'usage.csv.unit': 'Enhed',
   'usage.forecast': 'Prognose for månedens slutning',
   'usage.forecast.line': '{amount} {unit} forventet · {included} inkluderet',
@@ -1681,4 +1659,121 @@ export const da: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Vil overskride grænsen på {limit}',
   'usage.forecast.soon': 'Der er endnu ikke data nok til at forudsige måneden.',
   'usage.forecast.within': 'Inden for grænsen på {limit}',
+  'service.status.failed': 'med problemer',
+  'service.status.deleting': 'slettes',
+  'storage.truncated':
+    'Der er flere end {count}: skriv, hvad navnet begynder med, for at finde resten.',
+  'db.sql.truncated': 'Der er flere rækker: kun de første vises.',
+  'db.sql.timedOut': 'Forespørgslen tog for lang tid og blev afbrudt.',
+  'error.invalid_state':
+    'Det kan ikke gøres i den nuværende tilstand. Genindlæs siden for at se, hvad der er ændret.',
+  'error.domain_taken': 'Domænet bruges allerede af et andet projekt.',
+  'error.public_rest_taken':
+    'Projektet udgiver allerede en anden database på samme adresse. Udgivelsen af den skal stoppes først.',
+  'error.deploy_frozen': 'Produktion er frosset. Ophæv det under »Udrulninger«.',
+  'env.scopeField.help.allSecret':
+    'En hemmelighed til det hele når kun produktion. Skal forhåndsvisninger have den, så tilføj en anden med samme nøgle kun til dem.',
+  'person.apiToken': 'API-token',
+  'audit.action.deploy.create': 'Udrulning',
+  'audit.action.deploy.rollback': 'Tilbagerulning til en tidligere version',
+  'audit.action.env.set': 'Lagring af variabel',
+  'audit.action.env.delete': 'Sletning af variabel',
+  'audit.action.env.export': 'Download af alle variabler',
+  'audit.action.exec.open': 'Åbning af terminal i appen',
+  'audit.action.db.query': 'Kørsel af SQL-forespørgsel',
+  'audit.action.db.credentials.reveal': 'Visning af databasens adgangskode',
+  'audit.action.service.provision': 'Oprettelse af tjeneste',
+  'audit.action.service.delete': 'Sletning af tjeneste med dens data',
+  'audit.action.storage.delete': 'Sletning af fil',
+  'audit.action.project.update': 'Ændring af projektindstillinger',
+  'audit.action.domain.add': 'Tilføjelse af domæne',
+  'audit.action.member.invite': 'Afsendelse af invitation',
+  'audit.action.deploy.freeze': 'Fastfrysning af produktion',
+  'storage.provision.title': 'Dette projekt har endnu intet lager',
+  'storage.provision.desc':
+    'Vi opretter en S3-kompatibel bucket til din apps filer. Den bliver i EU og forbinder sig selv til appen.',
+  'storage.provision.cta': 'Opret lageret',
+  'storage.provision.fail': 'Lageret kunne ikke oprettes',
+  'storage.drop.title': 'Slet dette lager',
+  'storage.drop.desc': 'Bucketen og alle dens filer slettes.',
+  'storage.drop.fail': 'Lageret kunne ikke slettes',
+  'storage.drop.confirm.body':
+    'Alle filer går tabt, og alle apps, der bruger dem, kan straks ikke længere finde dem.',
+  'service.preparing': 'Det tager som regel et par minutter. Siden opdaterer sig selv.',
+  'db.noTables.title': 'Ingen tabeller endnu',
+  'db.noTables.desc': 'Opret dem i SQL-editoren eller med din apps migreringer.',
+  'members.tokensRevoked': 'API-tokens, som personen har oprettet, holder op med at virke.',
+  'deployments.subtitle':
+    'Hvert push til hovedgrenen udgives, og hver PR får sin egen forhåndsvisning.',
+  'audit.action.deploy.unfreeze': 'Optøning af produktion',
+  'audit.action.deploy.cancel': 'Annullering af udrulning',
+  'audit.action.deploy.promote_preview': 'Forfremmelse af forhåndsvisning til produktion',
+  'audit.action.deploy.blocked_frozen': 'Udrulning holdt tilbage: produktion er frosset',
+  'audit.action.app.restart': 'Genstart af appen',
+  'audit.action.alert.create': 'Oprettelse af alarm',
+  'audit.action.alert.update': 'Ændring af alarm',
+  'audit.action.alert.delete': 'Sletning af alarm',
+  'audit.action.uptime.create': 'Oprettelse af tilgængelighedstjek',
+  'audit.action.uptime.update': 'Ændring af tilgængelighedstjek',
+  'audit.action.uptime.delete': 'Sletning af tilgængelighedstjek',
+  'audit.action.domain.verify': 'Kontrol af domæne',
+  'audit.action.db.explain': 'Analyse af SQL-forespørgsel',
+  'audit.action.exec.close': 'Lukning af terminal',
+  'audit.action.member.invitation.accept': 'Accept af invitation',
+  'audit.action.member.invitation.revoke': 'Tilbagetrækning af invitation',
+  'audit.action.org.update': 'Ændring af organisationens indstillinger',
+  'audit.action.project.clone': 'Duplikering af projekt',
+  'audit.action.project.create_from_template': 'Oprettelse af projekt fra skabelon',
+  'audit.action.project.preview_protection.enable':
+    'Beskyttelse af forhåndsvisninger med adgangskode',
+  'audit.action.project.preview_protection.disable':
+    'Fjernelse af adgangskode fra forhåndsvisninger',
+  'audit.action.project.webhook_secret.rotate': 'Udskiftning af webhookens signeringshemmelighed',
+  'audit.action.service.backup': 'Oprettelse af backup',
+  'audit.action.service.backup.download': 'Download af backup',
+  'audit.action.service.run': 'Manuel kørsel af opgave',
+  'audit.action.service.update': 'Ændring af tjeneste',
+  'audit.action.storage.presign': 'Anmodning om link til fil',
+  'spend.belowPlan':
+    'Den skal mindst svare til abonnementets pris ({base}): under den kan intet udrulles.',
+  'projects.hook.once': 'Kopiér signeringshemmeligheden',
+  'projects.hook.once.desc':
+    'Den beviser, at et push virkelig kommer fra dit repository. Vi gemmer den krypteret, og organisationens administratorer finder den også i projektets indstillinger.',
+  'db.api.signNote':
+    'Uden signatur returnerer dette API kun det, du udgiver med GRANT SELECT … TO web_anon. Din app skal ikke gøre noget: @sytue/cloud signerer hver forespørgsel med den nøgle, appen får ved udrulning (PGRST_JWT).',
+  'db.api.internalNote': 'Denne adresse svarer kun dine udrulninger, ikke internettet.',
+  'source.github.title': 'Forbindelse til GitHub',
+  'source.github.desc':
+    'Forbind for at klone et privat repository og skrive linket til forhåndsvisningen i hver pull request. GitHub spørger, hvilke repositories Sytue DevX må nå; deres kode bliver kun læst.',
+  'source.github.on':
+    'Forbundet: koden læses med GitHub-appen, og hver pull request får linket til sin forhåndsvisning.',
+  'source.github.connect': 'Forbind GitHub',
+  'source.github.disconnect': 'Afbryd',
+  'source.github.off': 'GitHub er afbrudt',
+  'source.github.off.desc': 'Hvis repositoryet er privat, kan de næste udrulninger ikke klone det.',
+  'source.github.fail': 'Forbindelsen til GitHub kunne ikke ændres',
+  'source.github.pending':
+    'Anmodningen er sendt. Når den er godkendt i den GitHub-organisation, skal du trykke på »Forbind GitHub« igen.',
+  'source.github.denied': 'Intet blev forbundet: du gav ikke tilladelse på GitHub.',
+  'source.github.unreachable':
+    'Ikke forbundet: din GitHub-konto eller Sytue DevX-appen kan ikke nå dette repository.',
+  'source.github.failed':
+    'Ikke forbundet: GitHub svarede ikke, eller godkendelsen er udløbet. Prøv igen.',
+  'source.github.again':
+    'Hvis du lige har givet adgang til et repository på GitHub, skal du trykke på »Forbind GitHub« igen i projektets indstillinger.',
+  'tplw.back.denied': 'Intet blev oprettet: du gav ikke tilladelse i Sytue Git.',
+  'tplw.back.failed':
+    'Projektet kunne ikke oprettes. Se, om repositoryet allerede ligger på din Sytue Git-konto: hvis det gør, så begynd forfra med den kode.',
+  'db.public.open': 'Udgiv på internettet',
+  'db.public.close': 'Stop udgivelsen',
+  'db.public.on': 'Dette API svarer alle på internettet',
+  'db.public.warn': 'Adressen svarer alle, der kender den, uden om din organisations login.',
+  'db.public.read': 'Tabeller, som alle kan læse: {tables}',
+  'db.public.write': 'Tabeller, som alle kan ændre: {tables}',
+  'db.public.closed': 'Ingen tabel er åben for forespørgsler uden signatur.',
+  'db.public.more':
+    'Det gælder også de views, du har åbnet for web_anon, og funktionerne i skemaet public, som Postgres lader alle kalde, så længe du ikke fjerner adgangen.',
+  'db.public.key':
+    'Med nøglen PGRST_JWT kan alt læses og ændres: læg den ikke på en webside eller i en app til download.',
+  'db.public.fail': 'Adgangen kunne ikke ændres',
 };

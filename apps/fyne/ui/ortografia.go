@@ -12,7 +12,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/lang"
 	"fyne.io/fyne/v2/theme"
 
@@ -329,17 +328,7 @@ func (r *revision) aprender(palabra, idioma string) {
 
 // cambiar pone la sugerencia en lugar de la palabra, como si se hubiera pegado encima.
 func (r *revision) cambiar(f ortografia.Falta, por string) {
-	e := r.e
-	if !slices.Contains(r.faltas, f) {
-		return
+	if slices.Contains(r.faltas, f) {
+		r.e.Sustituir(f.Desde, f.Hasta, por)
 	}
-	e.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyHome}) // suelta lo seleccionado
-	e.PonerCursor(f.Desde)
-	mayus := &fyne.KeyEvent{Name: desktop.KeyShiftLeft}
-	e.Entry.KeyDown(mayus)
-	for range f.Hasta - f.Desde {
-		e.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
-	}
-	e.KeyUp(mayus)
-	e.Entry.TypedShortcut(&fyne.ShortcutPaste{Clipboard: textoAPegar(por)})
 }

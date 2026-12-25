@@ -7,6 +7,7 @@
  * (`BuscarZonasPDF` en Go) da las zonas; aquí se eligen y pasan a ser marcas de censura
  * como las dibujadas: se ven sobre la página y nada se destruye hasta aplicarlas.
  */
+import type { MarcaDeCensura } from './api';
 
 /** Los patrones del motor (`patronesDeDatos`); es también el sufijo de su rótulo. */
 export const PATRONES_CENSURA = ['identidad', 'iban', 'tarjeta', 'correo', 'telefono'] as const;
@@ -38,10 +39,8 @@ export interface ZonasEncontradas {
   hay_mas: boolean;
 }
 
-export interface MarcaCensura {
-  pagina: number;
-  rect: Zona;
-}
+/** Una zona marcada: dibujada, encontrada o leída del documento. */
+export type MarcaCensura = Omit<MarcaDeCensura, 'autor'>;
 
 /** Las marcas de lo encontrado, menos las apariciones que se han descartado. */
 export const marcasDe = (

@@ -85,8 +85,7 @@ export const fr: AppCatalog<typeof en> = {
   'denied.title': 'Vous n’avez pas l’autorisation',
   'demo.denied':
     'Vous n’avez pas l’autorisation de voir ces données. Demandez l’accès à l’administration de l’organisation.',
-  'demo.loadError':
-    'Impossible de charger les données ({error}). Réessayez dans quelques secondes.',
+  'demo.loadError': 'Impossible de charger les données. {error}',
   'demo.banner':
     'Mode démonstration — ces données sont des exemples. Les modifications ne sont pas conservées tant que le control plane n’est pas connecté.',
 
@@ -146,7 +145,6 @@ export const fr: AppCatalog<typeof en> = {
   'service.managed.app': 'App open source',
   'service.status.running': 'en marche',
   'service.status.provisioning': 'en cours de création',
-  'service.status.paused': 'en pause',
 
   'projects.subtitle':
     'Connectez un dépôt et déployez en quelques secondes. Souveraineté 100 % UE.',
@@ -218,9 +216,6 @@ export const fr: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Votre projet est créé',
   'projects.hook.ready.desc':
     'Il se déploiera tout seul à chaque push dès que vous aurez indiqué à votre hébergeur Git où les envoyer.',
-  'projects.hook.once': 'Copiez le secret maintenant : nous ne pourrons plus l’afficher',
-  'projects.hook.once.desc':
-    'C’est ce qui prouve qu’un push vient bien de votre dépôt. Nous le stockons chiffré et il n’est jamais affiché une deuxième fois. Si vous le perdez, vous pouvez en générer un autre depuis les réglages du projet.',
   'projects.hook.url': 'Adresse à prévenir',
   'projects.hook.secret': 'Secret de signature',
   'projects.hook.next': 'Que faire maintenant',
@@ -265,8 +260,6 @@ export const fr: AppCatalog<typeof en> = {
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
 
-  'deployments.subtitle':
-    'Chaque push sur {project} crée une preview ; publiez ou revenez en arrière en un clic.',
   'deployments.redeploy': 'Redéployer',
   'deployments.tab.all': 'Tous ({count})',
   'deployments.tab.production': 'Production ({count})',
@@ -353,7 +346,7 @@ export const fr: AppCatalog<typeof en> = {
     '{host} cessera de servir du trafic dans ce projet et son certificat TLS sera révoqué. Cette action est irréversible.',
 
   'env.subtitle':
-    'Elles sont injectées dans les déploiements ; les secrets sont chiffrés dans Secret Manager et ne touchent jamais le dépôt.',
+    'Elles sont injectées dans les déploiements ; les secrets sont chiffrés et ne touchent jamais le dépôt.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -413,9 +406,8 @@ export const fr: AppCatalog<typeof en> = {
   // ---- Sytue DB Studio ----
   'db.provision.title': 'Ce projet n’a pas encore de base de données',
   'db.provision.desc':
-    'Nous créons un Postgres 16 géré avec sauvegardes automatiques et API REST. Il reste dans l’UE et se connecte tout seul à votre application.',
+    'Nous créons un Postgres 18 géré avec sauvegardes automatiques et API REST. Il reste dans l’UE et se connecte tout seul à votre application.',
   'db.provision.cta': 'Créer la base de données',
-  'db.provision.started': 'Création de la base de données…',
   'db.provision.fail': 'Impossible de créer la base de données',
   'db.backup.download': 'Télécharger',
   'db.backup.download.aria': 'Télécharger la sauvegarde {backup}',
@@ -434,13 +426,10 @@ export const fr: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'L’horaire n’a pas pu être enregistré',
   'db.drop.title': 'Supprimer cette base de données',
   'db.drop.desc': 'Le volume part avec elle : tables, lignes et sauvegardes déjà prises.',
-  'db.drop.action': 'Supprimer la base',
   'db.drop.fail': 'La base de données n’a pas pu être supprimée',
-  'db.drop.confirm.title': 'Supprimer la base de données ?',
   'db.drop.confirm.body':
     'Tout ce qu’elle contient est perdu, et toute app qui pointe vers elle cesse de fonctionner immédiatement. Restaurer une sauvegarde ne sera plus possible non plus.',
-  'db.drop.confirm.action': 'Supprimer définitivement',
-  'db.subtitle': 'Postgres 16 managé avec une API REST automatique — données, SQL et identifiants.',
+  'db.subtitle': 'Postgres 18 managé avec une API REST automatique — données, SQL et identifiants.',
   'db.tab.tables': 'Tables',
   'db.tab.sql': 'Éditeur SQL',
   'db.tab.api': 'API et identifiants',
@@ -492,16 +481,12 @@ export const fr: AppCatalog<typeof en> = {
   'db.api.desc':
     'Chaque table exposée génère automatiquement des endpoints REST. Les identifiants sont injectés dans les déploiements du projet, sans configuration supplémentaire.',
   'db.api.restUrl': 'URL de l’endpoint REST',
-  'db.api.anonKey': 'Clé anon (publique)',
-  'db.api.serviceKey': 'Clé service (serveur)',
   'db.api.reveal': 'Afficher',
   'db.api.reveal.fail': 'Impossible d’obtenir la chaîne de connexion.',
   'db.api.reveal.forbidden':
     'Le mot de passe n’est visible qu’avec des droits de propriété ou d’administration.',
   'db.api.connectionString': 'Chaîne de connexion',
   'db.api.examples': 'Exemples d’utilisation',
-  'db.api.secretsNote':
-    'Les vraies clés vivent dans Variables d’environnement (Scaleway Secret Manager). Elles ne sont jamais stockées dans le dépôt.',
 
   'db.restore.action': 'Restaurer',
   'db.restore.loadFail': 'Impossible de charger les sauvegardes',
@@ -525,7 +510,6 @@ export const fr: AppCatalog<typeof en> = {
   'storage.access': 'Accès compatible S3',
   'storage.injected': 'injecté dans le projet',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Access key',
   'storage.empty.title': 'Bucket vide',
   'storage.empty.desc':
     'Aucun objet pour l’instant. Téléversez-les avec l’API compatible S3 en utilisant l’endpoint et la clé d’accès ci-dessus.',
@@ -574,7 +558,6 @@ export const fr: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Une des images déjà construites par votre projet.',
   'functions.field.command': 'Commande de démarrage',
   'functions.field.command.hint': 'Facultatif : seulement si l’image ne démarre pas seule.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Rien de construit pour l’instant',
   'functions.noImages.desc':
     'Une fonction exécute du code déjà construit. Déployez ce projet une fois et son image apparaîtra ici.',
@@ -614,7 +597,6 @@ export const fr: AppCatalog<typeof en> = {
   'tasks.job.created': 'Travail {name} lancé',
   'tasks.job.created.desc': 'Il s’exécute une fois puis s’arrête tout seul.',
   'tasks.run.action': 'Exécuter maintenant',
-  'tasks.run.aria': 'Exécuter {name} maintenant',
   'tasks.run.done': '{name} démarrée',
   'tasks.run.done.desc':
     'Elle s’exécute avec la même image et la même commande que son exécution planifiée. Voir « Journal » pour la sortie.',
@@ -666,8 +648,6 @@ export const fr: AppCatalog<typeof en> = {
   'tasks.confirm.body':
     '{name} cesse de s’exécuter à partir de maintenant. Ce qui a déjà tourné n’est pas annulé.',
 
-  'copy.manage': 'Gérer',
-  'copy.manageLabel': 'Gérer {label} dans Variables et secrets',
   'copy.copy': 'Copier',
 
   'billing.subtitle':
@@ -1211,7 +1191,6 @@ export const fr: AppCatalog<typeof en> = {
   'runtime.port': 'Port',
   'runtime.port.help':
     'Là où votre app écoute. Nous vous le passons aussi dans la variable PORT : si vous la respectez, il n’y a rien à changer.',
-  'runtime.port.use': 'Utiliser le port habituel de {framework} ({port})',
   'runtime.healthPath': 'Chemin de santé',
   'runtime.healthPath.help':
     'Readiness et liveness le sondent. Il doit répondre 2xx sans authentification.',
@@ -1769,8 +1748,6 @@ export const fr: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Expiration',
   'tokens.field.project.help': 'Si vous en choisissez un, le token ne peut toucher à aucun autre.',
   'tokens.onlyProject': 'uniquement {project}',
-  'usage.byProject.partial':
-    'Il y a plus d’enregistrements qu’on ne peut en lire en une fois : cette répartition est incomplète.',
   'usage.csv.unit': 'Unité',
   'usage.forecast': 'Prévision de fin de mois',
   'usage.forecast.line': '{amount} {unit} prévus · {included} inclus',
@@ -1780,4 +1757,123 @@ export const fr: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Dépasserait la limite de {limit}',
   'usage.forecast.soon': 'Il n’y a pas encore assez de données pour prévoir le mois.',
   'usage.forecast.within': 'Dans la limite de {limit}',
+  'service.status.failed': 'en difficulté',
+  'service.status.deleting': 'en cours de suppression',
+  'storage.truncated':
+    'Il y en a plus de {count} : saisissez le début du nom pour trouver les autres.',
+  'db.sql.truncated': 'Il y a d’autres lignes : seules les premières sont affichées.',
+  'db.sql.timedOut': 'La requête était trop longue et a été interrompue.',
+  'error.invalid_state':
+    'Impossible dans l’état actuel. Rechargez la page pour voir ce qui a changé.',
+  'error.domain_taken': 'Ce domaine est déjà utilisé par un autre projet.',
+  'error.public_rest_taken':
+    'Ce projet publie déjà une autre base de données à la même adresse. Il faut d’abord cesser de la publier.',
+  'error.deploy_frozen': 'La production est gelée. Dégelez-la dans « Déploiements ».',
+  'env.scopeField.help.allSecret':
+    'Un secret pour tout n’atteint que la production. Pour que les previews l’aient, ajoutez-en un autre avec la même clé, rien que pour elles.',
+  'person.apiToken': 'Jeton d’API',
+  'audit.action.deploy.create': 'A déployé',
+  'audit.action.deploy.rollback': 'Est revenu à une version antérieure',
+  'audit.action.env.set': 'A enregistré une variable',
+  'audit.action.env.delete': 'A supprimé une variable',
+  'audit.action.env.export': 'A téléchargé toutes les variables',
+  'audit.action.exec.open': 'A ouvert un terminal dans l’application',
+  'audit.action.db.query': 'A exécuté une requête SQL',
+  'audit.action.db.credentials.reveal': 'A affiché le mot de passe de la base de données',
+  'audit.action.service.provision': 'A créé un service',
+  'audit.action.service.delete': 'A supprimé un service et ses données',
+  'audit.action.storage.delete': 'A supprimé un fichier',
+  'audit.action.project.update': 'A modifié les réglages d’un projet',
+  'audit.action.domain.add': 'A ajouté un domaine',
+  'audit.action.member.invite': 'A envoyé une invitation',
+  'audit.action.deploy.freeze': 'A gelé la production',
+  'storage.provision.title': 'Ce projet n’a pas encore de stockage',
+  'storage.provision.desc':
+    'Nous créons un bucket compatible S3 pour les fichiers de votre application. Il reste dans l’UE et s’y connecte tout seul.',
+  'storage.provision.cta': 'Créer le stockage',
+  'storage.provision.fail': 'Impossible de créer le stockage',
+  'storage.drop.title': 'Supprimer ce stockage',
+  'storage.drop.desc': 'Le bucket et tous ses fichiers sont supprimés.',
+  'storage.drop.fail': 'Le stockage n’a pas pu être supprimé',
+  'storage.drop.confirm.body':
+    'Tous les fichiers sont perdus, et toute app qui les utilise cesse aussitôt de les trouver.',
+  'service.preparing':
+    'Cela prend en général quelques minutes. Cette page se met à jour toute seule.',
+  'db.noTables.title': 'Pas encore de tables',
+  'db.noTables.desc': 'Créez-les depuis l’éditeur SQL ou avec les migrations de votre application.',
+  'members.tokensRevoked': 'Les jetons d’API créés par cette personne cessent de fonctionner.',
+  'deployments.subtitle':
+    'Chaque push sur la branche principale est publié, et chaque PR a sa preview.',
+  'audit.action.deploy.unfreeze': 'A dégelé la production',
+  'audit.action.deploy.cancel': 'A annulé un déploiement',
+  'audit.action.deploy.promote_preview': 'A promu une preview en production',
+  'audit.action.deploy.blocked_frozen': 'Déploiement retenu : production gelée',
+  'audit.action.app.restart': 'A redémarré l’application',
+  'audit.action.alert.create': 'A créé une alerte',
+  'audit.action.alert.update': 'A modifié une alerte',
+  'audit.action.alert.delete': 'A supprimé une alerte',
+  'audit.action.uptime.create': 'A créé une sonde de disponibilité',
+  'audit.action.uptime.update': 'A modifié une sonde de disponibilité',
+  'audit.action.uptime.delete': 'A supprimé une sonde de disponibilité',
+  'audit.action.domain.verify': 'A vérifié un domaine',
+  'audit.action.db.explain': 'A analysé une requête SQL',
+  'audit.action.exec.close': 'A fermé un terminal',
+  'audit.action.member.invitation.accept': 'A accepté une invitation',
+  'audit.action.member.invitation.revoke': 'A retiré une invitation',
+  'audit.action.org.update': 'A modifié les réglages de l’organisation',
+  'audit.action.project.clone': 'A dupliqué un projet',
+  'audit.action.project.create_from_template': 'A créé un projet à partir d’un modèle',
+  'audit.action.project.preview_protection.enable': 'A protégé les previews par mot de passe',
+  'audit.action.project.preview_protection.disable': 'A retiré le mot de passe des previews',
+  'audit.action.project.webhook_secret.rotate': 'A renouvelé le secret de signature du webhook',
+  'audit.action.service.backup': 'A fait une sauvegarde',
+  'audit.action.service.backup.download': 'A téléchargé une sauvegarde',
+  'audit.action.service.run': 'A lancé une tâche à la main',
+  'audit.action.service.update': 'A modifié un service',
+  'audit.action.storage.presign': 'A demandé un lien vers un fichier',
+  'spend.belowPlan':
+    'Au moins l’abonnement de votre offre ({base}) : en dessous, aucun déploiement ne serait possible.',
+  'projects.hook.once': 'Copiez le secret de signature',
+  'projects.hook.once.desc':
+    'Il prouve qu’un push vient bien de votre dépôt. Nous le stockons chiffré, et les personnes qui administrent l’organisation le retrouvent aussi dans les réglages du projet.',
+  'db.api.signNote':
+    "Sans signature, cette API ne renvoie que ce que vous publiez avec GRANT SELECT … TO web_anon. Rien à faire dans votre application : @sytue/cloud signe chaque requête avec la clé que l'application reçoit au déploiement (PGRST_JWT).",
+  'db.api.internalNote': "Cette adresse ne répond qu'à vos déploiements, pas à Internet.",
+  'source.github.title': 'Connexion à GitHub',
+  'source.github.desc':
+    'Connectez-le pour cloner un dépôt privé et déposer le lien de la preview dans chaque pull request. GitHub vous demande à quels dépôts Sytue DevX a accès ; leur code est seulement lu.',
+  'source.github.on':
+    'Connecté : le code est lu par l’application GitHub et chaque pull request reçoit le lien de sa preview.',
+  'source.github.connect': 'Connecter GitHub',
+  'source.github.disconnect': 'Déconnecter',
+  'source.github.off': 'GitHub déconnecté',
+  'source.github.off.desc':
+    'Si le dépôt est privé, les prochains déploiements ne pourront plus le cloner.',
+  'source.github.fail': 'La connexion à GitHub n’a pas pu être modifiée',
+  'source.github.pending':
+    'Demande envoyée. Une fois approuvée dans cette organisation GitHub, cliquez à nouveau sur « Connecter GitHub ».',
+  'source.github.denied':
+    'Rien n’a été connecté : vous n’avez pas donné l’autorisation sur GitHub.',
+  'source.github.unreachable':
+    'Non connecté : votre compte GitHub ou l’application de Sytue DevX n’a pas accès à ce dépôt.',
+  'source.github.failed':
+    'Non connecté : GitHub n’a pas répondu ou l’autorisation a expiré. Réessayez.',
+  'source.github.again':
+    'Si vous venez de donner accès à un dépôt sur GitHub, cliquez à nouveau sur « Connecter GitHub » dans les réglages de son projet.',
+  'tplw.back.denied': 'Rien n’a été créé : vous n’avez pas donné l’autorisation sur Sytue Git.',
+  'tplw.back.failed':
+    'Le projet n’a pas pu être créé. Vérifiez si le dépôt est déjà dans votre compte Sytue Git : si oui, recommencez avec ce code.',
+  'db.public.open': 'Publier sur Internet',
+  'db.public.close': 'Ne plus publier',
+  'db.public.on': 'Cette API répond à tout le monde sur Internet',
+  'db.public.warn':
+    'L’adresse répondra à toute personne qui la connaît, sans passer par la connexion de votre organisation.',
+  'db.public.read': 'Tables que tout le monde peut lire : {tables}',
+  'db.public.write': 'Tables que tout le monde peut modifier : {tables}',
+  'db.public.closed': 'Aucune table n’est ouverte aux requêtes sans signature.',
+  'db.public.more':
+    'Cela comprend aussi les vues que vous avez ouvertes à web_anon et les fonctions du schéma public, que Postgres laisse tout le monde appeler tant que vous ne le retirez pas.',
+  'db.public.key':
+    'La clé PGRST_JWT permet de tout lire et de tout modifier : ne la mettez ni dans une page web ni dans une application à télécharger.',
+  'db.public.fail': 'L’accès n’a pas pu être modifié',
 };

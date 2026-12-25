@@ -14,7 +14,6 @@ import {
   EmptyState,
   enTandas,
   Icon,
-  Input,
   MenuItem,
   MenuSeparator,
   ShortcutsModal,
@@ -22,16 +21,15 @@ import {
   cx,
   usePrompt,
   useToast,
-  esAtajoDeApp,
   marcarConTramo,
   moverFocoEnRejilla,
   useLongPress,
+  useUltimo,
   marcarAppLista,
 } from '@sytue/ui';
 import { formatDateTime, translate, type Locale } from '@sytue/i18n';
 import {
   alaPapelera,
-  albumesParaAnyadir,
   anyadirAlAlbum,
   crearAlbum,
   describirFoto,
@@ -47,12 +45,9 @@ import {
   urlDeExportacion,
   urlDeZip,
   urlDeFoto,
-  type Album,
   type Foto,
 } from '../client/photosApi.js';
-import { esImagen, subirFotos } from '../client/subida.js';
-import { destinoCifrado, type DriveCifrado } from '../client/driveCifrado.js';
-import { buscarCifradas, GaleriaCifrada } from '../client/galeriaCifrada.js';
+import { buscarCifradas } from '../client/galeriaCifrada.js';
 import {
   FotosCifradas,
   MiniaturaCifrada,
@@ -73,6 +68,7 @@ import { nombreDeZip, planDeZip } from '../lib/descargaZip.js';
 import { conFavoritas, planFavoritas, unLoteALaVez } from '../lib/favoritasEnLote.js';
 import {
   deshacerTirada,
+  reponer,
   tirada,
   tirarSinRepetir,
   type GaleriaViva,
@@ -81,21 +77,28 @@ import {
 import { sinResultados } from '../lib/sinResultados.js';
 import { TOPE_DESCRIBIR } from '../lib/respuestaIA.js';
 import { posicionVisor } from '../lib/posicionVisor.js';
-import { accionDeGaleria, gruposDeAtajos } from '../lib/atajos.js';
+import { accionDelTeclado, gruposDeAtajos } from '../lib/atajos.js';
+import { conBusqueda, ponerConsulta, saltoPedido } from '../lib/busquedaEnUrl.js';
+import { enfocarFoto, useVolverALaFoto } from '../lib/enfocarFoto.js';
+import { anotarBusqueda, leerTextos, useApunte } from '../lib/personal.js';
 import { estiloDeTesela } from '../lib/filas.js';
 import { EsqueletoFilas } from './Esqueletos.js';
-import { CAMPO_TACTIL } from '../lib/tactil.js';
-import { RUTA } from '../lib/ruta.js';
+import { diaDe, RUTA, rutaEnLaGaleria } from '../lib/ruta.js';
 import { tituloSugerido } from '../lib/tituloAlbum.js';
 import { useT } from '../i18n/index.js';
 import {
+  avisoDeAnyadidas,
   BarraDeLote,
   MandoDeLote,
   MenuDeAjustes,
   MenuDeAlbumes,
   useAjustesEnLote,
+  useAlbumesDeMenu,
 } from './Lote.js';
-import { Comparar } from './Comparar.js';
+import { useEtiquetasEnLote, useFavoritasEnLote } from './EnLote.js';
+import { EstadoDeSubida, useSubida } from './Subida.js';
+import { Buscador } from './Buscador.js';
+import { Comparar, MAX_COMPARAR } from './Comparar.js';
 import { MarcaDeSeleccion } from './MarcaDeSeleccion.js';
 import { descargar, Marcable, Visor } from './Visor.js';
 import { VisorCifrado } from './VisorCifrado.js';
@@ -104,7 +107,6 @@ import { textoDeFallo } from '../lib/fallo.js';
 import { Marco, PAGINA } from './Marco.js';
 import type { SytueUser } from '@sytue/auth';
 import { MatrixStorageGate } from '@sytue/shell/vault';
-import { avisoDeEspera } from '../lib/aviso-de-espera.js';
 
 interface Props {
   locale: Locale;
@@ -154,7 +156,8 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   const [fallo, setFallo] = useState<unknown>(null);
   const avisarFallo = useAvisoDeFallo(locale);
   const centinela = useRef<HTMLDivElement>(null);
-  const [abierta, setAbierta] = useState<number | null>(null);
+  // Por id y no por posición: tirar una o buscar cambia la lista bajo el visor.
+  const [abierta, setAbierta] = useState<string | null>(null);
   const [texto, setTexto] = useState('');
   // Términos alternativos con los que Sytue AI amplía una búsqueda que no
   // encuentra nada. Se declaran AQUÍ y no junto a la función que los pide:
@@ -171,8 +174,6 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   const [salto, setSalto] = useState(0);
   const [ampliando, setAmpliando] = useState(false);
   const generacion = useRef(0);
-  // Subida: progreso, aviso final y la zona de soltar.
-  const [subida, setSubida] = useState<{ hechas: number; total: number } | null>(null);
   // El Drive de la bóveda (ADR 0086): a donde van las fotos si el del servidor ya no
   // admite escrituras, y de donde se listan aparte (`FotosCifradas`).
   const cifrado = useDriveCifrado(user.id, user.tenant);
@@ -181,9 +182,26 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   const viva = useGaleriaCifrada(cifrado);
   const accionesCifradas = useAccionesCifradas(viva, locale);
   const [abiertaCifrada, setAbiertaCifrada] = useState<string | null>(null);
+  useVolverALaFoto(abierta ?? abiertaCifrada);
+  // Un recuerdo se mira con las fotos de SU año, no con la línea de tiempo.
+  const [recuerdo, setRecuerdo] = useState<{ fotos: Foto[]; id: string; pase: boolean } | null>(
+    null,
+  );
+  // Lo hecho a cada foto y lo tirado, para las que no están en la línea: los recuerdos
+  // llegan aparte y seguían enseñando la foto de antes.
+  const [retoques, setRetoques] = useState<Readonly<Record<string, Partial<Foto>>>>({});
+  const [tiradas, setTiradas] = useState<ReadonlySet<string>>(new Set());
+  const retocar = (id: string, parte: Partial<Foto>) => {
+    setFotos((l) => l.map((x) => (x.id === id ? { ...x, ...parte } : x)));
+    setRetoques((r) => ({ ...r, [id]: { ...r[id], ...parte } }));
+  };
+  const alDia = (f: Foto): Foto | null => (tiradas.has(f.id) ? null : { ...f, ...retoques[f.id] });
+  const [recientes, cambiarRecientes] = useApunte('busquedas', user.id, leerTextos);
+  /** Con Intro o al abrir un resultado: lo que solo se tecleó de paso no es una búsqueda. */
+  const apuntarBusqueda = () => {
+    if (texto.trim()) cambiarRecientes((antes) => anotarBusqueda(antes, texto));
+  };
   const [aviso, setAviso] = useState<string | null>(null);
-  const [arrastrando, setArrastrando] = useState(false);
-  const selector = useRef<HTMLInputElement>(null);
   // Cómo la mira esta persona: tamaño, agrupación y pase, recordados en este navegador.
   const { vista, cambiar: cambiarVista } = useVista(user.id);
   // Selección múltiple: null = fuera del modo; dentro, los ids marcados, del servidor y
@@ -228,7 +246,11 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
     ancla.current = esta ? id : null;
     setSeleccion(esta ? new Set([id]) : new Set());
   };
-  const [albumesLista, setAlbumesLista] = useState<Album[] | null>(null);
+  const marcarTodas = () => {
+    ancla.current = null;
+    setSeleccion(new Set(elementos.map((e) => e.id)));
+  };
+  const deMenu = useAlbumesDeMenu();
   // ---- Teclado (lib/atajos.ts) ----
   //
   // La tabla dice qué hace cada tecla y la hoja de «?» la cuenta. El manejador se
@@ -236,20 +258,32 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   const [atajosAbiertos, setAtajosAbiertos] = useState(false);
   const atajosRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   atajosRef.current = (e: KeyboardEvent): void => {
-    // `esAtajoDeApp`: con un menú o un diálogo abiertos, la tecla es SUYA. Sin esto,
+    // `accionDelTeclado`: con un menú o un diálogo abiertos, la tecla es SUYA. Sin esto,
     // cerrar «Álbum nuevo» con Escape se llevaba también la selección. El visor es
     // un `<dialog>` nativo sin `role`, que `esAtajoDeApp` no ve: se cuenta aparte,
     // y con él abierto el teclado es de sus atajos.
-    if (abierta !== null || abiertaCifrada !== null || atajosAbiertos || !esAtajoDeApp(e)) return;
-    switch (accionDeGaleria(e.key)) {
+    if (abierta !== null || abiertaCifrada !== null || recuerdo !== null || atajosAbiertos) return;
+    switch (accionDelTeclado(e)) {
       case 'salirDeSeleccion':
         if (seleccion !== null) salirDeSeleccion();
         return;
+      // Marca lo cargado, entrando en la selección si hace falta. Sin fotos, es del navegador.
+      case 'marcarTodo':
+        if (elementos.length === 0) return;
+        e.preventDefault();
+        marcarTodas();
+        return;
+      case 'papelera':
+        if (!e.repeat) void tirarSeleccion();
+        return;
+      case 'favorita':
+        if (!e.repeat) void favoritasDeLaSeleccion();
+        return;
       // «u» añade fotos: el atajo que pulsa el menú nativo de la app de escritorio.
       case 'subir':
-        if (subida !== null) return;
+        if (subida.subida !== null) return;
         e.preventDefault();
-        selector.current?.click();
+        subida.elegir();
         return;
       // «/» al buscador. Sin el `preventDefault` la barra se escribiría dentro.
       case 'buscar': {
@@ -382,18 +416,70 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
    * haría desaparecer para reaparecer si la llamada falla.
    */
   const cambiarFavorita = async (f: Foto, valor: boolean) => {
+    if (soloFavoritas && !valor) {
+      // Aquí quitar el corazón se lleva la foto: con el «Deshacer» de las tandas, y el visor
+      // sigue por la siguiente.
+      const sigue = vecinaDe(f.id);
+      const no = await favoritas.cambiar([f.id], false);
+      if (no.length > 0)
+        toast.notify({ tone: 'danger', title: t('gallery.favoriteFailed', { count: 1 }) });
+      else setAbierta((a) => (a === f.id ? sigue : a));
+      return;
+    }
     try {
       await marcarFavorita(f.id, valor);
-      setFotos((l) =>
-        soloFavoritas && !valor
-          ? l.filter((x) => x.id !== f.id)
-          : l.map((x) => (x.id === f.id ? { ...x, favorite: valor } : x)),
-      );
-      if (soloFavoritas && !valor) setAbierta(null);
+      retocar(f.id, { favorite: valor });
     } catch (e) {
       avisarFallo(e);
     }
   };
+  /** La que se enseña al irse esta: la siguiente o, si era la última, la anterior. */
+  const vecinaDe = (id: string): string | null => {
+    const i = fotos.findIndex((f) => f.id === id);
+    return (fotos[i + 1] ?? fotos[i - 1])?.id ?? null;
+  };
+
+  /** Las que salieron de Favoritas, con el sitio que tenían, por si se deshace. */
+  const sacadas = useRef(new Map<string, Tirada<Foto>>());
+  const fotosVivas = useUltimo(fotos);
+  /** Pone el corazón en la lista, con las que el servicio aceptó. */
+  const aplicarFavorita = (ids: readonly string[], valor: boolean) => {
+    const hechas = new Set(ids);
+    if (soloFavoritas && !valor) {
+      const tanda = tirada(fotosVivas.current, hechas, generacion.current);
+      for (const id of ids) sacadas.current.set(id, tanda);
+    } else if (soloFavoritas) {
+      const tandas = new Set(ids.flatMap((id) => sacadas.current.get(id) ?? []));
+      setFotos((l) =>
+        [...tandas]
+          // Con otra búsqueda en pantalla, la lista ya no es la de donde salieron.
+          .filter((x) => x.generacion === generacion.current)
+          .reduce(
+            (v, x) =>
+              reponer(
+                v,
+                x.fotos.filter((f) => hechas.has(f.id)),
+                x.orden,
+              ),
+            l,
+          ),
+      );
+    }
+    setFotos((l) => conFavoritas(l, hechas, valor, soloFavoritas));
+    setRetoques((r) => ({
+      ...r,
+      ...Object.fromEntries(ids.map((id) => [id, { ...r[id], favorite: valor }])),
+    }));
+  };
+  /** Del servidor y cifradas a la vez: cada una se cambia donde vive. */
+  const favoritas = useFavoritasEnLote(t, async (ids, valor) => {
+    const suyas = new Set(ids);
+    const cifradas = (viva.indice?.fotos ?? []).filter((f) => suyas.delete(f.id));
+    const { hechos, fallidos } = await enTandas([...suyas], (id) => marcarFavorita(id, valor));
+    const noCifradas = cifradas.length > 0 ? await accionesCifradas.favorita(cifradas, valor) : [];
+    aplicarFavorita(hechos, valor);
+    return [...fallidos, ...noCifradas];
+  });
 
   /**
    * El corazón de la barra de selección: marca lo que falte o, si todas lo son ya,
@@ -401,41 +487,24 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
    * vez como la papelera, y la lista cambia con las que volvieron bien.
    */
   const favoritasEnVuelo = useRef(false);
-  const [marcandoFavoritas, setMarcandoFavoritas] = useState(false);
   const favoritasDeLaSeleccion = () =>
     unLoteALaVez(favoritasEnVuelo, async () => {
       if (!seleccion || seleccion.size === 0) return;
       const { valor, ids } = planFavoritas(elementos.map(conCorazon), seleccion);
-      const cambian = new Set(ids);
-      const cifradasQueCambian = cifradasMarcadas.filter((f) => cambian.has(f.id));
-      for (const f of cifradasQueCambian) cambian.delete(f.id);
-      setMarcandoFavoritas(true);
-      try {
-        const { hechos, fallidos } = await enTandas([...cambian], (id) =>
-          marcarFavorita(id, valor),
-        );
-        const noCifradas = await accionesCifradas.favorita(cifradasQueCambian, valor);
-        setFotos((l) => conFavoritas(l, new Set(hechos), valor, soloFavoritas));
-        const hechas = ids.length - fallidos.length - noCifradas.length;
-        dejarMarcadas([...fallidos, ...noCifradas]);
-        if (hechas > 0)
-          toast.notify({
-            tone: 'success',
-            title: t(valor ? 'gallery.favorited' : 'gallery.unfavorited', { count: hechas }),
-          });
-        if (hechas < ids.length)
-          setError(t('gallery.favoriteFailed', { count: ids.length - hechas }));
-      } finally {
-        setMarcandoFavoritas(false);
-      }
+      const no = await favoritas.cambiar(ids, valor);
+      dejarMarcadas(no);
+      if (no.length > 0) setError(t('gallery.favoriteFailed', { count: no.length }));
     });
 
-  const cargarAlbumes = () => {
-    if (albumesLista === null)
-      void albumesParaAnyadir()
-        .then(setAlbumesLista)
-        .catch(() => setAlbumesLista([]));
-  };
+  const etiquetas = useEtiquetasEnLote({
+    t,
+    locale,
+    preguntar,
+    alCambiar: (cambiadas) => {
+      for (const { id, ...parte } of cambiadas) retocar(id, parte);
+    },
+  });
+
   /** Álbum nuevo con lo marcado: se crea y se le añaden las fotos de una vez. */
   const albumDeLaSeleccion = async () => {
     if (marcadas.length === 0) return;
@@ -457,34 +526,51 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
       );
       // La lista de álbumes cacheada se queda vieja: se tira para que la próxima
       // vez que se abra el selector traiga el nuevo.
-      setAlbumesLista(null);
-      toast.notify({
-        tone: 'success',
-        title: t('gallery.addedToAlbum', { count: marcadas.length, title: album.title }),
-      });
+      deMenu.olvidar();
+      toast.notify(avisoDeAnyadidas(t, marcadas.length, album));
       dejarMarcadas(cifradasMarcadas.map((f) => f.id));
     } catch (e) {
       avisarFallo(e);
     }
   };
   const anyadirSeleccionA = async (albumId: string) => {
-    const al = albumesLista?.find((a) => a.id === albumId);
+    const al = deMenu.albumes?.find((a) => a.id === albumId);
     if (!al || marcadas.length === 0) return;
     try {
       await anyadirAlAlbum(
         al.id,
         marcadas.map((f) => f.id),
       );
-      toast.notify({
-        tone: 'success',
-        title: t('gallery.addedToAlbum', { count: marcadas.length, title: al.title }),
-      });
+      toast.notify(avisoDeAnyadidas(t, marcadas.length, al));
       // Una foto cifrada no cabe en un álbum del servidor: se queda marcada, para llevarla
       // a uno cifrado.
       dejarMarcadas(cifradasMarcadas.map((f) => f.id));
     } catch (e) {
       // En un álbum de otra persona lo añadido se copia a su Drive: si no cabe, el
       // aviso lo dice (507 → `sharedAlbum.quotaFull`, en `textoDeFallo`).
+      avisarFallo(e);
+    }
+  };
+  /** Un recuerdo, a un álbum: se propone su fecha, que es lo que tienen en común. */
+  const albumDelRecuerdo = async (suyas: Foto[]) => {
+    const titulo = await preguntar({
+      titulo: t('gallery.newAlbumTitle'),
+      mensaje: t('gallery.newAlbumPrompt', { count: suyas.length }),
+      confirmLabel: t('gallery.newAlbumCreate'),
+      valor: suyas[0]
+        ? formatDateTime(locale, suyas[0].takenAt, { dateStyle: 'long', timeZone: 'UTC' })
+        : '',
+    });
+    if (!titulo?.trim()) return;
+    try {
+      const album = await crearAlbum(titulo.trim());
+      await anyadirAlAlbum(
+        album.id,
+        suyas.map((f) => f.id),
+      );
+      deMenu.olvidar();
+      toast.notify(avisoDeAnyadidas(t, suyas.length, album));
+    } catch (e) {
       avisarFallo(e);
     }
   };
@@ -540,7 +626,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
         // Sumadas a las que tenga: las puestas a mano no se pierden por describirla.
         const todas = conPropuestas((await pedirFoto(f.id)).tags ?? [], tags);
         await guardarDescripcion(f.id, description, todas);
-        setFotos((l) => l.map((x) => (x.id === f.id ? { ...x, description, tags: todas } : x)));
+        retocar(f.id, { description, tags: todas });
         hechas++;
       } catch (e) {
         // Una foto que falla no para el lote: lo que se pidió fue describir el
@@ -587,10 +673,15 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
    * «Deshacer». NO se pregunta antes: ir a la papelera es reversible (design §5.4), y
    * el botón deshace ESTA tanda —se la lleva en su cierre—, no la última que se tiró.
    */
-  const avisarTirada = (hechas: ReadonlySet<string>) => {
+  const avisarTirada = (hechas: ReadonlySet<string>, deFuera: readonly Foto[] = []) => {
     if (hechas.size === 0) return;
-    const tanda = tirada(fotos, hechas, generacion.current);
+    const enLinea = tirada(fotos, hechas, generacion.current);
+    // Las de un recuerdo pueden no estar cargadas en la línea: también se devuelven.
+    const estan = new Set(enLinea.fotos.map((f) => f.id));
+    const sueltas = deFuera.filter((f) => hechas.has(f.id) && !estan.has(f.id));
+    const tanda = { ...enLinea, fotos: [...enLinea.fotos, ...sueltas] };
     setFotos((l) => l.filter((f) => !hechas.has(f.id)));
+    setTiradas((s) => new Set([...s, ...hechas]));
     toast.notify({
       tone: 'success',
       title: t('gallery.trashed', { count: hechas.size }),
@@ -600,8 +691,16 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
     });
   };
   const deshacer = async (tanda: Tirada<Foto>) => {
-    const { devueltas, fallidas } = await deshacerTirada(tanda, restaurar, vistaAhora(), (c) =>
-      setFotos(c),
+    const enLinea = new Set(tanda.orden);
+    const { devueltas, fallidas } = await deshacerTirada(
+      tanda,
+      async (id) => {
+        await restaurar(id);
+        setTiradas((s) => new Set([...s].filter((x) => x !== id)));
+      },
+      vistaAhora(),
+      // Una que no estaba en la línea vuelve a su recuerdo, no al final de la galería.
+      (c) => setFotos((l) => c(l).filter((f) => enLinea.has(f.id) || l.includes(f))),
     );
     if (fallidas > 0)
       toast.notify({ tone: 'danger', title: t('gallery.restoreFailed', { count: fallidas }) });
@@ -614,6 +713,18 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   const tirandoYa = useRef(new Set<string>());
   const aLaPapeleraUnaVez = (ids: readonly string[]) =>
     tirarSinRepetir(ids, alaPapelera, tirandoYa.current);
+
+  /** Desde el visor, una: se sigue mirando la siguiente. */
+  const tirarUna = (f: Foto, sigue: string | null, mirar: (otra: string | null) => void) =>
+    aLaPapeleraUnaVez([f.id]).then(({ nuevas, hechas, fallo: f1 }) => {
+      if (nuevas.length === 0) return;
+      if (f1) {
+        avisarFallo(f1.reason);
+        return;
+      }
+      mirar(sigue);
+      avisarTirada(hechas, [f]);
+    });
 
   const tirarSeleccion = async () => {
     if (!seleccion || seleccion.size === 0) return;
@@ -640,27 +751,13 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
       });
   };
   const [comparando, setComparando] = useState<Foto[] | null>(null);
-  const anyadir = async (lista: FileList | readonly File[]): Promise<void> => {
-    const ficheros = Array.from(lista).filter(esImagen);
-    if (ficheros.length === 0) {
-      setAviso(t('gallery.onlyImages'));
-      return;
-    }
-    setAviso(null);
-    setSubida({ hechas: 0, total: ficheros.length });
-    let abierto: DriveCifrado | undefined;
-    const resultado = await subirFotos(ficheros, (hechas, total) => setSubida({ hechas, total }), {
-      cifrado: async () => {
-        const drive = await cifrado.abrir();
-        abierto = drive;
-        // Cada foto se apunta en el índice cifrado al subirla (fecha EXIF, medidas,
-        // miniatura cifrada); si falla, se reconstruye al leer la galería.
-        const indice = new GaleriaCifrada(drive.repositorio, { signal: drive.signal });
-        return destinoCifrado(drive, (fila, fichero) => indice.indexar(fila, fichero));
-      },
-    });
-    setSubida(null);
-    if (resultado.fotos.length > 0) {
+  const subida = useSubida({
+    t,
+    locale,
+    boveda: cifrado,
+    quieta: abierta !== null || abiertaCifrada !== null || recuerdo !== null,
+    avisar: setAviso,
+    alSubir: async () => {
       // La línea de tiempo se vuelve a pedir desde el principio: las fotos nuevas
       // caen donde les toque por fecha, no arriba por haber llegado las últimas.
       generacion.current++;
@@ -675,75 +772,9 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
       anyosDeLaGaleria(soloFavoritas)
         .then(setAnyos)
         .catch(() => {});
-    }
-    if (resultado.cifradas.length > 0) {
-      cifrado.tocar();
-      toast.notify({
-        tone: 'success',
-        title: t('gallery.uploadedEncrypted', { count: resultado.cifradas.length }),
-      });
-    }
-    // Una fusión de la organización no deja escribir en la bóveda hasta que acabe: no
-    // es un fallo de esas fotos, se dice como la puerta, con las que no se subieron
-    // para volver a subir esas cuando acabe. Lo que falló antes de la fusión, si algo,
-    // se dice abajo como siempre.
-    if (resultado.motivoCifrado === 'fusion')
-      toast.notify(avisoDeEspera(resultado.enEspera, locale, t));
-    // La que chocó y quedó en el diario de Drive no espera en el aviso: la nombra la
-    // franja del diario (`FotosCifradas`) en cuanto se reanude, que es ahora. Durante
-    // la fusión queda en él; cuando acabe, su «Reintentar» la publica.
-    if (resultado.enDiario !== undefined) void abierto?.diario.resume().catch(() => {});
-    // Con la bóveda que no abre, el motivo dice qué hacer; el fallo genérico no.
-    if (resultado.motivoCifrado === 'entrar' || resultado.motivoCifrado === 'pendiente') {
-      toast.notify({
-        tone: 'danger',
-        title: t(
-          resultado.motivoCifrado === 'entrar'
-            ? 'gallery.uploadVaultSignIn'
-            : 'gallery.uploadVaultNotReady',
-        ),
-      });
-      return;
-    }
-    // Todo lo que se subió fue cifrado: ya está dicho.
-    if (resultado.fotos.length === 0 && resultado.fallos.length === 0) return;
-    // El progreso va en línea; cómo acabó, en el toast.
-    toast.notify(
-      resultado.fallos.length > 0
-        ? {
-            tone: 'danger',
-            title: t('gallery.uploadFailed', { name: resultado.fallos.join(', ') }),
-          }
-        : { tone: 'success', title: t('gallery.uploaded', { count: resultado.fotos.length }) },
-    );
-  };
-  // La misma zona de soltar para la galería llena y para la vacía.
-  const zona = {
-    onDragOver: (e: DragEvent) => {
-      e.preventDefault();
-      setArrastrando(true);
+      return false;
     },
-    onDragLeave: () => setArrastrando(false),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      setArrastrando(false);
-      if (e.dataTransfer?.files.length) void anyadir(e.dataTransfer.files);
-    },
-  };
-  const selectorDeFicheros = (
-    <input
-      ref={selector}
-      type="file"
-      accept="image/*"
-      multiple
-      class="hidden"
-      onChange={(e) => {
-        const el = e.currentTarget;
-        if (el.files?.length) void anyadir(el.files);
-        el.value = '';
-      }}
-    />
-  );
+  });
   /**
    * «Añadir fotos» es LA acción principal de la galería: el «+» flotante, abajo a la
    * derecha y en todos los anchos, como «Redactar» en Mail (producto, 2026-11-25). Era
@@ -752,8 +783,8 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   const flotante = (
     <BotonFlotante
       label={t('gallery.add')}
-      disabled={subida !== null}
-      onClick={() => selector.current?.click()}
+      disabled={subida.subida !== null}
+      onClick={subida.elegir}
     />
   );
   /**
@@ -764,52 +795,13 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
     <Button
       variant="primary"
       leadingIcon={<Icon name="plus" />}
-      disabled={subida !== null}
-      onClick={() => selector.current?.click()}
+      disabled={subida.subida !== null}
+      onClick={subida.elegir}
     >
       {t('gallery.add')}
     </Button>
   );
-  const estadoSubida =
-    subida || aviso || arrastrando ? (
-      <div
-        class={cx(
-          'mb-4 rounded-md px-3 py-2 text-sm',
-          arrastrando
-            ? 'sytue-photos-dropbar border-primary text-primary-text flex items-center justify-center gap-2 border border-dashed font-medium'
-            : subida
-              ? 'border-border bg-bg-subtle text-text border'
-              : 'text-text-muted',
-        )}
-        role="status"
-      >
-        {arrastrando ? (
-          <>
-            <Icon name="upload" size={16} />
-            <span>{t('gallery.dropHere')}</span>
-          </>
-        ) : subida ? (
-          <div class="space-y-1.5">
-            <div class="flex items-center gap-2">
-              <Spinner size={14} />
-              <span class="tabular-nums">
-                {t('gallery.uploading', { done: subida.hechas, total: subida.total })}
-              </span>
-            </div>
-            <div class="bg-border h-1 overflow-hidden rounded-full" aria-hidden="true">
-              <div
-                class="bg-primary h-full transition-[width] duration-150"
-                style={{
-                  width: `${Math.min(100, (subida.hechas / Math.max(subida.total, 1)) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
-        ) : (
-          aviso
-        )}
-      </div>
-    ) : null;
+  const estadoSubida = <EstadoDeSubida t={t} subida={subida} aviso={aviso} />;
 
   /**
    * El agrupado por mes se calcula UNA vez por lista y no en cada render.
@@ -858,28 +850,40 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   /** La posición de cada foto en la lista, para abrir el visor sin recorrerla. */
   const posiciones = useMemo(() => new Map(fotos.map((f, i) => [f.id, i])), [fotos]);
 
-  const cargarMas = useCallback(async () => {
+  /** De qué línea es la página que se está pidiendo: la misma no se pide dos veces. */
+  const enVuelo = useRef<number | null>(null);
+  /** Pide la página siguiente y devuelve las suyas. */
+  const cargarMas = useCallback(async (): Promise<Foto[]> => {
     setPendiente(false);
-    if (fin) return;
-    setCargando(true);
     const gen = generacion.current;
+    if (fin || enVuelo.current === gen) return [];
+    enVuelo.current = gen;
+    setCargando(true);
     try {
       // Sin cursor y con una fecha elegida, la primera página empieza en ella.
       const inicio = texto.trim() ? undefined : desde;
       const pagina = await lineaDeTiempo(cursor, 100, texto, soloFavoritas, tambien, inicio);
       // Si la búsqueda cambió mientras llegaba esta página, es de otra línea.
-      if (gen !== generacion.current) return;
+      if (gen !== generacion.current) return [];
+      // La búsqueda, a la barra de direcciones: recargar o volver del editor no la pierde.
+      if (cursor === undefined) ponerConsulta(conBusqueda(window.location.search, texto));
       setFotos((previas) => [...previas, ...pagina.items]);
       setCursor(pagina.nextCursor);
       if (!pagina.nextCursor) setFin(true);
       setError(null);
       setFallo(null);
+      return pagina.items;
     } catch (e) {
-      if (gen !== generacion.current) return;
+      if (gen !== generacion.current) return [];
       setFallo(e);
       setError(textoDeFallo(locale, e));
+      return [];
     } finally {
-      setCargando(false);
+      // Si no es suya la que está en vuelo, hay otra línea cargando: la acaba ella.
+      if (enVuelo.current === gen) {
+        enVuelo.current = null;
+        setCargando(false);
+      }
     }
   }, [cursor, fin, texto, soloFavoritas, tambien, desde, locale]);
   const reintentar = () => {
@@ -939,6 +943,58 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   }, [salto]);
 
   /**
+   * «Ver en la galería»: la línea en el día de la foto, y en cuanto aparece, a la vista y
+   * con el foco. Un día de boda no cabe en una página: se cargan hasta cinco más, y si
+   * tampoco está, se queda en la fecha.
+   */
+  const porEncontrar = useRef<{ id: string; paginas: number } | null>(null);
+  /** El salto ya pide la página: el temporizador de la búsqueda no la pide otra vez. */
+  const sinTemporizador = useRef(false);
+  const verEnGaleria = (f: { id: string; takenAt: string }) => {
+    if (soloFavoritas) {
+      window.location.href = rutaEnLaGaleria(f);
+      return;
+    }
+    porEncontrar.current = { id: f.id, paginas: 5 };
+    setRecuerdo(null);
+    setAbierta(null);
+    setAbiertaCifrada(null);
+    setAviso(null);
+    if (texto !== '' || tambien.length > 0) sinTemporizador.current = true;
+    setTexto('');
+    setTambien((l) => (l.length > 0 ? [] : l));
+    ponerConsulta(conBusqueda(window.location.search, ''));
+    saltarA(diaDe(f.takenAt));
+  };
+  useEffect(() => {
+    const busca = porEncontrar.current;
+    if (!busca || cargando || pendiente || abierta !== null || recuerdo !== null) return;
+    if (enfocarFoto(busca.id)) {
+      porEncontrar.current = null;
+      return;
+    }
+    if (!fin && busca.paginas > 0 && fallo === null) {
+      busca.paginas--;
+      void cargarMas();
+      return;
+    }
+    // La bóveda abre a su ritmo: una cifrada puede llegar después que la línea entera.
+    if (!cifrado.enBoveda || viva.indice !== null || viva.fallo) porEncontrar.current = null;
+  }, [
+    elementos,
+    cargando,
+    pendiente,
+    abierta,
+    recuerdo,
+    fin,
+    fallo,
+    cargarMas,
+    cifrado.enBoveda,
+    viva.indice,
+    viva.fallo,
+  ]);
+
+  /**
    * Ampliar la búsqueda con Sytue AI.
    *
    * SOLO A PETICIÓN, y solo se ofrece cuando la búsqueda literal no encuentra
@@ -982,6 +1038,9 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
     setAviso(null);
     // Buscar es en toda la galería: la fecha a la que se saltó deja de valer.
     if (nuevo.trim()) setDesde('');
+    // Al borrarla sale ya de la barra de direcciones; al escribirla entra con sus aciertos.
+    else ponerConsulta(conBusqueda(window.location.search, ''));
+    porEncontrar.current = null;
     // Solo si cambia: con el mismo texto el efecto del temporizador no corre y la
     // marca se quedaría puesta.
     if (nuevo !== texto) setPendiente(true);
@@ -993,7 +1052,15 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   };
   // `?q=`: una etiqueta pulsada en un álbum o en las parecidas trae aquí a buscarla. En un
   // efecto y no al crear el estado, que en el servidor no conoce la barra de direcciones.
+  // `?desde=&foto=`: «Ver en la galería» desde otra página; se quita de la barra al leerlo.
   useEffect(() => {
+    const salto = saltoPedido(window.location.search);
+    if (salto) {
+      ponerConsulta(salto.resto);
+      porEncontrar.current = salto.foto ? { id: salto.foto, paginas: 5 } : null;
+      saltarA(salto.desde);
+      return;
+    }
     const q = new URLSearchParams(window.location.search).get('q');
     if (q?.trim()) buscar(q);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1002,6 +1069,10 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   useEffect(() => {
     if (primeraBusqueda.current) {
       primeraBusqueda.current = false;
+      return;
+    }
+    if (sinTemporizador.current) {
+      sinTemporizador.current = false;
       return;
     }
     const id = setTimeout(() => void cargarMas(), 250);
@@ -1044,11 +1115,11 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
         title={t('app.title')}
         flotante={flotante}
       >
-        <div class={cx(PAGINA, 'flex h-full flex-col')} {...zona}>
+        <div class={cx(PAGINA, 'flex h-full flex-col')} {...subida.zona}>
           <Nav t={t} locale={locale} activa={soloFavoritas ? 'favorites' : 'photos'} />
-          {selectorDeFicheros}
+          {subida.selector}
           {estadoSubida}
-          <FotosCifradas locale={locale} cifrado={cifrado} viva={viva} />
+          <FotosCifradas locale={locale} persona={user.id} cifrado={cifrado} viva={viva} />
           <EmptyState
             class="h-full"
             title={t(soloFavoritas ? 'favorites.empty.title' : 'gallery.empty.title')}
@@ -1056,12 +1127,34 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
               soloFavoritas ? 'favorites.empty.description' : 'gallery.empty.description',
             )}
             spot="emptyPhotos"
-            action={botonAnyadir}
+            // En Favoritas no se añade nada: se marcan las que ya hay, y están en Fotos.
+            action={
+              soloFavoritas ? (
+                <Button variant="primary" href={RUTA} leadingIcon={<Icon name="image" />}>
+                  {t('favorites.browse')}
+                </Button>
+              ) : (
+                botonAnyadir
+              )
+            }
           />
         </div>
       </Marco>
     );
   }
+
+  const posicion = abierta === null ? -1 : (posiciones.get(abierta) ?? -1);
+  const mirada = fotos[posicion];
+  const delRecuerdo = (recuerdo?.fotos ?? []).flatMap((f) => alDia(f) ?? []);
+  const enElRecuerdo = delRecuerdo.findIndex((f) => f.id === recuerdo?.id);
+  const irEnElRecuerdo = (i: number) => {
+    const f = delRecuerdo[i];
+    if (f) setRecuerdo((x) => x && { ...x, id: f.id });
+  };
+  const retocarReceta = (f: Foto, c: RecetaCambiada) => {
+    const { huella, width, height } = conReceta(f, [c]);
+    retocar(f.id, { ...(huella ? { huella } : {}), width, height });
+  };
 
   return (
     <Marco
@@ -1071,24 +1164,18 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
       title={t('app.title')}
       flotante={flotante}
     >
-      <div class={PAGINA} {...zona}>
+      <div class={PAGINA} {...subida.zona}>
         <div class="flex flex-wrap items-center gap-2">
           <Nav t={t} locale={locale} activa={soloFavoritas ? 'favorites' : 'photos'} />
-          {/* El `Input` de la casa, con su lupa: el campo a mano medía 28 px al lado
-              de botones de 32, con otro borde y otro radio. La maqueta va en el
-              envoltorio porque con icono el `class` de `Input` llega al <input>. */}
-          <div class="mb-4 ml-auto min-w-0 flex-1 sm:w-64 sm:flex-none">
-            <Input
-              id={ID_BUSCADOR}
-              type="search"
-              value={texto}
-              onInput={(e) => buscar((e.target as HTMLInputElement).value)}
-              placeholder={t('gallery.search')}
-              aria-label={t('gallery.search')}
-              leadingIcon={<Icon name="search" size={16} />}
-              class={CAMPO_TACTIL}
-            />
-          </div>
+          <Buscador
+            t={t}
+            id={ID_BUSCADOR}
+            texto={texto}
+            recientes={recientes}
+            alBuscar={buscar}
+            alConfirmar={apuntarBusqueda}
+            alBorrarRecientes={() => cambiarRecientes(() => [])}
+          />
           {/* Solo con una búsqueda hecha Y con aciertos: es el punto donde la
               búsqueda literal se queda corta —solo saca lo que alguien
               escribió— y esos aciertos sirven de punto de partida para llegar a
@@ -1125,7 +1212,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
               </Button>
             </span>
           ) : null}
-          {selectorDeFicheros}
+          {subida.selector}
         </div>
         {/* Solo mirando la línea entera: con una búsqueda o una selección en
             marcha, saltar de año descolocaría lo que se está haciendo. */}
@@ -1144,7 +1231,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
             todas={elementos.length > 0 && elementos.every((e) => seleccion.has(e.id))}
             parcial={!fin}
             alSalir={salirDeSeleccion}
-            alElegirTodas={() => setSeleccion(new Set(elementos.map((e) => e.id)))}
+            alElegirTodas={marcarTodas}
             alInvertir={() =>
               setSeleccion(new Set(elementos.flatMap((e) => (seleccion.has(e.id) ? [] : [e.id]))))
             }
@@ -1168,13 +1255,27 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                 />
                 <MenuItem
                   icon={<Icon name="dosPaginas" size={16} />}
-                  disabled={marcadas.length !== 2}
+                  disabled={marcadas.length < 2 || marcadas.length > MAX_COMPARAR}
                   onClick={() => {
                     cerrar();
                     setComparando(marcadas);
                   }}
                 >
                   {t('gallery.compare')}
+                </MenuItem>
+                <MenuItem
+                  icon={<Icon name="tag" size={16} />}
+                  disabled={marcadas.length === 0 || etiquetas.ocupado}
+                  onClick={() => {
+                    cerrar();
+                    void etiquetas.etiquetar(marcadas).then((no) => {
+                      if (no === null) return;
+                      avisarCifradasFuera();
+                      dejarMarcadas(no);
+                    });
+                  }}
+                >
+                  {t('gallery.tagSelected')}
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem
@@ -1207,19 +1308,22 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
             )}
           >
             <MenuDeAlbumes
+              t={t}
+              locale={locale}
               rotulo={t('albums.addTo')}
               disabled={seleccion.size === 0}
-              alAbrir={cargarAlbumes}
+              alAbrir={deMenu.cargar}
               secciones={[
                 ...(marcadas.length > 0
                   ? [
                       {
                         clave: 'servidor',
+                        estado: deMenu.estado,
                         nuevo: {
                           rotulo: t('gallery.newAlbum'),
                           alElegir: () => void albumDeLaSeleccion(),
                         },
-                        albumes: (albumesLista ?? []).map((a) => ({
+                        albumes: (deMenu.albumes ?? []).map((a) => ({
                           id: a.id,
                           titulo: a.compartidoPor ? `${a.title} · ${a.compartidoPor}` : a.title,
                         })),
@@ -1254,7 +1358,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                   icono={<Icon name="corazon" {...(quitar ? { fill: 'currentColor' } : {})} />}
                   rotulo={t(quitar ? 'gallery.unfavorite' : 'gallery.favorite')}
                   disabled={seleccion.size === 0}
-                  loading={marcandoFavoritas}
+                  loading={favoritas.ocupado}
                   onClick={() => void favoritasDeLaSeleccion()}
                 />
               );
@@ -1302,22 +1406,18 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
 
         {/* El Drive de la bóveda: abrirlo, por qué no abre y lo que no incluye a sus
             fotos (que van en la línea de tiempo, entre las demás). */}
-        <FotosCifradas locale={locale} cifrado={cifrado} viva={viva} />
+        <FotosCifradas locale={locale} persona={user.id} cifrado={cifrado} viva={viva} />
         {/* Solo en la galería de todas y sin búsqueda: un recuerdo entre los
             resultados de «playa» no es un recuerdo, es ruido. */}
         {!soloFavoritas && !texto.trim() ? (
           <Recuerdos
             locale={locale}
-            onAbrir={(id) => {
-              const i = posiciones.get(id);
-              // Solo se abre si esa foto está en la página ya cargada. Un
-              // recuerdo de 2019 puede estar tres mil filas más abajo, y saltar
-              // ahí obligaría a cargar la línea de tiempo entera para enseñar
-              // una; en ese caso se va a su pantalla de parecidas, que la
-              // enseña grande sin arrastrar nada.
-              if (i !== undefined) setAbierta(i);
-              else window.location.href = `${RUTA}similar?id=${encodeURIComponent(id)}`;
+            alDia={alDia}
+            onAbrir={(suyas, i, pase) => {
+              const f = suyas[i];
+              if (f) setRecuerdo({ fotos: suyas, id: f.id, pase });
             }}
+            onGuardar={(suyas) => void albumDelRecuerdo(suyas)}
           />
         ) : null}
 
@@ -1389,7 +1489,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
         {/* Un solo oyente para todos los meses: las flechas pasan de uno a otro. */}
         {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- las teselas son los botones y las paradas de Tab; el contenedor solo recoge sus flechas */}
         <div onKeyDown={alTeclearEnGaleria}>
-          {grupos.map((grupo) => (
+          {grupos.map((grupo, n) => (
             <section key={grupo.clave} class="mb-8">
               {/* `sticky`: el mes se queda arriba mientras se recorre, que es lo que
               permite saber dónde estás en una galería de miles. Opaca y del color
@@ -1415,14 +1515,22 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                   const aproximadas = grupo.fotos.filter((e) =>
                     e.tipo === 'servidor' ? !e.foto.takenAtFromExif : !e.foto.entrada.exif,
                   ).length;
-                  return aproximadas > 0 ? (
+                  const recuentos = [
+                    // El último grupo puede seguir en la página que falta: contarlo a medias
+                    // sería decir un número falso.
+                    ...(fin || n < grupos.length - 1
+                      ? [t('gallery.photoCount', { count: grupo.fotos.length })]
+                      : []),
+                    ...(aproximadas > 0 ? [t('gallery.approxCount', { count: aproximadas })] : []),
+                  ];
+                  return recuentos.length > 0 ? (
                     <span
                       class={cx(
                         'text-text-muted text-xs font-normal',
                         seleccion !== null && 'max-sm:order-last max-sm:basis-full',
                       )}
                     >
-                      {t('gallery.approxCount', { count: aproximadas })}
+                      {recuentos.join(' · ')}
                     </span>
                   ) : null;
                 })()}
@@ -1446,7 +1554,10 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                       foto={e.foto}
                       url={viva.url(e.foto)}
                       locale={locale}
-                      onOpen={() => setAbiertaCifrada(e.id)}
+                      onOpen={() => {
+                        apuntarBusqueda();
+                        setAbiertaCifrada(e.id);
+                      }}
                       onFavorite={() =>
                         void accionesCifradas.favorita([e.foto], !e.foto.entrada.favorita)
                       }
@@ -1457,7 +1568,10 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                       key={e.id}
                       foto={e.foto}
                       t={t}
-                      onOpen={() => setAbierta(posiciones.get(e.id) ?? 0)}
+                      onOpen={() => {
+                        apuntarBusqueda();
+                        setAbierta(e.id);
+                      }}
                       onFavorite={() => void cambiarFavorita(e.foto, !e.foto.favorite)}
                       {...enSeleccion(e.id)}
                     />
@@ -1500,6 +1614,8 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
             acciones={accionesCifradas}
             fotos={cifradasALaVista}
             inicial={abiertaCifrada}
+            alPasar={setAbiertaCifrada}
+            onVerEnGaleria={texto.trim() ? verEnGaleria : undefined}
             alCerrar={() => setAbiertaCifrada(null)}
           />
         ) : null}
@@ -1511,40 +1627,68 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
           onClose={() => setAtajosAbiertos(false)}
         />
 
-        {abierta !== null && fotos[abierta] ? (
+        {mirada ? (
           <Visor
-            foto={fotos[abierta]}
+            foto={mirada}
             persona={user.id}
             onBuscar={buscar}
-            onReceta={(c: RecetaCambiada) => setFotos((l) => l.map((f) => conReceta(f, [c])))}
+            onReceta={(c) => retocarReceta(mirada, c)}
             onFavorite={(f, v) => void cambiarFavorita(f, v)}
-            onDescribe={(f, description, tags) =>
-              setFotos((l) => l.map((x) => (x.id === f.id ? { ...x, description, tags } : x)))
-            }
+            onDescribe={(f, description, tags) => retocar(f.id, { description, tags })}
             t={t}
             locale={locale}
             onClose={() => setAbierta(null)}
             onDelete={(f) =>
-              void aLaPapeleraUnaVez([f.id]).then(({ nuevas, hechas, fallo }) => {
-                if (nuevas.length === 0) return;
-                if (fallo) {
-                  avisarFallo(fallo.reason);
-                  return;
-                }
-                setAbierta(null);
-                avisarTirada(hechas);
-              })
+              void tirarUna(f, vecinaDe(f.id), (otra) => setAbierta((a) => (a === f.id ? otra : a)))
             }
-            vecinas={[fotos[abierta - 1], fotos[abierta + 1]]}
-            posicion={posicionVisor(abierta, fotos.length, !fin)}
-            onIr={setAbierta}
-            onPrev={abierta > 0 ? () => setAbierta(abierta - 1) : undefined}
+            onVerEnGaleria={texto.trim() ? verEnGaleria : undefined}
+            vecinas={[fotos[posicion - 1], fotos[posicion + 1]]}
+            posicion={posicionVisor(posicion, fotos.length, !fin)}
+            onIr={(i) => setAbierta(fotos[i]?.id ?? null)}
+            onPrev={posicion > 0 ? () => setAbierta(fotos[posicion - 1]!.id) : undefined}
             onNext={
-              abierta < fotos.length - 1
-                ? () => setAbierta(abierta + 1)
+              posicion < fotos.length - 1
+                ? () => setAbierta(fotos[posicion + 1]!.id)
                 : !fin
-                  ? () => void cargarMas().then(() => setAbierta(abierta + 1))
+                  ? () =>
+                      void cargarMas().then(([primera]) => {
+                        if (primera) setAbierta(primera.id);
+                      })
                   : undefined
+            }
+          />
+        ) : null}
+
+        {recuerdo && delRecuerdo[enElRecuerdo] ? (
+          <Visor
+            foto={delRecuerdo[enElRecuerdo]}
+            persona={user.id}
+            paseInicial={recuerdo.pase}
+            onBuscar={(etiqueta) => {
+              setRecuerdo(null);
+              buscar(etiqueta);
+            }}
+            onReceta={(c) => retocarReceta(delRecuerdo[enElRecuerdo]!, c)}
+            onFavorite={(f, v) => void cambiarFavorita(f, v)}
+            onDescribe={(f, description, tags) => retocar(f.id, { description, tags })}
+            t={t}
+            locale={locale}
+            onClose={() => setRecuerdo(null)}
+            onDelete={(f) => {
+              const otra = delRecuerdo[enElRecuerdo + 1] ?? delRecuerdo[enElRecuerdo - 1];
+              void tirarUna(f, otra?.id ?? null, (id) =>
+                setRecuerdo((x) => (x && id ? { ...x, id: x.id === f.id ? id : x.id } : null)),
+              );
+            }}
+            onVerEnGaleria={verEnGaleria}
+            vecinas={[delRecuerdo[enElRecuerdo - 1], delRecuerdo[enElRecuerdo + 1]]}
+            posicion={posicionVisor(enElRecuerdo, delRecuerdo.length)}
+            onIr={irEnElRecuerdo}
+            onPrev={enElRecuerdo > 0 ? () => irEnElRecuerdo(enElRecuerdo - 1) : undefined}
+            onNext={
+              enElRecuerdo < delRecuerdo.length - 1
+                ? () => irEnElRecuerdo(enElRecuerdo + 1)
+                : undefined
             }
           />
         ) : null}
@@ -1741,7 +1885,7 @@ export function Miniatura({
         onClickCapture={mantener.onClickCapture}
         onContextMenuCapture={mantener.onContextMenuCapture}
         {...(seleccionando ? {} : { 'aria-haspopup': 'dialog' as const })}
-        data-foto-tesela=""
+        data-foto-tesela={foto.id}
         // Al llegar con las flechas, que la cabecera pegajosa del mes (y la barra de
         // selección, si está) no tape la foto enfocada.
         class="sytue-focus-ring-inset block h-full w-full scroll-mt-24 overflow-hidden rounded-sm"

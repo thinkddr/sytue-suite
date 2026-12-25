@@ -25,6 +25,7 @@ import {
   readSheetState,
   type SheetCommand,
 } from '../src/editor/sheets/mando';
+import { cargarRegion } from '../src/editor/sheets/numfmt-mask';
 import { getSearchTarget } from '../src/editor/sheets/search';
 import { SheetCanvas } from '../src/editor/sheets/SheetCanvas';
 import { parseRangeRef, rawText } from '../src/editor/sheets/format';
@@ -310,6 +311,35 @@ describe('buscar en todo el libro', () => {
     act(() => getSearchTarget()!.goTo(3));
     expect(guardado!.active).toBe(2);
     expect(celda(h, 'C3').textContent).toContain('enero');
+  });
+
+  test('se busca en lo que enseña la barra, y lo reemplazado se entiende como al teclearlo', async () => {
+    await cargarRegion();
+    montar({
+      active: 0,
+      sheets: [
+        {
+          name: 'H',
+          cells: { A1: '1.5', A2: '45366', A3: '=SUM(A1,0.5)' },
+          formats: { A2: { id: 'date' } },
+        },
+      ],
+    });
+    const cuantas = (q: string): number => {
+      let n = 0;
+      act(() => {
+        n = getSearchTarget()!.find(q, opts);
+      });
+      return n;
+    };
+    expect(['1,5', '2024', 'SUMA', '0,5', '45366', 'SUM('].map(cuantas)).toEqual([
+      1, 1, 1, 1, 0, 0,
+    ]);
+    cuantas(',5');
+    act(() => getSearchTarget()!.replaceAll(',25'));
+    cuantas('15/3');
+    act(() => void getSearchTarget()!.replace(0, '16/4'));
+    expect(guardado!.sheets[0]!.cells).toEqual({ A1: '1.25', A2: '45398', A3: '=SUM(A1,0.25)' });
   });
 
   test('reemplazar todo es un solo paso, y lo bloqueado no se escribe', () => {

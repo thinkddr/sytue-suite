@@ -48,6 +48,8 @@ func TestLaFilaOcultaSeEnciendeBajoElPuntero(t *testing.T) {
 		c := lienzoDePrueba()
 		conOculto := strings.Replace(libroConGrafico, `"autofilter":{"row":0,"c1":0,"c2":2}`,
 			`"autofilter":{"row":0,"c1":0,"c2":2,"excl":{"0":["Sur"]}}`, 1)
+		// Una fila sin región, para que «(Vacías)» quede debajo de «Sur».
+		conOculto = strings.Replace(conOculto, `"cells":{`, `"cells":{"C9":"1",`, 1)
 		if conOculto == libroConGrafico || !c.Cargar(conOculto) {
 			t.Fatal("no se abrió el libro con un valor fuera del filtro")
 		}

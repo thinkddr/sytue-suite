@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
-	"git.sytue.eu/sytue/one/apps/nucleo/numfmt"
 )
 
 // Exportadores de HOJA DE CÁLCULO (xlsx/ods) a partir del modelo doc:sheet del
@@ -33,6 +32,8 @@ type sheetModel struct {
 	Names []definedName `json:"names,omitempty"`
 	// Protect es la protección de estructura del libro (proteccion_fichero.go).
 	Protect json.RawMessage `json:"protect,omitempty"`
+	// Lost es lo que traía el fichero y no se guarda (sheet_vista.go).
+	Lost []string `json:"lost,omitempty"`
 	// indiceTabla es, por hoja, su posición entre las `table:table` de un .ods leído (las hojas
 	// de escenario no son hojas del editor y se saltan).
 	indiceTabla []int
@@ -49,6 +50,8 @@ type sheetData struct {
 	Hidden       bool `json:"hidden,omitempty"`
 	HideGrid     bool `json:"hideGrid,omitempty"`     //nolint:tagliatelle // el nombre lo fija la web
 	HideHeadings bool `json:"hideHeadings,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	// Freeze son sus filas y columnas inmovilizadas (sheet_vista.go).
+	Freeze *paneles `json:"freeze,omitempty"`
 	// anclasHoja es la identidad de la hoja, de sus filas y de sus columnas (sheet_notas.go).
 	anclasHoja
 	objetosHoja
@@ -72,6 +75,10 @@ type sheetData struct {
 	// segXlsx son sus segmentadores tal como salen a Excel, solo al exportar a .xlsx
 	// (export_sheet_segmentadores.go).
 	segXlsx []segmentadorXlsx
+	// calculo es la hoja dentro del motor, solo al exportar (formulas_calculo.go).
+	calculo *hojaCalculada
+	// matrices es lo que falta por mirar de sus fórmulas, solo al importar.
+	matrices *matricesLeidas
 }
 
 // primeraVisible es la hoja que se abre: la activa, o la primera sin ocultar.
@@ -170,6 +177,10 @@ type cellVal struct {
 	isBool  bool   // VERDADERO o FALSO, que es lo que ve el motor en «TRUE» y «FALSE»
 	numText string // representación numérica canónica (si isNum)
 	formula string // expresión sin '=' (si isForm)
+	cse     bool   // de matriz clásica, «{=…}»
+	// da es lo que da la fórmula, y derramada, que lo que da es de la de otra celda.
+	da        *calculada
+	derramada bool
 	// soloMarco es una celda vacía que solo existe para colgar el marco de un gráfico.
 	soloMarco bool
 	// soloFormato es una celda vacía que solo existe por su estilo (un relleno, un borde).
@@ -187,29 +198,68 @@ type cellVal struct {
 	alinear          string
 }
 
-// stripHTML reduce el HTML de una celda a su texto crudo (para clasificar valor).
+// stripHTML reduce el HTML de una celda a su texto en una línea y sin blancos en los extremos,
+// que es lo que se compara con un nombre (el de una columna de tabla).
 func stripHTML(s string) string {
-	s = reLineBreak.ReplaceAllString(s, " ")
-	s = reAnyTag.ReplaceAllString(s, "")
-	return strings.TrimSpace(html.UnescapeString(s))
+	return strings.TrimSpace(strings.ReplaceAll(formula.TextoDeLiteral(textoDeCelda(s)), "\n", " "))
 }
 
+// textoDeCelda es el texto de una celda tal como se ve: con sus saltos de línea y sus espacios.
+func textoDeCelda(s string) string {
+	return html.UnescapeString(reAnyTag.ReplaceAllString(reLineBreak.ReplaceAllString(s, "\n"), ""))
+}
+
+// classifyCell dice qué hay en una celda —fórmula, número, booleano o texto— igual que el
+// motor de fórmulas, que es quien lo decide en el editor.
 func classifyCell(ref, cellHTML string, fmtSpec *numFmtSpec) cellVal {
 	row, col, _ := ParseA1(ref)
-	c := cellVal{ref: ref, row: row, col: col, raw: stripHTML(cellHTML), fmt: fmtSpec}
-	switch {
-	case strings.HasPrefix(c.raw, "="):
-		c.isForm = true
-		c.formula = strings.TrimPrefix(c.raw, "=")
-	case strings.EqualFold(c.raw, "TRUE") || strings.EqualFold(c.raw, "FALSE"):
+	c := cellVal{ref: ref, row: row, col: col, raw: textoDeCelda(cellHTML), fmt: fmtSpec}
+	if f, ok := strings.CutPrefix(c.raw, "="); ok && strings.TrimSpace(f) != "" {
+		c.isForm, c.formula = true, f
+		return c
+	}
+	if esFormulaCruda(c.raw) {
+		c.isForm, c.cse, c.formula = true, true, c.raw[2:len(c.raw)-1]
+		return c
+	}
+	switch v := formula.ValorLiteral(c.raw).(type) {
+	case float64:
+		c.numero(v)
+	case bool:
 		c.isBool = true
-	case c.raw != "":
-		if f, err := strconv.ParseFloat(c.raw, 64); err == nil {
-			c.isNum = true
-			c.numText = strconv.FormatFloat(f, 'f', -1, 64)
+	case string:
+		c.raw = v // sin el apóstrofo que lo fuerza a ser texto
+		if strings.TrimSpace(v) == "" {
+			c.raw = "" // en blanco, como para el editor
 		}
 	}
 	return c
+}
+
+// numero apunta el número de una celda. Lo que se ve en ella y un número no sabe decir pasa al
+// formato: los ceros de «007» y el «%» de «5%».
+func (c *cellVal) numero(v float64) {
+	t := strings.TrimSpace(c.raw)
+	general := c.fmt == nil || c.fmt.ID == "general"
+	switch {
+	case general && esCifrasDeMas(t):
+		return // una tarjeta o una cuenta: como número perdería las últimas cifras
+	case general && strings.HasSuffix(t, "%"):
+		c.fmt = &numFmtSpec{ID: "percent", Decimals: new(min(max(len(t)-2-strings.IndexByte(t+".", '.'), 0), 8))}
+	case general && len(t) > 1 && t[0] == '0' && strings.Trim(t, "0123456789") == "":
+		c.fmt = &numFmtSpec{ID: "custom", Mask: strings.Repeat("0", min(len(t), maxMascara))}
+	}
+	c.isNum = true
+	c.numText = strconv.FormatFloat(v, 'f', -1, 64)
+}
+
+// esCifrasDeMas dice si son más cifras de las que guarda un número.
+func esCifrasDeMas(t string) bool {
+	if len(t) < 16 || strings.Trim(t, "0123456789") != "" {
+		return false
+	}
+	n, _ := strconv.ParseFloat(t, 64)
+	return strconv.FormatFloat(n, 'f', -1, 64) != strings.TrimLeft(t, "0")
 }
 
 // sortedCells devuelve las celdas no vacías de una hoja ordenadas por fila/col.
@@ -255,6 +305,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 	if model == nil || len(model.Sheets) == 0 {
 		model = &sheetModel{Sheets: []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}}
 	}
+	model.listasAparte()
 	notas := notasDeComentarios(model, comments)
 
 	styles := newXlsxStyles()
@@ -267,7 +318,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 	var overrides, basesDeFiltro strings.Builder
 	var cuenta contadorObjetos
 	hojas := make([]string, len(model.Sheets))
-	eng, nombresHoja := motorParaFiltros(model)
+	eng, nombresHoja := motorDeExportar(model)
 	visible := model.primeraVisible()
 	// Las dinámicas que salen, con su caché, y los segmentadores que las citan a ellas o a
 	// una tabla (export_sheet_segmentadores.go).
@@ -297,6 +348,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 		}
 		obj := objetosXlsx(sd, name, &cuenta)
 		sd.Cells = celdasConTablas(sd, false)
+		sd.calculo = calculoDe(eng, nombresHoja, i, sd, model.Sheets[i])
 		filtroHoja := autoFilterHoja(sd)
 		if filtroHoja != "" {
 			basesDeFiltro.WriteString(baseDeFiltroXlsx(i, name, sd.filtro.ref))
@@ -341,13 +393,18 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 		`<sheets>` + sheetsXML.String() + `</sheets>` + nombresXlsx(model.Names, hojas, basesDeFiltro.String()) +
 		`<calcPr calcId="0" fullCalcOnLoad="1"/></workbook>`
 
+	files["xl/styles.xml"] = styles.xml()
+	if styles.dinamicas {
+		files["xl/metadata.xml"] = metadatosXlsx
+		wbRels.WriteString(`<Relationship Id="rIdMetadatos" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sheetMetadata" Target="metadata.xml"/>`)
+		overrides.WriteString(`<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>`)
+	}
+
 	files["xl/_rels/workbook.xml.rels"] = xmlHeader +
 		`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 		wbRels.String() +
 		`<Relationship Id="` + stylesRel + `" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
 		`</Relationships>`
-
-	files["xl/styles.xml"] = styles.xml()
 
 	files["[Content_Types].xml"] = xmlHeader +
 		`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
@@ -379,21 +436,6 @@ func vistaLibroXlsx(activa int) string {
 	return `<bookViews><workbookView activeTab="` + strconv.Itoa(activa) + `"/></bookViews>`
 }
 
-// vistaHojaXlsx son los `sheetViews` de una hoja sin cuadrícula o sin encabezados.
-func vistaHojaXlsx(sd sheetData) string {
-	if !sd.HideGrid && !sd.HideHeadings {
-		return ""
-	}
-	x := `<sheetViews><sheetView`
-	if sd.HideGrid {
-		x += ` showGridLines="0"`
-	}
-	if sd.HideHeadings {
-		x += ` showRowColHeaders="0"`
-	}
-	return x + ` workbookViewId="0"/></sheetViews>`
-}
-
 func xlsxSheet(sd sheetData, styles *xlsxStyles) string {
 	var rows strings.Builder
 	cells := celdasConFormato(sd)
@@ -409,7 +451,7 @@ func xlsxSheet(sd sheetData, styles *xlsxStyles) string {
 		}
 		rows.WriteString(`<row r="` + strconv.Itoa(fila) + `"` + altoFilaXlsx(sd, fila) + atributosFilaXlsx(sd, fila) + `>`)
 		for ; i < len(cells) && cells[i].row == fila; i++ {
-			rows.WriteString(xlsxCell(cells[i], styles))
+			rows.WriteString(xlsxCell(sd, cells[i], styles))
 		}
 		rows.WriteString(`</row>`)
 		for k < len(altos) && altos[k] <= fila {
@@ -426,25 +468,40 @@ func xlsxSheet(sd sheetData, styles *xlsxStyles) string {
 		colsXlsx(sd) + `<sheetData>` + rows.String() + `</sheetData></worksheet>`
 }
 
-func xlsxCell(c cellVal, styles *xlsxStyles) string {
+func xlsxCell(sd sheetData, c cellVal, styles *xlsxStyles) string {
 	sAttr := ""
 	if idx := styles.xfFor(c); idx != 0 {
 		sAttr = ` s="` + strconv.Itoa(idx) + `"`
 	}
-	ref := ` r="` + c.ref + `"`
+	ref := ` r="` + xmlEscape(c.ref) + `"`
 	switch {
 	case c.soloFormato:
 		return `<c` + ref + sAttr + `/>`
+	case c.derramada:
+		tipo, v := c.da.valorXlsx()
+		return `<c` + ref + sAttr + tipo + `>` + v + `</c>`
 	case c.isForm:
-		// La fórmula se recalcula al abrir (calcPr fullCalcOnLoad="1").
-		return `<c` + ref + sAttr + `><f>` + xmlEscape(separadorArgumentos(c.formula, ',')) + `</f></c>`
+		// Excel la recalcula al abrir (calcPr fullCalcOnLoad="1"); el valor es para los demás.
+		cm, f := sd.calculo.formulaEnXlsx(c, tablaDe(sd, c.row, c.col))
+		styles.dinamicas = styles.dinamicas || cm != ""
+		tipo, v := c.da.valorXlsx()
+		return `<c` + ref + sAttr + tipo + cm + `>` + f + v + `</c>`
 	case c.isNum:
 		return `<c` + ref + sAttr + `><v>` + c.numText + `</v></c>`
 	case c.isBool:
 		return `<c` + ref + sAttr + ` t="b"><v>` + unoOCero(strings.EqualFold(c.raw, "TRUE")) + `</v></c>`
 	default:
-		return `<c` + ref + sAttr + ` t="inlineStr"><is><t xml:space="preserve">` + xmlEscape(c.raw) + `</t></is></c>`
+		return `<c` + ref + sAttr + ` t="inlineStr"><is><t xml:space="preserve">` + xmlEscape(conEscapesOOXML(c.raw)) + `</t></is></c>`
 	}
+}
+
+// conEscapesOOXML escribe un «_x0041_» de verdad de modo que no se lea como la letra que
+// nombra (ver sinEscapesOOXML).
+func conEscapesOOXML(s string) string {
+	if !strings.Contains(s, "_x") {
+		return s
+	}
+	return reEscapeOOXML.ReplaceAllString(s, "_x005F_x${1}_")
 }
 
 // defaultDecimals refleja los presets del editor (sheets/format.ts).
@@ -483,6 +540,8 @@ func ooxmlNumFmtCode(spec numFmtSpec) string {
 		return "0" + decZeros(d) + "%"
 	case "date":
 		return "dd/mm/yyyy"
+	case "custom":
+		return spec.Mask
 	default:
 		return ""
 	}
@@ -503,7 +562,7 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 	styles := newOdsStyles()
 	validaciones := &validacionesODS{}
 	media := map[string][]byte{}
-	eng, nombresHoja := motorParaFiltros(model)
+	eng, nombresHoja := motorDeExportar(model)
 	visible := model.primeraVisible()
 	nombresUsados := map[string]bool{} // los de todas las hojas, para que un escenario no repita ninguno
 	for i, sd := range model.Sheets {
@@ -540,6 +599,7 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 		}
 		marcos := marcosODS(sd, name, &objetos, media)
 		sd.Cells = celdasConTablas(sd, true)
+		sd.calculo = calculoDe(eng, nombresHoja, i, sd, model.Sheets[i])
 		body.WriteString(`<table:table table:name="` + xmlEscape(name) + `"` + styles.atributoPestana(sd.TabColor, sd.Hidden && i != visible) + atributosTablaODS(sd.Protect) + `>`)
 		odsTable(&body, sd, styles, marcos, validaciones.registrar(sd, name))
 		body.WriteString(colaTablaODS(sd, name, styles) + nombresODS(model.Names, name, name) + `</table:table>`)
@@ -548,12 +608,21 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 	// El esquema de ODF pide los nombres antes que los rangos de base de datos, y estos
 	// antes que las tablas dinámicas.
 	body.WriteString(nombresODS(model.Names, "", primera) + rangosODS(model.Sheets) + odsPivots(model) + `</office:spreadsheet>`)
+	if ajustes := ajustesODS(model); ajustes != "" {
+		media["settings.xml"] = []byte(ajustes)
+	}
 	if len(media) == 0 {
 		media = nil
 	}
 	// Las validaciones van antes de las tablas, a las que sus celdas apuntan por nombre.
-	return styles.defs.String(), `<office:spreadsheet` + atributosLibroODS(model.Protect) + `>` + validaciones.cabecera() + body.String(), styles.documentoEstilos(), media
+	return styles.defs.String(), `<office:spreadsheet` + atributosLibroODS(model.Protect) + `>` + calculoODS + validaciones.cabecera() + body.String(), styles.documentoEstilos(), media
 }
+
+// calculoODS dice con qué reglas se calcula el libro, que son las de Excel: ODF, si no se le
+// dice, distingue mayúsculas al comparar y lee los criterios como expresiones regulares
+// («b*» no encuentra nada).
+const calculoODS = `<table:calculation-settings table:case-sensitive="false" table:automatic-find-labels="false" ` +
+	`table:use-regular-expressions="false" table:use-wildcards="true"/>`
 
 //nolint:gocognit,gocyclo // recorre filas, celdas, medidas y marcos a la vez en el orden en que ODF los pide
 func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2]int]string, validas map[string]string) {
@@ -637,7 +706,7 @@ func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2
 			if cells[i].col > nextCol {
 				b.WriteString(`<table:table-cell table:number-columns-repeated="` + strconv.Itoa(cells[i].col-nextCol) + `"/>`)
 			}
-			celda := odsCell(cells[i], styles)
+			celda := odsCell(sd, cells[i], styles)
 			if m := marcos[[2]int{cells[i].row, cells[i].col}]; m != "" {
 				// El marco va dentro de la celda, delante de su texto, como lo escribe Calc.
 				if cells[i].soloMarco {
@@ -661,7 +730,7 @@ func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2
 	pila.cerrar(b)
 }
 
-func odsCell(c cellVal, styles *odsStyles) string {
+func odsCell(sd sheetData, c cellVal, styles *odsStyles) string {
 	attrs := ""
 	if name := styles.styleFor(c); name != "" {
 		attrs = ` table:style-name="` + name + `"`
@@ -678,9 +747,15 @@ func odsCell(c cellVal, styles *odsStyles) string {
 	switch {
 	case c.soloFormato:
 		return `<table:table-cell` + attrs + `/>`
+	case c.derramada, c.isForm && c.da != nil:
+		if c.isForm {
+			attrs += sd.calculo.formulaEnODS(c)
+		}
+		valor, texto := c.da.valorODS(c.fmt)
+		return `<table:table-cell` + attrs + valor + `>` + parrafosODS(texto) + `</table:table-cell>`
 	case c.isForm:
-		return `<table:table-cell` + attrs + ` table:formula="` + xmlEscape(a1FormulaToODF(c.formula)) +
-			`" office:value-type="float" office:value="0"><text:p>` + xmlEscape(c.raw) + `</text:p></table:table-cell>`
+		return `<table:table-cell` + attrs + sd.calculo.formulaEnODS(c) +
+			` office:value-type="float" office:value="0"><text:p>` + xmlEscape(c.raw) + `</text:p></table:table-cell>`
 	case c.isNum && c.fmt != nil && c.fmt.ID == "date":
 		// Un día es una fecha de ODF (Calc la trata como tal); si el número no es un día, float.
 		if n, err := strconv.ParseFloat(c.numText, 64); err == nil {
@@ -700,9 +775,23 @@ func odsCell(c cellVal, styles *odsStyles) string {
 		return `<table:table-cell` + attrs + ` office:value-type="boolean" office:boolean-value="` + valor + `"><text:p>` +
 			strings.ToUpper(valor) + `</text:p></table:table-cell>`
 	default:
-		return `<table:table-cell` + attrs + ` office:value-type="string"><text:p>` +
-			xmlEscape(c.raw) + `</text:p></table:table-cell>`
+		return `<table:table-cell` + attrs + ` office:value-type="string">` + parrafosODS(c.raw) + `</table:table-cell>`
 	}
+}
+
+var reEspaciosODF = regexp.MustCompile(`^ +|  +| +$`)
+
+// parrafosODS es el texto de una celda en ODF: un párrafo por línea, y los espacios que un
+// lector de XML juntaría, contados con `text:s`.
+func parrafosODS(t string) string {
+	var b strings.Builder
+	for l := range strings.SplitSeq(t, "\n") {
+		l = reEspaciosODF.ReplaceAllStringFunc(xmlEscape(l), func(e string) string {
+			return `<text:s text:c="` + strconv.Itoa(len(e)) + `"/>`
+		})
+		b.WriteString(`<text:p>` + strings.ReplaceAll(l, "\t", `<text:tab/>`) + `</text:p>`)
+	}
+	return b.String()
 }
 
 // odfDataStyle genera el <number:*-style> ODF para el preset dado.
@@ -725,151 +814,11 @@ func odfDataStyle(name string, spec numFmtSpec) string {
 			`<number:day number:style="long"/><number:text>/</number:text>` +
 			`<number:month number:style="long"/><number:text>/</number:text>` +
 			`<number:year number:style="long"/></number:date-style>`
+	case "custom":
+		return formula.EstiloODF(name, spec.Mask)
 	default:
 		return ""
 	}
-}
-
-// a1FormulaToODF convierte una fórmula estilo A1 (=A1+SUM(B1:B3)) a OpenFormula
-// (of:=[.A1]+SUM([.B1:.B3])): envuelve referencias y rangos en corchetes ODF.
-// Escáner (no regex suelta): salta literales de cadena y NO envuelve tokens
-// seguidos de '(' (nombres de función tipo LOG10). RE2 no tiene lookahead, por
-// eso el recorrido es manual.
-// Un nombre definido con forma de celda al principio («AB1_x») no se toca: tras la
-// referencia no puede seguir otra letra de palabra.
-func a1FormulaToODF(expr string) string {
-	return "of:=" + a1AODF(separadorArgumentos(expr, ';'), false)
-}
-
-// separadorArgumentos escribe los argumentos de una fórmula del editor separados por `sep`: la
-// celda puede traerlos con «,» (la de un .xlsx o la escrita en inglés) o con «;» (la de un .ods
-// o la escrita en español), y el motor acepta los dos, pero OOXML solo entiende «,» y
-// OpenFormula solo «;». Las cadenas, los nombres de hoja entre comillas simples y las
-// referencias estructuradas («Tabla[[#Datos],[Ventas]]») no se tocan.
-//
-// Las matrices constantes se escriben con la sintaxis de cada formato: el editor y OOXML las
-// llevan como Excel («{1,2;3,4}»: «,» entre columnas y «;» entre filas), y OpenFormula con
-// «;» entre columnas y «|» entre filas («{1;2|3;4}»). Calc lee la de Excel en un .ods como
-// una matriz de una sola fila (o como un error), así que con sep = «;» se traducen.
-// matrizODF es el separador de OpenFormula de cada uno del editor dentro de una matriz
-// constante: «,» (columnas) pasa a «;» y «;» (filas) pasa a «|».
-var matrizODF = [256]byte{',': ';', ';': '|'}
-
-func separadorArgumentos(expr string, sep byte) string {
-	b := []byte(expr)
-	var cierre byte // la comilla de la cadena o del nombre en el que se está, o 0
-	llaves, corchetes := 0, 0
-	for i := 0; i < len(b); i++ {
-		ch := b[i]
-		switch {
-		case cierre != 0:
-			if ch == cierre {
-				cierre = 0 // una comilla doblada cierra y vuelve a abrir: el resultado es el mismo
-			}
-		case corchetes > 0:
-			// Dentro de una referencia estructurada «'» escapa el carácter siguiente y las
-			// comillas no abren cadena.
-			switch ch {
-			case '\'':
-				i++
-			case '[':
-				corchetes++
-			case ']':
-				corchetes--
-			}
-		case ch == '[':
-			corchetes++
-		case ch == '"' || ch == '\'':
-			cierre = ch
-		case ch == '{':
-			llaves++
-		case ch == '}' && llaves > 0:
-			llaves--
-		case (ch == ',' || ch == ';') && llaves == 0:
-			b[i] = sep
-		case sep == ';' && matrizODF[ch] != 0:
-			b[i] = matrizODF[ch]
-		}
-	}
-	return string(b)
-}
-
-// a1AODF es a1FormulaToODF sin el «of:=». Con hojaAbs, la hoja de cada referencia va
-// en absoluto («[$Datos.$A$1]»), que es lo que pide un nombre definido: Calc lee una
-// hoja relativa dentro de un nombre como relativa a la celda que lo usa, y al guardar
-// en .xlsx duplica el nombre en cada hoja (medido con LibreOffice 7.4).
-func a1AODF(expr string, hojaAbs bool) string {
-	var b strings.Builder
-	for i := 0; i < len(expr); {
-		ch := expr[i]
-		switch {
-		case ch == '"': // literal de cadena: copiar verbatim (con escape "")
-			j := i + 1
-			for j < len(expr) {
-				if expr[j] == '"' {
-					if j+1 < len(expr) && expr[j+1] == '"' {
-						j += 2
-						continue
-					}
-					j++
-					break
-				}
-				j++
-			}
-			b.WriteString(expr[i:j])
-			i = j
-		case isRefStart(ch):
-			raw, conv := readRefToken(expr[i:], hojaAbs)
-			b.WriteString(conv)
-			i += len(raw)
-		default:
-			b.WriteByte(ch)
-			i++
-		}
-	}
-	return b.String()
-}
-
-func letraDePalabra(ch byte) bool {
-	return ch == '_' || ch == '.' || (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
-}
-
-func isRefStart(ch byte) bool {
-	return ch == '$' || ch == '\'' || ch == '_' ||
-		(ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
-}
-
-var (
-	reODFSheetRef = regexp.MustCompile(`^(?:('[^']*'|[A-Za-z_][A-Za-z0-9_ ]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+)(?::(\$?[A-Za-z]{1,3}\$?[0-9]+))?`)
-	reIdent       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*`)
-)
-
-// readRefToken lee el token al inicio de s: devuelve el texto crudo consumido y
-// su conversión (envuelto en [ ] si es una referencia/rango; verbatim si no).
-func readRefToken(s string, hojaAbs bool) (raw, conv string) {
-	if m := reODFSheetRef.FindStringSubmatch(s); m != nil {
-		full := m[0]
-		// Seguido de '(' => es un nombre de función que parece ref: no envolver. Seguido
-		// de otra letra de palabra => es un nombre («AB1_x»), tampoco.
-		if len(full) >= len(s) || (s[len(full)] != '(' && !letraDePalabra(s[len(full)])) {
-			prefix := "."
-			if m[1] != "" {
-				// Las comillas se quedan: ODF las pide igual que A1 («['Mi hoja'.A1]»).
-				prefix = m[1] + "."
-				if hojaAbs {
-					prefix = "$" + prefix
-				}
-			}
-			if m[3] != "" {
-				return full, "[" + prefix + m[2] + ":." + m[3] + "]"
-			}
-			return full, "[" + prefix + m[2] + "]"
-		}
-	}
-	if id := reIdent.FindString(s); id != "" {
-		return id, id
-	}
-	return s[:1], s[:1]
 }
 
 // --- Lo que se VE: Markdown, HTML y PDF ---
@@ -885,12 +834,9 @@ type sheetGrid struct {
 	estilos [][]formula.PartesCelda
 }
 
-// rawText es `stripHtml` de `sheets/format.ts`: lo que el motor ve de una celda. No es
-// stripHTML, que recorta y decodifica todas las entidades: el valor saldría distinto
-// del que calcula la web.
-var rawText = strings.NewReplacer("&nbsp;", " ", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&amp;", "&")
-
-func cellRaw(cellHTML string) string { return rawText.Replace(reAnyTag.ReplaceAllString(cellHTML, "")) }
+// cellRaw es lo que el motor ve de una celda. No es textoDeCelda, que decodifica todas las
+// entidades: el valor saldría distinto del que calcula la web.
+func cellRaw(cellHTML string) string { return formula.TextoCelda(cellHTML) }
 
 // motorDelLibro es el motor con el libro ENTERO cargado (tablas, nombres y celdas), y los
 // nombres de hoja con los que se cargó.
@@ -995,7 +941,7 @@ func tablasResolubles(m *sheetModel, names []string) []formula.TablaResoluble {
 	for i, sd := range m.Sheets {
 		for _, t := range sd.Tables {
 			tr, ok := formula.NuevaTablaResoluble(t.Name, names[i], t.Range, t.Headers == nil || *t.Headers, t.TotalsRow,
-				func(c, f int) string { return cellRaw(sd.Cells[A1Ref(f+1, c+1)]) }) // Rect va en base 0
+				func(c, f int) string { return formula.TextoDeLiteral(cellRaw(sd.Cells[A1Ref(f+1, c+1)])) }) // Rect va en base 0
 			if ok {
 				out = append(out, tr)
 			}
@@ -1011,19 +957,17 @@ func cellShown(eng *formula.Engine, sheet string, sd sheetData, ref string) stri
 	raw := cellRaw(sd.Cells[ref])
 	f, conFmt := sd.Formats[ref]
 	if !strings.HasPrefix(raw, "=") && (!conFmt || f.ID == "general") {
-		return raw
+		return formula.TextoDeLiteral(raw)
 	}
 	v, _ := eng.GetValue(sheet, ref)
 	n, esNum := v.(float64)
 	switch {
 	case esNum && conFmt:
-		d := fmtDecimals(f)
-		texto, _ := numfmt.Aplicar(f.ID, d, f.Mask, n)
-		return texto
+		return textoVisto(n, f)
 	case strings.HasPrefix(raw, "="):
 		return formula.Display(v)
 	}
-	return raw // el formato solo re-pinta números
+	return formula.TextoDeLiteral(raw) // el formato solo re-pinta números
 }
 
 // sheetModelOrEmpty es el modelo de la hoja, o uno vacío.

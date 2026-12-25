@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
 
 // # El BFF de CertiPDF, en el cliente
@@ -90,9 +91,23 @@ func (p *PDF) RenderPNG(ctx context.Context, doc PDFFichero, paginas string, esc
 	return p.renderPNG(ctx, doc, map[string]string{"paginas": paginas, "clave": clave}, escala)
 }
 
-// RenderPNGSinComentarios es [PDF.RenderPNG] con los comentarios ocultos.
-func (p *PDF) RenderPNGSinComentarios(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string) (map[int][]byte, error) {
-	return p.renderPNG(ctx, doc, map[string]string{"paginas": paginas, "clave": clave, "anotaciones": string(localpdf.ComentariosOcultos)}, escala)
+// PDFComoSeVe es lo que quien mira ha elegido ver; a cero, el documento tal cual.
+type PDFComoSeVe struct {
+	SinComentarios bool
+	// LineasFinas: los trazos de la página, a un píxel a cualquier escala.
+	LineasFinas bool
+}
+
+// RenderPNGComo es [PDF.RenderPNG] como lo ve quien mira.
+func (p *PDF) RenderPNGComo(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string, como PDFComoSeVe) (map[int][]byte, error) {
+	campos := map[string]string{"paginas": paginas, "clave": clave}
+	if como.SinComentarios {
+		campos["anotaciones"] = string(localpdf.ComentariosOcultos)
+	}
+	if como.LineasFinas {
+		campos["lineas"] = localpdf.ThinLines
+	}
+	return p.renderPNG(ctx, doc, campos, escala)
 }
 
 // RenderPNGFirmado es [PDF.RenderPNG] del documento como estaba al ponerle la firma n, desde uno.
@@ -209,6 +224,7 @@ var pdfOperaciones = map[string]pdfOperacion{
 	"enlaces":            {ruta: "/pdf/annotate", motor: "enlaces", campoDatos: "anotaciones"},
 	"cambiar-comentario": {ruta: "/pdf/annotate", motor: "cambiar", campoDatos: "anotaciones"},
 	"borrar-trazos":      {ruta: "/pdf/annotate", motor: "goma", campoDatos: "anotaciones"},
+	"guardar-censura":    {ruta: "/pdf/annotate", motor: "censura", campoDatos: "anotaciones"},
 	"crear-campos":       {ruta: "/pdf/form", motor: "crear", campoDatos: "campos", siempreCopia: true},
 	"cambiar-campos":     {ruta: "/pdf/form", motor: "cambiar", campoDatos: "campos"},
 	"ordenar-campos":     {ruta: "/pdf/form", motor: "ordenar", campoDatos: "campos"},
@@ -229,7 +245,7 @@ var pdfOperaciones = map[string]pdfOperacion{
 	"firmar":              {ruta: "/pdf/sign", motor: "dibujada", campoDatos: "firma", siempreCopia: true},
 	"firmar-certificado":  {ruta: "/pdf/sign", motor: "certificado", campoDatos: "firma", siempreCopia: true},
 	"paginas":             {ruta: "/pdf/pages", siempreCopia: true},
-	"comprimir":           {ruta: "/pdf/tools", motor: "comprimir", siempreCopia: true},
+	"comprimir":           {ruta: "/pdf/tools", motor: "comprimir", campoDatos: "cambio", siempreCopia: true},
 	"recortar":            {ruta: "/pdf/tools", motor: "recortar", siempreCopia: true},
 	"tamano":              {ruta: "/pdf/tools", motor: "tamano", siempreCopia: true},
 	"grises":              {ruta: "/pdf/tools", motor: "grises", siempreCopia: true},
@@ -267,7 +283,9 @@ var pdfOperaciones = map[string]pdfOperacion{
 	"poner-multimedia":   {ruta: "/pdf/edit", motor: "poner-multimedia", campoDatos: "rect"},
 	"cambiar-multimedia": {ruta: "/pdf/edit", motor: "cambiar-multimedia", campoDatos: "rect"},
 	"quitar-multimedia":  {ruta: "/pdf/edit", motor: "quitar-multimedia"},
-	"capa-de-texto":      {ruta: "/pdf/ocr", motor: "capa", campoDatos: "textos", siempreCopia: true},
+	// Lo que sale no es un PDF: la copia lleva la extensión de su formato.
+	"exportar":      {ruta: "/pdf/edit", motor: "exportar", campoDatos: "exportar", siempreCopia: true},
+	"capa-de-texto": {ruta: "/pdf/ocr", motor: "capa", campoDatos: "textos", siempreCopia: true},
 	// Reconocer SIEMPRE deja copia: el original escaneado es la prueba.
 	"reconocer-texto": {ruta: "/pdf/ocr", motor: "reconocer", siempreCopia: true},
 	// Corregirlo, no: ya se trabaja sobre esa copia, y se hace palabra a palabra.
@@ -299,6 +317,11 @@ type PDFCambio struct {
 	// Rutas son los ficheros de Drive que se combinan detrás, en su orden (`rutas`):
 	// Aplicar los descarga, convierte las imágenes en página y los pone tras Extras.
 	Rutas []string
+	// Pegados son los PDF de lo copiado que hay entre Rutas, por el nombre que tienen ahí.
+	Pegados map[string][]byte
+	// Marcadores son, al combinar, los nombres con los que entran el documento actual y cada
+	// una de Rutas (`marcadores`); vacío, sin marcador. Nil no pide ninguno.
+	Marcadores []string
 	// Carpetas son, para una cartera, la carpeta de cada una de Rutas (`carpetas`);
 	// el documento actual y los Extras van en la raíz.
 	Carpetas []string
@@ -328,6 +351,19 @@ func (c PDFCambio) pedido(clave string) (pdfOperacion, map[string]string, error)
 	return op, campos, nil
 }
 
+// extension es la de lo que ha salido: la del formato al que se exporta —«zip» si son varias
+// imágenes— o, si no, «pdf».
+func (c PDFCambio) extension(sale http.Header) string {
+	o, es := c.Datos.(pdfoficina.Opciones)
+	switch {
+	case !es || c.Op != "exportar":
+		return extensionPDF
+	case sale.Get("Content-Type") == tipoZIP:
+		return extensionZIP
+	}
+	return string(o.Formato)
+}
+
 // PDFAplicado es lo que queda tras aplicar: el fichero de Drive donde quedó el resultado
 // —el mismo, sobrescrito, o la copia—, sus bytes y las cabeceras del motor.
 type PDFAplicado struct {
@@ -344,17 +380,31 @@ func (p *PDF) Aplicar(ctx context.Context, original File, doc PDFFichero, clave 
 	if err != nil {
 		return PDFAplicado{}, err
 	}
-	extras, carpetas, err := p.extrasDeRutas(ctx, original, len(doc.Datos), c.Rutas, c.Carpetas, c.Op != "cartera")
+	extras, cuales, err := p.extrasDeRutas(ctx, original, len(doc.Datos), c)
 	if err != nil {
 		return PDFAplicado{}, err
 	}
 	docs := append(append([]PDFFichero{doc}, c.Extras...), extras...)
+	// Lo de cada ruta va con ella: la que se salta se lo lleva.
+	conSusDatos := func(campo, primero string, suyos []string) error {
+		todos := append(make([]string, 0, len(docs)), primero)
+		todos = append(todos, make([]string, len(c.Extras))...)
+		for _, i := range cuales {
+			todos = append(todos, enLaLista(suyos, i))
+		}
+		j, err := json.Marshal(todos)
+		campos[campo] = string(j)
+		return err
+	}
 	if c.Op == "cartera" {
-		j, err := json.Marshal(append(make([]string, 1+len(c.Extras)), carpetas...))
-		if err != nil {
+		if err := conSusDatos("carpetas", "", c.Carpetas); err != nil {
 			return PDFAplicado{}, err
 		}
-		campos["carpetas"] = string(j)
+	}
+	if len(c.Marcadores) > 0 {
+		if err := conSusDatos("marcadores", c.Marcadores[0], c.Marcadores[1:]); err != nil {
+			return PDFAplicado{}, err
+		}
 	}
 	r, err := p.Motor(ctx, op.ruta, campos, c.Partes, docs...)
 	if err != nil {
@@ -366,7 +416,7 @@ func (p *PDF) Aplicar(ctx context.Context, original File, doc PDFFichero, clave 
 		if sufijo == "" {
 			sufijo = c.Op
 		}
-		out.Fichero, err = p.GuardarCopia(ctx, original, sufijo, r.Datos)
+		out.Fichero, err = p.GuardarCopiaComo(ctx, original, sufijo, c.extension(r.Cabecera), r.Datos)
 	} else {
 		out.Fichero, err = p.drive.ReplaceFile(ctx, original, "application/pdf", bytes.NewReader(r.Datos), int64(len(r.Datos)))
 	}
@@ -399,22 +449,29 @@ var imagenCombinable = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|bmp|tiff?)$
 // una llamada por imagen para no sacarla de su sitio). El documento actual no se repite, y
 // el tamaño se suma sobre la marcha, porque el tope del motor es del cuerpo ENTERO.
 //
-// `carpetas` va en paralelo a `rutas` (la de una cartera), y lo que devuelve en paralelo
-// a los ficheros: lo que se salta se lleva su carpeta.
-func (p *PDF) extrasDeRutas(ctx context.Context, original File, total int, rutas, carpetas []string, convertir bool) ([]PDFFichero, []string, error) {
-	var limpias, suyas []string
-	for i, r := range rutas {
-		if r = strings.TrimSpace(r); r != "" {
-			limpias = append(limpias, r)
-			suyas = append(suyas, carpetaDeRuta(carpetas, i))
+// `cuales` dice qué ruta es cada uno.
+func (p *PDF) extrasDeRutas(ctx context.Context, original File, total int, c PDFCambio) (extras []PDFFichero, cuales []int, err error) {
+	convertir := c.Op != "cartera"
+	hay := 0
+	for _, r := range c.Rutas {
+		if strings.TrimSpace(r) != "" {
+			hay++
 		}
 	}
-	if len(limpias) > PDFMaxCombinar {
+	if hay > PDFMaxCombinar {
 		return nil, nil, ErrPDFDemasiados
 	}
-	extras := make([]PDFFichero, 0, len(limpias))
-	enCarpetas := make([]string, 0, len(limpias))
-	for i, ruta := range limpias {
+	for i, ruta := range c.Rutas {
+		if ruta = strings.TrimSpace(ruta); ruta == "" {
+			continue
+		}
+		if pegado, es := c.Pegados[ruta]; es {
+			if total += len(pegado); total > PDFMaxBytes {
+				return nil, nil, fmt.Errorf("%w: %s", ErrPDFGrande, ruta)
+			}
+			extras, cuales = append(extras, PDFFichero{Nombre: ruta + ".pdf", Datos: pegado}), append(cuales, i)
+			continue
+		}
 		f, err := p.PorRuta(ctx, ruta)
 		if err != nil {
 			return nil, nil, fmt.Errorf("%w: %s: %w", ErrPDFDescarga, ruta, err)
@@ -429,7 +486,7 @@ func (p *PDF) extrasDeRutas(ctx context.Context, original File, total int, rutas
 		if total += len(datos); total > PDFMaxBytes {
 			return nil, nil, fmt.Errorf("%w: %s", ErrPDFGrande, ruta)
 		}
-		enCarpetas = append(enCarpetas, suyas[i])
+		cuales = append(cuales, i)
 		if convertir && imagenCombinable.MatchString(f.Name) {
 			r, err := p.Motor(ctx, "/pdf/tools", map[string]string{"op": "imagenes-a-pdf"}, nil, PDFFichero{Nombre: f.Name, Datos: datos})
 			if err != nil {
@@ -440,12 +497,12 @@ func (p *PDF) extrasDeRutas(ctx context.Context, original File, total int, rutas
 		}
 		extras = append(extras, PDFFichero{Nombre: f.Name, Datos: datos})
 	}
-	return extras, enCarpetas, nil
+	return extras, cuales, nil
 }
 
-func carpetaDeRuta(carpetas []string, i int) string {
-	if i < len(carpetas) {
-		return carpetas[i]
+func enLaLista(lista []string, i int) string {
+	if i < len(lista) {
+		return lista[i]
 	}
 	return ""
 }
@@ -458,16 +515,29 @@ const PDFMaxHojasEscaneo = 50
 // `pdf-escanear.ts`. Las fotos van en UNA petición porque un escaneo de diez hojas es UN
 // documento; subirlas de una en una dejaría diez PDF sueltos.
 func (p *PDF) Escanear(ctx context.Context, fotos []PDFFichero, nombre string) (File, error) {
+	datos, err := p.DeImagenes(ctx, fotos)
+	if err != nil {
+		return File{}, err
+	}
+	return p.Subir(ctx, nombre, bytes.NewReader(datos), int64(len(datos)))
+}
+
+// DeImagenes hace el PDF de unas fotos, sin guardarlo.
+func (p *PDF) DeImagenes(ctx context.Context, fotos []PDFFichero) ([]byte, error) {
 	if len(fotos) == 0 || len(fotos) > PDFMaxHojasEscaneo {
-		return File{}, fmt.Errorf("api: un escaneo lleva de 1 a %d fotos", PDFMaxHojasEscaneo)
+		return nil, fmt.Errorf("api: un escaneo lleva de 1 a %d fotos", PDFMaxHojasEscaneo)
 	}
 	hojas := make([]PDFFichero, len(fotos))
 	for i, f := range fotos {
 		hojas[i] = PDFFichero{Nombre: "hoja-" + strconv.Itoa(i+1), Datos: f.Datos}
 	}
 	r, err := p.Motor(ctx, "/pdf/tools", map[string]string{"op": "imagenes-a-pdf"}, nil, hojas...)
-	if err != nil {
-		return File{}, err
-	}
-	return p.Subir(ctx, nombre, bytes.NewReader(r.Datos), int64(len(r.Datos)))
+	return r.Datos, err
+}
+
+// DeTexto escribe un texto en un PDF con el motor (`op=texto-a-pdf`), sin guardarlo. `completo`
+// es falso si algún carácter no se ha podido escribir y en su sitio hay un «?».
+func (p *PDF) DeTexto(ctx context.Context, texto string) (datos []byte, completo bool, err error) {
+	r, err := p.Motor(ctx, "/pdf/tools", map[string]string{"op": "texto-a-pdf"}, nil, PDFFichero{Nombre: "texto.txt", Datos: []byte(texto)})
+	return r.Datos, err == nil && r.Cabecera.Get("X-Sytue-Letras-Perdidas") == "", err
 }

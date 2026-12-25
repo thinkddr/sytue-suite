@@ -89,7 +89,7 @@ export function DocumentsView() {
         <span class="text-text-muted shrink-0">
           <Glyph name="file" size={18} />
         </span>
-        <span class="min-w-0 grow">
+        <span class="min-w-0 flex-1">
           <h1 class="text-text truncate text-base font-semibold">{t('docs.title')}</h1>
           <p class="text-text-muted truncate text-sm">{t('docs.subtitle')}</p>
         </span>

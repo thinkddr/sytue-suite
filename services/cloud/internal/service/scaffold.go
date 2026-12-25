@@ -69,7 +69,7 @@ func (s *Service) Forge() *forge.Client { return s.forge }
 // creado— dejaría basura en su cuenta por un error que se podía ver antes.
 func (s *Service) StartScaffold(ctx context.Context, in ScaffoldIntent) (string, error) {
 	if s.forge == nil {
-		return "", fmt.Errorf("%w: Sytue Cloud no está conectado a Sytue Git", domain.ErrInvalidInput)
+		return "", fmt.Errorf("%w: Sytue DevX no está conectado a Sytue Git", domain.ErrInvalidInput)
 	}
 	if !s.cache.Enabled() {
 		// Sin caché no hay dónde dejar la intención mientras el usuario consiente, y

@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -49,6 +50,10 @@ type comando struct {
 	icono     iconos.Icono
 	// puntos añade «…» al rótulo: el comando abre algo más (el selector de símbolos).
 	puntos bool
+	// desc, si la hay, es la clave de lo que hace, para quien lo oye.
+	desc string
+	// dato es el que escribe en una plantilla (plantillas.go): «date» pone `{{date}}`.
+	dato string
 }
 
 // comandos son los de «/», en el orden del menú: el párrafo y los bloques, y luego lo
@@ -80,9 +85,14 @@ var comandos = []comando{
 	{id: "fecha", clave: "editor.date", alias: []string{"date", "time"}, icono: iconos.Calendario, puntos: true},
 	{id: "hoy", clave: "editor.today", alias: []string{"today"}, icono: iconos.Reloj},
 	{id: "enlace", clave: "editor.linkNote", alias: []string{"link", "[["}, pista: "[[", glifo: NotaD},
+	{id: "indice", clave: "note.outline", desc: "editor.tocDesc", alias: []string{"toc", "outline", "index"}, glifo: VinetasD},
 	{id: "mencion", clave: "editor.mention", alias: []string{"mention", "@"}, pista: "@", glifo: ArrobaD},
 	{id: "simbolo", clave: "editor.symbols", alias: []string{"symbol", "char"}, glifo: SimboloD, puntos: true},
 	{id: "emoji", clave: "editor.emoji", alias: []string{"emoji", ":"}, pista: ":", glifo: CaritaD, puntos: true},
+	{id: "dato", clave: "template.varDate", desc: "template.varDesc", alias: []string{"date", "{{"}, dato: "date", pista: "{{date}}", icono: iconos.Calendario},
+	{id: "dato", clave: "template.varTime", desc: "template.varDesc", alias: []string{"time", "{{"}, dato: "time", pista: "{{time}}", icono: iconos.Reloj},
+	{id: "dato", clave: "template.varWeekday", desc: "template.varDesc", alias: []string{"weekday", "{{"}, dato: "weekday", pista: "{{weekday}}", icono: iconos.Calendario},
+	{id: "dato", clave: "template.varNotebook", desc: "template.varDesc", alias: []string{"notebook", "{{"}, dato: "notebook", pista: "{{notebook}}", glifo: NotaD},
 }
 
 // pistaComando es lo que se lee a la derecha de un comando.
@@ -154,8 +164,24 @@ func consultaDeEnlace(antes string) (string, bool) {
 	return m[1], true
 }
 
-// tipoMenu es cuál de los tres menús que se abren al teclear: un bloque, una nota que
-// enlazar, alguien a quien mencionar.
+// reHashtagAntes es el `reHashtag` que se está escribiendo: hace falta una letra detrás del
+// `#`, así que «# » de un título no abre nada.
+var reHashtagAntes = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)$`)
+
+// maxHashtagsMenu son los que ofrece «#».
+const maxHashtagsMenu = 10
+
+// consultaDeHashtag es, si el texto antes del cursor acaba en `#palabra`, la palabra.
+func consultaDeHashtag(antes string) (string, bool) {
+	m := reHashtagAntes.FindStringSubmatch(strings.ReplaceAll(antes, "\u00a0", " "))
+	if len(m) < 2 {
+		return "", false
+	}
+	return m[1], true
+}
+
+// tipoMenu es cuál de los menús que se abren al teclear: un bloque, una nota que enlazar,
+// alguien a quien mencionar, un emoji, un hashtag que ya existe.
 type tipoMenu int
 
 const (
@@ -163,6 +189,7 @@ const (
 	menuNota
 	menuPersona
 	menuEmoji
+	menuHashtag
 )
 
 // disparos es lo que abre cada menú y cómo se lee lo escrito tras ello (`DISPAROS` de
@@ -177,10 +204,11 @@ var disparos = []struct {
 	{menuPersona, "@", ui.ConsultaMencion},
 	{menuCmd, "/", consultaDeBarra},
 	{menuEmoji, ":", consultaDeEmoji},
+	{menuHashtag, "#", consultaDeHashtag},
 }
 
 // rotulosMenu son los nombres de las tres listas (`ROTULO_MENU`).
-var rotulosMenu = map[tipoMenu]string{menuCmd: "editor.slashMenu", menuNota: "editor.linkNote", menuPersona: "editor.mention", menuEmoji: "editor.emoji"}
+var rotulosMenu = map[tipoMenu]string{menuCmd: "editor.slashMenu", menuNota: "editor.linkNote", menuPersona: "editor.mention", menuEmoji: "editor.emoji", menuHashtag: "search.hashtags"}
 
 // menuComandos es el menú abierto: de qué tipo es, dónde está su disparador, qué se ha
 // escrito tras él y cuál de las filas está activa.
@@ -203,6 +231,8 @@ type sugerencia struct {
 	// rotulo es lo que se lee; dentro, el título dentro de la nota, tras «›»; detalle, a
 	// la derecha y en gris: el atajo del comando, el cuaderno, el correo.
 	rotulo, dentro, detalle string
+	// desc no se pinta: la oye quien no ve el dibujo.
+	desc string
 	// grupo es al que pertenece (este cuaderno, otros cuadernos).
 	grupo  string
 	elegir func()
@@ -215,6 +245,14 @@ func (e *EditorNota) rotuloComando(c comando) string {
 	return e.tr.T(c.clave, nil)
 }
 
+// descComando es lo que hace, si su nombre no lo dice.
+func (e *EditorNota) descComando(c comando) string {
+	if c.desc == "" {
+		return ""
+	}
+	return e.tr.T(c.desc, nil)
+}
+
 // comandoDisponible dice si un comando tiene sentido en este editor: «Enlazar una nota»
 // necesita con qué enlazar.
 func (e *EditorNota) comandoDisponible(c comando) bool {
@@ -225,6 +263,10 @@ func (e *EditorNota) comandoDisponible(c comando) bool {
 		return e.gente != nil
 	case "imagen", "archivo":
 		return e.AlAdjuntar != nil
+	case "indice":
+		return e.URLPropia != nil
+	case "dato":
+		return e.EsPlantilla != nil && e.EsPlantilla()
 	}
 	return true
 }
@@ -251,7 +293,7 @@ func (e *EditorNota) disparoEnCursor() (disparo, bool) {
 	texto := string(r[:o])
 	for _, d := range disparos {
 		// Sin cuaderno no hay notas que ofrecer, y sin gente (un cuaderno cifrado) a nadie.
-		if d.tipo == menuNota && e.enlaces == nil || d.tipo == menuPersona && e.gente == nil {
+		if d.tipo == menuNota && e.enlaces == nil || d.tipo == menuPersona && e.gente == nil || d.tipo == menuHashtag && e.hashtags == nil {
 			continue
 		}
 		q, ok := d.consulta(texto)
@@ -262,6 +304,10 @@ func (e *EditorNota) disparoEnCursor() (disparo, bool) {
 		largo := utf8.RuneCountInString(texto[max(strings.LastIndex(texto, d.marca), 0):])
 		inicio := o - largo
 		if inicio < 0 || !strings.HasPrefix(string(r[inicio:o]), d.marca) {
+			continue
+		}
+		// Un hashtag no se pinta dentro de un código en línea: tampoco se ofrece.
+		if d.tipo == menuHashtag && tieneMarca(estiloEn(b, o), "code") {
 			continue
 		}
 		return disparo{tipo: d.tipo, inicio: Pos{e.cur.B, inicio}, q: q}, true
@@ -290,9 +336,9 @@ func (e *EditorNota) mirarMenu() {
 	}
 	m := &menuComandos{tipo: d.tipo, inicio: d.inicio, q: d.q, idx: idx}
 	// `[[` se ve aunque aún no haya nada: dice que busca, o que nada casa. «/» dice
-	// «Sin resultados» mientras lo escrito todavía puede ser un comando. «@», solo con
-	// alguien que ofrecer.
-	if len(e.sugerencias(m)) == 0 && (d.tipo == menuPersona || d.tipo == menuEmoji ||
+	// «Sin resultados» mientras lo escrito todavía puede ser un comando. «@» y «#», solo con
+	// algo que ofrecer.
+	if len(e.sugerencias(m)) == 0 && (d.tipo == menuPersona || d.tipo == menuEmoji || d.tipo == menuHashtag ||
 		d.tipo == menuCmd && utf8.RuneCountInString(d.q) > maxSinResultados) {
 		e.cerrarMenu()
 		return
@@ -318,6 +364,8 @@ func (e *EditorNota) refrescarMenu() {
 }
 
 // sugerencias son las filas del menú `m`.
+//
+//nolint:gocognit // un caso por clase de menú, cada uno con sus filas.
 func (e *EditorNota) sugerencias(m *menuComandos) []sugerencia {
 	var out []sugerencia
 	switch m.tipo {
@@ -327,7 +375,7 @@ func (e *EditorNota) sugerencias(m *menuComandos) []sugerencia {
 				continue
 			}
 			out = append(out, sugerencia{
-				glifo: c.glifo, icono: c.icono, rotulo: e.rotuloComando(c), detalle: pistaComando(c),
+				glifo: c.glifo, icono: c.icono, rotulo: e.rotuloComando(c), detalle: pistaComando(c), desc: e.descComando(c),
 				elegir: func() { e.ejecutarComando(c) },
 			})
 		}
@@ -356,6 +404,16 @@ func (e *EditorNota) sugerencias(m *menuComandos) []sugerencia {
 				s.detalle = p.Email
 			}
 			out = append(out, s)
+		}
+	case menuHashtag:
+		pq := buscar.Plegar(m.q)
+		for _, h := range e.hashtags(e.mirarMenu) {
+			if len(out) == maxHashtagsMenu {
+				break
+			}
+			if strings.HasPrefix(buscar.Plegar(h.Tag), pq) {
+				out = append(out, sugerencia{icono: iconos.Etiqueta, rotulo: "#" + h.Tag, detalle: strconv.Itoa(h.Count), elegir: func() { e.ponerHashtag(h.Tag) }})
+			}
 		}
 	case menuEmoji:
 		// `:son` ofrece los emoji cuyas palabras empiezan así, con su primera palabra.
@@ -408,7 +466,7 @@ func (e *EditorNota) armarMenu() {
 		estado := []fyne.CanvasObject{lineaTok(e.tr.T("editor.linkNoResults", nil), tema.TextoSM, ui.Normal, "text-muted", v)}
 		if e.enlaces.buscando {
 			estado = []fyne.CanvasObject{
-				ui.NuevaRueda(14, "text-muted", v),
+				ui.NuevaRueda(GlifoAccion, "text-muted", v),
 				lineaTok(e.tr.T("editor.linkSearching", nil), tema.TextoSM, ui.Normal, "text-muted", v),
 			}
 		}
@@ -520,6 +578,12 @@ func (e *EditorNota) aplicarComando(c comando) {
 		e.empezarEnlace()
 	case "mencion":
 		e.empezarCon("@")
+	case "indice":
+		e.ponerIndice()
+	case "dato":
+		e.escribiendo = false
+		e.escribir("{{" + c.dato + "}}")
+		e.escribiendo = false
 	case "simbolo":
 		e.abrirSimbolos(e.anclaCursor())
 	case "emoji":
@@ -597,6 +661,14 @@ func (e *EditorNota) mencionar(p api.Miembro) {
 	})
 }
 
+// ponerHashtag termina la palabra que se estaba escribiendo y pone el espacio.
+func (e *EditorNota) ponerHashtag(tag string) {
+	e.tomarDisparo(func() {
+		e.cur = e.doc.Insertar(e.cur, "#"+tag+" ", estiloEn(e.bloqueActual(), e.cur.O))
+		e.ancla = e.cur
+	})
+}
+
 // filaSugerencia es una fila del menú. Se pulsa y se resalta al pasar por encima, pero NO
 // toma el foco: el teclado sigue en el cuerpo, que es donde se filtra.
 type filaSugerencia struct {
@@ -624,7 +696,7 @@ func nuevaFilaSugerencia(e *EditorNota, s sugerencia, i int, activa bool, ancho 
 }
 
 func (f *filaSugerencia) AccessibilityLabel() string {
-	return strings.Join(slices.DeleteFunc([]string{f.s.rotulo, f.s.dentro, f.s.detalle}, func(x string) bool { return x == "" }), ", ")
+	return strings.Join(slices.DeleteFunc([]string{f.s.rotulo, f.s.dentro, f.s.detalle, f.s.desc}, func(x string) bool { return x == "" }), ", ")
 }
 
 func (f *filaSugerencia) AccessibilityRole() fyne.AccessibleRole {
@@ -677,9 +749,9 @@ func (f *filaSugerencia) CreateRenderer() fyne.WidgetRenderer {
 	case f.s.emoji != "":
 		dib = ui.TextoConCara(f.s.emoji, tema.TextoBase, caraEmoji(), tema.Color("text", f.v))
 	case f.s.glifo != "":
-		dib = Glifo(f.s.glifo, 15, "text-muted", f.v)
+		dib = Glifo(f.s.glifo, GlifoAccion, "text-muted", f.v)
 	default:
-		dib = Icono(f.s.icono, 15, "text-muted", f.v)
+		dib = Icono(f.s.icono, GlifoAccion, "text-muted", f.v)
 	}
 	return &filaSugerenciaRenderer{
 		f: f, fondo: fondo, dib: dib,
@@ -710,8 +782,8 @@ func (r *filaSugerenciaRenderer) Refresh() {}
 func (r *filaSugerenciaRenderer) Layout(t fyne.Size) {
 	s := r.f.s
 	r.fondo.Resize(t)
-	r.dib.Move(fyne.NewPos(pxFilaCmd+(cajaDibCmd-15)/2, (t.Height-15)/2))
-	r.dib.Resize(fyne.NewSize(15, 15))
+	r.dib.Move(fyne.NewPos(pxFilaCmd+(cajaDibCmd-GlifoAccion)/2, (t.Height-GlifoAccion)/2))
+	r.dib.Resize(fyne.NewSquareSize(GlifoAccion))
 	// El detalle a la derecha, `max-w-[45%] truncate`.
 	anchoDetalle := float32(0)
 	if s.detalle != "" {

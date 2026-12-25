@@ -262,6 +262,9 @@ export const ga: AppCatalog<typeof en> = {
   'files.loadMore': 'Lódáil tuilleadh',
   'files.loadMoreFailed': 'Níorbh fhéidir tuilleadh comhad a lódáil.',
   'files.retry': 'Bain triail eile as',
+  'files.waiting.network': 'Níor uaslódáladh é: theip ar an gceangal.',
+  'files.waiting.space': 'Níor uaslódáladh é: níl go leor spáis ann.',
+  'files.waiting.failed': 'Níorbh fhéidir é seo a uaslódáil.',
   'files.waiting.hide': 'Folaigh',
   'files.refresh': 'Athnuaigh',
   'files.cancel': 'Cealaigh',
@@ -311,6 +314,8 @@ export const ga: AppCatalog<typeof en> = {
   'files.copy.done': 'Cruthaíodh cóip de “{name}”.',
   'files.copy.noSpace': 'Níl go leor spáis ann don chóip.',
   'files.copy.failed': 'Níorbh fhéidir an chóip a chruthú.',
+  'files.upload.moved':
+    'Scrios gléas eile an fillteán sin. Tá an rud a chuir tú leis anois in “{folder}”.',
   'files.upload.done': {
     one: 'Uaslódáladh comhad amháin.',
     two: 'Comhaid uaslódáilte: {count}.',
@@ -320,6 +325,8 @@ export const ga: AppCatalog<typeof en> = {
   },
   'files.upload.quota': 'Sáraíodh an cuóta: uaslódáladh {uploaded} as {count}.',
   'files.upload.partial': 'Uaslódáladh {uploaded} as {count}; níorbh fhéidir {failed} a uaslódáil.',
+  'files.aside':
+    'Tá rud éigin i do Drive nach féidir a léamh, agus níl sé le feiceáil anseo. Tá an chuid eile i gceart.',
   'files.favorite.failed': 'Níorbh fhéidir na ceanáin a nuashonrú.',
   'files.star.add': 'Cuir “{name}” leis na ceanáin',
   'files.star.remove': 'Bain “{name}” de na ceanáin',
@@ -632,6 +639,7 @@ export const ga: AppCatalog<typeof en> = {
   'trash.restore': 'Athchóirigh',
   'trash.purge': 'Scrios go buan',
   'trash.restored': 'Athchóiríodh “{name}”.',
+  'trash.restoredAs': 'Athchóiríodh é mar “{name}” in “{folder}”.',
   'trash.restoreConflict': 'Tá mír darb ainm “{name}” ina fillteán cheana.',
   'trash.restoreFailed': 'Níorbh fhéidir é a athchóiriú.',
   'trash.purged': 'Scriosadh “{name}” go buan.',
@@ -859,6 +867,8 @@ export const ga: AppCatalog<typeof en> = {
     many: '{count} bhfillteán',
     other: '{count} fillteán',
   },
+  'files.upload.queued': 'Uaslódálfar é a luaithe a chríochnóidh an obair reatha.',
+  'files.upload.andMore': 'agus {count} eile',
   'files.upload.canceled': {
     one: 'Cuireadh an uaslódáil ar ceal. Uaslódáladh comhad amháin.',
     two: 'Cuireadh an uaslódáil ar ceal. Comhaid uaslódáilte: {count}.',
@@ -866,6 +876,8 @@ export const ga: AppCatalog<typeof en> = {
     many: 'Cuireadh an uaslódáil ar ceal. Comhaid uaslódáilte: {count}.',
     other: 'Cuireadh an uaslódáil ar ceal. Comhaid uaslódáilte: {count}.',
   },
+  'files.download.progress': '{name} á íoslódáil',
+  'files.download.tooLarge': 'Tá {name} rómhór don bhrabhsálaí. Íoslódáil é leis an aip deisce.',
   'files.copy.name': 'Cóip de {name}',
   'files.copy.progress': 'Ag cóipeáil {current}/{total}: {name}',
   'files.copy.canceled': 'Cuireadh an chóipeáil ar ceal.',

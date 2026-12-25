@@ -42,6 +42,7 @@ const EXCEPCIONES: Record<string, [number, string]> = {
     2,
     'HTML que se inserta en el editor, no JSX: la tarea del atajo y la del Markdown pegado',
   ],
+  'apps/notes/src/client/partes.ts': [1, 'HTML de una nota juntada con otra, no JSX'],
   'apps/notes/src/client/plantillas.ts': [1, 'HTML de plantilla para el editor, no JSX'],
 };
 

@@ -125,7 +125,7 @@ func numSVG(n float64) string {
 }
 
 // numES es `Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })`.
-func numES(n float64) string {
+func numGrafico(n float64) string {
 	if math.IsNaN(n) {
 		return "NaN"
 	}
@@ -173,9 +173,18 @@ func numeroFinito(v formula.Value) (float64, bool) {
 // textoCelda es `formatCellValue` sin formato.
 func textoCelda(v formula.Value) string { return formula.Display(v) }
 
-// extraerDatos es `extractChartData`.
-func extraerDatos(r0 formula.Rect, get0 func(c, f int) formula.Value, porFilas bool) datosGrafico {
+// extraerDatos es `extractChartData`. `ver0` es lo que se lee en una celda; nil, su valor.
+func extraerDatos(r0 formula.Rect, get0 func(c, f int) formula.Value, porFilas bool, ver0 func(c, f int) string) datosGrafico {
 	r, get := orientar(r0, get0, porFilas)
+	ver := func(c, f int) string {
+		if porFilas {
+			c, f = f, c
+		}
+		if ver0 == nil {
+			return textoCelda(get0(c, f))
+		}
+		return ver0(c, f)
+	}
 	conRotulos := r.C2 > r.C1
 	c1 := r.C1
 	if conRotulos {
@@ -195,7 +204,7 @@ func extraerDatos(r0 formula.Rect, get0 func(c, f int) formula.Value, porFilas b
 	for f := f1; f <= r.R2; f++ {
 		switch {
 		case conRotulos:
-			d.Rotulos = append(d.Rotulos, textoCelda(get(r.C1, f)))
+			d.Rotulos = append(d.Rotulos, ver(r.C1, f))
 		case porFilas:
 			d.Rotulos = append(d.Rotulos, formula.NumToCol(f))
 		default:
@@ -213,7 +222,7 @@ func extraerDatos(r0 formula.Rect, get0 func(c, f int) formula.Value, porFilas b
 		}
 		switch {
 		case cab:
-			s.Nombre = textoCelda(get(c, r.R1))
+			s.Nombre = ver(c, r.R1)
 		case porFilas:
 			s.Nombre = strconv.Itoa(c + 1)
 		default:
@@ -425,7 +434,7 @@ func ejeValores(g Grafico, f marcoGrafico, e escalaEje, ejeY float64, out []marc
 		if g.Grid == nil || *g.Grid {
 			out = append(out, linea(f.l, y, f.W-f.r, y, lineaReticula))
 		}
-		out = append(out, texto(f.l-5, y+3, numES(t), 9, apagado, "end"))
+		out = append(out, texto(f.l-5, y+3, numGrafico(t), 9, apagado, "end"))
 	}
 	y := cent(ejeY)
 	return append(out, linea(f.l, y, f.W-f.r, y, colorEje))
@@ -673,7 +682,7 @@ func cartesiano(g Grafico, d datosGrafico, w, h float64, rotulo func(string) str
 		if i < len(d.Rotulos) {
 			r = d.Rotulos[i]
 		}
-		return r + " — " + s.Nombre + ": " + numES(v)
+		return r + " — " + s.Nombre + ": " + numGrafico(v)
 	}
 
 	if modo == "area" {
@@ -719,14 +728,14 @@ func cartesiano(g Grafico, d datosGrafico, w, h float64, rotulo func(string) str
 			cx := cent(x + max(1, bw-2)/2)
 			if apilado {
 				if alto >= 11 {
-					rotulos = append(rotulos, texto(cx, cent((yv+y0)/2+3), numES(v), 8, papelGrafico, "middle"))
+					rotulos = append(rotulos, texto(cx, cent((yv+y0)/2+3), numGrafico(v), 8, papelGrafico, "middle"))
 				}
 			} else {
 				y := max(yv, y0) + 8
 				if v >= 0 {
 					y = min(yv, y0) - 2
 				}
-				rotulos = append(rotulos, texto(cx, cent(y), numES(v), 8, apagado, "middle"))
+				rotulos = append(rotulos, texto(cx, cent(y), numGrafico(v), 8, apagado, "middle"))
 			}
 		}
 	}
@@ -750,7 +759,7 @@ func cartesiano(g Grafico, d datosGrafico, w, h float64, rotulo func(string) str
 				out = append(out, marca{K: "circle", CX: p[0], CY: p[1], R: 2.5, Fill: col, Stroke: papelGrafico, SW: 1, Title: pista(i, s, v)})
 			}
 			if g.Labels {
-				rotulos = append(rotulos, texto(p[0], cent(p[1]-5), numES(v), 8, apagado, "middle"))
+				rotulos = append(rotulos, texto(p[0], cent(p[1]-5), numGrafico(v), 8, apagado, "middle"))
 			}
 		}
 	}
@@ -763,7 +772,7 @@ func cartesiano(g Grafico, d datosGrafico, w, h float64, rotulo func(string) str
 		x := cent(f.W - padDer2)
 		out = append(out, linea(x, f.t, x, cent(f.t+f.alto()), colorEje))
 		for _, t := range secE.Marcas {
-			out = append(out, texto(cent(x+4), cent(f.y(*secE, t)+3), numES(t), 9, apagado, "start"))
+			out = append(out, texto(cent(x+4), cent(f.y(*secE, t)+3), numGrafico(t), 9, apagado, "start"))
 		}
 	}
 	out = rotulosCategoria(d.Rotulos, f, out)
@@ -797,7 +806,7 @@ func barrasHorizontales(g Grafico, d datosGrafico, w, h float64, rotulo func(str
 		if g.Grid == nil || *g.Grid {
 			out = append(out, linea(x, f.t, x, cent(f.t+f.alto()), lineaReticula))
 		}
-		out = append(out, texto(x, cent(f.t+f.alto()+14), numES(t), 9, apagado, "middle"))
+		out = append(out, texto(x, cent(f.t+f.alto()+14), numGrafico(t), 9, apagado, "middle"))
 	}
 	x0 := cent(xDe(0))
 	out = append(out, linea(x0, f.t, x0, cent(f.t+f.alto()), colorEje))
@@ -832,14 +841,14 @@ func barrasHorizontales(g Grafico, d datosGrafico, w, h float64, rotulo func(str
 			}
 			out = append(out, marca{
 				K: "rect", X: cent(min(a, b)), Y: cent(y), W: cent(math.Abs(b - a)), H: cent(hh), Fill: colorSerie(g, k),
-				Title: r + " — " + s.Nombre + ": " + numES(v),
+				Title: r + " — " + s.Nombre + ": " + numGrafico(v),
 			})
 			if !g.Labels || v == 0 {
 				continue
 			}
 			if g.Stacked {
 				if math.Abs(b-a) >= 18 {
-					rotulos = append(rotulos, texto(cent((a+b)/2), cent(y+hh/2+3), numES(v), 8, papelGrafico, "middle"))
+					rotulos = append(rotulos, texto(cent((a+b)/2), cent(y+hh/2+3), numGrafico(v), 8, papelGrafico, "middle"))
 				}
 				continue
 			}
@@ -847,7 +856,7 @@ func barrasHorizontales(g Grafico, d datosGrafico, w, h float64, rotulo func(str
 			if v < 0 {
 				x, ancla = min(a, b)-3, "end"
 			}
-			rotulos = append(rotulos, texto(cent(x), cent(y+hh/2+3), numES(v), 8, apagado, ancla))
+			rotulos = append(rotulos, texto(cent(x), cent(y+hh/2+3), numGrafico(v), 8, apagado, ancla))
 		}
 	}
 	for k, vs := range tend {
@@ -923,7 +932,7 @@ func dispersion(g Grafico, xy datosXY, rotulos0 []string, w, h float64, rotulo f
 	out = titulosEje(g, f, out)
 	out = ejeValores(g, f, ey, f.y(ey, ey.Min), out)
 	for _, t := range ex.Marcas {
-		out = append(out, texto(cent(xDe(t)), cent(f.t+f.alto()+14), numES(t), 9, apagado, "middle"))
+		out = append(out, texto(cent(xDe(t)), cent(f.t+f.alto()+14), numGrafico(t), 9, apagado, "middle"))
 	}
 	for k, s := range ys[:min(len(ys), len(coloresSerie))] {
 		col := colorSerie(g, k)
@@ -934,10 +943,10 @@ func dispersion(g Grafico, xy datosXY, rotulos0 []string, w, h float64, rotulo f
 			cx, cy := cent(xDe(xs[i])), cent(f.y(ey, v))
 			out = append(out, marca{
 				K: "circle", CX: cx, CY: cy, R: 2.6, Fill: col, Op: 0.85,
-				Title: s.Nombre + ": (" + numES(xs[i]) + ", " + numES(v) + ")",
+				Title: s.Nombre + ": (" + numGrafico(xs[i]) + ", " + numGrafico(v) + ")",
 			})
 			if g.Labels {
-				rotulos = append(rotulos, texto(cx, cent(cy-5), numES(v), 8, apagado, "middle"))
+				rotulos = append(rotulos, texto(cx, cent(cy-5), numGrafico(v), 8, apagado, "middle"))
 			}
 		}
 	}
@@ -1061,7 +1070,7 @@ func circular(g Grafico, partes []porcion, w, h float64) []marca {
 	for _, p := range partes {
 		frac := p.Valor / total
 		a1 := a + float64(frac*2*math.Pi)
-		titulo := p.Nombre + ": " + numES(p.Valor) + " (" + numES(frac*100) + " %)"
+		titulo := p.Nombre + ": " + numGrafico(p.Valor) + " (" + numGrafico(frac*100) + " %)"
 		if frac > 0.9995 {
 			out = append(out, marca{K: "circle", CX: cent(cx), CY: cent(cy), R: cent(r), Fill: p.Color, Stroke: papelGrafico, SW: 2, Title: titulo})
 		} else {
@@ -1081,7 +1090,7 @@ func circular(g Grafico, partes []porcion, w, h float64) []marca {
 			if anillo {
 				rr = r * 0.79
 			}
-			rotulos = append(rotulos, texto(cent(cx+float64(rr*math.Cos(medio))), cent(cy+float64(rr*math.Sin(medio))+3), numES(redondearJS(frac*100))+" %", 8, papelGrafico, "middle"))
+			rotulos = append(rotulos, texto(cent(cx+float64(rr*math.Cos(medio))), cent(cy+float64(rr*math.Sin(medio))+3), numGrafico(redondearJS(frac*100))+" %", 8, papelGrafico, "middle"))
 		}
 		a = a1
 	}
@@ -1093,7 +1102,8 @@ func circular(g Grafico, partes []porcion, w, h float64) []marca {
 
 // verGrafico es `chartView`: la escena, la leyenda y los nombres de las series. `rotulo`
 // nombra la tendencia de una serie («Tendencia de Ventas»); nil, con el nombre de la serie.
-func verGrafico(g Grafico, get func(c, f int) formula.Value, otros string, rotulo func(string) string) vistaGrafico {
+// `ver` es lo que se lee en una celda: una fecha de rótulo se ve como en la hoja.
+func verGrafico(g Grafico, get func(c, f int) formula.Value, otros string, rotulo func(string) string, ver func(c, f int) string) vistaGrafico {
 	if rotulo == nil {
 		rotulo = func(serie string) string { return serie }
 	}
@@ -1102,7 +1112,7 @@ func verGrafico(g Grafico, get func(c, f int) formula.Value, otros string, rotul
 	var d datosGrafico
 	if ok {
 		r = formula.Rect{C1: min(r.C1, MaxColumnas-1), R1: min(r.R1, MaxFilas-1), C2: min(r.C2, MaxColumnas-1), R2: min(r.R2, MaxFilas-1)}
-		d = extraerDatos(r, get, g.ByRow)
+		d = extraerDatos(r, get, g.ByRow, ver)
 	}
 	circ := g.Type == "pie" || g.Type == "donut"
 	var partes []porcion

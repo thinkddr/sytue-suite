@@ -92,6 +92,11 @@ func (l *lienzo) dibujarImagen(e *ejecucion, st *pdfStream) {
 			defer func(m *image.Alpha) { e.estado.mascara = m }(e.estado.mascara)
 			e.estado.mascara = nil
 		}
+		if t := e.estado.transferencia; t != nil {
+			img = t.enImagen(img)
+			defer func() { e.estado.transferencia = t }()
+			e.estado.transferencia = nil
+		}
 		e.conMezcla(libres, func() { l.r.imagen(img, m, e.estado.recorte, e.estado.alfaRelleno, suavizar) })
 	case l.r != nil:
 		// Un JPEG que image/jpeg no lee (aritmético, de 12 bits) va tal cual al

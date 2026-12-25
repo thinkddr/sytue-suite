@@ -21,7 +21,6 @@ import (
 	"regexp"
 	"strconv"
 
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -151,23 +150,6 @@ func falloAjenoALoGuardado(err error) bool {
 	// Sin respuesta del servidor: la red (incluido *url.Error de net/http).
 	var red net.Error
 	return errors.As(err, &red) || errors.Is(err, io.ErrUnexpectedEOF)
-}
-
-// vacioDeFallo es lo que enseña una app de la bóveda que no pudo abrir o cargar
-// (`fallar` del Drive y del correo): «no se ha podido» en rojo, con el código corto
-// debajo. Salvo si una fusión tiene cerrada la organización (api.ErrFusionEnCurso):
-// eso no es un fallo de nadie y basta con esperar, así que dice lo mismo que la
-// puerta (vault.releaseMerging), sin tono de error ni código. Quien lo enseña pone
-// «Reintentar» a mano; nada se repite solo, porque la fusión puede durar.
-//
-// Antes solo la puerta lo distinguía: si la fusión llegaba con la bóveda ya abierta
-// (congelar la fuente en `legacy`, los secretos de la entrada del correo), la app
-// pintaba un fallo con `source.merging` debajo.
-func vacioDeFallo(translate func(string) string, donde string, err error) *ui.Vacio {
-	if errors.Is(err, api.ErrFusionEnCurso) {
-		return ui.NuevoVacio(translate("vault.releaseMerging"), "")
-	}
-	return ui.NuevoVacioError(translate("matrix.failed"), avisarFallo(donde, err)) // DS-06: es un fallo, no una lista vacía
 }
 
 // avisarFallo deja en el registro el código de un fallo que la pantalla enseña.

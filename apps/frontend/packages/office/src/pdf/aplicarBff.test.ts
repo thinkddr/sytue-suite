@@ -23,6 +23,7 @@ const { bff } = await import('../lib/auth');
 const { POST } = await import('../pages/api/pdf-aplicar');
 const leer = (await import('../pages/api/pdf')).POST;
 const datos = (await import('../pages/api/pdf-datos')).POST;
+const { tipoDe } = await import('./listaDeAcciones');
 for (const [k, v] of antes) {
   if (v === undefined) delete process.env[k];
   else process.env[k] = v;
@@ -73,8 +74,9 @@ test('la imagen de una marca de agua va en su parte, y sin ella no hay parte', a
   expect((await aplicar({ op: 'paginas', campos })).status).toBe(201);
   expect(mandado!.has('fichero')).toBe(false);
   // Solo la llevan las páginas.
-  await aplicar({ op: 'comprimir', fichero: btoa('PNG!') });
+  await aplicar({ op: 'comprimir', fichero: btoa('PNG!'), datos: { quitar: ['capas'] } });
   expect(mandado!.has('fichero')).toBe(false);
+  expect(mandado!.get('cambio')).toBe('{"quitar":["capas"]}');
 });
 
 test('ese fichero cuenta para el tope de 100 MB, y ahí no se llega al servicio', async () => {
@@ -84,6 +86,10 @@ test('ese fichero cuenta para el tope de 100 MB, y ahí no se llega al servicio'
   const res = await aplicar({ op: 'paginas', campos: { op: 'fondo' }, fichero: btoa('PNG!') });
   expect(res.status).toBe(413);
   expect(await res.json()).toEqual({ error: 'too_large' });
+  // Y lo que se pega para combinarlo.
+  const campos = { op: 'combinar' };
+  const pegado = await aplicar({ op: 'paginas', campos, rutas: [{ pdf: btoa('%PDF') }] });
+  expect(pegado.status).toBe(413);
   expect(mandado).toBeUndefined();
 });
 
@@ -206,11 +212,15 @@ test('repasar el texto reconocido se lee del OCR, y corregirlo se guarda encima'
   expect(JSON.parse(mandado!.get('cambios') as string)).toEqual(datos);
 });
 
-test('dibujar para el papel dice qué comentarios salen', async () => {
+test('dibujar dice qué comentarios salen y si los trazos van finos', async () => {
+  const como = () => [mandado!.get('anotaciones'), mandado!.get('lineas')];
   await aplicar({ op: 'render', paginas: '1-4', anotaciones: 'sin-comentarios' }, leer);
-  expect(mandado!.get('anotaciones')).toBe('sin-comentarios');
-  await aplicar({ op: 'render', paginas: '1-4' }, leer);
-  expect(mandado!.has('anotaciones')).toBe(false);
+  expect(como()).toEqual(['sin-comentarios', null]);
+  await aplicar({ op: 'render', paginas: '1-4', lineas: 'finas' }, leer);
+  expect(como()).toEqual([null, 'finas']);
+  expect(mandado!.has('pintada')).toBe(false);
+  await aplicar({ op: 'render', paginas: '1-4', pintada: '1' }, leer);
+  expect(mandado!.get('pintada')).toBe('1');
 });
 
 /** Los ficheros que se mandaron al servicio: nombre=contenido. */
@@ -324,24 +334,78 @@ test('contar las palabras lleva las páginas y lo seleccionado, si los hay', asy
 
 test('el texto marcado lleva su formato, su idioma y sus palabras', async () => {
   const r = await aplicar(
-    { op: 'texto-marcado', formato: 'csv', idioma: 'es', rotulos: '{}' },
+    {
+      op: 'texto-marcado',
+      formato: 'csv',
+      idioma: 'es',
+      rotulos: '{}',
+      lista: 'comentarios',
+      paginas: '2-3:pares',
+    },
     leer,
   );
   expect(r.status).toBe(200);
-  expect(['op', 'formato', 'idioma', 'rotulos'].map((c) => mandado!.get(c))).toEqual([
+  const campos = ['op', 'formato', 'idioma', 'rotulos', 'lista', 'paginas'];
+  expect(campos.map((c) => mandado!.get(c))).toEqual([
     'texto-marcado',
     'csv',
     'es',
     '{}',
+    'comentarios',
+    '2-3:pares',
   ]);
 });
 
+test('exportar lleva sus opciones y sus páginas, y el fichero vuelve sin tocar', async () => {
+  // Un ZIP no es UTF-8: leído como texto, no volvería a abrirse.
+  const zip = Uint8Array.from([0x50, 0x4b, 3, 4, 0xff, 0xfe]);
+  const exportar = { formato: 'xlsx', hojas: 'una', solo_tablas: true };
+  globalThis.fetch = ((_: unknown, o?: RequestInit) => {
+    mandado = o?.body as FormData;
+    return Promise.resolve(new Response(zip));
+  }) as typeof fetch;
+  const r = await aplicar({ op: 'exportar', paginas: '1-3', exportar }, leer);
+  expect(new Uint8Array(await r.arrayBuffer())).toEqual(zip);
+  expect(r.headers.get('content-type')).toBe('application/octet-stream');
+  expect(['op', 'paginas', 'exportar'].map((c) => mandado!.get(c))).toEqual([
+    'exportar',
+    '1-3',
+    JSON.stringify(exportar),
+  ]);
+
+  const error = { code: 'pdf_export_empty', message: 'x' };
+  globalThis.fetch = (() =>
+    Promise.resolve(Response.json({ error }, { status: 422 }))) as unknown as typeof fetch;
+  const vacio = await aplicar({ op: 'exportar', exportar }, leer);
+  expect([vacio.status, await vacio.json()]).toMatchObject([422, { code: error.code }]);
+});
+
 test('los títulos propuestos, lo que ocupa y las fuentes son lecturas', async () => {
-  for (const op of ['proponer-indice', 'acciones', 'articulos', 'destinos', 'espacio', 'fuentes']) {
+  for (const op of [
+    'proponer-indice',
+    'acciones',
+    'censura-pendiente',
+    'articulos',
+    'destinos',
+    'espacio',
+    'fuentes',
+    'optimizable',
+    'comprobar-archivo',
+  ]) {
     mandado = undefined;
     expect((await aplicar({ op }, leer)).status).toBe(200);
     expect(mandado!.get('op')).toBe(op);
   }
+});
+
+test('en qué ficheros quedaría se pregunta con sus opciones', async () => {
+  mandado = undefined;
+  const division = { por: 'tamano', maximo: 1_048_576 };
+  expect((await aplicar({ op: 'proponer-division', division }, leer)).status).toBe(200);
+  expect(['op', 'division'].map((c) => mandado!.get(c))).toEqual([
+    'proponer-division',
+    JSON.stringify(division),
+  ]);
 });
 
 /** El servicio, contestando a cada operación. */
@@ -398,6 +462,39 @@ test('reconocer texto pregunta antes qué páginas no tienen', async () => {
     ['estado', null, null],
     ['reconocer', '1,3', 'spa'],
   ]);
+});
+
+test('quitar el JavaScript de muchos lleva en cada uno qué se quita', async () => {
+  const pedidos = servicio(() => new Response('%PDF-1'));
+  await aplicar({ pasos: [tipoDe({ op: 'quitar-acciones' })!.paso] });
+  expect(pedidos.map((f) => [f.get('op'), f.get('cambio')])).toEqual([
+    ['quitar-acciones', '{"tipos":["JavaScript"]}'],
+  ]);
+});
+
+test('exportar deja una copia con la extensión y el tipo de su formato, suelto o en unos pasos', async () => {
+  const pedidos = servicio(
+    (form) =>
+      new Response('PK', {
+        headers: { 'content-type': form.get('op') === 'exportar' ? 'ms/word' : 'application/pdf' },
+      }),
+  );
+  const uno = { op: 'exportar', datos: { formato: 'docx' } };
+  const copia = { path: '/Casos/Acta.pdf', sufijo: 'Expediente' };
+  const res = await aplicar({ ...copia, pasos: [{ op: 'sanear' }, uno] });
+  expect(await res.json()).toMatchObject({ path: '/Casos/Acta (Expediente).docx', copia: true });
+  expect(await (await aplicar({ ...copia, ...uno })).json()).toMatchObject({
+    path: '/Casos/Acta (Expediente).docx',
+    copia: true,
+  });
+  expect(espias[3].mock.calls.map((c) => [c[0], c[2]])).toEqual([
+    ['/Casos/Acta (Expediente).docx', 'ms/word'],
+    ['/Casos/Acta (Expediente).docx', 'ms/word'],
+  ]);
+  expect(JSON.parse(pedidos[1]!.get('exportar') as string)).toEqual({
+    formato: 'docx',
+    nombres: { documento: 'Acta' },
+  });
 });
 
 test('uno del equipo no se baja: su copia va a la carpeta que se diga', async () => {
@@ -512,4 +609,28 @@ test('comparar lleva cómo, con los dos ficheros, y no acepta otra cosa', async 
   expect(mal.status).toBe(400);
   expect(await mal.json()).toEqual({ error: 'bad_mode' });
   expect(mandado).toBeUndefined();
+});
+
+test('se combina con lo pegado, y cada fichero llega con su marcador', async () => {
+  const cuerpo = { op: 'paginas', campos: { op: 'combinar' } };
+  const res = await aplicar({
+    ...cuerpo,
+    // El propio documento no se repite: su marcador se va con él.
+    rutas: ['/a.pdf', { pdf: btoa('%PDF-pegado') }, ' ', '/b.pdf'],
+    marcadores: ['Uno', 'Repetido', 'Pegado', 'Nada', ''],
+  });
+  expect(res.status).toBe(201);
+  const ficheros = mandado!.getAll('file') as File[];
+  expect(ficheros.map((f) => f.name)).toEqual(['a.pdf', 'portapapeles.pdf', 'b.pdf']);
+  expect(await ficheros[1]!.text()).toBe('%PDF-pegado');
+  expect(mandado!.get('marcadores')).toBe('["Uno","Pegado",""]');
+
+  expect((await aplicar({ ...cuerpo, rutas: ['/b.pdf'] })).status).toBe(201);
+  expect(mandado!.has('marcadores')).toBe(false);
+  // Y en una cartera, con su carpeta.
+  const carpetas = ['Repetida', 'Fotos', ''];
+  await aplicar({ op: 'cartera', rutas: ['/a.pdf', '/b.png', '/c.pdf'], carpetas });
+  expect(mandado!.get('carpetas')).toBe('["","Fotos",""]');
+  const malo = await aplicar({ ...cuerpo, rutas: [{ pdf: '%%' }] });
+  expect([malo.status, await malo.json()]).toEqual([400, { error: 'bad_attachment' }]);
 });

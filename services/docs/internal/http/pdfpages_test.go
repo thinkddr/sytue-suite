@@ -362,6 +362,25 @@ func TestAplicarOperacionCuentaFicheros(t *testing.T) {
 	}
 }
 
+// Al combinar llega el marcador de cada fichero.
+func TestCombinarPoneLosMarcadoresPedidos(t *testing.T) {
+	docs := []*domain.PDFDoc{leerPrueba(t, "uno"), leerPrueba(t, "dos")}
+	salida, err := aplicarOperacionDePagina("combinar", docs, pet(map[string]string{"marcadores": `["","Anexo"]`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := domain.LeerPDFConClave(salida, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ms := d.IndiceDelDocumento(); len(ms) != 1 || ms[0].Titulo != "Anexo" || ms[0].Pagina != 1 {
+		t.Errorf("marcadores: %+v", ms)
+	}
+	if _, err := aplicarOperacionDePagina("combinar", docs, pet(map[string]string{"marcadores": `["Uno"]`})); err == nil {
+		t.Error("un marcador para dos ficheros debería fallar")
+	}
+}
+
 func TestTraducirErrorPDFDaMensajesAccionables(t *testing.T) {
 	// Un PDF con contraseña no es «error del servidor»: el usuario puede
 	// resolverlo, y el mensaje tiene que decírselo y nombrar el fichero, porque

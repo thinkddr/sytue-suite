@@ -9,7 +9,6 @@ import (
 	"maps"
 	"math"
 	"net/url"
-	"strconv"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -39,9 +38,10 @@ const (
 	margenIrA     = 12
 	zoomMinimo    = 0.15
 	zoomMaximo    = 8
-	pasoZoom      = 0.15
-	paginasLote   = 4 // LOTE
-	paginasAntes  = 2 // ANTICIPO
+	pasoZoom      = 10 * pixelesPorPunto / 100 // PASO_DE_ZOOM: un 10 %
+	pasoDeLetra   = 0.15                       // PASO_DE_LETRA
+	paginasLote   = 4                          // LOTE
+	paginasAntes  = 2                          // ANTICIPO
 	pixelesMaximo = 16 << 20
 )
 
@@ -89,7 +89,7 @@ func (r *rejillaHojas) MinSize(objs []fyne.CanvasObject) fyne.Size {
 		}
 		alto += a
 	}
-	return fyne.NewSize(2*rellenoVisor+cols*columna+(cols-1)*huecoHojas, alto)
+	return fyne.NewSize(2*rellenoVisor+cols*columna+(cols-1)*huecoHojas, alto+r.p.bajoLaUltima())
 }
 
 func (r *rejillaHojas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -247,6 +247,7 @@ func (p *Pantalla) alDesplazar() {
 	if p.desplazar == nil || p.Contenido == nil || p.enColumna() != nil {
 		return
 	}
+	p.llevar()
 	p.refrescarReglas()
 	p.refrescarLupa()
 	p.seguirTintas()
@@ -312,21 +313,28 @@ func (p *Pantalla) refrescarPagina() {
 	}
 }
 
-// CambiarZoom es `cambiarZoom`: ±0,15, acotado entre 0,15 y 8, y el ajuste pasa a libre. Leyendo
-// en una columna es el tamaño de la letra.
+// CambiarZoom es `cambiarZoom`. Leyendo en una columna, cada [pasoZoom] es uno de su letra.
 func (p *Pantalla) CambiarZoom(delta float64) {
 	if c := p.enColumna(); c != nil {
-		c.ponerLetra(p.letra() + delta)
+		c.ponerLetra(p.letra() + delta/pasoZoom*pasoDeLetra)
 		p.Recomponer()
 		return
 	}
+	p.PonerZoom(p.Zoom + delta)
+}
+
+// PonerZoom pone ese, que ya no sale de ningún ajuste. En una columna no hay página a la que ponérselo.
+func (p *Pantalla) PonerZoom(z float64) {
+	if p.enColumna() != nil {
+		return
+	}
 	p.Ajuste = AjusteLibre
-	p.ponerZoom(math.Max(zoomMinimo, math.Min(zoomMaximo, p.Zoom+delta)))
+	p.ponerZoom(acotarZoom(z))
 	p.alDesplazar()
 	p.Recomponer()
 }
 
-// PonerAjuste elige «al ancho» o «a la página». Una columna ya va al ancho que hay.
+// PonerAjuste elige uno de los tres. Una columna ya va al ancho que hay.
 func (p *Pantalla) PonerAjuste(a Ajuste) {
 	if p.enColumna() != nil {
 		return
@@ -339,24 +347,46 @@ func (p *Pantalla) PonerAjuste(a Ajuste) {
 // demás. Se queda con ella hasta que se vuelva a pedir: ir pasando páginas no cambia el zoom.
 func (p *Pantalla) encuadrar() {
 	volver := p.anclar()
-	p.ajustada = p.PaginaActual
+	p.ajustada, p.tinta = p.PaginaActual, nil
+	p.encajar(volver)
+}
+
+// encajar pone el zoom del ajuste y deja la vista donde estaba. En cuatro el zoom es de todas, y se suelta.
+func (p *Pantalla) encajar(volver func()) {
+	como := p.Ajuste
 	p.relayout()
+	if como == AjusteContenido && p.Contenido != nil && len(p.Contenido.Paginas) > 0 {
+		if _, sabe := p.filaDibujada(); !sabe {
+			return // hasta que llegue el dibujo
+		}
+	}
+	p.Ajuste = como
 	volver()
+	if p.division == enCuatro {
+		p.aTodas()
+		p.Recomponer()
+	}
 }
 
 // anclar apunta qué hay arriba y en medio de la ventana, y lo que devuelve lo deja otra vez ahí con
 // las hojas ya cambiadas, como `anclaZoom.ts`. Con un ajuste, la página va siempre en medio.
 func (p *Pantalla) anclar() (volver func()) {
-	d := p.desplazar
-	if d == nil {
+	if p.desplazar == nil {
 		return func() {}
 	}
+	arriba := fyne.NewPos(p.desplazar.Size().Width/2, 0)
+	return p.anclarEn(arriba, arriba)
+}
+
+// anclarEn apunta lo que hay en ese punto de la ventana, y lo que devuelve lo lleva a `al`.
+func (p *Pantalla) anclarEn(en, al fyne.Position) (volver func()) {
+	d := p.desplazar
 	var hoja *Hoja
 	var enX, enY parteDeHoja
 	cerca := float32(math.Inf(1))
 	for _, h := range p.hojas {
-		x := situar(d.Offset.X+d.Size().Width/2-h.Position().X, h.Size().Width)
-		y := situar(d.Offset.Y-h.Position().Y, h.Size().Height)
+		x := situar(d.Offset.X+en.X-h.Position().X, h.Size().Width)
+		y := situar(d.Offset.Y+en.Y-h.Position().Y, h.Size().Height)
 		lejos := fyne.NewPos(max(x.fuera, -x.fuera), max(y.fuera, -y.fuera))
 		if a := lejos.Y*1e4 + lejos.X; h.Size().Height > 0 && a < cerca {
 			hoja, enX, enY, cerca = h, x, y, a
@@ -367,8 +397,8 @@ func (p *Pantalla) anclar() (volver func()) {
 		p.rejilla.Layout.Layout(p.rejilla.Objects, tam)
 		a := d.Offset
 		if hoja != nil {
-			a.X = hoja.Position().X + enX.parte*hoja.Size().Width + enX.fuera - ve.Width/2
-			a.Y = hoja.Position().Y + enY.parte*hoja.Size().Height + enY.fuera
+			a.X = hoja.Position().X + enX.parte*hoja.Size().Width + enX.fuera - al.X
+			a.Y = hoja.Position().Y + enY.parte*hoja.Size().Height + enY.fuera - al.Y
 		}
 		if p.Ajuste != AjusteLibre {
 			a.X = p.enMedio()
@@ -387,8 +417,12 @@ func situar(d, largo float32) parteDeHoja {
 	return parteDeHoja{dentro / max(largo, 1), d - dentro}
 }
 
-// enMedio es el desplazamiento que deja las hojas centradas, si alguna no cabe a lo ancho.
+// enMedio es el desplazamiento que deja las hojas centradas, si alguna no cabe a lo ancho, o lo que
+// tienen, si se ajusta a ello.
 func (p *Pantalla) enMedio() float32 {
+	if x, hay := p.enMedioDeLoDibujado(); hay {
+		return x
+	}
 	return max((p.rejilla.MinSize().Width-p.desplazar.Size().Width)/2, 0)
 }
 
@@ -417,10 +451,19 @@ func (p *Pantalla) alMedir(t fyne.Size) {
 	if p.DosPaginas {
 		util = (disponible - huecoAjuste2) / 2
 	}
-	porAncho := util / pg.Ancho
-	z := porAncho
-	if p.Ajuste == AjustePagina {
-		z = math.Min(porAncho, (float64(t.Height)-margenAjuste)/pg.Alto)
+	z := util / pg.Ancho
+	switch p.Ajuste {
+	case AjustePagina:
+		z = min(z, (float64(t.Height)-margenAjuste)/pg.Alto)
+	case AjusteContenido:
+		fila, sabe := p.filaDibujada()
+		if !sabe {
+			return
+		}
+		if len(fila) > 0 {
+			z = acotarZoom((disponible - huecoAjuste2*float64(len(fila)-1)) / anchoDeFila(fila))
+		}
+	case AjusteAncho, AjusteLibre:
 	}
 	if z > 0 && z != p.Zoom {
 		p.ponerZoom(z)
@@ -442,16 +485,18 @@ func (p *Pantalla) ajustadaDe() Pagina {
 
 // ponerZoom cambia el zoom de las hojas sin mover lo que se está viendo y, si la escala de dibujo
 // se queda corta o sobra mucho, vuelve a pedir la vista.
-func (p *Pantalla) ponerZoom(z float64) {
-	volver := p.anclar()
+func (p *Pantalla) ponerZoom(z float64) { p.ponerZoomY(z, p.anclar()) }
+
+// ponerZoomY es ponerZoom, y luego eso.
+func (p *Pantalla) ponerZoomY(z float64, volver func()) {
 	p.Zoom = z
 	for _, h := range p.hojas {
 		h.PonerZoom(z)
 	}
 	volver()
+	p.aTodas()
 	if p.barra.porciento != nil && p.enLaActiva() {
-		p.barra.porciento.Texto = strconv.Itoa(int(math.Round(z*100))) + "%"
-		p.barra.porciento.Refresh()
+		p.barra.ponerPorciento(porCiento(z))
 	}
 	// ponytail: se vuelve a pedir solo si la escala cambia más de un 10 %: al arrastrar
 	// el borde de la ventana el ajuste cambia el zoom en cada píxel, y pedir una tanda

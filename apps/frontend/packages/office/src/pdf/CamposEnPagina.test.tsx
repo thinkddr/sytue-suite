@@ -13,7 +13,8 @@ import { act } from 'preact/test-utils';
 import { docsT } from '../i18n';
 import { ErrorPDF, type Campo, type FormularioCalculado, type Pagina } from './api';
 import { CamposEnPagina, camposPorPagina, letraQueCabe } from './CamposEnPagina';
-import { CampoEditable, problemaDeCampo } from './Paneles';
+import { CampoConImagen, CampoEditable, problemaDeCampo } from './Paneles';
+import { guardarEntradas, leerEntradas } from './entradasDeFormulario';
 import { cambiosDe, quedaMarcado, useRelleno, type Relleno } from './relleno';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
@@ -111,6 +112,7 @@ let respuesta: () => Promise<FormularioCalculado>;
 let firmados: string[] = [];
 let enfocados = 0;
 let idas: number[] = [];
+let ordenes: string[] = [];
 const VACIO: FormularioCalculado = { valores: {}, visibles: {} };
 
 function Pantalla(p: {
@@ -119,8 +121,9 @@ function Pantalla(p: {
   apagado?: boolean;
   resaltar?: boolean;
   t?: typeof t;
+  boveda?: boolean;
 }) {
-  const r = useRelleno(p.campos, FUENTE, '');
+  const r = useRelleno(p.campos, p.boveda ? BOVEDA : FUENTE, '');
   useLayoutEffect(() => {
     relleno = r;
   });
@@ -128,7 +131,7 @@ function Pantalla(p: {
     <CamposEnPagina
       pagina={pagina}
       zoom={2}
-      campos={camposPorPagina(p.campos).get(0) ?? []}
+      campos={camposPorPagina(p.campos, true).get(0) ?? []}
       relleno={r}
       resaltar={p.resaltar ?? true}
       apagado={p.apagado ?? false}
@@ -136,17 +139,20 @@ function Pantalla(p: {
       onEnfocado={() => enfocados++}
       onFirmar={(c) => firmados.push(c.nombre)}
       onIrA={(n) => idas.push(n)}
+      onPedir={(que) => ordenes.push(que)}
       problema={(c) => problemaDeCampo(c, r, t)}
       t={p.t ?? t}
     />
   );
 }
 const FUENTE = {
+  local: false,
   calcular: (v: Record<string, string>) => {
     pedidos.push(v);
     return respuesta();
   },
 };
+const BOVEDA = { ...FUENTE, local: true };
 const pintar = (mas: Partial<Parameters<typeof Pantalla>[0]> = {}): void =>
   void act(() => render(<Pantalla campos={campos} {...mas} />, host));
 const en = <E extends HTMLElement = HTMLInputElement>(orden: number): E =>
@@ -164,12 +170,13 @@ const esperar = () => act(() => new Promise<void>((ok) => setTimeout(ok, 0)));
 beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
-  [pedidos, firmados, enfocados, idas] = [[], [], 0, []];
+  [pedidos, firmados, enfocados, idas, ordenes] = [[], [], 0, [], []];
   respuesta = () => Promise.resolve(VACIO);
 });
 afterEach(() => {
   act(() => render(null, host));
   host.remove();
+  localStorage.clear();
 });
 
 // En una cifra, un código por casillas o donde el formulario no quiere, subrayar faltas estorba.
@@ -354,6 +361,148 @@ test('un botón lleva a su página o abre su web', () => {
   expect(web.title).toBe('https://example.org');
 });
 
+test('un botón le pide al lector otra página o imprimir', () => {
+  const pide = ['siguiente', 'anterior', 'primera', 'ultima', 'imprimir'] as const;
+  const boton = campo('boton', {
+    tipo: 'boton',
+    sitios: pide.map((hace, i) => sitio(i, { accion: { hace, destino: 0 } })),
+  });
+  // Tampoco cambia nada: se puede aunque el documento no se deje rellenar.
+  pintar({ campos: [boton], apagado: true });
+  pide.forEach((_, i) => pulsar(en(i)));
+  expect(ordenes).toEqual([...pide]);
+  pintar({ campos: [{ ...boton, solo_lectura: true }] });
+  expect(host.querySelector('button')).toBeNull();
+});
+
+const tapado = (nombre: string) => host.querySelector<HTMLElement>(`[data-tapado="${nombre}"]`);
+const deBoton = (orden: number, accion: object) =>
+  campo(`b${orden}`, {
+    tipo: 'boton',
+    sitios: [sitio(orden, { accion: { hace: 'ocultar', destino: 0, ...accion } })],
+  });
+
+test('un botón oculta campos: se tapan y no se rellenan, hasta que otro los enseña', () => {
+  pintar({
+    campos: [
+      campo('nombre', { valor: 'Ana', sitios: [sitio(1), sitio(2)] }),
+      campo('nif', { sitios: [sitio(3)] }),
+      deBoton(4, { oculta: ['nombre', 'nadie'] }),
+      deBoton(5, { muestra: ['nombre'] }),
+    ],
+  });
+  expect(tapado('nombre')).toBeNull();
+  pulsar(en(4));
+  expect([en(1), en(2)]).toEqual([null, null] as never);
+  expect(host.querySelectorAll('[data-tapado="nombre"]')).toHaveLength(2);
+  expect(tapado('nombre')!.style.backgroundColor).toBe('#ffffff');
+  expect(en(3)).not.toBeNull();
+  expect([relleno.hayCambios(), relleno.ocultos()]).toEqual([true, { nombre: true }]);
+  expect(relleno.cambios()).toEqual({});
+  // Como está en el documento: no hay nada que guardar.
+  pulsar(en(5));
+  expect([relleno.hayCambios(), relleno.ocultos()]).toEqual([false, {}]);
+  expect([en(1).value, tapado('nombre')]).toEqual(['Ana', null]);
+  pulsar(en(4));
+  act(() => relleno.descartar());
+  expect([relleno.hayCambios(), tapado('nombre')]).toEqual([false, null]);
+});
+
+test('lo que un botón enseña se dibuja aquí hasta que se guarda', () => {
+  pintar({
+    campos: [
+      campo('nombre', {
+        valor: 'Ana',
+        ocultos: [sitio(1, { tamano: 10, color: '#ff0000', fondo: '#ffff00', borde: '#0000ff' })],
+      }),
+      campo('leido', { valor: 'fijo', solo_lectura: true, ocultos: [sitio(2)] }),
+      campo('acepto', {
+        tipo: 'casilla',
+        valor: 'Yes',
+        ocultos: [sitio(3, { valor: 'Yes', marcado: true, marca: 'aspa' })],
+      }),
+      campo('otro', {
+        tipo: 'boton',
+        ocultos: [sitio(4, { rotulo: 'Vale', accion: { hace: 'otra' } })],
+      }),
+      // A medias: de sus dos sitios, uno está oculto.
+      campo('medio', { valor: 'uno', sitios: [sitio(5)], ocultos: [sitio(6)] }),
+      deBoton(7, { muestra: ['nombre', 'leido', 'acepto', 'otro', 'medio'] }),
+      deBoton(8, { muestra: ['nombre'], oculta: ['nombre', 'medio'] }),
+    ],
+  });
+  expect([1, 2, 3, 4, 6].map((n) => en(n))).toEqual([null, null, null, null, null] as never);
+  expect(host.querySelector('[data-nuevo], [data-tapado]')).toBeNull();
+  pulsar(en(7));
+  const caja = host.querySelector<HTMLElement>('[data-nuevo="nombre"]')!;
+  expect([en(1).value, en(1).style.color]).toEqual(['Ana', '#ff0000']);
+  expect([caja.style.backgroundColor, caja.style.borderColor]).toEqual(['#ffff00', '#0000ff']);
+  expect(host.querySelector('output')!.textContent).toBe('fijo');
+  expect([en(3).checked, host.querySelector('[data-marca]')!.textContent]).toEqual([true, '✘']);
+  expect(host.querySelector('[data-nuevo="otro"]')!.textContent).toBe('Vale');
+  expect([en(5).style.color, en(6).style.color]).toEqual(['transparent', '#000000']);
+  escribir(en(1), 'Eva');
+  expect(relleno.cambios()).toEqual({ nombre: 'Eva' });
+  expect(relleno.ocultos()).toEqual({
+    nombre: false,
+    leido: false,
+    acepto: false,
+    otro: false,
+    medio: false,
+  });
+  // Oculto en el documento y otra vez oculto: no hay nada que tapar ni que guardar.
+  pulsar(en(8));
+  expect([en(1), tapado('nombre')]).toEqual([null, null] as never);
+  expect([en(5), en(6)]).toEqual([null, null] as never);
+  expect(host.querySelectorAll('[data-tapado="medio"]')).toHaveLength(1);
+  expect(relleno.ocultos()).toEqual({ leido: false, acepto: false, otro: false, medio: true });
+});
+
+test('lo que se oculta mientras se guarda queda por guardar, y si falla, todo', () => {
+  const doc = (oculto: string[]) => [
+    ...['nombre', 'nif', 'edad'].map((n, i) =>
+      campo(n, { [oculto.includes(n) ? 'ocultos' : 'sitios']: [sitio(i + 1)] }),
+    ),
+    deBoton(4, { oculta: ['nombre', 'nif'] }),
+    deBoton(5, { oculta: ['edad'], muestra: ['nombre'] }),
+  ];
+  const guardando = () => {
+    pintar({ campos: doc([]) });
+    escribir(en(3), '40');
+    pulsar(en(4));
+    relleno.guardando(relleno.cambios());
+    pulsar(en(5));
+  };
+  guardando();
+  pintar({ campos: doc(['nombre', 'nif']) });
+  expect(relleno.ocultos()).toEqual({ nombre: false, edad: true });
+  expect([en(1), en(2)].map((x) => x === null)).toEqual([false, true]);
+  pintar({ campos: doc([]), boveda: true });
+  guardando();
+  relleno.guardando(null);
+  pintar({ campos: doc([]) });
+  expect([relleno.cambios(), relleno.ocultos()]).toEqual([
+    { edad: '40' },
+    { nif: true, edad: true },
+  ]);
+});
+
+test('un botón que restablece y además oculta hace las dos cosas', () => {
+  pintar({
+    campos: [
+      campo('nombre', { valor: 'Ana', sitios: [sitio(1)] }),
+      campo('nif', { sitios: [sitio(2)] }),
+      campo('b', {
+        tipo: 'boton',
+        restablece: {},
+        sitios: [sitio(3, { accion: { hace: 'otra', destino: 0, oculta: ['nif'] } })],
+      }),
+    ],
+  });
+  pulsar(en(3));
+  expect([relleno.cambios(), relleno.ocultos()]).toEqual([{ nombre: '' }, { nif: true }]);
+});
+
 test('Escape deshace lo escrito en ese campo, y sin nada que deshacer lo deja pasar', () => {
   pintar();
   escribir(en(1), '7');
@@ -369,13 +518,34 @@ test('Escape deshace lo escrito en ese campo, y sin nada que deshacer lo deja pa
   expect(e.defaultPrevented).toBe(false);
 });
 
-test('el foco va al campo pedido, y con el documento releído se empieza de nuevo', () => {
+test('al volver a leer el documento queda lo que no se guardó, y en otro, nada', async () => {
+  respuesta = () => Promise.resolve({ valores: { total: '8' }, visibles: { precio: '7,00' } });
+  pintar();
+  escribir(en(1), '7');
+  escribir(en(3), '1234');
+  escribir(en(4), 'x');
+  relleno.guardando(relleno.cambios());
+  escribir(en(3), '12345');
+  escribir(en(4), ''); // como venía en el documento, que ya no es lo guardado
+  escribir(en(10), 'Lugo');
+  // El motor puede dejar de otra manera lo que se le manda: no es un cambio.
+  const guardado: Record<string, string> = { precio: '7.0', nif: '1234', notas: 'x' };
+  pintar({ campos: campos.map((c) => ({ ...c, valor: guardado[c.nombre] ?? c.valor ?? '' })) });
+  expect(relleno.cambios()).toEqual({ nif: '12345', notas: '', ciudad: 'Lugo' });
+  expect(relleno.hayCambios()).toBe(true);
+  expect([en(1).value, en(3).value]).toEqual(['7.0', '12345']);
+  // Las cuentas se echan con ello.
+  expect(pedidos.at(-1)).toEqual({ nif: '12345', notas: '', ciudad: 'Lugo' });
+  await esperar();
+  expect(relleno.valor(campos[0]!)).toBe('8');
+  pintar({ campos: [...campos], boveda: true });
+  expect(relleno.cambios()).toEqual({});
+});
+
+test('el foco va al campo pedido, y en un documento que no se rellena no se entra', () => {
   pintar({ enfocar: 5 });
   expect(document.activeElement).toBe(en(5));
   expect(enfocados).toBe(1);
-  escribir(en(1), '7');
-  pintar({ campos: [...campos] });
-  expect(relleno.cambios()).toEqual({});
   pintar({ campos: [...campos], apagado: true, resaltar: false });
   expect(
     [...host.querySelectorAll<HTMLInputElement>('[data-orden]')]
@@ -459,6 +629,62 @@ test('la letra de tamaño automático cabe', () => {
   expect(letraQueCabe(100, 200, 'x', true)).toBe(12);
 });
 
+test('se ofrece lo escrito otras veces, si se ha pedido y mientras se escribe', () => {
+  const lista = [
+    { texto: 'Ana Prado', campos: [] },
+    { texto: 'Anabel Ruiz', campos: ['quien'] },
+  ];
+  const quien = campo('quien', { sitios: [sitio(22)] });
+  const clave = campo('clave', { contrasena: true, sitios: [sitio(23)] });
+  const ofrece = (orden: number) => {
+    const id = en(orden).getAttribute('list');
+    return id === null
+      ? null
+      : [...host.querySelector(`[id="${id}"]`)!.children].map(
+          (o) => (o as HTMLOptionElement).value,
+        );
+  };
+  pintar({ campos: [quien, clave] });
+  lanzar(en(22), 'focusin');
+  escribir(en(22), 'an');
+  expect(ofrece(22)).toBeNull();
+  expect(en(22).type).toBe('text');
+  lanzar(en(22), 'focusout');
+
+  guardarEntradas({ numeros: false, lista });
+  expect(ofrece(22)).toBeNull();
+  lanzar(en(22), 'focusin');
+  expect(ofrece(22)).toEqual(['Anabel Ruiz', 'Ana Prado']);
+  expect(en(22).className).toContain('calendar-picker-indicator');
+  escribir(en(22), 'ana ');
+  expect(ofrece(22)).toEqual(['Ana Prado']);
+  escribir(en(22), '');
+  expect(ofrece(22)).toEqual([]);
+  lanzar(en(23), 'focusin');
+  escribir(en(23), 'an');
+  expect(ofrece(23)).toBeNull();
+  expect(en(23).type).toBe('password');
+
+  // Al guardar se apunta; de la bóveda, ni se ofrece ni se apunta.
+  relleno.recordar({ quien: 'Eva Soto' });
+  expect(leerEntradas()!.lista.map((x) => x.texto)).toEqual([
+    'Eva Soto',
+    'Ana Prado',
+    'Anabel Ruiz',
+  ]);
+  pintar({ campos: [{ ...quien }], boveda: true });
+  lanzar(en(22), 'focusin');
+  escribir(en(22), 'an');
+  expect(ofrece(22)).toBeNull();
+  relleno.recordar({ quien: 'Otra' });
+  expect(leerEntradas()!.lista).toHaveLength(3);
+  // Y apagado, tampoco se apunta.
+  guardarEntradas(null);
+  pintar({ campos: [{ ...quien }] });
+  relleno.recordar({ quien: 'Otra' });
+  expect(leerEntradas()).toBeNull();
+});
+
 test('en el panel, un desplegable en el que también se escribe', () => {
   let puesto = '';
   act(() =>
@@ -479,4 +705,294 @@ test('en el panel, un desplegable en el que también se escribe', () => {
   expect(host.querySelector(`#${caja.getAttribute('list')}`)!.children.length).toBe(2);
   escribir(caja, 'Lugo');
   expect(puesto).toBe('Lugo');
+});
+
+/* --- Fechas con calendario -------------------------------------------------- */
+
+const fecha = campo('cita', {
+  valor: '24/12/2026 09:30',
+  formato: { clase: 'fecha', patron: 'dd/mm/yyyy HH:MM' },
+  sitios: [sitio(30)],
+});
+const elDia = () => host.querySelector<HTMLInputElement>('[data-dia-de="cita"]')!;
+const elBoton = () => host.querySelector<HTMLButtonElement>('button[aria-label^="cita: Elegir"]');
+/** Abre el calendario y devuelve el día en el que se abre. */
+const abrir = (hazlo: () => void): string[] => {
+  const abiertos: string[] = [];
+  elDia().showPicker = () => void abiertos.push(elDia().value);
+  act(hazlo);
+  return abiertos;
+};
+const elegirDia = (dia: string): void =>
+  void act(() => {
+    elDia().value = dia;
+    elDia().dispatchEvent(new Event('change', { bubbles: true }));
+  });
+
+test('la fecha se elige en un calendario, que se abre en la escrita y deja su hora', () => {
+  pintar({ campos: [fecha, campo('nota', { sitios: [sitio(31)] })] });
+  expect(host.querySelectorAll('input[type="date"]')).toHaveLength(1);
+  expect(elBoton()).toBeNull(); // solo mientras se escribe en él
+  lanzar(en(30), 'focusin');
+  expect(abrir(() => elBoton()!.click())).toEqual(['2026-12-24']);
+  elegirDia('2027-01-07');
+  expect(relleno.cambios()).toEqual({ cita: '07/01/2027 09:30' });
+  // De vuelta en el día de partida, no hay nada que guardar.
+  elegirDia('2026-12-24');
+  expect(relleno.cambios()).toEqual({});
+
+  // Lo que no se entiende no se pierde al abrirlo y cerrarlo.
+  escribir(en(30), 'mañana a las 9');
+  expect(abrir(() => elBoton()!.click())).toEqual(['']);
+  elegirDia('2027-01-07');
+  elegirDia('');
+  expect(relleno.valor(fecha)).toBe('mañana a las 9');
+  // Y con una fecha puesta, borrarla ahí la borra.
+  escribir(en(30), '1/2/2027 8:00');
+  expect(abrir(() => elBoton()!.click())).toEqual(['2027-02-01']);
+  elegirDia('');
+  expect(relleno.cambios()).toEqual({ cita: '' });
+});
+
+test('el calendario se abre también con Alt y flecha abajo', () => {
+  pintar({ campos: [fecha] });
+  lanzar(en(30), 'focusin');
+  const tecla = (altKey: boolean) =>
+    en(30).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey, bubbles: true }));
+  expect(abrir(() => tecla(false))).toEqual([]);
+  expect(abrir(() => tecla(true))).toEqual(['2026-12-24']);
+});
+
+test('el calendario queda fuera del campo, si hay papel', () => {
+  const alLado = (mas: object) => {
+    pintar({ campos: [{ ...fecha, sitios: [sitio(30, mas)] }] });
+    lanzar(en(30), 'focusin');
+    return elBoton()!.classList.contains('left-full');
+  };
+  expect(alLado({})).toBe(true);
+  expect(alLado({ rect: [20, 200, 180, 220] })).toBe(false);
+  expect(alLado({ giro: 90 })).toBe(false);
+});
+
+test('del campo a su botón se sigue dentro, y Escape deshace lo elegido', () => {
+  pintar({ campos: [fecha] });
+  const pasar = (de: HTMLElement, a: HTMLElement | null) => {
+    act(
+      () => void de.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: a })),
+    );
+    if (!a) return;
+    act(
+      () => void a.dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: de })),
+    );
+  };
+  lanzar(en(30), 'focusin');
+  pasar(en(30), elBoton());
+  abrir(() => elBoton()!.click());
+  elegirDia('2027-01-07');
+  pasar(elBoton()!, en(30));
+  act(
+    () => void en(30).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  );
+  expect(relleno.cambios()).toEqual({});
+  pasar(en(30), null);
+  expect(elBoton()).toBeNull();
+});
+
+test('elegida la fecha con el foco ya fuera, se echan las cuentas', async () => {
+  const dias = campo('dias', { calculado: true, valor: '', sitios: [sitio(32)] });
+  pintar({ campos: [fecha, dias] });
+  abrir(() => undefined);
+  elegirDia('2027-01-07');
+  await esperar();
+  expect(pedidos).toEqual([{ cita: '07/01/2027 00:00' }]);
+});
+
+test('en el panel, la fecha lleva su calendario y lo demás no', () => {
+  const puestos: string[] = [];
+  const enElPanel = (c: Campo) =>
+    act(() =>
+      render(
+        <CampoEditable
+          campo={c}
+          valor={c.valor ?? ''}
+          onValor={(v) => puestos.push(v)}
+          onIrA={() => undefined}
+          t={t}
+        />,
+        host,
+      ),
+    );
+  enElPanel(campos[1]!);
+  expect(host.querySelector('input[type="date"]')).toBeNull();
+  enElPanel(fecha);
+  expect(abrir(() => elBoton()!.click())).toEqual(['2026-12-24']);
+  elegirDia('2027-01-07');
+  expect(puestos).toEqual(['07/01/2027 09:30']);
+});
+
+/* --- Campos de imagen ------------------------------------------------------- */
+
+const foto = (hay: boolean, mas: object = {}) =>
+  campo('foto', {
+    tipo: 'boton',
+    sitios: [
+      sitio(40, {
+        accion: { hace: 'imagen' },
+        fondo: '#ffff00',
+        imagen: { hay, en: [10, 2, 90, 18], cuando: 'A', x: 0.5, y: 0.5, ...mas },
+      }),
+    ],
+  });
+// 1 × 1; el navegador diría que mide 40 × 40.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+const elegirFichero = async (datos: Uint8Array<ArrayBuffer>, tipo = 'image/png'): Promise<void> => {
+  const entrada = host.querySelector<HTMLInputElement>('[data-imagen-de="foto"]')!;
+  const puesto: string[] = [];
+  Object.defineProperties(entrada, {
+    files: { configurable: true, value: [new File([datos], 'yo.png', { type: tipo })] },
+    value: {
+      configurable: true,
+      set: (v: string) => {
+        puesto.push(v);
+      },
+    },
+  });
+  act(() => void entrada.dispatchEvent(new Event('change', { bubbles: true })));
+  expect(puesto).toEqual(['']); // o no se podría volver a elegir la misma
+  await esperar();
+  await esperar();
+};
+const mapas = globalThis.createImageBitmap;
+const conMapa = (f: () => Promise<Partial<ImageBitmap>>) => {
+  globalThis.createImageBitmap = f as unknown as typeof createImageBitmap;
+};
+afterEach(() => {
+  globalThis.createImageBitmap = mapas;
+});
+const laImagen = () => host.querySelector<HTMLImageElement>('img');
+const elDeQuitar = () => host.querySelector<HTMLButtonElement>('[data-quitar-imagen]');
+
+test('en un campo de imagen se elige una, se ve encajada y se puede quitar', async () => {
+  conMapa(() => Promise.resolve({ width: 40, height: 40, close: () => undefined }));
+  pintar({ campos: [foto(false)] });
+  let abierto = 0;
+  host.querySelector<HTMLInputElement>('[data-imagen-de="foto"]')!.click = () => void abierto++;
+  expect(en(40).getAttribute('aria-label')).toBe('foto: Elegir una imagen');
+  pulsar(en(40));
+  expect(abierto).toBe(1);
+  expect([elDeQuitar(), laImagen(), relleno.hayCambios()]).toEqual([null, null, false]);
+  const vacio = () => [en(40).querySelector('svg') !== null, /bg-accent/.test(en(40).className)];
+  expect(vacio()).toEqual([true, true]);
+
+  await elegirFichero(Uint8Array.from(PNG));
+  expect(relleno.imagenes()).toEqual({ foto: PNG.toString('base64') });
+  expect([relleno.hayCambios(), relleno.cambios()]).toEqual([true, {}]);
+  // En un hueco de 80 × 16 puntos cabe a 16 × 16, centrada; a zoom 2, el doble.
+  const { left, bottom, width, height } = laImagen()!.style;
+  expect([left, bottom, width, height]).toEqual(['64px', '0px', '32px', '32px']);
+  const hueco = laImagen()!.parentElement!.style;
+  expect([hueco.left, hueco.bottom, hueco.width, hueco.height]).toEqual([
+    '20px',
+    '4px',
+    '160px',
+    '32px',
+  ]);
+  expect(hueco.backgroundColor).toBe('#ffff00');
+  expect(vacio()).toEqual([false, false]);
+
+  lanzar(en(40), 'focusin');
+  pulsar(elDeQuitar()!);
+  expect(document.activeElement).toBe(en(40));
+  // El documento no traía ninguna: no hay nada que guardar.
+  expect([laImagen(), elDeQuitar(), relleno.imagenes(), relleno.hayCambios()]).toEqual([
+    null,
+    null,
+    {},
+    false,
+  ]);
+});
+
+test('la imagen que ya trae el documento se quita, también con el teclado', () => {
+  pintar({ campos: [foto(true)] });
+  expect(host.querySelector('[style*="background-color"]')).toBeNull();
+  act(
+    () => void en(40).dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })),
+  );
+  expect([relleno.imagenes(), relleno.hayCambios()]).toEqual([{ foto: '' }, true]);
+  // Lo que hay dibujado se tapa con el fondo del campo.
+  expect(host.querySelector('[style*="background-color"]')).not.toBeNull();
+  act(() => relleno.descartar());
+  expect([relleno.imagenes(), relleno.hayCambios()]).toEqual([{}, false]);
+});
+
+test('la imagen elegida o quitada mientras se guarda queda por guardar', () => {
+  const [una, otra] = ['una', 'otra'].map((x) => ({ url: `data:,${x}`, ancho: 1, alto: 1 }));
+  const [vacio, lleno] = [foto(false), foto(true)];
+  pintar({ campos: [vacio] });
+  relleno.ponerImagen(vacio, una!);
+  relleno.guardando(relleno.cambios());
+  pintar({ campos: [lleno] });
+  expect(relleno.hayCambios()).toBe(false);
+  relleno.ponerImagen(lleno, una!);
+  relleno.guardando(relleno.cambios());
+  relleno.ponerImagen(lleno, otra!);
+  pintar({ campos: [foto(true)] });
+  expect(relleno.imagenes()).toEqual({ foto: 'otra' });
+  // Quitada cuando el documento aún no la tenía: al leerlo ya la tiene.
+  relleno.descartar();
+  pintar({ campos: [vacio] });
+  relleno.ponerImagen(vacio, una!);
+  relleno.guardando(relleno.cambios());
+  relleno.ponerImagen(vacio, null);
+  pintar({ campos: [lleno] });
+  expect(relleno.imagenes()).toEqual({ foto: '' });
+});
+
+test('sin fondo, detrás de la imagen se ve el papel, salvo que haya otra que tapar', async () => {
+  conMapa(() => Promise.resolve({ width: 40, height: 40, close: () => undefined }));
+  const detras = async (hay: boolean) => {
+    const c = foto(hay);
+    delete c.sitios![0]!.fondo;
+    pintar({ campos: [c] });
+    await elegirFichero(Uint8Array.from(PNG));
+    return laImagen()!.parentElement!.style.backgroundColor;
+  };
+  expect(await detras(false)).toBe('transparent');
+  expect(await detras(true)).toBe('#ffffff');
+});
+
+test('una imagen que no se puede leer se dice en su campo, y deja la que hubiera', async () => {
+  conMapa(() => Promise.reject(new Error('no es una imagen')));
+  pintar({ campos: [foto(false)] });
+  await elegirFichero(new Uint8Array([1, 2, 3]));
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe('No se pudo leer la imagen');
+  expect(relleno.hayCambios()).toBe(false);
+});
+
+test('en el panel, la imagen se elige, se ve y se quita', async () => {
+  conMapa(() => Promise.resolve({ width: 40, height: 40, close: () => undefined }));
+  const Panel = ({ c }: { c: Campo[] }) => {
+    const r = useRelleno(c, { ...FUENTE, local: true }, '');
+    useLayoutEffect(() => {
+      relleno = r;
+    });
+    return (
+      <CampoConImagen id="campo-foto" campo={c[0]!} relleno={r} onIrA={() => undefined} t={t} />
+    );
+  };
+  const botones = () => [...host.querySelectorAll('button')].map((b) => b.textContent);
+  const c = [foto(false)];
+  act(() => render(<Panel c={c} />, host));
+  expect(botones()).toEqual(['Página 1', 'Elegir una imagen']);
+  await elegirFichero(Uint8Array.from(PNG));
+  expect(laImagen()!.src).toBe(`data:image/png;base64,${PNG.toString('base64')}`);
+  expect(botones()).toEqual(['Página 1', 'Elegir una imagen', 'Eliminar imagen']);
+  pulsar([...host.querySelectorAll('button')].at(-1)!);
+  expect([laImagen(), relleno.hayCambios()]).toEqual([null, false]);
+  const fija = [{ ...foto(true), solo_lectura: true }];
+  act(() => render(<Panel c={fija} />, host));
+  expect(botones()).toEqual(['Página 1', 'Elegir una imagen']);
 });

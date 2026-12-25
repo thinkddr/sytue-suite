@@ -16,6 +16,7 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	pcfg "git.sytue.eu/sytue/one/platform/pkg/config"
@@ -44,7 +45,8 @@ const DefaultClusterCIDRs = "100.64.0.0/14,10.32.0.0/12"
 type Config struct {
 	pcfg.Base
 
-	// PublicURL es la URL pública del panel de control (https://cloud.sytue.eu).
+	// PublicURL es la raíz pública del servicio (https://cloud.sytue.eu): de ella cuelgan
+	// la API y los webhooks. El panel va bajo /cloud: para un enlace suyo, PanelURL.
 	PublicURL string
 	// AppsDomain es el dominio base de las apps prod de clientes
 	// (apps.sytue.eu → https://<app>.apps.sytue.eu).
@@ -274,6 +276,23 @@ type Config struct {
 	MaxProjectsPerOrg int
 }
 
+// basePanel es el prefijo bajo el que se sirve el panel, el mismo en `cloud.<dominio>` y en
+// `<organización>.<dominio>` (chart `sytue-frontend`, `apps.cloud-dashboard.path`).
+const basePanel = "/cloud"
+
+// PanelURL es la dirección del panel, sin barra final: la de los enlaces que abre una
+// persona. PublicURL a secas la lleva a la raíz del host, donde no hay panel.
+func (c Config) PanelURL() string {
+	base := strings.TrimRight(strings.TrimSpace(c.PublicURL), "/")
+	if base == "" {
+		base = "https://cloud.sytue.eu"
+	}
+	if strings.HasSuffix(base, basePanel) {
+		return base
+	}
+	return base + basePanel
+}
+
 // Load construye la configuración leyendo el entorno. defaultPort fija el puerto
 // HTTP por defecto del binario que la carga (API 8090, builder 8091). Devuelve
 // todos los errores de validación juntos.
@@ -352,7 +371,7 @@ func Load(defaultPort string) (Config, error) {
 
 		// Pinneadas por tag (no :latest); en prod, re-pinnear por digest tras
 		// verificar con un build vivo (como KANIKO_IMAGE).
-		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.718@sha256:b6d8418705d64b741a3053c34c445a75968c57ea2d097c38aabba6063c964ea8"),
+		CNBBuilderImage: l.GetDefault("CNB_BUILDER_IMAGE", "paketobuildpacks/builder-jammy-base:0.4.719@sha256:33cd3c9b301e48716252130a92ba0f047a95b971f203f47f54292517bee27495"),
 		CNBGitImage:     l.GetDefault("CNB_GIT_IMAGE", "alpine/git:2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5"),
 		CNBRunImage:     l.Get("CNB_RUN_IMAGE"),
 

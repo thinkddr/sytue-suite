@@ -32,6 +32,59 @@ func vaConSuTexto(a AnotacionLeida) bool {
 	return slices.Contains([]string{"Highlight", "Underline", "StrikeOut", "Squiggly"}, a.Tipo)
 }
 
+// esRespuesta: lo que contesta a otro no se pinta; está en la lista.
+func esRespuesta(a AnotacionLeida) bool { return a.RespuestaA != nil && !a.Grupo }
+
+// seEligeEnLaPagina: una respuesta va en el sitio del comentario al que contesta.
+func seEligeEnLaPagina(a AnotacionLeida) bool {
+	return !esRespuesta(a) && !vaConSuTexto(a)
+}
+
+// principalDe es el que manda en su grupo: él mismo si no va con otro de su página.
+func principalDe(anots []AnotacionLeida, i int) int {
+	for anots[i].Grupo && anots[*anots[i].RespuestaA].Pagina == anots[i].Pagina {
+		i = *anots[i].RespuestaA
+	}
+	return i
+}
+
+// grupoDe son los que van con ese, él incluido: elegir uno de un grupo es elegirlos todos. La otra
+// mitad de un reemplazo no se cuenta, que va siempre con su texto.
+func grupoDe(anots []AnotacionLeida, cual int) []int {
+	principal := principalDe(anots, cual)
+	var out []int
+	for i, a := range anots {
+		if principalDe(anots, i) == principal && !esOtraMitad(anots, a) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// esOtraMitad: es el tachado de un texto que se reemplaza por el que dice el otro.
+func esOtraMitad(anots []AnotacionLeida, a AnotacionLeida) bool {
+	return a.Grupo && a.Tipo == "StrikeOut" && anots[*a.RespuestaA].Tipo == "Caret"
+}
+
+// alAgrupar es a cuáles hay que cambiar para que vayan todos juntos, y con quién van. Su principal
+// es el primero que dice algo: es el que sale en la lista.
+func alAgrupar(anots []AnotacionLeida, elegidos []int) (cuales []int, cambios []map[string]any) {
+	principal := elegidos[max(slices.IndexFunc(elegidos, func(n int) bool { return anots[n].Texto != "" }), 0)]
+	for _, n := range elegidos {
+		va, ira := -1, principal
+		if anots[n].Grupo {
+			va = *anots[n].RespuestaA
+		}
+		if n == principal {
+			ira = -1
+		}
+		if va != ira {
+			cuales, cambios = append(cuales, n), append(cambios, map[string]any{"grupo": ira})
+		}
+	}
+	return cuales, cambios
+}
+
 func tiradores(a AnotacionLeida) tiradoresDe {
 	switch {
 	case a.Bloqueado || vaConSuTexto(a):
@@ -64,7 +117,7 @@ func (p *Pantalla) comentarioEn(h *Hoja, q [2]float64) int {
 	}
 	tolerancia := 6 / max(h.zoom, 0.1)
 	for i, a := range slices.Backward(p.Contenido.Anotaciones) {
-		if a.Pagina != h.pagina.Numero-1 || a.RespuestaA != nil || vaConSuTexto(a) {
+		if a.Pagina != h.pagina.Numero-1 || !seEligeEnLaPagina(a) {
 			continue
 		}
 		c := RectEnSVG(h.pagina, a.Rect)
@@ -90,27 +143,29 @@ func (p *Pantalla) comentarioEn(h *Hoja, q [2]float64) int {
 	return -1
 }
 
-// elegirComentario lo elige en su página, solo; -1 suelta los que hubiera.
+// elegirComentario lo elige en su página, con los de su grupo y nadie más; -1 suelta los que hubiera.
 func (p *Pantalla) elegirComentario(cual int) {
-	if cual < 0 {
+	if cual < 0 || p.Contenido == nil || cual >= len(p.Contenido.Anotaciones) {
 		p.elegirComentarios(nil)
 		return
 	}
-	p.elegirComentarios([]int{cual})
+	p.elegirComentarios(grupoDe(p.Contenido.Anotaciones, cual))
 }
 
 // pulsarComentario lo elige; con `sumar`, junto a los que hubiera en su página, o lo quita de
 // ellos.
 func (p *Pantalla) pulsarComentario(cual int, sumar bool) {
 	pagina := func(n int) int { return p.Contenido.Anotaciones[n].Pagina }
-	switch i := slices.Index(p.comentarios, cual); {
-	case !sumar || len(p.comentarios) == 0 || pagina(p.comentarios[0]) != pagina(cual):
+	if !sumar || len(p.comentarios) == 0 || pagina(p.comentarios[0]) != pagina(cual) {
 		p.elegirComentario(cual)
-	case i >= 0:
-		p.elegirComentarios(slices.Delete(slices.Clone(p.comentarios), i, i+1))
-	default:
-		p.elegirComentarios(append(slices.Clone(p.comentarios), cual))
+		return
 	}
+	suyos := grupoDe(p.Contenido.Anotaciones, cual)
+	otros := slices.DeleteFunc(slices.Clone(p.comentarios), func(n int) bool { return slices.Contains(suyos, n) })
+	if !slices.Contains(p.comentarios, cual) {
+		otros = append(otros, suyos...)
+	}
+	p.elegirComentarios(otros)
 }
 
 func (p *Pantalla) elegirComentarios(cuales []int) {
@@ -150,6 +205,11 @@ func (p *Pantalla) verComentarios(si bool) {
 	p.Recomponer()
 }
 
+// comoSeVe es con qué se dibujan las páginas en la pantalla.
+func (p *Pantalla) comoSeVe() api.PDFComoSeVe {
+	return api.PDFComoSeVe{SinComentarios: p.sinComentarios, LineasFinas: p.medidas.Finas}
+}
+
 // avisoDeOculto dice, detrás del de ese cambio, que lo que ha puesto no se ve.
 func (p *Pantalla) avisoDeOculto(c api.PDFCambio) string {
 	if p.puestoOculto = p.sinComentarios && poneComentario(c); !p.puestoOculto {
@@ -171,7 +231,7 @@ func (p *Pantalla) comentablesDe(pag Pagina) []fyne.CanvasObject {
 	}
 	var out []fyne.CanvasObject
 	for i, a := range p.Contenido.Anotaciones {
-		if a.Pagina == pag.Numero-1 && a.RespuestaA == nil && !vaConSuTexto(a) {
+		if a.Pagina == pag.Numero-1 && seEligeEnLaPagina(a) {
 			out = append(out, nuevoEnlaceHoja(Enlace{Pagina: a.Pagina, Rect: a.Rect}, p.nombreDeComentario(a), func() { p.pulsarComentario(i, p.sumando()) }))
 		}
 	}
@@ -310,30 +370,32 @@ func (p *Pantalla) conElegirVarios(fila []fyne.CanvasObject) []fyne.CanvasObject
 		return fila
 	}
 	b := NuevaAccion(p.t("pdf.select.many"), nil)
-	pintar := func() {
-		b.Fondo, b.Nombre = "", b.Texto
-		if p.elegirVarios {
-			b.Fondo, b.Nombre = "selected", b.Texto+": "+p.t("pdf.fields.checked")
-		}
-		b.Refresh()
-	}
 	b.AlPulsar = func() {
 		p.elegirVarios = !p.elegirVarios
-		pintar()
+		p.decirPuesto(b, p.elegirVarios)
 	}
 	b.Escalon, b.Peso, b.Tinta = tema.Texto2XS, ui.Normal, "primary-text"
-	pintar()
+	p.decirPuesto(b, p.elegirVarios)
 	return append(fila, altoTactil(b))
+}
+
+// decirPuesto dice, con el fondo y con el nombre, si está puesto.
+func (p *Pantalla) decirPuesto(b *Accion, si bool) {
+	b.Fondo, b.Nombre = "", b.Texto
+	if si {
+		b.Fondo, b.Nombre = "selected", b.Texto+": "+p.t("pdf.fields.checked")
+	}
+	b.Refresh()
 }
 
 // opcionesDeComentarios es lo que se les puede hacer a los elegidos, junto a ellos.
 func (p *Pantalla) opcionesDeComentarios(cuales []int, suyos []AnotacionLeida, c cogible, acomodar func(como string)) fyne.CanvasObject {
 	accion := func(clave, tinta string, f func()) *Accion {
-		return altoTactil(enlaceBoton(p.t(clave), tinta, func() {
+		return enlaceBoton(p.t(clave), tinta, func() {
 			if !p.Trabajando {
 				f()
 			}
-		}))
+		})
 	}
 	cambiar := func(cambio map[string]any) {
 		if !p.Trabajando {
@@ -347,12 +409,41 @@ func (p *Pantalla) opcionesDeComentarios(cuales []int, suyos []AnotacionLeida, c
 	if !c.quieto && !c.bloqueado {
 		fila = append(fila, altoTactil(p.menuDeAcomodo(acomodosSinIgualar, len(suyos), acomodar)))
 	}
+	if b := p.botonDeAgrupar(cuales, accion); b != nil {
+		b.Inerte = c.bloqueado
+		fila = append(fila, b)
+	}
 	if !c.bloqueado {
 		fila = append(fila, p.pinturaDeComentarios(suyos, cambiar)...)
 	}
+	fila = append(fila, p.botonDePropiedades(cuales, suyos))
 	borrar := accion("pdf.comments.delete", "danger-text", c.borrar)
 	borrar.Inerte = c.bloqueado
 	return enCajaDeOpciones(p.enFlujo(tema.Espacio(1), append(p.conElegirVarios(fila), borrar)))
+}
+
+// botonDeAgrupar los junta o, si son un grupo entero, los separa; nil si no son para eso: uno
+// solo, o el reemplazo de un texto, que ya son dos que van juntos.
+func (p *Pantalla) botonDeAgrupar(cuales []int, accion func(clave, tinta string, f func()) *Accion) *Accion {
+	anots := p.Contenido.Anotaciones
+	if len(cuales) < 2 {
+		return nil
+	}
+	if suyos := grupoDe(anots, cuales[0]); len(suyos) == len(cuales) && !slices.ContainsFunc(cuales, func(n int) bool { return !slices.Contains(suyos, n) }) {
+		return accion("slides.ungroup", "primary-text", func() {
+			van := slices.DeleteFunc(suyos, func(n int) bool { return !anots[n].Grupo })
+			p.cambiarComentarios(van, []map[string]any{{"grupo": -1}}, nil)
+		})
+	}
+	if slices.ContainsFunc(anots, func(a AnotacionLeida) bool {
+		return esOtraMitad(anots, a) && slices.Contains(cuales, *a.RespuestaA)
+	}) {
+		return nil
+	}
+	return accion("slides.group", "primary-text", func() {
+		van, cambios := alAgrupar(anots, cuales)
+		p.cambiarComentarios(van, cambios, nil)
+	})
 }
 
 // pinturaDeComentarios son sus colores y su grosor: de varios, lo que tienen todos y como lo
@@ -372,7 +463,7 @@ func (p *Pantalla) pinturaDeComentarios(suyos []AnotacionLeida, cambiar func(map
 			fila = append(fila, o)
 		}
 	}
-	if alguno(func(a AnotacionLeida) bool { return a.Grosor <= 0 }) {
+	if alguno(func(a AnotacionLeida) bool { return a.Grosor <= 0 || esTexto(a) || !llevaLinea(a) }) {
 		return fila
 	}
 	grosor := suyos[0].Grosor

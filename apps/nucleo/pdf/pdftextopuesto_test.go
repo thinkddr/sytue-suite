@@ -300,11 +300,21 @@ func TestLosAcentosSueltos(t *testing.T) {
 		}
 	}
 	// Una marca que combina, con anchura cero y con su sitio, detrás de la letra o delante.
-	d := hojaDeTexto(t, "BT /F5 12 Tf 50 700 Td (ab) Tj 40 0 Td [(b) 500 (a)] TJ ET", "", "",
+	letras := []string{
 		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 97 /LastChar 98 /Widths [500 0] /ToUnicode 10 0 R >>`,
-		flujoPDF("", []byte("1 begincodespacerange <00> <ff> endcodespacerange 2 beginbfchar <61> <0065> <62> <0301> endbfchar")))
+		flujoPDF("", []byte("1 begincodespacerange <00> <ff> endcodespacerange 2 beginbfchar <61> <0065> <62> <0301> endbfchar")),
+	}
+	d := hojaDeTexto(t, "BT /F5 12 Tf 50 700 Td (ab) Tj 40 0 Td [(b) 500 (a)] TJ ET", "", "", letras...)
 	if ts := losTextos(bloquesDe(t, d)); !slices.Equal(ts, []string{"é", "é"}) {
 		t.Errorf("la marca que combina no se junta: %q", ts)
+	}
+	// Sola en su operador no ocupa nada, y es tan de su letra como las demás: se va con ella.
+	d = hojaDeTexto(t, "BT /F5 12 Tf 50 700 Td (aa) Tj (b) Tj (a) Tj ET", "", "", letras...)
+	if b := unTexto(t, d); b.Texto != "eée" {
+		t.Errorf("la marca sola en su operador: %q", b.Texto)
+	}
+	if sin := contenidoDe(t, cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Quitar: true})); strings.Contains(sin, "(b)") {
+		t.Errorf("la marca se queda en la página:\n%s", sin)
 	}
 }
 
@@ -467,6 +477,39 @@ func TestComoSeLlamaUnaFuente(t *testing.T) {
 		f.comoSeLlama(c.nombre, l, c.desc)
 		if f.negrita != c.negrita || f.conRemate != c.remate || f.deAnchoFijo != c.deFijo {
 			t.Errorf("%s: negrita %v, remate %v, de ancho fijo %v", c.nombre, f.negrita, f.conRemate, f.deAnchoFijo)
+		}
+	}
+}
+
+// Una fuente cuyo nombre no dice nada de su estilo lleva el que dice su programa, que se mira una vez.
+func TestElEstiloDelPrograma(t *testing.T) {
+	l := &lienzo{d: hojaDeTexto(t, "", "", "")}
+	for _, c := range []struct {
+		nombre           string
+		macStyle         byte
+		negrita, italica bool
+		sinHead          bool
+	}{
+		{nombre: "AAAAAA+TrebuchetMS"},
+		{nombre: "AAAAAA+TrebuchetMS", macStyle: 1, negrita: true},
+		{nombre: "AAAAAA+TrebuchetMS", macStyle: 2, italica: true},
+		{nombre: "AAAAAA+TrebuchetMS", macStyle: 3, negrita: true, italica: true},
+		{nombre: "AAAAAA+Trebuchet-Regular", macStyle: 3},
+		{nombre: "AAAAAA+TrebuchetMS", macStyle: 3, sinHead: true},
+	} {
+		tabla := "head"
+		if c.sinHead {
+			tabla = "name"
+		}
+		programa := append([]byte("\x00\x01\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00"+tabla+"\x00\x00\x00\x00\x00\x00\x00\x1c\x00\x00\x00\x36"), make([]byte, 54)...)
+		programa[28+45] = c.macStyle
+		desc := pdfDict{"FontFile2": &pdfStream{Dict: pdfDict{}, Raw: programa}}
+		for vez := range 2 {
+			f := &fuentePDF{}
+			f.comoSeLlama(c.nombre, l, desc)
+			if f.negrita != c.negrita || f.italica != c.italica {
+				t.Errorf("%+v, la vez %d: negrita %v, italica %v", c, vez+1, f.negrita, f.italica)
+			}
 		}
 	}
 }

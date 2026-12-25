@@ -6,10 +6,12 @@ package ficheros
 import (
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestGuardar(t *testing.T) {
@@ -204,5 +206,25 @@ func TestLeerLocalSeguroHastaNoCargaLoQuePasaDelTope(t *testing.T) {
 	}
 	if leido, err = LeerLocalSeguroHasta(f, 0); err != nil || len(leido) != 64 {
 		t.Fatalf("sin tope: %v", err)
+	}
+}
+
+// VISTO EN ROJO (2026-12-24): lo que se cortaba a mitad se quedaba en Descargas con el
+// nombre bueno, y el segundo con un nombre de 255 bytes no se podía guardar.
+func TestGuardarNoDejaMediosFicherosYCabeElNumero(t *testing.T) {
+	dir := t.TempDir()
+	corte := errors.New("se cortó")
+	if ruta, err := Guardar(dir, "a.pdf", io.MultiReader(strings.NewReader("medio"), iotest.ErrReader(corte))); !errors.Is(err, corte) || ruta != "" {
+		t.Errorf("cortado: %q, %v", ruta, err)
+	}
+	if hay, _ := os.ReadDir(dir); len(hay) != 0 {
+		t.Errorf("queda %v", hay)
+	}
+	largo := strings.Repeat("ñ", 125) + "a.pdf"
+	for _, quiero := range []string{largo, strings.Repeat("ñ", 123) + " (1).pdf"} {
+		ruta, err := Guardar(dir, largo, strings.NewReader("x"))
+		if err != nil || filepath.Base(ruta) != quiero {
+			t.Errorf("queda %q, %v; quiero %q", filepath.Base(ruta), err, quiero)
+		}
 	}
 }

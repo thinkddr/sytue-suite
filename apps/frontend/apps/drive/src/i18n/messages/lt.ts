@@ -257,6 +257,9 @@ export const lt: AppCatalog<typeof en> = {
   'files.loadMore': 'Įkelti daugiau',
   'files.loadMoreFailed': 'Nepavyko įkelti daugiau failų.',
   'files.retry': 'Bandyti dar kartą',
+  'files.waiting.network': 'Neįkelta: nutrūko ryšys.',
+  'files.waiting.space': 'Neįkelta: trūksta vietos.',
+  'files.waiting.failed': 'Šito nepavyko įkelti.',
   'files.waiting.hide': 'Slėpti',
   'files.refresh': 'Atnaujinti',
   'files.cancel': 'Atšaukti',
@@ -302,6 +305,8 @@ export const lt: AppCatalog<typeof en> = {
   'files.copy.done': 'Sukurta „{name}“ kopija.',
   'files.copy.noSpace': 'Kopijai neužtenka vietos.',
   'files.copy.failed': 'Nepavyko sukurti kopijos.',
+  'files.upload.moved':
+    'Kitas įrenginys ištrynė šį aplanką. Tai, ką ką tik pridėjote, yra „{folder}“.',
   'files.upload.done': {
     one: 'Įkeltas {count} failas.',
     few: 'Įkelti {count} failai.',
@@ -310,6 +315,8 @@ export const lt: AppCatalog<typeof en> = {
   },
   'files.upload.quota': 'Viršyta kvota: įkelta {uploaded} iš {count}.',
   'files.upload.partial': 'Įkelta {uploaded} iš {count}; nepavyko įkelti {failed}.',
+  'files.aside':
+    'Kažko jūsų Drive negalima perskaityti, todėl čia to nematyti. Visa kita tvarkoje.',
   'files.favorite.failed': 'Nepavyko atnaujinti mėgstamiausių.',
   'files.star.add': 'Pridėti „{name}“ prie mėgstamiausių',
   'files.star.remove': 'Pašalinti „{name}“ iš mėgstamiausių',
@@ -602,6 +609,7 @@ export const lt: AppCatalog<typeof en> = {
   'trash.restore': 'Atkurti',
   'trash.purge': 'Ištrinti visam laikui',
   'trash.restored': '„{name}“ atkurtas.',
+  'trash.restoredAs': 'Atkurta pavadinimu „{name}“ aplanke „{folder}“.',
   'trash.restoreConflict': 'Jo aplanke jau yra elementas pavadinimu „{name}“.',
   'trash.restoreFailed': 'Nepavyko atkurti.',
   'trash.purged': '„{name}“ ištrintas visam laikui.',
@@ -818,12 +826,17 @@ export const lt: AppCatalog<typeof en> = {
     many: '{count} aplanko',
     other: '{count} aplankų',
   },
+  'files.upload.queued': 'Bus įkelta, kai tik baigsis dabartinis veiksmas.',
+  'files.upload.andMore': 'ir dar {count}',
   'files.upload.canceled': {
     one: 'Įkėlimas atšauktas. Įkeltas {count} failas.',
     few: 'Įkėlimas atšauktas. Įkelti {count} failai.',
     many: 'Įkėlimas atšauktas. Įkelta {count} failo.',
     other: 'Įkėlimas atšauktas. Įkelta {count} failų.',
   },
+  'files.download.progress': 'Atsisiunčiama: {name}',
+  'files.download.tooLarge':
+    '{name} per didelis naršyklei. Atsisiųskite jį kompiuterio programėle.',
   'files.copy.name': 'Kopija – {name}',
   'files.copy.progress': 'Kopijuojama {current}/{total}: {name}',
   'files.copy.canceled': 'Kopijavimas atšauktas.',

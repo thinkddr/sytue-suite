@@ -27,6 +27,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -648,14 +649,35 @@ func (sa *Sala) AdjuntarSoltados(rutas []string) {
 func (sa *Sala) Soltado(_ fyne.Position, uris []fyne.URI) {
 	var rutas []string
 	for _, u := range uris {
-		if u == nil || u.Scheme() != "file" {
-			continue
-		}
-		if fi, err := os.Stat(u.Path()); err == nil && fi.Mode().IsRegular() {
+		if u != nil && u.Scheme() == "file" {
 			rutas = append(rutas, u.Path())
 		}
 	}
-	sa.AdjuntarSoltados(rutas)
+	sa.AdjuntarSoltados(soloFicheros(rutas))
+}
+
+func soloFicheros(rutas []string) []string {
+	return slices.DeleteFunc(rutas, func(r string) bool {
+		fi, err := os.Stat(r)
+		return err != nil || !fi.Mode().IsRegular()
+	})
+}
+
+// ficherosCopiados es [portapapeles.Ficheros]; las pruebas no leen el del sistema.
+var ficherosCopiados = portapapeles.Ficheros
+
+// pegarFicheros es pegar en la caja ficheros copiados en el gestor de ficheros: como
+// soltarlos. Un texto se pega como siempre.
+func (sa *Sala) pegarFicheros(texto string, pegar func()) bool {
+	if !portapapeles.CopiaFicheros || !sa.puedeSoltarAdjuntos() {
+		return false
+	}
+	canal := sa.abierto
+	return portapapeles.PegarEnCampo(ficherosCopiados, texto, func(rutas []string) {
+		if sa.abierto == canal {
+			sa.AdjuntarSoltados(soloFicheros(rutas))
+		}
+	}, pegar)
 }
 
 // Arrastrando es lo que avisa `soltar.AlArrastrar`: con ficheros encima de la ventana

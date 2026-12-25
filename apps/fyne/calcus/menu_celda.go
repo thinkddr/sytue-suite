@@ -272,6 +272,20 @@ func (r *Rejilla) seleccionarParaMenu(zona int, c Celda) {
 	}
 }
 
+// zonaDeSeleccion es `zonaDeSeleccion`: columnas enteras, filas enteras u otra cosa.
+func (r *Rejilla) zonaDeSeleccion() int {
+	c1, f1, c2, f2 := r.Rango()
+	columnas, filas := f1 == 0 && f2 >= r.Fils-1, c1 == 0 && c2 >= r.Cols-1
+	switch {
+	case columnas == filas: // celdas, o la hoja entera
+		return menuCeldas
+	case columnas:
+		return menuColumnas
+	default:
+		return menuFilas
+	}
+}
+
 // abrirMenuTeclado es Mayús+F10 y la tecla Menú: el menú de la selección, colgando de la
 // celda activa (que antes se trae a la vista). Si el rango son columnas o filas enteras,
 // es el menú de su cabecera, como si se hubiera pulsado allí.
@@ -279,15 +293,7 @@ func (r *Rejilla) abrirMenuTeclado() {
 	if r.AlMenu == nil || r.editando {
 		return
 	}
-	c1, f1, c2, f2 := r.Rango()
-	menu := menuCeldas
-	switch {
-	case c1 == 0 && c2 >= r.Cols-1 && f1 == 0 && f2 >= r.Fils-1: // la hoja entera
-	case f1 == 0 && f2 >= r.Fils-1:
-		menu = menuColumnas
-	case c1 == 0 && c2 >= r.Cols-1:
-		menu = menuFilas
-	}
+	menu := r.zonaDeSeleccion()
 	r.aLaVista(r.sel.C, r.sel.F)
 	r.Refresh()
 	vw := r.vista()

@@ -52,6 +52,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/lector"
@@ -77,7 +78,9 @@ func main() {
 
 	w := a.NewWindow(t.T("page.title", nil))
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
+	ventana.PonerAccionesRapidas(a, "calendar", true, t)
 
 	// La primera vez con los calendarios del almacén de antes, se pasan al almanaque
 	// (§5.6, plan B) enseñando cómo va, como Contacts y Photos: con 20.000 eventos son

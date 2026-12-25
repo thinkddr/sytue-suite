@@ -135,6 +135,49 @@ export const NIVEL_DE_CODIGO: Partial<Record<CodigoDeCampo['clase'], number>> = 
   pdf417: 4,
 };
 
+const todosSusSitios = (c: Campo): SitioDeCampo[] => [...(c.sitios ?? []), ...(c.ocultos ?? [])];
+
+/** Un botón que, al pulsarlo, deja elegir una imagen y la enseña. */
+export const deImagen = (c: Campo): boolean => todosSusSitios(c).some((s) => s.imagen);
+
+/** Si el documento ya trae la suya. */
+export const conImagen = (c: Campo): boolean => todosSusSitios(c).some((s) => s.imagen?.hay);
+
+/** Los tipos de campo que se pueden dibujar. Firma incluida: un impreso que se
+ *  va a firmar necesita el recuadro puesto por quien lo prepara, no por quien
+ *  lo firma. */
+export type TipoCampoNuevo =
+  | 'texto'
+  | 'numero'
+  | 'fecha'
+  | 'casilla'
+  | 'opcion'
+  | 'desplegable'
+  | 'lista'
+  | 'boton'
+  | 'imagen'
+  | 'firma'
+  | 'codigo';
+
+/** Lo que se le pide al motor por cada uno: el formato, el código y la imagen son propiedades. */
+export function loQueSeCrea(
+  tipo: TipoCampoNuevo,
+  valor: string | undefined,
+  campos: readonly Campo[],
+  locale: string,
+): object {
+  switch (tipo) {
+    case 'numero':
+    case 'fecha':
+      return { tipo: 'texto', formato: formatoNuevo(tipo, locale) };
+    case 'codigo':
+      return { tipo: 'texto', codigo: codigoNuevo(valor ?? '', campos) };
+    case 'imagen':
+      return { tipo: 'boton', imagen: true };
+  }
+  return { tipo };
+}
+
 /** Los que tienen algo que calcular o que meter en un código. */
 export const conDato = (c: Campo): boolean =>
   c.tipo !== 'boton' && c.tipo !== 'firma' && !c.codigo && c.nombre !== '';

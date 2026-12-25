@@ -34,11 +34,28 @@ type Marcador struct {
 	Altura *float64 `json:"altura,omitempty"`
 	// Nombrado es el ID del destino con nombre por el que lleva, si lo hace por uno.
 	Nombrado IDDeDestino `json:"nombrado,omitempty"`
+	// Color es el de su título, «#rrggbb»; vacío es el de siempre, el negro.
+	Color   string `json:"color,omitempty"`
+	Negrita bool   `json:"negrita,omitempty"`
+	Cursiva bool   `json:"cursiva,omitempty"`
+	// Web es la dirección a la que lleva, si es a una y se puede abrir sin riesgo.
+	Web string `json:"web,omitempty"`
+	// Hace es la acción que lleva cuando no es ir a un sitio del documento ni a una de esas
+	// direcciones: «Launch», «GoToR», «JavaScript»…
+	Hace string `json:"hace,omitempty"`
+	// Era es cuál es de los que tiene el documento, desde 1; 0 si es nuevo. Al guardar, lo que
+	// no se le ha cambiado se queda como estaba: el encaje de la página, la acción o lo que
+	// señala de las etiquetas.
+	Era int `json:"era,omitempty"`
 }
 
-// maxMarcadores corta un índice absurdo (o un árbol con un ciclo que el control
-// de profundidad no atrape). Dos mil entradas son más de las que nadie recorre.
-const maxMarcadores = 2000
+// maxMarcadores corta un índice absurdo. Los de los códigos legales pasan de dos mil.
+const (
+	maxMarcadores      = 10_000
+	maxNivelDeMarcador = 32
+	marcadorEnCursiva  = 1 // los bits de /F (§12.3.3, tabla 152)
+	marcadorEnNegrita  = 2
+)
 
 // maxProfundidadIndice acota el anidamiento. Ocho niveles son «Parte > Título >
 // Capítulo > Sección > Artículo > Apartado > Párrafo > inciso»: más que
@@ -50,70 +67,100 @@ const maxProfundidadIndice = 8
 // Vacío si el documento no tiene índice, que es lo normal en un escaneo o en un
 // PDF generado por una impresora virtual.
 func (d *PDFDoc) IndiceDelDocumento() []Marcador {
-	raiz, _ := d.resolver(d.trailer["Root"]).(pdfDict)
-	if raiz == nil {
-		return nil
-	}
-	arbol, _ := d.resolver(raiz["Outlines"]).(pdfDict)
-	if arbol == nil {
-		return nil
-	}
-	if _, ok := d.resolver(arbol["First"]).(pdfDict); !ok {
-		return nil
-	}
+	var out []Marcador
 	// El índice de páginas se construye UNA vez: resolver el destino de cada
 	// marcador por su cuenta obligaría a recorrer el árbol de páginas por
 	// entrada, que en un documento con índice largo es cuadrático.
-	porObjeto := d.paginaPorObjeto()
-
-	var out []Marcador
-	d.recorrerMarcadores(arbol["First"], 0, porObjeto, &out, map[int]bool{}, 0)
+	var porObjeto map[int]int
+	d.recorrerMarcadores(func(nodo pdfDict, nivel int) {
+		if porObjeto == nil {
+			porObjeto = d.paginaPorObjeto()
+		}
+		m := d.marcadorDe(nodo, porObjeto)
+		m.Nivel, m.Era = nivel, len(out)+1
+		out = append(out, m)
+	})
 	return out
 }
 
-// recorrerMarcadores sigue la cadena /Next y baja por /First.
+// marcadorDe lee uno, sin decir en qué nivel está.
+func (d *PDFDoc) marcadorDe(nodo pdfDict, porObjeto map[int]int) Marcador {
+	m := Marcador{Titulo: textoDelTitulo(d.resolver(nodo["Title"])), Color: d.colorDelMarcador(nodo)}
+	dest := d.destinoDelNodo(nodo)
+	m.Pagina, m.Altura = d.sitioDeDestino(dest, porObjeto)
+	m.Nombrado = d.nombreDelDestino(dest)
+	if dest == nil {
+		m.Web, m.Hace = d.accionDelMarcador(nodo)
+	}
+	// /Count positivo = el documento quiere sus hijos a la vista.
+	if n, ok := comoEntero(d.resolver(nodo["Count"])); ok && n > 0 {
+		m.Abierto = true
+	}
+	if f, ok := comoEntero(d.resolver(nodo["F"])); ok {
+		m.Cursiva, m.Negrita = f&marcadorEnCursiva != 0, f&marcadorEnNegrita != 0
+	}
+	return m
+}
+
+func (d *PDFDoc) colorDelMarcador(nodo pdfDict) string {
+	c, _ := d.resolver(nodo["C"]).(pdfArray)
+	if len(c) != 3 {
+		return ""
+	}
+	color := colorHex([3]float64{comoReal(d.resolver(c[0])), comoReal(d.resolver(c[1])), comoReal(d.resolver(c[2]))})
+	if color == "#000000" {
+		return ""
+	}
+	return color
+}
+
+// accionDelMarcador es la dirección a la que lleva o, si no es una que se pueda abrir, qué
+// clase de acción es.
+func (d *PDFDoc) accionDelMarcador(nodo pdfDict) (web, hace string) {
+	accion, _ := d.resolver(nodo["A"]).(pdfDict)
+	s, _ := d.resolver(accion["S"]).(pdfName)
+	if s == "URI" {
+		if u, ok := d.resolver(accion["URI"]).(pdfString); ok {
+			if segura, ok := urlSegura(string(u)); ok {
+				return segura, ""
+			}
+		}
+	}
+	return "", string(s)
+}
+
+// recorrerMarcadores da los marcadores y su nivel, en el orden en que se leen.
+// Dice si los ha dado todos.
 //
 // Recorre REFERENCIAS y no diccionarios ya resueltos: `vistos` guarda números de
 // objeto, que es lo único con lo que se puede cortar un ciclo —un `pdfDict` es
 // un map de Go y los maps no son comparables, así que no valen como clave—. Un
 // /Next que apunta hacia atrás es un documento roto que existe, y sin esto
 // cuelga el servicio en vez de dar un índice raro.
-func (d *PDFDoc) recorrerMarcadores(ref pdfObj, nivel int,
-	porObjeto map[int]int, out *[]Marcador, vistos map[int]bool, pasos int,
-) {
-	for actualRef := ref; actualRef != nil; {
-		if len(*out) >= maxMarcadores || pasos > maxMarcadores {
-			return
-		}
-		pasos++
-		if r, ok := actualRef.(pdfRef); ok {
-			if vistos[r.Num] {
+func (d *PDFDoc) recorrerMarcadores(dar func(nodo pdfDict, nivel int)) bool {
+	arbol, _ := d.resolver(d.catalogo()["Outlines"]).(pdfDict)
+	vistos, dados, todos := map[int]bool{}, 0, true
+	var bajar func(ref pdfObj, nivel int)
+	bajar = func(ref pdfObj, nivel int) {
+		for ref != nil {
+			num := numDeRef(ref)
+			nodo, ok := d.resolver(ref).(pdfDict)
+			if !ok || num > 0 && vistos[num] {
 				return
 			}
-			vistos[r.Num] = true
-		}
-		actual, ok := d.resolver(actualRef).(pdfDict)
-		if !ok {
-			return
-		}
-
-		if titulo := textoDelTitulo(d.resolver(actual["Title"])); titulo != "" {
-			m := Marcador{Titulo: titulo, Nivel: nivel}
-			dest := d.destinoDelNodo(actual)
-			m.Pagina, m.Altura = d.sitioDeDestino(dest, porObjeto)
-			m.Nombrado = d.nombreDelDestino(dest)
-			// /Count positivo = el documento quiere sus hijos a la vista.
-			if n, ok := comoEntero(d.resolver(actual["Count"])); ok && n > 0 {
-				m.Abierto = true
+			if nivel >= maxNivelDeMarcador || dados >= maxMarcadores {
+				todos = false
+				return
 			}
-			*out = append(*out, m)
+			vistos[num] = true
+			dar(nodo, nivel)
+			dados++
+			bajar(nodo["First"], nivel+1)
+			ref = nodo["Next"]
 		}
-
-		if nivel+1 < maxProfundidadIndice {
-			d.recorrerMarcadores(actual["First"], nivel+1, porObjeto, out, vistos, pasos)
-		}
-		actualRef = actual["Next"]
 	}
+	bajar(arbol["First"], 0)
+	return todos
 }
 
 // textoDelTitulo decodifica el /Title, que viaja como cadena de texto del PDF

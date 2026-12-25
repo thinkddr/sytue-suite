@@ -17,7 +17,7 @@ test('cada fichero lleva su subcarpeta, empezando por la carpeta elegida', () =>
     fichero('Proyecto/planos/a.dwg'),
     fichero('Proyecto/planos/2026/b.dwg'),
   ]);
-  expect(entradas.map((e) => [e.file.name, e.dir])).toEqual([
+  expect(entradas.map((e) => [e.file?.name, e.dir])).toEqual([
     ['acta.txt', 'Proyecto'],
     ['a.dwg', 'Proyecto/planos'],
     ['b.dwg', 'Proyecto/planos/2026'],

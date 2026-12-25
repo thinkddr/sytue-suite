@@ -112,9 +112,6 @@ func (a *panelAccesible) estado() fyne.CanvasObject {
 func (a *panelAccesible) campoDelTitulo(fijo bool) fyne.CanvasObject {
 	e := mandoDe(&a.deArriba, "titulo", func() *ui.Entrada {
 		e := nuevoCampoPanel("", tema.Espacio(1), tema.RadioMD, anchoUtil())
-		if ui.EsTactil() {
-			e.Propia.Tactil = true
-		}
 		e.Rotulo = a.t("pdf.meta.field.title")
 		e.AlCambiar(func(t string) { a.titulo = &t })
 		a.l.pant.revisar(e)
@@ -239,7 +236,7 @@ func (a *panelAccesible) grupo(codigo, clave string, suyos []motor.ProblemaAcces
 		out = append(out, f)
 	}
 	if rotulo, hacer := a.arreglo(codigo); hacer != nil {
-		b := mandoDe(&a.deArriba, "arreglo "+codigo, func() *Accion { return paraElDedo(enlaceBoton(rotulo, "accent-text", nil)) })
+		b := mandoDe(&a.deArriba, "arreglo "+codigo, func() *Accion { return enlaceBoton(rotulo, "accent-text", nil) })
 		b.AlPulsar = hacer
 		out = append(out, container.New(ui.Margen{Izq: tema.Espacio(5)}, container.New(alPrincipio{}, b)))
 	}
@@ -531,6 +528,8 @@ type filaDeProblema struct {
 	tinta   string
 	n       int
 	abierto bool
+	// ancho es el suyo; 0, el del panel.
+	ancho float32
 }
 
 func nuevaFilaDeProblema(texto string, f func()) *filaDeProblema {
@@ -545,8 +544,23 @@ func (f *filaDeProblema) poner(n int, abierto bool) {
 	if n > 0 {
 		f.Nombre += " · " + f.cuantos()
 	}
-	f.parr.A(anchoUtil() - 2*(tema.Espacio(3.5)+tema.Espacio(1.5)) - f.anchoDelNumero() - tema.Espacio(1.5))
+	f.parr.A(f.deAncho() - f.sangria() - tema.Espacio(3.5) - f.anchoDelNumero() - 2*tema.Espacio(1.5))
 	f.Refresh()
+}
+
+func (f *filaDeProblema) deAncho() float32 {
+	if f.ancho > 0 {
+		return f.ancho
+	}
+	return anchoUtil()
+}
+
+// sangria es lo que ocupa el glifo de delante, si lo lleva.
+func (f *filaDeProblema) sangria() float32 {
+	if f.icono == iconos.Ninguno {
+		return 0
+	}
+	return tema.Espacio(3.5) + tema.Espacio(1.5)
 }
 
 func (f *filaDeProblema) cuantos() string {
@@ -562,7 +576,7 @@ func (f *filaDeProblema) anchoDelNumero() float32 {
 
 func (f *filaDeProblema) MinSize() fyne.Size {
 	f.ExtendBaseWidget(f)
-	return fyne.NewSize(anchoUtil(), ui.SueloTactil(f.parr.MinSize().Height+2*tema.Espacio(1)))
+	return fyne.NewSize(f.deAncho(), ui.SueloTactil(f.parr.MinSize().Height+2*tema.Espacio(1)))
 }
 
 func (f *filaDeProblema) CreateRenderer() fyne.WidgetRenderer {
@@ -570,17 +584,21 @@ func (f *filaDeProblema) CreateRenderer() fyne.WidgetRenderer {
 	lado := tema.Espacio(3.5)
 	r := &filaDeProblemaRenderer{
 		f: f, aro: ui.NuevoAro(radioFila, ui.SinHueco, v).Abierto(), fondo: ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, radioFila),
-		aviso: iconos.Trazo(f.icono, lado, f.tinta, v), numero: ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-muted", v)),
+		numero:  ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-muted", v)),
 		cerrado: iconos.Trazo(iconos.ChevronDerecha, lado, "text-muted", v), abierto: iconos.Trazo(iconos.ChevronAbajo, lado, "text-muted", v),
+	}
+	if f.icono != iconos.Ninguno {
+		r.aviso = iconos.Trazo(f.icono, lado, f.tinta, v)
 	}
 	r.Refresh()
 	return r
 }
 
 type filaDeProblemaRenderer struct {
-	f                       *filaDeProblema
-	aro                     *ui.Aro
-	fondo                   *ui.Caja
+	f     *filaDeProblema
+	aro   *ui.Aro
+	fondo *ui.Caja
+	// aviso es nil si no lleva glifo delante.
 	aviso, cerrado, abierto *iconos.Dibujo
 	numero                  *canvas.Text
 }
@@ -592,7 +610,11 @@ func (r *filaDeProblemaRenderer) Objects() []fyne.CanvasObject {
 	if r.f.abierto {
 		flecha = r.abierto
 	}
-	return r.aro.Antes(append(r.fondo.Objetos(), r.aviso.Objeto(), r.f.parr, r.numero, flecha.Objeto())...)
+	objs := append(r.fondo.Objetos(), r.f.parr, r.numero, flecha.Objeto())
+	if r.aviso != nil {
+		objs = append(objs, r.aviso.Objeto())
+	}
+	return r.aro.Antes(objs...)
 }
 
 func (r *filaDeProblemaRenderer) Layout(t fyne.Size) {
@@ -602,8 +624,10 @@ func (r *filaDeProblemaRenderer) Layout(t fyne.Size) {
 	alto := r.f.parr.MinSize().Height
 	y := (t.Height - alto) / 2
 	glifoY := y + (tema.TextoXS.Linea-lado)/2
-	r.aviso.Colocar(0, glifoY, lado)
-	r.f.parr.Move(fyne.NewPos(lado+hueco, y))
+	if r.aviso != nil {
+		r.aviso.Colocar(0, glifoY, lado)
+	}
+	r.f.parr.Move(fyne.NewPos(r.f.sangria(), y))
 	r.f.parr.Resize(fyne.NewSize(r.f.parr.MinSize().Width, alto))
 	r.cerrado.Colocar(t.Width-lado, glifoY, lado)
 	r.abierto.Colocar(t.Width-lado, glifoY, lado)
@@ -620,7 +644,9 @@ func (r *filaDeProblemaRenderer) Refresh() {
 	r.f.parr.Refresh()
 	r.numero.Text, r.numero.Color = r.f.cuantos(), tema.Color("text-muted", v)
 	r.numero.Refresh()
-	r.aviso.Tenir(r.f.tinta, v)
+	if r.aviso != nil {
+		r.aviso.Tenir(r.f.tinta, v)
+	}
 	r.cerrado.Tenir("text-muted", v)
 	r.abierto.Tenir("text-muted", v)
 	r.aro.Pintar(v)

@@ -17,6 +17,20 @@ func TestLeerLoQueHaceUnBoton(t *testing.T) {
 		return `<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (b) /Rect [10 140 80 160] /MK << /CA (Vale) >> ` + accion + ` >>`
 	}
 	web := AccionDeBoton{Hace: "web", AdondeLleva: AdondeLleva{URL: "https://example.org/a", Destino: -1}}
+	otros := []string{
+		`<< /FT /Tx /T (cliente) /Kids [7 0 R 8 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 6 0 R /T (nombre) /Rect [10 10 80 30] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 6 0 R /T (nif) /Rect [10 40 80 60] >>`,
+		`<< /FT /Tx /T (uno) /Kids [10 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 9 0 R /Rect [10 70 80 90] >>`,
+		`<< /FT /Tx /T (dos) /Kids [12 0 R 13 0 R] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 11 0 R /Rect [10 100 80 120] >>`,
+		`<< /Type /Annot /Subtype /Widget /Parent 11 0 R /Rect [100 100 180 120] >>`,
+		`<< /Type /Annot /Subtype /Circle /T (Ana) /Rect [200 100 280 120] >>`, // /T es quien lo puso
+	}
+	oculta := func(hace string, muestra, oculta []string) AccionDeBoton {
+		return AccionDeBoton{Hace: hace, Muestra: muestra, Oculta: oculta}
+	}
 	for escrita, quiero := range map[string]AccionDeBoton{
 		``:                                  {},
 		`/AA << /E << /S /JavaScript >> >>`: {}, // al pasar por encima no es pulsarlo
@@ -30,13 +44,37 @@ func TestLeerLoQueHaceUnBoton(t *testing.T) {
 		`/A << /S /ResetForm /Next << /S /JavaScript /JS (print\(\)) >> >>`:                    {Hace: "otra"},
 		`/A << /S /ResetForm >> /AA << /U << /S /URI /URI (https://example.org/a) >> >>`:       {Hace: "otra"},
 		`/A << /S /URI /URI (https://example.org/a) >> /AA << /X << /S /Named /N /Print >> >>`: web,
+		`/A << /S /Named /N /NextPage >>`:                                                      {Hace: "siguiente"},
+		`/A << /S /Named /N /PrevPage >>`:                                                      {Hace: "anterior"},
+		`/A << /S /Named /N /FirstPage >>`:                                                     {Hace: "primera"},
+		`/A << /S /Named /N /LastPage >>`:                                                      {Hace: "ultima"},
+		`/AA << /U << /S /Named /N /Print >> >>`:                                               {Hace: "imprimir"},
+		`/A << /S /Named /N /SaveAs >>`:                                                        {Hace: "otra"},
+		`/A << /S /Named >>`:                                                                   {Hace: "otra"},
+		// /T es un nombre, un campo, su único sitio o una lista de ellos, y sin /H se oculta.
+		`/A << /S /Hide /T (cliente) >>`:                                                              oculta("ocultar", nil, []string{"cliente.nif", "cliente.nombre"}),
+		`/A << /S /Hide /T 7 0 R /H true >>`:                                                          oculta("ocultar", nil, []string{"cliente.nombre"}),
+		`/A << /S /Hide /T [6 0 R 10 0 R (dos)] /H false >>`:                                          oculta("ocultar", []string{"cliente.nif", "cliente.nombre", "dos", "uno"}, nil),
+		`/A << /S /Hide /T 14 0 R >>`:                                                                 {Hace: "otra"},
+		`/A << /S /Hide /T [(uno) 14 0 R] >>`:                                                         oculta("otra", nil, []string{"uno"}),
+		`/A << /S /Hide /T 12 0 R >>`:                                                                 {Hace: "otra"}, // de los dos sitios, uno
+		`/A << /S /Hide /T [(uno) (nadie)] >>`:                                                        oculta("ocultar", nil, []string{"uno"}),
+		`/A << /S /Hide /T (cliente) /Next << /S /Hide /T (cliente.nif) /H false >> >>`:               oculta("ocultar", []string{"cliente.nif"}, []string{"cliente.nombre"}),
+		`/A << /S /Hide /T (cliente.nif) /Next << /S /Hide /T (cliente) /H false >> >>`:               oculta("ocultar", []string{"cliente.nif", "cliente.nombre"}, nil),
+		`/A << /S /Hide /T (nadie) >>`:                                                                {Hace: "otra"},
+		`/A << /S /Hide /T [] >>`:                                                                     {Hace: "otra"},
+		`/A << /S /Hide >>`:                                                                           {Hace: "otra"},
+		`/A << /S /Hide /T (uno) /Next << /S /Hide /T (dos) /H false >> >>`:                           oculta("ocultar", []string{"dos"}, []string{"uno"}),
+		`/A << /S /Hide /T [(uno) (dos)] /Next << /S /Hide /T (dos) /H false >> >>`:                   oculta("ocultar", []string{"dos"}, []string{"uno"}),
+		`/A << /S /JavaScript /JS (print\(\)) /Next [<< /S /Hide /T (uno) >> << /S /ResetForm >>] >>`: oculta("otra", nil, []string{"uno"}),
+		`/A << /S /Hide /T (uno) >> /AA << /D << /S /Hide /T (dos) /H false >> >>`:                    oculta("ocultar", []string{"dos"}, []string{"uno"}),
 	} {
-		c := campoDe(t, reabrir(t, formularioDe(t, boton(escrita))), "b")
+		c := campoDe(t, reabrir(t, formularioDe(t, append([]string{boton(escrita)}, otros...)...)), "b")
 		got := AccionDeBoton{}
 		if c.Sitios[0].Accion != nil {
 			got = *c.Sitios[0].Accion
 		}
-		if got != quiero || *c.Sitios[0].Rotulo != "Vale" {
+		if !reflect.DeepEqual(got, quiero) || *c.Sitios[0].Rotulo != "Vale" {
 			t.Errorf("%s se lee %+v, con %q", escrita, got, *c.Sitios[0].Rotulo)
 		}
 	}
@@ -85,10 +123,14 @@ func TestCambiarUnBoton(t *testing.T) {
 			"URI",
 		},
 		{AccionDeBoton{Hace: "pagina", AdondeLleva: AdondeLleva{URL: "no se mira"}}, AccionDeBoton{Hace: "pagina"}, "GoTo"},
+		{AccionDeBoton{Hace: "imprimir"}, AccionDeBoton{Hace: "imprimir"}, "Named"},
+		{AccionDeBoton{Hace: "ultima", Oculta: []string{"b"}}, AccionDeBoton{Hace: "ultima"}, "Named"},
+		{AccionDeBoton{Hace: "ocultar", Oculta: []string{"b"}}, AccionDeBoton{Hace: "ocultar", Oculta: []string{"b"}}, "Hide"},
+		{AccionDeBoton{Hace: "ocultar", Muestra: []string{"b"}}, AccionDeBoton{Hace: "ocultar", Muestra: []string{"b"}}, "Hide"},
 	} {
 		con := cambiarCampos(t, doc, CampoCambiado{Nombre: "b", Rotulo: ptr("Un texto"), Accion: &x.pide})
 		s := campoDe(t, con, "b").Sitios[0]
-		if s.Accion == nil || *s.Accion != x.queda || *s.Rotulo != "Un texto" || s.Fondo != "#ffff00" {
+		if s.Accion == nil || !reflect.DeepEqual(*s.Accion, x.queda) || *s.Rotulo != "Un texto" || s.Fondo != "#ffff00" {
 			t.Errorf("%+v queda %+v", x.pide, s)
 		}
 		dict := objetoDeCampo(t, con, "b")
@@ -111,6 +153,9 @@ func TestCambiarUnBoton(t *testing.T) {
 		{Hace: "web", AdondeLleva: AdondeLleva{URL: "file:///etc/passwd"}},
 		{Hace: "web", AdondeLleva: AdondeLleva{URL: "javascript:alert(1)"}},
 		{Hace: "pagina", AdondeLleva: AdondeLleva{Destino: 1}},
+		{Hace: "ocultar"},
+		{Hace: "ocultar", Muestra: []string{"b"}, Oculta: []string{"nadie"}},
+		{Hace: "ocultar", Muestra: []string{"nadie"}},
 	} {
 		if _, err := CambiarCamposPDF(doc, []CampoCambiado{{Nombre: "b", Accion: &a}}); err == nil {
 			t.Errorf("%+v tenía que fallar", a)

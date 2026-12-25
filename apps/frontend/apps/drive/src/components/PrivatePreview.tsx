@@ -34,8 +34,9 @@ import {
   extraer,
   MAX_DESCOMPRIMIDO,
   type EntradaLeida,
-} from '../lib/zip-lectura.js';
-import { FileIcon, formatDate, formatSize, previewKind, type UploadEntry } from './FileBrowser.js';
+} from '@sytue/ui/browser/zip-lectura';
+import type { EntradaCarpeta } from '../lib/subir-carpeta.js';
+import { FileIcon, formatDate, formatSize, previewKind } from './FileBrowser.js';
 import { esEditable } from './TextoDialog.js';
 
 const MB = 1024 * 1024;
@@ -58,7 +59,9 @@ export function visorDe(item: DriveResource): Visor | null {
   if (item.isDirectory) return null;
   if (conExtension(item, 'zip')) return 'zip';
   const kind = previewKind(item);
-  return kind === 'office' ? null : kind;
+  // En un teléfono el navegador no suele traer visor de PDF, y el marco se queda en blanco.
+  if (kind === 'office' || (kind === 'pdf' && navigator.pdfViewerEnabled === false)) return null;
+  return kind;
 }
 
 /** Cada cuánto pasa el pase de diapositivas. */
@@ -87,7 +90,7 @@ export function PrivatePreview({
   /** Abre el editor de texto; ausente = no se edita. */
   onEditar?: ((item: DriveResource) => void) | undefined;
   /** Sube lo extraído de un ZIP a una carpeta nueva junto a él. */
-  onExtraer?: ((zip: DriveResource, ficheros: UploadEntry[]) => void) | undefined;
+  onExtraer?: ((zip: DriveResource, ficheros: EntradaCarpeta[]) => void) | undefined;
   /** Los ficheros de al lado en la lista que se ve: ← y → pasan de uno a otro. */
   anterior?: DriveResource | null;
   siguiente?: DriveResource | null;
@@ -130,7 +133,9 @@ export function PrivatePreview({
             entradas = await abrirZip(zip);
           if (!signal.aborted) setContenido({ visor, zip, entradas });
         } else {
-          const url = await data.blobURL(item, TOPES[visor], signal);
+          const url = await (visor === 'pdf'
+            ? data.pdfURL(item, TOPES.pdf, signal)
+            : data.blobURL(item, TOPES[visor], signal));
           if (signal.aborted) data.releaseURL(url);
           else {
             owned = url;
@@ -247,10 +252,16 @@ export function PrivatePreview({
           zip={contenido.zip}
           entradas={contenido.entradas}
           t={t}
-          {...(onExtraer ? { onExtraer: (f: UploadEntry[]) => onExtraer(item, f) } : {})}
+          {...(onExtraer ? { onExtraer: (f: EntradaCarpeta[]) => onExtraer(item, f) } : {})}
         />
       ) : contenido.visor === 'image' ? (
-        <VistaImagen key={item.id} url={contenido.url} nombre={item.name} t={t}>
+        <VistaImagen
+          key={item.id}
+          url={contenido.url}
+          nombre={item.name}
+          t={t}
+          onError={() => setLeido({ de: item, contenido: null })}
+        >
           {siguienteImagen ? (
             <Button
               variant="ghost"
@@ -264,7 +275,9 @@ export function PrivatePreview({
           ) : null}
         </VistaImagen>
       ) : contenido.visor === 'pdf' ? (
-        <iframe src={contenido.url} title={item.name} sandbox="" class="h-[65dvh] w-full" />
+        // Sin `sandbox`: dentro de él, Chrome no arranca su visor y salía una cara triste
+        // con cualquier PDF. La guarda es el tipo (`pdfURL`).
+        <iframe src={contenido.url} title={item.name} class="h-[65dvh] w-full" />
       ) : contenido.visor === 'video' ? (
         // Un vídeo de la persona: no hay pista de subtítulos que enlazar.
         // eslint-disable-next-line jsx-a11y/media-has-caption
@@ -302,11 +315,14 @@ function VistaImagen({
   url,
   nombre,
   t,
+  onError,
   children,
 }: {
   url: string;
   nombre: string;
   t: T;
+  /** El fichero está dañado: el navegador enseñaba su icono de imagen rota. */
+  onError: () => void;
   children?: ComponentChildren;
 }) {
   const [paso, setPaso] = useState(0),
@@ -392,6 +408,7 @@ function VistaImagen({
           <img
             src={url}
             alt={nombre}
+            onError={onError}
             class={cx(
               'max-w-none',
               foto ? 'absolute top-1/2 left-1/2' : 'max-h-[55dvh] max-w-full object-contain',
@@ -568,7 +585,7 @@ function VistaZip({
   zip: Blob;
   entradas: EntradaLeida[];
   t: T;
-  onExtraer?: (ficheros: UploadEntry[]) => void;
+  onExtraer?: (ficheros: EntradaCarpeta[]) => void;
 }) {
   const data = usePrivateDrive(),
     { locale } = useI18n(),
@@ -612,7 +629,7 @@ function VistaZip({
       return;
     }
     setOcupada('*');
-    const out: UploadEntry[] = [];
+    const out: EntradaCarpeta[] = [];
     let restan = MAX_DESCOMPRIMIDO,
       malos = ficheros.length - libres.length;
     for (const e of libres) {

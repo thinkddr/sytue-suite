@@ -11,6 +11,7 @@
 import { cargarFunciones } from '@sytue/formula/motor';
 import { atajosPropiosDeHoja } from '../sheets/atajosHoja';
 import { FranjaHojaProtegida } from '../sheets/FranjaHojaProtegida';
+import { cargarRegion } from '../sheets/numfmt-mask';
 import { SheetCanvas } from '../sheets/SheetCanvas';
 import { ColaboracionTab } from '../ribbon/tabs/Colaboracion';
 import { DatosTab, FormulasTab } from '../ribbon/tabs/Datos';
@@ -23,6 +24,8 @@ import type { EditorDeTipo } from './index';
 // hojas, a la vez que monta, y el lienzo construye el motor de verdad al llegar (ver
 // SheetCanvas). Un fallo de red lo reintenta el lienzo al montarse.
 cargarFunciones().catch(() => undefined);
+// Y sus nombres en el idioma de la página, que son otro.
+cargarRegion().catch(() => undefined);
 
 export const editor: EditorDeTipo = {
   Lienzo: SheetCanvas,

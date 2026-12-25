@@ -80,6 +80,8 @@ type Explorador struct {
 	EnBusqueda bool
 	// Subida es el progreso de la subida en curso; nil, no hay ninguna.
 	Subida *Progreso
+	// Espera es lo que no se ha podido subir (espera.go); nil, nada.
+	Espera *Espera
 	// Ventana es el ancho de la VENTANA en px de CSS: decide los cortes `sm:`/`md:`.
 	Ventana float32
 
@@ -124,6 +126,11 @@ type Explorador struct {
 	AlMover func(Elemento)
 	// AlMoverA mueve lo arrastrado a una carpeta soltándolo encima; nil, no se arrastra.
 	AlMoverA func(origenes []Elemento, destino Elemento)
+	// AlSacar recibe lo arrastrado en cada movimiento y dice si ya se lo ha quedado el
+	// sistema, porque el puntero ha salido de la ventana (sacar.go); nil, no sale.
+	AlSacar func(origenes []Elemento, abs fyne.Position) bool
+	// AlAmpliar es Mayús + flecha: marca de paso, del elemento que se deja al que se llega.
+	AlAmpliar func(de, a Elemento)
 	// AlMenu abre el menú de acciones de un elemento —el «⋯» de la fila o de la
 	// tarjeta— colgado de `disparador`. El de «Nuevo» no es suyo: cuelga del «+» flotante
 	// de la pantalla.
@@ -177,6 +184,7 @@ type Explorador struct {
 	// arrastrando es lo que viaja en un arrastre y destino la carpeta sobre la que se
 	// soltaría (su id; vacío, ninguna que lo acepte).
 	arrastrando  []Elemento
+	sacado       bool // el arrastre en curso ya es del sistema (AlSacar)
 	autoArrastre ui.AutoScrollArrastre
 	destino      string
 	// tarjetas son las de la rejilla de este pintado, en su orden, con lo que está en el
@@ -188,7 +196,7 @@ type Explorador struct {
 	arriba bool
 	// franjas son las piezas de la vista montada que no dependen de la selección, y
 	// cabLista la cabecera de columnas de la lista: ActualizarSeleccion las conserva.
-	franjas  struct{ cab, filtros, subida, cuerpo fyne.CanvasObject }
+	franjas  struct{ cab, filtros, subida, espera, cuerpo fyne.CanvasObject }
 	cabLista *ui.CabeceraDrive
 }
 
@@ -326,12 +334,15 @@ func (e *Explorador) Objeto(v tema.Variante) fyne.CanvasObject {
 		e.vista = nil
 	}
 	e.marcados = e.Marcados()
-	e.franjas.cab, e.franjas.filtros, e.franjas.subida, e.cabLista = e.cabecera(v), nil, nil, nil
+	e.franjas.cab, e.franjas.filtros, e.franjas.subida, e.franjas.espera, e.cabLista = e.cabecera(v), nil, nil, nil, nil
 	if e.conFiltros() {
 		e.franjas.filtros = e.franjaFiltros(v)
 	}
 	if e.Subida != nil {
 		e.franjas.subida = e.barraSubida(v)
+	}
+	if e.Espera != nil {
+		e.franjas.espera = e.franjaEspera()
 	}
 	e.franjas.cuerpo = e.conVeloSoltar(e.cuerpo(v), v)
 	// Pila mide AltoCon con el ancho actual antes de colocar la cabecera.
@@ -354,6 +365,9 @@ func (e *Explorador) apilarFranjas(v tema.Variante) (Pila, []fyne.CanvasObject) 
 	}
 	if e.franjas.subida != nil {
 		franjas = append(franjas, e.franjas.subida)
+	}
+	if e.franjas.espera != nil {
+		franjas = append(franjas, e.franjas.espera)
 	}
 	return Pila{Elastico: len(franjas)}, append(franjas, e.franjas.cuerpo)
 }
@@ -993,6 +1007,7 @@ func (e *Explorador) prepararFilas(conCasilla bool, lineas int, v tema.Variante)
 		e.plantillaFila(conCasilla, v),
 		e.rellenarFila,
 	)
+	e.filas.alAmpliar = e.ampliarEnLista
 	e.filas.HideSeparators = true
 	// Una fila vacía al final: el «+» flotante tapaba la última.
 	e.reservaFilas = ui.ReservarEnLista(&e.filas.List)
@@ -1857,7 +1872,15 @@ func (e *Explorador) ponerTarjeta(t *TarjetaDrive, el Elemento) {
 	if e.AlMenu != nil {
 		t.AlMenu = func(d fyne.CanvasObject) { e.AlMenu(elemento, d) }
 	}
-	t.AlFlecha = func(tecla fyne.KeyName) bool { return e.flechaEnTarjetas(t, tecla) }
+	t.AlFlecha = func(tecla fyne.KeyName) bool {
+		if !e.flechaEnTarjetas(t, tecla) {
+			return false
+		}
+		if destino, ok := e.conFoco(); ok && e.AlAmpliar != nil && mayus() {
+			e.AlAmpliar(elemento, destino)
+		}
+		return true
+	}
 	if ConMiniatura(el) {
 		if img, ya := e.Miniaturas[el.ID]; ya {
 			t.Miniatura = img
@@ -1916,6 +1939,9 @@ type listaFilas struct {
 	// `ui.ReservarEnLista` le añade a `Length`: Fin y ↓ no van más allá.
 	reales    func() int
 	resaltada widget.ListItemID
+	enfocada  bool
+	// alAmpliar es Mayús + ↑ ↓: se marca de paso, de la fila que se deja a la que se llega.
+	alAmpliar func(de, a int)
 	// sincronizando: OnHighlighted también salta al pasar el ratón por una fila, sin mover
 	// el resalte del teclado; solo vale cuando lo provoca la propia lista (teclas y foco).
 	// Si no, Intro abría la fila de debajo del puntero y no la resaltada.
@@ -1960,7 +1986,9 @@ func (l *listaFilas) TypedKey(ev *fyne.KeyEvent) {
 		if l.resaltada >= l.reales()-1 {
 			return
 		}
-		l.List.TypedKey(ev)
+		l.ampliar(ev)
+	case fyne.KeyUp:
+		l.ampliar(ev)
 	case fyne.KeyHome, fyne.KeyEnd:
 		if d := ui.VecinoEnLista(l.resaltada, l.reales(), ev.Name); d >= 0 {
 			antes := l.resaltada
@@ -1969,15 +1997,65 @@ func (l *listaFilas) TypedKey(ev *fyne.KeyEvent) {
 			l.RefreshItem(d)
 		}
 	default:
-		l.List.TypedKey(ev)
+		// Supr, F2 y Escape son atajos de la ventana, como con una tarjeta enfocada: la
+		// lista se los quedaba y con el foco en ella no hacían nada.
+		ui.SubirTecla(l.lienzo(), ev)
 	}
+}
+
+// ampliar mueve el resalte y, con Mayús, marca de paso.
+func (l *listaFilas) ampliar(ev *fyne.KeyEvent) {
+	antes := l.resaltada
+	l.List.TypedKey(ev)
+	if l.resaltada != antes && l.alAmpliar != nil && mayus() {
+		l.alAmpliar(antes, l.resaltada)
+	}
+}
+
+// mayus es `ui.Mayus`; las pruebas la cambian, porque su driver no tiene modificadores.
+var mayus = ui.Mayus
+
+func (l *listaFilas) lienzo() fyne.Canvas {
+	if a := fyne.CurrentApp(); a != nil {
+		return a.Driver().CanvasForObject(l)
+	}
+	return nil
 }
 
 // FocusGained: la lista avisa de su resalte al recibir el foco.
 func (l *listaFilas) FocusGained() {
 	l.sincronizando = true
 	defer func() { l.sincronizando = false }()
+	l.enfocada = true
 	l.List.FocusGained()
+}
+
+// FocusLost apunta que las teclas ya no son de la lista.
+func (l *listaFilas) FocusLost() {
+	l.enfocada = false
+	l.List.FocusLost()
+}
+
+// conFoco es el elemento que tiene el foco del teclado: la fila resaltada o la tarjeta.
+func (e *Explorador) conFoco() (Elemento, bool) {
+	for _, tp := range e.tarjetas {
+		if tp.t.enfocado {
+			return tp.el, true
+		}
+	}
+	if l := e.filas; l != nil && l.enfocada {
+		if els := e.filasDeLista(); l.resaltada >= 0 && l.resaltada < len(els) {
+			return els[l.resaltada], true
+		}
+	}
+	return Elemento{}, false
+}
+
+// ampliarEnLista traduce las filas a sus elementos.
+func (e *Explorador) ampliarEnLista(de, a int) {
+	if els := e.filasDeLista(); e.AlAmpliar != nil && min(de, a) >= 0 && max(de, a) < len(els) {
+		e.AlAmpliar(els[de], els[a])
+	}
 }
 
 // TypedRune: Espacio abre, como en un botón.
@@ -1986,7 +2064,7 @@ func (l *listaFilas) TypedRune(r rune) {
 		l.alAbrir(l.resaltada)
 		return
 	}
-	l.List.TypedRune(r)
+	ui.SubirRuna(l.lienzo(), r)
 }
 
 // ConMiniatura es el `thumbable` de la web (lib/miniaturas.ts): el servicio hace
@@ -2119,8 +2197,15 @@ type tarjetaPintada struct {
 // mover solo ese es lo contrario de lo que acaba de pedir quien los marcó—, y si no, solo
 // él. El destino es la carpeta de debajo, si acepta algo de lo que viaja.
 func (e *Explorador) arrastrar(el Elemento, abs fyne.Position) {
+	if e.sacado {
+		return // ya es del sistema, hasta que se suelte
+	}
 	e.seguirScrollArrastre(el, abs)
 	e.marcarCarpetaArrastre(el, abs)
+	if e.AlSacar != nil && e.AlSacar(e.arrastrando, abs) {
+		e.cancelarArrastre()
+		e.sacado = true
+	}
 }
 
 func (e *Explorador) seguirScrollArrastre(el Elemento, abs fyne.Position) {
@@ -2160,6 +2245,7 @@ func (e *Explorador) marcarCarpetaArrastre(el Elemento, abs fyne.Position) {
 
 // soltar termina el arrastre: si hay carpeta de destino, mueve; si no, no pasa nada.
 func (e *Explorador) soltar() {
+	e.sacado = false
 	e.autoArrastre.Parar()
 	origenes, destino := e.arrastrando, e.destino
 	e.arrastrando, e.destino = nil, ""
@@ -2267,7 +2353,19 @@ func (a *filaTactilDrive) verMas() bool {
 	return a.fila.AlMenu != nil && a.fila.GlifoMas != nil && (a.encima || a.fila.SiempreMenu)
 }
 
+// enCasilla dice si el dedo ha caído en los 44 px de la casilla: a 10 px de ella se abría
+// el fichero en vez de marcarlo. Esta fila solo existe con el dedo.
+func (a *filaTactilDrive) enCasilla(p fyne.Position) bool {
+	const holgura = 10
+	return a.fila.ConCasilla && a.fila.AlMarcar != nil &&
+		p.X < ui.MargenFila+medidaCasillaTactil().Width+holgura
+}
+
 func (a *filaTactilDrive) Tapped(e *fyne.PointEvent) {
+	if e != nil && a.enCasilla(e.Position) {
+		a.fila.AlMarcar()
+		return
+	}
 	if e != nil && a.enMas(e.Position) {
 		if a.zonaMas != nil {
 			a.fila.AlMenu(a.zonaMas)

@@ -11,14 +11,15 @@ import { Glob } from 'bun';
 test('ninguna casilla se queda sin tamaño', async () => {
   const sin: string[] = [];
   let hay = 0;
-  for await (const f of new Glob('*.tsx').scan(import.meta.dir)) {
-    const texto = await Bun.file(`${import.meta.dir}/${f}`).text();
+  const src = `${import.meta.dir}/..`;
+  for await (const f of new Glob('{pdf,editor}/**/*.tsx').scan(src)) {
+    const texto = await Bun.file(`${src}/${f}`).text();
     for (const [casilla] of texto.matchAll(/<Checkbox\b[^]*?\/>/g)) {
       hay++;
       const clases = /\bclass="([^"]*)"/.exec(casilla)?.[1];
       if (clases !== undefined && !/\blabel=|\bw-/.test(casilla)) sin.push(`${f}: ${clases}`);
     }
   }
-  expect(hay).toBeGreaterThan(20);
+  expect(hay).toBeGreaterThan(50);
   expect(sin).toEqual([]);
 });

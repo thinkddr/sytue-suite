@@ -1,0 +1,185 @@
+{
+  "//": "La lista de comentarios de CertiPDF, en español y en UTC: listaDeComentarios.ts y listacomentarios.go.",
+  "anotaciones": [
+    {
+      "pagina": 0,
+      "tipo": "Highlight",
+      "rect": [0, 0, 9, 9],
+      "autor": "Luis",
+      "texto": "precio",
+      "cuando": "2026-09-20T12:00:00Z",
+      "color": [0.9765, 0.7255, 0.1373],
+      "estado": "Accepted",
+      "visto_por": ["Ana", "Luis"]
+    },
+    {
+      "pagina": 0,
+      "tipo": "Text",
+      "rect": [0, 0, 9, 9],
+      "autor": "Ana",
+      "texto": "de acuerdo",
+      "cuando": "2026-09-21T12:00:00Z",
+      "respuesta_a": 0
+    },
+    {
+      "pagina": 1,
+      "tipo": "Square",
+      "rect": [0, 0, 9, 9],
+      "autor": "álvaro",
+      "texto": "mal",
+      "cuando": "2026-09-22T08:00:00Z",
+      "color": [1, 0, 0]
+    },
+    {
+      "pagina": 1,
+      "tipo": "Text",
+      "rect": [0, 0, 9, 9],
+      "texto": "sin nombre",
+      "estado": "Completed",
+      "visto_por": ["Luis"]
+    },
+    {
+      "pagina": 2,
+      "tipo": "DeOtro",
+      "rect": [0, 0, 9, 9],
+      "autor": "Ana",
+      "texto": "otro",
+      "cuando": "2026-09-22T10:00:00Z",
+      "color": [0.9765, 0.7255, 0.1373],
+      "estado": "Rejected"
+    },
+    {
+      "pagina": 2,
+      "tipo": "Circle",
+      "rect": [0, 0, 9, 9],
+      "autor": "Eva",
+      "texto": "otro",
+      "respuesta_a": 4,
+      "grupo": true
+    },
+    {
+      "pagina": 2,
+      "tipo": "Text",
+      "rect": [0, 0, 9, 9],
+      "autor": " Berta ",
+      "texto": "vale",
+      "cuando": "no es una fecha",
+      "respuesta_a": 1
+    },
+    {
+      "pagina": 3,
+      "tipo": "Square",
+      "rect": [0, 0, 9, 9],
+      "autor": "zoe",
+      "texto": "",
+      "cuando": "2026-09-20T09:00:00Z",
+      "color": [0, 0.5, 0],
+      "estado": "None"
+    },
+    {
+      "pagina": 3,
+      "tipo": "Text",
+      "rect": [0, 0, 9, 9],
+      "autor": "Luis",
+      "texto": "lo dejo",
+      "color": [0.1333, 0.7725, 0.3686],
+      "estado": "Cancelled"
+    },
+    {
+      "pagina": 4,
+      "tipo": "Circle",
+      "rect": [0, 0, 9, 9],
+      "autor": "Luis",
+      "texto": "aquí",
+      "cuando": "2026-09-21T23:30:00Z",
+      "color": [0.2314, 0.5098, 0.9647]
+    }
+  ],
+  "ordenes": {
+    "pagina": [["", "", [0, 2, 3, 4, 7, 8, 9]]],
+    "autor": [
+      ["álvaro", "álvaro", [2]],
+      ["Ana", "Ana", [4]],
+      ["Luis", "Luis", [0, 8, 9]],
+      ["zoe", "zoe", [7]],
+      ["", "Sin firmar", [3]]
+    ],
+    "fecha": [
+      ["1790035200000", "22 sept 2026", [4, 2]],
+      ["1789948800000", "21 sept 2026", [9]],
+      ["1789862400000", "20 sept 2026", [0, 7]],
+      ["", "Sin fecha", [3, 8]]
+    ],
+    "tipo": [
+      ["pdf.kind.Text", "Comentario", [3, 4, 8]],
+      ["pdf.kind.Circle", "Elipse", [9]],
+      ["pdf.kind.Square", "Rectángulo", [2, 7]],
+      ["pdf.kind.Highlight", "Resaltado", [0]]
+    ],
+    "estado": [
+      ["None", "Abierto", [2, 7, 9]],
+      ["Accepted", "Aceptado", [0]],
+      ["Rejected", "Rechazado", [4]],
+      ["Cancelled", "Descartado", [8]],
+      ["Completed", "Resuelto", [3]]
+    ],
+    "color": [
+      ["#f9b923", "Ámbar", [0, 3, 4]],
+      ["#22c55e", "Verde", [8]],
+      ["#3b82f6", "Azul", [9]],
+      ["#008000", "#008000", [7]],
+      ["#ff0000", "#ff0000", [2]]
+    ]
+  },
+  "opciones": {
+    "autor": [
+      ["álvaro", "álvaro"],
+      ["Ana", "Ana"],
+      ["Berta", "Berta"],
+      ["Luis", "Luis"],
+      ["zoe", "zoe"],
+      ["", "Sin firmar"]
+    ],
+    "tipo": [
+      ["pdf.kind.Text", "Comentario"],
+      ["pdf.kind.Circle", "Elipse"],
+      ["pdf.kind.Square", "Rectángulo"],
+      ["pdf.kind.Highlight", "Resaltado"]
+    ],
+    "estado": [
+      ["None", "Abierto"],
+      ["Accepted", "Aceptado"],
+      ["Rejected", "Rechazado"],
+      ["Cancelled", "Descartado"],
+      ["Completed", "Resuelto"],
+      ["visto", "Visto"],
+      ["sinver", "Sin ver"]
+    ],
+    "color": [
+      ["#f9b923", "Ámbar"],
+      ["#22c55e", "Verde"],
+      ["#3b82f6", "Azul"],
+      ["#008000", "#008000"],
+      ["#ff0000", "#ff0000"]
+    ]
+  },
+  "filtros": [
+    { "filtro": {}, "sale": [0, 2, 3, 4, 7, 8, 9] },
+    { "filtro": { "texto": " ALVARO " }, "sale": [2] },
+    { "filtro": { "texto": "vale" }, "sale": [0] },
+    { "filtro": { "soloAbiertos": true }, "sale": [2, 4, 7, 8, 9] },
+    { "filtro": { "autor": "Ana" }, "sale": [0, 4] },
+    { "filtro": { "autor": "" }, "sale": [3] },
+    { "filtro": { "autor": "Luis" }, "sale": [0, 8, 9] },
+    { "filtro": { "autor": "Berta" }, "sale": [0] },
+    { "filtro": { "tipo": "pdf.kind.Square" }, "sale": [2, 7] },
+    { "filtro": { "tipo": "pdf.kind.Text" }, "sale": [3, 4, 8] },
+    { "filtro": { "estado": "None" }, "sale": [2, 7, 9] },
+    { "filtro": { "estado": "Rejected" }, "sale": [4] },
+    { "filtro": { "estado": "visto" }, "sale": [0] },
+    { "filtro": { "estado": "sinver" }, "sale": [2, 3, 4, 7, 8, 9] },
+    { "filtro": { "color": "#f9b923" }, "sale": [0, 3, 4] },
+    { "filtro": { "color": "#ff0000" }, "sale": [2] },
+    { "filtro": { "autor": "Ana", "color": "#f9b923", "estado": "visto" }, "sale": [0] }
+  ]
+}

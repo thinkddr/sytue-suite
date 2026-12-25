@@ -21,7 +21,6 @@ import {
   CardHeader,
   CardTitle,
   Button,
-  Badge,
   Icon,
   Input,
   Select,
@@ -38,9 +37,11 @@ import type { BuiltImage } from '../lib/cloud.js';
 import type { ManagedService } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
+import { nombreDeImagen } from '../lib/format.js';
 import { r } from '../lib/rutas.js';
-import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
 import DemoBanner from './DemoBanner.js';
+import EstadoServicio, { ProblemaServicio } from './EstadoServicio.js';
 import EditarServicio from './EditarServicio.js';
 import ServiceLogsModal from './ServiceLogsModal.js';
 
@@ -68,21 +69,6 @@ export default function FunctionsPanel(props: Props) {
       <Inner {...props} />
     </ToastProvider>
   );
-}
-
-function statusTone(status: ManagedService['status']): 'success' | 'warning' {
-  return status === 'running' ? 'success' : 'warning';
-}
-
-function statusLabel(t: T, status: ManagedService['status']): string {
-  switch (status) {
-    case 'running':
-      return t('service.status.running');
-    case 'provisioning':
-      return t('service.status.provisioning');
-    case 'paused':
-      return t('service.status.paused');
-  }
 }
 
 function Inner({ project, functions, images, live, locale, error }: Props) {
@@ -201,7 +187,7 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
               <CardTitle as="h2">{t('functions.new')}</CardTitle>
             </CardHeader>
             <CardBody>
-              <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void create(e)}>
+              <form class="cloud-fila" onSubmit={(e) => void create(e)}>
                 <FieldGroup
                   label={t('functions.field.name')}
                   htmlFor="fn-name"
@@ -232,11 +218,7 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
                   >
                     {images.map((img) => (
                       <option key={img.ref} value={img.ref}>
-                        {t('functions.image.option', {
-                          commit: img.commit,
-                          ref: img.gitRef,
-                          date: new Date(img.createdAt).toLocaleDateString(locale),
-                        })}
+                        {nombreDeImagen(locale, img)}
                       </option>
                     ))}
                   </Select>
@@ -313,9 +295,10 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
                             {t('functions.url.pending')}
                           </p>
                         )}
+                        <ProblemaServicio service={fn} />
                       </div>
                       <div class="ml-auto flex flex-wrap items-center gap-2">
-                        <Badge tone={statusTone(fn.status)}>{statusLabel(t, fn.status)}</Badge>
+                        <EstadoServicio t={t} service={fn} />
                         {/* Sin esto, una función que no arranca es un callejón sin
                             salida: el estado se queda en «provisioning» y el motivo
                             solo existe dentro del clúster. */}
@@ -364,6 +347,7 @@ function Inner({ project, functions, images, live, locale, error }: Props) {
           service={editing}
           images={images}
           t={t}
+          locale={locale}
           onClose={() => setEditing(null)}
           onSaved={(next) => {
             setItems((prev) => prev.map((s) => (s.id === next.id ? next : s)));
@@ -417,6 +401,6 @@ function createErrorToast(t: T, err: unknown): { title: string; description?: st
     case 409:
       return { title: t('functions.create.conflict') };
     default:
-      return { title: t('functions.create.fail'), description: t('common.retry') };
+      return { title: t('functions.create.fail'), description: motivoDelFallo(t, err) };
   }
 }

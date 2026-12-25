@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"maps"
 	"strings"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
@@ -12,12 +13,16 @@ func (p *PDF) localTools(ctx context.Context, fields map[string]string, docs ...
 	switch strings.TrimSpace(fields["op"]) {
 	case "imagenes-a-pdf":
 		return p.localImagesToPDF(ctx, docs...)
+	case "texto-a-pdf":
+		return p.localTextToPDF(ctx, docs...)
 	case "cartera":
 		return p.localPortfolio(ctx, fields, docs...)
 	}
 	another := false
 	response, err := p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
-		result, err := localpdf.ApplyToolOperation(doc, fields)
+		con := maps.Clone(fields)
+		con["nombre"] = docs[0].Nombre
+		result, err := localpdf.ApplyToolOperation(doc, con)
 		another = result.NewDocument
 		response := localPDFResponse(result.ContentType, result.Data)
 		for name, value := range localpdf.ToolOperationHeaders(result) {
@@ -55,6 +60,30 @@ func (p *PDF) localImagesToPDF(ctx context.Context, docs ...PDFFichero) (PDFResp
 		return PDFRespuesta{}, err
 	}
 	return localPDFResponse("application/pdf", out), nil
+}
+
+// localTextToPDF es la op=texto-a-pdf del servicio.
+func (p *PDF) localTextToPDF(ctx context.Context, docs ...PDFFichero) (PDFRespuesta, error) {
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		return PDFRespuesta{}, err
+	}
+	if err := validateLocalPDFInputs(docs); err != nil {
+		return PDFRespuesta{}, err
+	}
+	out, whole, err := localpdf.TextoAPDF(string(docs[0].Datos))
+	if err != nil {
+		failure := localpdf.DescribeOperationError(err)
+		return PDFRespuesta{}, localPDFError(failure.Status, failure.Code, failure.Message)
+	}
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		clear(out)
+		return PDFRespuesta{}, err
+	}
+	response := localPDFResponse("application/pdf", out)
+	if !whole {
+		response.Cabecera.Set("X-Sytue-Letras-Perdidas", "true")
+	}
+	return response, nil
 }
 
 // localPortfolio arma una cartera con los ficheros tal cual llegan, de cualquier

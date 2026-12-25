@@ -18,6 +18,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
+	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -195,6 +196,7 @@ type App struct {
 	// está abierta; pendiente, la que se cerró con «volver» y espera a que la página
 	// de su vídeo la recoja.
 	pip, pendiente *ventanaPiP
+	medios         mediosPuestos
 	esperaBusqueda *time.Timer
 	pararReloj     chan struct{}
 	// Seguir donde se dejó (reanudar.go): los puntos de quien está dentro (y de quién
@@ -534,6 +536,7 @@ func (a *App) Arrancar() {
 		a.w.Canvas().SetOnTypedKey(a.tecla)
 		ui.RanuraDeRunas(a.w.Canvas(), a.runa)
 		a.w.SetOnDropped(a.soltado)
+		a.w.Canvas().AddShortcut(&fyne.ShortcutPaste{}, func(fyne.Shortcut) { a.pegarFicheros() })
 		// Después de la ranura de teclas: AlAtras la envuelve.
 		ui.AlAtras(a.w.Canvas(), a.atras)
 	}
@@ -1160,10 +1163,36 @@ func (a *App) soltado(_ fyne.Position, us []fyne.URI) {
 	for _, u := range us {
 		rutas = append(rutas, u.Path())
 	}
+	a.subirRutas(rutas)
+}
+
+func (a *App) subirRutas(rutas []string) {
 	if a.ruta != RutaSubir {
 		a.Ir(RutaSubir)
 	}
 	a.anadir(rutas)
+}
+
+// ficherosCopiados es [portapapeles.Ficheros]; las pruebas no leen el del sistema.
+var ficherosCopiados = portapapeles.Ficheros
+
+// pegarFicheros es ⌘/Ctrl+V fuera de un campo: los vídeos copiados en el gestor de ficheros se
+// suben como si se soltaran. Lo que no lo es se deja estar: puede haberse copiado para otra app.
+func (a *App) pegarFicheros() {
+	if a.w.Canvas().Overlays().Top() != nil || !a.dentro() {
+		return
+	}
+	gen := a.gen
+	a.lanzar(func() {
+		c, fin := ctx()
+		defer fin()
+		videos := slices.DeleteFunc(ficherosCopiados(c), func(r string) bool { return !esVideo(r) })
+		a.hilo(gen, func() {
+			if len(videos) > 0 {
+				a.subirRutas(videos)
+			}
+		})
+	})
 }
 
 // esVideo mira la extensión: lo que el transcodificador sabe leer

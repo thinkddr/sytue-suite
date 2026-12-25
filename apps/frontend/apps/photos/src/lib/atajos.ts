@@ -9,11 +9,25 @@
  * lector de pantalla no tenía dónde leerlos. La misma tabla vive en Fyne
  * (apps/fyne/apps/photos/atajos.go).
  */
-import type { GrupoDeAtajos } from '@sytue/ui';
+import {
+  atajoDelSistema,
+  enCampoDeTexto,
+  esAtajoDeApp,
+  haySuperposicionAbierta,
+  type GrupoDeAtajos,
+} from '@sytue/ui';
 import type { PhotosMessageKey, T } from '../i18n/index.js';
 
 /** Lo que hace una tecla en la galería (la línea de tiempo y Favoritas). */
-export type AccionDeGaleria = 'subir' | 'buscar' | 'salirDeSeleccion' | 'ayuda';
+export type AccionDeGaleria =
+  | 'subir'
+  | 'pegar'
+  | 'buscar'
+  | 'marcarTodo'
+  | 'favorita'
+  | 'papelera'
+  | 'salirDeSeleccion'
+  | 'ayuda';
 
 /** Lo que hace una tecla con el visor abierto. */
 export type AccionDelVisor =
@@ -26,6 +40,7 @@ export type AccionDelVisor =
   | 'tamanyoReal'
   | 'favorita'
   | 'editar'
+  | 'verEnGaleria'
   | 'papelera'
   | 'cerrar'
   | 'ayuda';
@@ -33,7 +48,8 @@ export type AccionDelVisor =
 interface FilaDeAtajo<A> {
   /**
    * Valores de `KeyboardEvent.key`. Las letras, en minúscula: se comparan sin
-   * mayúsculas, porque con el bloqueo de mayúsculas puesto «i» llega como «I».
+   * mayúsculas, porque con el bloqueo de mayúsculas puesto «i» llega como «I». Con
+   * Ctrl (o ⌘ en un Mac), `Ctrl+A`.
    */
   teclas: string[];
   accion: A;
@@ -44,9 +60,15 @@ interface FilaDeAtajo<A> {
 const GALERIA: FilaDeAtajo<AccionDeGaleria>[] = [
   // El atajo que pulsa el menú nativo de la app de escritorio.
   { teclas: ['u'], accion: 'subir', descripcion: 'gallery.add' },
+  // No llega como tecla sino como `paste` (useSubida): la fila es para que se sepa.
+  { teclas: ['Ctrl+V'], accion: 'pegar', descripcion: 'gallery.paste' },
   // «/» lleva al buscador, como en Drive, Mail y la búsqueda de la suite: buscar una
   // foto por su nombre o por lo que sale en ella era ir a por el ratón.
   { teclas: ['/'], accion: 'buscar', descripcion: 'gallery.search' },
+  // Las de la selección: marcar todo entra en ella; las otras dos piden algo marcado.
+  { teclas: ['Ctrl+A'], accion: 'marcarTodo', descripcion: 'gallery.selectAll' },
+  { teclas: ['f'], accion: 'favorita', descripcion: 'shortcuts.favorite' },
+  { teclas: ['Delete', 'Backspace'], accion: 'papelera', descripcion: 'viewer.delete' },
   { teclas: ['Escape'], accion: 'salirDeSeleccion', descripcion: 'gallery.cancelSelection' },
   { teclas: ['?'], accion: 'ayuda', descripcion: 'shortcuts.help' },
 ];
@@ -67,6 +89,7 @@ const VISOR: FilaDeAtajo<AccionDelVisor>[] = [
   // corazón y el editor.
   { teclas: ['f'], accion: 'favorita', descripcion: 'shortcuts.favorite' },
   { teclas: ['e'], accion: 'editar', descripcion: 'viewer.edit' },
+  { teclas: ['g'], accion: 'verEnGaleria', descripcion: 'viewer.showInGallery' },
   { teclas: ['Delete', 'Backspace'], accion: 'papelera', descripcion: 'viewer.delete' },
   { teclas: ['Escape'], accion: 'cerrar', descripcion: 'viewer.close' },
   { teclas: ['?'], accion: 'ayuda', descripcion: 'shortcuts.help' },
@@ -85,6 +108,17 @@ function accionEn<A>(tabla: FilaDeAtajo<A>[], tecla: string): A | null {
 /** La acción de una tecla en la galería, o null. */
 export function accionDeGaleria(tecla: string): AccionDeGaleria | null {
   return accionEn(GALERIA, tecla);
+}
+
+/**
+ * Lo mismo desde el evento, y solo si la tecla es de la app: nunca con el foco en un campo
+ * ni con un menú o un diálogo delante. `esAtajoDeApp` descarta todo lo que lleve Ctrl o ⌘
+ * (⌘R recarga), así que «marcar todo» se mira aparte.
+ */
+export function accionDelTeclado(e: KeyboardEvent): AccionDeGaleria | null {
+  if (!(e.ctrlKey || e.metaKey)) return esAtajoDeApp(e) ? accionDeGaleria(e.key) : null;
+  if (e.altKey || e.shiftKey || enCampoDeTexto(e.target) || haySuperposicionAbierta()) return null;
+  return accionDeGaleria(`Ctrl+${e.key.toUpperCase()}`);
 }
 
 /** La acción de una tecla con el visor abierto, o null. */
@@ -112,7 +146,7 @@ function rotuloDeTecla(t: T, tecla: string): string {
     case 'Escape':
       return t('shortcuts.keyEsc');
     default:
-      return tecla.toUpperCase();
+      return tecla.startsWith('Ctrl+') ? atajoDelSistema(tecla) : tecla.toUpperCase();
   }
 }
 
@@ -124,6 +158,8 @@ export interface OpcionesDelVisor {
   papelera?: boolean;
   /** F marca o desmarca la favorita (un álbum compartido no la ofrece). */
   favorita?: boolean;
+  /** G lleva a la foto en la galería: no se ofrece desde la propia galería. */
+  galeria?: boolean;
 }
 
 function grupo<A>(t: T, titulo: PhotosMessageKey, filas: FilaDeAtajo<A>[]): GrupoDeAtajos {
@@ -145,13 +181,14 @@ function grupo<A>(t: T, titulo: PhotosMessageKey, filas: FilaDeAtajo<A>[]): Grup
 export function gruposDeAtajos(
   t: T,
   donde: 'galeria' | 'visor',
-  { saltos = true, papelera = true, favorita = true }: OpcionesDelVisor = {},
+  { saltos = true, papelera = true, favorita = true, galeria = true }: OpcionesDelVisor = {},
 ): GrupoDeAtajos[] {
   const visor = VISOR.filter(
     (f) =>
       (saltos || (f.accion !== 'primera' && f.accion !== 'ultima')) &&
       (papelera || f.accion !== 'papelera') &&
-      (favorita || f.accion !== 'favorita'),
+      (favorita || f.accion !== 'favorita') &&
+      (galeria || f.accion !== 'verEnGaleria'),
   );
   const delVisor = grupo(t, 'shortcuts.group.viewer', visor);
   if (donde === 'visor') return [delVisor];

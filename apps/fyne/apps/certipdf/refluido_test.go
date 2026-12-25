@@ -44,6 +44,8 @@ type motorDeColumna struct {
 	ocr, sinDibujo bool
 	// veces es cuánto más grandes que las demás son algunas páginas.
 	veces map[int]float64
+	// tinta es lo que tienen algunas, en puntos, sobre papel blanco; las demás van enteras de su color.
+	tinta map[int]CajaSVG
 
 	mu      sync.Mutex
 	pedidas [][]int
@@ -69,12 +71,26 @@ func (m *motorDeColumna) dibujar(w http.ResponseWriter, r *http.Request) {
 		// Con paleta: es lisa, y en RGBA el detector de carreras tardaba más de dos segundos
 		// en pintar y codificar cada una a zoom 3.
 		img := image.NewPaletted(image.Rect(0, 0, int(600*escala), int(800*escala)), color.Palette{colorDe(n)})
+		m.mu.Lock()
+		c, hay := m.tinta[n]
+		m.mu.Unlock()
+		if hay {
+			img.Palette = color.Palette{color.White, color.Black}
+			e := escala * 600 / m.ancho(n) // el dibujo mide siempre lo mismo
+			for y := int(c.Y * e); y < int((c.Y+c.Alto)*e); y++ {
+				for x := int(c.X * e); x < int((c.X+c.Ancho)*e); x++ {
+					img.SetColorIndex(x, y, 1)
+				}
+			}
+		}
 		var buf bytes.Buffer
 		_ = png.Encode(&buf, img)
 		out[strconv.Itoa(n)] = buf.Bytes()
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"paginas": out, "total": m.total})
 }
+
+func (m *motorDeColumna) ancho(n int) float64 { return 600 * cmp.Or(m.veces[n], 1) }
 
 func trozos(s string) []motor.TrozoRefluido { return []motor.TrozoRefluido{{Texto: s}} }
 

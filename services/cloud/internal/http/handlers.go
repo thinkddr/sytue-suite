@@ -6,16 +6,22 @@ package cloudhttp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/commerce"
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
 	"git.sytue.eu/sytue/one/services/cloud/internal/config"
 	"git.sytue.eu/sytue/one/services/cloud/internal/domain"
@@ -41,7 +47,6 @@ type cloudService interface {
 	FreezeDeploys(ctx context.Context, projectID uuid.UUID, reason string) (domain.DeployFreeze, error)
 	UnfreezeDeploys(ctx context.Context, projectID uuid.UUID) error
 	WebhookURL() string
-	PublicURL() string
 	// AppCatalog es el catálogo de apps open-source, ya resuelto contra el
 	// registro configurado: el handler no tiene por qué saber de dónde salen las
 	// imágenes.
@@ -53,11 +58,11 @@ type cloudService interface {
 	SuggestProjectSlug(ctx context.Context, lang string) (string, bool, error)
 	CheckSlug(ctx context.Context, slug, lang string) (service.SlugCheck, error)
 	ConnectGitHubApp(ctx context.Context, projectID uuid.UUID, installationID int64) error
-	ConnectGitHubAppWithOwnership(ctx context.Context, projectID uuid.UUID, installationID int64, code string) error
 	DisconnectGitHubApp(ctx context.Context, projectID uuid.UUID) error
 	AuditExec(ctx context.Context, projectID, deploymentID uuid.UUID, duration time.Duration)
 	StartGitHubInstall(ctx context.Context, projectID uuid.UUID, actorSub string) (string, error)
-	ConsumeGitHubInstall(ctx context.Context, state, actorSub string) (uuid.UUID, error)
+	FinishGitHubInstall(ctx context.Context, in service.GitHubReturn, actorSub string) (service.GitHubConnection, error)
+	GitHubEnabled() bool
 	DeleteProject(ctx context.Context, id uuid.UUID) error
 	CloneProject(ctx context.Context, srcID uuid.UUID, slug, name string) (domain.Project, string, int, error)
 	Deploy(ctx context.Context, in service.DeployInput) (domain.Deployment, domain.Build, error)
@@ -80,7 +85,7 @@ type cloudService interface {
 	StreamDeploymentLogs(ctx context.Context, projectID, deploymentID uuid.UUID, w io.Writer) error
 	SearchLogs(ctx context.Context, projectID uuid.UUID, f store.RuntimeLogFilter, cursor string, limit int) (service.LogPage, error)
 	ExportLogs(ctx context.Context, projectID uuid.UUID, f store.RuntimeLogFilter, w io.Writer) error
-	ListStorageObjects(ctx context.Context, projectID uuid.UUID, prefix string) ([]service.StorageObject, error)
+	ListStorageObjects(ctx context.Context, projectID uuid.UUID, prefix string) (objects []service.StorageObject, more bool, err error)
 	PresignStorageURL(ctx context.Context, projectID uuid.UUID, key, method string, expiry time.Duration) (string, error)
 	DeleteStorageObject(ctx context.Context, projectID uuid.UUID, key string) error
 	ProjectStorage(ctx context.Context, projectID uuid.UUID) (service.StorageInfo, error)
@@ -104,6 +109,7 @@ type cloudService interface {
 	RestartApp(ctx context.Context, projectID uuid.UUID) (int, error)
 	QuotaStatus(ctx context.Context) (service.QuotaReport, error)
 	UsageSummary(ctx context.Context, from, to time.Time) ([]store.UsageAggregate, error)
+	UsageByProject(ctx context.Context, from, to time.Time) ([]store.UsageAggregate, error)
 	UsageDetail(ctx context.Context, from, to time.Time, limit int) ([]domain.UsageRecord, error)
 	BillingAccount(ctx context.Context) (domain.BillingAccount, error)
 	SetSpendLimit(ctx context.Context, limitEur *float64) (domain.BillingAccount, error)
@@ -142,6 +148,8 @@ type Handlers struct {
 	svc         cloudService
 	cfg         config.Config
 	execSession runtime.ExecSession
+	// execRecheck acorta en las pruebas la espera entre comprobaciones (0 = la de siempre).
+	execRecheck time.Duration
 }
 
 var _ cloudService = (*service.Service)(nil)
@@ -156,11 +164,11 @@ func toAPIError(err error) error {
 	case errors.Is(err, domain.ErrConflict):
 		return httpx.ErrConflict.WithMessage("A resource with that name already exists.")
 	case errors.Is(err, domain.ErrDomainTaken):
-		return httpx.ErrConflict.WithMessage("That domain is already in use by another project.")
+		return httpx.NewError(http.StatusConflict, "domain_taken", "That domain is already in use by another project.")
 	case errors.Is(err, domain.ErrInvalidInput):
 		return httpx.ErrBadRequest.WithMessage(messageOf(err, "Entrada inválida."))
 	case errors.Is(err, domain.ErrInvalidState):
-		return httpx.ErrConflict.WithMessage("That operation is not valid in the resource's current state.")
+		return httpx.NewError(http.StatusConflict, "invalid_state", "That operation is not valid in the resource's current state.")
 	case errors.Is(err, domain.ErrIdentityUnavailable):
 		return httpx.ErrUnavailable.WithMessage("Sytue ID is unavailable; try again.")
 	case errors.Is(err, domain.ErrQuotaExceeded):
@@ -173,7 +181,8 @@ func toAPIError(err error) error {
 		return httpx.NewError(http.StatusPaymentRequired, "spend_limit_exceeded", "You have gone over your spending limit for this month.")
 	case errors.Is(err, domain.ErrSuiteRequired):
 		return httpx.NewError(http.StatusPaymentRequired, "suite_subscription_required",
-			"Sytue Cloud requiere una suscripción a la suite Sytue (Mail, Drive, Docs y Rooms), 6 € por usuario y mes.")
+			fmt.Sprintf("Sytue DevX requires a Sytue suite subscription (Mail, Drive, Docs and Rooms), €%.2f per user per month.",
+				float64(commerce.ProSeatPriceCents)/100))
 	case errors.Is(err, domain.ErrPermission):
 		return httpx.ErrForbidden
 	case errors.Is(err, domain.ErrSignatureInvalid):
@@ -183,9 +192,22 @@ func toAPIError(err error) error {
 		// «producción está congelada» y no «estado inválido», que no ayuda a nadie.
 		return httpx.NewError(http.StatusConflict, "deploy_frozen",
 			"Production deployments for this project are frozen. Unfreeze them, or roll back to a previous deployment.")
+	case errors.Is(err, domain.ErrPublicRESTTaken):
+		return httpx.NewError(http.StatusConflict, "public_rest_taken",
+			"Another database of this project is already published at that address. Stop publishing it first.")
+	case unstorableText(err):
+		return httpx.ErrBadRequest.WithMessage("The text contains characters that cannot be stored.")
 	default:
 		return httpx.ErrInternal.Wrap(err)
 	}
+}
+
+// unstorableText dice si PostgreSQL rechazó un texto por llevar un byte NUL o algo que no
+// es UTF-8. Un `\u0000` dentro de un JSON es legal y llega hasta ahí: es un dato mal
+// puesto de quien llama, no un fallo nuestro que avisar como 500.
+func unstorableText(err error) bool {
+	pe, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && (pe.Code == "22021" || pe.Code == "22P05")
 }
 
 // messageOf extrae el texto de un error de dominio envuelto (para %w mensajes).
@@ -206,7 +228,8 @@ func capitalize(s string) string {
 	if s == "" {
 		return s
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 // parseID extrae y valida el UUID del parámetro de ruta "id".
@@ -237,7 +260,21 @@ func (h *Handlers) GetOrg(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
+	org.NotifyWebhookURL = h.urlDeAviso(r, org.NotifyWebhookURL)
 	httpx.JSON(w, r, http.StatusOK, org)
+}
+
+// urlDeAviso deja la dirección de un aviso solo a quien administra: la de Slack o Discord
+// lleva dentro su contraseña. A los demás —miembros y tokens— les queda el host.
+func (h *Handlers) urlDeAviso(r *http.Request, raw string) string {
+	if raw == "" || h.humanHasRole(r, "admin", "owner") {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "…"
+	}
+	return u.Scheme + "://" + u.Host + "/…"
 }
 
 type updateOrgRequest struct {
@@ -303,6 +340,9 @@ type projectWithSecret struct {
 	domain.Project
 	WebhookSecret string `json:"webhook_secret,omitempty"`
 	WebhookURL    string `json:"webhook_url,omitempty"`
+	// GitHubAvailable: esta instalación puede conectar repositorios de GitHub, así que el
+	// panel puede ofrecerlo.
+	GitHubAvailable bool `json:"github_available,omitempty"`
 }
 
 // CreateProject crea un proyecto y devuelve, UNA sola vez, el secreto del webhook
@@ -360,6 +400,9 @@ func (h *Handlers) ListProjects(w http.ResponseWriter, r *http.Request) {
 	if ps == nil {
 		ps = []domain.Project{}
 	}
+	for i := range ps {
+		ps[i].NotifyWebhookURL = h.urlDeAviso(r, ps[i].NotifyWebhookURL)
+	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"projects": ps})
 }
 
@@ -381,10 +424,12 @@ func (h *Handlers) GetProject(w http.ResponseWriter, r *http.Request) {
 		if secret, sErr := h.svc.ProjectWebhookSecret(r.Context(), id); sErr == nil && secret != "" {
 			httpx.JSON(w, r, http.StatusOK, projectWithSecret{
 				Project: p, WebhookSecret: secret, WebhookURL: h.svc.WebhookURL(),
+				GitHubAvailable: h.svc.GitHubEnabled(),
 			})
 			return
 		}
 	}
+	p.NotifyWebhookURL = h.urlDeAviso(r, p.NotifyWebhookURL)
 	httpx.JSON(w, r, http.StatusOK, p)
 }
 
@@ -527,6 +572,7 @@ func (h *Handlers) UpdateProject(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
+	p.NotifyWebhookURL = h.urlDeAviso(r, p.NotifyWebhookURL)
 	httpx.JSON(w, r, http.StatusOK, p)
 }
 
@@ -1177,10 +1223,24 @@ func (h *Handlers) RestoreServiceBackup(w http.ResponseWriter, r *http.Request) 
 // Uso / facturación
 // ---------------------------------------------------------------------------
 
-// GetUsage devuelve el uso agregado del tenant en el periodo (?from=&to=).
+// GetUsage devuelve el uso agregado del tenant en el periodo (?from=&to=), entero o
+// repartido por proyecto (?group_by=project).
 func (h *Handlers) GetUsage(w http.ResponseWriter, r *http.Request) {
-	from, to := periodFromQuery(r)
-	agg, err := h.svc.UsageSummary(r.Context(), from, to)
+	from, to, err := periodFromQuery(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	summary := h.svc.UsageSummary
+	switch r.URL.Query().Get("group_by") {
+	case "":
+	case "project":
+		summary = h.svc.UsageByProject
+	default:
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("group_by only accepts project."))
+		return
+	}
+	agg, err := summary(r.Context(), from, to)
 	if err != nil {
 		httpx.Fail(w, r, toAPIError(err))
 		return
@@ -1193,7 +1253,11 @@ func (h *Handlers) GetUsage(w http.ResponseWriter, r *http.Request) {
 
 // GetUsageDetail lista los registros de uso del tenant en el periodo.
 func (h *Handlers) GetUsageDetail(w http.ResponseWriter, r *http.Request) {
-	from, to := periodFromQuery(r)
+	from, to, err := periodFromQuery(r)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
 	recs, err := h.svc.UsageDetail(r.Context(), from, to, queryLimit(r))
 	if err != nil {
 		httpx.Fail(w, r, toAPIError(err))
@@ -1296,18 +1360,24 @@ func queryCursor(r *http.Request) string {
 	return strings.TrimSpace(r.URL.Query().Get("cursor"))
 }
 
-// periodFromQuery parsea ?from= y ?to= (RFC3339). Vacíos -> último mes.
-func periodFromQuery(r *http.Request) (time.Time, time.Time) {
-	var from, to time.Time
-	if v := r.URL.Query().Get("from"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			from = t
+// periodFromQuery lee ?from= y ?to= (RFC3339). Sin ellos, el último mes hasta ahora. Una
+// fecha mal escrita es un error: se ignoraba, y lo que se contestaba eran las cifras de
+// otro periodo.
+func periodFromQuery(r *http.Request) (from, to time.Time, err error) {
+	for name, dst := range map[string]*time.Time{"from": &from, "to": &to} {
+		v := r.URL.Query().Get(name)
+		if v == "" {
+			continue
+		}
+		if *dst, err = time.Parse(time.RFC3339, v); err != nil {
+			return from, to, httpx.ErrBadRequest.WithMessage("Dates must look like 2026-01-31T00:00:00Z.")
 		}
 	}
-	if v := r.URL.Query().Get("to"); v != "" {
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			to = t
-		}
+	if to.IsZero() {
+		to = time.Now().UTC()
 	}
-	return from, to
+	if from.IsZero() {
+		from = to.AddDate(0, -1, 0)
+	}
+	return from, to, nil
 }

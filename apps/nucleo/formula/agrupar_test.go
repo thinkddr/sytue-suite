@@ -83,9 +83,9 @@ func TestPercentOf(t *testing.T) {
 
 func TestTrimRange(t *testing.T) {
 	d := datosHoja{"B2": 1.0, "C2": 2.0, "B4": 3.0, "C4": 4.0}
-	igual(t, rect(t, "=TRIMRANGE(A1:D5)", 3, 2, d, nil), [][]any{{1.0, 2.0}, {"", ""}, {3.0, 4.0}})
+	igual(t, rect(t, "=TRIMRANGE(A1:D5)", 3, 2, d, nil), [][]any{{1.0, 2.0}, {0.0, 0.0}, {3.0, 4.0}})
 	d2 := datosHoja{"B2": 1.0, "B4": 2.0}
-	igual(t, rect(t, "=TRIMRANGE(A1:B5,1,0)", 4, 2, d2, nil)[:1], [][]any{{"", 1.0}})
+	igual(t, rect(t, "=TRIMRANGE(A1:B5,1,0)", 4, 2, d2, nil)[:1], [][]any{{0.0, 1.0}})
 	igual(t, rect(t, "=TRIMRANGE(A1:B5,0,3)", 5, 1, d2, nil)[1:2], [][]any{{1.0}})
 	if v := uno1(t, "=TRIMRANGE(A1:B2)", nil, nil); v != "#CALC!" {
 		t.Errorf("todo en blanco: %v", v)

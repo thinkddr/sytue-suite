@@ -25,8 +25,8 @@ const ventana = (mas: Partial<Ventana> = {}): Ventana => ({
   desde: 0,
   ...mas,
 });
-const puestas = (v: Ventana) => {
-  const si = lasPuestas(v, paginas);
+const puestas = (v: Ventana, vecinas = 2) => {
+  const si = lasPuestas(v, paginas, vecinas);
   const son = paginas.map((p) => p.numero).filter(si);
   return [son[0], son.at(-1), son.length];
 };
@@ -37,11 +37,12 @@ afterEach(() => {
 });
 
 test('de un documento largo solo están puestas las páginas de alrededor', () => {
-  // En los 768 de alto de la ventana de las pruebas caben dos a medias.
-  expect(puestas(ventana())).toEqual([94, 106, 13]);
+  // En media ventana de las pruebas, 384 de alto, no cabe una entera: la suya y dos más.
+  expect(puestas(ventana())).toEqual([97, 103, 7]);
+  expect(puestas(ventana(), 1)).toEqual([98, 102, 5]);
   // Alejando caben más, y de dos en dos, el doble.
-  expect(puestas(ventana({ zoom: 0.25 }))).toEqual([90, 110, 21]);
-  expect(puestas(ventana({ dosPaginas: true }))).toEqual([92, 108, 17]);
+  expect(puestas(ventana({ zoom: 0.25 }))).toEqual([95, 105, 11]);
+  expect(puestas(ventana({ dosPaginas: true }))).toEqual([96, 104, 9]);
 });
 
 test('ni lo que se selecciona ni donde se escribe se quita al alejarse', () => {
@@ -50,7 +51,7 @@ test('ni lo que se selecciona ni donde se escribe se quita al alejarse', () => {
   const [de, a] = [...document.querySelectorAll('p')].map((p) => p.firstChild!);
   document.getSelection()!.setBaseAndExtent(a!, 2, de!, 0); // hacia atrás
   document.querySelectorAll('input')[2]!.focus();
-  const si = lasPuestas(ventana(), paginas);
+  const si = lasPuestas(ventana(), paginas, 2);
   expect([19, 20, 22, 24, 25, 39, 40, 41].map(si)).toEqual([
     false,
     true,

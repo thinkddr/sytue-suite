@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -63,6 +62,7 @@ func (p *Pantalla) montarEquipos() {
 	q.AlNuevaCarpeta = p.pedirCarpetaEquipo
 	q.AlSubir = p.subirAEquipo
 	q.AlMiembros = func() { p.pedirMiembros() }
+	q.AlPapelera = func() { p.abrirPapeleraDeEquipo() }
 	q.AlRenombrar = p.pedirRenombrarUnidad
 	q.AlArchivar = func() { go p.archivarUnidad() }
 	q.AlReintentarDetalle = func() { go p.cargarUnidad() }
@@ -113,6 +113,11 @@ func (p *Pantalla) cargarUnidad() {
 	defer cancelar()
 	c, err := p.svc.TeamDriveChildren(ctx, id, carpeta, "")
 	els := DeHijos(api.Children{Folders: c.Folders, Files: c.Files})
+	if c.NextCursor == "" {
+		// El servicio pagina por `lower(name)`: «informe 10» antes que «informe 2». Si la
+		// carpeta ha llegado entera, se ordena como «Mi unidad».
+		Ordenar(els, OrdenDelServicio, p.tr.Locale())
+	}
 	enHilo(func() {
 		if q.Abierta == nil || q.Abierta.ID != id || q.carpetaEquipo() != carpeta {
 			return
@@ -317,7 +322,8 @@ func (p *Pantalla) pedirBorrarDeEquipo(el Elemento) {
 					p.avisar(ui.AvisoPeligro, p.tr.T("team.delete.failed", nil), "")
 					return
 				}
-				p.avisar(ui.AvisoExito, p.tr.T("team.delete.done", i18n.Vars{"name": el.Nombre}), "")
+				p.avisarCon(ui.AvisoExito, p.tr.T("team.delete.done", i18n.Vars{"name": el.Nombre}), "",
+					func() { p.restaurarEnEquipo(id, el) })
 				p.cargarUnidad()
 			}()
 		})
@@ -339,19 +345,23 @@ func (p *Pantalla) subirAEquipo() {
 		q.Subiendo = true
 		p.Repintar()
 		go func() {
-			ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Minute)
-			defer cancelar()
-			fallidos := 0
+			ctx := context.Background() // el plazo es de cada fichero (conPlazo)
+			var fallidos []string
+			clave := "team.upload.partial"
 			for _, e := range entradas {
 				if err := subirAEquipoUno(ctx, p.svc, id, carpeta, e); err != nil {
-					fallidos++
+					fallidos = append(fallidos, e.nombre())
+					if motivoDe(err) == esperaSitio {
+						clave = "files.upload.quota"
+					}
 				}
 			}
 			enHilo(func() { q.Subiendo = false; p.Repintar() })
-			if fallidos == 0 {
+			if len(fallidos) == 0 {
 				p.avisar(ui.AvisoExito, p.tr.T("team.upload.done", i18n.Vars{"count": len(entradas)}), "")
 			} else {
-				p.avisar(ui.AvisoPeligro, p.tr.T("team.upload.partial", i18n.Vars{"uploaded": len(entradas) - fallidos, "count": len(entradas)}), "")
+				p.avisar(ui.AvisoPeligro, p.tr.T(clave, i18n.Vars{"uploaded": len(entradas) - len(fallidos), "count": len(entradas)}),
+					primerosNombres(p.tr, fallidos))
 			}
 			p.cargarUnidad()
 		}()
@@ -364,6 +374,8 @@ func subirAEquipoUno(ctx context.Context, svc *api.Drive, id, carpeta string, e 
 		return err
 	}
 	defer func() { _ = r.Close() }()
+	ctx, soltar := conPlazo(ctx, tamano)
+	defer soltar()
 	nombre := e.nombre()
 	_, err = svc.UploadTeamDrive(ctx, id, carpeta, nombre, TipoDe(nombre), r, tamano)
 	return err
@@ -388,7 +400,7 @@ func (p *Pantalla) descargarDeEquipo(el Elemento) {
 // guardarDescarga baja un fichero a la carpeta de descargas y avisa de dónde quedó.
 // La comparten las unidades de equipo y las nubes personales.
 func (p *Pantalla) guardarDescarga(nombre string, abrir func(context.Context) (io.ReadCloser, error)) {
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), -1)
 	defer cancelar()
 	cuerpo, err := abrir(ctx)
 	var ruta string

@@ -191,7 +191,7 @@ func (p *Pantalla) filaRecordada(r api.NoteReminder, v tema.Variante) fyne.Canva
 	}
 	return container.New(ui.Margen{Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5), Izq: tema.Espacio(2), Der: tema.Espacio(2)},
 		container.New(&filaElastica{hueco: tema.Espacio(2), elastico: 1},
-			celdaFila(Icono(iconos.Campana, 14, "text-subtle", v)),
+			celdaFila(Icono(iconos.Campana, GlifoLista, "text-subtle", v)),
 			container.New(ui.Columna{}, texto...),
 			indicadorRecordatorio(p.tr, r, cambiar, v)))
 }

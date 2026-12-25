@@ -366,7 +366,10 @@ func ganaRegistro(est EstadoProteccion, op Op) bool {
 //nolint:gocognit,gocyclo // una pasada por ámbito protegido; trocearla esconde el orden de las reglas.
 func (c *evaluador) transicion(prev, nuevo *libro) error {
 	prevA, nuevoA := prev.ambitos(), nuevo.ambitos()
-	ajenas := &ajenasLibro{prev: prev, nuevo: nuevo}
+	// Con una hoja renombrada, el contenido se compara contra el libro de antes ya con ese
+	// nombre (proteccion_renombrar.go); la estructura, contra el de verdad.
+	seguido := prev.trasRenombrar(nuevo)
+	ajenas := &ajenasLibro{prev: seguido, nuevo: nuevo}
 	for ambito, pp := range prevA {
 		np, sigue := nuevoA[ambito]
 		incl := claveEnClaro(np)
@@ -405,7 +408,11 @@ func (c *evaluador) transicion(prev, nuevo *libro) error {
 			delete(c.claves, ambito)
 		}
 		if !aut {
-			if contenidoProtegido(ambito, prev, nuevo, pp, np, c.p.Quien, ajenas) != nil {
+			antes := seguido
+			if ambito == AmbitoLibro {
+				antes = prev
+			}
+			if contenidoProtegido(ambito, antes, nuevo, pp, np, c.p.Quien, ajenas) != nil {
 				return c.denegar(ambito) // con contraseña presentada y mala, lo dice
 			}
 		}

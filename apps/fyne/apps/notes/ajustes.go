@@ -394,8 +394,7 @@ func (p *Pantalla) enlacePublico(c *Cuaderno, visibilidad string) string {
 func (p *Pantalla) filaEnlacePublico(enlace string, v tema.Variante) fyne.CanvasObject {
 	t := p.tr.T
 	copiar := ui.NuevoBoton(t("public.copyLink", nil), func() {
-		fyne.CurrentApp().Clipboard().SetContent(enlace)
-		p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, t("public.copied", nil), ""))
+		p.copiarNota(enlace, "public.copied")
 	}).Con(ui.Secundario, ui.TallaSM)
 	texto := lineaTok(enlace, tema.TextoSM, ui.Normal, "text-muted", v)
 	return enCajaDe(tema.Color("bg-subtle", v), RellenoOpcion,

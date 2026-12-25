@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"syscall"
 	"time"
@@ -27,9 +28,9 @@ import (
 	"git.sytue.eu/sytue/one/services/cloud/internal/store"
 )
 
-// DeployNotifier es el ÚNICO consumidor del outbox del canal "cloud" (el outbox
-// es de un solo consumidor lógico: quien procesa un evento lo marca; dos
-// Dispatchers competirían). Por eso entrega DOS cosas en un solo Handle:
+// DeployNotifier es el consumidor del outbox del canal "cloud" para todo lo que no son
+// órdenes del controlador (noticeEvents; quien procesa un evento lo marca, así que dos
+// Dispatchers con los mismos tipos competirían). Por eso entrega DOS cosas en un solo Handle:
 //  1. el aviso legado por notify_webhook_url de proyecto/organización cuando un
 //     deployment pasa a ready/error (dedupe por (deployment_id, status));
 //  2. el enrutado por alert_policies de los 4 eventos de alerta (deploy
@@ -72,6 +73,7 @@ func (s *Service) RunDeployNotifier(ctx context.Context) error {
 	}
 	disp := events.NewDispatcher(s.pstore.Pool(), n.Handle, events.DispatcherConfig{
 		Channels: []events.Channel{EventChannel},
+		Types:    noticeEvents,
 		// Acota el radio de un endpoint muerto (black-hole). El drain reordena por
 		// created_at, así que el evento fallido más antiguo se re-selecciona en cada
 		// ciclo hasta agotar intentos; con el default (10 × ~10s) eso son ~100s de
@@ -140,7 +142,7 @@ func (n *DeployNotifier) commentPreview(ctx context.Context, ev events.Event) er
 		return nil // el repo del proyecto no es de github.com: no-op
 	}
 	// Token efímero de la instalación (no se persiste); reintentable si falla.
-	token, _, err := n.gh.InstallationToken(ctx, pv.InstallationID)
+	token, _, err := n.gh.InstallationToken(ctx, pv.InstallationID, repo)
 	if err != nil {
 		return err
 	}
@@ -165,9 +167,9 @@ func (n *DeployNotifier) commentPreview(ctx context.Context, ev events.Event) er
 
 // previewCommentBody arma el cuerpo del comentario de preview: sobrio, sin
 // adornos (design-system: nada de AI slop), con el marcador oculto delante.
-func previewCommentBody(url string) string {
-	return fmt.Sprintf("%s\n### Sytue Cloud — Preview del PR\n\nPreview desplegada: %s\n\nSe actualiza en cada push a este PR.",
-		previewCommentMarker, url)
+func previewCommentBody(direccion string) string {
+	return fmt.Sprintf("%s\n### Sytue DevX — Preview del PR\n\nPreview desplegada: %s\n\nSe actualiza en cada push a este PR.",
+		previewCommentMarker, direccion)
 }
 
 // handleDeployNotify entrega el aviso legado por notify_webhook_url (proyecto >
@@ -311,7 +313,7 @@ func alertMailText(p alertPayload) (subject, body string) {
 	if quien == "" {
 		quien = p.ProjectID
 	}
-	subject = "Sytue Cloud · " + p.Event
+	subject = "Sytue DevX · " + p.Event
 	if quien != "" {
 		subject += " · " + quien
 	}
@@ -347,34 +349,49 @@ func alertMailText(p alertPayload) (subject, body string) {
 		}
 		fmt.Fprintf(&b, "%s: %d %% del límite de %s\n", recurso, p.UsedPercent, p.FromSize)
 	}
-	b.WriteString("\n— Sytue Cloud\n")
+	b.WriteString("\n— Sytue DevX\n")
 	return subject, b.String()
 }
 
-// postJSON envía payload como POST JSON a url con el cliente anti-SSRF. Es el
+// endpointErr describe un envío fallido sin la URL: la de un webhook ES la credencial (en
+// Slack, Discord y casi todos, quien la tiene puede publicar), y este error acaba en los
+// registros y en la fila del evento.
+func endpointErr(rawURL string, err error) error {
+	host := "destino"
+	if u, perr := url.Parse(rawURL); perr == nil && u.Host != "" {
+		host = u.Host
+	}
+	// *url.Error repite la URL entera en su mensaje: se queda solo con la causa.
+	if ue, ok := errors.AsType[*url.Error](err); ok {
+		err = ue.Err
+	}
+	return fmt.Errorf("webhook %s: %w", host, err)
+}
+
+// postJSON envía payload como POST JSON a target con el cliente anti-SSRF. Es el
 // emisor genérico compartido por el aviso de deploy y las alertas. Devuelve error
 // (reintentable) ante fallo de red o respuesta no 2xx.
-func (n *DeployNotifier) postJSON(ctx context.Context, url, userAgent string, payload any) error {
+func (n *DeployNotifier) postJSON(ctx context.Context, target, userAgent string, payload any) error {
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return endpointErr(target, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := n.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("webhook %s: %w", url, err)
+		return endpointErr(target, err)
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 		_ = resp.Body.Close()
 	}()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("webhook %s devolvió %d", url, resp.StatusCode)
+		return endpointErr(target, fmt.Errorf("devolvió %d", resp.StatusCode))
 	}
 	return nil
 }
@@ -459,6 +476,9 @@ func (n *DeployNotifier) routeAlerts(ctx context.Context, ev events.Event) error
 	if err != nil {
 		return err
 	}
+	// Un canal muerto no puede dejar sin aviso a los demás: con «vuelve al primer fallo»,
+	// las políticas de detrás se quedaban esperando hasta agotar los reintentos.
+	var errs []error
 	for _, p := range policies {
 		// Defensa en profundidad: el canal se validó al fijarlo; revalidar aquí
 		// (por host en un webhook, por forma en un `mailto:`).
@@ -476,11 +496,12 @@ func (n *DeployNotifier) routeAlerts(ctx context.Context, ev events.Event) error
 		}
 		if err := n.deliver(ctx, p.ChannelURL, payload); err != nil {
 			_ = n.st.ReleaseAlertDelivery(ctx, ev.Tenant, p.ID, eventID)
-			return err
+			errs = append(errs, err)
+			continue
 		}
 		log.From(ctx).Info("alerta enviada", "tenant", ev.Tenant, "event", alertEvent, "policy", p.ID)
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // resolveAlertPayload extrae del evento el proyecto afectado y el cuerpo de la

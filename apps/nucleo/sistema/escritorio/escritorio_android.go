@@ -249,7 +249,7 @@ func avisar(a Aviso) error {
 		return sistema.ErrSinJava
 	}
 	textos := []*C.char{
-		C.CString(canalAvisos), C.CString(a.Nombre), C.CString(EnlaceDeAviso(a.Esquema, apuntar(a.AlPulsar), a.Destino)),
+		C.CString(canalAvisos), C.CString(a.Nombre), C.CString(EnlaceDeAviso(a.Esquema, apuntar(a), a.Destino)),
 		C.CString(a.Titulo), C.CString(a.Cuerpo),
 	}
 	defer func() {

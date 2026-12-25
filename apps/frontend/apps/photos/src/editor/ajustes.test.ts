@@ -76,6 +76,20 @@ for (const c of edicion.historial)
     expect(h.deshechos).toHaveLength(c.rehacibles);
   });
 
+test('un cambio de varios pasos se deshace y se rehace de una vez', () => {
+  const antes = receta(['giro:90', 'exposicion:0.3']);
+  let h = editar(historialDe(antes), conFiltro(antes, 'vivido'));
+  h = editar(h, conValor(h.receta, 'saturacion', 0.5));
+  h = editar(h, girada(h.receta));
+  h = deshacer(h);
+  // El giro y el retoque son de un paso; el filtro, no: vuelve a la exposición de antes.
+  h = deshacer(h);
+  expect(DESLIZADORES.map((d) => valorDe(h.receta, d))).toEqual([0.1, 0.2, 0, 0]);
+  h = deshacer(editar(historialDe(antes), conFiltro(antes, 'vivido')));
+  expect(h.receta).toEqual(antes);
+  expect(filtroDe(rehacer(h).receta)).toBe('vivido');
+});
+
 for (const c of edicion.pegar)
   test(`pegar ajustes: ${c.nombre}`, () => {
     const destino = receta(c.destino);

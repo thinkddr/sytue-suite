@@ -12,7 +12,7 @@ func (a *App) atras() bool {
 	case a.vis != nil:
 		a.salirDelVisor()
 	case a.pub.capa != nil:
-		a.cerrarPublica()
+		a.cerrarPublicaYVolver()
 	case a.marcas().seleccion != nil:
 		a.salirDeSeleccion()
 	case a.ruta == RutaAlbum:

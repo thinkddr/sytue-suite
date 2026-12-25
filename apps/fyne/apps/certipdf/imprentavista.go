@@ -47,11 +47,7 @@ func (a *panelImprenta) vista() fyne.CanvasObject {
 	ancho := anchoUtil()
 	partes := []fyne.CanvasObject{etiquetado(a.t("pdf.poster.paper"), ancho, a.selectorDePapel(ancho)), a.vistaEnTintas(ancho)}
 	if a.fallo != "" {
-		otra := mandoDe(&a.mandos, "reintentar", func() *Accion {
-			return paraElDedo(botonPanel(a.t("pdf.retry"), tema.TextoXS, tema.Espacio(1.5), func() { a.leer(); a.rehacer() }))
-		})
-		partes = append(partes, apilar(tema.Espacio(2),
-			ui.NuevoParrafo(a.fallo, tema.TextoXS, ui.Normal, "danger-text", varianteDeAhora()).A(ancho), container.New(alPrincipio{}, otra)))
+		partes = append(partes, a.l.falloYReintentar(&a.mandos, a.fallo, func() { a.leer(); a.rehacer() }))
 	}
 	if a.leyendo {
 		partes = append(partes, textoDeDialogo(a.t("pdf.ai.working"), ancho))
@@ -191,7 +187,6 @@ func (a *panelImprenta) opciones(ancho float32) fyne.CanvasObject {
 func (a *panelImprenta) campoDeLimite(x limiteDeImprenta, ancho float32) fyne.CanvasObject {
 	e := mandoDe(&a.mandos, x.campo, func() *ui.Entrada {
 		e := nuevoCampoPanel("", tema.Espacio(1), tema.RadioMD, ancho)
-		e.Propia.Tactil = ui.EsTactil()
 		e.Rotulo = a.t(x.clave)
 		e.AlEnfocar = func(dentro bool) {
 			if !dentro {

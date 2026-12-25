@@ -30,8 +30,18 @@ test('serializeTsv/parseTsv: ida y vuelta, tabs/saltos internos y bordes', () =>
   const tsv = serializeTsv(grid);
   expect(tsv).toBe('A\tB\tC\n1\t2\t3');
   expect(parseTsv(tsv)).toEqual(grid);
-  // Un tab/salto dentro de una celda se aplana (las celdas son de una línea).
-  expect(serializeTsv([['a\tb', 'c\nd']])).toBe('a b\tc d');
+  // Con un tabulador o un salto dentro, la celda va entre comillas, como en Excel. Unas
+  // comillas sin nada de eso son del texto.
+  const raros = [
+    ['a\tb', 'dijo "sí"\ny se fue', ''],
+    ['"hola"', '""', 'final\n'],
+  ];
+  expect(serializeTsv(raros)).toBe('"a\tb"\t"dijo ""sí""\ny se fue"\t\n"hola"\t""\t"final\n"');
+  expect(parseTsv(serializeTsv(raros))).toEqual(raros);
+  expect(parseTsv('"sin cerrar\tb\n1\t2')).toEqual([
+    ['"sin cerrar', 'b'],
+    ['1', '2'],
+  ]);
   // Salto final (lo añaden los portapapeles) se ignora; una sola celda; vacío.
   expect(parseTsv('a\tb\n')).toEqual([['a', 'b']]);
   expect(parseTsv('x')).toEqual([['x']]);
@@ -46,7 +56,7 @@ test('shiftCellHtml: ajusta refs de fórmula conservando formato; literal intact
   expect(shiftCellHtml('=SUMA(A1:A3)', 2, 0)).toBe('=SUMA(C1:C3)');
   expect(shiftCellHtml('hola', 3, 3)).toBe('hola'); // literal no se toca
   expect(shiftCellHtml('', 1, 1)).toBe(''); // vacía
-  expect(shiftCellHtml('=A1', 0, -1)).toBe('#REF!'); // fuera de rejilla → literal #REF!
+  expect(shiftCellHtml('=A1', 0, -1)).toBe('=#REF!'); // fuera de rejilla
   // Alineación + cursiva se conservan al desplazar.
   expect(shiftCellHtml('<div style="text-align: right;"><i>=A1</i></div>', 1, 0)).toBe(
     '<div style="text-align: right;"><i>=B1</i></div>',
@@ -111,7 +121,12 @@ test('cellStyleCss: propiedades CSS correctas y SIN background (lo gestiona el l
   expect(cellStyleCss({ u: true, s: true })).toEqual({
     textDecorationLine: 'underline line-through',
   });
-  expect(cellStyleCss({ wrap: true })).toEqual({ whiteSpace: 'normal', wordBreak: 'break-word' });
+  expect(cellStyleCss({ wrap: true })).toEqual({
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+    lineHeight: '1.25',
+    paddingBlock: '3px',
+  });
   expect(cellStyleCss({ valign: 'bottom' })).toEqual({
     display: 'flex',
     flexDirection: 'column',

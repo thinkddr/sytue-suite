@@ -4,7 +4,6 @@
 package certipdf
 
 import (
-	"context"
 	"encoding/base64"
 	"maps"
 	"slices"
@@ -94,15 +93,8 @@ func (x *papelDeImprenta) enCampos(c map[string]string) {
 }
 
 type panelImprenta struct {
+	informeDelDocumento[motor.InformeDeImprenta]
 	l *PanelLateral
-	// de es el documento por el que se ha preguntado.
-	de      *Contenido
-	informe *motor.InformeDeImprenta
-	fallo   string
-	leyendo bool
-	// parar deja la pregunta en vuelo, y turno dice cuál es la última.
-	parar context.CancelFunc
-	turno int
 	// enTintas es la vista de las páginas como en la imprenta, si está puesta.
 	enTintas *tintasPuestas
 
@@ -140,49 +132,22 @@ func (p *Pantalla) abrirImprenta() {
 	p.abrirPanel(PanelImprenta)
 }
 
-// leer pide `op: comprobar-imprenta`. Lo que se hubiera preguntado antes ya no vale.
+// leer pide `op: comprobar-imprenta`.
 func (a *panelImprenta) leer() {
-	p := a.l.pant
 	a.de, a.sitio = a.l.c, nil
-	if p == nil || p.doc == nil {
-		return
-	}
-	if a.parar != nil {
-		a.parar()
-	}
-	ctx, parar := context.WithTimeout(p.ctx, plazo)
-	a.parar, a.leyendo, a.fallo = parar, true, ""
-	a.turno++
-	doc, turno := p.doc, a.turno
 	campos := maps.Clone(a.limites)
 	campos["op"] = "comprobar-imprenta"
 	if a.papel != perfilAjeno && a.papel != "" {
 		campos["condicion"] = a.papel
 	}
-	go func() {
-		defer parar()
-		var inf motor.InformeDeImprenta
-		err := doc.Leer(ctx, "/pdf/tools", campos, &inf)
-		//nolint:contextcheck // volver a preguntar es otra pregunta: no va con el plazo de esta.
-		fyne.Do(func() {
-			defer p.avisarRed()
-			if p.doc != doc || a.turno != turno {
-				return
-			}
-			a.leyendo = false
-			if err != nil {
-				a.fallo = p.mensajeDeError(err, "pdf.error.open")
-			} else {
-				a.informe = &inf
-			}
-			if !a.elegido && a.papel != "" && inf.Condicion != "" {
-				a.papel = "" // el documento ya dice para cuál es, y su tope de tinta es otro
-				a.leer()
-				a.otroPapel()
-			}
-			a.rehacer()
-		})
-	}()
+	a.preguntar(a.l.pant, "/pdf/tools", campos, func() {
+		if !a.elegido && a.papel != "" && a.fallo == "" && a.informe.Condicion != "" {
+			a.papel = "" // el documento ya dice para cuál es, y su tope de tinta es otro
+			a.leer()
+			a.otroPapel()
+		}
+		a.rehacer()
+	})
 }
 
 // elegirPapel es el del selector.
@@ -266,37 +231,8 @@ func (a *panelImprenta) ponerLimite(x limiteDeImprenta, e *ui.Entrada) {
 
 // mirar lleva a un sitio y lo enmarca.
 func (a *panelImprenta) mirar(s motor.SitioDeImprenta) {
-	p := a.l.pant
 	a.sitio = &s
-	var caja Rect
-	if s.Rect != nil {
-		caja = *s.Rect
-	}
-	p.verZona(s.Pagina, caja, true)
-	if p.PanelAbierto { // en el teléfono tapa la página
-		p.PanelAbierto = false
-		p.Recomponer()
-	}
-}
-
-// marcaDeImprenta es el marco del sitio que se mira, si está en esa página.
-func (p *Pantalla) marcaDeImprenta(pag Pagina) []Marca {
-	if p.panel == nil || p.panel.on != PanelImprenta {
-		return nil
-	}
-	s := p.panel.imprentaP.sitio
-	if s == nil || s.Rect == nil || s.Pagina != pag.Numero-1 {
-		return nil
-	}
-	const aire = 2 // una raya fina no tiene ni alto
-	r, c := *s.Rect, pag.Caja
-	marco := Rect{max(r[0]-aire, c[0]), max(r[1]-aire, c[1]), min(r[2]+aire, c[2]), min(r[3]+aire, c[3])}
-	if marco[0] >= marco[2] || marco[1] >= marco[3] {
-		return nil
-	}
-	x := &cajaDeEtiqueta{dibujoDeCaja: dibujoDeCaja{papel: p.papel}}
-	x.ExtendBaseWidget(x)
-	return []Marca{{Rect: marco, objeto: x}}
+	a.l.pant.verSitio(sitioDelPanel{s.Pagina, s.Rect})
 }
 
 // ---- Los textos ----
@@ -355,15 +291,8 @@ func (a *panelImprenta) rehacer() {
 
 // trasComponer: lo que se pulsó puede haber dejado de estar, y el teclado no se pierde.
 func (a *panelImprenta) trasComponer() {
-	if a == nil || a.l.on != PanelImprenta || a.marco == nil {
-		return
-	}
-	c := fyne.CurrentApp().Driver().CanvasForObject(a.marco)
-	if c == nil || c.Focused() == nil || !a.mandos.perdido(c.Focused()) {
-		return
-	}
-	if f, es := a.mandos.puestos["papel"].(fyne.Focusable); es {
-		ui.Enfocar(c, f)
+	if a != nil && a.l.on == PanelImprenta && a.marco != nil {
+		a.mandos.noPerderElFoco(a.marco, "papel")
 	}
 }
 

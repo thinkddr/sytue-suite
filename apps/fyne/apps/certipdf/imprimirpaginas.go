@@ -7,12 +7,14 @@ import (
 	"strconv"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
-// «Imprimir páginas…»: cuáles, y si van con los comentarios. Es `ImprimirPaginas.tsx`.
+// «Imprimir páginas…»: cuáles, si van con los comentarios y si van como imagen. Es `ImprimirPaginas.tsx`.
 
 // loQueSeImprime es lo que sale en el papel además de la página.
 var loQueSeImprime = [...]struct {
@@ -46,14 +48,16 @@ func (q *queSeImprime) en(campos map[string]string) map[string]string {
 
 type dialogoImprimir struct {
 	dialogoDePaginas
-	paginas *campoDePaginas
-	que     queSeImprime
+	paginas    *campoDePaginas
+	que        queSeImprime
+	comoImagen bool
 }
 
 // nuevoDialogoImprimir propone la página que se mira.
 func nuevoDialogoImprimir(a *dialogoAbierto) *dialogoImprimir {
-	d := &dialogoImprimir{dialogoDePaginas: dialogoDePaginas{a: a}, paginas: nuevoCampoDePaginas(a.p.Contenido.Total, func() {})}
-	d.paginas.entrada.PonerTexto(strconv.Itoa(a.p.PaginaActual))
+	d := &dialogoImprimir{dialogoDePaginas: dialogoDePaginas{a: a}, paginas: a.campoConCuales()}
+	d.paginas.rehacer = func() {}
+	d.paginas.poner(strconv.Itoa(a.p.PaginaActual))
 	d.paginas.rehacer = a.rehacer // aún no había nada que rehacer
 	return d
 }
@@ -63,10 +67,17 @@ func (d *dialogoImprimir) vista(ancho float32) fyne.CanvasObject {
 	_, bien := d.paginas.cuantas()
 	d.pie(a.t("pdf.menu.print"), !bien, func() {
 		campos := d.que.en(d.paginas.en(map[string]string{}))
+		if d.comoImagen {
+			campos["imagen"] = "1"
+		}
 		a.cerrar()
 		a.p.imprimirPaginas(campos)
 	})
-	return d.montar(d.paginas.vista(a.p.tv, "", ancho), d.que.vista(a, ancho))
+	imagen := casillaDeDialogo(a.t("pdf.print.asImage"), d.comoImagen, ancho, func(si bool) { d.comoImagen = si })
+	return d.montar(
+		d.paginas.vista(a.p.tv, "", ancho), d.que.vista(a, ancho),
+		container.New(ui.Columna{Hueco: tema.Espacio(1)}, imagen, notaDialogo(a.t("pdf.print.asImage.note"), ancho)),
+	)
 }
 
 // pedirPaginasQueImprimir pregunta cuáles.

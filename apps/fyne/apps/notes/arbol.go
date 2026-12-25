@@ -22,10 +22,10 @@ import (
 // Paridad web: la `Rama` de NoteTree.tsx, una nota del árbol del panel de en medio.
 //
 //	fila      `flex items-center gap-1 rounded-md pr-1`, sangría `nivel × 14px`
-//	pliegue   `<IconButton size="sm">` (24) con el chevron de 14, o un hueco `w-6` (24)
-//	botón     `flex-1 items-center gap-1.5 py-1.5 text-base`: glifo de 14, título y meta
-//	          (`text-xs`), chincheta de 12 y un punto de 7 por estado
-//	«…»       `<IconButton size="sm">` con el `ellipsis` de 14, visible al pasar
+//	pliegue   `<IconButton size="sm">` (24) con el chevron de 16, o un hueco `w-6` (24)
+//	botón     `flex-1 items-center gap-1.5 py-1.5 text-base`: glifo de 18, título y meta
+//	          (`text-xs`), chincheta de 14 y un punto de 7 por estado
+//	«…»       `<IconButton size="sm">` con el `ellipsis` de 16, visible al pasar
 //
 // 5,25 + 19,25 + 14 + 5,25 = 43,75, que es lo MEDIDO en producción. Renombrando, el botón
 // deja su sitio al campo (`py-1`, 28,25) y la fila mide eso.
@@ -39,8 +39,8 @@ const (
 	// vertical. Fue `w-7` hasta el 2026-11-30 y la hoja iba 4 px más adentro que su
 	// hermana con hijas.
 	HuecoSinPliegue = 6 * 0.25 * tema.Rem
-	GlifoFilaArbol  = 14
-	GlifoPinArbol   = 12
+	GlifoFilaArbol  = GlifoLista
+	GlifoPinArbol   = 14
 	PuntoArbol      = 2 * 0.25 * tema.Rem
 	// DobleToque es cuánto puede pasar entre los dos clics de un doble clic.
 	DobleToque = 400 * time.Millisecond
@@ -321,7 +321,7 @@ func (f *FilaNotaArbol) Cursor() desktop.Cursor { return desktop.PointerCursor }
 // que el fondo de la fila no parpadee.
 func botonPliegue(rotulo string, plegada bool, alCambiar, alPulsar func()) *botonMas {
 	b := nuevoBotonMas(rotulo, alCambiar)
-	b.Icono, b.TamIcono = iconos.ChevronAbajo, GlifoFilaArbol
+	b.Icono, b.TamIcono = iconos.ChevronAbajo, GlifoAccion
 	if plegada {
 		b.Icono = iconos.ChevronDerecha
 	}

@@ -11,7 +11,6 @@ import { useState } from 'preact/hooks';
 import {
   Button,
   Checkbox,
-  Dropdown,
   EmptyState,
   FieldGroup,
   Icon,
@@ -28,7 +27,9 @@ import type { Notebook } from '@sytue/api-clients';
 import type { Task, TaskState } from '../client/notesApi.js';
 import type { T } from '../i18n/index.js';
 import { MAX_TITULO_TAREA, diaLocal, terminada, vecesTrasladada } from '../client/diario.js';
+import { diaRapido } from '../client/recordatorios.js';
 import { FalloDePagina, VacioDePagina } from './EstadosPagina.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 
 const ESTADOS = [
   ['open', 'filter.unchecked'],
@@ -113,7 +114,7 @@ export function PanelTareas({
             size="sm"
             variant="secondary"
             class="ms-auto"
-            leadingIcon={<Icon name="plus" size={14} />}
+            leadingIcon={<Icon name="plus" size={16} />}
             onClick={onNueva}
           >
             {t('tasks.add')}
@@ -198,7 +199,7 @@ export function PanelTareas({
                         onChange={(e) =>
                           onCambio(x, { checked: (e.target as HTMLInputElement).checked })
                         }
-                        class="border-border h-4 w-4 shrink-0 rounded accent-[var(--sytue-primary)]"
+                        class="border-border size-5 shrink-0 rounded accent-[var(--sytue-primary)]"
                       />
                     </span>
                     <button
@@ -233,7 +234,7 @@ export function PanelTareas({
                           {t('task.tomorrow')}
                         </Button>
                       ) : null}
-                      <Dropdown
+                      <MenuDeAcciones
                         label={t('common.more')}
                         align="end"
                         trigger={(props) => (
@@ -249,7 +250,7 @@ export function PanelTareas({
                         <MenuItem onClick={() => onCambio(x, { cancelled: !x.cancelled_at })}>
                           {t(x.cancelled_at ? 'task.reopen' : 'task.cancel')}
                         </MenuItem>
-                      </Dropdown>
+                      </MenuDeAcciones>
                     </span>
                   </li>
                 ))}
@@ -262,7 +263,7 @@ export function PanelTareas({
   );
 }
 
-/** «Posponer»: mañana con un clic, o el día que se elija. */
+/** «Posponer»: mañana, el lunes o en una semana con un clic, o el día que se elija. */
 export function PosponerModal({
   t,
   abierto,
@@ -298,6 +299,12 @@ export function PosponerModal({
       <div class="grid gap-3">
         <Button variant="secondary" onClick={() => onPick(manana)}>
           {t('task.tomorrow')}
+        </Button>
+        <Button variant="secondary" onClick={() => onPick(diaRapido('lunes'))}>
+          {t('when.nextMonday')}
+        </Button>
+        <Button variant="secondary" onClick={() => onPick(diaRapido('semana'))}>
+          {t('when.in1Week')}
         </Button>
         <FieldGroup label={t('task.postponeDate')} htmlFor="notes-posponer-dia">
           <Input

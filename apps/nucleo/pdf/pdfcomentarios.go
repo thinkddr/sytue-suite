@@ -433,8 +433,8 @@ func (t *traida) dicenLoMismo(propio, ajeno pdfDict) bool {
 
 var sinRetornos = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
-// loQueDice es el texto de un comentario: su /Contents o, si solo trae el texto con
-// formato (/RC), lo que dice.
+// loQueDice es el texto de un comentario: su /Contents; si solo trae el texto con formato
+// (/RC), lo que dice, y si un cuadro de texto no trae ninguno, lo que pinta.
 func (d *PDFDoc) loQueDice(ad pdfDict) string {
 	if s := d.textoDe(ad["Contents"]); s != "" {
 		return s
@@ -444,7 +444,28 @@ func (d *PDFDoc) loQueDice(ad pdfDict) string {
 			return textoSinFormato(raiz.primero("body"))
 		}
 	}
+	if ad["Subtype"] == pdfName("FreeText") {
+		return d.loQuePinta(ad)
+	}
 	return ""
+}
+
+func (d *PDFDoc) loQuePinta(ad pdfDict) string {
+	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}}
+	ap := l.aparienciaNormal(ad)
+	if ap == nil {
+		return ""
+	}
+	datos, err := d.datosDeFlujo(ap)
+	if err != nil {
+		return ""
+	}
+	recursos, _ := d.resolver(ap.Dict["Resources"]).(pdfDict)
+	var renglones []string
+	for _, f := range l.fragmentosEditables(datos, recursos, 0) {
+		renglones = append(renglones, strings.TrimSpace(f.Texto))
+	}
+	return strings.TrimSpace(strings.Join(renglones, "\n"))
 }
 
 func (t *traida) parecidos(a, b pdfObj, prof int) bool {
@@ -537,8 +558,8 @@ func (t *traida) escribir() (map[int]objetoSalida, error) {
 		}
 		pagina := copiaLlana(nodo)
 		pagina["Annots"] = annots
-		if dec, ok := t.doc.declaraPDFA(); ok && transparente && pagina["Group"] == nil && dec.parte != "1" && componentesIntencion(t.doc) == 0 {
-			pagina["Group"] = grupoTransparenciaRGB()
+		if grupo := t.doc.grupoDePDFA(); grupo != nil && transparente && pagina["Group"] == nil {
+			pagina["Group"] = grupo
 		}
 		cambiados[num] = objetoSalida{valor: pagina}
 	}

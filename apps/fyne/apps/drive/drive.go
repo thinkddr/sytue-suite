@@ -81,6 +81,8 @@ type Elemento struct {
 	Ruta string
 	// Purga es cuándo lo borrará solo el servicio. Cero: no hay cuenta atrás.
 	Purga time.Time
+	// SeQueda: está en la papelera y se sabe que no se borra solo (no hay retención).
+	SeQueda bool
 	// Etiqueta es la de sensibilidad del fichero, si lleva: si prohíbe compartir fuera,
 	// el diálogo de compartir lo dice al abrirse y no al fallar.
 	Etiqueta *api.DriveLabel
@@ -137,14 +139,15 @@ func DePapelera(p api.DriveTrash) []Elemento {
 		}
 		return borrado.Add(retencion)
 	}
+	seQueda := func(borrado *time.Time) bool { return retencion <= 0 && borrado != nil }
 	for _, f := range p.Folders {
 		e := DeCarpeta(f)
-		e.Purga = purga(f.DeletedAt)
+		e.Purga, e.SeQueda = purga(f.DeletedAt), seQueda(f.DeletedAt)
 		out = append(out, e)
 	}
 	for _, f := range p.Files {
 		e := DeFichero(f)
-		e.Purga = purga(f.DeletedAt)
+		e.Purga, e.SeQueda = purga(f.DeletedAt), seQueda(f.DeletedAt)
 		out = append(out, e)
 	}
 	return out

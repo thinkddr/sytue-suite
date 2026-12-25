@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/nombres"
 )
@@ -48,12 +49,18 @@ func Guardar(carpeta, nombre string, contenido io.Reader) (string, error) {
 	if nombre == "." || nombre == ".." || nombre == string(filepath.Separator) {
 		nombre = "descarga"
 	}
+	if filepath.Separator == '\\' { // Windows: lo que Drive admite y él no
+		if nombre = nombres.EnWindows(nombre); nombres.ReservadoEnWindows(nombre) {
+			nombre = "_" + nombre
+		}
+	}
 	extension := filepath.Ext(nombre)
 	base := strings.TrimSuffix(nombre, extension)
 	for n := range 1000 {
 		candidato := nombre
 		if n > 0 {
-			candidato = fmt.Sprintf("%s (%d)%s", base, n, extension)
+			numero := fmt.Sprintf(" (%d)%s", n, extension)
+			candidato = recortar(base, maxNombre-len(numero)) + numero
 		}
 		f, err := raiz.OpenFile(candidato, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 		if errors.Is(err, os.ErrExist) {
@@ -66,9 +73,26 @@ func Guardar(carpeta, nombre string, contenido io.Reader) (string, error) {
 		if cerrar := f.Close(); err == nil {
 			err = cerrar
 		}
-		return filepath.Join(carpeta, candidato), err
+		if err != nil {
+			// Lo que se cortó a mitad no se queda en Descargas con cara de estar entero.
+			_ = raiz.Remove(candidato)
+			return "", err
+		}
+		return filepath.Join(carpeta, candidato), nil
 	}
 	return "", errors.New("ficheros: demasiados ficheros con ese nombre")
+}
+
+// maxNombre es lo que mide un nombre como mucho en el disco, en bytes.
+const maxNombre = 255
+
+// recortar deja un texto en `tope` bytes como mucho, sin partir una letra.
+func recortar(s string, tope int) string {
+	for len(s) > tope {
+		_, n := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-n]
+	}
+	return s
 }
 
 // ConProgreso envuelve un lector y dice por dónde va, en fracción de `total`, cada vez

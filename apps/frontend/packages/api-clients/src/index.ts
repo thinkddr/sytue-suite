@@ -275,7 +275,6 @@ export type {
   AddDomainResult,
   CloudOrganization,
   UsageAggregate,
-  UsageRecord,
   UptimeCheck,
   UptimeStatus,
   AlertPolicy,

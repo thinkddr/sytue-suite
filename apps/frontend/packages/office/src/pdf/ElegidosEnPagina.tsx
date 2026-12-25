@@ -24,10 +24,11 @@ import {
   useCajaMovil,
   type Arrastre,
 } from './cajaMovil';
-import { cajaComun, estirar, mover, rectEnPDF, type Caja } from './comentarios';
+import { cajaComun, estirar, mover, rectEnPDF, recortar, type Caja } from './comentarios';
 import { MenuDeAcomodo } from './MenuDeAcomodo';
 import {
   aspectoDe,
+  opacidadDe,
   TIPOS_DE_IMAGEN,
   type CambioDeObjeto,
   type ObjetoDePagina,
@@ -73,17 +74,24 @@ export function useElegidosEnPagina(
   const fijos = elegidos.some((o) => o.fija);
   const varios = useVista()?.varios === true;
 
+  /** La que tendría sin recortes, si se está recortando. */
+  const suya = elegidos[0]?.entera;
+  const entera =
+    objetos.recortando && caja && !fijos ? (suya ? rectEnSVG(pagina, suya) : caja) : null;
+
   const con = (x: Arrastre | null): Caja =>
     !caja
       ? { x: 0, y: 0, ancho: 0, alto: 0 }
       : !x
         ? caja
-        : x.tirador >= 0
-          ? estirar(caja, x.tirador, x.dx, x.dy, !esRaya(caja, zoom))
-          : mover(pagina, caja, x.dx, x.dy);
+        : entera
+          ? recortar(entera, caja, x)
+          : x.tirador >= 0
+            ? estirar(caja, x.tirador, x.dx, x.dy, !esRaya(caja, zoom))
+            : mover(pagina, caja, x.dx, x.dy);
   // De un lado solo, uno torcido se deformaría.
   const tiradoresDe = (c: Caja) =>
-    elegidos.some((o) => o.torcida) ? esquinasDe(c) : tiradoresDeCaja(c, zoom);
+    !entera && elegidos.some((o) => o.torcida) ? esquinasDe(c) : tiradoresDeCaja(c, zoom);
   // Lo movido con las flechas se guarda un momento después: si entretanto se suelta, se
   // guarda con el que se movió.
   const soltar = useRef<(x: Arrastre) => Promise<unknown>>(() => Promise.resolve());
@@ -92,7 +100,8 @@ export function useElegidosEnPagina(
       const q = con(x);
       const sigueIgual = Object.entries(caja).every(([k, v]) => q[k as keyof Caja] === v);
       if (sigueIgual) return Promise.resolve(); // está contra el borde
-      return objetos.cambiar({ rect: rectEnPDF(pagina, q) });
+      const rect = rectEnPDF(pagina, q);
+      return objetos.cambiar(entera ? { recorte: rect } : { rect });
     };
   const { arrastre, agarre, conFlechas, guardarYa } = useCajaMovil({
     zoom,
@@ -115,6 +124,11 @@ export function useElegidosEnPagina(
   const elegirUno = (id: string, conOtros: boolean) =>
     elegir(!conOtros ? [id] : ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 
+  const recortando = (si: boolean) => {
+    guardarYa(); // lo movido con las flechas, con lo que se movía
+    objetos.setRecortando(si);
+  };
+
   return {
     suyos,
     cajas,
@@ -124,6 +138,8 @@ export function useElegidosEnPagina(
     elegidos,
     /** La que los abarca a todos; nula si no hay ninguno. */
     caja,
+    entera,
+    recortando,
     /** Dónde queda mientras se arrastra. */
     queda: con(arrastre),
     tiradores: tiradoresDe(con(arrastre)),
@@ -151,7 +167,8 @@ export function useElegidosEnPagina(
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && elegido && !quieto) {
         void objetos.cambiar({ quitar: true });
       } else if (e.key === 'Escape' && caja) {
-        elegir([]);
+        if (entera) recortando(false);
+        else elegir([]);
       } else return;
       e.preventDefault();
       e.stopPropagation(); // las flechas pasarían de página
@@ -179,9 +196,20 @@ export function TiradoresDeElegidos(p: { de: DeElegidos; zoom: number; alrededor
 /** El marco de lo elegido, dentro del SVG de la capa. */
 export function MarcoDeElegidos({ de, zoom }: { de: DeElegidos; zoom: number }) {
   if (!de.caja) return null;
-  const q = de.queda;
+  const [q, e] = [de.queda, de.entera];
   return (
     <>
+      {e && ( // lo que queda tapado, a oscuras
+        <path
+          d={[e, q].map((c) => `M${c.x} ${c.y}h${c.ancho}v${c.alto}h${-c.ancho}z`).join('')}
+          fill="var(--sytue-overlay)"
+          fill-rule="evenodd"
+          stroke="var(--color-accent)"
+          stroke-width={0.8 / zoom}
+          pointer-events="none"
+          data-lo-recortado
+        />
+      )}
       <rect
         x={q.x}
         y={q.y}
@@ -230,14 +258,33 @@ export function BarraDeElegidos(
     </button>
   );
   if (!de.caja) return null;
-  return (
-    <JuntoALaCaja
-      pagina={p.pagina}
-      zoom={p.zoom}
-      caja={de.caja}
-      barra={p.barra}
-      enFila={aspecto !== null}
+  // Recortando no se le hace nada más: la barra solo dice en qué se está y cómo salir.
+  const recortar = elegidos.length === 1 && !de.fijos && (
+    <button
+      key="recortar"
+      type="button"
+      aria-pressed={de.entera !== null}
+      disabled={quieto}
+      class={cx(BOTON_EN_PAGINA, 'shrink-0', de.entera && 'bg-selected')}
+      onClick={() => de.recortando(!de.entera)}
     >
+      {t('image.crop')}
+    </button>
+  );
+  const quitarRecorte =
+    !de.fijos && elegidos.some((o) => o.entera) && boton('image.removeCrop', { sin_recorte: true });
+  if (de.entera)
+    return (
+      <JuntoALaCaja pagina={p.pagina} zoom={p.zoom} caja={de.entera} barra={p.barra}>
+        {recortar}
+        {quitarRecorte}
+        <p id={TECLAS_DE_OBJETO} class="text-text-muted max-w-xs px-2 py-1 text-xs">
+          {t('pdf.crop.notRedact')}
+        </p>
+      </JuntoALaCaja>
+    );
+  return (
+    <JuntoALaCaja pagina={p.pagina} zoom={p.zoom} caja={de.caja} barra={p.barra} enFila>
       <p id={TECLAS_DE_OBJETO} class="sr-only">
         {p.teclas}
       </p>
@@ -310,6 +357,22 @@ export function BarraDeElegidos(
           {boton('slides.order.back', { orden: 'fondo' })}
         </>
       )}
+      {!de.fijos && (
+        <label class="flex shrink-0 items-center gap-1 px-1 text-xs">
+          {t('pdf.opacity')}
+          <NumeroEnPagina
+            valor={String(opacidadDe(elegidos) ?? '')}
+            rotulo={t('pdf.opacity')}
+            min={1}
+            max={100}
+            quieto={quieto}
+            onNumero={(v) => cambiar({ opacidad: v / 100 })}
+            onEscape={() => de.elegir([])}
+          />
+        </label>
+      )}
+      {recortar}
+      {quitarRecorte}
       {p.seSustituye && (
         <button
           type="button"

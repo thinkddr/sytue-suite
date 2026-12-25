@@ -6,6 +6,7 @@
 package ortografia
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -54,6 +55,10 @@ func delSistema(idioma string) (d diccionario) {
 
 func enElPrincipal(f func()) {
 	fyne.DoAndWait(func() {
+		// El pozo es del hilo: si Go mueve esto a otro antes de vaciarlo, revienta. En la app
+		// ya es el principal; en las pruebas, no.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
 		pozo := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
 		defer pozo.Send(objc.RegisterName("drain"))
 		f()

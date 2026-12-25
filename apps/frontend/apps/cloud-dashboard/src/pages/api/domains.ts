@@ -20,8 +20,6 @@ import { addDomain, removeDomain, verifyDomain, httpErrorInfo } from '../../lib/
 
 export const prerender = false;
 
-const HOST_RE = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
-
 export const GET: APIRoute = () => json({ error: 'method_not_allowed' }, 405);
 
 export const POST: APIRoute = async (ctx) => {
@@ -68,8 +66,16 @@ export const POST: APIRoute = async (ctx) => {
       return json({ ok: true, live });
     }
 
-    const hostname = typeof body.hostname === 'string' ? body.hostname.trim().toLowerCase() : '';
-    if (!HOST_RE.test(hostname)) return json({ error: 'invalid_hostname' }, 400);
+    // Se suele pegar la dirección entera. Si el nombre vale lo dice el control-plane: la
+    // regla que había aquí era solo ASCII y rechazaba los dominios con acentos y eñes.
+    const hostname =
+      typeof body.hostname === 'string'
+        ? body.hostname
+            .trim()
+            .replace(/^https?:\/\//i, '')
+            .replace(/[/?#].*$/s, '')
+        : '';
+    if (!hostname) return json({ error: 'invalid_hostname' }, 400);
 
     const added = await addDomain(session, project, hostname);
     return json({ ok: true, live: added.live, domain: added.domain });

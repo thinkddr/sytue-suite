@@ -208,6 +208,7 @@ func TestDeviceSessionStampsLayers(t *testing.T) {
 		{[]string{id}, map[string]string{"op": "varias", "folleto": "1"}, "uno dos"},
 		{[]string{id}, map[string]string{"op": "poster", "paginas": "2", "escala": "60"}, "dos"},
 		{[]string{id}, map[string]string{"op": "imprimir", "paginas": "2", "anotaciones": "solo-pagina"}, "dos"},
+		{[]string{id}, map[string]string{"op": "imprimir", "paginas": "2", "imagen": "1"}, ""},
 		{[]string{id}, map[string]string{"op": "pie", "texto": "fin", "paginas": "2", "tamano": "14", "opacidad": "50"}, "uno dos fin"},
 	} {
 		r, err := s.Pages(c.ids, c.campos, nil)
@@ -253,6 +254,10 @@ func TestDeviceSessionStampsLayers(t *testing.T) {
 	}
 	if r, err := s.Tool(conColor, map[string]string{"op": "grises"}); err != nil || r.StillColored != "1" || bytes.Contains(r.Data, []byte("1 0 0 rg")) {
 		t.Errorf("en grises: %v, queda %q", err, r.StillColored)
+	}
+	// La copia para imprenta de uno sin título se llama como su fichero.
+	if r, err := s.Tool(conColor, map[string]string{"op": "imprenta", "nombre": "Cartel.pdf"}); err != nil || tituloDelXMP(t, r.Data) != "Cartel" {
+		t.Error(err)
 	}
 	// Y mejorar un escaneo, lo que se le ha hecho a cada página.
 	conMota, _, err := s.Open(pdfConImagenEn(t, 600, 400, "/ColorSpace /DeviceGray /BitsPerComponent 1", string(conPuntos(1, image.Pt(300, 200)))), "")

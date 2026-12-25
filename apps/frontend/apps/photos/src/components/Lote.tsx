@@ -6,7 +6,7 @@
  * galería, un álbum y los álbumes cifrados: cambia qué mandos lleva cada una.
  */
 import type { ComponentChildren, JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
   cx,
@@ -19,13 +19,22 @@ import {
   MASCARA_SCROLL_X,
   MenuItem,
   MenuSeparator,
+  Spinner,
   Toolbar,
   useScrollRestante,
   useToast,
   type IconName,
+  type ToastInput,
 } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
-import { ErrorDeFotos, guardarReceta, obtenerReceta, type Foto } from '../client/photosApi.js';
+import { translate, type Locale } from '@sytue/i18n';
+import {
+  albumesParaAnyadir,
+  ErrorDeFotos,
+  guardarReceta,
+  obtenerReceta,
+  type Album,
+  type Foto,
+} from '../client/photosApi.js';
 import { girada, pegarAjustes } from '../editor/ajustes.js';
 import type { Receta } from '../editor/receta.js';
 import {
@@ -34,6 +43,7 @@ import {
   RecetasEnLote,
   type RecetaCambiada,
 } from '../lib/recetasEnLote.js';
+import { rutaDelAlbum } from '../lib/ruta.js';
 import type { useT } from '../i18n/index.js';
 import { useAvisoDeFallo } from './Fallo.js';
 import { Filete } from './Visor.js';
@@ -72,9 +82,100 @@ export function MandoDeLote({
   );
 }
 
+/**
+ * Los álbumes que ofrece un menú. Se piden al ir a abrirlo; un FALLO no se guarda como
+ * lista vacía —el menú salía en blanco y no volvía a pedirse—: se dice y se reintenta, o
+ * se vuelve a pedir al abrirlo otra vez.
+ */
+export function useAlbumesDeMenu(): {
+  albumes: Album[] | null;
+  estado: 'cargando' | 'fallo' | null;
+  cargar: () => void;
+  /** Tras crear uno: la próxima vez se vuelven a pedir. */
+  olvidar: () => void;
+} {
+  const [albumes, setAlbumes] = useState<Album[] | null>(null);
+  const [fallo, setFallo] = useState(false);
+  // El ratón abre el menú con `mousedown` y con `focus`: es una sola petición.
+  const pidiendo = useRef(false);
+  const montado = useRef(true);
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+    };
+  }, []);
+  const cargar = useCallback(() => {
+    if (albumes !== null || pidiendo.current) return;
+    pidiendo.current = true;
+    setFallo(false);
+    albumesParaAnyadir()
+      .then((l) => montado.current && setAlbumes(l))
+      .catch(() => montado.current && setFallo(true))
+      .finally(() => {
+        pidiendo.current = false;
+      });
+  }, [albumes]);
+  const olvidar = useCallback(() => setAlbumes(null), []);
+  return {
+    albumes,
+    estado: albumes !== null ? null : fallo ? 'fallo' : 'cargando',
+    cargar,
+    olvidar,
+  };
+}
+
+/** La fila que va donde iría la lista mientras llega, o si no ha llegado. */
+export function EstadoDeAlbumes({
+  t,
+  locale,
+  estado,
+  alReintentar,
+}: {
+  t: T;
+  locale: Locale;
+  estado: 'cargando' | 'fallo';
+  alReintentar: () => void;
+}): JSX.Element {
+  return estado === 'cargando' ? (
+    <div class="flex items-center justify-center px-3 py-2">
+      <Spinner size={16} />
+    </div>
+  ) : (
+    <>
+      <p role="alert" class="text-text-muted px-3 py-1.5 text-sm">
+        {t('albums.loadFailed')}
+      </p>
+      <MenuItem icon={<Icon name="rotate" size={16} />} onClick={alReintentar}>
+        {translate(locale, 'action.retry')}
+      </MenuItem>
+    </>
+  );
+}
+
+/** «Añadidas a X», con la salida a verlo. Lleva UNA acción: con «Deshacer», no va esta. */
+export const avisoDeAnyadidas = (
+  t: T,
+  count: number,
+  album: { id: string; title: string },
+): ToastInput => ({
+  tone: 'success',
+  title: t('gallery.addedToAlbum', { count, title: album.title }),
+  duration: DURACION_DESHACER,
+  action: {
+    label: t('gallery.viewAlbum'),
+    onClick: () => {
+      window.location.href = rutaDelAlbum(album.id);
+    },
+  },
+});
+
 /** Una lista de álbumes dentro del menú de la barra: los del servidor o los cifrados. */
 export interface SeccionDeAlbumes {
   clave: string;
+  /** Mientras no ha llegado la lista, o si falló; `null` con ella. */
+  estado?: 'cargando' | 'fallo' | null;
+  alReintentar?: () => void;
   icono?: IconName;
   /** Rótulo y acción de «Álbum nuevo»; sin él, solo se elige uno de los que hay. */
   nuevo?: { rotulo: string; alElegir: () => void };
@@ -84,11 +185,15 @@ export interface SeccionDeAlbumes {
 
 /** «¿A qué álbum van?»: un solo menú, con el nuevo arriba. */
 export function MenuDeAlbumes({
+  t,
+  locale,
   rotulo,
   disabled,
   alAbrir,
   secciones,
 }: {
+  t: T;
+  locale: Locale;
   rotulo: string;
   disabled: boolean;
   /** Al ir a abrirlo: la lista se pide entonces, no al entrar en la selección. */
@@ -115,7 +220,7 @@ export function MenuDeAlbumes({
       )}
     >
       {(cerrar) =>
-        secciones.map(({ clave, icono, nuevo, albumes, alElegir }, i) => (
+        secciones.map(({ clave, icono, nuevo, albumes, alElegir, estado, alReintentar }, i) => (
           <div key={clave} role="group">
             {i > 0 ? <MenuSeparator /> : null}
             {nuevo ? (
@@ -129,7 +234,15 @@ export function MenuDeAlbumes({
                 {nuevo.rotulo}
               </MenuItem>
             ) : null}
-            {nuevo && albumes.length > 0 ? <MenuSeparator /> : null}
+            {nuevo && (albumes.length > 0 || estado) ? <MenuSeparator /> : null}
+            {estado ? (
+              <EstadoDeAlbumes
+                t={t}
+                locale={locale}
+                estado={estado}
+                alReintentar={alReintentar ?? alAbrir}
+              />
+            ) : null}
             {albumes.map((a) => (
               <MenuItem
                 key={a.id}
@@ -314,6 +427,23 @@ export function useAjustesEnLote({
     return { cambiadas, fallidas };
   };
 
+  /** El «Deshacer» de lo que cambió esta tanda: la receta que tenía cada una. */
+  const conDeshacer = (cambiadas: readonly RecetaCambiada[]): Partial<ToastInput> => ({
+    duration: DURACION_DESHACER,
+    action: {
+      label: t('gallery.undo'),
+      onClick: () =>
+        void recetas.deshacer(cambiadas).then((r) => {
+          alCambiar(r.devueltas);
+          if (r.fallidas > 0)
+            toast.notify({
+              tone: 'danger',
+              title: t('gallery.batchFailed', { count: r.fallidas }),
+            });
+        }),
+    },
+  });
+
   return {
     ocupado,
     hayAjustes: copiada !== null,
@@ -325,6 +455,7 @@ export function useAjustesEnLote({
         toast.notify({
           tone: 'success',
           title: t('gallery.rotatedCount', { count: cambiadas.length }),
+          ...conDeshacer(cambiadas),
         });
       return fallidas;
     },
@@ -353,23 +484,7 @@ export function useAjustesEnLote({
           tone: 'success',
           title: t('gallery.settingsPasted', { count: hechas }),
           // Las que ya tenían esos ajustes no han cambiado: no hay qué deshacer en ellas.
-          ...(cambiadas.length > 0
-            ? {
-                duration: DURACION_DESHACER,
-                action: {
-                  label: t('gallery.undo'),
-                  onClick: () =>
-                    void recetas.deshacer(cambiadas).then((r) => {
-                      alCambiar(r.devueltas);
-                      if (r.fallidas > 0)
-                        toast.notify({
-                          tone: 'danger',
-                          title: t('gallery.batchFailed', { count: r.fallidas }),
-                        });
-                    }),
-                },
-              }
-            : {}),
+          ...(cambiadas.length > 0 ? conDeshacer(cambiadas) : {}),
         });
       return fallidas;
     },

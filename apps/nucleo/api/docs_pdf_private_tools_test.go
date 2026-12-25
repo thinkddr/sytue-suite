@@ -43,6 +43,16 @@ func TestPrivatePDFToolsImportCompressCropAndAuditWithoutHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	copied, err := private.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "texto-a-pdf"}, nil, PDFFichero{Nombre: "texto.txt", Datos: []byte("copiado 🎉")})
+	if err != nil || copied.Cabecera.Get("X-Sytue-Letras-Perdidas") != "true" {
+		t.Fatal("local text import failed", err)
+	}
+	if doc, err = localpdf.LeerPDF(copied.Datos); err != nil || doc.NumPaginas() != 1 {
+		t.Fatal("local text import failed", err)
+	}
+	if _, err = private.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "texto-a-pdf"}, nil, PDFFichero{Nombre: "texto.txt"}); err == nil {
+		t.Fatal("an empty text made a PDF")
+	}
 	compressed, err := private.Motor(t.Context(), "/pdf/tools", map[string]string{"op": "comprimir", "nivel": "sin-perdida"}, nil, PDFFichero{Nombre: "private.pdf", Datos: imported.Datos})
 	if err != nil || compressed.Cabecera.Get("X-Sytue-Bytes-Antes") != strconv.Itoa(len(imported.Datos)) || compressed.Cabecera.Get("X-Sytue-Bytes-Despues") != strconv.Itoa(len(compressed.Datos)) || compressed.Cabecera.Get("X-Sytue-Ahorro") == "" {
 		t.Fatal("local compression summary lost", err)

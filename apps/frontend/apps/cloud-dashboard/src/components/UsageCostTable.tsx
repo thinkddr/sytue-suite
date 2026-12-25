@@ -13,7 +13,7 @@ import type { TableColumn } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
 import { metricUnit, type CostLine } from '../lib/pricing.js';
 import { metricHint, metricLabel, useT } from '../i18n/index.js';
-import { formatEur, formatNumber } from '../lib/format.js';
+import { formatEur, formatPrecio, formatNumber } from '../lib/format.js';
 
 export default function UsageCostTable({
   lines,
@@ -65,7 +65,7 @@ export default function UsageCostTable({
       align: 'end',
       cell: (l) =>
         t('cost.perUnit', {
-          price: formatEur(locale, l.pricePerUnit),
+          price: formatPrecio(locale, l.pricePerUnit),
           unit: metricUnit(t, l.metric),
         }),
     },

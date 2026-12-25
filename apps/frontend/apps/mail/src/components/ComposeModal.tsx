@@ -21,7 +21,9 @@ import {
   Modal,
   Icon,
   IconButton,
+  Spinner,
   useToast,
+  useUltimo,
   atajoDelSistema,
 } from '@sytue/ui';
 import {
@@ -49,7 +51,7 @@ import { fusionEnCurso } from '@sytue/offline/vault';
 import { avisoDeFallo, avisoDeFusion } from '@sytue/shell/vault';
 import type { PaginaDeFicheros, PickerItem } from '@sytue/shell';
 import { restaurarZoomDelViewport } from '@sytue/ui/browser/zoom';
-import type { Locale } from '@sytue/i18n';
+import { formatDateTime, formatList, formatTime, type Locale } from '@sytue/i18n';
 import { useT, type T } from '../i18n/index.js';
 import { formatBytes, parseAddresses, fullDate, toLocalInput, type ComposeDraft } from './utils.js';
 import { ROTULOS, opcionesDePosponer, type OpcionDePosponer } from './PosponerMenu.js';
@@ -92,6 +94,14 @@ import { bloqueDeFirma, cambiarFirma } from '../client/firmas.js';
 import { firmaPara, type Firma } from '../client/enElDispositivo.js';
 import { AddressField } from './AddressField.js';
 import { mencionaAdjunto, sinCitas } from '../client/adjuntos.js';
+import {
+  TOPE_A_LA_VISTA,
+  distintas,
+  fichasDe,
+  leerDireccion,
+  pasarACco,
+} from '../lib/direcciones.js';
+import { reducirFoto, sePuedeReducir } from '../lib/reducirFoto.js';
 import { LibretaModal, type Destinatario } from './LibretaModal.js';
 import { DrivePickerModal } from './DrivePickerModal.js';
 import { Glyph } from './glyphs.js';
@@ -126,6 +136,9 @@ const MAX_ATTACHMENT_MB =
     : DEFAULT_MAX_ATTACHMENT_MB;
 const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024;
 const MAX_IMAGEN_EMBEBIDA = MAX_ATTACHMENT_BYTES;
+
+const pesoDe = (ficheros: readonly { size: number }[]): number =>
+  ficheros.reduce((n, f) => n + f.size, 0);
 
 /**
  * El atajo de enviar, escrito con los símbolos del teclado y no con palabras.
@@ -513,7 +526,22 @@ function Redactor({
     return cid;
   };
   const [sending, setSending] = useState(false);
+  // Solo el guardado a mano. El automático no apaga nada: «Enviar» lo espera y ya está.
   const [saving, setSaving] = useState(false);
+  const [autoguardando, setAutoguardando] = useState(false);
+  const [guardadoA, setGuardadoA] = useState<Date | null>(null);
+  const enviandoRef = useUltimo(sending);
+  // Los adjuntos que se están leyendo o reduciendo, por su nombre: «Enviar» los espera.
+  const [preparando, setPreparando] = useState<string[]>([]);
+  // Lo que tarda en leerse es de ESTE mensaje: si entretanto se abre otro, no entra en él.
+  const apertura = useRef(0);
+  const [preguntaFotos, setPreguntaFotos] = useState<{
+    peso: number;
+    responder: (reducir: boolean) => void;
+  } | null>(null);
+  const [soltando, setSoltando] = useState(false);
+  // Muchas direcciones a la vista: qué se iba a hacer cuando se preguntó.
+  const [muchas, setMuchas] = useState<'enviar' | 'programar' | null>(null);
   // Panel «Programar envío»: hora elegida (datetime-local, hora del navegador).
   const [showSchedule, setShowSchedule] = useState(false);
   const [scheduleAt, setScheduleAt] = useState('');
@@ -710,6 +738,9 @@ function Redactor({
     if (!open) return;
     let active = true;
     localDraftDismissedRef.current = false;
+    apertura.current += 1;
+    setPreparando([]);
+    setGuardadoA(null);
     setLocalReady(false);
     setLocalDraftBlocked(false);
     setFrom(wantFrom);
@@ -837,7 +868,7 @@ function Redactor({
 
   const enviarConTeclado = useRef<() => void>(() => undefined);
   enviarConTeclado.current = () => {
-    if (sending || saving || drivePickerOpen || minimizado) return;
+    if (sending || saving || preparando.length > 0 || drivePickerOpen || minimizado) return;
     // ⌘/Ctrl+Intro es «Enviar» a secas, aunque antes se probara «Enviar y archivar».
     // Con algo preparado es reintentar lo que ya se pidió, archivar incluido.
     if (!preparado) archivarTrasEnviar.current = false;
@@ -955,30 +986,106 @@ function Redactor({
     files,
   ]);
 
-  // Adjuntar ficheros del disco: los lee a base64 y los añade a la lista.
-  // Dice si se añadieron.
+  // Adjuntar ficheros del disco (del menú o soltándolos encima): los lee a base64 y los
+  // añade a la lista. Entran los que se pueden y se nombran los que no. Dice si entró alguno.
   async function handleFilesChosen(list: FileList | readonly File[] | null): Promise<boolean> {
-    if (!list || list.length === 0) return false;
-    for (const f of Array.from(list)) {
-      if (f.size > MAX_ATTACHMENT_BYTES) {
-        toast.notify({
-          tone: 'danger',
-          title: t('compose.imageTooLarge', { max: MAX_ATTACHMENT_MB }),
-        });
-        return false;
+    const elegidos = Array.from(list ?? []);
+    if (fileInput.current) fileInput.current.value = ''; // permite re-elegir el mismo fichero
+    if (elegidos.length === 0) return false;
+    const vez = apertura.current;
+    const caben = elegidos.filter((f) => f.size <= MAX_ATTACHMENT_BYTES);
+    const fuera = elegidos.filter((f) => f.size > MAX_ATTACHMENT_BYTES).map((f) => f.name);
+    const grandes = caben.filter(sePuedeReducir);
+    const reducir =
+      grandes.length > 0 &&
+      (await new Promise<boolean>((responder) =>
+        setPreguntaFotos({ peso: pesoDe(grandes), responder }),
+      ));
+    setPreguntaFotos(null);
+    if (vez !== apertura.current) return false;
+    const nombres = caben.map((f) => f.name);
+    setPreparando((prev) => [...prev, ...nombres]);
+    const nuevos: FileAttachment[] = [];
+    const enteras: string[] = []; // se pidió reducirlas y no se ha podido
+    let antes = 0;
+    let despues = 0;
+    // De uno en uno: con diez fotos a la vez, un teléfono se queda sin memoria.
+    for (const f of caben) {
+      try {
+        const listo = reducir && grandes.includes(f) ? await reducirFoto(f) : f;
+        nuevos.push(await fileToAttachment(listo));
+        if (listo !== f) {
+          antes += f.size;
+          despues += listo.size;
+        } else if (reducir && grandes.includes(f)) enteras.push(f.name);
+      } catch {
+        fuera.push(f.name);
       }
     }
-    try {
-      const nuevos = await Promise.all(Array.from(list).map(fileToAttachment));
-      setFiles((prev) => [...prev, ...nuevos]);
-      return true;
-    } catch {
-      toast.notify({ tone: 'danger', title: t('compose.attachFailed') });
-      return false;
-    } finally {
-      if (fileInput.current) fileInput.current.value = ''; // permite re-elegir el mismo fichero
-    }
+    if (vez !== apertura.current) return false;
+    setPreparando((prev) => prev.slice(nombres.length));
+    setFiles((prev) => [...prev, ...nuevos]);
+    if (antes > 0)
+      toast.notify({
+        tone: 'success',
+        title: t('compose.photoReduced', {
+          before: formatBytes(locale, antes),
+          after: formatBytes(locale, despues),
+        }),
+      });
+    // Se había dicho que irían sin la ubicación.
+    if (enteras.length > 0)
+      toast.notify({
+        tone: 'warning',
+        title: t('compose.photoKept', { names: formatList(locale, enteras) }),
+      });
+    if (fuera.length > 0)
+      toast.notify({
+        tone: 'danger',
+        title: t('compose.attachSkipped', { names: formatList(locale, fuera) }),
+      });
+    return nuevos.length > 0;
   }
+
+  // Soltar ficheros encima del redactor los adjunta. Se escucha en el documento porque
+  // soltarlos al lado también cuenta: el navegador los abriría y se iría la página, con lo
+  // escrito dentro. Un texto arrastrado sigue su camino.
+  const alSoltar = useUltimo((ficheros: File[]) => {
+    if (!sending && !saving && !preparado) void handleFilesChosen(ficheros);
+  });
+  useEffect(() => {
+    if (!open || minimizado) return;
+    const esDelRedactor = (e: DragEvent): boolean =>
+      e.target instanceof Element &&
+      Boolean(e.target.closest('[role="dialog"]')?.querySelector('[data-compose-campos]'));
+    const conFicheros = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') ?? false;
+    const encima = (e: DragEvent): void => {
+      if (!conFicheros(e)) return;
+      e.preventDefault();
+      const dentro = esDelRedactor(e);
+      if (e.dataTransfer) e.dataTransfer.dropEffect = dentro ? 'copy' : 'none';
+      setSoltando(dentro);
+    };
+    const soltar = (e: DragEvent): void => {
+      setSoltando(false);
+      if (!conFicheros(e)) return;
+      e.preventDefault();
+      if (esDelRedactor(e)) alSoltar.current(Array.from(e.dataTransfer?.files ?? []));
+    };
+    // Sin `relatedTarget` es que se sale de la ventana.
+    const salir = (e: DragEvent): void => {
+      if (!e.relatedTarget) setSoltando(false);
+    };
+    document.addEventListener('dragover', encima);
+    document.addEventListener('drop', soltar);
+    document.addEventListener('dragleave', salir);
+    return () => {
+      setSoltando(false);
+      document.removeEventListener('dragover', encima);
+      document.removeEventListener('drop', soltar);
+      document.removeEventListener('dragleave', salir);
+    };
+  }, [open, minimizado, alSoltar]);
 
   /** Bloque HTML con los enlaces de adjuntos de Drive (si los hay). */
   function driveLinksHtml(): string {
@@ -1001,8 +1108,17 @@ function Redactor({
     return links ? `${text}\n\n${t('compose.driveAttachmentsHeading')}\n${links}` : text;
   }
 
+  // La copia para uno mismo la puso la app al abrir: por sí sola no es nada escrito.
   const hasContent = (): boolean =>
-    Boolean(to.trim() || cc.trim() || bcc.trim() || subject.trim() || htmlToText(bodyHtml).trim());
+    [to, cc, bcc].some((campo) =>
+      fichasDe(campo).some(
+        (f) =>
+          leerDireccion(f).correo.toLowerCase() !==
+          (initial?.copiaPropia ?? '').trim().toLowerCase(),
+      ),
+    ) ||
+    Boolean(subject.trim() || htmlToText(bodyHtml).trim()) ||
+    files.length + attachments.length + preparando.length > 0;
 
   // Guarda (o actualiza, si ya tiene id) el borrador. Devuelve si se persistió. No
   // exige destinatario, a diferencia de enviar: un borrador puede estar incompleto.
@@ -1019,7 +1135,14 @@ function Redactor({
   // de fallo en cada tecleo — ya lo intentará el siguiente disparo, y si sigue sin
   // ir al cerrar, ese sí avisa (silencioso=false).
   function doSave(silencioso = false): Promise<DraftSaveResult> {
-    const enCurso = guardar(silencioso);
+    // Detrás del que esté en marcha: los dos a la vez, sin id todavía, crearían dos borradores.
+    const anterior = guardadoEnCurso.current;
+    const enCurso = anterior
+      ? anterior.then(
+          () => guardar(silencioso),
+          () => guardar(silencioso),
+        )
+      : guardar(silencioso);
     guardadoEnCurso.current = enCurso;
     const fin = (): void => {
       if (guardadoEnCurso.current === enCurso) guardadoEnCurso.current = null;
@@ -1028,7 +1151,8 @@ function Redactor({
     return enCurso;
   }
   async function guardar(silencioso: boolean): Promise<DraftSaveResult> {
-    setSaving(true);
+    const enMarcha = silencioso ? setAutoguardando : setSaving;
+    enMarcha(true);
     try {
       const id = draftIdRef.current;
       const res = await saveDraft({
@@ -1043,6 +1167,7 @@ function Redactor({
       });
       draftIdRef.current = res.id;
       await removeLocalDraft();
+      setGuardadoA(new Date());
       onSaved?.();
       return 'server';
     } catch (error) {
@@ -1069,7 +1194,7 @@ function Redactor({
       if (!silencioso) toast.notify({ tone: 'danger', title: t('compose.draftFailed') });
       return null;
     } finally {
-      setSaving(false);
+      enMarcha(false);
     }
   }
 
@@ -1148,10 +1273,13 @@ function Redactor({
       return;
     }
     if (sending || saving || preparado || !hasContent()) return;
-    const temporizador = setTimeout(() => void doSave(true), 2000);
+    const temporizador = setTimeout(() => {
+      // Si entretanto se pulsó «Enviar», guardarlo dejaría en Borradores lo que ya sale.
+      if (!enviandoRef.current) void doSave(true);
+    }, 2000);
     return () => clearTimeout(temporizador);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, to, cc, bcc, subject, bodyHtml, files]);
+  }, [open, to, cc, bcc, subject, bodyHtml, files, attachments]);
 
   // Cerrar con Escape / clic fuera: se autoguarda como borrador si hace falta (no
   // se pierde lo escrito) y, si quedó guardado, cierra sin preguntar — es lo que ya
@@ -1165,6 +1293,8 @@ function Redactor({
     // cierra solo; si no, lo escrito tiene que seguir en pantalla). Antes se cerraba sin
     // guardar ni mirar nada, y un envío que fallaba después perdía el texto.
     if (sending) return false;
+    // Ni con un adjunto a medio leer, que se perdería sin decirlo: es un momento.
+    if (preparando.length > 0) return false;
     // Lo mismo que «Guardar borrador»: preparado y sin confirmar no se cierra sin más.
     // Enviar vuelve a confirmarlo; la X, que pregunta, es la forma de irse.
     if (preparado) {
@@ -1236,6 +1366,13 @@ function Redactor({
       return;
     }
     onClose();
+  }
+  // La papelera pregunta lo mismo y hace lo mismo que la X. Vacío no pregunta, salvo que ya
+  // haya un borrador guardado: quitarlo de Borradores no tiene vuelta atrás.
+  function handleDiscardClick(): void {
+    if (sending) return;
+    if (puedeSalirSolo() || draftIdRef.current || hasContent()) setConfirmDiscard(true);
+    else void handleDiscard();
   }
   async function handleDiscard(): Promise<void> {
     setConfirmDiscard(false);
@@ -1543,6 +1680,8 @@ function Redactor({
   async function pedirEnvio(envio: SendInput, reopen: ComposeDraft): Promise<void> {
     setSending(true);
     try {
+      // Un autoguardado a medias volvería a dejar en Borradores lo que se está enviando.
+      while (guardadoEnCurso.current) await guardadoEnCurso.current;
       if (!(await soltarLoDudoso(envio))) return;
       const { intent, reintento } = intentoPara(envio);
       try {
@@ -1693,9 +1832,23 @@ function Redactor({
     return aceptaFuera([to, cc, bcc].flatMap((v) => parseAddresses(v).map((a) => a.email)));
   }
 
+  const muchasALaVista = distintas(to, cc).length > TOPE_A_LA_VISTA;
+  /** Todas a CCO y la propia en Para. No envía: primero se ve el cambio. */
+  function moverACco(): void {
+    const r = pasarACco(to, cc, bcc, elegido?.direccion ?? primaryFrom);
+    // Con el separador detrás, la última entra como ficha y no como texto a medio escribir.
+    const campo = (v: string): string => (v ? `${v}, ` : '');
+    setTo(campo(r.para));
+    setCc(campo(r.cc));
+    setBcc(campo(r.cco));
+    setShowCcBcc(true);
+    setMuchas(null);
+  }
+
   async function handleSend(
     sinAdjuntosConfirmado = false,
     sinAsuntoConfirmado = false,
+    muchasConfirmado = false,
   ): Promise<void> {
     // Con algo preparado sin confirmar, enviar solo vuelve a confirmar ESO.
     if (preparado) {
@@ -1722,6 +1875,10 @@ function Redactor({
       setSinAdjuntos(true);
       return;
     }
+    if (!muchasConfirmado && muchasALaVista) {
+      setMuchas('enviar');
+      return;
+    }
     if (!(await pasaPorFuera())) return;
     if (cuentaDe) {
       await handleSendExternal(cuentaDe);
@@ -1740,6 +1897,7 @@ function Redactor({
   async function handleSendExternal(cuenta: ExternalMailAccount): Promise<void> {
     setSending(true);
     try {
+      while (guardadoEnCurso.current) await guardadoEnCurso.current;
       const r = await enviarPorCuenta(externalApi, cuenta, {
         to: parseAddresses(to),
         cc: parseAddresses(cc),
@@ -1771,7 +1929,7 @@ function Redactor({
 
   // Programar: retiene el correo hasta la hora elegida (futura). El worker lo
   // libera al llegar la hora; hasta entonces se puede editar/cancelar en «Programados».
-  async function handleSchedule(): Promise<void> {
+  async function handleSchedule(muchasConfirmado = false): Promise<void> {
     // Como enviar: con algo preparado sin confirmar, solo se vuelve a confirmar ESO.
     if (preparado) {
       await pedirEnvio(preparado.input, preparado.reopen);
@@ -1789,6 +1947,10 @@ function Redactor({
     }
     const input = buildSendInput();
     if (!input) return;
+    if (!muchasConfirmado && muchasALaVista) {
+      setMuchas('programar');
+      return;
+    }
     if (!(await pasaPorFuera())) return;
     await pedirEnvio({ ...input, sendAt: when.toISOString() }, instantanea());
   }
@@ -2037,9 +2199,7 @@ function Redactor({
                   }}
                 />
               )}
-              {/* Descartar cierra sin autoguardar (bypassa handleClose). Con algo
-                  preparado sin confirmar, o dudoso, antes lo cancela: si no, seguiría
-                  saliendo. */}
+              {/* Descartar: la misma pregunta y el mismo camino que la X. */}
               <Button
                 variant="ghost"
                 iconOnly
@@ -2047,20 +2207,34 @@ function Redactor({
                 title={t('compose.discard')}
                 disabled={sending || saving}
                 leadingIcon={<Glyph name="trash" size={16} />}
-                onClick={() => {
-                  void (async () => {
-                    const despues = puedeSalirSolo() ? await cancelarParaDescartar() : 'descartar';
-                    if (despues === null) return;
-                    if (despues === 'descartar') await removeLocalDraft();
-                    onClose();
-                  })();
-                }}
+                onClick={handleDiscardClick}
               />
             </div>
             {/* Las dos salidas del diálogo. `flex-1` para quedarse con el hueco que
                 dejan las herramientas, y `flex-wrap` por si a 320px no caben en
                 una línea. */}
             <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+              {/* Sin `aria-live`: cada pocos segundos, taparía lo que se está escribiendo. */}
+              {autoguardando || guardadoA ? (
+                <span
+                  class={cx(
+                    'sytue-meta whitespace-nowrap tabular-nums',
+                    !guardadoA && 'max-md:hidden',
+                  )}
+                  data-autoguardado
+                >
+                  {autoguardando ? (
+                    <span class={guardadoA ? 'max-md:hidden' : undefined}>
+                      {t('compose.saving')}
+                    </span>
+                  ) : null}
+                  {guardadoA ? (
+                    <span class={autoguardando ? 'md:hidden' : undefined}>
+                      {t('compose.autosaved', { time: formatTime(locale, guardadoA) })}
+                    </span>
+                  ) : null}
+                </span>
+              ) : null}
               <Button
                 variant="ghost"
                 iconOnly
@@ -2082,7 +2256,7 @@ function Redactor({
                 <Button
                   variant="secondary"
                   class="max-md:flex-1"
-                  disabled={saving || sending}
+                  disabled={saving || sending || preparando.length > 0}
                   onClick={() => {
                     archivarTrasEnviar.current = true;
                     void handleSend();
@@ -2095,7 +2269,7 @@ function Redactor({
                 variant="primary"
                 class="max-md:flex-1"
                 loading={sending}
-                disabled={saving}
+                disabled={saving || preparando.length > 0}
                 title={`${t(preparado ? 'common.retry' : 'compose.send')} (${ATAJO_ENVIAR})`}
                 onClick={() => {
                   // Con algo preparado es reintentar lo que ya se pidió, archivar incluido.
@@ -2153,10 +2327,16 @@ function Redactor({
             se escribiera ahí no iría en el envío (lo preparado ya no cambia), y al
             confirmarlo se perdía sin que nadie lo dijera. */}
         <div
-          class={sending || preparado ? 'flex flex-col opacity-60' : 'flex flex-col'}
+          class={cx('relative flex flex-col', (sending || preparado) && 'opacity-60')}
           inert={sending || Boolean(preparado)}
           data-compose-campos
         >
+          {soltando ? (
+            <div class="border-primary bg-surface/90 text-primary-text rounded-control pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 border-2 border-dashed text-sm font-medium">
+              <Icon name="clip" size={18} />
+              {t('compose.dropHint')}
+            </div>
+          ) : null}
           {opcionesDe.length > 1 ? (
             /* «De» ES UNA FILA MÁS, no un apartado. Era el único campo con
                etiqueta en negrita encima y caja debajo, y encima estaba EL
@@ -2226,6 +2406,8 @@ function Redactor({
               desnudo
               etiquetaQuitar={(nombre) => t('compose.removeRecipient', { name: nombre })}
               avisoNoValida={t('compose.invalidAddress')}
+              avisoRepetida={t('compose.duplicateAddress')}
+              otras={[...fichasDe(cc), ...fichasDe(bcc)]}
               required
               value={to}
               invalid={Boolean(toError)}
@@ -2258,6 +2440,8 @@ function Redactor({
                   desnudo
                   etiquetaQuitar={(nombre) => t('compose.removeRecipient', { name: nombre })}
                   avisoNoValida={t('compose.invalidAddress')}
+                  avisoRepetida={t('compose.duplicateAddress')}
+                  otras={[...fichasDe(to), ...fichasDe(bcc)]}
                   value={cc}
                   placeholder={t('compose.ccPlaceholder')}
                   onChange={setCc}
@@ -2282,6 +2466,8 @@ function Redactor({
                   desnudo
                   etiquetaQuitar={(nombre) => t('compose.removeRecipient', { name: nombre })}
                   avisoNoValida={t('compose.invalidAddress')}
+                  avisoRepetida={t('compose.duplicateAddress')}
+                  otras={[...fichasDe(to), ...fichasDe(cc)]}
                   value={bcc}
                   placeholder={t('compose.bccPlaceholder')}
                   onChange={setBcc}
@@ -2318,7 +2504,7 @@ function Redactor({
               controlRef={editorControl}
             />
           </div>
-          {attachments.length + files.length > 0 ? (
+          {attachments.length + files.length + preparando.length > 0 ? (
             /* SIN LÍNEA NI SANGRÍA DE APARTADO: los adjuntos no son otra sección
                del formulario, son parte del mensaje que se está escribiendo, y
                separarlos con un borde y cuatro de margen los convertía en un
@@ -2330,7 +2516,13 @@ function Redactor({
                   en mayúsculas los volvía a convertir en la sección que se decidió
                   que no eran. */}
               <p class="text-text-subtle text-xs">
-                {t('compose.attachmentCount', { count: attachments.length + files.length })}
+                {t('compose.attachmentCount', {
+                  count: attachments.length + files.length + preparando.length,
+                })}
+                {/* Los enlaces de Drive no pesan en el mensaje. */}
+                {files.length > 1
+                  ? ` · ${t('compose.attachmentTotal', { size: formatBytes(locale, pesoDe(files)) })}`
+                  : null}
               </p>
               {/* Las aspas de quitar adjunto son de 24px, que se apunta con el ratón
                   pero no con el dedo: van pegadas al nombre del fichero, así que en
@@ -2358,6 +2550,16 @@ function Redactor({
                     >
                       <Icon name="close" size={14} />
                     </button>
+                  </li>
+                ))}
+                {preparando.map((nombre, i) => (
+                  <li
+                    key={`p${i}`}
+                    class="bg-bg-subtle text-text-muted inline-flex max-w-full items-center gap-2 rounded-md px-3 py-1 text-sm"
+                    aria-busy="true"
+                  >
+                    <Spinner size={14} label={t('common.loading')} />
+                    <span class="truncate">{nombre}</span>
                   </li>
                 ))}
                 {attachments.map((a, i) => (
@@ -2403,6 +2605,14 @@ function Redactor({
                       onClick={() => setScheduleAt(toLocalInput(fecha))}
                     >
                       {t(ROTULOS[opcion])}
+                      {' · '}
+                      {formatDateTime(locale, fecha, {
+                        weekday: 'short',
+                        day: 'numeric',
+                        month: 'short',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
                     </Button>
                   ))}
                 </div>
@@ -2427,7 +2637,7 @@ function Redactor({
                   variant="primary"
                   class="max-md:w-full"
                   loading={sending}
-                  disabled={saving || !scheduleAt}
+                  disabled={saving || preparando.length > 0 || !scheduleAt}
                   onClick={() => void handleSchedule()}
                 >
                   {t('compose.schedule')}
@@ -2461,6 +2671,48 @@ function Redactor({
         confirmLabel={t('compose.noSubjectSend')}
       >
         <p class="text-text text-sm leading-relaxed">{t('compose.noSubjectBody')}</p>
+      </ConfirmDialog>
+      <Modal
+        open={muchas !== null}
+        onClose={() => setMuchas(null)}
+        title={t('compose.manyTitle')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setMuchas(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setMuchas(null);
+                // Lo de antes (asunto y adjuntos) ya se había preguntado.
+                void (muchas === 'programar' ? handleSchedule(true) : handleSend(true, true, true));
+              }}
+            >
+              {t('compose.noSubjectSend')}
+            </Button>
+            <Button variant="primary" onClick={moverACco}>
+              {t('compose.manyMove')}
+            </Button>
+          </>
+        }
+      >
+        <p class="text-text text-sm leading-relaxed">
+          {t('compose.manyBody', { count: distintas(to, cc).length })}
+        </p>
+      </Modal>
+      <ConfirmDialog
+        open={preguntaFotos !== null}
+        onClose={() => preguntaFotos?.responder(false)}
+        onConfirm={() => preguntaFotos?.responder(true)}
+        title={t('compose.photoTitle')}
+        confirmLabel={t('compose.photoReduce')}
+        cancelLabel={t('compose.photoKeep')}
+      >
+        <p class="text-text text-sm leading-relaxed">
+          {t('compose.photoBody', { size: formatBytes(locale, preguntaFotos?.peso ?? 0) })}
+        </p>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirmDiscard}

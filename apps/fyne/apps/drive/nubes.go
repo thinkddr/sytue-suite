@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -324,8 +323,7 @@ func (p *Pantalla) subirANube() {
 		q.Subiendo = true
 		p.Repintar()
 		go func() {
-			ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Minute)
-			defer cancelar()
+			ctx := context.Background() // el plazo es de cada fichero (conPlazo)
 			for _, e := range entradas {
 				if err := p.subirANubeUno(ctx, id, carpeta, e); err != nil {
 					clave := "cloud.failed"
@@ -352,6 +350,8 @@ func (p *Pantalla) subirANubeUno(ctx context.Context, id, carpeta string, e Entr
 	if tamano > api.NubeMaxBytes {
 		return errNubeGrande
 	}
+	ctx, soltar := conPlazo(ctx, tamano)
+	defer soltar()
 	_, err = p.integraciones.NubeSubir(ctx, id, carpeta, e.nombre(), r, tamano)
 	return err
 }

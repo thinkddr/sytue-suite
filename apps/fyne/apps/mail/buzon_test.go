@@ -73,6 +73,7 @@ type servicioFalso struct {
 	delegados      []api.MailGrant
 	errAcceso      error
 	errReglas      error
+	ilegibles      int
 
 	llamadas []string
 	marcados []string
@@ -86,6 +87,8 @@ func (s *servicioFalso) Mailboxes(context.Context) ([]api.Mailbox, error) {
 	s.apuntar("Mailboxes")
 	return s.carpetas, nil
 }
+
+func (s *servicioFalso) Ilegibles(context.Context) (int, error) { return s.ilegibles, nil }
 
 func (s *servicioFalso) Messages(_ context.Context, carpeta, cursor string, _ int) ([]api.MailMessage, string, error) {
 	s.apuntar("Messages", carpeta, cursor)
@@ -531,6 +534,30 @@ func buzonDePrueba(t *testing.T, s Servicio) (*Buzon, *[]func()) {
 		return func() {}
 	}
 	return b, &pendientes
+}
+
+// Lo que no se puede leer no sale en ninguna lista, así que se dice; y una sola vez, que las
+// carpetas se vuelven a pedir a cada rato.
+//
+// VISTO EN ROJO (2026-12-24), sin avisarDeLoIlegible: «2 ilegibles: 0 avisos».
+func TestElBuzonDiceQueHayAlgoQueNoSePuedeLeer(t *testing.T) {
+	for ilegibles, quiero := range map[int]int{0: 0, 2: 1} {
+		s := servicioDeEjemplo()
+		s.ilegibles = ilegibles
+		b, _ := buzonDePrueba(t, s)
+		b.Arrancar(t.Context())
+		b.cargarCarpetas()
+		n := 0
+		for _, a := range b.P.Avisos.Avisos() {
+			if a.Titulo == b.P.T.T("list.unreadable", nil) {
+				n++
+			}
+			b.P.Avisos.Descartar(a)
+		}
+		if n != quiero {
+			t.Errorf("%d ilegibles: %d avisos", ilegibles, n)
+		}
+	}
 }
 
 // TestElBuzonArrancaEnRecibidos: carpetas ordenadas por rol, Recibidos elegida y su

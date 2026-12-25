@@ -142,7 +142,7 @@ func TestElegirVariosComentariosConElDedo(t *testing.T) {
 	p, _, w := abrirDeVerdad(t, paginasDeTexto(1, "x"))
 	antes := p.Contenido
 	rojo := [3]float64{1, 0, 0}
-	p.anotar([]AnotacionNueva{
+	p.comentar([]AnotacionNueva{
 		{Pagina: 0, Tipo: "nota", Rect: &Rect{100, 600, 120, 620}, Texto: "una", Color: rojo},
 		{Pagina: 0, Tipo: "nota", Rect: &Rect{300, 500, 320, 520}, Texto: "dos", Color: rojo},
 		{Pagina: 0, Tipo: "rectangulo", Rect: &Rect{100, 300, 200, 400}, Color: rojo, Grosor: 2},

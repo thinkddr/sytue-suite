@@ -24,12 +24,16 @@ import (
 
 // camposPorPagina son los de cada una (desde 0), en el orden del tabulador.
 func (c *Contenido) camposPorPagina() map[int][]campoEnSitio {
+	return c.camposEn(func(x Campo) []SitioDeCampo { return x.Sitios })
+}
+
+func (c *Contenido) camposEn(sitios func(Campo) []SitioDeCampo) map[int][]campoEnSitio {
 	out := map[int][]campoEnSitio{}
 	if c == nil {
 		return out
 	}
 	for _, x := range c.Campos {
-		for i, s := range x.Sitios {
+		for i, s := range sitios(x) {
 			out[s.Pagina] = append(out[s.Pagina], campoEnSitio{x: x, s: s, i: i})
 		}
 	}

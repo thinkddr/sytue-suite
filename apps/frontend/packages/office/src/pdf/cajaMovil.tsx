@@ -110,6 +110,8 @@ export function useCajaMovil(p: {
   };
   return {
     arrastre,
+    /** Lo lleva desde ya, aunque no esté elegido todavía. */
+    llevarDesde: (ev: PointerEvent) => gesto.iniciarArrastre(ev, -1),
     /** Los gestos de lo que se coge: `-1`, el objeto entero; si no, ese tirador. */
     agarre: (tirador: number) => ({
       onPointerDown: coger(tirador),
@@ -349,9 +351,11 @@ export function NumeroEnPagina(p: {
   rotulo: string;
   min: number;
   max: number;
+  /** Lo que suben y bajan sus flechas; sin decirlo, de uno en uno. */
+  paso?: number;
   quieto: boolean;
   onNumero: (v: number) => void;
-  onEscape: () => void;
+  onEscape?: () => void;
 }) {
   // Lo que se lleva escrito: la capa se repinta al mover el puntero y volvería a poner el de antes.
   const [escrito, setEscrito] = useState<string | null>(null);
@@ -360,12 +364,14 @@ export function NumeroEnPagina(p: {
       type="number"
       min={p.min}
       max={p.max}
-      step="any"
-      disabled={p.quieto}
+      step={p.paso ?? 'any'}
+      // Desactivada perdería el foco cada vez que se guarda.
+      readOnly={p.quieto}
+      aria-disabled={p.quieto}
       value={escrito ?? p.valor}
       title={p.rotulo}
       aria-label={p.rotulo}
-      class={cx(CAMPO_EN_PAGINA, 'w-14 shrink-0 tabular-nums')}
+      class={cx(CAMPO_EN_PAGINA, 'w-14 shrink-0 tabular-nums aria-disabled:opacity-40')}
       onInput={(e) => setEscrito(e.currentTarget.value)}
       onChange={(e) => {
         const v = Number(e.currentTarget.value);
@@ -373,7 +379,7 @@ export function NumeroEnPagina(p: {
         if (v >= p.min && v <= p.max) p.onNumero(v);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') p.onEscape();
+        if (e.key === 'Escape') p.onEscape?.();
       }}
       data-sin-guardar={escrito === null ? undefined : ''}
     />

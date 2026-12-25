@@ -12,8 +12,10 @@ import (
 
 // --- Marcadores -------------------------------------------------------------------
 
-// nodoDeIndice es un marcador que viaja.
+// nodoDeIndice es un marcador que viaja, o uno nuevo: con su título, a la página de ese objeto.
 type nodoDeIndice struct {
+	titulo     string
+	pagina     int
 	doc        *PDFDoc
 	dict       pdfDict
 	sinDestino bool // su página no va, pero la de algún hijo sí
@@ -30,7 +32,7 @@ func (e *PDFEnsamblador) marcadoresDelReparto(partes []parteCopiada) (pdfRef, bo
 	var nodos []nodoDeIndice
 	for _, p := range partes {
 		arbol, _ := p.doc.resolver(p.doc.catalogo()["Outlines"]).(pdfDict)
-		if arbol == nil || p.doc == e.repetidas || (e.reparto == repartoReemplazar && p.doc != e.base) {
+		if p.doc == e.repetidas || (e.reparto == repartoReemplazar && p.doc != e.base) {
 			continue
 		}
 		l := lectorDeIndice{
@@ -38,7 +40,12 @@ func (e *PDFEnsamblador) marcadoresDelReparto(partes []parteCopiada) (pdfRef, bo
 			// De un documento del que solo entran unas páginas, los de esas páginas.
 			vacios: e.reparto == repartoBorrar || p.doc == e.base || (e.reparto != repartoExtraer && p.entera()),
 		}
-		nodos = append(nodos, l.leer(arbol["First"], 0)...)
+		suyos := l.leer(arbol["First"], 0)
+		if n := e.deFichero[p.doc]; n.titulo != "" {
+			n.hijos = suyos
+			suyos = []nodoDeIndice{n}
+		}
+		nodos = append(nodos, suyos...)
 	}
 	if len(nodos) == 0 {
 		return pdfRef{}, false
@@ -116,6 +123,10 @@ func (e *PDFEnsamblador) escribirMarcadores(nodos []nodoDeIndice, padre pdfRef, 
 	en["First"], en["Last"] = refs[0], refs[len(refs)-1]
 	for i, n := range nodos {
 		dict := pdfDict{"Parent": padre}
+		if n.titulo != "" {
+			dict["Title"] = cadenaUTF16(n.titulo)
+			dict["Dest"] = destinoA(PDFPagina{num: n.pagina}, nil)
+		}
 		siguen := []pdfName{"Title", "C", "F"}
 		if !n.sinDestino {
 			siguen = append(siguen, "Dest", "A")
@@ -495,4 +506,38 @@ func (p *podaDeEtiquetas) padres(v pdfObj) pdfObj {
 		return nil
 	}
 	return out
+}
+
+// podarEtiquetas quita del árbol de accesibilidad lo que hablaba de los objetos excluidos y del
+// contenido marcado que se ha vaciado: lleva su texto. El árbol nuevo va a `otros`.
+func (e *PDFEnsamblador) podarEtiquetas(d *PDFDoc, vacias map[int]map[int64]bool, otros map[uintptr]pdfDict) {
+	arbol := d.arbolDeEtiquetas()
+	if arbol == nil {
+		return
+	}
+	parte := parteCopiada{doc: d, nums: map[int]bool{}}
+	for _, p := range d.paginas {
+		parte.nums[p.num] = true
+	}
+	poda := &podaDeEtiquetas{e: e, parte: parte, estados: map[int]estadoEtiqueta{}, vacias: vacias}
+	nuevo := copiaLlana(arbol)
+	if nuevo["K"], _ = poda.podar(arbol["K"], 0, 0); nuevo["K"] == nil {
+		delete(nuevo, "K")
+	}
+	// En la lista de una página el puesto es el MCID: el hueco se queda.
+	nums := pdfArray{}
+	d.recorrerArbol(arbol["ParentTree"], "Nums", func(clave, valor pdfObj) {
+		if lista, ok := d.resolver(valor).(pdfArray); ok {
+			lista = slices.Clone(lista)
+			for i, x := range lista {
+				if e.excluidos[origenObj{doc: d, num: numDeRef(x)}] {
+					lista[i] = pdfNull{}
+				}
+			}
+			valor = lista
+		}
+		nums = append(nums, clave, valor)
+	})
+	nuevo["ParentTree"] = pdfDict{"Nums": nums}
+	otros[identidadDe(arbol)] = nuevo
 }

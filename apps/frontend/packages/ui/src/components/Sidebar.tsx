@@ -197,8 +197,10 @@ export interface SidebarItemProps {
    * mismo menú confunden al lector de pantalla.
    */
   ariaCurrent?: boolean;
-  /** Conteo (no leidos). */
-  count?: number;
+  /** Conteo (no leidos). Texto si no es exacto («50+»). */
+  count?: number | string;
+  /** Lo que cuenta, para el lector de pantalla, si no son no leídos («3 mensajes»). */
+  countLabel?: string;
   collapsed?: boolean;
   /** Sección aún no implementada: visible pero no seleccionable. */
   disabled?: boolean;
@@ -258,6 +260,7 @@ export function SidebarItem({
   active,
   ariaCurrent = true,
   count,
+  countLabel,
   collapsed,
   disabled = false,
   onClick,
@@ -286,7 +289,18 @@ export function SidebarItem({
           2026-09-22)—. `min-w-0` sigue siendo imprescindible: sin él el rótulo
           empuja el icono y el contador fuera del menú. */}
       {!collapsed ? <ItemLabel label={label} middle={middleTruncate} /> : null}
-      {!collapsed && count ? <Badge count>{count}</Badge> : null}
+      {!collapsed && count ? (
+        <Badge count>
+          {countLabel ? (
+            <>
+              <span aria-hidden="true">{count}</span>
+              <span class="sr-only">{countLabel}</span>
+            </>
+          ) : (
+            count
+          )}
+        </Badge>
+      ) : null}
       {/* El chevron de la rama: el mismo `-rotate-90` del rótulo plegable de la
           sección, para que «abierto» se lea igual en todo el carril. */}
       {!collapsed && branch ? (

@@ -80,14 +80,14 @@ test('una fórmula vacía no escribe nada', () => {
 });
 
 // El desplazador devuelve `#…` cuando la referencia se sale de la rejilla: esa
-// celda se salta en vez de quedarse con un #¡REF! escrito.
+// celda se salta en vez de quedarse con un #REF! escrito.
 test('las celdas cuya referencia se sale se saltan', () => {
   const celdas = celdasARellenar({
     formula: '=A1',
     rect: { c1: 0, c2: 0, r1: 0, r2: 2 },
     filas: 100,
     tieneDato: () => true,
-    desplazar: (f, _dc, dr) => (dr > 1 ? '#¡REF!' : desplazar(f, _dc, dr)),
+    desplazar: (f, _dc, dr) => (dr > 1 ? '#REF!' : desplazar(f, _dc, dr)),
   });
   expect(celdas).toHaveLength(2);
 });

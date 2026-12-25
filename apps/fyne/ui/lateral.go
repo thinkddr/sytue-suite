@@ -936,6 +936,9 @@ type FilaLateral struct {
 	Punto color.NRGBA
 	// Contador es el `<Badge count>` de la derecha: los no leídos. Vacío, no se pinta.
 	Contador string
+	// RotuloContador es lo que oye un lector de pantalla tras el rótulo cuando el número no
+	// son los no leídos («12 mensajes» en Borradores). Vacío: solo el rótulo.
+	RotuloContador string
 	// Activa es `aria-current="page"`: fondo propio y barra de cobre a la izquierda.
 	Activa bool
 	// Plegada es el carril estrecho: solo el icono, centrado.
@@ -1099,7 +1102,12 @@ func NuevaFilaLateral(rotulo string, icono fyne.CanvasObject, alPulsar func()) *
 }
 
 // AccessibilityLabel es el rótulo, que es lo que anuncia la web con su `title`.
-func (f *FilaLateral) AccessibilityLabel() string { return f.Rotulo }
+func (f *FilaLateral) AccessibilityLabel() string {
+	if f.RotuloContador != "" {
+		return f.Rotulo + ". " + f.RotuloContador
+	}
+	return f.Rotulo
+}
 
 // metrica son los cinco números que cambian entre las tres clases de fila.
 type metricaFila struct {

@@ -31,7 +31,7 @@
 workflows:
   tiendas-fyne:
     name: Apps Fyne (TestFlight y Mac App Store)
-    instance_type: mac_mini_m2
+    instance_type: mac_mini_m4
     # Una tienda por build (SYTUE_MODO=ios|mas): 15 apps de una tienda caben en el
     # máximo de Codemagic, las dos juntas no.
     max_build_duration: 120

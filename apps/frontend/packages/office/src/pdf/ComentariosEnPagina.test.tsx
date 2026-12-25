@@ -39,6 +39,7 @@ let cambios: ({ indice: number } & CambioDeComentario)[][] = [];
 let borrados: (readonly number[])[] = [];
 /** «Elegir varios» puesto. */
 let varios = false;
+let trabajando = false;
 
 const pintar = (): void => {
   void act(() => {
@@ -47,7 +48,7 @@ const pintar = (): void => {
         <ComentariosEnPagina
           pagina={pagina}
           zoom={1}
-          comentarios={comentarios}
+          comentarios={[...comentarios]}
           elegidos={elegidos}
           onElegir={(c, conOtros) => {
             elegidos = c === null ? [] : conOtros ? [...elegidos, c] : [c];
@@ -57,7 +58,7 @@ const pintar = (): void => {
             return Promise.resolve(true);
           }}
           onBorrar={(c) => borrados.push(c)}
-          trabajando={false}
+          trabajando={trabajando}
           t={t}
         />
       </VistaContext.Provider>,
@@ -103,7 +104,7 @@ const mango = (cual: number): string => `[data-comentario="${cual}"] rect:nth-of
 beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
-  [elegidos, cambios, borrados, varios] = [[], [], [], false];
+  [elegidos, cambios, borrados, varios, trabajando] = [[], [], [], false, false];
 });
 afterEach(() => {
   act(() => render(null, host));
@@ -290,6 +291,9 @@ test('varios se alinean, se reparten y se centran en la página', () => {
   elegidos = [7];
   pintar();
   expect(hacer('Centrar en la página a lo alto')).toEqual([[7, 150, 140, 190, 160]]);
+  trabajando = true;
+  pintar();
+  expect(boton('Alinear').disabled).toBe(true);
   sinMas();
 });
 
@@ -310,6 +314,17 @@ test('de varios se enseña lo que tienen igual, y cambia en todos', () => {
   pintar();
   expect(boton(t('pdf.color.blue'))).toBeUndefined();
   expect(host.querySelector('select')).toBeNull();
+  // El borde de un texto se pone en sus propiedades, y el de una forma que va sin él.
+  for (const suyo of [
+    { tipo: 'FreeText', grosor: 1 },
+    { tipo: 'Square', grosor: 0 },
+  ]) {
+    comentarios.push({ ...comentarios[0]!, cual: 9, ...suyo });
+    elegidos = [9];
+    pintar();
+    expect(host.querySelector('select')).toBeNull();
+    comentarios.pop();
+  }
   sinMas();
 });
 
@@ -353,5 +368,137 @@ test('con «Elegir varios», cada toque suma o quita al soltar, y los elegidos s
   tecla('[data-comentario="3"]', 'Enter');
   expect(elegidos).toEqual([3, 3]);
   expect(host.querySelector('textarea')).toBeNull();
+  sinMas();
+});
+
+/** El 6 y el 7 van con el 3. */
+const agrupados = (): void => {
+  conMas();
+  for (const a of comentarios.slice(3)) Object.assign(a, { respuesta_a: 3, grupo: true });
+};
+
+test('con el ratón, uno de un grupo se coge a la primera y van todos; con el dedo, se eligen', async () => {
+  agrupados();
+  elegidos = [];
+  pintar();
+  puntero(mango(6), 'down', 110, 250);
+  expect(elegidos).toEqual([6]); // quien lo recibe los elige a todos
+  elegidos = [3, 6, 7];
+  pintar();
+  puntero(mango(6), 'move', 120, 250);
+  puntero(mango(6), 'up', 120, 250);
+  expect(cambios.map((c) => c.map((x) => [x.indice, x.rect![0]]))).toEqual([
+    [
+      [3, 30],
+      [6, 110],
+      [7, 160],
+    ],
+  ]);
+  await act(() => Promise.resolve());
+  for (const mas of [{ pointerType: 'touch' }, { shiftKey: true }]) {
+    elegidos = [];
+    pintar();
+    puntero(mango(6), 'down', 110, 250, mas);
+    expect(elegidos).toEqual([6]);
+    elegidos = [3, 6, 7];
+    pintar();
+    puntero(mango(6), 'move', 120, 250, mas);
+    puntero(mango(6), 'up', 120, 250, mas);
+    expect(cambios).toHaveLength(1);
+  }
+  // Coger uno ya elegido no suelta a otro que vaya con ellos.
+  elegidos = [3, 6, 7, 4];
+  pintar();
+  puntero(mango(6), 'down', 110, 250);
+  expect(elegidos).toEqual([3, 6, 7, 4]);
+  puntero(mango(6), 'up', 110, 250);
+  // Uno que no se deja mover no deja a los demás.
+  comentarios[0]!.bloqueado = true;
+  elegidos = [];
+  pintar();
+  puntero(mango(6), 'down', 110, 250);
+  elegidos = [3, 6, 7];
+  pintar();
+  puntero(mango(6), 'move', 120, 250);
+  puntero(mango(6), 'up', 120, 250);
+  expect(cambios).toHaveLength(1);
+  delete comentarios[0]!.bloqueado;
+  sinMas();
+});
+
+test('elegidos varios, se agrupan; elegido un grupo entero, se desagrupa', () => {
+  conMas();
+  elegidos = [6];
+  pintar();
+  expect([boton('Agrupar'), boton('Desagrupar')]).toEqual([undefined, undefined] as never);
+  elegidos = [6, 3];
+  pintar();
+  expect(boton('Desagrupar')).toBeUndefined();
+  act(() => boton('Agrupar').click());
+  expect(cambios).toEqual([[{ indice: 6, grupo: 3 }]]); // el 3 es el que dice algo
+  sinMas();
+  agrupados();
+  elegidos = [3, 6, 7];
+  pintar();
+  expect(boton('Agrupar')).toBeUndefined();
+  act(() => boton('Desagrupar').click());
+  expect(cambios[1]).toEqual([
+    { indice: 6, grupo: -1 },
+    { indice: 7, grupo: -1 },
+  ]);
+  // Con otro más, con otro en lugar de uno o con parte del grupo, lo que queda es agruparlos.
+  for (const otros of [
+    [3, 6, 7, 4],
+    [3, 6, 4],
+  ]) {
+    elegidos = otros;
+    pintar();
+    expect(boton('Agrupar').disabled).toBe(false);
+  }
+  elegidos = [3, 6];
+  pintar();
+  expect(boton('Desagrupar')).toBeUndefined();
+  // Uno bloqueado no entra ni sale.
+  elegidos = [3, 5];
+  pintar();
+  expect(boton('Agrupar').disabled).toBe(true);
+  sinMas();
+});
+
+test('el reemplazo de un texto no se agrupa: ya son dos', () => {
+  comentarios.push(
+    { cual: 6, pagina: 0, tipo: 'Caret', rect: [100, 40, 120, 60], texto: 'mar' },
+    { cual: 7, pagina: 0, tipo: 'StrikeOut', rect: [90, 40, 100, 60], respuesta_a: 6, grupo: true },
+  );
+  elegidos = [6];
+  pintar();
+  expect(boton(t('pdf.comment.edit'))).toBeDefined(); // y se cambia como uno solo
+  elegidos = [3, 6];
+  pintar();
+  expect(boton('Agrupar')).toBeUndefined();
+  // Si lo tachado es de otro grupo, el «Caret» es uno más.
+  comentarios[4]!.respuesta_a = 4;
+  pintar();
+  expect(boton('Agrupar')).toBeDefined();
+  comentarios.pop();
+  pintar();
+  expect(boton('Agrupar')).toBeDefined();
+  sinMas();
+});
+
+test('al elegir un grupo, el teclado se queda en el que se pulsó', () => {
+  agrupados();
+  elegidos = [];
+  pintar();
+  (el('[data-comentario="6"]') as unknown as HTMLElement).focus();
+  elegidos = [3, 6, 7];
+  pintar();
+  expect(document.activeElement).toBe(el('[data-comentario="6"]') as unknown as HTMLElement);
+  // Elegido otro desde la lista, va a él.
+  elegidos = [3];
+  pintar();
+  elegidos = [7];
+  pintar();
+  expect(document.activeElement).toBe(el('[data-comentario="7"]') as unknown as HTMLElement);
   sinMas();
 });

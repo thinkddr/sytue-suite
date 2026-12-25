@@ -21,6 +21,8 @@ const pagina = { numero: 1, ancho: 200, alto: 300, rotacion: 0, caja: [0, 0, 200
 let host: HTMLDivElement;
 let puntos: Punto[] = [];
 let hechos = 0;
+let altura = '';
+const campoAltura = { current: null as HTMLInputElement | null };
 
 const pintar = (herramienta: Herramienta, p: Punto[]): void => {
   puntos = p;
@@ -38,6 +40,11 @@ const pintar = (herramienta: Herramienta, p: Punto[]): void => {
           puntos = q;
         }}
         onTerminar={() => hechos++}
+        altura={altura}
+        onAltura={(a) => {
+          altura = a;
+        }}
+        campoAltura={campoAltura}
         t={t}
       />,
       host,
@@ -58,6 +65,7 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   hechos = 0;
+  altura = '';
 });
 afterEach(() => {
   render(null, host);
@@ -102,4 +110,54 @@ test('sin teclado se termina con los botones, cuando hay bastante dibujado', () 
   expect(hechos).toBe(1);
   void act(() => boton('pdf.cancel').click());
   expect(puntos).toHaveLength(0);
+});
+
+test('un arco se enseña curvo al llegar al tercero, y no pide que se termine', () => {
+  pintar('arco', [
+    [10, 10],
+    [60, 60],
+  ]);
+  expect(host.querySelector('polyline')).not.toBeNull();
+  void act(() => {
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 220, clientY: 20 }));
+  });
+  expect(host.querySelector('path')?.getAttribute('d')).toBe('M10 10A50 50 0 0 0 110 10');
+  expect(boton('pdf.points.finish')).toBeUndefined();
+  expect(host.textContent).toContain(t('pdf.points.help.arc'));
+  pintar('angulo', [[10, 10]]);
+  expect(boton('pdf.points.finish')).toBeUndefined();
+  expect(host.textContent).toContain(t('pdf.points.help.angle'));
+});
+
+test('un volumen pide su altura, y escribirla no toca la base', () => {
+  const base: Punto[] = [
+    [10, 10],
+    [50, 10],
+    [50, 50],
+  ];
+  pintar('volumen', base);
+  expect(host.textContent).toContain(t('pdf.points.help.volume'));
+  expect(boton('pdf.points.finish').disabled).toBe(true);
+  const campo = host.querySelector('input')!;
+  expect(campoAltura.current).toBe(campo);
+  void act(() => {
+    campo.value = '2,5';
+    campo.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(altura).toBe('2,5');
+  pintar('volumen', base);
+  expect(boton('pdf.points.finish').disabled).toBe(false);
+  const enElCampo = (key: string) => {
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    void act(() => {
+      host.querySelector('input')!.dispatchEvent(e);
+    });
+    return e.defaultPrevented;
+  };
+  expect(enElCampo('Backspace')).toBe(false);
+  expect(puntos).toHaveLength(3);
+  expect(enElCampo('Enter')).toBe(true);
+  expect(hechos).toBe(1);
+  pintar('area', base);
+  expect(host.querySelector('input')).toBeNull();
 });

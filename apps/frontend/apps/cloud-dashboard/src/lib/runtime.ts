@@ -7,7 +7,6 @@
  * ciegas. Nada de esto decide nada: el precio real lo factura el control-plane y
  * los recursos los fija su catálogo.
  */
-import type { Framework } from './types.js';
 import { METRICS, round2 } from './pricing.js';
 import { formatNumber, type Locale } from '@sytue/i18n';
 import { formatBytes } from '@sytue/ui';
@@ -73,26 +72,4 @@ function humanMemory(locale: Locale, limit: string): string {
   if (!Number.isFinite(value) || value <= 0) return '';
   const mb = m[2]?.startsWith('G') ? value * 1024 : value;
   return formatBytes(locale, mb * 1024 * 1024);
-}
-
-/**
- * Puerto en el que ESCUCHA por convención cada framework, para ofrecerlo de un
- * clic en vez de dejar que se adivine. Es una SUGERENCIA, no una verdad: la app
- * manda, y por eso el campo sigue siendo editable.
- *
- * Los frameworks que ya respetan `$PORT` —que la plataforma inyecta— no necesitan
- * sugerencia: cualquier puerto les vale, así que devuelven undefined y la interfaz
- * no ofrece nada. Sugerir ahí sería ruido.
- */
-export function typicalPortFor(framework: Framework): number | undefined {
-  switch (framework) {
-    case 'astro':
-      return 4321; // `astro preview`/adaptador de Node
-    case 'next':
-      return 3000;
-    case 'sveltekit':
-      return 3000; // adapter-node
-    default:
-      return undefined; // node/preact/static: respetan $PORT o los sirve el contenedor
-  }
 }

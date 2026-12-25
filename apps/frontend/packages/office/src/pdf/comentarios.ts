@@ -6,7 +6,7 @@
  * coordenadas del SVG de la página y se pasan a las del PDF al guardar.
  */
 import type { DocsKey } from '../i18n';
-import { aPDF, type AnotacionLeida, type Pagina } from './api';
+import { aPDF, type AnotacionLeida, type AspectoDeComentario, type Pagina } from './api';
 
 /** Una caja en el SVG de la página. */
 export interface Caja {
@@ -17,12 +17,17 @@ export interface Caja {
 }
 
 /** Lo que cambia de un comentario, como lo espera el motor (`ComentarioCambiado`). */
-export interface CambioDeComentario {
+export interface CambioDeComentario extends AspectoDeComentario {
   rect?: [number, number, number, number];
   puntos?: [number, number][];
   texto?: string;
   color?: [number, number, number];
   grosor?: number;
+  opacidad?: number;
+  tamano?: number;
+  bloqueado?: boolean;
+  /** El principal del grupo en el que entra; -1, sale del suyo. */
+  grupo?: number;
 }
 
 /** Los seis de la barra: los de la casa primero, y todos con nombre. */
@@ -42,9 +47,59 @@ const SE_ESTIRA = new Set(['Square', 'Circle', 'FreeText', 'Stamp', 'Ink']);
 /** Lo que marca un texto va con él: no se mueve, y dejarlo pulsar impediría seleccionarlo. */
 export const vaConSuTexto = (a: AnotacionLeida): boolean => SOBRE_TEXTO.has(a.tipo);
 
+/** Lo que contesta a otro no se pinta: está en la lista. */
+export const esRespuesta = (a: AnotacionLeida): boolean =>
+  a.respuesta_a !== undefined && a.grupo !== true;
+
 /** Se elige en la página: una respuesta va en el sitio del comentario al que contesta. */
 export const seEligeEnLaPagina = (a: AnotacionLeida): boolean =>
-  a.respuesta_a === undefined && !vaConSuTexto(a);
+  !esRespuesta(a) && !vaConSuTexto(a);
+
+/**
+ * Con quién va cada uno, él incluido: elegir uno de un grupo es elegirlos todos. La otra mitad de
+ * un reemplazo no se cuenta, que va siempre con su texto. A la lista le pueden faltar los que no
+ * son de la página.
+ */
+export function gruposDe(anots: readonly AnotacionLeida[]): readonly (readonly number[])[] {
+  const principal = (i: number): number => {
+    const a = anots[i]!;
+    const de = a.grupo ? anots[a.respuesta_a!] : undefined;
+    return de?.pagina === a.pagina ? principal(a.respuesta_a!) : i;
+  };
+  const grupos: number[][] = [];
+  anots.forEach((a, i) => {
+    const suyo = (grupos[principal(i)] ??= []);
+    if (!esOtraMitad(anots, a)) suyo.push(i);
+  });
+  return anots.map((_, i) => grupos[principal(i)]!);
+}
+
+/** El tachado de un texto que se reemplaza por el que dice el otro. */
+const esOtraMitad = (anots: readonly AnotacionLeida[], a: AnotacionLeida): boolean =>
+  a.grupo === true && a.tipo === 'StrikeOut' && anots[a.respuesta_a!]?.tipo === 'Caret';
+
+type ConNumero = AnotacionLeida & { cual: number };
+
+/**
+ * Lo que hay que cambiar para que vayan todos juntos. Su principal es el primero que dice algo:
+ * es el que sale en la lista.
+ */
+export function alAgrupar(
+  elegidos: readonly ConNumero[],
+): ({ indice: number } & CambioDeComentario)[] {
+  const principal = (elegidos.find((a) => a.texto) ?? elegidos[0]!).cual;
+  return elegidos.flatMap((a) => {
+    const va = a.grupo ? a.respuesta_a : undefined;
+    const ira = a.cual === principal ? undefined : principal;
+    return va === ira ? [] : [{ indice: a.cual, grupo: ira ?? -1 }];
+  });
+}
+
+/** Y para que cada uno vaya por su cuenta. */
+export const alDesagrupar = (
+  elegidos: readonly ConNumero[],
+): ({ indice: number } & CambioDeComentario)[] =>
+  elegidos.filter((a) => a.grupo).map((a) => ({ indice: a.cual, grupo: -1 }));
 
 /** Con qué se estira: sus puntos, las esquinas de su caja, o nada (un icono solo se mueve). */
 export function tiradoresDe(a: AnotacionLeida): 'puntos' | 'esquinas' | 'nada' {
@@ -63,6 +118,28 @@ export function mover(p: Pick<Pagina, 'ancho' | 'alto'>, c: Caja, dx: number, dy
     // Una que ya se sale puede volver, y no se la obliga a caber.
     x: entre(c.x + dx, Math.min(0, c.x), Math.max(p.ancho - c.ancho, c.x)),
     y: entre(c.y + dy, Math.min(0, c.y), Math.max(p.alto - c.alto, c.y)),
+  };
+}
+
+/** Lo que queda de un recorte que se mueve o se estira: no pasa de lo que hay que ver. */
+export function recortar(
+  entera: Caja,
+  c: Caja,
+  x: { tirador: number; dx: number; dy: number },
+): Caja {
+  if (x.tirador < 0)
+    return {
+      ...c,
+      x: entre(c.x + x.dx, entera.x, entera.x + entera.ancho - c.ancho),
+      y: entre(c.y + x.dy, entera.y, entera.y + entera.alto - c.alto),
+    };
+  const q = estirar(c, x.tirador, x.dx, x.dy);
+  const [izquierda, arriba] = [Math.max(q.x, entera.x), Math.max(q.y, entera.y)];
+  return {
+    x: izquierda,
+    y: arriba,
+    ancho: Math.min(q.x + q.ancho, entera.x + entera.ancho) - izquierda,
+    alto: Math.min(q.y + q.alto, entera.y + entera.alto) - arriba,
   };
 }
 

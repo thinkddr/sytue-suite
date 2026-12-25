@@ -27,7 +27,7 @@ import type { Cloud } from './PersonalClouds';
 import { PrivateDriveGate } from './PrivateDriveGate.js';
 import { BovedaAbierta } from './BovedaAbierta.js';
 import { PrivateFileBrowser } from './PrivateFileBrowser.js';
-import { ContenidoDrive } from './ContenidoDrive.js';
+import { ContenidoDrive, fueraDeLaBoveda } from './ContenidoDrive.js';
 
 interface ShellProps {
   user: SytueUser;
@@ -76,7 +76,6 @@ export function Shell({ user, hubBaseUrl, locale }: ShellProps) {
   const [section, setSection] = useState<Section>(seccionDeLaUrl);
   const [cloud, setCloud] = useState<Cloud | null>(null);
   const [navigation, setNavigation] = useState(0);
-  const compartido = section === 'shared' && !cloud;
 
   return (
     <SytueShell
@@ -124,9 +123,14 @@ export function Shell({ user, hubBaseUrl, locale }: ShellProps) {
         // justo debajo de la barra móvil, y «Mi unidad» salía dos veces seguidas.
       >
         <div class="bg-surface flex min-h-full flex-col">
-          {/* «Compartido» se pinta fuera de la puerta (ContenidoDrive): ver lo que te
+          {/* Lo del servidor se pinta fuera de la puerta (ContenidoDrive): ver lo que te
               comparten y dejar de compartir lo tuyo no dependen de abrir la bóveda. */}
-          <ContenidoDrive compartido={compartido} navegacion={navigation}>
+          <ContenidoDrive
+            section={section}
+            cloud={cloud}
+            onDesconectada={() => setCloud(null)}
+            navegacion={navigation}
+          >
             <PrivateDriveGate
               actor={user.id}
               tenant={user.tenant}
@@ -134,12 +138,16 @@ export function Shell({ user, hubBaseUrl, locale }: ShellProps) {
               skeleton={<EsqueletoDeArchivos />}
             >
               {(session, baseURL) => (
-                // En «Compartido» sale el explorador, no el proveedor: desmontarlo
+                // En lo del servidor sale el explorador, no el proveedor: desmontarlo
                 // abortaría las subidas y el ZIP en curso (BovedaAbierta).
-                <BovedaAbierta session={session} baseURL={baseURL} oculta={compartido}>
+                <BovedaAbierta
+                  session={session}
+                  baseURL={baseURL}
+                  oculta={fueraDeLaBoveda(section, cloud)}
+                >
                   <PrivateFileBrowser
                     key={navigation}
-                    section={cloud ? 'external' : section}
+                    section={section}
                     onOpenFolder={() => {
                       setCloud(null);
                       setSection('my');

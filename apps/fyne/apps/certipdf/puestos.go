@@ -64,6 +64,8 @@ type porElegir struct {
 	puestos       []int
 	// donde empezaba, en el PDF, el texto que se cambia: por si su puesto ya no es el suyo.
 	donde [2]float64
+	// antes son los que había, si los que se eligen son los que salgan nuevos.
+	antes losDeAntes
 }
 
 // juntas es la caja que las abarca.
@@ -219,6 +221,7 @@ func (p *Pantalla) olvidarLoPuesto() {
 func (p *Pantalla) ponerPuestos() {
 	for _, h := range p.hojas {
 		h.puestas, h.objetos, h.bloques = p.imagenesDeLaHoja(h), p.capaDe(h), p.textosDeLaHoja(h)
+		h.cadenas = p.cadenasDeLaHoja(h)
 		h.PonerEscritura(p.escrituraDe(h))
 		h.PonerMarco(p.marcoPara(h))
 		h.Refresh()

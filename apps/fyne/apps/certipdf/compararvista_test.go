@@ -245,7 +245,18 @@ func TestLasMarcasSeDistinguenSinElColor(t *testing.T) {
 }
 
 func TestLoQueNoSeDibujaSeDiceYSeReintenta(t *testing.T) {
+	for _, l := range losDosLados {
+		t.Run([]string{"alReves", "comoEstan"}[l], func(t *testing.T) { seReintenta(t, l) })
+	}
+}
+
+// seReintenta lo mira en el otro documento, que está en ese lado.
+func seReintenta(t *testing.T, l ladoComparado) {
 	v, _, _ := dosPuestos(t, contratoLargo(1, nil), contratoLargo(1, nil))
+	if l == elPrimero {
+		fyne.DoAndWait(v.intercambiar)
+		quieta(t, v)
+	}
 	d := v.paginas.dibujos[1]
 	var veces atomic.Int32
 	bien := d.pedir
@@ -255,9 +266,9 @@ func TestLoQueNoSeDibujaSeDiceYSeReintenta(t *testing.T) {
 		}
 		return bien(ctx, desde, hasta, escala)
 	}
-	fyne.DoAndWait(func() { clear(d.hechos); v.paginas.repintar(); v.paginas.dibujar() })
+	fyne.DoAndWait(func() { clear(d.hechos); v.paginas.repintar(); v.paginas.dibujar(); v.paginas.dibujar() })
 	quieta(t, v)
-	c := v.paginas.filas[0][1]
+	c := v.paginas.filas[0][l]
 	if c.otraVez.Hidden || c.hoja.imagen != nil || veces.Load() != 1 {
 		t.Fatalf("no lo dice, o lo pide sin fin: %d veces", veces.Load())
 	}
@@ -272,7 +283,7 @@ func TestLoQueNoSeDibujaSeDiceYSeReintenta(t *testing.T) {
 	}
 	fyne.DoAndWait(func() { v.aumentar(true) })
 	quieta(t, v)
-	if c := v.paginas.filas[0][1]; c.hoja.imagen == nil || !c.otraVez.Hidden {
+	if c := v.paginas.filas[0][l]; c.hoja.imagen == nil || !c.otraVez.Hidden {
 		t.Error("al ampliar se queda en blanco")
 	}
 }
@@ -398,6 +409,24 @@ func TestConMilesDeCambiosSoloExistenLosQueSeVen(t *testing.T) {
 	}
 }
 
+// Una página dañada puede faltar en la lista de su documento.
+func TestUnaPaginaQueFaltaEnLaListaNoLoTira(t *testing.T) {
+	p, _, _ := abrirDeVerdad(t, contratoLargo(1, nil))
+	v := conResultado(t, p, 2, motor.ComparacionLado{Cambios: []motor.CambioComparado{deTexto("a", "b", enSitio(1), enSitio(1))}})
+	if x := v.pagina(elPrimero, 2); x.Numero != 2 || len(v.paginas.filas[1]) != 2 {
+		t.Errorf("la que falta es %+v", x)
+	}
+	quieta(t, v)
+}
+
+func TestLoMovidoSeDiceUnaVez(t *testing.T) {
+	t.Parallel()
+	x := cambioVisto{CambioComparado: motor.CambioComparado{Tipo: "texto", Hace: seMueve, A: alLadoDe("igual"), B: alLadoDe("igual")}}
+	if out := x.tramos(nil); len(out) != 1 || out[0].token != "info-text" || out[0].tachado {
+		t.Errorf("dice %+v", out)
+	}
+}
+
 func TestLasLetrasDeLaListaSeRepartenYSeCortan(t *testing.T) {
 	var m medidorDeLetras
 	largo := strings.Repeat("palabra ", 60)
@@ -463,6 +492,10 @@ func TestLosFiltrosQuitanDeLaListaDeLaPaginaYDeLaCuenta(t *testing.T) {
 	fyne.DoAndWait(func() { v.mover(1) })
 	if v.actual != 2 {
 		t.Errorf("no se salta lo que no se ve: %d", v.actual)
+	}
+	fyne.DoAndWait(func() { v.mover(1); filtro("Imágenes 1").AlPulsar() })
+	if v.actual != 0 || len(v.lista.cuales) != 3 {
+		t.Errorf("enseñar otra clase cambia de sitio: %d", v.actual)
 	}
 	// De una sola clase no hay qué filtrar.
 	v = conResultado(t, p, 1, motor.ComparacionLado{Cambios: []motor.CambioComparado{imagen}})
@@ -763,6 +796,14 @@ func TestConUnaColumnaSeVeUnoCadaVez(t *testing.T) {
 		}
 	}
 	quieta(t, v)
+	// También sin salir de la página.
+	quitado.A = alLadoDe("x", enSitio(1))
+	v = conResultado(t, p, 9, motor.ComparacionLado{Cambios: []motor.CambioComparado{deTexto("a", "b", enSitio(1), enSitio(1)), quitado}})
+	fyne.DoAndWait(func() { v.siguiente.AlPulsar() })
+	if v.paginas.filas[0][0].lado != elPrimero || !elegidaSeVe(v) {
+		t.Error("se queda en el que no lo tiene")
+	}
+	quieta(t, v)
 }
 
 // ---- Por su aspecto ----
@@ -799,6 +840,19 @@ func TestDeUnEscaneoSePasaACompararPorSuAspecto(t *testing.T) {
 	if e.vuelta != antes+1 || e.tolerancia() != 96 {
 		t.Error("con otra sensibilidad no se compara otra vez")
 	}
+	// Lo que llega cuando ya se ha pedido otra cosa no se queda.
+	llego := false
+	fyne.DoAndWait(func() {
+		v.p.trasRed = func() { llego = true }
+		e.comparar()
+		e.vuelta++
+	})
+	hasta(t, func() bool { return llego })
+	fyne.DoAndWait(func() {
+		if e.res != nil || e.fallo {
+			t.Error("la respuesta de antes pisa a la nueva")
+		}
+	})
 }
 
 func TestPorSuAspectoCadaPaginaVaConSuPareja(t *testing.T) {

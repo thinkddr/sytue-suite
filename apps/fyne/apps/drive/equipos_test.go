@@ -35,10 +35,19 @@ func (s *servicioEquipos) servidor(t *testing.T) *httptest.Server {
 			_, _ = io.WriteString(w, `{"items":[{"id":"u1","name":"Ventas","role":"viewer"},{"id":"u2","name":"Legal","role":"manager","archived_at":"2026-09-01T10:00:00Z"}]}`)
 			return
 		case "GET /api/v1/team-drives/u1/children":
-			_, _ = io.WriteString(w, `{"role":"viewer","can_write":false,"folders":[{"id":"c1","name":"Ofertas"}],"files":[{"id":"f1","name":"a.pdf","size_bytes":3}]}`)
+			_, _ = io.WriteString(w, `{"role":"viewer","can_write":false,"folders":[{"id":"c1","name":"Ofertas"}],"files":[{"id":"f1","name":"informe 10.pdf","size_bytes":3},{"id":"f2","name":"informe 2.pdf","size_bytes":3},{"id":"f3","name":"zorro.pdf","size_bytes":3},{"id":"f4","name":"Ángulo.pdf","size_bytes":3}]}`)
 			return
 		case "GET /api/v1/team-drives/u2/children":
 			w.WriteHeader(http.StatusNotFound) // el acceso se revocó mientras se miraba
+			return
+		case "GET /api/v1/team-drives/u2/trash":
+			_, _ = io.WriteString(w, `{"folders":[{"id":"c9","name":"Planos"}],"files":[{"id":"f9","name":"`+strings.Repeat("acta", 30)+`.txt","size_bytes":3}],"retention_seconds":2592000}`)
+			return
+		case "POST /api/v1/team-drives/u2/files/f9/restore":
+			s.mu.Lock()
+			s.escrituras = append(s.escrituras, "restaurado f9")
+			s.mu.Unlock()
+			_, _ = io.WriteString(w, `{"id":"f9","name":"acta (2).txt"}`)
 			return
 		case "GET /api/v1/team-drives/u2/members":
 			_, _ = io.WriteString(w, `{"members":[{"subject":"ana","role":"manager"}]}`)
@@ -79,8 +88,14 @@ func TestLasUnidadesDeEquipoYaNoSeQuedanCargando(t *testing.T) {
 	lector := q.Unidades[0]
 	q.Abierta = &lector
 	p.cargarUnidad()
-	if q.FaseDetalle != Exito || len(q.Contenido) != 2 || !q.Contenido[0].Carpeta {
-		t.Fatalf("el contenido: %d %+v", q.FaseDetalle, q.Contenido)
+	// El servicio ordena por `lower(name)`: lo que llega entero se ordena como «Mi unidad».
+	quiero := []string{"Ofertas", "Ángulo.pdf", "informe 2.pdf", "informe 10.pdf", "zorro.pdf"}
+	got := make([]string, 0, len(quiero))
+	for _, el := range q.Contenido {
+		got = append(got, el.Nombre)
+	}
+	if q.FaseDetalle != Exito || !slices.Equal(got, quiero) {
+		t.Fatalf("el contenido: %d %q", q.FaseDetalle, got)
 	}
 	for _, el := range q.Contenido {
 		for _, b := range q.filaContenido(el, false, tema.Claro).Botones {
@@ -254,4 +269,33 @@ func TestLaMetaDeLaUnidadPasaDeLineaEnElMovil(t *testing.T) {
 	w.Resize(fyne.NewSize(300, movil))
 	f.Resize(fyne.NewSize(300, movil))
 	w.Canvas().Capture()
+}
+
+// Lo tirado en una unidad se puede ver y devolver, y se dice con qué nombre queda.
+func TestLaPapeleraDeUnaUnidadDevuelveLoTirado(t *testing.T) {
+	s := &servicioEquipos{}
+	p := pantallaDePrueba(t, s.servidor(t))
+	q := p.sec.equipos
+	q.Abierta = &api.UnidadEquipo{ID: "u2", Name: "Legal", Role: api.RolGestionar}
+	dp := p.abrirPapeleraDeEquipo()
+	if dp == nil || len(dp.tirados) != 2 {
+		t.Fatalf("la papelera no llega: %+v", dp)
+	}
+	for _, el := range dp.tirados {
+		o := dp.fila(el, true, tema.Claro)
+		o.Resize(fyne.NewSize(300, o.MinSize().Height))
+		b := botonCon(o, p.tr.T("trash.restore", nil))
+		if b == nil || b.Position().X+b.Size().Width > 300 || b.Position().X < 60 {
+			t.Fatalf("«Restaurar» no cabe junto al nombre: %+v", b)
+		}
+		if !el.Carpeta {
+			dp.restaurar(el)
+		}
+	}
+	if len(dp.tirados) != 1 || !slices.Equal(s.escrituras, []string{"restaurado f9"}) {
+		t.Errorf("quedan %d y al servicio llega %q", len(dp.tirados), s.escrituras)
+	}
+	if got := ultimoAviso(p).Titulo; got != p.tr.T("trash.restored", map[string]any{"name": "acta (2).txt"}) {
+		t.Errorf("dice %q", got)
+	}
 }

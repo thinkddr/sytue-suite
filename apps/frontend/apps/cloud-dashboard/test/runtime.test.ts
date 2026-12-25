@@ -9,7 +9,6 @@ import {
   humanResources,
   monthlyComputeEur,
   techoEfectivo,
-  typicalPortFor,
 } from '../src/lib/runtime.js';
 
 test('el coste mensual sale de la métrica que se factura de verdad', () => {
@@ -41,14 +40,6 @@ test('un catálogo sin recursos no produce texto basura', () => {
   expect(humanResources('es', 'rarísimo', 'raro')).toBe('');
   // Uno de los dos ausente: se enseña el que sí hay.
   expect(humanResources('es', '1000m', '')).toBe('1 vCPU');
-});
-
-test('solo se sugiere puerto donde la convención es real', () => {
-  expect(typicalPortFor('astro')).toBe(4321);
-  expect(typicalPortFor('next')).toBe(3000);
-  // Los que respetan $PORT no necesitan sugerencia: sugerir sería ruido.
-  expect(typicalPortFor('node')).toBeUndefined();
-  expect(typicalPortFor('static')).toBeUndefined();
 });
 
 test('el techo del autoescalado: cinco veces las instancias, o el elegido sin bajar de ellas', () => {

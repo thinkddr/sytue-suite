@@ -139,6 +139,21 @@ func TestCompartirDesdeUnMomento(t *testing.T) {
 		t.Fatal("no hay «Empezar en 1:23»")
 	}
 	casilla.AlCambiar(true)
+	if d := a.datosCompartir(); d.AlCompartir != nil {
+		t.Error("sin menú del sistema se ofrece «Compartir…»")
+	}
+	hay := ui.PuedeCompartir
+	ui.PuedeCompartir = func() bool { return true }
+	defer func() { ui.PuedeCompartir = hay }()
+	compartir := 0
+	recorrer(CuerpoCompartir(a.v, a.datosCompartir()), func(o fyne.CanvasObject) {
+		if b, ok := o.(*ui.Boton); ok && b.Texto == a.v.Traduce("shell.os.share") {
+			compartir++
+		}
+	})
+	if d := a.datosCompartir(); compartir != 1 || d.AlCompartir() != "https://cast.sytue.eu/cast/watch/v01?t=83" {
+		t.Errorf("«Compartir…» sale %d veces y lleva %q", compartir, d.AlCompartir())
+	}
 	a.copiarEnlace()
 	if got := fyne.CurrentApp().Clipboard().Content(); got != "https://cast.sytue.eu/cast/watch/v01?t=83" {
 		t.Errorf("el enlace es %q", got)

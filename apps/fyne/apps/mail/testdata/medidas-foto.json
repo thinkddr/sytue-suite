@@ -1,0 +1,65 @@
+[
+  {
+    "nombre": "apaisada",
+    "ancho": 4032,
+    "alto": 3024,
+    "sale": {
+      "ancho": 2048,
+      "alto": 1536
+    }
+  },
+  {
+    "nombre": "de pie",
+    "ancho": 3024,
+    "alto": 4032,
+    "sale": {
+      "ancho": 1536,
+      "alto": 2048
+    }
+  },
+  {
+    "nombre": "justo en el tope se queda",
+    "ancho": 2048,
+    "alto": 1000,
+    "sale": {
+      "ancho": 2048,
+      "alto": 1000
+    }
+  },
+  {
+    "nombre": "una pequeña no crece",
+    "ancho": 800,
+    "alto": 600,
+    "sale": {
+      "ancho": 800,
+      "alto": 600
+    }
+  },
+  {
+    "nombre": "el otro lado se redondea",
+    "ancho": 3000,
+    "alto": 2001,
+    "sale": {
+      "ancho": 2048,
+      "alto": 1366
+    }
+  },
+  {
+    "nombre": "nunca menos de un píxel",
+    "ancho": 10000,
+    "alto": 2,
+    "sale": {
+      "ancho": 2048,
+      "alto": 1
+    }
+  },
+  {
+    "nombre": "cuadrada",
+    "ancho": 3000,
+    "alto": 3000,
+    "sale": {
+      "ancho": 2048,
+      "alto": 2048
+    }
+  }
+]

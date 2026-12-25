@@ -228,7 +228,7 @@ func TestAnyadirFotosNoSustituyeNada(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.subir([]string{ruta})
-	esperar(t, "la subida no termina", func() bool { return a.g.subida == nil && len(a.avisos.Avisos()) > 0 })
+	esperar(t, "la subida no termina", func() bool { return a.sub == nil && len(a.avisos.Avisos()) > 0 })
 	if d.subidos["IMG_0001 (2).jpg"] != "la nueva" || d.indexados != 1 {
 		t.Fatalf("subidas %v, indexadas %d", d.subidos, d.indexados)
 	}
@@ -312,7 +312,7 @@ func TestSubirFotosSeQuedaEnElAnyoYRefrescaLaBarra(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.subir([]string{ruta})
-	esperar(t, "la subida no termina", func() bool { return a.g.subida == nil && len(a.avisos.Avisos()) > 0 })
+	esperar(t, "la subida no termina", func() bool { return a.sub == nil && len(a.avisos.Avisos()) > 0 })
 	if a.g.desde != "2019" {
 		t.Errorf("tras subir, la galería ha vuelto a %q", a.g.desde)
 	}

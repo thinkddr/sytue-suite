@@ -47,18 +47,22 @@ func ParseMargins(raw string) ([4]float64, error) {
 	return margins, nil
 }
 
-// ToolFields are the fields that ApplyToolOperation reads. «paginas» limits recortar, and its
-// «margenes» can be «auto»: the white margins of each page. comprimir takes «web» ("1") to write
-// it so that it can be seen while it downloads (ComprimirParaLaWebPDF). resumir-comentarios takes «agrupar»,
-// «conpaginas» ("1") and «rotulos», a JSON object with its words (OpcionesResumen). texto-marcado
-// takes «rotulos» too, «formato» (txt, csv or md) and «idioma», which decides the separator. escaneos
+// ToolFields are the fields that ApplyToolOperation reads. «paginas» limits recortar, which puts
+// the box in «caja», and its «margenes» can be «auto», the white margins of each page, or «quitar»
+// (recortarDesdeCampos). comprimir takes «web» ("1") to write
+// it so that it can be seen while it downloads (ComprimirParaLaWebPDF) and, for its level «a-medida»,
+// «cambio», the JSON of OpcionesDeOptimizar. resumir-comentarios takes «agrupar»,
+// «conpaginas» ("1"), «paginas» and «rotulos», a JSON object with its words (OpcionesResumen).
+// texto-marcado takes those two, «formato» (txt, csv or md), «idioma», which decides the separator, and
+// «lista»: with "comentarios", the answer is the sheet with all of them (ComentariosEnHojaPDF). escaneos
 // takes «paginas», «enderezar» ("1"), and «papel» and «motas», from "0" to "3" (MejoraDeEscaneos).
 // comprobar-imprenta and imprenta take the ones from «ppp» on: see revisarImprentaDesdeCampos and
-// prepararImprentaDesdeCampos; and tintas, «pagina», «escala», «sobreimpresion» and some of those
-// (tintasDesdeCampos). tamano takes «paginas», «papel» ("width,height" in points),
-// «orientacion», «contenido», «margen» and «posicion» (TamanoDePagina).
+// prepararImprentaDesdeCampos, which takes the name of the file in «nombre»; and tintas,
+// «pagina», «escala», «sobreimpresion» and some of those (tintasDesdeCampos). tamano takes
+// «paginas», «papel» ("width,height" in points), «orientacion», «contenido», «margen» and
+// «posicion» (TamanoDePagina).
 var ToolFields = []string{
-	"op", "nivel", "web", "margenes", "paginas", "idioma", "titulo", "autor", "agrupar", "conpaginas", "rotulos", "formato",
+	"op", "nivel", "web", "cambio", "margenes", "caja", "paginas", "idioma", "titulo", "nombre", "autor", "agrupar", "conpaginas", "rotulos", "formato", "lista",
 	"enderezar", "papel", "motas", "orientacion", "contenido", "posicion",
 	"ppp", "ppplinea", "sangre", "margen", "tinta", "condicion", "perfil", "marcas", "anotaciones",
 	"pagina", "escala", "sobreimpresion",
@@ -87,16 +91,8 @@ func ApplyToolOperation(doc *PDFDoc, fields map[string]string) (ToolOperationRes
 	var err error
 	switch op {
 	case "comprimir":
-		level := NivelCompresion(strings.TrimSpace(fields["nivel"]))
-		switch level {
-		case CompresionSinPerdida, CompresionEquilibrada, CompresionFuerte:
-		case "":
-			level = CompresionEquilibrada
-		default:
-			return result, inputError("The level must be sin-perdida, equilibrada or fuerte.")
-		}
 		var summary ResultadoCompresion
-		result.Data, summary, err = comprimirPDF(doc, level, fields["web"] == "1")
+		result.Data, summary, err = comprimirDesdeCampos(doc, fields)
 		result.Compression = &summary
 	case "recortar":
 		result.Data, err = recortarDesdeCampos(doc, fields)
@@ -119,7 +115,7 @@ func ApplyToolOperation(doc *PDFDoc, fields map[string]string) (ToolOperationRes
 		}
 	case "resumir-comentarios":
 		options := OpcionesResumen{Agrupar: strings.TrimSpace(fields["agrupar"]), ConPaginas: fields["conpaginas"] == "1"}
-		if err := options.leerRotulos(fields["rotulos"]); err != nil {
+		if err := options.leer(doc, fields); err != nil {
 			return result, err
 		}
 		result.NewDocument = true
@@ -142,16 +138,29 @@ func readWithTool(doc *PDFDoc, op string, fields map[string]string) (answer any,
 		answer, err = tintasDesdeCampos(doc, fields)
 	case "texto-marcado":
 		var options OpcionesResumen
-		if err := options.leerRotulos(fields["rotulos"]); err != nil {
+		if err := options.leer(doc, fields); err != nil {
 			return nil, true, err
 		}
-		answer, err = TextoMarcadoPDF(doc, strings.TrimSpace(fields["formato"]), fields["idioma"], options)
+		if fields["lista"] == "comentarios" {
+			answer, err = ComentariosEnHojaPDF(doc, fields["idioma"], options)
+		} else {
+			answer, err = TextoMarcadoPDF(doc, strings.TrimSpace(fields["formato"]), fields["idioma"], options)
+		}
 	case "comprobar-archivo":
 		answer = doc.ComprobarArchivo()
+	case "optimizable":
+		answer = doc.OptimizablePDF()
 	default:
 		return nil, false, nil
 	}
 	return answer, true, err
+}
+
+func (o *OpcionesResumen) leer(doc *PDFDoc, fields map[string]string) (err error) {
+	if o.Paginas, err = optionalPages(fields["paginas"], doc); err != nil {
+		return err
+	}
+	return o.leerRotulos(fields["rotulos"])
 }
 
 func (o *OpcionesResumen) leerRotulos(raw string) error {

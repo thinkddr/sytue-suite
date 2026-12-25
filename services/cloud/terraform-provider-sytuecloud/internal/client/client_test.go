@@ -59,7 +59,7 @@ func TestProjectCRUD(t *testing.T) {
 		t.Fatalf("get: %v name=%q", err, got.Name)
 	}
 
-	up, err := c.UpdateProject(ctx, "p1", Project{Name: "Renamed"})
+	up, err := c.UpdateProject(ctx, "p1", map[string]string{"name": "Renamed"})
 	if err != nil || up.Name != "Renamed" {
 		t.Fatalf("update: %v name=%q", err, up.Name)
 	}

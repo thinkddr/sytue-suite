@@ -431,7 +431,7 @@ func (p *Pantalla) descargarCompartido(raiz, sub, nombre string) {
 	if p.svc == nil {
 		return
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), -1)
 	defer cancelar()
 	ruta, err := DescargarCompartido(ctx, p.cuenta(), raiz, sub, nombre)
 	if err != nil {
@@ -456,24 +456,28 @@ func (p *Pantalla) subirACompartida() {
 		c.Subiendo = true
 		p.Repintar()
 		go func() {
-			ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Minute)
-			defer cancelar()
-			var err error
+			ctx := context.Background() // el plazo es de cada fichero (conPlazo)
+			// Uno que falla no para los demás, y se dice cuáles faltan. Sin permiso, ninguno.
+			var fallidos []string
+			var fallo error
 			for i, e := range entradas {
-				if err = subirACompartidaUno(ctx, p.cuenta(), raiz, sub, e); err != nil {
-					cerrar(entradas[i+1:]) // los flujos que ya no se suben
+				err := subirACompartidaUno(ctx, p.cuenta(), raiz, sub, e)
+				if err == nil {
+					continue
+				}
+				fallidos, fallo = append(fallidos, e.nombre()), err
+				if codigo(err) == http.StatusForbidden {
+					cerrar(entradas[i+1:])
+					fallidos = append(fallidos, nombresDeEntradas(entradas[i+1:])...)
 					break
 				}
 			}
 			enHilo(func() { c.Subiendo = false; p.Repintar() })
-			switch {
-			case err == nil:
-				p.avisar(ui.AvisoExito, p.tr.T("files.upload.done", i18n.Vars{"count": len(entradas)}), "")
-			case codigo(err) == http.StatusForbidden:
-				p.avisar(ui.AvisoPeligro, p.tr.T("shared.uploadDenied", nil), "")
-			default:
-				p.avisar(ui.AvisoPeligro, p.tr.T("shared.uploadFailed", nil), "")
+			tono, titulo := resumenSubida(p.tr, len(entradas)-len(fallidos), len(entradas), fallo)
+			if codigo(fallo) == http.StatusForbidden {
+				titulo = p.tr.T("shared.uploadDenied", nil)
 			}
+			p.avisar(tono, titulo, primerosNombres(p.tr, fallidos))
 			p.cargarCarpetaCompartida()
 		}()
 	})

@@ -24,6 +24,7 @@
  */
 import { ErrorPDF } from '../api';
 import { base64ABytes } from '../../lib/base64';
+import { losDemas, marcadoresParaElMotor } from '../losDemas';
 import type { EdicionLocal, MotorPdf } from './motorPdf';
 
 type Motor = 'anotar' | 'formulario' | 'paginas' | 'herramienta' | 'proteger' | 'editar';
@@ -32,6 +33,7 @@ type Motor = 'anotar' | 'formulario' | 'paginas' | 'herramienta' | 'proteger' | 
 const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia?: boolean }> = {
   anotar: { motor: 'anotar', op: 'poner', datos: 'anotaciones' },
   'borrar-trazos': { motor: 'anotar', op: 'goma', datos: 'anotaciones' },
+  'guardar-censura': { motor: 'anotar', op: 'censura', datos: 'anotaciones' },
   'borrar-anotacion': { motor: 'anotar', op: 'borrar' },
   'aplanar-anotaciones': { motor: 'anotar', op: 'aplanar', copia: true },
   responder: { motor: 'anotar', op: 'responder' },
@@ -49,7 +51,7 @@ const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia
   // Organizar y también las capas (sellos, marcas de agua, numeración): las dos van por
   // `/pdf/pages` en el servicio, y las dos dejan copia.
   paginas: { motor: 'paginas', copia: true },
-  comprimir: { motor: 'herramienta', op: 'comprimir', copia: true },
+  comprimir: { motor: 'herramienta', op: 'comprimir', datos: 'cambio', copia: true },
   recortar: { motor: 'herramienta', op: 'recortar', copia: true },
   tamano: { motor: 'herramienta', op: 'tamano', copia: true },
   archivo: { motor: 'herramienta', op: 'archivo', copia: true },
@@ -77,6 +79,7 @@ const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia
   'cambiar-destino': { motor: 'editar', op: 'cambiar-destino', datos: 'cambio' },
   'quitar-acciones': { motor: 'editar', op: 'quitar-acciones', datos: 'cambio' },
   transiciones: { motor: 'editar', op: 'transiciones', datos: 'transicion' },
+  exportar: { motor: 'editar', op: 'exportar', datos: 'exportar', copia: true },
   etiquetar: { motor: 'editar', op: 'etiquetar' },
   etiquetas: { motor: 'editar', op: 'etiquetas', datos: 'cambios' },
   // Como en el BFF: se quedan en el mismo fichero, como anotar y borrar una anotación.
@@ -168,6 +171,16 @@ export function camposDe(cuerpo: Record<string, unknown>): Record<string, string
   return out;
 }
 
+/** Lo pegado viene en el propio cuerpo, y no de la bóveda. */
+async function abrirPegado(motor: MotorPdf, pdf: string): Promise<string> {
+  const bytes = adjuntoDe(pdf);
+  try {
+    return (await motor.abrir(bytes)).doc;
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 /**
  * Aplica `cuerpo` al documento `doc` del motor. `abrirOtro` descifra y abre en el motor
  * un PDF de la bóveda por su ruta (los otros de una combinación); se cierran al acabar.
@@ -210,7 +223,7 @@ export async function aplicarEnDispositivo(options: {
       break;
     }
     case 'herramienta':
-      edicion = await motor.herramienta(doc, campos);
+      edicion = await motor.herramienta(doc, { ...campos, nombre: options.nombre });
       break;
     case 'proteger':
       edicion = await motor.proteger(doc, campos);
@@ -236,16 +249,19 @@ export async function aplicarEnDispositivo(options: {
     }
     case 'paginas': {
       // Los otros de una combinación, en el orden escrito y detrás del abierto.
-      const rutas = Array.isArray(cuerpo.rutas)
-        ? cuerpo.rutas.filter((r): r is string => typeof r === 'string' && r.trim() !== '')
-        : [];
-      if (rutas.length > MAX_COMBINAR_LOCAL) throw new ErrorPDF('too_many_files', 'too_many_files');
+      const demas = losDemas(cuerpo);
+      if (demas.length > MAX_COMBINAR_LOCAL) throw new ErrorPDF('too_many_files', 'too_many_files');
       const otros: string[] = [];
       // La imagen o el PDF de una marca de agua o un fondo.
       const fichero = cuerpo.fichero === undefined ? undefined : adjuntoDe(cuerpo.fichero);
       try {
-        for (const ruta of rutas) otros.push(await options.abrirOtro(ruta.trim()));
-        edicion = await motor.paginas([doc, ...otros], campos, fichero);
+        for (const { de } of demas) {
+          otros.push(
+            await (typeof de === 'string' ? options.abrirOtro(de) : abrirPegado(motor, de.pdf)),
+          );
+        }
+        const suyos = { ...campos, ...marcadoresParaElMotor(cuerpo, demas) };
+        edicion = await motor.paginas([doc, ...otros], suyos, fichero);
       } finally {
         fichero?.fill(0);
         for (const otro of otros) await motor.cerrar(otro);

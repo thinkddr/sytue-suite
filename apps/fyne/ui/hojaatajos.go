@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -272,8 +273,14 @@ func comunEn(l i18n.Locale) func(string) string {
 
 // GrupoDeAtajosDeLaSuite es el grupo «Toda la suite» de la hoja, en el idioma `l`.
 func GrupoDeAtajosDeLaSuite(l i18n.Locale) GrupoDeAtajos {
+	return grupoDeLaSuite(l, ventana.HayTeclas())
+}
+
+// grupoDeLaSuite lleva las de la ventana donde las pone la app ([ventana.Teclas]); en macOS
+// están en el menú, con las suyas.
+func grupoDeLaSuite(l i18n.Locale, conVentana bool) GrupoDeAtajos {
 	tc := comunEn(l)
-	return GrupoDeAtajos{
+	g := GrupoDeAtajos{
 		Titulo: tc("shell.shortcuts.group"),
 		Atajos: []AtajoDeTeclado{
 			{Teclas: []string{AtajoDelSistema("Ctrl+K")}, Descripcion: tc("shell.shortcuts.search")},
@@ -281,6 +288,12 @@ func GrupoDeAtajosDeLaSuite(l i18n.Locale) GrupoDeAtajos {
 			{Teclas: []string{"Esc"}, Descripcion: tc("shell.shortcuts.close")},
 		},
 	}
+	if conVentana {
+		g.Atajos = append(g.Atajos,
+			AtajoDeTeclado{Teclas: []string{"F11"}, Descripcion: tc("shell.os.fullscreen")},
+			AtajoDeTeclado{Teclas: []string{AtajoDelSistema("Ctrl+W")}, Descripcion: tc("shell.os.closeWindow")})
+	}
+	return g
 }
 
 // ComponerHojaDeSuite pone el grupo de la suite detrás de los de la app. La fila de «?»

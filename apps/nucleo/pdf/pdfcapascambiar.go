@@ -32,6 +32,8 @@ type cambioDeCapas struct {
 	fijas map[int]bool
 	// todas: se fijan todas como están (aplanar).
 	todas bool
+	// enClaro: se va a volver a leer, y se escribe sin protección.
+	enClaro bool
 	// por es, de cada capa juntada, la capa en la que queda.
 	por map[int]int
 
@@ -116,7 +118,7 @@ func (c *cambioDeCapas) escribir() ([]byte, error) {
 		return nil, fmt.Errorf("%w: changing the layers rewrites the document", ErrInvalidaFirmas)
 	}
 	e := NuevoEnsambladorPDF()
-	e.capas, e.otros = c, c.otros
+	e.capas, e.otros, e.enClaro = c, c.otros, c.enClaro
 	e.excluidos = map[origenObj]bool{}
 	annots := c.sinAnotacionesOcultas(e.excluidos)
 	if c.todas || len(c.fijas) > 0 {
@@ -142,7 +144,7 @@ func (c *cambioDeCapas) escribir() ([]byte, error) {
 			e.extrasCatalogo = pdfDict{"OCProperties": pdfNull{}}
 		}
 	}
-	c.podarEtiquetas(e)
+	e.podarEtiquetas(d, c.marcas, c.otros)
 	e.reemplazos = map[int][]byte{}
 	for num, datos := range c.flujos {
 		e.reemplazos[num] = comprimirFlateAlMaximo(datos)
@@ -164,40 +166,6 @@ func (c *cambioDeCapas) escribir() ([]byte, error) {
 		}
 	}
 	return e.Bytes()
-}
-
-// podarEtiquetas quita del árbol de accesibilidad lo que hablaba de lo quitado: lleva su texto.
-func (c *cambioDeCapas) podarEtiquetas(e *PDFEnsamblador) {
-	d := c.d
-	arbol := d.arbolDeEtiquetas()
-	if arbol == nil {
-		return
-	}
-	parte := parteCopiada{doc: d, nums: map[int]bool{}}
-	for _, p := range d.paginas {
-		parte.nums[p.num] = true
-	}
-	poda := &podaDeEtiquetas{e: e, parte: parte, estados: map[int]estadoEtiqueta{}, vacias: c.marcas}
-	nuevo := copiaLlana(arbol)
-	if nuevo["K"], _ = poda.podar(arbol["K"], 0, 0); nuevo["K"] == nil {
-		delete(nuevo, "K")
-	}
-	// En la lista de una página el puesto es el MCID: el hueco se queda.
-	nums := pdfArray{}
-	d.recorrerArbol(arbol["ParentTree"], "Nums", func(clave, valor pdfObj) {
-		if lista, ok := d.resolver(valor).(pdfArray); ok {
-			lista = slices.Clone(lista)
-			for i, x := range lista {
-				if e.excluidos[origenObj{doc: d, num: numDeRef(x)}] {
-					lista[i] = pdfNull{}
-				}
-			}
-			valor = lista
-		}
-		nums = append(nums, clave, valor)
-	})
-	nuevo["ParentTree"] = pdfDict{"Nums": nums}
-	c.otros[identidadDe(arbol)] = nuevo
 }
 
 // sinAnotacionesOcultas da las anotaciones de cada página sin las que ya no se verán nunca, que

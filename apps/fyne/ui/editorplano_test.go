@@ -337,3 +337,35 @@ func TestElInterlineadoConOtraLetra(t *testing.T) {
 }
 
 func casiIgual(a, b float32) bool { return a-b < 0.01 && b-a < 0.01 }
+
+// Lo que se sustituye desde fuera se deshace, y seleccionar suelta lo de antes.
+func TestSustituirYSeleccionar(t *testing.T) {
+	p := NuevoEditorPlanoMultilinea(tema.TextoSM, nil)
+	w := test.NewWindow(p.Objeto())
+	defer w.Close()
+	w.Resize(fyne.NewSize(80, 200))
+	cambios := 0
+	p.AlCambiar(func(string) { cambios++ })
+	p.PonerTexto("la casa de la montaña\ny el río")
+	cambios = 0
+	for _, c := range [][3]int{{3, 7, 4}, {0, 21, 21}, {21, 22, 1}, {14, 25, 11}, {5, 5, 0}, {29, 29, 0}} {
+		p.Seleccionar(c[0], c[1])
+		if a, b := p.Seleccion(); a != c[0] || b != c[1] || len([]rune(p.SelectedText())) != c[2] {
+			t.Errorf("de %d a %d: %d a %d, %q", c[0], c[1], a, b, p.SelectedText())
+		}
+	}
+	p.Seleccionar(0, 9)
+	p.Sustituir(3, 7, "aldea")
+	if p.Texto() != "la aldea de la montaña\ny el río" || cambios != 1 || p.CursorTextOffset() != 8 {
+		t.Errorf("queda %q, con %d avisos y el cursor en %d", p.Texto(), cambios, p.CursorTextOffset())
+	}
+	p.Sustituir(0, 3, "")
+	if p.Texto() != "aldea de la montaña\ny el río" || cambios != 2 {
+		t.Errorf("al quitar queda %q, con %d avisos", p.Texto(), cambios)
+	}
+	p.Sustituir(5, 5, "")
+	p.Undo()
+	if p.Texto() != "la aldea de la montaña\ny el río" {
+		t.Errorf("deshecho queda %q", p.Texto())
+	}
+}

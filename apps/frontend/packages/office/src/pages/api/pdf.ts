@@ -44,6 +44,7 @@ const RUTAS: Record<string, string> = {
   verificar: '/pdf/verify',
   'analizar-edicion': '/pdf/edit',
   'comprobar-archivo': '/pdf/tools',
+  optimizable: '/pdf/tools',
   'comprobar-imprenta': '/pdf/tools',
   tintas: '/pdf/tools',
   'texto-marcado': '/pdf/tools',
@@ -57,7 +58,9 @@ const RUTAS: Record<string, string> = {
   'buscar-texto': '/pdf/edit',
   'buscar-zonas': '/pdf/edit',
   'capas-puestas': '/pdf/edit',
+  'censura-pendiente': '/pdf/edit',
   'proponer-indice': '/pdf/edit',
+  'proponer-division': '/pdf/edit',
   articulos: '/pdf/edit',
   acciones: '/pdf/edit',
   destinos: '/pdf/edit',
@@ -68,6 +71,7 @@ const RUTAS: Record<string, string> = {
   objetos: '/pdf/edit',
   refluido: '/pdf/edit',
   textos: '/pdf/edit',
+  exportar: '/pdf/edit',
   accesibilidad: '/pdf/edit',
   certificado: '/pdf/certificate',
 };
@@ -92,6 +96,8 @@ interface Cuerpo {
   campos?: unknown;
   /** Qué buscar y por qué cambiarlo (op `buscar-texto`). */
   busqueda?: unknown;
+  /** Cómo se divide: `DivisionPedida` del motor. */
+  division?: unknown;
   /** Nombre del fichero incrustado a extraer (op `adjunto`)… */
   nombre?: unknown;
   /** …y cuál de los que se llaman así (`Adjunto.cual`). */
@@ -108,11 +114,17 @@ interface Cuerpo {
   texto?: unknown; // lo seleccionado, para contarlo
   idioma?: unknown; // los del texto marcado, que sale en `txt`, `csv` o `md`
   rotulos?: unknown;
+  lista?: unknown; // `comentarios`: todos en una hoja, en vez del texto marcado
   paginas?: unknown; // «1-4» para el render por lotes y las imágenes
+  /** A qué formato y cómo (op `exportar`). */
+  exportar?: unknown;
   pagina?: unknown;
   escala?: unknown;
   /** Dibujar para el papel: `sin-comentarios` o `solo-pagina`. */
   anotaciones?: unknown;
+  pintada?: unknown;
+  /** Dibujar los trazos a un píxel: `finas`. */
+  lineas?: unknown;
   /** Comparar: `lado` (lo que dicen, con dónde), `visual` (por píxeles) o `texto` (por páginas). */
   modo?: unknown;
   /** Comparar en modo visual: qué página va con cuál, «1-1 0-2 2-3». */
@@ -196,7 +208,9 @@ export const POST: APIRoute = async (ctx) => {
       form.append('escala', String(cuerpo.escala));
     }
     if (formato !== '') form.append('formato', formato);
-    if (texto(cuerpo.anotaciones) !== '') form.append('anotaciones', texto(cuerpo.anotaciones));
+    for (const campo of ['anotaciones', 'lineas'] as const)
+      if (texto(cuerpo[campo]) !== '') form.append(campo, texto(cuerpo[campo]));
+    if (cuerpo.pintada === '1') form.append('pintada', '1');
     if (firma !== '') form.append('firma', firma);
   }
   if (op === 'comparar' && texto(cuerpo.modo) !== '') {
@@ -226,6 +240,10 @@ export const POST: APIRoute = async (ctx) => {
     form.append('op', 'buscar-reemplazar');
     form.append('busqueda', JSON.stringify(cuerpo.busqueda ?? {}));
   }
+  if (op === 'proponer-division') {
+    form.append('op', op);
+    form.append('division', JSON.stringify(cuerpo.division ?? {}));
+  }
   if (op === 'buscar-zonas') {
     form.append('op', 'buscar-zonas');
     form.append('busqueda', JSON.stringify(cuerpo.busqueda ?? {}));
@@ -233,6 +251,7 @@ export const POST: APIRoute = async (ctx) => {
   if (
     [
       'capas-puestas',
+      'censura-pendiente',
       'accesibilidad',
       'proponer-indice',
       'articulos',
@@ -244,13 +263,14 @@ export const POST: APIRoute = async (ctx) => {
   ) {
     form.append('op', op);
   }
-  if (['imagenes', 'objetos', 'refluido', 'textos', 'repasar'].includes(op)) {
+  if (['imagenes', 'objetos', 'refluido', 'textos', 'repasar', 'exportar'].includes(op)) {
     form.append('op', op);
     if (texto(cuerpo.paginas) !== '') form.append('paginas', texto(cuerpo.paginas));
+    if (op === 'exportar') form.append('exportar', JSON.stringify(cuerpo.exportar ?? {}));
   }
   if (op === 'contar' || op === 'texto-marcado') {
     form.append('op', op);
-    for (const campo of ['paginas', 'texto', 'formato', 'idioma', 'rotulos'] as const)
+    for (const campo of ['paginas', 'texto', 'formato', 'idioma', 'rotulos', 'lista'] as const)
       if (texto(cuerpo[campo]) !== '') form.append(campo, texto(cuerpo[campo]));
   }
   if (op === 'detectar-campos') {
@@ -265,7 +285,7 @@ export const POST: APIRoute = async (ctx) => {
     form.append('op', 'analizar');
     if (entero(cuerpo.pagina) !== '') form.append('pagina', entero(cuerpo.pagina));
   }
-  if (op === 'comprobar-archivo') form.append('op', 'comprobar-archivo');
+  if (op === 'comprobar-archivo' || op === 'optimizable') form.append('op', op);
   if (CAMPOS_DE_IMPRENTA[op]) {
     form.append('op', op);
     const campos = (cuerpo.campos ?? {}) as Record<string, unknown>;
@@ -331,7 +351,7 @@ export const POST: APIRoute = async (ctx) => {
   }
   // El adjunto es BINARIO: `reenviar` lee la respuesta como texto y eso
   // destrozaría cualquier fichero que no sea UTF-8 —un ZIP, una imagen—.
-  if (['adjunto', 'exportar-datos', 'exportar-comentarios'].includes(op) && res.ok) {
+  if (['adjunto', 'exportar', 'exportar-datos', 'exportar-comentarios'].includes(op) && res.ok) {
     return new Response(await res.arrayBuffer(), {
       status: 200,
       headers: {

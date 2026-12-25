@@ -236,7 +236,7 @@ func TestLaCopiaParaImprenta(t *testing.T) {
 	var abre string
 	p, a, d, w := conImprenta(t, func(p *Pantalla) { p.AlAbrirRuta = func(ruta string) { abre = ruta } })
 	fyne.DoAndWait(func() {
-		p.anotar([]AnotacionNueva{{Tipo: "rectangulo", Rect: &Rect{50, 50, 200, 150}, Color: ColorARGB("#123456"), Grosor: 2}})
+		p.comentar([]AnotacionNueva{{Tipo: "rectangulo", Rect: &Rect{50, 50, 200, 150}, Color: ColorARGB("#123456"), Grosor: 2}})
 	})
 	hasta(t, func() bool { return len(p.Contenido.Anotaciones) == 1 && !p.Trabajando })
 	mirado(t, p) // el documento ha cambiado, y se vuelve a mirar

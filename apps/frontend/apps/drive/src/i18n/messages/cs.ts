@@ -254,6 +254,9 @@ export const cs: AppCatalog<typeof en> = {
   'files.loadMore': 'Načíst další',
   'files.loadMoreFailed': 'Další soubory se nepodařilo načíst.',
   'files.retry': 'Zkusit znovu',
+  'files.waiting.network': 'Nenahráno: spojení selhalo.',
+  'files.waiting.space': 'Nenahráno: nestačí místo.',
+  'files.waiting.failed': 'Tohle se nepodařilo nahrát.',
   'files.waiting.hide': 'Skrýt',
   'files.refresh': 'Obnovit',
   'files.cancel': 'Zrušit',
@@ -299,6 +302,8 @@ export const cs: AppCatalog<typeof en> = {
   'files.copy.done': 'Byla vytvořena kopie „{name}“.',
   'files.copy.noSpace': 'Na kopii není dost místa.',
   'files.copy.failed': 'Kopii se nepodařilo vytvořit.',
+  'files.upload.moved':
+    'Tuto složku mezitím smazalo jiné zařízení. Co jste právě přidali, je v „{folder}“.',
   'files.upload.done': {
     one: 'Nahrán 1 soubor.',
     few: 'Nahrány {count} soubory.',
@@ -307,6 +312,8 @@ export const cs: AppCatalog<typeof en> = {
   },
   'files.upload.quota': 'Kvóta překročena: nahráno {uploaded} z {count}.',
   'files.upload.partial': 'Nahráno {uploaded} z {count}; {failed} se nepodařilo nahrát.',
+  'files.aside':
+    'Něco na vašem Drive nelze přečíst, a proto to tu není vidět. Ostatní je v pořádku.',
   'files.favorite.failed': 'Oblíbené se nepodařilo aktualizovat.',
   'files.star.add': 'Přidat „{name}“ do oblíbených',
   'files.star.remove': 'Odebrat „{name}“ z oblíbených',
@@ -596,6 +603,7 @@ export const cs: AppCatalog<typeof en> = {
   'trash.restore': 'Obnovit',
   'trash.purge': 'Trvale smazat',
   'trash.restored': '„{name}“ bylo obnoveno.',
+  'trash.restoredAs': 'Obnoveno jako „{name}“ ve složce „{folder}“.',
   'trash.restoreConflict': 'V její složce už existuje položka s názvem „{name}“.',
   'trash.restoreFailed': 'Obnovení se nezdařilo.',
   'trash.purged': '„{name}“ bylo trvale smazáno.',
@@ -810,12 +818,17 @@ export const cs: AppCatalog<typeof en> = {
     many: '{count} složky',
     other: '{count} složek',
   },
+  'files.upload.queued': 'Nahraje se, jakmile skončí to, co právě probíhá.',
+  'files.upload.andMore': 'a další: {count}',
   'files.upload.canceled': {
     one: 'Nahrávání zrušeno. Nahrál se 1 soubor.',
     few: 'Nahrávání zrušeno. Nahrály se {count} soubory.',
     many: 'Nahrávání zrušeno. Nahrálo se {count} souboru.',
     other: 'Nahrávání zrušeno. Nahrálo se {count} souborů.',
   },
+  'files.download.progress': 'Stahuje se {name}',
+  'files.download.tooLarge':
+    'Soubor {name} je pro prohlížeč příliš velký. Stáhněte ho v aplikaci pro počítač.',
   'files.copy.name': 'Kopie – {name}',
   'files.copy.progress': 'Kopírování {current}/{total}: {name}',
   'files.copy.canceled': 'Kopírování zrušeno.',

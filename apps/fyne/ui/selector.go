@@ -86,6 +86,16 @@ type Selector struct {
 	encima, enfocado, inerte bool
 	abierto                  *Flotante
 	r                        *selectorRenderer
+	// alTocar, si no es nil, es lo que hace pulsar una de la lista (ver Sugerencias).
+	alTocar func(int)
+	// titulada es que la primera fila es el título de la lista, y conAccion, que la última
+	// no es una opción: las dos, en gris (ver Sugerencias).
+	titulada, conAccion bool
+}
+
+// apagada dice si esa fila no es una opción.
+func (s *Selector) apagada(i int) bool {
+	return s.titulada && i == 0 || s.conAccion && i == len(s.Opciones)-1
 }
 
 var (
@@ -191,15 +201,20 @@ func (s *Selector) medidaPropia() fyne.Size {
 	p := s.Propio
 	ancho := s.Ancho
 	if ancho <= 0 {
-		var opcion float32
-		for _, o := range s.Opciones {
-			opcion = max(opcion, Medir(o, p.Campo.Texto, Normal).Width)
-		}
+		opcion := s.masLarga(p.Campo.Texto)
 		// Chromium da al `<select>` sin ancho un ancho ENTERO: medido 79 donde la
 		// suma da 79,06 (estados de un comentario) y 64 donde da 64,42 (PNG/JPEG).
 		ancho = float32(math.Round(float64(opcion + 2*p.Campo.MargenX + 2*tema.Borde + FlechaSelectNativo)))
 	}
 	return fyne.NewSize(ancho, p.Alto)
+}
+
+// masLarga es lo que ocupa su opción más larga.
+func (s *Selector) masLarga(e tema.Escalon) (ancho float32) {
+	for _, o := range s.Opciones {
+		ancho = max(ancho, Medir(o, e, Normal).Width)
+	}
+	return ancho
 }
 
 // MinSize es la medida declarada.
@@ -448,6 +463,10 @@ func (s *Selector) listaConModo(hoja bool) *panelLista {
 		relleno = rellenoHojaMenu
 		radio = tema.Forma("radius-card")
 	}
+	if s.Propio != nil && s.Ancho <= 0 {
+		// Lo que cabe en el selector, con otra letra, puede no caber en la lista.
+		ancho = max(ancho, float32(math.Ceil(float64(s.masLarga(tema.TextoBase)+2*(margenXOpcion+tema.Borde+relleno)))))
+	}
 	filas := make([]fyne.CanvasObject, len(s.Opciones))
 	for i, o := range s.Opciones {
 		filas[i] = nuevaOpcionConModo(s, i, o, ancho-2*(tema.Borde+relleno), hoja)
@@ -666,6 +685,8 @@ var (
 	_ desktop.Hoverable = (*opcion)(nil)
 )
 
+var margenXOpcion = tema.Espacio(3)
+
 func nuevaOpcionConModo(s *Selector, i int, rotulo string, ancho float32, hoja bool) *opcion {
 	o := &opcion{s: s, i: i, rotulo: rotulo, ancho: ancho, hoja: hoja}
 	o.ExtendBaseWidget(o)
@@ -678,6 +699,13 @@ func (o *opcion) MinSize() fyne.Size {
 }
 
 func (o *opcion) Tapped(*fyne.PointEvent) {
+	if o.s.titulada && o.i == 0 {
+		return
+	}
+	if o.s.alTocar != nil {
+		o.s.alTocar(o.i)
+		return
+	}
 	o.s.elegir(o.i)
 	o.s.Alternar()
 }
@@ -704,7 +732,7 @@ func (o *opcion) relleno(v tema.Variante) color.NRGBA {
 	switch {
 	case o.i == o.s.Elegida:
 		return tema.Color("menu-selected", v)
-	case o.encima:
+	case o.encima && (!o.s.titulada || o.i != 0):
 		return tema.Color("menu-hover", v)
 	}
 	return color.NRGBA{}
@@ -725,7 +753,7 @@ func (r *opcionRenderer) Destroy()                     {}
 func (r *opcionRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
-	padX := tema.Espacio(3)
+	padX := margenXOpcion
 	elegida := r.o.hoja && r.o.s != nil && r.o.i == r.o.s.Elegida
 	anchoTexto := max(t.Width-2*padX, 0)
 	if elegida {
@@ -743,7 +771,11 @@ func (r *opcionRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.fondo.FillColor = r.o.relleno(v)
 	r.fondo.Refresh()
-	r.texto.Color = tema.Color("text", v)
+	tinta := "text"
+	if r.o.s.apagada(r.o.i) {
+		tinta = "text-muted"
+	}
+	r.texto.Color = tema.Color(tinta, v)
 	r.tic.TenirCon(tema.Color("primary-text", v))
 	r.Layout(r.o.Size())
 	r.texto.Refresh()

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"math"
 	"regexp"
 	"slices"
@@ -389,6 +390,63 @@ func TestUnaLineaFinaNoBajaDeUnPixel(t *testing.T) {
 		if c.regla == "" && strings.Contains(svg, "stroke-width:") || !strings.Contains(svg, c.regla) {
 			t.Errorf("%s: %s", c.contenido, svg)
 		}
+	}
+}
+
+// Con las líneas finas, los trazos de la página miden un píxel a cualquier ampliación; los de una
+// letra dibujada —aquí, el grosor que lleva la página— y los de un comentario, lo suyo.
+func TestLasLineasFinasSonDeUnPixel(t *testing.T) {
+	t.Parallel()
+	flujo := func(entradas, dibujo string) string {
+		return fmt.Sprintf("<< %s /Length %d >>\nstream\n%s\nendstream", entradas, len(dibujo), dibujo)
+	}
+	d := reabrir(t, pdfConContenido(t,
+		"8 w 10 80 m 30 80 l S 1 0 0 RG 40 70 20 20 re B 0 0 0 RG BT /T 1 Tf 70 80 Td (a) Tj ET 10 50 m 30 50 l S",
+		`/Annots [5 0 R] /Resources << /Font << /T 7 0 R >> >>`,
+		`<< /Type /Annot /Subtype /Square /Rect [70 10 90 30] /AP << /N 6 0 R >> >>`,
+		flujo("/Type /XObject /Subtype /Form /BBox [0 0 20 20]", "8 w 0 10 m 20 10 l S"),
+		"<< /Type /Font /Subtype /Type3 /FontBBox [0 0 20 20] /FontMatrix [1 0 0 1 0 0] /CharProcs << /a 8 0 R >> "+
+			"/Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [20] >>",
+		flujo("", "20 0 d0 0 0 m 20 0 l S")))
+	for _, c := range []struct {
+		lineas string
+		escala int
+		mide   [5]int
+	}{{"", 1, [5]int{8, 8, 8, 8, 8}}, {"", 4, [5]int{32, 32, 32, 32, 32}}, {"finas", 1, [5]int{1, 1, 8, 1, 8}}, {"finas", 4, [5]int{1, 1, 32, 1, 32}}} {
+		campos := map[string]string{"formato": "png", "escala": strconv.Itoa(c.escala), "lineas": c.lineas}
+		v, err := RenderView(t.Context(), d, campos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(v.Data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// La línea, el borde de abajo del recuadro, la letra, otra línea tras ella y el comentario.
+		for i, en := range [5][3]int{{20, 10, 30}, {50, 20, 40}, {80, 10, 30}, {20, 40, 60}, {80, 70, 90}} {
+			tinta := 0. // entre dos píxeles, medio en cada uno
+			for y := en[1] * c.escala; y < en[2]*c.escala; y++ {
+				r, g, _, _ := img.At(en[0]*c.escala, y).RGBA()
+				if i == 1 {
+					tinta += float64(r) - float64(g)
+				} else {
+					tinta += 0xFFFF - float64(r)
+				}
+			}
+			if mide := int(math.Round(tinta / 0xFFFF)); mide != c.mide[i] {
+				t.Errorf("lineas=%q a ×%d: la %d mide %d y no %d", c.lineas, c.escala, i, mide, c.mide[i])
+			}
+		}
+	}
+	v, err := RenderView(t.Context(), d, map[string]string{"lineas": "finas"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svg := string(v.Data); strings.Count(svg, `stroke-width="0"`) != 3 || strings.Count(svg, `stroke-width="8"`) != 2 || strings.Count(svg, "max(0px,calc(var(--sypdf-px,.5px)/1))") != 1 {
+		t.Errorf("el SVG: %s", despuesDeDefs(svg))
+	}
+	if _, err := RenderView(t.Context(), d, map[string]string{"lineas": "gruesas"}); err == nil {
+		t.Error("vale cualquier cosa")
 	}
 }
 

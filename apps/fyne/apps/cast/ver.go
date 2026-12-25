@@ -344,6 +344,9 @@ type Compartir struct {
 	AlInsertar func(OpcionesInsercion)
 
 	AlCopiarEnlace, AlCopiarInsercion func()
+	// AlCompartir es el enlace para el menú Compartir del sistema. Nil: el sistema no lo
+	// tiene, y sin el botón.
+	AlCompartir func() string
 }
 
 // enlaceCompartir es la fila del enlace de ShareDialog.tsx: el campo de solo lectura y
@@ -367,6 +370,10 @@ func CuerpoCompartir(v Vista, d Compartir) fyne.CanvasObject {
 	abierto := d.Video.Visibility == api.CastPublic || d.Video.Visibility == api.CastUnlisted
 	enlace := enlaceCompartir(v, d)
 	bloques := []ui.Bloque{{Obj: enlace, Margen: tema.Espacio(3)}}
+	if d.AlCompartir != nil {
+		bloques = append(bloques, ui.Bloque{Obj: container.New(ui.FilaAuto{Derecha: 1},
+			ui.BotonCompartir(v.Traduce("shell.os.share"), ui.TallaSM, func() ([]string, string) { return nil, d.AlCompartir() })), Margen: tema.Espacio(3)})
+	}
 	if d.AlEnMomento != nil {
 		casilla := ui.NuevaCasilla(v.Traduce("share.startAt", i18n.Vars{"time": Duracion(d.Momento)}), d.AlEnMomento)
 		casilla.Marcada = d.EnMomento

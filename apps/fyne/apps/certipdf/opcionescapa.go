@@ -77,7 +77,7 @@ func (o *opcionesDeCapa) preparar(a *dialogoAbierto) {
 		o.numeros[n.campo] = e
 	}
 	o.numeros["escala"].PonerTexto(escalaDeSiempre)
-	o.paginas = nuevoCampoDePaginas(a.total(), a.rehacer)
+	o.paginas = a.campoConCuales()
 	o.capa = entradaDialogo("", 0)
 	o.capa.Rotulo = a.t("pdf.layer.name")
 	o.capa.AlCambiar(func(nombre string) {
@@ -101,7 +101,7 @@ func (o *opcionesDeCapa) traer(a *dialogoAbierto, campos map[string]string) {
 	if o.escala = campos["escala"]; o.escala == "" || o.escala == escalaDePagina {
 		o.numeros["escala"].PonerTexto(escalaDeSiempre)
 	}
-	o.paginas.entrada.PonerTexto(campos["paginas"])
+	o.paginas.poner(campos["paginas"])
 	o.capa.PonerTexto(campos["capa"])
 }
 

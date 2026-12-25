@@ -57,7 +57,7 @@ test('un rango al que le insertan dentro se ESTIRA', () => {
   expect(reescribirFormula('=SUMA(A1:A5)', insFila(20))).toBe('=SUMA(A1:A5)');
 });
 
-test('borrar lo que una fórmula señalaba da #¡REF!, no un cero', () => {
+test('borrar lo que una fórmula señalaba da #REF!, no un cero', () => {
   // Un cero silencioso es peor que un error: se suma, se firma y se manda.
   expect(moverReferencia('A3', delFila(2))).toBe(REF_ROTA);
   expect(reescribirFormula('=A3*2', delFila(2))).toBe(`=${REF_ROTA}*2`);
@@ -204,7 +204,7 @@ test('el formato condicional y las validaciones siguen a sus celdas', () => {
   expect(ins.validations).toEqual([{ range: 'B3:B11', type: 'formula', formula: '=B3<>""' }]);
   // Insertar dentro: la regla crece y su fórmula, que mira a la primera celda, no cambia.
   expect(moverObjetos(hoja, insFila(4)).condFormats?.[0]?.range).toBe('B2:B11');
-  // Borrar su primera fila: la fórmula pasa a ser la de la nueva primera celda, no #¡REF!.
+  // Borrar su primera fila: la fórmula pasa a ser la de la nueva primera celda, no #REF!.
   const sinPrimera = moverObjetos(hoja, delFila(1));
   expect(sinPrimera.condFormats?.[0]).toMatchObject({ range: 'B2:B9', formula: '=B2>$D$1' });
   expect(sinPrimera.validations?.[0]).toMatchObject({ range: 'B2:B9', formula: '=B2<>""' });
@@ -369,7 +369,7 @@ test('desde otra hoja: celdas, rangos, comillas, $ y mayúsculas', () => {
   );
 });
 
-test('desde otra hoja, borrar la fila referida da #¡REF! y un rango se encoge', () => {
+test('desde otra hoja, borrar la fila referida da #REF! y un rango se encoge', () => {
   const d = enVentas(delFila(3)); // borra la fila 4
   const f = (t: string): string => reescribirFormula(t, d, 'Resumen');
   expect(f('=Ventas!B4')).toBe(`=${REF_ROTA}`);

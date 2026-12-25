@@ -198,7 +198,14 @@ func aplicarOperacionDePagina(op string, docs []*domain.PDFDoc, r *http.Request)
 		return aplicarCapa(op, docs[0], r)
 	}
 	switch op {
-	case "combinar", "extraer", "borrar", "rotar":
+	case domain.PageCombination:
+		result, err := domain.ApplyPageCombination(r.FormValue("marcadores"), docs...)
+		if err != nil {
+			return nil, errorDeDominio(err)
+		}
+		return result, nil
+
+	case "extraer", "borrar", "rotar", domain.PageReversal:
 		result, err := domain.ApplyPageOperation(op, paginas, grados, docs...)
 		if err != nil {
 			return nil, errorDeDominio(err)
@@ -221,7 +228,7 @@ func aplicarOperacionDePagina(op string, docs []*domain.PDFDoc, r *http.Request)
 
 	case "":
 		return nil, httpx.ErrBadRequest.WithMessage(
-			"The op is missing: combinar, insertar, reemplazar, indice, extraer, borrar, rotar, intercalar, " +
+			"The op is missing: combinar, insertar, reemplazar, indice, extraer, borrar, rotar, invertir, intercalar, " +
 				"partir, varias, poster, imprimir, marca-agua, fondo, numerar, bates, encabezado, pie or quitar-capas.",
 		)
 	default:

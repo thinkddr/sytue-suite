@@ -21,7 +21,8 @@
 //     el contenido de los documentos, el correo, las notas, los contactos, los eventos,
 //     las fotos, las bases y los ficheros, leyendo los almacenes de cada app en solo
 //     lectura (`nucleo/local/indice`). Un resultado se abre en su app con
-//     `sytueoffice-<producto>:/abrir?…`.
+//     `sytueoffice-<producto>:/abrir?…`. En Linux la misma búsqueda sale en la de GNOME
+//     y en la de Plasma (buscador.go).
 //   - HU-06: en Linux, donde el sistema no guarda avisos programados, avisa los
 //     recordatorios de Calendar y Notepads cuando su app está cerrada (residente.go).
 //   - HU-07: «Traer desde Sytue» importa el ZIP de «Tus datos» de la edición conectada
@@ -37,7 +38,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
-	"slices"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -49,6 +50,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -75,7 +77,8 @@ func main() {
 	}
 	w := a.NewWindow(nombre)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(1280, 800))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(1280, 800))
+	ventana.Teclas(w)
 
 	var apps []Instalada
 	if !movil {
@@ -94,6 +97,7 @@ func main() {
 		w.RequestFocus()
 	}
 	w.SetContent(barra(l, w, nombre, p, traedor, exportador))
+	l.PonerMenu(w)
 	w.SetOnClosed(l.Cerrar)
 
 	enBandeja := !movil && residente(a, w, p, nombre, AccionesBandeja{
@@ -109,14 +113,33 @@ func main() {
 
 	// Lo de hoy y lo reciente cambian mientras se usan las otras apps: se relee al volver
 	// al Hub y, residente, cada cuarto de hora (la bandeja enseña lo de hoy).
-	a.Lifecycle().SetOnEnteredForeground(p.Recargar)
+	oculto := false // arrancado por la búsqueda del escritorio, sin ventana ni bandeja
+	a.Lifecycle().SetOnEnteredForeground(func() {
+		oculto = false
+		p.Recargar()
+	})
 	p.Recargar()
+	if !movil {
+		ocioso := time.AfterFunc(sinPreguntas, func() {
+			fyne.Do(func() {
+				if oculto {
+					a.Quit()
+				}
+			})
+		})
+		servirBusqueda(a, p, mostrar, func() { ocioso.Reset(sinPreguntas) })
+	}
 	if enBandeja {
 		go recargarCada(p)
 	}
-	if enBandeja && slices.Contains(os.Args[1:], escritorio.ArgBandeja) {
-		a.Run() // arrancado al iniciar sesión: en la bandeja, sin ventana
-		return
+	if escritorio.ArrancadaAlEntrar() {
+		// Al iniciar sesión, en la bandeja y sin ventana. Sin bandeja se enseña, salvo que no
+		// sea la sesión sino D-Bus quien lo arranca: nadie ha pedido verlo.
+		oculto = !enBandeja && runtime.GOOS == "linux" && !escritorio.ArrancaAlIniciarSesion(a.Metadata().ID)
+		if enBandeja || oculto {
+			a.Run()
+			return
+		}
 	}
 	w.ShowAndRun()
 }

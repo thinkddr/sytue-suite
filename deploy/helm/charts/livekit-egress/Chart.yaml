@@ -8,7 +8,7 @@ description: >-
   ese store no hace nada aunque esté desplegado y sano.
 type: application
 version: 1.0.0
-appVersion: "1.14.0"
+appVersion: "1.16.0"
 kubeVersion: ">=1.31.0-0"
 keywords: [sytue, livekit, egress, grabacion, reuniones]
 maintainers:

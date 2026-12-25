@@ -44,8 +44,8 @@ import (
 )
 
 // Topes de las capas: una por nivel de formulario y 24 Mpx entre todas (96 MiB; a la
-// escala de pantalla, una página A4 son 1,1 Mpx). Con el tope alcanzado se pinta
-// como antes, sin capa: peor fundido, pero sin quedarse sin memoria.
+// escala de pantalla, una página A4 son 1,1 Mpx). Si no caben, la página se pinta por mitades
+// (`pintarEnDos`); con maxCapas alcanzadas, sin capa: peor fundido, pero sin quedarse sin memoria.
 const (
 	maxCapas        = 12
 	maxPixelesCapas = 24 << 20
@@ -88,8 +88,13 @@ func (r *rasterizador) puedeAbrirCapa() bool {
 	if len(r.libres) > 0 {
 		return true
 	}
+	if r.reservadas == maxCapas {
+		return false
+	}
 	b := r.dst.Bounds()
-	return r.reservadas < maxCapas && (r.reservadas+1)*b.Dx()*b.Dy() <= maxPixelesCapas
+	caben := (r.reservadas+1)*b.Dx()*b.Dy() <= maxPixelesCapas
+	r.sinSitio = r.sinSitio || !caben
+	return caben
 }
 
 // abrirCapa redirige el pintado a una capa transparente, o a una copia de lo de

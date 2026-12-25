@@ -66,37 +66,35 @@ func (h *Handlers) StartScaffold(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"authorize_url": url})
 }
 
+type forgeReturnRequest struct {
+	State string `json:"state"`
+	Code  string `json:"code"`
+}
+
 // ForgeCallback recoge el consentimiento y deja el proyecto creado y desplegando.
 //
-// Aquí SÍ se redirige, porque a esta ruta llega el NAVEGADOR de vuelta de la
-// forja: devolverle un JSON dejaría al usuario mirando un objeto en una pestaña
-// en blanco después de haber pulsado «autorizar». Se vuelve al panel del proyecto
-// —o a la lista con el motivo— para que el rodeo termine donde empezó.
-//
-// El `state` es de un solo uso y lo emitió el servidor (service.StartScaffold), y
-// el sub de la sesión tiene que ser el mismo que lo pidió: sin eso, un `state`
-// robado dejaría que otro completara el alta en el tenant de la víctima.
+// Lo llama el panel con lo que la forja le dio al navegador, y no el navegador: quien
+// vuelve de otro sitio no trae Bearer, y esta ruta le contestaba 401. A dónde llevar a la
+// persona es cosa del panel, que sabe bajo qué dirección y en qué organización está.
 func (h *Handlers) ForgeCallback(w http.ResponseWriter, r *http.Request) {
 	svc, ok := h.svc.(scaffolder)
 	if !ok {
 		httpx.Fail(w, r, httpx.ErrInternal)
 		return
 	}
-	q := r.URL.Query()
-	panel := strings.TrimSuffix(h.svc.PublicURL(), "/")
-	// El usuario puede denegar el permiso, y eso no es un error del sistema: se
-	// vuelve al panel sin ruido.
-	if q.Get("error") != "" || q.Get("code") == "" {
-		http.Redirect(w, r, panel+"/?forge=denegado", http.StatusFound)
+	var req forgeReturnRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		httpx.Fail(w, r, err)
 		return
 	}
-	out, _, err := svc.FinishScaffold(r.Context(), q.Get("state"), q.Get("code"), subFromCtx(r))
+	if req.State == "" || req.Code == "" {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("The authorisation is missing."))
+		return
+	}
+	out, _, err := svc.FinishScaffold(r.Context(), req.State, req.Code, subFromCtx(r))
 	if err != nil {
-		// El motivo no viaja en la URL: puede llevar el nombre de otro tenant o el
-		// detalle de por qué falló la forja, y eso acabaría en el historial del
-		// navegador y en el Referer de la siguiente petición.
-		http.Redirect(w, r, panel+"/?forge=error", http.StatusFound)
+		httpx.Fail(w, r, toAPIError(err))
 		return
 	}
-	http.Redirect(w, r, panel+"/projects/"+out.Project.Slug, http.StatusFound)
+	httpx.JSON(w, r, http.StatusOK, map[string]any{"project": out.Project.Slug})
 }

@@ -37,6 +37,14 @@ type letra struct {
 	Cursiva   bool    `json:"cursiva"`
 	Remate    bool    `json:"remate"`
 	AnchoFijo bool    `json:"ancho_fijo"`
+	Subrayado bool    `json:"subrayado"`
+	Tachado   bool    `json:"tachado"`
+	// Subida son los puntos que sube sobre el renglón, o baja: la de un superíndice o un subíndice.
+	Subida float64 `json:"subida"`
+	// EntreLetras son los puntos de más que hay detrás de cada letra, y AnchoLetra, lo ancha que va,
+	// en tanto por ciento; con cero, como es. Si no va todo igual, sinComun.
+	EntreLetras float64 `json:"entre_letras"`
+	AnchoLetra  float64 `json:"ancho_letra"`
 }
 
 // TextoPuesto es un bloque de texto de una página (`TextoDePagina` del motor).
@@ -53,9 +61,18 @@ type TextoPuesto struct {
 	Alto         float64 `json:"alto"`
 	Giro         float64 `json:"giro"`
 	Interlineado float64 `json:"interlineado"`
-	Alinear      string  `json:"alinear"`
+	// Los puntos de más que hay entre dos párrafos, y en cada espacio.
+	EntreParrafos float64 `json:"entre_parrafos"`
+	EntrePalabras float64 `json:"entre_palabras"`
+	Alinear       string  `json:"alinear"`
+	// Lista es su viñeta, o el primero de sus números, si todos sus párrafos llevan uno.
+	Lista string `json:"lista"`
 	// SoloMover es por qué no se puede escribir en él: «letras» o «escritura».
 	SoloMover string `json:"solo_mover"`
+	// Los enlazados son un solo texto, que sigue de uno en otro: Cadena es el ID del primero, y
+	// Lugar, cuál es este, desde 1.
+	Cadena string `json:"cadena"`
+	Lugar  int    `json:"lugar"`
 	// Tramos es cómo va cada parte, si no va todo igual.
 	Tramos []struct {
 		letra
@@ -87,7 +104,7 @@ func (t TextoPuesto) contiene(pag Pagina, q [2]float64) bool {
 	return math.Abs(x*cos+y*sen) <= t.Ancho/2 && math.Abs(y*cos-x*sen) <= t.Alto/2
 }
 
-// letraDe es cómo va lo que hay entre esas dos runas: la negrita y la cursiva, si lo va todo.
+// letraDe es cómo va lo que hay entre esas dos runas: la negrita, la cursiva y las rayas, si lo va todo.
 func (t TextoPuesto) letraDe(desde, hasta int) letra {
 	out, ini, alguno := t.letra, 0, false
 	for _, x := range t.Tramos {
@@ -111,6 +128,16 @@ func (l letra) comun(o letra) letra {
 		l.Color = ""
 	}
 	l.Negrita, l.Cursiva = l.Negrita && o.Negrita, l.Cursiva && o.Cursiva
+	l.Subrayado, l.Tachado = l.Subrayado && o.Subrayado, l.Tachado && o.Tachado
+	if l.Subida*o.Subida <= 0 { // no van las dos arriba, ni las dos abajo
+		l.Subida = 0
+	}
+	if l.EntreLetras != o.EntreLetras {
+		l.EntreLetras = sinComun
+	}
+	if l.anchura() != o.anchura() {
+		l.AnchoLetra = sinComun
+	}
 	return l
 }
 
@@ -120,16 +147,22 @@ const interlineadoNuevo = 1.2
 // con le cambia la letra o la alineación.
 func (t *TextoPuesto) con(cambio map[string]any) {
 	if v, ok := cambio["tamano"].(float64); ok {
-		t.Tamano, t.Interlineado = v, interlineadoNuevo*v
+		if t.Tamano == 0 {
+			t.Tamano, t.Interlineado = v, interlineadoNuevo*v
+		}
+		crece := v / t.Tamano
+		t.Tamano, t.Interlineado = v, t.Interlineado*crece
+		t.EntreParrafos, t.EntrePalabras, t.EntreLetras = t.EntreParrafos*crece, t.EntrePalabras*crece, t.EntreLetras*crece
 	}
 	if v, ok := cambio["color"].(string); ok {
 		t.Color = v
 	}
-	if v, ok := cambio["negrita"].(bool); ok {
-		t.Negrita = v
-	}
-	if v, ok := cambio["cursiva"].(bool); ok {
-		t.Cursiva = v
+	for campo, suyo := range map[string]*bool{
+		"negrita": &t.Negrita, "cursiva": &t.Cursiva, "subrayado": &t.Subrayado, "tachado": &t.Tachado,
+	} {
+		if v, ok := cambio[campo].(bool); ok {
+			*suyo = v
+		}
 	}
 	if v, ok := cambio["fuente"].(string); ok {
 		t.Remate = v == "remate"
@@ -153,6 +186,9 @@ func (p *Pantalla) seguirConLosTextos() {
 	e, x, leida := p.bloques.reencontrar()
 	if !leida {
 		return
+	}
+	if x.antes != nil {
+		e.ids = x.antes.nuevos(p.bloques.de[x.pagina])
 	}
 	if len(e.ids) == 0 && len(x.puestos) == 1 {
 		// Al cambiarlo se ha juntado con otro, o se ha partido.
@@ -220,14 +256,24 @@ func (p *Pantalla) textosDeLaHoja(h *Hoja) []fyne.CanvasObject {
 	return out
 }
 
-// nombreDeTexto es como se anuncia: por como empieza.
+// nombreDeTexto es como se anuncia: por como empieza y, si está enlazado, cuál es de cuántos.
 func (p *Pantalla) nombreDeTexto(t TextoPuesto) string {
 	const cabe = 80
 	s := []rune(strings.Join(strings.Fields(t.Texto), " "))
 	if len(s) > cabe {
 		s = append(s[:cabe], '…')
 	}
-	return p.tv("pdf.block.name", i18n.Vars{"text": string(s)})
+	nombre := p.tv("pdf.block.name", i18n.Vars{"text": string(s)})
+	if t.Cadena == "" {
+		return nombre
+	}
+	total := 0
+	for _, x := range p.bloques.de[t.Pagina] {
+		if x.Cadena == t.Cadena {
+			total++
+		}
+	}
+	return nombre + " (" + p.tv("pdf.block.linked", i18n.Vars{"n": t.Lugar, "total": total}) + ")"
 }
 
 // pasarPor resalta lo que hay bajo el puntero, que es lo que se elegiría.
@@ -340,6 +386,9 @@ func (p *Pantalla) marcoDeTextos(h *Hoja) *marcoMovil {
 		if t.Alinear != todos.Alinear {
 			todos.Alinear = ""
 		}
+		if t.Lista != todos.Lista {
+			todos.Lista = listasDistintas
+		}
 		if solo == "" {
 			solo = t.SoloMover
 		}
@@ -358,11 +407,13 @@ func (p *Pantalla) marcoDeTextos(h *Hoja) *marcoMovil {
 			c.asas = porLados
 		}
 	}
-	return p.nuevoMarco(h, c, p.opcionesDeTexto(todos, func(cambio map[string]any) {
+	cambiar := func(cambio map[string]any) {
 		if !p.Trabajando {
 			p.cambiarTextos(e, cambio, nil)
 		}
-	}))
+	}
+	mas := p.menuDeTextos(func() map[string]bool { return loQueCabe(suyos) }, func(que string) { cambiar(map[string]any{"hacer": que}) })
+	return p.nuevoMarco(h, c, p.opcionesDeTexto(todos, suyos, cambiar, mas))
 }
 
 // alineaciones son las que hay, como en la cinta de Docus.
@@ -376,9 +427,9 @@ var alineaciones = []struct {
 	{"justificado", "align.justify", iconos.EdJustificar},
 }
 
-// opcionesDeTexto es lo que se le puede hacer, junto a él: a todo o, escribiendo, a lo que se
-// tenga seleccionado.
-func (p *Pantalla) opcionesDeTexto(t TextoPuesto, cambiar func(map[string]any)) fyne.CanvasObject {
+// opcionesDeTexto es lo que se les puede hacer, junto a ellos: a todo o, escribiendo, a lo que se
+// tenga seleccionado. El primero es lo que tienen en común.
+func (p *Pantalla) opcionesDeTexto(t TextoPuesto, suyos []TextoPuesto, cambiar func(map[string]any), mas *Accion) fyne.CanvasObject {
 	boton := func(i iconos.Ed, clave string, activo bool, campo string, valor any) fyne.CanvasObject {
 		b := editor.NuevoBotonCinta(i, p.t(clave), func() { cambiar(map[string]any{campo: valor}) })
 		b.Activo = activo
@@ -394,10 +445,17 @@ func (p *Pantalla) opcionesDeTexto(t TextoPuesto, cambiar func(map[string]any)) 
 		fila = append(fila,
 			boton(iconos.EdNegrita, "format.bold", t.Negrita, "negrita", !t.Negrita),
 			boton(iconos.EdCursiva, "format.italic", t.Cursiva, "cursiva", !t.Cursiva),
-			p.fuenteDeTexto(t, cambiar))
+			boton(iconos.EdSubrayado, "format.underline", t.Subrayado, "subrayado", !t.Subrayado),
+			boton(iconos.EdTachado, "format.strike", t.Tachado, "tachado", !t.Tachado))
+		if p.escribe != nil {
+			fila = append(fila, p.indicesDeTexto(t.letra, p.escribe.como.parte, cambiar)...)
+		}
+		fila = append(fila, p.fuenteDeTexto(t, cambiar))
 		for _, a := range alineaciones {
 			fila = append(fila, boton(a.icono, a.clave, t.Alinear == a.valor, "alinear", a.valor))
 		}
+		fila = append(fila, p.menuDeListas(t.Lista, func(lista string) { cambiar(map[string]any{"lista": lista}) }),
+			p.botonDeEspaciado(suyos, t.letra, cambiar))
 	} else {
 		clave := "pdf.block.letters"
 		if t.SoloMover == "escritura" {
@@ -408,7 +466,7 @@ func (p *Pantalla) opcionesDeTexto(t TextoPuesto, cambiar func(map[string]any)) 
 	}
 	quitar := enlaceBoton(p.t("pdf.edit.imageRemove"), "danger-text", func() { cambiar(map[string]any{"quitar": true}) })
 	quitar.Alto = ui.SueloTactil(MedidaAccion(quitar).Height)
-	fila = append(fila, quitar)
+	fila = append(fila, altoTactil(mas), quitar)
 	return enCajaDeOpciones(p.enFlujo(tema.Espacio(1), fila))
 }
 
@@ -430,41 +488,64 @@ func (p *Pantalla) cuerpoDeTexto(tamano float64, cambiar func(map[string]any)) f
 	return p.numeroDeLoElegido("font.size", actual, 1, 2000, func(n float64) { cambiar(map[string]any{"tamano": n}) })
 }
 
-// numeroDeLoElegido es un campo de la barra de lo elegido, que se guarda al salir de él o con
-// Intro. Lo que se sale de esos límites no vale.
+// numeroDeLoElegido es un campo de la barra de lo elegido. Al acabar, el teclado vuelve a ello.
 func (p *Pantalla) numeroDeLoElegido(clave, antes string, desde, hasta float64, cambiar func(float64)) fyne.CanvasObject {
+	c := p.nuevaCasillaDeNumero(clave, desde, hasta, cambiar, func(fyne.KeyName) { p.volverALoElegido() })
+	c.poner(antes)
+	return c.campo
+}
+
+// casillaDeNumero se guarda al salir de ella o con Intro, y Escape la deja como estaba. Lo que se
+// sale de sus límites no vale.
+type casillaDeNumero struct {
+	campo        *ui.Entrada
+	desde, hasta float64
+	cambiar      func(float64)
+	// antes es lo que decía sin tocarla.
+	antes string
+}
+
+func (p *Pantalla) nuevaCasillaDeNumero(clave string, desde, hasta float64, cambiar func(float64), tras func(fyne.KeyName)) *casillaDeNumero {
 	py := tema.Espacio(1)
 	py += (ui.SueloTactil(tema.TextoXS.Linea+2*py+2*tema.Borde) - tema.TextoXS.Linea - 2*py - 2*tema.Borde) / 2
-	campo := nuevoCampoPanel("", py, tema.RadioMD, tema.Espacio(13))
-	campo.Rotulo = p.t(clave)
-	campo.PonerTexto(antes)
-	poner := func() {
-		n := numeroEscrito(campo.Texto())
-		if campo.Texto() == antes || n < desde || n > hasta {
-			campo.PonerTexto(antes)
-			return
-		}
-		antes = campo.Texto()
-		cambiar(n)
-	}
-	campo.AlEnfocar = func(dentro bool) {
+	c := &casillaDeNumero{campo: nuevoCampoPanel("", py, tema.RadioMD, tema.Espacio(13)), desde: desde, hasta: hasta, cambiar: cambiar}
+	c.campo.Rotulo = p.t(clave)
+	c.campo.AlEnfocar = func(dentro bool) {
 		if !dentro {
-			poner()
+			c.guardar()
 		}
 	}
-	campo.AlTeclear = func(k *fyne.KeyEvent) bool {
+	c.campo.AlTeclear = func(k *fyne.KeyEvent) bool {
 		switch k.Name {
 		case fyne.KeyReturn, fyne.KeyEnter:
-			poner()
+			c.guardar()
 		case fyne.KeyEscape:
-			campo.PonerTexto(antes)
+			c.campo.PonerTexto(c.antes)
 		default:
 			return false
 		}
-		p.volverALoElegido()
+		tras(k.Name)
 		return true
 	}
-	return campo
+	return c
+}
+
+func (c *casillaDeNumero) guardar() {
+	n := numeroEscrito(c.campo.Texto())
+	if c.campo.Texto() == c.antes || !(n >= c.desde && n <= c.hasta) { // tampoco NaN
+		c.campo.PonerTexto(c.antes)
+		return
+	}
+	c.antes = c.campo.Texto()
+	c.cambiar(n)
+}
+
+// poner dice lo que hay ahora; lo que se esté escribiendo se queda.
+func (c *casillaDeNumero) poner(ahora string) {
+	if c.campo.Texto() == c.antes {
+		c.campo.PonerTexto(ahora)
+	}
+	c.antes = ahora
 }
 
 // volverALoElegido devuelve el teclado al texto que se escribe o al marco.
@@ -525,8 +606,13 @@ func (p *Pantalla) cambiarTextos(e elegidos, cambio map[string]any, hecho func(b
 		donde[0], donde[1] = donde[0]+m[0], donde[1]+m[1]
 	}
 	x := porElegir{pagina: e.pagina, total: len(p.bloques.de[e.pagina]), puestos: puestos, donde: donde}
-	if cambio["quitar"] == true {
+	switch {
+	case cambio["quitar"] == true:
 		x.total, x.puestos = x.total-len(puestos), nil
+	case cambio["hacer"] == trazarTextos:
+		x.puestos = nil // ya no son texto
+	case cambio["hacer"] == unirTextos || cambio["hacer"] == partirTexto:
+		x.puestos, x.antes = nil, p.losDeAhora(e.pagina)
 	}
 	p.aplicarTextos(api.PDFCambio{Op: "editar-bloque", Datos: datos}, x, hecho)
 }

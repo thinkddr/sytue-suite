@@ -330,6 +330,8 @@ type FilaConversacion struct {
 	// Fijada lleva la chincheta, y FijadaTexto lo dice al lector de pantalla.
 	Fijada      bool
 	FijadaTexto string
+	// ImportanteTexto dice al lector de pantalla lo que enseña el icono de persona.
+	ImportanteTexto string
 
 	AlAbrir  func()
 	AlMarcar func()
@@ -611,7 +613,11 @@ func (f *FilaConversacion) AccessibilityLabel() string {
 	if f.Fijada && f.FijadaTexto != "" {
 		s += f.FijadaTexto + ". "
 	}
-	s += f.Remitente + " — " + f.Asunto
+	s += f.Remitente
+	if f.Conv.Importante && f.ImportanteTexto != "" {
+		s += ", " + f.ImportanteTexto
+	}
+	s += " — " + f.Asunto
 	if f.Conv.Respondida && f.RespondidaTexto != "" {
 		s += ". " + f.RespondidaTexto
 	}
@@ -785,6 +791,7 @@ func (f *FilaConversacion) CreateRenderer() fyne.WidgetRenderer {
 		clip:         Glifo(ClipD, TallaClip, "text-subtle", v),
 		reloj:        Glifo(RelojD, TallaRelojFila, "primary-text", v),
 		chincheta:    Glifo(ChinchetaD, TallaRespondida, "text-subtle", v),
+		importante:   iconos.Trazo(iconos.UsuarioVisto, TallaRespondida, "primary-text", v),
 	}
 	r.avatar.Talla = ui.AvatarSM
 	r.casilla = nuevaCasillaFila(f)
@@ -854,7 +861,7 @@ type filaRenderer struct {
 	nombre, asunto, extracto                *canvas.Text
 	fecha, cuantos                          *canvas.Text
 	estrella, respondida                    *iconos.Dibujo
-	clip, reloj, chincheta                  *iconos.Dibujo
+	clip, reloj, chincheta, importante      *iconos.Dibujo
 	btnEstrella                             *botonEstrellaFila
 	triaje                                  []*botonTriaje
 	tira                                    *ui.TiraDeslizable
@@ -887,7 +894,7 @@ func (r *filaRenderer) montar() {
 	}
 	r.objetos = append(r.objetos,
 		r.nombre, r.cajaCuantos, r.cuantos, r.respondida.Objeto(), r.estrella.Objeto(),
-		r.asunto, r.extracto, r.fecha, r.reloj.Objeto(), r.clip.Objeto(), r.chincheta.Objeto(), r.btnEstrella,
+		r.asunto, r.extracto, r.fecha, r.reloj.Objeto(), r.clip.Objeto(), r.chincheta.Objeto(), r.importante.Objeto(), r.btnEstrella,
 		r.filete, r.tira,
 	)
 	for _, c := range r.chips {
@@ -905,6 +912,30 @@ func (r *filaRenderer) MinSize() fyne.Size {
 
 func (r *filaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *filaRenderer) Destroy()                     {}
+
+// anchoMarcas es lo que ocupan, a la derecha del remitente, las marcas que lleve la fila.
+func (r *filaRenderer) anchoMarcas() float32 {
+	f, reservado := r.f, float32(0)
+	if f.conReloj() {
+		reservado += TallaRelojFila + tema.Espacio(1)
+	}
+	if f.Conv.Total > 1 {
+		reservado += tema.Espacio(1) + ui.Medir(r.cuantos.Text, tema.TextoXS, ui.Normal).Width
+	}
+	if f.Conv.Respondida {
+		reservado += tema.Espacio(1) + TallaRespondida
+	}
+	if f.Conv.Destacada {
+		reservado += tema.Espacio(1) + TallaEstrella
+	}
+	if f.Fijada {
+		reservado += tema.Espacio(1) + TallaRespondida
+	}
+	if f.Conv.Importante {
+		reservado += tema.Espacio(1) + TallaRespondida
+	}
+	return reservado
+}
 
 func (r *filaRenderer) Layout(t fyne.Size) {
 	if r.f.Movil {
@@ -969,26 +1000,15 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	// El remitente comparte línea con el contador de mensajes del hilo y la estrella,
 	// los dos `shrink-0`: se reservan a la derecha y el nombre se trunca con el resto.
 	// La fecha es `ml-auto shrink-0 pl-2`: se pega a la derecha de la línea.
-	reservado := anchoFecha + HuecoFecha
-	if f.conReloj() {
-		reservado += TallaRelojFila + tema.Espacio(1)
-	}
-	if f.Conv.Total > 1 {
-		reservado += tema.Espacio(1) + ui.Medir(r.cuantos.Text, tema.TextoXS, ui.Normal).Width
-	}
-	if f.Conv.Respondida {
-		reservado += tema.Espacio(1) + TallaRespondida
-	}
-	if f.Conv.Destacada {
-		reservado += tema.Espacio(1) + TallaEstrella
-	}
-	if f.Fijada {
-		reservado += tema.Espacio(1) + TallaRespondida
-	}
+	reservado := anchoFecha + HuecoFecha + r.anchoMarcas()
 	anchoNombre := ui.Truncar(r.nombre, f.Remitente, tema.TextoBase, r.peso(), disponible-reservado)
 	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
 	r.colocarMarcas(r.nombre, tema.TextoBase, r.peso(), x, y)
 	nx := x + anchoNombre + tema.Espacio(1) // `gap-1` de la línea del remitente
+	if f.Conv.Importante {
+		r.importante.Colocar(nx, y+(tema.TextoBase.Linea-TallaRespondida)/2, TallaRespondida)
+		nx += TallaRespondida + tema.Espacio(1)
+	}
 	if f.Conv.Total > 1 {
 		ui.ColocarTexto(r.cuantos, tema.TextoXS, nx, y+(tema.TextoBase.Linea-tema.TextoXS.Linea)/2)
 		nx += ui.Medir(r.cuantos.Text, tema.TextoXS, ui.Normal).Width + tema.Espacio(1)
@@ -1111,9 +1131,16 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 		anchoCaja = max(ui.Medir(r.cuantos.Text, tallaCuantosMovil, ui.SemiNegrita).Width+2*padXCuantosMovil, minAnchoCuantosMovil)
 		libreNombre = max(libreNombre-anchoCaja-6, 0)
 	}
+	if f.Conv.Importante {
+		libreNombre = max(libreNombre-TallaRespondida-6, 0)
+	}
 	anchoNombre := ui.Truncar(r.nombre, f.Remitente, tallaRemitenteMovil, r.peso(), libreNombre)
 	ui.ColocarTexto(r.nombre, tallaRemitenteMovil, x, y)
 	r.colocarMarcas(r.nombre, tallaRemitenteMovil, r.peso(), x, y)
+	if f.Conv.Importante {
+		r.importante.Colocar(x+anchoNombre+6, y+(tallaRemitenteMovil.Linea-TallaRespondida)/2, TallaRespondida)
+		anchoNombre += 6 + TallaRespondida
+	}
 	if f.Conv.Total > 1 {
 		bx := x + anchoNombre + 6
 		by := y + (tallaRemitenteMovil.Linea-altoCajaCuantosMovil)/2
@@ -1435,6 +1462,8 @@ func (r *filaRenderer) Refresh() {
 	r.reloj.Ver(f.conReloj())
 	r.chincheta.Tenir("text-subtle", v)
 	r.chincheta.Ver(f.Fijada)
+	r.importante.Tenir("primary-text", v)
+	r.importante.Ver(f.Conv.Importante)
 
 	if f.Movil {
 		r.pintarMovil(v)

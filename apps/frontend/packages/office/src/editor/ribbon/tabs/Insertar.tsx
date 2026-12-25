@@ -167,11 +167,7 @@ function TablaPanel(props: { captured: CapturedSelection; close: () => void }): 
         {rows > 0 ? `${rows} × ${cols}` : t('insert.table.pickSize')}
       </div>
       <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-        <Checkbox
-          checked={header}
-          onChange={(e) => setHeader(e.currentTarget.checked)}
-          class="accent-primary"
-        />
+        <Checkbox checked={header} onChange={(e) => setHeader(e.currentTarget.checked)} />
         {t('insert.table.headerRow')}
       </label>
     </div>
@@ -398,11 +394,7 @@ function MediaPanel({ close }: { close: () => void }): JSX.Element {
 
   const flag = (label: string, checked: boolean, set: (v: boolean) => void): JSX.Element => (
     <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-      <Checkbox
-        checked={checked}
-        onChange={(e) => set(e.currentTarget.checked)}
-        class="accent-primary"
-      />
+      <Checkbox checked={checked} onChange={(e) => set(e.currentTarget.checked)} />
       {label}
     </label>
   );
@@ -1026,11 +1018,7 @@ function CampoFieldPanel(props: {
       )}
       {props.type === 'checkbox' && (
         <label class="text-text flex cursor-pointer items-center gap-1.5 text-xs">
-          <Checkbox
-            checked={checked}
-            onChange={(e) => setChecked(e.currentTarget.checked)}
-            class="accent-primary"
-          />
+          <Checkbox checked={checked} onChange={(e) => setChecked(e.currentTarget.checked)} />
           {t('form.field.checked')}
         </label>
       )}

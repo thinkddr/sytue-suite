@@ -26,6 +26,7 @@ func (c *Lienzo) CambiarHoja(i int) {
 	if i == c.Libro.Activa() {
 		return
 	}
+	c.guardarEdicion()
 	c.Libro.Activar(i)
 	c.trasCambiarHoja()
 }
@@ -149,7 +150,6 @@ func (c *Lienzo) ValidarNombreHoja(i int, nombre string) string {
 // trasCambiarHoja es lo que la web hace tras cada cambio de hoja: selección a A1, sin
 // rango ni celda abierta.
 func (c *Lienzo) trasCambiarHoja() {
-	c.Rejilla.Cancelar()
 	c.Rejilla.desX, c.Rejilla.desY = 0, 0
 	c.Rejilla.Seleccionar(0, 0, false)
 	if c.especial != nil {
@@ -162,6 +162,7 @@ func (c *Lienzo) trasCambiarHoja() {
 }
 
 func (c *Lienzo) avisar() {
+	c.siNoCabe()
 	if c.AlCambiar != nil {
 		c.AlCambiar()
 	}

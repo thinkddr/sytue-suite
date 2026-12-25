@@ -15,6 +15,7 @@
 //	apple-guion minimo-ios <mínimo> <vtool -show-build> <otool -hv> [exacto|hasta]
 //	apple-guion valor <plist> <clave>                                       # verificar_ios_paquete
 //	apple-guion cadenas-info <locales> <Info.plist> <recursos> <clave_plist=clave>...
+//	apple-guion cadenas-servicios <locales> <recursos> <clave>...
 //	apple-guion perfil-candidato <App ID> <ruta> <""|mac|developerid> < perfil.plist  # apple-firma.sh perfil
 //	apple-guion publicar-acotado <segundos> <orden>...                      # apple-firma.sh publicar_acotado
 //	apple-guion notaria-estado <UUID> < notarytool-info.json                # apple-firma.sh sondear-notaria
@@ -71,6 +72,7 @@ var ordenes = map[string]orden{
 	"minimo-ios":         {"<mínimo> <vtool -show-build> <otool -hv> [exacto|hasta]", 3, 4, minimoIOS},
 	"valor":              {"<plist> <clave>", 2, 2, valor},
 	"cadenas-info":       {"<locales> <Info.plist> <recursos> <clave_plist=clave>...", 3, -1, cadenasInfo},
+	"cadenas-servicios":  {"<locales> <recursos> <clave>...", 3, -1, cadenasServicios},
 	"perfil-candidato":   {"<App ID> <ruta> <\"\"|mac|developerid>", 3, 3, perfilCandidato},
 	"publicar-acotado":   {"<segundos> <orden>...", 2, -1, publicarAcotado},
 	"notaria-estado":     {"<UUID>", 1, 1, notariaEstado},
@@ -119,7 +121,7 @@ func uso(e *entorno, nombre string) int {
 	fmt.Fprintln(e.errores, "uso: apple-guion <orden> <argumentos…>; órdenes:")
 	for _, n := range []string{
 		"derechos-base", "fusionar-derechos", "dominios-asociados", "permisos", "cifrado", "minimo-ios", "valor",
-		"cadenas-info", "perfil-candidato", "publicar-acotado", "notaria-estado", "info-sonda", "cifrado-xcode",
+		"cadenas-info", "cadenas-servicios", "perfil-candidato", "publicar-acotado", "notaria-estado", "info-sonda", "cifrado-xcode",
 	} {
 		fmt.Fprintf(e.errores, "  %s %s\n", n, ordenes[n].args)
 	}

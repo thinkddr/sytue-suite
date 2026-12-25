@@ -49,6 +49,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/archivos"
 )
@@ -166,7 +167,8 @@ func main() {
 	l.AlCerrar(p.Cerrar)
 
 	w.SetContent(l.Montar(w, iconos.Drive, p.Objeto()))
-	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Teclas(w)
 	p.Arrancar(true)
 	if perdida != "" {
 		local.Info(w, t("carpetaTitulo"), strings.ReplaceAll(t("carpetaPerdida"), "{name}", perdida))

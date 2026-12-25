@@ -49,6 +49,11 @@ type driveMemoria struct {
 	// antesDe se llama con cada petición, sin el cerrojo: para meter un cambio de otra
 	// persona o cortar a mitad.
 	antesDe func(metodo, ruta string)
+	// falla dice con qué estado se rechaza la subida de ese nombre: 0, con ninguno; -1, se
+	// corta la conexión.
+	falla func(nombre string) int
+	// sinCarpetas responde 409 a crear una carpeta: hay un fichero con su nombre.
+	sinCarpetas bool
 }
 
 func nuevoDriveMemoria(nodos ...*nodoMemoria) *driveMemoria {
@@ -133,6 +138,14 @@ func (d *driveMemoria) servidor(t *testing.T) *httptest.Server {
 		if err != nil {
 			return // se cortó la subida: no queda nada
 		}
+		if d.falla != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/files") {
+			if estado := d.falla(r.URL.Query().Get("name")); estado > 0 {
+				w.WriteHeader(estado)
+				return
+			} else if estado < 0 {
+				panic(http.ErrAbortHandler)
+			}
+		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.atender(w, r, strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/"), cuerpo)
@@ -187,6 +200,9 @@ func (d *driveMemoria) atender(w http.ResponseWriter, r *http.Request, p []strin
 		d.nodo(id).favorito, _ = datos["favorite"].(bool)
 		w.WriteHeader(http.StatusNoContent)
 		return
+	case p[0] == "folders" && len(p) == 1 && d.sinCarpetas:
+		w.WriteHeader(http.StatusConflict)
+		return
 	case p[0] == "folders" && len(p) == 1:
 		d.sigue++
 		n := carpetaMem(fmt.Sprint("n", d.sigue), texto("parent_id"), texto("name"))
@@ -238,6 +254,9 @@ func (d *driveMemoria) atender(w http.ResponseWriter, r *http.Request, p []strin
 		dar(map[string]any{"shares": []any{}})
 	case resto == "restore":
 		n.borrado = false
+		if x := d.nodo(n.padre); x.borrado { // como la bóveda: sin su carpeta, a la raíz
+			n.padre = "raiz"
+		}
 		w.WriteHeader(http.StatusNoContent)
 	case resto != "":
 		w.WriteHeader(http.StatusNotFound)
@@ -368,7 +387,7 @@ func TestSubirConUnNombreQueYaEstaPregunta(t *testing.T) {
 		go func() {
 			entradas, err := p.decidirRepetidos("", []Entrada{entrada("a.txt", "nueva"), entrada("b.txt", "B")})
 			if err == nil {
-				_, err = SubirArbol(t.Context(), p.svc, "", entradas, NuevoProgreso(0))
+				err = SubirArbol(t.Context(), p.svc, "", entradas, NuevoProgreso(0)).Err
 			}
 			fin <- err
 		}()

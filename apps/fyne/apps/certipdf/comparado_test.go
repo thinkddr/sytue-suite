@@ -117,6 +117,10 @@ func TestSeMiraDondeEstaLoQueSeDice(t *testing.T) {
 	if cotejar(deEjemplo(), true).cambios[2].principal() != elPrimero {
 		t.Error("lleva a donde no está")
 	}
+	soloAntes := cambioVisto{filas: [2]int{3, -1}}
+	if soloAntes.Hace = seCambia; soloAntes.principal() != elPrimero {
+		t.Error("lleva al que no tiene esa página")
+	}
 }
 
 func TestLoMovidoDeUnaFilaAOtraEstaEnDos(t *testing.T) {

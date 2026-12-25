@@ -24,6 +24,7 @@
  * - Lo que solo hace el servidor (reconocer texto, pedir firma, el asistente) no está:
  *   `local: true`, y el estudio no lo ofrece.
  */
+import type { LoOptimizable } from '../optimizar';
 import { toFileVersion, type RawVersion } from '@sytue/api-clients';
 import type { PrivateDriveRepository } from '@sytue/offline/matrix';
 import { collectPrivateDriveFile } from '@sytue/offline/vault/drive';
@@ -40,6 +41,8 @@ import {
   type Articulo,
   type DestinosDelDocumento,
   type AccionesDelDocumento,
+  type MarcaDeCensura,
+  type DivisionPropuesta,
   type MarcadoresPropuestos,
   type Recuento,
   type TextoMarcado,
@@ -62,8 +65,9 @@ import type { PaginaRefluida } from '../columna';
 import type { ObjetoDePagina } from '../objetosDePagina';
 import type { TextoDePagina } from '../textosDePagina';
 import type { InformeVerificacion } from '../verificacion';
+import { nadaCopiado } from '../portapapeles';
 import { esCarpeta, informeDeDatos, porNombre, type DocumentoOmitido } from '../hojas';
-import { encadenar } from '../encadenar';
+import { convertidoDe, encadenar } from '../encadenar';
 import { aplicarEnDispositivo, camposDe, limpiarSufijo } from './aplicarLocal';
 import { guardarPdfEnBoveda, descifrarPdfDeBoveda } from './editarEnBoveda';
 import {
@@ -243,14 +247,24 @@ export function fuenteLocal(options: {
         p12.fill(0);
       }
     },
-    async render(paginas, escala, _clave, ver) {
-      const lote = await motor.render(abierto(), paginas, escala, ver);
+    async render(paginas, escala, _clave, como) {
+      const lote = await motor.render(abierto(), paginas, escala, como);
       const out: Record<string, string> = {};
       for (const [n, svg] of Object.entries(lote)) out[n] = svg;
       return { paginas: out };
     },
     async texto() {
       return (await motor.texto(abierto())) as { paginas: (Fragmento[] | null)[] };
+    },
+    async hacerPdf({ pdf, texto, imagenes = [] }) {
+      if (pdf) return { pdf, incompleto: false };
+      const de = texto ? [new Blob([texto])] : imagenes;
+      if (de.length === 0) throw nadaCopiado();
+      const bytes = await Promise.all(de.map(async (f) => new Uint8Array(await f.arrayBuffer())));
+      const hecho = await motor.crear(texto ? 'texto-a-pdf' : 'imagenes-a-pdf', bytes);
+      const blob = new Blob([hecho.datos], { type: 'application/pdf' });
+      hecho.datos.fill(0);
+      return { pdf: blob, incompleto: hecho.letrasPerdidas === true };
     },
     async aplicar(cuerpo): Promise<ResultadoAplicar> {
       const cambio = await aplicarEnDispositivo({
@@ -267,6 +281,7 @@ export function fuenteLocal(options: {
           repositorio,
           id: pdf.id,
           datos: cambio.datos,
+          convertido: convertidoDe(String(cuerpo.op), cuerpo.datos, cambio.tipo),
           sufijo: cambio.copia ? cambio.sufijo : undefined,
           signal,
         });
@@ -284,6 +299,7 @@ export function fuenteLocal(options: {
         ...(cambio.comentarios ? { comentarios: cambio.comentarios } : {}),
         ...(cambio.reemplazos !== undefined ? { reemplazos: cambio.reemplazos } : {}),
         ...(cambio.letrasSustituidas ? { letrasSustituidas: cambio.letrasSustituidas } : {}),
+        ...(cambio.letrasComoTexto ? { letrasComoTexto: cambio.letrasComoTexto } : {}),
         ...(cambio.imagenesQuitadas ? { imagenesQuitadas: cambio.imagenesQuitadas } : {}),
         ...(cambio.conColor ? { conColor: cambio.conColor } : {}),
         ...(cambio.escaneos ? { escaneos: cambio.escaneos } : {}),
@@ -306,6 +322,7 @@ export function fuenteLocal(options: {
       }
       const { numeros, avisos, ...hecho } = await encadenar({
         datos: original,
+        ruta,
         clave: suya,
         ...encargo,
         async aplicar(bytes, paso, conClave) {
@@ -322,6 +339,7 @@ export function fuenteLocal(options: {
             bytes.fill(0);
             return {
               datos: sale.datos,
+              tipo: sale.tipo,
               siguiente,
               avisos: {
                 ...(pdfa ? { pdfa } : {}),
@@ -341,6 +359,7 @@ export function fuenteLocal(options: {
           id,
           nombre: fichero && ruta.slice(corte),
           datos: hecho.datos,
+          convertido: hecho.convertido,
           sufijo: limpiarSufijo(sufijo) || 'copia',
           signal,
         });
@@ -399,6 +418,7 @@ export function fuenteLocal(options: {
       ),
     comprobarArchivo: () =>
       leerJSON<InformeArchivo>(motor.herramienta(abierto(), { op: 'comprobar-archivo' })),
+    optimizable: () => leerJSON<LoOptimizable>(motor.herramienta(abierto(), { op: 'optimizable' })),
     buscarTexto: (busqueda) =>
       leerJSON<{ coincidencias: Coincidencia[] | null }>(
         motor.editar(abierto(), { op: 'buscar-reemplazar', busqueda: JSON.stringify(busqueda) }),
@@ -416,13 +436,24 @@ export function fuenteLocal(options: {
       leerJSON<{ capas: CapaPuesta[] | null }>(motor.editar(abierto(), { op: 'capas-puestas' })),
     proponerIndice: () =>
       leerJSON<MarcadoresPropuestos>(motor.editar(abierto(), { op: 'proponer-indice' })),
+    proponerDivision: (division) =>
+      leerJSON<DivisionPropuesta>(
+        motor.editar(abierto(), { op: 'proponer-division', division: JSON.stringify(division) }),
+      ),
     acciones: () => leerJSON<AccionesDelDocumento>(motor.editar(abierto(), { op: 'acciones' })),
+    censuraPendiente: () =>
+      leerJSON<{ marcas: MarcaDeCensura[] }>(motor.editar(abierto(), { op: 'censura-pendiente' })),
     destinos: () => leerJSON<DestinosDelDocumento>(motor.editar(abierto(), { op: 'destinos' })),
     articulos: () =>
       leerJSON<{ articulos: Articulo[] }>(motor.editar(abierto(), { op: 'articulos' })),
     espacio: () => leerJSON<EspacioDelDocumento>(motor.editar(abierto(), { op: 'espacio' })),
     fuentes: () =>
       leerJSON<{ fuentes: FuenteDelDocumento[] }>(motor.editar(abierto(), { op: 'fuentes' })),
+    async exportar(paginas, opciones) {
+      const campos = { op: 'exportar', paginas, exportar: JSON.stringify(opciones) };
+      const r = await motor.editar(abierto(), campos);
+      return new Blob([r.datos], { type: r.tipo });
+    },
     async exportarDatos() {
       const r = await motor.formulario(abierto(), { op: 'exportar-datos' }, pdf.nombre);
       return new Blob([r.datos], { type: r.tipo || 'application/vnd.adobe.xfdf' });
@@ -480,7 +511,7 @@ export function fuenteLocal(options: {
       new Blob([await motor.multimedia(abierto(), id)], { type: 'application/octet-stream' }),
     compararCon(que, clave) {
       // Lo que se firmó está dentro de este: el motor lo saca de él.
-      const firma = 'firma' in que ? que.firma : undefined;
+      const firma = 'firma' in que ? que.firma : 0;
       const elOtro = async () => ('firma' in que ? abierto() : (await otroAbierto(que)).doc);
       const comparar = async (campos: Record<string, string>, alReves = false) => {
         const [a, b] = [abierto(), await elOtro()];
@@ -498,7 +529,7 @@ export function fuenteLocal(options: {
           return { otro: (await otroAbierto(que)).contenido, resultado };
         },
         render: async (paginas, escala) => ({
-          paginas: { ...(await motor.render(await elOtro(), paginas, escala, undefined, firma)) },
+          paginas: { ...(await motor.render(await elOtro(), paginas, escala, { firma })) },
         }),
         visual: visual as Comparador['visual'],
         visualDePagina: visual as Comparador['visualDePagina'],

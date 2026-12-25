@@ -3,7 +3,11 @@
 
 package model
 
-import "git.sytue.eu/sytue/one/apps/nucleo/formula"
+import (
+	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+)
 
 // Al ordenar, cada fórmula va con su fila y se ajusta a ella: `=C2-B2` que baja a la 5 llega
 // como `=C5-B5` (`moverFilas` en operaciones.ts y en Calcus de Fyne). Con la hoja protegida,
@@ -36,6 +40,7 @@ func filasOrdenadas(hoja string, pc, nc map[string]string, bloqueada func(string
 		return celdaMovil{c, v}, ok
 	}
 	salen := map[celdaMovil]int{}
+	eran := map[celdaMovil]string{} // por cada una, una celda en la que estaba
 	for ref, v := range pc {
 		if v == "" || nc[ref] == v {
 			continue
@@ -45,8 +50,9 @@ func filasOrdenadas(hoja string, pc, nc map[string]string, bloqueada func(string
 			return false
 		}
 		salen[m]++
+		eran[m] = ref
 	}
-	rotas := map[int]int{} // por columna: las que se han quedado en #REF!
+	var rotas []string
 	for ref, v := range nc {
 		if v == "" || pc[ref] == v || !bloqueada(ref) {
 			continue
@@ -57,23 +63,41 @@ func filasOrdenadas(hoja string, pc, nc map[string]string, bloqueada func(string
 			return false
 		case salen[m] > 0:
 			salen[m]--
-		case formula.TextoCelda(v) == "#REF!":
-			rotas[m.columna]++
+		case strings.Contains(formula.TextoCelda(v), formula.RefRota):
+			rotas = append(rotas, ref)
 		default:
 			return false
 		}
 	}
-	// La que miraba más arriba de la primera fila llega como #REF!: vale si en su columna
-	// falta la fórmula que era.
-	for m, n := range salen {
-		if n > 0 && celdaConFormula(m.valor) {
-			rotas[m.columna] -= n
+	return rotasMovidas(rotas, salen, func(ref string, m celdaMovil) bool {
+		formulas++
+		_, f0, _ := leerCelda(eran[m])
+		_, f, _ := leerCelda(ref)
+		return formulas <= maxReescriturasAjenas && formula.MoverConSuFila(pc[eran[m]], f-f0, hoja) == nc[ref]
+	})
+}
+
+// rotasMovidas: la fórmula que miraba más arriba de la primera fila llega con un #REF! donde
+// la miraba. Vale si en su columna falta la fórmula que era y en esta fila queda exactamente
+// así (`igualEn`); cada una de las que faltan vale para una sola.
+func rotasMovidas(rotas []string, salen map[celdaMovil]int, igualEn func(ref string, m celdaMovil) bool) bool {
+	for _, ref := range rotas {
+		hallada := false
+		for m, n := range salen {
+			if n > 0 && celdaConFormula(m.valor) && mismaColumna(ref, m.columna) && igualEn(ref, m) {
+				hallada = true
+				salen[m]--
+				break
+			}
 		}
-	}
-	for _, n := range rotas {
-		if n > 0 {
+		if !hallada {
 			return false
 		}
 	}
 	return true
+}
+
+func mismaColumna(ref string, columna int) bool {
+	c, _, ok := leerCelda(ref)
+	return ok && c == columna
 }

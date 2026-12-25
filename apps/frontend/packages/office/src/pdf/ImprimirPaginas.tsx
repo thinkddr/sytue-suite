@@ -2,29 +2,31 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * «Imprimir páginas…»: cuáles, y si van con los comentarios. Fyne: `imprimirpaginas.go`.
+ * «Imprimir páginas…»: cuáles, si van con los comentarios y si van como imagen. Fyne: `imprimirpaginas.go`.
  */
 import { useState } from 'preact/hooks';
 import type { DocsT } from '../i18n';
-import { CampoDePaginas, CampoDeQueSeImprime, DialogoDePaginas } from './camposDeDialogo';
-import { paginasEscritas, type QueSeImprime } from './visor';
+import { CampoDePaginas, CampoDeQueSeImprime, Casilla, DialogoDePaginas } from './camposDeDialogo';
+import type { Pagina } from './api';
+import { paginasPedidas, type QueSeImprime } from './visor';
 
 export function ImprimirPaginas({
   t,
-  total,
+  hojas,
   actual,
   onImprimir,
   onCerrar,
 }: {
   t: DocsT;
-  total: number;
+  hojas: readonly Pagina[];
   /** La que se mira, que es la que se propone. */
   actual: number;
-  onImprimir: (paginas: number[] | undefined, ver: QueSeImprime) => void;
+  onImprimir: (paginas: number[] | undefined, ver: QueSeImprime, comoImagen: boolean) => void;
   onCerrar: () => void;
 }) {
   const [paginas, setPaginas] = useState(String(actual));
   const [ver, setVer] = useState<QueSeImprime>('');
+  const [comoImagen, setComoImagen] = useState(false);
   return (
     <DialogoDePaginas
       t={t}
@@ -33,12 +35,28 @@ export function ImprimirPaginas({
       apagado={false}
       onEnviar={() => {
         onCerrar();
-        onImprimir(paginasEscritas(paginas, total) ?? undefined, ver);
+        onImprimir(
+          paginas.trim() === ''
+            ? undefined
+            : (paginasPedidas(paginas, hojas.length, hojas) ?? undefined),
+          ver,
+          comoImagen,
+        );
       }}
       onCerrar={onCerrar}
     >
-      <CampoDePaginas t={t} total={total} valor={paginas} onValor={setPaginas} />
+      <CampoDePaginas
+        t={t}
+        total={hojas.length}
+        hojas={hojas}
+        valor={paginas}
+        onValor={setPaginas}
+      />
       <CampoDeQueSeImprime t={t} valor={ver} onValor={setVer} />
+      <div>
+        <Casilla valor={comoImagen} onValor={setComoImagen} rotulo={t('pdf.print.asImage')} />
+        <p class="text-text-subtle text-2xs mt-1">{t('pdf.print.asImage.note')}</p>
+      </div>
     </DialogoDePaginas>
   );
 }

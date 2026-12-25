@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -127,5 +128,19 @@ func TestBuscarParaCensurarMarcaLoEncontrado(t *testing.T) {
 	casilla("ana ruiz").AlPulsar()
 	if !boton("Marcar para censurar").Inerte {
 		t.Error("sin ninguna elegida no hay nada que marcar")
+	}
+
+	// De muchas se enseñan las primeras y cuántas faltan; marcar, se marcan todas.
+	c.hallado.Coincidencias = slices.Repeat(c.hallado.Coincidencias[:1], maxListaCensura+3)
+	c.descartadas = map[int]bool{}
+	b.rehacer()
+	salen := 0
+	for _, x := range casillasDe(objetosDe(b.vista)) {
+		if x.rotulo == "Ana Ruiz" {
+			salen++
+		}
+	}
+	if marcar := boton("Marcar para censurar"); salen != maxListaCensura || !dice(objetosDe(b.vista), "+3") || marcar.Texto != "Marcar para censurar (203)" {
+		t.Errorf("de 203 salen %d, y el botón dice %q", salen, marcar.Texto)
 	}
 }

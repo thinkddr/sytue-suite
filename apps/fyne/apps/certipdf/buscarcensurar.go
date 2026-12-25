@@ -77,7 +77,7 @@ func marcasDeLoHallado(encontradas []ZonaEncontrada, descartadas map[int]bool) [
 // mismo no marca doble.
 func anadirMarcas(ya, nuevas []ZonaCensura) []ZonaCensura {
 	for _, z := range nuevas {
-		if !slices.Contains(ya, z) {
+		if marcaEn(ya, z) == nil {
 			ya = append(ya, z)
 		}
 	}
@@ -160,32 +160,36 @@ func (b *panelBuscar) halladoVista(ancho float32) []fyne.CanvasObject {
 		pie.Refresh()
 	}
 	alMarcar()
+	return append(out, b.elegirHallados(todas, c.descartadas, ancho, alMarcar), pie)
+}
+
+// elegirHallados es la lista de lo encontrado, con una casilla en cada uno para dejarlo fuera.
+func (b *panelBuscar) elegirHallados(todas []ZonaEncontrada, descartadas map[int]bool, ancho float32, alMarcar func()) fyne.CanvasObject {
 	filas := make([]fyne.CanvasObject, 0, min(len(todas), maxListaCensura)+1)
 	for i, z := range todas[:min(len(todas), maxListaCensura)] {
-		filas = append(filas, b.filaHallada(i, z, ancho, alMarcar))
+		filas = append(filas, b.filaHallada(z, !descartadas[i], ancho, func(v bool) {
+			if v {
+				delete(descartadas, i)
+			} else {
+				descartadas[i] = true
+			}
+			alMarcar()
+		}))
 	}
 	if resto := len(todas) - maxListaCensura; resto > 0 {
 		filas = append(filas, ui.NuevoRotulo(fmt.Sprintf("+%d", resto), tema.Texto2XS, ui.Normal, "text-subtle"))
 	}
 	lista := container.NewVScroll(container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...))
-	out = append(out, container.New(topeAlto{alto: tema.Espacio(40)}, lista))
-	return append(out, pie)
+	return container.New(topeAlto{alto: tema.Espacio(40)}, lista)
 }
 
-// filaHallada es la casilla con la página y, debajo, lo que se va a tapar. La web lo pone
+// filaHallada es la casilla con la página y, debajo, lo que se va a marcar. La web lo pone
 // en una línea y lo recorta; aquí el texto, que es el rótulo de la casilla, va entero.
-func (b *panelBuscar) filaHallada(i int, z ZonaEncontrada, ancho float32, alMarcar func()) fyne.CanvasObject {
-	l, c := b.l, &b.censurar
+func (b *panelBuscar) filaHallada(z ZonaEncontrada, elegida bool, ancho float32, alElegir func(bool)) fyne.CanvasObject {
+	l := b.l
 	dentro := ancho - 2*tema.Espacio(2)
 	n := z.Pagina + 1
-	marca := casillaDeFirma(z.Texto, !c.descartadas[i], func(v bool) {
-		if v {
-			delete(c.descartadas, i)
-		} else {
-			c.descartadas[i] = true
-		}
-		alMarcar()
-	})
+	marca := casillaDeFirma(z.Texto, elegida, alElegir)
 	marca.esc, marca.ancho = tema.Texto2XS, dentro
 	ir := enlaceBoton(l.t("pdf.page.n", i18n.Vars{"n": l.c.NombreDePagina(n)}), "primary-text", func() {
 		if l.AlIrA != nil {
@@ -234,9 +238,8 @@ func (b *panelBuscar) marcarHallado() {
 	if p == nil || c.hallado == nil {
 		return
 	}
-	p.zonas = anadirMarcas(p.zonas, marcasDeLoHallado(c.hallado.Coincidencias, c.descartadas))
+	nuevas := marcasDeLoHallado(c.hallado.Coincidencias, c.descartadas)
 	c.hallado = nil
-	p.refrescarMarcas()
-	p.Recomponer()
+	p.marcarCensura(nuevas)
 	b.rehacer()
 }

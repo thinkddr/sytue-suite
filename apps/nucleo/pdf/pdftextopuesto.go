@@ -52,12 +52,27 @@ type TextoDePagina struct {
 	AnchoFijo    bool    `json:"ancho_fijo,omitempty"`
 	// Alinear es «izquierda», «centro», «derecha» o «justificado».
 	Alinear string `json:"alinear"`
+	// Los puntos de más entre dos párrafos, entre dos letras y en cada espacio, y lo ancha que va
+	// la letra, en tanto por ciento; cero, como es.
+	EntreParrafos float64 `json:"entre_parrafos,omitempty"`
+	EntreLetras   float64 `json:"entre_letras,omitempty"`
+	EntrePalabras float64 `json:"entre_palabras,omitempty"`
+	AnchoLetra    float64 `json:"ancho_letra,omitempty"`
 	// SoloMover dice por qué su texto no se puede reescribir, solo mover, agrandar, pintar
 	// de otro color o quitar: «letras» (la fuente no dice cuáles son) o «escritura» (de
 	// derecha a izquierda, vertical o que une sus letras).
 	SoloMover string `json:"solo_mover,omitempty"`
 	// Tramos es cómo va cada parte de Texto, si no va todo igual.
 	Tramos []TramoDeTexto `json:"tramos,omitempty"`
+	// Subrayado y Tachado: lo va todo él. Lista es la viñeta o el primer número de sus párrafos,
+	// si todos son los elementos de una (pdftextolistas.go).
+	Subrayado bool   `json:"subrayado,omitempty"`
+	Tachado   bool   `json:"tachado,omitempty"`
+	Lista     string `json:"lista,omitempty"`
+	// Cadena es, en uno enlazado con otros, el ID del primero de ellos, y Lugar, cuál es,
+	// desde 1: lo que no cabe en uno sigue en el siguiente (pdftextounir.go).
+	Cadena string `json:"cadena,omitempty"`
+	Lugar  int    `json:"lugar,omitempty"`
 }
 
 // TramoDeTexto es la letra de un trozo de un texto: desde donde acaba el anterior hasta
@@ -73,6 +88,11 @@ type TramoDeTexto struct {
 	AnchoFijo bool    `json:"ancho_fijo,omitempty"`
 	// Subida son los puntos que queda por encima de su renglón: una llamada de nota, un índice.
 	Subida float64 `json:"subida,omitempty"`
+	// Como en TextoDePagina.
+	EntreLetras float64 `json:"entre_letras,omitempty"`
+	AnchoLetra  float64 `json:"ancho_letra,omitempty"`
+	Subrayado   bool    `json:"subrayado,omitempty"`
+	Tachado     bool    `json:"tachado,omitempty"`
 }
 
 const (
@@ -112,6 +132,9 @@ type textoMostrado struct {
 	marcas       []int  // los BMC y BDC abiertos
 	orden        int    // cuántos se han pintado antes
 	grupo        string // lo que tienen que compartir los que se escriben juntos
+	// bloque y renglon son los que dice su marca, si alguien ha decidido en cuál va.
+	bloque, renglon int64
+	punto           bool // es el de una lista, de los que escribimos (pdftextolistas.go)
 
 	// Dónde está: el rumbo de su renglón, y la distancia a lo largo de él y de través.
 	cx, sy      float64
@@ -137,16 +160,17 @@ type estiloDeTexto struct {
 type letraPuesta struct {
 	texto  string
 	codigo uint32
-	clase  int     // letraOriginal, letraAmpliada, letraSustituida o letraHueco
-	mil    float64 // su anchura en milésimas de em
-	ancho  float64 // lo que avanza
-	tras   float64 // lo que se corre detrás de ella
-	base   float64 // lo que sube sobre la línea base de su renglón
-	estilo *estiloDeTexto
 	// pegada va con la anterior: entre las dos pintan el texto de aquella.
 	pegada bool
 	// marcada: su texto no es el que da la fuente, y hay que decirlo al escribirla.
 	marcada bool
+	clase   int     // letraOriginal, letraAmpliada, letraSustituida o letraHueco
+	mil     float64 // su anchura en milésimas de em
+	ancho   float64 // lo que avanza
+	tras    float64 // lo que se corre detrás de ella
+	base    float64 // lo que sube sobre la línea base de su renglón
+	rayas   []rayaDeLetra
+	estilo  *estiloDeTexto
 	// parada es, en el hueco que sigue al punto de una lista, dónde empieza el texto desde el
 	// principio del renglón.
 	parada float64
@@ -168,6 +192,7 @@ const (
 type renglonDeTexto struct {
 	ops         []*textoMostrado
 	repintados  []*textoMostrado // los mismos otra vez, debajo: una negrita fingida, una sombra
+	rayas       []*rayaSuelta    // las que lo subrayan o lo tachan
 	tramos      [][2]int         // las letras de cada operador, mientras se junta
 	letras      []letraPuesta
 	a, b, hasta float64 // sin contar los espacios del final
@@ -185,8 +210,12 @@ type bloqueDeTexto struct {
 	soloMover             string
 	dominante             *estiloDeTexto
 	entreRenglones        []float64
+	bloque                int64            // el que dice la marca de sus renglones, o cero
+	enlace                *cadenaDeBloques // la de los enlazados con él
 	reparte, huecoNatural bool
 	hueco                 float64
+	espaciado             espaciadoDeBloque
+	ajustes               map[*estiloDeTexto]float64
 }
 
 func (b *bloqueDeTexto) primero() *textoMostrado { return b.renglones[0].ops[0] }
@@ -204,12 +233,34 @@ type lectorDeTexto struct {
 	sinCerrar int            // desde cuál de out falta saber el ET
 	actuales  map[int]string // los /ActualText de sus marcas
 	tapas     *[]tapa
+	rayas     *[]*rayaSuelta
+	muestras  *muestrasDePagina
+	fuentes   map[string]*fuentePDF // las ya preparadas de otra página, o nil
+}
+
+// muestrasDePagina son los operadores de una página que muestran texto, y si se ha quedado sin leer
+// alguno.
+type muestrasDePagina struct {
+	lista   []muestraDeTexto
+	sinLeer bool
+}
+
+// muestraDeTexto es un operador que muestra texto, se vea o no: para volver a escribir el objeto
+// de texto en el que va (pdftrazar.go).
+type muestraDeTexto struct {
+	n      *nivelDeContenido
+	camino []int
+	k      int
+	antes  matriz
+	st     estadoG
+	nombre pdfName
 }
 
 // tapa es lo que ocupa en la página algo que se pinta después de unos textos.
 type tapa struct {
 	tras int
 	caja [4]float64
+	raya *rayaSuelta // si es una
 }
 
 // maxTapas acota las que se apuntan de una página.
@@ -224,9 +275,17 @@ func (d *PDFDoc) textosDe(p PDFPagina, contenido []byte, tapas *[]tapa) []*texto
 
 // textosColocados son todos, se vean o no.
 func (d *PDFDoc) textosColocados(p PDFPagina, contenido []byte, tapas *[]tapa) []*textoMostrado {
-	l := &lienzo{d: d, fuentes: map[string]*fuentePDF{}, texto: &recolectorTexto{}, ocgApagados: d.ocgApagados()}
+	return d.leerTextos(p, contenido, &lectorDeTexto{tapas: tapas})
+}
+
+// leerTextos lee los de la página con ese lector, que dice qué más se apunta.
+func (d *PDFDoc) leerTextos(p PDFPagina, contenido []byte, raiz *lectorDeTexto) []*textoMostrado {
+	if raiz.fuentes == nil {
+		raiz.fuentes = map[string]*fuentePDF{}
+	}
+	l := &lienzo{d: d, fuentes: raiz.fuentes, texto: &recolectorTexto{}, ocgApagados: d.ocgApagados()}
 	var out []*textoMostrado
-	raiz := &lectorDeTexto{estilos: map[string]*estiloDeTexto{}, out: &out, tapas: tapas}
+	raiz.estilos, raiz.out = map[string]*estiloDeTexto{}, &out
 	raiz.leer(l.nivelDePagina(p, contenido), estadoInicial(identidad))
 	return out
 }
@@ -238,9 +297,9 @@ func (t *lectorDeTexto) leer(n *nivelDeContenido, inicial estadoG) {
 }
 
 // tapar apunta algo que se pinta en esa caja.
-func (t *lectorDeTexto) tapar(caja [4]float64, r *lecturaDeNivel) {
+func (t *lectorDeTexto) tapar(caja [4]float64, raya *rayaSuelta, r *lecturaDeNivel) {
 	if caja = cajaComun(caja, r.estado().recorte.caja); !cajaVacia(caja) && len(*t.tapas) < maxTapas && len(r.ocultas) == 0 {
-		*t.tapas = append(*t.tapas, tapa{tras: len(*t.out), caja: caja})
+		*t.tapas = append(*t.tapas, tapa{tras: len(*t.out), caja: caja, raya: raya})
 	}
 }
 
@@ -249,22 +308,24 @@ func (t *lectorDeTexto) operador(k int, r *lecturaDeNivel) {
 	o := t.n.ops[k]
 	switch {
 	case o.op == "sh" && t.tapas != nil:
-		t.tapar(r.estado().recorte.caja, r)
+		t.tapar(r.estado().recorte.caja, nil, r)
 		return
-	case acabaTrazado[o.op] && t.tapas != nil && r.trazado >= 0 && o.op != "n" && o.op != "S" && o.op != "s":
-		t.tapar(t.n.recorteDelTrazado(r.trazado, k, r.estado().ctm).caja, r)
+	case acabaTrazado[o.op] && r.trazado >= 0 && o.op != "n" && (t.tapas != nil || t.rayas != nil):
+		t.pintado(k, r)
 		return
 	case o.op == "Do", o.op == "BI", o.op == "sh", esDeTrazado[o.op], acabaTrazado[o.op]:
 		return
 	case muestraTexto[o.op]:
 		if len(*t.out) < maxOperadoresDeTexto {
 			t.mostrar(k, r)
+		} else if t.muestras != nil {
+			t.muestras.sinLeer = true
 		}
 		return
 	case o.op == "ET":
 		for _, x := range (*t.out)[t.sinCerrar:] {
 			if x.nivel == t.n {
-				x.fin = k
+				x.fin, x.entero.fin = k, k // el entero no está en out si se ha partido en celdas
 			}
 		}
 		t.sinCerrar = len(*t.out)
@@ -286,14 +347,20 @@ var muestraTexto = map[string]bool{"Tj": true, "TJ": true, "'": true, "\"": true
 // dibujo entra en los formularios.
 func (t *lectorDeTexto) dibujo(k int, r *lecturaDeNivel) {
 	if im, ok := t.imagen(k, r); ok {
-		t.tapar(im.Rect, r)
+		t.tapar(im.Rect, nil, r)
 		return
 	}
-	if t.n.ops[k].op != "Do" || len(t.abiertos) >= maxFormulariosDentro || !t.n.l.contarFormulario() {
+	if t.n.ops[k].op != "Do" {
 		return
 	}
-	f := t.n.nivelDeFormulario(k, r.estado())
+	var f *nivelDeContenido
+	if len(t.abiertos) < maxFormulariosDentro && t.n.l.contarFormulario() {
+		f = t.n.nivelDeFormulario(k, r.estado())
+	}
 	if f == nil || slices.Contains(t.abiertos, f.st) || t.n.l.ocOculto(f.st.Dict["OC"]) {
+		if st := t.n.dibuja(k); t.muestras != nil && st != nil && t.n.d.resolver(st.Dict["Subtype"]) == pdfName("Form") {
+			t.muestras.sinLeer = true
+		}
 		return
 	}
 	dentro := *t
@@ -335,6 +402,11 @@ func (t *lectorDeTexto) mostrar(k int, r *lecturaDeNivel) {
 	op, operandos := t.n.ops[k].op, t.n.operandosDe(t.n.ops[k])
 	antes := t.e.dondeEmpiezaAPintar(op)
 	t.e.aplicar(op, operandos)
+	if t.muestras != nil {
+		t.muestras.lista = append(t.muestras.lista, muestraDeTexto{
+			n: t.n, camino: append(slices.Clip(t.camino), k), k: k, antes: antes, st: t.e.estado, nombre: t.fuente.nombre,
+		})
+	}
 	if len(r.ocultas) > 0 {
 		return
 	}
@@ -343,6 +415,9 @@ func (t *lectorDeTexto) mostrar(k int, r *lecturaDeNivel) {
 		antes: antes, despues: t.e.tm, linea: t.e.tlm, st: t.e.estado, nombre: t.fuente.nombre,
 		recorte: r.estado().recorte, marcas: slices.Clone(r.marcas),
 	}
+	_, props := x.apuntado()
+	x.bloque, x.renglon = bloqueApuntado(props)
+	x.punto = x.suPunto() >= 0
 	if x.st.fuente == nil {
 		x.st.fuente, x.nombre = fuenteDeReserva(), ""
 	}
@@ -357,7 +432,9 @@ func (t *lectorDeTexto) mostrar(k int, r *lecturaDeNivel) {
 	glifos, pasos, prefijo := t.e.glifosDelOperador(x.st.fuente, operandos, op)
 	if x.colocar(prefijo) && x.leerLetras(t, glifos, pasos) {
 		x.entero, x.orden = x, len(*t.out)
-		x.partir()
+		if x.bloque == 0 { // de qué bloque es ya está dicho
+			x.partir()
+		}
 		if x.partes == nil {
 			*t.out = append(*t.out, x)
 		}
@@ -568,6 +645,7 @@ func (t *lectorDeTexto) estiloDe(x *textoMostrado) *estiloDeTexto {
 func (x *textoMostrado) leerLetras(t *lectorDeTexto, glifos []glifo, pasos []pasoTJ) bool {
 	estilo := t.estiloDe(x)
 	em := estilo.emDeAncho()
+	x.letras = slices.Grow(x.letras, len(glifos))
 	for i, g := range glifos {
 		l := letraPuesta{texto: letraLegible(textoDeGlifo(g.texto, true)), codigo: g.bruto, mil: g.ancho, ancho: estilo.avance(g.ancho), estilo: estilo}
 		if g.esEspacioSimple {
@@ -668,6 +746,9 @@ func (x *textoMostrado) seVe(p PDFPagina) bool {
 	}
 	abajo, arriba := x.letras[0].estilo.alto()
 	a, hasta := x.extremos()
+	if a == hasta && x.letras[0].combina() { // solo marcas que no avanzan: van sobre la letra de antes
+		a -= 0.5 * x.letras[0].estilo.emDeAncho()
+	}
 	caja := cajaDePuntos(esquinasDelRenglon(x.cx, x.sy, a, x.b+abajo, hasta, x.b+arriba))
 	return !cajaVacia(cajaComun(cajaComun(caja, x.recorte.caja), p.Caja))
 }
@@ -707,6 +788,15 @@ func esquinasDelRenglon(cx, sy, a0, b0, a1, b1 float64) [][2]float64 {
 // --- Juntarlos en renglones -------------------------------------------------------
 
 func enRenglones(ts []*textoMostrado) []*renglonDeTexto {
+	i := slices.IndexFunc(ts, func(x *textoMostrado) bool { return x.bloque != 0 })
+	if i < 0 {
+		return renglonesQueSeVen(ts)
+	}
+	return conLosApuntados(ts)
+}
+
+// renglonesQueSeVen los saca de cómo están puestos.
+func renglonesQueSeVen(ts []*textoMostrado) []*renglonDeTexto {
 	var out []*renglonDeTexto
 	for _, x := range enElOrdenEnQueSeVen(ts) {
 		if r := sigueA(out, x); r != nil {
@@ -720,6 +810,9 @@ func enRenglones(ts []*textoMostrado) []*renglonDeTexto {
 	out = slices.DeleteFunc(out, func(r *renglonDeTexto) bool { return strings.TrimSpace(textoDeLetras(r.letras)) == "" })
 	for _, r := range out {
 		r.acabar()
+		if cap(r.letras) > len(r.letras)*9/8 { // al leer cientos de páginas, lo que sobra es mucho
+			r.letras = slices.Clone(r.letras)
+		}
 	}
 	return conSusPuntos(out)
 }
@@ -731,7 +824,7 @@ func conSusPuntos(rs []*renglonDeTexto) []*renglonDeTexto {
 	slices.SortStableFunc(porSitio, func(p, q *renglonDeTexto) int { return cmp.Compare(q.b, p.b) })
 	sobra := map[*renglonDeTexto]bool{}
 	for i, r := range porSitio {
-		if !esPunto(textoDeLetras(r.letras)) {
+		if !r.ops[0].punto && !esPunto(textoDeLetras(r.letras)) {
 			continue
 		}
 		var texto *renglonDeTexto
@@ -797,6 +890,9 @@ func (r *renglonDeTexto) esElPuntoDe(texto *renglonDeTexto) bool {
 	}
 	despues = strings.TrimLeft(despues, "\"'(“‘«¿¡")
 	primera, _ := utf8.DecodeRuneInString(despues)
+	if x.punto {
+		return mismoRumbo(x, y)
+	}
 	if x.grupo != y.grupo || !mismoRumbo(x, y) || esPunto(textoDeLetras(texto.letras)) {
 		return false
 	}
@@ -1009,7 +1105,7 @@ func (r *renglonDeTexto) repintarLetras(desde, n int, x *textoMostrado) {
 
 func (r *renglonDeTexto) admite(x *textoMostrado) bool {
 	ult := r.ops[len(r.ops)-1]
-	if ult.grupo != x.grupo || !mismoRumbo(ult, x) {
+	if ult.grupo != x.grupo || !mismoRumbo(ult, x) || ult.punto != x.punto {
 		return false
 	}
 	e, f := ult.letras[0].estilo, x.letras[0].estilo
@@ -1246,22 +1342,35 @@ func enBloques(rs []*renglonDeTexto) []*bloqueDeTexto {
 		return 0
 	})
 	var out []*bloqueDeTexto
+	apuntados := map[claveDeBloque]*bloqueDeTexto{}
 	for i, r := range rs {
 		var mejor *bloqueDeTexto
+		clave := r.ops[0].clave()
+		if clave.n != 0 {
+			mejor = apuntados[clave]
+		}
 		for _, b := range out {
-			if b.admite(r) && (mejor == nil || b.ultimo().b < mejor.ultimo().b) && !hayEntreMedias(rs[:i], b.ultimo(), r) {
+			if clave.n == 0 && b.bloque == 0 && b.admite(r) && (mejor == nil || b.ultimo().b < mejor.ultimo().b) && !hayEntreMedias(rs[:i], b.ultimo(), r) {
 				mejor = b
 			}
 		}
 		if mejor == nil {
 			x := r.ops[0]
-			out = append(out, &bloqueDeTexto{renglones: []*renglonDeTexto{r}, cx: x.cx, sy: x.sy})
-			continue
+			mejor = &bloqueDeTexto{cx: x.cx, sy: x.sy, bloque: clave.n}
+			if out = append(out, mejor); clave.n != 0 {
+				apuntados[clave] = mejor
+			}
 		}
 		mejor.renglones = append(mejor.renglones, r)
 	}
 	for _, b := range out {
+		if b.bloque != 0 {
+			slices.SortStableFunc(b.renglones, func(p, q *renglonDeTexto) int { return cmp.Compare(p.ops[0].renglon, q.ops[0].renglon) })
+		}
 		b.acabar()
+	}
+	if len(apuntados) > 1 {
+		enCadenas(out)
 	}
 	return out
 }
@@ -1417,6 +1526,7 @@ func (b *bloqueDeTexto) acabar() {
 	b.saltos()
 	b.alinear = b.alineacion()
 	b.huecosDePalabra(todas)
+	b.medir()
 	b.soloMover = loQueNoSeReescribe(b, textoDeLetras(todas))
 }
 
@@ -1429,13 +1539,7 @@ func (b *bloqueDeTexto) saltos() {
 		}
 	}
 	centrado := enBandera(b.renglones, b.izquierda, b.derecha, b.em) != ""
-	cabe := func(i int) bool {
-		r, s := b.renglones[i], b.renglones[i+1]
-		if centrado { // el hueco queda a los dos lados, o delante
-			return cabeDetras(r, s, r.a+b.derecha-b.izquierda)
-		}
-		return cabeDetras(r, s, b.derecha)
-	}
+	cabe := func(i int) bool { return b.cabeElSiguiente(i, centrado) }
 	llenos := len(b.renglones) > 2
 	for i := range b.renglones[:len(b.renglones)-1] {
 		llenos = llenos && !cabe(i)
@@ -1446,7 +1550,10 @@ func (b *bloqueDeTexto) saltos() {
 		r.sigue = saltoDuro
 		antes, despues := textoDeLetras(r.letras), textoDeLetras(s.letras)
 		sig, _ := utf8.DecodeRuneInString(despues)
+		como, apuntado := apuntadoComoSigue(r, s)
 		switch {
+		case apuntado:
+			r.sigue = como
 		case acabaEnGuion(antes, despues):
 			r.sigue = saltoGuion
 		case cabe(i), trasElPunto(s) > 0:
@@ -1462,6 +1569,15 @@ func (b *bloqueDeTexto) saltos() {
 			b.reparte = true
 		}
 	}
+}
+
+// cabeElSiguiente: la primera palabra del renglón siguiente cabía al final de este.
+func (b *bloqueDeTexto) cabeElSiguiente(i int, centrado bool) bool {
+	r, s := b.renglones[i], b.renglones[i+1]
+	if centrado { // el hueco queda a los dos lados, o delante
+		return cabeDetras(r, s, r.a+b.derecha-b.izquierda)
+	}
+	return cabeDetras(r, s, b.derecha)
 }
 
 // acabaEnGuion: el renglón parte una palabra con un guion.
@@ -1517,6 +1633,13 @@ func trasElPunto(r *renglonDeTexto) float64 {
 }
 
 func (b *bloqueDeTexto) alineacion() string {
+	for _, r := range b.renglones {
+		_, props := r.apuntado()
+		switch a, _ := props["Alinear"].(pdfName); a {
+		case alinearIzquierda, alinearCentro, alinearDerecha, justificado:
+			return string(a)
+		}
+	}
 	n := len(b.renglones)
 	if n < 2 {
 		return alinearIzquierda
@@ -1543,10 +1666,10 @@ func (b *bloqueDeTexto) alineacion() string {
 // huecosDePalabra mide el hueco entre palabras de un texto que no las separa con una letra.
 func (b *bloqueDeTexto) huecosDePalabra(ls []letraPuesta) {
 	var huecos []float64
-	letras := 0
+	letras, mas := 0, b.apuntado().palabras
 	for _, l := range ls {
-		if l.clase == letraHueco && l.ancho < emHuecoLinea*b.em {
-			huecos = append(huecos, l.ancho)
+		if v := l.ancho - mas; l.clase == letraHueco && v < emHuecoLinea*b.em {
+			huecos = append(huecos, v)
 		} else if l.esEspacio() {
 			letras++
 		}

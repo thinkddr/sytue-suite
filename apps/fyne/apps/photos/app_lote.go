@@ -22,10 +22,15 @@ import (
 
 // avisarDeshacer es un aviso de 10 s con «Deshacer».
 func (a *App) avisarDeshacer(titulo string, deshacer func()) {
-	av := ui.NuevoAviso(ui.AvisoExito, titulo, "")
+	a.avisarCon(ui.AvisoExito, titulo, "", "gallery.undo", deshacer)
+}
+
+// avisarCon es un aviso con una acción, a la vista lo que dura «Deshacer».
+func (a *App) avisarCon(tono ui.TonoAviso, titulo, descripcion, accion string, al func()) {
+	av := ui.NuevoAviso(tono, titulo, descripcion)
 	av.Duracion = ui.DuracionDeshacer
-	av.RotuloAccion = a.v.Traduce("gallery.undo")
-	av.AlPulsarAccion = deshacer
+	av.RotuloAccion = a.v.Traduce(accion)
+	av.AlPulsarAccion = al
 	a.avisos.Notificar(av)
 }
 
@@ -45,7 +50,7 @@ func (a *App) favoritasDeLaSeleccion() {
 	for i, id := range ids {
 		fotos[i] = api.Photo{ID: id}
 	}
-	solo, g := a.soloFavoritas(), a.cif.galeria
+	g := a.cif.galeria
 	cifradas := a.cifradasDe(fotos)
 	var cambiadas entradas
 	a.enLote("favorita", fotos, ui.EnParalelo, func(c context.Context, f api.Photo) error {
@@ -54,11 +59,10 @@ func (a *App) favoritasDeLaSeleccion() {
 		}
 		return cambiarEntrada(c, g, cifradas[f.ID], &cambiadas, func(e *galeriacifrada.Entrada) { e.Favorita = valor })
 	}, func(hechas, fallidas []api.Photo, _ error, misma bool) {
+		t := a.nuevaTirada(a.g.fotos, idsDe(hechas), a.gen, a.ruta)
 		a.ponerCifradas(g, cambiadas.lista)
 		if misma {
-			if a.enLineaDeTiempo() {
-				a.g.fotos = conFavoritas(a.g.fotos, idsDe(hechas), valor, solo)
-			}
+			a.ponerFavoritas(idsDe(hechas), valor)
 			a.dejarMarcadas(idsDe(fallidas))
 		}
 		clave := "gallery.unfavorited"
@@ -66,11 +70,49 @@ func (a *App) favoritasDeLaSeleccion() {
 			clave = "gallery.favorited"
 		}
 		if len(hechas) > 0 {
-			a.avisar(ui.AvisoExito, a.v.T.T(clave, i18n.Vars{"count": len(hechas)}), "")
+			a.avisarDeshacer(a.v.T.T(clave, i18n.Vars{"count": len(hechas)}), func() { a.devolverFavoritas(g, hechas, !valor, t) })
 		}
 		if len(fallidas) > 0 {
 			a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.favoriteFailed", i18n.Vars{"count": len(fallidas)}), "")
 		}
+	})
+}
+
+// devolverFavoritas es el «Deshacer» del corazón de la barra. Solo se escribieron las que
+// cambiaban, así que todas tenían el valor contrario. Las que salieron de «Favoritas»
+// vuelven a su sitio (`t`).
+func (a *App) devolverFavoritas(g *galeriacifrada.Galeria, fotos []api.Photo, valor bool, t tirada) {
+	if a.cli == nil || a.identidad != t.identidad {
+		return
+	}
+	cifradas := a.cifradasDe(fotos)
+	var cambiadas entradas
+	a.enSesion(func(vida context.Context) {
+		hechas, fallidas := ui.EnTandas(fotos, func(f api.Photo) error {
+			c, fin := ctx(vida)
+			defer fin()
+			if !EsCifrada(f.ID) {
+				return a.cli.SetFavorite(c, f.ID, valor)
+			}
+			return cambiarEntrada(c, g, cifradas[f.ID], &cambiadas, func(e *galeriacifrada.Entrada) { e.Favorita = valor })
+		}, ui.EnParalelo)
+		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
+		fyne.Do(func() {
+			if a.cerrada || vida.Err() != nil {
+				return
+			}
+			a.ponerCifradas(g, cambiadas.lista)
+			ids := idsDe(hechas)
+			if valor && a.soloFavoritas() && a.enGaleria(t) {
+				vuelven := slices.DeleteFunc(slices.Clone(t.fotos), func(f api.Photo) bool { return !slices.Contains(ids, f.ID) })
+				a.g.fotos = reponer(a.g.fotos, vuelven, t.orden)
+			}
+			a.ponerFavoritas(ids, valor)
+			if len(fallidas) > 0 {
+				a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.batchFailed", i18n.Vars{"count": len(fallidas)}), "")
+			}
+			a.pintar()
+		})
 	})
 }
 
@@ -98,18 +140,26 @@ func (a *App) tirarSeleccion() {
 // marcadas pase lo que pase. Lo que el servicio no acepta se dice y se queda marcado.
 func (a *App) tirarDelServidor(ids, quedan []string) {
 	lista, gen, ruta := a.g.fotos, a.gen, a.ruta
+	if ruta == RutaAlbum {
+		lista = a.uno.fotos
+	}
 	a.tirarSinRepetir(ids, func(nuevas, hechas []string, _ error, misma bool) {
 		t := a.nuevaTirada(lista, hechas, gen, ruta)
 		// Lo tirado sale de la lista que se vea; la selección y el error son de la
 		// galería de cuando se tiró.
 		for _, id := range hechas {
 			a.g.fotos = quitarFoto(a.g.fotos, id)
+			if ruta == RutaAlbum {
+				a.uno.fotos = quitarFoto(a.uno.fotos, id)
+			}
 		}
 		if misma {
 			no := slices.DeleteFunc(slices.Clone(nuevas), func(id string) bool { return slices.Contains(hechas, id) })
 			a.dejarMarcadas(append(no, quedan...))
-			if len(no) > 0 {
-				a.g.error = a.v.T.T("gallery.trashFailed", i18n.Vars{"count": len(no)})
+			if texto := a.v.T.T("gallery.trashFailed", i18n.Vars{"count": len(no)}); len(no) > 0 && ruta == RutaAlbum {
+				a.uno.error = texto
+			} else if len(no) > 0 {
+				a.g.error = texto
 			}
 		}
 		a.avisarTirada(t)
@@ -173,7 +223,7 @@ func (a *App) tirarCifradas(fotos []api.Photo, listo func(fallidas []string, mis
 				for i, f := range hechas {
 					tiradas[i] = cifradas[f.ID]
 				}
-				a.quitarCifradas(tiradas)
+				a.cambiarLista(func() { a.quitarCifradas(tiradas) })
 				a.avisarDeshacer(a.v.T.T("gallery.encrypted.trashed", i18n.Vars{"count": len(hechas)}), func() { a.devolverCifradas(g, tiradas) })
 			}
 			if len(fallidas) > 0 {
@@ -206,10 +256,12 @@ func (a *App) devolverCifradas(g *galeriacifrada.Galeria, fotos []galeriacifrada
 			if vida.Err() != nil || a.cif.galeria != g {
 				return
 			}
-			a.quitarCifradas(hechas) // por si una relectura ya las trajo
-			a.cif.indice.Fotos = append(a.cif.indice.Fotos, hechas...)
-			slices.SortStableFunc(a.cif.indice.Fotos, func(x, y galeriacifrada.Foto) int {
-				return y.Entrada.Tomada.Compare(x.Entrada.Tomada)
+			a.cambiarLista(func() {
+				a.quitarCifradas(hechas) // por si una relectura ya las trajo
+				a.cif.indice.Fotos = append(a.cif.indice.Fotos, hechas...)
+				slices.SortStableFunc(a.cif.indice.Fotos, func(x, y galeriacifrada.Foto) int {
+					return y.Entrada.Tomada.Compare(x.Entrada.Tomada)
+				})
 			})
 			a.minisCif.poner(g, a.cif.indice)
 			if len(fallidas) > 0 {
@@ -327,7 +379,7 @@ func noEndereza(err error, r api.Receta) bool {
 func (a *App) girarSeleccion() {
 	a.recetasDeLaSeleccion("girar", girada, func(cambiadas []recetaCambiada, _ int) {
 		if len(cambiadas) > 0 {
-			a.avisar(ui.AvisoExito, a.v.T.T("gallery.rotatedCount", i18n.Vars{"count": len(cambiadas)}), "")
+			a.avisarDeshacer(a.v.T.T("gallery.rotatedCount", i18n.Vars{"count": len(cambiadas)}), func() { a.deshacerRecetasDe(cambiadas) })
 		}
 	})
 }
@@ -371,11 +423,12 @@ func (a *App) pegarEnSeleccion(todo bool) {
 			a.avisar(ui.AvisoExito, titulo, "") // ya los tenían: no hay qué deshacer
 			return
 		}
-		a.avisarDeshacer(titulo, func() { a.deshacerPegado(cambiadas) })
+		a.avisarDeshacer(titulo, func() { a.deshacerRecetasDe(cambiadas) })
 	})
 }
 
-func (a *App) deshacerPegado(cambiadas []recetaCambiada) {
+// deshacerRecetasDe es el «Deshacer» de pegar ajustes y de girar varias.
+func (a *App) deshacerRecetasDe(cambiadas []recetaCambiada) {
 	if a.cli == nil {
 		return
 	}
@@ -441,22 +494,36 @@ func (a *App) volverAMeter(album string, ids []string) {
 		case err != nil:
 			a.avisar(ui.AvisoPeligro, a.textoDeFallo(err), "")
 		case a.ruta == RutaAlbum && a.uno.id == album:
-			a.uno.fotos = fotos
+			a.cambiarLista(func() { a.uno.fotos = fotos })
 		}
 	})
 }
 
 // pasarSeleccionA lleva las marcadas a otro álbum: primero entran en él y después salen de
 // este. Si se corta a la mitad están en los dos, nunca en ninguno.
+//
+// Se deshace desde el aviso, salvo hacia un álbum de otra persona: lo añadido se copió a su
+// Drive.
 func (a *App) pasarSeleccionA(otro api.Album) {
-	ids := idsDe(a.marcadas())
+	aqui, ids := a.uno.id, idsDe(a.marcadas())
 	if len(ids) == 0 || a.marcas().enCurso != nil {
 		return
 	}
 	mia := &tanda{accion: "pasar"}
 	a.marcas().enCurso = mia
 	a.pintar()
-	pedirAlbum(a, func(c context.Context, cli *api.Photos) (int, error) { return cli.AddToAlbum(c, otro.ID, ids) }, func(_ int, err error) {
+	pedirAlbum(a, func(c context.Context, cli *api.Photos) (yaEstaban []string, err error) {
+		if otro.CompartidoPor == "" {
+			// Las que ya estaban en el otro no las quita el «Deshacer».
+			fotos, err := cli.AlbumPhotos(c, otro.ID)
+			if err != nil {
+				return nil, err
+			}
+			yaEstaban = idsDe(fotos)
+		}
+		_, err = cli.AddToAlbum(c, otro.ID, ids)
+		return yaEstaban, err
+	}, func(yaEstaban []string, err error) {
 		if a.marcas().enCurso != mia {
 			return
 		}
@@ -466,7 +533,36 @@ func (a *App) pasarSeleccionA(otro api.Album) {
 			return
 		}
 		a.quitarMarcadas(func(fuera []string) {
-			a.avisar(ui.AvisoExito, a.v.T.T("album.movedCount", i18n.Vars{"count": len(fuera), "title": otro.Title}), "")
+			titulo := a.v.T.T("album.movedCount", i18n.Vars{"count": len(fuera), "title": otro.Title})
+			if otro.CompartidoPor != "" {
+				a.avisar(ui.AvisoExito, titulo, "")
+				return
+			}
+			nuevas := slices.DeleteFunc(slices.Clone(fuera), func(id string) bool { return slices.Contains(yaEstaban, id) })
+			a.avisarDeshacer(titulo, func() { a.deshacerPase(aqui, otro.ID, fuera, nuevas) })
 		})
+	})
+}
+
+// deshacerPase es el «Deshacer» de pasarSeleccionA: vuelven a este álbum y después salen
+// del otro, menos las que ya estaban allí.
+func (a *App) deshacerPase(aqui, otro string, ids, nuevas []string) {
+	pedirAlbum(a, func(c context.Context, cli *api.Photos) ([]api.Photo, error) {
+		if _, err := cli.AddToAlbum(c, aqui, ids); err != nil {
+			return nil, err
+		}
+		for _, id := range nuevas {
+			if err := cli.RemoveFromAlbum(c, otro, id); err != nil {
+				return nil, err
+			}
+		}
+		return cli.AlbumPhotos(c, aqui)
+	}, func(fotos []api.Photo, err error) {
+		switch {
+		case err != nil:
+			a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.batchFailed", i18n.Vars{"count": len(ids)}), a.textoDeFallo(err))
+		case a.ruta == RutaAlbum && a.uno.id == aqui:
+			a.uno.fotos = fotos
+		}
 	})
 }

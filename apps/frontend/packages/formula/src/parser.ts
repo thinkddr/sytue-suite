@@ -8,7 +8,8 @@
  */
 import { ERR, type CellValue, type FormulaError } from './values.js';
 
-/** Referencia a una celda. `col`/`row` son 0-based. `sheet` = undefined si no cualifica hoja. */
+/** Referencia a una celda. `col`/`row` son 0-based. `sheet` = undefined si no cualifica hoja;
+ *  «Ene:Dic» es un tramo de hojas (`SUM(Ene:Dic!B5)`): un nombre de hoja no lleva «:». */
 export interface CellRef {
   sheet: string | undefined;
   col: number;
@@ -19,12 +20,15 @@ export interface CellRef {
 
 export type BinOp = '+' | '-' | '*' | '/' | '^' | '&' | '=' | '<>' | '<' | '>' | '<=' | '>=';
 
+/** Los operadores que combinan referencias, no valores. */
+export type RefOp = ':' | ' ' | ',';
+
 /**
  * Área de una referencia estructurada de tabla (`Tabla[#…]`): el cuerpo de datos
  * (por defecto), todo (cabeceras+datos+totales), solo cabeceras o la fila de
  * totales. Es sintáctica: el resolutor de tablas del editor la traduce a filas.
  */
-export type TableArea = 'data' | 'all' | 'headers' | 'totals';
+export type TableArea = 'data' | 'all' | 'headers' | 'totals' | 'headersData' | 'dataTotals';
 
 /** Nodo del AST tipado. */
 export type AstNode =
@@ -50,12 +54,22 @@ export type AstNode =
       kind: 'structured';
       table: string;
       column: string | undefined;
+      /** La última columna de un tramo: `Tabla[[Ene]:[Mar]]`. */
+      columnTo?: string;
       area: TableArea;
       thisRow: boolean;
     }
   | { kind: 'unary'; op: '-' | '+'; operand: AstNode }
   | { kind: 'percent'; operand: AstNode }
   | { kind: 'binary'; op: BinOp; left: AstNode; right: AstNode }
+  // Un error escrito en la fórmula: `=IF(A1="",#N/A,A1)`, o el `#REF!` que deja un borrado.
+  | { kind: 'err'; value: FormulaError }
+  // Operadores de REFERENCIA: «:» con un extremo calculado (`A1:INDEX(B:B,3)`), « » (la
+  // intersección, `B:B 3:3`) y «,» (la unión, solo entre paréntesis: `SUM((A1:A3,C1))`).
+  | { kind: 'refop'; op: RefOp; left: AstNode; right: AstNode }
+  // `@A1:A9` (intersección implícita: el valor de su fila) y `A1#` (todo lo que derrama A1).
+  | { kind: 'implicit'; operand: AstNode }
+  | { kind: 'spill'; operand: AstNode }
   | { kind: 'call'; name: string; args: AstNode[] }
   // Argumento OMITIDO entre separadores: IF(A1,,2), GROUPBY(A:A,B:B,SUM,,0). Para quien lo
   // recibe es un valor en blanco; GROUPBY/PIVOTBY y los LAMBDA con parámetros opcionales
@@ -165,21 +179,44 @@ interface Tok {
     | 'bang'
     | 'percent'
     | 'bracket'
-    | 'array';
+    | 'array'
+    | 'err'
+    | 'hash'
+    | 'at';
   v: string; // en 'bracket': el texto interior crudo (sin los corchetes exteriores)
+  /** Hay un espacio delante: entre dos referencias, es el operador de intersección. */
+  esp?: boolean;
 }
 
-const WORD_START = /[A-Za-z_$]/;
-const WORD_REST = /[A-Za-z0-9_$.]/;
+/**
+ * Una palabra: función, celda, nombre u hoja. Letras de cualquier alfabeto, como en Excel:
+ * con solo las inglesas, `=España!A1` y `=año*2` no se entendían.
+ */
+export const PALABRA_RE = /[\p{L}_$][\p{L}\p{M}\p{Nd}_$.]*/uy;
+/**
+ * Un error escrito en la fórmula. Se admiten también los que escribe el Excel español y el
+ * «#¡REF!» que dejaban las versiones anteriores al borrar una fila.
+ */
+export const ERROR_RE =
+  /#(?:DIV\/0!|¡DIV\/0!|VALUE!|¡VALOR!|NAME\?|¿NOMBRE\?|REF!|¡REF!|N\/A|N\/D|NUM!|¡NUM!|NULL!|¡NULO!|SPILL!|¡DESBORDAMIENTO!|CALC!|¡CALC!|CIRC!)/iy;
 const DIGIT = /[0-9]/;
 
 function lex(s: string): Tok[] {
   const toks: Tok[] = [];
   const n = s.length;
   let i = 0;
+  let vistos = 0; // tokens que había en la vuelta anterior: el nuevo lleva `esp`
+  let esp = false;
   while (i < n) {
+    if (toks.length > vistos) {
+      if (esp) toks[toks.length - 1]!.esp = true;
+      vistos = toks.length;
+      esp = false;
+    }
     const c = s[i]!;
-    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+    // El espacio duro entra pegado desde una página: es un espacio más.
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\u00a0') {
+      esp = true;
       i++;
       continue;
     }
@@ -321,15 +358,28 @@ function lex(s: string): Tok[] {
       i++;
       continue;
     }
-    if (WORD_START.test(c)) {
-      let j = i + 1;
-      while (j < n && WORD_REST.test(s[j]!)) j++;
-      toks.push({ t: 'word', v: s.slice(i, j) });
-      i = j;
+    if (c === '#') {
+      ERROR_RE.lastIndex = i;
+      const m = ERROR_RE.exec(s);
+      toks.push(m ? { t: 'err', v: m[0] } : { t: 'hash', v: c });
+      i += m ? m[0].length : 1;
+      continue;
+    }
+    if (c === '@') {
+      toks.push({ t: 'at', v: c });
+      i++;
+      continue;
+    }
+    PALABRA_RE.lastIndex = i;
+    const w = PALABRA_RE.exec(s);
+    if (w) {
+      toks.push({ t: 'word', v: w[0] });
+      i += w[0].length;
       continue;
     }
     throw new ParseError(`carácter inesperado: «${c}»`);
   }
+  if (esp && toks.length > vistos) toks[toks.length - 1]!.esp = true;
   return toks;
 }
 
@@ -342,6 +392,18 @@ const ERRORES_LITERALES: Record<string, FormulaError> = {
   '#N/A': ERR.NA,
   '#NUM!': ERR.NUM,
   '#NULL!': ERR.NULL,
+  '#SPILL!': ERR.SPILL,
+  '#CALC!': ERR.CALC,
+  '#CIRC!': ERR.CIRC,
+  '#¡DIV/0!': ERR.DIV0,
+  '#¡VALOR!': ERR.VALUE,
+  '#¿NOMBRE?': ERR.NAME,
+  '#¡REF!': ERR.REF,
+  '#N/D': ERR.NA,
+  '#¡NUM!': ERR.NUM,
+  '#¡NULO!': ERR.NULL,
+  '#¡DESBORDAMIENTO!': ERR.SPILL,
+  '#¡CALC!': ERR.CALC,
 };
 
 /**
@@ -390,6 +452,23 @@ export function parseArrayLiteral(inner: string): CellValue[][] {
 }
 
 /* ---------- Parser (descenso recursivo por precedencia) ---------- */
+
+/** ¿Puede el nodo ser una referencia, y no un valor? Es lo que admiten «:», « », «#» y «@». */
+function esReferible(n: AstNode): boolean {
+  switch (n.kind) {
+    case 'ref':
+    case 'range':
+    case 'name':
+    case 'structured':
+    case 'refop':
+    case 'spill':
+    case 'call':
+    case 'err':
+      return true;
+    default:
+      return false;
+  }
+}
 
 class Parser {
   private p = 0;
@@ -452,13 +531,13 @@ class Parser {
     return left;
   }
   private power(): AstNode {
-    const base = this.unary();
-    if (this.isOp('^')) {
+    // Asocia por la IZQUIERDA, como Excel: 2^3^2 es 64, no 512.
+    let left = this.unary();
+    while (this.isOp('^')) {
       this.next();
-      const exp = this.power(); // asociativo por la derecha
-      return { kind: 'binary', op: '^', left: base, right: exp };
+      left = { kind: 'binary', op: '^', left, right: this.unary() };
     }
-    return base;
+    return left;
   }
   private unary(): AstNode {
     if (this.isOp('-', '+')) {
@@ -468,12 +547,55 @@ class Parser {
     return this.postfix();
   }
   private postfix(): AstNode {
-    let node = this.primary();
+    let node = this.interseccion();
     while (this.peek()?.t === 'percent') {
       this.next();
       node = { kind: 'percent', operand: node };
     }
     return node;
+  }
+
+  /** «B:B 3:3»: dos referencias separadas solo por un espacio. */
+  private interseccion(): AstNode {
+    if (this.peek()?.t === 'at') {
+      this.next();
+      return { kind: 'implicit', operand: this.interseccion() };
+    }
+    let left = this.rango();
+    for (;;) {
+      const t = this.peek();
+      const abre =
+        t?.t === 'word' ||
+        t?.t === 'qsheet' ||
+        t?.t === 'lparen' ||
+        (t?.t === 'num' && this.toks[this.p + 1]?.t === 'colon'); // una fila: «3:3»
+      if (!abre || !t.esp || !esReferible(left)) return left;
+      const right = this.rango();
+      if (!esReferible(right)) throw new ParseError('la intersección pide dos referencias');
+      left = { kind: 'refop', op: ' ', left, right };
+    }
+  }
+
+  /** «A1:INDEX(…)»: un rango con algún extremo que no es una celda escrita (los demás los
+   *  cierra `finishRange`), y detrás el «#» de lo derramado. */
+  private rango(): AstNode {
+    let left = this.derramado();
+    while (this.peek()?.t === 'colon') {
+      if (!esReferible(left)) throw new ParseError('«:» une dos referencias');
+      this.next();
+      const right = this.derramado();
+      if (!esReferible(right)) throw new ParseError('se esperaba una referencia tras «:»');
+      left = { kind: 'refop', op: ':', left, right };
+    }
+    return left;
+  }
+
+  private derramado(): AstNode {
+    const node = this.primary();
+    const t = this.peek();
+    if (t?.t !== 'hash' || t.esp || !esReferible(node)) return node;
+    this.next();
+    return { kind: 'spill', operand: node };
   }
 
   private primary(): AstNode {
@@ -493,11 +615,20 @@ class Parser {
     if (t.t === 'str') return { kind: 'str', value: t.v };
     if (t.t === 'array') return { kind: 'array', rows: parseArrayLiteral(t.v) };
     if (t.t === 'lparen') {
-      const e = this.compare();
+      let e = this.compare();
+      // Dentro de unos paréntesis que no son de una función, el separador es la UNIÓN.
+      while (this.peek()?.t === 'sep') {
+        this.next();
+        const right = this.compare();
+        if (!esReferible(e) || !esReferible(right))
+          throw new ParseError('la unión pide referencias');
+        e = { kind: 'refop', op: ',', left: e, right };
+      }
       const close = this.next();
       if (close.t !== 'rparen') throw new ParseError('falta «)»');
       return e;
     }
+    if (t.t === 'err') return this.error(t);
     if (t.t === 'word' || t.t === 'qsheet') return this.reference(t);
     // Corchete suelto `[@Columna]` / `[Columna]`: referencia estructurada de la
     // tabla implícita (la que contiene la celda que se evalúa).
@@ -505,14 +636,62 @@ class Parser {
     throw new ParseError(`token inesperado: «${t.v}»`);
   }
 
+  /**
+   * Un error escrito. Al borrar una hoja, Excel deja `#REF!A1` (o `#REF!$A$1:B2`): la
+   * dirección que sigue ya no dice nada, y todo ello vale `#REF!`.
+   */
+  private error(t: Tok): AstNode {
+    const value = ERRORES_LITERALES[t.v.toUpperCase()] ?? ERR.NAME;
+    if (value === ERR.REF) {
+      const pegada = (): boolean => {
+        const w = this.peek();
+        return !!w && !w.esp && (w.t === 'word' || w.t === 'num') && parseRefEnd(w.v) !== null;
+      };
+      if (pegada()) {
+        this.next();
+        if (this.peek()?.t === 'colon') {
+          this.next();
+          if (!pegada()) throw new ParseError('se esperaba una referencia tras «:»');
+          this.next();
+        }
+      }
+    }
+    return { kind: 'err', value };
+  }
+
+  /** ¿Lo que sigue al «:» es el otro extremo escrito de un rango (y no una llamada, otra
+   *  hoja o un nombre)? */
+  private cierraRango(kind: RefEndKind): boolean {
+    const b = this.toks[this.p + 1];
+    if (!b || (b.t !== 'word' && b.t !== 'num')) return false;
+    const tras = this.toks[this.p + 2]?.t;
+    if (tras === 'lparen' || tras === 'bang') return false;
+    return kind !== 'cell' || parseRefEnd(b.v) !== null;
+  }
+
   /** Resuelve una palabra/hoja en ref, rango, llamada, booleano o nombre. */
   private reference(head: Tok): AstNode {
     let sheet: string | undefined;
     let word = head;
+    // Un tramo de hojas sin comillas: `Ene:Dic!B5`. Con ellas ya llega en una pieza.
+    if (
+      head.t === 'word' &&
+      this.peek()?.t === 'colon' &&
+      this.toks[this.p + 1]?.t === 'word' &&
+      this.toks[this.p + 2]?.t === 'bang'
+    ) {
+      const otra = this.toks[this.p + 1]!.v;
+      // `A1:Hoja2!B9` no es un tramo sino un rango raro: «A1» no puede ser una hoja.
+      if (parseRefEnd(head.v)?.kind !== 'cell') {
+        this.p += 2;
+        head = { t: 'qsheet', v: `${head.v}:${otra}` };
+      }
+    }
     if (this.peek()?.t === 'bang') {
       this.next(); // '!'
       sheet = head.v;
       const ref = this.next();
+      if (ref.t === 'err') return this.error(ref); // `Hoja1!#REF!`
       // Tras «!» va una referencia: word (A1, A, $1…) o un num (fila desnuda: Hoja1!3:5).
       if (ref.t !== 'word' && ref.t !== 'num')
         throw new ParseError('se esperaba una referencia tras «!»');
@@ -553,7 +732,7 @@ class Parser {
 
     const end = parseRefEnd(word.v);
     if (end) {
-      if (this.peek()?.t === 'colon') {
+      if (this.peek()?.t === 'colon' && this.cierraRango(end.kind)) {
         this.next();
         return this.finishRange(end, sheet); // A1:B2, A:C, $1:$3, Hoja1!A:A…
       }
@@ -589,8 +768,7 @@ class Parser {
 /** Construye el nodo `structured` a partir del nombre de tabla y el texto crudo
  *  interior del corchete (ya sin los corchetes exteriores). */
 const structuredNode = (table: string, inner: string): AstNode => {
-  const spec = parseBracketSpec(inner);
-  return { kind: 'structured', table, column: spec.column, area: spec.area, thisRow: spec.thisRow };
+  return { kind: 'structured', table, ...parseBracketSpec(inner) };
 };
 
 /** Quita el apóstrofo que escapa a un carácter especial de tabla (`[ ] # ' @`). */
@@ -607,6 +785,7 @@ const specifierArea = (s: string): TableArea | 'thisRow' | undefined => {
     case 'data':
       return 'data';
     case 'cabeceras':
+    case 'encabezados':
     case 'headers':
     case 'header':
       return 'headers';
@@ -630,7 +809,8 @@ const classifyPart = (raw: string): { column?: string; area?: TableArea; thisRow
   if (t.startsWith('#')) {
     const a = specifierArea(t);
     if (a === 'thisRow') return { thisRow: true };
-    return a ? { area: a } : {};
+    // Un área que no existe se pide como columna, que tampoco: #REF!, y no los datos.
+    return a ? { area: a } : { column: t };
   }
   if (t.startsWith('@')) {
     const rest = t.slice(1).trim();
@@ -639,13 +819,15 @@ const classifyPart = (raw: string): { column?: string; area?: TableArea; thisRow
   return { column: unescapeSpec(t) };
 };
 
-/** Extrae los grupos `[…]` de un especificador anidado `[#Datos],[Columna]`,
- *  respetando el escape con apóstrofo. Un solo recorrido O(n). */
-const bracketGroups = (inner: string): string[] => {
-  const parts: string[] = [];
+/** Extrae los grupos `[…]` de un especificador anidado `[#Datos],[Columna]`, con el
+ *  separador que llevan delante, respetando el escape con apóstrofo. Un solo recorrido O(n). */
+const bracketGroups = (inner: string): { texto: string; tramo: boolean }[] => {
+  const parts: { texto: string; tramo: boolean }[] = [];
   let i = 0;
+  let tramo = false;
   while (i < inner.length) {
     if (inner[i] !== '[') {
+      if (inner[i] === ':') tramo = true;
       i++; // separadores (coma/espacio) entre grupos
       continue;
     }
@@ -655,7 +837,7 @@ const bracketGroups = (inner: string): string[] => {
     while (j < inner.length && depth > 0) {
       const c = inner[j]!;
       if (c === "'") {
-        out += inner[j + 1] ?? '';
+        out += c + (inner[j + 1] ?? ''); // el escape lo deshace classifyPart
         j += 2;
         continue;
       }
@@ -667,33 +849,57 @@ const bracketGroups = (inner: string): string[] => {
       out += c;
       j++;
     }
-    parts.push(out);
+    parts.push({ texto: out, tramo });
+    tramo = false;
     i = j + 1;
   }
   return parts;
 };
 
+export interface BracketSpec {
+  column: string | undefined;
+  columnTo?: string;
+  area: TableArea;
+  thisRow: boolean;
+}
+
+/** Dos áreas a la vez: `[#Encabezados],[#Datos]` y `[#Datos],[#Totales]`; otra pareja es todo. */
+const areaDe = (areas: ReadonlySet<TableArea>): TableArea => {
+  if (areas.size === 0) return 'data';
+  if (areas.size === 1) return [...areas][0]!;
+  if (areas.size > 2 || !areas.has('data')) return 'all';
+  return areas.has('headers') ? 'headersData' : areas.has('totals') ? 'dataTotals' : 'all';
+};
+
 /**
- * Interpreta el texto interior de un corchete estructurado en (columna, área,
+ * Interpreta el texto interior de un corchete estructurado en (columnas, área,
  * fila-actual). Formas soportadas: `Columna`, `@Columna`, `#Datos`/`#Todo`/
- * `#Cabeceras`/`#Totales` (ES y EN) y la forma anidada `[#Datos],[Columna]`.
- * Función PURA (exportada para tests). Los tokens desconocidos no aportan.
+ * `#Encabezados`/`#Totales` (ES y EN), la forma anidada `[#Datos],[Columna]` y los tramos
+ * `[Ene]:[Mar]` y `@[Ene]:[Mar]`. Función PURA (exportada para tests).
  */
-export const parseBracketSpec = (
-  inner: string,
-): { column: string | undefined; area: TableArea; thisRow: boolean } => {
-  const trimmed = inner.trim();
-  const parts = trimmed.startsWith('[') ? bracketGroups(trimmed) : [trimmed];
-  let column: string | undefined;
-  let area: TableArea = 'data';
+export const parseBracketSpec = (inner: string): BracketSpec => {
+  let trimmed = inner.trim();
   let thisRow = false;
-  for (const p of parts) {
-    const c = classifyPart(p);
-    if (c.area) area = c.area;
-    if (c.thisRow) thisRow = true;
-    if (c.column !== undefined) column = c.column;
+  if (/^@\s*\[/.test(trimmed)) {
+    thisRow = true;
+    trimmed = trimmed.slice(1).trim();
   }
-  return { column, area, thisRow };
+  const parts = trimmed.startsWith('[')
+    ? bracketGroups(trimmed)
+    : [{ texto: trimmed, tramo: false }];
+  const areas = new Set<TableArea>();
+  let column: string | undefined;
+  let columnTo: string | undefined;
+  for (const p of parts) {
+    const c = classifyPart(p.texto);
+    if (c.area) areas.add(c.area);
+    if (c.thisRow) thisRow = true;
+    if (c.column === undefined) continue;
+    if (p.tramo && column !== undefined) columnTo = c.column;
+    else column = c.column;
+  }
+  const spec = { column, area: areaDe(areas), thisRow };
+  return columnTo === undefined ? spec : { ...spec, columnTo };
 };
 
 /**

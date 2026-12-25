@@ -159,14 +159,13 @@ func (c *VistaCompartido) botonDescargar(nombre string, bajar func()) BotonFila 
 	}
 }
 
-// filaRaiz es una raíz compartida: el nombre abre, la meta dice qué es, dónde estaba y
-// quién la compartió, y a la derecha el permiso y, si es un fichero, la descarga.
+// filaRaiz es una raíz compartida: el nombre abre, la meta dice qué es y quién la compartió
+// —no dónde está: la ruta del dueño no se manda, y salía «Mi unidad»—, y a la derecha el permiso y, si es un fichero, la descarga.
 func (c *VistaCompartido) filaRaiz(r api.Compartido) *FilaPlana {
 	el := deCompartido(r)
 	f := NuevaFilaPlana(r.Name)
 	f.Extension, f.Carpeta = Extension(r.Name), r.IsDir
-	// Sin fecha: la raíz dice qué es, de dónde es y quién la compartió.
-	f.Meta = metaPlana(c.tr, c.loc, Elemento{Carpeta: r.IsDir, Tamano: el.Tamano, Ruta: r.Path}, true)
+	f.Meta = metaPlana(c.tr, c.loc, Elemento{Carpeta: r.IsDir, Tamano: el.Tamano}, false)
 	if r.SharedBy != "" {
 		f.Meta += " · " + c.t("shared.sharedBy", i18n.Vars{"name": r.SharedBy})
 	}
@@ -256,7 +255,7 @@ const (
 // barra es la franja de navegación: «← Compartido conmigo», la ruta desde la raíz y, a
 // la derecha, el permiso y «Subir aquí» si se puede editar.
 func (c *VistaCompartido) barra(v tema.Variante) fyne.CanvasObject {
-	volver := nuevoBotonTexto(c.t("shared.title"), tema.TextoSM, ui.Medio, c.AlVolver)
+	volver := ui.EsAtras(nuevoBotonTexto(c.t("shared.title"), tema.TextoSM, ui.Medio, c.AlVolver))
 	volver.icono, volver.ladoIcono, volver.hueco = iconos.ChevronIzquierda, 14, tema.Espacio(1)
 	volver.margenX, volver.alto = tema.Espacio(2), tema.TextoSM.Linea+2*tema.Espacio(1)
 

@@ -65,7 +65,10 @@ func (s *sistema) capturar(orden []string) (string, error) {
 	c := exec.CommandContext(context.Background(), orden[0], orden[1:]...) //nolint:gosec // G204: órdenes fijas de Xcode y de los guiones del árbol, sin shell.
 	var salida bytes.Buffer
 	c.Stdout, c.Stderr = &salida, s.errores
-	return salida.String(), errorDe(orden, c.Run())
+	// Primero se ejecuta y después se lee: en un solo `return`, Go evalúa la lectura antes
+	// que c.Run() y la salida sale siempre vacía (release-desktop 51600087652).
+	err := errorDe(orden, c.Run())
+	return salida.String(), err
 }
 
 // ejecutar lanza la orden; un `codesign --timestamp` que se queda sin sello de Apple se

@@ -4,6 +4,7 @@
 package certipdf
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 	"math"
@@ -52,8 +53,14 @@ func (p *Pantalla) conReglas() bool {
 
 // ponerMedidas cambia lo que se ve de las reglas. Se mide sobre la hoja derecha.
 func (p *Pantalla) ponerMedidas(cambiar func(*vistaDeReglas)) {
+	finas := p.medidas.Finas
 	cambiar(&p.medidas)
 	p.guardarJSON(claveReglas, p.medidas, false)
+	if p.medidas.Finas != finas {
+		p.redibujar()
+		p.Recomponer()
+		return
+	}
 	if p.giro != 0 {
 		p.ponerGiro(0)
 		return
@@ -62,7 +69,7 @@ func (p *Pantalla) ponerMedidas(cambiar func(*vistaDeReglas)) {
 	p.relayout()
 }
 
-// refrescarGuias lleva a las hojas la cuadrícula, las guías y con qué se ajusta lo que se
+// refrescarGuias lleva a las hojas la cuadrícula, las cajas, las guías y con qué se ajusta lo que se
 // arrastra en ellas.
 func (p *Pantalla) refrescarGuias() {
 	for h := range p.todasLasHojas() {
@@ -90,6 +97,7 @@ func (p *Pantalla) refrescarGuias() {
 			cuadricula = p.medidas.Unidad
 		}
 		h.ponerGuias(suyas, iman, cuadricula)
+		h.cajas = p.cajasPuestas(h.pagina)
 	}
 }
 
@@ -146,20 +154,20 @@ func (p *Pantalla) hojaActual() *Hoja {
 	return nil
 }
 
-// botonesDeReglas son los de la cinta: las reglas, la cuadrícula, si se ajusta a ellas, la
+// botonesDeReglas son los de la cinta: las reglas, la cuadrícula, las cajas, si se ajusta, la
 // unidad y quitar las guías.
 func (b *Barra) botonesDeReglas() []fyne.CanvasObject {
 	p := b.pant
 	if p == nil {
 		return nil
 	}
-	boton := func(ic iconos.Icono, clave string, cual func(*vistaDeReglas) *bool) fyne.CanvasObject {
+	boton := func(ic iconos.Icono, clave, motivo string, cual func(*vistaDeReglas) *bool) fyne.CanvasObject {
 		x := botonSimple(ic, b.t(clave), func() {
 			p.ponerMedidas(func(v *vistaDeReglas) { *cual(v) = !*cual(v) })
 		})
 		x.FondoPulsado, x.Pulsado = "selected", *cual(&p.medidas)
-		x.Inerte = b.EnColumna // miden la página, y ahí no la hay
-		return b.conPista(x)
+		x.Inerte = b.EnColumna || motivo != "" // miden la página, y ahí no la hay
+		return b.pista(x, cmp.Or(motivo, x.Rotulo))
 	}
 	nombres, elegida := make([]string, len(unidades)), 0
 	for i, u := range unidades {
@@ -174,10 +182,16 @@ func (b *Barra) botonesDeReglas() []fyne.CanvasObject {
 		p.Recomponer()
 	})
 	quitar.Inerte = len(p.guias) == 0 || b.EnColumna
+	sinCajas := ""
+	if !p.conCajas() {
+		sinCajas = b.t("pdf.view.boxes.none")
+	}
 	return []fyne.CanvasObject{
-		boton(iconos.Regla, "view.ruler", func(v *vistaDeReglas) *bool { return &v.Reglas }),
-		boton(iconos.Tabla, "sheet.gridlines", func(v *vistaDeReglas) *bool { return &v.Cuadricula }),
-		boton(iconos.Iman, "pdf.snap", func(v *vistaDeReglas) *bool { return &v.Ajustar }),
+		boton(iconos.Regla, "view.ruler", "", func(v *vistaDeReglas) *bool { return &v.Reglas }),
+		boton(iconos.Tabla, "sheet.gridlines", "", func(v *vistaDeReglas) *bool { return &v.Cuadricula }),
+		boton(iconos.Cajas, "pdf.view.boxes", sinCajas, func(v *vistaDeReglas) *bool { return &v.Cajas }),
+		boton(iconos.LineasFinas, "pdf.view.thinLines", "", func(v *vistaDeReglas) *bool { return &v.Finas }),
+		boton(iconos.Iman, "pdf.snap", "", func(v *vistaDeReglas) *bool { return &v.Ajustar }),
 		b.pista(selectorDeFranja(b.t("pdf.rulers.unit"), nombres, elegida, func(i int) {
 			p.ponerMedidas(func(v *vistaDeReglas) { v.Unidad = unidades[i] })
 		}), b.t("pdf.rulers.unit")),

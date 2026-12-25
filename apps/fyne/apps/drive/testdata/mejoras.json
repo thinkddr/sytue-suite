@@ -274,5 +274,25 @@
     { "fichero": "uno\ndos", "texto": "uno\ndos", "bom": false, "crlf": false },
     { "fichero": "\ufeffuno\r\ndos\r\n", "texto": "uno\ndos\n", "bom": true, "crlf": true },
     { "fichero": "", "texto": "", "bom": false, "crlf": false }
+  ],
+  "ajustar": [
+    {"de": "informe.pdf", "ajustado": "informe.pdf"},
+    {"de": "  informe.pdf ", "ajustado": "informe.pdf"},
+    {"de": "Café año.txt", "ajustado": "Café año.txt"},
+    {"de": "a\\b\r\nc.txt", "ajustado": "a_b__c.txt"},
+    {"de": "2026/12/24.txt", "ajustado": "2026_12_24.txt"},
+    {"de": "..", "ajustado": "_"},
+    {"de": " ", "ajustado": "_"},
+    {"de": "CON.txt", "ajustado": "CON.txt"},
+    {"de": "目录 🎄.zip", "ajustado": "目录 🎄.zip"},
+    {"de": "ññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ.pdf", "ajustado": "ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ.pdf"},
+    {"de": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍👩‍👧👩‍👩‍👧.md", "ajustado": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa👩‍👩‍👧.md"}
+  ],
+  "libres": [
+    {"de": "acta.pdf", "cogidos": [], "libre": "acta.pdf"},
+    {"de": "acta.pdf", "cogidos": ["acta.pdf", "acta (2).pdf"], "libre": "acta (3).pdf"},
+    {"de": "carpeta", "cogidos": ["carpeta"], "libre": "carpeta (2)"},
+    {"de": ".env", "cogidos": [".env"], "libre": ".env (2)"},
+    {"de": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf", "cogidos": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf"], "libre": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (2).pdf"}
   ]
 }

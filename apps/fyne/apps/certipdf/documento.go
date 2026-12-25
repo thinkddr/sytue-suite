@@ -166,24 +166,23 @@ func (d *Documento) Imagenes(ctx context.Context, desde, hasta int, escala float
 	return d.dibujar(ctx, desde, hasta, escala, d.pdf.RenderPNG)
 }
 
-// Vistas es [Documento.Imagenes] como se ven en el visor: sin los comentarios si están ocultos.
-func (d *Documento) Vistas(ctx context.Context, desde, hasta int, escala float64, sinComentarios bool) (map[int]image.Image, error) {
-	if sinComentarios {
-		return d.dibujar(ctx, desde, hasta, escala, d.pdf.RenderPNGSinComentarios)
-	}
-	return d.Imagenes(ctx, desde, hasta, escala)
+// Vistas es [Documento.Imagenes] como se ven en el visor.
+func (d *Documento) Vistas(ctx context.Context, desde, hasta int, escala float64, como api.PDFComoSeVe) (map[int]image.Image, error) {
+	return d.dibujar(ctx, desde, hasta, escala, func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int][]byte, error) {
+		return d.pdf.RenderPNGComo(ctx, doc, paginas, escala, clave, como)
+	})
 }
 
 // vistasAparte las dibuja mientras se vuelve a leer el documento: la página pasa de como estaba a
 // como queda sin borrarse entre medias. Si no se puede, no da ninguna, y se piden como siempre.
-func (d *Documento) vistasAparte(ctx context.Context, desde, hasta int, escala float64, sinComentarios bool) <-chan map[int]image.Image {
+func (d *Documento) vistasAparte(ctx context.Context, desde, hasta int, escala float64, como api.PDFComoSeVe) <-chan map[int]image.Image {
 	c := make(chan map[int]image.Image, 1)
 	if desde == 0 || d.alDia(ctx) != nil {
 		c <- nil
 		return c
 	}
 	go func() {
-		vistas, _ := d.Vistas(ctx, desde, hasta, escala, sinComentarios)
+		vistas, _ := d.Vistas(ctx, desde, hasta, escala, como)
 		c <- vistas
 	}()
 	return c

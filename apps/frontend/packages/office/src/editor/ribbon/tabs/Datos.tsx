@@ -54,11 +54,13 @@ import { aiErrorCode, aiErrorKey, parseAiResponse } from '../../ai';
 import { buildFillPrompt, parseFillResponse } from '../../sheets/relleno';
 import { irA, type DestinoIrA } from '../../sheets/irA';
 import { normalizeRef } from '../../sheets/nombres';
+import { formulaDeRegla } from '../../sheets/numfmt-mask';
 import {
   A1,
   DATA_VALIDATION_OPS,
   DATA_VALIDATION_TYPES,
   formatCellValue,
+  verCelda,
   parseEsDate,
   parseEsNumber,
   parseEsNumberStrict,
@@ -1077,7 +1079,9 @@ function ValidationMenu(): JSX.Element {
           activa: (st?.sheetNames ?? []).indexOf(st?.activeSheet ?? ''),
           nombres: st?.names,
         });
-  const origenMal = destino !== null && 'error' in destino;
+  /** O de una fórmula que da un rango: `=INDIRECTO(A2)`, la lista que depende de otra. */
+  const porFormula = destino !== null && 'error' in destino && /^=.*\(/s.test(origen.trim());
+  const origenMal = destino !== null && 'error' in destino && !porFormula;
   const validations = st?.validations ?? [];
   const twoOperands = op === 'between' || op === 'notBetween';
   const cmp = type === 'number' || type === 'date' || type === 'textLength';
@@ -1108,6 +1112,8 @@ function ValidationMenu(): JSX.Element {
         .flat()
         .map((v) => formatCellValue(v).trim())
         .filter((v) => v !== '');
+    } else if (type === 'list' && porFormula) {
+      payload['formula'] = formulaDeRegla(origen);
     } else if (type === 'list') {
       payload['values'] = parseValidationValues(text);
     } else if (type === 'checkbox') {
@@ -1115,7 +1121,7 @@ function ValidationMenu(): JSX.Element {
       payload['strict'] = true; // una casilla solo sabe estar marcada o sin marcar
     } else if (type === 'formula') {
       payload['type'] = 'formula';
-      payload['formula'] = formula.trim();
+      payload['formula'] = formulaDeRegla(formula);
     } else {
       payload['type'] = type;
       payload['op'] = op;
@@ -1293,7 +1299,6 @@ function ValidationMenu(): JSX.Element {
                 <label class="text-text flex cursor-pointer items-center gap-1.5 pb-1.5 text-xs">
                   <Checkbox
                     checked={integer}
-                    class="accent-primary"
                     onChange={(e) => setInteger(e.currentTarget.checked)}
                   />
                   {t('data.validation.integerOnly')}
@@ -1350,7 +1355,6 @@ function ValidationMenu(): JSX.Element {
             <Checkbox
               checked={strict || type === 'checkbox'}
               disabled={type === 'checkbox'}
-              class="accent-primary"
               onChange={(e) => setStrict(e.currentTarget.checked)}
             />
             {t('data.validation.reject')}
@@ -1718,7 +1722,6 @@ function SubtotalMenu(): JSX.Element {
                     >
                       <Checkbox
                         checked={checked.includes(i)}
-                        class="accent-primary"
                         onChange={(e) =>
                           setAddTo(
                             e.currentTarget.checked
@@ -2156,12 +2159,12 @@ function GoalSeekMenu(): JSX.Element {
                   : t('data.goalSeek.approx')}
               </div>
               <div class="text-text pt-0.5 text-xs font-medium">
-                {byCell.trim().toUpperCase()} = {formatCellValue(result.value)}
+                {byCell.trim().toUpperCase()} = {verCelda(result.value)}
               </div>
               {!result.solved && (
                 <div class="sytue-meta-dense pt-0.5">
                   {t('data.goalSeek.residual', {
-                    error: formatCellValue(result.finalError),
+                    error: verCelda(result.finalError),
                     iterations: result.iterations,
                   })}
                 </div>
@@ -2501,14 +2504,14 @@ function SolverMenu(): JSX.Element {
               </div>
               <div class="text-text pt-0.5 text-xs font-medium">
                 {target.trim().toUpperCase()} ={' '}
-                {result.res.objective !== null ? formatCellValue(result.res.objective) : '—'}
+                {result.res.objective !== null ? verCelda(result.res.objective) : '—'}
               </div>
               <ul class="mt-1 max-h-24 overflow-auto">
                 {result.cells.map((ref, i) => (
                   <li key={ref} class="sytue-meta-dense flex justify-between">
                     <span>{ref}</span>
                     <span class="text-text tabular-nums">
-                      {formatCellValue(result.res.values[i] ?? 0)}
+                      {verCelda(result.res.values[i] ?? 0)}
                     </span>
                   </li>
                 ))}
@@ -2518,7 +2521,7 @@ function SolverMenu(): JSX.Element {
                 Number.isFinite(result.res.maxViolation) && (
                   <div class="sytue-meta-dense pt-0.5">
                     {t('data.solver.violation', {
-                      max: formatCellValue(result.res.maxViolation),
+                      max: verCelda(result.res.maxViolation),
                       evaluations: result.res.iterations,
                     })}
                   </div>
@@ -2971,11 +2974,7 @@ function TableManage({ table }: { table: SheetTable }): JSX.Element {
       </div>
       <StylePicker value={table.style} onPick={(id) => dispatchSheetCommand('tablestyle', id)} />
       <label class="text-text flex cursor-pointer items-center gap-1.5 pb-1.5 text-xs">
-        <Checkbox
-          checked={totalsOn}
-          class="accent-primary"
-          onChange={() => dispatchSheetCommand('tabletotals')}
-        />
+        <Checkbox checked={totalsOn} onChange={() => dispatchSheetCommand('tabletotals')} />
         {t('data.table.totalsRow')}
       </label>
       {totalsOn && width > 0 && (
@@ -3094,11 +3093,7 @@ function TableMenu(): JSX.Element {
               </label>
               <StylePicker value={styleId} onPick={setStyleId} />
               <label class="text-text flex cursor-pointer items-center gap-1.5 pb-2 text-xs">
-                <Checkbox
-                  checked={headers}
-                  class="accent-primary"
-                  onChange={(e) => setHeaders(e.currentTarget.checked)}
-                />
+                <Checkbox checked={headers} onChange={(e) => setHeaders(e.currentTarget.checked)} />
                 {t('data.table.hasHeaders')}
               </label>
               <button
@@ -3338,7 +3333,6 @@ function ProtectSheetMenu(): JSX.Element {
             <Checkbox
               checked={hidden}
               disabled={protectedSheet}
-              class="accent-primary"
               onChange={(e) =>
                 dispatchSheetCommand('style', JSON.stringify({ hidden: e.currentTarget.checked }))
               }
@@ -3401,7 +3395,6 @@ function ProtectSheetMenu(): JSX.Element {
               <label class="text-text flex cursor-pointer items-center gap-1.5 pb-1 text-xs">
                 <Checkbox
                   checked={selectCells}
-                  class="accent-primary"
                   onChange={(e) => setSelectCells(e.currentTarget.checked)}
                 />
                 {t('data.perm.selectCells')}
@@ -3409,7 +3402,6 @@ function ProtectSheetMenu(): JSX.Element {
               <label class="text-text flex cursor-pointer items-center gap-1.5 pb-2 text-xs">
                 <Checkbox
                   checked={formatCells}
-                  class="accent-primary"
                   onChange={(e) => setFormatCells(e.currentTarget.checked)}
                 />
                 {t('data.perm.formatCells')}
@@ -3429,7 +3421,6 @@ function ProtectSheetMenu(): JSX.Element {
                   >
                     <Checkbox
                       checked={perms[p.key] === true}
-                      class="accent-primary"
                       onChange={(e) => setPerms({ ...perms, [p.key]: e.currentTarget.checked })}
                     />
                     {t(p.labelKey)}

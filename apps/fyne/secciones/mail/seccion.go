@@ -20,14 +20,12 @@
 // una petición de acceso a un buzón compartido (`?mailbox=`) y «Redactar» desde otra app
 // (`?action=compose`). Lo demás que traiga una ruta es «no encontrado».
 //
-// `mailto:` no es un esquema de la suite. Sytue Mail no lo registra hoy (solo Sytue
-// Office, con `esquemas_extra` en `cmd-local/mail`), y no hay `.eml` que abra: si le
-// llega uno, este receptor lo toma por una ruta que Mail no atiende y enseña «no
-// encontrado», como siempre. Dentro de un conjunto la sesión reparte los enlaces por
-// esquema (`sesion.Suite.ConSecciones`); lo que no es `sytue-<producto>:` de una de sus
-// secciones —`mailto:`, y cualquier esquema ajeno a la suite— es de Mail, la principal, y
-// tiene que llegar aquí: ni a la cola de Contacts ni a ninguna parte. Lo vigila
-// TestMailtoEsDeMail.
+// `mailto:` abre el redactor con sus destinatarios, su asunto y su cuerpo (api.LeerMailto):
+// puede venir de cualquier web, así que ni envía ni adjunta nada. Un fichero de este equipo
+// —«Abrir con» o «Enviar con Sytue Mail» del gestor de ficheros— va adjunto a un correo
+// nuevo. Dentro de un conjunto la sesión reparte los enlaces por esquema
+// (`sesion.Suite.ConSecciones`); lo que no es `sytue-<producto>:` de una de sus secciones es
+// de Mail, la principal, y llega aquí. Lo vigila TestMailtoEsDeMail.
 package mail
 
 import (
@@ -43,8 +41,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 // Seccion es Sytue Mail.
@@ -78,6 +78,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// Los enlaces entrantes esperan al montaje del buzón privado del mismo usuario.
 	var pendiente *api.Redactar
 	var hiloPendiente, buzonPendiente string
+	var ficherosPendientes []string
 	// insignia pone el número sobre el icono de la app. Es de la barra de la suite, que
 	// se crea después de montar y se le da a Montada.Barra antes de que haya buzón.
 	var insignia func(int)
@@ -100,6 +101,18 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 				box.Soltar(x.ComoTexto(), x.Posicion)
 			}
 		})
+		// Los ficheros, al redactor abierto; el aviso de «Suelta para adjuntar» no llega en
+		// Wayland, y soltarlos funciona igual.
+		w.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
+			if box := host.Current(identidad); box != nil {
+				box.SoltarFicheros(uris)
+			}
+		})
+		soltar.AlArrastrar(w, func(encima bool) {
+			if box := host.Current(identidad); box != nil {
+				box.Arrastrar(encima)
+			}
+		})
 	}
 	procesarPendientes := func(box *mailUI.Buzon) {
 		if pendiente != nil {
@@ -113,6 +126,10 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		if buzonPendiente != "" {
 			box.AtenderBuzon(buzonPendiente)
 			buzonPendiente = ""
+		}
+		if len(ficherosPendientes) > 0 {
+			box.AdjuntarANuevo(ficherosPendientes...)
+			ficherosPendientes = nil
 		}
 	}
 	if host != nil {
@@ -145,8 +162,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 		}
 	}
-	// Los enlaces de Mail: los de `sytue-mail:` y, en un conjunto, lo que no es de
-	// ninguna otra sección (`mailto:`, ver el comentario del paquete).
+	// Los enlaces de Mail: los de `sytue-mail:`, `mailto:` y los ficheros de este equipo
+	// (ver el comentario del paquete).
 	s.AlAbrirURLDe(c.Producto, func(u *url.URL) {
 		// El aviso de un correo nuevo abre su conversación (`hubnotify.EnlaceHilo`).
 		if h, ok := api.LeerHilo(u); ok {
@@ -174,7 +191,22 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			})
 			return
 		}
+		if uri, ok := sesion.FicheroLocal(u); ok && uri.Scheme() == "file" {
+			fyne.Do(func() {
+				if host != nil {
+					if box := host.Current(identidad); box != nil {
+						box.AdjuntarANuevo(uri.Path())
+						return
+					}
+				}
+				ficherosPendientes = append(ficherosPendientes, uri.Path())
+			})
+			return
+		}
 		r, ok := api.LeerRedactar(u)
+		if !ok {
+			r, ok = api.LeerMailto(u)
+		}
 		switch {
 		case ok && host != nil && host.Current(identidad) != nil:
 			box := host.Current(identidad)
@@ -189,7 +221,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	})
 	// Suelta, la ventana aún no se ve; en Sytue Mail, Mail es la principal y se monta al
 	// abrir, también antes de enseñarla.
-	w.Resize(fyne.NewSize(anchoVentana, altoVentana))
+	ventana.PorDefecto(w, fyne.NewSize(anchoVentana, altoVentana))
 	s.AlCambiar(arrancar)
 
 	if err != nil {
@@ -201,6 +233,30 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		// principal es Mail: el número es el suyo también con Contacts al frente.
 		Barra: func(b *ui.BarraSuite) {
 			insignia = b.PonerInsignia
+			// «Archivar», «Marcar como leída» y «Responder» del aviso de un correo nuevo.
+			b.AlActuarEnAviso("mail.message.received", func(n api.HubNotification, accion, _ string) bool {
+				u, err := api.EnLaApp("mail", n.URL)
+				if err != nil || host == nil {
+					return false
+				}
+				hilo, _ := api.LeerHilo(u)
+				box := host.Current(identidad)
+				return box != nil && box.DesdeAviso(hilo, accion, w.RequestFocus)
+			})
+		},
+		// Los servicios de macOS: un correo nuevo con el texto o con los ficheros, sin enviar.
+		AlServicio: func(servicio, texto string, rutas []string) {
+			box := host.Current(identidad)
+			switch {
+			case servicio == escritorio.ServicioAdjuntar && box != nil:
+				box.AdjuntarANuevo(rutas...)
+			case servicio == escritorio.ServicioAdjuntar:
+				ficherosPendientes = append(ficherosPendientes, rutas...)
+			case box != nil:
+				box.RedactarDesde(api.Redactar{Cuerpo: texto})
+			default:
+				pendiente = &api.Redactar{Cuerpo: texto}
+			}
 		},
 		// Con interfaz: lanzada por iOS solo para el widget, ni buzón ni el navegador para
 		// entrar.

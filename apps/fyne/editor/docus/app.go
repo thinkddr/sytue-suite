@@ -13,7 +13,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,10 +30,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 )
-
-// PausaTitulo es el `RENAME_MS` de `useDocument.ts`: el título se manda 800 ms después
-// de la última tecla, no en cada una.
-const PausaTitulo = 800 * time.Millisecond
 
 // PausaGuardado es el `AUTOSAVE_MS`: el contenido se guarda 1,5 s después de la última
 // edición. PausaReintento es el `RETRY_MS` tras un fallo de red.
@@ -66,13 +61,13 @@ type App struct {
 	Idioma   string
 	// EnVivo abre el canal en vivo de la coedición; sin él, lo de los demás llega por el
 	// sondeo. Las pruebas lo apagan: no hay WebSocket en su servidor falso.
-	EnVivo   bool
-	portada  *editor.Portada
-	avisos   *ui.PilaAvisos
-	raiz     *fyne.Container
-	abierto  *abierto
-	mu       sync.Mutex
-	pausaTit *time.Timer
+	EnVivo  bool
+	portada *editor.Portada
+	avisos  *ui.PilaAvisos
+	raiz    *fyne.Container
+	abierto *abierto
+	// cierre son los documentos con algo sin guardar: los que espera la ventana al cerrarse.
+	cierre editor.Cierre
 	// lanzar corre una petición fuera del hilo de la interfaz; las pruebas la cambian
 	// por una llamada directa.
 	lanzar func(func())
@@ -105,6 +100,7 @@ type App struct {
 
 // abierto es el documento que hay en el editor: su contexto y su folio.
 type abierto struct {
+	app   *App
 	id    string
 	ctx   *editor.Contexto
 	folio *Folio
@@ -115,9 +111,11 @@ type abierto struct {
 	// guardado son los cambios del folio que ya están en el servidor.
 	guardado  int
 	guardando bool
+	fin       chan struct{} // se cierra al acabar el guardado en marcha
 	conflicto bool
 	cuenta    uint64
-	cancelar  func() // la pausa del guardado en marcha
+	cancelar  func()            // la pausa del guardado en marcha
+	tit       editor.Renombrado // manda el título nuevo, tras su pausa o al salir
 
 	comentarios *comentarios // el panel, una vez abierto
 
@@ -162,6 +160,7 @@ func NuevaApp(t func(string, i18n.Vars) string, loc i18n.Locale, svc *api.Docs) 
 		t := time.AfterFunc(d, func() { fyne.Do(f) })
 		return func() { t.Stop() }
 	}
+	a.cierre = editor.Cierre{Lanzar: func(f func()) { a.lanzar(f) }, Avisar: a.Avisar, Idioma: loc}
 	a.portada = editor.NuevaPortada(editor.Documento, t, loc, svc)
 	a.portada.Avisos = a.avisos
 	a.portada.AlAbrir = a.Abrir
@@ -210,17 +209,7 @@ func (a *App) mostrar(o fyne.CanvasObject) {
 // Volver cierra el documento y enseña la portada, con la lista al día: el título o la
 // fecha pueden haber cambiado mientras estaba abierto.
 func (a *App) Volver() {
-	a.mu.Lock()
-	if a.pausaTit != nil {
-		a.pausaTit.Stop()
-		a.pausaTit = nil
-	}
-	a.mu.Unlock()
-	if ab := a.abierto; ab != nil && ab.cancelar != nil {
-		// Lo que quedara por guardar sale ya: salir no es perderlo.
-		ab.cancelar()
-		a.guardar(ab)
-	}
+	a.soltar()
 	if ab := a.abierto; ab != nil && ab.cerrarCanal != nil {
 		// Ya, y no en la siguiente ronda del sondeo: los demás dejan de ver el cursor al salir.
 		ab.cerrarCanal()
@@ -231,6 +220,18 @@ func (a *App) Volver() {
 	a.mostrar(a.portada.Objeto())
 	a.portada.Cargar()
 }
+
+// soltar deja el documento abierto con lo que quede por guardar, su título incluido, guardándose:
+// salir no es perderlo.
+func (a *App) soltar() {
+	if a.abierto != nil {
+		a.cierre.Soltar(a.abierto)
+	}
+}
+
+// AntesDeCerrar guarda lo que falte antes de cerrar la ventana y dice si ya se puede
+// ([editor.Cierre.Antes]).
+func (a *App) AntesDeCerrar(seguir func()) bool { return a.cierre.Antes(seguir) }
 
 // titulo pasa el título a la ventana, si alguien escucha.
 func (a *App) titulo(s string) {
@@ -253,6 +254,7 @@ func (a *App) Abrir(d api.Document) { a.AbrirID(d.ID, d.Title) }
 // AbrirID abre por identificador, con el título que ya se sepa (puede ir vacío: llega
 // con el documento).
 func (a *App) AbrirID(id, titulo string) {
+	a.soltar() // lo que hubiera abierto se guarda antes de cambiarlo por otro
 	a.titulo(titulo)
 	ctx := &editor.Contexto{
 		Tipo: editor.Documento, Documento: id, Titulo: titulo, Estado: editor.Cargando,
@@ -267,7 +269,9 @@ func (a *App) AbrirID(id, titulo string) {
 		ctx.EnPantallaCompleta = w.FullScreen
 	}
 	marco := editor.NuevoMarco(ctx, registroDocus(a.loc), a.Volver)
-	ab := &abierto{id: id, ctx: ctx, folio: folio, marco: marco}
+	ab := &abierto{id: id, ctx: ctx, folio: folio, marco: marco, app: a}
+	ab.tit.Mandar = func(titulo string) error { return a.mandarTitulo(ab, titulo) }
+	a.cierre.Vigilar(ab)
 	delFolio := panelesDe(folio, a.T, a.loc)
 	ctx.Paneles = func(p editor.Panel) fyne.CanvasObject {
 		if p == editor.PanelComentarios && a.Svc != nil {
@@ -286,7 +290,11 @@ func (a *App) AbrirID(id, titulo string) {
 	if a.Svc == nil {
 		return
 	}
-	a.lanzar(func() { a.cargar(ab) })
+	anterior := a.cierre.Anterior(ab)
+	a.lanzar(func() {
+		anterior()
+		a.cargar(ab)
+	})
 }
 
 // archivo pone en el contexto lo que el menú Archivo ofrece en nativo: «Nuevo documento»
@@ -309,6 +317,7 @@ func (a *App) Avisar(titulo, texto string) {
 // y en solo lectura, porque no es un documento de Docs y no hay dónde guardarlo.
 // «Volver» lleva a la portada, como desde cualquier documento.
 func (a *App) AbrirConvertido(titulo, html string) {
+	a.soltar()
 	o, cargar := pantallaConCarga(a.T, a.loc, a.Volver, a.archivo)
 	cargar(titulo, html)
 	a.abierto = nil
@@ -475,38 +484,33 @@ func (a *App) autor(c context.Context) rico.Autor {
 // renombrar programa el cambio de título tras la pausa de la web. Un título en blanco
 // no se manda (`setTitle` hace lo mismo): el documento se queda con el que tenía.
 func (a *App) renombrar(ab *abierto, titulo string) {
-	titulo = strings.TrimSpace(titulo)
-	if titulo == "" {
+	if titulo = strings.TrimSpace(titulo); titulo == "" {
 		return
 	}
 	a.titulo(titulo)
 	a.ponerGuardado(ab, editor.Sucio)
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.pausaTit != nil {
-		a.pausaTit.Stop()
-	}
-	a.pausaTit = time.AfterFunc(PausaTitulo, func() { a.mandarTitulo(ab, titulo) })
+	ab.tit.Cambio(titulo)
 }
 
 // mandarTitulo es la petición que la pausa de renombrar deja para el final.
-func (a *App) mandarTitulo(ab *abierto, titulo string) {
+func (a *App) mandarTitulo(ab *abierto, titulo string) error {
 	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
 	defer cancelar()
 	err := a.Svc.Rename(c, ab.id, titulo)
 	fyne.Do(func() {
-		if a.abierto != ab {
-			return
+		if err != nil {
+			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.t("rename.error"), ""))
 		}
 		switch {
+		case a.abierto != ab:
 		case err != nil:
-			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.t("rename.error"), ""))
 			a.ponerGuardado(ab, editor.FalloAlGuardar)
-		case ab.folio.Cambios() == ab.guardado && !ab.guardando:
+		case a.sinNadaPropio(ab):
 			// «Guardado» solo si tampoco queda contenido por guardar (`useDocument.ts`).
 			a.ponerGuardado(ab, editor.Limpio)
 		}
 	})
+	return err
 }
 
 // ponerGuardado cambia el chip de la cabecera, y repinta el marco solo si cambia: en cada
@@ -555,38 +559,47 @@ func (a *App) guardarYa(ab *abierto) {
 // que no se puede sembrar a dos.
 func (a *App) guardar(ab *abierto) {
 	ab.cancelar = nil
-	if a.Svc == nil || ab.guardando || ab.conflicto || (ab.folio.Cambios() == ab.guardado && !ab.forzar) {
-		return
+	if enviar := a.preparar(ab); enviar != nil {
+		a.lanzar(func() { _ = enviar() }) //nolint:errcheck // el resultado lo recoge guardadoHecho
+	}
+}
+
+// preparar deja listo, en el hilo de la interfaz, el guardado de lo que falte y da el envío, que va
+// fuera de él; nil si no hay nada que mandar o ya se está guardando.
+func (a *App) preparar(ab *abierto) func() error {
+	if a.Svc == nil || ab.guardando || ab.conflicto || ab.ctx.SoloLectura || a.sinNadaPropio(ab) {
+		return nil
 	}
 	html, n := ab.folio.Serializar(), ab.folio.Cambios()
-	ab.guardando, ab.forzar = true, false
+	ab.guardando, ab.forzar, ab.fin = true, false, make(chan struct{})
+	a.ponerGuardado(ab, editor.Guardando)
 	if ab.conCoedicion() {
-		a.ponerGuardado(ab, editor.Guardando)
-		enviar := a.loteCoedicion(ab, html, n)
-		a.lanzar(func() { _ = enviar() }) //nolint:errcheck // el resultado lo recoge guardadoHecho
-		return
+		return a.loteCoedicion(ab, html, n)
 	}
 	ab.cuenta++
 	dot, base := api.DocDot{Actor: a.actor, Counter: ab.cuenta}, ab.base
-	a.ponerGuardado(ab, editor.Guardando)
-	a.lanzar(func() {
+	return func() error {
 		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
 		defer cancelar()
 		res, err := a.Svc.SaveChecked(c, ab.id, ab.ctx.Tipo.ClaveContenido(), html, base, dot, true)
 		fyne.Do(func() { a.guardadoHecho(ab, n, res, err) })
-	})
+		return err
+	}
 }
 
 // guardadoHecho recoge la respuesta del guardado en el hilo de la interfaz.
 func (a *App) guardadoHecho(ab *abierto, n int, res api.DocContent, err error) {
 	ab.guardando = false
+	close(ab.fin)
 	switch {
 	case errors.Is(err, api.ErrDocConflicto):
 		ab.conflicto = true
 		a.ponerGuardado(ab, editor.FalloAlGuardar)
 	case err != nil:
+		ab.forzar = true // lo fusionado de los demás tampoco ha llegado al registro
 		a.ponerGuardado(ab, editor.FalloAlGuardar)
-		if a.abierto == ab {
+		if editor.Reintentable(err) {
+			// También con el documento ya cerrado: lo escrito sigue sin guardar.
 			ab.cancelar = a.programar(PausaReintento, func() { a.guardar(ab) })
 		}
 	default:
@@ -601,6 +614,50 @@ func (a *App) guardadoHecho(ab *abierto, n int, res api.DocContent, err error) {
 	}
 }
 
+// ID, Debe y Volcar son [editor.PorGuardar].
+func (ab *abierto) ID() string { return ab.id }
+
+// Debe suma lo del documento y lo del título.
+func (ab *abierto) Debe() uint64 {
+	if ab.ctx.SoloLectura || ab.app.sinNadaPropio(ab) {
+		return ab.tit.Debe()
+	}
+	return uint64(ab.folio.Cambios()) + 1 + ab.tit.Debe() //nolint:gosec // G115: una cuenta de cambios
+}
+
+// Volcar guarda el documento y el título.
+func (ab *abierto) Volcar() error { return errors.Join(ab.app.volcar(ab), ab.tit.Volcar()) }
+
+// volcar guarda lo pendiente y espera, fuera del hilo de la interfaz. Con un guardado en marcha
+// espera a que acabe: dos a la vez leerían la misma base y mandarían dos veces las mismas letras.
+func (a *App) volcar(ab *abierto) error {
+	for {
+		var enviar func() error
+		var fin chan struct{}
+		var err error
+		fyne.DoAndWait(func() {
+			if ab.cancelar != nil {
+				ab.cancelar()
+				ab.cancelar = nil
+			}
+			switch enviar = a.preparar(ab); {
+			case enviar != nil:
+			case ab.guardando:
+				fin = ab.fin
+			case ab.conflicto && !a.sinNadaPropio(ab):
+				err = errSinGuardar
+			}
+		})
+		if fin == nil {
+			if enviar != nil {
+				err = enviar()
+			}
+			return err
+		}
+		<-fin
+	}
+}
+
 // exportar es «Descargar como…»: guarda antes lo pendiente —el servicio serializa desde
 // SU estado, y un autoguardado en cola exportaría una versión anterior a lo que se ve—,
 // pide el formato y lo deja en la carpeta de descargas, sin pisar nada que ya esté allí.
@@ -608,52 +665,25 @@ func (a *App) exportar(ab *abierto, formato string) {
 	a.exportarCon(ab, formato, false)
 }
 
-// guardarAntes es el guardado de lo pendiente antes de que el servicio lea el documento
-// (exportar, hacer una copia). Se prepara en el hilo de la interfaz —cancela el
-// autoguardado en cola y serializa el folio— y guarda en la rutina de quien llame.
+// errSinGuardar: hay cambios en pantalla que no se pueden guardar (un conflicto con otra persona).
+var errSinGuardar = errors.New("docus: cambios sin guardar")
+
+// guardarAntes es el guardado de lo pendiente antes de que el servicio lea el documento para
+// descargarlo. Con un conflicto se descarga lo que tiene el servicio, que es lo que hay.
 func (a *App) guardarAntes(ab *abierto) func() error {
-	if ab.cancelar != nil {
-		ab.cancelar()
-		ab.cancelar = nil
-	}
-	sinCambios := !ab.folio.Documento().Editable() || ab.folio.Cambios() == ab.guardado || ab.conflicto
-	html, n := ab.folio.Serializar(), ab.folio.Cambios()
-	var enviar func() error
-	if !sinCambios && !ab.ctx.SoloLectura && ab.conCoedicion() {
-		enviar = a.loteCoedicion(ab, html, n)
-	}
-	ab.cuenta++
-	dot, base := api.DocDot{Actor: a.actor, Counter: ab.cuenta}, ab.base
 	return func() error {
-		if sinCambios || ab.ctx.SoloLectura {
-			return nil
+		if err := a.volcar(ab); !errors.Is(err, errSinGuardar) {
+			return err
 		}
-		if enviar != nil {
-			return enviar()
-		}
-		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-		defer cancelar()
-		res, err := a.Svc.SaveChecked(c, ab.id, ab.ctx.Tipo.ClaveContenido(), html, base, dot, true)
-		fyne.Do(func() { a.guardadoHecho(ab, n, res, err) })
-		return err
+		return nil
 	}
 }
-
-// errCopiaSinGuardar: hay cambios en pantalla que no se pueden guardar (un conflicto
-// con otra persona), y una copia sin ellos parecería buena y no lo sería.
-var errCopiaSinGuardar = errors.New("docus: copia con cambios sin guardar")
 
 // guardarAntesDeCopiar es guardarAntes para «Hacer una copia»: con un conflicto, lo
 // escrito no llega al servicio y la copia saldría sin ello, así que no se copia y se
 // avisa (`makeCopy` de la web: «copia: cambios sin guardar»).
 func (a *App) guardarAntesDeCopiar(ab *abierto) func() error {
-	pendiente := ab.conflicto && !ab.ctx.SoloLectura && ab.folio.Documento().Editable() &&
-		ab.folio.Cambios() != ab.guardado
-	antes := a.guardarAntes(ab)
-	if pendiente {
-		return func() error { return errCopiaSinGuardar }
-	}
-	return antes
+	return func() error { return a.volcar(ab) }
 }
 
 func (a *App) exportarCon(ab *abierto, formato string, plantilla bool) {

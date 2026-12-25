@@ -6,6 +6,7 @@
 package escritorio
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/godbus/dbus/v5"
@@ -23,9 +24,9 @@ const (
 
 var (
 	avisosMu sync.Mutex
-	// alPulsarAviso es qué hacer con cada aviso vivo, por el número que le dio el
-	// servidor. Se borra al cerrarse, pulsado o no.
-	alPulsarAviso = map[uint32]func(){}
+	// avisosPuestos es qué hacer con cada aviso vivo, por el número que le dio el servidor.
+	// Se borra al cerrarse, pulsado o no.
+	avisosPuestos = map[uint32]Aviso{}
 	// escuchando son las conexiones que ya tienen su rutina de señales.
 	escuchando = map[*dbus.Conn]bool{}
 )
@@ -39,53 +40,68 @@ func avisar(a Aviso) error {
 }
 
 // avisarPor elige el camino. Los dos primeros devuelven el clic aunque la app se haya
-// cerrado; el último, solo mientras vive el proceso que avisó.
+// cerrado; el último, solo mientras vive el proceso que avisó, pero en Plasma deja contestar
+// en el propio aviso (avisos_freedesktop.go).
 //
 //  1. GNOME: `org.gtk.Notifications` (avisos_gtk_linux.go).
 //  2. El portal de avisos, si sabe de qué app es esta conexión: Plasma, y cualquier
 //     escritorio con un xdg-desktop-portal que los atienda (avisos_portal_linux.go).
 //  3. `org.freedesktop.Notifications`, que tiene todo escritorio con avisos.
 func avisarPor(conn *dbus.Conn, a Aviso) error {
+	a.Acciones = accionesOfrecidas(a.Acciones)
 	if a.ID != "" && a.Esquema != "" {
-		if hayGtk(conn) {
-			return avisarGtk(conn, a)
+		hay := escritorioDeAvisos{gtk: hayGtk(conn), portal: portalConoceLaApp(conn, a.ID)}
+		if _, contestar := accionContestada(a.Acciones); contestar {
+			_, hay.texto = capacidades(conn)
 		}
-		if portalConoceLaApp(conn, a.ID) {
+		switch hay.camino(a.Acciones) {
+		case porGtk:
+			return avisarGtk(conn, a)
+		case porPortal:
 			return avisarPortal(conn, a)
+		case porFreedesktop:
 		}
 	}
-	return avisarEn(conn, a.ID, a.Nombre, a.Titulo, a.Cuerpo, a.AlPulsar)
+	return avisarEn(conn, a)
 }
 
-func avisarEn(conn *dbus.Conn, id, nombre, titulo, cuerpo string, alPulsar func()) error {
+func avisarEn(conn *dbus.Conn, a Aviso) error {
 	if err := escucharAvisos(conn); err != nil {
 		return err
 	}
+	botones, texto := false, false
+	if len(a.Acciones) > 0 {
+		botones, texto = capacidades(conn)
+	}
 	// `desktop-entry` es lo que usa el servidor para el icono y para agrupar: el .desktop
 	// que `fyne package` llama como el identificador.
+	pistas := map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant(a.ID)}
+	if x, ok := accionContestada(a.Acciones); ok && texto && x.Sugerencia != "" {
+		pistas["x-kde-reply-placeholder-text"] = dbus.MakeVariant(x.Sugerencia)
+	}
+	// Con el cerrojo puesto hasta apuntarlo: el clic llega por otra rutina y podría
+	// adelantarse.
+	avisosMu.Lock()
+	defer avisosMu.Unlock()
 	var n uint32
-	err := conn.Object(avisosNombre, avisosRuta).Call(avisosNombre+".Notify", 0,
-		nombre, uint32(0), "", titulo, cuerpo, []string{"default", nombre},
-		map[string]dbus.Variant{"desktop-entry": dbus.MakeVariant(id)}, int32(-1)).Store(&n)
+	err := llamar(conn.Object(avisosNombre, avisosRuta), avisosNombre+".Notify",
+		a.Nombre, uint32(0), "", a.Titulo, a.Cuerpo, accionesFreedesktop(a.Nombre, a.Acciones, botones, texto),
+		pistas, int32(-1)).Store(&n)
 	if err != nil {
 		return err
 	}
-	if alPulsar != nil {
-		avisosMu.Lock()
-		alPulsarAviso[n] = alPulsar
-		avisosMu.Unlock()
-	}
+	avisosPuestos[n] = a
 	return nil
 }
 
-// escucharAvisos se suscribe UNA vez por conexión a las dos señales que importan.
+// escucharAvisos se suscribe UNA vez por conexión a las señales que importan.
 func escucharAvisos(conn *dbus.Conn) error {
 	avisosMu.Lock()
 	defer avisosMu.Unlock()
 	if escuchando[conn] {
 		return nil
 	}
-	for _, miembro := range []string{"ActionInvoked", "NotificationClosed"} {
+	for _, miembro := range []string{"ActionInvoked", "NotificationReplied", "NotificationClosed"} {
 		if err := conn.AddMatchSignal(dbus.WithMatchInterface(avisosNombre), dbus.WithMatchMember(miembro)); err != nil {
 			return err
 		}
@@ -95,23 +111,44 @@ func escucharAvisos(conn *dbus.Conn) error {
 	escuchando[conn] = true
 	go func() {
 		for s := range senales {
-			atenderAviso(s)
+			atenderAviso(conn, s)
 		}
 	}()
 	return nil
 }
 
-// atenderAviso lleva a cabo un clic, o se olvida de un aviso cerrado.
-func atenderAviso(s *dbus.Signal) {
+// atenderAviso lleva a cabo un clic, un botón o una respuesta, o se olvida de un aviso
+// cerrado. Una respuesta se manda en nombre de la persona, así que solo se atiende al
+// servidor de avisos: a otro programa le bastaría con acertar el número.
+func atenderAviso(conn *dbus.Conn, s *dbus.Signal) {
 	if s == nil || s.Path != avisosRuta || len(s.Body) < 2 {
 		return
 	}
+	suceso, _ := strings.CutPrefix(s.Name, avisosNombre+".")
+	switch suceso {
+	case "ActionInvoked", "NotificationReplied", "NotificationClosed":
+	default: // por esta conexión pasan más señales, y Plasma manda `ActivationToken` antes del clic
+		return
+	}
+	if s.Sender != duenoDe(conn, avisosNombre) {
+		return
+	}
 	n, _ := s.Body[0].(uint32)
+	dicho, _ := s.Body[1].(string)
 	avisosMu.Lock()
-	f := alPulsarAviso[n]
-	delete(alPulsarAviso, n)
+	a := avisosPuestos[n]
+	delete(avisosPuestos, n)
 	avisosMu.Unlock()
-	if accion, _ := s.Body[1].(string); s.Name == avisosNombre+".ActionInvoked" && accion == "default" && f != nil {
-		f()
+	switch suceso {
+	case "ActionInvoked":
+		if x, ok := accionDe(a.Acciones, dicho); ok && a.AlActuar != nil {
+			a.AlActuar(x.ID, "")
+		} else if dicho == accionDefecto && a.AlPulsar != nil {
+			a.AlPulsar()
+		}
+	case "NotificationReplied":
+		if x, ok := accionContestada(a.Acciones); ok && a.AlActuar != nil {
+			a.AlActuar(x.ID, respuestaAcotada(dicho))
+		}
 	}
 }

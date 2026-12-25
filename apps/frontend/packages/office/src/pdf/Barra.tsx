@@ -27,12 +27,13 @@
 import type { JSX } from 'preact';
 import { useContext, useState } from 'preact/hooks';
 import { appUrl, driveFolderUrl } from '@sytue/config';
-import { Glifo, Icon, Spinner, Toolbar, cx, useTablist, type IconName } from '@sytue/ui';
+import { abrirPaleta } from '@sytue/shell';
+import { Glifo, Icon, Spinner, Toolbar, cx, useAtajo, useTablist, type IconName } from '@sytue/ui';
 import { EditorIcon } from '../editor/icons';
 import { RibbonGroup } from '../editor/ribbon/primitives';
 import { FlechasTira, mascaraScrollX, useScrollRestante } from '@sytue/ui';
 import type { DocsKey, DocsT, docsT } from '../i18n';
-import { puedeAnotar, puedeImprimir, type Permisos } from './api';
+import { puedeAnotar, puedeCopiar, puedeImprimir, type Permisos } from './api';
 import { COLORES } from './comentarios';
 import { MARCAS, type Marca } from './marcasDeRellenar';
 import type { Dialogo } from './Paneles';
@@ -47,11 +48,16 @@ import {
   BotonesDeSacar,
   TrazoLibre,
 } from './CintaDeVista';
+import { GROSOR } from './trazoDeHerramienta';
 import { useVista } from './vista';
+import { MenuDeMedidas } from './MenuDeMedidas';
+import { MenuDeZoom } from './MenuDeZoom';
+import { PASO_DE_ZOOM, type Ajuste } from './visor';
 
 export type Herramienta =
   | 'mano'
   | 'resaltar'
+  | 'zona'
   | 'subrayar'
   | 'ondular'
   | 'tachar'
@@ -70,6 +76,12 @@ export type Herramienta =
   | 'medida'
   | 'perimetro'
   | 'area'
+  | 'angulo'
+  | 'diametro'
+  | 'radio'
+  | 'arco'
+  | 'circulo'
+  | 'volumen'
   | 'texto'
   | 'llamada'
   | 'sello'
@@ -83,10 +95,12 @@ export type Herramienta =
   | 'bloque'
   | 'recorte'
   | 'censura'
+  // La de «Vista», que no toca nada: su botón está con los del zoom.
+  | 'ampliar'
   // No va en la cinta: se coge desde la lista de artículos.
   | 'articulo';
 
-interface Props {
+export interface PropsDeCinta {
   t: ReturnType<typeof docsT>;
   herramienta: Herramienta;
   onHerramienta: (h: Herramienta) => void;
@@ -98,24 +112,30 @@ interface Props {
   grosor: number;
   onGrosor: (g: number) => void;
   zoom: number;
-  ajuste: 'ancho' | 'pagina' | 'libre';
+  ajuste: Ajuste;
   onZoom: (delta: number) => void;
-  onAjuste: (a: 'ancho' | 'pagina' | 'libre') => void;
+  onPonerZoom: (zoom: number) => void;
+  onAjuste: (a: Ajuste) => void;
   dosPaginas: boolean;
   onDosPaginas: (v: boolean) => void;
   leyendo: boolean;
   onLeer: () => void;
+  /** El documento en Word, Excel, PowerPoint, HTML o texto. */
+  onExportar: (enImagenes?: boolean) => void;
   /** El texto fuera del PDF: el del documento entero, el resumen de los comentarios y el
    *  de la página que se está mirando. */
   onDescargarTexto: () => void;
   onResumenComentarios: () => void;
   onCopiarPagina: () => void;
+  /** Alguna página tiene puesta una caja: por dónde se corta, la sangre… */
+  conCajas: boolean;
   pagina: number;
   total: number;
   onIrA: (n: number) => void;
   /** Lo que se escribe en la caja: una página por su nombre o por su número. */
   onIrAEscrita: (escrito: string) => void;
-  onDialogo: (d: Dialogo) => void;
+  /** `apartado`: por dónde se abre, si no es por el principio (`llevarA`). */
+  onDialogo: (d: Dialogo, apartado?: DocsKey) => void;
   permisos: Permisos;
   trabajando: boolean;
   /** Lo que se está preparando, si es largo («Preparando 8 de 20 páginas…»). */
@@ -163,9 +183,11 @@ const Aro = () => <Glifo size={16} d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z" />;
  * sistema —cada emoji trae su propio avance tipográfico—, así que ni el ancho de
  * la fila era el mismo en un iPhone que en un Android.
  */
-const HERRAMIENTAS: { id: Herramienta; clave: DocsKey; icono: Icono; grupo: number }[] = [
+export const HERRAMIENTAS: { id: Herramienta; clave: DocsKey; icono: Icono; grupo: number }[] = [
   { id: 'mano', clave: 'pdf.tool.hand', icono: 'hand', grupo: 0 },
   { id: 'resaltar', clave: 'pdf.tool.highlight', icono: 'highlighter', grupo: 1 },
+  // Lo que no es texto: un trozo de un plano, una foto, un escaneo.
+  { id: 'zona', clave: 'pdf.tool.highlightArea', icono: 'highlightArea', grupo: 1 },
   { id: 'subrayar', clave: 'pdf.tool.underline', icono: 'underline', grupo: 1 },
   { id: 'ondular', clave: 'pdf.tool.squiggle', icono: 'squiggle', grupo: 1 },
   { id: 'tachar', clave: 'pdf.tool.strike', icono: 'strikethrough', grupo: 1 },
@@ -184,6 +206,12 @@ const HERRAMIENTAS: { id: Herramienta; clave: DocsKey; icono: Icono; grupo: numb
   { id: 'medida', clave: 'pdf.tool.measure', icono: 'ruler', grupo: 2 },
   { id: 'perimetro', clave: 'pdf.tool.perimeter', icono: 'perimeter', grupo: 2 },
   { id: 'area', clave: 'pdf.tool.area', icono: 'area', grupo: 2 },
+  { id: 'angulo', clave: 'pdf.tool.angle', icono: 'angle', grupo: 2 },
+  { id: 'diametro', clave: 'pdf.tool.diameter', icono: 'diameter', grupo: 2 },
+  { id: 'radio', clave: 'pdf.tool.radius', icono: 'radius', grupo: 2 },
+  { id: 'arco', clave: 'pdf.tool.arcRadius', icono: 'arcRadius', grupo: 2 },
+  { id: 'circulo', clave: 'pdf.tool.circleArea', icono: 'circleArea', grupo: 2 },
+  { id: 'volumen', clave: 'pdf.tool.volume', icono: 'volume', grupo: 2 },
   { id: 'texto', clave: 'pdf.tool.text', icono: 'text', grupo: 2 },
   { id: 'llamada', clave: 'pdf.tool.callout', icono: 'callout', grupo: 2 },
   { id: 'sello', clave: 'pdf.tool.stamp', icono: 'stamp', grupo: 2 },
@@ -213,9 +241,9 @@ const HERRAMIENTAS: { id: Herramienta; clave: DocsKey; icono: Icono; grupo: numb
 ];
 
 /** Pestañas de la cinta, en el orden en que se usan a lo largo de un documento. */
-type Pestana = 'inicio' | 'anotar' | 'formulario' | 'organizar' | 'firmar' | 'ver';
+export type Pestana = 'inicio' | 'anotar' | 'formulario' | 'organizar' | 'firmar' | 'ver';
 
-const PESTANAS: { id: Pestana; clave: DocsKey }[] = [
+export const PESTANAS: { id: Pestana; clave: DocsKey }[] = [
   { id: 'inicio', clave: 'ribbon.tab.home' },
   { id: 'anotar', clave: 'pdf.ribbon.tab.annotate' },
   { id: 'formulario', clave: 'pdf.ribbon.tab.form' },
@@ -231,8 +259,18 @@ const PESTANAS: { id: Pestana; clave: DocsKey }[] = [
 const IDS_PESTANAS = PESTANAS.map((x) => x.id);
 
 /** Qué herramientas viven en cada pestaña. Las que no aparecen aquí no existen. */
-const EN_PESTANA: Record<Pestana, Herramienta[]> = {
-  inicio: ['mano', 'resaltar', 'subrayar', 'ondular', 'tachar', 'reemplazar', 'insertar', 'nota'],
+export const EN_PESTANA: Record<Pestana, Herramienta[]> = {
+  inicio: [
+    'mano',
+    'resaltar',
+    'zona',
+    'subrayar',
+    'ondular',
+    'tachar',
+    'reemplazar',
+    'insertar',
+    'nota',
+  ],
   anotar: [
     'lapiz',
     'goma',
@@ -270,10 +308,18 @@ const SIN_TRAZO: Herramienta[] = [
   'censura',
 ];
 
-/** Las de medir, en su grupo de «Anotar» con la escala del plano. */
-const MEDIR: Herramienta[] = ['medida', 'perimetro', 'area'];
+/** Las de medir, en su grupo de «Anotar» con la escala del plano, y las de su menú. */
+export const MEDIR: Herramienta[] = ['medida', 'perimetro', 'area'];
+export const MAS_MEDIDAS: Herramienta[] = [
+  'angulo',
+  'diametro',
+  'radio',
+  'arco',
+  'circulo',
+  'volumen',
+];
 
-export function BarraHerramientas(p: Props) {
+export function BarraHerramientas(p: PropsDeCinta) {
   const { t } = p;
   const [pestana, setPestana] = useState<Pestana>('inicio');
   // Mismo aviso que la tira de pestañas del editor: sin él, una fila que se
@@ -283,6 +329,7 @@ export function BarraHerramientas(p: Props) {
   // Y la fila de pestañas, que no lo llevaba: en el teléfono acababa en «Organizar»,
   // justo en el hueco antes de «Firmar», y nada decía que seguían dos más.
   const tira = useScrollRestante<HTMLDivElement>();
+  const atajoFunciones = useAtajo('Ctrl K');
   const anotable = puedeAnotar(p.permisos);
   const sinDialogo = (d: Dialogo) => p.noDisponible?.dialogos.includes(d) ?? false;
   const sinHerramienta = (h: Herramienta) => p.noDisponible?.herramientas.includes(h) ?? false;
@@ -298,6 +345,7 @@ export function BarraHerramientas(p: Props) {
       .map((id) => HERRAMIENTAS.find((h) => h.id === id))
       .filter((h): h is (typeof HERRAMIENTAS)[number] => h !== undefined);
   const enColumna = useVista()?.columna === true;
+  const ampliando = p.herramienta === 'ampliar';
   const herramientas = filas(EN_PESTANA[pestana]);
   const boton = (h: (typeof HERRAMIENTAS)[number]) => (
     <BotonHerramienta
@@ -311,8 +359,8 @@ export function BarraHerramientas(p: Props) {
     />
   );
   // El color y el grosor solo pintan donde hay algo que dibujar. La censura no:
-  // su barra es negra y opaca SIEMPRE (`#111111`), y seis colores que no cambian
-  // nada eran la mitad de la pestaña de firmar.
+  // lo suyo está en su «Aspecto…», y seis colores que no cambian nada eran la mitad
+  // de la pestaña de firmar.
   const conTrazo = herramientas.some((h) => !SIN_TRAZO.includes(h.id));
 
   // Roving tabindex, flechas y enlace pestaña-panel (@sytue/ui): ver `useTablist`.
@@ -391,6 +439,16 @@ export function BarraHerramientas(p: Props) {
           <FlechasTira tira={tira.ref} antes={tira.antes} queda={tira.queda} />
         </div>
         <div class="flex-1" />
+        {/* «Dime qué quieres hacer» de Foxit: lo de todas las pestañas, por su nombre. */}
+        <button
+          type="button"
+          class="sytue-focus-ring text-text hover:bg-bg-subtle rounded-control flex h-9 w-9 shrink-0 items-center justify-center"
+          aria-label={t('pdf.functions.search')}
+          title={[t('pdf.functions.search'), atajoFunciones].filter(Boolean).join(' · ')}
+          onClick={abrirPaleta}
+        >
+          <Icon name="search" size={18} />
+        </button>
         {p.trabajando && (
           <span class="text-text-muted mr-2 flex shrink-0 items-center gap-1.5 text-xs">
             <Spinner size={16} label={p.progreso ?? t('pdf.working')} />
@@ -437,6 +495,13 @@ export function BarraHerramientas(p: Props) {
           {pestana === 'anotar' && (
             <RibbonGroup label={t('pdf.ribbon.group.measure')}>
               {filas(MEDIR).map(boton)}
+              <MenuDeMedidas
+                t={t}
+                medidas={filas(MAS_MEDIDAS)}
+                puesta={p.herramienta}
+                deshabilitado={!anotable}
+                onHerramienta={p.onHerramienta}
+              />
               {/* A 1:100, un centímetro del papel es un metro del plano. */}
               <label class="text-text-muted flex items-center gap-1 text-xs">
                 <span aria-hidden="true">1 :</span>
@@ -494,8 +559,8 @@ export function BarraHerramientas(p: Props) {
                 {t('pdf.thickness')}
                 <input
                   type="range"
-                  min="1"
-                  max="12"
+                  min={GROSOR.minimo}
+                  max={GROSOR.maximo}
                   step="1"
                   value={p.grosor}
                   onInput={(e) => p.onGrosor(Number((e.target as HTMLInputElement).value))}
@@ -541,6 +606,13 @@ export function BarraHerramientas(p: Props) {
               >
                 {t('pdf.menu.download')}
               </a>
+              <BotonTexto
+                onClick={() => p.onExportar()}
+                disabled={p.trabajando || !puedeCopiar(p.permisos)}
+                motivo={puedeCopiar(p.permisos) ? undefined : t('pdf.blocked.copy')}
+              >
+                {t('pdf.export.menu')}
+              </BotonTexto>
               {/* El texto, para pegarlo donde no cabe un PDF; y el resumen de los
                   comentarios, para mandarlo o archivarlo sin el documento. */}
               <BotonTexto onClick={p.onDescargarTexto}>{t('pdf.text.download')}</BotonTexto>
@@ -595,15 +667,19 @@ export function BarraHerramientas(p: Props) {
               <RibbonGroup label={t('pdf.ribbon.group.zoom')}>
                 <BotonSimple
                   titulo={t('pdf.zoom.out')}
-                  onClick={() => p.onZoom(-0.15)}
+                  onClick={() => p.onZoom(-PASO_DE_ZOOM)}
                   icono="minus"
                 />
-                <span class="text-text-muted w-12 shrink-0 text-center text-xs tabular-nums">
-                  {Math.round(p.zoom * 100)}%
-                </span>
+                {enColumna ? (
+                  <span class="text-text-muted w-12 shrink-0 text-center text-xs tabular-nums">
+                    {Math.round(p.zoom * 100)}%
+                  </span>
+                ) : (
+                  <MenuDeZoom {...p} onZoom={p.onPonerZoom} />
+                )}
                 <BotonSimple
                   titulo={t('pdf.zoom.in')}
-                  onClick={() => p.onZoom(0.15)}
+                  onClick={() => p.onZoom(PASO_DE_ZOOM)}
                   icono="plus"
                 />
                 <BotonSimple
@@ -618,6 +694,13 @@ export function BarraHerramientas(p: Props) {
                   activo={p.ajuste === 'pagina' && !enColumna}
                   onClick={() => p.onAjuste('pagina')}
                   icono="fitPage"
+                  deshabilitado={enColumna}
+                />
+                <BotonSimple
+                  titulo={t('pdf.zoom.marquee')}
+                  activo={ampliando}
+                  onClick={() => p.onHerramienta(ampliando ? 'mano' : 'ampliar')}
+                  icono="ampliarRecuadro"
                   deshabilitado={enColumna}
                 />
                 <BotonesDeLupa t={t} />
@@ -637,11 +720,15 @@ export function BarraHerramientas(p: Props) {
                   icono="voz"
                   deshabilitado={p.noDisponible?.leer === true}
                 />
-                <BotonesDeLectura t={t} onHerramienta={p.onHerramienta} />
+                <BotonesDeLectura
+                  t={t}
+                  herramienta={p.herramienta}
+                  onHerramienta={p.onHerramienta}
+                />
                 <BotonTexto onClick={p.onCopiarPagina}>{t('pdf.text.copyPage')}</BotonTexto>
               </RibbonGroup>
               <RibbonGroup label={t('pdf.ribbon.group.rulers')}>
-                <BotonesDeReglas t={t} />
+                <BotonesDeReglas t={t} conCajas={p.conCajas} />
               </RibbonGroup>
             </>
           )}
@@ -692,8 +779,11 @@ export function BotonSimple({
   activo,
   icono,
   deshabilitado,
+  motivo,
 }: {
   titulo: string;
+  /** Por qué no se puede. */
+  motivo?: string | undefined;
   onClick: () => void;
   activo?: boolean;
   icono: IconName;
@@ -702,13 +792,13 @@ export function BotonSimple({
   return (
     <button
       type="button"
-      title={titulo}
+      title={motivo ?? titulo}
       aria-label={titulo}
       // `aria-pressed` solo donde el botón ES un interruptor (ajustar al ancho,
       // dos páginas). En «página anterior» no lo es, y anunciarlo como «no
       // pulsado» confunde a quien usa un lector de pantalla.
       {...(activo === undefined ? {} : { 'aria-pressed': activo })}
-      disabled={deshabilitado}
+      disabled={deshabilitado || motivo !== undefined}
       onClick={onClick}
       class={`sytue-focus-ring rounded-control flex h-7 w-7 shrink-0 items-center justify-center disabled:cursor-not-allowed disabled:opacity-40 ${
         activo ? 'bg-selected text-text' : 'text-text hover:bg-bg-subtle'

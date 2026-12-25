@@ -4,9 +4,7 @@
 package main
 
 import (
-	"bytes"
 	"errors"
-	"os"
 	"path/filepath"
 
 	"fyne.io/fyne/v2"
@@ -37,7 +35,7 @@ func salidaFactura(l *local.App) erp.SalidaFactura {
 		PDF: true, Enviar: true,
 		Guardar: func(titulo, nombre string, datos []byte, listo func(string, error)) {
 			go func() { // el selector bloquea
-				ruta, err := guardarPDF(titulo, nombre, datos)
+				ruta, err := ficheros.EscribirComo(titulo, nombre, datos, "pdf")
 				fyne.Do(func() { listo(ruta, err) })
 			}()
 		},
@@ -78,23 +76,6 @@ func redactarEnMail(a api.Abridor, hayMail bool, salida correo.ParaEnviar, para,
 		return err
 	}
 	return nil
-}
-
-// guardarPDF escribe la factura donde diga el selector de guardado; cancelar es "".
-// Sin selector en este sistema, va a la carpeta de descargas sin pisar nada.
-func guardarPDF(titulo, nombre string, datos []byte) (string, error) {
-	ruta, err := ficheros.GuardarComo(titulo, nombre, "pdf")
-	if errors.Is(err, ficheros.ErrNoDisponible) {
-		carpeta, err := ficheros.Carpeta()
-		if err != nil {
-			return "", err
-		}
-		return ficheros.Guardar(carpeta, nombre, bytes.NewReader(datos))
-	}
-	if err != nil || ruta == "" {
-		return "", err
-	}
-	return ruta, os.WriteFile(ruta, datos, 0o600) //nolint:gosec // G703: la ruta la eligió la persona en el selector del sistema
 }
 
 // correoDeMail envía con las cuentas de Sytue Mail de este equipo (`<Datos>/Correo`),

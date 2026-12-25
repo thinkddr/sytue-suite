@@ -14,7 +14,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Locale } from '@sytue/i18n';
-import { Button, Icon } from '@sytue/ui';
+import { Button, Icon, cx } from '@sytue/ui';
 import type { Note, Notebook } from '@sytue/api-clients';
 import { useT, type T } from '../i18n/index.js';
 import { conAnclas, enlacesAAnclas } from '../client/enlaces.js';
@@ -113,13 +113,14 @@ export function PublicNotebook({ locale, notebook, notes }: Props): JSX.Element 
             size="sm"
             variant="ghost"
             onClick={bloqueado ? () => setPidiendoClave(true) : bloquear}
-            leadingIcon={<Icon name="lock" size={14} />}
+            leadingIcon={<Icon name="lock" size={16} />}
           >
             {bloqueado ? t('crypto.unlock') : t('crypto.lockNow')}
           </Button>
         ) : null}
       </header>
 
+      <IndiceDeNotas t={t} notes={notasAbiertas ?? notes} />
       <NotasSoloLectura t={t} notes={notasAbiertas ?? notes} />
 
       {pidiendoClave && notebook.crypto ? (
@@ -134,6 +135,50 @@ export function PublicNotebook({ locale, notebook, notes }: Props): JSX.Element 
         />
       ) : null}
     </main>
+  );
+}
+
+/** Con cuántas notas con título merece la pena un índice. */
+const MINIMO_DEL_INDICE = 4;
+
+/**
+ * El índice del cuaderno publicado: un ancla por nota con título. En uno cifrado los
+ * títulos no están hasta abrirlo, y solo viven en memoria, así que sale entonces.
+ */
+function IndiceDeNotas({ t, notes }: { t: T; notes: Note[] }): JSX.Element | null {
+  const [abierto, setAbierto] = useState(false);
+  const conTitulo = notes.filter((n) => n.title?.trim());
+  if (conTitulo.length < MINIMO_DEL_INDICE) return null;
+  return (
+    <nav
+      aria-label={t('note.outline')}
+      class="border-border bg-bg-subtle rounded-lg border px-4 py-3"
+    >
+      <h2 class="text-text text-sm font-semibold max-md:hidden">{t('note.outline')}</h2>
+      {/* Plegado de entrada en el teléfono: allí taparía la primera nota. */}
+      <button
+        type="button"
+        aria-expanded={abierto}
+        aria-controls="indice-notas"
+        onClick={() => setAbierto((v) => !v)}
+        class="sytue-focus-ring text-text flex w-full items-center justify-between gap-2 rounded-sm text-left text-sm font-semibold md:hidden pointer-coarse:min-h-[max(44px,2.75rem)]"
+      >
+        {t('note.outline')}
+        <Icon name={abierto ? 'chevronUp' : 'chevronDown'} size={16} class="shrink-0" />
+      </button>
+      <ul id="indice-notas" class={cx('mt-1.5 gap-x-6 sm:columns-2', !abierto && 'max-md:hidden')}>
+        {conTitulo.map((n) => (
+          <li key={n.id} class="break-inside-avoid">
+            <a
+              href={`#nota-${n.id}`}
+              class="sytue-focus-ring text-text-muted hover:text-text flex items-center rounded-sm py-0.5 text-sm hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+            >
+              <span class="min-w-0 break-words">{n.title}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -156,35 +201,48 @@ export function NotasSoloLectura({ t, notes }: { t: T; notes: Note[] }): JSX.Ele
   const enPagina = new Set(notes.map((n) => n.id));
   return (
     <ul class="grid gap-3">
-      {notes.map((n) => {
-        const textoCuerpo =
-          n.kind === 'text' || n.kind === 'todo' ? '' : textoDeNota(n.content ?? '');
-        return (
-          <li
-            key={n.id}
-            id={`nota-${n.id}`}
-            class="bg-surface border-border rounded-lg border p-4 shadow-sm"
-          >
-            {n.title ? <h2 class="text-text mb-1 text-base font-medium">{n.title}</h2> : null}
-            {n.content_cipher ? (
-              // Una nota cifrada se DICE, no se omite: quien mira tiene que ver que
-              // ahí hay algo que no puede leer sin su clave.
-              <p class="text-text-subtle inline-flex items-center gap-1 text-base">
-                <Icon name="lock" size={14} /> {t('crypto.locked')}
-              </p>
-            ) : n.kind === 'text' || n.kind === 'todo' ? (
-              <CuerpoLeido
-                html={enlacesAAnclas(conAnclas(n.content ?? ''), enPagina)}
-                adjuntos={adjuntosDe(n)}
-              />
-            ) : textoCuerpo ? (
-              <p class="text-text-muted text-base break-words">{textoCuerpo}</p>
-            ) : null}
-          </li>
-        );
-      })}
+      {notes.map((n) => (
+        <li
+          key={n.id}
+          id={`nota-${n.id}`}
+          class="bg-surface border-border scroll-mt-4 rounded-lg border p-4 shadow-sm"
+        >
+          {n.title ? <h2 class="text-text mb-1 text-base font-medium">{n.title}</h2> : null}
+          <NotaLeida t={t} n={n} enPagina={enPagina} />
+        </li>
+      ))}
     </ul>
   );
+}
+
+/** El cuerpo de UNA nota, solo para leer. También lo abre la papelera. */
+export function NotaLeida({
+  t,
+  n,
+  enPagina,
+}: {
+  t: T;
+  n: Note;
+  /** Las notas de esta misma página: un enlace a una de ellas es un ancla. */
+  enPagina: ReadonlySet<string>;
+}): JSX.Element | null {
+  if (n.content_cipher)
+    // Una nota cifrada se DICE, no se omite: quien mira tiene que ver que
+    // ahí hay algo que no puede leer sin su clave.
+    return (
+      <p class="text-text-subtle inline-flex items-center gap-1 text-base">
+        <Icon name="lock" size={16} /> {t('crypto.locked')}
+      </p>
+    );
+  if (n.kind === 'text' || n.kind === 'todo')
+    return (
+      <CuerpoLeido
+        html={enlacesAAnclas(conAnclas(n.content ?? ''), enPagina)}
+        adjuntos={adjuntosDe(n)}
+      />
+    );
+  const texto = textoDeNota(n.content ?? '');
+  return texto ? <p class="text-text-muted text-base break-words">{texto}</p> : null;
 }
 
 /**

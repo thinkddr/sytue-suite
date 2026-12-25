@@ -28,7 +28,6 @@ import {
   CardHeader,
   CardTitle,
   Button,
-  Badge,
   Icon,
   Input,
   Select,
@@ -44,10 +43,12 @@ import type { BuiltImage } from '../lib/cloud.js';
 import type { ManagedService } from '../lib/types.js';
 import type { T } from '../i18n/index.js';
 import { useT } from '../i18n/index.js';
+import { nombreDeImagen } from '../lib/format.js';
 import { r } from '../lib/rutas.js';
-import { postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
+import { motivoDelFallo, postBff, notifyDemoIfNeeded, demoDesc } from '../lib/bff-client.js';
 import { PRESETS, validSchedule, type PresetId } from '../lib/programacion.js';
 import DemoBanner from './DemoBanner.js';
+import EstadoServicio, { ProblemaServicio } from './EstadoServicio.js';
 import EditarServicio from './EditarServicio.js';
 import ServiceLogsModal from './ServiceLogsModal.js';
 
@@ -75,21 +76,6 @@ export default function TasksPanel(props: Props) {
   );
 }
 
-function statusTone(status: ManagedService['status']): 'success' | 'warning' {
-  return status === 'running' ? 'success' : 'warning';
-}
-
-function statusLabel(t: T, status: ManagedService['status']): string {
-  switch (status) {
-    case 'running':
-      return t('service.status.running');
-    case 'provisioning':
-      return t('service.status.provisioning');
-    case 'paused':
-      return t('service.status.paused');
-  }
-}
-
 /** Código HTTP embebido por postBff en el mensaje del error (bff_<status>). */
 function statusOf(e: unknown): number {
   const m = /bff_(\d+)/.exec(e instanceof Error ? e.message : String(e));
@@ -105,7 +91,7 @@ function createErrorToast(t: T, err: unknown): { title: string; description?: st
     case 409:
       return { title: t('tasks.create.conflict') };
     default:
-      return { title: t('tasks.create.fail'), description: t('common.retry') };
+      return { title: t('tasks.create.fail'), description: motivoDelFallo(t, err) };
   }
 }
 
@@ -197,6 +183,7 @@ function Inner({ project, crons, jobs, workers, images, live, locale, error }: P
           service={editing}
           images={images}
           t={t}
+          locale={locale}
           onClose={() => setEditing(null)}
           onSaved={(next) => {
             const cambiar = (prev: ManagedService[]) =>
@@ -351,7 +338,7 @@ function CronSection({
         </CardHeader>
         <CardBody>
           <form class="flex flex-col gap-3" onSubmit={(e) => void create(e)}>
-            <div class="flex flex-wrap items-end gap-3">
+            <div class="cloud-fila">
               <FieldGroup
                 label={t('common.name')}
                 htmlFor="cron-name"
@@ -413,7 +400,7 @@ function CronSection({
               </FieldGroup>
             </div>
 
-            <div class="flex flex-wrap items-end gap-3">
+            <div class="cloud-fila">
               {mode === 'url' ? (
                 <FieldGroup
                   label={t('tasks.field.url')}
@@ -446,11 +433,7 @@ function CronSection({
                     >
                       {images.map((img) => (
                         <option key={img.ref} value={img.ref}>
-                          {t('functions.image.option', {
-                            commit: img.commit,
-                            ref: img.gitRef,
-                            date: img.createdAt.slice(0, 10),
-                          })}
+                          {nombreDeImagen(locale, img)}
                         </option>
                       ))}
                     </Select>
@@ -593,7 +576,7 @@ function JobSection({
             <CardTitle as="h3">{t('tasks.job.new')}</CardTitle>
           </CardHeader>
           <CardBody>
-            <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void create(e)}>
+            <form class="cloud-fila" onSubmit={(e) => void create(e)}>
               <FieldGroup
                 label={t('common.name')}
                 htmlFor="job-name"
@@ -622,11 +605,7 @@ function JobSection({
                 >
                   {images.map((img) => (
                     <option key={img.ref} value={img.ref}>
-                      {t('functions.image.option', {
-                        commit: img.commit,
-                        ref: img.gitRef,
-                        date: img.createdAt.slice(0, 10),
-                      })}
+                      {nombreDeImagen(locale, img)}
                     </option>
                   ))}
                 </Select>
@@ -710,7 +689,9 @@ function RunNowButton({ service, name, t }: { service: string; name: string; t: 
       class="text-sm"
       loading={busy}
       disabled={busy}
-      aria-label={t('tasks.run.aria', { name })}
+      // Con el rótulo delante: a «Ejecutar limpieza ahora» no se le podía decir por voz lo
+      // que pone el botón.
+      aria-label={`${t('tasks.run.action')}: ${name}`}
       onClick={() => void run()}
     >
       {t('tasks.run.action')}
@@ -776,9 +757,10 @@ function TaskList({
                   <p class="text-text-muted mt-0.5 truncate text-sm" title={s.targetUrl ?? s.image}>
                     {s.targetUrl ?? s.image ?? t('tasks.target.unknown')}
                   </p>
+                  <ProblemaServicio service={s} />
                 </div>
                 <div class="ml-auto flex flex-wrap items-center gap-2">
-                  <Badge tone={statusTone(s.status)}>{statusLabel(t, s.status)}</Badge>
+                  <EstadoServicio t={t} service={s} />
                   {/* Una tarea que falla cada noche solo se puede depurar leyendo
                       lo que escribió, y eso no estaba en ninguna pantalla. */}
                   {s.id ? <RunNowButton service={s.id} name={s.name} t={t} /> : null}
@@ -921,7 +903,7 @@ function WorkerSection({
             <CardTitle as="h3">{t('tasks.worker.new')}</CardTitle>
           </CardHeader>
           <CardBody>
-            <form class="flex flex-wrap items-end gap-3" onSubmit={(e) => void create(e)}>
+            <form class="cloud-fila" onSubmit={(e) => void create(e)}>
               <FieldGroup
                 label={t('common.name')}
                 htmlFor="worker-name"
@@ -950,11 +932,7 @@ function WorkerSection({
                 >
                   {images.map((img) => (
                     <option key={img.ref} value={img.ref}>
-                      {t('functions.image.option', {
-                        commit: img.commit,
-                        ref: img.gitRef,
-                        date: img.createdAt.slice(0, 10),
-                      })}
+                      {nombreDeImagen(locale, img)}
                     </option>
                   ))}
                 </Select>

@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -86,7 +87,17 @@ type dibujoDeCampo struct {
 // borde), y el doble si es biselado o hundido, que dibujan un segundo marco
 // por dentro. Con /W 0 el texto empieza en el borde; con /W 3, a 3 puntos.
 func margenDeTexto(dst pdfDict) float64 {
-	grosor, estilo := 1.0, pdfName("S")
+	grosor, relieve := bordeDeWidget(dst)
+	if relieve {
+		return 2 * grosor
+	}
+	return grosor
+}
+
+// bordeDeWidget es el grosor de su borde, y si es biselado o hundido.
+func bordeDeWidget(dst pdfDict) (grosor float64, relieve bool) {
+	estilo := pdfName("S")
+	grosor = 1
 	if bs, ok := dst["BS"].(pdfDict); ok {
 		if w, hay := bs["W"]; hay {
 			grosor = math.Max(0, comoReal(w))
@@ -95,10 +106,7 @@ func margenDeTexto(dst pdfDict) float64 {
 			estilo = s
 		}
 	}
-	if estilo == "B" || estilo == "I" {
-		return 2 * grosor
-	}
-	return grosor
+	return grosor, estilo == "B" || estilo == "I"
 }
 
 // baseCentrada es la línea base que centra una línea de `tam` en el alto del
@@ -342,17 +350,14 @@ func partirMidiendo(texto string, disponible float64, tope int, ancho func(strin
 	for _, parrafo := range strings.Split(saltosDeLinea.Replace(texto), "\n") {
 		linea := ""
 		for _, palabra := range strings.Fields(parrafo) {
-			for ancho(palabra) > disponible && len([]rune(palabra)) > 1 {
+			letras := []rune(palabra)
+			for corte := loQueCabe(letras, disponible, ancho); corte < len(letras); corte = loQueCabe(letras, disponible, ancho) {
 				if linea != "" {
 					out, linea = append(out, linea), ""
 				}
-				letras := []rune(palabra)
-				corte := 1
-				for corte < len(letras) && ancho(string(letras[:corte+1])) <= disponible {
-					corte++
-				}
-				out, palabra = append(out, string(letras[:corte])), string(letras[corte:])
+				out, letras = append(out, string(letras[:corte])), letras[corte:]
 			}
+			palabra = string(letras)
 			switch {
 			case linea == "":
 				linea = palabra
@@ -368,6 +373,20 @@ func partirMidiendo(texto string, disponible float64, tope int, ancho func(strin
 		}
 	}
 	return out
+}
+
+// loQueCabe son cuántas de esas letras entran en ese ancho: una, aunque no quepa. No mide muchas
+// más de las que hacen falta: un megabyte sin un solo espacio se parte en miles de líneas, y en
+// cada una se mediría todo lo que queda.
+func loQueCabe(letras []rune, disponible float64, ancho func(string) float64) int {
+	tope := min(32, len(letras))
+	for ancho(string(letras[:tope])) <= disponible {
+		if tope == len(letras) {
+			return tope
+		}
+		tope = min(2*tope, len(letras))
+	}
+	return max(1, sort.Search(tope-1, func(n int) bool { return ancho(string(letras[:n+1])) > disponible }))
 }
 
 // opcionesDeLista son las opciones de una lista y cuáles están elegidas. Cada

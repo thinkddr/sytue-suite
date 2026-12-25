@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -20,7 +21,10 @@ func TestLaInsigniaPropiaMandaSobreLaDelHub(t *testing.T) {
 	var puestos []int
 	antes := insigniaSistema
 	insigniaSistema = func(_ string, n int) error { puestos = append(puestos, n); return nil }
-	t.Cleanup(func() { insigniaSistema = antes })
+	var leer func(int) string
+	antesLeer := describirInsignia
+	describirInsignia = func(f func(int) string) { leer = f }
+	t.Cleanup(func() { insigniaSistema, describirInsignia = antes, antesLeer })
 
 	a := nuevoAvisosBarra(traductorPrueba(t), nil)
 	b := &BarraSuite{avisos: a}
@@ -33,6 +37,10 @@ func TestLaInsigniaPropiaMandaSobreLaDelHub(t *testing.T) {
 	b.PonerInsignia(0)
 	if quiero := []int{1, 7, 0}; !slices.Equal(puestos, quiero) {
 		t.Errorf("el icono llevó %v; quiero %v", puestos, quiero)
+	}
+	// Y en Windows se lee entero, no la cifra suelta.
+	if leer == nil || leer(7) != a.t.T("notifications.unread", i18n.Vars{"count": 7}) {
+		t.Error("el número del icono no dice de qué es")
 	}
 }
 

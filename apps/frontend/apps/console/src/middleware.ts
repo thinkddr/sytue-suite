@@ -89,7 +89,6 @@ export const onRequest = sequence(
     ],
   }),
   defineMiddleware(async (context, next) => {
-    negociarIdioma(context);
     const enPlataforma = esHostDePlataforma(context.request.headers.get('host'));
     const ruta = context.url.pathname;
 
@@ -103,8 +102,9 @@ export const onRequest = sequence(
 
     // La reescritura de plataforma también sale por aquí: las cabeceras se ponen
     // sobre la respuesta FINAL, sea cual sea la rama.
-    const response =
-      ruta === '/' && enPlataforma ? await context.rewrite('/platform') : await next();
+    const response = await negociarIdioma(context, () =>
+      ruta === '/' && enPlataforma ? context.rewrite('/platform') : next(),
+    );
     applySecurityHeaders(response.headers, {}, cerrada());
     return response;
   }),

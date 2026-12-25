@@ -377,6 +377,12 @@ func TestBajaDeListas(t *testing.T) {
 	if err := b.ConfiarRemitente(ctx, "Noticias@Ejemplo.eu"); err != nil || !b.RemitenteConfiado(ctx, "noticias@ejemplo.eu") {
 		t.Fatalf("confiar: %v", err)
 	}
+	if got := b.Confiados(); len(got) != 1 || got[0] != "noticias@ejemplo.eu" {
+		t.Fatalf("los de confianza: %v", got)
+	}
+	if err := b.DejarDeConfiar(" Noticias@ejemplo.eu"); err != nil || len(b.Confiados()) != 0 || b.RemitenteConfiado(ctx, "noticias@ejemplo.eu") {
+		t.Fatalf("dejar de confiar: %v, quedan %v", err, b.Confiados())
+	}
 }
 
 const invitacion = `From: Luis <luis@ejemplo.eu>

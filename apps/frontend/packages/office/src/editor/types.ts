@@ -398,7 +398,12 @@ export interface SheetModel {
   protect?: WorkbookProtection;
   /** Nombres definidos del libro (Administrador de nombres); ausente = ninguno. */
   names?: DefinedName[];
+  /** Lo que traía el fichero del que salió y el libro no guarda (lo pone el importador). */
+  lost?: Perdida[];
 }
+
+/** Lo que no se guarda de un fichero: las macros, las imágenes y los ajustes de impresión. */
+export type Perdida = 'macros' | 'images' | 'print';
 
 /**
  * Nombre definido (rango con nombre): «Ventas» en vez de «Hoja1!$B$2:$B$40». Lo

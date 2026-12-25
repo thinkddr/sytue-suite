@@ -12,6 +12,7 @@ import {
   enComun,
   formatoNuevo,
   losQueNoEstaban,
+  loQueSeCrea,
   propiedadesDe,
   reparoDeValor,
   restablecerCampos,
@@ -170,6 +171,14 @@ describe('formatos a la manera del idioma', () => {
     // El «г.» del búlgaro no es de la fecha.
     expect(de('bg')).toEqual([3, 'dd.mm.yyyy']);
   });
+});
+
+it('cada tipo de la lista, como lo crea el motor', () => {
+  const de = (tipo: Parameters<typeof loQueSeCrea>[0]) => loQueSeCrea(tipo, 'x', [], 'es');
+  expect(de('firma')).toEqual({ tipo: 'firma' });
+  expect(de('imagen')).toEqual({ tipo: 'boton', imagen: true });
+  expect(de('fecha')).toEqual({ tipo: 'texto', formato: { clase: 'fecha', patron: 'dd/mm/yyyy' } });
+  expect(de('codigo')).toEqual({ tipo: 'texto', codigo: { clase: 'qr', nivel: 1, texto: 'x' } });
 });
 
 it('de varios campos, lo que tienen igual', () => {

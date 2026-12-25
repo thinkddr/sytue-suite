@@ -26,6 +26,7 @@ import { login } from '@sytue/auth/client';
 import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { esFuenteRetenida } from '@sytue/config/matrix';
 import { dominioDeLogo } from '../lib/dominioRemitente.js';
+import type { SobreConTamano } from './mailPresentation.js';
 
 export type { Mailbox, EmailSummary, EmailAddress };
 export interface MessageBody extends SharedMessageBody {
@@ -171,7 +172,7 @@ export function listEmails(
 export function searchEmails(
   query: string,
   opts?: { mailboxId?: string; limit?: number; position?: number },
-): Promise<{ emails: EmailSummary[] }> {
+): Promise<{ emails: SobreConTamano[] }> {
   const params = new URLSearchParams({ q: query });
   if (opts?.mailboxId) params.set('mailboxId', opts.mailboxId);
   if (opts?.limit) params.set('limit', String(opts.limit));
@@ -509,6 +510,11 @@ export interface SkippedSend extends ScheduledItem {
  */
 export function listSkippedSends(): Promise<SkippedSend[]> {
   return Promise.resolve([]);
+}
+
+/** Cuánto hay en el buzón que no se puede leer: sin la bóveda, nada (ver `listSkippedSends`). */
+export function countUnreadable(): Promise<number> {
+  return Promise.resolve(0);
 }
 
 /** Sin la bóveda no hay nada que quitar (ver `listSkippedSends`). */

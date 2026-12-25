@@ -33,8 +33,9 @@ func (d *PDFDoc) todas() []int {
 // leerPaginas lee solo esas, contadas desde cero.
 func (d *PDFDoc) leerPaginas(paginas []int) []*lecturaDePagina {
 	out := make([]*lecturaDePagina, 0, len(paginas))
+	fuentes := map[string]*fuentePDF{}
 	for _, i := range paginas {
-		if l, err := d.leerPagina(i); err == nil && l.pagina.num != 0 {
+		if l, err := d.leerPagina(i, fuentes); err == nil {
 			out = append(out, l)
 		}
 	}
@@ -45,6 +46,108 @@ func (d *PDFDoc) leerPaginas(paginas []int) []*lecturaDePagina {
 		l.anotaciones()
 	}
 	return out
+}
+
+// paginasDeUnaVez son las que se tienen leídas a la vez. Las de un documento más largo no caben: se
+// leen todas para ver lo que sale de mirarlas juntas, y luego otra vez, de una en una.
+const paginasDeUnaVez = 200
+
+// paginasLeidas da las de leerPaginas de una en una.
+type paginasLeidas struct {
+	d          *PDFDoc
+	corriente  float64 // la de letraCorriente
+	fuentes    map[string]*fuentePDF
+	enteras    map[int]*lecturaDePagina
+	decididas  map[int]decididoDePagina
+	conTitulos float64 // la de ponerTitulos
+}
+
+// decididoDePagina es qué son las piezas de una página: lo que se repite en otras y, ya juntos los
+// de varios renglones, los títulos.
+type decididoDePagina struct {
+	repetidas []repetidaDePagina
+	titulos   []pdfName
+}
+
+type repetidaDePagina struct {
+	tipo  pdfName
+	alPie bool
+}
+
+func (d *PDFDoc) paginasLeidas(paginas []int, deUnaVez int) *paginasLeidas {
+	x := &paginasLeidas{d: d, fuentes: map[string]*fuentePDF{}, enteras: map[int]*lecturaDePagina{}}
+	if len(paginas) <= deUnaVez {
+		leidas := d.leerPaginas(paginas)
+		x.corriente, _ = letraCorriente(leidas)
+		for _, l := range leidas {
+			x.enteras[l.indice] = l
+		}
+		return x
+	}
+	x.decididas = map[int]decididoDePagina{}
+	todas := make([]*lecturaDePagina, 0, len(paginas))
+	for _, i := range paginas {
+		if l, err := d.leerPagina(i, x.fuentes); err == nil {
+			todas = append(todas, l.resumida())
+		}
+	}
+	apartarLoQueSeRepite(todas)
+	for _, l := range todas {
+		var de decididoDePagina
+		for _, z := range l.piezas {
+			de.repetidas = append(de.repetidas, repetidaDePagina{z.tipo, z.alPie})
+		}
+		x.decididas[l.indice] = de
+	}
+	x.conTitulos, _ = letraCorriente(todas)
+	ponerTitulos(todas)
+	for _, l := range todas {
+		de := x.decididas[l.indice]
+		for _, z := range l.piezas {
+			de.titulos = append(de.titulos, z.tipo)
+		}
+		x.decididas[l.indice] = de
+	}
+	x.corriente, _ = letraCorriente(todas)
+	return x
+}
+
+// pagina es esa, o nil si no se puede leer.
+func (x *paginasLeidas) pagina(i int) *lecturaDePagina {
+	de, ok := x.decididas[i]
+	if !ok {
+		return x.enteras[i]
+	}
+	l, err := x.d.leerPagina(i, x.fuentes)
+	if err != nil {
+		return nil
+	}
+	for k, z := range l.piezas[:min(len(l.piezas), len(de.repetidas))] {
+		z.tipo, z.alPie = de.repetidas[k].tipo, de.repetidas[k].alPie
+	}
+	l.juntarTitulos(x.conTitulos)
+	for k, z := range l.piezas[:min(len(l.piezas), len(de.titulos))] {
+		z.tipo = de.titulos[k]
+	}
+	l.juntarListas()
+	l.anotaciones()
+	return l
+}
+
+// resumida es la página con lo que se mira de todas a la vez: de los renglones, cuántos son.
+func (l *lecturaDePagina) resumida() *lecturaDePagina {
+	var resumir func(zs []*piezaDePagina) []*piezaDePagina
+	resumir = func(zs []*piezaDePagina) []*piezaDePagina {
+		out := make([]*piezaDePagina, 0, len(zs))
+		for _, z := range zs {
+			out = append(out, &piezaDePagina{
+				tipo: z.tipo, caja: z.caja, texto: z.texto, tam: z.tam, negrita: z.negrita, bloque: z.bloque, conPunto: z.conPunto, huella: z.huella,
+				ops: slices.Clone(z.ops[:min(1, len(z.ops))]), renglones: make([]*renglonDeTexto, len(z.renglones)), hijos: resumir(z.hijos),
+			})
+		}
+		return out
+	}
+	return &lecturaDePagina{indice: l.indice, ancho: l.ancho, piezas: resumir(l.piezas)}
 }
 
 // --- Cabeceras y pies ---------------------------------------------------------------

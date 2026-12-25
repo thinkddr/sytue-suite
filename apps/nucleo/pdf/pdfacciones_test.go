@@ -148,6 +148,11 @@ func TestLasAccionesDelDocumento(t *testing.T) {
 			saltos: 1,
 		},
 		{
+			caso:     "lo que se leería al revés",
+			catalogo: "/OpenAction << /S /URI /URI (http://a.example/\u202egpj.exe) /Next << /S /Launch /F <FEFF0061202E006700700067002E006500780065> >> >>",
+			quiere:   "URI documento:abrir:-1 →http://a.example/\\u202egpj.exe sola fuera\nLaunch documento:abrir:-1 →a\\u202egpg.exe sola programa",
+		},
+		{
 			caso: "la que se llama a sí misma", catalogo: "/OpenAction 6 0 R",
 			objs:   []string{"<< /S /JavaScript /JS (a) /Next [7 0 R 7 0 R] >>", "<< /S /JavaScript /JS (b) /Next 6 0 R >>"},
 			quiere: "JavaScript documento:abrir:-1 {a} sola\nJavaScript documento:abrir:-1 {b} sola\nJavaScript documento:abrir:-1 {b} sola",
@@ -157,6 +162,31 @@ func TestLasAccionesDelDocumento(t *testing.T) {
 			pagina: "/Annots [<< /Subtype /3D /Rect [0 0 9 9] /3DD 6 0 R >> << /Subtype /3D /Rect [0 0 9 9] /3DD << /Type /3DRef /3DD 6 0 R >> >>]",
 			objs:   []string{flujoPDF("/Type /3D /Subtype /U3D /OnInstantiate 7 0 R", []byte("u3d")), flujoPDF("", []byte("a = '\xf1';"))},
 			quiere: "JavaScript comentario:activar:0 {a = 'ñ';}[0 0 9 9]",
+		},
+		{
+			caso:   "una escena 3D que se nombra desde otra parte, y una sin guion",
+			pagina: "/Annots [<< /Subtype /3D /Rect [0 0 9 9] /3DD << /Type /3DRef /3DD 6 0 R >> >> << /Subtype /3D /Rect [0 0 9 9] /3DD 7 0 R >> << /Subtype /3D /Rect [0 0 9 9] >>]",
+			objs:   []string{flujoPDF("/Type /3D /Subtype /U3D /OnInstantiate 8 0 R", []byte("u3d")), flujoPDF("/Type /3D /Subtype /U3D", []byte("u3d")), flujoPDF("", []byte("gira()"))},
+			quiere: "JavaScript comentario:activar:0 {gira()}[0 0 9 9]",
+		},
+		{
+			caso:     "un fichero con nombre de los de antes, y uno que no lo tiene",
+			catalogo: "/OpenAction << /S /GoToR /F << /DOS (VIEJO.PDF) /Mac (otro) >> /Next [[" + guion("dentro de otra lista") + "] << /S /GoToR /F << /Type /Filespec >> >> << /S /Launch /Mac << /P (-x) >> >> << /S /Hide /T (solo) >> << /S /URI /URI <FEFF0068> >>] >>",
+			quiere: `GoToR documento:abrir:-1 →VIEJO.PDF sola ficheros
+				GoToR documento:abrir:-1 sola
+				Launch documento:abrir:-1 →-x sola programa
+				Hide documento:abrir:-1 →solo sola cambia
+				URI documento:abrir:-1 →h sola fuera`,
+		},
+		{
+			caso:     "los campos que no están en ninguna página, aunque den vueltas",
+			catalogo: "/AcroForm << /Fields [6 0 R] >>",
+			objs: []string{
+				"<< /T (a) /Kids [7 0 R 6 0 R] /A " + guion("de a") + " >>",
+				"<< /T (b) /Kids [6 0 R] /Parent 6 0 R /A " + guion("de b") + " >>",
+			},
+			quiere: `JavaScript campo:pulsar:-1 «a» {de a}
+				JavaScript campo:pulsar:-1 «a.b» {de b}`,
 		},
 	} {
 		d := conDestinos(t, c.catalogo, c.pagina, c.objs...)
@@ -229,6 +259,21 @@ func TestElGuionComoSeLee(t *testing.T) {
 	if sale := guionParaLeer("a\r\nb\rc\td\x00\x1be\u202ef\u200bg\u2066h\ufeff  \n"); sale != "a\nb\nc\tde\\u202ef\\u200bg\\u2066h\\ufeff" {
 		t.Errorf("%q", sale)
 	}
+	for r := rune(0x20); r < 0x2100; r++ {
+		oculto := r >= 0x200b && r <= 0x200f || r >= 0x2028 && r <= 0x202e || r >= 0x2060 && r <= 0x2069
+		quiere := "a" + string(r) + "b"
+		if r == 0x7f {
+			quiere = "ab"
+		} else if oculto {
+			quiere = fmt.Sprintf(`a\u%04xb`, r)
+		}
+		if sale := guionParaLeer("a" + string(r) + "b"); sale != quiere {
+			t.Errorf("U+%04X: %q", r, sale)
+		}
+	}
+	if sale := adondeParaLeer(strings.Repeat("ñ", maxLetrasDeAdonde+1)); sale != strings.Repeat("ñ", maxLetrasDeAdonde)+"…" {
+		t.Errorf("una dirección larga: %d letras", len([]rune(sale)))
+	}
 	// Cada guion y todos juntos tienen un tope, y lo que no cabe se dice.
 	largo := strings.Repeat("x", maxLetrasDeGuion+5)
 	objs := make([]string, 0, 60)
@@ -247,6 +292,27 @@ func TestElGuionComoSeLee(t *testing.T) {
 	}
 	if len(l) != 61 || letras != maxLetrasDeGuiones || l[60].Codigo != "" {
 		t.Errorf("%d acciones y %d letras", len(l), letras)
+	}
+}
+
+// Un documento hecho a mala idea trae las que quiera: se cuentan todas y se listan las que caben.
+func TestLasAccionesTienenTope(t *testing.T) {
+	t.Parallel()
+	muchas := strings.Repeat(guion("x")+" ", maxCadenaDeAcciones+1)
+	d := conDestinos(t, "/OpenAction << /S /Named /N /Print /Next ["+muchas+"] >>", "")
+	if n := d.AccionesPDF().Total; n != maxCadenaDeAcciones {
+		t.Errorf("de una cadena se leen %d", n)
+	}
+	honda := make([]string, 0, maxCadenaDeAcciones+5)
+	for i := range maxCadenaDeAcciones + 5 {
+		honda = append(honda, fmt.Sprintf("<< /S /JavaScript /JS (x) /Next %d 0 R >>", 7+i))
+	}
+	if n := conDestinos(t, "/OpenAction 6 0 R", "", honda...).AccionesPDF().Total; n != maxCadenaDeAcciones {
+		t.Errorf("de una cadena honda se leen %d", n)
+	}
+	anots := strings.Repeat("<< /Subtype /Link /Rect [0 0 9 9] /A "+guion("x")+" >> ", maxAcciones+3)
+	if l := conDestinos(t, "", "/Annots ["+anots+"]").AccionesPDF(); l.Total != maxAcciones+3 || len(l.Acciones) != maxAcciones {
+		t.Errorf("se cuentan %d y se listan %d", l.Total, len(l.Acciones))
 	}
 }
 
@@ -285,6 +351,7 @@ func TestQuitarAcciones(t *testing.T) {
 	}{
 		{"la primera de la cadena", CambioDeAcciones{IDs: idsDe(d, conCodigo("uno"))}, []string{"uno"}, nil},
 		{"las de en medio", CambioDeAcciones{IDs: idsDe(d, conCodigo("dos", "tres"))}, []string{"dos", "tres"}, nil},
+		{"las últimas", CambioDeAcciones{IDs: idsDe(d, conCodigo("tres", "cuatro"))}, []string{"tres", "cuatro"}, nil},
 		{"la cadena entera", CambioDeAcciones{IDs: idsDe(d, conCodigo("uno", "dos", "tres", "cuatro"))}, []string{"uno", "dos", "tres", "cuatro"}, []string{"/OpenAction"}},
 		{"una del catálogo", CambioDeAcciones{IDs: idsDe(d, conCodigo("cerrar"))}, []string{"cerrar"}, []string{"/WC"}},
 		{"las del catálogo", CambioDeAcciones{IDs: idsDe(d, conCodigo("cerrar", "imprimir"))}, []string{"cerrar", "imprimir"}, []string{"/WC", "/WP"}},
@@ -376,8 +443,8 @@ func TestQuitarAccionesQueNoPuede(t *testing.T) {
 			t.Errorf("%s: %v", c.caso, err)
 		}
 	}
-	if _, err := QuitarAccionesPDF(d, CambioDeAcciones{}); err == nil {
-		t.Error("sin decir cuáles, y no se queja")
+	if _, err := QuitarAccionesPDF(d, CambioDeAcciones{}); err == nil || errors.Is(err, errSinAcciones) {
+		t.Errorf("sin decir cuáles: %v", err)
 	}
 	// Los saltos no se van con «todas», pero sí si se piden.
 	saltos := conDestinos(t, "/OpenAction << /S /GoTo /D [4 0 R /Fit] >>", "")
@@ -420,7 +487,7 @@ func TestQuitarAccionesDeUnFirmadoPregunta(t *testing.T) {
 const plantillaConGuiones = `<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1">` +
 	`<variables><script name="util" contentType="application/x-javascript">function f() {}</script></variables>` +
 	`<field name="total"><calculate><script>sum(a)</script></calculate><validate nullTest="error"><script contentType="application/x-javascript">app.alert(1)</script></validate></field>` +
-	`<field name="boton"><event activity="click" name="e"><submit target="http://envia.example" format="xml"/></event><event activity="raro"><script contentType="application/x-javascript">raro</script></event><event activity="enter"><script/></event></field>` +
+	`<field name="boton"><event activity="click" name="e"><submit target="http://envia&#x200b;.example" format="xml"/></event><event activity="raro"><script contentType="application/x-javascript">raro</script></event><event activity="enter"><script/></event></field>` +
 	`</subform></template>`
 
 func TestLosGuionesDeUnaPlantillaXFA(t *testing.T) {
@@ -428,7 +495,7 @@ func TestLosGuionesDeUnaPlantillaXFA(t *testing.T) {
 	quiere := sinSangria(`JavaScript xfa:abrir:-1 «form1» {function f() {}} sola
 		FormCalc xfa:calcular:-1 «form1.total» {sum(a)}
 		JavaScript xfa:validar:-1 «form1.total» {app.alert(1)} avisa
-		SubmitForm xfa:pulsar:-1 «form1.boton» →http://envia.example fuera
+		SubmitForm xfa:pulsar:-1 «form1.boton» →http://envia\u200b.example fuera
 		JavaScript xfa:otro:-1 «form1.boton» {raro}`)
 	for _, c := range []struct{ caso, xfa, flujo string }{
 		{"por paquetes", "[(template) 6 0 R]", plantillaConGuiones},
@@ -455,6 +522,53 @@ func TestLosGuionesDeUnaPlantillaXFA(t *testing.T) {
 		// Lo que se queda sin nada que hacer se va; la comprobación de que no esté vacío, no.
 		if s := b.String(); strings.Contains(s, `activity="raro"`) || !strings.Contains(s, `nullTest="error"`) || !strings.Contains(s, "<calculate>") {
 			t.Errorf("%s: %s", c.caso, s)
+		}
+	}
+}
+
+// Se quita la que se dice y no otra igual, ni la del sitio de al lado.
+func TestQuitarUnaDeVariasIguales(t *testing.T) {
+	t.Parallel()
+	igual := guion("igual")
+	d := conDestinos(t,
+		"/OpenAction << /S /JavaScript /JS (igual) /Next [<< /S /JavaScript /JS (igual) /Next "+guion("otra")+" >> << /S /URI /URI (igual) >>] >> /AcroForm << /Fields [6 0 R 7 0 R] >> /Outlines << /First 8 0 R /Last 9 0 R >>",
+		"/AA << /O "+igual+" /C "+igual+" >>",
+		"<< /T (a) /FT /Btn /A "+igual+" >>", "<< /T (b) /FT /Btn /A "+igual+" >>",
+		"<< /Title (Uno) /A "+igual+" /Next 9 0 R >>", "<< /Title (Dos) /A "+igual+" /Prev 8 0 R >>")
+	todas := d.AccionesPDF().Acciones
+	if len(todas) != 10 {
+		t.Fatalf("hay %d acciones", len(todas))
+	}
+	for i, a := range todas {
+		out, err := QuitarAccionesPDF(d, CambioDeAcciones{IDs: []string{a.ID}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		quiere := make([]string, 0, len(todas))
+		for j, b := range todas {
+			if j != i {
+				quiere = append(quiere, b.String())
+			}
+		}
+		if sale := accionesDe(reabrir(t, out)); sale != strings.Join(quiere, "\n") {
+			t.Errorf("sin %s (%s) quedan\n%s", a.ID, a, sale)
+		}
+	}
+}
+
+// Una plantilla XFA comprimida se escribe en claro, y se quita de ella un guion por su nombre.
+func TestQuitarUnGuionDeUnaPlantillaComprimida(t *testing.T) {
+	t.Parallel()
+	d := conDestinos(t, "/OpenAction "+guion("uno")+" /AcroForm << /Fields [] /XFA [(template) 6 0 R] >>", "",
+		flujoPDF("/Filter [/FlateDecode] /DecodeParms [null]", comprimirFlate([]byte(plantillaConGuiones))))
+	for _, codigo := range []string{"raro", "sum(a)", "app.alert(1)"} {
+		out, err := QuitarAccionesPDF(d, CambioDeAcciones{IDs: idsDe(d, conCodigo(codigo))})
+		if err != nil {
+			t.Fatalf("%s: %v", codigo, err)
+		}
+		antes, sale := accionesDe(d), accionesDe(reabrir(t, out))
+		if strings.Contains(sale, "{"+codigo+"}") || strings.Count(sale, "\n") != strings.Count(antes, "\n")-1 {
+			t.Errorf("sin %s quedan\n%s", codigo, sale)
 		}
 	}
 }

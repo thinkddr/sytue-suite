@@ -4,18 +4,35 @@
  *
  * Lo que la web y Fyne calculan por separado y tiene que salir igual: los datos de una
  * tabla, MAYÚSCULAS/minúsculas/Título, ordenar una lista, copiar como Markdown, las
- * menciones sin enlazar y el atrás/adelante. Los casos son los JSON de `apps/fyne/apps/notes/testdata`, que leen también las pruebas de Go.
+ * menciones sin enlazar, el atrás/adelante, juntar y dividir notas, sus casillas, qué ha
+ * cambiado entre dos textos, los filtros de la búsqueda, calcular al escribir «=», el índice,
+ * reemplazar y los datos de una plantilla. Los casos son los JSON de
+ * `apps/fyne/apps/notes/testdata`, que leen también las pruebas de Go.
  */
 import './html-estatico.js';
 import { readFileSync } from 'node:fs';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { htmlAMarkdown } from './a-markdown.js';
+import { filtrarHits, type FiltroBusqueda } from './busqueda.js';
 import { acabaEnPalabra, cambiarCaja, type Caja } from './caja.js';
+import { calcular } from './calculo.js';
+import { diferencias, plegarIguales, type Linea } from './diferencias.js';
 import { alternarCasilla } from './en-nota.js';
+import { indiceHtml } from './enlaces.js';
 import { listaDe, ordenarLista, type AccionDeLista } from './listas.js';
 import { enlazarMenciones, vecesNombrada } from './menciones.js';
+import {
+  casillasATareas,
+  dividirNota,
+  juntarNotas,
+  nivelDeCorte,
+  type NotaAJuntar,
+  type Parte,
+} from './partes.js';
+import { rellenarPlantilla, type DatosDePlantilla } from './plantillas.js';
 import { SIN_RECORRIDO, pasoDe, visitar, type Lugar } from './recorrido.js';
+import { reemplazarEnHtml } from './reemplazo.js';
 import {
   csvDe,
   decimalDe,
@@ -168,4 +185,100 @@ describe('atrás y adelante', () => {
         x.adelante,
       ]);
     });
+});
+
+/** `checked=""` y `checked` son lo mismo: lo primero es como lo escribe el DOM. */
+const llano = <T>(x: T): T =>
+  JSON.parse(JSON.stringify(x).replaceAll(' checked=\\"\\"', ' checked')) as T;
+
+describe('juntar notas', () => {
+  for (const x of casos<
+    { nombre: string; notas: NotaAJuntar[]; quiere: { title: string; content: string } }[]
+  >('juntar'))
+    test(x.nombre, () => expect(llano(juntarNotas(x.notas))).toEqual(x.quiere));
+});
+
+describe('dividir una nota por sus títulos', () => {
+  for (const x of casos<
+    {
+      nombre: string;
+      titulo: string;
+      html: string;
+      nivel: number;
+      quiere: (Parte & { partes: Parte[] }) | null;
+    }[]
+  >('dividir'))
+    test(x.nombre, () => {
+      expect(nivelDeCorte(x.html)).toBe(x.nivel);
+      expect(dividirNota(x.titulo, x.html)).toEqual(x.quiere);
+    });
+});
+
+describe('las casillas de una nota, a tareas', () => {
+  for (const x of casos<
+    { nombre: string; html: string; quiere: { contenido: string; tareas: Parte[] } }[]
+  >('casillas'))
+    test(x.nombre, () => expect(llano(casillasATareas(x.html))).toEqual(x.quiere));
+});
+
+describe('qué ha cambiado', () => {
+  for (const x of casos<
+    { nombre: string; antes: string[]; ahora: string[]; quiere: Linea[]; plegadas: Linea[] }[]
+  >('diferencias'))
+    test(x.nombre, () => {
+      const d = diferencias(x.antes, x.ahora);
+      expect(d).toEqual(x.quiere);
+      expect(plegarIguales(d)).toEqual(x.plegadas);
+    });
+});
+
+test('los filtros de la búsqueda', () => {
+  const c = casos<{
+    ahora: string;
+    hits: { id: string; notebook_id: string; kind: string; updated_at: string }[];
+    casos: (FiltroBusqueda & { quiere: string[] })[];
+  }>('filtro_busqueda');
+  for (const { quiere, ...f } of c.casos)
+    expect([f, filtrarHits(c.hits, f, Date.parse(c.ahora)).map((h) => h.id)]).toEqual([f, quiere]);
+});
+
+test('calcular al escribir =', () => {
+  for (const x of casos<{ antes: string; decimal: string; quiere: string | null }[]>('calculo'))
+    expect([x.antes, calcular(x.antes, x.decimal)]).toEqual([x.antes, x.quiere]);
+});
+
+describe('el índice de una nota', () => {
+  const c = casos<{ url: string; casos: { nombre: string; html: string; quiere: string }[] }>(
+    'indice',
+  );
+  for (const x of c.casos) test(x.nombre, () => expect(indiceHtml(x.html, c.url)).toBe(x.quiere));
+});
+
+describe('reemplazar en el cuerpo de una nota', () => {
+  for (const x of casos<
+    {
+      nombre: string;
+      html: string;
+      buscar: string;
+      por: string;
+      mayus: boolean;
+      veces: number;
+      quiere: string;
+    }[]
+  >('reemplazo'))
+    test(x.nombre, () =>
+      expect(reemplazarEnHtml(x.html, x.buscar, x.por, x.mayus)).toEqual({
+        html: x.quiere,
+        veces: x.veces,
+      }),
+    );
+});
+
+describe('los datos de una plantilla propia', () => {
+  const c = casos<{
+    datos: DatosDePlantilla;
+    casos: { nombre: string; texto: string; html: boolean; quiere: string }[];
+  }>('plantilla_datos');
+  for (const x of c.casos)
+    test(x.nombre, () => expect(rellenarPlantilla(x.texto, c.datos, x.html)).toBe(x.quiere));
 });

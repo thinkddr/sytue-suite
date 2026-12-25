@@ -6,8 +6,10 @@ package pdf
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -571,5 +573,152 @@ func TestUnTextoQueNoSeSabeEscribir(t *testing.T) {
 	m := cambiado(t, d, ComentarioCambiado{Rect: &[4]float64{20, 20, 340, 100}})
 	if ad := m.comentariosEnumerados()[0].dict; ad["AP"].(pdfDict)["N"] != dibujo {
 		t.Error("al estirarlo pierde su dibujo")
+	}
+}
+
+// gruposDe dice de cada comentario con quién va, y con «r» si es que le contesta.
+func gruposDe(d *PDFDoc) string {
+	var b strings.Builder
+	for _, a := range d.AnotacionesDelDocumento() {
+		switch {
+		case a.RespuestaA == nil:
+			b.WriteString("- ")
+		case a.Grupo:
+			fmt.Fprintf(&b, "%d ", *a.RespuestaA)
+		default:
+			fmt.Fprintf(&b, "r%d ", *a.RespuestaA)
+		}
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func enGrupo(indice, con int) ComentarioCambiado {
+	return ComentarioCambiado{Indice: indice, Grupo: &con}
+}
+
+func TestAgruparYDesagruparComentarios(t *testing.T) {
+	t.Parallel()
+	cuadro := func(x float64) Anotacion {
+		return Anotacion{Tipo: AnotRectangulo, Rect: [4]float64{x, 20, x + 30, 50}, Color: azulDeComentario}
+	}
+	d := comentado(t, paginaEnBlanco(t, "0 0 400 300", 0), cuadro(20), cuadro(60), cuadro(100), cuadro(140))
+	antes := pintadaRGBA(t, d.buf)
+	d = cambiado(t, d, enGrupo(0, 1), enGrupo(2, 1))
+	if g := gruposDe(d); g != "1 - 1 -" {
+		t.Fatalf("van %q", g)
+	}
+	if !bytes.Equal(pintadaRGBA(t, d.buf).Pix, antes.Pix) {
+		t.Error("agrupar cambia lo que se ve")
+	}
+	// Con otro más, y el principal pasa a ser él: los que iban con el de antes van con el nuevo.
+	d = cambiado(t, d, enGrupo(0, 3), enGrupo(1, 3), enGrupo(2, 3))
+	if g := gruposDe(d); g != "3 3 3 -" {
+		t.Fatalf("van %q", g)
+	}
+	out, err := ResponderAAnotacionPDF(d, 1, "vale", "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d = reabrir(t, out)
+	if r := d.comentariosParaResumir(); len(r) != 1 || len(r[0].respuestas) != 1 || r[0].respuestas[0].hondo != 1 {
+		t.Errorf("el resumen dice %+v", r)
+	}
+	m := cambiado(t, d, enGrupo(0, -1), enGrupo(1, -1), enGrupo(2, -1), enGrupo(3, -1))
+	if g := gruposDe(m); g != "- - - - r1" {
+		t.Errorf("sueltos van %q", g)
+	}
+	if ad := m.comentariosEnumerados()[0].dict; ad["RT"] != nil || ad["IRT"] != nil {
+		t.Errorf("queda %v", ad)
+	}
+	for nombre, c := range map[string][]ComentarioCambiado{
+		"consigo":                    {enGrupo(3, 3)},
+		"con uno que no hay":         {enGrupo(3, 5)},
+		"con uno que ya va con otro": {enGrupo(3, 0)},
+		"una respuesta":              {enGrupo(4, 3)},
+		"con una respuesta":          {enGrupo(3, 4)},
+		"en redondo":                 {enGrupo(0, -1), enGrupo(3, 0), enGrupo(0, 3)},
+	} {
+		if _, err := CambiarComentariosPDF(d, c); err == nil {
+			t.Errorf("se agrupa %s", nombre)
+		}
+	}
+	otra := cuadro(20)
+	otra.Pagina = 1
+	if _, err := CambiarComentariosPDF(comentado(t, paginasDePrueba(t, 2), cuadro(20), otra), []ComentarioCambiado{enGrupo(0, 1)}); err == nil {
+		t.Error("se agrupan de dos páginas")
+	}
+}
+
+// A uno escrito dentro de la lista de la página no se le puede apuntar: pasa a ser un objeto. Si
+// ya estaba firmado, eso es cambiarlo.
+func TestAgruparConUnoEscritoEnLaPagina(t *testing.T) {
+	t.Parallel()
+	uno := "<< /Type /Annot /Subtype /Square /Rect [20 20 80 60] /F 4 /C [0.8 0 0] >>"
+	d, err := LeerPDF(pdfConContenido(t, "", "/Annots ["+uno+uno+"]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	verde := [3]float64{0, 0.6, 0}
+	m := cambiado(t, d, enGrupo(1, 0), ComentarioCambiado{Color: &verde})
+	if g := gruposDe(m); g != "- 0" {
+		t.Errorf("van %q", g)
+	}
+	if a := m.AnotacionesDelDocumento(); a[0].Color == nil || *a[0].Color != verde || *a[1].Color == verde {
+		t.Errorf("%+v", a)
+	}
+	// Y uno que es un objeto propio, con el que está escrito en la página.
+	m, err = LeerPDF(pdfConContenido(t, "", "/Annots ["+uno+" 5 0 R]", uno))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := gruposDe(cambiado(t, m, enGrupo(1, 0))); g != "- 0" {
+		t.Errorf("van %q", g)
+	}
+	certPEM, clavePEM := identidadDePrueba(t)
+	firmado, err := FirmarIncrementalPDF(d, OpcionesFirma{CertificadoPEM: certPEM, ClavePEM: clavePEM, Nombre: "Ana"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := comentado(t, reabrir(t, firmado), Anotacion{Tipo: AnotNota, Rect: [4]float64{50, 10, 70, 30}, Texto: "nueva"})
+	i := slices.IndexFunc(f.AnotacionesDelDocumento(), func(a AnotacionLeida) bool { return a.Texto == "nueva" })
+	if _, err := CambiarComentariosPDF(f, []ComentarioCambiado{enGrupo(i, 0)}); !errors.Is(err, ErrInvalidaFirmas) {
+		t.Errorf("firmado, no pregunta: %v", err)
+	}
+}
+
+func TestLosBloqueadosNoSeAgrupan(t *testing.T) {
+	t.Parallel()
+	uno := "<< /Type /Annot /Subtype /Square /Rect [20 20 80 60] /F "
+	for bandera, vale := range map[string]bool{"4": true, "68": false, "132": false, "516": true} {
+		d, err := LeerPDF(pdfConContenido(t, "", "/Annots [5 0 R 6 0 R]", uno+bandera+" >>", uno+"4 >>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := CambiarComentariosPDF(d, []ComentarioCambiado{enGrupo(0, 1)}); (err == nil) != vale {
+			t.Errorf("/F %s: %v", bandera, err)
+		}
+	}
+}
+
+// Dos que se apuntan uno a otro: uno abre el hilo, o no se vería ninguno. Y el que dice ir en
+// grupo con uno que no está va solo.
+func TestLosQueSeApuntanEnRedondo(t *testing.T) {
+	t.Parallel()
+	uno := "<< /Type /Annot /Subtype /Square /Rect [20 20 80 60] /F 4 /RT /Group /IRT "
+	d, err := LeerPDF(pdfConContenido(t, "", "/Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R]",
+		uno+"6 0 R >>", uno+"7 0 R >>", uno+"6 0 R >>", uno+"99 0 R >>", uno+"9 0 R >>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g := gruposDe(d); g != "1 - 1 - -" {
+		t.Errorf("van %q", g)
+	}
+	for i, a := range d.AnotacionesDelDocumento() {
+		if a.Grupo != (a.RespuestaA != nil) {
+			t.Errorf("%d: %+v", i, a)
+		}
+	}
+	if r := d.comentariosParaResumir(); len(r) != 3 {
+		t.Errorf("el resumen cuenta %d", len(r))
 	}
 }

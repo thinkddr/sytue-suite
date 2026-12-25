@@ -92,6 +92,22 @@ func (l *letrero) letraPara(r rune, t rotulado) int {
 	return -1
 }
 
+// lasQueFaltan son los caracteres de un texto que no se pueden escribir, y los que hay sin contar
+// los espacios.
+func (l *letrero) lasQueFaltan(texto string) (sin, letras int) {
+	t := rotulado{cjk: cjkDe(texto)}
+	for _, r := range texto {
+		if unicode.IsSpace(r) || noSeEscribe(r) || unicode.Is(unicode.Variation_Selector, r) {
+			continue
+		}
+		letras++
+		if l.letraPara(r, t) < 0 {
+			sin++
+		}
+	}
+	return sin, letras
+}
+
 // enColeccion dice si esa tabla de Adobe tiene el carácter.
 func enColeccion(tabla string, r rune) bool {
 	codigo, bytes := uint32(r), 2 //nolint:gosec // G115: una runa no es negativa

@@ -86,6 +86,9 @@ func changeFieldsOperation(doc *PDFDoc, operation string, input FormOperationInp
 	return formPDFResult(data), err
 }
 
+// FormFields are the fields that ApplyFormOperation reads.
+var FormFields = []string{"op", "pagina", "campos", "valores", "ocultar", "imagenes", "restablecer", "formato"}
+
 // ApplyFormOperation is the single dispatcher for the form operations and for taking
 // comments in and out, which travel in the same formats. It calls the maintained PDF editor and XFDF codec directly.
 func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationResult, error) {
@@ -113,7 +116,7 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 	case "crear", "cambiar", "ordenar", "duplicar", "aplanar":
 		return changeFieldsOperation(doc, operation, input)
 	case "rellenar", "calcular":
-		return valuesOperation(doc, operation, input.Fields["valores"])
+		return valuesOperation(doc, operation, input.Fields)
 	case "importar-datos":
 		return importFormOperation(doc, input)
 	case "restablecer":
@@ -132,11 +135,25 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 	}
 }
 
-// valuesOperation fills the form, or with `calcular` only says what its totals would be.
-func valuesOperation(doc *PDFDoc, operation, raw string) (FormOperationResult, error) {
+// valuesOperation fills the form, hides (true) or shows (false) the fields in `ocultar` and puts
+// in each field of `imagenes` its image file in base64, or takes it away if empty. With
+// `calcular` it only says what its totals would be.
+func valuesOperation(doc *PDFDoc, operation string, fields map[string]string) (FormOperationResult, error) {
 	var values map[string]string
-	if err := DecodeOperationJSON(raw, "valores", &values); err != nil {
+	if err := DecodeOperationJSON(fields["valores"], "valores", &values); err != nil {
 		return FormOperationResult{}, err
+	}
+	var hidden map[string]bool
+	if strings.TrimSpace(fields["ocultar"]) != "" {
+		if err := DecodeOperationJSON(fields["ocultar"], "ocultar", &hidden); err != nil {
+			return FormOperationResult{}, err
+		}
+	}
+	var images map[string][]byte
+	if strings.TrimSpace(fields["imagenes"]) != "" {
+		if err := DecodeOperationJSON(fields["imagenes"], "imagenes", &images); err != nil {
+			return FormOperationResult{}, err
+		}
 	}
 	if operation == "calcular" {
 		preview, err := doc.CalcularFormulario(values)
@@ -145,7 +162,7 @@ func valuesOperation(doc *PDFDoc, operation, raw string) (FormOperationResult, e
 		}
 		return formJSONResult(preview)
 	}
-	data, err := RellenarFormularioPDF(doc, values)
+	data, err := rellenarTodo(doc, loRellenado{valores: values, ocultos: hidden, imagenes: images})
 	return formPDFResult(data), err
 }
 

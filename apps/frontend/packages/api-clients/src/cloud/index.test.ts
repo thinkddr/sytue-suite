@@ -36,6 +36,28 @@ test('listProjects desenvuelve {projects:[...]}', async () => {
   expect(out[0]!.id).toBe('p1');
 });
 
+test('el historial de despliegues va por páginas: manda el cursor y dice por dónde sigue', async () => {
+  const pedidas: string[] = [];
+  const c = new CloudClient({
+    baseUrl: 'https://cloud.test',
+    auth: { getAccessToken: () => 'tok' },
+    fetchImpl: (async (url: string | URL) => {
+      pedidas.push(new URL(url).search);
+      return new Response(JSON.stringify({ deployments: [{ id: 'd' }], next_cursor: 'sigue' }));
+    }) as unknown as typeof fetch,
+  });
+  expect(await c.listDeploymentsPage('p1', { limit: 30 })).toEqual({
+    deployments: [{ id: 'd' } as never],
+    nextCursor: 'sigue',
+  });
+  await c.listDeploymentsPage('p1', { limit: 30, cursor: 'a b' });
+  expect(pedidas).toEqual(['?limit=30', '?limit=30&cursor=a+b']);
+  expect(await clientReturning({ deployments: null }).listDeploymentsPage('p1')).toEqual({
+    deployments: [],
+    nextCursor: '',
+  });
+});
+
 test('listDeployments desenvuelve {deployments:[...]} e ignora next_cursor', async () => {
   const c = clientReturning({
     deployments: [{ id: 'd1', projectId: 'p1', env: 'production', status: 'ready', createdAt: '' }],
@@ -320,6 +342,7 @@ test('Deployment y ManagedService declaran los campos que serializa Go', async (
     status: 'ready',
     config: {},
     target: 'production',
+    last_error: '',
     created_at: 't',
     updated_at: 't',
   };

@@ -16,7 +16,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -44,6 +43,9 @@ type AplicacionDriveConfig struct {
 	// AlRetener, si está, sabe en el hilo de la interfaz que la puerta se paró en la
 	// fuente retenida.
 	AlRetener func()
+	// Franja: la app enseña su puerta encima de lo que sigue a la vista (el editor de la
+	// ofimática, la galería de Photos), y no en su lugar.
+	Franja bool
 }
 
 // AplicacionDrive es el Drive de la bóveda de una app. Sus métodos se llaman desde
@@ -102,6 +104,7 @@ func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
 			return ui.NuevaPaginaSinSesionCon(translate, func() { go func() { _ = suite.Entrar(context.Background()) }() })
 		},
 		sinVaciar: cfg.SinSoltar,
+		franja:    cfg.Franja,
 	}
 	host.puerta = func(lista func(context.Context, *pqvault.Vault)) (puertaDrive, error) {
 		puerta, err := PuertaDriveDeSesion(suite, translate, lista)
@@ -113,6 +116,9 @@ func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
 			puerta.cfg.SinVaciar = true
 		}
 		puerta.cfg.AlRetener = cfg.AlRetener
+		if cfg.Franja {
+			puerta.enFranja()
+		}
 		return puerta, nil
 	}
 	suite.AlCambiar(func(sesion.Estado) { fyne.Do(host.adoptar) })
@@ -179,6 +185,8 @@ type anfitrionDrive struct {
 	sinSesion func() fyne.CanvasObject
 	// sinVaciar: un fallo de carga solo deja reintentar (AplicacionDriveConfig.SinSoltar).
 	sinVaciar bool
+	// franja: lo que se enseña va encima de otra cosa (AplicacionDriveConfig.Franja).
+	franja bool
 
 	owner   auth.IdentitySnapshot
 	inside  bool
@@ -466,11 +474,11 @@ func (h *anfitrionDrive) inicializada(life context.Context, owner auth.IdentityS
 func (h *anfitrionDrive) fallarAbierta(err error) {
 	h.fallo = err
 	h.fallar(err)
-	vacio, ok := h.slot.Objects[0].(*ui.Vacio)
+	aviso, ok := h.slot.Objects[0].(*ui.Desbloqueo)
 	if !ok || h.sinVaciar {
 		return
 	}
-	conVaciarSiArregla(vacio, err, h.translate, h.pedirVaciado)
+	conVaciarSiArregla(aviso, err, h.translate, h.pedirVaciado)
 }
 
 // pedirVaciado enseña la confirmación de vaciar, con su casilla obligatoria
@@ -479,7 +487,7 @@ func (h *anfitrionDrive) pedirVaciado() {
 	if h.cerrado || h.ocupado || h.life == nil {
 		return
 	}
-	h.enseñar(confirmacionVaciar(h.translate, clavesVaciar("drive", false), h.vaciar, func() { h.fallarAbierta(h.fallo) }))
+	h.enseñar(confirmacionVaciar(h.translate, "drive", false, h.vaciar, func() { h.fallarAbierta(h.fallo) }))
 }
 
 // vaciar abre la puerta vaciando: suelta la fuente del servidor en el mismo paso (AlVaciar) y
@@ -499,10 +507,9 @@ func (h *anfitrionDrive) fallar(err error) {
 	h.soltarBoveda()
 	// El código corto (drive.import.row_heads, http.409…) debajo del aviso: sin él,
 	// en producción no había forma de saber qué comprobación lo rechazó. Una fusión en
-	// curso no es un fallo: se dice sin rojo (vacioDeFallo).
-	vacio := vacioDeFallo(h.translate, "el Drive de la bóveda", err)
-	vacio.Accion = ui.NuevoBoton(h.translate("action.retry"), h.reintentar)
-	h.enseñar(vacio)
+	// curso no es un fallo: se dice sin rojo (PantallaDeFallo).
+	aviso := PantallaDeFallo(h.translate, "drive", "el Drive de la bóveda", err)
+	h.enseñar(aviso.Con(botonDesbloqueo(h.translate("action.retry"), ui.Primario, h.franja, h.reintentar)))
 	if h.estado != nil {
 		h.estado(ApplicationFailed, err)
 	}
@@ -552,10 +559,13 @@ func (h *anfitrionDrive) cerrar() {
 }
 
 func (h *anfitrionDrive) enseñarCargando() {
-	h.enseñar(container.NewBorder(nil, widget.NewProgressBarInfinite(), nil, nil, ui.NuevoVacio(h.translate("state.loading"), "")))
+	h.enseñar(PantallaAbriendo(h.translate, "drive"))
 }
 
 func (h *anfitrionDrive) enseñar(object fyne.CanvasObject) {
+	if d, ok := object.(*ui.Desbloqueo); ok {
+		d.Franja = h.franja
+	}
 	h.slot.Objects = []fyne.CanvasObject{object}
 	h.slot.Refresh()
 	ui.RecolocarBarraSuite(h.slot)

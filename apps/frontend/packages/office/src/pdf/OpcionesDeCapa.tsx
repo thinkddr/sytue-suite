@@ -9,6 +9,7 @@
  */
 import { useId } from 'preact/hooks';
 import type { DocsKey, DocsT } from '../i18n';
+import type { Pagina } from './api';
 import { CAMPO, CampoDePaginas, Etiquetado, usePaso } from './camposDeDialogo';
 import { admiteFichero, cuentaLaCapa, posicionesDeCapa, type Capa } from './visor';
 
@@ -32,6 +33,7 @@ export function OpcionesDeCapa({
   op,
   conFichero,
   total,
+  hojas,
   campos,
   onOpciones,
 }: {
@@ -40,6 +42,7 @@ export function OpcionesDeCapa({
   /** Se hace con una imagen o un PDF, y no con un texto. */
   conFichero: boolean;
   total: number;
+  hojas: readonly Pagina[];
   campos: Record<string, string>;
   /** Los campos que se suman a `{op, texto}`, pasados antes por `camposDeCapa`. */
   onOpciones: (campos: Record<string, string>) => void;
@@ -117,6 +120,7 @@ export function OpcionesDeCapa({
         <CampoDePaginas
           t={t}
           total={total}
+          hojas={hojas}
           valor={campos.paginas ?? ''}
           onValor={(v) => poner('paginas', v)}
           class="col-span-2 min-w-0"

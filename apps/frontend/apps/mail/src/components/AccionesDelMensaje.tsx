@@ -9,7 +9,17 @@
  */
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, Dropdown, Icon, InlineHelp, MenuItem, Modal, Spinner, useToast } from '@sytue/ui';
+import {
+  Button,
+  Dropdown,
+  Icon,
+  IconButton,
+  InlineHelp,
+  MenuItem,
+  Modal,
+  Spinner,
+  useToast,
+} from '@sytue/ui';
 import { RutasZip, nombreDelZip, zipAlmacenado } from '@sytue/ui/browser/zip';
 import { paginasDePdf } from '../client/paginasPdf.js';
 import type { T } from '../i18n/index.js';
@@ -17,6 +27,7 @@ import type { EnlaceEnganoso } from '../lib/revisarHtml.js';
 import { partirOriginal, type Original } from '../lib/original.js';
 import { TOPE_TEXTO, TOPE_VISTA, tipoDeVista, tipoReal } from '../lib/vistaPrevia.js';
 import { Glyph } from './glyphs.js';
+import { useCopiar } from './useCopiar.js';
 
 /** Un adjunto del que se pueden pedir sus bytes, venga de donde venga. */
 export interface AdjuntoLegible {
@@ -76,13 +87,29 @@ export function BotonCodigo({ t, codigo }: { t: T; codigo: string }): JSX.Elemen
 }
 
 /** Guarda en Descargas algo que ya está en la página. */
-function guardar(datos: Blob, nombre: string): void {
+export function guardar(datos: Blob, nombre: string): void {
   const url = URL.createObjectURL(datos);
   const enlace = document.createElement('a');
   enlace.href = url;
   enlace.download = nombre;
   enlace.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** Baja un adjunto y, si no se puede, lo dice. `yaLeido` evita leerlo otra vez. */
+export function useGuardarAdjunto(t: T): (a: AdjuntoLegible, yaLeido?: Blob | null) => void {
+  const toast = useToast();
+  return (a, yaLeido = null) => {
+    Promise.resolve(yaLeido ?? a.leer()).then(
+      (datos) => guardar(datos, a.name),
+      () =>
+        toast.notify({
+          tone: 'danger',
+          title: t('reader.downloadFailed'),
+          description: t('reader.downloadFailedDescription', { name: a.name }),
+        }),
+    );
+  };
 }
 
 /**
@@ -162,6 +189,41 @@ export function BotonVer({
   );
 }
 
+const SIN_ADJUNTOS: readonly AdjuntoLegible[] = [];
+
+/** ¿Está el foco en algo que usa las flechas para desplazarse de lado, o para escribir? */
+function seDesplazaDeLado(desde: EventTarget | null): boolean {
+  if (desde instanceof HTMLElement && desde.matches('input,textarea,select')) return true;
+  for (let el = desde instanceof HTMLElement ? desde : null; el; el = el.parentElement)
+    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX))
+      return true;
+  return false;
+}
+
+/** Un fallo al abrir, con su salida. */
+function NoSePudo({
+  t,
+  texto,
+  alReintentar,
+}: {
+  t: T;
+  texto: string;
+  alReintentar: (() => void) | null;
+}): JSX.Element {
+  return (
+    <div class="flex flex-col items-center gap-3 py-8">
+      <p role="alert" class="text-text-muted text-center text-sm">
+        {texto}
+      </p>
+      {alReintentar ? (
+        <Button size="sm" variant="secondary" onClick={alReintentar}>
+          {t('common.retry')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 type Vista =
   | { estado: 'cargando' }
   | { estado: 'fallo' | 'grande' }
@@ -176,13 +238,39 @@ type Vista =
 export function VistaPrevia({
   t,
   adjunto,
+  todos = SIN_ADJUNTOS,
+  onVer,
   onClose,
 }: {
   t: T;
   adjunto: AdjuntoLegible | null;
+  /** Entre cuáles se pasa con las flechas; los que no se pueden ver se saltan. */
+  todos?: readonly AdjuntoLegible[];
+  onVer?: (a: AdjuntoLegible) => void;
   onClose: () => void;
 }): JSX.Element {
-  const toast = useToast();
+  const bajar = useGuardarAdjunto(t);
+  const [intento, setIntento] = useState(0);
+  const visibles = todos.filter((a) => tipoDeVista(a.name, a.type));
+  const sitio = adjunto ? visibles.indexOf(adjunto) : -1;
+  const pasar = (paso: number): void => {
+    const otro = visibles[sitio + paso];
+    if (sitio >= 0 && otro) onVer?.(otro);
+  };
+  const pasarRef = useRef(pasar);
+  pasarRef.current = pasar;
+  const abierta = adjunto !== null;
+  useEffect(() => {
+    if (!abierta) return;
+    const alTeclear = (e: KeyboardEvent): void => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || seDesplazaDeLado(e.target)) return;
+      e.preventDefault();
+      pasarRef.current(e.key === 'ArrowLeft' ? -1 : 1);
+    };
+    document.addEventListener('keydown', alTeclear);
+    return () => document.removeEventListener('keydown', alTeclear);
+  }, [abierta]);
   const [vista, setVista] = useState<Vista>({ estado: 'cargando' });
   const datos = useRef<Blob | null>(null);
   useEffect(() => {
@@ -224,20 +312,7 @@ export function VistaPrevia({
       corte.abort();
       for (const u of urls) URL.revokeObjectURL(u);
     };
-  }, [adjunto]);
-
-  function descargar(): void {
-    if (!adjunto) return;
-    Promise.resolve(datos.current ?? adjunto.leer()).then(
-      (d) => guardar(d, adjunto.name),
-      () =>
-        toast.notify({
-          tone: 'danger',
-          title: t('reader.downloadFailed'),
-          description: t('reader.downloadFailedDescription', { name: adjunto.name }),
-        }),
-    );
-  }
+  }, [adjunto, intento]);
 
   return (
     <Modal
@@ -247,10 +322,35 @@ export function VistaPrevia({
       size="xl"
       footer={
         <>
+          {sitio >= 0 && visibles.length > 1 ? (
+            <span class="me-auto flex items-center gap-1 max-md:mx-auto">
+              <IconButton
+                label={t('reader.previewPrevious')}
+                disabled={sitio === 0}
+                onClick={() => pasar(-1)}
+              >
+                <Icon name="chevronLeft" size={18} />
+              </IconButton>
+              <span class="text-text-muted text-sm tabular-nums" aria-live="polite">
+                {sitio + 1} / {visibles.length}
+              </span>
+              <IconButton
+                label={t('reader.previewNext')}
+                disabled={sitio === visibles.length - 1}
+                onClick={() => pasar(1)}
+              >
+                <Icon name="chevronRight" size={18} />
+              </IconButton>
+            </span>
+          ) : null}
           <Button variant="ghost" onClick={onClose}>
             {t('common.close')}
           </Button>
-          <Button variant="primary" leadingIcon={<Glyph name="download" />} onClick={descargar}>
+          <Button
+            variant="primary"
+            leadingIcon={<Glyph name="download" />}
+            onClick={() => adjunto && bajar(adjunto, datos.current)}
+          >
             {t('settings.download')}
           </Button>
         </>
@@ -262,9 +362,11 @@ export function VistaPrevia({
         </div>
       ) : null}
       {vista.estado === 'fallo' || vista.estado === 'grande' ? (
-        <p role="alert" class="text-text-muted py-8 text-center text-sm">
-          {vista.estado === 'grande' ? t('reader.previewTooBig') : t('reader.previewFailed')}
-        </p>
+        <NoSePudo
+          t={t}
+          texto={vista.estado === 'grande' ? t('reader.previewTooBig') : t('reader.previewFailed')}
+          alReintentar={vista.estado === 'fallo' ? () => setIntento((n) => n + 1) : null}
+        />
       ) : null}
       {vista.estado === 'texto' ? (
         <>
@@ -330,6 +432,8 @@ export function OriginalDelMensaje({
   onClose: () => void;
 }): JSX.Element {
   const [original, setOriginal] = useState<Original | 'fallo' | null>(null);
+  const [intento, setIntento] = useState(0);
+  const copiar = useCopiar();
   useEffect(() => {
     setOriginal(null);
     if (!leer) return;
@@ -344,7 +448,7 @@ export function OriginalDelMensaje({
     return () => {
       vigente = false;
     };
-  }, [leer]);
+  }, [leer, intento]);
   return (
     <Modal
       open={leer !== null}
@@ -362,13 +466,26 @@ export function OriginalDelMensaje({
           <Spinner size={24} label={t('common.loading')} />
         </div>
       ) : original === 'fallo' ? (
-        <p role="alert" class="text-text-muted py-8 text-center text-sm">
-          {t('reader.previewFailed')}
-        </p>
+        <NoSePudo
+          t={t}
+          texto={t('reader.previewFailed')}
+          alReintentar={() => setIntento((n) => n + 1)}
+        />
       ) : (
         <div class="flex flex-col gap-4">
           <section>
-            <h3 class="text-text mb-1.5 text-sm font-semibold">{t('reader.sourceHeaders')}</h3>
+            <div class="mb-1.5 flex items-center justify-between gap-2">
+              <h3 class="text-text text-sm font-semibold">{t('reader.sourceHeaders')}</h3>
+              <Button
+                size="xs"
+                variant="ghost"
+                class="pointer-coarse:min-h-[max(44px,2.75rem)]"
+                leadingIcon={<Icon name="copies" size={14} />}
+                onClick={() => void copiar(original.cabeceras)}
+              >
+                {t('reader.copyHeaders')}
+              </Button>
+            </div>
             <Escrito texto={original.cabeceras} rotulo={t('reader.sourceHeaders')} />
           </section>
           {original.cuerpo ? (
@@ -405,6 +522,7 @@ export function MenuDelMensaje({
   onReenviarAdjunto,
   onUsarComoNuevo,
   onVerOriginal,
+  onEnlaces,
 }: {
   t: T;
   /** Lee lo seleccionado del mensaje en este momento. */
@@ -413,6 +531,8 @@ export function MenuDelMensaje({
   onReenviarAdjunto: (() => void) | null;
   onUsarComoNuevo: (() => void) | null;
   onVerOriginal: (() => void) | null;
+  /** «Enlaces de este mensaje»: a dónde llevan, sin abrirlos. */
+  onEnlaces: (() => void) | null;
 }): JSX.Element {
   // Se lee ANTES de abrir el menú: al mover el foco a él, el navegador puede soltarla.
   const [citado, setCitado] = useState('');
@@ -434,25 +554,44 @@ export function MenuDelMensaje({
           />
         )}
       >
-        {/* Apagado sin nada seleccionado, y no escondido: así se sabe que existe. */}
-        <MenuItem icon={<Glyph name="quote" />} disabled={!citado} onClick={() => onCitar(citado)}>
-          {t('reader.quoteSelection')}
-        </MenuItem>
-        {onReenviarAdjunto ? (
-          <MenuItem icon={<Glyph name="paperclip" />} onClick={onReenviarAdjunto}>
-            {t('reader.forwardAttachment')}
-          </MenuItem>
-        ) : null}
-        {onUsarComoNuevo ? (
-          <MenuItem icon={<Glyph name="compose" />} onClick={onUsarComoNuevo}>
-            {t('reader.useAsNew')}
-          </MenuItem>
-        ) : null}
-        {onVerOriginal ? (
-          <MenuItem icon={<Icon name="code" size={16} />} onClick={onVerOriginal}>
-            {t('reader.viewSource')}
-          </MenuItem>
-        ) : null}
+        {(cerrar) => (
+          <>
+            {/* Apagado sin nada seleccionado, y no escondido: así se sabe que existe. */}
+            <MenuItem
+              icon={<Glyph name="quote" />}
+              disabled={!citado}
+              onClick={() => onCitar(citado)}
+            >
+              {t('reader.quoteSelection')}
+            </MenuItem>
+            {onReenviarAdjunto ? (
+              <MenuItem icon={<Glyph name="paperclip" />} onClick={onReenviarAdjunto}>
+                {t('reader.forwardAttachment')}
+              </MenuItem>
+            ) : null}
+            {onUsarComoNuevo ? (
+              <MenuItem icon={<Glyph name="compose" />} onClick={onUsarComoNuevo}>
+                {t('reader.useAsNew')}
+              </MenuItem>
+            ) : null}
+            {onEnlaces ? (
+              <MenuItem
+                icon={<Icon name="link" size={16} />}
+                onClick={() => {
+                  cerrar();
+                  onEnlaces();
+                }}
+              >
+                {t('links.action')}
+              </MenuItem>
+            ) : null}
+            {onVerOriginal ? (
+              <MenuItem icon={<Icon name="code" size={16} />} onClick={onVerOriginal}>
+                {t('reader.viewSource')}
+              </MenuItem>
+            ) : null}
+          </>
+        )}
       </Dropdown>
     </span>
   );

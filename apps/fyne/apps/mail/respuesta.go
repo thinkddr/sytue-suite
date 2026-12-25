@@ -5,6 +5,7 @@ package mail
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
@@ -47,12 +48,21 @@ type Borrador struct {
 	// aún no tiene. Viaja con el borrador para que reabrirlo —al volver a la cuenta,
 	// al deshacer un envío— siga escribiendo en la misma y no deje otra huérfana.
 	Copia string `json:"-"`
+	// CopiaPropia es la dirección que puso «Copia para mí» al empezar: por sí sola no es
+	// nada escrito.
+	CopiaPropia string `json:"-"`
+	// Rutas son ficheros de este equipo que se adjuntan al abrir el redactor
+	// (AdjuntarANuevo); desde ahí son Adjuntos.
+	Rutas []string `json:"-"`
 }
 
 // ConContenido dice si hay algo que perder: sin nada escrito, cerrar no guarda ni
 // pregunta (`hasContent`).
 func (b Borrador) ConContenido() bool {
-	return strings.TrimSpace(b.Para+b.Cc+b.Cco+b.Asunto+b.Cuerpo+b.HTML) != "" || len(b.Adjuntos) > 0 || len(b.Drive) > 0
+	propia := mismaDireccion(b.CopiaPropia)
+	return strings.TrimSpace(b.Asunto+b.Cuerpo+b.HTML) != "" || len(b.Adjuntos) > 0 || len(b.Drive) > 0 ||
+		slices.ContainsFunc(slices.Concat(fichasDe(b.Para), fichasDe(b.Cc), fichasDe(b.Cco)),
+			func(f string) bool { return propia == "" || correoDe(f) != propia })
 }
 
 // Los prefijos NO se traducen: son los que entienden todos los clientes de correo, y

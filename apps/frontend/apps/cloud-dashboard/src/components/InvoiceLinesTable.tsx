@@ -13,7 +13,7 @@ import type { Locale } from '@sytue/i18n';
 import type { InvoiceLine } from '../lib/cloud.js';
 import { metricLabel, useT } from '../i18n/index.js';
 import { metricUnit } from '../lib/pricing.js';
-import { formatEur, formatNumber } from '../lib/format.js';
+import { formatEur, formatPrecio, formatNumber } from '../lib/format.js';
 
 /** La fila de la cuota del plan: no es una métrica, y ninguna puede llamarse así. */
 const CUOTA = ' cuota';
@@ -51,7 +51,7 @@ export default function InvoiceLinesTable({
       key: 'price',
       header: t('invoice.col.unitPrice'),
       align: 'end',
-      cell: (l) => (l.metric === CUOTA ? '' : formatEur(locale, l.unitPriceEur)),
+      cell: (l) => (l.metric === CUOTA ? '' : formatPrecio(locale, l.unitPriceEur)),
     },
     {
       key: 'subtotal',

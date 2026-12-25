@@ -164,7 +164,13 @@ test('«Imprimir» del menú compone el hilo entero, plegados incluidos, en un m
 
 test('en solo lectura se sigue pudiendo imprimir, con un botón propio', async () => {
   const host = await montar(true);
-  expect(host.querySelector('[aria-label="Más acciones"]')).toBeNull();
+  // El menú de solo lectura no lleva nada que cambie el buzón.
+  await act(async () => host.querySelector<HTMLElement>('[aria-label="Más acciones"]')?.click());
+  const menu = Array.from(document.querySelectorAll('[role="menuitem"]')).map(
+    (el) => el.textContent ?? '',
+  );
+  expect(menu).toContain('Buscar en la conversación');
+  expect(menu.join()).not.toMatch(/spam|no leíd|Bloquear|regla|importante|Recordármelo/i);
   await act(async () => host.querySelector<HTMLElement>('[aria-label="Imprimir"]')?.click());
   const marco = await marcoDeImpresion();
   expect(marco.getAttribute('srcdoc')).toContain('Primera parte del hilo');

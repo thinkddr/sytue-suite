@@ -190,6 +190,172 @@ func (l *Libro) ponerBordes(rc formula.Rect, o ordenBorde) *borrador {
 	return b
 }
 
+// ---- pegar ----
+
+// bloqueCopiado es `Bloque`: lo que se pega, con el sitio del que sale cada celda.
+type bloqueCopiado struct {
+	// c0 es la columna de la primera, y filas, la fila de cada una de las suyas: las que
+	// esconde un filtro no se copian, así que no van seguidas.
+	c0     int
+	filas  []int
+	celdas [][]celdaCopia
+	// fusiones son las combinadas que caben enteras, contadas desde su esquina.
+	fusiones []Fusion
+}
+
+func anchoDe(filas [][]celdaCopia) int {
+	n := 0
+	for _, f := range filas {
+		n = max(n, len(f))
+	}
+	return n
+}
+
+// vecesQueCabe es cuántas veces entra un largo en `hueco`; false si no entra justo.
+func vecesQueCabe(hueco, largo int) (int, bool) {
+	if hueco%largo == 0 {
+		return hueco / largo, true
+	}
+	return 1, hueco == 1
+}
+
+// pegarBloque pega el bloque en lo elegido, repetido si cabe en ello un número justo de
+// veces: una celda copiada rellena todo lo elegido. `todo` trae también el formato, el estilo
+// y las combinadas; sin él se quedan los de cada celda, salvo el de número que traiga lo
+// pegado. Devuelve el rango escrito; las combinadas que quedan van en el segundo valor (nil:
+// las mismas).
+func (l *Libro) pegarBloque(q bloqueCopiado, elegido formula.Rect, todo bool) (*borrador, []string, formula.Rect) {
+	alto, ancho := len(q.celdas), anchoDe(q.celdas)
+	ancla, enAncla := l.FusionEn(elegido.C1, elegido.R1)
+	enAncla = enAncla && ancla.C1 == elegido.C1 && ancla.F1 == elegido.R1
+	nc, okC := vecesQueCabe(elegido.C2-elegido.C1+1, ancho)
+	nf, okF := vecesQueCabe(elegido.R2-elegido.R1+1, alto)
+	// Una combinada elegida es una sola celda.
+	if !okC || !okF || enAncla && ancla.C2 >= elegido.C2 && ancla.F2 >= elegido.R2 {
+		nc, nf = 1, 1
+	}
+	rc := acotado(formula.Rect{
+		C1: elegido.C1, R1: elegido.R1, C2: elegido.C1 + ancho*nc - 1, R2: elegido.R1 + alto*nf - 1,
+	})
+	b := nuevoBorrador()
+	rango(rc.C1, rc.R1, rc.C2, rc.R2, func(k Celda) {
+		i, j := (k.F-rc.R1)%alto, (k.C-rc.C1)%ancho
+		if j >= len(q.celdas[i]) {
+			return // una fila más corta que las otras: lo que haya, se queda
+		}
+		x := q.celdas[i][j]
+		switch {
+		case todo:
+			b.celdas[k] = desplazarCelda(x.html, k.C-q.c0-j, k.F-q.filas[i])
+			b.formatos[k], b.estilos[k] = x.num, estiloDe(x)
+		default:
+			b.celdas[k] = x.html
+			if x.num != nil {
+				b.formatos[k] = x.num
+			}
+		}
+	})
+	if alto*ancho*nc*nf == 1 && enAncla {
+		return b, nil, rc
+	}
+	// Lo que tapa una combinada no se ve: donde cae lo pegado solo quedan las que trae.
+	quedan := sinLasQueTocan(l.h().fusiones, fusionDe(rc))
+	if todo {
+		quedan = append(quedan, repetidas(q.fusiones, rc, ancho, alto)...)
+	}
+	return b, quedan, rc
+}
+
+// repetidas son las combinadas de un bloque en cada sitio en el que cae entero.
+func repetidas(fs []Fusion, rc formula.Rect, ancho, alto int) []string {
+	var out []string
+	for _, f := range fs {
+		for r := rc.R1; r <= rc.R2; r += alto {
+			for c := rc.C1; c <= rc.C2; c += ancho {
+				if u := (Fusion{C1: f.C1 + c, F1: f.F1 + r, C2: f.C2 + c, F2: f.F2 + r}); u.C2 <= rc.C2 && u.F2 <= rc.R2 {
+					out = append(out, fusionARango(u))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// ---- rellenar arrastrando ----
+
+// rellenarArrastrando lleva `de` a `a`, que está a uno de sus lados. En serie, como al
+// arrastrar en Excel: dos números siguen su diferencia (con más, su recta), una fecha avanza
+// un día, dos del mismo día del mes, los meses que las separan, y un día, un mes o un texto que
+// acaba en número, el siguiente. Lo demás —un número suelto, las fórmulas, lo mezclado— y
+// siempre sin `serie`, se copia en mosaico con sus referencias movidas. Las filas que no se ven
+// ni se escriben ni gastan puesto.
+func (l *Libro) rellenarArrastrando(de, a formula.Rect, serie bool, listas [][]string, filaOculta func(int) bool) *borrador {
+	enFilas := a.R1 > de.R2 || a.R2 < de.R1
+	r := arrastre{l: l, b: nuevoBorrador(), listas: listas, serie: serie, atras: a.R2 < de.R1 || a.C2 < de.C1}
+	o1, o2, d1, d2, k1, k2 := de.C1, de.C2, a.C1, a.C2, a.R1, a.R2
+	if enFilas {
+		o1, o2, d1, d2, k1, k2 = de.R1, de.R2, a.R1, a.R2, a.C1, a.C2
+		r.puestos = visiblesEntre(d1, d2, filaOculta)
+	} else {
+		r.puestos = visiblesEntre(d1, d2, nadie)
+	}
+	for i := o1; i <= o2; i++ {
+		r.semillas = append(r.semillas, i)
+	}
+	if r.atras {
+		slices.Reverse(r.puestos)
+		slices.Reverse(r.semillas)
+	}
+	r.primera = o1
+	for k := k1; k <= k2; k++ {
+		switch {
+		case enFilas:
+			r.carril(func(i int) Celda { return Celda{C: k, F: i} })
+		case !filaOculta(k):
+			r.carril(func(i int) Celda { return Celda{C: i, F: k} })
+		}
+	}
+	return r.b
+}
+
+type arrastre struct {
+	l                 *Libro
+	b                 *borrador
+	listas            [][]string
+	serie, atras      bool
+	primera           int
+	semillas, puestos []int
+}
+
+// carril rellena una columna, o una fila.
+func (r *arrastre) carril(donde func(int) Celda) {
+	h := r.l.h()
+	var sale []string
+	if r.serie {
+		valores := mapear(r.semillas, func(i int) formula.Value {
+			if k := donde(i); !esFormula(h.celdas[k]) {
+				return r.l.Valor(k.C, k.F)
+			}
+			return nil
+		})
+		sale = serieArrastrada(valores, esFormatoDeFecha(h.formatoDe(donde(r.primera))), len(r.puestos), r.atras, r.listas)
+	}
+	for j, i := range r.puestos {
+		a, de := donde(i), donde(r.semillas[j%len(r.semillas)])
+		html := h.celdas[de]
+		switch {
+		case j >= len(sale):
+			html = desplazarCelda(html, a.C-de.C, a.F-de.F)
+		default:
+			if _, texto := r.l.Valor(de.C, de.F).(string); texto {
+				sale[j] = formula.TextoForzado(sale[j])
+			}
+			html = conTexto(html, sale[j])
+		}
+		r.b.celdas[a], r.b.formatos[a], r.b.estilos[a] = html, h.formatoDe(de), h.estilos[de]
+	}
+}
+
 // ---- pegado especial ----
 
 // Por qué no se pega o no se rellena.
@@ -208,10 +374,7 @@ func (l *Libro) pegarEspecial(copiado [][]celdaCopia, origen, ancla Celda, o ord
 	if o.Transponer {
 		filas = transponer(copiado, celdaCopia{})
 	}
-	ancho := 0
-	for _, f := range filas {
-		ancho = max(ancho, len(f))
-	}
+	ancho := anchoDe(filas)
 	if ancho == 0 {
 		return nil, rc, 0, errVacio
 	}
@@ -263,10 +426,8 @@ func (l *Libro) pegarUna(b *borrador, x celdaCopia, de, a Celda, o ordenPegado) 
 		texto = formula.TransposeRefs(texto, de.C, de.F, a.C, a.F)
 	case esF:
 		texto = formula.ShiftRefs(texto, a.C-de.C, a.F-de.F)
-	case o.Que == "values" && x.valor != nil:
-		texto = formula.FormatNumber(*x.valor)
 	case o.Que == "values":
-		texto = x.visto
+		texto = x.vale
 	}
 	switch {
 	case o.Op != "":
@@ -395,7 +556,7 @@ func (l *Libro) rellenarCarril(b *borrador, donde func(int) Celda, puestos []int
 	switch {
 	case o.Tipo == "text":
 		if esTexto {
-			textos = textosDeSerie(s, int(o.Paso), len(puestos), listas)
+			textos = mapear(textosDeSerie(s, int(o.Paso), len(puestos), listas), formula.TextoForzado)
 		}
 	case !esNum && fechas && esTexto:
 		n, esNum = fechaTecleada(s)

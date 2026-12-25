@@ -18,6 +18,7 @@
  * tamaño contra su catálogo y aplica la cuota del plan. NUNCA expone tokens.
  */
 import type { APIRoute } from 'astro';
+import { FRAMEWORKS } from '../../lib/types.js';
 import { respuestaSinSesion } from '@sytue/auth/server';
 import { bff, toBffContext } from '../../lib/auth.js';
 import { updateProjectRuntime, httpErrorInfo } from '../../lib/cloud.js';
@@ -31,9 +32,6 @@ const MAX_HEALTH_PATH = 255;
 const MAX_NAME = 120;
 /** Nombre de rama/etiqueta git: sin espacios, sin `..`, sin caracteres de control. */
 const REF_RE = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\-/]{0,254}$/;
-
-/** Tipos que entiende el compilador (domain.Framework). */
-const FRAMEWORKS = ['auto', 'astro', 'static', 'node', 'go', 'docker'];
 
 /** Carpeta dentro del repositorio: relativa y sin salir de él. Vacía = la raíz. */
 function rutaRelativa(v: unknown): string | null {

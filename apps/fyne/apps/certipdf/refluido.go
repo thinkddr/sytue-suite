@@ -491,7 +491,7 @@ func (c *columna) sumar() {
 	}
 }
 
-func (c *columna) alto() float32 { return c.arribas[len(c.arribas)-1] }
+func (c *columna) alto() float32 { return c.arribas[len(c.arribas)-1] + c.p.bajoLaUltima() }
 
 func (c *columna) tope() float32 { return max(c.alto()-c.vista.Height, 0) }
 

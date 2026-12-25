@@ -105,6 +105,22 @@ type Bandeja struct {
 	// nada y quedan más: el vacío ofrece «Cargar más» (AlSeguirFiltro).
 	FiltroTope     bool
 	AlSeguirFiltro func()
+	// ConImportantes ofrece el filtro «Importantes»: hay alguien en la lista.
+	ConImportantes bool
+	// SinAutoPagina dice que llegar al final no pide otra página: la última falló
+	// (FalloMas) o las va pidiendo el Buzón por su cuenta, con su tope.
+	SinAutoPagina, FalloMas bool
+	// SinLeerCarpeta es el número del lateral para la carpeta o la etiqueta entera; nil
+	// donde solo se puede contar lo cargado.
+	SinLeerCarpeta *int
+	// CarpetaDeBusqueda es el nombre de la carpeta desde la que se busca, si se pueden
+	// acotar los resultados a ella; SoloCarpeta, que lo están, y AlAcotar su cambio.
+	CarpetaDeBusqueda string
+	SoloCarpeta       bool
+	AlAcotar          func(solo bool)
+	// Preparando sustituye al recuento de la barra de selección mientras se prepara una
+	// descarga.
+	Preparando string
 	// AbiertaID es el hilo que el lector está enseñando.
 	AbiertaID string
 	// Vuelven es cuándo vuelve cada hilo en «Pospuestos»: su fila dice eso, con el
@@ -151,10 +167,16 @@ type Bandeja struct {
 	// de la lista, con lo que abre y lo que quita uno.
 	SinRespuesta                []AvisoDeRespuesta
 	AlAbrirAviso, AlQuitarAviso func(hilo string)
+	// Recordatorios son los que ya han llegado, en su franja encima de esa (recuerdame.go).
+	Recordatorios        []AvisoDeRecordatorio
+	AlQuitarRecordatorio func(hilo string)
 	// Busquedas son las recientes y las guardadas del panel de opciones, y
 	// AlCambiarBusquedas las guarda. Nil, el panel no las lleva.
 	Busquedas          func() Busquedas
 	AlCambiarBusquedas func(Busquedas)
+	// NombreDeBusqueda es el que la persona le puso a una guardada, o la consulta. Nil, la
+	// consulta.
+	NombreDeBusqueda func(consulta string) string
 
 	AlElegir func(Conversacion)
 	// AlMarcar es la casilla de una fila: su índice en el orden visible, que es con lo
@@ -255,6 +277,17 @@ func (b *Bandeja) EnfocarBusqueda() {
 	}
 }
 
+// limpiarBuscador quita la búsqueda y deja el cursor en el campo, listo para otra.
+func (b *Bandeja) limpiarBuscador() {
+	if b.r != nil {
+		b.r.busqueda.PonerTexto("")
+	}
+	if b.AlBuscar != nil {
+		b.AlBuscar("")
+	}
+	b.EnfocarBusqueda()
+}
+
 // ahora devuelve la hora de referencia de la bandeja.
 func (b *Bandeja) ahora() time.Time {
 	if b.Ahora != nil {
@@ -319,6 +352,9 @@ func (b *Bandeja) conteo() string {
 		if c.SinLeer {
 			sinLeer++
 		}
+	}
+	if b.SinLeerCarpeta != nil {
+		sinLeer = *b.SinLeerCarpeta
 	}
 	if sinLeer > 0 {
 		return b.T.T("list.unreadCount", i18n.Vars{"count": sinLeer})
@@ -522,6 +558,15 @@ func (r *cabeceraListaRenderer) Refresh() {
 	}
 }
 
+// loQueHaya llama a lo que tenga puesto el campo al pulsar: cambia con la carpeta.
+func loQueHaya(f *func()) func() {
+	return func() {
+		if *f != nil {
+			(*f)()
+		}
+	}
+}
+
 // CreateRenderer compone cabecera, búsqueda y cuerpo.
 func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -534,16 +579,9 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 		grupoFijo:    nuevaCabeceraGrupoFecha(""),
 	}
 	r.grupoFijo.Hide()
-	r.vaciar = nuevoBotonVaciar(b.T.T("purge.emptyFolder", nil), func() {
-		if b.AlVaciar != nil {
-			b.AlVaciar()
-		}
-	})
-	r.leerTodo = nuevoBotonLeerTodo(b.T.T("list.markAllRead", nil), func() {
-		if b.AlLeerTodo != nil {
-			b.AlLeerTodo()
-		}
-	})
+	vaciar, leerTodo := loQueHaya(&b.AlVaciar), loQueHaya(&b.AlLeerTodo)
+	r.vaciar = nuevoBotonVaciar(b.T.T("purge.emptyFolder", nil), vaciar)
+	r.leerTodo = nuevoBotonLeerTodo(b.T.T("list.markAllRead", nil), leerTodo)
 	r.cabecera = nuevaCabeceraLista(b.encabezado(), r.conteo)
 	r.busqueda = ui.NuevoBuscador(b.T.T("list.searchPlaceholder", nil))
 	r.busqueda.Ancho = AnchoBusqueda
@@ -565,7 +603,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	// «Limpiar» para no cambiar de sitio cuando este aparece al escribir.
 	r.opciones = botonIconoCabecera(b.T.T("list.searchOptions", nil), FiltroD, "", false, nil)
 	r.opciones.AlPulsar = func() { b.abrirOpcionesBusqueda(r.opciones) }
-	r.cerrarBusqueda = ui.NuevoBotonIcono(iconos.ChevronIzquierda, b.T.T("list.closeSearch", nil), b.CerrarBusquedaMovil)
+	r.cerrarBusqueda = ui.EsAtras(ui.NuevoBotonIcono(iconos.ChevronIzquierda, b.T.T("list.closeSearch", nil), b.CerrarBusquedaMovil))
 	r.cerrarBusqueda.TamIcono = 18
 	r.cerrarBusqueda.Lado = ui.AltoCampo(ui.CampoMD)
 	r.cerrarBusqueda.Hide()
@@ -582,6 +620,12 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 		bf := f
 		bf.AlEnfocar = func() { r.tiraFiltros.Mostrar(bf) }
 	}
+
+	r.alcance = b.botonesAlcance()
+	r.tiraAlcance = ui.NuevaTiraDeslizable(ui.SueloTactil(altoBotonFiltro), huecoFiltros, r.alcance[0], r.alcance[1])
+	r.tiraAlcance.AnchoPropio, r.tiraAlcance.Difuminar = true, "surface"
+	r.leerTodoMovil = botonDeCategorias(b.T.T("list.markAllRead", nil), LeidoD, leerTodo)
+	r.vaciarMovil = botonDeCategorias(b.T.T("purge.emptyFolder", nil), PapeleraD, vaciar)
 
 	r.chipsCat = b.botonesCategoriaMovil()
 	catObjs := make([]fyne.CanvasObject, len(r.chipsCat))
@@ -607,7 +651,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 				if b.AlFinal != nil {
 					b.AlFinal()
 				}
-			})
+			}).ConFallo(t.T("list.loadMoreFailed", nil), t.T("common.retry", nil))
 			return nuevaCeldaBandeja(f, nuevaCabeceraGrupoFecha(""), pie)
 		},
 		func(i widget.ListItemID, o fyne.CanvasObject) {
@@ -622,10 +666,10 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 				celda.grupo.Refresh()
 				celda.ponerModo(celdaGrupo)
 			case el.esPie:
-				celda.pie.Poner(b.CargandoMas)
+				celda.pie.Poner(b.CargandoMas, b.FalloMas)
 				celda.ponerModo(celdaPie)
 			default:
-				if b.HayMas && !b.CargandoMas && b.AlFinal != nil && el.indice >= len(b.Conversaciones)-casiAlFinal {
+				if b.HayMas && !b.CargandoMas && !b.SinAutoPagina && b.AlFinal != nil && el.indice >= len(b.Conversaciones)-casiAlFinal {
 					fyne.Do(b.AlFinal)
 				}
 				if el.indice >= 0 && el.indice < len(b.Conversaciones) {
@@ -643,14 +687,14 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 
 	r.esqueleto = nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta)
 	r.compacta = b.Compacta
-	r.avisos = nuevosAvisosRespuesta(b)
+	r.recordatorios, r.avisos = nuevosRecordatorios(b), nuevosAvisosRespuesta(b)
 	r.vacio = ui.NuevoVacio("", "")
 	b.r = r
 	r.objetos = []fyne.CanvasObject{
 		r.fondo, r.cabecera, r.cerrarBusqueda, r.busqueda, r.opciones, r.limpiar,
-		r.lineaFiltros, r.tiraFiltros, r.tiraCategorias,
+		r.lineaFiltros, r.tiraFiltros, r.tiraCategorias, r.tiraAlcance, r.leerTodoMovil, r.vaciarMovil,
 	}
-	r.objetos = append(r.objetos, r.seleccion, r.avisos, r.cuerpo, r.grupoFijo, r.esqueleto, r.vacio, r.filete)
+	r.objetos = append(r.objetos, r.seleccion, r.recordatorios, r.avisos, r.cuerpo, r.grupoFijo, r.esqueleto, r.vacio, r.filete)
 	r.Refresh()
 	return r
 }
@@ -664,7 +708,7 @@ func (b *Bandeja) botonesCategoriaMovil() []*chipCategoria {
 				b.Categoria = cat
 				b.Refresh()
 			}
-			if (b.Filtro == FiltroDestacadas || b.Filtro == FiltroConAdjuntos) && b.AlFiltrar != nil {
+			if b.Filtro.cruzaCategorias() && b.AlFiltrar != nil {
 				b.AlFiltrar(FiltroTodas)
 			}
 		}
@@ -688,8 +732,37 @@ func (b *Bandeja) botonesCategoriaMovil() []*chipCategoria {
 		nuevoChipCategoriaGlifo(b.T.T("category.newsletters", nil), BoletinD, elegirCat(CategoriaBoletines)),
 		nuevoChipCategoriaGlifo(b.T.T("filter.starred", nil), EstrellaD, elegirFiltro(FiltroDestacadas)),
 		nuevoChipCategoriaGlifo(b.T.T("filter.attachments", nil), ClipD, elegirFiltro(FiltroConAdjuntos)),
+		nuevoChipCategoriaIcono(b.T.T("vip.filter", nil), iconos.UsuarioVisto, elegirFiltro(FiltroImportantes)),
 	}
 }
+
+// filtrosDeCategorias son los filtros que en el teléfono van detrás de las categorías.
+var filtrosDeCategorias = []FiltroRapido{FiltroDestacadas, FiltroConAdjuntos, FiltroImportantes}
+
+// botonesAlcance son «En todo el correo» y «Solo en …», encima de los resultados.
+func (b *Bandeja) botonesAlcance() [2]*botonFiltro {
+	poner := func(solo bool) func() {
+		return func() {
+			if b.AlAcotar != nil && b.SoloCarpeta != solo {
+				b.AlAcotar(solo)
+			}
+		}
+	}
+	return [2]*botonFiltro{nuevoBotonFiltro(b.T.T("list.scopeAll", nil), poner(false)), nuevoBotonFiltro("", poner(true))}
+}
+
+// botonDeCategorias es un botón de icono a la derecha de las categorías del teléfono, donde
+// la cabecera con sus acciones no sale.
+func botonDeCategorias(rotulo, d string, alPulsar func()) *ui.BotonIcono {
+	b := ui.NuevoBotonIcono(iconos.Ninguno, rotulo, alPulsar)
+	b.Glifo = Glifo(d, 18, "text-muted", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	b.TamIcono, b.Lado = 18, ladoAccionMovil
+	b.Hide()
+	return b
+}
+
+// ladoAccionMovil es la diana de esos botones.
+const ladoAccionMovil float32 = 44
 
 // rellenar es el `UpdateItem`: pone en la fila reciclada todo lo que depende del
 // idioma, que es de la app y no del widget.
@@ -706,6 +779,7 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	f.SeleccionActiva = !b.SoloLectura && b.seleccionActiva()
 	f.SinLeerTexto = b.T.T("list.unreadPrefix", nil)
 	f.RespondidaTexto = b.T.T("list.answered", nil)
+	f.ImportanteTexto = b.T.T("vip.badge", nil)
 	f.T = b.T
 	f.Acciones = nil
 	f.GestoDerecha, f.GestoIzquierda = nil, nil
@@ -763,6 +837,9 @@ type bandejaRenderer struct {
 	tiraFiltros                 *ui.TiraDeslizable
 	chipsCat                    []*chipCategoria
 	tiraCategorias              *ui.TiraDeslizable
+	alcance                     [2]*botonFiltro
+	tiraAlcance                 *ui.TiraDeslizable
+	leerTodoMovil, vaciarMovil  *ui.BotonIcono
 	cabecera                    *cabeceraLista
 	conteo                      *ui.Rotulo
 	cerrarBusqueda              *ui.BotonIcono
@@ -775,7 +852,7 @@ type bandejaRenderer struct {
 	reserva                     *ui.ReservaEnLista
 	cuerpo                      fyne.CanvasObject
 	grupoFijo                   *cabeceraGrupoFecha
-	avisos                      *avisosRespuesta
+	recordatorios, avisos       *avisosRespuesta
 	esqueleto                   *ui.FilasEsqueleto
 	compacta                    bool // con qué densidad se hizo `esqueleto`
 	vacio                       *ui.Vacio
@@ -886,6 +963,7 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 	r.limpiar.Resize(ml)
 	y += altoBusq
 	y = r.ponerFiltros(y, dentro)
+	y = r.ponerAlcance(y, dentro)
 	if r.seleccion.Visible() {
 		altoSel := AltoBarraSeleccionActual()
 		r.seleccion.Move(fyne.NewPos(0, y))
@@ -907,15 +985,31 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 	centrarVacio(r.vacio, fyne.NewPos(0, y), fyne.NewSize(dentro, alto))
 }
 
-// ponerAvisos coloca la franja «Sin respuesta» y devuelve dónde sigue la lista.
-func (r *bandejaRenderer) ponerAvisos(y, ancho float32) float32 {
-	if !r.avisos.Visible() {
+// ponerAlcance coloca las dos opciones de dónde buscar.
+func (r *bandejaRenderer) ponerAlcance(y, ancho float32) float32 {
+	if !r.tiraAlcance.Visible() {
 		return y
 	}
-	alto := r.avisos.alto()
-	r.avisos.Move(fyne.NewPos(0, y))
-	r.avisos.Resize(fyne.NewSize(ancho, alto))
-	return y + alto
+	alto := ui.SueloTactil(altoBotonFiltro)
+	r.tiraAlcance.Lado = alto
+	r.tiraAlcance.Move(fyne.NewPos(MargenBusqueda, y+rellenoFiltros))
+	r.tiraAlcance.Resize(fyne.NewSize(max(ancho-2*MargenBusqueda, 0), alto))
+	return y + alto + 2*rellenoFiltros
+}
+
+// ponerAvisos coloca las franjas «Recordatorios» y «Sin respuesta» y devuelve dónde sigue la
+// lista.
+func (r *bandejaRenderer) ponerAvisos(y, ancho float32) float32 {
+	for _, a := range []*avisosRespuesta{r.recordatorios, r.avisos} {
+		if !a.Visible() {
+			continue
+		}
+		alto := a.alto()
+		a.Move(fyne.NewPos(0, y))
+		a.Resize(fyne.NewSize(ancho, alto))
+		y += alto
+	}
+	return y
 }
 
 // actualizarGrupoFijo mantiene pegado arriba el separador cronológico del tramo en curso
@@ -974,9 +1068,18 @@ func (r *bandejaRenderer) layoutMovil(t fyne.Size) {
 		r.limpiar.Move(fyne.NewPos(ox+mo.Width+hueco, y+(altoBusq-ml.Height)/2))
 		r.limpiar.Resize(ml)
 		y += altoBusq
+		y = r.ponerAlcance(y, dentro)
 	} else if !b.Buscando {
+		fin := dentro
+		for _, a := range []*ui.BotonIcono{r.vaciarMovil, r.leerTodoMovil} {
+			if a.Visible() {
+				fin -= ladoAccionMovil
+				a.Move(fyne.NewPos(fin, y+4+(AltoChipCategoria-ladoAccionMovil)/2))
+				a.Resize(fyne.NewSize(ladoAccionMovil, ladoAccionMovil))
+			}
+		}
 		r.tiraCategorias.Move(fyne.NewPos(MargenBusqueda, y+4))
-		r.tiraCategorias.Resize(fyne.NewSize(max(dentro-MargenBusqueda, 0), AltoChipCategoria))
+		r.tiraCategorias.Resize(fyne.NewSize(max(fin-MargenBusqueda, 0), AltoChipCategoria))
 		y += 4 + AltoChipCategoria + 10
 	}
 	if r.seleccion.Visible() {
@@ -1010,7 +1113,7 @@ func (r *bandejaRenderer) layoutMovil(t fyne.Size) {
 func (r *bandejaRenderer) pintarCategoriasMovil() {
 	b := r.b
 	enEntrada := b.enBandejaEntrada()
-	extraActivo := b.Filtro == FiltroDestacadas || b.Filtro == FiltroConAdjuntos
+	extraActivo := b.Filtro.cruzaCategorias()
 	catActiva := b.categoriaActiva()
 	for i, cat := range CategoriasBandeja {
 		ch := r.chipsCat[i]
@@ -1019,12 +1122,12 @@ func (r *bandejaRenderer) pintarCategoriasMovil() {
 		ch.ConPunto = enEntrada && cat != CategoriaPrincipal && b.CategoriaNoLeidos[cat] > 0
 		ch.Refresh()
 	}
-	r.chipsCat[4].Show()
-	r.chipsCat[4].Activo = b.Filtro == FiltroDestacadas
-	r.chipsCat[4].Refresh()
-	r.chipsCat[5].Show()
-	r.chipsCat[5].Activo = b.Filtro == FiltroConAdjuntos
-	r.chipsCat[5].Refresh()
+	for i, f := range filtrosDeCategorias {
+		ch := r.chipsCat[len(CategoriasBandeja)+i]
+		verlo(ch, f != FiltroImportantes || b.ConImportantes)
+		ch.Activo = b.Filtro == f
+		ch.Refresh()
+	}
 }
 
 func (r *bandejaRenderer) actualizarCabecera() {
@@ -1061,7 +1164,18 @@ func (r *bandejaRenderer) sincronizarVisibilidad() {
 	verlo(r.busqueda, !b.ModoMovil || mostrarBusquedaMovil)
 	verlo(r.opciones, !b.ModoMovil || mostrarBusquedaMovil)
 	verlo(r.limpiar, b.Consulta != "" && (!b.ModoMovil || mostrarBusquedaMovil))
-	verlo(r.tiraCategorias, b.ModoMovil && !b.Buscando && !mostrarBusquedaMovil)
+	enCategorias := b.ModoMovil && !b.Buscando && !mostrarBusquedaMovil
+	verlo(r.tiraCategorias, enCategorias)
+	conDatos := enCategorias && b.Estado == Listo && len(b.Conversaciones) > 0
+	verlo(r.leerTodoMovil, conDatos && b.ConLeerTodo)
+	verlo(r.vaciarMovil, conDatos && b.ConVaciar)
+	verlo(r.tiraAlcance, b.Buscando && b.CarpetaDeBusqueda != "")
+	r.alcance[0].Activo, r.alcance[1].Activo = !b.SoloCarpeta, b.SoloCarpeta
+	r.alcance[1].Texto = b.T.T("list.scopeFolder", i18n.Vars{"folder": b.CarpetaDeBusqueda})
+	r.alcance[1].Nombre = r.alcance[1].Texto
+	for _, a := range r.alcance {
+		a.Refresh()
+	}
 }
 
 func (r *bandejaRenderer) Refresh() {
@@ -1079,9 +1193,14 @@ func (r *bandejaRenderer) Refresh() {
 	r.marcadas, r.altosAlDia = marcadas, false
 	r.reconstruirElementos()
 	r.seleccion.Cuantas, r.seleccion.Todas = marcadas, marcadas > 0 && marcadas == len(b.Conversaciones)
-	verlo(r.seleccion, !b.SoloLectura && marcadas > 0 && b.Estado == Listo)
+	r.seleccion.Preparando = b.Preparando
+	r.seleccion.TodasDestacadas = !slices.ContainsFunc(b.Conversaciones, func(c Conversacion) bool {
+		return b.Marcadas[c.HiloID] && !c.Destacada
+	})
+	verlo(r.seleccion, !b.SoloLectura && (marcadas > 0 || b.Preparando != "") && b.Estado == Listo)
 
-	r.avisos.poner(b.SinRespuesta)
+	r.recordatorios.poner(filasDeRecordatorio(b.Recordatorios))
+	r.avisos.poner(filasSinRespuesta(b.SinRespuesta))
 	if r.compacta != b.Compacta {
 		nuevo := nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta)
 		cambiar(r.objetos, r.esqueleto, nuevo)
@@ -1163,6 +1282,16 @@ func (r *bandejaRenderer) ajustarAltos(ancho float32) {
 	}
 }
 
+// salidaDelVacio es el botón del vacío de un filtro o de una búsqueda acotada: volver a verlo
+// todo o, tras el tope de páginas automáticas, «Cargar más», que lo decide quien mira («Ver
+// todas» sigue a mano pulsando el filtro activo de la franja).
+func (b *Bandeja) salidaDelVacio(clave string, f func()) *ui.Boton {
+	if b.FiltroTope && b.AlSeguirFiltro != nil {
+		clave, f = "common.loadMore", b.AlSeguirFiltro
+	}
+	return ui.NuevoBoton(b.T.T(clave, nil), f).Con(ui.Secundario, ui.TallaSM)
+}
+
 // ponerVacio escribe el estado que toca. Son CUATRO textos distintos y no uno: «no
 // hay correos», «no hay resultados para “…”», «no he podido preguntar» y «no tienes
 // permiso» dicen cosas distintas, y enseñar el primero cuando pasó el tercero es lo
@@ -1196,20 +1325,21 @@ func (r *bandejaRenderer) ponerVacio() {
 			titulo = t.T("filter.emptyTitle", nil)
 			desc = t.T("filter.emptyDescription", nil)
 			marca = conIlustracion(iconos.VacioBusqueda)
-			accion = ui.NuevoBoton(t.T("filter.showAll", nil), func() { b.AlFiltrar(FiltroTodas) }).
-				Con(ui.Secundario, ui.TallaSM)
-			// Tras el tope de páginas automáticas, seguir buscando lo decide quien mira:
-			// «Ver todas» sigue a mano pulsando el filtro activo de la franja.
-			if b.FiltroTope && b.AlSeguirFiltro != nil {
-				accion = ui.NuevoBoton(t.T("common.loadMore", nil), b.AlSeguirFiltro).
-					Con(ui.Secundario, ui.TallaSM)
-			}
+			accion = b.salidaDelVacio("filter.showAll", func() { b.AlFiltrar(FiltroTodas) })
+			break
+		}
+		if b.Buscando && b.SoloCarpeta {
+			titulo = t.T("filter.emptyTitle", nil)
+			marca = conIlustracion(iconos.VacioBusqueda)
+			accion = b.salidaDelVacio("list.scopeAll", func() { b.AlAcotar(false) })
 			break
 		}
 		if b.Buscando {
 			titulo = t.T("list.emptySearchTitle", i18n.Vars{"query": b.Consulta})
 			desc = t.T("list.emptySearchDescription", nil)
 			marca = conIlustracion(iconos.VacioBusqueda)
+			accion = ui.NuevoBoton(t.T("list.clearSearch", nil), b.limpiarBuscador).
+				Con(ui.Secundario, ui.TallaSM)
 			break
 		}
 		if b.ModoMovil && b.enBandejaEntrada() && b.categoriaActiva() != CategoriaPrincipal && b.AlCategoria != nil {

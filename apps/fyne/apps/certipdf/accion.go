@@ -26,6 +26,8 @@ import (
 // componente de la suite, y la paridad manda sobre la reutilización.
 type Accion struct {
 	ui.Pulsable
+	// Elige: es la opción de un grupo, y pulsarlo solo enseña lo suyo.
+	Elige bool
 
 	Texto   string
 	Escalon tema.Escalon
@@ -58,6 +60,8 @@ type Accion struct {
 	IconoEd  iconos.Ed
 	TamIcono float32
 	Hueco    float32
+	// Despliega pone detrás el galón de lo que abre un menú.
+	Despliega bool
 	// Opacidad es la de `disabled:opacity-*` cuando está Inerte. 0 vale 0,4, la de
 	// este producto.
 	Opacidad float32
@@ -82,6 +86,12 @@ func NuevaAccion(texto string, alPulsar func()) *Accion {
 }
 
 func (a *Accion) conIcono() bool { return a.Icono != iconos.Ninguno || a.IconoEd != iconos.EdNinguno }
+
+// galonAccion y huecoGalon son el `chevronDown` de 12 y su `gap-0.5`.
+const (
+	galonAccion = 12
+	huecoGalon  = 2
+)
 
 func (a *Accion) sobre() string {
 	if a.Sobre == "" {
@@ -110,13 +120,15 @@ func lineasAccion(a *Accion) []string {
 }
 
 // MedidaAccion es la ÚNICA cuenta: rótulo (e icono) más relleno, más el borde si lo
-// lleva, que en CSS va por fuera del relleno.
+// lleva, que en CSS va por fuera del relleno. Con el dedo, ningún botón baja de 44 × 44,
+// como con el `data-suelo-tactil` de la web.
 func MedidaAccion(a *Accion) fyne.Size {
 	b := bordeAccion(a)
 	alto := float32(len(lineasAccion(a)))*a.Escalon.Linea + 2*a.PY + 2*b
 	if a.Alto > 0 {
 		alto = a.Alto
 	}
+	alto = ui.SueloTactil(alto)
 	if a.Ancho > 0 {
 		return fyne.NewSize(a.Ancho, alto)
 	}
@@ -127,7 +139,10 @@ func MedidaAccion(a *Accion) fyne.Size {
 			ancho += a.Hueco
 		}
 	}
-	return fyne.NewSize(ancho+2*a.PX+2*b, alto)
+	if a.Despliega {
+		ancho += huecoGalon + galonAccion
+	}
+	return fyne.NewSize(ui.SueloTactil(ancho+2*a.PX+2*b), alto)
 }
 
 // MinSize es [MedidaAccion].
@@ -141,11 +156,11 @@ func (a *Accion) CreateRenderer() fyne.WidgetRenderer {
 		aro:  ui.NuevoAro(a.Radio, ui.SinHueco, v).Abierto(),
 		caja: ui.NuevaCaja(color.NRGBA{}, color.NRGBA{A: 1}, a.Radio),
 	}
-	switch {
-	case a.IconoEd != iconos.EdNinguno:
+	if a.IconoEd != iconos.EdNinguno {
 		r.glifo = iconos.TrazoEd(a.IconoEd, a.TamIcono, a.Tinta, v)
-	case a.Icono != iconos.Ninguno:
-		r.glifo = iconos.Trazo(a.Icono, a.TamIcono, a.Tinta, v)
+	}
+	if a.Despliega {
+		r.galon = iconos.Trazo(iconos.ChevronAbajo, galonAccion, a.Tinta, v)
 	}
 	r.Refresh()
 	return r
@@ -156,6 +171,8 @@ type accionRenderer struct {
 	aro   *ui.Aro
 	caja  *ui.Caja
 	glifo *iconos.Dibujo
+	galon *iconos.Dibujo
+	icono iconos.Icono // el del glifo
 	// rotulos es una línea por renglón del rótulo; casi siempre, una.
 	rotulos []*canvas.Text
 }
@@ -167,6 +184,9 @@ func (r *accionRenderer) Objects() []fyne.CanvasObject {
 	objs := append([]fyne.CanvasObject{}, r.caja.Objetos()...)
 	if r.glifo != nil {
 		objs = append(objs, r.glifo.Objeto())
+	}
+	if r.galon != nil {
+		objs = append(objs, r.galon.Objeto())
 	}
 	for _, t := range r.rotulos {
 		objs = append(objs, t)
@@ -198,6 +218,9 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 			contenido += a.Hueco
 		}
 	}
+	if r.galon != nil {
+		contenido += huecoGalon + galonAccion
+	}
 	// Centrado, que es lo que hace un `<button>` con su texto cuando le dan más ancho.
 	x := (t.Width - contenido) / 2
 	if a.AlInicio {
@@ -205,7 +228,13 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 	}
 	if r.glifo != nil {
 		r.glifo.Colocar(x, (t.Height-a.TamIcono)/2, a.TamIcono)
-		x += a.TamIcono + a.Hueco
+		x += a.TamIcono
+		if a.Texto != "" {
+			x += a.Hueco
+		}
+	}
+	if r.galon != nil {
+		r.galon.Colocar(x+m.Width+huecoGalon, (t.Height-galonAccion)/2, galonAccion)
 	}
 	ui.ColocarTexto(r.rotulos[0], a.Escalon, x, (t.Height-a.Escalon.Linea)/2)
 }
@@ -274,12 +303,26 @@ func (r *accionRenderer) Refresh() {
 		x.Text, x.Color, x.TextStyle.Underline, x.TextStyle.Strikethrough = lineas[i], tinta, a.Subrayado, a.Tachado
 		x.Refresh()
 	}
-	if r.glifo != nil {
-		r.glifo.TenirCon(tinta)
-	}
+	r.pintarGlifo(tinta, v)
 	r.aro.Pintar(v)
 	r.aro.Ver(a.Enfocado())
 	r.Layout(a.Size())
+}
+
+// pintarGlifo lo rehace si es otro.
+func (r *accionRenderer) pintarGlifo(tinta color.NRGBA, v tema.Variante) {
+	a := r.a
+	if a.Icono != r.icono {
+		r.icono, r.glifo = a.Icono, nil
+		if a.Icono != iconos.Ninguno {
+			r.glifo = iconos.Trazo(a.Icono, a.TamIcono, a.Tinta, v)
+		}
+	}
+	for _, g := range []*iconos.Dibujo{r.glifo, r.galon} {
+		if g != nil {
+			g.TenirCon(tinta)
+		}
+	}
 }
 
 // deslizableCon es `overflow-x-auto`: la fila se desliza de lado (con rueda, trackpad o

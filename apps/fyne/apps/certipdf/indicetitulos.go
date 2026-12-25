@@ -5,6 +5,7 @@ package certipdf
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -58,7 +59,7 @@ func (x *indiceDeTitulos) vista(ancho float32) []fyne.CanvasObject {
 		out = append(out, x.nota("pdf.outline.already", ancho),
 			container.New(ui.Flujo{Hueco: tema.Espacio(1), Ancho: ancho},
 				x.boton("pdf.outline.replace", func() { x.leer(nil) }),
-				x.boton("pdf.outline.append", func() { x.leer(marcadoresEditables(x.l.c.Indice)) }),
+				x.boton("pdf.outline.append", func() { x.leer(x.l.c.Indice) }),
 				x.boton("pdf.outline.cancel", func() { x.preguntando = false; x.recomponer() })))
 	case x.leyendo:
 		out = append(out, x.nota("pdf.outline.reading", ancho))
@@ -138,7 +139,7 @@ func (x *indiceDeTitulos) proponer(delante []Marcador, r marcadoresPropuestos) {
 	if r.Recortado {
 		notas = append(notas, x.t("pdf.outline.trimmed"))
 	}
-	x.l.indiceP = &panelIndice{l: x.l, borrador: append(delante, r.Marcadores...), notas: notas}
+	x.l.editarIndice(slices.Concat(delante, r.Marcadores), notas)
 }
 
 // pagina es «Página de índice»: una con los marcadores, que se pulsan. Si el documento ya

@@ -335,12 +335,11 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	if m := a.Metadata(); m.ID != "" && !a.Driver().Device().IsMobile() {
 		// Y el actualizador propio: el Hub es la app que se queda en la bandeja, así que
 		// es quien mira si hay versión nueva (`sesion.ElementoActualizar`).
-		// Ninguno de los dos en la variante de la Mac App Store: ahí actualiza la tienda
-		// (un actualizador propio está prohibido), y el agente de inicio de sesión se
-		// escribiría dentro del contenedor del sandbox, donde launchd no lo lee.
+		// En la variante de la Mac App Store no: ahí actualiza la tienda, y un actualizador
+		// propio está prohibido.
+		delSistema = append(delSistema, fyne.NewMenuItemSeparator(), alIniciarSesion(t, m, bandeja))
 		if !escritorio.DeTienda {
-			delSistema = append(delSistema, fyne.NewMenuItemSeparator(), alIniciarSesion(t, m, bandeja),
-				s.ElementoActualizar(t, bandeja))
+			delSistema = append(delSistema, s.ElementoActualizar(t, bandeja))
 		}
 		// «Pedir Touch ID al abrir» (o Windows Hello): bloquea la sesión de las trece.
 		if b := s.ElementoBloqueo(t, bandeja); b != nil {
@@ -358,6 +357,10 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// Las demás apps llaman al Hub por su esquema: «Ver todas» del panel de avisos
 	// lanza `sytue-one:/notificaciones`. Una ruta que no es de aquí abre la portada.
 	s.AlAbrirURL(func(u *url.URL) {
+		if api.LeerAccion("one", u) == "search" {
+			traer(hub.ABuscar) // «Buscar en Sytue One» del icono de la app
+			return
+		}
 		if strings.Trim(u.Path, "/") == "" {
 			return // «ábrete» (`sesion.Traer`): la ventana ya sale, y se queda donde estaba
 		}
@@ -466,8 +469,8 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		},
 	}
 	// Arrancado al iniciar sesión: en la bandeja, sin ventana (`a.Run` en vez de
-	// `ShowAndRun`). Solo suelto: un conjunto no usa Bucle.
-	if enBandeja && slices.Contains(os.Args[1:], escritorio.ArgBandeja) {
+	// `ShowAndRun`), suelto o de principal de un conjunto.
+	if enBandeja && escritorio.ArrancadaAlEntrar() {
 		m.Bucle = a.Run
 	}
 	return m, nil
@@ -526,7 +529,8 @@ func alIniciarSesion(t *i18n.Translator, m fyne.AppMetadata, menu *fyne.Menu) *f
 			slog.Warn("hub: no se ha podido cambiar el arranque al iniciar sesión", "error", err)
 			return
 		}
-		item.Checked = !item.Checked
+		// La de la App Store puede quedarse pendiente de que la persona la apruebe en Ajustes.
+		item.Checked = escritorio.ArrancaAlIniciarSesion(m.ID)
 		menu.Refresh()
 	}
 	return item

@@ -66,6 +66,9 @@ type Eleccion struct {
 	AnchoEtiqueta float32
 	// Escalon es el de la etiqueta. Cero es text-base; los radios de Rooms usan text-sm.
 	Escalon tema.Escalon
+	// Lado es el del cuadradito. Cero es LadoEleccion; la marca de una tarea de Notepads es 20.
+	// Se pone al crearla: no cambia con ella ya pintada.
+	Lado float32
 	// Acento es el token del `accent-color` de la casilla marcada (vacío: `primary`).
 	Acento string
 	// Sobre es el token de lo que hay detrás de la casilla y su etiqueta, contra lo que se
@@ -113,24 +116,38 @@ func NuevoRadio(etiqueta string, alCambiar func(bool)) *Eleccion {
 func (e *Eleccion) MinSize() fyne.Size {
 	e.ExtendBaseWidget(e)
 	if e.SinEtiqueta {
-		return MedidaEleccion("")
+		return e.medida("", tema.TextoBase)
 	}
 	if e.AnchoEtiqueta > 0 {
 		w := min(Medir(e.Etiqueta, e.escalon(), Normal).Width, e.AnchoEtiqueta)
-		ancho := LadoEleccion + HuecoEleccion + w
+		ancho := e.lado() + HuecoEleccion + w
 		return fyne.NewSize(ancho, e.AltoPara(ancho))
 	}
-	m := MedidaEleccionEn(e.Etiqueta, e.escalon())
+	m := e.medida(e.Etiqueta, e.escalon())
 	// Con el dedo, la etiqueta es el blanco: 44 de alto, como en Form.tsx.
 	m.Height = sueloTactil(m.Height)
 	return m
+}
+
+// lado es el del cuadradito: el pedido, o el de serie.
+func (e *Eleccion) lado() float32 {
+	if e.Lado == 0 {
+		return LadoEleccion
+	}
+	return e.Lado
+}
+
+// medida es MedidaEleccionEn con el lado de esta casilla.
+func (e *Eleccion) medida(etiqueta string, esc tema.Escalon) fyne.Size {
+	m := MedidaEleccionEn(etiqueta, esc)
+	return fyne.NewSize(m.Width-LadoEleccion+e.lado(), max(m.Height, e.lado()))
 }
 
 // AltoPara conserva el reparto optativo de AnchoEtiqueta al ancho asignado,
 // también cuando un formulario abierto cambia de tamaño.
 func (e *Eleccion) AltoPara(ancho float32) float32 {
 	if e.SinEtiqueta {
-		return MedidaEleccion("").Height
+		return e.medida("", tema.TextoBase).Height
 	}
 	return sueloTactil(e.altoEtiqueta(ancho))
 }
@@ -143,23 +160,23 @@ func (e *Eleccion) envuelveEn(ancho float32) bool {
 	if e.AnchoEtiqueta > 0 {
 		return true
 	}
-	return ancho > 0 && ancho+0.5 < MedidaEleccionEn(e.Etiqueta, e.escalon()).Width
+	return ancho > 0 && ancho+0.5 < e.medida(e.Etiqueta, e.escalon()).Width
 }
 
 // altoEtiqueta es el alto de la etiqueta repartida a ese ancho.
 func (e *Eleccion) altoEtiqueta(ancho float32) float32 {
 	if e.SinEtiqueta {
-		return MedidaEleccion("").Height
+		return e.medida("", tema.TextoBase).Height
 	}
 	if !e.envuelveEn(ancho) {
-		return MedidaEleccionEn(e.Etiqueta, e.escalon()).Height
+		return e.medida(e.Etiqueta, e.escalon()).Height
 	}
-	disp := ancho - LadoEleccion - HuecoEleccion
+	disp := ancho - e.lado() - HuecoEleccion
 	if e.AnchoEtiqueta > 0 {
 		disp = min(e.AnchoEtiqueta, disp)
 	}
 	w := max(disp, 1)
-	return max(LadoEleccion, float32(len(Repartir(e.Etiqueta, e.escalon(), Normal, w)))*e.escalon().Linea)
+	return max(e.lado(), float32(len(Repartir(e.Etiqueta, e.escalon(), Normal, w)))*e.escalon().Linea)
 }
 
 // escalon es el de la etiqueta: el pedido, o `text-base`.
@@ -250,8 +267,8 @@ func (e *Eleccion) CreateRenderer() fyne.WidgetRenderer {
 		// de 18 en el radio, como el `<span class="sytue-focus-ring-choice">` que lo lleva en
 		// la web (Form.tsx). Va relleno y detrás: la pieza es opaca y le tapa el centro, así
 		// que por dentro no asoma nada, sea cual sea el fondo de debajo.
-		aro:   NuevoAro(radioPieza(LadoEleccion, e.Redondo), SinHueco, v),
-		pieza: NuevaPiezaCasilla(LadoEleccion, e.Redondo, false, v),
+		aro:   NuevoAro(radioPieza(e.lado(), e.Redondo), SinHueco, v),
+		pieza: NuevaPiezaCasilla(e.lado(), e.Redondo, false, v),
 	}
 	r.objetos = r.aro.Antes(r.pieza.Objetos()...)
 	if !e.SinEtiqueta {
@@ -308,11 +325,11 @@ func (r *eleccionRenderer) Destroy()                     {}
 func (r *eleccionRenderer) Layout(t fyne.Size) {
 	// El cuadradito va con la PRIMERA línea de la etiqueta (filaDeControl): con una sola
 	// es lo mismo que centrarlo en ella.
-	linea := r.e.escalon().Linea
+	linea, lado := r.e.escalon().Linea, r.e.lado()
 	envuelve := r.e.envuelveEn(t.Width)
 	w, alto := float32(0), linea
 	if r.parrafo != nil && envuelve {
-		disp := t.Width - LadoEleccion - HuecoEleccion
+		disp := t.Width - lado - HuecoEleccion
 		if r.e.AnchoEtiqueta > 0 {
 			disp = min(disp, r.e.AnchoEtiqueta)
 		}
@@ -320,26 +337,26 @@ func (r *eleccionRenderer) Layout(t fyne.Size) {
 		r.parrafo.Ancho = w
 		alto = AltoParrafo(r.parrafo, w)
 	}
-	yControl, yTexto := filaDeControl(t.Height, LadoEleccion, linea, alto)
+	yControl, yTexto := filaDeControl(t.Height, lado, linea, alto)
 	xControl := float32(0)
 	if r.texto == nil { // sin etiqueta no hay renglón: centrado también si la caja táctil es mayor
-		xControl = max((t.Width-LadoEleccion)/2, 0)
-		yControl = (t.Height - LadoEleccion) / 2
+		xControl = max((t.Width-lado)/2, 0)
+		yControl = (t.Height - lado) / 2
 	}
 	pos := fyne.NewPos(xControl, yControl)
 	r.pieza.Colocar(pos)
-	r.aro.ColocarEn(pos, fyne.NewSize(LadoEleccion, LadoEleccion))
+	r.aro.ColocarEn(pos, fyne.NewSize(lado, lado))
 	if r.parrafo != nil {
 		ver(r.parrafo, envuelve)
 		if envuelve {
-			r.parrafo.Move(fyne.NewPos(LadoEleccion+HuecoEleccion, yTexto))
+			r.parrafo.Move(fyne.NewPos(lado+HuecoEleccion, yTexto))
 			r.parrafo.Resize(fyne.NewSize(w, alto))
 		}
 	}
 	if r.texto != nil {
 		ver(r.texto, !envuelve)
 		if !envuelve {
-			ColocarTexto(r.texto, r.e.escalon(), LadoEleccion+HuecoEleccion, yTexto)
+			ColocarTexto(r.texto, r.e.escalon(), lado+HuecoEleccion, yTexto)
 		}
 	}
 }

@@ -205,3 +205,54 @@ test('«Aplicar a lo que ya tengo» pregunta antes, y dice lo que cambió y lo q
   expect(releida).toBe(1);
   cerrar();
 });
+
+test('borrar una regla se pregunta en su fila', async () => {
+  const borradas: string[] = [];
+  const cerrar = await montarConBoveda({
+    listFilters: async () => ({ filters: [REGLA] }) as never,
+    deleteFilter: async (id: string) => {
+      borradas.push(id);
+      return { ok: true };
+    },
+  });
+  const aspa = document.getElementById('regla-borrar-r1')?.getAttribute('aria-label') ?? '';
+  await pulsar(aspa);
+  expect(borradas).toEqual([]);
+  expect(document.activeElement?.id).toBe('regla-no-r1');
+  await pulsar('No');
+  expect(borradas).toEqual([]);
+  expect(document.activeElement?.id).toBe('regla-borrar-r1');
+  await pulsar(aspa);
+  await pulsar('Sí');
+  expect(borradas).toEqual(['r1']);
+  cerrar();
+});
+
+test('la regla nueva ofrece aplicarse a lo de antes, y sigue preguntando', async () => {
+  const aplicadas: string[] = [];
+  const cerrar = await montarConBoveda({
+    listFilters: async () => ({ filters: [] }) as never,
+    saveFilter: async () => ({ filter: { ...REGLA, id: 'nueva' } }) as never,
+    applyFilter: async (id: string) => {
+      aplicadas.push(id);
+      return { matched: 1, changed: 1, skipped: 0 };
+    },
+  });
+  await pulsar('Crear regla');
+  const de = document.getElementById('flt-from') as HTMLInputElement;
+  await act(async () => {
+    de.value = 'facturas@acme.eu';
+    de.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await pulsar('Continuar');
+  const leido = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')][0]!;
+  await act(async () => leido.click());
+  await pulsar('Continuar');
+  await pulsar('Crear regla');
+  await pulsar('Aplicar a lo que ya tengo');
+  expect(aplicadas).toEqual([]);
+  expect(document.body.textContent).toContain('¿Aplicar la regla a lo que ya tienes?');
+  await pulsar('Aplicar a lo que ya tengo');
+  expect(aplicadas).toEqual(['nueva']);
+  cerrar();
+});

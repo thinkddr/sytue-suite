@@ -28,6 +28,29 @@ import type { NoteAttachment } from './NoteCard.js';
 /** Lo que cabe en `data` de una nota (el tope del servicio): un fichero mayor no entra. */
 export const MAX_ADJUNTO = 5 * 1024 * 1024;
 
+/** Lo que ocupan en `data` los nombres, los ids y los demás ajustes de la nota, con holgura. */
+const RESTO_DE_DATA = 4 * 1024;
+
+const pesoDe = (lista: readonly NoteAttachment[]): number =>
+  lista.reduce((n, a) => n + a.dataUrl.length + a.name.length * 3 + 200, RESTO_DE_DATA);
+
+export const cabenEnUnaNota = (lista: readonly NoteAttachment[]): boolean =>
+  pesoDe(lista) <= MAX_ADJUNTO;
+
+/**
+ * Cuáles de estos ficheros caben en una nota con lo que ya lleva, mirando solo su tamaño.
+ * Se guardan en base64, que ocupa un tercio más que el fichero.
+ */
+export function losQueCaben(ya: readonly NoteAttachment[], ficheros: readonly File[]): File[] {
+  let ocupado = pesoDe(ya);
+  return ficheros.filter((f) => {
+    const suyo = Math.ceil(f.size / 3) * 4 + f.name.length * 3 + 300;
+    if (ocupado + suyo > MAX_ADJUNTO) return false;
+    ocupado += suyo;
+    return true;
+  });
+}
+
 /** Los tipos de imagen que se pintan dentro del texto; lo demás va como fichero. */
 export const TIPOS_DE_IMAGEN: readonly string[] = [
   'image/png',
@@ -44,7 +67,7 @@ const urls = new Map<string, string>();
 
 /** Lo que se pone en un `src` o un `href` para un adjunto: su URL `blob:` (o, donde no
  *  las hay, la de datos). */
-function urlDe(a: NoteAttachment): string {
+export function urlDe(a: NoteAttachment): string {
   const hecha = urls.get(a.id);
   if (hecha) return hecha;
   if (typeof URL.createObjectURL !== 'function') return a.dataUrl;
@@ -60,6 +83,12 @@ function urlDe(a: NoteAttachment): string {
   urls.set(a.id, url);
   return url;
 }
+
+/** Con qué se descarga un adjunto; null si sus datos no son los de un fichero. */
+export const descargaDe = (a: NoteAttachment): { href: string; nombre: string } | null =>
+  typeof a.dataUrl === 'string' && DATOS.test(a.dataUrl)
+    ? { href: urlDe(a), nombre: a.name }
+    : null;
 
 const SIN_ADJUNTOS: readonly NoteAttachment[] = [];
 

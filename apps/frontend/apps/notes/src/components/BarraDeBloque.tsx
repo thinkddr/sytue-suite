@@ -489,7 +489,7 @@ export function BarraDeBloque({
                 >
                   <Icon name="code" size={16} />
                   <span class="max-w-28 truncate">{nombre(lenguaje)}</span>
-                  <Icon name="chevronDown" size={12} />
+                  <Icon name="chevronDown" size={14} />
                 </button>
               </Tooltip>
             )}
@@ -504,7 +504,7 @@ export function BarraDeBloque({
                 onClick={() => a.lenguaje(l)}
               >
                 <span class="min-w-0 flex-1">{nombre(l)}</span>
-                {lenguaje === l ? <Icon name="check" size={14} class="text-text-muted" /> : null}
+                {lenguaje === l ? <Icon name="check" size={16} class="text-text-muted" /> : null}
               </MenuItem>
             ))}
           </Dropdown>
@@ -623,7 +623,7 @@ export function BarraDeBloque({
                 onClick={() => a.ancho(px)}
               >
                 <span class="min-w-0 flex-1">{t(clave)}</span>
-                {ancho === px ? <Icon name="check" size={14} class="text-text-muted" /> : null}
+                {ancho === px ? <Icon name="check" size={16} class="text-text-muted" /> : null}
               </MenuItem>
             ))}
           </Dropdown>

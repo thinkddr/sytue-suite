@@ -6,6 +6,7 @@ package drive
 import (
 	"context"
 	"errors"
+	"fmt"
 	"image"
 
 	// Los tres formatos de miniatura que el servicio sirve (JPEG, PNG y GIF).
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -25,6 +27,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/peticion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -128,6 +131,10 @@ type Pantalla struct {
 	// enCurso son las transferencias y los lotes con franja; se ve la última. Solo se toca
 	// en la rutina de la interfaz.
 	enCurso []*Progreso
+	// pendientes es lo que no se ha podido subir (espera.go), en la rutina de la interfaz;
+	// subiendo, el turno de subir.
+	pendientes []loteEnEspera
+	subiendo   sync.Mutex
 	// busquedaEntera: lo encontrado sale de recorrer el árbol, no de la lista que el
 	// servicio corta.
 	busquedaEntera bool
@@ -847,6 +854,7 @@ func (p *Pantalla) enganchar() {
 	e.AlMasLote = p.menuMasLote
 	e.AlBuscar = p.buscar
 	e.AlSeleccionar = p.marcar
+	e.AlAmpliar = p.ampliar
 	e.AlSeleccionarTodo = p.marcarTodo
 	e.AlNuevaCarpeta = p.pedirCarpeta
 	e.AlPapeleraLote = p.papeleraLote
@@ -854,6 +862,7 @@ func (p *Pantalla) enganchar() {
 	e.AlMoverLote = p.pedirMoverLote
 	e.AlMover = p.pedirMover
 	e.AlMoverA = func(origenes []Elemento, destino Elemento) { p.moverArrastrando(origenes, destino) }
+	e.AlSacar = p.sacar
 	e.Miniaturas = map[string]image.Image{}
 	e.AlMiniatura = p.pedirMiniatura
 	e.AlSubir = p.elegirYSubir
@@ -1178,6 +1187,33 @@ func (p *Pantalla) marcar(id string) {
 		e.Seleccion[id] = !e.Seleccion[id]
 		p.ancla = i
 	}
+	p.repintarMarcas()
+}
+
+// ampliar es Mayús + flecha: marca los dos, y al volver sobre lo marcado suelta el que se
+// deja (`marcarAlPasar` en FileList). En la cuadrícula, que salta filas, marca el tramo.
+func (p *Pantalla) ampliar(de, a Elemento) {
+	e := p.explor
+	enOrden := e.EnOrden()
+	i, j := indiceDe(enOrden, de.ID), indiceDe(enOrden, a.ID)
+	if de.ID == "" || a.ID == "" || i < 0 || j < 0 {
+		return
+	}
+	switch vecinas := i-j == 1 || j-i == 1; {
+	case !e.Seleccion[de.ID] || !vecinas:
+		ui.MarcarRango(e.Seleccion, enOrden, idDe, i, j)
+	case e.Seleccion[a.ID]:
+		delete(e.Seleccion, de.ID)
+	default:
+		e.Seleccion[a.ID] = true
+	}
+	p.ancla = j
+	p.repintarMarcas()
+}
+
+// repintarMarcas enseña la selección tal como está.
+func (p *Pantalla) repintarMarcas() {
+	e := p.explor
 	// En su sitio, si lo que está en pantalla es el explorador: marcar no cambia nada
 	// más (ni el menú, ni las carpetas, ni lo que se ve de la rejilla).
 	if p.seccion == MiUnidad && p.arm != nil && p.arm.Contenido != nil && e.ActualizarSeleccion(p.variante()) {
@@ -1220,6 +1256,18 @@ func (p *Pantalla) seleccionados() []Elemento {
 		}
 	}
 	return out
+}
+
+// paraLaTecla es sobre lo que actúan Supr y F2: lo marcado y, sin nada marcado, lo que
+// tiene el foco. Con las flechas se llega a un fichero y la tecla no hacía nada.
+func (p *Pantalla) paraLaTecla() []Elemento {
+	if sel := p.seleccionados(); len(sel) > 0 {
+		return sel
+	}
+	if el, ok := p.explor.conFoco(); ok && el.ID != "" {
+		return []Elemento{el}
+	}
+	return nil
 }
 
 // pedirCarpeta abre el diálogo de «Nueva carpeta».
@@ -1391,8 +1439,24 @@ func (p *Pantalla) restaurar(el Elemento) {
 		p.avisar(ui.AvisoPeligro, p.tr.T(clave, i18n.Vars{"name": el.Nombre}), "")
 		return
 	}
-	p.avisar(ui.AvisoExito, p.tr.T("trash.restored", i18n.Vars{"name": el.Nombre}), "")
+	p.avisar(ui.AvisoExito, p.dicho(ctx, el), "")
 	p.cargarPapelera()
+}
+
+// dicho es lo que se dice de algo restaurado: si volvió a otra carpeta (la suya ya no
+// está) o con otro nombre (el suyo tiene ya otro), cuál.
+func (p *Pantalla) dicho(ctx context.Context, el Elemento) string {
+	nombre, carpeta, err := p.dondeEsta(ctx, el)
+	if err == nil && (nombre != el.Nombre || el.Padre != "" && carpeta != el.Padre) {
+		if f, err := p.svc.Folder(ctx, carpeta); err == nil {
+			donde := f.Name
+			if f.IsRoot {
+				donde = p.tr.T("nav.myDrive", nil)
+			}
+			return p.tr.T("trash.restoredAs", i18n.Vars{"name": nombre, "folder": donde})
+		}
+	}
+	return p.tr.T("trash.restored", i18n.Vars{"name": el.Nombre})
 }
 
 // restaurarVarios devuelve a su sitio lo marcado en la papelera; se puede parar, y lo que
@@ -1420,11 +1484,15 @@ func (p *Pantalla) descargar(el Elemento) {
 	prog := NuevoProgreso(1)
 	prog.Bajada = true
 	prog.Empezar(0, el.Nombre)
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), el.Tamano)
 	defer cancelar()
+	prog.Cancelar = cancelar
 	quitar := p.conFranja(prog)
 	ruta, err := Descargar(ctx, p.svc, el, prog)
 	quitar()
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.error.network", nil), motivo(err))
 		return
@@ -1439,11 +1507,15 @@ func (p *Pantalla) reproducir(el Elemento) {
 	prog := NuevoProgreso(1)
 	prog.Bajada = true
 	prog.Empezar(0, el.Nombre)
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), el.Tamano)
 	defer cancelar()
+	prog.Cancelar = cancelar
 	quitar := p.conFranja(prog)
 	ruta, err := Descargar(ctx, p.svc, el, prog)
 	quitar()
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.error.network", nil), motivo(err))
 		return
@@ -1495,11 +1567,15 @@ func (p *Pantalla) bajarZip(ficheros, carpetas []string, nombre string) {
 	prog := NuevoProgreso(1)
 	prog.Bajada = true
 	prog.Empezar(0, NombreZip(nombre))
-	ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Minute)
+	ctx, cancelar := conPlazo(context.Background(), -1)
 	defer cancelar()
+	prog.Cancelar = cancelar
 	quitar := p.conFranja(prog)
 	ruta, err := DescargarZip(ctx, p.svc, ficheros, carpetas, nombre, prog)
 	quitar()
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return
+	}
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T("files.error.network", nil), motivo(err))
 		return
@@ -1555,7 +1631,9 @@ func (p *Pantalla) SubirEntradas(elegidas []Entrada) {
 	// Un nombre que ya está se pregunta antes de subir: en una unidad de la nube, cuál de
 	// los que se llaman igual (homonimos.go); en lo demás, versión nueva o los dos.
 	enNube := p.EnUnidad() && p.EnEquipo != nil && p.EnEquipo.Homonimos != nil
+	svc := p.svc
 	p.enSegundoPlano(func() {
+		defer p.turnoDeSubir()()
 		var entradas []Entrada
 		var rutas []string
 		for _, e := range elegidas {
@@ -1565,7 +1643,11 @@ func (p *Pantalla) SubirEntradas(elegidas []Entrada) {
 				rutas = append(rutas, e.Ruta)
 			}
 		}
-		entradas = append(entradas, EntradasDe(rutas)...)
+		delDisco, ilegibles := EntradasDe(rutas)
+		if len(ilegibles) > 0 {
+			p.avisar(ui.AvisoPeligro, p.tr.T("files.waiting.failed", nil), primerosNombres(p.tr, ilegibles))
+		}
+		entradas = append(entradas, delDisco...)
 		if enNube {
 			entradas = p.decidirHomonimos(carpeta, entradas)
 		} else {
@@ -1575,28 +1657,37 @@ func (p *Pantalla) SubirEntradas(elegidas []Entrada) {
 				return
 			}
 		}
-		p.subirYa(carpeta, entradas)
+		p.subirA(svc, carpeta, entradas)
 	})
 }
 
-// subirYa sube lo ya decidido, con su franja y su «Cancelar». Corre fuera de la interfaz.
+// subirYa sube lo ya decidido, esperando su turno. Corre fuera de la interfaz.
 func (p *Pantalla) subirYa(carpeta string, entradas []Entrada) {
+	defer p.turnoDeSubir()()
+	p.subirA(p.svc, carpeta, entradas)
+}
+
+// subirA sube lo ya decidido, con su franja y su «Cancelar»; lo que falla queda en espera
+// (espera.go). Corre fuera de la interfaz y con el turno cogido.
+func (p *Pantalla) subirA(svc *api.Drive, carpeta string, entradas []Entrada) {
 	if len(entradas) == 0 {
 		return
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), 60*time.Minute)
+	ctx, cancelar := context.WithCancel(context.Background())
 	defer cancelar()
 	prog := NuevoProgreso(len(entradas))
 	prog.Cancelar = cancelar
 	quitar := p.conFranja(prog)
-	subidos, err := SubirArbol(ctx, p.svc, carpeta, entradas, prog)
+	s := SubirArbol(ctx, svc, carpeta, entradas, prog)
 	quitar()
-	if errors.Is(err, context.Canceled) {
+	switch {
+	case errors.Is(s.Err, context.Canceled):
 		// Cancelada no es un fallo: se dice hasta dónde llegó.
-		p.avisar(ui.AvisoInfo, p.tr.T("files.upload.canceled", i18n.Vars{"count": subidos}), "")
-	} else {
-		tono, titulo := resumenSubida(p.tr, subidos, len(entradas), err)
-		p.avisar(tono, titulo, "")
+		p.avisar(ui.AvisoInfo, p.tr.T("files.upload.canceled", i18n.Vars{"count": s.Subidos}), "")
+	case s.Total > 0 || s.Err != nil:
+		tono, titulo := resumenSubida(p.tr, s.Subidos, s.Total, s.Err)
+		p.avisar(tono, titulo, primerosNombres(p.tr, append(nombresDeEntradas(s.Faltan), s.Perdidos...)))
+		p.dejarEnEspera(loteEnEspera{svc: svc, carpeta: carpeta, entradas: s.Faltan, motivo: motivoDe(s.Err)})
 	}
 	go p.cargarCuota()
 	p.recargarVista()
@@ -1612,7 +1703,7 @@ func (p *Pantalla) conFranja(prog *Progreso) (quitar func()) {
 	})
 	// Un reloj que refresca la barra mientras el trabajo avanza. El estado que toca vive
 	// tras el cerrojo de `Progreso`, que es por lo que esto no es carrera.
-	parar := p.latido()
+	parar := p.latido(prog)
 	return func() {
 		parar()
 		enHilo(func() {
@@ -1643,12 +1734,15 @@ func resumenSubida(tr *i18n.Translator, subidos, total int, err error) (ui.TonoA
 	})
 }
 
-// latido refresca la barra de progreso cuatro veces por segundo y devuelve cómo
-// pararlo. Cuatro y no sesenta: la barra no se lee más rápido y cada repintado rehace
+// latido refresca la barra de progreso —y la del icono de la app— cuatro veces por segundo
+// y devuelve cómo pararlo. Cuatro y no sesenta: la barra no se lee más rápido y cada repintado rehace
 // el árbol de la pantalla.
-func (p *Pantalla) latido() func() {
+func (p *Pantalla) latido(prog *Progreso) func() {
 	fin := make(chan struct{})
+	clave := fmt.Sprintf("drive-%p", prog)
 	go func() {
+		// Aquí y no en quien para: así ninguna vuelta a medias deja el icono con barra.
+		defer ventana.Progreso(clave, -1)
 		reloj := time.NewTicker(250 * time.Millisecond)
 		defer reloj.Stop()
 		for {
@@ -1656,12 +1750,22 @@ func (p *Pantalla) latido() func() {
 			case <-fin:
 				return
 			case <-reloj.C:
+				ventana.Progreso(clave, float64(prog.Instantanea().Fraccion()))
 				enHilo(p.Repintar)
 			}
 		}
 	}()
 	return func() { close(fin) }
 }
+
+// AvisarMovido dice que lo que se acaba de poner en una carpeta que otro dispositivo quitó
+// ha quedado en «Mi unidad».
+func (p *Pantalla) AvisarMovido() {
+	p.avisar(ui.AvisoAdvertencia, p.tr.T("files.upload.moved", i18n.Vars{"folder": p.tr.T("nav.myDrive", nil)}), "")
+}
+
+// AvisarApartado dice que hay algo que esta versión no puede enseñar.
+func (p *Pantalla) AvisarApartado() { p.avisar(ui.AvisoAdvertencia, p.tr.T("files.aside", nil), "") }
 
 // avisar apila un aviso desde cualquier rutina.
 func (p *Pantalla) avisar(tono ui.TonoAviso, titulo, descripcion string) {

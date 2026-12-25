@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  */
 import { expect, test } from 'bun:test';
-import { densidadDe, escalaQueFalta, letrasDe, pixelEnPuntos } from './mapa';
+import { densidadDe, escalaDeImagen, escalaQueFalta, letrasDe, pixelEnPuntos } from './mapa';
 
 const pintada = (n: number) => `<svg><defs></defs><image data-mapa="${n}" width="1"/></svg>`;
 
@@ -28,4 +28,8 @@ test('las letras de una página', () => {
     'sypdf-a-p1-',
   ]);
   expect(letrasDe('<svg/>')).toEqual([]);
+});
+
+test('como imagen, a más páginas menos detalle: nunca menos que en pantalla', () => {
+  expect([1, 20, 32, 40, 300].map(escalaDeImagen)).toEqual([2, 2, 1.25, 1, 1]);
 });

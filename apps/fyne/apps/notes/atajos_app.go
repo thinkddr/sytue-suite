@@ -30,6 +30,7 @@ func (p *Pantalla) GruposDeAtajos() []ui.GrupoDeAtajos {
 			fila(t("nav.forward"), "Alt+Shift+→"),
 			fila(t("shortcuts.moveNote"), "Alt+↑", "Alt+↓", "Alt+←", "Alt+→"),
 			fila(t("shortcuts.deselect"), "Esc"),
+			fila(t("note.focusMode"), ui.AtajoDelSistema("Ctrl+Shift+F")),
 			fila(t("history.undo"), ui.AtajoDelSistema("Ctrl+Z")),
 			fila(t("history.redo"), ui.AtajoDelSistema("Ctrl+Y")),
 		}},

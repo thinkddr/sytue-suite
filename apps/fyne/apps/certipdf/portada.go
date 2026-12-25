@@ -96,10 +96,10 @@ type Portada struct {
 	AlReintentar func()
 
 	// AlCrear crea un PDF en blanco; AlElegir abre el selector de ficheros; AlEscanear,
-	// el de fotos; AlAbrir abre un reciente.
-	AlCrear, AlElegir, AlEscanear func()
-	AlAbrir                       func(api.File)
-	Refresco                      ui.RefrescoLista
+	// el de fotos; AlPegar lo hace de lo que hay copiado; AlAbrir abre un reciente.
+	AlCrear, AlElegir, AlEscanear, AlPegar func()
+	AlAbrir                                func(api.File)
+	Refresco                               ui.RefrescoLista
 
 	filtro   *ui.Entrada
 	consulta string
@@ -374,7 +374,7 @@ func (p *Portada) cuerpoRecientes() fyne.CanvasObject {
 
 // cajaAbrir es `AbrirPdf` embebida: `rounded-xl border-2 border-dashed p-6`, en columna
 // centrada con `gap-3`: el título, la frase, «Elegir un fichero», «Escanear con la
-// cámara», el fallo si lo hay y dónde se guarda.
+// cámara», «Pegar del portapapeles», el fallo si lo hay y dónde se guarda.
 //
 // Con un fichero encima ([Portada.PonerEncima]) el borde pasa a `border-accent` y el fondo
 // a `bg-selected`.
@@ -390,16 +390,19 @@ func (p *Portada) cajaAbrir() fyne.CanvasObject {
 	}
 	elegir := botonPrimario(t(rotulo), tema.TextoSM, tema.Espacio(4), tema.Espacio(2), p.AlElegir)
 	elegir.Inerte = p.Abriendo || p.AlElegir == nil
-	escanear := NuevaAccion(t("pdf.open.scan"), p.AlEscanear).ConBorde()
-	escanear.Escalon, escanear.PX, escanear.PY = tema.TextoSM, tema.Espacio(4), tema.Espacio(2)
-	escanear.Inerte = p.Abriendo || p.AlEscanear == nil
+	conBorde := func(rotulo string, f func()) *Accion {
+		b := NuevaAccion(t(rotulo), f).ConBorde()
+		b.Escalon, b.PX, b.PY = tema.TextoSM, tema.Espacio(4), tema.Espacio(2)
+		b.Inerte = p.Abriendo || f == nil
+		return b
+	}
 	ayuda := ui.NuevoParrafo(t("pdf.open.drop"), tema.TextoSM, ui.Normal, "text-muted", v)
 	ayuda.Alineacion = fyne.TextAlignCenter
 	p.marco.ayudaAbrir = ayuda
 	partes := []fyne.CanvasObject{
 		ui.NuevoRotulo(t("pdf.open.title"), tema.TextoLG, ui.SemiNegrita, "text"),
 		ayuda,
-		elegir, escanear,
+		elegir, conBorde("pdf.open.scan", p.AlEscanear), conBorde("pdf.open.clipboard", p.AlPegar),
 	}
 	if p.ErrorAbrir != "" {
 		partes = append(partes, ui.NuevoRotulo(p.ErrorAbrir, tema.TextoXS, ui.Normal, "danger-text"))

@@ -256,6 +256,9 @@ export const pl: AppCatalog<typeof en> = {
   'files.loadMore': 'Wczytaj więcej',
   'files.loadMoreFailed': 'Nie udało się wczytać kolejnych plików.',
   'files.retry': 'Spróbuj ponownie',
+  'files.waiting.network': 'Nie przesłano: połączenie zawiodło.',
+  'files.waiting.space': 'Nie przesłano: brakuje miejsca.',
+  'files.waiting.failed': 'Tego nie udało się przesłać.',
   'files.waiting.hide': 'Ukryj',
   'files.refresh': 'Odśwież',
   'files.cancel': 'Anuluj',
@@ -301,6 +304,8 @@ export const pl: AppCatalog<typeof en> = {
   'files.copy.done': 'Utworzono kopię „{name}”.',
   'files.copy.noSpace': 'Za mało miejsca na kopię.',
   'files.copy.failed': 'Nie udało się utworzyć kopii.',
+  'files.upload.moved':
+    'Inne urządzenie usunęło ten folder. To, co właśnie dodano, jest w „{folder}”.',
   'files.upload.done': {
     one: 'Przesłano 1 plik.',
     few: 'Przesłano {count} pliki.',
@@ -309,6 +314,8 @@ export const pl: AppCatalog<typeof en> = {
   },
   'files.upload.quota': 'Przekroczono limit: przesłano {uploaded} z {count}.',
   'files.upload.partial': 'Przesłano {uploaded} z {count}; nie udało się przesłać {failed}.',
+  'files.aside':
+    'Czegoś na Twoim Drive nie da się odczytać, więc nie jest tu widoczne. Reszta jest w porządku.',
   'files.favorite.failed': 'Nie udało się zaktualizować ulubionych.',
   'files.star.add': 'Dodaj „{name}” do ulubionych',
   'files.star.remove': 'Usuń „{name}” z ulubionych',
@@ -603,6 +610,7 @@ export const pl: AppCatalog<typeof en> = {
   'trash.restore': 'Przywróć',
   'trash.purge': 'Usuń na stałe',
   'trash.restored': 'Przywrócono „{name}”.',
+  'trash.restoredAs': 'Przywrócono jako „{name}” w „{folder}”.',
   'trash.restoreConflict': 'W jego folderze jest już element o nazwie „{name}”.',
   'trash.restoreFailed': 'Nie udało się przywrócić.',
   'trash.purged': '„{name}” usunięto na stałe.',
@@ -820,12 +828,17 @@ export const pl: AppCatalog<typeof en> = {
     many: '{count} folderów',
     other: '{count} folderu',
   },
+  'files.upload.queued': 'Przesyłanie zacznie się, gdy tylko skończy się bieżąca operacja.',
+  'files.upload.andMore': 'i jeszcze {count}',
   'files.upload.canceled': {
     one: 'Przesyłanie anulowano. Przesłano 1 plik.',
     few: 'Przesyłanie anulowano. Przesłano {count} pliki.',
     many: 'Przesyłanie anulowano. Przesłano {count} plików.',
     other: 'Przesyłanie anulowano. Przesłano {count} pliku.',
   },
+  'files.download.progress': 'Pobieranie: {name}',
+  'files.download.tooLarge':
+    'Plik {name} jest za duży dla przeglądarki. Pobierz go w aplikacji na komputer.',
   'files.copy.name': 'Kopia {name}',
   'files.copy.progress': 'Kopiowanie {current}/{total}: {name}',
   'files.copy.canceled': 'Kopiowanie anulowano.',

@@ -181,8 +181,8 @@ func TestLaHojaDeAtajosEsLaDeLaWeb(t *testing.T) {
 	if !slices.Equal(titulos, []string{"Moverse", "Seleccionar", "Editar"}) {
 		t.Errorf("grupos %v", titulos)
 	}
-	if filas != 31 {
-		t.Errorf("la hoja tiene %d filas y la de la web 31", filas)
+	if filas != 32 {
+		t.Errorf("la hoja tiene %d filas y la de la web 32", filas)
 	}
 	tr := func(k string) string { return c.t(k, nil) }
 	for combinacion, enLinux := range map[string]string{

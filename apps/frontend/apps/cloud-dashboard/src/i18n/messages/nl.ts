@@ -84,8 +84,7 @@ export const nl: AppCatalog<typeof en> = {
   'denied.title': 'Je hebt geen toestemming',
   'demo.denied':
     'Je hebt geen toestemming om deze gegevens te bekijken. Vraag een beheerder van je organisatie om toegang.',
-  'demo.loadError':
-    'De gegevens konden niet worden geladen ({error}). Probeer het over een paar seconden opnieuw.',
+  'demo.loadError': 'De gegevens konden niet worden geladen. {error}',
   'demo.banner':
     'Demomodus — dit zijn voorbeeldgegevens. Wijzigingen worden pas opgeslagen als de controlelaag is verbonden.',
   'toast.demoMode.title': 'Demomodus',
@@ -140,7 +139,6 @@ export const nl: AppCatalog<typeof en> = {
   'service.managed.app': 'Open-source-app',
   'service.status.running': 'actief',
   'service.status.provisioning': 'wordt ingericht',
-  'service.status.paused': 'gepauzeerd',
   'projects.subtitle':
     'Koppel een repository en deploy in enkele seconden. 100% soevereiniteit in de EU.',
   'projects.searchLabel': 'Project zoeken',
@@ -213,9 +211,6 @@ export const nl: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Je project is aangemaakt',
   'projects.hook.ready.desc':
     'Het wordt bij elke push automatisch gedeployd zodra je je Git-provider vertelt waarheen die moeten worden gestuurd.',
-  'projects.hook.once': 'Kopieer het geheim nu: we kunnen het niet opnieuw tonen',
-  'projects.hook.once.desc':
-    'Het bewijst dat een push echt uit je repository komt. We slaan het versleuteld op en het wordt nooit opnieuw getoond. Ben je het kwijt, dan kun je in de projectinstellingen een nieuw geheim genereren.',
   'projects.hook.url': 'Adres voor meldingen',
   'projects.hook.secret': 'Ondertekeningsgeheim',
   'projects.hook.next': 'Wat je nu doet',
@@ -258,8 +253,6 @@ export const nl: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Elke push naar {project} maakt een preview; publiceer of draai terug met één klik.',
   'deployments.redeploy': 'Opnieuw deployen',
   'deployments.tab.all': 'Alle ({count})',
   'deployments.tab.production': 'Productie ({count})',
@@ -342,7 +335,7 @@ export const nl: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} bedient dan geen verkeer meer in dit project en het TLS-certificaat wordt ingetrokken. Dit kan niet ongedaan worden gemaakt.',
   'env.subtitle':
-    'Ze worden in de deployments geïnjecteerd; geheimen worden versleuteld in Secret Manager en komen nooit in de repository.',
+    'Ze worden in de deployments geïnjecteerd; geheimen worden versleuteld en komen nooit in de repository.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -400,9 +393,8 @@ export const nl: AppCatalog<typeof en> = {
     'Alleen previews van branches zien deze. Gebruik dit om niet-gecontroleerde code een aparte credential te geven in plaats van die van productie.',
   'db.provision.title': 'Dit project heeft nog geen database',
   'db.provision.desc':
-    'We maken een beheerde Postgres 16 aan met automatische back-ups en een REST API. Die blijft in de EU en koppelt zich vanzelf aan je app.',
+    'We maken een beheerde Postgres 18 aan met automatische back-ups en een REST API. Die blijft in de EU en koppelt zich vanzelf aan je app.',
   'db.provision.cta': 'Database aanmaken',
-  'db.provision.started': 'Database wordt aangemaakt…',
   'db.provision.fail': 'De database kon niet worden aangemaakt',
   'db.backup.download': 'Downloaden',
   'db.backup.download.aria': 'Back-up {backup} downloaden',
@@ -421,14 +413,11 @@ export const nl: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Het schema kon niet worden opgeslagen',
   'db.drop.title': 'Deze database verwijderen',
   'db.drop.desc': 'Het volume verdwijnt mee: tabellen, rijen en de back-ups die al zijn gemaakt.',
-  'db.drop.action': 'Database verwijderen',
   'db.drop.fail': 'De database kon niet worden verwijderd',
-  'db.drop.confirm.title': 'Database verwijderen?',
   'db.drop.confirm.body':
     'Alle inhoud gaat verloren en elke app die ernaar verwijst, werkt meteen niet meer. Een back-up terugzetten is daarna ook niet meer mogelijk.',
-  'db.drop.confirm.action': 'Definitief verwijderen',
   'db.subtitle':
-    'Beheerde Postgres 16 met een automatische REST API — gegevens, SQL en credentials.',
+    'Beheerde Postgres 18 met een automatische REST API — gegevens, SQL en credentials.',
   'db.tab.tables': 'Tabellen',
   'db.tab.sql': 'SQL-editor',
   'db.tab.api': 'API en credentials',
@@ -476,15 +465,11 @@ export const nl: AppCatalog<typeof en> = {
   'db.api.desc':
     'Elke openbare tabel genereert automatisch REST-endpoints. De credentials worden zonder extra configuratie in de deployments van het project geïnjecteerd.',
   'db.api.restUrl': 'URL van het REST-endpoint',
-  'db.api.anonKey': 'anon-sleutel (openbaar)',
-  'db.api.serviceKey': 'service-sleutel (op de server)',
   'db.api.reveal': 'Tonen',
   'db.api.reveal.fail': 'De verbindingsstring kon niet worden opgehaald.',
   'db.api.reveal.forbidden': 'Alleen eigenaars en beheerders kunnen het wachtwoord zien.',
   'db.api.connectionString': 'Verbindingsstring',
   'db.api.examples': 'Gebruiksvoorbeelden',
-  'db.api.secretsNote':
-    'De echte sleutels staan in Omgevingsvariabelen (Scaleway Secret Manager). Ze worden nooit in de repository opgeslagen.',
   'db.restore.action': 'Herstellen',
   'db.restore.loadFail': 'De back-ups konden niet worden geladen',
   'db.restore.started': 'Herstel bezig',
@@ -506,7 +491,6 @@ export const nl: AppCatalog<typeof en> = {
   'storage.access': 'S3-compatibele toegang',
   'storage.injected': 'geïnjecteerd in het project',
   'storage.endpoint': 'Endpoint',
-  'storage.accessKey': 'Toegangssleutel',
   'storage.empty.title': 'Lege bucket',
   'storage.empty.desc':
     'Nog geen objecten. Upload ze met de S3-compatibele API via het endpoint en de toegangssleutel hierboven.',
@@ -551,7 +535,6 @@ export const nl: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Een van de images die je project al heeft gebouwd.',
   'functions.field.command': 'Startopdracht',
   'functions.field.command.hint': 'Optioneel: alleen als de image die niet zelf start.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Nog niets gebouwd',
   'functions.noImages.desc':
     'Een functie draait code die al is gebouwd. Deploy dit project één keer en de image verschijnt hier.',
@@ -587,7 +570,6 @@ export const nl: AppCatalog<typeof en> = {
   'tasks.job.created': 'Job {name} gestart',
   'tasks.job.created.desc': 'Die draait één keer en stopt daarna vanzelf.',
   'tasks.run.action': 'Nu uitvoeren',
-  'tasks.run.aria': '{name} nu uitvoeren',
   'tasks.run.done': '{name} gestart',
   'tasks.run.done.desc':
     'Draait met dezelfde image en opdracht als de geplande uitvoering. Bekijk de uitvoer onder “Logs”.',
@@ -637,8 +619,6 @@ export const nl: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Deze taak verwijderen?',
   'tasks.confirm.body':
     '{name} draait vanaf nu niet meer. Wat al is uitgevoerd, wordt niet teruggedraaid.',
-  'copy.manage': 'Beheren',
-  'copy.manageLabel': '{label} beheren in Omgevingsvariabelen',
   'copy.copy': 'Kopiëren',
   'billing.subtitle':
     'Je abonnement, de uitgaven van deze periode en je facturen. Eenvoudige prijzen per eenheid, geen verrassingen.',
@@ -1160,7 +1140,6 @@ export const nl: AppCatalog<typeof en> = {
   'runtime.port': 'Poort',
   'runtime.port.help':
     'Waar je app luistert. We geven die ook door in de variabele PORT, dus als je die respecteert, hoef je niets te wijzigen.',
-  'runtime.port.use': 'De gebruikelijke poort van {framework} gebruiken ({port})',
   'runtime.healthPath': 'Healthpad',
   'runtime.healthPath.help':
     'Readiness- en liveness-probes roepen het aan. Het moet zonder authenticatie 2xx teruggeven.',
@@ -1692,8 +1671,6 @@ export const nl: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Vervaldatum',
   'tokens.field.project.help': 'Kies je er een, dan kan het token bij geen enkel ander project.',
   'tokens.onlyProject': 'alleen {project}',
-  'usage.byProject.partial':
-    'Er zijn meer gegevens dan er in één keer gelezen kunnen worden: deze verdeling is onvolledig.',
   'usage.csv.unit': 'Eenheid',
   'usage.forecast': 'Prognose voor het einde van de maand',
   'usage.forecast.line': '{amount} {unit} verwacht · {included} inbegrepen',
@@ -1703,4 +1680,121 @@ export const nl: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Zou boven de limiet van {limit} uitkomen',
   'usage.forecast.soon': 'Er zijn nog niet genoeg gegevens om de maand te voorspellen.',
   'usage.forecast.within': 'Binnen de limiet van {limit}',
+  'service.status.failed': 'met problemen',
+  'service.status.deleting': 'wordt verwijderd',
+  'storage.truncated':
+    'Er zijn er meer dan {count}: typ het begin van de naam om de rest te vinden.',
+  'db.sql.truncated': 'Er zijn meer rijen: alleen de eerste worden getoond.',
+  'db.sql.timedOut': 'De query duurde te lang en is afgebroken.',
+  'error.invalid_state':
+    'Dat kan niet in de huidige toestand. Laad de pagina opnieuw om te zien wat er veranderd is.',
+  'error.domain_taken': 'Dat domein wordt al door een ander project gebruikt.',
+  'error.public_rest_taken':
+    'Dit project publiceert al een andere database op hetzelfde adres. De publicatie daarvan moet eerst stoppen.',
+  'error.deploy_frozen': 'Productie is bevroren. Hef dat op onder ‘Deployments’.',
+  'env.scopeField.help.allSecret':
+    'Een geheim voor alles bereikt alleen productie. Om previews er ook een te geven, voeg een tweede met dezelfde sleutel toe, alleen voor hen.',
+  'person.apiToken': 'API-token',
+  'audit.action.deploy.create': 'Uitgerold',
+  'audit.action.deploy.rollback': 'Teruggezet naar een eerdere versie',
+  'audit.action.env.set': 'Variabele opgeslagen',
+  'audit.action.env.delete': 'Variabele verwijderd',
+  'audit.action.env.export': 'Alle variabelen gedownload',
+  'audit.action.exec.open': 'Terminal geopend in de app',
+  'audit.action.db.query': 'SQL-query uitgevoerd',
+  'audit.action.db.credentials.reveal': 'Databasewachtwoord bekeken',
+  'audit.action.service.provision': 'Dienst aangemaakt',
+  'audit.action.service.delete': 'Dienst met gegevens verwijderd',
+  'audit.action.storage.delete': 'Bestand verwijderd',
+  'audit.action.project.update': 'Projectinstellingen gewijzigd',
+  'audit.action.domain.add': 'Domein toegevoegd',
+  'audit.action.member.invite': 'Uitnodiging verstuurd',
+  'audit.action.deploy.freeze': 'Productie bevroren',
+  'storage.provision.title': 'Dit project heeft nog geen opslag',
+  'storage.provision.desc':
+    'We maken een S3-compatibele bucket aan voor de bestanden van je app. Die blijft in de EU en koppelt zich vanzelf aan je app.',
+  'storage.provision.cta': 'Opslag aanmaken',
+  'storage.provision.fail': 'De opslag kon niet worden aangemaakt',
+  'storage.drop.title': 'Deze opslag verwijderen',
+  'storage.drop.desc': 'De bucket en alle bestanden erin worden verwijderd.',
+  'storage.drop.fail': 'De opslag kon niet worden verwijderd',
+  'storage.drop.confirm.body':
+    'Alle bestanden gaan verloren en elke app die ze gebruikt, vindt ze meteen niet meer.',
+  'service.preparing': 'Dit duurt meestal een paar minuten. Deze pagina werkt zichzelf bij.',
+  'db.noTables.title': 'Nog geen tabellen',
+  'db.noTables.desc': 'Maak ze aan in de SQL-editor of met de migraties van je app.',
+  'members.tokensRevoked': 'API-tokens die deze persoon heeft aangemaakt, werken niet meer.',
+  'deployments.subtitle':
+    'Elke push naar de hoofdbranch gaat live en elke PR krijgt een eigen preview.',
+  'audit.action.deploy.unfreeze': 'Productie vrijgegeven',
+  'audit.action.deploy.cancel': 'Deployment geannuleerd',
+  'audit.action.deploy.promote_preview': 'Preview naar productie gepromoveerd',
+  'audit.action.deploy.blocked_frozen': 'Deployment tegengehouden: productie bevroren',
+  'audit.action.app.restart': 'App herstart',
+  'audit.action.alert.create': 'Melding aangemaakt',
+  'audit.action.alert.update': 'Melding gewijzigd',
+  'audit.action.alert.delete': 'Melding verwijderd',
+  'audit.action.uptime.create': 'Beschikbaarheidscontrole aangemaakt',
+  'audit.action.uptime.update': 'Beschikbaarheidscontrole gewijzigd',
+  'audit.action.uptime.delete': 'Beschikbaarheidscontrole verwijderd',
+  'audit.action.domain.verify': 'Domein gecontroleerd',
+  'audit.action.db.explain': 'SQL-query geanalyseerd',
+  'audit.action.exec.close': 'Terminal gesloten',
+  'audit.action.member.invitation.accept': 'Uitnodiging geaccepteerd',
+  'audit.action.member.invitation.revoke': 'Uitnodiging ingetrokken',
+  'audit.action.org.update': 'Organisatie-instellingen gewijzigd',
+  'audit.action.project.clone': 'Project gedupliceerd',
+  'audit.action.project.create_from_template': 'Project gemaakt op basis van een sjabloon',
+  'audit.action.project.preview_protection.enable': 'Previews met wachtwoord beveiligd',
+  'audit.action.project.preview_protection.disable': 'Wachtwoord van previews verwijderd',
+  'audit.action.project.webhook_secret.rotate': 'Ondertekeningsgeheim van de webhook vernieuwd',
+  'audit.action.service.backup': 'Back-up gemaakt',
+  'audit.action.service.backup.download': 'Back-up gedownload',
+  'audit.action.service.run': 'Taak handmatig gestart',
+  'audit.action.service.update': 'Service gewijzigd',
+  'audit.action.storage.presign': 'Link naar een bestand opgevraagd',
+  'spend.belowPlan':
+    'Minstens de vaste kosten van je plan ({base}): daaronder kan er niets worden uitgerold.',
+  'projects.hook.once': 'Kopieer het ondertekeningsgeheim',
+  'projects.hook.once.desc':
+    'Het bewijst dat een push echt uit je repository komt. We slaan het versleuteld op; wie de organisatie beheert, vindt het ook in de projectinstellingen.',
+  'db.api.signNote':
+    'Zonder handtekening geeft deze API alleen terug wat je publiceert met GRANT SELECT … TO web_anon. In je app hoef je niets te doen: @sytue/cloud ondertekent elk verzoek met de sleutel die de app bij het uitrollen krijgt (PGRST_JWT).',
+  'db.api.internalNote': 'Dit adres antwoordt alleen je deployments, niet het internet.',
+  'source.github.title': 'Verbinding met GitHub',
+  'source.github.desc':
+    'Koppel GitHub om een privérepository te klonen en de previewlink in elke pull request te zetten. GitHub vraagt bij welke repository’s Sytue DevX mag; de code wordt alleen gelezen.',
+  'source.github.on':
+    'Gekoppeld: de code wordt via de GitHub-app gelezen en elke pull request krijgt zijn previewlink.',
+  'source.github.connect': 'GitHub koppelen',
+  'source.github.disconnect': 'Ontkoppelen',
+  'source.github.off': 'GitHub ontkoppeld',
+  'source.github.off.desc':
+    'Als de repository privé is, kunnen de volgende deployments die niet meer klonen.',
+  'source.github.fail': 'De verbinding met GitHub kon niet worden gewijzigd',
+  'source.github.pending':
+    'Aanvraag verstuurd. Klik opnieuw op ‘GitHub koppelen’ zodra die in die GitHub-organisatie is goedgekeurd.',
+  'source.github.denied': 'Er is niets gekoppeld: je hebt op GitHub geen toestemming gegeven.',
+  'source.github.unreachable':
+    'Niet gekoppeld: je GitHub-account of de app van Sytue DevX kan niet bij deze repository.',
+  'source.github.failed':
+    'Niet gekoppeld: GitHub gaf geen antwoord of de autorisatie is verlopen. Probeer het opnieuw.',
+  'source.github.again':
+    'Heb je net op GitHub toegang tot een repository gegeven? Klik dan in de projectinstellingen opnieuw op ‘GitHub koppelen’.',
+  'tplw.back.denied': 'Er is niets aangemaakt: je hebt in Sytue Git geen toestemming gegeven.',
+  'tplw.back.failed':
+    'Het project kon niet worden aangemaakt. Kijk of de repository al in je Sytue Git-account staat: zo ja, begin dan opnieuw met die code.',
+  'db.public.open': 'Op internet publiceren',
+  'db.public.close': 'Niet meer publiceren',
+  'db.public.on': 'Deze API antwoordt iedereen op internet',
+  'db.public.warn':
+    'Het adres antwoordt iedereen die het kent, zonder de aanmelding van je organisatie.',
+  'db.public.read': 'Tabellen die iedereen kan lezen: {tables}',
+  'db.public.write': 'Tabellen die iedereen kan wijzigen: {tables}',
+  'db.public.closed': 'Geen enkele tabel staat open voor verzoeken zonder handtekening.',
+  'db.public.more':
+    'Dat geldt ook voor de views die je voor web_anon hebt opengezet en voor de functies in het schema public: Postgres laat iedereen die aanroepen zolang je dat niet intrekt.',
+  'db.public.key':
+    'Met de sleutel PGRST_JWT kan alles worden gelezen en gewijzigd: zet hem niet in een webpagina of in een app om te downloaden.',
+  'db.public.fail': 'De toegang kon niet worden gewijzigd',
 };

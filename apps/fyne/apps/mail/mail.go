@@ -119,6 +119,8 @@ type Conversacion struct {
 	// Respondida es que el ÚLTIMO mensaje está respondido, no uno cualquiera: si
 	// después de contestar llegó otro, el hilo vuelve a estar pendiente (`answered`).
 	Respondida bool
+	// Importante es que quien manda el último está entre los importantes de este dispositivo.
+	Importante bool
 }
 
 // Carpeta es un `Mailbox` de JMAP.

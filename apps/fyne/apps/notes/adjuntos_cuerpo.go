@@ -130,16 +130,9 @@ func (p *Pantalla) adjuntarEnCuerpo(id string, ed *EditorNota, imagen bool) {
 		if err != nil || len(rutas) == 0 {
 			return // cancelar el selector no es un error
 		}
-		nuevos := make([]Adjunto, 0, len(rutas))
-		for _, r := range rutas {
-			a, err := leerAdjunto(r, time.Now())
-			if err != nil {
-				p.avisar(ui.AvisoPeligro, p.tr.T("editor.attachTooLarge", nil), "")
-				return
-			}
-			nuevos = append(nuevos, a)
+		if nuevos := p.leerLosQueCaben(id, rutas); len(nuevos) > 0 {
+			p.ponerEnCuerpo(id, ed, nuevos)
 		}
-		p.ponerEnCuerpo(id, ed, nuevos)
 	})
 }
 

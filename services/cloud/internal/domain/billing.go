@@ -4,6 +4,7 @@
 package domain
 
 import (
+	"cmp"
 	"errors"
 	"math"
 	"sort"
@@ -142,6 +143,21 @@ type BillingAccount struct {
 	SpendLimitEur *float64  `json:"spend_limit_eur"` // nil = sin tope
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	// PlanSince es desde cuándo rige Plan, y PlanBefore el que regía al empezar ese mes.
+	// Sin PlanSince, el plan es el de siempre.
+	PlanSince  *time.Time `json:"-"`
+	PlanBefore Plan       `json:"-"`
+}
+
+// PlanAtClose es el plan con el que se factura el mes que cerró en `end`: el que regía al
+// cerrar. El de hoy cobraría un mes entero a quien contrató después, y se lo regalaría a
+// quien lo usó y lo dejó al día siguiente. Como mucho alcanza a un mes hacia atrás, que es
+// cuando se factura; más allá no hay historial.
+func (a BillingAccount) PlanAtClose(end time.Time) Plan {
+	if a.PlanSince == nil || a.PlanSince.Before(end) {
+		return a.Plan
+	}
+	return cmp.Or(a.PlanBefore, PlanFree)
 }
 
 // InvoiceStatus son los estados de una factura.

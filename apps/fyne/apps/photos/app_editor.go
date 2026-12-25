@@ -19,6 +19,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/galeriacifrada"
 )
 
@@ -31,7 +32,8 @@ const maxPrevia = 32 << 20
 
 type estadoEditor struct {
 	foto      api.Photo
-	volver    string // la carpeta de Drive de la que se vino; vacía, la galería
+	volver    string // la carpeta de Drive de la que se vino; vacía, el álbum o la galería
+	album     string // el álbum del que se vino, propio o cifrado; vacío, la galería
 	historial        // la receta de ahora y lo que se puede rehacer (ajustes.go)
 	guardada  api.Receta
 	base      string
@@ -41,12 +43,19 @@ type estadoEditor struct {
 	fuente    *image.NRGBA
 
 	cargando, guardando bool
+	fallo               bool // la foto no ha llegado
 	comparar            bool
-	enderezando         bool // se mueve el deslizador: el lienzo enseña su cuadrícula
-	aviso               string
-	pestanaIA           bool
-	recortando          bool
-	proporcion          float64
+	// Lo del panel (mandos_editor.go): la foto reducida para contar su luz, y lo contado.
+	conHistograma, equilibrada bool
+	reducida, reducidaDe       *image.NRGBA
+	cuenta                     *Histograma
+	contada                    api.Receta
+	cortina                    bool
+	enderezando                bool // se mueve el deslizador: el lienzo enseña su cuadrícula
+	aviso                      string
+	pestanaIA                  bool
+	recortando                 bool
+	proporcion                 float64
 
 	iaCargando  bool
 	iaError     string
@@ -69,10 +78,16 @@ type estadoEditor struct {
 func (a *App) AbrirEditor(f api.Photo, volver string) { a.abrirEditorCon(f, volver, nil) }
 
 func (a *App) abrirEditorCon(f api.Photo, volver string, cifrada *galeriacifrada.Foto) {
+	album := ""
+	if a.vis != nil && a.vis.origen == desdeAlbum {
+		album = a.uno.id
+	} else if a.vis != nil && a.vis.origen == desdeAlbumCifrado {
+		album = a.cif.album
+	}
 	a.cerrarVisor()
 	a.cerrarEditor()
 	e := &estadoEditor{
-		foto: f, volver: volver, historial: historial{receta: api.RecetaVacia()}, guardada: api.RecetaVacia(),
+		foto: f, volver: volver, album: album, historial: historial{receta: api.RecetaVacia()}, guardada: api.RecetaVacia(),
 		cargando: true, lienzo: NuevoLienzoEditor(), cifrada: cifrada,
 	}
 	e.peticion = NuevaAreaPeticion(a.v)
@@ -106,12 +121,20 @@ func (a *App) abrirEditorCon(f api.Photo, volver string, cifrada *galeriacifrada
 	// Arrastrar el marco no rehace la pantalla a cada píxel: solo cuando «Aplicar» pasa
 	// de apagado a encendido (o al revés).
 	e.lienzo.AlMarco = func() {
-		if m := e.lienzo.Marco; (m != nil && m.W > 0.01) != e.hayMarco {
+		if e.lienzo.aplicable() != e.hayMarco {
 			a.pintarEditor()
 		}
 	}
+	e.lienzo.AlAplicar = a.aplicarRecorte
+	e.lienzo.Rotulo = func(cortina bool, division float64) string {
+		if cortina {
+			return a.v.Traduce("editor.splitHandle") + ": " + i18n.FormatPercent(a.v.T.Locale(), division)
+		}
+		return a.v.Traduce("editor.cropFrame")
+	}
 	e.capa = nuevaCapaVisor(a.salirDelEditor)
 	a.ed = e
+	a.prestarAvisos(e.capa)
 	a.pintarEditor()
 	if a.w != nil {
 		c := a.w.Canvas()
@@ -190,8 +213,7 @@ func (a *App) cargarEditor(e *estadoEditor) {
 				return
 			}
 			e.cargando = false
-			if err != nil {
-				e.aviso = a.v.Traduce("editor.saveFailed")
+			if e.fallo = err != nil; e.fallo {
 				a.pintarEditor()
 				return
 			}
@@ -213,6 +235,7 @@ func (a *App) cerrarEditor() {
 		return
 	}
 	a.ed = nil
+	a.recogerAvisos(e.capa)
 	if a.w != nil {
 		c := a.w.Canvas()
 		c.Overlays().Remove(e.capa)
@@ -222,8 +245,18 @@ func (a *App) cerrarEditor() {
 	}
 }
 
-// salirDelEditor es «← Volver a la galería» (o a Drive). Escape también, salvo que se
-// esté recortando: ahí cancela el recorte.
+// reintentarEditor vuelve a pedir la foto que no llegó.
+func (a *App) reintentarEditor() {
+	if e := a.ed; e != nil && e.fallo {
+		e.cargando, e.fallo = true, false
+		a.pintarEditor()
+		a.cargarEditor(e)
+	}
+}
+
+// salirDelEditor es «← Volver a la galería» (o al álbum, o a Drive). Escape y el gesto de
+// atrás también, salvo que se esté recortando: ahí cancelan el recorte. Con cambios sin
+// guardar, pregunta antes.
 func (a *App) salirDelEditor() {
 	e := a.ed
 	if e == nil {
@@ -233,14 +266,35 @@ func (a *App) salirDelEditor() {
 		a.cancelarRecorte()
 		return
 	}
-	a.cerrarEditor()
-	if e.volver != "" && a.AbrirApp != nil {
-		a.AbrirApp("drive", "?path="+url.QueryEscape(e.volver))
+	if !e.sucia() {
+		a.volverDelEditor(e)
 		return
 	}
-	// La web vuelve a `./`, que es la galería, y la pide otra vez: lo editado se ve con
-	// su derivada nueva.
-	a.Ir(RutaFotos)
+	a.confirmar(a.v.Traduce("editor.leave"), a.v.Traduce("editor.leaveConfirm"), a.v.Traduce("editor.leave"), func() {
+		if a.ed == e {
+			a.volverDelEditor(e)
+		}
+	})
+}
+
+// volverDelEditor lo cierra y deja a quien edita donde estaba: en la carpeta de Drive, en
+// el álbum con la foto a la vista, o en la galería. Lo que se ve se pide otra vez: lo
+// editado sale con su derivada nueva.
+func (a *App) volverDelEditor(e *estadoEditor) {
+	a.cerrarEditor()
+	switch {
+	case e.volver != "" && a.AbrirApp != nil:
+		a.AbrirApp("drive", "?path="+url.QueryEscape(e.volver))
+	case e.album == "":
+		a.Ir(RutaFotos)
+	case e.cifrada == nil:
+		a.AbrirAlbum(e.album)
+		a.uno.buscada = e.foto.ID
+		a.enfocarBuscada() // si ya ha llegado
+	default: // el álbum cifrado sigue abierto debajo, con sus fotos en memoria
+		a.pintar()
+		a.enfocarFoto(e.foto.ID)
+	}
 }
 
 // pintarEditor rehace el editor con su estado. La geometría solo se rehace si cambió un
@@ -254,19 +308,27 @@ func (a *App) pintarEditor() {
 	if e.comparar {
 		recetaVista = sinColor(e.receta)
 	}
+	girada := false
 	if e.original != nil {
 		if k := claveGeometria(recetaVista); e.fuente == nil || k != e.claveGeo {
 			e.fuente, e.claveGeo = aplicarGeometria(e.original, recetaVista), k
+			girada = true
 		}
+		e.lienzo.PonerCortina(e.cortina)
 		e.lienzo.Poner(e.fuente, recetaVista, a.fondoLienzo())
 	}
 	e.lienzo.Recortando, e.lienzo.Proporcion, e.lienzo.Cuadricula = e.recortando, e.proporcion, e.enderezando
-	e.hayMarco = e.lienzo.Marco != nil && e.lienzo.Marco.W > 0.01
+	if girada && e.recortando {
+		e.lienzo.AjustarProporcion(e.proporcion)
+	}
+	e.hayMarco = e.lienzo.aplicable()
 	d := Editor{
 		Foto: e.foto, Receta: e.receta, Sucia: e.sucia(), Lienzo: e.lienzo,
 		Cargando: e.cargando, Guardando: e.guardando, Pendiente: e.pendiente != nil, Aviso: e.aviso,
-		VolverDrive: e.volver != "", PestanaIA: e.pestanaIA && e.cifrada == nil, Cifrada: e.cifrada != nil,
-		Comparar: e.comparar, Rehacible: len(e.deshechos) > 0,
+		Fallo: e.fallo, AlReintentar: a.reintentarEditor,
+		VolverDrive: e.volver != "", VolverAlbum: e.album != "", PestanaIA: e.pestanaIA && e.cifrada == nil, Cifrada: e.cifrada != nil,
+		Comparar: e.comparar, Cortina: e.cortina, Rehacible: len(e.deshechos) > 0,
+		ConHistograma: e.conHistograma, Histograma: e.contar(recetaVista), Equilibrada: e.equilibrada, Propios: a.filtrosPropios(),
 		Recortando: e.recortando, HayMarco: e.hayMarco,
 		Proporcion: e.proporcion, Fondo: a.fondoLienzo(),
 		Peticion: e.peticion, Mandos: e.mandos, IACargando: e.iaCargando, IAError: e.iaError, IAResultado: e.iaResultado,
@@ -274,7 +336,9 @@ func (a *App) pintarEditor() {
 		AlVolver:   a.salirDelEditor,
 		AlDeshacer: a.deshacerEditor, AlRehacer: a.rehacerEditor,
 		AlGuardar:  a.guardarEdicion,
-		AlComparar: a.alternarComparar,
+		AlComparar: a.alternarComparar, AlCortina: a.alternarCortina,
+		AlHistograma: a.alternarHistograma, AlAutomatico: a.equilibrar,
+		AlGuardarFiltro: a.guardarFiltro, AlQuitarFiltro: a.quitarFiltro,
 		AlAjuste:   a.moverAjuste,
 		AlFiltro:   func(f Filtro) { a.cambiarReceta(conFiltro(e.receta, f)) },
 		AlPestana:  func(ia bool) { e.pestanaIA = ia; a.pintarEditor() },
@@ -306,8 +370,9 @@ func (a *App) pintarEditor() {
 // ponerHistorial es por donde pasa todo cambio de la receta.
 func (a *App) ponerHistorial(h historial) {
 	e := a.ed
-	e.historial = h
-	e.comparar = e.comparar && conAjusteDeColor(h.receta)
+	e.historial, e.equilibrada = h, false
+	hayColor := conAjusteDeColor(h.receta)
+	e.comparar, e.cortina = e.comparar && hayColor, e.cortina && hayColor
 	a.pintarEditor()
 }
 
@@ -374,43 +439,61 @@ func (a *App) alternarComparar() {
 	if e == nil || e.cargando || !conAjusteDeColor(e.receta) {
 		return
 	}
-	e.comparar = !e.comparar
+	e.comparar, e.cortina = !e.comparar, false
 	a.pintarEditor()
 }
 
-// alternarRecorte es la tecla «c» y el mando del recorte: entra o sale, y el marco se
-// olvida.
+// alternarCortina pone la mitad de cada una, con la línea que se arrastra. Recortando no:
+// el marco se arrastra en el mismo sitio.
+func (a *App) alternarCortina() {
+	e := a.ed
+	if e == nil || e.cargando || e.recortando || !conAjusteDeColor(e.receta) {
+		return
+	}
+	e.cortina, e.comparar = !e.cortina, false
+	a.pintarEditor()
+}
+
+// alternarRecorte es la tecla «c» y el mando del recorte: entra, con el marco entero y el
+// foco en él para moverlo con las flechas, o sale y lo olvida.
 func (a *App) alternarRecorte() {
 	e := a.ed
 	if e == nil || !e.editable() {
 		return
 	}
-	e.recortando = !e.recortando
-	e.lienzo.Marco = nil
+	if e.recortando {
+		a.cancelarRecorte()
+		return
+	}
+	e.recortando, e.cortina = true, false
+	e.lienzo.EmpezarRecorte(e.proporcion)
 	a.pintarEditor()
+	e.lienzo.enfocarMando()
 }
 
-// aplicarRecorte añade el recorte si el marco tiene tamaño (más del 1 % en cada lado).
+// aplicarRecorte añade el recorte, si el marco quita algo.
 func (a *App) aplicarRecorte() {
 	e := a.ed
 	if e == nil || !e.editable() {
 		return
 	}
-	m := e.lienzo.Marco
-	e.lienzo.Marco, e.recortando = nil, false
-	if m != nil && m.W > 0.01 && m.H > 0.01 {
-		a.anyadirPaso(api.PasoReceta{Tipo: api.PasoRecorte, Params: map[string]float64{
-			"x": m.X, "y": m.Y, "ancho": m.W, "alto": m.H,
-		}})
+	if !e.lienzo.aplicable() {
 		return
 	}
-	a.pintarEditor()
+	m := *e.lienzo.Marco
+	a.cancelarRecorte()
+	a.anyadirPaso(api.PasoReceta{Tipo: api.PasoRecorte, Params: map[string]float64{
+		"x": m.X, "y": m.Y, "ancho": m.W, "alto": m.H,
+	}})
 }
 
 func (a *App) cancelarRecorte() {
 	if e := a.ed; e != nil {
 		e.lienzo.Marco, e.recortando = nil, false
 		a.pintarEditor()
+		if a.w != nil && a.w.Canvas().Focused() == e.lienzo.mando {
+			a.w.Canvas().Unfocus() // el marco ya no está: los atajos vuelven a la ventana
+		}
 	}
 }
 

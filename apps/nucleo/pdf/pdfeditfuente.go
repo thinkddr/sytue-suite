@@ -107,6 +107,8 @@ type informeEdicion struct {
 	// ampliadas son las que salieron con la fuente del documento tras añadir a
 	// su copia el glifo que su programa sí traía.
 	ampliadas int
+	// comoTexto son las que no se han podido pasar a trazados (pdftrazar.go).
+	comoTexto int
 }
 
 // editorFuentes reúne, para todo el documento, las fuentes que la edición añade:

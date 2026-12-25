@@ -5,6 +5,7 @@ package notes
 
 import (
 	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
@@ -38,7 +39,7 @@ const (
 	xAsaBloqueTactil     float32 = 2  // `left-0.5`
 	anchoAsaBloqueTactil float32 = 28 // `w-7`
 	altoAsaBloqueTactil  float32 = 44 // `h-11`
-	ladoAsaBloque        float32 = 14
+	ladoAsaBloque        float32 = 16
 )
 
 func medidaAsaBloque() (x, ancho, alto float32) {
@@ -290,7 +291,11 @@ func (e *EditorNota) opcionesDeBloque() []*opcionMenu {
 	mover := func(paso int) func() {
 		return func() { e.hacer(func() { e.cur = e.doc.MoverBloque(e.cur, paso); e.ancla = e.cur }) }
 	}
-	return append([]*opcionMenu{
+	var enlace []*opcionMenu
+	if slug := e.slugDeBloque(b); slug != "" && e.AlCopiarTitulo != nil {
+		enlace = []*opcionMenu{{glifo: EnlaceD, rotulo: t("note.copyHeadingLink"), hacer: func() { e.AlCopiarTitulo(slug) }}}
+	}
+	return slices.Concat([]*opcionMenu{
 		{icono: iconos.ChevronArriba, rotulo: t("editor.moveUp"), hacer: mover(-1)},
 		{icono: iconos.ChevronAbajo, rotulo: t("editor.moveDown"), hacer: mover(1)},
 		{icono: iconos.Copias, rotulo: t("editor.duplicate"), hacer: func() {
@@ -303,7 +308,26 @@ func (e *EditorNota) opcionesDeBloque() []*opcionMenu {
 		{glifo: TituloD, rotulo: t("editor.convertTo") + "…", hacer: func() {
 			e.menuConvertir(e.disparadorDe("bloque"))
 		}},
-	}, e.opcionesDeLista()...)
+	}, enlace, e.opcionesDeLista())
+}
+
+// slugDeBloque es el del título del bloque `b`, con su número si se repite; vacío si no es un
+// título con texto.
+func (e *EditorNota) slugDeBloque(b int) string {
+	es := func(x Bloque) bool { return x.Tipo == Titulo && strings.TrimSpace(x.Texto()) != "" }
+	if !es(e.doc.Bloques[b]) {
+		return ""
+	}
+	k := 0
+	for _, x := range e.doc.Bloques[:b] {
+		if es(x) {
+			k++
+		}
+	}
+	if ts := titulosDe(e.HTML()); k < len(ts) {
+		return ts[k].slug
+	}
+	return ""
 }
 
 // opcionesDeLista son las de la lista (o las tareas) del cursor: ordenarla y, en las tareas,

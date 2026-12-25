@@ -8,7 +8,7 @@
  */
 import type { Note, Reminder, ReminderInput } from '@sytue/api-clients';
 import { enTandas } from '@sytue/ui';
-import { diaLocal } from './diario.js';
+import { desplazarDia, diaLocal } from './diario.js';
 
 /** Las repeticiones del selector. `custom` es una RRULE que no es de estas: se respeta. */
 export const REPETICIONES = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'flexible'] as const;
@@ -50,6 +50,37 @@ export function instanteDe(valor: string, todoElDia: boolean): Date | null {
     ? new Date(n(1), n(2) - 1, n(3), HORA_TODO_EL_DIA, 0)
     : new Date(n(1), n(2) - 1, n(3), n(4), n(5));
   return Number.isNaN(out.getTime()) ? null : out;
+}
+
+/** Los días de los botones de «Recordatorio» y «Posponer» (`recordatorios.go`). */
+export type DiaRapido = 'manana' | 'lunes' | 'semana';
+
+/** `YYYY-MM-DD` de un botón. En lunes, «El lunes que viene» es el de dentro de siete días. */
+export function diaRapido(cual: DiaRapido, ahora = new Date()): string {
+  const dias = cual === 'manana' ? 1 : cual === 'semana' ? 7 : (8 - ahora.getDay()) % 7 || 7;
+  return desplazarDia(diaLocal(ahora), dias);
+}
+
+/** «En 3 horas», redondeado a los cinco minutos siguientes. */
+export function enTresHoras(ahora = new Date()): Date {
+  const paso = 5 * 60_000;
+  return new Date(Math.ceil((ahora.getTime() + 3 * 3_600_000) / paso) * paso);
+}
+
+/**
+ * Un recordatorio que no se repite y cuyo momento ya pasó no avisaría nunca. «Todo el día»
+ * de hoy vale todo el día, y uno que se repite cuenta desde ahí.
+ */
+export function esTarde(
+  valor: string,
+  todoElDia: boolean,
+  rep: Repeticion,
+  ahora = new Date(),
+): boolean {
+  if (rep !== 'none') return false;
+  if (todoElDia) return valor < diaLocal(ahora);
+  const cuando = instanteDe(valor, false);
+  return cuando !== null && cuando <= ahora;
 }
 
 /** Lo que se manda al servicio. `rruleOriginal` conserva una `custom`. */

@@ -42,6 +42,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/altavoz"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/fyne/video"
 	"git.sytue.eu/sytue/one/apps/fyne/video/sistema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -139,7 +140,8 @@ func main() {
 
 	w := a.NewWindow(a.Metadata().Name)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Recordar(w, ventana.Principal, fyne.NewSize(anchoInicial, altoInicial))
+	ventana.Teclas(w)
 
 	posters := photos.NuevaFototeca()
 	v := cast.Vista{
@@ -157,6 +159,7 @@ func main() {
 	posters.AlLlegar = func(string) { fyne.Do(p.Repintar) }
 	// No hay cuenta: quien usa el equipo es siempre la dueña de todo.
 	p.ConSesion = func() bool { return true }
+	p.PantallaEncendida = func(si bool) { ventana.PantallaEncendida(a, "cast", si) }
 	p.Yo = func() string { return videoteca.Yo }
 	p.SinComentarios = true
 	// El reproductor lee los ficheros de la videoteca directamente (con su ruta): así lo

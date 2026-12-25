@@ -45,6 +45,9 @@ type panelCampos struct {
 	errorDet   string
 	detectar   *Accion
 
+	// verRecordadas: está abierta la lista de lo recordado (entradasrecordadas.go).
+	verRecordadas bool
+
 	vista *fyne.Container
 }
 
@@ -61,7 +64,7 @@ func (c *panelCampos) t(clave string) string { return c.l.t(clave, nil) }
 func (c *panelCampos) rehacer() {
 	r := c.l.respuestas()
 	r.enPanel = map[string][]func(){}
-	campos := r.campos
+	campos := slices.DeleteFunc(slices.Clone(c.l.c.Campos), func(x Campo) bool { return x.Tipo == "boton" && !deImagen(x) })
 	if len(campos) == 0 {
 		// Un impreso SIN campos es justo donde la detección vale: la solicitud en papel
 		// escaneada, con rayas y cuadraditos y ni un campo.
@@ -89,6 +92,9 @@ func (c *panelCampos) formulario(campos []Campo) fyne.CanvasObject {
 		})
 		resaltar.esc, resaltar.hueco, resaltar.tinta = tema.TextoXS, tema.Espacio(2), "text"
 		filas = append(filas, container.New(alPrincipio{}, resaltar))
+		if p.recuerdaEntradas() {
+			filas = append(filas, c.recordadas(p, ancho))
+		}
 	}
 	for _, x := range campos {
 		filas = append(filas, c.campoEditable(x, ancho))
@@ -128,6 +134,8 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 	switch {
 	case x.Tipo == "firma":
 		control = c.campoDeFirma(x, ancho)
+	case x.Tipo == "boton":
+		control, alDia = c.campoDeImagen(x, ancho)
 	case x.Tipo == "lista" && x.Multiple:
 		control, alDia = c.listaMultiple(x)
 	case x.Tipo == "casilla" || (x.Tipo == "opcion" && len(x.Opciones) == 0):
@@ -156,7 +164,7 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		})
 		alDia = func(v string) { s.Elegida = slices.Index(x.Opciones, v) + 1; s.Refresh() }
 		s.Elegida = slices.Index(x.Opciones, valor) + 1
-		s.Propio = &ui.SelectorPropio{Campo: campoPanel(tema.Espacio(1)), Alto: ui.AltoSelectNativoXS}
+		s.Propio = &ui.SelectorPropio{Campo: campoPanel(tema.Espacio(1)), Alto: ui.SueloTactil(ui.AltoSelectNativoXS)}
 		s.Ancho = ancho
 		s.Inerte(x.SoloLectura)
 		control = s
@@ -187,6 +195,9 @@ func (c *panelCampos) campoEditable(x Campo, ancho float32) fyne.CanvasObject {
 		var campo fyne.CanvasObject = e
 		if x.Editable && !x.SoloLectura {
 			campo = conOpciones(e, x.Opciones)
+		}
+		if eligeDia(x) {
+			campo = c.conCalendario(e, x)
 		}
 		control = container.New(ui.Columna{}, campo, ayuda)
 	}
@@ -345,8 +356,10 @@ func numeroDeCampo(valor string) (float64, bool) {
 func (c *panelCampos) etiqueta(x Campo, ancho float32) fyne.CanvasObject {
 	n := x.Pagina + 1
 	ir := enlaceBoton(c.l.t("pdf.page.n", i18n.Vars{"n": c.l.c.NombreDePagina(n)}), "primary-text", func() {
-		if p := c.l.pant; p != nil && len(x.Sitios) > 0 {
-			p.enfocarCampo(x.Sitios[0])
+		if p := c.l.pant; p != nil {
+			if vistos := p.panel.respuestas().sitiosVistos(x); len(vistos) > 0 {
+				p.enfocarCampo(vistos[0])
+			}
 		}
 		if c.l.AlIrA != nil {
 			c.l.AlIrA(n)
@@ -448,12 +461,16 @@ func restablecerCampos(campos []Campo, valores map[string]string, r Restablecimi
 	return out
 }
 
-// cambiosDe es lo que hay que guardar: solo lo que es distinto de lo que trae el documento.
-func cambiosDe(campos []Campo, escrito map[string]string) map[string]string {
+// cambiosDe es lo que hay que guardar: solo lo que es distinto de lo que trae el documento, o de lo que
+// ya se ha guardado en él.
+func cambiosDe(campos []Campo, escrito, guardado map[string]string) map[string]string {
 	r := map[string]string{}
 	for _, x := range campos {
 		sin := x
 		sin.Valor = escrito[x.Nombre]
+		if v, ok := guardado[x.Nombre]; ok {
+			x.Valor = v
+		}
 		if _, ok := escrito[x.Nombre]; ok && !x.Calculado && valorDelDocumento(sin) != valorDelDocumento(x) {
 			r[x.Nombre] = escrito[x.Nombre]
 		}

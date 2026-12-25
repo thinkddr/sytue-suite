@@ -37,7 +37,7 @@ import type { DestinoInterno } from '../client/enlaces.js';
 import type { FuentesDeEnlace } from './LinkTool.js';
 import type { RichTextProps } from './RichText.js';
 import { EsqueletoCuaderno } from './Esqueletos.js';
-import { NoteCard } from './NoteCard.js';
+import { NoteCard, type NoteAttachment } from './NoteCard.js';
 import type { ClaroDeNota } from '../client/crypto.js';
 
 /** Cuántas columnas tiene la disposición en columnas. */
@@ -128,6 +128,15 @@ interface Props {
   onCrearEvento?: ((note: Note) => void) | undefined;
   /** «Llevar a una nota nueva» lo seleccionado en el editor de una nota. */
   onNotaNueva?: ((note: Note) => RichTextProps['onNotaNueva']) | undefined;
+  /** «Dividir por sus títulos» y «Convertir las casillas en tareas» (useVariasNotas.ts). */
+  onDividir?: ((note: Note) => void) | undefined;
+  onPasarCasillas?: ((note: Note) => void) | undefined;
+  onQuitarAdjunto?: ((note: Note, a: NoteAttachment) => void) | undefined;
+  /** La nota recién creada desde «Ir a», que se abre ya escribiendo. */
+  escribirEn?: string | null | undefined;
+  /** El estado por el que se filtra, y pulsar la etiqueta de una nota para filtrar por él. */
+  estadoFiltrado?: string | null | undefined;
+  onFiltrarEstado?: ((stateId: string) => void) | undefined;
   /** Soltar una nota sobre un día de la tira de la semana (`data-drop-day`) la lleva allí. */
   onSoltarEnDia?: ((noteId: string, dia: string) => void) | undefined;
   /** Y sobre un cuaderno del árbol (`data-drop-notebook`), a ese cuaderno. */
@@ -176,6 +185,12 @@ export function NoteCanvas({
   onNavigate,
   onCrearEvento,
   onNotaNueva,
+  onDividir,
+  onPasarCasillas,
+  onQuitarAdjunto,
+  escribirEn,
+  estadoFiltrado,
+  onFiltrarEstado,
   onSoltarEnDia,
   onSoltarEnCuaderno,
 }: Props): JSX.Element {
@@ -655,6 +670,12 @@ export function NoteCanvas({
         : {})}
       {...(onCrearEvento ? { onCrearEvento: () => onCrearEvento(note) } : {})}
       onNotaNueva={onNotaNueva?.(note)}
+      onDividir={onDividir && (() => onDividir(note))}
+      onPasarCasillas={onPasarCasillas && (() => onPasarCasillas(note))}
+      onQuitarAdjunto={onQuitarAdjunto && ((a) => onQuitarAdjunto(note, a))}
+      escribir={escribirEn === note.id}
+      estadoFiltrado={estadoFiltrado}
+      onFiltrarEstado={onFiltrarEstado}
     />
   );
   const flotante =

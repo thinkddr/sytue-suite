@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // # La edición de fórmulas: `sheets/formula-edit.ts`
@@ -43,6 +45,7 @@ const (
 	FxColon
 	FxBang
 	FxPercent
+	FxErr
 )
 
 // TokFx es un token con su posición: [Inicio, Fin) en bytes, con el «=» incluido.
@@ -54,7 +57,11 @@ type TokFx struct {
 
 // TokenizeFx es `tokenizeFx`: nunca falla. Un carácter que no sabe leer se salta y una
 // cadena sin cerrar llega hasta el final, que es lo que pasa a mitad de teclear.
-func TokenizeFx(src string) []TokFx {
+func TokenizeFx(src string) []TokFx { return tokensFx(src, false) }
+
+// tokensFx es TokenizeFx; con comaDecimal, la coma entre cifras es la de un decimal («1,5»),
+// que es como se teclea en media Europa.
+func tokensFx(src string, comaDecimal bool) []TokFx {
 	var toks []TokFx
 	n := len(src)
 	poner := func(t TipoFx, a, b int) { toks = append(toks, TokFx{T: t, V: src[a:b], Inicio: a, Fin: b}) }
@@ -64,7 +71,7 @@ func TokenizeFx(src string) []TokFx {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
 			i++
 		case esDigito(c) || (c == '.' && i+1 < n && esDigito(src[i+1])):
-			j := finNumero(src, i)
+			j := finNumero(src, i, comaDecimal)
 			poner(FxNum, i, j)
 			i = j
 		case c == '"' || c == '\'':
@@ -83,10 +90,10 @@ func TokenizeFx(src string) []TokFx {
 }
 
 // finNumero es dónde acaba el número que empieza en i: cifras y puntos, y un exponente.
-func finNumero(src string, i int) int {
+func finNumero(src string, i int, comaDecimal bool) int {
 	n := len(src)
 	j := i + 1
-	for j < n && (esDigito(src[j]) || src[j] == '.') {
+	for j < n && (esDigito(src[j]) || src[j] == '.' || comaDecimal && src[j] == ',' && j+1 < n && esDigito(src[j+1])) {
 		j++
 	}
 	if j < n && (src[j] == 'e' || src[j] == 'E') {
@@ -130,17 +137,23 @@ func tokenSimple(src string, i int, poner func(TipoFx, int, int)) int {
 			return i + 2
 		}
 	}
-	switch {
-	case strings.IndexByte("+-*/^&=<>", c) >= 0:
+	if strings.IndexByte("+-*/^&=<>", c) >= 0 {
 		poner(FxOp, i, i+1)
 		return i + 1
-	case esInicioPalabra(c):
-		j := i + 1
-		for j < len(src) && esRestoPalabra(src[j]) {
-			j++
+	}
+	// Los errores escritos («#REF!», «#N/A») son una pieza: dentro no hay hojas ni celdas. Lo
+	// que Excel deja pegado a un «#REF!» (`#REF!A1`) tampoco es una referencia ya.
+	if e := reErrorEscrito.FindString(src[i:]); e != "" {
+		j := i + len(e)
+		if len(e) >= 4 && strings.EqualFold(e[len(e)-4:], "REF!") {
+			j += largoPalabra(src[j:])
 		}
-		poner(FxWord, i, j)
+		poner(FxErr, i, j)
 		return j
+	}
+	if n := largoPalabra(src[i:]); n > 0 {
+		poner(FxWord, i, i+n)
+		return i + n
 	}
 	if t, ok := signosFx[c]; ok {
 		poner(t, i, i+1)
@@ -249,12 +262,13 @@ type ArgHint struct {
 }
 
 // ArgHintAt es `argHintAt`: la función NOMBRADA más interna que rodea al cursor. Los
-// paréntesis de agrupación cuentan la profundidad pero no dan pista.
-func ArgHintAt(texto string, cursor int) (ArgHint, bool) {
+// paréntesis de agrupación cuentan la profundidad pero no dan pista. comaDecimal, como en
+// tokensFx.
+func ArgHintAt(texto string, cursor int, comaDecimal bool) (ArgHint, bool) {
 	if !strings.HasPrefix(texto, "=") {
 		return ArgHint{}, false
 	}
-	toks := TokenizeFx(texto)
+	toks := tokensFx(texto, comaDecimal)
 	var pila []ArgHint
 	for k, t := range toks {
 		if t.Inicio >= cursor {
@@ -427,15 +441,15 @@ func ExtractRefsCon(texto string, resolver ResolutorEstructurada) []Referencia {
 	return out
 }
 
-// letraNombreTabla es `TABLE_NAME_CH`: lo que cabe en un nombre de tabla.
-func letraNombreTabla(b byte) bool {
-	return b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' || b == '$' || b == '.'
-}
-
 // inicioNombreTabla es dónde empieza el nombre de tabla que acaba justo antes de `fin`.
 func inicioNombreTabla(texto string, fin int) int {
-	for fin > 0 && letraNombreTabla(texto[fin-1]) {
-		fin--
+	for fin > 0 {
+		r, n := utf8.DecodeLastRuneInString(texto[:fin])
+		// `TABLE_NAME_CH`: lo que cabe en un nombre de tabla.
+		if r != '_' && r != '$' && r != '.' && !unicode.In(r, unicode.L, unicode.M, unicode.Nd) {
+			break
+		}
+		fin -= n
 	}
 	return fin
 }
@@ -530,17 +544,14 @@ func refEn(texto string, toks []TokFx, k int, corchetes [][2]int) (r Referencia,
 	if s := tok(k + 1); s != nil && (s.T == FxLParen || s.T == FxBang) {
 		return Referencia{}, 0, false // un nombre de función o de hoja
 	}
-	inicio, hoja := t.Inicio, ""
-	if p, p2 := tok(k-1), tok(k-2); p != nil && p.T == FxBang && p2 != nil && (p2.T == FxWord || p2.T == FxQSheet) {
-		inicio, hoja = p2.Inicio, nombreHoja(*p2)
-		// «[Libro.xlsx]Ventas!B4» (o «[1]Ventas!B4», como lo guarda un .xlsx) es la hoja
-		// «Ventas» de OTRO libro: su hoja es «[Libro.xlsx]Ventas», la misma que da la forma
-		// entrecomillada '[Libro.xlsx]Ventas'!B4, y no la «Ventas» de este. Tomarla por la de
-		// aquí la movía al insertar filas en esta (y la resaltaba en ella).
-		if abre, ok := libroDelante(corchetes, p2.Inicio); ok {
-			inicio, hoja = abre, texto[abre:p2.Inicio]+hoja
-		}
+	es := func(i int, tipo TipoFx) bool { x := tok(i); return x != nil && x.T == tipo }
+	if es(k-1, FxColon) && es(k-2, FxErr) {
+		return Referencia{}, 0, false // `#REF!A1:B2`
 	}
+	if clase == extremoCol && es(k+1, FxColon) && es(k+3, FxBang) {
+		return Referencia{}, 2, false // `Ene:Dic!B5`: un tramo de hojas, no las columnas ENE a DIC
+	}
+	inicio, hoja := hojaDelante(texto, toks, k, corchetes)
 	fin := t.Fin
 	if s, s2 := tok(k+1), tok(k+2); s != nil && s.T == FxColon && mismaClase(s2, clase) && !esLParen(tok(k+3)) {
 		fin, salto = s2.Fin, 2
@@ -552,6 +563,27 @@ func refEn(texto string, toks []TokFx, k int, corchetes [][2]int) (r Referencia,
 		return Referencia{}, salto, false
 	}
 	return Referencia{Texto: texto[inicio:fin], Inicio: inicio, Fin: fin, Hoja: hoja, Rect: rect}, salto, true
+}
+
+// hojaDelante es la hoja escrita delante de la referencia del token k («Ventas!», «Ene:Dic!»), y
+// dónde empieza; sin hoja, "" y el propio token.
+func hojaDelante(texto string, toks []TokFx, k int, corchetes [][2]int) (inicio int, hoja string) {
+	if k < 2 || toks[k-1].T != FxBang || (toks[k-2].T != FxWord && toks[k-2].T != FxQSheet) {
+		return toks[k].Inicio, ""
+	}
+	p := toks[k-2]
+	inicio, hoja = p.Inicio, nombreHoja(p)
+	if p.T == FxWord && k >= 4 && toks[k-3].T == FxColon && toks[k-4].T == FxWord {
+		inicio, hoja = toks[k-4].Inicio, toks[k-4].V+":"+hoja
+	}
+	// «[Libro.xlsx]Ventas!B4» (o «[1]Ventas!B4», como lo guarda un .xlsx) es la hoja
+	// «Ventas» de OTRO libro: su hoja es «[Libro.xlsx]Ventas», la misma que da la forma
+	// entrecomillada '[Libro.xlsx]Ventas'!B4, y no la «Ventas» de este. Tomarla por la de
+	// aquí la movía al insertar filas en esta (y la resaltaba en ella).
+	if abre, ok := libroDelante(corchetes, p.Inicio); ok {
+		inicio, hoja = abre, texto[abre:p.Inicio]+hoja
+	}
+	return inicio, hoja
 }
 
 // libroDelante: el corchete que se cierra justo antes de `p` («[Libro.xlsx]» pegado al

@@ -82,7 +82,7 @@ export const is: AppCatalog<typeof en> = {
   'denied.title': 'Þú hefur ekki heimild',
   'demo.denied':
     'Þú hefur ekki heimild til að skoða þessi gögn. Biddu umsjón fyrirtækisins um aðgang.',
-  'demo.loadError': 'Ekki tókst að sækja gögnin ({error}). Reyndu aftur eftir nokkrar sekúndur.',
+  'demo.loadError': 'Ekki tókst að sækja gögnin. {error}',
   'demo.banner':
     'Sýniham — þetta eru sýnigögn. Breytingar vistast ekki fyrr en stjórnlagið er tengt.',
   'toast.demoMode.title': 'Sýniham',
@@ -135,7 +135,6 @@ export const is: AppCatalog<typeof en> = {
   'service.managed.app': 'Opið forrit',
   'service.status.running': 'í keyrslu',
   'service.status.provisioning': 'í undirbúningi',
-  'service.status.paused': 'í bið',
   'projects.subtitle': 'Tengdu geymslu og gefðu út á nokkrum sekúndum. 100% fullveldi innan ESB.',
   'projects.searchLabel': 'Leita að verkefni',
   'projects.new': 'Nýtt verkefni',
@@ -207,9 +206,6 @@ export const is: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Verkefnið er stofnað',
   'projects.hook.ready.desc':
     'Það gefst út sjálfkrafa við hverja ýtingu um leið og þú segir Git-þjónustunni hvert eigi að senda þær.',
-  'projects.hook.once': 'Afritaðu leyndarmálið núna: við getum ekki sýnt það aftur',
-  'projects.hook.once.desc':
-    'Það sannar að ýting komi í raun úr geymslunni þinni. Við geymum það dulkóðað og það er aldrei sýnt aftur. Ef það glatast geturðu búið til nýtt í stillingum verkefnisins.',
   'projects.hook.url': 'Slóð sem fær tilkynningar',
   'projects.hook.secret': 'Undirritunarleyndarmál',
   'projects.hook.next': 'Hvað nú',
@@ -251,8 +247,6 @@ export const is: AppCatalog<typeof en> = {
   'duration.seconds': '{count} sek.',
   'duration.minutes': '{count} mín.',
   'duration.minutesSeconds': '{minutes} mín. {seconds} sek.',
-  'deployments.subtitle':
-    'Hver ýting í {project} býr til forskoðun; birtu eða færðu til baka með einum smelli.',
   'deployments.redeploy': 'Gefa út aftur',
   'deployments.tab.all': 'Allt ({count})',
   'deployments.tab.production': 'Raunumhverfi ({count})',
@@ -335,7 +329,7 @@ export const is: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} hættir að þjóna umferð í þessu verkefni og TLS-skilríki þess verður afturkallað. Ekki er hægt að afturkalla þetta.',
   'env.subtitle':
-    'Þeim er sprautað inn í útgáfur; leyndarmál eru dulkóðuð í Secret Manager og fara aldrei í geymsluna.',
+    'Þeim er sprautað inn í útgáfur; leyndarmál eru dulkóðuð og fara aldrei í geymsluna.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -393,9 +387,8 @@ export const is: AppCatalog<typeof en> = {
     'Aðeins forskoðanir greina sjá hana. Notaðu hana til að gefa óyfirförnum kóða sérstök auðkenni í stað auðkenna raunumhverfis.',
   'db.provision.title': 'Þetta verkefni er ekki enn með gagnagrunn',
   'db.provision.desc':
-    'Við búum til rekinn Postgres 16 með sjálfvirkum öryggisafritum og REST-forritaskilum. Hann er áfram innan ESB og tengist forritinu þínu sjálfkrafa.',
+    'Við búum til rekinn Postgres 18 með sjálfvirkum öryggisafritum og REST-forritaskilum. Hann er áfram innan ESB og tengist forritinu þínu sjálfkrafa.',
   'db.provision.cta': 'Búa til gagnagrunninn',
-  'db.provision.started': 'Býr til gagnagrunninn…',
   'db.provision.fail': 'Ekki tókst að búa til gagnagrunninn',
   'db.backup.download': 'Sækja',
   'db.backup.download.aria': 'Sækja öryggisafritið {backup}',
@@ -414,13 +407,10 @@ export const is: AppCatalog<typeof en> = {
   'db.drop.title': 'Eyða þessum gagnagrunni',
   'db.drop.desc':
     'Gagnasvæðið fer með honum: töflur, raðir og öryggisafrit sem þegar hafa verið tekin.',
-  'db.drop.action': 'Eyða gagnagrunni',
   'db.drop.fail': 'Ekki tókst að eyða gagnagrunninum',
-  'db.drop.confirm.title': 'Eyða gagnagrunninum?',
   'db.drop.confirm.body':
     'Allt innihaldið glatast og öll forrit sem vísa á hann hætta strax að virka. Ekki verður heldur hægt að endurheimta öryggisafrit.',
-  'db.drop.confirm.action': 'Eyða varanlega',
-  'db.subtitle': 'Rekinn Postgres 16 með sjálfvirkum REST-forritaskilum — gögn, SQL og auðkenni.',
+  'db.subtitle': 'Rekinn Postgres 18 með sjálfvirkum REST-forritaskilum — gögn, SQL og auðkenni.',
   'db.tab.tables': 'Töflur',
   'db.tab.sql': 'SQL-ritill',
   'db.tab.api': 'Forritaskil og auðkenni',
@@ -468,15 +458,11 @@ export const is: AppCatalog<typeof en> = {
   'db.api.desc':
     'Hver opin tafla býr sjálfkrafa til REST-endapunkta. Auðkennum er sprautað inn í útgáfur verkefnisins án frekari stillinga.',
   'db.api.restUrl': 'Slóð REST-endapunkts',
-  'db.api.anonKey': 'anon-lykill (opinber)',
-  'db.api.serviceKey': 'service-lykill (á þjóni)',
   'db.api.reveal': 'Sýna',
   'db.api.reveal.fail': 'Ekki tókst að sækja tengistrenginn.',
   'db.api.reveal.forbidden': 'Lykilorðið sést aðeins með eiganda- eða umsjónarréttindum.',
   'db.api.connectionString': 'Tengistrengur',
   'db.api.examples': 'Notkunardæmi',
-  'db.api.secretsNote':
-    'Raunverulegu lyklarnir eru í Umhverfisbreytum (Scaleway Secret Manager). Þeir eru aldrei vistaðir í geymslunni.',
   'db.restore.action': 'Endurheimta',
   'db.restore.loadFail': 'Ekki tókst að sækja öryggisafritin',
   'db.restore.started': 'Endurheimt í gangi',
@@ -498,7 +484,6 @@ export const is: AppCatalog<typeof en> = {
   'storage.access': 'S3-samhæfur aðgangur',
   'storage.injected': 'sprautað inn í verkefnið',
   'storage.endpoint': 'Endapunktur',
-  'storage.accessKey': 'Aðgangslykill',
   'storage.empty.title': 'Tóm fata',
   'storage.empty.desc':
     'Engir hlutir enn. Hladdu þeim upp með S3-samhæfu forritaskilunum, með endapunktinum og aðgangslyklinum hér fyrir ofan.',
@@ -544,7 +529,6 @@ export const is: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Ein af þeim gámamyndum sem verkefnið hefur þegar smíðað.',
   'functions.field.command': 'Ræsiskipun',
   'functions.field.command.hint': 'Valfrjálst: aðeins ef gámamyndin ræsir hana ekki sjálf.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Ekkert smíðað enn',
   'functions.noImages.desc':
     'Fall keyrir kóða sem þegar hefur verið smíðaður. Gefðu þetta verkefni út einu sinni og gámamynd þess birtist hér.',
@@ -581,7 +565,6 @@ export const is: AppCatalog<typeof en> = {
   'tasks.job.created': 'Keyrslan {name} er hafin',
   'tasks.job.created.desc': 'Hún keyrir einu sinni og stöðvast svo sjálf.',
   'tasks.run.action': 'Keyra núna',
-  'tasks.run.aria': 'Keyra {name} núna',
   'tasks.run.done': '{name} ræst',
   'tasks.run.done.desc':
     'Keyrir með sömu gámamynd og skipun og tímasetta keyrslan. Skoðaðu úttakið undir „Annálar“.',
@@ -631,8 +614,6 @@ export const is: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Fjarlægja þetta verk?',
   'tasks.confirm.body':
     '{name} keyrir ekki framar héðan í frá. Ekkert sem þegar hefur keyrt er afturkallað.',
-  'copy.manage': 'Stjórna',
-  'copy.manageLabel': 'Stjórna {label} í Umhverfisbreytum',
   'copy.copy': 'Afrita',
   'billing.subtitle':
     'Áskriftin þín, útgjöld tímabilsins og reikningarnir þínir. Einföld verð á einingu, engar óvæntar uppákomur.',
@@ -1142,7 +1123,6 @@ export const is: AppCatalog<typeof en> = {
   'runtime.port': 'Gátt',
   'runtime.port.help':
     'Þar sem forritið hlustar. Við sendum hana líka í breytunni PORT, svo ef hún er virt þarf engu að breyta.',
-  'runtime.port.use': 'Nota venjulega gátt {framework} ({port})',
   'runtime.healthPath': 'Heilsuslóð',
   'runtime.healthPath.help':
     'Readiness- og liveness-prófanir kalla á hana. Hún verður að svara 2xx án auðkenningar.',
@@ -1665,8 +1645,6 @@ export const is: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Gildistími',
   'tokens.field.project.help': 'Ef þú velur eitt getur tókinn ekki snert neitt annað verkefni.',
   'tokens.onlyProject': 'aðeins {project}',
-  'usage.byProject.partial':
-    'Færslurnar eru fleiri en hægt er að lesa í einu: þessi skipting er ófullkomin.',
   'usage.csv.unit': 'Eining',
   'usage.forecast': 'Spá til mánaðamóta',
   'usage.forecast.line': '{amount} {unit} áætlað · {included} innifalið',
@@ -1676,4 +1654,116 @@ export const is: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Færi yfir {limit} þakið',
   'usage.forecast.soon': 'Ekki eru enn næg gögn til að spá fyrir um mánuðinn.',
   'usage.forecast.within': 'Innan {limit} þaksins',
+  'service.status.failed': 'í vandræðum',
+  'service.status.deleting': 'verið að eyða',
+  'storage.truncated': 'Það eru fleiri en {count}: sláðu inn upphaf heitisins til að finna hin.',
+  'db.sql.truncated': 'Það eru fleiri raðir: aðeins þær fyrstu eru sýndar.',
+  'db.sql.timedOut': 'Fyrirspurnin tók of langan tíma og var stöðvuð.',
+  'error.invalid_state':
+    'Þetta er ekki hægt í núverandi stöðu. Endurhladdu síðunni til að sjá hvað breyttist.',
+  'error.domain_taken': 'Annað verkefni notar þetta lén nú þegar.',
+  'error.public_rest_taken':
+    'Þetta verkefni birtir nú þegar annan gagnagrunn á sama vistfangi. Fyrst þarf að hætta að birta hann.',
+  'error.deploy_frozen': 'Raunumhverfi er fryst. Affrystu það undir „Útgáfur“.',
+  'env.scopeField.help.allSecret':
+    'Leyndarmál fyrir allt berst aðeins í raunumhverfi. Til að forskoðanir fái það skaltu bæta við öðru með sama lykli aðeins fyrir þær.',
+  'person.apiToken': 'API-tóki',
+  'audit.action.deploy.create': 'Útgáfa sett í loftið',
+  'audit.action.deploy.rollback': 'Farið aftur í eldri útgáfu',
+  'audit.action.env.set': 'Breyta vistuð',
+  'audit.action.env.delete': 'Breytu eytt',
+  'audit.action.env.export': 'Allar breytur sóttar',
+  'audit.action.exec.open': 'Skipanalína opnuð í forritinu',
+  'audit.action.db.query': 'SQL-fyrirspurn keyrð',
+  'audit.action.db.credentials.reveal': 'Lykilorð gagnagrunns skoðað',
+  'audit.action.service.provision': 'Þjónusta stofnuð',
+  'audit.action.service.delete': 'Þjónustu og gögnum hennar eytt',
+  'audit.action.storage.delete': 'Skrá eytt',
+  'audit.action.project.update': 'Stillingum verkefnis breytt',
+  'audit.action.domain.add': 'Léni bætt við',
+  'audit.action.member.invite': 'Boð sent',
+  'audit.action.deploy.freeze': 'Raunumhverfi fryst',
+  'storage.provision.title': 'Þetta verkefni er ekki enn með geymslurými',
+  'storage.provision.desc':
+    'Við búum til S3-samhæfða fötu fyrir skrár forritsins þíns. Hún er áfram innan ESB og tengist forritinu sjálfkrafa.',
+  'storage.provision.cta': 'Búa til geymslurýmið',
+  'storage.provision.fail': 'Ekki tókst að búa til geymslurýmið',
+  'storage.drop.title': 'Eyða þessu geymslurými',
+  'storage.drop.desc': 'Fötunni og öllum skrám í henni er eytt.',
+  'storage.drop.fail': 'Ekki tókst að eyða geymslurýminu',
+  'storage.drop.confirm.body':
+    'Allar skrár glatast og öll forrit sem nota þær hætta strax að finna þær.',
+  'service.preparing': 'Þetta tekur yfirleitt nokkrar mínútur. Síðan uppfærist sjálf.',
+  'db.noTables.title': 'Engar töflur enn',
+  'db.noTables.desc': 'Búðu þær til í SQL-ritlinum eða með flutningum forritsins þíns.',
+  'members.tokensRevoked': 'API-tókar sem þessi einstaklingur bjó til hætta að virka.',
+  'deployments.subtitle': 'Hver ýting í aðalgreinina er birt og hver PR fær sína forskoðun.',
+  'audit.action.deploy.unfreeze': 'Raunumhverfi þítt',
+  'audit.action.deploy.cancel': 'Hætt við útgáfu',
+  'audit.action.deploy.promote_preview': 'Forskoðun færð í raunumhverfi',
+  'audit.action.deploy.blocked_frozen': 'Útgáfa stöðvuð: raunumhverfi er fryst',
+  'audit.action.app.restart': 'Forrit endurræst',
+  'audit.action.alert.create': 'Viðvörun stofnuð',
+  'audit.action.alert.update': 'Viðvörun breytt',
+  'audit.action.alert.delete': 'Viðvörun eytt',
+  'audit.action.uptime.create': 'Uppitímaathugun stofnuð',
+  'audit.action.uptime.update': 'Uppitímaathugun breytt',
+  'audit.action.uptime.delete': 'Uppitímaathugun eytt',
+  'audit.action.domain.verify': 'Lén athugað',
+  'audit.action.db.explain': 'SQL-fyrirspurn greind',
+  'audit.action.exec.close': 'Skipanalínu lokað',
+  'audit.action.member.invitation.accept': 'Boð þegið',
+  'audit.action.member.invitation.revoke': 'Boð afturkallað',
+  'audit.action.org.update': 'Stillingum fyrirtækis breytt',
+  'audit.action.project.clone': 'Verkefni tvöfaldað',
+  'audit.action.project.create_from_template': 'Verkefni stofnað eftir sniðmáti',
+  'audit.action.project.preview_protection.enable': 'Forskoðanir varðar með lykilorði',
+  'audit.action.project.preview_protection.disable': 'Lykilorð tekið af forskoðunum',
+  'audit.action.project.webhook_secret.rotate': 'Undirritunarleyndarmáli webhook skipt út',
+  'audit.action.service.backup': 'Öryggisafrit tekið',
+  'audit.action.service.backup.download': 'Öryggisafrit sótt',
+  'audit.action.service.run': 'Verk keyrt handvirkt',
+  'audit.action.service.update': 'Þjónustu breytt',
+  'audit.action.storage.presign': 'Beðið um tengil á skrá',
+  'spend.belowPlan':
+    'Þakið þarf að vera að minnsta kosti grunngjald áskriftarinnar ({base}): undir því væri ekkert hægt að gefa út.',
+  'projects.hook.once': 'Afritaðu undirritunarleyndarmálið',
+  'projects.hook.once.desc':
+    'Það sannar að push komi í raun úr þínu eigin safni. Við geymum það dulkóðað og stjórnendur fyrirtækisins finna það líka í stillingum verkefnisins.',
+  'db.api.signNote':
+    'Án undirritunar skilar þetta API aðeins því sem þú birtir með GRANT SELECT … TO web_anon. Ekkert þarf að gera í forritinu þínu: @sytue/cloud undirritar hverja beiðni með lyklinum sem forritið fær við útgáfu (PGRST_JWT).',
+  'db.api.internalNote': 'Þetta vistfang svarar aðeins útgáfunum þínum, ekki netinu.',
+  'source.github.title': 'Tenging við GitHub',
+  'source.github.desc':
+    'Tengdu til að klóna einkageymslu og setja slóð forskoðunarinnar í hverja pull request. GitHub spyr hvaða geymslur Sytue DevX nær til; kóðinn í þeim er aðeins lesinn.',
+  'source.github.on':
+    'Tengt: kóðinn er lesinn með GitHub-forritinu og hver pull request fær slóð sinnar forskoðunar.',
+  'source.github.connect': 'Tengja GitHub',
+  'source.github.disconnect': 'Aftengja',
+  'source.github.off': 'GitHub aftengt',
+  'source.github.off.desc': 'Ef geymslan er lokuð geta næstu útgáfur ekki klónað hana.',
+  'source.github.fail': 'Ekki tókst að breyta tengingunni við GitHub',
+  'source.github.pending':
+    'Beiðni send. Þegar hún hefur verið samþykkt í þeirri GitHub-einingu skaltu ýta aftur á „Tengja GitHub“.',
+  'source.github.denied': 'Ekkert var tengt: þú gafst ekki leyfi á GitHub.',
+  'source.github.unreachable':
+    'Ekki tengt: GitHub-reikningurinn þinn eða Sytue DevX-forritið nær ekki til þessarar geymslu.',
+  'source.github.failed': 'Ekki tengt: GitHub svaraði ekki eða heimildin rann út. Reyndu aftur.',
+  'source.github.again':
+    'Ef þú varst að veita aðgang að geymslu á GitHub skaltu ýta aftur á „Tengja GitHub“ í stillingum verkefnisins.',
+  'tplw.back.denied': 'Ekkert var búið til: þú gafst ekki leyfi í Sytue Git.',
+  'tplw.back.failed':
+    'Ekki tókst að búa til verkefnið. Athugaðu hvort geymslan er þegar á Sytue Git-reikningnum þínum: ef svo er skaltu byrja aftur með þeim kóða.',
+  'db.public.open': 'Birta á netinu',
+  'db.public.close': 'Hætta að birta',
+  'db.public.on': 'Þetta API svarar hverjum sem er á netinu',
+  'db.public.warn': 'Vistfangið svarar öllum sem þekkja það, án innskráningar fyrirtækisins.',
+  'db.public.read': 'Töflur sem hver sem er getur lesið: {tables}',
+  'db.public.write': 'Töflur sem hver sem er getur breytt: {tables}',
+  'db.public.closed': 'Engin tafla er opin fyrir óundirritaðar beiðnir.',
+  'db.public.more':
+    'Þetta á líka við um sýnirnar sem þú hefur opnað fyrir web_anon og föllin í skemanu public, sem Postgres leyfir hverjum sem er að kalla á nema þú afturkallir það.',
+  'db.public.key':
+    'Með lyklinum PGRST_JWT er hægt að lesa og breyta öllu: ekki setja hann á vefsíðu eða í forrit til niðurhals.',
+  'db.public.fail': 'Ekki tókst að breyta aðganginum',
 };

@@ -18,15 +18,7 @@ import (
 // dónde acaba, a lo largo de él, y con qué letra y color va cada parte.
 func loPintado(t *testing.T, d *PDFDoc, pagina int) []string {
 	t.Helper()
-	p, err := d.Pagina(pagina)
-	if err != nil {
-		t.Fatal(err)
-	}
-	contenido, err := d.contenidoParaPintar(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rs := enRenglones(d.textosDe(p, contenido, nil))
+	rs := renglonesPintados(t, d, pagina)
 	out := make([]string, 0, len(rs))
 	for _, r := range rs {
 		var b strings.Builder
@@ -44,6 +36,19 @@ func loPintado(t *testing.T, d *PDFDoc, pagina int) []string {
 		out = append(out, b.String())
 	}
 	return out
+}
+
+func renglonesPintados(t *testing.T, d *PDFDoc, pagina int) []*renglonDeTexto {
+	t.Helper()
+	p, err := d.Pagina(pagina)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contenido, err := d.contenidoParaPintar(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return enRenglones(d.textosDe(p, contenido, nil))
 }
 
 // cambiadoTexto es el documento con el bloque n cambiado así.
@@ -95,6 +100,7 @@ func TestLosTextosCambianDondeEstan(t *testing.T) {
 		{"el espaciado como hueco", "BT /F1 12 Tf 50 700 Td (solo) Tj 27 0 Td 3 Tc (af) Tj 13 0 Td 0 Tc (ew mas) Tj ET", []string{"solo a few mas"}},
 		{"y repintado", "BT /F1 12 Tf 50 700 Td (solo) Tj 27 0 Td 3 Tc (af) Tj 13 0 Td 0 Tc (ew mas) Tj -12.8 0 Td 3 Tc (af) Tj ET", []string{"solo a few mas"}},
 		{"una lista", lineas("F1", 12, 70, 700, 14, "Primero", "Segundo") + lineas("F1", 9, 50, 701, 14, "\\225", "\\225"), []string{"•\tPrimero\n•\tSegundo"}},
+		{"pegado a lo de delante", "BT /F1 12 Tf 14 TL 50 700 Td 1 Tc(Una )Tj 0 Tc[(l)-50(inea)]TJ T*(y otra)Tj ET", []string{"Una linea\ny otra"}},
 		{"comillas", "BT /F1 12 Tf 14 TL 50 700 Td (Una) Tj (Dos) ' 3 1 (Tres y) \" ET", []string{"Una\nDos\nTres y"}},
 	}
 	for _, c := range casos {
@@ -133,6 +139,9 @@ func TestLosTextosCambianDondeEstan(t *testing.T) {
 			}
 			if n := muyDistintos(antes, cambiado(CambioDeTextoPuesto{Mover: [2]float64{36, -20}}), 72, 40); n > 0 {
 				t.Errorf("movido cambian %d píxeles", n)
+			}
+			if n := muyDistintos(antes, cambiado(CambioDeTextoPuesto{Hacer: hacerTrazar}), 0, 0); n > 0 {
+				t.Errorf("en trazados cambian %d píxeles", n)
 			}
 		})
 	}
@@ -395,7 +404,7 @@ func TestLoQueRodeaAUnTextoSigueIgual(t *testing.T) {
 			"comillas", `BT /F1 12 Tf 14 TL 50 700 Td (Una) Tj (Dos) ' 3 1 (Tres) " (Cua tro) ' ET`, 0,
 			CambioDeTextoPuesto{Texto: ptr("Una\nDos\nTrece\nCua tro")},
 			[]string{"50,700-72 Helvetica 12 #000000:Una", "50,686-71 Helvetica 12 #000000:Dos", "50,672-86 Helvetica 12 #000000:Trece", "50,658-99 Helvetica 12 #000000:Cua tro"},
-			"BT /F1 12 Tf 14 TL 50 700 Td (Una) Tj (Dos) ' 3 Tw 1 Tc 0 Tw 1 0 0 1 50 672 Tm [<5472656365>] TJ 3 Tw 1 0 0 1 50 672 Tm (Cua tro) ' ET", nil,
+			"BT /F1 12 Tf 14 TL 50 700 Td (Una) Tj (Dos) ' 3 Tw 1 Tc /SytueTexto << /Alinear /izquierda /Sigue 0 /Viene 0 >> BDC 0 Tw 1 0 0 1 50 672 Tm [<5472656365>] TJ EMC 3 Tw 1 0 0 1 50 672 Tm (Cua tro) ' ET", nil,
 		},
 		{
 			"quitar comillas", `BT /F1 12 Tf 14 TL 50 700 Td (Una) Tj (Dos) ' 3 1 (Tres) " ET BT /F1 12 Tf 300 700 Td (Cua tro) Tj ET`, 0,
@@ -466,7 +475,7 @@ func TestLoQueRodeaAUnTextoSigueIgual(t *testing.T) {
 		{
 			"una lista más estrecha", lineas("F1", 12, 70, 700, 14, "Primero de la lista") + lineas("F1", 12, 50, 700, 14, "\\225"), 0,
 			CambioDeTextoPuesto{Ancho: 90},
-			[]string{"50,700-129 Helvetica 12 #000000:• Primero de", "70,686-104 Helvetica 12 #000000:la lista"},
+			[]string{"50,700-129 Helvetica 12 #000000:•\tPrimero de", "70,686-104 Helvetica 12 #000000:la lista"},
 			"", nil,
 		},
 	}
@@ -731,8 +740,10 @@ func TestRepartirElTexto(t *testing.T) {
 		extra             []string
 	}{
 		{"una palabra que no cabe", lineas("F1", 12, 50, 700, 14, "corto"), CambioDeTextoPuesto{Texto: ptr("Supercalifragilistico"), Ancho: 60}, []string{"50,700-107" + h12 + "Supercalifr", "50,686-96" + h12 + "agilistico"}, nil},
-		{"un elemento más en la lista", lista, CambioDeTextoPuesto{Texto: ptr("•\tPrimero\n•\tSegundo\n•\tTercero")}, []string{"50,700-112" + h12 + "•\tPrimero", "50,686-118" + h12 + "•\tSegundo", "50,672-111" + h12 + "• Tercero"}, nil},
-		{"y uno largo", lista, CambioDeTextoPuesto{Texto: ptr("•\tPrimero de los de la lista\n•\tSegundo"), Ancho: 90}, []string{"50,700-129" + h12 + "• Primero de", "70,686-139" + h12 + "los de la lista", "50,672-118" + h12 + "• Segundo"}, nil},
+		{"un elemento más en la lista", lista, CambioDeTextoPuesto{Texto: ptr("•\tPrimero\n•\tSegundo\n•\tTercero")}, []string{"50,700-112" + h12 + "•\tPrimero", "50,686-118" + h12 + "•\tSegundo", "50,672-111" + h12 + "•\tTercero"}, nil},
+		{"y uno largo", lista, CambioDeTextoPuesto{Texto: ptr("•\tPrimero de los de la lista\n•\tSegundo"), Ancho: 90}, []string{"50,700-129" + h12 + "•\tPrimero de", "70,686-139" + h12 + "los de la lista", "50,672-118" + h12 + "•\tSegundo"}, nil},
+		{"una sin sangrar", lineas("F1", 12, 70, 700, 14, "Primero de los de la lista") + lineas("F1", 12, 50, 686, 14, "que hay") + lineas("F1", 12, 50, 700, 14, "\\225"), CambioDeTextoPuesto{Texto: ptr("•\tPrimero de los de la lista que ahora hay")}, []string{"50,700-201" + h12 + "•\tPrimero de los de la lista", "50,686-127" + h12 + "que ahora hay"}, nil},
+		{"un tabulador que no es de una lista", lineas("F1", 12, 50, 700, 14, "corto"), CambioDeTextoPuesto{Texto: ptr("Total\tde lo que se paga"), Ancho: 90}, []string{"50,700-129" + h12 + "Total de lo que", "50,686-93" + h12 + "se paga"}, nil},
 		{"chino", "BT /F5 12 Tf 50 700 Td (abcabdabc) Tj ET", CambioDeTextoPuesto{Ancho: 60}, []string{"50,700-98" + h12 + "日本語日", "50,686-110" + h12 + "本。日本語"}, chino},
 		{"y más estrecho", "BT /F5 12 Tf 50 700 Td (abcabeabc) Tj ET", CambioDeTextoPuesto{Ancho: 72}, []string{"50,700-110" + h12 + "日本語日本", "50,686-98" + h12 + "「日本語"}, chino},
 		{"una palabra compuesta", lineas("F1", 12, 50, 700, 14, "El eje norte-sur"), CambioDeTextoPuesto{Ancho: 80}, []string{"50,700-115" + h12 + "El eje norte-", "50,686-67" + h12 + "sur"}, nil},
@@ -755,6 +766,91 @@ func TestRepartirElTexto(t *testing.T) {
 			t.Errorf("%s:\n hay %q\n quiere %q", c.nombre, hay, c.quiere)
 		}
 	}
+}
+
+// Lo que se escribe se lee después igual, también lo que no se ve en un renglón suelto: que no
+// caber y acabar un párrafo no es lo mismo, y cómo se alinea.
+func TestLoEscritoSeVuelveALeer(t *testing.T) {
+	leido := func(que string, d *PDFDoc, texto, alinear string) {
+		t.Helper()
+		if b := unTexto(t, d); b.Texto != texto || b.Alinear != alinear {
+			t.Errorf("%s: se lee %q, %s; y era %q, %s", que, b.Texto, b.Alinear, texto, alinear)
+		}
+	}
+	poner := func(ancho float64, texto, alinear string) *PDFDoc {
+		t.Helper()
+		out, err := PonerTextoPDF(hojaDeTexto(t, "", "", ""), TextoNuevo{Rect: [4]float64{60, 600, 60 + ancho, 700}, Texto: texto, Tamano: 12, Alinear: alinear})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reabrir(t, out)
+	}
+	const largos = "Los objetivos y el alcance del plan\nEl reparto y el coste de cada parte"
+	for _, c := range []struct{ que, texto, alinear string }{
+		{"dos párrafos cortos", "roma\namor", alinearIzquierda},
+		{"tres", "roma\namor\nmora", alinearCentro},
+		{"dos sin punto", largos, alinearIzquierda},
+		{"justificados", "roma\namor", justificado},
+		{"un título", "Acta de la junta", alinearCentro},
+		{"a la derecha", "En Valencia", alinearDerecha},
+		{"una viñeta", "uno\n•\tdos de la lista\n•\ttres", alinearIzquierda},
+	} {
+		leido(c.que, poner(300, c.texto, c.alinear), c.texto, c.alinear)
+	}
+	// Partido en renglones sigue siendo uno, aunque quepan o se parezcan a otro.
+	leido("un párrafo estrecho", poner(32, "roma amor", ""), "roma amor", alinearIzquierda)
+	leido("con una frase detrás", poner(110, "Aqui acaba uno. Aqui empieza otro.", ""), "Aqui acaba uno. Aqui empieza otro.", alinearIzquierda)
+	leido("con su guion", poner(45, "El eje norte-sur", ""), "El eje norte-sur", alinearIzquierda)
+	partida := hojaDeTexto(t, lineas("F1", 12, 50, 700, 14, "Esta compa-", "racion vale"), "", "")
+	for _, texto := range []string{"Esta comparacion salia", "Esto comparacion salia"} {
+		partida = cambiadoTexto(t, partida, 0, CambioDeTextoPuesto{Texto: &texto})
+		leido("con el de una palabra partida", partida, texto, alinearIzquierda)
+		if b := unTexto(t, partida); b.Alto < 20 {
+			t.Errorf("ya no va en dos renglones: mide %v de alto", b.Alto)
+		}
+	}
+	leido("justificado, y no se ve", poner(300, "Corto", justificado), "Corto", alinearIzquierda)
+
+	// El que sigue como estaba cambia también de marca.
+	d := poner(32, "roma\namor", "")
+	for _, texto := range []string{"roma amor", "mora\nroma amor", "mora\nroma\namor", "roma\namor", "roma"} {
+		d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Texto: &texto})
+		leido("al juntarlo y separarlo", d, texto, alinearIzquierda)
+	}
+	if contenido, err := d.contenidoDePagina(d.paginas[0]); err != nil || strings.Contains(string(contenido), "EMC") {
+		t.Errorf("queda alguna marca (%v)", err)
+	}
+
+	// Con unos renglones que siguen como estaban y otros nuevos.
+	d = hojaDeTexto(t, lineas("F1", 12, 50, 700, 14, "roma", "mora"), "", "")
+	for _, texto := range []string{"roma\namor", "roma\namor\nmora", "amor\nroma\nmora", "roma\nmora", "roma mora", "roma\nmora", "roma\nramo amor", "ramo amor"} {
+		d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Texto: &texto})
+		leido("al escribir encima", d, texto, alinearIzquierda)
+	}
+	// El que cambia de sitio en el párrafo se lleva lo suyo: la marca no se acumula.
+	d = poner(300, "roma\namor", alinearCentro)
+	for _, texto := range []string{"roma amor", "roma\namor", "Una roma\namor", "amor"} {
+		d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Texto: &texto})
+		leido("al volver a cambiarlo", d, texto, alinearCentro)
+	}
+	contenido, err := d.contenidoDePagina(d.paginas[0])
+	if n := strings.Count(string(contenido), marcaDeRenglon); err != nil || n != 1 {
+		t.Errorf("quedan %d marcas (%v)", n, err)
+	}
+	// Ni la lleva un renglón en blanco, que después no se encontraría.
+	enBlanco := poner(300, "roma\n\namor", "")
+	contenido, err = enBlanco.contenidoDePagina(enBlanco.paginas[0])
+	if n := strings.Count(string(contenido), marcaDeRenglon); err != nil || n != 2 {
+		t.Errorf("con uno en blanco hay %d marcas (%v)", n, err)
+	}
+	// Otro programa pudo cambiar el texto y dejar la marca: sin guion no se quita ninguna letra.
+	ajeno := fmt.Sprintf("/%s << /Sigue %d >> BDC %sEMC\n", marcaDeRenglon, saltoGuion, lineas("F1", 12, 50, 700, 14, "roma")) + lineas("F1", 12, 50, 686, 14, "amor")
+	leido("sin el guion que dice", hojaDeTexto(t, ajeno, "", ""), "roma amor", alinearIzquierda)
+
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Alinear: alinearDerecha})
+	leido("al alinearlo", d, "amor", alinearDerecha)
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{Mover: [2]float64{10, 10}, Tamano: 14})
+	leido("al moverlo", d, "amor", alinearDerecha)
 }
 
 // La palabra que cabe justa se queda en su renglón: el espacio de detrás no se pinta.

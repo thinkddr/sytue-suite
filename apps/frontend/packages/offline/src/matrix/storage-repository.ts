@@ -24,7 +24,7 @@ import {
   decodeStorageCommit,
   decodeStorageObject,
   sameStorageRecord,
-  storageCatalogHeads,
+  storageHeads,
   storageIdentifier,
   storageReference,
   storageScope,
@@ -97,11 +97,35 @@ export interface StorageRecordTransport {
   ) => Promise<{ entries: StorageRecordEntry[]; scanned: number; next: string | null }>;
 }
 /** Catalog operations share native wire contracts; they never delete a source or choose conflict winners. */
+/** Si lo que llega es, campo a campo, lo que ya se validó. Lo mal formado no lo es. */
+function alreadyValidated(known: StorageRecord, entry: StorageRecord): boolean {
+  try {
+    return sameStorageRecord(known, entry);
+  } catch {
+    return false;
+  }
+}
+/** La misma versión se entrega en varios recorridos: que nadie la cambie. */
+function frozenVersion(version: StorageObjectVersion): StorageObjectVersion {
+  const { commit } = version;
+  if (commit.content) Object.freeze(Object.freeze(commit.content).reference);
+  for (const parent of commit.parents ?? []) Object.freeze(parent);
+  if (commit.parents) Object.freeze(commit.parents);
+  Object.freeze(commit);
+  Object.freeze(version.reference);
+  return Object.freeze(version);
+}
 export class StorageRepository {
   readonly scope: Readonly<MatrixStorageScope>;
   private readonly rooms: readonly string[];
   private readonly blobs: StorageBlobPort | undefined;
   private readonly privateFiles: StorageFiles | undefined;
+  /**
+   * Los índices del último recorrido, ya validados. Un registro no cambia nunca, y cada
+   * escritura vuelve a recorrer el historial entero: sin esto, con mil ficheros se validaban
+   * miles de registros por cada uno que se subía. Solo vale si el que llega es IGUAL.
+   */
+  private validated = new Map<string, { record: StorageRecord; version: StorageObjectVersion }>();
   constructor(
     scope: MatrixStorageScope,
     private readonly transport: StorageRecordTransport,
@@ -747,7 +771,8 @@ export class StorageRepository {
       async (signal) => {
         if (!Number.isSafeInteger(maximumEvents) || maximumEvents < 1)
           throw new StorageRecordError();
-        const entries: StorageRecordEntry[] = [];
+        const versions: StorageObjectVersion[] = [],
+          validated: typeof this.validated = new Map();
         let scanned = 0;
         for (const room of this.rooms) {
           let cursor: string | null = null;
@@ -766,10 +791,16 @@ export class StorageRepository {
             for (const entry of page.entries) {
               const reference = this.ref(entry.reference);
               if (reference.room_id !== room) throw new StorageRecordError();
-              const record = decodeStorageRecord(entry.record, this.scope);
-              if (record.role !== 'index') continue;
-              decodeStorageObject({ reference, record }, this.scope);
-              entries.push({ reference, record });
+              const key = JSON.stringify([reference.room_id, reference.event_id]);
+              let known = this.validated.get(key);
+              if (!known || !alreadyValidated(known.record, entry.record)) {
+                const record = decodeStorageRecord(entry.record, this.scope);
+                if (record.role !== 'index') continue;
+                const version = decodeStorageObject({ reference, record }, this.scope);
+                known = { record, version: frozenVersion(version) };
+              }
+              validated.set(key, known);
+              versions.push(known.version);
             }
             if (page.next === null || page.next === '') break;
             if (
@@ -784,7 +815,9 @@ export class StorageRepository {
           }
         }
         this.check(signal);
-        return storageCatalogHeads(this.scope, entries);
+        const heads = storageHeads(versions);
+        this.validated = validated;
+        return heads;
       },
     );
   }

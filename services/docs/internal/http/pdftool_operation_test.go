@@ -67,6 +67,16 @@ func TestPDFToolsHTTPListTheMarkedText(t *testing.T) {
 	}
 }
 
+// Sin título, la copia para imprenta se llama como el fichero que llega, y no como diga un campo.
+func TestPDFToolsHTTPNameThePressCopyAfterTheFile(t *testing.T) {
+	w := httptest.NewRecorder()
+	imagen := pdfsimple.Nuevo().Bytes()
+	(&Handler{}).pdfHerramientas(w, formOperationRequest(t, imagen, map[string]string{"op": "imprenta", "nombre": "otro.pdf"}, nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ">form</rdf:li>") {
+		t.Fatal(w.Code, w.Body.String()[:min(300, w.Body.Len())])
+	}
+}
+
 // Las planchas de una página llegan en una respuesta, y lo que no se entiende se dice.
 func TestPDFToolsHTTPSeparateTheInks(t *testing.T) {
 	w := pdfsimple.Nuevo()
@@ -154,6 +164,20 @@ func TestPDFToolsHTTPCreatesAPortfolio(t *testing.T) {
 	}
 	if got, _ := d.ExtraerAdjunto("informe.pdf", 0); !bytes.Equal(got, informe) {
 		t.Error("el PDF no entró tal cual")
+	}
+
+	// Un texto suelto tampoco es un PDF: se escribe en uno nuevo, y se dice si algo no se ha podido.
+	for texto, perdidas := range map[string]string{"una línea\ny otra": "", "con esto 🎉": "true"} {
+		res = peticion([][2]string{{"texto.txt", texto}}, map[string]string{"op": "texto-a-pdf"})
+		d, err := domain.LeerPDF(res.Body.Bytes())
+		if err != nil || d.NumPaginas() != 1 || res.Header().Get("X-Sytue-Letras-Perdidas") != perdidas {
+			t.Errorf("%q: %d %v %v", texto, res.Code, err, res.Header())
+		}
+	}
+	for texto, codigo := range map[string]int{"": http.StatusUnprocessableEntity, "مرحبا": http.StatusBadRequest} {
+		if res = peticion([][2]string{{"texto.txt", texto}}, map[string]string{"op": "texto-a-pdf"}); res.Code != codigo {
+			t.Errorf("%q: %d %s", texto, res.Code, res.Body)
+		}
 	}
 
 	// El resumen de comentarios es otro documento: no dice nada del PDF/A del que se resume.
@@ -269,6 +293,7 @@ func TestPDFToolsHTTPCreatesAPortfolio(t *testing.T) {
 		campos   map[string]string
 	}{
 		{nil, map[string]string{"op": "cartera"}},
+		{nil, map[string]string{"op": "texto-a-pdf"}},
 		{[][2]string{{"a.txt", "a"}}, map[string]string{"op": "cartera", "carpetas": `["", "de más"]`}},
 		{[][2]string{{"a.txt", "a"}}, map[string]string{"op": "cartera", "inicial": "2"}},
 	} {

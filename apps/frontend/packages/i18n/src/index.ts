@@ -23,6 +23,7 @@ export {
   parseAcceptLanguage,
   negotiateLocale,
   detectLocale,
+  leerIdiomaDePeticion,
   persistLocale,
   applyDocumentLocale,
 } from './locale.js';

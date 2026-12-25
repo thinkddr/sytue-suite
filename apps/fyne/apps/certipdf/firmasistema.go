@@ -192,6 +192,9 @@ func (d *dialogoFirmar) opcionesDeFirma() api.PDFFirmaOpciones {
 	if d.campo != nil {
 		o.Campo = d.campo.Nombre
 	}
+	if d.enVarias() {
+		o.TodasLasPaginas, o.Paginas = true, d.cuales.texto()
+	}
 	return o
 }
 
@@ -204,7 +207,7 @@ func (d *dialogoFirmar) prepararSistema() { d.prepararSistemaCon(false) }
 func (d *dialogoFirmar) prepararSistemaCon(invalidar bool) {
 	a, s := d.a, &d.sistema
 	doc := a.p.doc
-	if doc == nil || s.trabajando || s.elegido >= len(s.certs) {
+	if doc == nil || s.trabajando || s.elegido >= len(s.certs) || d.enVarias() && !d.cuales.vale(false) {
 		return
 	}
 	s.trabajando, s.error = true, ""

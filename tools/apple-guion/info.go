@@ -68,6 +68,32 @@ func cadenasInfo(e *entorno, args []string) error {
 			return fmt.Errorf("PlistBuddy Add :%s: %w", clavePlist, err)
 		}
 	}
+	return escribirCadenas(catalogo, recursos, "InfoPlist.strings", pares)
+}
+
+// cadenasServicios son los nombres del menú Servicios de macOS en cada idioma, en
+// <recursos>/<idioma>.lproj/ServicesMenu.strings: ahí la clave de cada uno es su nombre en
+// inglés, que es el que va en el Info.plist y el que se imprime, uno por línea.
+func cadenasServicios(e *entorno, args []string) error {
+	catalogo, err := leerCatalogo(args[0])
+	if err != nil {
+		return err
+	}
+	pares := make([]string, 0, len(args)-2)
+	for _, clave := range args[2:] {
+		ingles, err := entrada(catalogo, "en", clave)
+		if err != nil {
+			return err
+		}
+		pares = append(pares, texto(ingles)+"="+clave)
+		fmt.Fprintln(e.salida, texto(ingles))
+	}
+	return escribirCadenas(catalogo, args[1], "ServicesMenu.strings", pares)
+}
+
+// escribirCadenas deja `fichero` con esos pares en la carpeta de cada idioma del catálogo; el
+// portugués va también como pt-PT.
+func escribirCadenas(catalogo map[string]any, recursos, fichero string, pares []string) error {
 	idiomas := make([]string, 0, len(catalogo))
 	for idioma := range catalogo {
 		idiomas = append(idiomas, idioma)
@@ -87,7 +113,7 @@ func cadenasInfo(e *entorno, args []string) error {
 			if err := os.MkdirAll(dir, 0o777); err != nil { //nolint:gosec // G301: el modo de os.makedirs.
 				return err
 			}
-			if err := escribirFichero(filepath.Join(dir, "InfoPlist.strings"), []byte(lineas)); err != nil {
+			if err := escribirFichero(filepath.Join(dir, fichero), []byte(lineas)); err != nil {
 				return err
 			}
 		}
@@ -95,7 +121,10 @@ func cadenasInfo(e *entorno, args []string) error {
 	return nil
 }
 
-// cadenasDe es el InfoPlist.strings de un idioma: `"<clave del plist>" = "<texto>";`
+// escapado deja un texto listo para ir entre comillas en un .strings.
+var escapado = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+// cadenasDe es el .strings de un idioma: `"<clave>" = "<texto>";`
 // por par, con \ y " escapados.
 func cadenasDe(catalogo map[string]any, idioma string, pares []string) (string, error) {
 	var lineas strings.Builder
@@ -109,8 +138,7 @@ func cadenasDe(catalogo map[string]any, idioma string, pares []string) (string, 
 		if !ok {
 			return "", fmt.Errorf("AttributeError: %s.%s es %T y no una cadena", idioma, clave, v)
 		}
-		s = strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`)
-		fmt.Fprintf(&lineas, "\"%s\" = \"%s\";\n", clavePlist, s)
+		fmt.Fprintf(&lineas, "\"%s\" = \"%s\";\n", escapado.Replace(clavePlist), escapado.Replace(s))
 	}
 	return lineas.String(), nil
 }

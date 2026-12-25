@@ -164,7 +164,8 @@ func (s *Suite) PonerPresencia(ctx context.Context, e api.EstadoPresencia) error
 }
 
 // PonerEstado publica la presencia con un mensaje; "" lo quita. `caduca` es cuándo se
-// quita solo, o el cero si no. No se guarda nada si el Hub no lo acepta.
+// quita solo, o el cero si no. No se guarda nada si el Hub no lo acepta. Sin presencia va la que
+// haya cuando le toque: la recién elegida puede no estar confirmada.
 func (s *Suite) PonerEstado(ctx context.Context, e api.EstadoPresencia, texto string, caduca time.Time) error {
 	texto = recortarEstado(texto)
 	if texto == "" {
@@ -172,6 +173,9 @@ func (s *Suite) PonerEstado(ctx context.Context, e api.EstadoPresencia, texto st
 	}
 	s.turnoEstado.Lock()
 	defer s.turnoEstado.Unlock()
+	if e == "" {
+		e = s.presenciaPara(texto)
+	}
 	persona := s.PorPersona().Persona()
 	if err := s.publicarEstado(ctx, persona, e, mensajeAnunciado{Texto: texto}, caduca); err != nil {
 		return err
@@ -180,6 +184,17 @@ func (s *Suite) PonerEstado(ctx context.Context, e api.EstadoPresencia, texto st
 		s.guardarEstado(texto, caduca)
 	}
 	return nil
+}
+
+// presenciaPara es con la que se publica ese mensaje: la de ahora. Desconectado no hay quien lo
+// lea: ponerlo es volver a estar en línea.
+func (s *Suite) presenciaPara(texto string) api.EstadoPresencia {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.presencia == "" || s.presencia == api.Desconectado && texto != "" {
+		return api.EnLinea
+	}
+	return s.presencia
 }
 
 // publicarEstado lo manda al Hub y lo da por bueno. Lo llama quien tiene `turnoEstado`:

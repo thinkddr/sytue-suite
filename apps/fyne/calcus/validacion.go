@@ -70,8 +70,12 @@ type validacionCruda struct {
 // valoresValidacion es `parseValidationValues`: una entrada por línea o por coma, sin
 // vacíos ni repetidos, en su orden.
 func valoresValidacion(texto string) []string {
+	return valoresUnicos(reSepValores.Split(texto, -1))
+}
+
+func valoresUnicos(valores []string) []string {
 	var out []string
-	for _, p := range reSepValores.Split(texto, -1) {
+	for _, p := range valores {
 		if v := strings.TrimSpace(p); v != "" && !slices.Contains(out, v) {
 			out = append(out, v)
 		}
@@ -119,7 +123,8 @@ func (c validacionCruda) sanear() (Validacion, bool) {
 				textos = append(textos, s)
 			}
 		}
-		v.Valores = valoresValidacion(strings.Join(textos, "\n"))
+		// Una coma es del valor: «1,5» o «Pérez, Ana», que salen de un rango o de un fichero.
+		v.Valores = valoresUnicos(textos)
 		// El rango o el nombre de donde salen, si salen de uno.
 		if f, ok := c.Formula.(string); ok && strings.TrimSpace(f) != "" {
 			v.Formula = "=" + strings.TrimPrefix(strings.TrimSpace(f), "=")
@@ -246,7 +251,8 @@ func (v Validacion) comparar(x float64) bool {
 	return true
 }
 
-// cumple es `validateValue`: la celda VACÍA siempre vale (borrar). `evalFormula` es la
+// cumple es `validateValue`: `texto` es lo que se guarda —de una fórmula, su resultado—, y la
+// celda VACÍA siempre vale (borrar). `evalFormula` es la
 // comprobación de una validación de fórmula; sin él, se da por buena.
 func (v Validacion) cumple(texto string, evalFormula func() bool) bool {
 	t := strings.TrimSpace(texto)
@@ -257,13 +263,19 @@ func (v Validacion) cumple(texto string, evalFormula func() bool) bool {
 	case "formula":
 		return v.Formula == "" || evalFormula == nil || evalFormula()
 	case "number":
-		n, ok := numeroEstricto(t)
+		n, ok := numeroGuardado(t)
+		if !ok {
+			n, ok = numeroEstricto(t)
+		}
 		if !ok || (v.Entero && n != math.Trunc(n)) {
 			return false
 		}
 		return v.comparar(n)
 	case "date":
-		n, ok := fechaTecleada(t)
+		n, ok := numeroGuardado(t)
+		if !ok {
+			n, ok = fechaTecleada(t)
+		}
 		return ok && v.comparar(n)
 	case "textLength":
 		return v.comparar(float64(len(utf16.Encode([]rune(t)))))
@@ -271,7 +283,26 @@ func (v Validacion) cumple(texto string, evalFormula func() bool) bool {
 		return t == "TRUE" || t == "FALSE"
 	}
 	// Una lista cuyo rango no se ha podido leer no rechaza nada.
-	return v.Valores == nil && v.Formula != "" || slices.Contains(v.Valores, t)
+	return v.Valores == nil && v.Formula != "" || v.enLaLista(t)
+}
+
+// enLaLista es `isAllowedValue`: un número de la lista va escrito como se teclea («1,5»), y `t`
+// es lo que se guarda («1.5»).
+func (v Validacion) enLaLista(t string) bool {
+	if slices.Contains(v.Valores, t) {
+		return true
+	}
+	n, ok := numeroGuardado(t)
+	return ok && slices.ContainsFunc(v.Valores, func(x string) bool {
+		m, ok := numeroGuardado(formula.InterpretarEntrada(x, region, formula.AnioDeHoy()).Raw)
+		return ok && m == n
+	})
+}
+
+// numeroGuardado es el número de un texto como se guarda en una celda («1234.5»).
+func numeroGuardado(t string) (float64, bool) {
+	n, ok := formula.ValorLiteral(t).(float64)
+	return n, ok
 }
 
 // mensaje es `validationMessage`: el error que puso quien la creó o el de por defecto. Los
@@ -324,7 +355,8 @@ const maxLista = 5000
 
 // conListaViva es la validación con su lista al día: lo que hay en su rango, sin vacíos ni
 // repetidos. Si ya no se puede leer (se borró la hoja o el nombre), se queda con lo que
-// había al crearla.
+// había al crearla. La que sale de una fórmula (`=INDIRECT($A2)`) es la de cada celda:
+// conListaEn.
 func (l *Libro) conListaViva(v Validacion, hoja int) Validacion {
 	if v.Tipo != "" && v.Tipo != "list" || v.Formula == "" {
 		return v
@@ -338,7 +370,9 @@ func (l *Libro) conListaViva(v Validacion, hoja int) Validacion {
 	v.Valores = []string{}
 	for f := d.R1; f <= min(d.R2, uf) && len(v.Valores) < maxLista; f++ {
 		for c := d.C1; c <= min(d.C2, uc); c++ {
-			t := strings.TrimSpace(formula.Display(l.motor.ValueAt(l.f.hojas[d.Hoja].nombre, c, f)))
+			h := &l.f.hojas[d.Hoja]
+			t, _ := textoConFormato(l.motor.ValueAt(h.nombre, c, f), h.formatoDe(Celda{C: c, F: f}))
+			t = strings.TrimSpace(t)
 			if t != "" && !vistos[t] {
 				vistos[t] = true
 				v.Valores = append(v.Valores, t)
@@ -346,6 +380,27 @@ func (l *Libro) conListaViva(v Validacion, hoja int) Validacion {
 		}
 	}
 	return v
+}
+
+// conListaEn es la lista que sale de una fórmula, para la celda (c, f): la que depende de lo
+// elegido en otra. Una que no se puede calcular no rechaza nada.
+func (l *Libro) conListaEn(v *Validacion, hoja, c, f int) *Validacion {
+	r, ok := formula.ParseRangeRef(v.Rango)
+	if v.Tipo != "" && v.Tipo != "list" || v.Formula == "" || v.Valores != nil || !ok {
+		return v
+	}
+	x := *v
+	for _, fila := range l.motor.EvaluarMatriz(l.f.hojas[hoja].nombre, formula.ShiftRefs(v.Formula, c-r.C1, f-r.R1), c, f) {
+		for _, val := range fila {
+			if _, mal := val.(formula.Error); mal {
+				return v
+			}
+			if t := strings.TrimSpace(verCelda(val)); t != "" && len(x.Valores) < maxLista && !slices.Contains(x.Valores, t) {
+				x.Valores = append(x.Valores, t)
+			}
+		}
+	}
+	return &x
 }
 
 // validacionEn es `validationAt`: la ÚLTIMA validación que cubre la celda de la hoja
@@ -356,7 +411,7 @@ func (l *Libro) validacionDe(hoja, c, f int) *Validacion {
 	vs := l.validacionesVivas(hoja)
 	for i := len(vs) - 1; i >= 0; i-- {
 		if r := vs[i].rect; c >= r.C1 && c <= r.C2 && f >= r.R1 && f <= r.R2 {
-			return &vs[i].v
+			return l.conListaEn(&vs[i].v, hoja, c, f)
 		}
 	}
 	return nil
@@ -396,6 +451,12 @@ func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
 	if v == nil || !v.Estrict {
 		return "", false
 	}
+	conCandidato := func() *Libro {
+		aparte := &Libro{}
+		aparte.restaurar(l.copia())
+		aparte.motor.SetCellAt(l.f.hojas[hoja].nombre, c, f, texto)
+		return aparte
+	}
 	evaluar := func() bool {
 		r, ok := formula.ParseRangeRef(v.Rango)
 		if !ok {
@@ -406,13 +467,7 @@ func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
 			ff = "=" + ff
 		}
 		movida := formula.ShiftRefs(ff, c-r.C1, f-r.R1)
-		if strings.HasPrefix(movida, "#") {
-			return false
-		}
-		aparte := &Libro{}
-		aparte.restaurar(l.copia())
-		nombre := l.f.hojas[hoja].nombre
-		aparte.motor.SetCellAt(nombre, c, f, texto)
+		aparte, nombre := conCandidato(), l.f.hojas[hoja].nombre
 		_ = aparte.motor.SetCell(nombre, celdaApoyo, movida)
 		res, _ := aparte.motor.GetValue(nombre, celdaApoyo)
 		switch x := res.(type) {
@@ -423,7 +478,11 @@ func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
 		}
 		return false
 	}
-	if v.cumple(texto, evaluar) {
+	valor := formula.TextoDeLiteral(texto)
+	if strings.HasPrefix(texto, "=") { // de una fórmula se mira su resultado
+		valor = formula.Display(conCandidato().motor.ValueAt(l.f.hojas[hoja].nombre, c, f))
+	}
+	if v.cumple(valor, evaluar) {
 		return "", false
 	}
 	return v.mensaje(Ref(c, f), l.traducir), true
@@ -440,5 +499,5 @@ func (l *Libro) marcaInvalida(c, f int) bool {
 	if html == "" || esFormula(html) {
 		return false
 	}
-	return !v.cumple(textoPlano(html), nil)
+	return !v.cumple(textoLiteral(html), nil)
 }

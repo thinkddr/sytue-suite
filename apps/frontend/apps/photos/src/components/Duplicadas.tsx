@@ -3,29 +3,45 @@
  *
  * SE PROPONE, NO SE EJECUTA. Cada grupo enseña sus fotos y quien mira elige con
  * cuál se queda; las demás van a la papelera, de donde todavía se recuperan.
- * Un botón de «limpiar todo» sería más cómodo y es exactamente cómo se pierde
- * la única foto buena de una ráfaga.
+ * «Quedarme con las sugeridas» pregunta antes con el número y se deshace entero: sin eso
+ * es exactamente cómo se pierde la única foto buena de una ráfaga.
  *
  * El grupo desaparece de la lista al resolverlo, sin recargar: lo que queda en
- * pantalla son las decisiones que faltan.
+ * pantalla son las decisiones que faltan. Descartar uno se recuerda en este dispositivo.
  */
-import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import { Button, Checkbox, EmptyState, Icon, cx } from '@sytue/ui';
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  DURACION_DESHACER,
+  EmptyState,
+  enTandas,
+  formatBytes,
+  Icon,
+  cx,
+  useConfirm,
+  useToast,
+} from '@sytue/ui';
 import type { SytueUser } from '@sytue/auth';
-import type { Locale } from '@sytue/i18n';
+import { formatDateTime, type Locale } from '@sytue/i18n';
 import {
   alaPapelera,
   duplicadas,
   guardarAjustesOrganizacion,
   obtenerAjustesOrganizacion,
+  restaurar,
   textoAlternativo,
   urlDeVariante,
   type AjustesOrganizacion,
   type Foto,
   type GrupoRepetido,
 } from '../client/photosApi.js';
-import { useT } from '../i18n/index.js';
+import { useT, type T } from '../i18n/index.js';
+import { textoDeFallo } from '../lib/fallo.js';
+import { mejorDeGrupo } from '../lib/mejorRepetida.js';
+import { claveDeGrupo, conDescarte, leerTextos, useApunte } from '../lib/personal.js';
 import { Comparar } from './Comparar.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { Marco, PAGINA } from './Marco.js';
@@ -44,15 +60,19 @@ function Repetidas({
   hubBaseUrl: string;
 }): JSX.Element {
   const t = useT(locale);
-  const [grupos, setGrupos] = useState<GrupoRepetido[] | null>(null);
-  // `error` es el aviso de un lote a medias, ya traducido; `fallo`, la carga que no llegó.
-  const [error, setError] = useState('');
+  // Los grupos como llegaron, y aparte lo que se ha tirado: deshacer es sacarlo de ahí, y
+  // el grupo vuelve a su sitio con sus fotos en su orden.
+  const [recibidos, setRecibidos] = useState<GrupoRepetido[] | null>(null);
+  const [tiradas, setTiradas] = useState<ReadonlySet<string>>(new Set());
+  const [descartados, cambiarDescartados] = useApunte('repetidas-descartadas', user.id, leerTextos);
+  const [conDescartados, setConDescartados] = useState(false);
   const [fallo, setFallo] = useState<unknown>(null);
   const avisarFallo = useAvisoDeFallo(locale);
-  const [aviso, setAviso] = useState('');
+  const toast = useToast();
+  const { confirmar, dialogo } = useConfirm();
   const [trabajando, setTrabajando] = useState(false);
   /** El grupo que se mira lado a lado. */
-  const [comparando, setComparando] = useState<number | null>(null);
+  const [comparando, setComparando] = useState<Grupo | null>(null);
   const [ajustes, setAjustes] = useState<AjustesOrganizacion | null>(null);
   const [guardandoAjustes, setGuardandoAjustes] = useState(false);
 
@@ -70,7 +90,12 @@ function Repetidas({
 
   const cargar = () => {
     setFallo(null);
-    duplicadas().then(setGrupos).catch(setFallo);
+    duplicadas()
+      .then((g) => {
+        setTiradas(new Set());
+        setRecibidos(g);
+      })
+      .catch(setFallo);
   };
   useEffect(() => {
     cargar();
@@ -79,24 +104,77 @@ function Repetidas({
       .catch(() => {});
   }, []);
 
-  const quedarse = async (indice: number, elegida: Foto) => {
-    const grupo = grupos?.[indice];
-    if (!grupo || trabajando) return;
-    const sobran = grupo.items.filter((f) => f.id !== elegida.id);
+  const todos = useMemo(
+    () =>
+      (recibidos ?? []).flatMap((g): Grupo[] => {
+        const items = g.items.filter((f) => !tiradas.has(f.id));
+        // Con una sola ya no se repite nada.
+        return items.length > 1 ? [{ clave: claveDeGrupo(items.map((f) => f.id)), items }] : [];
+      }),
+    [recibidos, tiradas],
+  );
+  const grupos = todos.filter((g) => !descartados.includes(g.clave));
+  const aparte = todos.filter((g) => descartados.includes(g.clave));
+
+  /** A la papelera, con «Deshacer». De los grupos salen solo las que se tiraron de verdad. */
+  const tirar = async (sobran: readonly Foto[]) => {
+    if (trabajando || sobran.length === 0) return;
     setTrabajando(true);
-    try {
-      // En paralelo y tolerando fallos sueltos: que una no se pueda tirar no
-      // puede dejar el grupo a medias sin decir nada.
-      const hechas = await Promise.allSettled(sobran.map((f) => alaPapelera(f.id)));
-      const bien = hechas.filter((r) => r.status === 'fulfilled').length;
-      setGrupos((gs) => (gs ?? []).filter((_, i) => i !== indice));
-      setAviso(t('dup.done', { count: bien }));
-      if (bien < sobran.length) setError(t('gallery.trashFailed', { count: sobran.length - bien }));
-    } catch (e) {
-      avisarFallo(e);
-    } finally {
-      setTrabajando(false);
-    }
+    const { hechos, fallidos, errores } = await enTandas(sobran, (f) => alaPapelera(f.id));
+    setTrabajando(false);
+    const ids = hechos.map((f) => f.id);
+    setTiradas((s) => new Set([...s, ...ids]));
+    if (fallidos.length > 0)
+      toast.notify({
+        tone: 'danger',
+        title: t('gallery.trashFailed', { count: fallidos.length }),
+        description: textoDeFallo(locale, errores[0]),
+      });
+    if (ids.length === 0) return;
+    toast.notify({
+      tone: 'success',
+      title: t('gallery.trashed', { count: ids.length }),
+      duration: DURACION_DESHACER,
+      action: {
+        label: t('gallery.undo'),
+        onClick: () =>
+          void enTandas(ids, restaurar).then((v) => {
+            const vueltas = new Set(v.hechos);
+            setTiradas((s) => new Set([...s].filter((x) => !vueltas.has(x))));
+            if (v.fallidos.length > 0)
+              toast.notify({
+                tone: 'danger',
+                title: t('gallery.restoreFailed', { count: v.fallidos.length }),
+              });
+          }),
+      },
+    });
+  };
+  const quedarse = (grupo: Grupo, elegida: Foto) =>
+    tirar(grupo.items.filter((f) => f.id !== elegida.id));
+  const quedarseConLasSugeridas = async () => {
+    const sobran = grupos.flatMap((g) => {
+      const mejor = mejorDeGrupo(g.items);
+      return g.items.filter((f) => f.id !== mejor?.id);
+    });
+    const si = await confirmar({
+      mensaje: t('dup.keepAllConfirm', { count: sobran.length }),
+      confirmLabel: t('dup.keepAllBest'),
+      tone: 'danger',
+    });
+    if (si) await tirar(sobran);
+  };
+
+  const proponer = (clave: string) =>
+    cambiarDescartados((antes) => antes.filter((c) => c !== clave));
+  const descartar = (clave: string) => {
+    cambiarDescartados((antes) => conDescarte(antes, clave));
+    toast.notify({
+      tone: 'success',
+      title: t('dup.dismissed'),
+      duration: DURACION_DESHACER,
+      action: { label: t('gallery.undo'), onClick: () => proponer(clave) },
+    });
   };
 
   return (
@@ -121,89 +199,210 @@ function Repetidas({
             <p class="text-text-muted mt-1 text-xs">{t('aiBatch.excludedHint')}</p>
           ) : null}
         </header>
-        <p role="status" aria-live="polite" class="text-text-muted min-h-5 text-sm">
-          {aviso}
-        </p>
-        {error ? (
-          <p class="text-danger-text mb-4 text-sm" role="alert">
-            {error}
-          </p>
-        ) : null}
-
         {fallo !== null ? (
           <FalloDeCarga locale={locale} fallo={fallo} alReintentar={cargar} />
-        ) : grupos === null ? (
+        ) : recibidos === null ? (
           <EsqueletoDuplicadas />
-        ) : grupos.length === 0 ? (
-          <EmptyState
-            class="flex-1"
-            title={t('dup.empty.title')}
-            description={t('dup.empty.description')}
-            spot="emptyPhotos"
-          />
         ) : (
           <>
-            <p class="text-text-muted mb-3 text-sm">{t('dup.count', { count: grupos.length })}</p>
-            <ul class="flex flex-col gap-6">
-              {grupos.map((g, i) => (
-                <li key={g.items[0]?.id ?? i} class="border-border rounded-md border p-3">
-                  <ul class="flex flex-wrap gap-3">
-                    {g.items.map((f) => (
-                      <li key={f.id} class="w-40">
-                        <img
-                          src={urlDeVariante(f.id, 'miniatura')}
-                          alt={textoAlternativo(f)}
-                          width={f.width}
-                          height={f.height}
-                          loading="lazy"
-                          decoding="async"
-                          class="bg-bg-subtle h-40 w-40 rounded-sm object-cover"
-                        />
+            {grupos.length === 0 ? (
+              <EmptyState
+                class="flex-1"
+                title={t('dup.empty.title')}
+                description={t('dup.empty.description')}
+                spot="emptyPhotos"
+              />
+            ) : (
+              <>
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p role="status" class="text-text-muted text-sm">
+                    {t('dup.count', { count: grupos.length })}
+                  </p>
+                  {grupos.length > 1 ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leadingIcon={<Icon name="check" />}
+                      disabled={trabajando}
+                      onClick={() => void quedarseConLasSugeridas()}
+                    >
+                      {t('dup.keepAllBest')}
+                    </Button>
+                  ) : null}
+                </div>
+                <ul class="flex flex-col gap-6">
+                  {grupos.map((g) => (
+                    <GrupoDeRepetidas
+                      key={g.clave}
+                      t={t}
+                      locale={locale}
+                      grupo={g}
+                      trabajando={trabajando}
+                      alComparar={() => setComparando(g)}
+                      alQuedarse={(f) => void quedarse(g, f)}
+                    >
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leadingIcon={<Icon name="dosPaginas" />}
+                        disabled={trabajando}
+                        onClick={() => setComparando(g)}
+                      >
+                        {t('gallery.compare')}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leadingIcon={<Icon name="close" />}
+                        disabled={trabajando}
+                        onClick={() => descartar(g.clave)}
+                      >
+                        {t('dup.dismiss')}
+                      </Button>
+                      <p class="text-text-subtle text-xs">
+                        {t('dup.trashRest', { count: g.items.length - 1 })}
+                      </p>
+                    </GrupoDeRepetidas>
+                  ))}
+                </ul>
+              </>
+            )}
+            {aparte.length > 0 ? (
+              <div class="mt-6 flex flex-col items-start gap-4">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={conDescartados}
+                  onClick={() => setConDescartados((v) => !v)}
+                >
+                  {conDescartados
+                    ? t('dup.hideDismissed')
+                    : t('dup.showDismissed', { count: aparte.length })}
+                </Button>
+                {conDescartados ? (
+                  <ul class="flex w-full flex-col gap-6">
+                    {aparte.map((g) => (
+                      <GrupoDeRepetidas key={g.clave} t={t} locale={locale} grupo={g}>
                         <Button
                           variant="secondary"
                           size="sm"
-                          class={cx('mt-2 w-full', trabajando && 'opacity-60')}
-                          disabled={trabajando}
-                          onClick={() => void quedarse(i, f)}
+                          leadingIcon={<Icon name="undo" />}
+                          onClick={() => proponer(g.clave)}
                         >
-                          <Icon name="check" size={16} />
-                          {t('dup.keep')}
+                          {t('dup.restoreGroup')}
                         </Button>
-                      </li>
+                      </GrupoDeRepetidas>
                     ))}
                   </ul>
-                  <div class="mt-2 flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      leadingIcon={<Icon name="dosPaginas" />}
-                      disabled={trabajando || g.items.length < 2}
-                      onClick={() => setComparando(i)}
-                    >
-                      {t('gallery.compare')}
-                    </Button>
-                    <p class="text-text-subtle text-xs">
-                      {t('dup.trashRest', { count: g.items.length - 1 })}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                ) : null}
+              </div>
+            ) : null}
           </>
         )}
-        {comparando !== null && grupos?.[comparando] ? (
+        {comparando !== null ? (
           <Comparar
             t={t}
             locale={locale}
-            fotos={grupos[comparando].items}
+            fotos={comparando.items}
             alCerrar={() => setComparando(null)}
-            alQuedarse={(elegida) => {
+            alQuedarse={(_, sobran) => {
               setComparando(null);
-              void quedarse(comparando, elegida);
+              void tirar(sobran);
             }}
           />
         ) : null}
+        {dialogo}
       </div>
     </Marco>
+  );
+}
+
+/** Un grupo con las fotos que quedan de él y el nombre con el que se descarta. */
+interface Grupo {
+  clave: string;
+  items: readonly Foto[];
+}
+
+/**
+ * Un grupo: cada foto con lo que hace falta para decidir (tamaño, peso y la hora con
+ * segundos, que son de la misma ráfaga) y debajo sus mandos. Sin `alQuedarse`, está
+ * descartado y solo se enseña.
+ */
+function GrupoDeRepetidas({
+  t,
+  locale,
+  grupo,
+  trabajando = false,
+  alComparar,
+  alQuedarse,
+  children,
+}: {
+  t: T;
+  locale: Locale;
+  grupo: Grupo;
+  trabajando?: boolean;
+  alComparar?: () => void;
+  alQuedarse?: (elegida: Foto) => void;
+  children: ComponentChildren;
+}): JSX.Element {
+  const mejor = alQuedarse ? mejorDeGrupo(grupo.items)?.id : undefined;
+  return (
+    <li class="border-border rounded-md border p-3">
+      <ul class="flex flex-wrap gap-3">
+        {grupo.items.map((f) => {
+          const imagen = (
+            <img
+              src={urlDeVariante(f.id, 'miniatura')}
+              alt={alComparar ? '' : textoAlternativo(f)}
+              width={f.width}
+              height={f.height}
+              loading="lazy"
+              decoding="async"
+              class="bg-bg-subtle h-40 w-40 rounded-sm object-cover"
+            />
+          );
+          return (
+            <li key={f.id} class="relative w-40">
+              {alComparar ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-label={`${t('gallery.compare')}: ${textoAlternativo(f)}`}
+                  disabled={trabajando}
+                  class="sytue-focus-ring block cursor-pointer rounded-sm"
+                  onClick={alComparar}
+                >
+                  {imagen}
+                </button>
+              ) : (
+                imagen
+              )}
+              {f.id === mejor ? (
+                <Badge tone="info" class="absolute start-1 top-1 shadow-[var(--shadow-xs)]">
+                  {t('dup.best')}
+                </Badge>
+              ) : null}
+              <p class="text-text-muted mt-1 text-xs tabular-nums">
+                {f.width} × {f.height} · {formatBytes(locale, f.sizeBytes)}
+                <br />
+                {formatDateTime(locale, f.takenAt, { dateStyle: 'medium', timeStyle: 'medium' })}
+              </p>
+              {alQuedarse ? (
+                <Button
+                  variant={f.id === mejor ? 'primary' : 'secondary'}
+                  size="sm"
+                  class={cx('mt-2 w-full', trabajando && 'opacity-60')}
+                  disabled={trabajando}
+                  onClick={() => alQuedarse(f)}
+                >
+                  {t('dup.keep')}
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      <div class="mt-2 flex flex-wrap items-center gap-2">{children}</div>
+    </li>
   );
 }

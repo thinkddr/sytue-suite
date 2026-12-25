@@ -141,3 +141,11 @@ test('sacar un vídeo de una página: por su id, y siempre como una descarga', a
   expect(r.headers.get('x-content-type-options')).toBe('nosniff');
   expect(await pedir(leer, { path: '/a.pdf', op: 'adjunto' })).toEqual({ error: 'missing_name' });
 });
+
+test('al convertir en trazados se dice cuántas letras siguen siendo texto', async () => {
+  respuesta = () => new Response('%PDF-1.7', { headers: { 'x-sytue-letras-como-texto': '4' } });
+  const datos = { pagina: 0, ids: ['3'], hacer: 'trazar' };
+  expect(await pedir(aplicar, { path: '/a.pdf', op: 'editar-bloque', datos })).toMatchObject({
+    letrasComoTexto: 4,
+  });
+});

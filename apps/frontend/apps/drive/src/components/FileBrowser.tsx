@@ -64,6 +64,7 @@ import {
   moverFocoEnListaVirtual,
   moverFocoEnRejilla,
 } from '@sytue/ui';
+import { primerosNombres } from '../lib/subida';
 import { thumbable } from '../lib/miniaturas';
 import type {
   DriveResource,
@@ -118,7 +119,12 @@ import {
   urlDeSubirACast,
 } from '../lib/abrir-con';
 import { MIME_ARRASTRE, movibles, rutaDestino } from '../lib/arrastrar';
-import { admiteSubirCarpeta, entradasDeCarpeta } from '../lib/subir-carpeta';
+import {
+  admiteSubirCarpeta,
+  entradasDeCarpeta,
+  entradasDelArrastre,
+  type EntradaCarpeta,
+} from '../lib/subir-carpeta';
 import {
   aMarcar,
   carpetaEnCache,
@@ -718,64 +724,6 @@ function segments(path: string): { name: string; path: string }[] {
 /** Subidas simultáneas máximas (paralelo ACOTADO): no saturar red ni el servicio. */
 const UPLOAD_CONCURRENCY = 3;
 
-/** Un fichero a subir con su subruta relativa ('' = carpeta actual; 'a/b' = drop de carpeta). */
-export interface UploadEntry {
-  file: File;
-  dir: string;
-}
-
-function readEntriesAsync(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
-  return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
-}
-
-function fileOfEntry(entry: FileSystemFileEntry): Promise<File> {
-  return new Promise((resolve, reject) => entry.file(resolve, reject));
-}
-
-/**
- * Recorre una FileSystemEntry (webkitGetAsEntry) a una lista plana de {file, dir}.
- * Un fichero suelto queda con dir=''; el contenido de una carpeta arrastrada lleva
- * su subruta relativa (p.ej. 'proyecto/sub'). readEntries devuelve por tandas: se
- * llama hasta vaciar.
- */
-async function walkEntry(
-  entry: FileSystemEntry,
-  parentDir: string,
-  out: UploadEntry[],
-): Promise<void> {
-  if (entry.isFile) {
-    out.push({ file: await fileOfEntry(entry as FileSystemFileEntry), dir: parentDir });
-    return;
-  }
-  if (entry.isDirectory) {
-    const childDir = parentDir ? `${parentDir}/${entry.name}` : entry.name;
-    const reader = (entry as FileSystemDirectoryEntry).createReader();
-    for (;;) {
-      const batch = await readEntriesAsync(reader);
-      if (batch.length === 0) break;
-      for (const child of batch) await walkEntry(child, childDir, out);
-    }
-  }
-}
-
-/**
- * Extrae los ficheros de un arrastre. Con la API de entradas (webkitGetAsEntry)
- * conserva la estructura de carpetas; si no está, cae a la lista plana de ficheros.
- * Las entradas raíz se capturan de forma SÍNCRONA (la lista solo es válida durante
- * el evento drop) antes de cualquier lectura asíncrona.
- */
-export async function collectDropEntries(dt: DataTransfer): Promise<UploadEntry[]> {
-  const roots: FileSystemEntry[] = [];
-  for (let i = 0; i < dt.items.length; i++) {
-    const entry = dt.items[i]?.webkitGetAsEntry?.();
-    if (entry) roots.push(entry);
-  }
-  if (roots.length === 0) return Array.from(dt.files).map((file) => ({ file, dir: '' }));
-  const out: UploadEntry[] = [];
-  for (const entry of roots) await walkEntry(entry, '', out);
-  return out;
-}
-
 /**
  * urlParam — lee un parámetro de la URL en el primer render.
  *
@@ -813,7 +761,7 @@ interface DatosMoverDrive {
   x0: number;
   y0: number;
 }
-const MovimientoDrive = createContext<{
+export const MovimientoDrive = createContext<{
   gesto: ReturnType<typeof usePointerDrag<DatosMoverDrive>>;
   iniciar: (e: PointerEvent, item: DriveResource) => void;
   elegir: (item: DriveResource) => void;
@@ -833,7 +781,9 @@ function AsaMoverDrive({ item }: { item: DriveResource }) {
       aria-label={`${t('files.selection.move')} · ${item.name}`}
       data-drive-move={item.path}
       leadingIcon={<Icon name="grip" size={16} />}
-      class="shrink-0 cursor-grab touch-none select-none [-webkit-user-select:none] active:cursor-grabbing"
+      // Con ratón se arrastra la fila entera: el asa es para quien puede tocar la pantalla,
+      // como en la app de escritorio.
+      class="shrink-0 cursor-grab touch-none select-none [-webkit-user-select:none] not-any-pointer-coarse:hidden active:cursor-grabbing"
       onPointerDown={(e) => movimiento.iniciar(e, item)}
       onPointerMove={movimiento.gesto.onPointerMove}
       onPointerUp={movimiento.gesto.onPointerUp}
@@ -845,6 +795,148 @@ function AsaMoverDrive({ item }: { item: DriveResource }) {
         if (e.detail === 0 || !movimiento.haMovido()) movimiento.elegir(item);
       }}
     />
+  );
+}
+
+/**
+ * Mover arrastrando a una carpeta de la lista o de la cuadrícula: con el ratón, con el
+ * arrastre del navegador; con el dedo, desde el asa. Es de los dos Drives, el del servidor
+ * y el de la bóveda, que solo ponen cómo se mueve.
+ */
+export function useMoverArrastrando({
+  ruta,
+  panel,
+  inactivo,
+  marcados,
+  mover,
+  elegir,
+}: {
+  /** La carpeta que se mira: si cambia, el gesto empezado se suelta. */
+  ruta: string;
+  panel: { readonly current: HTMLElement | null };
+  inactivo: boolean;
+  marcados: readonly DriveResource[];
+  /** Solo recibe las rutas que de verdad cambian de sitio. */
+  mover: (rutas: string[], destino: string) => void;
+  /** Tocar el asa sin arrastrarla: el diálogo de siempre. */
+  elegir: (item: DriveResource) => void;
+}) {
+  const haMovido = useRef(false);
+  const [destino, setDestino] = useState<string | null>(null);
+  // Si el elemento está marcado viaja la selección ENTERA: arrastrar uno de doce marcados
+  // y mover solo ese es lo contrario de lo que pide quien los marcó.
+  const rutasDe = (item: DriveResource): string[] =>
+    marcados.some((x) => x.path === item.path) ? marcados.map((x) => x.path) : [item.path];
+  const soltar = (rutas: string[], a: string): void => {
+    const van = movibles(rutas, a);
+    if (!inactivo && van.length > 0) mover(van, a);
+  };
+  function carpetaEn(x: number, y: number, rutas: string[]): string | null {
+    const el = document
+      .elementsFromPoint(x, y)
+      .map((e) => e.closest<HTMLElement>('[data-drive-folder]'))
+      .find((e) => e && panel.current?.contains(e));
+    const a = el?.dataset.driveFolder;
+    return a !== undefined && movibles(rutas, a).length > 0 ? a : null;
+  }
+  const gesto = usePointerDrag<DatosMoverDrive>({
+    documentEvents: true,
+    scrollContainer: () =>
+      panel.current?.querySelector<HTMLElement>('[data-drive-scroll]') ?? panel.current,
+    onMove: ({ data, clientX, clientY, dxRaw, dyRaw }) => {
+      if (Math.hypot(dxRaw, dyRaw) >= 4) {
+        haMovido.current = true;
+        setDestino(carpetaEn(clientX, clientY, data.rutas));
+      }
+    },
+    onCancel: () => setDestino(null),
+    onEnd: (data, e) => {
+      setDestino(null);
+      if (data.carpeta !== ruta || Math.hypot(e.clientX - data.x0, e.clientY - data.y0) < 4) return;
+      const a = carpetaEn(e.clientX, e.clientY, data.rutas);
+      if (a !== null) soltar(data.rutas, a);
+    },
+  });
+  const { cancelarArrastre: cancelar } = gesto;
+  useEffect(() => {
+    if (inactivo) cancelar();
+  }, [inactivo, cancelar]);
+  useEffect(() => () => cancelar(), [ruta, cancelar]);
+  return {
+    onDragItem: inactivo
+      ? undefined
+      : (e: DragEvent, item: DriveResource): void => {
+          if (!e.dataTransfer) return;
+          e.dataTransfer.setData(MIME_ARRASTRE, JSON.stringify(rutasDe(item)));
+          e.dataTransfer.effectAllowed = 'move';
+        },
+    onDropOnFolder: inactivo
+      ? undefined
+      : (e: DragEvent, a: string): void => {
+          let rutas: string[];
+          try {
+            rutas = JSON.parse(e.dataTransfer?.getData(MIME_ARRASTRE) || '[]') as string[];
+          } catch {
+            return; // arrastre de otra cosa: se ignora sin ruido
+          }
+          soltar(rutas, a);
+        },
+    /** Para `MovimientoDrive.Provider`: lo que leen el asa y las carpetas. */
+    movimiento: inactivo
+      ? null
+      : {
+          gesto,
+          destino,
+          elegir,
+          haMovido: () => haMovido.current,
+          iniciar: (e: PointerEvent, item: DriveResource): void => {
+            haMovido.current = false;
+            gesto.iniciarArrastre(e, {
+              rutas: rutasDe(item),
+              carpeta: ruta,
+              x0: e.clientX,
+              y0: e.clientY,
+            });
+          },
+        },
+  };
+}
+
+type TipoDeDoc = 'document' | 'spreadsheet' | 'presentation';
+
+/** Da de alta un documento de Docus, Calcus o Diapos y lo abre en su editor. */
+export function useNuevoDoc(): (kind: TipoDeDoc) => Promise<void> {
+  const toast = useToast();
+  const { t } = useDriveT();
+  return async (kind) => {
+    try {
+      const r = await drive.newDoc(kind);
+      window.open(r.href, '_blank', 'noopener');
+      // Dónde quedó, porque no es donde el usuario estaba: un documento de Docs no tiene
+      // carpeta. Sin este aviso, «Nuevo → Documento» parece no haber hecho nada al volver.
+      toast.notify({
+        tone: 'success',
+        title: t('files.doc.created'),
+        description: t('files.doc.createdWhere'),
+      });
+    } catch {
+      toast.notify({ tone: 'danger', title: t('files.doc.failed') });
+    }
+  };
+}
+
+/** Los tres, en el menú «Nuevo» de los dos Drives. */
+export function NuevosDocumentos({ crear }: { crear: (kind: TipoDeDoc) => void }) {
+  const { t } = useDriveT();
+  return (
+    <>
+      <MenuSeparator />
+      {(['document', 'spreadsheet', 'presentation'] as const).map((kind) => (
+        <MenuItem key={kind} icon={<Glyph name={kind} size={16} />} onClick={() => crear(kind)}>
+          {t(`files.new.${kind}`)}
+        </MenuItem>
+      ))}
+    </>
   );
 }
 
@@ -1181,12 +1273,12 @@ export function FileBrowser() {
   // (UPLOAD_CONCURRENCY) con progreso e informe de errores/cuota; para drops de
   // carpeta, crea antes las subcarpetas necesarias (de someras a profundas).
   const uploadEntries = useCallback(
-    async (entries: UploadEntry[]) => {
+    async (entries: EntradaCarpeta[]) => {
       if (offline || entries.length === 0 || busy) return;
       setBusy(true);
       const total = entries.length;
       let done = 0;
-      setUploadProgress({ current: 0, total, name: entries[0]!.file.name });
+      setUploadProgress({ current: 0, total, name: entries[0]!.file?.name ?? '' });
       const base = path.replace(/\/$/, '');
 
       // 1) Subcarpetas del drop (de un fichero suelto: ninguna). Únicas + ancestros,
@@ -1219,6 +1311,7 @@ export function FileBrowser() {
       const worker = async () => {
         while (cursor < entries.length) {
           const { file, dir } = entries[cursor++]!;
+          if (!file) continue; // una carpeta vacía: ya está creada
           const dest = `${base}/${dir ? `${dir}/` : ''}${file.name}`;
           try {
             await drive.upload(dest, file, (fraction) =>
@@ -1309,8 +1402,7 @@ export function FileBrowser() {
     dragDepth.current = 0;
     setDragging(false);
     if (busy || !e.dataTransfer) return;
-    const entries = await collectDropEntries(e.dataTransfer);
-    await uploadEntries(entries);
+    await uploadEntries((await entradasDelArrastre(e.dataTransfer)).entradas);
   };
 
   // «Hacer una copia» server-side (referencia el mismo blob; sin duplicar bytes).
@@ -1354,39 +1446,12 @@ export function FileBrowser() {
     }
   };
 
-  /**
-   * Empieza a arrastrar. Si el elemento forma parte de la selección, viaja la
-   * selección ENTERA: arrastrar uno de doce marcados y mover solo ese es lo
-   * contrario de lo que acaba de pedir quien los marcó.
-   */
-  function onDragItem(e: DragEvent, item: DriveResource): void {
-    if (!e.dataTransfer) return;
-    const enSeleccion = !!(item.id && selected.has(item.id));
-    const rutas =
-      enSeleccion && selectionCount > 0 ? selectedItems.map((i) => i.path) : [item.path];
-    e.dataTransfer.setData(MIME_ARRASTRE, JSON.stringify(rutas));
-    e.dataTransfer.effectAllowed = 'move';
-  }
-
-  /** Suelta sobre una carpeta: mueve lo que de verdad cambia de sitio. */
-  async function onDropOnFolder(e: DragEvent, destino: string): Promise<void> {
-    let rutas: string[] = [];
-    try {
-      rutas = JSON.parse(e.dataTransfer?.getData(MIME_ARRASTRE) || '[]') as string[];
-    } catch {
-      return; // arrastre de otra cosa: se ignora sin ruido
-    }
-    await moverRutas(rutas, destino);
-  }
-
   async function moverRutas(rutas: string[], destino: string): Promise<void> {
     if (offline || busy) return;
-    const aMover = movibles(rutas, destino);
-    if (aMover.length === 0) return;
     setBusy(true);
     let movidos = 0;
     try {
-      for (const origen of aMover) {
+      for (const origen of rutas) {
         // En serie y no en paralelo: mover cien ficheros a la vez son cien
         // escrituras simultáneas sobre el mismo prefijo, y el primer 429 dejaría
         // la mitad movida sin que nadie sepa cuál.
@@ -1404,41 +1469,6 @@ export function FileBrowser() {
       void load(path);
     }
   }
-
-  const panelMover = useRef<HTMLDivElement>(null);
-  const movimientoPuntero = useRef(false);
-  const [destinoPuntero, setDestinoPuntero] = useState<string | null>(null);
-  function carpetaEn(x: number, y: number, rutas: string[]): string | null {
-    const el = document
-      .elementsFromPoint(x, y)
-      .map((e) => e.closest<HTMLElement>('[data-drive-folder]'))
-      .find((e) => e && panelMover.current?.contains(e));
-    const destino = el?.dataset.driveFolder;
-    return destino !== undefined && movibles(rutas, destino).length > 0 ? destino : null;
-  }
-  const gestoMover = usePointerDrag<DatosMoverDrive>({
-    documentEvents: true,
-    scrollContainer: () =>
-      panelMover.current?.querySelector<HTMLElement>('[data-drive-scroll]') ?? panelMover.current,
-    onMove: ({ data, clientX, clientY, dxRaw, dyRaw }) => {
-      if (Math.hypot(dxRaw, dyRaw) >= 4) {
-        movimientoPuntero.current = true;
-        setDestinoPuntero(carpetaEn(clientX, clientY, data.rutas));
-      }
-    },
-    onCancel: () => setDestinoPuntero(null),
-    onEnd: (data, e) => {
-      setDestinoPuntero(null);
-      if (data.carpeta !== path || Math.hypot(e.clientX - data.x0, e.clientY - data.y0) < 4) return;
-      const destino = carpetaEn(e.clientX, e.clientY, data.rutas);
-      if (destino !== null) void moverRutas(data.rutas, destino);
-    },
-  });
-  const { cancelarArrastre: cancelarMovimiento } = gestoMover;
-  useEffect(() => {
-    if (offline || busy) cancelarMovimiento();
-  }, [offline, busy, cancelarMovimiento]);
-  useEffect(() => () => cancelarMovimiento(), [path, cancelarMovimiento]);
 
   const onRename = async () => {
     const item = pendingRename;
@@ -1725,24 +1755,12 @@ export function FileBrowser() {
 
   // Crea el documento y abre el editor en una pestaña nueva: quien estaba navegando una
   // carpeta no pierde dónde estaba. `noopener` porque es otro origen.
-  const crearDoc = async (kind: 'document' | 'spreadsheet' | 'presentation'): Promise<void> => {
+  const nuevoDoc = useNuevoDoc();
+  const crearDoc = async (kind: TipoDeDoc): Promise<void> => {
     if (offline || busy) return;
     setBusy(true);
-    try {
-      const r = await drive.newDoc(kind);
-      window.open(r.href, '_blank', 'noopener');
-      // Dónde quedó, porque no es donde el usuario estaba: un documento de Docs no tiene
-      // carpeta. Sin este aviso, «Nuevo → Documento» parece no haber hecho nada al volver.
-      toast.notify({
-        tone: 'success',
-        title: t('files.doc.created'),
-        description: t('files.doc.createdWhere'),
-      });
-    } catch {
-      toast.notify({ tone: 'danger', title: t('files.doc.failed') });
-    } finally {
-      setBusy(false);
-    }
+    await nuevoDoc(kind);
+    setBusy(false);
   };
 
   // «Nuevo → Vista de Sytue Bases»: pide el token de una conexión concedida a Sytue Drive
@@ -1957,14 +1975,24 @@ export function FileBrowser() {
       selectedIds={offline ? undefined : selected}
       selectionActive={!offline && selectionCount > 0}
       onToggleSelect={offline ? undefined : toggleSelect}
-      onDragItem={offline ? undefined : onDragItem}
-      onDropOnFolder={offline ? undefined : (e, d) => void onDropOnFolder(e, d)}
+      onDragItem={arrastre.onDragItem}
+      onDropOnFolder={arrastre.onDropOnFolder}
     />
   );
 
   // En la vista lista con contenido el scroll vive DENTRO del VirtualList
   // (que exige altura acotada); en el resto de estados scrollea el contenedor.
   const listActive = view === 'list' && !error && items !== null && items.length > 0;
+
+  const panelMover = useRef<HTMLDivElement>(null);
+  const arrastre = useMoverArrastrando({
+    ruta: path,
+    panel: panelMover,
+    inactivo: offline || busy,
+    marcados: selectedItems,
+    mover: (rutas, destino) => void moverRutas(rutas, destino),
+    elegir: setPendingMove,
+  });
 
   const vista = (
     <div class="flex h-full flex-col">
@@ -2082,25 +2110,7 @@ export function FileBrowser() {
                       {t('files.upload.folder')}
                     </MenuItem>
                   ) : null}
-                  <MenuSeparator />
-                  <MenuItem
-                    icon={<Glyph name="document" size={16} />}
-                    onClick={() => void crearDoc('document')}
-                  >
-                    {t('files.new.document')}
-                  </MenuItem>
-                  <MenuItem
-                    icon={<Glyph name="spreadsheet" size={16} />}
-                    onClick={() => void crearDoc('spreadsheet')}
-                  >
-                    {t('files.new.spreadsheet')}
-                  </MenuItem>
-                  <MenuItem
-                    icon={<Glyph name="presentation" size={16} />}
-                    onClick={() => void crearDoc('presentation')}
-                  >
-                    {t('files.new.presentation')}
-                  </MenuItem>
+                  <NuevosDocumentos crear={(kind) => void crearDoc(kind)} />
                   <MenuSeparator />
                   <MenuItem
                     icon={<Glyph name="spreadsheet" size={16} />}
@@ -2154,50 +2164,48 @@ export function FileBrowser() {
           onClear={clearSelection}
           class="px-4 sm:px-6"
         >
-          <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5 max-sm:w-full sm:gap-2">
-            {/* Combinar: solo si TODO lo seleccionado son PDF y hay dos o más.
+          {/* Combinar: solo si TODO lo seleccionado son PDF y hay dos o más.
                 Con una carpeta o un .docx en la selección la acción no tendría
                 sentido, y ofrecerla para fallar después es peor que ocultarla. */}
-            {puedeCombinar ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                leadingIcon={<Glyph name="copy" size={16} />}
-                disabled={busy}
-                title={t('pdf.combineOrder')}
-                onClick={() => void onCombinarPdfs()}
-              >
-                {t('pdf.combine')}
-              </Button>
-            ) : null}
+          {puedeCombinar ? (
             <Button
               variant="secondary"
               size="sm"
-              leadingIcon={<Glyph name="folderMove" size={16} />}
+              leadingIcon={<Glyph name="copy" size={16} />}
               disabled={busy}
-              onClick={() => setBatchMoveOpen(true)}
+              title={t('pdf.combineOrder')}
+              onClick={() => void onCombinarPdfs()}
             >
-              {t('files.selection.move')}
+              {t('pdf.combine')}
             </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Glyph name="download" size={16} />}
-              disabled={busy}
-              onClick={onBatchDownload}
-            >
-              {t('files.selection.download')}
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              leadingIcon={<Glyph name="trash" size={16} />}
-              disabled={busy}
-              onClick={() => setBatchTrashOpen(true)}
-            >
-              {t('files.selection.trash')}
-            </Button>
-          </div>
+          ) : null}
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<Glyph name="folderMove" size={16} />}
+            disabled={busy}
+            onClick={() => setBatchMoveOpen(true)}
+          >
+            {t('files.selection.move')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            leadingIcon={<Glyph name="download" size={16} />}
+            disabled={busy}
+            onClick={onBatchDownload}
+          >
+            {t('files.selection.download')}
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
+            leadingIcon={<Glyph name="trash" size={16} />}
+            disabled={busy}
+            onClick={() => setBatchTrashOpen(true)}
+          >
+            {t('files.selection.trash')}
+          </Button>
         </BulkActionBar>
       ) : null}
 
@@ -2401,8 +2409,8 @@ export function FileBrowser() {
               allSelected={allSelected}
               someSelected={selectionCount > 0 && !allSelected}
               onToggleAll={toggleSelectAll}
-              onDragItem={offline ? undefined : onDragItem}
-              onDropOnFolder={offline ? undefined : (e, d) => void onDropOnFolder(e, d)}
+              onDragItem={arrastre.onDragItem}
+              onDropOnFolder={arrastre.onDropOnFolder}
             />
           </>
         ) : (
@@ -2690,35 +2698,7 @@ export function FileBrowser() {
     </div>
   );
 
-  return (
-    <MovimientoDrive.Provider
-      value={
-        offline || busy
-          ? null
-          : {
-              gesto: gestoMover,
-              destino: destinoPuntero,
-              elegir: setPendingMove,
-              haMovido: () => movimientoPuntero.current,
-              iniciar: (e, item) => {
-                movimientoPuntero.current = false;
-                const rutas =
-                  item.id && selected.has(item.id) && selectionCount > 0
-                    ? selectedItems.map((x) => x.path)
-                    : [item.path];
-                gestoMover.iniciarArrastre(e, {
-                  rutas,
-                  carpeta: path,
-                  x0: e.clientX,
-                  y0: e.clientY,
-                });
-              },
-            }
-      }
-    >
-      {vista}
-    </MovimientoDrive.Provider>
-  );
+  return <MovimientoDrive.Provider value={arrastre.movimiento}>{vista}</MovimientoDrive.Provider>;
 }
 
 /** Las carpetas fijadas en el menú lateral y cómo se pone o se quita una. */
@@ -3047,6 +3027,7 @@ function ActionsMenu({
       onKeyDown={(e) => e.stopPropagation()}
     >
       <Dropdown
+        cierraAlElegir
         label={t('action.menu', { name: item.name })}
         trigger={({ onClick, ...aria }) => (
           <button
@@ -5061,16 +5042,31 @@ export function FileList({
   // Las flechas necesitan el handle aunque quien pinta la lista no lo pida.
   const handlePropio = useRef<VirtualListHandle>(null);
   const handle = listaRef ?? handlePropio;
+  // Mayús + ↑ ↓: marca de paso; al volver sobre lo marcado, lo suelta.
+  const marcarAlPasar = (de: number, a: number) => {
+    const desde = items[de],
+      hasta = items[a];
+    if (!onToggleSelect || !desde || !hasta) return;
+    const marcado = (x: DriveResource) => !!x.id && !!selectedIds?.has(x.id);
+    if (!marcado(desde)) {
+      onToggleSelect(desde, de, false);
+      if (!marcado(hasta)) onToggleSelect(hasta, a, false);
+    } else if (marcado(hasta)) onToggleSelect(desde, de, false);
+    else onToggleSelect(hasta, a, false);
+  };
   // ↑ ↓ Inicio y Fin de fila en fila. La lista es VIRTUAL: la de destino puede no estar
   // en el DOM, así que primero se lleva a la vista y se enfoca cuando se pinta.
   const moverFoco = (e: KeyboardEvent, index: number) => {
     const lista = (e.currentTarget as HTMLElement).closest('[data-drive-scroll]');
+    const paso = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (e.shiftKey && paso !== 0) marcarAlPasar(index, index + paso);
     moverFocoEnListaVirtual(
       e,
       index,
       items.length,
       (i) => handle.current?.scrollToIndex(filaDe[i] ?? i, { align: 'auto' }),
       (i) => lista?.querySelector<HTMLElement>(`[data-drive-fila="${i}"]`) ?? null,
+      true,
     );
   };
   // La fila de un elemento: `index` es su sitio entre los ELEMENTOS (el de la casilla,
@@ -5440,11 +5436,20 @@ export function FileGrid({
         'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5',
         franja ? 'gap-2.5' : 'gap-4',
       )}
-      onKeyDown={(e) =>
-        moverFocoEnRejilla(e, [
+      onKeyDown={(e) => {
+        const teselas = [
           ...e.currentTarget.querySelectorAll<HTMLElement>(':scope > li > [data-drive-item]'),
-        ])
-      }
+        ];
+        const de = teselas.indexOf(e.target as HTMLElement);
+        if (!moverFocoEnRejilla(e, teselas, true) || !e.shiftKey || !onToggleSelect) return;
+        // Mayús + flecha amplía la selección: de la que se deja a la que se llega.
+        const a = teselas.indexOf(document.activeElement as HTMLElement),
+          desde = items[de],
+          hasta = items[a];
+        if (!desde || !hasta) return;
+        if (!desde.id || !selectedIds?.has(desde.id)) onToggleSelect(desde, de, false);
+        onToggleSelect(hasta, a, true);
+      }}
     >
       {items.map((item, index) => {
         const checked = !!(item.id && selectedIds?.has(item.id));
@@ -5680,8 +5685,17 @@ export function TrashView() {
     if (offline) return;
     setBusy(true);
     try {
-      await service.restore(it.id, it.isDirectory ? 'folder' : 'file');
-      toast.notify({ tone: 'success', title: t('trash.restored', { name: it.name }) });
+      const otroSitio = privateData ? await privateData.restaurar(it) : null;
+      if (!privateData) await service.restore(it.id, it.isDirectory ? 'folder' : 'file');
+      toast.notify({
+        tone: 'success',
+        title: otroSitio
+          ? t('trash.restoredAs', {
+              name: otroSitio.name,
+              folder: otroSitio.folder || t('nav.myDrive'),
+            })
+          : t('trash.restored', { name: it.name }),
+      });
       await load();
     } catch (e) {
       // 409: ya existe un recurso con ese nombre en la carpeta de destino. Con la
@@ -5965,7 +5979,9 @@ export function TrashView() {
                     <span class="text-text block truncate font-medium" title={item.name}>
                       {item.name}
                     </span>
-                    <span class="sytue-meta mt-0.5 block truncate tabular-nums">
+                    {/* En el teléfono, en dos renglones si hace falta: cortado, se perdía hasta
+                        cuándo se guarda. */}
+                    <span class="sytue-meta mt-0.5 block tabular-nums sm:truncate">
                       {item.isDirectory ? t('files.folder') : formatSize(locale, item.size)}
                       {/* Cuenta atrás real: el worker de auto-purga lo borrará ese día.
                         En rojo cuando quedan 3 días o menos: a partir de ahí, no
@@ -6562,23 +6578,41 @@ export function SharedWithMeView() {
     const files = Array.from(input.files ?? []);
     if (offline || files.length === 0 || !current) return;
     setUploading(true);
-    try {
-      for (const file of files) await drive.sharedUpload(current.rootId, subpath, file);
+    // Uno que falla no para los demás, y se dice cuáles faltan. Sin permiso, ninguno entra.
+    const fallidos: string[] = [];
+    let estado = 0;
+    for (const file of files) {
+      try {
+        if (estado !== 403) await drive.sharedUpload(current.rootId, subpath, file);
+        else fallidos.push(file.name);
+      } catch (err) {
+        fallidos.push(file.name);
+        estado = err instanceof BffError ? err.status : estado;
+      }
+    }
+    setUploading(false);
+    input.value = '';
+    const subidos = files.length - fallidos.length;
+    if (fallidos.length === 0) {
       // Plural por `Intl.PluralRules` (el catálogo trae las formas), no por `length === 1`.
       toast.notify({ tone: 'success', title: t('files.upload.done', { count: files.length }) });
-      await loadFolder(current.rootId, subpath);
-    } catch (err) {
+    } else {
       toast.notify({
         tone: 'danger',
         title:
-          err instanceof BffError && err.status === 403
+          estado === 403
             ? t('shared.uploadDenied')
-            : t('shared.uploadFailed'),
+            : estado === 507
+              ? t('files.upload.quota', { uploaded: subidos, count: files.length })
+              : t('files.upload.partial', {
+                  uploaded: subidos,
+                  count: files.length,
+                  failed: fallidos.length,
+                }),
+        description: primerosNombres(fallidos, (count) => t('files.upload.andMore', { count })),
       });
-    } finally {
-      setUploading(false);
-      input.value = '';
     }
+    if (subidos > 0) await loadFolder(current.rootId, subpath);
   };
 
   // Migas de la subruta dentro de la carpeta compartida (relativas a su raíz).
@@ -6762,7 +6796,6 @@ export function SharedWithMeView() {
                   </button>
                   <span class="sytue-meta mt-0.5 block truncate tabular-nums">
                     {r.isDirectory ? t('files.folder') : formatSize(locale, r.size)}
-                    {` · ${locationOf(t, r.path)}`}
                     {r.sharedBy ? ` · ${t('shared.sharedBy', { name: r.sharedBy })}` : ''}
                   </span>
                 </span>
@@ -6933,15 +6966,19 @@ function SelectCheckbox({
       class="border-border-strong accent-primary h-4 w-4 shrink-0 cursor-pointer rounded-sm pointer-coarse:h-6 pointer-coarse:w-6"
     />
   );
-  if (bare) return input;
   return (
     <span
       role="presentation"
-      onClick={(e) => e.stopPropagation()}
+      // Con el dedo, los 44 px alrededor de la casilla también marcan (el margen negativo
+      // no mueve nada de sitio): a 10 px de ella se abría el fichero en vez de marcarlo.
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) onToggle(item, index, e.shiftKey);
+      }}
       onKeyDown={(e) => e.stopPropagation()}
       class={cx(
-        'flex shrink-0 items-center transition-opacity duration-150',
-        checked || active
+        'flex shrink-0 items-center transition-opacity duration-150 pointer-coarse:-m-2.5 pointer-coarse:p-2.5',
+        bare || checked || active
           ? 'opacity-100'
           : // En puntero grueso NO hay hover: la casilla se quedaba invisible pero
             // pulsable, así que en el móvil no se podía seleccionar un archivo y

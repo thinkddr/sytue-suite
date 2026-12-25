@@ -15,5 +15,5 @@ Website = "https://sytue.eu"
 [Development]
   esquema = "sytueoffice-sheets"
   bundle = "office"
-  extensiones = "xlsx,xltx,ods,ots,numbers,csv,tsv,calcus"
+  extensiones = "xlsx,xlsm,xltx,ods,ots,numbers,csv,tsv,calcus"
   ficheros = "si"

@@ -4,12 +4,16 @@
 package certipdf
 
 import (
+	"image/color"
+	"math"
 	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -45,6 +49,7 @@ func TestUnAreaSeDibujaPorPuntos(t *testing.T) {
 	defer cerrar()
 	p.barra.Escala = "50"
 	elegir(p, Area)
+	p.barra.ponerTrazo(cambioDeTrazo{Grosor: new(5)})
 	h := p.hojas[0]
 	if p.franjaDibujo() == nil {
 		t.Fatal("no se dice cómo se dibuja")
@@ -69,7 +74,7 @@ func TestUnAreaSeDibujaPorPuntos(t *testing.T) {
 	bajarEn(h, 103, 103)
 	esperarRed(t, listo)
 	a := anotacionesDe(t, m.llego("/api/v1/pdf/annotate"))
-	if len(a) != 1 || a[0].Tipo != "area" || len(a[0].Puntos) != 3 || a[0].Escala != 50 || a[0].Etiqueta != "" {
+	if len(a) != 1 || a[0].Tipo != "area" || len(a[0].Puntos) != 3 || a[0].Grosor != 5 || a[0].Escala != 50 || a[0].Etiqueta != "" {
 		t.Fatalf("llegó %+v", a)
 	}
 	if q := a[0].Puntos[2]; !casiIgual(q[0], 200) || !casiIgual(q[1], 842-200) {
@@ -192,12 +197,12 @@ func TestCorregirElTexto(t *testing.T) {
 func TestUnReemplazoEsUnComentario(t *testing.T) {
 	uno := 1
 	anots := []AnotacionLeida{{Tipo: "StrikeOut", Grupo: true, RespuestaA: &uno}, {Tipo: "Caret", Texto: "mar"}}
-	if v, hilos := HilosVisibles(anots, "", false); hilos != 1 || !slices.Equal(v, []int{1}) || cuantosComentarios(anots) != 1 {
-		t.Errorf("salen %v de %d hilos y se cuentan %d", v, hilos, cuantosComentarios(anots))
+	if v := hilosVisibles(anots, filtroDeComentarios{}, ""); !slices.Equal(v, []int{1}) || cuantosComentarios(anots) != 1 {
+		t.Errorf("salen %v y se cuentan %d", v, cuantosComentarios(anots))
 	}
 	// Resuelto el comentario, su otra mitad no lo deja entre los que quedan por resolver.
 	anots[1].Estado = "Accepted"
-	if v, _ := HilosVisibles(anots, "", true); len(v) != 0 {
+	if v := hilosVisibles(anots, filtroDeComentarios{soloAbiertos: true}, ""); len(v) != 0 {
 		t.Errorf("siguen por resolver %v", v)
 	}
 	if claveDeTipo("Caret") != "pdf.kind.Caret" {
@@ -217,16 +222,17 @@ func TestMedirLlevaSuEscala(t *testing.T) {
 	var objs []fyne.CanvasObject
 	todos(w.Content(), func(o fyne.CanvasObject) { objs = append(objs, o) })
 	campo, hay := primero[*ui.Entrada](objs)
-	color, _ := primero[*ui.MuestraColor](objs)
-	if !hay || color == nil {
+	paleta, _ := primero[*ui.MuestraColor](objs)
+	if !hay || paleta == nil {
 		t.Fatal("no está la escala o la paleta")
 	}
 	a := absoluta(campo)
-	const goma, video = 34, 34 // «Vídeo o sonido», medido en la web el 2026-12-23
-	cerca(t, "la escala x", a.X, 585.547+video+goma)
+	// «Vídeo o sonido», medido en la web el 2026-12-23, y «Más medidas», el 24.
+	const goma, video, mas = 34, 34, 44
+	cerca(t, "la escala x", a.X, 585.547+video+goma+mas)
 	cerca(t, "la escala ancho", campo.Size().Width, 56)
 	cerca(t, "el centro de la escala", a.Y+campo.Size().Height/2, 70)
-	cerca(t, "la paleta", absoluta(color).X, 659.547+video+goma)
+	cerca(t, "la paleta", absoluta(paleta).X, 659.547+video+goma+mas)
 	campo.PonerTexto("200")
 	if b.Escala != "200" {
 		t.Errorf("lo escrito no es la escala: %q", b.Escala)
@@ -238,5 +244,261 @@ func TestLaEscalaEscrita(t *testing.T) {
 		if n := escalaEscrita(s); n != quiero {
 			t.Errorf("%q es %v", s, n)
 		}
+	}
+}
+
+// Las medidas que se usan menos van en un menú, y el botón enseña la que está puesta.
+func TestElMenuDeMedidas(t *testing.T) {
+	p, _, _, cerrar := abrirParaAnotar(t)
+	defer cerrar()
+	p.barra.activa = PestAnotar
+	boton := func() *Accion {
+		p.barra.bandaDeGrupos()
+		for _, g := range p.barra.grupos {
+			for _, o := range g.Controles {
+				if x, ok := o.(*ui.Pista); ok {
+					if a, ok := x.Hijo.(*Accion); ok && a.Despliega {
+						return a
+					}
+				}
+			}
+		}
+		t.Fatal("no está el botón de más medidas")
+		return nil
+	}
+	a := boton()
+	if a.Nombre != p.t("pdf.measure.more") || a.Icono != iconos.Angulo || a.Fondo != "" || a.Inerte {
+		t.Errorf("sin ninguna puesta: %q con el icono %d y fondo %q", a.Nombre, a.Icono, a.Fondo)
+	}
+	if m := a.MinSize(); m != fyne.NewSize(42, 32) {
+		t.Errorf("mide %v; la web, 42 × 32", m)
+	}
+	m := p.barra.medidasQueHay()
+	if len(m.Elementos) != len(masMedidas) {
+		t.Fatalf("el menú tiene %d filas", len(m.Elementos))
+	}
+	for i, o := range m.Elementos {
+		e := o.(*ui.ElementoMenu)
+		h, _ := buscarHerramienta(masMedidas[i])
+		if e.Texto != p.t(h.clave) || e.Icono != h.icono || e.Marcada {
+			t.Errorf("la fila %d es %q", i, e.Texto)
+		}
+	}
+	m.Elementos[4].(*ui.ElementoMenu).Tapped(nil)
+	if p.barra.Herramienta != AreaDeCirculo {
+		t.Fatalf("queda puesta la herramienta %d", p.barra.Herramienta)
+	}
+	if a = boton(); a.Nombre != p.t("pdf.tool.circleArea") || a.Icono != iconos.AreaDeCirculo || a.Fondo != "selected" {
+		t.Errorf("con el círculo puesto: %q, icono %d, fondo %q", a.Nombre, a.Icono, a.Fondo)
+	}
+	if e := p.barra.medidasQueHay().Elementos[4].(*ui.ElementoMenu); !e.Marcada {
+		t.Error("el menú no marca la puesta")
+	}
+	p.barra.PuedeAnotar = false
+	if !boton().Inerte {
+		t.Error("se ofrece medir en un documento que no se deja anotar")
+	}
+}
+
+// Diámetro, radio y círculo se arrastran de un punto a otro, y mientras se ve el círculo entero.
+func TestLoQueSeMideArrastrando(t *testing.T) {
+	p, m, listo, cerrar := abrirParaAnotar(t)
+	defer cerrar()
+	p.barra.Escala = "50"
+	h := p.hojas[0]
+	z := float32(h.zoom)
+	for i, c := range []struct {
+		h    Herramienta
+		tipo string
+		caja [4]float64
+	}{
+		{Diametro, "diametro", [4]float64{98, 98, 104, 104}},
+		{Radio, "radio", [4]float64{-2, 48, 204, 204}},
+		{AreaDeCirculo, "circulo", [4]float64{-2, 48, 204, 204}},
+	} {
+		elegir(p, c.h)
+		g := Gesto{Desde: [2]float64{100, 150}, Hasta: [2]float64{200, 150}}
+		if x, y, w, alto := cajaPrevia(g, c.h, 2); [4]float64{x, y, w, alto} != c.caja {
+			t.Errorf("%s: lo que se enseña ocupa %v,%v %v×%v", c.tipo, x, y, w, alto)
+		}
+		// Con un trazo gordo se distingue lo que se mide, que lo lleva, de lo que ayuda, que va fino.
+		const gordo = 10
+		x, y, w, alto := cajaPrevia(g, c.h, gordo)
+		img := pintarPrevia(g, c.h, color.NRGBA{B: 255, A: 255}, gordo, int(w), int(alto))
+		grueso := func(en func(int) (int, int), hasta float64) (n int) {
+			for i := range int(hasta) {
+				if _, _, _, a := img.At(en(i)).RGBA(); a != 0 {
+					n++
+				}
+			}
+			return n
+		}
+		centro := 100.0
+		if c.h == Diametro {
+			centro = 150
+		}
+		borde := grueso(func(i int) (int, int) { return int(centro - x), i }, alto/4)
+		linea := grueso(func(i int) (int, int) { return int(centro + 20 - x), int(150-y) - 15 + i }, 30)
+		if circulo := c.h == AreaDeCirculo; borde == 0 || linea == 0 || (borde > linea) != circulo {
+			t.Errorf("%s: el círculo se ve de %d y la línea de %d", c.tipo, borde, linea)
+		}
+		h.Arrastrar(fyne.NewPos(200*z, 150*z), fyne.NewDelta(100*z, 0))
+		h.Soltar()
+		esperarRed(t, listo)
+		a := anotacionesDe(t, m.llego("/api/v1/pdf/annotate"))
+		if len(a) != 1 || a[0].Tipo != c.tipo || len(a[0].Puntos) != 2 || a[0].Escala != 50 || a[0].Altura != 0 {
+			t.Errorf("%d: llegó %+v", i, a)
+		}
+	}
+}
+
+// Un ángulo y un radio por tres puntos acaban con el tercero, sin «Terminar».
+func TestLasDeTresPuntosAcabanSolas(t *testing.T) {
+	p, m, listo, cerrar := abrirParaAnotar(t)
+	defer cerrar()
+	h := p.hojas[0]
+	for hm, ayuda := range map[Herramienta]string{Angulo: "pdf.points.help.angle", RadioDeArco: "pdf.points.help.arc"} {
+		elegir(p, hm)
+		f := p.franjaDibujo().(*franja)
+		if f.texto != p.t(ayuda) || len(f.acciones) != 1 {
+			t.Errorf("la franja dice %q con %d mandos", f.texto, len(f.acciones))
+		}
+		bajarEn(h, 100, 100)
+		bajarEn(h, 150, 150)
+		if bastan(hm, h.puntos) {
+			t.Error("con dos ya basta")
+		}
+		if hm == RadioDeArco {
+			// En línea con los otros dos no hay arco: se espera otro.
+			bajarEn(h, 200, 200)
+			if len(h.puntos) != 2 || p.dibujando != h {
+				t.Fatalf("tres puntos en línea: quedan %v", h.puntos)
+			}
+			h.seguir(fyne.NewPos(float32(200*h.zoom), float32(100*h.zoom)))
+			// Se enseña el arco: pasa por debajo del segundo punto, no por la recta.
+			if g := h.enCurso(); len(g.Trazo) != 65 || !casiIgual(g.Trazo[32][0], 150) || !casiIgual(g.Trazo[32][1], 150) || !casiIgual(g.Trazo[64][0], 200) {
+				t.Errorf("no se ve el arco: %v", g.Trazo)
+			}
+		}
+		bajarEn(h, 200, 100)
+		esperarRed(t, listo)
+		a := anotacionesDe(t, m.llego("/api/v1/pdf/annotate"))
+		if len(a) != 1 || a[0].Tipo != tipoDeAnotacion[hm] || len(a[0].Puntos) != 3 || a[0].Escala != 1 {
+			t.Errorf("llegó %+v", a)
+		}
+	}
+}
+
+func TestElArcoPasaPorSusTresPuntos(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		p     [][2]float64
+		medio [2]float64
+	}{
+		{[][2]float64{{0, 0}, {50, -50}, {100, 0}}, [2]float64{50, -50}},
+		{[][2]float64{{0, 0}, {50, 50}, {100, 0}}, [2]float64{50, 50}},
+		{[][2]float64{{100, 0}, {50, -50}, {0, 0}}, [2]float64{50, -50}},
+		// Tres cuartos de vuelta, por el lado del segundo.
+		{[][2]float64{{50, 0}, {0, 50}, {100, 50}}, [2]float64{50 - 50*math.Sqrt2/2, 50 + 50*math.Sqrt2/2}},
+	} {
+		a := arcoPor(c.p)
+		cerca := func(x, y [2]float64) bool { return math.Hypot(x[0]-y[0], x[1]-y[1]) < 1e-9 }
+		if !cerca(a[0], c.p[0]) || !cerca(a[len(a)-1], c.p[2]) || !cerca(a[len(a)/2], c.medio) {
+			t.Errorf("%v: va de %v a %v por %v", c.p, a[0], a[len(a)-1], a[len(a)/2])
+		}
+	}
+	// En línea, o casi: el arco saldría de la hoja.
+	for _, linea := range [][][2]float64{{{0, 0}, {1, 1}, {3, 3}}, {{0, 0}, {50, 0.004}, {100, 0}}} {
+		if len(arcoPor(linea)) != 3 {
+			t.Errorf("sale un arco de tres puntos en línea: %v", linea)
+		}
+	}
+}
+
+// Un volumen necesita su altura: con la base cerrada y sin ella, se pide; e Intro en el campo lo termina.
+func TestUnVolumenPideSuAltura(t *testing.T) {
+	p, m, listo, cerrar := abrirParaAnotar(t)
+	defer cerrar()
+	elegir(p, Volumen)
+	h := p.hojas[0]
+	c := fyne.CurrentApp().Driver().CanvasForObject(p.raiz)
+	hecho := func() *Accion {
+		f := p.franjaDibujo().(*franja)
+		if f.texto != p.t("pdf.points.help.volume") || len(f.acciones) != 3 {
+			t.Fatalf("la franja dice %q con %d mandos", f.texto, len(f.acciones))
+		}
+		return f.acciones[2].(*Accion)
+	}
+	base := func() {
+		for _, q := range [][2]float64{{100, 100}, {200, 100}, {200, 200}} {
+			bajarEn(h, q[0], q[1])
+		}
+	}
+	base()
+	bajarEn(h, 101, 101) // vuelve al primero: la base está
+	if len(h.puntos) != 3 || p.dibujando != h || m.llego("/api/v1/pdf/annotate") != "" {
+		t.Fatal("sin altura se da por terminado")
+	}
+	if c.Focused() != p.campoAltura {
+		t.Error("no se pide la altura")
+	}
+	// Fyne quita el foco al soltar el botón fuera del campo.
+	c.Unfocus()
+	h.r.tapa.MouseUp(nil)
+	esperarQue(t, listo, "el foco en la altura", func() bool { return c.Focused() == p.campoAltura })
+	if !hecho().Inerte {
+		t.Error("«Terminar» vale sin altura")
+	}
+	p.Recomponer()
+	enLaFranja := hecho()
+	campo := p.campoAltura
+	test.Type(campo, "2,5")
+	if enLaFranja.Inerte {
+		t.Error("«Terminar» no se enciende al escribir la altura")
+	}
+	campo.TypedKey(&fyne.KeyEvent{Name: fyne.KeyBackspace})
+	if campo.Texto() != "2," || len(h.puntos) != 3 {
+		t.Fatalf("Retroceso en el campo: %q con %d esquinas", campo.Texto(), len(h.puntos))
+	}
+	if hecho().Inerte {
+		t.Error("«Terminar» no vale con la altura escrita")
+	}
+	campo.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	esperarRed(t, listo)
+	a := anotacionesDe(t, m.llego("/api/v1/pdf/annotate"))
+	if len(a) != 1 || a[0].Tipo != "volumen" || len(a[0].Puntos) != 3 || a[0].Altura != 2 || a[0].Escala != 1 {
+		t.Fatalf("llegó %+v", a)
+	}
+	// El siguiente ya la lleva, y se ve.
+	hecho()
+	if p.campoAltura.Texto() != "2," {
+		t.Errorf("la altura del siguiente dice %q", p.campoAltura.Texto())
+	}
+	base()
+	bajarEn(h, 101, 101)
+	if p.dibujando != nil {
+		t.Error("vuelve a pedir la altura")
+	}
+	esperarRed(t, listo)
+}
+
+// Las del menú se encuentran por su nombre; el menú, que no hace nada por sí solo, no.
+func TestLasMedidasDelMenuEnLaPaleta(t *testing.T) {
+	p, _, elegir := conPaleta(t, paginasDeTexto(1, "Un plano"))
+	fyne.DoAndWait(func() {
+		for _, c := range p.funciones() {
+			if c.Rotulo == "" {
+				t.Error("se ofrece algo sin nombre")
+			}
+		}
+	})
+	for _, id := range masMedidas {
+		h, _ := buscarHerramienta(id)
+		elegir(p.t(rotuloPestana[PestAnotar]), p.t(h.clave))
+		fyne.DoAndWait(func() {
+			if p.barra.Herramienta != id {
+				t.Errorf("«%s» deja elegida la herramienta %v", p.t(h.clave), p.barra.Herramienta)
+			}
+		})
 	}
 }

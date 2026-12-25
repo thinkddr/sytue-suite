@@ -398,23 +398,17 @@ func (c *cuentaBarra) mensajeDeEstado(e estadoSesion) []fyne.CanvasObject {
 var anchoMensajeCuenta float32 = AnchoCuenta - 2*MargenCuentaX - 18 - huecoElemento
 
 // guardarEstado lo publica y pliega el formulario; si no se puede, lo escrito se queda y
-// se dice debajo. Desconectado no hay quien lo lea: ponerlo es volver a estar en línea.
+// se dice debajo.
 func (c *cuentaBarra) guardarEstado(texto string, plazo Caducidad) {
 	if c.s == nil {
 		return
-	}
-	c.mu.Lock()
-	presencia := c.estado.Presencia
-	c.mu.Unlock()
-	if presencia == "" || (presencia == api.Desconectado && texto != "") {
-		presencia = api.EnLinea
 	}
 	b := c.bloqueEstado
 	b.PonerFallo("")
 	go func() {
 		ctx, cancelar := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancelar()
-		err := c.s.PonerEstado(ctx, presencia, texto, CaducaEn(plazo, time.Now()))
+		err := c.s.PonerEstado(ctx, "", texto, CaducaEn(plazo, time.Now()))
 		fyne.Do(func() {
 			if err != nil {
 				b.PonerFallo(c.t.T("account.presenceFailed", nil))

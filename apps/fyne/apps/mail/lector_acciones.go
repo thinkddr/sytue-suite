@@ -50,11 +50,17 @@ func hallazgosDe(asunto, texto, original string) Hallazgos {
 
 // ---- Encima del cuerpo ----
 
-// avisosTarjeta son los dos bloques de encima del cuerpo, ya montados.
+// avisosTarjeta son los bloques de encima del cuerpo, ya montados y en orden.
 type avisosTarjeta struct {
 	clave   string
-	enganos *ui.AyudaEnLinea
-	copiar  *ui.Boton
+	bloques []bloqueAviso
+}
+
+// bloqueAviso es uno de ellos: su alto a un ancho dado y, si no se estira, el suyo.
+type bloqueAviso struct {
+	objeto fyne.CanvasObject
+	alto   func(ancho float32) float32
+	suelto bool
 }
 
 // topeMaquina es cuánto se enseña de una máquina. De una larga se quita el PRINCIPIO: el
@@ -69,35 +75,63 @@ func finalDeMaquina(m string) string {
 	return "…" + string(r[len(r)-topeMaquina:])
 }
 
-// losAvisos son los del cuerpo leído de esta tarjeta, o nil.
+// losAvisos son los de esta tarjeta desplegada, o nil: sus destinatarios enteros, si se han
+// pedido; que es la primera vez que escribe; los enlaces que mienten; el código que trae, y lo
+// encontrado con «Buscar en la conversación».
 func (t *TarjetaMensaje) losAvisos() *avisosTarjeta {
 	if !t.Expandida || t.L == nil {
 		return nil
 	}
-	c, ya := t.L.cuerpoDe(t.Mensaje.ID)
-	conCodigo := c.Codigo != "" && t.L.AlCopiarCodigo != nil
-	if !ya || len(c.Enganosos) == 0 && !conCodigo {
+	l, tr := t.L, t.L.T
+	c, _ := l.cuerpoDe(t.Mensaje.ID)
+	codigo := ""
+	if l.AlCopiarCodigo != nil {
+		codigo = c.Codigo
+	}
+	todas := t.todas && t.masDirecciones()
+	primera := l.PrimeraVez != nil && l.esElUltimo(t.Mensaje.ID) && l.PrimeraVez(t.Mensaje)
+	hallado := l.halladoEn(t.Mensaje.ID)
+	if !todas && !primera && len(c.Enganosos) == 0 && codigo == "" && len(hallado) == 0 {
+		t.avisos = nil
 		return nil
 	}
-	clave := fmt.Sprint(c.Enganosos, c.Codigo)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	clave := fmt.Sprint(todas, primera, c.Enganosos, codigo, hallado, v)
 	if t.avisos != nil && t.avisos.clave == clave {
 		return t.avisos
 	}
-	tr := t.L.T
 	a := &avisosTarjeta{clave: clave}
+	poner := func(o fyne.CanvasObject, alto func(float32) float32, suelto bool) {
+		a.bloques = append(a.bloques, bloqueAviso{o, alto, suelto})
+	}
+	ayuda := func(x *ui.AyudaEnLinea) {
+		poner(x, func(ancho float32) float32 { return ui.AltoAyudaEnLinea(x, ancho) }, false)
+	}
+	if todas {
+		d := nuevasDirecciones(t.direccionesEnteras())
+		poner(d.campo, d.alto, false)
+	}
+	if primera {
+		ayuda(ui.NuevaAyudaEnLinea(tr.T("firstTime.banner", i18n.Vars{"address": t.Mensaje.De[0].Correo})).ConTono(ui.AyudaInfo))
+	}
 	if len(c.Enganosos) > 0 {
 		frases := make([]string, 0, len(c.Enganosos))
 		for _, e := range c.Enganosos {
 			frases = append(frases, tr.T("reader.deceptiveItem",
 				i18n.Vars{"shown": finalDeMaquina(e.Dice), "actual": finalDeMaquina(e.Lleva)}))
 		}
-		a.enganos = ui.NuevaAyudaEnLinea(strings.Join(frases, " · ")).
-			ConTono(ui.AyudaAviso).ConTitulo(tr.T("reader.deceptiveTitle", nil))
+		ayuda(ui.NuevaAyudaEnLinea(strings.Join(frases, " · ")).
+			ConTono(ui.AyudaAviso).ConTitulo(tr.T("reader.deceptiveTitle", nil)))
 	}
-	if conCodigo {
-		a.copiar = ui.NuevoBoton(tr.T("reader.copyCode", i18n.Vars{"code": c.Codigo}),
-			func() { t.L.AlCopiarCodigo(c.Codigo) }).Con(ui.Secundario, ui.TallaSM)
-		a.copiar.Icono, a.copiar.TamIcono = iconos.Copias, TallaGlifoLector
+	if codigo != "" {
+		copiar := ui.NuevoBoton(tr.T("reader.copyCode", i18n.Vars{"code": codigo}),
+			func() { l.AlCopiarCodigo(codigo) }).Con(ui.Secundario, ui.TallaSM)
+		copiar.Icono, copiar.TamIcono = iconos.Copias, TallaGlifoLector
+		poner(copiar, func(float32) float32 { return altoBotonCita() }, true)
+	}
+	if len(hallado) > 0 {
+		f := nuevosFragmentos(hallado, v)
+		poner(f, func(float32) float32 { return f.MinSize().Height }, false)
 	}
 	t.avisos = a
 	return a
@@ -108,11 +142,8 @@ func (a *avisosTarjeta) alto(util float32) float32 {
 	if a == nil {
 		return 0
 	}
-	if a.enganos != nil {
-		alto += ui.AltoAyudaEnLinea(a.enganos, util) + bajoAviso
-	}
-	if a.copiar != nil {
-		alto += altoBotonCita() + bajoAviso
+	for _, x := range a.bloques {
+		alto += x.alto(util) + bajoAviso
 	}
 	return alto
 }
@@ -121,16 +152,14 @@ func (a *avisosTarjeta) colocar(x, y, util float32) float32 {
 	if a == nil {
 		return y
 	}
-	if a.enganos != nil {
-		h := ui.AltoAyudaEnLinea(a.enganos, util)
-		a.enganos.Move(fyne.NewPos(x, y))
-		a.enganos.Resize(fyne.NewSize(util, h))
+	for _, b := range a.bloques {
+		ancho, h := util, b.alto(util)
+		if b.suelto {
+			ancho = min(b.objeto.MinSize().Width, util)
+		}
+		b.objeto.Move(fyne.NewPos(x, y))
+		b.objeto.Resize(fyne.NewSize(ancho, h))
 		y += h + bajoAviso
-	}
-	if a.copiar != nil {
-		a.copiar.Move(fyne.NewPos(x, y))
-		a.copiar.Resize(fyne.NewSize(min(a.copiar.MinSize().Width, util), altoBotonCita()))
-		y += altoBotonCita() + bajoAviso
 	}
 	return y
 }
@@ -139,11 +168,8 @@ func (a *avisosTarjeta) objetos() (out []fyne.CanvasObject) {
 	if a == nil {
 		return nil
 	}
-	if a.enganos != nil {
-		out = append(out, a.enganos)
-	}
-	if a.copiar != nil {
-		out = append(out, a.copiar)
+	for _, b := range a.bloques {
+		out = append(out, b.objeto)
 	}
 	return out
 }
@@ -155,11 +181,11 @@ func (b *Buzon) copiarCodigo(codigo string) {
 
 // ---- El menú del pie ----
 
-// conMenu dice si este mensaje tiene algo que ofrecer en su «⋯». Uno de una cuenta externa
-// no: su original no está en Sytue.
+// conMenu dice si este mensaje tiene algo que ofrecer en su «⋯». A uno de una cuenta externa
+// le quedan sus enlaces: su original no está en Sytue.
 func (t *TarjetaMensaje) conMenu() bool {
 	l := t.L
-	return l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil || l.AlVerOriginal != nil
+	return l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil || l.AlVerOriginal != nil || l.AlEnlaces != nil
 }
 
 // botonMenu es el «⋯» del pie. Va en el pie y no en la barra del lector porque es de UN
@@ -187,6 +213,9 @@ func (t *TarjetaMensaje) menuMensaje() *ui.Menu {
 	}
 	poner("reader.forwardAttachment", l.AlReenviarAdjunto, deMail(ClipD))
 	poner("reader.useAsNew", l.AlUsarComoNuevo, deMail(RedactarD))
+	poner("links.action", l.AlEnlaces, func(texto string) *ui.ElementoMenu {
+		return elementoIcono(texto, iconos.Enlace, nil)
+	})
 	poner("reader.viewSource", l.AlVerOriginal, func(texto string) *ui.ElementoMenu {
 		e := ui.NuevoElementoMenu(texto, iconos.Codigo, nil)
 		e.TamIcono = TallaGlifoLector
@@ -224,7 +253,7 @@ func (b *Buzon) reenviarComoAdjunto(m Mensaje) {
 			br.Asunto = "Fwd: " + asunto
 		}
 		br.Cuerpo = ConFirma("", b.firmaDe(br.De), false)
-		b.abrirRedactor(br)
+		b.empezar(br)
 	})
 }
 
@@ -273,6 +302,12 @@ func zipDeAdjuntos(adjuntos []AdjuntoVisible, fecha time.Time) ([]byte, error) {
 		return nil, err
 	}
 	var out bytes.Buffer
+	// De una vez: crecer a trozos dejaría copias de los adjuntos por la memoria.
+	total := 1024
+	for i, a := range adjuntos {
+		total += len(a.Datos) + 2*len(nombres[i]) + 256
+	}
+	out.Grow(total)
 	z := zip.NewWriter(&out)
 	for i, a := range adjuntos {
 		// Sin comprimir, como en la web: casi todo lo que se adjunta ya lo está.

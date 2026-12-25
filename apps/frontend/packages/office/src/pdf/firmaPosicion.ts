@@ -19,8 +19,6 @@
  * es la de la pantalla, y el recuadro sale tumbado en el PDF— y el motor dibuja la
  * firma derecha dentro.
  */
-import type { Pagina } from './api';
-
 export type Rect = [number, number, number, number];
 
 export type PosicionFirma = 'abajoIzquierda' | 'abajoCentro' | 'abajoDerecha' | 'arribaDerecha';
@@ -111,46 +109,6 @@ export function rectFirma(posicion: PosicionFirma, caja: Rect = CAJA_A4, giro = 
   return alPDF(caja, giro, [x0, y0, x0 + w, y0 + h]).map(redondear) as Rect;
 }
 
-/**
- * La caja que tienen TODAS las páginas: «firmar en todas» pone el mismo recuadro
- * en cada una, así que se calcula sobre la zona común para que no se salga de la
- * más pequeña de un documento con hojas de varios tamaños.
- */
-export function cajaComun(paginas: readonly Pick<Pagina, 'caja'>[]): Rect | undefined {
-  if (paginas.length === 0) return undefined;
-  return paginas.reduce<Rect>(
-    (acc, p) => [
-      Math.max(acc[0], p.caja[0]),
-      Math.max(acc[1], p.caja[1]),
-      Math.min(acc[2], p.caja[2]),
-      Math.min(acc[3], p.caja[3]),
-    ],
-    [...paginas[0]!.caja],
-  );
-}
-
-/**
- * La caja sobre la que se coloca la firma: la de la página elegida (1-based) o,
- * si se firma en todas, la común. Una página que no existe cae en la primera,
- * que es la que el motor rechazaría con un error más claro que un recuadro raro.
- */
-export function cajaParaFirmar(
-  paginas: readonly Pick<Pagina, 'caja'>[],
-  pagina: number,
-  todas: boolean,
-): Rect | undefined {
-  if (todas) return cajaComun(paginas);
-  return (paginas[pagina - 1] ?? paginas[0])?.caja;
-}
-
-/** El /Rotate de la página donde se coloca (la misma que en `cajaParaFirmar`). */
-export function giroParaFirmar(
-  paginas: readonly Pick<Pagina, 'rotacion'>[],
-  pagina: number,
-): number {
-  return (paginas[pagina - 1] ?? paginas[0])?.rotacion ?? 0;
-}
-
 // ---- El recuadro dibujado ----
 
 /** Proporción del recuadro: la de siempre, para que la rúbrica no se deforme. */
@@ -160,9 +118,8 @@ export const ANCHO_MINIMO_FIRMA = 48;
 
 /**
  * El recuadro dibujado se guarda en FRACCIONES de la hoja como se ve (0-1, origen
- * abajo a la izquierda) y no en puntos: si luego se cambia de página o se marca «firmar
- * en todas» y la caja cambia, el recuadro sigue en el mismo sitio de la hoja en
- * vez de quedarse fuera.
+ * abajo a la izquierda) y no en puntos: si luego se cambia de página y la caja cambia,
+ * el recuadro sigue en el mismo sitio de la hoja en vez de quedarse fuera.
  */
 export type Fracciones = Rect;
 

@@ -123,6 +123,14 @@ test('la lista: cuáles se ven, de quién cuelgan y las que no se dejan', () => 
   ]);
 });
 
+test('el título de un grupo sale una vez, aunque tenga varias', async () => {
+  capas = [...tres().slice(0, 2), { id: 8, nombre: 'Muros', visible: true, grupo: 'Plano' }];
+  await act(async () => otraPagina());
+  await calma();
+  const filas = [...host.querySelector('fieldset')!.children].map((x) => x.textContent);
+  expect(filas.slice(1, 4)).toEqual(['Fondo', 'PlanoCotas', 'Muros']);
+});
+
 test('ver u ocultar una no olvida lo que se cambió antes', async () => {
   despues = tres().map((c) => ({ ...c, visible: true }));
   await act(async () => casillas()[1]!.click());

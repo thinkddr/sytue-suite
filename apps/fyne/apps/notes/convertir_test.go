@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/test"
 
@@ -98,8 +97,8 @@ func rayaDe(p *Pantalla, id string) *Opcion {
 	return o
 }
 
-// TestPulsarLaRayaLaHaceTarea: la raya de un texto es un botón de 24 dentro de la columna
-// de 17,5, que no se mueve; al pasar por encima enseña la casilla vacía, y pulsarlo la
+// TestPulsarLaRayaLaHaceTarea: la raya de un texto es un botón de 24, lo que mide la columna,
+// que no se mueve; al pasar por encima enseña la casilla vacía, y pulsarlo la
 // hace tarea con su primera línea de título, se pinta antes de que conteste el servicio
 // y se deshace entera.
 //
@@ -128,8 +127,10 @@ func TestPulsarLaRayaLaHaceTarea(t *testing.T) {
 	casilla := func() bool {
 		visible := false
 		cadaObjeto(o.Contenido, func(x fyne.CanvasObject) {
-			if r, ok := x.(*canvas.Rectangle); ok && r.StrokeWidth == BordeCasilla && r.Visible() {
-				visible = true
+			if r, ok := x.(*fyne.Container); ok && len(r.Objects) == 2 && r.MinSize().Width == LadoCasilla && r.Visible() {
+				if _, celda := r.Layout.(*celdaGlifo); !celda {
+					visible = true
+				}
 			}
 		})
 		return visible

@@ -4,16 +4,10 @@
 package certipdf
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"fmt"
-	"image"
-	"image/jpeg"
-	"image/png"
 	"math"
-	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,7 +18,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
@@ -67,24 +60,26 @@ type dialogoHerramientas struct {
 	web      bool // comprimido para verse mientras se descarga
 	margenes *ui.Entrada
 	// ocr es el estado del reconocimiento; nil mientras no llega o si no hay servicio.
-	ocr         *EstadoOCR
-	idiomas     string // vacío: el primero que se ofrece
-	paginasOCR  *ui.Entrada
-	formato     string
-	exportando  bool
-	errorImagen bool
-	informe     *InformeArchivo
-	idioma      *ui.Entrada
-	espacio     *motor.EspacioDelDocumento
-	escaneos    *mejoraDeEscaneos
-	tamano      *tamanoDePaginas
-	recorte     *recorteDePaginas
+	ocr        *EstadoOCR
+	idiomas    string // vacío: el primero que se ofrece
+	paginasOCR *ui.Entrada
+	informe    *InformeArchivo
+	idioma     *ui.Entrada
+	espacio    *motor.EspacioDelDocumento
+	medida     ajustesAMedida
+	escaneos   *mejoraDeEscaneos
+	tamano     *tamanoDePaginas
+	recorte    *recorteDePaginas
 }
 
 func nuevoDialogoHerramientas(a *dialogoAbierto) *dialogoHerramientas {
-	d := &dialogoHerramientas{a: a, nivel: "equilibrada", formato: "png", escaneos: nuevaMejoraDeEscaneos(a.total(), a.rehacer), tamano: nuevoTamanoDePaginas(a.total(), a.rehacer), recorte: &a.p.recorte}
+	d := &dialogoHerramientas{a: a, nivel: "equilibrada", escaneos: nuevaMejoraDeEscaneos(a.campoConCuales()), tamano: nuevoTamanoDePaginas(a.campoConCuales()), recorte: &a.p.recorte}
 	if a.paso != nil {
 		d.ponerPaso(a.paso.Op, a.paso.Campos)
+		d.medida.OpcionesDeOptimizar = comoElNivel("")
+		if x := a.paso.Optimizar; x != nil {
+			d.medida.OpcionesDeOptimizar = *x
+		}
 		return d
 	}
 	d.preguntarOCR()
@@ -95,11 +90,11 @@ func nuevoDialogoHerramientas(a *dialogoAbierto) *dialogoHerramientas {
 // ponerPaso trae lo que ya tenía el paso de una acción; lo que no tenga, como siempre.
 func (d *dialogoHerramientas) ponerPaso(op string, c map[string]string) {
 	d.nivel, d.web = cmp.Or(c["nivel"], d.nivel), c["web"] == "1"
-	d.recorte = &recorteDePaginas{paginas: nuevoCampoDePaginas(d.a.total(), d.a.rehacer)}
-	if c["margenes"] != "auto" {
+	d.recorte = &recorteDePaginas{paginas: d.a.campoConCuales(), caja: c["caja"]}
+	if m := c["margenes"]; m != "auto" && m != "quitar" {
 		d.recorte.margenes = c["margenes"]
 	}
-	d.recorte.paginas.entrada.PonerTexto(c["paginas"])
+	d.recorte.paginas.poner(c["paginas"])
 	d.escaneos.poner(c)
 	d.idiomas = c["idiomas"]
 	d.paginasOCR = entradaDialogo(d.a.t("pdf.tools.ocr.pagesExample"), 0)
@@ -137,20 +132,18 @@ var nivelesCompresion = []struct{ nivel, rotulo, ayuda string }{
 	{"sin-perdida", "pdf.tools.lossless", "pdf.tools.level.lossless"},
 	{"equilibrada", "pdf.tools.balanced", "pdf.tools.level.balanced"},
 	{"fuerte", "pdf.tools.strong", "pdf.tools.level.strong"},
+	{string(motor.CompresionAMedida), "pdf.tools.size.custom", "pdf.tools.level.custom"},
 }
 
 func (d *dialogoHerramientas) vista(ancho float32) fyne.CanvasObject {
 	if d.a.paso != nil {
 		return d.vistaDePaso(ancho)
 	}
-	secciones := []fyne.CanvasObject{d.comprimir(ancho), d.recortar(ancho), d.tamanoDeLasPaginas(ancho), d.grises(ancho), d.mejorar(ancho)}
+	secciones := []fyne.CanvasObject{d.comprimir(ancho), d.recortar(ancho), d.grises(ancho), d.mejorar(ancho), d.tamanoDeLasPaginas(ancho)}
 	if s := d.reconocer(ancho); s != nil {
 		secciones = append(secciones, s)
 	}
-	if s := d.exportarImagenes(ancho); s != nil {
-		secciones = append(secciones, s)
-	}
-	secciones = append(secciones, d.archivo(ancho), d.imprenta(ancho), d.enlazarDirecciones(ancho))
+	secciones = append(secciones, d.archivo(ancho), d.imprenta(ancho), d.acciones(ancho), d.enlazarDirecciones(ancho))
 	return container.New(ui.Columna{Hueco: tema.Espacio(5)}, secciones...)
 }
 
@@ -188,17 +181,28 @@ func (d *dialogoHerramientas) comprimir(ancho float32) fyne.CanvasObject {
 		}
 	}
 	partes := []fyne.CanvasObject{
-		selectorDialogo(opciones, elegido, ancho, func(i int) { d.nivel = nivelesCompresion[i].nivel; a.rehacer() }),
+		selectorDialogo(opciones, elegido, ancho, func(i int) { d.elegirNivel(nivelesCompresion[i].nivel) }),
 		notaDialogo(a.t(ayuda), ancho),
-		casillaDeDialogo(a.t("pdf.tools.compress.web"), d.web, ancho, func(v bool) { d.web = v }),
+	}
+	aMedida := d.nivel == string(motor.CompresionAMedida)
+	paraLaWeb := casillaDeDialogo(a.t("pdf.tools.compress.web"), d.web, ancho, func(v bool) { d.web = v })
+	if aMedida {
+		partes = append(partes, d.medidaVista(ancho)...)
+		paraLaWeb = container.New(conLineaArriba{sep: tema.Espacio(2)}, filetePanel(), paraLaWeb) // no es de lo que se quita
+	}
+	partes = append(partes, paraLaWeb,
 		container.New(alPrincipio{}, d.primario("pdf.tools.compress.run", func() {
 			campos := map[string]string{"nivel": d.nivel}
 			if d.web {
 				campos["web"] = "1"
 			}
-			a.aplicar(api.PDFCambio{Op: "comprimir", Campos: campos, Sufijo: a.t("pdf.suffix.compressed")})
+			c := api.PDFCambio{Op: "comprimir", Campos: campos, Sufijo: a.t("pdf.suffix.compressed")}
+			if aMedida {
+				c.Datos = d.medida.OpcionesDeOptimizar
+			}
+			a.aplicar(c)
 		})),
-	}
+	)
 	if d.espacio != nil {
 		partes = append(partes, d.espacioVista(ancho))
 	}
@@ -221,6 +225,12 @@ func (d *dialogoHerramientas) imprenta(ancho float32) fyne.CanvasObject {
 	return seccion(a.t("pdf.press"), true, notaDialogo(a.t("pdf.press.help"), ancho), container.New(alPrincipio{}, abrir))
 }
 
+func (d *dialogoHerramientas) acciones(ancho float32) fyne.CanvasObject {
+	a := d.a
+	abrir := paraElDedo(d.secundario("pdf.actions.doc.open", func() { a.cerrar(); a.p.abrirAcciones() }))
+	return seccion(a.t("pdf.actions.doc.title"), true, notaDialogo(a.t("pdf.actions.doc.help"), ancho), container.New(alPrincipio{}, abrir))
+}
+
 // enlazarDirecciones pone un enlace en cada dirección escrita en el documento.
 func (d *dialogoHerramientas) enlazarDirecciones(ancho float32) fyne.CanvasObject {
 	a := d.a
@@ -234,6 +244,7 @@ func (d *dialogoHerramientas) recortar(ancho float32) fyne.CanvasObject {
 	a := d.a
 	if d.margenes == nil {
 		d.margenes = entradaDialogo("20,20,20,20", ancho)
+		d.margenes.Rotulo = a.t("pdf.tools.crop.margins")
 		d.margenes.PonerTexto(d.recorte.margenesPuestos())
 		d.margenes.AlCambiar(func(s string) { d.recorte.margenes = s })
 	}
@@ -243,7 +254,7 @@ func (d *dialogoHerramientas) recortar(ancho float32) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	campo.Objects[0] = ui.NuevoParrafo(a.t("pdf.tools.crop.margins"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho)
 	return seccion(a.t("pdf.tools.crop"), true,
-		append([]fyne.CanvasObject{campo}, d.recorteAyudado(ancho)...)...)
+		append([]fyne.CanvasObject{d.queCaja(ancho), campo}, d.recorteAyudado(ancho)...)...)
 }
 
 // ---- Reconocer ----
@@ -478,126 +489,21 @@ func notaTenue(texto, token string, ancho float32) fyne.CanvasObject {
 	return ui.NuevoParrafo(texto, tema.Texto2XS, ui.Normal, token, v).A(ancho)
 }
 
-// ---- Exportar imágenes ----
-
-// paginasListas son las ya dibujadas: se exportan esas, sin pedir el resto, y se dice
-// «N de M» para que nadie se sorprenda.
-func (d *dialogoHerramientas) paginasListas() []int {
-	var r []int
-	for _, pg := range d.a.p.Contenido.Paginas {
-		if d.a.p.imagenes[pg.Numero] != nil {
-			r = append(r, pg.Numero)
-		}
-	}
-	return r
-}
-
-func (d *dialogoHerramientas) exportarImagenes(ancho float32) fyne.CanvasObject {
-	a := d.a
-	listas := d.paginasListas()
-	if len(listas) == 0 {
-		return nil
-	}
-	formatos := []string{"png", "jpeg"}
-	elegido := 0
-	if d.formato == "jpeg" {
-		elegido = 1
-	}
-	s := selectorDialogo([]string{"PNG", "JPEG"}, elegido, 0, func(i int) { d.formato = formatos[i] })
-	exportar := d.secundario("pdf.tools.images.run", d.exportar)
-	exportar.Inerte = d.exportando
-	partes := []fyne.CanvasObject{
-		notaTenue(a.p.tv("pdf.tools.images.help", i18n.Vars{"n": strconv.Itoa(len(listas)), "total": strconv.Itoa(len(a.p.Contenido.Paginas))}), "text-muted", ancho),
-		container.New(alPrincipio{}, s),
-		container.New(alPrincipio{}, exportar),
-	}
-	if d.errorImagen {
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		partes = append(partes, ui.NuevoParrafo(a.t("pdf.tools.images.error"), tema.TextoXS, ui.Normal, "danger-text", v).A(ancho))
-	}
-	return seccion(a.t("pdf.tools.images"), true, partes...)
-}
-
-// baseDeNombre es el nombre del fichero sin ruta ni «.pdf».
-func baseDeNombre(ruta string) string {
-	b := regexp.MustCompile(`(?i)\.pdf$`).ReplaceAllString(path.Base(ruta), "")
-	if b == "" || b == "." || b == "/" {
-		return "documento"
-	}
-	return b
-}
+// ---- Páginas sueltas ----
 
 // nombreDePagina es `nombreDePagina`: la base, el número con tantos ceros como cifras
-// tiene el total, y la extensión (la del formato: `jpeg`, como la web).
+// tiene el total, y la extensión.
 func nombreDePagina(base string, n, total int, ext string) string {
 	return fmt.Sprintf("%s-%0*d.%s", base, len(strconv.Itoa(total)), n, ext)
 }
 
-// escalaDeImagen es la de exportar: 2, bajada si la página pasaría de 40 megapíxeles.
+// escalaDeImagen es la de una instantánea: 2, bajada si la página pasaría de 40 megapíxeles.
 func escalaDeImagen(ancho, alto float64) float64 {
 	e := 2.0
 	if m := math.Sqrt(40e6 / (ancho * alto)); e > m {
 		e = math.Max(1, m)
 	}
 	return e
-}
-
-// exportar pide al motor cada página lista a escala 2 y la deja en descargas.
-func (d *dialogoHerramientas) exportar() {
-	p := d.a.p
-	if d.exportando || p.doc == nil {
-		return
-	}
-	d.exportando, d.errorImagen = true, false
-	d.a.rehacer()
-	doc, formato, total := p.doc, d.formato, len(p.Contenido.Paginas)
-	paginas := map[int]Pagina{}
-	for _, pg := range p.Contenido.Paginas {
-		paginas[pg.Numero] = pg
-	}
-	listas, base := d.paginasListas(), baseDeNombre(doc.Ruta())
-	go func() {
-		ctx, parar := context.WithTimeout(p.ctx, plazo)
-		defer parar()
-		err := func() error {
-			carpeta, err := ficheros.Carpeta()
-			if err != nil {
-				return err
-			}
-			for _, n := range listas {
-				pg := paginas[n]
-				imgs, err := doc.Imagenes(ctx, n, n, escalaDeImagen(pg.Ancho, pg.Alto))
-				if err != nil || imgs[n] == nil {
-					return fmt.Errorf("página %d: %w", n, err)
-				}
-				datos, err := codificar(imgs[n], formato)
-				if err != nil {
-					return err
-				}
-				if _, err := ficheros.Guardar(carpeta, nombreDePagina(base, n, total, formato), bytes.NewReader(datos)); err != nil {
-					return err
-				}
-			}
-			return nil
-		}()
-		fyne.Do(func() {
-			defer p.avisarRed()
-			d.exportando, d.errorImagen = false, err != nil
-			d.a.rehacer()
-		})
-	}()
-}
-
-// codificar es el `canvas.toBlob` de la web: PNG, o JPEG con calidad 0,92.
-func codificar(img image.Image, formato string) ([]byte, error) {
-	var b bytes.Buffer
-	var err error
-	if formato == "jpeg" {
-		err = jpeg.Encode(&b, img, &jpeg.Options{Quality: 92})
-	} else {
-		err = png.Encode(&b, img)
-	}
-	return b.Bytes(), err
 }
 
 // ---- Archivo ----

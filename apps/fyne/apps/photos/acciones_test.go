@@ -301,7 +301,9 @@ func TestSeleccionDentroDeUnAlbum(t *testing.T) {
 	abrirAlbum(t, a, s, "m1", ids[0], ids[1], ids[2], ids[3])
 	s.niega["quitar "+ids[1]] = true
 	marcar(a, ids[0], ids[1])
-	if l := a.loteDelAlbum(); l.Suyas != 2 || l.AlTirar != nil || l.AlQuitar == nil || len(l.Albumes) != 1 || l.Albumes[0].ID != "m2" {
+	var otros albumesDelMenu
+	a.loteDelAlbum().PedirAlbumes(func(al albumesDelMenu) { otros = al })
+	if l := a.loteDelAlbum(); l.Suyas != 2 || l.AlTirar != nil || l.AlQuitar == nil || len(otros.Lista) != 1 || otros.Lista[0].ID != "m2" {
 		t.Fatalf("la barra del álbum = %+v", l)
 	}
 	a.quitarSeleccionDelAlbum()
@@ -561,9 +563,9 @@ func TestLasRepetidasSeComparanYSeQuedaLaElegida(t *testing.T) {
 	if botonDeLaPantalla(PantallaRepetidas(a.v, a.datosRepetidas()), a.v.Traduce("gallery.compare")) == nil {
 		t.Fatal("el grupo no ofrece «Comparar»")
 	}
-	a.quedarse(0, s.fotos[1])
+	a.quedarse(a.rep.grupos[0], s.fotos[1])
 	fyne.DoAndWait(func() {})
-	if contar(s.servicioFalso, "DELETE /api/v1/assets/"+s.fotos[0].ID) != 1 || len(a.rep.grupos) != 0 {
+	if ver, _ := a.gruposRepetidos(); contar(s.servicioFalso, "DELETE /api/v1/assets/"+s.fotos[0].ID) != 1 || len(ver) != 0 {
 		t.Fatalf("pedido %q", s.vistas())
 	}
 }
@@ -706,7 +708,7 @@ func TestRenombrarYBorrarUnAlbumCifrado(t *testing.T) {
 	a.ruta = RutaAlbumes
 	a.elegirAlbumCifrado(album.ID)
 	fotos := len(a.cif.indice.Fotos)
-	a.borrarAlbumCifrado()
+	a.borrarAlbumCifrado(album.ID)
 	if len(a.cif.indice.Albumes) != 0 || a.cif.album != "" || len(a.cif.indice.Fotos) != fotos || len(almacen.papelera) != 1 {
 		t.Fatalf("borrado: álbumes %d, fotos %d, en la papelera %d", len(a.cif.indice.Albumes), len(a.cif.indice.Fotos), len(almacen.papelera))
 	}

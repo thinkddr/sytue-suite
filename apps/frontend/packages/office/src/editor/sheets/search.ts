@@ -8,8 +8,8 @@
  * DOM sin pasar por el modelo, sin deshacer ni validación.
  *
  * Ahora la hoja le da al panel un `SearchTarget`: busca en las celdas de la hoja
- * ACTIVA —o de todas las que se ven, con «Buscar en todo el libro»—, fila a fila y de izquierda a derecha, en el texto crudo (el literal o la
- * fórmula, lo que enseña la barra); llevar una coincidencia a la vista es
+ * ACTIVA —o de todas las que se ven, con «Buscar en todo el libro»—, fila a fila y de izquierda a derecha, en el texto que se edita (el literal o
+ * la fórmula, lo que enseña la barra); llevar una coincidencia a la vista es
  * seleccionar su celda; y reemplazar escribe por el camino de la barra de
  * fórmulas (protección, validación estricta, un paso de deshacer). Es lo mismo
  * que hace Calcus en nativo (`apps/fyne/calcus/buscar.go`).
@@ -37,7 +37,7 @@ export function hitCells(matches: readonly SheetMatch[]): Set<string> {
   );
 }
 
-/** Un trozo del texto crudo de una celda que casa con la búsqueda (UTF-16). */
+/** Un trozo del texto de una celda que casa con la búsqueda (UTF-16). */
 export interface SheetMatch {
   c: number;
   r: number;
@@ -85,7 +85,7 @@ export function getSearchTarget(): SearchTarget | null {
 
 /**
  * Las coincidencias de `query` en las celdas con algo, fila a fila. `textOf` da el
- * texto crudo de una celda y `skip` dice cuáles no se pueden llevar a la vista.
+ * texto de una celda, el que enseña la barra, y `skip` dice cuáles no se pueden llevar a la vista.
  */
 export function sheetMatches(
   cells: Readonly<Record<string, string>>,

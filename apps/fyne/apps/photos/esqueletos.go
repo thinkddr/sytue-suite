@@ -119,9 +119,12 @@ func EsqueletoRepetidas(v Vista, grupos int) *ui.BloquesEsqueleto {
 		}
 		hijos := make([]fyne.CanvasObject, n)
 		for i := range hijos {
-			hijos[i] = container.New(columnaRepetida{}, teselaEsqueleto(b), b.Bloque(ladoRepetida, 2*tema.Rem))
+			linea := func(ancho float32) fyne.CanvasObject {
+				return container.New(ui.Margen{Arr: tema.Espacio(0.5), Abj: tema.Espacio(0.5)}, b.Bloque(ancho, tema.TextoXS.Tam))
+			}
+			hijos[i] = container.New(columnaRepetida{}, teselaEsqueleto(b), linea(ladoRepetida*0.9), linea(ladoRepetida*0.75), b.Bloque(ladoRepetida, 2*tema.Rem))
 		}
-		fila := container.New(ui.Fila{Hueco: tema.Espacio(3)}, hijos...)
+		fila := container.New(ui.FilaAuto{Hueco: tema.Espacio(3), Derecha: n, Partir: true, SaltoFila: tema.Espacio(3)}, hijos...)
 		bloques[g] = ui.Bloque{
 			Obj: recuadro(v, "", "border", tema.RadioMD,
 				ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(3), Abj: tema.Espacio(3)}, fila),

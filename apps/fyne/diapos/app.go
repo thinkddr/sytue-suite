@@ -5,10 +5,10 @@ package diapos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -22,10 +22,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 )
-
-// PausaTitulo es el `RENAME_MS` de `useDocument.ts`: el título se manda 800 ms después
-// de la última tecla, no en cada una.
-const PausaTitulo = 800 * time.Millisecond
 
 // App es Sytue Diapos entero: la portada con las presentaciones (`DocList.tsx` con
 // `?kind=presentation`, la del cromo compartido) y, al abrir una, el editor. En la web
@@ -78,22 +74,55 @@ type App struct {
 	// lanzar corre una petición fuera del hilo de la interfaz; las pruebas la cambian
 	// por una llamada directa.
 	lanzar func(func())
-
-	mu       sync.Mutex
-	pausaTit *time.Timer
+	// cierre son las presentaciones con algo sin guardar: las que espera la ventana al cerrarse.
+	cierre editor.Cierre
 }
 
 // abierta es la presentación del editor, con lo que hace falta para guardarla.
 type abierta struct {
+	id    string // "" si no vive en el servicio
 	ctx   *editor.Contexto
 	ed    *Editor
 	marco *editor.Marco
 	doc   *Documento // nil si no vive en el servicio (un fichero, una conversión)
 	auto  *Autoguardado
-	// cambios cuenta los cambios. Solo lo toca el hilo de la interfaz: un guardado que
-	// termina con cambios nuevos detrás deja el chip en «sin guardar», como la web («si
-	// se tecleó durante el vuelo, sigue dirty»).
-	cambios uint64
+	// cambios cuenta los cambios y guardados, los que había al empezar el último guardado que
+	// no ha fallado. Solo los toca el hilo de la interfaz: un guardado que termina con cambios
+	// nuevos detrás deja el chip en «sin guardar», como la web («si se tecleó durante el
+	// vuelo, sigue dirty»).
+	cambios, guardados uint64
+	// tit manda el título nuevo, tras su pausa o al salir.
+	tit editor.Renombrado
+}
+
+// ID, Debe y Volcar son [editor.PorGuardar].
+func (ab *abierta) ID() string { return ab.id }
+
+// sinGuardar cuenta los cambios de la presentación si alguno no está guardado, o se está
+// guardando ahora.
+func (ab *abierta) sinGuardar() uint64 {
+	if ab.auto == nil || ab.cambios == ab.guardados && ab.ctx.Guardado != editor.Guardando {
+		return 0
+	}
+	return ab.cambios + 1
+}
+
+// Debe suma lo de la presentación y lo del título.
+func (ab *abierta) Debe() uint64 { return ab.sinGuardar() + ab.tit.Debe() }
+
+// Volcar guarda la presentación y el título.
+func (ab *abierta) Volcar() error {
+	var auto *Autoguardado
+	fyne.DoAndWait(func() {
+		if ab.sinGuardar() > 0 {
+			auto = ab.auto
+		}
+	})
+	var err error
+	if auto != nil {
+		err = auto.Volcar()
+	}
+	return errors.Join(err, ab.tit.Volcar())
 }
 
 // NuevaApp monta Diapos. `docs` y `slides` pueden ser nil: la portada se pinta y no pide
@@ -103,6 +132,7 @@ func NuevaApp(t func(string, i18n.Vars) string, loc i18n.Locale, docs *api.Docs,
 		T: t, Idioma: loc, Slides: slides, Plazo: 30 * time.Second, avisos: ui.NuevaPilaAvisos(),
 		lanzar: func(f func()) { go f() },
 	}
+	a.cierre = editor.Cierre{Lanzar: func(f func()) { a.lanzar(f) }, Avisar: a.Avisar, Idioma: loc}
 	a.portada = editor.NuevaPortada(editor.Presentacion, t, loc, docs)
 	a.portada.Avisos = a.avisos
 	a.portada.AlAbrir = func(d api.Document) { a.AbrirID(d.ID, d.Title) }
@@ -171,12 +201,6 @@ func (a *App) titulo(t string) {
 // lista al día.
 func (a *App) Volver() {
 	a.soltar()
-	a.mu.Lock()
-	if a.pausaTit != nil {
-		a.pausaTit.Stop()
-		a.pausaTit = nil
-	}
-	a.mu.Unlock()
 	a.abierta = nil
 	editor.DejarDeEscucharRol()
 	a.titulo("")
@@ -189,10 +213,17 @@ func (a *App) Volver() {
 func (a *App) soltar() {
 	if ab := a.abierta; ab != nil {
 		ab.ed.TerminarEscritura()
-		if ab.auto != nil && ab.ctx.Guardado == editor.Sucio {
-			a.lanzar(ab.auto.Ahora)
-		}
+		a.cierre.Soltar(ab)
 	}
+}
+
+// AntesDeCerrar guarda lo que falte antes de cerrar la ventana, lo que se esté escribiendo incluido,
+// y dice si ya se puede ([editor.Cierre.Antes]).
+func (a *App) AntesDeCerrar(seguir func()) bool {
+	if a.abierta != nil {
+		a.abierta.ed.TerminarEscritura()
+	}
+	return a.cierre.Antes(seguir)
 }
 
 // Avisar enseña un aviso de peligro en la pila de la ventana.
@@ -201,7 +232,7 @@ func (a *App) Avisar(titulo, texto string) {
 }
 
 // nueva monta el cromo del editor con el lienzo de Diapos, «cargando».
-func (a *App) nueva(titulo string) *abierta {
+func (a *App) nueva(id, titulo string) *abierta {
 	a.soltar() // lo que hubiera abierto se guarda antes de cambiarlo por otra
 	ctx := &editor.Contexto{Tipo: editor.Presentacion, Titulo: titulo, Estado: editor.Cargando, Zoom: 100, T: a.T}
 	// El menú Archivo en nativo: «Nuevo» es el mismo alta que «En blanco» de la portada
@@ -236,7 +267,9 @@ func (a *App) nueva(titulo string) *abierta {
 	marco := editor.NuevoMarco(ctx, Registro(ed), a.Volver)
 	cromo := ctx.Refrescar
 	ctx.Refrescar = func() { cromo(); ed.Refrescar() }
-	ab := &abierta{ctx: ctx, ed: ed, marco: marco}
+	ab := &abierta{id: id, ctx: ctx, ed: ed, marco: marco}
+	ab.tit.Mandar = func(titulo string) error { return a.mandarTitulo(ab, titulo) }
+	a.cierre.Vigilar(ab)
 	a.abierta = ab
 	a.mostrar(container.NewStack(marco.Montado(), ed.Avisos()))
 	return ab
@@ -245,13 +278,15 @@ func (a *App) nueva(titulo string) *abierta {
 // AbrirID abre la presentación `id` del servicio: el enlace `sytue-slides:/edit?id=…`
 // y lo que se pulse en la portada.
 func (a *App) AbrirID(id, titulo string) {
-	ab := a.nueva(titulo)
+	ab := a.nueva(id, titulo)
 	// «Reintentar» del error vuelve a pedir la misma presentación.
 	ab.ctx.Reintentar = func() { a.AbrirID(id, titulo) }
 	if a.Slides == nil {
 		return
 	}
+	anterior := a.cierre.Anterior(ab)
 	a.lanzar(func() {
+		anterior()
 		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
 		defer cancelar()
 		ap, err := Abrir(c, a.Slides, id)
@@ -320,11 +355,12 @@ func (a *App) AbrirID(id, titulo string) {
 
 // guardarAntes es lo que hay que guardar antes de que el servicio lea la presentación
 // (exportar, hacer una copia): nil si no hay nada pendiente. También tras un guardado
-// fallido, que deja lo último sin guardar; y si vuelve a fallar devuelve el error, para
-// que no salga una copia sin los últimos cambios que parezca buena (como Calcus y como
-// `makeCopy` de la web).
+// fallido, que deja lo último sin guardar, o con uno en marcha; y si vuelve a fallar
+// devuelve el error, para que no salga una copia sin los últimos cambios que parezca buena
+// (como Calcus y como `makeCopy` de la web).
 func (a *App) guardarAntes(ab *abierta) func() error {
-	if ab.auto == nil || (ab.ctx.Guardado != editor.Sucio && ab.ctx.Guardado != editor.FalloAlGuardar) {
+	ab.ed.TerminarEscritura()
+	if ab.sinGuardar() == 0 {
 		return nil
 	}
 	return ab.auto.Volcar
@@ -437,13 +473,13 @@ func (a *App) AbrirImportado(imp api.Importado) error {
 // disco (que se guarda con `guardar`) o una conversión de Drive (sin dónde guardarse:
 // `guardar` nil y en solo lectura).
 func (a *App) AbrirContenido(titulo, contenido string, escribir bool, guardar func(string) error) {
-	ab := a.nueva(titulo)
+	ab := a.nueva("", titulo)
 	a.poner(ab, titulo, contenido, escribir, guardar)
 }
 
 // Fallo deja el editor en el estado de un fallo al abrir (sin permiso, sin conexión…).
 func (a *App) Fallo(e editor.Estado) {
-	ab := a.nueva("")
+	ab := a.nueva("", "")
 	ab.ctx.Estado = e
 	ab.ctx.Refrescar()
 }
@@ -470,7 +506,8 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 	}
 	// El chip de la cabecera, en error: guarda ya, fuera del hilo de la interfaz.
 	ab.ctx.GuardarYa = func() { a.lanzar(func() { a.guardarAhora(ab) }) }
-	var guardados uint64
+	ab.guardados = ab.cambios
+	var antes uint64
 	ab.auto = &Autoguardado{
 		Espera: AutoguardadoMS * time.Millisecond,
 		Guardar: func() error {
@@ -478,7 +515,7 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 			// la red va aquí, fuera de él.
 			var modelo string
 			fyne.DoAndWait(func() {
-				modelo, guardados = ab.ed.Serializar(), ab.cambios
+				modelo, antes, ab.guardados = ab.ed.Serializar(), ab.guardados, ab.cambios
 				ab.ctx.Guardado = editor.Guardando
 				ab.ctx.Refrescar()
 			})
@@ -489,8 +526,12 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 				switch {
 				case err != nil:
 					slog.Warn("diapos: no se pudo guardar", "error", err)
-					ab.ctx.Guardado = editor.FalloAlGuardar
-				case ab.cambios > guardados:
+					// Sigue pendiente: se reintenta solo, y al volver, descargar o cerrar.
+					ab.ctx.Guardado, ab.guardados = editor.FalloAlGuardar, antes
+					if editor.Reintentable(err) {
+						ab.auto.En(editor.ReintentoMS * time.Millisecond)
+					}
+				case ab.cambios > ab.guardados:
 					ab.ctx.Guardado = editor.Sucio
 				default:
 					ab.ctx.Guardado = editor.Limpio
@@ -509,33 +550,34 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 // renombrar programa el cambio de título tras la pausa de la web. Un título en blanco
 // no se manda (`setTitle` hace lo mismo): el documento se queda con el que tenía.
 func (a *App) renombrar(ab *abierta, titulo string) {
-	titulo = strings.TrimSpace(titulo)
-	if titulo == "" || ab.doc == nil {
+	if titulo = strings.TrimSpace(titulo); titulo == "" || ab.doc == nil {
 		return
 	}
 	ab.ctx.Titulo = titulo
 	ab.ctx.Guardado = editor.Sucio
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.pausaTit != nil {
-		a.pausaTit.Stop()
-	}
-	a.pausaTit = time.AfterFunc(PausaTitulo, func() {
-		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-		defer cancelar()
-		err := ab.doc.Renombrar(c, titulo)
-		fyne.Do(func() {
-			if a.abierta != ab {
-				return
-			}
-			if err != nil {
-				ab.ctx.Guardado = editor.FalloAlGuardar
-				a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.T("rename.error", nil), ""))
-			} else if ab.ctx.Guardado == editor.Sucio {
-				ab.ctx.Guardado = editor.Limpio
-			}
-			a.titulo(titulo)
-			ab.ctx.Refrescar()
-		})
+	ab.tit.Cambio(titulo)
+}
+
+func (a *App) mandarTitulo(ab *abierta, titulo string) error {
+	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+	defer cancelar()
+	err := ab.doc.Renombrar(c, titulo)
+	fyne.Do(func() {
+		if err != nil {
+			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.T("rename.error", nil), ""))
+		}
+		if a.abierta != ab {
+			return
+		}
+		switch {
+		case err != nil:
+			ab.ctx.Guardado = editor.FalloAlGuardar
+		case ab.ctx.Guardado == editor.Sucio && ab.cambios == ab.guardados:
+			// «Guardado» solo si tampoco queda contenido por guardar (`useDocument.ts`).
+			ab.ctx.Guardado = editor.Limpio
+		}
+		a.titulo(titulo)
+		ab.ctx.Refrescar()
 	})
+	return err
 }

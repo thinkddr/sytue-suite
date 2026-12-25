@@ -102,6 +102,11 @@ type TarjetaMensaje struct {
 	fmtc *formatoTarjeta
 	// avisos son los bloques de encima del cuerpo (lector_acciones.go); nil, ninguno.
 	avisos *avisosTarjeta
+	// todas es el `aria-expanded` de «Ver todas las direcciones» (destinatarios.go).
+	todas bool
+	// fallo es la franja de «No se ha podido cargar el mensaje entero» (cuerpo_fallido.go).
+	fallo      *fyne.Container
+	falloClave string
 }
 
 var (
@@ -128,6 +133,9 @@ func (t *TarjetaMensaje) Tapped(e *fyne.PointEvent) {
 		return
 	}
 	t.Expandida = !t.Expandida
+	if t.L.r != nil {
+		t.L.r.tocado = true // desde aquí, el hilo ya no se coloca solo
+	}
 	if t.Expandida && t.L.AlDesplegar != nil {
 		t.L.AlDesplegar(t.Mensaje.ID)
 	}
@@ -191,6 +199,20 @@ func (t *TarjetaMensaje) bordeX() float32 {
 		return 0 // border-x-0 en móvil (<640)
 	}
 	return tema.Borde
+}
+
+// escala es el tamaño elegido para el cuerpo, como factor.
+func (t *TarjetaMensaje) escala() float32 {
+	if t.L == nil || t.L.Tamano <= 0 {
+		return 1
+	}
+	return float32(t.L.Tamano) / tamanoTextoNormal
+}
+
+// letra es la del cuerpo en texto: la de siempre al tamaño elegido.
+func (t *TarjetaMensaje) letra() tema.Escalon {
+	k := t.escala()
+	return tema.Escalon{Tam: tema.TextoBase.Tam * k, Linea: LineaCuerpo * k}
 }
 
 // lineasCabecera son las líneas de `text-sm` bajo el remitente: el extracto plegada, y
@@ -279,9 +301,9 @@ func (t *TarjetaMensaje) medidaCuerpo(ancho float32) (aviso, lineas, citadas []s
 		alto += a
 		if f.prosa == nil {
 			texto, _, _, _, _ := t.cuerpo()
-			lineas = repartirPre(texto, tema.TextoBase, ui.Normal, util)
+			lineas = repartirPre(texto, t.letra(), ui.Normal, util)
 		}
-		return aviso, lineas, nil, false, alto
+		return aviso, lineas, nil, false, alto + t.altoFallo(util)
 	}
 	texto, cita, cargando, conFormato, _ := t.cuerpo()
 	// Sin formato porque se ha pedido, no hay nada que avisar: el conmutador ya dice
@@ -292,17 +314,19 @@ func (t *TarjetaMensaje) medidaCuerpo(ancho float32) (aviso, lineas, citadas []s
 		alto += altoAviso(len(aviso)) + bajoAviso
 	}
 	// Medida editorial (~68 ch): en escritorio el texto plano no se desparrama a 1400 px.
-	anchoProsa := min(util, 540)
-	lineas = repartirPre(texto, tema.TextoBase, ui.Normal, anchoProsa)
-	alto += float32(len(lineas)) * LineaCuerpo
+	letra := t.letra()
+	anchoProsa := min(util, 540*t.escala())
+	lineas = repartirPre(texto, letra, ui.Normal, anchoProsa)
+	alto += float32(len(lineas)) * letra.Linea
 	if cita != "" {
 		conCita = true
 		alto += aireCita + altoBotonCita()
 		if t.citaAbierta {
-			citadas = repartirPre(cita, tema.TextoBase, ui.Normal, max(anchoProsa-sangriaCita, tema.Rem))
-			alto += aireCita + float32(len(citadas))*LineaCuerpo
+			citadas = repartirPre(cita, letra, ui.Normal, max(anchoProsa-sangriaCita, tema.Rem))
+			alto += aireCita + float32(len(citadas))*letra.Linea
 		}
 	}
+	alto += t.altoFallo(util)
 	if cargando && t.Mensaje.Extracto != "" {
 		alto += tema.Espacio(3) + esqueletoCuerpo // el `mt-3` y la barra de 0,9rem
 	}
@@ -424,7 +448,7 @@ func (t *TarjetaMensaje) altoRotuloAdjuntos(vis []AdjuntoVisible) float32 {
 
 // seVe dice si ese adjunto lleva «Ver».
 func (t *TarjetaMensaje) seVe(a AdjuntoVisible) bool {
-	return t.L.AlVerAdjunto != nil && tipoDeVista(nombreAdjunto(a.Adjunto), a.Tipo) != vistaNinguna
+	return t.L.AlVerAdjunto != nil && adjuntoSeVe(nombreAdjunto(a.Adjunto), a.Tipo)
 }
 
 // medidaAccionesAdjunto es lo que ocupan juntos «Ver» y «Guardar en Drive»; cero, ninguno.
@@ -511,6 +535,9 @@ func (t *TarjetaMensaje) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.botonCita = ui.NuevoBoton("", t.alternarCita).Con(ui.Fantasma, ui.TallaSM)
 	r.botonPlano = ui.NuevoBoton("", t.alternarPlano).Con(ui.Fantasma, ui.TallaSM)
+	r.flecha = ui.NuevoBotonIcono(iconos.ChevronAbajo, "", t.alternarDirecciones)
+	r.flecha.Lado, r.flecha.Trazo, r.flecha.TrazoEncima = ladoFlecha(), "text-muted", "text"
+	r.flecha.Hide()
 	r.pieUltimo, r.pieOriginal, r.pieMenu = t.EsUltimo, t.L.AlOriginal != nil, t.conMenu()
 	r.pie = t.pie()
 	r.Refresh()
@@ -590,7 +617,10 @@ type tarjetaRenderer struct {
 	pieOriginal bool
 	pieMenu     bool
 	// avisos son los bloques de encima del cuerpo puestos en los objetos.
-	avisos  *avisosTarjeta
+	avisos *avisosTarjeta
+	fallo  *fyne.Container
+	// flecha es «Ver todas las direcciones», al final de la línea de «Para».
+	flecha  *ui.BotonIcono
 	objetos []fyne.CanvasObject
 }
 
@@ -673,6 +703,7 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 		}
 		y += tema.TextoSM.Linea
 	}
+	r.colocarFlecha(derecha + HuecoTarjetas + TallaGalon)
 
 	if !t.Expandida {
 		t.zonas = nil
@@ -705,7 +736,13 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 		y = f.colocar(x, y, util)
 	}
 	var zonas []zonaEnlace
-	y, zonas = colocarTramos(r.parrafo, r.trozos, r.lineas, x, y, zonas)
+	letra := t.letra()
+	y, zonas = colocarTramos(r.parrafo, r.trozos, letra, r.lineas, x, y, zonas)
+	if r.fallo != nil {
+		h := franjaLayout{}.alto(r.fallo.Objects, util)
+		r.fallo.Move(fyne.NewPos(x, y+tema.Espacio(3)))
+		r.fallo.Resize(fyne.NewSize(util, h))
+	}
 	if r.botonCita.Visible() {
 		y += aireCita
 		mb := r.botonCita.MinSize()
@@ -716,8 +753,8 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 			y += aireCita
 			r.barraCita.Show()
 			r.barraCita.Move(fyne.NewPos(x, y))
-			r.barraCita.Resize(fyne.NewSize(barraCitaAncho, float32(len(r.citadas))*LineaCuerpo))
-			y, zonas = colocarTramos(r.citadas, r.trozosCita, r.lineasCita, x+sangriaCita, y, zonas)
+			r.barraCita.Resize(fyne.NewSize(barraCitaAncho, float32(r.lineasCita)*letra.Linea))
+			y, zonas = colocarTramos(r.citadas, r.trozosCita, letra, r.lineasCita, x+sangriaCita, y, zonas)
 		} else {
 			r.barraCita.Hide()
 		}
@@ -921,6 +958,7 @@ func (r *tarjetaRenderer) pintarCabecera(v tema.Variante) bool {
 			r.sub[i].Color = tema.Color("text-muted", v)
 		}
 	}
+	r.pintarFlecha()
 	return cambio
 }
 
@@ -953,7 +991,7 @@ func (r *tarjetaRenderer) pintarCuerpo(v tema.Variante) bool {
 	}
 	enlazar := t.Expandida && t.leido()
 	r.lineas = len(lineas)
-	r.parrafo, r.trozos, c2 = pintarTramos(r.parrafo, htmltext.TramosDeLineas(texto, lineas, enlazar), tintaCuerpo, v)
+	r.parrafo, r.trozos, c2 = pintarTramos(r.parrafo, htmltext.TramosDeLineas(texto, lineas, enlazar), t.letra(), tintaCuerpo, v)
 	c3 = r.pintarCita(v, conCita, cita, citadas, enlazar)
 	verlo(r.carga, t.Expandida && cargando && t.Mensaje.Extracto != "")
 	clavePlano := "reader.viewPlain"
@@ -968,7 +1006,10 @@ func (r *tarjetaRenderer) pintarCuerpo(v tema.Variante) bool {
 	avisos := t.losAvisos()
 	c5 := avisos != r.avisos
 	r.avisos = avisos
-	return c1 || c2 || c3 || c4 || c5
+	fallo := t.franjaDeFallo()
+	c6 := fallo != r.fallo
+	r.fallo = fallo
+	return c1 || c2 || c3 || c4 || c5 || c6
 }
 
 // pintarCita pone el botón de la cita con el rótulo de su estado y el galón que dice
@@ -985,7 +1026,7 @@ func (r *tarjetaRenderer) pintarCita(v tema.Variante, conCita bool, cita string,
 	tinta := tema.Color("text-muted", v)
 	var cambio bool
 	r.lineasCita = len(citadas)
-	r.citadas, r.trozosCita, cambio = pintarTramos(r.citadas, htmltext.TramosDeLineas(cita, citadas, enlazar), tinta, v)
+	r.citadas, r.trozosCita, cambio = pintarTramos(r.citadas, htmltext.TramosDeLineas(cita, citadas, enlazar), t.letra(), tinta, v)
 	return cambio
 }
 
@@ -1059,8 +1100,11 @@ func (r *tarjetaRenderer) montar() {
 	for _, l := range r.sub {
 		r.objetos = append(r.objetos, l)
 	}
-	r.objetos = append(r.objetos, r.botonPlano)
+	r.objetos = append(r.objetos, r.flecha, r.botonPlano)
 	r.objetos = append(r.objetos, r.avisos.objetos()...)
+	if r.fallo != nil {
+		r.objetos = append(r.objetos, r.fallo)
+	}
 	r.objetos = append(r.objetos, r.avisoCaja.Objetos()...)
 	r.objetos = append(r.objetos, r.avisoIcon.Objeto())
 	for _, l := range r.aviso {

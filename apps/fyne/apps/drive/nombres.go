@@ -39,15 +39,9 @@ type NombreNuevo struct {
 	Problema string
 }
 
-// nombreLibre es `freePrivateDriveName` de la web: «Informe.odt», «Informe (2).odt»… La
-// de Docus (`guardardrive.NombreLibre`) es la misma, pero traerla mete el repositorio
-// cifrado en Sytue Office.
+// nombreLibre es `freePrivateDriveName` de la web: «Informe.odt», «Informe (2).odt», etc.
 func nombreLibre(nombre string, cogidos map[string]bool) string {
-	base, ext := partirNombre(nombre, false)
-	for n := 2; cogidos[nombre]; n++ {
-		nombre = fmt.Sprintf("%s (%d)%s", base, n, ext)
-	}
-	return nombre
+	return storage.FreeDriveName(nombre, func(otro string) bool { return cogidos[otro] })
 }
 
 // partirNombre separa «acta.final.pdf» en «acta.final» y «.pdf»; una carpeta no tiene

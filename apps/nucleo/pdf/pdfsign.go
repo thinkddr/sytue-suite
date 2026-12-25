@@ -102,6 +102,10 @@ type OpcionesFirma struct {
 	Rect   [4]float64
 	// Trazos dibuja la rúbrica dentro del recuadro, si se quiere las dos cosas.
 	Trazos [][][2]float64
+	// TodasLasPaginas repite el recuadro en las de Paginas («1-3,7», «:pares»; vacío, todas): la
+	// firma va en la primera y las demás llevan una copia de su dibujo (pdffirmapaginas.go).
+	TodasLasPaginas bool
+	Paginas         string
 
 	// Bloquear CERTIFICA el documento: después de esta firma, cualquier cambio
 	// lo invalida y el lector lo dice. Es el /DocMDP del PDF con /P 1, la firma
@@ -139,6 +143,9 @@ type OpcionesFirma struct {
 	subFiltro    pdfName
 	permisos     int
 	cerrojoTotal bool
+
+	// copias es dónde va otra vez el dibujo (conCopias).
+	copias []lugarDeFirma
 }
 
 var (
@@ -158,6 +165,10 @@ func FirmarConCertificadoPDF(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 	if doc.conservaFirmas() {
 		return nil, fmt.Errorf("%w: no se puede firmar anexando y reescribirlo borraría las firmas que ya tiene",
 			ErrInvalidaFirmas)
+	}
+	opts, err := doc.conCopias(opts)
+	if err != nil {
+		return nil, err
 	}
 	cadena, clave, err := cargarIdentidadDe(opts)
 	if err != nil {
@@ -370,23 +381,21 @@ func ensamblarConHuecoDeFirma(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 	numSig := e.reservar()
 	e.cuerpos[numSig-1] = objetoSalida{valor: dictDeFirma(opts)}
 
-	numCampo := e.reservar()
+	numCampo, nombre := e.reservar(), nombreDeCampoLibre(doc)
 	campo := pdfDict{
 		"Type":    pdfName("Annot"),
 		"Subtype": pdfName("Widget"),
 		"FT":      pdfName("Sig"),
-		"T":       cadenaUTF16(nombreDeCampoLibre(doc)),
+		"T":       cadenaUTF16(nombre),
 		"V":       pdfRef{Num: numSig},
 		"F":       int64(4),
 		"Rect":    rectPDF(opts.Rect),
 	}
-	visible := opts.Rect[2]-opts.Rect[0] > 1 && opts.Rect[3]-opts.Rect[1] > 1
-	if visible {
+	poner := func(num int, o objetoSalida) { e.cuerpos[num-1] = o }
+	dibujos := dibujosDeFirma{reservar: e.reservar, poner: poner, letra: escritorDeFuente{e}}
+	if opts.visible() {
 		giro := doc.paginas[opts.Pagina].Rotacion
-		ap := aparienciaDerecha(opts, giro, escritorDeFuente{e})
-		numAp := e.reservar()
-		e.cuerpos[numAp-1] = ap
-		campo["AP"] = pdfDict{"N": pdfRef{Num: numAp}}
+		campo["AP"] = pdfDict{"N": dibujos.de(opts, giro)}
 		if giro != 0 {
 			campo["MK"] = pdfDict{"R": int64(giro)}
 		}
@@ -404,9 +413,17 @@ func ensamblarConHuecoDeFirma(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
 	// tuviera, y el campo en el /AcroForm del documento, detrás de sus campos. Las
 	// dos listas pueden venir por referencia: antes se tomaban por vacías y la
 	// página se quedaba sin sus anotaciones y el formulario sin sus campos.
-	pp := &e.pendientes[opts.Pagina]
-	pp.dict["Annots"] = append(e.arrayDeSalida(pp.dict["Annots"]), pdfRef{Num: numCampo})
-	e.reserializarPendiente(pp)
+	enPagina := func(n, num int) {
+		pp := &e.pendientes[n]
+		pp.dict["Annots"] = append(e.arrayDeSalida(pp.dict["Annots"]), pdfRef{Num: num})
+		e.reserializarPendiente(pp)
+	}
+	enPagina(opts.Pagina, numCampo)
+	for _, l := range opts.copias {
+		c, num := opts.en(l), e.reservar()
+		poner(num, objetoSalida{valor: copiaDeFirma(c, nombre, dibujos.de(c, doc.paginas[c.Pagina].Rotacion))})
+		enPagina(c.Pagina, num)
+	}
 
 	e.ConservarFormulario(doc)
 	if e.extrasCatalogo == nil {
@@ -499,6 +516,8 @@ func aparienciaVacia() objetoSalida {
 	}
 }
 
+const firmadoPor = "Firmado por "
+
 // objetoAparienciaFirma dibuja el recuadro visible: la rúbrica si la hay, el
 // nombre y la fecha. Va con la Liberation Sans incrustada: con la Helvetica del
 // visor, el nombre de «Νίκος» o «Łukasz» salía en «?», y un PDF/A firmado llevaba
@@ -523,7 +542,7 @@ func objetoAparienciaFirma(opts OpcionesFirma, w pdffuente.Escritor) objetoSalid
 		b.WriteString("S\n")
 	}
 	letra := nuevaLetraAnot()
-	firmante := letra.conInterrogantes("Firmado por " + opts.Nombre)
+	firmante := letra.conInterrogantes(firmadoPor + opts.Nombre)
 	tam := 7.0
 	if em := letra.ancho(firmante, 1); em > 0 {
 		tam = min(tam, max((ancho-8)/em, 3))

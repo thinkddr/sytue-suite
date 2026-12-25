@@ -70,6 +70,9 @@ func (d *destinos) listar(ctx context.Context, dir string) ([]Elemento, error) {
 func (d *destinos) choques(ctx context.Context, entradas []Entrada) (choca []*Elemento, cuantas int, err error) {
 	choca = make([]*Elemento, len(entradas))
 	for i, e := range entradas {
+		if e.SoloCarpeta {
+			continue
+		}
 		els, err := d.listar(ctx, strings.Trim(e.Dir, "/"))
 		if err != nil {
 			return nil, 0, err
@@ -106,9 +109,23 @@ func (p *Pantalla) decidirRepetidos(carpeta string, entradas []Entrada) ([]Entra
 	}
 	out := make([]Entrada, 0, len(entradas))
 	var paraTodos *decision
+	// Lo que ya va en este lote: dos que en el disco se distinguen y en Drive no (la tilde
+	// en una pieza y en dos, una barra invertida) no se pisan.
+	puestos := map[string]bool{}
+	poner := func(e Entrada) {
+		dir := strings.Trim(e.Dir, "/")
+		if !e.SoloCarpeta && puestos[dir+"/"+e.nombre()] {
+			e.Como = nombreLibre(e.nombre(), nombresDe(d.hay[dir]))
+		}
+		if !e.SoloCarpeta {
+			puestos[dir+"/"+e.nombre()] = true
+			d.hay[dir] = append(d.hay[dir], Elemento{Nombre: e.nombre()})
+		}
+		out = append(out, e)
+	}
 	for i, e := range entradas {
 		if choca[i] == nil {
-			out = append(out, e)
+			poner(e)
 			continue
 		}
 		restantes--
@@ -123,11 +140,9 @@ func (p *Pantalla) decidirRepetidos(carpeta string, entradas []Entrada) ([]Entra
 			cerrar([]Entrada{e})
 			continue
 		case guardarAmbos:
-			dir := strings.Trim(e.Dir, "/")
-			e.Como = nombreLibre(e.nombre(), nombresDe(d.hay[dir]))
-			d.hay[dir] = append(d.hay[dir], Elemento{Nombre: e.Como})
+			e.Como = nombreLibre(e.nombre(), nombresDe(d.hay[strings.Trim(e.Dir, "/")]))
 		}
-		out = append(out, e)
+		poner(e)
 	}
 	return out, nil
 }

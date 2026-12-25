@@ -63,9 +63,9 @@ func TestFormulasBloqueadasSiguenALaHojaQueSeMueve(t *testing.T) {
 		{"insertar una fila en Ventas sin proteger", nil, ventasFilaT, resumenMovidoT},
 		{"insertar con el permiso de Ventas", mj{"insertRows": true}, ventasFilaT, resumenMovidoT},
 		{
-			"borrar la fila 4: la celda suelta pasa a #¡REF! y el rango encoge", nil,
+			"borrar la fila 4: la celda suelta pasa a #REF! y el rango encoge", nil,
 			mj{"B4": "20"},
-			mj{"A1": "=#¡REF!", "A2": "<b>=SUM(ventas!B4:B4)*A9</b>", "A3": "=#¡REF!", "A4": "=Hoja2!B4", "B1": "=Ventas!B4"},
+			mj{"A1": "=#REF!", "A2": "<b>=SUM(ventas!B4:B4)*A9</b>", "A3": "=#REF!", "A4": "=Hoja2!B4", "B1": "=Ventas!B4"},
 		},
 		{
 			"insertar dos columnas antes de la B", nil,

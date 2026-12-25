@@ -22,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -170,6 +171,7 @@ type VistaLlamada struct {
 	objetosBase                int
 	barraEstrecha              bool
 	objetos                    []fyne.CanvasObject
+	miniatura                  string // lo que hay puesto en la miniatura (miniatura.go)
 }
 
 var _ fyne.Widget = (*VistaLlamada)(nil)
@@ -553,6 +555,7 @@ func (v *VistaLlamada) construirBarra() {
 	botones = append(botones, salir)
 	v.barra.Objects = botones
 	v.barra.Refresh()
+	v.refrescarMiniatura()
 }
 
 // ---- La tesela ----
@@ -872,7 +875,11 @@ func (sa *Sala) abrirLlamada(titulo, canal string, obtener func(context.Context)
 	)
 	pa := &previaAntesala{sa: sa, a: a, w: w}
 	pa.preparar()
+	// Media hora hablando sin mover el ratón no puede apagar la pantalla.
+	ventanas.PantallaEncendida(fyne.CurrentApp(), "llamada", true)
 	w.SetOnClosed(func() {
+		ventanas.PantallaEncendida(fyne.CurrentApp(), "llamada", false)
+		ventanas.Cerrada(w)
 		cancelarLlamada()
 		pa.soltar()
 		if parar != nil {
@@ -995,7 +1002,7 @@ func (sa *Sala) abrirLlamada(titulo, canal string, obtener func(context.Context)
 	}
 	a.AlEntrar = entrar
 	w.SetContent(a)
-	w.Resize(fyne.NewSize(AnchoAntesala+2*CanalonAntesala, 600))
+	ventanas.Recordar(w, "llamada", fyne.NewSize(AnchoAntesala+2*CanalonAntesala, 600))
 	w.Show()
 }
 

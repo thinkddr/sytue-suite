@@ -156,7 +156,7 @@ func TestSiElDriveCifradoNoAbreSeDiceYSeReintenta(t *testing.T) {
 	esperar(t, "abierto más tarde, no se leyó", func() bool {
 		return !a.cif.cargando && a.cif.fallo == "" && len(a.cif.indice.Fotos) == 1
 	})
-	if b := rotulosDeBotones(a.seccionCifradas()); len(b) != 0 || pedidas.Load() != 2 {
+	if b := rotulosDeBotones(a.seccionCifradas()); !slices.Equal(b, []string{a.v.Traduce("gallery.encrypted.hideNote")}) || pedidas.Load() != 2 {
 		t.Fatalf("abierto: botones %q, pedidas %d", b, pedidas.Load())
 	}
 }
@@ -425,7 +425,7 @@ func TestAlbumesCifradosDesdeLaApp(t *testing.T) {
 	a.ruta = RutaAlbumes
 
 	a.elegirAlbumCifrado(album.ID)
-	seccion := a.seccionAlbumesCifrados()
+	seccion := a.seccionAlbumesCifrados("")
 	textos := textosDePantalla(seccion)
 	if !slices.Contains(textos, "Viaje cifrado") || !slices.Contains(textos, a.v.Traduce("gallery.encrypted.albumEmpty")) || !compacto(seccion) {
 		t.Fatalf("sección = %q", textos)
@@ -441,7 +441,7 @@ func TestAlbumesCifradosDesdeLaApp(t *testing.T) {
 	if versiones := almacen.ficheros[foto.Fichero.ID].Version; versiones != 1 {
 		t.Fatal("meterla en un álbum no toca la foto", versiones)
 	}
-	textos = textosDePantalla(a.seccionAlbumesCifrados())
+	textos = textosDePantalla(a.seccionAlbumesCifrados(""))
 	if slices.Contains(textos, a.v.Traduce("gallery.encrypted.albumEmpty")) {
 		t.Fatalf("el álbum ya tiene la foto: %q", textos)
 	}

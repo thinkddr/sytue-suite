@@ -44,3 +44,7 @@ Website = "https://sytue.eu"
   # al proyecto de Xcode, y empaquetar.sh (derechos-tienda, derechos-archivos), el grupo
   # de llavero que comparten la app y la extensión.
   archivos = "si"
+  # El menú Servicios de macOS: subir ficheros desde el Finder (`servicios_apple`).
+  servicios = "subir"
+  # «Enviar a» del Explorador de Windows: sube los ficheros elegidos (`nsis_integracion`).
+  enviar_a = "si"

@@ -45,7 +45,9 @@ func (a *App) marcas() *marcas {
 		return &a.uno.marcas
 	case RutaAlbumes:
 		return &a.cif.marcas
-	case RutaPapelera, RutaRepetidas, RutaParecidas, RutaCerca, RutaPublica, RutaCompartidos, RutaCompartido:
+	case RutaPapelera:
+		return &a.pap.marcas
+	case RutaRepetidas, RutaParecidas, RutaCerca, RutaPublica, RutaCompartidos, RutaCompartido:
 	}
 	return &marcas{}
 }
@@ -55,9 +57,11 @@ func (a *App) marcas() *marcas {
 func (a *App) fotosALaVista() []api.Photo {
 	switch a.ruta {
 	case RutaAlbum:
-		return a.uno.fotos
+		return a.visiblesDelAlbum()
 	case RutaAlbumes:
 		return a.fotosAlbumCifrado()
+	case RutaPapelera:
+		return a.pap.fotos
 	default:
 		return a.lineaMezclada()
 	}
@@ -85,8 +89,8 @@ func (a *App) seleccionarDesde(id string) {
 		m.seleccion[id] = true
 	}
 	a.pintar()
-	if a.ruta != RutaAlbumes { // los cifrados ya están en el índice
-		a.conAlbumes(func([]api.Album) { a.pintar() })
+	if a.ruta != RutaAlbumes && a.ruta != RutaPapelera { // los cifrados ya están en el índice
+		a.conAlbumes(func(albumesDelMenu) {}) // que el menú de la barra los encuentre ya
 	}
 }
 

@@ -73,13 +73,16 @@ test('el motor manda bytes (no cadenas) y una COPIA del PDF; los errores son Err
   expect(pedido[0]!.pdf).not.toBe(pdf);
   expect(pedido[0]!.pdf).toEqual(pdf);
 
-  expect(await motor.render('d1', '1-2', 1, 'solo-pagina')).toEqual({ 1: '<svg/>', 2: '<svg/>' });
+  const como = { anotaciones: 'solo-pagina', lineas: 'finas' } as const;
+  expect(await motor.render('d1', '1-2', 1, como)).toEqual({ 1: '<svg/>', 2: '<svg/>' });
   expect(pedido[1]!.campos).toBeInstanceOf(Uint8Array);
   expect(JSON.parse(texto(pedido[1]!.campos))).toEqual({
     paginas: '1-2',
     escala: '1',
-    anotaciones: 'solo-pagina',
+    ...como,
   });
+  await motor.render('d1', '1-2', 2, { pintada: '1' });
+  expect(JSON.parse(texto(pedido.pop()!.campos))).toMatchObject({ escala: '2', pintada: '1' });
 
   const anotado = await motor.anotar('d1', { op: 'poner', anotaciones: '[]' }, 'Ana');
   expect(anotado).toMatchObject({ tipo: 'application/pdf', pdfa: 'perdido' });
@@ -157,6 +160,15 @@ function motorQueApunta() {
       }),
       Promise.resolve(edicion)
     ),
+    crear: (op, ficheros) => (
+      llamadas.push({
+        que: 'crear',
+        docs: [],
+        campos: { op },
+        bytes: ficheros.map((f) => texto(f)).join(),
+      }),
+      Promise.resolve({ ...edicion, datos: bytes('%PDF-pegado'), letrasPerdidas: true })
+    ),
     paginas: (docs, campos, fichero) => (
       llamadas.push({
         que: 'paginas',
@@ -225,10 +237,14 @@ test('aplicar en el dispositivo es la tabla del BFF: operación, campo de datos 
   const relleno = await aplicarEnDispositivo({
     ...base,
     abrirOtro,
-    cuerpo: { op: 'rellenar', datos: { nombre: 'Ana' } },
+    cuerpo: { op: 'rellenar', datos: { nombre: 'Ana' }, campos: { ocultar: '{"nif":true}' } },
   });
   expect(relleno.copia).toBe(false);
-  expect(llamadas[1]!.campos).toEqual({ op: 'rellenar', valores: '{"nombre":"Ana"}' });
+  expect(llamadas[1]!.campos).toEqual({
+    op: 'rellenar',
+    valores: '{"nombre":"Ana"}',
+    ocultar: '{"nif":true}',
+  });
 
   // Organizar deja SIEMPRE copia, con la palabra acotada como en el BFF.
   const girado = await aplicarEnDispositivo({
@@ -254,14 +270,26 @@ test('aplicar en el dispositivo es la tabla del BFF: operación, campo de datos 
     cuerpo: { op: 'paginas', campos: { op: 'combinar' }, rutas: ['/A.pdf', ' ', '/B.pdf'] },
   });
   expect(llamadas[3]!.docs).toEqual(['d1', 'o1', 'o2']);
+  expect(llamadas[3]!.campos).toEqual({ op: 'combinar' });
   expect(cerrados).toEqual(['o1', 'o2']);
 
   await aplicarEnDispositivo({
     ...base,
     abrirOtro,
-    cuerpo: { op: 'comprimir', campos: { nivel: 'fuerte', invalidar_firmas: '1' } },
+    cuerpo: {
+      op: 'comprimir',
+      campos: { nivel: 'a-medida', invalidar_firmas: '1' },
+      datos: { quitar: ['capas'] },
+    },
   });
-  expect(llamadas[4]!.campos).toEqual({ op: 'comprimir', nivel: 'fuerte', invalidar_firmas: '1' });
+  // Con el nombre del fichero, que es el título de la copia para imprenta si no hay otro.
+  expect(llamadas[4]!.campos).toEqual({
+    op: 'comprimir',
+    nivel: 'a-medida',
+    cambio: '{"quitar":["capas"]}',
+    invalidar_firmas: '1',
+    nombre: base.nombre,
+  });
 
   // El resumen de los comentarios es otro documento.
   const resumen = { op: 'resumen-comentarios', campos: { agrupar: 'autor' } };
@@ -506,6 +534,8 @@ test('el motor manda la imagen y el XFDF como bytes, y lee las lecturas como JSO
           xmp: true,
           reemplazos: 3,
           letras_sustituidas: 2,
+          letras_perdidas: true,
+          letras_como_texto: 4,
           imagenes_quitadas: 1,
           con_color: '1-2',
           escaneos: { escaneadas: '1-4', enderezadas: '2', limpias: '1-3' },
@@ -519,12 +549,20 @@ test('el motor manda la imagen y el XFDF como bytes, y lee las lecturas como JSO
     xmp: true,
     reemplazos: 3,
     letrasSustituidas: 2,
+    letrasComoTexto: 4,
     imagenesQuitadas: 1,
     conColor: '1-2',
     escaneos: { enderezadas: '2', limpias: '1-3' },
   });
   expect(pedido[0]!.imagen).toEqual(imagen);
   expect(pedido[0]!.imagen).not.toBe(imagen);
+  const letrasPerdidas = (await motor.crear('texto-a-pdf', [bytes('Hola')])).letrasPerdidas;
+  expect(letrasPerdidas).toBe(true);
+  expect(pedido.pop()).toEqual({
+    operation: 'pdf.crear',
+    op: 'texto-a-pdf',
+    ficheros: [{ datos: bytes('Hola') }],
+  });
   await motor.formulario('d1', { op: 'importar-datos' }, 'a.pdf', bytes('<xfdf/>'));
   expect(texto(pedido[1]!.datos)).toBe('<xfdf/>');
   expect(await motor.comparar('d1', 'd2', { modo: 'texto' })).toEqual({
@@ -545,6 +583,23 @@ test('el motor manda la imagen y el XFDF como bytes, y lee las lecturas como JSO
   expect(texto(await motor.multimedia('d1', '0.2'))).toBe('<factura/>');
   expect(pedido[6]).toMatchObject({ operation: 'pdf.adjunto', doc: 'd1', multimedia: '0.2' });
   expect(pedido[6]).not.toHaveProperty('nombre');
+});
+
+test('la página pintada, para imprimirla como imagen, también se pide aquí', async () => {
+  const { motor } = motorQueApunta();
+  const pedidas: unknown[][] = [];
+  motor.render = async (...x) => (pedidas.push(x.slice(1)), { 1: '<svg/>' });
+  const f = fuenteLocal({
+    motor,
+    repositorio: {} as never,
+    signal: new AbortController().signal,
+    pdf: { ruta: '/a.pdf', nombre: 'a.pdf' } as never,
+    datos: bytes('%PDF'),
+    autor: 'Ana',
+  });
+  await f.contenido();
+  await f.render('1', 2, undefined, { pintada: '1' });
+  expect(pedidas.at(-1)).toEqual(['1', 2, { pintada: '1' }]);
 });
 
 test('lo que hay en unas páginas se le pregunta al motor de aquí', async () => {
@@ -583,18 +638,34 @@ test('lo que hay en unas páginas se le pregunta al motor de aquí', async () =>
   // Los títulos y lo que ocupa, también.
   expect(await f.proponerIndice()).toEqual(hay as never);
   expect(await f.acciones()).toEqual(hay as never);
+  expect(await f.censuraPendiente()).toEqual(hay as never);
   expect(await f.articulos()).toEqual(hay as never);
   expect(await f.destinos()).toEqual(hay as never);
   expect(await f.espacio()).toEqual(hay as never);
   expect(await f.fuentes()).toEqual(hay as never);
-  expect(llamadas.slice(-6).map((x) => x.campos.op)).toEqual([
+  expect(llamadas.slice(-7).map((x) => x.campos.op)).toEqual([
     'proponer-indice',
     'acciones',
+    'censura-pendiente',
     'articulos',
     'destinos',
     'espacio',
     'fuentes',
   ]);
+  expect(await f.proponerDivision({ por: 'blancas' })).toEqual(hay as never);
+  expect(llamadas.at(-1)!.campos).toEqual({
+    op: 'proponer-division',
+    division: '{"por":"blancas"}',
+  });
+  const fichero = await f.exportar('2-3', { formato: 'pptx', sin_imagenes: true });
+  expect(JSON.parse(await fichero.text())).toEqual(hay);
+  expect(llamadas.at(-1)!.campos).toEqual({
+    op: 'exportar',
+    paginas: '2-3',
+    exportar: '{"formato":"pptx","sin_imagenes":true}',
+  });
+  expect(await f.optimizable()).toEqual(hay as never);
+  expect(llamadas.at(-1)).toMatchObject({ que: 'herramienta', campos: { op: 'optimizable' } });
   expect(await f.contar('2', 'uno')).toEqual(hay as never);
   expect(llamadas.at(-1)!.campos).toEqual({ op: 'contar', paginas: '2', texto: 'uno' });
   await f.textoMarcado({ formato: 'md', idioma: 'es', rotulos: '{}' }).catch(() => undefined);
@@ -615,8 +686,8 @@ test('comparar con otro, de la bóveda o del equipo, lo abre una vez y lo cierra
     hecho.push(`${a} ${b} ${JSON.stringify(campos)}`);
     return Promise.resolve({ iguales: true } as never);
   };
-  motor.render = (doc, paginas, escala, _ver, firma) => {
-    hecho.push(`dibuja ${doc} ${paginas} ${escala} ${firma ?? ''}`.trim());
+  motor.render = (doc, paginas, escala, { firma, lineas = '' } = {}) => {
+    hecho.push(`dibuja ${doc} ${paginas} ${escala} ${firma || lineas}`.trim());
     return Promise.resolve({ '1': '<svg/>' });
   };
   motor.cerrar = (doc) => Promise.resolve(void hecho.push(`cierra ${doc}`));
@@ -685,7 +756,12 @@ test('comparar con otro, de la bóveda o del equipo, lo abre una vez y lo cierra
   expect((await firmado.comparar()).otro).toEqual({ paginas: [{ numero: 1 }] } as never);
   await firmado.render('1', 1);
   firmado.soltar();
-  expect(hecho).toEqual(['%PDF %PDF {"modo":"lado","firma":"2"}', 'dibuja %PDF 1 1 2']);
+  await f.render('2', 1, 'mía', { lineas: 'finas' });
+  expect(hecho).toEqual([
+    '%PDF %PDF {"modo":"lado","firma":"2"}',
+    'dibuja %PDF 1 1 2',
+    'dibuja %PDF 2 1 finas',
+  ]);
   await f.cerrar();
 });
 
@@ -812,6 +888,7 @@ test('varios pasos sobre uno de la bóveda no salen de aquí, y dejan una copia 
     return Promise.resolve({ datos: bytes('%PDF-nuevo'), tipo: 'application/pdf' });
   };
   const subidos: [string, string, string][] = [];
+  const tipos: [string, string][] = [];
   const pdfs = [
     { id: 'u', name: '10.pdf', size_bytes: 3, folder_id: 'otra' },
     { id: 'd', name: '9.pdf', size_bytes: 3, folder_id: 'otra' },
@@ -833,8 +910,9 @@ test('varios pasos sobre uno de la bóveda no salen de aquí, y dejan una copia 
         await sink.write(bytes(`%${id}%`));
         await sink.commit();
       },
-      upload: async (carpeta: string, nombre: string, _tipo: string, datos: Blob) => {
+      upload: async (carpeta: string, nombre: string, tipo: string, datos: Blob) => {
         subidos.push([carpeta, nombre, await datos.text()]);
+        tipos.push([tipo, datos.type]);
         return { id: 'nuevo', name: nombre };
       },
     } as never,
@@ -887,6 +965,28 @@ test('varios pasos sobre uno de la bóveda no salen de aquí, y dejan una copia 
   ]);
   const nada = await f.encadenar({ ruta: '/no.pdf', pasos, sufijo: 'x' }).catch((x: unknown) => x);
   expect((nada as ErrorPDF).codigo).toBe('download_failed');
+  // Exportado, la copia es de su formato: en unos pasos y suelto.
+  motor.editar = (doc, campos) => {
+    llamadas.push({ que: 'editar', docs: [doc], campos });
+    return Promise.resolve({ datos: bytes('PK'), tipo: 'ms/word' });
+  };
+  subidos.length = tipos.length = llamadas.length = 0;
+  const exportar = { op: 'exportar', datos: { formato: 'docx' } };
+  await f.encadenar({ ruta: '/Casos/9.pdf', pasos: [exportar], sufijo: 'x' });
+  await f.contenido();
+  expect((await f.aplicar({ ...exportar, sufijo: 'y' })).path).toBe('/a (y).docx');
+  expect(subidos).toEqual([
+    ['otra', '9 (x).docx', 'PK'],
+    ['raiz', 'a (y).docx', 'PK'],
+  ]);
+  expect(tipos).toEqual([
+    ['ms/word', 'ms/word'],
+    ['ms/word', 'ms/word'],
+  ]);
+  expect(llamadas.map((x) => x.campos)).toEqual([
+    { op: 'exportar', exportar: '{"formato":"docx","nombres":{"documento":"9"}}' },
+    { op: 'exportar', exportar: '{"formato":"docx"}' },
+  ]);
   // Buscar en otro lo abre, le pregunta y lo cierra, también si falla.
   abre.length = llamadas.length = 0;
   let falla = false;
@@ -909,8 +1009,9 @@ test('varios pasos sobre uno de la bóveda no salen de aquí, y dejan una copia 
   expect(llamadas.map((x) => x.campos)).toEqual(
     Array(2).fill({ op: 'buscar-zonas', busqueda: JSON.stringify(busqueda) }),
   );
-  expect(cerrados).toEqual(abiertos);
+  // El que se está viendo se cierra con el estudio.
   await f.cerrar();
+  expect(cerrados.toSorted()).toEqual(abiertos.toSorted());
 });
 
 test('lo que no se hace en el dispositivo se dice, sin llamar al motor', async () => {
@@ -968,4 +1069,61 @@ test('el motor se carga solo en el estudio de la bóveda, y solo al abrir', asyn
   // El estudio del servidor ni lo conoce.
   for (const f of ['../PdfApp.tsx', '../Paneles.tsx', '../Barra.tsx'])
     expect(await fuente(f)).not.toContain('motorPdf');
+});
+
+test('en la bóveda se combina también lo pegado, cada uno con su marcador', async () => {
+  const { motor, llamadas, cerrados } = motorQueApunta();
+  const traidos: string[] = [];
+  const prestados: Uint8Array[] = [];
+  const { abrir } = motor;
+  motor.abrir = (pdf, clave) => (prestados.push(pdf), traidos.push(texto(pdf)), abrir(pdf, clave));
+  const pedir = (rutas: unknown[]) =>
+    aplicarEnDispositivo({
+      motor,
+      doc: 'd1',
+      nombre: 'Acta.pdf',
+      autor: 'Ana',
+      abrirOtro: (ruta) => motor.abrir(bytes(ruta)).then((a) => a.doc),
+      cuerpo: {
+        op: 'paginas',
+        campos: { op: 'combinar' },
+        rutas,
+        marcadores: ['Acta', 'Nada', 'Pegado', ''],
+      },
+    });
+  await pedir([' ', { pdf: btoa('%PDF-pegado') }, '/B.pdf']);
+  expect(traidos).toEqual(['%PDF-pegado', '/B.pdf']);
+  expect(prestados[0]!.every((b) => b === 0)).toBe(true); // abierto, no se queda en claro
+  expect(llamadas[0]).toMatchObject({
+    docs: ['d1', 'o1', 'o2'],
+    campos: { op: 'combinar', marcadores: '["Acta","Pegado",""]' },
+  });
+  expect(cerrados).toEqual(['o1', 'o2']);
+  await expect(pedir(['/A.pdf', { pdf: '%%' }])).rejects.toMatchObject({
+    codigo: 'bad_attachment',
+  });
+  expect(cerrados).toEqual(['o1', 'o2', 'o3']);
+});
+
+test('lo copiado se hace PDF en el dispositivo, sin el servidor', async () => {
+  const { motor, llamadas } = motorQueApunta();
+  const f = fuenteLocal({
+    motor,
+    repositorio: {} as never,
+    signal: new AbortController().signal,
+    pdf: { ruta: '/a.pdf', nombre: 'a.pdf' } as never,
+    datos: bytes('%PDF'),
+    autor: 'Ana',
+  });
+  const hecho = await f.hacerPdf({ texto: 'Hola 🎉' });
+  expect([await hecho.pdf.text(), hecho.incompleto]).toEqual(['%PDF-pegado', true]);
+  await f.hacerPdf({ imagenes: [new File(['una'], ''), new File(['dos'], '')] });
+  expect(llamadas.map((l) => [l.campos.op, l.bytes])).toEqual([
+    ['texto-a-pdf', 'Hola 🎉'],
+    ['imagenes-a-pdf', 'una,dos'],
+  ]);
+  const pdf = new File(['%PDF'], 'a.pdf');
+  expect(await f.hacerPdf({ pdf })).toEqual({ pdf, incompleto: false });
+  await expect(f.hacerPdf({ imagenes: [] })).rejects.toThrow('vacio');
+  expect(llamadas.length).toBe(2);
 });

@@ -31,10 +31,11 @@ type Lote struct {
 	AlTodas, AlInvertir func()
 
 	// ClaveAlbum es el rótulo del menú de álbumes («Añadir a un álbum», «Pasar a otro
-	// álbum»); "", no hay menú. Albumes son los del servidor y Cifrados los de la bóveda;
-	// nil, todavía sin pedir.
+	// álbum»); "", no hay menú. PedirAlbumes da los del servidor, que se piden al abrirlo, y
+	// Cifrados son los de la bóveda.
 	ClaveAlbum        string
-	Albumes, Cifrados []api.Album
+	PedirAlbumes      func(mostrar func(albumesDelMenu))
+	Cifrados          []api.Album
 	AlNuevoAlbum      func()
 	AlAnyadirA        func(api.Album)
 	AlNuevoCifrado    func()
@@ -60,10 +61,26 @@ type Lote struct {
 	// HayAjustes es que se han copiado los de una foto y se pueden pegar.
 	HayAjustes                                        bool
 	AlGirar, AlCopiar, AlPegar, AlPegarTodo, Comparar func()
+	// AlEtiquetar suma etiquetas a las marcadas.
+	AlEtiquetar func()
 
 	// AlQuitar las saca del álbum y ocupa el sitio de lo que destruye, en el extremo: con
 	// él, AlTirar pasa a «Más acciones».
 	AlQuitar, AlTirar func()
+
+	// AlRestaurar y AlPurgar son las dos de la papelera.
+	AlRestaurar, AlPurgar func()
+}
+
+// delExtremo es lo que las quita: del álbum, a la papelera o, desde ella, para siempre.
+func (l Lote) delExtremo() (iconos.Icono, string, func()) {
+	switch {
+	case l.AlPurgar != nil:
+		return iconos.Papelera, "trash.purge", l.AlPurgar
+	case l.AlQuitar != nil:
+		return iconos.Menos, "albums.remove", l.AlQuitar
+	}
+	return iconos.Papelera, "viewer.delete", l.AlTirar
 }
 
 // barraSeleccion es el `Toolbar` del modo selección: `bg-surface-raised border rounded-md
@@ -120,9 +137,13 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 		// «¿A qué álbum van?» es UN menú, con el nuevo arriba.
 		var album *ui.Boton
 		album = boton(l.ClaveAlbum, iconos.Album, func() {
-			if elems := menuDeAlbumes(v, l); len(elems) > 0 {
-				mostrarMenu(v.Traduce(l.ClaveAlbum), album, elems)
+			pedir := l.PedirAlbumes
+			if pedir == nil || l.Suyas == 0 {
+				pedir = func(mostrar func(albumesDelMenu)) { mostrar(albumesDelMenu{}) }
 			}
+			abrirMenuDeAlbumes(v.Traduce(l.ClaveAlbum), album, pedir, func(al albumesDelMenu, reintentar func()) []fyne.CanvasObject {
+				return menuDeAlbumes(v, l, al, reintentar)
+			})
 		})
 		album.Cargando = l.EnCurso == "album" || l.EnCurso == "pasar"
 		hijos = append(hijos, album)
@@ -141,9 +162,16 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 		favoritas.Cargando = l.EnCurso == "favorita"
 		hijos = append(hijos, favoritas)
 	}
-	descargar := boton("gallery.downloadSelected", iconos.Descargar, l.AlDescargar)
-	descargar.Cargando = l.EnCurso == "descargar"
-	hijos = append(hijos, descargar)
+	if l.AlRestaurar != nil {
+		restaurar := boton("trash.restore", iconos.Deshacer, l.AlRestaurar)
+		restaurar.Cargando = l.EnCurso == "restaurar"
+		hijos = append(hijos, restaurar)
+	}
+	if l.AlDescargar != nil {
+		descargar := boton("gallery.downloadSelected", iconos.Descargar, l.AlDescargar)
+		descargar.Cargando = l.EnCurso == "descargar"
+		hijos = append(hijos, descargar)
+	}
 	if l.AlSistema != nil {
 		b := boton(l.ClaveSistema, iconos.Dispositivo, l.AlSistema)
 		b.Inerte = inerte || l.Suyas == 0
@@ -162,11 +190,7 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 	mas = mando(iconos.Puntos, "gallery.more", func() { mostrarMenu(v.Traduce("gallery.more"), mas, masAcciones(v, l)) })
 	hijos = append(hijos, mas)
 
-	icono, clave, al := iconos.Papelera, "viewer.delete", l.AlTirar
-	if l.AlQuitar != nil {
-		icono, clave, al = iconos.Menos, "albums.remove", l.AlQuitar
-	}
-	tirar := mando(icono, clave, al)
+	tirar := mando(l.delExtremo())
 	tirar.Inerte = inerte
 	tirar.FondoEncima, tirar.TrazoEncima = "bg-subtle", "danger-text" // `tone="danger"`
 	hijos = append(hijos, filete(v), tirar)
@@ -185,27 +209,28 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 
 // menuDeAlbumes son los del servidor si hay marcada alguna suya y los cifrados si hay
 // alguna cifrada: una foto no cabe en el álbum de la otra clase.
-func menuDeAlbumes(v Vista, l Lote) []fyne.CanvasObject {
+func menuDeAlbumes(v Vista, l Lote, suyos albumesDelMenu, reintentar func()) []fyne.CanvasObject {
 	var elems []fyne.CanvasObject
-	seccion := func(ic iconos.Icono, nuevo string, alNuevo func(), albumes []api.Album, alElegir func(api.Album)) {
+	seccion := func(ic iconos.Icono, nuevo string, alNuevo func(), albumes albumesDelMenu, alElegir func(api.Album)) {
 		if len(elems) > 0 {
 			elems = append(elems, ui.NuevoSeparadorMenu())
 		}
 		if alNuevo != nil {
 			elems = append(elems, ui.NuevoElementoMenu(v.Traduce(nuevo), iconos.Mas, alNuevo))
-			if len(albumes) > 0 {
-				elems = append(elems, ui.NuevoSeparadorMenu())
-			}
 		}
-		for _, a := range albumes {
-			elems = append(elems, ui.NuevoElementoMenu(a.Rotulo(), ic, func() { alElegir(a) }))
+		filas := filasDeAlbumes(v, albumes, reintentar, func(a api.Album) *ui.ElementoMenu {
+			return ui.NuevoElementoMenu(a.Rotulo(), ic, func() { alElegir(a) })
+		})
+		if alNuevo != nil && len(filas) > 0 {
+			elems = append(elems, ui.NuevoSeparadorMenu())
 		}
+		elems = append(elems, filas...)
 	}
 	if l.Suyas > 0 && l.AlAnyadirA != nil {
-		seccion(iconos.Ninguno, "gallery.newAlbum", l.AlNuevoAlbum, l.Albumes, l.AlAnyadirA)
+		seccion(iconos.Ninguno, "gallery.newAlbum", l.AlNuevoAlbum, suyos, l.AlAnyadirA)
 	}
 	if l.Cifradas > 0 && l.AlAnyadirACifrado != nil {
-		seccion(iconos.Candado, "gallery.encrypted.newAlbum", l.AlNuevoCifrado, l.Cifrados, l.AlAnyadirACifrado)
+		seccion(iconos.Candado, "gallery.encrypted.newAlbum", l.AlNuevoCifrado, albumesDelMenu{Lista: l.Cifrados}, l.AlAnyadirACifrado)
 	}
 	return elems
 }
@@ -229,7 +254,8 @@ func masAcciones(v Vista, l Lote) []fyne.CanvasObject {
 		poner("gallery.pasteSettings", iconos.Clip, l.AlPegar, l.Suyas > 0)
 		poner("gallery.pasteSettingsAll", iconos.Recorte, l.AlPegarTodo, l.Suyas > 0)
 	}
-	poner("gallery.compare", iconos.DosPaginas, l.Comparar, l.Suyas == 2)
+	poner("gallery.tagSelected", iconos.Etiqueta, l.AlEtiquetar, l.Suyas > 0 && l.Describiendo == "")
+	poner("gallery.compare", iconos.DosPaginas, l.Comparar, l.Suyas >= 2 && l.Suyas <= topeComparar)
 	if l.AlDescribir != nil {
 		elems = append(elems, ui.NuevoSeparadorMenu())
 	}
@@ -286,8 +312,9 @@ func (a *App) loteComun(lista []api.Photo) Lote {
 	return l
 }
 
-// conAjustes añade girar y copiar y pegar ajustes.
+// conAjustes añade girar, copiar y pegar ajustes, etiquetar y comparar.
 func (a *App) conAjustes(l Lote) Lote {
+	l.AlEtiquetar, l.Comparar = a.etiquetarSeleccion, a.compararSeleccion
 	l.HayAjustes = a.ajustes != nil
 	l.AlGirar, l.AlCopiar = a.girarSeleccion, a.copiarAjustes
 	l.AlPegar = func() { a.pegarEnSeleccion(false) }
@@ -302,11 +329,10 @@ func (a *App) loteDeGaleria(linea []api.Photo) Lote {
 	l := a.conAjustes(a.loteComun(linea))
 	l.Parcial = !a.g.fin
 	l.ClaveAlbum = "albums.addTo"
-	l.Albumes, l.AlNuevoAlbum, l.AlAnyadirA = a.albumes, a.albumDeLaSeleccion, a.anyadirSeleccionA
+	l.PedirAlbumes, l.AlNuevoAlbum, l.AlAnyadirA = a.conAlbumes, a.albumDeLaSeleccion, a.anyadirSeleccionA
 	l.Cifrados, l.AlAnyadirACifrado = a.albumesCifrados(), a.cifradasAlAlbum
 	l.AlNuevoCifrado = func() { a.nuevoAlbumCifrado(nil, a.cifradasAlAlbum) }
 	l.AlFavoritas = a.favoritasDeLaSeleccion
-	l.Comparar = a.compararSeleccion
 	l.AlDescribir, l.AlParecidas = a.describirSeleccion, a.parecidasALaSeleccion
 	l.AlParar = func() { a.g.parar = true }
 	if a.g.lote != nil {
@@ -321,14 +347,17 @@ func (a *App) loteDeGaleria(linea []api.Photo) Lote {
 }
 
 func (a *App) loteDelAlbum() Lote {
-	l := a.conAjustes(a.loteComun(a.uno.fotos))
-	l.ClaveAlbum, l.AlAnyadirA = "album.moveTo", a.pasarSeleccionA
-	for _, al := range a.albumes {
-		if al.ID != a.uno.id {
-			l.Albumes = append(l.Albumes, al)
-		}
-	}
+	l := a.conAjustes(a.loteComun(a.visiblesDelAlbum()))
+	l.ClaveAlbum, l.PedirAlbumes, l.AlAnyadirA = "album.moveTo", a.sinAlbum(a.uno.id), a.pasarSeleccionA
+	l.AlFavoritas = a.favoritasDeLaSeleccion
 	l.AlQuitar = a.quitarSeleccionDelAlbum
+	return l
+}
+
+func (a *App) loteDePapelera() Lote {
+	l := a.loteComun(a.pap.fotos)
+	l.AlDescargar = nil
+	l.AlRestaurar, l.AlPurgar = a.restaurarSeleccion, a.purgarSeleccion
 	return l
 }
 

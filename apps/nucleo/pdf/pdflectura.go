@@ -63,8 +63,10 @@ type piezaDePagina struct {
 	// punto: es el elemento de una lista, y su signo son los primeros `punto` operadores.
 	conPunto bool
 	punto    int
-	// bloque distingue los párrafos que el editor junta: los de uno van seguidos.
+	// bloque distingue los párrafos que el editor junta: los de uno van seguidos. suyo es el de un
+	// párrafo.
 	bloque int
+	suyo   *bloqueDeTexto
 	// alPie distingue el pie de la cabecera, en lo que se repite en cada página.
 	alPie bool
 	// De una celda: cuántas filas y columnas ocupa. Existe aunque no tenga nada.
@@ -101,19 +103,21 @@ type lecturaDePagina struct {
 
 // leerPagina la lee. No dice aún qué párrafos son títulos ni cabeceras de página: eso sale de
 // verlas todas (clasificar).
-func (d *PDFDoc) leerPagina(i int) (*lecturaDePagina, error) {
+//
+// En fuentes se quedan las que prepara, para quien lee varias; con nil, no se guardan.
+func (d *PDFDoc) leerPagina(i int, fuentes map[string]*fuentePDF) (*lecturaDePagina, error) {
 	p, err := d.Pagina(i)
 	if err != nil {
 		return nil, err
 	}
-	contenido, err := d.contenidoDePagina(p)
+	contenido, err := d.contenidoParaPintar(p) // solo lee: un flujo roto no se lleva los demás
 	if err != nil {
 		return nil, err
 	}
 	fuera := d.artefactosDe(p, contenido)
 	esDeFuera := func(camino string) bool { return enAlguno(fuera, camino) }
 	l := &lecturaDePagina{pagina: p, indice: i, cx: 1, cajas: map[string][4]float64{}, textos: map[string]string{}}
-	textos := slices.DeleteFunc(d.textosQueSeLeen(p, contenido), func(x *textoMostrado) bool {
+	textos := slices.DeleteFunc(d.textosQueSeLeen(p, contenido, fuentes), func(x *textoMostrado) bool {
 		if !esDeFuera(x.id()) {
 			return false
 		}
@@ -137,7 +141,7 @@ func (d *PDFDoc) leerPagina(i int) (*lecturaDePagina, error) {
 	}
 	hs, vs := l.rayas(d, contenido)
 	objetos := slices.DeleteFunc(d.objetosColocados(p, contenido, i, true), func(o ObjetoDePagina) bool { return esDeFuera(o.ID) })
-	renglones := enRenglones(textos)
+	renglones := enRenglones(sinIrHaciaAtras(textos))
 	tablas, sueltos := l.conRayas(renglones, rejillas(hs, vs), l.graficos(objetos, renglones))
 	dibujos, sueltos := l.dibujos(objetos, tablas, sueltos)
 	indices, sueltos := l.indices(sueltos)
@@ -148,7 +152,58 @@ func (d *PDFDoc) leerPagina(i int) (*lecturaDePagina, error) {
 	}
 	l.imagenes(objetos, dibujos)
 	l.ordenar()
+	l.soltar(textos)
 	return l, nil
+}
+
+// soltar deja, de lo que escribe cada operador, lo que hace falta con la página ya leída: dónde está,
+// con qué y lo apuntado en su marca. Las letras las tiene su renglón. Con cientos de páginas no cabe
+// todo lo demás.
+func (l *lecturaDePagina) soltar(textos []*textoMostrado) {
+	ligeros := map[*nivelDeContenido]*nivelDeContenido{}
+	aligerar := func(x *textoMostrado) {
+		n, ya := ligeros[x.nivel]
+		if !ya {
+			n = x.nivel
+			if !slices.ContainsFunc(n.ops, func(o opDeContenido) bool { return o.op == "BDC" && o.nombre(0) == marcaDeRenglon }) {
+				n = &nivelDeContenido{d: n.d, recursos: n.recursos}
+			}
+			ligeros[x.nivel] = n
+		}
+		if n != x.nivel {
+			x.nivel, x.marcas = n, nil
+		}
+		x.entero, x.partes = nil, nil
+	}
+	for _, x := range textos {
+		aligerar(x)
+		x.letras = slices.Clone(x.letras[:1])
+	}
+	for _, x := range l.adornos {
+		aligerar(x)
+	}
+}
+
+// sinIrHaciaAtras pone de izquierda a derecha los trozos seguidos de un renglón que se pintan al
+// revés, si alguno va pegado al siguiente: el «-» de «-309», detrás de su cifra.
+func sinIrHaciaAtras(ts []*textoMostrado) []*textoMostrado {
+	out := slices.Clone(ts)
+	for i := 0; i < len(out); {
+		n, pegado := i+1, false
+		for ; n < len(out) && mismoRumbo(out[n-1], out[n]); n++ {
+			x, y := out[n-1], out[n]
+			em := x.letras[0].estilo.em()
+			if math.Abs(y.b-x.b) > 0.01*em || y.hasta > x.a+0.1*em || y.deDerechaAIzquierda() {
+				break
+			}
+			pegado = pegado || y.hasta > x.a-0.1*em
+		}
+		if pegado && !out[i].deDerechaAIzquierda() {
+			slices.Reverse(out[i:n])
+		}
+		i = n
+	}
+	return out
 }
 
 // id es el camino del operador entero, aunque el texto sea solo una de sus celdas.
@@ -156,8 +211,8 @@ func (x *textoMostrado) id() string { return textoDeCamino(x.camino) }
 
 // textosQueSeLeen son los que se ven y, donde no hay ninguno que se vea, los invisibles: la
 // capa de texto de una página escaneada.
-func (d *PDFDoc) textosQueSeLeen(p PDFPagina, contenido []byte) []*textoMostrado {
-	todos := d.textosColocados(p, contenido, nil)
+func (d *PDFDoc) textosQueSeLeen(p PDFPagina, contenido []byte, fuentes map[string]*fuentePDF) []*textoMostrado {
+	todos := d.leerTextos(p, contenido, &lectorDeTexto{fuentes: fuentes})
 	var vistos, ocultos []*textoMostrado
 	for _, x := range todos {
 		if x.seVe(p) {
@@ -234,6 +289,10 @@ func (d *PDFDoc) artefactosDe(p PDFPagina, contenido []byte) map[string]bool {
 	return out
 }
 
+// sesgoDeHoja es lo más que se tuerce una hoja, en tanto por uno: un escaneo mal puesto. Unas letras
+// más en diagonal son una marca de agua o un sello.
+const sesgoDeHoja = 0.35
+
 // orientar elige los ejes en que se lee la hoja: los de la mayoría de sus letras.
 func (l *lecturaDePagina) orientar(textos []*textoMostrado) {
 	type rumbo struct{ cx, sy float64 }
@@ -251,7 +310,7 @@ func (l *lecturaDePagina) orientar(textos []*textoMostrado) {
 	rtl, ltr := 0, 0
 	for _, x := range textos {
 		r := rumbo{math.Round(x.cx*100) / 100, math.Round(x.sy*100) / 100}
-		if cuantas[r] += len(x.letras); cuantas[r] > cuantas[mejor] {
+		if cuantas[r] += len(x.letras); cuantas[r] > cuantas[mejor] && min(math.Abs(r.cx), math.Abs(r.sy)) < sesgoDeHoja {
 			mejor = r
 		}
 		for _, letra := range x.letras {
@@ -296,7 +355,9 @@ func (l *lecturaDePagina) parrafos(b *bloqueDeTexto, n int) []*piezaDePagina {
 		if r.sigue != saltoDuro && i+1 < len(b.renglones) {
 			continue
 		}
-		out = append(out, l.parrafo(b.renglones[desde:i+1], n))
+		z := l.parrafo(b.renglones[desde:i+1], n)
+		z.suyo = b
+		out = append(out, z)
 		desde = i + 1
 	}
 	return out

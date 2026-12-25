@@ -47,6 +47,15 @@ type entremedias struct {
 	recortar func(pqvault.EraseObject) bool
 	// perder: la próxima escritura se guarda y su respuesta no llega. sinRed: ni se guarda.
 	perder, sinRed bool
+	// ilegible es el objeto cuyo contenido no se puede leer.
+	ilegible string
+}
+
+func (d *entremedias) ReadStorageRecord(ctx context.Context, ref storage.Reference, object, role string) (storage.Record, error) {
+	if object == d.ilegible && role != "index" {
+		return storage.Record{}, storage.ErrRecord
+	}
+	return d.Device.ReadStorageRecord(ctx, ref, object, role)
 }
 
 func (d *entremedias) Version(ctx context.Context) (int64, error) {
@@ -357,6 +366,43 @@ func TestEliminarUnImportadoSeLlevaTodoLoSuyo(t *testing.T) {
 	}
 	b.seFue(t, fuente("thread", "hilo"))
 	b.otro(t).abrir(t).quedan(t)
+}
+
+// Un mensaje que no se puede leer puede ser de cualquier hilo: mientras lo haya, la fila de
+// un hilo que parece vacío no se elimina, que no se podría deshacer.
+//
+// VISTO EN ROJO (2026-12-24), sin mirar los apartados en fuentesDeEliminados:
+// «source/… tenía que seguir: eliminado true, 0 contenidos».
+func TestEliminarConAlgoIlegibleNoSeLlevaSuHilo(t *testing.T) {
+	b := conCarpetas(t)
+	m := b.abrir(t)
+	respuesta := m.borrador(t, "", []byte("From: persona@example.test\r\nSubject: Re: Del servidor\r\nIn-Reply-To: <retenido@example.test>\r\n\r\n> original\r\n"))
+	s, err := storage.LoadAtomicCatalog(t.Context(), m.paso, ambito)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cabeza := range s.Heads {
+		if bytes.Contains(cabeza.Commit.Metadata, []byte(`"type":"message","id":"`+respuesta+`"`)) {
+			m.paso.ilegible = cabeza.ObjectID
+		}
+	}
+	otro := b.abrir(t) // sin nada recordado
+	otro.quedan(t, "retenido")
+	if n, err := otro.Ilegibles(t.Context()); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if err := otro.Delete(t.Context(), "retenido"); err != nil {
+		t.Fatal(err)
+	}
+	b.seFue(t, "message/retenido", "mime/retenido")
+	b.sigue(t, "message/"+respuesta, "mime/"+respuesta, fuente("thread", "hilo"))
+
+	m.paso.ilegible = ""
+	otro.quedan(t, respuesta)
+	if err := otro.Delete(t.Context(), respuesta); err != nil {
+		t.Fatal(err)
+	}
+	b.seFue(t, fuente("thread", "hilo"))
 }
 
 // Quien vacía la bóveda con la fuente ya retirada empieza con las carpetas y sin correo.
@@ -865,9 +911,12 @@ func TestRepetirUnGuardadoDeUnBorradorEliminado(t *testing.T) {
 	m.quedan(t, "retenido")
 }
 
-// Dos ediciones a la vez de un mensaje son un conflicto que resuelve la persona: no se
-// elimina ninguna de las dos.
-func TestEliminarConDosEdicionesSinResolver(t *testing.T) {
+// Marcar un mensaje en un dispositivo mientras otro le pone una etiqueta: valen las dos, el
+// buzón abre —también en un dispositivo nuevo— y el mensaje se puede eliminar.
+//
+// VISTO EN ROJO (2026-12-24), sin unirCambios: «el buzón no abre: mail: concurrent private
+// revisions require resolution», y DeleteMany no eliminaba nada.
+func TestDosEdicionesALaVezNoCierranElBuzon(t *testing.T) {
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("disputado", 0))
@@ -877,9 +926,27 @@ func TestEliminarConDosEdicionesSinResolver(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	_ = m.SetFlagMany(t.Context(), []string{id}, api.MailFlagFlagged, true)
-	if hechos, err := m.DeleteMany(t.Context(), []string{id}); hechos != 0 || !errors.Is(err, privateMail.ErrConflict) || len(b.fake.Erases) != 0 {
-		t.Fatalf("eliminó un mensaje en conflicto: %d, %v, %d peticiones", hechos, err, len(b.fake.Erases))
+	if err := m.SetFlagMany(t.Context(), []string{id}, api.MailFlagFlagged, true); err != nil {
+		t.Fatal(err)
+	}
+	for nombre, dispositivo := range func(yield func(string, *buzon) bool) {
+		// El nuevo se abre después: abrir ya une, y taparía lo que ven los otros.
+		_ = yield("el primero", m) && yield("el segundo", segundo) && yield("uno nuevo", b.otro(t).abrir(t))
+	} {
+		if _, err := dispositivo.Mailboxes(t.Context()); err != nil {
+			t.Fatalf("%s: el buzón no abre: %v", nombre, err)
+		}
+		mensajes, _, err := dispositivo.Messages(t.Context(), "drafts", "", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(mensajes, func(v api.MailMessage) bool { return v.ID == id })
+		if i < 0 || !mensajes[i].Has("otra") || !mensajes[i].Has(api.MailFlagFlagged) {
+			t.Fatalf("%s: se perdió uno de los dos cambios: %+v", nombre, mensajes)
+		}
+	}
+	if hechos, err := m.DeleteMany(t.Context(), []string{id}); hechos != 1 || err != nil {
+		t.Fatalf("no se pudo eliminar: %d, %v", hechos, err)
 	}
 }
 

@@ -40,6 +40,10 @@ var ErrCertificarFirmado = errors.New("pdf: solo la primera firma puede certific
 // documento sin firmar hace lo mismo que FirmarConCertificadoPDF, solo que el
 // fichero crece en vez de reescribirse.
 func FirmarIncrementalPDF(doc *PDFDoc, opts OpcionesFirma) ([]byte, error) {
+	opts, err := doc.conCopias(opts)
+	if err != nil {
+		return nil, err
+	}
 	if err := admiteIncremental(doc, opts); err != nil {
 		return nil, err
 	}
@@ -112,11 +116,14 @@ func admiteIncremental(doc *PDFDoc, opts OpcionesFirma) error {
 	if opts.Pagina < 0 || opts.Pagina >= doc.NumPaginas() {
 		return fmt.Errorf("pdf: la página %d no existe", opts.Pagina+1)
 	}
-	if doc.paginas[opts.Pagina].num == 0 {
-		return fmt.Errorf("%w: no se sabe qué objeto es la página", ErrNoIncremental)
-	}
-	if doc.generacion(doc.paginas[opts.Pagina].num) != 0 {
-		return fmt.Errorf("%w: la página es de una generación distinta de 0", ErrNoIncremental)
+	for _, l := range append([]lugarDeFirma{{pagina: opts.Pagina}}, opts.copias...) {
+		num := doc.paginas[l.pagina].num
+		if num == 0 {
+			return fmt.Errorf("%w: no se sabe qué objeto es la página", ErrNoIncremental)
+		}
+		if doc.generacion(num) != 0 {
+			return fmt.Errorf("%w: la página es de una generación distinta de 0", ErrNoIncremental)
+		}
 	}
 	return nil
 }
@@ -128,11 +135,14 @@ func admiteIncremental(doc *PDFDoc, opts OpcionesFirma) error {
 // certificación se pregunta antes (ErrInvalidaFirmas), como cualquier otro cambio
 // que invalida una firma. Con permiso se anexa igual: las firmas siguen ahí, y la
 // de certificación dice que se cambió el documento.
+//
+// Las copias del dibujo en otras páginas no son una firma: quien valide las anteriores
+// las verá como un cambio, aunque no certifiquen.
 func (d *PDFDoc) firmaAdmitida(opts OpcionesFirma) error {
 	if d.invalidarFirmas {
 		return nil
 	}
-	nueva := opts.Campo == "" && opts.Rect[2]-opts.Rect[0] > 1 && opts.Rect[3]-opts.Rect[1] > 1
+	nueva := opts.Campo == "" && opts.visible()
 	for _, c := range d.camposDeFirma() {
 		switch p := d.permisoDocMDP(c); {
 		case p == 1:
@@ -140,6 +150,8 @@ func (d *PDFDoc) firmaAdmitida(opts OpcionesFirma) error {
 		case p > 1 && nueva:
 			return fmt.Errorf("%w: tras una firma de certificación, una firma con recuadro nuevo se juzga un cambio; "+
 				"fírmese en un campo de firma del documento o sin recuadro", ErrInvalidaFirmas)
+		case len(opts.copias) > 0:
+			return fmt.Errorf("%w: repetir el dibujo en otras páginas cambia lo que ya se firmó", ErrInvalidaFirmas)
 		}
 	}
 	return nil
@@ -240,42 +252,46 @@ func anexarFirma(doc *PDFDoc, opts OpcionesFirma, pag PDFPagina,
 func campoDeFirmaNuevo(doc *PDFDoc, opts OpcionesFirma, pag PDFPagina, nuevos map[int]objetoSalida,
 	numSig int, reservar func() int,
 ) (int, error) {
-	numCampo := reservar()
+	numCampo, nombre := reservar(), nombreDeCampoLibre(doc)
 	campo := pdfDict{
 		"Type":    pdfName("Annot"),
 		"Subtype": pdfName("Widget"),
 		"FT":      pdfName("Sig"),
-		"T":       cadenaUTF16(nombreDeCampoLibre(doc)),
+		"T":       cadenaUTF16(nombre),
 		"V":       pdfRef{Num: numSig},
 		"F":       int64(4),
 		"P":       pdfRef{Num: pag.num},
 		"Rect":    rectPDF(opts.Rect),
 	}
-	numAp := reservar()
-	if opts.Rect[2]-opts.Rect[0] > 1 && opts.Rect[3]-opts.Rect[1] > 1 {
-		nuevos[numAp] = aparienciaDerecha(opts, pag.Rotacion, escritorEnAnexo{nuevos, reservar})
+	poner := func(num int, o objetoSalida) { nuevos[num] = o }
+	dibujos := dibujosDeFirma{reservar: reservar, poner: poner, letra: escritorEnAnexo{nuevos, reservar}}
+	if opts.visible() {
+		campo["AP"] = pdfDict{"N": dibujos.de(opts, pag.Rotacion)}
 		if pag.Rotacion != 0 {
 			campo["MK"] = pdfDict{"R": int64(pag.Rotacion)}
 		}
 	} else {
 		campo["Rect"] = pdfArray{0.0, 0.0, 0.0, 0.0}
+		numAp := reservar()
 		nuevos[numAp] = aparienciaVacia()
+		campo["AP"] = pdfDict{"N": pdfRef{Num: numAp}}
 	}
-	campo["AP"] = pdfDict{"N": pdfRef{Num: numAp}}
 	nuevos[numCampo] = objetoSalida{valor: campo}
-
+	porPagina := map[int][]int{pag.num: {numCampo}}
+	for _, l := range opts.copias {
+		c, p := opts.en(l), doc.paginas[l.pagina]
+		if porPagina[p.num] != nil {
+			continue // la misma hoja puesta dos veces en el documento: ya lo lleva
+		}
+		num := reservar()
+		poner(num, objetoSalida{valor: copiaDeFirma(c, nombre, dibujos.de(c, p.Rotacion))})
+		porPagina[p.num] = []int{num}
+	}
 	// La página se reescribe ENTERA con su /Annots ampliado. Es el objeto tal
 	// cual está en el fichero, no el efectivo con los atributos heredados: copiar
 	// esos aquí los congelaría, y si un día cambia el nodo /Pages la página
 	// dejaría de seguirle.
-	nodo, ok := doc.resolver(pdfRef{Num: pag.num}).(pdfDict)
-	if !ok {
-		return 0, fmt.Errorf("%w: la página %d no es un diccionario", ErrNoIncremental, opts.Pagina+1)
-	}
-	pagina := copiaLlana(nodo)
-	pagina["Annots"] = append(arrayResuelto(doc, nodo["Annots"]), pdfRef{Num: numCampo})
-	nuevos[pag.num] = objetoSalida{valor: pagina}
-	return numCampo, nil
+	return numCampo, doc.enSusPaginas(porPagina, nuevos)
 }
 
 // escribirAnexo serializa los objetos nuevos y la xref que los indexa.

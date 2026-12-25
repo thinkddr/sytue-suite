@@ -31,6 +31,8 @@ type dictPrivCFF struct {
 	locales                    [][]byte
 	anchoDefecto, anchoNominal float64
 	escala                     [2]float64
+	// dondeLocales es dónde empieza en el CFF la INDEX de sus subrutinas.
+	dondeLocales int
 }
 
 // programasCFF son los charstrings de un CFF (simple o CID) con sus subrutinas,
@@ -42,6 +44,8 @@ type programasCFF struct {
 	fds       []dictPrivCFF
 	fdDeGlifo []int
 	top       map[int][]float64
+	// dondeGlobales es dónde empieza en el CFF la INDEX de las subrutinas de todos.
+	dondeGlobales int
 }
 
 func (p *programasCFF) fd(gid int) dictPrivCFF {
@@ -78,7 +82,7 @@ func leerProgramasCFFEn(b []byte, unidades float64) (*programasCFF, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &programasCFF{nombre: string(nombres[0])}
+	p := &programasCFF{nombre: string(nombres[0]), dondeGlobales: pos}
 	if p.globales, _, err = indiceCFF(b, pos); err != nil {
 		return nil, err
 	}
@@ -160,7 +164,7 @@ func leerPrivadoCFF(b []byte, dic map[int][]float64, escTop [2]float64, tieneTop
 			if err != nil {
 				return out, err
 			}
-			out.locales = subrs
+			out.locales, out.dondeLocales = subrs, off+int(v[0])
 		}
 	}
 	return out, nil
@@ -225,6 +229,10 @@ type interpreteType2 struct {
 	anchoVisto  bool
 	hayAcento   bool
 	hayRaro     bool
+	// llama, si no es nil, apunta cada subrutina, por dónde está su INDEX; pinta, las letras de
+	// las que se compone un acentuado.
+	llama func(indice, n int)
+	pinta func(g int)
 }
 
 // anchoSi es el primer operador que vacía la pila: si trae un operando de más,
@@ -380,13 +388,16 @@ func (in *interpreteType2) correr(cs []byte, prof int) error {
 				h = !h
 			}
 		case 10, 29: // callsubr, callgsubr
-			subrs := in.fd.locales
+			subrs, donde := in.fd.locales, in.fd.dondeLocales
 			if op == 29 {
-				subrs = in.prog.globales
+				subrs, donde = in.prog.globales, in.prog.dondeGlobales
 			}
 			n := int(in.sacar()) + sesgoSubrs(len(subrs))
 			if n < 0 || n >= len(subrs) {
 				return errCFF
+			}
+			if in.llama != nil {
+				in.llama(donde, n)
 			}
 			if err := in.correr(subrs[n], prof+1); err != nil {
 				return err
@@ -520,7 +531,10 @@ func (in *interpreteType2) componer(adx, ady float64, base, acento int) error {
 		if !ok || !okg {
 			return errCFF
 		}
-		sub := &interpreteType2{prog: in.prog, fd: in.prog.fd(g), gidDeNombre: in.gidDeNombre, hayAcento: true}
+		if in.pinta != nil {
+			in.pinta(g)
+		}
+		sub := &interpreteType2{prog: in.prog, fd: in.prog.fd(g), gidDeNombre: in.gidDeNombre, hayAcento: true, llama: in.llama}
 		if err := sub.correr(in.prog.glifos[g], 0); err != nil {
 			return err
 		}

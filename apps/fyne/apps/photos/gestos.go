@@ -18,7 +18,7 @@ func (a *App) puedeRefrescarLista() bool {
 	}
 	switch a.ruta {
 	case RutaFotos, RutaFavoritas:
-		return !a.g.cargando && a.g.subida == nil && a.g.lote == nil
+		return !a.g.cargando && a.sub == nil && a.g.lote == nil
 	case RutaAlbumes:
 		return !a.alb.cargando && !a.alb.buscando && !a.alb.creando
 	case RutaPapelera:

@@ -55,6 +55,7 @@ package pdf
 
 import (
 	"bytes"
+	"cmp"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha1" //nolint:gosec // G505: solo para VERIFICAR firmas antiguas, que salen marcadas como débiles
@@ -63,6 +64,7 @@ import (
 	"encoding/hex"
 	"encoding/xml"
 	"errors"
+	"maps"
 	"math"
 	"sort"
 	"time"
@@ -1015,7 +1017,7 @@ func (d *PDFDoc) cambiosTras(fin, certificacion int) CambiosPosteriores {
 		c.Alcance, c.Objetos = AlcanceOtros, 1
 		return c
 	}
-	cmp := comparador{
+	dif := comparador{
 		antes: antes, despues: d, raiz: raizNueva.Num,
 		anotaciones: certificacion == 3, certificada: certificacion >= 2,
 		relleno: map[string]bool{}, notas: map[int]bool{}, enlaces: &indiceEnlaces{},
@@ -1025,7 +1027,7 @@ func (d *PDFDoc) cambiosTras(fin, certificacion int) CambiosPosteriores {
 	// pruebas de DSS). Se juzga como si fuera el mismo objeto, con sus mismas reglas:
 	// todo lo que no sean ellas —otra /OpenAction, otras /Pages— es un cambio.
 	if raizVieja, _ := antes.trailer["Root"].(pdfRef); raizVieja.Num != raizNueva.Num &&
-		!cmp.permitido(raizNueva.Num, antes.resolver(raizVieja), d.resolver(raizNueva)) {
+		!dif.permitido(raizNueva.Num, antes.resolver(raizVieja), d.resolver(raizNueva)) {
 		c.Alcance, c.Objetos = AlcanceOtros, 1
 		return c
 	}
@@ -1039,7 +1041,7 @@ func (d *PDFDoc) cambiosTras(fin, certificacion int) CambiosPosteriores {
 			continue
 		}
 		viejo, nuevo := antes.resolver(pdfRef{Num: num}), d.resolver(pdfRef{Num: num})
-		if igualesPDF(viejo, nuevo, 0) || cmp.permitido(num, viejo, nuevo) {
+		if igualesPDF(viejo, nuevo, 0) || dif.permitido(num, viejo, nuevo) {
 			continue
 		}
 		if p, ok := paginaDe[num]; ok {
@@ -1048,7 +1050,7 @@ func (d *PDFDoc) cambiosTras(fin, certificacion int) CambiosPosteriores {
 			c.Objetos++
 		}
 	}
-	c.Objetos = max(c.Objetos, cmp.propiedadesCambiadas())
+	c.Objetos = max(c.Objetos, dif.propiedadesCambiadas())
 	for p := range paginas {
 		c.Paginas = append(c.Paginas, p)
 	}
@@ -1056,18 +1058,18 @@ func (d *PDFDoc) cambiosTras(fin, certificacion int) CambiosPosteriores {
 	switch {
 	case len(c.Paginas) > 0 || c.Objetos > 0:
 		c.Alcance = AlcanceOtros
-	case len(cmp.relleno) > 0:
+	case len(dif.relleno) > 0:
 		c.Alcance = AlcanceFormulario
 	}
-	for nombre := range cmp.relleno {
+	for nombre := range dif.relleno {
 		c.Campos = append(c.Campos, nombre)
 	}
 	// Con otros cambios el documento ya sale modificado, y los comentarios
 	// dejan de ser la noticia.
 	if c.Alcance != AlcanceOtros {
-		c.Comentarios = paginasDeNotas(cmp.notas, d, antes)
+		c.Comentarios = paginasDeNotas(dif.notas, d, antes)
 	}
-	c.soloValidacion = c.Alcance == AlcancePermitidos && d.soloValidacionTras(cmp)
+	c.soloValidacion = c.Alcance == AlcancePermitidos && d.soloValidacionTras(dif)
 	sort.Strings(c.Campos)
 	return c
 }
@@ -1224,8 +1226,8 @@ func (k comparador) fechaDeInfo(viejo, nuevo pdfObj) bool {
 	return k.soloCambia(viejo, nuevo, reglas)
 }
 
-// propiedadesCambiadas es 1 si el título, el autor, el asunto o las palabras clave no son los
-// que se firmaron. Se mira aparte de los objetos redefinidos porque un /Info nuevo cuelga del
+// propiedadesCambiadas es 1 si el título, el autor, el asunto, las palabras clave o alguna de las
+// personalizadas no son las que se firmaron. Se mira aparte de los objetos redefinidos porque un /Info nuevo cuelga del
 // tráiler con otro número, y porque el XMP que un programa pone al día al guardar se admite
 // entero (metadatosXMP). Pueden pasar del /Info al XMP o al revés; las fechas y los programas
 // son de quien guarda: ABCpdf, al firmar otra vez, le pone un /Info al que no lo tenía
@@ -1244,12 +1246,30 @@ func (k comparador) propiedadesCambiadas() int {
 		xmpTitulo: {a.Titulo, d.Titulo}, xmpAutor: {a.Autor, d.Autor},
 		xmpAsunto: {a.Asunto, d.Asunto}, xmpPalabras: {a.Palabras, d.Palabras},
 	} {
-		vale := func(s string) bool { return s == dice[0] || s != "" && s == viejo.texto(nombre) }
-		if x := nuevo.texto(nombre); !vale(dice[1]) || x != "" && !vale(x) {
+		if !mismaPropiedad(dice[0], viejo.texto(nombre), dice[1], nuevo.texto(nombre)) {
+			return 1
+		}
+	}
+	// Las personalizadas, igual.
+	viejas, nuevas := viejo.propias(), nuevo.propias()
+	antes, ahora := k.antes.propiasDeInfo(), k.despues.propiasDeInfo()
+	todas := maps.Clone(viejas)
+	for _, m := range []map[string]string{nuevas, antes, ahora} {
+		maps.Copy(todas, m)
+	}
+	for nombre := range todas {
+		if !mismaPropiedad(cmp.Or(antes[nombre], viejas[nombre]), viejas[nombre], cmp.Or(ahora[nombre], nuevas[nombre]), nuevas[nombre]) {
 			return 1
 		}
 	}
 	return 0
+}
+
+// mismaPropiedad dice si lo que se lee ahora, y lo que diga ahora el XMP, es algo de lo que se
+// firmó: podían no decir ya lo mismo.
+func mismaPropiedad(antes, antesXMP, ahora, ahoraXMP string) bool {
+	vale := func(s string) bool { return s == antes || s != "" && s == antesXMP }
+	return vale(ahora) && (ahoraXMP == "" || vale(ahoraXMP))
 }
 
 // mismoTexto: las dos son cadenas de texto que dicen lo mismo.

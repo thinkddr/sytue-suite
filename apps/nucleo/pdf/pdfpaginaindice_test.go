@@ -33,7 +33,7 @@ func trozosVistos(t *testing.T, d *PDFDoc, pagina int) []trozoVisto {
 	if err != nil {
 		t.Fatal(err)
 	}
-	textos := d.textosQueSeLeen(p, contenido)
+	textos := d.textosQueSeLeen(p, contenido, nil)
 	out := make([]trozoVisto, 0, len(textos))
 	for _, x := range textos {
 		v := trozoVisto{caja: rectEn(matrizBase(p), x.caja())}

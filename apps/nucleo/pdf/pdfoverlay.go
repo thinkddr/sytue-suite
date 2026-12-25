@@ -226,7 +226,7 @@ func (c *dibujoDeCapa) superponerEnUltima(p PDFPagina, texto string, numero int)
 	if !ok {
 		return fmt.Errorf("pdf: la caja de la página no se puede invertir")
 	}
-	nombre := c.e.recursoLibre(pp, "XObject", "SytueCapa")
+	nombre := c.e.recursoLibre(pp, "SytueCapa")
 	trazo := "/Artifact <</Type /Pagination /Subtype /" + claseDeCapa(c.capa) + ">> BDC\nq\n"
 	if m := (matriz{1, 0, 0, -1, 0, p.Alto}).por(aPagina); !m.esIdentidad() {
 		trazo += ftoa(m[0]) + " " + ftoa(m[1]) + " " + ftoa(m[2]) + " " + ftoa(m[3]) + " " +
@@ -293,11 +293,10 @@ func (c *dibujoDeCapa) formaPara(p PDFPagina, texto string, numero int) int {
 	return num
 }
 
-// recursoLibre es un nombre que la página no usa todavía en su /XObject, /Font…: el pedido,
-// o con un número detrás. Ponerle a lo nuevo un nombre fijo borra lo que otra pasada
-// nuestra dejó con él.
-func (e *PDFEnsamblador) recursoLibre(pp *paginaPendiente, clase, nombre pdfName) pdfName {
-	usados := e.copiaDeSalida(e.copiaDeSalida(pp.dict["Resources"])[clase])
+// recursoLibre es un nombre que la página no usa todavía en su /XObject: el pedido, o con un
+// número detrás. Ponerle a lo nuevo un nombre fijo borra lo que otra pasada nuestra dejó con él.
+func (e *PDFEnsamblador) recursoLibre(pp *paginaPendiente, nombre pdfName) pdfName {
+	usados := e.copiaDeSalida(e.copiaDeSalida(pp.dict["Resources"])["XObject"])
 	libre := nombre
 	for n := 2; usados[libre] != nil; n++ {
 		libre = nombre + pdfName(strconv.Itoa(n))

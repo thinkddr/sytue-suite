@@ -128,7 +128,8 @@ func TestLaGaleriaAbreSolaElDriveCifradoAlEntrar(t *testing.T) {
 		s := a.seccionCifradas()
 		textos, botones = textosDePantalla(s), rotulosDeBotones(s)
 	})
-	if slices.Contains(textos, abriendo) || len(botones) != 0 || a.cif.cerrada || a.cif.fallo != "" {
+	// Solo queda el «Entendido» de la nota.
+	if slices.Contains(textos, abriendo) || !slices.Equal(botones, []string{a.v.Traduce("gallery.encrypted.hideNote")}) || a.cif.cerrada || a.cif.fallo != "" {
 		t.Fatalf("abierto, la sección sigue cerrada: %q, botones %q", textos, botones)
 	}
 
@@ -176,7 +177,7 @@ func TestAnyadirFotosEsperaAQueAbraElDriveCifrado(t *testing.T) {
 	fyne.DoAndWait(a.DriveCifradoAbierto)
 	quiero := a.v.T.T("gallery.uploadedEncrypted", i18n.Vars{"count": 1})
 	esperar(t, "no esperó a que abriera el Drive cifrado para subir", func() bool {
-		return a.g.subida == nil && ultimoAviso(a).Titulo == quiero
+		return a.sub == nil && ultimoAviso(a).Titulo == quiero
 	})
 	privado.mu.Lock()
 	subidas := len(privado.fotos)

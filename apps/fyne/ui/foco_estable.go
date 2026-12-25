@@ -19,7 +19,8 @@ import (
 // su `key`. Aquí el equivalente es reconocer el widget nuevo por lo mismo que lo
 // reconoce quien usa un lector de pantalla: su tipo, su nombre accesible y cuántos
 // iguales van antes. Si ya no hay ninguno con ese nombre —una hora relativa que ha
-// pasado de «hace 1 min» a «hace 2 min»—, el del mismo tipo en el mismo puesto.
+// pasado de «hace 1 min» a «hace 2 min»—, el del mismo tipo en el mismo puesto. Si es un
+// campo, con el cursor donde estaba: lo siguiente que se teclea va detrás de lo anterior.
 
 // MarcaFoco es dónde estaba el foco antes de rehacer una pantalla (RecordarFoco).
 type MarcaFoco struct {
@@ -63,7 +64,7 @@ func (m MarcaFoco) Devolver(objetos []fyne.CanvasObject) bool {
 	vistos, porTipo := map[claveFoco]int{}, map[reflect.Type]int{}
 	sigue := false
 	recorrerFocos(objetos, func(f fyne.Focusable) bool {
-		if f == m.viejo {
+		if mismoFoco(f, m.viejo) {
 			sigue = true
 			return false // sigue en la pantalla: no hay nada que devolver
 		}
@@ -88,7 +89,17 @@ func (m MarcaFoco) Devolver(objetos []fyne.CanvasObject) bool {
 		return false
 	}
 	m.c.Focus(nuevo)
+	if campo := CampoDe(nuevo); campo != nil {
+		campo.PonerCursor(CampoDe(m.viejo).PosicionDelCursor())
+	}
 	return true
+}
+
+// mismoFoco dice si son el mismo control: en un campo en el que se ha pulsado, el foco lo tiene su
+// editor.
+func mismoFoco(a, b fyne.Focusable) bool {
+	campo := CampoDe(b)
+	return a == b || campo != nil && CampoDe(a) == campo
 }
 
 // claveFocoEn es la clave de `buscado` entre los focos de `objetos`, y su puesto entre
@@ -102,7 +113,7 @@ func claveFocoEn(objetos []fyne.CanvasObject, buscado fyne.Focusable) (claveFoco
 	vistos, porTipo := map[claveFoco]int{}, map[reflect.Type]int{}
 	recorrerFocos(objetos, func(f fyne.Focusable) bool {
 		k := claveDeFoco(f, vistos)
-		if f == buscado {
+		if mismoFoco(f, buscado) {
 			clave, puesto, esta = k, porTipo[k.tipo], true
 			return false
 		}

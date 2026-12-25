@@ -29,6 +29,7 @@ type MarcadoresPropuestos struct {
 
 const (
 	maxPaginasConTitulos = 5000
+	maxTitulosPropuestos = 2000
 	// letrasDeMarcador: un título más largo no cabe en ningún panel.
 	letrasDeMarcador = 200
 )
@@ -43,12 +44,12 @@ func (d *PDFDoc) MarcadoresDeTitulos() MarcadoresPropuestos {
 	if !hay {
 		out = d.titulosQueSeVen(hasta)
 	}
-	for nivel := maxNivelDeEt - 1; len(out.Marcadores) > maxMarcadores && nivel > 0; nivel-- {
+	for nivel := maxNivelDeEt - 1; len(out.Marcadores) > maxTitulosPropuestos && nivel > 0; nivel-- {
 		out.Marcadores = slices.DeleteFunc(out.Marcadores, func(m Marcador) bool { return m.Nivel >= nivel })
 		out.Recortado = true
 	}
-	if len(out.Marcadores) > maxMarcadores {
-		out.Marcadores = out.Marcadores[:maxMarcadores]
+	if len(out.Marcadores) > maxTitulosPropuestos {
+		out.Marcadores = out.Marcadores[:maxTitulosPropuestos]
 	}
 	antes := -1
 	for i, m := range out.Marcadores {
@@ -164,7 +165,7 @@ func (d *PDFDoc) leerTitulosDe(i int, de map[marcaDeContenido]*tituloDelAutor) {
 		return
 	}
 	marcas, _ := d.marcasDePagina(p, contenido)
-	for _, x := range d.textosQueSeLeen(p, contenido) {
+	for _, x := range d.textosQueSeLeen(p, contenido, nil) {
 		m, marcado := marcas[x.id()]
 		if t := de[m]; marcado && t != nil {
 			x.grupo = "" // al leer da igual que cada palabra vaya en su marca
@@ -179,12 +180,13 @@ func (d *PDFDoc) leerTitulosDe(i int, de map[marcaDeContenido]*tituloDelAutor) {
 func (d *PDFDoc) titulosQueSeVen(hasta plazo) MarcadoresPropuestos {
 	out := MarcadoresPropuestos{Leidas: d.NumPaginas(), Marcadores: []Marcador{}}
 	var paginas []*lecturaDePagina
+	fuentes := map[string]*fuentePDF{}
 	for i := range d.NumPaginas() {
 		if i >= maxPaginasConTitulos || i > 0 && !hasta.queda() {
 			out.Leidas = i
 			break
 		}
-		if l, err := d.leerPagina(i); err == nil {
+		if l, err := d.leerPagina(i, fuentes); err == nil {
 			paginas = append(paginas, l.soloTitulos())
 		}
 	}

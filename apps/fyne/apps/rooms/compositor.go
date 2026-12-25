@@ -179,6 +179,9 @@ type Compositor struct {
 	// AlMas abre el menú «+» (`composer.messageActions`) colgando de su botón.
 	AlMas   func(disparador fyne.CanvasObject)
 	AlEmoji func()
+	// AlPegarFicheros ve lo que se pega y dice si se lo queda, por ser ficheros. Si más tarde
+	// resulta que no, llama a pegar, que pega el texto.
+	AlPegarFicheros func(texto string, pegar func()) bool
 	// AlFormato avisa de que la barra de formato se enseña o se esconde, para guardarlo.
 	AlFormato func(visible bool)
 	// AlCambiarAlto avisa a quien la contiene de que la franja ha cambiado de alto:

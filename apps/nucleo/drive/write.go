@@ -22,11 +22,18 @@ func (r *Repository) writeReady(ctx context.Context, fn func(context.Context) er
 		if err := r.refresh(ctx); err != nil {
 			return err
 		}
+		if err := r.untangle(ctx); err != nil {
+			return err
+		}
 		viewCtx, err := r.observeCurrent(ctx)
 		if err != nil {
 			return err
 		}
-		return fn(viewCtx)
+		err = fn(viewCtx)
+		if again := r.untangle(ctx); err == nil {
+			err = again
+		}
+		return err
 	})
 }
 

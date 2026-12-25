@@ -242,7 +242,7 @@ func TestElMasDeLaFilaMueveUnCuadernoSinAbrirlo(t *testing.T) {
 	_, mas := masDeFila(t, p, "hijo")
 	test.Tap(mas)
 	tr := p.tr.T
-	quiero := []string{tr("notebook.newChild", nil), tr("notebook.moveTo", nil), tr("notebook.duplicate", nil), tr("notebook.settings", nil)}
+	quiero := []string{tr("notebook.newChild", nil), tr("notebook.moveTo", nil), tr("notebook.duplicate", nil), tr("notebook.favourite", nil), tr("notebook.settings", nil)}
 	if got := elementosDelMenu(w); !slices.Equal(got, quiero) {
 		t.Fatalf("el «…» de la fila ofrece %q; quiero %q", got, quiero)
 	}

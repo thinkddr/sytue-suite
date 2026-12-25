@@ -7,7 +7,7 @@
  * ninguno se añade otro. Con Mayús se eligen varios.
  */
 import { cx, Icon } from '@sytue/ui';
-import type { TargetedPointerEvent } from 'preact';
+import { Fragment, type TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { EditorIcon, type EditorIconName } from '../editor/icons';
 import type { docsT, DocsKey } from '../i18n';
@@ -26,8 +26,14 @@ import {
 } from './cajaMovil';
 import { cajaComun, mover, type Caja } from './comentarios';
 import { EditorDeTexto } from './EditorDeTexto';
+import { EspaciadoDeTextos } from './EspaciadoDeTextos';
 import { enLaHoja, sitioDe, type Sitio } from './letraDePagina';
+import { ListaDeTextos } from './ListaDeTextos';
+import { listaDe } from './listasDeTexto';
+import { MasConTextos } from './MasConTextos';
 import {
+  esDeTodo,
+  espaciadoDe,
   letraComun,
   letrasDe,
   tramosDe,
@@ -177,11 +183,18 @@ export function TextosEnPagina(p: Props) {
   const [mide, setMide] = useState<[number, number]>([0, 0]);
   const onMedir = useCallback((a: number, b: number) => setMide([a, b]), []);
   const seleccion = parte[1] > parte[0] ? parte : undefined;
-  const letra: Partial<Letra> = borrador
-    ? letraComun(letrasDe(textos.escrito().tramos, ...parte))
-    : letraComun(elegidos.flatMap(tramosDe));
+  const letras = borrador
+    ? letrasDe(textos.escrito().tramos, ...parte)
+    : elegidos.flatMap(tramosDe);
+  const letra = letraComun(letras);
   const cambiar = (cambio: CambioDeTexto) =>
-    void textos.cambiar(cambio, borrador ? seleccion : undefined);
+    void textos.cambiar(cambio, borrador && !esDeTodo(cambio) ? seleccion : undefined);
+
+  // La lista del que se escribe es de lo que lleva escrito, y se guarda con ello.
+  const enLista = useRef<(lista: string) => void>(null);
+  const listas = borrador
+    ? [listaDe(textos.escrito().texto, parte[0], Math.max(parte[1], parte[0] + 1))]
+    : elegidos.map((x) => x.lista ?? '');
 
   const fijo = elegidos.find((x) => x.solo_mover)?.solo_mover;
   // La barra, junto a lo que se ve: lo que se escribe crece hacia abajo.
@@ -204,7 +217,7 @@ export function TextosEnPagina(p: Props) {
             pagina={pagina}
             zoom={zoom}
             bloque={x}
-            nombre={t('pdf.block.name', { text: x.texto })}
+            nombre={nombreDe(x, suyos, t)}
             elegido={ids.includes(x.id)}
             // El que tiene el foco al volver a leer la página o al dejar de escribir.
             enfocar={!borrador && x.id === elegidos[0]?.id}
@@ -212,6 +225,7 @@ export function TextosEnPagina(p: Props) {
             onTecla={(e) => alPulsarTecla(x, e)}
           />
         ))}
+        <Cadenas pagina={pagina} zoom={zoom} textos={suyos} />
         {/* Con el dedo, los lados se cogen de más lejos; por dentro manda el texto. */}
         {lados && !quieto && (
           <Tiradores puntos={lados.puntos} zoom={zoom} esquinas={false} alrededor agarre={agarre} />
@@ -282,6 +296,7 @@ export function TextosEnPagina(p: Props) {
           borrador={borrador}
           textos={textos}
           onSeleccion={setParte}
+          enLista={enLista}
           onAlternar={(cual) => cambiar({ [cual]: !letra[cual] })}
           onMedir={onMedir}
           t={t}
@@ -306,15 +321,95 @@ export function TextosEnPagina(p: Props) {
             // «La suya» no dice nada de uno que aún no existe.
             fuente={borrador?.bloque.id === '' ? (borrador.bloque.remate ? 'remate' : 'sans') : ''}
             alinear={alineadosComo(borrador ? [borrador.bloque] : elegidos)}
+            espaciado={espaciadoDe(borrador ? [borrador.bloque] : elegidos, letras)}
             fijo={fijo}
+            conIndices={borrador ? seleccion !== undefined : undefined}
+            lista={listas.every((x) => x === listas[0]) ? listas[0] : undefined}
             onEscribir={uno && !uno.solo_mover ? () => textos.escribir(uno) : undefined}
             onCambiar={cambiar}
+            onLista={(lista) => (borrador ? enLista.current?.(lista) : cambiar({ lista }))}
             onSalir={() => (borrador ? textos.cancelar() : textos.elegir(null))}
+          />
+          <MasConTextos
+            t={t}
+            elegidos={elegidos}
+            escribiendo={borrador ? { texto: textos.escrito().texto, en: parte[0] } : undefined}
+            quieto={!borrador && quieto}
+            onHacer={(hacer) => void textos.cambiar({ hacer })}
+            onPartirAqui={(en) => void textos.partir(en)}
           />
           {!borrador && <ElegirVarios t={t} />}
         </JuntoALaCaja>
       )}
     </>
+  );
+}
+
+/** Cómo se llama un bloque; de uno enlazado, también cuál es de cuántos. */
+function nombreDe(
+  x: TextoDePagina,
+  todos: readonly TextoDePagina[],
+  t: ReturnType<typeof docsT>,
+): string {
+  const nombre = t('pdf.block.name', { text: x.texto });
+  if (!x.cadena) return nombre;
+  const total = todos.filter((q) => q.cadena === x.cadena).length;
+  return `${nombre} (${t('pdf.block.linked', { n: x.lugar ?? 1, total })})`;
+}
+
+/** El número de cada uno de los enlazados, y por dónde sigue el texto de uno en otro. */
+function Cadenas(p: { pagina: Pagina; zoom: number; textos: readonly TextoDePagina[] }) {
+  const { pagina, zoom } = p;
+  const enlazados = p.textos.filter((x) => x.cadena);
+  const radio = 8 / zoom;
+  /** Las esquinas por donde empieza y por donde acaba. */
+  const extremos = (x: TextoDePagina) => {
+    const s = sitioDe(pagina, x);
+    return [enLaHoja(s, 0, 0), enLaHoja(s, s.ancho, s.alto)] as const;
+  };
+  return (
+    <g aria-hidden="true" pointer-events="none" data-cadenas>
+      {enlazados.map((x) => {
+        const sigue = enlazados.find((q) => q.cadena === x.cadena && q.lugar === x.lugar! + 1);
+        if (!sigue) return null;
+        const [[x1, y1], [x2, y2]] = [extremos(x)[1], extremos(sigue)[0]];
+        return (
+          <line
+            key={x.id}
+            {...{ x1, y1, x2, y2 }}
+            stroke="var(--color-accent)"
+            stroke-width={1.2 / zoom}
+            stroke-opacity={0.6}
+          />
+        );
+      })}
+      {enlazados.map((x) => {
+        // Fuera de la esquina, para no tapar la primera letra.
+        const [cx, cy] = enLaHoja(sitioDe(pagina, x), -0.7 * radio, -0.7 * radio);
+        return (
+          <Fragment key={x.id}>
+            <circle
+              {...{ cx, cy }}
+              r={radio}
+              fill="var(--color-surface)"
+              stroke="var(--color-accent)"
+              stroke-width={1.2 / zoom}
+            />
+            <text
+              x={cx}
+              y={cy}
+              text-anchor="middle"
+              dominant-baseline="central"
+              font-size={10 / zoom}
+              fill="var(--color-accent-text)"
+              data-lugar
+            >
+              {x.lugar}
+            </text>
+          </Fragment>
+        );
+      })}
+    </g>
   );
 }
 
@@ -365,7 +460,9 @@ function Bloque(p: {
   const marco = useRef<SVGRectElement>(null);
   const { enfocar } = p;
   useEffect(() => {
-    if (enfocar) marco.current?.focus({ preventScroll: true });
+    // Quien está en la barra sigue en ella: al guardar, la página se vuelve a leer.
+    if (!enfocar || document.activeElement?.closest('[data-opciones-en-pagina]')) return;
+    marco.current?.focus({ preventScroll: true });
   }, [enfocar]);
   return (
     <rect
@@ -395,24 +492,40 @@ const ALINEAR: { valor: Alinear; clave: DocsKey; icono: EditorIconName }[] = [
   { valor: 'justificado', clave: 'align.justify', icono: 'alignJustify' },
 ];
 
+const INDICES = [
+  { valor: 'superindice', hacia: 1, clave: 'format.superscript', icono: 'superscript' },
+  { valor: 'subindice', hacia: -1, clave: 'format.subscript', icono: 'subscript' },
+] as const satisfies { clave: DocsKey; icono: EditorIconName; [k: string]: unknown }[];
+
 function Opciones(p: {
   t: ReturnType<typeof docsT>;
   quieto: boolean;
   letra: Partial<Letra>;
   fuente: '' | 'sans' | 'remate';
   alinear: Alinear | undefined;
+  espaciado: ReturnType<typeof espaciadoDe>;
   fijo: 'letras' | 'escritura' | undefined;
+  /** Escribiendo, si hay algo seleccionado que subir o bajar de su renglón. */
+  conIndices: boolean | undefined;
+  /** Sin definir, no van todos igual. */
+  lista: string | undefined;
   onEscribir: (() => void) | undefined;
   onCambiar: (cambio: CambioDeTexto) => void;
+  onLista: (lista: string) => void;
   onSalir: () => void;
 }) {
   const { t, quieto, letra, onCambiar } = p;
   const cuerpo = letra.tamano === undefined ? '' : String(Math.round(letra.tamano * 10) / 10);
   // Pulsar un botón no quita el foco de lo que se escribe, ni lo que tenga seleccionado.
   const sinFoco = { onMouseDown: (e: MouseEvent) => e.preventDefault() };
-  const alternar = (puesto: boolean | undefined, clave: DocsKey, cambio: CambioDeTexto) => ({
+  const alternar = (
+    puesto: boolean | undefined,
+    clave: DocsKey,
+    cambio: CambioDeTexto,
+    puede = true,
+  ) => ({
     type: 'button' as const,
-    disabled: quieto,
+    disabled: quieto || !puede,
     title: t(clave),
     'aria-label': t(clave),
     'aria-pressed': puesto === true,
@@ -460,6 +573,24 @@ function Opciones(p: {
           <button {...alternar(letra.cursiva, 'format.italic', { cursiva: !letra.cursiva })}>
             <Icon name="italic" size={16} />
           </button>
+          <button
+            {...alternar(letra.subrayado, 'format.underline', { subrayado: !letra.subrayado })}
+          >
+            <EditorIcon name="underline" size="md" />
+          </button>
+          <button {...alternar(letra.tachado, 'format.strike', { tachado: !letra.tachado })}>
+            <EditorIcon name="strike" size="md" />
+          </button>
+          {p.conIndices !== undefined &&
+            INDICES.map((x) => {
+              const puesto = Math.sign(letra.subida ?? 0) === x.hacia;
+              const posicion = puesto ? 'normal' : x.valor;
+              return (
+                <button key={x.valor} {...alternar(puesto, x.clave, { posicion }, p.conIndices)}>
+                  <EditorIcon name={x.icono} size="md" />
+                </button>
+              );
+            })}
           <select
             disabled={quieto}
             value={p.fuente}
@@ -483,6 +614,8 @@ function Opciones(p: {
               <EditorIcon name={a.icono} size="md" />
             </button>
           ))}
+          <ListaDeTextos t={t} es={p.lista} quieto={quieto} onLista={p.onLista} />
+          <EspaciadoDeTextos t={t} es={p.espaciado} quieto={quieto} onCambiar={onCambiar} />
         </>
       )}
       <button

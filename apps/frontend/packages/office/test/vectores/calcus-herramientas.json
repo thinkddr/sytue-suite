@@ -112,7 +112,12 @@
       "sale": "\"x,y\",\"dijo \"\"hola\"\"\"\r\n\"línea\nnueva\",\r\n"
     },
     { "filas": [], "sale": "" },
-    { "filas": [["", "", "z"]], "sale": ",,z\r\n" }
+    { "filas": [["", "", "z"]], "sale": ",,z\r\n" },
+    {
+      "sep": ";",
+      "filas": [["1,5", "a;b", "x"]],
+      "sale": "1,5;\"a;b\";x\r\n"
+    }
   ],
   "nombres": [
     { "base": "Ventas", "hoja": "Hoja 1", "sale": "Ventas - Hoja 1.csv" },

@@ -420,3 +420,117 @@ test('con «Elegir varios», cada toque suma o quita y lo vacío no suelta', () 
   llevar([10, 60], [70, 110]);
   expect(c.elegidos?.ids).toEqual(['degradado', 'raya', 'celda']);
 });
+
+test('recortar mueve lo que se ve, sin pasar de lo que hay que ver', async () => {
+  const suya = objeto('medio', [20, 160, 80, 280], {
+    relleno: '#ff0000',
+    entera: [20, 160, 120, 280],
+  });
+  c.suyos = [suya]; // se ve de x 20 a 80, y daría hasta 120; y 20–140
+  con('medio');
+  const nada = c.cambios.length;
+  act(() => boton('Recortar').click());
+  expect([c.recortando, c.cambios.length]).toEqual([true, nada]);
+  c.pintar();
+  expect(boton('Recortar').getAttribute('aria-pressed')).toBe('true');
+  // Está dicho que recortar no borra, y no se ofrece nada más que salir o quitarlo.
+  expect(el('[role="toolbar"]').textContent).toBe(
+    'RecortarQuitar recorteLo recortado sigue dentro del fichero. Para que desaparezca, usa «Censurar».',
+  );
+  expect(el('[data-lo-recortado]').getAttribute('d')).toBe(
+    'M20 20h100v120h-100zM20 20h60v120h-60z',
+  );
+  expect(tiradores()).toBe(8);
+  // El lado de la derecha, más allá de lo que hay; y una esquina, sin guardar la proporción.
+  const mandado = async (haz: () => void) => {
+    haz();
+    await act(async () => void (await c.sale));
+    return c.cambios.at(-1)!.cambio;
+  };
+  expect(await mandado(() => c.arrastrar(el('[data-tirador="5"]'), 90, 0))).toEqual({
+    recorte: [20, 160, 120, 280],
+  });
+  expect(await mandado(() => c.arrastrar(el('[data-tirador="2"]'), -30, -20))).toEqual({
+    recorte: [20, 180, 50, 280],
+  });
+  expect(await mandado(() => c.arrastrar(el('[data-tirador="0"]'), -30, 40))).toEqual({
+    recorte: [20, 160, 80, 240],
+  });
+  // Las esquinas, más allá de lo que hay por arriba y por abajo.
+  expect(await mandado(() => c.arrastrar(el('[data-tirador="0"]'), 30, -40))).toEqual({
+    recorte: [50, 160, 80, 280],
+  });
+  expect(await mandado(() => c.arrastrar(el('[data-tirador="2"]'), -30, 40))).toEqual({
+    recorte: [20, 160, 50, 280],
+  });
+  // Desde dentro se lleva entero, y no se sale.
+  expect(await mandado(() => llevar([45, 85], [65, 95]))).toEqual({ recorte: [40, 160, 100, 280] });
+  expect(await mandado(() => llevar([45, 85], [145, 5]))).toEqual({ recorte: [60, 160, 120, 280] });
+  const van = c.cambios.length;
+  llevar([45, 85], [10, 85]); // ya está contra ese borde
+  await act(async () => void (await c.sale));
+  expect(c.cambios).toHaveLength(van);
+  // Lo movido con las flechas se guarda como recorte aunque se deje enseguida.
+  tecla(nodo('Forma 1'), 'ArrowRight', { shiftKey: true });
+  tecla(nodo('Forma 1'), 'Escape');
+  expect([c.cambios.at(-1)!.cambio, c.recortando, c.elegidos?.ids]).toEqual([
+    { recorte: [30, 160, 90, 280] },
+    false,
+    ['medio'],
+  ]);
+  await act(async () => void (await c.sale));
+  c.pintar();
+  expect(hay('[data-lo-recortado]')).toBe(false);
+  // Con el botón se deja igual, y el elegido sigue.
+  for (const si of [true, false]) {
+    act(() => boton('Recortar').click());
+    c.pintar();
+    expect([c.recortando, hay('[data-lo-recortado]')]).toEqual([si, si]);
+  }
+  tecla(nodo('Forma 1'), 'Escape');
+  expect(c.elegidos).toBeNull();
+});
+
+test('se recorta uno solo que se pueda mover, y se destapa lo que esté recortado', () => {
+  c.suyos = [
+    ...c.suyos,
+    objeto('medio', [150, 220, 180, 250], { relleno: '#ff0000', entera: [140, 220, 180, 250] }),
+  ];
+  con('celda');
+  expect(() => boton('Quitar recorte')).toThrow();
+  boton('Recortar');
+  con('celda', 'medio');
+  expect(() => boton('Recortar')).toThrow();
+  act(() => boton('Quitar recorte').click());
+  expect(c.cambios.map((x) => x.cambio)).toEqual([{ sin_recorte: true }]);
+  con('fija');
+  expect(() => boton('Recortar')).toThrow();
+  expect(campo('Opacidad') === null).toBe(true);
+  // Junto a una que no se puede tocar, tampoco se destapa.
+  con('fija', 'medio');
+  expect(() => boton('Quitar recorte')).toThrow();
+  con('fija');
+  // Aunque se pidiera antes, con una que no se puede no se recorta.
+  c.recortando = true;
+  c.pintar();
+  expect(hay('[data-lo-recortado]')).toBe(false);
+  // Una torcida se recorta también por los lados.
+  c.suyos = [objeto('torcida', [20, 160, 120, 280], { relleno: '#ff0000', torcida: true })];
+  con('torcida');
+  expect(tiradores()).toBe(8);
+  c.recortando = false;
+  c.pintar();
+  expect(tiradores()).toBe(4);
+});
+
+test('la opacidad es de lo que sea, y se enseña si es la misma', () => {
+  c.suyos = c.suyos.map((o) => (o.id === 'foto' ? { ...o, opacidad: 0.355 } : o));
+  con('foto');
+  expect(campo('Opacidad').value).toBe('36');
+  con('foto', 'celda');
+  expect(campo('Opacidad').value).toBe('');
+  con('celda', 'degradado');
+  expect(campo('Opacidad').value).toBe('100');
+  for (const v of ['40', '0', '101']) c.poner(campo('Opacidad'), v);
+  expect(c.cambios.map((x) => x.cambio)).toEqual([{ opacidad: 0.4 }]);
+});

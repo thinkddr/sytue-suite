@@ -16,6 +16,8 @@ import (
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 )
 
 // TestElIntentDeCrearSeSanea es `readCreateIntent`: título y descripción recortados,
@@ -100,5 +102,21 @@ func TestElEnlaceDeUnEventoVaASuDia(t *testing.T) {
 	a.AtenderEnlace(&url.URL{Scheme: "sytue-calendar", Path: "/calendar/events/no-es-un-uuid"})
 	if pedidas != 1 {
 		t.Error("un id que no es UUID no se pide")
+	}
+}
+
+// La acción rápida del icono en Sytue Office es un enlace como los de Mail y Notepads: si el
+// formulario no lo entiende, la entrada del Dock no hace nada.
+func TestLaAccionRapidaDeOfficeAbreElFormulario(t *testing.T) {
+	a := ventanas.AccionesRapidas("calendar", true, traductor(t))
+	if len(a) != 1 {
+		t.Fatalf("Calendar de Sytue Office ofrece %d acciones rápidas", len(a))
+	}
+	u, err := url.Parse(a[0].URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := LeerIntencion(u.Query(), time.Now(), time.UTC); !ok || u.Scheme != "sytueoffice-calendar" {
+		t.Errorf("Calendar no entiende %q", a[0].URL)
 	}
 }

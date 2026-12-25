@@ -153,7 +153,8 @@ func TestLaPaginaDeAjustesNoDesbordaEnElTelefono(t *testing.T) {
 				if der <= canalon || der > ancho-canalon+0.5 {
 					t.Errorf("%v: el control de %q acaba en %v y la página en %v", ancho, f.clave, der, ancho-canalon)
 				}
-				if f.apilada != (ancho < ui.CorteSM) {
+				// «Ver», de tres letras, deja sitio al texto también en el teléfono.
+				if f.clave != "largest" && f.apilada != (f.debajo || ancho < ui.CorteSM) {
 					t.Errorf("%v: la fila %q apilada=%v", ancho, f.clave, f.apilada)
 				}
 			}

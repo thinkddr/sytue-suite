@@ -55,6 +55,7 @@ var tiposOffice = map[string]string{
 	"html":    "text/html",
 	"docus":   "application/vnd.sytue.docus+zip",
 	"xlsx":    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	"xlsm":    "application/vnd.ms-excel.sheet.macroEnabled.12",
 	"xltx":    "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
 	"ods":     "application/vnd.oasis.opendocument.spreadsheet",
 	"ots":     "application/vnd.oasis.opendocument.spreadsheet-template",

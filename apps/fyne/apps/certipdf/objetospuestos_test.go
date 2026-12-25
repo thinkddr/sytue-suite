@@ -68,19 +68,22 @@ func (x *probador) opciones() (out []string) {
 
 func TestQueSeOfreceDeCadaObjeto(t *testing.T) {
 	x := conObjetos(t, append(objetosDePrueba(), ObjetoPuesto{ID: "dos", Tipo: tipoForma, Rect: Rect{200, 200, 220, 220}, Relleno: "#ff0000", Trazo: "#000000", Grosor: 1}))
-	const mover = "Girar 90° a la izquierda|Girar 90° a la derecha|Voltear horizontalmente|Voltear verticalmente|Traer al frente|Enviar al fondo|Alinear|"
+	const (
+		varias = "Girar 90° a la izquierda|Girar 90° a la derecha|Voltear horizontalmente|Voltear verticalmente|Traer al frente|Enviar al fondo|Alinear|Opacidad (%)|Opacidad (%) 100|"
+		mover  = varias + "Recortar|"
+	)
 	const enTodas = "|En todas las páginas donde está en el mismo sitio"
 	for _, y := range []struct{ ids, quiero string }{
 		{"cuadro", "Color de relleno: Sin relleno|Color de línea|Grosor de línea 1|" + mover + "Quitar" + enTodas},
 		{"celda", "Color de relleno|Color de línea: Sin línea|" + mover + "Quitar" + enTodas},
 		{"dos", "Color de relleno|Sin relleno|Color de línea|Sin línea|Grosor de línea 1|" + mover + "Quitar" + enTodas},
-		{"dos celda", "Color de relleno|Color de línea|Sin línea|Grosor de línea 1|" + mover + "Quitar" + enTodas},
-		{"celda fondo", "Color de relleno: Varios colores|Color de línea: Sin línea|" + mover + "Quitar" + enTodas},
+		{"dos celda", "Color de relleno|Color de línea|Sin línea|Grosor de línea 1|" + varias + "Quitar" + enTodas},
+		{"celda fondo", "Color de relleno: Varios colores|Color de línea: Sin línea|" + varias + "Quitar" + enTodas},
 		{"degradado", "Degradado|" + mover + "Quitar" + enTodas},
 		{"fija", "Color de relleno|Color de línea: Sin línea|Solo se puede quitar o cambiar de color: está recortado con letras o su página está dañada.|Quitar" + enTodas},
 		{"foto", mover + "Sustituir…|Quitar"},
-		{"foto degradado", mover + "Quitar" + enTodas},
-		{"foto foto2", mover + "Quitar"},
+		{"foto degradado", varias + "Quitar" + enTodas},
+		{"foto foto2", varias + "Quitar"},
 	} {
 		x.con(strings.Fields(y.ids)...)
 		if got := strings.Join(x.opciones(), "|"); got != y.quiero {
@@ -116,14 +119,17 @@ func TestCambiarComoSePintaUnaForma(t *testing.T) {
 	x.ponerColor("Color de línea", "#112233")
 	x.esCambio(`{"trazo":"#112233"}`, "cuadro")
 	x.con("cuadro")
-	grosor := campoDe(t, x.h().marco.opciones)
+	elGrosor := func() *ui.Entrada {
+		return unoDe(t, x.h().marco.opciones, func(e *ui.Entrada) bool { return e.Rotulo == "Grosor de línea" })
+	}
+	grosor := elGrosor()
 	for texto, quiero := range map[string]string{"2,5": `{"grosor":2.5}`, "0.1": `{"grosor":0.1}`} {
 		grosor.PonerTexto(texto)
 		grosor.AlTeclear(&fyne.KeyEvent{Name: fyne.KeyReturn})
 		x.esCambio(quiero, "cuadro")
 		x.con()
 		x.con("cuadro")
-		grosor = campoDe(t, x.h().marco.opciones)
+		grosor = elGrosor()
 	}
 	for _, texto := range []string{"0", "1001", "1", "mucho"} {
 		grosor.PonerTexto(texto)
@@ -372,5 +378,171 @@ func TestCambiarUnaFormaDeUnDocumentoFirmado(t *testing.T) {
 	trasGuardar(t, p, caja, listo, 1)
 	if o := p.objetos.de[0][laCelda]; !casiRect(o.Rect, Rect{90, 580, 130, 600}) {
 		t.Errorf("queda en %v", o.Rect)
+	}
+}
+
+// Recortar mueve lo que se ve, sin pasar de lo que hay que ver.
+func TestRecortarUnObjeto(t *testing.T) {
+	entera := Rect{20, 260, 120, 380} // x 20–120, y 20–140; se ve hasta x 80
+	x := conObjetos(t, append(objetosDePrueba(), ObjetoPuesto{
+		ID: "medio", Tipo: tipoForma, Rect: Rect{20, 260, 80, 380}, Relleno: "#ff0000", Entera: &entera, Torcida: true,
+	}, ObjetoPuesto{ID: "alto", Tipo: tipoForma, Rect: Rect{20, 300, 80, 370}, Relleno: "#ff0000", Entera: &entera}))
+	recortando := func() *marcoMovil {
+		x.con()
+		x.con("medio")
+		pulsarOpcion(t, x.h().marco, "Recortar")
+		return x.h().marco
+	}
+	m := recortando()
+	if !x.p.objetos.recortando || m.entera == nil || *m.entera != entera || x.p.Trabajando {
+		t.Fatalf("no se está recortando: %+v", m.cogible)
+	}
+	// Está dicho que recortar no borra, y no se ofrece nada más que salir o quitarlo.
+	const nota = "Lo recortado sigue dentro del fichero. Para que desaparezca, usa «Censurar»."
+	if got := strings.Join(x.opciones(), "|"); got != "Recortar|Quitar recorte|"+nota {
+		t.Errorf("recortando se ofrece %s", got)
+	}
+	if !strings.HasSuffix(m.AccessibilityLabel(), nota) {
+		t.Errorf("se anuncia %q", m.AccessibilityLabel())
+	}
+	// Lo tapado, a oscuras: el lado de la derecha.
+	if velos := m.loRecortado(func(q [2]float64) fyne.Position { return fyne.NewPos(float32(q[0]), float32(q[1])) }); len(velos) != 1 ||
+		velos[0].Position() != fyne.NewPos(80, 20) || velos[0].Size() != fyne.NewSize(40, 120) {
+		t.Errorf("a oscuras quedan %v", velos)
+	}
+	for _, y := range []struct {
+		a, b, hastaA, hastaB float32
+		quiero               string
+	}{
+		{80, 80, 170, 80, "[20,260,120,380]"},  // el lado de la derecha, más allá de lo que hay
+		{80, 140, 50, 120, "[20,280,50,380]"},  // una esquina, sin guardar la proporción
+		{20, 20, -10, 60, "[20,260,80,340]"},   // la otra, y no se sale
+		{50, 80, 70, 90, "[40,260,100,380]"},   // desde dentro se lleva entero
+		{50, 80, 150, 180, "[60,260,120,380]"}, // hasta donde hay
+	} {
+		recortando()
+		x.llevar(y.a, y.b, y.hastaA, y.hastaB)
+		x.esCambio(`{"recorte":`+y.quiero+`}`, "medio")
+	}
+	m = recortando()
+	x.llevar(50, 80, 10, 80) // ya está contra ese borde
+	if _, cambio := x.cambia(); cambio != nil {
+		t.Errorf("sin moverse cambia %v", cambio)
+	}
+	// Escape deja de recortar, y otro lo suelta.
+	m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if v := &x.p.objetos; v.recortando || len(v.elegidas.ids) != 1 || x.h().marco.entera != nil {
+		t.Errorf("tras Escape, recortando %v, con %v", v.recortando, v.elegidas.ids)
+	}
+	if n := len(x.h().marco.mangos()); n != 4 { // recortando, sus lados también
+		t.Errorf("torcida, se estira de %d sitios", n)
+	}
+	x.h().marco.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if len(x.p.objetos.elegidas.ids) != 0 {
+		t.Error("el segundo Escape no lo suelta")
+	}
+	m = recortando()
+	if n := len(m.mangos()); n != 8 {
+		t.Errorf("recortando se tira de %d sitios", n)
+	}
+	pulsarOpcion(t, m, "Recortar")
+	if x.p.objetos.recortando {
+		t.Error("el mismo botón no lo deja")
+	}
+	pulsarOpcion(t, x.h().marco, "Quitar recorte")
+	x.esCambio(`{"sin_recorte":true}`, "medio")
+	// Las opciones no tapan lo que se puede destapar: van por debajo de su caja entera.
+	x.con("alto")
+	if y := x.h().marco.opciones.Position().Y; y != 100+margenMarco {
+		t.Errorf("las opciones quedan a %v", y)
+	}
+	pulsarOpcion(t, x.h().marco, "Recortar")
+	if y := x.h().marco.opciones.Position().Y; y != 140+margenMarco {
+		t.Errorf("recortando, las opciones quedan a %v", y)
+	}
+	// Uno que se ve entero se recorta desde su caja.
+	x.con("cuadro")
+	pulsarOpcion(t, x.h().marco, "Recortar")
+	x.llevar(120, 80, 100, 80)
+	x.esCambio(`{"recorte":[20,260,100,380]}`, "cuadro")
+}
+
+// Se recorta uno solo que se pueda mover, y al elegir otro ya no se recorta.
+func TestQueSePuedeRecortar(t *testing.T) {
+	x := conObjetos(t, append(objetosDePrueba(), ObjetoPuesto{ID: "medio", Rect: Rect{200, 200, 220, 220}, Entera: &Rect{200, 200, 240, 220}}))
+	x.con("celda", "medio")
+	if got := x.opciones(); slices.Contains(got, "Recortar") || !slices.Contains(got, "Quitar recorte") {
+		t.Errorf("de dos, una recortada, se ofrece %q", got)
+	}
+	x.con("fija")
+	if got := x.opciones(); slices.Contains(got, "Recortar") || slices.Contains(got, "Opacidad (%)") {
+		t.Errorf("de una fija se ofrece %q", got)
+	}
+	x.p.recortarObjeto(&x.p.objetos, true)
+	if x.h().marco.entera != nil {
+		t.Error("una fija se recorta")
+	}
+	x.con("celda")
+	x.p.recortarObjeto(&x.p.objetos, true)
+	x.con("celda", "cuadro")
+	x.con("celda")
+	if x.p.objetos.recortando {
+		t.Error("al elegir otros y volver, se sigue recortando")
+	}
+	// Mientras se guarda no se empieza.
+	x.p.Trabajando = true
+	pulsarOpcion(t, x.h().marco, "Recortar")
+	x.p.Trabajando = false
+	if x.p.objetos.recortando {
+		t.Error("guardándose algo, se empieza a recortar")
+	}
+}
+
+// Tras guardarlo se sigue recortando el mismo.
+func TestSeSigueRecortandoElMismo(t *testing.T) {
+	p, _, caja, listo := conHerramientaDeImagenes(t)
+	p.elegirObjetos(&p.puestas, elegidos{0, []string{p.puestas.de[0][0].ID}})
+	antes := p.puestas.de[0][0].Rect
+	pulsarOpcion(t, p.hojas[0].marco, "Recortar")
+	m := p.hojas[0].marco
+	m.llevar(5, -20, 0) // el lado de la derecha
+	m.guardar(false)
+	trasGuardar(t, p, caja, listo, 1)
+	im := p.puestas.de[0][0]
+	if !casiRect(im.Rect, Rect{antes[0], antes[1], antes[2] - 20, antes[3]}) || im.Entera == nil || !casiRect(*im.Entera, antes) {
+		t.Fatalf("queda en %v, de %v", im.Rect, im.Entera)
+	}
+	if !p.puestas.recortando || p.hojas[0].marco.entera == nil {
+		t.Error("tras guardar ya no se recorta")
+	}
+	pulsarOpcion(t, p.hojas[0].marco, "Quitar recorte")
+	trasGuardar(t, p, caja, listo, 2)
+	if im := p.puestas.de[0][0]; !casiRect(im.Rect, antes) || im.Entera != nil {
+		t.Errorf("sin el recorte queda en %v, de %v", im.Rect, im.Entera)
+	}
+}
+
+func TestLaOpacidadDeLoElegido(t *testing.T) {
+	poca, casi := 0.355, 0.999
+	x := conObjetos(t, append(objetosDePrueba(), ObjetoPuesto{ID: "clara", Rect: Rect{200, 200, 220, 220}, Opacidad: &poca}, ObjetoPuesto{ID: "casi", Rect: Rect{230, 200, 250, 220}, Opacidad: &casi}))
+	campo := func(ids ...string) *ui.Entrada {
+		x.con(ids...)
+		return unoDe(t, x.h().marco.opciones, func(e *ui.Entrada) bool { return e.Rotulo == "Opacidad (%)" })
+	}
+	for ids, quiero := range map[string]string{"clara": "36", "clara celda": "", "celda casi foto": "100"} {
+		if got := campo(strings.Fields(ids)...).Texto(); got != quiero {
+			t.Errorf("de %q se enseña %q, y tocaba %q", ids, got, quiero)
+		}
+	}
+	for texto, quiero := range map[string]string{"40": `{"opacidad":0.4}`, "0": "null", "101": "null", "1": `{"opacidad":0.01}`} {
+		c := campo("clara", "celda")
+		c.PonerTexto(texto)
+		c.AlTeclear(&fyne.KeyEvent{Name: fyne.KeyReturn})
+		ids := []string{"clara", "celda"}
+		if quiero == "null" {
+			ids = nil
+		}
+		x.esCambio(quiero, ids...)
+		x.con()
 	}
 }

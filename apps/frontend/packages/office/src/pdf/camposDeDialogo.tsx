@@ -8,15 +8,26 @@
  * desplazado.
  */
 import { createContext, type ComponentChildren } from 'preact';
-import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button, Checkbox, InlineHelp, Modal, cx, type ModalProps } from '@sytue/ui';
-import type { DocsT } from '../i18n';
+import type { DocsKey, DocsT } from '../i18n';
+import type { Pagina } from './api';
 import { mensajeDeError } from './errores';
 import type { Aplicar } from './Paneles';
-import { paginasEscritas, type QueSeImprime } from './visor';
+import {
+  CUALES,
+  paginasEscritas,
+  paginasPedidas,
+  partesDePaginas,
+  type Cuales,
+  type QueSeImprime,
+} from './visor';
 
 export const CAMPO =
   'border-border bg-surface text-text sytue-focus-ring w-full min-w-0 rounded-md border px-2 py-1.5 text-sm disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)]';
+
+/** Lo que mide de alto lo que se toca con el dedo. */
+export const ALTO_DE_TOQUE = 'pointer-coarse:min-h-[max(44px,2.75rem)]';
 
 export function Etiquetado({
   rotulo,
@@ -35,43 +46,94 @@ export function Etiquetado({
   );
 }
 
-/** «1,3,5-8», o vacío para todas. */
+const ROTULO_DE_CUALES: Record<Cuales, DocsKey> = {
+  pares: 'pdf.pages.even',
+  impares: 'pdf.pages.odd',
+  apaisadas: 'pdf.pages.landscape',
+  verticales: 'pdf.pages.portrait',
+};
+
+/** «1,3,5-8», o vacío para todas; con `hojas`, también «1-20:pares». */
 export function CampoDePaginas({
   t,
   total,
   valor,
   onValor,
+  rotulo = t('pdf.dialog.organizar.pages'),
   vacio,
+  hojas,
+  obligado = false,
   class: cls,
 }: {
   t: DocsT;
   total: number;
   valor: string;
   onValor: (v: string) => void;
+  rotulo?: string;
   /** Qué pasa si se deja vacío; sin esto, van todas. */
   vacio?: string | undefined;
+  /** Las del documento, o ninguna si no se sabe cuál será: con ellas se eligen solo las pares… */
+  hojas?: readonly Pagina[] | undefined;
+  /** Vacío del todo no vale. */
+  obligado?: boolean;
   class?: string | undefined;
 }) {
-  const malo = (v: string) => v.trim() !== '' && paginasEscritas(v, total) === null;
-  const mal = malo(valor);
+  const nota = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  const [escritas, cuales] = hojas ? partesDePaginas(valor) : [valor, ''];
+  const son = hojas
+    ? paginasPedidas(valor, total, hojas)
+    : valor.trim() === ''
+      ? undefined
+      : paginasEscritas(valor, total);
+  const mal =
+    son === null
+      ? t('pdf.pages.invalid', { total })
+      : cuales && son?.length === 0
+        ? t('pdf.error.pagesNone')
+        : '';
+  const dice = mal || (vacio ?? t('pdf.insert.fromHint'));
+  // El formulario que lo lleve no se envía mientras no se entienda.
+  useLayoutEffect(() => campo.current?.setCustomValidity(mal), [mal]);
+  const poner = (texto: string, solo: string) => onValor(solo ? `${texto}:${solo}` : texto);
   return (
-    <Etiquetado rotulo={t('pdf.dialog.organizar.pages')} class={cls}>
-      <input
-        value={valor}
-        onInput={(e) => {
-          const campo = e.currentTarget;
-          // El formulario que lo lleve no se envía mientras no se entienda.
-          campo.setCustomValidity(malo(campo.value) ? t('pdf.pages.invalid', { total }) : '');
-          onValor(campo.value);
-        }}
-        aria-invalid={mal}
-        placeholder="1,3,5-8"
-        class={CAMPO}
-      />
-      <span class={cx('text-2xs', mal ? 'text-danger-text' : 'text-text-subtle')}>
-        {mal ? t('pdf.pages.invalid', { total }) : (vacio ?? t('pdf.insert.fromHint'))}
-      </span>
-    </Etiquetado>
+    <div class={cx('flex flex-col gap-1', cls)}>
+      <div class="flex gap-2">
+        <Etiquetado rotulo={rotulo} class="min-w-0 flex-1">
+          <input
+            ref={campo}
+            value={escritas}
+            required={obligado && cuales === ''}
+            onInput={(e) => poner(e.currentTarget.value.replaceAll(':', ''), cuales)}
+            aria-invalid={mal !== ''}
+            aria-describedby={dice ? nota : undefined}
+            placeholder="1,3,5-8"
+            class={CAMPO}
+          />
+        </Etiquetado>
+        {hojas && (
+          <Etiquetado rotulo={t('pdf.pages.which')} class="min-w-0 flex-1">
+            <select
+              value={cuales}
+              onChange={(e) => poner(escritas, e.currentTarget.value)}
+              class={CAMPO}
+            >
+              <option value="">{t('pdf.pages.all')}</option>
+              {CUALES.map((x) => (
+                <option key={x} value={x}>
+                  {t(ROTULO_DE_CUALES[x])}
+                </option>
+              ))}
+            </select>
+          </Etiquetado>
+        )}
+      </div>
+      {dice && (
+        <span id={nota} class={cx('text-2xs', mal ? 'text-danger-text' : 'text-text-subtle')}>
+          {dice}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -109,7 +171,7 @@ export function Casilla({
   rotulo: string;
 }) {
   return (
-    <label class="text-text-muted flex min-h-[24px] items-center gap-2 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]">
+    <label class={`text-text-muted flex min-h-[24px] items-center gap-2 text-xs ${ALTO_DE_TOQUE}`}>
       <Checkbox checked={valor} onChange={(e) => onValor(e.currentTarget.checked)} />
       {rotulo}
     </label>

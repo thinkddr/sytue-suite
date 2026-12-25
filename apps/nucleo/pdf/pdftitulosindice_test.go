@@ -105,8 +105,8 @@ func TestMarcadoresDeLosTitulosDelAutor(t *testing.T) {
 // Con demasiados se quedan los de arriba; y si no da tiempo a leerlo todo, se dice.
 func TestMarcadoresDeTitulosConTope(t *testing.T) {
 	var hijos, marcas strings.Builder
-	elementos := append(make([]string, 0, maxMarcadores+11), "")
-	for i := range maxMarcadores + 10 {
+	elementos := append(make([]string, 0, maxTitulosPropuestos+11), "")
+	for i := range maxTitulosPropuestos + 10 {
 		tipo := "H2"
 		if i < 3 {
 			tipo = "H1"
@@ -119,7 +119,7 @@ func TestMarcadoresDeTitulosConTope(t *testing.T) {
 	d := refluEtiquetada(t, marcas.String(), "", elementos...)
 	out := d.MarcadoresDeTitulos()
 	if hay := marcadoresEnLinea(out.Marcadores); !out.Recortado || !strings.HasPrefix(hay, "0 t0 p1") || len(out.Marcadores) != 3 {
-		t.Errorf("con %d títulos propone %d (%t)", maxMarcadores+10, len(out.Marcadores), out.Recortado)
+		t.Errorf("con %d títulos propone %d (%t)", maxTitulosPropuestos+10, len(out.Marcadores), out.Recortado)
 	}
 
 	antes := plazoDeTitulos

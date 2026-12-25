@@ -34,6 +34,9 @@ type ComentarioCambiado struct {
 	Texto  *string      `json:"texto,omitempty"`
 	Color  *[3]float64  `json:"color,omitempty"`
 	Grosor float64      `json:"grosor,omitempty"`
+	// Grupo es el principal del grupo en el que entra; con uno negativo, sale del suyo.
+	Grupo *int `json:"grupo,omitempty"`
+	PropiedadesDeComentario
 	// trazos son los que quedan de uno del lápiz (pdfgoma.go).
 	trazos [][][2]float64
 }
@@ -74,6 +77,7 @@ func anexarComentariosCambiados(doc *PDFDoc, cambios []ComentarioCambiado) ([]by
 	cambiados := map[int]objetoSalida{}
 	listas := listasDeAnotaciones{doc: doc, cambian: map[int]pdfArray{}}
 	var tocados []comentarioPropio
+	transparentes := map[int]bool{} // las páginas de los que dejan ver lo de debajo
 	for _, x := range cambios {
 		if x.Indice < 0 || x.Indice >= len(todos) {
 			return nil, inputError(fmt.Sprintf("There is no comment number %d.", x.Indice+1))
@@ -84,10 +88,11 @@ func anexarComentariosCambiados(doc *PDFDoc, cambios []ComentarioCambiado) ([]by
 		if err != nil {
 			return nil, err
 		}
-		if redibujar {
-			if err := e.redibujarComentario(doc, dict, x, doc.paginas[c.pagina].Rotacion); err != nil {
-				return nil, err
-			}
+		if err := e.dibujarCambiado(doc, dict, x, doc.paginas[c.pagina].Rotacion, redibujar); err != nil {
+			return nil, err
+		}
+		if x.Opacidad != nil && *x.Opacidad < 1 {
+			transparentes[c.pagina] = true
 		}
 		dict["M"] = pdfString(fechaPDF(time.Now().UTC()))
 		c.dict = dict // para el siguiente cambio del mismo
@@ -100,13 +105,77 @@ func anexarComentariosCambiados(doc *PDFDoc, cambios []ComentarioCambiado) ([]by
 		lista[c.lugar] = dict
 		listas.poner(c.pagina, lista)
 	}
-	if err := doc.admiteTocarComentarios(tocados, true); err != nil {
+	sacados, err := e.agrupar(doc, todos, cambios, listas)
+	if err != nil {
+		return nil, err
+	}
+	if err := doc.admiteTocarComentarios(append(tocados, sacados...), true); err != nil {
 		return nil, err
 	}
 	if err := listas.escribirEn(cambiados); err != nil {
 		return nil, err
 	}
+	doc.admitirTransparencia(transparentes, cambiados)
 	return anexar(doc, e, cambiados)
+}
+
+// dibujarCambiado deja el dibujo como dice el diccionario.
+func (e *PDFEnsamblador) dibujarCambiado(doc *PDFDoc, dict pdfDict, x ComentarioCambiado, giro int, redibujar bool) error {
+	if x.Opacidad != nil && dict["Subtype"] == pdfName("Stamp") {
+		return e.opacarSello(doc, dict, *x.Opacidad)
+	}
+	if !redibujar {
+		return nil
+	}
+	if x.Rect == nil && dict["Subtype"] == pdfName("FreeText") && (x.Texto != nil || x.Tamano != nil) {
+		(&lienzo{d: doc}).crecerParaElTexto(dict, giro)
+	}
+	return e.redibujarComentario(doc, dict, x, giro)
+}
+
+// agrupar pone en su grupo a los que lo piden, y saca del suyo a los que lo dejan (ISO 32000-2
+// §12.5.6.2). Todos los de un grupo apuntan a su principal, que no apunta a ninguno. Devuelve los
+// que estaban escritos dentro de /Annots y ha sacado a un objeto: a los otros no se les apunta.
+func (e *PDFEnsamblador) agrupar(doc *PDFDoc, todos []comentarioPropio, cambios []ComentarioCambiado, listas listasDeAnotaciones) (sacados []comentarioPropio, err error) {
+	va := func(c comentarioPropio) (pdfName, bool) {
+		rt, _ := doc.resolver(c.dict["RT"]).(pdfName)
+		return rt, doc.resolver(c.dict["IRT"]) != nil
+	}
+	for _, x := range cambios {
+		if x.Grupo == nil {
+			continue
+		}
+		c := &todos[x.Indice]
+		rt, conOtro := va(*c)
+		switch k := *x.Grupo; {
+		case conOtro && rt != "Group":
+			return nil, inputError("A reply cannot be in a group.")
+		case k < 0:
+			delete(c.dict, "IRT")
+			delete(c.dict, "RT")
+		case k >= len(todos) || todos[k].pagina != c.pagina:
+			return nil, inputError("A group is made of comments on the same page.")
+		default:
+			if todos[k].num == 0 {
+				sacados = append(sacados, todos[k])
+				todos[k].num = e.reservar()
+				e.cuerpos[todos[k].num-1] = objetoSalida{valor: todos[k].dict}
+				lista := listas.de(c.pagina)
+				lista[todos[k].lugar] = pdfRef{Num: todos[k].num}
+				listas.poner(c.pagina, lista)
+			}
+			c.dict["IRT"], c.dict["RT"] = pdfRef{Num: todos[k].num}, pdfName("Group")
+		}
+	}
+	for _, x := range cambios {
+		if x.Grupo == nil || *x.Grupo < 0 {
+			continue
+		}
+		if _, conOtro := va(todos[*x.Grupo]); conOtro {
+			return nil, inputError("The main comment of a group cannot be in another one or be a reply.")
+		}
+	}
+	return sacados, nil
 }
 
 // comentariosEnumerados son los comentarios del documento en el orden de
@@ -173,13 +242,13 @@ func (x ComentarioCambiado) bloqueado(f int64) bool {
 	if x.Texto != nil && f&(anotSoloLectura|anotTextoBloqueado) != 0 {
 		return true
 	}
-	return (x.Rect != nil || x.Puntos != nil || x.trazos != nil || x.Color != nil || x.Grosor != 0) && f&(anotSoloLectura|anotBloqueada) != 0
+	return (x.Rect != nil || x.Puntos != nil || x.trazos != nil || x.Color != nil || x.Grosor != 0 || x.Grupo != nil || x.redibuja()) && f&(anotSoloLectura|anotBloqueada) != 0
 }
 
 // cambiarComentario aplica el cambio al diccionario y dice si hay que redibujarlo.
 func (l *lienzo) cambiarComentario(dict pdfDict, x ComentarioCambiado) (redibujar bool, err error) {
-	if f, _ := comoEntero(l.d.resolver(dict["F"])); x.bloqueado(f) {
-		return false, ErrComentarioBloqueado
+	if err := l.candadoEn(dict, x); err != nil {
+		return false, err
 	}
 	sub, _ := l.d.resolver(dict["Subtype"]).(pdfName)
 	l.geometriaEnSuCaja(dict)
@@ -187,13 +256,16 @@ func (l *lienzo) cambiarComentario(dict pdfDict, x ComentarioCambiado) (redibuja
 		eran := copiaLlana(dict)
 		l.cuadroComoSeVe(dict)
 		if dict["RC"] == nil {
-			l.estiloEnDA(dict, nil)
+			if texto := l.d.loQueDice(dict); texto != "" {
+				dict["Contents"] = cadenaDeTexto(texto) // el que solo está en su dibujo, que se va a rehacer
+			}
+			l.estiloEnDA(dict, nil, 0)
 		}
 		defer func() {
 			if redibujar || err != nil {
 				return
 			}
-			for _, k := range []pdfName{"DA", "BS", "C"} {
+			for _, k := range []pdfName{"DA", "BS", "C", "Contents"} {
 				delete(dict, k)
 				if eran[k] != nil {
 					dict[k] = eran[k]
@@ -216,6 +288,10 @@ func (l *lienzo) cambiarComentario(dict pdfDict, x ComentarioCambiado) (redibuja
 		rotulada, _ := l.d.resolver(dict["Cap"]).(bool)
 		redibujar = redibujar || sub == "FreeText" || rotulada
 	}
+	return l.cambiarAspecto(dict, sub, x, redibujar)
+}
+
+func (l *lienzo) cambiarAspecto(dict pdfDict, sub pdfName, x ComentarioCambiado, redibujar bool) (bool, error) {
 	if x.Color != nil {
 		if err := l.ponerColor(dict, sub, *x.Color); err != nil {
 			return false, err
@@ -228,7 +304,10 @@ func (l *lienzo) cambiarComentario(dict pdfDict, x ComentarioCambiado) (redibuja
 		}
 		redibujar = true
 	}
-	return redibujar, nil
+	if err := l.ponerPropiedades(dict, sub, x.PropiedadesDeComentario); err != nil {
+		return false, err
+	}
+	return redibujar || x.redibuja() && sub != "Stamp", nil
 }
 
 // cambiarSitio lo lleva a su caja o a sus puntos nuevos.
@@ -352,7 +431,8 @@ func ponerPuntos(dict pdfDict, sub pdfName, puntos [][2]float64) error {
 	case "Line":
 		clave, bien = "L", len(puntos) == 2
 	case "PolyLine":
-		bien = len(puntos) >= 2
+		it, _ := dict["IT"].(pdfName)
+		bien = len(puntos) >= 2 && (it != intencionAngulo && it != intencionArco || len(puntos) == 3)
 	case "Polygon":
 		bien = len(puntos) >= 3
 	}
@@ -367,28 +447,6 @@ func ponerPuntos(dict pdfDict, sub pdfName, puntos [][2]float64) error {
 	dict[clave] = lista
 	delete(dict, "Rect") // la da el dibujo
 	return nil
-}
-
-// loMedido es lo que mide una medición: el largo de una cota o de un perímetro, o un área.
-// Cero si no mide nada.
-func (l *lienzo) loMedido(dict pdfDict) float64 {
-	puntos := func(k pdfName) [][2]float64 {
-		v := l.reales(dict[k])
-		out := make([][2]float64, len(v)/2)
-		for i := range out {
-			out[i] = [2]float64{v[2*i], v[2*i+1]}
-		}
-		return out
-	}
-	switch it, _ := l.d.resolver(dict["IT"]).(pdfName); it {
-	case "LineDimension":
-		return largoDe(puntos("L"))
-	case "PolyLineDimension":
-		return largoDe(puntos("Vertices"))
-	case "PolygonDimension":
-		return areaDe(puntos("Vertices"))
-	}
-	return 0
 }
 
 var cifraDeMedida = regexp.MustCompile(`\d(?:[\d.,]*\d)?`)
@@ -417,21 +475,24 @@ func medidaPorEscala(texto string, escala float64) string {
 // ponerTexto cambia lo que dice, y quita el texto con formato que diría lo de antes: su
 // tamaño y su color pasan al /DA.
 func (l *lienzo) ponerTexto(dict pdfDict, texto string) {
-	l.estiloEnDA(dict, nil)
+	l.estiloEnDA(dict, nil, 0)
 	dict["Contents"] = cadenaDeTexto(texto)
 }
 
 var letraDeDA = regexp.MustCompile(`/([^\s/]+)\s+[-+.\d]+\s+Tf`)
 
-// estiloEnDA deja en el /DA el tamaño y el color con los que se ve el texto, o el color
-// dado, y quita el texto con formato. Solo en los que lo llevan escrito en la página.
-func (l *lienzo) estiloEnDA(dict pdfDict, color *[3]float64) {
+// estiloEnDA deja en el /DA el tamaño y el color con los que se ve el texto, o los dados, y
+// quita el texto con formato. Solo en los que lo llevan escrito en la página.
+func (l *lienzo) estiloEnDA(dict pdfDict, color *[3]float64, tamano float64) {
 	sub, _ := l.d.resolver(dict["Subtype"]).(pdfName)
 	da, _ := l.d.resolver(dict["DA"]).(pdfString)
 	if sub == "FreeText" || len(da) > 0 {
 		tam, de := l.estiloDelTexto(dict)
 		if color != nil {
 			de = *color
+		}
+		if tamano > 0 {
+			tam = tamano
 		}
 		letra := "Helv"
 		if m := letraDeDA.FindStringSubmatch(string(da)); m != nil {
@@ -540,7 +601,7 @@ func (l *lienzo) ponerColor(dict pdfDict, sub pdfName, c [3]float64) error {
 	}
 	if dict["DA"] != nil || sub == "FreeText" {
 		texto := l.d.loQueDice(dict)
-		l.estiloEnDA(dict, &c)
+		l.estiloEnDA(dict, &c, 0)
 		dict["Contents"] = cadenaDeTexto(texto)
 	}
 	if sub == "FreeText" {
@@ -557,20 +618,10 @@ func (l *lienzo) ponerColor(dict pdfDict, sub pdfName, c [3]float64) error {
 }
 
 func (l *lienzo) ponerGrosor(dict pdfDict, sub pdfName, g float64) error {
-	if !slices.Contains(tiposConTrazo, sub) || !(g > 0 && g <= 100) {
+	if !slices.Contains(tiposConTrazo, sub) || !(g > 0 && g <= maxGrosorDeLinea) {
 		return inputError("This comment cannot have that line width.")
 	}
-	_, estilo, guiones := l.bordeDeAnotacion(dict)
-	bs := pdfDict{"W": g, "S": estilo}
-	if len(guiones) > 0 {
-		lista := make(pdfArray, len(guiones))
-		for i, v := range guiones {
-			lista[i] = v
-		}
-		bs["S"], bs["D"] = pdfName("D"), lista
-	}
-	dict["BS"] = bs
-	delete(dict, "Border")
+	l.grosorEn(dict, g)
 	return nil
 }
 
@@ -586,7 +637,7 @@ func (e *PDFEnsamblador) redibujarComentario(doc *PDFDoc, dict pdfDict, x Coment
 		delete(dict, "AS")
 		return nil
 	}
-	if dict["Subtype"] == pdfName("FreeText") && doc.loQueDice(dict) != "" && (x.Texto != nil || x.Color != nil) {
+	if dict["Subtype"] == pdfName("FreeText") && doc.loQueDice(dict) != "" && (x.Texto != nil || x.Color != nil || x.redibuja()) {
 		// En chino o en árabe: sin dibujo no lo enseñaría ni PDFium, y el de antes diría lo
 		// de antes.
 		return ErrLetraSinSustituto

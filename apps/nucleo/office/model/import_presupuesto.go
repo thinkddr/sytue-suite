@@ -15,6 +15,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"math"
 	"regexp"
 	"runtime"
 	"slices"
@@ -214,34 +215,46 @@ func caberEnElDocumento(content string) (string, error) {
 		if !ok {
 			continue // un SVG, un EMF: se queda como está y cuenta lo que ocupa
 		}
-		imgs = append(imgs, imagenIncrustada{
-			desde: m[0], hasta: m[1], img: img,
-			conAlfa: mime != "image/jpeg" && tieneAlfa(img),
-		})
+		im := imagenIncrustada{desde: m[0], hasta: m[1], img: img, conAlfa: mime != "image/jpeg" && tieneAlfa(img)}
+		if b := img.Bounds(); max(b.Dx(), b.Dy()) > ladoImagenMax {
+			im.img = miniatura.Reducir(img, ladoImagenMax)
+		}
+		imgs = append(imgs, im)
 	}
 	if len(imgs) == 0 {
 		return content, ErrDemasiadoGrande
 	}
-	calidad := calidadInicial
-	escala := 1.0
-	ultimo := content
-	for range maxPasosImagen {
-		candidato, ok := reescribirImagenes(content, imgs, escala, calidad)
-		if ok {
-			ultimo = candidato
-			if tamanoSembrado(candidato) <= MaxContenidoSembrado {
-				return candidato, nil
-			}
-		}
-		escala *= factorPasoLado
-		calidad = max(calidadMinima, calidad-pasoCalidad)
+	// El primer paso con el que quepa. Cada uno vuelve a comprimir todas las imágenes: se buscan
+	// partiendo por la mitad, y si no caben ni las letras solo se da el último.
+	desde, hasta := 0, maxPasosImagen-1
+	if !cabenLasLetras(content) {
+		desde = hasta
 	}
-	return ultimo, ErrDemasiadoGrande
+	mejor, err := content, ErrDemasiadoGrande
+	for paso := desde; desde <= hasta; paso = (desde + hasta) / 2 {
+		escala := math.Pow(factorPasoLado, float64(paso))
+		candidato, ok := reescribirImagenes(content, imgs, escala, max(calidadMinima, calidadInicial-paso*pasoCalidad))
+		cabe := ok && tamanoSembrado(candidato) <= MaxContenidoSembrado
+		if cabe {
+			hasta, err = paso-1, nil
+		} else {
+			desde = paso + 1
+		}
+		if cabe || ok && err != nil {
+			mejor = candidato
+		}
+	}
+	return mejor, err
+}
+
+// cabenLasLetras dice si, sin contar las imágenes, lo convertido cabe.
+func cabenLasLetras(content string) bool {
+	return tamanoSembrado(reDataURL.ReplaceAllLiteralString(content, "")) <= MaxContenidoSembrado
 }
 
 // reescribirImagenes vuelve a escribir `content` con cada imagen reducida a `escala` de
 // su lado de partida (el menor de 1600 y el suyo) y a esa calidad. Siempre desde la
-// imagen ORIGINAL: recomprimir lo ya recomprimido acumula artefactos en cada paso.
+// de partida: recomprimir lo ya recomprimido acumula artefactos en cada paso.
 func reescribirImagenes(content string, imgs []imagenIncrustada, escala float64, calidad int) (string, bool) {
 	var b strings.Builder
 	b.Grow(len(content))
@@ -308,16 +321,21 @@ type libroHoja interface {
 // presupuesto, que carga por arriba, puede caber entero al contar solo sus celdas).
 // ErrDemasiadoGrande si no cabe ni sin filas (lo que ocupan sus objetos, por ejemplo).
 func recortarLibro(f srcFormat, data []byte, idioma string) (string, map[string]ClaveWire, bool, error) {
-	files, err := readZip(data)
-	if err != nil {
-		return "", nil, false, err
-	}
 	var l libroHoja
+	var files map[string][]byte
+	var err error
+	if f != fmtCSV {
+		if files, err = readZip(data); err != nil {
+			return "", nil, false, err
+		}
+	}
 	switch f {
 	case fmtXlsx:
 		l, err = abrirLibroXlsx(files, &presupuesto{recortando: true})
 	case fmtOds:
 		l, err = abrirLibroOds(files)
+	case fmtCSV:
+		l, err = abrirCSV(data, idioma)
 	default:
 		return "", nil, false, ErrDemasiadoGrande
 	}
@@ -355,6 +373,7 @@ func recortarLibro(f srcFormat, data []byte, idioma string) (string, map[string]
 		if len(cortadas) > 0 {
 			lineas := append([]string{strings.ReplaceAll(avisoImportar(idioma, "texto.recortado"), "{n}", strconv.Itoa(n))}, cortadas...)
 			r.Sheets = append([]sheetData{hojaConAviso(idioma, f, lineas, usados)}, r.Sheets...)
+			r.Active = 0 // el aviso
 		}
 		contenido, claves := extraerClavesImportadas(marshalSheetModel(&r))
 		contenido, err := caberEnElDocumento(contenido)

@@ -2,6 +2,7 @@
 // búsqueda, qué ocupa y qué está repetido, Markdown, CSV, ZIP y comparar versiones.
 import { describe, expect, test } from 'bun:test';
 import type { Trozo } from '@sytue/ai';
+import { fitPrivateDriveName, freePrivateDriveName } from '@sytue/offline/vault/drive';
 import { crc32, zipAlmacenado } from '@sytue/ui/browser/zip';
 import casos from '../../../../../fyne/apps/drive/testdata/mejoras.json';
 import { pasaFiltro, SIN_FILTRO, type FiltroBusqueda } from './busqueda.js';
@@ -23,7 +24,7 @@ import {
   MAX_DESCOMPRIMIDO,
   pasaDeRazon,
   rutaSegura,
-} from './zip-lectura.js';
+} from '@sytue/ui/browser/zip-lectura';
 
 const conNombre = (s: string, i: number, quien: string): ConNombre => ({
   id: quien + i,
@@ -211,4 +212,10 @@ describe('un ZIP por dentro', () => {
     expect(await motivo(abrirZip(new Blob(['no es un zip'])))).toBe('ilegible');
     expect(await motivo(abrirZip(new Blob([])))).toBe('ilegible');
   });
+});
+
+test('los nombres del disco se ajustan a los de Drive, y uno cogido lleva número', () => {
+  for (const c of casos.ajustar) expect(fitPrivateDriveName(c.de)).toBe(c.ajustado);
+  for (const c of casos.libres)
+    expect(freePrivateDriveName(c.de, new Set(c.cogidos))).toBe(c.libre);
 });

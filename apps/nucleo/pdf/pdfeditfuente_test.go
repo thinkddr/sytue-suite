@@ -489,7 +489,7 @@ func TestEditOperationCuentaLasLetrasSustituidas(t *testing.T) {
 	res, err = ApplyEditOperation(d, EditOperationInput{Fields: map[string]string{
 		"op": "texto", "cambios": `[{"pagina":0,"id":0,"nuevo":"aloH"}]`,
 	}})
-	if err != nil || res.SubstitutedLetters != 0 || EditOperationHeaders(res) != nil {
+	if err != nil || res.SubstitutedLetters != 0 || len(EditOperationHeaders(res)) != 0 {
 		t.Errorf("sin sustituir: %d, %v, %v", res.SubstitutedLetters, EditOperationHeaders(res), err)
 	}
 }

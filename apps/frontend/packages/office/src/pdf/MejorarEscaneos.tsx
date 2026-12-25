@@ -8,6 +8,7 @@
 import { Button } from '@sytue/ui';
 import { useState } from 'preact/hooks';
 import type { DocsKey, DocsT } from '../i18n';
+import type { Pagina } from './api';
 import { CAMPO, CampoDePaginas, Casilla, Etiquetado, usePaso } from './camposDeDialogo';
 import type { Aplicar } from './Paneles';
 import { TOPE_DE_PAGINAS } from './visor';
@@ -25,12 +26,12 @@ const CUANTO: readonly DocsKey[] = [
 
 export function MejorarEscaneos({
   t,
-  total,
+  hojas,
   onAplicar,
   trabajando,
 }: {
   t: DocsT;
-  total: number;
+  hojas: readonly Pagina[];
   onAplicar: Aplicar;
   trabajando: boolean;
 }) {
@@ -40,7 +41,7 @@ export function MejorarEscaneos({
   const [papel, setPapel] = useState(Number(suyos?.papel ?? 2));
   const [motas, setMotas] = useState(Number(suyos?.motas ?? 1));
   const [paginas, setPaginas] = useState(
-    suyos ? (suyos.paginas ?? '') : total > DE_UNA_VEZ ? `1-${DE_UNA_VEZ}` : '',
+    suyos ? (suyos.paginas ?? '') : hojas.length > DE_UNA_VEZ ? `1-${DE_UNA_VEZ}` : '',
   );
   const cuanto = (clave: DocsKey, valor: number, poner: (n: number) => void) => (
     <Etiquetado rotulo={t(clave)} class="min-w-32 flex-1">
@@ -82,7 +83,8 @@ export function MejorarEscaneos({
       </div>
       <CampoDePaginas
         t={t}
-        total={suyos ? TOPE_DE_PAGINAS : total}
+        total={suyos ? TOPE_DE_PAGINAS : hojas.length}
+        hojas={hojas}
         valor={paginas}
         onValor={setPaginas}
       />

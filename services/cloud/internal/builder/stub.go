@@ -5,6 +5,7 @@ package builder
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"sync"
 	"time"
@@ -47,7 +48,13 @@ func (s *StubRunner) Run(ctx context.Context, req KanikoRequest) KanikoResult {
 	case <-time.After(s.delay):
 	}
 	key := fmt.Sprintf("builds/%s/%s.log", req.Tenant, req.BuildID)
-	return KanikoResult{ImageRef: req.Destination, LogsKey: key}
+	// Un commit de mentira y siempre el mismo para la misma rama: el historial de
+	// desarrollo enseña lo que enseñará el de verdad.
+	commit := req.CommitSHA
+	if len(commit) < 40 {
+		commit = fmt.Sprintf("%x", sha256.Sum256([]byte(req.RepoURL+req.GitRef+commit)))[:40]
+	}
+	return KanikoResult{ImageRef: req.Destination, LogsKey: key, Commit: commit, CommitMessage: "Compilación simulada de " + req.GitRef}
 }
 
 // Calls devuelve las solicitudes recibidas (para tests).

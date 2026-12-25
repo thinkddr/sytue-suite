@@ -204,6 +204,11 @@ func (c *control) estadoPortada(abriendo bool, fallo string) {
 	fyne.Do(func() { c.p.EstadoAbrir(abriendo, fallo) })
 }
 
+// pegar convierte lo copiado en un PDF con el motor local y lo abre.
+func (c *control) pegar() {
+	c.p.Pegar(c.pdf, func(ctx context.Context, f api.File) { _ = c.abrirRuta(ctx, f.Path) })
+}
+
 // escanear convierte fotos en UN PDF con el motor local y lo abre.
 func (c *control) escanear() {
 	go func() {

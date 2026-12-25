@@ -4,6 +4,7 @@
 package certipdf
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -276,7 +277,7 @@ func TestElegirVariosComentarios(t *testing.T) {
 	}
 	rojo := [3]float64{1, 0, 0}
 	hacer(func() {
-		p.anotar([]AnotacionNueva{
+		p.comentar([]AnotacionNueva{
 			{Pagina: 0, Tipo: "rectangulo", Rect: &Rect{100, 600, 200, 700}, Color: rojo, Grosor: 2},
 			{Pagina: 0, Tipo: "rectangulo", Rect: &Rect{300, 500, 340, 560}, Color: rojo, Grosor: 4},
 			{Pagina: 0, Tipo: "nota", Rect: &Rect{400, 300, 420, 320}, Texto: "nota", Color: rojo},
@@ -405,6 +406,213 @@ func TestVariosConUnoQueNoSeMueve(t *testing.T) {
 	}
 	p.elegirComentario(5)
 	p.elegirComentarios([]int{0, 99})
+	if len(p.comentarios) != 0 {
+		t.Errorf("elige %v", p.comentarios)
+	}
+}
+
+func van(con int, a AnotacionLeida) AnotacionLeida {
+	a.RespuestaA, a.Grupo = &con, true
+	return a
+}
+
+// De uno del grupo se dice qué es; de una respuesta, solo de quién.
+func TestElPanelDiceQueEsCadaUnoDelGrupo(t *testing.T) {
+	cero, c := 0, documentoDePrueba()
+	c.Anotaciones = []AnotacionLeida{
+		{Tipo: "Text", Texto: "nota", Autor: "Ada"},
+		{Tipo: "Text", Texto: "respuesta", Autor: "Luis", RespuestaA: &cero},
+		van(0, AnotacionLeida{Tipo: "Square", Texto: "caja", Autor: "Ana"}),
+	}
+	p, w := pantallaConDocumento(t, c, PanelComentarios)
+	defer w.Close()
+	dice := textoDe(w.Content())
+	if !strings.Contains(dice, "Ana · "+p.t(claveDeTipo("Square"))) || !strings.Contains(dice, "Luis\n") {
+		t.Errorf("el panel dice %q", dice)
+	}
+}
+
+// Con quién va cada uno, y qué cambia al agruparlos (`comentarios.test.ts`).
+func TestLosGruposSonLosDeLaWeb(t *testing.T) {
+	t.Parallel()
+	uno := 1
+	cuadro := AnotacionLeida{Tipo: "Square"}
+	anots := []AnotacionLeida{
+		van(1, cuadro),
+		{Tipo: "Circle"},
+		{Tipo: "Text"},
+		van(0, AnotacionLeida{Tipo: "Text"}), // con uno que ya va con otro
+		{Tipo: "Text", RespuestaA: &uno},
+		van(6, AnotacionLeida{Tipo: "StrikeOut"}),
+		{Tipo: "Caret"},
+		van(1, AnotacionLeida{Tipo: "Square", Pagina: 1}), // en otra página
+		van(1, AnotacionLeida{Tipo: "StrikeOut"}),
+		van(6, cuadro), // con el reemplazo, como cualquier otro
+	}
+	for i, quiero := range [][]int{{0, 1, 3, 8}, {0, 1, 3, 8}, {2}, {0, 1, 3, 8}, {4}, {6, 9}, {6, 9}, {7}, {0, 1, 3, 8}, {6, 9}} {
+		if got := grupoDe(anots, i); !slices.Equal(got, quiero) {
+			t.Errorf("con el %d van %v; quería %v", i, got, quiero)
+		}
+	}
+	if !seEligeEnLaPagina(anots[0]) || seEligeEnLaPagina(anots[4]) || seEligeEnLaPagina(anots[8]) {
+		t.Error("de un grupo se eligen los que no marcan texto, y una respuesta no")
+	}
+	dice := func(a AnotacionLeida) AnotacionLeida { a.Texto = "x"; return a }
+	for nombre, x := range map[string]struct {
+		anots    []AnotacionLeida
+		elegidos []int
+		quiero   map[int]int
+	}{
+		"dos":                         {[]AnotacionLeida{cuadro, cuadro}, []int{1, 0}, map[int]int{0: 1}},
+		"manda el que dice algo":      {[]AnotacionLeida{cuadro, dice(cuadro), dice(cuadro)}, []int{0, 1, 2}, map[int]int{0: 1, 2: 1}},
+		"uno más en un grupo":         {[]AnotacionLeida{cuadro, van(0, cuadro), cuadro}, []int{0, 1, 2}, map[int]int{2: 0}},
+		"un grupo con otro que manda": {[]AnotacionLeida{cuadro, van(0, cuadro), cuadro}, []int{2, 0, 1}, map[int]int{0: 2, 1: 2}},
+		"pasa a mandar uno del grupo": {[]AnotacionLeida{cuadro, van(0, dice(cuadro)), cuadro}, []int{0, 1, 2}, map[int]int{0: 1, 1: -1, 2: 1}},
+	} {
+		cuales, cambios := alAgrupar(x.anots, x.elegidos)
+		got := map[int]int{}
+		for i, n := range cuales {
+			got[n], _ = cambios[i]["grupo"].(int)
+		}
+		if !maps.Equal(got, x.quiero) {
+			t.Errorf("%s: %v; quería %v", nombre, got, x.quiero)
+		}
+	}
+}
+
+func loQueDiceLaFicha(p *Pantalla, cual int) (dicen []string) {
+	todos(p.panel.comentariosP.ficha(cual), func(o fyne.CanvasObject) {
+		if x, ok := o.(*ui.Parrafo); ok {
+			dicen = append(dicen, x.Texto)
+		}
+	})
+	return dicen
+}
+
+// Agrupados, elegir uno los elige a todos y se mueven a la vez, y en la lista salen en la misma
+// ficha con lo que dice cada uno.
+func TestAgruparComentarios(t *testing.T) {
+	p, _, _ := abrirDeVerdad(t, paginasDeTexto(1, "x"))
+	hacer := func(f func()) {
+		t.Helper()
+		antes := p.Contenido
+		f()
+		hasta(t, func() bool { return !p.Trabajando && p.Contenido != antes })
+		if p.Error != "" {
+			t.Fatal(p.Error)
+		}
+	}
+	rojo := [3]float64{1, 0, 0}
+	hacer(func() {
+		p.comentar([]AnotacionNueva{
+			{Tipo: "rectangulo", Rect: &Rect{100, 600, 200, 700}, Color: rojo, Grosor: 2},
+			{Tipo: "nota", Rect: &Rect{400, 300, 420, 320}, Texto: "nota", Color: rojo},
+			{Tipo: "nota", Rect: &Rect{400, 200, 420, 220}, Texto: "otra", Color: rojo},
+			{Tipo: "sustitucion", Cuadros: [][4]float64{{100, 100, 150, 110}}, Texto: "mar", Color: rojo},
+		})
+	})
+	elegidos := func(quiero ...int) {
+		t.Helper()
+		if !slices.Equal(p.comentarios, quiero) {
+			t.Fatalf("elegidos %v; quería %v", p.comentarios, quiero)
+		}
+	}
+	accion := func(cual string) func() {
+		t.Helper()
+		return accionDe(t, p.hojas[0].marco.opciones, cual).AlPulsar
+	}
+	reemplazo := slices.IndexFunc(p.Contenido.Anotaciones, func(a AnotacionLeida) bool { return a.Tipo == "Caret" })
+
+	p.elegirComentario(0)
+	if o := p.hojas[0].marco.opciones; ofrece(o, "Agrupar") || ofrece(o, "Desagrupar") {
+		t.Error("se agrupa uno solo")
+	}
+	p.elegirComentarios([]int{0, reemplazo})
+	if o := p.hojas[0].marco.opciones; ofrece(o, "Agrupar") || ofrece(o, "Desagrupar") {
+		t.Error("se agrupa un reemplazo")
+	}
+	p.elegirComentarios([]int{0, 2, 1})
+	hacer(accion("Agrupar"))
+	if as := p.Contenido.Anotaciones; !as[0].Grupo || *as[0].RespuestaA != 2 || as[2].RespuestaA != nil || !as[1].Grupo || *as[1].RespuestaA != 2 {
+		t.Fatalf("quedan %+v", as)
+	}
+	p.elegirComentario(-1)
+
+	h, antes := p.hojas[0], p.Contenido.Anotaciones[2].Rect
+	hacer(func() {
+		q := enHoja(p, 100, 650)
+		p.gestoSobreComentario(h, Gesto{Desde: q, Hasta: alLado(q, 12, 7)}, false, false)
+		p.gestoSobreComentario(h, Gesto{Desde: q, Hasta: alLado(q, 12, 7)}, true, false)
+	})
+	elegidos(0, 1, 2)
+	if r := p.Contenido.Anotaciones[2].Rect; !casiRect(r, Rect{antes[0] + 12, antes[1] - 7, antes[2] + 12, antes[3] - 7}) {
+		t.Errorf("no se mueven todos: %v", r)
+	}
+	p.pulsarComentario(reemplazo, true)
+	elegidos(0, 1, 2, reemplazo)
+	p.pulsarComentario(1, true)
+	elegidos(reemplazo)
+	p.pulsarComentario(1, true)
+	elegidos(reemplazo, 0, 1, 2)
+
+	p.abrirPanel(PanelComentarios)
+	if n := cuantosComentarios(p.Contenido.Anotaciones); n != 2 {
+		t.Errorf("se cuentan %d", n)
+	}
+	dicen := loQueDiceLaFicha(p, 2)
+	if !slices.Contains(dicen, "otra") || !slices.Contains(dicen, "nota") || !slices.ContainsFunc(dicen, func(s string) bool { return strings.Contains(s, " · Comentario · ") }) ||
+		slices.ContainsFunc(dicen, func(s string) bool { return strings.Contains(s, " · Rectángulo") }) {
+		t.Errorf("la ficha dice %q", dicen)
+	}
+
+	// Ni una parte del grupo ni otros tantos se desagrupan.
+	p.elegirComentarios([]int{0, 1})
+	if o := p.hojas[0].marco.opciones; !ofrece(o, "Agrupar") || ofrece(o, "Desagrupar") {
+		t.Error("se desagrupa una parte")
+	}
+	p.elegirComentarios([]int{0, 1, reemplazo})
+	if ofrece(p.hojas[0].marco.opciones, "Desagrupar") {
+		t.Error("se desagrupan los que no van juntos")
+	}
+	p.elegirComentario(1)
+	elegidos(0, 1, 2)
+	hacer(accion("Desagrupar"))
+	if slices.ContainsFunc(p.Contenido.Anotaciones, func(a AnotacionLeida) bool { return a.Grupo && a.Tipo != "StrikeOut" }) {
+		t.Errorf("quedan %+v", p.Contenido.Anotaciones)
+	}
+	if !ofrece(p.hojas[0].marco.opciones, "Agrupar") {
+		t.Error("sueltos, no se vuelven a agrupar")
+	}
+	p.elegirComentario(1)
+	elegidos(1)
+}
+
+// Se señala dónde hay un comentario, pero no sus respuestas, que no se pintan.
+func TestLasRespuestasNoSeSenalanEnLaPagina(t *testing.T) {
+	nota := AnotacionLeida{Tipo: "Text", Rect: Rect{10, 10, 30, 30}, Texto: "uno"}
+	responde := van(0, nota)
+	responde.Grupo, responde.Texto = false, "respuesta"
+	p, w := pantallaConDocumento(t, documentoDePrueba(), PanelPaginas)
+	defer w.Close()
+	p.Contenido.Anotaciones = []AnotacionLeida{nota, responde, van(0, nota)}
+	if m := p.marcasDe(p.Contenido.Paginas[0]); len(m) != 2 || m[0].Titulo != "uno" || m[1].Titulo != "uno" {
+		t.Errorf("se señalan %+v", m)
+	}
+	// En la lista sí están, con quién contesta y sin decir que es otra nota.
+	p.abrirPanel(PanelComentarios)
+	if d := loQueDiceLaFicha(p, 0); !slices.Equal(d[1:], []string{"uno", "Sin firmar", "respuesta"}) {
+		t.Errorf("la ficha dice %q", d)
+	}
+}
+
+func TestUnoBloqueadoNoSeAgrupa(t *testing.T) {
+	p, w := pantallaConDocumento(t, documentoComentado(), PanelPaginas)
+	defer w.Close()
+	p.elegirComentarios([]int{0, 3})
+	if b := accionDe(t, p.hojas[0].marco.opciones, "Agrupar"); !b.Inerte {
+		t.Error("se agrupa uno bloqueado")
+	}
+	p.elegirComentario(99)
 	if len(p.comentarios) != 0 {
 		t.Errorf("elige %v", p.comentarios)
 	}

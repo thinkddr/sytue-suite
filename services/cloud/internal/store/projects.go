@@ -19,7 +19,7 @@ const projectCols = `id, tenant, slug, name, repo_url, git_provider, production_
 	framework, root_dir, build_command, output_dir, install_cmd, owner_sub,
 	notify_webhook_url, created_at, updated_at, build_strategy, app_port, health_path,
 	instance_size, instance_count, autoscale_max_count, autoscale_cpu_target,
-	release_command, preview_auth_hash, paused, http_rules`
+	release_command, preview_auth_hash, paused, http_rules, github_installation_id`
 
 // projectDests son los destinos de `projectCols`, EN SU ORDEN. Existe para que
 // haya UN solo sitio que mantener: los destinos estaban escritos a mano en cada
@@ -36,8 +36,16 @@ func projectDests(p *domain.Project) []any {
 		&p.InstallCmd, &p.OwnerSub, &p.NotifyWebhookURL, &p.CreatedAt, &p.UpdatedAt,
 		&p.BuildStrategy, &p.AppPort, &p.HealthPath, &p.InstanceSize, &p.InstanceCount,
 		&p.AutoscaleMaxCount, &p.AutoscaleCPUTarget, &p.ReleaseCommand,
-		&p.PreviewAuthHash, &p.Paused, &p.HTTPRules,
+		&p.PreviewAuthHash, &p.Paused, &p.HTTPRules, &p.GitHubInstallationID,
 	}
+}
+
+// derivar calcula los sí/no que salen en lugar del valor que hay detrás (el hash de las
+// previews, la instalación de GitHub): aquí, para que ninguna capa de arriba tenga que
+// acordarse, y lo de detrás no necesite viajar más allá.
+func derivar(p *domain.Project) {
+	p.PreviewProtected = p.PreviewAuthHash != ""
+	p.GitHubConnected = p.GitHubInstallationID != 0
 }
 
 func scanProject(row pgx.Row, t string) (domain.Project, error) {
@@ -45,10 +53,7 @@ func scanProject(row pgx.Row, t string) (domain.Project, error) {
 	if err := row.Scan(projectDests(&p)...); err != nil {
 		return domain.Project{}, err
 	}
-	// Derivado aquí, en el ÚNICO sitio por el que pasan todas las lecturas: así
-	// ninguna capa de arriba tiene que acordarse de calcularlo, y el hash —que
-	// nunca sale en JSON— no necesita viajar más allá del controlador.
-	p.PreviewProtected = p.PreviewAuthHash != ""
+	derivar(&p)
 	if t != "" { // t vacío: conserva el tenant leído de la fila (lecturas cross-tenant)
 		p.Tenant = t
 	}
@@ -60,16 +65,10 @@ func scanProject(row pgx.Row, t string) (domain.Project, error) {
 // vuelca en *enc (nil si la columna es NULL). t vacío conserva el tenant de la fila.
 func scanProjectWithSecret(row pgx.Row, t string, enc *[]byte) (domain.Project, error) {
 	var p domain.Project
-	if err := row.Scan(&p.ID, &p.Tenant, &p.Slug, &p.Name, &p.RepoURL, &p.GitProvider,
-		&p.ProductionRef, &p.Framework, &p.RootDir, &p.BuildCommand, &p.OutputDir,
-		&p.InstallCmd, &p.OwnerSub, &p.NotifyWebhookURL, &p.CreatedAt, &p.UpdatedAt,
-		&p.BuildStrategy, &p.AppPort, &p.HealthPath, &p.InstanceSize, &p.InstanceCount,
-		&p.AutoscaleMaxCount, &p.AutoscaleCPUTarget, &p.ReleaseCommand,
-		&p.PreviewAuthHash, &p.Paused, &p.HTTPRules,
-		enc); err != nil {
+	if err := row.Scan(append(projectDests(&p), enc)...); err != nil {
 		return domain.Project{}, err
 	}
-	p.PreviewProtected = p.PreviewAuthHash != ""
+	derivar(&p)
 	if t != "" {
 		p.Tenant = t
 	}
@@ -325,11 +324,19 @@ func (s *Store) UpdateProject(ctx context.Context, id uuid.UUID, upd UpdateProje
 	}
 	var p domain.Project
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
+		if upd.Paused != nil && !*upd.Paused {
+			if err := restartMetering(ctx, tx, t.Slug, id); err != nil {
+				return err
+			}
+		}
 		setCreds := upd.RepoCredsEnc != nil
 		row := tx.QueryRow(ctx, `
 			UPDATE projects SET
 				name           = COALESCE($3, name),
 				repo_url       = COALESCE($4, repo_url),
+				-- La GitHub App se conectó probando que quien lo hizo lee ESTE repositorio: con
+				-- otro hay que volver a probarlo, o la instalación leería cualquiera de los suyos.
+				github_installation_id = CASE WHEN COALESCE($4, repo_url) = repo_url THEN github_installation_id ELSE 0 END,
 				production_ref = COALESCE($5, production_ref),
 				framework      = COALESCE($6, framework),
 				root_dir       = COALESCE($7, root_dir),
@@ -395,10 +402,16 @@ func touchProductionIfRuntimeChanged(
 		upd.Paused == nil && upd.HTTPRules == nil {
 		return nil
 	}
+	return touchProduction(ctx, tx, tenant, "$2", projectID)
+}
+
+// touchProduction devuelve a la ventana la producción de un proyecto, para que el controlador
+// la reaplique. `project` es siempre un literal nuestro: el SQL del id a partir de `arg` ($2).
+func touchProduction(ctx context.Context, tx pgx.Tx, tenant, project string, arg uuid.UUID) error {
 	_, err := tx.Exec(ctx, `
 		UPDATE deployments SET updated_at = now()
-		WHERE tenant=$1 AND project_id=$2 AND target='production' AND status='ready'`,
-		tenant, projectID)
+		WHERE tenant=$1 AND project_id=`+project+` AND target='production' AND status='ready'`,
+		tenant, arg)
 	if err != nil {
 		return fmtErr("marcar la producción para reaplicar", err)
 	}
@@ -429,8 +442,24 @@ func (s *Store) GetProjectRepoCredsEnc(ctx context.Context, tenant string, proje
 	return enc, err
 }
 
-// DeleteProject marca el proyecto (y en cascada por FK, sus recursos) como
-// borrado. Devuelve los IDs de deployments activos a retirar por el controller.
+// restartMetering pone a cero la cuenta de un proyecto que sale de la pausa: con la última
+// medición de antes, las dos horas anteriores a reanudarlo se cobraban, y estaba apagado.
+func restartMetering(ctx context.Context, tx pgx.Tx, tenant string, id uuid.UUID) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE deployments d SET metered_at = now()
+		FROM projects p
+		WHERE p.tenant=$1 AND p.id=$2 AND p.paused
+		  AND d.tenant=$1 AND d.project_id=p.id AND d.target='production' AND d.status='ready'`, tenant, id)
+	if err != nil {
+		return fmtErr("reiniciar la medición", err)
+	}
+	return nil
+}
+
+// DeleteProject marca el proyecto como borrado y deja en la cola del controller lo que
+// tiene en marcha: sus deployments, sus compilaciones y sus servicios gestionados. El
+// borrado del proyecto es una marca y no dispara ninguna cascada, así que cada cosa que
+// siga corriendo tiene que ir aquí.
 func (s *Store) DeleteProject(ctx context.Context, id uuid.UUID) error {
 	t := tenancy.MustFrom(ctx)
 	return s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
@@ -462,6 +491,22 @@ func (s *Store) DeleteProject(ctx context.Context, id uuid.UUID) error {
 		if _, err := tx.Exec(ctx,
 			`DELETE FROM domains WHERE tenant=$1 AND project_id=$2`, t.Slug, id); err != nil {
 			return fmtErr("liberar dominios del proyecto", err)
+		}
+		// Sus bases de datos, almacenes y tareas se retiran, que es lo que dice el panel
+		// al pedir la confirmación. Sin esto seguían en marcha para siempre, con los datos
+		// dentro, contando para el cupo de la organización y sin sitio desde donde
+		// borrarlos.
+		if _, err := tx.Exec(ctx,
+			`UPDATE managed_services SET status='deleting', updated_at=now()
+			 WHERE tenant=$1 AND project_id=$2 AND deleted_at IS NULL`, t.Slug, id); err != nil {
+			return fmtErr("retirar servicios del proyecto", err)
+		}
+		// Y sus compilaciones: el constructor mira el estado mientras espera, así que esto
+		// para también la que ya corre (los minutos se facturan).
+		if _, err := tx.Exec(ctx,
+			`UPDATE builds SET status='canceled', finished_at=now(), error_msg='proyecto eliminado'
+			 WHERE tenant=$1 AND project_id=$2 AND status IN ('queued','running')`, t.Slug, id); err != nil {
+			return fmtErr("cancelar compilaciones del proyecto", err)
 		}
 		return nil
 	})

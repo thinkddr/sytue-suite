@@ -36,11 +36,11 @@ func (p *Pantalla) etiquetasALaVista() *panelAccesible {
 
 func esDeEtiquetas(op string) bool { return op == "etiquetar" || op == "etiquetas" }
 
-// conservarElDibujo: ni las etiquetas ni el texto reconocido cambian lo que se ve, y la página no se
-// vuelve a dibujar.
+// conservarElDibujo: ni las etiquetas ni el texto reconocido ni las acciones cambian lo que se ve, y
+// la página no se vuelve a dibujar.
 func (p *Pantalla) conservarElDibujo(op string) {
 	p.mismoDibujo = nil
-	if esDeEtiquetas(op) || op == opCorregirTexto || op == opCambiarDestino || op == opCambiarArticulo {
+	if esDeEtiquetas(op) || slices.Contains([]string{opCorregirTexto, opCambiarDestino, opCambiarArticulo, opQuitarAcciones}, op) {
 		p.mismoDibujo = p.doc
 	}
 }
@@ -104,7 +104,7 @@ func (p *Pantalla) refrescarEtiquetas(paginas ...int) {
 // etiquetasAlDia: con otra herramienta que la mano las cajas solo se ven, o se comerían el
 // gesto; y con otro papel son de otro color.
 func (p *Pantalla) etiquetasAlDia() {
-	a, mano := p.etiquetasALaVista(), p.barra.Herramienta == Mano
+	a, mano := p.etiquetasALaVista(), p.herramientaDeHojas() == Mano
 	if a != nil && (a.conMano != mano || a.papel != p.papel) {
 		a.conMano, a.papel = mano, p.papel
 		p.refrescarEtiquetas()

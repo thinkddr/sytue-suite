@@ -7,7 +7,7 @@
  * docs/CONVENTIONS.md §5.
  */
 import type { JSX } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   Button,
   ChoiceCard,
@@ -139,6 +139,15 @@ export function FiltersModal({
   // «Aplicar a lo que ya tengo»: la que se va a confirmar, y si está en marcha.
   const [porAplicar, setPorAplicar] = useState<MailFilter | null>(null);
   const [aplicando, setAplicando] = useState(false);
+  // La que se va a borrar, mientras se pregunta en su fila. El foco va al «No», y vuelve.
+  const [porBorrar, setPorBorrar] = useState<string | null>(null);
+  const ultimaPorBorrar = useRef<string | null>(null);
+  useEffect(() => {
+    const antes = ultimaPorBorrar.current;
+    if (porBorrar) document.getElementById(`regla-no-${porBorrar}`)?.focus();
+    else if (antes) document.getElementById(`regla-borrar-${antes}`)?.focus();
+    ultimaPorBorrar.current = porBorrar;
+  }, [porBorrar]);
   // «Otra carpeta»: el destino se elige en un desplegable aparte.
   const [pickOther, setPickOther] = useState(false);
   // Al abrir: con un borrador inicial («Crear una regla para este remitente») el
@@ -247,6 +256,7 @@ export function FiltersModal({
   }
 
   function handleDelete(f: MailFilter): void {
+    setPorBorrar(null);
     const prev = filters;
     setFilters((list) => list.filter((x) => x.id !== f.id));
     void deleteFilter(f.id).catch((error: unknown) => {
@@ -259,7 +269,7 @@ export function FiltersModal({
     if (!draftValid(draft) || saving) return;
     setSaving(true);
     try {
-      await saveFilter({
+      const { filter: guardada } = await saveFilter({
         // Al cambiar una, conserva su sitio, si estaba activa y la revisión de la que
         // parte: con ella el núcleo rechaza pisar lo que otro dispositivo haya cambiado.
         ...(editando ? { id: editando.id, ...toInput(editando) } : {}),
@@ -280,6 +290,10 @@ export function FiltersModal({
         tone: 'success',
         title: editando ? t('rules.updated') : t('rules.created'),
         description: t('rules.createdDescription'),
+        // Aplicarla a lo de antes se sigue confirmando. Se ofrece donde la fila lo ofrece.
+        ...(!editando && enBoveda && guardada
+          ? { action: { label: t('rules.apply'), onClick: () => setPorAplicar(guardada) } }
+          : {}),
       });
     } catch (error) {
       // El asistente sigue abierto con la regla escrita: con una fusión, para cuando acabe.
@@ -630,18 +644,36 @@ export function FiltersModal({
                       >
                         {t('settings.edit')}
                       </Button>
-                      <button
-                        type="button"
-                        // 28px no se apunta con el dedo, y este botón BORRA una regla y
-                        // vive pegado al interruptor de activarla: fallar el objetivo
-                        // tenía consecuencias. 44px (WCAG 2.5.8) solo con puntero grueso,
-                        // como el Button de @sytue/ui.
-                        class="text-text-subtle hover:bg-bg-subtle hover:text-danger-text sytue-focus-ring grid h-7 w-7 shrink-0 place-items-center rounded-sm transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
-                        aria-label={t('rules.deleteRule', { rule: f.name || conditionText(f) })}
-                        onClick={() => handleDelete(f)}
-                      >
-                        <Icon name="close" size={16} />
-                      </button>
+                      {porBorrar === f.id ? (
+                        <span class="flex items-center gap-1.5">
+                          <span class="text-text-muted text-xs">{t('rules.confirmDelete')}</span>
+                          <Button variant="danger" size="sm" onClick={() => handleDelete(f)}>
+                            {t('common.yes')}
+                          </Button>
+                          <Button
+                            id={`regla-no-${f.id}`}
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setPorBorrar(null)}
+                          >
+                            {t('common.no')}
+                          </Button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          id={`regla-borrar-${f.id}`}
+                          // 28px no se apunta con el dedo, y este botón BORRA una regla y
+                          // vive pegado al interruptor de activarla: fallar el objetivo
+                          // tenía consecuencias. 44px (WCAG 2.5.8) solo con puntero grueso,
+                          // como el Button de @sytue/ui.
+                          class="text-text-subtle hover:bg-bg-subtle hover:text-danger-text sytue-focus-ring grid h-7 w-7 shrink-0 place-items-center rounded-sm transition-colors duration-150 pointer-coarse:min-h-[max(44px,2.75rem)] pointer-coarse:min-w-[max(44px,2.75rem)]"
+                          aria-label={t('rules.deleteRule', { rule: f.name || conditionText(f) })}
+                          onClick={() => setPorBorrar(f.id)}
+                        >
+                          <Icon name="close" size={16} />
+                        </button>
+                      )}
                     </span>
                   </div>
                 </li>
@@ -657,7 +689,8 @@ export function FiltersModal({
     <>
       {lista}
       <ConfirmDialog
-        open={open && porAplicar !== null}
+        // También con la lista ya cerrada: se llega desde el aviso de la regla nueva.
+        open={porAplicar !== null}
         onClose={() => {
           if (!aplicando) setPorAplicar(null);
         }}

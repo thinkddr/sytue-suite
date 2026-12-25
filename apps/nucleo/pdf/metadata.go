@@ -25,6 +25,9 @@ type PageIndex struct {
 	// pasar de las coordenadas del ratón a las del PDF: con un origen que no sea
 	// (0,0) —que existe— un resaltado caería desplazado por el margen.
 	Caja [4]float64 `json:"caja"`
+	// Cajas son las que el documento le pone a la página además del papel, en su espacio y por
+	// el nombre que les da `recortar`: recorte, corte, sangrado y arte. nil, ninguna.
+	Cajas map[string][4]float64 `json:"cajas,omitempty"`
 	// Extracto son las primeras palabras de la página, para reconocerla. Vacío
 	// en una página que solo tiene imágenes, que también es información útil.
 	// Ausente (nil) en la que no se llegó a leer: `/pdf/content` corta por tiempo
@@ -61,7 +64,7 @@ func indexPages(doc *PDFDoc, hasta int, p plazo) (out []PageIndex, conDireccion 
 		if err != nil {
 			continue
 		}
-		pi := pageIndex(i, pag)
+		pi := doc.pageIndex(i, pag)
 		pi.Transicion = doc.transicionDe(i)
 		// La primera SIEMPRE: es la que dice si el documento es un escaneo sin texto.
 		if i < MaxIndexedPages && (i == 0 || p.queda()) {
@@ -82,8 +85,17 @@ func indexPages(doc *PDFDoc, hasta int, p plazo) (out []PageIndex, conDireccion 
 	return out, conDireccion
 }
 
-func pageIndex(i int, p PDFPagina) PageIndex {
-	return PageIndex{Numero: i + 1, Ancho: p.Ancho, Alto: p.Alto, Rotacion: p.Rotacion, Caja: p.Caja}
+func (d *PDFDoc) pageIndex(i int, p PDFPagina) PageIndex {
+	out := PageIndex{Numero: i + 1, Ancho: p.Ancho, Alto: p.Alto, Rotacion: p.Rotacion, Caja: p.Caja}
+	for nombre, clave := range cajasQueSePonen {
+		if c, ok := d.cajaPuesta(p, clave); ok && nombre != "" {
+			if out.Cajas == nil {
+				out.Cajas = map[string][4]float64{}
+			}
+			out.Cajas[nombre] = c
+		}
+	}
+	return out
 }
 
 // pageSizes is the page list without reading any text.
@@ -91,7 +103,7 @@ func pageSizes(doc *PDFDoc) []PageIndex {
 	out := make([]PageIndex, 0, doc.NumPaginas())
 	for i := range doc.NumPaginas() {
 		if p, err := doc.Pagina(i); err == nil {
-			out = append(out, pageIndex(i, p))
+			out = append(out, doc.pageIndex(i, p))
 		}
 	}
 	return out

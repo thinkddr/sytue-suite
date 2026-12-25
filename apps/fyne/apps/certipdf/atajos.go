@@ -31,6 +31,9 @@ import (
 //     diálogo de impresión del sistema con el PDF tal como está, que es lo que se quiere
 //     imprimir de un visor.
 //   - Ctrl+S guarda las respuestas del formulario que estén sin guardar.
+//   - Alt+Q busca una función por su nombre, como en Foxit; Ctrl+K lo abre la suite. En un
+//     Mac esas teclas escriben «œ».
+//   - Ctrl+H pone el modo lectura o lo quita, también como en Foxit y menos en un Mac.
 //   - «?» abre la hoja que los enseña todos (`gruposDeAtajos`): los atajos que nadie
 //     enseña no los usa nadie.
 //
@@ -82,6 +85,16 @@ func (p *Pantalla) Atajos(c fyne.Canvas) {
 	// Ctrl+C copia lo seleccionado con la mano. Con un campo enfocado lo copia el campo:
 	// Fyne le da el atajo a él antes que al lienzo.
 	c.AddShortcut(&fyne.ShortcutCopy{}, delVisor(p.copiarSeleccion))
+	// Ctrl+V en la portada hace un PDF de lo copiado; en un diálogo que lo espera, es suyo.
+	c.AddShortcut(&fyne.ShortcutPaste{}, func(fyne.Shortcut) {
+		if d := p.dialogo; d != nil && d.alPegar != nil {
+			d.alPegar()
+			return
+		}
+		if p.Estado == editor.Vacio && p.AlPegar != nil && p.Portada != nil && !p.Portada.Abriendo && !p.hayAlgoDelante() {
+			p.AlPegar()
+		}
+	})
 	// Ctrl+Z deshace el último cambio; en un campo, lo escrito en él. Alt con las flechas va
 	// por donde se ha pasado, como en el navegador.
 	c.AddShortcut(&fyne.ShortcutUndo{}, delVisor(p.deshacer))
@@ -91,6 +104,14 @@ func (p *Pantalla) Atajos(c fyne.Canvas) {
 				p.seguirRastro(haciaAtras)
 			}
 		}))
+	}
+	if !enMac {
+		atajo(fyne.KeyH, p.alternarLectura) // ⌘H esconde la aplicación
+		c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyQ, Modifier: fyne.KeyModifierAlt}, func(fyne.Shortcut) {
+			if !p.hayAlgoDelante() {
+				p.buscarFuncion()
+			}
+		})
 	}
 	c.SetOnTypedKey(p.Tecla)
 	c.SetOnTypedRune(func(r rune) { p.Runa(c, r) })
@@ -103,6 +124,10 @@ func (p *Pantalla) Runa(c fyne.Canvas, r rune) {
 	if r != '?' || c == nil || c.Overlays().Top() != nil {
 		return
 	}
+	p.verAtajos(c)
+}
+
+func (p *Pantalla) verAtajos(c fyne.Canvas) {
 	ui.MostrarHojaAtajos(c, p.t("pdf.shortcuts.title"), p.t("ui.close"), p.gruposDeAtajos())
 }
 
@@ -115,11 +140,25 @@ type filaDeAtajo struct {
 	ctrl        []fyne.KeyName
 }
 
+// hay es si está en este sistema: ⌘H es de macOS, que esconde la aplicación.
+func (f filaDeAtajo) hay() bool { return !enMac || f.descripcion != "pdf.view.read" }
+
 // conCtrl es la tecla de una fila de Ctrl+algo, ya escrita como en el sistema («⌘F»):
 // quien la llama pasa por `ui.AtajoDelSistema` en la MISMA línea, que es lo que vigila
 // TestLasPistasDeAtajoPasanPorAtajoDelSistema.
 func conCtrl(atajo string) func(func(string) string) []string {
 	return func(func(string) string) []string { return []string{atajo} }
+}
+
+// enMac es que el sistema es macOS o iOS, donde Alt con una letra escribe otra letra.
+var enMac = ui.AtajoDelSistema("Ctrl+K") != "Ctrl+K"
+
+// lasDeBuscarFuncion son la de la suite y la de Foxit.
+func lasDeBuscarFuncion(func(string) string) []string {
+	if enMac {
+		return []string{ui.AtajoDelSistema("Ctrl+K")}
+	}
+	return []string{ui.AtajoDelSistema("Ctrl+K"), "Alt+Q"}
 }
 
 // conOtra es una combinación que no lleva Ctrl, escrita como en el sistema: «Alt+←» y
@@ -171,6 +210,8 @@ var gruposDelVisor = []struct {
 		{conCtrl(ui.AtajoDelSistema("Ctrl+S")), "pdf.shortcuts.save", []fyne.KeyName{fyne.KeyS}},
 		{conCtrl(ui.AtajoDelSistema("Ctrl+Z")), "pdf.shortcuts.undo", nil},
 		{conCtrl(ui.AtajoDelSistema("Ctrl+P")), "pdf.menu.print", []fyne.KeyName{fyne.KeyP}},
+		{lasDeBuscarFuncion, "pdf.functions.search", nil},
+		{conCtrl(ui.AtajoDelSistema("Ctrl+H")), "pdf.view.read", []fyne.KeyName{fyne.KeyH}},
 		{nombres("slides.present.key.esc"), "pdf.shortcuts.escape", nil},
 		{func(func(string) string) []string { return []string{"?"} }, "pdf.shortcuts.help", nil},
 	}},
@@ -182,6 +223,9 @@ func (p *Pantalla) gruposDeAtajos() []ui.GrupoDeAtajos {
 	for _, g := range gruposDelVisor {
 		grupo := ui.GrupoDeAtajos{Titulo: p.t(g.titulo)}
 		for _, f := range g.filas {
+			if !f.hay() {
+				continue
+			}
 			grupo.Atajos = append(grupo.Atajos, ui.AtajoDeTeclado{Teclas: f.teclas(p.t), Descripcion: p.t(f.descripcion)})
 		}
 		out = append(out, grupo)
@@ -267,6 +311,7 @@ func (p *Pantalla) desplazarConTeclado(k fyne.KeyName) {
 		}
 		x := min(max(d.Offset.X+paso, 0), max(p.rejilla.Size().Width-d.Size().Width, 0))
 		d.ScrollToOffset(fyne.NewPos(x, d.Offset.Y))
+		p.alDesplazar()
 		return
 	case fyne.KeySpace:
 		paso = 0.875 * d.Size().Height

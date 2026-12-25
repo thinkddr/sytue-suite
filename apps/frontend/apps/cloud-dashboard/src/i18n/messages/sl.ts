@@ -83,7 +83,7 @@ export const sl: AppCatalog<typeof en> = {
   'denied.title': 'Nimate dovoljenja',
   'demo.denied':
     'Nimate dovoljenja za ogled teh podatkov. Za dostop zaprosite skrbništvo svoje organizacije.',
-  'demo.loadError': 'Podatkov ni bilo mogoče naložiti ({error}). Poskusite znova čez nekaj sekund.',
+  'demo.loadError': 'Podatkov ni bilo mogoče naložiti. {error}',
   'demo.banner':
     'Predstavitveni način — to so vzorčni podatki. Spremembe se ne shranjujejo, dokler nadzorna ravnina ni povezana.',
   'toast.demoMode.title': 'Predstavitveni način',
@@ -135,7 +135,6 @@ export const sl: AppCatalog<typeof en> = {
   'service.managed.app': 'Odprtokodna aplikacija',
   'service.status.running': 'deluje',
   'service.status.provisioning': 'v pripravi',
-  'service.status.paused': 'zaustavljeno',
   'projects.subtitle': 'Povežite repozitorij in uvedite v nekaj sekundah. 100 % suverenost v EU.',
   'projects.searchLabel': 'Iskanje projekta',
   'projects.new': 'Nov projekt',
@@ -206,9 +205,6 @@ export const sl: AppCatalog<typeof en> = {
   'projects.hook.ready': 'Vaš projekt je ustvarjen',
   'projects.hook.ready.desc':
     'Ob vsakem potisku se bo uvedel samodejno, ko ponudniku Git sporočite, kam naj jih pošilja.',
-  'projects.hook.once': 'Kopirajte skrivnost zdaj: znova je ne moremo prikazati',
-  'projects.hook.once.desc':
-    'Ta dokazuje, da potisk res prihaja iz vašega repozitorija. Hranimo jo šifrirano in se ne prikaže nikoli več. Če jo izgubite, lahko novo ustvarite v nastavitvah projekta.',
   'projects.hook.url': 'Naslov za obvestila',
   'projects.hook.secret': 'Skrivnost za podpisovanje',
   'projects.hook.next': 'Kaj zdaj',
@@ -250,8 +246,6 @@ export const sl: AppCatalog<typeof en> = {
   'duration.seconds': '{count} s',
   'duration.minutes': '{count} min',
   'duration.minutesSeconds': '{minutes} min {seconds} s',
-  'deployments.subtitle':
-    'Vsak potisk v {project} ustvari predogled; objava ali povrnitev z enim klikom.',
   'deployments.redeploy': 'Znova uvedi',
   'deployments.tab.all': 'Vse ({count})',
   'deployments.tab.production': 'Produkcija ({count})',
@@ -333,7 +327,7 @@ export const sl: AppCatalog<typeof en> = {
   'domains.confirm.body':
     '{host} bo v tem projektu nehala streči promet, njeno potrdilo TLS pa bo preklicano. Tega dejanja ni mogoče razveljaviti.',
   'env.subtitle':
-    'Vstavijo se v uvedbe; skrivnosti so šifrirane v Secret Managerju in nikoli ne pridejo v repozitorij.',
+    'Vstavijo se v uvedbe; skrivnosti so šifrirane in nikoli ne pridejo v repozitorij.',
   'env.scope.production': 'prod',
   'env.scope.preview': 'preview',
   'env.scope.development': 'dev',
@@ -396,9 +390,8 @@ export const sl: AppCatalog<typeof en> = {
     'Vidijo jo samo predogledi vej. Z njo nepregledana koda dobi ločene poverilnice namesto produkcijskih.',
   'db.provision.title': 'Ta projekt še nima zbirke podatkov',
   'db.provision.desc':
-    'Ustvarimo upravljan Postgres 16 s samodejnimi varnostnimi kopijami in API-jem REST. Ostane v EU in se sam poveže z vašo aplikacijo.',
+    'Ustvarimo upravljan Postgres 18 s samodejnimi varnostnimi kopijami in API-jem REST. Ostane v EU in se sam poveže z vašo aplikacijo.',
   'db.provision.cta': 'Ustvari zbirko podatkov',
-  'db.provision.started': 'Ustvarjanje zbirke podatkov…',
   'db.provision.fail': 'Zbirke podatkov ni bilo mogoče ustvariti',
   'db.backup.download': 'Prenesi',
   'db.backup.download.aria': 'Prenesi varnostno kopijo {backup}',
@@ -415,13 +408,10 @@ export const sl: AppCatalog<typeof en> = {
   'db.backup.schedule.fail': 'Urnika ni bilo mogoče shraniti',
   'db.drop.title': 'Izbriši to zbirko podatkov',
   'db.drop.desc': 'Z njo izgine tudi nosilec: tabele, vrstice in že narejene varnostne kopije.',
-  'db.drop.action': 'Izbriši zbirko podatkov',
   'db.drop.fail': 'Zbirke podatkov ni bilo mogoče izbrisati',
-  'db.drop.confirm.title': 'Želite izbrisati zbirko podatkov?',
   'db.drop.confirm.body':
     'Vsa vsebina bo izgubljena in vsaka aplikacija, ki jo uporablja, bo takoj nehala delovati. Tudi obnovitev iz varnostne kopije ne bo več mogoča.',
-  'db.drop.confirm.action': 'Trajno izbriši',
-  'db.subtitle': 'Upravljan Postgres 16 s samodejnim API-jem REST — podatki, SQL in poverilnice.',
+  'db.subtitle': 'Upravljan Postgres 18 s samodejnim API-jem REST — podatki, SQL in poverilnice.',
   'db.tab.tables': 'Tabele',
   'db.tab.sql': 'Urejevalnik SQL',
   'db.tab.api': 'API in poverilnice',
@@ -479,15 +469,11 @@ export const sl: AppCatalog<typeof en> = {
   'db.api.desc':
     'Vsaka izpostavljena tabela samodejno ustvari končne točke REST. Poverilnice se vstavijo v uvedbe projekta brez dodatne nastavitve.',
   'db.api.restUrl': 'URL končne točke REST',
-  'db.api.anonKey': 'ključ anon (javen)',
-  'db.api.serviceKey': 'ključ service (na strežniku)',
   'db.api.reveal': 'Prikaži',
   'db.api.reveal.fail': 'Niza za povezavo ni bilo mogoče pridobiti.',
   'db.api.reveal.forbidden': 'Geslo je vidno samo z lastniškimi ali skrbniškimi pravicami.',
   'db.api.connectionString': 'Niz za povezavo',
   'db.api.examples': 'Primeri uporabe',
-  'db.api.secretsNote':
-    'Pravi ključi so v razdelku Spremenljivke okolja (Scaleway Secret Manager). Nikoli se ne shranjujejo v repozitorij.',
   'db.restore.action': 'Obnovi',
   'db.restore.loadFail': 'Varnostnih kopij ni bilo mogoče naložiti',
   'db.restore.started': 'Obnovitev poteka',
@@ -509,7 +495,6 @@ export const sl: AppCatalog<typeof en> = {
   'storage.access': 'Dostop, združljiv s S3',
   'storage.injected': 'vstavljeno v projekt',
   'storage.endpoint': 'Končna točka',
-  'storage.accessKey': 'Dostopni ključ',
   'storage.empty.title': 'Prazno vedro',
   'storage.empty.desc':
     'Objektov še ni. Naložite jih prek API-ja, združljivega s S3, s končno točko in dostopnim ključem zgoraj.',
@@ -555,7 +540,6 @@ export const sl: AppCatalog<typeof en> = {
   'functions.field.image.hint': 'Ena od slik, ki jih je vaš projekt že zgradil.',
   'functions.field.command': 'Ukaz za zagon',
   'functions.field.command.hint': 'Neobvezno: samo če ga slika ne zažene sama.',
-  'functions.image.option': '{commit} · {ref} · {date}',
   'functions.noImages.title': 'Še nič ni zgrajeno',
   'functions.noImages.desc':
     'Funkcija poganja že zgrajeno kodo. Enkrat uvedite ta projekt in njegova slika se prikaže tukaj.',
@@ -592,7 +576,6 @@ export const sl: AppCatalog<typeof en> = {
   'tasks.job.created': 'Opravilo {name} zagnano',
   'tasks.job.created.desc': 'Izvede se enkrat in se nato samo ustavi.',
   'tasks.run.action': 'Zaženi zdaj',
-  'tasks.run.aria': 'Zaženi {name} zdaj',
   'tasks.run.done': '{name} zagnano',
   'tasks.run.done.desc':
     'Izvaja se z isto sliko in ukazom kot načrtovani zagon. Izpis je v razdelku »Dnevniki«.',
@@ -642,8 +625,6 @@ export const sl: AppCatalog<typeof en> = {
   'tasks.confirm.title': 'Želite odstraniti to opravilo?',
   'tasks.confirm.body':
     '{name} se od zdaj naprej ne bo več izvajalo. Nič od že izvedenega se ne razveljavi.',
-  'copy.manage': 'Upravljaj',
-  'copy.manageLabel': 'Upravljaj {label} v Spremenljivkah okolja',
   'copy.copy': 'Kopiraj',
   'billing.subtitle':
     'Vaš paket, poraba v tem obdobju in vaši računi. Preproste cene na enoto, brez presenečenj.',
@@ -1203,7 +1184,6 @@ export const sl: AppCatalog<typeof en> = {
   'runtime.port': 'Vrata',
   'runtime.port.help':
     'Vrata, na katerih posluša vaša aplikacija. Posredujemo jih tudi v spremenljivki PORT, zato ni treba ničesar spreminjati, če jo aplikacija upošteva.',
-  'runtime.port.use': 'Uporabi običajna vrata za {framework} ({port})',
   'runtime.healthPath': 'Pot za preverjanje stanja',
   'runtime.healthPath.help':
     'Kličejo jo sonde readiness in liveness. Odgovoriti mora z 2xx brez preverjanja pristnosti.',
@@ -1738,8 +1718,6 @@ export const sl: AppCatalog<typeof en> = {
   'tokens.field.expiry': 'Veljavnost',
   'tokens.field.project.help': 'Če izberete enega, žeton ne more dostopati do nobenega drugega.',
   'tokens.onlyProject': 'samo {project}',
-  'usage.byProject.partial':
-    'Zapisov je več, kot jih je mogoče prebrati naenkrat: ta razdelitev je nepopolna.',
   'usage.csv.unit': 'Enota',
   'usage.forecast': 'Napoved do konca meseca',
   'usage.forecast.line': 'Predvideno: {amount} {unit} · vključeno: {included}',
@@ -1749,4 +1727,118 @@ export const sl: AppCatalog<typeof en> = {
   'usage.forecast.over': 'Preseglo bi omejitev {limit}',
   'usage.forecast.soon': 'Za napoved meseca še ni dovolj podatkov.',
   'usage.forecast.within': 'Znotraj omejitve {limit}',
+  'service.status.failed': 's težavami',
+  'service.status.deleting': 'se briše',
+  'storage.truncated': 'Več kot {count} jih je: vnesite začetek imena, da najdete preostale.',
+  'db.sql.truncated': 'Vrstic je več: prikazane so samo prve.',
+  'db.sql.timedOut': 'Poizvedba je trajala predolgo in je bila prekinjena.',
+  'error.invalid_state':
+    'V trenutnem stanju to ni mogoče. Znova naložite stran, da vidite, kaj se je spremenilo.',
+  'error.domain_taken': 'To domeno že uporablja drug projekt.',
+  'error.public_rest_taken':
+    'Ta projekt na istem naslovu že objavlja drugo zbirko podatkov. Najprej je treba ustaviti njeno objavljanje.',
+  'error.deploy_frozen': 'Produkcija je zamrznjena. Odmrznete jo v razdelku »Uvedbe«.',
+  'env.scopeField.help.allSecret':
+    'Skrivnost za vse pride samo v produkcijo. Da jo dobijo tudi predogledi, dodajte drugo z istim ključem samo zanje.',
+  'person.apiToken': 'Žeton API',
+  'audit.action.deploy.create': 'Namestitev',
+  'audit.action.deploy.rollback': 'Vrnitev na prejšnjo različico',
+  'audit.action.env.set': 'Shranitev spremenljivke',
+  'audit.action.env.delete': 'Izbris spremenljivke',
+  'audit.action.env.export': 'Prenos vseh spremenljivk',
+  'audit.action.exec.open': 'Odprtje terminala v aplikaciji',
+  'audit.action.db.query': 'Izvedba poizvedbe SQL',
+  'audit.action.db.credentials.reveal': 'Ogled gesla podatkovne zbirke',
+  'audit.action.service.provision': 'Ustvarjanje storitve',
+  'audit.action.service.delete': 'Izbris storitve s podatki',
+  'audit.action.storage.delete': 'Izbris datoteke',
+  'audit.action.project.update': 'Sprememba nastavitev projekta',
+  'audit.action.domain.add': 'Dodajanje domene',
+  'audit.action.member.invite': 'Pošiljanje vabila',
+  'audit.action.deploy.freeze': 'Zamrznitev produkcije',
+  'storage.provision.title': 'Ta projekt še nima shrambe',
+  'storage.provision.desc':
+    'Ustvarimo vedro, združljivo s S3, za datoteke vaše aplikacije. Ostane v EU in se samo poveže z njo.',
+  'storage.provision.cta': 'Ustvari shrambo',
+  'storage.provision.fail': 'Shrambe ni bilo mogoče ustvariti',
+  'storage.drop.title': 'Izbriši to shrambo',
+  'storage.drop.desc': 'Izbrišejo se vedro in vse njegove datoteke.',
+  'storage.drop.fail': 'Shrambe ni bilo mogoče izbrisati',
+  'storage.drop.confirm.body':
+    'Vse datoteke bodo izgubljene in vsaka aplikacija, ki jih uporablja, jih takoj ne bo več našla.',
+  'service.preparing': 'Običajno traja nekaj minut. Stran se posodobi sama.',
+  'db.noTables.title': 'Tabel še ni',
+  'db.noTables.desc': 'Ustvarite jih v urejevalniku SQL ali z migracijami svoje aplikacije.',
+  'members.tokensRevoked': 'Žetoni API, ki jih je ustvarila ta oseba, prenehajo delovati.',
+  'deployments.subtitle': 'Vsak potisk v glavno vejo se objavi, vsak PR pa dobi svoj predogled.',
+  'audit.action.deploy.unfreeze': 'Odmrznitev produkcije',
+  'audit.action.deploy.cancel': 'Preklic uvedbe',
+  'audit.action.deploy.promote_preview': 'Prestavitev predogleda v produkcijo',
+  'audit.action.deploy.blocked_frozen': 'Zadržana uvedba: produkcija je zamrznjena',
+  'audit.action.app.restart': 'Vnovični zagon aplikacije',
+  'audit.action.alert.create': 'Ustvarjanje opozorila',
+  'audit.action.alert.update': 'Sprememba opozorila',
+  'audit.action.alert.delete': 'Izbris opozorila',
+  'audit.action.uptime.create': 'Ustvarjanje preverjanja razpoložljivosti',
+  'audit.action.uptime.update': 'Sprememba preverjanja razpoložljivosti',
+  'audit.action.uptime.delete': 'Izbris preverjanja razpoložljivosti',
+  'audit.action.domain.verify': 'Preverjanje domene',
+  'audit.action.db.explain': 'Analiza poizvedbe SQL',
+  'audit.action.exec.close': 'Zaprtje terminala',
+  'audit.action.member.invitation.accept': 'Sprejem vabila',
+  'audit.action.member.invitation.revoke': 'Umik vabila',
+  'audit.action.org.update': 'Sprememba nastavitev organizacije',
+  'audit.action.project.clone': 'Podvojitev projekta',
+  'audit.action.project.create_from_template': 'Ustvarjanje projekta iz predloge',
+  'audit.action.project.preview_protection.enable': 'Zaščita predogledov z geslom',
+  'audit.action.project.preview_protection.disable': 'Odstranitev gesla s predogledov',
+  'audit.action.project.webhook_secret.rotate': 'Zamenjava skrivnosti za podpisovanje webhooka',
+  'audit.action.service.backup': 'Izdelava varnostne kopije',
+  'audit.action.service.backup.download': 'Prenos varnostne kopije',
+  'audit.action.service.run': 'Ročni zagon opravila',
+  'audit.action.service.update': 'Sprememba storitve',
+  'audit.action.storage.presign': 'Zahteva za povezavo do datoteke',
+  'spend.belowPlan':
+    'Biti mora vsaj tolikšna kot naročnina vašega paketa ({base}): z nižjo ne bi bilo mogoče uvesti ničesar.',
+  'projects.hook.once': 'Kopirajte skrivnost za podpisovanje',
+  'projects.hook.once.desc':
+    'Dokazuje, da push res prihaja iz vašega repozitorija. Hranimo jo šifrirano, osebe, ki upravljajo organizacijo, pa jo najdejo tudi v nastavitvah projekta.',
+  'db.api.signNote':
+    'Brez podpisa ta API vrne samo tisto, kar objavite z GRANT SELECT … TO web_anon. V aplikaciji ni treba storiti ničesar: @sytue/cloud podpiše vsako zahtevo s ključem, ki ga aplikacija dobi ob uvedbi (PGRST_JWT).',
+  'db.api.internalNote': 'Ta naslov odgovarja samo vašim uvedbam, ne internetu.',
+  'source.github.title': 'Povezava z GitHubom',
+  'source.github.desc':
+    'Povežite se, če želite klonirati zasebni repozitorij in v vsak pull request dodati povezavo do predogleda. GitHub vpraša, do katerih repozitorijev lahko dostopa Sytue DevX; njihova koda se samo bere.',
+  'source.github.on':
+    'Povezano: koda se bere z aplikacijo GitHub in vsak pull request dobi povezavo do svojega predogleda.',
+  'source.github.connect': 'Poveži GitHub',
+  'source.github.disconnect': 'Prekini povezavo',
+  'source.github.off': 'Povezava z GitHubom je prekinjena',
+  'source.github.off.desc':
+    'Če je repozitorij zaseben, ga naslednje uvedbe ne bodo mogle klonirati.',
+  'source.github.fail': 'Povezave z GitHubom ni bilo mogoče spremeniti',
+  'source.github.pending':
+    'Zahteva je poslana. Ko jo odobrijo v tej organizaciji na GitHubu, znova pritisnite »Poveži GitHub«.',
+  'source.github.denied': 'Nič ni povezano: na GitHubu niste dali dovoljenja.',
+  'source.github.unreachable':
+    'Ni povezano: vaš račun GitHub ali aplikacija Sytue DevX nima dostopa do tega repozitorija.',
+  'source.github.failed':
+    'Ni povezano: GitHub ni odgovoril ali pa je dovoljenje poteklo. Poskusite znova.',
+  'source.github.again':
+    'Če ste na GitHubu pravkar dali dostop do repozitorija, v nastavitvah njegovega projekta znova pritisnite »Poveži GitHub«.',
+  'tplw.back.denied': 'Nič ni ustvarjeno: v Sytue Git niste dali dovoljenja.',
+  'tplw.back.failed':
+    'Projekta ni bilo mogoče ustvariti. Preverite, ali je repozitorij že v vašem računu Sytue Git: če je, začnite znova s to kodo.',
+  'db.public.open': 'Objavi v internetu',
+  'db.public.close': 'Prenehaj objavljati',
+  'db.public.on': 'Ta API odgovarja komur koli v internetu',
+  'db.public.warn': 'Naslov bo odgovoril vsem, ki ga poznajo, mimo prijave vaše organizacije.',
+  'db.public.read': 'Tabele, ki jih lahko bere kdor koli: {tables}',
+  'db.public.write': 'Tabele, ki jih lahko spreminja kdor koli: {tables}',
+  'db.public.closed': 'Nobena tabela ni odprta za zahteve brez podpisa.',
+  'db.public.more':
+    'To velja tudi za poglede, ki ste jih odprli za web_anon, in za funkcije v shemi public, ki jih Postgres dovoli klicati komur koli, dokler tega ne odvzamete.',
+  'db.public.key':
+    'S ključem PGRST_JWT je mogoče brati in spreminjati vse: ne dajajte ga na spletno stran ali v aplikacijo za prenos.',
+  'db.public.fail': 'Dostopa ni bilo mogoče spremeniti',
 };

@@ -525,10 +525,10 @@ func (e *Editor) elegirImagen(usar func(src string)) {
 	if e.ElegirImagen == nil || e.ctx.SoloLectura {
 		return
 	}
-	e.ElegirImagen(func(datos []byte, jpeg bool) {
+	e.ElegirImagen(func(datos []byte, _ bool) {
 		// Reescalar una foto de doce megapíxeles cuesta; fuera del hilo de la interfaz.
 		go func() {
-			url, err := CodificarImagen(datos, jpeg)
+			url, err := CodificarImagen(datos)
 			fyne.Do(func() {
 				switch {
 				case errors.Is(err, ErrImagenGrande):

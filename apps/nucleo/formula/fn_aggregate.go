@@ -37,7 +37,7 @@ type salto struct {
 // referencia, solo se pueden saltar los errores.
 func sinSaltadas(c *FnCtx, a *Arg, s salto) *Arg {
 	rr := a.Ref()
-	m := a.Matrix()
+	m := a.cruda()
 	out := make(Matrix, len(m))
 	for i, fila := range m {
 		out[i] = make([]Value, len(fila))
@@ -45,15 +45,11 @@ func sinSaltadas(c *FnCtx, a *Arg, s salto) *Arg {
 			if !fuera(c, rr, s, v, j, i) {
 				out[i][j] = v
 			} else {
-				out[i][j] = ""
+				out[i][j] = Vacia{}
 			}
 		}
 	}
-	var sv Value = ""
-	if len(out) > 0 && len(out[0]) > 0 {
-		sv = out[0][0]
-	}
-	return &Arg{sv: sv, svOK: true, mv: out, mvOK: true, ref: rr, refOK: true}
+	return &Arg{mv: out, mvOK: true, uv: uno(en(out, 0, 0, Vacia{})), uvOK: true, ref: rr, refOK: true}
 }
 
 // fuera dice si la celda (j, i) del argumento se salta.

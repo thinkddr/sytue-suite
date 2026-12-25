@@ -75,7 +75,7 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 	c := &Cabecera{ctx: ctx}
 	c.ExtendBaseWidget(c)
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	c.volver = NuevoBotonCinta(iconos.EdChevronIzq, ctx.Traducir("ui.backToList"), alVolver)
+	c.volver = ui.EsAtras(NuevoBotonCinta(iconos.EdChevronIzq, ctx.Traducir("ui.backToList"), alVolver))
 	c.marca = iconos.Marca(ctx.Tipo.Producto(), LadoMarcaCabecera, v)
 	c.filete = canvas.NewRectangle(tema.Color("border", v))
 	c.titulo = ui.NuevaEntrada(ctx.Traducir("header.title.label")).ConPropia(ui.CampoPropio{

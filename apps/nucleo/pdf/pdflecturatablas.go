@@ -36,6 +36,8 @@ type lectorDeRayas struct {
 	l        *lecturaDePagina
 	hs, vs   []raya
 	abiertos []*pdfStream
+	// alRecuadro, si no es nil, se queda con los rectángulos, que entonces no dan rayas.
+	alRecuadro func(a, b [2]float64)
 }
 
 func (l *lecturaDePagina) rayas(d *PDFDoc, contenido []byte) (hs, vs []raya) {
@@ -100,6 +102,8 @@ func (r *lectorDeRayas) trazado(n *nivelDeContenido, desde, k int, m matriz) {
 func (r *lectorDeRayas) recuadro(p, q [2]float64) {
 	a, b := [2]float64{min(p[0], q[0]), min(p[1], q[1])}, [2]float64{max(p[0], q[0]), max(p[1], q[1])}
 	switch {
+	case r.alRecuadro != nil:
+		r.alRecuadro(a, b)
 	case b[1]-a[1] <= grosorDeRaya && b[0]-a[0] > b[1]-a[1]:
 		r.hs = append(r.hs, raya{(a[1] + b[1]) / 2, a[0], b[0]})
 	case b[0]-a[0] <= grosorDeRaya:
@@ -286,11 +290,54 @@ func (g *rejilla) abiertaPorAbajo(f, c, columnas int) bool {
 	return (c == 0 || hayRaya(g.vs, g.xs[c], medio)) && (c+columnas == len(g.xs)-1 || hayRaya(g.vs, g.xs[c+columnas], medio))
 }
 
+// conSusRotulos parte la fila en la que las rayas de unas columnas no llegan arriba, para dejar
+// sitio al rótulo de todas ellas: es la fila de los rótulos y la de los nombres de cada una.
+func (l *lecturaDePagina) conSusRotulos(g *rejilla, rs []*renglonDeTexto) {
+	for f := len(g.ys) - 2; f >= 0; f-- {
+		arriba, abajo := g.ys[f], g.ys[f+1]
+		for c := 1; c < len(g.xs)-1; {
+			corte, hasta := g.dondeAcaban(c, arriba, abajo)
+			if hasta == c {
+				c++
+				continue
+			}
+			izq, der := g.xs[c-1], g.xs[hasta]
+			if slices.ContainsFunc(rs, func(r *renglonDeTexto) bool {
+				x := l.enSusEjes(r.esquinas())
+				medio := (x[1] + x[3]) / 2
+				return medio > corte && medio < arriba && x[0] > izq-r.em && x[2] < der+r.em
+			}) {
+				g.hs = append(g.hs, raya{fijo: corte, desde: izq, hasta: der})
+				if g.ys[f+1] == abajo {
+					g.ys = slices.Insert(g.ys, f+1, corte)
+				}
+			}
+			c = hasta
+		}
+	}
+}
+
+// dondeAcaban dice a qué altura de la fila se quedan las rayas de las columnas desde la c, y la
+// primera que ya no: la misma c, si la suya llega arriba o no está.
+func (g *rejilla) dondeAcaban(c int, arriba, abajo float64) (corte float64, hasta int) {
+	for hasta = c; hasta < len(g.xs)-1; hasta++ {
+		i := slices.IndexFunc(g.vs, func(v raya) bool {
+			return math.Abs(v.fijo-g.xs[hasta]) <= 2*rayasCerca && v.desde <= abajo+rayasCerca && v.hasta > abajo+2*rayasCerca
+		})
+		if i < 0 || g.vs[i].hasta >= arriba-2*rayasCerca || hasta > c && math.Abs(g.vs[i].hasta-corte) > rayasCerca {
+			break
+		}
+		corte = g.vs[i].hasta
+	}
+	return corte, hasta
+}
+
 // conRayas saca de los renglones los de las tablas dibujadas con rayas.
 // Las rejillas que llevan un gráfico en una celda son los recuadros de la página.
 func (l *lecturaDePagina) conRayas(rs []*renglonDeTexto, rejillas []rejilla, graficos [][4]float64) (tablas []*piezaDePagina, quedan []*renglonDeTexto) {
 	quedan = rs
 	for _, g := range rejillas {
+		l.conSusRotulos(&g, rs)
 		celdas := g.celdas()
 		if slices.ContainsFunc(celdas, func(x *celdaDeTabla) bool {
 			return slices.ContainsFunc(graficos, func(c [4]float64) bool { return centradaEn(x.caja, c) })

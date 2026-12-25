@@ -7,28 +7,34 @@ import (
 	"bytes"
 	"encoding/xml"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
 // Los FORMATOS DE NÚMERO de ODF (`number:number-style`, `percentage-style`,
-// `currency-style`, `date-style` y `time-style`) a los del editor: el preset que les toca
-// (número, millares, moneda, porcentaje, fecha) y, si no hay uno, una máscara personalizada
-// con los tokens de Excel. Es la vuelta de `odfDataStyle` (export_sheet.go).
+// `currency-style`, `date-style`, `time-style` y `text-style`) como máscaras de Excel, que es
+// lo que ya sabe leer el importador de .xlsx (codeToNumFmtSpec): el formato del menú que dice
+// lo mismo o, si no lo hay, la máscara. Es la vuelta de `odfDataStyle` (export_sheet.go) y de
+// formula.EstiloODF.
 
 // datoODS es una `number:*-style` leída.
 type datoODS struct {
-	tipo       string // number, percentage, currency, date, time
-	decimales  int
-	agrupa     bool
-	mascara    string // la máscara de Excel equivalente (fechas y horas, y lo que no es preset)
-	positivo   string // style:map con value()>=0: el estilo que da el formato de los positivos
-	sinMascara bool   // lleva algo que la máscara no sabe decir (notación científica, fracciones)
+	mascara string // la máscara de Excel equivalente, sin sus otras secciones
+	mapas   []mapaODS
+	fecha   bool // es de fecha o de hora
+	pct     bool // es de porcentaje
+	total   bool // `truncate-on-overflow="false"`: la primera unidad de tiempo no da la vuelta
 }
 
+// mapaODS es un `style:map`: cuándo toca otro estilo de datos.
+type mapaODS struct{ condicion, estilo string }
+
 // parseODSFormatos lee los estilos de datos de los documentos dados y devuelve, por nombre,
-// el formato de número del editor (nil si es General o no tiene equivalente).
+// el formato de número del editor (nil si es General).
 func parseODSFormatos(docs ...[]byte) map[string]*numFmtSpec {
 	datos := map[string]*datoODS{}
 	for _, doc := range docs {
@@ -36,25 +42,55 @@ func parseODSFormatos(docs ...[]byte) map[string]*numFmtSpec {
 	}
 	out := make(map[string]*numFmtSpec, len(datos))
 	for nombre, d := range datos {
-		if p := d.positivo; p != "" && datos[p] != nil {
-			d = datos[p] // `N1` es el de los negativos y apunta al de los positivos
-		}
-		out[nombre] = d.spec()
+		out[nombre] = codeToNumFmtSpec(d.completa(datos))
 	}
 	return out
 }
 
-//nolint:gocognit,gocyclo // recorrido de un solo paso sobre el XML de ODF: un caso por elemento, y trocearlo reparte el estado
+// completa es la máscara con sus secciones: la de cada `style:map` y, al final, la propia. La
+// condición se escribe si no es la que Excel da por supuesta en ese sitio.
+func (d *datoODS) completa(datos map[string]*datoODS) string {
+	var secs []string
+	supuestas := []string{">0", "<0", "=0"}
+	if len(d.mapas) == 1 {
+		supuestas[0] = ">=0"
+	}
+	for i, m := range d.mapas {
+		otro := datos[m.estilo]
+		if otro == nil || i >= len(supuestas) {
+			continue
+		}
+		sec := otro.mascara
+		if m.condicion != supuestas[i] {
+			sec = "[" + strings.Replace(m.condicion, "!=", "<>", 1) + "]" + sec
+		}
+		secs = append(secs, sec)
+	}
+	return strings.Join(append(secs, d.mascara), ";")
+}
+
+var esEstiloDeDatos = map[string]bool{
+	"number-style": true, "percentage-style": true, "currency-style": true, "date-style": true, "time-style": true, "text-style": true,
+}
+
+//nolint:gocognit // recorrido de un solo paso sobre el XML de ODF: un caso por elemento, y trocearlo reparte el estado
 func leerDatosODS(doc []byte, out map[string]*datoODS) {
 	dec := xml.NewDecoder(bytes.NewReader(doc))
 	var actual *datoODS
-	var mascara strings.Builder
-	var literal strings.Builder
+	var mascara, literal strings.Builder
 	soltarLiteral := func() {
-		if literal.Len() > 0 {
-			mascara.WriteString(literalMascara(literal.String()))
-			literal.Reset()
+		if literal.Len() == 0 {
+			return
 		}
+		for i, trozo := range strings.Split(literal.String(), "%") {
+			if i > 0 { // en un estilo de porcentaje es el signo que multiplica por cien
+				mascara.WriteString(map[bool]string{true: "%", false: `\%`}[actual.pct])
+			}
+			if trozo != "" {
+				mascara.WriteString(literalMascara(trozo, actual.fecha))
+			}
+		}
+		literal.Reset()
 	}
 	for {
 		tok, err := dec.Token()
@@ -64,54 +100,102 @@ func leerDatosODS(doc []byte, out map[string]*datoODS) {
 		switch t := tok.(type) {
 		case xml.StartElement:
 			l := t.Name.Local
-			switch l {
-			case "body":
+			switch {
+			case l == "body":
 				return // los estilos automáticos van siempre antes de <office:body>
-			case "number-style", "percentage-style", "currency-style", "date-style", "time-style":
+			case esEstiloDeDatos[l]:
 				if len(out) >= maxEstilosHoja {
 					return
 				}
-				actual = &datoODS{tipo: strings.TrimSuffix(l, "-style")}
+				actual = &datoODS{fecha: l == "date-style" || l == "time-style", pct: l == "percentage-style", total: attrLocal(t, "truncate-on-overflow") == "false"}
 				out[attrLocal(t, "name")] = actual
 				mascara.Reset()
 				literal.Reset()
-			case "number":
-				if actual != nil {
-					soltarLiteral()
-					actual.decimales = min(atoiDefault(attrLocal(t, "decimal-places"), 0), 8)
-					actual.agrupa = attrLocal(t, "grouping") == "true"
-					mascara.WriteString(mascaraNumero(actual.decimales, actual.agrupa, atoiDefault(attrLocal(t, "min-integer-digits"), 1)))
-				}
-			case "text", "currency-symbol":
-				if actual != nil {
-					texto := textoDeElemento(dec)
-					literal.WriteString(texto)
-				}
-			case "scientific-number", "fraction":
-				if actual != nil {
-					actual.sinMascara = true
-				}
-			case "map":
-				if actual != nil && strings.Contains(attrLocal(t, "condition"), "value()>=0") {
-					actual.positivo = attrLocal(t, "apply-style-name")
+			case actual == nil:
+			case l == "text", l == "currency-symbol":
+				literal.WriteString(textoDeElemento(dec))
+			case l == "map":
+				if c, ok := strings.CutPrefix(strings.TrimSpace(attrLocal(t, "condition")), "value()"); ok {
+					actual.mapas = append(actual.mapas, mapaODS{c, attrLocal(t, "apply-style-name")})
 				}
 			default:
-				if actual != nil {
-					if tok := tokenFecha(l, t); tok != "" {
-						soltarLiteral()
-						mascara.WriteString(tok)
-					}
+				if tok := actual.token(dec, t); tok != "" {
+					soltarLiteral()
+					mascara.WriteString(tok)
 				}
 			}
 		case xml.EndElement:
-			switch t.Name.Local {
-			case "number-style", "percentage-style", "currency-style", "date-style", "time-style":
-				if actual != nil {
-					soltarLiteral()
-					actual.mascara = mascara.String()
-					actual = nil
-				}
+			if esEstiloDeDatos[t.Name.Local] && actual != nil {
+				soltarLiteral()
+				actual.mascara = mascara.String()
+				actual = nil
 			}
+		}
+	}
+}
+
+// token es lo que un elemento de un estilo de datos dice en una máscara.
+func (d *datoODS) token(dec *xml.Decoder, t xml.StartElement) string {
+	switch t.Name.Local {
+	case "text-properties":
+		if c := formula.ColorDeODF(attrLocal(t, "color")); c != "" {
+			return "[" + c + "]"
+		}
+		return ""
+	case "text-content":
+		return "@"
+	case "number":
+		return mascaraNumero(t, incrustadosODS(dec))
+	case "scientific-number":
+		signo := "+"
+		if attrLocal(t, "forced-exponent-sign") == "false" {
+			signo = "-"
+		}
+		m := mascaraNumero(t, nil)
+		if n := atoiDefault(attrLocal(t, "exponent-interval"), 1); n > 1 && n < 9 {
+			ent, frac, _ := strings.Cut(m, ".")
+			ent = strings.Repeat("#", max(n-len(ent), 0)) + ent
+			if m = ent; frac != "" {
+				m += "." + frac
+			}
+		}
+		return m + "E" + signo + strings.Repeat("0", cifrasODS(t, "min-exponent-digits", 1))
+	case "fraction":
+		m := ""
+		if e := attrLocal(t, "min-integer-digits"); e != "" {
+			m = "# "
+			if n := cifrasODS(t, "min-integer-digits", 0); n > 0 {
+				m = strings.Repeat("0", n) + " "
+			}
+		}
+		den := strings.Repeat("?", cifrasODS(t, "min-denominator-digits", 1))
+		if v := atoiDefault(attrLocal(t, "denominator-value"), 0); v > 0 {
+			den = strconv.Itoa(v)
+		}
+		return m + strings.Repeat("?", cifrasODS(t, "min-numerator-digits", 1)) + "/" + den
+	}
+	return d.tokenFecha(t)
+}
+
+// cifrasODS lee cuántas cifras pide un atributo, sin pasar de las que caben en una máscara.
+func cifrasODS(t xml.StartElement, atributo string, serie int) int {
+	return min(max(atoiDefault(attrLocal(t, atributo), serie), serie), 30)
+}
+
+// incrustadosODS son los `number:embedded-text` de un `number:number`, por su posición.
+func incrustadosODS(dec *xml.Decoder) map[int]string {
+	out := map[int]string{}
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return out
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			pos := atoiDefault(attrLocal(t, "position"), 0)
+			out[pos] = textoDeElemento(dec)
+		case xml.EndElement:
+			return out
 		}
 	}
 }
@@ -134,66 +218,102 @@ func textoDeElemento(dec *xml.Decoder) string {
 }
 
 // tokenFecha es el token de máscara de un componente de fecha u hora de ODF.
-func tokenFecha(local string, se xml.StartElement) string {
-	largo := attrLocal(se, "style") == "long"
-	textual := attrLocal(se, "textual") == "true"
-	switch local {
+func (d *datoODS) tokenFecha(se xml.StartElement) string {
+	corto, largo, ok := "", "", true
+	switch se.Name.Local {
 	case "day":
-		return map[bool]string{true: "dd", false: "d"}[largo]
+		corto, largo = "d", "dd"
 	case "month":
-		switch {
-		case textual && largo:
-			return "mmmm"
-		case textual:
-			return "mmm"
+		if corto, largo = "m", "mm"; attrLocal(se, "textual") == "true" {
+			corto, largo = "mmm", "mmmm"
 		}
-		return map[bool]string{true: "mm", false: "m"}[largo]
 	case "year":
-		return map[bool]string{true: "yyyy", false: "yy"}[largo]
+		corto, largo = "yy", "yyyy"
 	case "day-of-week":
-		return map[bool]string{true: "dddd", false: "ddd"}[largo]
+		corto, largo = "ddd", "dddd"
 	case "hours":
-		return map[bool]string{true: "hh", false: "h"}[largo]
+		corto, largo = "h", "hh"
 	case "minutes":
-		return map[bool]string{true: "mm", false: "m"}[largo]
+		corto, largo = "m", "mm"
 	case "seconds":
-		return map[bool]string{true: "ss", false: "s"}[largo]
+		corto, largo = "s", "ss"
 	case "am-pm":
 		return "AM/PM"
+	default:
+		ok = false
 	}
-	return ""
-}
-
-func mascaraNumero(decimales int, agrupa bool, minEnteros int) string {
-	ent := strings.Repeat("0", max(minEnteros, 1))
-	if agrupa {
-		ent = "#,##0"
-	}
-	if decimales > 0 {
-		ent += "." + strings.Repeat("0", decimales)
-	}
-	return ent
-}
-
-// literalMascara es un literal dentro de una máscara: los separadores habituales van tal
-// cual y el resto, entre comillas.
-func literalMascara(s string) string {
-	if s == "" {
+	if !ok {
 		return ""
 	}
-	if strings.Trim(s, "/-:. ") == "" {
+	m := corto
+	if attrLocal(se, "style") == "long" {
+		m = largo
+	}
+	if d.total && slices.Contains([]string{"hours", "minutes", "seconds"}, se.Name.Local) {
+		d.total, m = false, "["+m+"]"
+	}
+	if n := atoiDefault(attrLocal(se, "decimal-places"), 0); n > 0 && se.Name.Local == "seconds" {
+		m += "." + strings.Repeat("0", min(n, 3))
+	}
+	return m
+}
+
+// mascaraNumero son las cifras de un `number:number`, con lo incrustado entre ellas.
+func mascaraNumero(t xml.StartElement, dentro map[int]string) string {
+	decimales := min(atoiDefault(attrLocal(t, "decimal-places"), -1), 30)
+	if decimales < 0 && attrLocal(t, "min-decimal-places") == "" && attrLocal(t, "grouping") != "true" && len(dentro) == 0 &&
+		cifrasODS(t, "min-integer-digits", 0) <= 1 && t.Name.Local == "number" {
+		return "General"
+	}
+	decimales = max(decimales, 0)
+	enteros := cifrasODS(t, "min-integer-digits", 0)
+	largo := max(enteros, 1)
+	for pos := range dentro {
+		largo = min(max(largo, pos+1), 30)
+	}
+	agrupa := attrLocal(t, "grouping") == "true"
+	if agrupa {
+		largo = max(largo, 4)
+	}
+	var b strings.Builder
+	for i := largo; i > 0; i-- {
+		if i <= enteros {
+			b.WriteByte('0')
+		} else {
+			b.WriteByte('#')
+		}
+		if s := dentro[i-1]; s != "" {
+			b.WriteString(literalMascara(s, false))
+		}
+		if agrupa && i > 1 && (i-1)%3 == 0 {
+			b.WriteByte(',')
+		}
+	}
+	if decimales > 0 {
+		fijos := decimales
+		if v := attrLocal(t, "min-decimal-places"); v != "" {
+			fijos = min(max(atoiDefault(v, decimales), 0), decimales)
+		}
+		b.WriteString("." + strings.Repeat("0", fijos) + strings.Repeat("#", decimales-fijos))
+	}
+	for f := atoiDefault(attrLocal(t, "display-factor"), 1); f >= 1000 && f <= 1e15; f /= 1000 {
+		b.WriteByte(',')
+	}
+	return b.String()
+}
+
+// literalMascara es un literal dentro de una máscara: el espacio, el guion y, en una fecha, los
+// separadores habituales van tal cual y el resto, entre comillas. En un número el punto, la coma
+// y la barra dicen otra cosa.
+func literalMascara(s string, fecha bool) string {
+	sueltos := "- "
+	if fecha {
+		sueltos = "/-:., "
+	}
+	if strings.Trim(s, sueltos) == "" {
 		return s
 	}
 	return `"` + strings.ReplaceAll(s, `"`, "") + `"`
-}
-
-// spec es el formato del editor de un estilo de datos: el del código de Excel equivalente,
-// que es lo que ya sabe leer el importador de .xlsx (el editor no guarda máscaras propias).
-func (d *datoODS) spec() *numFmtSpec {
-	if d.sinMascara {
-		return nil
-	}
-	return codeToNumFmtSpec(d.mascara)
 }
 
 // --- Valores de fecha y hora ---

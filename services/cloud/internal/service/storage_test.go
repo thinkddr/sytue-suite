@@ -6,8 +6,10 @@ package service
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,12 +57,45 @@ func TestListStorageObjectsNoCobra(t *testing.T) {
 	s.cfg.S3AccessKey, s.cfg.S3SecretKey = "clave", "secreto"
 
 	for _, prefijo := range []string{"", "", "fotos/"} {
-		objs, err := s.ListStorageObjects(tenantCtx(t), uuid.New(), prefijo)
+		objs, _, err := s.ListStorageObjects(tenantCtx(t), uuid.New(), prefijo)
 		if err != nil || len(objs) != 1 || objs[0].Key != prefijo+"a.txt" {
 			t.Fatalf("listar %q = %+v, %v", prefijo, objs, err)
 		}
 		if len(fs.usos) != 0 {
 			t.Fatalf("abrir %q anotó consumo: %+v", prefijo, fs.usos)
+		}
+	}
+}
+
+// Una carpeta enorme no se trae entera: se para en el tope, y se dice.
+func TestListStorageObjectsTieneTope(t *testing.T) {
+	t.Parallel()
+	total, pages := maxStorageObjects, 0
+	s3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pages++
+		start, _ := strconv.Atoi(r.URL.Query().Get("continuation-token"))
+		end := min(start+1000, total)
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = fmt.Fprintf(w, `<ListBucketResult><IsTruncated>%t</IsTruncated><NextContinuationToken>%d</NextContinuationToken>`, end < total, end)
+		for i := start; i < end; i++ {
+			_, _ = fmt.Fprintf(w, `<Contents><Key>%09d</Key><Size>1</Size><LastModified>2026-12-01T00:00:00.000Z</LastModified></Contents>`, i)
+		}
+		_, _ = io.WriteString(w, `</ListBucketResult>`)
+	}))
+	defer s3.Close()
+	fs := &almacenFake{}
+	s := newTestService(&fs.fakeStore, nil)
+	s.store = fs
+	s.cfg.S3Endpoint = strings.TrimPrefix(s3.URL, "http://")
+	s.cfg.S3AccessKey, s.cfg.S3SecretKey = "clave", "secreto"
+	for _, c := range []struct {
+		total int
+		more  bool
+	}{{maxStorageObjects, false}, {1_000_000, true}} {
+		total, pages = c.total, 0
+		objs, more, err := s.ListStorageObjects(tenantCtx(t), uuid.New(), "")
+		if err != nil || len(objs) != maxStorageObjects || more != c.more || pages > 3 {
+			t.Errorf("%d objetos: %d, más=%v, %d páginas, %v", c.total, len(objs), more, pages, err)
 		}
 	}
 }

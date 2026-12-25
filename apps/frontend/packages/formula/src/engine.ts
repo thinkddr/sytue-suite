@@ -18,16 +18,26 @@ import {
 import {
   ERR,
   isError,
+  coerceBoolean,
   coerceNumber,
   coerceText,
   compareValues,
   formatNumber,
   FormulaError,
   type CellValue,
+  sinVacia,
+  sinVacias,
+  type Valor,
+  VACIA,
+  Vacia,
+  valorLiteral,
 } from './values.js';
 import { registroParaMotor } from './perezosas.js';
 import { groupBy, pivotBy } from './functions/agrupar.js';
+import { refDeIndex, refDeIndirect, refDeOffset } from './refs.js';
 import type { Agregador } from './functions/agrupar.js';
+import { matrizDe } from './registry.js';
+import { Rangos, type Rango } from './rangos.js';
 import type { Arg, FnCtx, FnImpl, RefRange, Registry, TableResolver } from './registry.js';
 
 /** Opciones del motor. Reloj y RNG inyectables para NOW/TODAY/RAND deterministas. */
@@ -47,8 +57,9 @@ interface Cell {
   raw: string;
   /** AST si es fórmula; null si es literal; 'ERR' si la fórmula no parsea. */
   ast: AstNode | null | 'ERR';
-  /** Claves de celda de las que depende (rangos expandidos), para invalidar. */
+  /** Las celdas sueltas de las que depende, y los rangos, para invalidar. */
   deps: string[];
+  rangos: Rango[];
   /** Fórmula de matriz CSE `{=…}` (Ctrl+Mayús+Entrar): evalúa elementwise. */
   array: boolean;
   /** ¿Lleva un SUBTOTAL o un AGGREGATE? Se calcula la primera vez que se pregunta. */
@@ -85,8 +96,11 @@ function llevaResumen(n: AstNode): boolean {
       return RESUMEN.has(n.name.toUpperCase()) || n.args.some(llevaResumen);
     case 'unary':
     case 'percent':
+    case 'implicit':
+    case 'spill':
       return llevaResumen(n.operand);
     case 'binary':
+    case 'refop':
       return llevaResumen(n.left) || llevaResumen(n.right);
     default:
       return false;
@@ -98,6 +112,10 @@ function llevaResumen(n: AstNode): boolean {
  * Registry, que entrega valores ya evaluados. Se despachan en evalCall, como LET.
  */
 const ORDEN_SUPERIOR = new Set(['MAP', 'REDUCE', 'SCAN', 'MAKEARRAY', 'BYROW', 'BYCOL']);
+/** Las que devuelven una referencia: el motor las resuelve a rango cuando hace falta uno. */
+const REFERENCIALES: Readonly<
+  Record<string, (ctx: FnCtx, args: Arg[]) => RefRange | FormulaError | undefined>
+> = { OFFSET: refDeOffset, INDIRECT: refDeIndirect, INDEX: refDeIndex };
 /** GROUPBY y PIVOTBY: reciben una función (un LAMBDA o el nombre de una) como argumento. */
 const AGRUPADORAS = new Set(['GROUPBY', 'PIVOTBY']);
 
@@ -107,9 +125,13 @@ interface Env {
   row: number;
   ctx: FnCtx;
   /** Variables locales de LET (nombre en mayúsculas → matriz). */
-  locals?: Map<string, CellValue[][]> | undefined;
-  /** Contexto de matriz CSE: las funciones escalares se difunden elementwise. */
-  arrayMode?: boolean;
+  locals?: Map<string, Valor[][]> | undefined;
+  /**
+   * Quien pide el valor quiere una matriz: una fórmula CSE o un argumento que se lee entero
+   * (`SUMPRODUCT(LEN(A:A))`). Fuera de ahí, una columna entera es la celda de la fila de la
+   * fórmula —`=A:A*2` en la fila 5 es A5*2—, que es lo que dicen los libros de toda la vida.
+   */
+  matricial?: boolean | undefined;
   /** Parámetros del LAMBDA en curso que no recibieron argumento (ISOMITTED). */
   omitidos?: Set<string> | undefined;
 }
@@ -121,7 +143,7 @@ interface SpillInfo {
   r1: number;
   c2: number;
   r2: number;
-  matrix: CellValue[][];
+  matrix: Valor[][];
 }
 
 /** Definición de un nombre: su AST y la hoja base para refs sin cualificar. */
@@ -130,12 +152,18 @@ interface NameDef {
   sheet: string;
 }
 
+/** Lo más que se lee de UN rango: `A1:XFD1048576` no puede pedir diecisiete mil millones
+ *  de celdas. Es el `maxCeldasRango` del motor de Go. */
+const MAX_CELDAS_RANGO = 4_000_000;
+
+/** Fórmulas a medias, una dentro de otra, a partir de las que se deja de bajar por recursión
+ *  y se calcula antes lo que falta (`adelantar`). */
+const PROFUNDIDAD = 200;
+
 const SEP = '\u0000';
-/** Tope de celdas al expandir un rango como dependencias (evita explotar). */
-const DEP_EXPAND_CAP = 200_000;
 
 /** Nombre válido de rango/variable: identificador que NO parezca una referencia. */
-const NAME_RE = /^[A-Za-z_][A-Za-z0-9_.]*$/;
+const NAME_RE = /^[\p{L}_][\p{L}\p{M}\p{Nd}_.]*$/u;
 const CELLISH_RE = /^\$?[A-Za-z]{1,3}\$?[0-9]+$/;
 /** Lo que el motor acepta como nombre definido; el editor valida con esto mismo. */
 export function isValidName(name: string): boolean {
@@ -145,10 +173,11 @@ export function isValidName(name: string): boolean {
 }
 
 /**
- * Funciones cuyo resultado de nivel superior suele ser un array. Sirve para
- * «cebar» el ancla de derrame antes de su 1ª evaluación, y así poder resolver
- * referencias a celdas derramadas sin haber renderizado antes el ancla. Los
- * falsos positivos se autolimpian al evaluar (si dan escalar salen del conjunto).
+ * Funciones cuyo resultado suele ser un array. Sirve para «cebar» el ancla de derrame antes
+ * de su 1ª evaluación, y así poder resolver referencias a celdas derramadas sin haber
+ * renderizado antes el ancla. Los falsos positivos se autolimpian al evaluar (si dan escalar
+ * salen del conjunto), y a los falsos negativos los cubre `finishCell`, que al derramar
+ * invalida lo que ya se hubiera leído.
  */
 const ARRAY_FUNCS = new Set([
   'SEQUENCE',
@@ -169,22 +198,32 @@ const ARRAY_FUNCS = new Set([
   'MINVERSE',
   'MUNIT',
   'TREND',
+  'GROWTH',
+  'LINEST',
+  'LOGEST',
+  'FREQUENCY',
+  'MODE.MULT',
+  'HSTACK',
+  'VSTACK',
+  'TOROW',
+  'TOCOL',
+  'WRAPROWS',
+  'WRAPCOLS',
+  'TAKE',
+  'DROP',
+  'EXPAND',
+  'CHOOSEROWS',
+  'CHOOSECOLS',
+  'TRIMRANGE',
+  'MAP',
+  'SCAN',
+  'MAKEARRAY',
+  'BYROW',
+  'BYCOL',
+  'GROUPBY',
+  'PIVOTBY',
 ]);
-function mightSpill(ast: AstNode): boolean {
-  if (ast.kind === 'range' || ast.kind === 'name' || ast.kind === 'structured') return true;
-  if (ast.kind === 'array') return ast.rows.length > 1 || ast.rows[0]!.length > 1;
-  if (ast.kind === 'call') return ARRAY_FUNCS.has(ast.name.toUpperCase());
-  return false;
-}
-
-/**
- * Funciones ESCALARES puras que, en contexto de matriz CSE (`{=…}`), se difunden
- * elementwise sobre sus argumentos-array (p. ej. `{=SQRT(A1:A3)}` o
- * `{=IF(A1:A3>0,A1:A3,0)}`). Es un ALLOWLIST deliberado: lo que no esté aquí se
- * evalúa normal (los reductores como SUM/AND/CONCAT siguen consumiendo el rango
- * entero; un escalar desconocido simplemente no se vectoriza, sin resultados
- * erróneos). Nunca incluir funciones que agregan un rango.
- */
+/** Funciones de un solo valor: con una matriz en cualquier argumento dan otra matriz. */
 const ELEMENTWISE = new Set([
   'IF',
   'IFS',
@@ -267,16 +306,126 @@ const ELEMENTWISE = new Set([
   'TIMEVALUE',
   'ISOWEEKNUM',
   'DATESTR',
+  'ISNUMBER',
+  'ISTEXT',
+  'ISNONTEXT',
+  'ISLOGICAL',
+  'ISBLANK',
+  'ISERROR',
+  'ISERR',
+  'ISNA',
+  'GCD',
+  'LCM',
+  'DOLLAR',
+  'FIXED',
+  'BASE',
+  'DECIMAL',
+  'ROMAN',
+  'ARABIC',
+  'NETWORKDAYS',
+  'WORKDAY',
+  'DATEDIF',
+  'YEARFRAC',
+  'DAYS',
+  'EVEN',
+  'ODD',
+  'SEC',
+  'CSC',
+  'COT',
+  'COMBINA',
+  'GAMMALN',
+  'LENB',
+  'TEXTBEFORE',
+  'TEXTAFTER',
 ]);
 
-/** Envuelve un valor escalar como Arg (para difundir una función elementwise). */
-function scalarArg(v: CellValue): Arg {
-  return { value: () => v, matrix: () => [[v]], ref: undefined };
+/** Las que leen matrices pero piden un solo valor en estos argumentos: una matriz ahí da un
+ *  resultado por elemento (`VLOOKUP(A1:A3,…)`, `SMALL(B:B,{1,2,3})`). */
+const ESCALARES: Readonly<Record<string, readonly number[]>> = {
+  VLOOKUP: [0, 2],
+  HLOOKUP: [0, 2],
+  LOOKUP: [0],
+  MATCH: [0],
+  XMATCH: [0],
+  COUNTIF: [1],
+  SUMIF: [1],
+  AVERAGEIF: [1],
+  COUNTIFS: [1, 3, 5, 7],
+  SUMIFS: [2, 4, 6, 8],
+  AVERAGEIFS: [2, 4, 6, 8],
+  MAXIFS: [2, 4, 6, 8],
+  MINIFS: [2, 4, 6, 8],
+  LARGE: [1],
+  SMALL: [1],
+  PERCENTILE: [1],
+  QUARTILE: [1],
+  RANK: [0],
+  'RANK.EQ': [0],
+};
+
+/** ¿Son varias columnas (o filas) enteras, `A:C`? */
+function ejeAncho(n: Extract<AstNode, { kind: 'range' }>): boolean {
+  return n.whole === 'col' ? n.a.col !== n.b.col : n.a.row !== n.b.row;
 }
 
-/** Una matriz de valores como Arg (para llamar a una función de la librería por su nombre). */
-function matrizArg(m: CellValue[][]): Arg {
-  return { value: () => collapse(m), matrix: () => m, ref: undefined };
+/** ¿Puede dar la fórmula varias celdas? Se decide sin evaluarla. */
+function mightSpill(ast: AstNode): boolean {
+  switch (ast.kind) {
+    case 'range':
+      return ast.whole === undefined || ejeAncho(ast);
+    case 'name':
+    case 'structured':
+    case 'refop':
+    case 'spill':
+      return true;
+    case 'ref':
+      return ast.ref.sheet?.includes(':') === true; // un tramo de hojas
+    case 'array':
+      return ast.rows.length > 1 || ast.rows[0]!.length > 1;
+    case 'binary':
+      return mightSpill(ast.left) || mightSpill(ast.right);
+    case 'unary':
+    case 'percent':
+      return mightSpill(ast.operand);
+    case 'call': {
+      const f = ast.name.toUpperCase();
+      if (ARRAY_FUNCS.has(f)) return true;
+      if (ELEMENTWISE.has(f)) return ast.args.some(mightSpill);
+      return ESCALARES[f]?.some((i) => ast.args[i] && mightSpill(ast.args[i])) ?? false;
+    }
+    default:
+      return false;
+  }
+}
+
+/** Una matriz de valores como Arg: un elemento de una llamada elevada, o lo que un LAMBDA le
+ *  pasa a una función de la librería por su nombre. */
+function matrizArg(m: Valor[][]): Arg {
+  const arg: Arg = {
+    valor: () => {
+      if (m.length > 1 || (m[0]?.length ?? 0) > 1) arg.elevado = true;
+      return collapse(m);
+    },
+    value: () => sinVacia(arg.valor!()),
+    matrix: () => sinVacias(m),
+    crudo: () => m,
+    ref: undefined,
+  };
+  return arg;
+}
+
+function scalarArg(v: Valor = ERR.NA): Arg {
+  return matrizArg([[v]]);
+}
+
+/** Lo que da una fórmula que devuelve una celda vacía: 0, como en Excel. */
+function ceroSiVacia(v: Valor): CellValue {
+  return v instanceof Vacia ? 0 : v;
+}
+
+/** Un número infinito o indeterminado que devuelve una función es #NUM!. */
+function finitoDe<T extends Valor | Valor[][]>(v: T): T | FormulaError {
+  return typeof v === 'number' && !Number.isFinite(v) ? ERR.NUM : v;
 }
 
 /** ¿Es el nodo una llamada a LAMBDA? */
@@ -284,36 +433,23 @@ function esLambda(n: AstNode): n is Extract<AstNode, { kind: 'call' }> {
   return n.kind === 'call' && n.name.toUpperCase() === 'LAMBDA';
 }
 
+/** Las celdas y los rangos que lee una fórmula. */
+type Dependencias = Pick<Cell, 'deps' | 'rangos'>;
+
+/** ¿Tiene el rango tan pocas celdas que sale mejor apuntarlas una a una? */
+function suelto(rr: RefRange): boolean {
+  return (rr.c2 - rr.c1 + 1) * (rr.r2 - rr.r1 + 1) <= 64;
+}
+
 function keyOf(sheet: string, col: number, row: number): string {
   return sheet + SEP + col + SEP + row;
 }
 
-/**
- * Claves SINTÉTICAS de dependencia de columna/fila entera: quien referencia A:A
- * (o 1:1) las registra como deps y `setCell` las invalida al escribir en esa
- * columna/fila, para que SUM(A:A) recalcule cuando cambia CUALQUIER celda de A —
- * incluso una nueva más abajo del último contenido (los rangos de eje entero se
- * acotan al rango usado, así que sin esto no vigilarían las filas futuras). La
- * letra c/r tras el SEP las mantiene fuera del espacio de claves de celda
- * (donde tras el SEP va la columna, un dígito): ninguna clave de celda vale
- * sheet+SEP+'c'+n ni sheet+SEP+'r'+n, así que no colisionan.
- */
-function colDepKey(sheet: string, col: number): string {
-  return sheet + SEP + 'c' + col;
-}
-function rowDepKey(sheet: string, row: number): string {
-  return sheet + SEP + 'r' + row;
-}
-
-/**
- * Clave sintética de «rango demasiado grande para expandirlo» (> DEP_EXPAND_CAP celdas):
- * quien lo lee la registra y cualquier escritura en la hoja la invalida. Es grosero a
- * propósito —no sabemos qué celdas caen dentro sin recorrerlas—, pero correcto: sin ella
- * el rango no tenía ninguna dependencia y su caché quedaba rancia para siempre. Tras el
- * SEP va una `g`, fuera del espacio de claves de celda, como las de columna y fila.
- */
-function grandeDepKey(sheet: string): string {
-  return sheet + SEP + 'g';
+/** La celda de una clave: lo contrario de `keyOf`. */
+function posDe(k: string): { sheet: string; col: number; row: number } {
+  const j = k.lastIndexOf(SEP);
+  const i = k.lastIndexOf(SEP, j - 1);
+  return { sheet: k.slice(0, i), col: Number(k.slice(i + 1, j)), row: Number(k.slice(j + 1)) };
 }
 
 /** Parsea «A1» → {col,row} 0-based (ignora los «$»). */
@@ -322,13 +458,25 @@ function parseA1(a1: string): { col: number; row: number } {
   return { col: r.col, row: r.row };
 }
 
+/** Lo que da una función, siempre como matriz. */
+function enMatriz(r: Valor | Valor[][]): Valor[][] {
+  return Array.isArray(r) ? (r as Valor[][]) : [[r]];
+}
+
 export class Engine {
   private readonly cells = new Map<string, Cell>();
   private readonly cache = new Map<string, CellValue>();
   /** Índice inverso: clave de celda → fórmulas que dependen de ella. */
   private readonly revDeps = new Map<string, Set<string>>();
+  /** Los rangos que leen las fórmulas, con sus valores mientras nada los cambie. */
+  private readonly rangos = new Rangos();
+  /** Sube con cada invalidación, derrame o ciclo: lo que se leía entretanto no se guarda. */
+  private cambios = 0;
   private readonly computing = new Set<string>();
   private readonly names: string[];
+  /** Cada hoja por su nombre y por su nombre en minúsculas: `=ventas!B4` es «Ventas», como
+   *  en Excel, salvo que haya otra que se llame exactamente así. */
+  private readonly hojas = new Map<string, string>();
   private readonly clock: () => Date;
   private readonly rng: () => number;
   private readonly registry: Registry;
@@ -360,8 +508,12 @@ export class Engine {
   /** Claves de las celdas volátiles (ver VOLATILES), para invalidarlas en cada edición
    *  sin recorrer todas las celdas. */
   private readonly volatiles = new Set<string>();
+  /** Profundidad a la que ya se está calculando por adelantado (`adelantar`). */
+  private adelantado = 0;
   /** Hubo una edición desde la última lectura: las volátiles hay que reevaluarlas. */
   private volatilesSucias = false;
+  /** Hubo una edición con matrices en el libro: puede que ahora derramen en otro sitio. */
+  private matricesSucias = false;
   /** Fórmulas evaluadas de verdad desde que se creó el motor (no las servidas de la
    *  caché). Es la medida de «una edición solo reevalúa a sus dependientes». */
   private evaluadas = 0;
@@ -374,12 +526,19 @@ export class Engine {
 
   constructor(opts: EngineOptions = {}) {
     this.names = opts.sheets && opts.sheets.length > 0 ? [...opts.sheets] : ['Hoja1'];
+    for (const n of this.names) this.anotarHoja(n);
     this.clock = opts.now ?? (() => new Date());
     this.rng = opts.random ?? Math.random;
     const { registro, pendiente } = registroParaMotor();
     this.registry = registro;
     this.esperaFunciones = pendiente;
     this.tableResolver = opts.resolveTable;
+  }
+
+  private anotarHoja(n: string): void {
+    const min = n.toLowerCase();
+    if (!this.hojas.has(min)) this.hojas.set(min, n);
+    this.hojas.set(n, n);
   }
 
   /** Nombres de las hojas, en orden. */
@@ -389,12 +548,18 @@ export class Engine {
 
   /** Escribe el texto crudo de una celda (fórmula o literal). '' la vacía. */
   setCell(sheet: string, a1: string, raw: string): void {
-    if (!this.names.includes(sheet)) this.names.push(sheet);
+    if (this.hojas.get(sheet) !== sheet) {
+      this.names.push(sheet);
+      this.anotarHoja(sheet);
+    }
     const { col, row } = parseA1(a1);
     const k = keyOf(sheet, col, row);
 
     const old = this.cells.get(k);
-    if (old) for (const d of old.deps) this.revDeps.get(d)?.delete(k);
+    if (old) {
+      for (const d of old.deps) this.revDeps.get(d)?.delete(k);
+      for (const r of old.rangos) this.rangos.soltar(r, k);
+    }
     this.volatiles.delete(k);
 
     const hadArrays = this.arrayAnchors.size > 0;
@@ -407,13 +572,13 @@ export class Engine {
     } else {
       this.growUsed(sheet, col, row); // amplía el rango usado (acota los A:A / 1:1)
       let ast: AstNode | null | 'ERR' = null;
-      let deps: string[] = [];
+      let leidas: Dependencias = { deps: [], rangos: [] };
       // Fórmula normal «=…» o de matriz clásica CSE «{=…}» (se le quitan las llaves).
       const arrayForm = raw.startsWith('{=') && raw.endsWith('}');
       if (raw.startsWith('=') || arrayForm) {
         try {
           ast = parseFormula(arrayForm ? raw.slice(1, -1) : raw);
-          deps = this.collectDeps(ast, { sheet, col, row });
+          leidas = this.collectDeps(ast, { sheet, col, row });
           if (arrayForm || mightSpill(ast)) this.arrayAnchors.set(k, { sheet, col, row });
         } catch {
           ast = 'ERR';
@@ -421,32 +586,20 @@ export class Engine {
       }
       const volatile = ast !== null && ast !== 'ERR' && this.esVolatil(ast, new Set());
       if (volatile) this.volatiles.add(k);
-      this.cells.set(k, { sheet, col, row, raw, ast, deps, array: arrayForm, volatile });
-      for (const d of deps) {
-        let s = this.revDeps.get(d);
-        if (!s) {
-          s = new Set();
-          this.revDeps.set(d, s);
-        }
-        s.add(k);
-      }
+      const cell: Cell = { sheet, col, row, raw, ast, ...leidas, array: arrayForm, volatile };
+      this.cells.set(k, cell);
+      this.anotarDeps(k, cell);
     }
     this.invalidate(k);
-    // Invalida a quien vigila la COLUMNA o la FILA entera de esta celda (A:A / 1:1).
-    this.invalidate(colDepKey(sheet, col));
-    this.invalidate(rowDepKey(sheet, row));
-    // Y a quien lee un rango demasiado grande para vigilarlo celda a celda.
-    this.invalidate(grandeDepKey(sheet));
     // Las volátiles se reevalúan en cada edición, aunque no lean nada de lo editado. Se
     // invalidan al LEER, no aquí: cargar 100.000 celdas con 10.000 RAND() serían mil
     // millones de invalidaciones.
     if (this.volatiles.size > 0) this.volatilesSucias = true;
+    if (this.arrayAnchors.size > 0) this.matricesSucias = true;
     if (!hadArrays && this.arrayAnchors.size > 0) {
       // Aparece el 1er array de la hoja: purga la caché por si algún '' vacío
       // quedó cacheado (antes no había arrays) y ahora un derrame lo cubrirá.
-      this.cache.clear();
-      this.spills.clear();
-      this.coverage.clear();
+      this.vaciarCache();
     } else if (this.arrayAnchors.size) {
       // Con arrays ya presentes, cualquier edición puede crear/romper una colisión
       // de derrame: revalida las anclas para que recomputen su área/#SPILL!.
@@ -456,7 +609,7 @@ export class Engine {
       // acabar tocando el propio mapa de anclas; recorrer el iterador vivo mientras
       // se modifica se salta claves en silencio.
       // oxlint-disable-next-line unicorn/no-useless-spread
-      for (const ak of [...this.arrayAnchors.keys()]) this.invalidate(ak);
+      for (const ak of [...this.arrayAnchors.keys()]) if (this.cache.has(ak)) this.invalidate(ak);
     }
   }
 
@@ -476,9 +629,7 @@ export class Engine {
     for (const r of filtered) m.set(r, 2);
     if (m.size === 0) this.hiddenRows.delete(sheet);
     else this.hiddenRows.set(sheet, m);
-    this.cache.clear();
-    this.spills.clear();
-    this.coverage.clear();
+    this.vaciarCache();
   }
 
   /* ---------- Nombres definidos (rangos con nombre) ---------- */
@@ -542,7 +693,7 @@ export class Engine {
   /** Valor calculado (número, texto, booleano o error). '' si la celda vacía. */
   getValue(sheet: string, a1: string): CellValue {
     const { col, row } = parseA1(a1);
-    this.refrescarVolatiles();
+    this.ponerAlDia();
     return this.evalCell(sheet, col, row);
   }
 
@@ -570,15 +721,20 @@ export class Engine {
    * hasta ella. Un resultado matricial da su primer valor; si no parsea, #NAME?.
    */
   evaluate(sheet: string, formula: string, col = 0, row = 0): CellValue {
-    this.refrescarVolatiles();
+    return ceroSiVacia(this.evaluateMatrix(sheet, formula, col, row)[0]?.[0] ?? '');
+  }
+
+  /** `evaluate` con todos los valores: el origen de una lista de validación (`=INDIRECT($A2)`). */
+  evaluateMatrix(sheet: string, formula: string, col = 0, row = 0): CellValue[][] {
+    this.ponerAlDia();
     let ast: AstNode;
     try {
       ast = parseFormula(formula);
     } catch {
-      return ERR.NAME;
+      return [[ERR.NAME]];
     }
     const env: Env = { sheet, col, row, ctx: this.makeCtx(sheet, col, row) };
-    return this.evalNodeMatrix(ast, env)[0]?.[0] ?? '';
+    return sinVacias(this.evalNodeMatrix(ast, env));
   }
 
   /** Fórmulas que el motor ha evaluado de verdad desde que existe (las que sirve la caché
@@ -591,10 +747,16 @@ export class Engine {
   /** Si hubo una edición desde la última lectura, descarta la caché de las volátiles y de
    *  lo que depende de ellas. Dentro de una misma lectura son consistentes: se calculan
    *  una vez y se cachean, como en un recálculo de Excel. */
-  private refrescarVolatiles(): void {
-    if (!this.volatilesSucias) return;
-    this.volatilesSucias = false;
-    for (const v of this.volatiles) this.invalidate(v);
+  private ponerAlDia(): void {
+    if (this.volatilesSucias) {
+      this.volatilesSucias = false;
+      for (const v of this.volatiles) this.invalidate(v);
+    }
+    // Las matrices, antes que nada: al derramar cambian celdas que otra fórmula ya leyó vacías.
+    if (this.matricesSucias) {
+      this.matricesSucias = false;
+      this.calcularAnclas();
+    }
   }
 
   /** ¿El árbol llama a una función volátil, directamente o a través de un nombre
@@ -619,7 +781,13 @@ export class Engine {
       }
       case 'unary':
       case 'percent':
+      case 'implicit':
+      case 'spill':
         return this.esVolatil(n.operand, vistos);
+      case 'refop':
+        // Un rango con un extremo calculado lee celdas que nadie puede saber de antemano.
+        if (n.op === ':' && this.rectanguloFijo(n) === undefined) return true;
+        return this.esVolatil(n.left, vistos) || this.esVolatil(n.right, vistos);
       case 'binary':
         return this.esVolatil(n.left, vistos) || this.esVolatil(n.right, vistos);
       default:
@@ -629,7 +797,7 @@ export class Engine {
 
   /** Fuerza el cálculo de todas las celdas de fórmula (deja el display listo). */
   recalc(): void {
-    this.refrescarVolatiles();
+    this.ponerAlDia();
     for (const cell of this.cells.values()) {
       if (cell.ast !== null) this.evalCell(cell.sheet, cell.col, cell.row);
     }
@@ -637,15 +805,37 @@ export class Engine {
 
   /* ---------- Interno ---------- */
 
+  /** Se olvida todo lo calculado. */
+  private vaciarCache(): void {
+    this.cache.clear();
+    this.spills.clear();
+    this.coverage.clear();
+    this.rangos.olvidarTodos();
+  }
+
+  private anotarDeps(k: string, { deps, rangos }: Dependencias): void {
+    for (const d of deps) {
+      const s = this.revDeps.get(d);
+      if (s) s.add(k);
+      else this.revDeps.set(d, new Set([k]));
+    }
+    for (const r of rangos) r.lectoras.add(k);
+  }
+
   private invalidate(k: string): void {
     // Borra la caché de k y, recursivamente, la de todo lo que dependa de él.
+    if (this.cache.size === 0 && this.spills.size === 0 && !this.rangos.conValores) return;
+    this.cambios += 1;
     const stack = [k];
     const seen = new Set<string>();
     while (stack.length) {
       const cur = stack.pop()!;
       if (seen.has(cur)) continue;
       seen.add(cur);
-      this.cache.delete(cur);
+      const cell = this.cells.get(cur);
+      // Si una fórmula está sin calcular, nada de lo que cuelga de ella está calculado: ya se
+      // avisó. Sin esto, insertar una fila en un saldo de 5.000 lo recorría 5.000 veces.
+      if (!this.cache.delete(cur) && cur !== k && cell?.ast && !this.computing.has(cur)) continue;
       // Si `cur` era el ancla de un derrame, desmóntalo: libera sus celdas
       // cubiertas (que vuelven a '' o a otro derrame) y propágales la invalidación.
       const sp = this.spills.get(cur);
@@ -663,6 +853,12 @@ export class Engine {
       }
       const deps = this.revDeps.get(cur);
       if (deps) for (const d of deps) stack.push(d);
+      const { sheet, col, row } = cell ?? posDe(cur);
+      this.rangos.cada(sheet, col, row, (r) => {
+        if (!r.avisado) for (const d of r.lectoras) stack.push(d);
+        r.avisado = true;
+        this.rangos.olvidar(r);
+      });
     }
   }
 
@@ -670,36 +866,28 @@ export class Engine {
    *  purga caché/derrames: los valores se recalculan perezosamente. */
   private rebuildAllDeps(): void {
     this.revDeps.clear();
+    for (const [k, cell] of this.cells) for (const r of cell.rangos) this.rangos.soltar(r, k);
     this.volatiles.clear();
     for (const cell of this.cells.values()) {
       if (cell.ast && cell.ast !== 'ERR') {
         // Un nombre redefinido puede hacer volátil (o dejar de serlo) a quien lo usa.
         cell.volatile = this.esVolatil(cell.ast, new Set());
         if (cell.volatile) this.volatiles.add(keyOf(cell.sheet, cell.col, cell.row));
-        cell.deps = this.collectDeps(cell.ast, { sheet: cell.sheet, col: cell.col, row: cell.row });
-        const k = keyOf(cell.sheet, cell.col, cell.row);
-        for (const d of cell.deps) {
-          let s = this.revDeps.get(d);
-          if (!s) {
-            s = new Set();
-            this.revDeps.set(d, s);
-          }
-          s.add(k);
-        }
-      } else {
-        cell.deps = [];
+        Object.assign(cell, this.collectDeps(cell.ast, cell));
+        this.anotarDeps(keyOf(cell.sheet, cell.col, cell.row), cell);
       }
     }
-    this.cache.clear();
-    this.spills.clear();
-    this.coverage.clear();
+    this.vaciarCache();
   }
 
   private evalCell(sheet: string, col: number, row: number): CellValue {
     const k = keyOf(sheet, col, row);
     const hit = this.cache.get(k);
     if (hit !== undefined) return hit;
-    if (this.computing.has(k)) return ERR.CIRC; // ciclo: no se cachea aquí
+    if (this.computing.has(k)) {
+      this.cambios += 1; // ciclo: no se cachea aquí, ni en el rango que se esté leyendo
+      return ERR.CIRC;
+    }
 
     const cell = this.cells.get(k);
     if (!cell) {
@@ -712,7 +900,7 @@ export class Engine {
       return v;
     }
     if (cell.ast === null) {
-      const v = parseLiteral(cell.raw);
+      const v = valorLiteral(cell.raw);
       this.cache.set(k, v);
       return v;
     }
@@ -721,6 +909,18 @@ export class Engine {
       return ERR.NAME;
     }
 
+    const hondo = this.computing.size;
+    if (hondo > this.adelantado && hondo % PROFUNDIDAD === 0) {
+      const antes = this.adelantado;
+      this.adelantado = hondo;
+      try {
+        this.adelantar(k);
+      } finally {
+        this.adelantado = antes;
+      }
+      const ya = this.cache.get(k);
+      if (ya !== undefined) return ya;
+    }
     this.computing.add(k);
     this.evaluadas += 1;
     let v: CellValue;
@@ -730,7 +930,7 @@ export class Engine {
         col,
         row,
         ctx: this.makeCtx(sheet, col, row),
-        arrayMode: cell.array,
+        matricial: cell.array,
       };
       const m = this.evalNodeMatrix(cell.ast, env);
       v = this.finishCell(sheet, col, row, k, m);
@@ -738,7 +938,46 @@ export class Engine {
       this.computing.delete(k);
     }
     this.cache.set(k, v);
+    for (const r of cell.rangos) r.avisado = false;
     return v;
+  }
+
+  /**
+   * Calcula antes lo que `k` necesita, de abajo arriba y sin recursión: en un saldo que se
+   * arrastra 50.000 filas (`=C1+B2`), pedir la última celda agotaba la pila. Se fía de las
+   * dependencias escritas; lo que se decide al evaluar (OFFSET) se calculará a su hora.
+   */
+  private adelantar(k: string): void {
+    const pila = [k];
+    const vistas = new Set<string>();
+    const vistos = new Set<Rango>();
+    const pendiente = (d: string): Cell | undefined => {
+      const cell = this.cells.get(d);
+      if (!cell?.ast || cell.ast === 'ERR') return undefined;
+      return this.cache.has(d) || this.computing.has(d) ? undefined : cell;
+    };
+    while (pila.length > 0) {
+      const cur = pila[pila.length - 1]!;
+      const cell = pendiente(cur);
+      if (!cell || vistas.has(cur)) {
+        pila.pop();
+        if (cell) this.evalCell(cell.sheet, cell.col, cell.row);
+        continue;
+      }
+      vistas.add(cur);
+      const apilar = (d: string): void => {
+        if (!vistas.has(d) && pendiente(d)) pila.push(d);
+      };
+      for (const d of cell.deps) apilar(d);
+      for (const r of cell.rangos) {
+        if (vistos.has(r)) continue; // lo suyo ya está calculado, o encima en la pila
+        vistos.add(r);
+        const u = this.usado(r.sheet);
+        const [c2, r2] = [Math.min(r.c2, u?.maxCol ?? -1), Math.min(r.r2, u?.maxRow ?? -1)];
+        for (let f = r.r1; f <= r2; f++)
+          for (let c = r.c1; c <= c2; c++) apilar(keyOf(r.sheet, c, f));
+      }
+    }
   }
 
   /**
@@ -747,18 +986,12 @@ export class Engine {
    * abajo/derecha desde el ancla. Si el área destino choca con contenido de
    * usuario u otro derrame → #SPILL! (no derrama nada).
    */
-  private finishCell(
-    sheet: string,
-    col: number,
-    row: number,
-    k: string,
-    m: CellValue[][],
-  ): CellValue {
+  private finishCell(sheet: string, col: number, row: number, k: string, m: Valor[][]): CellValue {
     const R = m.length;
     const C = R === 0 ? 0 : m[0]!.length;
     if (R <= 1 && C <= 1) {
       this.arrayAnchors.delete(k);
-      return R === 0 || C === 0 ? '' : m[0]![0]!;
+      return R === 0 || C === 0 ? '' : ceroSiVacia(m[0]![0]!);
     }
     this.arrayAnchors.set(k, { sheet, col, row }); // es (o quiere ser) un array
     const c2 = col + C - 1;
@@ -773,6 +1006,10 @@ export class Engine {
           this.spills.has(tk);
         if (busy) return ERR.SPILL;
       }
+    // Alguien pudo leerlas vacías antes de saber que esta fórmula derrama.
+    for (let r = row; r <= r2; r++)
+      for (let c = col; c <= c2; c++) if (r > row || c > col) this.invalidate(keyOf(sheet, c, r));
+    this.cambios += 1;
     this.spills.set(k, { sheet, c1: col, r1: row, c2, r2, matrix: m });
     this.growUsed(sheet, c2, r2); // el derrame ocupa celdas → cuenta como rango usado
     for (let r = row; r <= r2; r++)
@@ -780,38 +1017,40 @@ export class Engine {
         if (r === row && c === col) continue;
         this.coverage.set(keyOf(sheet, c, r), k);
       }
-    return m[0]![0]!;
+    return ceroSiVacia(m[0]![0]!);
+  }
+
+  /** Calcula las matrices que podrían derramar hasta una celda —las de arriba a la izquierda
+   *  en su hoja—, o todas (memorizado: barato tras la primera vez). */
+  private calcularAnclas(hasta?: { sheet: string; col: number; row: number }): void {
+    for (const a of this.arrayAnchors.values()) {
+      if (hasta && (a.sheet !== hasta.sheet || a.col > hasta.col || a.row > hasta.row)) continue;
+      const k = keyOf(a.sheet, a.col, a.row);
+      if (!this.spills.has(k) && !this.computing.has(k)) this.evalCell(a.sheet, a.col, a.row);
+    }
   }
 
   /** Valor de una celda SIN fórmula propia: el de un array que la cubra, o ''. */
   private coveredValue(sheet: string, col: number, row: number, k: string): CellValue {
     let anchor = this.coverage.get(k);
     if (anchor === undefined && this.arrayAnchors.size) {
-      // Puede que un array aún no evaluado derrame aquí: evalúa las candidatas
-      // arriba-izquierda de la misma hoja (memorizado: barato tras la 1ª vez).
-      for (const a of this.arrayAnchors.values()) {
-        if (a.sheet !== sheet || a.col > col || a.row > row) continue;
-        const ak = keyOf(a.sheet, a.col, a.row);
-        if (ak !== k && !this.spills.has(ak) && !this.computing.has(ak)) {
-          this.evalCell(a.sheet, a.col, a.row);
-        }
-      }
+      this.calcularAnclas({ sheet, col, row });
       anchor = this.coverage.get(k);
     }
     if (anchor !== undefined) {
       const sp = this.spills.get(anchor);
-      if (sp) return sp.matrix[row - sp.r1]?.[col - sp.c1] ?? '';
+      if (sp) return ceroSiVacia(sp.matrix[row - sp.r1]?.[col - sp.c1] ?? '');
     }
     return '';
   }
 
   private makeCtx(sheet: string, col: number, row: number): FnCtx {
-    return {
+    const ctx: FnCtx = {
       now: this.clock,
       random: this.rng,
       here: { sheet, col, row },
-      resolve: (rr) => this.resolveRange(rr),
-      parseRef: (text) => this.parseRefText(text, sheet),
+      resolve: (rr) => this.leerRango(rr, true),
+      parseRef: (text) => this.parseRefText(text, { sheet, col, row }, ctx),
       isFormula: (rr) => {
         const cell = this.cells.get(keyOf(rr.sheet, rr.c1, rr.r1));
         return !!cell && cell.ast !== null; // '=' que parsea o no (ast real o 'ERR')
@@ -830,6 +1069,7 @@ export class Engine {
       },
       rowHidden: (sh, r) => this.hiddenRows.get(sh)?.get(r) ?? 0,
     };
+    return ctx;
   }
 
   /**
@@ -843,27 +1083,181 @@ export class Engine {
     node: Extract<AstNode, { kind: 'structured' }>,
     here: { sheet: string; col: number; row: number },
   ): RefRange | FormulaError {
-    const r = this.tableResolver?.(
-      { table: node.table, column: node.column, area: node.area, thisRow: node.thisRow },
-      here,
-    );
+    const r = this.tableResolver?.(node, here);
     return r ?? ERR.REF;
   }
 
-  private parseRefText(text: string, defSheet: string): RefRange | undefined {
+  /** El rango que nombra un texto: «A1:B2», «Hoja1!A:A», un nombre definido, `Tabla[Col]`. */
+  private parseRefText(
+    text: string,
+    here: { sheet: string; col: number; row: number },
+    ctx: FnCtx,
+  ): RefRange | undefined {
     try {
       const node = parseFormula(text);
-      if (node.kind === 'ref') return this.toRefRange(node.ref, defSheet);
-      if (node.kind === 'range') return this.rangeToRefRange(node.a, node.b, defSheet, node.whole);
+      if (node.kind === 'call') return undefined; // INDIRECT no ejecuta fórmulas
+      const rr = this.evalRef(node, { ...here, ctx });
+      return rr instanceof FormulaError ? undefined : rr;
     } catch {
-      /* no es una referencia */
+      return undefined; // no es una referencia
     }
-    return undefined;
   }
 
   private toRefRange(ref: CellRef, defSheet: string): RefRange {
-    const s = ref.sheet ?? defSheet;
+    const s = this.hojaDe(ref.sheet, defSheet);
     return { sheet: s, c1: ref.col, r1: ref.row, c2: ref.col, r2: ref.row };
+  }
+
+  /** El nombre de hoja tal como lo tiene el libro (sin distinguir mayúsculas). Si no existe,
+   *  el escrito: al leerlo será `#REF!`. */
+  private hojaDe(escrita: string | undefined, defSheet: string): string {
+    if (escrita === undefined) return defSheet;
+    return this.hojas.get(escrita) ?? this.hojas.get(escrita.toLowerCase()) ?? escrita;
+  }
+
+  /** Las hojas de un tramo «Ene:Dic», en el orden del libro; undefined si no es un tramo y
+   *  vacío si falta alguna de las dos. */
+  private tramoDeHojas(sheet: string): string[] | undefined {
+    const i = sheet.indexOf(':');
+    if (i < 0 || this.hojas.has(sheet)) return undefined;
+    const a = this.names.indexOf(this.hojaDe(sheet.slice(0, i), ''));
+    const b = this.names.indexOf(this.hojaDe(sheet.slice(i + 1), ''));
+    return a < 0 || b < 0 ? [] : this.names.slice(Math.min(a, b), Math.max(a, b) + 1);
+  }
+
+  /** El rectángulo que abarca dos rangos de la misma hoja (el operador «:»). */
+  private static union(a: RefRange, b: RefRange): RefRange | FormulaError {
+    if (a.sheet !== b.sheet) return ERR.VALUE;
+    return {
+      sheet: a.sheet,
+      c1: Math.min(a.c1, b.c1),
+      r1: Math.min(a.r1, b.r1),
+      c2: Math.max(a.c2, b.c2),
+      r2: Math.max(a.r2, b.r2),
+    };
+  }
+
+  /** El rango de `A1:A2:A5`, que se sabe sin evaluar nada; undefined si algún extremo es
+   *  calculado. Solo sirve para decidirlo, y por eso la hoja da igual. */
+  private rectanguloFijo(n: AstNode): RefRange | undefined {
+    if (n.kind === 'ref') return this.toRefRange(n.ref, '');
+    if (n.kind === 'range') return this.rangeToRefRange(n.a, n.b, '', n.whole);
+    if (n.kind !== 'refop' || n.op !== ':') return undefined;
+    const a = this.rectanguloFijo(n.left);
+    const b = this.rectanguloFijo(n.right);
+    if (!a || !b) return undefined;
+    const u = Engine.union(a, b);
+    return u instanceof FormulaError ? undefined : u;
+  }
+
+  /**
+   * El rango al que APUNTA un nodo: una referencia escrita, un nombre que es una, o lo que
+   * devuelven OFFSET, INDIRECT, INDEX, IF y CHOOSE cuando eligen una. Un error si la
+   * referencia no existe, y undefined si el nodo es un valor.
+   */
+  private evalRef(node: AstNode, env: Env): RefRange | FormulaError | undefined {
+    switch (node.kind) {
+      case 'ref':
+        return this.toRefRange(node.ref, env.sheet);
+      case 'range':
+        return this.rangeToRefRange(node.a, node.b, env.sheet, node.whole);
+      case 'structured':
+        return this.resolveTableRef(node, { sheet: env.sheet, col: env.col, row: env.row });
+      case 'err':
+        return node.value;
+      case 'name':
+        return this.conNombre(node, env, (ast, e) => this.evalRef(ast, e));
+      case 'spill':
+        return this.refDerrame(node.operand, env);
+      case 'implicit': {
+        const rr = this.evalRef(node.operand, env);
+        return !rr || rr instanceof FormulaError ? rr : Engine.interseccionImplicita(rr, env);
+      }
+      case 'refop':
+        return this.evalRefOp(node, env);
+      case 'call':
+        return this.refDeLlamada(node, env);
+      default:
+        return undefined;
+    }
+  }
+
+  /** `A:B` e `A B` entre referencias. La unión no es un rectángulo: undefined, y sus
+   *  valores los da `evalNodeMatrix`. */
+  private evalRefOp(
+    node: Extract<AstNode, { kind: 'refop' }>,
+    env: Env,
+  ): RefRange | FormulaError | undefined {
+    if (node.op === ',') return undefined;
+    const a = this.evalRef(node.left, env) ?? ERR.VALUE;
+    if (a instanceof FormulaError) return a;
+    const b = this.evalRef(node.right, env) ?? ERR.VALUE;
+    if (b instanceof FormulaError) return b;
+    if (node.op === ':') return Engine.union(a, b);
+    const x = {
+      sheet: a.sheet,
+      c1: Math.max(a.c1, b.c1),
+      r1: Math.max(a.r1, b.r1),
+      c2: Math.min(a.c2, b.c2),
+      r2: Math.min(a.r2, b.r2),
+    };
+    return a.sheet !== b.sheet || x.c1 > x.c2 || x.r1 > x.r2 ? ERR.NULL : x;
+  }
+
+  private refDeLlamada(
+    node: Extract<AstNode, { kind: 'call' }>,
+    env: Env,
+  ): RefRange | FormulaError | undefined {
+    const nombre = node.name.toUpperCase();
+    const fn = REFERENCIALES[nombre];
+    if (fn) {
+      const args = node.args.map((a) => this.makeArg(a, env));
+      const rr = fn(env.ctx, args);
+      // `INDEX(A1:A9,{1,3})` no es un rango: son los valores que da la llamada.
+      return args.some((a) => a.elevado) ? undefined : rr;
+    }
+    if (nombre !== 'IF' && nombre !== 'CHOOSE') return undefined;
+    // Solo si lo que se elige es una referencia: si no, elegir ya habría evaluado de más.
+    if (node.args.length < 2 || !node.args.slice(1).every(esReferencia)) return undefined;
+    const conds = this.evalNodeMatrix(node.args[0]!, env);
+    if (conds.length > 1 || (conds[0]?.length ?? 0) > 1) return undefined;
+    const cond = conds[0]?.[0] ?? VACIA;
+    if (nombre === 'IF') {
+      const b = coerceBoolean(cond);
+      if (isError(b)) return b;
+      const rama = node.args[b ? 1 : 2];
+      return rama ? this.evalRef(rama, env) : undefined;
+    }
+    const i = coerceNumber(cond);
+    if (isError(i)) return i;
+    const elegido = i >= 1 ? node.args[Math.trunc(i)] : undefined;
+    return elegido ? this.evalRef(elegido, env) : ERR.VALUE;
+  }
+
+  /** `A1#`: el rectángulo que derrama A1; `#REF!` si no derrama nada. */
+  private refDerrame(operand: AstNode, env: Env): RefRange | FormulaError {
+    const rr = this.evalRef(operand, env) ?? ERR.REF;
+    if (rr instanceof FormulaError) return rr;
+    if (rr.c1 !== rr.c2 || rr.r1 !== rr.r2) return ERR.REF;
+    const v = this.evalCell(rr.sheet, rr.c1, rr.r1);
+    const sp = this.spills.get(keyOf(rr.sheet, rr.c1, rr.r1));
+    if (sp) return { sheet: sp.sheet, c1: sp.c1, r1: sp.r1, c2: sp.c2, r2: sp.r2 };
+    return isError(v) ? v : ERR.REF;
+  }
+
+  /** `@A1:A9`: la celda del rango que está en la fila (o en la columna) de la fórmula. */
+  private static interseccionImplicita(rr: RefRange, env: Env): RefRange | FormulaError {
+    const una = (c: number, r: number): RefRange => ({
+      sheet: rr.sheet,
+      c1: c,
+      r1: r,
+      c2: c,
+      r2: r,
+    });
+    if (rr.c1 === rr.c2 && rr.r1 === rr.r2) return rr;
+    if (rr.c1 === rr.c2 && env.row >= rr.r1 && env.row <= rr.r2) return una(rr.c1, env.row);
+    if (rr.r1 === rr.r2 && env.col >= rr.c1 && env.col <= rr.c2) return una(env.col, rr.r1);
+    return ERR.VALUE;
   }
 
   /** El rango usado de la hoja, recontado si se borró algo en su borde desde la última
@@ -911,9 +1305,12 @@ export class Engine {
     defSheet: string,
     whole?: 'col' | 'row',
   ): RefRange {
-    const s = a.sheet ?? defSheet;
+    const s = this.hojaDe(a.sheet, defSheet);
+    const tramo = whole ? this.tramoDeHojas(s) : undefined;
+    const hasta = (eje: 'maxRow' | 'maxCol'): number =>
+      (tramo ?? [s]).reduce((n, h) => Math.max(n, this.usado(h)?.[eje] ?? -1), -1);
     if (whole === 'col') {
-      const maxRow = this.usado(s)?.maxRow ?? -1;
+      const maxRow = hasta('maxRow');
       return {
         sheet: s,
         c1: Math.min(a.col, b.col),
@@ -923,7 +1320,7 @@ export class Engine {
       };
     }
     if (whole === 'row') {
-      const maxCol = this.usado(s)?.maxCol ?? -1;
+      const maxCol = hasta('maxCol');
       return {
         sheet: s,
         c1: 0,
@@ -941,51 +1338,100 @@ export class Engine {
     };
   }
 
-  private resolveRange(rr: RefRange): CellValue[][] {
-    const out: CellValue[][] = [];
-    for (let r = rr.r1; r <= rr.r2; r++) {
-      const row: CellValue[] = [];
-      for (let c = rr.c1; c <= rr.c2; c++) row.push(this.evalCell(rr.sheet, c, r));
+  /** Lo que hay en una celda, distinguiendo la que no tiene nada de la que tiene un texto vacío. */
+  private leer(sheet: string, col: number, row: number): Valor {
+    const v = this.evalCell(sheet, col, row);
+    if (v !== '') return v;
+    const k = keyOf(sheet, col, row);
+    return this.cells.has(k) || this.coverage.has(k) ? '' : VACIA;
+  }
+
+  /** Los valores de un rango. `crudo`: las celdas vacías son `VACIA`, y no un texto vacío. */
+  private leerRango(rr: RefRange, crudo: boolean): Valor[][] {
+    if (!this.hojas.has(rr.sheet)) {
+      // Un tramo de hojas son sus valores uno debajo de otro: lo que suma `SUM(Ene:Dic!B5)`.
+      const tramo = this.tramoDeHojas(rr.sheet) ?? [];
+      if (tramo.length === 0) return [[ERR.REF]];
+      return tramo.flatMap((sheet) => this.leerRango({ ...rr, sheet }, crudo));
+    }
+    let { c2, r2 } = rr;
+    const caben = (): boolean => (c2 - rr.c1 + 1) * (r2 - rr.r1 + 1) <= MAX_CELDAS_RANGO;
+    if (!caben()) {
+      // `A1:XFD1048576`: más allá de lo usado todo está vacío.
+      const u = this.usado(rr.sheet);
+      c2 = Math.min(c2, Math.max(rr.c1, u?.maxCol ?? -1));
+      r2 = Math.min(r2, Math.max(rr.r1, u?.maxRow ?? -1));
+      if (!caben()) return [[ERR.REF]];
+    }
+    // Lo que leen muchas fórmulas (la tabla de un BUSCARV) se lee una vez.
+    const rango = suelto({ ...rr, c2, r2 }) ? undefined : this.rangos.de({ ...rr, c2, r2 });
+    if (rango) rango.lecturas += 1;
+    const hecho = crudo ? rango?.crudo : rango?.limpio;
+    if (hecho) return hecho;
+    const { cambios } = this;
+    const out: Valor[][] = [];
+    for (let r = rr.r1; r <= r2; r++) {
+      const row: Valor[] = [];
+      for (let c = rr.c1; c <= c2; c++) {
+        row.push(crudo ? this.leer(rr.sheet, c, r) : this.evalCell(rr.sheet, c, r));
+      }
       out.push(row);
     }
+    if (rango && cambios === this.cambios) this.rangos.guardar(rango, crudo, out);
     return out;
   }
 
-  /** Expande las referencias del AST a claves de celda (para invalidar). Un
+  /** Las celdas y los rangos que lee el AST (para invalidar). Un
    *  nodo `name` se expande a las deps de su definición (anclada en su hoja),
    *  con guarda contra ciclos, para que cambiar una celda del rango con nombre
    *  invalide a quien lo usa. */
-  private collectDeps(node: AstNode, here: { sheet: string; col: number; row: number }): string[] {
+  private collectDeps(
+    node: AstNode,
+    here: { sheet: string; col: number; row: number },
+  ): Dependencias {
     const keys: string[] = [];
+    const rangos = new Set<Rango>();
     const nameGuard = new Set<string>();
+    const celdas = (rr: RefRange): void => {
+      if (!suelto(rr)) {
+        rangos.add(this.rangos.de(rr));
+        return;
+      }
+      for (let r = rr.r1; r <= rr.r2; r++)
+        for (let c = rr.c1; c <= rr.c2; c++) keys.push(keyOf(rr.sheet, c, r));
+    };
     const walk = (n: AstNode, sheet: string): void => {
+      // Un tramo de hojas depende de lo mismo en cada una de ellas.
+      if (n.kind === 'ref' || n.kind === 'range') {
+        const suya = n.kind === 'ref' ? n.ref.sheet : n.a.sheet;
+        const tramo = suya === undefined ? undefined : this.tramoDeHojas(suya);
+        if (tramo) {
+          for (const h of tramo) {
+            if (n.kind === 'ref') walk({ kind: 'ref', ref: { ...n.ref, sheet: h } }, sheet);
+            else walk({ ...n, a: { ...n.a, sheet: h }, b: { ...n.b, sheet: h } }, sheet);
+          }
+          return;
+        }
+      }
       switch (n.kind) {
         case 'ref': {
           const rr = this.toRefRange(n.ref, sheet);
           keys.push(keyOf(rr.sheet, rr.c1, rr.r1));
           break;
         }
+        case 'refop': {
+          const fijo = this.rectanguloFijo(n);
+          if (fijo) celdas({ ...fijo, sheet: fijo.sheet === '' ? sheet : fijo.sheet });
+          walk(n.left, sheet);
+          walk(n.right, sheet);
+          break;
+        }
         case 'range': {
           const rr = this.rangeToRefRange(n.a, n.b, sheet, n.whole);
-          // Eje entero: se vigila por COLUMNA/FILA (clave sintética), no celda a
-          // celda, para invalidar aunque el contenido crezca luego (ver colDepKey).
-          if (n.whole === 'col') {
-            for (let c = rr.c1; c <= rr.c2; c++) keys.push(colDepKey(rr.sheet, c));
-            break;
-          }
-          if (n.whole === 'row') {
-            for (let r = rr.r1; r <= rr.r2; r++) keys.push(rowDepKey(rr.sheet, r));
-            break;
-          }
-          const count = (rr.c2 - rr.c1 + 1) * (rr.r2 - rr.r1 + 1);
-          if (count > DEP_EXPAND_CAP) {
-            // ponytail: se vigila la hoja entera, no el rectángulo; si importara, un
-            // índice de rectángulos en setCell.
-            keys.push(grandeDepKey(rr.sheet));
-            break;
-          }
-          for (let r = rr.r1; r <= rr.r2; r++)
-            for (let c = rr.c1; c <= rr.c2; c++) keys.push(keyOf(rr.sheet, c, r));
+          // Un eje entero no acaba en lo usado hoy: el contenido puede crecer.
+          if (n.whole === 'col') rr.r2 = Infinity;
+          if (n.whole === 'row') rr.c2 = Infinity;
+          celdas(rr);
           break;
         }
         case 'structured': {
@@ -995,18 +1441,11 @@ export class Engine {
           // editor (dueño del mapa) debe invalidar/recalcular; el motor resuelve
           // perezosamente en cada eval, así que el valor siempre queda al día.
           const rr = this.resolveTableRef(n, { sheet, col: here.col, row: here.row });
-          if (rr instanceof FormulaError) break;
-          const count = (rr.c2 - rr.c1 + 1) * (rr.r2 - rr.r1 + 1);
-          if (count > DEP_EXPAND_CAP) {
-            keys.push(grandeDepKey(rr.sheet));
-            break;
-          }
-          for (let r = rr.r1; r <= rr.r2; r++)
-            for (let c = rr.c1; c <= rr.c2; c++) keys.push(keyOf(rr.sheet, c, r));
+          if (!(rr instanceof FormulaError)) celdas(rr);
           break;
         }
         case 'name': {
-          const hit = this.lookupName(n.name.toUpperCase(), sheet);
+          const hit = this.lookupName(n.name.toUpperCase(), this.hojaDe(n.sheet, sheet));
           if (hit && !nameGuard.has(hit.key)) {
             nameGuard.add(hit.key);
             walk(hit.def.ast, hit.def.sheet);
@@ -1015,6 +1454,8 @@ export class Engine {
         }
         case 'unary':
         case 'percent':
+        case 'implicit':
+        case 'spill':
           walk(n.operand, sheet);
           break;
         case 'binary':
@@ -1037,12 +1478,12 @@ export class Engine {
       }
     };
     walk(node, here.sheet);
-    return keys;
+    return { deps: keys, rangos: [...rangos] };
   }
 
   /* ---------- Evaluación del AST ---------- */
 
-  private evalNode(node: AstNode, env: Env): CellValue {
+  private evalNode(node: AstNode, env: Env): Valor {
     switch (node.kind) {
       case 'num':
         return node.value;
@@ -1057,12 +1498,17 @@ export class Engine {
         return m === undefined ? ERR.NAME : collapse(m);
       }
       case 'ref': {
-        const s = node.ref.sheet ?? env.sheet;
-        return this.evalCell(s, node.ref.col, node.ref.row);
+        const s = this.hojaDe(node.ref.sheet, env.sheet);
+        if (!this.hojas.has(s)) return collapse(this.evalNodeMatrix(node, env));
+        return this.leer(s, node.ref.col, node.ref.row);
       }
+      case 'err':
+        return node.value;
       case 'range':
-        return collapse(this.evalNodeMatrix(node, env));
       case 'structured':
+      case 'refop':
+      case 'implicit':
+      case 'spill':
         return collapse(this.evalNodeMatrix(node, env));
       case 'unary': {
         const v = coerceNumber(this.evalNode(node.operand, env));
@@ -1080,11 +1526,11 @@ export class Engine {
         return Array.isArray(r) ? collapse(r) : r;
       }
       case 'empty':
-        return ''; // argumento omitido: en blanco
+        return VACIA; // argumento omitido
     }
   }
 
-  private evalBinary(node: Extract<AstNode, { kind: 'binary' }>, env: Env): CellValue {
+  private evalBinary(node: Extract<AstNode, { kind: 'binary' }>, env: Env): Valor {
     return applyBinary(node.op, this.evalNode(node.left, env), this.evalNode(node.right, env));
   }
 
@@ -1094,7 +1540,7 @@ export class Engine {
    * dimensiones incompatibles → #N/A en esa celda. Permite «A1:A3*2» o
    * «A1:A3>2» (esencial para FILTER/SORT sobre condiciones).
    */
-  private evalBinaryMatrix(node: Extract<AstNode, { kind: 'binary' }>, env: Env): CellValue[][] {
+  private evalBinaryMatrix(node: Extract<AstNode, { kind: 'binary' }>, env: Env): Valor[][] {
     const L = this.evalNodeMatrix(node.left, env);
     const R = this.evalNodeMatrix(node.right, env);
     const Lr = L.length;
@@ -1102,13 +1548,13 @@ export class Engine {
     const Rr = R.length;
     const Rc = R[0]?.length ?? 0;
     if (Lr <= 1 && Lc <= 1 && Rr <= 1 && Rc <= 1) {
-      return [[applyBinary(node.op, L[0]?.[0] ?? '', R[0]?.[0] ?? '')]];
+      return [[applyBinary(node.op, L[0]?.[0] ?? VACIA, R[0]?.[0] ?? VACIA)]];
     }
     const rows = Math.max(Lr, Rr);
     const cols = Math.max(Lc, Rc);
-    const out: CellValue[][] = [];
+    const out: Valor[][] = [];
     for (let r = 0; r < rows; r++) {
-      const row: CellValue[] = [];
+      const row: Valor[] = [];
       for (let c = 0; c < cols; c++) {
         const lv = L[Lr === 1 ? 0 : r]?.[Lc === 1 ? 0 : c] ?? ERR.NA;
         const rv = R[Rr === 1 ? 0 : r]?.[Rc === 1 ? 0 : c] ?? ERR.NA;
@@ -1119,11 +1565,11 @@ export class Engine {
     return out;
   }
 
-  private evalCall(node: Extract<AstNode, { kind: 'call' }>, env: Env): CellValue | CellValue[][] {
+  private evalCall(node: Extract<AstNode, { kind: 'call' }>, env: Env): Valor | Valor[][] {
     const nombre = node.name.toUpperCase();
     if (nombre === 'LET') return this.evalLet(node, env);
     // Las de orden superior reciben el AST de su LAMBDA, no un valor: una funcion no
-    // cabe en CellValue (number|string|boolean|FormulaError) y no hace falta que quepa.
+    // cabe en Valor (number|string|boolean|FormulaError) y no hace falta que quepa.
     if (ORDEN_SUPERIOR.has(nombre)) return this.evalOrdenSuperior(nombre, node, env);
     if (AGRUPADORAS.has(nombre)) return this.evalAgrupar(nombre, node, env);
     if (nombre === 'ISOMITTED') return this.evalIsOmitted(node, env);
@@ -1134,7 +1580,7 @@ export class Engine {
       // Un nombre definido que guarda un LAMBDA se llama como una función: =DOBLE(A1).
       const def = this.definedNames.get(nombre);
       if (def && esLambda(def.ast)) {
-        const valores = node.args.map((a) => this.evalNodeMatrix(a, env));
+        const valores = node.args.map((a) => this.evalNodeMatrix(a, { ...env, matricial: true }));
         const omitidos = node.args.map((a) => a.kind === 'empty');
         return this.ejecutarLambda(
           def.ast,
@@ -1146,52 +1592,46 @@ export class Engine {
       }
       return ERR.NAME;
     }
-    // En una fórmula de matriz CSE, las funciones escalares se difunden elementwise.
-    if (env.arrayMode && ELEMENTWISE.has(node.name.toUpperCase())) {
-      return this.vectorizeCall(fn, node.args, env);
-    }
-    return fn(
+    return Engine.llamar(
+      fn,
       env.ctx,
       node.args.map((a) => this.makeArg(a, env)),
     );
   }
 
   /**
-   * Difunde una función escalar sobre sus argumentos-array (semántica CSE): toma
-   * la matriz de cada argumento, calcula las dimensiones de difusión (máx. filas
-   * × máx. columnas) y llama a la función celda a celda con los escalares
-   * correspondientes; un vector fila/columna se estira, dimensiones que faltan →
-   * #N/A. Si ningún argumento es array, es una llamada escalar normal.
+   * Llama a una función de la librería. Si pidió un solo valor de un argumento que tiene
+   * varios (`LEN(A1:A3)`, `COUNTIF(A1:A9,C1:C3)`), se repite una vez por elemento y el
+   * resultado es una matriz: un vector fila o columna se estira y lo que falta es #N/A.
+   * Al ir por elementos puede pedir otro argumento más, y entonces se vuelve a empezar.
    */
-  private vectorizeCall(fn: FnImpl, argNodes: AstNode[], env: Env): CellValue | CellValue[][] {
-    const mats = argNodes.map((n) => this.evalNodeMatrix(n, env));
-    let R = 1;
-    let C = 1;
-    for (const m of mats) {
-      R = Math.max(R, m.length);
-      C = Math.max(C, m[0]?.length ?? 0);
-    }
-    if (R <= 1 && C <= 1) {
-      return fn(
-        env.ctx,
-        argNodes.map((n) => this.makeArg(n, env)),
-      );
-    }
-    const out: CellValue[][] = [];
-    for (let r = 0; r < R; r++) {
-      const row: CellValue[] = [];
-      for (let c = 0; c < C; c++) {
-        const cellArgs = mats.map((m) => {
-          const rr = m.length === 1 ? 0 : r;
-          const cc = (m[0]?.length ?? 1) === 1 ? 0 : c;
-          return scalarArg(m[rr]?.[cc] ?? ERR.NA);
-        });
-        const res = fn(env.ctx, cellArgs);
-        row.push(Array.isArray(res) ? collapse(res) : res);
+  private static llamar(fn: FnImpl, ctx: FnCtx, args: Arg[]): Valor | Valor[][] {
+    const solo = fn(ctx, args);
+    let elevados = args.filter((a) => a.elevado);
+    if (elevados.length === 0) return finitoDe(solo);
+    for (;;) {
+      const mats = args.map((a) => (elevados.includes(a) ? matrizDe(a) : undefined));
+      const R = Math.max(...mats.map((m) => m?.length ?? 1));
+      const C = Math.max(...mats.map((m) => m?.[0]?.length ?? 1));
+      const out: Valor[][] = [];
+      const antes = elevados.length;
+      for (let r = 0; r < R && elevados.length === antes; r++) {
+        const row: Valor[] = [];
+        for (let c = 0; c < C; c++) {
+          const x = fn(
+            ctx,
+            args.map((a, i) => {
+              const m = mats[i];
+              return m ? scalarArg(m[m.length === 1 ? 0 : r]?.[m[0]!.length === 1 ? 0 : c]) : a;
+            }),
+          );
+          row.push(finitoDe(enMatriz(x)[0]?.[0] ?? ERR.VALUE));
+        }
+        out.push(row);
+        elevados = args.filter((a) => a.elevado);
       }
-      out.push(row);
+      if (elevados.length === antes) return out;
     }
-    return out;
   }
 
   /**
@@ -1199,7 +1639,7 @@ export class Engine {
    * valores (cada uno ve los definidos antes) y evalúa el cálculo con ellos. Los
    * valores se guardan como matriz, así una variable puede ser un array entero.
    */
-  private evalLet(node: Extract<AstNode, { kind: 'call' }>, env: Env): CellValue | CellValue[][] {
+  private evalLet(node: Extract<AstNode, { kind: 'call' }>, env: Env): Valor | Valor[][] {
     const a = node.args;
     if (a.length < 3 || a.length % 2 === 0) return ERR.VALUE; // pares nombre/valor + cálculo
     const locals = new Map(env.locals ?? []);
@@ -1207,7 +1647,10 @@ export class Engine {
     for (let i = 0; i + 1 < a.length - 1; i += 2) {
       const nameNode = a[i]!;
       if (nameNode.kind !== 'name') return ERR.VALUE; // el nombre debe ser un identificador
-      locals.set(nameNode.name.toUpperCase(), this.evalNodeMatrix(a[i + 1]!, childEnv));
+      locals.set(
+        nameNode.name.toUpperCase(),
+        this.evalNodeMatrix(a[i + 1]!, { ...childEnv, matricial: true }),
+      );
     }
     return this.evalNodeMatrix(a[a.length - 1]!, childEnv);
   }
@@ -1221,11 +1664,7 @@ export class Engine {
    * librería (`BYROW(A1:C3, SUM)`). #VALUE! si el nodo no es nada de eso o la aridad no
    * cuadra; #NAME? si el nombre no existe.
    */
-  private aplicarLambda(
-    lam: AstNode,
-    valores: CellValue[][][],
-    env: Env,
-  ): CellValue[][] | FormulaError {
+  private aplicarLambda(lam: AstNode, valores: Valor[][][], env: Env): Valor[][] | FormulaError {
     if (lam.kind === 'name') return this.aplicarPorNombre(lam.name, valores, env);
     if (!esLambda(lam)) return ERR.VALUE;
     return this.ejecutarLambda(lam, valores, [], env, env.locals);
@@ -1233,9 +1672,9 @@ export class Engine {
 
   private aplicarPorNombre(
     nombre: string,
-    valores: CellValue[][][],
+    valores: Valor[][][],
     env: Env,
-  ): CellValue[][] | FormulaError {
+  ): Valor[][] | FormulaError {
     const def = this.definedNames.get(nombre.toUpperCase());
     if (def && esLambda(def.ast)) {
       const limpio: Env = { ...env, sheet: def.sheet, locals: undefined, omitidos: undefined };
@@ -1243,9 +1682,9 @@ export class Engine {
     }
     const fn = this.registry.get(nombre);
     if (!fn) return ERR.NAME;
-    const r = fn(env.ctx, valores.map(matrizArg));
+    const r = Engine.llamar(fn, env.ctx, valores.map(matrizArg));
     if (r instanceof FormulaError) return r;
-    return Array.isArray(r) ? r : [[r]];
+    return enMatriz(r);
   }
 
   /**
@@ -1257,11 +1696,11 @@ export class Engine {
    */
   private ejecutarLambda(
     lam: Extract<AstNode, { kind: 'call' }>,
-    valores: CellValue[][][],
+    valores: Valor[][][],
     omitidosPorPosicion: readonly boolean[],
     env: Env,
-    locales: Map<string, CellValue[][]> | undefined,
-  ): CellValue[][] | FormulaError {
+    locales: Map<string, Valor[][]> | undefined,
+  ): Valor[][] | FormulaError {
     const partes = lam.args;
     if (partes.length < 1) return ERR.VALUE;
     const params = partes.slice(0, -1);
@@ -1287,7 +1726,7 @@ export class Engine {
       const faltaOOmitido = i >= valores.length || omitidosPorPosicion[i] === true;
       if (faltaOOmitido && !opcional) return ERR.VALUE;
       if (faltaOOmitido) {
-        ligadas.set(nombre, [['']]);
+        ligadas.set(nombre, [[VACIA]]);
         omitidos.add(nombre);
       } else {
         ligadas.set(nombre, valores[i]!);
@@ -1304,7 +1743,7 @@ export class Engine {
 
   /** ISOMITTED(parámetro): ¿el LAMBDA en curso recibió ese parámetro? Solo vale con un
    *  nombre que sea parámetro del LAMBDA (o variable de LET): otra cosa es #NAME?. */
-  private evalIsOmitted(node: Extract<AstNode, { kind: 'call' }>, env: Env): CellValue {
+  private evalIsOmitted(node: Extract<AstNode, { kind: 'call' }>, env: Env): Valor {
     const n = node.args[0];
     if (node.args.length !== 1 || !n) return ERR.VALUE;
     if (n.kind !== 'name') return ERR.VALUE;
@@ -1314,7 +1753,7 @@ export class Engine {
   }
 
   /** Primer escalar de una matriz (los lambda de MAP/BYROW/… devuelven un valor). */
-  private static escalarDe(m: CellValue[][] | FormulaError): CellValue {
+  private static escalarDe(m: Valor[][] | FormulaError): Valor {
     if (m instanceof FormulaError) return m;
     return m[0]?.[0] ?? ERR.VALUE;
   }
@@ -1330,17 +1769,18 @@ export class Engine {
   private evalOrdenSuperior(
     nombre: string,
     node: Extract<AstNode, { kind: 'call' }>,
-    env: Env,
-  ): CellValue | CellValue[][] {
+    fuera: Env,
+  ): Valor | Valor[][] {
+    const env = { ...fuera, matricial: true };
     const a = node.args;
     const TOPE = 1_000_000;
 
     if (nombre === 'MAP') {
       if (a.length !== 2) return ERR.VALUE;
       const m = this.evalNodeMatrix(a[0]!, env);
-      const out: CellValue[][] = [];
+      const out: Valor[][] = [];
       for (const fila of m) {
-        const nueva: CellValue[] = [];
+        const nueva: Valor[] = [];
         for (const v of fila) nueva.push(Engine.escalarDe(this.aplicarLambda(a[1]!, [[[v]]], env)));
         out.push(nueva);
       }
@@ -1351,9 +1791,9 @@ export class Engine {
       if (a.length !== 3) return ERR.VALUE;
       let acc = this.evalNodeMatrix(a[0]!, env);
       const m = this.evalNodeMatrix(a[1]!, env);
-      const parciales: CellValue[][] = [];
+      const parciales: Valor[][] = [];
       for (const fila of m) {
-        const linea: CellValue[] = [];
+        const linea: Valor[] = [];
         for (const v of fila) {
           const r = this.aplicarLambda(a[2]!, [acc, [[v]]], env);
           if (r instanceof FormulaError) return r;
@@ -1377,9 +1817,9 @@ export class Engine {
       const C = Math.trunc(cols);
       if (R < 1 || C < 1) return ERR.VALUE;
       if (R * C > TOPE) return ERR.NUM;
-      const out: CellValue[][] = [];
+      const out: Valor[][] = [];
       for (let r = 1; r <= R; r += 1) {
-        const fila: CellValue[] = [];
+        const fila: Valor[] = [];
         // Los indices que ve la lambda son 1-based, como los de una hoja.
         for (let c = 1; c <= C; c += 1) {
           fila.push(Engine.escalarDe(this.aplicarLambda(a[2]!, [[[r]], [[c]]], env)));
@@ -1399,7 +1839,7 @@ export class Engine {
         return m.map((fila) => [Engine.escalarDe(this.aplicarLambda(a[1]!, [[fila]], env))]);
       }
       const anchura = m[0]?.length ?? 0;
-      const salida: CellValue[] = [];
+      const salida: Valor[] = [];
       for (let c = 0; c < anchura; c += 1) {
         const columna = m.map((fila) => fila[c] ?? ERR.NA);
         salida.push(Engine.escalarDe(this.aplicarLambda(a[1]!, [[columna]], env)));
@@ -1419,8 +1859,9 @@ export class Engine {
   private evalAgrupar(
     nombre: string,
     node: Extract<AstNode, { kind: 'call' }>,
-    env: Env,
-  ): CellValue | CellValue[][] {
+    fuera: Env,
+  ): Valor | Valor[][] {
+    const env = { ...fuera, matricial: true };
     const a = node.args;
     const esPivot = nombre === 'PIVOTBY';
     // GROUPBY(filas, valores, función, [cabeceras], [total], [orden], [filtro], [relación])
@@ -1435,7 +1876,7 @@ export class Engine {
     };
     const matriz = (i: number): CellValue[][] | undefined => {
       const n = dado(i);
-      return n ? this.evalNodeMatrix(n, env) : undefined;
+      return n ? sinVacias(this.evalNodeMatrix(n, env)) : undefined;
     };
     const entero = (i: number): number | FormulaError | undefined => {
       const n = dado(i);
@@ -1461,7 +1902,7 @@ export class Engine {
     const pideTodos = fnNodo.kind === 'name' && fnNodo.name.toUpperCase() === 'PERCENTOF';
     const agregar: Agregador = (grupo, todos) => {
       const r = this.aplicarLambda(fnNodo, pideTodos ? [grupo, todos] : [grupo], env);
-      return Engine.escalarDe(r);
+      return sinVacia(Engine.escalarDe(r));
     };
     const errores = (...xs: unknown[]): FormulaError | undefined =>
       xs.find((x): x is FormulaError => x instanceof FormulaError);
@@ -1515,42 +1956,68 @@ export class Engine {
    * Resuelve un nodo `name` a una matriz: 1º variable local de LET, 2º nombre
    * definido (evaluado anclado en su hoja base). undefined si el nombre no existe.
    */
-  private evalNameNode(
+  private evalNameNode(node: Extract<AstNode, { kind: 'name' }>, env: Env): Valor[][] | undefined {
+    const local = node.sheet === undefined && env.locals?.get(node.name.toUpperCase());
+    if (local) return local;
+    const m = this.conNombre(node, env, (ast, e) => this.evalNodeMatrix(ast, e));
+    return m instanceof FormulaError ? [[m]] : m;
+  }
+
+  /** Hace algo con la definición de un nombre, anclada en su hoja: undefined si no existe (o
+   *  si es una variable de LET) y `#CIRC!` si se nombra a sí mismo. */
+  private conNombre<T>(
     node: Extract<AstNode, { kind: 'name' }>,
     env: Env,
-  ): CellValue[][] | undefined {
+    hacer: (ast: AstNode, env: Env) => T,
+  ): T | FormulaError | undefined {
     const up = node.name.toUpperCase();
-    const local = env.locals?.get(up);
-    if (local) return local;
-    const hit = this.lookupName(up, env.sheet);
+    if (node.sheet === undefined && env.locals?.has(up)) return undefined;
+    // `Hoja2!Total` es el nombre visto desde Hoja2: el suyo, si lo tiene.
+    const hit = this.lookupName(up, this.hojaDe(node.sheet, env.sheet));
     if (!hit) return undefined;
     const { key, def } = hit;
-    if (this.resolvingNames.has(key)) return [[ERR.CIRC]]; // nombre recursivo
+    if (this.resolvingNames.has(key)) return ERR.CIRC; // nombre recursivo
     this.resolvingNames.add(key);
     try {
-      const nEnv: Env = { sheet: def.sheet, col: 0, row: 0, ctx: env.ctx };
-      return this.evalNodeMatrix(def.ast, nEnv);
+      const { col, row, ctx, matricial } = env;
+      return hacer(def.ast, { sheet: def.sheet, col, row, ctx, matricial });
     } finally {
       this.resolvingNames.delete(key);
     }
   }
 
-  private evalNodeMatrix(node: AstNode, env: Env): CellValue[][] {
+  private evalNodeMatrix(node: AstNode, env: Env): Valor[][] {
     if (node.kind === 'array') return node.rows.map((r) => [...r]);
     if (node.kind === 'range') {
-      return this.resolveRange(this.rangeToRefRange(node.a, node.b, env.sheet, node.whole));
+      const fila = env.matricial ? undefined : Engine.ejeEnLaFila(node, env);
+      if (fila) return this.evalNodeMatrix(fila, env);
+      return this.leerRango(this.rangeToRefRange(node.a, node.b, env.sheet, node.whole), true);
     }
     if (node.kind === 'structured') {
       const rr = this.resolveTableRef(node, { sheet: env.sheet, col: env.col, row: env.row });
-      return rr instanceof FormulaError ? [[rr]] : this.resolveRange(rr);
+      return rr instanceof FormulaError ? [[rr]] : this.leerRango(rr, true);
     }
     if (node.kind === 'ref') {
-      const s = node.ref.sheet ?? env.sheet;
-      return [[this.evalCell(s, node.ref.col, node.ref.row)]];
+      const s = this.hojaDe(node.ref.sheet, env.sheet);
+      if (!this.hojas.has(s)) return this.leerRango(this.toRefRange(node.ref, s), true);
+      return [[this.leer(s, node.ref.col, node.ref.row)]];
+    }
+    if (node.kind === 'refop' && node.op === ',') {
+      // La unión son los valores de cada parte, uno debajo de otro.
+      return [node.left, node.right].flatMap((x) =>
+        this.evalNodeMatrix(x, { ...env, matricial: true }).flatMap((fila) => fila.map((v) => [v])),
+      );
+    }
+    if (node.kind === 'refop' || node.kind === 'spill' || node.kind === 'implicit') {
+      const rr = this.evalRef(node, env);
+      if (rr) return rr instanceof FormulaError ? [[rr]] : this.leerRango(rr, true);
+      // `@` sobre un valor: el primero de los que haya.
+      const m = node.kind === 'implicit' ? this.evalNodeMatrix(node.operand, env) : [];
+      return [[m[0]?.[0] ?? ERR.VALUE]];
     }
     if (node.kind === 'call') {
       const r = this.evalCall(node, env);
-      return Array.isArray(r) ? r : [[r]];
+      return enMatriz(r);
     }
     if (node.kind === 'name') {
       return this.evalNameNode(node, env) ?? [[ERR.NAME]];
@@ -1574,47 +2041,112 @@ export class Engine {
   }
 
   private makeArg(node: AstNode, env: Env): Arg {
-    let sv: CellValue | undefined;
-    let mv: CellValue[][] | undefined;
+    let mv: Valor[][] | undefined; // entera: lo que pide quien lee una matriz
+    let uv: Valor[][] | undefined; // para quien pide un solo valor
+    let limpia: CellValue[][] | undefined;
     let refCache: RefRange | undefined;
     let refComputed = false;
     // Arrow functions para capturar `this` (el motor) léxicamente, sin alias.
     const computeRef = (): RefRange | undefined => {
       if (!refComputed) {
         refComputed = true;
-        if (node.kind === 'ref') refCache = this.toRefRange(node.ref, env.sheet);
-        else if (node.kind === 'range')
-          refCache = this.rangeToRefRange(node.a, node.b, env.sheet, node.whole);
-        else if (node.kind === 'structured') {
-          const r = this.resolveTableRef(node, { sheet: env.sheet, col: env.col, row: env.row });
-          if (!(r instanceof FormulaError)) refCache = r;
-        }
+        const r = this.evalRef(node, env);
+        if (r instanceof FormulaError) mv = uv = [[r]];
+        else refCache = r;
       }
       return refCache;
     };
-    return {
-      value: (): CellValue => {
-        if (sv === undefined) sv = collapse(this.evalNodeMatrix(node, env));
-        return sv;
+    // Una llamada que devuelve una referencia se evalúa una vez: con RANDBETWEEN dentro de
+    // OFFSET, el rango que se mide y el que se lee tienen que ser el mismo.
+    const rango = (): RefRange | undefined =>
+      node.kind === 'call' && REFERENCIALES[node.name.toUpperCase()] ? computeRef() : refCache;
+    const cruda = (): Valor[][] => {
+      if (mv === undefined) {
+        const rr = rango();
+        mv ??= rr
+          ? this.leerRango(rr, true)
+          : this.evalNodeMatrix(node, env.matricial ? env : { ...env, matricial: true });
+        if (!uv && (env.matricial || !llevaEje(node))) uv = mv;
+      }
+      return mv;
+    };
+    const arg: Arg = {
+      valor: (): Valor => {
+        uv ??= env.matricial || !llevaEje(node) ? cruda() : this.evalNodeMatrix(node, env);
+        if (uv.length > 1 || (uv[0]?.length ?? 0) > 1) arg.elevado = true;
+        return collapse(uv);
       },
-      matrix: (): CellValue[][] => {
-        if (mv === undefined) mv = this.evalNodeMatrix(node, env);
-        return mv;
+      value: () => sinVacia(arg.valor!()),
+      crudo: cruda,
+      matrix: () => {
+        if (!limpia) {
+          // Un rango se lee ya limpio, sin pasar por la copia con las vacías marcadas.
+          const rr = mv ? undefined : esReferencia(node) ? computeRef() : rango();
+          limpia = rr ? this.leerRango(rr, false).map((f) => f as CellValue[]) : sinVacias(cruda());
+        }
+        return limpia;
       },
       get ref(): RefRange | undefined {
         return computeRef();
       },
+      omitido: node.kind === 'empty',
+      areas: areasDe(node),
       literal:
         node.kind === 'str' ||
         node.kind === 'binary' ||
         node.kind === 'unary' ||
         node.kind === 'percent',
     };
+    return arg;
+  }
+
+  /** `A:A` o `3:3` leídas donde se quiere un valor: la celda de la fila (o la columna) de la
+   *  fórmula. undefined si el rango no es un eje, o si es de varias columnas o filas. */
+  private static ejeEnLaFila(
+    node: Extract<AstNode, { kind: 'range' }>,
+    env: Env,
+  ): AstNode | undefined {
+    if (node.whole === undefined || ejeAncho(node)) return undefined;
+    const donde = node.whole === 'col' ? { row: env.row } : { col: env.col };
+    return { kind: 'ref', ref: { ...node.a, ...donde } };
   }
 }
 
+/** ¿Hay en el nodo una columna o una fila entera (que se lee distinto según quién pregunta)? */
+function llevaEje(n: AstNode): boolean {
+  switch (n.kind) {
+    case 'range':
+      return n.whole !== undefined;
+    case 'name':
+      return true; // puede serlo
+    case 'unary':
+    case 'percent':
+    case 'implicit':
+    case 'spill':
+      return llevaEje(n.operand);
+    case 'binary':
+    case 'refop':
+      return llevaEje(n.left) || llevaEje(n.right);
+    case 'call':
+      return n.args.some(llevaEje);
+    default:
+      return false;
+  }
+}
+
+/** ¿El nodo es, sin evaluarlo, una referencia? (Un nombre puede serlo o no.) */
+function esReferencia(n: AstNode): boolean {
+  if (n.kind === 'call') return REFERENCIALES[n.name.toUpperCase()] !== undefined;
+  return ['ref', 'range', 'structured', 'refop', 'spill', 'name'].includes(n.kind);
+}
+
+/** Cuántas áreas tiene una referencia: dos en `(A1:A3,C1)` (AREAS). */
+function areasDe(n: AstNode): number {
+  return n.kind === 'refop' && n.op === ',' ? areasDe(n.left) + areasDe(n.right) : 1;
+}
+
 /** Operador binario sobre dos valores ya evaluados (semántica ECMA-376). */
-function applyBinary(op: BinOp, lv: CellValue, rv: CellValue): CellValue {
+function applyBinary(op: BinOp, lv: Valor, rv: Valor): Valor {
   if (op === '&') {
     const l = coerceText(lv);
     if (isError(l)) return l;
@@ -1643,15 +2175,16 @@ function applyBinary(op: BinOp, lv: CellValue, rv: CellValue): CellValue {
         return cmp >= 0;
     }
   }
-  const l = coerceNumber(lv);
+  // El texto vacío no es un número; una celda vacía sí, un 0.
+  const l = lv === '' ? ERR.VALUE : coerceNumber(lv);
   if (isError(l)) return l;
-  const r = coerceNumber(rv);
+  const r = rv === '' ? ERR.VALUE : coerceNumber(rv);
   if (isError(r)) return r;
   switch (op) {
     case '+':
-      return finito(l + r);
+      return casiIguales(l, -r) ? 0 : finito(l + r);
     case '-':
-      return finito(l - r);
+      return casiIguales(l, r) ? 0 : finito(l - r);
     case '*':
       return finito(l * r);
     case '/':
@@ -1663,8 +2196,18 @@ function applyBinary(op: BinOp, lv: CellValue, rv: CellValue): CellValue {
 }
 
 /** Un desbordamiento (±∞) o un NaN es #NUM!, como en Excel. */
-function finito(p: number): CellValue {
+function finito(p: number): Valor {
   return Number.isFinite(p) ? p : ERR.NUM;
+}
+
+/** ¿La resta de los dos es solo el error de redondeo de haberlos calculado (0,3−0,2−0,1)? Los
+ *  enteros son exactos: su resta siempre cuenta. */
+function casiIguales(a: number, b: number): boolean {
+  if (a === b) return true;
+  const d = Math.abs(a - b);
+  const tope = 2 ** -48;
+  if (!(d < Math.abs(a) * tope && d < Math.abs(b) * tope)) return false;
+  return !(Number.isInteger(a) && Number.isInteger(b));
 }
 
 /** ¿Iguales a 15 cifras significativas? El atajo descarta casi todo sin formatear. */
@@ -1675,33 +2218,10 @@ function mismoA15(a: number, b: number): boolean {
 }
 
 /** Colapsa una matriz a escalar: 1×1 → su valor; multi-celda → #VALUE!. */
-function collapse(m: CellValue[][]): CellValue {
+function collapse(m: Valor[][]): Valor {
   if (m.length === 1 && m[0]!.length === 1) return m[0]![0]!;
   if (m.length === 0 || m[0]!.length === 0) return ERR.VALUE;
   return ERR.VALUE;
-}
-
-/**
- * Interpreta el texto crudo de una celda literal: número si parsea limpio
- * (admite «%» final), TRUE/FALSE booleano, o el texto tal cual (incl. HTML).
- */
-function parseLiteral(raw: string): CellValue {
-  const t = raw.trim();
-  if (t === '') return '';
-  const up = t.toUpperCase();
-  if (up === 'TRUE') return true;
-  if (up === 'FALSE') return false;
-  let s = t;
-  let pct = false;
-  if (s.endsWith('%')) {
-    pct = true;
-    s = s.slice(0, -1).trim();
-  }
-  if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) {
-    const n = Number(s);
-    return pct ? n / 100 : n;
-  }
-  return raw;
 }
 
 // Reexport de conveniencia: convertir índice de columna a letra (para agentes).

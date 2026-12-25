@@ -54,7 +54,8 @@ export function BarraFlotanteMovil({
               unreadActive ? 'bg-on-primary/20 text-on-primary' : 'bg-primary text-on-primary',
             )}
           >
-            {badge}
+            <span aria-hidden="true">{badge}</span>
+            <span class="sr-only">{t('list.unreadCount', { count: unreadCount })}</span>
           </span>
         ) : null}
       </button>

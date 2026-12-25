@@ -39,6 +39,10 @@ type ObjetoDePagina struct {
 	Relleno string  `json:"relleno,omitempty"`
 	Trazo   string  `json:"trazo,omitempty"`
 	Grosor  float64 `json:"grosor,omitempty"`
+	// Opacidad va de 0 a 1; sin ella, no deja ver nada de lo de debajo.
+	Opacidad *float64 `json:"opacidad,omitempty"`
+	// Entera es la caja que tendría sin los recortes que le tapan una parte. Sin ella, se ve toda.
+	Entera *[4]float64 `json:"entera,omitempty"`
 
 	esquinas [4][2]float64
 	// dibuja: es un trazado con curvas o sesgado, y no un recuadro.
@@ -202,12 +206,8 @@ func (n *nivelDeContenido) dibuja(k int) *pdfStream {
 	return st
 }
 
-// recorrer lee el nivel y avisa en cada Do y en cada imagen en línea que se ve.
-func (n *nivelDeContenido) recorrer(alPintar func(k int, r *lecturaDeNivel)) *lecturaDeNivel {
-	return n.recorrerTodo(nil, alPintar)
-}
-
-// recorrerTodo avisa además, en `antes`, de cada operador antes de aplicarlo.
+// recorrerTodo lee el nivel y avisa, en `alPintar`, en cada Do y en cada imagen en línea que se ve y,
+// en `antes`, de cada operador antes de aplicarlo.
 func (n *nivelDeContenido) recorrerTodo(antes, alPintar func(k int, r *lecturaDeNivel)) *lecturaDeNivel {
 	r := &lecturaDeNivel{
 		n: n, trazado: -1, ocultas: map[int]bool{},
@@ -485,7 +485,16 @@ func (n *nivelDeContenido) imagen(k int, s *estadoDeNivel) (ObjetoDePagina, bool
 	im.Torcida = !esSuCaja(im.esquinas[:], cajaDePuntos(im.esquinas[:]))
 	im.Ancho, im.Alto = n.l.tamanoImagen(im.st.Dict)
 	im.EsMascara = esMascara(n.l, im.st.Dict)
+	im.destapada(s.recorte)
 	return im, true
+}
+
+// destapada apunta la caja que tendría sin ese recorte, si le tapa algo.
+func (o *ObjetoDePagina) destapada(r recorteDePagina) {
+	if !r.deja(o.esquinas) {
+		caja := cajaDePuntos(o.esquinas[:])
+		o.Entera = &caja
+	}
 }
 
 // esquinasDe es dónde deja la matriz el cuadrado unidad, que es una imagen.

@@ -41,6 +41,9 @@ type PDFLocal struct {
 	// conectada con el Drive en la bóveda, que no elige otra. Sello, si la hay, manda.
 	// Nil: la edición local, que no tiene servicio.
 	Servicio *PDFSelloDelServicio
+	// Autor es el nombre con que se firman las respuestas y las marcas de los comentarios, si
+	// el Drive no lo sabe (PDFAuthorNamer). Nil o vacío: el identificador de la cuenta.
+	Autor func() string
 	// Revocacion es la consulta en línea de la revocación (OCSP, CRL) al verificar un PDF
 	// que no la trae, si la persona la encendió (ADR 0093). Nil, o que devuelva nil: no
 	// se sale a la red para verificar.

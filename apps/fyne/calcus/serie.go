@@ -204,6 +204,110 @@ func listasDelIdioma(l i18n.Locale) [][]string {
 	return [][]string{largos[:], cortos[:], mesesL, mesesC}
 }
 
+var reLiteralesMascara = regexp.MustCompile(`"[^"]*"|\\.|\[[^\]]*\]`)
+
+// esFormatoDeFecha dice si el formato pone fechas: el propio, o una máscara con el día o el
+// año.
+func esFormatoDeFecha(f *FormatoNum) bool {
+	return f != nil && (f.ID == "date" ||
+		f.ID == "custom" && strings.ContainsAny(strings.ToLower(reLiteralesMascara.ReplaceAllString(f.Mascara, "")), "dy"))
+}
+
+// serieArrastrada es lo que escribe arrastrar unas celdas: `cuantas` textos detrás de las
+// `semillas`, que van en el orden en que se arrastra (al subir o ir a la izquierda, `atras`,
+// del revés). nil si no hacen una serie, y entonces se copian.
+func serieArrastrada(semillas []formula.Value, fecha bool, cuantas int, atras bool, listas [][]string) []string {
+	uno := 1
+	if atras {
+		uno = -1
+	}
+	if ns, ok := todosSon[float64](semillas); ok {
+		return numerosArrastrados(ns, fecha, cuantas, float64(uno))
+	}
+	ts, ok := todosSon[string](semillas)
+	if !ok || slices.Contains(ts, "") {
+		return nil
+	}
+	if len(ts) > 1 {
+		if uno, ok = pasoDeTextos(ts[0], ts[1], listas); !ok {
+			return nil
+		}
+	}
+	sale := textosDeSerie(ts[0], uno, len(ts)+cuantas, listas)
+	if len(sale) < len(ts) || !slices.Equal(sale[:len(ts)], ts) {
+		return nil
+	}
+	return sale[len(ts):]
+}
+
+func todosSon[T any](vs []formula.Value) ([]T, bool) {
+	out := make([]T, len(vs))
+	for i, v := range vs {
+		x, ok := v.(T)
+		if !ok {
+			return nil, false
+		}
+		out[i] = x
+	}
+	return out, true
+}
+
+func numerosArrastrados(ns []float64, fecha bool, cuantas int, uno float64) []string {
+	n := len(ns)
+	o, hay := ordenSerie{Tipo: "day", Paso: uno}, fecha
+	if n > 1 {
+		o = serieSugerida(ns[0], ns[1], fecha)
+		hay = slices.Equal(ns, valoresDeSerie(ns[0], o, n))
+	}
+	switch {
+	case hay:
+		return mapear(valoresDeSerie(ns[0], o, n+cuantas)[n:], formula.FormatNumber)
+	case n > 1 && !fecha:
+		return recta(ns, cuantas)
+	}
+	return nil
+}
+
+// recta son los puntos que siguen en la que mejor pasa por los que hay.
+func recta(ys []float64, cuantas int) []string {
+	n := float64(len(ys))
+	mx, my := (n-1)/2, 0.0
+	for _, y := range ys {
+		my += y
+	}
+	my /= n
+	xy, xx := 0.0, 0.0
+	for i, y := range ys {
+		d := float64(i) - mx
+		xy += float64(d * (y - my))
+		xx += float64(d * d)
+	}
+	out := make([]string, cuantas)
+	for i := range out {
+		out[i] = formula.FormatNumber(my + float64(xy/xx*(n+float64(i)-mx)))
+	}
+	return out
+}
+
+// pasoDeTextos es de cuánto en cuánto va una serie que empieza por esos dos textos.
+func pasoDeTextos(a, b string, listas [][]string) (int, bool) {
+	en := func(l []string, x string) int {
+		return slices.IndexFunc(l, func(t string) bool { return strings.EqualFold(t, strings.TrimSpace(x)) })
+	}
+	for _, l := range listas {
+		if i, j := en(l, a), en(l, b); i >= 0 && j >= 0 {
+			return j - i, true
+		}
+	}
+	m, o := reAcabaEnNumero.FindStringSubmatch(a), reAcabaEnNumero.FindStringSubmatch(b)
+	if len(m) == 0 || len(o) == 0 || m[1] != o[1] {
+		return 0, false
+	}
+	x, errX := strconv.Atoi(m[2])
+	y, errY := strconv.Atoi(o[2])
+	return y - x, errX == nil && errY == nil
+}
+
 // serieSugerida es la serie que sugieren las dos primeras celdas (número o texto; `b` nil
 // si no hay segunda): con dos números, la diferencia; con dos fechas del mismo día del mes,
 // los meses que las separan; con un texto, el siguiente.

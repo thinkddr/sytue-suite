@@ -151,6 +151,8 @@ type Hoja struct {
 	editables []fyne.CanvasObject
 	// numeros son los de las zonas de un artículo que se marca.
 	numeros []numeroDeZona
+	// censuras son las zonas marcadas para censurar, que se pulsan para cambiarlas.
+	censuras []fyne.CanvasObject
 	// marco es el de lo elegido, si es de esta hoja. comentables son las zonas con las que el dedo
 	// elige los comentarios: con el ratón los coge la tapa.
 	marco       *marcoMovil
@@ -165,6 +167,8 @@ type Hoja struct {
 	objetos *capaDeObjetos
 	// bloques son sus textos, con la herramienta de editar texto, y escribe, el que se escribe.
 	bloques []fyne.CanvasObject
+	// cadenas enseña cómo siguen los enlazados de unos en otros; nil si no los hay.
+	cadenas *capaDeCadenas
 	escribe *escritura
 	// mira es el punto en el que se miden sus tintas, si es lo que se ve (tintaspuestas.go).
 	mira *miraDeTintas
@@ -173,6 +177,7 @@ type Hoja struct {
 	// campos son los del formulario, que se ponen al verse el dibujo, y avisos, por qué no
 	// vale lo escrito en alguno.
 	campos []*campoHoja
+	tapas  []tapaDeCampo
 	avisos []fyne.CanvasObject
 
 	// AlGesto recibe lo que el puntero hace con una herramienta: en cada movimiento
@@ -208,9 +213,13 @@ type Hoja struct {
 	// Las esquinas ya puestas de lo que se dibuja por puntos y dónde está el puntero.
 	puntos [][2]float64
 	sigue  *[2]float64
+	// trasSoltar es lo que se hace al soltar el botón con que se puso la última esquina.
+	trasSoltar func()
 	// La unidad de la cuadrícula, si se ve, y a qué se ajusta lo que se arrastra.
 	cuadricula unidad
 	iman       imanDeHoja
+	// cajas son las que se ven encima (cajasdepagina.go).
+	cajas []*cajaPuesta
 }
 
 var _ fyne.Widget = (*Hoja)(nil)
@@ -462,6 +471,9 @@ func (r *hojaRenderer) Objects() []fyne.CanvasObject {
 	if r.h.estado == HojaDibujada && r.h.cuadricula != "" {
 		objs = append(objs, r.cuadricula)
 	}
+	for _, c := range r.h.cajas {
+		objs = append(objs, c.objetos()...)
+	}
 	if m := r.h.mira; m != nil {
 		objs = append(objs, m) // debajo de la tapa: solo se coge con el teclado
 	}
@@ -493,6 +505,9 @@ func (r *hojaRenderer) Objects() []fyne.CanvasObject {
 		objs = append(objs, r.h.enlaces...)
 	}
 	objs = append(objs, r.marcas...)
+	if hm == Mano || hm == Censura {
+		objs = append(objs, r.h.censuras...)
+	}
 	objs = append(objs, r.sel...)
 	objs = append(r.conHerramienta(objs, hm), r.numero.Objetos()...)
 	for _, x := range r.h.numeros {
@@ -551,9 +566,21 @@ func (h *Hoja) yaPuestos(hm Herramienta) []fyne.CanvasObject {
 		}
 		return []fyne.CanvasObject{h.objetos}
 	case EditarTexto:
-		return h.bloques
+		if h.cadenas == nil {
+			return h.bloques
+		}
+		return append(slices.Clone(h.bloques), h.cadenas)
 	default:
 		return nil
+	}
+}
+
+// colocarAviso: el BLOQUE centrado en el papel y cada línea centrada dentro de él.
+func (r *hojaRenderer) colocarAviso(ancho, alto float32) {
+	y := (alto - float32(len(r.aviso))*tema.TextoXS.Linea) / 2
+	for i, l := range r.aviso {
+		m := ui.Medir(l.Text, tema.TextoXS, ui.Normal)
+		ui.ColocarTexto(l, tema.TextoXS, (ancho-m.Width)/2, y+float32(i)*tema.TextoXS.Linea)
 	}
 }
 
@@ -567,12 +594,7 @@ func (r *hojaRenderer) Layout(_ fyne.Size) {
 	r.dibujo.Move(fyne.NewPos(tema.Borde, tema.Borde))
 	r.dibujo.Resize(fyne.NewSize(max(ancho-2*tema.Borde, 0), max(alto-2*tema.Borde, 0)))
 
-	// El aviso: el BLOQUE centrado en el papel y cada línea centrada dentro de él.
-	y := (alto - float32(len(r.aviso))*tema.TextoXS.Linea) / 2
-	for i, l := range r.aviso {
-		m := ui.Medir(l.Text, tema.TextoXS, ui.Normal)
-		ui.ColocarTexto(l, tema.TextoXS, (ancho-m.Width)/2, y+float32(i)*tema.TextoXS.Linea)
-	}
+	r.colocarAviso(ancho, alto)
 
 	// Enlaces y marcas, en coordenadas de SVG multiplicadas por el zoom. Se construyen
 	// en coordenadas LÓGICAS y se multiplican AL COLOCAR (medido por Diapos).
@@ -582,13 +604,19 @@ func (r *hojaRenderer) Layout(_ fyne.Size) {
 		o.Move(fyne.NewPos(float32(c.X*z), float32(c.Y*z)))
 		o.Resize(fyne.NewSize(float32(c.Ancho*z), float32(c.Alto*z)))
 	}
-	for _, e := range slices.Concat(h.enlaces, h.editables, h.comentables, h.puestas, h.bloques) {
+	for _, e := range slices.Concat(h.enlaces, h.editables, h.comentables, h.puestas, h.bloques, h.censuras) {
 		if en, ok := e.(*enlaceHoja); ok {
 			colocar(en, en.e.Rect)
 		}
 	}
 	for _, z := range h.campos {
 		colocar(z, z.s.Rect)
+	}
+	for _, t := range h.tapas {
+		colocar(t, t.rect)
+		// Un píxel más por lado: el borde del dibujo cae entre dos.
+		t.Move(t.Position().SubtractXY(1, 1))
+		t.Resize(t.Size().AddWidthHeight(2, 2))
 	}
 	for _, x := range h.numeros {
 		colocar(x.Accion, x.rect)
@@ -626,12 +654,10 @@ func (r *hojaRenderer) Layout(_ fyne.Size) {
 	if h.objetos != nil {
 		h.objetos.Resize(fyne.NewSize(ancho, alto))
 	}
-	for _, g := range h.guias {
-		g.colocar()
+	if h.cadenas != nil {
+		h.cadenas.Resize(fyne.NewSize(ancho, alto))
 	}
-	if h.mira != nil {
-		h.mira.colocar()
-	}
+	h.colocarLasMedidas(fyne.NewSize(ancho, alto))
 	if h.marco != nil {
 		h.marco.colocar()
 	}
@@ -641,6 +667,19 @@ func (r *hojaRenderer) Layout(_ fyne.Size) {
 	r.colocarPrevia()
 
 	r.numero.Colocar((ancho-r.numero.Ancho())/2, alto+sepNumero)
+}
+
+// colocarLasMedidas pone lo que solo es de cómo se mira la hoja: las guías, las cajas y la mira.
+func (h *Hoja) colocarLasMedidas(hoja fyne.Size) {
+	for _, g := range h.guias {
+		g.colocar()
+	}
+	for _, c := range h.cajas {
+		c.colocar(h.zoom, hoja)
+	}
+	if h.mira != nil {
+		h.mira.colocar()
+	}
 }
 
 func (r *hojaRenderer) Refresh() {
@@ -715,12 +754,6 @@ func rectanguloDeMarca(m Marca, c CajaSVG, zoom float64, v tema.Variante) fyne.C
 	switch m.Clase {
 	case MarcaHallazgo, MarcaHallazgoActual:
 		return rectanguloDeHallazgo(m.Clase == MarcaHallazgoActual, zoom, v)
-	case MarcaCensura:
-		// `fill="#111111"` en la web: negro literal y opaco, el color que tendrá la barra.
-		q := canvas.NewRectangle(colorCensura)
-		q.StrokeColor = tema.Color("danger-text", v)
-		q.StrokeWidth = float32(zoom)
-		return q
 	case MarcaCampo:
 		// `fill-opacity={0.14}` sobre el acento, con su contorno a plena fuerza.
 		a := tema.Color("accent", v)
@@ -732,7 +765,7 @@ func rectanguloDeMarca(m Marca, c CajaSVG, zoom float64, v tema.Variante) fyne.C
 		return insignia(iconos.Reproducir, v)
 	case MarcaFichero:
 		return insignia(iconos.Informacion, v)
-	case MarcaAnotacion:
+	case MarcaAnotacion, MarcaCensura: // la de censurar trae su objeto
 	}
 	// Anotación: sin relleno, contorno de acento al 45 % y DISCONTINUO, que `canvas.
 	// Rectangle` no sabe hacer: va con el trazador de `trazos.go`.

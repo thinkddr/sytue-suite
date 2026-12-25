@@ -105,8 +105,8 @@ type Peso uint8
 //
 // ponytail: van en Peso y no en un eje aparte porque lo único que decide un peso es qué
 // fichero de letra se usa (Peso.Cara), y medir, repartir, truncar y pintar ya pasan por
-// ahí: con dos constantes más, `ui.Texto`, `ui.Parrafo` y `ui.Repartir` las admiten sin
-// tocarlos. Si un día hace falta negrita cursiva o mono en negrita, se parte en dos ejes.
+// ahí: con unas constantes más, `ui.Texto`, `ui.Parrafo` y `ui.Repartir` las admiten sin
+// tocarlos.
 const (
 	Normal Peso = iota
 	Medio
@@ -128,6 +128,8 @@ const (
 	docSemiNegrita
 	docNegrita
 	docCursiva
+	// NegritaCursiva es las dos cosas a la vez, con la letra de la interfaz.
+	NegritaCursiva
 )
 
 // Documento es este mismo peso con la letra del CONTENIDO de los documentos: lo que se
@@ -147,7 +149,7 @@ func (p Peso) Documento() Peso {
 		return docNegrita
 	case Cursiva:
 		return docCursiva
-	case Mono, docNormal, docMedio, docSemiNegrita, docNegrita, docCursiva:
+	case NegritaCursiva, Mono, docNormal, docMedio, docSemiNegrita, docNegrita, docCursiva:
 	}
 	return p
 }
@@ -169,6 +171,8 @@ func (p Peso) cara() fyne.Resource {
 		return tema.ExtraNegra
 	case Cursiva:
 		return tema.Cursiva
+	case NegritaCursiva:
+		return tema.NegraCursiva
 	case Mono:
 		return tema.Mono
 	case docNormal:

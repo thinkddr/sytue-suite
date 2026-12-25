@@ -37,6 +37,7 @@ func main() {
 			"pdf.anotar":      docs.anotarJS,
 			"pdf.formulario":  docs.formularioJS,
 			"pdf.hoja":        docs.hojaJS,
+			"pdf.crear":       docs.crearJS,
 			"pdf.paginas":     docs.paginasJS,
 			"pdf.herramienta": docs.herramientaJS,
 			"pdf.proteger":    docs.protegerJS,

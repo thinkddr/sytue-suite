@@ -3,11 +3,14 @@ package pdf
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
 
 // EditOperationInput separates the optional replacement image, or the file to
@@ -21,9 +24,9 @@ type EditOperationInput struct {
 
 // editOperationFields son los campos de `/pdf/edit`.
 var editOperationFields = []string{
-	"op", "pagina", "cambios", "busqueda", "aplicar", "elegidas", "visibles", "marcadores", "tramos",
+	"op", "pagina", "cambios", "busqueda", "division", "aplicar", "elegidas", "visibles", "marcadores", "tramos",
 	"nombre", "descripcion", "cual", "x", "y", "autor", "cambio", "paginas", "rect", "idioma", "rehacer",
-	"apertura", "texto", "multimedia", "transicion",
+	"apertura", "texto", "multimedia", "transicion", "exportar",
 }
 
 // EditOperationFields lists the form fields `/pdf/edit` reads, for the service
@@ -60,6 +63,8 @@ type EditOperationResult struct {
 	// del documento no tenía y se escribieron con la de sustitución (0 = ninguna):
 	// la pantalla puede avisar de que esas letras salen con otra tipografía.
 	SubstitutedLetters int
+	// LettersAsText cuenta las que no se han podido pasar a trazados y siguen siendo texto.
+	LettersAsText int
 }
 
 func editJSONResult(value any) (EditOperationResult, error) {
@@ -80,7 +85,7 @@ func ApplyEditOperation(doc *PDFDoc, input EditOperationInput) (EditOperationRes
 	}
 	var err error
 	switch op {
-	case "", "accesibilidad", "acciones", "analizar", "articulos", "buscar-zonas", "capas-puestas", "contar", "destinos", "espacio", "fuentes", "imagenes", "objetos", "proponer-indice", "refluido", "textos":
+	case "", "accesibilidad", "acciones", "analizar", "articulos", "buscar-zonas", "capas-puestas", "censura-pendiente", "contar", "destinos", "espacio", "fuentes", "imagenes", "objetos", "proponer-division", "proponer-indice", "refluido", "textos":
 		found, err := readForEditing(doc, op, fields)
 		if err != nil {
 			return result, err
@@ -112,8 +117,10 @@ func ApplyEditOperation(doc *PDFDoc, input EditOperationInput) (EditOperationRes
 		return applyEditMedia(doc, op, input)
 	case "transiciones":
 		return applyEditTransitions(doc, fields)
+	case "exportar":
+		return applyExport(doc, fields)
 	default:
-		return result, inputError(fmt.Sprintf("%q is not a valid operation. Use accesibilidad, acciones, quitar-acciones, etiquetar, etiquetas, analizar, apertura, articulos, texto, buscar-reemplazar, buscar-zonas, capas-puestas, contar, destinos, espacio, fuentes, imagenes, objetos, proponer-indice, refluido, imagen, poner-imagen, textos, bloque, poner-texto, capas, indice, cambiar-articulo, cambiar-destino, rotulos, adjuntar, quitar-adjunto, poner-multimedia, cambiar-multimedia, quitar-multimedia or transiciones.", op))
+		return result, inputError(fmt.Sprintf("%q is not a valid operation. Use accesibilidad, acciones, quitar-acciones, etiquetar, etiquetas, analizar, apertura, articulos, texto, buscar-reemplazar, buscar-zonas, capas-puestas, censura-pendiente, contar, destinos, espacio, fuentes, imagenes, objetos, proponer-division, proponer-indice, refluido, imagen, poner-imagen, textos, bloque, poner-texto, capas, indice, cambiar-articulo, cambiar-destino, rotulos, adjuntar, quitar-adjunto, poner-multimedia, cambiar-multimedia, quitar-multimedia, transiciones or exportar.", op))
 	}
 	return result, err
 }
@@ -181,8 +188,10 @@ func readForEditing(doc *PDFDoc, op string, fields map[string]string) (any, erro
 		return doc.BuscarZonasPDF(b)
 	case "capas-puestas":
 		return map[string]any{"capas": doc.CapasPuestas()}, nil
+	case "censura-pendiente":
+		return map[string]any{"marcas": doc.MarcasDeCensura()}, nil
 	case "contar":
-		return countWords(doc, fields)
+		return countWords(doc.Vista(), fields)
 	case "acciones":
 		return doc.AccionesPDF(), nil
 	case "destinos":
@@ -191,31 +200,43 @@ func readForEditing(doc *PDFDoc, op string, fields map[string]string) (any, erro
 		return doc.EspacioPDF(), nil
 	case "fuentes":
 		return map[string]any{"fuentes": doc.FuentesPDF()}, nil
+	case "proponer-division":
+		var p DivisionPedida
+		if err := DecodeOperationJSON(fields["division"], "division", &p); err != nil {
+			return nil, err
+		}
+		return doc.ProponerDivision(p)
 	case "proponer-indice":
 		return doc.MarcadoresDeTitulos(), nil
 	case "imagenes", "objetos", "refluido", "textos":
-		pages, err := ParsePageSelection(fields["paginas"], doc.NumPaginas())
-		if err != nil {
-			return nil, err
-		}
-		found := map[string]any{}
-		switch op {
-		case "imagenes":
-			found[op] = doc.ImagenesDeLasPaginas(pages)
-		case "objetos":
-			found[op] = doc.ObjetosDeLasPaginas(pages)
-		case "refluido":
-			found["paginas"] = doc.PaginasRefluidas(pages)
-		default:
-			found[op] = doc.TextosDeLasPaginas(pages)
-		}
-		return found, nil
+		return readPages(doc, op, fields)
 	default: // analizar
 		page, err := ParseOptionalInteger(fields["pagina"], 1, doc.NumPaginas())
 		if err != nil {
 			return nil, err
 		}
 		return doc.AnalizarEdicion(page - 1)
+	}
+}
+
+// readPages answers the ones that look at some pages, one by one.
+func readPages(doc *PDFDoc, op string, fields map[string]string) (any, error) {
+	if op == "refluido" {
+		doc = doc.Vista()
+	}
+	pages, err := ParsePageSelection(fields["paginas"], doc.NumPaginas())
+	if err != nil {
+		return nil, err
+	}
+	switch op {
+	case "imagenes":
+		return map[string]any{op: doc.ImagenesDeLasPaginas(pages)}, nil
+	case "objetos":
+		return map[string]any{op: doc.ObjetosDeLasPaginas(pages)}, nil
+	case "refluido":
+		return map[string]any{"paginas": doc.PaginasRefluidas(pages)}, nil
+	default:
+		return map[string]any{op: doc.TextosDeLasPaginas(pages)}, nil
 	}
 }
 
@@ -234,10 +255,7 @@ func countWords(doc *PDFDoc, fields map[string]string) (any, error) {
 
 // somePages are those written in `paginas`, or all of them.
 func somePages(doc *PDFDoc, fields map[string]string) ([]int, error) {
-	if strings.TrimSpace(fields["paginas"]) == "" {
-		return doc.todas(), nil
-	}
-	return ParsePageSelection(fields["paginas"], doc.NumPaginas())
+	return doc.PaginasPedidas(fields["paginas"])
 }
 
 // applyEditTransitions sets how some pages come in when presenting, and how long they stay.
@@ -255,13 +273,47 @@ func applyEditTransitions(doc *PDFDoc, fields map[string]string) (EditOperationR
 	return result, err
 }
 
+// applyExport writes some pages, or all of them, in an office format or as images: `exportar` says
+// which one and how (pdfoficina.Opciones). The document itself is left alone.
+func applyExport(doc *PDFDoc, fields map[string]string) (EditOperationResult, error) {
+	var result EditOperationResult
+	var how pdfoficina.Opciones
+	if err := DecodeOperationJSON(fields["exportar"], "exportar", &how); err != nil {
+		return result, err
+	}
+	if result.ContentType = pdfoficina.TipoDe(how.Formato); result.ContentType == "" {
+		return result, inputError(fmt.Sprintf("%q is not a valid format. Use docx, xlsx, pptx, html, txt, png, jpg or tiff.", how.Formato))
+	}
+	if may := doc.PermisosDelDocumento(); may.SoloConClaveDeDueno && !may.Copiar {
+		return result, ErrNoSeCopia
+	}
+	doc = doc.Vista()
+	pages, err := somePages(doc, fields)
+	if err != nil {
+		return result, err
+	}
+	if how.Formato.EsImagen() {
+		result.Data, result.ContentType, err = doc.enImagenes(pages, how)
+		return result, err
+	}
+	read, err := doc.ParaOficina(pages, how)
+	if err != nil {
+		return result, err
+	}
+	result.Data, err = pdfoficina.Escribir(read, how)
+	if errors.Is(err, pdfoficina.ErrVacio) {
+		err = ErrNadaQueConvertir
+	}
+	return result, err
+}
+
 // editChangesSigned: the operation changes what a signature covers, so it needs
 // leave to invalidate it. Reading does not; and a file attached to a page is a
 // comment that, like annotating, is appended without touching the signature,
 // its certification saying what is refused.
 func editChangesSigned(op string, fields map[string]string) bool {
 	switch op {
-	case "", "accesibilidad", "acciones", "analizar", "articulos", "buscar-zonas", "capas-puestas", "contar", "destinos", "espacio", "fuentes", "imagenes", "objetos", "proponer-indice", "refluido", "textos":
+	case "", "accesibilidad", "acciones", "analizar", "articulos", "buscar-zonas", "capas-puestas", "censura-pendiente", "contar", "destinos", "espacio", "exportar", "fuentes", "imagenes", "objetos", "proponer-division", "proponer-indice", "refluido", "textos":
 		return false
 	case "buscar-reemplazar":
 		return fields["aplicar"] == "1"
@@ -480,7 +532,7 @@ func applyEditText(doc *PDFDoc, op string, fields map[string]string) (EditOperat
 		return result, err
 	}
 	data, informe, err := cambiarTextoPuesto(doc, change)
-	result.Data, result.SubstitutedLetters = data, informe.sustituidas
+	result.Data, result.SubstitutedLetters, result.LettersAsText = data, informe.sustituidas, informe.comoTexto
 	return result, err
 }
 
@@ -520,15 +572,15 @@ func applyEditImage(doc *PDFDoc, op string, input EditOperationInput) (EditOpera
 }
 
 func EditOperationHeaders(result EditOperationResult) map[string]string {
-	var headers map[string]string
+	headers := map[string]string{}
 	if result.Replacements != nil {
-		headers = map[string]string{"X-Sytue-Reemplazos": strconv.Itoa(*result.Replacements)}
+		headers["X-Sytue-Reemplazos"] = strconv.Itoa(*result.Replacements)
 	}
 	if result.SubstitutedLetters > 0 {
-		if headers == nil {
-			headers = map[string]string{}
-		}
 		headers["X-Sytue-Letras-Sustituidas"] = strconv.Itoa(result.SubstitutedLetters)
+	}
+	if result.LettersAsText > 0 {
+		headers["X-Sytue-Letras-Como-Texto"] = strconv.Itoa(result.LettersAsText)
 	}
 	return headers
 }

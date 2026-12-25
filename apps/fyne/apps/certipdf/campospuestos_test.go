@@ -91,7 +91,8 @@ func TestCogerUnCampoYMoverlo(t *testing.T) {
 	}
 	caja.falla = errors.New("sin sitio")
 	h.AlGesto(h, Gesto{Desde: desde, Hasta: alLado(desde, 30, 30)}, true)
-	esperarRed(t, listo)
+	// Se espera al fallo, no a un aviso: con la máquina cargada llega antes uno rezagado.
+	esperarQue(t, listo, "fallar al guardar", func() bool { return p.Error != "" })
 	if h = p.hojas[s.Pagina]; p.Error == "" || h.marco == nil || h.marco.cogido {
 		t.Errorf("sin guardarse se queda donde se soltó (%q)", p.Error)
 	}
@@ -539,7 +540,7 @@ func TestCrearOpcionesYListas(t *testing.T) {
 	for _, x := range tiposCampo {
 		tipos[x.valor] = p.t(x.clave) != x.clave
 	}
-	if want := []string{"boton", "casilla", "codigo", "desplegable", "fecha", "firma", "lista", "numero", "opcion", "texto"}; !slices.Equal(slices.Sorted(maps.Keys(tipos)), want) {
+	if want := []string{"boton", "casilla", "codigo", "desplegable", "fecha", "firma", "imagen", "lista", "numero", "opcion", "texto"}; !slices.Equal(slices.Sorted(maps.Keys(tipos)), want) {
 		t.Errorf("tipos: %v", tipos)
 	}
 }

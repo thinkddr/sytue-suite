@@ -731,7 +731,7 @@ function AlertsSection({ initial, t }: { initial: AlertPolicy[]; t: T }) {
                 id="alert-channel"
                 type="url"
                 value={channel}
-                placeholder="https://hooks.slack.com/… o mailto:ops@empresa.com"
+                placeholder="https://hooks.slack.com/… · mailto:avisos@example.com"
                 class="font-mono"
                 invalid={Boolean(urlError)}
                 aria-describedby={describedBy('alert-channel', undefined, urlError)}

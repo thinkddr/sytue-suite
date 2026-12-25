@@ -546,3 +546,34 @@ func TestElFormularioDeLaListaDeUnRango(t *testing.T) {
 		t.Errorf("se guarda %+v, quiere %+v", v, quiere)
 	}
 }
+
+// TestLaListaQueDependeDeOtra: `=INDIRECTO($A1)` da a cada celda la suya, y se guarda como la
+// entiende todo el mundo.
+func TestLaListaQueDependeDeOtra(t *testing.T) {
+	lz := conLibro(t, `{"active":0,"names":[{"name":"Fruta","ref":"=H!$D$1:$D$2"},{"name":"Verdura","ref":"=H!$E$1:$E$3"}],"sheets":[{"name":"H",`+
+		`"cells":{"A1":"Fruta","A2":"Verdura","A3":"Nada","D1":"pera","D2":"uva","E1":"col","E3":"col"}}]}`)
+	f := &formValidacion{tipo: "list", origen: "=INDIRECTO($A1)", estricta: true}
+	carga, ok := lz.cargaValidacion(f, "B1:B3")
+	if !ok || carga["formula"] != "=INDIRECT($A1)" || lz.origenMal("=INDIRECTO($A1)") {
+		t.Fatalf("%v %v", carga, ok)
+	}
+	b, _ := json.Marshal(carga)
+	lz.Mandar(CmdValAnadir, string(b))
+	for i, quiere := range [][]string{{"pera", "uva"}, {"col"}, nil} {
+		if v := lz.Libro.validacionEn(1, i); v == nil || !slices.Equal(v.Valores, quiere) {
+			t.Errorf("B%d: %+v, quiere %q", i+1, v, quiere)
+		}
+	}
+	for _, x := range []struct {
+		f     int
+		texto string
+		no    bool
+	}{{0, "uva", false}, {0, "col", true}, {1, "col", false}, {2, "lo que sea", false}} {
+		if _, no := lz.Libro.rechaza(1, x.f, x.texto); no != x.no {
+			t.Errorf("B%d «%s»: %v", x.f+1, x.texto, no)
+		}
+	}
+	if s := etiquetaValidacion(&editor.Contexto{}, lz.Libro.Validaciones()[0]); s != "INDIRECTO($A1)" {
+		t.Error(s)
+	}
+}

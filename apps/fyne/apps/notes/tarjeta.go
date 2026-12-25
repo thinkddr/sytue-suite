@@ -69,6 +69,8 @@ type Tarjeta struct {
 	SoloLectura bool
 	// Llenar es la vista de árbol: la tarjeta ocupa el panel entero.
 	Llenar bool
+	// Tamano es por cuánto se multiplica la letra del cuerpo (tamano_texto.go); 0, tal cual.
+	Tamano float32
 	// SinAcciones quita el «…»: es el `!soloLectura` de la web, que allí es solo «sin
 	// conexión». No es SoloLectura, que además se enciende cuando el documento no
 	// vuelve entero: una nota así se puede fijar, mover o etiquetar igual.
@@ -102,6 +104,12 @@ type Tarjeta struct {
 	AlImagen       func(img image.Image, alt string)
 	AlCopiarCodigo func(codigo string)
 	AlTitulo       func(slug string)
+	// AlCopiarTitulo copia el enlace a ese título: nil en un cuaderno cifrado y en la edición
+	// local. AlEstado filtra el cuaderno por un estado, y FiltroEstado es el que ya filtra.
+	AlCopiarTitulo func(slug string)
+	AlEstado       func(estado string)
+	FiltroEstado   string
+	filasIndice    []*filaDeIndice
 	Indice         bool
 	AlIndice       func()
 	AlAncho        func()
@@ -158,7 +166,9 @@ type Tarjeta struct {
 	// sobreRaya es el puntero en la raya pulsable: la fila sigue «encima» (su velo, su
 	// «…»), como el `:hover` de la web, que también vale sobre lo que hay dentro.
 	sobreRaya bool
-	mas       *botonMas
+	// raya es la última pintada en la columna de las marcas: la recoge su renderer.
+	raya *canvas.Rectangle
+	mas  *botonMas
 	// arrastre es dónde iría la tarjeta sin el recorte a cero: el `clientX - dx` de la
 	// web, que sigue al puntero aunque salga por la izquierda.
 	arrastre    fyne.Position
@@ -199,8 +209,8 @@ const (
 	// `rounded-lg`.
 	RellenoTarjeta = 3 * 0.25 * tema.Rem
 	HuecoTarjeta   = 1.5 * 0.25 * tema.Rem
-	// GlifoTarjeta es el `size={15}` del icono de tipo en la cabecera.
-	GlifoTarjeta = 15
+	// GlifoTarjeta es el `size={20}` del icono de tipo o el elegido, en la cabecera.
+	GlifoTarjeta = 20
 	// AnchoTarjetaLibre es el `note.width` por defecto del lienzo libre cuando el
 	// servicio no da ninguno.
 	AnchoTarjetaLibre = 260
@@ -210,14 +220,14 @@ const (
 
 // Las filas (`.notes-stream-note` de app.css): `px-2 py-1` sin borde y otro `py-1` en su
 // cabecera, que son los 8 px de `RellenoFilaY`; la cabecera en
-// `gap-2`, el glifo en su columna de `w-5` y el cuerpo con el `pl-7` que lo alinea con el
+// `gap-2`, el glifo en su columna de `size-6` y el cuerpo con el `pl-8` que lo alinea con el
 // título. La hoja de un árbol (`.notes-sheet`) es `px-4 py-6 sm:px-10 sm:py-8`, también sin borde.
 const (
 	RellenoFilaX      = 2 * 0.25 * tema.Rem
 	RellenoFilaY      = 2 * 0.25 * tema.Rem
 	HuecoFila         = 2 * 0.25 * tema.Rem
-	ColumnaGlifoFila  = 5 * 0.25 * tema.Rem
-	SangriaCuerpoFila = 7 * 0.25 * tema.Rem
+	ColumnaGlifoFila  = 6 * 0.25 * tema.Rem
+	SangriaCuerpoFila = 8 * 0.25 * tema.Rem
 	VinetaFila        = 1.5 * 0.25 * tema.Rem
 	SangriaSublista   = 1.75 * tema.Rem
 	RellenoHojaX      = 10 * 0.25 * tema.Rem // `sm:px-10` (40 px)
@@ -259,7 +269,7 @@ func (t *Tarjeta) margenY() float32 {
 	return RellenoTarjeta + tema.Borde
 }
 
-// sangriaPie es el `pl-7` del pie de una fila: las etiquetas van bajo el texto, no bajo
+// sangriaPie es el `pl-8` del pie de una fila: las etiquetas van bajo el texto, no bajo
 // el glifo.
 func (t *Tarjeta) sangriaPie() float32 {
 	if t.Diario {
@@ -520,6 +530,8 @@ type tarjetaRenderer struct {
 	pie     fyne.CanvasObject
 	objetos []fyne.CanvasObject
 	marca   *canvas.Rectangle
+	// raya es la marca de una cosa, que se aviva con la fila encima.
+	raya *canvas.Rectangle
 	// altos son los de MedidaTarjetaNota por ancho, de estas piezas.
 	altos map[float32]float32
 }
@@ -527,7 +539,9 @@ type tarjetaRenderer struct {
 func (r *tarjetaRenderer) rehacerHijos(v tema.Variante) {
 	t := r.t
 	r.altos = nil
+	t.raya = nil
 	r.izq, r.titulo, r.der, t.mas = t.cabecera(v)
+	r.raya = t.raya
 	if tx, ok := r.titulo.(*canvas.Text); ok {
 		r.tituloCompleto = tx.Text
 	}
@@ -578,15 +592,12 @@ func huecoTitulo(izq, der []pieza, interior, hueco float32) float32 {
 
 // Lo que la cabecera tiene a cada lado del título, y su desplazamiento vertical.
 //
-// `items-start`: todo va arriba, y el icono de tipo y la casilla llevan `mt-0.5`. La
-// casilla de la suite mide la caja de línea (19,25) con el cuadradito de 14 centrado, y
-// la de la tarjeta es un `<input class="mt-0.5 h-4 w-4">` suelto: se sube lo que
-// sobra para que el cuadradito caiga en los mismos 1,75.
+// `items-start`: todo va arriba, y el icono de tipo y la casilla llevan `mt-0.5`. En una fila
+// no: su columna mide lo que la primera línea.
 const (
-	bajaGlifoTarjeta  = 0.5 * 0.25 * tema.Rem
-	bajaCasillaTarjet = bajaGlifoTarjeta - (19.25-14)/2
-	// GlifoFijada es el `size={14}` de la chincheta de la cabecera.
-	GlifoFijada = 14
+	bajaGlifoTarjeta = 0.5 * 0.25 * tema.Rem
+	// GlifoFijada es el `size={16}` de la chincheta y el candado de la cabecera.
+	GlifoFijada = 16
 )
 
 // pieza es un objeto de la cabecera con su desplazamiento vertical.
@@ -606,6 +617,8 @@ func (t *Tarjeta) cabecera(v tema.Variante) (izq []pieza, titulo fyne.CanvasObje
 	}
 	izq = t.glifosCabecera(v)
 	titulo = t.titulo(v)
+	letra, _ := t.letraTitulo()
+	enPrimeraLinea := func(o fyne.CanvasObject) pieza { return pieza{o, (letra.Linea - o.MinSize().Height) / 2} }
 	switch {
 	case t.esSeparador():
 		// La raya a media altura de la línea, de lado a lado de lo que deja la cabecera.
@@ -625,13 +638,13 @@ func (t *Tarjeta) cabecera(v tema.Variante) (izq []pieza, titulo fyne.CanvasObje
 		if t.Diario {
 			tinta = "text-subtle"
 		}
-		der = append(der, pieza{Glifo(FijarD, GlifoFijada, tinta, v), 0})
+		der = append(der, enPrimeraLinea(Glifo(FijarD, GlifoFijada, tinta, v)))
 	}
 	if t.nota.Protegida() {
-		der = append(der, pieza{Icono(iconos.Candado, GlifoFijada, "text-subtle", v), 0})
+		der = append(der, enPrimeraLinea(Icono(iconos.Candado, GlifoFijada, "text-subtle", v)))
 	}
 	if t.Recordatorio != nil {
-		der = append(der, pieza{indicadorRecordatorio(t.tr, *t.Recordatorio, t.AlRecordatorio, v), 0})
+		der = append(der, enPrimeraLinea(indicadorRecordatorio(t.tr, *t.Recordatorio, t.AlRecordatorio, v)))
 	}
 	if t.Editor != nil {
 		// Ensanchar: `h-7 w-7 rounded-md`, el glifo de 14. No toma el foco, como el
@@ -719,7 +732,7 @@ func (t *Tarjeta) glifosCabecera(v tema.Variante) (izq []pieza) {
 		izq = append(izq, pieza{Glifo(GlifoPorNombre(t.nota.Icono), GlifoTarjeta, "primary-text", v), bajaGlifoTarjeta})
 	case t.nota.Tipo == "todo":
 		c := ui.NuevaCasilla("", func(marcada bool) { llamar1(t.AlMarcar, marcada) })
-		c.Marcada = t.nota.Marcada
+		c.Marcada, c.Lado = t.nota.Marcada, LadoCasilla
 		if t.Diario {
 			// Hecha, se apaga con su texto: lo terminado se retira, no se celebra
 			// (`accent-color: var(--sytue-text-subtle)` en `.notes-stream-glyph`).
@@ -728,16 +741,19 @@ func (t *Tarjeta) glifosCabecera(v tema.Variante) (izq []pieza) {
 		if t.SoloLectura || t.Bloqueada {
 			c.Disable()
 		}
-		izq = append(izq, pieza{c, bajaCasillaTarjet})
+		// Su caja mide la línea —y 44 con el dedo—: se sube lo que sobra, para que el
+		// cuadradito caiga donde los glifos.
+		izq = append(izq, pieza{c, bajaGlifoTarjeta - (c.MinSize().Height-LadoCasilla)/2})
 	default:
 		if d := GlifoDeTipo(t.nota.Tipo); d != "" {
 			izq = append(izq, pieza{Glifo(d, GlifoTarjeta, "text-subtle", v), bajaGlifoTarjeta})
 		}
 	}
 	if t.Diario {
-		// La columna fija de las marcas (`.notes-stream-glyph`, `h-6 w-5` centrada): cada
+		// La columna fija de las marcas (`.notes-stream-glyph`, `size-6` centrada): cada
 		// fila empieza por su marca en el mismo sitio, y un texto lleva la raya corta.
-		dentro := fyne.CanvasObject(raya(v))
+		t.raya = raya(v)
+		dentro := fyne.CanvasObject(t.raya)
 		switch {
 		case len(izq) > 0:
 			dentro = izq[0].o
@@ -746,9 +762,9 @@ func (t *Tarjeta) glifosCabecera(v tema.Variante) (izq []pieza) {
 			dentro = canvas.NewRectangle(color.NRGBA{})
 		case t.convertible():
 			// La raya de una cosa es su casilla por marcar: pulsarla la hace tarea.
-			dentro = t.rayaPulsable(v)
+			dentro = t.rayaPulsable(t.raya, v)
 		}
-		izq = []pieza{{container.New(&celdaGlifo{lado: ColumnaGlifoFila}, dentro), bajaGlifoTarjeta}}
+		izq = []pieza{{container.New(&celdaGlifo{lado: ColumnaGlifoFila}, dentro), (tema.TextoMD.Linea - ColumnaGlifoFila) / 2}}
 	}
 	return izq
 }
@@ -766,13 +782,14 @@ func (t *Tarjeta) convertible() bool {
 // en px para que no dependa del tamaño de la raíz).
 const LadoRayaPulsable = 24
 
-// rayaPulsable es la raya de una línea de texto hecha botón. Mide 24 y sobresale lo mismo
-// por cada lado de la columna de las marcas, que no se mueve (`celdaGlifo` lo centra a su
-// medida, el `margin-inline` negativo de la web). Al pasar por encima o con el foco, la
-// raya se vuelve la casilla vacía en la que se va a convertir, del tamaño de la de una
-// tarea; sin la transición de 120 ms, que Fyne no anima.
-func (t *Tarjeta) rayaPulsable(v tema.Variante) fyne.CanvasObject {
-	r, c := raya(v), casillaVacia(v)
+// rayaPulsable es la raya de una línea de texto hecha botón. Mide 24, lo que la columna de
+// las marcas. Al pasar por encima o con el foco, la raya se vuelve la casilla vacía en la que
+// se va a convertir, que es la misma pieza que la de una tarea; sin la transición de 120 ms,
+// que Fyne no anima.
+func (t *Tarjeta) rayaPulsable(r *canvas.Rectangle, v tema.Variante) fyne.CanvasObject {
+	sitio := canvas.NewRectangle(color.Transparent)
+	sitio.SetMinSize(fyne.NewSquareSize(LadoCasilla))
+	c := container.NewStack(sitio, container.NewWithoutLayout(casillaNativa(Adorno{An: LadoCasilla, Al: LadoCasilla}, v)...))
 	c.Hide()
 	rotulo := t.tr.T("note.toTodo", nil)
 	resumen := cmp.Or(resumenNota(t.nota.Titulo, t.nota.Contenido, 60), t.tr.T("note.new", nil))
@@ -780,7 +797,7 @@ func (t *Tarjeta) rayaPulsable(v tema.Variante) fyne.CanvasObject {
 	// medida al pasar de una a otra.
 	o := NuevaOpcion(rotulo+": "+resumen, container.New(&celdaGlifo{lado: LadoCasilla}, r, c),
 		func() { llamar0(t.AlConvertir) })
-	o.SinFondo, o.Radio = true, RadioCasilla
+	o.SinFondo, o.Radio = true, ui.RadioCasillaNativa
 	o.PX, o.PY = (LadoRayaPulsable-LadoCasilla)/2, (LadoRayaPulsable-LadoCasilla)/2
 	o.AlCambiarEstado(func() {
 		if o.Encima() || o.Enfocado() {
@@ -988,7 +1005,9 @@ func (t *Tarjeta) cuerpoContenido(v tema.Variante) fyne.CanvasObject {
 		if t.enLinea() {
 			letra = LetraLinea
 		}
-		p.Letra = &letra
+		p.Letra = new(letra.a(t.Tamano))
+	} else if t.Tamano != 0 && t.Tamano != 1 {
+		p.Letra = new(letraCuerpo.a(t.Tamano))
 	}
 	if n.Doc.Vacio() && !t.SoloLectura {
 		p.Marca = t.tr.T("note.placeholder", nil)
@@ -1052,10 +1071,12 @@ func (t *Tarjeta) enlaceExterno(url, rotulo string, v tema.Variante) fyne.Canvas
 	if t.Diario {
 		tinta = "text-muted"
 	}
-	fila := container.New(ui.Fila{Hueco: 1 * 0.25 * tema.Rem},
+	fila := container.New(filaCentro{hueco: 1 * 0.25 * tema.Rem},
 		Icono(iconos.FlechaArribaDerecha, GlifoFijada, tinta, v),
 		lineaTok(rotulo, tema.TextoBase, ui.Normal, tinta, v))
-	return NuevaOpcion(rotulo, fila, func() { llamar1(t.AlEnlace, url) })
+	o := NuevaOpcion(rotulo, fila, func() { llamar1(t.AlEnlace, url) })
+	o.SinFondo = true // en una fila no hay tarjeta debajo
+	return o
 }
 
 // esWeb dice si una dirección es http(s): una fila antigua o un `data.url` de otra ruta
@@ -1089,7 +1110,11 @@ func (t *Tarjeta) pie(v tema.Variante) fyne.CanvasObject {
 	if len(t.nota.Estados) > 0 {
 		out := make([]fyne.CanvasObject, 0, len(t.nota.Estados))
 		for _, e := range t.nota.Estados {
-			out = append(out, insigniaEstado(e, v))
+			o := insigniaEstado(e, v)
+			if t.AlEstado != nil && t.Editor == nil && !t.Bloqueada {
+				o = t.insigniaPulsable(e.StateID, e.Name, t.tr.T("tags.filterBy", nil), o, v)
+			}
+			out = append(out, o)
 		}
 		partes = append(partes, container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: len(out), Partir: true, SaltoFila: tema.Espacio(1)}, out...))
 	}
@@ -1283,6 +1308,10 @@ func (r *tarjetaRenderer) Refresh() {
 	}
 	r.aro.Pintar(v)
 	r.aro.Ver(t.enfocado)
+	if r.raya != nil {
+		r.raya.FillColor = tema.Color(map[bool]string{true: "text-muted", false: "text-subtle"}[t.encima || t.enfocado || t.Editor != nil], v)
+		r.raya.Refresh()
+	}
 	if t.mas == nil && t.quiereMas() {
 		r.ponerMas()
 	}
@@ -1345,7 +1374,7 @@ func veloLibreta(alfa float64, v tema.Variante) color.NRGBA {
 }
 
 const (
-	GlifoAsa = 14
+	GlifoAsa = 16
 	// AnchoAsaTactil es el `width: 1.5rem` (24 px) del asa de una fila en táctil
 	// (`.notes-stream-note > header > button.cursor-grab`, app.css), con 44 px de alto.
 	AnchoAsaTactil = 1.5 * tema.Rem

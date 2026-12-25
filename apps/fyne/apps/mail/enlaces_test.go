@@ -161,9 +161,9 @@ func TestUnMailtoDelCuerpoAbreElRedactor(t *testing.T) {
 	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
 	a := &abridorFalso{}
 	b.Abridor = a
-	b.abrirEnlace("mailto:ana@sytue.eu")
+	b.abrirEnlace("mailto:ana@sytue.eu?subject=Hola")
 	dialogoAbierto(t, w.Canvas())
-	if b.redaccion == nil || b.redaccion.r.B.Para != "ana@sytue.eu" || len(a.abiertas) != 0 {
+	if b.redaccion == nil || b.redaccion.r.B.Para != "ana@sytue.eu" || b.redaccion.r.B.Asunto != "Hola" || len(a.abiertas) != 0 {
 		t.Errorf("redactor %v, abiertas %q", b.redaccion != nil, a.abiertas)
 	}
 }

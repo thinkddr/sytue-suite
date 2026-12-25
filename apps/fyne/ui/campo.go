@@ -945,6 +945,30 @@ func (e *Entrada) Pegar(texto string) (inicio, fin int) {
 	return fin - utf8.RuneCountInString(texto), fin
 }
 
+// PosicionDelCursor es cuántas runas lleva delante.
+func (e *Entrada) PosicionDelCursor() int { return e.editor.CursorTextOffset() }
+
+// PonerCursor lo deja tras esas runas, o al final si no hay tantas.
+func (e *Entrada) PonerCursor(runas int) {
+	e.editor.PonerCursor(runas)
+	e.editor.Refresh()
+}
+
+// ElegirAntes deja seleccionadas esas letras, contadas desde `saltar` antes del cursor: lo que
+// se acaba de pegar con [Entrada.Pegar] y se espera que se cambie, como hace la web con
+// `setSelectionRange`.
+func (e *Entrada) ElegirAntes(saltar, letras int) {
+	izquierda, mayusculas := &fyne.KeyEvent{Name: fyne.KeyLeft}, &fyne.KeyEvent{Name: desktop.KeyShiftLeft}
+	for range saltar {
+		e.editor.Entry.TypedKey(izquierda)
+	}
+	e.editor.Entry.KeyDown(mayusculas)
+	for range letras {
+		e.editor.Entry.TypedKey(izquierda)
+	}
+	e.editor.KeyUp(mayusculas)
+}
+
 // textoAPegar es un portapapeles que solo tiene ese texto: el de `Pegar`.
 type textoAPegar string
 
@@ -956,8 +980,7 @@ func (textoAPegar) SetContent(string) {}
 // Notes), con el cursor donde la persona sigue escribiendo.
 func (e *Entrada) PonerTextoAlFinal(s string) {
 	e.PonerTexto(s)
-	e.editor.CursorRow, e.editor.CursorColumn = 0, len([]rune(s))
-	e.editor.Refresh()
+	e.editor.Entry.TypedKey(&fyne.KeyEvent{Name: fyne.KeyPageDown}) // al final también con varios renglones
 }
 
 // Requerida es el `required` del navegador al enviar: vacía, se marca `aria-invalid`,

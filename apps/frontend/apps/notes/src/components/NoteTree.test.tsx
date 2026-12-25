@@ -295,11 +295,11 @@ test('el título de cada fila sale tras un hueco de glifo, lo tenga o no', () =>
     ...element.querySelectorAll<HTMLButtonElement>('button[aria-current], li button'),
   ].filter((b) => b.textContent?.includes('Texto') || b.textContent?.includes('Tarea'));
   expect(botones.length).toBe(2);
-  // Lo primero del botón es el hueco del glifo (14 px): vacío en la nota de texto, con
+  // Lo primero del botón es el hueco del glifo (18 px): vacío en la nota de texto, con
   // el glifo de tarea en la otra. Detrás, en las dos, el bloque del título.
   for (const b of botones) {
     const primero = b.firstElementChild!;
     expect(primero.getAttribute('data-hueco-glifo')).toBe('');
-    expect(primero.classList.contains('w-3.5')).toBe(true);
+    expect(primero.classList.contains('w-4.5')).toBe(true);
   }
 });

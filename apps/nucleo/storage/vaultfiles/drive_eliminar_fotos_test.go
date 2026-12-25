@@ -205,27 +205,26 @@ func TestElSiguienteBorradoLimpiaLasMiniaturasDeAntes(t *testing.T) {
 	b.historiaEntera()
 }
 
-// Una carpeta que dos dispositivos cambiaron a la vez no se sabe cuál es: la foto se elimina
-// y lo de dentro se queda.
-func TestEliminarConLaCarpetaDeMiniaturasEnConflicto(t *testing.T) {
+// La carpeta de miniaturas que dos dispositivos cambiaron a la vez se une al escribir, y con
+// la foto se van las suyas. (Antes se quedaba con dos cabezas para siempre, y ellas dentro.)
+func TestEliminarTrasCambiarALaVezLaCarpetaDeMiniaturas(t *testing.T) {
 	b := nuevoBancoFotos(t)
 	foto := b.foto(b.fotos.ID, "una.jpg", 40)
 	miniaturas := b.carpetaDe(galeriacifrada.CarpetaGaleria, galeriacifrada.CarpetaMiniaturas)
 	otro, _ := b.otro()
 	b.bien(b.repo.Delete(t.Context(), api.DriveFolder, miniaturas))
 	b.medio.texto, b.medio.antesDePublicar = galeriacifrada.CarpetaMiniaturas, func() { b.bien(otro.Restore(t.Context(), api.DriveFolder, miniaturas)) }
-	_ = b.repo.Restore(t.Context(), api.DriveFolder, miniaturas)
+	b.bien(b.repo.Restore(t.Context(), api.DriveFolder, miniaturas))
 	cabezas := slices.DeleteFunc(b.historiaEntera().Heads, func(v storage.ObjectVersion) bool {
 		return !bytes.Contains(v.Commit.Metadata, []byte(`"`+galeriacifrada.CarpetaMiniaturas+`"`))
 	})
-	if len(cabezas) != 2 {
-		t.Fatalf("la prueba no dejó la carpeta en conflicto: %d cabezas", len(cabezas))
+	if b.medio.antesDePublicar != nil || len(cabezas) != 1 {
+		t.Fatalf("no se unió: %d cabezas", len(cabezas))
 	}
 	b.elimina(foto.ID)
-	if len(b.fake.Erases) != 1 {
-		t.Fatalf("%d peticiones", len(b.fake.Erases))
+	if hay := b.guardado(); len(b.fake.Erases) != 1 || len(hay) != 0 {
+		t.Fatalf("%d peticiones y queda %v", len(b.fake.Erases), hay)
 	}
-	objetoDe(t, b.bancoEliminar, foto.ID+".jpg") // sigue
 }
 
 // Algo de un tipo que esta versión no conoce puede estar usando el contenido de un fichero:

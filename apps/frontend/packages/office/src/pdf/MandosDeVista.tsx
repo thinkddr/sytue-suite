@@ -21,6 +21,7 @@ import { DialogoDeSello } from './DialogoDeSello';
 import { Dividir, Recomponer } from './DialogosDePaginas';
 import { sitioDeLaDireccion } from './destinos';
 import { mensajeDeError } from './errores';
+import { ExportarA } from './ExportarA';
 import { Franja } from './Franja';
 import { useFuentePdf } from './fuente';
 import { ImagenesDelDocumento } from './ImagenesDelDocumento';
@@ -36,6 +37,7 @@ import { RotulosDePagina } from './RotulosDePagina';
 import { Transiciones } from './Transiciones';
 import { paginaAlAbrir, type VistaPdf } from './vista';
 import {
+  acotarZoom,
   leerSitios,
   recordarSitio,
   seguirRastro,
@@ -77,7 +79,7 @@ export interface MandosDeVistaProps {
   onRestaurada: (version: number) => Promise<void>;
   /** Hay respuestas escritas en el formulario y sin guardar. */
   sinGuardar: boolean;
-  onImprimir: (paginas: number[] | undefined, ver: QueSeImprime) => void;
+  onImprimir: (paginas: number[] | undefined, ver: QueSeImprime, comoImagen: boolean) => void;
   /** Abrir el buscador, con lo que haya en `vista.busqueda`. */
   onBuscador: () => void;
 }
@@ -85,7 +87,7 @@ export interface MandosDeVistaProps {
 export function MandosDeVista(p: MandosDeVistaProps) {
   const { t, vista, contenido, scrollRef, herramienta, onHerramienta, onAviso } = p;
   const fuente = useFuentePdf(p.path);
-  const { bajada, setBajada, cortando, setCortando, giro, setGiro, hallazgos } = vista;
+  const { bajada, setBajada, cortando, setCortando, giro, girar, hallazgos } = vista;
 
   /* --- Seguir donde se dejó ------------------------------------------------ */
 
@@ -134,7 +136,7 @@ export function MandosDeVista(p: MandosDeVistaProps) {
             documento,
             pagina: p.paginaActual,
             ajuste: p.ajuste,
-            zoom: Math.min(8, Math.max(0.15, p.zoom)),
+            zoom: acotarZoom(p.zoom),
             ...(vista.columna ? { columna: true, letra: vista.letra } : {}),
           }),
         ),
@@ -191,11 +193,11 @@ export function MandosDeVista(p: MandosDeVistaProps) {
     id = requestAnimationFrame(paso);
     // Quien toca la hoja toma el mando.
     cont.addEventListener('wheel', parar, { passive: true });
-    cont.addEventListener('pointerdown', parar);
+    cont.addEventListener('pointerdown', parar, true);
     return () => {
       cancelAnimationFrame(id);
       cont.removeEventListener('wheel', parar);
-      cont.removeEventListener('pointerdown', parar);
+      cont.removeEventListener('pointerdown', parar, true);
     };
   }, [bajada, scrollRef, setBajada]);
 
@@ -203,10 +205,10 @@ export function MandosDeVista(p: MandosDeVistaProps) {
 
   // Anotar, seleccionar y censurar miden sobre la hoja derecha.
   useEffect(() => {
-    if (herramienta === 'mano') return;
+    if (herramienta === 'mano' || herramienta === 'ampliar') return;
     p.columna.aLaPagina();
     if (giro === 0) return;
-    setGiro(0);
+    girar(0);
     onAviso(t('pdf.view.straight'));
     // Solo al coger una herramienta: girar la vista ya suelta la que hubiera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -374,12 +376,14 @@ export function MandosDeVista(p: MandosDeVistaProps) {
       {vista.dialogo === 'paginas' && (
         <OrganizadorDePaginas {...comunes} svgs={p.svgs} onPedir={p.onPedir} />
       )}
-      {vista.dialogo === 'dividir' && <Dividir {...comunes} onHecho={onAviso} />}
+      {vista.dialogo === 'dividir' && (
+        <Dividir {...comunes} fuente={fuente} clave={p.clave} onHecho={onAviso} />
+      )}
       {vista.dialogo === 'recomponer' && <Recomponer {...comunes} nombre={p.nombre} />}
       {vista.dialogo === 'imprimir' && (
         <ImprimirPaginas
           t={t}
-          total={contenido.total}
+          hojas={contenido.paginas}
           actual={p.paginaActual}
           onImprimir={p.onImprimir}
           onCerrar={cerrar}
@@ -392,6 +396,18 @@ export function MandosDeVista(p: MandosDeVistaProps) {
           locale={p.locale}
           fuente={fuente}
           clave={p.clave}
+        />
+      )}
+      {(vista.dialogo === 'exportar' || vista.dialogo === 'enImagenes') && (
+        <ExportarA
+          t={t}
+          fuente={fuente}
+          clave={p.clave}
+          nombre={p.nombre}
+          hojas={contenido.paginas}
+          formato={vista.dialogo === 'enImagenes' ? 'png' : undefined}
+          onAviso={onAviso}
+          onCerrar={cerrar}
         />
       )}
       {vista.dialogo === 'recuento' && (

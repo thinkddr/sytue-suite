@@ -13,6 +13,35 @@
     { "escritas": "1.5", "total": 10, "son": null },
     { "escritas": "1-99999", "total": 99999, "son": null }
   ],
+  "pedidas": [
+    { "texto": "", "total": 3, "son": [1, 2, 3] },
+    { "texto": " 2 , 1 ", "total": 3, "son": [2, 1] },
+    { "texto": ":pares", "total": 5, "son": [2, 4] },
+    { "texto": ":impares", "total": 5, "son": [1, 3, 5] },
+    { "texto": " 5-2 : pares ", "total": 5, "son": [4, 2] },
+    { "texto": ":apaisadas", "total": 5, "son": [2, 3] },
+    { "texto": "3-5:verticales", "total": 5, "son": [4, 5] },
+    { "texto": "1:pares", "total": 5, "son": [] },
+    { "texto": "4:apaisadas", "total": 5, "son": [] },
+    {
+      "texto": ":apaisadas",
+      "total": 5,
+      "sinHojas": true,
+      "son": [1, 2, 3, 4, 5]
+    },
+    {
+      "texto": ":verticales",
+      "total": 5,
+      "sinHojas": true,
+      "son": [1, 2, 3, 4, 5]
+    },
+    { "texto": "1-3:apaisadas", "total": 6, "son": [1, 2, 3] },
+    { "texto": "1-3:verticales", "total": 6, "son": [1, 2, 3] },
+    { "texto": ":", "total": 5, "son": null },
+    { "texto": "1-5:primas", "total": 5, "son": null },
+    { "texto": "1-5:pares:pares", "total": 5, "son": null },
+    { "texto": "1-6:pares", "total": 5, "son": null }
+  ],
   "rangos": [
     { "paginas": [1, 2, 3, 5, 7, 8], "son": "1-3,5,7-8" },
     { "paginas": [3, 2, 1], "son": "3,2,1" },
@@ -69,6 +98,34 @@
       ],
       "cambia": true,
       "campos": { "op": "extraer", "paginas": "2,2-3", "grados": "0,90,0" }
+    },
+    {
+      "que": "dos al revés se intercambian",
+      "mostradas": 5,
+      "total": 5,
+      "pasos": [{ "invertir": [5, 2] }],
+      "cambia": true,
+      "campos": { "op": "extraer", "paginas": "1,5,3-4,2" }
+    },
+    {
+      "que": "varias al revés, cada una en el sitio de otra y con su giro",
+      "mostradas": 6,
+      "total": 7,
+      "pasos": [{ "girar": [2], "grados": 90 }, { "invertir": [1, 2, 4, 6] }],
+      "cambia": true,
+      "campos": {
+        "op": "extraer",
+        "paginas": "6,4,3,2,5,1,7",
+        "grados": "0,0,0,90,0,0,0"
+      }
+    },
+    {
+      "que": "una sola al revés es ella",
+      "mostradas": 2,
+      "total": 2,
+      "pasos": [{ "invertir": [1] }],
+      "cambia": false,
+      "campos": { "op": "extraer", "paginas": "1-2" }
     },
     {
       "que": "cuatro cuartos de vuelta son ninguno",
@@ -171,14 +228,77 @@
       "nuevo": "PARA ANA",
       "quedan": ["PARA ANA", "VISTO"]
     },
-    { "lista": ["VISTO"], "nuevo": "   ", "quedan": ["VISTO"] }
+    { "lista": ["VISTO"], "nuevo": "   ", "quedan": ["VISTO"] },
+    {
+      "lista": ["VISTO"],
+      "nuevo": "a  b\n\n c ",
+      "quedan": ["a b\nc", "VISTO"]
+    }
+  ],
+  "sellosGuardados": [
+    { "de": ["VISTO", "", 3, null], "son": [{ "texto": "VISTO" }] },
+    {
+      "de": [
+        { "texto": "Recibido [N.º]", "fecha": true },
+        { "otro": 1 },
+        "VISTO"
+      ],
+      "son": [
+        { "texto": "Recibido [N.º]", "fecha": true },
+        { "texto": "VISTO" }
+      ]
+    },
+    {
+      "de": [
+        { "texto": "Cuño", "imagen": "data:image/png;base64,iVBORw==" },
+        { "texto": "Foto", "imagen": "data:image/jpeg;base64,/9j/" },
+        { "texto": "Ajena", "imagen": "https://ejemplo.invalid/x.png" },
+        { "texto": "Dibujo", "imagen": "data:image/svg+xml;base64,PHN2Zz4=" }
+      ],
+      "son": [
+        { "texto": "Cuño", "imagen": "data:image/png;base64,iVBORw==" },
+        { "texto": "Foto", "imagen": "data:image/jpeg;base64,/9j/" }
+      ]
+    },
+    { "de": { "a": 1 }, "son": [] }
   ],
   "textoDeSello": [
-    { "partes": ["PAGADO", "", ""], "es": "PAGADO" },
+    { "texto": "PAGADO", "es": "PAGADO" },
     {
-      "partes": ["PAGADO", "Ana Pérez", "22/12/2026"],
-      "es": "PAGADO · Ana Pérez · 22/12/2026"
-    }
+      "texto": "  PAGADO ",
+      "debajo": ["Ana Pérez", "", "22/12/2026"],
+      "es": "PAGADO\nAna Pérez · 22/12/2026"
+    },
+    {
+      "texto": "RECIBIDO\n\n N.º  [ N.º de entrada ], [Servicio] y otra vez [N.º de entrada]",
+      "pregunta": ["N.º de entrada", "Servicio"],
+      "datos": { "N.º de entrada": " 1234\n/26 ", "Servicio": " " },
+      "debajo": ["9:05"],
+      "es": "RECIBIDO\nN.º 1234 /26, [Servicio] y otra vez 1234 /26\n9:05"
+    },
+    {
+      "texto": "[a] [] [ ] [b\nc] [[d]]",
+      "pregunta": ["a", "d"],
+      "datos": { "a": "[d]", "d": "$&" },
+      "es": "[d] [] [ ] [b\nc] [$&]"
+    },
+    { "texto": "1\n2\n3\n4\n5\n[6]", "es": "1\n2\n3\n4\n5" },
+    {
+      "texto": "[N.º   de entrada] [constructor]",
+      "pregunta": ["N.º de entrada", "constructor"],
+      "datos": { "N.º de entrada": "7" },
+      "es": "7 [constructor]"
+    },
+    { "texto": " \n ", "debajo": ["Ana"], "es": "Ana" }
+  ],
+  "recuadros": [
+    { "zoom": 1, "de": [100, 100], "a": [500, 400], "es": [100, 100, 400, 300], "queda": 2 },
+    { "zoom": 1.5, "de": [500, 400], "a": [300, 100], "es": [300, 100, 200, 300], "queda": 3 },
+    { "zoom": 1, "de": [700, 500], "a": [2000, -90], "es": [700, 0, 100, 500], "queda": 1.2 },
+    { "zoom": 1, "de": [10, 20], "a": [110, 20], "es": [10, 20, 100, 0], "queda": 8 },
+    { "zoom": 8, "de": [0, 0], "a": [400, 300], "es": [0, 0, 400, 300], "queda": 8 },
+    { "zoom": 1, "de": [50, 50], "a": [53, 47], "es": [50, 47, 3, 3], "queda": 0 },
+    { "zoom": 1, "de": [50, 50], "a": [54, 50], "es": [50, 50, 4, 0], "queda": 8 }
   ],
   "margenes": [
     {
@@ -190,12 +310,45 @@
       "caja": [10, 20, 610, 820],
       "zona": [60.26, 20, 700, 819],
       "son": "50.3,0,0,1"
+    },
+    {
+      "caja": [10, 20, 610, 820],
+      "rotacion": 90,
+      "zona": [11, 22, 607, 816],
+      "son": "2,3,4,1"
+    },
+    {
+      "caja": [10, 20, 610, 820],
+      "rotacion": 180,
+      "zona": [11, 22, 607, 816],
+      "son": "3,4,1,2"
+    },
+    {
+      "caja": [10, 20, 610, 820],
+      "rotacion": 270,
+      "zona": [11, 22, 607, 816],
+      "son": "4,1,2,3"
     }
+  ],
+  "anchos": [
+    { "caja": [100, 40, 300, 20], "pagina": [500, 800], "giro": 0, "va": [100, 400] },
+    { "caja": [100, 40, 300, 20], "pagina": [500, 800], "giro": 90, "va": [740, 760] },
+    { "caja": [100, 40, 300, 20], "pagina": [500, 800], "giro": 180, "va": [100, 400] },
+    { "caja": [50, 40, 300, 20], "pagina": [500, 800], "giro": 180, "va": [150, 450] },
+    { "caja": [100, 40, 300, 20], "pagina": [500, 800], "giro": 270, "va": [40, 60] }
+  ],
+  "zooms": [
+    { "porCiento": 100, "zoom": 1.3333333, "acotado": 1.3333333 },
+    { "porCiento": 75, "zoom": 1, "acotado": 1 },
+    { "porCiento": 6400, "zoom": 85.3333333, "acotado": 8 },
+    { "porCiento": 8, "zoom": 0.1066667, "acotado": 0.15 }
   ],
   "constantes": {
     "bajada": [12, 24, 40, 64, 100],
     "voz": [0.75, 1, 1.25, 1.5, 2],
     "porHoja": [2, 4, 6, 8, 9, 16],
+    "zooms": [50, 75, 100, 125, 150, 200, 400],
+    "paso": 10,
     "papeles": [
       [595.28, 841.89],
       [841.89, 1190.55],
@@ -205,12 +358,48 @@
     ]
   },
   "poster": [
-    { "pagina": [595, 842], "escala": 1.8, "papel": [595, 842], "solape": 14, "hojas": 4 },
-    { "pagina": [595, 842], "escala": 2, "papel": [595, 842], "solape": 0, "hojas": 8 },
-    { "pagina": [1191, 842], "escala": 1, "papel": [595, 842], "solape": 14, "hojas": 4 },
-    { "pagina": [559, 806], "escala": 1, "papel": [595, 842], "solape": 0, "hojas": 1 },
-    { "pagina": [1248.3333333333335, 100], "escala": 1.2, "papel": [792, 792], "solape": 14, "hojas": 2 },
-    { "pagina": [100, 100], "escala": 1, "papel": [595, 842], "solape": 14, "hojas": 1 }
+    {
+      "pagina": [595, 842],
+      "escala": 1.8,
+      "papel": [595, 842],
+      "solape": 14,
+      "hojas": 4
+    },
+    {
+      "pagina": [595, 842],
+      "escala": 2,
+      "papel": [595, 842],
+      "solape": 0,
+      "hojas": 8
+    },
+    {
+      "pagina": [1191, 842],
+      "escala": 1,
+      "papel": [595, 842],
+      "solape": 14,
+      "hojas": 4
+    },
+    {
+      "pagina": [559, 806],
+      "escala": 1,
+      "papel": [595, 842],
+      "solape": 0,
+      "hojas": 1
+    },
+    {
+      "pagina": [1248.3333333333335, 100],
+      "escala": 1.2,
+      "papel": [792, 792],
+      "solape": 14,
+      "hojas": 2
+    },
+    {
+      "pagina": [100, 100],
+      "escala": 1,
+      "papel": [595, 842],
+      "solape": 14,
+      "hojas": 1
+    }
   ],
   "capas": [
     {
@@ -341,5 +530,177 @@
     { "papel": "sepia", "color": "#000000", "es": "#000000" },
     { "papel": "sepia", "color": "#80ff00", "es": "#7aec00" },
     { "papel": "normal", "color": "#123456", "es": "#123456" }
-  ]
+  ],
+  "indice": {
+    "_": "Un marcador: un punto por nivel, su nombre, + si está desplegado y @ con su página (0, ninguna).",
+    "cambios": [
+      { "hacer": "bajar", "lista": "A B C", "i": 0, "queda": "B A C", "va": 1 },
+      {
+        "hacer": "bajar",
+        "lista": "A+ .a .b B .c C",
+        "i": 0,
+        "queda": "B .c A+ .a .b C",
+        "va": 2
+      },
+      { "hacer": "bajar", "lista": "A+ .a B", "i": 1, "queda": null },
+      { "hacer": "bajar", "lista": "A B", "i": 1, "queda": null },
+      {
+        "hacer": "subir",
+        "lista": "A+ .a B+ .b ..c C",
+        "i": 2,
+        "queda": "B+ .b ..c A+ .a C",
+        "va": 0
+      },
+      {
+        "hacer": "subir",
+        "lista": "A+ .a ..b .c",
+        "i": 3,
+        "queda": "A+ .c .a ..b",
+        "va": 1
+      },
+      { "hacer": "subir", "lista": "A+ .a B", "i": 1, "queda": null },
+      { "hacer": "subir", "lista": "A B", "i": 0, "queda": null },
+      {
+        "hacer": "sangrar",
+        "lista": "A B+ .b C",
+        "i": 1,
+        "queda": "A+ .B+ ..b C",
+        "va": 1
+      },
+      {
+        "hacer": "sangrar",
+        "lista": "A .a B",
+        "i": 2,
+        "queda": "A+ .a .B",
+        "va": 2
+      },
+      {
+        "hacer": "sangrar",
+        "lista": "A+ .a ..b .c",
+        "i": 3,
+        "queda": "A+ .a+ ..b ..c",
+        "va": 3
+      },
+      { "hacer": "sangrar", "lista": "A+ .a", "i": 1, "queda": null },
+      { "hacer": "sangrar", "lista": "A B", "i": 0, "queda": null },
+      {
+        "hacer": "sacar",
+        "lista": "A+ .a ..b .c",
+        "i": 1,
+        "queda": "A+ a+ .b .c",
+        "va": 1
+      },
+      {
+        "hacer": "sacar",
+        "lista": "A+ .a ..b",
+        "i": 1,
+        "queda": "A+ a .b",
+        "va": 1
+      },
+      {
+        "hacer": "sacar",
+        "lista": "A+ .a+ ..b ..c .d",
+        "i": 2,
+        "queda": "A+ .a+ .b+ ..c .d",
+        "va": 2
+      },
+      {
+        "hacer": "sacar",
+        "lista": "A+ .a ..b B",
+        "i": 1,
+        "queda": "A+ a .b B",
+        "va": 1
+      },
+      { "hacer": "sacar", "lista": "A", "i": 0, "queda": null },
+      {
+        "hacer": "quitar",
+        "lista": "A .a ..b B",
+        "i": 0,
+        "queda": "B",
+        "va": 0
+      },
+      {
+        "hacer": "quitar",
+        "lista": "A+ .a ..b B",
+        "i": 0,
+        "queda": "a .b B",
+        "va": 0
+      },
+      {
+        "hacer": "quitar",
+        "lista": "A+ .a+ ..b ..c .d",
+        "i": 1,
+        "queda": "A+ .b .c .d",
+        "va": 1
+      },
+      { "hacer": "quitar", "lista": "A", "i": 0, "queda": "", "va": 0 },
+      {
+        "hacer": "anadir 3",
+        "lista": "A@1 B@5",
+        "queda": "A@1 N@3 B@5",
+        "va": 1
+      },
+      {
+        "hacer": "anadir 3",
+        "lista": "A@1 .a@4 B@5",
+        "queda": "A+@1 .N@3 .a@4 B@5",
+        "va": 1
+      },
+      {
+        "hacer": "anadir 3",
+        "lista": "A@1 .a@3 B@3 C@9",
+        "queda": "A@1 .a@3 B@3 N@3 C@9",
+        "va": 3
+      },
+      {
+        "hacer": "anadir 3",
+        "lista": "A@1 .a@2 B@5",
+        "queda": "A+@1 .a@2 .N@3 B@5",
+        "va": 2
+      },
+      {
+        "hacer": "anadir 1",
+        "lista": "W@0 A@2",
+        "queda": "N@1 W@0 A@2",
+        "va": 0
+      },
+      { "hacer": "anadir 1", "lista": "", "queda": "N@1", "va": 0 }
+    ],
+    "soltar": [
+      { "lista": "A B C", "i": 2, "en": 0, "parte": "antes", "nivel": 0, "queda": "C A B", "va": 0 },
+      { "lista": "A+ .a B", "i": 2, "en": 1, "parte": "antes", "nivel": 0, "queda": "A+ .B .a", "va": 1 },
+      { "lista": "A+ .a+ ..b B", "i": 3, "en": 0, "parte": "antes", "nivel": 0, "queda": "B A+ .a+ ..b", "va": 0 },
+      { "lista": "A .a B C", "i": 3, "en": 0, "parte": "detras", "nivel": 0, "queda": "A .a C B", "va": 2 },
+      { "lista": "A+ .a B", "i": 2, "en": 0, "parte": "detras", "nivel": 0, "queda": "A+ .B .a", "va": 1 },
+      { "lista": "A+ ..a B", "i": 2, "en": 0, "parte": "detras", "nivel": 0, "queda": "A+ ..B ..a", "va": 1 },
+      { "lista": "A+ .a B C", "i": 3, "en": 1, "parte": "detras", "nivel": 0, "queda": "A+ .a C B", "va": 2 },
+      { "lista": "A+ .a B C", "i": 3, "en": 1, "parte": "detras", "nivel": 1, "queda": "A+ .a .C B", "va": 2 },
+      { "lista": "A+ .a B C", "i": 3, "en": 1, "parte": "detras", "nivel": 5, "queda": "A+ .a .C B", "va": 2 },
+      { "lista": "A+ .a+ ..b ..c .d C", "i": 5, "en": 3, "parte": "detras", "nivel": 0, "queda": "A+ .a+ ..b ..c .C .d", "va": 4 },
+      { "lista": "A+ .a .b B", "i": 2, "en": 1, "parte": "detras", "nivel": 0, "queda": "A+ .a b B", "va": 2 },
+      { "lista": "A+ .a B", "i": 1, "en": 0, "parte": "detras", "nivel": 0, "queda": "A+ a B", "va": 1 },
+      { "lista": "A+ .B+ ..b C", "i": 2, "en": 1, "parte": "detras", "nivel": 1, "queda": "A+ .B+ .b C", "va": 2 },
+      { "lista": "A .a B+ .b C", "i": 2, "en": 0, "parte": "dentro", "nivel": 0, "queda": "A+ .a .B+ ..b C", "va": 2 },
+      { "lista": "A B", "i": 0, "en": 1, "parte": "dentro", "nivel": 0, "queda": "B+ .A", "va": 1 },
+      { "lista": "A .a ..b B", "i": 3, "en": 1, "parte": "dentro", "nivel": 0, "queda": "A+ .a+ ..b ..B", "va": 3 },
+      { "lista": "A+ .a B", "i": 0, "en": 1, "parte": "dentro", "nivel": 0, "queda": null },
+      { "lista": "A+ .a B", "i": 0, "en": 0, "parte": "antes", "nivel": 0, "queda": null }
+    ],
+    "seVen": [
+      { "lista": "A+ .a ..b .c B", "son": [0, 1, 3, 4] },
+      { "lista": "A .a ..b B", "son": [0, 3] },
+      { "lista": "A+ .a+ ..b", "son": [0, 1, 2] },
+      { "lista": "", "son": [] }
+    ],
+    "pagina": [
+      { "lista": "A@1 .a@3 B@3 C@9", "pagina": 3, "es": 1 },
+      { "lista": "A@1 .a@3 B@3 C@9", "pagina": 4, "es": 2 },
+      { "lista": "A@1 .a@3 B@3 C@9", "pagina": 20, "es": 3 },
+      { "lista": "A@2", "pagina": 1, "es": -1 },
+      { "lista": "W@0 A@1", "pagina": 1, "es": 1 },
+      { "lista": "W@0", "pagina": 1, "es": -1 },
+      { "lista": "A@5 B@2 C@3", "pagina": 4, "es": 2 },
+      { "lista": "A@3 B@2", "pagina": 4, "es": 0 }
+    ]
+  }
 }

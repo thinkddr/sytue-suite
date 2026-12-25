@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Cómo se está mirando el documento: el papel de noche o sepia, el giro de la vista, lo
- * hallado al buscar, el estilo con que se dibuja, por dónde se ha pasado y qué se puede
+ * hallado al buscar, con qué dibuja cada herramienta, por dónde se ha pasado y qué se puede
  * deshacer. Nada de esto está en el PDF ni sale en lo que se descarga o se imprime.
  *
  * Va por contexto para que la cinta, los paneles y las hojas lo lean sin llenar `PdfApp`
@@ -13,9 +13,9 @@ import { createContext } from 'preact';
 import { useCallback, useContext, useRef, useState } from 'preact/hooks';
 import { brand, themeColors } from '@sytue/config';
 import { haySuperposicionAbierta, preguntarEnEditor } from '@sytue/ui';
-import type { DocsT } from '../i18n';
+import type { DocsKey, DocsT } from '../i18n';
 import { fijarPersona, guardar, leer } from '../editor/recuerdos';
-import { colorARGB, rectEnSVG, type AnotacionNueva, type Contenido, type Pagina } from './api';
+import { rectEnSVG, type Contenido, type Pagina } from './api';
 import { SIN_BUSQUEDA, type Busqueda, type TandaBuscada } from './busqueda';
 import type { ZonaEncontrada } from './censurarBusqueda';
 import type { FuentePdf } from './fuente';
@@ -24,8 +24,26 @@ import type { SitioDeImprenta } from './imprenta';
 import type { Medidas } from './marcasDeRellenar';
 import { CUADRICULA, iman, vistaDeReglas, type Eje, type Guia, type VistaDeReglas } from './reglas';
 import { useVentanas } from './ventanas';
+import {
+  alCoger,
+  conTrazo,
+  guardarSeguir,
+  guardarTrazos,
+  leerSeguir,
+  leerTrazos,
+  trazoDe,
+  type Trazo,
+  type Trazos,
+} from './trazoDeHerramienta';
 import { crearTintas } from './vistaEnTintas';
-import { leerSitios, saltar, SIN_RASTRO, type ModoDeLectura, type Rastro } from './visor';
+import {
+  leerSitios,
+  saltar,
+  SIN_RASTRO,
+  type ModoDeLectura,
+  type Rastro,
+  type SelloPuesto,
+} from './visor';
 
 export const MODOS_DE_LECTURA: readonly ModoDeLectura[] = ['normal', 'sepia', 'noche'];
 
@@ -35,6 +53,8 @@ export type DialogoDeVista =
   | 'recomponer'
   | 'rotulos'
   | 'imagenes'
+  | 'exportar'
+  | 'enImagenes'
   | 'resumen'
   | 'imprimir'
   | 'recuento'
@@ -51,18 +71,8 @@ export type AccionDeVista =
   | 'hallazgoAnterior'
   | 'buscarEnVarios'
   | 'columna'
-  | 'comentarios';
-
-/** Con qué opacidad se dibuja, en tanto por ciento, y de qué color se rellena («» no). */
-export interface EstiloDeTrazo {
-  /** El resaltador deja leer lo de debajo: tiene la suya. */
-  resaltar: number;
-  resto: number;
-  relleno: string;
-}
-
-/** Las formas cerradas, que son las que se rellenan. */
-export const SE_RELLENAN = ['rectangulo', 'elipse', 'poligono', 'nube'];
+  | 'comentarios'
+  | 'soloLaHoja';
 
 /** Lo hallado al buscar y por cuál se va. */
 export interface Hallazgos {
@@ -109,6 +119,16 @@ export const AUMENTOS = [2, 3, 4, 6, 8];
 const CERCA = 6;
 
 /** `documento`: del que se recuerda el sitio; vacío, no se apunta. */
+/** Lo del diálogo de recortar, que se cierra para dibujar la zona en la hoja. */
+export interface Recorte {
+  /** «izquierda,abajo,derecha,arriba», en puntos. */
+  margenes: string;
+  /** Cuál de las cajas de la página; vacío, la de lo que se ve. */
+  caja: string;
+  paginas: string;
+}
+export const RECORTE: Recorte = { margenes: '20,20,20,20', caja: '', paginas: '' };
+
 export function useVistaPdf(persona: string, documento: string) {
   // Lo recordado es de quien mira, y se lee al montar: la persona, antes que nada.
   useState(() => fijarPersona(persona));
@@ -126,9 +146,11 @@ export function useVistaPdf(persona: string, documento: string) {
   const [columna, setColumna] = useState(sitio?.columna === true);
   const [letra, setLetra] = useState(sitio?.letra ?? 1);
   const [dialogo, setDialogo] = useState<DialogoDeVista | null>(null);
+  /** Lo que se ha pedido por su nombre dentro del diálogo o el panel que se abre (`llevarA`). */
+  const [apartado, setApartado] = useState<DocsKey | null>(null);
   /** Los comentarios, fuera de la vista: en el documento siguen. */
   const [sinComentarios, setSinComentarios] = useState(false);
-  /** Lo que se señala en una página, desde el panel de imprenta. */
+  /** Lo que se señala en una página, desde los paneles de imprenta y de acciones. */
   const [senalado, setSenalado] = useState<SitioDeImprenta | null>(null);
   /** Lo de ver las páginas como saldrán impresas. */
   const [tintas] = useState(crearTintas);
@@ -139,14 +161,16 @@ export function useVistaPdf(persona: string, documento: string) {
     lista: [],
     cual: 0,
   });
-  const [estilo, setEstilo] = useState<EstiloDeTrazo>({ resaltar: 40, resto: 100, relleno: '' });
+  /** Con qué dibuja cada herramienta, y si sigue puesta tras comentar. */
+  const [trazos, setTrazos] = useState(leerTrazos);
+  const [seguir, setSeguir] = useState(leerSeguir);
   const [rastro, setRastro] = useState<Rastro>(SIN_RASTRO);
   const [presentando, setPresentando] = useState(false);
   /** Cuál de `VELOCIDADES_DE_BAJADA`, si el documento está bajando solo. */
   const [bajada, setBajada] = useState<number | null>(null);
   /** Se está dibujando en la hoja la zona que se queda al recortar. */
   const [cortando, setCortando] = useState(false);
-  const [margenes, setMargenes] = useState('20,20,20,20');
+  const [recorte, setRecorte] = useState(RECORTE);
   const [reglas, setReglas] = useState<VistaDeReglas>(() => vistaDeReglas(leer('pdfReglas')));
   const [guias, setGuias] = useState<Guia[]>([]);
   const ultimaGuia = useRef(0);
@@ -162,7 +186,8 @@ export function useVistaPdf(persona: string, documento: string) {
     /** Lo que se dijo al hacerlo: junto a eso se ofrece deshacerlo. */
     aviso: string;
   } | null>(null);
-  const [sello, setSello] = useState<{ responder: (v: string | null) => void } | null>(null);
+  const [sello, setSello] = useState<{ responder: (v: SelloPuesto | null) => void } | null>(null);
+  const [soloLaHoja, setSoloLaHoja] = useState(false);
   const acciones = useRef<Partial<Record<AccionDeVista, () => void>>>({});
 
   const anotarCambio = useCallback(async (fuente: FuentePdf, aviso: string) => {
@@ -177,17 +202,17 @@ export function useVistaPdf(persona: string, documento: string) {
 
   /** A qué tamaño se han dejado las marcas de rellenar. */
   const medidasDeMarca = useRef<Medidas>({});
-  const conEstilo = useCallback(
-    (a: AnotacionNueva, conFondo = true): AnotacionNueva => ({
-      ...a,
-      opacidad: (a.tipo === 'resaltado' ? estilo.resaltar : estilo.resto) / 100,
-      ...(conFondo && estilo.relleno !== '' && SE_RELLENAN.includes(a.tipo)
-        ? { color_interior: colorARGB(estilo.relleno) }
-        : {}),
-    }),
-    [estilo],
-  );
+  const elDe = useCallback((h: string) => trazoDe(trazos, h), [trazos]);
+  const cambiarTrazos = (nuevos: Trazos) => {
+    setTrazos(nuevos);
+    guardarTrazos(nuevos);
+  };
 
+  const girar = (nuevo: number) => {
+    if (nuevo === giro) return;
+    ventanas.anclar();
+    setGiro(nuevo);
+  };
   const deLado = giro % 180 !== 0;
   const paso = reglas.cuadricula ? CUADRICULA[reglas.unidad].paso : 0;
   return {
@@ -197,11 +222,14 @@ export function useVistaPdf(persona: string, documento: string) {
       guardar('pdfModo', m === 'normal' ? null : m);
     },
     papel: PAPEL[modo],
+    /** El modo lectura: ni la cinta ni el panel. */
+    soloLaHoja,
+    setSoloLaHoja,
     documento,
     sitio,
     ventanas,
     giro,
-    setGiro,
+    girar,
     /** La página como se ve, para calcular el zoom que cabe. */
     girada: <T extends { ancho: number; alto: number }>(p: T): T =>
       deLado ? { ...p, ancho: p.alto, alto: p.ancho } : p,
@@ -221,6 +249,8 @@ export function useVistaPdf(persona: string, documento: string) {
     cambiarLetra: (delta: number) => setLetra((n) => acotarLetra(n + delta)),
     dialogo,
     setDialogo,
+    apartado,
+    setApartado,
     senalado,
     setSenalado,
     tintas,
@@ -231,9 +261,17 @@ export function useVistaPdf(persona: string, documento: string) {
     setHallazgos,
     sinComentarios,
     setSinComentarios,
-    estilo,
-    setEstilo,
-    conEstilo,
+    trazoDe: elDe,
+    ponerTrazo: (h: string, cambio: Partial<Trazo>) => cambiarTrazos(conTrazo(trazos, h, cambio)),
+    cogida: (h: string) => {
+      const suyos = alCoger(trazos, h);
+      if (suyos !== trazos) cambiarTrazos(suyos);
+    },
+    seguir,
+    ponerSeguir: (si: boolean) => {
+      setSeguir(si);
+      guardarSeguir(si);
+    },
     medidasDeMarca,
     rastro,
     setRastro,
@@ -248,8 +286,8 @@ export function useVistaPdf(persona: string, documento: string) {
     setBajada,
     cortando,
     setCortando,
-    margenes,
-    setMargenes,
+    recorte,
+    ponerRecorte: (algo: Partial<Recorte>) => setRecorte((antes) => ({ ...antes, ...algo })),
     lupa,
     setLupa,
     /** «Elegir varios»: cada toque suma o quita, como con Mayús (`ElegirVarios`). */
@@ -263,7 +301,7 @@ export function useVistaPdf(persona: string, documento: string) {
     reglas,
     ponerReglas: (cambia: Partial<VistaDeReglas>) => {
       // Se mide sobre la hoja derecha.
-      setGiro(0);
+      if (cambia.finas === undefined) girar(0);
       const v = { ...reglas, ...cambia };
       setReglas(v);
       guardar('pdfReglas', v);
@@ -301,7 +339,7 @@ export function useVistaPdf(persona: string, documento: string) {
     sello,
     /** Qué sello se pone: lo pregunta su diálogo, que recuerda los propios. */
     pedirSello: () =>
-      new Promise<string | null>((responder) => {
+      new Promise<SelloPuesto | null>((responder) => {
         setSello({
           responder: (v) => {
             setSello(null);
@@ -328,12 +366,15 @@ export const VistaContext = createContext<VistaPdf | null>(null);
 export const useVista = (): VistaPdf | null => useContext(VistaContext);
 
 /** El sello que se pide desde la hoja; sin el diálogo montado, el campo de siempre. */
-export const pedirSello = (vista: VistaPdf | null, t: DocsT): Promise<string | null> =>
+export const pedirSello = (vista: VistaPdf | null, t: DocsT): Promise<SelloPuesto | null> =>
   vista
     ? vista.pedirSello()
-    : preguntarEnEditor({ mensaje: t('pdf.prompt.stamp'), valor: t('pdf.stamp.default') });
+    : preguntarEnEditor({
+        mensaje: t('pdf.prompt.stamp'),
+        valor: t('pdf.stamp.default'),
+      }).then((texto) => (texto?.trim() ? { texto } : null));
 
-/** Lo que señala el panel de imprenta, enmarcado. */
+/** Lo que señalan los paneles de imprenta y de acciones, enmarcado. */
 export function Senalado({ pagina }: { pagina: Pagina }) {
   const s = useVista()?.senalado;
   if (!s?.rect || s.pagina !== pagina.numero - 1) return null;

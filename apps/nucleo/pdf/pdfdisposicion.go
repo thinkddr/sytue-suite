@@ -4,6 +4,7 @@
 package pdf
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -43,20 +44,43 @@ func IntercalarPDF(doc, otro *PDFDoc, invertir bool) ([]byte, error) {
 	return e.Bytes()
 }
 
-// PartirPaginasPDF parte en dos las páginas `elegidas` —sin decirlas, las apaisadas— por
-// `corte`, de 0 a 1 del ancho COMO SE VE. Con `derecha` la mitad derecha va delante, como se
-// lee en hebreo o en árabe. Cada mitad es la página entera con otra /CropBox: como al
-// recortar, lo de fuera se esconde y no se borra.
-func PartirPaginasPDF(doc *PDFDoc, elegidas []int, corte float64, derecha bool) ([]byte, error) {
+// CorteDePaginas es cómo se parte una página: en cuántas columnas y en cuántas filas.
+type CorteDePaginas struct {
+	Columnas, Filas int
+	// Corte es por dónde se corta el lado que se parte en dos, de 0 a 1 de lo que mide COMO SE VE;
+	// sin decirlo, por la mitad. En tres o más, los trozos son iguales.
+	Corte float64
+	// Derecha empieza por la derecha, como se lee en hebreo o en árabe.
+	Derecha bool
+}
+
+const (
+	// maxTrozosPorLado: con más, cada trozo de una hoja corriente mide menos de dos dedos.
+	maxTrozosPorLado = 10
+	// maxTrozosDePagina son las páginas que salen de las partidas, como mucho.
+	maxTrozosDePagina = 10_000
+)
+
+// PartirPaginasPDF parte las páginas `elegidas`. Sin decirlas son todas, salvo al partir en dos a
+// lo ancho, que son las apaisadas: es como salen de un escáner las de un libro. Cada trozo es la
+// página entera con otra /CropBox: como al recortar, lo de fuera se esconde y no se borra.
+func PartirPaginasPDF(doc *PDFDoc, elegidas []int, corte CorteDePaginas) ([]byte, error) {
+	if min(corte.Columnas, corte.Filas) < 1 || max(corte.Columnas, corte.Filas) > maxTrozosPorLado || corte.Columnas*corte.Filas == 1 {
+		return nil, inputError(fmt.Sprintf("A page is split into 1 to %d columns and rows, and at least two pieces.", maxTrozosPorLado))
+	}
+	dobles := corte.Columnas == 2 && corte.Filas == 1
 	if len(elegidas) == 0 {
 		for i := range doc.NumPaginas() {
-			if p, err := doc.Pagina(i); err == nil && p.Ancho > p.Alto {
+			if p, err := doc.Pagina(i); err == nil && (!dobles || p.Ancho > p.Alto) {
 				elegidas = append(elegidas, i)
 			}
 		}
 	}
 	if len(elegidas) == 0 {
 		return nil, inputError("No page is wider than it is tall: give the pages to split.")
+	}
+	if len(elegidas)*corte.Columnas*corte.Filas > maxTrozosDePagina {
+		return nil, inputError(fmt.Sprintf("Splitting these pages would give more than %d.", maxTrozosDePagina))
 	}
 	e := NuevoEnsambladorPDF()
 	e.base = doc
@@ -73,46 +97,62 @@ func PartirPaginasPDF(doc *PDFDoc, elegidas []int, corte float64, derecha bool) 
 		if err != nil {
 			return nil, err
 		}
-		izq, der := mitadesDePagina(p, corte)
-		primera, segunda := izq, der
-		if derecha {
-			primera, segunda = der, izq
-		}
-		deUna, deOtra := doc.repartirAnotaciones(p, primera)
-		if err := e.anadirMitad(doc, i, primera, deUna, true); err != nil {
-			return nil, err
-		}
-		if err := e.anadirMitad(doc, i, segunda, deOtra, false); err != nil {
-			return nil, err
+		quedan := arrayResuelto(doc, p.dict["Annots"])
+		trozos := corte.trozos(p)
+		for k, caja := range trozos {
+			suyas := quedan
+			// Lo que no cae en ninguno se queda con el último.
+			if k < len(trozos)-1 {
+				suyas, quedan = doc.repartirAnotaciones(quedan, caja)
+			}
+			if err := e.anadirTrozo(doc, i, caja, suyas, k == 0); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return e.Bytes()
 }
 
-// mitadesDePagina son la izquierda y la derecha de lo que se ve, en el espacio de la página:
-// en una girada, el ancho que se ve es el alto del papel.
-func mitadesDePagina(p PDFPagina, corte float64) (izq, der [4]float64) {
-	c := p.Caja
-	izq, der = c, c
-	switch p.Rotacion {
-	case 90:
-		y := c[1] + corte*(c[3]-c[1])
-		izq[3], der[1] = y, y
-	case 180:
-		x := c[2] - corte*(c[2]-c[0])
-		izq[0], der[2] = x, x
-	case 270:
-		y := c[3] - corte*(c[3]-c[1])
-		izq[1], der[3] = y, y
-	default:
-		x := c[0] + corte*(c[2]-c[0])
-		izq[2], der[0] = x, x
+// trozos son los de una página, de izquierda a derecha y de arriba abajo, en su espacio: en una
+// girada, el ancho que se ve es el alto del papel.
+func (c CorteDePaginas) trozos(p PDFPagina) [][4]float64 {
+	por := func(i, n int) float64 {
+		if n == 2 && i == 1 {
+			return cmp.Or(c.Corte, 0.5)
+		}
+		return float64(i) / float64(n)
 	}
-	return izq, der
+	out := make([][4]float64, 0, c.Columnas*c.Filas)
+	for f := range c.Filas {
+		for k := range c.Columnas {
+			if c.Derecha {
+				k = c.Columnas - 1 - k
+			}
+			out = append(out, parteQueSeVe(p, por(k, c.Columnas), por(f, c.Filas), por(k+1, c.Columnas), por(f+1, c.Filas)))
+		}
+	}
+	return out
 }
 
-// anadirMitad añade la página `i` recortada a `caja`, con sus anotaciones.
-func (e *PDFEnsamblador) anadirMitad(doc *PDFDoc, i int, caja [4]float64, anots pdfArray, primera bool) error {
+// parteQueSeVe pasa al espacio de la página una parte de lo que se ve: de x0 a x1 desde la izquierda
+// y de y0 a y1 desde arriba, de 0 a 1.
+func parteQueSeVe(p PDFPagina, x0, y0, x1, y1 float64) [4]float64 {
+	c := p.Caja
+	x := func(f float64) float64 { return c[0] + f*(c[2]-c[0]) }
+	y := func(f float64) float64 { return c[1] + f*(c[3]-c[1]) }
+	switch p.Rotacion {
+	case 90:
+		return [4]float64{x(y0), y(x0), x(y1), y(x1)}
+	case 180:
+		return [4]float64{x(1 - x1), y(y0), x(1 - x0), y(y1)}
+	case 270:
+		return [4]float64{x(1 - y1), y(1 - x1), x(1 - y0), y(1 - x0)}
+	}
+	return [4]float64{x(x0), y(1 - y1), x(x1), y(1 - y0)}
+}
+
+// anadirTrozo añade la página `i` recortada a `caja`, con sus anotaciones.
+func (e *PDFEnsamblador) anadirTrozo(doc *PDFDoc, i int, caja [4]float64, anots pdfArray, primera bool) error {
 	if err := e.anadirPagina(doc, i, 0, opcionesPagina{annots: anots}); err != nil {
 		return err
 	}
@@ -133,12 +173,11 @@ func (e *PDFEnsamblador) anadirMitad(doc *PDFDoc, i int, caja [4]float64, anots 
 	return nil
 }
 
-// repartirAnotaciones separa las de la página según caigan dentro de `caja` o fuera. Una
+// repartirAnotaciones separa las de una página según caigan dentro de `caja` o fuera. Una
 // respuesta y una ventana de texto van con su nota, estén donde estén dibujadas.
-func (d *PDFDoc) repartirAnotaciones(p PDFPagina, caja [4]float64) (dentro, fuera pdfArray) {
+func (d *PDFDoc) repartirAnotaciones(anots pdfArray, caja [4]float64) (dentro, fuera pdfArray) {
 	// Vacías y no nil: nil en opcionesPagina es «déjalas como están».
 	dentro, fuera = pdfArray{}, pdfArray{}
-	anots, _ := d.resolver(p.dict["Annots"]).(pdfArray)
 	for _, a := range anots {
 		dict, ok := d.resolver(a).(pdfDict)
 		if !ok {

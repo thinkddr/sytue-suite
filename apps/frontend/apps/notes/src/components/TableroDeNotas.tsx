@@ -11,7 +11,6 @@ import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import {
   Button,
-  Dropdown,
   EmptyState,
   Icon,
   IconButton,
@@ -27,6 +26,7 @@ import { resumenNota, terminada } from '../client/diario.js';
 import { extracto } from '../client/extracto.js';
 import { columnasDe, estadoDe } from '../client/tablero.js';
 import { Glyph } from './glyphs.js';
+import { MenuDeAcciones } from './MenuDeAcciones.js';
 
 /** Lo que hay que mover el puntero para que sea arrastrar y no pulsar. */
 const UMBRAL = 4;
@@ -173,7 +173,7 @@ export function TableroDeNotas({
                           onPointerCancel={arrastre.onPointerCancel}
                           onLostPointerCapture={arrastre.onLostPointerCapture}
                         >
-                          <Glyph name="drag" size={14} />
+                          <Glyph name="drag" size={16} />
                         </IconButton>
                       )}
                       <button
@@ -196,7 +196,7 @@ export function TableroDeNotas({
                         ) : null}
                       </button>
                       {soloLectura ? null : (
-                        <Dropdown
+                        <MenuDeAcciones
                           class="shrink-0"
                           align="end"
                           label={`${t('common.more')}: ${nombre}`}
@@ -221,7 +221,7 @@ export function TableroDeNotas({
                                 {t('board.moveTo', { name: x.nombre })}
                               </MenuItem>
                             ))}
-                        </Dropdown>
+                        </MenuDeAcciones>
                       )}
                     </li>
                   );

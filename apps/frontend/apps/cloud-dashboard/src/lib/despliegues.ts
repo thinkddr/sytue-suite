@@ -23,6 +23,35 @@ export function marcarProduccionActual(list: Deployment[]): Deployment[] {
 }
 
 /**
+ * El historial cargado más otra página. Cada página marca SU producción viva; de las
+ * dos vale la más reciente. Lo que ya estaba no se repite.
+ */
+export function unirHistorial(
+  arriba: readonly Deployment[],
+  abajo: readonly Deployment[],
+): Deployment[] {
+  const vistos = new Set(arriba.map((d) => d.id));
+  let viva = false;
+  return [...arriba, ...abajo.filter((d) => !vistos.has(d.id))].map((d) => {
+    if (!d.current) return d;
+    if (viva) return { ...d, current: false };
+    viva = true;
+    return d;
+  });
+}
+
+/** Lo cargado más allá de la primera página, que es la única que se vuelve a pedir. */
+export function masAlla(
+  cargados: readonly Deployment[],
+  primera: readonly Deployment[],
+): Deployment[] {
+  const ultimo = primera.at(-1);
+  const corte = ultimo ? cargados.findIndex((d) => d.id === ultimo.id) : -1;
+  // Si la primera página ya no llega a lo cargado hay un hueco: se vuelve a empezar.
+  return corte < 0 ? [] : cargados.slice(corte + 1);
+}
+
+/**
  * El verbo que admite una fila, o null si no admite ninguno.
  *
  * - Una preview lista se PUBLICA (crea una producción con su imagen).
@@ -87,6 +116,9 @@ export interface MetricasEntrega {
   ultimaProduccion: string | null;
 }
 
+/** Cuántos despliegues trae cada página. */
+export const TOPE_DESPLIEGUES = 30;
+
 const DIA_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -109,9 +141,10 @@ export function metricasDeEntrega(list: Deployment[], ahora: number): MetricasEn
 
   const fechas = list.map((d) => Date.parse(d.createdAt)).filter((n) => Number.isFinite(n));
   const masVieja = fechas.length > 0 ? Math.min(...fechas) : ahora;
-  // Al menos un día de ventana: con todo hecho hoy, «7 por semana» por dos
-  // despliegues de esta mañana sería una cifra inventada.
-  const semanas = Math.max(1, (ahora - masVieja) / DIA_MS) / 7;
+  // Al menos una semana de ventana: dos despliegues de esta mañana son dos, no «14 por
+  // semana». Salvo con la lista llena, que entonces lo de antes existe y no se ve.
+  const minimo = list.length >= TOPE_DESPLIEGUES ? 1 : 7;
+  const semanas = Math.max(minimo, (ahora - masVieja) / DIA_MS) / 7;
 
   const duraciones = list
     .map((d) => d.durationSec)
@@ -162,7 +195,8 @@ export function peticionDeReintento(
   };
 }
 
-const enCurso = (d: Deployment): boolean => d.status === 'building' || d.status === 'queued';
+/** Si aún no ha terminado: es lo que se puede cancelar. */
+export const enCurso = (d: Deployment): boolean => d.status === 'building' || d.status === 'queued';
 
 /** Si queda algo por terminar: mientras lo haya, el panel consulta. */
 export const hayEnCurso = (list: readonly Deployment[]): boolean => list.some(enCurso);

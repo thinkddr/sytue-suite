@@ -6,6 +6,7 @@ package photos
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 
@@ -87,18 +88,56 @@ func conFiltro(r api.Receta, f Filtro) api.Receta {
 	return r
 }
 
-// historial es la receta que se edita y los pasos deshechos, que son los que se pueden
-// rehacer.
+// historial es la receta que se edita y lo deshecho, que es lo que se puede rehacer.
 type historial struct {
 	receta    api.Receta
-	deshechos []api.PasoReceta
+	deshechos []deshecho
+	// juntos son los cambios de varios pasos (un filtro, el ajuste automático, Sytue AI):
+	// se deshacen de una vez.
+	juntos []cambioJunto
+}
+
+// deshecho es un paso o, si se deshizo un cambio de varios a la vez, la receta que dejaba.
+type deshecho struct {
+	paso   api.PasoReceta
+	entera *api.Receta
+}
+
+type cambioJunto struct{ antes, despues api.Receta }
+
+// pasosDeMas son cuántos pasos de `a` no están en `b`.
+func pasosDeMas(a, b api.Receta) (n int) {
+	for _, p := range a.Pasos {
+		if !slices.ContainsFunc(b.Pasos, func(q api.PasoReceta) bool {
+			return p.Tipo == q.Tipo && p.Eje == q.Eje && maps.Equal(p.Params, q.Params)
+		}) {
+			n++
+		}
+	}
+	return n
 }
 
 // editar es un cambio nuevo: lo deshecho antes ya no se puede rehacer.
-func (h historial) editar(r api.Receta) historial { return historial{receta: r} }
+func (h historial) editar(r api.Receta) historial {
+	if r.Igual(h.receta) {
+		return h
+	}
+	juntos := h.juntos
+	if pasosDeMas(r, h.receta) > 1 || pasosDeMas(h.receta, r) > 1 {
+		juntos = append(slices.Clone(juntos), cambioJunto{antes: h.receta, despues: r})
+	}
+	return historial{receta: r, juntos: juntos}
+}
 
-// deshacer quita el último paso de la receta y lo guarda para rehacerlo.
+// deshacer quita lo último —un paso, o los de un cambio de varios— y lo guarda para
+// rehacerlo.
 func (h historial) deshacer() historial {
+	for _, j := range slices.Backward(h.juntos) {
+		if j.despues.Igual(h.receta) {
+			entera := j.despues
+			return historial{receta: j.antes, deshechos: append(slices.Clone(h.deshechos), deshecho{entera: &entera}), juntos: h.juntos}
+		}
+	}
 	n := len(h.receta.Pasos)
 	if n == 0 {
 		return h
@@ -106,7 +145,7 @@ func (h historial) deshacer() historial {
 	r := h.receta.Clonar()
 	paso := r.Pasos[n-1]
 	r.Pasos = r.Pasos[:n-1]
-	return historial{receta: r, deshechos: append(slices.Clone(h.deshechos), paso)}
+	return historial{receta: r, deshechos: append(slices.Clone(h.deshechos), deshecho{paso: paso}), juntos: h.juntos}
 }
 
 func (h historial) rehacer() historial {
@@ -114,14 +153,22 @@ func (h historial) rehacer() historial {
 	if n == 0 {
 		return h
 	}
-	return historial{receta: conPaso(h.receta, h.deshechos[n-1]), deshechos: slices.Clone(h.deshechos[:n-1])}
+	d, r := h.deshechos[n-1], h.receta
+	if d.entera != nil {
+		r = *d.entera
+	} else {
+		r = conPaso(r, d.paso)
+	}
+	return historial{receta: r, deshechos: slices.Clone(h.deshechos[:n-1]), juntos: h.juntos}
 }
 
 // restablecer quita todos los pasos, que también se pueden rehacer uno a uno.
 func (h historial) restablecer() historial {
-	pasos := h.receta.Clonar().Pasos
-	slices.Reverse(pasos)
-	return historial{receta: api.RecetaVacia(), deshechos: append(slices.Clone(h.deshechos), pasos...)}
+	deshechos := slices.Clone(h.deshechos)
+	for _, p := range slices.Backward(h.receta.Clonar().Pasos) {
+		deshechos = append(deshechos, deshecho{paso: p})
+	}
+	return historial{receta: api.RecetaVacia(), deshechos: deshechos, juntos: h.juntos}
 }
 
 // pegarAjustes pega en `destino` los de `copiada`. Solo el color: el recorte, el giro, el

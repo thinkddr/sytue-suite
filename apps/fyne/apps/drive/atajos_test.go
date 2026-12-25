@@ -421,6 +421,59 @@ func TestLosAtajosSiguenTrasMarcarConUnClic(t *testing.T) {
 	}
 }
 
+// TestElTecladoSeleccionaYActuaSobreElFoco: con las flechas se llega a un fichero; Mayús
+// amplía la selección, y F2 y Supr valen para él sin marcarlo antes.
+//
+// VISTO EN ROJO (2026-12-24): la lista enfocada se quedaba con F2, Supr, Escape y las
+// letras de los atajos, y Mayús + ↓ solo movía el resalte.
+func TestElTecladoSeleccionaYActuaSobreElFoco(t *testing.T) {
+	conMayus := false
+	mayus = func() bool { return conMayus }
+	t.Cleanup(func() { mayus = ui.Mayus })
+	for _, rejilla := range []bool{false, true} {
+		p, c := pantallaConAtajos(t, &servicioAtajos{})
+		p.explor.Rejilla = rejilla
+		p.Repintar()
+		esperar()
+		p.win.Canvas().Capture()
+		siguiente, anterior := fyne.KeyDown, fyne.KeyUp
+		if rejilla {
+			siguiente, anterior = fyne.KeyRight, fyne.KeyLeft
+			c.Focus(p.explor.tarjetas[0].objeto.(fyne.Focusable))
+		} else {
+			c.Focus(p.explor.filas)
+		}
+		pulsa := func(conMay bool, k fyne.KeyName, quiero ...string) {
+			t.Helper()
+			conMayus = conMay
+			teclaComoElDriver(c, k)
+			esperar()
+			if got := marcadosDe(p); !slices.Equal(got, quiero) && len(got)+len(quiero) > 0 {
+				t.Errorf("rejilla=%v: con %s (Mayús %v) quedan marcados %q, no %q", rejilla, k, conMay, got, quiero)
+			}
+		}
+		orden := p.explor.EnOrden()
+		pulsa(true, siguiente, orden[0].ID, orden[1].ID)
+		pulsa(true, siguiente, orden[0].ID, orden[1].ID, orden[2].ID)
+		pulsa(true, anterior, orden[0].ID, orden[1].ID)
+		pulsa(false, fyne.KeyEscape)
+		if el, ok := p.explor.conFoco(); !ok || el.ID != orden[1].ID {
+			t.Fatalf("rejilla=%v: el foco no sigue en el segundo: %+v", rejilla, el)
+		}
+		teclaComoElDriver(c, fyne.KeyF2)
+		if got := dialogoEncima(c); got == "" {
+			t.Errorf("rejilla=%v: F2 con el foco en «%s» no renombra", rejilla, orden[1].Nombre)
+		}
+		ui.Descartar(c)
+		if !p.AtajoTecla(&fyne.KeyEvent{Name: fyne.KeyDelete}) {
+			t.Errorf("rejilla=%v: Supr no tira el que tiene el foco", rejilla)
+		}
+		if p.AtajoTecla(&fyne.KeyEvent{Name: fyne.KeyDelete}) {
+			t.Errorf("rejilla=%v: mantener Supr sigue tirando", rejilla)
+		}
+	}
+}
+
 // TestSuprMantenidaNoRepiteLaPapelera: el driver repite la tecla mientras se mantiene;
 // con un solo elemento, la primera pulsación lo manda y la siguiente ya no encuentra nada.
 //

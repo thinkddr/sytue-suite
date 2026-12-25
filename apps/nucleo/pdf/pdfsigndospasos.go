@@ -107,6 +107,9 @@ func PrepararFirmaPDF(doc *PDFDoc, opts OpcionesFirma, cadena []*x509.Certificat
 	if err != nil {
 		return nil, err
 	}
+	if opts, err = doc.conCopias(opts); err != nil {
+		return nil, err
+	}
 
 	// Un documento con código de integridad (pdfmac.go) lo lleva dentro de la
 	// firma, y calcularlo pide la clave del fichero, que no viaja en lo preparado:

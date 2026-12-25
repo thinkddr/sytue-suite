@@ -478,7 +478,10 @@ func tieneLayout(o fyne.CanvasObject, es func(fyne.Layout) bool) bool {
 // concatenar una «s».
 func TestElRecuentoUsaElPluralDelIdioma(t *testing.T) {
 	v := vistaDePrueba(t, nil)
-	uno, varias := Recuento(v, "albums.count", 1), Recuento(v, "albums.count", 21)
+	uno, varias := Recuento(v, "gallery.photoCount", 1), Recuento(v, "gallery.photoCount", 21)
+	if uno != "1 foto" {
+		t.Errorf("de una foto dice %q", uno)
+	}
 	if uno == varias {
 		t.Errorf("«1» y «21» dan el mismo texto (%q): el plural no se está aplicando", uno)
 	}
@@ -884,11 +887,12 @@ func TestLosAlbumesVanDeDosEnDosEnUnTelefono(t *testing.T) {
 	}
 }
 
-// TestElVeloDelRecorteOscureceTambienElPanel: el `shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]`
-// del marco no lo recorta nadie en la web y oscurece también la cabecera y el panel, no
-// solo el hueco del lienzo. Se mira un punto del panel y otro de la cabecera: con el
-// recorte, el papel al 45 %.
-func TestElVeloDelRecorteOscureceTambienElPanel(t *testing.T) {
+// TestElVeloDelRecorteNoPasaDeLaFoto: como el `overflow-hidden` de MarcoDelRecorte.tsx,
+// oscurece la foto fuera del marco y deja encendidos la cabecera, el panel (donde está
+// «Aplicar el recorte») y el resto del lienzo.
+//
+// VISTO EN ROJO con el velo de antes, que se salía 9999 px del lienzo.
+func TestElVeloDelRecorteNoPasaDeLaFoto(t *testing.T) {
 	v := vistaDePrueba(t, nil)
 	pinta := func(recortando bool) image.Image {
 		l := NuevoLienzoEditor()
@@ -898,12 +902,16 @@ func TestElVeloDelRecorteOscureceTambienElPanel(t *testing.T) {
 		return pintaPantalla(t, nil, PantallaEditor(v, Editor{Foto: fotosDePrueba(1)[0], Receta: api.RecetaVacia(), Lienzo: l}))
 	}
 	claro, oscuro := pinta(false), pinta(true)
-	for _, p := range []image.Point{{1250, 780}, {640, 5}} {
-		c, o := px(claro, p.X, p.Y), px(oscuro, p.X, p.Y)
-		want := color.NRGBA{R: uint8(float32(c.R)*0.45 + 0.5), G: uint8(float32(c.G)*0.45 + 0.5), B: uint8(float32(c.B)*0.45 + 0.5), A: 255}
-		if !cerca(o, want) {
-			t.Errorf("en %v, con el recorte, hay %v y el velo al 55 %% sobre %v daría %v", p, o, c, want)
+	for _, p := range []image.Point{{1250, 780}, {640, 5}, {4, 400}} {
+		if c, o := px(claro, p.X, p.Y), px(oscuro, p.X, p.Y); !cerca(o, c) {
+			t.Errorf("en %v, fuera de la foto, había %v y con el recorte hay %v", p, c, o)
 		}
+	}
+	// La foto, de 600×400, va centrada en los 960×752 del lienzo; el marco, en su mitad.
+	c, o := px(claro, 200, 300), px(oscuro, 200, 300)
+	want := color.NRGBA{R: uint8(float32(c.R)*0.45 + 0.5), G: uint8(float32(c.G)*0.45 + 0.5), B: uint8(float32(c.B)*0.45 + 0.5), A: 255}
+	if !cerca(o, want) {
+		t.Errorf("en la foto, fuera del marco, hay %v y el velo al 55 %% sobre %v daría %v", o, c, want)
 	}
 }
 

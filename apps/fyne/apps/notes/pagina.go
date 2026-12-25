@@ -5,7 +5,6 @@ package notes
 
 import (
 	"fmt"
-	"image/color"
 	"math"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -117,30 +117,44 @@ func enVozBajaTodos(objs []fyne.CanvasObject) []fyne.CanvasObject {
 }
 
 // Las medidas de la marca de una línea (`.notes-stream-bullet`, `.notes-capture-kind-*`):
-// la raya de una cosa, 10 × 1,5 con los extremos redondos, y la casilla de una tarea, 16
-// con esquinas de 4 y su borde de 1,5.
+// la raya de una cosa, 16 × 2 con los extremos redondos, y la casilla de una tarea, 20. Con 10
+// y 15 no se distinguía qué era cada fila. En la captura y en las líneas de Semana, Días y
+// «Este día» van a su escala.
 var (
-	AnchoRaya    = tema.Espacio(2.5)
-	GruesoRaya   = float32(1.5)
-	LadoCasilla  = tema.Espacio(4)
-	RadioCasilla = float32(4)
-	BordeCasilla = float32(1.5)
+	AnchoRaya         = tema.Espacio(4)
+	GruesoRaya        = float32(2)
+	LadoCasilla       = tema.Espacio(5)
+	BordeCasilla      = float32(1.5)
+	AnchoRayaMenor    = tema.Espacio(3.5)
+	LadoCasillaMenor  = tema.Espacio(4.5)
+	RadioCasillaMenor = float32(4)
 )
 
-// raya es la marca de una cosa: la raya corta, en `border-strong`.
+// GlifoLista es el glifo que dice qué es una nota en listas, resultados y diálogos.
+const GlifoLista = 18
+
+// raya es la marca de una cosa: la raya corta, en `text-subtle`.
 func raya(v tema.Variante) *canvas.Rectangle {
-	r := canvas.NewRectangle(tema.Color("border-strong", v))
+	r := canvas.NewRectangle(tema.Color("text-subtle", v))
 	r.CornerRadius = GruesoRaya / 2
 	r.SetMinSize(fyne.NewSize(AnchoRaya, GruesoRaya))
 	return r
 }
 
-// casillaVacia es la casilla de una tarea sin marcar, solo su borde.
-func casillaVacia(v tema.Variante) *canvas.Rectangle {
-	c := canvas.NewRectangle(color.Transparent)
-	c.StrokeColor, c.StrokeWidth, c.CornerRadius = tema.Color("border-strong", v), BordeCasilla, RadioCasilla
-	c.SetMinSize(fyne.NewSize(LadoCasilla, LadoCasilla))
-	return c
+// rayaMenor es la raya de la captura y de las líneas de otros días.
+func rayaMenor(v tema.Variante) *canvas.Rectangle {
+	r := raya(v)
+	r.SetMinSize(fyne.NewSize(AnchoRayaMenor, GruesoRaya))
+	return r
+}
+
+// casillaVacia es la casilla sin marcar de esos mismos sitios. El trazo va a caballo del canto:
+// se mete medio para que mida lo que la marcada.
+func casillaVacia(v tema.Variante) fyne.CanvasObject {
+	c := canvas.NewRectangle(tema.Color("surface", v))
+	c.StrokeColor, c.StrokeWidth, c.CornerRadius = tema.Color("border-strong", v), BordeCasilla, RadioCasillaMenor
+	c.SetMinSize(fyne.NewSquareSize(LadoCasillaMenor - BordeCasilla))
+	return container.New(ui.MargenXY(BordeCasilla/2, BordeCasilla/2), c)
 }
 
 // ladoAro es el `size-3.5` del aro de progreso.
@@ -169,21 +183,48 @@ func arco(fraccion float64) string {
 // aroProgreso es el progreso de las tareas (`.notes-ring`): un aro de 14 px en `primary`
 // mientras quedan tareas y en `success` con el recuento en `success-text` al completarlas.
 func aroProgreso(hechas, total int, v tema.Variante) fyne.CanvasObject {
-	completo := total > 0 && hechas >= total
-	colorArco := tema.Color("primary", v)
 	tintaTexto, pesoTexto := "text-subtle", ui.Normal
-	if completo {
-		colorArco = tema.Color("success", v)
+	if total > 0 && hechas >= total {
 		tintaTexto, pesoTexto = "success-text", ui.Medio
+	}
+	return container.New(filaCentro{hueco: tema.Espacio(1.5)}, trazoProgreso(hechas, total, v),
+		lineaTok(strconv.Itoa(hechas)+"/"+strconv.Itoa(total), tema.TextoXS, pesoTexto, tintaTexto, v))
+}
+
+// trazoProgreso es el aro solo.
+func trazoProgreso(hechas, total int, v tema.Variante) fyne.CanvasObject {
+	colorArco := tema.Color("primary", v)
+	if total > 0 && hechas >= total {
+		colorArco = tema.Color("success", v)
 	}
 	capas := []fyne.CanvasObject{iconos.TrazoDeRuta(arco(1), ladoAro, tema.Color("border", v)).Objeto()}
 	if hechas > 0 {
 		capas = append(capas, iconos.TrazoDeRuta(arco(float64(hechas)/float64(total)), ladoAro, colorArco).Objeto())
 	}
-	aro := container.New(&lado{l: ladoAro}, capas...)
-	return container.New(filaCentro{hueco: tema.Espacio(1.5)}, aro,
-		lineaTok(strconv.Itoa(hechas)+"/"+strconv.Itoa(total), tema.TextoXS, pesoTexto, tintaTexto, v))
+	return container.New(&lado{l: ladoAro}, capas...)
 }
+
+// aroCompacto es el aro sin su recuento, que lleva en el nombre.
+type aroCompacto struct {
+	widget.BaseWidget
+	aro    fyne.CanvasObject
+	rotulo string
+}
+
+func nuevoAroCompacto(aro fyne.CanvasObject, rotulo string) *aroCompacto {
+	a := &aroCompacto{aro: aro, rotulo: rotulo}
+	a.ExtendBaseWidget(a)
+	return a
+}
+
+// CreateRenderer pinta el aro y nada más.
+func (a *aroCompacto) CreateRenderer() fyne.WidgetRenderer { return widget.NewSimpleRenderer(a.aro) }
+
+// AccessibilityLabel es el recuento, dicho entero.
+func (a *aroCompacto) AccessibilityLabel() string { return a.rotulo }
+
+// AccessibilityRole: se lee, no se pulsa.
+func (a *aroCompacto) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
 
 // lado es una caja cuadrada con sus hijos apilados dentro.
 type lado struct{ l float32 }
@@ -348,7 +389,7 @@ func filasDeCarga(n, lineas int) fyne.CanvasObject {
 	return container.New(ui.Margen{Izq: -tema.Espacio(2), Der: -tema.Espacio(2)}, ui.NuevasFilasEsqueleto(n, ui.SinDelantero, lineas))
 }
 
-// celdaFila es la columna fija del glifo de una fila (`.notes-stream-glyph`, `w-5`).
+// celdaFila es la columna fija del glifo de una fila (`.notes-stream-glyph`, `size-6`).
 func celdaFila(dentro fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(&celdaGlifo{lado: ColumnaGlifoFila}, dentro)
 }
@@ -358,7 +399,7 @@ func celdaFila(dentro fyne.CanvasObject) fyne.CanvasObject {
 func glifoDeHit(tipo string, v tema.Variante) fyne.CanvasObject {
 	if tipo == "todo" || tipo == "link" {
 		if d := GlifoDeTipo(tipo); d != "" {
-			return celdaFila(Glifo(d, 14, "text-subtle", v))
+			return celdaFila(Glifo(d, GlifoLista, "text-subtle", v))
 		}
 	}
 	return celdaFila(raya(v))

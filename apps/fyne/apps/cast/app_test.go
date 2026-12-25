@@ -32,12 +32,14 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
 	tema.FormaDeLosGuardianes()
+	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	// Lo visto (reanudar.go) nunca va a la carpeta de la suite de quien corre las pruebas.
 	if dir, err := os.MkdirTemp("", "cast-reanudar-"); err == nil {
 		carpetaReanudar = func() (string, error) { return dir, nil }

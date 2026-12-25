@@ -71,6 +71,12 @@ func ApplyAnnotationOperation(doc *PDFDoc, input AnnotationOperationInput) ([]by
 			return nil, err
 		}
 		return BorrarTrazosPDF(doc, passes)
+	case "censura":
+		var marks []MarcaDeCensura
+		if err := DecodeOperationJSON(input.Fields["anotaciones"], "anotaciones", &marks); err != nil {
+			return nil, err
+		}
+		return GuardarMarcasDeCensuraPDF(doc, marks, input.Author)
 	case "aplanar":
 		if err := MayBeRewritten(doc); err != nil {
 			return nil, err
@@ -92,6 +98,6 @@ func ApplyAnnotationOperation(doc *PDFDoc, input AnnotationOperationInput) ([]by
 		}
 		return MarcarComentarioPDF(doc, index-1, input.Fields["estado"], input.Author)
 	default:
-		return nil, inputError(fmt.Sprintf("%q is not a valid operation. Use poner, cambiar, borrar, goma, enlaces, responder, marcar or aplanar.", op))
+		return nil, inputError(fmt.Sprintf("%q is not a valid operation. Use poner, cambiar, borrar, goma, censura, enlaces, responder, marcar or aplanar.", op))
 	}
 }

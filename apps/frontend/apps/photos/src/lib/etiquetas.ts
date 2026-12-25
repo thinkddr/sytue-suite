@@ -51,3 +51,25 @@ export const conPropuestas = (actuales: readonly string[], nuevas: readonly stri
 /** Si dos conjuntos de etiquetas dicen lo mismo, en el orden que sea. */
 export const mismasEtiquetas = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((x) => b.some((y) => igual(x, y)));
+
+/** Varias escritas de una vez, separadas por comas: limpias y sin repetir. */
+export function etiquetasEscritas(texto: string): string[] {
+  const todas: string[] = [];
+  for (const e of texto.split(',').map(etiquetaEscrita)) {
+    if (e && !todas.some((x) => igual(x, e))) todas.push(e);
+  }
+  return todas;
+}
+
+/**
+ * Las de una foto con las nuevas detrás, y cuáles entran de verdad (deshacer quita solo
+ * esas); `null` si no caben todas: a medias, la foto se quedaría con unas sí y otras no.
+ */
+export function sumarEtiquetas(
+  actuales: readonly string[],
+  nuevas: readonly string[],
+): { todas: string[]; puestas: string[] } | null {
+  const puestas = nuevas.filter((n) => !actuales.some((a) => igual(a, n)));
+  if (puestas.length > 0 && actuales.length + puestas.length > MAX_ETIQUETAS) return null;
+  return { todas: [...actuales, ...puestas], puestas };
+}

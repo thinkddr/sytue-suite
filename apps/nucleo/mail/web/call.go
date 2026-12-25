@@ -76,7 +76,7 @@ func invoke(ctx context.Context, r *privateMail.Repository, call Call, payload [
 		return nil, nil, webport.ErrRejected
 	}
 	switch call.Action {
-	case "mailboxes", "aliases", "aliases.refresh", "quota", "alias.create", "alias.delete", "mailbox.create", "mailbox.rename", "mailbox.delete":
+	case "mailboxes", "unreadable", "aliases", "aliases.refresh", "quota", "alias.create", "alias.delete", "mailbox.create", "mailbox.rename", "mailbox.delete":
 		return invokeRoutingAndMailboxes(ctx, r, call)
 	case "messages", "label.messages", "search", "thread", "mime.view", "mime.attachment", "raw", "mime.parse":
 		return invokeMessagesAndSearch(ctx, r, call)
@@ -102,6 +102,12 @@ func invokeRoutingAndMailboxes(ctx context.Context, r *privateMail.Repository, c
 			return nil, nil, err
 		}
 		value, err := r.Mailboxes(ctx)
+		return value, nil, err
+	case "unreadable":
+		if _, err := parameters[struct{}](call.Params); err != nil {
+			return nil, nil, err
+		}
+		value, err := r.Ilegibles(ctx)
 		return value, nil, err
 	case "aliases":
 		if _, err := parameters[struct{}](call.Params); err != nil {

@@ -56,9 +56,10 @@ func TestLaGomaQuitaLoDibujado(t *testing.T) {
 	if got := cajas(); len(got) != 3 || got[0][0] < 200 || got[0][0] > 210 || got[0][2] < 300 {
 		t.Fatalf("queda %v", got)
 	}
-	// Un toque sobre el corto.
+	// Un toque sobre el corto, que con la goma más ancha también lo alcanza de lejos.
 	antes = p.Contenido
-	p.hojas[0].r.simple.Tapped(&fyne.PointEvent{Position: en(105, 300)})
+	p.barra.ponerTrazo(cambioDeTrazo{Grosor: new(12)})
+	p.hojas[0].r.simple.Tapped(&fyne.PointEvent{Position: en(105, 318)})
 	leido(antes)
 	if got := cajas(); len(got) != 2 {
 		t.Fatalf("tras el toque queda %v", got)

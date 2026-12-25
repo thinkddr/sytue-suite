@@ -69,6 +69,7 @@ func (*suiteSesion) AlBuscar(func())                                            
 func (*suiteSesion) AlConfirmarSubidaLocal(func(fyne.Window, string, func(bool))) {}
 func (*suiteSesion) AlFondo(func())                                               {}
 func (*suiteSesion) AlVolver(func())                                              {}
+func (*suiteSesion) AlDormirElEquipo(_, _ func())                                 {}
 func (*suiteSesion) AlNoEncontrar(func())                                         {}
 func (*suiteSesion) CuandoHayaEscena(func())                                      {}
 func (*suiteSesion) FalloAnterior() string                                        { return "" }

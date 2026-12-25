@@ -379,14 +379,38 @@ func parentesisComoSeLeen(vistas []rune) bool {
 	return false
 }
 
-// trozos junta las letras seguidas que van igual. Los espacios van con lo de delante.
+// trozos junta las letras seguidas que van igual.
 func (r *refluidor) trozos(rs []*renglonDeTexto, ls []letraLeida) []TrozoRefluido {
 	medios := make([][]float64, len(rs))
-	var out []TrozoRefluido
+	out := juntarLetras(ls, func(l letraLeida) TrozoRefluido {
+		renglon := rs[l.renglon]
+		t := renglon.comoVa(l.letra)
+		if len(r.enlaces) > 0 {
+			if medios[l.renglon] == nil {
+				medios[l.renglon] = renglon.medios()
+			}
+			t.Enlace = r.enlaceEn(renglon, medios[l.renglon][l.letra])
+		}
+		return t
+	}, TrozoRefluido.vaComo, func(t *TrozoRefluido) (*string, bool) { return &t.Texto, t.Enlace != nil })
+	if n := len(out); n > 0 {
+		out[n-1].Texto = strings.TrimRight(out[n-1].Texto, " \n")
+	}
+	return out
+}
+
+// comoSeVeEscrita: un guion opcional que está pintado es un guion, y fuera del PDF no se vería.
+var comoSeVeEscrita = strings.NewReplacer(letraIlegible, string(unicode.ReplacementChar), "\u00AD", "-")
+
+// juntarLetras hace trozos de las letras seguidas que van igual. Los espacios van con lo de
+// delante, salvo que sea un enlace o vaya subrayado: suyo da el texto de un trozo y si lo es.
+func juntarLetras[T any](ls []letraLeida, como func(letraLeida) T, igual func(a, b T) bool, suyo func(*T) (texto *string, aparte bool)) []T {
+	var out []T
 	var b strings.Builder
 	cerrar := func() {
 		if n := len(out); n > 0 {
-			out[n-1].Texto = sinFormasDePresentacion(b.String())
+			texto, _ := suyo(&out[n-1])
+			*texto = sinFormasDePresentacion(b.String())
 		}
 		b.Reset()
 	}
@@ -401,28 +425,20 @@ func (r *refluidor) trozos(rs []*renglonDeTexto, ls []letraLeida) []TrozoRefluid
 			}
 			continue
 		}
-		renglon := rs[l.renglon]
-		t := renglon.comoVa(l.letra)
-		if len(r.enlaces) > 0 {
-			if medios[l.renglon] == nil {
-				medios[l.renglon] = renglon.medios()
-			}
-			t.Enlace = r.enlaceEn(renglon, medios[l.renglon][l.letra])
-		}
-		if n := len(out); n == 0 || !out[n-1].vaComo(t) {
+		t := como(l)
+		if n := len(out); n == 0 || !igual(out[n-1], t) {
 			cerrar()
-			if n > 0 && out[n-1].Enlace != nil && strings.HasSuffix(out[n-1].Texto, " ") { // el espacio de detrás no se subraya
-				out[n-1].Texto = strings.TrimSuffix(out[n-1].Texto, " ")
-				b.WriteByte(' ')
+			if n > 0 {
+				if texto, aparte := suyo(&out[n-1]); aparte && strings.HasSuffix(*texto, " ") {
+					*texto = strings.TrimSuffix(*texto, " ")
+					b.WriteByte(' ')
+				}
 			}
 			out = append(out, t)
 		}
-		b.WriteString(strings.ReplaceAll(l.texto, letraIlegible, string(unicode.ReplacementChar)))
+		b.WriteString(comoSeVeEscrita.Replace(l.texto))
 	}
 	cerrar()
-	if n := len(out); n > 0 {
-		out[n-1].Texto = strings.TrimRight(out[n-1].Texto, " \n")
-	}
 	return out
 }
 
@@ -594,7 +610,7 @@ type hojaEtiquetada struct {
 func (h *hojaEtiquetada) repartir(de map[string]marcaDeContenido, contenido []byte) bool {
 	fuera := h.a.d.artefactosDe(h.l.pagina, contenido)
 	todas, suyas := 0, 0
-	for _, x := range h.a.d.textosQueSeLeen(h.l.pagina, contenido) {
+	for _, x := range h.a.d.textosQueSeLeen(h.l.pagina, contenido, nil) {
 		m, marcado := de[x.id()]
 		if enAlguno(fuera, x.id()) || marcado && h.a.adornos[m] && !h.a.marcas[m] {
 			continue

@@ -46,6 +46,11 @@ export const PIXEL_EN_PAPEL = { '--sypdf-px': '0.24px' };
 export const ESCALA_EN_PAPEL = 2;
 export const TOPE_PINTADAS_EN_PAPEL = 20;
 
+/** A cuánto se piden tantas páginas para imprimirlas como imagen: a más páginas, menos detalle,
+ * que el navegador las tiene todas a la vez. */
+export const escalaDeImagen = (paginas: number): number =>
+  Math.min(ESCALA_EN_PAPEL, Math.max(1, (ESCALA_EN_PAPEL * TOPE_PINTADAS_EN_PAPEL) / paginas));
+
 /** Las tipografías que lleva un SVG del motor: una por página. */
 export const letrasDe = (svg: string): string[] =>
   [...svg.matchAll(/@font-face\{font-family:"([^"]+)"/g)].map((m) => m[1]!);

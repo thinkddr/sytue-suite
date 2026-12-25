@@ -25,7 +25,7 @@
 // De una página que no va no puede quedar nada: ni el título de su marcador, ni
 // el /ActualText de sus etiquetas, ni su destino con nombre. El XMP y el /Info
 // tampoco viajan, como en el resto de operaciones (claveQueNoViaja); el título,
-// si sigue siendo el mismo documento (tituloQueViaja).
+// si sigue siendo el mismo documento (propiedadesQueViajan).
 package pdf
 
 import (

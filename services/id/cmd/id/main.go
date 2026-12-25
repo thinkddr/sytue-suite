@@ -510,7 +510,8 @@ func mailboxProvisionLoop(ctx context.Context, st *store.Store, cfg idhttp.Confi
 // (idhttp.AvisarRetiradasSinConfirmar). Sin nada pendiente son tres consultas
 // sobre índices parciales vacíos. Detrás va el
 // barrido de las fuentes de quien se va (idhttp.BarrerFuentesDeBajas), que lee
-// las tablas de estado de diez bases.
+// las tablas de estado de diez bases, y el de los tokens de DevX que emitió
+// (idhttp.BarrerTokensDeBajas).
 func cuentasBorradasLoop(ctx context.Context, srv *idhttp.Server, st *store.Store, logger *slog.Logger) {
 	ticker := time.NewTicker(idhttp.BarridoCuentasBorradas)
 	defer ticker.Stop()
@@ -536,6 +537,10 @@ func cuentasBorradasLoop(ctx context.Context, srv *idhttp.Server, st *store.Stor
 		// las supresiones RGPD, que no esperan al interruptor.
 		if err := srv.BarrerFuentesDeBajas(ctx); err != nil && ctx.Err() == nil {
 			logger.Warn("fuentes de quien se va: el barrido falló", "error", err)
+		}
+		// Y los tokens de Sytue DevX que emitió quien ya no está en la organización.
+		if err := srv.BarrerTokensDeBajas(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("tokens de quien se va: el barrido falló", "error", err)
 		}
 		// Y la retención del registro de solicitudes RGPD (mig 0130).
 		if n, err := st.PurgarSolicitudesRGPDVencidas(ctx); err != nil && ctx.Err() == nil {

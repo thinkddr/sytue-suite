@@ -65,6 +65,10 @@ export const ERRORES: Record<string, DocsKey> = {
   pdf_signature_blocks_full: 'pdf.error.signatureRequest.blocksFull',
   // Editar un texto cuya fuente no dice qué letras usa.
   pdf_unknown_letters: 'pdf.error.unknownLetters',
+  // Unir, enlazar, partir y convertir en trazados los textos de una página.
+  pdf_texts_apart: 'pdf.error.textsApart',
+  pdf_text_not_split: 'pdf.error.textNotSplit',
+  pdf_text_no_shapes: 'pdf.error.textNoShapes',
   // Las etiquetas de accesibilidad.
   pdf_already_tagged: 'pdf.error.alreadyTagged',
   pdf_not_tagged: 'pdf.error.tagMissing',
@@ -75,6 +79,8 @@ export const ERRORES: Record<string, DocsKey> = {
   pdf_alt_too_long: 'pdf.error.altTooLong',
   // Un comentario que quien lo puso no deja cambiar.
   pdf_comment_locked: 'pdf.error.commentLocked',
+  // Una propiedad personalizada sin nombre, con uno repetido o con uno de los de PDF.
+  pdf_property_name: 'pdf.error.propertyName',
   // La goma, si no ha pasado por encima de ningún trazo.
   pdf_nothing_to_erase: 'pdf.error.nothingToErase',
   // Cambiar un campo del formulario: otro ya se llama así, o su tope corta lo escrito.
@@ -95,6 +101,10 @@ export const ERRORES: Record<string, DocsKey> = {
   pdf_sheet_too_big: 'pdf.error.sheet.tooBig',
   pdf_page_missing: 'pdf.pages.invalid',
   pdf_margins_too_many: 'pdf.crop.auto.limit',
+  pdf_no_comments: 'pdf.report.none',
+  pdf_pages_none: 'pdf.error.pagesNone',
+  pdf_outline_too_long: 'pdf.error.outlineLong',
+  pdf_crop_none: 'pdf.error.cropNone',
   // Uno suelto se pregunta antes (`invalidaFirmas`); entre muchos, se salta.
   pdf_invalidates_signatures: 'pdf.error.signed',
   // Reemplazar páginas: no son tantas las nuevas como las que se quitan.
@@ -109,6 +119,13 @@ export const ERRORES: Record<string, DocsKey> = {
   pdf_link_invalid: 'pdf.error.linkInvalid',
   pdf_links_none: 'pdf.error.linksNone',
   pdf_article_missing: 'pdf.error.articleMissing',
+  // Quitar acciones: la lista ya no es la de ahora, o no hay ninguna de esas.
+  pdf_actions_changed: 'pdf.error.actionsChanged',
+  pdf_actions_none: 'pdf.error.actionsNone',
+  // Exportar unas páginas sin nada que convertir: escaneadas, casi siempre.
+  pdf_export_empty: 'pdf.export.empty',
+  pdf_images_too_big: 'pdf.export.tooBig',
+  pdf_copy_not_allowed: 'pdf.blocked.copy',
   pdf_destination_name_taken: 'pdf.error.destName',
   pdf_destination_missing: 'pdf.error.destMissing',
   pdf_media_unknown: 'pdf.error.mediaUnknown',

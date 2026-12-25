@@ -25,6 +25,9 @@ siendo uno; cada ventana solo lleva sus hojas y por dónde se mira.
 
 Una es la activa, y a ella va lo que mandan la cinta, los paneles y el teclado. [Pantalla] la lleva
 empotrada: `p.hojas` o `p.Zoom` son los suyos, y [Pantalla.con] pone otra mientras hace algo.
+
+En cuatro van como en una hoja de cálculo: las de una fila se desplazan juntas a lo alto, las de una
+columna a lo ancho, y el zoom es uno.
 */
 
 // ventana es por dónde se mira el documento.
@@ -44,8 +47,12 @@ type ventana struct {
 	PaginaActual int
 	// ajustada es la página a la que se ajusta el zoom; cero, la primera.
 	ajustada int
+	// tinta es lo que tienen dibujado las páginas a las que se ajusta, si es al contenido.
+	tinta map[int]CajaSVG
 	// bandas son las dos reglas (guias.go).
 	bandas [2]*reglaDelVisor
+	// ampliar es lo que recoge el recuadro que se dibuja para ampliar (ampliarrecuadro.go).
+	ampliar *tapaDeAmpliar
 }
 
 // division es cómo se parte la vista.
@@ -55,10 +62,12 @@ const (
 	sinDividir division = iota
 	ladoALado
 	arribaYAbajo
+	enCuatro
 )
 
 var clavesDeDivision = []string{
 	sinDividir: "pdf.view.split.none", ladoALado: "pdf.view.split.sides", arribaYAbajo: "pdf.view.split.rows",
+	enCuatro: "pdf.view.split.four",
 }
 
 // parteMinima es lo menos que ocupa una ventana.
@@ -71,15 +80,15 @@ type vistaDividida struct {
 	ventanas []*ventana
 
 	division division
-	// parte es lo que ocupa la primera, y separador, la barra que la cambia.
-	parte     float32
-	separador *ui.Separador
-	repartida *fyne.Container
+	// A lo ancho y a lo alto: lo que ocupa la primera, y la barra que lo cambia.
+	partes      [2]float32
+	separadores [2]*ui.Separador
+	repartida   *fyne.Container
 }
 
 func nuevaVistaDividida() vistaDividida {
 	v := &ventana{Zoom: 1, PaginaActual: 1}
-	return vistaDividida{ventana: v, activa: v, ventanas: []*ventana{v}, parte: 0.5}
+	return vistaDividida{ventana: v, activa: v, ventanas: []*ventana{v}, partes: [2]float32{0.5, 0.5}}
 }
 
 // con hace `f` como si la activa fuera esa. En el hilo de la interfaz.
@@ -137,12 +146,62 @@ func (p *Pantalla) dividir(como division) {
 		return
 	}
 	p.trabajarEnLaPagina()
-	if len(p.ventanas) == 1 {
+	son := 2
+	switch {
+	case como == enCuatro:
+		p.juntar()
+		p.Ajuste = AjusteLibre // ajustado a una no lo está a las demás, que miden otra cosa
+		son = 4
+	case p.division == enCuatro:
+		enfrente := p.ventanas[slices.Index(p.ventanas, p.activa)^3] // la que no va con ella en nada
+		p.ventanas = slices.DeleteFunc(p.ventanas, func(v *ventana) bool { return v != p.activa && v != enfrente })
+		p.soltarCamposCerrados()
+	}
+	for len(p.ventanas) < son {
 		p.abrirVentana()
 	}
 	p.division = como
 	p.Recomponer()
-	p.enCada(p.alDesplazar)
+	p.enCada(func() {
+		if como == enCuatro {
+			p.desplazar.ScrollToOffset(fyne.NewPos(p.enMedio(), p.desplazar.Offset.Y))
+		}
+		p.alDesplazar()
+	})
+}
+
+// aTodas deja las cuatro con el zoom de la activa, cada una por donde iba.
+func (p *Pantalla) aTodas() {
+	if p.division != enCuatro || !p.enLaActiva() {
+		return
+	}
+	p.Ajuste = AjusteLibre
+	for _, v := range p.ventanas {
+		if v == p.activa {
+			continue
+		}
+		v.Ajuste, v.DosPaginas = AjusteLibre, p.DosPaginas
+		p.con(v, func() { p.ponerZoom(p.activa.Zoom) })
+	}
+	p.llevar()
+}
+
+// llevar pone la de su fila a su altura y la de su columna en su sitio a lo ancho.
+func (p *Pantalla) llevar() {
+	i := slices.Index(p.ventanas, p.ventana)
+	if p.division != enCuatro || len(p.ventanas) != 4 || i < 0 {
+		return
+	}
+	en := p.desplazar.Offset
+	poner := func(v *ventana, a fyne.Position) {
+		if v.desplazar.Offset != a {
+			v.desplazar.ScrollToOffset(a)
+			p.con(v, p.alDesplazar) // moverla así no avisa
+		}
+	}
+	fila, columna := p.ventanas[i^1], p.ventanas[i^2]
+	poner(fila, fyne.NewPos(fila.desplazar.Offset.X, en.Y))
+	poner(columna, fyne.NewPos(en.X, columna.desplazar.Offset.Y))
 }
 
 // abrirVentana añade una que empieza donde está la activa.
@@ -165,13 +224,17 @@ func (p *Pantalla) juntar() {
 		return
 	}
 	p.ventanas = []*ventana{p.activa}
+	p.soltarCamposCerrados()
+}
+
+// soltarCamposCerrados olvida los de las hojas que ya no se ven.
+func (p *Pantalla) soltarCamposCerrados() {
 	if p.panel == nil || p.panel.rell == nil {
 		return
 	}
-	// Los campos de las hojas que ya no se ven.
 	r := p.panel.rell
 	r.enPagina = map[string][]func(){}
-	for _, h := range p.hojas {
+	for h := range p.todasLasHojas() {
 		for _, z := range h.campos {
 			r.enPagina[z.x.Nombre] = append(r.enPagina[z.x.Nombre], z.alDia)
 		}
@@ -198,7 +261,7 @@ func (p *Pantalla) activar(v *ventana) {
 	for _, h := range p.hojas {
 		h.PonerHerramienta(Mano, color.NRGBA{}, 0)
 		h.PonerSeleccion(nil)
-		h.puestas, h.objetos, h.bloques = nil, nil, nil
+		h.puestas, h.objetos, h.bloques, h.cadenas = nil, nil, nil, nil
 	}
 	p.copiable = ""
 	p.ventana, p.activa = v, v
@@ -216,19 +279,27 @@ func (p *Pantalla) activar(v *ventana) {
 // lasVentanas son las que se ven, con la barra que las separa.
 func (p *Pantalla) lasVentanas() fyne.CanvasObject {
 	if p.division == sinDividir {
-		return p.verVentana()
+		return p.conAmpliar(p.verVentana())
 	}
-	if p.separador == nil {
-		p.separador = ui.NuevoSeparador("", p.dondeSeParte, p.partirEn)
-		p.separador.AlSoltar = p.Recomponer
-		p.separador.Restablecer = func() { p.parte = 0.5; p.Recomponer() }
-	}
-	p.separador.Nombre, p.separador.Tumbado = p.t("pdf.view.split.bar"), p.division == arribaYAbajo
-	objs := make([]fyne.CanvasObject, 0, len(p.ventanas)+1)
+	objs := make([]fyne.CanvasObject, 0, len(p.ventanas)+len(p.separadores))
 	for i, v := range p.ventanas {
-		p.con(v, func() { objs = append(objs, p.conSuBorde(i, p.verVentana())) })
+		p.con(v, func() { objs = append(objs, p.conAmpliar(p.conSuBorde(i, p.verVentana()))) })
 	}
-	p.repartida = container.New(&repartoDeVentanas{p: p}, append(objs, p.separador)...)
+	for eje, hay := range [2]bool{p.division != arribaYAbajo, p.division != ladoALado} {
+		s := p.separadores[eje]
+		if s == nil {
+			s = ui.NuevoSeparador("", func() float32 { return p.partes[eje] * p.largoAPartir(eje) }, func(en float32) { p.partirEn(eje, en) })
+			s.Tumbado = eje == 1
+			s.AlSoltar = p.Recomponer
+			s.Restablecer = func() { p.partes[eje] = 0.5; p.Recomponer() }
+			p.separadores[eje] = s
+		}
+		s.Nombre = p.t("pdf.view.split.bar")
+		if hay {
+			objs = append(objs, s)
+		}
+	}
+	p.repartida = container.New(&repartoDeVentanas{p: p}, objs...)
 	return p.repartida
 }
 
@@ -282,52 +353,57 @@ func (r *tapaDeVentanaRenderer) Refresh() {
 	r.anillo.Refresh()
 }
 
-// largoAPartir es lo que se reparten las ventanas, sin la barra.
-func (p *Pantalla) largoAPartir() float32 {
+// largoAPartir es lo que se reparten las ventanas a lo ancho o a lo alto, sin la barra.
+func (p *Pantalla) largoAPartir(eje int) float32 {
 	t := p.repartida.Size()
-	if p.division == arribaYAbajo {
-		return t.Height - ui.AnchoSeparadorPanel
-	}
-	return t.Width - ui.AnchoSeparadorPanel
+	return [2]float32{t.Width, t.Height}[eje] - ui.AnchoSeparadorPanel
 }
 
-func (p *Pantalla) dondeSeParte() float32 { return p.parte * p.largoAPartir() }
-
 // partirEn lleva ahí la barra. Se recoloca sin rehacer nada: llega en cada píxel.
-func (p *Pantalla) partirEn(en float32) {
-	largo := max(p.largoAPartir(), 1)
-	p.parte = min(max(en/largo, parteMinima), 1-parteMinima)
-	p.separador.Paso = largo / 20
+func (p *Pantalla) partirEn(eje int, en float32) {
+	largo := max(p.largoAPartir(eje), 1)
+	p.partes[eje] = min(max(en/largo, parteMinima), 1-parteMinima)
+	p.separadores[eje].Paso = largo / 20
 	p.repartida.Layout.Layout(p.repartida.Objects, p.repartida.Size())
 }
 
-// repartoDeVentanas coloca [una, otra, la barra].
+// repartoDeVentanas coloca las ventanas, por filas, y detrás las barras que haya.
 type repartoDeVentanas struct{ p *Pantalla }
 
 func (r *repartoDeVentanas) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
 
 func (r *repartoDeVentanas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	p := r.p
-	tumbada := p.division == arribaYAbajo
-	poner := func(o fyne.CanvasObject, en, largo float32) {
-		if tumbada {
-			o.Move(fyne.NewPos(0, en))
-			o.Resize(fyne.NewSize(t.Width, max(largo, 0)))
-			return
+	p, barra := r.p, ui.AnchoSeparadorPanel
+	// Dónde empieza y lo que mide cada trozo, a lo ancho y a lo alto.
+	var en, mide [2][2]float32
+	for eje, total := range [2]float32{t.Width, t.Height} {
+		primera := (total - barra) * p.partes[eje]
+		en[eje] = [2]float32{0, primera + barra}
+		mide[eje] = [2]float32{max(primera, 0), max(total-barra-primera, 0)}
+	}
+	for i := range p.ventanas {
+		x, y := i%2, i/2
+		donde, tam := fyne.NewPos(en[0][x], en[1][y]), fyne.NewSize(mide[0][x], mide[1][y])
+		if p.division == ladoALado {
+			donde.Y, tam.Height = 0, t.Height
 		}
-		o.Move(fyne.NewPos(en, 0))
-		o.Resize(fyne.NewSize(max(largo, 0), t.Height))
+		if p.division == arribaYAbajo {
+			donde, tam = fyne.NewPos(0, en[1][i]), fyne.NewSize(t.Width, mide[1][i])
+		}
+		objs[i].Move(donde)
+		objs[i].Resize(tam)
 	}
-	total, barra := t.Width, ui.AnchoSeparadorPanel
-	if tumbada {
-		total = t.Height
-	}
-	primera := (total - barra) * p.parte
-	poner(objs[0], 0, primera)
-	poner(objs[1], primera+barra, total-barra-primera)
 	// Con el dedo se coge desde más lejos de lo que se ve.
 	ancha := ui.SueloTactil(barra)
-	poner(objs[2], primera-(ancha-barra)/2, ancha)
+	for _, o := range objs[len(p.ventanas):] {
+		if o == p.separadores[0] {
+			o.Move(fyne.NewPos(en[0][1]-(ancha+barra)/2, 0))
+			o.Resize(fyne.NewSize(ancha, t.Height))
+			continue
+		}
+		o.Move(fyne.NewPos(0, en[1][1]-(ancha+barra)/2))
+		o.Resize(fyne.NewSize(t.Width, ancha))
+	}
 	for i, v := range p.ventanas {
 		p.con(v, func() { p.medirVentana(objs[i].Size()) })
 	}

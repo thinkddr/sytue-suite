@@ -81,6 +81,7 @@ type VistaEquipos struct {
 	AlNuevaCarpeta      func()
 	AlSubir             func()
 	AlMiembros          func()
+	AlPapelera          func()
 	AlRenombrar         func()
 	AlArchivar          func()
 	AlReintentarDetalle func()
@@ -301,7 +302,7 @@ func (q *VistaEquipos) detalle(v tema.Variante) fyne.CanvasObject {
 // sm:px-6 gap-x-3`, con «← Unidades», la ruta y las acciones que el rol permite.
 func (q *VistaEquipos) cabeceraDetalle(v tema.Variante) fyne.CanvasObject {
 	u := q.Abierta
-	volver := nuevoBotonTexto(q.t("team.back"), tema.TextoSM, ui.Medio, q.AlVolver)
+	volver := ui.EsAtras(nuevoBotonTexto(q.t("team.back"), tema.TextoSM, ui.Medio, q.AlVolver))
 	volver.icono, volver.ladoIcono, volver.hueco = iconos.ChevronIzquierda, 14, tema.Espacio(1)
 	volver.margenX, volver.alto = tema.Espacio(2), tema.TextoSM.Linea+2*tema.Espacio(1)
 	volver.tinta, volver.fondoEncima = "text", "surface-sunken"
@@ -331,7 +332,9 @@ func (q *VistaEquipos) cabeceraDetalle(v tema.Variante) fyne.CanvasObject {
 		nueva.Inerte = inerte
 		subir := ui.NuevoBoton(q.t("team.upload"), q.AlSubir).Con(ui.Primario, ui.TallaSM).ConIcono(iconos.Mas, 16)
 		subir.Inerte, subir.Cargando = inerte && !q.Subiendo, q.Subiendo
-		acciones = append(acciones, nueva, subir)
+		papelera := ui.NuevoBoton(q.t("trash.title"), q.AlPapelera).Con(ui.Fantasma, ui.TallaSM)
+		papelera.Inerte = inerte
+		acciones = append(acciones, nueva, subir, papelera)
 	}
 	if u.Role == api.RolGestionar {
 		miembros := ui.NuevoBoton(q.t("team.members"), q.AlMiembros).Con(ui.Secundario, ui.TallaSM)

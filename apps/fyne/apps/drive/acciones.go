@@ -124,7 +124,7 @@ func conDetalles(el Elemento, sinRed bool) bool { return !sinRed && el.ID != "" 
 
 // menuElemento abre el «⋯» colgado de su disparador.
 func (p *Pantalla) menuElemento(el Elemento, disparador fyne.CanvasObject) {
-	acciones := p.AccionesDe(el, p.explor.SinRed(), p.favoritos[el.ID])
+	acciones := p.conCompartir(p.AccionesDe(el, p.explor.SinRed(), p.favoritos[el.ID]), el, disparador)
 	m := ui.NuevoMenu(elementosMenu(acciones)...)
 	m.Rotulo = p.tr.T("action.menu", i18n.Vars{"name": el.Nombre})
 	m.Mostrar(disparador)
@@ -543,7 +543,7 @@ func (p *Pantalla) deshacerPapelera(el Elemento) {
 		p.avisar(ui.AvisoPeligro, p.tr.T("trash.restoreFailed", nil), "")
 		return
 	}
-	p.avisar(ui.AvisoExito, p.tr.T("trash.restored", i18n.Vars{"name": el.Nombre}), "")
+	p.avisar(ui.AvisoExito, p.dicho(ctx, el), "")
 	p.recargarVista()
 }
 

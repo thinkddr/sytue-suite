@@ -5,6 +5,7 @@ package mail
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -43,10 +44,28 @@ const (
 
 var formaDeCorreo = regexp.MustCompile(`^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$`)
 
+// partirFuera parte por los separadores que no van entre comillas: «"Pérez, Ana"
+// <ana@acme.eu>» es una dirección. Una comilla sin su pareja es una letra más.
+func partirFuera(texto, separadores string) []string {
+	var partes []string
+	desde := 0
+	for i := 0; i < len(texto); i++ {
+		if texto[i] == '"' {
+			if cierre := strings.IndexByte(texto[i+1:], '"'); cierre >= 0 {
+				i += cierre + 1
+			}
+		} else if strings.IndexByte(separadores, texto[i]) >= 0 {
+			partes = append(partes, texto[desde:i])
+			desde = i + 1
+		}
+	}
+	return append(partes, texto[desde:])
+}
+
 // PartirDirecciones es `partir`: las fichas cerradas y lo que se está escribiendo.
 func PartirDirecciones(valor string) (fichas []string, actual string) {
-	partes := strings.FieldsFunc(valor+"\x00", func(r rune) bool { return r == ',' || r == ';' })
-	ultimo := strings.TrimSuffix(partes[len(partes)-1], "\x00")
+	partes := partirFuera(valor, ",;")
+	ultimo := partes[len(partes)-1]
 	for _, p := range partes[:len(partes)-1] {
 		if p = strings.TrimSpace(p); p != "" {
 			fichas = append(fichas, p)
@@ -80,8 +99,16 @@ type CampoDirecciones struct {
 	// es el `title` de una ficha que no tiene forma de correo. Ya traducidos.
 	RotuloQuitar  func(nombre string) string
 	AvisoNoValida string
-	AlCambiar     func(string)
-	AlEnfocar     func(bool)
+	// AvisoRepetida es lo que se añade al nombre accesible de una que está también en otro
+	// campo; Otras son las de los demás campos, y AlRepetida avisa de que una no se ha
+	// añadido porque ya estaba en este.
+	AvisoRepetida string
+	Otras         func() []string
+	AlRepetida    func()
+	// Atajo son las combinaciones que no son de este campo (⌘/Ctrl + Intro).
+	Atajo     func(fyne.Shortcut) bool
+	AlCambiar func(string)
+	AlEnfocar func(bool)
 	// Buscar pide sugerencias para lo que se está escribiendo, o "" para ninguna. Lo
 	// pone el buzón (`sugeridor`), que espera y descarta las respuestas viejas.
 	Buscar func(q string)
@@ -121,8 +148,45 @@ func NuevoCampoDirecciones(marca string) *CampoDirecciones {
 	c.editor.PonerMarca(marca)
 	c.editor.AlCambiar(c.teclear)
 	c.editor.Tecla = c.tecla
+	c.editor.Atajo = func(s fyne.Shortcut) bool {
+		if p, ok := s.(*fyne.ShortcutPaste); ok && p.Clipboard != nil {
+			return c.pegar(p.Clipboard.Content())
+		}
+		return c.Atajo != nil && c.Atajo(s)
+	}
 	c.ExtendBaseWidget(c)
 	return c
+}
+
+// pegar reparte en fichas una lista de un correo o de una hoja de cálculo. Una palabra
+// suelta, o algo pegado en medio de lo escrito, es texto como siempre.
+func (c *CampoDirecciones) pegar(texto string) bool {
+	nuevas := PartirPegado(texto)
+	if _, actual := PartirDirecciones(c.Valor); strings.TrimSpace(actual) != "" ||
+		!slices.ContainsFunc(nuevas, func(f string) bool { return formaDeCorreo.MatchString(correoDe(f)) }) {
+		return false
+	}
+	c.anadir(nuevas, "")
+	return true
+}
+
+// anadir cierra esas fichas, menos las que ya están en este campo, y deja `resto` a medio
+// escribir.
+func (c *CampoDirecciones) anadir(nuevas []string, resto string) {
+	fichas, _ := PartirDirecciones(c.Valor)
+	antes := len(fichas)
+	fichas = append(fichas, nuevas...)
+	sobran := slices.DeleteFunc(Repetidas(fichas), func(i int) bool { return i < antes })
+	for _, i := range slices.Backward(sobran) {
+		fichas = slices.Delete(fichas, i, i+1)
+	}
+	c.editor.OnChanged = nil
+	c.editor.PonerTexto(resto)
+	c.editor.AlCambiar(c.teclear)
+	c.cambiar(UnirDireccionesCampo(fichas, resto))
+	if len(sobran) > 0 && c.AlRepetida != nil {
+		c.AlRepetida()
+	}
 }
 
 // Foco es lo que hay que enfocar para escribir aquí.
@@ -157,16 +221,12 @@ func (c *CampoDirecciones) cambiar(v string) {
 // teclear recibe el texto del campo: si lleva un separador, lo de antes se cierra en
 // fichas (que es lo que la web hace al pulsar la coma).
 func (c *CampoDirecciones) teclear(texto string) {
-	fichas, _ := PartirDirecciones(c.Valor)
-	if strings.ContainsAny(texto, ",;") {
-		nuevas, actual := PartirDirecciones(texto)
-		fichas = append(fichas, nuevas...)
-		c.editor.OnChanged = nil
-		c.editor.PonerTexto(actual)
-		c.editor.AlCambiar(c.teclear)
-		texto = actual
+	if nuevas, actual := PartirDirecciones(texto); len(partirFuera(texto, ",;")) > 1 {
+		c.anadir(nuevas, actual)
+	} else {
+		fichas, _ := PartirDirecciones(c.Valor)
+		c.cambiar(UnirDireccionesCampo(fichas, texto))
 	}
-	c.cambiar(UnirDireccionesCampo(fichas, texto))
 	c.pedirSugerencias()
 }
 
@@ -201,14 +261,9 @@ func (c *CampoDirecciones) tecla(k *fyne.KeyEvent) bool {
 
 // cerrarActual es `fijar`: lo escrito pasa a ser una ficha.
 func (c *CampoDirecciones) cerrarActual() {
-	fichas, actual := PartirDirecciones(c.Valor)
-	if strings.TrimSpace(actual) == "" {
-		return
+	if _, actual := PartirDirecciones(c.Valor); strings.TrimSpace(actual) != "" {
+		c.anadir([]string{strings.TrimSpace(actual)}, "")
 	}
-	c.editor.OnChanged = nil
-	c.editor.PonerTexto("")
-	c.editor.AlCambiar(c.teclear)
-	c.cambiar(UnirDireccionesCampo(append(fichas, strings.TrimSpace(actual)), ""))
 }
 
 func (c *CampoDirecciones) quitar(i int) {
@@ -331,6 +386,13 @@ func (f *fichaDireccion) valida() bool {
 	return formaDeCorreo.MatchString(correo)
 }
 
+// repetida dice si está también en otro de los tres campos: vale, pero se ve.
+func (f *fichaDireccion) repetida() bool {
+	yo := correoDe(f.Texto)
+	return f.campo.Otras != nil && f.valida() &&
+		slices.ContainsFunc(f.campo.Otras(), func(o string) bool { return correoDe(o) == yo })
+}
+
 func (f *fichaDireccion) rotulo() string {
 	nombre, correo := leerFicha(f.Texto)
 	if nombre != "" {
@@ -383,11 +445,18 @@ func (r *fichaRenderer) Refresh() {
 	if !r.f.valida() {
 		relleno, borde, tinta = tema.Color("danger-bg", v), tema.Color("danger", v), "danger-text"
 	}
+	repetida := r.f.repetida()
+	if repetida {
+		relleno, borde, tinta = tema.Color("warning-bg", v), tema.Color("warning", v), "warning-text"
+	}
 	r.caja.Pintar(relleno, borde)
 	r.texto.Color = tema.Color(tinta, v)
 	r.f.aspa.Trazo = tinta
 	if c := r.f.campo; c.RotuloQuitar != nil {
 		r.f.aspa.Rotulo = c.RotuloQuitar(r.f.rotulo())
+		if repetida {
+			r.f.aspa.Rotulo += ". " + c.AvisoRepetida
+		}
 	}
 	for _, o := range r.objetos {
 		o.Refresh()

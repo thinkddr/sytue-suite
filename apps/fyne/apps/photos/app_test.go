@@ -607,7 +607,7 @@ func TestSytueAIEditaEnElOrdenDeLosDeslizadores(t *testing.T) {
 }
 
 // TestElRecorteEntraComoUnPaso: aplicar un marco añade el recorte en fracciones y sale
-// del modo recorte; uno de menos del 1 % no se aplica.
+// del modo recorte; uno de menos del 1 % no se aplica, y se sigue recortando.
 func TestElRecorteEntraComoUnPaso(t *testing.T) {
 	s := &servicioFalso{fotos: fotosDelServicio(1), porPagina: 100}
 	a, _ := appDePrueba(t, s)
@@ -616,10 +616,9 @@ func TestElRecorteEntraComoUnPaso(t *testing.T) {
 	a.alternarRecorte()
 	a.ed.lienzo.Marco = &Marco{X: 0.1, Y: 0.2, W: 0.005, H: 0.5}
 	a.aplicarRecorte()
-	if len(a.ed.receta.Pasos) != 0 || a.ed.recortando {
+	if len(a.ed.receta.Pasos) != 0 || !a.ed.recortando {
 		t.Fatalf("un marco de medio por ciento se aplicó: %v", a.ed.receta.Pasos)
 	}
-	a.alternarRecorte()
 	a.ed.lienzo.Marco = &Marco{X: 0.1, Y: 0.2, W: 0.5, H: 0.5}
 	a.aplicarRecorte()
 	if p := a.ed.receta.Pasos; len(p) != 1 || p[0].Tipo != api.PasoRecorte || p[0].Params["ancho"] != 0.5 {
@@ -1007,13 +1006,13 @@ func TestAlbumCompartidoParaEditar(t *testing.T) {
 	}
 	var destino api.Album
 	a.albumes = nil
-	a.conAlbumes(func(l []api.Album) {
-		for _, al := range l {
+	a.conAlbumes(func(menu albumesDelMenu) {
+		for _, al := range menu.Lista {
 			if al.ID == "a2" {
 				destino = al
 			}
 		}
-		for _, al := range l {
+		for _, al := range menu.Lista {
 			if al.ID == "a1" {
 				t.Error("uno compartido solo para ver sale en «Añadir a un álbum…»")
 			}

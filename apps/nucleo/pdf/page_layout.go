@@ -16,7 +16,7 @@ const (
 	// PageInterleave alterna las páginas de dos documentos: los anversos y los reversos
 	// de un escáner sin dúplex.
 	PageInterleave = "intercalar"
-	// PageSplit parte en dos las páginas escaneadas a doble página.
+	// PageSplit parte las páginas: en dos las escaneadas a doble página, o en una cuadrícula.
 	PageSplit = "partir"
 	// PageSheets pone varias páginas en cada hoja, o las ordena para un folleto.
 	PageSheets = "varias"
@@ -29,16 +29,17 @@ const (
 // PageLayoutFields son los campos que lee ApplyPageLayout:
 //
 //   - intercalar: invertir ("1", el segundo documento va del final al principio).
-//   - partir: paginas (vacío, las apaisadas), corte (el tanto por ciento del ancho por el que
-//     se corta, 50 sin decirlo) y derecha ("1", la mitad derecha va delante).
+//   - partir: columnas y filas (dos y una sin decirlo), paginas (vacío, todas; al partir en dos a lo
+//     ancho, las apaisadas), corte (por dónde se corta en dos, en tanto por ciento, 50 sin
+//     decirlo) y derecha ("1", la mitad derecha va delante).
 //   - varias: paginas (vacío, todas), porhoja (2, 4, 6, 8, 9 o 16) y folleto ("1").
 //   - poster: paginas, escala (en tanto por ciento, 200 sin decirlo), papel («ancho,alto» en
 //     puntos; vacío, el de la página), solape (en puntos), marcas ("1") y rotulo.
-//   - imprimir: paginas.
+//   - imprimir: paginas e imagen ("1", cada página pintada, para la impresora que no la saca bien).
 //
 // Las tres últimas llevan además anotaciones (QueSeImprime).
 var PageLayoutFields = []string{
-	"paginas", "invertir", "corte", "derecha", "porhoja", "folleto", "escala", "papel", "solape", "marcas", "rotulo", "anotaciones",
+	"paginas", "invertir", "corte", "columnas", "filas", "derecha", "porhoja", "folleto", "escala", "papel", "solape", "marcas", "rotulo", "anotaciones", "imagen",
 }
 
 // IsPageLayout dice si `op` es una de esas operaciones.
@@ -79,7 +80,17 @@ func ApplyPageLayout(op string, fields map[string]string, docs ...*PDFDoc) ([]by
 		if err != nil {
 			return nil, err
 		}
-		return PartirPaginasPDF(doc, elegidas, corte/100, fields["derecha"] == "1")
+		columnas, err := ParseOptionalInteger(fields["columnas"], 2, maxTrozosPorLado)
+		if err != nil {
+			return nil, err
+		}
+		filas, err := ParseOptionalInteger(fields["filas"], 1, maxTrozosPorLado)
+		if err != nil {
+			return nil, err
+		}
+		return PartirPaginasPDF(doc, elegidas, CorteDePaginas{
+			Columnas: columnas, Filas: filas, Corte: corte / 100, Derecha: fields["derecha"] == "1",
+		})
 	case PageSheets:
 		if fields["folleto"] == "1" {
 			return FolletoPDF(doc, elegidas, ver)
@@ -97,6 +108,9 @@ func ApplyPageLayout(op string, fields map[string]string, docs ...*PDFDoc) ([]by
 		o.Paginas, o.Ver = elegidas, ver
 		return PosterPDF(doc, o)
 	case PagePrint:
+		if fields["imagen"] == "1" {
+			return ComoImagenParaImprimirPDF(doc, elegidas, ver)
+		}
 		return ParaImprimirPDF(doc, elegidas, ver)
 	}
 	return nil, inputError(fmt.Sprintf("Unknown op: %q.", op))

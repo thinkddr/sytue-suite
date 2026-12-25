@@ -106,6 +106,9 @@ func (a *App) abrirVistaRapida(o Ocurrencia, ancla fyne.CanvasObject) {
 			}
 		},
 	}
+	if ui.PuedeCompartir() {
+		acciones.Compartir = func() string { return a.P.textoDetalles(o) }
+	}
 	if !a.P.SinConexion {
 		acciones.DuplicarEn = func(dia time.Time) { e.Cerrar(); a.duplicarEn(o, dia) }
 		if !o.SoloLectura {

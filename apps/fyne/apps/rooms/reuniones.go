@@ -498,7 +498,7 @@ func (r *hojaReunionesRenderer) Destroy()                     {}
 
 func (r *hojaReunionesRenderer) Layout(t fyne.Size) {
 	p := r.p
-	p.fondo.Resize(t)
+	ui.FondoHastaElPie(p, p.fondo, t)
 	p.filete.Resize(fyne.NewSize(tema.Borde, t.Height))
 	x, ancho := tema.Borde, max(t.Width-tema.Borde, 0)
 	p.cabecera.Move(fyne.NewPos(x, 0))

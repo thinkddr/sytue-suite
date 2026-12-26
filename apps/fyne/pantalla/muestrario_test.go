@@ -254,6 +254,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevoEditorPlanoMultilinea":     "variante de NuevoEditorPlano",
 	"NuevoEspaciado":                 "texto con espaciado de letra de las cabeceras de tabla; pieza interna",
 	"NuevoFlotante":                  "capa flotante genérica sobre la que van el menú y los globos",
+	"NuevoFondoAlPie":                "variante de NuevoLiso que en el teléfono sigue bajo la barra de inicio; la vigila la regla «banda» de los recorridos",
 	"NuevoFondoSuite":                "fondo del modo traslúcido de una ventana entera; sale en las capturas de cada app",
 	"NuevoGif":                       "necesita un GIF decodificado; lo usa Rooms",
 	"NuevoImportarDatos":             "necesita el traductor y el servicio de integraciones",

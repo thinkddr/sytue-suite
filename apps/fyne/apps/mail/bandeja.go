@@ -925,7 +925,7 @@ func (r *bandejaRenderer) Destroy()                     {}
 
 func (r *bandejaRenderer) Layout(t fyne.Size) {
 	b := r.b
-	r.fondo.Resize(t)
+	ui.FondoHastaElPie(b, r.fondo, t)
 	if b.ModoMovil {
 		r.layoutMovil(t)
 		return

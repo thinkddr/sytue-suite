@@ -6,6 +6,8 @@
 package escritorio
 
 import (
+	"os"
+	"sync/atomic"
 	"testing"
 
 	"github.com/godbus/dbus/v5"
@@ -29,7 +31,20 @@ func TestLaBusquedaPorElBus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := conn.Object(conn.Names()[0], rutaDeBusqueda(id))
+	// La firma se lee de la cabecera, que es lo que ve quien pregunta: en el cuerpo ya
+	// descodificado godbus deja cada estructura en un []any, y la suya sale siempre «av».
+	var firma atomic.Value
+	quien, err := dbus.Connect(os.Getenv("DBUS_SESSION_BUS_ADDRESS"), dbus.WithIncomingInterceptor(func(m *dbus.Message) {
+		if m.Type == dbus.TypeMethodReply {
+			f, _ := m.Headers[dbus.FieldSignature].Value().(dbus.Signature)
+			firma.Store(f.String())
+		}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = quien.Close() })
+	o := quien.Object(conn.Names()[0], rutaDeBusqueda(id))
 	pide := func(metodo string, args ...any) *dbus.Call {
 		t.Helper()
 		c := o.Call(metodo, 0, args...)
@@ -55,7 +70,7 @@ func TestLaBusquedaPorElBus(t *testing.T) {
 		t.Errorf("GNOME enseña %q", got)
 	}
 	c := pide(kdeBusqueda+".Match", "lista compra")
-	if f := dbus.SignatureOf(c.Body...).String(); f != "a(sssida{sv})" {
+	if f := firma.Load(); f != "a(sssida{sv})" {
 		t.Errorf("KRunner espera a(sssida{sv}) y sale %s", f)
 	}
 	var rs []resultadoKDE
@@ -70,7 +85,8 @@ func TestLaBusquedaPorElBus(t *testing.T) {
 	if err := pide(kdeBusqueda+".Match", "l").Store(&una); err != nil || len(una) != 0 {
 		t.Errorf("con una letra salen %d: %v", len(una), err)
 	}
-	if f := dbus.SignatureOf(pide(kdeBusqueda + ".Actions").Body...).String(); f != "a(sss)" {
+	pide(kdeBusqueda + ".Actions")
+	if f := firma.Load(); f != "a(sss)" {
 		t.Errorf("las acciones son %s", f)
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 )
 
 func backgroundForTest(t *testing.T, background bool) {
@@ -208,5 +210,140 @@ func TestSuspensionFollowsTheLatestCall(t *testing.T) {
 	suspend(t.Context())
 	if holder.suspended || holder.releaseStore == nil {
 		t.Fatal("a late suspend left the device suspended in the foreground")
+	}
+}
+
+// iosLocks makes the suite locks behave as on iOS (ajustes.AlSostenerCerrojo).
+func iosLocks(t *testing.T) {
+	t.Helper()
+	ajustes.AlSostenerCerrojo(func(string) func() { return func() {} })
+	t.Cleanup(func() {
+		ajustes.AppEnPrimerPlano()
+		ajustes.AlSostenerCerrojo(nil)
+	})
+}
+
+func TestSuspensionCoversADeviceThatOpensInTheBackground(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	defer server.Close()
+	cfg := configFor(t, server)
+	backgroundForTest(t, true) // nothing open yet: this suspends no client
+	holder := leaseClient(t, cfg)
+	if err := holder.acquireStore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	held := func() bool {
+		holder.storeMu.Lock()
+		defer holder.storeMu.Unlock()
+		return holder.releaseStore != nil
+	}
+	for deadline := time.Now().Add(5 * time.Second); held(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("a device opened in the background keeps its lease (iOS 0xdead10cc)")
+		}
+	}
+	// An open that was under way takes it once more (initialize), already suspended.
+	if err := holder.acquireStore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); held(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("a suspended device took its lease again and keeps it")
+		}
+	}
+	SetBackground(false)(t.Context())
+	if holder.closed.Load() || !held() {
+		t.Fatal("the device did not take its lease back on resume")
+	}
+}
+
+func TestSuspensionWaitsForAStoreThatIsOpening(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	defer server.Close()
+	holder := leaseClient(t, configFor(t, server))
+	if err := holder.acquireStore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	holder.opening.Lock() // initialize is creating the store
+	suspended := make(chan struct{})
+	t.Cleanup(func() { SetBackground(false)(context.Background()) })
+	apply := SetBackground(true)
+	go func() { defer close(suspended); apply(context.Background()) }()
+	select {
+	case <-suspended:
+		t.Error("the suspension took the lease from a store being opened")
+	case <-time.After(30 * time.Millisecond):
+	}
+	holder.opening.Unlock()
+	<-suspended
+	holder.storeMu.Lock()
+	defer holder.storeMu.Unlock()
+	if !holder.suspended || holder.releaseStore != nil {
+		t.Fatal("once open, the device keeps its lease in the background")
+	}
+}
+
+func TestSuspensionTakesBackALeaseTheSystemTookAway(t *testing.T) {
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	defer server.Close()
+	for name, opened := range map[string]bool{"untouched": false, "opened by another process": true} {
+		t.Run(name, func(t *testing.T) {
+			iosLocks(t)
+			cfg := configFor(t, server)
+			holder := leaseClient(t, cfg)
+			if err := holder.acquireStore(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			// The background time ends before the suspension gets to this client.
+			t.Cleanup(func() { SetBackground(false)(context.Background()) })
+			SetBackground(true)
+			ajustes.AppEnFondo()
+			ajustes.FondoAgotado()
+			ajustes.AppEnPrimerPlano()
+			if opened {
+				other := leaseClient(t, cfg)
+				if err := other.acquireStore(t.Context()); err != nil {
+					t.Fatalf("the system took the lease and it is still held: %v", err)
+				}
+				_ = other.Close()
+			}
+			SetBackground(false)(t.Context())
+			if holder.closed.Load() != opened {
+				t.Fatalf("closed=%v after the lease was opened elsewhere=%v", holder.closed.Load(), opened)
+			}
+			if leaseIsFree(t, cfg) != opened {
+				t.Fatalf("lease free=%v, want %v", !opened, opened)
+			}
+		})
+	}
+}
+
+// An open under way takes the lease again while suspended, and iOS takes it away before
+// the suspension gets back to it: the client must not believe it still holds it.
+func TestSuspensionDoesNotTrustALeaseLostWhileSuspended(t *testing.T) {
+	iosLocks(t)
+	server := httptest.NewTLSServer(http.NotFoundHandler())
+	defer server.Close()
+	cfg := configFor(t, server)
+	holder := leaseClient(t, cfg)
+	if err := holder.acquireStore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	backgroundForTest(t, true)
+	ajustes.AppEnFondo()
+	holder.opening.Lock()
+	if err := holder.acquireStore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ajustes.FondoAgotado()
+	ajustes.AppEnPrimerPlano()
+	apply := SetBackground(false)
+	holder.opening.Unlock()
+	apply(t.Context())
+	if holder.closed.Load() || holder.suspended {
+		t.Fatalf("closed=%v suspended=%v after an untouched lease", holder.closed.Load(), holder.suspended)
+	}
+	if leaseIsFree(t, cfg) {
+		t.Fatal("the device runs in the foreground without its lease")
 	}
 }

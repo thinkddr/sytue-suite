@@ -540,7 +540,7 @@ func (r *lectorRenderer) Destroy()                     {}
 
 func (r *lectorRenderer) Layout(t fyne.Size) {
 	r.ancho = t.Width
-	r.fondo.Resize(t)
+	ui.FondoHastaElPie(r.x, r.fondo, t)
 	if !r.x.abierto() {
 		centrarVacio(r.vacio, fyne.NewPos(0, 0), t)
 		return

@@ -167,7 +167,7 @@ func (r *dockMovilRenderer) Destroy()                     {}
 
 func (r *dockMovilRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
-	r.fondo.Resize(t)
+	ui.FondoHastaElPie(r.d, r.fondo, t)
 	r.linea.Move(fyne.NewPos(0, 0))
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 

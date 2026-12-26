@@ -22,3 +22,9 @@ func intentarCerrojo(f *os.File, compartido bool) (bool, error) {
 	}
 	return err == nil, err
 }
+
+// soltarCerrojo suelta el cerrojo de f sin cerrar el fichero.
+func soltarCerrojo(f *os.File) {
+	var overlapped windows.Overlapped
+	_ = windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &overlapped)
+}

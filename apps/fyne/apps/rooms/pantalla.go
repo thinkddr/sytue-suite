@@ -397,7 +397,7 @@ func (r *canalRenderer) altoMinimo(ancho float32) float32 {
 // le deja su ancho, o se esconde entero si la ventana es estrecha.
 func (r *canalRenderer) Layout(t fyne.Size) {
 	c := r.c
-	c.fondo.Resize(t)
+	ui.FondoHastaElPie(c, c.fondo, t)
 	tapado := false
 	if d := c.Derecho; d != nil {
 		d.Show()

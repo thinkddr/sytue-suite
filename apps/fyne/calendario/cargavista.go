@@ -111,7 +111,7 @@ func (c *cargaHoraria) MinSize([]fyne.CanvasObject) fyne.Size {
 }
 
 func (c *cargaHoraria) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	c.fondo.Resize(t)
+	ui.FondoHastaElPie(c.fondo, c.fondo, t)
 	util := max(t.Width-c.eje, 0)
 	rejilla := ui.Rejilla{Fijas: max(len(c.dias), 1)}
 	ancho := rejilla.AnchoColumna(util)
@@ -242,7 +242,7 @@ func altoDia(n int) float32 {
 }
 
 func (c *cargaAgenda) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	c.fondo.Resize(t)
+	ui.FondoHastaElPie(c.fondo, c.fondo, t)
 	c.buscador.Move(fyne.NewPos(espacio2, espacio2))
 	c.buscador.Resize(fyne.NewSize(max(t.Width-2*espacio2, 0), AltoBuscadorCarga))
 	y := AltoBuscadorCarga + 2*espacio2

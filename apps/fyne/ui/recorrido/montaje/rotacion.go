@@ -43,4 +43,22 @@ func ComprobarRotacion(t testing.TB, w fyne.Window, nombre string, producto icon
 	w.SetContent(barra.Montar(contenido))
 	recorrido.AlRetratar(vestirDeTelefono(tr, producto))
 	recorrido.ComprobarRotacion(t, w, nombre, ui.TactilDePrueba, capturar, preparacion...)
+	w.SetContent(contenido)
+	comprobarPie(t, w, nombre, vestirDeTelefono(tr, producto), preparacion...)
+}
+
+// comprobarPie monta la app como en un iPhone y exige que su fondo siga hasta el borde de
+// la pantalla, sin la banda de otro color bajo la última fila.
+func comprobarPie(t testing.TB, w fyne.Window, nombre string, vestir func(fyne.Window) func(), preparacion ...func()) {
+	t.Helper()
+	defer vestir(w)()
+	w.Resize(fyne.NewSize(393, 852))
+	fyne.DoAndWait(func() {})
+	for _, preparar := range preparacion {
+		preparar()
+	}
+	fyne.DoAndWait(func() {})
+	for _, f := range recorrido.Banda(w.Canvas(), recorrido.PieDeTelefono) {
+		t.Errorf("%s en el teléfono deja una banda abajo: %s", nombre, f)
+	}
 }

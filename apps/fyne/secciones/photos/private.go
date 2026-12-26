@@ -183,7 +183,7 @@ func (h *photosStorage) render(text func(string) string) {
 		if h.drive != nil {
 			status = h.drive.Objeto()
 		}
-		h.slot.Objects = []fyne.CanvasObject{container.NewBorder(status, nil, nil, nil, h.photos.Objeto())}
+		h.slot.Objects = []fyne.CanvasObject{container.New(ui.Pila{Elastico: 1}, status, h.photos.Objeto())}
 	}
 	h.slot.Refresh()
 	ui.RecolocarBarraSuite(h.slot)

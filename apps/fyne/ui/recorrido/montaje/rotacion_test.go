@@ -35,7 +35,7 @@ func TestElMontajeDeRotacionDevuelveLaAppAlRecorrido(t *testing.T) {
 		}
 		tam := contenido.Size()
 		b.Resize(fyne.NewSize(32, 32))
-		b.Move(fyne.NewPos(tam.Width-32, tam.Height-32))
+		b.Move(fyne.NewPos(tam.Width-32, tam.Height-64)) // un mando no llega al borde de abajo
 	})
 	if w.Canvas().Content() != contenido || w.Canvas().Size() != fyne.NewSize(900, 600) || tema.AppElegida() != "drive" || !w.Padded() {
 		t.Fatal("el montaje no ha devuelto el contenido, tamaño y producto originales")

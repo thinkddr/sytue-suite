@@ -276,7 +276,7 @@ func (l *filaPestanas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	l.fondo.FillColor = tema.Color(token, v)
 	l.fondo.Refresh()
 	l.fondo.Move(fyne.Position{})
-	l.fondo.Resize(fyne.NewSize(t.Width, t.Height+areaSeguraAbajo(l.fondo)))
+	l.fondo.Resize(fyne.NewSize(t.Width, t.Height+ui.PieSeguro(l.fondo)))
 	l.filete.FillColor = ui.BordeSobre("sidebar-border", token, v)
 	l.filete.Refresh()
 	l.filete.Move(fyne.Position{})
@@ -287,19 +287,6 @@ func (l *filaPestanas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		o.Move(fyne.NewPos(float32(i)*ancho, 0))
 		o.Resize(fyne.NewSize(ancho, t.Height))
 	}
-}
-
-// areaSeguraAbajo es lo que el sistema reserva bajo el contenido en un teléfono.
-func areaSeguraAbajo(o fyne.CanvasObject) float32 {
-	if !ui.EsTactil() {
-		return 0
-	}
-	c := fyne.CurrentApp().Driver().CanvasForObject(o)
-	if c == nil {
-		return 0
-	}
-	pos, tam := c.InteractiveArea()
-	return max(c.Size().Height-pos.Y-tam.Height, 0)
 }
 
 // ---- la hoja de secciones ----

@@ -9,6 +9,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -20,6 +21,7 @@ func vestirDeTelefono(tr *i18n.Translator, producto iconos.Producto) func(fyne.W
 	return func(w fyne.Window) func() {
 		contenido, relleno := w.Canvas().Content(), w.Padded()
 		sinTactil, sinMovil := ui.TactilDePrueba(true), ui.MovilDePrueba(true)
+		sinPie := ui.PieDePrueba(recorrido.PieDeTelefono)
 		barra, soltar := ui.BarraSuiteDePrueba(tr, producto)
 		tema.ElegirCromo(tema.CromoPapel)
 		w.SetPadded(false)
@@ -27,6 +29,7 @@ func vestirDeTelefono(tr *i18n.Translator, producto iconos.Producto) func(fyne.W
 		return func() {
 			soltar()
 			tema.ElegirCromo("")
+			sinPie()
 			sinMovil()
 			sinTactil()
 			w.SetContent(contenido)

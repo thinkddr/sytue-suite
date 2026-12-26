@@ -1565,8 +1565,7 @@ func (m *montaje) colocarFondoSeguro(barra fyne.CanvasObject, t fyne.Size) {
 		// Instala el retorno compartido también cuando no se abrió aún ningún
 		// diálogo o cajón y el driver entregaría Atrás directamente al sistema.
 		asegurarTeclas(c)
-		pos, _ = c.InteractiveArea()
-		total = c.Size()
+		pos, total = areaDelLienzo(c)
 	}
 	m.colocarFondo(t, pos, total)
 }

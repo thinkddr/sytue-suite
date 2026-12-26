@@ -23,7 +23,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 	mxcrypto "maunium.net/go/mautrix/crypto"
@@ -168,6 +167,10 @@ type Client struct {
 	// leaseToken and suspended are guarded by storeMu (suspension.go).
 	leaseToken string
 	suspended  bool
+	// leaseLost: iOS took the lease away before this client released it.
+	leaseLost atomic.Bool
+	// opening is held while the device store is being opened (suspension.go).
+	opening sync.Mutex
 	// The sync gate is guarded by mu (suspension.go).
 	syncPaused bool
 	syncResume chan struct{}
@@ -343,6 +346,8 @@ func (c *Client) devicePath(device id.DeviceID) string {
 }
 
 func (c *Client) initialize(ctx context.Context, create bool) error {
+	c.opening.Lock()
+	defer c.opening.Unlock()
 	if err := c.loadStoreMaster(ctx); err != nil {
 		return err
 	}
@@ -379,7 +384,7 @@ func (c *Client) initialize(ctx context.Context, create bool) error {
 		return err
 	}
 	c.cli.Syncer = &guardedSyncer{DefaultSyncer: mautrix.NewDefaultSyncer(), owner: c}
-	helper, err := cryptohelper.NewCryptoHelper(c.cli, c.master, dbPath)
+	helper, err := c.newCryptoHelper(dbPath)
 	if err != nil {
 		return err
 	}

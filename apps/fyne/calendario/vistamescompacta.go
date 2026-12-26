@@ -266,7 +266,7 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 	}
 	sombra := ui.NuevaSombra(tema.SombraSM, 0)
 	cuerpo := container.New(&hojaYLista{sombra: sombra}, sombra.Objeto(), m, abajo)
-	fondo := canvas.NewRectangle(tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+	fondo := ui.NuevoFondoAlPie("surface")
 	if enAgenda {
 		m.alCambiarAlto = cuerpo.Refresh
 		m.arrancar()
@@ -274,7 +274,7 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 	}
 	// Con el hueco del «+» flotante al final: el último evento del día se baja por encima
 	// de él (`sytue-reserva-flotante` en la lista de MesCompacto.tsx).
-	desplazar, vista := desplazable(container.NewStack(fondo, ui.ConReservaFlotante(cuerpo)))
+	desplazar, vista := desplazable(ui.ConReservaFlotante(cuerpo))
 	m.desplazar = desplazar
 	m.alCambiarAlto = func() {
 		cuerpo.Refresh()
@@ -284,7 +284,7 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 	refresco := p.Refresco
 	refresco.Arriba = func() bool { return desplazar.Offset.Y <= 0.5 }
 	p.compactaRefresco = &refresco
-	return ui.RefrescarAlTirar(vista, &refresco)
+	return ui.RefrescarAlTirar(container.NewStack(fondo, vista), &refresco)
 }
 
 // esqueletoAgendaCompacta es la agenda del teléfono mientras carga: tres filas como las

@@ -305,7 +305,7 @@ func (p *Pantalla) lasVentanas() fyne.CanvasObject {
 
 // verVentana es el documento en una, con sus reglas y, si es la activa, la lupa.
 func (p *Pantalla) verVentana() fyne.CanvasObject {
-	return p.conReglasAlrededor(ui.NuevoLiso("bg-subtle"), p.conLupa(container.NewThemeOverride(p.desplazar, temaVisor{})))
+	return p.conReglasAlrededor(ui.NuevoFondoAlPie("bg-subtle"), p.conLupa(container.NewThemeOverride(p.desplazar, temaVisor{})))
 }
 
 // conSuBorde marca la activa, y a las demás les pone encima lo que las activa.

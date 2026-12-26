@@ -346,7 +346,7 @@ func (r *panelHiloRenderer) altoMinimo(ancho float32) float32 {
 // contestar abajo y el cuerpo con lo que sobra.
 func (r *panelHiloRenderer) Layout(t fyne.Size) {
 	p := r.p
-	p.fondo.Resize(t)
+	ui.FondoHastaElPie(p, p.fondo, t)
 	p.filete.Move(fyne.NewPos(0, 0))
 	p.filete.Resize(fyne.NewSize(tema.Borde, t.Height))
 	objetos := []fyne.CanvasObject{p.cabecera, p.cuerpo, p.Compositor}

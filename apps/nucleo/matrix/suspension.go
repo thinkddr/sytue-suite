@@ -61,26 +61,36 @@ func SetBackground(background bool) (apply func(context.Context)) {
 			clients = append(clients, c)
 		}
 		suspension.Unlock()
+		// At once: a device that is still opening does not hold back the others.
+		var wg sync.WaitGroup
 		for _, c := range clients {
-			c.followForeground(ctx)
+			wg.Go(func() { c.followForeground(ctx) })
 		}
+		wg.Wait()
 	}
 }
 
+// followForeground waits for a device store that is being opened: taking the lease
+// from it halfway would leave it writing without one.
 func (c *Client) followForeground(ctx context.Context) {
+	c.opening.Lock()
+	defer c.opening.Unlock()
 	c.storeMu.Lock()
 	defer c.storeMu.Unlock()
 	if c.closed.Load() {
 		return
 	}
 	if inBackground() {
-		if c.suspended || c.releaseStore == nil {
-			return
+		// A suspended client can hold it again: an open that was under way takes it.
+		if c.releaseStore != nil {
+			c.suspend()
 		}
-		c.pauseSync()
-		c.suspended = true
-		c.unlockStore()
 		return
+	}
+	if c.leaseLost.Load() {
+		// iOS took the lease before the suspension finished: take it back like any other
+		// resume, checking that no other process opened the device meanwhile.
+		c.suspend()
 	}
 	if !c.suspended {
 		return
@@ -98,6 +108,13 @@ func (c *Client) followForeground(ctx context.Context) {
 	}
 	c.suspended = false
 	c.resumeSync()
+}
+
+// The caller holds storeMu.
+func (c *Client) suspend() {
+	c.pauseSync()
+	c.suspended = true
+	c.unlockStore()
 }
 
 // pauseSync stops the running sync round and waits for it, so no sync response is

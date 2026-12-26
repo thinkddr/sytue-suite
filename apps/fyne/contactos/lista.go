@@ -913,7 +913,7 @@ func (p panelConFilete) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if len(objs) < 3 {
 		return
 	}
-	objs[0].Resize(t)
+	ui.FondoHastaElPie(objs[0], objs[0], t)
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[1].Move(fyne.NewPos(0, 0))
 	objs[1].Resize(fyne.NewSize(max(t.Width-p.grosor(), 0), t.Height))

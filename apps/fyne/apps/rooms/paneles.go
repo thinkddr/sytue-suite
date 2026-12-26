@@ -409,7 +409,7 @@ func (r *panelListaRenderer) Destroy()                     {}
 
 func (r *panelListaRenderer) Layout(t fyne.Size) {
 	p := r.p
-	p.fondo.Resize(t)
+	ui.FondoHastaElPie(p, p.fondo, t)
 	p.filete.Move(fyne.NewPos(0, 0))
 	p.filete.Resize(fyne.NewSize(tema.Borde, t.Height))
 	x, ancho := tema.Borde, max(t.Width-tema.Borde, 0)

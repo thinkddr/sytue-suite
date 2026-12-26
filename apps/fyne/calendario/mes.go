@@ -582,7 +582,7 @@ func (r *mesRenderer) Layout(t fyne.Size) {
 			r.rehacer(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 		}
 	}
-	r.fondo.Resize(t)
+	ui.FondoHastaElPie(r.m, r.fondo, t)
 	ancho := Cuadricula.AnchoColumna(t.Width)
 	// Dónde caen depende del día en que empieza la semana: con el domingo primero, en las
 	// dos puntas.

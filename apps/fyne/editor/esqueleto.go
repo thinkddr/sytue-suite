@@ -263,7 +263,7 @@ func fila(bs []*ui.Esqueleto, anchos []float32, x, y, alto, hueco float32) {
 
 func (r *esqueletoEditorRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
-	r.fondo.Resize(t)
+	ui.FondoHastaElPie(r.e, r.fondo, t)
 	borde := tema.Borde
 	util := max(t.Width-2*MargenEsqueleto, 0)
 
@@ -388,5 +388,5 @@ func PantallaFallo(c *Contexto) fyne.CanvasObject {
 	if len(acciones) > 1 {
 		e.AccionSecundaria = acciones[1]
 	}
-	return container.NewStack(ui.NuevoLiso("surface"), e)
+	return container.NewStack(ui.NuevoFondoAlPie("surface"), e)
 }

@@ -284,7 +284,7 @@ func (a *Armazon) moverCajonEnVivo() {
 	desde := a.Menu.Position().Y // bajo la barra única, si la hay (colocarNavegacion)
 	a.Menu.Move(fyne.NewPos(posX, desde))
 	r.ponerFondoCajon(true, t.Width)
-	r.colocarAdornosCajon(posX, desde, ancho, t.Height-desde, progreso, true)
+	r.colocarAdornosCajon(posX, desde, ancho, t.Height-desde+pieDelCajon(a), progreso, true)
 	a.refrescarFlotantes()
 }
 
@@ -740,6 +740,9 @@ func (r *armazonRenderer) colocarMarco(t fyne.Size, x, arriba, separa float32, e
 	r.fondo.Hide()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	hoja := fyne.NewSize(max(t.Width-x-separa, 0), max(t.Height-arriba-separa, 0))
+	if estrecha {
+		hoja.Height += pieDelCajon(r.a)
+	}
 	r.marco.colocar(fyne.NewPos(0, 0), t, fyne.NewPos(x, arriba), hoja, estrecha, v)
 }
 
@@ -752,16 +755,26 @@ func (r *armazonRenderer) ponerFondoCajon(conCajon bool, anchoVentana float32) {
 	pos, tam := r.a.Menu.Position(), r.a.Menu.Size()
 	x := max(pos.X, 0)
 	visible := max(tam.Width+min(pos.X, 0), 0)
+	pie := pieDelCajon(r.a)
+	if conCajon {
+		tam.Height += pie
+	}
 	if conCajon && enMarco && visible > 0 {
 		r.fondoCajon.pintarTramo(v, x, visible, anchoVentana)
 		r.fondoCajon.colocar(fyne.NewPos(x, pos.Y), fyne.NewSize(visible, tam.Height))
 	} else {
 		r.fondoCajon.esconder()
 	}
-	esconder(r.base, !conCajon || enMarco || tema.Color("sidebar-bg", v).A == 0xff)
-	r.base.FillColor = tema.Color("neutral-50", v)
+	// Un carril opaco solo necesita la base para el pie: el menú de una app acaba donde sus
+	// mandos, y hasta el borde de la pantalla sigue su suelo.
+	suelo := tema.Color("sidebar-bg", v)
+	esconder(r.base, !conCajon || enMarco || (suelo.A == 0xff && pie == 0))
+	if suelo.A != 0xff {
+		suelo = tema.Color("neutral-50", v)
+	}
+	r.base.FillColor = suelo
 	r.base.Move(r.a.Menu.Position())
-	r.base.Resize(r.a.Menu.Size())
+	r.base.Resize(tam)
 }
 
 func (r *armazonRenderer) MinSize() fyne.Size           { return MedidaArmazon(r.a) }
@@ -980,14 +993,15 @@ func (r *armazonRenderer) colocarNavegacion(t fyne.Size, separa float32, estrech
 	if conCajon && ancho > 0 {
 		progreso = min(max((ancho+posX)/ancho, 0), 1)
 	}
-	r.colocarAdornosCajon(posX, desde, ancho, t.Height-desde, progreso, conCajon)
+	alto := t.Height - desde + pieDelCajon(a)
+	r.colocarAdornosCajon(posX, desde, ancho, alto, progreso, conCajon)
 	if !esCajon {
 		return ancho
 	}
 	// El cajón tapa el contenido, pero el contenido sigue ocupando su sitio: al
 	// cerrarlo no se recoloca nada.
 	r.velo.Move(fyne.NewPos(0, desde))
-	r.velo.Resize(fyne.NewSize(t.Width, t.Height-desde))
+	r.velo.Resize(fyne.NewSize(t.Width, alto))
 	return x
 }
 

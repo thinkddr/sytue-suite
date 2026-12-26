@@ -122,9 +122,10 @@ func NuevoDriveOficina(suite *sesion.Suite, _ fyne.App, _ fyne.Window, translate
 // desbloquear el Drive de la bóveda.
 func (d *DriveOficina) Objeto() fyne.CanvasObject { return d.slot }
 
-// Envolver pone la franja encima de `editor` (el editor de la ofimática, o el buzón).
+// Envolver pone la franja encima de `editor` (el editor de la ofimática, o el buzón). Con
+// ui.Pila y no con NewBorder, que deja el relleno del tema aunque la franja esté vacía.
 func (d *DriveOficina) Envolver(editor fyne.CanvasObject) fyne.CanvasObject {
-	return container.NewBorder(d.slot, nil, nil, nil, editor)
+	return container.New(ui.Pila{Elastico: 1}, d.slot, editor)
 }
 
 // Close desmonta lo de la bóveda.

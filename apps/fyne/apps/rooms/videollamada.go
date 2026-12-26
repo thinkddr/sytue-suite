@@ -350,7 +350,7 @@ func (r *vistaLlamadaRenderer) Destroy()                     {}
 
 func (r *vistaLlamadaRenderer) Layout(t fyne.Size) {
 	v := r.v
-	v.fondo.Resize(t)
+	ui.FondoHastaElPie(v, v.fondo, t)
 	v.filete.Move(fyne.NewPos(0, AltoCabeceraLlamada-tema.Borde))
 	v.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	// El nombre se recorta para que quepan el aforo, el tiempo y «Grabando».

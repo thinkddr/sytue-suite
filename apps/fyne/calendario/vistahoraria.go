@@ -250,7 +250,6 @@ func (p *Pantalla) disponerHorario(dias []time.Time) disposicionHoraria {
 
 // vistaHoraria monta la cabecera de días, la franja y el cuerpo desplazable.
 func (p *Pantalla) vistaHoraria() fyne.CanvasObject {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	d := p.disponerHorario(p.diasHorarios())
 	cab := nuevaCabeceraHoraria(p, d)
 	cuerpo := nuevoCuerpoHorario(p, d)
@@ -277,7 +276,7 @@ func (p *Pantalla) vistaHoraria() fyne.CanvasObject {
 	refrescoCab.Arriba = func() bool { return true }
 	refrescoRejilla := p.Refresco
 	refrescoRejilla.Arriba = func() bool { return desplazar.Offset.Y <= 0.5 }
-	return container.NewStack(canvas.NewRectangle(tema.Color("surface", v)),
+	return container.NewStack(ui.NuevoFondoAlPie("surface"),
 		container.New(&bajoCabeceraHoraria{cab: cab, canalon: canalon},
 			ui.RefrescarAlTirar(container.New(ui.Margen{Der: canalon}, cab), &refrescoCab),
 			ui.RefrescarAlTirar(conScroll, &refrescoRejilla)))

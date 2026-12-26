@@ -412,11 +412,7 @@ func Cerrojo(ctx context.Context) (soltar func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	soltar, err = CerrojoFichero(ctx, f)
-	if err != nil {
-		return nil, err
-	}
-	return sostenerCerrojo("sytue-cerrojo", soltar), nil
+	return CerrojoFichero(ctx, f)
 }
 
 // CerrojoSesion usa el mismo bloqueo del sistema que Cerrojo. En Android obtiene
@@ -429,11 +425,7 @@ func CerrojoSesion(ctx context.Context) (soltar func(), err error) {
 	if !compartido {
 		return Cerrojo(ctx)
 	}
-	soltar, err = CerrojoFichero(ctx, f)
-	if err != nil {
-		return nil, err
-	}
-	return sostenerCerrojo("sytue-cerrojo-sesion", soltar), nil
+	return CerrojoFichero(ctx, f)
 }
 
 // CerrojoFichero excludes processes on a caller-selected file using the same OS
@@ -449,25 +441,29 @@ func CerrojoFicheroCompartido(ctx context.Context, f *os.File) (func(), error) {
 	return cerrojoFichero(ctx, f, true)
 }
 
+// cerrojoFichero es por donde pasan todos: en iOS, ninguno se queda tomado con la app
+// suspendida (sostener.go).
 func cerrojoFichero(ctx context.Context, f *os.File, compartido bool) (func(), error) {
-	for {
+	if sostenidos.vigila(f) {
+		// Una sola tarea de fondo para toda la espera, y no una por intento.
+		defer sostenidos.interesar()()
+	}
+	for vuelta := 1; ; vuelta++ {
 		if err := ctx.Err(); err != nil {
 			_ = f.Close()
 			return nil, err
 		}
-		libre, err := intentarCerrojo(f, compartido)
+		soltar, libre, err := sostenidos.intentar(ctx, f, compartido)
 		if err != nil {
 			_ = f.Close()
 			return nil, err
 		}
 		if libre {
-			return func() { _ = f.Close() }, nil
+			return soltar, nil
 		}
-		select {
-		case <-ctx.Done():
+		if err := sostenidos.otraVuelta(ctx, vuelta); err != nil {
 			_ = f.Close()
-			return nil, ctx.Err()
-		case <-time.After(20 * time.Millisecond):
+			return nil, err
 		}
 	}
 }

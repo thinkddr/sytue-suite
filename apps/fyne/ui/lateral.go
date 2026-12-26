@@ -448,7 +448,7 @@ func (r *lateralRenderer) Destroy()                     {}
 // Layout reparte el alto: cabecera y pie piden el suyo y el cuerpo se queda el resto,
 // que es el `flex-1 min-h-0` de la web.
 func (r *lateralRenderer) Layout(t fyne.Size) {
-	r.fondo.Resize(t)
+	r.fondo.Resize(t.AddWidthHeight(0, pieDelCajon(r.l)))
 
 	// Sin filete a la derecha: 232 de útil con los 260 del carril.
 	ancho := max(t.Width-2*canalonMenu, 0)

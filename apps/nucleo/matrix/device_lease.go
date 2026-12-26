@@ -68,7 +68,8 @@ func (c *Client) lockStoreFor(ctx context.Context, resuming bool) error {
 	}
 	wait, cancel := context.WithTimeout(ctx, deviceLeaseWait)
 	defer cancel()
-	release, err := ajustes.CerrojoFichero(wait, file)
+	c.leaseLost.Store(false)
+	release, err := ajustes.CerrojoFichero(ajustes.ConAvisoDePerdida(wait, func() { c.leaseLost.Store(true) }), file)
 	if err != nil {
 		if parentErr := ctx.Err(); parentErr != nil {
 			return parentErr
@@ -88,6 +89,11 @@ func (c *Client) lockStoreFor(ctx context.Context, resuming bool) error {
 	}
 	c.releaseStore = release
 	trackSuspension(c)
+	if !resuming && inBackground() {
+		// The app left the foreground while this device was opening, so the running
+		// suspension may not have seen it. The caller holds storeMu: this waits for it.
+		go c.followForeground(context.WithoutCancel(ctx))
+	}
 	return nil
 }
 

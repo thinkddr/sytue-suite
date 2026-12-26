@@ -222,7 +222,7 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 		cabObjs = append(cabObjs, f)
 	}
 	cabecera := container.New(cabLayout, cabObjs...)
-	return container.NewStack(canvas.NewRectangle(tema.Color("surface", v)),
+	return container.NewStack(ui.NuevoFondoAlPie("surface"),
 		container.New(&bajoCabeceraAgenda{cab: cabLayout}, cabecera, lista))
 }
 

@@ -338,7 +338,10 @@ type destinoDrive struct {
 	carpeta string
 	// nombres es lo que ya hay en «/Fotos» de un Drive privado, para no pisar nada:
 	// ahí subir con un nombre que ya está crea una versión nueva de ese fichero, y no
-	// hay `keep_both` que lo evite. Se lee una vez por destino.
+	// hay `keep_both` que lo evite. Se lee una vez por destino, y es la MISMA lectura con
+	// la que la copia decide qué falta: si lo que un corte dejó a medias llega entre las
+	// dos, el Drive privado reconoce que es lo mismo y no lo repite; con una lectura
+	// posterior, aquí se le habría puesto « (2)».
 	nombres map[string]bool
 	// cifrada es la galería cifrada del Drive privado (ADR 0086), donde se apunta cada
 	// foto que se sube ahí. Se crea con la primera.
@@ -386,14 +389,15 @@ func (d *destinoDrive) carpetaFotos(vida context.Context) (string, error) {
 	return id, err
 }
 
-// Contenido lee «/Fotos» entera: las sumas para no subir dos veces y los nombres para no
-// pisar ninguno. Solo la primera ronda y una vez al día (RefrescoContenidoCopia).
-func (d *destinoDrive) Contenido(vida context.Context) (map[string]bool, map[string]bool, error) {
+// Contenido lee «/Fotos» entera: las sumas para no subir dos veces, con el fichero que
+// tiene cada una, y los nombres para no pisar ninguno. Solo la primera ronda, una vez al
+// día (RefrescoContenidoCopia) y tras un corte.
+func (d *destinoDrive) Contenido(vida context.Context) (map[string]string, map[string]bool, error) {
 	carpeta, err := d.carpetaFotos(vida)
 	if err != nil {
 		return nil, nil, err
 	}
-	sumas, nombres := map[string]bool{}, map[string]bool{}
+	sumas, nombres := map[string]string{}, map[string]bool{}
 	for cursor := ""; ; {
 		c, fin := ctx(vida)
 		hijos, err := d.drive.Children(c, carpeta, cursor)
@@ -404,13 +408,16 @@ func (d *destinoDrive) Contenido(vida context.Context) (map[string]bool, map[str
 		for _, f := range hijos.Files {
 			nombres[f.Name] = true
 			if f.Checksum != "" {
-				sumas[f.Checksum] = true
+				sumas[f.Checksum] = f.ID
 			}
 		}
 		for _, f := range hijos.Folders {
 			nombres[f.Name] = true
 		}
 		if cursor = hijos.NextCursor; cursor == "" {
+			if d.privado() {
+				d.nombres = nombres
+			}
 			return sumas, nombres, nil
 		}
 	}
@@ -443,7 +450,7 @@ func (d *destinoDrive) Subir(vida context.Context, ruta, nombre, tipo string) (S
 	}
 	if d.privado() {
 		if d.nombres == nil {
-			if _, d.nombres, err = d.Contenido(vida); err != nil {
+			if _, _, err = d.Contenido(vida); err != nil {
 				return Subido{}, err
 			}
 		}

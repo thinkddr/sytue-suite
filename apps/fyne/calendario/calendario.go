@@ -729,7 +729,7 @@ func (c *cargaMes) MinSize([]fyne.CanvasObject) fyne.Size {
 }
 
 func (c *cargaMes) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	c.fondo.Resize(t)
+	ui.FondoHastaElPie(c.fondo, c.fondo, t)
 	ancho := Cuadricula.AnchoColumna(t.Width)
 	for i, d := range c.dias {
 		// `px-2.5 py-2.5`: el bloque de 12 de alto deja la fila en los 32 de la de verdad.

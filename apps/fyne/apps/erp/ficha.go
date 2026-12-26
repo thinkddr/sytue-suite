@@ -416,7 +416,7 @@ type panelFicha struct {
 func (p *panelFicha) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
 
 func (p *panelFicha) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	p.fondo.Resize(t)
+	ui.FondoHastaElPie(p.fondo, p.fondo, t)
 	x := tema.Borde
 	if p.movil {
 		x = 0

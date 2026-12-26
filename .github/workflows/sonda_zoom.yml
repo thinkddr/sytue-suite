@@ -11,8 +11,7 @@ jobs:
       matrix:
         include:
           - {os: macos-26, app: cmd-local/notes, tags: "goolm,edicionlocal"}
-          - {os: macos-26, app: cmd/notes, tags: goolm}
-          - {os: macos-15, app: cmd/notes, tags: goolm}
+          - {os: macos-15, app: cmd-local/calcus, tags: "goolm,edicionlocal"}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -45,7 +44,7 @@ jobs:
           tras('void _glfwSetWindowSizeLimitsCocoa(', 'fprintf(stderr, "GLFW %.0f Limits %dx%d..%dx%d\\n", [NSDate timeIntervalSinceReferenceDate]*1000, minwidth, minheight, maxwidth, maxheight);')
           tras('- (void)windowDidResize:(NSNotification *)notification', 'fprintf(stderr, "GLFW %.0f didResize %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, [window->ns.object frame].size.width, [window->ns.object frame].size.height);')
           s = s.replace('@implementation GLFWWindow\n', '''@implementation GLFWWindow
-          - (void)zoom:(id)q { fprintf(stderr, "GLFW %.0f zoom> %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, self.frame.size.width, self.frame.size.height); [super zoom:q]; fprintf(stderr, "GLFW %.0f zoom< %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, self.frame.size.width, self.frame.size.height); }
+          - (void)zoom:(id)q { fprintf(stderr, "GLFW %.0f zoom> z=%d %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, (int)self.isZoomed, self.frame.size.width, self.frame.size.height); [super zoom:q]; fprintf(stderr, "GLFW %.0f zoom< %.0fx%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, self.frame.size.width, self.frame.size.height); }
           - (void)sendEvent:(NSEvent *)e { BOOL r = e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeLeftMouseUp; if (r) fprintf(stderr, "GLFW %.0f event %d clicks=%d at %.0f,%.0f\\n", [NSDate timeIntervalSinceReferenceDate]*1000, (int)e.type, (int)e.clickCount, e.locationInWindow.x, e.locationInWindow.y); [super sendEvent:e]; if (r) fprintf(stderr, "GLFW %.0f event done\\n", [NSDate timeIntervalSinceReferenceDate]*1000); }
           ''')
           assert 'zoom>' in s
@@ -58,17 +57,23 @@ jobs:
           swiftc -O -o "$RUNNER_TEMP/plana" "$GITHUB_WORKSPACE/sonda/plana.swift"
       - name: Sonda
         run: |
-          mkdir -p shots plana
-          echo "##### control"
-          "$RUNNER_TEMP/plana" & control=$!
-          "$RUNNER_TEMP/clic" "$control" plana || echo "exit $?"
-          kill "$control"; sleep 1
-          echo "##### app"
-          "$RUNNER_TEMP/app" 2>app.log &
-          pid=$!
-          "$RUNNER_TEMP/clic" "$pid" shots || echo "exit $?"
-          kill "$pid" || true
-          echo "##### app log"; tail -n 400 app.log
+          mkdir -p shots
+          vez() { # <title> <double clicks>
+            echo "##### $1"
+            "$RUNNER_TEMP/app" 2>app.log & pid=$!
+            "$RUNNER_TEMP/clic" "$pid" "$2" fuera || echo "exit $?"
+            kill "$pid"; wait "$pid" 2>/dev/null || true
+            echo "--- log"; grep -E 'GLFW .*(zoom|SetSize|didResize)' app.log | tail -n 40
+            echo "--- saved"; grep -rhoE '"ventana_[a-z]+":"[^}]*}"' "$HOME/Library/Preferences/fyne" 2>/dev/null || true
+          }
+          for modo in "1024 768" "1920 1080"; do
+            echo "########## $modo"
+            "$RUNNER_TEMP/clic" modo $modo
+            rm -rf "$HOME/Library/Preferences/fyne"
+            vez "first start, left maximized" 1
+            vez "reopened after maximized" 3
+            vez "reopened again" 2
+          done
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:

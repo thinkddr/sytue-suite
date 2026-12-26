@@ -2,8 +2,17 @@
 import AppKit
 import ApplicationServices
 
-let pid = pid_t(CommandLine.arguments[1])!
-let shots = CommandLine.arguments[2]
+let args = CommandLine.arguments
+if args[1] == "modo" {   // modo W H: change the display mode of the runner
+    let d = CGMainDisplayID()
+    let o = [kCGDisplayShowDuplicateLowResolutionModes as String: true] as CFDictionary
+    let ms = CGDisplayCopyAllDisplayModes(d, o) as! [CGDisplayMode]
+    print("modes", Set(ms.map { "\($0.width)x\($0.height)" }).sorted())
+    if let m = ms.first(where: { $0.width == Int(args[2])! && $0.height == Int(args[3])! }) { print("set", CGDisplaySetDisplayMode(d, m, nil).rawValue) }
+    sleep(2); print("now", NSScreen.main!.frame); exit(0)
+}
+let pid = pid_t(args[1])!
+let veces = Int(args[2])!
 
 func marco() -> CGRect? {
     let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as! [[String: Any]]
@@ -36,7 +45,7 @@ func seguir(_ s: Double) -> String {
     return t.joined(separator: " ")
 }
 func captura(_ n: String) {
-    let p = Process(); p.launchPath = "/usr/sbin/screencapture"; p.arguments = ["-x", "\(shots)/\(n).png"]; p.launch(); p.waitUntilExit()
+    let p = Process(); p.launchPath = "/usr/sbin/screencapture"; p.arguments = ["-x", "shots/\(n).png"]; p.launch(); p.waitUntilExit()
 }
 func ax(_ size: CGSize?, _ pos: CGPoint?) {
     var v: CFTypeRef?
@@ -51,22 +60,14 @@ for _ in 0..<60 { if marco() != nil { break }; usleep(500_000) }
 sleep(4)
 NSRunningApplication(processIdentifier: pid)?.activate(options: [])
 print("screen", NSScreen.main!.frame, "visible", NSScreen.main!.visibleFrame, "initial", marco() ?? .null)
-captura("0-inicio")
-ax(CGSize(width: 860, height: 520), CGPoint(x: 60, y: 60)); sleep(1)
 func ahora() -> Double { Date().timeIntervalSinceReferenceDate * 1000 }
-func probar(_ nombre: String, _ dx: CGFloat, _ dy: CGFloat) {
-    for vez in 1...2 {
-        guard let a = marco() else { print("no window"); exit(1) }
-        let x = dx < 0 ? a.maxX + dx : (dx < 1 ? a.minX + a.width * dx : a.minX + dx)
-        doble(CGPoint(x: x, y: a.minY + dy))
-        let t = ahora()
-        print(String(format: "== %@ %d fin-del-clic=%.0f antes=%.0fx%.0f", nombre, vez, t, a.width, a.height))
-        print("  ", seguir(2.2))
-    }
-    ax(CGSize(width: 860, height: 520), CGPoint(x: 60, y: 60)); usleep(700_000)
+for vez in 1...veces {
+    guard let a = marco() else { print("no window"); exit(1) }
+    doble(CGPoint(x: a.midX, y: a.minY + 12))
+    print(String(format: "== franja %d fin-del-clic=%.0f antes=%.0fx%.0f+%.0f+%.0f", vez, ahora(), a.width, a.height, a.minX, a.minY))
+    print("  ", seguir(2.0))
 }
-probar("franja", 0.5, 12)
-probar("franja-izq", 200, 20)
-probar("barra-marca", 120, 58)
-probar("barra-hueco", -113, 58)
-probar("barra-borde", 0.5, 35)
+if args.count > 3 {   // leave it with the focus elsewhere, so that the app saves its frame
+    NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.activate(options: [])
+    sleep(2)
+}

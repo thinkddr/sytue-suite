@@ -134,6 +134,23 @@ test('en un teléfono el desplegable del chip se retira para no desbordar 320 px
   expect(desplegable.className.split(/\s+/)).toContain('max-md:hidden');
 });
 
+/* Con cuatro personas en el documento y el botón de llamar, la cabecera en alemán se salía
+   33 px a 768 y 51 a 1024: el chip no podía encoger por encima de `md`. Cede el título
+   primero, y el chip después, en sus tres capas. La medida de verdad está en
+   `test/e2e/accesibilidad-office.mjs` («la cabecera llena»). */
+test('el chip encoge a cualquier ancho, y el título antes que él', () => {
+  const { chip } = montar('saved');
+  const capa = chip!.parentElement!;
+  for (const e of [chip!, capa, capa.parentElement!]) {
+    const clases = e.className.split(/\s+/);
+    expect(clases).toContain('min-w-0');
+    expect(clases).not.toContain('shrink-0');
+  }
+  expect(chip!.querySelector('.truncate')).not.toBeNull();
+  const titulo = document.getElementById('editor-title-input')!;
+  expect(titulo.className.split(/\s+/)).toContain('shrink-[999]');
+});
+
 // Un título que no cabe (en el teléfono le quedan ~40vw) acaba en puntos suspensivos
 // mientras no se edita, en vez de cortarse a media letra. happy-dom no maqueta: se
 // comprueba la clase que lo hace.
@@ -147,9 +164,10 @@ test('el título de la cabecera se corta con puntos suspensivos', () => {
 /* Entre 768 y 1023 px la cabecera no cabe con los rótulos largos: en alemán, «Aus dem
    Dokument anrufen» (~200 px) y «Herunterladen» la sacaban de la pantalla 21 px en un
    iPad mini y 10 px en un Galaxy S24 apaisado (barrido móvil de producción del
-   21-12-2026). Por debajo de `lg` quedan el icono y el título; el rótulo sigue para el
-   lector de pantalla. happy-dom no maqueta: se comprueban las clases que lo hacen. */
-test('entre md y lg, Llamar y Descargar se quedan en icono sin perder el nombre', async () => {
+   21-12-2026). Descargar se queda en icono por debajo de `lg`, y Llamar, por debajo de
+   `xl`: a 1024 y con el dedo su rótulo se montaba sobre los avatares. El rótulo sigue para
+   el lector de pantalla. happy-dom no maqueta: se comprueban las clases que lo hacen. */
+test('donde no caben, Llamar y Descargar se quedan en icono sin perder el nombre', async () => {
   globalThis.fetch = (() =>
     Promise.resolve(
       new Response(JSON.stringify({ available: true, active: true, participants: [{ sub: 'a' }] })),
@@ -174,7 +192,9 @@ test('entre md y lg, Llamar y Descargar se quedan en icono sin perder el nombre'
   const rotulo = [...llamar!.querySelectorAll('span')].find((s) =>
     s.textContent?.startsWith(docsT('de')('call.join')),
   );
-  expect(rotulo?.className.split(/\s+/)).toContain('max-lg:sr-only');
+  expect(rotulo?.className.split(/\s+/)).toContain('max-xl:sr-only');
+  // Con el dedo, el suelo de 44 px deja encoger un botón por debajo de su rótulo.
+  expect(llamar!.className.split(/\s+/)).toContain('shrink-0');
   const descargar = botones.find((b) => b.getAttribute('title') === docsT('de')('header.download'));
   expect(descargar).toBeDefined();
   const rotuloDescarga = [...descargar!.querySelectorAll('span')].find(

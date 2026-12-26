@@ -52,6 +52,8 @@ func (a *almacenEnMemoria) id() string {
 }
 
 func (a *almacenEnMemoria) Root(context.Context) (api.Folder, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	return a.carpetas["raiz"], nil
 }
 

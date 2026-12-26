@@ -39,11 +39,15 @@ const MOBILE_HEADER_BTN =
   'transition-colors duration-150 motion-reduce:transition-none sytue-focus-ring';
 
 /** El chip de guardado: texto apagado como siempre, y ahora botón (historial o
- *  reintento) con su hover, su foco y su diana táctil. */
+ *  reintento) con su hover, su foco y su diana táctil.
+ *
+ *  Encoge a cualquier ancho, con puntos suspensivos, y solo cuando el título ya no puede
+ *  ceder más (`shrink-[999]`): con cuatro personas en el documento y el botón de llamar, la
+ *  cabecera en alemán se salía 33 px a 768 y 51 a 1024. */
 const CHIP_GUARDADO =
-  'text-text-muted inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 text-xs ' +
+  'text-text-muted inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 text-xs ' +
   'hover:bg-bg-subtle hover:text-text aria-expanded:bg-selected sytue-focus-ring ' +
-  'max-md:min-w-0 max-md:shrink pointer-coarse:min-h-[max(44px,2.75rem)]';
+  'pointer-coarse:min-h-[max(44px,2.75rem)]';
 
 const SAVE_CHIP: Record<SaveState, { dot: string; labelKey: DocsKey }> = {
   saved: { dot: 'bg-success', labelKey: 'header.save.saved' },
@@ -307,7 +311,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       <input
         id="editor-title-input"
         aria-label={t('header.title.label')}
-        class="text-text hover:bg-bg-subtle focus:bg-bg-subtle sytue-focus-ring field-sizing-content h-7 max-w-[360px] min-w-24 shrink rounded-sm bg-transparent px-1.5 text-sm font-semibold text-ellipsis transition-colors duration-150 max-md:max-w-none max-md:min-w-0 max-md:flex-1"
+        class="text-text hover:bg-bg-subtle focus:bg-bg-subtle sytue-focus-ring field-sizing-content h-7 max-w-[360px] min-w-24 shrink-[999] rounded-sm bg-transparent px-1.5 text-sm font-semibold text-ellipsis transition-colors duration-150 max-md:max-w-none max-md:min-w-0 max-md:flex-1"
         value={ctx.title}
         size={Math.min(Math.max(ctx.title.length + 2, 10), 44)}
         onInput={(e) => ctx.setTitle(e.currentTarget.value)}
@@ -322,8 +326,8 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       </span>
       {ctx.connection === 'offline' ? (
         <span class={`${CHIP_GUARDADO} cursor-default max-md:hidden`}>
-          <span class={`h-1.5 w-1.5 rounded-full ${chipDot}`} aria-hidden="true" />
-          <span class="max-md:sr-only">{chipLabel}</span>
+          <span class={`h-1.5 w-1.5 shrink-0 rounded-full ${chipDot}`} aria-hidden="true" />
+          <span class="truncate max-md:sr-only">{chipLabel}</span>
         </span>
       ) : ctx.save === 'error' ? (
         <button
@@ -338,7 +342,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       ) : (
         <MenuHistorial
           ctx={ctx}
-          class="max-md:hidden"
+          class="min-w-0 max-md:hidden"
           trigger={(trigger) => (
             <button type="button" class={CHIP_GUARDADO} title={t('versions.history')} {...trigger}>
               <span class={`h-1.5 w-1.5 shrink-0 rounded-full ${chipDot}`} aria-hidden="true" />
@@ -451,7 +455,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
 
       {peers.length > 0 && (
         <div
-          class="flex items-center max-md:hidden"
+          class="flex shrink-0 items-center max-md:hidden"
           role="group"
           aria-label={t('header.peers', { count: ctx.peers.length })}
         >
@@ -481,31 +485,32 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
         <Button
           variant="ghost"
           size="sm"
-          class="max-md:hidden"
+          class="shrink-0 max-md:hidden"
           title={etiquetaLlamada}
           leadingIcon={<EditorIcon name="video" />}
           disabled={offline}
           onClick={llamar}
         >
-          {/* Entre 768 y 1023 px, solo el icono (y cuántos hay dentro si la llamada
-              está en curso), como Descargar: «Aus dem Dokument anrufen» son ~200 px y
-              con ellos la cabecera seguía saliéndose 21 px en un iPad mini y 10 px en
-              un Galaxy S24 apaisado (barrido de producción del 21-12-2026). */}
-          <span class="max-lg:sr-only">{etiquetaLlamada}</span>
+          {/* Por debajo de 1280 px, solo el icono (y cuántos hay dentro si la llamada está
+              en curso): «Aus dem Dokument anrufen» son ~200 px, y en una tableta a 1024 el
+              rótulo se montaba sobre los avatares. */}
+          <span class="max-xl:sr-only">{etiquetaLlamada}</span>
           {llamada.active && (
-            <span class="tabular-nums lg:hidden" aria-hidden="true">
+            <span class="tabular-nums xl:hidden" aria-hidden="true">
               {llamada.participants.length}
             </span>
           )}
         </Button>
       )}
 
-      {/* Accesos rápidos de escritorio a Comentarios e Inspector lateral derecho. */}
+      {/* Accesos rápidos de escritorio a Comentarios e Inspector lateral derecho. Por debajo
+          de `lg` no: los dos están a la vista en los raíles, y con el dedo (44 px cada uno)
+          Diapos se salía 31 px a 768. */}
       <button
         type="button"
         class={cx(
           ICON_BTN,
-          'max-md:hidden',
+          'max-lg:hidden',
           ctx.ui?.panel === 'comentarios' && 'bg-selected text-text',
         )}
         aria-label={t('rail.comments')}
@@ -523,7 +528,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
         type="button"
         class={cx(
           ICON_BTN,
-          'max-md:hidden',
+          'max-lg:hidden',
           ctx.ui?.settingsOpen === true && 'bg-selected text-text',
         )}
         aria-label={t('view.settingsPanel')}
@@ -559,6 +564,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
               {...trigger}
               variant="primary"
               size="sm"
+              class="shrink-0"
               title={t('header.share')}
               disabled={ctx.connection === 'offline'}
             >
@@ -576,7 +582,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       <Dropdown
         label={t('header.download')}
         align="end"
-        class="max-md:hidden"
+        class="shrink-0 max-md:hidden"
         trigger={(trigger) => (
           <Button
             {...trigger}

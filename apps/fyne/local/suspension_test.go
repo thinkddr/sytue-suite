@@ -52,14 +52,16 @@ func TestLosRecordatoriosSePonenEnHoraAlDespertar(t *testing.T) {
 // A los recientes del sistema van los ficheros del equipo que se han abierto; ni lo que no
 // se entiende, ni lo que llega de otro sitio.
 //
-// VISTO EN ROJO apuntándolo antes de abrirlo.
+// VISTO EN ROJO apuntándolo antes de abrirlo, y en el CI (26-12-2026) con la puerta al
+// sistema en una variable del paquete: caía aquí lo que otra prueba había abierto antes.
 func TestALosRecientesVaLoAbierto(t *testing.T) {
 	test.NewTempApp(t)
 	recientes := make(chan string, 4)
-	alReciente = func(ruta, _ string) error { recientes <- ruta; return nil }
-	t.Cleanup(func() { alReciente = escritorio.ApuntarReciente })
 	hecho := make(chan struct{}, 4)
-	l := &App{alFallar: func(error) { hecho <- struct{}{} }}
+	l := &App{
+		alFallar:   func(error) { hecho <- struct{}{} },
+		alReciente: func(ruta, _ string) error { recientes <- ruta; return nil },
+	}
 	l.abrir = func(_ context.Context, ap api.Apertura) error {
 		if filepath.Base(ap.Local) == "roto.docx" {
 			return errors.New("no se entiende")
@@ -74,7 +76,7 @@ func TestALosRecientesVaLoAbierto(t *testing.T) {
 			t.Fatal("el que no se entiende no se dice")
 		}
 	}
-	apuntarReciente(api.Apertura{Local: "content://proveedor/documento/7"})
+	l.apuntarReciente(api.Apertura{Local: "content://proveedor/documento/7"})
 	l.entregar(api.Apertura{Local: storage.NewFileURI(ruta).String()})
 	select {
 	case got := <-recientes:

@@ -85,8 +85,11 @@ type App struct {
 	pendientes  []api.Apertura
 	alCambiarIA []func()
 	alFallar    func(error)
-	exportar    func() (string, []byte, error)
-	cerrar      []func()
+	// alReciente apunta un fichero en los documentos recientes del sistema. Es de cada app y
+	// no una variable del paquete: se llama desde otra gorrutina, después de abrir.
+	alReciente func(ruta, tipo string) error
+	exportar   func() (string, []byte, error)
+	cerrar     []func()
 	// Lo que la app añade a Ajustes (ajustes_apps.go).
 	secciones    []seccionApp
 	gestores     map[string]GestorCuentas
@@ -125,7 +128,7 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 		return nil, fmt.Errorf("local: no se pudo abrir la carpeta de Sytue Office: %w", err)
 	}
 	s := secretos.Nuevo(espacio.ServicioLlavero, filepath.Join(e.Rutas.Ajustes, "secretos"))
-	l := &App{A: a, Producto: producto, Espacio: e, Secretos: s, IA: asistente.Abrir(e, s), Nube: nube.Abrir(e, s)}
+	l := &App{A: a, Producto: producto, Espacio: e, Secretos: s, IA: asistente.Abrir(e, s), Nube: nube.Abrir(e, s), alReciente: escritorio.ApuntarReciente}
 	// `.docus`, `.calcus` y `.diapos` son de la suite desde aquí (api.AppQueAbre).
 	api.FormatosOffice = true
 	l.instalarPortero()
@@ -332,21 +335,21 @@ func (l *App) entregar(ap api.Apertura) {
 			}
 			return
 		}
-		apuntarReciente(ap)
+		l.apuntarReciente(ap)
 	}()
 }
 
 // apuntarReciente deja un fichero del equipo que se ha abierto en los documentos recientes
 // del sistema. No pasa por aquí nada más: lo que la app guarda en su biblioteca se abre
 // desde ella.
-func apuntarReciente(ap api.Apertura) {
+func (l *App) apuntarReciente(ap api.Apertura) {
+	if l.alReciente == nil {
+		return // una app montada a mano en una prueba
+	}
 	if uri, err := storage.ParseURI(ap.Local); err == nil && uri.Scheme() == "file" {
-		_ = alReciente(uri.Path(), uri.MimeType()) // sin sitio donde apuntarlo no pasa nada
+		_ = l.alReciente(uri.Path(), uri.MimeType()) // sin sitio donde apuntarlo no pasa nada
 	}
 }
-
-// alReciente es la puerta al sistema, para que una prueba la sustituya.
-var alReciente = escritorio.ApuntarReciente
 
 // esquemasExtra son los esquemas de más que la app registra al empaquetarse
 // (`[Development] esquemas_extra` del FyneApp.toml, que llega como metadato); `mailto`

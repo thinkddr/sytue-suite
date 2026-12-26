@@ -97,10 +97,9 @@ func TestALosRecientesVaLoQueSeHaAbierto(t *testing.T) {
 	a := test.NewApp()
 	defer a.Quit()
 	recientes := make(chan string, 4)
-	alReciente = func(ruta, _ string) error { recientes <- ruta; return nil }
-	t.Cleanup(func() { alReciente = escritorio.ApuntarReciente })
 	s := Abrir(a, "sytue.eu")
 	s.app = nuevaEspia(a)
+	s.alReciente = func(ruta, _ string) error { recientes <- ruta; return nil }
 
 	fallos := make(chan struct{}, 4)
 	s.aceptarFicheros(a.NewWindow("docus"), func() { fallos <- struct{}{} })

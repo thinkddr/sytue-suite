@@ -108,6 +108,7 @@ type compartida struct {
 
 	app             fyne.App
 	apex            string
+	alReciente      func(ruta, tipo string) error // de cada sesión: se llama desde otra gorrutina
 	oidc            *auth.OIDC
 	almacen         *auth.AlmacenSesion
 	reidentificando atomic.Bool
@@ -281,7 +282,7 @@ func Abrir(a fyne.App, apex string) *Suite {
 	sinGraficos(a, estado)
 	tema.Elegir(estado.Tema)
 
-	s := &Suite{compartida: &compartida{app: a, apex: apex, visto: estado, abierta: make(chan struct{}), fallos: caidas}}
+	s := &Suite{compartida: &compartida{app: a, apex: apex, visto: estado, abierta: make(chan struct{}), fallos: caidas, alReciente: alReciente}}
 	s.prepararFondo(conductorDe(a))
 	s.engancharVida(a)
 	// La Mac App Store vuelve por el esquema como el móvil (vuelta_tienda.go), así que

@@ -180,11 +180,19 @@ func abrirDeVerdad(t *testing.T, datos []byte, antes ...func(*Pantalla)) (*Panta
 		f(p)
 	}
 	w := ventanaSinRelleno(p.Objeto())
-	t.Cleanup(func() { p.Callar(); p.dejarDocumento(); w.Close() })
+	t.Cleanup(func() { p.Callar(); p.dejarDocumento(); soltar(p, w) })
 	w.Resize(fyne.NewSize(1280, 800))
 	p.Abrir(doc)
 	abierto(t, p)
 	return p, d, w
+}
+
+// soltar cierra la ventana y deja a la pantalla sin documento, que es con lo que se tira lo que aún
+// venía de camino. Si no, una página que tarda se pinta durante la prueba siguiente, que puede no
+// tener ya el tema de la suite, y es esa la que cae.
+func soltar(p *Pantalla, w fyne.Window) {
+	p.doc = nil
+	w.Close()
 }
 
 // abierto espera a que el documento esté leído y su primera página, dibujada.

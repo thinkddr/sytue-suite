@@ -144,7 +144,7 @@ func abrirConMotor(t *testing.T, raw []byte) (*Pantalla, fyne.Window, *cajaDeFor
 	}
 	p := NuevaPantalla(traductorES(t))
 	w := ventanaSinRelleno(p.Objeto())
-	t.Cleanup(w.Close)
+	t.Cleanup(func() { soltar(p, w) })
 	w.Resize(fyne.NewSize(1280, 900))
 	listo := make(chan struct{}, 64)
 	p.trasRed = func() { listo <- struct{}{} }

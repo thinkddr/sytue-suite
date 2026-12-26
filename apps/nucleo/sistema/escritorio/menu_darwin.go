@@ -190,8 +190,10 @@ static void sytuePonerMenu(_GoString_ json) {
 
 // Para la prueba: una barra como la de GLFW, y la que queda. Una entrada por línea, con dos
 // espacios por nivel y su tecla de ⌘ detrás de una barra: las demás las pone el sistema solo.
+// Se crea una vez, como en la app: con una ventana ya abierta, AppKit no cambia de menú Servicios.
 static void sytueBarraPrueba(void) {
-	dispatch_sync(dispatch_get_main_queue(), ^{
+	static dispatch_once_t una;
+	dispatch_once(&una, ^{ dispatch_sync(dispatch_get_main_queue(), ^{
 		NSMenu *barra = [[NSMenu new] autorelease], *app = [[NSMenu new] autorelease], *servicios = [[NSMenu new] autorelease];
 		[barra addItemWithTitle:@"" action:NULL keyEquivalent:@""].submenu = app;
 		[app addItemWithTitle:@"About x" action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
@@ -210,7 +212,7 @@ static void sytueBarraPrueba(void) {
 		[NSApp setMainMenu:barra];
 		[NSApp setServicesMenu:servicios];
 		[NSApp setWindowsMenu:ventana];
-	});
+	}); });
 }
 
 static void sytueContarMenu(NSMenu *m, NSString *sangria, NSMutableString *s) {

@@ -311,10 +311,10 @@ func TestPararDeBuscarEnVarios(t *testing.T) {
 	for i := range 6 {
 		d.meter(fmt.Sprintf("%d.pdf", i+1), paginasDeTexto(1, "aquí está"))
 	}
-	var ahora, tope, empezados atomic.Int32
+	var ahora, empezados atomic.Int32
 	seguir := make(chan struct{})
 	d.alBajar = func(string) {
-		tope.Store(max(tope.Load(), ahora.Add(1)))
+		ahora.Add(1)
 		empezados.Add(1)
 		<-seguir
 		ahora.Add(-1)
@@ -324,7 +324,7 @@ func TestPararDeBuscarEnVarios(t *testing.T) {
 	pulsarDelPie(t, a)
 	hasta(t, func() bool { return ahora.Load() == buscadosALaVez })
 	time.Sleep(50 * time.Millisecond)
-	if n := tope.Load(); n != 2 {
+	if n := ahora.Load(); n != 2 { // ninguna acaba hasta `seguir`
 		t.Errorf("hay %d a la vez", n)
 	}
 	seguir <- struct{}{}

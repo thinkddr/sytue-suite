@@ -135,8 +135,8 @@ func (s *Suite) predeterminarUnaVez() {
 	}()
 }
 
-// alReciente es la puerta a los documentos recientes del sistema, para que una prueba la
-// sustituya.
+// alReciente es la puerta a los documentos recientes del sistema. Cada sesión se queda la
+// que hay al abrirse; las pruebas la cambian una vez, en TestMain.
 var alReciente = escritorio.ApuntarReciente
 
 // abrirLocal es la rama de AlAbrirFichero para un fichero de la máquina.
@@ -181,7 +181,7 @@ func (s *Suite) abrirLocal(producto string, uri fyne.URI, cargar func(context.Co
 			// Solo los del equipo y solo los que se han abierto: el nombre de uno de Drive va
 			// cifrado, y en los recientes del sistema quedaría en claro.
 			if uri.Scheme() == "file" {
-				_ = alReciente(uri.Path(), uri.MimeType()) // sin sitio donde apuntarlo no pasa nada
+				_ = s.alReciente(uri.Path(), uri.MimeType()) // sin sitio donde apuntarlo no pasa nada
 			}
 		}()
 	}

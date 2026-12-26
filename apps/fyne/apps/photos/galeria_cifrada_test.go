@@ -287,7 +287,11 @@ func nuevoAlmacenCifrado() *almacenCifrado {
 	return &almacenCifrado{carpetas: map[string]api.Folder{"raiz": {ID: "raiz", IsRoot: true}}, ficheros: map[string]api.File{}, contenido: map[string][]byte{}, papelera: map[string]api.File{}}
 }
 
-func (a *almacenCifrado) Root(context.Context) (api.Folder, error) { return a.carpetas["raiz"], nil }
+func (a *almacenCifrado) Root(context.Context) (api.Folder, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.carpetas["raiz"], nil
+}
 
 func (a *almacenCifrado) Children(_ context.Context, carpeta, _ string) (api.Children, error) {
 	a.mu.Lock()
